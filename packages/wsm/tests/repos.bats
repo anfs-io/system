@@ -79,7 +79,7 @@ YML
 }
 
 @test "validate: the new shape is known; the old shape (role:, policy:, dispatch:, guard:) is an error naming wsm migrate; two documents a warning" {
-  printf 'id: acmeroot22\nrepositories: [{url: x, name: docs}]\ndsm: {stores: {docs: docs}, notices: {demand: [acme/other]}}\nagm: {hooks: {before-edit: {guard: {level: warn, except: [events]}}}}\nanfsd: {approvals: {merge: person}, rules: [{name: r, on: report.created, wake: maintainer}]}\n' > "$SD/space.yml"
+  printf 'id: acmeroot22\nrepositories: [{url: x, name: docs}]\ndsm: {stores: {docs: docs}, notices: {demand: [acme/other]}}\nagm: {hooks: {before-edit: {guard: {level: warn, except: [events]}}}}\nanfsd: {approvals: {merge: person}, routes: [{name: r, on: report.created, wake: maintainer}]}\n' > "$SD/space.yml"
   run wsm validate acme
   [ "$status" -eq 0 ] && [ "$output" = $'acme\tok\t-\t-' ] || { echo "$output"; false; }
   printf 'id: acmeroot22\nguard: {level: block}\n' > "$SD/space.yml"
@@ -92,7 +92,7 @@ YML
   [[ "$output" == *"warning"*"YAML document"* ]]
   [[ "$output" == *"error"*"role: is the old shape"*"wsm migrate"* ]]
   [[ "$output" == *"error"*"policy: is the old shape"*"wsm migrate"* ]]
-  [[ "$output" == *"error"*"dispatch: is the old shape: anfsd.rules now (wsm migrate)"* ]]
+  [[ "$output" == *"error"*"dispatch: is the old shape: anfsd.routes now (wsm migrate)"* ]]
 }
 
 @test "migrate: role:, policy:, dispatch: and two documents into the blocks; the guard's parts (agm's) dropped and said; -n writes nothing" {
@@ -141,8 +141,8 @@ YML
   [ "$(yq -r '[.repositories[] | select(.source == "core")] | length' "$f")" = 1 ]
   [ "$(yq -r '.dsm.notices.demand[0]' "$f")" = acme/other ]
   [ "$(yq -r '.anfsd.approvals.merge' "$f")" = auto ]
-  [ "$(yq -r '.anfsd.rules[0].wake' "$f")" = maintainer ]
-  [ "$(yq -r '.anfsd.rules[0] | has("as")' "$f")" = false ]
+  [ "$(yq -r '.anfsd.routes[0].wake' "$f")" = maintainer ]
+  [ "$(yq -r '.anfsd.routes[0] | has("as")' "$f")" = false ]
   [ "$(yq -r '. | has("policy") or has("dispatch") or has("notices") or has("approvals") or has("rules")' "$f")" = false ]
   [ "$(yq -r '[.repositories[] | has("role")] | any' "$f")" = false ]
   [ "$(yq -r '[.repositories[] | has("role")] | any' "$SD/team/space.yml")" = false ]

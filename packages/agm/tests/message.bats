@@ -233,7 +233,7 @@ A4=01a16b00-0000-7000-8000-0000000a0004
   [ "${lines[2]}" = "Step: merge (yours: person)" ]
   [[ "$output" == *$'\nFor: person\n'* ]]
   [[ "$output" == *$'\nTrigger: source.updated r-1 "It broke" ('"$EV1)"* ]]
-  [[ "$output" == *$'\nRun: '"$RUN1 (rule fix-core-report in anfs-dev (acme-agent), auth-required)"* ]]
+  [[ "$output" == *$'\nRun: '"$RUN1 (route fix-core-report in anfs-dev (acme-agent), auth-required)"* ]]
   [[ "$output" == *$'\nSummary:\n  Fixed it.'* ]]
   [[ "$output" == *$'\nRepos:\n  - core aaaaaaa..bbbbbbb  3 commits, 7 files  ('*"source core; would expire: gone (no branch fix-r-1))"* ]]
   [[ "$output" == *$'\nCommits:\n  core aaaaaaa..bbbbbbb\n  bbbbbbb fix it'* ]]
@@ -471,16 +471,16 @@ JSON
 @test "send a note or a report to a space's coordinator: kept by agm, message.sent in its log; ls, show, answer done (once), message.answered" {
   export ANFS_EVENT_LOG=on
   cd "$SPACES/anfs-dev/sub"
-  ANFS_ACTOR=agent:abcd1234 am send --to acme "agm sync drops a skill" "in lgat"
+  ANFS_ACTOR=agent:abcd1234 am send --to acme "agm apply drops a skill" "in lgat"
   [ "$status" -eq 0 ]
   [[ "$output" == *": note to acme's coordinator (agm message show "*")"* ]]
   [ "$(ls "$MSG" | wc -l | tr -d ' ')" = 1 ]
   f=$(ls "$MSG"/*.json); id=$(basename "$f" .json)
   run yq -p json -o tsv '[.id, .kind, .to, .to_id, .from, .from_space, .text]' "$f"
-  [ "$output" = "$id	note	acme	acmeacme23	agent:abcd1234	anfs-dev	agm sync drops a skill in lgat" ]
+  [ "$output" = "$id	note	acme	acmeacme23	agent:abcd1234	anfs-dev	agm apply drops a skill in lgat" ]
   # message.sent in acme's log, subject the message, its first line
   run yq -p json -o tsv '[.type, .subject, .actor, .data.kind, .data.from, .data.summary]' "$EVENTS"/acmeacme23/*.jsonl
-  [ "$output" = "io.anfs.message.sent	$id	agent:abcd1234	note	agent:abcd1234	agm sync drops a skill in lgat" ]
+  [ "$output" = "io.anfs.message.sent	$id	agent:abcd1234	note	agent:abcd1234	agm apply drops a skill in lgat" ]
   # a report from stdin, from a run's session (its actor: from)
   printf 'It broke\n\nSteps: run x\n' | ANFS_ACTOR=acme-agent:0000aaa1 run --separate-stderr "$HOME/.local/bin/agm" message send --to acme --kind report -
   [ "$status" -eq 0 ]
@@ -488,7 +488,7 @@ JSON
   cd "$SPACES/acme"
   am ls
   [ "${#lines[@]}" -eq 2 ]
-  [[ "${lines[0]}" == "${id: -8}	note	acme	coordinator	agent:abcd1234: agm sync drops a skill in lgat	"*"	new" ]]
+  [[ "${lines[0]}" == "${id: -8}	note	acme	coordinator	agent:abcd1234: agm apply drops a skill in lgat	"*"	new" ]]
   [[ "${lines[1]}" == *"	report	acme	coordinator	acme-agent:0000aaa1: It broke	"*"	new" ]]
   am ls --to person; [ -z "$output" ]
   am ls anfs-dev; [ -z "$output" ]
@@ -499,7 +499,7 @@ JSON
   [ "${lines[1]}" = "Kind: note" ]
   [[ "$output" == *$'\nFor: coordinator (of acme)\nFrom: agent:abcd1234 (in anfs-dev)\n'* ]]
   [[ "$output" == *$'\nState: new\n'* ]]
-  [[ "$output" == *$'\nText:\n  agm sync drops a skill in lgat\n'* ]]
+  [[ "$output" == *$'\nText:\n  agm apply drops a skill in lgat\n'* ]]
   [[ "$output" == *$'\nAnswer: agm message answer '"${id: -8}"' done [--reason TEXT]'* ]]
   am --json show "${id: -8}"
   [ "$(yq -p json -r '.kind + " " + .message.to + " " + (.answer == null | tostring)' <<< "$output")" = "note acme true" ]
@@ -534,7 +534,7 @@ JSON
   [ "$status" -eq 64 ]
 }
 
-@test "the toolkit API: list, show and summary are reads; answer and send refused under --grant read, run under --grant write" {
+@test "the toolkit API: list, show and count are reads; answer and send refused under --grant read, run under --grant write" {
   unset ANFS_TABLE
   approval "$A1" merge requested
   cd "$HOME"
@@ -544,7 +544,7 @@ JSON
   printf 'agm\tanfs/agm\n' > "$HOME/.local/state/anfs/rpc/declared"
   run bash -c 'printf "%s\n" "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"agm.message.list\",\"params\":{\"to\":\"person\"}}" "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"agm.message.show\",\"params\":{\"id\":\"000a0001\"}}" \
     "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"agm.message.answer\",\"params\":{\"id\":\"000a0001\",\"verb\":\"approve\",\"yes\":true}}" "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"agm.message.send\",\"params\":{\"to\":\"acme\",\"text\":[\"hi\"]}}" \
-    "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"agm.message.summary\"}" |
+    "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"agm.message.count\"}" |
     "$HOME/.local/bin/anfs" rpc --grant read'
   [ "$status" -eq 0 ]
   [[ "${lines[0]}" == '{"jsonrpc":"2.0","id":1,"result":[{"message":"000a0001",'* ]]
@@ -559,25 +559,25 @@ JSON
   [[ "$(inboxed)" == "$A1	shell:t	abcde23456	approval	approve	cli	-	-	-" ]]
 }
 
-@test "summary: anfsd's summary.json as it is (--json, the prompt hook's fast read, and ANFS_JSON), the empty one without; text per space" {
-  am summary --json
+@test "count: anfsd's summary.json as it is (--json, the prompt hook's fast read, and ANFS_JSON), the empty one without; text per space" {
+  am count --json
   [ "$status" -eq 0 ] && [ "$output" = '{"v":1,"total":0,"spaces":{}}' ]
   mkdir -p "$ST/inbox"
   printf '%s\n' '{"v":1,"total":3,"spaces":{"abcde23456":{"space":"acme","approvals":2,"unhandled":1,"oldest":"2026-10-24T09:00:00Z","items":["merge core +3","install anfs/pcm"]}}}' > "$ST/inbox/summary.json"
-  am summary --json
+  am count --json
   [ "$output" = "$(cat "$ST/inbox/summary.json")" ]
-  ANFS_JSON=1 am summary
+  ANFS_JSON=1 am count
   [ "$output" = "$(cat "$ST/inbox/summary.json")" ]
-  ANFS_JSON= am summary
+  ANFS_JSON= am count
   [ "$status" -eq 0 ]
   [[ "$output" == *acme*"2 approval(s), 1 unhandled"*"since 2026-10-24T09:00:00Z: merge core +3, install anfs/pcm"* ]]
   [[ "$output$stderr" == *"3 waiting"* ]]
   echo 'nope' > "$ST/inbox/summary.json"
-  am summary --json
+  am count --json
   [ "$output" = '{"v":1,"total":0,"spaces":{}}' ]
   # no anfsd's library here: the empty one
   rm "$HOME/.local/lib/anfsd"
-  am summary --json
+  am count --json
   [ "$status" -eq 0 ] && [ "$output" = '{"v":1,"total":0,"spaces":{}}' ]
 }
 
@@ -585,7 +585,7 @@ JSON
   approval "$A1" merge requested
   am
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Usage: agm message <COMMAND>"*list*show*answer*send*summary* ]]
+  [[ "$output" == *"Usage: agm message <COMMAND>"*list*show*answer*send*count* ]]
   am --all
   [ "$status" -eq 0 ] && [ "${#lines[@]}" -eq 1 ]
 }

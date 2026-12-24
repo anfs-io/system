@@ -4,13 +4,13 @@ description: "agm, the agent manager: harnesses, what each runs, and each space'
 categories: [ai]
 # anfs: its library and shell helpers (_anfs_cd, which agm work cd calls); wsm: the spaces
 # (their agm: block, skills, the leases, the repositories a job can hold); psm: the user
-# scope's skills (agm sync). The pause is the bus's (anfs-1e99h): agm pause and resume write
+# scope's skills (agm apply). The pause is the bus's (anfs-1e99h): agm dispatch pause and resume write
 # dispatch.pause in agm's KV bucket through anfs/nats's kv.sh (~/.local/lib/anfs.d/nats), used when
 # the bus is installed (without it there is no anfsd to pause: 69), so the base stays without a
-# bus. The runs and the approvals (agm message) are anfsd's
+# bus. The headless sessions and the approvals (agm message) are anfsd's
 # (anfs/anfsd): agm does them through anfsd's library (~/.local/lib/anfsd, anfs/anfsd's: its
 # operations, never its files; without it, no state to read and what asks anfsd is 69) and needs
-# anfsd only to act (anfsd rules, match, render), so agm is in the base and
+# anfsd only to act (anfsd routes, match, render), so agm is in the base and
 # anfsd is not a dependency. anfs/anfsd
 # depends on agm: its dispatch runs agm work new, path and env for a rule's job:, so every host
 # that runs anfsd has them
@@ -18,13 +18,14 @@ depends:
   - core
   - wsm
   - psm
-# ~/.local/lib/agm is one link: its libraries, sourced by agm: the run commands (runs.sh), the
+# ~/.local/lib/agm is one link: its libraries, sourced by agm: the headless sessions (headless.sh),
+# dispatch (dispatch.sh: the pause, the routes, the dry check), the
 # guard (guard.sh), lifecycle hooks (hooks.sh), jobs (work.sh), interaction candidates
 # (interaction.sh), messages (message.sh), sessions (sessions.sh) and the coordinator
 # (coordinator.sh). ~/.local/share/agm/coordinator.md: the coordinator's instructions, agm's
 links: [.local/lib/agm/]
 # rpc: true lets anfs rpc run agm (the tool this package ships); which commands are reads is agm's
-# cli_cmd --grant read. ui/ is its plugin for anfs/ui (the harnesses, a space's hooks)
+# verbs' (lib/anfs/verbs). ui/ is its plugin for anfs/ui (the harnesses, a space's hooks)
 # section: its block of space.yml, agm: (coordinator, hooks, mcp), by its schema (section.schema.yml:
 # the space-sections contract, lib/anfs/sections.sh); wsm validate checks it, wsm new asks agm
 # section for it. It owns no catalog kind (agents/<name>/agent.yml retired: anfs-5biq8)
@@ -34,6 +35,22 @@ meta:
   ui: {plugin: ui}
   rpc: true
   section: section.schema.yml
+  # its nouns (anfs-gptfs Q8): every one a state kind, agm's working data on this machine (no
+  # manifest, never in a source). A session is the session host's or a headless one anfsd started
+  # with a brief (anfs-wro23 Q14 b: run folded into session); dispatch is anfsd's, which agm pauses,
+  # resumes and asks (its routes: space.yml's anfsd.routes)
+  kinds:
+    - {name: sessions, class: state, noun: session}
+    - {name: harnesses, class: state, noun: harness}
+    - {name: messages, class: state, noun: message}
+    - {name: work, class: state, noun: work}
+    - {name: interactions, class: state, noun: interaction}
+    - {name: dispatch, class: state, noun: dispatch}
+    - {name: routes, class: state, noun: route}
+    - {name: mcp, class: state, noun: mcp}
+    - {name: guards, class: state, noun: guard}
+    - {name: skips, class: state, noun: skip}
+    - {name: hooks, class: state, noun: hook}
   # keeps: what only it reads and writes, its jobs and leases among them (core AGENTS.md, "One
   # tool keeps each kind")
   keeps: {state: [agm]}

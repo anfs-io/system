@@ -63,6 +63,7 @@ rows:
   - RECORD
   - REPO
   - RESOURCE
+  - ROUTE
   - RULE
   - RUN
   - SCOPE

@@ -1,4 +1,4 @@
-# anfsd's block of space.yml (anfsd:): what an event starts in the space (its rules), who answers
+# anfsd's block of space.yml (anfsd:): what an event starts in the space (its routes), who answers
 # each step that lands a run's work, what a dispatched run may reach beyond its job, the suites run
 # after a merge and whether anfsd dispatches the space at all (the space-sections contract,
 # lib/anfs/sections.sh; anfs-98gdy). Its title is the comment wsm writes above the block
@@ -8,10 +8,10 @@
 # JSON Schema (draft 2020-12), written in YAML, the part wsm's space.yml schema reads (lib/anfs/
 # schema.sh): type (one), enum, pattern (written so ERE reads it as ECMA-262 does), minLength,
 # properties, additionalProperties: false, required, items, and oneOf whose branches differ by
-# type. Anything else in it is for the forms and editors only. What a rule says is checked by
-# anfsd's one parser (agm rules lists them, and why one is invalid), not here. The old dispatch:
-# and notify: are no keys of the block (additionalProperties: false refuses them): a rule is
-# rules: - {on, wake} or {on, notify: person}.
+# type. Anything else in it is for the forms and editors only. What a route says is checked by
+# anfsd's one parser (agm dispatch route ls lists them, and why one is invalid), not here. The old
+# dispatch:, notify: and rules: (anfs-gptfs) are no keys of the block (additionalProperties: false
+# refuses them; wsm migrate rewrites them): a route is routes: - {on, wake} or {on, notify: person}.
 $schema: https://json-schema.org/draft/2020-12/schema
 $id: https://raw.githubusercontent.com/anfs-io/system/main/packages/anfsd/section.schema.yml
 title: what an event starts, who approves landing it, what a dispatched run may reach
@@ -34,13 +34,13 @@ properties:
     title: Access
     description: Beyond the job, what this space's dispatched agents may reach ({path, mode}).
     type: array
-  rules:
-    title: Rules
+  routes:
+    title: Routes
     description: >-
       What an event does: on: <event>, then wake: coordinator (a headless run of the space's
-      coordinator with the rule's prompt: agm.coordinator's model, budget_usd, tools, concurrency
-      and queue, a rule's model: and budget_usd: over them; agm rules lists them, and why one is
-      invalid) or notify: person (you are told of it; none until a rule says so).
+      coordinator with the route's prompt: agm.coordinator's model, budget_usd, tools, concurrency
+      and queue, a route's model: and budget_usd: over them; agm dispatch route ls lists them, and
+      why one is invalid) or notify: person (you are told of it; none until a route says so).
     type: array
   post_merge:
     title: Suite after a merge

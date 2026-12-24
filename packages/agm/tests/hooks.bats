@@ -139,11 +139,11 @@ acme() {
   [ "$(jr "$output" .dir)" = "$S/acme/web" ]
   [ "$(jr "$output" '[.actions[] | .action + ":" + .status + ":" + .from] | join(" ")')" = "read:ok:acme/web read:ok:acme/web" ]
   # a command that writes is refused, the rest runs; a tool that is none of anfs's too
-  printf 'agm:\n  hooks:\n    start: {read: [README.md, {run: agm skip end}, {run: ls /}], run: [agm sync]}\n' > "$S/acme/web/space.yml"
+  printf 'agm:\n  hooks:\n    start: {read: [README.md, {run: agm skip remove}, {run: ls /}], run: [agm apply]}\n' > "$S/acme/web/space.yml"
   agm --json hook run start --space acme/web
   [ "$(jr "$output" '[.actions[] | .status] | join(" ")')" = "ok refused refused refused" ] || { echo "$output"; false; }
-  [[ "$(jr "$output" '.actions[1].detail')" == "agm skip end: needs the terminal grant (a hook runs read commands only)" ]]
-  [[ "$(jr "$output" '.actions[3].detail')" == "agm sync: needs the write grant"* ]]
+  [[ "$(jr "$output" '.actions[1].detail')" == "agm skip remove: needs the terminal grant (a hook runs read commands only)" ]]
+  [[ "$(jr "$output" '.actions[3].detail')" == "agm apply: needs the write grant"* ]]
   [ "$(jr "$output" .text)" = "the web space" ]
   # the limit: the rest dropped, said
   head -c 3000 /dev/zero | tr '\0' x > "$S/acme/web/README.md"

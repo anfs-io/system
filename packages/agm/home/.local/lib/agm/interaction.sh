@@ -4,7 +4,7 @@
 # real cases. They were core's `anfs interaction` (lib/anfs/interaction.sh) until agm took them
 # (anfs-x11ls: agents create them).
 #
-#   agm interaction new --kind K --layers A,B --what TEXT [--why TEXT] [--cost TEXT]
+#   agm interaction create --kind K --layers A,B --what TEXT [--why TEXT] [--cost TEXT]
 #                         [--rot high|medium|low] [--link REF]...      one line appended
 #   agm interaction list [--since WHEN] [--kind=K] [--layers=L]       INTERACTION SPACE KIND LAYERS ROT WHAT
 #                         (the list flags of lib/anfs/cli.sh; --json the records as written,
@@ -39,7 +39,7 @@ cli_group interaction "Candidates for a structured exchange between agents or la
 
 Candidates for a structured exchange between agents or layers: created
 as they are met, read back to shape the contract"
-cli_cmd "interaction new" "Create one candidate
+cli_cmd "interaction create" "Create one candidate
 
 Create one candidate: a line appended to
 ~/.local/state/agm/interactions/<YYYY-MM>.jsonl, with the space it is run
@@ -56,9 +56,9 @@ cli_cmd "interaction list" "The candidates created, newest last
 
 The candidates created, newest last: INTERACTION (when it was created) SPACE
 KIND LAYERS ROT WHAT, then N candidates on a terminal. --json: the records
-as written" --alias ls \
+as written" \
   --opt "--since WHEN: Only since then: 30s, 10m, 2h, 7d, or YYYY-MM-DD[THH:MM[:SS]] (UTC)" \
-  --table "INTERACTION:at SPACE:space KIND:kind LAYERS:layers[] ROT:rot WHAT:what" --grant read
+  --table "INTERACTION:at SPACE:space KIND:kind LAYERS:layers[] ROT:rot WHAT:what"
 
 complete_interaction_kind() { printf '%s\n' $AGM_INTERACTION_KINDS; }
 complete_rot() { printf '%s\n' $AGM_INTERACTION_ROTS; }
@@ -76,7 +76,7 @@ _ai_member() {
   _IX_LINE+=",\"$1\":$REPLY"
 }
 
-cmd_interaction_new() {
+cmd_interaction_create() {
   local kind="${CLI_OPT[kind]:-}" layers="${CLI_OPT[layers]:-}" what="${CLI_OPT[what]:-}"
   local why="${CLI_OPT[why]:-}" cost="${CLI_OPT[cost]:-}" rot="${CLI_OPT[rot]:-}" links="${CLI_OPT[link]:-}"
   local l arr="" sid="" spath="" actor us ms t id file n

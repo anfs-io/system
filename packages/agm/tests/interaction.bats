@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# lib/agm/interaction.sh: agm interaction new and list (anfs interaction until anfs-x11ls). A
+# lib/agm/interaction.sh: agm interaction create and list (anfs interaction until anfs-x11ls). A
 # candidate is one JSON line appended to $XDG_STATE_HOME/agm/interactions/<YYYY-MM>.jsonl with where it was run from (the space), the
 # actor and the session; in a dispatched run (ANFS_RUN) it is printed, not written.
 # Run: bats packages/agm/tests/interaction.bats </dev/null
@@ -52,7 +52,7 @@ t() {
 note() {
   local -a vars=()
   while [[ "${1:-}" == *=* ]]; do vars+=("$1"); shift; done
-  t ${vars[@]+"${vars[@]}"} interaction new --kind relay --layers anfs,acme-desktop --what "${1:-the bus design}" "${@:2}"
+  t ${vars[@]+"${vars[@]}"} interaction create --kind relay --layers anfs,acme-desktop --what "${1:-the bus design}" "${@:2}"
 }
 
 @test "agm interaction alone is the group's help" {
@@ -69,23 +69,23 @@ note() {
 }
 
 @test "note: --kind, --layers and --what are required; kind and rot are checked (64)" {
-  t interaction new --layers a,b --what x
+  t interaction create --layers a,b --what x
   [ "$status" -eq 64 ] && [[ "$stderr" == *"--kind is required"* ]]
-  t interaction new --kind bug --layers a,b --what x
+  t interaction create --kind bug --layers a,b --what x
   [ "$status" -eq 64 ] && [[ "$stderr" == *"--kind is one of: ask dialogue relay workaround other"* ]]
-  t interaction new --kind ask --what x
+  t interaction create --kind ask --what x
   [ "$status" -eq 64 ] && [[ "$stderr" == *"--layers is required"* ]]
-  t interaction new --kind ask --layers a,b
+  t interaction create --kind ask --layers a,b
   [ "$status" -eq 64 ] && [[ "$stderr" == *"--what is required"* ]]
-  t interaction new --kind ask --layers a,b --what x --rot huge
+  t interaction create --kind ask --layers a,b --what x --rot huge
   [ "$status" -eq 64 ] && [[ "$stderr" == *"--rot is one of: high medium low"* ]]
-  t interaction new --kind ask --layers "a,B C" --what x
+  t interaction create --kind ask --layers "a,B C" --what x
   [ "$status" -eq 64 ] && [[ "$stderr" == *"'B C' is not a layer name"* ]]
-  t interaction new --kind ask --layers " , " --what x
+  t interaction create --kind ask --layers " , " --what x
   [ "$status" -eq 64 ] && [[ "$stderr" == *"--layers names no layer"* ]]
-  t interaction new --kind ask --layers a --what $'two\nlines'
+  t interaction create --kind ask --layers a --what $'two\nlines'
   [ "$status" -eq 64 ] && [[ "$stderr" == *"--what is one line"* ]]
-  t interaction new --kind ask --layers a --what $'a\tb'
+  t interaction create --kind ask --layers a --what $'a\tb'
   [ "$status" -eq 64 ] && [[ "$stderr" == *"--what has a control character"* ]]
   [ ! -e "$STATE/agm/interactions" ]
 }
@@ -133,7 +133,7 @@ note() {
 }
 
 @test "note: a line over 4096 bytes is refused; --json prints the record" {
-  t interaction new --kind other --layers a --what "$(printf 'x%.0s' {1..4100})"
+  t interaction create --kind other --layers a --what "$(printf 'x%.0s' {1..4100})"
   [ "$status" -ne 0 ] && [[ "$stderr" == *"over 4096: keep it short"* ]]
   [ ! -e "$FILE" ]
   note x --json
@@ -188,8 +188,8 @@ EOF
 }
 
 @test "completion: the kinds after --kind, the rots after --rot" {
-  t __complete interaction new --kind ""
+  t __complete interaction create --kind ""
   [[ "$output" == *"workaround"* && "$output" == *"relay"* ]]
-  t __complete interaction new --rot ""
+  t __complete interaction create --rot ""
   [[ "$output" == *"medium"* ]]
 }

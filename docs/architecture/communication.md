@@ -107,8 +107,8 @@ read it; the bus only carries it.
    bus like any other event.
 3. **Its reader hears of it.** `message.sent` and `approval.requested` are in the coordinator's
    default wake set, so a space's coordinator waiting for its events wakes. You see what waits on
-   you in an agent session's prompt (from `agm message summary`), in a notification when a
-   space's rules say so (`notify: person`), and with `agm message ls --to person`.
+   you in an agent session's prompt (from `agm message count`), in a notification when a
+   space's routes say so (`notify: person`), and with `agm message ls --to person`.
 4. **It is read.** `agm message ls` lists the messages of the space you are in (or `agm message
    ls <space>`): the notes and reports for its coordinator, and what of it waits on you; KIND says
    which (approval, unhandled, report, note), FOR who answers (person or coordinator). `agm message
@@ -131,7 +131,7 @@ events of those spaces reach both.
 - **anfsd** is the anfs service, one on each host. It moves events between the event log and the
   bus, both ways (what a tool logs is published; what reached the bus some other way, from
   another host or a program publishing directly, is written into the event log), and wakes the
-  agent a space's rules say an event is for.
+  agent a space's routes say an event is for.
 - **A host** is a computer running anfs. On the bus it is alone (the default), a hub, or a leaf
   of the hubs it joined; it can be a leaf of one hub and the hub of others.
 - **A join** is made in three steps: the hub invites (`anfs device invite`), the leaf joins on a
@@ -140,7 +140,7 @@ events of those spaces reach both.
   hub's but its own spaces' events.
 - **The hub** gathers the events of every leaf's shared spaces, and is the one host that tells
   you of them, so nothing comes twice. A leaf that was asleep catches up when it wakes.
-- **An agent wakes where its event happened**: its checkouts and its space's rules are on that
+- **An agent wakes where its event happened**: its checkouts and its space's routes are on that
   host, so another host's event wakes no one here.
 
 ## Where to go next

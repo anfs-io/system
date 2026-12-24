@@ -10,7 +10,7 @@ to fix.
 | Layer | What it is | Where it lives | Who reads it |
 | --- | --- | --- | --- |
 | **Signals** | logs, metrics, traces (with the exceptions recorded on them) | stack's `telemetry` service: VictoriaLogs, VictoriaMetrics, Tempo | people in Grafana; an agent looking into an event |
-| **Events** | something happened that someone may act on: a tool's event, an alert | the event log per space, and the bus (NATS JetStream, stream `ANFS`) | anfsd's dispatch rules, the dashboard, agents |
+| **Events** | something happened that someone may act on: a tool's event, an alert | the event log per space, and the bus (NATS JetStream, stream `ANFS`) | anfsd's dispatch routes, the dashboard, agents |
 | **Work** | a bug or a task to do | items in a space's docs store (dsm) | people and agents |
 
 **Signals are never the bug list.** A trace with an error, a 404, a log line at `error` is a
@@ -102,7 +102,7 @@ not change their `rank`: it is their order among themselves that counts.
 
 `anfs event ls` reads them (`-f` follows). With the bus installed (the `bus` stack), anfsd
 ships each line to NATS JetStream, where programs subscribe: the dashboard's Events pages,
-anfsd's dispatch rules, its notifications. Another organisation may also publish to the bus directly
+anfsd's dispatch routes, its notifications. Another organisation may also publish to the bus directly
 as its own NATS user. See [anfs/anfsd](../../packages/anfsd/README.md) and
 [anfs/nats](../../packages/nats/README.md).
 
@@ -163,6 +163,6 @@ only trace of it is a burst of 404s on one path. That is why a web app needs tel
 rules, and why the decision "this is a bug" stays with an agent reading the signals, not with
 the rule.
 
-Dispatch can close the loop: a space's `anfsd.rules` entry wakes an agent on an event type (for
+Dispatch can close the loop: a space's `anfsd.routes` entry wakes an agent on an event type (for
 example `{on: site.failed, wake: fixer}`), in a job of its own, and anfsd lands what it commits once the person
 approves (`agm message answer`).

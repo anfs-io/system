@@ -3,14 +3,14 @@
 # upgrade`. Core names nothing above it: it invokes its callbacks (lib/anfs/callbacks.sh, tool
 # anfs), and anfs/agm's install.sh registers `agm __upgrade` for them.
 #
-#   __upgrade upgrade.started <run>      before the steps: dispatch paused (agm pause) unless it is
-#                                        already, then a wait for the runs working to end (the
+#   __upgrade upgrade.started <run>      before the steps: dispatch paused (agm dispatch pause) unless it is
+#                                        already, then a wait for the headless sessions working to end (the
 #                                        count from anfsd's run records), at most
 #                                        AGM_DRAIN_TIMEOUT; still working then: exit 1, and core
 #                                        stops the upgrade before it changed anything
 #   __upgrade upgrade.completed|failed|rolled-back <run>
 #                                        after: anfsd restarted when its binary changed and nothing
-#                                        restarted it meanwhile (it was running), then agm resume,
+#                                        restarted it meanwhile (it was running), then agm dispatch resume,
 #                                        only when the before hook made the pause: a pause the
 #                                        person (or the breaker) made stays
 #
@@ -18,7 +18,7 @@
 # hook reads and removes. Without anfs/anfsd (no anfsd here: no dispatch) both hooks do nothing;
 # with one older than its library (stale: agm cannot ask it) the before hook says so and does
 # nothing.
-# Sourced by agm after runs.sh (_ag_records, _ag_pause_read, cmd_pause, cmd_resume: the bus's
+# Sourced by agm after headless.sh and dispatch.sh (_ag_records, _ag_pause_read, _ag_pause_write: the bus's
 # pause) and anfsd's library (anfsd_pid).
 
 : "${AGM_DRAIN_TIMEOUT:=1800}"
@@ -60,8 +60,7 @@ _ag_up_before() {
   _ag_pause_read
   case "$AG_PAUSE" in
     running)
-      CLI_OPT[reason]="upgrade $run (anfs upgrade): resumed after it"
-      cmd_pause >/dev/null
+      _ag_pause_write true "${ANFS_ACTOR:-shell:${USER:-$(id -un)}}" "upgrade $run (anfs upgrade): resumed after it"
       paused=yes ;;
     unknown) anfs_info "agm: the bus cannot be asked ($AG_PAUSE_WHY): anfsd starts no run while it cannot read it" ;;
   esac
@@ -77,7 +76,7 @@ _ag_up_before() {
     _ag_up_working; n="$REPLY"
     (( n > 0 )) || break
     if (( SECONDS - start >= AGM_DRAIN_TIMEOUT )); then
-      anfs_warn "agm: $n run$( ((n == 1)) || echo s) still working after ${AGM_DRAIN_TIMEOUT}s: the upgrade waits for none (agm run ls; agm run stop)"
+      anfs_warn "agm: $n run$( ((n == 1)) || echo s) still working after ${AGM_DRAIN_TIMEOUT}s: the upgrade waits for none (agm session ls --headless; agm session rm)"
       return 1
     fi
     anfs_debug "agm: $n run(s) working: waiting"
@@ -101,7 +100,8 @@ _ag_up_after() {
     fi
   fi
   if [[ "$paused" == yes ]]; then
-    cmd_resume >/dev/null
+    _ag_pause_read
+    [[ "$AG_PAUSE" == running ]] || _ag_pause_write false "${ANFS_ACTOR:-shell:${USER:-$(id -un)}}" ""
     anfs_info "agm: dispatch resumed"
   fi
   rm -f -- "$f"

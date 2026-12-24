@@ -87,7 +87,7 @@ teardown() { listen_teardown; }
   claim
   listen 1 --claim "$C" --window 1s
   until_ 5 listening 1
-  emit ANFS_ACTOR=shell:t message.sent 01a2a673-f361-7481-ac65-4b1f50e9200a kind=report from=lgat/coordinator 'summary=agm sync drops a skill'
+  emit ANFS_ACTOR=shell:t message.sent 01a2a673-f361-7481-ac65-4b1f50e9200a kind=report from=lgat/coordinator 'summary=agm apply drops a skill'
   emit ANFS_ACTOR=shell:t message.answered 01a2a673-f361-7481-ac65-4b1f50e9200a kind=report verb=done   # not in the wake set
   a_round
   clock 1792000001
@@ -95,7 +95,7 @@ teardown() { listen_teardown; }
   [ "$(rc 1)" -eq 0 ]
   run cat "$T/l1.out"
   [[ "${lines[0]}" == "acme: 1 event since "*"Z (coordinator)" ]]
-  [[ "${lines[1]}" =~ message.sent\ +01a2a673-f361-7481-ac65-4b1f50e9200a\ +acme\ +shell:t\ +report\ from\ lgat/coordinator:\ agm\ sync\ drops\ a\ skill\ \(agm\ message\ show\ 50e9200a\)$ ]]
+  [[ "${lines[1]}" =~ message.sent\ +01a2a673-f361-7481-ac65-4b1f50e9200a\ +acme\ +shell:t\ +report\ from\ lgat/coordinator:\ agm\ apply\ drops\ a\ skill\ \(agm\ message\ show\ 50e9200a\)$ ]]
   [ "${#lines[@]}" -eq 2 ]
 }
 
@@ -211,7 +211,7 @@ teardown() { listen_teardown; }
   # the holder dies before its turn ends; the next holder gets r-b again
   kill "$HP"; wait "$HP" 2>/dev/null || true
   holder
-  C2=$(agm session take --pid "$HP" --session s2)
+  C2=$(agm session claim --pid "$HP" --session s2)
   listen 3 --claim "$C2" --window 0s
   until_ 10 ended 3
   [ "$(rc 3)" -eq 0 ]

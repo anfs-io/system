@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # agm message: the messages for a space's coordinator and for the person (anfs-iwpr3). One entry is
 # a message: an approval to give (a step of landing a run's work, or a policy change: anfsd's
-# lander asks it), work nobody handled (an event a dispatch rule matched that no run took, or a
+# lander asks it), work nobody handled (an event a route matched that no headless session took, or a
 # run's outcome anfsd left to the person), a report or a note (one space's coordinator to
 # another's, sent here). The space is its address; the coordinator or the person reads it; NATS
 # only carries it.
@@ -16,12 +16,12 @@
 #   message show <id> [--diff] [--log]
 #                              one message: an approval's step and why it is the person's, its
 #                              trigger, run, repos, commits, diffstat, verify:'s result and the
-#                              exact commands approve runs; unhandled work's rule, trigger, state;
+#                              exact commands approve runs; unhandled work's route, trigger, state;
 #                              a note's sender and text. How to answer it last
 #   message answer <id> <verb> an approval: approve [--through install|push] [--wait S] or refuse
 #                              [--reason T] (anfsd performs it, as the record lists; a policy, a
 #                              push under push: person and --through push are typed back at the
-#                              terminal); unhandled work: redispatch [--note T] (agm redispatch)
+#                              terminal); unhandled work: redispatch [--note T] (agm session create --event)
 #                              or dismiss [--reason T]; a note or a report: done [--reason T].
 #                              Asks first but for done (-y does not). Refused inside a run but
 #                              for done
@@ -31,7 +31,7 @@
 #   message send --to person --ask merge|install|push --job J [--repo R]...
 #                              an approval asked for a job worked in by hand (no run, no verify:),
 #                              in the space at .: anfsd records it and performs it once given
-#   message summary [--json]   what waits on the person, counted per space (anfsd's summary;
+#   message count [--json]     what waits on the person, counted per space (anfsd's summary;
 #                              --json: its line as written, the prompt hook's read)
 #
 # TRANSPORT: an approval and unhandled work are anfsd's records, read through anfsd's library
@@ -42,8 +42,8 @@
 # agm's own: $AGM_STATE_HOME/messages/<id>.json, its answer <id>.answer.json (made exclusively),
 # and message.sent and message.answered in the recipient space's log.
 #
-# An id is a message's id or its last 8 characters. Sourced by agm after runs.sh (_ag_anfsd,
-# cmd_redispatch, cmd_run_logs) and anfsd's library (or agm's stand-ins for it).
+# An id is a message's id or its last 8 characters. Sourced by agm after headless.sh (_ag_anfsd,
+# _agm_headless_create, _agm_headless_logs) and anfsd's library (or agm's stand-ins for it).
 
 AGM_MESSAGES_HOME="$AGM_STATE_HOME/messages"
 # A note's text: at most this many bytes (its record is agm's; the event carries its first line)
@@ -55,25 +55,25 @@ cli_cmd "message list" "The messages of a space, or the person's: MESSAGE KIND S
 The messages of the space at . (or SPACE): the notes and reports sent to its
 coordinator, and what of the space waits on the person; --to person: the
 person's, every space's. KIND is approval (a step of landing work: merge,
-install, push, or a policy change), unhandled (an event a rule matched that
+install, push, or a policy change), unhandled (an event a route matched that
 no run took, or a run whose verify: failed again or that needs a decision),
 report or note. FOR is who answers it: person or coordinator. --all: the last
 30 days, answered and dismissed too. On a terminal a count follows (3
-waiting)" --alias ls \
+waiting)" \
   --opt "--to TO: person (the person's, every space's) or a SPACE" \
   --opt "-a --all: The last 30 days, answered too" --arg "[space]" \
   --example "agm message ls" --example "agm message ls --to person --kind=approval" \
-  --table "MESSAGE:message KIND:kind SPACE:space FOR:for WHAT:what AGE:age STATUS:status :id :step :run :from :state" --grant read
+  --table "MESSAGE:message KIND:kind SPACE:space FOR:for WHAT:what AGE:age STATUS:status :id :step :run :from :state"
 cli_cmd "message show" "One message: what it is, why it is its reader's, how to answer it
 
 One message: an approval's step and why it is the person's, the trigger,
 the run and its summary, per repo the commits and the diffstat, verify:'s
 result, the exact commands approve runs and what follows; unhandled work's
-rule, trigger and state; a note's sender and text. Then how to answer it" \
-  --opt "--diff: An approval's full diff" --opt "--log: The run's log (agm run logs)" --arg "id" \
-  --detail-json records --detail "id:Name kind step terminal rule state space for from sent answered result asked_by \
+route, trigger and state; a note's sender and text. Then how to answer it" \
+  --opt "--diff: An approval's full diff" --opt "--log: The headless session's log (agm session logs)" --arg "id" \
+  --detail-json records --detail "id:Name kind step terminal route state space for from sent answered result asked_by \
 trigger run redispatched_by verdict summary text policy{} policy.in_force policy.file policy.detail approve \
-repos[name] commits diffstat space_yml verify verify_log approve_runs by_hand[] then[] dismissed answer diff files" --grant read
+repos[name] commits diffstat space_yml verify verify_log approve_runs by_hand[] then[] dismissed answer diff files"
 cli_cmd "message answer" "Answer a message: approve or refuse, redispatch or dismiss, done
 
 Answer a message. An approval: approve (anfsd performs the step with the
@@ -81,8 +81,8 @@ commands show lists, then this says what happened per step, what is left by
 hand and what follows; exit 1 when a step failed) or refuse (the run ends
 canceled, its job stays). A policy change, a push under push: person and
 --through push are typed back at the terminal (never with -y). Unhandled
-work: redispatch (a run of the event after all: agm redispatch) or dismiss
-(nobody will handle it). A note or a report: done" \
+work: redispatch (a headless session for the event after all: agm session
+create --event) or dismiss (nobody will handle it). A note or a report: done" \
   --opt "--through STEP: approve: also give the run's later steps now (install, push)" \
   --opt "--reason TEXT: refuse, dismiss, done: why" \
   --opt "--note TEXT: redispatch: appended to the run's prompt (what you decided)" \
@@ -102,15 +102,15 @@ space at . (its coordinator hears the outcome)" \
   --opt "--ask STEP: Ask the person for merge, install or push of --job" \
   --opt "--job JOB: The job (agm work ls)" --opt "--repo REPO...: One of its repos (again for more)" \
   --arg "[text...]" \
-  --example "agm message send --to anfs 'agm sync drops a skill: see lgat-x1y2z'" \
+  --example "agm message send --to anfs 'agm apply drops a skill: see lgat-x1y2z'" \
   --example "agm message send --to anfs --kind report - < report.md"
-cli_cmd "message summary" "What waits on the person, counted per space
+cli_cmd "message count" "What waits on the person, counted per space
 
 What waits on the person, counted per space: the total, and per space its
 approvals, its unhandled work, the oldest and the first two items. --json is
 anfsd's summary as it keeps it, one line: {\"v\":1,\"total\":N,\"spaces\":{\"<space id>\":
 {\"space\",\"approvals\",\"unhandled\",\"oldest\",\"items\"}}}, its keys in that order (a
-session's prompt hook reads it without a JSON parser)" --grant read --result records
+session's prompt hook reads it without a JSON parser)" --result records
 
 # Completion: the ids of what waits, and the verbs
 complete_id() {
@@ -327,7 +327,7 @@ _am_show_approval() {
   fi
   if ${CLI_OPT[log]:-false}; then
     [[ -n "$run" ]] || anfs_die "${id: -8} has no run (an approval asked for by hand)"
-    cmd_run_logs "$run"
+    _agm_headless_logs "$run"
     return
   fi
   local step state space policy term req ans r x
@@ -354,7 +354,7 @@ _am_show_approval() {
     anfs_field trigger "$(_am_f .trigger_type "$a") ${subj:--}${title:+ \"$title\"}" "$trig"
   fi
   if [[ -n "$rec" ]]; then
-    anfs_field run "$run" "rule $(_am_f .rule "$rec") in $(_am_f .space "$rec") ($(_am_f .harness "$rec")), $(_am_f .state "$rec")"
+    anfs_field run "$run" "route $(_am_f .rule "$rec") in $(_am_f .space "$rec") ($(_am_f .harness "$rec")), $(_am_f .state "$rec")"
     anfs_block summary "$(_am_f .summary "$rec")"
   fi
   if [[ "$step" == policy ]]; then
@@ -434,10 +434,10 @@ _am_show_unhandled() {
       yq -p json -o json -I0 .
     return 0
   fi
-  if ${CLI_OPT[log]:-false}; then cmd_run_logs "$id"; return; fi
+  if ${CLI_OPT[log]:-false}; then _agm_headless_logs "$id"; return; fi
   anfs_field id "$id" "unhandled dispatch work"
   anfs_field kind unhandled
-  anfs_field rule "$(_am_f .rule "$r")" "in $(_am_f .space "$r")"
+  anfs_field route "$(_am_f .rule "$r")" "in $(_am_f .space "$r")"
   anfs_field for person
   anfs_field trigger "$(_am_f .event_type "$r") $(_am_f .subject "$r") by $(_am_f .actor "$r")" "$(_am_f .event "$r")"
   local state out
@@ -629,14 +629,14 @@ _am_refuse() {
   _am_answer "$id" approval refuse "$a"
 }
 
-# A run of the event after all: agm redispatch's own (cmd_redispatch); stale and loop are handled
+# A headless session for the event after all: agm session create --event's own (_agm_headless_create); stale and loop are handled
 # for dispatch (final), and so is a run that ended (an outcome left to the person): --again
 _am_redispatch() {
   local id="$1" ev rule state reason
   IFS=$'\t' read -r ev rule state reason < <(anfsd_run_read "$id" record | yq -p json -o tsv '[.event, .rule, .state, (.reason // "-")]')
   [[ "$state/$reason" != rejected/stale && "$state/$reason" != rejected/loop && "$state" != failed && "$state" != completed ]] ||
     CLI_OPT[again]=true
-  cmd_redispatch "$ev" "$rule"
+  _agm_headless_create "$ev" "$rule"
 }
 
 _am_dismiss() {
@@ -738,7 +738,7 @@ _am_ask() {
 
 # anfsd's summary of what waits on the person: --json as it is (agm's hot path has it first), else
 # a line per space
-cmd_message_summary() {
+cmd_message_count() {
   local line sid space ap un old items
   anfsd_inbox_summary; line="$REPLY"
   if anfs_json_on; then printf '%s\n' "$line"; return 0; fi

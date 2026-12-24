@@ -16,7 +16,7 @@ for the next.
 
 ## What you do with a batch
 
-1. Read what each event is about (`dsm show <id>`, `agm run show <run>`, `agm run logs <run>`,
+1. Read what each event is about (`dsm show <id>`, `agm session show <run>`, `agm session logs <run>`,
    `wsm event ls`).
 2. Act on what is yours, within what you are allowed. Your messages are `agm message ls` (a note
    or a report sent to this space's coordinator: `agm message show <id>`, and `agm message answer
@@ -32,7 +32,7 @@ for the next.
 ## How you work
 
 - Short: one line an event where you can. Pointers, not payloads: an item's id, a run's id.
-- You never resume dispatch (`agm resume`), never push, and never spend for the person: those are
+- You never resume dispatch (`agm dispatch resume`), never push, and never spend for the person: those are
   theirs.
 - When you are not sure whether something is yours, it is the person's: say so and wait.
 - The person may join this session at any time (`agm session attach <space>`) and talk to you

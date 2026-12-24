@@ -1,9 +1,11 @@
 #!/usr/bin/env bats
-# agm's run commands (lib/agm/runs.sh; anfs agent until agm): run ls, show and logs from fixture
-# run directories as anfsd leaves them (run.json, event.json, out.log); stop on a process group the test started (the
-# cancel marker written, every process of the group gone); rules and match through a stub anfsd.
+# agm's headless sessions (lib/agm/headless.sh: what was agm run, anfs-wro23 Q14 b) and dispatch
+# (lib/agm/dispatch.sh): session ls --headless, show and logs from fixture run directories as anfsd
+# leaves them (run.json, event.json, out.log); session rm on a process group the test started (the
+# cancel marker written, every process of the group gone); dispatch route ls and -n through a stub
+# anfsd; dispatch pause, resume and show on a real NATS.
 # A temp HOME; PATH is the stubs, yq, bash and the system's, so no harness is ever found or run.
-# Run: bats packages/agm/tests/runs.bats </dev/null
+# Run: bats packages/agm/tests/headless.bats </dev/null
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
@@ -29,12 +31,12 @@ setup() {
   ln -s "$REPO/packages/anfsd/home/.local/lib/anfsd" "$HOME/.local/lib/anfsd"
   ln -s "$REPO/packages/anfsd/home/.config/anfsd/anfsd.env" "$HOME/.config/anfsd/anfsd.env"
   printf '# Your anfs organisations\norganizations: {}\n' > "$HOME/.config/anfs/machine.yml"
-  # the anfsd anfs bus would run (ANFSD_BIN): rules from $STUB/rules.json, match says its args,
+  # the anfsd anfs bus would run (ANFSD_BIN): rules from $STUB/routes.json, match says its args,
   # render marks each line
   cat > "$T/anfsd" <<'STUB'
 #!/bin/sh
 case "$1" in
-  rules) cat "$STUB/rules.json" ;;
+  routes) cat "$STUB/routes.json" ;;
   match) shift; echo "match: $*" ;;
   render) sed "s/^/[$2] /" ;;
   version) echo dev ;;
@@ -56,12 +58,24 @@ teardown() {
   nats_real_down
 }
 
-# agm's run commands: ag ls is agm run ls (show, logs, stop too); the rest are agm's own words
+# agm's headless sessions (what was agm run) and dispatch: ag ls is agm session ls --headless (show,
+# logs and rm are session's too); status, pause, resume, routes and match are dispatch's (show,
+# pause, resume, route ls, -n); redispatch is session create --event
 ag() {
   local -a pre=()
   while [[ "${1:-}" == --* ]]; do pre+=("$1"); shift; done
   local c="$1"; shift
-  case "$c" in ls|show|logs|stop) set -- run "$c" "$@" ;; status) set -- paused "$@" ;; *) set -- "$c" "$@" ;; esac
+  case "$c" in
+    ls) set -- session list --headless "$@" ;;
+    show|logs) set -- session "$c" "$@" ;;
+    stop) set -- session remove "$@" ;;
+    status) set -- dispatch show "$@" ;;
+    pause|resume) set -- dispatch "$c" "$@" ;;
+    routes) set -- dispatch route list "$@" ;;
+    match) set -- dispatch -n "$@" ;;
+    redispatch) local e="$1"; shift; if [[ -n "${1:-}" && "$1" != -* ]]; then set -- session create --event "$e" --route "$@"; else set -- session create --event "$e" "$@"; fi ;;
+    *) set -- "$c" "$@" ;;
+  esac
   set -- ${pre[@]+"${pre[@]}"} "$@"
   run --separate-stderr "$HOME/.local/bin/agm" "$@" </dev/null
 }
@@ -87,19 +101,18 @@ ID2=01a16a00-0000-7000-8000-00000000bbb2
 ID3=01a16a00-0000-7000-8000-00000000ccc3
 ID4=01a16a00-0000-7000-8000-00000000ddd4
 
-@test "ls: the runs not ended and the last day's; --all every one; --space and a pattern (the list flags); --json" {
+@test "session ls --headless: those not ended and the last day's; --all every one; --space and a pattern (the list flags); --json" {
   fixture "$ID1" working
   fixture "$ID2" failed timeout "$NOW" "$NOW"
   fixture "$ID3" completed "" "$OLD" "$OLD"
   ag ls
   [ "$status" -eq 0 ]
   [ "${#lines[@]}" -eq 2 ]
-  [ "${lines[0]}" = "0000aaa1	working	fix-core-report	anfs-dev	acme-agent	fix-r-1	-	0s" ] ||
-    [[ "${lines[0]}" == "0000aaa1	working	fix-core-report	anfs-dev	acme-agent	fix-r-1	-	"[0-9]s ]]
-  [[ "${lines[1]}" == "0000bbb2	failed (timeout)	"* ]]
+  [[ "${lines[0]}" == "0000aaa1	anfs-dev	acme-agent	headless	no	working	"[0-9]s ]] || { echo "$output"; false; }
+  [[ "${lines[1]}" == "0000bbb2	anfs-dev	acme-agent	headless	no	failed (timeout)	"* ]]
   ag ls --all
   [ "${#lines[@]}" -eq 3 ]
-  [[ "${lines[2]}" == "0000ccc3	completed	"*"	3d" ]]
+  [[ "${lines[2]}" == "0000ccc3	"*"	completed	3d" ]]
   ag ls --space='lgat,lgat/*'
   [ -z "$output" ]
   ag ls --space=anfs-dev --all
@@ -108,8 +121,8 @@ ID4=01a16a00-0000-7000-8000-00000000ddd4
   [ "${#lines[@]}" -eq 1 ]
   [[ "${lines[0]}" == "0000bbb2	"* ]]
   ANFS_TABLE= ag --json ls
-  run yq -p json -o json -I0 '.[1] | [.run, .status, .id, .state, .reason]' <<< "$output"
-  [ "$output" = "[\"0000bbb2\",\"failed (timeout)\",\"$ID2\",\"failed\",\"timeout\"]" ]
+  run yq -p json -o json -I0 '.[1] | [.session, .status, .name, .state, .reason, .route, .job]' <<< "$output"
+  [ "$output" = "[\"0000bbb2\",\"failed (timeout)\",\"$ID2\",\"failed\",\"timeout\",\"fix-core-report\",\"fix-r-1\"]" ]
   # no runs at all
   rm -rf "$RUNS"
   ag ls
@@ -122,12 +135,12 @@ ID4=01a16a00-0000-7000-8000-00000000ddd4
   EXTRA='"cost_usd":0.25,"cost_estimated":true' fixture "$ID2" failed exit "$NOW" "$NOW"
   EXTRA='"cost_usd":0.001' fixture "$ID3" completed "" "$NOW" "$NOW"
   fixture "$ID4" working
-  ag ls
+  ag ls --columns=session,spent
   [ "$status" -eq 0 ]
-  [ "$(cut -f1,7 <<< "$output")" = $'0000aaa1\t0.09\n0000bbb2\t~0.25\n0000ccc3\t<0.01\n0000ddd4\t-' ]
+  [ "$output" = $'0000aaa1\t0.09\n0000bbb2\t~0.25\n0000ccc3\t<0.01\n0000ddd4\t-' ] || { echo "$output"; false; }
   ANFS_TABLE= ag --json ls
   run yq -p json -o json -I0 '[.[] | [.spent, .spent_usd]]' <<< "$output"
-  [ "$output" = '[["0.09","0.093"],["~0.25","0.25"],["<0.01","0.001"],["-",null]]' ]
+  [ "$output" = '[["0.09","0.093"],["~0.25","0.25"],["<0.01","0.001"],["-",""]]' ] || [ "$output" = '[["0.09","0.093"],["~0.25","0.25"],["<0.01","0.001"],["-",null]]' ]
   ag show 0000aaa1
   [[ "$output" == *$'\nSpent: 0.093 USD\n'* ]]
   ag show 0000bbb2
@@ -141,10 +154,12 @@ ID4=01a16a00-0000-7000-8000-00000000ddd4
   ag show 0000ccc3
   [ "$status" -eq 0 ]
   [ -z "$stderr" ]
-  [ "${lines[0]}" = "Name: $ID3" ]
-  [ "${lines[1]}" = "Status: completed" ]
-  [ "${lines[2]}" = "Rule: fix-core-report (in anfs-dev, abcde23456)" ]
-  [ "${lines[3]}" = "Harness: acme-agent (opus)" ]
+  [ "${lines[0]}" = "Session: 0000ccc3" ]
+  [ "${lines[1]}" = "Name: $ID3" ]
+  [[ "$output" == *$'\nHost: headless\n'* ]]
+  [[ "$output" == *$'\nStatus: completed\n'* ]]
+  [[ "$output" == *$'\nRoute: fix-core-report (in anfs-dev, abcde23456)\n'* ]]
+  [[ "$output" == *$'\nHarness: acme-agent\nModel: opus\n'* ]]
   [[ "$output" == *$'\nJob: fix-r-1\n'* ]]
   [[ "$output" == *$'\nRepos:\n  - core\n'* ]]
   [[ "$output" == *$'\nSummary:\n  Fixed it.'* ]]
@@ -153,16 +168,16 @@ ID4=01a16a00-0000-7000-8000-00000000ddd4
   ag show "$ID3"
   [ "$status" -eq 0 ]
   ag --json show 0000ccc3
-  run yq -p json -r '.run.state + " " + .event.type' <<< "$output"
-  [ "$output" = "completed io.anfs.report.created" ]
+  run yq -p json -r '.status + " " + .route + " " + .event' <<< "$output"
+  [ "$output" = "completed fix-core-report report.created r-1 by shell:t" ]
   ag show 0000dddd
   [ "$status" -eq 1 ]
-  [[ "$stderr" == *"no run 0000dddd (agm run ls --all)"* ]]
+  [[ "$stderr" == *"no headless session 0000dddd"* ]]
   fixture 01a16a00-0000-7000-8000-10000000ccc3 working
   ag show 0000ccc3
   [ "$status" -eq 2 ]
   ag show 'x;rm'
-  [ "$status" -eq 64 ]
+  [ "$status" -eq 1 ]
 }
 
 @test "logs: out.log through anfsd render (the harness named); --json as written; none yet" {
@@ -211,7 +226,7 @@ gone() {
   [ ! -e "$RUNS/$ID1/cancel" ]
   ANFS_ACTOR=shell:person ag stop 0000aaa1 -y
   [ "$status" -eq 0 ]
-  [ "$output" = "0000aaa1: stopped" ]
+  [[ "$output" == *"0000aaa1"*"remove"*"done"*"stopped"* ]] || { echo "$output"; false; }
   [ "$(cat "$RUNS/$ID1/cancel")" = "shell:person" ]
   wait "$GROUP" 2>/dev/null || true
   gone "$GROUP"
@@ -226,8 +241,8 @@ gone() {
   fixture "$ID3" completed "" "$NOW" "$NOW"
   AGM_STOP_GRACE=1 ag stop --all -y
   [ "$status" -eq 0 ]
-  [[ "$output" == *"0000aaa1: killed (SIGKILL after 1s)"* ]]
-  [[ "$output" == *"0000bbb2: canceled before it starts"* ]]
+  [[ "$output" == *"0000aaa1"*"done"*"killed (SIGKILL after 1s)"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"0000bbb2"*"done"*"canceled before it starts"* ]]
   [[ "$output" != *0000ccc3* ]]
   [ -f "$RUNS/$ID2/cancel" ] && [ ! -e "$RUNS/$ID3/cancel" ]
   wait "$GROUP" 2>/dev/null || true
@@ -238,37 +253,40 @@ gone() {
   sleep 300 </dev/null >/dev/null 2>&1 & local other=$!
   fixture "$ID4" working "" "$NOW" "" "$other" "$other" "Thu Jan  1 00:00:00 1970"
   ag stop 0000ddd4 -y
-  [[ "$output" == "0000ddd4: its process is gone (pid $other is another one now)" ]]
+  [[ "$output" == *"0000ddd4"*"done"*"its process is gone (pid $other is another one now)"* ]]
   alive "$other"
   kill "$other"
   ag stop
   [ "$status" -eq 64 ]
 }
 
-@test "rules: anfsd rules --json as RULE STATUS SPACE ON HARNESS TOOLS (no AS: roles are retired); --space; --json keeps the reason" {
-  cat > "$STUB/rules.json" <<'JSON'
-[{"rule":"fix-core-report","status":"disabled","space":"anfs-dev","space_id":"abcde23456","on":"report.created package=core/* to=file","harness":"acme-agent","job":"fix-{{subject}}","enabled":false,"reason":"","warnings":[],"file":"/s/space.yml"},
- {"rule":"bad","status":"invalid","space":"lgat/web","space_id":"zzzzz23456","on":"","harness":"","job":"","enabled":true,"reason":"on: is required","warnings":[],"file":"/l/space.yml"}]
+@test "dispatch route ls: anfsd routes --json as ROUTE STATUS SPACE ON HARNESS TOOLS (no AS: roles are retired); --space; --json keeps the reason" {
+  cat > "$STUB/routes.json" <<'JSON'
+[{"route":"fix-core-report","status":"disabled","space":"anfs-dev","space_id":"abcde23456","on":"report.created package=core/* to=file","harness":"acme-agent","job":"fix-{{subject}}","enabled":false,"reason":"","warnings":[],"file":"/s/space.yml"},
+ {"route":"bad","status":"invalid","space":"lgat/web","space_id":"zzzzz23456","on":"","harness":"","job":"","enabled":true,"reason":"on: is required","warnings":[],"file":"/l/space.yml"}]
 JSON
-  ag rules
+  ag routes
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "fix-core-report	disabled	anfs-dev	report.created package=core/* to=file	acme-agent	-" ]
   [ "${lines[1]}" = "bad	invalid	lgat/web	-	-	-" ]
-  ag rules --space='lgat/*'
+  ag routes --space='lgat/*'
   [ "${#lines[@]}" -eq 1 ]
-  ANFS_TABLE= ag --json rules --space=anfs-dev
+  ANFS_TABLE= ag --json routes --space=anfs-dev
   run yq -p json -o json -I0 '.' <<< "$output"
-  [ "$output" = '[{"rule":"fix-core-report","status":"disabled","space":"anfs-dev","on":"report.created package=core/* to=file","harness":"acme-agent","tools":null,"reason":null,"job":"fix-{{subject}}","space_id":"abcde23456","tools_from":null}]' ]
-  ANFS_TABLE= ag --json rules --space=lgat/web
+  [ "$output" = '[{"route":"fix-core-report","status":"disabled","space":"anfs-dev","on":"report.created package=core/* to=file","harness":"acme-agent","tools":null,"reason":null,"job":"fix-{{subject}}","space_id":"abcde23456","tools_from":null}]' ]
+  ANFS_TABLE= ag --json routes --space=lgat/web
   [[ "$output" == *'"reason":"on: is required"'* && "$output" != *'"as":'* ]]
 }
 
-@test "match: anfsd match with the line as given (--json passed on); no anfsd is 69" {
+@test "dispatch -n: anfsd match with the line as given (--json passed on); without -n refused; no anfsd is 69" {
   ag match --type report.created --space anfs-dev --data to=file
   [ "$status" -eq 0 ]
   [ "$output" = "match: --type report.created --space anfs-dev --data to=file" ]
   ag --json match --event -
   [ "$output" = "match: --json --event -" ]
+  run --separate-stderr "$HOME/.local/bin/agm" dispatch --type x.y </dev/null
+  [ "$status" -eq 64 ]
+  [[ "$stderr" == *"agm dispatch takes -n"*"next: agm session create --event <id>"* ]] || { echo "$stderr"; false; }
   printf 'ANFSD_BIN=%s\n' "$T/none" > "$HOME/.config/anfsd/anfsd.local.env"
   ag match --type x.y
   [ "$status" -eq 69 ]
@@ -281,10 +299,13 @@ JSON
   [ "$status" -ne 0 ]
   ag ls
   [ "$status" -eq 0 ]
-  [[ "$output" == "0000aaa1	working	"* ]]
+  [[ "$output" == "0000aaa1	"*"	working	"* ]]
+  # nor agm run: a headless session is a session's (anfs-wro23 Q14 b)
+  run --separate-stderr "$HOME/.local/bin/agm" run ls </dev/null
+  [ "$status" -eq 64 ]
 }
 
-@test "ls: a held run is held:rate or held:queue; unhandled lists the events rejected for queue or rate and never run" {
+@test "ls: a held one is held:rate or held:queue; what no headless session took is a message (unhandled), agm unhandled gone" {
   EXTRA='"held":"rate","held_since":"'"$NOW"'"' fixture "$ID1" submitted
   EXTRA='"held":"queue"' fixture "$ID2" submitted
   # event e1: rejected for its queue only (unhandled); e2: rejected for the rate, then redispatched (handled);
@@ -294,19 +315,15 @@ JSON
   EXTRA='"event":"01a169de-e9bb-7000-8000-0000000000e2","subject":"r-e2","redispatch_by":"shell:t"' fixture 01a16a00-0000-7000-8000-00000000eee5 completed "" "$NOW" "$NOW"
   EXTRA='"event":"01a169de-e9bb-7000-8000-0000000000e3","subject":"r-e3"' fixture 01a16a00-0000-7000-8000-00000000fff6 rejected stale "$NOW" "$NOW"
   ag ls
-  [[ "${lines[0]}" == "0000aaa1	held:rate	fix-core-report	"* ]]
-  [[ "${lines[1]}" == "0000bbb2	held:queue	"* ]]
-  [[ "${lines[2]}" == "0000ccc3	rejected (queue)	"* ]]
+  [[ "${lines[0]}" == "0000aaa1	"*"	held:rate	"* ]]
+  [[ "${lines[1]}" == "0000bbb2	"*"	held:queue	"* ]]
+  [[ "${lines[2]}" == "0000ccc3	"*"	rejected (queue)	"* ]]
   ag unhandled
+  [ "$status" -eq 64 ]
+  ag message ls --to person --kind=unhandled
   [ "$status" -eq 0 ]
-  [ "${#lines[@]}" -eq 1 ]
-  [[ "${lines[0]}" == "01a169de-e9bb-7000-8000-0000000000e1	r-e1	anfs-dev/fix-core-report	queue	"[0-9]s ]]
-  ag unhandled --space='lgat,lgat/*'
-  [ -z "$output" ]
-  ag unhandled --reason=rate
-  [ -z "$output" ]
-  ANFS_TABLE= ag --json unhandled
-  [ "$(yq -p json -r '.[0].event + " " + .[0].reason' <<< "$output")" = "01a169de-e9bb-7000-8000-0000000000e1 queue" ]
+  [[ "$output" == *"0000ccc3	unhandled	"* ]] || { echo "$output"; false; }
+  [[ "$output" != *"0000ddd4"* && "$output" != *"0000eee5"* ]]
 }
 
 @test "show: held since, redispatched by, its events ingested and refused, and the bytes of its spool not ingested" {
@@ -325,23 +342,23 @@ JSON
   [[ "$output" == *$'\nEvents: 3 ingested, 1 refused\n'* ]]
 }
 
-@test "rules: a space whose dispatcher is none shows off" {
-  printf '%s\n' '[{"rule":"r","status":"off","space":"lgat","on":"report.created","harness":"acme-agent","reason":"dispatcher: none","job":"","space_id":"lgatlgat22","overflow":"delay","hold":20}]' > "$STUB/rules.json"
-  ag rules
+@test "dispatch route ls: a space whose dispatcher is none shows off" {
+  printf '%s\n' '[{"route":"r","status":"off","space":"lgat","on":"report.created","harness":"acme-agent","reason":"dispatcher: none","job":"","space_id":"lgatlgat22","overflow":"delay","hold":20}]' > "$STUB/routes.json"
+  ag routes
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "r	off	lgat	report.created	acme-agent	-" ] || { echo "$output"; false; }
 }
 
-@test "rules: TOOLS, each rule's tool set: the rule's or the coordinator's as declared, (default) after the read-only set (anfs-f03d)" {
-  cat > "$STUB/rules.json" <<'JSON'
-[{"rule":"fix","status":"ok","space":"anfs-dev","space_id":"abcde23456","on":"report.created","harness":"acme-agent","job":"fix-{{subject}}","reason":"","tools":["Read","Edit","Bash(agm work run:*)"],"tools_from":"coordinator","disallowed_tools":[]},
- {"rule":"look","status":"ok","space":"anfs-dev","space_id":"abcde23456","on":"x.y","harness":"acme-agent","job":"","reason":"","tools":["Read","Grep","Glob"],"tools_from":"default","disallowed_tools":[]},
- {"rule":"oc","status":"unavailable","space":"anfs-dev","space_id":"abcde23456","on":"x.y","harness":"widget-agent","job":"","reason":"tools: widget-agent cannot be held to a tool set","tools":["Read","Grep","Glob"],"tools_from":"default","disallowed_tools":[]}]
+@test "dispatch route ls: TOOLS, each route's tool set: the route's or the coordinator's as declared, (default) after the read-only set (anfs-f03d)" {
+  cat > "$STUB/routes.json" <<'JSON'
+[{"route":"fix","status":"ok","space":"anfs-dev","space_id":"abcde23456","on":"report.created","harness":"acme-agent","job":"fix-{{subject}}","reason":"","tools":["Read","Edit","Bash(agm work run:*)"],"tools_from":"coordinator","disallowed_tools":[]},
+ {"route":"look","status":"ok","space":"anfs-dev","space_id":"abcde23456","on":"x.y","harness":"acme-agent","job":"","reason":"","tools":["Read","Grep","Glob"],"tools_from":"default","disallowed_tools":[]},
+ {"route":"oc","status":"unavailable","space":"anfs-dev","space_id":"abcde23456","on":"x.y","harness":"widget-agent","job":"","reason":"tools: widget-agent cannot be held to a tool set","tools":["Read","Grep","Glob"],"tools_from":"default","disallowed_tools":[]}]
 JSON
-  ag rules
+  ag routes
   [ "$status" -eq 0 ]
   [ "$(cut -f1,6 <<< "$output")" = $'fix\tRead Edit Bash(agm work run:*)\nlook\tRead Grep Glob (default)\noc\tRead Grep Glob (default)' ]
-  ANFS_TABLE= ag --json rules
+  ANFS_TABLE= ag --json routes
   run yq -p json -r '.[0].tools_from + " " + .[2].reason' <<< "$output"
   [ "$output" = "coordinator tools: widget-agent cannot be held to a tool set" ]
 }
@@ -408,8 +425,8 @@ redispatch_log() {
     fixture "$ID1" auth-required
   EXTRA='"step":"verify"' fixture "$ID2" working
   ag ls
-  [[ "${lines[0]}" == "0000aaa1	auth-required (merge)	"* ]]
-  [[ "${lines[1]}" == "0000bbb2	working (verify)	"* ]]
+  [[ "${lines[0]}" == "0000aaa1	"*"	auth-required (merge)	"* ]]
+  [[ "${lines[1]}" == "0000bbb2	"*"	working (verify)	"* ]]
   ag show 0000aaa1
   [ -z "$stderr" ]  # yq 4.48+ warns on -p json of a .json file with no -o (r-20261024-3)
   [[ "$output" == *$'\nLand: merge, install (verify: agm work run fix-r-1 core -- packages/core/tests/all; now: merge)\n'* ]]
@@ -432,7 +449,7 @@ redispatch_log() {
   redispatch_log
   ANFS_RUN=01a16a00-0000-7000-8000-00000000ffff ag redispatch 01a169de-e9bb-7000-8000-000000000003 -y
   [ "$status" -eq 1 ]
-  [[ "$stderr" == *"refused: ANFS_RUN is set"*"a run cannot redispatch"* ]]
+  [[ "$stderr" == *"refused: ANFS_RUN is set"*"it cannot ask for another"* ]]
   [ ! -d "$HOME/.local/state/anfsd/redispatch" ]
 }
 
@@ -440,7 +457,7 @@ redispatch_log() {
   nats_real_up
   # no pause key anywhere: anfsd starts nothing until agm resume
   ag status
-  [ "$status" -eq 0 ] && [[ "$output" == *"Status: paused"*"Reason: no dispatch.pause on the bus: anfsd starts no run until agm resume"* ]] || { echo "$output"; false; }
+  [ "$status" -eq 0 ] && [[ "$output" == *"Status: paused"*"Reason: no dispatch.pause on the bus: anfsd starts no headless session until agm dispatch resume"* ]] || { echo "$output"; false; }
   ANFS_ACTOR=shell:t ag resume
   [ "$status" -eq 0 ] && [[ "$stderr$output" == *resumed* ]]
   [ "$(nats_real_as reader kv get agm dispatch.pause --raw | yq -p json -oy -r '[.paused, .by, (.reason // "-")] | join("|")')" = "false|shell:t|-" ]
@@ -476,7 +493,7 @@ redispatch_log() {
   # the bus away: paused as anfsd sees it (it cannot read it); nothing can be written
   nats_real_down
   ag status
-  [ "$status" -eq 0 ] && [[ "$output" == *"Status: paused"*"anfsd starts no run while it cannot read it"* ]] || { echo "$output"; false; }
+  [ "$status" -eq 0 ] && [[ "$output" == *"Status: paused"*"anfsd starts no headless session while it cannot read it"* ]] || { echo "$output"; false; }
   ag pause
   [ "$status" -eq 69 ] && [[ "$stderr" == *"the bus cannot be asked"* ]]
   ag resume
@@ -514,7 +531,7 @@ SH
   ag ls
   [ "$status" -eq 0 ] && [ -z "$output" ]
   ag show "${ID1: -8}"
-  [ "$status" -eq 1 ] && [[ "$stderr" == *"no run ${ID1: -8}"* ]]
+  [ "$status" -eq 1 ] && [[ "$stderr" == *"no headless session ${ID1: -8}"* ]]
   # an anfs/anfsd older than its library (its anfs bus, no lib/anfsd): its state is not read as none
   printf '#!/bin/sh\n' > "$HOME/.local/bin/anfs-bus"; chmod +x "$HOME/.local/bin/anfs-bus"
   local c
@@ -527,6 +544,6 @@ SH
 
 @test "agm names none of anfsd's files: its state through anfsd's library only (anfs-72pd1)" {
   run grep -nE 'ANFSD_STATE_HOME|state/anfsd|run\.json|event\.json|state\.json|anfsd\.pid|/redispatch|/paused|(^|[^a-z_])_anfsd_' \
-    "$REPO/packages/agm/home/.local/bin/agm" "$REPO/packages/agm/home/.local/lib/agm/runs.sh" "$REPO/packages/agm/home/.local/lib/agm/upgrade.sh"
+    "$REPO/packages/agm/home/.local/bin/agm" "$REPO/packages/agm/home/.local/lib/agm/headless.sh" "$REPO/packages/agm/home/.local/lib/agm/dispatch.sh" "$REPO/packages/agm/home/.local/lib/agm/upgrade.sh"
   [ "$status" -eq 1 ] && [ -z "$output" ] || { echo "$output"; false; }
 }

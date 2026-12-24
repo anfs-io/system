@@ -213,7 +213,7 @@ repo too.
 
 ## Interactions
 
-`agm interaction new --kind relay --layers anfs,cnfs --what "..."` creates a candidate for a case where a
+`agm interaction create --kind relay --layers anfs,cnfs --what "..."` creates a candidate for a case where a
 structured exchange between agents or layers would have paid (a relay through the person, a
 workaround, a guess at another layer's intent); `agm interaction ls` lists them. Agents use the
 `anfs-interactions` skill.
@@ -239,15 +239,17 @@ to subscribe to: NATS on `127.0.0.1:47222` and anfsd, which ships the files, eac
 yours. `anfs bus status` says how each part is; `anfs bus up|stop|restart|logs`; `anfs bus nats
 -- stream info ANFS` runs the nats CLI as the admin user.
 
-anfsd also runs **dispatch rules**: a space's `space.yml` says which events wake its coordinator
-(`anfsd.rules`, each `on:` and `wake: coordinator`), what its runs get (`agm.coordinator`: model,
-budget, tools) and what they may reach beyond their job (`anfsd.access`), and anfsd starts a
-headless run of the coordinator's harness with the rule's prompt in an `agm work` job, supervised,
-with nobody watching; its life is `run.*` events. `agm run ls|show|logs|stop`, `agm rules|unhandled|redispatch|match|pause|resume`. What a run commits lands (merge, install,
-push) as the space's `anfsd.approvals` say, the person answering with `agm message answer`. A rule
-`{on: <type>, notify: person}` tells you of an event through `anfs notify`; none does until a
-space writes one (`ANFS_NOTIFY=off` turns them off on a host; `anfs bus test` checks the
-path).
+anfsd also runs **dispatch routes**: a space's `space.yml` says which events wake its coordinator
+(`anfsd.routes`, each `on:` and `wake: coordinator`), what its headless sessions get
+(`agm.coordinator`: model, budget, tools) and what they may reach beyond their job
+(`anfsd.access`), and anfsd starts a headless session of the coordinator's harness with the
+route's brief in an `agm work` job, supervised, with nobody watching; its life is `run.*` events.
+`agm session ls --headless` lists them (`show`, `logs` and `rm` take one's id), `agm session
+create --event <id>` asks for one, `agm dispatch route ls|pause|resume|show` and `agm dispatch -n`
+(the dry check). What one commits lands (merge, install, push) as the space's `anfsd.approvals`
+say, the person answering with `agm message answer`. A route `{on: <type>, notify: person}` tells
+you of an event through `anfs notify`; none does until a space writes one (`ANFS_NOTIFY=off`
+turns them off on a host; `anfs bus test` checks the path).
 
 And it follows `podman events`: containers and pods starting, dying, removed and their health are
 `container.*` and `pod.*` events in the machine scope (`anfs event ls --type 'container.*' -f`); a

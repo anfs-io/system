@@ -3,7 +3,7 @@
 # space alone since anfs-5biq8: a space has one standing position, its coordinator). The mechanism
 # only: who holds it, until when, and where its holder resumes reading the space's events. Nothing
 # here knows a harness: a holder's kind is a word its adapter gives (a harness's hook, a session
-# host, a shell). agm's are the commands: agm session take|release|show, agm __listen.
+# host, a shell). agm's are the commands: agm session claim|release|show, agm __listen.
 #
 # THE FILES, by space id (a lease survives wsm move), directories 0700, files 0600:
 #

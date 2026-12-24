@@ -10,7 +10,8 @@ distro/lib/anfs/stacks.sh:psm:call anfs-1jel4 # a stack's rename: psm __reclaim,
 distro/lib/ppm/upgrade.sh:psm:call anfs-1jel4 # ppm upgrade's tidy: psm __adopt, when installed
 packages/agm/home/.local/bin/agm:anfsd:call anfs-1e99h # an anfsd older than its library (its anfs-bus, no lib/anfsd)
 packages/agm/home/.local/bin/agm:anfsd:library anfs-1e99h # anfsd's state through ~/.local/lib/anfsd (anfs-72pd1); agm and anfsd over the bus
-packages/agm/home/.local/lib/agm/runs.sh:nats:library anfs-1jel4 # the bus's client (lib/anfs.d/nats/bus.sh)
+packages/agm/home/.local/lib/agm/dispatch.sh:nats:library anfs-1jel4 # the bus's KV client, the pause (lib/anfs.d/nats/kv.sh)
+packages/agm/home/.local/lib/agm/headless.sh:nats:library anfs-1jel4 # the bus's client (lib/anfs.d/nats/bus.sh)
 packages/agm/home/.local/lib/agm/upgrade.sh:nats:library anfs-1jel4 # the bus's client (lib/anfs.d/nats/bus.sh)
 packages/anfsd/home/.local/bin/anfs-bus:nats:library anfs-1jel4 # the bus's client (lib/anfs.d/nats/bus.sh)
 packages/anfsd/home/.local/bin/anfs-bus:pcm:call anfs-1e99h # anfs bus status's podman row, when pcm is installed: anfsd knows no tool

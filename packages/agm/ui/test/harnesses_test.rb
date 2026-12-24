@@ -56,11 +56,11 @@ class AgmHarnessesTest < PluginTest
     refute_has body, 'href="/admin/agents"', 'href="/admin/agents/definitions"', 'href="/admin/harnesses/hosts"'
   end
 
-  test "drift: agm validate installed's rows, what agm sync puts there counted, agm sync said" do
+  test "drift: agm validate installed's rows, what agm apply puts there counted, agm apply said" do
     get "/admin/harnesses/drift"
 
     assert_predicate last_response, :ok?
-    assert_has body, "5 rows", "1 missing or partial", "agm sync", "not in ~/.h1/settings"
+    assert_has body, "5 rows", "1 missing or partial", "agm apply", "not in ~/.h1/settings"
     get "/admin/harnesses/drift?status=fail"
 
     assert_equal %w[h1], rows("drift")

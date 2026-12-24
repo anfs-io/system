@@ -232,15 +232,15 @@ module Views
       end
     end
 
-    # agm validate installed's rows: what is declared against what each harness has (agm sync puts
+    # agm validate installed's rows: what is declared against what each harness has (agm apply puts
     # it there)
     class Drift < Phlex::HTML
       include Parts
 
       FRAME = "drift-page"
-      # What agm sync puts in place: a fail row whose fix it is (missing or partial; a replaced file
+      # What agm apply puts in place: a fail row whose fix it is (missing or partial; a replaced file
       # of yours is a warn, what a harness cannot say a skip)
-      SYNC = "agm sync"
+      APPLY = "agm apply"
 
       def initialize(result:, filters:, params: {})
         @result = result
@@ -262,14 +262,14 @@ module Views
       private
 
       def summary
-        bad = @filters.records.count { it.status == "fail" && it.fix == SYNC }
+        bad = @filters.records.count { it.status == "fail" && it.fix == APPLY }
         p(class: "drift-summary m-0 text-xs #{TERM}") do
           next plain("Nothing missing: every harness has what is declared.") if bad.zero?
 
           plain "#{bad} missing or partial: "
-          code { "agm sync" }
+          code { "agm apply" }
           plain " puts what is missing in place ("
-          code { "agm sync -n" }
+          code { "agm apply -n" }
           plain " says what it would do)."
         end
       end

@@ -151,7 +151,7 @@ space() {
   (( ${#lines[@]} <= 80 ))
   local l; for l in "${lines[@]}"; do (( ${#l} <= 80 )); done
   agm help coordinator
-  [[ "$output" == *"agm session take"* && "$output" == *"agm.coordinator.wake"* && "$output" == *"coordinator.md"* ]]
+  [[ "$output" == *"agm session claim"* && "$output" == *"agm.coordinator.wake"* && "$output" == *"coordinator.md"* ]]
   agm help harnesses
   [[ "$output" == *"meta:"* && "$output" == *"adapter mcp list <dir>"* ]]
   agm help hosts
@@ -320,9 +320,9 @@ JSON
   [[ "$output" == *$'*/user\tskills\tfail\tpartial: 1 ok, 1 partial (psm ls)'* ]]
   [[ "$output" == *$'*/acme\tskills\tok\t1 ok (wsm skill ls acme)'* ]]
   [[ "$output" == *$'h1/acme\tmcp\tfail\tmissing: not there: grafana (wsm mcp sync)'* ]]
-  # --json: the fix of each, agm sync or what the row names
+  # --json: the fix of each, agm apply or what the row names
   ANFS_TABLE= agm --json validate installed
-  [ "$(jq_ "$output" '[.[] | select(.thing == "h1/user" or .thing == "h1/acme") | [.rule, .fix]]')" = '[["instructions","agm sync"],["hooks","agm sync"],["mcp","wsm mcp sync"]]' ] || { echo "$output"; false; }
+  [ "$(jq_ "$output" '[.[] | select(.thing == "h1/user" or .thing == "h1/acme") | [.rule, .fix]]')" = '[["instructions","agm apply"],["hooks","agm apply"],["mcp","wsm mcp sync"]]' ] || { echo "$output"; false; }
   # a harness's rows and the every-harness ones; a name with none, a fail
   agm validate installed h2
   [[ "$output" != *$'h1/'* && "$output" == *$'h2/user\tinstructions'* && "$output" == *$'*/user\tskills'* ]] || { echo "$output"; false; }
@@ -408,16 +408,16 @@ JSON
   [ "$status" -eq 64 ] && [[ "$stderr" == *"agm section show has no question 'mcp'"* ]]
 }
 
-@test "sync: links the instructions, writes the hooks, runs psm apply, wsm skill install, wsm mcp sync; -n is validate installed's rows" {
+@test "apply: links the instructions, writes the hooks, runs psm apply, wsm skill install, wsm mcp sync; -n is validate installed's rows" {
   harnesses
   mkdir -p "$HOME/.config/agents" "$HOME/.h2"
   echo "# mine" > "$HOME/.config/agents/AGENTS.md"
   echo "my own rules" > "$HOME/.h2/RULES.md"
-  agm sync -n
+  agm apply -n
   [ "$status" -eq 0 ]
   [[ "$output" == *$'h1/user\tinstructions\tfail\tmissing'* ]] || { echo "$output"; false; }
   [ ! -e "$HOME/.h1/AGENTS.md" ]
-  agm sync
+  agm apply
   [ "$status" -eq 0 ]
   [ "$(readlink "$HOME/.h1/AGENTS.md")" = "$HOME/.config/agents/AGENTS.md" ]
   [ "$(cat "$HOME/.h2/RULES.md")" = "my own rules" ]
@@ -425,14 +425,14 @@ JSON
   grep -qx "psm apply" "$FX/calls"
   grep -qx "wsm skill install" "$FX/calls"
   grep -qx "wsm mcp sync" "$FX/calls"
-  [[ "$output" == *"Synced every harness"* ]]
+  [[ "$output" == *"Gave every harness what is declared for it"* ]]
   agm validate installed --status=warn,fail
   [[ "$output" != *$'h1/user\tinstructions'* ]]
   # a link to nothing (an old package's) is replaced
   rm "$HOME/.h1/AGENTS.md"; ln -s "$HOME/gone" "$HOME/.h1/AGENTS.md"
   agm validate installed
   [[ "$output" == *$'h1/user\tinstructions\tfail\tmissing: a link to nothing'* ]]
-  agm sync
+  agm apply
   [ "$(readlink "$HOME/.h1/AGENTS.md")" = "$HOME/.config/agents/AGENTS.md" ]
 }
 
@@ -468,7 +468,7 @@ tree() { (cd "$HOME" && find . | LC_ALL=C sort); }
   [[ "$stderr" == *"no session nosuch"* ]]
 }
 
-@test "session new: in the space here, named by its id and a random suffix, labelled; refused outside the spaces" {
+@test "session create: in the space here, named by its id and a random suffix, labelled; refused outside the spaces" {
   harnesses; host
   printf 'organizations:\n  acme: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n' "$HOME/mine" > "$HOME/.config/anfs/machine.yml"
   mkdir -p "$HOME/.local/share/anfs/sources/acme" && ln -sfn "$HOME/mine" "$HOME/.local/share/anfs/sources/acme/anfs"
@@ -477,7 +477,7 @@ tree() { (cd "$HOME" && find . | LC_ALL=C sort); }
   printf 'id: acmeid1234\n' > "$SP/acme/space.yml"
   printf 'id: mktid12345\n' > "$SP/acme/marketing/space.yml"
   cd "$SP/acme/marketing/web"
-  agm session new h1
+  agm session create h1
   [ "$status" -eq 0 ] || { echo "$stderr"; false; }
   n=$(the_session)
   [[ "$n" =~ ^mktid12345-[a-z0-9]{4}$ ]]
@@ -486,24 +486,24 @@ tree() { (cd "$HOME" && find . | LC_ALL=C sort); }
   grep -q "^start $n --cwd $SP/acme/marketing/web --label" "$FX/starts"
   [[ "$stderr$output" == *"acme/marketing/1"* && "$stderr$output" == *"agm session attach acme/marketing/1"* ]]
   # a second: another name; --keep goes to the host; no --role
-  agm session new h1 --keep --dir "$SP/acme"
+  agm session create h1 --keep --dir "$SP/acme"
   [ "$status" -eq 0 ]
   grep -q -- "--keep --label org=acme --label harness=h1 -- $T/bin/h1cmd$" "$FX/starts"
-  agm session new h1 --role writer --dir "$SP/acme"
+  agm session create h1 --role writer --dir "$SP/acme"
   [ "$status" -eq 64 ]
   # --model: its label, and the harness's --model; never in the name
-  agm session new h1 --model big-1 --dir "$SP/acme"
+  agm session create h1 --model big-1 --dir "$SP/acme"
   [ "$status" -eq 0 ]
   grep -q -- "--label org=acme --label harness=h1 --label model=big-1 -- $T/bin/h1cmd --model big-1$" "$FX/starts"
   grep -q "^start acmeid1234-[a-z0-9]\\{4\\} --cwd .* --label model=big-1 " "$FX/starts"
   grep -q "^start acmeid1234-[a-z0-9]\{4\} --cwd $SP/acme " "$FX/starts"
   # outside an organisation's spaces: refused, nothing started
   cd "$T"
-  agm session new h1
+  agm session create h1
   [ "$status" -eq 1 ]
   [[ "$stderr" == *"in no organisation's space"* ]]
   [ "$(wc -l < "$FX/starts" | tr -d ' ')" = 3 ]
-  agm session new nope --dir "$SP/acme"
+  agm session create nope --dir "$SP/acme"
   [ "$status" -eq 69 ]
 }
 
@@ -523,14 +523,14 @@ spike_spaces() {
     {"space": "acme/mkt", "status": "ok", "id": "mktid12345", "dir": (strenv(SP) + "/acme/mkt"), "file": (strenv(SP) + "/acme/mkt/space.yml")}]' > "$FX/wsm-ls.json"
 }
 
-@test "session read and wait: the host's, by friendly name" {
+@test "session logs and wait: the host's, by friendly name" {
   harnesses; host
   sess mktid12345-aaaa x org=acme space=mkt harness=h1
-  agm session read acme/mkt/1 --lines 5
+  agm session logs acme/mkt/1 --lines 5
   [ "$output" = "logs of mktid12345-aaaa --lines 5" ]
   agm session wait acme/mkt/1
   [ "$output" = idle ]
-  agm session read acme/mkt/nobody
+  agm session logs acme/mkt/nobody
   [ "$status" -eq 1 ]
 }
 
@@ -588,7 +588,7 @@ spike_spaces() {
 # space's directory, AGM_SESSION_NAME its name, a live process its holder (SLEEPER)
 take() {
   sleep 300 3>&- & SLEEPER=$!
-  ( cd "$SP/acme/mkt" && AGM_SESSION_NAME="$1" "$HOME/.local/bin/agm" session take --pid "$SLEEPER" </dev/null >/dev/null )
+  ( cd "$SP/acme/mkt" && AGM_SESSION_NAME="$1" "$HOME/.local/bin/agm" session claim --pid "$SLEEPER" </dev/null >/dev/null )
 }
 
 @test "session ls: COORDINATOR yes for the session that took its space's coordinator; --coordinator filters; show says it" {
@@ -682,7 +682,7 @@ daemon() {
   local i; for i in $(seq 50); do [[ -s "$2" ]] && break; sleep 0.1; done
 }
 
-@test "session stop: the host stops it, and what it started that outlived it (a daemon, by AGM_SESSION_NAME) ends too; another session's stays" {
+@test "session remove: the host stops it, and what it started that outlived it (a daemon, by AGM_SESSION_NAME) ends too; another session's stays" {
   harnesses; host; spike_spaces
   sess mktid12345-aaaa x org=acme space=mkt harness=h1
   daemon mktid12345-aaaa "$T/d1.pid"
@@ -690,7 +690,7 @@ daemon() {
   d1=$(cat "$T/d1.pid") d2=$(cat "$T/d2.pid")
   kill -0 "$d1" && kill -0 "$d2"
   [ "$(ps -o ppid= -p "$d1" | tr -d ' ')" = 1 ]
-  AGM_SWEEP_GRACE=2 agm session stop acme/mkt/1 -y
+  AGM_SWEEP_GRACE=2 agm session remove acme/mkt/1 -y
   [ "$status" -eq 0 ]
   [ ! -f "$FX/sessions/mktid12345-aaaa" ]
   [[ "$stderr$output" == *"also ended: $d1"* ]]
@@ -702,13 +702,13 @@ daemon() {
   kill "$d2"
 }
 
-@test "session new -n, session stop -n: the host's start and stop, the processes it would end; nothing started, stopped or signalled" {
+@test "session create -n, session remove -n: the host's start and stop, the processes it would end; nothing started, stopped or signalled" {
   harnesses; host; spike_spaces
   cd "$SP/acme/mkt"
   local before; before=$(tree)
-  agm session new -n h1
+  agm session create -n h1
   [ "$status" -eq 0 ] || { echo "$output$stderr"; false; }
-  [[ "$output" == "Plan for agm session new h1 in acme/mkt; nothing is changed (-n):"* ]]
+  [[ "$output" == "Plan for agm session create h1 in acme/mkt; nothing is changed (-n):"* ]]
   [[ "$output" == *"start    session mktid12345-"*" on sh1"* ]]
   [[ "$output" == *"labels   org=acme, space=mkt, harness=h1"* ]]
   [[ "$output" == *"command  $T/bin/h1cmd"* ]]
@@ -719,17 +719,20 @@ daemon() {
   sess mktid12345-aaaa x org=acme space=mkt harness=h1
   daemon mktid12345-aaaa "$T/d1.pid"
   d1=$(cat "$T/d1.pid")
-  agm session stop -n acme/mkt/1
+  agm session remove -n acme/mkt/1
   [ "$status" -eq 0 ]
-  [[ "$output" == "Plan for agm session stop acme/mkt/1; nothing is changed (-n):"* ]]
-  [[ "$output" == *"stop     session acme/mkt/1 (mktid12345-aaaa) on sh1"* ]]
-  [[ "$output" == *"end      pid $d1 ("*"AGM_SESSION_NAME=mktid12345-aaaa"* ]]
+  # the plan shape: a row for the session, one under it for each process it would end
+  [[ "$output" == *"THING"*"CHANGE"*"STATUS"*"DETAIL"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"acme/mkt/1"*"remove"*"plan"*"mktid12345-aaaa on sh1 (the host's stop)"* ]]
+  [[ "$output" == *"  pid $d1"*"remove"*"plan"*"AGM_SESSION_NAME=mktid12345-aaaa"* ]]
+  [[ "$output" == *"Would stop session acme/mkt/1; nothing is changed (-n)"* ]]
+  [[ "$output" == *"next: agm session remove acme/mkt/1" ]]
   [ -f "$FX/sessions/mktid12345-aaaa" ]
   kill -0 "$d1"
   # no -y, no terminal: the plan, then the question (77)
-  agm session stop acme/mkt/1
+  agm session remove acme/mkt/1
   [ "$status" -eq 77 ]
-  [[ "$output" == "agm session stop acme/mkt/1 will:"*"end      pid $d1"* ]]
+  [[ "$output" == *"  pid $d1"*"remove"*"plan"* ]]
   [ -f "$FX/sessions/mktid12345-aaaa" ]
   kill -0 "$d1"
   kill "$d1"

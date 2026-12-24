@@ -18,7 +18,7 @@
     "file": null,
     "line": null,
     "field": null,
-    "fix": "agm sync",
+    "fix": "agm apply",
     "tool": "agm"
   },
   {

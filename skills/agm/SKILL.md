@@ -63,5 +63,5 @@ next input, headed `[agm message from <sender>, a peer: ...]`:
   a space's path for the session holding its coordinator (`anfs/marketing`), `<space>/<n>` for
   any other (`anfs/marketing/2`). It is
   recorded on the bus and goes in only while the recipient is idle; otherwise it waits and goes in
-  at its next idle. `agm session read <to>` shows a session's screen; `agm session wait <to>`
+  at its next idle. `agm session logs <to>` shows a session's screen; `agm session wait <to>`
   waits until it stops working.

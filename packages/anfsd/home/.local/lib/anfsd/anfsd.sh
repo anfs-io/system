@@ -16,7 +16,7 @@
 #                                into REPLY; 1 when it does not run (it acts at its start)
 #   anfsd_wake                   SIGUSR1 (the lander reads the inbox's answers): as anfsd_reload
 #
-#   (The pause is the bus's, not a file: dispatch.pause in agm's KV bucket, agm pause and resume;
+#   (The pause is the bus's, not a file: dispatch.pause in agm's KV bucket, agm dispatch pause and resume;
 #   anfs-1e99h.)
 #
 #   anfsd_runs                   every run record as tab-separated fields, oldest first (ids sort
@@ -33,7 +33,7 @@
 #                                0 when it has that record (its output: once it started)
 #   anfsd_run_pending <id>       into REPLY: the bytes of its spool past its cursors (what anfsd
 #                                has not moved into the log, yet or ever)
-#   anfsd_run_where <id>         into REPLY: its directory, to name to a person (agm run show)
+#   anfsd_run_where <id>         into REPLY: its directory, to name to a person (agm session show)
 #   anfsd_run_cancel <id> <by>   the cancel marker: anfsd cancels it before it starts, says
 #                                run.canceled, and an approval it waits on expires (anfsd_wake)
 #

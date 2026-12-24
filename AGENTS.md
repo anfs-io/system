@@ -1719,10 +1719,10 @@ anfs-0ha10's, calls `anfs upgrade` through RPC.
   what stayed is the `next:` lines.
 - **Core names nothing above it**: the hooks are callbacks (`anfs_callback_invoke anfs <callback>
   <run id>`; `ANFS_CALLBACK_FAILED` counts the handlers that failed). The anfs layer's are
-  anfs/agm's (its install.sh registers `agm __upgrade`, lib/agm/upgrade.sh): before, `agm pause`
+  anfs/agm's (its install.sh registers `agm __upgrade`, lib/agm/upgrade.sh): before, `agm dispatch pause`
   unless dispatch is paused already, then a wait for the runs working to end
   (`AGM_DRAIN_TIMEOUT`, default 30 minutes; still working: it fails, so nothing changes); after,
-  anfsd restarted when its binary changed and nothing restarted it, and `agm resume` only when
+  anfsd restarted when its binary changed and nothing restarted it, and `agm dispatch resume` only when
   the before hook made the pause (a pause the person made stays: this Mac's, since 2026-12-16).
 - **The timer** is the package anfs/updates (layer core): a launchd agent with `StartInterval`
   or a oneshot systemd user service and its `.timer` (service.sh's timers: `anfs_timer_write`,
@@ -2053,7 +2053,7 @@ help` documents the commands.
   `agm.coordinator`'s (model, budget_usd, tools, concurrency, queue), which anfsd reads through
   `wsm ls --json`'s `sections.agm` (anfs-860hm Q5). wsm links the file (and a
   rule's `prompt_file:`, as any file) and neither reads nor checks the block but against
-  anfsd's schema (`wsm validate`): `agm rules` does, through anfsd.
+  anfsd's schema (`wsm validate`): `agm dispatch route ls` does, through anfsd.
 - **`space.yml`'s `agm.coordinator`** (agents/06b, 06b2; anfs-98gdy Q8: the key and its
   schema agm's; `agm.agents` before anfs-5biq8) is `{harness: claude|none, wake: [TYPE...],
   window: 5s, arm: hooks|task}` and, for its headless runs, `model`, `concurrency`, `queue`,
@@ -2098,7 +2098,7 @@ help` documents the commands.
   `~/.local/lib/agm.d/claude/hook start`) runs it in the session's directory with no terminal and
   puts what it said first in the session's context. agm's runner (`agm hook run start`) does not:
   it is a read (its grant), and `wsm run` writes.
-- **Claude Code settings** (agents/06b2, the status line; moved to anfs/claude by agents/06's to-stack): **core does not depend on any one coding agent.** Core owns what every harness uses: leases, events, `agm __listen --hook`, the space's coordinator policy (`agm.coordinator`) and its recorded `coordinator.policy`, the summary of what waits on the person (`agm message summary`). The glue for one harness is that harness's package, `stack/<harness>`: Claude Code's adapter (`~/.local/lib/wsm.d/claude/hook`: it extends wsm, whose contract it implements) and the writer of its hooks and status line into `~/.claude/settings.json` (`~/.local/lib/wsm.d/claude/settings install|remove|status`, run by anfs/claude's `install.sh`; no setting of its own: whether a space shows anything is its `wsm.anfs`, above) are anfs/claude's, described in that package's README. A second harness is a new `stack/<harness>`, with no change here. wsm writes no Claude Code settings: not the person's `~/.claude/settings.json`, not a space's `.claude/`; `wsm ls` says nothing of them (`settings status` does).
+- **Claude Code settings** (agents/06b2, the status line; moved to anfs/claude by agents/06's to-stack): **core does not depend on any one coding agent.** Core owns what every harness uses: leases, events, `agm __listen --hook`, the space's coordinator policy (`agm.coordinator`) and its recorded `coordinator.policy`, the summary of what waits on the person (`agm message count`). The glue for one harness is that harness's package, `stack/<harness>`: Claude Code's adapter (`~/.local/lib/wsm.d/claude/hook`: it extends wsm, whose contract it implements) and the writer of its hooks and status line into `~/.claude/settings.json` (`~/.local/lib/wsm.d/claude/settings install|remove|status`, run by anfs/claude's `install.sh`; no setting of its own: whether a space shows anything is its `wsm.anfs`, above) are anfs/claude's, described in that package's README. A second harness is a new `stack/<harness>`, with no change here. wsm writes no Claude Code settings: not the person's `~/.claude/settings.json`, not a space's `.claude/`; `wsm ls` says nothing of them (`settings status` does).
 - **No spaces' home in the shell**: `sh/20-tools/wsm.sh` exports nothing of the kind; a coding
   agent's hooks derive the spaces' home from `XDG_DATA_HOME` themselves (Claude Code's: anfs/claude's
   adapter, anfs-72pd1).
@@ -3118,8 +3118,8 @@ The keys, which are the interface:
 | `wsm event ls`, `anfs event ls` | `--json` is not this table's array: the event lines as stored, one per line; the rows' keys are `event`, `subject`, `space`, `by`, and for the filters and `--columns` `host`, `type`, `actor`, `domain`, `severity`, `source` |
 | `<tool> validate ...`, `anfs validate`, `anfs tool validate` | `thing`, `rule` (anfs tool validate's: `package.yml`, `description`, `tests`, `libraries`, `settings`, `completion`, `errors`, `stack-blind`, `calls`, `claims`, `commit`, `dry-run`, `help-levels`, `help-time`, `command-help`, `help-width`, `unknown-command`, `json`, `list-width`, `detail`, `detail-json`, `detail-text`, `validate`, `kinds`, `keeps`, `onboard`, `columns`, `anfs.min`, `color`; a script: `tool`), `status` (`ok`, `fail`, `warn`, `skip`), `detail`, `file`, `line`, `field`, `fix`, `tool` (the last five `--json` only; null: none) |
 | `anfs bus status` | `service` (`nats`, `jetstream`, `anfsd`, `shipper`, `dispatch`, `harness <name>`, `linger`), `status` (`ok`, `fail`, `stopped`, `not installed`, `lag`, `off`), `detail` |
-| `agm run ls` | `run` (the run id's last 8), `status` (the state, and a failure's or rejection's reason: `failed (timeout)`), `rule`, `space` (the path), `harness`, `job` (null: `job: none`), `age` (since submitted), `id` (the whole run id), `state`, `reason` (the last three `--json` only) |
-| `agm rules` | `rule`, `status` (`ok`, `invalid`, `disabled`, `unenforced`, `partial`), `space`, `on` (`report.created package=anfs/* to=file`), `harness`, `reason` (why it is invalid), `job` (its name template), `space_id` (the last three `--json` only) |
+| `agm session ls --headless` | `run` (the run id's last 8), `status` (the state, and a failure's or rejection's reason: `failed (timeout)`), `rule`, `space` (the path), `harness`, `job` (null: `job: none`), `age` (since submitted), `id` (the whole run id), `state`, `reason` (the last three `--json` only) |
+| `agm dispatch route ls` | `rule`, `status` (`ok`, `invalid`, `disabled`, `unenforced`, `partial`), `space`, `on` (`report.created package=anfs/* to=file`), `harness`, `reason` (why it is invalid), `job` (its name template), `space_id` (the last three `--json` only) |
 | `pmm ps` (`-a` as `pmm list`'s) | `name` (a project's: `<project>/<name>`), `arch`, `backend`, `pid`, `ssh`, `from` (as `pmm list`'s) |
 | `pmm snapshot list` | `name`, `build` (the build key it is on; null for a tart snapshot) |
 
@@ -3331,7 +3331,7 @@ in the detail. Nothing but the JSON on stdout (06's A5); `-q` changes nothing.
 | `pmm image show` | `--detail-json records`: `_image_show_json`'s keys, unchanged: `id`, `resource`, `from`, `backend`, `distro`, `arch`, `user`, `answer`, `vars`, `iso` (arch -> `{id, file, state}`), `base`, `provision` (`[{step, image, file, provisioner}]`), `test`, `logs`, `builds` |
 | `iso catalog show` | always an array: `iso`, `status`, `architecture`, `version`, `file`, `size`, `name`, `catalog` (catalog list's), `checksum`, `url`, `checksum_url` (lists), `same_file`, `sha256`, `product`, `architectures` (`[{architecture, publisher}]`), `find` (`[{from, match}]`), `releases` (`[{architecture, version, found, file, state, size, sha256}]`); a product none of whose releases is found yet is `unresolved` |
 | `anfs source show` | `anfs source list`'s keys (`ahead` and `behind` numbers, as there), then `linked` (boolean: the source's directory is a link to a checkout elsewhere, `install.sh --sources`), `link` (its target; the text's Links to), `changed`, `untracked` (numbers: files), `commit` (`{sha, subject, date}`: the last commit, short sha, the committer's ISO date), `counts` (numbers per kind, null for one it does not provide: one key per kind of `GITSRC_DIRS`, the kinds register's resource kinds (`anfs_gitsrc_env`), declared from that list (`gitsrc_show_detail`) so a new kind cannot go undeclared; each by its manifest (`_gitsrc_count_kind`: a nested kind's at any depth, spaces; an entries kind's entries, isos); the text's Resources). Status's note is `N changed, N untracked` when dirty. `--fetch` fetches it first (as `source list --fetch`); 69 for no such source |
-| `agm run show`, `agm message show` | `--detail-json records`: the run's (and an approval's, unhandled work's, a note's) records as written; the text through the library |
+| `agm session show`, `agm message show` | `--detail-json records`: the run's (and an approval's, unhandled work's, a note's) records as written; the text through the library |
 
 ### The Command Line (lib/anfs/cli.sh)
 
@@ -3839,7 +3839,7 @@ is shaped later from these real cases. The skill that tells an agent to note one
 
 | Command | Does |
 | --- | --- |
-| `agm interaction new --kind K --layers A,B --what T [--why T] [--cost T] [--rot R] [--link REF]...` | one line appended to `$XDG_STATE_HOME/agm/interactions/<YYYY-MM>.jsonl` (UTC month); `noted <id> in <file>`, `--json` the record. `--kind` is `ask`, `dialogue`, `relay`, `workaround` or `other`; `--layers` comma-separated names (`a-z0-9._-`); `--rot` `high`, `medium` or `low`; text one line, UTF-8, no control character (64 otherwise) |
+| `agm interaction create --kind K --layers A,B --what T [--why T] [--cost T] [--rot R] [--link REF]...` | one line appended to `$XDG_STATE_HOME/agm/interactions/<YYYY-MM>.jsonl` (UTC month); `noted <id> in <file>`, `--json` the record. `--kind` is `ask`, `dialogue`, `relay`, `workaround` or `other`; `--layers` comma-separated names (`a-z0-9._-`); `--rot` `high`, `medium` or `low`; text one line, UTF-8, no control character (64 otherwise) |
 | `agm interaction list [--since WHEN] [--kind=K] [--layers=L]` (`ls`) | `INTERACTION SPACE KIND LAYERS ROT WHAT` (INTERACTION: when it was created), newest last (month files in order, each in append order), then `N candidates` on a terminal (the aligned form only). SPACE is the space path (else its id, else `host`), with ` as <role>`. `--since` as `events ls` takes it (`anfs_event_since`); `--layer` one of the layers. `--json`: the records as written, an array |
 
 - **The line**: `{"at","id","space","spacepath","actor","session","kind","layers":[...],
@@ -4038,7 +4038,7 @@ key (Layering).
   or headless work a coordinator or a rule started with a brief. A second standing duty is a
   subspace with its own coordinator; what a coordinator knows comes from its space (skills,
   instructions, docs). agm ships its instructions, `~/.local/share/agm/coordinator.md`; a space
-  adds its own. `agm session take` (the space at `.`, for the session it runs in: `--pid`,
+  adds its own. `agm session claim` (the space at `.`, for the session it runs in: `--pid`,
   `--session`, `--kind`, `--ttl`, `--work-ttl`; prints the claim id; 75 while another live session
   holds it, naming the holder; 77 in a dispatched run), `agm session release` (`--claim`,
   `--session`, `--reason explicit|session-end|clear`; never ends the session; 0 also when nothing
@@ -4074,7 +4074,7 @@ key (Layering).
   number in the space by start order among the live ones), resolved through the labels; a space's
   path names the session holding its coordinator (the lease's, never a label). `agm session ls`
   (SESSION SPACE HARNESS HOST COORDINATOR STATUS AGE; `--coordinator=yes`), `agm session attach
-  <session|space>` (`--grant terminal`); `agm session new` starts one only inside an
+  <session|space>` (`--grant terminal`); `agm session create` starts one only inside an
   organisation's spaces (labelled; not the coordinator unless it takes it). herdr-core runs
   everything of agm's on one core, `HC_SESSION=anfs`. agm wraps the host's own capabilities (`agm
   session read|wait`, optional host commands `wait` and `watch [--label]`), `agm session send <to>
@@ -4084,13 +4084,13 @@ key (Layering).
   host's events); every program gets `AGM_SESSION_NAME`, its sender's identity.
   `AGM_SESSION_HOST` chooses one; empty, the highest `priority` installed; `agm validate
   installed` has its row.
-- **`agm sync`** gives every harness what the spaces declare, through the tools that own each
+- **`agm apply`** gives every harness what the spaces declare, through the tools that own each
   part: the person's instructions (`AGM_INSTRUCTIONS`, linked to each harness's
   `instructions.user` when missing; a file of the person's own there is left and reported
   `replaced`, ok when it imports the file), `psm apply`, `wsm skill install`, `wsm mcp sync`, each
   adapter's `hooks sync`. **`agm validate installed [harness...]`** is the drift, the validate
   group's rows: THING `<harness>/<scope>` (`*` every harness), RULE the part (instructions, hooks,
-  skills, mcp, guard, host); missing, partial and invalid fail (fix `agm sync`, or the command the
+  skills, mcp, guard, host); missing, partial and invalid fail (fix `agm apply`, or the command the
   row names), replaced and unsupported warn, skipped skip; the state starts the detail.
 - **Jobs** (lib/agm/work.sh, `agm help jobs`; anfs/anfs's `anfs work` until anfs-x11ls: jobs
   are agents' work): `agm work new|add|ls|show|path|cd|env|run|merge|rm`, methods `agm.work.*`; `merge`
@@ -4103,7 +4103,7 @@ key (Layering).
   cd` is agm's shell function (`20-tools/agm.sh`, through `_anfs_cd`). `ANFS_WORK=<job> <tool>`
   stays core's (`lib/anfs/work.sh`, "Running a job's code: ANFS_WORK").
 - **Interaction candidates** (lib/agm/interaction.sh; core's `anfs interaction` until
-  anfs-x11ls): `agm interaction new|ls`, methods `agm.interaction.*` ("Interaction candidates: agm
+  anfs-x11ls): `agm interaction create|ls`, methods `agm.interaction.*` ("Interaction candidates: agm
   interaction").
 - **Lifecycle hooks** (anfs-1msga, lib/agm/hooks.sh, `agm help hooks`): space.yml's
   `agm.hooks` (beside `agm.coordinator`; mounted at `.agm.hooks` in
@@ -4135,12 +4135,12 @@ key (Layering).
   `$AGM_CACHE_HOME/guard.tsv`). `agm guard ls|show`; `agm skip
   [new] <reason> [--space S] [--for D]`, `skip ls`, `skip end`: `--grant terminal`, refused
   without a terminal and under `AGM_AGENT` or `DSM_AGENT` (77), recorded in
-  `$AGM_STATE_HOME/skips.jsonl` with a `guard.skipped` event. Enforcement is the harnesses'
+  `$AGM_STATE_HOME/skips.jsonl` with a `skip.created` event. Enforcement is the harnesses'
   adapters' (`adapter guard check`, `agm help harnesses`): their before-edit hook runs `agm hook
   run before-edit --json`; `agm validate installed` has a `guard` row per governed space and per
   harness.
 
-## Leases (lib/anfs/lease.sh, `agm session take|release|show`, `agm __listen`)
+## Leases (lib/anfs/lease.sh, `agm session claim|release|show`, `agm __listen`)
 
 A space's coordinator, held by one process at a time (agents/06a: the mechanism; Claude Code's
 hooks are 06b, anfs/claude's), keyed by the space alone: a space has one standing position
@@ -4163,7 +4163,7 @@ herdr, Firstmate. The commands are agm's ("agm: harnesses, sessions, the coordin
   TTL; otherwise anyone may take it: free, dead (`dead` or `reused`), expired (`ttl`, even with
   the pid alive).
 - `agm session show [space]` (the holder, its status, the session holding it when agm started
-  that one, since and renewed; 0 live, 1 not; writes and logs nothing), `agm session take
+  that one, since and renewed; 0 live, 1 not; writes and logs nothing), `agm session claim
   [--session ID] [--pid PID] [--kind K] [--ttl D] [--work-ttl D]` (prints the claim; 75 when live
   and held by another, naming the holder; the same session and pid again renews, same id, no
   event; **77 when `ANFS_RUN` is set**: a dispatched run never holds a lease), `agm session
@@ -4194,8 +4194,8 @@ herdr, Firstmate. The commands are agm's ("agm: harnesses, sessions, the coordin
   lease's, or another listener took over. Idle: about 0.1 s of CPU in 10 s with renewals.
 - **Time** is `_anfs_lease_now`: with `ANFS_TEST=1`, `ANFS_LEASE_NOW` (a number or `@FILE`) is the
   clock (the tests' TTLs and back-off).
-- **A harness's adapter** takes the coordinator for its session (`agm session take`) and runs `agm __listen --hook` for it; it is the harness's package, not core's. Claude Code's is anfs/claude's `~/.local/lib/wsm.d/claude/hook` (agents/06b, 06b2; its README: the entries, the spaces' home gate, the verified Claude Code process, candidates only at a space's root, the status line, the messages line). It sources core's libraries (`lease.sh`, `events.sh`: the layering rule) and reads what core records: the lease, the space's `coordinator.policy`, `agm message summary --json`. First, in every entry, `anfs_space_enabled <space id>` (the space's `anfs:`, else wsm's `WSM_ANFS`): `none` and it does nothing at all. Its events' actor is `claude:<session 8>` (events.sh's detection, its package's `meta.actor`); its per-session files are `$ANFS_STATE_HOME/claude/<session id>.{messages,lease}`.
-- **The summary of what waits on the person**: anfsd's `~/.local/state/anfsd/inbox/summary.json` (runtime's `internal/land`: per space id the pending approvals and unhandled items, the oldest, the first two items as STEP WHAT; one compact line), read through anfsd's library by `agm message summary --json` (agm's hot path, before its libraries load), what an adapter prints a session's messages line from.
+- **A harness's adapter** takes the coordinator for its session (`agm session claim`) and runs `agm __listen --hook` for it; it is the harness's package, not core's. Claude Code's is anfs/claude's `~/.local/lib/wsm.d/claude/hook` (agents/06b, 06b2; its README: the entries, the spaces' home gate, the verified Claude Code process, candidates only at a space's root, the status line, the messages line). It sources core's libraries (`lease.sh`, `events.sh`: the layering rule) and reads what core records: the lease, the space's `coordinator.policy`, `agm message count --json`. First, in every entry, `anfs_space_enabled <space id>` (the space's `anfs:`, else wsm's `WSM_ANFS`): `none` and it does nothing at all. Its events' actor is `claude:<session 8>` (events.sh's detection, its package's `meta.actor`); its per-session files are `$ANFS_STATE_HOME/claude/<session id>.{messages,lease}`.
+- **The summary of what waits on the person**: anfsd's `~/.local/state/anfsd/inbox/summary.json` (runtime's `internal/land`: per space id the pending approvals and unhandled items, the oldest, the first two items as STEP WHAT; one compact line), read through anfsd's library by `agm message count --json` (agm's hot path, before its libraries load), what an adapter prints a session's messages line from.
 - Tests: `packages/agm/tests/coordinator.bats`, `listen.bats` (holders are `sleep`s; a 0.05 s tick and
   waits for the listener's rounds), `listen-idle.bats` (the CPU bound is the difference of a 7 s and
   a 2 s run, children included); `events.bats` (`--cursor`); `files.bats`
@@ -4322,7 +4322,7 @@ report file; it is not a broker. The plan is anfs-io/docs `units/agents/02-daemo
   session bus on Linux; `ANFS_NOTIFY=off` drops them. One line says `sent`, `dropped` or `failed`
   (exit 0, 0, 69 for no notifier, 1 for a notifier that failed; `--json` an item line), `-n` which
   notifier, and each one sent, dropped or failed is a `notify:` line of anfs's log with the reason.
-  Which of the bus's events are told is **off until a space turns it on**: `anfsd.rules`' `- {on:
+  Which of the bus's events are told is **off until a space turns it on**: `anfsd.routes`' `- {on:
   <type>, notify: person}` (anfsd v0.10.0: `on:` as a `wake:` rule's). anfsd's consumer
   `anfsd-notify` (the rules' subjects, `notify.test`, `approval.>` while a rule names
   `approval.requested`) gathers a space's events for 10 s into one notification (an approval
@@ -4351,7 +4351,7 @@ report file; it is not a broker. The plan is anfs-io/docs `units/agents/02-daemo
 
 | Command | Does |
 | --- | --- |
-| `anfs bus status` | `SERVICE STATUS DETAIL`: `nats` (healthz, the version, the ports, the organisations' publisher users), `jetstream` (the stream ANFS: messages, size, first and last; another stream on `anfs.>` is a fail), `anfsd` (the service, its pid, its version, `release` or `from source`), `shipper` (a `lag` row per scope with lines past the cursor), `recorder` (the consumer `anfsd-recorder`: pending and awaiting ack; missing while anfsd runs is a fail: an anfsd before v0.4.0), `dispatch` (the rules loaded, disabled, `off` (`dispatcher: none`, said only when there are some) and invalid, from `anfsd rules --json`; the runs working, queued and held, from their records; an invalid rule is a fail), `harness <name>` (one per harness a rule uses: found on PATH, its `--version`; agy's is never asked: it hangs), `podman` (from `~/.local/state/anfsd/podman.json`, while anfsd runs: `ok` connected, `away` with podman's error and the next try, `off` for `ANFSD_PODMAN=off`; neither `away` nor `off` fails the exit: on macOS a stopped podman machine is normal), `notify` (from `notify.json`, while anfsd runs: `ok` with the notifier, how many were sent today and the notify rules loaded (`no space turns any on` for none), `off` with why (`ANFS_NOTIFY=off`, a leaf: the hub notifies), `unavailable` with why (no notify-send), neither failing the exit; `failing` with the notifier's error is a fail), `linger` (Linux: `ok`, or `off` with `sudo loginctl enable-linger <user>` and what the install tried: `install tried <when>: loginctl: <why>; sudo -n: <why>`, `install turned it on <when> through <how>; it is off now`, or `install has not tried`; `off` and soft when `ANFS_LINGER=false`), `inbox` (what waits on the person, counted through anfsd's library: `N waiting (A approvals, U unhandled), oldest ...`, a policy change named, `(agm message ls --to person)`; waiting is not a failure), and `post-merge <source>` (one per `~/.local/state/anfsd/post-merge/<source>/status.json`: `ok` with the last pass's commit and summary line, `failed` with the summary or the detail and the report, `running` with the commit, the last and what is queued; `failed` and `running` do not fail the exit, an unreadable file does), and with agm installed `session watch` (from `~/.local/state/anfsd/session-watch.json`, while anfsd runs: the `agm session watch` anfsd keeps running, `ANFSD_WATCH`, anfs-k61py: `ok` with its pid, since and restarts; `backoff` with why and the next start, soft (a watch of the person's: agm keeps one a machine); `off`, soft; `fail` for agm missing, a gone pid or no file). Exit 1 when one is not `ok`. `--json` |
+| `anfs bus status` | `SERVICE STATUS DETAIL`: `nats` (healthz, the version, the ports, the organisations' publisher users), `jetstream` (the stream ANFS: messages, size, first and last; another stream on `anfs.>` is a fail), `anfsd` (the service, its pid, its version, `release` or `from source`), `shipper` (a `lag` row per scope with lines past the cursor), `recorder` (the consumer `anfsd-recorder`: pending and awaiting ack; missing while anfsd runs is a fail: an anfsd before v0.4.0), `dispatch` (the rules loaded, disabled, `off` (`dispatcher: none`, said only when there are some) and invalid, from `anfsd routes --json`; the runs working, queued and held, from their records; an invalid rule is a fail), `harness <name>` (one per harness a rule uses: found on PATH, its `--version`; agy's is never asked: it hangs), `podman` (from `~/.local/state/anfsd/podman.json`, while anfsd runs: `ok` connected, `away` with podman's error and the next try, `off` for `ANFSD_PODMAN=off`; neither `away` nor `off` fails the exit: on macOS a stopped podman machine is normal), `notify` (from `notify.json`, while anfsd runs: `ok` with the notifier, how many were sent today and the notify rules loaded (`no space turns any on` for none), `off` with why (`ANFS_NOTIFY=off`, a leaf: the hub notifies), `unavailable` with why (no notify-send), neither failing the exit; `failing` with the notifier's error is a fail), `linger` (Linux: `ok`, or `off` with `sudo loginctl enable-linger <user>` and what the install tried: `install tried <when>: loginctl: <why>; sudo -n: <why>`, `install turned it on <when> through <how>; it is off now`, or `install has not tried`; `off` and soft when `ANFS_LINGER=false`), `inbox` (what waits on the person, counted through anfsd's library: `N waiting (A approvals, U unhandled), oldest ...`, a policy change named, `(agm message ls --to person)`; waiting is not a failure), and `post-merge <source>` (one per `~/.local/state/anfsd/post-merge/<source>/status.json`: `ok` with the last pass's commit and summary line, `failed` with the summary or the detail and the report, `running` with the commit, the last and what is queued; `failed` and `running` do not fail the exit, an unreadable file does), and with agm installed `session watch` (from `~/.local/state/anfsd/session-watch.json`, while anfsd runs: the `agm session watch` anfsd keeps running, `ANFSD_WATCH`, anfs-k61py: `ok` with its pid, since and restarts; `backoff` with why and the next start, soft (a watch of the person's: agm keeps one a machine); `off`, soft; `fail` for agm missing, a gone pid or no file). Exit 1 when one is not `ok`. `--json` |
 | `anfs bus up\|stop\|restart [nats\|anfsd]` | load, unload (it starts again at the next login), or write again and load; both when none is named, NATS first up and last down. `restart nats` renders `server.conf` from nats.env first; `restart anfsd` writes `ANFSD_BIN` or the release into the unit |
 | `anfs bus reload` | SIGHUP to anfsd: it reads the dispatch rules again (a `source.updated` does too) |
 | `anfs bus test [--wait S]` | a `notify.test` in the machine scope, through the shipper, the stream and anfsd's notify sink to `anfs notify`, whatever the rules; waits (30 s) for `notify.json`'s `test`: `sent` exit 0, `dropped` or `failed` with why exit 1, no answer a fail naming the likely cause; on a leaf published, not waited for (the hub tells you); anfsd down 69 |
@@ -4408,7 +4408,7 @@ anfsd:
   dispatcher: anfsd                # optional: anfsd (default) | none (another tool dispatches this space)
 ```
 
-- **One parser, anfsd's**: `anfsd rules [--json] [space.yml...]`, read by `agm rules`. The
+- **One parser, anfsd's**: `anfsd routes [--json] [space.yml...]`, read by `agm dispatch route ls`. The
   rules come from every installed space with an id (`wsm ls --json`), at anfsd's start, on `anfs
   bus reload` (SIGHUP) and on a `source.updated`. A rule that fails is `invalid` (the reason in
   `--json`) and not loaded; the space's others load. Refused: an unknown key, an unknown template
@@ -4429,9 +4429,9 @@ anfsd:
 - **Spend, and the kill switches** (anfs-f03d; anfs-3cvx decision 7: in anfsd, no proxy), checked
   before every start, so they hold runs back and drop none: **the pause**, the bus's
   (anfs-1e99h): `dispatch.pause` in an owner's KV bucket (`{"paused","since","by","reason"}`; the
-  newest by since holds, a pause winning a tie): `agm pause [--reason T]` and `agm resume` write
-  agm's, `agm paused` says it as anfsd reads it; while it says paused no run starts, queued ones
-  wait, working ones go on (`agm run stop`). anfsd fails closed: the bus unread, a bucket not
+  newest by since holds, a pause winning a tie): `agm dispatch pause [--reason T]` and `agm dispatch resume` write
+  agm's, `agm dispatch show` says it as anfsd reads it; while it says paused no run starts, queued ones
+  wait, working ones go on (`agm session remove`). anfsd fails closed: the bus unread, a bucket not
   yet read, or no `dispatch.pause` anywhere, and no run starts. No file: `anfsd migrate` moved an
   older anfsd's flag (`~/.local/state/anfsd/paused`) into anfsd's bucket. **The breaker**:
   `ANFSD_BREAKER` (3) runs failing in a row on this machine (exit, timeout, spawn, job) write
@@ -4450,7 +4450,7 @@ anfsd:
 - **Runs as systemd units** (Linux, `ANFSD_RUN_UNITS=systemd`; anfs-3cvx decision 4): a run is
   `systemd-run --user --wait --unit=anfs-run-<run id>.service --collect` with
   `KillMode=control-group`, `RuntimeMaxSec` (timeout plus 30 s), its environment by `--setenv`
-  and its output appended to `out.log`; a timeout and `agm run stop` are `systemctl --user kill
+  and its output appended to `out.log`; a timeout and `agm session remove` are `systemctl --user kill
   --kill-whom=all` on the unit (`unit` in `run.json`). The default, and macOS, is a process group.
 - **Templates** in `job.name` and the prompt: `{{id}}`, `{{type}}`, `{{subject}}`, `{{time}}`,
   `{{space}}`, `{{actor}}`, `{{data.<key>}}`, `{{run}}`, `{{job}}` (the last two not in
@@ -4539,11 +4539,11 @@ anfsd:
   runs as they enter the queue (`queued`). Held runs are records: a restart holds them again, in
   order. **Stale is checked again when a run would start**: one that waited past `stale` ends
   `run.rejected reason=stale`. An event a rule rejected for `queue` or `rate` is **unhandled**
-  (every other record handles it): `agm unhandled` lists them and `agm
+  (every other record handles it): `agm message ls --kind=unhandled` lists them and `agm
   redispatch` takes them.
 - **`anfsd.dispatcher: none`**: the space's rules are parsed and shown (`off`), never loaded nor in the
   consumer's filters; at each reload its queued and held runs end `run.canceled by=dispatcher:none`
-  (working runs go on: `agm run stop`); `redispatch` refuses it. The shipper is unaffected: the
+  (working runs go on: `agm session remove`); `redispatch` refuses it. The shipper is unaffected: the
   space's events are still shipped.
 
 - **What a dispatched agent may not do** (denied to each harness that can deny, and said in every
@@ -4569,7 +4569,7 @@ anfsd:
 | verify failed again | the rule had its one automatic redispatch for the event: never a second, so no loop | yes: KIND `unhandled`, status `failed` |
 | already-fixed, not-a-bug, needs-decision; a verdict the commits contradict (commits and not fixed, fixed and none); no verdict and no commits | the run completes, `outcome: inbox` with the why | yes: KIND `unhandled`, status `decide` |
 
-- The record's `outcome` (`redispatched`, `inbox`) and `outcome_detail`; `run.resolved` is in the default wake set (`ANFS_LEASE_WAKE`); a space is told of it when its `anfsd.rules` say `- {on: run.resolved, notify: person}`. A run redispatched after one of the rule's runs of the event made the job continues in that job (the record's `job_made` inherited).
+- The record's `outcome` (`redispatched`, `inbox`) and `outcome_detail`; `run.resolved` is in the default wake set (`ANFS_LEASE_WAKE`); a space is told of it when its `anfsd.routes` say `- {on: run.resolved, notify: person}`. A run redispatched after one of the rule's runs of the event made the job continues in that job (the record's `job_made` inherited).
 - **The full suite after a merge** (anfs-io/docs `notes/dev-speed/post-merge.md`): a space's `anfsd.post_merge: {<source>: [argv...]}` is run by anfsd on that source's main each time main moves, on a `source.updated` (the merge anfsd landed; a pull by `anfs source pull`) whose `to` is on the source's `refs/heads/main` and has no result yet: outside the land lock, at most one running and one queued per source (a newer commit replaces the queued one), normal priority, under 1 h. anfsd makes its own checkout (`git clone --shared --no-checkout` of the live source into `/tmp/anfsd-pm-*`, a detached checkout of the commit; removed after), never the live working tree nor a worktree of it. The run gets a temp HOME and every `XDG_*` and `TMPDIR` in that directory, of anfsd's environment only PATH, USER, LOGNAME, SHELL and the locale (no `ANFS_*`, `WSM_*`, `ANFSD_*`, credentials), git asking nobody, stdin `/dev/null`; its `$XDG_CACHE_HOME/anfs` is a link to this machine's (`tests/all`'s one-full-run lock and file times), and its history lines are appended to this machine's `$XDG_STATE_HOME/anfs/tests/<YYYY-MM>.jsonl`. Kept: `~/.local/state/anfsd/post-merge/<source>/<commit>/` (`output.log`, `result.json`) and `<source>/status.json` (`anfs bus status`'s `post-merge <source>` row). Pass: `tests.passed`; fail: `tests.failed` (with failing files: `first`, `files`, `tests`). A run anfsd's stop interrupted is queued again at its next start. Two spaces naming one source: the first by id is in force.
 - Then an **approval** for the merge: `~/.local/state/anfsd/approvals/<id>/` (UUIDv7, named by its
   last 8): `approval.json` (the step, who answers, the run, rule, job and trigger, per repo
@@ -4594,8 +4594,8 @@ anfsd:
   that matters.
 - **Refused**: `approval.refused`, the run `canceled` (reason `refused`, by the answerer); the job
   stays. **Expired**, never by time: `moved` (the job branch is not at the approved head),
-  `diverged` (main moved past a fast-forward), `gone` (the job removed), `canceled` (`agm run
-  stop`), `superseded` (a newer policy change); checked when anfsd would perform, at each rule load
+  `diverged` (main moved past a fast-forward), `gone` (the job removed), `canceled` (`agm session
+  remove`), `superseded` (a newer policy change); checked when anfsd would perform, at each rule load
   and each wake, never polled; the run `failed reason=expired` (canceled for a stop). anfsd
   restarted mid-step: a merge whose mains equal its heads is done, anything else `failed`
   (`interrupted`).
@@ -4608,7 +4608,7 @@ anfsd:
   distinct content (a newer change supersedes it, a refused content is not asked again). A policy
   change, and a push under `push: person`, are answered **only at a terminal**.
   `auto`: anfsd answers itself (`approval.given` actor `anfsd`, `via: auto`), never for a policy,
-  a person's push, a merge that changes a `space.yml` (forced `person`: `anfsd.access`, `anfsd.rules` and
+  a person's push, a merge that changes a `space.yml` (forced `person`: `anfsd.access`, `anfsd.routes` and
   `agm.coordinator` widen what agents may do), nor a request.
 - **An answer arrives on the bus** (anfs-1e99h; `agm message answer`, the ui through its grant):
   agm refuses inside a run (`ANFS_RUN`), types the id back at `/dev/tty` where a terminal is
@@ -4643,44 +4643,45 @@ recipient space's log. An id is the full one or its last 8 characters.
 | `agm message show <id> [--diff] [--log]` | an approval: the step and why it is the person's, the trigger, the run and its summary, per repo base..head with the commits and the diffstat, a warning when a `space.yml` changes, `verify:` (the last 20 lines), the exact commands, what is by hand, what follows; `would expire: ...` when it no longer holds; `--diff` the diff, `--log` the run's log. Unhandled work: the state and why it is the person's, the run and its job, the verdict and its reason, the summary, `verify.log`'s last 20 lines for a failed check. A note: its sender, the space it came from, when, its text. Each ends with how to answer it. `--json`: `{kind, approval, run, verify_tail}`, `{kind, item, run, event}` or `{kind, message, answer}` |
 | `agm message answer <id> approve [--through install\|push] [--wait S] [-y]` | an approval: asks unless `-y`; a policy, a person's push and `--through push`: anfsd types the id back at the terminal instead (never `-y`). `--through` gives the run's later steps now (each its own `approval.given`). Then waits (`--wait`, 60 s; 0 not) until anfsd settled it (the record's `settled`) and prints per step what happened (`merged core f98e452..6d5753b (fast-forward)`, `installed anfs/pcm`, `<step> failed: ...` and `log: .../step.log`), `by hand: ...`, skipped steps, what follows and the run's end; exit 1 when a step failed or expired; past the wait: `still running after 60s: ...` (exit 0); anfsd down: the answer acts at its start |
 | `agm message answer <id> refuse [--reason T] [--wait S] [-y]` | an approval: the run ends canceled; its job stays; waits as approve does |
-| `agm message answer <id> redispatch [--note T] [-y]` | unhandled work: `agm redispatch` of its event and rule (`--again` for stale, loop and an outcome left to the person; a run held for the rate leaves that hold); `--note` is appended to the run's prompt; an outcome's run continues in the same job |
+| `agm message answer <id> redispatch [--note T] [-y]` | unhandled work: `agm session create --event` of its event and rule (`--again` for stale, loop and an outcome left to the person; a run held for the rate leaves that hold); `--note` is appended to the run's prompt; an outcome's run continues in the same job |
 | `agm message answer <id> dismiss [--reason T] [-y]` | unhandled work: nobody will; `inbox.dismissed` with the answerer, a held run canceled |
 | `agm message answer <id> done [--reason T]` | a note or a report: handled, once (`message.answered`); asks nothing |
 | `agm message send --to SPACE [--kind note\|report] <text...>\|-` | a note (or a report) for SPACE's coordinator, `-` the text from stdin (at most 64 KiB): kept by agm, `message.sent` in SPACE's log (in the default wake set: its coordinator wakes). From is the actor (the session); the space at `.` is recorded beside it |
 | `agm message send --to person --ask merge\|install\|push --job J [--repo R]...` | an approval asked for a job worked in by hand (no run, no `verify:`, the person's), through `anfsd inbox ask`. Asked at or below a space's directory it is that space's (`--space <id>` to anfsd: its `approval.*` events in the space's log, where its coordinator wakes on them); elsewhere the host's |
-| `agm message summary [--json]` | what waits on the person, counted per space: anfsd's summary (`--json` its one line as written, a prompt hook's read on every prompt: agm's hot path) |
+| `agm message count [--json]` | what waits on the person, counted per space: anfsd's summary (`--json` its one line as written, a prompt hook's read on every prompt: agm's hot path) |
 
 - `ANFS_RUN` set refuses approve, refuse, redispatch, dismiss and `--ask` (and `agm
-  redispatch`); a run may send a note or a report, and answer one `done`. A session acting for
+  session create --event`); a run may send a note or a report, and answer one `done`. A session acting for
   the person may answer merge and install with `-y`: the event records its actor (`claude:…`).
   Push and policy stay at the person's terminal.
 - Under the toolkit API (`message` is a group) `agm.message.list`, `agm.message.show` and
-  `agm.message.summary` are reads; `agm.message.answer` and `agm.message.send` writes, and what
-  needs a terminal is error 77. `anfs bus status` has an `inbox` row; `agm run ls` shows a
-  landing run's step (`auth-required (merge)`, `working (verify)`); `agm run stop` on a waiting
+  `agm.message.count` are reads; `agm.message.answer` and `agm.message.send` writes, and what
+  needs a terminal is error 77. `anfs bus status` has an `inbox` row; `agm session ls --headless` shows a
+  landing run's step (`auth-required (merge)`, `working (verify)`); `agm session remove` on a waiting
   run writes the marker and wakes anfsd (its approval expires).
 
-**agm's run commands** (anfs/agm's `lib/agm/runs.sh`; the bus's library is loaded only where a
-command needs it), from the run records, so anfsd need not be up; a run is its id or the id's last 8 characters:
+**agm's headless sessions** (anfs-wro23 Q14 b: what was a run, folded into session; anfs/agm's
+`lib/agm/headless.sh`) and **dispatch** (`lib/agm/dispatch.sh`; the bus's library is loaded only
+where a command needs it), from anfsd's records, so anfsd need not be up; a headless session is its
+id or the id's last 8 characters (a host's session is a friendly name or `<space id>-<4>`):
 
 | Command | Does |
 | --- | --- |
-| `agm run ls [--all]` (`--space=`, a RUN pattern) | `RUN STATUS RULE SPACE HARNESS JOB SPENT AGE`: the runs not ended and the last day's (`--all`: all); a held run's STATUS is `held:rate` or `held:queue` |
-| `agm unhandled` | `EVENT SUBJECT RULE REASON AGE`: per rule, the events it rejected for `queue` or `rate` and never ran |
-| `agm run show <run>` | the record, the trigger event, the command line (the prompt cut), the job, held since, redispatched by, its events (ingested, refused, the bytes of its spool not ingested); `--json` the record and the event |
-| `agm redispatch <event> [rule] [--again] [--note T] [-y]` | the event's line found in the log by its id (the UUIDv7's month, `grep -F` in each scope), `anfsd match` on it, then (asked without `-y`) a request `~/.local/state/anfsd/redispatch/<uuid>.json` (`event`, `rule`, `by`, `again`, `note`: appended to the prompt after `Redispatched by <by>, with a note:`) and SIGHUP to anfsd's pid; anfsd reads the directory at start and on SIGHUP and submits, per matching rule (or the one named), a run that skips stale, rate and loop (it may wait for the queue: `redispatch_by` in the record, `redispatch` in `run.submitted`). Refused by anfsd, in its log: a disabled rule, `dispatcher: none`, a run of it not ended, an event it handled unless `--again`. With anfsd down the request waits for its start |
-| `agm run logs <run> [-f]` | `out.log` through `anfsd render <harness>` (claude's stream as text); `--json` as written |
-| `agm run stop <run>\|--all [-y]` | the `cancel` marker (who), then SIGTERM to the run's group (the recorded process only: its start time is checked), SIGKILL 30 s later; anfsd says `run.canceled`. A run not started yet is canceled before it starts. Asks first |
-| `agm rules` (`--space=`) | `RULE STATUS SPACE ON HARNESS TOOLS`, through `anfsd rules --json` |
-| `agm match [--event FILE\|-] [--type T --subject S --data K=V... --space SPACE] [space.yml...]` | the dry check: what each rule would do with that event (no match and why; submit: the job, cwd, environment, the harness's command line; reject and why; `disabled`: what it would do), through `anfsd match`. Starts and writes nothing |
+| `agm session ls [--headless] [--all]` (`--space=`, a SESSION pattern, `--columns=`) | `SESSION SPACE HARNESS HOST COORDINATOR STATUS AGE`: the host's sessions, then the headless ones (HOST `headless`) not ended and the last day's (`--all`: all); `--headless` those alone; a held one's STATUS is `held:rate` or `held:queue`, a landing one's its step; `--json` adds `route`, `job`, `spent` and `spent_usd`, `state`, `reason`, `name` (the whole id) |
+| `agm session show <id>` | the record, the trigger event and its route, the command line (the brief cut), the job, held since, redispatched by, its events (ingested, refused, the bytes of its spool not ingested), its landing; `--json` the declared fields |
+| `agm session create --event <event> [--route R] [--again] [--note T] [-n] [-y]` | the event's line found in the log by its id (the UUIDv7's month, `grep -F` in each scope), `anfsd match` on it, then (asked without `-y`; `-n` stops there) a request `~/.local/state/anfsd/redispatch/<uuid>.json` (`event`, `rule`, `by`, `again`, `note`: appended to the brief after `Redispatched by <by>, with a note:`) and SIGHUP to anfsd's pid; anfsd reads the directory at start and on SIGHUP and submits, per matching route (or the one named), a headless session that skips stale, rate and loop (it may wait for the queue: `redispatch_by` in the record, `redispatch` in `run.submitted`). Refused by anfsd, in its log: a disabled route, `dispatcher: none`, one of it not ended, an event it handled unless `--again`. With anfsd down the request waits for its start |
+| `agm session logs <id> [-f]` | `out.log` through `anfsd render <harness>` (claude's stream as text); `--json` as written |
+| `agm session remove <id>\|--all [-n] [-y]` | rows in the plan shape, then: the `cancel` marker (who), SIGTERM to its group (the recorded process only: its start time is checked), SIGKILL 30 s later; anfsd says `run.canceled`. One not started yet is canceled before it starts. Asks after the plan |
+| `agm dispatch route ls` (`--space=`) | `ROUTE STATUS SPACE ON HARNESS TOOLS`, through `anfsd routes --json` (space.yml's `anfsd.routes`) |
+| `agm dispatch -n [--event FILE\|-] [--type T --subject S --data K=V... --space SPACE] [space.yml...]` | the dry check: what each route would do with that event (no match and why; submit: the job, cwd, environment, the harness's command line; reject and why; `disabled`: what it would do), through `anfsd match`. Starts and writes nothing; without `-n` it is refused (64): anfsd dispatches an event as it arrives, and a headless session for one of the log is `agm session create --event` |
 
-- Under the toolkit API, `run ls`, `run show`, `rules`, `match` and `run logs` without `-f` are
-  reads (`agm.run.list`...); `unhandled` (a write, as before), `run stop`,
-  `redispatch`, `pause` and `resume` writes.
-- `agm pause [--reason T]`, `agm resume` and `agm paused` are the bus's pause (below).
+- Under the toolkit API every grant is its verb's (lib/anfs/verbs): `session list`, `show`,
+  `logs` without `-f`, `dispatch show` and `dispatch route list` are reads; `session create`,
+  `remove`, `dispatch pause`, `resume` and `dispatch dispatch` (typed `agm dispatch -n`) writes.
+- `agm dispatch pause [--reason T]`, `agm dispatch resume` and `agm dispatch show` are the bus's pause (below).
 - Tests: anfs-io/runtime's Go tests run fake harnesses, a fake `anfs` and `ppm`
   (`internal/testfake`) against an embedded nats-server, and land in temp git repositories;
-  core's bats (`packages/agm/tests/runs.bats`, `packages/anfsd/tests/bus.bats`, `packages/agm/tests/message.bats`) read fixture run and
+  core's bats (`packages/agm/tests/headless.bats`, `packages/anfsd/tests/bus.bats`, `packages/agm/tests/message.bats`) read fixture run and
   approval directories and a stub `anfsd`, with a PATH of stubs and the system's only: no test
   ever finds or starts a harness, merges a real repo or installs.
 
@@ -5142,7 +5143,7 @@ directory into another, skipping a set, and says who a link points into.
 - ppm and wsm source lib/anfs's `{platform,link,manifest,files}.sh` from the installed anfs's
   library and nothing else: there is no fallback to the clone.
 - **`~/.local/lib/<tool>/` is the tool's own and is always one directory link** (`links: [.local/lib/<tool>/]` in the tool's package.yml), so a library a pull brings is there at once, with no reinstall: `pcm`, `pmm`, stack's `ovm` (`anfs` and `ppm` are the installed anfs's, not linked). No other package puts anything in it.
-- **`~/.local/lib/<tool>.d/` is where other packages add to that tool**: a real directory holding one entry per contributing package, a directory named after that package and itself one directory link (`links: [.local/lib/<tool>.d/<package>/]` in the contributor's package.yml). Ownership is the path; every entry updates live. Only a tool that has extensions has one, never an empty `.d`: today `ppm.d`, libraries ppm sources after its own (`anfs_lib_ext ppm`: `anfs/ruby`'s `ppm.d/ruby/ruby.sh`, the `install_gem` hook helper), and `wsm.d`, harness adapters: executables that wsm never sources (`anfs/claude`'s Claude Code adapter, `wsm.d/claude/{hook,settings}`: anfs/claude's install.sh runs `settings install`, which writes the hooks through which Claude Code runs `hook`; the adapter implements wsm's contract, spaces, `agm session take|release`, `agm __listen --hook`, the `coordinator:` and `anfs:` that `wsm install` records; it finds core's libraries at `<lib>/anfs` from `<lib>/wsm.d/claude/`; wsm, one script, has no `lib/wsm` beside it). `anfs.d` is anfs's: anfs/nats's `anfs.d/nats/bus.sh`, and the git hook runner's pieces, `anfs.d/<package>/hooks/<hook>` (anfs/anfs's, anfs/vrm's: "Git hooks"); the runner runs them, never sources them. An extension that sources a sibling of its own looks in its own `<tool>.d/<package>/`, never in the tool's directory.
+- **`~/.local/lib/<tool>.d/` is where other packages add to that tool**: a real directory holding one entry per contributing package, a directory named after that package and itself one directory link (`links: [.local/lib/<tool>.d/<package>/]` in the contributor's package.yml). Ownership is the path; every entry updates live. Only a tool that has extensions has one, never an empty `.d`: today `ppm.d`, libraries ppm sources after its own (`anfs_lib_ext ppm`: `anfs/ruby`'s `ppm.d/ruby/ruby.sh`, the `install_gem` hook helper), and `wsm.d`, harness adapters: executables that wsm never sources (`anfs/claude`'s Claude Code adapter, `wsm.d/claude/{hook,settings}`: anfs/claude's install.sh runs `settings install`, which writes the hooks through which Claude Code runs `hook`; the adapter implements wsm's contract, spaces, `agm session claim|release`, `agm __listen --hook`, the `coordinator:` and `anfs:` that `wsm install` records; it finds core's libraries at `<lib>/anfs` from `<lib>/wsm.d/claude/`; wsm, one script, has no `lib/wsm` beside it). `anfs.d` is anfs's: anfs/nats's `anfs.d/nats/bus.sh`, and the git hook runner's pieces, `anfs.d/<package>/hooks/<hook>` (anfs/anfs's, anfs/vrm's: "Git hooks"); the runner runs them, never sources them. An extension that sources a sibling of its own looks in its own `<tool>.d/<package>/`, never in the tool's directory.
 - Tests: `packages/core/tests/link.bats` (the library, under `/bin/bash` too; the stow comparison
   skips without stow), `manifest.bats`, `files.bats`, `packages/ppm/tests/backup.bats`,
   `plan.bats` and `manifest.bats`, `packages/wsm/tests/links.bats`.
@@ -5729,7 +5730,7 @@ bats packages/anfsd/tests    # anfs/anfsd's hooks (the release or ANFSD_BIN), an
                              # anfs bus
 bats packages/agm/tests      # agm: agm.bats (harnesses, sessions, session hosts, sync, check, with stub
                              # adapters), coordinator.bats and listen.bats (the lease: take, release,
-                             # show, __listen), runs.bats (fixture runs, a stub
+                             # show, __listen), headless.bats (fixture runs, a stub
                              # anfsd, a process group the test starts for stop; PATH holds no harness),
                              # work.bats (jobs: sources cloned from local bare repos, the real wsm)
                              # and interaction.bats

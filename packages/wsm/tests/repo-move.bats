@@ -52,7 +52,7 @@ agm:
         level: block
         except: [events]
 anfsd:
-  rules:
+  routes:
     - {name: fix, on: {type: report.created},
        wake: coordinator, job: {repos: [kernel]}}
 EOF

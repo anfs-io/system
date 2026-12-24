@@ -1,6 +1,6 @@
 ---
 name: anfs-interactions
-description: Create a candidate for a structured exchange between agents or layers (anfs, a stack, a provider, another space, Claude Desktop) with `agm interaction new`, then carry on. Use when you are about to write a workaround for something another layer should offer; meet a design question or a hard-to-undo decision that affects another layer; see the person relay messages between sessions or tools to reach a design; find a report or request that is really a design question; find a protocol or contract between layers changed under you; or had to guess at another layer's intent or ask the person to ask. Not for a plain bug in a tool.
+description: Create a candidate for a structured exchange between agents or layers (anfs, a stack, a provider, another space, Claude Desktop) with `agm interaction create`, then carry on. Use when you are about to write a workaround for something another layer should offer; meet a design question or a hard-to-undo decision that affects another layer; see the person relay messages between sessions or tools to reach a design; find a report or request that is really a design question; find a protocol or contract between layers changed under you; or had to guess at another layer's intent or ask the person to ask. Not for a plain bug in a tool.
 ---
 
 # Creating an interaction candidate
@@ -29,7 +29,7 @@ same thing in one session.
 One line, honest about the cost and the ROT:
 
 ```bash
-agm interaction new --kind relay --layers anfs,claude-desktop \
+agm interaction create --kind relay --layers anfs,claude-desktop \
   --what "the bus design went back and forth through the person between the anfs space and Claude Desktop" \
   --why "both sides held half the context; a shared design thread would have cut the relays" \
   --cost "6 relays by the person over 2 days" --rot high \

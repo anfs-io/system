@@ -312,7 +312,7 @@ subscribes to the ones it wants.
 ### anfsd
 
 The anfs service, one on each host with the bus: it moves events between the event log and the
-bus, and wakes the agent a space's rules say an event is for.
+bus, and wakes the agent a space's routes say an event is for.
 
 - See: [How the parts talk](../architecture/communication.md#several-hosts-one-bus)
 
@@ -398,7 +398,7 @@ hooks.
 
 A word on your desktop that something happened, sent by `anfs notify`, the toolkit's one
 notifier: an OS notification on this host, or your own command's. Which of the bus's events
-reach you is each space's rules.
+reach you is each space's routes.
 
 - See: [How the parts talk](../architecture/communication.md)
 
@@ -449,8 +449,8 @@ of its own.
 
 ### agent session
 
-One run of an agent, from its start to its stop: a conversation you started, or a run anfsd
-started for an event.
+One run of an agent, from its start to its stop: a conversation you started, or a headless one
+anfsd started for an event.
 
 - Avoid: session alone (the word is tmux's and ssh's and the dashboard's too; agm's own help may use it)
 - See: [Overview](../architecture/overview.md#agents)
@@ -480,22 +480,30 @@ arrives for the space, its events and its messages, and is your first point of c
 
 ### wake
 
-An event reaching the agent a space's rules name for it: delivered to it when it is running, such
-as the coordinator, otherwise a run anfsd starts for it (dispatch).
+An event reaching the agent a space's routes name for it: delivered to it when it is running, such
+as the coordinator, otherwise a headless agent session anfsd starts for it (dispatch).
 
 - See: [Overview](../architecture/overview.md#agents)
 
 ### dispatch
 
-An event starting an agent by itself, as a space's rules say, with what it changes waiting for
+An event starting an agent by itself, as a space's routes say, with what it changes waiting for
 your approval.
 
 - See: [Overview](../architecture/overview.md#agents)
 
+### route
+
+What a space says an event does (`anfsd.routes` in its `space.yml`): wake its coordinator, or
+tell you of it. `agm dispatch route ls` lists them.
+
+- Avoid: rule (a rule is what a `validate` checks), dispatch rule
+- See: [Overview](../architecture/overview.md#agents)
+
 ### pause
 
-Stopping dispatch until you resume it (`agm pause`, `agm resume`): anfsd starts no run, and what
-is queued waits, with nothing dropped.
+Stopping dispatch until you resume it (`agm dispatch pause`, `agm dispatch resume`): anfsd starts
+no headless agent session, and what is queued waits, with nothing dropped.
 
 - See: [Overview](../architecture/overview.md#agents)
 

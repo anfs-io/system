@@ -104,7 +104,7 @@ up() { run --separate-stderr agm __upgrade "$@" </dev/null; }
   fixture 01a16a00-0000-7000-8000-00000000aaa1 working
   AGM_DRAIN_TIMEOUT=2 up upgrade.started u-3
   [ "$status" -eq 1 ]
-  [[ "$stderr" == *"agm: 1 run still working after 2s: the upgrade waits for none (agm run ls; agm run stop)"* ]] || { echo "$stderr"; false; }
+  [[ "$stderr" == *"agm: 1 run still working after 2s: the upgrade waits for none (agm session ls --headless; agm session rm)"* ]] || { echo "$stderr"; false; }
   paused
   up upgrade.failed u-3
   [ "$status" -eq 0 ]

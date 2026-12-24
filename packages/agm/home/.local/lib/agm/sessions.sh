@@ -18,7 +18,7 @@
 # in it, by start order among the live ones (anfs/marketing/2). A raw name is taken too, and a
 # space's path names its coordinator's session.
 #
-# Whether a session is its space's COORDINATOR is the lease's (lib/anfs/lease.sh, agm session take;
+# Whether a session is its space's COORDINATOR is the lease's (lib/anfs/lease.sh, agm session claim;
 # never a label: it changes hands): the space's live lease names it when its holder's session is
 # agm:<name>, or agm:<name>/<the harness's own id> (a harness's hook in a session agm started:
 # anfs/claude's), <name> the session host's (AGM_SESSION_NAME in the session).
@@ -151,17 +151,30 @@ _agm_since() {
   REPLY=$(TZ=UTC date -r $(( $1 / 1000 )) +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || TZ=UTC date -d "@$(( $1 / 1000 ))" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo -)
 }
 
+# The host's sessions, then the headless ones (lib/agm/headless.sh); --headless: those alone. No
+# session host: the headless ones, said
 cmd_session_list() {
-  local host f n st cr o p h c m since age now
-  _agm_host; host="$REPLY"
-  _agm_sessions "$host"
+  local host="" f n st cr o p h c m since age now headless="${CLI_OPT[headless]:-false}"
+  AGM_SESS=""
+  if ! $headless; then
+    # none installed: the headless ones, said; several of one priority and the rest: _agm_host's
+    if _agm_host_rows false | awk -F'\t' '$2 == "ok" { f = 1 } END { exit !f }'; then
+      _agm_host; host="$REPLY"
+      _agm_sessions "$host"
+    else
+      anfs_warn "no session host is installed (agm validate installed): the headless sessions only"
+    fi
+  fi
   now=$EPOCHSECONDS
-  while IFS=$'\t' read -r f n st cr o p h c m; do
-    [[ -n "$f" ]] || continue
-    _agm_since "$cr"; since="$REPLY" age=-
-    if (( cr > 0 )); then _co_ago $(( cr / 1000 )) "$now"; age="${REPLY% ago}"; fi
-    anfs_row "$f" "$p" "${h/#-/}" "$AGM_HOST" "${c/#-/no}" "$st" "$age" "$n" "$o" "$since" "${m/#-/}"
-  done <<< "$AGM_SESS" | anfs_table
+  {
+    while IFS=$'\t' read -r f n st cr o p h c m; do
+      [[ -n "$f" ]] || continue
+      _agm_since "$cr"; since="$REPLY" age=-
+      if (( cr > 0 )); then _co_ago $(( cr / 1000 )) "$now"; age="${REPLY% ago}"; fi
+      anfs_row "$f" "$p" "${h/#-/}" "$AGM_HOST" "${c/#-/no}" "$st" "$age" "$n" "$o" "$since" "${m/#-/}" "" "" "" "" "" ""
+    done <<< "$AGM_SESS"
+    [[ "$_AGM_ANFSD" == false ]] || _agm_headless_rows "${CLI_OPT[all]:-false}"
+  } | anfs_table
 }
 
 # agm session show [session]: a session's row and whether it holds its space's coordinator;
@@ -170,6 +183,8 @@ cmd_session_list() {
 cmd_session_show() {
   local spec="${1:-}" host="" f n st cr o p h c m
   spec="${spec%/}"
+  # a headless one: by its id or the id's last 8
+  if _agm_headless_word "$spec"; then _agm_headless_show "$spec"; return; fi
   # none: the space at .'s coordinator
   if [[ -z "$spec" ]]; then
     _co_space "" "or give a session or a space: agm session show <session>"
@@ -230,10 +245,18 @@ _agm_start_hook() {
   printf '%s\n' "$text" | "$host" deliver "$name" >/dev/null 2>&1 || anfs_warn "$name: the start hook's text not taken"
 }
 
-# agm session new [harness] [--dir D] [--model M] [--keep]: a session of the harness's command in
+# agm session create [harness] [--dir D] [--model M] [--keep]: a session of the harness's command in
 # the space at D, named and labelled (what the herdr template runs for `hc run claude`), numbered
-# in the space. Its environment is the host's own (your login shell's), as a terminal you open is
-cmd_session_new() {
+# in the space. Its environment is the host's own (your login shell's), as a terminal you open is.
+# --event ID [--route R]: a headless one for an event of the log (lib/agm/headless.sh)
+cmd_session_create() {
+  if [[ -n "${CLI_OPT[event]:-}" ]]; then
+    [[ -z "${1:-}" ]] || cli_usage_err "--event's headless session is its route's harness: no harness with it"
+    _agm_headless_create "${CLI_OPT[event]}" "${CLI_OPT[route]:-}"
+    return
+  fi
+  local o
+  for o in route again note; do [[ -z "${CLI_OPT[$o]:-}" || "${CLI_OPT[$o]}" == false ]] || cli_usage_err "--$o goes with --event"; done
   local h="${1:-claude}" dir="${CLI_OPT[dir]:-$PWD}" model="${CLI_OPT[model]:-}" host cmd friendly name f n rest
   local -a keep=() margs=()
   [[ -z "$model" ]] || { [[ "$model" =~ ^[A-Za-z0-9][A-Za-z0-9._:/@-]*$ ]] || anfs_fail 64 "--model $model: no model name"; margs=(--model "$model"); }
@@ -275,14 +298,14 @@ cmd_session_new() {
   anfs_next "agm session attach $friendly"
 }
 
-# What session new would do, nothing started: the host's start (the session's name, directory,
+# What session create would do, nothing started: the host's start (the session's name, directory,
 # labels, command), the start hook's text it delivers (a harness whose adapter does not run it).
 # Usage: _agm_session_new_plan <harness> <name> <dir> <command...>
 _agm_session_new_plan() {
   local h="$1" name="$2" dir="$3" w labels="" evs
   shift 3
   for w in "${AGM_LABELS[@]}"; do [[ "$w" == --label ]] || labels+="${labels:+, }$w"; done
-  _agm_plan_head "session new $h in $ANFS_SCOPE_SPACE"
+  _agm_plan_head "session create $h in $ANFS_SCOPE_SPACE"
   _agm_say "  start    session $name on $AGM_HOST (a random suffix: another at the run), in $(anfs_display "$dir")${keep[*]:+, kept after its stop (--keep)}"
   _agm_say "  labels   $labels"
   _agm_say "  command  $*"
@@ -293,9 +316,12 @@ _agm_session_new_plan() {
 
 # --- the herdr spike (anfs-1msga, "The herdr spike"): agm wraps the host's own capabilities -------
 
-# agm session read <session> [--lines N]: its screen and history (the host's logs)
-cmd_session_read() {
+# agm session logs <session> [--lines N]: its screen and history (the host's logs); a headless
+# one's output stream (-f follows it)
+cmd_session_logs() {
   local host
+  if _agm_headless_word "$1"; then _agm_headless_logs "$1"; return; fi
+  ! ${CLI_OPT[follow]:-false} || cli_usage_err "-f follows a headless session's output; a host's session: agm session attach"
   _agm_host; host="$REPLY"
   _agm_session_find "$host" "$1" || anfs_fail_next 1 "agm session ls" "no session $1"
   exec "$host" logs "$REPLY" --lines "${CLI_OPT[lines]:-200}"
@@ -478,7 +504,7 @@ cmd_session_watch() {
 # declare. A harness whose daemon clears its environment would need its adapter to say more.
 
 # The pids whose environment has AGM_SESSION_NAME=<name>, one a line; never this process or its
-# ancestors (agm run from inside the session)
+# ancestors (a command run from inside the session)
 _agm_session_pids() {
   local name="$1" p f self=" $$ " q
   [[ "$name" =~ ^[a-z0-9_-]{1,32}$ ]] || return 0
@@ -520,24 +546,30 @@ _agm_session_sweep() {
   kill -KILL $left 2>/dev/null || true
 }
 
-# agm session stop <session>: the host stops it, then what it started is ended too
-cmd_session_stop() {
-  local host name
-  _agm_host; host="$REPLY"
-  _agm_session_find "$host" "$1" || anfs_fail_next 1 "agm session ls" "no session $1"
-  name="$REPLY"
-  if _agm_dry || ! ${CLI_OPT[yes]:-false}; then
-    local p
-    _agm_plan_head "session stop $1"
-    _agm_say "  stop     session $1 ($name) on $AGM_HOST (the host's stop)"
-    while IFS= read -r p; do
-      [[ -n "$p" ]] || continue
-      _agm_say "  end      pid $p ($(ps -o command= -p "$p" 2>/dev/null | cut -c1-60)): it carries AGM_SESSION_NAME=$name; TERM, then KILL, if it outlives the stop"
-    done < <(_agm_session_pids "$name")
-    if _agm_dry; then _agm_plan_end; return 0; fi
+# agm session remove <session>: the host stops it, then what it started is ended too; a headless
+# one (its id), or --all of them: lib/agm/headless.sh
+cmd_session_remove() {
+  local host name spec="${1:-}" all="${CLI_OPT[all]:-false}"
+  if $all; then
+    [[ -z "$spec" ]] || cli_usage_err "a session or --all (every headless one), not both"
+    _agm_headless_remove
+    return
   fi
-  anfs_confirm "stop ends session $1 ($name) and every process it started" "Stop it?"
+  [[ -n "$spec" ]] || cli_usage_err "which session (agm session ls), or --all (every headless one)"
+  if _agm_headless_word "$spec"; then _agm_headless_remove "$spec"; return; fi
+  _agm_host; host="$REPLY"
+  _agm_session_find "$host" "$spec" || anfs_fail_next 1 "agm session ls" "no session $spec"
+  name="$REPLY"
+  local p
+  anfs_item_width "$spec" "pid 0000000"
+  anfs_change "$spec" remove plan "$name on $AGM_HOST (the host's stop)"
+  while IFS= read -r p; do
+    [[ -n "$p" ]] || continue
+    anfs_change "pid $p" remove plan "$(ps -o command= -p "$p" 2>/dev/null | cut -c1-50): it carries AGM_SESSION_NAME=$name; TERM, then KILL, if it outlives the stop" parent="$spec"
+  done < <(_agm_session_pids "$name")
+  anfs_changes_plan "Would stop session $spec" "remove stops session $spec ($name) and every process it started" "Stop it?"
   "$host" stop "$name" </dev/null || anfs_fail 1 "$AGM_HOST could not stop $name"
   _agm_session_sweep "$name"
-  anfs_item "$1" stopped "$name${REPLY:+; also ended: $REPLY}"
+  anfs_change "$spec" remove done "$name${REPLY:+; also ended: $REPLY}"
+  anfs_changes_end "Stopped session $spec"
 }

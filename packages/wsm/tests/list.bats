@@ -45,10 +45,10 @@ field() { wsm ls "$1" --json 2>/dev/null | yq -p json -r ".[0].$2"; }
 @test "--json: sections, the parts other tools read as written (documents merged); {} for none" {
   space_def acme <<<'{}'
   mkdir -p "$BATS_TEST_TMPDIR/srcs/acme/spaces/sub"
-  printf 'id: acmesub222\n---\nrepositories: []\nwsm: {on_enter: ask}\ndsm: {stores: {docs: notes, register: reg}}\nagm:\n  hooks: {before-edit: {guard: block}}\nanfsd: {rules: [{on: x.y, wake: dev}]}\n---\ndsm: {notices: {demand: [acme]}}\n' > "$BATS_TEST_TMPDIR/srcs/acme/spaces/sub/space.yml"
+  printf 'id: acmesub222\n---\nrepositories: []\nwsm: {on_enter: ask}\ndsm: {stores: {docs: notes, register: reg}}\nagm:\n  hooks: {before-edit: {guard: block}}\nanfsd: {routes: [{on: x.y, wake: dev}]}\n---\ndsm: {notices: {demand: [acme]}}\n' > "$BATS_TEST_TMPDIR/srcs/acme/spaces/sub/space.yml"
   run wsm ls --json
   [ "$status" -eq 0 ]
-  [ "$(yq -p json -o json -I=0 '.[] | select(.space == "acme/sub") | .sections' <<< "$output")" = '{"dsm":{"stores":{"docs":"notes","register":"reg"},"notices":{"demand":["acme"]}},"agm":{"hooks":{"before-edit":{"guard":"block"}}},"anfsd":{"rules":[{"on":"x.y","wake":"dev"}]}}' ] || { echo "$output"; false; }
+  [ "$(yq -p json -o json -I=0 '.[] | select(.space == "acme/sub") | .sections' <<< "$output")" = '{"dsm":{"stores":{"docs":"notes","register":"reg"},"notices":{"demand":["acme"]}},"agm":{"hooks":{"before-edit":{"guard":"block"}}},"anfsd":{"routes":[{"on":"x.y","wake":"dev"}]}}' ] || { echo "$output"; false; }
   # wsm's own keys and block are not there; none: {}
   [ "$(yq -p json -o json -I=0 '.[] | select(.space == "acme") | .sections' <<< "$output")" = '{}' ]
   # a reader takes a section with jq, never the file

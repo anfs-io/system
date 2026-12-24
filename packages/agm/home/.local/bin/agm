@@ -1,33 +1,34 @@
 #!/usr/bin/env bash
 # agm — the agent manager: the harnesses agents run in, what each harness gets (instructions,
 # skills, MCP servers, hooks), each space's coordinator (who holds it, its wait for the space's
-# events; kept running by anfsd when the space says run: always), and the runs dispatch starts
-# (anfs-1msga).
+# events), the headless sessions anfsd starts for an event (anfs-1msga), and anfsd's dispatch
+# (pause, resume, its routes).
 #
 # An agent is an AI model working in a harness; an agent session one run of it. A space has one
 # standing position, its COORDINATOR (anfs-wro23, the person's 2026-12-25; roles retired in
 # anfs-5biq8): one session holds it at a time through its lease (lib/agm/coordinator.sh, `agm
-# session take`; agm help coordinator), its settings the space's space.yml agm.coordinator. Every
-# other session is the person's, or headless work (a run) started with a brief. A second standing
-# duty is a subspace with its own coordinator. A HARNESS is software a package installs (ppm) that
-# says it is one: its package.yml's meta.harness, and its adapter,
-# ~/.local/lib/agm.d/<package>/adapter (agm help harnesses). agm shows them as a view of the
-# installed packages, never a second catalog
+# session claim`; agm help coordinator), its settings the space's space.yml agm.coordinator. Every
+# other session is the person's, or a HEADLESS session started with a brief (anfs-wro23 Q14 b:
+# what was a run; its brief, job and outcome fields of the session). A second standing duty is a
+# subspace with its own coordinator. A HARNESS is software a package installs (ppm) that says it
+# is one: its package.yml's meta.harness, and its adapter, ~/.local/lib/agm.d/<package>/adapter
+# (agm help harnesses). agm shows them as a view of the installed packages, never a second catalog
 #
-# agm names no harness: everything about one comes from its package. The runs, rules, pause and
-# the dispatcher are anfsd's (anfs/anfsd, anfs-io/runtime): agm does them
-# through anfsd's library (~/.local/lib/anfsd: its operations, never its files; anfs-72pd1), so it
-# works with anfsd down.
+# agm names no harness: everything about one comes from its package. The headless sessions'
+# records, the routes and the dispatcher are anfsd's (anfs/anfsd, anfs-io/runtime): agm reads and
+# asks them through anfsd's library (~/.local/lib/anfsd: its operations, never its files;
+# anfs-72pd1), so it works with anfsd down; the pause is the bus's (anfs-1e99h).
 #
-# lib/agm/sessions.sh: the sessions' names and labels, agm session list|show|new|attach|send.
-# lib/agm/coordinator.sh: each space's coordinator, a field of a session: agm session
-# take|release, agm __listen (its lease, lib/anfs/lease.sh; wsm lease and wsm wait until anfs-5biq8).
-# lib/agm/runs.sh: the run commands (run list|show|logs|stop, rules, unhandled, redispatch, match,
-# pause, resume, paused), which were `anfs agent` (anfs/anfsd's anfs-agent) until agm.
+# lib/agm/sessions.sh: the host's sessions' names and labels, agm session list|show|create|
+# attach|logs|wait|remove|send|watch. lib/agm/headless.sh: the headless sessions in those same
+# commands (anfsd's records), and session create --event. lib/agm/coordinator.sh: each space's
+# coordinator, a field of a session: agm session claim|release, agm __listen (its lease,
+# lib/anfs/lease.sh). lib/agm/dispatch.sh: agm dispatch pause|resume|show, dispatch route list,
+# agm dispatch -n (what the routes would do with an event).
 # lib/agm/message.sh: the messages for a space's coordinator and the person (message list|show|
-# answer|send|summary: approvals, unhandled work, reports, notes; anfs-iwpr3).
+# answer|send|count: approvals, unhandled work, reports, notes; anfs-iwpr3).
 # lib/agm/work.sh: jobs (agm work: worktrees on one branch; anfsd's dispatch runs new, path and
-# env); lib/agm/interaction.sh: interaction candidates (agm interaction new|list). They were
+# env); lib/agm/interaction.sh: interaction candidates (agm interaction create|list). They were
 # `anfs work` (anfs/anfs's anfs-work) and `anfs interaction` (core's) until anfs-x11ls.
 # lib/agm/upgrade.sh: the anfs layer's before and after hooks of core's anfs upgrade (agm
 # __upgrade, registered by install.sh: dispatch paused and drained, then anfsd and resume).
@@ -97,9 +98,9 @@ _agm_hot() {
 }
 if _agm_hot "$@"; then exit 0; elif [[ -n "${V_VERDICT:-}" ]]; then exit 1; fi
 
-# `agm message summary --json`, a harness's prompt hook's read on every prompt: anfsd's summary
-# line through its library alone (lib/agm/message.sh's cmd_message_summary, the other forms)
-if [[ $# -eq 3 && "$1" == message && "$2" == summary && "$3" == --json ]]; then
+# `agm message count --json`, a harness's prompt hook's read on every prompt: anfsd's summary
+# line through its library alone (lib/agm/message.sh's cmd_message_count, the other forms)
+if [[ $# -eq 3 && "$1" == message && "$2" == count && "$3" == --json ]]; then
   if [[ -f "$(anfs_lib_dir anfsd)/anfsd.sh" ]]; then
     # shellcheck source=/dev/null
     source "$(anfs_lib_dir anfsd)/anfsd.sh"
@@ -142,7 +143,7 @@ unset _lib
 anfs_tool_paths agm
 # The sources (lib/anfs/sources.sh): anfs's lists
 anfs_gitsrc_env
-# anfsd's state (its run records; the pause is the bus's: runs.sh): through
+# anfsd's state (its run records; the pause is the bus's: dispatch.sh): through
 # anfsd's library (anfs/anfsd's ~/.local/lib/anfsd, its operations: anfs-72pd1), which works with
 # anfsd down. anfs/anfsd is not agm's dependency (it depends on agm): without it there is no
 # anfsd here, so nothing of its state to read, and what would ask it fails (69). An anfs/anfsd
@@ -191,7 +192,7 @@ fi
 
 CLI_TOOL=agm
 CLI_DESCRIPTION="the agent manager: harnesses, what each runs, and each space's coordinator"
-CLI_COMMON="session harness sync run message"
+CLI_COMMON="session harness apply dispatch message"
 
 # --- the declarations ---------------------------------------------------------------------------
 
@@ -202,37 +203,48 @@ The harnesses: each installed package whose package.yml says it is one
 (meta.harness): HARNESS STATUS PACKAGE VERSION. STATUS is ok, no-adapter (agm
 can sync what it reads, not run its agents: its package ships no
 ~/.local/lib/agm.d/<package>/adapter), missing (its command is not on PATH) or,
-with --all, available (a source has it, not installed)" --alias ls --grant read \
+with --all, available (a source has it, not installed)" \
   --opt "-a --all: Also those the sources have, not installed" \
   --example "agm harness ls" \
   --table "HARNESS:harness STATUS:status PACKAGE:package VERSION:version :title :command :adapter :skills{} :instructions{} :mcp{} :hooks{} :contracts[] :priority#"
-cli_cmd "harness show" "One harness: its package, its adapter, what it reads where" --arg "harness" --grant read \
+cli_cmd "harness show" "One harness: its package, its adapter, what it reads where" --arg "harness" \
   --example "agm harness show <harness>" \
   --detail "harness:Name status title package version command adapter skills{} instructions{} mcp{} hooks{} contracts[] priority#"
 
-cli_group session "The sessions on the session host: agm's, by friendly name"
-cli_cmd "session list" "agm's sessions on the session host, by friendly name
+cli_group session "Agent sessions: the session host's, by friendly name, and the headless ones"
+cli_cmd "session list" "The agent sessions: the session host's, and the headless ones
 
-Each session agm started (or an hc template, through agm session new) on the
-session host: SESSION its friendly name (the space's path and a number, by
+Each session agm started on the session host (or an hc template, through agm
+session create): SESSION its friendly name (the space's path and a number, by
 start order: anfs/marketing/2), HOST the session host's, COORDINATOR yes when
-it holds its space's coordinator (the lease: agm session take), STATUS
-running, idle, blocked, exited or unknown (the host's word), AGE since its
-start. name (--json) is the host's (the space's id and a random suffix); agm
-session attach takes either, or a space's path for its coordinator's" --alias ls --grant read \
-  --example "agm session ls" --example "agm session ls --space=anfs --coordinator=yes" --example "agm session ls --json" \
-  --table "SESSION:session SPACE:space HARNESS:harness HOST:host COORDINATOR:coordinator STATUS:status AGE:age :name :org :since :model"
+it holds its space's coordinator (agm session claim), STATUS running, idle,
+blocked, exited or unknown (the host's word), AGE since its start. Then each
+headless session anfsd started with a brief for an event (its route's): SESSION
+its id's last 8, HOST headless, STATUS its state (held:rate or held:queue
+while it waits; a landing one's step), and in --json its route, job and what
+it cost in USD (spent: ~ estimated, its whole allowance). Without --all the
+headless ones not ended and those that ended in the last day. --headless: the
+headless ones alone. name (--json) is the host's (the space's id and a random
+suffix) or the headless one's whole id; agm session attach takes either, or a
+space's path for its coordinator's" \
+  --opt "--headless: Only the headless sessions (anfsd's, each with a brief)" \
+  --opt "-a --all: Every headless session, those ended long ago too" \
+  --example "agm session ls" --example "agm session ls --space=anfs --coordinator=yes" --example "agm session ls --headless --all" \
+  --table "SESSION:session SPACE:space HARNESS:harness HOST:host COORDINATOR:coordinator STATUS:status AGE:age :name :org :since :model :route :job :spent :spent_usd :state :reason"
 cli_cmd "session show" "One session, or a space's coordinator: who holds it, since when
 
 A session (its friendly name or the host's): its space, harness, host,
-status, and whether it holds its space's coordinator. A space's path: the
-harness whose sessions take its coordinator (the cascade: agm help
-coordinator) and its lease (lib/anfs/lease.sh): the holder (an actor), its
-status (listening, working: live; free, expired, dead: takeable), the session
-holding it when agm started that one, since and renewed; none given, the
-space at .'s. Exit 0 when found (a space: its coordinator is live), 1 not" --arg "[session]" --grant read \
-  --example "agm session show anfs" --example "agm session show anfs/marketing/2 --json" \
-  --detail "session:Session name space harness harness_from host coordinator status since model holder_session pid kind renewed claim ttl# work_ttl# listener space_id"
+status, and whether it holds its space's coordinator. A headless one (its id
+or the id's last 8): its record, the event and route that started it, its
+command line, its job, what it cost, its landing. A space's path: the harness
+whose sessions take its coordinator (the cascade: agm help coordinator) and
+its lease (lib/anfs/lease.sh): the holder (an actor), its status (listening,
+working: live; free, expired, dead: takeable), the session holding it when
+agm started that one, since and renewed; none given, the space at .'s. Exit 0
+when found (a space: its coordinator is live), 1 not" --arg "[session]" \
+  --example "agm session show anfs" --example "agm session show anfs/marketing/2 --json" --example "agm session show 0a1b2c3d" \
+  --detail "session:Session name space harness harness_from host coordinator status since model holder_session pid kind renewed claim ttl# work_ttl# listener space_id \
+route event job repos[] cwd submitted started ended spent attempt held redispatch land landed[] events files approvals[] summary command event_record:Event_record"
 cli_cmd "session attach" "Join a session at your terminal (a space: its coordinator's)
 
 Join a live session at this terminal, through the session host (herdr-core:
@@ -240,64 +252,81 @@ C-\\ detaches): a friendly name (agm session ls), the host's, or a space's path,
 which joins the session holding its coordinator" \
   --arg "session" --grant terminal \
   --example "agm session attach anfs" --example "agm session attach anfs/marketing/2"
-cli_cmd "session take" "Take the coordinator of the space here, for this session
+cli_cmd "session claim" "Claim the coordinator of the space here, for this session
 
-The session it runs in takes the space's coordinator (its lease, keyed by the
+The session it runs in claims the space's coordinator (its lease, keyed by the
 space): --pid the holder's process (default agm's caller), --session its
 words (default agm:<AGM_SESSION_NAME> in a session agm started, else
 pid:<pid>), --kind its adapter's word (default shell). Prints the claim id.
 Refused (75) while another live session holds it, naming the holder: release
 it there, or wait for its lease to end (a headless holder's handover is
-anfs-5biq8's follow-up); refused (77) in a dispatched run (ANFS_RUN)" \
+anfs-5biq8's follow-up); refused (77) in a headless session (ANFS_RUN)" \
   --opt "--pid pid: The holder's process (default: agm's caller)" \
   --opt "--session words: The holder's session (default agm:<name> in an agm session, else pid:<pid>)" \
   --opt "--kind word: The adapter's word (default shell)" \
   --opt "--ttl duration: Its life while it listens (default 90s)" \
   --opt "--work-ttl duration: Its life while it works (default 2h)" \
-  --opt "-n --dry-run: Print the plan: the lease now and what the take would do; change nothing" \
-  --example "agm session take" --example "agm session take -n" --detail text --changes
+  --opt "-n --dry-run: Print the plan: the lease now and what the claim would do; change nothing" \
+  --example "agm session claim" --example "agm session claim -n" --detail text --changes
 cli_cmd "session release" "Give up the coordinator of the space here; the session goes on
 
-The space's coordinator, released: this session's (--session, as take
+The space's coordinator, released: this session's (--session, as claim
 defaults it), or the claim --claim names. Never ends the session. 0 also when
 the claim had already lost it or nothing holds it" \
-  --opt "--claim id: The claim take printed (another session's, by its id)" \
-  --opt "--session words: The holder's session (default: as take's)" \
+  --opt "--claim id: The claim id session claim printed (another session's)" \
+  --opt "--session words: The holder's session (default: as claim's)" \
   --opt "--pid pid: The holder's process, for --session's default" \
   --opt "--reason word: explicit (default), session-end or clear" \
   --opt "-n --dry-run: Print the plan: the lease now and what the release would do; change nothing" \
   --example "agm session release" --example "agm session release -n" --changes
-cli_cmd "session new" "Start a session of a harness in the space here, named and labelled
+cli_cmd "session create" "Start a session of a harness in the space here, or a headless one for an event
 
 Start the harness's command (default claude) in a session on the session
 host, in the space at --dir (default the current directory): named by the
 space's id and a random suffix, labelled org, space, harness and model
 (when given; --model also goes to the harness), numbered in its space.
 Refused outside an organisation's spaces. It is not the coordinator unless it
-takes it (agm session take). Its environment is the host's (your login
-shell's). anfs/herdr's hc template runs this for \`hc run claude\`. -n prints
-the plan (the host's start, its name, labels and command) and starts nothing" \
+claims it (agm session claim). Its environment is the host's (your login
+shell's). anfs/herdr's hc template runs this for \`hc run claude\`.
+
+--event ID: a headless session for an event of the log after all (a route
+did not start one, or a second try): what the routes would do with it, then a
+request for anfsd (it waits for anfsd's start); the route's harness, brief and
+job. It skips stale, rate and loop. Refused by anfsd: a disabled route, a
+space whose dispatcher is none, an event the route handled (unless --again)
+or has a headless session of not ended; refused in a headless session
+(ANFS_RUN). -n prints the plan and starts nothing" \
   --arg "[harness]" \
-  --opt "-n --dry-run: Print the plan: the host's start, the session's name, labels and command; start nothing" \
+  --opt "-n --dry-run: Print the plan (with --event: the routes'); start nothing" \
   --opt "--dir dir: The session's directory (default: the current one)" \
   --opt "--model model: Its model: the harness's --model, and its label" \
-  --opt "--keep: The host keeps it after its stop (herdr: back as a shell in its folder)" \
+  --opt "--keep: The host keeps it after its stop (herdr: a shell in its folder)" \
   --opt "--shell: Through your interactive login shell (\$SHELL -lic), so its wrappers apply (a harness's keys)" \
-  --example "agm session new" --example "agm session new --shell" --changes
-cli_cmd "session stop" "Stop a session, and every process it started
+  --opt "--event id: A headless session for this event of the log (its id)" \
+  --opt "--route name: With --event: only this route of the event's space" \
+  --opt "--again: With --event: also when its route handled it already" \
+  --opt "--note text: With --event: appended to the session's brief" \
+  --example "agm session create --shell" --example "agm session create --event 01a169de-e9bb-7000-8000-000000000001 -n" --changes
+cli_cmd "session remove" "Stop a session, and every process it started
 
-The host stops it; then each process still carrying its name in its
-environment (AGM_SESSION_NAME: a harness's own daemons, as a background
-service, which outlive the terminal) is ended: TERM, then KILL. -n prints
-the plan (the host's stop, each such process) and changes nothing;
-without -y the plan comes before the question" \
-  --arg "session" --opt "-n --dry-run: Print the plan: the host's stop, each process that would be ended; change nothing" \
-  --opt "-y --yes: Do not ask" --example "agm session stop anfs/marketing/1" --example "agm session stop -n anfs/marketing/1" --changes
-cli_cmd "session read" "A session's screen and history (the host's read)" --arg "session" --grant read \
-  --opt "--lines n: Lines of history above the screen (default 200)" --detail text \
-  --example "agm session read anfs/marketing/1"
+A session of the host: the host stops it; then each process still carrying
+its name in its environment (AGM_SESSION_NAME: a harness's own daemons, as a
+background service, which outlive the terminal) is ended: TERM, then KILL. A
+headless one (its id's last 8; --all: every one not ended): the cancel marker,
+TERM to its process group (a systemd unit: every process of the unit), KILL
+30 s later, anfsd says run.canceled; one that has not started is canceled
+before it starts, one waiting on an approval leaves it to expire. Its job
+stays. -n prints the plan and changes nothing; without -y the plan comes
+before the question" \
+  --arg "[session]" --opt "-n --dry-run: Print the plan: what would be stopped and ended; change nothing" \
+  --opt "-a --all: Every headless session not ended" \
+  --example "agm session rm anfs/marketing/1" --example "agm session rm -n 0a1b2c3d" --changes
+cli_cmd "session logs" "A session's output: the host's screen and history, or a headless one's stream" --arg "session" \
+  --opt "--lines n: A host's session: lines of history above the screen (default 200)" \
+  --opt "-f --follow: A headless session: keep printing" --detail text --grant-write-if follow \
+  --example "agm session logs anfs/marketing/1" --example "agm session logs 0a1b2c3d -f"
 cli_cmd "session wait" "Wait until a session stops working (the host's wait): its status" \
-  --arg "session" --grant read --detail text --opt "--timeout seconds: At most (default 600)" \
+  --arg "session" --detail text --opt "--timeout seconds: At most (default 600)" \
   --example "agm session wait anfs/marketing"
 cli_cmd "session watch" "Run each session's lifecycle hooks from the host's events
 
@@ -320,7 +349,7 @@ person's instruction" \
   --arg "to" --arg "text..." \
   --example "agm session send anfs/marketing 'the draft is in docs/x.md'"
 
-cli_cmd sync "Give each harness its instructions, skills and MCP servers
+cli_cmd apply "Give each harness its instructions, skills and MCP servers
 
 Give every installed harness what is declared for it: your instructions file
 (AGM_INSTRUCTIONS, linked where each harness reads its user instructions; a
@@ -329,7 +358,7 @@ wsm skill install: each installed space's), the spaces' MCP servers (wsm mcp
 sync, to each harness's adapter) and each adapter's hooks. -n says what it
 would do (agm validate installed's rows)" \
   --opt "-n --dry-run: Say what would be done (agm validate installed)" \
-  --example "agm sync -n" --example "agm sync" --changes
+  --example "agm apply -n" --example "agm apply" --changes
 # validate installed is the drift, cli_validate_installed's (agm help harnesses)
 
 cli_group mcp "The MCP servers the spaces declare, for their harnesses"
@@ -339,10 +368,10 @@ Each MCP server an installed space declares in its space.yml's agm.mcp:
 SERVER SPACE KIND (stdio: a command; http: a url, its headers from a
 command). An entry that is neither is warned about and left out. wsm hands
 them to each harness's adapter at wsm install and wsm mcp sync; what each
-harness has is agm validate installed's. SPEC: as wsm ls takes one" --alias ls --arg "[spec]" \
+harness has is agm validate installed's. SPEC: as wsm ls takes one" --arg "[spec]" \
   --opt "-a --all: Every organisation's, wherever you are (ANFS_SCOPE=directory)" \
   --example "agm mcp ls anfs" --example "agm mcp ls --all --json" \
-  --table "SERVER:server SPACE:space KIND:kind :name :dir :entry{}" --grant read
+  --table "SERVER:server SPACE:space KIND:kind :name :dir :entry{}"
 
 cli_section "Lifecycle hooks and the guard (space.yml's agm.hooks)"
 cli_group guard "The guard: a space's policy on its repositories' default branches" --default list
@@ -354,7 +383,6 @@ AGM_GUARD_LEVEL): LEVEL block, warn or off (- when no layer states one: not
 governed), FROM the layer that says it (a space, the machine's, an
 environment variable), REPOS the repositories it covers (the space's own, but
 its docs stores and the guard's except). agm help guard" \
-  --alias ls --grant read \
   --example "agm guard ls" --example "agm guard ls --json" \
   --table "SPACE:space LEVEL:level FROM:from REPOS:repos[] :dir :errors :unresolved[]"
 cli_cmd "guard show" "One space's guard: its level, its layers, the repos, a live skip
@@ -366,7 +394,7 @@ space's guard (the guard is skipped there), or an except that names
 another space's repository (left out: that space's space.yml states it; wsm
 migrate moves it); Loosened: a layer that states a looser level than one
 above it (not applied: a policy is tightened only); Override: this machine's,
-the person's escape; Unresolved: except's names that are no repository" --arg "[space]" --grant read \
+the person's escape; Unresolved: except's names that are no repository" --arg "[space]" \
   --example "agm guard show anfs" \
   --detail "space level from level_from:- override:- dir layers[space,guard] repos[] unresolved[] errors[] loosened[] skip{} skip.until skip.reason skip.by skip.space"
 cli_cmd "guard check" "Whether <path> may be changed now, by its space's guard
@@ -376,11 +404,11 @@ branch); --json: {path, space, repo, branch, default, level, verdict, reason,
 skip}. verdict is \"not governed\", \"allowed\", \"warn\" or \"block\". Exit 1
 for block, else 0. A path that does not exist yet is checked by where it
 will go. The harnesses' adapters run it before an agent's edit" \
-  --arg "path" --grant read --detail text \
+  --arg "path" --detail text \
   --example "agm guard check \"\$(wsm path anfs)/kernel/README.md\""
 
-cli_group skip "The person's skips: default-branch changes let through a while" --default new
-cli_cmd "skip new" "Let changes through for a while (default 1h, at most 24h), recorded
+cli_group skip "The person's skips: default-branch changes let through a while" --default create
+cli_cmd "skip create" "Let changes through for a while (default 1h, at most 24h), recorded
 
 The person's to run, at a terminal, never an agent's: refused over the API,
 and when AGM_AGENT or DSM_AGENT is set (77). \`agm skip <reason>\` is this.
@@ -392,10 +420,11 @@ it that inherit its guard" \
   --example "agm skip --for 30m 'release 0.52: the tag commit'"
 cli_cmd "skip list" "The live skips and the last 20: SPACE STATUS UNTIL REASON BY
 
-STATUS is live, ended (agm skip end) or expired" --alias ls --grant read \
+STATUS is live, ended (agm skip rm) or expired" \
   --table "SPACE:space STATUS:status UNTIL:until REASON:reason BY:by :at"
-cli_cmd "skip end" "End a space's live skip now" --grant terminal \
-  --opt "--space space: The space (default: the current directory's)"
+cli_cmd "skip remove" "End a space's live skip now" --grant terminal \
+  --opt "--space space: The space (default: the current directory's)" \
+  --opt "-n --dry-run: Print the plan: the live skip that would end; change nothing" --changes
 
 cli_group hook "Lifecycle hooks: what runs at each point of a session" --default list
 cli_cmd "hook list" "Each installed space's hooks: SPACE EVENT ACTIONS FROM
@@ -403,7 +432,6 @@ cli_cmd "hook list" "Each installed space's hooks: SPACE EVENT ACTIONS FROM
 A row per event a space's cascade declares (start, idle, waiting, before-edit,
 stop): its actions (read, run, deliver, notify, guard; off when it is turned
 off) and the layer that says it. agm help hooks" \
-  --alias ls --grant read \
   --example "agm hook ls" --example "agm hook ls --event=start" \
   --table "SPACE:space EVENT:event ACTIONS:actions[] FROM:from :errors"
 cli_cmd "hook show" "One space's hooks merged, each value's layer beside it
@@ -411,7 +439,7 @@ cli_cmd "hook show" "One space's hooks merged, each value's layer beside it
 SPACE: a wsm space; none, the one at the current directory. As YAML in
 space.yml's shape, each value with a comment naming its layer (the machine's
 default, a space, the machine's override, the environment); --json: {values,
-provenance, layers, errors}" --arg "[space]" --grant read --detail text \
+provenance, layers, errors}" --arg "[space]" --detail text \
   --example "agm hook show anfs"
 cli_cmd "hook run" "Run an event's hooks for a space: the runner every caller uses
 
@@ -422,7 +450,7 @@ stdout; --json: {event, space, dir, decision, reason, text, actions}
 truncated, unsupported or off). before-edit takes the path to be changed:
 its guard (agm guard check); exit 1 on block. A directory in no installed
 space: nothing, exit 0" \
-  --arg "event" --arg "[path]" --grant read --detail text \
+  --arg "event" --arg "[path]" --detail text \
   --opt "--space space: The space (default: --dir's, else the current directory's)" \
   --opt "--dir dir: The session's directory (default: the current one)" \
   --example "agm hook run start --dir \"\$(wsm path anfs)\"" --example "agm hook run before-edit -- kernel/README.md  # in wsm cd anfs"
@@ -473,9 +501,12 @@ source "$AGM_HOME_DIR/lib/agm/sessions.sh"
 # shellcheck source=/dev/null
 source "$AGM_HOME_DIR/lib/agm/coordinator.sh"
 
-cli_section "Runs, messages and jobs (anfsd's dispatch; agents' work)"
 # shellcheck source=/dev/null
-source "$AGM_HOME_DIR/lib/agm/runs.sh"
+source "$AGM_HOME_DIR/lib/agm/headless.sh"
+
+cli_section "Dispatch, messages and jobs (anfsd's dispatch; agents' work)"
+# shellcheck source=/dev/null
+source "$AGM_HOME_DIR/lib/agm/dispatch.sh"
 
 # shellcheck source=/dev/null
 source "$AGM_HOME_DIR/lib/agm/message.sh"
@@ -738,7 +769,7 @@ _agm_guard_rows() {
     else
       case $? in
         69) anfs_row "$name" guard user missing "its adapter does not enforce the guard (an older package?)" ;;
-        *) anfs_row "$name" guard user missing "${out%%$'\n'*} (agm sync)" ;;
+        *) anfs_row "$name" guard user missing "${out%%$'\n'*} (agm apply)" ;;
       esac
     fi
   done
@@ -830,9 +861,9 @@ _agm_mcp_rows() {
 }
 
 # agm validate installed [harness...]: the drift, what is declared against what each harness has
-# (agm sync puts it there), as the validate group's rows. THING <harness>/<scope> (* every harness;
+# (agm apply puts it there), as the validate group's rows. THING <harness>/<scope> (* every harness;
 # scope user, or a space), RULE the part (instructions, hooks, skills, mcp, guard, host). The
-# drift's own state starts a row's detail when not ok: missing or partial (agm sync, or what the
+# drift's own state starts a row's detail when not ok: missing or partial (agm apply, or what the
 # row names, puts it there), invalid (a space's guard: or hooks are wrong) fail; replaced (a file
 # of yours there, left as it is) and unsupported (an event a space declares the harness cannot
 # run) warn; skipped (the harness cannot say) skip. Names: harnesses or session hosts, their rows
@@ -861,7 +892,7 @@ cli_validate_installed() {
       hooks/invalid) fix="agm hook show $scope" ;;
       guard/invalid|guard/partial) fix="agm guard show $scope" ;;
       host/*) ;;
-      */missing|*/partial) fix="agm sync" ;;
+      */missing|*/partial) fix="agm apply" ;;
     esac
     anfs_finding "$h/$scope" "$part" "$status" "$det" ${fix:+fix="$fix"}
   done < "$tmp"
@@ -871,7 +902,7 @@ cli_validate_installed() {
   done
 }
 
-cmd_sync() {
+cmd_apply() {
   local failed=0
   if ${CLI_OPT[dry-run]:-false}; then
     cli_run "validate installed" || true
@@ -888,7 +919,7 @@ cmd_sync() {
   if anfs_run "wsm mcp sync" -- wsm mcp sync; then anfs_item "MCP servers" synced "every installed space (wsm mcp sync)"
   else anfs_item "MCP servers" failed "wsm mcp sync"; failed=1
   fi
-  anfs_summary "Synced every harness"
+  anfs_summary "Gave every harness what is declared for it"
   anfs_next "agm validate installed"
   return $failed
 }
@@ -1014,13 +1045,14 @@ arrives for the space (its events and its messages) and is your first point
 of contact. One session holds it at a time, through its lease (keyed by the
 space: $ANFS_STATE_HOME/leases/<space id>/coordinator.json). Every other
 session is yours (interactive: another harness beside it, a second one) or
-headless work a coordinator started with a brief (a run: agm run). A second
+a headless session a coordinator started with a brief (agm session ls
+--headless). A second
 standing duty is a subspace with its own coordinator; what a coordinator
 knows comes from its space (its skills, instructions, docs).
 
   agm session ls --coordinator=yes   the sessions that hold one
   agm session show <space>           its coordinator: who holds it, since when
-  agm session take                   the space here, for this session (75
+  agm session claim                  the space here, for this session (75
                                      while another live session holds it)
   agm session release                given up; the session goes on
   agm session attach <space>         join the session that holds it
@@ -1065,8 +1097,8 @@ EOF
 
 topic_hosts() {
   cat <<'EOF'
-A harness's session agm starts (agm session new) runs in a named session on a
-session host, software a package installs that says it is one and ships its
+A harness's session agm starts (agm session create) runs in a named session
+on a session host, software a package installs that says it is one and ships its
 adapter:
 
   meta:
@@ -1092,7 +1124,7 @@ agm uses AGM_SESSION_HOST, else the installed one of the highest priority
   deliver <name>        stdin as the session's input, then Enter: 0 it went
                         in, 75 not taken (busy or blocked: agm tries again)
   attach <name>         join it at this terminal (agm session attach)
-  logs <name> [--follow]  what it shows, and what it will (agm session read)
+  logs <name> [--follow]  what it shows, and what it will (agm session logs)
   stop <name>           end it
   events <name>         optional: its state changes as they happen (without
                         it agm polls status)
@@ -1106,7 +1138,7 @@ agm uses AGM_SESSION_HOST, else the installed one of the highest priority
                         running after you log out, a line why; 0 yes, 1 no
                         (agm validate installed's host rows)
 Every program a host starts gets AGM_SESSION_NAME, its name (agm session
-send's sender; agm session take's holder, agm:<name>).
+send's sender; agm session claim's holder, agm:<name>).
 
 A session's name is agm's, for machines: the space's wsm id and a random
 suffix (hw276xomqt-k3f9), within herdr's 32 characters. Its labels say what it
@@ -1118,7 +1150,7 @@ never an index of agm's. People use friendly names, resolved through the
 labels (agm session ls, agm session attach): anfs/marketing/2, its number in
 the space by start order among the live ones; a space's path names the
 session that holds its coordinator (the lease's, never a label). agm starts
-sessions only in an organisation's spaces (agm session new refuses
+sessions only in an organisation's spaces (agm session create refuses
 elsewhere). On herdr-core everything agm runs is in one session of the core,
 HC_SESSION=anfs. agm validate installed checks each session host installed.
 EOF
@@ -1167,15 +1199,15 @@ before-edit, stop); each it runs through `agm hook run <event>`. agm
 validate installed reports an event a space declares that a harness cannot
 run (unsupported, a warning).
 
-agm sync links your instructions file (AGM_INSTRUCTIONS) where each harness
+agm apply links your instructions file (AGM_INSTRUCTIONS) where each harness
 reads a user's, and runs psm apply, wsm skill install and wsm mcp sync; agm
 validate installed says what differs (the drift): THING <harness>/<scope>
 (* every harness; user, or a space), RULE the part (instructions, hooks,
 skills, mcp, guard, host). Its detail starts with the drift's state when
-not ok: missing or partial (agm sync puts it there) and invalid fail,
+not ok: missing or partial (agm apply puts it there) and invalid fail,
 replaced (a file of yours there: left as it is) and unsupported warn,
 skipped (the harness cannot say) is a skip. A harness with no adapter is
-no-adapter: agm syncs what it reads, and cannot run it.
+no-adapter: agm gives it what it reads, and cannot run it.
 EOF
 }
 
@@ -1319,7 +1351,7 @@ _agm_skip_person() {
   _cli_terminal || anfs_fail 77 "a skip is the person's to run, at their terminal: this has none"
 }
 
-cmd_skip_new() {
+cmd_skip_create() {
   local reason="$*" secs s now at until by line
   _agm_guard_lib
   secs="$AG_SKIP_DEFAULT"
@@ -1345,8 +1377,8 @@ cmd_skip_new() {
   _ag_json "$by"; line+=",\"by\":$REPLY}"
   mkdir -p -- "${AG_SKIPS%/*}"
   printf '%s\n' "$line" >> "$AG_SKIPS"
-  anfs_event_log --at "${AG_SP_DIR[${AG_SP_AT[$s]}]}" guard.skipped "$s" space="$s" until="$until" reason="$reason" by="$by" || true
-  echo "agm: changes on the space $s's default branches are let through until $until (\"$reason\"); agm skip end ends it"
+  anfs_event_log --at "${AG_SP_DIR[${AG_SP_AT[$s]}]}" skip.created "$s" space="$s" until="$until" reason="$reason" by="$by" || true
+  echo "agm: changes on the space $s's default branches are let through until $until (\"$reason\"); agm skip rm ends it"
 }
 
 cmd_skip_list() {
@@ -1362,18 +1394,24 @@ cmd_skip_list() {
   done | anfs_table
 }
 
-cmd_skip_end() {
-  local s now at line
+cmd_skip_remove() {
+  local s now at line i by
   _agm_guard_lib
   _agm_skip_person
   _agm_guard_space "${CLI_OPT[space]:-}"; s="$REPLY"
   _ag_level "$s"
   _ag_skip_live "$s" "$AG_FROM" && [[ "${S_SPACE[$REPLY]}" == "$s" ]] || anfs_fail 1 "the space $s has no live skip (agm skip ls)"
+  i="$REPLY"
+  anfs_change "$s" remove plan "its skip until ${S_UNTIL[$i]} (\"${S_REASON[$i]}\"): its default branches guarded again"
+  anfs_changes_plan "Would end the space $s's skip"
   _ag_now; _ag_iso "$REPLY"; at="$REPLY"
   _ag_json "$at"; line="{\"at\":$REPLY"
   _ag_json "$s"; line+=",\"space\":$REPLY,\"end\":true}"
   printf '%s\n' "$line" >> "$AG_SKIPS"
-  echo "agm: the space $s's skip ended"
+  by="${USER:-${LOGNAME:-person}}"
+  anfs_event_log --at "${AG_SP_DIR[${AG_SP_AT[$s]}]}" skip.removed "$s" space="$s" by="$by" || true
+  anfs_change "$s" remove done "its skip ended"
+  anfs_changes_end "Ended the space $s's skip"
 }
 
 topic_guard() {
@@ -1427,7 +1465,7 @@ whether its hooks are in place.
 
 Files: the cache $XDG_CACHE_HOME/agm/guard.tsv (found again when a space.yml,
 a source list, the machine's hooks files or a space's directory changes);
-skips $XDG_STATE_HOME/agm/skips.jsonl (a guard.skipped event each).
+skips $XDG_STATE_HOME/agm/skips.jsonl (a skip.created event each).
 EOF
 }
 
@@ -1593,7 +1631,7 @@ event a harness cannot run (unsupported).
 EOF
 }
 
-# `agm skip <reason>` is `agm skip new <reason>`: a group's default takes options, not words
+# `agm skip <reason>` is `agm skip create <reason>`: a group's default takes options, not words
 _agm_skip_shorthand() {
   local -a a=("$@")
   local n=0
@@ -1602,8 +1640,8 @@ _agm_skip_shorthand() {
   done
   if [[ "${a[$n]:-}" == skip && $(( n + 1 )) -lt ${#a[@]} ]]; then
     case "${a[$(( n + 1 ))]}" in
-      new|list|ls|end|help|-*) ;;
-      *) a=("${a[@]:0:$(( n + 1 ))}" new "${a[@]:$(( n + 1 ))}") ;;
+      create|new|list|ls|remove|rm|help|-*) ;;
+      *) a=("${a[@]:0:$(( n + 1 ))}" create "${a[@]:$(( n + 1 ))}") ;;
     esac
   fi
   AGM_ARGS=("${a[@]}")

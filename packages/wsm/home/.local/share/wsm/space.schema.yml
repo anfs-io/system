@@ -162,14 +162,14 @@ properties:
   anfs: {title: anfs (the old shape), description: "anfs: is wsm.anfs now (wsm migrate).", deprecated: true, x-wsm-check: manifest}
   approvals: {title: Approvals (the old shape), description: "approvals: is anfsd.approvals now (wsm migrate).", deprecated: true, x-wsm-check: manifest}
   access: {title: Access (the old shape), description: "access: is anfsd.access now (wsm migrate).", deprecated: true, x-wsm-check: manifest}
-  rules: {title: Rules (the old shape), description: "rules: is anfsd.rules now (wsm migrate).", deprecated: true, x-wsm-check: manifest}
+  rules: {title: Rules (the old shape), description: "rules: is anfsd.routes now (wsm migrate).", deprecated: true, x-wsm-check: manifest}
   post_merge: {title: Suite after a merge (the old shape), description: "post_merge: is anfsd.post_merge now (wsm migrate).", deprecated: true, x-wsm-check: manifest}
   dispatcher: {title: Dispatcher (the old shape), description: "dispatcher: is anfsd.dispatcher now (wsm migrate).", deprecated: true, x-wsm-check: manifest}
   reports: {title: Reports (the old shape), description: "reports: is rsm.reports now (wsm migrate).", deprecated: true, x-wsm-check: manifest}
   context: {title: Context (the old shape), description: "context: is cxm.context now (wsm migrate).", deprecated: true, x-wsm-check: manifest}
   people: {title: People (the old shape), description: "people: is hrm.people now (wsm migrate).", deprecated: true, x-wsm-check: manifest}
-  dispatch: {title: Dispatch (the old shape), description: "dispatch: is anfsd.rules now, as: its wake: (wsm migrate).", deprecated: true, x-wsm-check: manifest}
-  notify: {title: Notify (gone), description: "notify: is gone: a notification is a rule, anfsd.rules - {on: <event type>, notify: person}.", deprecated: true, x-wsm-check: manifest}
+  dispatch: {title: Dispatch (the old shape), description: "dispatch: is anfsd.routes now, as: its wake: (wsm migrate).", deprecated: true, x-wsm-check: manifest}
+  notify: {title: Notify (gone), description: "notify: is gone: a notification is a route, anfsd.routes - {on: <event type>, notify: person}.", deprecated: true, x-wsm-check: manifest}
   guard: {title: Guard (the old shape), description: "guard: is the before-edit hook's guard, agm.hooks.before-edit.guard (wsm migrate).", deprecated: true, x-wsm-check: manifest}
   policy: {title: Policy (the old shape), description: "policy: is gone: its guard agm.hooks.before-edit.guard, governs a source: entry, notices dsm.notices, approvals anfsd.approvals (wsm migrate).", deprecated: true, x-wsm-check: manifest}
   links:

@@ -42,8 +42,8 @@ flowchart LR
 | `stm install bus` | the `bus` stack: agm, the bus (NATS, anfsd) for several machines or agents, and the skills (`agm`, `dsm`, `orient`) |
 | `stm install ui` | the `ui` stack: the dashboard, running, on the bus stack |
 
-Then `agm sync` puts agm's hooks into each harness you have installed. `agm validate installed`
-says how each one is; after you install a harness later, run `agm sync` again.
+Then `agm apply` puts agm's hooks into each harness you have installed. `agm validate installed`
+says how each one is; after you install a harness later, run `agm apply` again.
 
 ## 2. The hooks
 
@@ -83,7 +83,7 @@ agm:
 - `agm guard check <path>` says whether a path may be changed now, and why.
 - When you need an agent to change a main branch for a while, run `agm skip "<why>"` at your
   terminal (an hour by default; `--for 30m`, at most a day). It is yours: agm refuses it from an
-  agent's shell. `agm skip end` ends it early; `agm skip ls` lists them.
+  agent's shell. `agm skip remove` ends it early; `agm skip ls` lists them.
 
 A `space.yml` in the old shape (a top-level `guard:`, or `agents: {hooks: ...}`) is moved by
 `wsm migrate`.

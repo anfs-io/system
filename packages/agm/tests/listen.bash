@@ -54,7 +54,7 @@ clock() {
 }
 now() { cat "$CLOCK"; }
 # claim [args]: a holder and its claim (C)
-claim() { holder; C=$(agm session take --pid "$HP" --session s1 "$@"); }
+claim() { holder; C=$(agm session claim --pid "$HP" --session s1 "$@"); }
 # listen <n> [args...]: agm __listen in the background; l<n>.out .err .rc .pid
 listen() {
   local n="$1"

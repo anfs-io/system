@@ -53,7 +53,7 @@ sleeper() {
   grep -qx hup "$T/signals" && grep -qx usr1 "$T/signals"
 }
 
-@test "no pause in the library: the pause is the bus's (agm pause; anfs-1e99h)" {
+@test "no pause in the library: the pause is the bus's (agm dispatch pause; anfs-1e99h)" {
   lib 'declare -F anfsd_paused anfsd_pause anfsd_resume; echo "rc=$?"'
   [ "$output" = "rc=1" ]
 }

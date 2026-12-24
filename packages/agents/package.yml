@@ -28,5 +28,5 @@ meta:
       dashboard:
         - {label: Spaces, read: wsm.list, where: {status: [ok, partial]}, of: true, href: /spaces}
         - {label: Coordinators outdated, read: wsm.list, where: {coordinator: [outdated]}, tone: warn, note: "wsm install updates them", href: /spaces}
-        - {label: Runs, read: agm.run.list, note: "agm run list"}
+        - {label: Headless sessions, read: agm.session.list, where: {host: [headless]}, note: "agm session ls --headless"}
         - {label: Items, counts: true}

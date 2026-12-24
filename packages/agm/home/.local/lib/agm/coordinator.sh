@@ -4,14 +4,14 @@
 # keyed by the space's id) and waits for the space's events. `wsm lease` and `wsm wait` were these
 # until anfs-5biq8.
 #
-#   session take               the space at . for the session it runs in (a harness's hook, you)
+#   session claim              the space at . for the session it runs in (a harness's hook, you)
 #   session release            given up; the session goes on
 #   session show <space>       its coordinator's lease (who holds it; 0 live, 1 not)
 #   __listen                   plumbing, a harness adapter's: the events that wake the coordinator,
 #                              a batch at a time (wsm wait until anfs-5biq8)
 #
 # Exit codes: 64 usage, 75 (EX_TEMPFAIL) held by another, 77 (EX_NOPERM) in a run, 1 the
-# documented "no". A take from a live holder is refused, naming it; the handover (a headless
+# documented "no". A claim from a live holder is refused, naming it; the handover (a headless
 # holder finishes its turn, then stops) is a follow-up of anfs-5biq8.
 
 # shellcheck source=/dev/null
@@ -36,7 +36,7 @@ _co_space() {
 
 _co_claim_opt() {
   local c="${CLI_OPT[claim]:-}"
-  [[ -n "$c" ]] || cli_usage_err "--claim ID is required (the id session take printed)"
+  [[ -n "$c" ]] || cli_usage_err "--claim ID is required (the id session claim printed)"
   [[ "$c" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] || cli_usage_err "--claim takes a claim id (a UUID)"
   REPLY="$c"
 }
@@ -86,28 +86,30 @@ _co_show() {
   [[ "$L_STATUS" == listening || "$L_STATUS" == working ]]
 }
 
-# -n's plan for take or release (<verb> <session> <what>): the lease now, then what would be done
+# -n's plan for claim or release (<verb> <session> <what>), in the plan shape: the lease, what would
+# be done to it (refused: another live session holds it), the lease now in its detail
 _co_plan() {
-  local now
+  local now held
   anfs_lease_paths "$_CO_SID"
   anfs_lease_read "$_L_FILE" || true
   _anfs_lease_now; now="$REPLY"
   anfs_lease_status "$now"
-  _agm_plan_head "session $1 in $_CO_SPATH"
-  _agm_say "  now      $_CO_SPATH's coordinator: $L_STATUS${L_ACTOR:+, held by $L_ACTOR (session $L_SESSION, pid $L_PID)}"
+  held="now $L_STATUS${L_ACTOR:+, held by $L_ACTOR (session $L_SESSION, pid $L_PID)}"
   case "$1" in
-    take)
+    claim)
       if [[ "$L_STATUS" == listening || "$L_STATUS" == working ]] && [[ "$L_SESSION" != "$2" ]]; then
-        _agm_say "  refuse   it is held (75): release it there, or wait for its lease to end"
+        anfs_change "$_CO_SPATH" update refused "$held (75): release it there, or wait for its lease to end"
       else
-        _agm_say "  take     the lease for $3 (lease.claimed; a stale holder's lease.expired before it)"
-      fi ;;
-    release) _agm_say "  release  $3 (lease.released); the session goes on" ;;
+        anfs_change "$_CO_SPATH" update plan "the coordinator's lease for $3 (lease.claimed; a stale holder's lease.expired before it); $held"
+      fi
+      anfs_changes_end "Would claim $_CO_SPATH's coordinator" ;;
+    release)
+      anfs_change "$_CO_SPATH" update plan "the coordinator's lease released by $3 (lease.released); the session goes on; $held"
+      anfs_changes_end "Would release $_CO_SPATH's coordinator" ;;
   esac
-  _agm_plan_end
 }
 
-# The session a take or release is for, when not given: the session host's name of the session
+# The session a claim or release is for, when not given: the session host's name of the session
 # agm runs in (AGM_SESSION_NAME, agm:<name>), else its caller's process (pid:<pid>)
 _co_session() {
   if [[ -n "${CLI_OPT[session]:-}" ]]; then REPLY="${CLI_OPT[session]}"
@@ -116,8 +118,8 @@ _co_session() {
   fi
 }
 
-# `agm session take [options]`
-cmd_session_take() {
+# `agm session claim [options]`
+cmd_session_claim() {
   local kind="${CLI_OPT[kind]:-shell}" pid="${CLI_OPT[pid]:-$PPID}" session ttl wttl rc=0
   [[ -z "${ANFS_RUN:-}" ]] || anfs_fail 77 "a dispatched run cannot hold the coordinator (ANFS_RUN is set): it is a session's"
   [[ "$kind" =~ ^[a-z][a-z0-9-]*$ && ${#kind} -le 32 ]] || cli_usage_err "--kind takes a word (its adapter's, as shell)"
@@ -129,8 +131,8 @@ cmd_session_take() {
   anfs_lease_duration "${CLI_OPT[work-ttl]:-$ANFS_LEASE_WORK_TTL}" && (( REPLY > 0 )) || cli_usage_err "--work-ttl takes a duration: 90s, 10m, 2h"
   wttl="$REPLY"
   anfs_pid_alive "$pid" || anfs_fail 1 "no process $pid"
-  _co_space "" "agm session take works on the space at ."
-  if _agm_dry; then _co_plan take "$session" "session $session, pid $pid, kind $kind"; return 0; fi
+  _co_space "" "agm session claim works on the space at ."
+  if _agm_dry; then _co_plan claim "$session" "session $session, pid $pid, kind $kind"; return 0; fi
   anfs_lease_claim "$_CO_SID" "$_CO_SPATH" "$_CO_SDIR" "$kind" "$session" "$pid" "$ttl" "$wttl" || rc=$?
   case "$rc" in
     0) printf '%s\n' "$REPLY" ;;
@@ -341,7 +343,7 @@ cmd___listen() {
       *) anfs_fail 64 "agm __listen: no option $a" ;;
     esac
   done
-  [[ -n "$_WL_CLAIM" ]] || anfs_fail 64 "agm __listen: --claim ID is required (the id session take printed)"
+  [[ -n "$_WL_CLAIM" ]] || anfs_fail 64 "agm __listen: --claim ID is required (the id session claim printed)"
   [[ "$_WL_CLAIM" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] || anfs_fail 64 "agm __listen: --claim takes a claim id (a UUID)"
   if [[ -n "$window" ]]; then
     anfs_lease_duration "$window" || anfs_fail 64 "agm __listen: --window takes a duration: 5s, 1m"

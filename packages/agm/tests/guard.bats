@@ -347,8 +347,8 @@ acme() {
   agm skip --space acme "a release"
   [ "$status" -eq 77 ]
   [ ! -f "$XDG_STATE_HOME/agm/skips.jsonl" ]
-  [ "$("$HOME/.local/bin/agm" __grant skip new x | tr '\0' ' ')" = "terminal skip new " ]
-  [ "$("$HOME/.local/bin/agm" __grant skip end | tr '\0' ' ')" = "terminal skip end " ]
+  [ "$("$HOME/.local/bin/agm" __grant skip create x | tr '\0' ' ')" = "terminal skip create " ]
+  [ "$("$HOME/.local/bin/agm" __grant skip remove | tr '\0' ' ')" = "terminal skip remove " ]
   [ "$("$HOME/.local/bin/agm" __grant guard check x | tr '\0' ' ')" = "read guard check " ]
 }
 
@@ -375,11 +375,11 @@ acme() {
   AGM_NOW=2000003600 agm guard check "$S/acme/app/x"
   [ "$status" -eq 1 ]
   # ended
-  agm skip end --space acme
+  agm skip remove --space acme
   [ "$status" -eq 0 ]
   agm guard check "$S/acme/app/x"
   [ "$status" -eq 1 ]
-  agm skip end --space acme
+  agm skip remove --space acme
   [ "$status" -eq 1 ]
   agm skip ls
   [[ "$output" == *$'acme\tended'* ]]

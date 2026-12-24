@@ -162,7 +162,7 @@ The **bus** is optional. The `bus` stack adds:
 | Piece | Package | Does |
 | --- | --- | --- |
 | NATS with JetStream | [anfs/nats](../../packages/nats/README.md) | the broker, on `127.0.0.1:47222`; the stream `ANFS`, subjects `anfs.<scope>.<type>` |
-| anfsd | [anfs/anfsd](../../packages/anfsd/README.md) | ships the log files to the stream, records events published directly, follows `podman events`, runs dispatch rules, lands approved work |
+| anfsd | [anfs/anfsd](../../packages/anfsd/README.md) | ships the log files to the stream, records events published directly, follows `podman events`, runs dispatch routes, lands approved work |
 | anfs-ui | [anfs/ui](../../containers/ui/README.md) | the dashboard at http://localhost:9292; reads the bus, runs tool commands through the toolkit API |
 
 Without the bus nothing is lost: the files are the record, and anfsd ships their history when it
@@ -191,17 +191,17 @@ anfs gives agents the same footing as people:
   `psm.skills` links them into that space.
 - **The coordinator.** Each space has one standing position, its coordinator: it handles what
   arrives for the space, its events and its messages, and is your first point of contact. One agent
-  session holds it at a time, through the space's lease (`agm session take|release|show`), so an
+  session holds it at a time, through the space's lease (`agm session claim|release|show`), so an
   interactive session and a dispatched run do not both act as it. Every other session is yours, or
   headless work a coordinator started with a brief. A second standing duty is a subspace with its
   own coordinator. agm ships the coordinator's instructions; a space adds its own (`agm help coordinator`).
-- **Dispatch.** A space's `space.yml` declares rules (`anfsd.rules`, each `on:` an event and
+- **Dispatch.** A space's `space.yml` declares rules (`anfsd.routes`, each `on:` an event and
   `wake: coordinator`): an event starts a headless run of the coordinator (its harness: claude, opencode, pi, antigravity) with the rule's prompt, in a job of its own, supervised by anfsd; `agm.coordinator` says what its runs get.
   What it commits lands (merge, install, push) once the person approves it (`agm message answer`), or by
   itself where the space's `anfsd.approvals` say `auto`.
 - **Notifications.** `anfs notify` tells you something on this machine, and pushes it to each
   browser that asked in the ui (Notify me here). Which of the bus's events
-  reach you is each space's choice: none until its `anfsd.rules` say `notify: person` for an event.
+  reach you is each space's choice: none until its `anfsd.routes` say `notify: person` for an event.
 - **Docs stores.** `dsm` keeps a space's work as Markdown in a git repo of its own: items, units,
   documents, the questions agents ask you, and the register's notices. Commits carry `Dsm-Item:
   <id>`, which is how an item's progress is known. See [Keep your work in a docs store](../guides/dsm.md).

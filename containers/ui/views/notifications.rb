@@ -6,7 +6,7 @@ module Views
   # Notifications (anfs-k8nhl): this host's push notifications, the ui of `anfs notify`'s web-push
   # channel. What waits on the person (messages, approvals) reaches every browser that asked for it
   # here, a phone's Home Screen app too, through the host's `anfs notify` (anfsd's notify sink runs it
-  # for what a space's anfsd.rules turn on; ANFS_NOTIFY=off stops it). The page reads `anfs notify
+  # for what a space's anfsd.routes turn on; ANFS_NOTIFY=off stops it). The page reads `anfs notify
   # show` (whether push is ready: the host's key, from its secrets manager) and `anfs notify
   # subscription list`; "Notify me here" is the toolkit's push controller (the browser's own
   # prompt, then its subscription written through the toolkit API: anfs notify subscription

@@ -1,16 +1,16 @@
 # anfsd
 
 anfsd, the anfs service (anfs-io/runtime, Go), run as a service of yours, and `anfs bus` (the runs,
-rules and pause are agm's: `agm run ls`, `agm rules`, `agm pause`; the approvals and unhandled work
+rules and pause are agm's: `agm session ls --headless`, `agm dispatch route ls`, `agm dispatch pause`; the approvals and unhandled work
 are messages, answered with `agm message`). anfsd ships every line of the event log (`~/.local/state/anfs/events/`) to the NATS stream
-`ANFS`, exactly once per event id; runs the dispatch rules of the installed spaces (`anfsd.rules` in
+`ANFS`, exactly once per event id; runs the dispatch routes of the installed spaces (`anfsd.routes` in
 `space.yml`, each `on:` an event and `wake: coordinator`; the old `dispatch:` is
 refused: `wsm migrate` rewrites it), each run a headless run of the space's coordinator with the rule's prompt (`agm.coordinator`'s model, budget and tools, a rule's `model:` and `budget_usd:` over them) in its own job, supervised, and lands what a run committed as
 the person approves each step (`land:`, `anfsd.approvals`; `agm message answer`); and follows `podman events`, writing what containers and
 pods do as `container.*` and `pod.*` events in the machine scope; and records what other layers
 publish to NATS directly (its consumer `anfsd-recorder`) into `<scope>/<YYYY-MM>.bus.jsonl` beside
 the spool's month file, so the files stay the complete record; and tells you, through `anfs
-notify`, of the events a space turns on (`anfsd.rules`' `notify: person`; none until one does). Every event follows the event
+notify`, of the events a space turns on (`anfsd.routes`' `notify: person`; none until one does). Every event follows the event
 spec, https://github.com/anfs-io/events (`anfs validate events` runs `anfsd validate` over the
 log). AGENTS.md, "The bus" and "Dispatch"; the code and its own
 docs are in anfs-io/runtime.
@@ -22,13 +22,13 @@ anfs bus status                     # nats, jetstream, anfsd, the shipper's lag,
                                     # (inbox: what waits on you, counted through anfsd's library: agm message ls --to person)
 anfs bus logs anfsd -f
 anfs bus restart anfsd
-anfs bus reload                     # the dispatch rules again (SIGHUP)
+anfs bus reload                     # the dispatch routes again (SIGHUP)
 anfs bus test                # a notification through the running anfsd: sent, or why not
-agm rules                           # RULE STATUS SPACE ON AS HARNESS TOOLS (what a run may use: tools:, else read-only)
-agm match --type site.failed --space anfs --subject home/hosts/nas \
+agm dispatch route ls                           # RULE STATUS SPACE ON AS HARNESS TOOLS (what a run may use: tools:, else read-only)
+agm dispatch -n --type site.failed --space anfs --subject home/hosts/nas \
   --data step=apply                  # what the rules would do with that event; starts nothing
-agm run ls                          # the runs: RUN STATUS RULE SPACE HARNESS JOB SPENT AGE
-agm run show <run>; agm run logs <run> -f; agm run stop <run>
+agm session ls --headless                          # the runs: RUN STATUS RULE SPACE HARNESS JOB SPENT AGE
+agm session show <run>; agm session logs <run> -f; agm session remove <run>
 agm message ls --to person          # what waits on you: approvals (merge, install, push, policy), unhandled work
                                     # (a verify: that failed again, a needs-decision: redispatch --note or dismiss)
 agm message show <id>               # the commits, the diffstat, verify:, the exact commands approve runs
@@ -67,7 +67,7 @@ pinned (`sha256: {}`), `ppm install anfs/anfsd` needs `ANFSD_BIN`.
   asks no tool; the bus away, a warning, and the next install or remove publishes them.
 - `~/.local/lib/anfsd/anfsd.sh` (one link): anfsd's library, the operations on its state that
   work with anfsd down, which agm sources for its run and message
-  commands (the pause is the bus's: `agm pause`, anfs-1e99h) (anfs-72pd1, anfs-iwpr3): `anfsd_pid`, `anfsd_reload` (SIGHUP), `anfsd_wake` (SIGUSR1), `anfsd_runs` (TSV), `anfsd_run_find`, `anfsd_run_read
+  commands (the pause is the bus's: `agm dispatch pause`, anfs-1e99h) (anfs-72pd1, anfs-iwpr3): `anfsd_pid`, `anfsd_reload` (SIGHUP), `anfsd_wake` (SIGUSR1), `anfsd_runs` (TSV), `anfsd_run_find`, `anfsd_run_read
   <id> record|event|prompt|log|verify|dismissed`, `anfsd_run_has`, `anfsd_run_pending`,
   `anfsd_run_cancel`, `anfsd_redispatch_request`; for `agm message` and `anfs bus status`'s inbox
   row, `anfsd_approvals` (TSV), `anfsd_approval_find`, `anfsd_approval_read <id>
@@ -78,11 +78,11 @@ pinned (`sha256: {}`), `ppm install anfs/anfsd` needs `ANFSD_BIN`.
   `anfsd.log` (macOS), `runs/<run id>/` (`run.json`, `event.json`, `prompt.md`, the harness's
   settings file, `out.log`, `exit`, a `cancel` marker, `events/` the run's own spool and
   `cursors.json` how far anfsd moved it into the log; `verify.log`; `dismissed.json`, an
-  unhandled item dismissed), `redispatch/` (`agm redispatch`'s
+  unhandled item dismissed), `redispatch/` (`agm session create --event`'s
   requests, removed once handled), `approvals/<id>/` (`approval.json`, `commits.txt`,
   `diffstat.txt`, `verify.log`, `step.log`: `agm message`; the answer, and what it led to, in
   `approval.json`'s `answer` and `outcome`), `inbox/summary.json`
-  (what waits on the person, per space: `agm message summary`), `policy/<space id>.json`
+  (what waits on the person, per space: `agm message count`), `policy/<space id>.json`
   (the `anfsd.approvals` in force, as the person last accepted it), `podman.json` (podman's state for `anfs
   bus status`: connected, away with the error and the next try, or off), `session-watch.json` and
   `session-watch.log` (the `agm session watch` anfsd keeps running, `ANFSD_WATCH`: its state for
@@ -140,7 +140,7 @@ the install had).
 ## Notifications
 
 Notifications are off until a space turns them on (from anfsd v0.50.0). A space names the events
-it wants you told of in its `space.yml`'s `anfsd.rules`:
+it wants you told of in its `space.yml`'s `anfsd.routes`:
 
 ```yaml
 anfsd:

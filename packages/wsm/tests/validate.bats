@@ -84,7 +84,7 @@ agm:
 anfsd:
   approvals: {merge: person}
   access: [{path: ~/x, mode: read}]
-  rules: [{name: a, on: report.created, wake: coordinator, prompt: hi}]
+  routes: [{name: a, on: report.created, wake: coordinator, prompt: hi}]
   post_merge: {core: [tests/all]}
   dispatcher: anfsd
 hrm: {people: [{role: CEO, person: jdoe, owner: true}]}
@@ -175,9 +175,9 @@ E
   local k
   for k in skills:psm.skills stores:dsm.stores notices:dsm.notices machines:pmm.machines \
            coordinator:agm.coordinator mcp:agm.mcp agents:agm.coordinator anfs:wsm.anfs \
-           approvals:anfsd.approvals access:anfsd.access rules:anfsd.rules post_merge:anfsd.post_merge \
+           approvals:anfsd.approvals access:anfsd.access rules:anfsd.routes post_merge:anfsd.post_merge \
            dispatcher:anfsd.dispatcher reports:rsm.reports context:cxm.context people:hrm.people \
-           dispatch:anfsd.rules guard:agm.hooks.before-edit.guard; do
+           dispatch:anfsd.routes guard:agm.hooks.before-edit.guard; do
     space_def acme tech <<<"${k%%:*}: x"
     run wsm validate acme/tech </dev/null
     [ "$status" -eq 1 ]
@@ -188,7 +188,7 @@ E
   [[ "$output" == *$'error\tpolicy\tpolicy: is the old shape: its guard agm.hooks.before-edit.guard'* ]]
   space_def acme tech <<<'notify: [approval.requested]'
   run wsm validate acme/tech </dev/null
-  [[ "$output" == *$'error\tnotify\tnotify: is gone: a notification is a rule, anfsd.rules'* ]]
+  [[ "$output" == *$'error\tnotify\tnotify: is gone: a notification is a route, anfsd.routes'* ]]
   run wsm ls acme/tech </dev/null
   [[ "$output" == $'acme/tech\tinvalid\t-\t-\twsm validate acme/tech (notify: is gone'* ]]
   space_def acme tech <<<'stores: {docs: docs}'
@@ -215,7 +215,7 @@ E
   space_def acme tech <<'E'
 anfsd:
   dispatcher: sometimes
-  rules: {not: a list}
+  routes: {not: a list}
 E
   run wsm validate acme/tech </dev/null
   [ "$status" -eq 0 ]
@@ -224,7 +224,7 @@ E
   run wsm validate acme/tech </dev/null
   [ "$status" -eq 1 ]
   [[ "$output" == *$'acme/tech\terror\tanfsd.dispatcher\tsometimes is not one of anfsd, none'* ]] || { echo "$output"; false; }
-  [[ "$output" == *$'acme/tech\terror\tanfsd.rules\tis a map: it takes a list'* ]]
+  [[ "$output" == *$'acme/tech\terror\tanfsd.routes\tis a map: it takes a list'* ]]
 }
 
 @test "validate: a repository path that leaves the space, as install says it" {

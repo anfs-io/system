@@ -1748,15 +1748,15 @@ WSM_MF_EXTRA+=', (select(.links != null) | [fileIndex, "E", "links: is gone: a s
 # rewrites them. No tool reads them any more
 WSM_MOVED="skills:psm.skills stores:dsm.stores notices:dsm.notices containers:pcm.containers
 machines:pmm.machines coordinator:agm.coordinator mcp:agm.mcp agents:agm.coordinator anfs:wsm.anfs
-approvals:anfsd.approvals access:anfsd.access rules:anfsd.rules post_merge:anfsd.post_merge
+approvals:anfsd.approvals access:anfsd.access rules:anfsd.routes post_merge:anfsd.post_merge
 dispatcher:anfsd.dispatcher reports:rsm.reports context:cxm.context people:hrm.people
-dispatch:anfsd.rules guard:agm.hooks.before-edit.guard"
+dispatch:anfsd.routes guard:agm.hooks.before-edit.guard"
 for _wsm_m in $WSM_MOVED; do
   WSM_MF_EXTRA+=", (select(.${_wsm_m%%:*} != null) | [fileIndex, \"E\", \"${_wsm_m%%:*}: is the old shape: ${_wsm_m#*:} now (wsm migrate)\"] | join(strenv(ANFS_MF_SEP)))"
 done
 unset _wsm_m
 WSM_MF_EXTRA+=', (select(.policy != null) | [fileIndex, "E", "policy: is the old shape: its guard agm.hooks.before-edit.guard, governs a source: entry, notices dsm.notices, approvals anfsd.approvals (wsm migrate)"] | join(strenv(ANFS_MF_SEP)))'
-WSM_MF_EXTRA+=', (select(.notify != null) | [fileIndex, "E", "notify: is gone: a notification is a rule, anfsd.rules - {on: <event type>, notify: person}"] | join(strenv(ANFS_MF_SEP)))'
+WSM_MF_EXTRA+=', (select(.notify != null) | [fileIndex, "E", "notify: is gone: a notification is a route, anfsd.routes - {on: <event type>, notify: person}"] | join(strenv(ANFS_MF_SEP)))'
 WSM_MF_EXTRA+=', (.wsm | select(tag == "!!map") | select(.inherit_skills != null) | [fileIndex, "E", "wsm.inherit_skills: is the old shape: psm.inherit now (wsm migrate)"] | join(strenv(ANFS_MF_SEP)))'
 WSM_MF_EXTRA+=', (.repositories[]? | select(tag == "!!map") | select(.role != null) | [fileIndex, "E", "repositories: " + (.url // .source // "") + ": role: is the old shape: docs and register are dsm.stores, reference the before-edit guard except (wsm migrate)"] | join(strenv(ANFS_MF_SEP)))'
 # wsm's settings (wsm:, each a scalar; anfs: is the coordinator's policy, read there):
@@ -3831,7 +3831,7 @@ _mg_expect() {
     | .agm.hooks = (.agm.hooks // ($o.agents | select(tag == "!!map") | .hooks))
     | .agm.mcp = (.agm.mcp // $o.mcp)
     | .wsm.anfs = (.wsm.anfs // $o.anfs) | del(.wsm.inherit_skills)
-    | .anfsd.approvals = $o.approvals | .anfsd.access = $o.access | .anfsd.rules = $o.rules
+    | .anfsd.approvals = $o.approvals | .anfsd.access = $o.access | .anfsd.routes = $o.rules
     | .anfsd.post_merge = $o.post_merge | .anfsd.dispatcher = $o.dispatcher
     | .rsm.reports = $o.reports | .cxm.context = $o.context | .hrm.people = $o.people
     | del(.skills, .stores, .notices, .containers, .machines, .agents, .coordinator, .mcp, .anfs, .approvals, .access, .rules, .post_merge, .dispatcher, .reports, .context, .people, .guard)' "$1" 2>/dev/null | _mg_norm
@@ -4801,7 +4801,7 @@ cmd_event_list() {
   anfs_event_ls
 }
 
-# --- The coordinator lease, as wsm ls shows it (lib/anfs/lease.sh; agm session take holds it) -----
+# --- The coordinator lease, as wsm ls shows it (lib/anfs/lease.sh; agm session claim holds it) -----
 
 # How long ago <epoch> was, into REPLY: 12s ago, 3m ago, 2h ago, 4d ago
 _lease_ago() {
@@ -6032,7 +6032,7 @@ cmd_repo_move() {
     nc+="/$path"
     mapfile -t jobs < <(_rm_jobs "$old" "$oc")
   fi
-  # What else in the space.yml names it: not wsm's (dsm.stores, agm.hooks, anfsd.rules); said, never edited
+  # What else in the space.yml names it: not wsm's (dsm.stores, agm.hooks, anfsd.routes); said, never edited
   mapfile -t notes < <(A="$path" B="${name:-$path}" C="$rid" yq -r '
     .. | select(tag == "!!str" and (. == strenv(A) or . == strenv(B) or . == strenv(C))) | path |
       select(.[0] != "repositories") | map(tostring) | join(".")' "$ffrom" 2>/dev/null || true)

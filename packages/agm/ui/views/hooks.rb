@@ -74,7 +74,7 @@ module Views
           command("agm skip --space #{@space} '<why>'", "A skip is yours, at a terminal")
         else
           p(class: "hooks-skip m-0") { "Skipped until #{live["until"]} by #{live["by"]}: #{live["reason"]}" }
-          command("agm skip end --space #{@space}", "End it at a terminal")
+          command("agm skip remove --space #{@space}", "End it at a terminal")
         end
       end
     end

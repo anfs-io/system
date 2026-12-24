@@ -92,9 +92,9 @@ installed() {
   fi
 }
 
-# A fake anfsd: its version, and `rules --json` from $STUB/rules.json ([] when none)
+# A fake anfsd: its version, and `routes --json` from $STUB/rules.json ([] when none)
 fake_anfsd() {
-  printf '#!/bin/sh\ncase "$1" in rules) cat "$STUB/rules.json" 2>/dev/null || echo "[]" ;; *) echo %s ;; esac\n' "$2" > "$1"
+  printf '#!/bin/sh\ncase "$1" in routes) cat "$STUB/rules.json" 2>/dev/null || echo "[]" ;; *) echo %s ;; esac\n' "$2" > "$1"
   chmod +x "$1"
 }
 
@@ -177,7 +177,7 @@ JSON
   chmod +x "$T/bin/acme-agent" "$T/bin/agy"
   ANFS_SERVICE_OS=macos bus status
   [ "$status" -eq 1 ]
-  [ "${lines[5]}" = "dispatch	fail	2 rules loaded, 1 disabled, 1 off (anfsd.dispatcher: none), 1 invalid (agm rules); 1 working, 2 queued, 2 held" ]
+  [ "${lines[5]}" = "dispatch	fail	2 rules loaded, 1 disabled, 1 off (anfsd.dispatcher: none), 1 invalid (agm dispatch route ls); 1 working, 2 queued, 2 held" ]
   [ "${lines[6]}" = "harness acme-agent	ok	$T/bin/acme-agent, 2.1.296 (Acme Agent)" ]
   [ "${lines[7]}" = "harness widget-agent	fail	widget-agent is not on PATH (a rule uses it)" ]
   [ "${lines[8]}" = "harness antigravity	ok	$T/bin/agy, version not asked: agy --version hangs" ]
@@ -199,8 +199,8 @@ JSON
   printf '{"day_usd":0,"reserved_usd":0,"ceiling_usd":0,"paused":"since 2026-12-17T01:00:00Z by anfsd: breaker: 3 runs failed in a row","at":"2026-12-17T01:00:00Z"}\n' > "$AS/dispatch.json"
   ANFS_SERVICE_OS=macos bus status
   [ "$status" -eq 1 ]
-  [ "${lines[5]}" = "dispatch	unavailable	0 rules loaded, 0 disabled, 2 unavailable here (job: needs agm work (ppm install anfs/agm)), 0 invalid (agm rules); 0 working, 0 queued, 0 held; 0.00 USD spent in 24 h (no ceiling)" ]
-  [ "${lines[6]}" = "pause	paused	since 2026-12-17T01:00:00Z by anfsd: breaker: 3 runs failed in a row (agm resume)" ]
+  [ "${lines[5]}" = "dispatch	unavailable	0 rules loaded, 0 disabled, 2 unavailable here (job: needs agm work (ppm install anfs/agm)), 0 invalid (agm dispatch route ls); 0 working, 0 queued, 0 held; 0.00 USD spent in 24 h (no ceiling)" ]
+  [ "${lines[6]}" = "pause	paused	since 2026-12-17T01:00:00Z by anfsd: breaker: 3 runs failed in a row (agm dispatch resume)" ]
   [ "${lines[7]}" = "harness acme-agent	ok	$T/bin/acme-agent, 2.1.296 (Acme Agent)" ]
 }
 
@@ -312,7 +312,7 @@ JSON
   ANFS_TABLE= ANFS_SERVICE_OS=macos bus status anfsd nats --json
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   [ "$(yq -p json -o tsv '.[] | [.service, .pid // "-", .role // "-"]' <<< "$output")" = "$(printf 'nats\t-\talone\nanfsd\t%s\t-' "$p")" ]
-  # none of the other groups was read: not the rules (anfsd rules), not jetstream's /jsz
+  # none of the other groups was read: not the rules (anfsd routes), not jetstream's /jsz
   : > "$STUB/curl.log"
   printf '#!/bin/sh\necho called >> "%s/rules.called"; echo v0.1.0\n' "$STUB" > "$HOME/.local/share/anfsd/v0.1.0/anfsd"
   ANFS_TABLE= ANFS_SERVICE_OS=macos bus status anfsd --json
@@ -577,7 +577,7 @@ n2" ]
   # the rules the spaces turn on (anfsd v0.10.0): none said so, else counted
   printf '{"state":"ok","via":"terminal-notifier","day":"%s","sent":1,"rules":0}\n' "$(date +%F)" > "$AS/notify.json"
   ANFS_SERVICE_OS=macos bus status
-  [ "${lines[7]}" = "notify	ok	terminal-notifier, 1 sent today; no space turns any on (anfsd.rules: - {on: <type>, notify: person})" ]
+  [ "${lines[7]}" = "notify	ok	terminal-notifier, 1 sent today; no space turns any on (anfsd.routes: - {on: <type>, notify: person})" ]
   printf '{"state":"ok","via":"terminal-notifier","day":"%s","sent":1,"rules":2}\n' "$(date +%F)" > "$AS/notify.json"
   ANFS_SERVICE_OS=macos bus status
   [ "${lines[7]}" = "notify	ok	terminal-notifier, 1 sent today; 2 rules" ]

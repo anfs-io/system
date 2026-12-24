@@ -29,7 +29,7 @@ and `ANFS_NOTIFY_MESSAGE`, never on its command line), else terminal-notifier wh
 (preferred: osascript exits 0 even when macOS hides its notification) or osascript on macOS, and
 notify-send with your session bus on Linux. `ANFS_NOTIFY=off` drops them on this machine. Each one
 sent, dropped or failed is a line of the log with the reason (`anfs logs anfs`); `-n` says which
-channels it would use. anfsd runs it for the bus's events a space turns on in its `anfsd.rules`
+channels it would use. anfsd runs it for the bus's events a space turns on in its `anfsd.routes`
 (`- {on: run.failed, notify: person}`): none is on until a space does (anfs/anfsd's README).
 
 It also pushes to each browser that asked for one (Web Push: the ui's Notify me here, on the Mac,

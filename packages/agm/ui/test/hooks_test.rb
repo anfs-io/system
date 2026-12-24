@@ -48,7 +48,7 @@ class AgmHooksSectionTest < PluginTest
     fixtures[["agm.guard.show", { "space" => "mine/marketing" }]] = live
     get "/admin/spaces/mine/marketing"
 
-    assert_has section, "Skipped until 2026-12-23T12:00:00Z by me: a release", "agm skip end --space mine/marketing"
+    assert_has section, "Skipped until 2026-12-23T12:00:00Z by me: a release", "agm skip remove --space mine/marketing"
   end
 
   test "agm failing is said in the section, the page stands" do
