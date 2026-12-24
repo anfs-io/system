@@ -8,7 +8,7 @@ tools that share one idea of where things come from:
 | --- | --- | --- |
 | `ppm` | `packages/` | software and dotfiles: a manifest of what a package needs, files symlinked into place, one relative link per file |
 | [`pcm`](packages/pcm/README.md) | `containers/` | podman compose services, with their configuration schema and dependencies |
-| `pmm` | `machines/`, `images/` | virtual machines, and the images they run from (qemu, tart) |
+| [`pmm`](packages/pmm/README.md) | `machines/`, `images/` | virtual machines, and the images they run from (qemu, tart) |
 | [`psm`](packages/psm/README.md) | `skills/` | agent skills, synced to every AI agent installed |
 | [`wsm`](packages/wsm/README.md) | `spaces/` | spaces (any directory with a `space.yml`): linked into the spaces' home (`~/.local/share/anfs/spaces`; `wsm cd <space>`), what they depend on, the repos inside them |
 | `anfs` | — | the organisations and sources every tool reads, and the commands that span them |
@@ -272,7 +272,7 @@ also works on its own.
 | [`anfs`](packages/core/README.md) | the anfs command, the libraries every tool shares, the source list and `anfs.env`; depends on everything below |
 | [`ppm`](packages/ppm/README.md) | the package manager: its command, libraries and shell integration |
 | [`pcm`](packages/pcm/README.md) | Personal Container Manager |
-| `pmm` | the machine manager: VMs and their images (`pmm help`); `qemu` and, on Linux, `pmm-network` are what it runs on |
+| [`pmm`](packages/pmm/README.md) | the machine manager: VMs and their images (`pmm help`); `qemu` and, on Linux, `pmm-network` are what it runs on |
 | `psm` | Personal Skills Manager |
 | [`wsm`](packages/wsm/README.md) | work space manager |
 | [`dsm`](packages/dsm/README.md) | document store manager: a space's docs stores, their items, documents, questions and register (and their pages in the dashboard); sqlite3 is what it runs on |
