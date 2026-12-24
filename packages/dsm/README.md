@@ -102,6 +102,12 @@ docs of their own), a source the space works on among them: a repositories entry
 <org>/<label>}` (wsm's), counted from its link in the space and from its own path alike. The old
 `stores.also` is read by nothing (`dsm lint` says so; `wsm migrate` rewrites it). A space with no `stores: {docs:}` reads its parent's.
 
+Put a commit's trailers in one block at the end (`git commit --trailer "Dsm-Item: <id>"
+--trailer ...`): dsm reads a `Dsm-Item:` in any paragraph of only `Key: value` lines, but git
+reads only the last, and dsm's commit-msg piece refuses one above it in a repo a store counts.
+`dsm commits --trailer KEY[=VALUE]` finds the commits by any trailer (`Claude-Session=...`,
+`Co-Authored-By`) through the index, which keeps them all.
+
 A register can be a store of its own with no items: a repository with `.anfs/id`,
 `.anfs/store.yml` and `notices/`. `dsm lint` checks only its notices.
 

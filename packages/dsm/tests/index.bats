@@ -30,6 +30,7 @@ SELECT 'questions', path, k, item, round, qid, prompt, type, options, state, val
 SELECT 'repos', path, ord, label, common, counts, def, def_sha, refs FROM repos ORDER BY path;
 SELECT 'commits', repo, sha, short, merged, pos, time, author, subject FROM commits ORDER BY repo, merged, pos;
 SELECT 'commit_items', * FROM commit_items ORDER BY repo, sha, k;
+SELECT 'commit_trailers', * FROM commit_trailers ORDER BY repo, sha, k;
 SELECT 'branches', * FROM branches ORDER BY repo, name;
 SELECT 'branch_ids', * FROM branch_ids ORDER BY repo, name, k;
 SELECT 'event_files', * FROM event_files ORDER BY file;
@@ -126,6 +127,25 @@ setup() {
   [ "$(DB "SELECT qid FROM questions_fts JOIN questions ON questions.n = questions_fts.rowid WHERE questions_fts MATCH 'store'")" = Q2 ]
 }
 
+@test "index: every trailer of each commit (key, value, final: git's last paragraph); a Dsm-Item: above a blank line counts, one in prose never" {
+  git -C "$HOME/code" commit -q --allow-empty -m "$(printf 'split\n\nWhy it is.\n\nDsm-Item: acme-k3q7\n\nCo-Authored-By: A <a@example.com>\nAgent-Session: https://x/s1\n  folded')"
+  git -C "$HOME/code" commit -q --allow-empty -m "$(printf 'prose\n\nThe Dsm-Item: acme-x9z2 line, in a sentence.\n\nDsm-Item: acme-x9z2 and\nmore prose')"
+  git -C "$HOME/code" commit -q --allow-empty -m "$(printf 'one block\n\nDsm-Item: acme-x9z2\nco-authored-by: B <b@example.com>\nDsm-Item:')"
+  dsm index >/dev/null
+  sha=$(git -C "$HOME/code" rev-parse HEAD~2)
+  [ "$(DB "SELECT group_concat(k || '|' || key || '|' || value || '|' || final, ',') FROM (SELECT * FROM commit_trailers WHERE sha = '$sha' ORDER BY k)")" = \
+    "1|Dsm-Item|acme-k3q7|0,2|Co-Authored-By|A <a@example.com>|1,3|Agent-Session|https://x/s1 folded|1" ]
+  # the prose commit has none
+  [ "$(DB "SELECT count(*) FROM commit_trailers WHERE sha = '$(git -C "$HOME/code" rev-parse HEAD~1)'")" = 0 ]
+  [ "$(DB "SELECT group_concat(key || '=' || value, ',') FROM (SELECT * FROM commit_trailers WHERE sha = '$(git -C "$HOME/code" rev-parse HEAD)' ORDER BY k)")" = \
+    "Dsm-Item=acme-x9z2,co-authored-by=B <b@example.com>,Dsm-Item=" ]
+  # the items: the split one's and the one block's; progress counts them
+  [ "$(DB "SELECT group_concat(ref, ',') FROM (SELECT ref FROM commit_items x JOIN commits c USING (repo, sha) WHERE c.subject IN ('split', 'prose', 'one block') ORDER BY ref)")" = "acme-k3q7,acme-x9z2" ]
+  [ "$(jf "$(dsm ls --json)" '[.[] | select(.id == "acme-k3q7" or .id == "acme-x9z2") | "\(.id):\(.merged)"] | sort | join(",")')" = \
+    "$(jf "$(DSM_INDEX=off dsm ls --json)" '[.[] | select(.id == "acme-k3q7" or .id == "acme-x9z2") | "\(.id):\(.merged)"] | sort | join(",")')" ]
+  [ "$(jf "$(dsm ls --json)" '.[] | select(.id == "acme-k3q7") | .merged')" = 2 ]
+}
+
 @test "index: a stale index is found before a read, and brought current first" {
   dsm index >/dev/null
   run dsm index --check
@@ -187,6 +207,9 @@ setup() {
   dsm ls >/dev/null
   git -C "$HOME/code" commit -q --amend --allow-empty -m "$(printf 'via aka, again\n\nDsm-Item: alpha#login-two')"
   code_commit "after the rewrite" acme-x9z2
+  dsm ls >/dev/null
+  # the split form: Dsm-Item: a paragraph above the other trailers (trailers.awk reads both)
+  git -C "$HOME/code" commit -q --allow-empty -m "$(printf 'split\n\nDsm-Item: acme-x9z2\n\nCo-Authored-By: A <a@example.com>')"
   dsm ls >/dev/null
   # the branch merged
   git -C "$HOME/code" merge -q --no-ff -m merge acme-n3w1-try

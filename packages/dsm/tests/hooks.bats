@@ -1,6 +1,7 @@
 #!/usr/bin/env bats
-# dsm's commit-msg piece of core's git hook runner (anfs-ov2uo): in a repo a docs store counts, a
-# commit with no Dsm-Item: trailer gets a warning, never a refusal. The repos use the runner
+# dsm's commit-msg piece of core's git hook runner (anfs-ov2uo, anfs-860hm): in a repo a docs
+# store counts, a commit with no Dsm-Item: trailer gets a warning; one whose Dsm-Item: is in a
+# paragraph above the last (git reads only the last) is refused. The repos use the runner
 # (distro/lib/anfs/git-hooks) through core.hooksPath, its pieces dsm's alone (ANFS_HOOKS_PIECES).
 # Run: bats packages/dsm/tests/hooks.bats </dev/null
 
@@ -74,6 +75,35 @@ commit() { run git -C "$HOME/$1" commit -q --allow-empty -m "$2"; }
   [ -z "$output" ]
   rm "$BATS_TEST_TMPDIR/bin/dsm"
   commit repo "no dsm"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "a Dsm-Item: in a paragraph above the last (the split form) is refused, with the fix; the message kept; one block passes" {
+  before=$(git -C "$HOME/repo" rev-list --count HEAD)
+  commit repo "$(printf 'split\n\nDsm-Item: anfs-k3q7\n\nCo-Authored-By: A <a@example.com>')"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"dsm: refused: a Dsm-Item: trailer is not in the message's last paragraph"*"the store anfs counts"* ]]
+  [[ "$output" == *"Put the trailers in one block at the end"*"git commit --trailer"* ]]
+  [ "$(git -C "$HOME/repo" rev-list --count HEAD)" -eq "$before" ]
+  grep -q '^Dsm-Item: anfs-k3q7$' "$HOME/repo/.git/COMMIT_EDITMSG"
+  # in the last block and another too: refused
+  commit repo "$(printf 'both\n\nDsm-Item: anfs-k3q7\n\nDsm-Item: anfs-x9z2\nCo-Authored-By: A <a@example.com>')"
+  [ "$status" -ne 0 ]
+  # one block, as --trailer writes it: nothing said
+  run git -C "$HOME/repo" commit -q --allow-empty -m block --trailer "Dsm-Item: anfs-k3q7" --trailer "Co-Authored-By: A <a@example.com>"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  # prose naming it, no trailer: the warning, the commit made
+  commit repo "$(printf 'prose\n\nSee the Dsm-Item: trailer.\n\nCo-Authored-By: A <a@example.com>')"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"names no item"* ]]
+  # in the store's own repo too; a repo no store counts: untouched
+  commit docs "$(printf 'split\n\nDsm-Item: anfs-k3q7\n\nCo-Authored-By: A <a@example.com>')"
+  [ "$status" -ne 0 ]
+  repo other
+  git -C "$HOME/other" config core.hooksPath "$RUNNER"
+  commit other "$(printf 'split\n\nDsm-Item: anfs-k3q7\n\nCo-Authored-By: A <a@example.com>')"
   [ "$status" -eq 0 ]
   [ -z "$output" ]
 }

@@ -31,8 +31,10 @@ EX_NOTFOUND="${EX_NOTFOUND:-1}"
 # commits from before dsm (dsm migrate: a line per commit and item, <sha> TAB <ref>)
 DSM_STORE_FILE=.anfs/store.yml
 DSM_MAP_FILE=.anfs/commits-map.tsv
-# The trailer that names a commit's item (FORMAT.md 7)
+# The trailer that names a commit's item (FORMAT.md 7), and the reader of a message's trailers
+# (every trailer paragraph, not only git's last: trailers.awk)
 DSM_TRAILER=Dsm-Item
+DSM_TRAILERS_AWK="${BASH_SOURCE[0]%/*}/trailers.awk"
 # The names a store had before dsm, read only until `dsm migrate` moves it off them (and by migrate
 # itself): its settings file, and the tool its README's format line, its units' generated lists
 # and its commits' trailer were named for. The one place they are named
@@ -49,6 +51,9 @@ fail() { anfs_fail "$@"; }
 US="$ANFS_US"
 # Between the items of a list value, and in place of a newline inside a value
 RS=$'\x1e' GS=$'\x1d'
+
+# The trailers of commit messages (trailers.awk, -v mode=...: its header), its separators set
+_dsm_trailers() { awk -v US="$US" -v LS="$RS" -v GS="$GS" -v key="$DSM_TRAILER" -f "$DSM_TRAILERS_AWK" "$@"; }
 
 # --- Reading frontmatter ------------------------------------------------------------------
 
@@ -716,7 +721,7 @@ _dsm_tmpdir() {
   REPLY=$(mktemp -d "$d/$1.XXXXXX") || anfs_fail 1 "no temporary directory in $(anfs_display "$d")"
 }
 
-# An actor's name is a YAML plain scalar: human:<id>, or a harness's name (claude-code)
+# An actor's name is a YAML plain scalar: human:<id>, or a harness's name
 _DSM_ACTOR_RE='^[A-Za-z0-9_][A-Za-z0-9_.:@/+-]*$'
 
 # Who writes: the agent (DSM_AGENT), else the person (human:<user>), into REPLY. A DSM_AGENT that
@@ -724,7 +729,7 @@ _DSM_ACTOR_RE='^[A-Za-z0-9_][A-Za-z0-9_.:@/+-]*$'
 _dsm_actor() {
   if [[ -n "${DSM_AGENT:-}" ]]; then
     [[ "$DSM_AGENT" =~ $_DSM_ACTOR_RE ]] ||
-      anfs_fail 64 "DSM_AGENT=$DSM_AGENT: not an actor's name (letters, digits and _.:@/+-, such as claude-code)"
+      anfs_fail 64 "DSM_AGENT=$DSM_AGENT: not an actor's name (letters, digits and _.:@/+-, a harness's name)"
     REPLY="$DSM_AGENT"
   else
     REPLY="human:${USER:-$(id -un)}"

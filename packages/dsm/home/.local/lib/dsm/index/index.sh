@@ -35,7 +35,9 @@
 #                dsm notice and dsm counts read the register from these (notice.sh's _nt_load)
 #   repos        the project's code repos (progress counts their commits) and the source itself
 #   commits      every commit of their default branches, and of their other branches (merged 0),
-#                its subject in FTS5; commit_items its Dsm-Item trailers; branches and
+#                its subject in FTS5; commit_trailers every trailer of each (key, value, final:
+#                in git's last paragraph; trailers.awk reads every trailer paragraph), commit_items
+#                its Dsm-Item ones as progress reads them; branches and
 #                branch_ids the branch names that name an item (FORMAT.md 7)
 #   links        the references each file makes (refs.sh's _ref_scan, in its order); ref_bad
 #                a refs: entry that is none (lint's [lint: xref], read from here)
@@ -54,7 +56,7 @@
 #
 # DSM_INDEX=off: no index; dsm list reads the files (what the index is tested against).
 
-IDX_SCHEMA=10
+IDX_SCHEMA=11
 # What a row's field may not hold: a newline, a list's separator
 IDX_NLRS=$'\n'$'\x1e'
 # The event log's month files (lib/anfs/events.sh): <scope>/<YYYY-MM>[.bus].jsonl
@@ -134,6 +136,9 @@ CREATE TABLE commits(n INTEGER PRIMARY KEY, repo TEXT, sha TEXT, short TEXT, mer
   time INTEGER, author TEXT, subject TEXT, UNIQUE(repo, sha));
 CREATE TABLE commit_items(repo TEXT, sha TEXT, k INTEGER, ref TEXT, kind TEXT, PRIMARY KEY(repo, sha, k));
 CREATE INDEX commit_items_ref ON commit_items(ref);
+CREATE TABLE commit_trailers(repo TEXT, sha TEXT, k INTEGER, key TEXT, value TEXT, final INTEGER,
+  PRIMARY KEY(repo, sha, k));
+CREATE INDEX commit_trailers_key ON commit_trailers(key COLLATE NOCASE, value);
 CREATE TABLE branches(repo TEXT, ord INTEGER, name TEXT, sha TEXT, PRIMARY KEY(repo, name));
 CREATE TABLE branch_ids(repo TEXT, name TEXT, k INTEGER, id TEXT, PRIMARY KEY(repo, name, k));
 CREATE TABLE event_files(file TEXT PRIMARY KEY, scope TEXT, size INTEGER, off INTEGER);
@@ -943,6 +948,7 @@ _idx_repos_script() {
         range="$oldsha..${IDX_RDEFSHA[$r]}"
       else
         printf 'DELETE FROM commit_items WHERE repo = %s AND sha IN (SELECT sha FROM commits WHERE repo = %s AND merged = 1);\n' "$q" "$q"
+        printf 'DELETE FROM commit_trailers WHERE repo = %s AND sha IN (SELECT sha FROM commits WHERE repo = %s AND merged = 1);\n' "$q" "$q"
         printf 'DELETE FROM commits WHERE repo = %s AND merged = 1;\n' "$q"
         range="${IDX_RDEFSHA[$r]}"
       fi
@@ -950,6 +956,7 @@ _idx_repos_script() {
     if $refs_changed || $def_changed; then
       # what was on other branches: read again below (some of it may be merged now)
       printf 'DELETE FROM commit_items WHERE repo = %s AND sha IN (SELECT sha FROM commits WHERE repo = %s AND merged = 0);\n' "$q" "$q"
+      printf 'DELETE FROM commit_trailers WHERE repo = %s AND sha IN (SELECT sha FROM commits WHERE repo = %s AND merged = 0);\n' "$q" "$q"
       printf 'DELETE FROM commits WHERE repo = %s AND merged = 0;\n' "$q"
       printf 'DELETE FROM branches WHERE repo = %s; DELETE FROM branch_ids WHERE repo = %s;\n' "$q" "$q"
     fi
@@ -978,16 +985,17 @@ _idx_repos_script() {
   for p in "${!IDX_RSHA[@]}"; do
     [[ -z "${keep[$p]:-}" ]] || continue
     _idx_q "$p"
-    printf 'DELETE FROM repos WHERE path = %s; DELETE FROM commits WHERE repo = %s; DELETE FROM commit_items WHERE repo = %s; DELETE FROM branches WHERE repo = %s; DELETE FROM branch_ids WHERE repo = %s;\n' \
-      "$REPLY" "$REPLY" "$REPLY" "$REPLY" "$REPLY"
+    printf 'DELETE FROM repos WHERE path = %s; DELETE FROM commits WHERE repo = %s; DELETE FROM commit_items WHERE repo = %s; DELETE FROM commit_trailers WHERE repo = %s; DELETE FROM branches WHERE repo = %s; DELETE FROM branch_ids WHERE repo = %s;\n' \
+      "$REPLY" "$REPLY" "$REPLY" "$REPLY" "$REPLY" "$REPLY"
   done
   (( did == 0 )) || IDX_DID+="${IDX_DID:+, }$did commit$( (( did == 1 )) || echo s)"
 }
 
 # The commits of <range> in repo <r> (<q> quoted) as <merged> (1, 0), in git log's order (a merged
-# one's place is set after, from the branch's whole log), with their trailers (DSM_TRAILER: each
-# value, its spaces dropped: an item's id, or a catalog row's <unit>#<slug>) and what the store's
-# map (DSM_MAP_FILE) says of those from before dsm. IDX_NC: how many
+# one's place is set after, from the branch's whole log), with every trailer of each (trailers.awk:
+# commit_trailers), their items (DSM_TRAILER's: each value, its spaces dropped: an item's id, or a
+# catalog row's <unit>#<slug>) and what the store's map (DSM_MAP_FILE) says of those from before
+# dsm. IDX_NC: how many
 _idx_commits() {
   local r="$1" q="$2" merged="$3" range="$4" k="$5" sha vals v i kind
   local -a rv=() vl=()
@@ -1007,8 +1015,8 @@ _idx_commits() {
         fi
         printf '%s\n' "$sha$US$i$US$v$US$kind"
       done
-    done < <(git -C "$r" log "${rv[@]}" --grep="^$DSM_TRAILER: " \
-      --format="%H$US%(trailers:key=$DSM_TRAILER,valueonly,separator=%x1e)" 2>/dev/null)
+    done < <(git -C "$r" log "${rv[@]}" --format="%x1e%H$US%B" 2>/dev/null |
+      _dsm_trailers -v mode=index -v out="$IDX_TMP/tr$k")
     # the commits from before dsm, by the store's map (dsm migrate): their refs after the trailer's
     if [[ -f "$FMT_SRC/$DSM_MAP_FILE" ]]; then
       awk -v US="$US" '
@@ -1017,11 +1025,13 @@ _idx_commits() {
       ' "$FMT_SRC/$DSM_MAP_FILE" "$IDX_TMP/c$k"
     fi
   } > "$IDX_TMP/t$k"
-  printf "CREATE TEMP TABLE c%d(sha, short, time, author, subject);\nCREATE TEMP TABLE t%d(sha, k, ref, kind);\n.import --ascii '%s' c%d\n.import --ascii '%s' t%d\n" \
-    "$k" "$k" "$IDX_TMP/c$k" "$k" "$IDX_TMP/t$k" "$k" | _idx_ascii_rs $'\n'
+  [[ -f "$IDX_TMP/tr$k" ]] || : > "$IDX_TMP/tr$k"
+  printf "CREATE TEMP TABLE c%d(sha, short, time, author, subject);\nCREATE TEMP TABLE t%d(sha, k, ref, kind);\nCREATE TEMP TABLE tr%d(sha, k, key, value, final);\n.import --ascii '%s' c%d\n.import --ascii '%s' t%d\n.import --ascii '%s' tr%d\n" \
+    "$k" "$k" "$k" "$IDX_TMP/c$k" "$k" "$IDX_TMP/t$k" "$k" "$IDX_TMP/tr$k" "$k" | _idx_ascii_rs $'\n'
   printf 'INSERT OR IGNORE INTO commits(repo, sha, short, merged, pos, time, author, subject) SELECT %s, sha, short, %d, rowid, CAST(time AS INTEGER), author, subject FROM c%d;\n' \
     "$q" "$merged" "$k"
-  printf 'INSERT OR IGNORE INTO commit_items SELECT %s, sha, CAST(k AS INTEGER), ref, kind FROM t%d;\nDROP TABLE c%d; DROP TABLE t%d;\n' "$q" "$k" "$k" "$k"
+  printf 'INSERT OR IGNORE INTO commit_items SELECT %s, sha, CAST(k AS INTEGER), ref, kind FROM t%d;\n' "$q" "$k"
+  printf 'INSERT OR IGNORE INTO commit_trailers SELECT %s, sha, CAST(k AS INTEGER), key, value, CAST(final AS INTEGER) FROM tr%d;\nDROP TABLE c%d; DROP TABLE t%d; DROP TABLE tr%d;\n' "$q" "$k" "$k" "$k" "$k"
 }
 
 # The branches of repo <r> but its default one, in for-each-ref's order, and the items' ids their

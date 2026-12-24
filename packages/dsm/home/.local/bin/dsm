@@ -281,13 +281,17 @@ dsm store show's Repos) and the store itself, each on its default branch,
 no merges, made in [--since, --until): ITEMS are the items its Dsm-Item:
 trailers name, as progress reads them (an id; a catalog's row, <unit>#<slug>,
 as its item; the store's map of its commits from before dsm), none when it
-has no trailer. --item: only the commits naming it. --json also: sha, time
-(epoch), author, store (the store's own commit), files. A time is git's: 2026-12-01, \"2 weeks ago\",
-@<epoch>. --item: one or more, comma-separated." \
+has no trailer. A trailer is read in any paragraph of only Key: value lines
+after the subject, not only git's last. --item: only the commits naming it.
+--trailer: only those with the trailer (the key in any case; =VALUE: that
+value), as the index keeps them. --json also: sha, time (epoch), author,
+store (the store's own commit), files. A time is git's: 2026-12-01, \"2 weeks
+ago\", @<epoch>. --item: one or more, comma-separated." \
   --arg "[dir]" \
   --opt "--since time: Made at or after it" \
   --opt "--until time: Made before it" \
   --opt "--item ids: Only the commits whose trailer names one (comma-separated)" \
+  --opt "--trailer key: Only the commits with the trailer KEY or KEY=VALUE (Co-Authored-By, Agent-Session=...)" \
   --opt "--source dir: The source (default: the current directory's project's)" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
   --opt "--space id: The source: the docs store of this wsm space" \

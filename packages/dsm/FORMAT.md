@@ -890,7 +890,14 @@ issue types (Bug, Task, Feature), only for an organization that has them.
   A catalog's row is named by its slug, `Dsm-Item: <unit>#<slug>` (2.7): it counts for the
   row's item when the row names one (or an item's `aka` is the slug), else for the row. Branch
   names are not read for slugs: a topic branch carries several rows; the trailers say which.
-  `git log --format='%(trailers:key=Dsm-Item,valueonly)'` reads them.
+  Write them in one block at the end of the message (`git commit --trailer`), where git reads
+  them. dsm reads a trailer in any *trailer paragraph*: a paragraph after the subject whose
+  every line is `Key: value` (a line starting with a blank continues the one above), so a
+  `Dsm-Item:` set apart from `Co-Authored-By:` by a blank line still counts, and one in a
+  sentence or a paragraph of prose never does (`lib/dsm/trailers.awk`). dsm's commit-msg piece
+  refuses a commit whose `Dsm-Item:` is in a paragraph above the last, in a repo a store counts,
+  and warns of one with none. The index keeps every trailer of each commit (key, value, whether
+  in the last paragraph): `dsm commits --trailer KEY[=VALUE]` reads them.
 - **The commits' map**, `.anfs/commits-map.tsv`: the commits made before dsm, under the old trailer
   (`Chorus-Item:`), each named once for its item, so they keep counting. `dsm migrate` writes it:
   two `#` header lines, then `<full sha>` TAB `<ref>` a line, sorted, one line per commit and ref;

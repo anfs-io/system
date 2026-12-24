@@ -280,10 +280,9 @@ _fmt_progress() {
         PG_COMMITS[$id]+="$label$US$sha$US$m$US${subj//$GS/ }$GS"
       done
     done < <(
-      git -C "$r" log "$def" --grep="^$DSM_TRAILER: " \
-        --format="merged$US%h$US%s$US%(trailers:key=$DSM_TRAILER,valueonly,separator=%x1e)" 2>/dev/null
-      git -C "$r" log --branches --not "$def" --grep="^$DSM_TRAILER: " \
-        --format="open$US%h$US%s$US%(trailers:key=$DSM_TRAILER,valueonly,separator=%x1e)" 2>/dev/null
+      { git -C "$r" log "$def" --regexp-ignore-case --grep="^$DSM_TRAILER:" --format="%x1emerged$US%h$US%s$US%B" 2>/dev/null
+        git -C "$r" log --branches --not "$def" --regexp-ignore-case --grep="^$DSM_TRAILER:" --format="%x1eopen$US%h$US%s$US%B" 2>/dev/null
+      } | _dsm_trailers -v mode=items
       _fmt_map_commits "$r" "$def")
     while read -r b; do
       [[ "$b" != "$def" ]] || continue
@@ -305,12 +304,16 @@ _fmt_progress() {
 # SUBJECT, newest first. ITEMS: the items its Dsm-Item: trailers name, as progress reads them (an
 # id; a catalog's row as its item; the store's map of its commits from before dsm); none: no
 # trailer. A time is git's (2026-12-01, "2 weeks ago", @<epoch>). --item: one or more, comma-
-# separated, git reading only the trailered commits then (and the store's mapped ones). The window
-# is kept by an awk before the loop reads a record (a repo's whole history is thousands)
+# separated, git reading only the trailered commits then (and the store's mapped ones). --trailer
+# KEY[=VALUE]: only the commits with such a trailer (the key in any case), the index saying which
+# (commit_trailers; without it, the messages read here). The window (and --trailer) is kept by
+# trailers.awk before the loop reads a record (a repo's whole history is thousands); a trailer is
+# read in any trailer paragraph, not only git's last (trailers.awk)
 _fmt_cmd_commits() {
   local since="${CLI_OPT[since]:-}" until="${CLI_OPT[until]:-}" want="${CLI_OPT[item]:-}" lo=0 hi=99999999999 r label def
+  local tw="${CLI_OPT[trailer]:-}" tk tv tsql="" useidx=false
   local sha short ct an subj ids files rec id items isstore w hit
-  local -a repos=() idl=() only=()
+  local -a repos=() idl=() only=() tsel=()
   _fmt_source "${CLI_OPT[source]:-}"
   _fmt_require_v2
   [[ -n "$FMT_PI" ]] || anfs_fail_next 1 "dsm store list" "$(anfs_display "$FMT_SRC"): no store dsm finds: it has no repos"
@@ -325,6 +328,12 @@ _fmt_cmd_commits() {
       ws+="${ws:+ }$REPLY"
     done
     want="$ws"
+  fi
+  if [[ -n "$tw" ]]; then
+    tk="${tw%%=*}" tv=""
+    [[ "$tw" != *=* ]] || tv="${tw#*=}"
+    [[ "$tk" =~ ^[A-Za-z0-9][A-Za-z0-9-]*$ ]] || cli_usage_err "--trailer $tw: KEY or KEY=VALUE, the key letters, digits and -"
+    if _index_lib && _idx_usable && _idx_refresh 2>/dev/null; then useidx=true; fi
   fi
   IFS="$RS" read -ra repos <<< "${P_RCANON[$FMT_PI]}"
   local seen=""
@@ -342,6 +351,15 @@ _fmt_cmd_commits() {
       # --item: only what has a trailer (a mapped commit of the store may have none)
       only=()
       [[ -z "$want" ]] || [[ "$isstore" == true && ${FMT_MAP_N:-0} -gt 0 ]] || only=(--regexp-ignore-case "--grep=^$DSM_TRAILER:")
+      # --trailer: the index's commits of this repo with it, or the messages read for it
+      tsel=() tsql=""
+      if [[ -n "$tw" ]] && $useidx; then
+        _idx_q "$r"; tsql="SELECT DISTINCT sha FROM commit_trailers WHERE repo = $REPLY"
+        _idx_q "$tk"; tsql+=" AND key = $REPLY COLLATE NOCASE"
+        [[ "$tw" != *=* ]] || { _idx_q "$tv"; tsql+=" AND value = $REPLY"; }
+      elif [[ -n "$tw" ]]; then
+        tsel=(-v want="$tw")
+      fi
       # each commit: a record (RS) of its fields (US), its files after them
       while IFS= read -r -d "$RS" rec; do
         rec="${rec#$'\n'}"
@@ -365,10 +383,18 @@ _fmt_cmd_commits() {
         printf -v REPLY '%(%Y-%m-%dT%H:%M)T' "$ct"
         anfs_row "$label" "$short" "$REPLY" "$items" "$subj" "$sha" "$ct" "$an" "$isstore" "${files//$GS/ }"
       done < <(git -C "$r" log "$def" --no-merges --no-color ${only[@]+"${only[@]}"} \
-        --format="%x1e%H%x1f%h%x1f%ct%x1f%an%x1f%s%x1f%(trailers:key=$DSM_TRAILER,valueonly,separator=%x1d)%x1f" --name-only 2>/dev/null |
-        awk -v RS="$RS" -v ORS="$RS" -v FS="$US" -v lo="$lo" -v hi="$hi" '$3 >= lo && $3 < hi'; printf '%s' "$RS")
+        --format="%x1e%H%x1f%h%x1f%ct%x1f%an%x1f%s%x1f%B%x1f" --name-only 2>/dev/null |
+        _fmt_commits_keep -v mode=commits -v lo="$lo" -v hi="$hi" ${tsel[@]+"${tsel[@]}"}; printf '%s' "$RS")
     done
   } | anfs_table
+}
+
+# dsm commits' records kept (trailers.awk's mode commits, <args>), and with tsql (the index's
+# query of the shas with --trailer's trailer) only those it names
+_fmt_commits_keep() {
+  if [[ -n "$tsql" ]]; then _dsm_trailers "$@" -v shas=<(_idx_sql "$tsql;" 2>/dev/null)
+  else _dsm_trailers "$@"
+  fi
 }
 
 # <time> as git reads it (git rev-parse --since), as epoch seconds into REPLY; <what> names it in
