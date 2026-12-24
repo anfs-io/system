@@ -8,8 +8,13 @@ module Anfs
     module Tools
       # tailscale: this machine joined to a tailnet, from config
       #
-      # The tool tsm (anfs/tsm). tsm: 6 methods, the groups serve, config, git, validate.
+      # The tool tsm (anfs/tsm). tsm: 0 methods, the groups node, serve, config, git, validate.
       class Tsm < ::Anfs::SDK::Tool
+        # The tsm node commands
+        def node
+          @node ||= Node.new(@client)
+        end
+
         # The tsm serve commands
         def serve
           @serve ||= Serve.new(@client)
@@ -30,164 +35,153 @@ module Anfs
           @validate ||= Validate.new(@client)
         end
 
-        # The result of tsm.show: the object with the fields config (String, nil), hostname (String, nil),
-        # join (String, nil), join_flags (Array<String>), ownership (String, nil), set (String, nil),
-        # set_flags (Array<String>), tags (Array<String>).
-        ShowResult = ::Anfs::SDK::Result.define(
-          config: nil,
-          hostname: nil,
-          join: nil,
-          join_flags: :array,
-          ownership: nil,
-          set: nil,
-          set_flags: :array,
-          tags: :array
-        )
+        # tsm node: 5 methods
+        class Node < ::Anfs::SDK::Tool
+          # The result of tsm.node.render: the object with the fields apply (String, nil), apply_flags
+          # (Array<String>), config (String, nil), hostname (String, nil), join (String, nil), join_flags
+          # (Array<String>), ownership (String, nil), tags (Array<String>).
+          RenderResult = ::Anfs::SDK::Result.define(
+            apply: nil,
+            apply_flags: :array,
+            config: nil,
+            hostname: nil,
+            join: nil,
+            join_flags: :array,
+            ownership: nil,
+            tags: :array
+          )
 
-        # The result of tsm.info: the object with the fields cache (String, nil), config (String, nil), daemon
-        # (String, nil), key_handoff (String, nil), key_handoff_forced (Boolean, nil), operator (String, nil),
-        # prereq_ack (String, nil), secrets (String, nil), secrets_config (String, nil), tailscale (String,
-        # nil), version (String, nil).
-        InfoResult = ::Anfs::SDK::Result.define(
-          cache: nil,
-          config: nil,
-          daemon: nil,
-          key_handoff: nil,
-          key_handoff_forced: nil,
-          operator: nil,
-          prereq_ack: nil,
-          secrets: nil,
-          secrets_config: nil,
-          tailscale: nil,
-          version: nil
-        )
+          # The result of tsm.node.show: the object with the fields cache (String, nil), config (String, nil),
+          # daemon (String, nil), key_handoff (String, nil), key_handoff_forced (Boolean, nil), operator
+          # (String, nil), prereq_ack (String, nil), secrets (String, nil), secrets_config (String, nil),
+          # tailscale (String, nil), version (String, nil).
+          ShowResult = ::Anfs::SDK::Result.define(
+            cache: nil,
+            config: nil,
+            daemon: nil,
+            key_handoff: nil,
+            key_handoff_forced: nil,
+            operator: nil,
+            prereq_ack: nil,
+            secrets: nil,
+            secrets_config: nil,
+            tailscale: nil,
+            version: nil
+          )
 
-        # Join this machine to the tailnet using ~/.config/tailscale/config.yml
-        #
-        # Method tsm.join (tsm join). Grant: terminal (it needs a person at a terminal: raises NeedsTerminal).
-        # Package: anfs/tsm.
-        # Experimental: it may change or go in any release.
-        #
-        # @param dry_run [Boolean] Print what would run; touch nothing
-        # @param yes [Boolean] Do not ask, the prerequisite acknowledgement included
-        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-        #   is then {"exit" => 0}
-        def join(
-          dry_run: nil,
-          yes: nil,
-          &
-        )
-          params = {
-            "dry_run" => dry_run,
-            "yes" => yes
-          }
-          call("tsm.join", params, &)
-        end
+          # Join this machine to the tailnet using ~/.config/tailscale/config.yml
+          #
+          # Method tsm.node.join (tsm join). Grant: terminal (it needs a person at a terminal: raises
+          # NeedsTerminal). Package: anfs/tsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param dry_run [Boolean] Print what would run; touch nothing
+          # @param yes [Boolean] Do not ask, the prerequisite acknowledgement included
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def join(
+            dry_run: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "dry_run" => dry_run,
+              "yes" => yes
+            }
+            call("tsm.node.join", params, &)
+          end
 
-        # Reconcile an already-joined node with the config (no re-auth)
-        #
-        # Method tsm.set (tsm set). Grant: terminal (it needs a person at a terminal: raises NeedsTerminal).
-        # Package: anfs/tsm.
-        # Experimental: it may change or go in any release.
-        #
-        # @param dry_run [Boolean] Print what would run; touch nothing
-        # @param yes [Boolean] Do not ask
-        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-        #   is then {"exit" => 0}
-        def set(
-          dry_run: nil,
-          yes: nil,
-          &
-        )
-          params = {
-            "dry_run" => dry_run,
-            "yes" => yes
-          }
-          call("tsm.set", params, &)
-        end
+          # Reconcile an already-joined node with the config (no re-auth)
+          #
+          # Method tsm.node.apply (tsm apply). Grant: terminal (it needs a person at a terminal: raises
+          # NeedsTerminal). Package: anfs/tsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param dry_run [Boolean] Print what would run; touch nothing
+          # @param yes [Boolean] Do not ask
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def apply(
+            dry_run: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "dry_run" => dry_run,
+              "yes" => yes
+            }
+            call("tsm.node.apply", params, &)
+          end
 
-        # Tailnet status for this node; what follows goes on to tailscale status
-        #
-        # Method tsm.status (tsm status). Grant: read. Package: anfs/tsm.
-        # Experimental: it may change or go in any release.
-        #
-        # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @param word [String, Numeric, Array<String, Numeric>] (the argument [word...])
-        # @param passthrough [Array<String>] Words the command passes on, appended as given
-        # @return [String, Hash] as the JSON has it (no result declared)
-        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-        #   is then {"exit" => 0}
-        def status(
-          yes: nil,
-          word: nil,
-          passthrough: nil,
-          &
-        )
-          params = {
-            "yes" => yes,
-            "word" => word,
-            "passthrough" => passthrough
-          }
-          call("tsm.status", params, &)
-        end
+          # Tailnet status for this node; what follows goes on to tailscale status
+          #
+          # Method tsm.node.status (tsm status). Grant: read. Package: anfs/tsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param word [String, Numeric, Array<String, Numeric>] (the argument [word...])
+          # @param passthrough [Array<String>] Words the command passes on, appended as given
+          # @return [String, Hash] as the JSON has it (no result declared)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def status(
+            yes: nil,
+            word: nil,
+            passthrough: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "word" => word,
+              "passthrough" => passthrough
+            }
+            call("tsm.node.status", params, &)
+          end
 
-        # Render the flags the config produces, secret masked
-        #
-        # Method tsm.show (tsm show). Grant: read. Package: anfs/tsm.
-        # Experimental: it may change or go in any release.
-        #
-        # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @return [ShowResult] a frozen Data: the fields are ShowResult's
-        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-        #   is then {"exit" => 0}
-        def show(
-          yes: nil,
-          &
-        )
-          params = {
-            "yes" => yes
-          }
-          call("tsm.show", params, &)
-        end
+          # Render the flags the config produces, secret masked
+          #
+          # Printed only: render writes no file, so -n prints the same.
+          #
+          # Method tsm.node.render (tsm render). Grant: write. Package: anfs/tsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param dry_run [Boolean] The same: render writes nothing
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @return [RenderResult] a frozen Data: the fields are RenderResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def render(
+            dry_run: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "dry_run" => dry_run,
+              "yes" => yes
+            }
+            call("tsm.node.render", params, &)
+          end
 
-        # The manual tailnet setup, plus what can be checked from here
-        #
-        # Method tsm.prereqs (tsm prereqs). Grant: read. Package: anfs/tsm.
-        # Experimental: it may change or go in any release.
-        #
-        # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @return [String] as the JSON has it (no result declared)
-        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-        #   is then {"exit" => 0}
-        def prereqs(
-          yes: nil,
-          &
-        )
-          params = {
-            "yes" => yes
-          }
-          call("tsm.prereqs", params, &)
-        end
-
-        # Paths, binary, daemon state, credential and key-handoff mode
-        #
-        # Method tsm.info (tsm info). Grant: read. Package: anfs/tsm.
-        # Experimental: it may change or go in any release.
-        #
-        # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @return [InfoResult] a frozen Data: the fields are InfoResult's
-        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-        #   is then {"exit" => 0}
-        def info(
-          yes: nil,
-          &
-        )
-          params = {
-            "yes" => yes
-          }
-          call("tsm.info", params, &)
+          # This node: paths, binary, daemon state, credential and key-handoff mode
+          #
+          # Method tsm.node.show (tsm show). Grant: read. Package: anfs/tsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @return [ShowResult] a frozen Data: the fields are ShowResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def show(
+            yes: nil,
+            &
+          )
+            params = {
+              "yes" => yes
+            }
+            call("tsm.node.show", params, &)
+          end
         end
 
         # tsm serve: 2 methods
@@ -775,12 +769,27 @@ module Anfs
           end
         end
 
-        # tsm validate: 1 method
+        # tsm validate: 2 methods
         class Validate < ::Anfs::SDK::Tool
           # The result of tsm.validate.config: a row with the fields detail (String, nil), field (String, nil),
           # file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status (String,
           # nil), thing (String, nil), tool (String, nil).
           ConfigResult = ::Anfs::SDK::Result.define(
+            detail: nil,
+            field: nil,
+            file: nil,
+            fix: nil,
+            line: nil,
+            rule: nil,
+            status: nil,
+            thing: nil,
+            tool: nil
+          )
+
+          # The result of tsm.validate.installed: a row with the fields detail (String, nil), field (String,
+          # nil), file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status
+          # (String, nil), thing (String, nil), tool (String, nil).
+          InstalledResult = ::Anfs::SDK::Result.define(
             detail: nil,
             field: nil,
             file: nil,
@@ -868,6 +877,82 @@ module Anfs
               "pattern" => pattern
             }
             call("tsm.validate.config", params, &)
+          end
+
+          # What it put on this machine, against its records
+          #
+          # What it put on this machine (links, files, records), against what it
+          # recorded, read-only: those of the names given, or all.
+          #
+          # Method tsm.validate.installed (tsm validate installed). Grant: read. Package: anfs/tsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param all [Boolean] Every row, the ok ones too
+          # @param strict [Boolean] A warning fails too (exit 1)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param thing [String, Array<String>] Only the rows whose thing matches: globs (--thing=GLOBS)
+          # @param rule [String, Array<String>] Only the rows whose rule matches: globs (--rule=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
+          # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
+          # @param line [String, Array<String>] Only the rows whose line matches: globs (--line=GLOBS)
+          # @param field [String, Array<String>] Only the rows whose field matches: globs (--field=GLOBS)
+          # @param fix [String, Array<String>] Only the rows whose fix matches: globs (--fix=GLOBS)
+          # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, total, offset, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
+          # @param name [String, Numeric, Array<String, Numeric>] (the argument [name...])
+          # @return [Array<InstalledResult>, Anfs::SDK::Page] a row each: the fields are InstalledResult's;
+          # given limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def installed(
+            all: nil,
+            strict: nil,
+            yes: nil,
+            thing: nil,
+            rule: nil,
+            status: nil,
+            detail: nil,
+            file: nil,
+            line: nil,
+            field: nil,
+            fix: nil,
+            tool: nil,
+            sort: nil,
+            columns: nil,
+            limit: nil,
+            after: nil,
+            offset: nil,
+            name: nil,
+            &
+          )
+            params = {
+              "all" => all,
+              "strict" => strict,
+              "yes" => yes,
+              "thing" => thing,
+              "rule" => rule,
+              "status" => status,
+              "detail" => detail,
+              "file" => file,
+              "line" => line,
+              "field" => field,
+              "fix" => fix,
+              "tool" => tool,
+              "sort" => sort,
+              "columns" => columns,
+              "limit" => limit,
+              "after" => after,
+              "offset" => offset,
+              "name" => name
+            }
+            call("tsm.validate.installed", params, &)
           end
         end
       end

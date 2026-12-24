@@ -1,6 +1,6 @@
 # The ui toolkit as this app vendors it (bin/vendor-ui-kit): do not edit these files; vendor again.
 repository: anfs-io/sdk
-commit: fccfc7ec10a9a10d4f13aa535b4b66c73f779984
-committed: 2026-12-24T20:25:34+08:00
+commit: da5e7a6e77d37bbcfedf86ce58106b77b8663223
+committed: 2026-12-24T21:30:01+08:00
 version: 0.1.0
 without: none

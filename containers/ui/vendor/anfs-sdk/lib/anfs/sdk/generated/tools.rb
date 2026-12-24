@@ -445,14 +445,13 @@ module Anfs
       "fleet.git.check" => "read",
       "fleet.validate.node" => "read",
       "fleet.validate.config" => "read",
-      "tsm.join" => "terminal",
-      "tsm.set" => "terminal",
-      "tsm.status" => "read",
-      "tsm.show" => "read",
+      "tsm.node.join" => "terminal",
+      "tsm.node.apply" => "terminal",
+      "tsm.node.status" => "read",
+      "tsm.node.render" => "write",
       "tsm.serve.list" => "read",
       "tsm.serve.apply" => "terminal",
-      "tsm.prereqs" => "read",
-      "tsm.info" => "read",
+      "tsm.node.show" => "read",
       "tsm.config.list" => "read",
       "tsm.config.show" => "read",
       "tsm.config.update" => "write",
@@ -462,7 +461,8 @@ module Anfs
       "tsm.git.diff" => "read",
       "tsm.git.status" => "read",
       "tsm.git.check" => "read",
-      "tsm.validate.config" => "read"
+      "tsm.validate.config" => "read",
+      "tsm.validate.installed" => "read"
     }.freeze
 
     # Each method whose result the schema declares, by name: the class its result is made
@@ -663,15 +663,16 @@ module Anfs
       "fleet.git.status" => [Tools::Fleet::Git::StatusResult],
       "fleet.validate.node" => [Tools::Fleet::Validate::NodeResult],
       "fleet.validate.config" => [Tools::Fleet::Validate::ConfigResult],
-      "tsm.show" => Tools::Tsm::ShowResult,
+      "tsm.node.render" => Tools::Tsm::Node::RenderResult,
       "tsm.serve.list" => [Tools::Tsm::Serve::ListResult],
-      "tsm.info" => Tools::Tsm::InfoResult,
+      "tsm.node.show" => Tools::Tsm::Node::ShowResult,
       "tsm.config.list" => [Tools::Tsm::Config::ListResult],
       "tsm.git.history.list" => [Tools::Tsm::Git::History::ListResult],
       "tsm.git.history.show" => Tools::Tsm::Git::History::ShowResult,
       "tsm.git.diff" => [Tools::Tsm::Git::DiffResult],
       "tsm.git.status" => [Tools::Tsm::Git::StatusResult],
-      "tsm.validate.config" => [Tools::Tsm::Validate::ConfigResult]
+      "tsm.validate.config" => [Tools::Tsm::Validate::ConfigResult],
+      "tsm.validate.installed" => [Tools::Tsm::Validate::InstalledResult]
     }.freeze
 
     module Tools
