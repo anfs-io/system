@@ -170,6 +170,11 @@ cmd_init() {
     name="${image##*/}" name="${name%%[:@]*}"
   fi
   [[ "$name" =~ ^[a-z0-9][a-z0-9_.-]*$ ]] || cli_usage_err "'$name' is not a compose service name (--name)"
+  if ${CLI_OPT[dry-run]:-false}; then
+    anfs_change "$f" create plan "a starter compose.yml: the service $name, image $image"
+    anfs_changes_end "1 file to write"
+    return 0
+  fi
   cat > "$f" <<EOF
 # compose.yml: the services of this directory (pcm help projects). podman compose runs it as is;
 # pcm up starts it and what it depends on, pcm ps and pcm list show it, pcm down stops it. Its

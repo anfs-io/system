@@ -183,7 +183,7 @@ anything risky, `pcm snapshot create <service>` saves its images and data, and `
 ## 6. Upgrades
 
 ```sh
-pcm outdated                 # each image tag: current, minor, major or blocked; and its support
+pcm upgrade -n                 # each image tag: current, minor, major or blocked; and its support
 pcm upgrade -n postgres      # what an upgrade would do
 pcm down myapp               # dependents must be stopped first
 pcm upgrade postgres

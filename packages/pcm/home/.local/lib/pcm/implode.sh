@@ -2,7 +2,7 @@
 # pcm library: the implode command
 # Sourced by ~/.local/bin/pcm; defines functions only.
 
-# `pcm implode [-y]`: delete everything pcm has created on this machine, whichever resource it
+# `pcm implode [-n] [-y]`: delete everything pcm has created on this machine, whichever resource it
 # came from. Unlike remove it works from the runtime labels, not the resources, so containers
 # whose resource is gone (a source removed, a link dangling) go too. Unbind hooks are not
 # run: whatever they would undo lives in a dependency that is being deleted as well.
@@ -41,6 +41,8 @@ cmd_implode() {
     done
     echo "Kept: pulled images, podman$($machine || echo ' and its machine')"
   } >&2
+  # -n: that list is the plan; nothing is changed
+  ! ${CLI_OPT[dry-run]:-false} || { anfs_info "Nothing is changed (-n)"; return 0; }
 
   $yes || anfs_confirm "implode deletes all pcm data" "Implode pcm?"
 

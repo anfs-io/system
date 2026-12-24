@@ -7,7 +7,7 @@ module Anfs
   # rail entry, its count) exactly as its own; absent (the package not installed), nothing of it is
   # shown. The block's keywords are Anfs::Kind's.
   #
-  #   kind key: "containers", label: "Containers", tool: "pcm", args: %w[list], id: "container",
+  #   kind key: "containers", label: "Containers", tool: "pcm", args: %w[container list], id: "container",
   #        subjects: { "up" => :service, "down" => :service }, action: Anfs::Kind.toggle("container"),
   #        columns: { "Container" => "container" }, statuses: { good: { "running" => "Running." } }
   module PluginKinds

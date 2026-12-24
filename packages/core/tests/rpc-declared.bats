@@ -258,8 +258,7 @@ SH
   [ "$(g "$d/ppm" __grant dependency list x)" = read ]
   [ "$(g "$p/agm/home/.local/bin/agm" __grant session show anfs)" = read ]
   [ "$(PCM_LIB_DIR="$p/pcm/home/.local/lib/pcm" g "$p/pcm/home/.local/bin/pcm" __grant ps)" = read ]
-  [ "$(PCM_LIB_DIR="$p/pcm/home/.local/lib/pcm" g "$p/pcm/home/.local/bin/pcm" __grant outdated)" = read ]
-  [ "$(PCM_LIB_DIR="$p/pcm/home/.local/lib/pcm" g "$p/pcm/home/.local/bin/pcm" __grant machine supported)" = read ]
+  [ "$(PCM_LIB_DIR="$p/pcm/home/.local/lib/pcm" g "$p/pcm/home/.local/bin/pcm" __grant machine show)" = read ]
   [ "$(PMM_SOCK_DIR="$BATS_TEST_TMPDIR/sock" PMM_LIB_DIR="$p/pmm/home/.local/lib/pmm" g "$p/pmm/home/.local/bin/pmm" __grant ps)" = read ]
   # a read with a flag that writes is a write with it (wsm id --new)
   [ "$(g "$p/wsm/home/.local/bin/wsm" __grant id)" = read ]

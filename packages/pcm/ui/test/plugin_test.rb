@@ -11,8 +11,8 @@ class PcmPluginTest < PluginTest
           { "container" => "anfs/redis", "status" => "stopped", "version" => "0.1.0", "description" => "Redis" }].freeze
 
   def setup
-    plugin_app(File.expand_path("..", __dir__)) { |method, _| method == "pcm.list" ? ROWS : [] }
-    rows = Anfs::SDK::RESULTS.fetch("pcm.list").first.many(ROWS)
+    plugin_app(File.expand_path("..", __dir__)) { |method, _| method == "pcm.container.list" ? ROWS : [] }
+    rows = Anfs::SDK::RESULTS.fetch("pcm.container.list").first.many(ROWS)
     ui.opts[:store] = Anfs::Store.new.tap { it.put("containers", Anfs::Result.new(rows:, error: nil, exit_code: 0)) }
   end
 
@@ -20,7 +20,7 @@ class PcmPluginTest < PluginTest
 
   test "declares Containers, pcm list's rows, as the plugin's kind" do
     assert_equal "pcm", Anfs::KINDS.owner("containers")
-    assert_attributes kind, label: "Containers", list_method: "pcm.list", id: "container"
+    assert_attributes kind, label: "Containers", list_method: "pcm.container.list", id: "container"
     assert_includes kind.statuses[:mute].keys, "not created"
   end
 
@@ -37,7 +37,8 @@ class PcmPluginTest < PluginTest
 
     assert_equal 200, last_response.status
     started = plugin_jobs.started.last
-    assert_equal ["pcm.up", { "service" => "anfs/redis" }], [started[:request].method, started[:request].params]
+    assert_equal ["pcm.container.up", { "container" => "anfs/redis" }],
+                 [started[:request].method, started[:request].params]
 
     write("#{kind.path}/anfs/postgres/up", {}, method: :post, token:)
     assert_equal 422, last_response.status

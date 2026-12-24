@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# pcm library: pcm outdated and pcm upgrade (anfs-hsf3): a service's image tag against its
-# registry, checked against what its dependents support, and the upgrade with its data migration.
+# pcm library: pcm upgrade (anfs-hsf3) and its -n (once pcm outdated, anfs-gptfs): a service's
+# image tag against its registry, checked against what its dependents support, and the upgrade with its data migration.
 # Sourced by ~/.local/bin/pcm; defines functions only.
 #
-#   pcm outdated [service...]                       a row per image tag variable (read-only)
-#   pcm upgrade [-n] [-y] [--to TAG] [--from DIR --from-tag TAG] <service>
+#   pcm upgrade -n [container...]                   a row per image tag variable (read-only)
+#   pcm upgrade [-n] [-y] [--to TAG] [--from DIR --from-tag TAG] <container>
 #
 # pcm owns the flow; a resource says how its data moves through executable hooks beside its
 # compose.yml, as with bind and unbind (deps.sh):
@@ -271,7 +271,7 @@ _upgrade_source_behind() {
 #     hold: "<reason>"      the pin is deliberate: validate does not warn of it
 #
 # A pin's cycle is the longest one its version starts with (17 for 17.2-alpine, 2026.5 for
-# 2026.5.3). pcm outdated (the network) writes what it learned into STATE, pcm_outdated_file:
+# 2026.5.3). pcm upgrade -n (the network) writes what it learned into STATE, pcm_outdated_file:
 # each product's cycles and each service's rows, dated; pcm validate reads that, never fetching.
 # The cycles hold the dates, so a line whose end of life passes after the check is still caught,
 # and a pin changed since (pcm upgrade) is judged by them too.
@@ -399,7 +399,7 @@ support_plan() {
   UP_CYCLE="$SUP_CYCLE" UP_EOL="$SUP_EOL" UP_SUPPORT=$(support_word "$(date -u +%Y-%m-%d)")
 }
 
-# The plan as a row (cli_cmd outdated's --table)
+# The plan as a row (cli_cmd "container upgrade"'s --table)
 _upgrade_row() {
   anfs_row "$1" "$UP_STATUS" "${UP_SUPPORT:-}" "$UP_PINNED" "$UP_TARGET" "$UP_NEXT" "$UP_SOURCE" "$UP_SOURCE_BEHIND" \
     "$UP_VAR" "$UP_REPO" "$UP_LATEST" "${UP_DEPENDENTS[*]-}" "${UP_BLOCKED_BY[*]-}" \
@@ -415,7 +415,7 @@ _outdated_json() {
       target: $target, next: $next, product: $product, cycle: $cycle, eol: $eol, support: $support}'
 }
 
-# Write what pcm outdated learned into pcm_outdated_file, over what it held for the same services
+# Write what pcm upgrade -n learned into pcm_outdated_file, over what it held for the same services
 # and products: rows (JSON lines, _outdated_json) on stdin, the products asked as arguments
 _outdated_save() {
   local file old now epoch rows prods="" p
@@ -441,7 +441,7 @@ _outdated_save() {
     > "$file.$$" && mv "$file.$$" "$file"
 }
 
-# validate: service $1's pins against what pcm outdated last learned (pcm_outdated_file; never
+# validate: service $1's pins against what pcm upgrade -n last learned (pcm_outdated_file; never
 # fetched): out of support (its cycle's end of life passed, today), out of date (a newer tag, while
 # the pin is the one checked), and a result older than PCM_OUTDATED_MAX_AGE days. Warnings only; a
 # held pin (lifecycle.hold) none. Not for a tree's container (--staged, --at): this host's STATE
@@ -480,7 +480,7 @@ check_support() {
     fi
   done < <(tag_vars "$svc")
   [[ -z "$days" ]] || (( days <= PCM_OUTDATED_MAX_AGE )) ||
-    v_warn "$svc" "$name: what pcm outdated learned is $days days old" "pcm outdated $name"
+    v_warn "$svc" "$name: what pcm upgrade -n learned is $days days old" "pcm upgrade -n $name"
   return 0
 }
 
@@ -499,9 +499,12 @@ _upgrade_notes() {
     echo "$(svc_name "$svc"): the source pins $UP_VAR=$UP_SOURCE ($(tilde "$(svc_dir "$svc")/.env.schema")); $UP_BEHIND_OF is $([[ "$UP_BEHIND_OF" == "$UP_PINNED" ]] && echo "pinned here" || echo out): bump it there for every host"
 }
 
-# --- pcm outdated -------------------------------------------------------------------------------
+# --- pcm upgrade -n: the survey ------------------------------------------------------------------
 
-cmd_outdated() {
+# `pcm upgrade -n [container...]` with none or several: a row per image tag variable of each (none:
+# every one), its support from endoflife.date, written to pcm_outdated_file for validate; --json
+# {"services": [the rows]}, as one container's plan
+_upgrade_survey() {
   local -a ids=() notes=() products=()
   local svc id var repo st up="" out="" saved="" line n
   if [[ $# -eq 0 ]]; then
@@ -525,13 +528,32 @@ cmd_outdated() {
   done
   printf '%s' "$saved" | _outdated_save ${products[@]+"${products[@]}"} ||
     anfs_warn "could not write $(tilde "$(pcm_outdated_file)"): pcm validate keeps what it had"
-  printf '%s' "$out" | anfs_table
-  anfs_json_on && return 0
+  if anfs_json_on || [[ "${ANFS_TABLE:-}" == json ]]; then
+    printf '{"services":%s}\n' "$(printf '%s' "$out" | ANFS_TABLE=json anfs_table "${CLI_TABLE_HEADS[upgrade]}" "${CLI_TABLE_KEYS[upgrade]}")"
+    return 0
+  fi
+  printf '%s' "$out" | anfs_table "${CLI_TABLE_HEADS[upgrade]}" "${CLI_TABLE_KEYS[upgrade]}"
   for line in ${notes[@]+"${notes[@]}"}; do anfs_note "$line"; done
   [[ -z "$up" ]] || anfs_next "pcm upgrade -n $(svc_name "$up")"
 }
 
 # --- pcm upgrade --------------------------------------------------------------------------------
+
+# -n's row for container $1 (upgrade_plan's), with the upgrade_check lines $2: --json one object,
+# {"services": [the row], "steps": [the lines]}, and 1 (said); else the table and its notes
+_upgrade_dry_row() {
+  local line js=""
+  if anfs_json_on || [[ "${ANFS_TABLE:-}" == json ]]; then
+    while IFS= read -r line; do
+      [[ -n "$line" ]] || continue
+      _anfs_jstr "$line"; js+="${js:+,}$REPLY"
+    done <<< "$2"
+    printf '{"services":%s,"steps":[%s]}\n' "$(_upgrade_row "$1" | ANFS_TABLE=json anfs_table "${CLI_TABLE_HEADS[upgrade]}" "${CLI_TABLE_KEYS[upgrade]}")" "$js"
+    return 1
+  fi
+  _upgrade_row "$1" | anfs_table "${CLI_TABLE_HEADS[upgrade]}" "${CLI_TABLE_KEYS[upgrade]}"
+  while IFS= read -r line; do [[ -z "$line" ]] || anfs_note "$line"; done < <(_upgrade_notes "$1")
+}
 
 # Run hook $1 of service $2 for an upgrade from tag $3 to $4, with the PCM_UPGRADE_* env
 _upgrade_hook() {
@@ -606,6 +628,9 @@ _upgrade_rollback() {
 cmd_upgrade() {
   local dry=${CLI_OPT[dry-run]:-false} id name var repo n=0 major=false
   local to="${CLI_OPT[to]:-}" from_dir="${CLI_OPT[from]:-}" from_tag="${CLI_OPT[from-tag]:-}"
+  # -n with none or several: the survey; a run takes one
+  if $dry && [[ $# -ne 1 && -z "$to$from_dir$from_tag" ]]; then _upgrade_survey "$@"; return; fi
+  [[ $# -eq 1 ]] || cli_usage_err "pcm upgrade takes one container (pcm upgrade -n takes any: none is every one)"
   id=$(svc_find "${1:-}")
   name=$(svc_name "$id")
   ! is_project "$id" || anfs_fail_next 64 "pcm help projects" "$id is a project: its images are its own Compose file's"
@@ -620,22 +645,30 @@ cmd_upgrade() {
   load_env "$id" || anfs_fail_next 1 "pcm validate installed $name" "$id: its environment does not load"
   while IFS='|' read -r var repo; do [[ -n "$var" ]] && n=$((n + 1)); done < <(tag_vars "$id")
   (( n > 0 )) || anfs_fail_next 1 "pcm show $name" "$id has no image whose tag is a variable (image: \${X_IMAGE}:\${X_TAG}): nothing pcm can upgrade"
-  (( n == 1 )) || anfs_fail_next 1 "pcm outdated $name" "$id has $n image tag variables: pcm upgrade takes one (not yet several)"
+  if (( n > 1 )) && $dry; then _upgrade_survey "$1"; return; fi
+  (( n == 1 )) || anfs_fail_next 1 "pcm upgrade -n $name" "$id has $n image tag variables: pcm upgrade takes one (not yet several)"
   IFS='|' read -r var repo < <(tag_vars "$id")
   upgrade_plan "$id" "$var" "$repo"
-  ! $dry || support_plan "$id" "$var" 1
+  if $dry; then
+    support_plan "$id" "$var" 1
+    # what it learned, for validate, as the survey keeps it
+    _outdated_json "$id" | _outdated_save ${UP_PRODUCT:+"$UP_PRODUCT"} ||
+      anfs_warn "could not write $(tilde "$(pcm_outdated_file)"): pcm validate keeps what it had"
+  fi
 
   UP_FROM="${from_tag:-$UP_PINNED}" UP_FROM_DIR="$from_dir" UP_DATA=$(svc_volumes "$id") UP_BACKUP=""
   if [[ -z "$to" ]]; then
     if [[ -n "$from_dir" ]]; then to="$UP_PINNED"; else to="$UP_TARGET"; fi
   fi
   if [[ -z "$to" ]]; then
+    # -n: nothing newer to go to is a plan too: its row (blocked, unknown or current) and notes
+    if $dry; then _upgrade_dry_row "$id" ""; return 0; fi
     case "$UP_STATUS" in
       blocked)
         local b
         for b in "${UP_BLOCKED_BY[@]}"; do anfs_warn "$name: $UP_NEXT is out, and ${b%:*} requires $name ${b##*:}"; done
-        anfs_fail_next 1 "pcm outdated $name" "nothing $name's dependents allow is newer than $UP_PINNED" ;;
-      unknown) anfs_fail_next 1 "pcm outdated $name" "$name's registry could not be asked for the tags of $repo (or $UP_PINNED is not a version tag); --to TAG names one" ;;
+        anfs_fail_next 1 "pcm upgrade -n $name" "nothing $name's dependents allow is newer than $UP_PINNED" ;;
+      unknown) anfs_fail_next 1 "pcm upgrade -n $name" "$name's registry could not be asked for the tags of $repo (or $UP_PINNED is not a version tag); --to TAG names one" ;;
     esac
     anfs_info "Nothing to upgrade: $name is current at $UP_PINNED"
     return 0
@@ -644,39 +677,39 @@ cmd_upgrade() {
   tag_parse "$UP_FROM"; local from_ver="$TAG_VER" from_rest="$TAG_REST"
   tag_parse "$to"; local to_ver="$TAG_VER"
   [[ "$TAG_REST" == "$from_rest" ]] || anfs_warn "$name: $to is not a $from_rest tag like $UP_FROM"
+  # A refusal: the run stops at once; -n prints its row first, then says it (and is 1)
+  local refusal="" refusal_next=""
+  _up_refuse() {
+    $dry || anfs_fail_next 1 "$1" "$2"
+    [[ -n "$refusal" ]] || { refusal="$2" refusal_next="$1"; }
+  }
   [[ "$(ver_cmp "$to_ver" "$from_ver")" == 1 ]] ||
-    anfs_fail_next 1 "pcm outdated $name" "$to is not newer than $UP_FROM: pcm upgrade does not go back (pcm reset, a snapshot)"
+    _up_refuse "pcm upgrade -n $name" "$to is not newer than $UP_FROM: pcm upgrade does not go back (pcm reset, a snapshot)"
   local excl refused=false
   while IFS= read -r excl; do
     [[ -n "$excl" ]] || continue
     anfs_warn "$name: ${excl%:*} requires $name ${excl##*:}, which $to is not"
     refused=true
   done < <(dependents_excluding "$id" "$to_ver")
-  $refused && anfs_fail_next 1 "pcm outdated $name" "not upgrading $name to $to: a dependent does not support it"
+  ! $refused || _up_refuse "pcm upgrade -n $name" "not upgrading $name to $to: a dependent does not support it"
   [[ "$(ver_major "$to_ver")" == "$(ver_major "$from_ver")" ]] || major=true
   if $major && ! has_hook upgrade "$id"; then
-    anfs_fail_next 1 "pcm help dependencies" "$name $UP_FROM → $to is a new major, and $name has no upgrade hook to carry its data over"
+    _up_refuse "pcm help dependencies" "$name $UP_FROM → $to is a new major, and $name has no upgrade hook to carry its data over"
   fi
 
   # What the hook would do; a check that fails stops the run here
   local steps="" crc=0 line
-  if has_hook upgrade_check "$id"; then
+  if [[ -z "$refusal" ]] && has_hook upgrade_check "$id"; then
     steps=$(_upgrade_hook upgrade_check "$id" "$UP_FROM" "$to") || crc=$?
   fi
 
   if $dry; then
     UP_TARGET="$to"
-    if anfs_json_on || [[ "${ANFS_TABLE:-}" == json ]]; then
-      local js=""
-      while IFS= read -r line; do
-        [[ -n "$line" ]] || continue
-        _anfs_jstr "$line"; js+="${js:+,}$REPLY"
-      done <<< "$steps"
-      printf '{"services":%s,"steps":[%s]}\n' "$(_upgrade_row "$id" | ANFS_TABLE=json anfs_table "${CLI_TABLE_HEADS[outdated]}" "${CLI_TABLE_KEYS[outdated]}")" "$js"
+    if ! _upgrade_dry_row "$id" "$steps"; then
+      [[ -z "$refusal" ]] || return 1
       return 0
     fi
-    _upgrade_row "$id" | anfs_table "${CLI_TABLE_HEADS[outdated]}" "${CLI_TABLE_KEYS[outdated]}"
-    while IFS= read -r line; do [[ -z "$line" ]] || anfs_note "$line"; done < <(_upgrade_notes "$id")
+    [[ -z "$refusal" ]] || anfs_fail_next 1 "$refusal_next" "$refusal"
     anfs_info ""
     anfs_info "$name $UP_FROM → $to$($major && echo " (a new major)")${from_dir:+, from $(tilde "$from_dir")} (-n: nothing is changed):"
     if [[ -n "$steps" ]]; then printf '%s\n' "$steps" | sed 's/^/  /'

@@ -441,10 +441,12 @@ pcm_machine_supported() {
   [[ "$(pcm_hv_support)" == 1 ]]
 }
 
-# `pcm machine supported`: 0 when containers can run here, 69 (said) when they can't (above).
-# What anfs install asks before a stack's containers.
-cmd_machine_supported() {
+# `pcm machine show`: 0 when containers can run here, 69 (said) when they can't (above).
+# What anfs install asks before a stack's containers (its package.yml's supported:).
+cmd_machine_show() {
   pcm_machine_supported || anfs_fail "$PCM_EX_NO_MACHINE" "$PCM_NO_MACHINE_MSG"
+  if [[ "$OSTYPE" == darwin* ]]; then echo "Containers can run here: in podman's machine"
+  else echo "Containers can run here: podman runs them natively"; fi
 }
 
 # Make sure podman can run containers. On macOS that needs the podman machine VM, which nothing

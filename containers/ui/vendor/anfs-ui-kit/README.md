@@ -88,7 +88,7 @@ shown; absent: hidden. A plugin may declare kinds, which the app then lists as i
 
 ```ruby
 Anfs::Plugin.define("pcm", label: "Containers") do
-  kind key: "containers", label: "Containers", tool: "pcm", args: %w[list], id: "container",
+  kind key: "containers", label: "Containers", tool: "pcm", args: %w[container list], id: "container",
        columns: { "Container" => "container" }, action: Anfs::Kind.toggle("container"),
        statuses: { good: { "running" => "Running: Down stops it." } }
 end

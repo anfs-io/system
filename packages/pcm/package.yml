@@ -29,6 +29,10 @@ meta:
       order: 20
       summary: "Containers: podman compose services"
       stack:
-        status: {running: up, stopped: stop}
-        supported: [machine, supported]
+        status: {running: up, stopped: down}
+        supported: [machine, show]
         have: '.[] | select(.status != null and .status != "shadowed") | .container + "\t" + (.status | sub(", shadowed$"; ""))'
+    # the nouns pcm's commands name beside its containers, each this machine's (anfs-gptfs Q8): a
+    # container's snapshots, the podman machine they run in
+    - {name: container-snapshots, class: state, noun: snapshot}
+    - {name: podman-machines, class: state, noun: machine}

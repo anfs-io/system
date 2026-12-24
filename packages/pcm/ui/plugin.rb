@@ -5,8 +5,8 @@
 # package.yml meta: ui.plugin, fleet.plugin). The app lists it as its own kinds: its page, a row's
 # Up and Down (pcm up, pcm down through the toolkit API's write methods), its rail entry and count.
 Anfs::Plugin.define("pcm", label: "Containers") do
-  kind key: "containers", label: "Containers", tool: "pcm", args: %w[list], id: "container",
-       subjects: { "up" => :service, "down" => :service },
+  kind key: "containers", label: "Containers", tool: "pcm", args: %w[container list], id: "container",
+       subjects: { "up" => :container, "down" => :container },
        unset: "not created",
        columns: { "Container" => "container", "Version" => "version", "Description" => "description" },
        action: Anfs::Kind.toggle("container"),

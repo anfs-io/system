@@ -155,7 +155,7 @@ supports in its container.yml:
 
   requires: {postgres: "17-18", valkey: "7-"}
 
-pcm outdated lists each service whose image tag (${X_TAG}) has a newer
+pcm upgrade -n lists each service whose image tag (${X_TAG}) has a newer
 one in its registry; pcm upgrade <service> installs the newest every
 dependent allows (pulls, stops, backs up the volume, pins X_TAG in its
 local.env, runs its `upgrade` hook, starts it; on a failure, puts the

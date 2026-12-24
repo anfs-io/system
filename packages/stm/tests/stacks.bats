@@ -75,7 +75,7 @@ stub() {
 #!/bin/bash
 t="${0##*/}" have="$ST/${0##*/}.have"
 touch "$have"
-case "$*" in *--json*|"machine supported") ;; *) echo "${PPM_MISSING_BY:+PPM_MISSING_BY=$PPM_MISSING_BY }$t $*" >> "$LOG" ;; esac
+case "$*" in *--json*|"machine show") ;; *) echo "${PPM_MISSING_BY:+PPM_MISSING_BY=$PPM_MISSING_BY }$t $*" >> "$LOG" ;; esac
 # -q: anfs runs each tool quietly (a global flag, before the command)
 [ "${1:-}" != -q ] || shift
 cmd="$1"; shift
@@ -88,7 +88,7 @@ if [ "$cmd" = remove ] || [ "$cmd" = install ]; then for a in "$@"; do [ "$a" !=
 # the migration drops psm 0.2's bare stack claim after the named one is added: the skill stays
 [ "$t:$cmd:$by" != psm:remove:stack ] || exit 0
 # pcm: $ST/pcm.nomachine is a Mac VM (69); $ST/pcm.fail names containers whose install fails
-if [ "$t:$cmd ${1:-}" = "pcm:machine supported" ]; then
+if [ "$t:$cmd ${1:-}" = "pcm:machine show" ]; then
   [ -e "$ST/pcm.nomachine" ] || exit 0
   echo "pcm: this Mac has no hardware virtualization (a VM?)" >&2; exit 69
 fi
@@ -447,7 +447,7 @@ YML
   run "$STM" install -y lgat/app </dev/null
   [ "$status" -eq 0 ]
   [[ "$output" == *"pcm: this Mac has no hardware virtualization"* ]]
-  [[ "$output" == *"stm: containers cannot run on this machine (pcm machine supported said why): on a host that can, pcm up acme/ui acme/db"* ]]
+  [[ "$output" == *"stm: containers cannot run on this machine (pcm machine show said why): on a host that can, pcm up acme/ui acme/db"* ]]
   run cat "$LOG"
   [ "${lines[1]}" = "ppm -q install -y --by stack:lgat/app --if-missing anfs/git anfs/ruby" ]
   [ "${lines[4]}" = "pmm -q install -y acme/vm" ]
@@ -469,7 +469,7 @@ YML
   grep -qx "pmm -q stop acme/vm" "$LOG"
 }
 
-@test "install: a pcm that doesn't know machine supported (not 69) installs as before" {
+@test "install: a pcm that doesn't know machine show (not 69) installs as before" {
   # its list: nothing until its install ran, then both running (a resource not there fails)
   cat > "$HOME/.local/bin/pcm" <<'SH'
 #!/bin/bash

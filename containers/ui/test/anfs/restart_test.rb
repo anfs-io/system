@@ -33,8 +33,8 @@ class RestartTest < UiTest
 
   test "is down then up of ui only, one detached call of the toolkit API, with -y" do
     @restart.start
-    assert_equal [{ "calls" => [{ "method" => "pcm.down", "params" => { "service" => "ui" } },
-                                { "method" => "pcm.up", "params" => { "service" => "ui" } }],
+    assert_equal [{ "calls" => [{ "method" => "pcm.container.down", "params" => { "container" => "ui" } },
+                                { "method" => "pcm.container.up", "params" => { "container" => "ui" } }],
                     "name" => "ui-restart", "yes" => true }], detaches
     assert_predicate @restart.state, :running?
   end

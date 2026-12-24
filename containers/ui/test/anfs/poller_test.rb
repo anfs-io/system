@@ -120,7 +120,7 @@ class PollerContainersTest < UiTest
   test "applies again what came while a list ran, over the list" do
     poller = nil
     poller = poller(FakeTools.new do |method, _|
-      flunk method unless method == "pcm.list"
+      flunk method unless method == "pcm.container.list"
       poller.apply(container("died", "valkey_valkey_1")) # podman says so mid-list
       ROWS
     end)
@@ -241,7 +241,7 @@ class PollerTimingTest < UiTest
     @tools = FakeTools.new do |method, _|
       @calls[method] += 1
       @times[method] << @clock.now
-      method == "pcm.list" ? VALKEY : []
+      method == "pcm.container.list" ? VALKEY : []
     end
   end
 
@@ -262,7 +262,7 @@ class PollerTimingTest < UiTest
               event("report.created", "r-1"), event("run.completed", "019a"), event("pod.created", "pod_x"),
               container("started", "valkey_valkey_1")])
 
-    assert_equal({ "anfs.source.list" => 2, "pcm.list" => 2, "ppm.package.list" => 1, "pmm.list" => 1 }, @calls)
+    assert_equal({ "anfs.source.list" => 2, "pcm.container.list" => 2, "ppm.package.list" => 1, "pmm.list" => 1 }, @calls)
   end
 
   test "re-reads Sources on an organisation's or a source's change" do
@@ -277,7 +277,7 @@ class PollerTimingTest < UiTest
       event("podman.disconnected")
     end)
 
-    assert_equal({ "anfs.source.list" => 2, "pcm.list" => 2, "ppm.package.list" => 1, "pmm.list" => 1 }, @calls)
+    assert_equal({ "anfs.source.list" => 2, "pcm.container.list" => 2, "ppm.package.list" => 1, "pmm.list" => 1 }, @calls)
   end
 
   test "reads at most once per window while events keep coming" do
@@ -321,7 +321,7 @@ class PollerTimingTest < UiTest
 
     run_with([], wait: 3.5) # 4.5 s: the first lists, then the reconciles due by then (2 and 4)
 
-    assert_equal({ "anfs.source.list" => 2, "pcm.list" => 2, "ppm.package.list" => 1, "pmm.list" => 1 }, @calls)
+    assert_equal({ "anfs.source.list" => 2, "pcm.container.list" => 2, "ppm.package.list" => 1, "pmm.list" => 1 }, @calls)
   end
 
   test "re-reads a tool's kinds when a command run from here ends, and no other" do
@@ -330,13 +330,13 @@ class PollerTimingTest < UiTest
       @clock.advance(WINDOW)
     end
 
-    assert_equal({ "anfs.source.list" => 1, "pcm.list" => 1, "ppm.package.list" => 1, "pmm.list" => 2 }, @calls)
+    assert_equal({ "anfs.source.list" => 1, "pcm.container.list" => 1, "ppm.package.list" => 1, "pmm.list" => 2 }, @calls)
   end
 
   test "does nothing while nothing happens: no read, no spin, until a kind's reconcile is due" do
     run_with([], wait: 140) # the first reconcile is due after a kind's share of 600 s: 150 s
 
-    assert_equal({ "anfs.source.list" => 1, "pcm.list" => 1, "ppm.package.list" => 1, "pmm.list" => 1 }, @calls)
+    assert_equal({ "anfs.source.list" => 1, "pcm.container.list" => 1, "ppm.package.list" => 1, "pmm.list" => 1 }, @calls)
   end
 end
 

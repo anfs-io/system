@@ -102,15 +102,15 @@ called() { grep -qxF -- "$1" "$CALLS"; }
   [ ! -e "$PCM_STATE_HOME/machine-created" ]
 }
 
-@test "machine supported: 0 with virtualization, 69 without, always 0 on Linux" {
-  run cmd_machine_supported
+@test "machine show: 0 with virtualization, 69 without, always 0 on Linux" {
+  run cmd_machine_show
   [ "$status" -eq 0 ]
-  HV=0 run cmd_machine_supported
+  HV=0 run cmd_machine_show
   [ "$status" -eq 69 ]
   [[ "$output" == *"no hardware virtualization"* ]]
-  HV="" run cmd_machine_supported
+  HV="" run cmd_machine_show
   [ "$status" -eq 69 ]
-  OSTYPE=linux-gnu HV=0 run cmd_machine_supported
+  OSTYPE=linux-gnu HV=0 run cmd_machine_show
   [ "$status" -eq 0 ]
 }
 

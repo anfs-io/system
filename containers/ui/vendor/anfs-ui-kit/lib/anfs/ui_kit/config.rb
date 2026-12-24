@@ -34,7 +34,8 @@ module Anfs
 
       # The Restart's calls: the native app's own (restart_with), else its container's down and up
       def restart_calls
-        restart_with || [{ method: "pcm.down", params: { service: } }, { method: "pcm.up", params: { service: } }]
+        restart_with || [{ method: "pcm.container.down", params: { container: service } },
+                         { method: "pcm.container.up", params: { container: service } }]
       end
 
       # What a person runs to restart it, as a page says it

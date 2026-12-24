@@ -852,7 +852,7 @@ _stack_report() {
 }
 
 # Whether kind <k>'s tool says it can't run on this machine: its declaration's supported: check
-# (pcm machine supported) is 69 (its reason on stderr). No check, or anything else (an older
+# (pcm machine show) is 69 (its reason on stderr). No check, or anything else (an older
 # tool's 64 for an unknown command included), is false: install then runs and fails as it would.
 _stack_unsupported() {
   local rc=0
@@ -922,7 +922,7 @@ _stack_claim_kind() {
 }
 
 # The status: entries: each kind's tool's verb for the value (its declaration's status:; pcm up
-# for running, pcm stop for stopped), in the kinds' order
+# for running, pcm down for stopped), in the kinds' order
 _stack_apply_status() {
   local line k r s f rc=0 v verb
   local -A by=()

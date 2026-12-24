@@ -2038,7 +2038,7 @@ _rpc_flags() {
 # --- detached calls: anfs.detach {calls: [...], name, yes} ----------------------------------------
 #
 # Commands that must outlive the request that starts them (anfs-zpilh: the ui's Restart, whose
-# `pcm down ui` stops the container that asked): each a method ({"method":"pcm.down",
+# `pcm down ui` stops the container that asked): each a method ({"method":"pcm.container.down",
 # "params":{...}}), checked as a call is, and a detach is a write whatever
 # its commands. They run in order, the next only when the one before exited 0, in a process of
 # their own (`anfs __detached`): on Linux a transient unit (systemd-run --user, out of the

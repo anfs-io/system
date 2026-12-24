@@ -45,9 +45,9 @@ This is why pcm exists: one of each infrastructure service per machine, not one 
   upper bound stated; leave a service out where the docs say nothing). `pcm validate container` checks
   it; `pcm upgrade` refuses a shared service's new tag that a dependent's range excludes.
   Whether a shared service is behind its upstream, and the upgrade with its data migration, are
-  `pcm outdated` / `pcm upgrade -n <service>` and `pcm upgrade <service>`'s, never done by hand
+  `pcm upgrade -n [<container>]` and `pcm upgrade <container>`'s, never done by hand
   from this skill.
-- **Name its endoflife.date product** where it is not the resource's name, so `pcm outdated`
+- **Name its endoflife.date product** where it is not the resource's name, so `pcm upgrade -n`
   says when the pinned line is out of support and `pcm validate` warns of it:
   `lifecycle: {product: postgresql}` in container.yml (with several image tag variables, a map:
   `{product: {GRAFANA_TAG: grafana}}`). A pin kept on purpose: `lifecycle: {hold: "<reason>"}`.

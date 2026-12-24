@@ -208,7 +208,7 @@ class AppKindPagesTest < AppPagesTest
   test "lists a kind with filter tokens on each row" do
     get "/admin/containers", all: "1"
 
-    assert_has last_response.body, 'id="panel-containers"', "postgres", "pcm list --json"
+    assert_has last_response.body, 'id="panel-containers"', "postgres", "pcm container list --json"
     assert_has last_response.body, 'data-tokens="source:anfs status:not-created"'
   end
 

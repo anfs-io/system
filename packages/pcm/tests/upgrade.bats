@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# pcm upgrade / pcm outdated (anfs-hsf3): a service's image tag against its registry, checked
+# pcm upgrade and its -n (anfs-hsf3): a service's image tag against its registry, checked
 # against its dependents' container.yml requires:, and the flow: pull, stop, back up, pin in
 # local.env, the resource's upgrade hook, start, and a rollback when it fails. podman is a stub:
 # `search --list-tags` prints $TAGS_FILE (none: the registry cannot be asked), `ps` finds db
@@ -134,53 +134,53 @@ podman() {
   [[ "$output" == *"requires"$'\t'"warn"$'\t'*"requires: db is not in x-pcm.depends_on"* ]]
 }
 
-# --- outdated -----------------------------------------------------------------------------------
+# --- upgrade -n: the rows (once pcm outdated) ---------------------------------------------------
 
-@test "outdated: a newer major a dependent's range excludes is blocked, naming it; the newest allowed is the target" {
-  ANFS_JSON=true run --separate-stderr cli_run outdated db </dev/null
+@test "upgrade -n: a newer major a dependent's range excludes is blocked, naming it; the newest allowed is the target" {
+  ANFS_JSON=true run --separate-stderr cli_run upgrade -n db </dev/null
   [ "$status" -eq 0 ]
-  [ "$(jq -r '.[0] | [.service, .status, .pinned, .target, .next, .latest, .source, .variable, .image] | join(" ")' <<< "$output")" == \
+  [ "$(jq -r '.services[0] | [.service, .status, .pinned, .target, .next, .latest, .source, .variable, .image] | join(" ")' <<< "$output")" == \
     "a/db blocked 18-alpine  19-alpine 18-alpine 18-alpine DB_TAG docker.io/library/postgres" ]
-  [ "$(jq -c '.[0].blocked_by' <<< "$output")" == '["a/app:17-18"]' ]
-  [ "$(jq -c '.[0].dependents' <<< "$output")" == '["a/app"]' ]
-  [ "$(jq '.[0].source_behind' <<< "$output")" == false ]
+  [ "$(jq -c '.services[0].blocked_by' <<< "$output")" == '["a/app:17-18"]' ]
+  [ "$(jq -c '.services[0].dependents' <<< "$output")" == '["a/app"]' ]
+  [ "$(jq '.services[0].source_behind' <<< "$output")" == false ]
   grep -q 'search --list-tags' "$PODMAN_LOG"
   not grep -q '^pull' "$PODMAN_LOG"
 }
 
-@test "outdated: no range against it, the newer major is the target; a pin at a minor's precision sees minors" {
+@test "upgrade -n: no range against it, the newer major is the target; a pin at a minor's precision sees minors" {
   printf 'version: 0.1.0\n' > "$T/src/a/containers/app/container.yml"
-  ANFS_JSON=true run --separate-stderr cli_run outdated db </dev/null
-  [ "$(jq -r '.[0] | [.status, .target] | join(" ")' <<< "$output")" == "major 19-alpine" ]
+  ANFS_JSON=true run --separate-stderr cli_run upgrade -n db </dev/null
+  [ "$(jq -r '.services[0] | [.status, .target] | join(" ")' <<< "$output")" == "major 19-alpine" ]
   mkdir -p "$PCM_CONTAINERS_HOME/db"
   echo "DB_TAG=18.4-alpine" > "$PCM_CONTAINERS_HOME/db/local.env"
   printf 'version: 0.1.0\nrequires: {db: "17-18"}\n' > "$T/src/a/containers/app/container.yml"
-  ANFS_JSON=true run --separate-stderr cli_run outdated db </dev/null
-  [ "$(jq -r '.[0] | [.status, .pinned, .target, .latest, .next] | join(" ")' <<< "$output")" == \
+  ANFS_JSON=true run --separate-stderr cli_run upgrade -n db </dev/null
+  [ "$(jq -r '.services[0] | [.status, .pinned, .target, .latest, .next] | join(" ")' <<< "$output")" == \
     "blocked 18.4-alpine 18.7-alpine 18.7-alpine 19.0-alpine" ]
 }
 
-@test "outdated: the source's pin behind this host's or the target is said, for every host" {
+@test "upgrade -n: the source's pin behind this host's or the target is said, for every host" {
   printf 'version: 0.1.0\n' > "$T/src/a/containers/app/container.yml"
-  run --separate-stderr cli_run outdated db </dev/null
+  run --separate-stderr cli_run upgrade -n db </dev/null
   [ "$status" -eq 0 ]
   [[ "$output" == *"db"*"major"*"18-alpine"*"19-alpine"* ]]
   [[ "$stderr" == *"the source pins DB_TAG=18-alpine"*"19-alpine"* ]]
 }
 
-@test "outdated: a registry that cannot be asked is unknown; current when nothing is newer" {
+@test "upgrade -n: a registry that cannot be asked is unknown; current when nothing is newer" {
   rm -f "$TAGS_FILE"
-  ANFS_JSON=true run --separate-stderr cli_run outdated db </dev/null
-  [ "$(jq -r '.[0].status' <<< "$output")" == unknown ]
+  ANFS_JSON=true run --separate-stderr cli_run upgrade -n db </dev/null
+  [ "$(jq -r '.services[0].status' <<< "$output")" == unknown ]
   tags 17-alpine 18-alpine
-  ANFS_JSON=true run --separate-stderr cli_run outdated db </dev/null
-  [ "$(jq -r '.[0].status' <<< "$output")" == current ]
+  ANFS_JSON=true run --separate-stderr cli_run upgrade -n db </dev/null
+  [ "$(jq -r '.services[0].status' <<< "$output")" == current ]
 }
 
-@test "outdated: every service with a tag variable; one without is not a row" {
-  ANFS_JSON=true run --separate-stderr cli_run outdated </dev/null
+@test "upgrade -n: every service with a tag variable; one without is not a row" {
+  ANFS_JSON=true run --separate-stderr cli_run upgrade -n </dev/null
   [ "$status" -eq 0 ]
-  [ "$(jq -r '[.[].service] | join(" ")' <<< "$output")" == "a/db" ]
+  [ "$(jq -r '[.services[].service] | join(" ")' <<< "$output")" == "a/db" ]
 }
 
 # --- upgrade -n and the refusals ----------------------------------------------------------------
@@ -356,40 +356,40 @@ eol() {
   echo "[$out]" > "$T/eol/$p.json"
 }
 
-@test "outdated: SUPPORT from the pin's cycle at endoflife.date (its name, one tag variable); the note says an ended one" {
+@test "upgrade -n: SUPPORT from the pin's cycle at endoflife.date (its name, one tag variable); the note says an ended one" {
   printf 'version: 0.1.0\n' > "$T/src/a/containers/app/container.yml"
   eol db 19:2031-11-01 18:2030-11-01 17:2001-11-08 1:true
-  ANFS_JSON=true run --separate-stderr cli_run outdated db </dev/null
+  ANFS_JSON=true run --separate-stderr cli_run upgrade -n db </dev/null
   [ "$status" -eq 0 ]
-  [ "$(jq -r '.[0] | [.support, .product, .cycle, .eol] | join(" ")' <<< "$output")" == "supported db 18 2030-11-01" ]
+  [ "$(jq -r '.services[0] | [.support, .product, .cycle, .eol] | join(" ")' <<< "$output")" == "supported db 18 2030-11-01" ]
   grep -qx "https://eol.invalid/api/db.json" "$T/curl.log"
   mkdir -p "$PCM_CONTAINERS_HOME/db"
   echo "DB_TAG=17-alpine" > "$PCM_CONTAINERS_HOME/db/local.env"
-  run --separate-stderr cli_run outdated db </dev/null
+  run --separate-stderr cli_run upgrade -n db </dev/null
   [ "$status" -eq 0 ]
   [[ "$output" == *"db"*"major"*"ended"*"17-alpine"* ]]
   [[ "$stderr" == *"db: 17-alpine is out of support since 2001-11-08 (db 17): pcm upgrade db"* ]]
 }
 
-@test "outdated: lifecycle.product maps it; the longest cycle a version starts with; unknown when endoflife.date cannot be asked" {
+@test "upgrade -n: lifecycle.product maps it; the longest cycle a version starts with; unknown when endoflife.date cannot be asked" {
   printf 'version: 0.1.0\nlifecycle: {product: postgresql}\n' > "$T/src/a/containers/db/container.yml"
   eol postgresql 2026.5:2026-11-01 2026:2099-01-01 18:2030-11-01
-  ANFS_JSON=true run --separate-stderr cli_run outdated db </dev/null
-  [ "$(jq -r '.[0] | [.product, .cycle, .support] | join(" ")' <<< "$output")" == "postgresql 18 supported" ]
+  ANFS_JSON=true run --separate-stderr cli_run upgrade -n db </dev/null
+  [ "$(jq -r '.services[0] | [.product, .cycle, .support] | join(" ")' <<< "$output")" == "postgresql 18 supported" ]
   mkdir -p "$PCM_CONTAINERS_HOME/db"
   echo "DB_TAG=2026.5.3" > "$PCM_CONTAINERS_HOME/db/local.env"
-  ANFS_JSON=true run --separate-stderr cli_run outdated db </dev/null
-  [ "$(jq -r '.[0] | [.cycle, .support] | join(" ")' <<< "$output")" == "2026.5 ended" ]
+  ANFS_JSON=true run --separate-stderr cli_run upgrade -n db </dev/null
+  [ "$(jq -r '.services[0] | [.cycle, .support] | join(" ")' <<< "$output")" == "2026.5 ended" ]
   touch "$T/eol/down"
-  ANFS_JSON=true run --separate-stderr cli_run outdated db </dev/null
+  ANFS_JSON=true run --separate-stderr cli_run upgrade -n db </dev/null
   [ "$status" -eq 0 ]
-  [ "$(jq -r '.[0].support' <<< "$output")" == unknown ]
+  [ "$(jq -r '.services[0].support' <<< "$output")" == unknown ]
 }
 
-@test "outdated: no such product at endoflife.date is no SUPPORT; several tag variables and no map ask for none" {
-  ANFS_JSON=true run --separate-stderr cli_run outdated db </dev/null
+@test "upgrade -n: no such product at endoflife.date is no SUPPORT; several tag variables and no map ask for none" {
+  ANFS_JSON=true run --separate-stderr cli_run upgrade -n db </dev/null
   [ "$status" -eq 0 ]
-  [ "$(jq -r '.[0] | [.support, .product] | join("|")' <<< "$output")" == "|" ]
+  [ "$(jq -r '.services[0] | [.support, .product] | join("|")' <<< "$output")" == "|" ]
   # a second tag variable: the name is no longer a guess at either
   define "$T/src/a/containers" db 'services:
   db:
@@ -406,12 +406,12 @@ eol() {
   [ -z "$(lifecycle_product a/db SIDE_TAG 2)" ]
 }
 
-@test "outdated: what it learned goes to STATE, dated, merged over what was there" {
+@test "upgrade -n: what it learned goes to STATE, dated, merged over what was there" {
   printf 'version: 0.1.0\n' > "$T/src/a/containers/app/container.yml"
   eol db 18:2030-11-01 17:2001-11-08
   mkdir -p "$PCM_STATE_HOME"
   echo '{"services":{"a/other":{"checked":"x","at":1,"rows":[]}}}' > "$PCM_STATE_HOME/outdated.json"
-  run --separate-stderr cli_run outdated db </dev/null
+  run --separate-stderr cli_run upgrade -n db </dev/null
   [ "$status" -eq 0 ]
   local f="$PCM_STATE_HOME/outdated.json"
   [ "$(jq -r '.services["a/db"].rows[0] | [.variable, .pinned, .status, .target, .support, .cycle] | join(" ")' "$f")" == "DB_TAG 18-alpine major 19-alpine supported 18" ]
@@ -429,7 +429,7 @@ eol() {
   run pcm_validate container db </dev/null
   [ "$status" -eq 0 ]
   [[ "$output" == *"support"$'\t'"ok"* ]]
-  run cli_run outdated db </dev/null
+  run cli_run upgrade -n db </dev/null
   : > "$T/curl.log"
   run pcm_validate container db </dev/null
   [ "$status" -eq 0 ]
@@ -456,13 +456,13 @@ eol() {
 @test "validate: a result older than PCM_OUTDATED_MAX_AGE days is said, not fetched" {
   printf 'version: 0.1.0\n' > "$T/src/a/containers/app/container.yml"
   eol db 18:2030-11-01
-  run cli_run outdated db </dev/null
+  run cli_run upgrade -n db </dev/null
   local f="$PCM_STATE_HOME/outdated.json"
   jq '.services["a/db"].at = 1 | .products.db.at = 1' "$f" > "$f.t" && mv "$f.t" "$f"
   : > "$T/curl.log"
   run pcm_validate container db </dev/null
   [ "$status" -eq 0 ]
-  [[ "$output" == *"support"$'\t'"warn"$'\t'"db: what pcm outdated learned is "*" days old"* ]]
+  [[ "$output" == *"support"$'\t'"warn"$'\t'"db: what pcm upgrade -n learned is "*" days old"* ]]
   [ ! -s "$T/curl.log" ]
 }
 

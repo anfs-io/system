@@ -4,7 +4,7 @@ module Anfs
   # The stale banner's Restart (anfs-zpilh): `pcm down ui`, then `pcm up ui` (natively, anfs-0ha10:
   # `anfs ui restart`, Anfs::UIKit's restart_calls), run on the host as one
   # detached call of the toolkit API (`anfs.detach`, core AGENTS.md "Detached calls"; the SDK's anfs.detach), each call
-  # a method (pcm.down, pcm.up). The request
+  # a method (pcm.container.down, pcm.container.up). The request
   # that starts it is responded to at once, and the calls go on outside it: the down stops this very
   # process, and with it the connection that asked. pcm has no restart verb, so it is down then up,
   # never anything but ui.

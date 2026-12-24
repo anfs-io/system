@@ -21,7 +21,7 @@
 #                                           supports: pcm upgrade refuses a target outside one
 #                                           (upgrade.sh)
 #   lifecycle: {product: postgresql}        its endoflife.date product, and hold: "<reason>" for a
-#                                           pin kept deliberately: pcm outdated's SUPPORT, validate's
+#                                           pin kept deliberately: pcm upgrade -n's SUPPORT, validate's
 #                                           out of support (upgrade.sh: support)
 #
 # Every key is optional beside version; an unknown one is a validate error. compose.yml stays
