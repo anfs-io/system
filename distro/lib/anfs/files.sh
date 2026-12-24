@@ -27,7 +27,7 @@
 # Exit codes: 0 done; 1 in the way (nothing copied); 2 refused (a name with a newline or a tab, or a
 # path the list names that <from> does not have as a file).
 #
-# And the two file operations the state writers share (lib/anfs/report.sh, lib/anfs/lease.sh):
+# And the two file operations the state writers share (lib/anfs/lease.sh among them):
 #
 #   anfs_lock <lock dir> [tries]     a mkdir lock: the directory made, the taker's pid inside
 #                                    (pid). One held by a dead pid is broken (under <lock>.break,

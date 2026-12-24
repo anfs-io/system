@@ -128,9 +128,9 @@ Body: the case; `## Features`, its feature catalog (2.7), when it keeps one; `##
 | `created` | date | SHOULD | |
 | `closed` | date | no | when it became `done` or `dropped` |
 | `repos` | list of repo names | no | where its commits are expected |
-| `report` | an `anfs bug` id (`r-20261022-1`) | no | a bug created by `anfs bug` before 2.5; read as one of its `aka` (a new one is an `aka`) |
+| `report` | a bug report's id (`r-20261022-1`) | no | a bug reported before 2.5; read as one of its `aka` |
 | `issue` | `<owner>/<repo>#<n>` | no | the GitHub issue it came from or was filed as; one item per issue |
-| `aka` | list | no | the names it is found by: those it had before (format 1's `machines/09`), an `anfs bug` id; `dsm show`, `dsm list --aka` and the report resolve them; one item's only (`dsm new item --aka` refuses one another item has) |
+| `aka` | list | no | the names it is found by: those it had before (format 1's `machines/09`), a bug report's id; `dsm show`, `dsm list --aka` and the report resolve them; one item's only (`dsm new item --aka` refuses one another item has) |
 | `objective` | one sentence | no | |
 | `priority` | 0 (highest) to 4 | no | beads' scale; Backlog.md's high, medium, low are 1, 2, 3 |
 | `assignee` | an actor | no | who has it, when someone does |

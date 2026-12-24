@@ -610,7 +610,7 @@ bg_wait() {
   [[ "$cpu" =~ ^0:00\.[0-2] ]]
 }
 
-# anfs_event_follow with a predicate (anfs bug wait's use): <subject to stop on> <seconds>
+# anfs_event_follow with a predicate, from now: <subject to stop on> <seconds>
 follow_from_now() {
   ( exec env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$SYSPATH" TMPDIR="$T" ANFS_LOG=off bash -c '
       source "$1/paths.sh"; source "$1/log.sh"; source "$1/events.sh"

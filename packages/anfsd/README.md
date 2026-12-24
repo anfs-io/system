@@ -24,8 +24,8 @@ anfs bus restart anfsd
 anfs bus reload                     # the dispatch rules again (SIGHUP)
 anfs bus test-notify                # a notification through the running anfsd: sent, or why not
 agm rules                           # RULE STATUS SPACE ON AS HARNESS TOOLS (what a run may use: tools:, else read-only)
-agm match --type report.created --space anfs --subject r-1 --data to=file \
-  --data package=anfs/pcm            # what the rules would do with that event; starts nothing
+agm match --type site.failed --space anfs --subject home/hosts/nas \
+  --data step=apply                  # what the rules would do with that event; starts nothing
 agm run ls                          # the runs: RUN STATUS RULE ROLE SPACE HARNESS JOB SPENT AGE
 agm run show <run>; agm run logs <run> -f; agm run stop <run>
 anfs inbox                          # what waits on you: approvals (merge, install, push, policy), unhandled work
@@ -139,8 +139,8 @@ it wants you told of in its `space.yml`'s `rules:`:
 ```yaml
 rules:
   - {on: approval.requested, notify: person}          # an approval waiting on you
-  - {on: run.resolved, notify: person}                # what came of a report a run worked on
-  - {name: anfs-reports, on: {type: report.created, data: {package: "anfs/*"}}, notify: person}
+  - {on: run.resolved, notify: person}                # what came of the work a run did
+  - {name: nas-failed, on: {type: site.failed, subject: "home/hosts/*"}, notify: person}
 ```
 
 `on:` is what a `wake:` rule takes (a type glob, `subject`, `data`, `space`). anfsd's notify sink

@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # The commands other tools call instead of touching the store's files (anfs-860hm: one tool keeps
-# each kind): new item --body --aka --field --commit (anfs bug's item), log (a line in an item's
+# each kind): new item --body --aka --field --commit (an item a tool files), log (a line in an item's
 # log), an alias found (aka, report:), store show --path (the store a file is in), new doc --from
 # (rsm's, vrm's and cxm's documents written whole), new doc -n (where it would write: rsm's report's
 # path before it is written), list --at (the items at a past commit: rsm's claims) and needs_at (the
@@ -33,17 +33,17 @@ last_msg() { git log -1 --format=%B; }
 last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
 
 @test "new item --body --aka --field --commit: its text, names and fields; one commit with the trailer and the unit's list; an alias another item has is refused" {
-  printf 'Filed with anfs bug.\n\n### What happened\n\nIt broke.\n' > "$BATS_TEST_TMPDIR/body.md"
+  printf 'Filed by a tool.\n\n### What happened\n\nIt broke.\n' > "$BATS_TEST_TMPDIR/body.md"
   DSM_AGENT=process:anfs-bug run dsm new item --json --kind bug --state ready --unit alpha --aka r-20261215-2 \
     --field priority=1 --field tags=a,b --field created=2026-12-14 --body - --commit --trailer "Generated-By: a test" \
-    'anfs bug: it broke, "quoted"' < "$BATS_TEST_TMPDIR/body.md"
+    'ppm: it broke, "quoted"' < "$BATS_TEST_TMPDIR/body.md"
   [ "$status" -eq 0 ]
   id=$(jf "$output" .result.id) f=$(jf "$output" .result.path)
   [[ "$id" =~ ^acme-[0-9a-z]{4}$ ]]
   [ -n "$(jf "$output" .result.commit)" ]
   [ "$(yq --front-matter=extract -o json -I0 '[.kind, .state, .unit, .priority, .tags, .aka, .created, .generated.by]' "$f")" = \
     '["bug","ready","alpha",1,["a","b"],["r-20261215-2"],"2026-12-14","process:anfs-bug"]' ]
-  [ "$(sed -n '/^---$/,/^---$/!p' "$f")" = "$(printf '\n# anfs bug: it broke, "quoted"\n\nFiled with anfs bug.\n\n### What happened\n\nIt broke.')" ]
+  [ "$(sed -n '/^---$/,/^---$/!p' "$f")" = "$(printf '\n# ppm: it broke, "quoted"\n\nFiled by a tool.\n\n### What happened\n\nIt broke.')" ]
   # one commit: the item and its unit's list, the trailers
   [ "$(last_files)" = "${f#"$HOME/docs/"} units/alpha.md " ]
   [[ "$(last_msg)" == *"Dsm-Item: $id"*"Generated-By: a test"* ]]

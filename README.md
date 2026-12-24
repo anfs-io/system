@@ -244,13 +244,7 @@ ppm install -f you/anfs
 - To read the script before running it, download it, `chmod +x` it and run it — the one-liners
   above are a convenience, not a requirement.
 
-## Reporting a Bug
-
-`anfs bug --title "..." --actual "..." [--package anfs/pcm]` creates an issue with the
-diagnostics a fixer needs (versions, each source's commit, the log's failures), on the owning
-repo's GitHub or in a file of your own (`ANFS_REPORT_TO` in `~/.config/anfs/anfs.local.env`).
-`anfs bug check` says whether this machine can file one; `anfs bug status <id>` and `wait`
-follow it until the fix is here. Agents use the `anfs-bug-report` skill, which runs it.
+## Interactions
 
 `agm interaction new --kind relay --layers anfs,cnfs --what "..."` creates a candidate for a case where a
 structured exchange between agents or layers would have paid (a relay through the person, a
@@ -260,11 +254,11 @@ workaround, a guess at another layer's intent); `agm interaction ls` lists them.
 ## Events
 
 The tools write what happened to an event log per space (`~/.local/state/anfs/events/`, one
-CloudEvent per line): `anfs bug` files `report.created` and `report.closed`, `anfs organization` and
+CloudEvent per line): `anfs organization` and
 `anfs source` (update, add, remove, a change to the settings) `organization.added`, `.removed`,
 `.changed` and `source.updated`, `source.added`, `source.removed`, `source.changed`, `ppm install` and `remove` `package.installed`, `package.removed` and
 `package.failed`. `wsm event ls` reads the space you are in, `anfs event ls` every space; `-f
---once` waits for one (`wsm event ls -f --once --type report.closed --subject <id>`). Every event has
+--once` waits for one (`wsm event ls -f --once --type run.completed --subject <run id>`). Every event has
 a severity (`debug`, `info`, `warn`, `error`; a failed verb is an error): `anfs event ls
 --severity=warn+ --since 1d` is what went wrong today, `--domain=package` narrows it. A space's id
 is `id:` in its `space.yml` (`wsm id`).
@@ -272,7 +266,7 @@ is `id:` in its `space.yml` (`wsm id`).
 ## The bus
 
 The `bus` stack (`stm install bus`, or `ppm install anfs/nats anfs/anfsd` alone) puts every event on NATS JetStream as well (the stream `ANFS`,
-subjects `anfs.<space id|host>.<type without io.>`, e.g. `anfs.<id>.anfs.report.created`, 90 days or
+subjects `anfs.<space id|host>.<type without io.>`, e.g. `anfs.<id>.anfs.package.installed`, 90 days or
 1 GiB; the files keep everything; the event spec is https://github.com/anfs-io/events), for programs
 to subscribe to: NATS on `127.0.0.1:47222` and anfsd, which ships the files, each a service of
 yours. `anfs bus status` says how each part is; `anfs bus start|stop|restart|logs`; `anfs bus nats
@@ -286,7 +280,7 @@ watching; its life is `run.*` events. `agm run ls|show|logs|stop`, `agm rules|un
 push) as the space's `approvals:` say, the person answering in `anfs inbox`. A `rules:` entry
 `{on: <type>, notify: person}` tells you of an event through `anfs notify`; none does until a
 space writes one (`ANFS_NOTIFY=off` turns them off on a host; `anfs bus test-notify` checks the
-path). A file report's `BACKLOG.md` is a view anfsd writes from the reports' records.
+path).
 
 And it follows `podman events`: containers and pods starting, dying, removed and their health are
 `container.*` and `pod.*` events in the machine scope (`anfs event ls --type 'container.*' -f`); a
@@ -318,7 +312,7 @@ also works on its own.
 | `podman`, `varlock`, `node` | what pcm and psm run on |
 | [`nats`](packages/nats/README.md), [`anfsd`](packages/anfsd/README.md) | the bus and its daemon; not in the base: the `bus` stack installs them |
 
-The repo's `skills/` holds the tools' own skills (`pcm-containers`, `pmm-images`, `anfs-bug-report`, `anfs-interactions`, `anfs-tool`, `anfs-ui-page`, `dsm`, `orient`). The tooling for
+The repo's `skills/` holds the tools' own skills (`pcm-containers`, `pmm-images`, `anfs-interactions`, `anfs-tool`, `anfs-ui-page`, `dsm`, `orient`). The tooling for
 working on anfs (the git hooks, the test boxes and the end-to-end round trips; jobs are agm's `agm
 work`) is the `dev` package of the `anfs/anfs` source ([anfs-io/.anfs](https://github.com/anfs-io/.anfs)).
 

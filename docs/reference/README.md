@@ -82,10 +82,10 @@ both. Two of anfs's apply to every tool that writes into a source:
 | `fedora-44-netinst` | [images/fedora-44-netinst](../../images/fedora-44-netinst/README.md) | Fedora 44 from the netinst ISO |
 
 The tools' own skills are in [skills/](../../skills): `pcm-containers`, `pmm-images`,
-`anfs-bug-report`, `anfs-interactions`, `anfs-tool`, `dsm` (reading and writing a docs store),
+`anfs-interactions`, `anfs-tool`, `dsm` (reading and writing a docs store),
 `hrm` (writing people's records and a space's seats), `dvm` (joining a host to a hub),
 `anfs-ui-page` (a page of the ui), `orient` (learning a space: its store, the stores above it,
-then search), `agm` (the hooks, the guard) and `cxm` (a space's context). The `system` stack links `anfs-bug-report`, `anfs-interactions` and `dsm`;
+then search), `agm` (the hooks, the guard) and `cxm` (a space's context). The `system` stack links `anfs-interactions` and `dsm`;
 the `bus` stack links `agm`, `dsm` and `orient` (a space that builds ui pages or reviews
 outside projects declares `anfs-ui-page` or `project-eval` in its `space.yml`).
 ## The extensions source (`anfs/extensions`)

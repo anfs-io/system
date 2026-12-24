@@ -1800,8 +1800,7 @@ gitsrc_stale() {
 # names it by URL): it is a checkout elsewhere, someone's working copy (gitsrc_linked). Sources with uncommitted changes are
 # skipped and stay stale. False if any was skipped or failed. Each source whose HEAD moved (a
 # clone, a pull that brought commits) is a source.updated event in the machine scope (subject the
-# id; from, to: the commits), when the tool has events.sh (anfs does): anfs bug wait reads a
-# fix's state again on it.
+# id; from, to: the commits), when the tool has events.sh (anfs does).
 # --auto: skipped sources are reported in one line (via debug with GITSRC_QUIET_SKIPPED=true).
 gitsrc_update() {
   local auto=false

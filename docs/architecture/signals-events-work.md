@@ -11,7 +11,7 @@ to fix.
 | --- | --- | --- | --- |
 | **Signals** | logs, metrics, traces (with the exceptions recorded on them) | stack's `telemetry` service: VictoriaLogs, VictoriaMetrics, Tempo | people in Grafana; an agent looking into an event |
 | **Events** | something happened that someone may act on: a tool's event, an alert | the event log per space, and the bus (NATS JetStream, stream `ANFS`) | anfsd's dispatch rules, the dashboard, agents |
-| **Work** | a bug or a task to do | items in a space's docs store (dsm); `anfs bug` reports | people and agents |
+| **Work** | a bug or a task to do | items in a space's docs store (dsm) | people and agents |
 
 **Signals are never the bug list.** A trace with an error, a 404, a log line at `error` is a
 signal. It becomes work only after something decides it is a cause worth fixing, files it once,
@@ -27,11 +27,11 @@ flowchart LR
     COL --> VL[("VictoriaLogs: logs")]
   end
   subgraph E["events: the anfs bus"]
-    TOOLS["the tools' events<br/>report.created, container.*, site.*"] --> BUS{{"stream ANFS"}}
+    TOOLS["the tools' events<br/>package.*, container.*, site.*"] --> BUS{{"stream ANFS"}}
     ALERT["alert rules<br/>(not built yet)"] -.-> BUS
   end
   subgraph W["work: dsm"]
-    AG["an agent<br/>dedupes"] -->|"anfs bug / dsm new item"| ITEMS[("items, reports")]
+    AG["an agent<br/>dedupes"] -->|"dsm new item"| ITEMS[("items")]
   end
   VM -.-> ALERT
   VL -.-> ALERT
@@ -71,7 +71,6 @@ their own as they work, to the log of the space they ran in:
 
 | Event types | Written by |
 | --- | --- |
-| `report.created`, `report.closed`, `report.noted`, `report.reopened` | `anfs bug` |
 | `organization.added`, `organization.removed`, `organization.changed`, `source.added`, `source.removed`, `source.changed`, `source.updated` | `anfs organization`, `anfs source` |
 | `package.installed`, `package.removed`, `package.failed` | `ppm` |
 | `container.*`, `pod.*` | anfsd, from `podman events` |
@@ -114,7 +113,7 @@ its `space.yml`:
 ```yaml
 rules:
   - {on: approval.requested, notify: person}   # something waits on you in anfs inbox
-  - {on: report.created, notify: person}         # a bug was reported
+  - {on: run.failed, notify: person}           # an agent's run failed
 ```
 
 anfsd then tells you through `anfs notify`, the toolkit's one notifier: terminal-notifier (or
@@ -145,9 +144,6 @@ Work is written down where people and agents both find it:
 
 - **Items** in a space's docs store (`dsm new item`), one file per piece of work. See
   [Keep your work in a docs store](../guides/dsm.md).
-- **`anfs bug`** for a bug in an anfs tool: it adds the diagnostics a fixer needs and files to
-  GitHub or to a file (`ANFS_REPORT_TO`). It searches for duplicates first. `anfs bug wait`
-  follows it until the fix is on this machine.
 
 An agent files the work, and it dedupes: it checks the open items for the same cause before it
 files, and files one item per cause, not one per alert.
@@ -156,7 +152,7 @@ files, and files one item per cause, not one per alert.
 
 | Where it happens | The sensor | How it becomes work |
 | --- | --- | --- |
-| **In a terminal**: an agent runs a tool and it fails | the agent itself | it files directly: `anfs bug` (the `anfs-bug-report` skill), or `dsm new item` in its space's docs store. No telemetry is needed |
+| **In a terminal**: an agent runs a tool and it fails | the agent itself | it files directly: `dsm new item` in its space's docs store. No telemetry is needed |
 | **In a web app**: a request fails and nobody is watching | automatic sensors: traces, logs, metrics | signal, then an alert rule, then an event on the bus, then an agent that looks at the signals behind it and files one item |
 
 A web app's bug can be silent. A route that answers 404 for a valid id raises no exception: the
@@ -165,5 +161,5 @@ rules, and why the decision "this is a bug" stays with an agent reading the sign
 the rule.
 
 Dispatch can close the loop: a space's `rules:` entry wakes an agent on an event type (for
-example `{on: report.created, wake: fixer}`), in a job of its own, and anfsd lands what it commits once the person
+example `{on: site.failed, wake: fixer}`), in a job of its own, and anfsd lands what it commits once the person
 approves (`anfs inbox`).

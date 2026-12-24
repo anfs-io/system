@@ -24,7 +24,7 @@
 #           [--table "<HEADER:key>..."] [--detail "<key[shape][:Label]>..." [--detail-json array|records]]
 #   cli_group <name> "<summary>"       a command that only holds sub-commands
 #     [--default <sub>]                options with no sub-command go to <name> <sub>
-#                                      (`anfs bug --title x` is `anfs bug new --title x`)
+#                                      (`<tool> git history -n 5` is `<tool> git history list -n 5`)
 #   cli_section "<title>" [--steps]    the commands declared after it, beside the next one (the
 #                                      top level's, or one group's), are listed under <title> in
 #                                      help, after the others (anfs: Tools; a tool's device group: Add).
@@ -138,8 +138,8 @@
 #                            (methods.sh)
 #
 # A cmd_ function nothing declared still runs: that is how a tool keeps plumbing (`psm path`,
-# `pcm __compose`) out of its help; in a group, a sub-command named __<name> (`anfs bug
-# __sink`: cmd_report___sink). Only cmd_ functions run, so a tool's internals are never
+# `pcm __compose`) out of its help; in a group, a sub-command named __<name> (`anfs
+# organization __own`: cmd_organization___own). Only cmd_ functions run, so a tool's internals are never
 # reachable from its command line by accident.
 #
 # A summary is a line that stands alone, under 72 characters: all a command list and completion
@@ -1096,7 +1096,7 @@ _cli_find() {
     fi
     [[ -n "$w2" && "$w2" != -* ]] || return 2
     w2="${CLI_ALIAS_TO[$w1 $w2]:-$w1 $w2}"
-    # a group's plumbing: a cmd_ function nothing declared (anfs bug __sink)
+    # a group's plumbing: a cmd_ function nothing declared (anfs organization __own)
     [[ -n "${CLI_KIND[$w2]:-}" ]] || { [[ "${w2##* }" == __* ]] && cli_has "$w2"; } || return 2
     _CLI_NAME="$w2" _CLI_SHIFT=$(( _CLI_SHIFT + 1 ))
     shift

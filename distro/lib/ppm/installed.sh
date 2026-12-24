@@ -3,7 +3,7 @@
 # $PPM_STATE_HOME/installed/<org>/<pkg>.yml, and its run lock) are ppm's: every other tool reads
 # them through `ppm list --json` (and --meta), or, where a process is too dear (core's libraries:
 # the kinds register's, the sections' and the rpc declarations' caches, which every tool's start
-# may ask after; anfs onboard, anfs bug, the skills' folders), through these functions, never as
+# may ask after; anfs onboard, the skills' folders), through these functions, never as
 # files (core AGENTS.md, "One tool keeps each kind"; anfs-y7xwg). Functions only, the bash floor
 # (lib/anfs/bash.sh), grep and yq; sourced by bin/ppm and by core's libraries
 # (`declare -F ppm_installed >/dev/null || source <lib>/ppm/installed.sh`, lib/ppm beside lib/anfs).

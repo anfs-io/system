@@ -2263,7 +2263,7 @@ This repo (`anfs/kernel/`) contains:
   ("Layering")
 - `tests/ownership.{sh,bats}`, `lib/anfs/ownership.sh` and `.ownership-allow` — the ownership
   ratchet ("One tool keeps each kind")
-- `skills/` — the tools' own skills (`pcm-containers`, `pmm-images`, `anfs-bug-report`, `anfs-interactions`, `anfs-tool`, `anfs-ui-page`, `orient`, `releases`, `agm`, `cxm`, `dsm`, `hrm`, `dvm`): developed here, installed (linked, live) where someone asks for them, like any source's skill ("psm: skills")
+- `skills/` — the tools' own skills (`pcm-containers`, `pmm-images`, `anfs-interactions`, `anfs-tool`, `anfs-ui-page`, `orient`, `releases`, `agm`, `cxm`, `dsm`, `hrm`, `dvm`): developed here, installed (linked, live) where someone asks for them, like any source's skill ("psm: skills")
 - `isos/isos.yml` — the ISOs the base images install from: the catalog entries their `image.yml`
   names by id, each with a pinned sha256 (`iso pull`)
 - `images/` — the base VM images (`debian-13`, `fedora-44`), each with its answer file,
@@ -2873,8 +2873,7 @@ sort** (cli.sh and table.sh have the detail):
   not passed on to a tool this one runs. `anfs_result k v ...` is what a command that changes
   something did, one line `{"result":{...}}` of its JSON Lines ("Messages, Debugging and the
   Log"), typed by the key's end: `k?` a boolean, `k#` a number, `k[]` a list (items one per line),
-  else a string; empty is `null`. In a list or a `--detail text` view it is the object alone
-  (`anfs bug status`). `anfs_json_on` asks whether `--json` was given.
+  else a string; empty is `null`. In a list or a `--detail text` view it is the object alone. `anfs_json_on` asks whether `--json` was given.
 - **A tool reads another tool's list with `--json`, never by column.** stack's ovm reads
   `wsm ls --json`; `agm work` reads `wsm repo ls`; the round trips read `ppm list --json`, `pmm list
   --json`, `pmm image list --json`, `pmm network list --json` and `psm ls --json`. Keys may be added to a list; renaming or
@@ -2961,8 +2960,6 @@ The keys, which are the interface:
 | `<tool> config list` | `name`, `value` (the effective value; null: empty), `from` (`env`, `local`, `shipped`, `default`), `file` (the file it is from; the shipped one for `default`; null for `env`); with `anfs config list --all` a leading `tool` |
 | `wsm id <prefix>/`, `wsm id --new` | `space`, `status` (`--new` only: `new`, `kept`, `invalid id`, `not written`), `id` |
 | `wsm event ls`, `anfs event ls` | `--json` is not this table's array: the event lines as stored, one per line; the rows' keys are `event`, `subject`, `space`, `by`, and for the filters and `--columns` `host`, `type`, `actor`, `domain`, `severity`, `source` |
-| `anfs bug list` | `id` (`r-<date>-<n>`, or `<owner>/<repo>#<n>`), `status` (`open`, `fixed`, `available`, as `report status` judges it), `package` (the report's `Package:`; null: none), `title`, `age` (a file's: days from the id's date, `3d`; GitHub's: from the issue's creation, `45s`, `12m`, `3h`, `2d`) |
-| `anfs bug check` | `check` (`report-to`, `file`, `gh`, `gh-auth`, `origin core`, `origin stack`, `skill`), `status` (`ok`, `fail`), `detail` |
 | `anfs tool check` | `check` (`<tool or package> <check>`: `package.yml`, `description`, `tests`, `libraries`, `settings`, `completion`, `errors`, `stack-blind`, `calls`, `claims`, `help-levels`, `help-time`, `command-help`, `help-width`, `unknown-command`, `json`, `list-width`, `detail`, `detail-json`, `detail-text`, `onboard`, `columns`, `color`; a script: `tool`), `status` (`ok`, `fail`, `warn`, `skip`), `detail`, `package` (`<org>/<name>`, or the directory), `rule` (06's H1, H2, H3, H8, L1, E1, C1; null: a package rule) (the last two `--json` only) |
 | `anfs bus status` | `service` (`nats`, `jetstream`, `anfsd`, `shipper`, `dispatch`, `harness <name>`, `linger`), `status` (`ok`, `fail`, `stopped`, `not installed`, `lag`, `off`), `detail` |
 | `agm run ls` | `run` (the run id's last 8), `status` (the state, and a failure's or rejection's reason: `failed (timeout)`), `rule`, `role`, `space` (the path), `harness`, `job` (null: `job: none`), `age` (since submitted), `id` (the whole run id), `state`, `reason` (the last three `--json` only) |
@@ -3087,7 +3084,7 @@ cmd_show() {
 - `--detail-json array`: the command can show several things (a glob, a name in two sources):
   `--json` is always an array. `--detail-json records`: the text goes through the library, the
   JSON is the records as written (the command's own). `--detail text`: exempt, a document as
-  written (`anfs bug show`), a check whose answer is its exit code (`anfs bug status`).
+  written, a check whose answer is its exit code.
 - **The field functions**: `anfs_field [--text T] <key> <value> [<note>]`, `anfs_items [--header]
   [--none REASON] <key> <item>...`, `anfs_entry [--text T] <key> <value> [<note> [fact=v]...]`,
   `anfs_group <key>` … `anfs_group_end`, `anfs_block <key> <text> [--yaml|--json]`, each with
@@ -3129,7 +3126,6 @@ in the detail. Nothing but the JSON on stdout (06's A5); `-q` changes nothing.
 | `iso catalog show` | always an array: `iso`, `status`, `architecture`, `version`, `file`, `size`, `name`, `catalog` (catalog list's), `checksum`, `url`, `checksum_url` (lists), `same_file`, `sha256`, `product`, `architectures` (`[{architecture, publisher}]`), `find` (`[{from, match}]`), `releases` (`[{architecture, version, found, file, state, size, sha256}]`); a product none of whose releases is found yet is `unresolved` |
 | `anfs source show` | `anfs source list`'s keys (`ahead` and `behind` numbers, as there), then `linked` (boolean: the source's directory is a link to a checkout elsewhere, `install.sh --sources`), `link` (its target; the text's Links to), `changed`, `untracked` (numbers: files), `commit` (`{sha, subject, date}`: the last commit, short sha, the committer's ISO date), `counts` (numbers per kind, null for one it does not provide: one key per kind of `GITSRC_DIRS`, the kinds register's resource kinds (`anfs_gitsrc_env`), declared from that list (`gitsrc_show_detail`) so a new kind cannot go undeclared; each by its manifest (`_gitsrc_count_kind`: a nested kind's at any depth, spaces; an entries kind's entries, isos); the text's Resources). Status's note is `N changed, N untracked` when dirty. `--fetch` fetches it first (as `source list --fetch`); 69 for no such source |
 | `agm run show`, `anfs inbox show` | `--detail-json records`: the run's (and approval's) records as written; the text through the library |
-| `anfs bug status`, `anfs bug show` | `--detail text`: a check, and a document as written |
 
 ### The Command Line (lib/anfs/cli.sh)
 
@@ -3156,8 +3152,8 @@ cli_dispatch "$@"
 - A two-word name is a sub-command; its function is `cmd_skills_remove`. A group on its own
   prints its sub-commands. No tool writes its own second-level `case`.
 - `cli_group <name> "<summary>" --default <sub>`: an option where the sub-command would be (not
-  `-h`/`--help`) goes to `<name> <sub>`, so `anfs bug --title x` is `anfs bug new --title
-  x`; the group alone still prints its sub-commands, and its help says where options go.
+  `-h`/`--help`) goes to `<name> <sub>`, so `<tool> git history -n 5` is `<tool> git history
+  list -n 5`; the group alone still prints its sub-commands, and its help says where options go.
 - `--opt "-y --yes: help"` is a flag; a word after the names (`--to SPEC`) means it takes a value,
   and the word is its **kind**. `--arg "service..."`, `--arg "[snapshot]"`: `[..]` is optional,
   `...` is one or more, the word is its kind.
@@ -3251,8 +3247,8 @@ cli_dispatch "$@"
   `add`, `id --new`, `migrate` and `repo move` (not `wsm repo id --new`: it writes into clones);
   `packages/core/tests/commit.bats` is the library's.
 - A `cmd_` function nothing declared still runs, with its arguments untouched: plumbing such as
-  `psm path`; in a group, only a sub-command named `__<name>` does (`anfs bug __sink` is
-  `cmd_report___sink`). *Only* `cmd_` functions run, so a tool's internals are never reachable from its
+  `psm path`; in a group, only a sub-command named `__<name>` does (`anfs organization __own` is
+  `cmd_organization___own`). *Only* `cmd_` functions run, so a tool's internals are never reachable from its
   command line, and a command can never shadow a system binary in package hooks (`install`, `file`).
 - A tool whose tests source its libraries directly keeps its declarations in a library file
   (`lib/pmm/commands.sh`, `lib/pcm/commands.sh`), so the tests have them too.
@@ -3590,58 +3586,6 @@ NOT, each pointing here.
   (`ANFS_TEST_LIB`), and `anfs tool check` on it, all passing. A change to cli.sh, table.sh or
   log.sh that a generated tool would trip on fails there first.
 
-## Reporting a bug: anfs bug
-
-`lib/anfs/report.sh`. An agent (or a person) that hits a bug in an anfs tool describes it; where
-it goes is the machine's setting, so the caller never needs to know. The skill that tells an agent
-to use it is `skills/anfs-bug-report` (it only runs `anfs bug`, never `gh`).
-
-| Command | Does |
-| --- | --- |
-| `anfs bug [new] --title T [--package PKG] [--expected] [--actual] [--steps] [--body-file F\|-] [-n] [-y]` | the report: `Package:`, the body file's text, the three sections, then `report diag`'s block; created, its id printed. A group with a default: options and no sub-command are `new` |
-| `anfs bug diag` | the diagnostics: anfs's version (and `ANFS_WORK`), platform, bash, git, podman, each source's short commit and `anfs_repo_status`, each ppm tracker's version, and the log's last 10 failures (an `error:` line, or a failed run's `start:` and non-zero `end:`) |
-| `anfs bug check` | `CHECK STATUS DETAIL`, `ok`/`fail` per row; exit 1 when one fails. The value of `ANFS_REPORT_TO` and its FROM; a file target writable or creatable; or `gh`, `gh auth status` (its only network call), core's and stack's origins on GitHub; and the skill installed for every detected agent (`lib/anfs/skill.sh`, read-only) |
-| `anfs bug status <id>` | `open`, `closed` (closed with no fix: `close --reason`), `fixed` (closed; the commit not in this machine's checkout), `available` (the commit an ancestor of HEAD in the source's live checkout, or with `ANFS_WORK` the job's worktree); exit 0 available, 1 otherwise, 2 an unknown id. A file report's state is its record's: in this scope's `reports/<scope>/`, else another scope's directory under `reports/` (moved into this one, once, saying so), else its section in the file written before the records (made its record, once, saying so; `close`, `reopen` and `note` do the same) |
-| `anfs bug list [--open] [--package PKG]` (`ls`) | `BUG STATUS PACKAGE TITLE AGE`, read-only, where `ANFS_REPORT_TO` keeps them. A file: its `## r-<date>-<n>` entries in file order (other headings skipped), each one's state from its record, or the file's own `Status:` line for one filed before the records; nothing when the file is missing. GitHub: one `gh issue list` on the repo of `--package`'s source (core's by default), the newest 100, oldest first, the state and the `Fixed in` comment judged as `status` does (`--open`: `--state open`). `--open` keeps `open` only; `--package` keeps that package's |
-| `anfs bug show <id>` | the report: a file report's record; a GitHub issue through `gh issue view` (`--comments`; `--json` its fields). `--json` for a record: `id`, `status`, `record`, `file`, `report` |
-| `anfs bug close <id> --commit SHA [--source S] [--reason T]` | the fix recorded: a file's `Status:` line rewritten (`fixed in <source> <sha>[: <reason>] (<date>)`); GitHub: a `Fixed in <source> <sha>` comment (the reason below it), then `gh issue close` |
-| `anfs bug close <id> --reason T` | closed with no fix (not a bug; anfsd does it for a run's verdict `not-a-bug`, or `already-fixed` naming no commit): `Status: closed: <reason> (<date>)`; GitHub: a `Closed: <reason>` comment, then `gh issue close --reason "not planned"`. `status` says `closed` (1), `wait` returns 1 at once |
-| `anfs bug note <id> --body-file F\|-` | a note added, in any state (anfsd's post-merge run: the same tests failed again on a later commit): the record gets `### Note (<date>)` and the text at its end, `report.noted`, the file's section rewritten from the record; GitHub: `gh issue comment --body-file` |
-| `anfs bug reopen <id> [--reason T]` | open again (a close that was wrong): `Status: open`, `report.reopened` (data `reason`), rendered like a close; GitHub: `gh issue reopen` and a `Reopened: <reason>` comment |
-| `anfs bug wait <id> [--timeout 3600]` | until `available` (0) or the timeout (1); 2 an unknown id. On events, not a timer: the state once, then the report's scope and the machine scope followed (events.sh's `anfs_event_follow`), the state read again only on this report's `report.closed` or a `source.updated` (one `git merge-base` per event, none per tick). A GitHub issue closed by hand logs nothing: seen at the next `source.updated`. An agent runs it in the background |
-
-- **`ANFS_REPORT_TO`** (anfs.env, commented: `github`): `github`, or a path (a leading `~/`
-  expanded; it must be absolute). Set per machine in `anfs.local.env`.
-- **A file report's record** (agents/02b) is `$ANFS_STATE_HOME/reports/<space id>/<id>.md`, the
-  space the one around the file (`host` when none has an id): `## r-<YYYYMMDD>-<n> <title>`,
-  `Status: open`, the body. Made exclusively (`set -C`) as the next free `<n>` of the day in that
-  space, the records and the file's `## r-` headings both counted, so two sink files or two writers
-  in one space never share an id (ten `new` at once: ten ids). `close` rewrites the record's
-  `Status:` line only (`fixed in <source> <sha> (<date>)`); `status`, `show` and `wait` read the
-  record.
-- **The file is a view of the records**: anfsd's consumer `anfsd-sink-report` (`anfs.*.anfs.report.>`)
-  runs `anfs bug __sink` (plumbing) with each event on stdin, one at a time (a failure delivered
-  again, 5 tries in all, then logged): on `report.created` it appends the record unless a `## <id> `
-  heading is there; on `report.closed` (and `report.reopened`) it rewrites that section's `Status:` line from the record, on `report.noted` the whole section from it
-  (appending the record when the file lacks it), atomically, under a `mkdir` lock beside the file
-  (`.<name>.lock`, its holder's pid inside; a dead holder's is taken over). Only records of the
-  file's own space are rendered. When anfsd is not running (no live pid in `anfsd.pid`) or events
-  are off, `new` and `close` render themselves: the render is idempotent, so a daemon that comes up
-  later changes nothing. When the sink's render wrote the file, `__sink` prints `rendered<TAB><file><TAB><id><TAB>created|closed|reopened|noted<TAB><title|status|noted>`, and with `--commit` (anfsd's; anfs-zf3vi) commits that one path itself through commit.sh, as cxm and rsm commit: `git commit --only`, its hooks run, never pushed, the message `<file name>: <id> created: <title> (anfsd)` and `Generated-By: anfsd report sink`; a plain file git does not track is left (said). A refused commit (mid-rebase or -merge, detached HEAD, the path staged already) is exit 1, so anfsd delivers it again and that try commits the path still not committed. anfsd only delivers. `new`/`close` rendering themselves do not commit: the next sink run takes their change along. A file in a docs store is a plain file: `anfs bug` writes no item and calls no dsm command (anfs-860hm), and another host's `report.*` is nothing to `__sink`, on a hub too; a report makes no item until `agm message` lands (anfs-iwpr3). **Never edit a report's section in the file**: it is rewritten from the
-  record. Sections written before the records have none: they stay text, `status` and `close` say
-  so (2), and they are closed by editing their `Status:` line by hand.
-- **github**: the owner is the `--package`'s source (anfs/kernel when none); its clone's `origin` must be
-  a GitHub URL (`git@github.com:`, `ssh://git@github.com/`, `https://github.com/`), else 1, saying
-  to set a file. Duplicates are searched (`gh issue list --search "<title> in:title"`) and shown,
-  then `anfs_confirm` (77 without a terminal or `-y`), then `gh issue create`. The id is
-  `owner/repo#N`; `status` reads `gh issue view`'s state and the last `Fixed in` comment.
-- `-n` calls no `gh` and makes no record. `--json`: `new` is one object (`id`, `to`, `repo`, `file`, `url`,
-  `title`, `created`, `duplicates` as `[{number, state, title, url}]`, `report`); `diag`
-  `{"result":{"diagnostics": ...}}`; `status` an `anfs_result` object (`--detail text`), `wait` and
-  `close` `{"result":{...}}` lines.
-- ppm's trackers are read as files (as `onboard.sh` does): a report is wanted most when ppm is
-  what is broken.
-
 ## Interaction candidates: agm interaction
 
 agm's `lib/agm/interaction.sh` (core's `anfs interaction`, `lib/anfs/interaction.sh`, until
@@ -3738,9 +3682,7 @@ copying a newer one), and the bats run them.
 - The envelope is built in one function (`_anfs_ev_envelope`) and read through one accessor
   (`_anfs_ev_parse`: any organisation's event in the spec's canonical form, attributes before
   `,"data":`): a change to the profile is one place.
-- **Who logs** (01): `anfs bug` (`report.created`: package, title, `to` (`file` or `github`),
-  `repo`; `report.closed`: commit, source, reason; `report.reopened`: reason; `report.noted`: none), into the report file's space, or the machine scope for
-  GitHub. `-n` logs nothing. (02a) `anfs source update`, and every source update through
+- **Who logs** (02a): `anfs source update`, and every source update through
   `gitsrc_update` in a tool that sourced events.sh: `source.updated` into the machine scope for each
   source whose HEAD moved (subject the source's id, `<org>/<label>`; `from`, `to` the commits; a clone's `from` empty).
   `organization.added|removed|changed` (subject the name; `origin resolve priority ui layer
@@ -3822,8 +3764,7 @@ copying a newer one), and the bats run them.
   (or id; `host`), BY the actor and ` as <role>`.
 - **`-f`** keeps printing (tab-separated, or JSON lines), the backlog first; **`--once`** (with `-f`)
   prints the first match and exits 0, an existing one included: **how an agent waits**, e.g. on a
-  fix: `wsm event ls -f --once --type report.closed --subject <report id>` (the bare form of
-  `anfs bug wait`, which follows the same way). It keeps one descriptor per scope on its newest
+  run: `wsm event ls -f --once --type run.completed --subject <run id>`. It keeps one descriptor per scope on its newest
   file and reads what each gained, once a second (`anfs_event_follow <fn> [deadline]`, which a
   caller hands each new line; `anfs_event_follow_init` starts it at the files' ends); a new month's file, a new scope and a file that did not exist yet are
   read from their start. The tick is `read -t 1` on a private FIFO: no process per tick, and a tick
@@ -3954,7 +3895,7 @@ the same command (anfs's tool alias).
   `$ANFS_STATE_HOME/leases/<space id>/<role>.json` (the lease), `<role>.cursor` (where its holder
   resumes: an events cursor), `<role>.cursor.pending` (a delivered batch's end) and the lock
   `<role>.lock/` (`files.sh`'s `anfs_lock`: mkdir, the pid inside, a dead pid's broken under
-  `<lock>.break`; `anfs bug`'s render uses it too). Every write is under the lock and atomic
+  `<lock>.break`). Every write is under the lock and atomic
   (`anfs_write_atomic`: temp, fsync, rename; `sync -- FILE` on Linux, one perl on macOS).
 - **The lease** (one JSON line, `v: 1`): `claim` (a UUIDv7 per claim: the fencing token every
   renew, release and listener write checks), `holder` (`actor` as events.sh detects it, `kind`,
@@ -3982,7 +3923,7 @@ the same command (anfs's tool alias).
   itself as the lease's listener (state `listening`), commits the pending cursor when it is this
   claim's (the woken session had its turn) or discards it (a new holder: the batch comes again:
   at-least-once), reads from the cursor (`anfs_event_follow_from`), and wakes on the types (default
-  `ANFS_LEASE_WAKE`: `report.created`, `run.completed|failed|canceled|rejected|auth-required|resolved`,
+  `ANFS_LEASE_WAKE`: `run.completed|failed|canceled|rejected|auth-required|resolved`,
   `approval.requested|done|failed|expired|refused` (not `.given`: its done or failed follows);
   for the `coordinator` role the space's `coordinator: wake`, and its
   `window`), never on the holder's own
@@ -4073,10 +4014,7 @@ last seen up). Dispatch and the report sink act only on this host's events.
 so every event has one. `lease.expired` is `warn`. `events ls --severity=warn+` is warn and above,
 `--domain` the type without its verb (`package`), `--source` the source.
 
-`anfs event ls` adds a HOST column when more than one host's events are listed; `anfs bug
-show <id> --host H` reads another host's report from its `report.created` event (data `summary`,
-at most 2048 bytes of the report text without its diagnostics, `summary_cut` when cut): no ssh,
-no call over the bus.
+`anfs event ls` adds a HOST column when more than one host's events are listed.
 
 The event log on NATS JetStream, for programs (anfsd's consumers, the ui in its container): every line of every month file is published, as it is, exactly once per event id. NATS is the
 broker; anfsd (anfs-io/runtime, Go) ships, dispatches and supervises ("Dispatch"), and renders the
@@ -5245,10 +5183,6 @@ distro/lib/anfs/     what every tool sources
                # layers). anfs organization show, wsm show's Policy. See "Cascades: one library"
   pins.sh      # pinned release binaries: anfs_pin_read/_fetch (pins.yml; sha256 checked; CACHE, then
                # DATA), anfs_pin_link/_unlink (~/.local/bin). anfs/nats and anfs/anfsd
-  report.sh    # anfs bug (anfs_report_cli: new, diag, check, status, list, show, close, wait, and the
-               # __sink plumbing): the issue with its diagnostics, created where ANFS_REPORT_TO says (a
-               # file report's record in STATE, the file a view of the records), and followed to its
-               # fix. See "Reporting a bug: anfs bug"
   tool.sh      # anfs tool (new, check; sourced only for them): a tool written from tool/template/,
                # and packages checked against the standard's mechanical rules in a temp HOME;
                # anfs_tool_read_settings and anfs_tool_internal_settings, the settings rule settings.bats
@@ -5477,7 +5411,6 @@ bats packages/core/tests     # lib/anfs: paths.sh's settings (conf.bats; setting
                              # bash.sh (the floor, the bootstrap set), install.sh --sources (install-sources.bats),
                              # log.sh, callbacks.sh, table.sh, cli.sh (registry.bats), anfs callback list/log,
                              # move.sh (move.bats: fixture repositories, bare remotes over file://),
-                             # report.sh (report.bats: gh, podman and skills stubbed; no network),
                              # tool.sh (tool.bats: a tool generated, installed by ppm, its own
                              # tests and anfs tool check passing),
                              # events.sh (events.bats: log, ls, follow; ANFS_EVENT_LOG=on per command)

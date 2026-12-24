@@ -23,31 +23,6 @@ anfs.hook.anfs off` still skips it).
 | `~/.config/sh/10-lib/anfs.sh` | the shell wrapper that reloads the shell after `anfs source install` and `update` (stm's is anfs/stm's) |
 | `lib/anfs/shell.sh` | the shell loader, `anfs_shell_load <root> <shell> [band...]`: a root's `{sh,<shell>}/<band>/` snippets band by band (the one place the band order is written); `anfs shell init <zsh\|bash>` prints the line an rc evals to run it over `~/.config`, with Homebrew's environment and `~/.local/bin`. anfs writes into no rc |
 
-**Reporting a bug** in any anfs tool: `anfs bug` (`lib/anfs/report.sh`). It builds the issue
-(title, what was expected, what happened, steps, and `anfs bug diag`'s block: versions, each
-source's commit and state, installed packages, the log's recent failures) and files it where
-`ANFS_REPORT_TO` says: `github` (the default; the repo of the source owning `--package`, after a
-duplicate search and a yes) or a markdown file (appended as `## r-<date>-<n> <title>` with
-`Status: open`). A file is a file wherever it is: `anfs bug` writes no docs store's item and
-calls no dsm command (a report makes no item until `agm message` lands). It prints the report's
-id. Then:
-
-```bash
-anfs bug check                       # can this machine file one (ok/fail per item; exit 1 on a fail)
-anfs bug status <id>                 # open, closed, fixed, or available (the fix is in this machine's checkout)
-anfs bug ls [--status=open]          # BUG STATUS PACKAGE TITLE AGE of the reports where they are created
-anfs bug wait <id> --timeout 3600    # until available (0) or the timeout (1)
-anfs bug close <id> --commit <sha>   # whoever merges the fix: recorded, and the issue closed
-anfs bug close <id> --reason TEXT    # closed with no fix (not a bug); status says closed
-anfs bug reopen <id> [--reason TEXT] # a close that was wrong
-anfs bug note <id> --body-file F|-   # a note added (anfsd: the same tests failed again on main)
-```
-
-The core skill `anfs-bug-report` is how an agent uses it: it reproduces the bug minimally, runs
-`anfs bug` with the fields (never choosing where it goes, never calling `gh`), keeps the id,
-runs `wait` in the background; invoked with no bug in hand (`/anfs-bug-report check`) it runs
-`anfs bug check`. Install it like the other core skills: `psm install anfs/anfs-bug-report`.
-
 `anfs notify "<title>" "<message>"` is the toolkit's one notifier: an OS notification to you at
 this machine, through `ANFS_NOTIFY_CMD` when it is set (run by `sh`, the text in `ANFS_NOTIFY_TITLE`
 and `ANFS_NOTIFY_MESSAGE`, never on its command line), else terminal-notifier when it is on PATH
@@ -55,7 +30,7 @@ and `ANFS_NOTIFY_MESSAGE`, never on its command line), else terminal-notifier wh
 notify-send with your session bus on Linux. `ANFS_NOTIFY=off` drops them on this machine. Each one
 sent, dropped or failed is a line of the log with the reason (`anfs log anfs`); `-n` says which
 notifier it would use. anfsd runs it for the bus's events a space turns on in its `rules:`
-(`- {on: report.created, notify: person}`): none is on until a space does (anfs/anfsd's README).
+(`- {on: run.failed, notify: person}`): none is on until a space does (anfs/anfsd's README).
 
 `anfs rpc [--grant read|write]` is the toolkit as an API, for a program (the dashboard) rather
 than a person: JSON-RPC 2.0, a request per line on stdin, a response per line on stdout
@@ -158,7 +133,6 @@ core's (`lib/anfs/work.sh`).
 trips are in the anfs-dev source.
 
 **Events** (`lib/anfs/events.sh`): `anfs_event_log` appends one CloudEvent per line to
-`~/.local/state/anfs/events/<space id>/<YYYY-MM>.jsonl` (`host/` outside any space); `anfs bug`
-logs `report.created` and `report.closed`, `anfs organization` and `anfs source` `organization.added|removed|changed` and `source.added|removed|changed|updated` (the merged view, last seen in `$XDG_STATE_HOME/anfs/sources.view`), ppm `package.*`. `anfs event ls [SPEC...] [--all]` reads every space and
+`~/.local/state/anfs/events/<space id>/<YYYY-MM>.jsonl` (`host/` outside any space); `anfs organization` and `anfs source` `organization.added|removed|changed` and `source.added|removed|changed|updated` (the merged view, last seen in `$XDG_STATE_HOME/anfs/sources.view`), ppm `package.*`. `anfs event ls [SPEC...] [--all]` reads every space and
 the machine scope (SPECs resolved by wsm), with `--type`, `--subject`, `--since`, `--by`, `--after`,
 `--json`, and `-f [--once]` to follow or wait. `ANFS_EVENT_LOG=off` turns it off. AGENTS.md "Events".

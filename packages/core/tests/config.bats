@@ -400,19 +400,19 @@ EOF2
   [[ "$output" != *FAKE_ACTIVE* ]]
 }
 
-@test "layers: anfs config set ANFS_REPORT_TO works when the person's anfs.env lacks it" {
+@test "layers: anfs config set ANFS_SERVICE_PATH works when the person's anfs.env lacks it" {
   layer anfs core anfs yes < "$PKGS/core/home/.config/anfs/anfs.env"
   layer me core anfs yes <<'EOF2'
 ANFS_QUIET_SKIPPED_REPOS=true
 EOF2
   link_layer me core anfs
-  xdg anfs config set "ANFS_REPORT_TO=~/reports.md"
+  xdg anfs config set "ANFS_SERVICE_PATH=~/bin"
   [ "$status" -eq 0 ]
-  grep -qx 'ANFS_REPORT_TO=~/reports.md' "$CFG/anfs/anfs.local.env"
-  xdg anfs config get ANFS_REPORT_TO
-  [ "$output" = "$HOME/reports.md" ]
+  grep -qx 'ANFS_SERVICE_PATH=~/bin' "$CFG/anfs/anfs.local.env"
+  xdg anfs config get ANFS_SERVICE_PATH
+  [ "$output" = "$HOME/bin" ]
   xdg anfs config list
-  [[ "$output" == *"anfs.env (me/core) lacks settings anfs/core declares:"*ANFS_REPORT_TO* ]]
+  [[ "$output" == *"anfs.env (me/core) lacks settings anfs/core declares:"*ANFS_SERVICE_PATH* ]]
 }
 
 @test "layers: a linked copy that lacks nothing says nothing" {

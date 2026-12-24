@@ -36,11 +36,6 @@ module Anfs
         "#{s}: #{d["tests"] || "some"} tests failed#{" in #{d["files"]} files" if d["files"]}" \
           "#{" at #{short_sha(d["commit"])}" if d["commit"]}"
       },
-      "report.created" => lambda { |s, d|
-        "report #{s} created#{" on #{d["package"]}" if d["package"]}#{": #{d["title"]}" if d["title"]}"
-      },
-      "report.closed" => ->(s, d) { "report #{s} closed#{": #{d["reason"]}" if d["reason"]}" },
-      "report.reopened" => ->(s, d) { "report #{s} reopened#{": #{d["reason"]}" if d["reason"]}" },
       "lease.claimed" => lambda { |s, d|
         "#{s} claimed#{" by #{d["kind"]}" if d["kind"]}#{" (from #{d["from"]})" if d["from"]}"
       },

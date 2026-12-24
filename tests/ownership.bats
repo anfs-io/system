@@ -154,7 +154,7 @@ EOF
   [ "$(anfs_ownership_owner packages/dsm/home/.local/bin/dsm)" = dsm ]
   [ "$(anfs_ownership_owner packages/acme-agent/home/.local/lib/agm.d/acme-agent/run)" = agm ]
   [ "$(anfs_ownership_owner packages/dsm/home/.local/lib/anfs.d/dsm/hooks/commit-msg)" = dsm ]
-  [ "$(anfs_ownership_owner distro/lib/anfs/report.sh)" = core ]
+  [ "$(anfs_ownership_owner distro/lib/anfs/lease.sh)" = core ]
   [ "$(anfs_ownership_owner distro/bin/ppm)" = ppm ]
   [ "$(anfs_ownership_owner distro/lib/ppm/packages.sh)" = ppm ]
   [ "$(anfs_ownership_owner containers/postgres/bind)" = pcm ]

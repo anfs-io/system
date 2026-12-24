@@ -34,8 +34,6 @@ class EventDescriptionTest < UiTest
     assert_equal "anfs/kernel: 14 tests failed in 5 files at 066a667",
                  line("tests.failed", "anfs/kernel", "tests" => "14", "files" => "5",
                                                      "commit" => "066a667ed977f32df5a7")
-    assert_equal "report r-1 created on anfs/anfs: cli.sh: --color",
-                 line("report.created", "r-1", "package" => "anfs/anfs", "title" => "cli.sh: --color")
     assert_equal "coordinator claimed by acme-agent (from free)",
                  line("lease.claimed", "coordinator", "kind" => "acme-agent", "from" => "free")
     assert_equal "run fix-r-3 failed (exit 1)",
@@ -53,7 +51,7 @@ class EventDescriptionTest < UiTest
     assert_equal "report x filed",
                  Anfs::EventDescription.line(Anfs::EventLog.entry({ "type" => "io.cnfs.partitia.report.filed",
                                                                     "subject" => "x" }))
-    assert_equal Anfs::EventDescription::MAX, line("report.created", "r-1", "title" => "x" * 300).length
+    assert_equal Anfs::EventDescription::MAX, line("deploy.done", "d-1", "title" => "x" * 300).length
     assert_equal "ppm failed on anfs/anfs", line("package.failed", "anfs/anfs", "data" => [1])
   end
 

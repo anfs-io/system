@@ -30,7 +30,7 @@
 # give error, any other info (anfs_event_severity); always written. A reader derives the same for
 # an event with none (_anfs_ev_parse's EV_SEVERITY), so events written before the severity extension have one too.
 # When the bus joins hosts (anfs/nats: a hub and its leaves), it is how
-# their events are told apart; a reader takes an event with none as its own host's. anfs_event_log takes the short type (report.created). Attribute
+# their events are told apart; a reader takes an event with none as its own host's. anfs_event_log takes the short type (package.installed). Attribute
 # strings (subject, actor, spacepath) hold no control character; data values may (escaped); no
 # string holds DEL, a C1 control or bytes that are not UTF-8: such an event is refused, a warning.
 # The reader takes any layer's events (io.cnfs.*, /cnfs/spaces/<id>/...; data any JSON object).
@@ -513,9 +513,9 @@ The events of $what, oldest first: EVENT (time, type), SUBJECT,
 SPACE, BY, and HOST (where it was written) when the events shown come
 from more than one host (a bus joining hosts). -f keeps printing new ones; -f --once ends at the
 first match (how an agent waits: wsm event ls -f --once
---type report.closed --subject <report id>). The list flags filter
-them: --type (short, report.*, or full, io.anfs.report.*), --domain
-(the type without its verb: package, report), --severity (debug,
+--type run.completed --subject <run id>). The list flags filter
+them: --type (short, package.*, or full, io.anfs.package.*), --domain
+(the type without its verb: package, source), --severity (debug,
 info, warn, error; warn+ is warn and above), --subject, --space,
 --source, --by (the actor and its role), --actor, --host; --json is
 the lines as stored. An event with no severity has its verb's:
@@ -876,7 +876,7 @@ _anfs_ev_ls_line() {
 }
 
 # Position on each scope's newest month's files at their ends, so anfs_event_follow reads only what is
-# appended from now (anfs bug wait: the state is read after this, so nothing falls between)
+# appended from now (a caller that reads its state after this misses nothing between)
 anfs_event_follow_init() {
   local d f
   local -a files got
