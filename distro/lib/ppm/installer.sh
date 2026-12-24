@@ -597,7 +597,7 @@ _remove_layer_plan() {
       [[ -z "$dest" || ! -L "$HOME/$dest" ]] || echo "  unlink   ~/$dest"
     done < <(meta_installed_home "$repo" "$pkg")
   fi
-  if [[ -n "$dir" && -f "$dir/install.sh" ]]; then
+  if [[ -n "$dir" && -f "$dir/install.sh" ]] && ! ${config:-false}; then
     for f in pre_remove "remove_$(os)" post_remove; do
       ! grep -qE "^[[:space:]]*(function[[:space:]]+)?$f[[:space:]]*\(\)" "$dir/install.sh" || hooks+=" $f"
     done
@@ -734,7 +734,9 @@ _remove_layers() {
 }
 
 # Remove one layer: pre_remove (a refusal stops the run unless -f), unlink, remove_<os> and
-# post_remove, then (not for a reinstall) the software ppm installed for it, the
+# post_remove (none of them with -c: a reinstall's remove half re-links only, anfs-k0ski: a
+# post_remove that removes a clone took the person's), then (not for a reinstall) the software
+# ppm installed for it, the
 # backups, the tracker and its callback. A layer whose package is gone (no <dir>) is undone from
 # its tracker alone: its links that still point where the package was, its links out of the tree.
 # Usage: _remove_layer <repo> <pkg> [package_dir]
@@ -750,7 +752,7 @@ _remove_layer() {
     done
   else
     ppm_say "Remove $repo_name/$pkg_name"
-    [[ -f "$pkg_dir/install.sh" ]] && has_hook=true
+    [[ -f "$pkg_dir/install.sh" ]] && ! ${config:-false} && has_hook=true
 
     # Phase 1: pre_remove hook — a non-zero return aborts the removal unless -f
     if $has_hook; then
@@ -1613,9 +1615,10 @@ plan_package() {
 # What a layer's post_install would change beyond its files (a stack, another package), in the
 # plan: its install.sh's install_check, optional and read-only like upgrade_check (it runs for
 # -n), one line per change, each shown as a `hook` line. A non-zero exit shows nothing more.
+# None with -c: no hook runs, so none is planned (install.sh is not even sourced).
 _plan_install_check() {
   local line
-  [[ -f "$1/install.sh" ]] || return 0
+  [[ -f "$1/install.sh" ]] && ! ${config:-false} || return 0
   while IFS= read -r line; do
     [[ -z "$line" ]] || printf '  %-9s %s\n' hook "$line"
   done < <( source "$1/install.sh"; ! type install_check >/dev/null 2>&1 || install_check 2>/dev/null )
