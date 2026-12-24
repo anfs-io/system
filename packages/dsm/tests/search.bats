@@ -1,8 +1,7 @@
 #!/usr/bin/env bats
 # dsm search (anfs-k5trr): the work it does, counted (snippets made only for the rows kept; the
 # one-phrase note linear in the output), the filters in SQL, an item's id and aka indexed, title:
-# and body:, the parse's errors, the events' OR and NOT (anfs-r06oj), --grep and the fallback with
-# no index (rg), dsm index stats, and a source no store owns (anfs-3smkn). The sources are plain
+# and body:, the parse's errors, the events' OR and NOT (anfs-r06oj), --grep (rg), dsm index stats, and a source no store owns (anfs-3smkn). The sources are plain
 # git directories under ~ (no store has them: --source), the events the machine scope's.
 # Run: bats packages/dsm/tests/search.bats </dev/null
 
@@ -143,7 +142,7 @@ small() {
   [ -z "$(ls -A "$t")" ]
 }
 
-@test "--grep: a regex over the stores' files, each row its file's keys; no index: the files read so" {
+@test "--grep: a regex over the stores' files, each row its file's keys; no index: search is refused, naming --grep" {
   command -v rg >/dev/null || skip "no rg"
   small
   cd "$HOME/s"
@@ -174,14 +173,9 @@ small() {
   [ "$status" -eq 64 ] && [[ "$output" == *"not one rg reads"* ]]
   run dsm search --here --grep --since 7d kit
   [ "$status" -eq 64 ]
-  # no index: each word as written, every one, none after NOT
-  run --separate-stderr env DSM_INDEX=off "$DSM" search --here --json kit backlog
-  [ "$status" -eq 0 ] && [[ "$stderr" == *"no index here"* ]]
-  [ "$(jf "$output" '[.[].ref] | join(",")')" = "tst-a1b2,tst-c3d4" ]
-  run --separate-stderr env DSM_INDEX=off "$DSM" search --here --json kit NOT logo
-  [ "$(jf "$output" '[.[] | .type + ":" + .ref] | join(",")')" = "item:tst-c3d4,unit:brand" ]
-  run env DSM_INDEX=off "$DSM" search --here --since 7d kit
-  [ "$status" -eq 69 ]
+  # no index: refused, naming --grep (search reads the index only)
+  run env DSM_INDEX=off "$DSM" search --here kit
+  [ "$status" -eq 69 ] && [[ "$output" == *"--grep"* ]]
 }
 
 @test "index stats: per store, rows by type, size, when built and how long, current, a sample query; a source no store owns (anfs-3smkn)" {

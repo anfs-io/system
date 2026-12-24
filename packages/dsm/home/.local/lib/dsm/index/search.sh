@@ -251,8 +251,7 @@ _sr_snip_sql() {
 }
 
 # dsm search <word>...: see the header. The stores: the source's (DIR, --repo, --space, the
-# current directory's), then those above it unless --here. --grep, or no index here
-# (DSM_INDEX=off, no sqlite3): _sr_grep_cmd
+# current directory's), then those above it unless --here. --grep: _sr_grep_cmd
 _sr_cmd() {
   local -a words=("$@") chain=() dbs=() parts=() ords=()
   local k j limit="${CLI_OPT[limit]:-$SR_LIMIT}" q out line t
@@ -487,43 +486,19 @@ BEGIN { FS = US; split("item unit doc qa notice", o, " "); for (i in o) ORD[o[i]
 }
 '
 
-# dsm search --grep <pattern...> (the words one regular expression: rg's, smart case), or with
-# no index here (SR_FALLBACK: each word as written, every one in the file, any case): the stores'
+# dsm search --grep <pattern...> (the words one regular expression: rg's, smart case): the stores'
 # files, the same walk as _sr_cmd's, the rows _SR_GREP_AWK makes, a ref once (the nearest store's),
 # the list's filters, the limit
 _sr_grep_cmd() {
   local -a words=("$@") chain=() rg=(rg --no-messages --no-heading --with-filename -n -m1 --color never)
-  local k j w limit="${CLI_OPT[limit]:-$SR_LIMIT}" fallback=false rc=0 out err
-  [[ -z "${SR_FALLBACK:-}" ]] || fallback=true
+  local k j w limit="${CLI_OPT[limit]:-$SR_LIMIT}" rc=0 out err pat
   [[ "$limit" =~ ^[0-9]+$ ]] || cli_usage_err "--limit $limit: a number (0: no limit)"
   [[ ${#words[@]} -gt 0 ]] || cli_usage_err "give a word to look for"
-  if $fallback; then
-    [[ -z "${CLI_OPT[since]:-}" ]] || anfs_fail 69 "no index here (DSM_INDEX=off, or no sqlite3): --since needs it"
-    anfs_require rg "dsm search reads the files with it when there is no index: its system package, ripgrep"
-  else
-    [[ -z "${CLI_OPT[since]:-}" ]] || cli_usage_err "--since is the index's: dsm search without --grep"
-    anfs_require rg "dsm search --grep: its system package, ripgrep"
-  fi
-  # the words: one pattern, or (no index) each one, fixed and any case, every one in the file
-  local -a pats=() nots=()
-  if $fallback; then
-    local neg=false
-    for w in "${words[@]}"; do
-      case "$w" in OR|AND) continue ;; NOT) neg=true; continue ;; esac
-      w="${w%\*}" w="${w//\"/}"
-      [[ "$w" =~ ^(title|body):(.+)$ ]] && w="${BASH_REMATCH[2]}"
-      if [[ -n "${w//[[:space:]]/}" ]]; then
-        if $neg; then nots+=("$w"); else pats+=("$w"); fi
-      fi
-      neg=false
-    done
-    [[ ${#pats[@]} -gt 0 ]] || cli_usage_err "give a word to look for"
-    rg+=(-F -i)
-    anfs_note "no index here (DSM_INDEX=off, or no sqlite3): looked for in the files with rg, each word as written, every one, none after NOT (no OR, ranking, commits or events)"
-  else
-    pats=("${words[*]}")
-    rg+=(-S)
-  fi
+  [[ -z "${CLI_OPT[since]:-}" ]] || cli_usage_err "--since is the index's: dsm search without --grep"
+  anfs_require rg "dsm search --grep: its system package, ripgrep"
+  # the words: one pattern
+  pat="${words[*]}"
+  rg+=(-S)
   _sr_types; SR_WANT=" $REPLY "
   SR_WANT="${SR_WANT/ commit / }" SR_WANT="${SR_WANT/ event / }"
   ANFS_TABLE_EMPTY="nothing matches"
@@ -533,8 +508,6 @@ _sr_grep_cmd() {
   if [[ "${CLI_OPT[here]:-false}" == true ]]; then CHAIN=(); else _store_chain "${FMT_PI:-}"; fi
   chain=(${CHAIN[@]+"${CHAIN[@]}"})
   [[ ${#chain[@]} -gt 0 ]] || chain=("${FMT_PI:-}")
-  local -a mark=()
-  for w in "${pats[@]}"; do mark+=(-e "$w"); done
   _dsm_tmp dsm-grep; err="$REPLY"
   out=$(
     for k in "${!chain[@]}"; do
@@ -548,25 +521,7 @@ _sr_grep_cmd() {
         _fmt_ui_base "$j"; base="$REPLY"
       fi
       [[ -z "$j" ]] || label="${P_NAME[$j]}" sid="${P_STORE[$j]}"
-      {
-        if [[ ${#pats[@]} -gt 1 || ${#nots[@]} -gt 0 ]]; then
-          # every word in the file: the files of the first, each next one narrowing them
-          local -a files=()
-          mapfile -d '' -t files < <(rg --no-messages -l -0 -F -i -g '*.md' -g '*.yml' -e "${pats[0]}" -- "$FMT_SRC")
-          for w in "${pats[@]:1}"; do
-            [[ ${#files[@]} -gt 0 ]] || break
-            mapfile -d '' -t files < <(printf '%s\0' "${files[@]}" | xargs -0 rg --no-messages -l -0 -F -i -e "$w" --)
-          done
-          for w in ${nots[@]+"${nots[@]}"}; do
-            [[ ${#files[@]} -gt 0 ]] || break
-            mapfile -d '' -t files < <(printf '%s\0' "${files[@]}" | xargs -0 rg --no-messages --files-without-match -0 -F -i -e "$w" --)
-          done
-          [[ ${#files[@]} -eq 0 ]] ||
-            printf '%s\0' "${files[@]}" | xargs -0 "${rg[@]}" --field-match-separator "$US" -r '«$0»' "${mark[@]}" --
-        else
-          "${rg[@]}" --field-match-separator "$US" -g '*.md' -g '*.yml' -r '«$0»' "${mark[@]}" -- "$FMT_SRC"
-        fi
-      } 2>>"$err" | awk -v US="$US" -v DIR="$FMT_SRC" -v SO="$k" -v WANT="$SR_WANT" -v BASE="$base" -v Q="$q" \
+      "${rg[@]}" --field-match-separator "$US" -g '*.md' -g '*.yml' -r '«$0»' -e "$pat" -- "$FMT_SRC" 2>>"$err" | awk -v US="$US" -v DIR="$FMT_SRC" -v SO="$k" -v WANT="$SR_WANT" -v BASE="$base" -v Q="$q" \
           -v LABEL="$label" -v SID="$sid" "$_SR_GREP_AWK"
     done | LC_ALL=C sort -t "$US" -k1,1n -k2,2n -k3,3 |
       awk -v US="$US" -v LIMIT="$( if anfs_list_filtering; then echo 0; else echo "$limit"; fi )" '

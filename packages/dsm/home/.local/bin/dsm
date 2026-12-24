@@ -216,9 +216,7 @@ page in the anfs ui) and store_id.
 --grep: the words are one regular expression (rg's, smart case), looked for
 in the stores' files (items, units, documents, Q&A, notices; no commits or
 events), unranked: each file once, its first matching line the SNIPPET, the
-nearest store first. For regex, substrings and code tokens. With no index
-(DSM_INDEX=off, no sqlite3) search reads the files so too, each word as
-written, every one. ripgrep (rg) is needed then." \
+nearest store first. For regex, substrings and code tokens (ripgrep, rg)." \
   --arg "word..." --example "dsm search orient skill" --example "dsm search --type item,doc --json 'register*'" \
   --example "dsm search title:index" --example "dsm search --grep -- 'dsm (search|list) --[a-z]+'" \
   --opt "--here: Only the source's own store, not the stores above it" \
@@ -847,17 +845,13 @@ cmd_index() {
   _fmt_require_v2
   if $stats; then _idx_stats; else _idx_cmd; fi
 }
-# dsm search: the index's (FTS5); --grep, or no index here (DSM_INDEX=off, no sqlite3), the
-# files' (rg)
+# dsm search: the index's (FTS5); --grep, the files' (rg)
 cmd_search() {
   _format_lib
   # shellcheck source=/dev/null
   source "$DSM_LIB/index/search.sh"
   if [[ "${CLI_OPT[grep]:-false}" == true ]]; then _sr_grep_cmd "$@"; return; fi
-  if ! _index_lib || ! command -v sqlite3 >/dev/null 2>&1; then
-    SR_FALLBACK=1 _sr_grep_cmd "$@"
-    return
-  fi
+  _index_lib || anfs_fail_next 69 "dsm search --grep -- <pattern>" "DSM_INDEX is off: dsm search reads the index (--grep the files)"
   _sr_cmd "$@"
 }
 cmd_show() { _format_lib; _fmt_cmd_show "$@"; }
