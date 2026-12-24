@@ -84,7 +84,6 @@ packages/ppm/tests/manifest.bats:opm anfs-6g8un # tests: a harness or stack name
 packages/ppm/tests/names.bats:1password anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/ppm/tests/software.bats:ghostty anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/ppm/tests/upgrade.bats:ghostty anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-packages/psm/home/.local/bin/psm:pi anfs-6g8un # code or its comments
 packages/psm/tests/skills.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/psm/tests/skills.bats:claude-code anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/psm/tests/skills.bats:pi anfs-6g8un # tests: a harness or stack name as sample data or env isolation

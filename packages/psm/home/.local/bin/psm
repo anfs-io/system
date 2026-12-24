@@ -975,7 +975,7 @@ cmd_implode() {
   return $rc
 }
 
-# The skills CLI makes a skills/ directory in each agent's home (~/.agents/skills, ~/.pi/agent/
+# The skills CLI makes a skills/ directory in each agent's home (~/.agents/skills, ~/.acme/agent/
 # skills, ...) to link skills into. Once every skill is removed the ones it made are empty: remove
 # them and the parents that are empty too. rmdir only, so an agent's own files keep its dir.
 _implode_empty_skill_dirs() {
