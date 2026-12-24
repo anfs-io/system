@@ -1,5 +1,5 @@
-# agent.yml's schema: an agent's definition, a resource of the catalog kind agents/
-# (agents/<name>/agent.yml in a source; agm help agents). An agent is a role run on a harness:
+# agent.yml's schema: a role's definition, a resource of the catalog kind agents/
+# (agents/<name>/agent.yml in a source; agm help agents), which an agent assumes in a harness:
 # what it is told, which harness and model run it, what it gets (skills, MCP servers), what wakes
 # it, what it may do, how long it runs and what it may spend.
 #
@@ -11,7 +11,7 @@
 $schema: https://json-schema.org/draft/2020-12/schema
 $id: https://raw.githubusercontent.com/anfs-io/system/main/packages/agm/home/.local/share/agm/agent.schema.yml
 title: agent.yml
-description: "An agent's definition, a role run on a harness (agm help agents)."
+description: "A role's definition, which an agent assumes in a harness (agm help agents)."
 type: object
 additionalProperties: false
 required: [description, harness]

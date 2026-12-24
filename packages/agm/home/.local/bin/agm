@@ -4,7 +4,7 @@
 # runs dispatch starts (anfs-1msga).
 #
 # Two things, kept apart (the person, 2026-12-23):
-#   - an AGENT is a role run on a harness: a definition in a source, agents/<name>/agent.yml (the
+#   - a ROLE, which an agent assumes in a space: defined in a source, agents/<name>/agent.yml (the
 #     catalog kind agents/, `anfs catalog list agents`; its schema ~/.local/share/agm/
 #     agent.schema.yml), declared by a space in its space.yml's agents: (agm help agents)
 #   - a HARNESS is software a package installs (ppm) that says it is one: its package.yml's
@@ -495,7 +495,7 @@ source "$AGM_HOME_DIR/lib/agm/upgrade.sh"
 # shellcheck source=/dev/null
 source "$AGM_HOME_DIR/lib/agm/interaction.sh"
 
-cli_topic agents "An agent's definition, and how a space runs one"
+cli_topic agents "A role's definition, and how a space runs an agent in it"
 cli_topic harnesses "What makes a package a harness: meta.harness and its adapter"
 cli_topic hosts "Session hosts: where an interactive agent's session lives"
 cli_topic guard "The guard: what it covers, its cascade, skips, and the harnesses' part"
@@ -1548,9 +1548,10 @@ _agm_agent_json() {
 
 topic_agents() {
   cat <<'EOF'
-An agent is a role run on a harness. Its definition is a source's
-agents/<name>/agent.yml (the catalog kind agents/: anfs catalog list agents),
-checked against ~/.local/share/agm/agent.schema.yml:
+An agent is an AI model working in a harness, and in a space it assumes a
+role. A role's definition is a source's agents/<name>/agent.yml (the catalog
+kind agents/: anfs catalog list agents), checked against
+~/.local/share/agm/agent.schema.yml:
 
   description: The space's coordinator: handles what arrives on the bus
   role: coordinator          # the role it holds (its lease); default its name

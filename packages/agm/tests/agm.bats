@@ -72,7 +72,7 @@ agm() { run --separate-stderr "$HOME/.local/bin/agm" "$@" </dev/null; }
 jq_() { yq -p json -o json -I0 "$2" <<< "$1"; }
 jr() { yq -p json -r "$2" <<< "$1"; }
 
-# An agent definition <name> in ~/mine/agents with <agent.yml text> (\n-escaped), and instructions.md
+# A role's definition <name> in ~/mine/agents with <agent.yml text> (\n-escaped), and instructions.md
 def() {
   mkdir -p "$HOME/mine/agents/$1"
   printf '%b' "$2" > "$HOME/mine/agents/$1/agent.yml"

@@ -373,8 +373,8 @@ give, work nobody handled, a report, a note from another space. `agm message ls`
 
 ### agent
 
-An AI model working on your behalf in a harness: in a session with you, or by itself when an
-event starts it.
+An AI model working in a harness; in a space it assumes a role, such as the coordinator, which
+says what it is there for.
 
 - See: [Overview](../architecture/overview.md#agents)
 
