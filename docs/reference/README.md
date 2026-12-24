@@ -103,14 +103,14 @@ any package, README or not. The packages with a README:
 | [`bitwarden`](https://github.com/anfs-io/stack/blob/main/packages/bitwarden/README.md) | Bitwarden plumbing: the bw CLI, vsm's plugin, unlock and its session agent |
 | [`claude`](https://github.com/anfs-io/stack/blob/main/packages/claude/README.md) | Claude Code (mise) and anfs's coordinator hooks |
 | [`cloud-infrastructure-manager`](https://github.com/anfs-io/stack/blob/main/packages/cloud-infrastructure-manager/README.md) | A site's cloud, from its metal to its services, converged in layers (cim) |
-| [`firstmate`](https://github.com/anfs-io/stack/blob/main/packages/firstmate/README.md) | Firstmate, a coding agent that runs and supervises crewmates, on herdr |
+| [`firstmate`](https://github.com/anfs-io/stack/blob/main/packages/firstmate/README.md) | Firstmate, a harness that runs and supervises crewmates, on herdr |
 | [`fnox`](https://github.com/anfs-io/stack/blob/main/packages/fnox/README.md) | fnox, for secrets resolved per directory (1Password and others) |
 | [`gam`](https://github.com/anfs-io/stack/blob/main/packages/gam/README.md) | GAM7, for Google Workspace administration |
 | [`git`](https://github.com/anfs-io/stack/blob/main/packages/git/README.md) | git and gh, your git identity and GitHub account (git-account) |
 | [`go`](https://github.com/anfs-io/stack/blob/main/packages/go/README.md) | Go and gopls, for building anfsd |
 | [`herdr-app`](https://github.com/anfs-io/stack/blob/main/packages/herdr-app/README.md) | The Herdr desktop app on herdr-core: installed from its vendor script; it notifies of updates |
 | [`herdr-tui`](https://github.com/anfs-io/stack/blob/main/packages/herdr-tui/README.md) | herdr's TUI, the terminal workspace with its own server (optional, untried) |
-| [`herdr`](https://github.com/anfs-io/stack/blob/main/packages/herdr/README.md) | herdr-core (hc), terminals for coding agents that stay alive |
+| [`herdr`](https://github.com/anfs-io/stack/blob/main/packages/herdr/README.md) | herdr-core (hc), terminals for agents that stay alive |
 | [`nvim`](https://github.com/anfs-io/stack/blob/main/packages/nvim/README.md) | Neovim, with ripgrep, the tree-sitter CLI (builds parsers) and its plugin config |
 | [`obsidian`](https://github.com/anfs-io/stack/blob/main/packages/obsidian/README.md) | Obsidian vaults (ovm) and the nvim plugin |
 | [`oh-my-bash`](https://github.com/anfs-io/stack/blob/main/packages/oh-my-bash/README.md) | oh-my-bash, a theme, plugins and aliases, on anfs/bash |

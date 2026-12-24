@@ -12,7 +12,7 @@ tool's help or the code says one of these words, it means that channel and no ot
 | **The bus** | NATS JetStream, stream `ANFS`: the event log shared across processes and hosts | anfsd *publishes* events to the bus; a program *subscribes* | `anfs bus status` |
 | **The toolkit API** | JSON-RPC 2.0, described by an OpenRPC document | a client *calls a method* and gets a result or an error | `anfs rpc`; the SDK; the dashboard |
 | **Signals** | logs, metrics and traces, over OTLP | a service *emits signals* | the telemetry service, in Grafana |
-| **Hooks** | a script a program runs at a fixed point of its own lifecycle | a program *runs a hook* | pcm's bind and upgrade hooks; an agent harness's hooks |
+| **Hooks** | a script a program runs at a fixed point of its own lifecycle | a program *runs a hook* | pcm's bind and upgrade hooks; a harness's hooks |
 | **Notifications** | a word on your desktop that something happened: an OS notification on this host, or your own command's | a tool or anfsd *notifies the person*; a space's rule says which events *notify the person* | `anfs notify`; a space's `rules:` (`notify: person`); `anfs bus test-notify` |
 
 A few words follow from the table:
