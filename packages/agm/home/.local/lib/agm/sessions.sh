@@ -164,7 +164,7 @@ cmd_session_list() {
   done <<< "$AGM_SESS" | anfs_table
 }
 
-# agm session show [session|space]: a session's row and whether it holds its space's coordinator;
+# agm session show [session]: a session's row and whether it holds its space's coordinator;
 # a space's path, its coordinator (the lease: who holds it, and its session when agm started it).
 # 0 found (a space: its coordinator live), 1 not
 cmd_session_show() {
@@ -172,7 +172,7 @@ cmd_session_show() {
   spec="${spec%/}"
   # none: the space at .'s coordinator
   if [[ -z "$spec" ]]; then
-    _co_space "" "or give a session or a space: agm session show <session|space>"
+    _co_space "" "or give a session or a space: agm session show <session>"
     CO_SESSION_NAME=""
     if host=$(_agm_host 2>/dev/null && printf %s "$REPLY"); then
       _agm_sessions "$host" --label "org=${_CO_SPATH%%/*}"
@@ -205,7 +205,7 @@ cmd_session_show() {
   _co_show
 }
 
-# agm session attach <session|space>: join a live session at this terminal (the host's attach); a
+# agm session attach <session>: join a live session at this terminal (the host's attach); a
 # space's path joins its coordinator's session
 cmd_session_attach() {
   local host spec="${1%/}"

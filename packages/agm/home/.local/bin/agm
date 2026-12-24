@@ -232,7 +232,7 @@ status, and whether it holds its space's coordinator. A space's path: its
 coordinator's lease (lib/anfs/lease.sh): the holder (an actor), its status
 (listening, working: live; free, expired, dead: takeable), the session
 holding it when agm started that one, since and renewed; none given, the
-space at .'s. Exit 0 when found (a space: its coordinator is live), 1 not" --arg "[session|space]" --grant read \
+space at .'s. Exit 0 when found (a space: its coordinator is live), 1 not" --arg "[session]" --grant read \
   --example "agm session show anfs" --example "agm session show anfs/marketing/2 --json" \
   --detail "session:Session name space harness host coordinator status since model holder_session pid kind renewed claim ttl# work_ttl# listener space_id"
 cli_cmd "session attach" "Join a session at your terminal (a space: its coordinator's)
@@ -240,7 +240,7 @@ cli_cmd "session attach" "Join a session at your terminal (a space: its coordina
 Join a live session at this terminal, through the session host (herdr-core:
 C-\\ detaches): a friendly name (agm session ls), the host's, or a space's path,
 which joins the session holding its coordinator" \
-  --arg "session|space" --grant terminal \
+  --arg "session" --grant terminal \
   --example "agm session attach anfs" --example "agm session attach anfs/marketing/2"
 cli_cmd "session take" "Take the coordinator of the space here, for this session
 

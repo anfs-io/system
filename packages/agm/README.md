@@ -11,9 +11,9 @@ agm validate installed       # the drift, a row a harness, scope and part, the s
 agm mcp ls [spec] [--all]    # the spaces' MCP servers (agm.mcp): SERVER SPACE KIND; wsm mcp sync hands them out
 agm section [--questions]    # agm's block of a new space.yml (agm: coordinator, hooks, mcp), for wsm new
 agm session ls|new           # SESSION SPACE HARNESS HOST COORDINATOR STATUS AGE (--coordinator=yes); start one here
-agm session show [session|space]  # a session, or a space's coordinator: who holds its lease, since when
+agm session show [session]        # a session, or a space's coordinator: who holds its lease, since when
 agm session take|release     # the coordinator of the space here, for this session; release never ends it
-agm session attach <session|space>  # join one: anfs/marketing/2, or anfs/marketing (its coordinator's)
+agm session attach <session>        # join one: anfs/marketing/2, or anfs/marketing (its coordinator's)
 agm session send <to> <text> # a message to a session (a space: its coordinator): on the bus, in at its idle
 agm session read|wait|watch  # a session's screen; until it stops working; the lifecycle hooks from the host's events
 agm session stop <session>  # the host stops it, then every process still carrying its AGM_SESSION_NAME (a harness's own daemons, as opencode serve) is ended; so does watch at a session's exit
