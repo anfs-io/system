@@ -60,10 +60,14 @@ pinned (`sha256: {}`), `ppm install anfs/anfsd` needs `ANFSD_BIN`.
 - The service: `io.anfs.anfsd` (launchd) or `anfsd.service` (systemd user: after
   `anfs-nats.service`, `KillMode=process`), running `<anfsd> run`. Long-running agents (`agm up`, `ANFSD_AGENTS`, the
   `agents` row of `anfs bus status`) are retired (anfs-5biq8).
+- The packages' handlers on the bus (anfs-1e99h): a ppm callback (`anfsd_ppm_changed`, registered
+  by install, unregistered by remove) puts every installed package's `meta.schedule` into ppm's KV
+  bucket at each install and remove, `handler.<org>.<name>` = `{"package","schedule"}` (one no
+  longer declared deleted), as NATS's user ppm (anfs/nats's `kv.sh`). anfsd reads them there and
+  asks no tool; the bus away, a warning, and the next install or remove publishes them.
 - `~/.local/lib/anfsd/anfsd.sh` (one link): anfsd's library, the operations on its state that
-  work with anfsd down, which agm sources for its run, pause and message
-  commands (anfs-72pd1, anfs-iwpr3): `anfsd_pid`, `anfsd_reload` (SIGHUP), `anfsd_wake` (SIGUSR1), `anfsd_paused`,
-  `anfsd_pause`, `anfsd_resume`, `anfsd_runs` (TSV), `anfsd_run_find`, `anfsd_run_read
+  work with anfsd down, which agm sources for its run and message
+  commands (the pause is the bus's: `agm pause`, anfs-1e99h) (anfs-72pd1, anfs-iwpr3): `anfsd_pid`, `anfsd_reload` (SIGHUP), `anfsd_wake` (SIGUSR1), `anfsd_runs` (TSV), `anfsd_run_find`, `anfsd_run_read
   <id> record|event|prompt|log|verify|dismissed`, `anfsd_run_has`, `anfsd_run_pending`,
   `anfsd_run_cancel`, `anfsd_redispatch_request`; for `agm message` and `anfs bus status`'s inbox
   row, `anfsd_approvals` (TSV), `anfsd_approval_find`, `anfsd_approval_read <id>

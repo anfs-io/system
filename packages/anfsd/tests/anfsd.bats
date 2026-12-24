@@ -7,6 +7,7 @@
 # Run: bats packages/anfsd/tests </dev/null
 
 load ../../core/tests/not
+load ../../nats/tests/real
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
 unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
@@ -44,6 +45,8 @@ STUB
   # never this machine's linger or sudo (lib/anfs/service.sh turns linger on): linger off, both refuse
   printf '#!/bin/sh\ncase "$*" in *show-user*) echo no ;; *) echo "Access denied" >&2; exit 1 ;; esac\n' > "$T/bin/loginctl"
   printf '#!/bin/sh\necho "sudo: a password is required" >&2\nexit 1\n' > "$T/bin/sudo"
+  # ppm list --meta schedule --json: $STUB/schedule.json (none by default): never this machine's ppm
+  printf '#!/bin/sh\ncase "$*" in "list --meta schedule --json") cat "$STUB/schedule.json" 2>/dev/null || echo "[]" ;; *) exit 64 ;; esac\n' > "$T/bin/ppm"
   chmod +x "$T/bin/"*
   export PATH="$T/bin:$PATH"
   # the processes the cutover sees (lib/anfs/rpc.sh): none, so a test never ends a real one
@@ -61,8 +64,44 @@ pinned() {
 }
 
 hook() {
-  ANFS_LIB_DIR="$REPO/distro/lib/anfs" bash -c 'user_message() { printf "msg: %s\n" "$*"; }; ppm_fail() { printf "FAIL: %s\n" "$*"; }
-           source "$1/install.sh"; "$2"' _ "$PKG" "$1"
+  ANFS_LIB_DIR="$REPO/distro/lib/anfs" PPM_CURRENT_PACKAGE=anfs/anfsd bash -c 'user_message() { printf "msg: %s\n" "$*"; }; ppm_fail() { printf "FAIL: %s\n" "$*"; }
+           source "$1/install.sh"; "${@:2}"' _ "$PKG" "$@"
+}
+
+teardown() { nats_real_down; }
+
+@test "the packages' handlers on the bus (anfs-1e99h): install publishes each meta.schedule into ppm's bucket and registers its ppm callback; one no longer declared is deleted; remove unregisters" {
+  nats_real_up
+  printf 'ANFSD_BIN=%s\n' "$T/fx/anfsd" > "$HOME/.config/anfsd/anfsd.local.env"
+  cat > "$STUB/schedule.json" <<'JSON'
+[{"package":"anfs/cxm","status":"installed","value":"{\"name\":\"context\",\"every\":\"15m\",\"run\":[\"cxm\",\"gather\",\"--due\"]}"},
+ {"package":"anfs/rsm","status":"outdated","value":"[{\"every\":\"1h\",\"run\":[\"rsm\",\"run\"]}]"},
+ {"package":"anfs/gone","status":"available","value":"{\"every\":\"1h\",\"run\":[\"gone\"]}"},
+ {"package":"anfs/none","status":"installed","value":""}]
+JSON
+  ANFS_SERVICE_OS=linux run hook post_install
+  [[ "$output" != *FAIL* && "$output" != *"not published"* ]] || { echo "$output"; false; }
+  [ "$(nats_real_as reader kv get ppm handler.anfs.cxm --raw)" = '{"package":"anfs/cxm","schedule":{"name":"context","every":"15m","run":["cxm","gather","--due"]}}' ]
+  [ "$(nats_real_as reader kv get ppm handler.anfs.rsm --raw)" = '{"package":"anfs/rsm","schedule":[{"every":"1h","run":["rsm","run"]}]}' ]
+  run nats_real_as reader kv ls ppm
+  [ "$(sort <<< "$output" | tr '\n' ' ')" = "handler.anfs.cxm handler.anfs.rsm " ]
+  [[ "$(cat "$HOME/.local/state/anfs/callbacks/ppm.yml")" == *"anfs/anfsd: anfsd_ppm_changed"* ]]
+  # rsm removed: ppm's callback deletes its key
+  yq -i -p json -o json 'del(.[] | select(.package == "anfs/rsm"))' "$STUB/schedule.json"
+  run hook anfsd_ppm_changed package.removed anfs/rsm
+  [ "$status" -eq 0 ]
+  run nats_real_as reader kv ls ppm
+  [ "$output" = handler.anfs.cxm ]
+  ANFS_SERVICE_OS=linux hook post_remove
+  [[ "$(cat "$HOME/.local/state/anfs/callbacks/ppm.yml" 2>/dev/null)" != *anfsd_ppm_changed* ]]
+}
+
+@test "the handlers not published when the bus is away: a warning, the install goes on" {
+  printf 'ANFSD_BIN=%s\n' "$T/fx/anfsd" > "$HOME/.config/anfsd/anfsd.local.env"
+  printf '%s\n' '[{"package":"anfs/cxm","status":"installed","value":"{\"every\":\"15m\",\"run\":[\"cxm\"]}"}]' > "$STUB/schedule.json"
+  ANFS_SERVICE_OS=linux run hook post_install
+  [ "$status" -eq 0 ]
+  [[ "$output" != *FAIL* && "$output" == *"anfs/cxm's handlers not published to the bus: NATS is not set up here"* ]] || { echo "$output"; false; }
 }
 
 @test "the release: fetched by its pinned URL into DATA, linked; the agent runs it (macOS)" {
