@@ -68,7 +68,7 @@ both. Two of anfs's apply to every tool that writes into a source:
 | `iso` | `iso help` (anfs/iso; pmm and ventoy depend on it) | the ISO catalog and store that images and machines install from |
 | nats | [packages/nats](../../packages/nats/README.md) | NATS with JetStream: the bus |
 | `agm` | [packages/agm](../../packages/agm/README.md) | the agent manager: the agents a source defines, the harnesses that run them, what each gets (instructions, skills, MCP servers, hooks), a space's long-running agents, and the runs dispatch starts |
-| anfsd | [packages/anfsd](../../packages/anfsd/README.md) | the daemon: ships events, dispatches agents, `anfs bus`, `anfs inbox` |
+| anfsd | [packages/anfsd](../../packages/anfsd/README.md) | the service: ships events, dispatches agents, `anfs bus`, `anfs inbox` |
 | podman | [packages/podman](../../packages/podman/README.md) | podman and podman-compose, set up rootless |
 | pmm-network | `pmm help networks` | what a Linux host needs for pmm's networks (libvirt, dnsmasq) |
 | qemu, node, varlock | their `package.yml` | what pmm, psm and pcm run on |

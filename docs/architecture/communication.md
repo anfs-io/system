@@ -85,7 +85,7 @@ Each host that has the bus runs its own anfsd and its own stream. A host is alon
 another: then it is a *leaf* of that host, its *hub*, for the spaces the *join* names, and the
 events of those spaces reach both.
 
-- **anfsd** is the anfs daemon, one on each host. It moves events between the event log and the
+- **anfsd** is the anfs service, one on each host. It moves events between the event log and the
   bus, both ways (what a tool logs is published; what reached the bus some other way, from
   another host or a program publishing directly, is written into the event log), and wakes the
   agent a space's rules say an event is for.

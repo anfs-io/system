@@ -82,7 +82,7 @@ Software or dotfiles that ppm installs: files linked into place, and the steps t
 
 ### container
 
-A service that pcm runs for you in podman, described by a compose file.
+A program that pcm runs for you in podman, described by a compose file.
 
 - See: [Resources](resources.md)
 
@@ -238,6 +238,21 @@ The record of a space's events, or of this machine's, which anfsd shares on the 
 
 - See: [How the parts talk](../architecture/communication.md)
 
+### service
+
+A program that runs in the background on a host and is kept running, such as anfsd and nats:
+`anfs bus status` lists them. You do not run a service's commands; it works for the tools.
+
+- Avoid: daemon
+- See: [How the parts talk](../architecture/communication.md)
+
+### tool
+
+A command a package puts on your path, for you or an agent to run, such as ppm, wsm or agm. Each
+tool looks after its own kinds of thing; the others ask it through its commands.
+
+- See: [Resources](resources.md)
+
 ### the bus
 
 The event log shared across processes and hosts: anfsd publishes events to it, and a program
@@ -248,7 +263,7 @@ subscribes to the ones it wants.
 
 ### anfsd
 
-The anfs daemon, one on each host with the bus: it moves events between the event log and the
+The anfs service, one on each host with the bus: it moves events between the event log and the
 bus, and wakes the agent a space's rules say an event is for.
 
 - See: [How the parts talk](../architecture/communication.md#several-hosts-one-bus)
@@ -325,7 +340,7 @@ it ended.
 
 ### signals
 
-The logs, metrics and traces a service emits, which you see in Grafana.
+The logs, metrics and traces a program emits, which you see in Grafana.
 
 - Avoid: publish signals, log signals
 - See: [How the parts talk](../architecture/communication.md)

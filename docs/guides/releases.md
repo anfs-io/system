@@ -1,7 +1,7 @@
 # Release a set of repos together
 
-Say your work ships from more than one repository: a spec, a daemon, the toolkit that pins the
-daemon. You want to release them together, as one version. That means every part gets tagged in
+Say your work ships from more than one repository: a spec, a service, the toolkit that pins the
+service. You want to release them together, as one version. That means every part gets tagged in
 order, what one part releases gets pinned by the next, and the release notes are checked
 against what was actually done. **vrm**, the release manager, does this from a resource you
 write once. If a release stops partway, it says exactly where, and running it again picks up
@@ -37,7 +37,7 @@ The resource goes in one of your sources, at `releases/<name>/release.yml`:
 version: 0.1.0
 parts:
   - {name: spec, repo: you/spec}
-  - {name: daemon, repo: you/daemon, releases_to: {sums: "{web}/releases/download/{tag}/SHA256SUMS"}}
+  - {name: service, repo: you/service, releases_to: {sums: "{web}/releases/download/{tag}/SHA256SUMS"}}
   - {name: main, repo: you/main, pins: [packages/yourd/pins.yml]}
 notes: {report: release-notes, publish: docs/releases/}
 gate: {waits: blocking}
