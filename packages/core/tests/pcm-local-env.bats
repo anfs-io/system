@@ -113,11 +113,11 @@ setup() {
   echo 'X=1' > "$PCM_CONTAINERS_HOME/ghost/local.env"
   define "$T/src/a/containers" plain
   load_sources
-  run cmd_validate a/plain
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"ghost: warning: local.env for a container no source defines"* ]]
-  [[ "$output" == *"empty: warning: "*"has neither compose.yml nor local.env"* ]]
-  [[ "$output" != *"app: warning"* ]]
+  run pcm_validate container a/plain
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"ghost"$'\t'"local.dir"$'\t'"warn"$'\t'"local.env for a container no source defines"* ]]
+  [[ "$output" == *"empty"$'\t'"local.dir"$'\t'"warn"$'\t'*"has neither compose.yml nor local.env"* ]]
+  [[ "$output" != *"app"$'\t'"local.dir"* ]]
 }
 
 # A Cloudflare that knows one zone, one tunnel (T1) and its CNAME already: a curl on PATH

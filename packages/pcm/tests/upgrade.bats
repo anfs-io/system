@@ -117,21 +117,21 @@ podman() {
 # --- requires: in validate ----------------------------------------------------------------------
 
 @test "validate: requires: is a known key; a range that does not parse and an unknown service are errors" {
-  run --separate-stderr cli_run validate app </dev/null
+  run pcm_validate container app </dev/null
   [ "$status" -eq 0 ]
   printf 'version: 0.1.0\nrequires: {db: "17 to 18", nosuch: "1-"}\n' > "$T/src/a/containers/app/container.yml"
-  run --separate-stderr cli_run validate app </dev/null
+  run pcm_validate container app </dev/null
   [ "$status" -eq 1 ]
-  [[ "$stderr" == *"requires: db: '17 to 18' is not a range"* ]]
-  [[ "$stderr" == *"requires: nosuch: no such service"* ]]
+  [[ "$output" == *"requires"$'\t'"fail"$'\t'*"requires: db: '17 to 18' is not a range"* ]]
+  [[ "$output" == *"requires: nosuch: no such service"* ]]
 }
 
 @test "validate: requires: a service that is not in x-pcm.depends_on is a warning" {
   define "$T/src/a/containers" lone
   printf 'version: 0.1.0\nrequires: {db: "17-18"}\n' > "$T/src/a/containers/lone/container.yml"
-  run --separate-stderr cli_run validate lone </dev/null
+  run pcm_validate container lone </dev/null
   [ "$status" -eq 0 ]
-  [[ "$stderr" == *"requires: db is not in x-pcm.depends_on"* ]]
+  [[ "$output" == *"requires"$'\t'"warn"$'\t'*"requires: db is not in x-pcm.depends_on"* ]]
 }
 
 # --- outdated -----------------------------------------------------------------------------------

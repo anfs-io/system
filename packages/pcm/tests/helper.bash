@@ -54,6 +54,27 @@ pcm_setup() {
   PRE=() PROVISIONED=() NAMED="" ORDER=() CLOSURE=() VALIDATE_ERRORS=0
 }
 
+# A rule's rows (validate.sh's check_* functions say what they find with anfs_finding): run
+# <check> <svc...>, then the rows not ok on stderr, as up shows them. Usage: run v_rows check_x a/b
+v_rows() {
+  _pcm_v_lib
+  _ANFS_V_ROWS=() _ANFS_V_N=() VALIDATE_ERRORS=0
+  "$@"
+  _pcm_v_said "validate container"
+  [[ $VALIDATE_ERRORS -eq 0 ]]
+}
+
+# pcm validate <subject> as the command line runs it (the validate group's: core's validate.sh):
+# every row, tab-separated (no terminal). Usage: run pcm_validate container [svc...]
+pcm_validate() {
+  local subject="$1"
+  shift
+  CLI_COMMAND="validate $subject"
+  [[ -n "${CLI_TABLE[$CLI_COMMAND]:-}" ]] || _cli_table_declare "$CLI_COMMAND" "$_CLI_VALIDATE_TABLE"
+  case "$subject" in installed|config) ;; *) subject="kind:$subject" ;; esac
+  _cli_validate "$subject" "$@"
+}
+
 # No container engine in tests: nothing runs, no image is pulled, no pod/network/volume exists
 podman() {
   case "$1" in

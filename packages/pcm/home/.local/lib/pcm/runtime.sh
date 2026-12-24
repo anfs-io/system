@@ -134,7 +134,7 @@ compose_flags() {
   if [[ -n "$(compose_override_specs "$service")" ]]; then
     load_env "$service" 2>/dev/null || true
     while IFS= read -r ov; do
-      [[ -f "$ov" ]] || { anfs_warn "$name: x-pcm.overrides: no $(basename "$ov") beside its compose.yml (pcm validate $name)"; return 1; }
+      [[ -f "$ov" ]] || { anfs_warn "$name: x-pcm.overrides: no $(basename "$ov") beside its compose.yml (pcm validate container $name)"; return 1; }
       FLAGS+=(-f "$ov")
     done < <(compose_overrides "$service")
   fi

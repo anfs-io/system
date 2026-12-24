@@ -9,7 +9,7 @@ cli_topic dependencies "x-pcm.depends_on, and the bind hooks that feed a service
 cli_topic ingress "x-pcm.ingress: a hostname route through the proxy"
 cli_topic one-offs "pcm run: a one-off container of a service"
 cli_topic configuration ".env.schema, varlock, local.env and fnox"
-cli_topic validation "What pcm validate (and so pcm up) checks"
+cli_topic validation "What pcm validate container and installed (and so pcm up) check"
 
 topic_services() {
   cat <<'EOF'
@@ -66,7 +66,7 @@ digits, _ and -), or its top-level name:. It runs as compose project
 <project>, as `podman compose` there would, so either may start or stop it.
 Its compose services are <project>/<service>; in the directory and below a
 plain name is the file's service first, then the catalog's. With none
-named, up, down and validate act on the project; list and ps show only its
+named, up, down and validate container act on the project; list and ps show only its
 services (-a: everything).
 
 Its volumes are its own: named volumes as Compose makes them
@@ -91,7 +91,7 @@ A service's container.yml beside its compose.yml says what it is:
   depends: [nats, anfsd]                    # packages it needs on the host
   plugins: ui.plugin                        # packages' code it takes (meta: path)
 
-Every key but version is optional; an unknown one is a validate error.
+Every key but version is optional; an unknown one is a validate fail.
 depends: names packages as a package's depends: does (bare: every layer;
 source/name: that one), in its own source or a lower one. pcm up, install and
 run have ppm install them first (ppm install --if-missing --by
@@ -234,8 +234,12 @@ EOF
 
 topic_validation() {
   cat <<'EOF'
-errors    env that doesn't pass the service's .env.schema (or no schema when
-          compose.yml uses variables)
+pcm validate container [svc|DIR...]: the definition alone (static: no
+varlock, .env or podman), a row each: THING RULE STATUS DETAIL. A DIR is
+a checkout's container (/, ., ~). Rules:
+
+fail      no .env.schema when compose.yml uses variables, or a schema line
+          that is not NAME=value
           volumes that aren't bind mounts under ${PCM_VOLUMES_HOME}/<service>/
           (read-only :ro mounts from the service directory are allowed);
           unknown or cyclic x-pcm.depends_on; an unknown x-pcm.provides
@@ -243,10 +247,15 @@ errors    env that doesn't pass the service's .env.schema (or no schema when
           or with no single proxy (or one without a labels hook)
           an x-pcm.overrides file that is missing, not beside compose.yml,
           or holds more than services: of compose.yml's (no image, build)
-warnings  image-declared VOLUMEs with nothing mounted there (pulled images
-          only); host ports also published by another pcm service; an
-          ingress host also routed to another service; a top-level name:
-          other than the service name
+warn      a variable compose.yml uses with no default that .env.schema
+          does not declare; host ports also published by another pcm
+          service; an ingress host also routed to another service; a
+          top-level name: other than the service name
+
+pcm validate installed [svc...]: what this host has for it, the same rows:
+its env passes .env.schema (varlock loads .env); its allowed mounts exist;
+its pulled images' VOLUMEs are mounted (warn); its edges' providers pass
+their check. up and run check both first, and refuse on a fail.
 
 Other host paths must be listed in the service's compose.yml, and must exist:
 

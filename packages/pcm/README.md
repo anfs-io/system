@@ -43,7 +43,7 @@ A setting that changes what compose runs, not only a value, picks a compose file
 resource's own: `x-pcm.overrides: [grafana-socket.${GRAFANA_SOCKET}.yml]`. Each name is
 expanded with the service's env and merged after `compose.yml` (before pcm's generated override)
 by every `up`, `run` and `down`. It holds `services:` alone, of `compose.yml`'s services, without
-`image` or `build`; validate checks its mounts, ports and privileges as `compose.yml`'s. Compose
+`image` or `build`; validate container checks its mounts, ports and privileges as `compose.yml`'s. Compose
 merges by adding and cannot take a key away, so what only one value has (a published port) goes
 in that value's file. `pcm help configuration`.
 
@@ -106,9 +106,19 @@ when the resource has no such hook.
 ## Validate
 
 ```sh
-pcm validate            # every service pcm resolves
-pcm validate anfs/n8n  # one resource, from one source
+pcm validate                                  # every container pcm resolves (validate container)
+pcm validate container anfs/n8n               # one resource, from one source
+pcm validate container ./containers/n8n       # a checkout's, by its directory
+pcm validate installed n8n                    # what this host has for it: .env through varlock
 ```
+
+The validate group's rows (THING RULE STATUS DETAIL; `--json`, `--strict`, exit 1 on a fail).
+`validate container` is static: compose.yml, `x-pcm`, container.yml, `.env.schema`'s shape, and
+the host ports and hosts it shares with others from the schema's plain defaults and `local.env`
+(a value only up knows, a function's or one pcm sets, is left to up). `validate installed` is
+this host's: the `.env` load through varlock, the allowed mounts, the pulled images' VOLUMEs, the
+edges' providers' checks. `pcm up`, `install`, `build` and `run` run the container rules in-process
+first (up and run the installed ones too) and refuse on a fail, naming the command as next:.
 
 ## What a range changed
 

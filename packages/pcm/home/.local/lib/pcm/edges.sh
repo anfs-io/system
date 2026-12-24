@@ -136,13 +136,26 @@ edges_apply() {
   return $rc
 }
 
+# Installed: each edge provider a service's hosts use has what it needs here (its check, which
+# may read its credentials: fnox)
+check_edges_host() {
+  local svc="$1" host domain provider out
+  has_ingress "$svc" || return 0
+  while IFS='|' read -r host domain provider; do
+    [[ -n "$host" && -n "$provider" ]] && edge_bin "$provider" >/dev/null || continue
+    out=$(edge_run "$provider" check 2>&1) || v_error "$svc" "edge $provider for $host: ${out:-check failed}"
+  done < <(service_edge_hosts "$svc")
+  return 0
+}
+
 edges_add()    { edges_apply "$1" add; }
 edges_remove() { edges_apply "$1" remove; }
 
-# Every edges.yml provider must exist and have what it needs (check); hosts with a public name
-# but no edge are only routed locally, which is worth a warning
+# Every edges.yml provider must exist (its check, with its credentials, is this host's:
+# check_edges_host); hosts with a public name but no edge are only routed locally, which is worth
+# a warning
 check_edges() {
-  local svc="$1" host domain provider out h e
+  local svc="$1" host domain provider h e
   local -a list=()
   has_ingress "$svc" || return 0
   while IFS='|' read -r host domain provider; do
@@ -151,8 +164,6 @@ check_edges() {
       v_error "$svc" "edges.yml: $domain has no provider"
     elif ! edge_bin "$provider" >/dev/null; then
       v_error "$svc" "edges.yml: $domain uses unknown edge provider '$provider'"
-    elif ! out=$(edge_run "$provider" check 2>&1); then
-      v_error "$svc" "edge $provider for $host: ${out:-check failed}"
     fi
   done < <(service_edge_hosts "$svc")
 

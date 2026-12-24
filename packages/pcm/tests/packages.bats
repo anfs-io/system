@@ -34,13 +34,19 @@ validate() {
   run validate_services "$@"
 }
 
+# What this host has for it (pcm validate installed's rules, up's preflight): the allowed mounts
+validate_host() {
+  load_sources
+  run validate_host_services "$@"
+}
+
 # --- validate -----------------------------------------------------------------
 
 @test "validate: depends: in the service's own source or a lower one, bare or source/name" {
   manifest b "depends: [nats, b/anfsd]"
   validate b/ui
   [ "$status" -eq 0 ]
-  [[ "$output" != *"error"* ]]
+  [[ "$output" != *"fail"* ]]
 }
 
 @test "validate: depends: an unknown package, one only a higher source has, a missing source, not a list" {
@@ -129,7 +135,7 @@ services:
   grep -qxF "ppm install -y --if-missing --by container:b/ui nats" "$PPM_CALLS"
 }
 
-@test "validate: a missing allowed mount of a service with depends: says up installs them" {
+@test "validate installed: a missing allowed mount of a service with depends: says up installs them" {
   OSTYPE=linux-gnu   # macOS does not check allowed mounts on the host (they are in the VM)
   manifest b "depends: [nats]"
   define "$T/src/b/containers" ui "x-pcm:
@@ -141,18 +147,22 @@ services:
     volumes:
       - $T/nope/reader:/r:ro"
   # nats not installed yet (an upgrade from before core/ui's depends:): a warning, valid
-  validate b/ui
+  validate_host b/ui
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [[ "$output" == *"does not exist yet: it depends on nats, not installed (pcm up ui installs them first)"* ]]
 
   # nats installed and still no file: an error
   PPM_JSON='[{"package":"b/nats","by":["container:b/ui"]}]'
-  validate b/ui
+  validate_host b/ui
   [ "$status" -ne 0 ]
-  [[ "$output" == *"does not exist, though nats (what it depends on) are installed: ppm install -r nats"* ]]
+  [[ "$output" == *"does not exist, though nats (what it depends on) are installed"* ]]
+  [[ "$output" == *"next: ppm install -r nats"* ]]
+  # the definition alone is valid: whether the file is there is this host's
+  validate b/ui
+  [ "$status" -eq 0 ]
 }
 
-@test "validate: a missing allowed mount of a service with no depends: is an error" {
+@test "validate installed: a missing allowed mount of a service with no depends: is an error" {
   OSTYPE=linux-gnu
   define "$T/src/b/containers" ui "x-pcm:
   allow_mounts:
@@ -162,12 +172,12 @@ services:
     image: docker.io/library/alpine:3
     volumes:
       - $T/nope/reader:/r:ro"
-  validate b/ui
+  validate_host b/ui
   [ "$status" -ne 0 ]
   [[ "$output" == *"allowed mount '$T/nope/reader' ($T/nope/reader) does not exist"* ]]
 }
 
-@test "validate: a missing allowed mount under the service's own volumes is up's to make, not an error" {
+@test "validate installed: a missing allowed mount under the service's own volumes is up's to make, not an error" {
   OSTYPE=linux-gnu
   define "$T/src/b/containers" ui "x-pcm:
   allow_mounts:
@@ -178,7 +188,7 @@ services:
     volumes:
       - \${PCM_VOLUMES_HOME}/ui/dashboards:/d:ro"
   [ ! -e "$PCM_VOLUMES_HOME/ui/dashboards" ]
-  validate b/ui
+  validate_host b/ui
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [[ "$output" != *"does not exist"* ]]
 }

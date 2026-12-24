@@ -75,7 +75,7 @@ memory: 256m'
   define "$T/src/a/containers" bare
   validate a/bare
   [ "$status" -eq 0 ]
-  [[ "$output" == *"a/bare: warning: no container.yml"* ]]
+  [[ "$output" == *"a/bare"*"container.yml"*"warn"*"no container.yml"* ]]
 }
 
 @test "an unknown key, a missing version, a bad memory and a non-map are errors" {

@@ -170,16 +170,18 @@ volumes:
   data: {}'
   cd "$P"
   load_sources
-  run cli_run validate </dev/null
+  run pcm_validate container </dev/null
   echo "$output"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"pcm: valid: @/myapp"* ]]
+  # a project's rows are of its file
+  [[ "$output" == *"$PCM_PROJECT_FILE"$'\t'"volumes"$'\t'"ok"* ]]
+  [[ "$output" != *$'\t'"fail"$'\t'* ]]
   [[ "$output" != *"container.yml"* ]]
   project "$P" 'services:
   web:
     image: docker.io/library/nginx:alpine
     volumes: ["/data"]'
-  run cli_run validate </dev/null
+  run pcm_validate container </dev/null
   [ "$status" -eq 1 ]
   [[ "$output" == *"anonymous volume; name it (a top-level volumes: entry, made as <project>_<name>)"* ]]
 }
@@ -196,7 +198,7 @@ volumes:
       E: ${A:-${B}/y}'
   cd "$P"
   load_sources
-  run cli_run validate </dev/null
+  run pcm_validate container </dev/null
   [ "$status" -eq 1 ]
   [[ "$output" == *"compose.yml line 7: '- \${DATA:-\${HOME}/x}:/data' has a variable in another's default, which podman-compose cannot read"* ]]
   [[ "$output" == *"compose.yml line 9: 'E: \${A:-\${B}/y}'"* ]]
@@ -271,7 +273,7 @@ x-pcm:
   [ "$(yq '.services.nginx.image' compose.yml)" = docker.io/library/nginx:alpine ]
   load_sources
   [ "$PCM_PROJECT" = fresh ]
-  run cli_run validate </dev/null
+  run pcm_validate container </dev/null
   [ "$status" -eq 0 ]
   run cli_run init </dev/null
   [ "$status" -eq 73 ]

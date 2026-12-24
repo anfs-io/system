@@ -1,5 +1,6 @@
 #!/usr/bin/env bats
-# Validation rules that need neither podman nor varlock: resources here use no variables.
+# Validation rules that need neither podman nor varlock (pcm validate container is static; a stub
+# where a test of validate installed says so).
 # Run: bats packages/pcm/tests/
 
 load helper
@@ -177,4 +178,95 @@ x-pcm:
   project_containers() { echo web_app_1; }
   run check_ports_free a/web
   [ "$status" -eq 0 ]
+}
+
+# --- pcm validate container and installed (the validate group's rows) -----------------------------
+
+@test "validate container: a row a rule, ok ones too; a fail exits 1" {
+  define "$T/src/a/containers" plain
+  define "$T/src/a/containers" bad 'services:
+  app:
+    image: docker.io/library/alpine:3
+    volumes: [named:/data]'
+  load_sources
+  run pcm_validate container a/plain
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"a/plain"$'\t'"volumes"$'\t'"ok"$'\t'* ]]
+  [[ "$output" == *"a/plain"$'\t'"x-pcm.depends_on"$'\t'"ok"$'\t'* ]]
+  run pcm_validate container a/bad
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"a/bad"$'\t'"volumes"$'\t'"fail"$'\t'"services.app.volumes /data: named volume 'named'"* ]]
+}
+
+@test "validate container: static: .env.schema's plain defaults, no varlock; a function's value is up's to check" {
+  define "$T/src/a/containers" web 'services:
+  app:
+    image: docker.io/library/alpine:${TAG}
+    ports: ["${PORT}:80"]
+    volumes:
+      - ${DATA}:/data
+      - ${PICKED}:/picked'
+  printf 'TAG=3\nPORT=8080\nDATA=${PCM_VOLUMES_HOME}/web/data\nPICKED=exec('"'"'./where'"'"')\n' > "$T/src/a/containers/web/.env.schema"
+  define "$T/src/a/containers" other 'services:
+  app:
+    image: docker.io/library/alpine:3
+    ports: ["8080:80"]'
+  varlock() { echo "varlock ran" >&2; return 1; }
+  load_sources
+  run pcm_validate container a/web
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" != *"varlock ran"* ]]
+  [[ "$output" == *"a/web"$'\t'"volumes"$'\t'"ok"* ]]
+  [[ "$output" == *"a/web"$'\t'"ports"$'\t'"warn"$'\t'"host port 8080 is also published by a/other"* ]]
+}
+
+@test "validate container: .env.schema's shape, and a variable it does not declare" {
+  define "$T/src/a/containers" web 'services:
+  app:
+    image: docker.io/library/alpine:${TAG}
+    environment:
+      A: ${UNDECLARED}
+      B: ${WITH:-default}'
+  printf '# @defaultRequired=false\nTAG=3\nnot a line\n' > "$T/src/a/containers/web/.env.schema"
+  load_sources
+  run pcm_validate container a/web
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"env.schema"$'\t'"fail"$'\t'".env.schema line 3: 'not a line' is not NAME=value"* ]]
+  [[ "$output" == *"env.schema"$'\t'"warn"$'\t'"compose.yml uses \${UNDECLARED} with no default"* ]]
+  [[ "$output" != *"WITH"* ]]
+}
+
+@test "validate container: a checkout's container by its directory; its dependencies resolve beside it" {
+  mkdir -p "$T/co/containers"
+  define "$T/co/containers" db
+  define "$T/co/containers" app 'services:
+  app:
+    image: docker.io/library/alpine:3
+x-pcm:
+  depends_on: [db]'
+  load_sources
+  run pcm_validate container "$T/co/containers/app"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"$T/co/containers/app"$'\t'"x-pcm.depends_on"$'\t'"ok"* ]]
+  run pcm_validate container "$T/co/containers/nope"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"is no container"* ]]
+}
+
+@test "validate installed: the env through varlock; nothing named is what this host has data for" {
+  define "$T/src/a/containers" web 'services:
+  app:
+    image: docker.io/library/alpine:${TAG}'
+  echo 'TAG=' > "$T/src/a/containers/web/.env.schema"
+  load_sources
+  run pcm_validate installed
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"pcm"$'\t'"installed"$'\t'"skip"* ]]
+  varlock() { [[ "$1" == load && "${2:-}" == --format ]] && return 1; echo "TAG is required" >&2; return 1; }
+  run pcm_validate installed a/web
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"a/web"$'\t'"env"$'\t'"fail"$'\t'"env does not pass .env.schema"* ]]
+  mkdir -p "$PCM_VOLUMES_HOME/web"
+  run pcm_validate installed
+  [[ "$output" == *"a/web"$'\t'"env"$'\t'"fail"* ]]
 }

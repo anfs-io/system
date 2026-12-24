@@ -72,7 +72,7 @@ services:
   [ "$status" -ne 0 ]
   [[ "$output" == *"unknown privilege 'root'"* ]]
   [[ "$output" == *"x-pcm.privileges.cap_add: give the reason"* ]]
-  [[ "$output" == *"warning: x-pcm.privileges.privileged is declared but no service uses it"* ]]
+  [[ "$output" == *"warn"*"x-pcm.privileges.privileged is declared but no service uses it"* ]]
 }
 
 @test "mounts: an unknown set, a relative target or an unknown service is an error" {

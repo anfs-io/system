@@ -537,7 +537,7 @@ plugins: ui.plugin                          # packages' code it takes: their met
 requires: {postgres: "17-18"}               # the shared services' versions it supports (pcm upgrade)
 ```
 
-- Every key but `version` is optional; an unknown key is a `pcm validate` error. Nothing anfs
+- Every key but `version` is optional; an unknown key is a `pcm validate container` fail. Nothing anfs
   needs goes into `compose.yml`: it stays plain compose (`x-pcm` aside). A service without a
   `container.yml` is still valid (version `-`), with a warning. Leave a field out rather than
   guess it.
@@ -547,7 +547,7 @@ requires: {postgres: "17-18"}               # the shared services' versions it s
   has or only a higher one has, `lib/pcm/packages.sh`). Every route that starts it (`pcm up`,
   `install`, `run`, and so `stm install` of a stack) has ppm install them first: `ppm install -y
   --if-missing --by container:<id> <missing>`, once per service of the closure that declares any,
-  before validate (so a file a package makes, anfs/nats's reader password, is there to mount); a validate that runs without them (`pcm validate`, an upgrade's) takes an allowed mount that is missing while a package of `depends:` is not installed yet as a warning, an error once they all are (anfs-khyn's run 4); one
+  before validate (so a file a package makes, anfs/nats's reader password, is there to mount); a validate that runs without them (`pcm validate installed`, an upgrade's) takes an allowed mount that is missing while a package of `depends:` is not installed yet as a warning, an error once they all are (anfs-khyn's run 4); one
   `ppm list --json` first, and no ppm run when each is installed and already claimed by it. A
   failed install starts nothing. `pcm remove` lets go (`ppm remove -y --by container:<id>`: each
   package goes once nobody else asks for it; its summary lists them), `pcm implode` lets go of
@@ -663,7 +663,7 @@ requires: {postgres: "17-18"}               # the shared services' versions it s
   (`x-pcm.ingress`) are host settings and resolve as the command line does.
   Beside a local resource's `compose.yml` it is the same file. Precedence: the environment >
   `local.env` > the resource's `.env.schema` defaults (`export_env_overrides` exports it before
-  varlock runs). `pcm show` prints `Settings: <file>` when it exists; `pcm validate` warns about a
+  varlock runs). `pcm show` prints `Settings: <file>` when it exists; `pcm validate container` warns about a
   `local.env` for a name no source defines and a directory with neither file. A command that
   writes a container's setting for the person writes `local.env`: `pcm upgrade`'s pin (below).
 - **What pcm records for a container** is `$PCM_STATE_HOME/containers/<name>/state.env`
@@ -693,6 +693,17 @@ requires: {postgres: "17-18"}               # the shared services' versions it s
   reaches them. `remove` deletes what Compose's `down --rmi local` deletes (`built_images`: a
   `build:` service with no `image:`, or podman-compose's rule, an `image:` without a `/`), also
   when the service is already down, and says it keeps an image `image:` names.
+- **pcm's validate group** (`lib/pcm/validate.sh`, anfs-g2buy): `pcm validate container
+  [svc|DIR...]` (`cli_validate_container`, the default) is static, a row a rule (`_pcm_v`: no
+  finding is an ok row): no varlock, `.env` or podman; a variable's value is the environment's,
+  `local.env`'s or `.env.schema`'s plain default (`schema_env`, under `_pcm_static`), and one
+  only up knows (a function's, `PCM_*` that pcm sets) is left alone (`env_unknown`). A DIR is a
+  checkout's container: the directory beside it is an origin above the others for the run
+  (`pcm_v_dirs`), so `--staged` and `--at` work. `pcm validate installed [svc...]`
+  (`cli_validate_installed`; none named: those with data here) is the `.env` load through
+  varlock, the allowed mounts, the pulled images' VOLUMEs and the edges' checks. up, install,
+  build and run call `validate_services` (and up, run `validate_host_services`) in-process: the
+  rows not ok on stderr, refused on a fail, next: `pcm validate container|installed <names>`.
 - **validate refuses a variable in another's default** (`${A:-${B}/x}`, `check_nested_vars`):
   Compose's, but podman-compose leaves it half-expanded (a volume is then "not defined in top
   level"); the error names the line. `$$` and comment lines are not read.

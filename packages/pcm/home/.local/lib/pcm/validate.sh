@@ -1,28 +1,89 @@
 #!/usr/bin/env bash
-# pcm library: validation against pcm conventions; the validate command
-# Sourced by ~/.local/bin/pcm; defines functions only.
+# pcm library: a container against pcm's conventions, in the validate group's rows (core's
+# lib/anfs/validate.sh, anfs-g2buy). Sourced by ~/.local/bin/pcm; defines functions only.
+#
+#   pcm validate container [svc|DIR...]   cli_validate_container: static, the definition alone
+#                                         (compose.yml, x-pcm, container.yml, .env.schema's shape,
+#                                         the host ports and hosts it shares with others, from the
+#                                         schema's plain defaults): no varlock, no .env, no podman
+#   pcm validate installed [svc...]       cli_validate_installed: what this host has for it (its
+#                                         .env through varlock, the allowed mounts, the pulled
+#                                         images' VOLUMEs, the edges' providers' checks)
+#
+# up (install), build and run call the same in-process first (validate_services, then
+# validate_host_services for up and run): the rows not ok on stderr, refused on a fail, naming
+# `pcm validate container <name>` (or installed) as next:. A DIR is a checkout's container (a path:
+# /, ., ~): the directory beside it is an origin above the others for the run, so its x-pcm.depends_on
+# resolve there first; the thing is the directory. --staged and --at (the group's) give such paths.
 
 # Cache service $1's env as resolved by varlock (KEY=value lines); fails if the
 # env doesn't pass its .env.schema. Call from the main shell: $(...) loses the cache.
+# Static (_pcm_static, validate_services): no varlock; the schema's plain defaults instead
 load_env() {
   local var="RESOLVED_ENV_${1//[^A-Za-z0-9_]/_}" out
+  if [[ -n "${_pcm_static:-}" ]]; then schema_env "$1"; return 0; fi
   [[ -z "${!var+x}" ]] || return 0
   out=$(in_service_dir "$1" varlock load --format env 2>/dev/null) || return 1
   printf -v "$var" '%s' "$out"
 }
 
+# Service $1's .env.schema's defaults and its local.env, NAME=value lines, cached as load_env caches (a value naming
+# another, ${X}, is expanded as it is read: env_value); a value that is a function's (exec(),
+# fallback(), ref()) is varlock's to resolve, so left out, its name in SCHEMA_FN_<svc> (env_unknown).
+# Reads neither .env nor state.env (pcm's secrets)
+schema_env() {
+  local var="SCHEMA_ENV_${1//[^A-Za-z0-9_]/_}" fn="SCHEMA_FN_${1//[^A-Za-z0-9_]/_}" f all
+  [[ -z "${!var+x}" ]] || return 0
+  f="$(svc_dir "$1")/.env.schema"
+  all=$( [[ ! -f "$f" ]] || sed -nE 's/^[[:space:]]*(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$/\2=\3/p' "$f" |
+    sed -E 's/[[:space:]]+#.*$//' )
+  # the person's settings for it here (local.env, over the schema's: export_env_overrides' order;
+  # never state.env, pcm's secrets)
+  f=$(pcm_local_env "$1")
+  [[ ! -f "$f" ]] || all+=$'\n'"$(anfs_conf_read "$f" | tr '\t' '=')"
+  printf -v "$var" '%s' "$(grep -vE '^[^=]*=.*[(]' <<< "$all")"
+  # a function's value is unknown here, unless local.env sets the name (the last line wins)
+  printf -v "$fn" '%s' " $(awk -F= '{ last[$1] = $0 } END { for (k in last) if (last[k] ~ /^[^=]*=.*[(]/) print k }' <<< "$all" | paste -sd ' ' -) "
+}
+
+# Static (_pcm_static): true when <string> names a variable only up knows the value of: one
+# pcm sets (PCM_*, not in the environment: PCM_PODMAN_SOCKET, a binding's) or one .env.schema
+# gives by a function (exec(), fallback()). A rule leaves such a value alone: up checks it
+# Usage: env_unknown <svc> <string>
+env_unknown() {
+  [[ -n "${_pcm_static:-}" ]] || return 1
+  local s="$2" name var="SCHEMA_FN_${1//[^A-Za-z0-9_]/_}"
+  local re='\$\{([A-Za-z_][A-Za-z0-9_]*)'
+  [[ -n "${!var+x}" ]] || schema_env "$1"
+  while [[ "$s" =~ $re ]]; do
+    name="${BASH_REMATCH[1]}" s="${s#*"${BASH_REMATCH[0]}"}"
+    [[ -z "${!name+x}" ]] || continue
+    [[ "$name" != PCM_* && "${!var-}" != *" $name "* ]] || return 0
+  done
+  return 1
+}
+
 # Value of variable $2 for service $1: the environment first, then the env
-# load_env resolved (.env over .env.schema defaults)
+# load_env resolved (.env over .env.schema defaults); static, local.env's, else the schema's default
 env_value() {
-  local name="$2" var="RESOLVED_ENV_${1//[^A-Za-z0-9_]/_}" line
+  local name="$2" var="RESOLVED_ENV_${1//[^A-Za-z0-9_]/_}" line static=false
   if [[ -n "${!name+x}" ]]; then
     echo "${!name}"
     return 0
+  fi
+  if [[ -z "${!var+x}" && -n "${_pcm_static:-}" ]]; then
+    static=true var="SCHEMA_ENV_${1//[^A-Za-z0-9_]/_}"
+    [[ -n "${!var+x}" ]] || schema_env "$1"
   fi
   line=$(grep -E "^${name}=" <<< "${!var-}" | tail -n1) || true
   line="${line#*=}"
   line="${line%\"}"; line="${line#\"}"
   line="${line%\'}"; line="${line#\'}"
+  # a default naming another (${PCM_VOLUMES_HOME}/x): as varlock expands it, a few levels deep
+  if $static && [[ "$line" == *'${'* ]] && (( ${_pcm_v_depth:-0} < 4 )); then
+    _pcm_v_depth=$(( ${_pcm_v_depth:-0} + 1 )) expand_vars "$1" "$line"
+    return 0
+  fi
   echo "$line"
 }
 
@@ -85,32 +146,119 @@ service_ports() {
   return 0
 }
 
+# --- the rows (core's anfs_finding) -------------------------------------------------------------
+
+# The rule being checked (_pcm_v), its file, and the rows it has given
+_pcm_v_rule="" _pcm_v_file="" _pcm_v_n=0
+# A checkout's container's id -> its directory, the thing its rows are of (pcm_v_dirs)
+declare -gA _pcm_v_dir=()
+# Other services' host ports and ingress hosts, read once a run (check_ports, check_ingress)
+declare -gA _pcm_v_ports=() _pcm_v_hosts=()
+
+# core's validate.sh, for anfs_finding outside the group's commands (up, build, run, a test)
+_pcm_v_lib() {
+  declare -F anfs_finding >/dev/null || source "$ANFS_LIB_DIR/validate.sh"
+}
+
+# What a row about service $1 is of: a checkout's directory, a project's file, else its id
+pcm_v_thing() {
+  if [[ -n "${_pcm_v_dir[$1]:-}" ]]; then echo "${_pcm_v_dir[$1]}"
+  elif is_project "$1"; then echo "$PCM_PROJECT_FILE"
+  else echo "$1"
+  fi
+}
+
+# A fail (v_error) or warn (v_warn) row of the rule being checked, about service $1
 v_error() {
-  anfs_warn "$1: error: $2"
-  VALIDATE_ERRORS=$((VALIDATE_ERRORS + 1))
+  _pcm_v_lib
+  anfs_finding "$(pcm_v_thing "$1")" "${_pcm_v_rule:-container}" fail "$2" ${_pcm_v_file:+file="$_pcm_v_file"} ${3:+fix="$3"}
+  VALIDATE_ERRORS=$((VALIDATE_ERRORS + 1)) _pcm_v_n=$((_pcm_v_n + 1))
 }
 
 v_warn() {
-  anfs_warn "$1: warning: $2"
+  _pcm_v_lib
+  anfs_finding "$(pcm_v_thing "$1")" "${_pcm_v_rule:-container}" warn "$2" ${_pcm_v_file:+file="$_pcm_v_file"} ${3:+fix="$3"}
+  _pcm_v_n=$((_pcm_v_n + 1))
 }
 
-# The service's env must resolve and pass its .env.schema
-check_env() {
-  local svc="$1"
-  if [[ ! -f "$(svc_dir "$svc")/.env.schema" ]]; then
-    # A project's variables are Compose's (its .env, the environment)
+# One rule on service <svc>: <fn> says what it finds (v_error, v_warn); nothing said is an ok row
+# Usage: _pcm_v <rule> <file> <ok detail> <fn> <svc>
+_pcm_v() {
+  local n=$_pcm_v_n
+  _pcm_v_rule="$1" _pcm_v_file="$2"
+  "$4" "$5" || true
+  (( _pcm_v_n > n )) || anfs_finding "$(pcm_v_thing "$5")" "$1" ok "$3" ${2:+file="$2"}
+  _pcm_v_rule="" _pcm_v_file=""
+}
+
+# The rows not ok so far, aligned on stderr with the counts (up's, build's, run's, a test's); none
+# when every one is ok. Usage: _pcm_v_said <what, for the counts>
+_pcm_v_said() {
+  (( ${_ANFS_V_N[fail]:-0} + ${_ANFS_V_N[warn]:-0} )) || return 0
+  local cmd="${CLI_COMMAND:-}" all="${CLI_OPT[all]:-false}" strict="${CLI_OPT[strict]:-false}"
+  CLI_OPT[all]=false CLI_OPT[strict]=false CLI_COMMAND="$1"
+  [[ -n "${CLI_TABLE[$CLI_COMMAND]:-}" ]] || _cli_table_declare "$CLI_COMMAND" "$_CLI_VALIDATE_TABLE"
+  ANFS_TABLE=aligned anfs_validate_end "pcm $1" >&2 || true
+  CLI_OPT[all]="$all" CLI_OPT[strict]="$strict" CLI_COMMAND="$cmd"
+}
+
+# --- the rules ------------------------------------------------------------------------------------
+
+# Static: the rule's file (_pcm_v's) is there and parses as a YAML map (yq's first error line when
+# it does not), of service $1
+check_parses() {
+  local f="$_pcm_v_file" err
+  [[ -f "$f" ]] || { v_error "$1" "${f##*/}: not there"; return 0; }
+  if ! err=$(yq -e 'tag == "!!map"' "$f" 2>&1 >/dev/null); then
+    v_error "$1" "${f##*/} does not parse as a YAML map${err:+: ${err%%$'\n'*}}"
+  fi
+  return 0
+}
+
+# Static: an .env.schema when compose.yml uses variables (a project's are Compose's: its .env, the
+# environment); each of its lines a comment or NAME=value; a variable compose.yml uses with no
+# default that it does not declare (but pcm's own, PCM_*, and the environment's, HOME) a warning
+check_env_schema() {
+  local svc="$1" schema file n line name
+  local -A declared=() said=()
+  schema="$(svc_dir "$svc")/.env.schema"
+  if [[ ! -f "$schema" ]]; then
     if ! is_project "$svc" && grep -q '\${' "$(compose_file "$svc")"; then
       v_error "$svc" "compose.yml uses variables but there is no .env.schema"
     fi
     return 0
   fi
+  n=0
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    n=$((n + 1))
+    line="${line#"${line%%[![:space:]]*}"}"
+    [[ -n "$line" && "$line" != "#"* ]] || continue
+    line="${line#export }"
+    if [[ "$line" =~ ^([A-Za-z_][A-Za-z0-9_]*)= ]]; then declared[${BASH_REMATCH[1]}]=1
+    else v_error "$svc" ".env.schema line $n: '$line' is not NAME=value (or a # comment)"
+    fi
+  done < "$schema"
+  while IFS= read -r file; do
+    while IFS= read -r name; do
+      [[ -n "$name" && "$name" != PCM_* && -z "${!name+x}" && -z "${declared[$name]:-}" && -z "${said[$name]:-}" ]] || continue
+      said[$name]=1
+      v_warn "$svc" "$(basename "$file") uses \${$name} with no default, and .env.schema does not declare it"
+    done < <(sed 's/\$\$//g; s/^[[:space:]]*#.*//' "$file" | grep -oE '\$\{[A-Za-z_][A-Za-z0-9_]*\}' | sed 's/^..//; s/.$//' | sort -u)
+  done < <(compose_files "$svc")
+  return 0
+}
+
+# Installed: the service's env resolves through varlock and passes its .env.schema
+check_env() {
+  local svc="$1"
+  [[ -f "$(svc_dir "$svc")/.env.schema" ]] || return 0
   if ! command -v varlock >/dev/null 2>&1; then
-    v_error "$svc" "varlock is not installed; it resolves .env.schema"
+    v_error "$svc" "varlock is not installed; it resolves .env.schema" "ppm install varlock"
     return 0
   fi
   if ! load_env "$svc"; then
     in_service_dir "$svc" varlock load >&2 || true
-    v_error "$svc" "env does not pass .env.schema (details above)"
+    v_error "$svc" "env does not pass .env.schema (details above: varlock load)"
   fi
   return 0
 }
@@ -141,6 +289,8 @@ check_overrides() {
   services=" $(yq eval '.services // {} | keys | .[]' "$base" | paste -sd ' ' -) "
   while IFS= read -r spec; do
     [[ -n "$spec" ]] || continue
+    # a name only up knows (a function's default picks the file): up checks it
+    ! env_unknown "$svc" "$spec" || continue
     name=$(expand_vars "$svc" "$spec")
     if [[ ! "$name" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]*$ || "$name" == "$(basename "$base")" ]]; then
       v_error "$svc" "x-pcm.overrides: '$spec' ($name) must name a compose file beside compose.yml"
@@ -193,6 +343,8 @@ check_volumes() {
       anonymous) v_error "$svc" "$where: anonymous volume; bind mount it from \${PCM_VOLUMES_HOME}/$name/"; continue ;;
     esac
 
+    # a path only up knows (a socket pcm finds, a function's default): up checks it
+    ! env_unknown "$svc" "$src" || continue
     path=$(expand_vars "$svc" "$src")
     case "$path" in
       "~"*) path="$HOME${path:1}" ;;
@@ -204,31 +356,8 @@ check_volumes() {
       continue
     fi
 
+    # x-pcm.allow_mounts: whether it is there is this host's (check_allowed_mounts)
     if in_list "$path" ${allowed[@]+"${allowed[@]}"}; then
-      # On macOS sources live in the podman machine VM, so they can't be checked from here
-      # One under the service's own volumes is pcm's to make: up creates it (ensure_mount_dirs)
-      # after validate, so missing on a first run is not an error (telemetry's default
-      # GRAFANA_DASHBOARDS_DIR, an allowed mount so a project's directory can replace it)
-      if [[ "$OSTYPE" != darwin* && ! -e "$path" ]] && ! under "$path" "$vols"; then
-        if [[ "$path" == */podman.sock ]]; then
-          v_error "$svc" "$where: podman API socket $path not found; enable it with: systemctl --user enable --now podman.socket"
-        else
-          # A file a package it depends on makes (anfs/ui's anfs/nats reader): up installs them
-          # before it validates, so while one is not installed yet it is a warning, not an error
-          # (an upgrade, a validate of everything); with them all installed it is an error
-          local pdeps pending
-          pdeps=$(manifest_depends "$svc" | paste -sd ' ' -)
-          pending=""
-          [[ -z "$pdeps" ]] || pending=$(pkg_deps_not_installed "$svc" | paste -sd ' ' -)
-          if [[ -n "$pending" ]]; then
-            v_warn "$svc" "$where: allowed mount '$src' ($path) does not exist yet: it depends on $pending, not installed (pcm up $(svc_name "$svc") installs them first)"
-          elif [[ -n "$pdeps" ]]; then
-            v_error "$svc" "$where: allowed mount '$src' ($path) does not exist, though $pdeps (what it depends on) are installed: ppm install -r $pdeps"
-          else
-            v_error "$svc" "$where: allowed mount '$src' ($path) does not exist"
-          fi
-        fi
-      fi
       continue
     fi
 
@@ -250,6 +379,53 @@ check_volumes() {
   while IFS= read -r line; do
     [[ -n "$line" ]] && v_error "$svc" "declares named volume '$line' under top-level volumes:"
   done < <(yq eval '.volumes // {} | keys | .[]' "$(compose_file "$svc")")
+  return 0
+}
+
+# Installed: each x-pcm.allow_mounts path a service mounts is there. On macOS sources live in the
+# podman machine VM, so they can't be checked from here. One under the service's own volumes is
+# pcm's to make: up creates it (ensure_mount_dirs) after validate, so missing on a first run is not
+# an error (telemetry's default GRAFANA_DASHBOARDS_DIR, an allowed mount so a project's directory
+# can replace it)
+check_allowed_mounts() {
+  local svc="$1" key type src target ro path where line vols
+  local -a allowed=()
+  [[ "$OSTYPE" != darwin* ]] || return 0
+  is_project "$svc" && return 0
+  vols="$PCM_VOLUMES_HOME/$(svc_name "$svc")"
+  while IFS= read -r line; do
+    [[ -n "$line" ]] && allowed+=("$(expand_vars "$svc" "$line")")
+  done < <(yq eval '.["x-pcm"].allow_mounts // [] | .[]' "$(compose_file "$svc")")
+  (( ${#allowed[@]} )) || return 0
+  while IFS='|' read -r key type src target ro; do
+    [[ "$type" != tmpfs && "$type" != invalid && "$type" != anonymous ]] || continue
+    where="services.$key.volumes $target"
+    path=$(expand_vars "$svc" "$src")
+    case "$path" in
+      "~"*) path="$HOME${path:1}" ;;
+      .*)   path="$(svc_dir "$svc")/$path" ;;
+    esac
+    in_list "$path" "${allowed[@]}" || continue
+    [[ ! -e "$path" ]] && ! under "$path" "$vols" || continue
+    if [[ "$path" == */podman.sock ]]; then
+      v_error "$svc" "$where: podman API socket $path not found; enable it with: systemctl --user enable --now podman.socket"
+    else
+      # A file a package it depends on makes (anfs/ui's anfs/nats reader): up installs them
+      # before it validates, so while one is not installed yet it is a warning, not an error
+      # (an upgrade, a validate of everything); with them all installed it is an error
+      local pdeps pending
+      pdeps=$(manifest_depends "$svc" | paste -sd ' ' -)
+      pending=""
+      [[ -z "$pdeps" ]] || pending=$(pkg_deps_not_installed "$svc" | paste -sd ' ' -)
+      if [[ -n "$pending" ]]; then
+        v_warn "$svc" "$where: allowed mount '$src' ($path) does not exist yet: it depends on $pending, not installed (pcm up $(svc_name "$svc") installs them first)"
+      elif [[ -n "$pdeps" ]]; then
+        v_error "$svc" "$where: allowed mount '$src' ($path) does not exist, though $pdeps (what it depends on) are installed" "ppm install -r $pdeps"
+      else
+        v_error "$svc" "$where: allowed mount '$src' ($path) does not exist"
+      fi
+    fi
+  done < <(service_mounts "$svc")
   return 0
 }
 
@@ -345,12 +521,13 @@ check_ports() {
 
   while IFS= read -r other; do
     [[ -n "$other" && "$(svc_name "$other")" != "$(svc_name "$svc")" ]] || continue
-    load_env "$other" || true
-    while IFS= read -r port; do
-      if [[ " ${mine[*]} " == *" $port "* ]]; then
-        v_warn "$svc" "host port $port is also published by $other"
-      fi
-    done < <(service_ports "$other")
+    if [[ -z "${_pcm_v_ports[$other]+x}" ]]; then
+      load_env "$other" || true
+      _pcm_v_ports[$other]=" $(service_ports "$other" | paste -sd ' ' -) "
+    fi
+    for port in "${mine[@]}"; do
+      [[ "${_pcm_v_ports[$other]}" != *" $port "* ]] || v_warn "$svc" "host port $port is also published by $other"
+    done
   done < <(effective_ids)
   return 0
 }
@@ -485,25 +662,78 @@ check_mount_sets() {
   return 0
 }
 
-# Validate services; fails if there were errors (warnings don't fail)
+# --- what the commands run -----------------------------------------------------------------------
+
+# A container's static rules (the definition alone: _pcm_static), a row each
+_pcm_v_container() {
+  local svc="$1" compose manifest _pcm_static=1
+  compose=$(compose_file "$svc") manifest=$(manifest_file "$svc")
+  # each file parses first: the rules below read them with yq, and say nothing of one that does not
+  local n0=$VALIDATE_ERRORS
+  _pcm_v compose.yml "$compose" "parses as a YAML map" check_parses "$svc"
+  [[ ! -f "$manifest" ]] || _pcm_v container.yml "$manifest" "parses as a YAML map" check_parses "$svc"
+  (( VALIDATE_ERRORS == n0 )) || return 0
+  load_env "$svc"
+  _pcm_v container.yml "$manifest" "a map of known keys, with a version" check_manifest "$svc"
+  _pcm_v depends "$manifest" "depends: names packages it may depend on" check_package_deps "$svc"
+  _pcm_v plugins "$manifest" "its plugins are there" check_plugins "$svc"
+  _pcm_v requires "$manifest" "requires: ranges of services it depends on" check_requires "$svc"
+  _pcm_v name "$compose" "no top-level name: of another" check_project_name "$svc"
+  _pcm_v env.schema "$(svc_dir "$svc")/.env.schema" "declares what compose.yml uses" check_env_schema "$svc"
+  _pcm_v variables "$compose" "no variable in another's default" check_nested_vars "$svc"
+  _pcm_v x-pcm.overrides "$compose" "each a file beside compose.yml, services: alone" check_overrides "$svc"
+  _pcm_v volumes "$compose" "bind mounts under its volumes, or read-only from its directory" check_volumes "$svc"
+  _pcm_v x-pcm.privileges "$compose" "each elevated key declared, with its reason" check_privileges "$svc"
+  _pcm_v x-pcm.mounts "$compose" "known sets, absolute targets" check_mount_sets "$svc"
+  _pcm_v x-pcm.depends_on "$compose" "services it reaches, once each, no cycle" check_deps "$svc"
+  _pcm_v hooks "$(svc_dir "$svc")" "no hook under an old name" check_old_hooks "$svc"
+  _pcm_v x-pcm.ingress "$compose" "a known role, a route the proxy can take, hosts its own" check_ingress "$svc"
+  _pcm_v ports "$compose" "host ports no other publishes" check_ports "$svc"
+}
+
+# What this host has for a container (installed's, up's preflight), a row each
+_pcm_v_host() {
+  local svc="$1" compose
+  compose=$(compose_file "$svc")
+  _pcm_v env "$(svc_dir "$svc")/.env.schema" "its env passes .env.schema (varlock)" check_env "$svc"
+  _pcm_v mounts "$compose" "its allowed mounts are there" check_allowed_mounts "$svc"
+  _pcm_v image.volumes "$compose" "its images' VOLUMEs are mounted" check_image_volumes "$svc"
+  _pcm_v edges "$compose" "its edges' providers have what they need" check_edges_host "$svc"
+}
+
+# The names a next: line gives for services: those that have a fail row, else all of them (a
+# project's, @/<project>, as it is). Usage: _pcm_v_names <svc>...
+_pcm_v_names() {
+  local svc row out=""
+  for svc in "$@"; do
+    for row in ${_ANFS_V_ROWS[@]+"${_ANFS_V_ROWS[@]}"}; do
+      [[ "$row" == "fail$ANFS_US$(pcm_v_thing "$svc")$ANFS_US"* ]] || continue
+      out+="${out:+ }$svc"
+      break
+    done
+  done
+  echo "${out:-$*}"
+}
+
+# up's, build's and run's (and the tests'): the static rules on services, in this process, the rows
+# not ok on stderr; 1 on a fail (a warning does not stop them)
 validate_services() {
   local svc
-  VALIDATE_ERRORS=0
-  for svc in "$@"; do
-    check_env "$svc"
-    check_manifest "$svc"
-    check_project_name "$svc"
-    check_nested_vars "$svc"
-    check_overrides "$svc"
-    check_volumes "$svc"
-    check_privileges "$svc"
-    check_mount_sets "$svc"
-    check_image_volumes "$svc"
-    check_deps "$svc"
-    check_old_hooks "$svc"
-    check_ingress "$svc"
-    check_ports "$svc"
-  done
+  _pcm_v_lib
+  _ANFS_V_ROWS=() _ANFS_V_N=() VALIDATE_ERRORS=0
+  for svc in "$@"; do _pcm_v_container "$svc"; done
+  _pcm_v_said "validate container"
+  [[ $VALIDATE_ERRORS -eq 0 ]]
+}
+
+# up's and run's preflight after validate_services: what this host has for them, the same way
+validate_host_services() {
+  local svc
+  _pcm_v_lib
+  _ANFS_V_ROWS=() _ANFS_V_N=() VALIDATE_ERRORS=0
+  export_podman_socket "$@"
+  for svc in "$@"; do _pcm_v_host "$svc"; done
+  _pcm_v_said "validate installed"
   [[ $VALIDATE_ERRORS -eq 0 ]]
 }
 
@@ -523,30 +753,76 @@ check_local_dirs() {
   return 0
 }
 
-cmd_validate() {
-  local -a services=()
+# A checkout's containers, by their directories (a path: /, ., ~), as an origin each directory
+# beside them is, above every other, so a name and its dependencies resolve there first: their
+# ids into REPLY_IDS, each one's directory in _pcm_v_dir. 1, saying so, for a path that is no
+# container. Usage: pcm_v_dirs <dir>...
+pcm_v_dirs() {
+  local d abs kdir i=0 origin found
+  REPLY_IDS=()
+  for d in "$@"; do
+    abs=$(cd "$d" 2>/dev/null && pwd -P) && [[ -f "$abs/compose.yml" ]] ||
+      anfs_fail_next 1 "pcm validate container" "$d is no container (a directory with a compose.yml)"
+    kdir="${abs%/*}" origin=""
+    for (( i = 0; i < ${#ANFS_SRC_NAMES[@]}; i++ )); do
+      [[ "${ANFS_SRC_NAMES[$i]}" != .dir* || "${ANFS_SRC_KDIRS[$i]}" != "$kdir" ]] || { origin="${ANFS_SRC_NAMES[$i]}"; break; }
+    done
+    if [[ -z "$origin" ]]; then
+      origin=".dir${#ANFS_SRC_NAMES[@]}"
+      ANFS_SRC_NAMES=("$origin" "${ANFS_SRC_NAMES[@]}") ANFS_SRC_SOURCES=("$origin" "${ANFS_SRC_SOURCES[@]}")
+      ANFS_SRC_MOUNTS=("" "${ANFS_SRC_MOUNTS[@]}") ANFS_SRC_DIRS=("" "${ANFS_SRC_DIRS[@]}")
+      ANFS_SRC_KDIRS=("$kdir" "${ANFS_SRC_KDIRS[@]}") ANFS_SRC_RESOLVE=(auto "${ANFS_SRC_RESOLVE[@]}")
+    fi
+    found="$origin/${abs##*/}"
+    _pcm_v_dir[$found]="$abs"
+    REPLY_IDS+=("$found")
+  done
+}
+
+# `pcm validate container [svc|DIR...]` (the validate group's, the default): those named, or every
+# one pcm resolves, and the local directories that are no resource; in a project, none named is
+# the project
+cli_validate_container() {
   local svc id
-  check_local_dirs
-  # In a project, none named is the project
+  local -a services=() dirs=()
   [[ $# -gt 0 || -z "$PCM_PROJECT" ]] || set -- "$PCM_FILE_SOURCE/$PCM_PROJECT"
+  # the local directories that are no resource, a warning each (not at --staged, --at: a tree's)
+  [[ -n "$ANFS_VALIDATE_TREE" ]] || { _pcm_v_rule=local.dir; check_local_dirs; _pcm_v_rule=""; }
   if [[ $# -eq 0 ]]; then
     while IFS= read -r svc; do
       [[ -n "$svc" ]] && services+=("$svc")
     done < <(effective_ids)
   else
     for svc in "$@"; do
-      id=$(svc_find "$svc") || return 1
+      case "$svc" in /*|.|./*|..|../*|"~"*) dirs+=("${svc/#\~/$HOME}") ;; esac
+    done
+    (( ${#dirs[@]} == 0 )) || pcm_v_dirs "${dirs[@]}"
+    for svc in "$@"; do
+      case "$svc" in
+        /*|.|./*|..|../*|"~"*) id="${REPLY_IDS[0]}"; REPLY_IDS=("${REPLY_IDS[@]:1}") ;;
+        *) id=$(svc_find "$svc") || return 1 ;;
+      esac
       services+=("$id")
     done
   fi
+  for svc in ${services[@]+"${services[@]}"}; do _pcm_v_container "$svc"; done
+  return 0
+}
 
-  # nothing to check is not a failure, as with pmm validate
-  [[ ${#services[@]} -gt 0 ]] || { anfs_info "No services to validate"; anfs_next "anfs source list"; return 0; }
-
-  export_podman_socket "${services[@]}"
-  if ! validate_services "${services[@]}"; then
-    anfs_warn "validation failed with $VALIDATE_ERRORS error(s)"
-    return 1
+# `pcm validate installed [svc...]`: what this host has for each one named, or for every one it has
+# data for (${PCM_VOLUMES_HOME}/<name>: what up made): its env through varlock, its allowed mounts,
+# its pulled images' VOLUMEs, its edges' providers
+cli_validate_installed() {
+  local svc
+  local -a services=()
+  if [[ $# -eq 0 ]]; then
+    while IFS= read -r svc; do
+      [[ -n "$svc" && -d "$PCM_VOLUMES_HOME/$(svc_name "$svc")" ]] && services+=("$svc")
+    done < <(effective_ids)
+  else
+    for svc in "$@"; do services+=("$(svc_find "$svc")") || return 1; done
   fi
-  echo "pcm: valid: ${services[*]}"
+  export_podman_socket ${services[@]+"${services[@]}"}
+  for svc in ${services[@]+"${services[@]}"}; do _pcm_v_host "$svc"; done
+  return 0
 }

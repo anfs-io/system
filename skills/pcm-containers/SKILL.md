@@ -1,6 +1,6 @@
 ---
 name: pcm-containers
-description: Create or edit pcm (Personal Container Manager) container resources — the compose.yml, .env.schema, optional bind and upgrade hooks and README in an anfs source (a repo's containers/<name>/, or ~/.config/pcm/containers/<name>/). Use when the user wants to add a new container/service to pcm, wire one service to another (x-pcm.depends_on, e.g. "give it a postgres database"), write or fix an .env.schema, or make `pcm validate` pass.
+description: Create or edit pcm (Personal Container Manager) container resources — the compose.yml, .env.schema, optional bind and upgrade hooks and README in an anfs source (a repo's containers/<name>/, or ~/.config/pcm/containers/<name>/). Use when the user wants to add a new container/service to pcm, wire one service to another (x-pcm.depends_on, e.g. "give it a postgres database"), write or fix an .env.schema, or make `pcm validate container` pass.
 ---
 
 # pcm container resources
@@ -42,7 +42,7 @@ This is why pcm exists: one of each infrastructure service per machine, not one 
   major it supports, with the page: in its README under `## Shared services` (`postgres: 17-18,
   docs.gitlab.com/install/requirements`), and "unstated" where the docs say nothing; and the
   same range in its container.yml, `requires: {postgres: "17-18", valkey: "7-"}` (`"15-"`: no
-  upper bound stated; leave a service out where the docs say nothing). `pcm validate` checks
+  upper bound stated; leave a service out where the docs say nothing). `pcm validate container` checks
   it; `pcm upgrade` refuses a shared service's new tag that a dependent's range excludes.
   Whether a shared service is behind its upstream, and the upgrade with its data migration, are
   `pcm outdated` / `pcm upgrade -n <service>` and `pcm upgrade <service>`'s, never done by hand
@@ -143,7 +143,7 @@ services:
       retries: 5
 ```
 
-### Volume rules (`pcm validate` errors)
+### Volume rules (`pcm validate container` fails)
 
 - Bind mounts must be under `${PCM_VOLUMES_HOME}/<name>/`. pcm creates missing directories there on `up`.
 - Read-only mounts (`:ro`) may come from the resource directory (`./file`).
@@ -160,7 +160,7 @@ Also:
 - **Non-root images:** add `:U` so rootless podman chowns the host directory
   (`.../uploads:/code/uploads:U`).
 
-### Privileges (`pcm validate` errors)
+### Privileges (`pcm validate container` fails)
 
 A container gets podman's default isolation. Anything beyond it must be declared, with the reason,
 under `x-pcm.privileges`, or `validate` (and so `up`) refuses it:
@@ -407,12 +407,15 @@ before varlock resolves.
    inside its image; anything not shared is under `## Not shared` in its README, with the
    reason and the person's agreement.
 2. `cd <name> && varlock load --path .` to check the schema on its own.
-3. `pcm validate <name>`. Fix every error. Treat warnings (image VOLUMEs, host-port clashes with
-   other resources) as bugs unless there's a reason.
+3. `pcm validate container <name>` (or `pcm validate container ./containers/<name>` in a
+   checkout): the definition alone, a row a rule. Fix every fail. Treat warnings (host-port
+   clashes with other resources, a variable the schema does not declare) as bugs unless there's a
+   reason. Then `pcm validate installed <name>`: its `.env` through varlock, its allowed mounts,
+   its pulled images' VOLUMEs.
 4. `pcm list` shows it (and whether it shadows or is shadowed; `FROM` says which source), then
    `pcm up <name>`. Commit it in its source repo.
 5. Check it: `pcm ps <name>` (its running containers and their health), `pcm logs <name> --tail
    50`, then `pcm down <name>`.
 
-Only report the resource as working after `pcm validate` passes and `pcm up` starts it
+Only report the resource as working after `pcm validate container` passes and `pcm up` starts it
 healthy. If you couldn't run them, say so.

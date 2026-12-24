@@ -65,12 +65,14 @@ compose_command() {
   if [[ "$subcmd" == "build" ]]; then
     pcm_podman_ready || return 1
     if ! validate_services "${services[@]}"; then
-      anfs_warn "not building ${services[*]}: validation failed with $VALIDATE_ERRORS error(s)"
+      anfs_warn "not building ${services[*]}: it does not validate"
+      anfs_next --err "pcm validate container $(_pcm_v_names "${services[@]}")"
       return 1
     fi
   fi
 
-  # up: validate the services and everything they depend on before touching podman
+  # up: validate the services and everything they depend on before touching podman (pcm validate
+  # container's rules, then installed's: validate.sh)
   if [[ "$subcmd" == "up" ]]; then
     pcm_podman_ready || return 1
     CLOSURE=()
@@ -82,7 +84,14 @@ compose_command() {
     # reader file) is what validate then finds and the service mounts
     ensure_packages "${CLOSURE[@]}" || return 1
     if ! validate_services "${CLOSURE[@]}"; then
-      anfs_warn "not starting ${services[*]}: validation failed with $VALIDATE_ERRORS error(s)"
+      anfs_warn "not starting ${services[*]}: it does not validate"
+      anfs_next --err "pcm validate container $(_pcm_v_names "${CLOSURE[@]}")"
+      return 1
+    fi
+    # what this host has for them: the env through varlock, the allowed mounts, the edges
+    if ! validate_host_services "${CLOSURE[@]}"; then
+      anfs_warn "not starting ${services[*]}: this host is not ready for it"
+      anfs_next --err "pcm validate installed $(_pcm_v_names "${CLOSURE[@]}")"
       return 1
     fi
     # Room for what starts: memory: (container.yml), against the host or the podman machine

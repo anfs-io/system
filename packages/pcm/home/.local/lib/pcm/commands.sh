@@ -26,9 +26,10 @@ cli_cmd path "Print the resource directory" --arg "service" --example "pcm path 
 cli_cmd cd "Change to a container resource (requires the pcm shell function)" --arg "[service]"
 cli_cmd install "Validate and start services
 
-Validate and start services; <org>/ is every service that
-organisation defines (\`anfs source install\` uses this). -n prints
-up's plan for them and changes nothing; a whole source/ asks after it" \
+Validate (pcm validate container) and start services; <org>/ is every
+service that organisation defines (\`anfs source install\` uses this).
+-n prints up's plan for them and changes nothing; a whole source/ asks
+after it" \
   --opt "-n --dry-run: Print up's plan for them (ppm's for their packages too); change nothing" \
   --opt "-y --yes: Do not ask before installing a whole source/" --arg "service-spec..." \
   --example "pcm install postgres" --example "pcm install anfs/  # every service anfs defines (asks)" --changes
@@ -192,10 +193,20 @@ backup and the old pin. Refused while a dependent runs. -n prints the plan
   --example "pcm upgrade -n postgres  # what would happen" \
   --example "pcm upgrade postgres" \
   --example "pcm upgrade postgres --from ~/.local/share/pcm/volumes/postgres/pgdata-17.old --from-tag 17-alpine" --changes
-cli_cmd validate "Check resources (all if none given); up runs it first
+# validate container's help (the validate group's, cli_standard; the rules are validate.sh's)
+CLI_VALIDATE_HELP[container]="Containers against pcm's rules: the definition alone; up runs it first
 
-Check resources against pcm conventions (all if none given; in a
-project, the project); \`up\` runs it before starting anything" --arg "[service...]" --grant read --result messages
+Each container named (a name, <org>/<name>, or a checkout's by its
+directory: /, ., ~), or every one pcm resolves (in a project, the
+project): compose.yml and x-pcm (volumes, privileges, mounts, overrides,
+depends_on, ingress), container.yml, .env.schema's shape, the host ports
+and hosts it shares with others (from the schema's plain defaults).
+Static: no varlock, .env or podman (pcm validate installed has those).
+up, install, build and run run it first and refuse on a fail."
+CLI_VALIDATE_ARG[container]="[container...]"
+CLI_VALIDATE_EXAMPLES[container]="pcm validate  # every container pcm resolves
+pcm validate container anfs/n8n
+pcm validate container ./containers/postgres --json  # a checkout's container"
 cli_cmd init "Write a starter compose.yml here: one service, pcm's keys commented
 
 Write a starter compose.yml here (or -f FILE before the command): one

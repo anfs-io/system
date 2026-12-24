@@ -283,7 +283,7 @@ cmd_outdated() {
     for svc in "$@"; do ids+=("$(svc_find "$svc")"); done
   fi
   for id in ${ids[@]+"${ids[@]}"}; do
-    load_env "$id" || { anfs_warn "$id: its environment does not load (pcm validate $(svc_name "$id"))"; continue; }
+    load_env "$id" || { anfs_warn "$id: its environment does not load (pcm validate installed $(svc_name "$id"))"; continue; }
     while IFS='|' read -r var repo; do
       [[ -n "$var" ]] || continue
       upgrade_plan "$id" "$var" "$repo"
@@ -384,7 +384,7 @@ cmd_upgrade() {
   fi
   [[ -z "$to" ]] || tag_parse "$to" || cli_usage_err "--to: '$to' is not a version tag (19-alpine)"
 
-  load_env "$id" || anfs_fail_next 1 "pcm validate $name" "$id: its environment does not load"
+  load_env "$id" || anfs_fail_next 1 "pcm validate installed $name" "$id: its environment does not load"
   while IFS='|' read -r var repo; do [[ -n "$var" ]] && n=$((n + 1)); done < <(tag_vars "$id")
   (( n > 0 )) || anfs_fail_next 1 "pcm show $name" "$id has no image whose tag is a variable (image: \${X_IMAGE}:\${X_TAG}): nothing pcm can upgrade"
   (( n == 1 )) || anfs_fail_next 1 "pcm outdated $name" "$id has $n image tag variables: pcm upgrade takes one (not yet several)"

@@ -135,8 +135,8 @@ x-pcm:
     port: 3000'
   validate a/app a/multi
   [ "$status" -eq 1 ]
-  [[ "$output" == *"a/app: error: x-pcm.ingress.service: no service 'api'"* ]]
-  [[ "$output" == *"a/multi: error: x-pcm.ingress.service: required when compose.yml has several"* ]]
+  [[ "$output" == *"a/app"*"x-pcm.ingress"*"fail"*"x-pcm.ingress.service: no service 'api'"* ]]
+  [[ "$output" == *"a/multi"*"x-pcm.ingress"*"fail"*"x-pcm.ingress.service: required when compose.yml has several"* ]]
 }
 
 @test "provides: an unknown role is an error; a proxy without a labels hook is an error" {
@@ -165,7 +165,7 @@ x-pcm:
     hosts: [shared.localhost]'
   validate a/one
   [ "$status" -eq 0 ]
-  [[ "$output" == *"warning: host shared.localhost is also routed to a/two"* ]]
+  [[ "$output" == *"warn"*"host shared.localhost is also routed to a/two"* ]]
 }
 
 @test "hosts default to <name>.localhost, follow PCM_INGRESS_DOMAIN, and expand variables" {

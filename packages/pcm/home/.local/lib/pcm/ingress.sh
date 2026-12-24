@@ -219,10 +219,16 @@ check_ingress() {
   # The same host on two services: the proxy can route it to only one
   while IFS= read -r other; do
     [[ -n "$other" && "$(svc_name "$other")" != "$(svc_name "$svc")" ]] || continue
-    has_ingress "$other" || continue
-    load_env "$other" 2>/dev/null || true
+    if [[ -z "${_pcm_v_hosts[$other]+x}" ]]; then
+      _pcm_v_hosts[$other]=""
+      if has_ingress "$other"; then
+        load_env "$other" 2>/dev/null || true
+        _pcm_v_hosts[$other]=",$(ingress_hosts "$other"),"
+      fi
+    fi
+    [[ -n "${_pcm_v_hosts[$other]}" ]] || continue
     for h in ${list[@]+"${list[@]}"}; do
-      [[ ",$(ingress_hosts "$other")," == *",$h,"* ]] && v_warn "$svc" "host $h is also routed to $other"
+      [[ "${_pcm_v_hosts[$other]}" != *",$h,"* ]] || v_warn "$svc" "host $h is also routed to $other"
     done
   done < <(effective_ids)
 

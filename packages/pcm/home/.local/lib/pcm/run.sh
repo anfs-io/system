@@ -89,7 +89,13 @@ cmd_run() {
   export_podman_socket "${CLOSURE[@]}"
   ensure_packages "${CLOSURE[@]}" || return 1
   if ! validate_services "${CLOSURE[@]}"; then
-    anfs_warn "not running $id: validation failed with $VALIDATE_ERRORS error(s)"
+    anfs_warn "not running $id: it does not validate"
+    anfs_next --err "pcm validate container $(_pcm_v_names "${CLOSURE[@]}")"
+    return 1
+  fi
+  if ! validate_host_services "${CLOSURE[@]}"; then
+    anfs_warn "not running $id: this host is not ready for it"
+    anfs_next --err "pcm validate installed $(_pcm_v_names "${CLOSURE[@]}")"
     return 1
   fi
   check_memory "${CLOSURE[@]}" || return 1

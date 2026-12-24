@@ -82,9 +82,9 @@ flag_files() {
   define_app
   printf 'services:\n  web:\n    privileged: true\n    volumes:\n      - /etc:/host-etc\n' > "$D/pick.true.yml"
   export SOCK=true
-  run check_volumes a/app
+  run v_rows check_volumes a/app
   [[ "$output" == *"services.web.volumes /host-etc: '/etc' is outside"* ]]
-  run check_privileges a/app
+  run v_rows check_privileges a/app
   [[ "$output" == *"services.web uses privileged; declare it"* ]]
   export SOCK=false
   VALIDATE_ERRORS=0
@@ -100,13 +100,13 @@ flag_files() {
   check_overrides a/app 2>/dev/null
   [ "$VALIDATE_ERRORS" -eq 0 ]
 
-  SOCK=nope run check_overrides a/app
+  SOCK=nope run v_rows check_overrides a/app
   [[ "$output" == *"there is no pick.nope.yml beside compose.yml"* ]]
-  SOCK=../x run check_overrides a/app
+  SOCK=../x run v_rows check_overrides a/app
   [[ "$output" == *"must name a compose file beside compose.yml"* ]]
 
   printf 'x-pcm:\n  allow_mounts: [/]\nvolumes:\n  v: {}\nservices:\n  cache:\n    image: docker.io/library/redis:7\n  web:\n    image: docker.io/library/nginx:1\n' > "$D/pick.false.yml"
-  run check_overrides a/app
+  run v_rows check_overrides a/app
   [[ "$output" == *"pick.false.yml has top-level 'x-pcm'"* ]]
   [[ "$output" == *"pick.false.yml has top-level 'volumes'"* ]]
   [[ "$output" == *"has service 'cache', which compose.yml does not"* ]]

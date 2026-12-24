@@ -223,6 +223,7 @@ services:
   [ "$status" -eq 0 ]
   hook provision 'echo URL=x'
   VALIDATE_ERRORS=0
-  run check_old_hooks a/db
-  [[ "$output" == *"a/db: error: its 'provision' hook is now 'bind' (rename the file: pcm help dependencies)"* ]]
+  run v_rows check_old_hooks a/db
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"a/db"*"fail"*"its 'provision' hook is now 'bind' (rename the file: pcm help dependencies)"* ]]
 }
