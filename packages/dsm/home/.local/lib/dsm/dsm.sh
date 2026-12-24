@@ -16,7 +16,7 @@
 #   _cache_fresh, _cache_open   a cache of found things (a tool above keeps its own the same way)
 #   _format_lib, _index_lib, _write_lib, _qa_lib, _notice_lib   the format's libraries, once
 #   _frontmatter, _read_docs, _val   front matter, read by awk
-#   _canon, _common_of, _expand, _disp, _now, _iso
+#   _common_of, _expand, _now, _iso
 #
 # The bash floor.
 
@@ -318,7 +318,7 @@ _wsm_source() {
 # The project whose source is <dir> (or a worktree of it), into REPLY (its index); 1 when none
 _project_of_source() {
   local i dir
-  _canon "$1"; dir="$REPLY"
+  anfs_canon_reply "$1"; dir="$REPLY"
   _stores_load
   for i in "${!P_NAME[@]}"; do
     [[ "${P_STATUS[$i]}" == ok ]] || continue
@@ -350,13 +350,6 @@ _expand() {
   [[ "$REPLY" == /* ]]
 }
 
-# The canonical path of a directory into REPLY (cd -P, no fork); <path> itself when it is not one
-_canon() {
-  local here="$PWD"
-  REPLY="$1"
-  if cd -P -- "$1" 2>/dev/null; then REPLY="$PWD"; cd -- "$here" || true; fi
-}
-
 # The canonical git common directory of the repo at <dir> into REPLY (one git); 1 when none
 _common_of() {
   local out
@@ -364,7 +357,7 @@ _common_of() {
   [[ -d "$1" ]] || return 1
   out=$(git -C "$1" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || return 1
   [[ -n "$out" ]] || return 1
-  _canon "$out"
+  anfs_canon_reply "$out"
 }
 
 # The store finder (~/.local/lib/dsm/stores.sh), once
@@ -553,7 +546,7 @@ _locate() {
   out=$(git -C "$L_DIR" rev-parse --path-format=absolute --git-common-dir --git-dir --show-toplevel 2>/dev/null) || return 1
   { IFS= read -r L_COMMON; IFS= read -r L_GITDIR; IFS= read -r L_TOP; } <<< "$out"
   [[ -n "$L_TOP" ]] || return 1
-  _canon "$L_COMMON"; L_COMMON="$REPLY"
+  anfs_canon_reply "$L_COMMON"; L_COMMON="$REPLY"
   # HEAD, read: ref: refs/heads/<branch>, or a commit (detached); a reftable repo's says .invalid
   { IFS= read -r head < "$L_GITDIR/HEAD"; } 2>/dev/null || head=""
   if [[ -z "$head" || "$head" == "ref: refs/heads/.invalid" ]]; then
@@ -652,7 +645,7 @@ _project_of_dir() {
 # The project the current directory is in, into REPLY (its index); 1 when none
 _project_here() {
   local here
-  _canon "$PWD"; here="$REPLY"
+  anfs_canon_reply "$PWD"; here="$REPLY"
   if _locate "$here" && _project_of_repo; then return 0; fi
   _project_of_dir "$here"
 }
@@ -759,14 +752,4 @@ _dsm_generated() {
   REPLY="generated: {by: $by, at: \"$REPLY\"}"
 }
 
-
-# <path> as a person reads it (anfs_display's ~), into REPLY: no fork, for the hot path
-_disp() {
-  case "$1" in
-    "$HOME"|"$ANFS_HOME_REAL") REPLY="~" ;;
-    "$HOME"/*)           REPLY="~/${1#"$HOME"/}" ;;
-    "$ANFS_HOME_REAL"/*) REPLY="~/${1#"$ANFS_HOME_REAL"/}" ;;
-    *)                   REPLY="$1" ;;
-  esac
-}
 

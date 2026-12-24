@@ -38,7 +38,7 @@
 #                           watched paths, a line per store), on stdout
 #
 # Sourced by bin/dsm only when the cache is stale, and by the commands that write: never on
-# check's and brief's path while the cache is fresh. Needs dsm.sh's functions (_canon,
+# check's and brief's path while the cache is fresh. Needs core's anfs_canon_reply, dsm.sh's (
 # _common_of, _name_ok, _expand, ...), yq and jq. The bash floor.
 
 # The store's own settings file, beside its .anfs/id (FORMAT.md 2.6; dsm.sh's DSM_STORE_FILE)
@@ -76,7 +76,7 @@ _pj_lists() {
         PJ_SRC+=("$id") PJ_KNOWN[$id]=src PJ_DIR[$id]="$dir"
         # an organisation's default source, <org>/anfs, is named <org> too (a source: entry's id)
         [[ "$id" != */anfs ]] || { PJ_KNOWN[${id%/anfs}]=src PJ_DIR[${id%/anfs}]="$dir"; }
-        if [[ -n "$dir" ]]; then _canon "$dir"; PJ_ID_OF[$REPLY]="${PJ_ID_OF[$REPLY]:-$id}"; PJ_WATCH+=("$dir"); fi
+        if [[ -n "$dir" ]]; then anfs_canon_reply "$dir"; PJ_ID_OF[$REPLY]="${PJ_ID_OF[$REPLY]:-$id}"; PJ_WATCH+=("$dir"); fi
       done < <(jq -r '.[] | [.source // "", .path // ""] | @tsv' <<< "$out" 2>/dev/null)
     else
       $_DSM_HOT || anfs_warn "anfs source ls failed: the sources' repos are not found"
@@ -99,7 +99,7 @@ _pj_lists() {
         PJ_WSM+=("$id") PJ_KNOWN[$id]=wsm PJ_DIR[$id]="$dir" PJ_SPACE[$id]="$space" PJ_NAME[$id]="$name"
         [[ -z "$space" || -z "$name" ]] || PJ_BYNAME["$space/$name"]="$id"
         [[ -n "$dir" ]] || continue
-        _canon "$dir"; PJ_ID_OF[$REPLY]="${PJ_ID_OF[$REPLY]:-$id}"
+        anfs_canon_reply "$dir"; PJ_ID_OF[$REPLY]="${PJ_ID_OF[$REPLY]:-$id}"
         PJ_WATCH+=("$dir")
         # the space's directory and those above it, up to the spaces' (a repo cloned, a space installed)
         home="${dir%/"$path"}"
@@ -302,7 +302,7 @@ _pj_line() {
   local kind id rest space="" spfile="" hasrepos=false store="" dep=""
   local -a ids=() inames=() rpaths=() rcanon=() rcommon=() unres=() kept=() away=()
   local -A intree=()
-  _canon "$sdir"; scanon="$REPLY"
+  anfs_canon_reply "$sdir"; scanon="$REPLY"
   _common_of "$sdir" && scommon="$REPLY"
   if [[ -f "$file" ]] && ! json=$(yq -o=json -I=0 '.' "$file" 2>/dev/null); then status="not YAML"; json='{}'; fi
   [[ -n "$json" && "$json" != null ]] || json='{}'
@@ -356,7 +356,7 @@ _pj_line() {
     kept+=("$id")
     if _pj_resolve "$id"; then
       rpaths+=("$REPLY")
-      _canon "$REPLY"; rcanon+=("$REPLY")
+      anfs_canon_reply "$REPLY"; rcanon+=("$REPLY")
       if _common_of "$REPLY"; then rcommon+=("$REPLY"); else rcommon+=(""); fi
     else
       _pj_sev "$PJ_WHY"
@@ -402,7 +402,7 @@ _pj_discover() {
     mode="${w%%"$US"*}" id="${w#*"$US"}"
     dir="${PJ_DIR[$id]}"
     [[ -n "$dir" ]] || continue
-    _canon "$dir"
+    anfs_canon_reply "$dir"
     [[ -z "${seen_dir[$REPLY]:-}" ]] || continue
     # its settings: .anfs/store.yml, else (not migrated yet) the old file
     f="$dir/$PJ_FILE"
@@ -463,7 +463,7 @@ _pj_space_dirs() {
   fi
   for s in "${!dirs[@]}"; do
     [[ -n "${PJ_DOCS_OF[$s]:-}" ]] || continue
-    _canon "${dirs[$s]}"
+    anfs_canon_reply "${dirs[$s]}"
     PJ_WATCH+=("$REPLY/space.yml")
     PJ_SPACE_LINES+=("#d $REPLY$US${PJ_DOCS_OF[$s]}$US$s$US${PJ_REG_OF[$s]:-}")
   done

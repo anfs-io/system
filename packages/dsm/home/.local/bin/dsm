@@ -929,7 +929,7 @@ cmd_store_list() {
       _store_repos "$i"
       out=""
       for r in ${SR_PATHS[@]+"${SR_PATHS[@]}"}; do
-        if anfs_json_on || [[ "${ANFS_TABLE:-}" == json ]]; then out+="${out:+ }$r"; else _disp "$r"; out+="${out:+ }$REPLY"; fi
+        if anfs_json_on || [[ "${ANFS_TABLE:-}" == json ]]; then out+="${out:+ }$r"; else anfs_display_reply "$r"; out+="${out:+ }$REPLY"; fi
       done
       up="" above=""
       _store_chain "$i"
@@ -950,7 +950,7 @@ cmd_store_show() {
     # the store whose files the path is among (its work tree, or a worktree of it): never a store
     # a space around it reads
     _locate "${CLI_OPT[path]}" || true
-    _canon "$L_DIR"
+    anfs_canon_reply "$L_DIR"
     _project_of_dir "$REPLY" && [[ "$WHERE" == source ]] ||
       anfs_fail_next "$EX_NOTFOUND" "dsm store list" "$(anfs_display "$L_PATH"): in no docs store"
   elif _wsm_source; then

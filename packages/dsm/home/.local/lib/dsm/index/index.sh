@@ -80,7 +80,7 @@ _idx_usable() {
   # the source is a work tree's top: checked once, when its index is made (meta's top)
   [[ ! -f "$IDX_DB" ]] || return 0
   top=$(git -C "$FMT_SRC" rev-parse --show-toplevel 2>/dev/null) || return 1
-  _canon "$top"
+  anfs_canon_reply "$top"
   [[ "$REPLY" == "$FMT_SRC" ]]
 }
 
@@ -318,11 +318,11 @@ _idx_now_events() {
     _dsm_ls
     while IFS=$'\t' read -r sd id; do
       [[ -n "$sd" && -d "$sd" ]] || continue
-      _canon "$sd"; sid[$REPLY]="$id"
+      anfs_canon_reply "$sd"; sid[$REPLY]="$id"
     done < <(jq -r '.[]? | select((.dir // "") != "") | [.dir, (.id // "")] | @tsv' <<< "$REPLY" 2>/dev/null)
     for d in "$FMT_SRC" "${IDX_R[@]}"; do
       id=machine
-      _canon "$d"; d="$REPLY"
+      anfs_canon_reply "$d"; d="$REPLY"
       while [[ -n "$d" ]]; do
         if [[ -n "${sid[$d]+x}" ]]; then
           id="${sid[$d]}"
@@ -640,7 +640,7 @@ _idx_json_words() {
   local w out=""
   local -a ws=()
   read -ra ws <<< "$1"
-  for w in "${ws[@]}"; do out+="${out:+,}$(_anfs_json_str "$w")"; done
+  for w in "${ws[@]}"; do _anfs_jstr "$w"; out+="${out:+,}$REPLY"; done
   REPLY="[$out]"
 }
 
@@ -1060,8 +1060,16 @@ _idx_branches() {
 # when it is new or shorter than that: rewritten); a file gone, its events gone. A line not yet
 # whole (a writer mid-line) waits for the next read
 _idx_events_script() {
-  local f size off k=0 n=0 q
+  local f size off k=0 n=0 q w sev="" verbs=""
   local -A old_size=() old_off=()
+  # an event's severity as core's anfs_event_severity gives it: its own when it is one, else error
+  # for a type ending in an error verb, else info
+  if [[ -z "${ANFS_EVENT_SEVERITIES:-}" ]]; then
+    # shellcheck source=/dev/null
+    source "$ANFS_LIB_DIR/events.sh"
+  fi
+  for w in $ANFS_EVENT_SEVERITIES; do sev+="${sev:+, }'$w'"; done
+  for w in $ANFS_EVENT_ERROR_VERBS; do verbs+="${verbs:+, }'$w'"; done
   if $IDX_OK; then
     while IFS="$US" read -r f size off; do
       [[ -n "$f" ]] || continue
@@ -1096,10 +1104,10 @@ _idx_events_script() {
     printf "CREATE TEMP TABLE e%d(off, line);\n.import --ascii '%s' e%d\n" "$k" "$IDX_TMP/e$k" "$k" | _idx_ascii_rs $'\n'
     printf "INSERT OR IGNORE INTO events SELECT %s, CAST(off AS INTEGER), line ->> '\$.id', line ->> '\$.time', line ->> '\$.type', line ->> '\$.subject',
   line ->> '\$.source', line ->> '\$.actor', line ->> '\$.spacepath',
-  CASE WHEN line ->> '\$.severity' IN ('debug', 'info', 'warn', 'error') THEN line ->> '\$.severity'
-       WHEN replace(line ->> '\$.type', rtrim(line ->> '\$.type', replace(line ->> '\$.type', '.', '')), '') IN ('failed', 'refused', 'denied') THEN 'error' ELSE 'info' END,
+  CASE WHEN line ->> '\$.severity' IN (%s) THEN line ->> '\$.severity'
+       WHEN replace(line ->> '\$.type', rtrim(line ->> '\$.type', replace(line ->> '\$.type', '.', '')), '') IN (%s) THEN 'error' ELSE 'info' END,
   line -> '\$.data'
-  FROM e%d WHERE json_valid(line);\nDROP TABLE e%d;\n" "$q" "$k" "$k"
+  FROM e%d WHERE json_valid(line);\nDROP TABLE e%d;\n" "$q" "$sev" "$verbs" "$k" "$k"
     _idx_q "${f%%/*}"
     printf 'INSERT OR REPLACE INTO event_files VALUES (%s, %s, %d, %d);\n' "$q" "$REPLY" "$size" "$end"
     n=$(( n + $(wc -l < "$IDX_TMP/e$k") ))

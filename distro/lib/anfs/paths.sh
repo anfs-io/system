@@ -441,17 +441,28 @@ anfs_spaces_home() {
 # as what $HOME resolves to (the tools store canonical paths, and on some machines the two
 # differ). For display only; what is stored is always whole.
 ANFS_HOME_REAL=$(cd -P -- "$HOME" 2>/dev/null && pwd -P) || ANFS_HOME_REAL="$HOME"
-anfs_display() {
+anfs_display() { anfs_display_reply "$1"; printf '%s\n' "$REPLY"; }
+
+# anfs_display's, into REPLY (no fork: for a hot path)
+anfs_display_reply() {
   case "$1" in
-    "$HOME"|"$ANFS_HOME_REAL") printf '~\n' ;;
-    "$HOME"/*)           printf '~/%s\n' "${1#"$HOME"/}" ;;
-    "$ANFS_HOME_REAL"/*) printf '~/%s\n' "${1#"$ANFS_HOME_REAL"/}" ;;
-    *)                   printf '%s\n' "$1" ;;
+    "$HOME"|"$ANFS_HOME_REAL") REPLY="~" ;;
+    "$HOME"/*)           REPLY="~/${1#"$HOME"/}" ;;
+    "$ANFS_HOME_REAL"/*) REPLY="~/${1#"$ANFS_HOME_REAL"/}" ;;
+    *)                   REPLY="$1" ;;
   esac
 }
 
 # The canonical path of an existing directory: no symlinks, no dots. Returns 1 when there is none.
 anfs_canon() { (cd -P -- "$1" 2>/dev/null && pwd -P); }
+
+# anfs_canon's, into REPLY (no fork): <path> itself when it is no directory; always 0
+anfs_canon_reply() {
+  local here="$PWD"
+  REPLY="$1"
+  if cd -P -- "$1" 2>/dev/null; then REPLY="$PWD"; cd -- "$here" || true; fi
+  return 0
+}
 
 # Whether this HOME may load, unload, restart or signal the user's launchd agents or systemd user
 # units with <tool> (launchctl, systemctl): launchd's gui/<uid> domain and systemd's user manager

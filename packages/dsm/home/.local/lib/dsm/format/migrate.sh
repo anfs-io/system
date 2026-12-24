@@ -440,7 +440,7 @@ _mgd_cmd() {
     _project_lib; _pj_lists
     while IFS= read -r id; do
       [[ -n "$id" ]] || continue
-      if _pj_resolve "$id"; then _canon "$REPLY"; [[ -z "${tree[$REPLY]:-}" ]] || continue; fi
+      if _pj_resolve "$id"; then anfs_canon_reply "$REPLY"; [[ -z "${tree[$REPLY]:-}" ]] || continue; fi
       outside+=("$id")
     done < <(yq -r '.repos // [] | select(tag == "!!seq") | .[] | select(tag == "!!str")' "$old" 2>/dev/null)
     if [[ ${#outside[@]} -gt 0 ]]; then

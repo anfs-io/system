@@ -210,9 +210,9 @@ _nt_asker() {
     # a repository that is no store: its space, as wsm lists it
     if [[ -z "$NT_AS" ]]; then _project_lib; _pj_lists; NT_AS="${PJ_SPACE[${CLI_OPT[repo]}]:-}"; fi
   else
-    _canon "$PWD"; here="$REPLY"
+    anfs_canon_reply "$PWD"; here="$REPLY"
     for s in "${!NT_DIR[@]}"; do
-      _canon "${NT_DIR[$s]}"; d="$REPLY"
+      anfs_canon_reply "${NT_DIR[$s]}"; d="$REPLY"
       [[ "$here" == "$d" || "$here" == "$d"/* ]] || continue
       [[ -n "$best" && ${#best} -ge ${#d} ]] || { best="$d" NT_AS="$s"; }
     done
