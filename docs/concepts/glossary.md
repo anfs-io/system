@@ -111,6 +111,13 @@ A list of resources installed together, in one command.
 
 - See: [Sources and the catalog](sources-and-the-catalog.md#stacks)
 
+### prune
+
+A tool's standard action that removes what it put in place for something that no longer asks for
+it, such as `ppm prune` for the packages nobody asks for any more.
+
+- See: [Resources](resources.md#who-asked-for-it)
+
 ### blueprint
 
 Something made outside your machines, such as a DNS record or a static site, by a tool such as
