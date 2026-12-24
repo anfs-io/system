@@ -8,6 +8,14 @@ module DsmUi
   # How many dsm returns for a page: the facets' counts are over these
   SEARCH_LIMIT = 200
 
+  # A paged read's rows (dsm list|search --limit N: {rows, next_cursor}, anfs-2osq0), typed as the
+  # SDK types an unpaged read's (<klass>'s rows); an unpaged read's as they are
+  def self.page_rows(rows, klass = Anfs::SDK::Tools::Dsm::SearchResult)
+    return rows unless rows.is_a?(Hash) && (rows.key?("rows") || rows.key?(:rows))
+
+    klass.many(Array(rows["rows"] || rows[:rows]))
+  end
+
   # The rows of a read up the tree (dsm list|search --up: each row's store, its label), each of a
   # store other than the page's given that store's repo (its own pages, and its writes, are there);
   # a store the ui cannot address keeps the page's

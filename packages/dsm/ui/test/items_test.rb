@@ -562,7 +562,9 @@ class DsmItemsSearchTest < DsmItemsBase
 
   def setup
     super
-    fixtures[["dsm.search", { "word" => ["ui"], "repo" => repo, "limit" => "200" }]] = found
+    # paged (--limit): dsm search's page, {rows, next_cursor} (anfs-2osq0)
+    fixtures[["dsm.search", { "word" => ["ui"], "repo" => repo, "limit" => "200" }]] =
+      { "rows" => found, "next_cursor" => "ab" }
   end
 
   test "is a tab of Items and the top bar's box: what to type, before any word" do

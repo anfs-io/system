@@ -16,10 +16,6 @@
 
 # The search's result types, and the tables each is read from
 SR_TYPES="item unit doc qa notice commit event"
-SR_LIMIT=20
-# What a filtered search reads before it is filtered in bash (a filter SQL cannot say: a glob with
-# [...] or \, a non-ASCII one, a key the query has no column of), at most
-SR_FILTER_MAX=2000
 # Per type, the FTS5 columns title: and body: name ("" none: a scoped word leaves the type out)
 declare -gA SR_TCOL=([item]=title [unit]=objective [doc]=title [qa]=prompt [notice]=title [commit]=subject [event]=title)
 declare -gA SR_BCOL=([item]=body [unit]=body [doc]=body [qa]=note [notice]=summary [commit]="" [event]=body)
@@ -136,41 +132,18 @@ _sr_types() {
   REPLY="$out"
 }
 
-# The list's filters (--kind, --store, ...) as SQL over the result's columns into REPLY ("1": none);
-# SR_BASHF true when one cannot be said in SQL (then the rows are filtered in bash too, as before).
-# A glob is LIKE (ASCII case folded, as the list's nocasematch), a cell's - for an empty value, and
-# a glob with no / matches a source/name value's name too (the list's rule: _anfs_list_field)
+# The list's filters (--kind, --store, ...) as SQL over the ranked rows (t: temp.top's columns)
+# into REPLY (index.sh's _idx_where: "1" none; every value bound, IDX_BIND); SR_BASHF true when one
+# cannot be said in SQL (a glob SQL cannot say, the snippet: made after), then anfs_table's too
 _sr_filter_sql() {
-  local k line g v cond any sql="1" neg
-  local -a globs=()
+  # the table's keys, in order: MATCH TYPE STORE SNIPPET, then the rest (the row's fields)
+  # shellcheck disable=SC2034 # read by _idx_where (its nameref)
+  local -a cols=(t.ref t.type t.store "" "replace(t.title, char(10), ' ')" t.kind t.state t.unit t.date t.path t.url t.store_id)
+  _idx_where cols
   SR_BASHF=false
-  [[ ${#CLI_PATTERNS[@]} -eq 0 ]] || SR_BASHF=true
-  for k in "${!CLI_FILTER[@]}"; do
-    case "$k" in
-      ref|type|store|title|kind|state|unit|date|store_id) ;;
-      *) SR_BASHF=true; continue ;;
-    esac
-    v="COALESCE(NULLIF(t.$k, ''), '-')"
-    while IFS= read -r line; do
-      neg=false
-      [[ "$line" != ^* ]] || { neg=true; line="${line#^}"; }
-      IFS=, read -ra globs <<< "$line"
-      any="" cond=""
-      for g in ${globs[@]+"${globs[@]}"}; do
-        if [[ -z "$g" || "$g" == *[\[\\]* ]] || ! LC_ALL=C _sr_ascii "$g"; then any=x; break; fi
-        g="${g//%/\\%}" g="${g//_/\\_}" g="${g//\*/%}" g="${g//\?/_}"
-        _idx_q "$g"
-        cond+="${cond:+ OR }$v LIKE $REPLY ESCAPE '\\'"
-        [[ "$g" == */* ]] ||
-          cond+=" OR (instr($v, '/') > 1 AND substr($v, 1, 1) <> '~' AND substr($v, instr($v, '/') + 1) LIKE $REPLY ESCAPE '\\')"
-      done
-      if [[ -n "$any" || -z "$cond" ]]; then SR_BASHF=true; continue; fi
-      if $neg; then sql+=" AND NOT ($cond)"; else sql+=" AND ($cond)"; fi
-    done <<< "${CLI_FILTER[$k]}"
-  done
-  REPLY="$sql"
+  $IDX_WHERE_ALL || SR_BASHF=true
+  REPLY="$IDX_WHERE"
 }
-_sr_ascii() { [[ "$1" =~ ^[\ -~]*$ ]]; }
 
 # One store's part of the ranking (schema <s>): a SELECT per type, UNION ALL'd, no snippet (made
 # after, for the rows kept: _sr_snip_sql). The store's literals: <src> its directory (with /),
@@ -254,8 +227,7 @@ _sr_snip_sql() {
 # current directory's), then those above it unless --here. --grep: _sr_grep_cmd
 _sr_cmd() {
   local -a words=("$@") chain=() dbs=() parts=() ords=()
-  local k j limit="${CLI_OPT[limit]:-$SR_LIMIT}" q out line t
-  [[ "$limit" =~ ^[0-9]+$ ]] || cli_usage_err "--limit $limit: a number (0: no limit)"
+  local k j q out line t
   _sr_parse "${words[@]}"
   if [[ ${#SR_TK[@]} -eq 0 ]]; then
     [[ ${#SR_NOTOKEN[@]} -eq 0 ]] || cli_usage_err "${SR_NOTOKEN[*]}: no letter or digit, so no word the index holds; dsm search --grep -- '${SR_NOTOKEN[*]}' looks for it as written"
@@ -312,16 +284,39 @@ _sr_cmd() {
     ords+=("$schema $k")
   done
   [[ ${#parts[@]} -gt 0 ]] || { printf '' | anfs_table; return 0; }
-  # the list's filters are SQL (before the limit); one SQL cannot say is applied to what the query
-  # gives too, and then more is read
-  local sqllimit="$limit" filtering=false where
+  # the list's filters are SQL, and its page (--after, --limit: anfs-2osq0): the rows after the
+  # cursor's in the ranking's order (its group, rank, store, type and ref; the cursor's row itself
+  # never again, whatever its rank's last digit), LIMIT one more than asked (whether there are
+  # more). A filter SQL cannot say is anfs_table's, over every row the others keep, and it pages
+  # them (by MATCH)
+  local where page="" lim="" extra="" more="0"
+  IDX_BIND=()
   _sr_filter_sql; where="$REPLY"
-  if $SR_BASHF; then filtering=true sqllimit="$SR_FILTER_MAX"; fi
-  [[ "$sqllimit" != 0 ]] || sqllimit=-1
+  ANFS_LIST_ORDER=""
+  if ! $SR_BASHF && anfs_list_paging; then
+    ANFS_LIST_ORDER=rank
+    if [[ -n "${CLI_AFTER:-}" ]]; then
+      local -a cb=()
+      anfs_list_cursor_read
+      [[ ${#ANFS_CURSOR[@]} -eq 5 && "${ANFS_CURSOR[0]}" =~ ^[01]$ && "${ANFS_CURSOR[2]}" =~ ^[0-9]+$ ]] ||
+        cli_usage_err "--after: not a cursor of this search (a page's next_cursor)"
+      for t in "${ANFS_CURSOR[@]}"; do _idx_bind "$t" || cli_usage_err "--after: not a cursor of this search"; cb+=("$REPLY"); done
+      page=" AND (t.type IN ('commit', 'event'), t.rank, t.so, t.type, t.ref) > (CAST(${cb[0]} AS INTEGER), CAST(${cb[1]} AS REAL), CAST(${cb[2]} AS INTEGER), ${cb[3]}, ${cb[4]}) AND NOT (t.type = ${cb[3]} AND t.ref = ${cb[4]})"
+    fi
+    if [[ -n "${CLI_LIMIT:-}" ]]; then
+      _idx_bind "$CLI_LIMIT"
+      lim=" LIMIT CAST($REPLY AS INTEGER) + 1"
+      # the one more: whether there are more, then dropped (no snippet made of it)
+      more="count(*) > CAST($REPLY AS INTEGER)"
+      extra=", t.type IN ('commit', 'event'), printf('%.17g', t.rank), t.so"
+    fi
+  fi
   local tmp
   _dsm_tmp dsm-search; tmp="$REPLY"
+  _idx_bind_pre
   {
     printf '.bail on\n.timeout 10000\n'
+    printf '%s' "$REPLY"
     for k in "${!dbs[@]}"; do
       (( k > 0 )) || continue
       _idx_q "${dbs[$k]}"; printf 'ATTACH %s AS s%d;\n' "$REPLY" "$k"
@@ -334,7 +329,9 @@ _sr_cmd() {
     printf '\n)\n'
     printf "SELECT row_number() OVER (ORDER BY type IN ('commit', 'event'), rank, so, type, ref) AS pos, * FROM (\n"
     printf '  SELECT *, row_number() OVER (PARTITION BY type, ref ORDER BY so) AS dup FROM r\n'
-    printf ") t WHERE dup = 1 AND %s ORDER BY pos LIMIT %s;\n" "$where" "$sqllimit"
+    printf ") t WHERE dup = 1 AND %s%s ORDER BY pos%s;\n" "$where" "$page" "$lim"
+    printf 'CREATE TEMP TABLE more AS SELECT %s AS m FROM temp.top;\n' "$more"
+    printf 'DELETE FROM temp.top WHERE (SELECT m FROM temp.more) AND pos = (SELECT max(pos) FROM temp.top);\n'
     # the snippets of those rows only
     printf 'CREATE TEMP TABLE snips(type, so, rid, snip);\nINSERT INTO snips\n'
     sep=""
@@ -345,23 +342,25 @@ _sr_cmd() {
     done
     printf ';\n'
     # what was made: the rows ranked and kept, the snippets (dsm -d says)
-    printf "SELECT 'counts', (SELECT count(*) FROM temp.top), (SELECT count(*) FROM temp.snips);\n"
+    printf "SELECT 'counts', (SELECT count(*) FROM temp.top), (SELECT count(*) FROM temp.snips), (SELECT m FROM temp.more);\n"
     # MATCH TYPE STORE SNIPPET, then the keys: the table's order; a snippet on one line, its runs of
     # blanks one space
-    printf "SELECT t.ref, t.type, t.store, trim(replace(replace(replace(replace(replace(COALESCE(s.snip, t.title, ''), char(10), ' '), char(13), ''), '    ', ' '), '  ', ' '), '  ', ' ')), replace(t.title, char(10), ' '), t.kind, t.state, t.unit, t.date, t.path, t.url, t.store_id\n"
+    printf "SELECT t.ref, t.type, t.store, trim(replace(replace(replace(replace(replace(COALESCE(s.snip, t.title, ''), char(10), ' '), char(13), ''), '    ', ' '), '  ', ' '), '  ', ' ')), replace(t.title, char(10), ' '), t.kind, t.state, t.unit, t.date, t.path, t.url, t.store_id%s\n" "$extra"
     printf 'FROM temp.top t LEFT JOIN temp.snips s ON s.type = t.type AND s.so = t.so AND s.rid = t.rid ORDER BY t.pos;\n'
   } > "$tmp"
   out=$(sqlite3 -batch -noheader -list -separator "$US" -nullvalue '' "${dbs[0]}" < "$tmp" 2>&1) || {
     rm -f "$tmp"
+    _idx_bind_end
     if [[ "$out" =~ (fts5: syntax error near \"[^\"]*\"|unterminated string|malformed MATCH[^$'\n']*) ]]; then
       cli_usage_err "the query is not one FTS5 reads (${BASH_REMATCH[1]}): ${words[*]}; quote a word to look for it as written, or dsm search --grep"
     fi
     anfs_fail 1 "dsm search: $(head -3 <<< "$out")"
   }
   rm -f "$tmp"
+  _idx_bind_end
   line="${out%%$'\n'*}"
   if [[ "$out" == *$'\n'* ]]; then out="${out#*$'\n'}"; else out=""; fi
-  IFS="$US" read -r _ k j <<< "$line"
+  IFS="$US" read -r _ k j more <<< "$line"
   anfs_debug "search: $k rows kept, $j snippets made"
   # nothing found for one quoted argument of several words: it was one phrase (anfs-rbv2c). The
   # words' count first; emptiness without a substitution (one over the whole output is quadratic)
@@ -371,20 +370,30 @@ _sr_cmd() {
     read -ra split <<< "$phrase"
     anfs_note "nothing has \"$phrase\" as one phrase, its words in that order: drop the quotes to look for each word (dsm search ${split[*]})"
   fi
-  if ! $filtering; then
+  if $SR_BASHF; then
+    # anfs_table's filters, and its page, over what the WHERE kept
     if [[ -n "$out" ]]; then printf '%s\n' "$out"; else printf ''; fi | anfs_table
     return 0
   fi
-  local n=0
-  {
-    while IFS= read -r line; do
-      [[ -n "$line" ]] || continue
-      anfs_list_match "$line" || continue
-      if [[ "$limit" != 0 ]] && (( n >= limit )); then break; fi
-      n=$(( n + 1 ))
-      printf '%s\n' "$line"
-    done <<< "$out"
-  } | anfs_table
+  if [[ -n "$lim" ]]; then
+    # more after the page: its last row's cursor (its group, rank, store, type, ref), those columns
+    # cut from every row
+    local -a lines=() f=()
+    local next="" i
+    [[ -z "$out" ]] || mapfile -t lines <<< "$out"
+    if [[ "$more" == 1 && ${#lines[@]} -gt 0 ]]; then
+      IFS="$US" read -ra f <<< "${lines[-1]}$US" || true
+      anfs_list_cursor "${f[12]:-}" "${f[13]:-}" "${f[14]:-}" "${f[1]:-}" "${f[0]:-}"
+      next="$REPLY"
+    fi
+    for i in "${!lines[@]}"; do lines[i]="${lines[$i]%"$US"*"$US"*"$US"*}"; done
+    out=""
+    [[ ${#lines[@]} -eq 0 ]] || out=$(printf '%s\n' "${lines[@]}")
+    anfs_list_paged "$next"
+  else
+    anfs_list_paged
+  fi
+  if [[ -n "$out" ]]; then printf '%s\n' "$out"; else printf ''; fi | anfs_table
 }
 
 # --- dsm search --grep: the files, through rg ---------------------------------------------------
@@ -488,11 +497,10 @@ BEGIN { FS = US; split("item unit doc qa notice", o, " "); for (i in o) ORD[o[i]
 
 # dsm search --grep <pattern...> (the words one regular expression: rg's, smart case): the stores'
 # files, the same walk as _sr_cmd's, the rows _SR_GREP_AWK makes, a ref once (the nearest store's),
-# the list's filters, the limit
+# the list's filters and page (anfs_table's)
 _sr_grep_cmd() {
   local -a words=("$@") chain=() rg=(rg --no-messages --no-heading --with-filename -n -m1 --color never)
-  local k j w limit="${CLI_OPT[limit]:-$SR_LIMIT}" rc=0 out err pat
-  [[ "$limit" =~ ^[0-9]+$ ]] || cli_usage_err "--limit $limit: a number (0: no limit)"
+  local k j w rc=0 out err pat
   [[ ${#words[@]} -gt 0 ]] || cli_usage_err "give a word to look for"
   [[ -z "${CLI_OPT[since]:-}" ]] || cli_usage_err "--since is the index's: dsm search without --grep"
   anfs_require rg "dsm search --grep: its system package, ripgrep"
@@ -524,11 +532,10 @@ _sr_grep_cmd() {
       "${rg[@]}" --field-match-separator "$US" -g '*.md' -g '*.yml' -r '«$0»' -e "$pat" -- "$FMT_SRC" 2>>"$err" | awk -v US="$US" -v DIR="$FMT_SRC" -v SO="$k" -v WANT="$SR_WANT" -v BASE="$base" -v Q="$q" \
           -v LABEL="$label" -v SID="$sid" "$_SR_GREP_AWK"
     done | LC_ALL=C sort -t "$US" -k1,1n -k2,2n -k3,3 |
-      awk -v US="$US" -v LIMIT="$( if anfs_list_filtering; then echo 0; else echo "$limit"; fi )" '
+      awk -v US="$US" '
         BEGIN { FS = US }
         { key = $5 US $4; if (key in seen) next; seen[key] = 1
-          sub(/^[^\037]*\037[^\037]*\037[^\037]*\037/, ""); print; n++
-          if (LIMIT > 0 && n >= LIMIT) exit }'
+          sub(/^[^\037]*\037[^\037]*\037[^\037]*\037/, ""); print }'
   ) || rc=$?
   if [[ -s "$err" ]]; then
     local msg
@@ -539,18 +546,6 @@ _sr_grep_cmd() {
     anfs_warn "rg: ${msg%%$'\n'*}"
   fi
   rm -f "$err"
-  if ! anfs_list_filtering; then
-    if [[ -n "$out" ]]; then printf '%s\n' "$out"; else printf ''; fi | anfs_table
-    return 0
-  fi
-  local n=0 line
-  {
-    while IFS= read -r line; do
-      [[ -n "$line" ]] || continue
-      anfs_list_match "$line" || continue
-      if [[ "$limit" != 0 ]] && (( n >= limit )); then break; fi
-      n=$(( n + 1 ))
-      printf '%s\n' "$line"
-    done <<< "$out"
-  } | anfs_table
+  # anfs_table's filters and page (by MATCH: the files' order)
+  if [[ -n "$out" ]]; then printf '%s\n' "$out"; else printf ''; fi | anfs_table
 }

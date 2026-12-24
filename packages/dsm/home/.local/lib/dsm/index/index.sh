@@ -1115,6 +1115,118 @@ _idx_events_script() {
   (( n == 0 )) || IDX_DID+="${IDX_DID:+, }$n event$( (( n == 1 )) || echo s)"
 }
 
+# --- A list's filters and page, as SQL (anfs-2osq0) ------------------------------------------
+#
+# dsm list's and dsm search's --<key> filters and patterns are the WHERE of their query, not a
+# loop in bash over every row: table.sh's rules (a comma list of globs, any of them; a leading ^
+# none; flags AND; case-insensitive; a field's value or its cell, - for empty and ~ for HOME; a
+# list key's items each; a glob with no / a <org>/<name> value's name too) said in SQL. Every value
+# is bound (sqlite3's parameters, @b1 ...: IDX_BIND, loaded from a file), never in the SQL's text.
+# A filter SQL cannot say (a glob with \, a [:class:], an extglob, a non-ASCII one: case folds
+# differently; a value with a US or RS) is left to anfs_table's, over what the WHERE kept.
+
+# <value> bound: its parameter's name into REPLY (@b<n>); 1 when it cannot be (a US or an RS, the
+# file's separators)
+_idx_bind() {
+  [[ "$1" != *["$US$RS"]* ]] || return 1
+  IDX_BIND+=("$1")
+  REPLY="@b${#IDX_BIND[@]}"
+}
+
+# The lines that load IDX_BIND as the script's parameters into REPLY ("" when none), from a temp
+# file (IDX_BIND_FILE: _idx_bind_end removes it)
+_idx_bind_pre() {
+  local i out=""
+  REPLY="" IDX_BIND_FILE=""
+  [[ ${#IDX_BIND[@]} -gt 0 ]] || return 0
+  for i in "${!IDX_BIND[@]}"; do out+="@b$(( i + 1 ))$US${IDX_BIND[$i]}$RS"; done
+  _dsm_tmp dsm-bind; IDX_BIND_FILE="$REPLY"
+  printf '%s' "$out" > "$IDX_BIND_FILE"
+  REPLY=".parameter init
+.import --ascii --schema temp '${IDX_BIND_FILE//\'/\'\'}' sqlite_parameters
+"
+}
+_idx_bind_end() { [[ -z "${IDX_BIND_FILE:-}" ]] || rm -f -- "$IDX_BIND_FILE"; IDX_BIND_FILE=""; }
+
+# _idx_sql with IDX_BIND's parameters: the script on stdin
+_idx_bsql() {
+  local pre rc=0
+  _idx_bind_pre; pre="$REPLY"
+  { printf '%s' "$pre"; cat; } | _idx_sql "$@" || rc=$?
+  _idx_bind_end
+  return "$rc"
+}
+
+# A bash glob as SQLite's GLOB, lowered (the match is of lower(value)), into REPLY; 1 when SQL
+# cannot say it as bash does
+_idx_glob() {
+  local g="$1"
+  [[ "$g" =~ ^[\ -~]*$ && "$g" != *\\* && "$g" != *'[:'* && "$g" != *'[='* && "$g" != *'[.'* ]] || return 1
+  [[ "$g" != *[\?\*+@!]\(* ]] || return 1
+  g="${g,,}"
+  REPLY="${g//\[!/[^}"
+}
+
+# The condition that one item <x> (SQL, a string) matches any of the globs <globs> (US-separated,
+# as table.sh's anfs_list_filters gives them) into REPLY; 1 when one cannot be said
+_idx_glob_cond() {
+  local x="$1" g p out="" home
+  local -a gs=()
+  # none (an empty flag) matches nothing, as table.sh's
+  IFS="$US" read -ra gs <<< "$2"
+  [[ ${#gs[@]} -gt 0 ]] || { REPLY="0"; return 0; }
+  _idx_bind "$HOME" || return 1
+  home="$REPLY"
+  for g in "${gs[@]}"; do
+    _idx_glob "$g" || return 1
+    _idx_bind "$REPLY" || return 1
+    p="$REPLY"
+    out+="${out:+ OR }lower($x) GLOB $p OR ($x = '' AND '-' GLOB $p)"
+    out+=" OR (substr($x, 1, length($home) + 1) = $home || '/' AND lower('~' || substr($x, length($home) + 1)) GLOB $p) OR ($x = $home AND '~' GLOB $p)"
+    [[ "$g" == */* ]] ||
+      out+=" OR (instr($x, '/') > 1 AND substr($x, 1, 1) <> '~' AND lower(substr($x, instr($x, '/') + 1)) GLOB $p)"
+  done
+  REPLY="$out"
+}
+
+# The condition that field <e> (SQL; a list key's when <list> is true: its items space-separated)
+# matches the globs <globs> (US-separated) into REPLY; 1 when it cannot be said
+_idx_field_cond() {
+  local e="COALESCE(CAST(($1) AS TEXT), '')" list="$2"
+  if ! $list; then
+    _idx_glob_cond "$e" "$3" || return 1
+    REPLY="($REPLY)"
+    return 0
+  fi
+  # the items, split as bash's read splits them (blanks), as a JSON array; none: one empty item
+  local items="json_each('[\"' || replace(replace(replace(replace(replace(replace($e, '\\', '\\\\'), '\"', '\\\"'), char(13), '\\r'), char(9), ' '), char(10), ' '), ' ', '\",\"') || '\"]')"
+  local any none
+  _idx_glob_cond "j.value" "$3" || return 1
+  any="$REPLY"
+  _idx_glob_cond "''" "$3" || return 1
+  none="$REPLY"
+  REPLY="(CASE WHEN trim($e, ' ' || char(9) || char(10)) = '' THEN ($none) ELSE EXISTS (SELECT 1 FROM $items j WHERE j.value <> '' AND ($any)) END)"
+}
+
+# The running list's patterns and filters, as table.sh parsed them (anfs_list_filters: key, column,
+# list or not, values), as a condition over <cols> (the name of an array: each column's field as
+# SQL, in the declaration's order; "" a column it has not) into IDX_WHERE ("1": none);
+# IDX_WHERE_ALL false when one is left to anfs_table's
+_idx_where() {
+  local -n _iw_cols="$1"
+  local i
+  IDX_WHERE="1" IDX_WHERE_ALL=true
+  anfs_list_filters
+  for i in "${!ANFS_LF_KEY[@]}"; do
+    if [[ -n "${_iw_cols[${ANFS_LF_IDX[$i]}]:-}" ]] &&
+      _idx_field_cond "${_iw_cols[${ANFS_LF_IDX[$i]}]}" "${ANFS_LF_LIST[$i]}" "${ANFS_LF_VALUES[$i]}"; then
+      if ${ANFS_LF_NEG[$i]}; then IDX_WHERE+=" AND NOT $REPLY"; else IDX_WHERE+=" AND $REPLY"; fi
+    else
+      IDX_WHERE_ALL=false
+    fi
+  done
+}
+
 # --- Reading it: dsm list ------------------------------------------------------------------
 
 # The list's rows (_fmt_cmd_list's, FORMAT.md 7's progress), as SQL over the index: the CTE every
@@ -1220,24 +1332,38 @@ END {
 }
 '
 
-# dsm list from the index: brought current first. With --json (and no --sort or --columns) the
-# JSON is SQLite's, as anfs_table writes it, the list's filters kept by anfs_list_match on each
-# row's fields (_idx_json_lines); else the rows go through anfs_table (its filters, sort, columns
-# and forms). A failure when the index cannot be read
+# dsm list from the index: brought current first. The list's filters are the query's WHERE
+# (_idx_where; one SQL cannot say is anfs_table's, over what the WHERE kept), its page the query's
+# too (--after and --limit: the rows after the cursor's path and id, ORDER BY path, LIMIT) when
+# every filter is in the WHERE and there is no --sort; else anfs_table pages (ANFS_LIST_ORDER:
+# path, the rows' order). With --json (and no --sort or --columns) the JSON is SQLite's, as
+# anfs_table writes it; else the rows go through anfs_table (its sort, columns and forms). A
+# failure when the index cannot be read
 _idx_list() {
+  local sqlpage=false
+  _idx_list_ready
+  ANFS_LIST_ORDER=path
   if _idx_json_form; then
-    _idx_list_ready
     local -a objs=()
-    if _idx_json_lines; then
-      if [[ -n "$IDX_JL_ANY" ]]; then _idx_json_array; fi
-      return 0
+    _idx_list_where
+    if $IDX_WHERE_ALL || ! anfs_list_paging; then
+      $IDX_WHERE_ALL && anfs_list_paging && sqlpage=true
+      if _idx_json_lines "$sqlpage"; then
+        if [[ -n "$IDX_JL_ANY" ]]; then
+          ! $sqlpage || anfs_list_paged "$IDX_NEXT"
+          _idx_json_array
+        fi
+        return 0
+      fi
     fi
     # a value the JSON cannot hold as the table types it: anfs_table says which
   fi
-  local out
-  out=$(_idx_rows) || exit
-  [[ -n "$out" ]] || return 0
-  printf '%s\n' "$out" | anfs_table
+  _idx_rows true || exit
+  [[ -n "$IDX_ANY" ]] || return 0
+  if $IDX_PAGED; then anfs_list_paged "$IDX_NEXT"
+  elif $IDX_WHERE_ALL; then anfs_list_filtered
+  fi
+  if [[ -n "$IDX_OUT" ]]; then printf '%s\n' "$IDX_OUT"; else printf ''; fi | anfs_table
 }
 
 # 0 when the list is JSON made by SQLite: --json, no other form, no --sort or --columns
@@ -1245,18 +1371,51 @@ _idx_json_form() {
   anfs_json_on && [[ -z "${ANFS_TABLE:-}" || "$ANFS_TABLE" == json ]] && [[ -z "${CLI_SORT:-}" && -z "${CLI_COLUMNS:-}" ]]
 }
 
+# The list's filters as the WHERE of its query over out (the row's fields, _idx_row_cols): IDX_WHERE,
+# IDX_WHERE_ALL, their values bound (IDX_BIND, a new set)
+_idx_list_where() {
+  _idx_row_cols
+  IDX_BIND=()
+  _idx_where IDX_ROW_COLS
+}
+
+# The list's page as SQL (after _idx_list_where; ANFS_LIST_ORDER path): IDX_PAGE (the rows after
+# --after's cursor: its path and id) and IDX_LIM (--limit's, and one more: whether there are more),
+# their values bound
+_idx_list_page() {
+  IDX_PAGE="" IDX_LIM=""
+  if [[ -n "${CLI_AFTER:-}" ]]; then
+    anfs_list_cursor_read
+    [[ ${#ANFS_CURSOR[@]} -eq 2 ]] || cli_usage_err "--after: not a cursor of this list in this order (a page's next_cursor, given with the same --sort)"
+    local a b
+    _idx_bind "${ANFS_CURSOR[0]}" || cli_usage_err "--after: not a cursor of this list"
+    a="$REPLY"
+    _idx_bind "${ANFS_CURSOR[1]}" || cli_usage_err "--after: not a cursor of this list"
+    b="$REPLY"
+    IDX_PAGE=" AND (abs, id) > ($a, $b)"
+  fi
+  if [[ -n "${CLI_LIMIT:-}" ]]; then
+    _idx_bind "$CLI_LIMIT"
+    IDX_LIM=" LIMIT CAST($REPLY AS INTEGER) + 1"
+  fi
+}
+
 # The list's rows as JSON, one object a row, appended to objs (the caller's array), those the
 # list's filters keep (all with none); IDX_JL_ANY non-empty when the store has any row (filtered
-# out or not). After _idx_list_ready. 1 when SQLite failed. A filter is anfs_list_match's, on the
-# row's fields as anfs_table has them, asked once per distinct value of the fields it reads (the
-# filtered keys', the first's for a pattern; the others left empty)
+# out or not). After _idx_list_ready. <page> true: the page too (_idx_list_page; every filter in
+# the WHERE), IDX_NEXT the next page's cursor ("" none). 1 when SQLite failed. A filter the WHERE
+# cannot say is anfs_list_match's, on the row's fields as anfs_table has them, asked once per
+# distinct value of the fields it reads (the filtered keys', the first's for a pattern; the others
+# left empty), over the rows the WHERE kept
 _idx_json_lines() {
-  local sql rows line p k i r
-  local -a keys=() cols=()
+  local page="${1:-false}" sql rows line p k i r n
+  local -a keys=() cols=() lines=()
   local -A want=() kept=()
-  IDX_JL_ANY=""
-  if anfs_list_filtering; then
-    _idx_row_cols
+  IDX_JL_ANY="" IDX_NEXT=""
+  _idx_list_where
+  IDX_PAGE="" IDX_LIM=""
+  ! $page || _idx_list_page
+  if anfs_list_filtering && ! $IDX_WHERE_ALL; then
     read -ra keys <<< "${CLI_TABLE_KEYS[${CLI_COMMAND:-}]:-}"
     for k in "${!CLI_FILTER[@]}"; do want[$k]=1; done
     [[ ${#CLI_PATTERNS[@]} -eq 0 || ${#keys[@]} -eq 0 ]] || want[${keys[0]%\[\]}]=1
@@ -1270,10 +1429,13 @@ _idx_json_lines() {
     [[ ${#want[@]} -eq 0 && ${#keys[@]} -eq ${#IDX_ROW_COLS[@]} ]] || cols=("${IDX_ROW_COLS[@]}")
     printf -v p '%s, ' "${cols[@]}"
     sql="$(_idx_list_cte "$IDX_LSRC" "$IDX_LBASE" "$IDX_LQ")
-SELECT $(_idx_json_obj), ${p%, } FROM out ORDER BY path;"
-    rows=$(_idx_sql -noheader -list -separator "$US" -nullvalue '' <<< "$sql" 2>/dev/null) || return 1
-    [[ -n "$rows" ]] || return 0
+SELECT EXISTS (SELECT 1 FROM out);
+SELECT $(_idx_json_obj), ${p%, } FROM out WHERE $IDX_WHERE ORDER BY path;"
+    rows=$(_idx_bsql -noheader -list -separator "$US" -nullvalue '' <<< "$sql" 2>/dev/null) || return 1
+    [[ "${rows%%$'\n'*}" == 1 ]] || return 0
     IDX_JL_ANY=1
+    [[ "$rows" == *$'\n'* ]] || return 0
+    rows="${rows#*$'\n'}"
     # each line: the JSON (which holds no US), then the fields, US-separated
     while IFS="$US" read -r line p; do
       p="x$p"
@@ -1286,18 +1448,36 @@ SELECT $(_idx_json_obj), ${p%, } FROM out ORDER BY path;"
     done <<< "$rows"
     return 0
   fi
+  # paged with a limit: each row's path and id too (the last one's cursor)
+  p=""
+  [[ -z "$IDX_LIM" ]] || p=", abs, id"
   sql="$(_idx_list_cte "$IDX_LSRC" "$IDX_LBASE" "$IDX_LQ")
-SELECT $(_idx_json_obj) FROM out ORDER BY path;"
-  rows=$(_idx_sql -noheader -list <<< "$sql" 2>/dev/null) || return 1
-  [[ -n "$rows" ]] || return 0
+SELECT EXISTS (SELECT 1 FROM out);
+SELECT $(_idx_json_obj)$p FROM out WHERE $IDX_WHERE$IDX_PAGE ORDER BY path$IDX_LIM;"
+  rows=$(_idx_bsql -noheader -list -separator "$US" -nullvalue '' <<< "$sql" 2>/dev/null) || return 1
+  [[ "${rows%%$'\n'*}" == 1 ]] || return 0
   IDX_JL_ANY=1
-  mapfile -t -O "${#objs[@]}" objs <<< "$rows"
+  [[ "$rows" == *$'\n'* ]] || return 0
+  rows="${rows#*$'\n'}"
+  if [[ -z "$IDX_LIM" ]]; then
+    mapfile -t -O "${#objs[@]}" objs <<< "$rows"
+    return 0
+  fi
+  mapfile -t lines <<< "$rows"
+  n=${#lines[@]}
+  if (( n > CLI_LIMIT )); then
+    n=$CLI_LIMIT
+    IFS="$US" read -r _ p r <<< "${lines[n-1]}"
+    anfs_list_cursor "$p" "$r"
+    IDX_NEXT="$REPLY"
+  fi
+  for (( i = 0; i < n; i++ )); do objs+=("${lines[$i]%%"$US"*}"); done
 }
 
-# objs (the caller's) as one JSON array, on one line
+# objs (the caller's) as one JSON array, on one line; paged, the page's object (table.sh's)
 _idx_json_array() {
   local IFS=,
-  printf '[%s]\n' "${objs[*]}"
+  anfs_list_page_json "[${objs[*]}]"
 }
 
 # The list's row (anfs_table's fields, in its declared order), as SQL over _idx_list_cte's out, one
@@ -1343,6 +1523,7 @@ SQL
 # store's label), each an SQL literal. A failure when the index cannot be read
 _idx_list_ready() {
   local base="" q="" store=""
+  IDX_LREADY="$FMT_SRC"
   _idx_ready
   _idx_q "$FMT_SRC/"; IDX_LSRC="$REPLY"
   if [[ -n "${DSM_UI_URL:-}" ]]; then
@@ -1357,16 +1538,40 @@ _idx_list_ready() {
   _idx_derived
 }
 
-# dsm list's rows from the index, on stdout; 1 when SQLite fails
+# dsm list's rows from the index into IDX_OUT, those its WHERE keeps (_idx_list_where: IDX_WHERE_ALL
+# says whether that is every filter), IDX_ANY non-empty when the store has any row; <page> true:
+# paged too (_idx_list_page) when every filter is in the WHERE and there is no --sort: IDX_PAGED
+# true, IDX_NEXT the next page's cursor. 1 when SQLite fails
 _idx_rows() {
-  local sql
-  _idx_list_ready
-  local cols
-  _idx_row_cols
+  local page="${1:-false}" sql cols out n
+  local -a lines=() f=()
+  IDX_OUT="" IDX_ANY="" IDX_PAGED=false IDX_NEXT=""
+  # once a store (_idx_list's read it for its JSON first)
+  [[ "${IDX_LREADY:-}" == "$FMT_SRC" ]] || _idx_list_ready
+  _idx_list_where
+  IDX_PAGE="" IDX_LIM=""
+  if $page && $IDX_WHERE_ALL && [[ -z "${CLI_SORT:-}" ]] && anfs_list_paging; then
+    _idx_list_page
+    IDX_PAGED=true
+  fi
   printf -v cols '%s, ' "${IDX_ROW_COLS[@]}"
   sql="$(_idx_list_cte "$IDX_LSRC" "$IDX_LBASE" "$IDX_LQ")
-SELECT ${cols%, } FROM out ORDER BY path;"
-  _idx_sql -noheader -list -separator "$US" -nullvalue '' <<< "$sql"
+SELECT EXISTS (SELECT 1 FROM out);
+SELECT ${cols%, } FROM out WHERE $IDX_WHERE$IDX_PAGE ORDER BY path$IDX_LIM;"
+  out=$(_idx_bsql -noheader -list -separator "$US" -nullvalue '' <<< "$sql") || return 1
+  [[ "${out%%$'\n'*}" == 1 ]] || return 0
+  IDX_ANY=1
+  [[ "$out" == *$'\n'* ]] || return 0
+  IDX_OUT="${out#*$'\n'}"
+  [[ -n "$IDX_LIM" ]] || return 0
+  mapfile -t lines <<< "$IDX_OUT"
+  n=${#lines[@]}
+  (( n > CLI_LIMIT )) || return 0
+  # the row after the page: there are more; the page's last row's cursor (its path, its id)
+  IFS="$US" read -ra f <<< "${lines[CLI_LIMIT-1]}$US" || true
+  anfs_list_cursor "${f[6]:-}" "${f[0]:-}"
+  IDX_NEXT="$REPLY"
+  IDX_OUT=$(printf '%s\n' "${lines[@]:0:CLI_LIMIT}")
 }
 
 # What dsm validate says of done items (_fmt_lint_git's unmerged): each item's count of commits not

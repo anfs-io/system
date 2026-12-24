@@ -279,6 +279,134 @@ drows() {
   [ "$output" = '[{"id":"i10","name":"core/web10"},{"id":"i9","name":"core/web9"},{"id":"i1","name":"db"}]' ]
 }
 
+# rows for paging: 7, by name, two of each status but one
+prows() {
+  local k st
+  for k in 1 2 3 4 5 6 7; do
+    st=running
+    (( k % 2 )) || st=stopped
+    anfs_row "n$k" "$st" "/p$k" "i$k"
+  done
+}
+
+@test "pages (anfs-2osq0): all rows unless --limit; --after a page's next_cursor; {rows, next_cursor} in --json" {
+  declared
+  CLI_LIMIT="" CLI_AFTER=""
+  ANFS_TABLE=json run anfs_table < <(prows)
+  [[ "$output" == '[{"name":"n1",'* ]] && [ "$(jq length <<< "$output")" = 7 ]
+  # page by page in the command's order (no key: the cursor's row found by its first column)
+  local got="" cur="" n=0 out
+  while :; do
+    CLI_LIMIT=3 CLI_AFTER="$cur"
+    out=$(ANFS_TABLE=json anfs_table < <(prows))
+    got+="$(jq -r '[.rows[].name] | join(",")' <<< "$out"),"
+    cur=$(jq -r '.next_cursor // empty' <<< "$out")
+    n=$(( n + 1 ))
+    [[ -n "$cur" ]] || break
+  done
+  [ "$n" = 3 ] && [ "${got%,}" = "n1,n2,n3,n4,n5,n6,n7" ]
+  # the filters first, then the page
+  CLI_FILTER[status]=stopped CLI_LIMIT=2 CLI_AFTER=""
+  out=$(ANFS_TABLE=json anfs_table < <(prows))
+  [ "$(jq -c '[.rows[].name]' <<< "$out")" = '["n2","n4"]' ]
+  CLI_AFTER=$(jq -r .next_cursor <<< "$out") CLI_LIMIT=""
+  [ "$(ANFS_TABLE=json anfs_table < <(prows) | jq -c '[.rows[].name]')" = '["n6"]' ]
+  # --sort: its order, a tie broken by the first column; its cursor refused in another order
+  CLI_FILTER=() CLI_SORT=-status CLI_LIMIT=4 CLI_AFTER=""
+  out=$(ANFS_TABLE=json anfs_table < <(prows))
+  [ "$(jq -c '[.rows[].name]' <<< "$out")" = '["n2","n4","n6","n1"]' ]
+  CLI_AFTER=$(jq -r .next_cursor <<< "$out")
+  [ "$(ANFS_TABLE=json anfs_table < <(prows) | jq -c '[.rows[].name]')" = '["n3","n5","n7"]' ]
+  CLI_SORT=""
+  run anfs_table < <(prows)
+  [ "$status" -eq 64 ] && [[ "$output" == *"not a cursor of this list in this order"* ]]
+  # ANFS_LIST_ORDER: the rows in a key's order (an index's ORDER BY): after the cursor's key and id,
+  # so a row gone before it or after it moves nothing
+  ANFS_LIST_ORDER=paths CLI_LIMIT=3 CLI_AFTER=""
+  out=$(ANFS_TABLE=json anfs_table < <(prows))
+  CLI_AFTER=$(jq -r .next_cursor <<< "$out")
+  [ "$(ANFS_TABLE=json anfs_table < <(prows | grep -v -e '^n2' -e '^n4') | jq -c '[.rows[].name]')" = '["n5","n6","n7"]' ]
+  # the cursor's row gone, in the command's order: a usage error
+  ANFS_LIST_ORDER="" CLI_AFTER=""
+  out=$(ANFS_TABLE=json anfs_table < <(prows))
+  CLI_AFTER=$(jq -r .next_cursor <<< "$out")
+  run anfs_table < <(prows | grep -v '^n3')
+  [ "$status" -eq 64 ] && [[ "$output" == *"no longer in the list"* ]]
+  # piped: the page, and the next page's flag on stderr; an empty page's JSON
+  CLI_AFTER=""
+  run --separate-stderr anfs_table < <(prows)
+  [ "${#lines[@]}" -eq 3 ] && [[ "$stderr" == "next: t ls … --after "* ]]
+  CLI_FILTER[status]=none
+  [ "$(ANFS_TABLE=json anfs_table < <(prows))" = '{"rows":[]}' ]
+}
+
+@test "anfs_list_paged and anfs_list_filtered: what a command did itself is not done again; anfs_list_page_json; anfs_list_filters" {
+  declared
+  CLI_FILTER[status]=stopped CLI_LIMIT=2 CLI_AFTER=""
+  # filtered by the command: anfs_table pages what it was given
+  anfs_list_filtered
+  [ "$(ANFS_TABLE=json anfs_table < <(prows) | jq -c '[.rows[].name]')" = '["n1","n2"]' ]
+  # paged by the command: printed as given, with its next cursor
+  anfs_list_paged abcd
+  [ "$(ANFS_TABLE=json anfs_table < <(prows) | jq -c '[(.rows | length), .next_cursor]')" = '[7,"abcd"]' ]
+  [ "$(anfs_list_page_json '[1,2]')" = '{"rows":[1,2],"next_cursor":"abcd"}' ]
+  CLI_LIMIT=""
+  [ "$(anfs_list_page_json '[1,2]')" = '[1,2]' ]
+  unset _AL_FILTERED _AL_PAGED _AL_NEXT
+  # the parsed filters, for a command's own query: key, column, list or not, negated or not, values
+  CLI_PATTERNS=('web*') CLI_FILTER=() CLI_FILTER[paths]='/a,/b' CLI_FILTER[status]='^run*'
+  anfs_list_filters
+  [ "${#ANFS_LF_KEY[@]}" = 3 ] && [ "${ANFS_LF_KEY[0]}" = name ] && [ "${ANFS_LF_VALUES[0]}" = 'web*' ]
+  local i
+  for i in 1 2; do
+    case "${ANFS_LF_KEY[$i]}" in
+      paths) [ "${ANFS_LF_IDX[$i]} ${ANFS_LF_LIST[$i]} ${ANFS_LF_NEG[$i]}" = "2 true false" ] && [ "${ANFS_LF_VALUES[$i]}" = "/a${ANFS_US}/b" ] ;;
+      status) [ "${ANFS_LF_IDX[$i]} ${ANFS_LF_LIST[$i]} ${ANFS_LF_NEG[$i]}" = "1 false true" ] && [ "${ANFS_LF_VALUES[$i]}" = 'run*' ] ;;
+      *) false ;;
+    esac
+  done
+  # a cursor names its tool, command and order
+  CLI_FILTER=() CLI_PATTERNS=()
+  anfs_list_cursor "x" && CLI_AFTER="$REPLY"
+  anfs_list_cursor_read
+  [ "${ANFS_CURSOR[*]}" = x ]
+  CLI_COMMAND=other
+  cli_cmd other "Other" --table "NAME:name"
+  run anfs_list_cursor_read
+  [ "$status" -eq 64 ]
+}
+
+@test "the list flags on the line: --<field> <values> (a declared column, else a usage error naming them), --limit N, --after" {
+  cat > "$BATS_TEST_TMPDIR/pager" <<SH
+#!/usr/bin/env bash
+set -euo pipefail
+source "$LIB/log.sh"
+source "$LIB/cli.sh"
+source "$LIB/table.sh"
+CLI_TOOL=pager
+cli_cmd ls "List" --table "NAME:name STATUS:status"
+cmd_ls() { for k in 1 2 3 4 5; do anfs_row "n\$k" "\$( (( k % 2 )) && echo up || echo down )"; done | anfs_table; }
+cli_dispatch "\$@"
+SH
+  chmod +x "$BATS_TEST_TMPDIR/pager"
+  local P="$BATS_TEST_TMPDIR/pager"
+  run "$P" ls --status up,down --limit 2 --json
+  [ "$status" -eq 0 ] && [ "$(jq -c '[.rows[].name]' <<< "$output")" = '["n1","n2"]' ]
+  run "$P" ls --status=up --limit=1 --after "$(jq -r .next_cursor <<< "$output")" --json
+  [ "$status" -eq 64 ]
+  run "$P" ls --status up --limit 1 --json
+  run "$P" ls --status up --after "$(jq -r .next_cursor <<< "$output")" --json
+  [ "$(jq -c '[.rows[].name]' <<< "$output")" = '["n3","n5"]' ]
+  run "$P" ls --colour red
+  [ "$status" -eq 64 ] && [[ "$output" == *"--<key> of its columns, name, status;"* ]]
+  run "$P" ls --limit 0
+  [ "$status" -eq 64 ] && [[ "$output" == *"--limit takes a number of rows from 1"* ]]
+  run "$P" ls --limit 1 --limit 2
+  [ "$status" -eq 64 ]
+  run "$P" ls --help
+  [[ "$output" == *"--limit=<N>"*"--after=<CURSOR>"* ]]
+}
+
 @test "anfs_list_match: a row through the running list's patterns and filters; anfs_list_filtering" {
   declared
   not anfs_list_filtering

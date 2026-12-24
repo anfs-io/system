@@ -38,7 +38,10 @@
 #                      string), at least one. Given in the order declared, after a -- when a
 #                      value starts with -
 #   a --table's keys   each key (without []) a filter, --key=GLOBS, a string or an array; sort
-#                      and columns, a string or an array (joined with commas)
+#                      and columns, a string or an array (joined with commas); limit and after,
+#                      the page (table.sh's PAGES: a key of either name is no filter; a command's
+#                      own --opt of either name is its own), a string: paged, the result is
+#                      {rows, next_cursor}
 #   yes                every command takes -y (cli.sh), so every method takes yes
 #   passthrough        a --passthrough command's other words, an array of strings, at the end
 #                      as given
@@ -47,7 +50,7 @@
 # __schema says the mapping on each param, so a server can map without asking (anfsd's resident
 # toolkit API, anfs-rgori): "x-anfs-param" its kind (flag, value, filter, list, arg, yes,
 # passthrough) and, for an option, "x-anfs-option" its word (--dry-run, -n; --<key> for a filter,
-# --sort and --columns). An argument's "x-anfs-arg" is its spec (... repeats, [..] optional).
+# --sort, --columns, --limit and --after). An argument's "x-anfs-arg" is its spec (... repeats, [..] optional).
 #
 # Every name (a param's, a method's words) is an identifier, a-z, 0-9 and _ (registry.bats holds
 # every tool to it): an --arg's word is the param's name, so `[spec-or-file...]`, never `[spec|file...]`.
@@ -125,14 +128,19 @@ _am_params() {
   if [[ -n "${CLI_TABLE[$name]:-}" ]]; then
     for k in ${CLI_TABLE_KEYS[$name]}; do
       k="${k%\[\]}"
-      [[ -z "${_AM_PK[$k]:-}" ]] || continue
+      # a key named limit or after has no filter flag (cli.sh: the page's)
+      [[ -z "${_AM_PK[$k]:-}" && "$k" != limit && "$k" != after ]] || continue
       _AM_P+=("$k") _AM_PK[$k]="filter$_CLI_US$k" _AM_PH[$k]="Only the rows whose $k matches: globs (--$k=GLOBS)"
     done
-    for k in sort columns; do
+    for k in sort columns limit after; do
+      # the command's own --opt of the name is its own (event ls --after)
+      [[ -z "${_AM_PK[$k]:-}" ]] || continue
       _AM_P+=("$k") _AM_PK[$k]="list$_CLI_US$k"
     done
     _AM_PH[sort]="By these keys, -key descending (--sort=KEYS)"
     _AM_PH[columns]="Only these keys (--columns=KEYS)"
+    [[ "${_AM_PK[limit]:-}" != "list$_CLI_US"* ]] || _AM_PH[limit]="At most this many rows, a page (--limit=N; none: all): the result is then {rows, next_cursor}"
+    [[ "${_AM_PK[after]:-}" != "list$_CLI_US"* ]] || _AM_PH[after]="The rows after a page's last: its next_cursor (--after=CURSOR)"
   fi
   while IFS="$_CLI_US" read -r spec help; do
     [[ -n "$spec" ]] || continue

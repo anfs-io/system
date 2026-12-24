@@ -146,13 +146,14 @@ Anfs::Plugin.define("items", label: "Items") do
     r.get "search" do
       query = r.params["q"].to_s.strip[0, Anfs::Facets::QUERY_MAX]
       words = DsmUi.search_words(query)
+      # a page of SEARCH_LIMIT rows: dsm search pages, {rows, next_cursor} (DsmUi.page_rows)
       search = ->(anfs, repo) { anfs.dsm.search(word: words, repo:, limit: DsmUi::SEARCH_LIMIT.to_s) }
       tag = ->(row, repo) { DsmUi.with_repo(row, repo) }
       result = if words.empty? || project.nil? then nil
                elsif admin then DsmUi::Admin.combined(plugin, projects, tag:, &search)
                else plugin.read { search.call(it, project.repo) }
                end
-      rows = result&.ok? ? DsmUi.with_repos(Array(result.rows), project, projects) : []
+      rows = result&.ok? ? DsmUi.with_repos(Array(DsmUi.page_rows(result.rows)), project, projects) : []
       # each store's search reads the stores above it too: a row once
       rows = rows.uniq { [it.type, it.ref, it.repo] } if admin
       filters = DsmUi::SearchFilters.parse(r.query_string, rows)

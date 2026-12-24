@@ -212,7 +212,8 @@ matched is marked « » in SNIPPET. TYPE is item, unit, doc, qa, notice (the
 register's, FORMAT.md 2.12), commit or event; filter by any key (--type
 item,doc --kind bug --store anfs --state ready), --since (2026-12-01, 7d:
 what has a date). --json adds title, kind, state, unit, date, path, url (its
-page in the anfs ui) and store_id.
+page in the anfs ui) and store_id. Every match, unless paged: --limit N, then
+--after the page's next_cursor (--json: {rows, next_cursor}).
 --grep: the words are one regular expression (rg's, smart case), looked for
 in the stores' files (items, units, documents, Q&A, notices; no commits or
 events), unranked: each file once, its first matching line the SNIPPET, the
@@ -222,7 +223,6 @@ nearest store first. For regex, substrings and code tokens (ripgrep, rg)." \
   --opt "--here: Only the source's own store, not the stores above it" \
   --opt "--grep: The words as a regular expression, over the files (rg)" \
   --opt "--since date: Only what is dated since: 2026-12-01, or an age (7d, 2w)" \
-  --opt "--limit n: At most this many (default 20; 0: all)" \
   --opt "--source dir: The source (default: the current directory's project's)" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
   --opt "--space id: The source: the docs store of this wsm space" \

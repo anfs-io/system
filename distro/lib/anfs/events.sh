@@ -724,6 +724,8 @@ anfs_event_ls() {
   $follow && _EVF_FORM=tsv
   ! $follow && [[ -z "${CLI_OPT[cursor]:-}" ]] || _EVF_NOCACHE=1
   ! $once || $follow || cli_usage_err "--once goes with -f"
+  # its own --after (an event id) and --cursor are how it resumes: no page of table.sh's
+  [[ -z "${CLI_LIMIT:-}" ]] || cli_usage_err "event ls takes no --limit: it resumes with --after <event id> or --cursor FILE"
   [[ -z "$_EVF_AFTER" || "$_EVF_AFTER" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] ||
     cli_usage_err "--after takes an event id (a UUID)"
   if [[ -n "$since" ]]; then

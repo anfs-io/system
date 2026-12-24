@@ -602,7 +602,7 @@ SH
   run bash -c "printf '%s' '{\"service\":\"s\",\"u\":\"root\",\"passthrough\":[\"--\",\"ls\",\"-l\"]}' | '$BIN/pcm' __argv exec | tr '\0' '|'"
   [ "$output" = 'ok|write|exec|-u|root|s|--|ls|-l|' ]
   run bash -c "printf '%s' '{\"state\":\"x\",\"sort\":[\"-up\",\"service\"],\"ports\":\"80\",\"pattern\":\"a*\",\"all\":true}' | '$BIN/pcm' __argv list | tr '\0' '|'"
-  [ "$output" = "invalid|unknown param 'state' (pcm.list: all yes service ports up count sort columns pattern)|" ]
+  [ "$output" = "invalid|unknown param 'state' (pcm.list: all yes service ports up count sort columns limit after pattern)|" ]
   run bash -c "printf '%s' '{\"sort\":[\"-up\",\"service\"],\"ports\":\"80\",\"pattern\":\"a*\",\"all\":true}' | '$BIN/pcm' __argv list | tr '\0' '|'"
   [ "$output" = 'ok|read|list|--sort=-up,service|--ports=80|--all|a*|' ]
   run bash -c "printf '' | '$BIN/pcm' __argv up | tr '\0' '|'"
@@ -677,7 +677,7 @@ SH
   [ "$(q '[.tool, .version, .summary, .description]')" = '["pcm","0.3.0","containers: the services","What more there is."]' ]
   [ "$(q '[.methods[].name]')" = '["pcm.list","pcm.show","pcm.up","pcm.exec","pcm.down","pcm.path"]' ]
   [ "$(q '.methods[0] | [.summary, .description, .paramStructure, .["x-anfs-command"], .["x-anfs-aliases"]]')" = '["Services","The details.","by-name","list",["ls"]]' ]
-  [ "$(q '[.methods[0].params[].name]')" = '["all","yes","service","ports","up","count","sort","columns","pattern"]' ]
+  [ "$(q '[.methods[0].params[].name]')" = '["all","yes","service","ports","up","count","sort","columns","limit","after","pattern"]' ]
   [ "$(q '.methods[0].result.schema')" = '{"type":"array","items":{"type":"object","properties":{"service":{"type":["string","null"]},"ports":{"type":"array","items":{"type":"string"}},"up":{"type":["boolean","null"]},"count":{"type":["number","null"]}}}}' ]
   [ "$(q '.methods[1].params[] | select(.name == "service") | [.required, .description, .schema]')" = '[true,"Which",{"type":["string","number"],"x-anfs-arg":"service"}]' ]
   [ "$(q '.methods[1].params[] | select(.name == "dry_run") | .schema')" = '{"type":"boolean"}' ]
@@ -699,7 +699,7 @@ SH
   mapped_tool
   json=$("$BIN/pcm" __schema)
   q() { printf '%s' "$json" | yq -p json -o json -I0 "$1"; }
-  [ "$(q '[.methods[0].params[] | [.name, .["x-anfs-param"], .["x-anfs-option"]]]')" = '[["all","flag","--all"],["yes","yes",null],["service","filter","--service"],["ports","filter","--ports"],["up","filter","--up"],["count","filter","--count"],["sort","list","--sort"],["columns","list","--columns"],["pattern","arg",null]]' ]
+  [ "$(q '[.methods[0].params[] | [.name, .["x-anfs-param"], .["x-anfs-option"]]]')" = '[["all","flag","--all"],["yes","yes",null],["service","filter","--service"],["ports","filter","--ports"],["up","filter","--up"],["count","filter","--count"],["sort","list","--sort"],["columns","list","--columns"],["limit","list","--limit"],["after","list","--after"],["pattern","arg",null]]' ]
   [ "$(q '[.methods[2].params[] | [.name, .["x-anfs-param"], .["x-anfs-option"]]]')" = '[["force","flag","--force"],["to","value","--to"],["yes","yes",null],["service","arg",null],["extra","arg",null]]' ]
   # a short option alone is its letter; passthrough its own kind
   [ "$(q '[.methods[3].params[] | [.name, .["x-anfs-param"], .["x-anfs-option"]]]')" = '[["u","value","-u"],["yes","yes",null],["service","arg",null],["passthrough","passthrough",null]]' ]

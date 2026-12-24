@@ -44,24 +44,64 @@ small() {
   run --separate-stderr dsm -d search --here --source "$HOME/m" --type item --limit 5 kit
   [ "$status" -eq 0 ] && [ "${#lines[@]}" -eq 5 ]
   [[ "$stderr" == *"search: 5 rows kept, 5 snippets made"* ]]
-  run --separate-stderr dsm -d search --here --source "$HOME/m" --type item --limit 0 kit
+  # no limit given: every match (anfs-2osq0)
+  run --separate-stderr dsm -d search --here --source "$HOME/m" --type item kit
   [ "${#lines[@]}" -eq 300 ]
   [[ "$stderr" == *"search: 300 rows kept, 300 snippets made"* ]]
   # a filter is SQL: only what passes is ranked and snipped, the limit counted after it
   run --separate-stderr dsm -d search --here --source "$HOME/m" --type item --kind bug --limit 3 kit
   [ "${#lines[@]}" -eq 3 ] && [[ "$stderr" == *"search: 3 rows kept, 3 snippets made"* ]]
   [ "$(printf '%s\n' "${lines[@]}" | cut -f1 | sed 's/^tst-0*//' | awk '$1 % 2' | wc -l | tr -d ' ')" = 0 ]
-  run --separate-stderr dsm -d search --here --source "$HOME/m" --type item --kind '^bug' --state 'rea*' --limit 0 kit
+  run --separate-stderr dsm -d search --here --source "$HOME/m" --type item --kind '^bug' --state 'rea*' kit
   [ "${#lines[@]}" -eq 150 ] && [[ "$stderr" == *"search: 150 rows kept, 150 snippets made"* ]]
-  # a glob SQL cannot say ([...]) is filtered in bash too: the same rows
-  run dsm search --here --source "$HOME/m" --type item --kind 'b[u]g' --limit 0 kit
-  [ "${#lines[@]}" -eq 150 ]
+  # a [...] glob is SQL's too; one SQL cannot say (\) is filtered in bash: the same rows
+  run --separate-stderr dsm -d search --here --source "$HOME/m" --type item --kind 'b[u]g' kit
+  [ "${#lines[@]}" -eq 150 ] && [[ "$stderr" == *"search: 150 rows kept"* ]]
+  run --separate-stderr dsm -d search --here --source "$HOME/m" --type item --kind 'b\ug' kit
+  [ "${#lines[@]}" -eq 150 ] && [[ "$stderr" == *"search: 300 rows kept"* ]]
   # one quoted phrase that finds 300 rows: no note, and no pass over the output that grows with
   # its square (anfs-tbopc: 25 s at 768 rows)
-  run --separate-stderr timeout 30 "$DSM" search --here --source "$HOME/m" --type item --limit 0 'kit backlog gears'
+  run --separate-stderr timeout 30 "$DSM" search --here --source "$HOME/m" --type item 'kit backlog gears'
   [ "$status" -eq 0 ] && [ "${#lines[@]}" -eq 300 ] && [ -z "$stderr" ]
   run --separate-stderr dsm search --here --source "$HOME/m" 'gears backlog kit'
   [ -z "$output" ] && [[ "$stderr" == *'nothing has "gears backlog kit" as one phrase'* ]]
+}
+
+@test "pages (anfs-2osq0): --limit and --after in SQL, with the filters; one SQL cannot say pages in bash" {
+  many m 30 "Kit backlog gears"
+  cd "$HOME/m"
+  local all
+  all=$(dsm search --here --json --type item kit | jq -r '[.[].ref] | join(",")')
+  [ "$(tr , '\n' <<< "$all" | wc -l | tr -d ' ')" = 30 ]
+  # page by page, 7 at a time: the same rows in the same order, next_cursor until the last
+  local got="" cur="" n=0 out
+  while :; do
+    out=$(dsm search --here --json --type item --limit 7 ${cur:+--after "$cur"} kit)
+    got+="$(jq -r '[.rows[].ref] | join(",")' <<< "$out"),"
+    cur=$(jq -r '.next_cursor // empty' <<< "$out")
+    n=$(( n + 1 ))
+    [[ -n "$cur" ]] || break
+  done
+  [ "$n" = 5 ] && [ "${got%,}" = "$all" ]
+  # with a filter: the page is of what passes
+  run dsm search --here --json --kind bug --limit 4 kit
+  [ "$(jf "$output" '[.rows[].kind] | unique | join(",")')" = bug ] && [ "$(jf "$output" '.rows | length')" = 4 ]
+  cur=$(jf "$output" .next_cursor)
+  run dsm search --here --json --kind bug --after "$cur" kit
+  [ "$(jf "$output" '.rows | length')" = 11 ] && [ "$(jf "$output" 'has("next_cursor")')" = false ]
+  # a filter SQL cannot say: anfs_table pages (by MATCH), the same rows
+  run dsm search --here --json --kind 'b\ug' --limit 4 kit
+  [ "$(jf "$output" '.rows | length')" = 4 ]
+  run dsm search --here --json --kind 'b\ug' --after "$(jf "$output" .next_cursor)" kit
+  [ "$(jf "$output" '.rows | length')" = 11 ]
+  # piped: the rows, and the next page's flag on stderr
+  run --separate-stderr dsm search --here --type item --limit 2 kit
+  [ "${#lines[@]}" -eq 2 ] && [[ "$stderr" == *"next: dsm search … --after "* ]]
+  # a cursor of another list, or none: a usage error; --limit is a number from 1
+  run dsm search --here --after nonsense kit
+  [ "$status" -eq 64 ] && [[ "$output" == *"not a cursor"* ]]
+  run dsm search --here --limit 0 kit
+  [ "$status" -eq 64 ]
 }
 
 @test "an item's id and aka are indexed; title: and body: are its fields; the parse's errors" {
@@ -165,7 +205,9 @@ small() {
   run dsm search --here --json --grep --type unit kit
   [ "$(jf "$output" '[.[].ref] | join(",")')" = "brand" ]
   run dsm search --here --json --grep --limit 1 kit
-  [ "$(jf "$output" length)" = 1 ]
+  [ "$(jf "$output" '.rows | length')" = 1 ] && [ "$(jf "$output" '.next_cursor | length > 0')" = true ]
+  run dsm search --here --json --grep --limit 1 --after "$(jf "$output" .next_cursor)" kit
+  [ "$(jf "$output" '.rows | length')" = 1 ]
   DSM_UI_URL=http://ui.test run dsm search --here --json --grep --type item backlog
   [ "$(jf "$output" '[.[].url] | join(",")')" = "http://ui.test/admin/items/tst-a1b2,http://ui.test/admin/items/tst-c3d4" ]
   # rg's errors name what it cannot read; --since is the index's

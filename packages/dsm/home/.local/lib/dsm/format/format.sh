@@ -1758,17 +1758,23 @@ _fmt_list_up() {
   [[ ${#chain[@]} -gt 0 ]] || chain=("")
   # --json: each store's JSON from its index (index.sh's _idx_json_lines)
   _index_lib
-  if _idx_json_form && _fmt_list_up_json "${chain[@]}"; then return 0; fi
+  # paged, anfs_table pages the stores' rows as one list (in the stores' order: no key's)
+  if _idx_json_form && ! anfs_list_paging && _fmt_list_up_json "${chain[@]}"; then return 0; fi
+  local any="" all=true
   for k in "${!chain[@]}"; do
     j="${chain[$k]}"
     if (( k > 0 )); then
       FMT_SRC="${P_SCANON[$j]}" FMT_PI="$j"
       [[ -d "$FMT_SRC/items" ]] || continue
     fi
-    out=$(_idx_rows) || exit
-    [[ -z "$out" ]] || rows+="$out"$'\n'
+    _idx_rows || exit
+    any+="$IDX_ANY"
+    $IDX_WHERE_ALL || all=false
+    [[ -z "$IDX_OUT" ]] || rows+="$IDX_OUT"$'\n'
   done
-  [[ -n "$rows" ]] || return 0
+  [[ -n "$any" ]] || return 0
+  # each store's WHERE was every filter: not again
+  ! $all || anfs_list_filtered
   if [[ -z "${CLI_COLUMNS:-}" ]] && ! anfs_json_on && [[ "${ANFS_TABLE:-}" != json ]]; then
     CLI_COLUMNS="id,store,kind,state,progress,unit,title"
   fi

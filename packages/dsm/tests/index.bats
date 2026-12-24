@@ -6,6 +6,7 @@
 # Run: bats packages/dsm/tests/index.bats </dev/null
 
 load helper
+bats_require_minimum_version 1.5.0
 
 # item <id-slug> <front matter lines, \n-escaped> [body]: items/<id-slug>.md in ~/docs
 item() { file "docs/items/$1.md" "---\ntype: item\n$2---\n\n${3:-}"; }
@@ -101,6 +102,62 @@ setup() {
   git -C "$HOME/code" checkout -q main
   lists '["acme-k3q7 ready merged 1 0 false","acme-x9z2 draft active 0 1 true"]'
   [ "$(jf "$(dsm ls --json)" '.[] | select(.id == "acme-x9z2") | "\(.progress) \(.unmerged) \(.branches | join(","))"')" = "active 1 code:acme-x9z2-fix" ]
+}
+
+@test "index: dsm list pages (anfs-2osq0): the filters its WHERE, --limit and --after its keyset, the cursor stable as items come and go; --sort and --up page in anfs_table" {
+  local k all got cur out n
+  for k in 1 2 3 4 5 6 7 8 9; do
+    item "acme-p00$k-page" "id: acme-p00$k\ntitle: Page $k\nkind: $( (( k % 2 )) && echo task || echo bug )\nstate: ready\nunit: alpha\n" "# Page $k\n"
+  done
+  commit_docs pages
+  all=$(dsm ls --json | jq -r '[.[].id] | join(",")')
+  [ "$all" = "acme-k3q7,acme-p001,acme-p002,acme-p003,acme-p004,acme-p005,acme-p006,acme-p007,acme-p008,acme-p009,acme-x9z2" ]
+  # no limit: every row, the array as ever; paged, {rows, next_cursor} until the last page
+  got="" cur="" n=0
+  while :; do
+    out=$(dsm ls --json --limit 4 ${cur:+--after "$cur"})
+    got+="$(jq -r '[.rows[].id] | join(",")' <<< "$out"),"
+    cur=$(jq -r '.next_cursor // empty' <<< "$out")
+    n=$(( n + 1 ))
+    [[ -n "$cur" ]] || break
+  done
+  [ "$n" = 3 ] && [ "${got%,}" = "$all" ]
+  # the same pages as a table: the next page's flag on stderr
+  run --separate-stderr dsm ls --limit 4
+  [ "${#lines[@]}" = 4 ] && [[ "$stderr" == *"next: dsm list … --after "* ]]
+  cur="${stderr##*--after }"
+  [ "$(dsm ls --after "$cur" | cut -f1 | paste -sd, -)" = "acme-p004,acme-p005,acme-p006,acme-p007,acme-p008,acme-p009,acme-x9z2" ]
+  # filtered: a page of what passes (SQL's WHERE); one SQL cannot say (a \) the same, paged in bash
+  for k in bug 'b\ug'; do
+    out=$(dsm ls --json --kind "$k" --limit 3)
+    [ "$(jq -r '[.rows[].id] | join(",")' <<< "$out")" = "acme-p002,acme-p004,acme-p006" ]
+    [ "$(dsm ls --json --kind "$k" --after "$(jq -r .next_cursor <<< "$out")" | jq -r '[.rows[].id] | join(",")')" = "acme-p008,acme-x9z2" ]
+  done
+  # stable: rows before the cursor's come and go, and one after goes; the next page is after the
+  # cursor's row all the same (an offset would skip or repeat)
+  out=$(dsm ls --json --limit 4)
+  cur=$(jq -r .next_cursor <<< "$out")
+  item "acme-a000-first" "id: acme-a000\ntitle: First\nkind: task\nstate: ready\nunit: alpha\n"
+  git -C "$HOME/docs" rm -q items/acme-p002-page.md items/acme-p004-page.md
+  commit_docs churn
+  [ "$(dsm ls --json --limit 4 --after "$cur" | jq -r '[.rows[].id] | join(",")')" = "acme-p005,acme-p006,acme-p007,acme-p008" ]
+  # --sort: anfs_table pages, ties by the id; its cursor is its order's, refused in another
+  out=$(dsm ls --json --sort=-id --limit 5)
+  [ "$(jq -r '[.rows[].id] | join(",")' <<< "$out")" = "acme-x9z2,acme-p009,acme-p008,acme-p007,acme-p006" ]
+  [ "$(dsm ls --json --sort=-id --after "$(jq -r .next_cursor <<< "$out")" | jq -r '[.rows[].id] | join(",")')" = "acme-p005,acme-p003,acme-p001,acme-k3q7,acme-a000" ]
+  run dsm ls --json --after "$(jq -r .next_cursor <<< "$out")"
+  [ "$status" -eq 64 ] && [[ "$output" == *"not a cursor of this list in this order"* ]]
+  # --up: the stores' rows as one list, paged by anfs_table
+  out=$(dsm ls --up --json --limit 6)
+  [ "$(jq -r '.rows | length' <<< "$out")" = 6 ]
+  [ "$(dsm ls --up --json --after "$(jq -r .next_cursor <<< "$out")" | jq -r '[.rows[].id] | join(",")')" = "acme-p007,acme-p008,acme-p009,acme-x9z2" ]
+  # --limit is a number from 1; --after a cursor; the help says both
+  run dsm ls --limit 0
+  [ "$status" -eq 64 ]
+  run dsm ls --after nonsense
+  [ "$status" -eq 64 ]
+  run dsm ls --help
+  [[ "$output" == *"--limit=<N>"* && "$output" == *"--after=<CURSOR>"* ]]
 }
 
 @test "index: what it holds, each row stamped; FTS5 with snippets" {

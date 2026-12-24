@@ -36,6 +36,28 @@
 #                                          filter
 #   anfs_list_completing                   true while completion runs the list for its values
 #                                          (cli.sh): a slow list may skip slow work
+#   anfs_list_paging                       true when the running list was given --limit or --after
+#   anfs_list_filters                      the running list's patterns and filters, parsed, for a
+#                                          command that says them in its own query (an index's
+#                                          WHERE, the same meaning): one entry each in ANFS_LF_KEY
+#                                          (the key), ANFS_LF_IDX (its column's index), ANFS_LF_LIST
+#                                          (true: a list key, its items each), ANFS_LF_NEG (true: a
+#                                          leading ^, none of them) and ANFS_LF_VALUES (its values,
+#                                          globs, any of them: US-separated); flags AND. The
+#                                          patterns are an entry of the first column's
+#   anfs_list_filtered                     the command applied the list's patterns and filters
+#                                          itself (an index's WHERE): anfs_table does not again
+#   anfs_list_paged [<next cursor>]        the command applied the filters, --after and --limit
+#                                          itself (an index's WHERE and LIMIT): anfs_table neither
+#                                          filters nor pages, and says the next cursor given
+#   anfs_list_cursor <value>...            a cursor into REPLY: the row's values of the list's
+#                                          order (--sort's keys, else ANFS_LIST_ORDER's), then its
+#                                          first column's
+#   anfs_list_cursor_read                  --after's cursor into ANFS_CURSOR (those values); a
+#                                          usage error (64) when it is no cursor of this list and
+#                                          order
+#   anfs_list_page_json <array>            a command's own JSON array of the rows, as anfs_table
+#                                          prints a list: the array, or paged the page's object
 #
 # A row is its fields joined by $ANFS_US (0x1f): unlike a tab, bash's `read` does not fold empty
 # fields away around it, so any field may be empty.
@@ -61,9 +83,23 @@
 #     <org>/<name> value's name too (deb* is anfs/debian-13). A comma list is any of its globs, a
 #     leading ^ none of them
 #   sorted by --sort (CLI_SORT: k1,-k2; sort -V, -f, stable), else left in the command's order
+#   paged by --after and --limit (CLI_AFTER, CLI_LIMIT; PAGES, below)
 #   cut to --columns (CLI_COLUMNS), in that order: a key with no header is headed KEY then
 # then printed in the form below. A command may read CLI_PATTERNS and CLI_FILTER to skip work it
-# need not do, but need not: what it prints is filtered here either way.
+# need not do, but need not: what it prints is filtered here either way. One that applies them
+# itself (an index's WHERE) says so (anfs_list_filtered, anfs_list_paged), and they are not
+# applied again.
+#
+# PAGES (anfs-2osq0: as SQL pages). A list is all its rows: there is no default limit. A client
+# pages it: --limit N, the first N rows (after the filters and the sort); --after CURSOR, the rows
+# after the one the cursor names. A cursor is opaque to the client (hex): the tool, the command,
+# the list's order and the row's values of it, then its first column's (its id), so a page is
+# stable while rows come and go before it. The order is --sort's keys (paged, a tie is broken by
+# the first column), else ANFS_LIST_ORDER, the key the command gives its rows in (ascending, byte
+# order: an index's ORDER BY), else the command's own (the cursor's row is found by its first
+# column; a usage error when it is gone). A cursor of another list or order is a usage error.
+# Paged, --json is an object: {"rows": [...], "next_cursor": "..."}, next_cursor only when there
+# are more; else the rows as ever, and the next page's flag on stderr (next: ... --after CURSOR).
 #
 # THE RULE: a tool that reads another tool's list reads it with --json. Keys may be added to a
 # list; renaming or removing one breaks its readers. The piped form is for a person's own pipes,
@@ -180,7 +216,7 @@ function bad(m) { printf "\n" ; print ENVIRON["ANFS_TABLE_TOOL_"] ": anfs_table:
 BEGIN {
   nk = split(ENVIRON["ANFS_TABLE_KEYS_"], key, "\n") - 1; split(ENVIRON["ANFS_TABLE_TYPES_"], type, "\n")
   for (j = 1; j <= nk; j++) qk[j] = js(key[j]) ":"
-  printf "["; nr = 0
+  printf "%s[", ENVIRON["ANFS_TABLE_PRE_"]; nr = 0
 }
 {
   printf "%s{", (nr++ ? "," : "")
@@ -203,14 +239,15 @@ BEGIN {
   }
   printf "}"
 }
-END { if (!err) print "]" }
+END { if (!err) print "]" ENVIRON["ANFS_TABLE_POST_"] }
 '
 
 anfs_table() {
   local -a heads keys rows f widths items
-  local form="${ANFS_TABLE:-}" i j k row line n cell pad color="" status=-1
+  local form="${ANFS_TABLE:-}" i j k row line n cell pad color="" status=-1 paged=false
   if [[ $# -eq 0 ]]; then
     _anfs_list_rows || return
+    ! anfs_list_paging || paged=true
   else
     read -ra heads <<< "$1"
     read -ra keys <<< "$2"
@@ -246,14 +283,21 @@ anfs_table() {
   done
 
   if [[ "$form" == json ]]; then
-    # one awk for every row (a long list is thousands of fields): the same JSON the types say
-    local ks="" ts=""
-    [[ ${#rows[@]} -gt 0 ]] || { printf '[]\n'; return 0; }
+    # one awk for every row (a long list is thousands of fields): the same JSON the types say;
+    # paged, inside the page's object
+    local ks="" ts="" pre="" post=""
+    if $paged; then
+      pre='{"rows":' post="}"
+      [[ -z "${_AL_NEXT:-}" ]] || post=",\"next_cursor\":\"$_AL_NEXT\"}"
+    fi
+    [[ ${#rows[@]} -gt 0 ]] || { printf '%s[]%s\n' "$pre" "$post"; return 0; }
     for j in "${!keys[@]}"; do ks+="${keys[$j]%\[\]}"$'\n' ts+="${jt[$j]}"$'\n'; done
     printf '%s\n' ${rows[@]+"${rows[@]}"} | ANFS_TABLE_KEYS_="$ks" ANFS_TABLE_TYPES_="$ts" \
+      ANFS_TABLE_PRE_="$pre" ANFS_TABLE_POST_="$post" \
       ANFS_TABLE_TOOL_="${CLI_TOOL:-${0##*/}}" LC_ALL=C awk -v FS="$ANFS_US" "$_ANFS_TABLE_AWK_JSON" || exit 70
     return 0
   fi
+  ! $paged || _anfs_list_next_said
   if [[ ${#rows[@]} -eq 0 ]]; then
     [[ "$form" != aligned || $# -ne 0 ]] || _anfs_table_empty "${heads[0]:-row}"
     return 0
@@ -346,6 +390,154 @@ anfs_list_filtering() {
   return 1
 }
 
+anfs_list_paging() {
+  [[ -n "${CLI_LIMIT:-}${CLI_AFTER:-}" ]]
+}
+
+anfs_list_filtered() {
+  _AL_FILTERED=1
+}
+
+anfs_list_paged() {
+  _AL_FILTERED=1 _AL_PAGED=1 _AL_NEXT="${1:-}"
+}
+
+# The running list's order, as a cursor names it, into REPLY: s:<--sort's keys>, o:<the key the
+# command gives its rows in> (ANFS_LIST_ORDER), or - (the command's own)
+_anfs_list_spec() {
+  if [[ -n "${CLI_SORT:-}" ]]; then REPLY="s:$CLI_SORT"
+  elif [[ -n "${ANFS_LIST_ORDER:-}" ]]; then REPLY="o:$ANFS_LIST_ORDER"
+  else REPLY=-
+  fi
+}
+
+anfs_list_cursor() {
+  local LC_ALL=C
+  local s v h out="" i
+  _anfs_list_spec
+  s="1$ANFS_US${CLI_TOOL:-${0##*/}}$ANFS_US${CLI_COMMAND:-}$ANFS_US$REPLY"
+  for v in "$@"; do s+="$ANFS_US$v"; done
+  for (( i = 0; i < ${#s}; i++ )); do
+    printf -v h '%02x' "'${s:i:1}"
+    out+="$h"
+  done
+  REPLY="$out"
+}
+
+anfs_list_cursor_read() {
+  local LC_ALL=C
+  local c="${CLI_AFTER:-}" d="" s i want
+  local -a f=()
+  ANFS_CURSOR=()
+  [[ -n "$c" ]] || return 0
+  if [[ "$c" =~ ^([0-9a-f][0-9a-f])+$ ]]; then
+    for (( i = 0; i < ${#c}; i += 2 )); do d+="\\x${c:i:2}"; done
+    printf -v s '%b' "$d"
+    IFS="$ANFS_US" read -ra f <<< "$s$ANFS_US" || true
+  fi
+  _anfs_list_spec; want="$REPLY"
+  if [[ ${#f[@]} -lt 5 || "${f[0]}" != 1 || "${f[1]}" != "${CLI_TOOL:-${0##*/}}" || "${f[2]}" != "${CLI_COMMAND:-}" || "${f[3]}" != "$want" ]]; then
+    cli_usage_err "--after: not a cursor of this list in this order (a page's next_cursor, given with the same --sort)"
+  fi
+  ANFS_CURSOR=("${f[@]:4}")
+}
+
+anfs_list_filters() {
+  local i
+  _anfs_list_prep
+  ANFS_LF_KEY=() ANFS_LF_IDX=() ANFS_LF_LIST=() ANFS_LF_NEG=() ANFS_LF_VALUES=()
+  local -a ks=()
+  read -ra ks <<< "${CLI_TABLE_KEYS[${CLI_COMMAND:-}]:-}"
+  if [[ -n "$_AL_PATS" ]]; then
+    ANFS_LF_KEY+=("${ks[0]%\[\]}") ANFS_LF_IDX+=(0) ANFS_LF_LIST+=("$_AL_FIRST_LIST") ANFS_LF_NEG+=(false) ANFS_LF_VALUES+=("$_AL_PATS")
+  fi
+  for i in "${!_AL_IDX[@]}"; do
+    ANFS_LF_KEY+=("${ks[${_AL_IDX[$i]}]%\[\]}") ANFS_LF_IDX+=("${_AL_IDX[$i]}") ANFS_LF_LIST+=("${_AL_LIST[$i]}")
+    ANFS_LF_NEG+=("${_AL_NEG[$i]}") ANFS_LF_VALUES+=("${_AL_GLOBS[$i]}")
+  done
+}
+
+# A command's own JSON array of a list's rows (anfs_list_paged first, when it paged), printed as
+# anfs_table prints a list's
+anfs_list_page_json() {
+  if ! anfs_list_paging; then printf '%s\n' "$1"; return 0; fi
+  if [[ -n "${_AL_NEXT:-}" ]]; then printf '{"rows":%s,"next_cursor":"%s"}\n' "$1" "$_AL_NEXT"
+  else printf '{"rows":%s}\n' "$1"
+  fi
+}
+
+# The next page's flag, on stderr (a terminal's, a pipe's: --json has it in the object)
+_anfs_list_next_said() {
+  [[ -n "${_AL_NEXT:-}" ]] || return 0
+  local next="${CLI_TOOL:-${0##*/}} ${CLI_COMMAND:-} … --after $_AL_NEXT"
+  if declare -F anfs_next >/dev/null; then anfs_next --err "$next"
+  elif [[ -z "${ANFS_QUIET:-}" ]]; then printf 'next: %s\n' "$next" >&2
+  fi
+}
+
+# The order's keys' indexes in keys (anfs_table's, dynamic scope) into _AL_OIDX; their sort's
+# arguments, the fields shifted by <offset>, into _AL_SARGS (--sort's)
+_anfs_list_order_keys() {
+  local off="${1:-0}" k d n
+  local -a want=()
+  _AL_OIDX=() _AL_SARGS=()
+  if [[ -n "${CLI_SORT:-}" ]]; then IFS=, read -ra want <<< "$CLI_SORT"
+  elif [[ -n "${ANFS_LIST_ORDER:-}" ]]; then want=("$ANFS_LIST_ORDER")
+  fi
+  for k in ${want[@]+"${want[@]}"}; do
+    d=""
+    [[ "$k" != -* ]] || { d=r; k="${k#-}"; }
+    for n in "${!keys[@]}"; do
+      [[ "${keys[$n]%\[\]}" != "$k" ]] || { _AL_OIDX+=("$n"); _AL_SARGS+=(-k "$((n + 1 + off)),$((n + 1 + off))fV$d"); break; }
+    done
+  done
+}
+
+# --after and --limit over anfs_table's rows (filtered and sorted): the rows after the cursor's,
+# the first --limit of them, _AL_NEXT the last one's cursor when there are more
+_anfs_list_page() {
+  local start=0 n="${CLI_LIMIT:-}" i r spec cur=""
+  local -a f=() p=()
+  _anfs_list_spec; spec="$REPLY"
+  _anfs_list_order_keys 1
+  if [[ -n "${CLI_AFTER:-}" ]]; then
+    anfs_list_cursor_read
+    [[ ${#ANFS_CURSOR[@]} -eq $(( ${#_AL_OIDX[@]} + 1 )) ]] ||
+      cli_usage_err "--after: not a cursor of this list in this order (a page's next_cursor, given with the same --sort)"
+    case "$spec" in
+      s:*)
+        # the cursor as a row among the rows, sorted as they are (--sort's keys, then the first
+        # column; a row the same as it first): the rows after it
+        for i in "${!_AL_OIDX[@]}"; do p[${_AL_OIDX[$i]}]="${ANFS_CURSOR[$i]}"; done
+        p[0]="${ANFS_CURSOR[-1]}"
+        for (( i = 0; i < ${#keys[@]}; i++ )); do p[i]="${p[i]:-}"; done
+        r=$(IFS="$ANFS_US"; printf '%s' "${p[*]}")
+        start=$( { printf "0$ANFS_US%s\n" ${rows[@]+"${rows[@]}"}; printf "1$ANFS_US%s\n" "$r"; } |
+          LC_ALL=C sort -s -t"$ANFS_US" "${_AL_SARGS[@]}" -k2,2fV -k1,1n | LC_ALL=C awk -v FS="$ANFS_US" '$1 == 1 { print NR - 1; exit }') ;;
+      o:*)
+        # the rows are in the key's order: the first after the cursor's key and id
+        cur="${ANFS_CURSOR[0]}$ANFS_US${ANFS_CURSOR[1]}"
+        start=$(printf '%s\n' ${rows[@]+"${rows[@]}"} | LC_ALL=C awk -v FS="$ANFS_US" -v K="$(( _AL_OIDX[0] + 1 ))" -v C="$cur" \
+          '(($K "") FS $1) > C { print NR - 1; f = 1; exit } END { if (!f) print NR }') ;;
+      *)
+        # the command's order: after the row of the cursor's first column
+        start=$(printf '%s\n' ${rows[@]+"${rows[@]}"} | LC_ALL=C awk -v FS="$ANFS_US" -v C="${ANFS_CURSOR[0]}" '$1 == C { print NR; exit }')
+        [[ -n "$start" ]] || cli_usage_err "--after: the cursor's row (${ANFS_CURSOR[0]}) is no longer in the list: page again from the start"
+        ;;
+    esac
+    [[ ${#rows[@]} -gt 0 ]] || start=0
+  fi
+  rows=(${rows[@]+"${rows[@]:start}"})
+  _AL_NEXT=""
+  [[ -n "$n" && ${#rows[@]} -gt $n ]] || return 0
+  rows=("${rows[@]:0:n}")
+  IFS="$ANFS_US" read -ra f <<< "${rows[-1]}$ANFS_US" || true
+  p=()
+  for i in "${_AL_OIDX[@]}"; do p+=("${f[$((i))]:-}"); done
+  anfs_list_cursor ${p[@]+"${p[@]}"} "${f[0]:-}"
+  _AL_NEXT="$REPLY"
+}
+
 # The running command's declaration, into anfs_table's heads, keys and rows (dynamic scope), the
 # rows read from stdin, cached, filtered, sorted and cut to --columns
 _anfs_list_rows() {
@@ -358,8 +550,9 @@ _anfs_list_rows() {
   read -ra keys <<< "${CLI_TABLE_KEYS[$cmd]}"
   mapfile -t rows
   if ! anfs_list_filtering; then
-    [[ "${ANFS_TABLE_NOCACHE:-}" == 1 ]] || _anfs_list_cache_write
-  else
+    # the whole list, for completion: not a page of it
+    [[ "${ANFS_TABLE_NOCACHE:-}" == 1 ]] || anfs_list_paging || _anfs_list_cache_write
+  elif [[ -z "${_AL_FILTERED:-}" ]]; then
     local -a kept=()
     _anfs_list_prep
     for r in ${rows[@]+"${rows[@]}"}; do
@@ -368,6 +561,7 @@ _anfs_list_rows() {
     rows=(${kept[@]+"${kept[@]}"})
   fi
   [[ -z "${CLI_SORT:-}" || ${#rows[@]} -lt 2 ]] || _anfs_list_sort
+  [[ -n "${_AL_PAGED:-}" ]] || ! anfs_list_paging || _anfs_list_page
   [[ -z "${CLI_COLUMNS:-}" ]] || _anfs_list_columns
   return 0
 }
@@ -460,19 +654,12 @@ anfs_list_match() {
 }
 
 # --sort: anfs_table's rows by CLI_SORT's keys (-key descending): version-aware, case-insensitive,
-# stable
+# stable; paged, a tie by the first column (a cursor's order is total)
 _anfs_list_sort() {
-  local k d n
-  local -a args=() ks=() want=()
-  IFS=, read -ra want <<< "$CLI_SORT"
-  for k in "${want[@]}"; do
-    d=""
-    [[ "$k" != -* ]] || { d=r; k="${k#-}"; }
-    for n in "${!keys[@]}"; do
-      [[ "${keys[$n]%\[\]}" != "$k" ]] || { args+=(-k "$((n + 1)),$((n + 1))fV$d"); break; }
-    done
-  done
-  mapfile -t rows < <(printf '%s\n' "${rows[@]}" | LC_ALL=C sort -s -t"$ANFS_US" "${args[@]}")
+  local -a tie=()
+  _anfs_list_order_keys 0
+  ! anfs_list_paging || tie=(-k1,1fV)
+  mapfile -t rows < <(printf '%s\n' "${rows[@]}" | LC_ALL=C sort -s -t"$ANFS_US" "${_AL_SARGS[@]}" ${tie[@]+"${tie[@]}"})
 }
 
 # --columns: anfs_table's heads, keys and rows cut to CLI_COLUMNS's keys, in that order; a key

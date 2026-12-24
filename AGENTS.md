@@ -2881,6 +2881,17 @@ sort** (cli.sh and table.sh have the detail):
   flag given twice, AND; case-insensitive; a field's value or its cell, a list key's items, and a
   `<org>/<name>`'s name too (in `CLI_FILTER`).
 - `--sort=k1,-k2` (version-aware, case-insensitive, stable) and `--columns=k1,k2` (every form).
+- Pages, as SQL pages them (anfs-2osq0): no default limit (all the rows); `--limit N` and `--after
+  <cursor>` (a page's `next_cursor`: opaque, the list's order and the last row's values of it and
+  its id, so a page is stable while rows come and go). Paged, `--json` is `{"rows": [...],
+  "next_cursor": "..."}` (`next_cursor` only when there are more); else `next:` on stderr. A key
+  named `limit` or `after` has no filter flag; a command's own `--opt` of either name is its own
+  (`event ls --after <id>`).
+- A list read from an index pushes the filters and the page into its query: `anfs_list_filters`
+  (the parsed filters: key, column, values), its WHERE with bound parameters, then
+  `anfs_list_filtered` or `anfs_list_paged <next>` so anfs_table does not do them again, and
+  `ANFS_LIST_ORDER` (the key of its ORDER BY) so a page anfs_table makes has the same cursor
+  (dsm list and dsm search).
 - Reserved keys: sort, columns, json, help, yes, debug, trace, interactive. An `--opt` named like
   a key is refused at load (64); an unknown key flag, or key in `--sort`/`--columns`, at run time
   (64, listing the keys).

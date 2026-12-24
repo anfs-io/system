@@ -91,7 +91,10 @@ module DsmUi
       read_ok = results.select { |_, result| result.ok? }
       return results.first&.last if read_ok.empty?
 
-      rows = read_ok.flat_map { |project, result| Array(result.rows).map { tag.call(it, project.repo) } }
+      # a paged read's rows (dsm search --limit: {rows, next_cursor})
+      rows = read_ok.flat_map do |project, result|
+        Array(DsmUi.page_rows(result.rows)).map { tag.call(it, project.repo) }
+      end
       read_ok.first.last.with(rows:)
     end
 

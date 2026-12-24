@@ -29,7 +29,7 @@ the index off, use it.
 
 | Command | What it does |
 | --- | --- |
-| `dsm list [--unit u] [--state s] [--kind k] [--tags t] [--up] [--unblocked]` | The items of the store you are in: `ITEM KIND STATE PROGRESS UNIT TITLE`; `--json` every field, with what git and `after` derive |
+| `dsm list [--unit u] [--state s] [--kind k] [--tags t] [--up] [--unblocked] [--limit n] [--after cursor]` | The items of the store you are in: `ITEM KIND STATE PROGRESS UNIT TITLE`; `--json` every field, with what git and `after` derive. The filters are the index's WHERE (bound values); all rows unless `--limit`, then `--after` the page's `next_cursor` (`--json`: `{rows, next_cursor}`; anfs-2osq0) |
 | `dsm show <id\|unit\|path> [--url]` | One item, unit or document: its fields, its progress, its documents, what it names and what names it |
 | `dsm doc [--type t] [--unit u] [--status s]` | The store's documents: `DOCUMENT TYPE DATE STATUS UNIT TITLE` |
 | `dsm decision` | Every ADR and every unit's decision, newest first |
@@ -43,7 +43,7 @@ the index off, use it.
 | `dsm verify <id>` | The person's review of an item (refused for an agent) |
 | `dsm next` | What can start now: ready and not blocked, the first first |
 | `dsm graph [<id>\|--unit u] [--format mermaid]` | The dependency graph of `after`, as layers or a Mermaid flowchart |
-| `dsm search <words>` | Look for words in every store you see: `MATCH TYPE STORE SNIPPET` |
+| `dsm search <words>` | Look for words in every store you see: `MATCH TYPE STORE SNIPPET`; every match unless `--limit`, paged as `dsm list` |
 | `dsm counts --repo <id>... [--limit n]` | What waits on the person in many stores, in one call: per store the items waiting, the open questions and the notices owed, each a count (`count(*)` on its index) and its first rows, with the store's version (`src_head`, then a hash of what differs from it and of the repos' branches) and `indexed_at`; the ui's rail and Home read it (anfs-tfja3) |
 | `dsm index [stats]` | Bring the store's index current; `stats`, what it holds |
 | `dsm ask <id> --question TEXT [--type t]` | Ask the person questions about an item, answered beside it in the ui |
@@ -241,9 +241,8 @@ maths; `Views::Pager`, ruby_ui's Pagination: core/containers/ui's README), `?pag
 200, kept with the filters in every link and the sidebar's form (a changed filter starts at page 1).
 What is paged is the filtered list in its order, and when grouped in its grouped order: the groups are within the page, a group's
 header counts all of it, and one that began on the page before says "continued". The Board is not
-paged (its columns; Done the latest 30). dsm is read whole and paged here: `dsm list` has no
-limit or offset, and one would save nothing, the cost being the read of every item and git's log,
-which the sidebar's counts and the groups need whole.
+paged (its columns; Done the latest 30). dsm is read whole and paged here: `dsm list` pages
+(`--limit`, `--after`: anfs-2osq0), but the sidebar's counts and the groups need every item whole.
 
 **The answer panel** (anfs-nvjor): on an item's page, beside the document (above its properties
 in the side column; above the body on a phone), the item's questions (`dsm question <id>`), each
