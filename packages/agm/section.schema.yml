@@ -11,7 +11,7 @@
 #
 # Who reads what: agm the coordinator's wake and window (agm __listen), the hooks (agm hook, the
 # guard: its own checks, agm hook show and wsm validate's agm __section_check) and the MCP servers
-# (agm mcp list, which wsm install and wsm mcp sync hand to the harnesses' adapters); wsm the
+# (agm mcp list, which wsm install and wsm mcp apply hand to the harnesses' adapters); wsm the
 # coordinator's harness and arm (its policy, recorded at install); anfsd the coordinator's keys for
 # the runs its rules start (wake, window and arm it accepts and ignores).
 $schema: https://json-schema.org/draft/2020-12/schema
@@ -101,7 +101,7 @@ properties:
     title: MCP servers
     description: >-
       The MCP servers this space's agent sessions get (agm mcp list), handed to each installed
-      harness's adapter (~/.local/lib/wsm.d/<package>/mcp) by wsm install and wsm mcp sync, which
+      harness's adapter (~/.local/lib/wsm.d/<package>/mcp) by wsm install and wsm mcp apply, which
       writes them where its harness reads a project's. A dispatched run gets none.
     type: array
     default: []

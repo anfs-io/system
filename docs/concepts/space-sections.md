@@ -42,13 +42,13 @@ package needs to know.
 ## Making a space
 
 ```sh
-wsm new acme/marketing        # no questions: each package's default
-wsm new -i acme/marketing     # each package asks its own questions, in turn
-wsm new -v acme/marketing     # says which package wrote which block, and where its default came from
-wsm sections acme/marketing   # what would be asked, and the defaults, without making anything
+wsm create acme/marketing        # no questions: each package's default
+wsm create -i acme/marketing     # each package asks its own questions, in turn
+wsm create -v acme/marketing     # says which package wrote which block, and where its default came from
+wsm section list acme/marketing   # what would be asked, and the defaults, without making anything
 ```
 
-Without `-i`, each package takes its default, so `wsm new acme/marketing` just works. With `-i`,
+Without `-i`, each package takes its default, so `wsm create acme/marketing` just works. With `-i`,
 each asks at the terminal: dsm whether the space keeps its own docs store or uses its parent's,
 psm which skills it installs (offering your sources' skills), agm which agents it runs and which
 MCP servers their sessions get. wsm then writes the blocks in their order, each under its
@@ -57,8 +57,8 @@ fails, or the result would not validate, nothing is written. Like `mv`, it is si
 comes next (`next: wsm install ...`); `-v` says what it wrote. `--commit` commits the new
 space.yml in its source.
 
-A program (the dashboard's wizard) gives the answers instead of asking: `wsm sections <space>
---json` returns each block's questions and defaults, and `wsm new <space> --answers '{"dsm":
+A program (the dashboard's wizard) gives the answers instead of asking: `wsm section list <space>
+--json` returns each block's questions and defaults, and `wsm create <space> --answers '{"dsm":
 {"store": "own", "docs": "docs"}}'` makes the space from them, the answers keyed by block.
 
 ## Defaults for the spaces you make
@@ -83,7 +83,7 @@ An ancestor's `sections:` is for the spaces made below it; its own blocks are it
 ## Writing a contributor
 
 A package that reads a part of space.yml owns a block of it, keyed by its name, and declares it so
-that `wsm new`, `wsm validate` and the dashboard can fill it in and check it. wsm never names the
+that `wsm create`, `wsm validate` and the dashboard can fill it in and check it. wsm never names the
 packages: it calls whatever the installed packages declare. The contract is
 `lib/anfs/sections.sh`:
 
@@ -109,9 +109,9 @@ packages: it calls whatever the installed packages declare. The contract is
    defaults make: `{"key", "tool", "questions", "default"}`), `--answers JSON`, `-i` (asks at the
    terminal, on stderr), `--defaults JSON` (the default in force, which wsm passes from the
    cascade); otherwise it prints `{"key": "<package>", "value": <the block>}`. It is a read under
-   the toolkit API: the write is `wsm new`.
+   the toolkit API: the write is `wsm create`.
 
-A package with no command (anfsd, telemetry) declares its schema alone; `wsm new` leaves its block
+A package with no command (anfsd, telemetry) declares its schema alone; `wsm create` leaves its block
 out. dsm (`stores`), psm (`skills`) and agm (`coordinator`, `mcp`) are the examples of contributors;
 anfsd, cxm, rsm, hrm, pcm and pmm declare their schemas.
 

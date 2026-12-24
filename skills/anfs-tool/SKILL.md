@@ -71,7 +71,7 @@ kind's are `list` and `show`, another's `<noun> list`, as `pmm image list`): `an
 `kinds` row.
 
 A tool that owns a section of space.yml (a top-level key: dsm's `stores:`, psm's `skills:`) MUST
-provide its contributor, so `wsm new` (and `-i`) and the ui's wizard fill it in: declared in
+provide its contributor, so `wsm create` (and `-i`) and the ui's wizard fill it in: declared in
 `package.yml` (`meta: {sections: {<key>: <tool>}}`), built on `lib/anfs/sections.sh`
 (`anfs_section_declare`, `section_<key>_default|questions|value`; docs/concepts/space-sections.md).
 

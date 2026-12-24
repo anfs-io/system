@@ -10,7 +10,7 @@
 # against it. Anything else in it is for the forms and editors only.
 #
 # Who reads what: wsm installs the skills (wsm install, wsm skill install; psm's engine,
-# lib/anfs/skill.sh), up the tree as inherit says; psm section gives wsm new the block's default and
+# lib/anfs/skill.sh), up the tree as inherit says; psm section gives wsm create the block's default and
 # questions.
 $schema: https://json-schema.org/draft/2020-12/schema
 $id: https://raw.githubusercontent.com/anfs-io/system/main/packages/psm/section.schema.yml

@@ -1,7 +1,7 @@
 # agm: the sessions on the session host, their names and labels (anfs-1msga, "Session names and
 # labels in herdr-core"), sourced by agm.
 #
-# A session's NAME is for machines: the space's wsm id and a random suffix (hw276xomqt-k3f9), within
+# A session's NAME is for machines: the space's id and a random suffix (hw276xomqt-k3f9), within
 # herdr's 32 characters, never abbreviated, never one that is live. Its LABELS carry the meaning:
 #   org      the space's organisation, the first segment of its wsm path (anfs)
 #   space    the rest of the path (marketing; none for the organisation's root space)
@@ -266,7 +266,7 @@ cmd_session_create() {
   if ! anfs_scope_at "$dir" || [[ -z "$ANFS_SCOPE_SPACE" ]]; then
     anfs_fail_next 1 "wsm ls" "$dir is in no organisation's space: agm starts sessions only in a space (cd into one)"
   fi
-  [[ -n "$ANFS_SCOPE_SID" ]] || anfs_fail_next 1 "wsm id --new" "space $ANFS_SCOPE_SPACE has no id: a session's name is the space's id"
+  [[ -n "$ANFS_SCOPE_SID" ]] || anfs_fail_next 1 "wsm id create" "space $ANFS_SCOPE_SPACE has no id: a session's name is the space's id"
   _agm_harnesses false
   cmd="${AGM_HCMD[$h]:-}"
   [[ -n "$cmd" ]] || anfs_fail_next 69 "agm harness ls" "no harness $h is installed"

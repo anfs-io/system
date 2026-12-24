@@ -3,7 +3,7 @@
 #
 # A package that reads a part of space.yml owns a block of it, keyed by the package's name (psm:,
 # dsm:, agm:, anfsd:, telemetry:...; anfs-98gdy): the block is its section, the package its
-# contributor. `wsm new` calls every declared contributor for its block, merges what they return,
+# contributor. `wsm create` calls every declared contributor for its block, merges what they return,
 # validates it against the composed schema and writes the file once; wsm never names them (the
 # layering rule). The same calls are the ui's wizard's (anfs-5993) over RPC: a read that returns
 # the questions and defaults, a write that takes answers. The space's own keys (id, repositories,
@@ -19,7 +19,7 @@
 # properties are in the order the block's keys are written. wsm composes it into space.yml's schema
 # at properties.<package> (`wsm validate` checks the block against it; a block whose package is
 # not installed is a warning, kept). A package whose command (.local/bin/<package>) has a
-# `section` command also gives the block's default and questions to wsm new; one without (anfsd,
+# `section` command also gives the block's default and questions to wsm create; one without (anfsd,
 # telemetry) declares the schema alone.
 #
 # The installed packages' declarations are `ppm list --meta section --json`'s, cached in
@@ -50,9 +50,9 @@
 #     defaults make (a read). Otherwise {"key", "value"}: from --answers (a question left out takes
 #     its default), or, with -i, asked at the terminal (on stderr), the defaults offered. key is the
 #     block (the package's name). It writes nothing, so it is a read either way: the write is
-#     `wsm new --answers`.
+#     `wsm create --answers`.
 #
-# The caller's side (wsm new, wsm validate, wsm migrate; nothing in it names a package):
+# The caller's side (wsm create, wsm validate, wsm migrate; nothing in it names a package):
 #
 #   anfs_sections_load              the installed declarations: ANFS_SECTION_KEYS (the blocks,
 #                                   sorted), ANFS_SECTION_TOOL ("" when the package has no command),
@@ -220,7 +220,7 @@ anfs_section_declare() {
   cli_group section "This tool's block of a new space's space.yml" --default show
   cli_cmd "section show" "This tool's block of a new space's space.yml
 
-The space-sections contract (lib/anfs/sections.sh): wsm new calls it
+The space-sections contract (lib/anfs/sections.sh): wsm create calls it
 for its block, keyed by its package's name; the ui's wizard calls it
 over RPC. --questions prints what it asks and the block its defaults
 make; otherwise it prints the block from --answers, or asked at the

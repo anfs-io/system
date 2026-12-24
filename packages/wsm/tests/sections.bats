@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# wsm new and the space-sections contract (lib/anfs/sections.sh, anfs-01amm, anfs-98gdy): every
+# wsm create and the space-sections contract (lib/anfs/sections.sh, anfs-01amm, anfs-98gdy): every
 # package that declares a block of space.yml (meta: section:, keyed by its name) and has a command
 # gives its block; -i asks (a terminal: the answers piped in with ANFS_TEST_TERMINAL=1), without it
 # each takes the cascade's default or its own; wsm writes the blocks in their order, each after a
@@ -45,7 +45,7 @@ SH
 yml() { cat "$SRC/$1/space.yml"; }
 
 @test "no -i: each package's default, merged and written once, each block under its comment; silent but for what comes next" {
-  run --separate-stderr wsm new acme/marketing
+  run --separate-stderr wsm create acme/marketing
   [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
   [ "$output" = "next: wsm install acme/marketing" ]
   [ "$(yq -o json -I=0 '.taggy' "$SRC/marketing/space.yml")" = '{"tags":["base"]}' ]
@@ -61,7 +61,7 @@ yml() { cat "$SRC/$1/space.yml"; }
 
 @test "-v says what it wrote, and which package wrote each block, from where" {
   printf 'name: acme\nsections:\n  docsy: {docs: notes}\n' > "$HOME/.config/anfs/organizations/acme.yml"
-  run --separate-stderr wsm new -v acme/marketing
+  run --separate-stderr wsm create -v acme/marketing
   [ "$status" -eq 0 ]
   [[ "$output" == *"created "*"/spaces/marketing/space.yml"* ]]
   [[ "$output" == *"wrote    docsy: by docsy (the default of the organisation acme)"* ]] || { echo "$output"; false; }
@@ -71,55 +71,55 @@ yml() { cat "$SRC/$1/space.yml"; }
 
 @test "the cascade: the machine's sections:, the organisation's, then the ancestors', the nearest last" {
   yq -i '.sections.taggy = {"tags": ["machine"]}' "$HOME/.config/anfs/machine.yml"
-  wsm new acme/eng >/dev/null
+  wsm create acme/eng >/dev/null
   [ "$(yq -o json -I=0 '.taggy.tags' "$SRC/eng/space.yml")" = '["machine"]' ]
   printf 'name: acme\nsections:\n  taggy: {tags: [org]}\n' > "$HOME/.config/anfs/organizations/acme.yml"
-  wsm new acme/ops >/dev/null
+  wsm create acme/ops >/dev/null
   [ "$(yq -o json -I=0 '.taggy.tags' "$SRC/ops/space.yml")" = '["org"]' ]
   # an ancestor's sections: are for the spaces below it (the space itself keeps its own taggy:)
   yq -i '.sections.taggy = {"tags": ["eng"]}' "$SRC/eng/space.yml"
   # sections: is a key of space.yml, by block: no warning
   run wsm validate acme/eng
   [ "$status" -eq 0 ] && [ "$output" = $'acme/eng\tok\t-\t-' ] || { echo "$output"; false; }
-  run --separate-stderr wsm new -v acme/eng/web
+  run --separate-stderr wsm create -v acme/eng/web
   [[ "$output" == *"taggy: by taggy (the default of "*"eng/space.yml)"* ]]
   [ "$(yq -o json -I=0 '.taggy.tags' "$SRC/eng/web/space.yml")" = '["eng"]' ]
   # an answer of none leaves the block out
-  wsm new acme/eng/api --answers '{"taggy":{"tags":[]}}' >/dev/null
+  wsm create acme/eng/api --answers '{"taggy":{"tags":[]}}' >/dev/null
   [ "$(yq '.taggy' "$SRC/eng/api/space.yml")" = null ]
 }
 
 @test "-i: each package asks its own questions, in turn, at the terminal" {
   export ANFS_TEST_TERMINAL=1
-  run --separate-stderr wsm new -i acme/marketing <<< $'2\nmktg\n2 3'
+  run --separate-stderr wsm create -i acme/marketing <<< $'2\nmktg\n2 3'
   [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
   [[ "$stderr" == *"Its docs store"*"Its repository [docs]"*"Tags"* ]]
   [ "$(yq -o json -I=0 '.docsy' "$SRC/marketing/space.yml")" = '{"docs":"mktg"}' ]
   [ "$(yq -o json -I=0 '.taggy' "$SRC/marketing/space.yml")" = '{"tags":["web","ops"]}' ]
   # no terminal: 77, nothing made
   unset ANFS_TEST_TERMINAL
-  run --separate-stderr wsm new -i acme/sales </dev/null
+  run --separate-stderr wsm create -i acme/sales </dev/null
   [ "$status" -eq 77 ]
   [ ! -e "$SRC/sales" ]
 }
 
 @test "--answers: by block, a program's (the ui's) write; an unknown block is refused" {
-  run --separate-stderr wsm new acme/marketing --answers '{"docsy":{"store":"own","docs":"d"},"taggy":{"tags":["ops"]}}'
+  run --separate-stderr wsm create acme/marketing --answers '{"docsy":{"store":"own","docs":"d"},"taggy":{"tags":["ops"]}}'
   [ "$status" -eq 0 ]
   [ "$(yq -o json -I=0 '{"s": .docsy, "t": .taggy}' "$SRC/marketing/space.yml")" = '{"s":{"docs":"d"},"t":{"tags":["ops"]}}' ]
   # the blocks in their order: the fixed ones first, then the others by name
   [ "$(grep -E '^[a-z]+:' "$SRC/marketing/space.yml" | cut -d: -f1 | paste -sd, -)" = "id,repositories,docsy,taggy" ]
-  run --separate-stderr wsm new acme/sales --answers '{"hats":{}}'
+  run --separate-stderr wsm create acme/sales --answers '{"hats":{}}'
   [ "$status" -eq 64 ]
   [[ "$stderr" == *"no package here gives the block hats:"* ]]
-  run --separate-stderr wsm new acme/sales --answers '[1]'
+  run --separate-stderr wsm create acme/sales --answers '[1]'
   [ "$status" -eq 64 ]
   [ ! -e "$SRC/sales" ]
 }
 
 @test "two packages declaring one block (one name): refused, nothing made" {
   declares other/taggy installed
-  run --separate-stderr wsm new acme/marketing
+  run --separate-stderr wsm create acme/marketing
   [ "$status" -eq 1 ]
   [[ "$stderr" == *"the block taggy: is declared by "*"taggy and by "*"taggy: one package owns a block"*"nothing done"* ]] || { echo "$stderr"; false; }
   [ ! -e "$SRC/marketing" ]
@@ -131,7 +131,7 @@ yml() { cat "$SRC/$1/space.yml"; }
     rm -f "$ANFS_STATE_HOME/sections/declared"
     echo '[]' > "$SEC_META"
     declares "acme/$k" installed
-    run --separate-stderr wsm new acme/marketing
+    run --separate-stderr wsm create acme/marketing
     [ "$status" -eq 1 ]
     [[ "$stderr" == *"acme/$k declares the block $k:, which is wsm's own"* ]] || { echo "$k: $stderr"; false; }
     [ ! -e "$SRC/marketing" ]
@@ -141,7 +141,7 @@ yml() { cat "$SRC/$1/space.yml"; }
   sed -i.bak 's/^cli_standard$/cmd_section_show() { echo "{\\"key\\":\\"taggy\\",\\"value\\":{}}"; }\ncli_standard/' "$SEC_BIN/sneaky"
   declares acme/sneaky installed
   rm -f "$ANFS_STATE_HOME/sections/declared"
-  run --separate-stderr wsm new acme/marketing
+  run --separate-stderr wsm create acme/marketing
   [ "$status" -eq 1 ]
   [[ "$stderr" == *"sneaky section show answered the block taggy: not sneaky:"* ]] || { echo "$stderr"; false; }
   [ ! -e "$SRC/marketing" ]
@@ -150,23 +150,23 @@ yml() { cat "$SRC/$1/space.yml"; }
 @test "a package that fails, or a block its schema refuses: nothing written" {
   contributor broken null '[]' '"not a map"'
   declares acme/broken installed
-  run --separate-stderr wsm new acme/marketing
+  run --separate-stderr wsm create acme/marketing
   [ "$status" -eq 1 ]
   [[ "$stderr" == *"acme/marketing's space.yml, from its tools' sections, does not validate; nothing done"*"broken: is a string: it takes a map"* ]] || { echo "$stderr"; false; }
   [ ! -e "$SRC/marketing/space.yml" ]
   printf '#!/bin/sh\nexit 3\n' > "$SEC_BIN/broken"
-  run --separate-stderr wsm new acme/marketing
+  run --separate-stderr wsm create acme/marketing
   [ "$status" -eq 1 ]
   [[ "$stderr" == *"broken section show failed (exit 3); nothing done"* ]]
   [ ! -e "$SRC/marketing/space.yml" ]
 }
 
-@test "a package with no command: its schema alone, nothing asked of it (wsm new and wsm sections leave it out)" {
+@test "a package with no command: its schema alone, nothing asked of it (wsm create and wsm section list leave it out)" {
   declares acme/quiet installed "what it does" nothing
-  run --separate-stderr wsm sections acme/marketing
+  run --separate-stderr wsm section list acme/marketing
   [ "$status" -eq 0 ]
   [[ "$output" != *quiet* ]]
-  wsm new acme/marketing >/dev/null
+  wsm create acme/marketing >/dev/null
   [ "$(yq '.quiet' "$SRC/marketing/space.yml")" = null ]
   # its block is still checked against its schema
   yq -i '.quiet = "x"' "$SRC/marketing/space.yml"
@@ -176,22 +176,22 @@ yml() { cat "$SRC/$1/space.yml"; }
 
 @test "--commit: the one space.yml committed, with its blocks" {
   src_git acme
-  run --separate-stderr wsm new acme/marketing --commit
+  run --separate-stderr wsm create acme/marketing --commit
   [ "$status" -eq 0 ]
   local s="$BATS_TEST_TMPDIR/srcs/acme"
   [ "$(git -C "$s" show --name-only --format= HEAD)" = spaces/marketing/space.yml ]
   git -C "$s" show HEAD:spaces/marketing/space.yml | grep -q '^taggy:'
 }
 
-@test "wsm sections: each block's questions and default, and where the default comes from (a read)" {
+@test "wsm section list: each block's questions and default, and where the default comes from (a read)" {
   printf 'name: acme\nsections:\n  docsy: {docs: notes}\n' > "$HOME/.config/anfs/organizations/acme.yml"
-  run --separate-stderr wsm sections acme/marketing
+  run --separate-stderr wsm section list acme/marketing
   [ "$status" -eq 0 ]
   [ "$output" = $'docsy\tdocsy\tthe organisation acme\t{"docs":"notes"}\t2\ntaggy\ttaggy\ttaggy\'s own\t{"tags":["base"]}\t1' ] || { echo "$output"; false; }
-  run --separate-stderr wsm sections acme/marketing --json
+  run --separate-stderr wsm section list acme/marketing --json
   [ "$(yq -p json -r '.[0].section.questions[0].prompt + "|" + .[0].package + "|" + .[1].section.questions[0].type' <<< "$output")" = "Its docs store|acme/docsy|multi" ]
   [ ! -e "$SRC/marketing" ]
-  [ "$(printf '%s' "$(wsm __grant sections acme/x | tr '\0' ' ')")" = "read sections " ]
+  [ "$(printf '%s' "$(wsm __grant section list acme/x | tr '\0' ' ')")" = "read section list " ]
 }
 
 # --- the kernel's own contributors ---------------------------------------------------------------
@@ -215,23 +215,23 @@ kernel_contributors() {
 
 @test "the kernel's contributors: their package.yml declare agm, dsm and psm's blocks (anfsd's schema alone)" {
   kernel_contributors
-  run --separate-stderr wsm sections acme/marketing2
+  run --separate-stderr wsm section list acme/marketing2
   [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
   [ "$(cut -f1,2 <<< "$output")" = $'agm\tagm\ndsm\tdsm\npsm\tpsm' ]
   # without -i: none of them writes anything (each defaults to nothing: the space inherits)
-  run --separate-stderr wsm new acme/marketing2
+  run --separate-stderr wsm create acme/marketing2
   [ "$status" -eq 0 ]
   [ "$(yq '[.agm, .anfsd, .dsm, .psm] | map(select(. != null)) | length' "$SRC/marketing2/space.yml")" = 0 ] || { cat "$SRC/marketing2/space.yml"; false; }
 }
 
-@test "the kernel's contributors: wsm new -i marketing2 asks each, in turn, and writes the blocks in their order" {
+@test "the kernel's contributors: wsm create -i marketing2 asks each, in turn, and writes the blocks in their order" {
   kernel_contributors
   mkdir -p "$BATS_TEST_TMPDIR/srcs/acme/skills/brand"
   printf -- '---\nname: brand\ndescription: The brand voice\n---\n' > "$BATS_TEST_TMPDIR/srcs/acme/skills/brand/SKILL.md"
   printf 'name: acme\nsections:\n  agm: {mcp: [{name: crm, url: "https://crm.example/mcp"}]}\n' > "$HOME/.config/anfs/organizations/acme.yml"
   export ANFS_TEST_TERMINAL=1
   # agm: servers Enter (the organisation's crm); dsm: own, docs; psm: acme/brand
-  run --separate-stderr wsm new -i acme/marketing2 <<< $'\n2\n\nacme/brand\n'
+  run --separate-stderr wsm create -i acme/marketing2 <<< $'\n2\n\nacme/brand\n'
   [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
   [[ "$stderr" != *"agm.agents"* && "$stderr" == *"MCP servers for its agent sessions (agm.mcp)"*"Its docs store (dsm.stores)"*"Its docs store's repository"*"Skills installed into it (psm.skills)"* ]] || { echo "$stderr"; false; }
   local f="$SRC/marketing2/space.yml"

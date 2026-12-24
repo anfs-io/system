@@ -30,7 +30,7 @@ _co_space() {
     return 0
   fi
   anfs_event_space_at "$PWD" || anfs_fail 1 "not inside a space: run it in one${2:+ ($2)}"
-  [[ -n "$ANFS_EV_SID" ]] || anfs_fail_next 1 "wsm id --new ${ANFS_EV_SPATH:-<space>}" "${ANFS_EV_SPATH:-this space} has no id, so no coordinator"
+  [[ -n "$ANFS_EV_SID" ]] || anfs_fail_next 1 "wsm id create ${ANFS_EV_SPATH:-<space>}" "${ANFS_EV_SPATH:-this space} has no id, so no coordinator"
   _CO_SID="$ANFS_EV_SID" _CO_SPATH="$ANFS_EV_SPATH" _CO_SDIR="${ANFS_EV_SFILE%/*}" _CO_SFILE="$ANFS_EV_SFILE"
 }
 

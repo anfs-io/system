@@ -103,7 +103,7 @@ _ref_prefixes() {
   REPLY="${REPLY% }"
 }
 
-# A store's label (its prefix, as dsm store list names it) and its key (its id, else its wsm id)
+# A store's label (its prefix, as dsm store list names it) and its key (its id, else its space's id)
 _ref_label() { REPLY="${P_NAME[$1]}"; }
 _ref_key() { REPLY="${P_STORE[$1]:-${P_SID[$1]}}"; }
 

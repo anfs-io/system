@@ -45,11 +45,11 @@ A space is defined in your source by a `space.yml` and installed into the spaces
 its `dsm: {stores: {docs:}}` names is the space's docs store:
 
 ```sh
-wsm new you/myapp           # spaces/myapp/space.yml in your organisation's default source, with a new id
+wsm create you/myapp           # spaces/myapp/space.yml in your organisation's default source, with a new id
 ```
 
 ```yaml
-id: k3m9q2x7ab              # wsm new wrote it
+id: k3m9q2x7ab              # wsm create wrote it
 repositories:
   - {url: git@github.com:me/myapp-docs, path: docs}   # its name: myapp-docs (the URL's last part)
   - {url: git@github.com:me/myapp}
@@ -67,7 +67,7 @@ wsm install you/myapp       # ~/.local/share/anfs/spaces/you/myapp, with docs/ a
 Then, in its `docs` (`wsm cd you/myapp`, then `cd docs`), give the store its id and its settings:
 
 ```sh
-wsm repo id --new you/myapp/docs                         # .anfs/id: the store's id
+wsm repo show --new you/myapp/docs                         # .anfs/id: the store's id
 printf 'format: 2.1\nprefix: myapp\n' > .anfs/store.yml  # item ids: myapp-7k3q
 ```
 
@@ -177,7 +177,7 @@ A space named **Responsible** acts on it through an item whose `refs:` names the
 
 ## 6. Search, and the stores above
 
-Spaces nest (`wsm new you/myapp/mobile`). A space with no docs of its own uses the nearest store
+Spaces nest (`wsm create you/myapp/mobile`). A space with no docs of its own uses the nearest store
 above it; give it its own docs repo when it wants its own records. Each store also reads the
 stores above it:
 

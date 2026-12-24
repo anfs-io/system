@@ -240,13 +240,13 @@ EOF
   echo x > "$h/.acme/skills/hello/SKILL.md"
   echo mine > "$h/.acme/notes/n.md"
   printf '{"version":1,"skills":{"hello":{"source":"o/r"}}}\n' > "$h/skills-lock.json"
-  run wsm add "$h"
+  run wsm file adopt "$h"
   [ "$status" -eq 0 ]
   [ ! -e "$SD/tech/skills-lock.json" ]
   [ ! -e "$SD/tech/.agents" ]
   [ ! -e "$SD/tech/.acme/skills" ]
   [ -f "$SD/tech/.acme/notes/n.md" ]
-  run wsm add "$h/skills-lock.json"
+  run wsm file adopt "$h/skills-lock.json"
   [ "$status" -eq 1 ]
   [[ "$output" == *"written by the skills CLI"* ]]
 }
@@ -577,7 +577,7 @@ EOF
   run wsm ls acme/team
   [ "$output" = $'acme/team\tincomplete\t-\t-\twsm install acme/team (1 skill link no longer declared)' ] || { echo "$output"; false; }
   cd "$SPACES/acme/team"
-  run wsm run </dev/null
+  run wsm exec </dev/null
   [ "$output" = "wsm: acme/team: unlinked 1 skill link no longer declared" ] || { echo "$output"; false; }
   [ ! -e "$SPACES/acme/team/.agents/skills/bye" ] && [ -L "$SPACES/acme/team/.agents/skills/hello" ]
   [ -L "$SPACES/acme/team/.agents/skills/mine" ]
@@ -597,7 +597,7 @@ EOF
   space_def acme <<<'psm: {skills: [lib/hello]}'
   [ "$(ls_field acme/team state)" = incomplete ]
   cd "$SPACES/acme/team"
-  run wsm run </dev/null
+  run wsm exec </dev/null
   [ "$output" = "wsm: acme/team: linked 1 skill" ] || { echo "$output"; false; }
   [ -L "$SPACES/acme/team/.agents/skills/hello" ]
 }

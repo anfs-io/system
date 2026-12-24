@@ -151,7 +151,7 @@ ev() {
   cd "$SRC/spaces/bare"
   run emit a.b x
   [ "$status" -eq 0 ]
-  [[ "$output" == *"the space acme/bare has no id (wsm id --new acme/bare): the event goes to the machine scope"* ]]
+  [[ "$output" == *"the space acme/bare has no id (wsm id create acme/bare): the event goes to the machine scope"* ]]
   [ "$(attr machine .spacepath)" = acme/bare ]
   [ "$(attr machine .source)" = /anfs/machine ]
 }
@@ -482,7 +482,7 @@ some_events() {
   [ "${#lines[@]}" -eq 1 ] && [[ "$output" == *space.made* ]]
   run --separate-stderr ev ls acme/bare
   [ "$status" -eq 1 ]
-  [[ "$stderr" == *"acme/bare has no id, so no events (wsm id --new acme/bare)"* ]]
+  [[ "$stderr" == *"acme/bare has no id, so no events (wsm id create acme/bare)"* ]]
   run ev ls acme/zzz
   [ "$status" -eq 1 ]
   run ev ls acme --all

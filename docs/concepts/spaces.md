@@ -15,7 +15,7 @@ directory, so `spaces/` can be laid out any way you like.
 
 ```yaml
 # spaces/web/space.yml
-id: tkj76y3nfx             # wsm new wrote it: it never changes, even when the space moves
+id: tkj76y3nfx             # wsm create wrote it: it never changes, even when the space moves
 repositories:
   - url: git@github.com:acme/app       # cloned into app
   - url: git@github.com:acme/docs      # cloned into docs
@@ -35,7 +35,7 @@ dsm:
 
 The space's own keys come first (its id, its repositories), then one **block** for each tool that
 reads a part of it, keyed by the tool's package and read by that tool alone, each under a
-one-line comment saying what it holds. `wsm new` writes a new space's file, each tool giving its
+one-line comment saying what it holds. `wsm create` writes a new space's file, each tool giving its
 own block ([Space blocks](space-sections.md)); `wsm validate` checks one against every block's
 schema.
 
@@ -56,8 +56,8 @@ file, and clones the repositories its `space.yml` names into it. `wsm cd acme/we
   docs/            a clone: the space's docs store
 ```
 
-The tree you work in mirrors the source. `wsm add <file>` moves a file you made in the space into
-the source and links it back; `wsm new` writes a new space in the source; `wsm ls` shows every
+The tree you work in mirrors the source. `wsm file adopt <file>` moves a file you made in the space into
+the source and links it back; `wsm create` writes a new space in the source; `wsm ls` shows every
 installed space's state (whether a link or a clone is missing) and the command that fixes it.
 The clones are never in the source: it holds everything but them. Removing a space (`wsm remove`)
 takes away the links, never your clones or files.
@@ -92,7 +92,7 @@ of `bigco`'s repositories is said in `bigco`'s `space.yml`.
 
 ## Entering a space
 
-`wsm cd acme/web` (and `wsm run acme/web -- <command>`, from anywhere) **completes** the space
+`wsm cd acme/web` (and `wsm exec acme/web -- <command>`, from anywhere) **completes** the space
 first: a link that went missing, a skill a parent added since, a repository not yet cloned. The
 setting `wsm.on_enter` says how much:
 

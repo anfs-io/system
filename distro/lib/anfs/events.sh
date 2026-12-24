@@ -466,7 +466,7 @@ _anfs_event_log() {
     if $found; then
       spath="$ANFS_EV_SPATH" sid="$ANFS_EV_SID"
       if [[ -n "$spath" ]]; then _anfs_ev_text_ok "$spath" spacepath || return 1; fi
-      [[ -n "$sid" ]] || _anfs_ev_warn "the space ${spath:-at $(anfs_display "${ANFS_EV_SFILE%/*}")} has no id (wsm id --new ${spath:-<space>}): the event goes to the machine scope"
+      [[ -n "$sid" ]] || _anfs_ev_warn "the space ${spath:-at $(anfs_display "${ANFS_EV_SFILE%/*}")} has no id (wsm id create ${spath:-<space>}): the event goes to the machine scope"
     fi
   fi
 

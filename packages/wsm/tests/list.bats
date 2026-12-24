@@ -151,17 +151,17 @@ EOF
   [ "$output" = $'acme\tincomplete\t-\t-\twsm install -f acme (1 in the way)' ] || { echo "$output"; false; }
 }
 
-@test "incomplete: no id; NEXT wsm id --new, beside wsm install when both" {
+@test "incomplete: no id; NEXT wsm id create, beside wsm install when both" {
   NOID=1 space_def acme <<<'{}'
   space_file acme a.md
   wsm install acme >/dev/null
   run wsm ls acme
-  [ "$output" = $'acme\tincomplete\t-\t-\twsm id --new acme (no id)' ] || { echo "$output"; false; }
+  [ "$output" = $'acme\tincomplete\t-\t-\twsm id create acme (no id)' ] || { echo "$output"; false; }
   rm "$SPACES/acme/a.md"
   run wsm ls acme
-  [ "$output" = $'acme\tincomplete\t-\t-\twsm install acme (1 missing); wsm id --new acme (no id)' ] || { echo "$output"; false; }
-  [ "$(field acme next)" = "wsm install acme; wsm id --new acme" ] && [ "$(field acme reason)" = "1 missing; no id" ]
-  wsm id --new acme >/dev/null
+  [ "$output" = $'acme\tincomplete\t-\t-\twsm install acme (1 missing); wsm id create acme (no id)' ] || { echo "$output"; false; }
+  [ "$(field acme next)" = "wsm install acme; wsm id create acme" ] && [ "$(field acme reason)" = "1 missing; no id" ]
+  wsm id create acme >/dev/null
   wsm install acme >/dev/null
   [ "$(field acme state)" = ok ]
 }
@@ -314,7 +314,7 @@ scoped() {
     [[ "$output" == *"$w"* ]] || { echo "no $w"; false; }
   done
   run wsm help spaces
-  for w in "not installed" incomplete stale invalid "not in the source" "wsm install -f" "wsm id --new" "wsm validate" "wsm remove" "live, 2m ago" "expired 3h ago" dead; do
+  for w in "not installed" incomplete stale invalid "not in the source" "wsm install -f" "wsm id create" "wsm validate" "wsm remove" "live, 2m ago" "expired 3h ago" dead; do
     [[ "$output" == *"$w"* ]] || { echo "no $w"; false; }
   done
 }

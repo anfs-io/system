@@ -560,18 +560,18 @@ _org_tree() {
   [ ! -e "$SPACES/lgat/marketing" ]
 }
 
-@test "the space at . in another source's tree; wsm new under its name creates it in that source" {
+@test "the space at . in another source's tree; wsm create under its name creates it in that source" {
   _org_tree
   wsm install lgat/marketing/social >/dev/null
   cd "$SPACES/lgat/marketing/social"
   run wsm install
   [ "$status" -eq 0 ]
   [[ "$output" == "install lgat/marketing/social"* ]]
-  run wsm new lgat/marketing/fresh
+  run wsm create lgat/marketing/fresh
   [ "$status" -eq 0 ]
   [ -f "$BATS_TEST_TMPDIR/srcs/lgat/marketing/spaces/fresh/space.yml" ]
   [ ! -e "$BATS_TEST_TMPDIR/srcs/lgat/spaces/marketing" ]
-  run wsm new lgat/plain
+  run wsm create lgat/plain
   [ -f "$BATS_TEST_TMPDIR/srcs/lgat/spaces/plain/space.yml" ]
 }
 

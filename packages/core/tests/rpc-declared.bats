@@ -260,10 +260,11 @@ SH
   [ "$(PCM_LIB_DIR="$p/pcm/home/.local/lib/pcm" g "$p/pcm/home/.local/bin/pcm" __grant ps)" = read ]
   [ "$(PCM_LIB_DIR="$p/pcm/home/.local/lib/pcm" g "$p/pcm/home/.local/bin/pcm" __grant machine show)" = read ]
   [ "$(PMM_SOCK_DIR="$BATS_TEST_TMPDIR/sock" PMM_LIB_DIR="$p/pmm/home/.local/lib/pmm" g "$p/pmm/home/.local/bin/pmm" __grant ps)" = read ]
-  # a read with a flag that writes is a write with it (wsm id --new)
-  [ "$(g "$p/wsm/home/.local/bin/wsm" __grant id)" = read ]
-  [ "$(g "$p/wsm/home/.local/bin/wsm" __grant id --new)" = write ]
-  [ "$(g "$p/wsm/home/.local/bin/wsm" __grant repo id --new)" = write ]
+  # a read with a flag that writes is a write with it (wsm repo show --new)
+  [ "$(g "$p/wsm/home/.local/bin/wsm" __grant show x)" = read ]
+  [ "$(g "$p/wsm/home/.local/bin/wsm" __grant id create x)" = write ]
+  [ "$(g "$p/wsm/home/.local/bin/wsm" __grant repo show)" = read ]
+  [ "$(g "$p/wsm/home/.local/bin/wsm" __grant repo show --new)" = write ]
   # a write stays one
   [ "$(g "$d/anfs" __grant config set X=1)" = write ]
 }

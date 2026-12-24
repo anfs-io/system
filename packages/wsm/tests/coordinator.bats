@@ -243,15 +243,15 @@ EOF
   [[ "$output" != *"anfs:"* ]]
 }
 
-@test "anfs: wsm id --new records it with the policy for an installed space" {
+@test "anfs: wsm id create records it with the policy for an installed space" {
   NOID=1 space_def acme <<<'wsm: {anfs: none}'
   wsm install acme >/dev/null
   [ ! -d "$ANFS_STATE_HOME/leases" ]
-  run wsm id --new acme
+  run wsm id create acme
   [ "$status" -eq 0 ]
   [[ "$output" == *"acme: coordinator: claude hooks"* && "$output" == *"acme: anfs: none"* ]] || { echo "$output"; false; }
   local id
-  id=$(wsm id acme)
+  id=$(space_id acme)
   [ "$(cat "$ANFS_STATE_HOME/leases/$id/anfs.policy")" = none ]
 }
 

@@ -27,7 +27,7 @@ links: [.local/lib/agm/]
 # rpc: true lets anfs rpc run agm (the tool this package ships); which commands are reads is agm's
 # verbs' (lib/anfs/verbs). ui/ is its plugin for anfs/ui (the harnesses, a space's hooks)
 # section: its block of space.yml, agm: (coordinator, hooks, mcp), by its schema (section.schema.yml:
-# the space-sections contract, lib/anfs/sections.sh); wsm validate checks it, wsm new asks agm
+# the space-sections contract, lib/anfs/sections.sh); wsm validate checks it, wsm create asks agm
 # section for it. It owns no catalog kind (agents/<name>/agent.yml retired: anfs-5biq8)
 meta:
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)

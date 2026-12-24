@@ -3,7 +3,7 @@
 # after a merge and whether anfsd dispatches the space at all (the space-sections contract,
 # lib/anfs/sections.sh; anfs-98gdy). Its title is the comment wsm writes above the block
 # (`# anfsd: <title>`); its properties are in the order the block's keys are written. anfsd has no
-# `section` command: wsm new leaves the block out, wsm validate checks it against this schema.
+# `section` command: wsm create leaves the block out, wsm validate checks it against this schema.
 #
 # JSON Schema (draft 2020-12), written in YAML, the part wsm's space.yml schema reads (lib/anfs/
 # schema.sh): type (one), enum, pattern (written so ERE reads it as ECMA-262 does), minLength,

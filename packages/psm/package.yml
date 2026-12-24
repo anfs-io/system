@@ -9,7 +9,7 @@ depends:
 brew:
   macos: [skills]
   linux: [skills]
-# section: its block of space.yml, psm: (its schema section.schema.yml; psm section gives wsm new its
+# section: its block of space.yml, psm: (its schema section.schema.yml; psm section gives wsm create its
 # default and questions: the space-sections contract, lib/anfs/sections.sh)
 # kinds: the kind psm owns (the kinds register, core's lib/anfs/kinds; anfs-k61py: core names none
 # of it): skills/<name>/SKILL.md. stack: what stm needs to hold skills in a stack.yml

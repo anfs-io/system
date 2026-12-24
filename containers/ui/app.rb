@@ -364,7 +364,7 @@ class App < Roda
   # One space: wsm show (through the toolkit API), its row's coordinator and action, the way back
   # to the list it was opened from. Nil, and so a 404, for one wsm does not define.
   def space_page(id)
-    result = rpc.cached { it.wsm.show(space: id) }
+    result = rpc.cached { it.wsm.space.show(space: id) }
     return if missing?(result)
 
     layout(id, "space", space_content(id, result, list_back(Views::Spaces::PATH)))

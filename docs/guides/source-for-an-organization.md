@@ -91,7 +91,7 @@ on your machine](services.md) and [An image of your own](images-and-machines.md)
 that already passes `anfs tool validate`, on the library every anfs tool shares.
 
 **Spaces** (wsm, which keeps your working directories) are where the work happens:
-`wsm new acme/web --commit` writes `spaces/web/space.yml`, each tool asking for its own block of
+`wsm create acme/web --commit` writes `spaces/web/space.yml`, each tool asking for its own block of
 it, and commits it. The space `acme` itself, `spaces/space.yml`, is your organisation's root
 space: what you put there, every space below it inherits.
 

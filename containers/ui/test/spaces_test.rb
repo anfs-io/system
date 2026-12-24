@@ -91,9 +91,9 @@ end
 class SpacesTest < AppTest
   include SpacesData
 
-  ANSWERS = { ["wsm.show", { "space" => "lgat/spikes" }] => SHOWN,
+  ANSWERS = { ["wsm.space.show", { "space" => "lgat/spikes" }] => SHOWN,
               ["wsm.skill.show", { "skill" => "lgat/spikes/teach" }] => SKILL,
-              ["wsm.show", { "space" => "lgat/next" }] => NEXT_SHOWN }.freeze
+              ["wsm.space.show", { "space" => "lgat/next" }] => NEXT_SHOWN }.freeze
 
   def setup = header("Host", "localhost")
 
@@ -178,7 +178,7 @@ class SpacesListTest < SpacesTest
 
     assert_has body, 'popovertarget="help-spaces-note"', 'popovertarget="help-spaces-status"'
     note = body[%r{<div id="help-spaces-note".*?</div>}m]
-    assert_has note, "<strong>Spaces: Note</strong>", "<dt><code>N missing</code></dt>", "wsm id --new"
+    assert_has note, "<strong>Spaces: Note</strong>", "<dt><code>N missing</code></dt>", "wsm id create"
   end
 
   test "opens a space's page from its row, keeping the list's view for the way back" do
@@ -208,7 +208,7 @@ class SpacePageTest < SpacesTest
     get "/admin/spaces/lgat/spikes"
 
     assert last_response.ok?
-    assert_equal [["wsm.show", { "space" => "lgat/spikes" }]], reads
+    assert_equal [["wsm.space.show", { "space" => "lgat/spikes" }]], reads
     assert_has body, "<title>lgat/spikes · anfs</title>"
     assert_has page[%r{<dl class="space-facts.*?</dl>}m], "7angykwsww", "acme-agent (live)", "notes.md", ">missing<",
                ">Containers</dt>", ">web</dd>", ">Machines</dt>", ">debian-13</dd>"
@@ -250,7 +250,7 @@ class SpacePageTest < SpacesTest
 
     post_here "/admin/spaces/lgat/next/install"
     assert_equal [[Anfs::KINDS.fetch("spaces"), "install", "lgat/next"]], jobs.started
-    assert_equal Anfs::Request.of("wsm.install", spec: "lgat/next"),
+    assert_equal Anfs::Request.of("wsm.space.install", spec: "lgat/next"),
                  Anfs::KINDS.fetch("spaces").action_call("install", "lgat/next")
   end
 
@@ -258,8 +258,8 @@ class SpacePageTest < SpacesTest
     kind = Anfs::KINDS.fetch("spaces")
     row = typed_rows("spaces", ROWS_LISTED).find { it.space == "lgat/next" }
     assert_equal [%w[install lgat/next Reinstall]] * 2,
-                 [row, row.with(state: "stale", next: "wsm install lgat/next; wsm id --new lgat/next")].map(&kind.fix)
-    assert_equal [nil] * 4, [row.with(next: "wsm install -f lgat/next"), row.with(next: "wsm id --new lgat/next"),
+                 [row, row.with(state: "stale", next: "wsm install lgat/next; wsm id create lgat/next")].map(&kind.fix)
+    assert_equal [nil] * 4, [row.with(next: "wsm install -f lgat/next"), row.with(next: "wsm id create lgat/next"),
                              row.with(state: "ok", next: nil), row.with(state: "invalid")].map(&kind.fix)
     assert kind.offers?(row, "install", "lgat/next")
     assert kind.offers?(row, "remove", "lgat/next")
@@ -364,10 +364,10 @@ class SpaceStatusTest < UiTest
   def status(fields) = Views::SpaceStatus.new(space: row_of("spaces", { "space" => "rws" }.merge(fields))).call
 
   test "an incomplete space: a row per reason, the repos and skill links too; ok and not installed: none" do
-    html = status("state" => "incomplete", "status" => "partial", "next" => "wsm install rws; wsm id --new rws",
+    html = status("state" => "incomplete", "status" => "partial", "next" => "wsm install rws; wsm id create rws",
                   "reason" => "1 repo missing, 2 skill links missing; no id")
     assert_has html, "1 repo(s) not cloned or not linked", "2 skill link(s) missing", "No id in space.yml",
-               "wsm id --new rws", "wsm install rws"
+               "wsm id create rws", "wsm install rws"
     refute_has status("state" => "ok", "status" => "ok"), "space-problem"
     refute_has status("state" => "not installed", "status" => "not installed", "reason" => "to use it here"),
                "space-problem"

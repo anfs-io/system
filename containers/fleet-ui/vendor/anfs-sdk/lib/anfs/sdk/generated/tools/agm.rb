@@ -841,7 +841,7 @@ module Anfs
           # Each MCP server an installed space declares in its space.yml's agm.mcp:
           # SERVER SPACE KIND (stdio: a command; http: a url, its headers from a
           # command). An entry that is neither is warned about and left out. wsm hands
-          # them to each harness's adapter at wsm install and wsm mcp sync; what each
+          # them to each harness's adapter at wsm install and wsm mcp apply; what each
           # harness has is agm validate installed's. SPEC: as wsm ls takes one
           #
           # Method agm.mcp.list (agm mcp list; aliases: ls). Grant: read. Package: anfs/agm.
@@ -1358,7 +1358,7 @@ module Anfs
         class Section < ::Anfs::SDK::Tool
           # This tool's block of a new space's space.yml
           #
-          # The space-sections contract (lib/anfs/sections.sh): wsm new calls it
+          # The space-sections contract (lib/anfs/sections.sh): wsm create calls it
           # for its block, keyed by its package's name; the ui's wizard calls it
           # over RPC. --questions prints what it asks and the block its defaults
           # make; otherwise it prints the block from --answers, or asked at the

@@ -171,7 +171,7 @@ _am_space() {
   else
     anfs_event_space_at "$PWD" || cli_usage_err "no space at . (give a SPACE, or --to person for the person's)"
   fi
-  [[ -n "$ANFS_EV_SID" ]] || anfs_fail_next 1 "wsm id --new ${ANFS_EV_SPATH:-<space>}" "the space ${ANFS_EV_SPATH:-${name:-at .}} has no id: it has no messages"
+  [[ -n "$ANFS_EV_SID" ]] || anfs_fail_next 1 "wsm id create ${ANFS_EV_SPATH:-<space>}" "the space ${ANFS_EV_SPATH:-${name:-at .}} has no id: it has no messages"
   AM_SID="$ANFS_EV_SID" AM_SPATH="$ANFS_EV_SPATH"
 }
 
@@ -688,7 +688,7 @@ cmd_message_send() {
   [[ -n "${text//[[:space:]]/}" ]] || cli_usage_err "no text: agm message send --to SPACE <text...> (- reads stdin)"
   (( $(LC_ALL=C; printf '%s' "${#text}") <= AGM_MESSAGE_MAX )) || anfs_fail 64 "the text is over $AGM_MESSAGE_MAX bytes"
   anfs_event_space_named "$to" || anfs_fail_next 2 "wsm ls" "no space $to"
-  [[ -n "$ANFS_EV_SID" ]] || anfs_fail_next 1 "wsm id --new $to" "the space $to has no id: it cannot be sent to"
+  [[ -n "$ANFS_EV_SID" ]] || anfs_fail_next 1 "wsm id create $to" "the space $to has no id: it cannot be sent to"
   local tid="$ANFS_EV_SID" tpath="$ANFS_EV_SPATH" fs="" id us ms j first
   _am_who
   if anfs_event_space_at "$PWD"; then fs="$ANFS_EV_SPATH"; fi

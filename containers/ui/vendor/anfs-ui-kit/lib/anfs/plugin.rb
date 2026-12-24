@@ -30,7 +30,9 @@ module Anfs
   #       r.is { plugin_page("Items", Views::Items::List.new(...)) }
   #       r.is(:item_id) { |id| r.patch { plugin_act("state", id) } }   # PATCH /items/:id, a job
   #     end
-  #     action("state") { |params, anfs| anfs.dsm.state(id: params["subject"], state: params["state"]) }  # nil: 422
+  #     action("state") do |params, anfs|                                           # nil: 422
+  #       anfs.dsm.item.update(id: params["subject"], assignment: ["state=#{params["state"]}"])
+  #     end
   #     banner { Anfs::Banner.new(key: "items-stale", text: "...", href: "/items", tone: :warn) }  # or nil
   #     branch("units") { |r| r.get(:unit) { |unit| plugin_page(unit, ...) } }   # /units/...
   #     space_section("Records") { |space| Views::Items::SpaceSection.new(...) }   # or nil: none
@@ -59,7 +61,7 @@ module Anfs
   # and views/ (reloaded in development, as are plugin.rb and lib/: Plugins#refresh), public/
   # (served at /plugins/<name>/: index.js and
   # plugin.css, added to every page when there), test/. A plugin brings no gems: it uses the ui's.
-  # Its routes run in the app (plugin_page, plugin, request); read { |anfs| anfs.dsm.list(...) } is
+  # Its routes run in the app (plugin_page, plugin, request); read { |anfs| anfs.dsm.item.list(...) } is
   # a method's result through the toolkit API (any shape: the SDK's typed methods; a stack tool's by
   # name, read("tool.group.verb", key: value)); a write is a route of its own (PATCH, POST, DELETE on
   # the resource) that calls plugin_act(verb, subject): the action's request runs as a job (its page
@@ -138,7 +140,7 @@ module Anfs
     def action(verb, &block) = (@actions[verb.to_s] = block)
 
     # A method's result through the toolkit API (Anfs::Result: rows is the value, any shape), kept
-    # READ_TTL seconds under the request: a typed method (read { |anfs| anfs.dsm.list(repo:) }), or
+    # READ_TTL seconds under the request: a typed method (read { |anfs| anfs.dsm.item.list(repo:) }), or
     # any by name (read("tool.group.verb", key: value): a stack tool's)
     def read(method = nil, params = {}, &)
       request = @rpc.request(method, params, &) or raise Error, "#{name}: a read that makes no request"
@@ -147,7 +149,7 @@ module Anfs
 
     # Reads at once, each block a typed call as read's: their results in order (Anfs::Concurrent),
     # the page waiting for the slowest, not their sum
-    #   show, graph = plugin.read_all(->(anfs) { anfs.dsm.show(ref: id) }, ->(anfs) { anfs.dsm.graph(id_arg: id) })
+    #   show, graph = plugin.read_all(->(anfs) { anfs.dsm.item.show(ref: id) }, ->(anfs) { anfs.dsm.graph.show(id:) })
     def read_all(*calls) = Concurrent.map(calls) { |call| read(&call) }
 
     # Forget what was read: a command run from here has changed something

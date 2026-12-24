@@ -20,5 +20,14 @@ meta:
   layer: agents
   kinds:
     - {name: spaces, manifest: space.yml, installed: true, nested: true, order: 60, summary: Spaces}
+    # the state its commands name (anfs-gptfs Q8: every noun a kind): a space's clones, files,
+    # ids, skills (psm's, as a space has them), MCP servers, policies and events
+    - {name: repos, class: state, noun: repo}
+    - {name: space-files, class: state, noun: file}
+    - {name: space-ids, class: state, noun: id}
+    - {name: space-skills, class: state, noun: skill}
+    - {name: space-mcp, class: state, noun: mcp}
+    - {name: policies, class: state, noun: policy}
+    - {name: space-events, class: state, noun: event}
   # keeps: what only it reads and writes (core AGENTS.md, "One tool keeps each kind")
   keeps: {state: [wsm]}

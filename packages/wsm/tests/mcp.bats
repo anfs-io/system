@@ -105,7 +105,7 @@ id: mcpspace05
 ---
 agm: {mcp: [{name: g, command: [g]}]}
 EOF
-  run wsm mcp sync acme/tech
+  run wsm mcp apply acme/tech
   [ "$status" -eq 0 ]
   [ "$(cat "$HOME/mcp.mcpspace05.in")" = '[{"name":"g","command":["g"]}]' ]
 }
@@ -142,10 +142,10 @@ EOF2
   run wsm install acme/tech
   [ "$status" -eq 0 ]
   rm -f "$HOME/mcp.mcpspace01.in"
-  run wsm mcp sync -n
+  run wsm mcp apply -n
   [ "$status" -eq 0 ]
   [ ! -f "$HOME/mcp.mcpspace01.in" ]
-  run wsm mcp sync
+  run wsm mcp apply
   [ "$status" -eq 0 ]
   [ "$(yq -p json -o json -I0 '[.[].name]' "$HOME/mcp.mcpspace01.in")" = '["grafana","glitchtip"]' ]
   run wsm mcp ls

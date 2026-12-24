@@ -8,7 +8,7 @@
 # --commit: the sources edited are said (commit.sh's next:).
 # The fixture is the anfs space's shape: an organisation whose default source's root space
 # declares its repositories (flow maps, comments, source: entries) and a new sub-space, marketing,
-# as wsm new writes it (repositories: []).
+# as wsm create writes it (repositories: []).
 # Run: bats packages/wsm/tests/repo-move.bats
 
 bats_require_minimum_version 1.5.0
@@ -58,7 +58,7 @@ anfsd:
 EOF
   cat > "$MKYML" <<'EOF'
 # anfs/marketing: `wsm install anfs/marketing` links this directory's files into ~/.local/share/anfs/spaces/anfs/marketing
-id: hw276xomqt                 # this space's id: never change it (wsm id; the event log is filed by it)
+id: hw276xomqt                 # this space's id: never change it (wsm show says it; the event log is filed by it)
 repositories: []
 #  - url: git@github.com:you/thing
 #    path: repos/thing     # optional: git's name for it

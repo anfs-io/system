@@ -96,7 +96,7 @@ caller() { bash -c 'set -euo pipefail; source "$ANFS_LIB/bash.sh"; source "$ANFS
 
 @test "it is a read: show's grant (the verbs file), so the toolkit API runs it under the read grant" {
   [ "$(docsy __grant section show | tr '\0' ' ')" = "read section show " ]
-  # and wsm new's write is wsm's: the section command writes nothing
+  # and wsm create's write is wsm's: the section command writes nothing
 }
 
 # --- the declarations -------------------------------------------------------------------------

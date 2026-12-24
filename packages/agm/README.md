@@ -8,8 +8,8 @@ each space's coordinator, and the headless sessions dispatch starts (anfs-io/doc
 agm harness ls|show          # the harness packages (meta.harness) and their adapters
 agm apply [-n]                # every harness gets the instructions, skills, MCP servers, hooks
 agm validate installed       # the drift, a row a harness, scope and part, the session host's; exit 1 on a fail
-agm mcp ls [spec] [--all]    # the spaces' MCP servers (agm.mcp): SERVER SPACE KIND; wsm mcp sync hands them out
-agm section [--questions]    # agm's block of a new space.yml (agm: coordinator, hooks, mcp), for wsm new
+agm mcp ls [spec] [--all]    # the spaces' MCP servers (agm.mcp): SERVER SPACE KIND; wsm mcp apply hands them out
+agm section [--questions]    # agm's block of a new space.yml (agm: coordinator, hooks, mcp), for wsm create
 agm session ls|create        # SESSION SPACE HARNESS HOST COORDINATOR STATUS AGE (--headless, --coordinator=yes); start one here
 agm session show [session]        # a session, or a space's coordinator: who holds its lease, since when
 agm session claim|release     # the coordinator of the space here, for this session; release never ends it
@@ -53,7 +53,7 @@ agm help coordinator|harnesses|hosts|guard|hooks|jobs
   installed one of the highest `meta.session_host.priority`): its adapter's `check` (herdr on
   Linux: linger).
 - Sessions (`agm help hosts`, lib/agm/sessions.sh): a session's name is for machines, the space's
-  wsm id and a random suffix (`hw276xomqt-k3f9`); its labels (org, space, harness,
+  id and a random suffix (`hw276xomqt-k3f9`); its labels (org, space, harness,
   model) carry the meaning, and agm finds sessions through the host's own label filter. People use
   friendly names, `<space>/<n>` (its number in the space by start order); a space's path names
   the session holding its coordinator (the lease's, never a label). agm starts none outside an organisation's spaces. On herdr-core, everything in one core,

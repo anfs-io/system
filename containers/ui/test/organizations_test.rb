@@ -251,8 +251,8 @@ module OrgPages
     fixed = { "anfs.organization.list" => ORGS, "anfs.kind.list" => FakeTools::CATALOG_KINDS }
     return fixed[method] if fixed.key?(method)
     return catalog_answer(params) if method == "anfs.catalog.list"
-    return root_shown if [method, params] == ["wsm.show", { "space" => "anfs" }]
-    return shown("lgat/next") if [method, params] == ["wsm.show", { "space" => "lgat/next" }]
+    return root_shown if [method, params] == ["wsm.space.show", { "space" => "anfs" }]
+    return shown("lgat/next") if [method, params] == ["wsm.space.show", { "space" => "lgat/next" }]
     return shown("anfs/technical", "sections" => TECHNICAL) if params == { "space" => "anfs/technical" }
     return shown("anfs/technical/web", "id" => "cccccccccc") if params == { "space" => "anfs/technical/web" }
 
@@ -508,20 +508,21 @@ class OrganizationHomeReadsTest < AppTest
     latch = Latch.new(2)
     met = Queue.new
     @answer = lambda do |method, params|
-      met << [method, latch.meet] if method == "wsm.show" || params == { "kind" => "blueprints" }
+      met << [method, latch.meet] if method == "wsm.space.show" || params == { "kind" => "blueprints" }
       page_answer(method, params)
     end
     get "/anfs"
 
     assert last_response.ok?
-    assert_equal [["anfs.catalog.list", true], ["wsm.show", true]], [met.pop(timeout: 5), met.pop(timeout: 5)].sort
+    assert_equal [["anfs.catalog.list", true], ["wsm.space.show", true]],
+                 [met.pop(timeout: 5), met.pop(timeout: 5)].sort
   end
 
   test "keeps wsm show of the root space, until a command run from the ui has ended" do
     get "/anfs"
     get "/anfs"
     tools = @tools
-    shows = -> { tools.calls.count { it == ["wsm.show", { "space" => "anfs" }] } }
+    shows = -> { tools.calls.count { it == ["wsm.space.show", { "space" => "anfs" }] } }
     assert_equal 1, shows.call
 
     tools.changed!
@@ -531,7 +532,7 @@ class OrganizationHomeReadsTest < AppTest
 
   test "a root space that cannot be read is its part only: the rest of Home is shown" do
     @answer = lambda do |method, params|
-      method == "wsm.show" ? FakeTools.failure("wsm: busy", exit: 3) : page_answer(method, params)
+      method == "wsm.space.show" ? FakeTools.failure("wsm: busy", exit: 3) : page_answer(method, params)
     end
     get "/anfs"
 

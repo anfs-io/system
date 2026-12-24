@@ -150,7 +150,7 @@ class PollerCoordinatorsTest < UiTest
     @list = -> { SPACES }
     @tools = FakeTools.new do |method, _|
       case method
-      when "wsm.list" then @list.call
+      when "wsm.space.list" then @list.call
       else flunk method
       end
     end

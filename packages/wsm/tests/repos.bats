@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# A space's repositories: a repository's id is .anfs/id on its default branch (wsm repo id,
+# A space's repositories: a repository's id is .anfs/id on its default branch (wsm repo show,
 # lib/anfs/repo.sh); its name the URL's last part, or name:; no role (anfs-98gdy: the docs store is
 # dsm.stores, by name). wsm validate knows the new shape and errs on the old (role:, policy:,
 # dispatch:, guard:), which wsm migrate rewrites: its older steps, then the blocks; what agm finds
@@ -50,19 +50,19 @@ YML
 @test "repo id: no id, --new writes one (never changes it), uncommitted until committed; then ok" {
   wsm install acme >/dev/null
   local d="$SPACES/acme/docs"
-  run wsm repo id acme/docs
+  run wsm repo show acme/docs
   [ "$status" -eq 0 ] && [[ "$output" == *"acme/docs"$'\t'"no id"* ]]
-  run wsm repo id --new acme/docs
+  run wsm repo show --new acme/docs
   [ "$status" -eq 0 ] && [[ "$output" == *"commit it in"* ]]
   local id; id=$(cat "$d/.anfs/id")
   [[ "$id" =~ ^[a-z2-7]{10}$ ]]
-  run wsm repo id acme/docs
+  run wsm repo show acme/docs
   [[ "$output" == *"uncommitted"* ]]
-  run wsm repo id --new acme/docs
+  run wsm repo show --new acme/docs
   [ "$(cat "$d/.anfs/id")" = "$id" ]
   git -C "$d" -c user.email=t@t -c user.name=t add .anfs/id
   git -C "$d" -c user.email=t@t -c user.name=t commit -q -m id -- .anfs/id
-  run wsm repo id acme/docs --json
+  run wsm repo show acme/docs --json
   [ "$(jq -r '.[0].status + " " + .[0].id' <<< "$output")" = "ok $id" ]
 }
 

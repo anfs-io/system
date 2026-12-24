@@ -2809,7 +2809,7 @@ module Anfs
         class Section < ::Anfs::SDK::Tool
           # This tool's block of a new space's space.yml
           #
-          # The space-sections contract (lib/anfs/sections.sh): wsm new calls it
+          # The space-sections contract (lib/anfs/sections.sh): wsm create calls it
           # for its block, keyed by its package's name; the ui's wizard calls it
           # over RPC. --questions prints what it asks and the block its defaults
           # make; otherwise it prints the block from --answers, or asked at the

@@ -1853,7 +1853,7 @@ help` documents the commands.
   `properties`, `additionalProperties: false`, `required`, `items`, type-discriminated `oneOf`;
   the rest is for forms and editors. `x-wsm-check: manifest|anfs|id` marks a key wsm's own reader
   checks, in its own words, so the schema never says it twice; `x-wsm-check: sections` the
-  `sections:` map (checked by each block's contributor at `wsm new`); `deprecated` the keys that
+  `sections:` map (checked by each block's contributor at `wsm create`); `deprecated` the keys that
   went and the old shape's (an error naming the key's block, `next: wsm migrate <space>`);
   `x-wsm-blocks` the blocks' order. `WSM_SCHEMA` points at another schema (tests).
   **`wsm validate [SPEC]`** (no SPEC: the space at `.`): `SPACE LEVEL FIELD MESSAGE` (`:description`
@@ -1895,7 +1895,7 @@ help` documents the commands.
   entries, roles, dropped and said: anfs-5biq8; `agm.agents` likewise), `mcp` to `agm.mcp`, `anfs` to
   `wsm.anfs`, anfsd's five to `anfsd`, `reports`/`context`/`people` to rsm's, cxm's, hrm's,
   checked against the same move done by yq on the data (when they differ the file is left as it
-  was, and said); a space with no id gets one (as `wsm id --new`); a source's skill no source
+  was, and said); a space with no id gets one (as `wsm id create`); a source's skill no source
   has (`anfs/chorus`) is dropped from `psm.skills`, and said (anfs-98gdy Q11). `-n` prints each
   file's diff, `--commit` commits them; a file in the new shape is left as it is. `wsm role
   ls|show` and `wsm repo ls`'s `role` are gone. `wsm ls --json`'s `file` is each space's
@@ -1907,7 +1907,7 @@ help` documents the commands.
   (anfs-860hm: agm's guard, hooks and coordinator read `sections.agm`, anfsd the coordinator's keys there, dsm
   `sections.dsm`). A repository's id is `.anfs/id` on its default branch
   (lib/anfs/repo.sh: `anfs_repo_id <dir>` 0 id / 1 none / 2 invalid, `anfs_repo_id_file`,
-  `anfs_repo_id_new`, `anfs_repo_id_write`, never changing one); `wsm repo id [SPEC] [--new]`
+  `anfs_repo_id_new`, `anfs_repo_id_write`, never changing one); `wsm repo show [SPEC] [--new]`
   (`REPOSITORY STATUS ID`: `ok`, `no id`, `uncommitted`, `invalid id`, `duplicate id`, `not
   cloned`). A space.yml is one YAML document: `anfs_space_id_write` puts the id after a leading
   `---`; `wsm validate` warns about two.
@@ -1952,7 +1952,7 @@ help` documents the commands.
     the agents the skill is on, then deletes what the CLI keeps for universal agents: the copy in
     `.agents/skills/<name>` and its `skills-lock.json` entry. A skill the space does not declare (a
     `npx skills add` by hand, a `*` repo's that the lock does not trace to it) is never removed.
-  - What the CLI writes is wsm's to step around: `wsm add` skips (refuses when named)
+  - What the CLI writes is wsm's to step around: `wsm file adopt` skips (refuses when named)
     `skills-lock.json` and the files of the skills that lock names under `.agents/skills/<name>/`
     and `<.agent dir>[/<sub>]/skills/<name>/`, read with yq, no npx. Then `remove` deletes a
     `skills-lock.json` whose `skills` is empty and the empty skill directories (`rmdir` only).
@@ -2014,7 +2014,7 @@ help` documents the commands.
   `invalid` (space.yml does not validate: `_ls_invalid`, the manifest, the id, a repository that
   cannot be, the schema's errors in one yq); `not in the source`. Incomplete wins over stale, NEXT
   naming both. NEXT is the command that fixes the row, its reason in parentheses (`wsm install
-  rws (1 repo missing); wsm id --new rws (no id)`), `-` when fine. HARNESS is the kind of the
+  rws (1 repo missing); wsm id create rws (no id)`), `-` when fine. HARNESS is the kind of the
   `coordinator` lease's holder, LEASE its state off its file as `lease holder` reads it (`live,
   2m ago` its last renewal, `expired 3h ago` when it lapsed, `dead`, `-` never held or free).
   STATUS (`ok`, `partial`, `invalid`, `not in the source`) and NOTE stay in `--json` as they
@@ -2032,8 +2032,8 @@ help` documents the commands.
   leftovers, the repository paths, the `source:` entries' links, the skill directories and lock the skills CLI writes for declared
   skills, and `space.yml`. The user's files, their links and other tools' (ovm's links into
   vaults) are never listed, changed or removed.
-- **A space's id** (`id:` in `space.yml`, "Events" below): `wsm new` writes one, `wsm id [SPEC]`
-  prints it (no SPEC: the space around `.`; a prefix: `SPACE STATUS ID` rows, STATUS `ok`, `no id`, `invalid id`, `duplicate id`), `wsm id --new SPEC`
+- **A space's id** (`id:` in `space.yml`, "Events" below): `wsm create` writes one, `wsm show`
+  says it (`id`; `wsm ls`'s `id` column, its NOTE `no id`, `invalid id`, `duplicate id`), `wsm id create SPEC`
   writes one into each space that has none and never changes one (`SPACE STATUS ID`; `commit it
   in <source>`; an installed space given one gets its `coordinator.policy` recorded at once, by
   install's helper: `<space>: coordinator: claude hooks`), before the first line that is not a comment. `wsm ls` says `no id`, `invalid id`
@@ -2064,7 +2064,7 @@ help` documents the commands.
   `budget_usd`..., are passed over; anfsd accepts and ignores `wake`, `window` and `arm`). `wake` and `window` are what `agm __listen` wakes the space's
   coordinator on and how long it gathers (else `ANFS_LEASE_WAKE` and 5 s); `arm` is how the
   listener is started (`task`: the model runs it). **The policy is read at run time**: `wsm
-  install` (and `wsm id --new`, for an installed space it gives an id) records it in
+  install` (and `wsm id create`, for an installed space it gives an id) records it in
   `$ANFS_STATE_HOME/leases/<space id>/coordinator.policy`, beside the
   space's lease, one line (`claude hooks`, `claude task` or `none`: the harness is data), which the
   harness's adapter reads (anfs/claude's hook for Claude Code; no yq; no file: `claude hooks`); `wsm remove` deletes it; a space with no id has none (and no
@@ -2074,7 +2074,7 @@ help` documents the commands.
   # wsm's default` when space.yml says nothing, `# space.yml` when it does; `anfs:` (`wsm.anfs`)
   the same, or `# WSM_ANFS (wsm.local.env)`), then, apart, Recorded at install against it: the
   drift check.
-- **`space.yml`'s `wsm.anfs`** (agents/06's anfs-key; the top-level `anfs:` before anfs-98gdy) is wsm's: `enabled` or `none`, whether anfs acts for coding-agent sessions in the space at all. `enabled`: the coordinator's policy (`agm.coordinator`) decides as above, the status line and the messages line are shown. `none`: nothing for an agent session there, of any harness: no claim, no listen, no takeover, no brief, no messages line, no status line (it prints nothing, as outside the spaces). Absent: the machine's default, `WSM_ANFS` (wsm's setting, `~/.config/wsm/wsm.env`: `enabled` or `none`, default `enabled`; `wsm config set WSM_ANFS=none`). Any other value is warned about (`wsm install`, `wsm ls`) and taken as `none`. A space below another uses its own `space.yml` (the deepest space at or above the session's directory, as the adapter finds it). `wsm install` (and `wsm id --new`) records an explicit value beside the coordinator's, `$ANFS_STATE_HOME/leases/<space id>/anfs.policy` (one line, `enabled` or `none`; absent: no file, and install deletes one left there), `wsm remove` deletes it, a space with no id has none (the machine's default applies). **Editing `wsm.anfs` takes effect at the next `wsm install`**, as the coordinator's does; until then `wsm ls` says `coordinator outdated` (it covers both). Every harness's adapter asks `anfs_space_enabled <space id>` (lib/anfs/lease.sh: the record, else `WSM_ANFS` from the environment, `wsm.local.env` or `wsm.env`, read by paths.sh's `anfs_conf_value wsm WSM_ANFS`, else `enabled`; plain reads, no fork; 0 enabled, 1 none) before anything else in every entry; no adapter has a setting of its own for it. `ANFS_COORDINATOR=off` and `ANFS_MESSAGE_HINT=off` stay one session's environment, not settings.
+- **`space.yml`'s `wsm.anfs`** (agents/06's anfs-key; the top-level `anfs:` before anfs-98gdy) is wsm's: `enabled` or `none`, whether anfs acts for coding-agent sessions in the space at all. `enabled`: the coordinator's policy (`agm.coordinator`) decides as above, the status line and the messages line are shown. `none`: nothing for an agent session there, of any harness: no claim, no listen, no takeover, no brief, no messages line, no status line (it prints nothing, as outside the spaces). Absent: the machine's default, `WSM_ANFS` (wsm's setting, `~/.config/wsm/wsm.env`: `enabled` or `none`, default `enabled`; `wsm config set WSM_ANFS=none`). Any other value is warned about (`wsm install`, `wsm ls`) and taken as `none`. A space below another uses its own `space.yml` (the deepest space at or above the session's directory, as the adapter finds it). `wsm install` (and `wsm id create`) records an explicit value beside the coordinator's, `$ANFS_STATE_HOME/leases/<space id>/anfs.policy` (one line, `enabled` or `none`; absent: no file, and install deletes one left there), `wsm remove` deletes it, a space with no id has none (the machine's default applies). **Editing `wsm.anfs` takes effect at the next `wsm install`**, as the coordinator's does; until then `wsm ls` says `coordinator outdated` (it covers both). Every harness's adapter asks `anfs_space_enabled <space id>` (lib/anfs/lease.sh: the record, else `WSM_ANFS` from the environment, `wsm.local.env` or `wsm.env`, read by paths.sh's `anfs_conf_value wsm WSM_ANFS`, else `enabled`; plain reads, no fork; 0 enabled, 1 none) before anything else in every entry; no adapter has a setting of its own for it. `ANFS_COORDINATOR=off` and `ANFS_MESSAGE_HINT=off` stay one session's environment, not settings.
 - **`space.yml`'s `wsm:`** (anfs-7lsa5) is wsm's settings, each a scalar (`WSM_SETTINGS` in the
   tool: its choices, wsm's default, the machine's default and override settings): a setting, the
   glossary's, inherited down the spaces and changed by any space, never held to a direction (a
@@ -2083,7 +2083,7 @@ help` documents the commands.
   default, the machine's default (`WSM_ON_ENTER`), the root space, each space down, the machine's
   override (`WSM_ON_ENTER_OVERRIDE`); a value that is no choice is warned about and left out.
   `wsm show` prints them merged (`settings`). There is one, `on_enter` (`auto`, `ask`: the default,
-  `off`): what `wsm run` does, which completes the space you are in (or the one named, then runs
+  `off`): what `wsm exec` does, which completes the space you are in (or the one named, then runs
   `-- CMD` in its directory with `ANFS_SPACE` its id, CMD's exit status run's) (what `wsm ls` calls
   `incomplete` or `stale`) by install's own steps for that space: the links silently, a clone or
   the coordinator's setup by `on_enter` (auto does it, ask asks at a terminal and names it without
@@ -2097,17 +2097,17 @@ help` documents the commands.
   runs it once there; every harness's start hook (agm's: anfs/claude's
   `~/.local/lib/agm.d/claude/hook start`) runs it in the session's directory with no terminal and
   puts what it said first in the session's context. agm's runner (`agm hook run start`) does not:
-  it is a read (its grant), and `wsm run` writes.
+  it is a read (its grant), and `wsm exec` writes.
 - **Claude Code settings** (agents/06b2, the status line; moved to anfs/claude by agents/06's to-stack): **core does not depend on any one coding agent.** Core owns what every harness uses: leases, events, `agm __listen --hook`, the space's coordinator policy (`agm.coordinator`) and its recorded `coordinator.policy`, the summary of what waits on the person (`agm message count`). The glue for one harness is that harness's package, `stack/<harness>`: Claude Code's adapter (`~/.local/lib/wsm.d/claude/hook`: it extends wsm, whose contract it implements) and the writer of its hooks and status line into `~/.claude/settings.json` (`~/.local/lib/wsm.d/claude/settings install|remove|status`, run by anfs/claude's `install.sh`; no setting of its own: whether a space shows anything is its `wsm.anfs`, above) are anfs/claude's, described in that package's README. A second harness is a new `stack/<harness>`, with no change here. wsm writes no Claude Code settings: not the person's `~/.claude/settings.json`, not a space's `.claude/`; `wsm ls` says nothing of them (`settings status` does).
 - **No spaces' home in the shell**: `sh/20-tools/wsm.sh` exports nothing of the kind; a coding
   agent's hooks derive the spaces' home from `XDG_DATA_HOME` themselves (Claude Code's: anfs/claude's
   adapter, anfs-72pd1).
 - **The tree mirrors the source, both ways.**
-  - `wsm new [SOURCE/]PATH` creates a space in the source: a qualified id anywhere, a bare path
+  - `wsm create [SOURCE/]PATH` creates a space in the source: a qualified id anywhere, a bare path
     below where you are (in the tree, or below a checkout's `spaces/`). It is installed when the
     nearest space around it is; a space made inside one takes the files below it, whose links are
     already right. With `ANFS_SCOPE=directory` a bare name (no `/`) is a child of the space the
-    directory is in, else of its organisation (scope.sh's `anfs_scope_name`; `wsm new marketing` in
+    directory is in, else of its organisation (scope.sh's `anfs_scope_name`; `wsm create marketing` in
     `<spaces>/anfs` is `anfs/marketing`), said with `-v` or `-n` (`anfs_scope_note`); outside every
     organisation only an organisation's own name is taken. `show`, `path`/`cd`, `install` and
     `remove` take a bare name the same way when that child is a space (`_spec_named`), else as
@@ -2121,16 +2121,16 @@ help` documents the commands.
     <the block, a map, or null>}`): with `-i` each asks at the terminal, without each takes its
     default, from the `sections:` maps (by block) of machine.yml, the organisation's file and the
     ancestors' space.yml (layers.sh), else its own. A package with no command (anfsd, telemetry)
-    declares its schema alone, and wsm new leaves its block out. wsm writes the blocks in their
+    declares its schema alone, and wsm create leaves its block out. wsm writes the blocks in their
     order, each under its package's one-line comment (its schema's `title`), validates against
     the composed schema and writes once; a tool's failure, a block declared by two packages of
     one name or one of wsm's own (`id`, `repositories`, `sections`, `wsm`), or a result that
     does not validate writes nothing. Silent but for `next:`; `-v` says which package wrote
-    which block and from where. `wsm sections SPACE` is the read the ui's wizard calls, `wsm new
+    which block and from where. `wsm section list SPACE` is the read the ui's wizard calls, `wsm create
     --answers JSON` (by block: `{"dsm": {"store": "own"}}`) its write. wsm names none of the
     packages: dsm (`stores`), psm (`skills`) and agm (`coordinator` and `mcp`: wsm's `section_mcp_*`
     moved to agm) contribute; anfsd, cxm, rsm, hrm, pcm and pmm declare their schemas alone.
-  - `wsm add` moves files from the tree into the source and links them back, relative
+  - `wsm file adopt` moves files from the tree into the source and links them back, relative
     (`anfs_link_one`), so the next install's plan keeps them. The file's space (its nearest) must be
     installed. It never takes clones, repository paths, what the source's `.gitignore` ignores, or
     a file under no space; a copy where the source has the file goes back only when named.
@@ -2949,7 +2949,7 @@ anfs_callback_file       <tool>                    # the registrations file
 - **Who invokes:** ppm (`package.installed`/`package.removed`, with the packages) and wsm
   (`_wsm_callback_invoke`: `space.installed` with the spaces that became installed,
   `space.removed` with the ones removed, by id: `lgat` for a source's root space,
-  `lgat/tech/web`, no trailing `/`). wsm's are tied to the outcome, not the command: `wsm new`
+  `lgat/tech/web`, no trailing `/`). wsm's are tied to the outcome, not the command: `wsm create`
   invokes `space.installed` for a space it installs, a re-install of what is installed invokes
   nothing, `--dry-run` invokes nothing, and `implode` invokes `space.removed` for every space.
   anfs (`anfs upgrade`, "Machine care": `upgrade.started` before its steps, a handler's failure
@@ -3097,8 +3097,8 @@ The keys, which are the interface:
 | `psm show <skill>` | `psm list`'s keys for one recorded skill (`by` and `asked` lists), then `links` (a list of objects: `path`, each place it is linked at, and `state`: `ok`, `missing`, `wrong`, `in the way`, `missing src`) and `skill_md` (its SKILL.md as written; null: none) |
 | `rsm list` | `report` (`<org>/<name>`), `audience`, `description` (the front matter's; null: none), `path` (the resource's directory), `shadowed` (a boolean: a higher-priority source has the name) (the last two `--json` only) |
 | `vrm list` | `release` (`<org>/<name>`), `version` (`release.yml`'s), `parts` (a list: the parts' names, in order), `path` (its `release.yml`), `shadowed` (as `rsm list`'s) (the last two `--json` only) |
-| `wsm list` | `space` (the id: `lgat`, `lgat/tech/web`), `state` (`ok`, `not installed`, `incomplete`, `stale`, `invalid`, `not in the source`: wsm ls's STATE), `harness` (the `coordinator` lease's holder's kind, live, expired or dead; null: none), `lease_summary` and `next_summary` (the LEASE and NEXT cells), `status` (`ok`, `partial`, `not in the source`, `invalid`: space.yml refused (a key of the old shape or a dropped one, `links:` among them), the note its first error; null: not installed), `dir` (null: not installed), `note` (`2 missing, 1 leftover`: the counts of `missing`, `wrong`, `in the way` and `leftover`, then `coordinator outdated`; then `no id`, `invalid id`, `duplicate id (also <space>)`), `missing`, `wrong`, `in_the_way`, `leftover` (counts, `--json` only), `id` (the space's `id:`; null: none), `coordinator` (the policy `wsm install` recorded against space.yml's: `ok`, `outdated`; null: no id), `coordinator_kind` and `coordinator_holder` (the live holder of the `coordinator` lease: its kind, and `{kind, session, pid}`; null: free, expired or dead), `lease` (`{state, last, kind}`: `live`, `expired` or `dead`, its last renewal, its holder's kind; null: never held or free), `next` (the commands that fix the row, `; `-separated; null: none) and `reason` (theirs, `; `-separated); `wsm list <id> --json` adds `files` (`[{file, status}]`), `links` (`[{dest, src, status}]`: `ok`, `missing`, `missing src`, `wrong`, `in the way`, `invalid`), `containers` and `machines` (the names as written); every row has `file` (its space.yml; `""` vanished), `parent` (the nearest space above it; null at a root), `stamp` (its space.yml's git blob hash: a reader caches on it; null vanished) and `sections` (what other tools read of its space.yml: every block but wsm's, by package, as written, documents merged: `psm`, `dsm` (`stores`, `notices`), `pcm`, `pmm`, `agm` (`agents`, `hooks`, `mcp`), `anfsd` (`approvals`, `access`, `rules`, `post_merge`, `dispatcher`), `rsm`, `cxm`, `hrm` and any other block, each absent when the file has none; `{}` none: a tool reads `.sections.<its package>`, never the file, anfs-860hm, anfs-98gdy); `wsm show --json` has `parent`, `stamp` and `sections` too |
-| `wsm show <space>` | `wsm list <id> --json`'s keys for one space (`space`, `state`, `status`, `dir`, `note`, `id`, `coordinator`, `next`, `reason`, `parent`, `stamp`, `sections`; not a prefix: `files`, `links`), then `skills` (`wsm skill list`'s rows for it: `skill`, `status`, `repo`, `name`), `repos` (`wsm repo list`'s: `repository`, `status`, `url`, `ahead`, `path`, `dir`, `name`; wsm 0.23.0: no `roles` or `policy`, the other tools' keys), `merged` (its policy, `coordinator` (`agm.coordinator`) and `anfs` (`wsm.anfs`), merged: lib/anfs/layers.sh's object: `values`, `provenance` (each value's path: its layer, `default` (wsm's), `machine` (`WSM_ANFS`) or `space` (space.yml)), `layers` (`name`, `label`, `file`)), `settings` (its settings, `wsm:`, merged down the spaces the same way: each value's layer `default` (wsm's), `machine` (`WSM_ON_ENTER`), a space's id, or `override` (`WSM_ON_ENTER_OVERRIDE`)), `recorded` (an installed space's coordinator policy as `wsm install` recorded it, against that policy: `what` (`coordinator`, `anfs`), `recorded` (null: nothing), `wanted` (what the policy asks now; differing: `coordinator outdated`)) and `space_yml` (its space.yml as written); anfs-ui's space page reads it |
+| `wsm space list` (typed `wsm list`) | `space` (the id: `lgat`, `lgat/tech/web`), `state` (`ok`, `not installed`, `incomplete`, `stale`, `invalid`, `not in the source`: wsm ls's STATE), `harness` (the `coordinator` lease's holder's kind, live, expired or dead; null: none), `lease_summary` and `next_summary` (the LEASE and NEXT cells), `status` (`ok`, `partial`, `not in the source`, `invalid`: space.yml refused (a key of the old shape or a dropped one, `links:` among them), the note its first error; null: not installed), `dir` (null: not installed), `note` (`2 missing, 1 leftover`: the counts of `missing`, `wrong`, `in the way` and `leftover`, then `coordinator outdated`; then `no id`, `invalid id`, `duplicate id (also <space>)`), `missing`, `wrong`, `in_the_way`, `leftover` (counts, `--json` only), `id` (the space's `id:`; null: none), `coordinator` (the policy `wsm install` recorded against space.yml's: `ok`, `outdated`; null: no id), `coordinator_kind` and `coordinator_holder` (the live holder of the `coordinator` lease: its kind, and `{kind, session, pid}`; null: free, expired or dead), `lease` (`{state, last, kind}`: `live`, `expired` or `dead`, its last renewal, its holder's kind; null: never held or free), `next` (the commands that fix the row, `; `-separated; null: none) and `reason` (theirs, `; `-separated); `wsm list <id> --json` adds `files` (`[{file, status}]`), `links` (`[{dest, src, status}]`: `ok`, `missing`, `missing src`, `wrong`, `in the way`, `invalid`), `containers` and `machines` (the names as written); every row has `file` (its space.yml; `""` vanished), `parent` (the nearest space above it; null at a root), `stamp` (its space.yml's git blob hash: a reader caches on it; null vanished) and `sections` (what other tools read of its space.yml: every block but wsm's, by package, as written, documents merged: `psm`, `dsm` (`stores`, `notices`), `pcm`, `pmm`, `agm` (`agents`, `hooks`, `mcp`), `anfsd` (`approvals`, `access`, `rules`, `post_merge`, `dispatcher`), `rsm`, `cxm`, `hrm` and any other block, each absent when the file has none; `{}` none: a tool reads `.sections.<its package>`, never the file, anfs-860hm, anfs-98gdy); `wsm show --json` has `parent`, `stamp` and `sections` too |
+| `wsm space show <space>` (typed `wsm show`) | `wsm list <id> --json`'s keys for one space (`space`, `state`, `status`, `dir`, `note`, `id`, `coordinator`, `next`, `reason`, `parent`, `stamp`, `sections`; not a prefix: `files`, `links`), then `skills` (`wsm skill list`'s rows for it: `skill`, `status`, `repo`, `name`), `repos` (`wsm repo list`'s: `repository`, `status`, `url`, `ahead`, `path`, `dir`, `name`; wsm 0.23.0: no `roles` or `policy`, the other tools' keys), `merged` (its policy, `coordinator` (`agm.coordinator`) and `anfs` (`wsm.anfs`), merged: lib/anfs/layers.sh's object: `values`, `provenance` (each value's path: its layer, `default` (wsm's), `machine` (`WSM_ANFS`) or `space` (space.yml)), `layers` (`name`, `label`, `file`)), `settings` (its settings, `wsm:`, merged down the spaces the same way: each value's layer `default` (wsm's), `machine` (`WSM_ON_ENTER`), a space's id, or `override` (`WSM_ON_ENTER_OVERRIDE`)), `recorded` (an installed space's coordinator policy as `wsm install` recorded it, against that policy: `what` (`coordinator`, `anfs`), `recorded` (null: nothing), `wanted` (what the policy asks now; differing: `coordinator outdated`)) and `space_yml` (its space.yml as written); anfs-ui's space page reads it |
 | `wsm skill list` | `skill` (`<space id>/<name>`; `<space id>/*` for a whole remote repo), `status` (`ok`, `partial`, `missing`, `waiting`: no agent yet, `*`; a linked one `replaced`, `missing src`; null: the space is not installed), `repo` (as the CLI is given it: a path resolved; a linked skill's address), `space`, `name` (the last three `--json` only) |
 | `wsm skill show <space>/<name>` | One declared skill: `skill`, `status` (`wsm skill list`'s), `how` (`link`: a source's skill; `npx`: the skills CLI's copy), `space`, `repo`, `name`, `path` (its directory: the source's skill, npx's copy in the space, else a local path's own; null: none yet), `links` (a list of objects: `path`, each place in the space it is linked or copied to, and `state`; none while the space is not installed), `skill_md` (its SKILL.md as written; null: none) |
 | `wsm repo list` | `repository` (`<space id>/<path>`), `status` (a clone's state, below; `missing`, `not a repo`, `not installed`, `no path`, `invalid`), `url`, `ahead`, `space`, `path`, `dir` (the clone's path; null while its space is not installed), `name` (how the other tools name it: `name:`, default the URL's last part), `source`, `source_dir` (a `source:` entry's) (the last seven `--json` only; `role` is gone, anfs-98gdy) |
@@ -3114,7 +3114,7 @@ The keys, which are the interface:
 | `iso catalog update` | `iso`, `status` (`new`, `updated`, `same`, `failed`: the last release found is kept), `architecture`, `version`, `was` (the version before; null: unchanged or new), `file` |
 | `anfs callback list` | `tool`, `listener`, `status`, `handler`, `on` (the callbacks it hears, comma-separated; null: every one) |
 | `<tool> config list` | `name`, `value` (the effective value; null: empty), `from` (`env`, `local`, `shipped`, `default`), `file` (the file it is from; the shipped one for `default`; null for `env`); with `anfs config list --all` a leading `tool` |
-| `wsm id <prefix>/`, `wsm id --new` | `space`, `status` (`--new` only: `new`, `kept`, `invalid id`, `not written`), `id` |
+| `wsm id create` | `space`, `status` (`new`, `kept`, `invalid id`, `not written`), `id` |
 | `wsm event ls`, `anfs event ls` | `--json` is not this table's array: the event lines as stored, one per line; the rows' keys are `event`, `subject`, `space`, `by`, and for the filters and `--columns` `host`, `type`, `actor`, `domain`, `severity`, `source` |
 | `<tool> validate ...`, `anfs validate`, `anfs tool validate` | `thing`, `rule` (anfs tool validate's: `package.yml`, `description`, `tests`, `libraries`, `settings`, `completion`, `errors`, `stack-blind`, `calls`, `claims`, `commit`, `dry-run`, `help-levels`, `help-time`, `command-help`, `help-width`, `unknown-command`, `json`, `list-width`, `detail`, `detail-json`, `detail-text`, `validate`, `kinds`, `keeps`, `onboard`, `columns`, `anfs.min`, `color`; a script: `tool`), `status` (`ok`, `fail`, `warn`, `skip`), `detail`, `file`, `line`, `field`, `fix`, `tool` (the last five `--json` only; null: none) |
 | `anfs bus status` | `service` (`nats`, `jetstream`, `anfsd`, `shipper`, `dispatch`, `harness <name>`, `linger`), `status` (`ok`, `fail`, `stopped`, `not installed`, `lag`, `off`), `detail` |
@@ -3450,8 +3450,8 @@ cli_dispatch "$@"
   its paths to the caller's end, so the caller declares `--writes-source` too. A path in no git
   repository (pmm's local images) is not recorded. `__commits` lists the declared commands;
   `anfs tool validate`'s `commit` row holds a tool to it (below). Adopted by `anfs tool new`, `pmm
-  image new`, `hrm add`, `seat` and `unseat`, `ppm file adopt`, `claim` and `release`, `wsm new`,
-  `add`, `id --new`, `migrate` and `repo move` (not `wsm repo id --new`: it writes into clones);
+  image new`, `hrm add`, `seat` and `unseat`, `ppm file adopt`, `claim` and `release`, `wsm create`,
+  `file adopt`, `id create`, `migrate` and `repo move` (not `wsm repo show --new`: it writes into clones);
   `packages/core/tests/commit.bats` is the library's.
 - A `cmd_` function nothing declared still runs, with its arguments untouched: plumbing such as
   `psm path`; in a group, only a sub-command named `__<name>` does (`anfs organization __own` is
@@ -3883,7 +3883,7 @@ copying a newer one), and the bats run them.
   it), or publish to NATS directly as the organisation's publisher user ("The bus"), which anfsd's
   **recorder** writes into `<scope>/<YYYY-MM>.bus.jsonl`, so the files stay the complete record.
 - **A space's id** is `id:` in its `space.yml`: 10 of `a-z0-9` (generated from `a-z2-7`), written
-  once (`wsm new`, `wsm id --new`), never changed, moved with the file (`wsm move`). The log is
+  once (`wsm create`, `wsm id create`), never changed, moved with the file (`wsm move`). The log is
   filed by it; `spacepath` is only what wsm called the space when the event was written.
 - **`anfs_event_log [--at DIR|--machine] <type> <subject> [key=value...]`**, the one way to write an event:
   `<type>` is short (`source.updated`; written as `io.anfs.source.updated`), data values are strings.
@@ -4050,8 +4050,8 @@ key (Layering).
   `tools`, `disallowed_tools`), `agm.hooks` and `agm.mcp`. The MCP servers: `agm mcp list [SPEC]
   [--all] --json` (moved from `wsm mcp list`: `server` `<space>/<name>`, `space`, `kind`
   stdio|http, `name`, `dir`, `entry`; an invalid entry warned about and left out), which `wsm
-  install` and `wsm mcp sync` ask before handing them to the harnesses' adapters. agm's `section`
-  asks for the MCP servers (wsm new) and keeps the default's `coordinator` and `hooks`.
+  install` and `wsm mcp apply` ask before handing them to the harnesses' adapters. agm's `section`
+  asks for the MCP servers (wsm create) and keeps the default's `coordinator` and `hooks`.
 - **Retired** (anfs-5biq8): agent definitions (`agents/<name>/agent.yml`, the `agents` catalog
   kind, `agent.schema.yml`, `agm ls|show|validate agent`), `agm.agents` and its roles,
   long-running agents (`run: always`, `agm up|down|status`, `agm __exec`, anfsd's supervisor,
@@ -4062,7 +4062,7 @@ key (Layering).
   <dir>`, `hooks check|sync`, `guard check`; exit 69 for what it does not do. `agm harness
   ls|show` is a view of ppm's packages (ok, no-adapter, missing, available), not a second catalog.
 - **Session hosts** are packages with `meta.session_host: {name, title, priority}` and
-  `~/.local/lib/agm.d/<package>/session-host`, keyed by a name agm gives (the space's wsm id and a
+  `~/.local/lib/agm.d/<package>/session-host`, keyed by a name agm gives (the space's id and a
   random suffix, `hw276xomqt-k3f9`: for machines) with labels that carry the meaning (`org`,
   `space`, `harness`, `model`; lib/agm/sessions.sh): `start <name> [--cwd DIR]
   [--env-file FILE] [--label K=V]... [--keep] -- argv...` (the file is the whole environment, never
@@ -4087,7 +4087,7 @@ key (Layering).
 - **`agm apply`** gives every harness what the spaces declare, through the tools that own each
   part: the person's instructions (`AGM_INSTRUCTIONS`, linked to each harness's
   `instructions.user` when missing; a file of the person's own there is left and reported
-  `replaced`, ok when it imports the file), `psm apply`, `wsm skill install`, `wsm mcp sync`, each
+  `replaced`, ok when it imports the file), `psm apply`, `wsm skill install`, `wsm mcp apply`, each
   adapter's `hooks sync`. **`agm validate installed [harness...]`** is the drift, the validate
   group's rows: THING `<harness>/<scope>` (`*` every harness), RULE the part (instructions, hooks,
   skills, mcp, guard, host); missing, partial and invalid fail (fix `agm apply`, or the command the
@@ -5248,7 +5248,7 @@ Three levels of ownership for an individual file: ppm owns it (default), *you* o
 
 - `ppm file claim <file...> [--repo REPO] [--package NAME]` copies files into `REPO/NAME/home/` and links them from there (`anfs_link_one`, that file only). The default repo is `$PPM_DEFAULT_REPO` (default: your own repo, `ppm_user_repo`; settable in `ppm.local.env`). The default package has the same name as the owning package. A new package with a different name gets `depends: [<owner>]`.
 - `ppm file adopt <repo/package> <file...>` is `claim` for files no package owns yet (`ppm file claim <file...> --package repo/package`; `--package` accepts that form everywhere). The target is mandatory and the package is created if missing. Directories are refused: pass `dir/*` and let the shell expand it, so exactly the named files move. Directories are always real with a link per file, so files a tool creates there later stay local until added too.
-- **Never put a space in a package**: a space is a directory with a `space.yml` under a source's `spaces/`, and wsm links it into the spaces' home (and implode unlinks it). A space stowed by ppm would be files no tool can remove. Files in a wsm tree go into the source with `wsm add`, not `ppm file adopt`.
+- **Never put a space in a package**: a space is a directory with a `space.yml` under a source's `spaces/`, and wsm links it into the spaces' home (and implode unlinks it). A space stowed by ppm would be files no tool can remove. Files in a wsm tree go into the source with `wsm file adopt`, not `ppm file adopt`.
 - Protected files are refused by `claim`/`add` (unprotect first): claim would link them again.
 - A path inside a directory link (`~/.local/lib/pcm/x.sh`) is refused by `claim`, `add` and
   `protect`: it is a file of the source itself ("inside anfs/pcm's directory link

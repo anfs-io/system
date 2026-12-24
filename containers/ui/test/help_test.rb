@@ -70,7 +70,7 @@ class HelpTest < AppTest
     help = popover(body("/admin/spaces"), "help-spaces-note")
     assert_includes body("/admin/spaces"), 'popovertarget="help-spaces-note"'
     assert_has help, "<strong>Spaces: Note</strong>", "<dt><code>N missing</code></dt>",
-               "<dt><code>duplicate id (also &lt;space&gt;)</code></dt>", "wsm id --new"
+               "<dt><code>duplicate id (also &lt;space&gt;)</code></dt>", "wsm id create"
   end
 
   test "puts the popovers outside the table, so a phone's sort control opens the same one" do

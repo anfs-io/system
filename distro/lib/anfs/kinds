@@ -4,7 +4,7 @@
 #
 # name      the kind's folder in a source (resource) or its word in a docs store and the ui's
 #           URLs (record): packages, items. A space's resource in the ui's URLs, so no space, at
-#           any level, may be called one (wsm new refuses it; anfs-r569a)
+#           any level, may be called one (wsm create refuses it; anfs-r569a)
 # class     resource: a definition, written deliberately, in a source's <name>/ folder, one
 #           folder each holding its manifest; record: what happened or is known, a dsm type in a
 #           space's docs store (manifest -); state: a collection a tool keeps and its commands

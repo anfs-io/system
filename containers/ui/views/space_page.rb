@@ -204,7 +204,7 @@ module Views
       [/\A(\d+) leftovers?\z/, "%d leftover link(s) into the source", "N leftover(s)", "wsm install %s", true],
       [/\A(\d+) repos? missing\z/, "%d repo(s) not cloned or not linked", "N repos missing", "wsm install %s", true],
       [/\A(\d+) skill links? missing\z/, "%d skill link(s) missing", "N skill links missing", "wsm install %s", true],
-      [/\Ano id\z/, "No id in space.yml", "no id", "wsm id --new %s", false],
+      [/\Ano id\z/, "No id in space.yml", "no id", "wsm id create %s", false],
       [/\Ainvalid id\z/, "Its id is not a valid id", "invalid id", nil, false],
       [/\Aduplicate id/, "Another space has the same id", "duplicate id (also <space>)", nil, false]
     ].freeze

@@ -8,7 +8,7 @@
 # with no store (the current directory's), and git history ls (core's git group, dsm's own: a
 # window's commits, their trailers read: rsm's evidence; items, several; a Dsm-Item: above a
 # blank line, and --trailer: anfs-860hm, anfs-0iq1y), git history show and git check commit-msg,
-# and section (wsm new's: the dsm: block of a new space.yml, anfs-98gdy).
+# and section (wsm create's: the dsm: block of a new space.yml, anfs-98gdy).
 # The fixture is write.bats's: project acme, its source ~/docs, its code ~/code.
 # Run: bats packages/dsm/tests/commands.bats </dev/null
 

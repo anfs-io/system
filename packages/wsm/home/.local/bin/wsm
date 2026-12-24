@@ -22,7 +22,7 @@
 #
 # `wsm install` links each space's files into $XDG_DATA_HOME/anfs/spaces/<id>/ (lib/anfs/link.sh),
 # as ppm links a package's home/ into $HOME, then clones the repositories its space.yml declares.
-# `wsm new` and `wsm add` go the other way: what you create in that tree is moved into the source
+# `wsm create` and `wsm file adopt` go the other way: what you create in that tree is moved into the source
 # and linked back, so the source holds everything but the clones.
 #
 # Nothing is recorded. The sources' spaces/ say what exists; the links say what is installed: a
@@ -111,13 +111,14 @@ ANFS_RESOLVE_MARKER=space.yml
 # A space is one directory, the highest-priority one: spaces do not layer (resolve.sh's rule)
 
 CLI_TOOL=wsm
+CLI_NOUN=space
 CLI_DESCRIPTION="spaces: directories of your sources, linked into place with their repositories"
 CLI_COMMON="list install remove cd repo"
 CLI_EX_USAGE=64
 # A list with no SPEC, inside an organisation's folder with ANFS_SCOPE=directory, is that
 # organisation's (lib/anfs/scope.sh; _spec_scope): --all is every one's
 WSM_ALL_OPT="-a --all: Every organisation's, wherever you are (ANFS_SCOPE=directory)"
-cli_cmd list "The spaces at and below here: each one's state, and what fixes it
+cli_cmd "space list" "The spaces at and below here: each one's state, and what fixes it
 
 The spaces the sources define, at and below the current directory (as ls: in
 a space, it and its subspaces; outside every organisation, all; --all, all).
@@ -130,16 +131,16 @@ the command that fixes the row, why in parentheses. STATE:
   incomplete     installed, and something space.yml declares is missing or
                  wrong on disk (a link, a clone, a source's or a skill's link,
                  a leftover, a path in the way, no id): wsm install (-f moves
-                 what is in the way aside), wsm id --new for an id
+                 what is in the way aside), wsm id create for an id
   stale          installed from an older space.yml: what install records
                  beside it (coordinator policy, wsm.anfs) differs: wsm install
   invalid        space.yml does not validate: wsm validate SPACE (or migrate)
   not in the source  installed, its source dropped it: wsm remove SPACE
-Incomplete and stale: incomplete, NEXT naming both (wsm help spaces: --json)" --alias ls \
+Incomplete and stale: incomplete, NEXT naming both (wsm help spaces: --json)" \
   --arg "[spec]: A space, a prefix (lgat/), or a directory (., ../lgat) as ls takes one" \
   --opt "$WSM_ALL_OPT" \
-  --table "SPACE:space STATE:state HARNESS:harness LEASE:lease_summary NEXT:next_summary :status :coordinator_kind :note :dir :missing :wrong :in_the_way :leftover :id :coordinator :coordinator_holder{} :file :lease{} :next :reason :parent :stamp :sections{}" --grant read
-cli_cmd show "One space: its state, its space.yml, its skills and repositories
+  --table "SPACE:space STATE:state HARNESS:harness LEASE:lease_summary NEXT:next_summary :status :coordinator_kind :note :dir :missing :wrong :in_the_way :leftover :id :coordinator :coordinator_holder{} :file :lease{} :next :reason :parent :stamp :sections{}"
+cli_cmd "space show" "One space: its state, its space.yml, its skills and repositories
 
 One space by its id (as wsm ls names it, not a prefix): wsm ls's keys and
 its files and links, then each skill and repository it declares (as skill ls
@@ -150,8 +151,8 @@ settings (wsm:, inherited down the spaces, each value's layer named; --json
 settings), the policy wsm install recorded beside that policy, and its
 space.yml as written. The other packages' blocks are theirs (sections:
 dsm.stores, agm.hooks, ...); parent, stamp and sections are wsm ls --json's" --arg "space" \
-  --detail "space:Name state status dir:Directory note id coordinator next:Next reason parent stamp sections:Sections files[file,status] links[dest,src,status] skills[skill,status,repo,name,from] repos[repository,status,url,ahead,path,dir,name,source]:Repositories merged:Policy settings:Settings recorded[what,recorded,wanted]:Recorded_at_install space_yml:space.yml" --grant read
-cli_cmd install "Link spaces and clone their repositories
+  --detail "space:Name state status dir:Directory note id coordinator next:Next reason parent stamp sections:Sections files[file,status] links[dest,src,status] skills[skill,status,repo,name,from] repos[repository,status,url,ahead,path,dir,name,source]:Repositories merged:Policy settings:Settings recorded[what,recorded,wanted]:Recorded_at_install space_yml:space.yml"
+cli_cmd "space install" "Link spaces and clone their repositories
 
 Link spaces into ~/.local/share/anfs/spaces/<id> and clone their repositories,
 dependencies first. SPEC is an id (org, org/path, or a path) or a
@@ -159,16 +160,16 @@ prefix ending in / (org/, org/path/); none is the space at ." \
   --opt "-n --dry-run: Say what would be done" \
   --opt "-f --force: Move what is in the way aside (\$WSM_STATE_HOME/backup) and link" \
   --opt "-y --yes: Do not ask before installing a prefix" --arg "[spec...]" --changes
-cli_cmd remove "Unlink installed spaces; clones and your files stay
+cli_cmd "space remove" "Unlink installed spaces; clones and your files stay
 
 Unlink each installed space, the deepest first: its skills and their
 links, its links, its files' links and leftovers, its MCP servers in its
 harnesses' files, its coordinator's policy, its space.yml. Clones and
 your files stay. -n prints the plan and changes nothing; without -y the
 plan comes before the question." --changes \
-  --alias rm --opt "-n --dry-run: Print the plan: each link, file and record that goes; change nothing" \
+  --opt "-n --dry-run: Print the plan: each link, file and record that goes; change nothing" \
   --opt "-y --yes: Do not ask before unlinking" --arg "space..."
-cli_cmd new "Create a space in a source
+cli_cmd "space create" "Create a space in a source
 
 Create a space in a source: SOURCE/PATH anywhere, or a PATH below
 where you are. With ANFS_SCOPE=directory a bare NAME is a child of the
@@ -183,23 +184,26 @@ defaults, from the machine's, the organisation's and the ancestors'
 sections: maps (by block). wsm writes the blocks in their order, each under
 its package's one-line comment, checks the result against the schemas and
 writes the file once, silent but for what comes next (-v says which
-package wrote what). wsm sections shows what would be asked; --answers
+package wrote what). wsm section list shows what would be asked; --answers
 gives the answers, by block" --arg "space" --writes-source --asks \
   --opt "--answers JSON: The answers, a JSON object by block: {\"dsm\": {\"store\": \"own\"}}" \
-  --example "wsm new -i acme/marketing" --example "wsm sections acme/marketing --json"
-cli_cmd sections "What wsm new would ask for a space: each package's block
+  --example "wsm create -i acme/marketing" --example "wsm section list acme/marketing --json"
+cli_group section "What wsm create asks for a space: each package's block" --default list
+cli_cmd "section list" "What wsm create would ask for a space: each package's block
 
 Each package's block of a new space's space.yml: KEY (the block: the
 package's name) TOOL FROM DEFAULT QUESTIONS, how many it asks (--json:
 them, for a form) and the default in force, with the layer it comes from
 (machine.yml, the organisation, an ancestor's sections:) or the tool's
 own. A package with no command (its schema alone) is not listed. Nothing
-is written" --arg "space" --grant read \
+is written" --arg "space" \
   --table "KEY:key TOOL:tool FROM:from DEFAULT:default QUESTIONS:questions# :package :space :section{}"
-cli_cmd add "Move files from the spaces tree into the source and link them back" --arg "file..." --writes-source
-cli_cmd cd "Change to an installed space (requires the wsm shell function)" \
+cli_group file "A space's files: in its source, linked into the spaces tree"
+cli_cmd "file adopt" "Move files from the spaces tree into the source and link them back" --arg "file..." --writes-source \
+  --opt "-n --dry-run: Say each file it would move into the source; change nothing" --changes
+cli_cmd "space cd" "Change to an installed space (requires the wsm shell function)" \
   --opt "-s --source: Its directory in the source" --arg "[query]"
-cli_cmd run "Complete a space, as its on_enter says, then run CMD in it
+cli_cmd "space exec" "Complete a space, as its on_enter says, then run CMD in it
 
 What entering a space does (wsm cd runs it, as an agent session's start
 does): what wsm ls calls incomplete or stale is completed by wsm install's
@@ -209,17 +213,18 @@ nothing. Then CMD, when given, runs in the space's directory with ANFS_SPACE
 set to its id; the exit status is CMD's, and what the completion said goes
 to stderr. No SPACE: the installed space containing . (wsm help entering)" \
   --passthrough --opt "-n --dry-run: Say what the completion would do (no CMD)" --arg "[space]" --arg "[cmd...]: The command, after --" \
-  --example "wsm run -n" --example "wsm run acme -- git status"
-cli_cmd path "Print that path; no QUERY means the installed space containing ." \
-  --opt "-s --source: Its directory in the source" --arg "[query]" --grant read --result text
-cli_cmd implode "Unlink every installed space and delete wsm's state" --opt "-y --yes: Do not ask before imploding" --changes
+  --example "wsm exec -n" --example "wsm exec acme -- git status"
+cli_cmd "space path" "Print that path; no QUERY means the installed space containing ." \
+  --opt "-s --source: Its directory in the source" --arg "[query]" --result text
+cli_cmd implode "Unlink every installed space and delete wsm's state" --opt "-y --yes: Do not ask before imploding" \
+  --opt "-n --dry-run: Print what it removes; change nothing" --changes
 cli_group repo "The repositories the spaces' space.yml files declare"
 cli_cmd "repo list" "Each repository under SPEC, and its git state
 
-Its URL is --json only (or --columns=repository,url)." --alias ls --arg "[spec]" --example "wsm repo ls lgat/" \
+Its URL is --json only (or --columns=repository,url)." --arg "[spec]" --example "wsm repo ls lgat/" \
   --opt "$WSM_ALL_OPT" \
   --example "wsm repo ls --status=dirty,unpushed" \
-  --table "REPOSITORY:repository STATUS:status :url :ahead :space :path :dir :name :source :source_dir" --grant read
+  --table "REPOSITORY:repository STATUS:status :url :ahead :space :path :dir :name :source :source_dir"
 cli_cmd "repo install" "Clone the repositories installed spaces declare
 
 Clone what the installed spaces under SPEC declare and is missing, or
@@ -238,7 +243,7 @@ still pushes its commits. Name repositories (as repo list does), or specs
 (an id: that space's; a prefix like cnfs/: every space under it), or --all." \
   --opt "--all: Every repository ahead of its upstream" \
   --opt "-n --dry-run: Say what would be pushed: the branch, its upstream, the commits" \
-  --arg "[spec-or-repository...]" \
+  --arg "[spec-or-repository...]" --changes \
   --table "REPOSITORY:repository STATUS:status BRANCH:branch UPSTREAM:upstream :commits :error"
 cli_cmd "repo move" "Move a repository to another space, its clone with it
 
@@ -254,10 +259,10 @@ commits the two space.yml in their sources" \
   --opt "-n --dry-run: Say every step, change nothing" \
   --opt "-v --verbose: Say each step as it is done" \
   --opt "-i --interactive: Ask before moving (as mv -i)" \
-  --arg "repository" --arg "space" --writes-source \
+  --arg "repository" --arg "space" --writes-source --changes \
   --example "wsm repo move anfs/website anfs/marketing  # silent when done, as mv" \
   --example "wsm repo move website marketing -n  # the plan, from wsm cd anfs"
-cli_cmd "repo id" "A repository's id: .anfs/id on its default branch
+cli_cmd "repo show" "A repository's id: .anfs/id on its default branch
 
 Each repository under SPEC, or the one REPOSITORY (as repo list names it),
 and its id: the file .anfs/id on its default branch, one line of 10 of
@@ -265,8 +270,8 @@ a-z0-9, never changed (a docs store's index is named by it). STATUS ok, no
 id, uncommitted (in the working tree, not on the default branch yet),
 invalid id, duplicate id, not cloned" \
   --opt "--new: Write an id into each clone named that has none (never changes one), to commit there" \
-  --arg "[spec-or-repository]" --example "wsm repo id anfs/docs" --example "wsm repo id --new rws/docs" \
-  --table "REPOSITORY:repository STATUS:status ID:id :dir" --grant read --grant-write-if new
+  --arg "[spec-or-repository]" --example "wsm repo show anfs/docs" --example "wsm repo show --new rws/docs" \
+  --table "REPOSITORY:repository STATUS:status ID:id :dir" --grant-write-if new
 cli_group skill "The agent skills the spaces declare
 
 The agent skills the spaces' space.yml files declare, installed into each space"
@@ -274,40 +279,40 @@ cli_cmd "skill list" "Each skill an installed space has, and its state there
 
 Each skill a space has, its own and those of the spaces above it while it
 inherits them (psm.inherit: true unless a space says false), and its
-state there; --json from names the space that states it" --alias ls --arg "[spec]" \
+state there; --json from names the space that states it" --arg "[spec]" \
   --opt "$WSM_ALL_OPT" \
-  --table "SKILL:skill STATUS:status REPO:repo :space :name :from" --grant read
+  --table "SKILL:skill STATUS:status REPO:repo :space :name :from"
 cli_cmd "skill show" "One skill a space declares: its state, where it is, its SKILL.md
 
 One skill a space declares (<space id>/<name>, as skill ls names it): its
 state there, how it is installed (link: a source's skill; npx: the skills
 CLI's copy), its directory, each place in the space it is linked or copied
 to with that one's state, and its SKILL.md as written" --arg "skill" \
-  --detail "skill:Name status how space repo name:- path:Directory links[path,state]:Linked_in skill_md:SKILL.md" --grant read
+  --detail "skill:Name status how space repo name:- path:Directory links[path,state]:Linked_in skill_md:SKILL.md"
 cli_cmd "skill install" "Install the skills of the installed spaces
 
 Install the skills of the installed spaces under SPEC into their
 directories, for every detected agent (wsm install does this too)" \
   --opt "-n --dry-run: Say what would be done" --arg "[spec]" --changes
 cli_group mcp "The spaces' MCP servers (agm.mcp: agm mcp list), handed to their harnesses"
-cli_cmd "mcp sync" "Hand the spaces' MCP servers to every harness's adapter
+cli_cmd "mcp apply" "Hand the spaces' MCP servers to every harness's adapter
 
 Hand each installed space's MCP servers (agm.mcp, as agm mcp list gives
 them) to every harness adapter (~/.local/lib/wsm.d/<package>/mcp), which
 writes them where its harness reads a project's (wsm install does this too)" \
-  --opt "-n --dry-run: Say what would be done" --arg "[spec]" --example "wsm mcp sync" --changes
+  --opt "-n --dry-run: Say what would be done" --arg "[spec]" --example "wsm mcp apply" --changes
 cli_cmd "skill remove" "Remove a space's declared skills
 
 Remove a space's declared skills from it (a SPEC), or one of them
 (<space id>/<name>); skills it does not declare stay" \
-  --alias rm --opt "-y --yes: Do not ask before removing" --arg "spec..." --changes
-cli_cmd id "Print a space's id
+  --opt "-y --yes: Do not ask before removing" --opt "-n --dry-run: Say what it would remove; change nothing" \
+  --arg "spec..." --changes
+cli_group id "A space's id: id: in its space.yml, never changed (the event log is filed by it; wsm show says it)"
+cli_cmd "id create" "Write an id into each space that has none
 
-Print a space's id (id: in its space.yml, never changed; the event log is
-filed by it). No SPEC: the space around .; a prefix: SPACE STATUS ID rows
-(STATUS ok, no id, invalid id, duplicate id; with --new kept, new, not written)" \
-  --opt "--new: Write an id into each space SPEC names that has none (never changes one); an installed one's coordinator policy is recorded too" \
-  --arg "[spec]" --table "SPACE:space STATUS:status ID:id" --writes-source --grant read --grant-write-if new
+Write an id into each space SPEC names that has none (never changes one):
+STATUS kept, new, not written; an installed one's coordinator policy is
+recorded too" --arg "spec" --table "SPACE:space STATUS:status ID:id" --writes-source
 cli_cmd migrate "Rewrite space.yml from the old shape to the new
 
 Rewrite each space.yml SPEC names (none: the space at ., a prefix: every
@@ -324,7 +329,7 @@ coordinator becomes agm.coordinator), mcp: agm.mcp, anfs: wsm.anfs, approvals:,
 access:, rules:, post_merge: and dispatcher: anfsd's, reports: rsm's,
 context: cxm's, people: hrm's. Each comment moves with its key (a
 commented-out key with it too), as written: nothing is reflowed. A file of
-two YAML documents becomes one; a space with no id gets one (as wsm id --new
+two YAML documents becomes one; a space with no id gets one (as wsm id create
 writes it). Before that, the older shape: a repository's role: docs or
 register becomes stores by its name (role: reference is dropped and said);
 policy: becomes notices: and approvals: (its guard dropped and said);
@@ -351,7 +356,7 @@ migrate moves it), and a policy (lib/anfs/policies: the guard's level,
 anfsd.approvals) a subspace tightens only: a looser value than a space above
 states is a warning (not applied: the stricter stands, wsm policy ls), an
 error where its reader takes each space's own yet. Exit 1 on an error" --arg "[spec]" --example "wsm validate lgat/" \
-  --table "SPACE:space LEVEL:level FIELD:field MESSAGE:message :description" --grant read
+  --table "SPACE:space LEVEL:level FIELD:field MESSAGE:message :description"
 anfs_event_cli "the space around . (no SPEC), or the spaces SPEC names: an id
 is that space, x/ the subtree"
 cli_group policy "The policies of the spaces: inherited, tightened only
@@ -366,9 +371,9 @@ merged down the spaces from the root space: FIELD its path in space.yml, VALUE
 the one in force (none: no space states it, its reader's default), FROM the
 space that states it, DECLARED the space's own (one that differs from VALUE is
 looser, not applied: the stricter stands), BY the tool that reads it (agm: the guard's level, with its machine's defaults and
-overrides on top, agm guard show; anfsd: anfsd.approvals, from here)" --alias ls --arg "[spec]" \
+overrides on top, agm guard show; anfsd: anfsd.approvals, from here)" --arg "[spec]" \
   --example "wsm policy ls anfs/" --example "wsm policy ls anfs/marketing --json" \
-  --table "SPACE:space FIELD:field VALUE:value FROM:from DECLARED:declared BY:by :id" --grant read
+  --table "SPACE:space FIELD:field VALUE:value FROM:from DECLARED:declared BY:by :id"
 anfs_move_cli space spec
 anfs_config_declare
 cli_standard
@@ -389,7 +394,7 @@ cli_topic install "What install links and clones; what remove takes"
 cli_topic repositories "A space's clones: never pulled, ssh, push, move"
 cli_topic move "Moving a space to another source"
 cli_topic query "What cd and path take: an id, its end, a source"
-cli_topic entering "Entering a space: wsm run; on_enter auto, ask or off, a setting"
+cli_topic entering "Entering a space: wsm exec; on_enter auto, ask or off, a setting"
 
 topic_spaces() {
   cat <<'TOPIC'
@@ -410,7 +415,7 @@ under no space is not linked.
                              # space gets a link here to it (path: the
                              # id's last segment when left out); url: to
                              # clone one no list has (anfs source create)
-  sections: {...}            # the defaults wsm new gives the spaces made
+  sections: {...}            # the defaults wsm create gives the spaces made
                              # below it, by block (psm: {skills: [...]})
 
   # wsm: the space's settings: what entering it does, whether anfs
@@ -470,8 +475,8 @@ its NEXT is the command that fixes it, the reason in parentheses:
                  repository not cloned or a source's link not made (N repos
                  missing), a skill's link, a leftover (a link whose file left
                  the source), a path in the way (a file of yours where a link
-                 goes: wsm add FILE keeps it, wsm install -f moves it aside),
-                 or no id (wsm id --new SPACE). wsm install puts the rest right.
+                 goes: wsm file adopt FILE keeps it, wsm install -f moves it aside),
+                 or no id (wsm id create SPACE). wsm install puts the rest right.
   stale          installed from an older space.yml: what install records
                  beside the space, not in it (the coordinator's policy and
                  wsm.anfs, for the agent's adapter), is not what space.yml says
@@ -552,7 +557,7 @@ TOPIC
 
 topic_entering() {
   cat <<'TOPIC'
-Entering a space completes it: wsm run [SPACE] [-- CMD...], which wsm cd
+Entering a space completes it: wsm exec [SPACE] [-- CMD...], which wsm cd
 runs once it is there, and an agent session's start (agm's start hook, its
 harness's adapter) in the space's directory. With CMD it then runs CMD in
 the space's directory (ANFS_SPACE its id: the events CMD logs are the
@@ -872,7 +877,7 @@ _files_load() {
   fi
 }
 
-# Forget what was loaded (wsm new, after it creates a space)
+# Forget what was loaded (wsm create, after it creates a space)
 _spaces_reset() {
   SPACES_LOADED=false FILES_LOADED=false SPACE_IDS=() SPACES_ALL=() 
   SPACE_SRC=() SPACE_PATH=() SPACE_DIR=() SPACE_FILES=() SRC_SD=() SRC_DIRS=() SRC_DIRSET=() SRC_OWNER=()
@@ -2475,7 +2480,7 @@ _mcp_sync() {
   local id="$1" home="$2" json="$3" a out p sid rc=0
   local -a wrote=()
   if ! anfs_space_id_read "${SPACE_DIR[$id]:-}/space.yml"; then
-    [[ "$json" == '[]' ]] || warn "$id: agm.mcp: the space has no id (wsm id --new): no MCP servers"
+    [[ "$json" == '[]' ]] || warn "$id: agm.mcp: the space has no id (wsm id create): no MCP servers"
     return 0
   fi
   sid="$REPLY"
@@ -2517,7 +2522,7 @@ _space_mcp() {
 # (~/.local/lib/wsm.d/claude/hook, with the hooks it writes into ~/.claude/settings.json). wsm
 # records the policy the adapter reads, per space, at run time.
 #
-# wsm install (and wsm id --new, for an installed space it gives an id) records the space's
+# wsm install (and wsm id create, for an installed space it gives an id) records the space's
 # coordinator: in $ANFS_STATE_HOME/leases/<space id>/coordinator.policy, beside its lease
 # (one line: "<harness> hooks", "<harness> task" or "none": the harness, by the cascade, and how it
 # is armed), and the adapter reads that line (no yq): the harness's own adapter coordinates when
@@ -2674,7 +2679,7 @@ _anfs_parse() {
 # _coord_load) into REPLY; 1 when the space has no id
 _coord_policy() {
   CL_POLICY_FILE="" CL_ANFS_FILE=""
-  # its space.yml read now, not _ids_load's: wsm new installs a space made after that
+  # its space.yml read now, not _ids_load's: wsm create installs a space made after that
   anfs_space_id_read "${SPACE_DIR[$1]:-}/space.yml" || return 1
   CL_POLICY_FILE="$ANFS_LEASES_HOME/$REPLY/coordinator.policy" CL_ANFS_FILE="$ANFS_LEASES_HOME/$REPLY/anfs.policy"
   _coord_parse "${CO_JSON[$1]:-}"
@@ -3238,7 +3243,7 @@ cmd_path() {
 
 # --- Space ids (lib/anfs/events.sh) --------------------------------------------------------------
 #
-# A space's id is `id:` in its space.yml: written once (wsm new, wsm id --new), never changed, moved
+# A space's id is `id:` in its space.yml: written once (wsm create, wsm id create), never changed, moved
 # with the file. _ids_load reads every space's: SID[id] (valid ones), SID_RC[id] (0 valid, 1 none,
 # 2 malformed), SID_BAD[id] (a malformed value), SID_OWNERS[sid] (the spaces holding it, one per line)
 
@@ -3283,38 +3288,13 @@ _id_unique() {
   done
 }
 
-# `wsm id [SPEC] [--new]`
-cmd_id() {
-  local spec="${1:-}" new=${CLI_OPT[new]:-false} id rows="" status src
+# `wsm id create SPEC`
+cmd_id_create() {
+  local spec="$1" id rows="" status
   local -A touched=()
-  if [[ -z "$spec" ]]; then
-    ! $new || cli_usage_err "--new needs a SPEC: wsm id --new <space>"
-    anfs_event_space_at "$PWD" || fail "$EX_NOTFOUND" "not inside a space: wsm id <spec>"
-    case "$ANFS_EV_SIDRC" in
-      0) printf '%s\n' "$ANFS_EV_SID"; return 0 ;;
-      2) fail 1 "${ANFS_EV_SPATH:-this space} has an invalid id: '$REPLY' (10 of a-z0-9)" ;;
-      *) anfs_fail_next 1 "wsm id --new ${ANFS_EV_SPATH:-<space>}" "${ANFS_EV_SPATH:-this space} has no id" ;;
-    esac
-  fi
   _spec_ok "$spec"
   _ids_load
   _specs_expand "$spec"
-  if ! $new; then
-    if [[ "$spec" != */ ]]; then
-      id="${EXPANDED[0]}"
-      case "${SID_RC[$id]}" in
-        0) printf '%s\n' "${SID[$id]}"; return 0 ;;
-        2) fail 1 "$id has an invalid id: '${SID_BAD[$id]}' (10 of a-z0-9)" ;;
-        *) anfs_fail_next 1 "wsm id --new $id" "$id has no id" ;;
-      esac
-    fi
-    for id in "${EXPANDED[@]}"; do
-      _id_note "$id"
-      rows+=$(anfs_row "$id" "${REPLY:-ok}" "${SID[$id]:-${SID_BAD[$id]:-}}")$'\n'
-    done
-    printf '%s' "$rows" | anfs_table
-    return 0
-  fi
   local failed=false out notes="" line
   local -a made=()
   for id in "${EXPANDED[@]}"; do
@@ -3325,7 +3305,7 @@ cmd_id() {
         _id_unique
         if anfs_space_id_write "${SPACE_DIR[$id]}/space.yml" "$REPLY"; then
           anfs_wrote "${SPACE_DIR[$id]}/space.yml"
-          anfs_commit_message "wsm id --new${spec:+ $spec}"
+          anfs_commit_message "wsm id create $spec"
           SID[$id]="$REPLY" SID_RC[$id]=0 SID_OWNERS[$REPLY]="$id"$'\n' status=new
           touched[${SPACE_SRC[$id]}]=1
           made+=("$id")
@@ -3981,7 +3961,7 @@ _mg_blocks() {
   if ! yq -e 'has("id")' "$out" >/dev/null 2>&1; then
     _id_unique
     nid="$REPLY"
-    _mg_put id "" "id: $REPLY                 # this space's id: never change it (wsm id; the event log is filed by it)"$'\n' false 0 top
+    _mg_put id "" "id: $REPLY                 # this space's id: never change it (wsm show says it; the event log is filed by it)"$'\n' false 0 top
     MG_DID+="id: $REPLY (it had none)"$'\n'
   fi
   # written: the top (id, repositories, sections), the blocks in their order, the rest, the foot
@@ -4374,8 +4354,8 @@ _setting_get() {
 
 # --- Entering a space: on_enter (anfs-7lsa5) -------------------------------------------------
 #
-# `wsm run [SPACE] [-- CMD...]` completes a space as its wsm.on_enter says (wsm help entering), then
-# runs CMD in it (cmd_run, below): run by the shell's wsm cd once there, and by agm's start hook (each harness's adapter,
+# `wsm exec [SPACE] [-- CMD...]` completes a space as its wsm.on_enter says (wsm help entering), then
+# runs CMD in it (cmd_exec, below): run by the shell's wsm cd once there, and by agm's start hook (each harness's adapter,
 # ~/.local/lib/agm.d/<harness>/hook) in the session's directory, with no terminal. What it
 # completes is what wsm ls's STATE calls incomplete or stale (_ls_state, its counts), by install's
 # own steps for that one space: the links (its files and leftovers, _install_space; a source's
@@ -4550,38 +4530,38 @@ _enter_out() {
   return 0
 }
 
-# `wsm run [SPACE] [-- CMD...]`: the completion (_space_complete), then CMD in the space's
+# `wsm exec [SPACE] [-- CMD...]`: the completion (_space_complete), then CMD in the space's
 # directory with ANFS_SPACE its id (events CMD logs go to the space: lib/anfs/events.sh), exec'd,
 # so the exit status is CMD's. With CMD the completion's text goes to stderr (CMD's stdout is its
 # own) and a completion that failed still runs CMD (it said why); -n and --json are the
 # completion's alone. No CMD: the completion, its status.
-cmd_run() {
+cmd_exec() {
   local q="" id dd=false
   local -a cmd=()
   while (( $# )); do
     case "$1" in
       --) shift; dd=true cmd=("$@"); break ;;
       -?*) cli_usage_err "unknown option '$1'" ;;
-      *) [[ -z "$q" ]] || cli_usage_err "one SPACE, then -- CMD...: wsm run [SPACE] [-- CMD...]"; q="$1"; shift ;;
+      *) [[ -z "$q" ]] || cli_usage_err "one SPACE, then -- CMD...: wsm exec [SPACE] [-- CMD...]"; q="$1"; shift ;;
     esac
   done
   if ! $dd; then
     _space_complete "$q"
     return
   fi
-  (( ${#cmd[@]} )) || cli_usage_err "-- needs a command: wsm run [SPACE] -- CMD..."
+  (( ${#cmd[@]} )) || cli_usage_err "-- needs a command: wsm exec [SPACE] -- CMD..."
   ! ${CLI_OPT[dry-run]:-false} || cli_usage_err "-n says what the completion would do: it takes no command"
   ! anfs_json_on || cli_usage_err "--json is the completion's: it takes no command"
   _space_complete "$q" >&2 || true
   id="$EO_ID"
-  [[ -n "$id" ]] || fail "$EX_NOTFOUND" "not inside an installed space: wsm run SPACE -- ${cmd[0]} (wsm ls)"
+  [[ -n "$id" ]] || fail "$EX_NOTFOUND" "not inside an installed space: wsm exec SPACE -- ${cmd[0]} (wsm ls)"
   _home_of "$id"
   cd -- "$REPLY" 2>/dev/null || fail "$EX_NOTFOUND" "$id: its directory $(anfs_display "$REPLY") is not there (wsm install $id)"
   export ANFS_SPACE="$id"
   exec "${cmd[@]}"
 }
 
-# The completion: what wsm run does before CMD, and alone (EO_*, _enter_out)
+# The completion: what wsm exec does before CMD, and alone (EO_*, _enter_out)
 _space_complete() {
   local q="${1:-}" id home lock d rc=0 go=false sid
   EO_ID="" EO_MODE="" EO_FROM="" EO_ST="" EO_DRY=${CLI_OPT[dry-run]:-false} EO_LINK=() EO_REST=() EO_DID=() EO_LEFT=() EO_BAD=() EO_NEVER=()
@@ -4712,7 +4692,7 @@ cmd_validate() {
   _schema_check "${EXPANDED[@]}"
   _pol_load "${EXPANDED[@]}"
   for id in "${EXPANDED[@]}"; do
-    # the space's id, as wsm id says it
+    # the space's id, as wsm show says it
     [[ "${SID_RC[$id]:-1}" != 2 ]] ||
       _val_add "$id" error id "$id has an invalid id: '${SID_BAD[$id]}' (10 of a-z0-9)" "${SCH_DESC[id]:-}"
     # a name the ui's URLs keep for a space's resources (anfs-r569a)
@@ -4776,7 +4756,7 @@ _event_sids() {
   _specs_expand "$@"
   for id in "${EXPANDED[@]}"; do
     if [[ -n "${SID[$id]:-}" ]]; then printf '%s\n' "${SID[$id]}"; any=true
-    else warn "$id has no id, so no events (wsm id --new $id)"
+    else warn "$id has no id, so no events (wsm id create $id)"
     fi
   done
   $any || fail 1 "no space with an id in: $*"
@@ -4791,7 +4771,7 @@ cmd_event_list() {
   ANFS_EVENT_DIRS=() ANFS_EVENT_EVERY=false
   if [[ $# -eq 0 ]]; then
     anfs_event_space_at "$PWD" || fail "$EX_NOTFOUND" "not inside a space: wsm event ls <spec>"
-    [[ -n "$ANFS_EV_SID" ]] || anfs_fail_next 1 "wsm id --new ${ANFS_EV_SPATH:-<space>}" "${ANFS_EV_SPATH:-this space} has no id, so no events"
+    [[ -n "$ANFS_EV_SID" ]] || anfs_fail_next 1 "wsm id create ${ANFS_EV_SPATH:-<space>}" "${ANFS_EV_SPATH:-this space} has no id, so no events"
     ANFS_EVENT_DIRS=("$ANFS_EVENT_HOME/$ANFS_EV_SID")
   else
     local out
@@ -4820,7 +4800,7 @@ _lease_ago() {
 #   not installed  wsm install puts it in place
 #   incomplete     installed, and something space.yml declares is missing or wrong on disk: a
 #                  file or links: link, a clone, a source's link, a skill's link, a path in the
-#                  way, a leftover, its id: wsm install (-f for what is in the way), wsm id --new
+#                  way, a leftover, its id: wsm install (-f for what is in the way), wsm id create
 #   stale          installed from an older space.yml: what install writes elsewhere (the
 #                  coordinator's policy, anfs:) differs, and only a re-install applies it
 #   ok             none of these
@@ -4948,8 +4928,8 @@ _ls_state() {
       LS_NEXT="$fix" LS_WHY="$why" LS_NEXT_SAID="$fix ($why)"
     fi
     if [[ -n "$idwhy" ]]; then
-      LS_NEXT+="${LS_NEXT:+; }wsm id --new $id" LS_WHY+="${LS_WHY:+; }$idwhy"
-      LS_NEXT_SAID+="${LS_NEXT_SAID:+; }wsm id --new $id ($idwhy)"
+      LS_NEXT+="${LS_NEXT:+; }wsm id create $id" LS_WHY+="${LS_WHY:+; }$idwhy"
+      LS_NEXT_SAID+="${LS_NEXT_SAID:+; }wsm id create $id ($idwhy)"
     fi
     return 0
   fi
@@ -5470,13 +5450,13 @@ cmd_repo_list() {
 }
 
 
-# `wsm repo id [SPEC|REPOSITORY] [--new]`: each repository's id (lib/anfs/repo.sh's anfs_repo_id: the
+# `wsm repo show [SPEC|REPOSITORY] [--new]`: each repository's id (lib/anfs/repo.sh's anfs_repo_id: the
 # one place a repository's id is read), or one written where a clone has none
-cmd_repo_id() {
+cmd_repo_show() {
   local arg="${1:-}" new=${CLI_OPT[new]:-false} id url path ref rsrc rid d status rc rows="" failed=false
   local -a rids=() dirs=()
   local -A seen=() owners=()
-  ! $new || [[ -n "$arg" ]] || cli_usage_err "--new needs a SPEC or REPOSITORY: wsm repo id --new <repository>"
+  ! $new || [[ -n "$arg" ]] || cli_usage_err "--new needs a SPEC or REPOSITORY: wsm repo show --new <repository>"
   [[ -z "$arg" ]] || _spec_ok "$arg"
   _require_yq
   _spaces_load
@@ -6173,7 +6153,7 @@ _space_name_reserved() {
 
 # --- space sections: each tool's part of a new space.yml (lib/anfs/sections.sh, anfs-01amm) -------
 #
-# wsm new asks every package that declares a block (package.yml meta: section:, keyed by its name)
+# wsm create asks every package that declares a block (package.yml meta: section:, keyed by its name)
 # and has a command for its part: the declarations come from ppm, so wsm names none of them.
 # Without -i each takes its defaults, the cascade's (sections: in machine.yml, the organisation's
 # file, then each ancestor's space.yml, by block) else its own; with -i each asks at the terminal.
@@ -6230,7 +6210,7 @@ _sections_collect() {
       usage_err "--answers is a JSON object by block ({\"dsm\": {\"store\": \"own\"}}), not: $answers"
     while IFS= read -r k; do
       [[ -z "$k" || -n "${ANFS_SECTION_TOOL[$k]:-}" ]] ||
-        usage_err "--answers: no package here gives the block $k: (wsm sections $id)"
+        usage_err "--answers: no package here gives the block $k: (wsm section list $id)"
     done < <(yq -p json -r 'keys | .[]' <<< "$answers")
   fi
   for k in ${ANFS_SECTION_KEYS[@]+"${ANFS_SECTION_KEYS[@]}"}; do
@@ -6304,11 +6284,11 @@ _sections_validate() {
   [[ -z "$errs" ]] || fail 1 "$id's space.yml, from its tools' sections, does not validate; nothing done:"$'\n'"${errs%$'\n'}"
 }
 
-# `wsm sections SPACE`: each section's questions and default, as wsm new would ask them (a read:
+# `wsm section list SPACE`: each section's questions and default, as wsm create would ask them (a read:
 # the ui's wizard's)
-cmd_sections() {
+cmd_section_list() {
   local id k def from tool out asks how
-  _new_resolve "wsm sections [ORG/]PATH" "$1"
+  _new_resolve "wsm section list [ORG/]PATH" "$1"
   id="$NEW_ID"
   _sections_prepare "$id" "$NEW_SRC" "$NEW_PATH"
   for k in ${ANFS_SECTION_KEYS[@]+"${ANFS_SECTION_KEYS[@]}"}; do
@@ -6324,7 +6304,7 @@ cmd_sections() {
   done | anfs_table
 }
 
-# Where `wsm new SPACE` makes it, into NEW_SRC, NEW_PATH, NEW_DIR, NEW_ID, NEW_SRCDIR (refused when
+# Where `wsm create SPACE` makes it, into NEW_SRC, NEW_PATH, NEW_DIR, NEW_ID, NEW_SRCDIR (refused when
 # it is a space already, or a reserved name)
 _new_resolve() {
   local u="$1" spec="$2" src="" path here srcdir dir id seg
@@ -6340,7 +6320,7 @@ _new_resolve() {
   case "$rc" in
     0) spec="$REPLY"; anfs_scope_note "new $spec (from the current directory)" ;;
     2) _is_registered "$spec" ||
-         usage_err "$u (a bare name is resolved inside an organisation's folder; here, name its organisation: wsm new <org>/$spec)" ;;
+         usage_err "$u (a bare name is resolved inside an organisation's folder; here, name its organisation: wsm create <org>/$spec)" ;;
   esac
 
   src="${spec%%/*}" path=""
@@ -6348,7 +6328,7 @@ _new_resolve() {
   if ! _is_registered "$src" && ! { [[ -n "$path" ]] && _is_registered "$src/${path%%/*}"; }; then
     here=$(_canon "$PWD") || here="$PWD"
     _context "$here" ||
-      fail "$EX_NOTFOUND" "not inside a source or the spaces tree: wsm new ORG/PATH"
+      fail "$EX_NOTFOUND" "not inside a source or the spaces tree: wsm create ORG/PATH"
     src="$CTX_SRC" path="$spec"
     ! $CTX_SPACES || [[ -z "$CTX_REL" ]] || path="$CTX_REL/$spec"
   fi
@@ -6370,11 +6350,11 @@ _new_resolve() {
   NEW_SRC="$src" NEW_PATH="$path" NEW_DIR="$dir" NEW_ID="$id" NEW_SRCDIR="$srcdir"
 }
 
-# `wsm new SPACE`: SOURCE/PATH anywhere, or a PATH below where you are (in the tree, or in a source
+# `wsm create SPACE`: SOURCE/PATH anywhere, or a PATH below where you are (in the tree, or in a source
 # checkout: below its spaces/). The space is created in the source, and installed when the space
 # around it is.
-cmd_new() {
-  local u="wsm new [ORG/]PATH" src path dir id enc srcdir body
+cmd_create() {
+  local u="wsm create [ORG/]PATH" src path dir id enc srcdir body
   _new_resolve "$u" "$1"
   src="$NEW_SRC" path="$NEW_PATH" dir="$NEW_DIR" id="$NEW_ID" srcdir="$NEW_SRCDIR"
   # each tool's section (the space-sections contract), asked or defaulted, before anything is made
@@ -6383,7 +6363,7 @@ cmd_new() {
   _id_unique
   body=$(cat <<EOF
 # $id: \`wsm install $id\` links this directory's files into ~/.local/share/anfs/spaces/$id
-id: $REPLY                 # this space's id: never change it (wsm id; the event log is filed by it)
+id: $REPLY                 # this space's id: never change it (wsm show says it; the event log is filed by it)
 repositories: []
 #  - url: git@github.com:you/thing
 #    path: repos/thing     # optional: git's name for it
@@ -6401,7 +6381,7 @@ EOF
     [[ -z "$SEC_SAID" ]] || printf '%s' "$SEC_SAID"
   fi
   anfs_wrote "$dir/space.yml"
-  anfs_commit_message "wsm new $id"
+  anfs_commit_message "wsm create $id"
 
   # The space around it, as loaded before this one existed
   enc=""
@@ -6498,16 +6478,18 @@ _add_one() {
     # A copy where the source has the file (some tools save by renaming over the link): named
     # explicitly, the copy goes back to the source, where git shows what changed
     if $explicit; then
+      if ${CLI_OPT[dry-run]:-false}; then printf 'would update %s\n' "$src/$rel"; return 0; fi
       mv -f -- "$path" "$dest"
       anfs_link_one "$dest" "$path"
       printf 'updated %s (git diff in %s)\n' "$src/$rel" "$(_display "$srcdir")"
       anfs_wrote "$dest"
       return 0
     fi
-    warn "a copy where $src has the file: wsm add $(_display "$path") puts it in the source"
+    warn "a copy where $src has the file: wsm file adopt $(_display "$path") puts it in the source"
     return 0
   fi
 
+  if ${CLI_OPT[dry-run]:-false}; then printf 'would add %s\n' "$src/$rel"; return 0; fi
   mkdir -p -- "$(dirname -- "$dest")"
   mv -- "$path" "$dest"
   anfs_link_one "$dest" "$path"
@@ -6535,7 +6517,7 @@ _written_by_skills() {
   [[ "${LOCK_NAMES[$id]}" == *$'\n'"$name"$'\n'* ]]
 }
 
-cmd_add() {
+cmd_file_adopt() {
   local arg p rc=0 f
   _require_yq
   _spaces_load
@@ -6797,8 +6779,8 @@ cmd_skill_install() {
   [[ $failed -eq 0 ]]
 }
 
-# `wsm mcp sync [SPEC]`: _space_mcp for each installed space
-cmd_mcp_sync() {
+# `wsm mcp apply [SPEC]`: _space_mcp for each installed space
+cmd_mcp_apply() {
   local dry=${CLI_OPT[dry-run]:-false} spec="${1:-}" id failed=0
   [[ -z "$spec" ]] || _spec_ok "$spec"
   _require_yq
@@ -6859,6 +6841,7 @@ cmd_skill_remove() {
     if [[ "${only[$id]}" == "*" ]]; then what+=("$id (every skill it declares)")
     else what+=("$id: $(printf '%s' "${only[$id]}" | paste -sd' ' -)"); fi
   done
+  if ${CLI_OPT[dry-run]:-false}; then printf 'skill remove would take from their spaces: %s\n' "${what[*]}"; return "$rc"; fi
   anfs_confirm "skill remove takes from their spaces: ${what[*]}" "Remove them?"
   _meta_load "${ids[@]}"
   for id in "${ids[@]}"; do
@@ -7014,6 +6997,7 @@ cmd_implode() {
     echo "  state        $(_display "$WSM_STATE_HOME") (the backups install -f made included)"
     echo "Kept: everything else in the spaces (cloned repos, your files)"
   } >&2
+  ! ${CLI_OPT[dry-run]:-false} || return 0
 
   $yes || anfs_confirm "implode unlinks every space" "Implode wsm?"
 

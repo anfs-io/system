@@ -8,7 +8,7 @@ module Anfs
   # - top (anfs-ky0g6): the top of its URLs (/admin, /help, /new), where no organisation's pages
   #   can start; `anfs organization create` refuses them. A line with no <where> is one too.
   # - resource (anfs-r569a): a space's resources (/<org>/<space path>/<resource>: a segment that
-  #   is one ends the space path), <whose> the ui's (core) or a plugin's; `wsm new` refuses a space
+  #   is one ends the space path), <whose> the ui's (core) or a plugin's; `wsm create` refuses a space
   #   named as one, and the ui answers no organisation page that is not one (Anfs::Plugins). Every
   #   kind of the kinds register is one too (Anfs::Register, read over the toolkit API: whose
   #   core's, else the kind's tool's); the file's lines are the rest (events).

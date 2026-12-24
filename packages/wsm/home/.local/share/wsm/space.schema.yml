@@ -15,14 +15,14 @@
 # space-sections contract, lib/anfs/sections.sh); wsm composes the installed packages' schemas into
 # this one at properties.<package> (`wsm validate`), so this file declares the top and wsm:
 # alone. A block whose package is not installed here is a warning, kept. x-wsm-blocks is the
-# order wsm new and wsm migrate write the blocks in, each under its package's one-line comment
+# order wsm create and wsm migrate write the blocks in, each under its package's one-line comment
 # (its schema's title); wsm validate never enforces it.
 #
 # Who checks a key, beyond its type:
 #   x-wsm-check: manifest | anfs | id   wsm's own reader checks it, with the message it always gave
 #       (wsm ls's invalid, install's errors); the schema declares it for the forms and validate
 #       says that reader's message, not a second one
-#   x-wsm-check: sections   checked when wsm new uses it: each block by its package's contributor,
+#   x-wsm-check: sections   checked when wsm create uses it: each block by its package's contributor,
 #       the space made from it against the composed schema (lib/anfs/sections.sh)
 #   deprecated: true      gone, or the old shape (a top-level key that is a block's now): an error,
 #       named with what to do instead (wsm migrate rewrites the old shape)
@@ -39,7 +39,7 @@ properties:
   id:
     title: Id
     description: >-
-      The space's id, 10 of a-z0-9, written once by wsm new or wsm id --new and never changed: the
+      The space's id, 10 of a-z0-9, written once by wsm create or wsm id create and never changed: the
       event log, leases and anfsd's records are filed by it.
     type: string
     pattern: "^[a-z0-9]{10}$"
@@ -109,7 +109,7 @@ properties:
   sections:
     title: Sections for the spaces below
     description: >-
-      The defaults wsm new gives a space made below this one, by block (the space-sections
+      The defaults wsm create gives a space made below this one, by block (the space-sections
       contract: psm, dsm, agm, ...: each package's block, as written in a space.yml), over the
       machine's and the organisation's; this space's own blocks stay its own. Each block is checked
       by its package's contributor when a space is made.
@@ -128,7 +128,7 @@ properties:
       on_enter:
         title: On entering the space
         description: >-
-          What entering the space does (wsm run, wsm cd, an agent session's start): what wsm ls calls
+          What entering the space does (wsm exec, wsm cd, an agent session's start): what wsm ls calls
           incomplete or stale is completed by wsm install's own steps. auto: all of it, said; ask:
           the links silently, a clone or the coordinator's setup asked at a terminal and named
           without one; off: nothing. Left out, the space above's, else the machine's WSM_ON_ENTER.

@@ -100,7 +100,7 @@ its `SKILL.md`.
 | `prune` | remove the skills CLI's skills nobody recorded, and links whose skill no source has |
 | `agent list`, `agent remove <id>` | the agents skills are installed for; take psm's links out of one |
 | `implode` | remove every skill, psm's config and its record |
-| `section` | psm's block of a new space's `space.yml` (wsm new asks it) |
+| `section` | psm's block of a new space's `space.yml` (wsm create asks it) |
 | `validate` | check psm's definitions, settings and what it put in place |
 
 `-n` (`--dry-run`) on `install`, `remove`, `sync`, `update`, `prune` and `agent remove` prints the

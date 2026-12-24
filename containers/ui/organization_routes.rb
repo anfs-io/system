@@ -7,7 +7,7 @@
 # space's (the organisation's: /anfs/items, /anfs/containers), /<org>/technical a sub-space's page,
 # /<org>/technical/docs its resource, /roteoh/clients/acme/items a nested one's. Resource names are
 # reserved for spaces at every level (every kind of the kinds register, and the kernel's
-# reserved-names' resource lines; wsm new refuses them). A space's resources: spaces (its
+# reserved-names' resource lines; wsm create refuses them). A space's resources: spaces (its
 # sub-spaces), events (about it), skills/<name> (one it declares), containers (the ones it
 # declares, at the root the organisation's catalog), the catalog's other kinds (the root's only:
 # the polled ones, then every resource kind of the register the ui has no page of its own for,
@@ -148,7 +148,7 @@ module OrganizationRoutes
   def space?(id)
     return true if store.rows("spaces").any? { it.space == id }
 
-    result = rpc.cached { it.wsm.show(space: id) }
+    result = rpc.cached { it.wsm.space.show(space: id) }
     result.ok? && result.rows.respond_to?(:space)
   end
 
@@ -229,7 +229,7 @@ module OrganizationRoutes
 
   # The root space's page (wsm show <org>), without its own crumbs; nil when it has none
   def root_space(org)
-    result = rpc.cached { it.wsm.show(space: org.name) }
+    result = rpc.cached { it.wsm.space.show(space: org.name) }
     return unless result.ok? && result.rows.respond_to?(:space)
 
     space_content(org.name, result, org.path, trail: [], list: org.path, extra: [space_events(org, org.name)])
@@ -277,7 +277,7 @@ module OrganizationRoutes
   # crumbs are its path: the organisation, each space above it, then it (the list it was opened
   # from after the organisation, when it was)
   def org_space_page(org, id)
-    result = rpc.cached { it.wsm.show(space: id) }
+    result = rpc.cached { it.wsm.space.show(space: id) }
     return if missing?(result)
 
     parent = id.rpartition("/").first
@@ -380,7 +380,7 @@ module OrganizationRoutes
   def space_declared(id, key)
     return [] unless (block, field = DECLARED[key])
 
-    result = rpc.cached { it.wsm.show(space: id) }
+    result = rpc.cached { it.wsm.space.show(space: id) }
     return [] unless result.ok?
 
     Views::SpacePage.declared(result.rows, block, field)

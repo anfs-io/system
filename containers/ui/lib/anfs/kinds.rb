@@ -13,7 +13,7 @@ module Anfs
     # ok, partial (Note says what is missing, wrong, in the way or left over) or not in the source;
     # not installed (null from a wsm before 3corl). An id is a path: the root space is its organisation alone.
     # Coordinator is the ui's own (Coordinators): wsm list's harness and lease, and lease.* events.
-    Kind.new(key: "spaces", label: "Spaces", tool: "wsm", args: %w[list], id: "space",
+    Kind.new(key: "spaces", label: "Spaces", tool: "wsm", args: %w[space list], id: "space",
              subjects: { "install" => :spec, "remove" => :space },
              unset: "not installed", sourced: :first,
              columns: { "Space" => "space", "Directory" => "dir", "Coordinator" => "holder", "Note" => "note" },
@@ -47,10 +47,10 @@ module Anfs
                                   "renamed): wsm install <space> removes them.",
                "coordinator outdated" => "The coordinator policy recorded at install is not what space.yml says " \
                                          "now: wsm install <space>.",
-               "no id" => "space.yml has no id: wsm id --new <space> gives it one.",
+               "no id" => "space.yml has no id: wsm id create <space> gives it one.",
                "invalid id" => "Its id is not 10 characters of a-z and 0-9: fix it in space.yml.",
                "duplicate id (also <space>)" => "Another space has the same id, usually from a copied space.yml: " \
-                                                "delete the copy's id: line, then wsm id --new <copy>.",
+                                                "delete the copy's id: line, then wsm id create <copy>.",
                "anything else" => "Why space.yml is invalid: its first error."
              } }),
     # missing: its space is installed and it is not cloned. A space not installed is the

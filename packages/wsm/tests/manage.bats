@@ -718,18 +718,18 @@ YML
 # --- new and add ---------------------------------------------------------------------------
 
 @test "new ORG/PATH works anywhere, at any depth, and refuses one that exists" {
-  run wsm new acme/main/marketing/eu
+  run wsm create acme/main/marketing/eu
   [ "$status" -eq 0 ]
   [ -f "$BATS_TEST_TMPDIR/srcs/acme/spaces/main/marketing/eu/space.yml" ]
   [[ "$output" == *"next: wsm install acme/main/marketing/eu"* ]]
   [ -z "$(installed)" ]
-  run wsm new acme/main/marketing/eu
+  run wsm create acme/main/marketing/eu
   [ "$status" -eq 73 ]
-  run wsm new nope/x
+  run wsm create nope/x
   [ "$status" -eq 1 ]
-  run wsm new ./x
+  run wsm create ./x
   [ "$status" -eq 64 ]
-  run wsm new acme/x/
+  run wsm create acme/x/
   [ "$status" -eq 64 ]
 }
 
@@ -737,11 +737,11 @@ YML
   local src="$BATS_TEST_TMPDIR/srcs/acme"
   mkdir -p "$src/docs"
   cd "$src/docs"
-  run wsm new ops/db
+  run wsm create ops/db
   [ "$status" -eq 0 ]
   [ -f "$src/spaces/ops/db/space.yml" ]
   cd "$src/spaces/main/tech"
-  run wsm new web
+  run wsm create web
   [ "$status" -eq 0 ]
   [ -f "$src/spaces/main/tech/web/space.yml" ]
   # spaces/ is created in a source that has none yet
@@ -749,23 +749,23 @@ YML
   fresh=$(mksource fresh)
   rmdir "$fresh/spaces"
   cd "$fresh"
-  run wsm new first
+  run wsm create first
   [ "$status" -eq 0 ]
   [ -f "$fresh/spaces/first/space.yml" ]
   cd "$HOME"
-  run wsm new loose
+  run wsm create loose
   [ "$status" -eq 1 ]
-  [[ "$output" == *"wsm new ORG/PATH"* ]]
+  [[ "$output" == *"wsm create ORG/PATH"* ]]
 }
 
 @test "new --commit: the space.yml committed in its source, and only it (anfs-cgaui)" {
   src_git acme
   echo y > "$BATS_TEST_TMPDIR/srcs/acme/other"
-  run wsm new acme/main/ops --commit
+  run wsm create acme/main/ops --commit
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   local s="$BATS_TEST_TMPDIR/srcs/acme"
   [[ "$output" == *"committed $(git -C "$s" rev-parse --short HEAD) in "*"srcs/acme"* ]]
-  [ "$(git -C "$s" log -1 --format=%s)" = "wsm new acme/main/ops" ]
+  [ "$(git -C "$s" log -1 --format=%s)" = "wsm create acme/main/ops" ]
   [ "$(git -C "$s" show --name-only --format= HEAD)" = spaces/main/ops/space.yml ]
   [ "$(git -C "$s" status --porcelain)" = "?? other" ]
 }
@@ -775,7 +775,7 @@ YML
   src_git acme
   wsm install acme/main/tech >/dev/null
   cd "$SPACES/acme/main/tech"
-  run wsm new web
+  run wsm create web
   [ "$status" -eq 0 ]
   [ -f "$BATS_TEST_TMPDIR/srcs/acme/spaces/main/tech/web/space.yml" ]
   [ -L "$SPACES/acme/main/tech/web/space.yml" ]
@@ -785,7 +785,7 @@ YML
   [ "$(ls_field acme/main/tech status)" = ok ]
   # where no space around it is installed, it is only created
   cd "$SPACES/acme"
-  run wsm new ops
+  run wsm create ops
   [ "$status" -eq 0 ]
   [ ! -e "$SPACES/acme/ops" ]
 }
@@ -797,7 +797,7 @@ YML
   cd "$SPACES/acme/main"
   echo vault > widget.yml
   mkdir -p tech/docs && echo n > tech/docs/n.md
-  run wsm add widget.yml tech/docs
+  run wsm file adopt widget.yml tech/docs
   [ "$status" -eq 0 ]
   [[ "$output" == *"added acme/main/widget.yml"*"added acme/main/tech/docs/n.md"* ]]
   [ "$(cat "$src/main/widget.yml")" = vault ]
@@ -827,23 +827,23 @@ YML
   cd "$SPACES/acme/main/tech"
   echo x > repos/alpha/x
   echo s > .env
-  run wsm add repos/alpha/x
+  run wsm file adopt repos/alpha/x
   [ "$status" -ne 0 ] && [[ "$output" == *"inside a git repo"* ]]
-  run wsm add repos/alpha
+  run wsm file adopt repos/alpha
   [ "$status" -ne 0 ]
-  run wsm add .env
+  run wsm file adopt .env
   [ "$status" -ne 0 ] && [[ "$output" == *"ignored by acme's .gitignore"* ]]
   [ -f .env ] && [ ! -L .env ]
-  run wsm add .
+  run wsm file adopt .
   [ "$status" -eq 0 ]
   [ ! -e "$src/spaces/main/tech/.env" ]
   echo y > "$SPACES/acme/main/loose.md"
-  run wsm add "$SPACES/acme/main/loose.md"
+  run wsm file adopt "$SPACES/acme/main/loose.md"
   [ "$status" -ne 0 ] && [[ "$output" == *"not in any space of acme"* ]]
-  run wsm add "$src/spaces/main/tech/space.yml"
+  run wsm file adopt "$src/spaces/main/tech/space.yml"
   [ "$status" -ne 0 ] && [[ "$output" == *"already in the source acme"* ]]
   echo y > "$HOME/elsewhere.txt"
-  run wsm add "$HOME/elsewhere.txt"
+  run wsm file adopt "$HOME/elsewhere.txt"
   [ "$status" -ne 0 ] && [[ "$output" == *"not in the spaces tree"* ]]
 }
 
@@ -855,10 +855,10 @@ YML
   rm README.md && echo edited > README.md
   run wsm ls acme/main/tech
   [[ "$output" == *"1 in the way"* ]]
-  run wsm add .
+  run wsm file adopt .
   [ "$(cat "$src/main/tech/README.md")" = readme ]
-  [[ "$output" == *"wsm add"*"README.md puts it in the source"* ]]
-  run wsm add README.md
+  [[ "$output" == *"wsm file adopt"*"README.md puts it in the source"* ]]
+  run wsm file adopt README.md
   [ "$status" -eq 0 ]
   [[ "$output" == *"updated acme/main/tech/README.md"* ]]
   [ "$(cat "$src/main/tech/README.md")" = edited ]

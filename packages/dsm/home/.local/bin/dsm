@@ -755,7 +755,7 @@ elsewhere.
 
 The store's own settings are its .anfs/store.yml: prefix (its items' ids and
 the store's name here), docs (its documents' homes and types), planned,
-priorities, format. Its id is .anfs/id on its default branch (wsm repo id
+priorities, format. Its id is .anfs/id on its default branch (wsm repo show
 --new <repo>); its index is $XDG_CACHE_HOME/dsm/<id>.sqlite3. A store from
 before dsm (its settings in its old file, its commits' old trailer) is read
 until dsm migrate moves it onto these; dsm validate says so.

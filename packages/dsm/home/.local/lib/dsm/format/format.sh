@@ -1049,7 +1049,7 @@ _fmt_lint_project() {
     esac
   done
   [[ -n "${P_STORE[$pidx]}" ]] ||
-    _lint .anfs/id 0 project warning "the store has no id: wsm repo id --new ${P_SID[$pidx]}, then commit .anfs/id (its index is named by it)"
+    _lint .anfs/id 0 project warning "the store has no id: wsm repo show --new ${P_SID[$pidx]}, then commit .anfs/id (its index is named by it)"
   [[ "${P_STATUS[$pidx]}" == ok ]] || _lint "$f" 0 project error "${P_STATUS[$pidx]}: the store is skipped"
   [[ -n "${P_UNRES[$pidx]}" ]] || return 0
   local sf="$f"

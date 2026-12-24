@@ -50,7 +50,7 @@ wanted elsewhere, that path is your own link (anfs-72pd1), e.g. `ln -s /big/disk
 ~/.local/share/anfs/spaces` before the first `wsm install`. No command says where they are: the
 path is the standard.
 
-The tree you work in mirrors the source. `wsm new` and `wsm add` carry what you create there back
+The tree you work in mirrors the source. `wsm create` and `wsm file adopt` carry what you create there back
 into the source, and `wsm ls` shows what differs. The source then holds everything but the clones.
 
 wsm comes with anfs (`anfs/wsm`, part of the base install), and `anfs source install <source>` runs
@@ -64,7 +64,7 @@ wsm comes with anfs (`anfs/wsm`, part of the base install), and `anfs source ins
 | `wsm show SPACE` | One space (an id, not a prefix): `wsm ls`'s state and its files and links, each skill and repository it declares with its state and its name, its policy (the coordinator, `agm.coordinator`, and `wsm.anfs` merged, each value's layer in a comment: `# space.yml`, `# WSM_ANFS (wsm.local.env)` or `# wsm's default`; `--json`: `merged`, the values and their provenance), its settings (`wsm:`, merged down the spaces, each value's layer: `--json` `settings`), the policy install recorded against it, and its `space.yml` as written (anfs-ui's space page reads `--json`) |
 | `wsm repo ls [SPEC]` | The repositories the `space.yml` files under `SPEC` declare, and their state: `REPOSITORY STATUS URL` (`--json`: `name`, how the other tools name it, and `source`, `source_dir` for a `source:` entry) |
 | `wsm migrate [-n] [SPEC]` | Rewrites each `space.yml` into the shape by package (below): the old top-level keys into their packages' blocks, each under its package's comment, the comments moving with their keys; the older shape (a repository's `role:`, `policy:`, `dispatch:`, `links:`) first; two YAML documents into one; an id for a space with none; a source's skill no source has dropped, and said. `-n` prints each file's diff. `--commit` commits them; without it nothing is committed |
-| `wsm repo id [SPEC\|REPOSITORY] [--new]` | Each clone's id, `.anfs/id` on its default branch (lib/anfs/repo.sh's `anfs_repo_id`): `REPOSITORY STATUS ID` (`ok`, `no id`, `uncommitted`, `invalid id`, `duplicate id`, `not cloned`); `--new` writes one into each clone that has none, never changes one, and says to commit it |
+| `wsm repo show [SPEC\|REPOSITORY] [--new]` | Each clone's id, `.anfs/id` on its default branch (lib/anfs/repo.sh's `anfs_repo_id`): `REPOSITORY STATUS ID` (`ok`, `no id`, `uncommitted`, `invalid id`, `duplicate id`, `not cloned`); `--new` writes one into each clone that has none, never changes one, and says to commit it |
 | `wsm repo install [SPEC\|REPOSITORY] [-n]` | Clones what the installed spaces under `SPEC` declare and is missing, or one repository, and links their `source:` entries; pulls nothing (the clone half of `install`) |
 | `wsm repo ssh [SPEC]` | Switches the clones under `SPEC` whose origin is a GitHub https URL to ssh (`<id>: origin -> git@...`), as `anfs source ssh`. `space.yml` is the source's and is not edited: an https URL in it is noted (`<id>: https in space.yml`) |
 | `wsm repo push [SPEC\|REPOSITORY...] [--all] [-n]` | Pushes the current branch of each named clone (as `repo ls` names it), of the clones under each SPEC (resolved as `repo ls` resolves it: `cnfs/partitia` that space's, `cnfs/` every space under it; ahead ones pushed, the rest `up to date`; a bare id with none of its own but children with some says `did you mean cnfs/?`), or of every one ahead of its upstream (`--all`), with plain `git push`: never forced, no `--set-upstream`; uncommitted changes stay and the commits still go. One row each, `REPOSITORY STATUS BRANCH UPSTREAM` (`pushed N`, `up to date`, `no upstream`, `detached`, `rejected`, `not cloned`); `-n` says what would be pushed. Exit 1 when one was not pushed. Neither names nor `--all` lists the ones ahead. As `anfs source push` |
@@ -73,22 +73,22 @@ wsm comes with anfs (`anfs/wsm`, part of the base install), and `anfs source ins
 | `wsm skill show SPACE/NAME` | One skill a space declares: its state, how it is installed (`link`, `npx`), its directory, each place in the space it is linked or copied to with that one's state, and its `SKILL.md` |
 | `wsm skill install [SPEC] [-n]` | Installs the declared skills of the installed spaces under `SPEC` into their directories (the skills half of `install`) |
 | `wsm skill rm [-y] SPEC...` | Asks, then removes a space's declared skills from it, or one (`<space id>/<name>`); skills it does not declare stay |
-| `wsm mcp sync [SPEC] [-n]` | Hands each installed space's MCP servers (`agm.mcp`, as `agm mcp list` gives them) to every harness's adapter (the MCP half of `install`). The list itself is agm's: `agm mcp list` (`wsm mcp list` is gone) |
+| `wsm mcp apply [SPEC] [-n]` | Hands each installed space's MCP servers (`agm.mcp`, as `agm mcp list` gives them) to every harness's adapter (the MCP half of `install`). The list itself is agm's: `agm mcp list` (`wsm mcp list` is gone) |
 | `wsm install [SPEC...] [-n] [-f] [-y]` | Links spaces into `~/.local/share/anfs/spaces/<id>`, clones their repositories, links their `source:` entries to the sources, installs their `psm.skills` and hands their MCP servers (`agm.mcp`, as `agm mcp list` gives them) to the harnesses' adapters. With no `SPEC`, the space at `.`, which must hold a `space.yml` |
 | `wsm remove [-y] SPEC...` | Asks, then unlinks installed spaces; cloned repos and your own files stay |
-| `wsm new [ORG/]PATH` | Creates a space in the source that serves the path (`lgat/marketing/x`: lgat's marketing source), with a new id; installs it when the space around it is installed. Each package that owns a block of space.yml (`meta: {section: section.schema.yml}`) and has a command gives its block: `-i` asks, else each takes its default (docs/concepts/space-sections.md); written in the blocks' order, each under its package's comment; silent but for `next:`, `-v` says which package wrote what |
-| `wsm sections [ORG/]PATH` | What `wsm new` would ask for it: each block, its tool, its default and where that comes from; `--json` the questions (the ui's wizard) |
-| `wsm id [SPEC] [--new]` | Prints a space's id (`id:` in its `space.yml`; no `SPEC`: the space around `.`; a prefix: `SPACE STATUS ID` rows, STATUS `ok`, `no id`, `invalid id` or `duplicate id`). `--new` writes one into each space `SPEC` names that has none, and never changes one. `wsm ls` notes `no id` (of an installed space) and `duplicate id` |
+| `wsm create [ORG/]PATH` | Creates a space in the source that serves the path (`lgat/marketing/x`: lgat's marketing source), with a new id; installs it when the space around it is installed. Each package that owns a block of space.yml (`meta: {section: section.schema.yml}`) and has a command gives its block: `-i` asks, else each takes its default (docs/concepts/space-sections.md); written in the blocks' order, each under its package's comment; silent but for `next:`, `-v` says which package wrote what |
+| `wsm section list [ORG/]PATH` | What `wsm create` would ask for it: each block, its tool, its default and where that comes from; `--json` the questions (the ui's wizard) |
+| `wsm id create SPEC` | Writes an id into each space `SPEC` names that has none, and never changes one. `wsm ls` notes `no id` (of an installed space) and `duplicate id` |
 | `wsm validate [SPEC]` | Checks each `space.yml` `SPEC` names (none: the space at `.`) against its schema: `SPACE LEVEL FIELD MESSAGE`, a row per finding naming the field with the schema's description (`--json`: `description`, the whole of it), or `ok`. Errors are what wsm refuses (the manifest's, with `wsm ls`'s and install's words) or the schema does not allow; each block against its package's schema (a block whose package is not installed here: a warning); the old shape's keys are errors naming their blocks (`wsm migrate`); warnings, what is kept and read as `none` (`agm.coordinator`, `wsm.anfs`) or not read at all (a key the schema does not know). Down the tree: an `except` naming another space's repository, a policy a subspace loosens ("A space governs its own repositories" below). Exit 1 on an error. "The schema" below |
 | `wsm policy ls [SPEC]` | Each space's policies (`lib/anfs/policies`: the guard's level, `anfsd.approvals`) as the spaces from the root space down merge them, tightened only: `SPACE FIELD VALUE FROM DECLARED BY` (FIELD its path in `space.yml`; VALUE the one in force, none when no space states it; FROM the space that states it; DECLARED the space's own, which when it differs from VALUE is looser and not applied; BY its reader, agm or anfsd); `--json` adds `id` (FIELD without its leading dot: `anfsd.approvals.merge`, `agm.hooks.before-edit.guard.level`). anfsd reads `anfsd.approvals` from it (anfs-30w1u) |
 | `wsm event ls [SPEC...] [-f [--once]] [--type G] [--subject S] [--since D] [--by A] [--limit N] [--after CURSOR]` | The event log of the space around `.`, or of the spaces `SPEC` names: `EVENT SUBJECT SPACE BY`, oldest first; `--json` the CloudEvent lines. `-f --once` waits for a match (lib/anfs/events.sh; AGENTS.md "Events") |
 | `wsm event ls ... --cursor FILE` | Reads from the log positions FILE holds and saves the ones reached: resumes exactly, whatever the ids (a page, `--limit` and `--after`, is by id, and a line can arrive late with an older id) |
 | `wsm lease`, `wsm wait` | Retired (anfs-5biq8): the coordinator's lease is agm's, `agm session claim\|release\|show [space]`, and its wait `agm __listen` (lib/anfs/lease.sh; AGENTS.md "Leases") |
-| The coordinator (06b, 06b2) | Every installed space has a coordinator unless its `space.yml` says `agm: {coordinator: {harness: none}}`: a session of a coding agent that holds the space's lease (keyed by the space) and waits for its events (`agm __listen --hook`; `agm help coordinator`). `wsm install` (and `wsm id --new`) records that policy beside the lease for the agent's adapter, and `wsm ls` notes `coordinator outdated` when space.yml has changed since (`wsm show` has both: Policy, the policy now with each value's layer, and Recorded at install, what was recorded against it; `wsm install <space>` records it again). A space's `wsm.anfs: enabled|none` (absent: the machine's `WSM_ANFS`, wsm's setting: `wsm config set WSM_ANFS=none`, default `enabled`) says whether anfs acts for agent sessions there at all; `none`: no coordinator, no messages line, no status line. wsm records it beside the policy (`anfs.policy`), and a value that is neither is warned about and taken as `none`. The adapter is the harness's package, extending wsm in `~/.local/lib/wsm.d/<package>/`: Claude Code's is anfs/claude's (`~/.local/lib/wsm.d/claude/hook`, with the hooks and status line it puts into `~/.claude/settings.json`; its README) |
-| `wsm add FILE...` | Moves files (or every file under a directory) into the source, then links them back |
+| The coordinator (06b, 06b2) | Every installed space has a coordinator unless its `space.yml` says `agm: {coordinator: {harness: none}}`: a session of a coding agent that holds the space's lease (keyed by the space) and waits for its events (`agm __listen --hook`; `agm help coordinator`). `wsm install` (and `wsm id create`) records that policy beside the lease for the agent's adapter, and `wsm ls` notes `coordinator outdated` when space.yml has changed since (`wsm show` has both: Policy, the policy now with each value's layer, and Recorded at install, what was recorded against it; `wsm install <space>` records it again). A space's `wsm.anfs: enabled|none` (absent: the machine's `WSM_ANFS`, wsm's setting: `wsm config set WSM_ANFS=none`, default `enabled`) says whether anfs acts for agent sessions there at all; `none`: no coordinator, no messages line, no status line. wsm records it beside the policy (`anfs.policy`), and a value that is neither is warned about and taken as `none`. The adapter is the harness's package, extending wsm in `~/.local/lib/wsm.d/<package>/`: Claude Code's is anfs/claude's (`~/.local/lib/wsm.d/claude/hook`, with the hooks and status line it puts into `~/.claude/settings.json`; its README) |
+| `wsm file adopt FILE...` | Moves files (or every file under a directory) into the source, then links them back |
 | `wsm move [-n] [-f] ORG/PATH TO-SOURCE` | Moves a space (to a source id: `lgat/marketing` takes `lgat/x` to `lgat/marketing/x`) and the spaces under it to another source with its history (commits in both, nothing pushed); when installed, its directory under the root moves too (clones and your files inside untouched) and its links are made again. Ids that name it are not rewritten: the check lists them |
-| `wsm cd [-s] [QUERY]` | Jumps to an installed space; with no `QUERY`, to the deepest one you are in, then enters it (`wsm run`, below). `-s`, `--source`: to its directory in the source instead (nothing entered) |
-| `wsm run [-n] [SPACE] [-- CMD...]` | Completes the space you are in (or SPACE) as its `wsm.on_enter` says: what `wsm ls` calls `incomplete` or `stale`, done by install's own steps for that space (below, "Entering a space"); then runs `CMD` in the space's directory with `ANFS_SPACE` its id, what the completion said on stderr, and exits with `CMD`'s status (`wsm run acme -- git status`, from anywhere). No `CMD`: the completion alone. `wsm cd` runs it once there, and so does an agent session's start (agm's start hook, the harness's adapter). `-n` says what the completion would do; `--json` one object (neither takes a `CMD`) (`space`, `on_enter`, `from`, `state`, `dry_run`, and the lists `link`, `rest`, `did`, `left`, `failed`, `never`) |
+| `wsm cd [-s] [QUERY]` | Jumps to an installed space; with no `QUERY`, to the deepest one you are in, then enters it (`wsm exec`, below). `-s`, `--source`: to its directory in the source instead (nothing entered) |
+| `wsm exec [-n] [SPACE] [-- CMD...]` | Completes the space you are in (or SPACE) as its `wsm.on_enter` says: what `wsm ls` calls `incomplete` or `stale`, done by install's own steps for that space (below, "Entering a space"); then runs `CMD` in the space's directory with `ANFS_SPACE` its id, what the completion said on stderr, and exits with `CMD`'s status (`wsm exec acme -- git status`, from anywhere). No `CMD`: the completion alone. `wsm cd` runs it once there, and so does an agent session's start (agm's start hook, the harness's adapter). `-n` says what the completion would do; `--json` one object (neither takes a `CMD`) (`space`, `on_enter`, `from`, `state`, `dry_run`, and the lists `link`, `rest`, `did`, `left`, `failed`, `never`) |
 | `wsm path [-s] [QUERY]` | Prints that path (what `cd` is built on) |
 | `wsm implode [-y]` | Unlinks every installed space and deletes wsm's state; contents are kept |
 
@@ -111,15 +111,15 @@ lists the candidates and exits 2. With `-s`, a source-qualified query needs noth
 `wsm cd` needs the shell function in `~/.config/sh/20-tools/wsm.sh`: a subshell cannot change its parent's
 directory, so the binary prints the path and the shell does the `cd`.
 
-## Entering a space: wsm run, on_enter
+## Entering a space: wsm exec, on_enter
 
-Entering a space completes it (anfs-7lsa5): `wsm run [SPACE] [-- CMD...]`, which `wsm cd` runs once it is there and
+Entering a space completes it (anfs-7lsa5): `wsm exec [SPACE] [-- CMD...]`, which `wsm cd` runs once it is there and
 an agent session's start runs in the session's directory with no terminal (agm's start hook:
 anfs/claude's `~/.local/lib/agm.d/claude/hook start`, what it says first in the session's
 context). What `wsm ls` would call `incomplete` or `stale` is done then, by `wsm install`'s own
 steps for that space alone, as its setting `wsm.on_enter` says; then `CMD`, when given, runs in
 the space's directory (`ANFS_SPACE` its id, so the events it logs are the space's), its exit status
-`wsm run`'s; a completion that failed still runs it (it said why, on stderr):
+`wsm exec`'s; a completion that failed still runs it (it said why, on stderr):
 
 ```yaml
 wsm:
@@ -176,14 +176,14 @@ wherever `lgat/next` is on disk), whatever `ANFS_SCOPE` says.
 | --- | --- | --- |
 | `ok` | installed, and everything `space.yml` declares is in place | `-` |
 | `not installed` | `<root>/<id>/space.yml` is not a link to the space's `space.yml` | `wsm install <space>` |
-| `incomplete` | installed, and something `space.yml` declares is missing or wrong on disk: a file's link (`missing`, `wrong`), a repository not cloned or a source's link not made (`N repos missing`), a skill's link, a `leftover` (a link whose file left the source), a path `in the way` (a file or directory of yours where a link goes: `wsm add FILE` keeps it), no id | `wsm install <space>` (`-f` when something is in the way: it is moved to wsm's backup directory), `wsm id --new <space>` for the id (a duplicate's: delete the copy's `id:` line first) |
+| `incomplete` | installed, and something `space.yml` declares is missing or wrong on disk: a file's link (`missing`, `wrong`), a repository not cloned or a source's link not made (`N repos missing`), a skill's link, a `leftover` (a link whose file left the source), a path `in the way` (a file or directory of yours where a link goes: `wsm file adopt FILE` keeps it), no id | `wsm install <space>` (`-f` when something is in the way: it is moved to wsm's backup directory), `wsm id create <space>` for the id (a duplicate's: delete the copy's `id:` line first) |
 | `stale` | installed from an older `space.yml`: what install records beside the space, not in it (the coordinator's policy and `wsm.anfs`, for the agent's adapter), is not what `space.yml` says now, and only a re-install applies it | `wsm install <space>` (`coordinator setup changed`, `wsm.anfs changed`) |
 | `invalid` | `space.yml` does not validate: the schema (a block's too), a key of the old shape (`wsm migrate`), a refused `links:` or `files:` entry, a dropped key, an invalid id, a repository that cannot be; installed or not | `wsm validate <space>` (the first error) |
 | `not in the source` | the tree has the space's `space.yml` link, the source no longer has the space | `wsm remove <space>` |
 
 A space both incomplete and stale is `incomplete`, its NEXT naming both (`wsm install lgat/next (1
 repo missing, coordinator setup changed)`); with no id, two commands (`wsm install rws (1 repo
-missing); wsm id --new rws (no id)`). HARNESS is the kind of what holds the space's coordinator
+missing); wsm id create rws (no id)`). HARNESS is the kind of what holds the space's coordinator
 lease (`claude`, `herdr`, `firstmate`, `shell`; `-` none), LEASE that lease as `agm session show`
 judges it: `live, 2m ago` (its last renewal), `expired 3h ago` (when it lapsed), `dead` (its
 holder's process is gone), `-` (never held, or released).
@@ -230,11 +230,11 @@ organisation, not to the space. A SPEC (`wsm ls cnfs/`) or `-a`/`--all` lists as
 is scoped the same, with no line. Outside any organisation's folder (`~`), every space. A wsm run
 by another tool lists everything (core AGENTS.md, "Lists and --json").
 
-A bare name (no `/`) follows the directory the same way: `wsm new marketing` in `<spaces>/anfs`
-creates `anfs/marketing`, and in `<spaces>/anfs/technical` (a subspace) `wsm new frontend` creates
+A bare name (no `/`) follows the directory the same way: `wsm create marketing` in `<spaces>/anfs`
+creates `anfs/marketing`, and in `<spaces>/anfs/technical` (a subspace) `wsm create frontend` creates
 `anfs/technical/frontend`, a child of the space you are in; with `-v` or `-n` it says what it took
 the name as (`wsm: new anfs/marketing (from the current directory)`). Outside every organisation's
-folder a bare name is refused (`wsm new <org>/<name>`), except an organisation's own name (its root
+folder a bare name is refused (`wsm create <org>/<name>`), except an organisation's own name (its root
 space, as before). `show`, `path`, `cd`, `install` and `remove` take a bare name as the first space
 (installed, for `path`, `cd` and `remove`) of the walk up from the space you are in: a child of it,
 the space itself when the name is its last segment (`wsm show marketing` in
@@ -246,20 +246,20 @@ around you. Tab completion offers the same bare names, for every one of them (re
 
 ## Working in the tree
 
-`wsm new` takes a path from where you are:
+`wsm create` takes a path from where you are:
 
-- **`SOURCE/PATH`** works anywhere (`wsm new lgat/tech/api`).
-- **`PATH`** is below where you are: inside the tree (`wsm new web` in `<spaces>/lgat/tech` is
+- **`SOURCE/PATH`** works anywhere (`wsm create lgat/tech/api`).
+- **`PATH`** is below where you are: inside the tree (`wsm create web` in `<spaces>/lgat/tech` is
   `lgat/tech/web`), or below `spaces/` in a source checkout (anywhere else in the checkout, under
   `spaces/`, which is created if missing).
 
 The space is created in the source. If the nearest space around it is installed, it is installed
 too; a space made inside a space takes the files below it, and their links are already right.
 `--commit` commits its `space.yml` in the source (nothing else; never pushed), as it does for
-`wsm add`, `wsm id --new`, `wsm migrate` and `wsm repo move` (core's `--commit`; `ANFS_COMMIT=auto`
+`wsm file adopt`, `wsm id create`, `wsm migrate` and `wsm repo move` (core's `--commit`; `ANFS_COMMIT=auto`
 makes it the default). Without it, wsm says where to commit.
 
-`wsm add` moves each file to the same place in the source and links it back as install would; it
+`wsm file adopt` moves each file to the same place in the source and links it back as install would; it
 then belongs to its nearest space, which must be installed. A directory adds every plain file
 below it. It refuses, or skips quietly under a directory:
 
@@ -270,13 +270,13 @@ below it. It refuses, or skips quietly under a directory:
 - `.DS_Store`.
 
 Some tools save by renaming over a file, which replaces wsm's link with a plain copy (`in the
-way`). `wsm add FILE` named explicitly puts the copy in the source, where `git diff` shows what
+way`). `wsm file adopt FILE` named explicitly puts the copy in the source, where `git diff` shows what
 changed.
 
 ## space.yml
 
 ```yaml
-id: tkj76y3nfx              # wsm new wrote it: never change it (wsm id)
+id: tkj76y3nfx              # wsm create wrote it: never change it (wsm show says it)
 repositories:               # paths relative to the space's directory
   - url: git@github.com:lgat/app
     path: repos/app         # optional; left out, the name git clone would use (app)
@@ -284,7 +284,7 @@ repositories:               # paths relative to the space's directory
     name: docs              # optional; left out, the URL's last part
   - source: anfs/kernel       # an anfs source by its id: its clone stays where anfs keeps it, linked here
     path: core              # optional; left out, the id's last segment (url: clones one no list has)
-sections: {}                # the defaults wsm new gives the spaces made below, by block
+sections: {}                # the defaults wsm create gives the spaces made below, by block
 
 # wsm: the space's settings: what entering it does, whether anfs acts for its agent sessions
 wsm:
@@ -345,7 +345,7 @@ report: weekly-summary}]`); `cxm.context`; `hrm.people` (`[{role: CEO, person: j
 true}]`). Every other tool takes a block from `wsm ls --json`'s `sections`, never the file. A
 tool names a repository by its name, learnt through `wsm repo ls --json` (`name`;
 `<space>/<name>` beyond its space), never by reading `repositories:`. A repository's id is
-`.anfs/id` on its default branch (`wsm repo id --new`, then commit it). `parent` is never
+`.anfs/id` on its default branch (`wsm repo show --new`, then commit it). `parent` is never
 written: the tree says it.
 
 **The old shape is invalid**: a top-level `skills:`, `stores:`, `notices:`, `containers:`,
@@ -381,7 +381,7 @@ error, and a looser policy than a space above states as a warning: its reader ho
 policies as the spaces above it merge them: the value in force, the space that states it, the
 space's own, and the tool that reads it.
 
-**One YAML document.** A `space.yml` is one document: `wsm id --new` writes the id after a
+**One YAML document.** A `space.yml` is one document: `wsm id create` writes the id after a
 leading `---`, never before it; `wsm validate` warns about a file of two.
 
 **The schema** (`~/.local/share/wsm/space.schema.yml`, anfs-18cb) declares the top and wsm's
@@ -440,7 +440,7 @@ repository's `.git/info/exclude`; `remove` takes the links and the lines.
 **Every other `psm.skills` entry** goes through the skills CLI (`npx skills`, without `-g`, run in the space's directory),
 for the agents ppm installed (packages that declare `meta.agent`). The CLI writes
 `.agents/skills/<name>/`, an agent's own directory (`.claude/skills/<name>`) and
-`skills-lock.json`; `wsm add` steps around them. A path's skills are copied again on every
+`skills-lock.json`; `wsm file adopt` steps around them. A path's skills are copied again on every
 install (edits in the source arrive that way); a remote's when missing for an agent. No agent yet
 is `waiting` and no skills CLI a warning: neither fails an install, and a space without `psm.skills`
 never runs it. A space's skills are its own: a subspace's install never installs its parent's.
@@ -451,7 +451,7 @@ added by hand. The CLI is Homebrew's `skills`, which wsm's package declares (nev
 **`agm.mcp`** (anfs-mszto; agm's since anfs-98gdy) declares the MCP servers the space's agent
 sessions get. wsm reads it from agm (`agm mcp list <space> --json`: agm warns about an entry that
 is not one of the two shapes and leaves it out; `wsm mcp list` is gone) and knows no harness:
-install (and `wsm mcp sync`) hands the list (as JSON, with the space's id) to every installed
+install (and `wsm mcp apply`) hands the list (as JSON, with the space's id) to every installed
 harness adapter that has an `mcp` script (`~/.local/lib/wsm.d/<package>/mcp sync <space id>
 <dir>`, the list on stdin), which writes it where its harness reads a project's servers
 (anfs/claude: the space's `.mcp.json`, merged with the servers already there) and says what it

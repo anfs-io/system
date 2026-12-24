@@ -137,7 +137,7 @@ Its home is its root space, the space named as it is, and the root space's pages
 `/acme/technical`, `/acme/technical/docs`, `/acme/clients/bigco/items`; `/acme/spaces` lists them.
 A page's name ends a space's path, so no space may be named as one: the name of every kind anfs
 knows (`packages`, `containers`, `images`, `skills`, `spaces`, `items`, `docs`, `register`,
-`blueprints`, `targets` and the rest: `anfs kind list` lists them) and `events`. `wsm new`
+`blueprints`, `targets` and the rest: `anfs kind list` lists them) and `events`. `wsm create`
 and `wsm validate` say so if you try one.
 Pick one from the switcher beside the brand; the dashboard remembers it and opens there next time.
 So a few words cannot be an organisation's name, because the dashboard's own pages sit there:

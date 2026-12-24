@@ -59,14 +59,14 @@ SH
 @test "new inside an installed space emits install for the space it installs" {
   wsm install acme/main/tech >/dev/null
   rm "$CALLS"
-  run wsm new acme/main/tech/web
+  run wsm create acme/main/tech/web
   [ "$status" -eq 0 ]
   run cat "$CALLS"
   [ "$output" = "heard space.installed acme/main/tech/web" ]
 }
 
 @test "new that only creates the space in the source emits nothing" {
-  run wsm new acme/main/web
+  run wsm create acme/main/web
   [ "$status" -eq 0 ]
   [ ! -f "$CALLS" ]
 }

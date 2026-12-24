@@ -14,7 +14,7 @@ module Anfs
     SOURCE = %r{\A/anfs/spaces/([a-z0-9]{10})(/|\z)}
 
     # A space's row as wsm list gives it (the SDK's), and the holder of its coordinator role beside
-    Row = SDK::Result.define(**SDK::Tools::Wsm::ListResult.specs, COLUMN.to_sym => nil)
+    Row = SDK::Result.define(**SDK::Tools::Wsm::Space::ListResult.specs, COLUMN.to_sym => nil)
 
     def initialize(store:)
       @store = store

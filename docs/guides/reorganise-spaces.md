@@ -10,7 +10,7 @@ folder, and everything in it is exactly as you left it.
 
 ## What you need
 
-- The space it goes to. If it is new, create it first: `wsm new marketing`, run inside your
+- The space it goes to. If it is new, create it first: `wsm create marketing`, run inside your
   organisation's folder (`wsm cd <org>`), makes the space `<org>/marketing` and installs it.
   wsm is the tool that keeps your spaces: folders made from your sources, with the repositories
   each one declares cloned into them.

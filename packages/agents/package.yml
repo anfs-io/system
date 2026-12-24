@@ -26,7 +26,7 @@ meta:
       order: 10
       layers: [agents, agents-extensions]
       dashboard:
-        - {label: Spaces, read: wsm.list, where: {status: [ok, partial]}, of: true, href: /spaces}
-        - {label: Coordinators outdated, read: wsm.list, where: {coordinator: [outdated]}, tone: warn, note: "wsm install updates them", href: /spaces}
+        - {label: Spaces, read: wsm.space.list, where: {status: [ok, partial]}, of: true, href: /spaces}
+        - {label: Coordinators outdated, read: wsm.space.list, where: {coordinator: [outdated]}, tone: warn, note: "wsm install updates them", href: /spaces}
         - {label: Headless sessions, read: agm.session.list, where: {host: [headless]}, note: "agm session ls --headless"}
         - {label: Items, counts: true}

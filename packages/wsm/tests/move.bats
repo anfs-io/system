@@ -72,12 +72,12 @@ inode() { ls -id "$1" | awk '{print $1}'; }
 
 @test "a space's id travels with it: the same ids after the move" {
   local web api
-  web=$(wsm id a/tech/web) api=$(wsm id a/tech/web/api)
+  web=$(space_id a/tech/web) api=$(space_id a/tech/web/api)
   [[ "$web" =~ ^[a-z2-7]{10}$ ]]
   run wsm move a/tech/web b
   [ "$status" -eq 0 ]
-  [ "$(wsm id b/tech/web)" = "$web" ]
-  [ "$(wsm id b/tech/web/api)" = "$api" ]
+  [ "$(space_id b/tech/web)" = "$web" ]
+  [ "$(space_id b/tech/web/api)" = "$api" ]
 }
 
 @test "a clone's linked worktree elsewhere still works after the move" {

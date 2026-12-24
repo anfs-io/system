@@ -4,7 +4,7 @@
 # containers, ...) ends the space path. The names are the kinds register's (core's
 # distro/lib/anfs/kinds, then the installed packages' declarations: dsm's items, docs, register
 # here, as its cache holds them) and the kernel's reserved-names' `resource` lines (the ui's pages
-# of no kind: events); wsm new refuses one at any level of the path, wsm validate says it of a
+# of no kind: events); wsm create refuses one at any level of the path, wsm validate says it of a
 # space already there.
 # Run: bats packages/wsm/tests/reserved.bats
 
@@ -21,37 +21,37 @@ setup() {
   SD="$BATS_TEST_TMPDIR/srcs/acme/spaces"
 }
 
-@test "wsm new: a resource's name is refused, naming the clash; nothing is written" {
-  run wsm new acme/items </dev/null
+@test "wsm create: a resource's name is refused, naming the clash; nothing is written" {
+  run wsm create acme/items </dev/null
   [ "$status" -eq 64 ]
   [[ "$output" == *"'items' cannot be a space's name: /acme/.../items is dsm's items page in the anfs ui"* ]]
   [[ "$output" == *"anfs kind list"* ]]
   [ ! -e "$SD/items" ]
-  run wsm new acme/containers </dev/null
+  run wsm create acme/containers </dev/null
   [ "$status" -eq 64 ]
   [[ "$output" == *"'containers' cannot be a space's name: /acme/.../containers is pcm's containers page"* ]]
   # every kind of the register, core's (stacks) as much as a package's (machines: pmm's, anfs-k61py), and the ui's events
-  run wsm new acme/machines </dev/null
+  run wsm create acme/machines </dev/null
   [ "$status" -eq 64 ]
-  run wsm new acme/stacks </dev/null
+  run wsm create acme/stacks </dev/null
   [ "$status" -eq 64 ]
   [[ "$output" == *"/acme/.../stacks is the ui's stacks page"* ]]
-  run wsm new acme/events </dev/null
+  run wsm create acme/events </dev/null
   [ "$status" -eq 64 ]
   [[ "$output" == *"/acme/.../events is the ui's events page"* ]]
 }
 
-@test "wsm new: refused at any level of the path; a name that only contains one is not" {
+@test "wsm create: refused at any level of the path; a name that only contains one is not" {
   space_def acme clients <<<'{}'
-  run wsm new acme/clients/docs </dev/null
+  run wsm create acme/clients/docs </dev/null
   [ "$status" -eq 64 ]
   [[ "$output" == *"'docs' cannot be a space's name"* ]]
   [ ! -e "$SD/clients/docs" ]
-  run wsm new acme/clients/acme-docs </dev/null
+  run wsm create acme/clients/acme-docs </dev/null
   [ "$status" -eq 0 ]
   [ -f "$SD/clients/acme-docs/space.yml" ]
   # the top's words (admin, help) are an organisation's, not a space's: free here
-  run wsm new acme/admin </dev/null
+  run wsm create acme/admin </dev/null
   [ "$status" -eq 0 ]
 }
 

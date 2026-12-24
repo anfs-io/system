@@ -20,7 +20,7 @@ $ agm --time sync
   claude        hooks      claude settings: up to date (~/.claude/settings.json)  702 ms
   skills        synced     the user scope (psm apply)  685 ms
   space skills  synced     every installed space (wsm skill install)  2098 ms
-  MCP servers   synced     every installed space (wsm mcp sync)  941 ms
+  MCP servers   synced     every installed space (wsm mcp apply)  941 ms
 Synced every harness in 5s
 next: agm validate installed
 agm: time: sync 4689 ms
@@ -30,7 +30,7 @@ On a terminal a step's time ends its line; piped, it is a line of its own (`agm:
 synced 685 ms`). To keep it on, `anfs config set ANFS_TIME=1` (anfs.local.env); without it,
 nothing is added. The summary's "in 4s" is the same either way.
 
-A command that writes into a source (a new resource, a record, a space: `wsm new`, `wsm add`,
+A command that writes into a source (a new resource, a record, a space: `wsm create`, `wsm file adopt`,
 `wsm repo move`, `anfs tool new`, `pmm image create --source`, `hrm add`, `hrm seat`, `ppm file adopt`
 and `claim`) also takes `--commit`: once it has
 succeeded, it commits what it wrote there, and only that, with a message saying what it did

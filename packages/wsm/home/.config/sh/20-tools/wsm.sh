@@ -12,7 +12,7 @@ wsm() {
   if [ "${1:-}" = "cd" ]; then
     shift
     _anfs_cd wsm "" "$@" || return
-    case " $* " in *" -s "*|*" --source "*) ;; *) command wsm run || true ;; esac
+    case " $* " in *" -s "*|*" --source "*) ;; *) command wsm exec || true ;; esac
   else
     command wsm "$@"
   fi

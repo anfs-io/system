@@ -15,7 +15,7 @@ module Anfs
   # the last is an empty page (out_of_range?), never an error: its view says so and links the last.
   #
   #   pager = Anfs::Pager.new(path: "/items", params: request.GET) do |offset, limit|
-  #     plugin.read { it.dsm.list(repo:, state:, offset:, limit:) }   # an Anfs::SDK::Page
+  #     plugin.read { it.dsm.item.list(repo:, state:, offset:, limit:) }   # an Anfs::SDK::Page
   #   end
   #   pager = Anfs::Pager.of(rows, path: "/admin/packages", params: request.GET)
   #   pager.rows # this page's

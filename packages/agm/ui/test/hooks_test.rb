@@ -15,7 +15,7 @@ class AgmHooksSectionTest < PluginTest
       "agm.hook.list" => fixture("hook-list.json"),
       ["agm.guard.show", { "space" => "mine/marketing" }] => fixture("guard-show-mine-marketing.json"),
       # the space mine/marketing, for the ui's space page
-      ["wsm.show", { "space" => "mine/marketing" }] => fixture("wsm-show-mine-marketing.json")
+      ["wsm.space.show", { "space" => "mine/marketing" }] => fixture("wsm-show-mine-marketing.json")
     }
   end
 

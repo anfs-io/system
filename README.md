@@ -228,7 +228,7 @@ CloudEvent per line): `anfs organization` and
 --once` waits for one (`wsm event ls -f --once --type run.completed --subject <run id>`). Every event has
 a severity (`debug`, `info`, `warn`, `error`; a failed verb is an error): `anfs event ls
 --severity=warn+ --since 1d` is what went wrong today, `--domain=package` narrows it. A space's id
-is `id:` in its `space.yml` (`wsm id`).
+is `id:` in its `space.yml` (`wsm show <space>`).
 
 ## The bus
 

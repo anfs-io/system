@@ -123,7 +123,7 @@ srcdir() {
 
 # Write a space resource, <source>/spaces/<path>/space.yml (any depth; an empty path is the
 # source's root space), from stdin. It gets a fresh id: line first (a {} body becomes the id
-# alone), as wsm new writes one, unless the body has one or NOID=1.
+# alone), as wsm create writes one, unless the body has one or NOID=1.
 # Usage: space_def <source> [path]  < body
 space_def() {
   local d="$BATS_TEST_TMPDIR/srcs/$1/spaces${2:+/$2}" body id
@@ -166,3 +166,6 @@ kernel_blocks() {
   done
   rm -f "$ANFS_STATE_HOME/sections/declared"
 }
+
+# A space's id, as wsm show --json says it (null: none)
+space_id() { wsm show "$1" --json | yq -p json -r .id; }

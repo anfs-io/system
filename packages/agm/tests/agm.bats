@@ -319,10 +319,10 @@ JSON
   [[ "$output" == *$'h2/user\thooks\tskip\tno adapter'* ]]
   [[ "$output" == *$'*/user\tskills\tfail\tpartial: 1 ok, 1 partial (psm ls)'* ]]
   [[ "$output" == *$'*/acme\tskills\tok\t1 ok (wsm skill ls acme)'* ]]
-  [[ "$output" == *$'h1/acme\tmcp\tfail\tmissing: not there: grafana (wsm mcp sync)'* ]]
+  [[ "$output" == *$'h1/acme\tmcp\tfail\tmissing: not there: grafana (wsm mcp apply)'* ]]
   # --json: the fix of each, agm apply or what the row names
   ANFS_TABLE= agm --json validate installed
-  [ "$(jq_ "$output" '[.[] | select(.thing == "h1/user" or .thing == "h1/acme") | [.rule, .fix]]')" = '[["instructions","agm apply"],["hooks","agm apply"],["mcp","wsm mcp sync"]]' ] || { echo "$output"; false; }
+  [ "$(jq_ "$output" '[.[] | select(.thing == "h1/user" or .thing == "h1/acme") | [.rule, .fix]]')" = '[["instructions","agm apply"],["hooks","agm apply"],["mcp","wsm mcp apply"]]' ] || { echo "$output"; false; }
   # a harness's rows and the every-harness ones; a name with none, a fail
   agm validate installed h2
   [[ "$output" != *$'h1/'* && "$output" == *$'h2/user\tinstructions'* && "$output" == *$'*/user\tskills'* ]] || { echo "$output"; false; }
@@ -408,7 +408,7 @@ JSON
   [ "$status" -eq 64 ] && [[ "$stderr" == *"agm section show has no question 'mcp'"* ]]
 }
 
-@test "apply: links the instructions, writes the hooks, runs psm apply, wsm skill install, wsm mcp sync; -n is validate installed's rows" {
+@test "apply: links the instructions, writes the hooks, runs psm apply, wsm skill install, wsm mcp apply; -n is validate installed's rows" {
   harnesses
   mkdir -p "$HOME/.config/agents" "$HOME/.h2"
   echo "# mine" > "$HOME/.config/agents/AGENTS.md"
@@ -424,7 +424,7 @@ JSON
   [ -f "$HOME/.h1/hooks" ]
   grep -qx "psm apply" "$FX/calls"
   grep -qx "wsm skill install" "$FX/calls"
-  grep -qx "wsm mcp sync" "$FX/calls"
+  grep -qx "wsm mcp apply" "$FX/calls"
   [[ "$output" == *"Gave every harness what is declared for it"* ]]
   agm validate installed --status=warn,fail
   [[ "$output" != *$'h1/user\tinstructions'* ]]

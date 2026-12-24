@@ -1009,7 +1009,8 @@ class DsmOrganizationTest < DsmItemsBase
     ui.opts[:organizations] = Anfs::Organizations.new(rpc: FakeTools.new({ "anfs.organization.list" => orgs }),
                                                       reserved: [])
     # rws/infra, a sub-space that uses its parent's store (dsm store show --space says the one above)
-    fixtures[["wsm.show", { "space" => "rws/infra" }]] = { "space" => "rws/infra", "status" => "ok", "repos" => [] }
+    fixtures[["wsm.space.show", { "space" => "rws/infra" }]] =
+      { "space" => "rws/infra", "status" => "ok", "repos" => [] }
     fixtures[["dsm.store.show", { "space" => "rws/infra" }]] =
       fixture("store-show.json").merge("space" => "rws", "for_space" => "rws/infra",
                                        "source" => { "id" => rws, "path" => "/home/me/spaces/rws/docs" })

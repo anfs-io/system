@@ -64,7 +64,7 @@ address a store from anywhere.
 
 ```
 <store>/
-  .anfs/id                 the store's id (wsm repo id --new <repo>, then commit it)
+  .anfs/id                 the store's id (wsm repo show --new <repo>, then commit it)
   .anfs/store.yml          its settings: prefix, format, planned, priorities, docs
   .anfs/commits-map.tsv    written by dsm migrate: older commits, to their items
   GLOSSARY.md              the developers' glossary (FORMAT.md 2.13): one word per concept
@@ -105,7 +105,7 @@ A store's items count the commits of every repository of its space (and of subsp
 docs of their own), a source the space works on among them: a repositories entry `{source:
 <org>/<label>}` (wsm's), counted from its link in the space and from its own path alike. A space
 with no `dsm.stores.docs` reads its parent's. The block's schema is `section.schema.yml`
-(`wsm validate` checks it); `dsm section show` gives `wsm new` its default and questions.
+(`wsm validate` checks it); `dsm section show` gives `wsm create` its default and questions.
 
 Put a commit's trailers in one block at the end (`git commit --trailer "Dsm-Item: <id>"
 --trailer ...`): dsm reads a `Dsm-Item:` in any paragraph of only `Key: value` lines, but git

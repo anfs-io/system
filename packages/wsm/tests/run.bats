@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# wsm run [SPACE] [-- CMD...] (anfs-7lsa5): entering a space completes it as its wsm.on_enter says,
+# wsm exec [SPACE] [-- CMD...] (anfs-7lsa5): entering a space completes it as its wsm.on_enter says,
 # then runs CMD in the space's directory, ANFS_SPACE its id, with CMD's exit status. auto does what
 # wsm ls calls incomplete or stale, said; ask links silently, asks at a terminal before a clone or
 # the coordinator's setup, names them with none; off does nothing. on_enter is a setting: wsm's
@@ -41,7 +41,7 @@ completed() { cat "$EVF"/*.jsonl 2>/dev/null | grep '"type":"io.anfs.space.compl
   incomplete auto
   export ANFS_EVENT_LOG=on
   cd "$SP"
-  run wsm run </dev/null
+  run wsm exec </dev/null
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   [ "$output" = "wsm: acme: linked 1 file, cloned app" ] || { echo "$output"; false; }
   [ -L "$SP/a.md" ] && [ -d "$SP/app/.git" ]
@@ -49,7 +49,7 @@ completed() { cat "$EVF"/*.jsonl 2>/dev/null | grep '"type":"io.anfs.space.compl
   run completed
   [ "$output" = '{"on_enter":"auto","did":"linked 1 file, cloned app"}' ] || { echo "$output"; false; }
   # complete: nothing to do, nothing said, no event
-  run wsm run </dev/null
+  run wsm exec </dev/null
   [ "$status" -eq 0 ] && [ -z "$output" ]
   [ "$(completed | wc -l | tr -d ' ')" = 1 ]
 }
@@ -58,7 +58,7 @@ completed() { cat "$EVF"/*.jsonl 2>/dev/null | grep '"type":"io.anfs.space.compl
   incomplete
   export ANFS_EVENT_LOG=on
   cd "$SP"
-  run wsm run </dev/null
+  run wsm exec </dev/null
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   [ "${lines[0]}" = "wsm: acme: linked 1 file" ] || { echo "$output"; false; }
   [ "${lines[1]}" = "wsm: acme: not done (on_enter ask, no terminal): clone app; wsm install acme does it" ] || { echo "$output"; false; }
@@ -70,12 +70,12 @@ completed() { cat "$EVF"/*.jsonl 2>/dev/null | grep '"type":"io.anfs.space.compl
 @test "ask at a terminal: shows the clone and asks; yes clones, no leaves it" {
   incomplete ask
   cd "$SP"
-  run --separate-stderr env ANFS_TEST_TERMINAL=1 "$WSM" run <<< n
+  run --separate-stderr env ANFS_TEST_TERMINAL=1 "$WSM" exec <<< n
   [ "$status" -eq 0 ]
   [[ "$stderr" == *"acme is incomplete (wsm ls): clone app"* && "$stderr" == *"Complete acme? [y/N]"* ]] || { echo "$stderr"; false; }
   [ "${lines[0]}" = "wsm: acme: linked 1 file" ] || { echo "$output"; false; }
   [ ! -e "$SP/app" ]
-  run --separate-stderr env ANFS_TEST_TERMINAL=1 "$WSM" run <<< y
+  run --separate-stderr env ANFS_TEST_TERMINAL=1 "$WSM" exec <<< y
   [ "$status" -eq 0 ]
   [ "$output" = "wsm: acme: cloned app" ] || { echo "$output"; false; }
   [ -d "$SP/app/.git" ]
@@ -88,10 +88,10 @@ completed() { cat "$EVF"/*.jsonl 2>/dev/null | grep '"type":"io.anfs.space.compl
   space_def acme <<<$'id: acmeroot22\nagm: {coordinator: {harness: none}}'
   [ "$(ls_field acme state)" = stale ]
   cd "$SP"
-  run wsm run </dev/null
+  run wsm exec </dev/null
   [ "$output" = "wsm: acme: not done (on_enter ask, no terminal): record the coordinator's setup (none); wsm install acme does it" ] || { echo "$output"; false; }
   [ "$(ls_field acme state)" = stale ]
-  WSM_ON_ENTER=auto run wsm run </dev/null
+  WSM_ON_ENTER=auto run wsm exec </dev/null
   [ "$output" = "wsm: acme: recorded the coordinator's setup" ] || { echo "$output"; false; }
   [ "$(ls_field acme state)" = ok ]
 }
@@ -100,12 +100,12 @@ completed() { cat "$EVF"/*.jsonl 2>/dev/null | grep '"type":"io.anfs.space.compl
   incomplete off
   export ANFS_EVENT_LOG=on
   cd "$SP"
-  run wsm run </dev/null
+  run wsm exec </dev/null
   [ "$status" -eq 0 ] && [ -z "$output" ]
   [ ! -e "$SP/a.md" ] && [ ! -e "$SP/app" ]
   [ "$(ls_field acme state)" = incomplete ]
   [ -z "$(completed)" ]
-  run wsm run -n
+  run wsm exec -n
   [ "$output" = "acme: on_enter off (acme): nothing (wsm ls says what is missing)" ] || { echo "$output"; false; }
 }
 
@@ -113,14 +113,14 @@ completed() { cat "$EVF"/*.jsonl 2>/dev/null | grep '"type":"io.anfs.space.compl
   incomplete auto
   echo mine > "$SP/b.md.tmp" && rm "$SP/b.md" && mv "$SP/b.md.tmp" "$SP/b.md"
   cd "$SP"
-  run wsm run -n
+  run wsm exec -n
   [ "${lines[0]}" = "acme: on_enter auto (acme)" ] || { echo "$output"; false; }
   [ "${lines[1]}" = "  would: clone app" ] || { echo "$output"; false; }
   [ "${lines[2]}" = "  never: 1 in the way (wsm install -f acme moves it aside)" ] || { echo "$output"; false; }
-  run wsm run -n --json
+  run wsm exec -n --json
   [ "$(yq -p json -r '[.space, .on_enter, .from, .state, .dry_run, (.rest | join(",")), (.never | length), (.did | length)] | join("|")' <<< "$output")" = "acme|auto|acme|incomplete|true|clone app|1|0" ] || { echo "$output"; false; }
   [ ! -e "$SP/app" ]
-  run wsm run </dev/null
+  run wsm exec </dev/null
   [ "${lines[0]}" = "wsm: acme: cloned app" ] || { echo "$output"; false; }
   [ "${lines[1]}" = "wsm: acme: never on entering: 1 in the way (wsm install -f acme moves it aside)" ] || { echo "$output"; false; }
   [ "$(cat "$SP/b.md")" = mine ]
@@ -135,12 +135,12 @@ completed() { cat "$EVF"/*.jsonl 2>/dev/null | grep '"type":"io.anfs.space.compl
   wsm install acme acme/team acme/team/web >/dev/null
   rm "$SP/team/t.md" "$SP/team/web/w.md"
   cd "$SP/team"
-  run wsm run -n
+  run wsm exec -n
   [ "${lines[0]}" = "acme/team: on_enter auto (acme)" ] || { echo "$output"; false; }
-  run wsm run </dev/null
+  run wsm exec </dev/null
   [ "$output" = "wsm: acme/team: linked 1 file" ] || { echo "$output"; false; }
   cd web
-  run wsm run </dev/null
+  run wsm exec </dev/null
   [ -z "$output" ] && [ ! -e "$SP/team/web/w.md" ]
   # wsm show: each value with its layer
   run wsm show acme/team/web --json
@@ -152,29 +152,29 @@ completed() { cat "$EVF"/*.jsonl 2>/dev/null | grep '"type":"io.anfs.space.compl
 @test "the machine: WSM_ON_ENTER under every space, WSM_ON_ENTER_OVERRIDE over them" {
   incomplete
   cd "$SP"
-  WSM_ON_ENTER=auto run wsm run -n
+  WSM_ON_ENTER=auto run wsm exec -n
   [ "${lines[0]}" = "acme: on_enter auto (machine)" ] || { echo "$output"; false; }
   echo 'wsm: {on_enter: ask}' >> "$BATS_TEST_TMPDIR/srcs/acme/spaces/space.yml"
-  WSM_ON_ENTER=auto run wsm run -n
+  WSM_ON_ENTER=auto run wsm exec -n
   [ "${lines[0]}" = "acme: on_enter ask (acme)" ] || { echo "$output"; false; }
-  WSM_ON_ENTER_OVERRIDE=off run wsm run </dev/null
+  WSM_ON_ENTER_OVERRIDE=off run wsm exec </dev/null
   [ -z "$output" ] && [ ! -e "$SP/a.md" ]
   run wsm show acme
   [[ "$output" == *"on_enter: ask  # acme"* ]] || { echo "$output"; false; }
   WSM_ON_ENTER_OVERRIDE=off run wsm show acme
   [[ "$output" == *"on_enter: \"off\"  # WSM_ON_ENTER_OVERRIDE (the environment)"* ]] || { echo "$output"; false; }
   # a value that is no choice: warned about, left out (the layer below stands)
-  WSM_ON_ENTER_OVERRIDE=sometimes run wsm run -n
+  WSM_ON_ENTER_OVERRIDE=sometimes run wsm exec -n
   [[ "$output" == *"wsm.on_enter: sometimes is not one of auto, ask, off"* && "$output" == *"acme: on_enter ask (acme)"* ]] || { echo "$output"; false; }
 }
 
 @test "outside every installed space, nothing; a SPACE names one; validate knows wsm:" {
   incomplete auto
-  run wsm run </dev/null
+  run wsm exec </dev/null
   [ "$status" -eq 0 ] && [ -z "$output" ]
-  run wsm run acme </dev/null
+  run wsm exec acme </dev/null
   [ "$output" = "wsm: acme: linked 1 file, cloned app" ] || { echo "$output"; false; }
-  run wsm run acme/nope
+  run wsm exec acme/nope
   [ "$status" -eq 1 ]
   space_def acme <<<$'id: acmeroot22\nwsm: {on_enter: sometimes, other: 1}'
   run wsm validate acme
@@ -201,12 +201,12 @@ completed() { cat "$EVF"/*.jsonl 2>/dev/null | grep '"type":"io.anfs.space.compl
 @test "run -- CMD: from elsewhere, SPACE completed (said on stderr), CMD in its directory, CMD's exit status" {
   incomplete auto
   cd "$HOME"
-  run --separate-stderr wsm run acme -- sh -c 'pwd -P; echo "$ANFS_SPACE"; exit 7' </dev/null
+  run --separate-stderr wsm exec acme -- sh -c 'pwd -P; echo "$ANFS_SPACE"; exit 7' </dev/null
   [ "$status" -eq 7 ] || { echo "$output $stderr"; false; }
   [ "${lines[0]}" = "$(cd "$SP" && pwd -P)" ] && [ "${lines[1]}" = acme ] || { echo "$output"; false; }
   [ "$stderr" = "wsm: acme: linked 1 file, cloned app" ] || { echo "$stderr"; false; }
   [ -d "$SP/app/.git" ]
-  run wsm run acme -- true </dev/null
+  run wsm exec acme -- true </dev/null
   [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "$output"; false; }
 }
 
@@ -214,17 +214,17 @@ completed() { cat "$EVF"/*.jsonl 2>/dev/null | grep '"type":"io.anfs.space.compl
   incomplete off
   mkdir -p "$SP/sub/dir"
   cd "$SP/sub/dir"
-  run --separate-stderr wsm run -- pwd -P </dev/null
+  run --separate-stderr wsm exec -- pwd -P </dev/null
   [ "$status" -eq 0 ] && [ "$output" = "$(cd "$SP" && pwd -P)" ] || { echo "$output $stderr"; false; }
   [ -z "$stderr" ] || { echo "$stderr"; false; }
   cd "$HOME"
-  run wsm run -- pwd </dev/null
+  run wsm exec -- pwd </dev/null
   [ "$status" -eq 1 ] && [[ "$output" == *"not inside an installed space"* ]] || { echo "$output"; false; }
-  run wsm run -- </dev/null
+  run wsm exec -- </dev/null
   [ "$status" -eq 64 ] || { echo "$output"; false; }
-  run wsm run -n acme -- true </dev/null
+  run wsm exec -n acme -- true </dev/null
   [ "$status" -eq 64 ] || { echo "$output"; false; }
-  run wsm run acme acme -- true </dev/null
+  run wsm exec acme acme -- true </dev/null
   [ "$status" -eq 64 ] || { echo "$output"; false; }
   run wsm enter </dev/null
   [ "$status" -eq 64 ] || { echo "$output"; false; }

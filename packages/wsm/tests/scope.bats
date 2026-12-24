@@ -98,11 +98,11 @@ EOF2
 @test "new: a bare name is a child of the space you are in, said with -v or -n; with a / as written" {
   wsm install acme acme/tech >/dev/null
   cd "$SPACES/acme"
-  run --separate-stderr wsm new marketing
+  run --separate-stderr wsm create marketing
   [ "$status" -eq 0 ]
   [ -z "$stderr" ]
   [ -f "$BATS_TEST_TMPDIR/srcs/acme/spaces/marketing/space.yml" ]
-  run --separate-stderr wsm new sales -v
+  run --separate-stderr wsm create sales -v
   [ "$status" -eq 0 ]
   [ "$stderr" = "wsm: new acme/sales (from the current directory)" ]
   [ -f "$BATS_TEST_TMPDIR/srcs/acme/spaces/marketing/space.yml" ]
@@ -111,7 +111,7 @@ EOF2
   [ "$status" -eq 0 ]
   [[ "$stderr" == "wsm: new acme/tech/frontend (from the current directory)" ]]
   [ -f "$BATS_TEST_TMPDIR/srcs/acme/spaces/tech/frontend/space.yml" ]
-  run --separate-stderr wsm new beta/api
+  run --separate-stderr wsm create beta/api
   [ "$status" -eq 0 ]
   [ -z "$stderr" ]
   [ -f "$BATS_TEST_TMPDIR/srcs/beta/spaces/api/space.yml" ]
@@ -119,16 +119,16 @@ EOF2
 
 @test "new: outside every organisation a bare name is refused, naming the form; an organisation's own name is its root space" {
   cd "$HOME"
-  run --separate-stderr wsm new marketing
+  run --separate-stderr wsm create marketing
   [ "$status" -eq 64 ]
-  [[ "$stderr" == *"wsm new <org>/marketing"* ]]
+  [[ "$stderr" == *"wsm create <org>/marketing"* ]]
   [ ! -e "$BATS_TEST_TMPDIR/srcs/acme/spaces/marketing" ]
-  run wsm new beta
+  run wsm create beta
   [ "$status" -eq 0 ]
   [ -f "$BATS_TEST_TMPDIR/srcs/beta/spaces/space.yml" ]
   # ANFS_SCOPE=all: as before (a path below where you are)
   cd "$BATS_TEST_TMPDIR/srcs/acme/spaces/tech"
-  run --separate-stderr env ANFS_SCOPE=all "$WSM" new deep
+  run --separate-stderr env ANFS_SCOPE=all "$WSM" create deep
   [ "$status" -eq 0 ]
   [ -z "$stderr" ]
   [ -f "$BATS_TEST_TMPDIR/srcs/acme/spaces/tech/deep/space.yml" ]
@@ -173,7 +173,7 @@ EOF2
 offers() { wsm __complete "$@" "" </dev/null | cut -f1 | LC_ALL=C sort | xargs; }
 
 @test "completion: every command that takes one SPACE offers the bare names of the children here too" {
-  space_def acme marketing <<<'{}'   # as wsm new marketing makes it in acme's folder: not installed
+  space_def acme marketing <<<'{}'   # as wsm create marketing makes it in acme's folder: not installed
   space_def acme tech/web <<<'{}'
   wsm install acme acme/tech >/dev/null
   cd "$SPACES/acme"
