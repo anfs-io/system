@@ -366,9 +366,9 @@ reach you is each space's rules.
 ### message
 
 Something sent to a space's coordinator or to you that may ask for an answer: an approval to
-give, work nobody handled, a report, a note from another space. `agm message ls` lists them.
+give, work nobody handled, a bug report, a note from another space. `agm message ls` lists them.
 
-- Avoid: inbox, queue
+- Avoid: inbox, queue, outbox
 - See: [How the parts talk](../architecture/communication.md#a-message-start-to-finish)
 
 ## Agents
