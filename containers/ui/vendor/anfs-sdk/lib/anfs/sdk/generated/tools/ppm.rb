@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.52.0-dev.1) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 module Anfs
@@ -8,8 +8,7 @@ module Anfs
     module Tools
       # packages: your tools and their config, from the anfs sources
       #
-      # The tool ppm. ppm: 13 methods, the groups software, category, file, container, user, vm,
-      # config.
+      # The tool ppm. ppm: 12 methods, the groups software, category, file, config, git.
       class Ppm < ::Anfs::SDK::Tool
         # The ppm software commands
         def software
@@ -26,24 +25,14 @@ module Anfs
           @file ||= File.new(@client)
         end
 
-        # The ppm container commands
-        def container
-          @container ||= Container.new(@client)
-        end
-
-        # The ppm user commands
-        def user
-          @user ||= User.new(@client)
-        end
-
-        # The ppm vm commands
-        def vm
-          @vm ||= Vm.new(@client)
-        end
-
         # The ppm config commands
         def config
           @config ||= Config.new(@client)
+        end
+
+        # The ppm git commands
+        def git
+          @git ||= Git.new(@client)
         end
 
         # The result of ppm.list: a row with the fields by (Array<String>), categories (Array<String>),
@@ -64,14 +53,18 @@ module Anfs
 
         # The result of ppm.show: a row with the fields brew (Array<Hash>), by (Array<String>), cask
         # (Array<Hash>), categories (Array<String>), config_only (Boolean, nil), dependencies (Array<String>),
-        # description (String, nil), files (Array<String>), installed_version (String, nil), manifest_errors
-        # (Array<String>), package (String, nil), placed (Array<Hash>), platforms (Array<String>),
-        # source_version (String, nil), status (String, nil), stowed (Array<String>), system (Array<String>),
-        # title (String, nil), upgraded (Array<Hash>), version (String, nil).
+        # description (String, nil), files (Array<String>), installed_version (String, nil), kinds
+        # (Array<Hash>), manifest_errors (Array<String>), package (String, nil), placed (Array<Hash>),
+        # platforms (Array<String>), questions (String, nil), scripts (Array<String>), source_version (String,
+        # nil), status (String, nil), stowed (Array<String>), system (Array<String>), title (String, nil),
+        # upgraded (Array<Hash>), version (String, nil).
         #
         # ShowResult::BrewItem: by_ppm (Boolean, nil), declared (Boolean, nil), name (String, nil).
         #
         # ShowResult::CaskItem: by_ppm (Boolean, nil), declared (Boolean, nil), name (String, nil).
+        #
+        # ShowResult::KindsItem: manifest (String, nil), name (String, nil), noun (String, nil), tool (String,
+        # nil), type (String, nil).
         #
         # ShowResult::PlacedItem: kind (String, nil), path (String, nil), platforms (String, nil), state
         # (String, nil), target (String, nil).
@@ -96,6 +89,13 @@ module Anfs
           description: nil,
           files: :array,
           installed_version: nil,
+          kinds: ::Anfs::SDK::Result.many(
+            manifest: nil,
+            name: nil,
+            noun: nil,
+            tool: nil,
+            type: nil
+          ),
           manifest_errors: :array,
           package: nil,
           placed: ::Anfs::SDK::Result.many(
@@ -106,6 +106,8 @@ module Anfs
             target: nil
           ),
           platforms: :array,
+          questions: nil,
+          scripts: :array,
           source_version: nil,
           status: nil,
           stowed: :array,
@@ -130,19 +132,10 @@ module Anfs
           target: nil
         )
 
-        # The result of ppm.changed: a row with the fields files (Numeric, nil), note (String, nil), package
-        # (String, nil), source (String, nil), status (String, nil).
-        ChangedResult = ::Anfs::SDK::Result.define(
-          files: nil,
-          note: nil,
-          package: nil,
-          source: nil,
-          status: nil
-        )
-
-        # The result of ppm.validate: a row with the fields detail (String, nil), layer (String, nil), package
-        # (String, nil), status (String, nil).
+        # The result of ppm.validate: a row with the fields check (String, nil), detail (String, nil), layer
+        # (String, nil), package (String, nil), status (String, nil).
         ValidateResult = ::Anfs::SDK::Result.define(
+          check: nil,
           detail: nil,
           layer: nil,
           package: nil,
@@ -320,14 +313,22 @@ module Anfs
         #
         # Let go of packages: each is removed (with the software ppm installed
         # for it) once nobody else asks for it. Removing what installed packages
-        # depend on is refused, naming them. -f removes it anyway.
+        # depend on is refused, naming them. -f removes it anyway. The plan comes
+        # first, and -n prints only it: each package, the links it takes away, its
+        # hooks, each brew formula and cask that goes or stays (and why), the mise
+        # tools that stay, and what brew's autoremove would take after it. ppm's
+        # brew never autoremoves (PPM_BREW_AUTOREMOVE): what it would take is
+        # named, and left. What a remove took comes back with ppm install (the
+        # run ends saying the command): the links, and the software the packages
+        # declare.
         #
         # Method ppm.remove (ppm remove; aliases: rm). Grant: write.
         # Experimental: it may change or go in any release.
         #
         # @param force [Boolean] Even when others ask for it or depend on it, or its pre_remove hook objects
+        # @param dry_run [Boolean] Print the plan: what would go and what stays, and why; change nothing
         # @param by [String, Numeric] Who lets go: the label install recorded (default manual) (CLAIM)
-        # @param yes [Boolean] Do not ask before removing
+        # @param yes [Boolean] Do not ask before removing (and do not print the plan first)
         # @param installed [String, Numeric, Array<String, Numeric>] (required; the argument installed...)
         # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
         # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -335,12 +336,14 @@ module Anfs
         def remove(
           installed:,
           force: nil,
+          dry_run: nil,
           by: nil,
           yes: nil,
           &
         )
           params = {
             "force" => force,
+            "dry_run" => dry_run,
             "by" => by,
             "yes" => yes,
             "installed" => installed
@@ -377,7 +380,8 @@ module Anfs
         #
         # @param files [Boolean] Its files too: what is linked, and the package's home/
         # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @param package [String, Numeric] (required; the argument package)
+        # @param package [String, Numeric, Array<String, Numeric>] A package (<org>/<name>, a name), or a
+        #   checkout's by its directory (/, ., ~) (required; the argument package...)
         # @return [Array<ShowResult>] a row each: the fields are ShowResult's
         # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
         #   is then {"exit" => 0}
@@ -450,64 +454,7 @@ module Anfs
           call("ppm.check", params, &)
         end
 
-        # The installed packages a commit range of a source touches
-        #
-        # The installed packages a commit range of a source touches, for the
-        # install after a merge: each packages/<name>/ the range changes whose
-        # package is installed here. <repo> is a source (anfs/kernel; anfs: its
-        # default source) or a directory in its clone or a worktree of it; the
-        # range is what <head> changes since its merge base with <base>. STATUS:
-        # install (ppm install it), by hand (its package.yml says meta: {install:
-        # {by_hand: <why>}}: installing it restarts the bus, anfsd or nats; the
-        # person does it), gone (<head> no longer has it). Read-only.
-        #
-        # Method ppm.changed (ppm changed). Grant: read.
-        # Experimental: it may change or go in any release.
-        #
-        # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @param package [String, Array<String>] Only the rows whose package matches: globs (--package=GLOBS)
-        # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
-        # @param note [String, Array<String>] Only the rows whose note matches: globs (--note=GLOBS)
-        # @param source [String, Array<String>] Only the rows whose source matches: globs (--source=GLOBS)
-        # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
-        # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
-        # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
-        # @param repo [String, Numeric] A source (anfs/kernel) or a directory in its clone or a worktree
-        #   (required; the argument repo)
-        # @param range [String, Numeric] <base>..<head>: what <head> changes since its merge base with <base>
-        #   (required; the argument range)
-        # @return [Array<ChangedResult>] a row each: the fields are ChangedResult's
-        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-        #   is then {"exit" => 0}
-        def changed(
-          repo:,
-          range:,
-          yes: nil,
-          package: nil,
-          status: nil,
-          note: nil,
-          source: nil,
-          files: nil,
-          sort: nil,
-          columns: nil,
-          &
-        )
-          params = {
-            "yes" => yes,
-            "package" => package,
-            "status" => status,
-            "note" => note,
-            "source" => source,
-            "files" => files,
-            "sort" => sort,
-            "columns" => columns,
-            "repo" => repo,
-            "range" => range
-          }
-          call("ppm.changed", params, &)
-        end
-
-        # Check each package's layer against what it depends on
+        # Check packages' layers, or a checkout's package.yml
         #
         # Each package says its layer in its package.yml (meta: {layer: ...}): core,
         # agents, common, agents-extensions, fleet, fleet-extensions or person. A
@@ -518,13 +465,18 @@ module Anfs
         # use; warn: a dependency no source has or with no layer, an extensions
         # package that depends on nothing of its own layer, a layer by its name
         # before (anfs, anfs-extensions). Every package of every source, or those named
-        # (<org>/ for an organisation's). Exit 1 when any fails.
+        # (<org>/ for an organisation's). A directory (a path: /, ., ~) is a package
+        # in a checkout, not installed: its package.yml's own checks, what anfs tool
+        # check shows: package.yml (it parses, with a version), description (one
+        # quoted line under 80), anfs.min (at or below the anfs it is developed
+        # against). Exit 1 when any fails.
         #
         # Method ppm.validate (ppm validate). Grant: read.
         # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param package [String, Array<String>] Only the rows whose package matches: globs (--package=GLOBS)
+        # @param check [String, Array<String>] Only the rows whose check matches: globs (--check=GLOBS)
         # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
         # @param layer [String, Array<String>] Only the rows whose layer matches: globs (--layer=GLOBS)
         # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
@@ -537,6 +489,7 @@ module Anfs
         def validate(
           yes: nil,
           package: nil,
+          check: nil,
           status: nil,
           layer: nil,
           detail: nil,
@@ -548,6 +501,7 @@ module Anfs
           params = {
             "yes" => yes,
             "package" => package,
+            "check" => check,
             "status" => status,
             "layer" => layer,
             "detail" => detail,
@@ -928,586 +882,6 @@ module Anfs
           end
         end
 
-        # ppm container: 9 methods
-        class Container < ::Anfs::SDK::Tool
-          # The boxes and their snapshots
-          #
-          # Method ppm.container.list (ppm container list; aliases: ls). Grant: write.
-          # Experimental: it may change or go in any release.
-          #
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def list(
-            yes: nil,
-            &
-          )
-            params = {
-              "yes" => yes
-            }
-            call("ppm.container.list", params, &)
-          end
-
-          # Build the box's image (up builds it when missing); options go to podman build
-          #
-          # Method ppm.container.build (ppm container build). Grant: write.
-          # Experimental: it may change or go in any release.
-          #
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param distro [String, Numeric] (required; the argument distro)
-          # @param passthrough [Array<String>] Words the command passes on, appended as given
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def build(
-            distro:,
-            yes: nil,
-            passthrough: nil,
-            &
-          )
-            params = {
-              "yes" => yes,
-              "distro" => distro,
-              "passthrough" => passthrough
-            }
-            call("ppm.container.build", params, &)
-          end
-
-          # Start it: pcm up anfs-test-<distro>
-          #
-          # Method ppm.container.up (ppm container up; aliases: start). Grant: write.
-          # Experimental: it may change or go in any release.
-          #
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param distro [String, Numeric] (required; the argument distro)
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def up(
-            distro:,
-            yes: nil,
-            &
-          )
-            params = {
-              "yes" => yes,
-              "distro" => distro
-            }
-            call("ppm.container.up", params, &)
-          end
-
-          # Stop it
-          #
-          # Method ppm.container.down (ppm container down; aliases: stop). Grant: write.
-          # Experimental: it may change or go in any release.
-          #
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param distro [String, Numeric] (required; the argument distro)
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def down(
-            distro:,
-            yes: nil,
-            &
-          )
-            params = {
-              "yes" => yes,
-              "distro" => distro
-            }
-            call("ppm.container.down", params, &)
-          end
-
-          # Login shell as a test user (owner or other)
-          #
-          # Method ppm.container.shell (ppm container shell). Grant: write.
-          # Experimental: it may change or go in any release.
-          #
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param distro [String, Numeric] (required; the argument distro)
-          # @param user [String, Numeric] (the argument [user])
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def shell(
-            distro:,
-            yes: nil,
-            user: nil,
-            &
-          )
-            params = {
-              "yes" => yes,
-              "distro" => distro,
-              "user" => user
-            }
-            call("ppm.container.shell", params, &)
-          end
-
-          # Run install.sh from the working tree: [owner|other] [--pushed] [installer args]
-          #
-          # (--pushed: from GitHub)
-          #
-          # Method ppm.container.install (ppm container install). Grant: write.
-          # Experimental: it may change or go in any release.
-          #
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param distro [String, Numeric] (required; the argument distro)
-          # @param word [String, Numeric, Array<String, Numeric>] (the argument [word...])
-          # @param passthrough [Array<String>] Words the command passes on, appended as given
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def install(
-            distro:,
-            yes: nil,
-            word: nil,
-            passthrough: nil,
-            &
-          )
-            params = {
-              "yes" => yes,
-              "distro" => distro,
-              "word" => word,
-              "passthrough" => passthrough
-            }
-            call("ppm.container.install", params, &)
-          end
-
-          # Save the box (no name lists its snapshots)
-          #
-          # Method ppm.container.snapshot (ppm container snapshot). Grant: write.
-          # Experimental: it may change or go in any release.
-          #
-          # @param yes [Boolean] Do not ask before replacing a snapshot of that name
-          # @param distro [String, Numeric] (required; the argument distro)
-          # @param snapshot [String, Numeric] (the argument [snapshot])
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def snapshot(
-            distro:,
-            yes: nil,
-            snapshot: nil,
-            &
-          )
-            params = {
-              "yes" => yes,
-              "distro" => distro,
-              "snapshot" => snapshot
-            }
-            call("ppm.container.snapshot", params, &)
-          end
-
-          # Recreate it from a snapshot, or from scratch
-          #
-          # Method ppm.container.reset (ppm container reset). Grant: write.
-          # Experimental: it may change or go in any release.
-          #
-          # @param yes [Boolean] Do not ask before replacing its data
-          # @param distro [String, Numeric] (required; the argument distro)
-          # @param snapshot [String, Numeric] (the argument [snapshot])
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def reset(
-            distro:,
-            yes: nil,
-            snapshot: nil,
-            &
-          )
-            params = {
-              "yes" => yes,
-              "distro" => distro,
-              "snapshot" => snapshot
-            }
-            call("ppm.container.reset", params, &)
-          end
-
-          # Remove it and its snapshots
-          #
-          # Method ppm.container.remove (ppm container remove; aliases: rm). Grant: write.
-          # Experimental: it may change or go in any release.
-          #
-          # @param yes [Boolean] Do not ask before deleting
-          # @param distro [String, Numeric] (required; the argument distro)
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def remove(
-            distro:,
-            yes: nil,
-            &
-          )
-            params = {
-              "yes" => yes,
-              "distro" => distro
-            }
-            call("ppm.container.remove", params, &)
-          end
-        end
-
-        # ppm user: 5 methods
-        class User < ::Anfs::SDK::Tool
-          # Create a user with your authorized_keys
-          #
-          # Method ppm.user.add (ppm user add). Grant: write.
-          # Experimental: it may change or go in any release.
-          #
-          # @param sudo [Boolean] With passwordless sudo
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param user [String, Numeric] (required; the argument user)
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def add(
-            user:,
-            sudo: nil,
-            yes: nil,
-            &
-          )
-            params = {
-              "sudo" => sudo,
-              "yes" => yes,
-              "user" => user
-            }
-            call("ppm.user.add", params, &)
-          end
-
-          # Remove a non-system user and its home directory
-          #
-          # Method ppm.user.remove (ppm user remove; aliases: rm). Grant: write.
-          # Experimental: it may change or go in any release.
-          #
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param user [String, Numeric] (required; the argument user)
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def remove(
-            user:,
-            yes: nil,
-            &
-          )
-            params = {
-              "yes" => yes,
-              "user" => user
-            }
-            call("ppm.user.remove", params, &)
-          end
-
-          # Open a login shell as the user
-          #
-          # Method ppm.user.login (ppm user login). Grant: write.
-          # Experimental: it may change or go in any release.
-          #
-          # @param ssh [Boolean] Share your ssh agent
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param user [String, Numeric] (required; the argument user)
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def login(
-            user:,
-            ssh: nil,
-            yes: nil,
-            &
-          )
-            params = {
-              "ssh" => ssh,
-              "yes" => yes,
-              "user" => user
-            }
-            call("ppm.user.login", params, &)
-          end
-
-          # Run the ppm bootstrap installer as the user
-          #
-          # Method ppm.user.install (ppm user install). Grant: write.
-          # Experimental: it may change or go in any release.
-          #
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param user [String, Numeric] (required; the argument user)
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def install(
-            user:,
-            yes: nil,
-            &
-          )
-            params = {
-              "yes" => yes,
-              "user" => user
-            }
-            call("ppm.user.install", params, &)
-          end
-
-          # add --sudo (if needed), install, then login --ssh
-          #
-          # Method ppm.user.setup (ppm user setup). Grant: write.
-          # Experimental: it may change or go in any release.
-          #
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param user [String, Numeric] (required; the argument user)
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def setup(
-            user:,
-            yes: nil,
-            &
-          )
-            params = {
-              "yes" => yes,
-              "user" => user
-            }
-            call("ppm.user.setup", params, &)
-          end
-        end
-
-        # ppm vm: 10 methods
-        class Vm < ::Anfs::SDK::Tool
-          # Running boxes
-          #
-          # Method ppm.vm.list (ppm vm list; aliases: ls). Grant: write.
-          # Experimental: it may change or go in any release.
-          #
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def list(
-            yes: nil,
-            &
-          )
-            params = {
-              "yes" => yes
-            }
-            call("ppm.vm.list", params, &)
-          end
-
-          # Build the box's image (pmm image build; a first pull is ~25GB)
-          #
-          # Method ppm.vm.build (ppm vm build). Grant: write.
-          # Experimental: it may change or go in any release.
-          #
-          # @param force [Boolean] Rebuild
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param target [String, Numeric] (required; the argument target)
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def build(
-            target:,
-            force: nil,
-            yes: nil,
-            &
-          )
-            params = {
-              "force" => force,
-              "yes" => yes,
-              "target" => target
-            }
-            call("ppm.vm.build", params, &)
-          end
-
-          # Start it: pmm up anfs-test-<target>; options go to pmm up (--volume H:G)
-          #
-          # Method ppm.vm.up (ppm vm up; aliases: start). Grant: write.
-          # Experimental: it may change or go in any release.
-          #
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param target [String, Numeric] (required; the argument target)
-          # @param passthrough [Array<String>] Words the command passes on, appended as given
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def up(
-            target:,
-            yes: nil,
-            passthrough: nil,
-            &
-          )
-            params = {
-              "yes" => yes,
-              "target" => target,
-              "passthrough" => passthrough
-            }
-            call("ppm.vm.up", params, &)
-          end
-
-          # Shut it down
-          #
-          # Method ppm.vm.down (ppm vm down; aliases: stop). Grant: write.
-          # Experimental: it may change or go in any release.
-          #
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param target [String, Numeric] (required; the argument target)
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def down(
-            target:,
-            yes: nil,
-            &
-          )
-            params = {
-              "yes" => yes,
-              "target" => target
-            }
-            call("ppm.vm.down", params, &)
-          end
-
-          # Login shell as a test user (owner or other)
-          #
-          # Method ppm.vm.shell (ppm vm shell). Grant: write.
-          # Experimental: it may change or go in any release.
-          #
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param target [String, Numeric] (required; the argument target)
-          # @param user [String, Numeric] (the argument [user])
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def shell(
-            target:,
-            yes: nil,
-            user: nil,
-            &
-          )
-            params = {
-              "yes" => yes,
-              "target" => target,
-              "user" => user
-            }
-            call("ppm.vm.shell", params, &)
-          end
-
-          # Run install.sh from the mounted sources: [owner|other] [--pushed] [installer args]
-          #
-          # (--pushed: from GitHub)
-          #
-          # Method ppm.vm.install (ppm vm install). Grant: write.
-          # Experimental: it may change or go in any release.
-          #
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param target [String, Numeric] (required; the argument target)
-          # @param word [String, Numeric, Array<String, Numeric>] (the argument [word...])
-          # @param passthrough [Array<String>] Words the command passes on, appended as given
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def install(
-            target:,
-            yes: nil,
-            word: nil,
-            passthrough: nil,
-            &
-          )
-            params = {
-              "yes" => yes,
-              "target" => target,
-              "word" => word,
-              "passthrough" => passthrough
-            }
-            call("ppm.vm.install", params, &)
-          end
-
-          # Save the box (no name lists its snapshots)
-          #
-          # Method ppm.vm.snapshot (ppm vm snapshot). Grant: write.
-          # Experimental: it may change or go in any release.
-          #
-          # @param yes [Boolean] Do not ask before replacing a snapshot of that name
-          # @param target [String, Numeric] (required; the argument target)
-          # @param snapshot [String, Numeric] (the argument [snapshot])
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def snapshot(
-            target:,
-            yes: nil,
-            snapshot: nil,
-            &
-          )
-            params = {
-              "yes" => yes,
-              "target" => target,
-              "snapshot" => snapshot
-            }
-            call("ppm.vm.snapshot", params, &)
-          end
-
-          # Recreate it from a snapshot, or from its image's current build
-          #
-          # Method ppm.vm.reset (ppm vm reset). Grant: write.
-          # Experimental: it may change or go in any release.
-          #
-          # @param yes [Boolean] Do not ask before replacing its disk
-          # @param target [String, Numeric] (required; the argument target)
-          # @param snapshot [String, Numeric] (the argument [snapshot])
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def reset(
-            target:,
-            yes: nil,
-            snapshot: nil,
-            &
-          )
-            params = {
-              "yes" => yes,
-              "target" => target,
-              "snapshot" => snapshot
-            }
-            call("ppm.vm.reset", params, &)
-          end
-
-          # Remove it and its snapshots (the image's build stays: pmm image remove)
-          #
-          # Method ppm.vm.remove (ppm vm remove; aliases: rm). Grant: write.
-          # Experimental: it may change or go in any release.
-          #
-          # @param yes [Boolean] Do not ask before deleting
-          # @param target [String, Numeric] (required; the argument target)
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def remove(
-            target:,
-            yes: nil,
-            &
-          )
-            params = {
-              "yes" => yes,
-              "target" => target
-            }
-            call("ppm.vm.remove", params, &)
-          end
-
-          # The box's address
-          #
-          # Method ppm.vm.ip (ppm vm ip). Grant: write.
-          # Experimental: it may change or go in any release.
-          #
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param target [String, Numeric] (required; the argument target)
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def ip(
-            target:,
-            yes: nil,
-            &
-          )
-            params = {
-              "yes" => yes,
-              "target" => target
-            }
-            call("ppm.vm.ip", params, &)
-          end
-        end
-
         # ppm config: 4 methods
         class Config < ::Anfs::SDK::Tool
           # The result of ppm.config.list: a row with the fields file (String, nil), from (String, nil), name
@@ -1634,6 +1008,322 @@ module Anfs
               "setting" => setting
             }
             call("ppm.config.unset", params, &)
+          end
+        end
+
+        # ppm git: 3 methods, the groups history
+        class Git < ::Anfs::SDK::Tool
+          # The ppm git history commands
+          def history
+            @history ||= History.new(@client)
+          end
+
+          # The result of ppm.git.diff: a row with the fields files (Numeric, nil), note (String, nil), package
+          # (String, nil), source (String, nil), status (String, nil).
+          DiffResult = ::Anfs::SDK::Result.define(
+            files: nil,
+            note: nil,
+            package: nil,
+            source: nil,
+            status: nil
+          )
+
+          # The result of ppm.git.status: a row with the fields files (Array<String>), record (String, nil),
+          # status (String, nil).
+          StatusResult = ::Anfs::SDK::Result.define(
+            files: :array,
+            record: nil,
+            status: nil
+          )
+
+          # The records a range changed, and what each needs
+          #
+          # What HEAD changes since its merge base with BASE (git diff BASE...HEAD),
+          # in the files its kinds declare: each record, its status and what it
+          # needs. RANGE: BASE..HEAD or BASE...HEAD (the same); default: the default
+          # branch...HEAD.
+          #
+          # Method ppm.git.diff (ppm git diff). Grant: read.
+          # Experimental: it may change or go in any release.
+          #
+          # @param repo [String, Numeric] A source (anfs/kernel; anfs: its default source) or a directory in its
+          #   clone or a worktree (repo)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param package [String, Array<String>] Only the rows whose package matches: globs (--package=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param note [String, Array<String>] Only the rows whose note matches: globs (--note=GLOBS)
+          # @param source [String, Array<String>] Only the rows whose source matches: globs (--source=GLOBS)
+          # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param range [String, Numeric] (the argument [range])
+          # @return [Array<DiffResult>] a row each: the fields are DiffResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def diff(
+            repo: nil,
+            yes: nil,
+            package: nil,
+            status: nil,
+            note: nil,
+            source: nil,
+            files: nil,
+            sort: nil,
+            columns: nil,
+            range: nil,
+            &
+          )
+            params = {
+              "repo" => repo,
+              "yes" => yes,
+              "package" => package,
+              "status" => status,
+              "note" => note,
+              "source" => source,
+              "files" => files,
+              "sort" => sort,
+              "columns" => columns,
+              "range" => range
+            }
+            call("ppm.git.diff", params, &)
+          end
+
+          # Its records with uncommitted changes
+          #
+          # Each record whose files have changes not committed, staged or not, or are
+          # new: STATUS changed, new or removed; --json also its files.
+          #
+          # Method ppm.git.status (ppm git status). Grant: read.
+          # Experimental: it may change or go in any release.
+          #
+          # @param repo [String, Numeric] A source (anfs/kernel; anfs: its default source) or a directory in its
+          #   clone or a worktree (repo)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param record [String, Array<String>] Only the rows whose record matches: globs (--record=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+          #   argument [pattern...])
+          # @return [Array<StatusResult>] a row each: the fields are StatusResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def status(
+            repo: nil,
+            yes: nil,
+            record: nil,
+            status: nil,
+            files: nil,
+            sort: nil,
+            columns: nil,
+            pattern: nil,
+            &
+          )
+            params = {
+              "repo" => repo,
+              "yes" => yes,
+              "record" => record,
+              "status" => status,
+              "files" => files,
+              "sort" => sort,
+              "columns" => columns,
+              "pattern" => pattern
+            }
+            call("ppm.git.status", params, &)
+          end
+
+          # Its checks at a git hook: pre-commit, commit-msg, pre-push
+          #
+          # What it checks of a commit or a push being made, as the hook runner
+          # (lib/anfs/git-hooks/run) calls it, with the hook's arguments (commit-msg:
+          # the message's file). Most tools have none: nothing, exit 0. 1: refused.
+          #
+          # Method ppm.git.check (ppm git check). Grant: read.
+          # Experimental: it may change or go in any release.
+          #
+          # @param repo [String, Numeric] A source (anfs/kernel; anfs: its default source) or a directory in its
+          #   clone or a worktree (repo)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param hook [String, Numeric] (required; the argument hook)
+          # @param arg [String, Numeric, Array<String, Numeric>] (the argument [arg...])
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def check(
+            hook:,
+            repo: nil,
+            yes: nil,
+            arg: nil,
+            &
+          )
+            params = {
+              "repo" => repo,
+              "yes" => yes,
+              "hook" => hook,
+              "arg" => arg
+            }
+            call("ppm.git.check", params, &)
+          end
+
+          # ppm git history: 2 methods
+          class History < ::Anfs::SDK::Tool
+            # The result of ppm.git.history.list: a row with the fields author (String, nil), commit (String,
+            # nil), date (String, nil), files (Array<String>), records (Array<String>), sha (String, nil), subject
+            # (String, nil), time (Numeric, nil), trailers (Hash, nil), versions (Array<String>), was
+            # (Array<String>).
+            ListResult = ::Anfs::SDK::Result.define(
+              author: nil,
+              commit: nil,
+              date: nil,
+              files: :array,
+              records: :array,
+              sha: nil,
+              subject: nil,
+              time: nil,
+              trailers: nil,
+              versions: :array,
+              was: :array
+            )
+
+            # The result of ppm.git.history.show: the object with the fields author (String, nil), body (String,
+            # nil), commit (String, nil), date (String, nil), files (Array<String>), records (Array<Hash>), sha
+            # (String, nil), subject (String, nil), trailers (Hash).
+            #
+            # ShowResult::RecordsItem: record (String, nil), status (String, nil), summary (String, nil).
+            ShowResult = ::Anfs::SDK::Result.define(
+              author: nil,
+              body: nil,
+              commit: nil,
+              date: nil,
+              files: :array,
+              records: ::Anfs::SDK::Result.many(
+                record: nil,
+                status: nil,
+                summary: nil
+              ),
+              sha: nil,
+              subject: nil,
+              trailers: nil
+            )
+
+            # The commits that touched its records, newest first
+            #
+            # The commits (no merges) that changed the files its kinds declare (their
+            # files:, else a resource's folder), in the repository: COMMIT DATE BY
+            # SUBJECT RECORDS, the records each changed. NAME: only that record's.
+            # --rev: what git log takes (main, v0.5.0..main; default HEAD). --trailer
+            # KEY[=VALUE]: only commits with that trailer (any value, or that one);
+            # given again, every one. --since and --until: git's times (2026-12-01,
+            # "2 weeks ago", @<epoch>). --json also: sha, time, trailers (an object:
+            # each key's values), files.
+            #
+            # Method ppm.git.history.list (ppm git history list; aliases: ls). Grant: read.
+            # Experimental: it may change or go in any release.
+            #
+            # @param repo [String, Numeric] A source (anfs/kernel; anfs: its default source) or a directory in its
+            #   clone or a worktree (repo)
+            # @param rev [String, Numeric] The commits git log lists for it (default HEAD) (rev)
+            # @param trailer [String, Numeric, Array<String, Numeric>] Only commits with this trailer, KEY or
+            #   KEY=VALUE (key; repeatable)
+            # @param since [String, Numeric] Made at or after it (time)
+            # @param until [String, Numeric] Made before it (time)
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param commit [String, Array<String>] Only the rows whose commit matches: globs (--commit=GLOBS)
+            # @param date [String, Array<String>] Only the rows whose date matches: globs (--date=GLOBS)
+            # @param author [String, Array<String>] Only the rows whose author matches: globs (--author=GLOBS)
+            # @param subject [String, Array<String>] Only the rows whose subject matches: globs (--subject=GLOBS)
+            # @param records [String, Array<String>] Only the rows whose records matches: globs (--records=GLOBS)
+            # @param versions [String, Array<String>] Only the rows whose versions matches: globs
+            #   (--versions=GLOBS)
+            # @param was [String, Array<String>] Only the rows whose was matches: globs (--was=GLOBS)
+            # @param sha [String, Array<String>] Only the rows whose sha matches: globs (--sha=GLOBS)
+            # @param time [String, Array<String>] Only the rows whose time matches: globs (--time=GLOBS)
+            # @param trailers [String, Array<String>] Only the rows whose trailers matches: globs
+            #   (--trailers=GLOBS)
+            # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
+            # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+            # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+            # @param name [String, Numeric] (the argument [name])
+            # @return [Array<ListResult>] a row each: the fields are ListResult's
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def list(
+              repo: nil,
+              rev: nil,
+              trailer: nil,
+              since: nil,
+              until: nil,
+              yes: nil,
+              commit: nil,
+              date: nil,
+              author: nil,
+              subject: nil,
+              records: nil,
+              versions: nil,
+              was: nil,
+              sha: nil,
+              time: nil,
+              trailers: nil,
+              files: nil,
+              sort: nil,
+              columns: nil,
+              name: nil,
+              &
+            )
+              params = {
+                "repo" => repo,
+                "rev" => rev,
+                "trailer" => trailer && Array(trailer),
+                "since" => since,
+                "until" => binding.local_variable_get(:until),
+                "yes" => yes,
+                "commit" => commit,
+                "date" => date,
+                "author" => author,
+                "subject" => subject,
+                "records" => records,
+                "versions" => versions,
+                "was" => was,
+                "sha" => sha,
+                "time" => time,
+                "trailers" => trailers,
+                "files" => files,
+                "sort" => sort,
+                "columns" => columns,
+                "name" => name
+              }
+              call("ppm.git.history.list", params, &)
+            end
+
+            # One commit as its records: what it changed of each
+            #
+            # The commit's subject, body and trailers, then each of its records it
+            # changed: its status (added, changed, removed) and a summary.
+            #
+            # Method ppm.git.history.show (ppm git history show). Grant: read.
+            # Experimental: it may change or go in any release.
+            #
+            # @param repo [String, Numeric] A source (anfs/kernel; anfs: its default source) or a directory in its
+            #   clone or a worktree (repo)
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param commit [String, Numeric] (required; the argument commit)
+            # @return [ShowResult] a frozen Data: the fields are ShowResult's
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def show(
+              commit:,
+              repo: nil,
+              yes: nil,
+              &
+            )
+              params = {
+                "repo" => repo,
+                "yes" => yes,
+                "commit" => commit
+              }
+              call("ppm.git.history.show", params, &)
+            end
           end
         end
       end

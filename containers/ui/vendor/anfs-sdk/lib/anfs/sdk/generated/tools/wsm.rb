@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.52.0-dev.1) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 module Anfs
@@ -8,8 +8,8 @@ module Anfs
     module Tools
       # spaces: directories of your sources, linked into place with their repositories
       #
-      # The tool wsm (anfs/wsm). wsm: 15 methods, the groups repo, role, skill, mcp, event, lease,
-      # config, home.
+      # The tool wsm (anfs/wsm). wsm: 16 methods, the groups repo, role, skill, mcp, event, policy,
+      # lease, config, home, git.
       class Wsm < ::Anfs::SDK::Tool
         # The wsm repo commands
         def repo
@@ -36,6 +36,11 @@ module Anfs
           @event ||= Event.new(@client)
         end
 
+        # The wsm policy commands
+        def policy
+          @policy ||= Policy.new(@client)
+        end
+
         # The wsm lease commands
         def lease
           @lease ||= Lease.new(@client)
@@ -51,12 +56,17 @@ module Anfs
           @home ||= Home.new(@client)
         end
 
+        # The wsm git commands
+        def git
+          @git ||= Git.new(@client)
+        end
+
         # The result of wsm.list: a row with the fields coordinator (String, nil), coordinator_holder (Hash,
         # nil), coordinator_kind (String, nil), dir (String, nil), file (String, nil), harness (String, nil),
         # id (String, nil), in_the_way (String, nil), lease (Hash, nil), lease_summary (String, nil), leftover
         # (String, nil), missing (String, nil), next (String, nil), next_summary (String, nil), note (String,
-        # nil), reason (String, nil), space (String, nil), state (String, nil), status (String, nil), wrong
-        # (String, nil).
+        # nil), parent (String, nil), reason (String, nil), sections (Hash, nil), space (String, nil), stamp
+        # (String, nil), state (String, nil), status (String, nil), wrong (String, nil).
         ListResult = ::Anfs::SDK::Result.define(
           coordinator: nil,
           coordinator_holder: nil,
@@ -73,8 +83,11 @@ module Anfs
           next: nil,
           next_summary: nil,
           note: nil,
+          parent: nil,
           reason: nil,
+          sections: nil,
           space: nil,
+          stamp: nil,
           state: nil,
           status: nil,
           wrong: nil
@@ -82,9 +95,10 @@ module Anfs
 
         # The result of wsm.show: the object with the fields containers (Array<String>), coordinator (String,
         # nil), dir (String, nil), files (Array<Hash>), id (String, nil), links (Array<Hash>), machines
-        # (Array<String>), merged (String, nil), next (String, nil), note (String, nil), reason (String, nil),
-        # recorded (Array<Hash>), repos (Array<Hash>), skills (Array<Hash>), space (String, nil), space_yml
-        # (String, nil), state (String, nil), status (String, nil).
+        # (Array<String>), merged (String, nil), next (String, nil), note (String, nil), parent (String, nil),
+        # reason (String, nil), recorded (Array<Hash>), repos (Array<Hash>), sections (String, nil), settings
+        # (String, nil), skills (Array<Hash>), space (String, nil), space_yml (String, nil), stamp (String,
+        # nil), state (String, nil), status (String, nil).
         #
         # ShowResult::FilesItem: file (String, nil), status (String, nil).
         #
@@ -95,8 +109,8 @@ module Anfs
         # ShowResult::ReposItem: ahead (String, nil), dir (String, nil), name (String, nil), path (String,
         # nil), repository (String, nil), source (String, nil), status (String, nil), url (String, nil).
         #
-        # ShowResult::SkillsItem: name (String, nil), repo (String, nil), skill (String, nil), status (String,
-        # nil).
+        # ShowResult::SkillsItem: from (String, nil), name (String, nil), repo (String, nil), skill (String,
+        # nil), status (String, nil).
         ShowResult = ::Anfs::SDK::Result.define(
           containers: :array,
           coordinator: nil,
@@ -115,6 +129,7 @@ module Anfs
           merged: nil,
           next: nil,
           note: nil,
+          parent: nil,
           reason: nil,
           recorded: ::Anfs::SDK::Result.many(
             recorded: nil,
@@ -131,7 +146,10 @@ module Anfs
             status: nil,
             url: nil
           ),
+          sections: nil,
+          settings: nil,
           skills: ::Anfs::SDK::Result.many(
+            from: nil,
             name: nil,
             repo: nil,
             skill: nil,
@@ -139,6 +157,7 @@ module Anfs
           ),
           space: nil,
           space_yml: nil,
+          stamp: nil,
           state: nil,
           status: nil
         )
@@ -179,8 +198,8 @@ module Anfs
         #
         # The spaces the sources define, at and below the current directory (as ls: in
         # a space, it and its subspaces; outside every organisation, all; --all, all).
-        # HARNESS is the kind of the coordinator lease's holder (claude, herdr,
-        # firstmate, shell), LEASE that lease: live and its last renewal, expired and
+        # HARNESS is the kind of the coordinator lease's holder (the word its
+        # adapter gives, or shell), LEASE that lease: live and its last renewal, expired and
         # when, dead (its holder's process is gone), - (never held, or free). NEXT is
         # the command that fixes the row, why in parentheses. STATE:
         #   ok             installed as space.yml says
@@ -193,7 +212,7 @@ module Anfs
         #                  beside it (coordinator policy, anfs:) differs: wsm install
         #   invalid        space.yml does not validate: wsm validate SPACE says why
         #   not in the source  installed, its source dropped it: wsm remove SPACE
-        # Incomplete and stale: incomplete, NEXT naming both (wsm help spaces)
+        # Incomplete and stale: incomplete, NEXT naming both (wsm help spaces: --json)
         #
         # Method wsm.list (wsm list; aliases: ls). Grant: read. Package: anfs/wsm.
         # Experimental: it may change or go in any release.
@@ -227,6 +246,10 @@ module Anfs
         # @param lease [String, Array<String>] Only the rows whose lease matches: globs (--lease=GLOBS)
         # @param next [String, Array<String>] Only the rows whose next matches: globs (--next=GLOBS)
         # @param reason [String, Array<String>] Only the rows whose reason matches: globs (--reason=GLOBS)
+        # @param parent [String, Array<String>] Only the rows whose parent matches: globs (--parent=GLOBS)
+        # @param stamp [String, Array<String>] Only the rows whose stamp matches: globs (--stamp=GLOBS)
+        # @param sections [String, Array<String>] Only the rows whose sections matches: globs
+        #   (--sections=GLOBS)
         # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
         # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
         # @param spec [String, Numeric] A space, a prefix (lgat/), or a directory (., ../lgat) as ls takes one
@@ -257,6 +280,9 @@ module Anfs
           lease: nil,
           next: nil,
           reason: nil,
+          parent: nil,
+          stamp: nil,
+          sections: nil,
           sort: nil,
           columns: nil,
           spec: nil,
@@ -285,6 +311,9 @@ module Anfs
             "lease" => lease,
             "next" => binding.local_variable_get(:next),
             "reason" => reason,
+            "parent" => parent,
+            "stamp" => stamp,
+            "sections" => sections,
             "sort" => sort,
             "columns" => columns,
             "spec" => spec
@@ -298,8 +327,11 @@ module Anfs
         # its files and links, then each skill and repository it declares (as skill ls
         # and repo ls list them, a repository by its name), its policy (coordinator:
         # and anfs:, each value's layer named: space.yml, WSM_ANFS or wsm's default;
-        # --json merged: values, provenance, layers), the policy wsm install recorded beside
-        # that policy, and its space.yml as written. Its stores and its guard are not wsm's (stores:, guard:)
+        # --json merged: values, provenance, layers), its settings (wsm:, inherited
+        # down the spaces, each value's layer named; --json settings), the policy wsm
+        # install recorded beside that policy, and its space.yml as written. Its stores and its guard are not
+        # wsm's (stores:, guard:);
+        # parent, stamp and sections are wsm ls --json's
         #
         # Method wsm.show (wsm show). Grant: read. Package: anfs/wsm.
         # Experimental: it may change or go in any release.
@@ -323,7 +355,7 @@ module Anfs
 
         # Link spaces and clone their repositories
         #
-        # Link spaces into $WSM_SPACES_HOME/<id> and clone their repositories,
+        # Link spaces into ~/.local/share/anfs/spaces/<id> and clone their repositories,
         # dependencies first. SPEC is an id (org, org/path, or a path) or a
         # prefix ending in / (org/, org/path/); none is the space at .
         #
@@ -532,6 +564,45 @@ module Anfs
           call("wsm.cd", params, &)
         end
 
+        # Complete a space, as its on_enter says, then run CMD in it
+        #
+        # What entering a space does (wsm cd runs it, as an agent session's start
+        # does): what wsm ls calls incomplete or stale is completed by wsm install's
+        # own steps, as the space's wsm.on_enter says: auto, all of it; ask, the links,
+        # and at a terminal it asks before a clone or the coordinator's setup; off,
+        # nothing. Then CMD, when given, runs in the space's directory with ANFS_SPACE
+        # set to its id; the exit status is CMD's, and what the completion said goes
+        # to stderr. No SPACE: the installed space containing . (wsm help entering)
+        #
+        # Method wsm.run (wsm run). Grant: write. Package: anfs/wsm.
+        # Experimental: it may change or go in any release.
+        #
+        # @param dry_run [Boolean] Say what the completion would do (no CMD)
+        # @param yes [Boolean] Do not ask (-y): every command takes it
+        # @param space [String, Numeric] (the argument [space])
+        # @param cmd [String, Numeric, Array<String, Numeric>] (the argument [-- cmd...]; on the wire: __ cmd)
+        # @param passthrough [Array<String>] Words the command passes on, appended as given
+        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+        #   is then {"exit" => 0}
+        def run(
+          dry_run: nil,
+          yes: nil,
+          space: nil,
+          cmd: nil,
+          passthrough: nil,
+          &
+        )
+          params = {
+            "dry_run" => dry_run,
+            "yes" => yes,
+            "space" => space,
+            "__ cmd" => cmd,
+            "passthrough" => passthrough
+          }
+          call("wsm.run", params, &)
+        end
+
         # Print that path; no QUERY means the installed space containing .
         #
         # Method wsm.path (wsm path). Grant: read. Package: anfs/wsm.
@@ -613,18 +684,13 @@ module Anfs
         # Rewrite each space.yml SPEC names (none: the space at ., a prefix: every
         # space under it) in its source, from the old shape to the new (anfs-pvkbg:
         # the top-level keys are the space's resources): a repository's role: docs or
-        # register becomes stores: {docs:, register:} by its name, role: reference a
-        # name in the space's own guard.except; policy: becomes guard: {level:} (guard), notices: and
-        # approvals: at the top; the sources
+        # register becomes stores: {docs:, register:} by its name (role: reference is
+        # dropped and said); policy: becomes notices: and approvals: at the top (its
+        # guard is dropped and said: the guard is agm's, agm help hooks); the sources
         # stores.also, guard.also (and policy's governs) and links: name become
         # repositories entries with source: (linked into the space; the rest is
-        # dropped and said), and those keys go;
-        # dispatch: becomes rules: (as: is wake:); guard: (with what the steps above
-        # put there) becomes the before-edit hook's guard, agents.hooks.before-edit.guard
-        # {level, except} (agm help hooks); an except id of another space's repository
-        # (<space>/<name>: a space names only its own, anfs-r43pk) goes into that
-        # space's own space.yml, by its name, its keys created as needed; a file of
-        # two YAML documents (an id: above a ---) one. Comments are kept where yq
+        # dropped and said), and those keys go; dispatch: becomes rules: (as: is
+        # wake:); a file of two YAML documents (an id: above a ---) one. Comments are kept where yq
         # keeps them; --commit commits them in their sources. A space already in the
         # new shape is left as it is
         #
@@ -668,8 +734,8 @@ module Anfs
         # repositories (another space's is an error: its own space.yml states it, wsm
         # migrate moves it), and a policy (lib/anfs/policies: the guard's level,
         # approvals) a subspace tightens only: a looser value than a space above
-        # states is a warning where it is not applied, an error where its reader takes
-        # each space's own yet (approvals, anfsd's). Exit 1 on an error
+        # states is a warning (not applied: the stricter stands, wsm policy ls), an
+        # error where its reader takes each space's own yet. Exit 1 on an error
         #
         # Method wsm.validate (wsm validate). Grant: read. Package: anfs/wsm.
         # Experimental: it may change or go in any release.
@@ -739,7 +805,7 @@ module Anfs
         #   coordinator: window, else 5s) (DURATION)
         # @param max [String, Numeric] Give up after this long: exit 3 with nothing printed (default: none)
         #   (DURATION)
-        # @param hook [Boolean] Claude Code's asyncRewake form: the batch on stderr and exit 2; nothing on
+        # @param hook [Boolean] A harness hook's rewake form: the batch on stderr and exit 2; nothing on
         #   stdout
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param role [String, Numeric] (required; the argument role)
@@ -1275,9 +1341,10 @@ module Anfs
 
         # wsm skill: 4 methods
         class Skill < ::Anfs::SDK::Tool
-          # The result of wsm.skill.list: a row with the fields name (String, nil), repo (String, nil), skill
-          # (String, nil), space (String, nil), status (String, nil).
+          # The result of wsm.skill.list: a row with the fields from (String, nil), name (String, nil), repo
+          # (String, nil), skill (String, nil), space (String, nil), status (String, nil).
           ListResult = ::Anfs::SDK::Result.define(
+            from: nil,
             name: nil,
             repo: nil,
             skill: nil,
@@ -1305,7 +1372,11 @@ module Anfs
             status: nil
           )
 
-          # Each skill an installed space declares, and its state there
+          # Each skill an installed space has, and its state there
+          #
+          # Each skill a space has, its own and those of the spaces above it while it
+          # inherits them (wsm.inherit_skills, a setting: true unless a space says
+          # false), and its state there; --json from names the space that states it
           #
           # Method wsm.skill.list (wsm skill list; aliases: ls). Grant: read. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
@@ -1317,6 +1388,7 @@ module Anfs
           # @param repo [String, Array<String>] Only the rows whose repo matches: globs (--repo=GLOBS)
           # @param space [String, Array<String>] Only the rows whose space matches: globs (--space=GLOBS)
           # @param name [String, Array<String>] Only the rows whose name matches: globs (--name=GLOBS)
+          # @param from [String, Array<String>] Only the rows whose from matches: globs (--from=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param spec [String, Numeric] (the argument [spec])
@@ -1331,6 +1403,7 @@ module Anfs
             repo: nil,
             space: nil,
             name: nil,
+            from: nil,
             sort: nil,
             columns: nil,
             spec: nil,
@@ -1344,6 +1417,7 @@ module Anfs
               "repo" => repo,
               "space" => space,
               "name" => name,
+              "from" => from,
               "sort" => sort,
               "columns" => columns,
               "spec" => spec
@@ -1640,6 +1714,79 @@ module Anfs
           end
         end
 
+        # wsm policy: 1 method
+        class Policy < ::Anfs::SDK::Tool
+          # The result of wsm.policy.list: a row with the fields by (String, nil), declared (String, nil), field
+          # (String, nil), from (String, nil), id (String, nil), space (String, nil), value (String, nil).
+          ListResult = ::Anfs::SDK::Result.define(
+            by: nil,
+            declared: nil,
+            field: nil,
+            from: nil,
+            id: nil,
+            space: nil,
+            value: nil
+          )
+
+          # Each space's policies, as the spaces above it merge them
+          #
+          # Each policy of each space under SPEC (none: every space the sources define),
+          # merged down the spaces from the root space: FIELD its path in space.yml, VALUE
+          # the one in force (none: no space states it, its reader's default), FROM the
+          # space that states it, DECLARED the space's own (one that differs from VALUE is
+          # looser, not applied: the stricter stands), BY the tool that reads it (agm: the guard's level, with
+          # its machine's defaults and
+          # overrides on top, agm guard show; anfsd: approvals:, from here)
+          #
+          # Method wsm.policy.list (wsm policy list; aliases: ls). Grant: read. Package: anfs/wsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param space [String, Array<String>] Only the rows whose space matches: globs (--space=GLOBS)
+          # @param field [String, Array<String>] Only the rows whose field matches: globs (--field=GLOBS)
+          # @param value [String, Array<String>] Only the rows whose value matches: globs (--value=GLOBS)
+          # @param from [String, Array<String>] Only the rows whose from matches: globs (--from=GLOBS)
+          # @param declared [String, Array<String>] Only the rows whose declared matches: globs
+          #   (--declared=GLOBS)
+          # @param by [String, Array<String>] Only the rows whose by matches: globs (--by=GLOBS)
+          # @param id [String, Array<String>] Only the rows whose id matches: globs (--id=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param spec [String, Numeric] (the argument [spec])
+          # @return [Array<ListResult>] a row each: the fields are ListResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def list(
+            yes: nil,
+            space: nil,
+            field: nil,
+            value: nil,
+            from: nil,
+            declared: nil,
+            by: nil,
+            id: nil,
+            sort: nil,
+            columns: nil,
+            spec: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "space" => space,
+              "field" => field,
+              "value" => value,
+              "from" => from,
+              "declared" => declared,
+              "by" => by,
+              "id" => id,
+              "sort" => sort,
+              "columns" => columns,
+              "spec" => spec
+            }
+            call("wsm.policy.list", params, &)
+          end
+        end
+
         # wsm lease: 5 methods
         class Lease < ::Anfs::SDK::Tool
           # The result of wsm.lease.list: a row with the fields claim (String, nil), claimed (String, nil),
@@ -1789,7 +1936,8 @@ module Anfs
           # @param session [String, Numeric] The holder's session (default: pid:<pid>) (ID)
           # @param pid [String, Numeric] The process whose life is the lease's (default: the caller's, wsm's
           #   parent) (PID)
-          # @param kind [String, Numeric] What holds it: claude, herdr, firstmate, shell (default: shell) (KIND)
+          # @param kind [String, Numeric] What holds it: a word its adapter gives, as shell (default: shell)
+          #   (KIND)
           # @param ttl [String, Numeric] How long a listening lease lives unrenewed (default 90s) (DURATION)
           # @param work_ttl [String, Numeric] How long a working one does (default 2h) (DURATION)
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -2011,135 +2159,332 @@ module Anfs
           end
         end
 
-        # wsm home: 3 methods
+        # wsm home: 1 method
         class Home < ::Anfs::SDK::Tool
-          # The result of wsm.home.list: a row with the fields default (String, nil), home (String, nil), path
-          # (String, nil), previous (String, nil), status (String, nil).
-          ListResult = ::Anfs::SDK::Result.define(
-            default: nil,
-            home: nil,
-            path: nil,
-            previous: nil,
-            status: nil
+          # The result of wsm.home.show: the object with the fields spaces (String, nil), work (String, nil).
+          ShowResult = ::Anfs::SDK::Result.define(
+            spaces: nil,
+            work: nil
           )
 
-          # Each home: where it is and why
+          # Where the spaces and the jobs are
           #
-          # spaces is where wsm installs the spaces (WSM_SPACES_HOME), work where agm
-          # makes its jobs (ANFS_WORK_HOME). STATUS: default (XDG: ~/.local/share/anfs/),
-          # setting (wsm config), environment, or old: the files are still at ~/spaces
-          # or ~/work, where the tools used to put them (wsm home move moves them)
+          # spaces is where wsm installs the spaces, work where agm makes its jobs:
+          # $XDG_DATA_HOME/anfs/spaces and $XDG_DATA_HOME/anfs/work (~/.local/share/anfs/),
+          # a standard. Wanted elsewhere, that path is your own link
           #
-          # Method wsm.home.list (wsm home list; aliases: ls). Grant: read. Package: anfs/wsm.
+          # Method wsm.home.show (wsm home show). Grant: read. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param home [String, Array<String>] Only the rows whose home matches: globs (--home=GLOBS)
+          # @return [ShowResult] a frozen Data: the fields are ShowResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def show(
+            yes: nil,
+            &
+          )
+            params = {
+              "yes" => yes
+            }
+            call("wsm.home.show", params, &)
+          end
+        end
+
+        # wsm git: 3 methods, the groups history
+        class Git < ::Anfs::SDK::Tool
+          # The wsm git history commands
+          def history
+            @history ||= History.new(@client)
+          end
+
+          # The result of wsm.git.diff: a row with the fields files (Numeric, nil), note (String, nil), record
+          # (String, nil), status (String, nil).
+          DiffResult = ::Anfs::SDK::Result.define(
+            files: nil,
+            note: nil,
+            record: nil,
+            status: nil
+          )
+
+          # The result of wsm.git.status: a row with the fields files (Array<String>), record (String, nil),
+          # status (String, nil).
+          StatusResult = ::Anfs::SDK::Result.define(
+            files: :array,
+            record: nil,
+            status: nil
+          )
+
+          # The records a range changed, and what each needs
+          #
+          # What HEAD changes since its merge base with BASE (git diff BASE...HEAD),
+          # in the files its kinds declare: each record, its status and what it
+          # needs. RANGE: BASE..HEAD or BASE...HEAD (the same); default: the default
+          # branch...HEAD.
+          #
+          # Method wsm.git.diff (wsm git diff). Grant: read. Package: anfs/wsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param record [String, Array<String>] Only the rows whose record matches: globs (--record=GLOBS)
           # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
-          # @param path [String, Array<String>] Only the rows whose path matches: globs (--path=GLOBS)
-          # @param default [String, Array<String>] Only the rows whose default matches: globs (--default=GLOBS)
-          # @param previous [String, Array<String>] Only the rows whose previous matches: globs
-          #   (--previous=GLOBS)
+          # @param note [String, Array<String>] Only the rows whose note matches: globs (--note=GLOBS)
+          # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param range [String, Numeric] (the argument [range])
+          # @return [Array<DiffResult>] a row each: the fields are DiffResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def diff(
+            repo: nil,
+            yes: nil,
+            record: nil,
+            status: nil,
+            note: nil,
+            files: nil,
+            sort: nil,
+            columns: nil,
+            range: nil,
+            &
+          )
+            params = {
+              "repo" => repo,
+              "yes" => yes,
+              "record" => record,
+              "status" => status,
+              "note" => note,
+              "files" => files,
+              "sort" => sort,
+              "columns" => columns,
+              "range" => range
+            }
+            call("wsm.git.diff", params, &)
+          end
+
+          # Its records with uncommitted changes
+          #
+          # Each record whose files have changes not committed, staged or not, or are
+          # new: STATUS changed, new or removed; --json also its files.
+          #
+          # Method wsm.git.status (wsm git status). Grant: read. Package: anfs/wsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param record [String, Array<String>] Only the rows whose record matches: globs (--record=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
-          # @return [Array<ListResult>] a row each: the fields are ListResult's
+          # @return [Array<StatusResult>] a row each: the fields are StatusResult's
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
-          def list(
+          def status(
+            repo: nil,
             yes: nil,
-            home: nil,
+            record: nil,
             status: nil,
-            path: nil,
-            default: nil,
-            previous: nil,
+            files: nil,
             sort: nil,
             columns: nil,
             pattern: nil,
             &
           )
             params = {
+              "repo" => repo,
               "yes" => yes,
-              "home" => home,
+              "record" => record,
               "status" => status,
-              "path" => path,
-              "default" => default,
-              "previous" => previous,
+              "files" => files,
               "sort" => sort,
               "columns" => columns,
               "pattern" => pattern
             }
-            call("wsm.home.list", params, &)
+            call("wsm.git.status", params, &)
           end
 
-          # Print a home's path: spaces (the default) or work
+          # Its checks at a git hook: pre-commit, commit-msg, pre-push
           #
-          # Method wsm.home.path (wsm home path). Grant: read. Package: anfs/wsm.
+          # What it checks of a commit or a push being made, as the hook runner
+          # (lib/anfs/git-hooks/run) calls it, with the hook's arguments (commit-msg:
+          # the message's file). Most tools have none: nothing, exit 0. 1: refused.
+          #
+          # Method wsm.git.check (wsm git check). Grant: read. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
           #
+          # @param repo [String, Numeric] The repository (default: the current directory) (dir)
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param home [String, Numeric] (the argument [home])
-          # @return [String] as the JSON has it (no result declared)
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def path(
-            yes: nil,
-            home: nil,
-            &
-          )
-            params = {
-              "yes" => yes,
-              "home" => home
-            }
-            call("wsm.home.path", params, &)
-          end
-
-          # Move the homes to where they belong, and point everything at them
-          #
-          # Move each HOME (spaces, work; default both) from where its files are to where
-          # it belongs: its setting, else its default (~/.local/share/anfs/spaces and
-          # .../work). One rename each, then the links in it and into it, the git
-          # worktrees (git worktree repair), the jobs' records, anfsd's and agm's, and the
-          # harnesses' (each adapter's own) point at the new place, and nothing at the old.
-          # --to DIR moves the spaces' home to DIR and sets WSM_SPACES_HOME. Recorded:
-          # --back moves each back where the last move found it. Refused when something is
-          # at the new place, or it is on another filesystem. As mv: silent when it is
-          # done, -v says each step, -n each step it would take; -i asks first
-          #
-          # Method wsm.home.move (wsm home move). Grant: write. Package: anfs/wsm.
-          # Experimental: it may change or go in any release.
-          #
-          # @param to [String, Numeric] The spaces' home goes to DIR (WSM_SPACES_HOME is set to it) (DIR)
-          # @param back [Boolean] Move each home back where the last move found it
-          # @param dry_run [Boolean] Say every step, change nothing
-          # @param verbose [Boolean] Say each step as it is done
-          # @param interactive [Boolean] Ask before moving (as mv -i)
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param home [String, Numeric, Array<String, Numeric>] (the argument [home...])
+          # @param hook [String, Numeric] (required; the argument hook)
+          # @param arg [String, Numeric, Array<String, Numeric>] (the argument [arg...])
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
-          def move(
-            to: nil,
-            back: nil,
-            dry_run: nil,
-            verbose: nil,
-            interactive: nil,
+          def check(
+            hook:,
+            repo: nil,
             yes: nil,
-            home: nil,
+            arg: nil,
             &
           )
             params = {
-              "to" => to,
-              "back" => back,
-              "dry_run" => dry_run,
-              "verbose" => verbose,
-              "interactive" => interactive,
+              "repo" => repo,
               "yes" => yes,
-              "home" => home
+              "hook" => hook,
+              "arg" => arg
             }
-            call("wsm.home.move", params, &)
+            call("wsm.git.check", params, &)
+          end
+
+          # wsm git history: 2 methods
+          class History < ::Anfs::SDK::Tool
+            # The result of wsm.git.history.list: a row with the fields author (String, nil), commit (String,
+            # nil), date (String, nil), files (Array<String>), records (Array<String>), sha (String, nil), subject
+            # (String, nil), time (Numeric, nil), trailers (Hash, nil).
+            ListResult = ::Anfs::SDK::Result.define(
+              author: nil,
+              commit: nil,
+              date: nil,
+              files: :array,
+              records: :array,
+              sha: nil,
+              subject: nil,
+              time: nil,
+              trailers: nil
+            )
+
+            # The result of wsm.git.history.show: the object with the fields author (String, nil), body (String,
+            # nil), commit (String, nil), date (String, nil), files (Array<String>), records (Array<Hash>), sha
+            # (String, nil), subject (String, nil), trailers (Hash).
+            #
+            # ShowResult::RecordsItem: record (String, nil), status (String, nil), summary (String, nil).
+            ShowResult = ::Anfs::SDK::Result.define(
+              author: nil,
+              body: nil,
+              commit: nil,
+              date: nil,
+              files: :array,
+              records: ::Anfs::SDK::Result.many(
+                record: nil,
+                status: nil,
+                summary: nil
+              ),
+              sha: nil,
+              subject: nil,
+              trailers: nil
+            )
+
+            # The commits that touched its records, newest first
+            #
+            # The commits (no merges) that changed the files its kinds declare (their
+            # files:, else a resource's folder), in the repository: COMMIT DATE BY
+            # SUBJECT RECORDS, the records each changed. NAME: only that record's.
+            # --rev: what git log takes (main, v0.5.0..main; default HEAD). --trailer
+            # KEY[=VALUE]: only commits with that trailer (any value, or that one);
+            # given again, every one. --since and --until: git's times (2026-12-01,
+            # "2 weeks ago", @<epoch>). --json also: sha, time, trailers (an object:
+            # each key's values), files.
+            #
+            # Method wsm.git.history.list (wsm git history list; aliases: ls). Grant: read. Package: anfs/wsm.
+            # Experimental: it may change or go in any release.
+            #
+            # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+            # @param rev [String, Numeric] The commits git log lists for it (default HEAD) (rev)
+            # @param trailer [String, Numeric, Array<String, Numeric>] Only commits with this trailer, KEY or
+            #   KEY=VALUE (key; repeatable)
+            # @param since [String, Numeric] Made at or after it (time)
+            # @param until [String, Numeric] Made before it (time)
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param commit [String, Array<String>] Only the rows whose commit matches: globs (--commit=GLOBS)
+            # @param date [String, Array<String>] Only the rows whose date matches: globs (--date=GLOBS)
+            # @param author [String, Array<String>] Only the rows whose author matches: globs (--author=GLOBS)
+            # @param subject [String, Array<String>] Only the rows whose subject matches: globs (--subject=GLOBS)
+            # @param records [String, Array<String>] Only the rows whose records matches: globs (--records=GLOBS)
+            # @param sha [String, Array<String>] Only the rows whose sha matches: globs (--sha=GLOBS)
+            # @param time [String, Array<String>] Only the rows whose time matches: globs (--time=GLOBS)
+            # @param trailers [String, Array<String>] Only the rows whose trailers matches: globs
+            #   (--trailers=GLOBS)
+            # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
+            # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+            # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+            # @param name [String, Numeric] (the argument [name])
+            # @return [Array<ListResult>] a row each: the fields are ListResult's
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def list(
+              repo: nil,
+              rev: nil,
+              trailer: nil,
+              since: nil,
+              until: nil,
+              yes: nil,
+              commit: nil,
+              date: nil,
+              author: nil,
+              subject: nil,
+              records: nil,
+              sha: nil,
+              time: nil,
+              trailers: nil,
+              files: nil,
+              sort: nil,
+              columns: nil,
+              name: nil,
+              &
+            )
+              params = {
+                "repo" => repo,
+                "rev" => rev,
+                "trailer" => trailer && Array(trailer),
+                "since" => since,
+                "until" => binding.local_variable_get(:until),
+                "yes" => yes,
+                "commit" => commit,
+                "date" => date,
+                "author" => author,
+                "subject" => subject,
+                "records" => records,
+                "sha" => sha,
+                "time" => time,
+                "trailers" => trailers,
+                "files" => files,
+                "sort" => sort,
+                "columns" => columns,
+                "name" => name
+              }
+              call("wsm.git.history.list", params, &)
+            end
+
+            # One commit as its records: what it changed of each
+            #
+            # The commit's subject, body and trailers, then each of its records it
+            # changed: its status (added, changed, removed) and a summary.
+            #
+            # Method wsm.git.history.show (wsm git history show). Grant: read. Package: anfs/wsm.
+            # Experimental: it may change or go in any release.
+            #
+            # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param commit [String, Numeric] (required; the argument commit)
+            # @return [ShowResult] a frozen Data: the fields are ShowResult's
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def show(
+              commit:,
+              repo: nil,
+              yes: nil,
+              &
+            )
+              params = {
+                "repo" => repo,
+                "yes" => yes,
+                "commit" => commit
+              }
+              call("wsm.git.history.show", params, &)
+            end
           end
         end
       end

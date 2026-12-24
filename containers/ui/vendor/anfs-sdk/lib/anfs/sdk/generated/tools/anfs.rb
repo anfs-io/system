@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.52.0-dev.1) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 module Anfs
@@ -9,7 +9,7 @@ module Anfs
       # the toolkit: stacks of packages, containers, VMs, skills and spaces
       #
       # The tool anfs. anfs: 7 methods, the groups organization, catalog, source, shell, bug, event,
-      # config, bus, inbox.
+      # config, git, bus, callback, inbox, tool.
       class Anfs < ::Anfs::SDK::Tool
         # The anfs organization commands
         def organization
@@ -46,14 +46,29 @@ module Anfs
           @config ||= Config.new(@client)
         end
 
+        # The anfs git commands
+        def git
+          @git ||= Git.new(@client)
+        end
+
         # The anfs bus commands
         def bus
           @bus ||= Bus.new(@client)
         end
 
+        # The anfs callback commands
+        def callback
+          @callback ||= Callback.new(@client)
+        end
+
         # The anfs inbox commands
         def inbox
           @inbox ||= Inbox.new(@client)
+        end
+
+        # The anfs tool commands
+        def tool
+          @tool ||= Tool.new(@client)
         end
 
         # The result of anfs.version: the object with the fields anfs (String), release (String, nil), tools
@@ -770,10 +785,11 @@ module Anfs
         # anfs source: 9 methods
         class Source < ::Anfs::SDK::Tool
           # The result of anfs.source.list: a row with the fields ahead (Numeric, nil), behind (Numeric, nil),
-          # branch (String, nil), clone (Boolean, nil), fetched (String, nil), fetched_ago (String, nil), layer
-          # (String, nil), organization (String, nil), origin (String, nil), path (String, nil), priority
-          # (Numeric, nil), provides (Array<String>), ref (String, nil), resolve (String, nil), source (String,
-          # nil), status (String, nil), ui (Boolean, nil), upstream (String, nil), url (String, nil).
+          # branch (String, nil), clone (Boolean, nil), fetched (String, nil), fetched_ago (String, nil), hooks
+          # (String, nil), layer (String, nil), organization (String, nil), origin (String, nil), path (String,
+          # nil), priority (Numeric, nil), provides (Array<String>), ref (String, nil), resolve (String, nil),
+          # source (String, nil), status (String, nil), ui (Boolean, nil), upstream (String, nil), url (String,
+          # nil).
           ListResult = ::Anfs::SDK::Result.define(
             ahead: nil,
             behind: nil,
@@ -781,6 +797,7 @@ module Anfs
             clone: nil,
             fetched: nil,
             fetched_ago: nil,
+            hooks: nil,
             layer: nil,
             organization: nil,
             origin: nil,
@@ -798,11 +815,11 @@ module Anfs
 
           # The result of anfs.source.show: the object with the fields ahead (Numeric, nil), behind (Numeric,
           # nil), branch (String, nil), changed (Numeric, nil), clone (Boolean, nil), commit (Hash), counts
-          # (Hash), fetched (String, nil), fetched_ago (String, nil), layer (String, nil), link (String, nil),
-          # linked (Boolean, nil), organization (String, nil), origin (String, nil), path (String, nil),
-          # priority (Numeric, nil), provides (Array<String>), ref (String, nil), resolve (String, nil), source
-          # (String, nil), status (String, nil), ui (Boolean, nil), untracked (Numeric, nil), upstream (String,
-          # nil), url (String, nil).
+          # (Hash), fetched (String, nil), fetched_ago (String, nil), hooks (String, nil), layer (String, nil),
+          # link (String, nil), linked (Boolean, nil), organization (String, nil), origin (String, nil), path
+          # (String, nil), priority (Numeric, nil), provides (Array<String>), ref (String, nil), resolve
+          # (String, nil), source (String, nil), status (String, nil), ui (Boolean, nil), untracked (Numeric,
+          # nil), upstream (String, nil), url (String, nil).
           #
           # ShowResult::Commit: date (String, nil), sha (String, nil), subject (String, nil).
           #
@@ -840,6 +857,7 @@ module Anfs
             ),
             fetched: nil,
             fetched_ago: nil,
+            hooks: nil,
             layer: nil,
             link: nil,
             linked: nil,
@@ -908,6 +926,7 @@ module Anfs
           # @param fetched [String, Array<String>] Only the rows whose fetched matches: globs (--fetched=GLOBS)
           # @param path [String, Array<String>] Only the rows whose path matches: globs (--path=GLOBS)
           # @param ref [String, Array<String>] Only the rows whose ref matches: globs (--ref=GLOBS)
+          # @param hooks [String, Array<String>] Only the rows whose hooks matches: globs (--hooks=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
@@ -937,6 +956,7 @@ module Anfs
             fetched: nil,
             path: nil,
             ref: nil,
+            hooks: nil,
             sort: nil,
             columns: nil,
             pattern: nil,
@@ -964,6 +984,7 @@ module Anfs
               "fetched" => fetched,
               "path" => path,
               "ref" => ref,
+              "hooks" => hooks,
               "sort" => sort,
               "columns" => columns,
               "pattern" => pattern
@@ -1903,14 +1924,318 @@ module Anfs
           end
         end
 
-        # the bus: NATS with JetStream and anfsd, as services of yours
-        #
-        # The tool anfs bus (anfs/anfsd). anfs bus: 8 methods.
-        class Bus < ::Anfs::SDK::Tool
-          # The result of anfs.bus.status: a row with the fields detail (String, nil), service (String, nil),
+        # anfs git: 3 methods, the groups history
+        class Git < ::Anfs::SDK::Tool
+          # The anfs git history commands
+          def history
+            @history ||= History.new(@client)
+          end
+
+          # The result of anfs.git.diff: a row with the fields files (Numeric, nil), note (String, nil), record
+          # (String, nil), status (String, nil).
+          DiffResult = ::Anfs::SDK::Result.define(
+            files: nil,
+            note: nil,
+            record: nil,
+            status: nil
+          )
+
+          # The result of anfs.git.status: a row with the fields files (Array<String>), record (String, nil),
           # status (String, nil).
           StatusResult = ::Anfs::SDK::Result.define(
+            files: :array,
+            record: nil,
+            status: nil
+          )
+
+          # The records a range changed, and what each needs
+          #
+          # What HEAD changes since its merge base with BASE (git diff BASE...HEAD),
+          # in the files its kinds declare: each record, its status and what it
+          # needs. RANGE: BASE..HEAD or BASE...HEAD (the same); default: the default
+          # branch...HEAD.
+          #
+          # Method anfs.git.diff (anfs git diff). Grant: read.
+          # Experimental: it may change or go in any release.
+          #
+          # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param record [String, Array<String>] Only the rows whose record matches: globs (--record=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param note [String, Array<String>] Only the rows whose note matches: globs (--note=GLOBS)
+          # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param range [String, Numeric] (the argument [range])
+          # @return [Array<DiffResult>] a row each: the fields are DiffResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def diff(
+            repo: nil,
+            yes: nil,
+            record: nil,
+            status: nil,
+            note: nil,
+            files: nil,
+            sort: nil,
+            columns: nil,
+            range: nil,
+            &
+          )
+            params = {
+              "repo" => repo,
+              "yes" => yes,
+              "record" => record,
+              "status" => status,
+              "note" => note,
+              "files" => files,
+              "sort" => sort,
+              "columns" => columns,
+              "range" => range
+            }
+            call("anfs.git.diff", params, &)
+          end
+
+          # Its records with uncommitted changes
+          #
+          # Each record whose files have changes not committed, staged or not, or are
+          # new: STATUS changed, new or removed; --json also its files.
+          #
+          # Method anfs.git.status (anfs git status). Grant: read.
+          # Experimental: it may change or go in any release.
+          #
+          # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param record [String, Array<String>] Only the rows whose record matches: globs (--record=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+          #   argument [pattern...])
+          # @return [Array<StatusResult>] a row each: the fields are StatusResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def status(
+            repo: nil,
+            yes: nil,
+            record: nil,
+            status: nil,
+            files: nil,
+            sort: nil,
+            columns: nil,
+            pattern: nil,
+            &
+          )
+            params = {
+              "repo" => repo,
+              "yes" => yes,
+              "record" => record,
+              "status" => status,
+              "files" => files,
+              "sort" => sort,
+              "columns" => columns,
+              "pattern" => pattern
+            }
+            call("anfs.git.status", params, &)
+          end
+
+          # Its checks at a git hook: pre-commit, commit-msg, pre-push
+          #
+          # What it checks of a commit or a push being made, as the hook runner
+          # (lib/anfs/git-hooks/run) calls it, with the hook's arguments (commit-msg:
+          # the message's file). Most tools have none: nothing, exit 0. 1: refused.
+          #
+          # Method anfs.git.check (anfs git check). Grant: read.
+          # Experimental: it may change or go in any release.
+          #
+          # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param hook [String, Numeric] (required; the argument hook)
+          # @param arg [String, Numeric, Array<String, Numeric>] (the argument [arg...])
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def check(
+            hook:,
+            repo: nil,
+            yes: nil,
+            arg: nil,
+            &
+          )
+            params = {
+              "repo" => repo,
+              "yes" => yes,
+              "hook" => hook,
+              "arg" => arg
+            }
+            call("anfs.git.check", params, &)
+          end
+
+          # anfs git history: 2 methods
+          class History < ::Anfs::SDK::Tool
+            # The result of anfs.git.history.list: a row with the fields author (String, nil), commit (String,
+            # nil), date (String, nil), files (Array<String>), records (Array<String>), sha (String, nil), subject
+            # (String, nil), time (Numeric, nil), trailers (Hash, nil).
+            ListResult = ::Anfs::SDK::Result.define(
+              author: nil,
+              commit: nil,
+              date: nil,
+              files: :array,
+              records: :array,
+              sha: nil,
+              subject: nil,
+              time: nil,
+              trailers: nil
+            )
+
+            # The result of anfs.git.history.show: the object with the fields author (String, nil), body (String,
+            # nil), commit (String, nil), date (String, nil), files (Array<String>), records (Array<Hash>), sha
+            # (String, nil), subject (String, nil), trailers (Hash).
+            #
+            # ShowResult::RecordsItem: record (String, nil), status (String, nil), summary (String, nil).
+            ShowResult = ::Anfs::SDK::Result.define(
+              author: nil,
+              body: nil,
+              commit: nil,
+              date: nil,
+              files: :array,
+              records: ::Anfs::SDK::Result.many(
+                record: nil,
+                status: nil,
+                summary: nil
+              ),
+              sha: nil,
+              subject: nil,
+              trailers: nil
+            )
+
+            # The commits that touched its records, newest first
+            #
+            # The commits (no merges) that changed the files its kinds declare (their
+            # files:, else a resource's folder), in the repository: COMMIT DATE BY
+            # SUBJECT RECORDS, the records each changed. NAME: only that record's.
+            # --rev: what git log takes (main, v0.5.0..main; default HEAD). --trailer
+            # KEY[=VALUE]: only commits with that trailer (any value, or that one);
+            # given again, every one. --since and --until: git's times (2026-12-01,
+            # "2 weeks ago", @<epoch>). --json also: sha, time, trailers (an object:
+            # each key's values), files.
+            #
+            # Method anfs.git.history.list (anfs git history list; aliases: ls). Grant: read.
+            # Experimental: it may change or go in any release.
+            #
+            # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+            # @param rev [String, Numeric] The commits git log lists for it (default HEAD) (rev)
+            # @param trailer [String, Numeric, Array<String, Numeric>] Only commits with this trailer, KEY or
+            #   KEY=VALUE (key; repeatable)
+            # @param since [String, Numeric] Made at or after it (time)
+            # @param until [String, Numeric] Made before it (time)
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param commit [String, Array<String>] Only the rows whose commit matches: globs (--commit=GLOBS)
+            # @param date [String, Array<String>] Only the rows whose date matches: globs (--date=GLOBS)
+            # @param author [String, Array<String>] Only the rows whose author matches: globs (--author=GLOBS)
+            # @param subject [String, Array<String>] Only the rows whose subject matches: globs (--subject=GLOBS)
+            # @param records [String, Array<String>] Only the rows whose records matches: globs (--records=GLOBS)
+            # @param sha [String, Array<String>] Only the rows whose sha matches: globs (--sha=GLOBS)
+            # @param time [String, Array<String>] Only the rows whose time matches: globs (--time=GLOBS)
+            # @param trailers [String, Array<String>] Only the rows whose trailers matches: globs
+            #   (--trailers=GLOBS)
+            # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
+            # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+            # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+            # @param name [String, Numeric] (the argument [name])
+            # @return [Array<ListResult>] a row each: the fields are ListResult's
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def list(
+              repo: nil,
+              rev: nil,
+              trailer: nil,
+              since: nil,
+              until: nil,
+              yes: nil,
+              commit: nil,
+              date: nil,
+              author: nil,
+              subject: nil,
+              records: nil,
+              sha: nil,
+              time: nil,
+              trailers: nil,
+              files: nil,
+              sort: nil,
+              columns: nil,
+              name: nil,
+              &
+            )
+              params = {
+                "repo" => repo,
+                "rev" => rev,
+                "trailer" => trailer && Array(trailer),
+                "since" => since,
+                "until" => binding.local_variable_get(:until),
+                "yes" => yes,
+                "commit" => commit,
+                "date" => date,
+                "author" => author,
+                "subject" => subject,
+                "records" => records,
+                "sha" => sha,
+                "time" => time,
+                "trailers" => trailers,
+                "files" => files,
+                "sort" => sort,
+                "columns" => columns,
+                "name" => name
+              }
+              call("anfs.git.history.list", params, &)
+            end
+
+            # One commit as its records: what it changed of each
+            #
+            # The commit's subject, body and trailers, then each of its records it
+            # changed: its status (added, changed, removed) and a summary.
+            #
+            # Method anfs.git.history.show (anfs git history show). Grant: read.
+            # Experimental: it may change or go in any release.
+            #
+            # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param commit [String, Numeric] (required; the argument commit)
+            # @return [ShowResult] a frozen Data: the fields are ShowResult's
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def show(
+              commit:,
+              repo: nil,
+              yes: nil,
+              &
+            )
+              params = {
+                "repo" => repo,
+                "yes" => yes,
+                "commit" => commit
+              }
+              call("anfs.git.history.show", params, &)
+            end
+          end
+        end
+
+        # the bus: NATS with JetStream and anfsd, as services of yours
+        #
+        # The tool anfs bus (anfs/anfsd). anfs bus: 8 methods, the groups git.
+        class Bus < ::Anfs::SDK::Tool
+          # The anfs bus git commands
+          def git
+            @git ||= Git.new(@client)
+          end
+
+          # The result of anfs.bus.status: a row with the fields detail (String, nil), pid (String, nil), role
+          # (String, nil), service (String, nil), status (String, nil).
+          StatusResult = ::Anfs::SDK::Result.define(
             detail: nil,
+            pid: nil,
+            role: nil,
             service: nil,
             status: nil
           )
@@ -1926,7 +2251,10 @@ module Anfs
           # exit 1
           # when one is not ok (podman off or away, notify off or unavailable, a failed post-merge suite, and
           # items
-          # waiting, are not failures; only the rows shown count: anfs bus status nats)
+          # waiting, are not failures; only the rows shown count: anfs bus status nats). Service
+          # names alone read only their rows (anfs bus status anfsd nats: fast). --json adds pid
+          # (anfsd's row: its pid while it runs) and role (nats's row: this host's part on the
+          # bus, hub, leaf or alone)
           #
           # Method anfs.bus.status (anfs bus status). Grant: read. Package: anfs/anfsd.
           # Experimental: it may change or go in any release.
@@ -1935,6 +2263,8 @@ module Anfs
           # @param service [String, Array<String>] Only the rows whose service matches: globs (--service=GLOBS)
           # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
           # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
+          # @param pid [String, Array<String>] Only the rows whose pid matches: globs (--pid=GLOBS)
+          # @param role [String, Array<String>] Only the rows whose role matches: globs (--role=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
@@ -1947,6 +2277,8 @@ module Anfs
             service: nil,
             status: nil,
             detail: nil,
+            pid: nil,
+            role: nil,
             sort: nil,
             columns: nil,
             pattern: nil,
@@ -1957,6 +2289,8 @@ module Anfs
               "service" => service,
               "status" => status,
               "detail" => detail,
+              "pid" => pid,
+              "role" => role,
               "sort" => sort,
               "columns" => columns,
               "pattern" => pattern
@@ -2140,12 +2474,684 @@ module Anfs
             }
             call("anfs.bus.nats", params, &)
           end
+
+          # anfs bus git: 3 methods, the groups history
+          class Git < ::Anfs::SDK::Tool
+            # The anfs bus git history commands
+            def history
+              @history ||= History.new(@client)
+            end
+
+            # The result of anfs.bus.git.diff: a row with the fields files (Numeric, nil), note (String, nil),
+            # record (String, nil), status (String, nil).
+            DiffResult = ::Anfs::SDK::Result.define(
+              files: nil,
+              note: nil,
+              record: nil,
+              status: nil
+            )
+
+            # The result of anfs.bus.git.status: a row with the fields files (Array<String>), record (String,
+            # nil), status (String, nil).
+            StatusResult = ::Anfs::SDK::Result.define(
+              files: :array,
+              record: nil,
+              status: nil
+            )
+
+            # The records a range changed, and what each needs
+            #
+            # What HEAD changes since its merge base with BASE (git diff BASE...HEAD),
+            # in the files its kinds declare: each record, its status and what it
+            # needs. RANGE: BASE..HEAD or BASE...HEAD (the same); default: the default
+            # branch...HEAD.
+            #
+            # Method anfs.bus.git.diff (anfs bus git diff). Grant: read. Package: anfs/anfsd.
+            # Experimental: it may change or go in any release.
+            #
+            # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param record [String, Array<String>] Only the rows whose record matches: globs (--record=GLOBS)
+            # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+            # @param note [String, Array<String>] Only the rows whose note matches: globs (--note=GLOBS)
+            # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
+            # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+            # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+            # @param range [String, Numeric] (the argument [range])
+            # @return [Array<DiffResult>] a row each: the fields are DiffResult's
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def diff(
+              repo: nil,
+              yes: nil,
+              record: nil,
+              status: nil,
+              note: nil,
+              files: nil,
+              sort: nil,
+              columns: nil,
+              range: nil,
+              &
+            )
+              params = {
+                "repo" => repo,
+                "yes" => yes,
+                "record" => record,
+                "status" => status,
+                "note" => note,
+                "files" => files,
+                "sort" => sort,
+                "columns" => columns,
+                "range" => range
+              }
+              call("anfs.bus.git.diff", params, &)
+            end
+
+            # Its records with uncommitted changes
+            #
+            # Each record whose files have changes not committed, staged or not, or are
+            # new: STATUS changed, new or removed; --json also its files.
+            #
+            # Method anfs.bus.git.status (anfs bus git status). Grant: read. Package: anfs/anfsd.
+            # Experimental: it may change or go in any release.
+            #
+            # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param record [String, Array<String>] Only the rows whose record matches: globs (--record=GLOBS)
+            # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+            # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
+            # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+            # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+            # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+            #   argument [pattern...])
+            # @return [Array<StatusResult>] a row each: the fields are StatusResult's
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def status(
+              repo: nil,
+              yes: nil,
+              record: nil,
+              status: nil,
+              files: nil,
+              sort: nil,
+              columns: nil,
+              pattern: nil,
+              &
+            )
+              params = {
+                "repo" => repo,
+                "yes" => yes,
+                "record" => record,
+                "status" => status,
+                "files" => files,
+                "sort" => sort,
+                "columns" => columns,
+                "pattern" => pattern
+              }
+              call("anfs.bus.git.status", params, &)
+            end
+
+            # Its checks at a git hook: pre-commit, commit-msg, pre-push
+            #
+            # What it checks of a commit or a push being made, as the hook runner
+            # (lib/anfs/git-hooks/run) calls it, with the hook's arguments (commit-msg:
+            # the message's file). Most tools have none: nothing, exit 0. 1: refused.
+            #
+            # Method anfs.bus.git.check (anfs bus git check). Grant: read. Package: anfs/anfsd.
+            # Experimental: it may change or go in any release.
+            #
+            # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param hook [String, Numeric] (required; the argument hook)
+            # @param arg [String, Numeric, Array<String, Numeric>] (the argument [arg...])
+            # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def check(
+              hook:,
+              repo: nil,
+              yes: nil,
+              arg: nil,
+              &
+            )
+              params = {
+                "repo" => repo,
+                "yes" => yes,
+                "hook" => hook,
+                "arg" => arg
+              }
+              call("anfs.bus.git.check", params, &)
+            end
+
+            # anfs bus git history: 2 methods
+            class History < ::Anfs::SDK::Tool
+              # The result of anfs.bus.git.history.list: a row with the fields author (String, nil), commit (String,
+              # nil), date (String, nil), files (Array<String>), records (Array<String>), sha (String, nil), subject
+              # (String, nil), time (Numeric, nil), trailers (Hash, nil).
+              ListResult = ::Anfs::SDK::Result.define(
+                author: nil,
+                commit: nil,
+                date: nil,
+                files: :array,
+                records: :array,
+                sha: nil,
+                subject: nil,
+                time: nil,
+                trailers: nil
+              )
+
+              # The result of anfs.bus.git.history.show: the object with the fields author (String, nil), body
+              # (String, nil), commit (String, nil), date (String, nil), files (Array<String>), records
+              # (Array<Hash>), sha (String, nil), subject (String, nil), trailers (Hash).
+              #
+              # ShowResult::RecordsItem: record (String, nil), status (String, nil), summary (String, nil).
+              ShowResult = ::Anfs::SDK::Result.define(
+                author: nil,
+                body: nil,
+                commit: nil,
+                date: nil,
+                files: :array,
+                records: ::Anfs::SDK::Result.many(
+                  record: nil,
+                  status: nil,
+                  summary: nil
+                ),
+                sha: nil,
+                subject: nil,
+                trailers: nil
+              )
+
+              # The commits that touched its records, newest first
+              #
+              # The commits (no merges) that changed the files its kinds declare (their
+              # files:, else a resource's folder), in the repository: COMMIT DATE BY
+              # SUBJECT RECORDS, the records each changed. NAME: only that record's.
+              # --rev: what git log takes (main, v0.5.0..main; default HEAD). --trailer
+              # KEY[=VALUE]: only commits with that trailer (any value, or that one);
+              # given again, every one. --since and --until: git's times (2026-12-01,
+              # "2 weeks ago", @<epoch>). --json also: sha, time, trailers (an object:
+              # each key's values), files.
+              #
+              # Method anfs.bus.git.history.list (anfs bus git history list; aliases: ls). Grant: read. Package:
+              # anfs/anfsd.
+              # Experimental: it may change or go in any release.
+              #
+              # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+              # @param rev [String, Numeric] The commits git log lists for it (default HEAD) (rev)
+              # @param trailer [String, Numeric, Array<String, Numeric>] Only commits with this trailer, KEY or
+              #   KEY=VALUE (key; repeatable)
+              # @param since [String, Numeric] Made at or after it (time)
+              # @param until [String, Numeric] Made before it (time)
+              # @param yes [Boolean] Do not ask (-y): every command takes it
+              # @param commit [String, Array<String>] Only the rows whose commit matches: globs (--commit=GLOBS)
+              # @param date [String, Array<String>] Only the rows whose date matches: globs (--date=GLOBS)
+              # @param author [String, Array<String>] Only the rows whose author matches: globs (--author=GLOBS)
+              # @param subject [String, Array<String>] Only the rows whose subject matches: globs (--subject=GLOBS)
+              # @param records [String, Array<String>] Only the rows whose records matches: globs (--records=GLOBS)
+              # @param sha [String, Array<String>] Only the rows whose sha matches: globs (--sha=GLOBS)
+              # @param time [String, Array<String>] Only the rows whose time matches: globs (--time=GLOBS)
+              # @param trailers [String, Array<String>] Only the rows whose trailers matches: globs
+              #   (--trailers=GLOBS)
+              # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
+              # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+              # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+              # @param name [String, Numeric] (the argument [name])
+              # @return [Array<ListResult>] a row each: the fields are ListResult's
+              # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+              #   is then {"exit" => 0}
+              def list(
+                repo: nil,
+                rev: nil,
+                trailer: nil,
+                since: nil,
+                until: nil,
+                yes: nil,
+                commit: nil,
+                date: nil,
+                author: nil,
+                subject: nil,
+                records: nil,
+                sha: nil,
+                time: nil,
+                trailers: nil,
+                files: nil,
+                sort: nil,
+                columns: nil,
+                name: nil,
+                &
+              )
+                params = {
+                  "repo" => repo,
+                  "rev" => rev,
+                  "trailer" => trailer && Array(trailer),
+                  "since" => since,
+                  "until" => binding.local_variable_get(:until),
+                  "yes" => yes,
+                  "commit" => commit,
+                  "date" => date,
+                  "author" => author,
+                  "subject" => subject,
+                  "records" => records,
+                  "sha" => sha,
+                  "time" => time,
+                  "trailers" => trailers,
+                  "files" => files,
+                  "sort" => sort,
+                  "columns" => columns,
+                  "name" => name
+                }
+                call("anfs.bus.git.history.list", params, &)
+              end
+
+              # One commit as its records: what it changed of each
+              #
+              # The commit's subject, body and trailers, then each of its records it
+              # changed: its status (added, changed, removed) and a summary.
+              #
+              # Method anfs.bus.git.history.show (anfs bus git history show). Grant: read. Package: anfs/anfsd.
+              # Experimental: it may change or go in any release.
+              #
+              # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+              # @param yes [Boolean] Do not ask (-y): every command takes it
+              # @param commit [String, Numeric] (required; the argument commit)
+              # @return [ShowResult] a frozen Data: the fields are ShowResult's
+              # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+              #   is then {"exit" => 0}
+              def show(
+                commit:,
+                repo: nil,
+                yes: nil,
+                &
+              )
+                params = {
+                  "repo" => repo,
+                  "yes" => yes,
+                  "commit" => commit
+                }
+                call("anfs.bus.git.history.show", params, &)
+              end
+            end
+          end
+        end
+
+        # callbacks: who listens to which tool's, with which handler
+        #
+        # The tool anfs callback (anfs/tool). anfs callback: 1 method, the groups git.
+        class Callback < ::Anfs::SDK::Tool
+          # The anfs callback git commands
+          def git
+            @git ||= Git.new(@client)
+          end
+
+          # The result of anfs.callback.list: a row with the fields handler (String, nil), listener (String,
+          # nil), on (String, nil), status (String, nil), tool (String, nil).
+          ListResult = ::Anfs::SDK::Result.define(
+            handler: nil,
+            listener: nil,
+            on: nil,
+            status: nil,
+            tool: nil
+          )
+
+          # Who listens to which tool's callbacks
+          #
+          # Who listens to which tool's callbacks (ppm invokes
+          # package.installed and package.removed, wsm space.installed
+          # and space.removed): tool, listener, ok or stale, handler,
+          # the callbacks it hears (-: every one)
+          #
+          # Method anfs.callback.list (anfs callback list; aliases: ls). Grant: read. Package: anfs/tool.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
+          # @param listener [String, Array<String>] Only the rows whose listener matches: globs
+          #   (--listener=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param handler [String, Array<String>] Only the rows whose handler matches: globs (--handler=GLOBS)
+          # @param on [String, Array<String>] Only the rows whose on matches: globs (--on=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+          #   argument [pattern...])
+          # @return [Array<ListResult>] a row each: the fields are ListResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def list(
+            yes: nil,
+            tool: nil,
+            listener: nil,
+            status: nil,
+            handler: nil,
+            on: nil,
+            sort: nil,
+            columns: nil,
+            pattern: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "tool" => tool,
+              "listener" => listener,
+              "status" => status,
+              "handler" => handler,
+              "on" => on,
+              "sort" => sort,
+              "columns" => columns,
+              "pattern" => pattern
+            }
+            call("anfs.callback.list", params, &)
+          end
+
+          # anfs callback git: 3 methods, the groups history
+          class Git < ::Anfs::SDK::Tool
+            # The anfs callback git history commands
+            def history
+              @history ||= History.new(@client)
+            end
+
+            # The result of anfs.callback.git.diff: a row with the fields files (Numeric, nil), note (String,
+            # nil), record (String, nil), status (String, nil).
+            DiffResult = ::Anfs::SDK::Result.define(
+              files: nil,
+              note: nil,
+              record: nil,
+              status: nil
+            )
+
+            # The result of anfs.callback.git.status: a row with the fields files (Array<String>), record (String,
+            # nil), status (String, nil).
+            StatusResult = ::Anfs::SDK::Result.define(
+              files: :array,
+              record: nil,
+              status: nil
+            )
+
+            # The records a range changed, and what each needs
+            #
+            # What HEAD changes since its merge base with BASE (git diff BASE...HEAD),
+            # in the files its kinds declare: each record, its status and what it
+            # needs. RANGE: BASE..HEAD or BASE...HEAD (the same); default: the default
+            # branch...HEAD.
+            #
+            # Method anfs.callback.git.diff (anfs callback git diff). Grant: read. Package: anfs/tool.
+            # Experimental: it may change or go in any release.
+            #
+            # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param record [String, Array<String>] Only the rows whose record matches: globs (--record=GLOBS)
+            # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+            # @param note [String, Array<String>] Only the rows whose note matches: globs (--note=GLOBS)
+            # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
+            # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+            # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+            # @param range [String, Numeric] (the argument [range])
+            # @return [Array<DiffResult>] a row each: the fields are DiffResult's
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def diff(
+              repo: nil,
+              yes: nil,
+              record: nil,
+              status: nil,
+              note: nil,
+              files: nil,
+              sort: nil,
+              columns: nil,
+              range: nil,
+              &
+            )
+              params = {
+                "repo" => repo,
+                "yes" => yes,
+                "record" => record,
+                "status" => status,
+                "note" => note,
+                "files" => files,
+                "sort" => sort,
+                "columns" => columns,
+                "range" => range
+              }
+              call("anfs.callback.git.diff", params, &)
+            end
+
+            # Its records with uncommitted changes
+            #
+            # Each record whose files have changes not committed, staged or not, or are
+            # new: STATUS changed, new or removed; --json also its files.
+            #
+            # Method anfs.callback.git.status (anfs callback git status). Grant: read. Package: anfs/tool.
+            # Experimental: it may change or go in any release.
+            #
+            # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param record [String, Array<String>] Only the rows whose record matches: globs (--record=GLOBS)
+            # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+            # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
+            # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+            # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+            # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+            #   argument [pattern...])
+            # @return [Array<StatusResult>] a row each: the fields are StatusResult's
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def status(
+              repo: nil,
+              yes: nil,
+              record: nil,
+              status: nil,
+              files: nil,
+              sort: nil,
+              columns: nil,
+              pattern: nil,
+              &
+            )
+              params = {
+                "repo" => repo,
+                "yes" => yes,
+                "record" => record,
+                "status" => status,
+                "files" => files,
+                "sort" => sort,
+                "columns" => columns,
+                "pattern" => pattern
+              }
+              call("anfs.callback.git.status", params, &)
+            end
+
+            # Its checks at a git hook: pre-commit, commit-msg, pre-push
+            #
+            # What it checks of a commit or a push being made, as the hook runner
+            # (lib/anfs/git-hooks/run) calls it, with the hook's arguments (commit-msg:
+            # the message's file). Most tools have none: nothing, exit 0. 1: refused.
+            #
+            # Method anfs.callback.git.check (anfs callback git check). Grant: read. Package: anfs/tool.
+            # Experimental: it may change or go in any release.
+            #
+            # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param hook [String, Numeric] (required; the argument hook)
+            # @param arg [String, Numeric, Array<String, Numeric>] (the argument [arg...])
+            # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def check(
+              hook:,
+              repo: nil,
+              yes: nil,
+              arg: nil,
+              &
+            )
+              params = {
+                "repo" => repo,
+                "yes" => yes,
+                "hook" => hook,
+                "arg" => arg
+              }
+              call("anfs.callback.git.check", params, &)
+            end
+
+            # anfs callback git history: 2 methods
+            class History < ::Anfs::SDK::Tool
+              # The result of anfs.callback.git.history.list: a row with the fields author (String, nil), commit
+              # (String, nil), date (String, nil), files (Array<String>), records (Array<String>), sha (String,
+              # nil), subject (String, nil), time (Numeric, nil), trailers (Hash, nil).
+              ListResult = ::Anfs::SDK::Result.define(
+                author: nil,
+                commit: nil,
+                date: nil,
+                files: :array,
+                records: :array,
+                sha: nil,
+                subject: nil,
+                time: nil,
+                trailers: nil
+              )
+
+              # The result of anfs.callback.git.history.show: the object with the fields author (String, nil), body
+              # (String, nil), commit (String, nil), date (String, nil), files (Array<String>), records
+              # (Array<Hash>), sha (String, nil), subject (String, nil), trailers (Hash).
+              #
+              # ShowResult::RecordsItem: record (String, nil), status (String, nil), summary (String, nil).
+              ShowResult = ::Anfs::SDK::Result.define(
+                author: nil,
+                body: nil,
+                commit: nil,
+                date: nil,
+                files: :array,
+                records: ::Anfs::SDK::Result.many(
+                  record: nil,
+                  status: nil,
+                  summary: nil
+                ),
+                sha: nil,
+                subject: nil,
+                trailers: nil
+              )
+
+              # The commits that touched its records, newest first
+              #
+              # The commits (no merges) that changed the files its kinds declare (their
+              # files:, else a resource's folder), in the repository: COMMIT DATE BY
+              # SUBJECT RECORDS, the records each changed. NAME: only that record's.
+              # --rev: what git log takes (main, v0.5.0..main; default HEAD). --trailer
+              # KEY[=VALUE]: only commits with that trailer (any value, or that one);
+              # given again, every one. --since and --until: git's times (2026-12-01,
+              # "2 weeks ago", @<epoch>). --json also: sha, time, trailers (an object:
+              # each key's values), files.
+              #
+              # Method anfs.callback.git.history.list (anfs callback git history list; aliases: ls). Grant: read.
+              # Package: anfs/tool.
+              # Experimental: it may change or go in any release.
+              #
+              # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+              # @param rev [String, Numeric] The commits git log lists for it (default HEAD) (rev)
+              # @param trailer [String, Numeric, Array<String, Numeric>] Only commits with this trailer, KEY or
+              #   KEY=VALUE (key; repeatable)
+              # @param since [String, Numeric] Made at or after it (time)
+              # @param until [String, Numeric] Made before it (time)
+              # @param yes [Boolean] Do not ask (-y): every command takes it
+              # @param commit [String, Array<String>] Only the rows whose commit matches: globs (--commit=GLOBS)
+              # @param date [String, Array<String>] Only the rows whose date matches: globs (--date=GLOBS)
+              # @param author [String, Array<String>] Only the rows whose author matches: globs (--author=GLOBS)
+              # @param subject [String, Array<String>] Only the rows whose subject matches: globs (--subject=GLOBS)
+              # @param records [String, Array<String>] Only the rows whose records matches: globs (--records=GLOBS)
+              # @param sha [String, Array<String>] Only the rows whose sha matches: globs (--sha=GLOBS)
+              # @param time [String, Array<String>] Only the rows whose time matches: globs (--time=GLOBS)
+              # @param trailers [String, Array<String>] Only the rows whose trailers matches: globs
+              #   (--trailers=GLOBS)
+              # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
+              # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+              # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+              # @param name [String, Numeric] (the argument [name])
+              # @return [Array<ListResult>] a row each: the fields are ListResult's
+              # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+              #   is then {"exit" => 0}
+              def list(
+                repo: nil,
+                rev: nil,
+                trailer: nil,
+                since: nil,
+                until: nil,
+                yes: nil,
+                commit: nil,
+                date: nil,
+                author: nil,
+                subject: nil,
+                records: nil,
+                sha: nil,
+                time: nil,
+                trailers: nil,
+                files: nil,
+                sort: nil,
+                columns: nil,
+                name: nil,
+                &
+              )
+                params = {
+                  "repo" => repo,
+                  "rev" => rev,
+                  "trailer" => trailer && Array(trailer),
+                  "since" => since,
+                  "until" => binding.local_variable_get(:until),
+                  "yes" => yes,
+                  "commit" => commit,
+                  "date" => date,
+                  "author" => author,
+                  "subject" => subject,
+                  "records" => records,
+                  "sha" => sha,
+                  "time" => time,
+                  "trailers" => trailers,
+                  "files" => files,
+                  "sort" => sort,
+                  "columns" => columns,
+                  "name" => name
+                }
+                call("anfs.callback.git.history.list", params, &)
+              end
+
+              # One commit as its records: what it changed of each
+              #
+              # The commit's subject, body and trailers, then each of its records it
+              # changed: its status (added, changed, removed) and a summary.
+              #
+              # Method anfs.callback.git.history.show (anfs callback git history show). Grant: read. Package:
+              # anfs/tool.
+              # Experimental: it may change or go in any release.
+              #
+              # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+              # @param yes [Boolean] Do not ask (-y): every command takes it
+              # @param commit [String, Numeric] (required; the argument commit)
+              # @return [ShowResult] a frozen Data: the fields are ShowResult's
+              # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+              #   is then {"exit" => 0}
+              def show(
+                commit:,
+                repo: nil,
+                yes: nil,
+                &
+              )
+                params = {
+                  "repo" => repo,
+                  "yes" => yes,
+                  "commit" => commit
+                }
+                call("anfs.callback.git.history.show", params, &)
+              end
+            end
+          end
         end
 
         # what waits on the person: approvals and unhandled dispatch work
         #
-        # The tool anfs inbox (anfs/anfsd). anfs inbox: 7 methods.
+        # The tool anfs inbox (anfs/anfsd). anfs inbox: 8 methods, the groups git.
         class Inbox < ::Anfs::SDK::Tool
+          # The anfs inbox git commands
+          def git
+            @git ||= Git.new(@client)
+          end
+
           # The result of anfs.inbox.list: a row with the fields age (String, nil), full_id (String, nil), id
           # (String, nil), kind (String, nil), run (String, nil), space (String, nil), state (String, nil),
           # status (String, nil), step (String, nil), what (String, nil).
@@ -2423,6 +3429,745 @@ module Anfs
               "id" => id
             }
             call("anfs.inbox.dismiss", params, &)
+          end
+
+          # What waits, counted per space (anfsd's summary of the inbox)
+          #
+          # What waits on you, counted per space: the total, and per space its
+          # approvals, its unhandled work, the oldest and the first two items. --json is
+          # anfsd's summary as it keeps it, one line: {"v":1,"total":N,"spaces":{"<space id>":
+          # {"space","approvals","unhandled","oldest","items"}}}, its keys in that order (a
+          # session's prompt hook reads it without a JSON parser)
+          #
+          # Method anfs.inbox.summary (anfs inbox summary). Grant: read. Package: anfs/anfsd.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @return [Hash, Array<Hash>] as the JSON has it (no result declared)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def summary(
+            yes: nil,
+            &
+          )
+            params = {
+              "yes" => yes
+            }
+            call("anfs.inbox.summary", params, &)
+          end
+
+          # anfs inbox git: 3 methods, the groups history
+          class Git < ::Anfs::SDK::Tool
+            # The anfs inbox git history commands
+            def history
+              @history ||= History.new(@client)
+            end
+
+            # The result of anfs.inbox.git.diff: a row with the fields files (Numeric, nil), note (String, nil),
+            # record (String, nil), status (String, nil).
+            DiffResult = ::Anfs::SDK::Result.define(
+              files: nil,
+              note: nil,
+              record: nil,
+              status: nil
+            )
+
+            # The result of anfs.inbox.git.status: a row with the fields files (Array<String>), record (String,
+            # nil), status (String, nil).
+            StatusResult = ::Anfs::SDK::Result.define(
+              files: :array,
+              record: nil,
+              status: nil
+            )
+
+            # The records a range changed, and what each needs
+            #
+            # What HEAD changes since its merge base with BASE (git diff BASE...HEAD),
+            # in the files its kinds declare: each record, its status and what it
+            # needs. RANGE: BASE..HEAD or BASE...HEAD (the same); default: the default
+            # branch...HEAD.
+            #
+            # Method anfs.inbox.git.diff (anfs inbox git diff). Grant: read. Package: anfs/anfsd.
+            # Experimental: it may change or go in any release.
+            #
+            # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param record [String, Array<String>] Only the rows whose record matches: globs (--record=GLOBS)
+            # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+            # @param note [String, Array<String>] Only the rows whose note matches: globs (--note=GLOBS)
+            # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
+            # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+            # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+            # @param range [String, Numeric] (the argument [range])
+            # @return [Array<DiffResult>] a row each: the fields are DiffResult's
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def diff(
+              repo: nil,
+              yes: nil,
+              record: nil,
+              status: nil,
+              note: nil,
+              files: nil,
+              sort: nil,
+              columns: nil,
+              range: nil,
+              &
+            )
+              params = {
+                "repo" => repo,
+                "yes" => yes,
+                "record" => record,
+                "status" => status,
+                "note" => note,
+                "files" => files,
+                "sort" => sort,
+                "columns" => columns,
+                "range" => range
+              }
+              call("anfs.inbox.git.diff", params, &)
+            end
+
+            # Its records with uncommitted changes
+            #
+            # Each record whose files have changes not committed, staged or not, or are
+            # new: STATUS changed, new or removed; --json also its files.
+            #
+            # Method anfs.inbox.git.status (anfs inbox git status). Grant: read. Package: anfs/anfsd.
+            # Experimental: it may change or go in any release.
+            #
+            # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param record [String, Array<String>] Only the rows whose record matches: globs (--record=GLOBS)
+            # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+            # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
+            # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+            # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+            # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+            #   argument [pattern...])
+            # @return [Array<StatusResult>] a row each: the fields are StatusResult's
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def status(
+              repo: nil,
+              yes: nil,
+              record: nil,
+              status: nil,
+              files: nil,
+              sort: nil,
+              columns: nil,
+              pattern: nil,
+              &
+            )
+              params = {
+                "repo" => repo,
+                "yes" => yes,
+                "record" => record,
+                "status" => status,
+                "files" => files,
+                "sort" => sort,
+                "columns" => columns,
+                "pattern" => pattern
+              }
+              call("anfs.inbox.git.status", params, &)
+            end
+
+            # Its checks at a git hook: pre-commit, commit-msg, pre-push
+            #
+            # What it checks of a commit or a push being made, as the hook runner
+            # (lib/anfs/git-hooks/run) calls it, with the hook's arguments (commit-msg:
+            # the message's file). Most tools have none: nothing, exit 0. 1: refused.
+            #
+            # Method anfs.inbox.git.check (anfs inbox git check). Grant: read. Package: anfs/anfsd.
+            # Experimental: it may change or go in any release.
+            #
+            # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param hook [String, Numeric] (required; the argument hook)
+            # @param arg [String, Numeric, Array<String, Numeric>] (the argument [arg...])
+            # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def check(
+              hook:,
+              repo: nil,
+              yes: nil,
+              arg: nil,
+              &
+            )
+              params = {
+                "repo" => repo,
+                "yes" => yes,
+                "hook" => hook,
+                "arg" => arg
+              }
+              call("anfs.inbox.git.check", params, &)
+            end
+
+            # anfs inbox git history: 2 methods
+            class History < ::Anfs::SDK::Tool
+              # The result of anfs.inbox.git.history.list: a row with the fields author (String, nil), commit
+              # (String, nil), date (String, nil), files (Array<String>), records (Array<String>), sha (String,
+              # nil), subject (String, nil), time (Numeric, nil), trailers (Hash, nil).
+              ListResult = ::Anfs::SDK::Result.define(
+                author: nil,
+                commit: nil,
+                date: nil,
+                files: :array,
+                records: :array,
+                sha: nil,
+                subject: nil,
+                time: nil,
+                trailers: nil
+              )
+
+              # The result of anfs.inbox.git.history.show: the object with the fields author (String, nil), body
+              # (String, nil), commit (String, nil), date (String, nil), files (Array<String>), records
+              # (Array<Hash>), sha (String, nil), subject (String, nil), trailers (Hash).
+              #
+              # ShowResult::RecordsItem: record (String, nil), status (String, nil), summary (String, nil).
+              ShowResult = ::Anfs::SDK::Result.define(
+                author: nil,
+                body: nil,
+                commit: nil,
+                date: nil,
+                files: :array,
+                records: ::Anfs::SDK::Result.many(
+                  record: nil,
+                  status: nil,
+                  summary: nil
+                ),
+                sha: nil,
+                subject: nil,
+                trailers: nil
+              )
+
+              # The commits that touched its records, newest first
+              #
+              # The commits (no merges) that changed the files its kinds declare (their
+              # files:, else a resource's folder), in the repository: COMMIT DATE BY
+              # SUBJECT RECORDS, the records each changed. NAME: only that record's.
+              # --rev: what git log takes (main, v0.5.0..main; default HEAD). --trailer
+              # KEY[=VALUE]: only commits with that trailer (any value, or that one);
+              # given again, every one. --since and --until: git's times (2026-12-01,
+              # "2 weeks ago", @<epoch>). --json also: sha, time, trailers (an object:
+              # each key's values), files.
+              #
+              # Method anfs.inbox.git.history.list (anfs inbox git history list; aliases: ls). Grant: read. Package:
+              # anfs/anfsd.
+              # Experimental: it may change or go in any release.
+              #
+              # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+              # @param rev [String, Numeric] The commits git log lists for it (default HEAD) (rev)
+              # @param trailer [String, Numeric, Array<String, Numeric>] Only commits with this trailer, KEY or
+              #   KEY=VALUE (key; repeatable)
+              # @param since [String, Numeric] Made at or after it (time)
+              # @param until [String, Numeric] Made before it (time)
+              # @param yes [Boolean] Do not ask (-y): every command takes it
+              # @param commit [String, Array<String>] Only the rows whose commit matches: globs (--commit=GLOBS)
+              # @param date [String, Array<String>] Only the rows whose date matches: globs (--date=GLOBS)
+              # @param author [String, Array<String>] Only the rows whose author matches: globs (--author=GLOBS)
+              # @param subject [String, Array<String>] Only the rows whose subject matches: globs (--subject=GLOBS)
+              # @param records [String, Array<String>] Only the rows whose records matches: globs (--records=GLOBS)
+              # @param sha [String, Array<String>] Only the rows whose sha matches: globs (--sha=GLOBS)
+              # @param time [String, Array<String>] Only the rows whose time matches: globs (--time=GLOBS)
+              # @param trailers [String, Array<String>] Only the rows whose trailers matches: globs
+              #   (--trailers=GLOBS)
+              # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
+              # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+              # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+              # @param name [String, Numeric] (the argument [name])
+              # @return [Array<ListResult>] a row each: the fields are ListResult's
+              # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+              #   is then {"exit" => 0}
+              def list(
+                repo: nil,
+                rev: nil,
+                trailer: nil,
+                since: nil,
+                until: nil,
+                yes: nil,
+                commit: nil,
+                date: nil,
+                author: nil,
+                subject: nil,
+                records: nil,
+                sha: nil,
+                time: nil,
+                trailers: nil,
+                files: nil,
+                sort: nil,
+                columns: nil,
+                name: nil,
+                &
+              )
+                params = {
+                  "repo" => repo,
+                  "rev" => rev,
+                  "trailer" => trailer && Array(trailer),
+                  "since" => since,
+                  "until" => binding.local_variable_get(:until),
+                  "yes" => yes,
+                  "commit" => commit,
+                  "date" => date,
+                  "author" => author,
+                  "subject" => subject,
+                  "records" => records,
+                  "sha" => sha,
+                  "time" => time,
+                  "trailers" => trailers,
+                  "files" => files,
+                  "sort" => sort,
+                  "columns" => columns,
+                  "name" => name
+                }
+                call("anfs.inbox.git.history.list", params, &)
+              end
+
+              # One commit as its records: what it changed of each
+              #
+              # The commit's subject, body and trailers, then each of its records it
+              # changed: its status (added, changed, removed) and a summary.
+              #
+              # Method anfs.inbox.git.history.show (anfs inbox git history show). Grant: read. Package: anfs/anfsd.
+              # Experimental: it may change or go in any release.
+              #
+              # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+              # @param yes [Boolean] Do not ask (-y): every command takes it
+              # @param commit [String, Numeric] (required; the argument commit)
+              # @return [ShowResult] a frozen Data: the fields are ShowResult's
+              # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+              #   is then {"exit" => 0}
+              def show(
+                commit:,
+                repo: nil,
+                yes: nil,
+                &
+              )
+                params = {
+                  "repo" => repo,
+                  "yes" => yes,
+                  "commit" => commit
+                }
+                call("anfs.inbox.git.history.show", params, &)
+              end
+            end
+          end
+        end
+
+        # tools: write a new one to the standard, and check them
+        #
+        # The tool anfs tool (anfs/tool). anfs tool: 2 methods, the groups git.
+        class Tool < ::Anfs::SDK::Tool
+          # The anfs tool git commands
+          def git
+            @git ||= Git.new(@client)
+          end
+
+          # The result of anfs.tool.check: a row with the fields check (String, nil), detail (String, nil),
+          # package (String, nil), rule (String, nil), status (String, nil).
+          CheckResult = ::Anfs::SDK::Result.define(
+            check: nil,
+            detail: nil,
+            package: nil,
+            rule: nil,
+            status: nil
+          )
+
+          # Write a new tool: a package that installs and passes its tests
+          #
+          # Write a new tool into a source's packages/<name>/ (the package
+          # <org>/<name>): package.yml, the
+          # command on core's libraries (a list, show, the config group; with
+          # --records install and remove that record who asked, --by), its
+          # <name>.env, completion, tests/<name>.bats and a README. It installs and
+          # passes its tests as written; replace its example items with what it
+          # manages. The anfs-tool skill has the rules. Refuses a package that is
+          # there (73). --commit commits it in the source.
+          #
+          # Method anfs.tool.new (anfs tool new). Grant: write. Package: anfs/tool.
+          # Experimental: it may change or go in any release.
+          #
+          # @param source [String, Numeric] The source to write into: its id (rjayroach, anfs/kernel), or a
+          #   directory (default: your own) (SOURCE)
+          # @param description [String, Numeric] One line, under 80 characters, for package.yml and the help
+          #   (TEXT)
+          # @param records [Boolean] With install and remove that record who asked (record.sh, --by)
+          # @param commit [Boolean] Commit what it writes in its source (ANFS_COMMIT=auto: always)
+          # @param no_commit [Boolean] Leave what it writes uncommitted, though ANFS_COMMIT=auto
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param name [String, Numeric] (required; the argument name)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def new(
+            name:,
+            source: nil,
+            description: nil,
+            records: nil,
+            commit: nil,
+            no_commit: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "source" => source,
+              "description" => description,
+              "records" => records,
+              "commit" => commit,
+              "no_commit" => no_commit,
+              "yes" => yes,
+              "name" => name
+            }
+            call("anfs.tool.new", params, &)
+          end
+
+          # Check tools against the standard: CHECK STATUS DETAIL
+          #
+          # Check packages' tools against the standard's mechanical rules, each
+          # tool run in a temp HOME: package.yml, the description, the libraries,
+          # settings, tests, completion, no Error: lines, the help's levels and
+          # widths, the bare help's time, an unknown command, --json, a list in
+          # 80 columns, no colour piped. ok, fail, warn, skip; exit 1 on a fail.
+          #
+          # Method anfs.tool.check (anfs tool check). Grant: read. Package: anfs/tool.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param check [String, Array<String>] Only the rows whose check matches: globs (--check=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
+          # @param package [String, Array<String>] Only the rows whose package matches: globs (--package=GLOBS)
+          # @param rule [String, Array<String>] Only the rows whose rule matches: globs (--rule=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param package_arg [String, Numeric, Array<String, Numeric>] A package (a name, <org>/<name>, or its
+          #   directory) (required; the argument package...)
+          # @return [Array<CheckResult>] a row each: the fields are CheckResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def check(
+            package_arg:,
+            yes: nil,
+            check: nil,
+            status: nil,
+            detail: nil,
+            package: nil,
+            rule: nil,
+            sort: nil,
+            columns: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "check" => check,
+              "status" => status,
+              "detail" => detail,
+              "package" => package,
+              "rule" => rule,
+              "sort" => sort,
+              "columns" => columns,
+              "package_arg" => package_arg
+            }
+            call("anfs.tool.check", params, &)
+          end
+
+          # anfs tool git: 3 methods, the groups history
+          class Git < ::Anfs::SDK::Tool
+            # The anfs tool git history commands
+            def history
+              @history ||= History.new(@client)
+            end
+
+            # The result of anfs.tool.git.diff: a row with the fields files (Numeric, nil), note (String, nil),
+            # record (String, nil), status (String, nil).
+            DiffResult = ::Anfs::SDK::Result.define(
+              files: nil,
+              note: nil,
+              record: nil,
+              status: nil
+            )
+
+            # The result of anfs.tool.git.status: a row with the fields files (Array<String>), record (String,
+            # nil), status (String, nil).
+            StatusResult = ::Anfs::SDK::Result.define(
+              files: :array,
+              record: nil,
+              status: nil
+            )
+
+            # The records a range changed, and what each needs
+            #
+            # What HEAD changes since its merge base with BASE (git diff BASE...HEAD),
+            # in the files its kinds declare: each record, its status and what it
+            # needs. RANGE: BASE..HEAD or BASE...HEAD (the same); default: the default
+            # branch...HEAD.
+            #
+            # Method anfs.tool.git.diff (anfs tool git diff). Grant: read. Package: anfs/tool.
+            # Experimental: it may change or go in any release.
+            #
+            # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param record [String, Array<String>] Only the rows whose record matches: globs (--record=GLOBS)
+            # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+            # @param note [String, Array<String>] Only the rows whose note matches: globs (--note=GLOBS)
+            # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
+            # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+            # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+            # @param range [String, Numeric] (the argument [range])
+            # @return [Array<DiffResult>] a row each: the fields are DiffResult's
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def diff(
+              repo: nil,
+              yes: nil,
+              record: nil,
+              status: nil,
+              note: nil,
+              files: nil,
+              sort: nil,
+              columns: nil,
+              range: nil,
+              &
+            )
+              params = {
+                "repo" => repo,
+                "yes" => yes,
+                "record" => record,
+                "status" => status,
+                "note" => note,
+                "files" => files,
+                "sort" => sort,
+                "columns" => columns,
+                "range" => range
+              }
+              call("anfs.tool.git.diff", params, &)
+            end
+
+            # Its records with uncommitted changes
+            #
+            # Each record whose files have changes not committed, staged or not, or are
+            # new: STATUS changed, new or removed; --json also its files.
+            #
+            # Method anfs.tool.git.status (anfs tool git status). Grant: read. Package: anfs/tool.
+            # Experimental: it may change or go in any release.
+            #
+            # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param record [String, Array<String>] Only the rows whose record matches: globs (--record=GLOBS)
+            # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+            # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
+            # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+            # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+            # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+            #   argument [pattern...])
+            # @return [Array<StatusResult>] a row each: the fields are StatusResult's
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def status(
+              repo: nil,
+              yes: nil,
+              record: nil,
+              status: nil,
+              files: nil,
+              sort: nil,
+              columns: nil,
+              pattern: nil,
+              &
+            )
+              params = {
+                "repo" => repo,
+                "yes" => yes,
+                "record" => record,
+                "status" => status,
+                "files" => files,
+                "sort" => sort,
+                "columns" => columns,
+                "pattern" => pattern
+              }
+              call("anfs.tool.git.status", params, &)
+            end
+
+            # Its checks at a git hook: pre-commit, commit-msg, pre-push
+            #
+            # What it checks of a commit or a push being made, as the hook runner
+            # (lib/anfs/git-hooks/run) calls it, with the hook's arguments (commit-msg:
+            # the message's file). Most tools have none: nothing, exit 0. 1: refused.
+            #
+            # Method anfs.tool.git.check (anfs tool git check). Grant: read. Package: anfs/tool.
+            # Experimental: it may change or go in any release.
+            #
+            # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param hook [String, Numeric] (required; the argument hook)
+            # @param arg [String, Numeric, Array<String, Numeric>] (the argument [arg...])
+            # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def check(
+              hook:,
+              repo: nil,
+              yes: nil,
+              arg: nil,
+              &
+            )
+              params = {
+                "repo" => repo,
+                "yes" => yes,
+                "hook" => hook,
+                "arg" => arg
+              }
+              call("anfs.tool.git.check", params, &)
+            end
+
+            # anfs tool git history: 2 methods
+            class History < ::Anfs::SDK::Tool
+              # The result of anfs.tool.git.history.list: a row with the fields author (String, nil), commit
+              # (String, nil), date (String, nil), files (Array<String>), records (Array<String>), sha (String,
+              # nil), subject (String, nil), time (Numeric, nil), trailers (Hash, nil).
+              ListResult = ::Anfs::SDK::Result.define(
+                author: nil,
+                commit: nil,
+                date: nil,
+                files: :array,
+                records: :array,
+                sha: nil,
+                subject: nil,
+                time: nil,
+                trailers: nil
+              )
+
+              # The result of anfs.tool.git.history.show: the object with the fields author (String, nil), body
+              # (String, nil), commit (String, nil), date (String, nil), files (Array<String>), records
+              # (Array<Hash>), sha (String, nil), subject (String, nil), trailers (Hash).
+              #
+              # ShowResult::RecordsItem: record (String, nil), status (String, nil), summary (String, nil).
+              ShowResult = ::Anfs::SDK::Result.define(
+                author: nil,
+                body: nil,
+                commit: nil,
+                date: nil,
+                files: :array,
+                records: ::Anfs::SDK::Result.many(
+                  record: nil,
+                  status: nil,
+                  summary: nil
+                ),
+                sha: nil,
+                subject: nil,
+                trailers: nil
+              )
+
+              # The commits that touched its records, newest first
+              #
+              # The commits (no merges) that changed the files its kinds declare (their
+              # files:, else a resource's folder), in the repository: COMMIT DATE BY
+              # SUBJECT RECORDS, the records each changed. NAME: only that record's.
+              # --rev: what git log takes (main, v0.5.0..main; default HEAD). --trailer
+              # KEY[=VALUE]: only commits with that trailer (any value, or that one);
+              # given again, every one. --since and --until: git's times (2026-12-01,
+              # "2 weeks ago", @<epoch>). --json also: sha, time, trailers (an object:
+              # each key's values), files.
+              #
+              # Method anfs.tool.git.history.list (anfs tool git history list; aliases: ls). Grant: read. Package:
+              # anfs/tool.
+              # Experimental: it may change or go in any release.
+              #
+              # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+              # @param rev [String, Numeric] The commits git log lists for it (default HEAD) (rev)
+              # @param trailer [String, Numeric, Array<String, Numeric>] Only commits with this trailer, KEY or
+              #   KEY=VALUE (key; repeatable)
+              # @param since [String, Numeric] Made at or after it (time)
+              # @param until [String, Numeric] Made before it (time)
+              # @param yes [Boolean] Do not ask (-y): every command takes it
+              # @param commit [String, Array<String>] Only the rows whose commit matches: globs (--commit=GLOBS)
+              # @param date [String, Array<String>] Only the rows whose date matches: globs (--date=GLOBS)
+              # @param author [String, Array<String>] Only the rows whose author matches: globs (--author=GLOBS)
+              # @param subject [String, Array<String>] Only the rows whose subject matches: globs (--subject=GLOBS)
+              # @param records [String, Array<String>] Only the rows whose records matches: globs (--records=GLOBS)
+              # @param sha [String, Array<String>] Only the rows whose sha matches: globs (--sha=GLOBS)
+              # @param time [String, Array<String>] Only the rows whose time matches: globs (--time=GLOBS)
+              # @param trailers [String, Array<String>] Only the rows whose trailers matches: globs
+              #   (--trailers=GLOBS)
+              # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
+              # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+              # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+              # @param name [String, Numeric] (the argument [name])
+              # @return [Array<ListResult>] a row each: the fields are ListResult's
+              # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+              #   is then {"exit" => 0}
+              def list(
+                repo: nil,
+                rev: nil,
+                trailer: nil,
+                since: nil,
+                until: nil,
+                yes: nil,
+                commit: nil,
+                date: nil,
+                author: nil,
+                subject: nil,
+                records: nil,
+                sha: nil,
+                time: nil,
+                trailers: nil,
+                files: nil,
+                sort: nil,
+                columns: nil,
+                name: nil,
+                &
+              )
+                params = {
+                  "repo" => repo,
+                  "rev" => rev,
+                  "trailer" => trailer && Array(trailer),
+                  "since" => since,
+                  "until" => binding.local_variable_get(:until),
+                  "yes" => yes,
+                  "commit" => commit,
+                  "date" => date,
+                  "author" => author,
+                  "subject" => subject,
+                  "records" => records,
+                  "sha" => sha,
+                  "time" => time,
+                  "trailers" => trailers,
+                  "files" => files,
+                  "sort" => sort,
+                  "columns" => columns,
+                  "name" => name
+                }
+                call("anfs.tool.git.history.list", params, &)
+              end
+
+              # One commit as its records: what it changed of each
+              #
+              # The commit's subject, body and trailers, then each of its records it
+              # changed: its status (added, changed, removed) and a summary.
+              #
+              # Method anfs.tool.git.history.show (anfs tool git history show). Grant: read. Package: anfs/tool.
+              # Experimental: it may change or go in any release.
+              #
+              # @param repo [String, Numeric] The repository (default: the current directory) (dir)
+              # @param yes [Boolean] Do not ask (-y): every command takes it
+              # @param commit [String, Numeric] (required; the argument commit)
+              # @return [ShowResult] a frozen Data: the fields are ShowResult's
+              # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+              #   is then {"exit" => 0}
+              def show(
+                commit:,
+                repo: nil,
+                yes: nil,
+                &
+              )
+                params = {
+                  "repo" => repo,
+                  "yes" => yes,
+                  "commit" => commit
+                }
+                call("anfs.tool.git.history.show", params, &)
+              end
+            end
           end
         end
       end

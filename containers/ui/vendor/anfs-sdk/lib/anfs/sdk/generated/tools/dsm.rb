@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.51.0) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.52.0-dev.1) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 module Anfs
@@ -8,7 +8,8 @@ module Anfs
     module Tools
       # the document store manager: a space's items, units, documents, questions and register
       #
-      # The tool dsm (anfs/dsm). dsm: 21 methods, the groups unit, new, notice, format, store, config.
+      # The tool dsm (anfs/dsm). dsm: 22 methods, the groups unit, new, notice, format, store, config,
+      # git.
       class Dsm < ::Anfs::SDK::Tool
         # The dsm unit commands
         def unit
@@ -40,14 +41,19 @@ module Anfs
           @config ||= Config.new(@client)
         end
 
+        # The dsm git commands
+        def git
+          @git ||= Git.new(@client)
+        end
+
         # The result of dsm.list: a row with the fields after (Array<String>), aka (Array<String>), assignee
         # (String, nil), blocked (Boolean, nil), blocked_by (Array<String>), blocks (Array<String>), branches
         # (Array<String>), closed (String, nil), commits (Array<String>), created (String, nil), depth
         # (Numeric, nil), id (String, nil), kind (String, nil), merged (Numeric, nil), needs (String, nil),
-        # needs_line (String, nil), path (String, nil), priority (Numeric, nil), progress (String, nil), repos
-        # (Array<String>), state (String, nil), store (String, nil), tags (Array<String>), tasks_done
-        # (Numeric, nil), tasks_total (Numeric, nil), title (String, nil), unblocks (Numeric, nil), unit
-        # (String, nil), unmerged (Numeric, nil), url (String, nil).
+        # needs_at (Numeric, nil), needs_line (String, nil), path (String, nil), priority (Numeric, nil),
+        # progress (String, nil), repos (Array<String>), state (String, nil), store (String, nil), tags
+        # (Array<String>), tasks_done (Numeric, nil), tasks_total (Numeric, nil), title (String, nil),
+        # unblocks (Numeric, nil), unit (String, nil), unmerged (Numeric, nil), url (String, nil).
         ListResult = ::Anfs::SDK::Result.define(
           after: :array,
           aka: :array,
@@ -64,6 +70,7 @@ module Anfs
           kind: nil,
           merged: nil,
           needs: nil,
+          needs_at: nil,
           needs_line: nil,
           path: nil,
           priority: nil,
@@ -89,13 +96,13 @@ module Anfs
         # depth (Numeric, nil), description (String, nil), documents (Array<Hash>), features (Array<Hash>),
         # fields (Hash), files (Array<String>), frozen (Boolean, nil), generated (String, nil), id (String,
         # nil), items (Array<String>), justifies (Array<String>), kind (String, nil), linked_from
-        # (Array<String>), links_to (Array<String>), merged (Numeric, nil), needs (String, nil), needs_line
-        # (String, nil), path (String, nil), priority (Numeric, nil), progress (String, nil), refs
-        # (Array<Hash>), repos (Array<String>), sections (Hash), state (String, nil), status (String, nil),
-        # superseded_by (Array<String>), supersedes (Array<String>), tags (Array<String>), tasks_done
-        # (Numeric, nil), tasks_total (Numeric, nil), title (String, nil), type (String, nil), unblocks
-        # (Numeric, nil), unit (String, nil), unmerged (Numeric, nil), updated (String, nil), url (String,
-        # nil), verified (String, nil).
+        # (Array<String>), links_to (Array<String>), merged (Numeric, nil), needs (String, nil), needs_at
+        # (Numeric, nil), needs_line (String, nil), path (String, nil), priority (Numeric, nil), progress
+        # (String, nil), refs (Array<Hash>), repos (Array<String>), sections (Hash), state (String, nil),
+        # status (String, nil), superseded_by (Array<String>), supersedes (Array<String>), tags
+        # (Array<String>), tasks_done (Numeric, nil), tasks_total (Numeric, nil), title (String, nil), type
+        # (String, nil), unblocks (Numeric, nil), unit (String, nil), unmerged (Numeric, nil), updated
+        # (String, nil), url (String, nil), verified (String, nil).
         #
         # ShowResult::BacklinksItem: id (String, nil), path (String, nil), repo (String, nil), state (String,
         # nil), store (String, nil), store_id (String, nil), title (String, nil), type (String, nil), url
@@ -181,6 +188,7 @@ module Anfs
           links_to: :array,
           merged: nil,
           needs: nil,
+          needs_at: nil,
           needs_line: nil,
           path: nil,
           priority: nil,
@@ -242,18 +250,19 @@ module Anfs
         )
 
         # The result of dsm.doc: a row with the fields attached_kind (String, nil), attached_to (String, nil),
-        # date (String, nil), decisions (Array<String>), description (String, nil), file (String, nil), frozen
-        # (Boolean, nil), generated (String, nil), items (Array<String>), justifies (Array<String>),
-        # linked_from (Array<String>), path (String, nil), status (String, nil), superseded_by
-        # (Array<String>), supersedes (Array<String>), tags (Array<String>), title (String, nil), type
-        # (String, nil), typed (Boolean, nil), unit (String, nil), updated (String, nil), url (String, nil),
-        # verified (String, nil).
+        # date (String, nil), decisions (Array<String>), description (String, nil), fields (Hash, nil), file
+        # (String, nil), frozen (Boolean, nil), generated (String, nil), items (Array<String>), justifies
+        # (Array<String>), linked_from (Array<String>), path (String, nil), status (String, nil),
+        # superseded_by (Array<String>), supersedes (Array<String>), tags (Array<String>), title (String,
+        # nil), type (String, nil), typed (Boolean, nil), unit (String, nil), updated (String, nil), url
+        # (String, nil), verified (String, nil).
         DocResult = ::Anfs::SDK::Result.define(
           attached_kind: nil,
           attached_to: nil,
           date: nil,
           decisions: :array,
           description: nil,
+          fields: nil,
           file: nil,
           frozen: nil,
           generated: nil,
@@ -372,18 +381,19 @@ module Anfs
         # default branch), - (nothing). Filter by any key, a comma list each:
         # --state ready,draft --kind bug --unit machines --needs person --assignee
         # 'agent*'; --sort=priority, --columns. --json has every key: priority,
-        # assignee, closed, tags, needs and needs_line, after and blocks, merged,
-        # unmerged, branches, commits, tasks_done, tasks_total, url (its page in the
-        # anfs ui: DSM_UI_URL; empty when that is), store (the docs store's label),
+        # assignee, closed, tags, needs, needs_line and needs_at (its line in the
+        # file), after and blocks, merged, unmerged, branches, commits, tasks_done,
+        # tasks_total, url (its page in the anfs ui: DSM_UI_URL), store (its label),
         # blocked, blocked_by, depth and unblocks (derived from after:, FORMAT.md 7.1).
         # --up: the stores above too (its parent spaces' docs, up to the top), nearest
-        # first, STORE after ID.
+        # first, STORE after ID; --at: as a commit held them.
         #
         # Method dsm.list (dsm list; aliases: ls). Grant: read. Package: anfs/dsm.
         # Experimental: it may change or go in any release.
         #
         # @param unblocked [Boolean] Only what nothing open is in the way of (dsm next)
-        # @param up [Boolean] The stores above it too, up to the top (each row's store)
+        # @param up [Boolean] The stores above it too, to the top (each row's store)
+        # @param at [String, Numeric] The items at the store's commit rev (no progress) (rev)
         # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs: wsm repo list), from
         #   anywhere (id)
         # @param space [String, Numeric] The source: the docs store of this wsm space (id)
@@ -399,6 +409,8 @@ module Anfs
         # @param needs [String, Array<String>] Only the rows whose needs matches: globs (--needs=GLOBS)
         # @param needs_line [String, Array<String>] Only the rows whose needs_line matches: globs
         #   (--needs_line=GLOBS)
+        # @param needs_at [String, Array<String>] Only the rows whose needs_at matches: globs
+        #   (--needs_at=GLOBS)
         # @param after [String, Array<String>] Only the rows whose after matches: globs (--after=GLOBS)
         # @param blocks [String, Array<String>] Only the rows whose blocks matches: globs (--blocks=GLOBS)
         # @param aka [String, Array<String>] Only the rows whose aka matches: globs (--aka=GLOBS)
@@ -437,6 +449,7 @@ module Anfs
         def list(
           unblocked: nil,
           up: nil,
+          at: nil,
           repo: nil,
           space: nil,
           yes: nil,
@@ -449,6 +462,7 @@ module Anfs
           path: nil,
           needs: nil,
           needs_line: nil,
+          needs_at: nil,
           after: nil,
           blocks: nil,
           aka: nil,
@@ -478,6 +492,7 @@ module Anfs
           params = {
             "unblocked" => unblocked,
             "up" => up,
+            "at" => at,
             "repo" => repo,
             "space" => space,
             "yes" => yes,
@@ -490,6 +505,7 @@ module Anfs
             "path" => path,
             "needs" => needs,
             "needs_line" => needs_line,
+            "needs_at" => needs_at,
             "after" => after,
             "blocks" => blocks,
             "aka" => aka,
@@ -543,6 +559,7 @@ module Anfs
         # Experimental: it may change or go in any release.
         #
         # @param url [Boolean] Print only its link in the anfs ui (DSM_UI_URL)
+        # @param front_matter [Boolean] Print only a document's front matter, as JSON
         # @param up [Boolean] Look for REF in the stores above too, nearest first
         # @param source [String, Numeric] The source (default: the current directory's project's) (dir)
         # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs: wsm repo list) (id)
@@ -555,6 +572,7 @@ module Anfs
         def show(
           ref:,
           url: nil,
+          front_matter: nil,
           up: nil,
           source: nil,
           repo: nil,
@@ -564,6 +582,7 @@ module Anfs
         )
           params = {
             "url" => url,
+            "front_matter" => front_matter,
             "up" => up,
             "source" => source,
             "repo" => repo,
@@ -682,12 +701,14 @@ module Anfs
         # items, attached_to and attached_kind (the item or unit it is an attachment
         # of), decisions, supersedes, superseded_by, justifies, linked_from, updated
         # (its last commit), generated, verified, tags, typed (false: by its place
-        # only), frozen (an accepted ADR), file and url (its page in the anfs ui).
+        # only), frozen (an accepted ADR), file and url (its page in the anfs ui);
+        # --front-matter: fields, each one's front matter whole (a tool's own keys).
         #
         # Method dsm.doc (dsm doc). Grant: read. Package: anfs/dsm.
         # Experimental: it may change or go in any release.
         #
         # @param all [Boolean] Logs and transcripts too
+        # @param front_matter [Boolean] Each one's front matter whole, in --json's fields
         # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs: wsm repo list) (id)
         # @param space [String, Numeric] The source: the docs store of this wsm space (id)
         # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -724,6 +745,7 @@ module Anfs
         # @param frozen [String, Array<String>] Only the rows whose frozen matches: globs (--frozen=GLOBS)
         # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
         # @param url [String, Array<String>] Only the rows whose url matches: globs (--url=GLOBS)
+        # @param fields [String, Array<String>] Only the rows whose fields matches: globs (--fields=GLOBS)
         # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
         # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
         # @param dir [String, Numeric] (the argument [dir])
@@ -732,6 +754,7 @@ module Anfs
         #   is then {"exit" => 0}
         def doc(
           all: nil,
+          front_matter: nil,
           repo: nil,
           space: nil,
           yes: nil,
@@ -758,6 +781,7 @@ module Anfs
           frozen: nil,
           file: nil,
           url: nil,
+          fields: nil,
           sort: nil,
           columns: nil,
           dir: nil,
@@ -765,6 +789,7 @@ module Anfs
         )
           params = {
             "all" => all,
+            "front_matter" => front_matter,
             "repo" => repo,
             "space" => space,
             "yes" => yes,
@@ -791,6 +816,7 @@ module Anfs
             "frozen" => frozen,
             "file" => file,
             "url" => url,
+            "fields" => fields,
             "sort" => sort,
             "columns" => columns,
             "dir" => dir
@@ -1315,6 +1341,56 @@ module Anfs
             "state" => state
           }
           call("dsm.state", params, &)
+        end
+
+        # Add a line to an item's log: what happened
+        #
+        # The line goes in its ## Log (FORMAT.md 2.5) under today's entry, newest
+        # first (the section and the entry made when missing), --more's text indented
+        # under it; a line its log has already changes nothing (a retry). One commit,
+        # as state's. Its prose is yours to write by hand; its state is dsm state's.
+        #
+        # Method dsm.log (dsm log). Grant: write. Package: anfs/dsm.
+        # Experimental: it may change or go in any release.
+        #
+        # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs; default: the current
+        #   directory's) (id)
+        # @param space [String, Numeric] The source: the docs store of this wsm space (id)
+        # @param no_commit [Boolean] Write the file; commit nothing
+        # @param message [String, Numeric] The commit's subject (default: what changed) (text)
+        # @param trailer [String, Numeric, Array<String, Numeric>] Another trailer for the commit (give it
+        #   once per trailer) (text; repeatable)
+        # @param more [String, Numeric] More text under the line (- is stdin) (file)
+        # @param yes [Boolean] Do not ask (-y): every command takes it
+        # @param id [String, Numeric] (required; the argument id)
+        # @param text [String, Numeric, Array<String, Numeric>] (required; the argument text...)
+        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+        #   is then {"exit" => 0}
+        def log(
+          id:,
+          text:,
+          repo: nil,
+          space: nil,
+          no_commit: nil,
+          message: nil,
+          trailer: nil,
+          more: nil,
+          yes: nil,
+          &
+        )
+          params = {
+            "repo" => repo,
+            "space" => space,
+            "no_commit" => no_commit,
+            "message" => message,
+            "trailer" => trailer && Array(trailer),
+            "more" => more,
+            "yes" => yes,
+            "id" => id,
+            "text" => text
+          }
+          call("dsm.log", params, &)
         end
 
         # Make an item a plan: kind plan, and the plan's sections it lacks
@@ -1864,11 +1940,13 @@ module Anfs
 
           # The units: UNIT STATE ITEMS OPEN DONE OBJECTIVE
           #
-          # OPEN counts the items draft or ready; DONE those done or dropped.
+          # OPEN counts the items draft or ready; DONE those done or dropped. --at: as
+          # a commit of the store held them.
           #
           # Method dsm.unit.list (dsm unit list; aliases: ls). Grant: read. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
+          # @param at [String, Numeric] The units at the store's commit rev (rev)
           # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs: wsm repo list) (id)
           # @param space [String, Numeric] The source: the docs store of this wsm space (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -1888,6 +1966,7 @@ module Anfs
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def list(
+            at: nil,
             repo: nil,
             space: nil,
             yes: nil,
@@ -1905,6 +1984,7 @@ module Anfs
             &
           )
             params = {
+              "at" => at,
               "repo" => repo,
               "space" => space,
               "yes" => yes,
@@ -1961,7 +2041,8 @@ module Anfs
           #
           # Prints its path, then its link in the anfs ui when DSM_UI_URL is set
           # (--json: id, path, url). Commit it with your other paths: git add -- <file>, then
-          # git commit --only -- <paths>, the commit carrying Dsm-Item: <id>.
+          # git commit --only -- <paths>, the commit carrying Dsm-Item: <id>; or --commit.
+          # An --aka another item has is refused (73).
           # --attach research|review|findings <id> [description]: a typed attachment of
           # item <id> instead, items/<id>-<slug>.<type>.md, its front matter written
           # (type, date, the description: one sentence, what it concluded).
@@ -1969,15 +2050,23 @@ module Anfs
           # Method dsm.new.item (dsm new item). Grant: write. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
-          # @param attach [String, Numeric] research, review or findings: an attachment of the item the argument
-          #   names (type)
+          # @param attach [String, Numeric] research, review or findings, of the item given (type)
           # @param kind [String, Numeric] plan, bug, idea (the default) or task (kind)
           # @param unit [String, Numeric] The unit it belongs to (unit)
           # @param state [String, Numeric] draft (the default), ready, done or dropped (state)
           # @param after [String, Numeric] Items that must be done first (comma-separated) (ids)
           # @param needs [String, Numeric] person: a step only the person can take (who)
-          # @param source [String, Numeric] The source (default: the current directory's project's) (dir)
-          # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs: wsm repo list) (id)
+          # @param body [String, Numeric] Its Markdown under the title (- is stdin) (file)
+          # @param aka [String, Numeric, Array<String, Numeric>] A name it is found by; once each (name;
+          #   repeatable)
+          # @param field [String, Numeric, Array<String, Numeric>] priority assignee repos tags issue created
+          #   (key=value; repeatable)
+          # @param commit [Boolean] Commit it and its unit's list (Dsm-Item: <id>)
+          # @param message [String, Numeric] The commit's subject (--commit) (text)
+          # @param trailer [String, Numeric, Array<String, Numeric>] Another trailer for the commit (--commit)
+          #   (text; repeatable)
+          # @param source [String, Numeric] The source (default: the current directory's) (dir)
+          # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs) (id)
           # @param space [String, Numeric] The source: the docs store of this wsm space (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param title [String, Numeric, Array<String, Numeric>] (required; the argument title...)
@@ -1992,6 +2081,12 @@ module Anfs
             state: nil,
             after: nil,
             needs: nil,
+            body: nil,
+            aka: nil,
+            field: nil,
+            commit: nil,
+            message: nil,
+            trailer: nil,
             source: nil,
             repo: nil,
             space: nil,
@@ -2005,6 +2100,12 @@ module Anfs
               "state" => state,
               "after" => after,
               "needs" => needs,
+              "body" => body,
+              "aka" => aka && Array(aka),
+              "field" => field && Array(field),
+              "commit" => commit,
+              "message" => message,
+              "trailer" => trailer && Array(trailer),
               "source" => source,
               "repo" => repo,
               "space" => space,
@@ -2020,28 +2121,45 @@ module Anfs
           # <slug>.md or the project's pattern's, status proposed, today's date, MADR's
           # sections), standard (standards/, status draft), guide (guides/), glossary
           # (GLOSSARY.md at the root, one a store: FORMAT.md 2.13), note (notes/), or one
-          # of the project's types (docs.types, at docs.<type>.dir).
+          # of the project's types (docs.types, at docs.<type>.dir). --from: the whole
+          # document as a tool writes it (also report, release, context: reports/,
+          # releases/, context/), checked; --name its file (default: the title's slug).
           # Prints its path (FORMAT.md 2.9), then its link in the anfs ui when
-          # DSM_UI_URL is set (--json: path, type, url).
+          # DSM_UI_URL is set (--json: path, type, url, commit). -n: where it would
+          # write, nothing written (--json: path, type, exists, url; 73 as the write).
           #
           # Method dsm.new.doc (dsm new doc). Grant: write. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
-          # @param type [String, Numeric] adr, standard, guide, glossary, note (or the project's) (type)
+          # @param type [String, Numeric] adr standard guide glossary note, the project's (type)
+          # @param from [String, Numeric] The whole document, front matter too (- is stdin) (file)
+          # @param name [String, Numeric] Its file's name at its type's home (<name>.md) (name)
+          # @param replace [Boolean] Write over the document of that name
+          # @param dry_run [Boolean] Say where it would write; write nothing
+          # @param commit [Boolean] Commit it, a Dsm-Item: per --items id
+          # @param message [String, Numeric] The commit's subject (--commit) (text)
+          # @param trailer [String, Numeric, Array<String, Numeric>] Another trailer for the commit (--commit)
+          #   (text; repeatable)
           # @param unit [String, Numeric] The unit it belongs to (a standard: its owner) (unit)
           # @param items [String, Numeric] The items it concerns or came from (comma-separated) (ids)
           # @param description [String, Numeric] One sentence: what it says, or concluded (text)
-          # @param source [String, Numeric] The source (default: the current directory's project's) (dir)
-          # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs: wsm repo list) (id)
+          # @param source [String, Numeric] The source (default: the current directory's) (dir)
+          # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs) (id)
           # @param space [String, Numeric] The source: the docs store of this wsm space (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param title [String, Numeric, Array<String, Numeric>] (required; the argument title...)
+          # @param title [String, Numeric, Array<String, Numeric>] (the argument [title...])
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def doc(
-            title:,
             type: nil,
+            from: nil,
+            name: nil,
+            replace: nil,
+            dry_run: nil,
+            commit: nil,
+            message: nil,
+            trailer: nil,
             unit: nil,
             items: nil,
             description: nil,
@@ -2049,10 +2167,18 @@ module Anfs
             repo: nil,
             space: nil,
             yes: nil,
+            title: nil,
             &
           )
             params = {
               "type" => type,
+              "from" => from,
+              "name" => name,
+              "replace" => replace,
+              "dry_run" => dry_run,
+              "commit" => commit,
+              "message" => message,
+              "trailer" => trailer && Array(trailer),
               "unit" => unit,
               "items" => items,
               "description" => description,
@@ -2730,11 +2856,14 @@ module Anfs
           # Planned: the repos to come (planned:); Priorities: what each priority means
           # (priorities:); adr: where its decision records are (FORMAT.md 2.6);
           # Deprecated: the old keys it is read from. --repo or --space in place of
-          # STORE: the store that is that repository, or that the space reads.
+          # STORE: the store that is that repository, or that the space reads; --path:
+          # the store a file is in (exit 1 when none); none: the current directory's,
+          # as dsm list finds it (its files, or a repo whose commits count for it).
           #
           # Method dsm.store.show (dsm store show). Grant: read. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
+          # @param path [String, Numeric] The store this file is in (it need not exist yet) (file)
           # @param repo [String, Numeric] The store as a wsm repository (anfs/docs: wsm repo list) (id)
           # @param space [String, Numeric] The store the wsm space reads (its own, else the nearest up the tree)
           #   (id)
@@ -2744,6 +2873,7 @@ module Anfs
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def show(
+            path: nil,
             repo: nil,
             space: nil,
             yes: nil,
@@ -2751,6 +2881,7 @@ module Anfs
             &
           )
             params = {
+              "path" => path,
               "repo" => repo,
               "space" => space,
               "yes" => yes,
@@ -2934,6 +3065,351 @@ module Anfs
               "setting" => setting
             }
             call("dsm.config.unset", params, &)
+          end
+        end
+
+        # dsm git: 3 methods, the groups history
+        class Git < ::Anfs::SDK::Tool
+          # The dsm git history commands
+          def history
+            @history ||= History.new(@client)
+          end
+
+          # The result of dsm.git.diff: a row with the fields files (Numeric, nil), note (String, nil), record
+          # (String, nil), status (String, nil).
+          DiffResult = ::Anfs::SDK::Result.define(
+            files: nil,
+            note: nil,
+            record: nil,
+            status: nil
+          )
+
+          # The result of dsm.git.status: a row with the fields files (Array<String>), record (String, nil),
+          # status (String, nil).
+          StatusResult = ::Anfs::SDK::Result.define(
+            files: :array,
+            record: nil,
+            status: nil
+          )
+
+          # The records a range changed, and what each needs
+          #
+          # What HEAD changes since its merge base with BASE (git diff BASE...HEAD),
+          # in the files its kinds declare: each record, its status and what it
+          # needs. RANGE: BASE..HEAD or BASE...HEAD (the same); default: the default
+          # branch...HEAD.
+          #
+          # Method dsm.git.diff (dsm git diff). Grant: read. Package: anfs/dsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param repo [String, Numeric] The store's source as a wsm repository id (anfs/docs: wsm repo list)
+          #   (id)
+          # @param source [String, Numeric] The store's source (default: the current directory's project's)
+          #   (dir)
+          # @param space [String, Numeric] The store's source: the docs store of this wsm space (id)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param record [String, Array<String>] Only the rows whose record matches: globs (--record=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param note [String, Array<String>] Only the rows whose note matches: globs (--note=GLOBS)
+          # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param range [String, Numeric] (the argument [range])
+          # @return [Array<DiffResult>] a row each: the fields are DiffResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def diff(
+            repo: nil,
+            source: nil,
+            space: nil,
+            yes: nil,
+            record: nil,
+            status: nil,
+            note: nil,
+            files: nil,
+            sort: nil,
+            columns: nil,
+            range: nil,
+            &
+          )
+            params = {
+              "repo" => repo,
+              "source" => source,
+              "space" => space,
+              "yes" => yes,
+              "record" => record,
+              "status" => status,
+              "note" => note,
+              "files" => files,
+              "sort" => sort,
+              "columns" => columns,
+              "range" => range
+            }
+            call("dsm.git.diff", params, &)
+          end
+
+          # Its records with uncommitted changes
+          #
+          # Each record whose files have changes not committed, staged or not, or are
+          # new: STATUS changed, new or removed; --json also its files.
+          #
+          # Method dsm.git.status (dsm git status). Grant: read. Package: anfs/dsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param repo [String, Numeric] The store's source as a wsm repository id (anfs/docs: wsm repo list)
+          #   (id)
+          # @param source [String, Numeric] The store's source (default: the current directory's project's)
+          #   (dir)
+          # @param space [String, Numeric] The store's source: the docs store of this wsm space (id)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param record [String, Array<String>] Only the rows whose record matches: globs (--record=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+          #   argument [pattern...])
+          # @return [Array<StatusResult>] a row each: the fields are StatusResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def status(
+            repo: nil,
+            source: nil,
+            space: nil,
+            yes: nil,
+            record: nil,
+            status: nil,
+            files: nil,
+            sort: nil,
+            columns: nil,
+            pattern: nil,
+            &
+          )
+            params = {
+              "repo" => repo,
+              "source" => source,
+              "space" => space,
+              "yes" => yes,
+              "record" => record,
+              "status" => status,
+              "files" => files,
+              "sort" => sort,
+              "columns" => columns,
+              "pattern" => pattern
+            }
+            call("dsm.git.status", params, &)
+          end
+
+          # Its checks at a git hook: pre-commit, commit-msg, pre-push
+          #
+          # What it checks of a commit or a push being made, as the hook runner
+          # (lib/anfs/git-hooks/run) calls it, with the hook's arguments (commit-msg:
+          # the message's file). Most tools have none: nothing, exit 0. 1: refused.
+          #
+          # Method dsm.git.check (dsm git check). Grant: read. Package: anfs/dsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param repo [String, Numeric] The store's source as a wsm repository id (anfs/docs: wsm repo list)
+          #   (id)
+          # @param source [String, Numeric] The store's source (default: the current directory's project's)
+          #   (dir)
+          # @param space [String, Numeric] The store's source: the docs store of this wsm space (id)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param hook [String, Numeric] (required; the argument hook)
+          # @param arg [String, Numeric, Array<String, Numeric>] (the argument [arg...])
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def check(
+            hook:,
+            repo: nil,
+            source: nil,
+            space: nil,
+            yes: nil,
+            arg: nil,
+            &
+          )
+            params = {
+              "repo" => repo,
+              "source" => source,
+              "space" => space,
+              "yes" => yes,
+              "hook" => hook,
+              "arg" => arg
+            }
+            call("dsm.git.check", params, &)
+          end
+
+          # dsm git history: 2 methods
+          class History < ::Anfs::SDK::Tool
+            # The result of dsm.git.history.list: a row with the fields author (String, nil), commit (String,
+            # nil), date (String, nil), files (Array<String>), items (Array<String>), repository (String, nil),
+            # sha (String, nil), store (Boolean, nil), subject (String, nil), time (Numeric, nil).
+            ListResult = ::Anfs::SDK::Result.define(
+              author: nil,
+              commit: nil,
+              date: nil,
+              files: :array,
+              items: :array,
+              repository: nil,
+              sha: nil,
+              store: nil,
+              subject: nil,
+              time: nil
+            )
+
+            # The result of dsm.git.history.show: the object with the fields author (String, nil), body (String,
+            # nil), commit (String, nil), date (String, nil), files (Array<String>), records (Array<Hash>), sha
+            # (String, nil), subject (String, nil), trailers (Hash).
+            #
+            # ShowResult::RecordsItem: record (String, nil), status (String, nil), summary (String, nil).
+            ShowResult = ::Anfs::SDK::Result.define(
+              author: nil,
+              body: nil,
+              commit: nil,
+              date: nil,
+              files: :array,
+              records: ::Anfs::SDK::Result.many(
+                record: nil,
+                status: nil,
+                summary: nil
+              ),
+              sha: nil,
+              subject: nil,
+              trailers: nil
+            )
+
+            # The commits that touched its records, newest first
+            #
+            # The repos whose commits count for its items (its space's tree, its
+            # sources: dsm store show's Repos) and the store itself, each on its default
+            # branch, no merges: REPOSITORY COMMIT DATE ITEMS SUBJECT. ITEMS are the
+            # items its Dsm-Item: trailers name, as progress reads them (an id; a
+            # catalog's row, <unit>#<slug>, as its item; the store's map of its commits
+            # from before dsm). A trailer is read in any paragraph of only Key: value
+            # lines after the subject, not only git's last. NAME: only the commits
+            # naming it (comma-separated, several). --trailer KEY[=VALUE]: only those
+            # with the trailer (the key in any case), each one given, as the index
+            # keeps them. --since and --until: git's times (2026-12-01, "2 weeks ago",
+            # @<epoch>). --json also: sha, time, author, store (the store's own
+            # commit), files.
+            #
+            # Method dsm.git.history.list (dsm git history list; aliases: ls). Grant: read. Package: anfs/dsm.
+            # Experimental: it may change or go in any release.
+            #
+            # @param repo [String, Numeric] The store's source as a wsm repository id (anfs/docs: wsm repo list)
+            #   (id)
+            # @param source [String, Numeric] The store's source (default: the current directory's project's)
+            #   (dir)
+            # @param space [String, Numeric] The store's source: the docs store of this wsm space (id)
+            # @param rev [String, Numeric] The commits git log lists for it (default HEAD) (rev)
+            # @param trailer [String, Numeric, Array<String, Numeric>] Only commits with this trailer, KEY or
+            #   KEY=VALUE (key; repeatable)
+            # @param since [String, Numeric] Made at or after it (time)
+            # @param until [String, Numeric] Made before it (time)
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param repository [String, Array<String>] Only the rows whose repository matches: globs
+            #   (--repository=GLOBS)
+            # @param commit [String, Array<String>] Only the rows whose commit matches: globs (--commit=GLOBS)
+            # @param date [String, Array<String>] Only the rows whose date matches: globs (--date=GLOBS)
+            # @param items [String, Array<String>] Only the rows whose items matches: globs (--items=GLOBS)
+            # @param subject [String, Array<String>] Only the rows whose subject matches: globs (--subject=GLOBS)
+            # @param sha [String, Array<String>] Only the rows whose sha matches: globs (--sha=GLOBS)
+            # @param time [String, Array<String>] Only the rows whose time matches: globs (--time=GLOBS)
+            # @param author [String, Array<String>] Only the rows whose author matches: globs (--author=GLOBS)
+            # @param store [String, Array<String>] Only the rows whose store matches: globs (--store=GLOBS)
+            # @param files [String, Array<String>] Only the rows whose files matches: globs (--files=GLOBS)
+            # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+            # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+            # @param name [String, Numeric] (the argument [name])
+            # @return [Array<ListResult>] a row each: the fields are ListResult's
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def list(
+              repo: nil,
+              source: nil,
+              space: nil,
+              rev: nil,
+              trailer: nil,
+              since: nil,
+              until: nil,
+              yes: nil,
+              repository: nil,
+              commit: nil,
+              date: nil,
+              items: nil,
+              subject: nil,
+              sha: nil,
+              time: nil,
+              author: nil,
+              store: nil,
+              files: nil,
+              sort: nil,
+              columns: nil,
+              name: nil,
+              &
+            )
+              params = {
+                "repo" => repo,
+                "source" => source,
+                "space" => space,
+                "rev" => rev,
+                "trailer" => trailer && Array(trailer),
+                "since" => since,
+                "until" => binding.local_variable_get(:until),
+                "yes" => yes,
+                "repository" => repository,
+                "commit" => commit,
+                "date" => date,
+                "items" => items,
+                "subject" => subject,
+                "sha" => sha,
+                "time" => time,
+                "author" => author,
+                "store" => store,
+                "files" => files,
+                "sort" => sort,
+                "columns" => columns,
+                "name" => name
+              }
+              call("dsm.git.history.list", params, &)
+            end
+
+            # One commit as its records: what it changed of each
+            #
+            # The commit's subject, body and trailers, then each of its records it
+            # changed: its status (added, changed, removed) and a summary.
+            #
+            # Method dsm.git.history.show (dsm git history show). Grant: read. Package: anfs/dsm.
+            # Experimental: it may change or go in any release.
+            #
+            # @param repo [String, Numeric] The store's source as a wsm repository id (anfs/docs: wsm repo list)
+            #   (id)
+            # @param source [String, Numeric] The store's source (default: the current directory's project's)
+            #   (dir)
+            # @param space [String, Numeric] The store's source: the docs store of this wsm space (id)
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param commit [String, Numeric] (required; the argument commit)
+            # @return [ShowResult] a frozen Data: the fields are ShowResult's
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def show(
+              commit:,
+              repo: nil,
+              source: nil,
+              space: nil,
+              yes: nil,
+              &
+            )
+              params = {
+                "repo" => repo,
+                "source" => source,
+                "space" => space,
+                "yes" => yes,
+                "commit" => commit
+              }
+              call("dsm.git.history.show", params, &)
+            end
           end
         end
       end
