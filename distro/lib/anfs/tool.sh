@@ -324,13 +324,13 @@ _tc_run() {
 }
 
 # The scripts of package <dir> (package.yml's meta.scripts: executables that are not tools), as
-# " a b " into REPLY: check skips them, and anfs tool bench (lib/anfs/bench.sh)
+# " a b " into REPLY: check skips them, and the benchmark set (lib/anfs/bench.sh)
 _tc_scripts() {
   REPLY=" $(yq -r '(.meta.scripts // [])[]' "$1/package.yml" 2>/dev/null | tr '\n' ' ') "
 }
 
 # The best wall-clock time of <runs> runs of <bin> <args...> (_tc_run's), ms, into REPLY: H3's
-# measure, and anfs tool bench's of each tool's -h (lib/anfs/bench.sh)
+# measure, and the benchmark set's of each tool's -h (lib/anfs/bench.sh)
 _tc_best() {
   local runs="$1" t0 t1 ms best=999999 k
   shift

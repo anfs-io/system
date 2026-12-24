@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# run: dsm's benchmark set, for anfs tool bench and vrm's perf step (core's lib/anfs/bench.sh:
+# run: dsm's benchmark set, for vrm perf --now and vrm's perf step (core's lib/anfs/bench.sh:
 # the contract; anfs-vez6n). Dev tooling: not installed (ppm links home/ only).
 #
 #   packages/dsm/bench/run [-r RUNS] [-d FIXTURES] [-s SIZES]

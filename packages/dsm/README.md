@@ -143,7 +143,7 @@ from the files and git, the same findings.
 each read's total, its RPC round trip and where the time goes (startup, the store, the index,
 loading, deriving, the query, formatting), the median of `-n` runs, one TSV line a run in
 `$XDG_STATE_HOME/dsm/profile.tsv`. Its header says how it measures.
-`bench/run` is dsm's benchmark set for `anfs tool bench` and the release's perf step (core's
+`bench/run` is dsm's benchmark set for `vrm perf <release> --now` and the release's perf step (core's
 `lib/anfs/bench.sh`): `bench/scale --ms` (each read timed by dsm's own `--time`, the best of the
 runs) of show, list and search at 1k, 5k and 20k items and lint at 1k and 5k, its stores kept
 under `-d` and made again when the generator changes.

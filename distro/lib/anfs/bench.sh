@@ -12,7 +12,7 @@
 #                                       BENCH_WORST (redirect, never $(...): a subshell loses it)
 #   anfs_bench_markdown <compared>      a compare's rows as a Markdown table (the release notes')
 #
-# THE SET, a package's (each package of the source benched: `anfs tool bench`, vrm's gate):
+# THE SET, a package's (each package of the source benched: vrm's gate and `vrm perf --now`):
 #   - each of its tools' -h (home/.local/bin, but meta.scripts; core's: distro/bin), run as
 #     anfs tool check runs a tool (a temp HOME, a clean environment): the best wall-clock time of
 #     BENCH_RUNS, which is check's H3 measure (_tc_best): a help's time is its startup's, which a
@@ -138,67 +138,4 @@ anfs_bench_compare() {
 anfs_bench_markdown() {
   printf '| Benchmark | Size | ms | Last | Change | Status |\n|---|---:|---:|---:|---:|---|\n'
   awk -F'\t' 'NF >= 6 { printf "| %s | %s | %s | %s | %s | %s |\n", $1, $2, $3, ($4 == "" ? "-" : $4), ($5 == "" ? "-" : $5), $6 }' "$1"
-}
-
-# anfs tool bench [<package or source dir>...]: the set timed here, its rows on stdout and only
-# they: the list BENCHMARK SIZE MS (piped, TSV; --header a first line of its keys, as a history's
-# header names them; --json). Each row compared with the last release's rows of this host (vrm
-# perf <release> --last: the history is vrm's) on stderr: a warning a row over BENCH_WARN or
-# BENCH_FAIL, a note of the counts. Nothing written but the fixtures (BENCH_FIXTURES): a history
-# is appended by its release alone (vrm's freeze, the gate's rows). No argument: the kernel's
-# packages (ANFS_CORE_DIR); a directory with packages/ (a source, a worktree of one): each of its
-# packages. CLI_OPT: runs, sizes, release (default anfs), header. Exit 1 when a row fails (over
-# BENCH_FAIL)
-anfs_tool_bench() {
-  local spec f t host last="" release="${CLI_OPT[release]:-anfs}" js n nw nf nn line
-  local -a pkgs=()
-  anfs_require yq
-  for spec in "$@"; do
-    if [[ -d "$spec/packages" && ! -f "$spec/package.yml" ]]; then
-      for f in "$spec"/packages/*/package.yml; do [[ -f "$f" ]] && pkgs+=("$(anfs_canon "${f%/package.yml}")"); done
-      continue
-    fi
-    _anfs_tool_package "$spec" || anfs_die_next "ppm list --all '$spec'" "package '$spec' not found"
-    pkgs+=("$REPLY")
-  done
-  if [[ $# -eq 0 ]]; then
-    [[ -d "$ANFS_CORE_DIR/packages" ]] || anfs_die_next "anfs tool bench <package>" "no kernel checkout at $(anfs_display "$ANFS_CORE_DIR"): name a package or a source's directory"
-    for f in "$ANFS_CORE_DIR"/packages/*/package.yml; do [[ -f "$f" ]] && pkgs+=("$(anfs_canon "${f%/package.yml}")"); done
-  fi
-  [[ ${#pkgs[@]} -gt 0 ]] || anfs_die "no packages to bench"
-  t=$(mktemp -d "${TMPDIR:-/tmp}/anfs-bench.XXXXXX")
-  BENCH_RUNS="${CLI_OPT[runs]:-${BENCH_RUNS:-3}}" BENCH_SIZES="${CLI_OPT[sizes]:-${BENCH_SIZES:-}}" \
-    anfs_bench_run "${pkgs[@]}" > "$t/now" || { rm -rf -- "$t"; return 1; }
-  # the rows, the command's stdout: nothing else goes there
-  if [[ "${CLI_OPT[header]:-false}" == true ]]; then
-    case "${ANFS_TABLE:-}" in
-      tsv) f=tsv ;;
-      "") if anfs_json_on || [[ -t 1 ]]; then f=""; else f=tsv; fi ;;
-      *) f="" ;;
-    esac
-    [[ "$f" != tsv ]] || { f="${CLI_COLUMNS:-benchmark,size,ms}"; f="${f,,}"; printf '%s\n' "${f//,/$'\t'}"; }
-  fi
-  awk -F'\t' -v US="$ANFS_US" 'NF >= 3 { print $1 US $2 US $3 }' "$t/now" | anfs_table
-  # the compare, on stderr
-  anfs_bench_host; host="$REPLY"
-  : > "$t/last"
-  if command -v vrm >/dev/null 2>&1; then
-    if js=$(ANFS_JSON= vrm perf "$release" --last --host "$host" --json </dev/null 2>/dev/null); then
-      last=$(jq -r 'first.release // ""' <<< "$js" 2>/dev/null) || last=""
-      jq -r '.[] | [.benchmark, (.size | tostring), (.ms | tostring)] | @tsv' <<< "$js" > "$t/last" 2>/dev/null || : > "$t/last"
-    else
-      anfs_note "vrm perf $release: no history to compare with"
-    fi
-  else
-    anfs_note "no vrm (anfs/vrm): no history to compare with"
-  fi
-  anfs_bench_compare "$t/now" "$t/last" > "$t/cmp"
-  while IFS= read -r line; do anfs_warn "$line"; done < <(awk -F'\t' '$6 == "warn" || $6 == "fail" {
-    printf "%s %s %s: %s ms, %s ms at the last (%s)\n", $6, $1, $2, $3, $4, $5 }' "$t/cmp")
-  n=$(grep -c . "$t/cmp" || true) nw=$(awk -F'\t' '$6 == "warn"' "$t/cmp" | grep -c . || true)
-  nf=$(awk -F'\t' '$6 == "fail"' "$t/cmp" | grep -c . || true) nn=$(awk -F'\t' '$6 == "new"' "$t/cmp" | grep -c . || true)
-  [[ -n "$last" ]] && last="$release $last" || last="no release"
-  anfs_note "$n benchmarks against $last on $host (vrm perf $release): $nf over +${BENCH_FAIL:-100}%, $nw over +${BENCH_WARN:-20}%, $nn new; nothing written"
-  rm -rf -- "$t"
-  [[ "$BENCH_WORST" != fail ]]
 }

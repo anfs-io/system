@@ -142,11 +142,22 @@ cli_cmd perf "The performance history: RELEASE DATE HOST BENCHMARK SIZE MS
 
 releases/<release>/perf.tsv: one row a release, benchmark and size, in
 the order the releases appended them (each freeze's perf step). --last:
-the last release's rows only (anfs tool bench compares with them); with
---host=<host>, the last release with rows of that host." \
-  --arg "release" \
+the last release's rows only; with --host=<host>, the last release with
+rows of that host.
+
+--now: the gate's benchmark set timed here (the release's checkout's
+packages, or those named): its rows on stdout only, BENCHMARK SIZE MS
+(piped, TSV). On stderr each against this host's last release: over
+perf.warn (+20%) warns, over perf.fail (+100%) fails (exit 1). Writes
+nothing but the fixtures: the history is the freeze's." \
+  --arg "release" --arg "[package...]: With --now: a package (a name, <org>/<name>, its directory), or a source's directory" \
   --opt "--last: Only the last release's rows" \
+  --opt "--now: Time the benchmark set here (minutes)" \
+  --opt "-r --runs n: With --now: runs of each, the best kept (default 3)" \
+  --opt "--sizes list: With --now: the fixtures' sizes (\"1000\": a quick run)" \
+  --opt "--header: With --now, piped: a first line of the columns' keys" \
   --example "vrm perf anfs --last --host mac-arm64" \
+  --example "vrm perf anfs --now dsm --sizes 1000" --example "vrm perf anfs --now ~/work/fix-kernel" \
   --table "RELEASE:release DATE:date HOST:host BENCHMARK:benchmark SIZE:size MS:ms" --grant read
 cli_cmd head "Record a part's new head in the release under way
 
@@ -360,12 +371,73 @@ cmd_perf() {
   local host="${CLI_FILTER[host]:-}" last=""
   [[ "$host" != *[$'\n',*?[^]* ]] || host=""
   _vr_def "$1"
+  if [[ "${CLI_OPT[now]:-false}" == true ]]; then _vr_perf_now "${@:2}"; return; fi
+  [[ $# -le 1 ]] || cli_usage_err "a package is --now's: vrm perf $1 --now ${*:2}"
   if [[ "${CLI_OPT[last]:-false}" == true ]]; then
     _vr_perf_last "$VR_DIR/perf.tsv" "$host"; last="$REPLY"
     [[ -n "$last" ]] || { anfs_table < /dev/null; return 0; }
   fi
   _vr_perf_rows "$VR_DIR/perf.tsv" | awk -F'\t' -v r="$last" -v US="$ANFS_US" '
     r == "" || $1 == r { print $1 US $2 US $3 US $4 US $5 US $6 }' | anfs_table
+}
+
+# vrm perf <release> --now [<package or source dir>...]: the set timed here (lib/anfs/bench.sh, as
+# the gate times it), its rows on stdout and only they: BENCHMARK SIZE MS (piped, TSV; --header a
+# first line of its keys; --json). Each row compared on stderr with the history's last release of
+# this host, the resource's perf thresholds (their defaults without perf:): a warning a row over
+# warn or fail, a note of the counts. Nothing written but the fixtures (BENCH_FIXTURES): the
+# history is appended by its release alone (the freeze, the gate's rows). No package: the
+# packages of the checkout that holds the resource; a directory with packages/ (a source, a
+# worktree of one): each of its packages. Exit 1 when a row fails
+_vr_perf_now() {
+  local spec f t host last hist n nw nf nn line warn fail floor root
+  local -a pkgs=()
+  [[ -f "$ANFS_LIB_DIR/bench.sh" && -f "$ANFS_LIB_DIR/tool.sh" ]] ||
+    anfs_fail_next 69 "anfs upgrade" "$VR_NAME: perf: $(anfs_display "$ANFS_LIB_DIR") has no bench.sh: upgrade anfs"
+  # shellcheck source=/dev/null
+  source "$ANFS_LIB_DIR/tool.sh"
+  # shellcheck source=/dev/null
+  source "$ANFS_LIB_DIR/bench.sh"
+  anfs_require yq
+  for spec in "$@"; do
+    if [[ -d "$spec/packages" && ! -f "$spec/package.yml" ]]; then
+      for f in "$spec"/packages/*/package.yml; do [[ -f "$f" ]] && pkgs+=("$(anfs_canon "${f%/package.yml}")"); done
+      continue
+    fi
+    _anfs_tool_package "$spec" || anfs_die_next "ppm list --all '$spec'" "package '$spec' not found"
+    pkgs+=("$REPLY")
+  done
+  if [[ $# -eq 0 ]]; then
+    root="${VR_DIR%/*/*}"
+    for f in "$root"/packages/*/package.yml; do [[ -f "$f" ]] && pkgs+=("$(anfs_canon "${f%/package.yml}")"); done
+  fi
+  [[ ${#pkgs[@]} -gt 0 ]] || anfs_die "$VR_NAME: no packages to time"
+  t=$(mktemp -d "${TMPDIR:-/tmp}/vrm-perf.XXXXXX")
+  BENCH_RUNS="${CLI_OPT[runs]:-${BENCH_RUNS:-3}}" BENCH_SIZES="${CLI_OPT[sizes]:-${BENCH_SIZES:-}}" \
+    anfs_bench_run "${pkgs[@]}" > "$t/now" || { rm -rf -- "$t"; return 1; }
+  # the rows, the command's stdout: nothing else goes there
+  if [[ "${CLI_OPT[header]:-false}" == true ]] && ! anfs_json_on; then
+    case "${ANFS_TABLE:-}" in
+      tsv) printf 'benchmark\tsize\tms\n' ;;
+      "") [[ -t 1 ]] || printf 'benchmark\tsize\tms\n' ;;
+    esac
+  fi
+  awk -F'\t' -v US="$ANFS_US" 'NF >= 3 { print $1 US $2 US $3 }' "$t/now" | anfs_table "BENCHMARK SIZE MS" "benchmark size ms"
+  # the compare, on stderr: this host's last release in the history
+  anfs_bench_host; host="$REPLY" hist="$VR_DIR/perf.tsv"
+  _vr_perf_last "$hist" "$host"; last="$REPLY"
+  _vr_perf_rows "$hist" | awk -F'\t' -v h="$host" -v r="$last" 'BEGIN { OFS = "\t" } r != "" && $3 == h && $1 == r { print $4, $5, $6 }' > "$t/last"
+  [[ -n "$last" ]] || anfs_note "$VR_NAME: no release of $host in its history to compare with"
+  warn=$(jq -r '.perf.warn // 20' <<< "$VR_JSON") fail=$(jq -r '.perf.fail // 100' <<< "$VR_JSON") floor=$(jq -r '.perf.floor // 10' <<< "$VR_JSON")
+  BENCH_WARN="$warn" BENCH_FAIL="$fail" BENCH_FLOOR="$floor" anfs_bench_compare "$t/now" "$t/last" > "$t/cmp"
+  while IFS= read -r line; do anfs_warn "$line"; done < <(awk -F'\t' '$6 == "warn" || $6 == "fail" {
+    printf "%s %s %s: %s ms, %s ms at the last (%s)\n", $6, $1, $2, $3, $4, $5 }' "$t/cmp")
+  n=$(grep -c . "$t/cmp" || true) nw=$(awk -F'\t' '$6 == "warn"' "$t/cmp" | grep -c . || true)
+  nf=$(awk -F'\t' '$6 == "fail"' "$t/cmp" | grep -c . || true) nn=$(awk -F'\t' '$6 == "new"' "$t/cmp" | grep -c . || true)
+  [[ -n "$last" ]] && last="$VR_NAME $last" || last="no release"
+  anfs_note "$n benchmarks against $last on $host: $nf over +$fail%, $nw over +$warn%, $nn new; nothing written"
+  rm -rf -- "$t"
+  [[ "$BENCH_WORST" != fail ]]
 }
 
 # --- Cut ----------------------------------------------------------------------------------------

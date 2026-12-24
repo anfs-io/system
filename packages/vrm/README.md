@@ -52,6 +52,7 @@ It depends on anfs/core and anfs/rsm, and reads the docs store through dsm.
 | `vrm gate <release> [-n] [-y]` | Reconcile the window (`rsm run`). Blocking findings stop it, unless the person goes on past them (asked; `-y`). A part whose repo runs no git hooks (no `core.hooksPath`, one not there, no runner in it) fails it, naming `anfs hook install <dir>...` |
 | `vrm freeze <release> [-n] [-y]` | Check each part's CI, version, tag and push it in order, watch its tag's run and wait for what it releases, set a tap's formula. `-n` lists the steps left, and prints the formula as it would be; `-y` goes on past a failed CI or a stopped gate |
 | `vrm perf <release> [--last] [--host=H]` | The performance history: `RELEASE DATE HOST BENCHMARK SIZE MS`, `--last` the last release's rows (of `--host`'s host when it names one) |
+| `vrm perf <release> --now [package...]` | The benchmark set timed here, by hand: its rows on stdout and only they, `BENCHMARK SIZE MS` (piped, TSV to redirect; `--header` a first line of the keys; `--json`); on stderr each row against the history's last release of this host (the resource's `perf.warn`, `perf.fail`, `perf.floor`): over +20% warns, over +100% fails (exit 1). No package: the packages of the checkout that holds the release (minutes; `--sizes 1000` for a quick one); a package or a source's directory: its. Writes nothing but its fixtures (`~/.cache/anfs/bench`) |
 | `vrm head <release> <part> [commit]` | Record a part's new head (default: its branch's now) in the release under way, once its freeze has begun |
 | `vrm record <release> [--no-commit]` | Write the release's record in the docs store, and commit it with the notes report |
 | `vrm bump [-n] [--pre-push]` | In a part's checkout: raise what its branch changed to the next pre-release |
@@ -236,9 +237,9 @@ benchmark size ms`, tab-separated, a header; `#` lines are notes) in one commit.
 rewritten, so any two releases compare, and nothing but the release writes it: the set prints
 its rows (`benchmark size ms`), and the release appends them, adding the release, date and host
 columns. The notes and the record get a Performance section with the table. `vrm perf <release>`
-reads the history; `anfs tool bench` (anfs/dev) runs the same set by hand, printing the same
-rows on stdout (`--header` a first line, `--json`), with its compare against `vrm perf <release>
---last` on stderr.
+reads the history; `vrm perf <release> --now` runs the same set by hand, printing the same rows
+on stdout (`--header` a first line, `--json`), with its compare against the history's last
+release of this host on stderr.
 
 ## Plugins
 

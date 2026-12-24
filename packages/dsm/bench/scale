@@ -21,7 +21,7 @@
 #   -o FILE     the results also appended as TSV (n, read, median s, runs, dsm commit)
 #   --ms        each run timed by dsm's own --time (its last stderr line, "dsm: time: <cmd> <ms>
 #               ms"), the best of the runs, one row a read and size on stdout: "dsm <read>" TAB
-#               <n> TAB <ms> (bench/run's, for anfs tool bench); no table, the progress quiet.
+#               <n> TAB <ms> (bench/run's, for vrm perf --now); no table, the progress quiet.
 #               The dsm runs on ANFS_LIB when it is set (the library of the checkout benched),
 #               not the one the store was made with
 #

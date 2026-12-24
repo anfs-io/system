@@ -477,6 +477,6 @@ The suite runs the script straight out of the package with `HOME`, the XDG dirs 
 `WSM_SPACES_HOME` in a temporary directory, and clones over `file://` from bare repos it makes; no
 network.
 
-`bench/run` is wsm's benchmark set for `anfs tool bench` and the release's perf step (core's
+`bench/run` is wsm's benchmark set for `vrm perf <release> --now` and the release's perf step (core's
 `lib/anfs/bench.sh`): `wsm ls`, timed by its own `--time`, on an organisation of 10 and 100
 installed spaces in a HOME of the fixture's own (dev tooling, never installed).
