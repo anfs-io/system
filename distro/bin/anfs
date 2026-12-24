@@ -34,7 +34,7 @@
 #                                      what is ready to upgrade and what it brings; the upgrade
 #                                      only when the person says (lib/anfs/upgrade.sh; the policy:
 #                                      machine.yml's updates:, the timer: anfs/updates)
-#   event ls [spec...] [--all] [-f [--once]] [--type=G] [--subject=S] [--since D] [--by=A] [--after ID]
+#   event ls [spec...] [--all] [-f [--once]] [--type=G] [--subject=S] [--since D] [--by=A] [--limit N] [--after CURSOR]
 #                                      the event log of every space and the machine scope, or of
 #                                      the spaces named (lib/anfs/events.sh; wsm event ls too)
 #   validate [tools|events|source|installed|config]

@@ -538,9 +538,12 @@ them: --type (short, package.*, or full, io.anfs.package.*), --domain
 info, warn, error; warn+ is warn and above), --subject, --space,
 --source, --by (the actor and its role), --actor, --host; --json is
 the lines as stored. An event with no severity has its verb's:
-failed, refused and denied are error, the rest info" --alias ls \
+failed, refused and denied are error, the rest info. A page is by
+id (--limit N, then --after a page's next_cursor; --json: {rows,
+next_cursor}): ids, not log positions, so a line that arrives late
+with an older id is not on a later page; to resume without a gap,
+use --cursor FILE" --alias ls \
     --opt "--since WHEN: Only since then: 30s, 10m, 2h, 7d, or YYYY-MM-DD[THH:MM[:SS]] (UTC)" \
-    --opt "--after ID: Only events after this event id, by id order, not log position: a line can arrive late with an older id (a run's own events, another layer's); to resume without a gap, use --cursor" \
     --opt "--cursor FILE: Read from the log positions FILE holds (from the ends of the current files when it does not exist yet), in log order, and save the positions reached into it: resumes exactly, whatever the ids" \
     --opt "-f --follow: Keep printing new events as they are appended" \
     --opt "--once: With -f, print the first match and exit 0" \
@@ -588,7 +591,7 @@ _anfs_ev_parse() {
   return 0
 }
 
-# Whether a line passes --since, --after and the list flags (anfs_list_match, on its row: so
+# Whether a line passes --since, --after's event id and the list flags (anfs_list_match, on its row: so
 # --json, -f and --once are filtered as the table is)
 _anfs_ev_match() {
   _anfs_ev_parse "$1" || return 1
@@ -729,21 +732,42 @@ _anfs_ev_severity_filter() {
   CLI_FILTER[severity]="$out"
 }
 
+# The cursor of `<tool> event ls` (its next_cursor) for a page that ends at event line <line>:
+# --after it lists the events after it, by id; into REPLY. 1 when the line is no event of ours
+anfs_event_ls_cursor() {
+  _anfs_ev_parse "$1" || return 1
+  local CLI_COMMAND="event list" CLI_SORT="" ANFS_LIST_ORDER=id
+  anfs_list_cursor "$EV_ID" "${EV_TIME:0:19}Z $EV_TYPE"
+}
+
 # `events ls`, over the scopes the caller set (ANFS_EVENT_DIRS, or ANFS_EVENT_EVERY=true)
 anfs_event_ls() {
   local follow=${CLI_OPT[follow]:-false} once=${CLI_OPT[once]:-false} since="${CLI_OPT[since]:-}"
   local d f files name line out="" nfiles=0 now
   local -a lines=() matched=()
   _EV_HOSTS=()
-  _EVF_AFTER="${CLI_OPT[after]:-}" _EVF_SINCE="" _EVF_JSON=false _EVF_FORM="" _EVF_NOCACHE=""
+  local page=false next=""
+  _EVF_AFTER="" _EVF_SINCE="" _EVF_JSON=false _EVF_FORM="" _EVF_NOCACHE=""
   anfs_json_on && _EVF_JSON=true
   $follow && _EVF_FORM=tsv
   ! $follow && [[ -z "${CLI_OPT[cursor]:-}" ]] || _EVF_NOCACHE=1
   ! $once || $follow || cli_usage_err "--once goes with -f"
-  # its own --after (an event id) and --cursor are how it resumes: no page of table.sh's
-  [[ -z "${CLI_LIMIT:-}" ]] || cli_usage_err "event ls takes no --limit: it resumes with --after <event id> or --cursor FILE"
-  [[ -z "$_EVF_AFTER" || "$_EVF_AFTER" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] ||
-    cli_usage_err "--after takes an event id (a UUID)"
+  # A page is by id (the standard cursor, table.sh's PAGES: its order id, its values the last
+  # row's id and EVENT): event ls pages itself, the lines merged by id; with --sort (and no
+  # --json, the lines as stored) anfs_table does. -f takes --after (from there, then follows) but
+  # no --limit; --cursor FILE resumes from its own positions, and takes neither
+  ANFS_LIST_ORDER=id
+  if anfs_list_paging; then
+    [[ -z "${CLI_OPT[cursor]:-}" ]] || cli_usage_err "--cursor FILE takes no --limit or --after: it resumes from the positions it holds"
+    ! $follow || [[ -z "${CLI_LIMIT:-}" ]] || cli_usage_err "-f takes no --limit: a follow is no page (--after resumes it from a page's next_cursor)"
+    [[ -n "${CLI_SORT:-}" ]] && ! $_EVF_JSON || page=true
+  fi
+  if $page && [[ -n "${CLI_AFTER:-}" ]]; then
+    anfs_list_cursor_read
+    [[ ${#ANFS_CURSOR[@]} -eq 2 && "${ANFS_CURSOR[0]}" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] ||
+      cli_usage_err "--after: not a cursor of this list in this order (a page's next_cursor, given with the same --sort)"
+    _EVF_AFTER="${ANFS_CURSOR[0]}"
+  fi
   if [[ -n "$since" ]]; then
     anfs_event_since "$since" || cli_usage_err "--since takes 30s, 10m, 2h, 7d, or YYYY-MM-DD[THH:MM[:SS]]"
     _EVF_SINCE="$REPLY"
@@ -778,11 +802,21 @@ anfs_event_ls() {
       done
     done
   done
-  # By id (a UUIDv7: by time), through the parser, not the line's layout
-  if (( nfiles > 1 && ${#matched[@]} > 1 )); then
+  # By id (a UUIDv7: by time), through the parser, not the line's layout; a page always (its
+  # cursor is an id)
+  if { (( nfiles > 1 )) || $page; } && (( ${#matched[@]} > 1 )); then
     mapfile -t matched < <(printf '%s\n' "${matched[@]}" | LC_ALL=C sort -t"$ANFS_US" -k1,1)
   fi
   matched=(${matched[@]+"${matched[@]#*"$ANFS_US"}"})
+  if $page; then
+    if [[ -n "${CLI_LIMIT:-}" ]] && (( ${#matched[@]} > CLI_LIMIT )); then
+      matched=("${matched[@]:0:CLI_LIMIT}")
+      _anfs_ev_parse "${matched[-1]}"
+      anfs_list_cursor "$EV_ID" "${EV_TIME:0:19}Z $EV_TYPE"
+      next="$REPLY"
+    fi
+    anfs_list_paged "$next"
+  fi
   _anfs_ev_host_column
   if $once && (( ${#matched[@]} )); then
     _anfs_ev_parse "${matched[0]}"
@@ -793,6 +827,12 @@ anfs_event_ls() {
     _anfs_ev_parse "$line"
     out+="$(_anfs_ev_out "$line")"$'\n'
   done
+  if $page && $_EVF_JSON && ! $follow; then
+    # the page's object: the lines as stored, its rows
+    local IFS=,
+    anfs_list_page_json "[${matched[*]}]"
+    return 0
+  fi
   [[ -z "$out" ]] || _anfs_ev_print "$out"
   $follow || return 0
 

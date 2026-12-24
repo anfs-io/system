@@ -5074,8 +5074,8 @@ _wl_print() {
     printf '  %-*s  %-*s  %-*s  %-*s  %s\n' "$w1" "${c1[i]}" "$w2" "${c2[i]}" "$w3" "${c3[i]}" "$w4" "${c4[i]}" "${c5[i]}" | sed 's/ *$//'
   done
   if (( _WL_N > 50 )); then
-    _anfs_ev_parse "${_WL_LINES[49]}"
-    printf '  ... %d more: wsm event ls --after %s\n' $(( _WL_N - 50 )) "$EV_ID"
+    anfs_event_ls_cursor "${_WL_LINES[49]}"
+    printf '  ... %d more: wsm event ls --after %s\n' $(( _WL_N - 50 )) "$REPLY"
   fi
 }
 

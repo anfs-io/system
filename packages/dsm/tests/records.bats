@@ -283,6 +283,15 @@ setup() {
   [[ "$output" == acme-m4ny* && "${#lines[@]}" -eq 1 ]]
   run dsm ls --state draft,ready,active --kind bug,task
   [ "${#lines[@]}" -eq 2 ]
+  # after: is --after-item (--after is the page's cursor: anfs-2osq0)
+  run dsm ls --after-item acme-k3q7
+  [[ "$output" == acme-x9z2* && "${#lines[@]}" -eq 1 ]]
+  run dsm ls --after-item 'acme-*,nope' --json
+  [ "$(jq -r 'map(.id) | join(",")' <<< "$output")" = acme-x9z2 ]
+  run dsm ls --after-item acme-x9z2
+  [ -z "$output" ]
+  run dsm ls --after acme-k3q7
+  [ "$status" -eq 64 ] && [[ "$output" == *"--after: not a cursor of this list"* ]]
   run dsm ls --nope x
   [ "$status" -eq 64 ]
 }

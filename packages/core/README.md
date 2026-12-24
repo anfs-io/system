@@ -134,5 +134,5 @@ trips are in the anfs-dev source.
 
 **Events** (`lib/anfs/events.sh`): `anfs_event_log` appends one CloudEvent per line to
 `~/.local/state/anfs/events/<space id>/<YYYY-MM>.jsonl` (`host/` outside any space); `anfs organization` and `anfs source` `organization.added|removed|changed` and `source.added|removed|changed|updated` (the merged view, last seen in `$XDG_STATE_HOME/anfs/sources.view`), ppm `package.*`. `anfs event ls [SPEC...] [--all]` reads every space and
-the machine scope (SPECs resolved by wsm), with `--type`, `--subject`, `--since`, `--by`, `--after`,
-`--json`, and `-f [--once]` to follow or wait. `ANFS_EVENT_LOG=off` turns it off. AGENTS.md "Events".
+the machine scope (SPECs resolved by wsm), with `--type`, `--subject`, `--since`, `--by`, the page
+by id (`--limit`, `--after` a page's `next_cursor`), `--json`, and `-f [--once]` to follow or wait. `ANFS_EVENT_LOG=off` turns it off. AGENTS.md "Events".

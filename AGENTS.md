@@ -2954,8 +2954,8 @@ sort** (cli.sh and table.sh have the detail):
   <cursor>` (a page's `next_cursor`: opaque, the list's order and the last row's values of it and
   its id, so a page is stable while rows come and go). Paged, `--json` is `{"rows": [...],
   "next_cursor": "..."}` (`next_cursor` only when there are more); else `next:` on stderr. A key
-  named `limit` or `after` has no filter flag; a command's own `--opt` of either name is its own
-  (`event ls --after <id>`).
+  named `limit` or `after` has no filter flag (dsm's `after:` is `--after-item`); `--after` is
+  the cursor everywhere, no command's own (`event ls` pages by id: anfs-2osq0).
 - A list read from an index pushes the filters and the page into its query: `anfs_list_filters`
   (the parsed filters: key, column, values), its WHERE with bound parameters, then
   `anfs_list_filtered` or `anfs_list_paged <next>` so anfs_table does not do them again, and
@@ -3920,9 +3920,11 @@ copying a newer one), and the bats run them.
 | `anfs validate events [SPEC\|FILE...]` | the same files (both of each month), or FILEs (`-` stdin), checked against the spec by **`anfsd validate`** (the one validator; bash has none): its `FILE:LINE RULE message` lines the validate group's rows (THING the file, RULE anfsd's, `fail`, `noncanonical` a `warn`, `file`, `line`), a file with none an `ok` row; exit 1 on an invalid line; no anfsd: a `fail` row, fix `ppm install anfs/anfsd` |
 
 - `--type GLOB` (short or full: `run.*`, `io.anfs.run.*`), `--subject S` (exact), `--since
-  30s|10m|2h|7d|YYYY-MM-DD[THH:MM[:SS]]` (UTC), `--by GLOB` (the actor), `--after ID` (**id order,
-  not log position**: a run's own events and the recorder's lines arrive late with older ids, so
-  resuming by id can skip one), `--json` (the lines as stored, one per line: not an array).
+  30s|10m|2h|7d|YYYY-MM-DD[THH:MM[:SS]]` (UTC), `--by GLOB` (the actor), `--limit N` and `--after CURSOR`
+  (the standard page, **by id, not log position**: a run's own events and the recorder's lines
+  arrive late with older ids, so a later page can skip one; `-f` takes `--after`, not `--limit`),
+  `--json` (the lines as stored, one per line: not an array; paged, `{"rows": [...],
+  "next_cursor": "..."}`).
 - **`--cursor FILE`** (06a): read from the positions FILE holds and save the ones reached, so a
   reader resumes exactly. A cursor is a byte offset per month file (`{"v":1,"files":{"<scope>/
   2026-10.jsonl":418233,...},"last":"<id, for display>","at":"<UTC>"}`, the shipper's shape; keys
@@ -4117,7 +4119,7 @@ the same command (anfs's tool alias).
   `window`), never on the holder's own
   events. After the first, it gathers for WINDOW, then writes the pending cursor, sets the lease
   `working`, prints the batch (`<space>: N events since <time> (<role>)`, a row per event with
-  the title, rule or WHAT, at most 50 and then `... N more: wsm event ls --after <id>`) and exits
+  the title, rule or WHAT, at most 50 and then `... N more: wsm event ls --after <cursor>`, the page's) and exits
   0 (`--hook`: on stderr, exit 2, Claude Code's `asyncRewake`). Each tick (one a second, the FIFO
   tick): the holder's pid (`kill -0`), the lease line (still this claim and this listener), the
   window, `--max` (exit 3), and every third of the TTL a renewal (with the holder's `pstart`). A

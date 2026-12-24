@@ -415,7 +415,7 @@ some_events() {
   [[ "${lines[0]}" == "EVENT"*"SUBJECT"*"SPACE"*"BY" ]]
 }
 
-@test "anfs event ls: --type (short or full glob), --subject, --by, --since, --after; --json and --columns" {
+@test "anfs event ls: --type (short or full glob), --subject, --by, --since, a page (--limit, --after); --json and --columns" {
   some_events
   run ev ls --type 'report.*'
   [ "${#lines[@]}" -eq 3 ]
@@ -437,11 +437,21 @@ some_events() {
   emit a.b now
   run ev ls --since 1h
   [ "${#lines[@]}" -eq 1 ] && [[ "$output" == *$'\tnow\t'* ]]
-  id=$(yqj -r 'select(.subject == "h") | .id' "$EV/machine/"*.jsonl)
-  run ev ls --after "$id"
-  [ "${#lines[@]}" -eq 2 ] && [[ "${lines[0]}" == *r-2* ]]
+  # pages of 2, by id, until the last: every event once, in id order (anfs-2osq0)
+  local got="" cur="" out
+  while :; do
+    out=$(ev ls --json --limit 2 ${cur:+--after "$cur"})
+    got+="$(jq -r '[.rows[].subject] | join(",")' <<< "$out"),"
+    cur=$(jq -r '.next_cursor // empty' <<< "$out")
+    [[ -n "$cur" ]] || break
+  done
+  [ "${got%,}" = "$(ev ls --json | jq -rs 'sort_by(.id) | map(.subject) | join(",")')" ]
   run ev ls --after nope
   [ "$status" -eq 64 ]
+  # an event id is no cursor
+  id=$(yqj -r 'select(.subject == "h") | .id' "$EV/machine/"*.jsonl)
+  run ev ls --after "$id"
+  [ "$status" -eq 64 ] && [[ "$output" == *"--after: not a cursor of this list"* ]]
   run ev ls --since yesterday
   [ "$status" -eq 64 ]
   run ev ls --once
@@ -738,11 +748,11 @@ deadline" ]
   [ -z "$output" ]
   grep -q "\"last\":\"$id2\"" "$T/c"
   run ev ls --help
-  [[ "$output" == *"by id order, not log"* ]]
-  [[ "$output" == *"--cursor <FILE>"* ]]
+  [[ "$output" == *"ids, not log positions"* ]]
+  [[ "$output" == *"--cursor <FILE>"* && "$output" == *"--after=<CURSOR>"* ]]
 }
 
-@test "--cursor: two events appended 10:02 then 10:01 (by id) are both delivered after a cursor taken before them; --after gives only the first" {
+@test "--cursor: two events appended 10:02 then 10:01 (by id) are both delivered after a cursor taken before them" {
   cd "$HOME/spaces/acme"
   now=$(( EPOCHSECONDS * 1000 ))
   emit ANFS_EVENT_TEST_MS=$(( now - 180000 )) report.created r-1000 title=x
@@ -753,10 +763,6 @@ deadline" ]
   run ev ls acme --cursor "$T/c"
   [ "${#lines[@]}" -eq 2 ]
   [[ "${lines[0]}" == *r-1002* && "${lines[1]}" == *r-1001* ]]
-  # a reader who resumed after the 10:02 one by id never sees the 10:01 one
-  id2=$(grep r-1002 "$EV"/acmeroot22/*.jsonl | sed 's/.*"id":"\([^"]*\)".*/\1/')
-  run ev ls acme --after "$id2"
-  [[ "$output" != *r-1001* ]]
   # and the recorder's file: a late line there too
   ms=$(( now - 240000 ))
   id=$(printf '%012x' "$ms"); id="${id:0:8}-${id:8:4}-7000-8000-000000000002"
@@ -766,6 +772,37 @@ deadline" ]
   [ "${#lines[@]}" -eq 1 ]
   [[ "${lines[0]}" == *cnfs.app.thing.done* ]]
   grep -q '\.bus\.jsonl":' "$T/c"
+}
+
+@test "a page is by id (anfs-2osq0): --limit, then --after its next_cursor; a line appended late with an older id is on no later page, --cursor FILE has it; -f takes no --limit" {
+  cd "$HOME/spaces/acme"
+  local now out cur
+  now=$(( EPOCHSECONDS * 1000 ))
+  emit ANFS_EVENT_TEST_MS=$(( now - 300000 )) report.created p-1 title=x
+  emit ANFS_EVENT_TEST_MS=$(( now - 200000 )) report.created p-2 title=x
+  emit ANFS_EVENT_TEST_MS=$(( now - 100000 )) report.created p-3 title=x
+  ev ls acme --cursor "$T/c" >/dev/null
+  out=$(ev ls acme --json --limit 2)
+  [ "$(jq -r '[.rows[].subject] | join(",")' <<< "$out")" = p-1,p-2 ]
+  cur=$(jq -r .next_cursor <<< "$out")
+  # older than p-2, appended now: no later page has it
+  emit ANFS_EVENT_TEST_MS=$(( now - 250000 )) report.created p-late title=x
+  run ev ls acme --after "$cur" --columns=subject
+  [ "$output" = p-3 ]
+  run ev ls acme --cursor "$T/c" --columns=subject
+  [ "$output" = p-late ]
+  # the table's page: the next page's flag on stderr; the last page has no next_cursor
+  run --separate-stderr ev ls acme --limit 1 --columns=subject
+  [ "$output" = p-1 ] && [[ "$stderr" == *"next: anfs event list … --after "* ]]
+  cur="${stderr##*--after }"
+  run --separate-stderr ev ls acme --after "$cur" --limit 2 --columns=subject
+  [ "$output" = $'p-late\np-2' ] && [[ "$stderr" == *"next: "* ]]
+  [ "$(ev ls acme --json --limit 10 | jq -c '[(.rows | length), has("next_cursor")]')" = '[4,false]' ]
+  # a follow resumes after a page (--after), but is no page itself; --cursor FILE takes neither
+  run ev ls acme -f --limit 1
+  [ "$status" -eq 64 ] && [[ "$output" == *"-f takes no --limit"* ]]
+  run ev ls acme --cursor "$T/c" --limit 1
+  [ "$status" -eq 64 ] && [[ "$output" == *"--cursor FILE takes no --limit or --after"* ]]
 }
 
 @test "--cursor: an offset at a line mid-file resumes at the next line, not the next id; one past the end warns once and reads from 0" {

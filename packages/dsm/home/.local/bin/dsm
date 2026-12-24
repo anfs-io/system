@@ -85,6 +85,7 @@ blocked, blocked_by, depth and unblocks (derived from after:, FORMAT.md 7.1).
 first, STORE after ID; --at: as a commit held them." \
   --alias ls --arg "[dir]" \
   --opt "--unblocked: Only what nothing open is in the way of (dsm next)" \
+  --opt "--after-item ids: Only those after one of these (after:; globs)" \
   --opt "--up: The stores above it too, to the top (each row's store)" \
   --opt "--at rev: The items at the store's commit rev (no progress)" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list), from anywhere" \

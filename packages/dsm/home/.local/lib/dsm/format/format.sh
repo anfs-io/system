@@ -1678,6 +1678,8 @@ _fmt_cmd_list() {
   _fmt_require_v2
   # --unblocked: the derived blocked false (graph.sh), as --blocked false would
   if [[ "${CLI_OPT[unblocked]:-false}" == true ]]; then CLI_FILTER[blocked]="${CLI_FILTER[blocked]:+${CLI_FILTER[blocked]}$'\n'}false"; fi
+  # --after-item: the after key's filter (--after is the page's cursor: anfs-2osq0)
+  [[ -z "${CLI_OPT[after-item]:-}" ]] || CLI_FILTER[after]="${CLI_FILTER[after]:+${CLI_FILTER[after]}$'\n'}${CLI_OPT[after-item]}"
   _fmt_needs_filter
   if [[ -n "${CLI_OPT[at]:-}" ]]; then _fmt_list_at; return; fi
   if [[ "${CLI_OPT[up]:-false}" == true ]]; then _fmt_list_up; return; fi

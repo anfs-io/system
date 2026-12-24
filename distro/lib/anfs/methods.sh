@@ -133,7 +133,7 @@ _am_params() {
       _AM_P+=("$k") _AM_PK[$k]="filter$_CLI_US$k" _AM_PH[$k]="Only the rows whose $k matches: globs (--$k=GLOBS)"
     done
     for k in sort columns limit after; do
-      # the command's own --opt of the name is its own (event ls --after)
+      # the command's own --opt of the name is its own
       [[ -z "${_AM_PK[$k]:-}" ]] || continue
       _AM_P+=("$k") _AM_PK[$k]="list$_CLI_US$k"
     done

@@ -128,7 +128,10 @@ teardown() { listen_teardown; }
   [[ "${lines[0]}" == "acme: 60 events since "* ]]
   [ "${#lines[@]}" -eq 52 ]
   [[ "${lines[50]}" == *" r-50 "* ]]
-  [[ "${lines[51]}" =~ ^\ \ \.\.\.\ 10\ more:\ wsm\ event\ ls\ --after\ [0-9a-f-]{36}$ ]]
+  [[ "${lines[51]}" =~ ^\ \ \.\.\.\ 10\ more:\ wsm\ event\ ls\ --after\ [0-9a-f]+$ ]]
+  # the cursor of the page's last: the ten after it (anfs-2osq0)
+  run wsm event ls --after "${lines[51]##* }" --type run.failed --columns=subject
+  [ "$status" -eq 0 ] && [ "$(paste -sd' ' - <<< "$output")" = "r-51 r-52 r-53 r-54 r-55 r-56 r-57 r-58 r-59 r-60" ]
 }
 
 @test "--type replaces the wake set; the holder's own events never wake it" {
@@ -148,7 +151,7 @@ teardown() { listen_teardown; }
   not grep -q r-1 "$T/l1.out"
 }
 
-@test "a line appended late with an older id is delivered (where --after would skip it), and a .bus.jsonl line" {
+@test "a line appended late with an older id is delivered (where a later page would skip it), and a .bus.jsonl line" {
   claim
   listen 1 --claim "$C" --window 0s coordinator
   until_ 5 listening 1
@@ -156,11 +159,8 @@ teardown() { listen_teardown; }
   emit ANFS_EVENT_TEST_MS=$now run.failed r-new title=new
   until_ 10 ended 1
   grep -q r-new "$T/l1.out"
-  newid=$(grep r-new "$EVF"/*.jsonl | sed 's/.*"id":"\([^"]*\)".*/\1/')
   # a run's event ingested late: created a minute before, appended now
   emit ANFS_EVENT_TEST_MS=$(( now - 60000 )) run.failed r-late title=late
-  run wsm event ls --after "$newid"
-  [[ "$output" != *r-late* ]]
   listen 2 --claim "$C" --window 0s coordinator
   until_ 10 ended 2
   [ "$(rc 2)" -eq 0 ]
