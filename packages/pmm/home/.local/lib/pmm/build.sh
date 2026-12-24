@@ -131,13 +131,21 @@ cmd_image_build() {
   ! anfs_verbose || PMM_IMAGE_VERBOSE=true
   local -a specs=("$@")
   local id a
+  ! plan_dry || plan_head "$(plan_cmd "$@")"
   for arg in "${specs[@]}"; do
     id=$(img_canon_or_die "$arg")
     validate_image_quiet "$id" || anfs_die_next "pmm validate image $id" "$id does not validate"
     a=$(img_pick_arch "$id" "$arch")
+    if plan_dry; then
+      plan_title "Build $id ($a)"
+      plan_build "$id" "$a" "$force"
+      ! $test || plan_line test "$id ($a): test.sh on the result, in a throwaway copy of the build"
+      continue
+    fi
     build_one "$id" "$a" "$force" "$console"
     $test && test_one "$id" "$a"
   done
+  ! plan_dry || plan_tail
   return 0
 }
 

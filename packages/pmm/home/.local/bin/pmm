@@ -139,8 +139,9 @@ set -- ${CLI_ARGS[@]+"${CLI_ARGS[@]}"}
 cmd=$(cli_resolve "$1")
 shift
 
-# install and image build pull stale sources first, like ppm install; never for help
-if [[ "$cmd" == "install" || "$cmd ${1:-}" == "image build" ]] && ! cli_wants_help "$cmd" "$@"; then
+# install and image build pull stale sources first, like ppm install; never for help, nor -n
+if [[ "$cmd" == "install" || "$cmd ${1:-}" == "image build" ]] && ! cli_wants_help "$cmd" "$@" &&
+   [[ " $* " != *" -n "* && " $* " != *" --dry-run "* ]]; then
   gitsrc_update_stale >&2 || true
 fi
 # One kind loaded per process (lib/anfs/resolve.sh): images for the image commands, machines for

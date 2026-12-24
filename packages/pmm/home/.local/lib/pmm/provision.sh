@@ -282,12 +282,19 @@ cmd_provision() {
   local spec
   local -a specs=("$@")
   if [[ ${#specs[@]} -eq 0 ]]; then project_specs "a machine (pmm ps)"; specs=("${PROJECT_SPECS[@]}"); fi
+  ! plan_dry || plan_head "$(plan_cmd "$@")"
   for spec in "${specs[@]}"; do
     mach_find "$spec"
     if [[ -z "$M_ID" || -z "$(mach_steps "$M_ID")" ]]; then
       echo "$M_NAME has no provision: steps"
       continue
     fi
+    if plan_dry; then
+      mach_running "$M_NAME" || anfs_die_next "pmm up --provision $M_NAME" "$M_NAME is not running"
+      plan_provision "$M_NAME" "$M_ID"
+      continue
+    fi
     mach_provision "$M_NAME" "$M_ID"
   done
+  ! plan_dry || plan_tail
 }

@@ -420,6 +420,12 @@ cmd_snapshot_create() {
   [[ -n "$snap" ]] || snap=$(date +%Y%m%d-%H%M%S)
   snap_ok "$snap" || die "snapshot names are lowercase letters, digits, . _ -"
   mach_exists "$name" || anfs_die_next "pmm up $name" "$name is not made yet"
+  # the plan: -n's, and before the question (a snapshot of that name is replaced)
+  if plan_dry || { [[ -d "$(snap_dir "$name")/$snap" ]] && ! ${CLI_OPT[yes]:-false}; }; then
+    plan_head "$(plan_cmd "$@")"
+    plan_snapshot "$name" "$snap" "$(! $stop && snap_live_ok "$name" && echo true || echo false)"
+    if plan_dry; then plan_tail; return 0; fi
+  fi
   [[ ! -d "$(snap_dir "$name")/$snap" ]] || confirm "snapshot $snap of $name exists; this replaces it" "Replace snapshot $snap?"
   if ! $stop && snap_live_ok "$name"; then
     snap_pause "$name" || die "$name could not be paused: pmm snapshot create --stop $name $snap shuts it down for it"
@@ -449,6 +455,7 @@ snap_create_all() {
   snap_project
   [[ -n "$snap" ]] || snap=$(date +%Y%m%d-%H%M%S)
   snap_ok "$snap" || die "snapshot names are lowercase letters, digits, . _ -"
+  _snap_all_plan "$snap" || return 0
   for n in "${SNAP_NAMES[@]}"; do
     [[ ! -d "$(snap_dir "$n")/$snap" ]] || { confirm "snapshot $snap exists; this replaces it on every machine" "Replace snapshot $snap?"; break; }
   done
@@ -509,6 +516,28 @@ snap_create_all() {
     "restarted[]" "$(printf '%s\n' ${restart[@]+"${restart[@]}"})"
 }
 
+# snapshot create --all's plan: -n's, and before the question (a snapshot of that name is
+# replaced). Running machines are paused together, or stopped together when one cannot be (or
+# --stop). Fails (1) under -n: nothing more is done
+# Usage: _snap_all_plan <snap>
+_snap_all_plan() {
+  local snap="$1" n live=true replaces=false
+  for n in "${SNAP_NAMES[@]}"; do [[ ! -d "$(snap_dir "$n")/$snap" ]] || replaces=true; done
+  plan_dry || { $replaces && ! ${CLI_OPT[yes]:-false}; } || return 0
+  ! ${CLI_OPT[stop]:-false} || live=false
+  for n in "${SNAP_NAMES[@]}"; do
+    ! mach_running "$n" || snap_live_ok "$n" || live=false
+  done
+  plan_head "snapshot create --all $snap"
+  for n in "${SNAP_NAMES[@]}"; do
+    plan_title "Snapshot $n"
+    plan_snapshot "$n" "$snap" "$live"
+  done
+  $live || plan_line note "the running ones are stopped together and started again in depends_on order"
+  if plan_dry; then plan_tail; return 1; fi
+  return 0
+}
+
 # `pmm snapshot remove [-y] <machine> <snapshot>`: delete one; with it goes what it kept of its
 # image's build
 cmd_snapshot_remove() {
@@ -516,6 +545,17 @@ cmd_snapshot_remove() {
   mach_find "$1"
   name="$M_NAME"
   grep -qx "$snap" <<< "$(mach_snapshots "$name")" || anfs_die_next "pmm snapshot list $name" "$name has no snapshot '$snap'"
+  # the plan: -n's, and before the question
+  if plan_dry || ! ${CLI_OPT[yes]:-false}; then
+    plan_head "$(plan_cmd "$@")"
+    if [[ "$(state_get "$name" .backend)" == tart ]]; then
+      plan_line delete "tart VM $(tart_vm "$name")-snap-$snap (snapshot $snap of $name)"
+    else
+      plan_line delete "$(tilde "$(snap_dir "$name")/$snap") (snapshot $snap of $name)"
+      plan_line delete "its layer, once no other snapshot and not $name's disk stands on it"
+    fi
+    if plan_dry; then plan_tail; return 0; fi
+  fi
   confirm "remove deletes the snapshot" "Delete $name's snapshot $snap?"
   if [[ "$(state_get "$name" .backend)" == tart ]]; then
     tart delete "$(tart_vm "$name")-snap-$snap" >/dev/null 2>&1 || true
@@ -560,6 +600,32 @@ snap_reset() {
   fi
 }
 
+# What snap_reset does to <name>: from its snapshot <snap>, or onto its image's current build
+# (machine_create's plan); a running one is stopped first
+# Usage: _reset_plan <name> <id> [snap]
+_reset_plan() {
+  local name="$1" id="$2" snap="${3:-}" vm
+  ! mach_running "$name" || plan_line stop "$name (running) for it"
+  if [[ "$(state_get "$name" .backend)" == tart ]]; then
+    vm=$(tart_vm "$name")
+    if [[ -n "$snap" ]]; then
+      plan_line delete "tart VM $vm"
+      plan_line clone "tart VM $vm of $vm-snap-$snap"
+      return 0
+    fi
+    plan_line delete "tart VM $vm, made again from its image's build"
+    plan_create "$name" "$id"
+    return 0
+  fi
+  if [[ -n "$snap" ]]; then
+    plan_line replace "$name's disk ($(tilde "$(mdir "$name")")): a new empty one over snapshot $snap's layer, nothing copied; its record and UEFI vars the snapshot's"
+  else
+    plan_line replace "$name's disk ($(tilde "$(mdir "$name")")): a fresh one on its image's current build; its user_data runs again at its first boot; its snapshots stay"
+    plan_create "$name" "$id"
+  fi
+  plan_line delete "the snapshot layers nothing stands on any more"
+}
+
 # `pmm reset [-y] <machine> [snapshot]`: recreate the machine from a snapshot, or from its
 # image's current build. --all <snapshot>: every machine of the project from that snapshot
 cmd_reset() {
@@ -575,6 +641,14 @@ cmd_reset() {
   name="$M_NAME" id="$M_ID"
   [[ -z "$snap" ]] || grep -qx "$snap" <<< "$(mach_snapshots "$name")" || anfs_die_next "pmm snapshot list $name" "$name has no snapshot '$snap'"
   [[ -n "$snap" || -n "$id" ]] || die "$name's resource is gone: it can only be reset to a snapshot"
+  # the plan: -n's, and before the question
+  if plan_dry || ! ${CLI_OPT[yes]:-false}; then
+    plan_head "$(plan_cmd "$@")"
+    plan_title "Reset $name"
+    _reset_plan "$name" "$id" "$snap"
+    ! mach_running "$name" || plan_line start "$name again after (it is running)"
+    if plan_dry; then plan_tail; return 0; fi
+  fi
   confirm "reset replaces the machine's disk" "Reset $name${snap:+ to $snap}?"
   mach_running "$name" && { was=true; mach_stop "$name"; }
   snap_reset "$name" "$id" "$snap"
@@ -592,6 +666,16 @@ reset_all() {
     grep -qx "$snap" <<< "$(mach_snapshots "${SNAP_NAMES[$i]}")" || missing+="${missing:+, }${SNAP_SPECS[$i]}"
   done
   [[ -z "$missing" ]] || anfs_die_next "pmm snapshot list --all" "not every machine has the snapshot '$snap': $missing"
+  # the plan: -n's, and before the question
+  if plan_dry || ! ${CLI_OPT[yes]:-false}; then
+    plan_head "reset --all $snap"
+    for i in "${!SNAP_NAMES[@]}"; do
+      plan_title "Reset ${SNAP_SPECS[$i]}"
+      _reset_plan "${SNAP_NAMES[$i]}" "" "$snap"
+    done
+    plan_line note "the running ones are stopped together, and started again after in depends_on order"
+    if plan_dry; then plan_tail; return 0; fi
+  fi
   confirm "reset replaces every machine's disk" "Reset $PMM_PROJECT's ${#SNAP_NAMES[@]} machines to $snap?"
   for i in "${!SNAP_NAMES[@]}"; do
     mach_running "${SNAP_NAMES[$i]}" || continue

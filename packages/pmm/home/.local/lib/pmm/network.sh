@@ -624,6 +624,13 @@ cmd_network_create() {
   _v_end
   _pmm_v_said "validate network"
   (( ${_ANFS_V_N[fail]:-0} == 0 )) || die "$name was not made: its settings do not validate"
+  if plan_dry; then
+    plan_head "$(plan_cmd "$@")"
+    plan_title "Make network $name"
+    plan_net_make "$name" "$kind" "$subnet" "$domain" "$iface"
+    plan_tail
+    return 0
+  fi
   net_make "$name" "" "$kind" "$subnet" "$domain" "$iface"
   anfs_result name "$name" kind "$kind"
 }
@@ -640,6 +647,12 @@ cmd_network_install() {
     ids+=("$N_ID")
   done
   [[ ${#ids[@]} -gt 0 ]] || { echo "No networks to install"; return 0; }
+  if plan_dry; then
+    plan_head "$(plan_cmd "$@")"
+    for id in "${ids[@]}"; do _net_install_plan "$id"; done
+    plan_tail
+    return 0
+  fi
   for id in "${ids[@]}"; do
     if [[ "$PMM_INSTALL" == validate ]]; then
       validate_network_quiet "$id" && echo "$id ok" || anfs_die_next "pmm validate network ${id#*/}" "$id does not validate"
@@ -647,6 +660,26 @@ cmd_network_install() {
       net_install "$id"
     fi
   done
+}
+
+# What net_install does for the config's network <id>, nothing changed
+_net_install_plan() {
+  local id="$1" name="${1#*/}" want
+  plan_title "Install network $name"
+  if [[ "$PMM_INSTALL" == validate ]]; then
+    validate_network_quiet "$id" || die "$id does not validate"
+    plan_line keep "$id: validated only (PMM_INSTALL=validate)"
+    return 0
+  fi
+  validate_network_quiet "$id" || anfs_die_next "pmm validate network $name" "$id does not validate"
+  want=$(net_dns_want "$(net_get "$id" .dns)" "$(net_get "$id" "$PMM_NET_SERVERS_Q")" "$(net_get "$id" .subnet)")
+  if net_installed "$name"; then
+    plan_line keep "$name: installed ($(net_status "$name")); started if it is stopped"
+    [[ "$PMM_NET_BACKEND" != libvirt || "$(net_state_get "$name" .kind)" == bridged || "$(net_dns_have "$name")" == "$want" ]] ||
+      plan_line define "$name again: DNS $(net_dns_text "$(net_dns_have "$name")") -> $(net_dns_text "$want"), and restart it (unless a machine on it runs)"
+    return 0
+  fi
+  plan_net_make "$name" "$(net_get "$id" .kind)" "$(net_get "$id" .subnet)" "$(net_get "$id" .domain)" "$(net_get "$id" .interface)" "$want"
 }
 
 # `pmm network rm [-y] <network>...`: refused while machines are on it. A definition is never
@@ -660,6 +693,24 @@ cmd_network_remove() {
     [[ -z "$on" ]] || die "$N_NAME has machines on it ($on); pmm rm them first"
     names+=("$N_NAME") ids+=("$N_ID")
   done
+  # the plan: -n's, and before the question
+  if plan_dry || ! ${CLI_OPT[yes]:-false}; then
+    plan_head "$(plan_cmd "$@")"
+    for i in "${!names[@]}"; do
+      plan_title "Remove network ${names[$i]}"
+      if ! net_installed "${names[$i]}"; then
+        plan_line keep "${names[$i]}: not installed here"
+        continue
+      fi
+      if [[ "$(net_state_get "${names[$i]}" .kind)" != bridged && "$PMM_NET_BACKEND" == libvirt ]]; then
+        plan_line stop "libvirt network $(net_lv "${names[$i]}"), and undefine it"
+        plan_line disallow "$(net_lv "${names[$i]}") in $(tilde "$PMM_BRIDGE_CONF") (qemu's bridge helper)"
+      fi
+      plan_line delete "$(tilde "$PMM_DATA_HOME/networks/${names[$i]}") (its record)"
+      [[ -z "${ids[$i]}" ]] || plan_line keep "its definition in $(tilde "$PMM_NETWORKS_FILE")"
+    done
+    if plan_dry; then plan_tail; return 0; fi
+  fi
   confirm "rm takes networks away from this host" "Remove ${names[*]}?"
   for i in "${!names[@]}"; do
     net_installed "${names[$i]}" && net_delete "${names[$i]}"

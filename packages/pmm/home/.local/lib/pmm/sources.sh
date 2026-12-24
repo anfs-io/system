@@ -164,6 +164,45 @@ cmd_path() {
   mach_def_dir "$M_ID"
 }
 
+# What `pmm install <machine|source/>...` does, nothing changed: a source's images built (each
+# as image build -n plans it), then each machine made, and started unless PMM_INSTALL=create
+_install_plan() {
+  local arg src id
+  local -a machines=()
+  for arg in "$@"; do
+    if [[ "$arg" == */ ]]; then
+      src="${arg%/}"
+      anfs_source_kdir "$src" >/dev/null || ( load_images; anfs_source_kdir "$src" >/dev/null ) ||
+        anfs_die_next "anfs source list" "'$src' is not an organisation with machines/ or images/"
+      if [[ "$PMM_INSTALL" != validate ]]; then
+        (
+          load_images
+          source_dir "$src" >/dev/null || exit 0
+          for id in $(all_ids); do
+            [[ "$(img_src "$id")" == "$src" ]] || continue
+            a=$(img_pick_arch "$id" "")
+            plan_title "Build $id ($a)"
+            plan_build "$id" "$a" false
+          done
+        )
+      fi
+      for id in $(all_ids); do
+        [[ "$(mach_src "$id")" == "$src" ]] && machines+=("$id")
+      done
+    else
+      machines+=("$arg")
+    fi
+  done
+  [[ ${#machines[@]} -gt 0 ]] || { plan_line keep "no machines to install"; return 0; }
+  for arg in "${machines[@]}"; do
+    case "$PMM_INSTALL" in
+      validate) mach_find "$arg"; plan_title "Validate $M_NAME"; plan_line keep "$M_NAME: validated only (PMM_INSTALL=validate)" ;;
+      create) plan_up "$arg" false ;;
+      up) plan_up "$arg" true ;;
+    esac
+  done
+}
+
 # `pmm install <machine|source/>...`: create and start (PMM_INSTALL=create: only create;
 # validate: only validate). source/ is everything that source defines, in the order one needs
 # the other: its images are built, then its machines made (with their networks).
@@ -174,6 +213,12 @@ cmd_install() {
     up|create|validate) ;;
     *) die "PMM_INSTALL must be up, create or validate, not '$PMM_INSTALL'" ;;
   esac
+  # the plan: -n's, and before the question (a whole source/ is asked about)
+  if plan_dry || { [[ "$PMM_INSTALL" != validate && " $* " == *"/ "* ]] && ! ${CLI_OPT[yes]:-false}; }; then
+    plan_head "$(plan_cmd "$@")"
+    _install_plan "$@"
+    if plan_dry; then plan_tail; return 0; fi
+  fi
   for arg in "$@"; do
     if [[ "$arg" == */ ]]; then
       src="${arg%/}"

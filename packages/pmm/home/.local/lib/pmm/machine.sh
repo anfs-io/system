@@ -227,15 +227,36 @@ cmd_run() {
   while IFS= read -r k; do [[ -z "$k" ]] || args+=("volumes[]" "$(vol_arg "$k")"); done <<< "${CLI_OPT[volume]:-}"
   while IFS= read -r k; do [[ -z "$k" ]] || args+=("ports[]" "$k"); done <<< "${CLI_OPT[publish]:-}"
   while IFS= read -r k; do [[ -z "$k" ]] || args+=("media[]" "$k"); done <<< "${CLI_OPT[media]:-}"
-  # the settings wait in a draft until the machine has a record to hold them (mach_yml)
+  # the settings wait in a draft until the machine has a record to hold them (mach_yml); -n's
+  # is outside pmm's directories, and goes with the plan
   id="$PMM_RUN_SOURCE/$name"
-  MACH_DRAFT="$PMM_STATE_HOME/draft/$name.yml"
+  local plan_tmp=""
+  if plan_dry; then
+    plan_tmp=$(mktemp -d "${TMPDIR:-/tmp}/pmm-plan.XXXXXX")
+    MACH_DRAFT="$plan_tmp/$name.yml"
+  else
+    MACH_DRAFT="$PMM_STATE_HOME/draft/$name.yml"
+  fi
   settings_write "$MACH_DRAFT" "${args[@]}"
   yq -i '{"settings": .}' "$MACH_DRAFT"
   ! $rm || yq -i '.rm = true' "$MACH_DRAFT"
   if ! validate_quiet "$id"; then
     _draft_drop
+    [[ -z "$plan_tmp" ]] || rm -rf "$plan_tmp"
     die "$name was not made: its settings do not validate"
+  fi
+  if [[ -n "$plan_tmp" ]]; then
+    plan_head "$(plan_cmd "$@")"
+    plan_title "Run $name"
+    plan_create "$name" "$id"
+    if $start; then
+      plan_line start "$name on $(_def_backend "$id" | grep . || echo qemu), then waits for its ssh"
+    fi
+    ! $rm || plan_line note "$name is removed when it is shut down (--rm)"
+    rm -rf "$plan_tmp"
+    MACH_DRAFT=""
+    plan_tail
+    return 0
   fi
   # In a subshell, so that the draft goes whatever stops the making (an image that does not
   # build dies in there). Not in an || list: errexit must stay on inside it.
@@ -302,6 +323,12 @@ cmd_up() {
   ! $console || [[ ${#specs[@]} -eq 1 ]] || cli_usage_err "--console takes one machine"
   [[ ${#UP_MEDIA[@]} -eq 0 ]] || [[ ${#specs[@]} -eq 1 ]] || cli_usage_err "--media takes one machine"
   [[ -z "$flag" ]] || [[ ${#specs[@]} -eq 1 ]] || cli_usage_err "--$flag takes one machine"
+  if plan_dry; then
+    plan_head "$(plan_cmd "$@")"
+    for spec in "${specs[@]}"; do plan_up "$spec" true; done
+    plan_tail
+    return 0
+  fi
 
   for spec in "${specs[@]}"; do
     mach_find "$spec"
@@ -574,6 +601,12 @@ cmd_down() {
   local spec
   local -a specs=("$@")
   if [[ ${#specs[@]} -eq 0 ]]; then project_specs "a machine (pmm ps)"; specs=("${PROJECT_SPECS[@]}"); fi
+  if plan_dry; then
+    plan_head "$(plan_cmd "$@")"
+    for spec in "${specs[@]}"; do plan_down "$spec"; done
+    plan_tail
+    return 0
+  fi
   for spec in "${specs[@]}"; do
     mach_find "$spec"
     if mach_running "$M_NAME"; then

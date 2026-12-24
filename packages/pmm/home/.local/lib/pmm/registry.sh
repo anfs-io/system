@@ -446,7 +446,7 @@ _image_show_json() {
 # `pmm image remove [-y] [-f] <image>...`: delete every build; the resource stays. A build a
 # machine or a snapshot is on is refused, like one another image is built on
 cmd_image_remove() {
-  local yes=${CLI_OPT[yes]:-false} force=${CLI_OPT[force]:-false} arg name d dep arch
+  local yes=${CLI_OPT[yes]:-false} force=${CLI_OPT[force]:-false} arg name d dep arch f
   local -a names=()
   for arg in "$@"; do names+=("$(img_name "$(canon "$arg" || echo "x/$arg")")"); done
   for name in "${names[@]}"; do
@@ -464,6 +464,23 @@ cmd_image_remove() {
       [[ -z "$dep" ]] || $force || die "$name ($arch) has machines on it: $dep; pmm remove them first, or pass -f"
     done
   done
+  # the plan: -n's, and before the question
+  if plan_dry || ! $yes; then
+    plan_head "$(plan_cmd "$@")"
+    for name in "${names[@]}"; do
+      plan_title "Remove $name's builds"
+      for d in "$PMM_DATA_HOME/images/$name"/*/; do
+        [[ -d "$d" ]] || continue
+        arch=$(basename "$d")
+        dep=$( { holders_of "$name" "$arch"; for f in "$d"*.qcow2; do [[ ! -f "$f" ]] || dependents_of_disk "$f"; done; } | grep -v "^$name/" | paste -sd' ' -)
+        plan_line delete "$(tilde "${d%/}") ($arch: $(cd "$d" && ls *.qcow2 2>/dev/null | sed 's/\.qcow2$//' | paste -sd' ' - | grep . || echo "no disk"))${dep:+; on it, -f: $dep}"
+      done
+      [[ "$(meta_get "$name" "$(host_arch)" .backend)" != tart ]] || plan_line delete "its builds' tart VMs (pmm-image-$name-*)"
+      [[ -d "$PMM_DATA_HOME/images/$name" ]] || plan_line keep "$name: no build here"
+      plan_line keep "its resource"
+    done
+    if plan_dry; then plan_tail; return 0; fi
+  fi
   $yes || confirm "remove deletes builds" "Delete the builds of ${names[*]}?"
   for name in "${names[@]}"; do
     case "$(meta_get "$name" "$(host_arch)" .backend)" in tart) tart_rm "$name" ;; esac
@@ -476,19 +493,21 @@ cmd_image_remove() {
 # stale build workspaces. The ISOs are not pmm's alone: `iso remove`, `iso prune`
 cmd_image_prune() {
   local f dir keys d d_key src
-  local -a disks=()
+  local -a disks=() records=() works=()
   for dir in "$PMM_DATA_HOME"/images/*/*/; do
     dir="${dir%/}"
     # a shadowed resource's record, when the resource is gone, is nothing's
+    keys=" "
     for f in "$dir"/meta@*.yml; do
       [[ -f "$f" ]] || continue
       src="${f##*/meta@}"
-      canon "${src%.yml}/$(basename "$(dirname "$dir")")" >/dev/null 2>&1 || rm -f "$f"
+      canon "${src%.yml}/$(basename "$(dirname "$dir")")" >/dev/null 2>&1 || records+=("$f")
     done
     # the current build of each resource of the name: the effective one's, and a shadowed one's
-    keys=" "
+    # still there
     for f in "$dir"/meta*.yml; do
-      [[ ! -f "$f" ]] || keys+="$(yq -r .cache_key "$f") "
+      [[ -f "$f" && " ${records[*]-} " != *" $f "* ]] || continue
+      keys+="$(yq -r .cache_key "$f") "
     done
     [[ "$keys" != " " ]] || continue
     for d in "$dir"/*.qcow2 "$dir"/*.qcow2.part; do
@@ -500,18 +519,32 @@ cmd_image_prune() {
       disks+=("$d")
     done
   done
-  if [[ ${#disks[@]} -gt 0 ]]; then
-    for d in "${disks[@]}"; do echo "  $(tilde "$d")"; done
-    confirm "prune deletes ${#disks[@]} superseded build disks" "Delete them?"
+  for d in "$PMM_STATE_HOME"/build/*/; do
+    [[ -d "$d" ]] || continue
+    [[ -f "${d}pid" ]] && pid_alive "$(cat "${d}pid")" && continue
+    works+=("$d")
+  done
+  # the plan: -n's, and before the question (asked when disks go)
+  if plan_dry || { [[ ${#disks[@]} -gt 0 ]] && ! ${CLI_OPT[yes]:-false}; }; then
+    plan_head "$(plan_cmd)"
+    for d in ${disks[@]+"${disks[@]}"}; do
+      plan_line delete "$(tilde "$d") (superseded: no build's current disk, and nothing is on it), and its UEFI vars"
+    done
+    for f in ${records[@]+"${records[@]}"}; do
+      plan_line delete "$(tilde "$f") (the record of a shadowed resource that is gone)"
+    done
+    for d in ${works[@]+"${works[@]}"}; do
+      plan_line delete "$(tilde "${d%/}") (a build workspace no build is running in)"
+    done
+    [[ ${#disks[@]} -gt 0 || ${#records[@]} -gt 0 || ${#works[@]} -gt 0 ]] || plan_line keep "everything: nothing is superseded"
+    if plan_dry; then plan_tail; return 0; fi
   fi
+  [[ ${#disks[@]} -eq 0 ]] || confirm "prune deletes ${#disks[@]} superseded build disks" "Delete them?"
+  for f in ${records[@]+"${records[@]}"}; do rm -f "$f"; done
   for d in ${disks[@]+"${disks[@]}"}; do
     echo "Deleting $(tilde "$d")"
     rm -f "$d" "${d%.qcow2}-efivars.fd"
   done
-  for d in "$PMM_STATE_HOME"/build/*/; do
-    [[ -d "$d" ]] || continue
-    [[ -f "${d}pid" ]] && pid_alive "$(cat "${d}pid")" && continue
-    rm -rf "$d"
-  done
+  for d in ${works[@]+"${works[@]}"}; do rm -rf "$d"; done
   echo "Pruned (${#disks[@]} superseded disks)"
 }
