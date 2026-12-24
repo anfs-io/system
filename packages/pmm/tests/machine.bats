@@ -416,7 +416,7 @@ teardown() {
   [ "$(ls -la "$live" 2>/dev/null || echo none)" = "$before" ]
 }
 
-@test "__relocate (anfs organization migrate's): each machine's image and paths into the checkout follow it, a project's too; -n says it, changes nothing" {
+@test "__relocate (a source's relocation, lib/anfs/rename.sh): each machine's image and paths into the checkout follow it, a project's too; -n says it, changes nothing" {
   local o="$T/sources/core" n="$T/sources/anfs/kernel" m="$PMM_DATA_HOME/machines"
   mkdir -p "$m/web1" "$m/proj/db" "$m/other"
   printf 'image: core/deb\nkey: k\nsettings:\n  volumes: ["%s/src:/src"]\n' "$o" > "$m/web1/state.yml"

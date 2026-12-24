@@ -1,10 +1,8 @@
 #!/usr/bin/env bats
-# `anfs organization` (lib/anfs/sources.sh's gitsrc_org_*, gitsrc_migrate; lib/anfs/rename.sh's
-# relocation): machine.yml as add, remove, set write it, the merged view list
-# and show read, the organization.* events, and migrate (user.yml and system.yml to
-# machine.yml, flat checkouts to sources/<org>/<label> with every link and record after
-# them). The real anfs in a temp HOME (every XDG directory in it); the tool's own list a temp one
-# (ANFS_MACHINE_DEFAULT) and GitHub a directory of bare repos named as the origins (ANFS_GITHUB).
+# `anfs organization` (lib/anfs/sources.sh's gitsrc_org_*): machine.yml as add, remove, set
+# write it, the merged view list and show read, the organization.* events. The real anfs in a temp
+# HOME (every XDG directory in it); the tool's own list a temp one (ANFS_MACHINE_DEFAULT) and
+# GitHub a directory of bare repos named as the origins (ANFS_GITHUB).
 # Run: bats packages/core/tests/organization.bats
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
@@ -23,9 +21,6 @@ setup() {
   export HOME="$T/home"
   S="$HOME/.local/share/anfs/sources"
   mkdir -p "$HOME/.local/lib" "$HOME/.local/bin" "$HOME/.config/anfs" "$tools" "$S"
-  # the keepers a relocation has rewrite their own records (psm __relocate, pmm __relocate)
-  for t in psm pmm; do ln -s "$W/$t/home/.local/bin/$t" "$HOME/.local/bin/$t"; done
-  ln -s "$W/pmm/home/.local/lib/pmm" "$HOME/.local/lib/pmm"
   export ANFS_LIB="$(cd "$W/../distro/lib/anfs" && pwd)"
   for t in bash git yq perl; do ln -s "$(command -v "$t")" "$tools/$t"; done
   export PATH="$tools:/usr/bin:/bin:/usr/sbin:/sbin"
@@ -372,89 +367,6 @@ Y
   [[ "$output" == *"organisation lgat's already"* ]]
 }
 
-# --- migrate ------------------------------------------------------------------------------------
-
-# A machine from before the organisations: user.yml (an active GitHub .anfs; an inactive repo that
-# is not .anfs; a local path; the tool's own .anfs by URL; core by name with a ref; stack by URL),
-# system.yml, and flat checkouts sources/<label> with records, links and spaces into them
-old_machine() {
-  mkdir -p "$T/notes" "$HOME/.config/consumer" "$HOME/.config/lib" "$HOME/.local/share/anfs/spaces/mine" "$HOME/.agents/skills"
-  cat > "$HOME/.config/anfs/user.yml" <<YML
-# mine
-sources:
-  mine: {url: https://github.com/rjayroach/.anfs}
-  lgat: {url: git@github.com:lgat-io/anfs.git, active: false}
-  notes: {url: $T/notes}
-  anfs-dev: {url: $ANFS_GITHUB/anfs-io/.anfs}
-  core: {ref: v0.50.0}
-  stack: {url: $ANFS_GITHUB/anfs-io/stack}
-YML
-  printf 'sources: {}\n' > "$HOME/.config/anfs/system.yml"
-  printf 'organization.yml\tname: anfs\n' | checkout anfs-dev >/dev/null
-  printf 'packages/consumer/home/.config/consumer/rc\tc\nskills/sk/SKILL.md\t# sk\n' | checkout core >/dev/null
-  checkout stack < /dev/null >/dev/null
-  printf 'organization.yml\tname: mine\npackages/lib/home/.config/lib/rc\tlib\nspaces/space.yml\tid: abcdefghij\n' | checkout mine >/dev/null
-  ln -s "$T/notes" "$S/notes"
-  # what ppm, psm, pmm and anfs recorded, as each writes it
-  mkdir -p "$ST/ppm/installed/core" "$ST/ppm/installed/mine" "$ST/psm" "$ST/anfs/stacks/core" "$HOME/.cache/anfs/updated"
-  printf 'version: 0.1.0\nby: [manual]\n' > "$ST/ppm/installed/core/consumer.yml"
-  printf 'version: 0.1.0\nby: ["dep:core/consumer"]\nsource: %s/mine\n' "$S" > "$ST/ppm/installed/mine/lib.yml"
-  printf 'stack: core/s\nversion: "0.1.0"\nresources:\n  - { kind: packages, resource: "core/consumer", from: "core/s" }\n' > "$ST/anfs/stacks/core/s.yml"
-  printf 'skills:\n  - {address: core/sk, asked: [core/sk], name: sk, how: link, scope: user, dir: %s/core/skills/sk, by: [manual]}\n' "$S" > "$ST/psm/skills.yml"
-  mkdir -p "$XDG_DATA_HOME/pmm/machines/m"
-  printf 'image: core/deb\nsource: %s/core/machines/m\n' "$S" > "$XDG_DATA_HOME/pmm/machines/m/state.yml"
-  ln -s ../../.local/share/anfs/sources/core/packages/consumer/home/.config/consumer/rc "$HOME/.config/consumer/rc"
-  ln -s ../../.local/share/anfs/sources/mine/packages/lib/home/.config/lib/rc "$HOME/.config/lib/rc"
-  ln -s ../../.local/share/anfs/sources/core/skills/sk "$HOME/.agents/skills/sk"
-  ln -s ../../sources/mine/spaces/space.yml "$HOME/.local/share/anfs/spaces/mine/space.yml"
-  date +%s > "$HOME/.cache/anfs/updated/core"
-}
-
-@test "migrate: user.yml's entries are organisations, in their order as priorities; the tool's own are its sources" {
-  old_machine
-  run A organization migrate
-  [ "$status" -eq 0 ]
-  cat > "$T/want" <<'Y'
-{"mine":{"origin":"rjayroach","resolve":"auto","priority":1},"lgat":{"origin":"lgat-io","priority":2,"sources":{"anfs":{"origin":"anfs"}}},"notes":{"resolve":"auto","priority":3,"sources":{"anfs":{"origin":"NOTES"}}},"anfs":{"sources":{"kernel":{"ref":"v0.50.0"}}}}
-Y
-  sed -i.bak "s|NOTES|$T/notes|" "$T/want"
-  [ "$(yq -o json -I0 '.organizations' "$LIST")" = "$(cat "$T/want")" ]
-  # user.yml (a file) and system.yml kept under the state's migrated/
-  [ ! -e "$HOME/.config/anfs/user.yml" ] && [ ! -e "$HOME/.config/anfs/system.yml" ]
-  grep -q '^# mine' "$ST/anfs/migrated/user.yml"
-  [ -f "$ST/anfs/migrated/system.yml" ]
-  [[ "$output" == *"anfs-dev -> anfs/anfs"* ]]
-  [[ "$output" == *"core -> anfs/kernel"* ]]
-  [[ "$output" == *"stack -> anfs/extensions"* ]]
-}
-
-@test "migrate: the flat checkouts move to sources/<org>/<label>, every record and link after them" {
-  old_machine
-  run A organization migrate
-  [ "$status" -eq 0 ]
-  [ -d "$S/anfs/kernel/.git" ] && [ -d "$S/anfs/extensions/.git" ] && [ -d "$S/anfs/anfs/.git" ] && [ -d "$S/mine/anfs/.git" ]
-  [ "$(readlink "$S/notes/anfs")" = "$T/notes" ]
-  for d in core stack anfs-dev; do [ ! -e "$S/$d" ] && [ ! -L "$S/$d" ]; done
-  [ ! -L "$S/mine" ] && [ ! -L "$S/notes" ]
-  # the records: core/<x> is anfs/<x>; mine's stay mine's, their paths into the checkout follow
-  [ -f "$ST/ppm/installed/anfs/consumer.yml" ] && [ ! -e "$ST/ppm/installed/core" ]
-  [ "$(yq -r '.by[0]' "$ST/ppm/installed/mine/lib.yml")" = dep:anfs/consumer ]
-  [ "$(yq -r '.source' "$ST/ppm/installed/mine/lib.yml")" = "$S/mine/anfs" ]
-  [ "$(yq -r '.stack + " " + .resources[0].resource' "$ST/anfs/stacks/anfs/s.yml")" = "anfs/s anfs/consumer" ]
-  [ "$(yq -r '.skills[0] | .address + " " + .dir' "$ST/psm/skills.yml")" = "anfs/sk $S/anfs/kernel/skills/sk" ]
-  [ "$(yq -r '.image + " " + .source' "$XDG_DATA_HOME/pmm/machines/m/state.yml")" = "anfs/deb $S/anfs/kernel/machines/m" ]
-  [ -f "$HOME/.cache/anfs/updated/anfs/kernel" ]
-  # the links: relative still, and resolving into the new places
-  [ "$(readlink "$HOME/.config/consumer/rc")" = ../../.local/share/anfs/sources/anfs/kernel/packages/consumer/home/.config/consumer/rc ]
-  [ "$(readlink "$HOME/.config/lib/rc")" = ../../.local/share/anfs/sources/mine/anfs/packages/lib/home/.config/lib/rc ]
-  [ "$(readlink "$HOME/.agents/skills/sk")" = ../../.local/share/anfs/sources/anfs/kernel/skills/sk ]
-  [ -e "$HOME/.config/consumer/rc" ] && [ -e "$HOME/.config/lib/rc" ] && [ -e "$HOME/.local/share/anfs/spaces/mine/space.yml" ]
-  [[ "$(readlink "$HOME/.local/share/anfs/spaces/mine/space.yml")" == */sources/mine/anfs/spaces/space.yml ]]
-  # the organisations' organization.yml linked
-  [ "$(readlink "$ODIR/anfs.yml")" = "$S/anfs/anfs/organization.yml" ]
-  [ "$(readlink "$ODIR/mine.yml")" = "$S/mine/anfs/organization.yml" ]
-}
-
 # Everything under $HOME: each path, a link's text, a file's bytes (the event log and runs aside)
 snapshot() {
   (cd "$HOME" && find . -path ./.local/state/anfs/events -prune -o -path ./.local/state/anfs/runs -prune -o -print | LC_ALL=C sort |
@@ -463,40 +375,6 @@ snapshot() {
       elif [[ -f "$p" ]]; then echo "$p: $(cksum < "$p")"
       else echo "$p"; fi
     done)
-}
-
-@test "migrate: a second run changes nothing; a checkout left flat is moved by it" {
-  old_machine
-  A organization migrate >/dev/null
-  snapshot > "$T/before"
-  run A organization migrate
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"the lists are migrated"* ]]
-  snapshot > "$T/after"
-  diff "$T/before" "$T/after"
-  # a flat checkout of a listed organisation (put back by hand, a stopped run): moved
-  mv "$S/mine/anfs" "$T/mine-flat" && rmdir "$S/mine" && mv "$T/mine-flat" "$S/mine"
-  run A organization migrate
-  [ "$status" -eq 0 ]
-  [ -d "$S/mine/anfs/.git" ] && [ ! -e "$S/mine/.git" ]
-  [ -e "$HOME/.config/lib/rc" ]
-}
-
-@test "migrate: a user.yml that is a link is taken away; a machine's list with organisations refuses" {
-  mkdir -p "$T/dotfiles"
-  printf 'sources:\n  mine: {url: https://github.com/rjayroach/.anfs}\n' > "$T/dotfiles/user.yml"
-  ln -s "$T/dotfiles/user.yml" "$HOME/.config/anfs/user.yml"
-  run A organization migrate
-  [ "$status" -eq 0 ]
-  [ ! -L "$HOME/.config/anfs/user.yml" ] && [ -f "$T/dotfiles/user.yml" ]
-  [ ! -e "$ST/anfs/migrated/user.yml" ]
-  [ "$(yq -o json -I0 '.organizations.mine' "$LIST")" = '{"origin":"rjayroach","resolve":"auto","priority":1}' ]
-  # once there are organisations, an old list is not migrated over them
-  ln -s "$T/dotfiles/user.yml" "$HOME/.config/anfs/user.yml"
-  run A organization migrate
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"lists organisations already"* ]]
-  [ -L "$HOME/.config/anfs/user.yml" ]
 }
 
 # --- an organisation whose origin is a local directory (a host's checkouts) -------------------
@@ -585,26 +463,3 @@ snapshot() {
   diff "$T/before" "$T/after"
 }
 
-@test "migrate -n: the organisations written, the old lists, each checkout's move with its records and links; nothing changed" {
-  old_machine
-  snapshot > "$T/before"
-  run A organization migrate -n
-  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [[ "$output" == *"Plan for anfs organization migrate; nothing is changed (-n):"* ]] || { echo "$output"; return 1; }
-  [[ "$output" == *"rename   core -> anfs/kernel (a source of the tool's own organisation anfs)"* ]] || { echo "$output"; return 1; }
-  [[ "$output" == *"migrate  mine -> organisation mine (github.com/rjayroach/.anfs), resolve: auto, priority 1"* ]]
-  [[ "$output" == *"move     ~/.config/anfs/user.yml -> ~/.local/state/anfs/migrated/user.yml (the old list, kept)"* ]]
-  [[ "$output" == *"move     ~/.config/anfs/system.yml -> ~/.local/state/anfs/migrated/system.yml (the old list, kept)"* ]]
-  # the relocation's own -n (rename.sh): the checkout, the records, the links
-  [[ "$output" == *"~/.local/share/anfs/sources/core"*"anfs/kernel"* ]]
-  [[ "$output" == *"+"*"mine: {origin: rjayroach, resolve: auto, priority: 1}"* ]]
-  [ "${lines[${#lines[@]} - 1]}" = "Nothing is changed (-n)" ]
-  # the keepers it asks (psm, pmm __relocate -n) fill the caches any command fills, a read too
-  # (the kinds register's, the list's for completion): no change of the machine's
-  snapshot | grep -v -e '^\./\.cache/anfs/lists' -e '^\./\.local/state/anfs/kinds' > "$T/after"
-  diff <(grep -v -e '^\./\.cache/anfs/lists' -e '^\./\.local/state/anfs/kinds' "$T/before") "$T/after"
-  # and the real run still does it
-  run A organization migrate
-  [ "$status" -eq 0 ]
-  [ -d "$S/anfs/kernel/.git" ]
-}

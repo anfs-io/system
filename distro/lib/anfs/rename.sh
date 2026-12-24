@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# anfs: moving a source. `anfs organization migrate`'s relocation (a checkout from before the
-# organisations, sources/<label>, to sources/<org>/anfs or sources/<org>/<label>; anfs-25m4x) is
-# one engine: the checkout moves, and everything this machine
+# anfs: moving a source. The relocation (a checkout from before the organisations, sources/<label>,
+# to sources/<org>/anfs or sources/<org>/<label>; anfs-25m4x; source update's move of a flat
+# checkout of an organisation's .anfs) is one engine: the checkout moves, and everything this machine
 # keeps about it follows: the machine's list, every record and claim that names <old org>/<name>
 # (only when the organisation's label changes: an address never names a source, anfs-t0r8s), every
 # path into the checkout, and every link into it. Nothing is installed or removed (no package, no
@@ -487,30 +487,7 @@ anfs_src_relocate() {
   _rn_step_worktrees
   ppm_unlock
   if (( ${#RN_FAILED[@]} > 0 )); then
-    _gitsrc_err "moved $old to $(_rn_disp "$RN_DNEW"), but not all of it: ${RN_FAILED[*]} (run anfs organization migrate again)"
+    _gitsrc_err "moved $old to $(_rn_disp "$RN_DNEW"), but not all of it: ${RN_FAILED[*]} (run ${GITSRC_TOOL:-anfs} source update again)"
     return 1
   fi
-}
-
-# Every checkout of the machine's sources still at sources/<label> moved to its place:
-# <map> is "old<TAB>new" lines (gitsrc_migrate's renames); a source of the merged view whose flat
-# checkout (sources/<id>, a git checkout or a link) is there moves under its own id too.
-# Unlisted directories are left as they are.
-anfs_src_relocate_all() {
-  local map="${1:-}" old new rc=0 i id
-  local -A done_=()
-  while IFS=$'\t' read -r old new; do
-    [[ -n "$old" && -n "$new" ]] || continue
-    done_[$old]=1
-    [[ -e "$ANFS_SOURCES_HOME/$old/.git" || -L "$ANFS_SOURCES_HOME/$old" ]] || continue
-    anfs_src_relocate "$old" "$new" || rc=1
-  done <<< "$map"
-  gitsrc_collect
-  for i in "${!GITSRC_O_NAMES[@]}"; do
-    id="${GITSRC_O_NAMES[$i]}"
-    [[ -z "${done_[$id]:-}" ]] || continue
-    [[ -e "$ANFS_SOURCES_HOME/$id/.git" || -L "$ANFS_SOURCES_HOME/$id" ]] || continue
-    anfs_src_relocate "$id" "$id/$GITSRC_DEFAULT_DIR" || rc=1
-  done
-  return $rc
 }

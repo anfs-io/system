@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ppm: its records follow a source that moved: anfs organization migrate's ppm step (the engine is
+# ppm: its records follow a source that moved: the relocation's ppm step (the engine is
 # lib/anfs/rename.sh, anfs_src_relocate; anfs-y7xwg: ppm's records are its own, so the step that
 # rewrites them is ppm's). Run in the engine's process, under ppm's lock (ppm_lock), with its
 # variables and helpers: RN_IDS (the organisation's label changes), RN_OLD, RN_NEW, RN_DRY (-n),

@@ -14,7 +14,7 @@
 # the tools: install a whole source, and implode the whole toolkit.
 #
 # Commands (<source> is a source id: anfs/anfs, anfs/kernel):
-#   organization <add|remove|list|show|set|migrate>
+#   organization <add|remove|list|show|set>
 #                                      the organisations: the tool's own list, this machine's
 #                                      ~/.config/anfs/machine.yml
 #   source <add|remove|list|show|set|ssh|update>
@@ -172,22 +172,6 @@ takes the key off. -n prints the plan and changes nothing" \
   --example "anfs organization set anfs priority 10" \
   --example "anfs organization set anfs ui true" \
   --arg "organization" --arg "key: origin, resolve, priority or ui" --arg "value" --changes
-cli_cmd "organization migrate" "Move a machine onto the organisations
-
-On a machine set up before the organisations: user.yml's entries become
-~/.config/anfs/machine.yml's organisations, in their order as
-priorities 1..n, resolve: auto for each that was active; an entry for
-anfs-io's .anfs, system or stack (or the names core and stack) is a
-source of the tool's own organisation anfs (kernel, extensions), its
-ref kept. user.yml and system.yml go (a link is taken away, a plain
-file kept under ~/.local/state/anfs/migrated/). Then each checkout at
-sources/<label> moves to its organisation's place (sources/<org>/anfs,
-sources/anfs/kernel, sources/anfs/extensions), and the links and
-records that name the old place or label follow it. Safe to run again:
-a second run moves what is left. -n prints the plan and changes
-nothing." \
-  --opt "-n --dry-run: Print the plan: the organisations written, the old lists' fate, each checkout's move and the records and links after it; change nothing" \
-  --example "anfs organization migrate -n" --example "anfs organization migrate" --changes
 cli_group catalog "The catalog: every kind's resources, read from the sources"
 cli_cmd "catalog list" "Every resource of every kind, or of the kinds named
 
@@ -954,11 +938,6 @@ cmd_organization_remove() {
 cmd_organization_set() {
   if _src_dry; then _src_plan "organization set $*" gitsrc_org_set "$@"; return; fi
   _src_edit gitsrc_org_set "$@"
-}
-cmd_organization_migrate() {
-  _rename_libs
-  if _src_dry; then _src_plan "organization migrate" gitsrc_migrate; return; fi
-  _src_edit gitsrc_migrate
 }
 # Plumbing (anfs setup --repo): add your own organisation from its repo; prints its name
 cmd_organization___own() { _rename_libs; gitsrc_add_own "$@"; }

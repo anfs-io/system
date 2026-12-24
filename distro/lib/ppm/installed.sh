@@ -52,7 +52,7 @@
 #                              ordering as ppm orders an install)
 #   ppm_lock / ppm_unlock      ppm's run lock (lib/anfs/record.sh's anfs_record_lock: 75 when it is
 #                              held), for a tool that changes what ppm's records name (stm's
-#                              renamed stacks, anfs organization migrate)
+#                              renamed stacks, a source's relocation: lib/anfs/rename.sh)
 [[ -z "${_PPM_INSTALLED_SH:-}" ]] || return 0
 _PPM_INSTALLED_SH=1
 

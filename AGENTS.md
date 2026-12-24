@@ -4878,7 +4878,7 @@ a key wins, a value's layer is the layer that states it, a source's the lowest t
    Read-only, never a file in `~/.config`: a release changes it without touching anyone's file.
 2. **each organisation's `organization.yml`** (`org`), at the top of its default source, linked as
    `~/.config/anfs/organizations/<org>.yml` by `gitsrc_org_link` (when `source update` clones or
-   pulls the default source, or `organization migrate` runs). Its sources only, keyed by label,
+   pulls the default source). Its sources only, keyed by label,
    complete, and optionally `name:`. Read only for an organisation the other lists name; the
    sources it declares are cloned in the same `source update`.
 3. **this machine's list** (`machine`), `~/.config/anfs/machine.yml`: written only by `anfs
@@ -4940,28 +4940,22 @@ dependency of one of its own resources is still found in it (the dependent's ori
 | `anfs organization add <name> [<origin>] [--resolve auto] [--priority <n>]` | adds it to the machine's list, clones its default source, links its `organization.yml`, clones what that declares; refused (taken off again) when it calls itself otherwise |
 | `anfs organization remove <name>` | its entry and link go (the tool's own: only the machine's override); checkouts are left |
 | `anfs organization set <name> origin\|resolve\|priority\|ui <value>` | in the machine's list; an empty value takes the key off |
-| `anfs organization migrate` | once, below |
 | `anfs source add <org>/<label> [<origin>]` | a source only this machine has (a directory is linked at `sources/<org>/<label>`, never pulled); a declared one with `clone: false` is cloned again |
 | `anfs source remove <org>/<label>` | a machine-added one goes; a declared one gets `clone: false`; the default source goes with its organisation |
 | `anfs source set <org>/<label> origin\|ref\|clone <value>` | in the machine's list (an override entry for a declared source); an empty value takes the key off; a new origin is the clone's too |
 | `anfs source list`, `show`, `update [<id>...]`, `push`, `ssh`, `install` | where each stands; clone and pull; push; https to ssh; install what it holds |
 
-The lists before the organisations (`user.yml`, `system.yml`) are not read (a clean cut): every
-tool warns while one is in `~/.config/anfs`, and `anfs organization migrate` (`gitsrc_migrate`)
-turns them into `machine.yml` once (user.yml's order becomes priorities 1..n, an active
-entry `resolve: auto`; an entry for anfs-io's `.anfs`, `system` or `stack`, or the names `core`
-and `stack`, is a source of `anfs`, its ref kept) and takes both away (a plain file kept under
-`~/.local/state/anfs/migrated/`). Then each checkout moves to its organisation's place
-(`sources/core` to `sources/anfs/kernel`, `stack` to `anfs/extensions`, `anfs-dev` to `anfs/anfs`,
-`<x>` to `<x>/anfs`), every link and record after it (`lib/anfs/rename.sh`'s relocation; run
-again, it moves what is left). The lists are parsed by yq once per process per content
+The lists before the organisations (`user.yml`, `system.yml`) are not read (a clean cut); `anfs
+organization migrate` is gone (anfs-3q9b4: the one machine it was for is moved; any other is
+installed clean). The lists are parsed by yq once per process per content
 (`gitsrc_read_list`'s memo), and the merged view once per content of the files read
 (`gitsrc_collect`), however often a tool collects. The writers (`_gitsrc_list_edit`) edit the
 machine's list through yq, comments kept, in place (through a link), in the commands' shape. The
 order is global — one order for every tool — and within it each tool sees only the sources
 holding its directory.
 
-**Moving a source** is `lib/anfs/rename.sh` (anfs-3p0x), never a `mv`: what migrate runs. The
+**Moving a source** is `lib/anfs/rename.sh` (anfs-3p0x), never a `mv`: what `source update` runs
+for a flat checkout of an organisation's `.anfs` (`sources/<org>` to `sources/<org>/anfs`). The
 checkout moves (a link at the old place while it runs), and everything this machine keeps about it
 follows: `$ANFS_CACHE_HOME/updated/<org>/<label>`; when the organisation's name changes, every
 record that names `<old>/<x>` (ppm's trackers, `claims.yml`, the backup manifest, anfs's callbacks

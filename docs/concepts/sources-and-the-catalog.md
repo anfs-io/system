@@ -90,12 +90,6 @@ every organisation, and only the ones you choose answer bare names.
 | `anfs source set <org>/<label> origin\|ref\|clone <value>` | an empty value takes the key off |
 | `anfs source list`, `show <org>/<label>`, `update [<id>...]`, `push`, `ssh`, `install` | where they stand; clone and pull; push; https to ssh; install everything a source holds |
 
-A machine set up before the organisations has `~/.config/anfs/user.yml` and `system.yml`, which
-are not read any more: `anfs organization migrate` turns them into `machine.yml` (the
-entries' order becomes priorities 1..n, an active entry `resolve: auto`) and moves the checkouts to
-their organisation's place (`sources/core` to `sources/anfs/kernel`, `stack` to
-`anfs/extensions`, `<x>` to `<x>/anfs`), the links and records after them.
-
 ## Adding an organisation
 
 An organisation keeps its anfs record in its `.anfs` repository: its packages, containers,

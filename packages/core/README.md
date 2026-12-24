@@ -16,7 +16,7 @@ anfs.hook.anfs off` still skips it).
 | Where | What |
 | --- | --- |
 | `anfs` (the installed anfs's) | `anfs setup` (clones the sources and installs the base: install.sh's last step), `anfs organization`, `anfs source` (and `anfs source install <source>`; `anfs source push [source...\|--all] [-n]` pushes the current branch of each source ahead of its upstream, plain `git push`, one row each), the stacks (`stm list|show|install|remove|path`), `anfs implode`, `anfs iso` (the `iso` tool below) |
-| `lib/anfs/` (the installed anfs's) | the libraries every tool sources: `platform.sh` (`platform`, `os`), `link.sh`, `manifest.sh` and `files.sh` (how packages and spaces are placed: links, `links:`/`files:`/`platforms:`, copies), `paths.sh` (where everything lives, and every tool's settings: `anfs_load_conf`), `sources.sh` (the organisations and their sources), `rename.sh` (`anfs organization migrate`'s moves: a checkout's new place through every record and link), `repo.sh` (one clone at one path: clone, state, pull, ssh, push; and the `push` command `anfs source` and `wsm repo` share), `resolve.sh` (the one lookup library: finding resources in a tool's local origin and the sources, ordering them by dependency), `stacks.sh` (stacks: the manifest, install and remove, the record), `iso.sh` (the ISO store, its catalog and the `iso` commands) |
+| `lib/anfs/` (the installed anfs's) | the libraries every tool sources: `platform.sh` (`platform`, `os`), `link.sh`, `manifest.sh` and `files.sh` (how packages and spaces are placed: links, `links:`/`files:`/`platforms:`, copies), `paths.sh` (where everything lives, and every tool's settings: `anfs_load_conf`), `sources.sh` (the organisations and their sources), `rename.sh` (moving a source: a checkout's new place through every record and link), `repo.sh` (one clone at one path: clone, state, pull, ssh, push; and the `push` command `anfs source` and `wsm repo` share), `resolve.sh` (the one lookup library: finding resources in a tool's local origin and the sources, ordering them by dependency), `stacks.sh` (stacks: the manifest, install and remove, the record), `iso.sh` (the ISO store, its catalog and the `iso` commands) |
 | `~/.config/anfs/machine.yml` | this machine's organisations, written by `anfs organization` and `anfs source` only (below, "Organisations and sources"); `~/.config/anfs/organizations/<org>.yml`, their organization.yml files, links `anfs source update` makes; the tool's own list is `lib/anfs/machine.yml` (the installed anfs's, read-only) |
 | `~/.config/anfs/anfs.env` | anfs's own settings (`ANFS_*`, shared by the tools) and Homebrew's, each documented with its default; each tool ships its own `~/.config/<tool>/<tool>.env` |
 | `lib/anfs/git-hooks/` | the git hook runner: the repo's own `.git/hooks/<hook>`, then each tool's `git check <hook>` (pre-commit: the tools whose kinds the index changes, their validate --staged), then each package's piece, `~/.local/lib/anfs.d/<package>/hooks/<hook>` (`git config anfs.hook.<package> off` skips one); anfs/core's is pre-commit (bands, the layering check where a repo has `.layering-allow`, the ownership check where it has `.ownership-allow`; a manifest is its tool's check, `ppm git check pre-commit`); no pre-push piece (versions are set at a release: anfs-0iq1y) |
@@ -125,15 +125,6 @@ then fetches the tags (those the remote deleted pruned) and checks the tag out d
 branch tracking origin's. With no ref a source is on its default branch (one left detached goes
 back). A detached source with commits no branch or tag has is not moved: they are named, with how
 to keep them. This is how a host follows anfs's stable release while another stays on main.
-
-**Migrating a host.** The lists before the organisations (`user.yml`, `system.yml`) are not read;
-every tool warns while they are there. `anfs organization migrate` writes `machine.yml` from
-`user.yml` (its order as priorities 1..n, `resolve: auto` for each entry that was active; anfs-io's
-`.anfs`, system and stack are the tool's own `anfs/anfs`, `anfs/kernel`, `anfs/extensions`), takes
-both files away (a link removed, a plain file moved to `~/.local/state/anfs/migrated/`), moves each
-flat checkout to its place (`sources/core` to `sources/anfs/kernel`, `sources/<x>` to
-`sources/<x>/anfs`) with every link and record naming it following (`lib/anfs/rename.sh`), and
-links each `organization.yml`. A second run moves what is left.
 
 Jobs (`agm work`: worktrees under `<work>/<job>/`, on one branch) are agm's since anfs-x11ls
 (anfs/agm's README, "Jobs: agm work"); `ANFS_WORK=<job> <tool>` (a job's copy of a tool) stays

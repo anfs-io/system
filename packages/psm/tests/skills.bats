@@ -766,7 +766,7 @@ git_source() {
   [ "$status" -eq 75 ] && [ "$(yq -r '.skills[0].by[0]' "$REC")" = stack:o/a ]
 }
 
-@test "__relocate (anfs organization migrate's): ids and paths into the checkout follow it, a skill <new> has merged; -n says it, changes nothing" {
+@test "__relocate (a source's relocation, lib/anfs/rename.sh): ids and paths into the checkout follow it, a skill <new> has merged; -n says it, changes nothing" {
   local o="$T/sources/core" n="$T/sources/anfs/kernel"
   mkdir -p "${REC%/*}" "$o" "$n"
   cat > "$REC" <<YML
