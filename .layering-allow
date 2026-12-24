@@ -11,40 +11,16 @@ containers/ui/test/rail_test.rb:cim anfs-6g8un # tests: a harness or stack name 
 containers/ui/test/skills_test.rb:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 containers/ui/test/spaces_test.rb:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 containers/ui/test/test_helper.rb:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-images/debian-13-netinst/image.yml:cim anfs-6g8un # code or its comments
-images/debian-13-netinst/image.yml:ventoy anfs-6g8un # code or its comments
-images/fedora-44-netinst/image.yml:cim anfs-6g8un # code or its comments
-images/fedora-44-netinst/image.yml:ventoy anfs-6g8un # code or its comments
 packages/agm/tests/runs.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/agm/tests/runs.bats:opencode anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-packages/core/home/.config/anfs/anfs.env:ventoy anfs-6g8un # code or its comments
-packages/core/home/.config/sh/10-lib/anfs-hooks.sh:fnox anfs-6g8un # code or its comments
-packages/core/home/.config/sh/10-lib/anfs-shell.sh:fnox anfs-6g8un # code or its comments
-packages/core/home/.config/zsh/20-tools/anfs.zsh:cim anfs-6g8un # code or its comments
-distro/lib/anfs/callbacks.sh:ovm anfs-6g8un # code or its comments
-distro/lib/anfs/cli.sh:cim anfs-6g8un # code or its comments
-distro/lib/anfs/config.sh:claude anfs-6g8un # code or its comments
 distro/lib/anfs/events.sh:claude anfs-6g8un # code or its comments
 distro/lib/anfs/events.sh:claudecode anfs-6g8un # code or its comments
-distro/lib/anfs/events.sh:ovm anfs-6g8un # code or its comments
-distro/lib/anfs/iso.sh:ventoy anfs-6g8un # code or its comments
-distro/lib/anfs/lease.sh:claude anfs-6g8un # code or its comments
-distro/lib/anfs/lease.sh:firstmate anfs-6g8un # code or its comments
-distro/lib/anfs/lease.sh:herdr anfs-6g8un # code or its comments
-distro/lib/anfs/onboard.sh:bitwarden anfs-6g8un # code or its comments
-distro/lib/anfs/onboard.sh:vsm anfs-6g8un # code or its comments
-distro/lib/anfs/paths.sh:rpi-imager anfs-6g8un # code or its comments
-distro/lib/anfs/pins.sh:ovm anfs-6g8un # code or its comments
-distro/lib/anfs/pins.sh:ventoy anfs-6g8un # code or its comments
 distro/lib/anfs/skill.sh:antigravity anfs-6g8un # code or its comments
 distro/lib/anfs/skill.sh:claude anfs-6g8un # code or its comments
 distro/lib/anfs/skill.sh:claude-code anfs-6g8un # code or its comments
 distro/lib/anfs/skill.sh:hermes anfs-6g8un # code or its comments
 distro/lib/anfs/skill.sh:opencode anfs-6g8un # code or its comments
 distro/lib/anfs/skill.sh:pi anfs-6g8un # code or its comments
-distro/lib/anfs/stacks.sh:1password anfs-6g8un # code or its comments
-distro/lib/anfs/tool.sh:bitwarden anfs-6g8un # code or its comments
-distro/lib/anfs/tool.sh:cim anfs-6g8un # code or its comments
 packages/core/tests/conf.bats:rpi-imager anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/core/tests/events.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/core/tests/events.bats:claudecode anfs-6g8un # tests: a harness or stack name as sample data or env isolation
@@ -149,8 +125,6 @@ packages/wsm/tests/skills.bats:claude-code anfs-6g8un # tests: a harness or stac
 packages/wsm/tests/skills.bats:opencode anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/wsm/tests/skills.bats:pi anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/wsm/tests/validate.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-stacks/onboard-full/stack.yml:1password anfs-6g8un # code or its comments
-stacks/onboard-full/stack.yml:bitwarden anfs-6g8un # code or its comments
 stacks/onboard-full/stack.yml:vsm anfs-6g8un # code or its comments
 distro/lib/anfs/setup.sh:herdr anfs-k61py # the agents layer's setup file (comment): goes with the repo split (the agents layer's own repo)
 distro/share/anfs/setup.d/agents.yml:herdr anfs-k61py # the anfs-agents formula's setup installs herdr (decided): the agents layer's file, moves with the repo split
@@ -159,11 +133,7 @@ packages/core/tests/setup.bats:herdr anfs-k61py # tests the agents layer's setup
 # (anfs-mku3m's move, repaired in 99e8c4ec), so no pre-commit ran and none was seen
 containers/ui/test/anfs/poller_test.rb:herdr anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 containers/ui/test/organizations_test.rb:pim anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-distro/bin/anfs:ovm anfs-6g8un # code or its comments
-distro/lib/anfs/log.sh:claude anfs-6g8un # code or its comments
 distro/lib/anfs/ownership.sh:pim anfs-6g8un # code or its comments
-distro/lib/anfs/service.sh:herdr anfs-6g8un # code or its comments
-install.sh:herdr anfs-6g8un # code or its comments
 packages/agm/home/.local/bin/agm:claude anfs-6g8un # code or its comments
 packages/agm/home/.local/bin/agm:herdr anfs-6g8un # code or its comments
 packages/agm/home/.local/bin/agm:opencode anfs-6g8un # code or its comments
@@ -191,7 +161,6 @@ packages/fleet/ui/test/plugin_test.rb:pi anfs-6g8un # tests: a harness or stack 
 packages/iso/home/.local/bin/iso:ventoy anfs-6g8un # code or its comments
 packages/iso/package.yml:ventoy anfs-6g8un # code or its comments
 packages/iso/tests/iso.bats:ventoy anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-packages/linger/package.yml:herdr anfs-6g8un # code or its comments
 packages/ppm/tests/anfs-upgrade.bats:pim anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/ppm/tests/installed.bats:pi anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/psm/tests/scope.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
@@ -201,5 +170,4 @@ packages/stm/tests/stacks.bats:1password anfs-6g8un # tests: a harness or stack 
 packages/ui/home/.local/bin/anfs-ui:claude anfs-6g8un # code or its comments
 packages/wsm/tests/home.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/wsm/tests/lease.bats:herdr anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-releases/anfs/release.yml:herdr anfs-6g8un # code or its comments
 tests/ownership.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation

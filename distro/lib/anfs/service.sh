@@ -36,7 +36,7 @@
 # one-line command for the person; never a prompt, never a failure. ANFS_LINGER=false (anfs.env)
 # leaves it alone. What was tried is ~/.local/state/anfs/linger (anfs bus status says it). The
 # package anfs/linger (anfs-fdl9a) is what turns it on, so the plan and ppm list show it (nats,
-# anfsd and herdr depend on it): its install calls anfs_service_linger, its remove (and anfs
+# anfsd and a session host depend on it): its install calls anfs_service_linger, its remove (and anfs
 # implode) anfs_service_linger_off. Loading a unit still calls it, a no-op once linger is on.
 #
 # Functions only, the bash floor. Needs paths.sh.

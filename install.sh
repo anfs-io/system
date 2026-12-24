@@ -26,7 +26,7 @@
 #      local checkout of the tap instead (a test machine's, unpushed work)
 #   5. Runs `anfs setup` (anfs help setup): the source anfs/kernel at the formula's release,
 #      its base packages, your repo (--repo), the other sources, the door's layer (agents: stm
-#      install anfs/system, then herdr; fleet: ppm install anfs/fleet; core alone: none), then any
+#      install anfs/system, then its session host; fleet: ppm install anfs/fleet; core alone: none), then any
 #      packages named
 #   6. Writes nothing into your shell's config (~/.zshrc, ~/.bashrc, ~/.profile: they are yours).
 #      anfs setup prints the one optional line, eval "$(anfs shell init <shell>)"

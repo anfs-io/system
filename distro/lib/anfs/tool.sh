@@ -554,7 +554,7 @@ _tc_onboard() {
   fi
   # no tool's name (core's tools, the package's own commands) in a prompt or its help, no
   # <org>/<name> id in a prompt: a newcomer has never heard of them. A tool's name counts as written
-  # (case-sensitive: "Bitwarden", the product, is not the command bitwarden) or in backticks (any
+  # (case-sensitive: "Acme", the product, is not the command acme) or in backticks (any
   # case); a word that is a package's title (title: in its source's packages) is a product's name.
   local tools="anfs ppm pcm pmm psm wsm stm" titles="" f
   for f in "$pkg"/home/.local/bin/*; do [[ ! -f "$f" ]] || tools+=" ${f##*/}"; done
@@ -710,7 +710,7 @@ _tc_static() {
   # a tool that records who asked takes --by: the dynamic half checks the commands. Recording is
   # using claims (record.sh's by: functions, its claim word check, resource.sh's install record,
   # or a --by of its own), not sourcing record.sh: a tool may take only its run lock or atomic
-  # writes (cim's per-site lock)
+  # writes (a per-site lock)
   _TC_RECORDS=false
   local -a own=()
   for f in "${blind[@]}"; do

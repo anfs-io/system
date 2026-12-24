@@ -575,7 +575,7 @@ _stack_target() {
 # at the next install: left on the machine as it is, out of the record, so `stm remove` of the
 # stack never removes it and a stack that declares it now holds it. Said, one line each. Packages
 # and skills dropped from a manifest keep their claims (BACKLOG) while they are installed; one
-# installed no more (anfs/op, renamed anfs/1password: ppm upgrade's tidy cleared it, no source
+# installed no more (a package renamed: ppm upgrade's tidy cleared it, no source
 # has it; anfs-khyn run 8) leaves the record silently, nothing to let go of, so the stack reads
 # installed, not partial. Rows: stack_resources' lines; REC_LINES and old (stack_install's) are
 # changed in place. Reads STACK_HAVE (stack_have_load, done by then for the kinds the rows have).

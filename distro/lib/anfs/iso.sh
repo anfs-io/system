@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # anfs: install ISOs — one store, one downloader, one catalog
 #
-# pmm builds images from ISOs and boots machines from them, ventoy puts them on a stick. They
+# pmm builds images from ISOs and boots machines from them, a stick writer puts them on a USB stick. They
 # are the same files, so they are kept once ($ANFS_ISO_HOME), fetched one way, and named in one
 # catalog that the sources layer like everything else.
 #
@@ -46,7 +46,7 @@
 #
 #   A reference is <id> or <id>@<version>: a product's newest release, or the newest whose
 #   version starts with <version> (@13: 13.x). Its architecture is --arch, else $ANFS_ISO_ARCH
-#   (a tool's: ventoy sets it from VENTOY_ARCH), else this machine's. The newest release found
+#   (a tool's: one sets it from its own <TOOL>_ARCH), else this machine's. The newest release found
 #   per product and architecture is kept in $ANFS_ISO_RELEASES (iso catalog update writes it; a release
 #   that is not there is found when it is asked for), so naming a product reads no page.
 #
@@ -70,7 +70,7 @@
 # THE COMMANDS
 #   anfs_iso_cli                   declare the iso tool's commands (lib/anfs/cli.sh): bin/iso,
 #                                  the one command for the catalog and the store. Other tools
-#                                  (pmm, ventoy) call the functions above, not the commands.
+#                                  (pmm, a stick writer) call the functions above, not the commands.
 #   A verb is the store's; the catalog's are the catalog group. An argument is an id, a file
 #   name, or a glob over either. The lists take the list flags (cli_cmd --table, lib/anfs/cli.sh):
 #   patterns over ISO, --status=, --file=, --sort=, --columns=.
@@ -369,7 +369,7 @@ _anfs_iso_arch_pairs() {
 }
 
 # The architecture of <id> to use, as "ours theirs": <asked> (--arch), else $ANFS_ISO_ARCH (what
-# the tool is for: ventoy's VENTOY_ARCH), else this machine's. An entry that comes in one only is
+# the tool is for: its own <TOOL>_ARCH), else this machine's. An entry that comes in one only is
 # that one unless --arch asked for another.
 _anfs_iso_pick_arch() {
   local id="$1" asked="${2:-}" want pair first="" n=0
@@ -891,7 +891,7 @@ whose entry counts. None: yours, ~/.config/anfs." --arg "[source]" --grant read 
 A source's isos/ directory, or the one with the catalog that defines an
 id. None: yours, ~/.config/anfs (where iso catalog add writes)." --arg "[source]"
   # The tool's names for the commands: defined here, not when iso.sh is sourced, so pmm's and
-  # ventoy's own cmd_list and the like are never touched
+  # another tool's own cmd_list and the like are never touched
   cmd_list() { _anfs_iso_list_store; }
   cmd_catalog_list() { _anfs_iso_list_catalog; }
   cmd_src_cd() { echo "iso src cd needs the iso shell function (source ~/.config/sh/10-lib/anfs.sh)" >&2; exit 1; }

@@ -47,8 +47,8 @@
 # reader never sees half of it. Nothing writes the shipped file: it is the package's.
 #
 # After `set` or `unset` has written the file, a tool that defines anfs_config_changed is called
-# with the names given (the tool's own reaction: anfs/claude's settings rewrites
-# ~/.claude/settings.json for CLAUDE_ANFS_STATUSLINE); its status is the command's.
+# with the names given (the tool's own reaction: a harness package's settings rewriting the
+# harness's own settings file for one of its variables); its status is the command's.
 #
 # The cascade is lib/anfs/layers.sh's (anfs-of5oc), each tool's at .<tool>, every tool listed
 # merged in one call (one yq): each file is two layers, its commented lines

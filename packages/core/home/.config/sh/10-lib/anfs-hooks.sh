@@ -11,7 +11,7 @@
 #   anfs_hook_add    --list [hook]            "<hook> <function>" per handler added
 #
 # Hook names are <tool>.<name>: lowercase letters, digits and single dashes, one dot
-# (ssh.connecting, fnox.loaded). A hook ending in "ing" runs before its action: a handler that
+# (ssh.connecting, secrets.loaded). A hook ending in "ing" runs before its action: a handler that
 # returns non-zero stops the remaining handlers and anfs_hook_run returns that status, and the
 # tool decides whether that aborts the action. Any other hook (…ed, …loaded) runs every handler,
 # ignores their failures and returns 0.

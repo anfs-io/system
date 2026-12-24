@@ -216,7 +216,7 @@ ANFS_TOOLS="ppm stm"
 # shellcheck source=/dev/null
 source "${BASH_SOURCE[0]%/*}/kinds.sh"
 
-# The prefix of a tool's variables, into REPLY: pcm is PCM, rpi-imager RPI_IMAGER
+# The prefix of a tool's variables, into REPLY: pcm is PCM, acme-tool ACME_TOOL
 _anfs_tool_upper() { REPLY="${1^^}"; REPLY="${REPLY//-/_}"; }
 
 # Set <TOOL>_CONFIG_HOME, _DATA_HOME, _STATE_HOME and _CACHE_HOME, keeping values already set,

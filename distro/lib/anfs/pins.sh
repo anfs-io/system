@@ -1,15 +1,14 @@
 #!/usr/bin/env bash
 # anfs: pinned release binaries. A package that runs a program from someone's GitHub releases
-# (anfs/nats: nats-server and the nats CLI; anfs/anfsd: anfsd) pins it in its own pins.yml, as
-# stack's ovm pins its plugins:
+# (anfs/nats: nats-server and the nats CLI; anfs/anfsd: anfsd) pins it in its own pins.yml:
 #
 #   <name>:
 #     repo: nats-io/nats-server
 #     version: v2.15.1
 #     asset: nats-server-{version}-{os}-{arch}.tar.gz     # {version}, {version#v}, {os}, {arch}
 #     bin: nats-server-{version}-{os}-{arch}/nats-server  # the program inside the archive
-#     dir: ventoy-{version#v}      # or, instead of bin: a directory inside it, kept whole
-#                                  # (anfs/ventoy: Ventoy2Disk.sh and everything beside it)
+#     dir: acme-{version#v}        # or, instead of bin: a directory inside it, kept whole
+#                                  # (a program that runs beside the files it ships with)
 #     sha256:
 #       darwin-arm64: <64 hex>                             # one per platform, from the release
 #     platforms: [linux-amd64, linux-arm64]  # optional: the ones it is built for (tests/pins-check)

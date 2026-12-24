@@ -182,7 +182,7 @@ _ob_own_yml() {
 #                                       installed (ppm install --by manual) before the step
 #                                       runs, so its steps join the walk. Its choices are
 #                                       typically what the sources offer for something:
-#                                       {run: [ppm, list, --all, --meta, vsm.backend,
+#                                       {run: [ppm, list, --all, --meta, acme.backend,
 #                                       "--columns=package,value"]}, installed or not
 #
 # A command (run:) is an argument list, never a shell; its first word is the toolkit's tool when
@@ -284,7 +284,7 @@ _ob_q_default() {
   kind=$(yq -N -r "$path | kind" "${OQ_FILE[$i]}" 2>/dev/null)
   case "$kind" in
     map)
-      # {answer: <question>}: what was answered to that one (bitwarden's email: the email given),
+      # {answer: <question>}: what was answered to that one (a password manager's email: the email given),
       # else the run: command's
       name=$(yq -N -r "$path.answer // \"\"" "${OQ_FILE[$i]}" 2>/dev/null)
       if [[ -n "$name" && -n "${CLI_OPT[$name]:-}" ]]; then
@@ -1032,9 +1032,9 @@ _ob_install_picks() {
 #   answers:
 #     repo: local
 #     name: Ada Lovelace
-#     install: [anfs/vsm]          a multi's answer is a list
+#     install: [anfs/acme]         a multi's answer is a list
 #   done: [identity]                the steps already done here, so not asked (a comment's worth)
-#   left_out: [bitwarden-client-secret]   secrets answered, never written: asked when applying
+#   left_out: [acme-client-secret]   secrets answered, never written: asked when applying
 
 # Where --collect writes, and what it reads with no -o: CONFIG, the person's declaration
 ONBOARD_ANSWERS_FILE="$ANFS_CONFIG_HOME/answers.yml"

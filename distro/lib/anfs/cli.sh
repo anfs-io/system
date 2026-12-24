@@ -26,7 +26,7 @@
 #                                      (`anfs bug --title x` is `anfs bug new --title x`)
 #   cli_section "<title>" [--steps]    the commands declared after it, beside the next one (the
 #                                      top level's, or one group's), are listed under <title> in
-#                                      help, after the others (anfs: Tools; cim device: Add).
+#                                      help, after the others (anfs: Tools; a tool's device group: Add).
 #                                      --steps numbers them, in the order they are declared: the
 #                                      order they are used in
 #
@@ -186,7 +186,7 @@
 #   skip slow work (a network call) then.
 #
 #   zsh: `<tool> completion zsh` marks the script of a tool with a --table command, and
-#   anfs.zsh aliases each such tool to `noglob <tool>`, so `cim device ls node*` reaches the tool
+#   anfs.zsh aliases each such tool to `noglob <tool>`, so `dvm ls node*` reaches the tool
 #   unexpanded. bash has no noglob: quote a pattern there ('node*').
 #
 # HELP (units/cli/06-ux-review, H)
@@ -418,7 +418,7 @@ cli_group() {
 
 # A section is bound to the scope of the first command declared after it (its parent: "" or a
 # group), and holds that scope's commands from there to the next cli_section in it. Other
-# scopes' commands declared meanwhile are not in it (cim: host, after device's sections).
+# scopes' commands declared meanwhile are not in it (a host group declared after device's sections).
 cli_section() {
   local title="${1:?cli_section needs a title}"
   case "${2:-}" in

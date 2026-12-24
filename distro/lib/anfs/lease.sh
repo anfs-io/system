@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # anfs: leases — a role held in a space by one process at a time (agents/06a). The mechanism only:
 # who holds a role, until when, and where its holder resumes reading the space's events. Nothing
-# here knows a harness: Claude Code is one kind of holder (anfs/claude's hook), a shell, herdr or
-# Firstmate others. `wsm lease` and `wsm wait` are the commands.
+# here knows a harness: a holder's kind is a word its adapter gives (a harness's hook, a session
+# host, a shell). `wsm lease` and `wsm wait` are the commands.
 #
 # THE FILES, by space id (a lease survives wsm move), directories 0700, files 0600:
 #
@@ -20,7 +20,7 @@
 # The lease, one line of JSON, v 1:
 #
 #   {"v":1,"space":"<id>","spacepath":"anfs-dev","role":"coordinator","claim":"<UUIDv7>",
-#    "holder":{"actor":"claude:5a52e1c0","kind":"claude","session":"<opaque>","pid":21363,
+#    "holder":{"actor":"acme:5a52e1c0","kind":"acme","session":"<opaque>","pid":21363,
 #              "pstart":"Wed Oct 21 15:26:45 2026"},
 #    "state":"listening","claimed":"<UTC>","renewed":"<UTC>","ttl":90,"work_ttl":7200,
 #    "listener":{"pid":48211,"pstart":"..."}}

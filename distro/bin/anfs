@@ -1211,7 +1211,7 @@ _tilde() { anfs_display "$1"; }
 # request's, without the --json. Every run has stdin /dev/null, ANFS_RPC=1 (no terminal: confirm
 # and sudo exit 77) and ANFS_RPC_TIMEOUT seconds (60; a streaming call has none).
 #
-# A tool outside the toolkit (an extensions' tool, as ovm) is reachable when the package that ships it says
+# A tool outside the toolkit (an extensions' tool) is reachable when the package that ships it says
 # so: meta: {rpc: true}. Its tools are the links its ppm tracker records, .local/bin/<tool> (one
 # package alone can own a link: anfs/tsm's tsm); never anfs or a toolkit tool. Which of its
 # commands, and under which grant, is its declarations', as for every tool. The declarations are

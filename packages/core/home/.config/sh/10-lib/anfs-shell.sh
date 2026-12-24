@@ -126,8 +126,8 @@ load_conf() {
         file="${1}.${ext}"
       fi
     fi
-    # Into $dir without the cd hooks (zsh's chpwd_functions, bash's cd wrapper): mise's and fnox's
-    # hook-env cost ~45ms in zsh, ~30ms in bash, most of the call, to set up a subshell that only
+    # Into $dir without the cd hooks (zsh's chpwd_functions, bash's cd wrapper): mise's and other
+    # tools' hook-env cost ~45ms in zsh, ~30ms in bash, most of the call, to set up a subshell that only
     # runs the editor. The editor inherits this shell's environment as it is.
     # ${file:+...}: no empty argument when there is no file
     (

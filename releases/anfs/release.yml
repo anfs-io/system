@@ -18,7 +18,7 @@ version: 0.52.0-dev.1
 # Last, core's tag tarball goes into the tap's formulas (formula:, vrm help formula), all from
 # the one tag (anfs-k61py; the names, anfs-mku3m): anfs-core (distro's bin and lib: the libraries,
 # anfs, ppm, stm; core alone), and the two doors on it: anfs-agents (distro/share's agents layer
-# setup file, which `anfs setup` installs: the toolkit, herdr, anfs/agents) and anfs-fleet (the
+# setup file, which `anfs setup` installs: the toolkit, the session host, anfs/agents) and anfs-fleet (the
 # fleet layer's: the fleet tool). What `brew install anfs-io/tap/anfs-agents` (or anfs-fleet, or
 # anfs-core) installs is the release's, pushed to the tap's main.
 parts:

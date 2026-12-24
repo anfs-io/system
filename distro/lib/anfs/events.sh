@@ -109,7 +109,7 @@ anfs_event_at_or_above() {
 
 # --- space ids ------------------------------------------------------------------------------
 
-# A new space id into REPLY: 10 characters of a-z2-7 (ovm's vault ids' alphabet), from SRANDOM
+# A new space id into REPLY: 10 characters of a-z2-7 (base32's lowercase alphabet), from SRANDOM
 anfs_space_id_new() {
   local a=abcdefghijklmnopqrstuvwxyz234567 i
   REPLY=""

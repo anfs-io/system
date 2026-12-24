@@ -65,7 +65,7 @@
 # library was sourced:
 #
 #   each anfs_item line      its step's time: since the item before it, or since the start
-#                            ("  claude        hooks      ...  412 ms"; on the same line when
+#                            ("  acme          hooks      ...  412 ms"; on the same line when
 #                            stdout and stderr are both a terminal, else "<tool>: time: <thing>
 #                            <verb> 412 ms" on a line of its own)
 #   the end of the run       "<tool>: time: <command> 14012 ms", the whole command (EXIT trap)

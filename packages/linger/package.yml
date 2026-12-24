@@ -6,7 +6,7 @@ description: "systemd's linger for you (Linux), so your user services run withou
 # (lib/anfs/service.sh, anfs-bfq9): never in the plan, never undone. Now it is this package's
 # install, so it is in the plan (-n) and in ppm list, and its remove turns it off again when anfs
 # turned it on ($ANFS_STATE_HOME/linger says enabled); on before anfs, it stays on. nats, anfsd and
-# anfs/herdr depend on it. Every platform, so they need no per-platform depends: on macOS
+# a session host's package depend on it. Every platform, so they need no per-platform depends: on macOS
 # (launchd's user agents need no linger) its hooks do nothing. ANFS_LINGER=false (anfs.env) leaves
 # linger alone.
 meta:
