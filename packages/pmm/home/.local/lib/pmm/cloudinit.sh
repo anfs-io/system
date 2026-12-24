@@ -16,6 +16,9 @@
 #   network-config  DHCP on every ethernet interface, however many networks the machine is on
 # Builds and `image test` boot with a seed too (no user_data: only pmm's login).
 #
+# A tart (macOS) machine has no cloud-init: pmm applies a subset of the document itself, over ssh
+# at the machine's first up, as root through the stock image's account (below, "the macOS half").
+#
 # user_data: on a machine is a #cloud-config document: inline (a string whose first line is
 # #cloud-config, or a YAML map), a path to one from the resource's directory, or, for a source's
 # machine.yml with no user_data:, a user-data.yaml beside it. cloud-init runs it at first boot
@@ -158,7 +161,10 @@ user_data_problems() {
     echo "error user_data: a blank machine has no first boot pmm configures (it has no image)"
   elif image_def_dir "$image" >/dev/null 2>&1 && ! image_cloud_init "$image"; then
     if [[ "$(_image_backend "$image")" == tart ]]; then
-      echo "error user_data: is not applied on a tart (macOS) machine yet: macOS has no cloud-init (units/machines/09, the macOS half)"
+      local k
+      for k in $(mach_user_data "$id" | tart_user_data_skipped); do
+        echo "warning user_data: $k: is not applied on a tart (macOS) machine (pmm applies ${PMM_TART_KEYS// /, }: pmm help user-data)"
+      done
     else
       echo "error user_data: $image installs from an ISO and has no seeded first boot: use an image built from a distro's cloud image (cloud_image:, as debian-13 and fedora-44)"
     fi
@@ -338,4 +344,207 @@ seed_wait() {
     *) warn "cloud-init failed on $name (exit $rc): pmm exec $name -- cloud-init status --long; pmm exec $name -- sudo cat /var/log/cloud-init-output.log" ;;
   esac
   return 0
+}
+
+# --- the macOS half: a subset over ssh ----------------------------------------------------------
+#
+# macOS has no cloud-init, so on a tart machine pmm applies these keys of the document itself, at
+# the machine's first up (create, or `pmm reset` onto the build; not a snapshot's reset, whose VM
+# remembers it), over ssh as root through the stock image's account (user.bootstrap), in this
+# order: users, write_files, packages, runcmd. Every other key is skipped, and said.
+#   users             each a name, or a map: name, gecos, shell (/bin/zsh), groups (admin makes
+#                     an admin; others are joined when the guest has them), sudo (a sudoers line,
+#                     /etc/sudoers.d/pmm-<name>), plain_text_passwd (else a random one: locked, as
+#                     cloud-init's lock_passwd), ssh_authorized_keys. Each is let in by ssh
+#                     (com.apple.access_ssh). One there already is left as it is, its keys added.
+#   ssh_authorized_keys  go to pmm's login: the first of users:, which pmm shell logs in as from
+#                     then on, with the image's key (as on qemu; its password and admin are the
+#                     document's own: macOS's sudo then asks for it). No users: the image's user
+#   write_files       path, content, encoding (b64), permissions (0644), owner (root:wheel; a
+#                     group root is macOS's wheel), append
+#   packages          with the guest's Homebrew, as its owner; none there: skipped, and said
+#   runcmd            each a line (sh -c) or an argv, as root; a failure is said, the rest run
+# The run's output is the machine's log user-data.log (pmm logs is tart's own); state.yml's
+# user_data: pending until it has run, then applied.
+PMM_TART_KEYS="users ssh_authorized_keys write_files packages runcmd"
+
+# The keys of a document (stdin) a tart machine skips, space-separated
+tart_user_data_skipped() {
+  local k out=""
+  while IFS= read -r k; do
+    [[ -n "$k" && " $PMM_TART_KEYS " != *" $k "* ]] && out+="${out:+ }$k"
+  done < <(yq -r '(. // {}) | select(tag == "!!map") | keys | .[]' 2>/dev/null)
+  echo "$out"
+}
+
+# The users: entries of a document (stdin), "default" left out, each one line of JSON
+_ud_users() { yq -o json -I0 '(.users // [])[] | select(. != "default")' 2>/dev/null; }
+
+# The name of a users: entry (one line of JSON)
+_ud_name() { yq -p json -r 'select(tag == "!!str") // .name // ""' <<< "$1"; }
+
+# pmm's login on a tart machine from a document (stdin): the first of its users:, or nothing
+tart_user_data_login() {
+  local e
+  e=$(_ud_users | head -n 1)
+  [[ -z "$e" ]] || _ud_name "$e"
+}
+
+# What the script below is made of: functions the guest's sh runs (macOS's /bin/sh, bash 3.2)
+TART_UD_LIB='set -u
+rc=0
+: "${UD_BREWS:=/opt/homebrew/bin/brew /usr/local/bin/brew}"
+b64d() { base64 -d; }
+ud_user() {  # <name> <gecos> <shell> <admin: true|false> <password, base64 or empty>
+  if id "$1" >/dev/null 2>&1; then echo "user $1: there already"
+  else
+    if [ -n "$5" ]; then pw=$(printf %s "$5" | b64d); else pw=$(head -c 24 /dev/urandom | base64); fi
+    a=""; [ "$4" != true ] || a=-admin
+    sysadminctl -addUser "$1" -fullName "$2" -shell "$3" -password "$pw" $a 2>&1 |
+      grep -vE "^20[0-9][0-9]-|IOServiceMatching" | sed "s/^/  /"
+    id "$1" >/dev/null 2>&1 || { echo "user $1: could not be made"; rc=1; return 0; }
+    [ -d "/Users/$1" ] || createhomedir -c -u "$1" >/dev/null
+    echo "user $1: made$([ "$4" != true ] || echo ", an admin")"
+  fi
+  ! dseditgroup -o read com.apple.access_ssh >/dev/null 2>&1 || dseditgroup -o edit -a "$1" -t user com.apple.access_ssh
+}
+ud_group() {  # <user> <group>
+  if dseditgroup -o read "$2" >/dev/null 2>&1; then dseditgroup -o edit -a "$1" -t user "$2" && echo "user $1: in $2"
+  else echo "user $1: no group $2 in the guest; skipped"
+  fi
+}
+ud_sudo() {  # <user> <sudoers rule, base64>
+  f="/etc/sudoers.d/pmm-$1"
+  printf "%s %s\n" "$1" "$(printf %s "$2" | b64d)" > "$f" && chmod 440 "$f"
+  visudo -cf "$f" >/dev/null || { echo "user $1: sudo: the rule does not parse; not kept"; rm -f "$f"; rc=1; }
+}
+ud_keys() {  # <user>, the keys on stdin
+  h=$(dscl . -read "/Users/$1" NFSHomeDirectory 2>/dev/null | awk "{ print \$2 }")
+  [ -n "$h" ] || { echo "user $1: no home; its keys are not set"; rc=1; return 0; }
+  mkdir -p "$h/.ssh" && cat >> "$h/.ssh/authorized_keys" &&
+    chown -R "$1:staff" "$h/.ssh" && chmod 700 "$h/.ssh" && chmod 600 "$h/.ssh/authorized_keys" || rc=1
+}
+ud_file() {  # <path> <mode> <owner> <append: true|false> <content, base64>
+  mkdir -p "$(dirname "$1")" || { rc=1; return 0; }
+  if [ "$4" = true ]; then printf %s "$5" | b64d >> "$1"; else printf %s "$5" | b64d > "$1"; fi &&
+    chmod "$2" "$1" && chown "$3" "$1" && echo "write_files: $1" || { echo "write_files: $1 failed"; rc=1; }
+}
+ud_packages() {  # <name>...
+  b=$(command -v brew || true)
+  for x in $UD_BREWS; do [ -n "$b" ] || [ ! -x "$x" ] || b=$x; done
+  [ -n "$b" ] || { echo "packages: no Homebrew in the guest; skipped: $*"; return 0; }
+  sudo -H -u "$(stat -f %Su "$b")" "$b" install "$@" || { echo "packages: brew install $* failed"; rc=1; }
+}
+ud_run() {  # <what> <argv...>
+  w=$1; shift
+  "$@" || { echo "runcmd: $w: exit $?"; rc=1; }
+}
+'
+
+# A users: entry's groups (a list, or a string of commas), one per line
+_UD_GROUPS='(.groups // []) | [(select(tag == "!!str") | split(",") | .[] | trim), (select(tag == "!!seq") | .[])] | .[]'
+
+# The script that applies a document (stdin) on a tart machine, as root. <login> is pmm's user;
+# <keys> (one per line) are added to its authorized keys with the document's top-level ones.
+# Usage: tart_user_data_script <login> <keys> < document
+tart_user_data_script() {
+  local login="$1" keys="$2" doc e name gecos shell admin pw rule g k i n
+  doc=$(cat)
+  printf '%s\n' "$TART_UD_LIB"
+  while IFS= read -r e; do
+    [[ -n "$e" ]] || continue
+    name=$(_ud_name "$e")
+    [[ -n "$name" ]] || continue
+    gecos=$(yq -p json -r 'select(tag == "!!map") | .gecos // ""' <<< "$e")
+    shell=$(yq -p json -r 'select(tag == "!!map") | .shell // ""' <<< "$e")
+    admin=$(yq -p json -r "select(tag == \"!!map\") | [$_UD_GROUPS] | any_c(. == \"admin\")" <<< "$e")
+    pw=$(yq -p json -r 'select(tag == "!!map") | .plain_text_passwd // ""' <<< "$e")
+    printf 'ud_user %s %s %s %s %s\n' "$(shq "$name")" "$(shq "${gecos:-$name}")" "$(shq "${shell:-/bin/zsh}")" \
+      "$([[ "$admin" == true ]] && echo true || echo false)" "$(shq "$([[ -z "$pw" ]] || printf '%s' "$pw" | base64 | tr -d '\n')")"
+    while IFS= read -r g; do
+      [[ -z "$g" || "$g" == admin ]] || printf 'ud_group %s %s\n' "$(shq "$name")" "$(shq "$g")"
+    done < <(yq -p json -r "select(tag == \"!!map\") | $_UD_GROUPS" <<< "$e")
+    rule=$(yq -p json -r 'select(tag == "!!map") | .sudo // "" | select(tag == "!!str")' <<< "$e")
+    [[ -z "$rule" || "$rule" == false ]] || printf 'ud_sudo %s %s\n' "$(shq "$name")" "$(shq "$(printf '%s' "$rule" | base64 | tr -d '\n')")"
+    k=$(yq -p json -r 'select(tag == "!!map") | (.ssh_authorized_keys // [])[]' <<< "$e")
+    if [[ "$name" == "$login" ]]; then
+      k+=$'\n'"$(yq -r '(.ssh_authorized_keys // [])[]' <<< "$doc" 2>/dev/null)"$'\n'"$keys"
+    fi
+    k=$(grep -v '^[[:space:]]*$' <<< "$k" || true)
+    [[ -z "$k" ]] || printf 'printf "%%s\\n" %s | ud_keys %s\n' "$(while IFS= read -r i; do printf '%s ' "$(shq "$i")"; done <<< "$k")" "$(shq "$name")"
+  done < <(_ud_users <<< "$doc")
+  # no users: the document's top-level keys are the image's user's, who is pmm's login
+  if [[ -z "$(_ud_users <<< "$doc")" ]]; then
+    k=$(yq -r '(.ssh_authorized_keys // [])[]' <<< "$doc" 2>/dev/null || true)
+    [[ -z "$k" ]] || printf 'printf "%%s\\n" %s | ud_keys %s\n' "$(while IFS= read -r i; do printf '%s ' "$(shq "$i")"; done <<< "$k")" "$(shq "$login")"
+  fi
+  n=$(yq -r '(.write_files // []) | length' <<< "$doc" 2>/dev/null || echo 0)
+  for ((i = 0; i < n; i++)); do
+    e=$(I="$i" yq -o json -I0 '.write_files[env(I)]' <<< "$doc")
+    local path perms owner app enc content
+    path=$(yq -p json -r '.path // ""' <<< "$e")
+    [[ -n "$path" ]] || continue
+    perms=$(yq -p json -r '.permissions // "0644"' <<< "$e")
+    owner=$(yq -p json -r '.owner // "root:wheel"' <<< "$e")
+    [[ "$owner" != *:root ]] || owner="${owner%:root}:wheel"
+    app=$(yq -p json -r '.append // false' <<< "$e")
+    enc=$(yq -p json -r '.encoding // ""' <<< "$e")
+    case "$enc" in
+      ""|text/plain) content=$(yq -p json -r '.content // "" | @base64' <<< "$e") ;;
+      b64|base64) content=$(yq -p json -r '.content // ""' <<< "$e" | tr -d '\n') ;;
+      *) printf 'echo %s\n' "$(shq "write_files: $path: encoding $enc is not applied on macOS; skipped")"; continue ;;
+    esac
+    printf 'ud_file %s %s %s %s %s\n' "$(shq "$path")" "$(shq "$perms")" "$(shq "$owner")" \
+      "$([[ "$app" == true ]] && echo true || echo false)" "$(shq "$content")"
+  done
+  k=$(yq -r '(.packages // [])[] | [(select(tag == "!!str")), (select(tag == "!!seq") | .[0])] | .[]' <<< "$doc" 2>/dev/null || true)
+  [[ -z "$k" ]] || printf 'ud_packages %s\n' "$(while IFS= read -r i; do printf '%s ' "$(shq "$i")"; done <<< "$k")"
+  n=$(yq -r '(.runcmd // []) | length' <<< "$doc" 2>/dev/null || echo 0)
+  for ((i = 0; i < n; i++)); do
+    e=$(I="$i" yq -o json -I0 '.runcmd[env(I)]' <<< "$doc")
+    if [[ "$(yq -p json -r 'tag' <<< "$e")" == '!!seq' ]]; then
+      printf 'ud_run %s %s\n' "$((i + 1))" "$(yq -p json -r '.[]' <<< "$e" | while IFS= read -r k; do printf '%s ' "$(shq "$k")"; done)"
+    else
+      printf 'ud_run %s sh -c %s\n' "$((i + 1))" "$(shq "$(yq -p json -r '.' <<< "$e")")"
+    fi
+  done
+  printf 'exit $rc\n'
+}
+
+# A tart machine's first boot, once: its user_data applied (above) when state.yml says it is
+# pending. Sets TART_LOGIN to pmm's login from then on (the first of users:), else leaves it.
+# Never fails: the machine is up either way, as a qemu machine's cloud-init (seed_wait).
+# Usage: tart_first_boot <name> <id> <key> <ip>
+tart_first_boot() {
+  local name="$1" id="$2" key="$3" ip="$4" doc login skipped log rc=0
+  [[ "$(state_get "$name" .user_data)" == pending ]] || return 0
+  doc=$(mach_user_data "$id" 2>/dev/null) || { warn "$name's user_data is not there (pmm validate machine $name); not applied"; return 0; }
+  login=$(tart_user_data_login <<< "$doc")
+  skipped=$(tart_user_data_skipped <<< "$doc")
+  log="$(mach_log_dir "$name")/user-data.log"
+  mkdir -p "$(dirname "$log")"
+  BOOT_USER=$(state_get "$name" .boot.user) BOOT_PW=$(state_get "$name" .boot.password)
+  [[ -n "$BOOT_USER" ]] || { warn "$name has no stock account recorded: its user_data is not applied"; return 0; }
+  echo "Applying $name's user_data (macOS: ${PMM_TART_KEYS// /, })${skipped:+; skipped: $skipped}"
+  if printf '#!/bin/sh\necho %s\n' "$(shq "$BOOT_PW")" |
+       _tart_ssh "$key" "$ip" "$BOOT_USER" "umask 077; cat > $TART_ASKPASS && chmod 700 $TART_ASKPASS" 2>>"$log"; then
+    tart_user_data_script "${login:-$(state_get "$name" .user)}" "$(cat "$key.pub" 2>/dev/null)" <<< "$doc" |
+      _tart_ssh "$key" "$ip" "$BOOT_USER" "SUDO_ASKPASS=$TART_ASKPASS sudo -A sh -s; r=\$?; rm -f $TART_ASKPASS; exit \$r" >> "$log" 2>&1 || rc=$?
+  else
+    rc=1
+  fi
+  yq -i '.user_data = "applied"' "$(state_file "$name")"
+  if [[ -n "$login" ]]; then
+    L="$login" yq -i '.user = strenv(L)' "$(state_file "$name")"
+    TART_LOGIN="$login"
+  fi
+  [[ $rc -eq 0 ]] || warn "$name's user_data did not all apply (exit $rc): $(tilde "$log")"
+  return 0
+}
+
+# At create: a tart machine with user_data has it pending, for its first up
+# Usage: tart_seed_make <name> <id>
+tart_seed_make() {
+  [[ -n "$(mach_user_data_kind "$2")" ]] || return 0
+  yq -i '.user_data = "pending"' "$(state_file "$1")"
 }

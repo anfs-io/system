@@ -340,6 +340,10 @@ machines:
   it again; a reset to a snapshot does not; `pmm provision` never does (it reruns `provision:`).
 - pmm adds its own login: the machine's `user:` (else the image's) is cloud-init's default user
   with passwordless sudo and the image's key; don't set `system_info.default_user`.
+- A tart (macOS) machine has no cloud-init: pmm applies `users`, `ssh_authorized_keys`,
+  `write_files`, `packages` (the guest's Homebrew) and `runcmd` itself over ssh at its first up,
+  and says which other keys it skipped; its login is the first of `users:` (with the image's key;
+  its password and admin are the document's).
 - What belongs in an image (built once, every machine) is a provision step; what is one
   machine's (a test user, a marker, a mount) is its `user_data`. Plain images, specifics in the
   machine's file.

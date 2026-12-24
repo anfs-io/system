@@ -1015,10 +1015,21 @@ images/<name>/                 an image (a kind of its own, beside machines/): i
   - `validate` checks it (`user_data_problems`): the file, the `#cloud-config` header, YAML, the
     shapes of `users`, `packages`, `write_files`, `runcmd`, `bootcmd`, `mounts`,
     `ssh_authorized_keys`; a top-level key not in `PMM_CLOUD_KEYS` is a warning and passed on.
-    user_data on an image installed from an ISO, on a tart machine (macOS: the half of 09 still to
-    build) or on a blank machine is an error.
-- **Not yet:** networks on macOS; installing a blank machine unattended; user_data
-  on tart (macOS) machines.
+    user_data on an image installed from an ISO or on a blank machine is an error.
+  - **The macOS half** (tart, anfs-qcky; the person's decision: a subset over ssh): no cloud-init,
+    so `tart_first_boot` (cloudinit.sh) applies `PMM_TART_KEYS` (users, ssh_authorized_keys,
+    write_files, packages, runcmd) at the first up, before the volumes are linked (a path it makes,
+    a synthetic `/src`, is where they link): `tart_user_data_script` writes a POSIX sh script
+    (functions `ud_*` in `TART_UD_LIB`, values base64 or `shq`-quoted) that runs as root through
+    the stock account's sudo and askpass, its output in the machine's `user-data.log`. Users by
+    `sysadminctl -addUser` (`groups: admin` an admin, `plain_text_passwd` else a random one),
+    joined to `com.apple.access_ssh`. pmm's login is the first of users: (state.yml `user:` from
+    then on), given the image's key and the top-level keys; unlike qemu its password and admin are
+    the document's (macOS's sudo asks). state.yml `user_data: pending` at create (a reset onto
+    the build too), `applied` after; a snapshot's reset keeps the record. Other keys are skipped,
+    and `validate` warns about each. Tests: user-data.bats (the script under sh with macOS's
+    account tools stubbed; the first-up flow on the tart stub). No real tart VM has run it yet.
+- **Not yet:** networks on macOS; installing a blank machine unattended.
 
 ### Projects: a pmm.yml (lib/pmm/project.sh)
 

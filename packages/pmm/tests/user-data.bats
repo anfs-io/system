@@ -145,25 +145,141 @@ $UD
   [[ "$output" == *"user_data: is a #cloud-config document: a string"* ]]
 }
 
-@test "validate: user_data on an image installed from an ISO, on a tart machine is refused" {
+@test "validate: user_data on an image installed from an ISO is refused; on a tart machine the keys pmm does not apply there are warned about" {
   project "machines:
   iso:
     image: deb
     user_data: {packages: [git]}
   mac:
     image: mac
-    user_data: {packages: [git]}"
+    user_data: {packages: [git], users: [owner], mounts: [[a, b]], bootcmd: [x]}"
   in_dir "$P"
   run pmm_validate machine iso
   echo "$output"
   [ "$status" -ne 0 ]
   [[ "$output" == *"user_data: deb installs from an ISO and has no seeded first boot"* ]]
   run pmm_validate machine mac
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"user_data: is not applied on a tart (macOS) machine yet"* ]]
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"warn"*"user_data: bootcmd: is not applied on a tart (macOS) machine (pmm applies users, ssh_authorized_keys, write_files, packages, runcmd"* ]]
+  [[ "$output" == *"user_data: mounts: is not applied on a tart"* ]]
+  [[ "$output" != *"packages: is not applied"* && "$output" != *"users: is not applied"* ]]
   run cli_run up iso
   [ "$status" -ne 0 ]
   not grep -q qemu-system "$PMM_CALLS"
+}
+
+# The macOS half (anfs-qcky): the script a tart machine's first up runs as root, run here with
+# macOS's account tools stubbed: users made (an admin, its password), joined to ssh, keys for pmm's
+# login, files, Homebrew missing, runcmd in order
+@test "tart: the user_data script: users, pmm's login's keys, write_files, packages with the guest's Homebrew or none, runcmd; it runs under sh" {
+  local G="$T/guest" stubs="$T/macos"
+  mkdir -p "$G" "$stubs"
+  for c in sysadminctl dseditgroup createhomedir visudo chown; do
+    printf '#!/bin/sh\necho "%s $*" >> "%s/calls"\n' "$c" "$G" > "$stubs/$c"
+  done
+  # id: a user is there once sysadminctl made it; dscl: its home under the test's directory
+  printf '#!/bin/sh\ngrep -q "sysadminctl -addUser $1 " "%s/calls" 2>/dev/null\n' "$G" > "$stubs/id"
+  printf '#!/bin/sh\nmkdir -p "%s/Users/${3##*/}"; echo "NFSHomeDirectory: %s/Users/${3##*/}"\n' "$G" "$G" > "$stubs/dscl"
+  chmod +x "$stubs"/*
+  doc="#cloud-config
+users:
+  - default
+  - name: owner
+    groups: [admin, staff]
+    plain_text_passwd: owner
+    ssh_authorized_keys: [ssh-ed25519 AAAAown owner]
+  - other
+ssh_authorized_keys: [ssh-ed25519 AAAAtop top]
+write_files:
+  - {path: $G/etc/gitconfig, content: \"[safe]\\n\", owner: 'root:root', permissions: '0600'}
+  - {path: $G/etc/b64, encoding: b64, content: aGkK}
+  - {path: $G/etc/z, encoding: gz, content: x}
+packages: [jq, [git, 2.0]]
+runcmd:
+  - echo one > $G/run1
+  - [sh, -c, 'echo \"it''s two\" > $G/run2']
+bootcmd: [x]"
+  script=$(tart_user_data_script owner "ssh-ed25519 AAAApmm pmm-image-mac" <<< "$doc")
+  echo "$script" | tail -n 12
+  sh -n <<< "$script"
+  # never the host's Homebrew, sudo or account tools: the stubs, then the system's plain tools
+  printf '#!/bin/sh\necho "brew $*" >> "%s/calls"\n' "$G" > "$stubs/brew"
+  printf '#!/bin/sh\necho "sudo $*" >> "%s/calls"\n' "$G" > "$stubs/sudo"
+  printf '#!/bin/sh\necho brewer\n' > "$stubs/stat"
+  chmod +x "$stubs"/*
+  for c in sudo brew stat sysadminctl dseditgroup dscl visudo chown id createhomedir; do
+    [ "$(PATH="$stubs:/usr/bin:/bin" command -v "$c")" = "$stubs/$c" ]
+  done
+  run env PATH="$stubs:/usr/bin:/bin" UD_BREWS=/nonexistent sh <<< "$script"
+  echo "$output"
+  [ "$status" -eq 0 ]
+  grep -q "sysadminctl -addUser owner -fullName owner -shell /bin/zsh -password owner -admin" "$G/calls"
+  grep -q "sysadminctl -addUser other -fullName other -shell /bin/zsh -password .* *$" "$G/calls"
+  not grep -q "sysadminctl -addUser other .*-admin" "$G/calls"
+  not grep -q "addUser default" "$G/calls"
+  grep -q "dseditgroup -o edit -a owner -t user com.apple.access_ssh" "$G/calls"
+  [[ "$output" == *"user owner: made, an admin"* && "$output" == *"user other: made"* ]]
+  # pmm's login (owner): its own key, the document's top-level ones, the image's; other has none
+  [ "$(cat "$G/Users/owner/.ssh/authorized_keys")" = "$(printf 'ssh-ed25519 AAAAown owner\nssh-ed25519 AAAAtop top\nssh-ed25519 AAAApmm pmm-image-mac')" ]
+  [ ! -e "$G/Users/other/.ssh/authorized_keys" ]
+  [ "$(cat "$G/etc/gitconfig")" = "[safe]" ]
+  grep -q "chown root:wheel $G/etc/gitconfig" "$G/calls"
+  [ "$(cat "$G/etc/b64")" = hi ]
+  [[ "$output" == *"write_files: $G/etc/z: encoding gz is not applied on macOS; skipped"* ]]
+  [ ! -e "$G/etc/z" ]
+  grep -qx "sudo -H -u brewer $stubs/brew install jq git" "$G/calls"
+  not grep -q "^brew " "$G/calls"
+  rm "$stubs/brew"
+  run env PATH="$stubs:/usr/bin:/bin" UD_BREWS=/nonexistent sh <<< "$(tart_user_data_script owner "" <<< "#cloud-config
+packages: [jq]")"
+  [[ "$output" == *"packages: no Homebrew in the guest; skipped: jq"* ]]
+  [ "$(cat "$G/run1")" = one ] && [ "$(cat "$G/run2")" = "it's two" ]
+  [ "$(tart_user_data_login <<< "$doc")" = owner ]
+  [ "$(tart_user_data_skipped <<< "$doc")" = bootcmd ]
+  # a failing runcmd is said, the rest run, and the script fails
+  run env PATH="$stubs:/usr/bin:/bin" UD_BREWS=/nonexistent sh <<< "$(tart_user_data_script owner "" <<< "#cloud-config
+runcmd: [[sh, -c, 'exit 3'], [touch, $G/after]]")"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"runcmd: 1: exit 3"* ]]
+  [ -f "$G/after" ]
+}
+
+@test "tart: user_data runs at the first up, as the stock account's root; pmm's login is the first of users: then; not again, nor after a snapshot's reset; again after a reset onto the build" {
+  project "machines:
+  mac:
+    image: mac
+    user_data: {users: [{name: tester, groups: admin}], bootcmd: [x]}"
+  in_dir "$P"
+  cli_run up mac >/dev/null
+  run cli_run down mac
+  [ "$(state_get t09/mac .user_data)" = applied ]
+  [ "$(state_get t09/mac .user)" = tester ]
+  [ "$(grep -c 'sudo -A sh -s' "$PMM_CALLS")" = 1 ]
+  : > "$PMM_CALLS"
+  run cli_run up mac
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"ssh tester@"* ]]
+  not grep -q 'sudo -A sh -s' "$PMM_CALLS"
+  cli_run down mac >/dev/null
+  cli_run "snapshot create" t09/mac s1 >/dev/null
+  cli_run reset -y t09/mac s1 >/dev/null
+  : > "$PMM_CALLS"
+  cli_run up mac >/dev/null
+  not grep -q 'sudo -A sh -s' "$PMM_CALLS"
+  cli_run down mac >/dev/null
+  cli_run reset -y t09/mac >/dev/null
+  [ "$(state_get t09/mac .user_data)" = pending ]
+  [ "$(state_get t09/mac .user)" = owner ]
+  : > "$PMM_CALLS"
+  run cli_run up mac
+  echo "$output"
+  [[ "$output" == *"Applying t09/mac's user_data (macOS: users, ssh_authorized_keys, write_files, packages, runcmd); skipped: bootcmd"* ]]
+  # it waits for the image's user (tester is not there yet), then logs in as tester
+  grep -q 'ssh true' "$PMM_CALLS"
+  [ "$(grep -c 'sudo -A sh -s' "$PMM_CALLS")" = 1 ]
+  [ "$(cat "$(run_dir t09/mac)/user")" = tester ]
 }
 
 @test "the seed: written at create, instance-id the machine and its build, pmm's login added to user_data, DHCP everywhere, a CIDATA volume" {

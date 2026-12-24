@@ -192,8 +192,11 @@ machine_create() {
   [[ "$B_BACKEND" == tart ]] || ifaces_record "$name" "$id" "$old" "$old_mac"
   # its extra disks, after the record: a run machine's settings are in it (disks:)
   [[ "$B_BACKEND" == tart ]] || mach_disks_ensure "$name" "$id"
-  # a cloud image's machine: its first boot's seed (cloudinit.sh), for the user pmm logs in as
-  [[ "$B_BACKEND" == tart ]] || mach_seed_make "$name" "$id" "${user:-$B_USER}"
+  # a cloud image's machine: its first boot's seed (cloudinit.sh), for the user pmm logs in as; a
+  # tart one's user_data, applied over ssh at its first up
+  if [[ "$B_BACKEND" == tart ]]; then tart_seed_make "$name" "$id"
+  else mach_seed_make "$name" "$id" "${user:-$B_USER}"
+  fi
 }
 
 # Make <name> from its settings <id> without starting it, and say so. What `pmm install` does
@@ -522,6 +525,8 @@ _up_tart() {
   tart_exists "$vm" || anfs_die_next "pmm reset $name" "$name has no tart VM"
   sshkey=$(state_get "$name" .sshkey)
   user=$(mach_get "$id" .user "$(state_get "$name" .user)")
+  # before its user_data has run, the users it makes are not there: the image's user is
+  [[ "$(state_get "$name" .user_data)" != pending ]] || user=$(state_get "$name" .user)
   _tart_volumes "$id"
   r=$(run_dir "$name")
   mkdir -p "$r"
@@ -542,6 +547,14 @@ _up_tart() {
     vnc) printf 'vnc://%s\n' "$ip" > "$r/screen" ;;
   esac
   _tart_wait "$PMM_SSH_TIMEOUT" _tart_ssh "$sshkey" "$ip" "$user" true || die "no ssh to $user@$ip"
+  # its first boot (user_data, cloudinit.sh) before the volumes: a path it makes (a synthetic
+  # /src) is where they link
+  TART_LOGIN=""
+  tart_first_boot "$name" "$id" "$sshkey" "$ip"
+  if [[ -n "$TART_LOGIN" ]]; then
+    user=$(mach_get "$id" .user "$TART_LOGIN")
+    printf '%s\n' "$user" > "$r/user"
+  fi
   _tart_link_volumes "$name" "$sshkey" "$ip"
   ssh_config_write
   echo "$name is up: pmm shell $name  (ssh $user@$ip -i $(tilde "$sshkey"))"

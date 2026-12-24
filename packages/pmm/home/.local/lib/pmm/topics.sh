@@ -489,9 +489,21 @@ onto the build makes a fresh disk and runs it again; `pmm reset <machine>
 provision` reruns pmm's own provision: steps, never user_data. Changing
 user_data changes nothing on a made machine until its reset.
 
-Not here: tart (macOS) machines (no cloud-init: a subset over ssh is
-planned), and images installed from an ISO (debian-13-netinst,
-fedora-44-netinst): validate refuses user_data on both. The seed is in the
+A tart (macOS) machine has no cloud-init: at its first up pmm applies a
+subset over ssh, as root through the stock image's account, in this order:
+users (a name, or name, gecos, shell, groups (admin makes an admin; others
+it joins when the guest has them), sudo, plain_text_passwd (else a random,
+locked one), ssh_authorized_keys; each let in by ssh), write_files (path,
+content, encoding b64, permissions, owner (root:wheel), append), packages
+(with the guest's Homebrew, as its owner; none: skipped) and runcmd (lines
+or argv, as root). pmm's login is the first of users:, given the image's key
+and the document's top-level ssh_authorized_keys (its password and admin
+are yours); with no users:, the image's user. Every other key is skipped,
+and validate and up say which. The run's output: the machine's log
+directory's user-data.log. When it runs is cloud-init's rule, as above.
+
+Not here: images installed from an ISO (debian-13-netinst,
+fedora-44-netinst): validate refuses user_data on them. The seed is in the
 machine's directory ($PMM_DATA_HOME/machines/<name>/seed/ and seed.iso).
 What cloud-init did: pmm exec <machine> -- cloud-init status --long, or
 pmm exec <machine> -- sudo cat /var/log/cloud-init-output.log.
