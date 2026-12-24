@@ -24,7 +24,7 @@ setup() {
   ln -s "$PKGS/agm/home/.config/agm/agm.env" "$CFG/agm/agm.env"
   printf 'organizations: {}\n' > "$CFG/anfs/machine.yml"
   # a space with an id under the spaces root, and one without
-  SPACES="$T/spaces"
+  SPACES="$HOME/.local/share/anfs/spaces"
   mkdir -p "$SPACES/acme/dev/sub" "$SPACES/noid"
   printf 'id: abcdefgh23\n' > "$SPACES/acme/dev/space.yml"
   printf 'name: noid\n' > "$SPACES/noid/space.yml"
@@ -42,7 +42,7 @@ t() {
   cd "${CWD:-$HOME}"
   run --separate-stderr env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:$HOME/.local/bin:$SYSPATH" TMPDIR="$T" \
     XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$STATE" \
-    XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run" WSM_SPACES_HOME="$SPACES" \
+    XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run" \
     ANFS_LOG=off ANFS_EVENT_LOG=off USER=tester ${vars[@]+"${vars[@]}"} agm "$@"
 }
 

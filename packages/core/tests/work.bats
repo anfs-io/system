@@ -8,7 +8,7 @@
 # kernel/).
 # Run: bats packages/core/tests/work.bats
 
-unset ANFS_WORK ANFS_WORK_SAID ANFS_WORK_HOME
+unset ANFS_WORK ANFS_WORK_SAID ANFS_WORK_TMP
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
 
 setup() {
@@ -139,12 +139,14 @@ said() { grep -c '^anfs: running job j$' <<< "$output" || true; }
   [ "$output" = "anfs: no job ../x in ~/.local/share/anfs/work (agm work list)" ]
   ANFS_WORK=.hidden run "$HOME/.local/bin/pcm"
   [ "$status" -eq 64 ]
-  # ANFS_WORK_HOME moves the jobs (a leading ~/ is $HOME)
+  # the work home is XDG's, no setting (anfs-72pd1): ANFS_WORK_HOME is not read; elsewhere is a link
   mv "${JOB%/*}" "$HOME/jobs"
-  local tilde='~'
-  ANFS_WORK=j ANFS_WORK_HOME="$tilde/jobs" run "$HOME/.local/bin/pcm"
+  ANFS_WORK=j ANFS_WORK_HOME="$HOME/jobs" run "$HOME/.local/bin/pcm"
+  [ "$status" -eq 64 ]
+  ln -s "$HOME/jobs" "${JOB%/*}"
+  ANFS_WORK=j run "$HOME/.local/bin/pcm"
   [ "$status" -eq 0 ]
-  [[ "${lines[1]}" == "ran $HOME/jobs/j/kernel/packages/pcm/home/.local/bin/pcm "* ]]
+  [[ "${lines[1]}" == "ran $JOB/kernel/packages/pcm/home/.local/bin/pcm "* ]]
 }
 
 @test "nested: the job's tool runs another installed one, which hands over too, unsaid" {

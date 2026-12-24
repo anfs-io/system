@@ -2,7 +2,7 @@
 # the first file it is given; each packages/<tool>/tests/setup_suite.bash is a link to this file
 # (isolation.bats checks). A test moves HOME and the XDG dirs into its temp dir, but what this machine's
 # shell exported still names the real home: BIN_DIR (the zsh and bash packages' rc), PSM_CONFIG_HOME,
-# WSM_SPACES_HOME, PPM_FPATH... A library a test sources reads them as its own, and dirs.bats's
+# PPM_FPATH... A library a test sources reads them as its own, and dirs.bats's
 # implode removed the real ~/.local/bin/ppm through BIN_DIR, twice, while agents ran it.
 #
 # setup_suite, before any test:

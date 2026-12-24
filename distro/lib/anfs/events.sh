@@ -169,8 +169,7 @@ anfs_space_id_write() {
 
 # --- where a space is -------------------------------------------------------------------------
 
-# The root wsm installs into, as written (paths.sh's anfs_spaces_home: WSM_SPACES_HOME, else its
-# default), into REPLY
+# The root wsm installs into (paths.sh's anfs_spaces_home: $XDG_DATA_HOME/anfs/spaces), into REPLY
 _ANFS_EV_ROOT=""
 _anfs_ev_root() {
   if [[ -z "$_ANFS_EV_ROOT" ]]; then

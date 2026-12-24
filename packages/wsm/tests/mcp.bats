@@ -39,7 +39,7 @@ EOF
   [[ "$output" == *"MCP servers: 2 declared"* ]]
   [ "$(yq -p json -o json -I0 '[.[].name]' "$HOME/mcp.mcpspace01.in")" = '["grafana","glitchtip"]' ]
   [ "$(yq -p json -o json -r '.[1].headers | join(" ")' "$HOME/mcp.mcpspace01.in")" = "mcp-headers org=x" ]
-  [ "$(cat "$HOME/mcp.mcpspace01.dir")" = "$HOME/spaces/acme/tech" ]
+  [ "$(cat "$HOME/mcp.mcpspace01.dir")" = "$SPACES/acme/tech" ]
 }
 
 @test "install: a space without mcp: hands an empty list (its servers taken out); remove does too" {
@@ -120,7 +120,7 @@ EOF2
   [ "$status" -eq 0 ]
   [ "$output" = $'acme/tech/grafana\tacme/tech\tstdio\nacme/tech/glitchtip\tacme/tech\thttp' ]
   run wsm mcp ls acme/tech --json
-  [ "$(yq -p json -o json -I0 '[.[0].entry.command, .[1].entry.url, .[0].dir]' <<< "$output")" = "[[\"bash\",\"-c\",\"exec mcp-grafana\"],\"http://localhost:8000/mcp\",\"$HOME/spaces/acme/tech\"]" ]
+  [ "$(yq -p json -o json -I0 '[.[0].entry.command, .[1].entry.url, .[0].dir]' <<< "$output")" = "[[\"bash\",\"-c\",\"exec mcp-grafana\"],\"http://localhost:8000/mcp\",\"$SPACES/acme/tech\"]" ]
   run wsm mcp sync -n
   [ "$status" -eq 0 ]
   [ ! -f "$HOME/mcp.mcpspace01.in" ]

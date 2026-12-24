@@ -99,7 +99,7 @@ A **stack** names resources of several kinds to install together:
 
 A **space** is a directory with a `space.yml` and a stable `id:`. wsm links a source's spaces into
 the spaces' home, `~/.local/share/anfs/spaces/<org>/<path>/` (beside the sources; `wsm cd <space>`
-goes there, `wsm home ls` says where it is), clones the repositories each declares, and links the skills it asks
+goes there, `wsm home show` says where it is), clones the repositories each declares, and links the skills it asks
 for. A space is where people and agents work on a project: its events are filed under its id.
 Each top-level key of its `space.yml` is one resource, read by the tool that manages it:
 `repositories:` and `links:` wsm's, `skills:` psm's, `stores:` (which repository is the docs
@@ -215,7 +215,7 @@ Each tool keeps to its own directories and the XDG layout:
 | cache | `~/.cache/<tool>/` | what can be rebuilt: ISOs, compose overrides |
 
 Your spaces and your agents' jobs are data too, beside the sources: `~/.local/share/anfs/spaces`
-(`WSM_SPACES_HOME`) and `~/.local/share/anfs/work` (`ANFS_WORK_HOME`). The tools write nothing in
+and `~/.local/share/anfs/work` (`$XDG_DATA_HOME/anfs/`). The tools write nothing in
 your home directory outside these folders. The few files another program reads only from its own
 place are that program's, and the one package that needs each writes it, says so when it does,
 and takes it out when it is removed: ssh's `~/.ssh`, your shell's own files, a coding agent's

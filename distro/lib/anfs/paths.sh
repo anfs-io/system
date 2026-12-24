@@ -326,10 +326,10 @@ anfs_conf_files() {
 
 # Names a settings file never sets: what locates the files and the trees (every *_HOME of the
 # XDG kinds, which paths.sh and anfs_tool_paths set) and the job switch with its two paths
-# (ANFS_WORK, ANFS_WORK_HOME, ANFS_WORK_TMP: read before any file is)
+# (ANFS_WORK, ANFS_WORK_TMP: read before any file is)
 anfs_conf_env_only() {
   case "$1" in
-    ANFS_WORK|ANFS_WORK_HOME|ANFS_WORK_TMP|ANFS_SCOPE_RUN) return 0 ;;
+    ANFS_WORK|ANFS_WORK_TMP|ANFS_SCOPE_RUN) return 0 ;;
     *_CONFIG_HOME|*_DATA_HOME|*_STATE_HOME|*_CACHE_HOME) return 0 ;;
   esac
   return 1
@@ -408,8 +408,7 @@ anfs_load_conf() {
 }
 
 # One setting of another tool, read where that tool's settings are not loaded (a library on the
-# tool's behalf: lease.sh's anfs_space_enabled reads wsm's WSM_ANFS, events.sh wsm's
-# WSM_SPACES_HOME): the environment when it is set and not empty, else <tool>.local.env's line,
+# tool's behalf: lease.sh's anfs_space_enabled reads wsm's WSM_ANFS): the environment when it is set and not empty, else <tool>.local.env's line,
 # else <tool>.env's active line, its leading ~ expanded (anfs_conf_expand), into REPLY. 1 and ""
 # when none sets it (a commented default is the caller's to apply). No fork, nothing exported.
 # Usage: anfs_conf_value <tool> <name>
@@ -431,30 +430,11 @@ anfs_conf_value() {
   return 1
 }
 
-# The spaces' home (anfs-46eb9): the one directory wsm installs every space into, into REPLY, and
-# where that came from into ANFS_SPACES_HOME_FROM:
-#   environment  WSM_SPACES_HOME exported (wsm's shell snippet exports it from `wsm home path`)
-#   setting      WSM_SPACES_HOME in wsm.local.env, or wsm.env's active line (wsm config set)
-#   default      $XDG_DATA_HOME/anfs/spaces (ANFS_DATA_HOME's spaces/), beside the sources
-# A leading ~ is $HOME. Read only: nothing is made; no fork.
+# The spaces' home (anfs-46eb9, anfs-72pd1): the one directory wsm installs every space into, into
+# REPLY: $XDG_DATA_HOME/anfs/spaces (ANFS_DATA_HOME's spaces/), beside the sources. A standard, no
+# setting: wanted elsewhere, that path is the person's own link. Read only: nothing is made; no fork.
 anfs_spaces_home() {
-  local v="${WSM_SPACES_HOME:-}"
-  if [[ -n "$v" ]]; then
-    ANFS_SPACES_HOME_FROM=environment
-    [[ " ${ANFS_CONF_LOADED:-} " != *" WSM_SPACES_HOME "* ]] || ANFS_SPACES_HOME_FROM=setting
-  elif WSM_SPACES_HOME="" anfs_conf_value wsm WSM_SPACES_HOME; then
-    v="$REPLY" ANFS_SPACES_HOME_FROM=setting
-  fi
-  if [[ -n "$v" ]]; then
-    case "$v" in
-      "~"|"~/"*)          v="$HOME${v#\~}" ;;
-      '$HOME'|'$HOME/'*)  v="$HOME${v#\$HOME}" ;;
-    esac
-    REPLY="${v%/}"
-    [[ -n "$REPLY" ]] || REPLY=/
-    return 0
-  fi
-  REPLY="$ANFS_DATA_HOME/spaces" ANFS_SPACES_HOME_FROM=default
+  REPLY="$ANFS_DATA_HOME/spaces"
 }
 
 # A path as a person reads it: the home directory is ~, whether the path spells it as $HOME or

@@ -9,7 +9,7 @@ bats_require_minimum_version 1.5.0
 
 setup() {
   unset ANFS_WORK ANFS_WORK_SAID ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL ANFS_SCOPE ANFS_SCOPE_RUN
-  unset $(for _p in PCM_ ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_CACHE_HOME ANFS_STATE_HOME ANFS_SOURCES_HOME WSM_SPACES_HOME ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
+  unset $(for _p in PCM_ ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_CACHE_HOME ANFS_STATE_HOME ANFS_SOURCES_HOME ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
   T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
   export HOME="$T/home" XDG_CONFIG_HOME="$T/home/.config" XDG_DATA_HOME="$T/home/.local/share"
   export XDG_STATE_HOME="$T/home/.local/state" XDG_CACHE_HOME="$T/home/.cache"
@@ -45,8 +45,8 @@ ids() { cut -f1 <<< "$output" | sort | xargs; }
 
 @test "ls: inside an organisation's folder, its sources' containers; -a and outside, every one" {
   export ANFS_SCOPE=directory
-  mkdir -p "$HOME/spaces/acme/tech"
-  cd "$HOME/spaces/acme/tech"
+  mkdir -p "$HOME/.local/share/anfs/spaces/acme/tech"
+  cd "$HOME/.local/share/anfs/spaces/acme/tech"
   run --separate-stderr timeout 60 "$PCM" ls
   [ "$status" -eq 0 ]
   [ "$(ids)" = "acme/pg acme/web" ]
@@ -67,8 +67,8 @@ ids() { cut -f1 <<< "$output" | sort | xargs; }
 }
 
 @test "ls: ANFS_SCOPE=all (the default) and a pcm another tool runs list every one" {
-  mkdir -p "$HOME/spaces/acme"
-  cd "$HOME/spaces/acme"
+  mkdir -p "$HOME/.local/share/anfs/spaces/acme"
+  cd "$HOME/.local/share/anfs/spaces/acme"
   run --separate-stderr timeout 60 "$PCM" ls
   [ "$(ids)" = "acme/pg acme/web beta/cache local/mine" ]
   ANFS_SCOPE=directory ANFS_SCOPE_RUN=1 run --separate-stderr timeout 60 "$PCM" ls

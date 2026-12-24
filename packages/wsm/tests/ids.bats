@@ -37,7 +37,7 @@ setup() {
   run wsm id acme/main/ --columns=space,id --json
   [ "$output" = '[{"space":"acme/main/bare","id":null},{"space":"acme/main/tech","id":"acmetech22"}]' ]
   wsm install acme/main/tech >/dev/null
-  cd "$HOME/spaces/acme/main/tech"
+  cd "$SPACES/acme/main/tech"
   run wsm id
   [ "$output" = acmetech22 ]
   cd "$SD/main/tech"

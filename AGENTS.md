@@ -1833,7 +1833,7 @@ help` documents the commands.
     a real directory (`_home_ok`), and `anfs_skill_cli` refuses a scope that is not an existing
     absolute directory (`cd ""` would leave the CLI in the cwd).
 - **`wsm install [SPEC...] [-n] [-f] [-y]` links, as ppm does** (`lib/anfs/link.sh`): each space's
-  files into `$WSM_SPACES_HOME/<source>/<path>/`, one relative link per file (a directory link one
+  files into `<spaces home>/<source>/<path>/`, one relative link per file (a directory link one
   link), so directories stay real and a clone never lands in the source. Every file is linked but `.DS_Store`, `README.*`
   and `.gitignore` included. Then its leftovers go, then its repositories are cloned. Several specs
   in one run (`anfs source install a b` passes every source to one `wsm install`); a prefix asks.
@@ -1844,14 +1844,15 @@ help` documents the commands.
     `$WSM_STATE_HOME/backup/<source>/<path>` (`.1`, `.2` when taken). Nothing restores it, not
     `remove` (there is no record). An obstacle on the way (a file where a directory goes) is never
     moved.
-- **One root**: `WSM_SPACES_HOME` (`wsm.env`, default `$XDG_DATA_HOME/anfs/spaces`, `~` and
-  `$HOME` expanded; paths.sh's `anfs_spaces_home`, which every reader calls; anfs-46eb9). A
-  source's spaces are always under `<root>/<source>/`; there is no DIR argument. A root inside a
+- **One root**, the spaces' home: `$XDG_DATA_HOME/anfs/spaces` (`ANFS_DATA_HOME`'s `spaces/`),
+  a standard with no setting (paths.sh's `anfs_spaces_home`, which every reader calls, the
+  claude hook's gate the same path without a fork; anfs-46eb9, anfs-72pd1). A source's spaces are always under `<root>/<source>/`; there is no DIR argument. A root inside a
   source checkout is refused.
-- **Nothing in home outside XDG** (anfs-46eb9): the spaces' home and the work home default to
-  `$XDG_DATA_HOME/anfs/{spaces,work}`, beside the sources, a standard: no old place is read and
-  wsm moves neither (anfs-72pd1; elsewhere is the person's own link at that path; wsm's README,
-  "The homes"). A path another program reads only
+- **Nothing in home outside XDG** (anfs-46eb9): the spaces' home and the work home are
+  `$XDG_DATA_HOME/anfs/{spaces,work}`, beside the sources, a standard with no setting (no
+  `WSM_SPACES_HOME`, no `ANFS_WORK_HOME`): no old place is read and wsm moves neither
+  (anfs-72pd1; elsewhere is the person's own link at that path; `wsm home show` says both;
+  wsm's README, "The homes"). A path another program reads only
   from its own place (`~/.ssh`, a shell's rc files, a harness's folder, `~/Library/LaunchAgents`)
   is that program's: only the package that needs it writes it, its plan says so, its remove takes
   it out.
@@ -1871,7 +1872,7 @@ help` documents the commands.
     source` row.
   - The old `~/.local/state/wsm/installed/` trackers are neither read nor deleted.
 - **`wsm ls [SPEC]`**: `SPACE STATE HARNESS LEASE NEXT` (the person's, 2026-12-24; the directory,
-  always `$WSM_SPACES_HOME/<space>`, is `--json`'s `dir` and `wsm show`'s). STATE has one meaning
+  always `<spaces home>/<space>`, is `--json`'s `dir` and `wsm show`'s). STATE has one meaning
   each: `ok`; `not installed`; `incomplete` (something space.yml declares is missing or wrong on
   disk: a file's or `links:` link, a clone, a source's link, a skill's link, a leftover, a path in
   the way, no id); `stale` (installed from an older space.yml: what install records elsewhere,
@@ -1954,10 +1955,9 @@ help` documents the commands.
   puts what it said first in the session's context. agm's runner (`agm hook run start`) does not:
   it is a read (its grant), and `wsm run` writes.
 - **Claude Code settings** (agents/06b2, the status line; moved to anfs/claude by agents/06's to-stack): **core does not depend on any one coding agent.** Core owns what every harness uses: leases, events, `wsm wait --hook`, the space's `coordinator:` policy and its recorded `coordinator.policy`, anfsd's inbox summary. The glue for one harness is that harness's package, `stack/<harness>`: Claude Code's adapter (`~/.local/lib/wsm.d/claude/hook`: it extends wsm, whose contract it implements) and the writer of its hooks and status line into `~/.claude/settings.json` (`~/.local/lib/wsm.d/claude/settings install|remove|status`, run by anfs/claude's `install.sh`; no setting of its own: whether a space shows anything is its `anfs:`, above) are anfs/claude's, described in that package's README. A second harness is a new `stack/<harness>`, with no change here. wsm writes no Claude Code settings: not the person's `~/.claude/settings.json`, not a space's `.claude/`; `wsm ls` says nothing of them (`settings status` does).
-- **`WSM_SPACES_HOME` in the shell**: `sh/20-tools/wsm.sh` exports it once per shell, from `wsm config get
-  WSM_SPACES_HOME` (a value the environment already has wins; never empty), so a coding agent and
-  its hooks inherit it (Claude Code's: anfs/claude's adapter). A config change reaches new shells (`wsm config set` then warns that the
-  environment wins, until then).
+- **No spaces' home in the shell**: `sh/20-tools/wsm.sh` exports nothing of the kind; a coding
+  agent's hooks derive the spaces' home from `XDG_DATA_HOME` themselves (Claude Code's: anfs/claude's
+  adapter, anfs-72pd1).
 - **The tree mirrors the source, both ways.**
   - `wsm new [SOURCE/]PATH` creates a space in the source: a qualified id anywhere, a bare path
     below where you are (in the tree, or below a checkout's `spaces/`). It is installed when the
@@ -2388,7 +2388,7 @@ Each tool owns its settings, beside its other config (`lib/anfs/paths.sh`, "Sett
   reach ppm. **A package hook that needs its tool's setting calls `anfs_load_conf <tool>` itself**
   (hooks run inside ppm: anfs/tsm's `TSM_AUTOJOIN`). The values are exported, so what a
   tool runs (pcm's edges, pmm's provisioners) sees them.
-- **A library reading one setting on a tool's behalf**, where that tool's settings are not loaded (an adapter's process, the status line), uses paths.sh's `anfs_conf_value <tool> <name>`: the environment when set and not empty, else `<tool>.local.env`, else `<tool>.env`'s active line, `~` expanded, into `REPLY`; no fork, nothing exported. Today wsm's two: `WSM_ANFS` (lease.sh's `anfs_space_enabled`) and `WSM_SPACES_HOME` (events.sh's space lookup).
+- **A library reading one setting on a tool's behalf**, where that tool's settings are not loaded (an adapter's process, the status line), uses paths.sh's `anfs_conf_value <tool> <name>`: the environment when set and not empty, else `<tool>.local.env`, else `<tool>.env`'s active line, `~` expanded, into `REPLY`; no fork, nothing exported. Today wsm's one: `WSM_ANFS` (lease.sh's `anfs_space_enabled`).
 - **Format**: `NAME=value` lines, read and never sourced: a setting can't run code or clobber a
   variable a tool set itself. Blanks and `#` comments skipped, a leading `export ` allowed, one
   pair of matching quotes stripped. **One expansion**: a value that is exactly `~`, or starts with
@@ -2397,7 +2397,7 @@ Each tool owns its settings, beside its other config (`lib/anfs/paths.sh`, "Sett
   and `$HOME/mnt` does not. `anfs_conf_read` returns values as written.
 - **Environment-only** (`anfs_conf_env_only`): every `*_{CONFIG,DATA,STATE,CACHE}_HOME` (they
   locate the files: `PCM_CONFIG_HOME` pointed at a temp dir moves pcm's two files there),
-  `ANFS_WORK`, `ANFS_WORK_HOME`, `ANFS_WORK_TMP`, `ANFS_SCOPE_RUN`. A line naming one is ignored with a warning
+  `ANFS_WORK`, `ANFS_WORK_TMP`, `ANFS_SCOPE_RUN`. A line naming one is ignored with a warning
   (`anfs: <file>: <NAME> is read from the environment only`).
 - Names: a tool's settings carry its prefix (`PCM_`, `OPM_`); `ANFS_` is for what tools share.
   Paths that locate a tree (`PCM_CONTAINERS_HOME`), test hooks and internal switches (`*_IN_FNOX`,
@@ -3892,8 +3892,8 @@ with an adapter, found by its `meta:` key (Layering).
   are agents' work): `agm work new|add|ls|show|path|cd|env|run|merge|rm`, methods `agm.work.*`; `merge`
   fast-forwards a job into its repos' main after anfsd's lander's checks, with `source.updated`
   (anfs-591ku; never pushes). A job is
-  `$ANFS_WORK_HOME/<job>/` (default `$XDG_DATA_HOME/anfs/work`, work.sh's `anfs_work_home`; `~/work`
-  while a machine's jobs are still there): a worktree of each repo on the branch `<job>` and
+  `<work home>/<job>/` (`$XDG_DATA_HOME/anfs/work`, a standard with no setting: work.sh's
+  `anfs_work_home`): a worktree of each repo on the branch `<job>` and
   `.job.yml`; its number gives its isolation variables ("Jobs testing at once"). anfsd's dispatch
   runs `agm work new|path|env` for a rule's `job:` (anfs/anfsd depends on anfs/agm); `agm work
   cd` is agm's shell function (`20-tools/agm.sh`, through `_anfs_cd`). `ANFS_WORK=<job> <tool>`
@@ -3988,7 +3988,7 @@ the same command (anfs's tool alias).
   lease's, or another listener took over. Idle: about 0.1 s of CPU in 10 s with renewals.
 - **Time** is `_anfs_lease_now`: with `ANFS_TEST=1`, `ANFS_LEASE_NOW` (a number or `@FILE`) is the
   clock (the tests' TTLs and back-off).
-- **A harness's adapter** holds the `coordinator` lease for its session and runs `wsm wait --hook` for it; it is the harness's package, not core's. Claude Code's is anfs/claude's `~/.local/lib/wsm.d/claude/hook` (agents/06b, 06b2; its README: the entries, the `WSM_SPACES_HOME` gate, the verified Claude Code process, candidates only at a space's root, the status line, the inbox line). It sources core's libraries (`lease.sh`, `events.sh`: the layering rule) and reads what core records: the lease, the space's `coordinator.policy`, anfsd's inbox summary. First, in every entry, `anfs_space_enabled <space id>` (the space's `anfs:`, else wsm's `WSM_ANFS`): `none` and it does nothing at all. Its events' actor is `claude:<session 8>` (events.sh's detection, `CLAUDECODE=1`); its per-session files are `$ANFS_STATE_HOME/claude/<session id>.{inbox,lease}`.
+- **A harness's adapter** holds the `coordinator` lease for its session and runs `wsm wait --hook` for it; it is the harness's package, not core's. Claude Code's is anfs/claude's `~/.local/lib/wsm.d/claude/hook` (agents/06b, 06b2; its README: the entries, the spaces' home gate, the verified Claude Code process, candidates only at a space's root, the status line, the inbox line). It sources core's libraries (`lease.sh`, `events.sh`: the layering rule) and reads what core records: the lease, the space's `coordinator.policy`, anfsd's inbox summary. First, in every entry, `anfs_space_enabled <space id>` (the space's `anfs:`, else wsm's `WSM_ANFS`): `none` and it does nothing at all. Its events' actor is `claude:<session 8>` (events.sh's detection, `CLAUDECODE=1`); its per-session files are `$ANFS_STATE_HOME/claude/<session id>.{inbox,lease}`.
 - **The inbox summary**: anfsd's `~/.local/state/anfsd/inbox/summary.json` (runtime's `internal/land`: per space id the pending approvals and unhandled items, the oldest, the first two items as STEP WHAT; one compact line), what an adapter prints a session's inbox line from (anfs/claude's: `anfs inbox: 2 waiting here (...), 1 elsewhere: anfs inbox`).
 - Tests: `packages/wsm/tests/lease.bats`, `listen.bats` (holders are `sleep`s; a 0.05 s tick and
   waits for the listener's rounds), `listen-idle.bats` (the CPU bound is the difference of a 7 s and
@@ -5007,7 +5007,7 @@ Three levels of ownership for an individual file: ppm owns it (default), *you* o
 
 - `ppm file claim <file...> [--repo REPO] [--package NAME]` copies files into `REPO/NAME/home/` and links them from there (`anfs_link_one`, that file only). The default repo is `$PPM_DEFAULT_REPO` (default: your own repo, `ppm_user_repo`; settable in `ppm.local.env`). The default package has the same name as the owning package. A new package with a different name gets `depends: [<owner>]`.
 - `ppm file add <repo/package> <file...>` is `claim` for files no package owns yet (`ppm file claim <file...> --package repo/package`; `--package` accepts that form everywhere). The target is mandatory and the package is created if missing. Directories are refused: pass `dir/*` and let the shell expand it, so exactly the named files move. Directories are always real with a link per file, so files a tool creates there later stay local until added too.
-- **Never put a space in a package**: a space is a directory with a `space.yml` under a source's `spaces/`, and wsm links it into `WSM_SPACES_HOME` (and implode unlinks it). A space stowed by ppm would be files no tool can remove. Files in a wsm tree go into the source with `wsm add`, not `ppm file add`.
+- **Never put a space in a package**: a space is a directory with a `space.yml` under a source's `spaces/`, and wsm links it into the spaces' home (and implode unlinks it). A space stowed by ppm would be files no tool can remove. Files in a wsm tree go into the source with `wsm add`, not `ppm file add`.
 - Protected files are refused by `claim`/`add` (unprotect first): claim would link them again.
 - A path inside a directory link (`~/.local/lib/pcm/x.sh`) is refused by `claim`, `add` and
   `protect`: it is a file of the source itself ("inside anfs/pcm's directory link
@@ -5163,7 +5163,7 @@ code by path under a temp `HOME`, and `agm work run`/`env` and every test helper
   `$ANFS_LIB_ROOT/<name>`, else the installed one. A tool's extensions, `lib/<name>.d/<package>`,
   are `anfs_lib_ext <name>`: each contributor's directory as `anfs_lib_dir` maps it (ppm's).
 - A tool the job does not have runs as installed, with the job's `lib/anfs` when the job has core.
-- **Environment only**: `ANFS_WORK`, `ANFS_WORK_HOME` and `ANFS_WORK_TMP` in a settings file are
+- **Environment only**: `ANFS_WORK` and `ANFS_WORK_TMP` in a settings file are
   ignored with a warning (`anfs_conf_env_only`).
 - A new entry script starts with the preamble (`packages/core/tests/work.bats` holds core's, and
   stack's, anfs/anfs's and user's `pjm` when they sit beside core).

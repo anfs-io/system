@@ -16,7 +16,7 @@ setup() {
   unset WSM_ON_ENTER WSM_ON_ENTER_OVERRIDE ANFS_TEST_TERMINAL ANFS_TEST_GUM
   mksource acme >/dev/null
   BARE=$(mkbare app)
-  SP="$WSM_SPACES_HOME/acme"
+  SP="$SPACES/acme"
   EVF="$XDG_STATE_HOME/anfs/events/acmeroot22"
 }
 

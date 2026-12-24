@@ -2,8 +2,8 @@
 # agm's jobs (agm work): one piece of work on the toolkit, in its own git worktrees. They were
 # `anfs work` (anfs/anfs's anfs-work) until agm took them (anfs-x11ls: jobs are agents' work);
 # anfsd's dispatch (a rule's job:) runs agm work new, path and env, and anfs/anfsd depends on agm,
-# so every host that runs anfsd has them. A job is a directory under the work home (ANFS_WORK_HOME,
-# default ~/.local/share/anfs/work: core's anfs_work_home) holding a worktree of every repo the
+# so every host that runs anfsd has them. A job is a directory under the work home
+# ($XDG_DATA_HOME/anfs/work, a standard: core's anfs_work_home) holding a worktree of every repo the
 # work touches, all on one branch named for the job:
 #
 #   <work home>/<job>/
@@ -14,8 +14,8 @@
 # The checkouts under sources/ are the live install (the tools on PATH are linked from them) and
 # stay on main. A job's number keeps two jobs' tests apart on one host: `agm work env` and `run`
 # derive a socket directory, an ssh port range and a TMPDIR from it (_aw_job_env). ANFS_WORK=<job>
-# <tool> (a job's copy of a tool, on live data) is core's: lib/anfs/work.sh, which reads the same
-# ANFS_WORK_HOME.
+# <tool> (a job's copy of a tool, on live data) is core's: lib/anfs/work.sh, which finds the same
+# work home.
 #
 # Never pushes, never commits; `merge` fast-forwards each repo's main to the job's branch, after
 # checking every repo (anfsd's land/perform.go's checks, moved here: anfs-591ku). `remove` refuses to lose work: a dirty worktree or a branch with
@@ -23,10 +23,9 @@
 #
 # Sourced by agm after its libraries (log, cli, table, sources: anfs_gitsrc_env).
 
-# The work home: ANFS_WORK_HOME, else its default (core's anfs_work_home: the XDG default, or
-# ~/work while the jobs are still there); set here for this run, never exported
+# The work home (core's anfs_work_home: $XDG_DATA_HOME/anfs/work), for this run
 anfs_work_home
-ANFS_WORK_HOME="$REPLY"
+AW_HOME="$REPLY"
 # Where a job's per-number directories go (the sockets, TMPDIR). /tmp, not $TMPDIR: macOS's is
 # too long for a socket's path. Tests point it elsewhere.
 : "${ANFS_WORK_TMP:=/tmp}"
@@ -84,8 +83,8 @@ cli_topic jobs "Jobs: worktrees on one branch, their numbers, and ANFS_WORK"
 topic_jobs() {
   cat <<'EOF'
 A job is <work home>/<job>/: a git worktree per repo, all on the branch <job>, and .job.yml.
-The work home is ANFS_WORK_HOME (from the environment only), else ~/.local/share/anfs/work
-($XDG_DATA_HOME/anfs/work); agm work cd <job> goes there, wsm home list says where it is.
+The work home is ~/.local/share/anfs/work ($XDG_DATA_HOME/anfs/work), a standard: wanted
+elsewhere, link it. agm work cd <job> goes there, wsm home show says where it is.
 The checkouts under ~/.local/share/anfs/sources/ stay on main. Each job has a number,
 and its variables (agm work env) keep its tests apart from other jobs' and from the live
 install: PMM_SOCK_DIR, PMM_SSH_PORT_BASE, TMPDIR, ROUNDTRIP_SRC_ROOT.
@@ -105,7 +104,7 @@ EOF
 # What completion asks for: file names only
 complete_job() {
   local f
-  for f in "$ANFS_WORK_HOME"/*/.job.yml; do
+  for f in "$AW_HOME"/*/.job.yml; do
     [[ -f "$f" ]] || continue
     f="${f%/.job.yml}"
     printf '%s\n' "${f##*/}"
@@ -122,8 +121,8 @@ _aw_require_yq() { anfs_require yq "brew install yq"; }
 
 # --- a job on disk ------------------------------------------------------------------------------
 
-_aw_job_dir() { printf '%s\n' "$ANFS_WORK_HOME/$1"; }
-_aw_job_file() { printf '%s\n' "$ANFS_WORK_HOME/$1/.job.yml"; }
+_aw_job_dir() { printf '%s\n' "$AW_HOME/$1"; }
+_aw_job_file() { printf '%s\n' "$AW_HOME/$1/.job.yml"; }
 
 # A job's name is its branch's: a valid branch name, and one directory (no /). Not main or master:
 # such a job would take over the branch its work merges into, and remove would delete it.
@@ -137,7 +136,7 @@ _aw_valid_job() {
 
 _aw_job_exists() {
   _aw_valid_job "$1"
-  [[ -f "$(_aw_job_file "$1")" ]] || anfs_die "no job '$1' in $(anfs_display "$ANFS_WORK_HOME") (agm work list)"
+  [[ -f "$(_aw_job_file "$1")" ]] || anfs_die "no job '$1' in $(anfs_display "$AW_HOME") (agm work list)"
 }
 
 _aw_job_number() { yq -r '.number' "$(_aw_job_file "$1")"; }
@@ -150,7 +149,7 @@ _aw_job_repos() {
 # The lowest number no job has, from 1
 _aw_free_number() {
   local f n=1 taken=" "
-  for f in "$ANFS_WORK_HOME"/*/.job.yml; do
+  for f in "$AW_HOME"/*/.job.yml; do
     [[ -f "$f" ]] || continue
     taken+="$(yq -r '.number' "$f") "
   done
@@ -162,8 +161,8 @@ _aw_free_number() {
 # pid of the `new` that took it. One whose pid is gone is taken over; one held for 10 s is 75.
 _AW_NUMBERS_LOCK=""
 _aw_lock_numbers() {
-  local lock="$ANFS_WORK_HOME/.numbers.lock" i pid
-  mkdir -p "$ANFS_WORK_HOME"
+  local lock="$AW_HOME/.numbers.lock" i pid
+  mkdir -p "$AW_HOME"
   for (( i = 0; i < 100; i++ )); do
     if mkdir "$lock" 2>/dev/null; then
       echo $$ > "$lock/pid"
@@ -445,7 +444,7 @@ cmd_work_list() {
   local f job repos
   _aw_require_yq
   {
-    for f in "$ANFS_WORK_HOME"/*/.job.yml; do
+    for f in "$AW_HOME"/*/.job.yml; do
       [[ -f "$f" ]] || continue
       job=$(basename "$(dirname "$f")")
       repos=$(yq -r '[.repos[].name] | join(" ")' "$f")

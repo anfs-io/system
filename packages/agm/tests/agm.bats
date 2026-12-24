@@ -587,31 +587,31 @@ event two" ]
   harnesses; host
   printf 'organizations:\n  acme: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n' "$HOME/mine" > "$HOME/.config/anfs/machine.yml"
   mkdir -p "$HOME/.local/share/anfs/sources/acme" && ln -sfn "$HOME/mine" "$HOME/.local/share/anfs/sources/acme/anfs"
-  export WSM_SPACES_HOME="$T/elsewhere"
-  mkdir -p "$WSM_SPACES_HOME/acme/marketing/web"
-  printf 'id: acmeid1234\n' > "$WSM_SPACES_HOME/acme/space.yml"
-  printf 'id: mktid12345\n' > "$WSM_SPACES_HOME/acme/marketing/space.yml"
-  cd "$WSM_SPACES_HOME/acme/marketing/web"
+  SP="$XDG_DATA_HOME/anfs/spaces"  # the spaces' home, XDG's
+  mkdir -p "$SP/acme/marketing/web"
+  printf 'id: acmeid1234\n' > "$SP/acme/space.yml"
+  printf 'id: mktid12345\n' > "$SP/acme/marketing/space.yml"
+  cd "$SP/acme/marketing/web"
   agm session new h1
   [ "$status" -eq 0 ] || { echo "$stderr"; false; }
   n=$(the_session)
   [[ "$n" =~ ^mktid12345-[a-z0-9]{4}$ ]]
   [ "$(cat "$FX/sessions/$n.labels")" = $'org=acme\nspace=marketing\nharness=h1' ]
   [ "$(cat "$FX/sessions/$n")" = "$T/bin/h1cmd" ]   # by its path: hc takes a bare name of a template for it
-  grep -q "^start $n --cwd $WSM_SPACES_HOME/acme/marketing/web --label" "$FX/starts"
+  grep -q "^start $n --cwd $SP/acme/marketing/web --label" "$FX/starts"
   [[ "$stderr$output" == *"acme/marketing/1"* && "$stderr$output" == *"agm attach acme/marketing/1"* ]]
   # a second: another name, number 2; --keep and --role go to the host
-  agm session new h1 --keep --role writer --dir "$WSM_SPACES_HOME/acme"
+  agm session new h1 --keep --role writer --dir "$SP/acme"
   [ "$status" -eq 0 ]
   grep -q -- "--keep --label org=acme --label harness=h1 --label role=writer -- $T/bin/h1cmd$" "$FX/starts"
   # --model: its label, and the harness's --model; never in the name
-  agm session new h1 --model big-1 --dir "$WSM_SPACES_HOME/acme"
+  agm session new h1 --model big-1 --dir "$SP/acme"
   [ "$status" -eq 0 ]
   grep -q -- "--label org=acme --label harness=h1 --label model=big-1 -- $T/bin/h1cmd --model big-1$" "$FX/starts"
   grep -q "^start acmeid1234-[a-z0-9]\\{4\\} --cwd .* --label model=big-1 " "$FX/starts"
-  grep -q "^start acmeid1234-[a-z0-9]\{4\} --cwd $WSM_SPACES_HOME/acme " "$FX/starts"
+  grep -q "^start acmeid1234-[a-z0-9]\{4\} --cwd $SP/acme " "$FX/starts"
   # one session of a role a space
-  agm session new h1 --role writer --dir "$WSM_SPACES_HOME/acme"
+  agm session new h1 --role writer --dir "$SP/acme"
   [ "$status" -eq 75 ]
   # outside an organisation's spaces: refused, nothing started
   cd "$T"
@@ -619,21 +619,21 @@ event two" ]
   [ "$status" -eq 1 ]
   [[ "$stderr" == *"in no organisation's space"* ]]
   [ "$(wc -l < "$FX/starts" | tr -d ' ')" = 3 ]
-  agm session new nope --dir "$WSM_SPACES_HOME/acme"
+  agm session new nope --dir "$SP/acme"
   [ "$status" -eq 69 ]
 }
 
 # --- the session host spike: read, wait, send, watch ----------------------------------------------
 
-# Two spaces of the organisation acme under WSM_SPACES_HOME (acme, acme/mkt), whose sessions the
+# Two spaces of the organisation acme in the spaces' home (SP: acme, acme/mkt), whose sessions the
 # tests make with sess
 spike_spaces() {
   printf 'organizations:\n  acme: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n' "$HOME/mine" > "$HOME/.config/anfs/machine.yml"
   mkdir -p "$HOME/.local/share/anfs/sources/acme" && ln -sfn "$HOME/mine" "$HOME/.local/share/anfs/sources/acme/anfs"
-  export WSM_SPACES_HOME="$T/sp"
-  mkdir -p "$WSM_SPACES_HOME/acme/mkt"
-  printf 'id: acmeid1234\n' > "$WSM_SPACES_HOME/acme/space.yml"
-  printf 'id: mktid12345\n' > "$WSM_SPACES_HOME/acme/mkt/space.yml"
+  SP="$XDG_DATA_HOME/anfs/spaces"
+  mkdir -p "$SP/acme/mkt"
+  printf 'id: acmeid1234\n' > "$SP/acme/space.yml"
+  printf 'id: mktid12345\n' > "$SP/acme/mkt/space.yml"
 }
 
 @test "session read and wait: the host's, by friendly name" {
@@ -682,7 +682,7 @@ spike_spaces() {
   mkdir -p "$XDG_STATE_HOME/agm/outbox"
   printf '{"id":"1","from":"acme","to":"acme/mkt/writer","text":"one"}\n{"id":"2","from":"acme","to":"acme/mkt/writer","text":"two"}\n' > "$XDG_STATE_HOME/agm/outbox/acme%mkt%writer.jsonl"
   printf 'mktid12345-aaaa\trunning\t%s\nmktid12345-aaaa\tidle\t%s\nmktid12345-aaaa\tidle\t%s\nmktid12345-aaaa\tblocked\t%s\nmktid12345-aaaa\texited\t%s\n' \
-    "$WSM_SPACES_HOME/acme/mkt" "$WSM_SPACES_HOME/acme/mkt" "$WSM_SPACES_HOME/acme/mkt" "$WSM_SPACES_HOME/acme/mkt" "$WSM_SPACES_HOME/acme/mkt" > "$FX/watch"
+    "$SP/acme/mkt" "$SP/acme/mkt" "$SP/acme/mkt" "$SP/acme/mkt" "$SP/acme/mkt" > "$FX/watch"
   agm session watch --space acme/mkt
   [ "$status" -eq 1 ]
   grep -qx 'watch --label org=acme --label space=mkt' "$FX/watches"
@@ -727,7 +727,7 @@ daemon() {
   sess mktid12345-aaaa x org=acme space=mkt harness=h1 role=writer
   daemon mktid12345-aaaa "$T/d1.pid"
   d1=$(cat "$T/d1.pid")
-  printf 'mktid12345-aaaa\texited\t%s\n' "$WSM_SPACES_HOME/acme/mkt" > "$FX/watch"
+  printf 'mktid12345-aaaa\texited\t%s\n' "$SP/acme/mkt" > "$FX/watch"
   AGM_SWEEP_GRACE=2 agm session watch --space acme/mkt
   [[ "$stderr$output" == *"swept"*"$d1"* ]]
   sleep 0.3

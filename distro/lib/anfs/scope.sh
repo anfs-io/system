@@ -5,7 +5,7 @@
 #
 #   anfs_scope_at [dir]   the organisation and space <dir> (default .) is in:
 #       ANFS_SCOPE_ORG    the organisation: the first segment of the directory's wsm path (events.sh's
-#                         _anfs_ev_path_of, the way wsm finds a space: below WSM_SPACES_HOME, or a
+#                         _anfs_ev_path_of, the way wsm finds a space: below the spaces' home, or a
 #                         source's spaces/), else the organisation of the source checkout it is in
 #                         (<sources>/<org>/<label>/..., through links too); one with a directory
 #                         under the sources (<sources>/<org>), else none

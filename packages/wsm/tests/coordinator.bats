@@ -3,7 +3,7 @@
 # beside the role's lease (coordinator.policy, read by the harness's adapter: Claude Code's is
 # anfs/claude's), the default a coordinator; wsm ls notes an outdated one; remove deletes it. wsm
 # writes no Claude Code settings, the person's ~/.claude/settings.json or a space's. sh/20-tools/wsm.sh
-# exports WSM_SPACES_HOME (what the adapter compares with), in bash and zsh. wsm wait takes the
+# exports no spaces' home (the adapter derives it from XDG), in bash and zsh. wsm wait takes the
 # wake set and window from coordinator:. Each space's anfs: (enabled|none) is recorded beside it
 # (anfs.policy), and lease.sh's anfs_space_enabled answers for every adapter, wsm's WSM_ANFS the
 # machine's default (agents/06's anfs-key, wsm-d).
@@ -17,29 +17,26 @@ setup() {
   P="$ANFS_STATE_HOME/leases/acmeroot22/coordinator.policy"
 }
 
-@test "sh/20-tools/wsm.sh exports WSM_SPACES_HOME from wsm home path, in bash and zsh; a value of the person's wins; never empty" {
+@test "sh/20-tools/wsm.sh exports no spaces' home and asks wsm nothing, in bash and zsh" {
   mkdir -p "$BATS_TEST_TMPDIR/bin"
-  cat > "$BATS_TEST_TMPDIR/bin/wsm" <<'EOF'
+  cat > "$BATS_TEST_TMPDIR/bin/wsm" <<EOF
 #!/bin/sh
-[ "$1 $2 $3" = "home path spaces" ] || exit 64
-[ -n "${ROOT_OUT:-}" ] || exit 1
-echo "$ROOT_OUT"
+echo "\$*" >> "$BATS_TEST_TMPDIR/asked"
 EOF
   chmod +x "$BATS_TEST_TMPDIR/bin/wsm"
   local sh probe="$BATS_TEST_TMPDIR/probe" p="$BATS_TEST_TMPDIR/bin:/usr/bin:/bin"
   cat > "$probe" <<EOF
 . "$BATS_TEST_DIRNAME/../../core/home/.config/sh/10-lib/anfs-shell.sh"
 . "$BATS_TEST_DIRNAME/../home/.config/sh/20-tools/wsm.sh"
-printf '%s|%s\n' "\${WSM_SPACES_HOME-unset}" "\$(env | grep -c '^WSM_SPACES_HOME=')"
+printf '%s\n' "\$(env | grep -c '^WSM_SPACES_HOME=')"
 EOF
   for sh in bash zsh; do
     if ! command -v "$sh" >/dev/null; then [ "$sh" = zsh ] || false; continue; fi
     local -a run=(bash --norc --noprofile)
     [ "$sh" = bash ] || run=(zsh -f)
-    [ "$(env -u WSM_SPACES_HOME PATH="$p" ROOT_OUT=/r/spaces "${run[@]}" "$probe")" = "/r/spaces|1" ] || { echo "$sh"; false; }
-    [ "$(env PATH="$p" WSM_SPACES_HOME=/mine ROOT_OUT=/r/spaces "${run[@]}" "$probe")" = "/mine|1" ] || { echo "$sh"; false; }
-    [ "$(env -u WSM_SPACES_HOME PATH="$p" "${run[@]}" "$probe")" = "unset|0" ] || { echo "$sh"; false; }
+    [ "$(env -u WSM_SPACES_HOME PATH="$p" "${run[@]}" "$probe")" = 0 ] || { echo "$sh"; false; }
   done
+  [ ! -e "$BATS_TEST_TMPDIR/asked" ] || { cat "$BATS_TEST_TMPDIR/asked"; false; }
 }
 
 # --- coordinator: ------------------------------------------------------------------------------
@@ -50,7 +47,7 @@ EOF
   [ "$status" -eq 0 ]
   [[ "$output" == *"coordinator: claude hooks"* ]]
   [ "$(cat "$P")" = "claude hooks" ]
-  [ ! -e "$WSM_SPACES_HOME/acme/.claude" ]
+  [ ! -e "$SPACES/acme/.claude" ]
   [ ! -e "$HOME/.claude" ]
   [ "$(ls_field acme coordinator)" = ok ]
   run wsm install acme
@@ -132,7 +129,7 @@ EOF
   export PATH USER=tester TMPDIR="$BATS_TEST_TMPDIR" ANFS_EVENT_LOG=on
   space_def acme <<<$'id: acmeroot22\ncoordinator: {harness: claude, wake: [deploy.done], window: 1s}'
   wsm install acme >/dev/null
-  cd "$WSM_SPACES_HOME/acme"
+  cd "$SPACES/acme"
   sleep 1000 3>&- & local hp=$!
   local c
   c=$(wsm lease claim --pid "$hp" --session s1 coordinator)

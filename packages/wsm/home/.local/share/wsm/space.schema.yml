@@ -26,8 +26,8 @@ $schema: https://json-schema.org/draft/2020-12/schema
 $id: https://raw.githubusercontent.com/anfs-io/system/main/packages/wsm/home/.local/share/wsm/space.schema.yml
 title: space.yml
 description: >-
-  A space: a directory of a source's spaces/ with a space.yml, linked into $WSM_SPACES_HOME with
-  its repositories, skills and links (wsm help spaces).
+  A space: a directory of a source's spaces/ with a space.yml, linked into the spaces' home
+  ($XDG_DATA_HOME/anfs/spaces) with its repositories, skills and links (wsm help spaces).
 type: object
 properties:
   id:

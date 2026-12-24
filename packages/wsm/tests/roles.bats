@@ -68,7 +68,7 @@ YML
 
 @test "repo id: no id, --new writes one (never changes it), uncommitted until committed; then ok" {
   wsm install acme >/dev/null
-  local d="$HOME/spaces/acme/docs"
+  local d="$SPACES/acme/docs"
   run wsm repo id acme/docs
   [ "$status" -eq 0 ] && [[ "$output" == *"acme/docs"$'\t'"no id"* ]]
   run wsm repo id --new acme/docs

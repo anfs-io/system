@@ -1,7 +1,7 @@
 # wsm
 #
 # Installs wsm (~/.local/bin/wsm), which puts the spaces anfs sources define (spaces/**/space.yml)
-# in place, under the spaces' home (WSM_SPACES_HOME, wsm.env; default $XDG_DATA_HOME/anfs/spaces).
+# in place, under the spaces' home ($XDG_DATA_HOME/anfs/spaces, a standard).
 # wsm keeps no record: what is installed is read off the links.
 
 post_install() {

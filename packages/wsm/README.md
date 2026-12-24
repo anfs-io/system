@@ -29,29 +29,28 @@ lgat/spaces/
 
 A file under no space (with no `space.yml` above it) is not linked, and wsm warns about it once.
 
-`wsm install lgat/tech` links that space's files into `$WSM_SPACES_HOME/lgat/tech/`, one relative
+`wsm install lgat/tech` links that space's files into `~/.local/share/anfs/spaces/lgat/tech/`, one relative
 link per file (so the directories stay real and what you put in them stays yours), then clones the
 repositories its `space.yml` declares. It installs only the spaces named, not the spaces above
 it.
 
-There is one root, the spaces' home: `WSM_SPACES_HOME`, default `$XDG_DATA_HOME/anfs/spaces`
-(`~/.local/share/anfs/spaces`, beside the sources; wsm writes nothing in your home outside XDG).
-Set it in `~/.config/wsm/wsm.local.env` (`wsm.env` beside it documents it), with `wsm config set
-WSM_SPACES_HOME=<dir>`; `wsm help` and `wsm home ls` print the value in use. A source's spaces are
+There is one root, the spaces' home: `$XDG_DATA_HOME/anfs/spaces` (`~/.local/share/anfs/spaces`,
+beside the sources; wsm writes nothing in your home outside XDG). It is a standard, not a setting;
+`wsm help` and `wsm home show` print it. A source's spaces are
 always under `<root>/<id>/` (`<root>/lgat/marketing/social`; org anfs's root space is
 `<root>/anfs`): `wsm cd <space>` goes there. A shorter path is your own link (`ln -s
 ~/.local/share/anfs/spaces ~/spaces`).
 
 ### The homes: wsm home
 
-Two folders hold your work: the spaces' home and the work home (agm's jobs, `ANFS_WORK_HOME`,
-read from the environment only; default `$XDG_DATA_HOME/anfs/work`). Both are XDG's, a standard:
-wsm moves neither, and wanted elsewhere, that path is your own link (anfs-72pd1).
+Two folders hold your work: the spaces' home and the work home (agm's jobs,
+`$XDG_DATA_HOME/anfs/work`). Both are XDG's, a standard with no setting: wsm moves neither, and
+wanted elsewhere, that path is your own link (anfs-72pd1), e.g. `ln -s /big/disk/spaces
+~/.local/share/anfs/spaces` before the first `wsm install`.
 
 | Command | What |
 | --- | --- |
-| `wsm home ls` | `HOME STATUS PATH`: `spaces` and `work`, each `default`, `setting` or `environment`; `--json` adds `default` |
-| `wsm home path [spaces\|work]` | the path the tools use (the shell snippet exports the spaces' from it) |
+| `wsm home show` | `Spaces` and `Work`, the paths the tools use; `--json` `{spaces, work}` |
 
 Tests: `tests/home.bats`.
 
@@ -80,7 +79,7 @@ wsm comes with anfs (`anfs/wsm`, part of the base install), and `anfs source ins
 | `wsm skill show SPACE/NAME` | One skill a space declares: its state, how it is installed (`link`, `npx`), its directory, each place in the space it is linked or copied to with that one's state, and its `SKILL.md` |
 | `wsm skill install [SPEC] [-n]` | Installs the declared skills of the installed spaces under `SPEC` into their directories (the skills half of `install`) |
 | `wsm skill rm [-y] SPEC...` | Asks, then removes a space's declared skills from it, or one (`<space id>/<name>`); skills it does not declare stay |
-| `wsm install [SPEC...] [-n] [-f] [-y]` | Links spaces into `$WSM_SPACES_HOME/<id>`, clones their repositories, links their `source:` entries to the sources and installs their `skills:`. With no `SPEC`, the space at `.`, which must hold a `space.yml` |
+| `wsm install [SPEC...] [-n] [-f] [-y]` | Links spaces into `~/.local/share/anfs/spaces/<id>`, clones their repositories, links their `source:` entries to the sources and installs their `skills:`. With no `SPEC`, the space at `.`, which must hold a `space.yml` |
 | `wsm remove [-y] SPEC...` | Asks, then unlinks installed spaces; cloned repos and your own files stay |
 | `wsm new [ORG/]PATH` | Creates a space in the source that serves the path (`lgat/marketing/x`: lgat's marketing source), with a new id; installs it when the space around it is installed. Each tool that owns a section of space.yml gives its part: `-i` asks, else each takes its default (docs/concepts/space-sections.md); silent but for `next:`, `-v` says which tool wrote what |
 | `wsm sections [ORG/]PATH` | What `wsm new` would ask for it: each section, its tool, its default and where that comes from; `--json` the questions (the ui's wizard) |
@@ -114,8 +113,6 @@ before anything is linked. `remove` takes the same forms, matched against what i
 `tech/web`); failing that, a source (`lgat` or `lgat/`) names `<root>/lgat`. An ambiguous query
 lists the candidates and exits 2. With `-s`, a source-qualified query needs nothing installed:
 `wsm cd -s lgat/spikes` is `<lgat>/spaces/spikes`.
-
-`~/.config/sh/20-tools/wsm.sh` also exports `WSM_SPACES_HOME` (from `wsm config get`, once per shell; a value already in the environment wins), which a coding agent's hooks read (Claude Code's: anfs/claude): after `wsm config set WSM_SPACES_HOME=...`, open a new shell (until then the old value is the environment's, and wins).
 
 `wsm cd` needs the shell function in `~/.config/sh/20-tools/wsm.sh`: a subshell cannot change its parent's
 directory, so the binary prints the path and the shell does the `cd`.
@@ -455,8 +452,8 @@ missing, `73` already exists.
 bats packages/wsm/tests/
 ```
 
-The suite runs the script straight out of the package with `HOME`, the XDG dirs and
-`WSM_SPACES_HOME` in a temporary directory, and clones over `file://` from bare repos it makes; no
+The suite runs the script straight out of the package with `HOME` and the XDG dirs (so the
+spaces' home) in a temporary directory, and clones over `file://` from bare repos it makes; no
 network.
 
 `bench/run` is wsm's benchmark set for `vrm perf <release> --now` and the release's perf step (core's

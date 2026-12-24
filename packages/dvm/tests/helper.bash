@@ -63,7 +63,7 @@ host() {
   [[ "$HOME" != "$_DVM_REAL_HOME" && "$HOME" != "$_DVM_REAL_HOME"/* ]] || { echo "HOME is not a temp dir" >&2; return 1; }
   export HOME XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$HOME/.run"
-  export WSM_SPACES_HOME="$HOME/spaces" GIT_CONFIG_GLOBAL="$HOME/.gitconfig" ANFS_HOST="$name"
+  export GIT_CONFIG_GLOBAL="$HOME/.gitconfig" ANFS_HOST="$name"
   export DVM_TAILNET="$T/bin/tailnet" DVM_BUS_RELOAD="${DVM_TEST_APPLY:-$T/bin/reload}" DVM_NATS="${DVM_TEST_NATS:-$T/bin/nats}"
   export DVM_SSH_HOST_KEY="$HOME/ssh_host_ed25519_key.pub" DVM_POSTURE=off
   PATH="$HOME/.local/bin:$BASEPATH"

@@ -77,17 +77,15 @@ EOF
 }
 
 @test "anfs_conf_env_only: the XDG kinds' homes and the job switch" {
-  in_paths 'for n in ANFS_WORK ANFS_WORK_HOME ANFS_WORK_TMP PCM_CONFIG_HOME ANFS_DATA_HOME TSM_STATE_HOME X_CACHE_HOME \
-    WSM_SPACES_HOME PCM_VOLUMES_HOME ANFS_WORK_JOB PCM_HEALTH_TIMEOUT; do anfs_conf_env_only "$n" && echo "$n yes" || echo "$n no"; done'
+  in_paths 'for n in ANFS_WORK ANFS_WORK_TMP PCM_CONFIG_HOME ANFS_DATA_HOME TSM_STATE_HOME X_CACHE_HOME \
+    PCM_VOLUMES_HOME ANFS_WORK_JOB PCM_HEALTH_TIMEOUT; do anfs_conf_env_only "$n" && echo "$n yes" || echo "$n no"; done'
   [ "$status" -eq 0 ]
   [ "$output" = "ANFS_WORK yes
-ANFS_WORK_HOME yes
 ANFS_WORK_TMP yes
 PCM_CONFIG_HOME yes
 ANFS_DATA_HOME yes
 TSM_STATE_HOME yes
 X_CACHE_HOME yes
-WSM_SPACES_HOME no
 PCM_VOLUMES_HOME no
 ANFS_WORK_JOB no
 PCM_HEALTH_TIMEOUT no" ]
@@ -147,13 +145,13 @@ PCM_HEALTH_TIMEOUT no" ]
 }
 
 @test "ANFS_WORK and a *_HOME in a file are not exported, and each warns once" {
-  printf 'ANFS_WORK=job\nANFS_WORK_HOME=/w\nANFS_UPDATE_CACHE_DURATION=1\n' > "$XDG_CONFIG_HOME/anfs/anfs.env"
+  printf 'ANFS_WORK=job\nANFS_WORK_TMP=/w\nANFS_UPDATE_CACHE_DURATION=1\n' > "$XDG_CONFIG_HOME/anfs/anfs.env"
   printf 'PCM_CONFIG_HOME=/x\nPCM_DATA_HOME=/y\nPCM_HEALTH_TIMEOUT=3\n' > "$XDG_CONFIG_HOME/pcm/pcm.env"
-  in_paths 'anfs_tool_paths pcm; echo "${ANFS_WORK-unset} ${ANFS_WORK_HOME-unset} $ANFS_UPDATE_CACHE_DURATION $PCM_CONFIG_HOME $PCM_DATA_HOME $PCM_HEALTH_TIMEOUT"'
+  in_paths 'anfs_tool_paths pcm; echo "${ANFS_WORK-unset} ${ANFS_WORK_TMP-unset} $ANFS_UPDATE_CACHE_DURATION $PCM_CONFIG_HOME $PCM_DATA_HOME $PCM_HEALTH_TIMEOUT"'
   [ "$status" -eq 0 ]
   [ "${lines[-1]}" = "unset unset 1 $HOME/.config/pcm $HOME/.local/share/pcm 3" ]
   [ "$(grep -c 'anfs: ~/.config/anfs/anfs.env: ANFS_WORK is read from the environment only' <<< "$output")" -eq 1 ]
-  [ "$(grep -c 'ANFS_WORK_HOME is read from the environment only' <<< "$output")" -eq 1 ]
+  [ "$(grep -c 'ANFS_WORK_TMP is read from the environment only' <<< "$output")" -eq 1 ]
   [ "$(grep -c 'anfs: ~/.config/pcm/pcm.env: PCM_CONFIG_HOME is read from the environment only' <<< "$output")" -eq 1 ]
   [ "$(grep -c 'PCM_DATA_HOME is read from the environment only' <<< "$output")" -eq 1 ]
 }

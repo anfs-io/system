@@ -10,7 +10,7 @@ bats_require_minimum_version 1.5.0
 setup() {
   local lib="$BATS_TEST_DIRNAME/../../../distro/lib/ppm"
   local anfs="$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
-  unset ANFS_WORK ANFS_WORK_SAID ANFS_SCOPE ANFS_SCOPE_RUN ANFS_SOURCES_HOME WSM_SPACES_HOME
+  unset ANFS_WORK ANFS_WORK_SAID ANFS_SCOPE ANFS_SCOPE_RUN ANFS_SOURCES_HOME
   unset ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_CACHE_HOME ANFS_STATE_HOME
   T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
   export HOME="$T/home" XDG_CONFIG_HOME="$T/home/.config" XDG_DATA_HOME="$T/home/.local/share"
@@ -65,8 +65,8 @@ ids() { cut -f1 <<< "$output" | sort | xargs; }
 
 @test "list: inside an organisation's folder, its packages; --all and outside, every one" {
   export ANFS_SCOPE=directory
-  mkdir -p "$HOME/spaces/beta/x"
-  cd "$HOME/spaces/beta/x"
+  mkdir -p "$HOME/.local/share/anfs/spaces/beta/x"
+  cd "$HOME/.local/share/anfs/spaces/beta/x"
   ANFS_TABLE=tsv run --separate-stderr list
   [ "$status" -eq 0 ]
   [ "$(ids)" = "beta/old beta/zsh" ]
@@ -88,8 +88,8 @@ ids() { cut -f1 <<< "$output" | sort | xargs; }
 }
 
 @test "list: ANFS_SCOPE=all (the default) and a ppm another tool runs list every one" {
-  mkdir -p "$HOME/spaces/beta"
-  cd "$HOME/spaces/beta"
+  mkdir -p "$HOME/.local/share/anfs/spaces/beta"
+  cd "$HOME/.local/share/anfs/spaces/beta"
   ANFS_TABLE=tsv run --separate-stderr list
   [ "$(ids)" = "acme/git beta/old beta/zsh" ]
   ANFS_SCOPE=directory ANFS_SCOPE_RUN=1 ANFS_TABLE=tsv run --separate-stderr list

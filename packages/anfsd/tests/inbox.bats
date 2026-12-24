@@ -280,10 +280,10 @@ A4=01a16b00-0000-7000-8000-0000000a0004
   [ "$(cat "$STUB/anfsd.calls")" = "inbox ask merge --job hand-1 --actor shell:t --repo core --repo stack" ]
   # asked in a space (below its directory): that space's, by id and path
   rm "$STUB/anfsd.calls"
-  mkdir -p "$HOME/spaces/sp/sub"
-  printf 'id: abcde23456\n' > "$HOME/spaces/sp/space.yml"
-  cd "$HOME/spaces/sp/sub"
-  WSM_SPACES_HOME="$HOME/spaces" ib ask merge --job hand-1
+  mkdir -p "$HOME/.local/share/anfs/spaces/sp/sub"
+  printf 'id: abcde23456\n' > "$HOME/.local/share/anfs/spaces/sp/space.yml"
+  cd "$HOME/.local/share/anfs/spaces/sp/sub"
+  ib ask merge --job hand-1
   [ "$status" -eq 0 ]
   [ "$(cat "$STUB/anfsd.calls")" = "inbox ask merge --job hand-1 --actor shell:t --space abcde23456 --space-path sp" ]
   ib ask deploy --job hand-1

@@ -50,12 +50,13 @@ fi
 mkdir -p "$dir"
 dir=$(cd -P "$dir" && pwd -P)
 
-# The environment of fixture <t>: its HOME, every XDG directory and wsm's homes inside it
+# The environment of fixture <t>: its HOME and every XDG directory inside it (the spaces' home is
+# XDG's)
 fixture_env() {
   local t="$1"
   export HOME="$t/home" XDG_CONFIG_HOME="$t/home/.config" XDG_DATA_HOME="$t/home/.local/share"
   export XDG_STATE_HOME="$t/home/.local/state" XDG_CACHE_HOME="$t/home/.cache" XDG_RUNTIME_DIR="$t/run"
-  export WSM_SPACES_HOME="$t/home/spaces" ANFS_LOG=off ANFS_EVENT_LOG=off ANFS_LIB="$lib" ANFS_MACHINE_DEFAULT=
+  export ANFS_LOG=off ANFS_EVENT_LOG=off ANFS_LIB="$lib" ANFS_MACHINE_DEFAULT=
   export GIT_CONFIG_NOSYSTEM=1
   unset ANFS_WORK ANFS_WORK_SAID WSM_ANFS ANFS_EVENT_SPOOL ANFS_RUN ANFS_ACTOR ANFS_AS ANFS_SPACE
   unset ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_STATE_HOME ANFS_CACHE_HOME ANFS_SOURCES_HOME

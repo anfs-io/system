@@ -80,8 +80,8 @@ directory holding a git worktree of every repo the work touches, all on one bran
 job:
 
 ```
-<work home>/                  $ANFS_WORK_HOME (the environment only, never a settings file), default
-                              ~/.local/share/anfs/work
+<work home>/                  $XDG_DATA_HOME/anfs/work, a standard (no setting; elsewhere is
+                              your own link): ~/.local/share/anfs/work
   <job>/                      the job's name is the branch's name
     kernel/  extensions/  anfs/  worktrees of the clones under sources/, named by label
     docs/                     a worktree of a repository a space clones
@@ -135,7 +135,7 @@ agm work remove [-f] [-y] <job>             worktrees, merged branches, the dire
   (`anfs_confirm`; `-y` does not ask). It deletes each branch that is merged into main (with
   `-f`, the others too), the directory and the job's `TMPDIR` and `PMM_SOCK_DIR`, so the next job
   of that number starts empty.
-- The number is chosen under a lock (`$ANFS_WORK_HOME/.numbers.lock`), so jobs made at the same
+- The number is chosen under a lock (`<work home>/.numbers.lock`), so jobs made at the same
   moment get different ones.
 
 ### Isolation: what a job's tests may share

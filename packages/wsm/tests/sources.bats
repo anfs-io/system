@@ -13,7 +13,7 @@ setup() {
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
   T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
   SRCS="$HOME/.local/share/anfs/sources"
-  H="$HOME/spaces/acme/tech"
+  H="$SPACES/acme/tech"
   # the organisation acme (its default source: the spaces) and its source acme/lib (a git
   # checkout), local directories in the machine's list
   mkdir -p "$T/srcs/acme/spaces" "$T/srcs/lib" "$HOME/.config/anfs" "$SRCS/acme"

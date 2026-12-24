@@ -1,9 +1,10 @@
 # Shared setup for wsm's tests.
 #
-# Every test runs the script straight out of the package, with HOME, every XDG_* directory, the
-# anfs and wsm homes and WSM_SPACES_HOME inside the per-test temp directory, so nothing reaches the
-# real home: redirecting HOME alone is not enough when XDG_STATE_HOME is set (agents/05b's
-# incident). wsm_guard fails the test if STATE would still resolve under the real home.
+# Every test runs the script straight out of the package, with HOME, every XDG_* directory and the
+# anfs and wsm homes inside the per-test temp directory (the spaces' home, SPACES, is XDG's, so it
+# is too), so nothing reaches the real home: redirecting HOME alone is not enough when
+# XDG_STATE_HOME is set (agents/05b's incident). wsm_guard fails the test if STATE would still
+# resolve under the real home.
 
 load ../../core/tests/not  # not <command>: tests/not.bash
 
@@ -49,8 +50,9 @@ wsm_setup() {
   # Nothing of the session running the tests: no run's spool, no run, no claimed actor or role,
   # no agent harness's variables (ANFS_TEST_UNSET), no machine default for agent sessions (WSM_ANFS)
   unset ANFS_EVENT_SPOOL ANFS_RUN ANFS_ACTOR ANFS_AS ANFS_SPACE AI_AGENT ANFS_TEST ANFS_LEASE_NOW WSM_ANFS $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
-  WSM_SPACES_HOME="$HOME/spaces"
-  export HOME XDG_STATE_HOME XDG_CONFIG_HOME XDG_DATA_HOME XDG_CACHE_HOME XDG_RUNTIME_DIR WSM_SPACES_HOME
+  # the spaces' home, as wsm finds it (paths.sh's anfs_spaces_home)
+  export SPACES="$ANFS_DATA_HOME/spaces"
+  export HOME XDG_STATE_HOME XDG_CONFIG_HOME XDG_DATA_HOME XDG_CACHE_HOME XDG_RUNTIME_DIR
   export ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_CACHE_HOME ANFS_STATE_HOME
   export WSM_CONFIG_HOME WSM_DATA_HOME WSM_CACHE_HOME WSM_STATE_HOME ANFSD_STATE_HOME ANFSD_CONFIG_HOME
   export ANFS_LOG=off   # no log file from tests (lib/anfs/log.sh)

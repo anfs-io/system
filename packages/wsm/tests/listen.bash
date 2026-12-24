@@ -13,7 +13,7 @@ listen_setup() {
   space_def acme <<<'id: acmeroot22'
   wsm install acme >/dev/null
   export ANFS_EVENT_LOG=on
-  SP="$WSM_SPACES_HOME/acme"
+  SP="$SPACES/acme"
   L="$XDG_STATE_HOME/anfs/leases/acmeroot22"
   EVF="$XDG_STATE_HOME/anfs/events/acmeroot22"
   T="$BATS_TEST_TMPDIR"

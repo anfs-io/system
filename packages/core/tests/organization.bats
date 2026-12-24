@@ -31,7 +31,7 @@ setup() {
   export PATH="$tools:/usr/bin:/bin:/usr/sbin:/sbin"
   unset ANFS_JSON ANFS_TABLE COLUMNS PPM_STATE_HOME PSM_STATE_HOME PMM_DATA_HOME ANFS_STATE_HOME ANFS_CACHE_HOME
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$HOME/.local/state"
-  export XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run" WSM_SPACES_HOME="$HOME/spaces"
+  export XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run"
   export PMM_SOCK_DIR="$T/pmm-sock"
   mkdir -p -m 700 "$XDG_RUNTIME_DIR"
   export ANFS_LOG=off GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
@@ -378,7 +378,7 @@ Y
 # is not .anfs; a local path; the tool's own .anfs by URL; core by name with a ref; stack by URL),
 # system.yml, and flat checkouts sources/<label> with records, links and spaces into them
 old_machine() {
-  mkdir -p "$T/notes" "$HOME/.config/consumer" "$HOME/.config/lib" "$HOME/spaces/mine" "$HOME/.agents/skills"
+  mkdir -p "$T/notes" "$HOME/.config/consumer" "$HOME/.config/lib" "$HOME/.local/share/anfs/spaces/mine" "$HOME/.agents/skills"
   cat > "$HOME/.config/anfs/user.yml" <<YML
 # mine
 sources:
@@ -406,7 +406,7 @@ YML
   ln -s ../../.local/share/anfs/sources/core/packages/consumer/home/.config/consumer/rc "$HOME/.config/consumer/rc"
   ln -s ../../.local/share/anfs/sources/mine/packages/lib/home/.config/lib/rc "$HOME/.config/lib/rc"
   ln -s ../../.local/share/anfs/sources/core/skills/sk "$HOME/.agents/skills/sk"
-  ln -s ../../.local/share/anfs/sources/mine/spaces/space.yml "$HOME/spaces/mine/space.yml"
+  ln -s ../../sources/mine/spaces/space.yml "$HOME/.local/share/anfs/spaces/mine/space.yml"
   date +%s > "$HOME/.cache/anfs/updated/core"
 }
 
@@ -448,8 +448,8 @@ Y
   [ "$(readlink "$HOME/.config/consumer/rc")" = ../../.local/share/anfs/sources/anfs/kernel/packages/consumer/home/.config/consumer/rc ]
   [ "$(readlink "$HOME/.config/lib/rc")" = ../../.local/share/anfs/sources/mine/anfs/packages/lib/home/.config/lib/rc ]
   [ "$(readlink "$HOME/.agents/skills/sk")" = ../../.local/share/anfs/sources/anfs/kernel/skills/sk ]
-  [ -e "$HOME/.config/consumer/rc" ] && [ -e "$HOME/.config/lib/rc" ] && [ -e "$HOME/spaces/mine/space.yml" ]
-  [[ "$(readlink "$HOME/spaces/mine/space.yml")" == */sources/mine/anfs/spaces/space.yml ]]
+  [ -e "$HOME/.config/consumer/rc" ] && [ -e "$HOME/.config/lib/rc" ] && [ -e "$HOME/.local/share/anfs/spaces/mine/space.yml" ]
+  [[ "$(readlink "$HOME/.local/share/anfs/spaces/mine/space.yml")" == */sources/mine/anfs/spaces/space.yml ]]
   # the organisations' organization.yml linked
   [ "$(readlink "$ODIR/anfs.yml")" = "$S/anfs/anfs/organization.yml" ]
   [ "$(readlink "$ODIR/mine.yml")" = "$S/mine/anfs/organization.yml" ]

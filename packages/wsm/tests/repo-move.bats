@@ -17,10 +17,10 @@ setup() {
   wsm_setup
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
-  export ANFS_WORK_HOME="$HOME/work"
+  WORK="$ANFS_DATA_HOME/work"  # the work home, XDG's (work.sh's anfs_work_home)
   T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
   SRCS="$HOME/.local/share/anfs/sources"
-  ROOT="$HOME/spaces"
+  ROOT="$SPACES"
   DOCS=$(mkbare docs) WEB=$(mkbare website)
   # anfs (its default source holds the spaces) and anfs/kernel, a git checkout
   mkdir -p "$T/srcs/anfs/spaces/marketing" "$T/srcs/kernel" "$HOME/.config/anfs" "$SRCS/anfs"
@@ -50,7 +50,7 @@ dispatch:
      as: maintainer, job: {repos: [kernel]}}
 EOF
   cat > "$MKYML" <<'EOF'
-# anfs/marketing: `wsm install anfs/marketing` links this directory's files into $WSM_SPACES_HOME/anfs/marketing
+# anfs/marketing: `wsm install anfs/marketing` links this directory's files into ~/.local/share/anfs/spaces/anfs/marketing
 id: hw276xomqt                 # this space's id: never change it (wsm id; the event log is filed by it)
 repositories: []
 #  - url: git@github.com:you/thing
@@ -72,9 +72,9 @@ dirty_clone() {
   git -C "$W" branch -q local-only
   git -C "$W" commit -q --allow-empty -m "not pushed"
   echo untracked > "$W/new.txt"
-  mkdir -p "$HOME/work/j1"
-  git -C "$W" worktree add -q -b j1 "$HOME/work/j1/website" HEAD
-  printf 'branch: j1\nnumber: 1\nrepos:\n  - {name: website, origin: "%s", base: x, main: main}\n' "$W" > "$HOME/work/j1/.job.yml"
+  mkdir -p "$WORK/j1"
+  git -C "$W" worktree add -q -b j1 "$WORK/j1/website" HEAD
+  printf 'branch: j1\nnumber: 1\nrepos:\n  - {name: website, origin: "%s", base: x, main: main}\n' "$W" > "$WORK/j1/.job.yml"
 }
 # What git says of a clone: HEAD, status, stashes, branches
 gitstate() {
@@ -94,9 +94,9 @@ inode() { ls -id "$1" | awk '{print $1}'; }
   [ "$output" = "repo     anfs/website -> anfs/marketing/website
 edit     ~/.local/share/anfs/sources/anfs/anfs/spaces/space.yml: its entry out (1 line)
 edit     ~/.local/share/anfs/sources/anfs/anfs/spaces/marketing/space.yml: the entry in
-move     ~/spaces/anfs/website -> ~/spaces/anfs/marketing/website (one rename: its changes, stashes and branches with it)
-repair   ~/work/j1/website (a worktree of it: git worktree repair)
-job      ~/work/j1/.job.yml: origin -> ~/spaces/anfs/marketing/website
+move     ~/.local/share/anfs/spaces/anfs/website -> ~/.local/share/anfs/spaces/anfs/marketing/website (one rename: its changes, stashes and branches with it)
+repair   ~/.local/share/anfs/work/j1/website (a worktree of it: git worktree repair)
+job      ~/.local/share/anfs/work/j1/.job.yml: origin -> ~/.local/share/anfs/spaces/anfs/marketing/website
 commit   ~/.local/share/anfs/sources/anfs/anfs (not committed: --commit does it)" ]
   [ "$(cat "$ROOTYML")" = "$before_r" ]
   [ "$(cat "$MKYML")" = "$before_m" ]
@@ -118,9 +118,9 @@ commit   ~/.local/share/anfs/sources/anfs/anfs (not committed: --commit does it)
   [ "$(gitstate "$N")" = "$st" ]
   [ "$(cat "$N/new.txt")" = untracked ]
   # the worktree is the clone's again, and its job names the new place
-  [ "$(git -C "$HOME/work/j1/website" rev-parse --git-common-dir)" = "$N/.git" ]
-  git -C "$HOME/work/j1/website" status --porcelain >/dev/null
-  [ "$(yq -r '.repos[0].origin' "$HOME/work/j1/.job.yml")" = "$N" ]
+  [ "$(git -C "$WORK/j1/website" rev-parse --git-common-dir)" = "$N/.git" ]
+  git -C "$WORK/j1/website" status --porcelain >/dev/null
+  [ "$(yq -r '.repos[0].origin' "$WORK/j1/.job.yml")" = "$N" ]
   # the root space.yml lost exactly that line; marketing's gained it below repositories:
   [ "$(grep -c anfs-io "$ROOTYML" || true)" = 0 ]
   [ "$(git -C "$T/srcs/anfs" diff -U0 -- spaces/space.yml | grep '^[-+][^-+]')" = "-  - url: file://$WEB" ]
@@ -145,9 +145,9 @@ commit   ~/.local/share/anfs/sources/anfs/anfs (not committed: --commit does it)
   [ "$output" = "moved    anfs/website -> anfs/marketing/website
 edited   ~/.local/share/anfs/sources/anfs/anfs/spaces/space.yml: its entry out (1 line)
 edited   ~/.local/share/anfs/sources/anfs/anfs/spaces/marketing/space.yml: the entry in
-moved    ~/spaces/anfs/website -> ~/spaces/anfs/marketing/website (one rename: its changes, stashes and branches with it)
-repaired ~/work/j1/website (a worktree of it)
-edited   ~/work/j1/.job.yml: origin -> ~/spaces/anfs/marketing/website
+moved    ~/.local/share/anfs/spaces/anfs/website -> ~/.local/share/anfs/spaces/anfs/marketing/website (one rename: its changes, stashes and branches with it)
+repaired ~/.local/share/anfs/work/j1/website (a worktree of it)
+edited   ~/.local/share/anfs/work/j1/.job.yml: origin -> ~/.local/share/anfs/spaces/anfs/marketing/website
 next: commit it in $T/srcs/anfs (--commit does it)" ]
 }
 

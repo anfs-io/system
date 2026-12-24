@@ -37,7 +37,7 @@ setup() {
   run yq -p json -r '.[0] | keys | join(" ")' <<< "$json"
   [ "$output" = "space state harness lease_summary next_summary status coordinator_kind note dir missing wrong in_the_way leftover id coordinator coordinator_holder file lease next reason parent stamp sections" ]
   run yq -p json -r '.[] | select(.space == "acme/main/tech") | .dir + " " + .status + " " + .missing' <<< "$json"
-  [ "$output" = "$HOME/spaces/acme/main/tech ok 0" ]
+  [ "$output" = "$SPACES/acme/main/tech ok 0" ]
   run yq -p json -r '.[] | select(.space == "acme/spikes/tech") | (.dir | tag) + " " + .status' <<< "$json"
   [ "$output" = "!!null not installed" ]
   space_file acme main/tech/new.md
@@ -77,9 +77,9 @@ setup() {
   space_file acme main/tech/a.md
   space_file acme main/tech/b.md
   wsm install acme/main/tech >/dev/null
-  rm "$HOME/spaces/acme/main/tech/a.md" "$HOME/spaces/acme/main/tech/b.md"
-  echo mine > "$HOME/spaces/acme/main/tech/a.md"
-  ln -s /etc/hosts "$HOME/spaces/acme/main/tech/b.md"
+  rm "$SPACES/acme/main/tech/a.md" "$SPACES/acme/main/tech/b.md"
+  echo mine > "$SPACES/acme/main/tech/a.md"
+  ln -s /etc/hosts "$SPACES/acme/main/tech/b.md"
   [ "$(ls_field acme/main/tech status) $(ls_field acme/main/tech note)" = "partial 1 wrong, 1 in the way" ]
   run wsm ls acme/main/tech
   [ "$output" = $'acme/main/tech\tincomplete\t-\t-\twsm install -f acme/main/tech (1 wrong, 1 in the way)' ]
@@ -90,7 +90,7 @@ setup() {
   space_file acme main/old/notes.md
   space_def acme main/old <<<'repositories: []'
   wsm install acme/main/old acme/main/tech >/dev/null
-  mkdir -p "$HOME/spaces/acme/main/old/clone/.git"
+  mkdir -p "$SPACES/acme/main/old/clone/.git"
   rm -r "$src/main/old"
   run wsm ls
   [[ "$output" == *$'acme/main/old\tnot in the source\t-\t-\twsm remove acme/main/old'* ]]
@@ -99,8 +99,8 @@ setup() {
   run wsm remove -y acme/main/old
   [ "$status" -eq 0 ]
   [[ "$output" == *"removed acme/main/old"* ]]
-  [ ! -L "$HOME/spaces/acme/main/old/notes.md" ] && [ ! -L "$HOME/spaces/acme/main/old/space.yml" ]
-  [ -d "$HOME/spaces/acme/main/old/clone/.git" ]
+  [ ! -L "$SPACES/acme/main/old/notes.md" ] && [ ! -L "$SPACES/acme/main/old/space.yml" ]
+  [ -d "$SPACES/acme/main/old/clone/.git" ]
   run wsm ls
   [[ "$output" != *"not in the source"* ]]
 }
@@ -123,7 +123,7 @@ repositories:
     path: repos/alpha
 YML
   wsm install acme/main/tech >/dev/null
-  local d="$HOME/spaces/acme/main/tech"
+  local d="$SPACES/acme/main/tech"
   echo mine > "$d/TODO"
   ln -s TODO "$d/todo-link"
   mkdir -p "$HOME/vault/notes"
@@ -195,7 +195,7 @@ YML
   run yq -p json -r '.[0] | keys | join(" ")' <<< "$json"
   [ "$output" = "repository status url ahead space path dir role name source source_dir" ]
   run yq -p json -r '.[] | select(.space == "acme/main/tech") | .path + " " + .dir' <<< "$json"
-  [ "$output" = "repos/alpha $HOME/spaces/acme/main/tech/repos/alpha" ]
+  [ "$output" = "repos/alpha $SPACES/acme/main/tech/repos/alpha" ]
   run yq -p json -r '.[] | select(.space == "acme/spikes/tech") | .dir | tag' <<< "$json"
   [ "$output" = '!!null' ]
   # the list flags
@@ -203,14 +203,14 @@ YML
   [ "$output" = acme/spikes/tech/beta ]
   run wsm repo ls --sort=-repository --columns=space
   [ "$output" = $'acme/spikes/tech\nacme/main/tech' ]
-  echo x > "$HOME/spaces/acme/main/tech/repos/alpha/new"
+  echo x > "$SPACES/acme/main/tech/repos/alpha/new"
   run wsm repo ls acme/main/
   [[ "$output" == *"dirty"* && "$output" != *"beta"* ]]
-  rm "$HOME/spaces/acme/main/tech/repos/alpha/new"
-  git -C "$HOME/spaces/acme/main/tech/repos/alpha" -c user.email=t@t -c user.name=t commit -qm x --allow-empty
+  rm "$SPACES/acme/main/tech/repos/alpha/new"
+  git -C "$SPACES/acme/main/tech/repos/alpha" -c user.email=t@t -c user.name=t commit -qm x --allow-empty
   run wsm repo ls acme/main/tech
   [[ "$output" == *$'acme/main/tech/repos/alpha\tunpushed'* ]]
-  rm -rf "$HOME/spaces/acme/main/tech/repos/alpha"
+  rm -rf "$SPACES/acme/main/tech/repos/alpha"
   run wsm repo ls acme/main/tech
   [[ "$output" == *"missing"* ]]
 }
@@ -233,7 +233,7 @@ YML
   [[ "$(yq -p json -r '.space_yml' <<< "$json")" == "id: "*$'\n# a comment kept\n'* ]]
   wsm install acme/main/tech >/dev/null
   run wsm show acme/main/tech --json
-  [ "$(yq -p json -r '[.status, .dir, (.files | map(.file + "=" + .status) | join(",")), .repos[0].status, .repos[0].dir] | join(" ")' <<< "$output")" = "ok $HOME/spaces/acme/main/tech space.yml=ok clean $HOME/spaces/acme/main/tech/alpha" ]
+  [ "$(yq -p json -r '[.status, .dir, (.files | map(.file + "=" + .status) | join(",")), .repos[0].status, .repos[0].dir] | join(" ")' <<< "$output")" = "ok $SPACES/acme/main/tech space.yml=ok clean $SPACES/acme/main/tech/alpha" ]
   run wsm show acme/main/tech
   [ "$status" -eq 0 ]
   [[ "$output" == "Name: acme/main/tech"* && "$output" == *"Repositories:"* && "$output" == *"space.yml:"* ]]
@@ -269,12 +269,12 @@ YML
   run wsm repo install -n
   [ "$status" -eq 0 ]
   [[ "$output" == *"would clone repos/alpha"* ]]
-  [ ! -e "$HOME/spaces/acme/main/tech/repos/alpha" ]
+  [ ! -e "$SPACES/acme/main/tech/repos/alpha" ]
   run wsm repo install
   [ "$status" -eq 0 ]
-  [ -d "$HOME/spaces/acme/main/tech/repos/alpha/.git" ]
-  [ ! -e "$HOME/spaces/acme/spikes" ]
-  [ ! -e "$HOME/spaces/acme/main/tech/NEWFILE" ]
+  [ -d "$SPACES/acme/main/tech/repos/alpha/.git" ]
+  [ ! -e "$SPACES/acme/spikes" ]
+  [ ! -e "$SPACES/acme/main/tech/NEWFILE" ]
   run wsm repo install acme/main/tech
   [[ "$output" == *"present repos/alpha"* ]]
   run wsm repo install acme/
@@ -297,18 +297,18 @@ repositories:
     path: beta
 YML
   wsm install acme/a acme/a/b/c >/dev/null
-  rm -rf "$HOME/spaces/acme/a/b/c/web" "$HOME/spaces/acme/a/b/c/gamma"
+  rm -rf "$SPACES/acme/a/b/c/web" "$SPACES/acme/a/b/c/gamma"
   run wsm repo install -n acme/a/b/c/web
   [ "$status" -eq 0 ]
   [[ "$output" == *"would clone web"* && "$output" != *gamma* ]]
   run wsm repo install acme/a/b/c/web
   [ "$status" -eq 0 ]
-  [ -d "$HOME/spaces/acme/a/b/c/web/.git" ]
-  [ ! -e "$HOME/spaces/acme/a/b/c/gamma" ]
+  [ -d "$SPACES/acme/a/b/c/web/.git" ]
+  [ ! -e "$SPACES/acme/a/b/c/gamma" ]
   run wsm repo install acme/spikes/tech/beta
   [ "$status" -ne 0 ]
   [[ "$output" == *"acme/spikes/tech is not installed"* ]]
-  [ ! -e "$HOME/spaces/acme/spikes" ]
+  [ ! -e "$SPACES/acme/spikes" ]
   run wsm repo install acme/a/b/c/nope
   [ "$status" -eq 1 ]
 }
@@ -329,7 +329,7 @@ repositories:
     path: declared
 YML
   wsm install acme/main/tech >/dev/null
-  git -C "$HOME/spaces/acme/main/tech/repos/alpha" remote set-url origin https://github.com/o/alpha.git
+  git -C "$SPACES/acme/main/tech/repos/alpha" remote set-url origin https://github.com/o/alpha.git
   yml="$BATS_TEST_TMPDIR/srcs/acme/spaces/main/tech/space.yml"
   before=$(cat "$yml" "$BATS_TEST_TMPDIR/srcs/acme/spaces/spikes/tech/space.yml")
   run wsm repo ssh
@@ -337,10 +337,10 @@ YML
   [[ "$output" == *"acme/main/tech/repos/alpha: origin -> git@github.com:o/alpha.git"* ]]
   [[ "$output" == *"acme/main/tech/repos/beta: already SSH"* ]]
   [[ "$output" == *"acme/spikes/tech/declared: https in space.yml"* ]]
-  [ "$(git -C "$HOME/spaces/acme/main/tech/repos/alpha" remote get-url origin)" = git@github.com:o/alpha.git ]
-  [ "$(git -C "$HOME/spaces/acme/main/tech/repos/beta" remote get-url origin)" = "$b" ]
+  [ "$(git -C "$SPACES/acme/main/tech/repos/alpha" remote get-url origin)" = git@github.com:o/alpha.git ]
+  [ "$(git -C "$SPACES/acme/main/tech/repos/beta" remote get-url origin)" = "$b" ]
   [ "$(cat "$yml" "$BATS_TEST_TMPDIR/srcs/acme/spaces/spikes/tech/space.yml")" = "$before" ]
-  [ ! -e "$HOME/spaces/acme/spikes" ]
+  [ ! -e "$SPACES/acme/spikes" ]
   run wsm repo ssh acme/main/tech
   [ "$status" -eq 0 ]
   [[ "$output" == *"alpha: already SSH"* && "$output" != *declared* ]]
@@ -363,7 +363,7 @@ repositories:
   - url: $c
 YML
   wsm install acme/main/tech >/dev/null
-  d="$HOME/spaces/acme/main/tech"
+  d="$SPACES/acme/main/tech"
   br=$(git -C "$d/repos/alpha" branch --show-current)
   # neither names nor --all: a usage error naming what is ahead
   run wsm repo push
@@ -413,7 +413,7 @@ repositories:
   - url: $a
 YML
   wsm install acme/main/tech >/dev/null
-  d="$HOME/spaces/acme/main/tech/alpha"
+  d="$SPACES/acme/main/tech/alpha"
   br=$(git -C "$d" branch --show-current)
   git -C "$d" commit -q --allow-empty -m a
   # a stub of anfs-dev's hook: the first push commits a bump on HEAD and refuses, the next goes
@@ -445,7 +445,7 @@ repositories:
   - url: $b
 YML
   wsm install acme/main/tech >/dev/null
-  d="$HOME/spaces/acme/main/tech/alpha" e="$HOME/spaces/acme/main/tech/beta"
+  d="$SPACES/acme/main/tech/alpha" e="$SPACES/acme/main/tech/beta"
   br=$(git -C "$d" branch --show-current)
   git -C "$d" commit -q --allow-empty -m a
   echo wip > "$d/wip.txt"
@@ -491,7 +491,7 @@ YML
   mkdir -p "$(mksource out)/other"
   git init -q "$BATS_TEST_TMPDIR/srcs/out/other"
   wsm install acme/main/tech >/dev/null
-  [ -L "$HOME/spaces/acme/main/tech/out" ]
+  [ -L "$SPACES/acme/main/tech/out" ]
   run wsm __complete repo push ""
   [ "$status" -eq 0 ]
   [ "$output" = $'acme/main/tech/repos/alpha\nacme/main/tech\nacme/main/\nacme/' ]
@@ -517,7 +517,7 @@ repositories:
     path: repos/gamma
 YML
   wsm install -y acme/ >/dev/null
-  d="$HOME/spaces/acme/main"
+  d="$SPACES/acme/main"
   br=$(git -C "$d/tech/alpha" branch --show-current)
   git -C "$d/tech/alpha" commit -q --allow-empty -m a
   git -C "$d/finance/gamma" commit -q --allow-empty -m c
@@ -569,12 +569,12 @@ YML
 @test "path resolves an id, then the end of one: one segment or two" {
   wsm install -y acme/ >/dev/null
   run wsm path acme/main/tech
-  [ "$output" = "$HOME/spaces/acme/main/tech" ]
+  [ "$output" = "$SPACES/acme/main/tech" ]
   run wsm path finance
   [ "$status" -eq 0 ]
-  [ "$output" = "$HOME/spaces/acme/main/finance" ]
+  [ "$output" = "$SPACES/acme/main/finance" ]
   run wsm path spikes/tech
-  [ "$output" = "$HOME/spaces/acme/spikes/tech" ]
+  [ "$output" = "$SPACES/acme/spikes/tech" ]
 }
 
 @test "an ambiguous query lists the candidates and exits 2; none or not installed exits 1" {
@@ -592,7 +592,7 @@ YML
 
 @test "a space whose directory is gone is not installed: 1, never 3" {
   wsm install acme/main/tech >/dev/null
-  rm -r "$HOME/spaces/acme/main/tech"
+  rm -r "$SPACES/acme/main/tech"
   run wsm path acme/main/tech
   [ "$status" -eq 1 ]
 }
@@ -600,14 +600,14 @@ YML
 @test "path with no query is the deepest installed space containing ." {
   space_def acme main/tech/web <<<'repositories: []'
   wsm install -y acme/main/ >/dev/null
-  mkdir -p "$HOME/spaces/acme/main/tech/web/deep/er"
-  cd "$HOME/spaces/acme/main/tech/web/deep/er"
+  mkdir -p "$SPACES/acme/main/tech/web/deep/er"
+  cd "$SPACES/acme/main/tech/web/deep/er"
   run wsm path
   [ "$status" -eq 0 ]
-  [ "$output" = "$HOME/spaces/acme/main/tech/web" ]
-  cd "$HOME/spaces/acme/main/tech"
+  [ "$output" = "$SPACES/acme/main/tech/web" ]
+  cd "$SPACES/acme/main/tech"
   run wsm path
-  [ "$output" = "$HOME/spaces/acme/main/tech" ]
+  [ "$output" = "$SPACES/acme/main/tech" ]
   cd "$HOME"
   run wsm path
   [ "$status" -eq 1 ]
@@ -616,9 +616,9 @@ YML
 @test "path takes a source for its directory" {
   wsm install acme/main/tech >/dev/null
   run wsm path acme/
-  [ "$output" = "$HOME/spaces/acme" ]
+  [ "$output" = "$SPACES/acme" ]
   run wsm path acme
-  [ "$output" = "$HOME/spaces/acme" ]
+  [ "$output" = "$SPACES/acme" ]
 }
 
 @test "path -s gives the directory in the source; a qualified name needs nothing installed" {
@@ -635,7 +635,7 @@ YML
   wsm install acme/main/finance >/dev/null
   run wsm path -s finance
   [ "$output" = "$src/main/finance" ]
-  cd "$HOME/spaces/acme/main/finance"
+  cd "$SPACES/acme/main/finance"
   run wsm path -s
   [ "$output" = "$src/main/finance" ]
 }
@@ -652,17 +652,17 @@ repositories:
 YML
   space_file acme main/tech/docs/notes.md
   wsm install -y acme/main/ >/dev/null
-  echo mine > "$HOME/spaces/acme/main/tech/TODO"
+  echo mine > "$SPACES/acme/main/tech/TODO"
   run wsm remove acme/main/tech </dev/null
   [ "$status" -eq 77 ]
-  [ -L "$HOME/spaces/acme/main/tech/space.yml" ]
+  [ -L "$SPACES/acme/main/tech/space.yml" ]
   run wsm remove -y acme/main/tech
   [ "$status" -eq 0 ]
   [[ "$output" == *"removed acme/main/tech"* ]]
-  [ ! -e "$HOME/spaces/acme/main/tech/space.yml" ]
-  [ ! -e "$HOME/spaces/acme/main/tech/docs" ]
-  [ -f "$HOME/spaces/acme/main/tech/repos/alpha/README" ]
-  [ -f "$HOME/spaces/acme/main/tech/TODO" ]
+  [ ! -e "$SPACES/acme/main/tech/space.yml" ]
+  [ ! -e "$SPACES/acme/main/tech/docs" ]
+  [ -f "$SPACES/acme/main/tech/repos/alpha/README" ]
+  [ -f "$SPACES/acme/main/tech/TODO" ]
   [ "$(installed)" = acme/main/finance ]
 }
 
@@ -670,12 +670,12 @@ YML
   wsm install -y acme/ >/dev/null
   run wsm remove -y acme/main/
   [ "$status" -eq 0 ]
-  [ ! -e "$HOME/spaces/acme/main" ]
+  [ ! -e "$SPACES/acme/main" ]
   [ "$(installed)" = acme/spikes/tech ]
   run wsm remove -y acme/main/
   [ "$status" -eq 1 ]
   wsm remove -y acme/ >/dev/null
-  [ ! -e "$HOME/spaces/acme" ] && [ -d "$HOME/spaces" ]
+  [ ! -e "$SPACES/acme" ] && [ -d "$SPACES" ]
 }
 
 @test "removing a child space leaves its parent's links; removing the parent leaves the child's" {
@@ -684,34 +684,34 @@ YML
   space_file acme main/tech/t.md
   wsm install acme/main acme/main/tech >/dev/null
   wsm remove -y acme/main/tech >/dev/null
-  [ -L "$HOME/spaces/acme/main/org.md" ] && [ -L "$HOME/spaces/acme/main/space.yml" ]
-  [ ! -e "$HOME/spaces/acme/main/tech" ]
+  [ -L "$SPACES/acme/main/org.md" ] && [ -L "$SPACES/acme/main/space.yml" ]
+  [ ! -e "$SPACES/acme/main/tech" ]
   wsm install acme/main/tech >/dev/null
   wsm remove -y acme/main >/dev/null
-  [ ! -e "$HOME/spaces/acme/main/org.md" ]
-  [ -L "$HOME/spaces/acme/main/tech/t.md" ]
+  [ ! -e "$SPACES/acme/main/org.md" ]
+  [ -L "$SPACES/acme/main/tech/t.md" ]
 }
 
 @test "remove takes space.yml last: an interrupted remove leaves the space partial" {
   space_file acme main/tech/docs/n.md
   wsm install acme/main/tech >/dev/null
-  chmod 555 "$HOME/spaces/acme/main/tech/docs"
+  chmod 555 "$SPACES/acme/main/tech/docs"
   run wsm remove -y acme/main/tech
-  chmod 755 "$HOME/spaces/acme/main/tech/docs"
+  chmod 755 "$SPACES/acme/main/tech/docs"
   [ "$status" -ne 0 ]
-  [ -L "$HOME/spaces/acme/main/tech/space.yml" ]
+  [ -L "$SPACES/acme/main/tech/space.yml" ]
   [ "$(ls_field acme/main/tech status)" = ok ]
-  rm "$HOME/spaces/acme/main/tech/docs/n.md"
+  rm "$SPACES/acme/main/tech/docs/n.md"
   [ "$(ls_field acme/main/tech status)" = partial ]
 }
 
 @test "remove leaves a link the user replaced" {
   wsm install acme/main/tech >/dev/null
-  rm "$HOME/spaces/acme/main/tech/space.yml"
-  echo mine > "$HOME/spaces/acme/main/tech/space.yml"
+  rm "$SPACES/acme/main/tech/space.yml"
+  echo mine > "$SPACES/acme/main/tech/space.yml"
   run wsm remove -y acme/main/tech
   [ "$status" -eq 1 ]
-  [ "$(cat "$HOME/spaces/acme/main/tech/space.yml")" = mine ]
+  [ "$(cat "$SPACES/acme/main/tech/space.yml")" = mine ]
 }
 
 # --- new and add ---------------------------------------------------------------------------
@@ -773,27 +773,27 @@ YML
   space_file acme main/tech/web/index.md
   src_git acme
   wsm install acme/main/tech >/dev/null
-  cd "$HOME/spaces/acme/main/tech"
+  cd "$SPACES/acme/main/tech"
   run wsm new web
   [ "$status" -eq 0 ]
   [ -f "$BATS_TEST_TMPDIR/srcs/acme/spaces/main/tech/web/space.yml" ]
-  [ -L "$HOME/spaces/acme/main/tech/web/space.yml" ]
+  [ -L "$SPACES/acme/main/tech/web/space.yml" ]
   [[ "$output" == *"next: commit it in "*"srcs/acme (--commit does it)"* ]]
   # it took the file below it, whose link was already right
   [ "$(ls_field acme/main/tech/web status)" = ok ]
   [ "$(ls_field acme/main/tech status)" = ok ]
   # where no space around it is installed, it is only created
-  cd "$HOME/spaces/acme"
+  cd "$SPACES/acme"
   run wsm new ops
   [ "$status" -eq 0 ]
-  [ ! -e "$HOME/spaces/acme/ops" ]
+  [ ! -e "$SPACES/acme/ops" ]
 }
 
 @test "add moves a file into the source, into its nearest space, and links it back" {
   local src="$BATS_TEST_TMPDIR/srcs/acme/spaces"
   space_def acme main <<<'repositories: []'
   wsm install acme/main acme/main/tech >/dev/null
-  cd "$HOME/spaces/acme/main"
+  cd "$SPACES/acme/main"
   echo vault > widget.yml
   mkdir -p tech/docs && echo n > tech/docs/n.md
   run wsm add widget.yml tech/docs
@@ -809,7 +809,7 @@ YML
   [[ "$output" == *"linked 0 of 2 file(s)"* ]]
   cd "$HOME"
   wsm remove -y acme/main acme/main/tech >/dev/null
-  [ ! -e "$HOME/spaces/acme" ]
+  [ ! -e "$SPACES/acme" ]
 }
 
 @test "add refuses what is not a space's own: clones, repositories, ignored files, no space, the source" {
@@ -823,7 +823,7 @@ YML
   git -C "$src" init -q
   printf '.env\n' > "$src/.gitignore"
   wsm install acme/main/tech >/dev/null
-  cd "$HOME/spaces/acme/main/tech"
+  cd "$SPACES/acme/main/tech"
   echo x > repos/alpha/x
   echo s > .env
   run wsm add repos/alpha/x
@@ -836,8 +836,8 @@ YML
   run wsm add .
   [ "$status" -eq 0 ]
   [ ! -e "$src/spaces/main/tech/.env" ]
-  echo y > "$HOME/spaces/acme/main/loose.md"
-  run wsm add "$HOME/spaces/acme/main/loose.md"
+  echo y > "$SPACES/acme/main/loose.md"
+  run wsm add "$SPACES/acme/main/loose.md"
   [ "$status" -ne 0 ] && [[ "$output" == *"not in any space of acme"* ]]
   run wsm add "$src/spaces/main/tech/space.yml"
   [ "$status" -ne 0 ] && [[ "$output" == *"already in the source acme"* ]]
@@ -850,7 +850,7 @@ YML
   local src="$BATS_TEST_TMPDIR/srcs/acme/spaces"
   space_file acme main/tech/README.md readme
   wsm install acme/main/tech >/dev/null
-  cd "$HOME/spaces/acme/main/tech"
+  cd "$SPACES/acme/main/tech"
   rm README.md && echo edited > README.md
   run wsm ls acme/main/tech
   [[ "$output" == *"1 in the way"* ]]
@@ -876,7 +876,7 @@ repositories:
   - url: $a
     path: alpha
 YML
-  mkdir -p "$HOME/spaces/acme/main/tech" && echo mine > "$HOME/spaces/acme/main/tech/space.yml"
+  mkdir -p "$SPACES/acme/main/tech" && echo mine > "$SPACES/acme/main/tech/space.yml"
   wsm install -y -f acme/ >/dev/null
   [ -f "$XDG_STATE_HOME/wsm/backup/acme/main/tech/space.yml" ]
   run wsm implode </dev/null
@@ -885,9 +885,9 @@ YML
   [ "$status" -eq 0 ]
   [[ "$output" == *"the backups install -f made included"* ]]
   [ ! -e "$XDG_STATE_HOME/wsm" ]
-  [ ! -e "$HOME/spaces/acme/main" ]
-  [ -f "$HOME/spaces/acme/spikes/tech/alpha/README" ]
-  [ -z "$(find "$HOME/spaces" -type l)" ]
+  [ ! -e "$SPACES/acme/main" ]
+  [ -f "$SPACES/acme/spikes/tech/alpha/README" ]
+  [ -z "$(find "$SPACES" -type l)" ]
 }
 
 # --- completion ----------------------------------------------------------------------------

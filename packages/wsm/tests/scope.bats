@@ -21,12 +21,12 @@ spaces() { cut -f1 <<< "$output" | grep -v 'from the current directory' | sort |
 
 @test "ls: inside an organisation's folder, its spaces at and below it and one line on stderr; outside, every one" {
   wsm install acme acme/tech >/dev/null
-  cd "$HOME/spaces/acme/tech"
+  cd "$SPACES/acme/tech"
   run --separate-stderr wsm ls
   [ "$status" -eq 0 ]
   [ "$(cut -f1 <<< "$output" | xargs)" = "acme/tech" ]
   [ "$stderr" = "acme/tech and below (from the current directory); --all for every organisation" ]
-  cd "$HOME/spaces/acme"
+  cd "$SPACES/acme"
   run --separate-stderr wsm ls
   [ "$(cut -f1 <<< "$output" | xargs)" = "acme acme/tech" ]
   [ "$stderr" = "acme and below (from the current directory); --all for every organisation" ]
@@ -61,7 +61,7 @@ spaces() { cut -f1 <<< "$output" | grep -v 'from the current directory' | sort |
 
 @test "ls: ANFS_SCOPE=all (the default), anfs.local.env's value, and a run by another tool" {
   wsm install acme >/dev/null
-  cd "$HOME/spaces/acme"
+  cd "$SPACES/acme"
   run --separate-stderr env -u ANFS_SCOPE "$WSM" ls
   [ "$(cut -f1 <<< "$output" | sort | xargs)" = "acme acme/tech beta/web" ]
   mkdir -p "$HOME/.config/anfs"
@@ -97,7 +97,7 @@ EOF2
 
 @test "new: a bare name is a child of the space you are in, said with -v or -n; with a / as written" {
   wsm install acme acme/tech >/dev/null
-  cd "$HOME/spaces/acme"
+  cd "$SPACES/acme"
   run --separate-stderr wsm new marketing
   [ "$status" -eq 0 ]
   [ -z "$stderr" ]
@@ -106,7 +106,7 @@ EOF2
   [ "$status" -eq 0 ]
   [ "$stderr" = "wsm: new acme/sales (from the current directory)" ]
   [ -f "$BATS_TEST_TMPDIR/srcs/acme/spaces/marketing/space.yml" ]
-  cd "$HOME/spaces/acme/tech"
+  cd "$SPACES/acme/tech"
   run --separate-stderr wsm -v new frontend
   [ "$status" -eq 0 ]
   [[ "$stderr" == "wsm: new acme/tech/frontend (from the current directory)" ]]
@@ -137,27 +137,27 @@ EOF2
 @test "show, path, install and remove: a bare name against the directory, else as always; said with -v" {
   space_def acme tech/web <<<'{}'
   wsm install acme >/dev/null
-  cd "$HOME/spaces/acme"
+  cd "$SPACES/acme"
   run --separate-stderr wsm install tech -v
   [ "$status" -eq 0 ]
   [[ "$stderr" == *"wsm: acme/tech (from the current directory)"* ]]
-  cd "$HOME/spaces/acme/tech"
+  cd "$SPACES/acme/tech"
   run --separate-stderr wsm install web
   [ "$status" -eq 0 ]
   [[ "$stderr" != *"(from the current directory)"* ]]
-  [ -e "$HOME/spaces/acme/tech/web/space.yml" ]
+  [ -e "$SPACES/acme/tech/web/space.yml" ]
   run --separate-stderr wsm show web --json
   [ "$status" -eq 0 ]
   [ "$(yq -p json -r '.space' <<< "$output")" = "acme/tech/web" ]
   run --separate-stderr wsm path web
   [ "$status" -eq 0 ]
-  [ "$output" = "$HOME/spaces/acme/tech/web" ]
+  [ "$output" = "$SPACES/acme/tech/web" ]
   [ -z "$stderr" ]
   run --separate-stderr wsm path web -v
   [[ "$stderr" == "wsm: acme/tech/web (from the current directory)" ]]
   # the organisation's own name: the top of the walk up, said
   run --separate-stderr wsm path acme -v
-  [ "$output" = "$HOME/spaces/acme" ]
+  [ "$output" = "$SPACES/acme" ]
   [ "$stderr" = "wsm: acme (from the current directory)" ]
   # -n: a preview says it too
   run --separate-stderr wsm install -n web
@@ -166,7 +166,7 @@ EOF2
   run --separate-stderr wsm remove -y web
   [ "$status" -eq 0 ]
   [[ "$stderr" != *"(from the current directory)"* ]]
-  [ ! -e "$HOME/spaces/acme/tech/web/space.yml" ]
+  [ ! -e "$SPACES/acme/tech/web/space.yml" ]
 }
 
 # The words a tab press offers for `wsm <words...> ""`, sorted on one line
@@ -176,7 +176,7 @@ offers() { wsm __complete "$@" "" </dev/null | cut -f1 | LC_ALL=C sort | xargs; 
   space_def acme marketing <<<'{}'   # as wsm new marketing makes it in acme's folder: not installed
   space_def acme tech/web <<<'{}'
   wsm install acme acme/tech >/dev/null
-  cd "$HOME/spaces/acme"
+  cd "$SPACES/acme"
   # not installed: what takes any space (install, show) offers it by its bare name
   [ "$(offers install)" = "acme acme/ acme/marketing acme/marketing/ acme/tech acme/tech/ acme/tech/web acme/tech/web/ beta/ beta/web beta/web/ marketing tech" ]
   [ "$(offers show)" = "acme acme/marketing acme/tech acme/tech/web beta/web marketing tech" ]
@@ -189,7 +189,7 @@ offers() { wsm __complete "$@" "" </dev/null | cut -f1 | LC_ALL=C sort | xargs; 
   [ "$(offers cd)" = "acme acme/marketing acme/tech marketing tech" ]
   [ "$(offers show)" = "acme acme/marketing acme/tech acme/tech/web beta/web marketing tech" ]
   # in a child: its children, itself and its siblings (the walk up)
-  cd "$HOME/spaces/acme/tech"
+  cd "$SPACES/acme/tech"
   [ "$(offers show)" = "acme acme/marketing acme/tech acme/tech/web beta/web marketing tech web" ]
   # ANFS_SCOPE=all, or outside every organisation: the ids alone, as before
   ANFS_SCOPE=all run offers show
@@ -203,21 +203,21 @@ offers() { wsm __complete "$@" "" </dev/null | cut -f1 | LC_ALL=C sort | xargs; 
   space_def acme marketing/web <<<'{}'
   space_def acme tech/api <<<'{}'
   wsm install acme acme/marketing acme/marketing/web acme/tech >/dev/null
-  cd "$HOME/spaces/acme/marketing"
+  cd "$SPACES/acme/marketing"
   # the space itself (never the space around it, acme)
   run --separate-stderr wsm show marketing --json -v
   [ "$status" -eq 0 ] && [ "$(yq -p json -r .space <<< "$output")" = acme/marketing ]
   [[ "$stderr" == *"wsm: acme/marketing (from the current directory)"* ]]
   # a child, then a sibling
   run --separate-stderr wsm path web -v
-  [ "$output" = "$HOME/spaces/acme/marketing/web" ] && [ "$stderr" = "wsm: acme/marketing/web (from the current directory)" ]
-  cd "$HOME/spaces/acme/marketing/web"
+  [ "$output" = "$SPACES/acme/marketing/web" ] && [ "$stderr" = "wsm: acme/marketing/web (from the current directory)" ]
+  cd "$SPACES/acme/marketing/web"
   run --separate-stderr wsm path tech -v
-  [ "$output" = "$HOME/spaces/acme/tech" ] && [ "$stderr" = "wsm: acme/tech (from the current directory)" ]
+  [ "$output" = "$SPACES/acme/tech" ] && [ "$stderr" = "wsm: acme/tech (from the current directory)" ]
   run --separate-stderr wsm show marketing --json
   [ "$(yq -p json -r .space <<< "$output")" = acme/marketing ]
   # installed only for path: acme/tech/api is defined, not installed
-  cd "$HOME/spaces/acme/tech"
+  cd "$SPACES/acme/tech"
   run --separate-stderr wsm path api
   [ "$status" -eq 1 ]
   [[ "$stderr" == *"no space api from the current directory (tried acme/tech/api, acme/api, api)"* ]]
@@ -232,6 +232,6 @@ offers() { wsm __complete "$@" "" </dev/null | cut -f1 | LC_ALL=C sort | xargs; 
   run --separate-stderr wsm show beta --json
   [ "$status" -eq 0 ] && [ "$(yq -p json -r .space <<< "$output")" = beta ]
   # completion offers what the walk reaches: from marketing/web, web itself, marketing, tech
-  cd "$HOME/spaces/acme/marketing/web"
+  cd "$SPACES/acme/marketing/web"
   [ "$(offers path)" = "acme acme/marketing acme/marketing/web acme/tech marketing tech web" ]
 }

@@ -24,29 +24,21 @@
 #     label, kernel for anfs/kernel; the organisation's name for its default source), when the
 #     job has that worktree and the file. Then exec, arguments intact. No copy: the installed
 #     tool goes on.
-# ANFS_WORK, ANFS_WORK_HOME and ANFS_WORK_TMP come from the environment only (paths.sh's
+# ANFS_WORK and ANFS_WORK_TMP come from the environment only (paths.sh's
 # anfs_conf_env_only): this runs before any settings file is read.
 #
 # paths.sh sources this file for the functions alone (_ANFS_WORK_LOAD_ONLY=1), to map the library
 # directories (anfs_lib_dir, anfs_lib_ext) and to hand over to the job's paths.sh.
 
-# The work home (anfs-46eb9): the directory agm's jobs are in, into REPLY, and where that came from
-# into ANFS_WORK_HOME_FROM:
-#   environment  ANFS_WORK_HOME (read from the environment only; a leading ~ is $HOME)
-#   default      $XDG_DATA_HOME/anfs/work (ANFS_DATA_HOME's work/), beside the sources
-# Read only: nothing is made. Bash 3.2, as the rest of this file.
+# The work home (anfs-46eb9, anfs-72pd1): the directory agm's jobs are in, into REPLY:
+# $XDG_DATA_HOME/anfs/work (ANFS_DATA_HOME's work/), beside the sources. A standard, no setting:
+# wanted elsewhere, that path is the person's own link. Read only: nothing is made. Bash 3.2, as
+# the rest of this file.
 anfs_work_home() {
   local d
-  ANFS_WORK_HOME_FROM=environment
-  case "${ANFS_WORK_HOME:-}" in
-    "")    ;;
-    "~")   REPLY="$HOME"; return 0 ;;
-    "~/"*) REPLY="$HOME/${ANFS_WORK_HOME#\~/}"; return 0 ;;
-    *)     REPLY="$ANFS_WORK_HOME"; return 0 ;;
-  esac
   d="${XDG_DATA_HOME:-}"
   [ -n "$d" ] || d="$HOME/.local/share"
-  REPLY="${ANFS_DATA_HOME:-$d/anfs}/work" ANFS_WORK_HOME_FROM=default
+  REPLY="${ANFS_DATA_HOME:-$d/anfs}/work"
 }
 
 # The job's directory into REPLY, and ANFS_WORK_DIR when it is a job. Returns 1 when ANFS_WORK is

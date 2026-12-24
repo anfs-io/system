@@ -12,7 +12,7 @@ setup() {
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
   T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
-  ROOT="$HOME/spaces"
+  ROOT="$SPACES"
   OUT=$(cd -P "$(mksource out)" && pwd -P)
   APP=$(mkbare app)
   mksource a >/dev/null
@@ -141,7 +141,7 @@ inode() { ls -id "$1" | awk '{print $1}'; }
   [ "$status" -eq 0 ]
   [[ "$output" == *"ok"$'\t'"space"$'\t'"a/anfs/spaces/tech/web"* ]]
   [[ "$output" == *"replay"$'\t'"ok"* ]]
-  [[ "$output" == *"move     ~/spaces/a/tech/web -> ~/spaces/b/tech/web (1 clone inside, untouched)"* ]]
+  [[ "$output" == *"move     ~/.local/share/anfs/spaces/a/tech/web -> ~/.local/share/anfs/spaces/b/tech/web (1 clone inside, untouched)"* ]]
   [[ "$output" == *"relink   a/tech/web: "*" links; a/tech/web/api: 2 links"* ]]
   [[ "$output" == *"events   wsm remove a/tech/web a/tech/web/api; install b/tech/web b/tech/web/api"* ]]
   [ "$(heads)" = "$before" ]

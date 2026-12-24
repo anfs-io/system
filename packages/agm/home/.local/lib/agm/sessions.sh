@@ -13,7 +13,7 @@
 # different models, share a space.
 # agm keeps no index of its own: a session is found by its labels through the host's own filter
 # (session-host list --label K=V..., herdr's terminal.list labels, as hc ls --label).
-# The space is wsm's, from the scope library (anfs_scope_at: wherever WSM_SPACES_HOME is); agm
+# The space is wsm's, from the scope library (anfs_scope_at: below the spaces' home); agm
 # starts no session outside an organisation's spaces.
 #
 # People use FRIENDLY names, resolved through the labels: the space's path for its coordinator

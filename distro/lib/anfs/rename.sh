@@ -437,7 +437,7 @@ _rn_step_worktrees() {
 #
 # A checkout at sources/<label> (one directory per source, before anfs-25m4x) moves to its place
 # in its organisation: sources/<org>/anfs for an organisation's default source, sources/<org>/<name>
-# for a delegated one; its spaces root's directory likewise ($WSM_SPACES_HOME/<label> to
+# for a delegated one; its spaces root's directory likewise (<spaces home>/<label> to
 # <org>[/<name>]). When the label is not the organisation's (core and stack become anfs/kernel and
 # anfs/extensions, anfs-dev the organisation anfs), every record naming <label>/<x> names <org>/<x>.
 # The same engine as a rename (above), with no list step: the list already names <new>.

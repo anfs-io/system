@@ -20,7 +20,7 @@
 # A file belongs to the nearest enclosing space: the closest directory above it with a space.yml.
 # A file under no space is not linked, and is warned about once per run.
 #
-# `wsm install` links each space's files into $WSM_SPACES_HOME/<id>/ (lib/anfs/link.sh),
+# `wsm install` links each space's files into $XDG_DATA_HOME/anfs/spaces/<id>/ (lib/anfs/link.sh),
 # as ppm links a package's home/ into $HOME, then clones the repositories its space.yml declares.
 # `wsm new` and `wsm add` go the other way: what you create in that tree is moved into the source
 # and linked back, so the source holds everything but the clones.
@@ -155,7 +155,7 @@ parent, stamp and sections are wsm ls --json's" --arg "space" \
   --detail "space:Name state status dir:Directory note id coordinator next:Next reason parent stamp sections:Sections files[file,status] links[dest,src,status] containers[] machines[] skills[skill,status,repo,name,from] repos[repository,status,url,ahead,path,dir,name,source]:Repositories merged:Policy settings:Settings recorded[what,recorded,wanted]:Recorded_at_install space_yml:space.yml" --grant read
 cli_cmd install "Link spaces and clone their repositories
 
-Link spaces into \$WSM_SPACES_HOME/<id> and clone their repositories,
+Link spaces into ~/.local/share/anfs/spaces/<id> and clone their repositories,
 dependencies first. SPEC is an id (org, org/path, or a path) or a
 prefix ending in / (org/, org/path/); none is the space at ." \
   --opt "-n --dry-run: Say what would be done" \
@@ -445,50 +445,28 @@ anfs_config_declare
 # wsm's own section, mcp: (the space-sections contract, lib/anfs/sections.sh; package.yml meta:
 # sections:). A contributor is called by name from the declarations, wsm too: wsm new names none
 anfs_section_declare mcp
-# --- The homes: the spaces' and the work home (anfs-46eb9) -----------------------------------
+# --- The homes: the spaces' and the work home (anfs-46eb9, anfs-72pd1) ----------------------
 #
-# Two directories hold a person's work: the spaces' home (WSM_SPACES_HOME: every installed space,
-# its clones and files) and the work home (ANFS_WORK_HOME: agm's jobs, each a directory of git
-# worktrees). Both are XDG's, beside the sources: $XDG_DATA_HOME/anfs/spaces and
-# $XDG_DATA_HOME/anfs/work (paths.sh's anfs_spaces_home, work.sh's anfs_work_home). Wanted
-# elsewhere, that path is the person's own link; wsm moves neither (anfs-72pd1).
+# Two directories hold a person's work: the spaces' home (every installed space, its clones and
+# files) and the work home (agm's jobs, each a directory of git worktrees). Both are a standard,
+# XDG's, beside the sources: $XDG_DATA_HOME/anfs/spaces and $XDG_DATA_HOME/anfs/work (paths.sh's
+# anfs_spaces_home, work.sh's anfs_work_home), no setting. Wanted elsewhere, that path is the
+# person's own link; wsm moves neither.
 
 cli_group home "The spaces' home and the work home: where each is"
-cli_cmd "home list" "Each home: where it is and why
+cli_cmd "home show" "Where the spaces and the jobs are
 
-spaces is where wsm installs the spaces (WSM_SPACES_HOME), work where agm
-makes its jobs (ANFS_WORK_HOME). STATUS: default (XDG: ~/.local/share/anfs/),
-setting (wsm config) or environment" \
-  --alias ls --table "HOME:home STATUS:status PATH:path :default" --grant read \
-  --example "wsm home ls"
-cli_cmd "home path" "Print a home's path: spaces (the default) or work" --arg "[home]" \
-  --grant read --result text --example "wsm home path work"
+spaces is where wsm installs the spaces, work where agm makes its jobs:
+\$XDG_DATA_HOME/anfs/spaces and \$XDG_DATA_HOME/anfs/work (~/.local/share/anfs/),
+a standard. Wanted elsewhere, that path is your own link" \
+  --detail "spaces:Spaces work:Work" --grant read --example "wsm home show --json"
 
-complete_home() { printf '%s\n' spaces work; }
-
-_hm_valid() {
-  case "$1" in spaces|work) ;; *) usage_err "'$1' is not a home: spaces or work" ;; esac
-}
-
-# Where the tools look for <home>, into REPLY, and why into HM_FROM (default, setting, environment)
-_hm_now() {
-  if [[ "$1" == spaces ]]; then anfs_spaces_home; HM_FROM="$ANFS_SPACES_HOME_FROM"
-  else anfs_work_home; HM_FROM="$ANFS_WORK_HOME_FROM"; fi
-}
-
-cmd_home_list() {
-  local h
-  for h in spaces work; do
-    _hm_now "$h"
-    printf '%s\n' "$h$ANFS_US$HM_FROM$ANFS_US$(_display "$REPLY")$ANFS_US$ANFS_DATA_HOME/$h"
-  done | anfs_table
-}
-
-cmd_home_path() {
-  local h="${1:-spaces}"
-  _hm_valid "$h"
-  _hm_now "$h"
-  printf '%s\n' "$REPLY"
+cmd_home_show() {
+  anfs_spaces_home
+  anfs_field spaces "$REPLY"
+  anfs_work_home
+  anfs_field work "$REPLY"
+  anfs_detail
 }
 
 cli_standard
@@ -504,7 +482,7 @@ cli_help_epilogue() {
   local h
   h=$(_display "$(_spaces_home)")
   # a long one (a home outside ~) is said by its command, so the help stays in 80 columns
-  (( ${#h} <= 66 )) || h="wsm home path"
+  (( ${#h} <= 66 )) || h="wsm home show"
   printf 'Spaces home: %s\n' "$h"
 }
 
@@ -612,7 +590,7 @@ TOPIC
 
 topic_install() {
   cat <<'TOPIC'
-install links each space into $WSM_SPACES_HOME/<id>/ (a relative
+install links each space into ~/.local/share/anfs/spaces/<id>/ (a relative
 link per file, so directories stay real), then clones its repositories. A
 prefix (lgat/, lgat/tech/) is every space at or under it; installing a space
 does not install the spaces above it. Re-running install links what is
@@ -740,7 +718,7 @@ _canon_file() {
   printf '%s/%s\n' "${d%/}" "$(basename -- "$1")"
 }
 
-# The spaces' home: $WSM_SPACES_HOME, else its default (paths.sh's anfs_spaces_home: XDG's)
+# The spaces' home: $XDG_DATA_HOME/anfs/spaces (paths.sh's anfs_spaces_home)
 _spaces_home() {
   anfs_spaces_home
   printf '%s\n' "$REPLY"
@@ -774,7 +752,7 @@ _valid_spec() {
 _spec_ok() {
   _valid_spec "$1" && return 0
   case "$1" in
-    .|..|/*|./*|../*|"~"*) warn "'$1' is a directory, not a space: the spaces go in \$WSM_SPACES_HOME ($(_display "$(_spaces_home)"))" ;;
+    .|..|/*|./*|../*|"~"*) warn "'$1' is a directory, not a space: the spaces go in the spaces' home ($(_display "$(_spaces_home)"))" ;;
   esac
   cli_usage_err "'$1' is not a space or a prefix"
 }
@@ -811,7 +789,7 @@ _source_holding() {
   return 1
 }
 
-# The root every source is installed in: $WSM_SPACES_HOME, canonical (it may not exist yet)
+# The root every source is installed in: the spaces' home, canonical (it may not exist yet)
 ROOT=""
 _root_load() {
   [[ -z "$ROOT" ]] || return 0
@@ -2874,7 +2852,7 @@ _coord_unset() {
 _target_check() {
   local s
   if s=$(_source_holding "$ROOT"); then
-    warn "$(_display "$ROOT") (WSM_SPACES_HOME) is inside the source $s: set it somewhere else"
+    warn "$(_display "$ROOT") (the spaces' home) is inside the source $s: link it somewhere else"
     return 1
   fi
 }
@@ -6281,7 +6259,7 @@ cmd_new() {
   mkdir -p -- "$dir"
   _id_unique
   body=$(cat <<EOF
-# $id: \`wsm install $id\` links this directory's files into \$WSM_SPACES_HOME/$id
+# $id: \`wsm install $id\` links this directory's files into ~/.local/share/anfs/spaces/$id
 id: $REPLY                 # this space's id: never change it (wsm id; the event log is filed by it)
 repositories: []
 #  - url: git@github.com:you/thing
