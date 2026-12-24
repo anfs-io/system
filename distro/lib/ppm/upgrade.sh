@@ -250,9 +250,11 @@ _upgrade_table() {
 }
 
 # Upgrade the <kind> (brew|cask) rows in one batch (Homebrew's owner only), then ask brew again
-# which are still outdated
+# which are still outdated: those failed, but a cask brew upgraded with exit 0 (an app that updates
+# itself, or a version brew writes another way, stays listed): upgraded, brew's version said
 _upgrade_brew() {
-  local kind=$1 i rc=0 owner still n
+  local kind=$1 i rc=0 owner still n have
+  local -A was=()
   local -a idx=() names=() args=(upgrade --yes)
   for i in "${!PPM_UP_KIND[@]}"; do
     [[ "${PPM_UP_KIND[$i]}" == "$kind" ]] || continue
@@ -277,8 +279,10 @@ _upgrade_brew() {
   anfs_run "brew upgrade" -- brew "${args[@]}" "${names[@]}" </dev/null || rc=$?
   # what brew still says is outdated failed; when it cannot say, brew upgrade's exit does
   if still=$(_software_brew_outdated); then
-    still=$(awk -F'\t' -v k="$kind" '$1 == k { n = $2; sub(/.*\//, "", n); print n }' <<< "$still" |
-      while IFS= read -r n; do printf '%s\n' "${PPM_SW_ALIAS[$n]:-$n}"; done)
+    still=$(awk -F'\t' -v k="$kind" '$1 == k { n = $2; sub(/.*\//, "", n); print n "\t" $3 }' <<< "$still" |
+      while IFS=$'\t' read -r n have; do printf '%s\t%s\n' "${PPM_SW_ALIAS[$n]:-$n}" "$have"; done)
+    while IFS=$'\t' read -r n have; do [[ -z "$n" ]] || was[$n]=$have; done <<< "$still"
+    still=$(cut -f1 <<< "$still")
   elif (( rc != 0 )); then
     still="${names[*]}"
     still="${still// /$'\n'}"
@@ -286,12 +290,16 @@ _upgrade_brew() {
     still=""
   fi
   for i in "${idx[@]}"; do
-    if grep -qxF -- "${PPM_UP_NAME[$i]}" <<< "$still"; then
+    if grep -qxF -- "${PPM_UP_NAME[$i]}" <<< "$still" && ! [[ "$kind" == cask && $rc == 0 ]]; then
       PPM_UP_STATUS[$i]=failed
       anfs_item "${PPM_UP_NAME[$i]}" failed "$(_upgrade_fact "$i"): brew upgrade exited $rc"
     else
       PPM_UP_STATUS[$i]=upgraded
-      anfs_item "${PPM_UP_NAME[$i]}" upgraded "$(_upgrade_fact "$i")"
+      if grep -qxF -- "${PPM_UP_NAME[$i]}" <<< "$still"; then
+        anfs_item "${PPM_UP_NAME[$i]}" upgraded "$(_upgrade_fact "$i"): brew upgrade exited 0; brew still says ${was[${PPM_UP_NAME[$i]}]:-another version} is installed"
+      else
+        anfs_item "${PPM_UP_NAME[$i]}" upgraded "$(_upgrade_fact "$i")"
+      fi
       _upgrade_record "${PPM_UP_PKG[$i]}" "$kind" "${PPM_UP_NAME[$i]}" "${PPM_UP_TO[$i]}"
     fi
   done

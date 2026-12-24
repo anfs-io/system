@@ -387,6 +387,20 @@ E
   [ "$(yq -r '.upgraded // "none"' "$PPM_INSTALLED_DIR/core/base.yml")" = none ]
 }
 
+@test "a cask brew upgraded (exit 0) that brew still lists as outdated is upgraded, brew's version said; a formula still listed fails (anfs-ugff)" {
+  brew_outdated > "$STATE/brew.json" <<'E'
+cask widget 1.0 1.1
+brew podman 5.6.1 5.7.0
+E
+  cp "$STATE/brew.json" "$STATE/brew.after.json"
+  run cmd_upgrade
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"  widget        upgraded   1.0 → 1.1 (cask, core/app): brew upgrade exited 0; brew still says 1.0 is installed"* ]]
+  [[ "$output" == *"  podman        failed     5.6.1 → 5.7.0 (brew, core/base): brew upgrade exited 0"* ]]
+  [[ "$output" == *"Upgraded 1 of 2"* ]]
+  [ "$(yq -r '.upgraded.cask.widget.version' "$PPM_INSTALLED_DIR/core/app.yml")" = 1.1 ]
+}
+
 @test "not Homebrew's owner: the formulas are skipped, the owner named, exit 1; mise still upgraded" {
   brew_outdated > "$STATE/brew.json" <<< "brew podman 5.6.1 5.7.0"
   mise_outdated > "$STATE/mise.json" <<< "node 22.1.0 22.2.0"
