@@ -371,6 +371,18 @@ give, work nobody handled, a bug report, a note from another space. `agm message
 - Avoid: inbox, queue, outbox
 - See: [How the parts talk](../architecture/communication.md#a-message-start-to-finish)
 
+### bug report
+
+A message asking a space's coordinator to fix a bug, sent with `agm message send --kind report`.
+
+- See: [How the parts talk](../architecture/communication.md#a-message-start-to-finish)
+
+### report
+
+What was done over a time, written by rsm when you ask.
+
+- See: [Get reports of what your space did](../guides/reports.md)
+
 ## Agents
 
 ### agent
