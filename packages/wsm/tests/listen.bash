@@ -63,9 +63,9 @@ rc() { cat "$T/l$1.rc"; }
 ticks() { local n; n=$(cat "$T/ticks" 2>/dev/null) || true; echo "${n:-0}"; }
 _round_done() { (( $(ticks) >= $1 )) || ended "$2"; }
 a_round() { local n; n=$(ticks); until_ 5 _round_done $(( n + 2 )) "${1:-1}"; }
-# emit [VAR=value...] <type> <subject> [k=v...]: an event in acme, by claude:91be03aa unless said
+# emit [VAR=value...] <type> <subject> [k=v...]: an event in acme, by acme-agent:91be03aa unless said
 emit() {
-  local -a vars=(ANFS_ACTOR=claude:91be03aa)
+  local -a vars=(ANFS_ACTOR=acme-agent:91be03aa)
   while [[ "${1:-}" == *=* ]]; do vars+=("$1"); shift; done
   env "${vars[@]}" bash -c 'source "$ANFS_LIB/paths.sh"; source "$ANFS_LIB_DIR/log.sh"
     source "$ANFS_LIB_DIR/events.sh"; anfs_event_log --at "$1" "${@:2}"' _ "$SP" "$@"

@@ -116,23 +116,23 @@ mode() { stat -f %Lp "$1" 2>/dev/null || stat -c %a "$1"; }
   # live: its kind, and its last renewal
   clock 1792000000
   holder
-  claim=$(wsm lease claim --pid "$HP" --session s1 --kind claude --ttl 90s --work-ttl 10m coordinator)
+  claim=$(wsm lease claim --pid "$HP" --session s1 --kind acme-agent --ttl 90s --work-ttl 10m coordinator)
   renewed=$(yq -p json -r .renewed "$L/coordinator.json")
   clock 1792000150
   run wsm ls acme
-  [ "$output" = $'acme\tok\tclaude\tlive, 2m ago\t-' ] || { echo "$output"; false; }
+  [ "$output" = $'acme\tok\tacme-agent\tlive, 2m ago\t-' ] || { echo "$output"; false; }
   run wsm ls acme --json
-  [ "$(yq -p json -r '.[0].lease | to_json(0)' <<< "$output")" = "{\"state\":\"live\",\"last\":\"$renewed\",\"kind\":\"claude\"}" ] || { echo "$output"; false; }
+  [ "$(yq -p json -r '.[0].lease | to_json(0)' <<< "$output")" = "{\"state\":\"live\",\"last\":\"$renewed\",\"kind\":\"acme-agent\"}" ] || { echo "$output"; false; }
   # coordinator_kind and coordinator_holder as before: the live holder
-  [ "$(yq -p json -r '.[0] | .harness + " " + .coordinator_kind + " " + (.coordinator_holder | to_json(0))' <<< "$output")" = "claude claude {\"kind\":\"claude\",\"session\":\"s1\",\"pid\":$HP}" ] || { echo "$output"; false; }
+  [ "$(yq -p json -r '.[0] | .harness + " " + .coordinator_kind + " " + (.coordinator_holder | to_json(0))' <<< "$output")" = "acme-agent acme-agent {\"kind\":\"acme-agent\",\"session\":\"s1\",\"pid\":$HP}" ] || { echo "$output"; false; }
   # another role is not the coordinator
   holder
-  wsm lease claim --pid "$HP" --session s2 --kind herdr writer >/dev/null
-  [ "$(wsm ls acme --columns=harness)" = claude ]
+  wsm lease claim --pid "$HP" --session s2 --kind widget writer >/dev/null
+  [ "$(wsm ls acme --columns=harness)" = acme-agent ]
   # expired: working, its 10 minutes lapsed 3 hours ago; its kind still said
   clock $(( 1792000000 + 600 + 3 * 3600 + 30 ))
   run wsm ls acme
-  [ "$output" = $'acme\tok\tclaude\texpired 3h ago\t-' ] || { echo "$output"; false; }
+  [ "$output" = $'acme\tok\tacme-agent\texpired 3h ago\t-' ] || { echo "$output"; false; }
   [ "$(wsm ls acme --json | yq -p json -r '.[0] | .lease.state + " " + (.coordinator_kind | tag)')" = 'expired !!null' ]
   # dead: its holder's process gone, as lease holder says
   clock 1792000150
@@ -140,7 +140,7 @@ mode() { stat -f %Lp "$1" 2>/dev/null || stat -c %a "$1"; }
   run wsm lease holder coordinator
   [[ "$output" == *dead* ]]
   run wsm ls acme
-  [ "$output" = $'acme\tok\tclaude\tdead\t-' ] || { echo "$output"; false; }
+  [ "$output" = $'acme\tok\tacme-agent\tdead\t-' ] || { echo "$output"; false; }
   [ "$(wsm ls acme --json | yq -p json -r '.[0] | .lease.state + " " + .lease.last + " " + (.coordinator_holder | tag)')" = "dead $renewed !!null" ]
   # released: free, -
   holder
@@ -268,7 +268,7 @@ mode() { stat -f %Lp "$1" 2>/dev/null || stat -c %a "$1"; }
   holder
   run wsm lease claim --pid "$HP" Coordinator
   [ "$status" -eq 64 ]
-  run wsm lease claim --pid "$HP" --kind 'Claude Code' coordinator
+  run wsm lease claim --pid "$HP" --kind 'Acme Agent' coordinator
   [ "$status" -eq 64 ]
   run wsm lease claim --pid "$HP" --session 'a b' coordinator
   [ "$status" -eq 64 ]

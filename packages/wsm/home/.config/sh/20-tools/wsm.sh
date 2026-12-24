@@ -5,8 +5,8 @@ command -v wsm >/dev/null 2>&1 || return 0
 
 anfs_complete wsm
 
-# The spaces root, exported once per shell for what runs from it: a coding agent's hooks (Claude
-# Code's: anfs/claude's ~/.local/lib/wsm.d/claude/hook) inherit it and exit at once outside it.
+# The spaces root, exported once per shell for what runs from it: a coding agent's hooks (a
+# harness adapter's, ~/.local/lib/wsm.d/<package>/hook) inherit it and exit at once outside it.
 # wsm's setting (wsm.env, wsm config); a value the environment already has wins, as in wsm's own
 # precedence. A config change reaches new shells.
 # The export is marked (WSM_SPACES_HOME_SHELL, the same value): the tools read a marked one as no

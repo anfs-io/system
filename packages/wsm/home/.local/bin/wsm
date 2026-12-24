@@ -124,8 +124,8 @@ cli_cmd list "The spaces at and below here: each one's state, and what fixes it
 
 The spaces the sources define, at and below the current directory (as ls: in
 a space, it and its subspaces; outside every organisation, all; --all, all).
-HARNESS is the kind of the coordinator lease's holder (claude, herdr,
-firstmate, shell), LEASE that lease: live and its last renewal, expired and
+HARNESS is the kind of the coordinator lease's holder (the word its
+adapter gives, or shell), LEASE that lease: live and its last renewal, expired and
 when, dead (its holder's process is gone), - (never held, or free). NEXT is
 the command that fixes the row, why in parentheses. STATE:
   ok             installed as space.yml says
@@ -406,7 +406,7 @@ not taken (exit 75, its holder on stderr). Claiming again as the same holder
 renews it" \
   --opt "--session ID: The holder's session (default: pid:<pid>)" \
   --opt "--pid PID: The process whose life is the lease's (default: the caller's, wsm's parent)" \
-  --opt "--kind KIND: What holds it: claude, herdr, firstmate, shell (default: shell)" \
+  --opt "--kind KIND: What holds it: a word its adapter gives, as shell (default: shell)" \
   --opt "--ttl DURATION: How long a listening lease lives unrenewed (default 90s)" \
   --opt "--work-ttl DURATION: How long a working one does (default 2h)" --arg "role"
 cli_cmd "lease renew" "Mark the lease alive now
@@ -438,7 +438,7 @@ holder took over, or the holder process ended (nothing printed); 2 the
   --opt "--type GLOB...: Wake on these types (repeatable; default: the space.yml's coordinator: wake for the coordinator role, else report.created, the ending run.* states, run.auth-required, run.rejected, run.resolved, approval.requested, approval.done|failed|expired|refused)" \
   --opt "--window DURATION: Gather the batch for this long after the first event (default: coordinator: window, else 5s)" \
   --opt "--max DURATION: Give up after this long: exit 3 with nothing printed (default: none)" \
-  --opt "--hook: Claude Code's asyncRewake form: the batch on stderr and exit 2; nothing on stdout" \
+  --opt "--hook: A harness hook's rewake form: the batch on stderr and exit 2; nothing on stdout" \
   --arg "role"
 anfs_move_cli space spec
 anfs_config_declare
@@ -1086,7 +1086,7 @@ its NEXT is the command that fixes it, the reason in parentheses:
                  wsm remove SPACE takes the link (clones and your files stay).
 A space both incomplete and stale is incomplete, its NEXT naming both
 reasons. HARNESS is the kind of what holds the space's coordinator lease
-(claude, herdr, firstmate, shell; - none); LEASE its state as wsm lease
+(its adapter's word, or shell; - none); LEASE its state as wsm lease
 holder judges it: live and its last renewal (live, 2m ago), expired and
 when (expired 3h ago), dead (its holder's process is gone), - (never held,
 or released). --json keeps STATUS (ok, partial, ...) and NOTE as they were,
@@ -1140,8 +1140,8 @@ topic_move() {
 move takes a space and every space under it to another source, with its
 history (commits in both, nothing pushed); when it is installed its
 directory moves too, clones and your files inside untouched, and its links
-are made again. Ids are not rewritten: what names the old id (an ovm vault
-link) is listed by the check, and is yours to edit.
+are made again. Ids are not rewritten: what names the old id (another tool's
+link to the space) is listed by the check, and is yours to edit.
 TOPIC
 }
 
@@ -2897,7 +2897,7 @@ _space_skills() {
 # --- a source's skills, linked (plan resources/03-skills) ---
 #
 # A source's skill is linked as its whole directory at <home>/.agents/skills/<name> and in each
-# installed harness's project folder (meta.skills.project: .claude/skills), relative, like the
+# installed harness's project folder (meta.skills.project: .acme/skills), relative, like the
 # space's other links. The links point at an absolute place on this machine, so a space inside a git
 # repository lists them in that repository's .git/info/exclude (no tracked file changes); a space
 # directory in no repository needs nothing.
@@ -3023,7 +3023,7 @@ _skill_agents_unlink() {
 }
 
 # What the skills CLI leaves once a space has no skills: a skills-lock.json with none, and empty
-# skills directories (.agents/skills, .claude/skills, ...) with their parents; rmdir only
+# skills directories (.agents/skills, a harness's own, ...) with their parents; rmdir only
 _skills_tidy() {
   local home="$1" d n
   _home_ok "$home" || return 0
@@ -3513,8 +3513,8 @@ cmd_remove() {
 # in the source holds them), moves to another source with its history (lib/anfs/move.sh: commits
 # in both, nothing pushed). When it is installed, its directory under the root moves too, in one
 # rename (the clones and the user's files go with it untouched), and the links are
-# made again from the new source. Ids are not rewritten anywhere: an ovm
-# vault link that names <from>/<path> is listed by the check and edited by the person.
+# made again from the new source. Ids are not rewritten anywhere: another
+# tool's link that names <from>/<path> is listed by the check and edited by the person.
 
 # A relative links: src or skills: repo of space <id> that leaves the moved directory <top> (a
 # path below spaces/): what it names would be another source's after the move. One line each.
@@ -3700,7 +3700,7 @@ cmd_move() {
     if git -C "$c" worktree repair >/dev/null 2>&1; then echo "  worktrees repaired: ${c#"$dest"/}"
     else warn "worktrees of $(_display "$c") not repaired: git -C $(_display "$c") worktree repair"; fi
   done
-  echo "ids are not rewritten: what names ${id} (a vault link of ovm's) now names nothing"
+  echo "ids are not rewritten: what names ${id} (another tool's link) now names nothing"
   (( failed == 0 )) || fail 1 "the source moved; wsm install $to/$p"
 }
 
@@ -5064,7 +5064,7 @@ cmd_lease_claim() {
   local role="$1" kind="${CLI_OPT[kind]:-shell}" pid="${CLI_OPT[pid]:-$PPID}" session ttl wttl rc=0
   _lease_role "$role"
   [[ -z "${ANFS_RUN:-}" ]] || fail "$EX_NOPERM" "a dispatched run cannot hold a lease (ANFS_RUN is set): leases are for long-lived holders"
-  [[ "$kind" =~ ^[a-z][a-z0-9-]*$ && ${#kind} -le 32 ]] || cli_usage_err "--kind takes a word (claude, herdr, firstmate, shell)"
+  [[ "$kind" =~ ^[a-z][a-z0-9-]*$ && ${#kind} -le 32 ]] || cli_usage_err "--kind takes a word (its adapter's, as shell)"
   [[ "$pid" =~ ^[1-9][0-9]*$ ]] || cli_usage_err "--pid takes a process id"
   session="${CLI_OPT[session]:-pid:$pid}"
   [[ "$session" =~ ^[A-Za-z0-9._:@/-]{1,128}$ ]] || cli_usage_err "--session takes up to 128 of A-Za-z0-9._:@/-"
@@ -5183,7 +5183,7 @@ _wl_data() {
   _anfs_ev_unq "${BASH_REMATCH[1]}"
 }
 
-# The batch, as Claude (or a person) reads it
+# The batch, as an agent (or a person) reads it
 _wl_print() {
   local l i w1=0 w2=0 w3=0 w4=0 since="$_WL_SINCE" what
   local -a c1=() c2=() c3=() c4=() c5=()
@@ -6927,7 +6927,7 @@ _written_by_skills() {
     done < <(_skill_lock "$REPLY")
   fi
   pre="${rel%%/skills/*}" name="${rel#*/skills/}" name="${name%%/*}"
-  # One or two directories above skills/, the first hidden: .agents, .claude, .pi/agent
+  # One or two directories above skills/, the first hidden: .agents, .acme, .acme/agent
   [[ "$pre" == .* && "$pre" != */*/* ]] || return 1
   [[ "${LOCK_NAMES[$id]}" == *$'\n'"$name"$'\n'* ]]
 }

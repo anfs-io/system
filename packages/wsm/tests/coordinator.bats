@@ -106,8 +106,8 @@ EOF
 
 @test "unknown keys or values warn and are recorded as none" {
   local y
-  for y in 'coordinator: {harness: claude, colour: red}' 'coordinator: {harness: firstmate}' \
-           'coordinator: firstmate' 'coordinator: {harness: claude, arm: later}' \
+  for y in 'coordinator: {harness: claude, colour: red}' 'coordinator: {harness: acme-agent}' \
+           'coordinator: acme-agent' 'coordinator: {harness: claude, arm: later}' \
            'coordinator: {harness: claude, wake: report.created}' 'coordinator: {harness: claude, window: soon}'; do
     space_def acme <<<"id: acmeroot22"$'\n'"$y"
     run wsm install acme

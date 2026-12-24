@@ -73,7 +73,7 @@ stores: {docs: docs, register: docs}
 notices: {demand: [acme]}
 approvals: {merge: person}
 access: [{path: ~/x, mode: read}]
-agents: {maintainer: {harness: claude}, hooks: {start: {read: [CONTEXT.md]}, before-edit: {guard: {level: block, except: [events]}}}}
+agents: {maintainer: {harness: acme-agent}, hooks: {start: {read: [CONTEXT.md]}, before-edit: {guard: {level: block, except: [events]}}}}
 rules: [{name: a, on: report.created, wake: maintainer, prompt: hi}]
 notify: [approval.requested]
 post_merge: {core: [tests/all]}

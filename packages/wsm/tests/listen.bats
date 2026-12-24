@@ -30,7 +30,7 @@ teardown() { listen_teardown; }
   [ "$(rc 1)" -eq 0 ]
   run cat "$T/l1.out"
   [[ "${lines[0]}" == "acme: 1 event since "*"Z (coordinator)" ]]
-  [[ "${lines[1]}" =~ ^\ \ 20[0-9-]+T[0-9:]+Z\ report.created\ +r-20261024-3\ +acme\ +claude:91be03aa\ +anfs/pcm:\ compose\ up\ ignores\ x-pcm.depends_on$ ]]
+  [[ "${lines[1]}" =~ ^\ \ 20[0-9-]+T[0-9:]+Z\ report.created\ +r-20261024-3\ +acme\ +acme-agent:91be03aa\ +anfs/pcm:\ compose\ up\ ignores\ x-pcm.depends_on$ ]]
   [ "${#lines[@]}" -eq 2 ]
   [ ! -s "$T/l1.err" ]
   grep -q '"state":"working"' "$L/coordinator.json"
@@ -99,7 +99,7 @@ teardown() { listen_teardown; }
   emit report.created r-1 title=first
   a_round
   clock 1792000002
-  env ANFS_ACTOR=claude:91be03aa bash -c 'source "$ANFS_LIB/paths.sh"; source "$ANFS_LIB_DIR/log.sh"
+  env ANFS_ACTOR=acme-agent:91be03aa bash -c 'source "$ANFS_LIB/paths.sh"; source "$ANFS_LIB_DIR/log.sh"
     source "$ANFS_LIB_DIR/events.sh"; for i in $(seq 2 60); do anfs_event_log --at "$1" report.created "r-$i" title=t; done' _ "$SP"
   a_round
   # 2 s into the window: still gathering

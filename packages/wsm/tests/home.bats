@@ -189,7 +189,7 @@ wt_ok() {
 @test "home move -n: an adapter with nothing to move for a home is no failure" {
   cat > "$HOME/.local/lib/wsm.d/fake/home" <<'SH'
 #!/usr/bin/env bash
-# plans nothing for either home (the real claude adapter for a work home no session used)
+# plans nothing for either home (as a harness's real adapter does for a work home no session used)
 exit 0
 SH
   chmod +x "$HOME/.local/lib/wsm.d/fake/home"

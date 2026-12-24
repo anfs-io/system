@@ -103,21 +103,10 @@ packages/psm/home/.local/bin/psm:pi anfs-6g8un # code or its comments
 packages/psm/tests/skills.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/psm/tests/skills.bats:claude-code anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/psm/tests/skills.bats:pi anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-packages/wsm/home/.config/sh/20-tools/wsm.sh:claude anfs-6g8un # code or its comments
 packages/wsm/home/.local/bin/wsm:claude anfs-6g8un # code or its comments
-packages/wsm/home/.local/bin/wsm:firstmate anfs-6g8un # code or its comments
-packages/wsm/home/.local/bin/wsm:herdr anfs-6g8un # code or its comments
-packages/wsm/home/.local/bin/wsm:ovm anfs-6g8un # code or its comments
-packages/wsm/home/.local/bin/wsm:pi anfs-6g8un # code or its comments
 packages/wsm/home/.local/share/wsm/space.schema.yml:claude anfs-6g8un # code or its comments
 packages/wsm/tests/coordinator.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-packages/wsm/tests/coordinator.bats:firstmate anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/wsm/tests/ids.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-packages/wsm/tests/lease.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-packages/wsm/tests/listen.bash:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-packages/wsm/tests/listen.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-packages/wsm/tests/manage.bats:opm anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-packages/wsm/tests/manage.bats:ovm anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/wsm/tests/skills.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/wsm/tests/skills.bats:claude-code anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/wsm/tests/skills.bats:opencode anfs-6g8un # tests: a harness or stack name as sample data or env isolation
@@ -158,6 +147,4 @@ packages/psm/tests/scope.bats:claude-code anfs-6g8un # tests: a harness or stack
 packages/psm/tests/scope.bats:pi anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/stm/tests/stacks.bats:1password anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/ui/home/.local/bin/anfs-ui:claude anfs-6g8un # code or its comments
-packages/wsm/tests/home.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-packages/wsm/tests/lease.bats:herdr anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 tests/ownership.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation

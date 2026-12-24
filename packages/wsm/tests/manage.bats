@@ -114,7 +114,7 @@ setup() {
   [[ "$output" != *"acme/x/y/z"* ]]
 }
 
-@test "the user's files and links, and an ovm-style link, are never listed, changed or removed" {
+@test "the user's files and links, and a vault's link, are never listed, changed or removed" {
   local a
   a=$(mkbare alpha)
   space_def acme main/tech <<YML
@@ -794,14 +794,14 @@ YML
   space_def acme main <<<'repositories: []'
   wsm install acme/main acme/main/tech >/dev/null
   cd "$HOME/spaces/acme/main"
-  echo vault > opm.yml
+  echo vault > widget.yml
   mkdir -p tech/docs && echo n > tech/docs/n.md
-  run wsm add opm.yml tech/docs
+  run wsm add widget.yml tech/docs
   [ "$status" -eq 0 ]
-  [[ "$output" == *"added acme/main/opm.yml"*"added acme/main/tech/docs/n.md"* ]]
-  [ "$(cat "$src/main/opm.yml")" = vault ]
+  [[ "$output" == *"added acme/main/widget.yml"*"added acme/main/tech/docs/n.md"* ]]
+  [ "$(cat "$src/main/widget.yml")" = vault ]
   [ -f "$src/main/tech/docs/n.md" ]
-  [ -L opm.yml ] && [ -L tech/docs/n.md ]
+  [ -L widget.yml ] && [ -L tech/docs/n.md ]
   [ "$(ls_field acme/main status)" = ok ]
   [ "$(ls_field acme/main/tech status)" = ok ]
   # add links as install does, so the next install finds them linked
