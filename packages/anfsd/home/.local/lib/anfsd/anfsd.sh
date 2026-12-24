@@ -25,7 +25,7 @@
 #                                paused
 #
 #   anfsd_runs                   every run record as tab-separated fields, oldest first (ids sort
-#                                by time): id state reason rule role space harness job submitted
+#                                by time): id state reason rule space harness job submitted
 #                                ended held event subject space_id step cost (cost_usd, ~ before it
 #                                when estimated); an empty one is -
 #   anfsd_run_find <id or its last 8 characters>
@@ -132,7 +132,7 @@ anfsd_runs() {
   local -a files
   _anfsd_runs; files=("$REPLY"/*/run.json)
   [[ -f "${files[0]}" ]] || return 0
-  yq -p json -o tsv '[.id, .state, (.reason // "" | sub("^$"; "-")), .rule, .role, .space, .harness,
+  yq -p json -o tsv '[.id, .state, (.reason // "" | sub("^$"; "-")), .rule, .space, .harness,
     (.job // "" | sub("^$"; "-")), .submitted, (.ended // "" | sub("^$"; "-")), (.held // "" | sub("^$"; "-")),
     (.event // "" | sub("^$"; "-")), (.subject // "" | sub("^$"; "-")), (.space_id // "" | sub("^$"; "-")),
     (.step // "" | sub("^$"; "-")),

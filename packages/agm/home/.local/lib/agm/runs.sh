@@ -5,7 +5,7 @@
 # `anfsd rules --json` (one parser: anfsd's). They were `anfs agent` (anfs/anfsd's anfs-agent)
 # until agm (anfs-1msga).
 #
-#   run list [--all]           RUN STATUS RULE ROLE SPACE HARNESS JOB SPENT AGE: the runs not
+#   run list [--all]           RUN STATUS RULE SPACE HARNESS JOB SPENT AGE: the runs not
 #                              ended, and those that ended in the last day (--all: every one);
 #                              SPENT is the run's cost_usd in USD (~: estimated, its whole
 #                              allowance: its harness said nothing; -: none recorded); a held run's
@@ -66,7 +66,7 @@ SUBJECT RULE (space/rule) REASON AGE (agm redispatch takes them)" \
   --table "EVENT:event SUBJECT:subject RULE:rule REASON:reason AGE:age :space" --grant read
 # show's text through lib/anfs/detail.sh; its --json is the run's records as written
 cli_cmd "run show" "A run: its record, the event that started it, its command line, its job" --arg "run" \
-  --detail-json records --detail "run:Name status rule as event job repos[] cwd submitted started ended spent pid \
+  --detail-json records --detail "run:Name status rule harness event job repos[] cwd submitted started ended spent pid \
 attempt held redispatch land landed[] events files approvals[] summary command event_record:Event_record" --grant read
 cli_cmd "run logs" "A run's output" \
   --opt "-f --follow: Keep printing" --arg "run" --example "agm run logs 0a1b2c3d -f" --grant read --result records --grant-write-if follow
@@ -175,12 +175,12 @@ _ag_spent() {
 }
 
 cmd_run_list() {
-  local all="${CLI_OPT[all]:-false}" id state reason rule role space h job sub ended held ev subj sid step cost now st spent usd
+  local all="${CLI_OPT[all]:-false}" id state reason rule space h job sub ended held ev subj sid step cost now st spent usd
   # anfsd_runs is read in a subshell: an anfs/anfsd older than its library fails here
   [[ "$_AGM_ANFSD" != stale ]] || _agm_anfsd_stale
   now=$EPOCHSECONDS
   {
-    while IFS=$'\t' read -r id state reason rule role space h job sub ended held ev subj sid step cost; do
+    while IFS=$'\t' read -r id state reason rule space h job sub ended held ev subj sid step cost; do
       [[ -n "$id" ]] || continue
       _ag_v "$reason"; reason="$REPLY"
       _ag_v "$step"; step="$REPLY"
@@ -205,13 +205,13 @@ cmd_run_list() {
 
 # unhandled: per rule and event, the records are only rejections for queue or rate (02d)
 cmd_unhandled() {
-  local id state reason rule role space h job sub ended held ev subj sid step cost k now
+  local id state reason rule space h job sub ended held ev subj sid step cost k now
   # anfsd_runs is read in a subshell: an anfs/anfsd older than its library fails here
   [[ "$_AGM_ANFSD" != stale ]] || _agm_anfsd_stale
   local -A handled=() why=() subject=() rulename=() spaceof=() first=() order=()
   local -a keys=()
   now=$EPOCHSECONDS
-  while IFS=$'\t' read -r id state reason rule role space h job sub ended held ev subj sid step cost; do
+  while IFS=$'\t' read -r id state reason rule space h job sub ended held ev subj sid step cost; do
     [[ -n "$id" && "$ev" != - ]] || continue
     k="$sid/$rule|$ev"
     if [[ -z "${order[$k]:-}" ]]; then order[$k]=1; keys+=("$k"); first[$k]="$sub"; fi
@@ -241,8 +241,8 @@ cmd_run_show() {
   fi
   # the record, once: each field below is read from it
   rec=$(anfsd_run_read "$run" record)
-  IFS=$'\t' read -r id state reason detail rule space sid addr h model etype subj actor ev job repos cwd sub st en ex pid pgid att ret < <(
-    yq -p json -o tsv '[.id, .state, .reason, .detail, .rule, .space, .space_id, .address, .harness, .model,
+  IFS=$'\t' read -r id state reason detail rule space sid h model etype subj actor ev job repos cwd sub st en ex pid pgid att ret < <(
+    yq -p json -o tsv '[.id, .state, .reason, .detail, .rule, .space, .space_id, .harness, .model,
       .event_type, .subject, .actor, .event, .job, ((.repos // []) | join(" ")), .cwd, .submitted, .started, .ended,
       .exit, .pid, .pgid, .attempt, .retries] | map(. // "" | tostring | sub("^$"; "-"))' <<< "$rec")
   _v() { [[ "$1" == - ]] && REPLY="" || REPLY="$1"; }
@@ -251,7 +251,7 @@ cmd_run_show() {
   _v "$detail"; note+="${REPLY:+${note:+: }$REPLY}"
   anfs_field status "$state" "$note"
   anfs_field rule "$rule" "in $space, $sid"
-  _v "$model"; anfs_field as "$addr" "$h${REPLY:+, $REPLY}"
+  _v "$model"; anfs_field harness "$h" "$REPLY"
   anfs_field event "$etype $subj by $actor" "$ev"
   if [[ "$job" == - ]]; then anfs_field --text "none (the space's directory, read-only)" job ""
   else anfs_field job "$job"

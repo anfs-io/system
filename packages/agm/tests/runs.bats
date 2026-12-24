@@ -6,7 +6,7 @@
 # Run: bats packages/agm/tests/runs.bats </dev/null
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
-unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
 
 bats_require_minimum_version 1.5.0
 
@@ -69,7 +69,7 @@ fixture() {
   cat > "$RUNS/$id/run.json" <<JSON
 {"id":"$id","rule":"fix-core-report","space":"anfs-dev","space_id":"abcde23456","space_dir":"/s",
  "event":"01a169de-e9bb-7000-8000-000000000001","event_type":"report.created","subject":"r-1","actor":"shell:t",
- "role":"maintainer","address":"anfs-dev/maintainer","harness":"acme-agent","model":"opus",
+ "harness":"acme-agent","model":"opus",
  "job":"fix-r-1","repos":["core"],"cwd":"/w/fix-r-1","concurrency":1,"timeout":"2h0m0s","retries":0,"attempt":1,
  "argv":["acme-agent","-p","--","Fix it.\n\n---\nfooter $(printf 'x%.0s' $(seq 200))"],
  "pid":$pid,"pgid":$pgid,"ps_start":"$pss","state":"$state","reason":"$reason","submitted":"$sub","ended":"$ended",
@@ -140,7 +140,7 @@ ID4=01a16a00-0000-7000-8000-00000000ddd4
   [ "${lines[0]}" = "Name: $ID3" ]
   [ "${lines[1]}" = "Status: completed" ]
   [ "${lines[2]}" = "Rule: fix-core-report (in anfs-dev, abcde23456)" ]
-  [ "${lines[3]}" = "As: anfs-dev/maintainer (acme-agent, opus)" ]
+  [ "${lines[3]}" = "Harness: acme-agent (opus)" ]
   [[ "$output" == *$'\nJob: fix-r-1\n'* ]]
   [[ "$output" == *$'\nRepos:\n  - core\n'* ]]
   [[ "$output" == *$'\nSummary:\n  Fixed it.'* ]]

@@ -6,7 +6,7 @@
 # Run: bats packages/anfsd/tests/lib.bats </dev/null
 
 unset ANFS_WORK ANFS_WORK_SAID  # a person's ANFS_WORK never reaches a test (lib/anfs/work.sh)
-unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
 
 bats_require_minimum_version 1.5.0
 
@@ -73,14 +73,14 @@ sleeper() {
   lib 'anfsd_runs; anfsd_run_find 0000aaa1 || echo "rc $?"'
   [ "$output" = "rc 1" ]
   mkdir -p "$STATE/runs/$a/events/abcde23456" "$STATE/runs/$b"
-  printf '{"id":"%s","state":"working","rule":"r","role":"m","space":"s","harness":"h","submitted":"t","cost_usd":0.25,"cost_estimated":true}\n' "$a" > "$STATE/runs/$a/run.json"
-  printf '{"id":"%s","state":"completed","rule":"r","role":"m","space":"s","harness":"h","submitted":"t","job":"j"}\n' "$b" > "$STATE/runs/$b/run.json"
+  printf '{"id":"%s","state":"working","rule":"r","space":"s","harness":"h","submitted":"t","cost_usd":0.25,"cost_estimated":true}\n' "$a" > "$STATE/runs/$a/run.json"
+  printf '{"id":"%s","state":"completed","rule":"r","space":"s","harness":"h","submitted":"t","job":"j"}\n' "$b" > "$STATE/runs/$b/run.json"
   echo '{"type":"x"}' > "$STATE/runs/$a/event.json"
   printf '0123456789' > "$STATE/runs/$a/events/abcde23456/2026-12.jsonl"
   echo '{"abcde23456/2026-12.jsonl":4}' > "$STATE/runs/$a/cursors.json"
   lib 'anfsd_runs'
-  [ "${lines[0]}" = "$a"$'\tworking\t-\tr\tm\ts\th\t-\tt\t-\t-\t-\t-\t-\t-\t~0.25' ] || { echo "$output"; false; }
-  [ "${lines[1]}" = "$b"$'\tcompleted\t-\tr\tm\ts\th\tj\tt\t-\t-\t-\t-\t-\t-\t-' ]
+  [ "${lines[0]}" = "$a"$'\tworking\t-\tr\ts\th\t-\tt\t-\t-\t-\t-\t-\t-\t~0.25' ] || { echo "$output"; false; }
+  [ "${lines[1]}" = "$b"$'\tcompleted\t-\tr\ts\th\tj\tt\t-\t-\t-\t-\t-\t-\t-' ]
   lib 'anfsd_run_find 0000aaa1 && echo "$REPLY"; anfsd_run_find 1 || echo "rc $? $REPLY"'
   [ "$output" = "$a"$'\nrc 2 2' ]
   lib 'anfsd_run_read '"$a"' event; anfsd_run_read '"$a"' log || echo "no log $?"; anfsd_run_has '"$a"' record && echo has; anfsd_run_read '"$a"' nope || echo "rc $?"; anfsd_run_read ../x record || echo "rc $?"'

@@ -421,7 +421,7 @@ _bus_status_dispatch() {
   # unavailable (anfs-f03d): a valid rule this machine lacks a program for (its harness, anfs work);
   # the first one's reason says what to install
   why=$(yq -p json -oy -r '[.[] | select(.status == "unavailable") | .reason] | .[0] // ""' <<< "$json")
-  # a submitted run is queued, or held (02d: waiting for its rule's rate or its role's queue)
+  # a submitted run is queued, or held (02d: waiting for its rule's rate or its space's queue)
   for f in "$ANFSD_STATE_HOME"/runs/*/run.json; do
     [[ -f "$f" ]] || continue
     st=$(yq -p json -oy -r '.state + "/" + (.held // "")' "$f" 2>/dev/null) || continue
