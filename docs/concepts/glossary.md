@@ -324,6 +324,7 @@ What the toolkit API sends back for a request: its result, or an error.
 
 A request whose output comes back while it runs, line by line, before its response.
 
+- Avoid: task (on the dashboard), the dashboard's job
 - See: [How the parts talk](../architecture/communication.md)
 
 ### grant
@@ -331,14 +332,6 @@ A request whose output comes back while it runs, line by line, before its respon
 What a client may call on the toolkit API: the read grant lets it look, and the write grant lets
 it change things too.
 
-- See: [How the parts talk](../architecture/communication.md)
-
-### task
-
-On the dashboard, one streaming call followed from start to end: its output as it grows, and how
-it ended.
-
-- Avoid: the dashboard's job
 - See: [How the parts talk](../architecture/communication.md)
 
 ### signals
