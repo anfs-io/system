@@ -52,7 +52,7 @@ matter, 2.9):
   releases/                       releases' records vrm writes (type release)
   notes/ guides/                  loose documents: notes, guides; anywhere else the project's own (2.9)
   ROADMAP.md DELIVERABLE.md       optional: the order, the milestones (5)
-  GLOSSARY.md                     optional: the builders' glossary, one a store (2.13)
+  GLOSSARY.md                     optional: the developers' glossary, one a store (2.13)
   notices/<id>.yml                a notice, in a store that is a register: written by dsm notice only (2.12)
   notices/<id>.qa.yml             its responses (2.12, 2.10's shape)
   MIGRATION.md                    written once by `dsm migrate`: old path → id
@@ -357,8 +357,8 @@ attachment's directory, or in the directory beside a document of the same name (
 | Class | `type` | What | Where | |
 |---|---|---|---|---|
 | decision | `adr` | a decision that crosses units, layers or projects (MADR 4) | `adr/` (`docs.adr`) | standalone; a unit's own decisions stay `### D<n>.` (3) |
-| norm | `standard` | a living rule builders follow: a convention, a contract, a style | `standards/` (`docs.standard`) | standalone, owned by its `unit` |
-| norm | `guide` | a builders' explanation: how something works inside, how the project is developed | anywhere but `units/`, `items/`; `guides/` suggested | standalone |
+| norm | `standard` | a living rule developers follow: a convention, a contract, a style | `standards/` (`docs.standard`) | standalone, owned by its `unit` |
+| norm | `guide` | a developers' explanation: how something works inside, how the project is developed | anywhere but `units/`, `items/`; `guides/` suggested | standalone |
 | snapshot | `research` | an evaluation, a survey, a comparison, an inventory: things outside, options | `<id>-<slug>.research.md`; a unit's `<unit>.research-<topic>.md` | **attached** |
 | snapshot | `review` | an assessment of something of ours: a review, an audit, a critique | `<id>-<slug>.review.md` (`.critique.md`, `.audit-<x>.md`); `<unit>.review-<topic>-<date>.md` | **attached** |
 | snapshot | `findings` | what a piece of work turned up: residue, a bug hunt's results | `<id>-<slug>.findings.md` (`.inventory.md`, `.residue.md`) | attached |
@@ -368,7 +368,7 @@ attachment's directory, or in the directory beside a document of the same name (
 | record | `log` | what happened, newest first (2.5) | `.log.md`, `-log.md` | attached; no front matter (OKF) |
 | record | `transcript` | raw evidence (sessions, interviews) | an attachment directory | attached; untyped files inside |
 | loose | `note` | a working note, a legacy proposal or plan, anything not yet one of the above | `notes/` | standalone |
-| norm | `glossary` | the builders' words: one per concept, what it is, the words to avoid, where it was settled (2.13) | `GLOSSARY.md` at the root, one a store | standalone, living |
+| norm | `glossary` | the developers' words: one per concept, what it is, the words to avoid, where it was settled (2.13) | `GLOSSARY.md` at the root, one a store | standalone, living |
 | project | `roadmap`, `deliverable` | 5 | `ROADMAP*.md`, `DELIVERABLE.md` | |
 
 - **A snapshot attaches to its work**: research (an evaluation, a survey) and a review are an
@@ -432,7 +432,7 @@ matter is what dsm and the ui read. There is no single `docs/` directory.
 | log | appended, newest first | |
 | note | free | |
 
-A standard SHOULD open with one line naming who it is for ("For builders of anfs's web apps").
+A standard SHOULD open with one line naming who it is for ("For developers of anfs's web apps").
 Agents find standards by `dsm doc --type standard`.
 
 #### 2.9.5 Checks (2.1)
@@ -696,7 +696,7 @@ shape (`[lint: qa]`'s checks, `item:` the notice).
 A store's words are written down for the people who read them, one glossary per audience, each
 term in one of them only:
 
-- **The builders' glossary** is the store's `GLOSSARY.md`, at its root (type `glossary`, one a
+- **The developers' glossary** is the store's `GLOSSARY.md`, at its root (type `glossary`, one a
   store): the words of the store's own work, its internals and its format, each with where it was
   settled and its old names. A word a consumer meets is not defined here: it links the consumers'
   glossary.
@@ -722,8 +722,8 @@ For <who reads it>: one or two lines.
 <What it is, in one or two sentences: never what it does, never how it is built.>
 
 - Avoid: <the words not to use for it, comma-separated>
-- Old names: <what it was called, builders' only>
-- Decided: <where it was settled: an item's id, units/<unit>.md#d<n>, an ADR; builders' only>
+- Old names: <what it was called, developers' only>
+- Decided: <where it was settled: an item's id, units/<unit>.md#d<n>, an ADR; developers' only>
 - See: <the page that explains it, a link>
 ```
 

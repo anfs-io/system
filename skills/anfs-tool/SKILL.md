@@ -84,8 +84,8 @@ show` came from a git loop over the sources (core AGENTS.md, "What This Is").
 
 ## 3. Generate
 
-`anfs tool` (new, check) is anfs/dev's, the builder package: `ppm install anfs/dev` on a
-builder's machine (a consumer's has none).
+`anfs tool` (new, check) is anfs/dev's, the developer package: `ppm install anfs/dev` on a
+developer's machine (a consumer's has none).
 
 ```bash
 anfs tool new <name> --description "<name>: what it manages, one line"   # your own source

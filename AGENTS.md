@@ -185,7 +185,7 @@ skills (`psm ls`), spaces (`wsm ls`, `wsm repo ls`), stacks (`stm ls`, `stm show
 (`anfs event ls`), each with `--json` for a program. If no tool can answer, note the gap in the
 project's BACKLOG (what you asked, what was missing), then fall back to your own commands.
 
-## Documentation: docs/ is for consumers, anfs-io/docs for builders
+## Documentation: docs/ is for consumers, anfs-io/docs for developers
 
 - **`docs/`** (this repo) is for **consumers**, the people who use the toolkit: how it works now,
   what they are looking at, how to get it working. Always current. Markdown and Mermaid, by
@@ -203,13 +203,13 @@ project's BACKLOG (what you asked, what was missing), then fall back to your own
   tools, each introduced in plain words the first time ("pcm, which runs containers for you")
   before any table of them. An index entry (`docs/README.md`, a section's README) describes the
   goal, never in tool names.
-- **anfs-io/docs** (the anfs space's docs store) is for **builders**, who build or extend anfs: its
+- **anfs-io/docs** (the anfs space's docs store) is for **developers**, who build or extend anfs: its
   conventions and standards (how to write a tool, a Roda app, a ui plugin), internals, and how it
   got here: plans, findings, decisions and why, the work in progress.
 - **A change that alters how something works updates `docs/` in the same commit**, or its message
   says why not.
 - **The words: one glossary per audience, each term in one only.** A consumer's word (one they
-  meet in `docs/`, a command's help or the ui) is in `docs/concepts/glossary.md`; a builder's (the
+  meet in `docs/`, a command's help or the ui) is in `docs/concepts/glossary.md`; a developer's (the
   internals, the format, the workflow) in anfs-io/docs's `GLOSSARY.md`, with where it was decided.
   A change that names or renames such a word updates its glossary in the same commit; `dsm lint`
   checks both (dsm's FORMAT.md 2.13), and the `domain-modeling` skill settles new ones.
@@ -1634,7 +1634,7 @@ core ships a thin git hook runner, the installed anfs's `lib/anfs/git-hooks/` (`
 `commit-msg`, `pre-push` links to it), at one fixed place, `~/.local/lib/anfs-git-hooks` (paths.sh's
 `ANFS_GIT_HOOKS`: anfs/core's `links:` entry to it, which ppm makes and a move of core makes again);
 a repo uses it through its own `core.hooksPath`, which names that fixed place, set by
-`anfs hook install <repo>` (anfs/dev's, the builder package: its `ANFS_HOOKS_REPOS`, the repos it
+`anfs hook install <repo>` (anfs/dev's, the developer package: its `ANFS_HOOKS_REPOS`, the repos it
 wires when none is named), never the global one. The runner runs the
 repo's own `.git/hooks/<hook>` first, then every package's piece, `~/.local/lib/anfs.d/<package>/hooks/<hook>`
 (`ANFS_HOOKS_PIECES` in tests), all of them, exiting with the first failure;
@@ -2204,7 +2204,7 @@ This repo (`anfs/kernel/`) contains:
   extensions' ventoy depend on it).
 - `packages/core/` — what of anfs goes in your home: the settings
   (`~/.config/anfs/anfs.env`), the shell helpers, the git hook pieces
-  (`iso` is anfs/iso's; `anfs hook`, `anfs tool` and `anfs callback` are the builder package's,
+  (`iso` is anfs/iso's; `anfs hook`, `anfs tool` and `anfs callback` are the developer package's,
   anfs/dev in the anfs/anfs source). The whole toolkit is the stack `anfs/system` (`stacks/system/`). Its
   `tests/` hold the shared-lib and the `anfs` command's bats suites (Testing; the round trips are
   anfs/anfs's).
@@ -2770,7 +2770,7 @@ anfs_callback_file       <tool>                    # the registrations file
   post_install() { anfs_callback_register wsm "$PPM_CURRENT_PACKAGE" "ovm space apply --callback"; }
   post_remove()  { anfs_callback_unregister wsm "$PPM_CURRENT_PACKAGE"; }
   ```
-- `anfs callback list [pattern...]` (anfs/dev's, a builder's) lists them. It invokes nothing; run the invoking command with `-d`.
+- `anfs callback list [pattern...]` (anfs/dev's, a developer's) lists them. It invokes nothing; run the invoking command with `-d`.
 
 ### Lists and --json (lib/anfs/table.sh)
 
@@ -3432,8 +3432,8 @@ is the state, prints its plan as `info` lines, each step an `item` (`would run`,
 
 ### Writing a tool: anfs tool (lib/anfs/tool.sh)
 
-`anfs tool` is anfs/dev's (the builder package, in the anfs/anfs source: `anfs-tool`, with `anfs
-callback` and `anfs hook`; anfs-x11ls), on a builder's machine (`ppm install anfs/dev`), not a
+`anfs tool` is anfs/dev's (the developer package, in the anfs/anfs source: `anfs-tool`, with `anfs
+callback` and `anfs hook`; anfs-x11ls), on a developer's machine (`ppm install anfs/dev`), not a
 consumer's; the work is this library's. A new tool starts from the generator, and any tool can be held to the standard's mechanical
 rules (units/cli/07; the rules are units/cli/06-ux-review's and the sections above). The
 `skills/anfs-tool` skill is the rest: the rules that need judgement, as MUST, SHOULD, MAY and MUST

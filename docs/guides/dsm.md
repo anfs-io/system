@@ -129,7 +129,7 @@ research; a document lists what links to it).
 | Type | What | Where |
 | --- | --- | --- |
 | `adr` | a decision record, frozen once accepted | `adr/` |
-| `standard` | a rule builders follow | `standards/` |
+| `standard` | a rule developers follow | `standards/` |
 | `guide` | how to do or understand something | `guides/`, or anywhere |
 | `research`, `review`, `findings` | what an evaluation, a review or a gathering found | beside its item: `items/<id>-<slug>.research.md` |
 | `note` | anything else | `notes/` |

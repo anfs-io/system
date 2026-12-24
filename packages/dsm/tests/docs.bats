@@ -23,7 +23,7 @@ setup() {
   file docs/items/acme-k3q7-build-the-one.log.md "## 2026-12-15\n\nStarted.\n"
   file docs/adr/acme-001-files.md "---\ntype: adr\ntitle: Files\ndate: 2026-12-03\nstatus: superseded\n---\n\n# ADR acme-001: Files\n"
   file docs/adr/acme-002-plain-files.md "---\ntype: adr\ntitle: Plain files\ndate: 2026-12-11\nstatus: accepted\nsupersedes: [adr/acme-001-files.md]\nunit: alpha\n---\n\n# ADR acme-002: Plain files\n"
-  file docs/standards/files.md "---\ntype: standard\ntitle: Files\nunit: alpha\ndecisions: [adr/acme-002-plain-files.md, units/alpha.md#d2]\nitems: [acme-k3q7]\ndescription: How files are named.\n---\n\n# Files\n\nFor builders: how files are named.\n"
+  file docs/standards/files.md "---\ntype: standard\ntitle: Files\nunit: alpha\ndecisions: [adr/acme-002-plain-files.md, units/alpha.md#d2]\nitems: [acme-k3q7]\ndescription: How files are named.\n---\n\n# Files\n\nFor developers: how files are named.\n"
   file docs/notes/idea.md "---\ntype: note\ntitle: An idea\ntags: [proposal]\n---\n\n# An idea\n"
   git -C "$HOME/docs" add -A && git -C "$HOME/docs" commit -qm init
   project acme "source: {type: docs, path: ~/docs}\nrepos: []\nprefix: acme\n"
@@ -192,7 +192,7 @@ setup() {
   file docs/.anfs/store.yml "format: \"2\"\n"
   file docs/adr/acme-003-old.md "# ADR acme-003: Old style\n\n**Status:** Accepted\n**Date:** 2026-11-02\n**Deciders:** Ann, Bob\n\n## Context\n\nOld.\n"
   file docs/notes/eval.md "---\nobjective: Decide on X\nstatus: in progress (half)\n---\n\n# X: an evaluation (2026-10-04)\n\nBody.\n"
-  file docs/notes/rules.md "# Rules\n\nFor builders.\n"
+  file docs/notes/rules.md "# Rules\n\nFor developers.\n"
   file docs/notes/rules/part.md "# A part of rules, untyped\n"
   file docs/items/acme-x9z2-two.critique.md "---\nstatus: review\n---\n\n# Critique\n\nWritten 2026-12-05.\n"
   file docs/notes/links.md "---\ntype: note\n---\n\n# Links\n\nSee [rules](rules.md) and \`notes/rules.md\`.\n"

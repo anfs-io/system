@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# dsm's glossaries (FORMAT.md 2.13): the store's builders' GLOSSARY.md (type glossary, at its root,
+# dsm's glossaries (FORMAT.md 2.13): the store's developers' GLOSSARY.md (type glossary, at its root,
 # dsm new doc --type glossary), a consumers' glossary in a repository of its tree
 # (docs/concepts/glossary.md, or glossary.consumers), [lint: glossary] (the shape, a term in one
 # glossary only, an avoided word never a term, Decided and See resolve) and [lint: vocabulary] (an
@@ -19,7 +19,7 @@ setup() {
   file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n\n## Decisions\n\n### D1. The words\n\n*Decided 2026-12-01 by human:person.*\n"
   item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit: alpha\n" "# One\n\nThe words.\n"
   item acme-d0n3-old "id: acme-d0n3\ntitle: Old\nkind: plan\nstate: done\nunit: alpha\n" "# Old\n\nThe Resource hub was here.\n"
-  file docs/GLOSSARY.md "---\ntype: glossary\ntitle: Glossary\n---\n\n# Glossary\n\nFor builders.\n\n## The store\n\n### item\n\nOne piece of work, one file.\n\n- Old names: plan directory\n- Decided: [D1](units/alpha.md#d1), acme-k3q7\n\n### voice\n\nA named agent. Each session is one sitting of it.\n\n- Avoid: agent instance\n"
+  file docs/GLOSSARY.md "---\ntype: glossary\ntitle: Glossary\n---\n\n# Glossary\n\nFor developers.\n\n## The store\n\n### item\n\nOne piece of work, one file.\n\n- Old names: plan directory\n- Decided: [D1](units/alpha.md#d1), acme-k3q7\n\n### voice\n\nA named agent. Each session is one sitting of it.\n\n- Avoid: agent instance\n"
   repo kernel
   file kernel/docs/README.md "# Docs\n\nThe Help pages.\n"
   file kernel/docs/concepts/sources.md "# Sources\n\nA source.\n"

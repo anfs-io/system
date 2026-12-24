@@ -68,7 +68,7 @@ address a store from anywhere.
   .anfs/id                 the store's id (wsm repo id --new <repo>, then commit it)
   .anfs/store.yml          its settings: prefix, format, planned, priorities, docs
   .anfs/commits-map.tsv    written by dsm migrate: older commits, to their items
-  GLOSSARY.md              the builders' glossary (FORMAT.md 2.13): one word per concept
+  GLOSSARY.md              the developers' glossary (FORMAT.md 2.13): one word per concept
   units/  items/  adr/  standards/  notes/  guides/  notices/
 ```
 
@@ -80,7 +80,7 @@ glossary:             # optional (FORMAT.md 2.13)
   vocabulary: info    # an avoided word in open work: warning (default), info or off
 ```
 
-**Glossaries** (FORMAT.md 2.13): one per audience, each term in one only. The builders' is the
+**Glossaries** (FORMAT.md 2.13): one per audience, each term in one only. The developers' is the
 store's `GLOSSARY.md` (`dsm new doc --type glossary`); the consumers' is a page of the user docs
 of a repository in the store's tree, `docs/concepts/glossary.md` (or `glossary.consumers`). `dsm
 lint` checks their shape (`glossary`: one or two sentences a term, `- Avoid:`, `- Old names:`,
