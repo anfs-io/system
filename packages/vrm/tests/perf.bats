@@ -16,7 +16,7 @@ HOST=$(uname -s | sed 's/Darwin/mac/; s/Linux/linux/')-$(uname -m)
 perf_start() {
   mkdir -p packages/fast/bench
   printf 'version: 0.2.0-dev.1\ndescription: "fast: timed"\n' > packages/fast/package.yml
-  printf '#!/usr/bin/env bash\necho run >> "$PERF_T/calls"\ncat "$PERF_T/now.tsv"\n' > packages/fast/bench/run
+  printf '#!/usr/bin/env bash\necho run >> "$PERF_T/calls"\necho "fast: timing" >&2\ncat "$PERF_T/now.tsv"\n' > packages/fast/bench/run
   chmod +x packages/fast/bench/run
   printf '%s\n' "# baseline: the rows before any release ran the step" \
     "$(printf 'release\tdate\thost\tbenchmark\tsize\tms')" \
@@ -73,6 +73,9 @@ calls() { grep -c . "$PERF_T/calls" 2>/dev/null || echo 0; }
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   [[ "$output" == *"warn fast list 100: 130 ms, 100 ms at the last (+30%)"* ]] || { echo "$output"; false; }
   [[ "$output" == *"perf warned"*"2 benchmarks on $HOST against 0.1.0: 0 over +100%, 1 over +20%, 0 new"* ]]
+  # the set's rows only (what it says is on stderr), kept for the freeze to append
+  [ "$(jq -r '.perf.rows' "$XDG_STATE_HOME/vrm/acme/current.json")" = "$(printf 'fast list\t100\t130\nfast lint\t100\t1010')" ]
+  [[ "$(cat "$HIST")" != *"0.2.0"* ]]
   run vrm status acme --json
   [ "$(jq -r '.[] | select(.step == "perf") | "\(.stage) \(.part) \(.outcome)"' <<< "$output")" = "gate core warned" ]
   run vrm freeze acme -n

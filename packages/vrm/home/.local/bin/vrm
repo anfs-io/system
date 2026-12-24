@@ -627,7 +627,8 @@ _vr_perf_gate() {
   else
     for i in "$dir"/packages/*/package.yml; do [[ -f "$i" ]] && pkgs+=("${i%/package.yml}"); done
     anfs_info "perf: timing ${VP_NAME[$p]}'s benchmark set (${#pkgs[@]} packages, best of ${BENCH_RUNS:-3}): minutes"
-    anfs_bench_run "$t/now" ${pkgs[@]+"${pkgs[@]}"} || { rm -rf -- "$t"; anfs_fail 1 "$VR_NAME: perf: the benchmark set did not run"; }
+    # the set prints its rows; the gate keeps them (the state's .perf.rows) for the freeze to append
+    anfs_bench_run ${pkgs[@]+"${pkgs[@]}"} > "$t/now" || { rm -rf -- "$t"; anfs_fail 1 "$VR_NAME: perf: the benchmark set did not run"; }
   fi
   _vr_perf_last "$hist" "$host" "$VR_VERSION"; last="$REPLY"
   _vr_perf_rows "$hist" | awk -F'\t' -v h="$host" -v r="$last" 'BEGIN { OFS = "\t" } r != "" && $3 == h && $1 == r { print $4, $5, $6 }' > "$t/last"

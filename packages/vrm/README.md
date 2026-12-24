@@ -232,9 +232,12 @@ The timings are kept in the release's state, so a gate again compares them again
 them again (`--perf-again` times them again). The freeze's `perf` step, in the part that holds
 the resource, after `versions`, appends them to `releases/<name>/perf.tsv` (`release date host
 benchmark size ms`, tab-separated, a header; `#` lines are notes) in one commit. A row is never
-rewritten, so any two releases compare. The notes and the record get a Performance section with
-the table. `vrm perf <release>` reads the history; `anfs tool bench` (anfs/dev) runs the same set
-by hand and compares it with `vrm perf <release> --last`.
+rewritten, so any two releases compare, and nothing but the release writes it: the set prints
+its rows (`benchmark size ms`), and the release appends them, adding the release, date and host
+columns. The notes and the record get a Performance section with the table. `vrm perf <release>`
+reads the history; `anfs tool bench` (anfs/dev) runs the same set by hand, printing the same
+rows on stdout (`--header` a first line, `--json`), with its compare against `vrm perf <release>
+--last` on stderr.
 
 ## Plugins
 
