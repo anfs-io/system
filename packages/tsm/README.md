@@ -6,7 +6,8 @@ from a declarative config instead of a remembered `tailscale up` incantation.
 ```bash
 anfs package install anfs/tsm
 cp ~/.config/tailscale/config.example.yml ~/.config/tailscale/config.yml
-tsm prereqs      # the one-time tailnet setup, and what can be checked from here
+tsm help prereqs           # the one-time tailnet setup
+tsm validate installed     # what can be checked from here
 tsm join
 ```
 
@@ -51,7 +52,7 @@ reach its vault must be forwarded over the SSH connection (see the tool's own RE
 
 ### How the key reaches tailscale, and what tailscale prints
 
-Where the CLI reads `--auth-key=file:` (its `up --help` says so; `tsm info` shows the result as
+Where the CLI reads `--auth-key=file:` (its `up --help` says so; `tsm show` shows the result as
 *Key handoff*), the key goes over an anonymous pipe and never enters argv; otherwise, or with
 `TSM_AUTHKEY_MODE=argv`, it is passed directly. The choice is made once: a failed `tailscale up`
 is never retried another way. Whatever `tailscale` prints is relayed with the key masked as
@@ -62,7 +63,7 @@ is never retried another way. Whatever `tailscale` prints is relayed with the ke
 
 On Linux, tailscaled takes changes only from root or its *operator*. Any user can read its
 state, so a join by anyone else fails with `Access denied: checkprefs access denied`. Set the
-operator once, and name it in the config so every later join and set keeps it:
+operator once, and name it in the config so every later join and apply keeps it:
 
 ```bash
 sudo tailscale set --operator=$USER
@@ -70,7 +71,7 @@ sudo tailscale set --operator=$USER
 ```
 
 `tsm join` checks this before it resolves the key, and stops with that fix (or run tsm with
-sudo); `tsm prereqs` and `tsm info` show it. An access denied from `tailscale up` stops the same
+sudo); `tsm validate installed` and `tsm show` show it. An access denied from `tailscale up` stops the same
 way. macOS's app runs its daemon as you: there is no operator to set.
 
 ## Not losing your SSH session
@@ -97,11 +98,12 @@ pass `--yes`. Join without them first, then turn them on from a second path.
 | | |
 |---|---|
 | `tsm join` | Join the tailnet. Reconciles instead of re-authenticating if already joined. |
-| `tsm set` | Apply config changes to a joined node, with no re-auth. |
-| `tsm show` | The flags the config produces, secret masked. Safe to paste. |
+| `tsm apply` | Apply config changes to a joined node, with no re-auth. |
+| `tsm render` | The flags the config produces, secret masked. Safe to paste. |
 | `tsm status` | `tailscale status` for this node. |
-| `tsm prereqs` | The manual tailnet setup, plus three checks that run locally. |
-| `tsm info` | Paths, binary, daemon state, credential kind, key-handoff mode. |
+| `tsm help prereqs` | The manual tailnet setup, once per tailnet. |
+| `tsm validate installed` | What can be checked locally: the config, the credential, the tags, the operator (rows). |
+| `tsm show` | Paths, binary, daemon state, credential kind, key-handoff mode. |
 | `tsm serve list` | Each URL this machine serves on the tailnet (`tailscale serve`) and the local target it reaches. |
 
 `join` and `set` take `-n/--dry-run` (print, touch nothing) and `-y/--yes` (skip confirmations),

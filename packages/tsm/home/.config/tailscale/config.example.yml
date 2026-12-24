@@ -8,9 +8,9 @@
 # (user/packages/tailscale/home/.config/tailscale/config.yml) so it is versioned and
 # reaches every host, while this example stays with the generic utils package.
 #
-#   tsm show     render the flags this file produces, secret masked
+#   tsm render   render the flags this file produces, secret masked
 #   tsm join     join the tailnet
-#   tsm set      reconcile an already-joined node with this file
+#   tsm apply    reconcile an already-joined node with this file
 
 # --hostname. Drives MagicDNS: `web1` becomes web1.<tailnet>.ts.net, resolvable from
 # every other node. Worth setting — a fresh VM or board image often reports something
@@ -29,7 +29,7 @@ hostname: web1
 #
 # An OAuth client secret can ONLY mint a tagged node, so leaving this empty means the
 # credential must be a plain auth key. Every tag here must already exist in the tailnet
-# policy file's tagOwners — see `tsm prereqs`.
+# policy file's tagOwners — see `tsm help prereqs`.
 tags:
   - tag:server
 

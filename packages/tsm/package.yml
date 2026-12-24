@@ -26,10 +26,15 @@ links: [.local/lib/tsm/, .local/lib/dvm.d/tsm/]
 # the key out of tailscale's output (ts_relay). A reader asks `ppm list --meta anfs.min --json`;
 # tsm join says so on an older one
 # anfs-ui reads this machine's tailnet address through the toolkit API (anfs rpc, tsm.serve.list): rpc:
-# true lets the API run tsm, its reads being its cli_cmd --grant read declarations
+# true lets the API run tsm, its reads being its read verbs (lib/anfs/verbs). kinds: the state its
+# commands name (anfs-gptfs Q8: every noun a kind): this machine's node on the tailnet, and what
+# it serves there; no resource of a source
 meta:
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
   layer: fleet-extensions
   anfs:
     min: 0.45.0
   rpc: true
+  kinds:
+    - {name: tailnet-nodes, class: state, noun: node}
+    - {name: tailnet-serves, class: state, noun: serve}

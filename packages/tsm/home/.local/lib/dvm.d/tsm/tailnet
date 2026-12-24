@@ -50,7 +50,7 @@ api_key() {
       KEY=$(cd "$TSM_TAILSCALE_HOME" 2>/dev/null && "$sc" get TS_API_KEY 2>/dev/null) || KEY=""
     fi
   fi
-  [[ -n "$KEY" ]] || { say "no Tailscale API key: export TS_API_KEY, or keep it in the secrets tool as TS_API_KEY (TSM_SECRETS_CMD; tsm prereqs)"; exit 69; }
+  [[ -n "$KEY" ]] || { say "no Tailscale API key: export TS_API_KEY, or keep it in the secrets tool as TS_API_KEY (TSM_SECRETS_CMD; tsm help prereqs)"; exit 69; }
   [[ "$KEY" == tskey-api-* ]] || { say "TS_API_KEY is not an API access token (tskey-api-...)"; exit 69; }
 }
 

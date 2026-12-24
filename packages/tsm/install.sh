@@ -62,7 +62,7 @@ post_install() {
   fi
 
   if [[ ! -f "$TSM_CONFIG" ]]; then
-    user_message "No tailnet config at $TSM_CONFIG — this machine will not join.\nCopy the example to start:\n  cp ~/.config/tailscale/config.example.yml $TSM_CONFIG\nThen: tsm prereqs && tsm join"
+    user_message "No tailnet config at $TSM_CONFIG — this machine will not join.\nCopy the example to start:\n  cp ~/.config/tailscale/config.example.yml $TSM_CONFIG\nThen: tsm help prereqs && tsm join"
     return 0
   fi
 

@@ -1,10 +1,11 @@
-# tsm prereqs — the manual, tailnet-side setup, plus the parts we can check from here.
+# tsm's prerequisites: the manual, tailnet-side setup (tsm help prereqs, a help topic), and the
+# parts that can be checked from here (tsm validate installed, the validate family's rows).
 #
 # Split in two deliberately. The checklist is things only you can do, in the admin
-# console, once per tailnet. The checks below are the three mistakes that actually recur,
+# console, once per tailnet. The checks below are the mistakes that actually recur,
 # each of which otherwise surfaces as a Tailscale-side error that does not name the cause.
 
-cmd_prereqs() {
+topic_prereqs() {
   local bold='' dim='' nc=''
   if [[ -t 1 ]]; then bold=$'\033[1m'; dim=$'\033[2m'; nc=$'\033[0m'; fi
 
@@ -39,9 +40,7 @@ ${bold}3. Store the secret where your secrets tool reads it${nc}
 
 $(_prereq_ssh_acl_section "$bold" "$dim" "$nc")
 
-${bold}Local checks${nc}
-$(_prereq_checks)
-
+What can be checked from this machine: tsm validate installed.
 EOF
 }
 
@@ -65,61 +64,56 @@ EOF
 }
 
 # Only things that are genuinely knowable without a tailnet. Anything requiring the
-# Tailscale API would need the credential we are trying to validate.
-_prereq_checks() {
-  local ok=$'\033[0;32m'"ok"$'\033[0m' bad=$'\033[0;31m'"--"$'\033[0m'
-  if [[ ! -t 1 ]]; then ok="ok"; bad="--"; fi
-
+# Tailscale API would need the credential we are trying to validate. The validate family's rows
+# (lib/anfs/validate.sh): THING RULE STATUS DETAIL.
+cli_validate_installed() {
+  local cfg; cfg="$(anfs_display "$TSM_CONFIG")"
   # 1. config present and parses
   if [[ ! -f "$TSM_CONFIG" ]]; then
-    printf '  %s  no config at %s\n' "$bad" "$TSM_CONFIG"
-    printf '      cp %s/tailscale/config.example.yml %s\n' "${XDG_CONFIG_HOME:-$HOME/.config}" "$TSM_CONFIG"
+    anfs_finding "$cfg" config fail "no config: cp ~/.config/tailscale/config.example.yml $cfg" file="$TSM_CONFIG"
     return 0
   fi
   if ! yq -e '.' "$TSM_CONFIG" >/dev/null 2>&1; then
-    printf '  %s  %s is not valid YAML\n' "$bad" "$TSM_CONFIG"
+    anfs_finding "$cfg" config fail "not valid YAML" file="$TSM_CONFIG"
     return 0
   fi
-  printf '  %s  config parses (%s)\n' "$ok" "$TSM_CONFIG"
+  anfs_finding "$cfg" config ok "parses" file="$TSM_CONFIG"
 
   # 2. the credential resolves, and matches the tagging the config asks for
   local key="" kind=""
   if [[ -z "${TS_AUTHKEY:-}" ]] && { [[ -z "${TSM_SECRETS_CMD:-}" ]] || ! command -v "$TSM_SECRETS_CMD" >/dev/null 2>&1; }; then
-    printf '  %s  no secrets tool (TSM_SECRETS_CMD); export TS_AUTHKEY by hand before joining\n' "$bad"
+    anfs_finding TS_AUTHKEY credential warn "no secrets tool (TSM_SECRETS_CMD): export TS_AUTHKEY by hand before joining"
   elif key="$(try_authkey)" && [[ -n "$key" ]]; then
     kind="$(classify_authkey "$key")"
     case "$kind" in
-      oauth)   printf '  %s  TS_AUTHKEY resolves (OAuth client secret — does not expire)\n' "$ok" ;;
-      authkey) printf '  %s  TS_AUTHKEY resolves (plain auth key — expires within 90 days)\n' "$ok" ;;
-      *)       printf '  %s  TS_AUTHKEY resolves but is not a recognised Tailscale key\n' "$bad" ;;
+      oauth)   anfs_finding TS_AUTHKEY credential ok "resolves: an OAuth client secret (does not expire)" ;;
+      authkey) anfs_finding TS_AUTHKEY credential warn "resolves: a plain auth key (expires within 90 days)" ;;
+      *)       anfs_finding TS_AUTHKEY credential fail "resolves, but is not a recognised Tailscale key" ;;
     esac
   else
-    printf '  %s  TS_AUTHKEY is unset and %s cannot resolve it\n' "$bad" "$TSM_SECRETS_CMD"
-    printf '      check:  the tool'"'"'s own list of secrets, from %s\n' "$TSM_TAILSCALE_HOME"
-    printf '      on a remote host, whatever the tool needs to reach its vault must be\n'
-    printf '      forwarded (ssh from a directory that declares it)\n'
+    anfs_finding TS_AUTHKEY credential fail "unset, and $TSM_SECRETS_CMD cannot resolve it: check the tool's own list of secrets, from $(anfs_display "$TSM_TAILSCALE_HOME") (on a remote host, what the tool needs to reach its vault must be forwarded)"
   fi
 
   # 3. the tagging/credential combination is coherent
   local tags; tags="$(cfg_list tags)"
   if [[ "$kind" == "oauth" && -z "$tags" ]]; then
-    printf '  %s  an OAuth secret can only create a TAGGED node, but tags is empty\n' "$bad"
-    printf '      add a tag to %s, or use a plain auth key\n' "$TSM_CONFIG"
+    anfs_finding "$cfg" tags fail "an OAuth secret can only create a tagged node, but tags is empty: add a tag, or use a plain auth key" file="$TSM_CONFIG" field=tags
   elif [[ -n "$tags" ]]; then
-    printf '  %s  tags declared (%s) — must exist in tagOwners, step 1 above\n' "$ok" "$tags"
+    anfs_finding "$cfg" tags ok "$tags: each must be in the policy file's tagOwners (tsm help prereqs)" file="$TSM_CONFIG" field=tags
   else
-    printf '  %s  no tags: this node will be owned by you and its key expires in 180 days\n' "$bad"
+    anfs_finding "$cfg" tags warn "none: this node is owned by you and its key expires in 180 days" file="$TSM_CONFIG" field=tags
   fi
 
   # 4. tailscaled takes this user's changes (Linux: root, or its operator)
-  [[ -n "${TAILSCALE_BIN:-}" ]] || return 0
-  local who; who="$(CFG_OPERATOR="$(cfg operator)" ts_operator)"
+  [[ -n "${TAILSCALE_BIN:-}" ]] || { anfs_finding tailscale operator skip "no tailscale CLI found"; return 0; }
+  local who fix; who="$(CFG_OPERATOR="$(cfg operator)" ts_operator)"
   case "$who" in
-    root)     printf '  %s  running as root: tailscaled takes its changes\n' "$ok" ;;
-    operator) printf "  %s  %s is tailscale's operator: no sudo needed\n" "$ok" "$(id -un)" ;;
+    n/a)      anfs_finding tailscale operator skip "no operator here (macOS): the app takes this user's changes" ;;
+    root)     anfs_finding tailscale operator ok "running as root: tailscaled takes its changes" ;;
+    operator) anfs_finding tailscale operator ok "$(id -un) is tailscale's operator: no sudo needed" ;;
     none)
-      printf "  %s  %s is neither root nor tailscale's operator: tsm join will be refused\n" "$bad" "$(id -un)"
-      { CFG_OPERATOR="$(cfg operator)" operator_fix; printf '\n'; } | sed 's/^  /      /'
+      fix="$(CFG_OPERATOR="$(cfg operator)" operator_fix 2>/dev/null | tr -s ' \n' ' ' | sed 's/^ //; s/ $//')"
+      anfs_finding tailscale operator fail "$(id -un) is neither root nor tailscale's operator: tsm join is refused${fix:+; $fix}"
       ;;
   esac
 }

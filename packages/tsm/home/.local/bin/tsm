@@ -67,30 +67,32 @@ DRY_RUN=false
 ASSUME_YES=false
 
 CLI_TOOL=tsm
+CLI_NOUN=node
 CLI_DESCRIPTION="tailscale: this machine joined to a tailnet, from config"
-CLI_COMMON="join status show set"
+CLI_COMMON="join status apply render show"
 
-# join, set and serve apply need a person at a terminal (--grant terminal): they change this machine's
+# join, apply and serve apply need a person at a terminal (--grant terminal): they change this machine's
 # tailnet, the very way the toolkit API's callers reach it, so the API never runs them (77)
-cli_cmd join "Join this machine to the tailnet using ~/.config/tailscale/config.yml" --grant terminal \
+cli_cmd "node join" "Join this machine to the tailnet using ~/.config/tailscale/config.yml" --grant terminal \
   --opt "-n --dry-run: Print what would run; touch nothing" \
   --opt "-y --yes: Do not ask, the prerequisite acknowledgement included" --changes
-cli_cmd set "Reconcile an already-joined node with the config (no re-auth)" --grant terminal \
+cli_cmd "node apply" "Reconcile an already-joined node with the config (no re-auth)" --grant terminal \
   --opt "-n --dry-run: Print what would run; touch nothing" \
   --opt "-y --yes: Do not ask" --changes
-cli_cmd status "Tailnet status for this node; what follows goes on to tailscale status" \
-  --passthrough --arg "[word...]" --detail text --grant read
-cli_cmd show "Render the flags the config produces, secret masked" \
-  --detail "hostname:Name config join set ownership tags[]:- join_flags[]:- set_flags[]:-" --grant read
+cli_cmd "node status" "Tailnet status for this node; what follows goes on to tailscale status" \
+  --passthrough --arg "[word...]" --detail text
+cli_cmd "node render" "Render the flags the config produces, secret masked
+
+Printed only: render writes no file, so -n prints the same." \
+  --opt "-n --dry-run: The same: render writes nothing" --changes \
+  --detail "hostname:Name config join apply ownership tags[]:- join_flags[]:- apply_flags[]:-"
 cli_group serve "What this machine serves on the tailnet (tailscale serve)"
 cli_cmd "serve list" "Each URL this machine serves on the tailnet and the target it reaches" \
-  --alias ls \
-  --table "URL:url TARGET:target FUNNEL:funnel? :port# :host :path :kind :online?" --grant read
+  --table "URL:url TARGET:target FUNNEL:funnel? :port# :host :path :kind :online?"
 cli_cmd "serve apply" "Serve what ~/.config/tailscale/serve.yml declares (tailnet only; adds and changes, never removes)" --grant terminal \
   --opt "-n --dry-run: Print what would run; touch nothing" --changes
-cli_cmd prereqs "The manual tailnet setup, plus what can be checked from here" --grant read --result text
-cli_cmd info "Paths, binary, daemon state, credential and key-handoff mode" \
-  --detail "config cache tailscale version daemon operator key_handoff key_handoff_forced?:- secrets secrets_config:- prereq_ack:Prereq_ack" --grant read
+cli_cmd "node show" "This node: paths, binary, daemon state, credential and key-handoff mode" \
+  --detail "config cache tailscale version daemon operator key_handoff key_handoff_forced?:- secrets secrets_config:- prereq_ack:Prereq_ack"
 ! declare -F anfs_config_declare >/dev/null || anfs_config_declare
 cli_standard
 
@@ -100,12 +102,13 @@ cli_help_epilogue() {
 }
 
 cli_topic join "The first join, its prerequisites, and the config's keys"
+cli_topic prereqs "The manual tailnet setup, once per tailnet (tsm validate installed checks this machine)"
 cli_topic environment "Where tsm finds tailscale, its config and its cache"
 
 topic_join() {
   cat <<'TOPIC'
 The first `tsm join` on a host asks you to confirm the tailnet prerequisites
-(see `tsm prereqs`) and caches the answer in ~/.cache/tsm/. Re-pointing the
+(see `tsm help prereqs`) and caches the answer in ~/.cache/tsm/. Re-pointing the
 host at a different tailnet asks again.
 
 Config keys: hostname, tags, ssh, accept_dns, accept_routes, advertise_routes,
@@ -221,8 +224,8 @@ enter_secrets() {
 # Commands
 # ---------------------------------------------------------------------------
 
-# Everything except the raw key. `tsm show` is meant to be safe to paste into a bug report.
-cmd_show() {
+# Everything except the raw key. `tsm render` is meant to be safe to paste into a bug report.
+cmd_render() {
   load_config
   check_unknown_keys
   build_join_flags
@@ -233,7 +236,7 @@ cmd_show() {
   anfs_field config "$TSM_CONFIG"
   anfs_field join "tailscale up --auth-key=<TS_AUTHKEY> ${TS_FLAGS[*]:-}"
   build_flags
-  anfs_field set "tailscale set ${TS_FLAGS[*]:-}"
+  anfs_field apply "tailscale set ${TS_FLAGS[*]:-}"
   if [[ -n "$CFG_TAGS" ]]; then
     anfs_field ownership tagged "$CFG_TAGS: owned by the tailnet, key expiry disabled"
   else
@@ -242,7 +245,7 @@ cmd_show() {
   # shellcheck disable=SC2086 # the tags, one word each
   anfs_items tags $CFG_TAGS
   anfs_items join_flags ${join_flags[@]+"${join_flags[@]}"}
-  anfs_items set_flags ${TS_FLAGS[@]+"${TS_FLAGS[@]}"}
+  anfs_items apply_flags ${TS_FLAGS[@]+"${TS_FLAGS[@]}"}
   anfs_detail
 }
 
@@ -252,7 +255,7 @@ cmd_status() {
   "$TAILSCALE_BIN" status "$@"
 }
 
-cmd_info() {
+cmd_show() {
   # lib/anfs/detail.sh
   anfs_field config "$TSM_CONFIG" "$([[ -f "$TSM_CONFIG" ]] || echo missing)"
   anfs_field cache "$TSM_CACHE"
@@ -542,7 +545,7 @@ cmd_join() {
   # re-running `ppm install` a no-op instead of a fresh login.
   if is_logged_in; then
     anfs_info "already joined ($(backend_state)); reconciling settings instead of re-authenticating"
-    cmd_set
+    cmd_apply
     return
   fi
 
@@ -564,7 +567,7 @@ cmd_join() {
   if [[ "$kind" == "oauth" && -z "$CFG_TAGS" ]]; then
     die "TS_AUTHKEY is an OAuth client secret, which can only create a tagged node,\n  but no tags are set in %s\n  add a tag (and declare it in tagOwners), or use a plain auth key" "$TSM_CONFIG"
   fi
-  [[ "$kind" != "authkey" ]] || warn "TS_AUTHKEY is a plain auth key — Tailscale caps these at 90 days.\n     An OAuth client secret does not expire; see tsm prereqs."
+  [[ "$kind" != "authkey" ]] || warn "TS_AUTHKEY is a plain auth key — Tailscale caps these at 90 days.\n     An OAuth client secret does not expire; see tsm help prereqs."
 
   build_join_flags
   run_up "$key"
@@ -613,14 +616,14 @@ run_up() {
 resolve_authkey() {
   local key
   key="$(try_authkey || true)"
-  [[ -n "$key" ]] || die "TS_AUTHKEY is not set and the secrets tool could not resolve it%s\n  check:  tsm config get TSM_SECRETS_CMD, and the tool's own list of secrets\n  see:    tsm prereqs" \
+  [[ -n "$key" ]] || die "TS_AUTHKEY is not set and the secrets tool could not resolve it%s\n  check:  tsm config get TSM_SECRETS_CMD, and the tool's own list of secrets\n  see:    tsm help prereqs" \
     "$(uses_secrets && printf ' (%s, with a file in %s)' "$TSM_SECRETS_CMD" "$TSM_SECRETS_DIR" || true)"
   printf '%s' "$key"
 }
 
 # Reconcile an already-joined node. `tailscale set` changes preferences in place with no
 # re-auth and covers every config key except tags, which is join-time only.
-cmd_set() {
+cmd_apply() {
   load_config
   check_unknown_keys
   need_daemon
@@ -633,7 +636,7 @@ cmd_set() {
   fi
 
   if [[ -n "$CFG_TAGS" ]] && ! is_logged_in; then
-    warn 'tags (%s) are applied at join time only; tsm set cannot change them' "$CFG_TAGS"
+    warn 'tags (%s) are applied at join time only; tsm apply cannot change them' "$CFG_TAGS"
   fi
 
   if [[ "$DRY_RUN" == "true" ]]; then
@@ -653,7 +656,7 @@ cli_before_command() {
   DRY_RUN="${CLI_OPT[dry-run]:-false}"
   ASSUME_YES="${CLI_OPT[yes]:-false}"
   case "$CLI_COMMAND" in
-    join|set|prereqs|info) enter_secrets ;;
+    join|apply|show|"validate installed") enter_secrets ;;
   esac
   TAILSCALE_BIN="$(find_tailscale_bin || true)"
 }

@@ -72,24 +72,24 @@ disp() { case "$1" in "$HOME"/*) printf '~/%s' "${1#"$HOME"/}" ;; *) printf '%s'
 # --- flag translation ------------------------------------------------------
 
 @test "show: Name: first, the commands, the ownership; --json the flags as lists" {
-  run "$TSM" show
+  run "$TSM" render
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "Name: testbox" ]
   [ "${lines[1]}" = "Config: $(disp "$XDG_CONFIG_HOME")/tailscale/config.yml" ]
   [[ "${lines[2]}" == "Join: tailscale up --auth-key=<TS_AUTHKEY> "*"--hostname=testbox"* ]]
-  [[ "${lines[3]}" == "Set: tailscale set "* ]]
+  [[ "${lines[3]}" == "Apply: tailscale set "* ]]
   [[ "${lines[4]}" == "Ownership: tagged (tag:server: owned by the tailnet, key expiry disabled)" ]]
-  run "$TSM" show --json
+  run "$TSM" render --json
   [ "$(yq -p json -r '.hostname' <<< "$output")" = testbox ]
   [ "$(yq -p json -r '.ownership' <<< "$output")" = tagged ]
   [ "$(yq -p json -r '.tags | join(",")' <<< "$output")" = "tag:server" ]
   [ "$(yq -p json -r '.join_flags[] | select(. == "--hostname=testbox")' <<< "$output")" = "--hostname=testbox" ]
-  [ "$(yq -p json -r '.set_flags[] | select(test("advertise-tags"))' <<< "$output")" = "" ]
+  [ "$(yq -p json -r '.apply_flags[] | select(test("advertise-tags"))' <<< "$output")" = "" ]
 }
 
 
 @test "config keys become tailscale flags" {
-  run "$TSM" show
+  run "$TSM" render
   [ "$status" -eq 0 ]
   [[ "$output" == *"--hostname=testbox"* ]]
   [[ "$output" == *"--advertise-tags=tag:server"* ]]
@@ -97,26 +97,26 @@ disp() { case "$1" in "$HOME"/*) printf '~/%s' "${1#"$HOME"/}" ;; *) printf '%s'
 }
 
 @test "booleans are passed explicitly, since tailscale up does not persist flags" {
-  run "$TSM" show
+  run "$TSM" render
   [[ "$output" == *"--accept-routes=false"* ]]
 }
 
 @test "tags are join-only and never reach tailscale set" {
-  run "$TSM" show
-  local setline; setline="$(echo "$output" | grep '^Set:')"
+  run "$TSM" render
+  local setline; setline="$(echo "$output" | grep '^Apply:')"
   [[ "$setline" != *"advertise-tags"* ]]
 }
 
 @test "an unset key is not passed at all" {
   printf 'hostname: bare\n' > "$XDG_CONFIG_HOME/tailscale/config.yml"
-  run "$TSM" show
+  run "$TSM" render
   [[ "$output" != *"--ssh"* ]]
   [[ "$output" != *"--accept-routes"* ]]
 }
 
 @test "a misspelled key is reported rather than silently ignored" {
   printf 'hostname: x\naccept-routes: true\n' > "$XDG_CONFIG_HOME/tailscale/config.yml"
-  run "$TSM" show
+  run "$TSM" render
   [[ "$output" == *"unknown key(s)"* ]]
   [[ "$output" == *"accept-routes"* ]]
 }
@@ -254,7 +254,7 @@ EOF
   [[ "$output" != *TESTSECRET* ]]
 }
 
-@test "linux, not root, no operator: join, prereqs and info say so up front" {
+@test "linux, not root, no operator: join, validate installed and show say so up front" {
   stub_up
   export TSM_PLATFORM=linux
   ack
@@ -267,11 +267,11 @@ EOF
   [[ "$output" != *TESTSECRET* ]]
   run grep -c -e '^up --auth-key' -e '^sudo' "$TMP/argv.log"
   [ "$output" = 0 ]
-  run "$TSM" prereqs
-  [[ "$output" == *"tsm join will be refused"* ]]
-  run "$TSM" info --json
+  run "$TSM" validate installed
+  [[ "$output" == *"tsm join is refused"* ]]
+  run "$TSM" show --json
   [ "$(yq -p json -r '.operator' <<< "$output")" = none ]
-  run "$TSM" info
+  run "$TSM" show
   [[ "$output" == *"Operator: none"* ]]
 }
 
@@ -285,7 +285,7 @@ EOF
   grep -q '^up --auth-key=file:/dev/fd/3' "$TMP/argv.log"
   run grep -c '^sudo' "$TMP/argv.log"
   [ "$output" = 0 ]
-  run "$TSM" info --json
+  run "$TSM" show --json
   [ "$(yq -p json -r '.operator' <<< "$output")" = operator ]
 }
 
@@ -391,9 +391,9 @@ EOF
 @test "a logged-out daemon is treated as reachable, not dead" {
   # `tailscale status` exits non-zero when logged out; under pipefail that once read
   # as a dead daemon, which would block the very first join.
-  run "$TSM" info
+  run "$TSM" show
   [[ "$output" == *"Daemon: responding"* ]]
-  run "$TSM" info --json
+  run "$TSM" show --json
   [ "$(yq -p json -r '.daemon' <<< "$output")" = responding ]
   [ "$(yq -p json -r '.key_handoff_forced' <<< "$output")" = false ]
   [ "$(yq -p json -r '.config' <<< "$output")" = "$XDG_CONFIG_HOME/tailscale/config.yml" ]
@@ -403,24 +403,38 @@ EOF
 
 @test "a missing config is an error that says how to fix it" {
   rm -f "$XDG_CONFIG_HOME/tailscale/config.yml"
-  run "$TSM" show
+  run "$TSM" render
   [ "$status" -ne 0 ]
   [[ "$output" == *"config.example.yml"* ]]
 }
 
-@test "prereqs runs without a config and without a tailnet" {
+@test "help prereqs runs without a config and without a tailnet; validate installed says the config is missing" {
   rm -f "$XDG_CONFIG_HOME/tailscale/config.yml"
-  run "$TSM" prereqs
+  run "$TSM" help prereqs
   [ "$status" -eq 0 ]
-  [[ "$output" == *"tagOwners"* ]]
+  [[ "$output" == *"tagOwners"* && "$output" == *"tsm validate installed"* ]]
+  run "$TSM" validate installed
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"config"*"fail"*"config.example.yml"* ]] || { echo "$output"; false; }
 }
 
-@test "prereqs names the ssh ACL only when ssh is on" {
-  run "$TSM" prereqs
+@test "help prereqs names the ssh ACL only when ssh is on" {
+  run "$TSM" help prereqs
   [[ "$output" == *"Grant SSH access"* ]]
   printf 'hostname: x\ntags: [tag:server]\nssh: false\n' > "$XDG_CONFIG_HOME/tailscale/config.yml"
-  run "$TSM" prereqs
+  run "$TSM" help prereqs
   [[ "$output" != *"Grant SSH access"* ]]
+}
+
+@test "validate installed: the config, the credential, the tags and the operator, as rows" {
+  ANFS_TABLE=tsv run "$TSM" validate installed -a
+  [[ "$output" == *"config"$'\t'"ok"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"TS_AUTHKEY"$'\t'"credential"* ]]
+  [[ "$output" == *"tags"$'\t'"ok"$'\t'"tag:server"* ]]
+  [[ "$output" == *"tailscale"$'\t'"operator"* ]]
+  [[ "$output" != *TESTSECRET* ]]
+  run "$TSM" validate installed --json
+  [ "$(jq '[.[] | select(.rule == "tags")] | length' <<< "$output")" -ge 1 ] || { echo "$output"; false; }
 }
 
 @test "an unknown command fails rather than doing something surprising" {
@@ -435,15 +449,17 @@ EOF
   run "$TSM" show --dry-run
   [ "$status" -eq 64 ]
   [[ "$output" == *"usage: tsm show"* ]]
+  run "$TSM" render --dry-run
+  [ "$status" -eq 0 ]
   run "$TSM" frobnicate
   [ "$status" -eq 64 ]
 }
 
-@test "-y/--yes is taken after any command (core's cli.sh), show's too" {
-  run "$TSM" show --yes
+@test "-y/--yes is taken after any command (core's cli.sh), render's too" {
+  run "$TSM" render --yes
   [ "$status" -eq 0 ]
   [[ "$output" == *"--hostname=testbox"* ]]
-  run "$TSM" show -y
+  run "$TSM" render -y
   [ "$status" -eq 0 ]
 }
 
@@ -457,13 +473,13 @@ EOF
 # --- settings and directories ----------------------------------------------
 
 @test "the tailnet config is under TSM_TAILSCALE_HOME; tsm's own cache under ~/.cache/tsm" {
-  run "$TSM" info
+  run "$TSM" show
   [[ "$output" == *"Config: $(disp "$XDG_CONFIG_HOME")/tailscale/config.yml"* ]]
   [[ "$output" == *"Cache: $(disp "$XDG_CACHE_HOME")/tsm"* ]]
   mkdir -p "$TMP/elsewhere"
   write_config other
   mv "$XDG_CONFIG_HOME/tailscale/config.yml" "$TMP/elsewhere/config.yml"
-  TSM_TAILSCALE_HOME="$TMP/elsewhere" run "$TSM" show
+  TSM_TAILSCALE_HOME="$TMP/elsewhere" run "$TSM" render
   [ "$status" -eq 0 ]
   [[ "$output" == *"other"* ]]
 }
@@ -471,10 +487,10 @@ EOF
 @test "TSM_CONFIG_HOME is tsm's own: tsm.local.env there sets TSM_AUTHKEY_MODE" {
   mkdir -p "$XDG_CONFIG_HOME/tsm"
   printf 'TSM_AUTHKEY_MODE=argv\n' > "$XDG_CONFIG_HOME/tsm/tsm.local.env"
-  run "$TSM" info
+  run "$TSM" show
   [[ "$output" == *"Key handoff: argv (forced by TSM_AUTHKEY_MODE)"* ]]
   rm "$XDG_CONFIG_HOME/tsm/tsm.local.env"
-  run "$TSM" info
+  run "$TSM" show
   [[ "$output" == *"(probed)"* ]]
 }
 
@@ -791,16 +807,16 @@ EOF2
   [[ "$output" == *"https://box.tail.ts.net/grafana"*"unix:/run/grafana/grafana.sock"* ]]
 }
 
-@test "the toolkit API may run tsm (package.yml meta: {rpc: true}); its reads are serve list, status, show, prereqs, info, config list and show, git and validate; join, set and serve apply need a terminal" {
+@test "the toolkit API may run tsm (package.yml meta: {rpc: true}); its reads are serve list, status, show, config list and show, git and validate; render writes; join, apply and serve apply need a terminal" {
   [ "$(yq -r '.meta.rpc' "$PKG/package.yml")" = true ]
   [ "$("$TSM" __grant serve list | tr '\0' '|')" = 'read|serve list|' ]
   [ "$("$TSM" __grant serve apply | tr '\0' '|')" = 'terminal|serve apply|' ]
   [ "$("$TSM" __grant join | tr '\0' '|')" = 'terminal|join|' ]
-  [ "$("$TSM" __grant set | tr '\0' '|')" = 'terminal|set|' ]
-  [ "$("$TSM" __grant prereqs | tr '\0' '|')" = 'read|prereqs|' ]
-  [ "$("$TSM" __schema | yq -p json -o json -I0 '[.methods[] | select(.["x-anfs-grant"] == "terminal") | .name]')" = '["tsm.join","tsm.set","tsm.serve.apply"]' ]
+  [ "$("$TSM" __grant apply | tr '\0' '|')" = 'terminal|apply|' ]
+  [ "$("$TSM" __grant render | tr '\0' '|')" = 'write|render|' ]
+  [ "$("$TSM" __schema | yq -p json -o json -I0 '[.methods[] | select(.["x-anfs-grant"] == "terminal") | .name]')" = '["tsm.node.join","tsm.node.apply","tsm.serve.apply"]' ]
 
-  [ "$("$TSM" __schema | yq -p json -o json -I0 '[.methods[] | select(.["x-anfs-grant"] == "read") | .name]')" = '["tsm.status","tsm.show","tsm.serve.list","tsm.prereqs","tsm.info","tsm.config.list","tsm.config.show","tsm.git.history.list","tsm.git.history.show","tsm.git.diff","tsm.git.status","tsm.git.check","tsm.validate.config"]' ]
+  [ "$("$TSM" __schema | yq -p json -o json -I0 '[.methods[] | select(.["x-anfs-grant"] == "read") | .name]')" = '["tsm.node.status","tsm.serve.list","tsm.node.show","tsm.config.list","tsm.config.show","tsm.git.history.list","tsm.git.history.show","tsm.git.diff","tsm.git.status","tsm.git.check","tsm.validate.config","tsm.validate.installed"]' ]
 }
 
 # The secrets tool (TSM_SECRETS_CMD, TSM_SECRETS_FILES): tsm names none; a host's settings do
@@ -816,12 +832,12 @@ STUB
   chmod +x "$TMP/bin/vault"
 }
 
-@test "no secrets tool set: the key is the environment's; info says none is set; prereqs says to export it" {
+@test "no secrets tool set: the key is the environment's; show says none is set; validate installed says to export it" {
   unset TS_AUTHKEY
-  run "$TSM" info
+  run "$TSM" show
   [ "$status" -eq 0 ]
   [[ "$output" == *"none set"* ]]
-  run "$TSM" prereqs
+  run "$TSM" validate installed
   [[ "$output" == *"no secrets tool (TSM_SECRETS_CMD)"* ]]
 }
 
@@ -830,9 +846,9 @@ STUB
   unset TS_AUTHKEY
   : > "$XDG_CONFIG_HOME/tailscale/secrets.toml"
   export TSM_SECRETS_CMD=vault TSM_SECRETS_FILES="x.toml secrets.toml"
-  run "$TSM" info
+  run "$TSM" show
   [ "$status" -eq 0 ]
-  grep -q 'vault exec -- .*/tsm info' "$TMP/vault.log" || { cat "$TMP/vault.log"; false; }
+  grep -q 'vault exec -- .*/tsm show' "$TMP/vault.log" || { cat "$TMP/vault.log"; false; }
   [ "$(grep -c '^vault exec' "$TMP/vault.log")" -eq 1 ]
   [[ "$output" == *"vault"*"config in"* ]]
 }
@@ -841,9 +857,8 @@ STUB
   vault_stub
   unset TS_AUTHKEY
   export TSM_SECRETS_CMD=vault TSM_SECRETS_FILES="secrets.toml"
-  run "$TSM" prereqs
-  [ "$status" -eq 0 ]
+  run "$TSM" validate installed -a
   ! grep -q '^vault exec' "$TMP/vault.log"
   grep -qx 'vault get TS_AUTHKEY' "$TMP/vault.log"
-  [[ "$output" == *"TS_AUTHKEY resolves (OAuth"* ]]
+  [[ "$output" == *"TS_AUTHKEY"*"resolves: an OAuth client secret"* ]] || { echo "$output"; false; }
 }

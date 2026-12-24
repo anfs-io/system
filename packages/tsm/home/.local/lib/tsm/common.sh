@@ -113,7 +113,7 @@ classify_authkey() {
 }
 
 # The credential, or empty. Environment first — that is what the secrets tool's `exec` provides, and
-# what an operator exporting it by hand expects to win. Non-fatal so `tsm prereqs` can
+# what an operator exporting it by hand expects to win. Non-fatal so `tsm validate installed` can
 # report on it; resolve_authkey() is the fatal wrapper the join path uses.
 try_authkey() {
   if [[ -n "${TS_AUTHKEY:-}" ]]; then printf '%s' "$TS_AUTHKEY"; return 0; fi
@@ -130,7 +130,7 @@ try_authkey() {
 #
 # Tailscale documents a file: prefix for the tailscaled config file's authKey. Whether the
 # CLI flag honours it is undocumented, so it is probed (the CLI's own help) rather than
-# assumed, and the result is visible in `tsm info`. Override with TSM_AUTHKEY_MODE=file|argv.
+# assumed, and the result is visible in `tsm show`. Override with TSM_AUTHKEY_MODE=file|argv.
 # It is decided here, once: a failed `tailscale up` is never retried with the key in argv,
 # because the failure is almost never about file: (an access denied, a revoked key) and a
 # retry is how the secret reached the terminal (r-20261219-1).
@@ -165,7 +165,7 @@ operator_fix() {
   if [[ "${CFG_OPERATOR:-}" == "$me" ]]; then
     printf '         (%s already says operator: %s; the daemon has not taken it yet)\n' "$TSM_CONFIG" "$me"
   else
-    printf '  then:  operator: %s  in %s, so every join and set keeps it\n' "$me" "$TSM_CONFIG"
+    printf '  then:  operator: %s  in %s, so every join and apply keeps it\n' "$me" "$TSM_CONFIG"
   fi
   printf '  or:    run tsm with sudo'
 }
@@ -272,7 +272,7 @@ require_prereq_ack() {
   # No tty: an install hook runs in a subshell of ppm, and `ssh host 'ppm install ...'`
   # has no tty at all. A read here would block forever on a prompt nobody can see.
   if [[ ! -t 0 ]]; then
-    die "the tailnet prerequisites have not been acknowledged on this machine,\n     and there is no terminal to ask on.\n\n     Review them:   tsm prereqs\n     Then join:     tsm join --yes"
+    die "the tailnet prerequisites have not been acknowledged on this machine,\n     and there is no terminal to ask on.\n\n     Review them:   tsm help prereqs\n     Then join:     tsm join --yes"
   fi
 
   printf 'This machine has not confirmed the tailnet prerequisites.\n'
