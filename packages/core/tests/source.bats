@@ -746,3 +746,118 @@ declared() {
   [ "$(yq -p json -r '.[] | select(.kind == "spaces") | .flags | join(" ")' <<< "$output")" = "installed nested" ]
   [ "$(yq -p json -r '.[] | select(.kind == "items") | .manifest' <<< "$output")" = null ]
 }
+
+# --- -n: the plan, nothing changed (anfs-d955c) -------------------------------------------------
+
+# Everything under $HOME: each path, a link's text, a file's bytes (a clone's .git too: a fetch,
+# a pull or an index refresh shows)
+home_tree() {
+  (cd "$HOME" && find . | LC_ALL=C sort | while IFS= read -r p; do
+    if [[ -L "$p" ]]; then echo "$p -> $(readlink "$p")"
+    elif [[ -f "$p" ]]; then echo "$p: $(cksum < "$p")"
+    else echo "$p"; fi
+  done)
+}
+
+@test "add -n, set -n, remove -n: the plan and the list's lines; nothing changed; remove without -y: the plan, then the question" {
+  acme_cloned
+  home_tree > "$T/before"
+  run "$ANFS" source add -n acme/extra </dev/null
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "${lines[0]}" == "Plan for anfs source add acme/extra; nothing is changed (-n):" ]]
+  [[ "$output" == *"add      source acme/extra on this machine's list (only this machine has it)"* ]]
+  [[ "$output" == *"later    anfs source update acme/extra clones it: nothing is cloned by add"* ]]
+  [[ "$output" == *"write    ~/.config/anfs/machine.yml (this machine's list), its lines:"*"+"*"extra"* ]]
+  [ "${lines[${#lines[@]} - 1]}" = "Nothing is changed (-n)" ]
+  run "$ANFS" source set --dry-run acme/tools ref v1 </dev/null
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"set      source acme/tools: ref: v1 (in this machine's list, an override of the declared one)"* ]]
+  [[ "$output" == *"later    anfs source update acme/tools brings the checkout to v1"* ]]
+  [[ "$output" == *"+"*"ref: v1"* ]]
+  run "$ANFS" source set -n acme/tools origin "$ANFS_GITHUB/acme/tools2" </dev/null
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"git      ~/.local/share/anfs/sources/acme/tools: remote set-url origin $ANFS_GITHUB/acme/tools2 (the clone's origin follows)"* ]]
+  run "$ANFS" source remove -n acme/tools </dev/null
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"set      source acme/tools: clone: false in this machine's list (acme's organization.yml declares it: it is no longer cloned here)"* ]]
+  [[ "$output" == *"keep     ~/.local/share/anfs/sources/acme/tools (its checkout is left as it is)"* ]]
+  # a refusal is the real run's, with no plan
+  run "$ANFS" source remove -n acme/anfs </dev/null
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"it goes with the organisation"* ]]
+  [[ "$output" != *"Nothing is changed"* ]]
+  # no -y, no terminal: the plan, then the question (77)
+  run "$ANFS" source remove acme/tools </dev/null
+  [ "$status" -eq 77 ]
+  [[ "$output" == *"anfs source remove acme/tools will:"*"clone: false in this machine's list"* ]]
+  home_tree > "$T/after"
+  diff "$T/before" "$T/after"
+}
+
+@test "update -n: each source cloned or pulled (behind as of the last fetch) and why, the declaration, the hooks; nothing fetched, cloned or pulled" {
+  acme
+  home_tree > "$T/before"
+  run "$ANFS" source update -n </dev/null
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "${lines[0]}" == "Plan for anfs source update; nothing is changed (-n):" ]]
+  [[ "$output" == *"clone    $ANFS_GITHUB/acme/.anfs at ~/.local/share/anfs/sources/acme/anfs (acme/anfs is not cloned here)"* ]]
+  [[ "$output" == *"later    acme: once cloned, its organization.yml linked and the sources it declares cloned in the same run"* ]]
+  home_tree > "$T/after"
+  diff "$T/before" "$T/after"
+  [ ! -e "$SOURCES/acme" ]
+
+  "$ANFS" source update acme/anfs </dev/null >/dev/null
+  upstream_commits acme tools 2
+  git -C "$SOURCES/acme/tools" fetch -q
+  echo dirty > "$SOURCES/acme/anfs/scratch"
+  local head
+  head=$(git -C "$SOURCES/acme/tools" rev-parse HEAD)
+  home_tree > "$T/before"
+  run "$ANFS" source update -n </dev/null
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"pull     acme/tools: fetch origin/main and fast-forward (as of the last fetch: 2 behind, 0 ahead; -n fetches nothing)"* ]]
+  [[ "$output" == *"skip     acme/anfs: uncommitted changes (commit or stash them first)"* ]]
+  run "$ANFS" source update -n acme/tools </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"pull     acme/tools:"* && "$output" != *"acme/anfs"* ]]
+  home_tree > "$T/after"
+  diff "$T/before" "$T/after"
+  [ "$(git -C "$SOURCES/acme/tools" rev-parse HEAD)" = "$head" ]
+}
+
+@test "install -n: the plan, then each tool's install -n where it has one; nothing installed; without -y the same plan before the question" {
+  acme_cloned
+  # acme holds spaces (wsm, which takes -n here) and containers (pcm, which does not); each fake
+  # records its calls, outside HOME
+  rm -rf "$SOURCES/acme/anfs/packages" "$SOURCES/acme/tools/packages"
+  mkdir -p "$SOURCES/acme/tools/containers/c1" "$HOME/.local/bin"
+  echo 'version: 0.1.0' > "$SOURCES/acme/tools/containers/c1/container.yml"
+  cat > "$HOME/.local/bin/wsm" <<SH
+#!/bin/bash
+echo "wsm \$*" >> "$T/calls"
+[[ "\$*" != "help install" ]] || { echo "  -n, --dry-run  the plan"; exit 0; }
+[[ "\$1 \$2" != "install -n" ]] || echo "wsm's plan for \${*:3}"
+SH
+  cat > "$HOME/.local/bin/pcm" <<SH
+#!/bin/bash
+echo "pcm \$*" >> "$T/calls"
+SH
+  chmod +x "$HOME/.local/bin/wsm" "$HOME/.local/bin/pcm"
+  home_tree > "$T/before"
+  run "$ANFS" source install -n acme/tools </dev/null
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "${lines[0]}" == "Plan for anfs source install acme/tools; nothing is changed (-n):" ]]
+  [[ "$output" == *"acme/tools: containers (pcm)"*"acme/tools: spaces (wsm)"* ]]
+  [[ "$output" == *"== pcm install acme/c1 (containers; pcm install has no -n: its own plan is not shown)"* ]]
+  [[ "$output" == *"== wsm install -n acme/tools"*"wsm's plan for acme/tools"* ]] || { echo "$output"; cat "$T/calls"; return 1; }
+  [ "${lines[${#lines[@]} - 1]}" = "Nothing is changed (-n)" ]
+  not grep -q -e 'install -y' -e '^pcm install' "$T/calls"
+  grep -qx 'wsm install -n acme/tools' "$T/calls"
+  # no -y, no terminal: the same plan, then the question (77)
+  run "$ANFS" source install acme/tools </dev/null
+  [ "$status" -eq 77 ]
+  [[ "$output" == *"== wsm install -n acme/tools"* ]]
+  not grep -q 'install -y' "$T/calls"
+  home_tree > "$T/after"
+  diff "$T/before" "$T/after"
+}

@@ -138,7 +138,9 @@ at sources/<name>/anfs, its organization.yml linked as
 ~/.config/anfs/organizations/<name>.yml and the sources it declares
 cloned; one that calls itself otherwise (name: in its organization.yml)
 is refused and taken off again. resolve is explicit unless --resolve
-auto says otherwise: only full names (<name>/<resource>) reach it." \
+auto says otherwise: only full names (<name>/<resource>) reach it. -n
+prints the plan and changes nothing." \
+  --opt "-n --dry-run: Print the plan: the list's entry, what is cloned and linked; change nothing" \
   --opt "--resolve MODE: auto (a bare name may reach it) or explicit (the default)" \
   --opt "--priority N: Its priority, a plain number (1 wins over 2)" \
   --example "anfs organization add roteoh maxcole" \
@@ -149,14 +151,17 @@ cli_cmd "organization remove" "Take an organisation (or this machine's override 
 Its entry goes from this machine's list, and the link of its
 organization.yml; its checkouts under sources/<name>/ are left as they
 are. The tool's own organisation stays: only this machine's override of
-it goes" --alias rm \
+it goes. -n prints the plan and changes nothing; without -y the plan
+comes before the question" --alias rm \
+  --opt "-n --dry-run: Print the plan: the list's lines and the link that go, what is kept; change nothing" \
   --opt "-y --yes: Do not ask before taking it off" --arg "organization" --changes
 cli_cmd "organization set" "Set an organisation's origin, resolve, priority or ui
 
 origin: its GitHub owner; resolve: auto or explicit; priority: a plain
 number (lower wins); ui: true or false. Written in this machine's list
 (an override entry for the tool's own organisation). An empty value
-takes the key off" \
+takes the key off. -n prints the plan and changes nothing" \
+  --opt "-n --dry-run: Print the plan: the list's lines that change; change nothing" \
   --example "anfs organization set lgat resolve explicit" \
   --example "anfs organization set anfs priority 10" \
   --example "anfs organization set anfs ui true" \
@@ -173,8 +178,10 @@ file kept under ~/.local/state/anfs/migrated/). Then each checkout at
 sources/<label> moves to its organisation's place (sources/<org>/anfs,
 sources/anfs/kernel, sources/anfs/extensions), and the links and
 records that name the old place or label follow it. Safe to run again:
-a second run moves what is left." \
-  --example "anfs organization migrate" --changes
+a second run moves what is left. -n prints the plan and changes
+nothing." \
+  --opt "-n --dry-run: Print the plan: the organisations written, the old lists' fate, each checkout's move and the records and links after it; change nothing" \
+  --example "anfs organization migrate -n" --example "anfs organization migrate" --changes
 cli_group catalog "The catalog: every kind's resources, read from the sources"
 cli_cmd "catalog list" "Every resource of every kind, or of the kinds named
 
@@ -235,7 +242,9 @@ A source of <org> only this machine has: [origin] is its repository at
 the organisation's owner (default: <label>), a git URL, or a directory
 (linked at sources/<org>/<label>, never pulled). A source the
 organisation declares but this machine does not clone (clone: false) is
-cloned again. Cloned by the next source update" \
+cloned again. Cloned by the next source update. -n prints the plan and
+changes nothing" \
+  --opt "-n --dry-run: Print the plan: the list's lines that change; change nothing" \
   --example "anfs source add rjayroach/tools" \
   --example "anfs source add rjayroach/notes ~/dev/notes" \
   --arg "source: <org>/<label>" --arg "[origin]" --changes
@@ -244,7 +253,9 @@ cli_cmd "source remove" "Take a source off this machine
 A source only this machine's list has goes off it; one the organisation
 (or the tool's own list) declares is no longer cloned here (clone:
 false). The default source goes with its organisation. The checkout is
-left as it is" --alias rm \
+left as it is. -n prints the plan and changes nothing; without -y the
+plan comes before the question" --alias rm \
+  --opt "-n --dry-run: Print the plan: the list's lines that change, what is kept; change nothing" \
   --opt "-y --yes: Do not ask" --arg "source: <org>/<label>" --changes
 cli_cmd "source set" "Set a source's origin, ref or clone
 
@@ -253,7 +264,9 @@ a directory (a clone's origin follows); ref: a tag or a branch the next
 source update checks out (a tag detached at it, a branch tracking
 origin's; empty: its default branch); clone: false to not clone it
 here. Written in this machine's list (an override entry for a declared
-source). An empty value takes the key off" \
+source). An empty value takes the key off. -n prints the plan and
+changes nothing" \
+  --opt "-n --dry-run: Print the plan: the list's lines that change, the clone's origin; change nothing" \
   --example "anfs source set anfs/kernel ref v0.51.0" \
   --example "anfs source set anfs/kernel ref ''" \
   --arg "source: <org>/<label>" --arg "key: origin, ref or clone" --arg "value" --changes
@@ -272,8 +285,11 @@ organisation's default source links its organization.yml, and the
 sources it declares are cloned in the same run; one whose name: is not
 the organisation's label on this machine is refused. Each source runs
 core's git hooks: one with no core.hooksPath is pointed at the runner,
-one on a runner core left is moved to it, a path of its own is left" --arg "[source...]" \
-  --example "anfs source update anfs/kernel" --changes
+one on a runner core left is moved to it, a path of its own is left.
+-n prints the plan (behind and ahead as of the last fetch) and fetches,
+clones, pulls and links nothing" --arg "[source...]" \
+  --opt "-n --dry-run: Print the plan: each source cloned, pulled, linked or skipped and why, the links and hooks; change nothing" \
+  --example "anfs source update -n" --example "anfs source update anfs/kernel" --changes
 cli_cmd "source push" "Push the current branch of each source to its upstream
 
 Push the current branch of each source to its upstream (plain git
@@ -289,7 +305,10 @@ Install everything a source (<org>/<label>) or a whole organisation
 (<org>) holds: its packages (ppm), containers (pcm), machines (pmm),
 skills (psm) and spaces (wsm), in that order, each resource by its
 address (<org>/<resource>). To pick single resources use the tool
-itself." --opt "-y --yes: Do not ask before installing whole sources" --arg "source..." --changes
+itself. -n prints the plan, then each tool's own install -n where it
+has one, and changes nothing; without -y the same plan comes before the
+question." --opt "-n --dry-run: Print the plan: each tool and what it installs, then each tool's install -n; change nothing" \
+  --opt "-y --yes: Do not ask before installing whole sources" --arg "source..." --changes
 # A step's options are its questions, declared by the package that owns it (package.yml
 # onboard.steps[].questions; anfs's own in anfs/core's), so they are read only when the line is
 # about setup: one yq over the sources' package.yml files. The repo question is setup's own --repo
@@ -712,6 +731,25 @@ _src_edit() {
   gitsrc_view_sync
   return "$rc"
 }
+# -n (anfs-d955c): the command's plan (sources.sh's gitsrc_dry_run: the list's edits made on a
+# copy, every clone, pull and link said), nothing changed. Usage: _src_plan <command line> <fn> [arg...]
+_src_dry() { ${CLI_OPT[dry-run]:-false}; }
+_src_plan() {
+  local what="$1" rc=0
+  shift
+  echo "Plan for anfs $what; nothing is changed (-n):"
+  gitsrc_dry_run "$@" || rc=$?
+  (( rc != 0 )) || echo "Nothing is changed (-n)"
+  return "$rc"
+}
+# Without -y, the plan before the question; a refusal before it is asked
+_src_plan_first() {
+  local what="$1"
+  shift
+  ! ${CLI_OPT[yes]:-false} || return 0
+  echo "anfs $what will:"
+  gitsrc_dry_run "$@"
+}
 cmd_organization_list() { _need_lib anfs_table table.sh; gitsrc_org_list; }
 cmd_organization_show() { gitsrc_org_show "$@"; }
 cmd_organization_add() {
@@ -719,14 +757,24 @@ cmd_organization_add() {
   [[ -z "${CLI_OPT[resolve]:-}" ]] || o+=(--resolve "${CLI_OPT[resolve]}")
   [[ -z "${CLI_OPT[priority]:-}" ]] || o+=(--priority "${CLI_OPT[priority]}")
   _rename_libs
+  if _src_dry; then _src_plan "organization add $*" gitsrc_org_add "$@" ${o[@]+"${o[@]}"}; return; fi
   _src_edit gitsrc_org_add "$@" ${o[@]+"${o[@]}"}
 }
 cmd_organization_remove() {
+  if _src_dry; then _src_plan "organization remove $*" gitsrc_org_remove "$@"; return; fi
+  _src_plan_first "organization remove $*" gitsrc_org_remove "$@" || return
   anfs_confirm "organization remove takes $1 off this machine's list" "Remove organisation $1?"
   _src_edit gitsrc_org_remove "$@"
 }
-cmd_organization_set() { _src_edit gitsrc_org_set "$@"; }
-cmd_organization_migrate() { _rename_libs; _src_edit gitsrc_migrate; }
+cmd_organization_set() {
+  if _src_dry; then _src_plan "organization set $*" gitsrc_org_set "$@"; return; fi
+  _src_edit gitsrc_org_set "$@"
+}
+cmd_organization_migrate() {
+  _rename_libs
+  if _src_dry; then _src_plan "organization migrate" gitsrc_migrate; return; fi
+  _src_edit gitsrc_migrate
+}
 # Plumbing (anfs setup --repo): add your own organisation from its repo; prints its name
 cmd_organization___own() { _rename_libs; gitsrc_add_own "$@"; }
 
@@ -761,12 +809,20 @@ cmd_source_show() {
   gitsrc_show "$1"
   return "$rc"
 }
-cmd_source_add() { _src_edit gitsrc_src_add "$@"; }
+cmd_source_add() {
+  if _src_dry; then _src_plan "source add $*" gitsrc_src_add "$@"; return; fi
+  _src_edit gitsrc_src_add "$@"
+}
 cmd_source_remove() {
+  if _src_dry; then _src_plan "source remove $*" gitsrc_src_remove "$@"; return; fi
+  _src_plan_first "source remove $*" gitsrc_src_remove "$@" || return
   anfs_confirm "source remove takes $1 off this machine" "Remove source $1?"
   _src_edit gitsrc_src_remove "$@"
 }
-cmd_source_set() { _src_edit gitsrc_src_set "$@"; }
+cmd_source_set() {
+  if _src_dry; then _src_plan "source set $*" gitsrc_src_set "$@"; return; fi
+  _src_edit gitsrc_src_set "$@"
+}
 cmd_source_ssh() { _src_edit gitsrc_ssh "$@"; }
 # rename.sh and what it needs: the linker, atomic writes and the run locks, the skills folders
 _rename_libs() {
@@ -777,7 +833,11 @@ _rename_libs() {
   done
   _need_lib anfs_src_relocate rename.sh
 }
-cmd_source_update() { _rename_libs; gitsrc_update "$@"; }
+cmd_source_update() {
+  _rename_libs
+  if _src_dry; then _src_plan "source update${*:+ $*}" gitsrc_update "$@"; return; fi
+  gitsrc_update "$@"
+}
 # `anfs source push`: every source and where it is, for lib/anfs/repo.sh's push command
 cmd_source_push() {
   local i
@@ -810,14 +870,15 @@ _src_install_has() {
   return 1
 }
 cmd_source_install() {
-  local yes=${CLI_OPT[yes]:-false} arg
+  local yes=${CLI_OPT[yes]:-false} dry=${CLI_OPT[dry-run]:-false} arg
   local -a srcs=()
   for arg in "$@"; do
     [[ "$arg" != */*/* ]] || die "source install takes whole sources (<org>, <org>/<label>); for one resource use the tool: ${ANFS_TOOLS// /|} install $arg"
     srcs+=("$arg")
   done
 
-  gitsrc_update_stale >/dev/null 2>&1 || true
+  # -n pulls nothing (the stale sources are as they are)
+  $dry || gitsrc_update_stale >/dev/null 2>&1 || true
   gitsrc_collect
   local src dir t tld plan="" e
   for src in "${srcs[@]}"; do
@@ -837,14 +898,10 @@ cmd_source_install() {
   done
   [[ -n "$plan" ]] || die "nothing to install: ${srcs[*]} hold none of: $GITSRC_DIRS"
 
-  printf 'anfs source install:\n%s' "$plan"
-  $yes || confirm "install changes this machine" "Install?"
-
-  # One tool at a time across all the sources: packages bring the software containers and skills
-  # run on, and spaces come last so whatever they open has been installed. Each runs quietly
-  # (-q: only what failed), and anfs says a line for each (units/cli/06's A)
-  local rc=0 n=0 failed=""
-  anfs_item_width ${ANFS_TOOLS% stm}
+  # What each tool is given: one tool at a time across all the sources (packages bring the
+  # software containers and skills run on; spaces come last, so whatever they open is installed)
+  local -a tools=()
+  local -A tspecs=() ttld=()
   for t in ${ANFS_TOOLS% stm}; do
     local -a specs=()
     tld=""
@@ -873,6 +930,38 @@ cmd_source_install() {
       fi
     done
     [[ ${#specs[@]} -gt 0 ]] || continue
+    tools+=("$t") tspecs[$t]="${specs[*]}" ttld[$t]="$tld"
+  done
+
+  if $dry; then printf 'Plan for anfs source install %s; nothing is changed (-n):\n%s' "${srcs[*]}" "$plan"
+  else printf 'anfs source install:\n%s' "$plan"
+  fi
+  # the plan: each tool's own install -n where it has one; -n's, and before the question
+  if $dry || ! $yes; then
+    local -a items=()
+    for t in ${tools[@]+"${tools[@]}"}; do
+      read -ra items <<< "${tspecs[$t]}"
+      anfs_tool_bin "$t"
+      if [[ ! -x "$REPLY" ]]; then
+        echo "== $t: not installed, skipped: ${items[*]} (ppm install anfs/$t)"
+      elif "$REPLY" help install 2>/dev/null </dev/null | grep -q -- '--dry-run'; then
+        echo "== $t install -n ${items[*]}"
+        "$REPLY" install -n "${items[@]}" </dev/null || true
+      else
+        echo "== $t install ${items[*]} (${ttld[$t]}; $t install has no -n: its own plan is not shown)"
+      fi
+    done
+    if $dry; then echo "Nothing is changed (-n)"; return 0; fi
+  fi
+  $yes || confirm "install changes this machine" "Install?"
+
+  # Each tool runs quietly (-q: only what failed), and anfs says a line for each (units/cli/06's A)
+  local rc=0 n=0 failed=""
+  anfs_item_width ${ANFS_TOOLS% stm}
+  for t in ${tools[@]+"${tools[@]}"}; do
+    local -a specs=()
+    read -ra specs <<< "${tspecs[$t]}"
+    tld="${ttld[$t]}"
     # Not every tool is in the system stack (pmm is not): one that is missing is skipped, said so
     anfs_tool_bin "$t"
     if [[ ! -x "$REPLY" ]]; then

@@ -40,6 +40,8 @@
 #                         with no core.hooksPath is pointed at it (repo.sh's anfs_repo_hooks_wire),
 #                         one naming core's runner elsewhere is moved to its fixed place
 #                         (anfs_repo_hooks_repair)
+#   GITSRC_DRY            true while a command only plans (-n: gitsrc_dry_run): each write says
+#                         what it would do (gitsrc_plan) and does nothing
 #
 # The machine's list and the tool's own are organisations, keyed by label:
 #
@@ -726,6 +728,40 @@ _gitsrc_fail() {
   exit "$code"
 }
 
+# --- -n: the plan ------------------------------------------------------------------------------
+
+GITSRC_DRY="${GITSRC_DRY:-false}"
+
+# A line of the plan: what would change and why. Usage: gitsrc_plan <verb> <what (why)>
+gitsrc_plan() { printf '  %-8s %s\n' "$1" "$2"; }
+
+# The machine's list as a person knows it (the real one, under -n too), into REPLY
+_gitsrc_list_disp() { REPLY=$(_gitsrc_disp "${GITSRC_PLAN_LIST:-$GITSRC_LIST}"); }
+
+# <fn> [arg...] run as a plan (-n), nothing changed: the machine's list a temp copy the edits go
+# to (so what each step decides sees the ones before it), nothing recorded (no view, no events,
+# no cache), every clone, pull, link and git config said instead (GITSRC_DRY); then the list's
+# lines that would change (none when it is refused). Its status is <fn>'s: a refusal is the
+# real run's.
+gitsrc_dry_run() {
+  local real="${GITSRC_LIST:-}" tmpd rc=0 tmp
+  tmpd=$(mktemp -d "${TMPDIR:-/tmp}/gitsrc-plan.XXXXXX") || return 1
+  tmp="$tmpd/${real##*/}"
+  [[ -n "$real" ]] || tmp="$tmpd/list.yml"
+  [[ -z "$real" || ! -f "$real" ]] || cat -- "$real" > "$tmp"
+  # git status writes no index refresh (GIT_OPTIONAL_LOCKS=0): a checkout is as it was
+  ( export GIT_OPTIONAL_LOCKS=0
+    GITSRC_PLAN_LIST="$real" GITSRC_PLAN_STATE="${GITSRC_STATE_DIR:-}" GITSRC_LIST="$tmp" GITSRC_DRY=true \
+      GITSRC_STATE_DIR="" GITSRC_VIEW_FILE="" "$@" ) || rc=$?
+  if (( rc == 0 )) && [[ -f "$tmp" ]] && ! cmp -s -- "${real:-/dev/null}" "$tmp" 2>/dev/null; then
+    gitsrc_plan write "$(_gitsrc_disp "${real:-$tmp}") (this machine's list), its lines:"
+    diff -U0 -- "$([[ -n "$real" && -f "$real" ]] && echo "$real" || echo /dev/null)" "$tmp" 2>/dev/null |
+      grep -E '^[-+]' | grep -vE '^(---|\+\+\+) ' | sed 's/^/             /' || true
+  fi
+  rm -rf -- "$tmpd"
+  return "$rc"
+}
+
 # --- source show -------------------------------------------------------------------------------
 
 # show's keys (--detail): the fixed ones, then counts.<kind> for each kind in GITSRC_DIRS (the
@@ -1092,7 +1128,9 @@ gitsrc_org_add() {
     + (strenv(OR) as $x | if $x == "" then {} else {"origin": $x} end)
     + (strenv(R) as $x | if $x == "" then {} else {"resolve": $x} end)
     + (strenv(P) as $x | if $x == "" then {} else {"priority": ($x | tonumber)} end))' || return 1
-  echo "Added organisation $label (origin ${origin:-$label}${res:+, resolve: $res}${prio:+, priority: $prio})"
+  if $GITSRC_DRY; then gitsrc_plan add "organisation $label (origin ${origin:-$label}${res:+, resolve: $res}${prio:+, priority: $prio}) on this machine's list"
+  else echo "Added organisation $label (origin ${origin:-$label}${res:+, resolve: $res}${prio:+, priority: $prio})"
+  fi
   # its .anfs cloned, its organization.yml linked and the sources it declares cloned; an
   # organisation that calls itself otherwise is taken off again (no local relabelling)
   local rc=0 dir i
@@ -1107,7 +1145,9 @@ gitsrc_org_add() {
       # its origin, as its organization.yml (linked now) names the repo
       i=""; _gitsrc_at "$label/$GITSRC_DEFAULT_DIR" && i="$REPLY"
       if [[ -n "$i" ]] && _gitsrc_clone_of "$dir" "${GITSRC_URLS[$i]}"; then
-        echo "Using: $(_gitsrc_disp "$dir") (there already: nothing cloned)"
+        if $GITSRC_DRY; then gitsrc_plan use "$(_gitsrc_disp "$dir") (there already: nothing cloned or pulled)"
+        else echo "Using: $(_gitsrc_disp "$dir") (there already: nothing cloned)"
+        fi
       else
         _gitsrc_warn "$(_gitsrc_disp "$dir") is a clone of $(git -C "$dir" remote get-url origin 2>/dev/null || echo "another repo"), not ${i:+${GITSRC_URLS[$i]}}: used as it is, nothing changed"
       fi
@@ -1146,10 +1186,16 @@ gitsrc_org_remove() {
   fi
   O="$label" _gitsrc_list_edit "$GITSRC_LIST" 'del(.organizations[strenv(O)])' || return 1
   if _gitsrc_org_low "$label"; then
-    echo "Removed this machine's override of organisation $label: it is as the tool's own list declares it"
+    if $GITSRC_DRY; then gitsrc_plan remove "this machine's override of organisation $label (it is then as the tool's own list declares it)"
+    else echo "Removed this machine's override of organisation $label: it is as the tool's own list declares it"
+    fi
     return 0
   fi
-  echo "Removed organisation $label (its checkouts under $(_gitsrc_disp "$GITSRC_REPOS_DIR/$label") are left as they are)"
+  if $GITSRC_DRY; then
+    gitsrc_plan remove "organisation $label from this machine's list"
+    gitsrc_plan keep "$(_gitsrc_disp "$GITSRC_REPOS_DIR/$label") (its checkouts are left as they are)"
+  else echo "Removed organisation $label (its checkouts under $(_gitsrc_disp "$GITSRC_REPOS_DIR/$label") are left as they are)"
+  fi
   gitsrc_org_unlink "$label"
 }
 
@@ -1270,12 +1316,18 @@ gitsrc_org_set() {
   else expr='.organizations[strenv(O)][strenv(K)] = strenv(V)'
   fi
   if [[ -z "$val" ]] && ! _gitsrc_mine_has "$label"; then
-    echo "Organisation $label: this machine's list has no $key for it"
+    if $GITSRC_DRY; then gitsrc_plan nothing "organisation $label: this machine's list has no $key for it"
+    else echo "Organisation $label: this machine's list has no $key for it"
+    fi
     return 0
   fi
   O="$label" K="$key" V="$val" _gitsrc_list_edit "$GITSRC_LIST" "$expr" || return 1
   _gitsrc_prune "$label" "$low" || return 1
-  if [[ -n "$val" ]]; then echo "Organisation $label: $key: $val"
+  if $GITSRC_DRY; then
+    if [[ -n "$val" ]]; then gitsrc_plan set "organisation $label: $key: $val (in this machine's list$($low && echo ", an override of the tool's own"))"
+    else gitsrc_plan unset "organisation $label: $key off this machine's list (back to the layers below)"
+    fi
+  elif [[ -n "$val" ]]; then echo "Organisation $label: $key: $val"
   else echo "Organisation $label: $key taken off this machine's list"
   fi
 }
@@ -1310,7 +1362,9 @@ gitsrc_src_add() {
       local low=false
       ! _gitsrc_org_low "$o" || low=true
       _gitsrc_prune "$o" "$low" "$l" true || return 1
-      echo "Source $id: cloned here again (clone: false taken off): $GITSRC_TOOL source update $id"
+      if $GITSRC_DRY; then gitsrc_plan unset "source $id: clone: false off this machine's list (cloned here again by the next $GITSRC_TOOL source update $id)"
+      else echo "Source $id: cloned here again (clone: false taken off): $GITSRC_TOOL source update $id"
+      fi
       return 0
     fi
     _gitsrc_err "source $id is there already ($GITSRC_TOOL source show $id; $GITSRC_TOOL source set $id origin <origin>)"
@@ -1329,7 +1383,11 @@ gitsrc_src_add() {
     '.organizations[strenv(O)].sources[strenv(S)] = (strenv(OR) as $x | if $x == "" then {} else {"origin": $x} end)' || return 1
   local does="clones it"
   [[ "$origin" != /* && "$origin" != "~"* ]] || does="links it at $(_gitsrc_disp "$GITSRC_REPOS_DIR/$id")"
-  echo "Added source $id${origin:+ ($origin)}: $GITSRC_TOOL source update $id $does"
+  if $GITSRC_DRY; then
+    gitsrc_plan add "source $id${origin:+ ($origin)} on this machine's list (only this machine has it)"
+    gitsrc_plan later "$GITSRC_TOOL source update $id $does: nothing is cloned by add"
+  else echo "Added source $id${origin:+ ($origin)}: $GITSRC_TOOL source update $id $does"
+  fi
 }
 
 # `source remove <org>/<label>`: a source only this machine's list has goes off it; a declared one
@@ -1349,16 +1407,26 @@ gitsrc_src_remove() {
   if [[ "${GITSRC_MINE[$i]}" == add ]]; then
     O="$o" S="$l" _gitsrc_list_edit "$GITSRC_LIST" 'del(.organizations[strenv(O)].sources[strenv(S)])' || return 1
     _gitsrc_prune "$o" "$low" || return 1
-    echo "Removed source $id (its checkout at $(_gitsrc_disp "$GITSRC_REPOS_DIR/$id") is left as it is)"
+    if $GITSRC_DRY; then
+      gitsrc_plan remove "source $id from this machine's list (only this machine had it)"
+      gitsrc_plan keep "$(_gitsrc_disp "$GITSRC_REPOS_DIR/$id") (its checkout is left as it is)"
+    else echo "Removed source $id (its checkout at $(_gitsrc_disp "$GITSRC_REPOS_DIR/$id") is left as it is)"
+    fi
     return 0
   fi
   if [[ "${GITSRC_CLONES[$i]}" == false ]]; then
-    echo "Source $id is not cloned here already (clone: false)"
+    if $GITSRC_DRY; then gitsrc_plan nothing "source $id is not cloned here already (clone: false)"
+    else echo "Source $id is not cloned here already (clone: false)"
+    fi
     return 0
   fi
   gitsrc_list_writable "$GITSRC_LIST" || return 1
   O="$o" S="$l" _gitsrc_list_edit "$GITSRC_LIST" '.organizations[strenv(O)].sources[strenv(S)].clone = false' || return 1
-  echo "Source $id: not cloned here (clone: false; $(_gitsrc_from_layer "${GITSRC_LAYERS[$i]}" "$o") declares it); its checkout at $(_gitsrc_disp "$GITSRC_REPOS_DIR/$id") is left as it is"
+  if $GITSRC_DRY; then
+    gitsrc_plan set "source $id: clone: false in this machine's list ($(_gitsrc_from_layer "${GITSRC_LAYERS[$i]}" "$o") declares it: it is no longer cloned here)"
+    gitsrc_plan keep "$(_gitsrc_disp "$GITSRC_REPOS_DIR/$id") (its checkout is left as it is)"
+  else echo "Source $id: not cloned here (clone: false; $(_gitsrc_from_layer "${GITSRC_LAYERS[$i]}" "$o") declares it); its checkout at $(_gitsrc_disp "$GITSRC_REPOS_DIR/$id") is left as it is"
+  fi
 }
 
 # A layer said for a person: the tool's own list, <org>'s organization.yml, this machine's list
@@ -1405,7 +1473,9 @@ gitsrc_src_set() {
   [[ "${GITSRC_MINE[$i]}" == add || "$l" == "$GITSRC_DEFAULT_DIR" ]] || slow=true
   [[ "$l" != "$GITSRC_DEFAULT_DIR" ]] || slow=true
   if [[ -z "$val" ]] && ! _gitsrc_mine_has "$o" "$l"; then
-    echo "Source $id: this machine's list has no $key for it"
+    if $GITSRC_DRY; then gitsrc_plan nothing "source $id: this machine's list has no $key for it"
+    else echo "Source $id: this machine's list has no $key for it"
+    fi
     return 0
   fi
   gitsrc_list_writable "$GITSRC_LIST" || return 1
@@ -1415,7 +1485,12 @@ gitsrc_src_set() {
   fi
   O="$o" S="$l" K="$key" V="$val" _gitsrc_list_edit "$GITSRC_LIST" "$expr" || return 1
   _gitsrc_prune "$o" "$low" "$l" "$slow" || return 1
-  if [[ -n "$val" ]]; then echo "Source $id: $key: $val"
+  if $GITSRC_DRY; then
+    if [[ -n "$val" ]]; then gitsrc_plan set "source $id: $key: $val (in this machine's list$($slow && echo ", an override of the declared one"))"
+    else gitsrc_plan unset "source $id: $key off this machine's list (back to the layers below)"
+    fi
+    [[ "$key" != ref ]] || gitsrc_plan later "$GITSRC_TOOL source update $id brings the checkout to ${val:-its default branch}"
+  elif [[ -n "$val" ]]; then echo "Source $id: $key: $val"
   else echo "Source $id: $key taken off this machine's list"
   fi
   if [[ "$key" == origin ]]; then
@@ -1424,9 +1499,13 @@ gitsrc_src_set() {
     _gitsrc_at "$id" && url="${GITSRC_URLS[$REPLY]}"
     gitsrc_dir_reply "$id"; dir="$REPLY"
     if [[ ! -L "$dir" && -e "$dir/.git" ]] && gitsrc_is_git_url "$url"; then
-      git -C "$dir" remote set-url origin "$url" && echo "Source $id: the clone's origin is $url"
+      if $GITSRC_DRY; then gitsrc_plan git "$(_gitsrc_disp "$dir"): remote set-url origin $url (the clone's origin follows)"
+      else git -C "$dir" remote set-url origin "$url" && echo "Source $id: the clone's origin is $url"
+      fi
     elif [[ -L "$dir" || ( -e "$dir" && ! -e "$dir/.git" ) ]]; then
-      echo "Source $id: $(_gitsrc_disp "$dir") is not a clone anfs made: move it away and $GITSRC_TOOL source update $id"
+      if $GITSRC_DRY; then gitsrc_plan keep "$(_gitsrc_disp "$dir") (not a clone anfs made: move it away and $GITSRC_TOOL source update $id)"
+      else echo "Source $id: $(_gitsrc_disp "$dir") is not a clone anfs made: move it away and $GITSRC_TOOL source update $id"
+      fi
     fi
   fi
 }
@@ -1444,7 +1523,9 @@ gitsrc_src_set() {
 # <state>/migrated/). Then every checkout moves to its organisation's place (rename.sh) and each
 # organisation's organization.yml is linked. Run again, it moves what is left.
 gitsrc_migrate() {
-  local from="${1:-${GITSRC_LIST%/*}}" list="$GITSRC_LIST" user sys rows f n=0 name act ref url t
+  # the old lists are beside the machine's (the real one's, under -n: GITSRC_PLAN_LIST)
+  local real="${GITSRC_PLAN_LIST:-$GITSRC_LIST}"
+  local from="${1:-${real%/*}}" list="$GITSRC_LIST" user sys rows f n=0 name act ref url t
   user="$from/user.yml" sys="$from/system.yml"
   local map=""
   if [[ ! -e "$user" && ! -L "$user" && ! -e "$sys" && ! -L "$sys" ]]; then
@@ -1487,7 +1568,7 @@ gitsrc_migrate() {
       fi
       if [[ -n "$sl" ]]; then
         # the tool's own organisation: resolve: auto in its own list, its priority last
-        echo "Renamed: $name -> $dorg/$sl (a source of the tool's own organisation $dorg)"
+        _gitsrc_mig_say rename Renamed "$name -> $dorg/$sl (a source of the tool's own organisation $dorg)"
         map+="$name"$'\t'"$dorg/$sl"$'\n'
         [[ -z "$ref" ]] || O="$dorg" S="$sl" R="$ref" _gitsrc_list_edit "$tmp" '.organizations[strenv(O)].sources[strenv(S)].ref = strenv(R)' ||
           { rm -f "$tmp"; return 1; }
@@ -1497,7 +1578,7 @@ gitsrc_migrate() {
       # its checkout's origin, when it has one: the repo it really is (a renamed repo's new name)
       if gitsrc_is_git_url "$url" && [[ -e "$GITSRC_REPOS_DIR/$name/.git" ]]; then
         t=$(git -C "$GITSRC_REPOS_DIR/$name" remote get-url origin 2>/dev/null) || t=""
-        [[ -z "$t" || "$t" == "$url" ]] || { echo "Origin: $name is a clone of $t (user.yml says $url)"; url="$t"; }
+        [[ -z "$t" || "$t" == "$url" ]] || { _gitsrc_mig_say origin Origin "$name is a clone of $t (user.yml says $url)"; url="$t"; }
       fi
       label="${name,,}"
       _gitsrc_label_ok "$label" || { rm -f "$tmp"; _gitsrc_err "'$name' cannot be an organisation's label: rename it in $(_gitsrc_disp "$user") first"; return 1; }
@@ -1517,14 +1598,21 @@ gitsrc_migrate() {
           + ((if strenv(RP) == strenv(D) then {} else {"origin": strenv(RP)} end)
              + (strenv(R) as $x | if $x == "" then {} else {"ref": $x} end)
              | if length == 0 then {} else {"sources": {"anfs": .}} end))' || { rm -f "$tmp"; return 1; }
-      echo "Migrated: $name -> organisation $label${owner:+ (github.com/$owner/$repo)}$([[ -n "$owner" ]] || echo " ($url)")$([[ "$act" == true ]] && echo ", resolve: explicit" || echo ", resolve: auto"), priority $n"
+      _gitsrc_mig_say migrate Migrated "$name -> organisation $label${owner:+ (github.com/$owner/$repo)}$([[ -n "$owner" ]] || echo " ($url)")$([[ "$act" == true ]] && echo ", resolve: explicit" || echo ", resolve: auto"), priority $n"
       map+="$name"$'\t'"$label/$GITSRC_DEFAULT_DIR"$'\n'
     done <<< "$rows"
   fi
   yq -p yaml -o json -I0 . "$tmp" >/dev/null && mv -f "$tmp" "$list" ||
     { rm -f "$tmp"; _gitsrc_err "could not write $(_gitsrc_disp "$list")"; return 1; }
-  echo "Migrated: $(_gitsrc_disp "$user") -> $(_gitsrc_disp "$list") ($n organisations, priorities 1..$n in their order)"
+  _gitsrc_list_disp
+  _gitsrc_mig_say migrate Migrated "$(_gitsrc_disp "$user") -> $REPLY ($n organisations, priorities 1..$n in their order)"
   for f in "$user" "$sys"; do
+    if $GITSRC_DRY; then
+      if [[ -L "$f" ]]; then gitsrc_plan remove "$(_gitsrc_disp "$f") (a link to $(readlink "$f" 2>/dev/null): the old list, taken away)"
+      elif [[ -e "$f" ]]; then gitsrc_plan move "$(_gitsrc_disp "$f") -> $(_gitsrc_disp "${GITSRC_PLAN_STATE:-$from}/migrated/${f##*/}") (the old list, kept)"
+      fi
+      continue
+    fi
     if [[ -L "$f" ]]; then
       t=$(readlink "$f" 2>/dev/null) || t=""
       rm -f -- "$f" && echo "Removed: $(_gitsrc_disp "$f")${t:+ (a link to $t)}"
@@ -1535,6 +1623,11 @@ gitsrc_migrate() {
     fi
   done
   _gitsrc_migrate_rest "$map"
+}
+
+# A line of a migration: <past>: <text>, or under -n the plan's <verb> <text>
+_gitsrc_mig_say() {
+  if $GITSRC_DRY; then gitsrc_plan "$1" "$3"; else echo "$2: $3"; fi
 }
 
 # The rest of a migration: the checkouts still at sources/<label> moved to their organisation's
@@ -1549,7 +1642,7 @@ _gitsrc_migrate_rest() {
     # the intermediate layout of this change's own proofs, never on a machine: none
   fi
   if declare -F anfs_src_relocate_all >/dev/null; then
-    anfs_src_relocate_all "$map" || return 1
+    RN_DRY_SET="$GITSRC_DRY" anfs_src_relocate_all "$map" || return 1
   fi
   gitsrc_collect
   for i in "${!GITSRC_O_NAMES[@]}"; do gitsrc_org_link "${GITSRC_O_NAMES[$i]}" || true; done
@@ -1572,7 +1665,9 @@ gitsrc_org_link() {
   fi
   if [[ ! -f "$dir/$GITSRC_DECL" ]]; then
     if [[ -L "$link" && "$(readlink "$link")" == "$dir/$GITSRC_DECL" ]]; then
-      rm -f -- "$link" && echo "Unlinked: $(_gitsrc_disp "$link") ($label has no $GITSRC_DECL)"
+      if $GITSRC_DRY; then gitsrc_plan unlink "$(_gitsrc_disp "$link") ($label has no $GITSRC_DECL)"
+      else rm -f -- "$link" && echo "Unlinked: $(_gitsrc_disp "$link") ($label has no $GITSRC_DECL)"
+      fi
     fi
     return 0
   fi
@@ -1581,6 +1676,7 @@ gitsrc_org_link() {
     _gitsrc_warn "$(_gitsrc_disp "$link") is a file, not a link: $label's $GITSRC_DECL is not linked over it"
     return 1
   fi
+  if $GITSRC_DRY; then gitsrc_plan link "$(_gitsrc_disp "$link") -> $label's $GITSRC_DECL (its declaration: the sources it declares)"; return 0; fi
   mkdir -p "$GITSRC_ORGS_DIR" && ln -sfn -- "$dir/$GITSRC_DECL" "$link" || return 1
   echo "Linked: $(_gitsrc_disp "$link") -> $label's $GITSRC_DECL"
 }
@@ -1590,6 +1686,7 @@ gitsrc_org_unlink() {
   [[ -n "${GITSRC_ORGS_DIR:-}" ]] || return 0
   local f="$GITSRC_ORGS_DIR/$1.yml"
   [[ -L "$f" ]] || return 0
+  if $GITSRC_DRY; then gitsrc_plan unlink "$(_gitsrc_disp "$f") ($1's declaration: it is off the list)"; return 0; fi
   rm -f -- "$f" && echo "Unlinked: $(_gitsrc_disp "$f") ($1's declaration)"
 }
 
@@ -1811,6 +1908,7 @@ gitsrc_update() {
   set -- ${ids[@]+"${ids[@]}"}
   local wanted=" $* " all_updated=true i repo_url repo_name dir ref line skipped=() failed=() kept=()
 
+  if $GITSRC_DRY; then _gitsrc_update_plan "$auto" "$@"; return; fi
   gitsrc_collect
   gitsrc_view_sync
 
@@ -1991,6 +2089,130 @@ gitsrc_update() {
   $auto || _gitsrc_hooks_wire "$@"
   $auto || _gitsrc_unpushed "$@"
   $all_updated
+}
+
+# `source update -n` (gitsrc_update under GITSRC_DRY): what it would do to each source, in its
+# order and by its rules, nothing fetched, cloned, pulled or linked: clone (its URL, its ref),
+# link (a local path), move (a flat checkout of the organisation's .anfs, rename.sh's own -n),
+# pull (behind and ahead as of the last fetch: -n fetches nothing), skip and why; each
+# organisation's declaration linked; core's git hooks wired. The sources a declaration not
+# cloned yet brings are named once it is (said). Usage: _gitsrc_update_plan <auto> [id...]
+_gitsrc_update_plan() {
+  local auto="$1"
+  shift
+  local wanted=" $* " i url name dir ref flat st
+  gitsrc_collect
+  for i in "${!GITSRC_URLS[@]}"; do
+    url="${GITSRC_URLS[$i]}" name="${GITSRC_NAMES[$i]}" ref="${GITSRC_REFS[$i]:-}"
+    gitsrc_subdir "$name"; dir="$GITSRC_REPOS_DIR/$REPLY"
+    [[ $# -eq 0 || "$wanted" == *" $name "* ]] || continue
+    if ! gitsrc_is_git_url "$url"; then
+      local path="$url"
+      [[ "$path" != "~"* ]] || path="$HOME${path:1}"
+      if [[ "${GITSRC_LINK_LOCAL:-false}" == true || "$path" == "$dir" ]] ||
+        [[ -L "$dir" && "$(readlink "$dir")" == "$path" ]] ||
+        [[ -d "$dir" && ! -L "$dir" && -d "$path" && "$(cd -P -- "$dir" && pwd -P)" == "$(cd -P -- "$path" && pwd -P)" ]]; then
+        gitsrc_plan nothing "$name: linked to $path already (a local source: never pulled)"
+      elif [[ -e "$dir" && ! -L "$dir" ]]; then gitsrc_plan skip "$name: $(_gitsrc_disp "$dir") is in the way of the link to $path"
+      elif [[ ! -d "$path" ]]; then gitsrc_plan skip "$name: $path does not exist"
+      elif [[ -L "$dir" ]]; then gitsrc_plan link "$(_gitsrc_disp "$dir") -> $path ($name: a local source; the link to $(readlink "$dir") there is replaced)"
+      else gitsrc_plan link "$(_gitsrc_disp "$dir") -> $path ($name: a local source, linked, never pulled)"
+      fi
+      continue
+    fi
+    if gitsrc_linked "$name"; then
+      gitsrc_plan skip "$name: a link to $(readlink "$dir") (a local checkout: never pulled)"
+      continue
+    fi
+    if [[ "${GITSRC_CLONES[$i]}" == false ]]; then
+      [[ $# -eq 0 ]] || gitsrc_plan skip "$name: clone: false on this machine ($GITSRC_TOOL source add $name clones it)"
+      continue
+    fi
+    flat="$GITSRC_REPOS_DIR/${name%%/*}"
+    if [[ ! -d "$dir" && "${name#*/}" == "$GITSRC_DEFAULT_DIR" && -e "$flat/.git" ]]; then
+      if _gitsrc_clone_of "$flat" "$url" && declare -F anfs_src_relocate >/dev/null; then
+        gitsrc_plan move "$(_gitsrc_disp "$flat") -> $(_gitsrc_disp "$dir") (the organisation's default source, from before the organisations), then pull it:"
+        ( RN_DRY_SET=true anfs_src_relocate "${name%%/*}" "$name" ) | sed 's/^/    /' || true
+      else
+        gitsrc_plan skip "$name: $(_gitsrc_disp "$flat") is a checkout of another repo, in the way of $(_gitsrc_disp "$dir")"
+      fi
+      continue
+    fi
+    if [[ ! -d "$dir" ]]; then
+      gitsrc_plan clone "$url at $(_gitsrc_disp "$dir")${ref:+, then check out $ref} ($name is not cloned here)"
+      continue
+    fi
+    if [[ -e "$dir/.git" ]] && ! _gitsrc_clone_of "$dir" "$url"; then
+      gitsrc_plan skip "$name: $(_gitsrc_disp "$dir") is a clone of $(git -C "$dir" remote get-url origin 2>/dev/null || echo "no origin"), not $url"
+      continue
+    fi
+    if [[ -e "$dir/.git" && ! -w "$dir/.git" ]]; then
+      gitsrc_plan nothing "$name: read-only at $(_gitsrc_disp "$dir") (not pulled here)"
+      continue
+    fi
+    if anfs_repo_dirty "$dir"; then
+      gitsrc_plan skip "$name: uncommitted changes (commit or stash them first)"
+      continue
+    fi
+    if [[ -n "$ref" ]]; then
+      gitsrc_plan fetch "$name: its tags (--prune-tags), then check out $ref (a tag detached at it, a branch tracking origin's and brought up to it)"
+      continue
+    fi
+    st="" ANFS_REPO_BRANCH="" ANFS_REPO_UPSTREAM="" ANFS_REPO_AHEAD="" ANFS_REPO_BEHIND=""
+    if anfs_repo_state "$dir"; then
+      if [[ -z "$ANFS_REPO_BRANCH" ]]; then st="its detached HEAD back to its default branch, then "
+      elif [[ -z "$ANFS_REPO_UPSTREAM" ]]; then gitsrc_plan fail "$name: branch $ANFS_REPO_BRANCH tracks no upstream (nothing to pull)"; continue
+      fi
+    fi
+    if [[ -n "$ANFS_REPO_UPSTREAM" && -n "$ANFS_REPO_BEHIND" ]]; then
+      if (( ${ANFS_REPO_AHEAD:-0} > 0 )); then
+        st+="fetch $ANFS_REPO_UPSTREAM; its ${ANFS_REPO_AHEAD} commit$( ((ANFS_REPO_AHEAD == 1)) || echo s) of its own rebased onto it only if that applies cleanly$($auto && echo " (--auto: a fast-forward only)")"
+      else
+        st+="fetch $ANFS_REPO_UPSTREAM and fast-forward"
+      fi
+      st+=" (as of the last fetch: $ANFS_REPO_BEHIND behind, ${ANFS_REPO_AHEAD:-0} ahead; -n fetches nothing)"
+    else
+      st+="fetch its upstream and fast-forward"
+    fi
+    gitsrc_plan pull "$name: $st"
+  done
+  # each organisation's .anfs among them: its declaration linked (once cloned), what it declares
+  # cloned in the same run
+  for i in "${!GITSRC_NAMES[@]}"; do
+    [[ $# -eq 0 || "$wanted" == *" ${GITSRC_NAMES[$i]} "* ]] || continue
+    [[ "${GITSRC_NAMES[$i]}" == */"$GITSRC_DEFAULT_DIR" ]] || continue
+    gitsrc_dir_reply "${GITSRC_NAMES[$i]}"
+    if [[ ! -d "$REPLY" ]]; then
+      gitsrc_plan later "${GITSRC_ORGS[$i]}: once cloned, its $GITSRC_DECL linked and the sources it declares cloned in the same run (known when it is: -n clones nothing)"
+    elif ! gitsrc_org_name "${GITSRC_ORGS[$i]}"; then
+      gitsrc_plan refuse "${GITSRC_ORGS[$i]}: its checkout calls itself '$REPLY': its declaration is not linked"
+    else
+      gitsrc_org_link "${GITSRC_ORGS[$i]}" || true
+    fi
+  done
+  $auto || _gitsrc_hooks_plan "$@"
+  return 0
+}
+
+# What _gitsrc_hooks_wire would set, nothing written: a source with no core.hooksPath pointed at
+# core's runner, one naming core's runner elsewhere moved to it
+_gitsrc_hooks_plan() {
+  local wanted=" $* " i name dir runner old
+  [[ "${GITSRC_HOOKS_WIRE:-false}" == true ]] || return 0
+  anfs_repo_hooks_runner; runner="${REPLY%/}"
+  [[ -n "$runner" && -x "$runner/run" ]] || return 0
+  for i in "${!GITSRC_NAMES[@]}"; do
+    name="${GITSRC_NAMES[$i]}"; gitsrc_subdir "$name"; dir="$GITSRC_REPOS_DIR/$REPLY"
+    [[ $# -eq 0 || "$wanted" == *" $name "* ]] || continue
+    [[ -d "$dir/.git" || -f "$dir/.git" ]] || continue
+    anfs_repo_hooks "$dir"; old="$REPLY"
+    if [[ "$ANFS_REPO_HOOKS" == none ]]; then
+      gitsrc_plan git "$name: core.hooksPath set to $(_gitsrc_disp "$runner") (core's git hook runner)"
+    elif [[ -n "$old" && "${old%/}" != "$runner" ]] && anfs_repo_hooks_core "$old" &&
+      [[ "$ANFS_REPO_HOOKS" == missing || ( -n "${ANFS_GIT_HOOKS:-}" && "$runner" == "${ANFS_GIT_HOOKS%/}" ) ]]; then
+      gitsrc_plan git "$name: core.hooksPath moved to $(_gitsrc_disp "$runner") (from $(_gitsrc_disp "$old"))"
+    fi
+  done
 }
 
 # Each source (of those named; every one when none is) wired to core's git hook runner, the one

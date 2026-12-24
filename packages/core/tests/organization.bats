@@ -538,3 +538,73 @@ snapshot() {
   [[ "$output" == *"Not updating plain/anfs"*"is a clone of $other"* ]]
   [ "$(git -C "$S/plain/anfs" remote get-url origin)" = "$other" ]
 }
+
+# --- -n: the plan, nothing changed (anfs-d955c) -------------------------------------------------
+
+@test "add -n: the list's entry, the .anfs it clones, its declaration once cloned; nothing changed" {
+  snapshot > "$T/before"
+  run A organization add -n acme --priority 2
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "${lines[0]}" = "Plan for anfs organization add acme; nothing is changed (-n):" ]
+  [[ "$output" == *"add      organisation acme (origin acme, priority: 2) on this machine's list"* ]]
+  [[ "$output" == *"clone    $ANFS_GITHUB/acme/.anfs at ~/.local/share/anfs/sources/acme/anfs (acme/anfs is not cloned here)"* ]]
+  [[ "$output" == *"later    acme: once cloned, its organization.yml linked and the sources it declares cloned in the same run"* ]]
+  [[ "$output" == *"write    ~/.config/anfs/machine.yml (this machine's list), its lines:"*"+"*"acme: {priority: 2}"* ]]
+  [ "${lines[${#lines[@]} - 1]}" = "Nothing is changed (-n)" ]
+  snapshot > "$T/after"
+  diff "$T/before" "$T/after"
+  [ ! -e "$S/acme" ] && [ ! -e "$ODIR/acme.yml" ]
+  # a refusal is the real run's
+  A organization add acme >/dev/null
+  run A organization add -n acme
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"on this machine's list already"* && "$output" != *"Nothing is changed"* ]]
+}
+
+@test "remove -n, set -n: the list's lines, the link that goes, the checkouts kept; nothing changed; remove without -y: the plan, then the question" {
+  A organization add acme >/dev/null
+  snapshot > "$T/before"
+  run A organization remove -n acme
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"remove   organisation acme from this machine's list"* ]]
+  [[ "$output" == *"keep     ~/.local/share/anfs/sources/acme (its checkouts are left as they are)"* ]]
+  [[ "$output" == *"unlink   ~/.config/anfs/organizations/acme.yml (acme's declaration: it is off the list)"* ]]
+  [[ "$output" == *"-"*"acme: {}"* ]]
+  run A organization set -n acme priority 3
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"set      organisation acme: priority: 3 (in this machine's list)"* ]]
+  [[ "$output" == *"+"*"acme: {priority: 3}"* ]]
+  run A organization set --dry-run anfs priority 9
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"set      organisation anfs: priority: 9 (in this machine's list, an override of the tool's own)"* ]]
+  # no -y, no terminal: the plan, then the question (77)
+  run A organization remove acme
+  [ "$status" -eq 77 ]
+  [[ "$output" == *"anfs organization remove acme will:"*"remove   organisation acme"* ]]
+  snapshot > "$T/after"
+  diff "$T/before" "$T/after"
+}
+
+@test "migrate -n: the organisations written, the old lists, each checkout's move with its records and links; nothing changed" {
+  old_machine
+  snapshot > "$T/before"
+  run A organization migrate -n
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"Plan for anfs organization migrate; nothing is changed (-n):"* ]] || { echo "$output"; return 1; }
+  [[ "$output" == *"rename   core -> anfs/kernel (a source of the tool's own organisation anfs)"* ]] || { echo "$output"; return 1; }
+  [[ "$output" == *"migrate  mine -> organisation mine (github.com/rjayroach/.anfs), resolve: auto, priority 1"* ]]
+  [[ "$output" == *"move     ~/.config/anfs/user.yml -> ~/.local/state/anfs/migrated/user.yml (the old list, kept)"* ]]
+  [[ "$output" == *"move     ~/.config/anfs/system.yml -> ~/.local/state/anfs/migrated/system.yml (the old list, kept)"* ]]
+  # the relocation's own -n (rename.sh): the checkout, the records, the links
+  [[ "$output" == *"~/.local/share/anfs/sources/core"*"anfs/kernel"* ]]
+  [[ "$output" == *"+"*"mine: {origin: rjayroach, resolve: auto, priority: 1}"* ]]
+  [ "${lines[${#lines[@]} - 1]}" = "Nothing is changed (-n)" ]
+  # the keepers it asks (psm, pmm __relocate -n) fill the caches any command fills, a read too
+  # (the kinds register's, the list's for completion): no change of the machine's
+  snapshot | grep -v -e '^\./\.cache/anfs/lists' -e '^\./\.local/state/anfs/kinds' > "$T/after"
+  diff <(grep -v -e '^\./\.cache/anfs/lists' -e '^\./\.local/state/anfs/kinds' "$T/before") "$T/after"
+  # and the real run still does it
+  run A organization migrate
+  [ "$status" -eq 0 ]
+  [ -d "$S/anfs/kernel/.git" ]
+}
