@@ -652,6 +652,27 @@ tree() { (cd "$HOME" && find . -not -path ./.cache -not -path './.cache/*' | LC_
   [ ! -e "$WORK_HOME/.numbers.lock" ]
 }
 
+@test "new: a dead holder's lock is broken once, under core's guard: waiters at the same moment still get different numbers; a live holder is 75 (anfs-x5mg)" {
+  local j pid pids=()
+  sh -c 'exit 0' & pid=$!
+  wait "$pid"
+  mkdir -p "$WORK_HOME/.numbers.lock"
+  echo "$pid" > "$WORK_HOME/.numbers.lock/pid"
+  for j in d1 d2 d3 d4; do work new "$j" kernel >/dev/null & pids+=($!); done
+  wait "${pids[@]}"
+  run bash -c 'for f in "$1"/*/.job.yml; do yq -r .number "$f"; done | sort -n | tr "\n" " "' _ "$WORK_HOME"
+  [ "$output" = "1 2 3 4 " ]
+  [ ! -e "$WORK_HOME/.numbers.lock" ]
+  [ ! -e "$WORK_HOME/.numbers.lock.break" ]
+
+  mkdir "$WORK_HOME/.numbers.lock"
+  echo $$ > "$WORK_HOME/.numbers.lock/pid"
+  run work new d5 kernel
+  [ "$status" -eq 75 ]
+  [[ "$output" == *"another agm work new holds"*"held by pid $$"* ]]
+  [ ! -e "$WORK_HOME/d5" ]
+}
+
 @test "a job wires no hooks" {
   work new h kernel >/dev/null
   run git -C "$WORK_HOME/h/kernel" config --get core.hooksPath

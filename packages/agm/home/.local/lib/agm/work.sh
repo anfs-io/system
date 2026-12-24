@@ -23,6 +23,9 @@
 #
 # Sourced by agm after its libraries (log, cli, table, sources: anfs_gitsrc_env).
 
+# shellcheck source=/dev/null
+source "$ANFS_LIB_DIR/files.sh"   # anfs_lock: the job numbers' lock
+
 # The work home (core's anfs_work_home: $XDG_DATA_HOME/anfs/work), for this run
 anfs_work_home
 AW_HOME="$REPLY"
@@ -168,30 +171,20 @@ _aw_free_number() {
   echo "$n"
 }
 
-# Between choosing a number and writing it to .job.yml: a directory (mkdir is atomic) holding the
-# pid of the `new` that took it. One whose pid is gone is taken over; one held for 10 s is 75.
+# Between choosing a number and writing it to .job.yml: core's anfs_lock (files.sh), a directory
+# holding the pid of the `new` that took it. One whose pid is gone is broken under its guard (only
+# one waiter takes it over); one held for 10 s is 75.
 _AW_NUMBERS_LOCK=""
 _aw_lock_numbers() {
-  local lock="$AW_HOME/.numbers.lock" i pid
+  local lock="$AW_HOME/.numbers.lock"
   mkdir -p "$AW_HOME"
-  for (( i = 0; i < 100; i++ )); do
-    if mkdir "$lock" 2>/dev/null; then
-      echo $$ > "$lock/pid"
-      _AW_NUMBERS_LOCK="$lock"
-      trap _aw_unlock_numbers EXIT
-      return 0
-    fi
-    pid=$(cat "$lock/pid" 2>/dev/null || true)
-    if [[ -n "$pid" ]] && ! kill -0 "$pid" 2>/dev/null; then
-      rm -rf "$lock"
-      continue
-    fi
-    sleep 0.1
-  done
-  anfs_fail 75 "another agm work new holds $(anfs_display "$lock")${pid:+ (pid $pid)}"
+  anfs_lock "$lock" 100 ||
+    anfs_fail 75 "another agm work new holds $(anfs_display "$lock") ($ANFS_LOCK_WHY)"
+  _AW_NUMBERS_LOCK="$lock"
+  trap _aw_unlock_numbers EXIT
 }
 _aw_unlock_numbers() {
-  [[ -z "$_AW_NUMBERS_LOCK" ]] || rm -rf "$_AW_NUMBERS_LOCK"
+  [[ -z "$_AW_NUMBERS_LOCK" ]] || anfs_unlock "$_AW_NUMBERS_LOCK"
   _AW_NUMBERS_LOCK=""
 }
 
