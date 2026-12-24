@@ -15,9 +15,11 @@
 #              on stdout; none: rsm writes the counted sections), checked, then the document in
 #              the store's reports/, its front matter the counts, for agents and the next report
 #
-# The stores, their spaces' repos and the spaces below are dsm's (anfs/dsm: its library, read in
-# process); rsm never reads wsm's layout. The libraries: ~/.local/lib/rsm (facts.sh, report.sh,
-# prompt.md).
+# The stores, their spaces' repos and the spaces below, the items and units at a commit, the
+# documents, which items a commit's trailers name, and where a report is written are dsm's, asked
+# through its commands (dsm store show, list --at, unit list --at, doc --front-matter, commits,
+# new doc; anfs-860hm: one tool keeps each kind); rsm never reads wsm's layout or a store's files.
+# The libraries: ~/.local/lib/rsm (facts.sh, report.sh, prompt.md).
 #
 # Exit codes: 0 done; 1 not found (no such report, entry or store), or a report written with
 # findings, or held by its findings (waits:); 64 usage; 69 unavailable; 73 exists.
@@ -221,18 +223,14 @@ _rs_lib() {
   _RS_LOADED=1
 }
 
-# With dsm's library (the stores, their spaces' repos, the spaces below), once
+# With dsm (the stores, their records, through its commands) and git, once
 _rs_store_lib() {
   _rs_lib
   [[ -z "${_RS_DSM:-}" ]] || return 0
   anfs_require git
-  local d
-  d=$(anfs_lib_dir dsm)
-  [[ -f "$d/dsm.sh" ]] || anfs_fail_next 69 "ppm install anfs/dsm" "~/.local/lib/dsm is missing: rsm reads the stores through dsm"
-  # shellcheck source=/dev/null
-  source "$d/dsm.sh"
+  anfs_require dsm "ppm install anfs/dsm"
   # dsm's clock is rsm's in tests (RSM_NOW)
-  [[ -z "${RSM_NOW:-}" ]] || DSM_NOW="$RSM_NOW"
+  [[ -z "${RSM_NOW:-}" ]] || export DSM_NOW="$RSM_NOW"
   _RS_DSM=1
 }
 
@@ -282,11 +280,12 @@ cmd_space() {
   _rs_store_lib
   _rs_store
   local entries row name report last
-  entries=$(_rs_entries "$RS_I")
+  entries=$(_rs_entries)
+  _rs_docs "$RS_DIR"
   while IFS= read -r row; do
     [[ -n "$row" ]] || continue
     name=$(jq -r .name <<< "$row") report=$(jq -r '.report // .name' <<< "$row")
-    last=$(_rs_written "${P_SCANON[$RS_I]}" "$name" | tail -n 1)
+    last=$(_rs_written "$RS_DIR" "$name" | tail -n 1)
     local end=- file=""
     if [[ -n "$last" ]]; then end=$(jq -r .fm.window.to.at <<< "$last") file=$(jq -r .file <<< "$last"); fi
     local def='{}'
@@ -301,15 +300,17 @@ cmd_space() {
 
 complete_entry() {
   _rs_store_lib
-  _DSM_HOT=true
-  if _project_here 2>/dev/null; then _rs_entries "$REPLY" 2>/dev/null | jq -r '.[].name' 2>/dev/null || true; fi
+  local out
+  if out=$(dsm store show --json </dev/null 2>/dev/null) && _rs_use "$out" 2>/dev/null; then
+    _rs_entries 2>/dev/null | jq -r '.[].name' 2>/dev/null || true
+  fi
   anfs_complete_kind "$RS_KIND" "$RS_MARKER"
 }
 
-# The entry <name> of the store RS_I (_rs_entry), or a usage error naming what there is
+# The entry <name> of the store in use (_rs_entry), or a usage error naming what there is
 _rs_entry_or_fail() {
-  _rs_entry "$RS_I" "$1" ||
-    anfs_fail_next "$EX_NOTFOUND" "rsm space" "$1: no entry of ${P_SPACE[$RS_I]:-the space}'s reports:, and no report of that name (rsm list)"
+  _rs_entry "$1" ||
+    anfs_fail_next "$EX_NOTFOUND" "rsm space" "$1: no entry of ${RS_SPACE:-the space}'s reports:, and no report of that name (rsm list)"
 }
 
 # The facts of RE_NAME's window [RS_START, RS_END) into <file>, with the misses: the last
@@ -357,9 +358,9 @@ cmd_activity() {
     _rs_now; RS_END=$(( REPLY - REPLY % 60 ))
   fi
   (( RS_START < RS_END )) || anfs_fail 64 "the window is empty: its start is not before its end"
-  _rs_repos "$RS_I" "${repos//,/$'\x1e'}"
+  _rs_repos "${repos//,/$'\x1e'}"
   local out
-  out=$(_rs_space_facts "$RS_I" "$RS_START" "$RS_END" "{}") || anfs_fail 1 "the activity could not be gathered"
+  out=$(_rs_space_facts "$RS_START" "$RS_END" "{}") || anfs_fail 1 "the activity could not be gathered"
   if anfs_json_on; then
     printf '%s\n' "$out"
   else
@@ -402,11 +403,11 @@ cmd_run() {
   for name in "$@"; do _rs_entry_or_fail "$name"; done
   anfs_item_width 56
   for name in "$@"; do
-    _rs_entry "$RS_I" "$name"
+    _rs_entry "$name"
     _rs_run_one || rc=$?
     case "$rc" in 0) ;; 1) failed=$(( failed + 1 )) rc=0 ;; *) return "$rc" ;; esac
   done
-  [[ $# -le 1 ]] || anfs_summary "${P_SPACE[$RS_I]:-${P_NAME[$RS_I]}}: $# reports"
+  [[ $# -le 1 ]] || anfs_summary "${RS_SPACE:-$RS_NAME}: $# reports"
   if ! $dry && [[ $written -gt 0 ]]; then anfs_next "rsm history"; fi
   [[ $failed -eq 0 ]]
 }
@@ -415,14 +416,19 @@ cmd_run() {
 # held by them, or the narrative failed; another status: stop
 _rs_run_one() {
   local force=${CLI_OPT[force]:-false} commit=${CLI_OPT[commit]:-false} notify=${CLI_OPT[notify]:-false}
-  local tmp facts file rel period shown title body findings retries n=0 nf nb waits appendix
+  local tmp facts file rel name period shown title body findings retries n=0 nf nb waits appendix where
   _rs_window
   _rs_period_line "$RS_START" "$RS_END"; period="$REPLY"
   shown="${period#\*\*Period: }"; shown="${shown%\*\*}"
-  _rs_fmt "$RS_END" '%Y-%m-%dT%H%M'; rel="reports/$REPLY-$RE_NAME.md"
-  file="${P_SCANON[$RS_I]}/$rel"
+  # its name, <end>-<entry>.md; where dsm writes it (its type's home), and whether one is there
+  _rs_fmt "$RS_END" '%Y-%m-%dT%H%M'; name="$REPLY-$RE_NAME.md"
+  where=$(dsm new doc -n --json --type report --name "$name" --replace --source "$RS_DIR" </dev/null) ||
+    anfs_fail 1 "dsm new doc -n: no place for the report in $(anfs_display "$RS_DIR")"
+  file=$(jq -r .result.path <<< "$where")
+  rel="${file#"$RS_DIR"/}"
+  [[ "$rel" != */* ]] || RS_HOME[$RS_DIR]="${rel%/*}"
   title=$(jq -r .title <<< "$RS_EFF")
-  [[ ! -e "$file" ]] || $force || $dry ||
+  [[ "$(jq -r .result.exists <<< "$where")" != true ]] || $force || $dry ||
     anfs_fail_next 73 "rsm run $RE_NAME -f" "$(anfs_display "$file") exists (a report with the same end)"
   tmp=$(mktemp -d "${TMPDIR:-/tmp}/rsm-run.XXXXXX")
   facts="$tmp/facts.json"
@@ -489,23 +495,30 @@ _rs_run_one() {
     cat -- "$tmp/report.md"
     if [[ "$appendix" != none ]]; then printf '\n'; _rs_appendix "$appendix" "$facts"; fi
   } > "$tmp/doc.md"
-  mkdir -p -- "${file%/*}" || anfs_fail 1 "cannot make $(anfs_display "${file%/*}")"
-  anfs_write_atomic "$file" "$(cat "$tmp/doc.md")"$'\n' || anfs_fail 1 "cannot write $(anfs_display "$file")"
+  # written by dsm, whole (its type's home, the document checked), and committed alone when asked
+  local -a how=(--type report --name "$name" --from "$tmp/doc.md" --source "$RS_DIR")
+  ! $force || how+=(--replace)
+  ! $commit || how+=(--commit -m "report: $RE_NAME, $shown")
+  if ! dsm new doc "${how[@]}" </dev/null >/dev/null 2> "$tmp/err"; then
+    # written and not committed: a warning; not written: a failure, dsm's words
+    if $commit && dsm new doc -n --json --type report --name "$name" --replace --source "$RS_DIR" </dev/null 2>/dev/null | jq -e '.result.exists' >/dev/null; then
+      anfs_warn "$rel: written, not committed (git commit failed)"
+    else
+      anfs_warn "$(tail -n 2 "$tmp/err" | tr '\n' ' ')"
+      rm -rf -- "$tmp"; anfs_fail 1 "cannot write $(anfs_display "$file")"
+    fi
+  fi
+  unset 'RS_DOCS[$RS_DIR]'
   written=$(( written + 1 ))
   rm -rf -- "$tmp"
-  if $commit; then
-    git -C "${P_SCANON[$RS_I]}" add -- "$rel" &&
-      git -C "${P_SCANON[$RS_I]}" commit -q -m "report: $RE_NAME, $shown" --only -- "$rel" ||
-      anfs_warn "$rel: written, not committed (git commit failed)"
-  fi
   if [[ $nf -gt 0 ]]; then
     anfs_item "$(anfs_display "$file")" written "$nf findings"
-    ! $notify || _rs_notify "rsm: ${P_SPACE[$RS_I]:-${P_NAME[$RS_I]}}" "The $RE_NAME report is written, with $nf findings"
+    ! $notify || _rs_notify "rsm: ${RS_SPACE:-$RS_NAME}" "The $RE_NAME report is written, with $nf findings"
     anfs_result file "$file" entry "$RE_NAME" findings# "$nf"
     return 1
   fi
   anfs_item "$(anfs_display "$file")" written "$shown"
-  ! $notify || _rs_notify "rsm: ${P_SPACE[$RS_I]:-${P_NAME[$RS_I]}}" "The $RE_NAME report is written"
+  ! $notify || _rs_notify "rsm: ${RS_SPACE:-$RS_NAME}" "The $RE_NAME report is written"
   anfs_result file "$file" entry "$RE_NAME" findings# 0
   return 0
 }
@@ -514,43 +527,45 @@ _rs_run_one() {
 # its last run this machine's (RSM_STATE_HOME/runs/<store>/<entry>) or its last report's end
 _rs_run_due() {
   local -a stores=()
-  local i e name sched last f now n=0 bad=0
+  local s e name sched last f now n=0 bad=0 out
   if ${CLI_OPT[all]:-false}; then
     [[ $# -eq 0 ]] || cli_usage_err "-a and entries: one or the other"
-    _stores_load
-    for i in "${!P_NAME[@]}"; do
-      [[ "${P_STATUS[$i]}" == ok && "${P_STYPE[$i]:-docs}" != register ]] && stores+=("$i")
-    done
+    _rs_stores
+    while IFS= read -r s; do [[ -z "$s" ]] || stores+=("$s"); done < <(jq -r '.[] | select(.kind != "register") | .store' <<< "$RS_STORES")
   else
     _rs_store
-    stores=("$RS_I")
+    stores=("$RS_NAME")
   fi
   anfs_item_width 56
   _rs_now; now="$REPLY"
-  for RS_I in ${stores[@]+"${stores[@]}"}; do
+  for s in ${stores[@]+"${stores[@]}"}; do
+    if [[ "$s" != "${RS_NAME:-}" ]]; then
+      out=$(dsm store show "$s" --json </dev/null) && _rs_use "$out" || { anfs_warn "$s: dsm store show failed"; bad=1; continue; }
+    fi
+    _rs_docs "$RS_DIR"
     while IFS= read -r e; do
       [[ -n "$e" ]] || continue
       name=$(jq -r .name <<< "$e") sched=$(jq -r '.schedule // "" | tostring' <<< "$e")
       [[ $# -eq 0 ]] || [[ " $* " == *" $name "* ]] || continue
       [[ -n "$sched" && "$sched" != none ]] || continue
       if ! anfs_schedule_valid "$sched"; then
-        anfs_warn "${P_SPACE[$RS_I]:-${P_NAME[$RS_I]}}: $name: schedule: $sched: $ANFS_SCHEDULE_HELP"; bad=1; continue
+        anfs_warn "${RS_SPACE:-$RS_NAME}: $name: schedule: $sched: $ANFS_SCHEDULE_HELP"; bad=1; continue
       fi
-      f="$RSM_STATE_HOME/runs/${P_SID[$RS_I]//\//-}/$name"
+      f="$RSM_STATE_HOME/runs/${RS_SID//\//-}/$name"
       last=0
       [[ ! -f "$f" ]] || IFS= read -r last < "$f" || true
       [[ "$last" =~ ^[0-9]+$ ]] || last=0
       local end
-      end=$(_rs_written "${P_SCANON[$RS_I]}" "$name" | tail -n 1 | jq -r '.fm.window.to.at // ""' 2>/dev/null) || end=""
+      end=$(_rs_written "$RS_DIR" "$name" | tail -n 1 | jq -r '.fm.window.to.at // ""' 2>/dev/null) || end=""
       if [[ -n "$end" ]] && _rs_when "$end" && (( REPLY > last )); then last="$REPLY"; fi
       anfs_schedule_due "$sched" "$now" "$last" || continue
-      _rs_entry "$RS_I" "$name" || { anfs_warn "$name: its report is in no source (rsm list)"; bad=1; continue; }
+      _rs_entry "$name" || { anfs_warn "$name: its report is in no source (rsm list)"; bad=1; continue; }
       n=$(( n + 1 ))
       local rc=0
       _rs_run_one || rc=$?
       case "$rc" in 0|1) ;; *) bad=1 ;; esac
       if ! $dry; then mkdir -p -- "${f%/*}" && printf '%s\n' "$now" > "$f"; fi
-    done < <(_rs_entries "$RS_I" | jq -c '.[]')
+    done < <(_rs_entries | jq -c '.[]')
   done
   [[ $n -gt 0 ]] || anfs_info "nothing is due"
   return "$bad"
@@ -558,15 +573,14 @@ _rs_run_due() {
 
 cmd_check() {
   _rs_store_lib
-  local file="$1" fm findings facts c d
+  local file="$1" fm findings facts c d out
   [[ -f "$file" ]] || anfs_fail "$EX_NOTFOUND" "$file: no such report"
-  _canon "$(dirname -- "$file")"; file="$REPLY/${file##*/}"
-  fm=$(_rs_frontmatter "$file") || anfs_fail 1 "$(anfs_display "$file"): its front matter is not YAML"
+  file="$(cd -P -- "$(dirname -- "$file")" && pwd -P)/${file##*/}"
+  out=$(dsm store show --path "$file" --json </dev/null 2>/dev/null) || anfs_fail 1 "$(anfs_display "$file"): in no docs store dsm finds"
+  _rs_use "$out"
+  fm=$(dsm show "${file#"$RS_DIR"/}" --front-matter --source "$RS_DIR" </dev/null 2>/dev/null) || anfs_fail 1 "$(anfs_display "$file"): its front matter is not YAML"
   jq -e '.type == "report" and .entry != null and .window.from.at != null and .window.to.at != null' <<< "$fm" >/dev/null ||
     anfs_fail 1 "$(anfs_display "$file"): not a report rsm wrote (its front matter has no entry or window)"
-  _locate "${file%/*}" || true
-  _project_of_dir "${file%/*}" || anfs_fail 1 "$(anfs_display "$file"): in no docs store dsm finds"
-  RS_I="$REPLY"
   _rs_entry_or_fail "$(jq -r .entry <<< "$fm")"
   _rs_when "$(jq -r .window.from.at <<< "$fm")" || anfs_fail 1 "$(anfs_display "$file"): window.from.at is not a time"
   RS_START="$REPLY"
@@ -587,13 +601,14 @@ cmd_history() {
   _rs_store_lib
   _rs_store
   local r
+  _rs_docs "$RS_DIR"
   while IFS= read -r r; do
     [[ -n "$r" ]] || continue
     jq -r '[(.file | sub(".*/"; "") | sub("\\.md$"; "")), .fm.entry, .fm.window.to.at,
             "\(.fm.findings.blocking // 0)/\(.fm.findings.minor // 0)", ((.fm.scores.coverage // "-") | tostring),
             .file, .fm.window.from.at, ((.fm.scores.claim_accuracy // "") | tostring), ((.fm.scores.docs_accuracy // "") | tostring),
             ((.fm.scores.misses // 0) | tostring), (.fm.audience // ""), (.fm.report // "")] | join("\u001f")' <<< "$r" | tr '\037' "$ANFS_US"
-  done < <(_rs_written "${P_SCANON[$RS_I]}" "${1:-}") | anfs_table
+  done < <(_rs_written "$RS_DIR" "${1:-}") | anfs_table
 }
 
 cli_dispatch "$@"

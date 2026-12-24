@@ -16,8 +16,11 @@ now:
    counted sections), checked against the facts, then the document, its front matter for agents
    and the next report.
 
-The stores, their repos and the spaces below are dsm's: rsm reads them through dsm's library
-(`depends: [dsm]`), never through wsm's layout.
+The stores, their repos and the spaces below are dsm's, and so are a store's items, units and
+documents, which items a commit's trailers name, and where a report is written: rsm asks dsm's
+commands (`dsm store show`, `list --at`, `unit list --at`, `doc --front-matter`, `question`,
+`commits`, `new doc -n` and `new doc --from`; `depends: [dsm]`), never its files or wsm's layout
+(anfs-860hm: one tool keeps each kind).
 
 ## Install
 
@@ -126,7 +129,8 @@ the store itself, never a guard's coverage.
 | `narrative` | what the checks still found in the narrative after its retries (minor) | write it again |
 
 Evidence is any commit of a repo's branch, up to the window's end, whatever its date: work done
-before an item was closed backs it. The store's `.anfs/commits-map.tsv` counts too.
+before an item was closed backs it (`dsm commits --item`: the store's map of its commits from before
+dsm counts too).
 
 Scores, counted: `claim_accuracy` (items done that commits back, over items done),
 `coverage` (commits with a trailer, over all), `docs_accuracy` (null: the docs-checking step is
@@ -135,8 +139,9 @@ list). A rollup adds up its subspaces' `counts`.
 
 ## The report
 
-Written to the store's `reports/<YYYY-MM-DD>THHMM-<entry>.md`, a dsm document of type `report`
-(FORMAT.md 2.9; dsm leaves a report's own fields alone):
+Written by `dsm new doc --type report --from` as `<YYYY-MM-DD>THHMM-<entry>.md` at the type's home
+(the store's `reports/`), a dsm document of type `report` (FORMAT.md 2.9; dsm leaves a report's own
+fields alone); `dsm new doc -n` says where before it is written:
 
 ```yaml
 type: report

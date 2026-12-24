@@ -48,6 +48,16 @@ facts() { rsm facts weekly-summary --json --since "2026-12-15 00:00 +08" "$@"; }
   [ "$(jf "$output" '.reconcile.scores.claim_accuracy')" = 1 ]
 }
 
+@test "the trailers are read as dsm reads them (dsm commits: git's trailer block): a Dsm-Item: line above it is none" {
+  commit_at spaces/acme/app 6000 "$(printf 'the cli\n\nDsm-Item: acme-n0ev\n\nCo-Authored-By: someone <s@example.com>')" src/cli.rb 'cli\n'
+  commit_at spaces/acme/app 6100 "$(printf 'the cli, again\n\nDsm-Item: acme-n0ev\nCo-Authored-By: someone <s@example.com>')" src/cli2.rb 'cli\n'
+  run rsm facts weekly-summary --json --since "2026-12-15 00:00 +08" --until "2026-12-15 06:00 +08"
+  [ "$(jf "$output" '.commits | map(select(.repo == "app")) | map("\(.subject):\(.trailer):\(.group):\(.inferred)") | join("|")')" = \
+    "the api:acme-d0n1:acme-d0n1:false|a fix with no item:null:null:false|the cli:null:null:false|the cli, again:acme-n0ev:acme-n0ev:false" ]
+  # the evidence is dsm's too: only the trailered one backs the claim
+  [ "$(jf "$output" '.evidence["acme-n0ev"] | map(.files[0]) | join(",")')" = "src/cli2.rb" ]
+}
+
 @test "an entry's severity and repos: settings; a repo it names that the space has not is a usage error" {
   file spaces/acme/space.yml 'repositories: []\nstores:\n  docs: docs\nreports:\n  - {name: w, report: weekly-summary, repos: [docs], severity: {claim: minor}}\n  - {name: bad, report: weekly-summary, repos: [nope]}\n'
   run rsm facts w --json --since "2026-12-15 00:00 +08"

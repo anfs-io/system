@@ -11,15 +11,7 @@ distro/lib/anfs/upgrade.sh:dsm:docs anfs-860hm # not a store's: the kernel's doc
 packages/agm/home/.local/bin/agm:anfsd:state anfs-72pd1 # anfsd's, nats's and the event log's files through their commands
 packages/agm/home/.local/lib/agm/runs.sh:anfsd:state anfs-72pd1 # anfsd's, nats's and the event log's files through their commands
 packages/dsm/home/.local/lib/dsm/index/index.sh:anfs:events anfs-860hm # dsm's index reads anfs event ls --after <cursor> --json (step 7)
-packages/rsm/home/.local/bin/rsm:dsm:docs anfs-860hm # rsm reads the store through dsm's commands, writes its report with dsm new doc --from - (step 4)
-packages/rsm/home/.local/bin/rsm:dsm:library anfs-860hm # rsm reads the store through dsm's commands, writes its report with dsm new doc --from - (step 4)
-packages/rsm/home/.local/lib/rsm/facts.sh:dsm:items anfs-860hm # rsm reads the store through dsm's commands, writes its report with dsm new doc --from - (step 4)
-packages/rsm/home/.local/lib/rsm/facts.sh:dsm:library anfs-860hm # rsm reads the store through dsm's commands, writes its report with dsm new doc --from - (step 4)
-packages/rsm/home/.local/lib/rsm/facts.sh:dsm:units anfs-860hm # rsm reads the store through dsm's commands, writes its report with dsm new doc --from - (step 4)
 packages/rsm/home/.local/lib/rsm/facts.sh:ppm:packages anfs-y7xwg # ppm list --json or --meta, not its tracker or a package.yml
 packages/rsm/home/.local/lib/rsm/facts.sh:stm:stacks anfs-3l4nz # a git pathspec of git log -p (the versions a window's commits changed): history, which stm does not keep; needs the person (anfs-3l4nz log)
-packages/rsm/home/.local/lib/rsm/report.sh:dsm:docs anfs-860hm # rsm reads the store through dsm's commands, writes its report with dsm new doc --from - (step 4)
-packages/rsm/home/.local/lib/rsm/report.sh:dsm:library anfs-860hm # rsm reads the store through dsm's commands, writes its report with dsm new doc --from - (step 4)
-packages/rsm/home/.local/lib/rsm/report.sh:dsm:units anfs-860hm # rsm reads the store through dsm's commands, writes its report with dsm new doc --from - (step 4)
 packages/wsm/home/.local/bin/wsm:anfsd:state anfs-72pd1 # anfsd's, nats's and the event log's files through their commands
 packages/wsm/home/.local/bin/wsm:dsm:section anfs-860hm # stores: from dsm store spaces --json or wsm ls --json; wsm's migrate and validate of it deleted (step 6)

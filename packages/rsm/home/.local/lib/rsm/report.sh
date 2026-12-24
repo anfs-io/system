@@ -94,10 +94,11 @@ _rs_body_of() {
 
 # --- Entries ----------------------------------------------------------------------------------
 
-# Store <i>'s space's reports: entries as a JSON array on stdout ([] with none); a usage error
-# when the key is not a list of maps with a name
+# The store's space's reports: entries (its space.yml's, rsm's key: the file dsm store show names)
+# as a JSON array on stdout ([] with none); a usage error when the key is not a list of maps with a
+# name
 _rs_entries() {
-  local f="${P_FILE[$1]}" out
+  local f="$RS_FILE" out
   [[ -f "$f" ]] || { echo '[]'; return 0; }
   out=$(yq -o=json -I=0 '.reports // []' "$f" 2>/dev/null) || anfs_fail 1 "$(anfs_display "$f"): not YAML"
   jq -e 'type == "array" and all(.[]; type == "object" and ((.name // "") | type == "string" and length > 0))' <<< "$out" >/dev/null ||
@@ -105,12 +106,12 @@ _rs_entries() {
   printf '%s\n' "$out"
 }
 
-# Entry <name> of store <i> into RE_NAME, RE_JSON (the entry), RS_EFF (the settings in effect:
-# the defaults, the resource's, the entry's), with the resource's (_rs_def); 1 when the
+# Entry <name> of the store in use into RE_NAME, RE_JSON (the entry), RS_EFF (the settings in
+# effect: the defaults, the resource's, the entry's), with the resource's (_rs_def); 1 when the
 # space has no such entry and no source such a resource
 _rs_entry() {
-  local i="$1" name="$2" entries entry report
-  entries=$(_rs_entries "$i")
+  local name="$1" entries entry report
+  entries=$(_rs_entries)
   entry=$(jq -c --arg n "$name" 'map(select(.name == $n)) | first // empty' <<< "$entries")
   if [[ -n "$entry" ]]; then
     report=$(jq -r '.report // .name' <<< "$entry")
@@ -137,47 +138,71 @@ _rs_entry() {
 
 # --- The store and the window ------------------------------------------------------------------
 
-# The store a report is for into RS_I (its index): --store's (its label), --repo's or --space's,
-# else the current directory's, else the only one
+# The stores dsm finds (dsm store list --json), once a process, into RS_STORES
+_rs_stores() {
+  [[ -z "${RS_STORES:-}" ]] || return 0
+  RS_STORES=$(dsm store list --json </dev/null) || anfs_fail 1 "dsm store list failed"
+  [[ -n "$RS_STORES" ]] || RS_STORES='[]'
+}
+
+# The store a report is for, in use (_rs_use): --store's (its label), --repo's or --space's, else
+# the current directory's, else the only one; dsm store show says which, and what it is
 _rs_store() {
-  local name="${CLI_OPT[store]:-}" i n=0 only="" dir
-  _stores_load
-  if [[ -n "$name" ]]; then
-    _project_index "$name" || anfs_fail_next "$EX_NOTFOUND" "dsm store list" "$name: no such store"
-    RS_I="$REPLY"
-  elif _wsm_source; then
-    dir="$REPLY"
-    _canon "$dir"; _locate "$REPLY" || true
-    _project_of_dir "$REPLY" || anfs_fail_next "$EX_NOTFOUND" "dsm store list" "no docs store at $(anfs_display "$dir")"
-    RS_I="$REPLY"
-  elif _project_here; then
-    RS_I="$REPLY"
-  else
-    for i in "${!P_NAME[@]}"; do
-      [[ "${P_STATUS[$i]}" == ok && "${P_STYPE[$i]:-docs}" != register ]] || continue
-      n=$(( n + 1 )) only="$i"
-    done
+  local name="${CLI_OPT[store]:-}" out n
+  local -a how=()
+  if [[ -n "$name" ]]; then how=("$name")
+  elif [[ -n "${CLI_OPT[repo]:-}" ]]; then how=(--repo "${CLI_OPT[repo]}")
+  elif [[ -n "${CLI_OPT[space]:-}" ]]; then how=(--space "${CLI_OPT[space]}")
+  fi
+  [[ -z "${CLI_OPT[repo]:-}" || -z "${CLI_OPT[space]:-}" ]] || cli_usage_err "give --repo or --space, not both"
+  if [[ ${#how[@]} -gt 0 ]]; then
+    out=$(dsm store show "${how[@]}" --json </dev/null 2>/dev/null) ||
+      anfs_fail_next "$EX_NOTFOUND" "dsm store list" "${name:-${CLI_OPT[repo]:-${CLI_OPT[space]}}}: no such store"
+  elif ! out=$(dsm store show --json </dev/null 2>/dev/null); then
+    _rs_stores
+    n=$(jq '[.[] | select(.kind != "register")] | length' <<< "$RS_STORES")
     [[ $n -eq 1 ]] || {
       [[ $n -eq 0 ]] && anfs_fail_next 69 "dsm store list" "no docs store here: a report is of a space's docs store"
       cli_usage_err "which store? --store NAME, --space or --repo (dsm store list)"
     }
-    RS_I="$only"
+    out=$(dsm store show "$(jq -r '.[] | select(.kind != "register") | .store' <<< "$RS_STORES")" --json </dev/null) ||
+      anfs_fail 1 "dsm store show failed"
   fi
-  [[ "${P_STATUS[$RS_I]}" == ok ]] || anfs_fail 1 "store ${P_NAME[$RS_I]}: ${P_STATUS[$RS_I]}"
+  _rs_use "$out"
+}
+
+# The store <json> (dsm store show --json's) in use: RS_JSON, RS_NAME (its label), RS_SPACE,
+# RS_SID (its repository's id), RS_PREFIX, RS_FILE (its space's space.yml), RS_DIR (its directory,
+# canonical)
+_rs_use() {
+  local d
+  RS_JSON="$1"
+  { IFS= read -r RS_NAME; IFS= read -r RS_SPACE; IFS= read -r RS_SID; IFS= read -r RS_PREFIX; IFS= read -r RS_FILE; IFS= read -r d; } < <(
+    jq -r '.store, (.space // ""), (.source.id // ""), (.prefix // ""), (.file // ""), (.source.path // "")' <<< "$1")
+  [[ -n "$d" && -d "$d" ]] || anfs_fail 1 "store ${RS_NAME:-?}: its directory is not here"
+  RS_DIR=$(cd -P -- "$d" && pwd -P)
+}
+
+# The documents of store directory <dir> (dsm doc --all --front-matter --json: each one's path,
+# type, attachment and front matter) into RS_DOCS[<dir>] ([] when dsm reads none), once a process
+# each: a caller loads it before a subshell reads it (_rs_written in $(...))
+declare -gA RS_DOCS=()
+_rs_docs() {
+  local dir="$1"
+  [[ -z "${RS_DOCS[$dir]:-}" ]] || return 0
+  RS_DOCS[$dir]=$(dsm doc --all --front-matter --json "$dir" </dev/null 2>/dev/null) || RS_DOCS[$dir]='[]'
+  [[ -n "${RS_DOCS[$dir]}" ]] || RS_DOCS[$dir]='[]'
 }
 
 # The reports rsm wrote in store directory <dir>, of entry <name> (every one: ""), a JSON object
-# a line ({file, fm: the front matter}), oldest first (by the window's end)
+# a line ({file, fm: the front matter}), oldest first (by the window's end): dsm's documents of type
+# report whose front matter has a window
 _rs_written() {
-  local dir="$1" name="${2:-}" f fm
-  local -a files=()
-  shopt -s nullglob
-  if [[ -n "$name" ]]; then files=("$dir"/reports/*-"$name".md); else files=("$dir"/reports/*.md); fi
-  shopt -u nullglob
-  for f in ${files[@]+"${files[@]}"}; do
-    fm=$(_rs_frontmatter "$f" 2>/dev/null) || continue
-    jq -ce --arg f "$f" --arg n "$name" 'select(.type == "report" and (.window.to.at // null) != null and ($n == "" or .entry == $n)) | {file:$f, fm:.}' <<< "$fm" 2>/dev/null || true
-  done | jq -cs 'sort_by(.fm.window.to.at)[]'
+  local dir="$1" name="${2:-}"
+  _rs_docs "$dir"
+  jq -c --arg n "$name" '.[] | select(.type == "report") | {file, fm:(.fields // {})} |
+    select(.fm.type == "report" and (.fm.window.to.at // null) != null and ($n == "" or .fm.entry == $n))' <<< "${RS_DOCS[$dir]}" |
+    jq -cs 'sort_by(.fm.window.to.at)[]'
 }
 
 # The window of entry RE_NAME into RS_START, RS_END, RS_FROM (the commits the last report read up
@@ -192,7 +217,8 @@ _rs_window() {
   else
     _rs_now; RS_END=$(( REPLY - REPLY % 60 ))
   fi
-  last=$(_rs_written "${P_SCANON[$RS_I]}" "$RE_NAME" | tail -n 1)
+  _rs_docs "$RS_DIR"
+  last=$(_rs_written "$RS_DIR" "$RE_NAME" | tail -n 1)
   [[ -z "$last" ]] || RS_PREV="$last"
   if [[ -n "$since" ]]; then
     _rs_when "$since" || cli_usage_err "--since $since: not a time (now, 2d, 2026-12-15, 2026-12-15 13:05 +08)"
@@ -212,18 +238,21 @@ _rs_window() {
 
 # --- Subspaces (a rollup's) ---------------------------------------------------------------------
 
-# The reports of the spaces below store <i> in [<start>, <end>], as a JSON array on stdout: each
-# subspace's store (its docs store's parent is <i>'s: dsm's P_UP), its space, and the reports it
+# The reports of the spaces below the store in use in [<start>, <end>], as a JSON array on stdout:
+# each subspace's store (the stores whose up is it: dsm store list), its space, and the reports it
 # wrote whose window ended in the window (of the resource subspace_report names, else any):
 # their file, front matter and body. RS_EFF's subspaces: narrows them by space name
 _rs_subspaces() {
-  local i="$1" start="$2" end="$3" j want only out="" r f body
+  local start="$1" end="$2" want only out="" r f body sp st dir
   want=$(jq -c '.subspaces // [] | if type == "string" then [.] else . end' <<< "$RS_EFF")
   only=$(jq -r '.subspace_report // ""' <<< "$RS_EFF")
-  for j in "${!P_NAME[@]}"; do
-    [[ "${P_STATUS[$j]}" == ok && "${P_UP[$j]:-}" == "${P_SID[$i]}" && "$j" != "$i" ]] || continue
-    jq -e --arg s "${P_SPACE[$j]}" 'length == 0 or index([$s]) != null' <<< "$want" >/dev/null || continue
+  _rs_stores
+  while IFS=$'\t' read -r sp st dir; do
+    [[ -n "$dir" && -d "$dir" ]] || continue
+    dir=$(cd -P -- "$dir" && pwd -P)
+    jq -e --arg s "$sp" 'length == 0 or index([$s]) != null' <<< "$want" >/dev/null || continue
     local reps="[]"
+    _rs_docs "$dir"
     while IFS= read -r r; do
       [[ -n "$r" ]] || continue
       f=$(jq -r .file <<< "$r")
@@ -231,12 +260,13 @@ _rs_subspaces() {
       (( REPLY > start && REPLY <= end )) || continue
       [[ -z "$only" || "$(jq -r '.fm.report // ""' <<< "$r")" == "$only" ]] || continue
       body=$(_rs_body_of "$f" | head -c 8000)
-      reps=$(jq -c --argjson r "$r" --arg b "$body" --arg p "${f#"${P_SCANON[$j]}"/}" \
+      reps=$(jq -c --argjson r "$r" --arg b "$body" --arg p "${f#"$dir"/}" \
         '. + [{path:$p, report:$r.fm.report, entry:$r.fm.entry, title:$r.fm.title, window:$r.fm.window,
                counts:($r.fm.counts // null), scores:($r.fm.scores // null), findings:($r.fm.findings // null), body:$b}]' <<< "$reps")
-    done < <(_rs_written "${P_SCANON[$j]}" "")
-    out+=$(jq -cn --arg s "${P_SPACE[$j]}" --arg st "${P_SID[$j]}" --argjson r "$reps" '{space:$s, store:$st, reports:$r}')$'\n'
-  done
+    done < <(_rs_written "$dir" "")
+    out+=$(jq -cn --arg s "$sp" --arg st "$st" --argjson r "$reps" '{space:$s, store:$st, reports:$r}')$'\n'
+  done < <(jq -r --arg me "$RS_NAME" '.[] | select(.up == $me and .store != $me) |
+    [(if .space == "-" then "" else .space end), .source_id, .source] | @tsv' <<< "$RS_STORES")
   jq -cs '.' <<< "$out"
 }
 
@@ -245,16 +275,16 @@ _rs_facts() {
   local start="$1" end="$2" from="$3" reads space sub
   reads=$(jq -c .reads <<< "$RS_EFF")
   if jq -e 'index("space") != null' <<< "$reads" >/dev/null; then
-    _rs_repos "$RS_I" "$(jq -r '.repos // [] | if type == "string" then [.] else . end | join("\u001e")' <<< "$RS_EFF")"
-    space=$(_rs_space_facts "$RS_I" "$start" "$end" "$from")
+    _rs_repos "$(jq -r '.repos // [] | if type == "string" then [.] else . end | join("\u001e")' <<< "$RS_EFF")"
+    space=$(_rs_space_facts "$start" "$end" "$from")
   else
     _rs_iso "$start"; local s="$REPLY"; _rs_iso "$end"; local e="$REPLY"; _rs_tz "$end"
-    space=$(jq -cn --arg sp "${P_SPACE[$RS_I]}" --arg st "${P_SID[$RS_I]}" --arg pf "${P_PREFIX[$RS_I]}" --arg s "$s" --arg e "$e" --arg tz "$REPLY" \
+    space=$(jq -cn --arg sp "$RS_SPACE" --arg st "$RS_SID" --arg pf "$RS_PREFIX" --arg s "$s" --arg e "$e" --arg tz "$REPLY" \
       --argjson se "$start" --argjson ee "$end" \
       '{space:$sp, store:$st, prefix:$pf, window:{start:$s, end:$e, tz:$tz, start_epoch:$se, end_epoch:$ee}, sources:[], commits:[], groups:[], versions:[], branches:[], docs:{}, waits:[], events:{items:[]}, items:{}, evidence:{}}')
   fi
   sub="[]"
-  if jq -e 'index("subspaces") != null' <<< "$reads" >/dev/null; then sub=$(_rs_subspaces "$RS_I" "$start" "$end"); fi
+  if jq -e 'index("subspaces") != null' <<< "$reads" >/dev/null; then sub=$(_rs_subspaces "$start" "$end"); fi
   jq -c --argjson sub "$sub" --argjson eff "$RS_EFF" --arg entry "$RE_NAME" \
     '. + {entry:$entry, report:$eff.report, audience:$eff.audience, reads:$eff.reads} + (if ($eff.reads | index("subspaces")) then {subspaces:$sub} else {} end)' <<< "$space" |
     jq -c --argjson eff "$RS_EFF" '. + {reconcile:(. | '"$_RS_JQ_RECONCILE"')}'
@@ -265,16 +295,17 @@ _rs_facts() {
 # The facts' claims against their evidence: {claims, findings: [{key, check, severity, subject,
 # detail, fix}], counts: {claims, backed, commits, trailered}, scores: {claim_accuracy,
 # docs_accuracy, coverage, misses}}. A commit of the store that changes only an item's own
-# records only (items' files, their questions, the units) is no item's evidence. $eff: the settings
+# records (items' files, their questions, the units: dsm's paths; the evidence's record) is no
+# item's evidence. $eff: the settings
 # shellcheck disable=SC2016
 _RS_JQ_RECONCILE='
 . as $F |
 ($eff.severity) as $sev |
 (($F.docs.items_closed // []) | map(select(.state == "done"))) as $done |
 (($F.docs.items_closed // []) | map(select(.state == "dropped"))) as $dropped |
-def record: test("^items/[a-z][a-z0-9]*-[0-9a-z]+-[^./]+\\.md$") or test("^items/[^/]+\\.qa\\.yml$") or test("^units/[^/.]+\\.md$");
+
 def docfile: test("(^|/)docs/") or test("\\.md$") or test("(^|/)README[^/]*$");
-def ev($id): ($F.evidence[$id] // []) | map(select(.repo != $F.docs_repo or ((.files | length) > 0 and (.files | all(record) | not))));
+def ev($id): ($F.evidence[$id] // []) | map(select(.repo != $F.docs_repo or (.record | not)));
 def f($check; $subject; $detail; $fix): {key:"\($check):\($subject)", check:$check, severity:($sev[$check] // "minor"), subject:$subject, detail:$detail, fix:$fix};
 ($done | map(.id as $id | {id:$id, title, kind, commits:(ev($id) | map("\(.repo) \(.sha)"))})) as $claimed |
 ($F.commits // []) as $C |

@@ -2,7 +2,7 @@
 #
 # Every test runs the package's scripts linked into a HOME in the per-test temp directory, as ppm
 # links them (~/.local/bin/rsm, ~/.local/lib/rsm), with every XDG_* directory inside it. anfs's
-# libraries and dsm (its library: the store finder rsm reads) are this checkout's
+# libraries and dsm (its commands: rsm reads the stores through them) are this checkout's
 # (../anfs, ../dsm), else ANFS_TEST_LIB's and DSM_TEST_PKG's. The sources are this checkout (core:
 # its reports/ resources) and the test's own (a source "mine"), listed and linked as anfs source
 # update does. anfs and wsm are stubs (dsm's helper: they print what the test registered); no
@@ -26,6 +26,8 @@ rsm_setup() {
   ln -sfn "$dsm/home/.local/lib/dsm" "$HOME/.local/lib/dsm"
   ln -sfn "$dsm/home/.local/bin/dsm" "$HOME/.local/bin/dsm"
   DSM="$HOME/.local/bin/dsm"
+  # rsm calls dsm by name, as it is installed (~/.local/bin on PATH)
+  export PATH="$HOME/.local/bin:$PATH"
   ln -s "$PKG/home/.local/lib/rsm" "$HOME/.local/lib/rsm"
   ln -s "$PKG/home/.local/bin/rsm" "$HOME/.local/bin/rsm"
   mkdir -p "$HOME/.config/rsm" "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources"

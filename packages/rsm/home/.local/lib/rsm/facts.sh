@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 # rsm's facts: what happened in a window, gathered with no AI, from a docs store and the repos of
-# its space. Sourced by rsm after lib/anfs's libraries; what reads a store needs dsm's (dsm.sh: the
-# store finder, _locate, _frontmatter, _common_of).
+# its space. Sourced by rsm after lib/anfs's libraries; what a store holds is dsm's, asked through
+# its commands (store show, list --at, unit list --at, doc, question, commits: anfs-860hm).
 #
 #   claims    the store at the window's end against its start: items whose state changed, added,
 #             done and dropped; decisions; documents; ROADMAP lines ticked; what waits on the
 #             owner (an open item with needs: person); the items open
-#   evidence  each repo's commits in the window (its default branch): grouped by their Dsm-Item:
-#             trailer (an old store's trailer too), else inferred from the message or the files;
+#   evidence  each repo's commits in the window (its default branch): grouped by the items their
+#             trailers name (dsm commits), else inferred from the message or the files;
 #             version bumps (package.yml, stack.yml); branches not merged; and, for the
 #             reconcile, every commit that names an item done in the window, whenever it was made
 #   events    the event log's (anfs event ls) in the window
 #
-# The repos: the store's (its space's tree, source: entries too, dsm's P_RCANON), narrowed by the
+# The repos: the store's (its space's tree, source: entries too: dsm store show's), narrowed by the
 # entry's repos:, and the store itself. A repo is read from the commit the last report read up to
 # (its window.to.commits) to the commit at the window's end; with no such commit, by time.
 # The store is always read (its claims' evidence); the entry's repos: may name it.
@@ -114,57 +114,59 @@ _rs_iso() {
 
 # --- The repos ----------------------------------------------------------------------------------
 
-# The repos a report of store <i> reads, into RS_REPOS (each "<label> TAB <dir>"; a repo that did
-# not resolve here "<label> TAB" with no dir): the store's (its tree, source: entries too, as dsm found
-# them) in its space.yml's order, narrowed by <names> (RS-joined: an id as written, its
-# <space>/<name>, or its last segment), then the store itself (label: its name in its space, else
-# docs). A name that matches no repo is a usage error.
+# The repos a report of the store in use reads, into RS_REPOS (each "<label> TAB <dir>"; a repo
+# that did not resolve here "<label> TAB" with no dir): the store's (its tree, source: entries too,
+# as dsm store show and list say them) in its space.yml's order, narrowed by <names> (\x1e-joined:
+# an id as written, or its last segment), then the store itself (label: its name in its space,
+# else docs). A name that matches no repo is a usage error.
 _rs_repos() {
-  local i="$1" want="${2:-}" k=0 id u miss label n
-  local -a canon=() ids=() inames=() us=() wants=()
-  local -A hit=()
+  local want="${1:-}" id label dir w ok
+  local -a ids=() wants=()
+  local -A path=() hit=()
   RS_REPOS=()
-  IFS="$RS" read -ra canon <<< "${P_RCANON[$i]}"
-  IFS="$RS" read -ra ids <<< "${P_IDS[$i]}"
-  IFS="$RS" read -ra inames <<< "${P_INAMES[$i]:-}"
-  IFS="$RS" read -ra us <<< "${P_UNRES[$i]}"
-  [[ -z "$want" ]] || IFS="$RS" read -ra wants <<< "$want"
-  for n in "${!ids[@]}"; do
-    id="${ids[$n]}"
-    miss=false
-    for u in ${us[@]+"${us[@]}"}; do
-      u="${u#* }"
-      [[ "${u%% *}" != "$id" ]] || { miss=true; break; }
-    done
-    local dir=""
-    if ! $miss; then dir="${canon[$k]:-}"; k=$(( k + 1 )); fi
-    label="${id##*/}"
+  _rs_stores
+  # the ids in the order written (dsm store list's ids), each one's clone (store show's repos)
+  while IFS=$'\t' read -r id dir; do [[ -z "$id" ]] || path[$id]="$dir"; done < <(jq -r '.repos // [] | .[] | [.id, .path] | @tsv' <<< "$RS_JSON")
+  while IFS= read -r id; do [[ -z "$id" ]] || ids+=("$id"); done < <(
+    jq -r --arg s "$RS_NAME" --argjson me "$RS_JSON" '(map(select(.store == $s)) | first | .ids // null) //
+      (($me.repos // [] | map(.id)) + ($me.unresolved // [] | map(.id))) | .[]' <<< "$RS_STORES")
+  [[ -z "$want" ]] || IFS=$'\x1e' read -ra wants <<< "$want"
+  for id in ${ids[@]+"${ids[@]}"}; do
+    label="${id##*/}" dir="${path[$id]:-}"
+    [[ -z "$dir" || ! -d "$dir" ]] || dir=$(cd -P -- "$dir" && pwd -P)
     if [[ ${#wants[@]} -gt 0 ]]; then
-      local w ok=false
+      ok=false
       for w in "${wants[@]}"; do
-        if [[ "$w" == "$id" || "$w" == "${inames[$n]:-}" || "$w" == "$label" ]]; then ok=true; hit[$w]=1; fi
+        if [[ "$w" == "$id" || "$w" == "$label" ]]; then ok=true; hit[$w]=1; fi
       done
       $ok || continue
     fi
     RS_REPOS+=("$label"$'\t'"$dir")
   done
-  label="${P_SID[$i]##*/}"
-  [[ -n "$label" && "$label" != "${P_SID[$i]}" ]] || label=docs
-  for n in ${wants[@]+"${wants[@]}"}; do
-    [[ -n "${hit[$n]:-}" || "$n" == "$label" || "$n" == "${P_SID[$i]}" ]] ||
-      cli_usage_err "repos: $n is none of the store's repos (rsm space shows them)"
+  label="${RS_SID##*/}"
+  [[ -n "$label" && "$label" != "$RS_SID" ]] || label=docs
+  for w in ${wants[@]+"${wants[@]}"}; do
+    [[ -n "${hit[$w]:-}" || "$w" == "$label" || "$w" == "$RS_SID" ]] ||
+      cli_usage_err "repos: $w is none of the store's repos (rsm space shows them)"
   done
   RS_DOCS_LABEL="$label"
-  RS_REPOS+=("$label"$'\t'"${P_SCANON[$i]}")
+  RS_REPOS+=("$label"$'\t'"$RS_DIR")
 }
 
-# The commit of <dir>'s default branch at <epoch> (the newest made before it) into REPLY, and the
-# branch into RS_REF; 1 when none
+# The canonical git common directory of the repo at <dir> on stdout; 1 when it is none
+_rs_common() {
+  local c
+  c=$(git -C "$1" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) && [[ -n "$c" ]] || return 1
+  (cd -P -- "$c" 2>/dev/null && pwd -P) || printf '%s\n' "$c"
+}
+
+# The commit of <dir>'s default branch (lib/anfs/repo.sh's: origin/HEAD, else main, else master)
+# at <epoch> (the newest made before it) into REPLY, and the branch into RS_REF; 1 when none
 _rs_head_at() {
   local dir="$1" at="$2"
-  REPLY=""
-  _locate "$dir" || return 1
-  RS_REF="$L_DEFAULT"
+  REPLY="" RS_REF=main
+  git -C "$dir" rev-parse --git-dir >/dev/null 2>&1 || return 1
+  if anfs_repo_default_branch "$dir"; then RS_REF="$REPLY"; fi
   git -C "$dir" show-ref -q --verify "refs/heads/$RS_REF" 2>/dev/null || RS_REF=HEAD
   REPLY=$(git -C "$dir" rev-list -1 --before="@$(( at - 1 ))" "$RS_REF" 2>/dev/null) || REPLY=""
   [[ -n "$REPLY" ]]
@@ -172,13 +174,19 @@ _rs_head_at() {
 
 # --- Facts ------------------------------------------------------------------------------------
 
-# One repo's facts as a JSON object on stdout: <label> <dir> <start> <end> <units json> <from
-# commit, or ""> <claimed ids, space-separated> <docs: true for the store itself>
+# One repo's facts but its commits' groups, into <out>.json, and its commits as git logs them
+# (the window's: \x1e records, fields \x1f, files after them) into <out>.log: <label> <dir> <start>
+# <end> <from commit, or ""> <out>. The .json: {repo, path, branch, status, head, versions,
+# branches, lo, hi} (lo, hi: the window of its commits by time; the whole range when it is read from
+# the commit the last report read up to)
 _rs_repo_facts() {
-  local label="$1" dir="$2" start="$3" end="$4" units="$5" from="$6" claimed="$7" isdocs="$8"
-  local ref head range commits versions branches b t ahead subj evidence lo hi
-  if [[ -z "$dir" || ! -d "$dir" ]] || ! _locate "$dir" || [[ "$L_TOP" != "$(cd -P "$dir" && pwd -P)" ]]; then
-    jq -n --arg r "$label" --arg p "$dir" '{repo:$r, path:$p, status:"missing", commits:[], versions:[], branches:[], evidence:{}, head:null}'
+  local label="$1" dir="$2" start="$3" end="$4" from="$5" out="$6"
+  local ref head range versions branches b t ahead subj lo hi top
+  : > "$out.log"
+  top=""
+  [[ -z "$dir" || ! -d "$dir" ]] || top=$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null) || top=""
+  if [[ -z "$top" ]] || [[ "$(cd -P -- "$top" && pwd -P)" != "$(cd -P -- "$dir" && pwd -P)" ]]; then
+    jq -n --arg r "$label" --arg p "$dir" '{repo:$r, path:$p, status:"missing", versions:[], branches:[], head:null, lo:0, hi:0}' > "$out.json"
     return 0
   fi
   _rs_head_at "$dir" "$end" || REPLY=""
@@ -194,11 +202,10 @@ _rs_repo_facts() {
   else
     range=()
   fi
-  commits="[]" versions="[]"
+  versions="[]"
   if [[ ${#range[@]} -gt 0 ]]; then
-    commits=$(git -C "$dir" log --no-merges "${range[@]}" --no-color \
-      --format='%x1e%H%x1f%h%x1f%ct%x1f%an%x1f%s%x1f%b%x1f' --name-only 2>/dev/null |
-      jq -Rs --arg repo "$label" --argjson s "$lo" --argjson e "$hi" --argjson units "$units" --arg tr "$(_rs_trailers)" "$_RS_JQ_COMMITS")
+    git -C "$dir" log --no-merges "${range[@]}" --no-color \
+      --format='%x1e%H%x1f%h%x1f%ct%x1f%an%x1f%s%x1f%b%x1f' --name-only > "$out.log" 2>/dev/null || : > "$out.log"
     versions=$(git -C "$dir" log --no-merges "${range[@]}" --no-color --no-ext-diff \
       --no-renames -U0 -p --format='%x1e%H%x1f%ct' -- '*package.yml' '*stack.yml' 2>/dev/null | awk "$_RS_AWK_VERSIONS" |
       jq -Rn --arg repo "$label" --argjson s "$lo" --argjson e "$hi" '[inputs | split("\t") |
@@ -215,43 +222,29 @@ _rs_repo_facts() {
     branches=$(jq -c --arg b "$b" --argjson a "$ahead" --arg s "$subj" --argjson t "$t" \
       '. + [{branch:$b, ahead:$a, last:($t|strflocaltime("%Y-%m-%dT%H:%M")), commits:($s|split("\n")|map(select(length>0)))}]' <<< "$branches")
   done < <(git -C "$dir" for-each-ref refs/heads --format='%(refname:short)%09%(committerdate:unix)' 2>/dev/null)
-  # the evidence for the items claimed done: every commit of the branch (to the window's end)
-  # whose trailer names one, whenever it was made, with its files (the store's own commits of an
-  # item's record are not its evidence: the reconcile leaves them out); and the store's map of
-  # its commits from before dsm (.anfs/commits-map.tsv)
-  evidence="{}"
-  if [[ -n "$claimed" && -n "$head" ]]; then
-    local map=""
-    [[ "$isdocs" != true || ! -f "$dir/$DSM_MAP_FILE" ]] || map=$(< "$dir/$DSM_MAP_FILE")
-    evidence=$(git -C "$dir" log --no-merges "$head" --no-color -E -i --grep="^($(_rs_trailers))-Item:" \
-      --format='%x1e%h%x1f%ct%x1f%b%x1f' --name-only 2>/dev/null |
-      jq -Rs --arg claimed "$claimed" --arg map "$map" --arg tr "$(_rs_trailers)" "$_RS_JQ_EVIDENCE")
-  fi
-  jq -n --arg r "$label" --arg p "$dir" --arg b "$ref" --arg h "${head:0:12}" --argjson c "$commits" --argjson v "$versions" \
-    --argjson br "$branches" --argjson ev "$evidence" \
-    '{repo:$r, path:$p, branch:$b, status:"ok", head:(if $h == "" then null else $h end), commits:$c, versions:$v, branches:$br, evidence:$ev}'
+  jq -n --arg r "$label" --arg p "$dir" --arg b "$ref" --arg h "${head:0:12}" --argjson v "$versions" \
+    --argjson br "$branches" --argjson lo "$lo" --argjson hi "$hi" \
+    '{repo:$r, path:$p, branch:$b, status:"ok", head:(if $h == "" then null else $h end), versions:$v, branches:$br, lo:$lo, hi:$hi}' > "$out.json"
 }
 
-# Commits from git log's records (\x1e, fields \x1f), in [$s, $e), grouped by item or unit: its
-# Dsm-Item trailer (or an old store's, before dsm: dsm.sh's DSM_OLD_TOOL); else (inferred) an item's id in the message, an
-# old name of an item (aka: machines/09) or a unit/NN in the message, an item's file, a unit's
-# file, a unit's name before "decision", "plan" or "unit". trailer: the trailer's id, as written
+# Commits from git log's records (\x1e, fields \x1f), in [$s, $e), grouped by item or unit: the
+# items its trailers name ($named: {sha: [id]}, dsm commits' items); else (inferred) an item's id in
+# the message, an old name of an item (aka: machines/09) or a unit/NN in the message, an item's
+# file, a unit's file (dsm's paths: $units.items, $units.paths), a unit's name before "decision",
+# "plan" or "unit". trailer: the first item its trailers name
 # shellcheck disable=SC2016
-# The trailers' first words, an ERE alternation: dsm's, and the old store's (dsm.sh names it)
-_rs_trailers() {
-  local old="${DSM_OLD_TOOL:-}"
-  printf '%s' "${DSM_TRAILER%-Item}${old:+|${old^}}"
-}
-
 _RS_JQ_COMMITS='
 def clean: gsub("\r"; "") | split("\n") | map(select(test("^([A-Za-z]+-)+[A-Za-z]+: "; "i") | not)) | join("\n") | sub("^\\s+"; "") | sub("\\s+$"; "");
 ($units.names | sort_by(-length) | join("|")) as $alt |
 ($units.aka // {}) as $aka |
 (($units.items // []) | map({key:.id, value:true}) | from_entries) as $isid |
+(($units.items // []) | map({key:.path, value:.id}) | from_entries) as $itemof |
+(($units.units // []) | map({key:.path, value:.unit}) | from_entries) as $unitof |
+($named[0] // {}) as $N |
 def toid: if . == null then null else ($aka[.] // .) end;
 split("\u001e")[1:] | map(split("\u001f")) |
 map({repo:$repo, sha:.[0], short:.[1], time:(.[2]|tonumber), author:.[3], subject:.[4],
-     trailer:([(.[5] // "") | scan("(?mi)^(?:" + $tr + ")-Item: *([a-z][a-z0-9]*-[0-9a-z]+)")] | map(.[0]) | first),
+     trailer:(($N[.[0]] // []) | first),
      body:(.[5] | clean | .[0:1500]),
      files:((.[6] // "") | split("\n") | map(select(length > 0)) | .[0:40])}) |
 map(select(.time >= $s and .time < $e)) |
@@ -259,27 +252,12 @@ map(. as $c | ($c.subject + "\n" + $c.body) as $msg |
   ([$msg | scan("(?<![A-Za-z0-9_/.-])([a-z][a-z0-9]{0,11}-[0-9a-z]{4,8})(?![A-Za-z0-9_-])")] | map(.[0]) | map(select($isid[.])) | first) as $byid |
   ( if $alt == "" then null
     else ([$msg | scan("(?<![A-Za-z0-9_/.-])(" + $alt + ")/([0-9]{2}[a-z0-9]?)(?![0-9])")] | first | if . then "\(.[0])/\(.[1])" | toid else null end) end ) as $byref |
-  ( [$c.files[] | capture("^items/(?<i>[a-z][a-z0-9]*-[0-9a-z]+)[-.]") | .i | select($isid[.])] | first ) as $byitem |
-  ( [$c.files[] | capture("^units/(?<u>[^/.]+)\\.md$") | .u] | first ) as $byunit |
+  ( if $isdocs then [$c.files[] | $itemof[.] // empty] | first else null end ) as $byitem |
+  ( if $isdocs then [$c.files[] | $unitof[.] // empty] | first else null end ) as $byunit |
   ( if $alt == "" then null
     else ([$msg | scan("(?<![A-Za-z0-9_/.-])(" + $alt + ") (decision|plan|unit)s? ")] | first | if . then .[0] else null end) end ) as $byword |
   ($c.trailer // $byid // $byref // $byitem // $byunit // $byword) as $g |
   $c + {time:($c.time|strflocaltime("%Y-%m-%dT%H:%M")), group:$g, inferred:($c.trailer == null and $g != null)})
-'
-
-# The evidence for the claimed items, from git log's records of the commits with a trailer (and
-# the store's map: <sha> TAB <ref> a line): {<id>: [{sha, time, files}]}
-# shellcheck disable=SC2016
-_RS_JQ_EVIDENCE='
-($claimed | split(" ") | map(select(length > 0)) | map({key:., value:true}) | from_entries) as $want |
-($map | split("\n") | map(select(length > 0) | split("\t")) | map({key:.[0][0:7], value:.[1]}) | from_entries) as $m |
-[split("\u001e")[1:][] | split("\u001f") |
-  {sha:.[0], time:(.[1]|tonumber|strflocaltime("%Y-%m-%dT%H:%M")),
-   ids:([(.[2] // "") | scan("(?mi)^(?:" + $tr + ")-Item: *([a-z][a-z0-9]*-[0-9a-z]+)")] | map(.[0])),
-   files:((.[3] // "") | split("\n") | map(select(length > 0)) | .[0:40])} |
-  . as $c | ($c.ids + (if $m[$c.sha[0:7]] then [$m[$c.sha[0:7]]] else [] end)) | unique[] | select($want[.]) |
-  {id:., c:{sha:$c.sha, time:$c.time, files:$c.files}}] |
-group_by(.id) | map({key:.[0].id, value:map(.c)}) | from_entries
 '
 
 # git log -p -U0 of package.yml and stack.yml → sha TAB time TAB file TAB from TAB to, per bump
@@ -295,9 +273,8 @@ index($0, "\036") == 1 { split(substr($0, 2), a, "\037"); sha = a[1]; t = a[2]; 
 '
 
 # A git diff -U0 of the docs → records, tab-separated (tabs in text made spaces):
-#   F file status(A|M|D) · S file sign value (a front matter state: line) · E file sign text (an
-#   entry: a bullet, a numbered item or a heading, with the lines that go on under it in the same
-#   hunk, at most 600 characters)
+#   F file status(A|M|D) · E file sign text (an entry: a bullet, a numbered item or a heading, with
+#   the lines that go on under it in the same hunk, at most 600 characters)
 # shellcheck disable=SC2016
 _RS_AWK_DIFF='
 function flush() { if (etext != "") { gsub(/\t/, " ", etext); printf "E\t%s\t%s\t%s\n", file, esign, substr(etext, 1, 600) } etext = ""; esign = "" }
@@ -312,7 +289,6 @@ function indent(s) { match(s, /^[ \t]*/); return RLENGTH }
 /^[-+]/ {
   if (file == "") next
   sign = substr($0, 1, 1); line = substr($0, 2)
-  if (line ~ /^state:/ && !(file SUBSEP sign in seen)) { seen[file, sign] = 1; v = line; sub(/^state:[ \t]*/, "", v); gsub(/\t/, " ", v); printf "S\t%s\t%s\t%s\n", file, sign, v }
   if (line ~ /^[ \t]*([-*] |[0-9]+\. |#+ )/ && !(etext != "" && sign == esign && indent(line) > eind)) {
     flush(); etext = line; esign = sign; eind = indent(line); sub(/^[ \t]+/, "", etext); next
   }
@@ -323,56 +299,78 @@ function indent(s) { match(s, /^[ \t]*/); return RLENGTH }
 END { flush() }
 '
 
-# The store's claims as a JSON object on stdout: <dir> <start> <end> <units json>. The items and
-# units are <units json>'s (the store at the window's end); the window's changes come from the
-# diff of the store between its start and its end
+# Where dsm writes a report in the store in use, relative (its type's home: dsm new doc -n), once
+# a process each, into REPLY ("" when dsm says none)
+declare -gA RS_HOME=()
+_rs_report_home() {
+  local out
+  if [[ -z "${RS_HOME[$RS_DIR]+x}" ]]; then
+    RS_HOME[$RS_DIR]=""
+    if out=$(dsm new doc -n --json --type report --name rsm.md --replace --source "$RS_DIR" </dev/null 2>/dev/null); then
+      out=$(jq -r '.result.path // ""' <<< "$out")
+      out="${out%/*}"
+      [[ "$out" == "$RS_DIR"/* ]] && RS_HOME[$RS_DIR]="${out#"$RS_DIR"/}"
+    fi
+  fi
+  REPLY="${RS_HOME[$RS_DIR]}"
+}
+
+# The store's claims as a JSON object on stdout: <start> <end> <base> <head> (the store's commits at
+# the window's start and end, "" none) <units file> <units then file> (_rs_units' at head and
+# base). The items' changes are the two holdings' (dsm list --at); the documents and what was
+# written in them the diff of the store's Markdown between them (git's), the reports left out
 _rs_docs_facts() {
-  local dir="$1" start="$2" end="$3" units="$4" ref base head tmp
-  if ! _locate "$dir"; then
+  local start="$1" end="$2" base="$3" head="$4" units="$5" was="$6" dir="$RS_DIR" tmp from home
+  if ! git -C "$dir" rev-parse --git-dir >/dev/null 2>&1; then
     jq -n --arg p "$dir" '{path:$p, status:"not a git repository"}'
     return 0
   fi
-  ref="$L_DEFAULT"
-  git -C "$dir" show-ref -q --verify "refs/heads/$ref" 2>/dev/null || ref=HEAD
-  base=$(git -C "$dir" rev-list -1 --before="@$(( start - 1 ))" "$ref" 2>/dev/null) || base=""
-  head=$(git -C "$dir" rev-list -1 --before="@$(( end - 1 ))" "$ref" 2>/dev/null) || head=""
-  [[ -n "$base" ]] || base=$(git -C "$dir" hash-object -t tree /dev/null)
-  tmp=$(mktemp "${TMPDIR:-/tmp}/rsm-docs.XXXXXX")
-  if [[ -n "$head" && "$base" != "$head" ]]; then
-    git -C "$dir" diff -U0 --no-color --no-ext-diff --no-renames "$base" "$head" -- \
-      '*.md' ':(exclude)reports/' 2>/dev/null | awk "$_RS_AWK_DIFF" > "$tmp" || true
+  from="$base"
+  [[ -n "$from" ]] || from=$(git -C "$dir" hash-object -t tree /dev/null)
+  _rs_report_home; home="$REPLY"
+  local -a ex=()
+  [[ -z "$home" ]] || ex=(":(exclude)$home/")
+  tmp=$(mktemp -d "${TMPDIR:-/tmp}/rsm-docs.XXXXXX")
+  : > "$tmp/diff"
+  if [[ -n "$head" && "$from" != "$head" ]]; then
+    git -C "$dir" diff -U0 --no-color --no-ext-diff --no-renames "$from" "$head" -- \
+      '*.md' ${ex[@]+"${ex[@]}"} 2>/dev/null | awk "$_RS_AWK_DIFF" > "$tmp/diff" || true
   fi
   local uncommitted=0
   _rs_now
   if (( end >= REPLY - 60 )); then
-    uncommitted=$(git -C "$dir" status --porcelain 2>/dev/null | grep -vc ' reports/' || true)
+    uncommitted=$(git -C "$dir" status --porcelain 2>/dev/null | { if [[ -n "$home" ]]; then grep -vcF " $home/"; else grep -c .; fi; } || true)
   fi
-  jq -n --arg p "$dir" --arg base "${base:0:7}" --arg head "${head:0:7}" --argjson unc "${uncommitted:-0}" \
-    --argjson units "$units" --rawfile diff "$tmp" "$_RS_JQ_DOCS"
-  rm -f -- "$tmp"
+  _rs_docs "$dir" > "$tmp/docs.json"
+  jq -n --arg p "$dir" --arg base "${from:0:7}" --arg head "${head:0:7}" --argjson unc "${uncommitted:-0}" \
+    --slurpfile units "$units" --slurpfile was "$was" --slurpfile docs "$tmp/docs.json" --rawfile diff "$tmp/diff" "$_RS_JQ_DOCS"
+  rm -rf -- "$tmp"
 }
 
 # shellcheck disable=SC2016
 _RS_JQ_DOCS='
 def rows($s): $s | split("\n") | map(select(length > 0) | split("\t"));
 def norm: gsub("\\s+"; " ") | sub("^ "; "") | sub(" $"; "");
-def kindof: if test("^notes/") then "note" elif test("^reviews/") or test("review[^/]*\\.md$") then "review"
-  elif test("^adr/") then "adr" elif test("^items/[^/]+\\.log\\.md$") then "log" elif test("^items/[^/.]+\\.md$") then "item"
-  elif test("^items/") then "attachment" elif test("^units/[^/.]+\\.md$") then "unit" else "doc" end;
-def itemid: capture("^items/(?<i>[a-z][a-z0-9]*-[0-9a-z]+)") | .i;
+($units[0].items // []) as $now |
+($was[0].items // []) as $then |
+($now | map({key:.id, value:.}) | from_entries) as $I |
+($then | map({key:.id, value:.state}) | from_entries) as $W |
+# a path is an item, a unit (dsm list, unit list: then or now), else the document dsm says it is
+((($now + $then) | map({key:.path, value:"item"})) + ((($units[0].units // []) + ($was[0].units // [])) | map({key:.path, value:"unit"})) |
+  from_entries) as $rec |
+(($docs[0] // []) | map({key:.path, value:(if (.type | IN("note", "review", "adr", "log")) then .type
+   elif .attached_to != null then "attachment" else "doc" end)}) | from_entries) as $D |
+def kindof: $rec[.] // $D[.] // "doc";
 rows($diff) as $R |
-(($units.items // []) | map({key:.id, value:.}) | from_entries) as $I |
 ($R | map(select(.[0] == "E") | {file:.[1], sign:.[2], text:.[3]})) as $E |
 ($E | map(select(.sign == "-") | .text | norm)) as $minus |
 ($E | map(select(.sign == "+" and ((.text | norm) as $t | $minus | index([$t]) | not)))) as $plus |
-($R | map(select(.[0] == "S" and (.[1] | test("^items/[^/.]+\\.md$")))) | group_by(.[1]) |
-   map({path:.[0][1], from:(map(select(.[2] == "-"))[0][3] // null), to:(map(select(.[2] == "+"))[0][3] // null)}) |
-   map(select(.from != .to and .to != null)) | map(. + {id:(.path | itemid)} | . + {title:($I[.id].title // null), kind:($I[.id].kind // null), unit:($I[.id].unit // null), aka:($I[.id].aka // [])})) as $changed |
+($now | map(select(.state != null and ($W[.id] // null) != .state)) |
+   map({path, from:($W[.id] // null), to:.state, id, title, kind, unit, aka})) as $changed |
 {
   path: $p, status: "ok", base: $base, head: $head, uncommitted_files: $unc,
   items_changed: ($changed | map(select(.from != null))),
-  items_added: ($R | map(select(.[0] == "F" and .[2] == "A" and (.[1] | test("^items/[^/.]+\\.md$")))) | map(.[1] | itemid) |
-                map({id:., title:($I[.].title // null), kind:($I[.].kind // null), state:($I[.].state // null), unit:($I[.].unit // null)})),
+  items_added: ($now | map(select(.id as $id | $W | has($id) | not)) | map({id, title, kind, state, unit})),
   items_closed: ($changed | map(select(.to == "done" or .to == "dropped")) | map({id, title, kind, unit, aka, state:.to})),
   roadmap_ticked: ($plus | map(select((.file | test("^ROADMAP")) and (.text | test("\\[x\\]|~~")))) | map({file, text})),
   decisions: ($plus | map(select(
@@ -380,58 +378,81 @@ rows($diff) as $R |
               or (.text[0:160] | test("(Decided|Decision [0-9]+|Agreed)[^.]{0,40}\\(the person"))
               or ((.text | test("^#+ .*(Decided|Decision|Agreed)")) and (.text | test("^#+ Decisions?$") | not)))) | map({file, text})),
   documents: ($R | map(select(.[0] == "F")) | map({path:.[1], change:({"A":"added","M":"changed","D":"deleted"}[.[2]]), kind:(.[1] | kindof)})),
-  open_items: (($units.items // []) | map(select(.kind == "plan" and (.state == "draft" or .state == "ready"))) |
+  open_items: ($now | map(select(.kind == "plan" and (.state == "draft" or .state == "ready"))) |
                map({id, title, unit, state})),
-  open_counts: (($units.items // []) | map(select(.state == "draft" or .state == "ready")) | group_by(.kind) | map({key:.[0].kind, value:length}) | from_entries),
-  waits: (($units.items // []) | map(select(.wait != null)) | map({file:.path, line:.wait.line, entry:.title, text:.wait.text, id}))
+  open_counts: ($now | map(select(.state == "draft" or .state == "ready")) | group_by(.kind) | map({key:.[0].kind, value:length}) | from_entries),
+  waits: ($now | map(select(.wait != null)) | map({file:.path, line:.wait.line, entry:.title, text:.wait.text, id}))
 }
 '
 
-# The units and items the store holds at <commit> (FORMAT.md), as {names, items: [{id, path,
-# kind, state, unit, title, aka, wait}], aka: {old name: id}}
+# The units and items the store in use held at <commit> ("": none), as dsm reads them (dsm list
+# --at, unit list --at), on stdout: {names, units: [{unit, path}], items: [{id, path, kind, state,
+# unit, title, aka, wait}], aka: {old name: id}}, each path the store's (relative). wait: an open
+# item that needs the person, its Needs the person line ({line, text}: needs_at, needs_line)
 _rs_units() {
-  local dir="$1" at="$2" tmp f base
-  local -a files=()
+  local at="$1" tmp
   tmp=$(mktemp -d "${TMPDIR:-/tmp}/rsm-units.XXXXXX")
-  local -a paths=()
+  echo '[]' > "$tmp/items"; echo '[]' > "$tmp/units"
   if [[ -n "$at" ]]; then
-    # only the ones there: git archive refuses a path the commit does not have
-    while IFS= read -r f; do paths+=("$f"); done < <(git -C "$dir" ls-tree --name-only "$at" -- units items 2>/dev/null)
-    [[ ${#paths[@]} -eq 0 ]] || git -C "$dir" archive "$at" -- "${paths[@]}" 2>/dev/null | tar -x -C "$tmp" 2>/dev/null || true
+    # the two reads at once (dsm's own processes; neither writes)
+    { dsm list --at "$at" --json "$RS_DIR" </dev/null 2>/dev/null > "$tmp/items.n" && [[ -s "$tmp/items.n" ]] && mv -- "$tmp/items.n" "$tmp/items"; } &
+    local p=$!
+    { dsm unit list --at "$at" --json "$RS_DIR" </dev/null 2>/dev/null > "$tmp/units.n" && [[ -s "$tmp/units.n" ]] && mv -- "$tmp/units.n" "$tmp/units"; } || true
+    wait "$p" || true
   fi
-  shopt -s nullglob
-  for f in "$tmp"/units/*.md "$tmp"/items/*.md; do
-    base="${f##*/}"; base="${base%.md}"
-    [[ "$base" != *.* ]] && files+=("$f")
-  done
-  shopt -u nullglob
-  : > "$tmp/fm"; : > "$tmp/extra"
-  if [[ ${#files[@]} -gt 0 ]]; then
-    _frontmatter "${files[@]}" > "$tmp/fm"
-    for f in "${files[@]}"; do
-      [[ "$f" == "$tmp/items/"* ]] || continue
-      local rel="${f#"$tmp"/}" wait=""
-      wait=$(grep -n -m1 'Needs the person:' "$f" 2>/dev/null || true)
-      printf '%s\t%s\n' "$rel" "${wait//$'\t'/ }" >> "$tmp/extra"
-    done
-  fi
-  jq -Rn --arg root "$tmp/" --rawfile extra "$tmp/extra" '
-    def rows($s): $s | split("\n") | map(select(length > 0) | split("\t"));
-    (rows($extra) | map({key:.[0], value:(if (.[1] // "") == "" then null else
-       (.[1] | capture("^(?<l>[0-9]+):(?<t>.*)$") | {line:(.l | tonumber), text:(.t | sub("^[ \t]*([-*] )?"; "") | .[0:300])}) end)}) | from_entries) as $X |
-    [inputs | split("\u001f") | select(.[1] != "") | {file:(.[0] | ltrimstr($root)), key:.[1], kind:.[2], val:(.[3] // "")}] |
-    group_by(.file) | map({file:.[0].file, f:(map({key, value:(if .kind == "l" then (.val | split("\u001e")) elif .kind == "n" then null else .val end)}) | from_entries)}) as $docs |
-    ($docs | map(select(.file | startswith("units/")))) as $U |
-    ($docs | map(select(.file | startswith("items/"))) | map(.file as $path | .f as $f |
-       {id:($f.id // ($path | capture("^items/(?<i>[a-z][a-z0-9]*-[0-9a-z]+)") | .i)), path:$path, kind:($f.kind // null), state:($f.state // null),
-        unit:($f.unit // null), title:($f.title // null), aka:($f.aka // [] | if type == "array" then . else [.] end),
-        needs:($f.needs // null)} as $i |
-       $i + {wait:(if (($i.needs // "") | tostring | test("person")) and ($i.state != "done" and $i.state != "dropped")
-                   then ($X[$path] // {line:1, text:""}) else null end)})) as $items |
-    {names:($U | map(.file | ltrimstr("units/") | rtrimstr(".md"))),
-     items:$items,
-     aka:($items | map(.id as $id | .aka[] | {key:., value:$id}) | from_entries)}' < "$tmp/fm"
+  jq -cn --slurpfile i "$tmp/items" --slurpfile u "$tmp/units" --arg root "$RS_DIR/" '
+    ($u[0] | map({unit, path:(.path | ltrimstr($root))})) as $U |
+    ($i[0] | map({id, path:(.path | ltrimstr($root)), kind, state, unit, title, aka:(.aka // []), needs} as $x |
+       $x + {wait:(if (($x.needs // "") | tostring | test("person")) and ($x.state != "done" and $x.state != "dropped")
+                   then {line:(.needs_at // 1), text:((.needs_line // "") | sub("^[ \t]*([-*] )?"; "") | .[0:300])} else null end)})) as $items |
+    {names:($U | map(.unit)), units:$U, items:$items,
+     aka:($items | map(.id as $id | .aka[] | {key:., value:$id}) | from_entries)}'
   rm -rf -- "$tmp"
+}
+
+# Which items each commit of the store's repos names (dsm commits: its trailers as dsm reads them),
+# for the commits git logged in <dir>/repo-*.log, into <dir>/named.json ({sha: [id]}); and every
+# commit to <end> naming one of <claimed> (comma-separated), whenever it was made, into
+# <dir>/evidence.json ({<dsm's repository label>: {id: [{sha, time, files}]}}, the store's under
+# "/store", which no directory's name is)
+_rs_named() {
+  local dir="$1" end="$2" claimed="$3" lo="" hi="" t f
+  # the times of the commits each repo keeps (its own window: <out>.json's lo and hi)
+  while IFS= read -r t; do
+    [[ "$t" =~ ^[0-9]+$ ]] || continue
+    [[ -n "$lo" ]] && (( t >= lo )) || lo="$t"
+    [[ -n "$hi" ]] && (( t <= hi )) || hi="$t"
+  done < <(for f in "$dir"/repo-*.json; do
+             [[ -s "${f%.json}.log" ]] || continue
+             awk -v RS='\036' -F'\037' -v lo="$(jq .lo "$f")" -v hi="$(jq .hi "$f")" 'NF > 2 && $3 >= lo && $3 < hi { print $3 }' "${f%.json}.log"
+           done)
+  echo '{}' > "$dir/named.json"
+  local p=""
+  if [[ -n "$lo" ]]; then
+    # at once with the evidence's read below
+    { dsm commits --since "@$lo" --until "@$(( hi + 1 ))" --json "$RS_DIR" </dev/null 2>/dev/null |
+        jq -c 'map({key:.sha, value:.items}) | from_entries' > "$dir/named.json.n" 2>/dev/null &&
+        [[ -s "$dir/named.json.n" ]] && mv -- "$dir/named.json.n" "$dir/named.json"; } &
+    p=$!
+  fi
+  echo '{}' > "$dir/evidence.json"
+  if [[ -z "$claimed" ]]; then [[ -z "$p" ]] || wait "$p" || true; return 0; fi
+  local out
+  out=$(dsm commits --until "@$end" --item "$claimed" --json "$RS_DIR" </dev/null 2>/dev/null) || {
+    # one no longer there fails the call: each alone, the others kept
+    local id
+    out="[]"
+    for id in ${claimed//,/ }; do
+      out=$(jq -c --argjson a "$out" '$a + .' <(dsm commits --until "@$end" --item "$id" --json "$RS_DIR" </dev/null 2>/dev/null || echo '[]') 2>/dev/null) || true
+    done
+  }
+  jq -c --arg claimed "$claimed" '
+    ($claimed | split(",") | map({key:., value:true}) | from_entries) as $want |
+    map(. as $c | (if .store then "/store" else .repository end) as $k | .items[] | select($want[.]) |
+      {k:$k, id:., c:{sha:$c.short, time:($c.time | strflocaltime("%Y-%m-%dT%H:%M")), files:($c.files // [] | .[0:40])}}) |
+    group_by(.k) | map({key:.[0].k, value:(group_by(.id) | map({key:.[0].id, value:map(.c)}) | from_entries)}) | from_entries' \
+    <<< "${out:-[]}" > "$dir/evidence.json" 2>/dev/null || echo '{}' > "$dir/evidence.json"
+  [[ -z "$p" ]] || wait "$p" || true
 }
 
 # Events in the window from the event log (anfs event ls), as a JSON object
@@ -452,36 +473,70 @@ _rs_events() {
     jq -n '{status:"anfs event ls failed", counts:{}, items:[]}'
 }
 
-# Every fact of a space's window, as one JSON object on stdout: <store index> <start> <end>
-# <from commits json: {label: sha}> (RS_REPOS set by _rs_repos)
+# Every fact of a space's window, as one JSON object on stdout: <start> <end> <from commits json:
+# {label: sha}> (the store in use; RS_REPOS set by _rs_repos)
 _rs_space_facts() {
-  local i="$1" start="$2" end="$3" from="${4:-"{}"}" units tmp n=0 r label dir host head claimed sha
-  _rs_head_at "${P_SCANON[$i]}" "$end" || REPLY=""
-  head="$REPLY"
-  units=$(_rs_units "${P_SCANON[$i]}" "$head")
-  [[ -n "$units" ]] || units='{"names":[],"items":[],"aka":{}}'
-  tmp=$(mktemp -d "${TMPDIR:-/tmp}/rsm-facts.XXXXXX")
-  _rs_docs_facts "${P_SCANON[$i]}" "$start" "$end" "$units" > "$tmp/docs.json"
-  claimed=$(jq -r '[.items_closed[]? | select(.state == "done") | .id] | join(" ")' "$tmp/docs.json")
+  local start="$1" end="$2" from="${3:-"{}"}" tmp n=0 r label dir host head base claimed sha c f key
   local seen=" "
+  tmp=$(mktemp -d "${TMPDIR:-/tmp}/rsm-facts.XXXXXX")
+  _rs_head_at "$RS_DIR" "$end" || REPLY=""
+  head="$REPLY"
+  _rs_head_at "$RS_DIR" "$start" || REPLY=""
+  base="$REPLY"
+  # dsm's reads at once, each its own process, none writing: the holdings at the window's end and
+  # start, the documents (once a process), the questions, where reports go
+  local -a pids=()
+  _rs_units "$head" > "$tmp/units.json" & pids+=($!)
+  if [[ "$base" != "$head" ]]; then _rs_units "$base" > "$tmp/was.json" & pids+=($!); fi
+  if [[ -z "${RS_DOCS[$RS_DIR]:-}" ]]; then
+    { dsm doc --all --front-matter --json "$RS_DIR" </dev/null 2>/dev/null > "$tmp/docs-all.json" || echo '[]' > "$tmp/docs-all.json"; } & pids+=($!)
+  fi
+  { (cd "$RS_DIR" && dsm question --json </dev/null 2>/dev/null) > "$tmp/questions.json" || echo '[]' > "$tmp/questions.json"; } & pids+=($!)
+  _rs_report_home
+  wait "${pids[@]}" || true
+  [[ "$base" != "$head" ]] || cp -- "$tmp/units.json" "$tmp/was.json"
+  if [[ -z "${RS_DOCS[$RS_DIR]:-}" ]]; then RS_DOCS[$RS_DIR]=$(< "$tmp/docs-all.json"); [[ -n "${RS_DOCS[$RS_DIR]}" ]] || RS_DOCS[$RS_DIR]='[]'; fi
+  _rs_docs_facts "$start" "$end" "$base" "$head" "$tmp/units.json" "$tmp/was.json" > "$tmp/docs.json"
+  claimed=$(jq -r '[.items_closed[]? | select(.state == "done") | .id] | join(",")' "$tmp/docs.json")
+  # the store's records: its items' and units' files (then and now) and their questions, whose
+  # commits are no item's evidence
+  { jq -r '(.items + .units)[] | .path' "$tmp/units.json" "$tmp/was.json"
+    jq -r '.[]? | .file // empty' "$tmp/questions.json" 2>/dev/null || true
+  } | jq -Rsc 'split("\n") | map(select(length > 0)) | unique' > "$tmp/records.json"
   for r in "${RS_REPOS[@]}"; do
     label="${r%%$'\t'*}" dir="${r#*$'\t'}"
-    if [[ -n "$dir" ]] && _common_of "$dir"; then [[ "$seen" != *" $REPLY "* ]] || continue; seen+="$REPLY "; fi
+    if [[ -n "$dir" ]] && c=$(_rs_common "$dir"); then [[ "$seen" != *" $c "* ]] || continue; seen+="$c "; fi
     n=$(( n + 1 ))
     sha=$(jq -r --arg l "$label" '.[$l] // ""' <<< "$from")
-    _rs_repo_facts "$label" "$dir" "$start" "$end" "$units" "$sha" "$claimed" \
-      "$([[ "$dir" == "${P_SCANON[$i]}" ]] && echo true || echo false)" > "$tmp/repo-$(printf %03d "$n").json"
+    _rs_repo_facts "$label" "$dir" "$start" "$end" "$sha" "$tmp/repo-$(printf %03d "$n")"
+  done
+  _rs_named "$tmp" "$end" "$claimed"
+  # each repo's commits, grouped; its evidence, under dsm's label of it (the store: its own)
+  for f in "$tmp"/repo-*.json; do
+    [[ -e "$f" ]] || continue
+    label=$(jq -r .repo "$f") dir=$(jq -r .path "$f")
+    if [[ "$dir" == "$RS_DIR" ]]; then key=/store; else key="${dir##*/}"; fi
+    jq -Rs --arg repo "$label" --argjson s "$(jq .lo "$f")" --argjson e "$(jq .hi "$f")" --slurpfile units "$tmp/units.json" \
+      --slurpfile named "$tmp/named.json" --argjson isdocs "$([[ "$dir" == "$RS_DIR" ]] && echo true || echo false)" \
+      '($units[0]) as $units | '"$_RS_JQ_COMMITS" "${f%.json}.log" > "$f.commits" || echo '[]' > "$f.commits"
+    # a commit of the store that changes only its records is marked (record: no item's evidence)
+    jq -c --slurpfile c "$f.commits" --slurpfile ev "$tmp/evidence.json" --slurpfile rec "$tmp/records.json" --arg k "$key" '
+      ($rec[0] | map({key:., value:true}) | from_entries) as $R |
+      . + {commits:$c[0], evidence:(if .status == "ok" and .head != null then ($ev[0][$k] // {}) else {} end |
+             map_values(map(. + {record:($k == "/store" and ((.files | length) == 0 or (.files | all($R[.] // false))))})))} |
+      del(.lo, .hi)' "$f" > "$f.full"
   done
   _rs_events "$start" "$end" > "$tmp/events.json"
   host="${RSM_HOST:-$(hostname -s 2>/dev/null || hostname 2>/dev/null || echo "")}"
   _rs_iso "$start"; local s_iso="$REPLY"
   _rs_iso "$end"; local e_iso="$REPLY"
   _rs_tz "$end"; local tz="$REPLY"
-  jq -n --arg space "${P_SPACE[$i]}" --arg store "${P_SID[$i]}" --arg prefix "${P_PREFIX[$i]}" --arg docsrepo "$RS_DOCS_LABEL" \
+  jq -n --arg space "$RS_SPACE" --arg store "$RS_SID" --arg prefix "$RS_PREFIX" --arg docsrepo "$RS_DOCS_LABEL" \
     --arg s "$s_iso" --arg e "$e_iso" --arg tz "$tz" \
-    --argjson se "$start" --argjson ee "$end" --arg host "$host" --argjson units "$units" \
-    --slurpfile repos <(cat "$tmp"/repo-*.json) --slurpfile docs "$tmp/docs.json" \
+    --argjson se "$start" --argjson ee "$end" --arg host "$host" --slurpfile units "$tmp/units.json" \
+    --slurpfile repos <(cat "$tmp"/repo-*.json.full) --slurpfile docs "$tmp/docs.json" \
     --slurpfile events "$tmp/events.json" '
+    ($units[0]) as $units |
     ($repos | map(.commits[]) | sort_by(.time)) as $commits |
     (($units.items // []) | map({key:.id, value:{id, path, title, kind, state, unit, aka}}) | from_entries) as $items |
     {
