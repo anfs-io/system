@@ -9,7 +9,7 @@ load not  # not <command>: core/tests/not.bash
 
 bats_require_minimum_version 1.5.0
 unset ANFS_WORK ANFS_WORK_SAID
-unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL "${!ANFS_NOTIFY@}" ANFS_SECRETS_CMD AI_AGENT $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # every run is env -i besides
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL "${!ANFS_NOTIFY@}" ANFS_SECRETS_CMD AI_AGENT $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # every run is env -i besides
 
 # RFC 8291 section 5 and appendix A
 RFC_UA_PUBLIC=BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4

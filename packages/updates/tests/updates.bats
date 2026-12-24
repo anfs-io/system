@@ -7,7 +7,7 @@
 #   bats packages/updates/tests/updates.bats </dev/null
 
 unset ANFS_WORK ANFS_WORK_SAID
-unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
 
 load ../../core/tests/not
 

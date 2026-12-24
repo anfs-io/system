@@ -7,7 +7,7 @@
 #   bats packages/agm/tests/hooks.bats </dev/null
 
 unset ANFS_WORK ANFS_WORK_SAID
-unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL AGM_AGENT_DIR DSM_AGENT
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL AGM_AGENT_DIR DSM_AGENT
 
 bats_require_minimum_version 1.5.0
 

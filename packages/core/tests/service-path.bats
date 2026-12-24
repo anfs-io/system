@@ -9,7 +9,7 @@
 load not
 
 unset ANFS_WORK ANFS_WORK_SAID ANFS_SERVICE_PATH ANFS_SERVICE_PATH_DECLARED ANFS_PACKAGE_ROOT HOMEBREW_PREFIX
-unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
 
 setup() {
   REPO="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
