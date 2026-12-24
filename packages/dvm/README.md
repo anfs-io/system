@@ -11,7 +11,7 @@ anfs device approve third                                 # on the hub: active; 
 anfs device revoke third                                  # on the hub: revoked; the key leaves the bus
 anfs device list                                          # DEVICE STATUS OWNER OS JOINS
 anfs device show third                                    # the record, identities, joins, posture
-dvm lint                                                  # the records checked
+dvm validate                                              # the records against their rules
 ```
 
 Every list and show takes `--json`; another tool reads dvm's lists that way, never the files.
@@ -101,12 +101,17 @@ tailnet` is the contract: `facts` (this host's node as JSON), `approve <node>`, 
 <node>`; 69 when it cannot reach the tailnet (dvm warns and goes on; the record is written).
 `DVM_TAILNET` overrides it; `off` takes none.
 
-## Lint
+## Validate
 
-`dvm lint`: an owner hrm does not know, a bus key that is not a user nkey, one key claimed by two
-hosts, a field or identity that names a secret, a join's space in another source, an unknown
-state, a hub that is not a host's name, an active join with no key (errors, exit 1); a space with
-no id here, an invite left on a join past invited, a key dvm does not read (warnings).
+`dvm validate device [device...]` (the default: `dvm validate`): the validate group's rows,
+`THING RULE STATUS DETAIL` (`--json` adds `file`, `field`, `fix`), exit 1 on a fail (`--strict`:
+a warn too). A device is a name, `<source>/<name>` or a record's directory (a path); `--staged`
+and `--at <rev>` validate the records as git's index or a commit holds them (`dvm git check
+pre-commit` runs `--staged`). Fails: an owner hrm does not know (asked through `hrm show`, never
+its records), a bus key that is not a user nkey, one key claimed by two hosts, a field or
+identity that names a secret, a join's space in another source, an unknown state, a hub that is
+not a host's name, an active join with no key. Warns: a space with no id here, an invite left on
+a join past invited, a key dvm does not read. An ok row for each record with nothing wrong.
 
 ## Settings
 

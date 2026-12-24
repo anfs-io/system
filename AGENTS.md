@@ -1515,6 +1515,8 @@ revoke. The plan is anfs/docs anfs-u8krt.
 - **The bus is anfs/nats's**: it renders from `dvm __bus` (plumbing: this host's key and seed
   path, the leaves of its active joins, the hubs it joined), each leaf its own NATS account
   on the hub; "The bus", below.
+- **Validate**: `dvm validate device` (the kind's, `--staged` at pre-commit), the validate group's
+  rows; an owner is asked of hrm through `hrm show`.
 - Tests: `packages/dvm/tests/{dvm,bus}.bats` on made-up organisations (`tests/fixtures`): the
   flow between temp-HOME hosts, and on real nats-server processes on loopback (two hubs, a space
   not shared does not pass).

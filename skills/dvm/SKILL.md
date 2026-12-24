@@ -1,6 +1,6 @@
 ---
 name: dvm
-description: How to join a host to a hub as a leaf with dvm (anfs device) - invite on the hub, join on the leaf, approve and revoke on the hub - and read a host's record (devices/<name>/device.yml in an organisation's source - owner, os, public identities, joins with their spaces and state, posture facts; never a secret). Use when asked to add a machine or laptop to an organisation, share spaces with a host over the bus, approve or revoke a leaf's join, find which hosts reach a space, or fix what `dvm lint` reports; not for people (hrm) or for running the tailnet's own commands.
+description: How to join a host to a hub as a leaf with dvm (anfs device) - invite on the hub, join on the leaf, approve and revoke on the hub - and read a host's record (devices/<name>/device.yml in an organisation's source - owner, os, public identities, joins with their spaces and state, posture facts; never a secret). Use when asked to add a machine or laptop to an organisation, share spaces with a host over the bus, approve or revoke a leaf's join, find which hosts reach a space, or fix what `dvm validate` reports; not for people (hrm) or for running the tailnet's own commands.
 ---
 
 # dvm: hosts and their joins
@@ -23,7 +23,7 @@ the other host pulls. `dvm --help` and `dvm <command> --help` have every option.
 ```bash
 anfs device list            # DEVICE STATUS OWNER OS JOINS (--json: identities, path)
 anfs device show third      # the record, its identities, joins and posture
-dvm lint                    # what is wrong with the records; exit 1 on an error
+dvm validate                # what is wrong with the records; exit 1 on a fail
 ```
 
 ## Joining a host to a hub
@@ -71,7 +71,7 @@ another host is applied there when that host pulls and runs `anfs bus reload nat
 
 - **Never a secret in a record**: no private key, password or token. The bus key's private half
   stays on the host (`~/.local/state/dvm/bus.nk`, 0600): never read, print or copy it. `dvm
-  lint` refuses a field named like a secret.
+  validate` fails a field named like a secret.
 - **Never edit `state:` by hand** to grant access: use approve and revoke, which commit, apply
   the bus and log the events.
 - **Never run the tailnet's own up, set or serve** for a join: the tailnet adapter (`dvm help

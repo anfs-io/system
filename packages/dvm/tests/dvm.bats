@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # dvm's records and the join's flow (anfs-u8krt): invite on the hub, join on the device, approve
 # and revoke on the hub, each a commit to the organisation's source that the other host pulls;
-# the bus's view (dvm __bus) anfs/nats renders from; lint. Two hosts on the made-up acme
+# the bus's view (dvm __bus) anfs/nats renders from; validate. Two hosts on the made-up acme
 # (fixtures/), a stub nats CLI for the keys, stub tailnet and bus commands that log.
 #   timeout 600 bats packages/dvm/tests/dvm.bats </dev/null
 
@@ -221,25 +221,60 @@ invite_and_join() {
   [ "$(jq_ '.joins[0].state')" = revoked ]
 }
 
-@test "show and list --json; lint finds what is wrong" {
+@test "show and list --json; validate finds what is wrong, in the validate group's rows" {
   invite_and_join
   run dvm show third --json
   [ "$status" -eq 0 ]
   [ "$(jq_ '.device')" = acme/third ]
   [ "$(jq_ '.owner')" = jdoe ]
   [ "$(jq_ '.joins[0].hub + " " + .joins[0].state + " " + .joins[0].spaces')" = "mini joined acme/ops" ]
-  run dvm lint
-  [ "$status" -eq 0 ]; [ -z "$output" ]
+  run dvm validate --json
+  [ "$status" -eq 0 ]
+  [ "$(jq_ '[.[] | .thing + " " + .rule + " " + .status] | join(",")')" = "acme/third record ok" ]
   d="$HOME/srcs/acme/devices"
   mkdir -p "$d/bad"
   printf 'owner: nobody\nos: macos\nidentities: {bus: nope, token: x}\njoins:\n  - {hub: mini, spaces: [globex/lab], state: sideways}\n' > "$d/bad/device.yml"
-  run dvm lint
+  run dvm validate device --json
   [ "$status" -eq 1 ]
+  [ "$(jq_ '[.[] | select(.thing == "acme/bad") | .status + ":" + .rule] | sort | unique | join(",")')" = "fail:bus,fail:join,fail:owner,fail:secret,warn:space" ]
+  [ "$(jq_ '[.[] | select(.thing == "acme/bad" and .rule == "owner")][0].fix')" = "hrm list" ]
+  [ "$(jq_ '[.[] | select(.thing == "acme/bad" and .rule == "secret")][0].field')" = token ]
   [[ "$output" == *"no hrm handle"* ]]
   [[ "$output" == *"not a user nkey"* ]]
   [[ "$output" == *"'token' names a secret"* ]]
   [[ "$output" == *"is not acme's"* ]]
   [[ "$output" == *"state 'sideways'"* ]]
+  [[ "$output" != *'"x"'* ]]
+  # one named: its rows alone; a path, the record there; a name no source has, a fail row
+  run dvm validate device third --json
+  [ "$status" -eq 0 ]
+  [ "$(jq_ '[.[] | .thing] | unique | join(",")')" = acme/third ]
+  run dvm validate device "$d/bad" --json
+  [ "$status" -eq 1 ]
+  [ "$(jq_ '[.[] | .thing] | unique | join(",")')" = acme/bad ]
+  run dvm validate device nowhere --json
+  [ "$status" -eq 1 ]
+  [ "$(jq_ '.[0].thing + " " + .[0].rule + " " + .[0].status')" = "nowhere record fail" ]
+  run dvm lint
+  [ "$status" -eq 64 ]
+}
+
+@test "validate --staged: the records as git's index holds them (the pre-commit hook's)" {
+  invite_and_join
+  local src="$HOME/srcs/acme"
+  git -C "$src" rev-parse --git-dir >/dev/null
+  printf 'owner: nobody\nos: macos\n' > "$src/devices/third/device.yml"
+  git -C "$src" add devices/third/device.yml
+  git -C "$src" show HEAD:devices/third/device.yml > "$src/devices/third/device.yml"
+  cd "$src"
+  run dvm validate --json
+  [ "$status" -eq 0 ]
+  run dvm validate --staged --json
+  [ "$status" -eq 1 ]
+  [ "$(jq_ '[.[] | select(.status != "ok") | .thing + " " + .rule] | join(",")')" = "acme/third owner" ]
+  run dvm git check pre-commit
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"acme/third"*"owner"*"fail"* ]]
 }
 
 @test "anfs device is dvm" {

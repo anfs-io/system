@@ -19,7 +19,7 @@
 #
 # Built on core's libraries (core's AGENTS.md: "Resources: the standard", "The Command Line",
 # "Lists and --json", "Detail views and --json", "Records", "Events"); the dvm skill says how
-# agents write records. Exit codes: 0 done; 1 not found, refused or a lint error; 64 usage; 69
+# agents write records. Exit codes: 0 done; 1 not found, refused or a validate fail; 64 usage; 69
 # unavailable (no nats CLI for the key); 73 the record or the join exists; 75 another dvm run.
 set -euo pipefail
 # lib/anfs: ANFS_LIB when set, else the installed anfs's: <prefix>/lib/anfs beside the anfs on PATH,
@@ -57,7 +57,7 @@ anfs_res_type devices device.yml dvm device
 
 CLI_TOOL=dvm
 CLI_DESCRIPTION="the hosts that join hubs: a host's record, and its joins to the hubs it shares spaces through"
-CLI_COMMON="list show invite join approve revoke lint"
+CLI_COMMON="list show invite join approve revoke validate"
 
 # A device's name: a host's name on the bus (its JetStream domain, events.sh's anfs_event_host)
 DVM_NAME_RE='^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'
@@ -65,7 +65,7 @@ DVM_NAME_RE='^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'
 DVM_BUS_RE='^U[A-Z2-7]{55}$'
 # A join's states, in order
 DVM_STATES="invited joined active revoked"
-# The keys a record has (lint warns of others) and the identity kinds
+# The keys a record has (validate warns of others) and the identity kinds
 DVM_KEYS="owner os identities joins posture"
 DVM_KINDS="tailscale ssh bus"
 # A key that names a secret: a record never holds one
@@ -133,16 +133,20 @@ whose hub is another host is applied there when it reads the source." --arg "dev
   --opt "--no-push: Commit, do not push" \
   --opt "--no-reload: Do not apply the bus (anfs bus reload nats later)" \
   --example "anfs device revoke third"
-cli_cmd lint "Check the hosts' records
+# validate device: the validate group's (cli_standard), the kind devices' noun; the rules are
+# cli_validate_device, below
+CLI_VALIDATE_HELP[device]="The hosts' records against their rules: those named, or every one
 
-A row per finding: RECORD (source/name), LEVEL (error or warning),
-RULE and MESSAGE. Errors: a record that does not parse, a bad name, no
-owner or one hrm does not know, a bad bus key, a key that names a secret,
-a join with no hub, no spaces, spaces of another source or an unknown
-state, a bus key two hosts claim. Warnings: an unknown key, a space
-with no id, an invite left on a join past invited. Exit 1 on an error" \
-  --example "dvm lint" --example "dvm lint --level=error --json" \
-  --table "RECORD:what LEVEL:level RULE:rule MESSAGE:message :file" --grant read
+Each device named (a name, <source>/<name>, or a record's directory: a
+path), or every record in the sources. Fails: a record that does not
+parse, a bad name, no owner or one hrm does not know (hrm show), a bad bus
+key, a key that names a secret, a join with no hub, no spaces, spaces of
+another source or an unknown state, a bus key two hosts claim. Warns: an
+unknown key, a space with no id, an invite left on a join past invited.
+--staged, --at: as git's index or a commit holds them. Static."
+CLI_VALIDATE_ARG[device]="[device...]"
+CLI_VALIDATE_EXAMPLES[device]="dvm validate  # every record
+dvm validate device third --json"
 cli_topic tailnet "The tailnet adapter: dvm.d/<package>/tailnet"
 anfs_config_declare
 cli_standard
@@ -437,7 +441,7 @@ cmd_show() {
   local id i k v
   _dev_id "$1" || anfs_die_next "dvm list" "device '$1' not found$(anfs_explicit_hint "$1")"
   id="$REPLY"
-  [[ -z "${D_ERR[$id]:-}" ]] || anfs_die_next "dvm lint" "$(anfs_display "${D_FILE[$id]}") does not parse: ${D_ERR[$id]}"
+  [[ -z "${D_ERR[$id]:-}" ]] || anfs_die_next "dvm validate device $id" "$(anfs_display "${D_FILE[$id]}") does not parse: ${D_ERR[$id]}"
   anfs_field device "$id"
   anfs_field status "${D_STATUS[$id]}"
   anfs_field owner "${D_OWNER[$id]:-}"
@@ -497,7 +501,7 @@ cmd_invite() {
   file="$dir/devices/$name/device.yml" id="$src/$name"
   if [[ -f "$file" ]]; then
     D_FILE[$id]="$file"; _dev_read "$id"
-    [[ -z "${D_ERR[$id]:-}" && "${D_TAG[$id]:-}" == map ]] || anfs_die_next "dvm lint" "$(anfs_display "$file") is not a record dvm can change"
+    [[ -z "${D_ERR[$id]:-}" && "${D_TAG[$id]:-}" == map ]] || anfs_die_next "dvm validate device $id" "$(anfs_display "$file") is not a record dvm can change"
     if [[ -n "${D_OWNER[$id]:-}" && "${D_OWNER[$id]}" != "$owner" ]]; then
       $force || anfs_fail_next 73 "dvm show $id" "$id's owner is ${D_OWNER[$id]}, not $owner (-f changes it)"
     fi
@@ -609,7 +613,7 @@ cmd_join() {
   file="$dir/devices/$name/device.yml" id="$src/$name"
   [[ -f "$file" ]] || anfs_die_next "anfs source update $src" "no record $id in $(anfs_display "$dir"): has the invitation been pushed?"
   D_FILE[$id]="$file"; _dev_read "$id"
-  [[ -z "${D_ERR[$id]:-}" && "${D_TAG[$id]:-}" == map ]] || anfs_die_next "dvm lint" "$(anfs_display "$file") is not a record dvm can change"
+  [[ -z "${D_ERR[$id]:-}" && "${D_TAG[$id]:-}" == map ]] || anfs_die_next "dvm validate device $id" "$(anfs_display "$file") is not a record dvm can change"
   _joins "$id"
   for i in "${!J_HUB[@]}"; do
     [[ "${J_INVITE[$i]}" != "sha256:$(_sha256 "$nonce")" ]] || at=$i
@@ -691,7 +695,7 @@ cmd_approve() {
   id="$F_ID" at="$F_AT"
   _joins "$id"
   # the checks: a bus key, a known owner, spaces with ids; the posture is shown, it gates nothing
-  [[ "${D_BUS[$id]:-}" =~ $DVM_BUS_RE ]] || anfs_die_next "dvm lint" "$id has no valid bus key: the device runs anfs device join again"
+  [[ "${D_BUS[$id]:-}" =~ $DVM_BUS_RE ]] || anfs_die_next "dvm validate device $id" "$id has no valid bus key: the device runs anfs device join again"
   owner="${D_OWNER[$id]:-}"
   rc=0; _owner_known "$owner" "${D_SRC[$id]}" || rc=$?
   (( rc != 1 )) || anfs_die_next "hrm list" "$id's owner '$owner' is no hrm handle (and not the organisation, ${D_SRC[$id]})"
@@ -804,7 +808,7 @@ cmd___bus() {
         d="${D_NAME[$id]}" key="${D_BUS[$id]:-}"
         [[ "$key" =~ $DVM_BUS_RE ]] || { anfs_warn "$id: no valid bus key: left out of the bus"; continue; }
         if [[ -n "${l_key[$d]:-}" && "${l_key[$d]}" != "$key" ]]; then
-          anfs_warn "$id: its bus key differs from another record of $d's: left out (dvm lint)"; continue
+          anfs_warn "$id: its bus key differs from another record of $d's: left out (dvm validate)"; continue
         fi
         [[ -n "${l_key[$d]:-}" ]] || l_order+=("$d")
         l_key[$d]="$key" l_ids[$d]+="${l_ids[$d]:+,}$ids" l_names[$d]+="${l_names[$d]:+,}${J_SPACES[$i]}" l_recs[$d]+="${l_recs[$d]:+,}$id"
@@ -845,80 +849,137 @@ _json_csv() {
 }
 _uniq_csv() { tr ',' '\n' <<< "$1" | awk 'NF && !seen[$0]++' | paste -sd, -; }
 
-# --- lint -------------------------------------------------------------------------------------
+# --- validate ---------------------------------------------------------------------------------
+#
+# The validate group's rules (lib/anfs/validate.sh): a row per rule and thing, anfs_finding's.
+# Static: the records, hrm's people (hrm show, its command) and wsm's spaces (wsm ls). DVM_V_BAD
+# [thing]: a row of the thing was not ok (no ok row for it then)
 
-LINT_ERRORS=0
-_finding() {  # <what> <level> <rule> <message> <file>
-  [[ "$2" != error ]] || LINT_ERRORS=$((LINT_ERRORS + 1))
-  anfs_row "$1" "$2" "$3" "$4" "$5"
+declare -A DVM_V_BAD=()
+_vf() {  # <thing> <rule> ok|warn|fail <detail> [k=v...]
+  [[ "$3" == ok ]] || DVM_V_BAD[$1]=1
+  anfs_finding "$@"
 }
 
-_lint_records() {
-  local id f k key i s rc
-  local -A by_key=()
-  for id in ${D_IDS[@]+"${D_IDS[@]}"}; do
-    f="${D_FILE[$id]}"
-    if [[ -n "${D_ERR[$id]:-}" ]]; then _finding "$id" error record "does not parse: ${D_ERR[$id]}" "$f"; continue; fi
+# True for an argument that is a path (a record's directory, or its device.yml), not a name
+_dvm_path_arg() { case "$1" in /*|.|./*|..|../*|"~"|"~"/*) return 0 ;; esac; return 1; }
+
+# The record at path <arg> (its directory, or its device.yml) into REPLY, its id: the source's
+# <source>/<name> when the directory is in a source's devices/ (its file read from the path: the
+# staged or the committed one, in validate's tree), else the path itself (no source: the rules
+# that need one say so). 1, and a fail row, when it has no device.yml
+_dev_at() {
+  local arg="${1/#\~/$HOME}" dir real parent j kd id=""
+  if [[ -f "$arg" && "${arg##*/}" == device.yml ]]; then dir="${arg%/*}"; else dir="${arg%/}"; fi
+  if [[ ! -f "$dir/device.yml" ]]; then
+    anfs_finding "$1" record fail "no device.yml: a host's record is devices/<name>/device.yml" fix="dvm list"
+    return 1
+  fi
+  dir=$(cd -P -- "$dir" && pwd -P)
+  real="$dir"
+  [[ -z "${ANFS_VALIDATE_TREE:-}" || "$dir" != "$ANFS_VALIDATE_TREE"/* ]] || real="$ANFS_VALIDATE_REAL${dir#"$ANFS_VALIDATE_TREE"}"
+  parent="${real%/*}"
+  for j in ${ANFS_SRC_NAMES[@]+"${!ANFS_SRC_NAMES[@]}"}; do
+    kd=$(cd -P -- "${ANFS_SRC_KDIRS[$j]}" 2>/dev/null && pwd -P) || continue
+    [[ "$kd" == "$parent" ]] || continue
+    id="${ANFS_SRC_NAMES[$j]}/${real##*/}"
+    break
+  done
+  if [[ -z "$id" ]]; then
+    id="$dir" D_SRC[$id]=""
+  elif [[ -z "${D_FILE[$id]:-}" ]]; then
+    D_SRC[$id]="${id%%/*}"
+  fi
+  if [[ -z "${D_FILE[$id]:-}" ]]; then D_IDS+=("$id") D_STATUS[$id]=ok; fi
+  D_NAME[$id]="${real##*/}" D_FILE[$id]="$dir/device.yml"
+  unset 'D_TAG[$id]' 'D_ERR[$id]' 'D_KEYS[$id]' 'D_PATHS[$id]' 'D_IDKEYS[$id]' 'D_OWNER[$id]' 'D_OS[$id]' \
+    'D_TS[$id]' 'D_SSH[$id]' 'D_BUS[$id]' 'D_JOINS[$id]' 'D_POSTURE[$id]'
+  _dev_read "$id"
+  REPLY="$id"
+}
+
+# validate device [device...]: each record's rules, then the bus keys two hosts claim
+cli_validate_device() {
+  local a id f k key i s rc src
+  local -a ids=()
+  local -A by_key=() want=()
+  _dev_load
+  if (( $# == 0 )); then
+    ids=(${D_IDS[@]+"${D_IDS[@]}"})
+  else
+    for a in "$@"; do
+      if _dvm_path_arg "$a"; then _dev_at "$a" || continue
+      elif ! _dev_id "$a"; then
+        anfs_finding "$a" record fail "no record of that name in the sources$(anfs_explicit_hint "$a")" fix="dvm list"
+        continue
+      fi
+      [[ -n "${want[$REPLY]:-}" ]] || ids+=("$REPLY")
+      want[$REPLY]=1
+    done
+  fi
+  for id in ${ids[@]+"${ids[@]}"}; do
+    f="${D_FILE[$id]}" src="${D_SRC[$id]}"
+    if [[ -n "${D_ERR[$id]:-}" ]]; then _vf "$id" record fail "does not parse: ${D_ERR[$id]}" file="$f"; continue; fi
     case "${D_TAG[$id]:-}" in
       map) ;;
-      "") _finding "$id" error record "is empty: a record is owner, os, identities, joins" "$f"; continue ;;
-      *) _finding "$id" error record "is not a map (${D_TAG[$id]#!!}): a record is owner, os, identities, joins" "$f"; continue ;;
+      "") _vf "$id" record fail "is empty: a record is owner, os, identities, joins" file="$f"; continue ;;
+      *) _vf "$id" record fail "is not a map (${D_TAG[$id]#!!}): a record is owner, os, identities, joins" file="$f"; continue ;;
     esac
-    [[ "${D_NAME[$id]}" =~ $DVM_NAME_RE ]] || _finding "$id" error name "'${D_NAME[$id]}' is not a device's name (a host's: a-z, 0-9, inner -)" "$f"
-    if [[ -z "${D_OWNER[$id]:-}" ]]; then _finding "$id" error owner "has no owner (an hrm handle, or the organisation)" "$f"
+    [[ "${D_NAME[$id]}" =~ $DVM_NAME_RE ]] || _vf "$id" name fail "'${D_NAME[$id]}' is not a device's name (a host's: a-z, 0-9, inner -)" file="$f"
+    if [[ -z "${D_OWNER[$id]:-}" ]]; then _vf "$id" owner fail "has no owner (an hrm handle, or the organisation)" file="$f" field=owner
     else
-      rc=0; _owner_known "${D_OWNER[$id]}" "${D_SRC[$id]}" || rc=$?
-      (( rc != 1 )) || _finding "$id" error owner "owner '${D_OWNER[$id]}' is no hrm handle (and not the organisation, ${D_SRC[$id]})" "$f"
+      # hrm's people, through its command (hrm show), never its records
+      rc=0; _owner_known "${D_OWNER[$id]}" "${src:-}" || rc=$?
+      if (( rc == 2 )); then
+        _vf "$id" owner skip "owner '${D_OWNER[$id]}' not checked: hrm is not installed" file="$f" field=owner fix="ppm install anfs/hrm"
+      elif (( rc != 0 )) && [[ -z "$src" ]]; then
+        _vf "$id" owner warn "owner '${D_OWNER[$id]}' is no hrm handle (the record is in no source: its organisation is not known)" file="$f" field=owner
+      elif (( rc != 0 )); then
+        _vf "$id" owner fail "owner '${D_OWNER[$id]}' is no hrm handle (and not the organisation, $src)" file="$f" field=owner fix="hrm list"
+      fi
     fi
-    [[ -z "${D_BUS[$id]:-}" || "${D_BUS[$id]}" =~ $DVM_BUS_RE ]] || _finding "$id" error bus "identities.bus is not a user nkey's public key" "$f"
-    [[ -z "${D_SSH[$id]:-}" || "${D_SSH[$id]}" =~ ^SHA256:[A-Za-z0-9+/]+=*$ ]] || _finding "$id" warning ssh "identities.ssh is not an SSH fingerprint (SHA256:...)" "$f"
+    [[ -z "${D_BUS[$id]:-}" || "${D_BUS[$id]}" =~ $DVM_BUS_RE ]] || _vf "$id" bus fail "identities.bus is not a user nkey's public key" file="$f" field=identities.bus
+    [[ -z "${D_SSH[$id]:-}" || "${D_SSH[$id]}" =~ ^SHA256:[A-Za-z0-9+/]+=*$ ]] || _vf "$id" ssh warn "identities.ssh is not an SSH fingerprint (SHA256:...)" file="$f" field=identities.ssh
     for key in ${D_PATHS[$id]:-}; do
-      [[ ! "${key,,}" =~ $DVM_SECRET_RE ]] || _finding "$id" error secret "'$key' names a secret: a record never holds one" "$f"
+      [[ ! "${key,,}" =~ $DVM_SECRET_RE ]] || _vf "$id" secret fail "'$key' names a secret: a record never holds one" file="$f" field="$key"
     done
     for k in ${D_KEYS[$id]:-}; do
-      [[ " $DVM_KEYS " == *" $k "* || "${k,,}" =~ $DVM_SECRET_RE ]] || _finding "$id" warning key "'$k' is not read (a record has $DVM_KEYS)" "$f"
+      [[ " $DVM_KEYS " == *" $k "* || "${k,,}" =~ $DVM_SECRET_RE ]] || _vf "$id" key warn "'$k' is not read (a record has $DVM_KEYS)" file="$f" field="$k"
     done
     for k in ${D_IDKEYS[$id]:-}; do
-      [[ " $DVM_KINDS " == *" $k "* || "${k,,}" =~ $DVM_SECRET_RE ]] || _finding "$id" warning key "identities.$k is not read (identities are $DVM_KINDS)" "$f"
+      [[ " $DVM_KINDS " == *" $k "* || "${k,,}" =~ $DVM_SECRET_RE ]] || _vf "$id" key warn "identities.$k is not read (identities are $DVM_KINDS)" file="$f" field="identities.$k"
     done
-    if [[ -n "${D_BUS[$id]:-}" ]]; then
-      by_key[${D_BUS[$id]}]+="${by_key[${D_BUS[$id]}]:+ }${D_NAME[$id]}"
-    fi
     _joins "$id"
     for i in "${!J_HUB[@]}"; do
-      [[ "${J_HUB[$i]}" =~ $DVM_NAME_RE ]] || _finding "$id" error join "joins[$i]: hub '${J_HUB[$i]}' is not a host's name" "$f"
-      [[ " $DVM_STATES " == *" ${J_STATE[$i]} "* ]] || _finding "$id" error join "joins[$i]: state '${J_STATE[$i]}' is not one of $DVM_STATES" "$f"
-      [[ -z "${J_INVITE[$i]}" || "${J_STATE[$i]}" == invited ]] || _finding "$id" warning join "joins[$i]: an invite left on a join that is ${J_STATE[$i]}" "$f"
-      [[ -n "${J_SPACES[$i]}" ]] || { _finding "$id" error join "joins[$i]: no spaces" "$f"; continue; }
+      [[ "${J_HUB[$i]}" =~ $DVM_NAME_RE ]] || _vf "$id" join fail "joins[$i]: hub '${J_HUB[$i]}' is not a host's name" file="$f" field="joins[$i].hub"
+      [[ " $DVM_STATES " == *" ${J_STATE[$i]} "* ]] || _vf "$id" join fail "joins[$i]: state '${J_STATE[$i]}' is not one of $DVM_STATES" file="$f" field="joins[$i].state"
+      [[ -z "${J_INVITE[$i]}" || "${J_STATE[$i]}" == invited ]] || _vf "$id" join warn "joins[$i]: an invite left on a join that is ${J_STATE[$i]}" file="$f" field="joins[$i].invite"
+      [[ -n "${J_SPACES[$i]}" ]] || { _vf "$id" join fail "joins[$i]: no spaces" file="$f" field="joins[$i].spaces"; continue; }
       local -a sps=()
       IFS=',' read -ra sps <<< "${J_SPACES[$i]}"
       for s in "${sps[@]}"; do
-        [[ "${s%%/*}" == "${D_SRC[$id]}" ]] || _finding "$id" error join "joins[$i]: space '$s' is not ${D_SRC[$id]}'s (a record lives in the source of the spaces it shares)" "$f"
+        [[ -z "$src" || "${s%%/*}" == "$src" ]] || _vf "$id" join fail "joins[$i]: space '$s' is not $src's (a record lives in the source of the spaces it shares)" file="$f" field="joins[$i].spaces"
         _space_ids "$s"
-        [[ -z "$SP_MISSING" ]] || _finding "$id" warning space "joins[$i]: space '$s' has no id here: not shared on the bus" "$f"
+        [[ -z "$SP_MISSING" ]] || _vf "$id" space warn "joins[$i]: space '$s' has no id here: not shared on the bus" file="$f" field="joins[$i].spaces"
       done
-      [[ "${J_STATE[$i]}" != active || -n "${D_BUS[$id]:-}" ]] || _finding "$id" error bus "joins[$i] is active with no bus key" "$f"
+      [[ "${J_STATE[$i]}" != active || -n "${D_BUS[$id]:-}" ]] || _vf "$id" bus fail "joins[$i] is active with no bus key" file="$f" field=identities.bus
     done
+  done
+  # a bus key two hosts claim (every record's, a path's in place of its source's)
+  for id in ${D_IDS[@]+"${D_IDS[@]}"}; do
+    [[ -z "${D_BUS[$id]:-}" ]] || by_key[${D_BUS[$id]}]+="${by_key[${D_BUS[$id]}]:+ }${D_NAME[$id]}"
   done
   for k in "${!by_key[@]}"; do
     local -a who=()
     read -ra who <<< "${by_key[$k]}"
     [[ "$(printf '%s\n' "${who[@]}" | sort -u | wc -l | tr -d ' ')" -le 1 ]] && continue
-    for id in ${D_IDS[@]+"${D_IDS[@]}"}; do
-      [[ "${D_BUS[$id]:-}" == "$k" ]] && _finding "$id" error bus "its bus key is claimed by more than one device: ${by_key[$k]}" "${D_FILE[$id]}"
+    for id in ${ids[@]+"${ids[@]}"}; do
+      [[ "${D_BUS[$id]:-}" == "$k" ]] && _vf "$id" bus fail "its bus key is claimed by more than one device: ${by_key[$k]}" file="${D_FILE[$id]}" field=identities.bus
     done
   done
-}
-
-cmd_lint() {
-  _dev_load
-  local out errors
-  out=$(_lint_records; echo "errors=$LINT_ERRORS")
-  errors="${out##*errors=}"
-  out="${out%errors=*}"
-  out="${out%$'\n'}"
-  printf '%s' "${out:+$out$'\n'}" | ANFS_TABLE_EMPTY="no findings" anfs_table
-  (( errors == 0 )) || return 1
+  for id in ${ids[@]+"${ids[@]}"}; do
+    [[ -n "${DVM_V_BAD[$id]:-}" ]] || anfs_finding "$id" record ok "a host's record: owner, identities and joins as dvm reads them" file="${D_FILE[$id]}"
+  done
 }
 
 cli_dispatch "$@"
