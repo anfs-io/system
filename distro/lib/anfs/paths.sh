@@ -441,7 +441,7 @@ anfs_spaces_home() {
 # as what $HOME resolves to (the tools store canonical paths, and on some machines the two
 # differ). For display only; what is stored is always whole.
 ANFS_HOME_REAL=$(cd -P -- "$HOME" 2>/dev/null && pwd -P) || ANFS_HOME_REAL="$HOME"
-anfs_display() { anfs_display_reply "$1"; printf '%s\n' "$REPLY"; }
+anfs_display() { local REPLY; anfs_display_reply "$1"; printf '%s\n' "$REPLY"; }
 
 # anfs_display's, into REPLY (no fork: for a hot path)
 anfs_display_reply() {
