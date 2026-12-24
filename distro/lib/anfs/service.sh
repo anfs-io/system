@@ -19,7 +19,8 @@
 # Restart=on-failure, RestartSec=5. Normal priority on both: no ProcessType, Nice= or IO class,
 # since anfsd's runs (an agent, its verify: and tests) inherit what the service gets.
 #
-# On macOS no GUI session is a warning and success (launchd loads the agent at the next login). On
+# On macOS no GUI session is a warning and success (launchd loads the agent at the next login); an
+# agent that was loaded and could not be loaded again after its unload is a failure (anfs-68da4). On
 # Linux a unit that could not be enabled and started is a failure (exit 1, the reason on stderr):
 # with no systemd user manager nothing would ever start it, and an install that said installed
 # would be skipped by the next one (anfs-2y2l). Unloading is done only when this HOME's unit file exists
@@ -233,24 +234,48 @@ _anfs_svc_loaded() {
   _anfs_svc_launchctl print "gui/$(id -u)/${_sl[label]}" >/dev/null 2>&1
 }
 
-# Load (and so start) <spec>; one already running is restarted (a new binary or config). macOS:
-# never fails (a warning). Linux: 1 when it could not be enabled or started, saying why.
+# launchd: <spec>'s agent in from <plist>, out first when it is loaded (a loaded agent keeps the
+# plist it was loaded with). bootout returns before the job has exited (the ui finishing its
+# requests: up to launchd's ExitTimeOut, then KILL), and bootstrap is refused until it has, so a
+# refused bootstrap is tried again while the old job is still there (print answers), for
+# ANFS_SVC_UNLOAD_WAIT seconds (30); then 3 tries, a second apart (anfs-68da4: `anfs ui restart`
+# gave up after 2s and left the ui unloaded, saying "no GUI session?"). Not loaded before and
+# refused: a warning and 0 (no GUI session: launchd loads it at the next login). Loaded before
+# and refused: 1, launchctl's reason and the command that loads it, since this unloaded a running
+# agent. Nothing is unloaded without the gui domain: print of the label fails there first.
+_anfs_svc_reload() {
+  local -n _sr2="$1"
+  local f="$2" dom="gui/$(id -u)" had=false err="" tries=0 deadline
+  if _anfs_svc_loaded "$1"; then
+    had=true
+    _anfs_svc_launchctl bootout "$dom/${_sr2[label]}" >/dev/null 2>&1 || true
+  fi
+  deadline=$((SECONDS + ${ANFS_SVC_UNLOAD_WAIT:-30}))
+  while :; do
+    err=$(_anfs_svc_launchctl bootstrap "$dom" "$f" 2>&1 >/dev/null) && return 0
+    if $had && (( SECONDS < deadline )) && _anfs_svc_loaded "$1"; then sleep 0.5; continue; fi
+    (( ++tries < 3 )) || break
+    sleep 1
+  done
+  err="${err%%$'\n'*}"
+  if $had; then
+    echo "anfs: could not load ${_sr2[label]} again after unloading it (launchctl: ${err:-bootstrap refused}); launchctl bootstrap $dom $(anfs_display "$f") loads it" >&2
+    return 1
+  fi
+  echo "anfs: could not load ${_sr2[label]} (no GUI session?); it loads at the next login${err:+ (launchctl: $err)}" >&2
+  return 0
+}
+
+# Load (and so start) <spec>; one already running is restarted (a new binary or config). macOS: a
+# warning when it was not loaded and cannot be (no GUI session), 1 when it was loaded and could not
+# be loaded again (_anfs_svc_reload). Linux: 1 when it could not be enabled or started, saying why.
 anfs_service_load() {
   local -n _sv="$1"
   anfs_service_file "$1"
   [[ -f "$REPLY" ]] || { echo "anfs: no unit file for ${_sv[desc]} ($(anfs_display "$REPLY"))" >&2; return 0; }
   _anfs_svc_home_ok "$1" || return 1
   if [[ "$(anfs_service_os)" == macos ]]; then
-    # a loaded agent keeps the plist it was loaded with: out, then in again (bootout returns
-    # before launchd is done, so a bootstrap right after may be refused once or twice)
-    ! _anfs_svc_loaded "$1" || _anfs_svc_launchctl bootout "gui/$(id -u)/${_sv[label]}" >/dev/null 2>&1 || true
-    local try
-    for try in 1 2 3; do
-      _anfs_svc_launchctl bootstrap "gui/$(id -u)" "$REPLY" 2>/dev/null && return 0
-      [[ "$try" == 3 ]] || sleep 1
-    done
-    echo "anfs: could not load ${_sv[label]} (no GUI session?); it loads at the next login" >&2
-    return 0
+    _anfs_svc_reload "$1" "$REPLY"
   else
     command -v systemctl >/dev/null 2>&1 || { echo "anfs: could not enable ${_sv[unit]}: no systemd user manager (no systemctl)" >&2; return 1; }
     if ! _anfs_svc_systemctl daemon-reload 2>/dev/null; then
@@ -410,8 +435,8 @@ XML
   fi
 }
 
-# Load <spec>'s timer (one loaded is loaded again: a new plist). macOS: never fails (a warning).
-# Linux: 1 when it could not be enabled, saying why
+# Load <spec>'s timer (one loaded is loaded again: a new plist). macOS: as anfs_service_load
+# (_anfs_svc_reload). Linux: 1 when it could not be enabled, saying why
 anfs_timer_load() {
   local -n _tl="$1"
   anfs_timer_file "$1"
@@ -419,14 +444,8 @@ anfs_timer_load() {
   [[ -f "$f" ]] || { echo "anfs: no timer for ${_tl[desc]} ($(anfs_display "$f"))" >&2; return 0; }
   _anfs_svc_home_ok "$1" || return 1
   if [[ "$(anfs_service_os)" == macos ]]; then
-    ! _anfs_svc_loaded "$1" || _anfs_svc_launchctl bootout "gui/$(id -u)/${_tl[label]}" >/dev/null 2>&1 || true
-    local try
-    for try in 1 2 3; do
-      _anfs_svc_launchctl bootstrap "gui/$(id -u)" "$f" 2>/dev/null && return 0
-      [[ "$try" == 3 ]] || sleep 1
-    done
-    echo "anfs: could not load ${_tl[label]} (no GUI session?); it loads at the next login" >&2
-    return 0
+    _anfs_svc_reload "$1" "$f"
+    return
   fi
   command -v systemctl >/dev/null 2>&1 || { echo "anfs: could not enable $timer: no systemd user manager (no systemctl)" >&2; return 1; }
   if ! _anfs_svc_systemctl daemon-reload 2>/dev/null || ! _anfs_svc_systemctl enable --now "$timer" 2>/dev/null; then

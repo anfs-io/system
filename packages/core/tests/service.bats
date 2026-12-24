@@ -4,7 +4,7 @@
 # then sudo -n, else the one-line command printed; never a failure, never a prompt; ANFS_LINGER=false
 # leaves it alone; macOS untouched. What was tried is recorded in ~/.local/state/anfs/linger for
 # anfs bus status. A temp HOME with its XDG homes inside; loginctl, sudo and systemctl are stubs
-# (never this machine's linger, sudo or user manager).
+# (never this machine's linger, sudo or user manager); on macOS (anfs-68da4) launchctl is one too.
 # Run: bats packages/core/tests/service.bats </dev/null
 
 load not
@@ -157,6 +157,69 @@ load_unit() {
   [ "$status" -eq 0 ]
   [ ! -e "$STUB/svc.log" ] || not grep -q loginctl "$STUB/svc.log"
   [ ! -e "$STATE" ]
+}
+
+# macOS (anfs-68da4): a launchctl stub, logging its argv. $STUB/loaded: the agent is loaded;
+# bootout unloads it, but its job takes STUB_EXIT seconds (4) to exit, and until then print still
+# answers and bootstrap is refused, as launchd does; $STUB/refuse: bootstrap is always refused
+mac_stub() {
+  cat > "$T/bin/launchctl" <<'STUB'
+#!/usr/bin/env bash
+echo "launchctl $*" >> "$STUB/svc.log"
+now=$(date +%s) gone=$(cat "$STUB/gone-at" 2>/dev/null || echo 0)
+case "$1" in
+  print) [[ -f "$STUB/loaded" ]] || (( now < gone )) || exit 113 ;;
+  bootout) rm -f "$STUB/loaded"; echo $((now + ${STUB_EXIT:-4})) > "$STUB/gone-at" ;;
+  bootstrap)
+    if (( now < gone )) || [[ -f "$STUB/refuse" ]]; then echo "Bootstrap failed: 5: Input/output error" >&2; exit 5; fi
+    touch "$STUB/loaded" ;;
+esac
+exit 0
+STUB
+  chmod +x "$T/bin/launchctl"
+  [ "$(type -P launchctl)" = "$T/bin/launchctl" ]   # never the system's
+}
+# anfs_service_load (or, with timer, anfs_timer_load) of io.anfs.test on macOS
+load_mac() {
+  ANFS_SERVICE_OS=macos bash -c 'source "$1/paths.sh"; source "$1/service.sh"
+    declare -A S=([label]=io.anfs.test [unit]=anfs-test.service [desc]="a test" [by]=core/test [log]=/dev/null [every]=60)
+    if [[ "$2" == timer ]]; then anfs_timer_write S /bin/true; anfs_timer_load S
+    else anfs_service_write S /bin/true; anfs_service_load S; fi' _ "$REPO/distro/lib/anfs" "${1:-}"
+}
+
+@test "macOS restart of a loaded agent whose job is slow to exit: loaded again, not left unloaded (anfs-68da4)" {
+  mac_stub
+  touch "$STUB/loaded"
+  run load_mac </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"could not load"* ]] || { echo "$output"; false; }
+  [ -f "$STUB/loaded" ]
+  grep -qx "launchctl bootout gui/$(id -u)/io.anfs.test" "$STUB/svc.log"
+  [ "$(tail -1 "$STUB/svc.log")" = "launchctl bootstrap gui/$(id -u) $HOME/Library/LaunchAgents/io.anfs.test.plist" ]
+  # a timer the same
+  rm -f "$STUB/gone-at"; touch "$STUB/loaded"
+  run load_mac timer </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"could not load"* ]] || { echo "$output"; false; }
+  [ -f "$STUB/loaded" ]
+}
+
+@test "macOS: a loaded agent launchd will not load again: 1, launchctl's reason, the command that loads it" {
+  mac_stub
+  touch "$STUB/loaded" "$STUB/refuse"
+  STUB_EXIT=0 ANFS_SVC_UNLOAD_WAIT=1 run load_mac </dev/null
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"could not load io.anfs.test again after unloading it (launchctl: Bootstrap failed: 5: Input/output error); launchctl bootstrap gui/$(id -u) "*"io.anfs.test.plist loads it"* ]]
+}
+
+@test "macOS: not loaded and refused (no GUI session): a warning and 0, nothing unloaded" {
+  mac_stub
+  touch "$STUB/refuse"
+  run load_mac </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"could not load io.anfs.test (no GUI session?); it loads at the next login (launchctl: Bootstrap failed: 5"* ]]
+  not grep -q bootout "$STUB/svc.log"
+  [ "$(grep -c bootstrap "$STUB/svc.log")" = 3 ]
 }
 
 @test "Linux remove: the unit gone, the empty .wants dir enable made gone, then the unit dir" {

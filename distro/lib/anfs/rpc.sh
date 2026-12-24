@@ -248,8 +248,16 @@ anfs_rpc_socket_install() {
   if [[ "$(_anfs_rpc_os)" == macos ]]; then
     # resident: anfsd listens (it takes the port once this agent is out)
     ! anfs_rpc_resident || return 0
-    _anfs_rpc_launchctl bootstrap "gui/$(id -u)" "$ANFS_RPC_PLIST" 2>/dev/null ||
-      { echo "anfs: could not load $ANFS_RPC_LABEL (no GUI session?); it loads at the next login" >&2; return 0; }
+    # the old agent's bootout returns before launchd is done with it, and bootstrap is refused
+    # until it is: tried again while it is still there, for ANFS_SVC_UNLOAD_WAIT seconds (30;
+    # anfs-68da4, lib/anfs/service.sh's _anfs_svc_reload)
+    local err="" deadline=$((SECONDS + ${ANFS_SVC_UNLOAD_WAIT:-30}))
+    until err=$(_anfs_rpc_launchctl bootstrap "gui/$(id -u)" "$ANFS_RPC_PLIST" 2>&1 >/dev/null); do
+      if $had && (( SECONDS < deadline )) &&
+         _anfs_rpc_launchctl print "gui/$(id -u)/$ANFS_RPC_LABEL" >/dev/null 2>&1; then sleep 0.5; continue; fi
+      echo "anfs: could not load $ANFS_RPC_LABEL (no GUI session?); it loads at the next login${err:+ (launchctl: ${err%%$'\n'*})}" >&2
+      return 0
+    done
   else
     command -v systemctl >/dev/null 2>&1 &&
       _anfs_rpc_systemctl daemon-reload 2>/dev/null &&
