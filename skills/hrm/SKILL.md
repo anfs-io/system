@@ -20,9 +20,9 @@ do you. `hrm --help` and `hrm <command> --help` have every option.
 ```bash
 hrm ls                      # PERSON STATUS NAME LEVEL SEATS (--json: identities, timezone, path)
 hrm show jdoe               # the record and every seat the person fills
-hrm seats 'acme/*'          # SPACE ROLE PERSON OWNER (--json: the record each resolves to)
-hrm resolve jane@example.com          # an identity to a handle (git:, github:, tailscale:)
-hrm whoami                  # who you are: HRM_ME, else your git user.email
+hrm seat list 'acme/*'          # SPACE ROLE PERSON OWNER (--json: the record each resolves to)
+hrm show --identity jane@example.com          # an identity to a handle (git:, github:, tailscale:)
+hrm show                  # who you are: HRM_ME, else your git user.email
 hrm validate                # what is wrong with the records (validate seat: the seats); exit 1 on a fail
 ```
 
@@ -33,8 +33,8 @@ claim.
 ## Writing a record
 
 ```bash
-hrm add --github JaneDoe --name "Jane Doe" --git jane@example.com --timezone Asia/Singapore
-hrm add asmith --source acme --level employee --github asmith
+hrm create --github JaneDoe --name "Jane Doe" --git jane@example.com --timezone Asia/Singapore
+hrm create asmith --source acme --level employee --github asmith
 ```
 
 What it writes (and what you may write by hand, then check with `hrm validate`):
@@ -51,7 +51,7 @@ timezone: Asia/Singapore
 ```
 
 - **The handle** is the directory's name: lower case letters, digits and inner hyphens. With no
-  handle given, `hrm add` takes the GitHub login, lowered. Never rename one: seats and other
+  handle given, `hrm create` takes the GitHub login, lowered. Never rename one: seats and other
   records name it.
 - **The level** is the person's, for the whole organisation (`consultant`, `employee`,
   `trusted` by default; the setting `HRM_LEVELS` lists them, lowest first). Never raise someone's
@@ -61,15 +61,15 @@ timezone: Asia/Singapore
 - **Never a real person in a fixture, an example or core's docs.** Use made-up names and
   `example.com`. A real organisation's records live in its own (private) source, usually its
   root source, where its spaces are.
-- `hrm add` writes the file; `--commit` commits it in the source, that file alone (without it,
+- `hrm create` writes the file; `--commit` commits it in the source, that file alone (without it,
   commit it there as you would any resource).
 
 ## Writing seats
 
 ```bash
-hrm seat acme/ops CEO jdoe --owner     # the owner seat: the one accountable for the space
-hrm seat acme/ops EA asmith
-hrm unseat acme/ops EA asmith
+hrm seat create acme/ops CEO jdoe --owner     # the owner seat: the one accountable for the space
+hrm seat create acme/ops EA asmith
+hrm seat remove acme/ops EA asmith
 ```
 
 What it writes in the space's `space.yml` (in the source, comments kept):
@@ -87,7 +87,7 @@ people:
   grants nothing: what a person may reach is their record's `level`, never their role.
 - **One owner per space.** `--owner` where another seat is the owner is refused; `-f` moves it,
   and says so. Ask the person before moving an owner.
-- **The person must have a record** first (`hrm add`). A bare handle is the space's own source's
+- **The person must have a record** first (`hrm create`). A bare handle is the space's own source's
   record when it has one (the organisation's), else the highest-priority one; `source/handle`
   names one exactly.
 - A subspace is separate work with its own seats; a seat is not inherited.

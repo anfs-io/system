@@ -46,8 +46,9 @@ anfs_gitsrc_env
 anfs_tool_paths hrm
 
 CLI_TOOL=hrm
+CLI_NOUN=person
 CLI_DESCRIPTION="people, their identities and the seats they fill in a space"
-CLI_COMMON="list show seats seat whoami validate"
+CLI_COMMON="list show seat validate"
 
 # A handle: what a record's directory is named and a seat names. Lower case letters, digits and
 # inner hyphens (a GitHub login, lowered)
@@ -57,19 +58,29 @@ HRM_KINDS="git github tailscale"
 # A key that names a secret: a record never holds one
 HRM_SECRET_RE='(^|_)(password|passwd|secret|secrets|token|tokens|apikey|api_key|private_key|credential|credentials|otp)($|_)'
 
-cli_cmd list "The people: every record in the sources
+cli_cmd "person list" "The people: every record in the sources
 
 Every people/<handle>/person.yml in the sources, highest priority first. A
 handle in two sources is the higher one's (ok); the lower is shadowed, read
 only by its full name (source/handle). SEATS is how many seats the person
-fills in the spaces (hrm seats). --json has each one's identities, timezone
-and path too." --alias ls \
+fills in the spaces (hrm seat list). --json has each one's identities, timezone
+and path too." \
   --example "hrm ls" --example "hrm ls --level=consultant" \
-  --table "PERSON:person STATUS:status NAME:name LEVEL:level SEATS:seat_count# :handle :source :timezone :git[] :github :tailscale :path" --grant read
-cli_cmd show "One person: their record and the seats they fill" --arg "person" \
-  --example "hrm show jdoe" --example "hrm show acme/jdoe --json" \
-  --detail "person:Name status name:Full_name level seat_count#:- handle source timezone git[]:Git github:GitHub tailscale:Tailscale path seats[space,role,owner?]" --grant read
-cli_cmd add "Write a person's record (people/<handle>/person.yml)
+  --table "PERSON:person STATUS:status NAME:name LEVEL:level SEATS:seat_count# :handle :source :timezone :git[] :github :tailscale :path"
+cli_cmd "person show" "One person: their record and the seats they fill
+
+PERSON by handle (or source/handle). No PERSON: you, HRM_ME when it is set
+(a handle or an identity), else your git email (git config user.email,
+where you are). --identity: the person an identity is, <kind>:<value>
+(git:jane@example.com, github:janedoe, tailscale:jane@example.com) or a
+bare value, matched against every kind and the handles; case is ignored.
+IDENTITY and KIND say what matched. Exit 1 when no record has it, or when
+two people's do (hrm validate person reports that)." --arg "[person]" \
+  --opt "--identity IDENTITY: The person a git email, GitHub or Tailscale login is" \
+  --example "hrm show jdoe" --example "hrm show acme/jdoe --json" --example "hrm show  # you" \
+  --example "hrm show --identity github:janedoe" \
+  --detail "person:Name status name:Full_name level seat_count#:- handle source timezone git[]:Git github:GitHub tailscale:Tailscale path identity kind seats[space,role,owner?]"
+cli_cmd "person create" "Write a person's record (people/<handle>/person.yml)
 
 Write <source>/people/<handle>/person.yml: the name, the identities, the
 level and the timezone; never a secret. The handle defaults to the GitHub
@@ -83,52 +94,40 @@ lowest). The source is the person's own unless --source names one.
   --opt "--level LEVEL: Their level (one of HRM_LEVELS)" \
   --opt "--timezone ZONE: Their timezone (Asia/Singapore)" \
   --opt "--source SOURCE: The source to write into (default: your own)" \
-  --example "hrm add --github janedoe --name 'Jane Doe' --git jane@example.com" \
-  --example "hrm add asmith --source acme --level employee"
-cli_cmd seats "The seats of the spaces: each role and the person in it
+  --example "hrm create --github janedoe --name 'Jane Doe' --git jane@example.com" \
+  --example "hrm create asmith --source acme --level employee"
+cli_group seat "The seats of the spaces (space.yml's hrm.people): each role and the person in it"
+cli_cmd "seat list" "The seats of the spaces: each role and the person in it
 
 A row per seat in every space.yml's hrm.people list: the space, the role
 (the space's own word: CEO, EA), the person as the seat names them and
 whether the seat is the space's owner. --json has the record each person
 resolves to (source/handle; null: no record, which hrm validate seat
 reports) and the space.yml." --table "SPACE:space ROLE:role PERSON:person OWNER:owner? :record :file" \
-  --example "hrm seats 'acme/*'" --example "hrm seats --owner=true --json"
-cli_cmd seat "Put a person in a space's seat (space.yml's hrm.people)
+  --example "hrm seat list 'acme/*'" --example "hrm seat list --owner=true --json"
+cli_cmd "seat create" "Put a person in a space's seat (space.yml's hrm.people)
 
 Add {role, person} to the space's hrm.people in its space.yml in the source
 (its hrm: block, added at the end of the file when it has none; the rest of
 the file as it was).
-The person must have a record (hrm add). --owner makes it the space's owner
+The person must have a record (hrm create). --owner makes it the space's owner
 seat, the one accountable for the space; a space has one, so --owner where
 another seat is the owner is refused unless -f moves it. --commit
 commits it in the source." --arg "space" --arg "role" --arg "person" --writes-source \
   --opt "--owner: The space's owner seat" \
   --opt "-f --force: Move the owner from another seat" \
-  --example "hrm seat acme/ops CEO jdoe --owner" --example "hrm seat acme/ops EA asmith"
-cli_cmd unseat "Take a person out of a space's seat
+  --example "hrm seat create acme/ops CEO jdoe --owner" --example "hrm seat create acme/ops EA asmith"
+cli_cmd "seat remove" "Take a person out of a space's seat
 
 Remove the seats of ROLE (and PERSON, when given) from the space's
 hrm.people (the block goes when it has no seat left).
 A role several people fill needs the person named. --commit commits it in
 the source." --arg "space" --arg "role" --arg "[person]" --writes-source \
-  --example "hrm unseat acme/ops EA asmith"
-cli_cmd whoami "Who you are: your handle, from your identities
-
-HRM_ME when it is set (a handle or an identity), else your git email
-(git config user.email, where you are), resolved as hrm resolve does.
-Exit 1 when no record has it." \
-  --detail "handle:Name name:Full_name record source identity kind"
-cli_cmd resolve "A git email, GitHub or Tailscale login to a person
-
-IDENTITY is <kind>:<value> (git:jane@example.com, github:janedoe,
-tailscale:jane@example.com) or a bare value, matched against every kind
-and the handles; case is ignored. Exit 1 when no record has it, or when
-two people's do (hrm validate person reports that)." --arg "identity" \
-  --example "hrm resolve jane@example.com" --example "hrm resolve github:janedoe --json" \
-  --detail "handle:Name name:Full_name record source identity kind"
+  --opt "-n --dry-run: Say which seats it would take out; change nothing" \
+  --example "hrm seat remove acme/ops EA asmith" --changes
 # validate person, validate seat: the validate group's (cli_standard; the rules are
 # cli_validate_person and cli_validate_seat, below). person is the kind people's noun, the default;
-# seat is no kind of the register: a space's seats are hrm's rows of wsm's space.yml
+# seat is a state kind of the register: a space's seats are hrm's rows of wsm's space.yml
 CLI_VALIDATE_KINDS="person seat"
 CLI_VALIDATE_HELP[person]="People's records against their rules: those named, or every one
 
@@ -432,9 +431,19 @@ cmd_list() {
 }
 
 cmd_show() {
-  local id row sp i tag role person owner otag file
-  _person_id "$1" || anfs_die_next "hrm list" "person '$1' not found$(anfs_explicit_hint "$1")"
-  id="$REPLY"
+  local arg="${1:-}" ident="${CLI_OPT[identity]:-}" id row sp i tag role person owner otag file
+  R_VALUE="" R_KIND=""
+  if [[ -n "$ident" ]]; then
+    [[ -z "$arg" ]] || cli_usage_err "a person or --identity, not both"
+    _resolve_or_die "$ident" ""
+    id="$R_ID"
+  elif [[ -z "$arg" ]]; then
+    _resolve_me
+    id="$R_ID"
+  else
+    _person_id "$arg" || anfs_die_next "hrm list" "person '$arg' not found$(anfs_explicit_hint "$arg")"
+    id="$REPLY"
+  fi
   [[ -z "${P_ERR[$id]:-}" ]] || anfs_die_next "hrm validate person $id" "$(anfs_display "${P_FILE[$id]}") does not parse: ${P_ERR[$id]}"
   _seat_counts
   _level_of "$id"
@@ -450,6 +459,8 @@ cmd_show() {
   anfs_field github "${P_GITHUB[$id]:-}"
   anfs_field tailscale "${P_TS[$id]:-}"
   anfs_field path "${P_FILE[$id]}"
+  anfs_field identity "$R_VALUE"
+  anfs_field kind "$R_KIND"
   # shellcheck disable=SC2086
   anfs_items git ${P_GIT[$id]:-}
   for row in ${S_ROWS[@]+"${S_ROWS[@]}"}; do
@@ -465,7 +476,7 @@ complete_person() { anfs_complete_kind people person.yml; }
 
 # --- add --------------------------------------------------------------------------------------
 
-cmd_add() {
+cmd_create() {
   local handle="${1:-}" src="${CLI_OPT[source]:-}" name="${CLI_OPT[name]:-}" github="${CLI_OPT[github]:-}"
   local ts="${CLI_OPT[tailscale]:-}" level="${CLI_OPT[level]:-}" tz="${CLI_OPT[timezone]:-}" dir file text e
   local -a git=()
@@ -510,13 +521,13 @@ $text
   anfs_record_unlock "$HRM_STATE_HOME/run.lock"
   anfs_item "$pid" added "$(anfs_display "$file")"
   anfs_wrote "$file"
-  anfs_commit_message "hrm add $pid"
+  anfs_commit_message "hrm create $pid"
   anfs_result person "$pid" handle "$handle" path "$file"
 }
 
 # --- seats, seat, unseat ----------------------------------------------------------------------
 
-cmd_seats() {
+cmd_seat_list() {
   local row sp i tag role person owner otag file rec
   _seats_load
   {
@@ -609,7 +620,7 @@ _space_write() {
   anfs_record_unlock "$HRM_STATE_HOME/run.lock"
 }
 
-cmd_seat() {
+cmd_seat_create() {
   local space="$1" role="$2" person="$3" want_owner="${CLI_OPT[owner]:-false}" force="${CLI_OPT[force]:-false}"
   local file row sp i tag r p owner otag f rec cur_owner="" have=""
   _role_check "$role"
@@ -617,7 +628,7 @@ cmd_seat() {
   _space_file "$space"
   file="$REPLY"
   _seat_record "$space" "$person" ||
-    anfs_die_next "hrm add $person" "'$person' has no record: add one first"
+    anfs_die_next "hrm create $person" "'$person' has no record: add one first"
   rec="$REPLY"
   _seats_load
   for row in ${S_ROWS[@]+"${S_ROWS[@]}"}; do
@@ -628,7 +639,7 @@ cmd_seat() {
   done
   [[ -z "${S_BAD[$space]:-}" ]] || anfs_die_next "hrm validate seat $space" "$space: hrm.people is not a list"
   if $want_owner && [[ -n "$cur_owner" && "$cur_owner" != "$have" ]]; then
-    $force || anfs_die_next "hrm seat -f $space $role $person --owner" "$space has an owner seat already: -f moves it"
+    $force || anfs_die_next "hrm seat create -f $space $role $person --owner" "$space has an owner seat already: -f moves it"
   fi
   if [[ -n "$have" ]] && { ! $want_owner || [[ "$cur_owner" == "$have" ]]; }; then
     anfs_item "$space" unchanged "$role: $person is seated already"
@@ -653,7 +664,7 @@ cmd_seat() {
   anfs_result space "$space" role "$role" person "$person" record "$rec" "owner?" "$want_owner" path "$file"
 }
 
-cmd_unseat() {
+cmd_seat_remove() {
   local space="$1" role="$2" person="${3:-}" file row sp i tag r p owner otag f n=0 who=""
   _role_check "$role"
   _space_file "$space"
@@ -665,8 +676,9 @@ cmd_unseat() {
     [[ -z "$person" || "$p" == "$person" ]] || continue
     n=$((n + 1)) who+="${who:+, }$p"
   done
-  (( n > 0 )) || anfs_die_next "hrm seats $space" "$space has no seat $role${person:+ for $person}"
-  (( n == 1 )) || anfs_die_next "hrm unseat $space $role <person>" "$space's $role is $n people ($who): name one"
+  (( n > 0 )) || anfs_die_next "hrm seat list $space" "$space has no seat $role${person:+ for $person}"
+  (( n == 1 )) || anfs_die_next "hrm seat remove $space $role <person>" "$space's $role is $n people ($who): name one"
+  if ${CLI_OPT[dry-run]:-false}; then anfs_item "$space" "would unseat" "$role: $who"; return 0; fi
   HRM_ROLE="$role" HRM_PERSON="$person" _space_write "$file" \
     'del(.hrm.people[] | select(.role == strenv(HRM_ROLE) and (strenv(HRM_PERSON) == "" or .person == strenv(HRM_PERSON)))) |
       ((select((.hrm.people | length) == 0) | del(.hrm.people)) // .) | ((select((.hrm | length) == 0) | del(.hrm)) // .)'
@@ -675,18 +687,7 @@ cmd_unseat() {
   anfs_result space "$space" role "$role" person "$who" path "$file"
 }
 
-# --- whoami, resolve --------------------------------------------------------------------------
-
-# Print the person _resolve found (the detail view)
-_resolved_detail() {
-  anfs_field handle "${R_ID#*/}"
-  anfs_field name "${P_NAME[$R_ID]:-}"
-  anfs_field record "$R_ID"
-  anfs_field source "${P_SRC[$R_ID]}"
-  anfs_field identity "$R_VALUE"
-  anfs_field kind "$R_KIND"
-  anfs_detail
-}
+# --- you, an identity (show's) -------------------------------------------------------------
 
 _resolve_or_die() {
   local rc=0
@@ -694,22 +695,20 @@ _resolve_or_die() {
   case "$rc" in
     0) return 0 ;;
     2) anfs_die_next "hrm validate person" "'$1' is claimed by more than one person: $R_MANY" ;;
-    *) anfs_die_next "hrm add" "no record has '$1'$2" ;;
+    *) anfs_die_next "hrm create" "no record has '$1'$2" ;;
   esac
 }
 
-cmd_resolve() { _resolve_or_die "$1" ""; _resolved_detail; }
-
-cmd_whoami() {
+# You, into R_ID: HRM_ME (a handle or an identity), else your git user.email
+_resolve_me() {
   local me="${HRM_ME:-}" email
   if [[ -n "$me" ]]; then
     _resolve_or_die "$me" " (HRM_ME)"
   else
     email=$(git config user.email 2>/dev/null) || email=""
-    [[ -n "$email" ]] || anfs_die_next "hrm config set HRM_ME=<handle>" "no identity to go by: set git's user.email, or HRM_ME"
+    [[ -n "$email" ]] || anfs_die_next "hrm config update HRM_ME=<handle>" "no identity to go by: set git's user.email, or HRM_ME"
     _resolve_or_die "git:$email" " (your git user.email)"
   fi
-  _resolved_detail
 }
 
 # --- validate ---------------------------------------------------------------------------------
@@ -735,7 +734,7 @@ _person_at() {
   local arg="${1/#\~/$HOME}" dir real parent j kd id
   if [[ -f "$arg" && "${arg##*/}" == person.yml ]]; then dir="${arg%/*}"; else dir="${arg%/}"; fi
   if [[ ! -f "$dir/person.yml" ]]; then
-    anfs_finding "$1" record fail "no person.yml: a person's record is people/<handle>/person.yml" fix="hrm add"
+    anfs_finding "$1" record fail "no person.yml: a person's record is people/<handle>/person.yml" fix="hrm create"
     return 1
   fi
   dir=$(cd -P -- "$dir" && pwd -P)
@@ -861,7 +860,7 @@ cli_validate_seat() {
     if [[ -z "$person" ]]; then
       _vf "$sp" seats fail "hrm.people[$i]${role:+ ($role)} names no person" file="$file" field="hrm.people[$i].person"
     elif ! _seat_record "$sp" "$person"; then
-      _vf "$sp" person fail "hrm.people[$i]${role:+ ($role)}: '$person' has no record" file="$file" field="hrm.people[$i].person" fix="hrm add $person"
+      _vf "$sp" person fail "hrm.people[$i]${role:+ ($role)}: '$person' has no record" file="$file" field="hrm.people[$i].person" fix="hrm create $person"
     fi
     if [[ -n "$owner" && "$otag" != "!!bool" ]]; then
       _vf "$sp" owner fail "hrm.people[$i]: owner: is true or false, not '$owner'" file="$file" field="hrm.people[$i].owner"

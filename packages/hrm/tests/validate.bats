@@ -103,7 +103,7 @@ rules() { yq -p json -r "[.[] | select(.thing == \"$1\" and .status != \"ok\") |
   [ "$(rules acme/b)" = fail:owner,fail:seats,fail:seats,fail:seats,warn:seats ]
   [ "$(rules acme/c)" = fail:seats ]
   [ "$(jq_ '[.[] | select(.rule == "person")][0].detail')" = "hrm.people[2] (CTO): 'nobody' has no record" ]
-  [ "$(jq_ '[.[] | select(.rule == "person")][0].fix')" = "hrm add nobody" ]
+  [ "$(jq_ '[.[] | select(.rule == "person")][0].fix')" = "hrm create nobody" ]
   [[ "$(jq_ '[.[] | select(.rule == "owners")][0].file')" == */spaces/a/space.yml ]]
   # piped, a row per rule and thing; --status filters as every list does
   run hrm validate seat --status=warn

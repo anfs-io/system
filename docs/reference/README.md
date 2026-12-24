@@ -31,10 +31,10 @@ synced 685 ms`). To keep it on, `anfs config set ANFS_TIME=1` (anfs.local.env); 
 nothing is added. The summary's "in 4s" is the same either way.
 
 A command that writes into a source (a new resource, a record, a space: `wsm create`, `wsm file adopt`,
-`wsm repo move`, `anfs tool new`, `pmm image create --source`, `hrm add`, `hrm seat`, `ppm file adopt`
+`wsm repo move`, `anfs tool new`, `pmm image create --source`, `hrm create`, `hrm seat`, `ppm file adopt`
 and `claim`) also takes `--commit`: once it has
 succeeded, it commits what it wrote there, and only that, with a message saying what it did
-(`hrm add acme/jdoe`). It commits on the source's current branch and never pushes. Without it, the
+(`hrm create acme/jdoe`). It commits on the source's current branch and never pushes. Without it, the
 command says where to commit (`next: commit it in ~/... (--commit does it)`). A source in the
 middle of a merge or a rebase, on no branch, or with one of those paths already staged is left as
 it is, with a warning.

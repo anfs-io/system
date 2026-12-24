@@ -18,3 +18,5 @@ meta:
   section: section.schema.yml
   kinds:
     - {name: people, noun: person, summary: "People: their identities and a space's seats"}
+    # a space's seats: hrm's rows of wsm's space.yml (hrm.people), the noun of seat list|create|remove
+    - {name: seats, class: state, noun: seat}

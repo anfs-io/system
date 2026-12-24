@@ -89,7 +89,7 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
   [ "$(jq_ '.seats[1].role')" = COO ]
   [ "$(jq_ '.seats[1].owner')" = true ]
   local show row
-  show=$(yq -p json -o json -I0 'del(.seats)' <<< "$output")
+  show=$(yq -p json -o json -I0 'del(.seats, .identity, .kind)' <<< "$output")
   run hrm ls --json
   row=$(yq -p json -o json -I0 '.[1]' <<< "$output")
   [ "$show" = "$row" ]
@@ -99,7 +99,7 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
 }
 
 @test "add: a record in the person's own source, the handle the GitHub login lowered; never twice" {
-  run hrm add --github Robin-Vale --name "Robin Vale" --git robin@example.com --git rv@example.org --timezone UTC
+  run hrm create --github Robin-Vale --name "Robin Vale" --git robin@example.com --git rv@example.org --timezone UTC
   [ "$status" -eq 0 ]
   [ "$(yq -r '.name' "$ACME/people/robin-vale/person.yml")" = "Robin Vale" ]
   [ "$(yq -r '.identities.git | join(",")' "$ACME/people/robin-vale/person.yml")" = "robin@example.com,rv@example.org" ]
@@ -108,9 +108,9 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
   [ "$(yq -r '.timezone' "$ACME/people/robin-vale/person.yml")" = UTC ]
   run hrm show robin-vale --json
   [ "$(jq_ '.name')" = "Robin Vale" ]
-  run hrm add robin-vale
+  run hrm create robin-vale
   [ "$status" -eq 73 ]
-  run hrm add --json lee --level employee --source acme
+  run hrm create --json lee --level employee --source acme
   [ "$status" -eq 0 ]
   [ "$(yq -p json -r 'select(.result) | .result.person' <<< "$output")" = acme/lee ]
   [ "$(yq -r '.level' "$ACME/people/lee/person.yml")" = employee ]
@@ -121,37 +121,37 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
   git config --global user.name Test && git config --global user.email t@example.com
   git -C "$ACME" init -q -b main && git -C "$ACME" add -A && git -C "$ACME" commit -q -m seed
   echo y > "$ACME/other"
-  run hrm add --github Robin-Vale --commit
+  run hrm create --github Robin-Vale --commit
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [[ "$output" == *"committed $(git -C "$ACME" rev-parse --short HEAD) in "* ]]
-  [ "$(git -C "$ACME" log -1 --format=%s)" = "hrm add acme/robin-vale" ]
+  [ "$(git -C "$ACME" log -1 --format=%s)" = "hrm create acme/robin-vale" ]
   [ "$(git -C "$ACME" show --name-only --format= HEAD)" = people/robin-vale/person.yml ]
   [ "$(git -C "$ACME" status --porcelain)" = "?? other" ]
-  run hrm add lee
+  run hrm create lee
   [ "$status" -eq 0 ]
   [[ "$output" == *"next: commit it in "*"(--commit does it)"* ]]
-  ANFS_COMMIT=auto run hrm add kim
-  [ "$(git -C "$ACME" log -1 --format=%s)" = "hrm add acme/kim" ]
+  ANFS_COMMIT=auto run hrm create kim
+  [ "$(git -C "$ACME" log -1 --format=%s)" = "hrm create acme/kim" ]
 }
 
 @test "add: refuses a bad handle, an unknown level, a bad email, an unknown source" {
-  run hrm add Not_A_Handle
+  run hrm create Not_A_Handle
   [ "$status" -eq 64 ]
-  run hrm add
+  run hrm create
   [ "$status" -eq 64 ]
-  run hrm add lee --level root
+  run hrm create lee --level root
   [ "$status" -eq 64 ]
   [[ "$output" == *"consultant employee trusted"* ]]
-  run hrm add lee --git not-an-email
+  run hrm create lee --git not-an-email
   [ "$status" -eq 64 ]
-  run hrm add lee --source nowhere
+  run hrm create lee --source nowhere
   [ "$status" -eq 1 ]
   [ ! -e "$ACME/people/lee" ]
 }
 
 @test "HRM_LEVELS: the levels are a setting, the first the default" {
   echo 'HRM_LEVELS="guest staff"' > "$HOME/.config/hrm/hrm.local.env"
-  run hrm add lee
+  run hrm create lee
   [ "$status" -eq 0 ]
   [ "$(yq -r '.level' "$ACME/people/lee/person.yml")" = guest ]
   run hrm ls --json
@@ -170,7 +170,7 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
   [ "$(jq_ '[.[] | select(.handle == "lwu")][0].path')" = "$HOME/.local/share/anfs/sources/acme/hr/people/lwu/person.yml" ]
   run hrm show acme/lwu
   [ "$status" -eq 0 ]
-  run hrm add --json mpark --source acme/hr
+  run hrm create --json mpark --source acme/hr
   [ "$status" -eq 0 ]
   [ "$(yq -p json -r 'select(.result) | .result.person' <<< "$output")" = acme/mpark ]
   [ -f "$hr/people/mpark/person.yml" ]

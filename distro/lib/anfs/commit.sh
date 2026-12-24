@@ -8,7 +8,7 @@
 #
 #   anfs_wrote <path>...            a file or directory the command wrote, changed or removed
 #   anfs_commit_message <text>      the commit's message (default: the command as typed, its
-#                                   positional arguments: `hrm add jdoe`)
+#                                   positional arguments: `hrm create jdoe`)
 #   anfs_commit_end                 cli_dispatch's: commit each repository's paths, or say where
 #                                   to commit them
 #   anfs_commit_blocked <top> <rel>...  why <top> cannot take a commit of <rel>... now (REPLY),

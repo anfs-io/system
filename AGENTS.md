@@ -1535,7 +1535,7 @@ seats.
   `name`, `identities` {`git` (a list), `github`, `tailscale`}, `level`, `timezone`; never a
   secret) and `space.yml`'s `hrm.people` (hrm's block: a space's seats, `role`, `person`, one
   `owner: true`; its schema hrm's `section.schema.yml`). Every other tool asks hrm through its
-  lists' `--json` (`hrm ls`, `hrm seats`, `hrm resolve`), never reads the records or the block
+  lists' `--json` (`hrm ls`, `hrm seat list`, `hrm show --identity`), never reads the records or the block
   itself.
 - **Records are resources**: found with resolve.sh (`anfs_sources people`, marker
   `person.yml`), a bare handle the highest-priority active source's, a lower one shadowed. They
@@ -3437,7 +3437,7 @@ cli_dispatch "$@"
   `--commit` and `--no-commit` (no short form: `-C` is "change directory" to git, make and tar).
   It records each path it writes, changes or removes in a source, as it does, with `anfs_wrote
   <path>...` (a link is followed to where it leads: a space's `space.yml`), and may name the
-  commit, `anfs_commit_message "hrm add acme/jdoe"` (default: the command and its positional
+  commit, `anfs_commit_message "hrm create acme/jdoe"` (default: the command and its positional
   arguments). Once its function returns 0, cli_dispatch (or `cli_run` as the line's own command,
   a test's) runs `anfs_commit_end`: with `--commit`, or `ANFS_COMMIT=auto` and no `--no-commit`,
   each repository the paths are in gets one commit of those paths only (`git add -A` then `git
@@ -3450,7 +3450,7 @@ cli_dispatch "$@"
   its paths to the caller's end, so the caller declares `--writes-source` too. A path in no git
   repository (pmm's local images) is not recorded. `__commits` lists the declared commands;
   `anfs tool validate`'s `commit` row holds a tool to it (below). Adopted by `anfs tool new`, `pmm
-  image new`, `hrm add`, `seat` and `unseat`, `ppm file adopt`, `claim` and `release`, `wsm create`,
+  image new`, `hrm create`, `seat` and `unseat`, `ppm file adopt`, `claim` and `release`, `wsm create`,
   `file adopt`, `id create`, `migrate` and `repo move` (not `wsm repo show --new`: it writes into clones);
   `packages/core/tests/commit.bats` is the library's.
 - A `cmd_` function nothing declared still runs, with its arguments untouched: plumbing such as
