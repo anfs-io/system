@@ -21,36 +21,36 @@ setup() {
   repo code
   project acme "source: {type: docs, path: ~/docs}\nrepos: [~/code]\nprefix: acme\n"
   cd "$HOME/docs"
-  dsm unit sync >/dev/null
+  dsm unit render >/dev/null
   git -C "$HOME/docs" add -A && git -C "$HOME/docs" commit -qm sync
 }
 
 @test "features: the catalog's rows in build order; item, rank, priority, state, area; other tables are not read" {
-  run dsm feature crm
+  run dsm feature list crm
   [ "$status" -eq 0 ]
   [ "${#lines[@]}" -eq 4 ]
   [ "${lines[0]}" = $'acme-k3q7\tcrm\t1\t1\tdone\t-\tContacts\tRecords' ]
   [ "${lines[1]}" = $'-\tcrm\t2\t2\t-\t-\tFilters, sort | search\tRecords' ]
   [ "${lines[2]}" = $'-\tcrm\t3\t-\tdeferred\t-\tMerge\tRecords' ]
   [ "${lines[3]}" = $'-\tcrm\t4\t3\t-\t-\tDeal outcome\tpipeline' ]
-  run dsm feature --json
+  run dsm feature list --json
   [ "$(jf "$output" 'map(.slug) | join(" ")')" = "crm#contacts crm#filters-sort-search crm#merge crm#deal-outcome" ]
   [ "$(jf "$output" '.[0] | "\(.done) \(.deferred) \(.p) \(.what) \(.line)"')" = "true false P1 ✓ people 17" ]
   [ "$(jf "$output" '.[2] | "\(.done) \(.deferred) \(.priority)"')" = "false true null" ]
-  run dsm feature nope
+  run dsm feature list nope
   [ "$status" -eq 1 ]
 }
 
 @test "features: a sibling units/<unit>.features.md, read whole; a unit with none" {
   file docs/units/ops.md "---\ntype: unit\nid: ops\nobjective: Ops\nstate: idea\n---\n\n# ops\n"
   file docs/units/ops.features.md "---\ntype: note\ntitle: ops features\n---\n\n# Ops features\n\n## Backups\n\n| Priority | Feature | Slug |\n|---|---|---|\n| 0 | Nightly | nightly |\n"
-  run dsm feature ops
+  run dsm feature list ops
   [ "$output" = $'-\tops\t1\t0\t-\t-\tNightly\tBackups' ]
   file docs/units/empty.md "---\ntype: unit\nid: empty\nobjective: none\nstate: idea\n---\n"
-  run dsm feature empty
+  run dsm feature list empty
   [ "$status" -eq 0 ]
   [[ "$output" == *"no feature catalog"* ]]
-  run dsm --json feature empty
+  run dsm --json feature list empty
   [ "$output" = "[]" ]
 }
 
@@ -74,7 +74,7 @@ setup() {
   git -C "$HOME/code" commit -q --allow-empty -m "contacts" -m "Dsm-Item: crm#contacts"
   git -C "$HOME/code" checkout -q -b topic
   git -C "$HOME/code" commit -q --allow-empty -m "deal" -m "Dsm-Item: crm#deal-outcome"
-  run dsm feature crm
+  run dsm feature list crm
   [[ "${lines[0]}" == $'acme-k3q7\tcrm\t1\t1\tdone\tmerged\t'* ]]
   [[ "${lines[2]}" == $'-\tcrm\t3\t-\tdeferred\tmerged\t'* ]]
   [[ "${lines[3]}" == $'-\tcrm\t4\t3\t-\tactive\t'* ]]

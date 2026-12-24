@@ -923,10 +923,10 @@ Gone on past by %s at %s, past these findings:
   fi
   local -a dargs=(--type release --name "$VR_NAME-$VR_VERSION.md" --replace --from - --json)
   ! $commit || dargs+=(--commit -m "release: $title")
-  out=$(cd "$VS_DIR" && DSM_AGENT=process:vrm dsm new doc "${dargs[@]}" -- "$title" <<< "$doc") ||
-    anfs_fail 1 "the record of $title: dsm new doc failed"
+  out=$(cd "$VS_DIR" && DSM_AGENT=process:vrm dsm doc create "${dargs[@]}" -- "$title" <<< "$doc") ||
+    anfs_fail 1 "the record of $title: dsm doc create failed"
   file=$(jq -r '.result.path // .path // ""' <<< "$out")
-  [[ -n "$file" ]] || anfs_fail 1 "the record of $title: dsm new doc named no file"
+  [[ -n "$file" ]] || anfs_fail 1 "the record of $title: dsm doc create named no file"
   rel="${file#"$VS_DIR"/}"
   anfs_item "$rel" written "$title"
   anfs_event_log --at "$VS_DIR" release.recorded "$VR_NAME/$VR_VERSION" release="$VR_NAME" version="$VR_VERSION" tag="$tag" record="$rel" || true

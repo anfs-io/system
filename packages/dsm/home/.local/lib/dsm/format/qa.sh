@@ -254,7 +254,7 @@ _qa_cmd_answer() {
   _qa_lock
   _qa_read "$QA_FILE" "$QA_ID" || { _qa_unlock; anfs_fail 1 "$QA_REL: $QA_WHY"; }
   QQ_ID="$q"
-  _qa_question "$q" || { _qa_unlock; anfs_fail_next "$EX_NOTFOUND" "dsm question $QA_ID" "$QA_ID has no question $q"; }
+  _qa_question "$q" || { _qa_unlock; anfs_fail_next "$EX_NOTFOUND" "dsm question list $QA_ID" "$QA_ID has no question $q"; }
   if $has_value; then
     # a value that is none of its answers: 64, the lock let go first
     ( _qa_value "$value" >/dev/null 2>&1 ) || { _qa_unlock; _qa_value "$value"; }
@@ -292,7 +292,7 @@ _qa_cmd_answer() {
   [[ -z "$QA_COMMIT" ]] || anfs_info "committed $QA_COMMIT (Dsm-Item: $QA_ID)"
 }
 
-# --- dsm question ------------------------------------------------------------------------
+# --- dsm question list, show --------------------------------------------------------------------
 
 # The questions of the source's index (brought current), as a JSON array of rows (one per
 # question: its item's id, title and link, the round's asker), oldest asked first, into REPLY: of
@@ -321,7 +321,7 @@ SQL
   ) || anfs_fail_next 1 "dsm index --rebuild $(anfs_display "$FMT_SRC")" "the index of $(anfs_display "$FMT_SRC") could not be read"
 }
 
-# dsm question [id] [--state s,...]: every question of the source (or of one item), from its index
+# dsm question list [id] [--state s,...]: every question of the source (or of one item), from its index
 _qa_cmd_question() {
   local ref="${1:-}" states="${CLI_OPT[state]:-}" s rows id="" rc=0
   _qa_need
@@ -350,6 +350,40 @@ _qa_cmd_question() {
       (.value | if . == null then "" elif type == "array" then join(", ") else tostring end | gsub("\n"; " ") | .[0:40]),
       (.prompt | gsub("\n"; " "))] | join($us)' <<< "$rows" |
     anfs_table "QUESTION ITEM STATE TYPE ANSWER PROMPT" "id item state type answer prompt"
+}
+
+# dsm question show <id> <question>: one question of an item, its row as question list's, through
+# detail.sh (Q2 or q2)
+_qa_cmd_question_show() {
+  local ref="$1" q="${2^^}" row k v rc=0
+  _qa_need
+  _fmt_source
+  _fmt_require_v2
+  _index_lib
+  # the item as question list finds it: by the index (an id or old name), else the files
+  _idx_show_find "$ref" || rc=$?
+  if (( rc == 2 )); then
+    _fmt_load
+    _fmt_find "$ref" && [[ "$FOUND" == item ]] && rc=0 || rc=1
+  fi
+  (( rc == 0 )) ||
+    anfs_fail_next "$EX_NOTFOUND" "dsm list" "$ref: no item of $(anfs_display "$FMT_SRC") has that id or old name"
+  local id="$REPLY"
+  _qa_rows "$id" ""
+  [[ "$REPLY" != "[]" ]] || anfs_fail_next "$EX_NOTFOUND" "dsm ask $id" "$id: no questions asked of it"
+  row=$(jq -c --arg q "$q" 'map(select((.id | ascii_upcase) == $q)) | .[0] // empty' <<< "$REPLY")
+  [[ -n "$row" ]] || anfs_fail_next "$EX_NOTFOUND" "dsm question list $id" "$id: no question $2"
+  local -a opts=()
+  while IFS="$GS" read -r k v; do
+    case "$k" in
+      options) IFS="$US" read -ra opts <<< "$v" || true; anfs_items options ${opts[@]+"${opts[@]}"} ;;
+      *) anfs_field "$k" "$v" ;;
+    esac
+  done < <(jq -r --arg us "$US" --arg gs "$GS" 'def s: if . == null then "" elif type == "array" then join(", ") else tostring end | gsub("\n"; " ");
+      ["id", "item", "title", "item_state", "state", "type", "prompt", "options", "value", "note", "round", "asked_by",
+       "asked_at", "answered_by", "answered_at", "session", "unit", "url"][] as $k
+      | $k + $gs + (if $k == "options" then ((.options // []) | map(tostring) | join($us)) else (.[$k] | s) end)' <<< "$row")
+  anfs_detail
 }
 
 # --- dsm wait -----------------------------------------------------------------------------

@@ -303,11 +303,11 @@ _vr_store() {
 _vr_rsm_store_args() { VR_RSM_ARGS=(--repo "$(jq -r .source_id <<< "$VS_JSON")"); }
 
 # The store's last record of the release: its front matter as JSON (nothing with none), the
-# highest version's: the store's release documents (dsm doc --type release), each one's front
+# highest version's: the store's release documents (dsm doc list --type release), each one's front
 # matter (dsm show --front-matter)
 _vr_last_record() {
   local f
-  (cd "$VS_DIR" && dsm doc --type release --json 2>/dev/null) | jq -r '.[] | .file // .path // empty' 2>/dev/null |
+  (cd "$VS_DIR" && dsm doc list --type release --json 2>/dev/null) | jq -r '.[] | .file // .path // empty' 2>/dev/null |
     while IFS= read -r f; do
       [[ -n "$f" ]] || continue
       (cd "$VS_DIR" && dsm show "$f" --front-matter 2>/dev/null) |

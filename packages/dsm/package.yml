@@ -20,11 +20,13 @@ system:
 # The ui's records pages (Items, Board, Waiting on you, Questions, Search, Documents, the Register,
 # a unit's, an item's and a document's pages, and the Records section of a space's page): ui/ is
 # the plugin pcm mounts into anfs/ui (container.yml plugins: ui.plugin). rpc: true lets anfs rpc
-# run dsm (the tool this package ships); which commands are reads is dsm's cli_cmd --grant read
-# section: its block of space.yml, dsm: (its schema section.schema.yml; dsm section gives wsm new its
+# run dsm (the tool this package ships); which commands are reads is their verbs' (lib/anfs/verbs)
+# section: its block of space.yml, dsm: (its schema section.schema.yml; dsm section show gives wsm new its
 # default and questions: the space-sections contract, lib/anfs/sections.sh). kinds: dsm's record types (the kinds register,
 # core's lib/anfs/kinds), each a word of the ui's URLs (/<org>/<space path>/items) no space may be
-# called: items, units, documents (docs) and the register's notices
+# called: items, units, documents (docs) and the register's notices; and the state kinds, the nouns
+# its commands name that have no files of their own (anfs-gptfs Q8): an item's log and questions,
+# the decisions (ADRs, units' D<n>), the units' features, the after: graph, the docs stores
 meta:
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
   layer: agents
@@ -45,10 +47,16 @@ meta:
     - {name: units, class: record, noun: unit, files: ["units/*.md", "units/*/*.md"]}
     - name: docs
       class: record
-      noun: document
+      noun: doc
       files: ["adr/*.md", "standards/*.md", "guides/*.md", "notes/*.md", "reports/*.md",
         "releases/*.md", "context/*.md", GLOSSARY.md]
     - {name: register, class: record, noun: notice, files: ["notices/*.md"]}
+    - {name: logs, class: state, noun: log}
+    - {name: questions, class: state, noun: question}
+    - {name: decisions, class: state, noun: decision}
+    - {name: features, class: state, noun: feature}
+    - {name: graphs, class: state, noun: graph}
+    - {name: stores, class: state, noun: store}
   keeps:
     state: [dsm]
     files: {store: [.anfs/store.yml]}

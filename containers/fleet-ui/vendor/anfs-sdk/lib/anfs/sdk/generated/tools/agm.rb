@@ -8,8 +8,8 @@ module Anfs
     module Tools
       # the agent manager: harnesses, what each runs, and each space's coordinator
       #
-      # The tool agm (anfs/agm). agm: 9 methods, the groups harness, session, mcp, guard, skip, hook,
-      # config, git, run, message, work, interaction, validate.
+      # The tool agm (anfs/agm). agm: 8 methods, the groups harness, session, mcp, guard, skip, hook,
+      # section, config, git, run, message, work, interaction, validate.
       class Agm < ::Anfs::SDK::Tool
         # The agm harness commands
         def harness
@@ -39,6 +39,11 @@ module Anfs
         # The agm hook commands
         def hook
           @hook ||= Hook.new(@client)
+        end
+
+        # The agm section commands
+        def section
+          @section ||= Section.new(@client)
         end
 
         # The agm config commands
@@ -140,43 +145,6 @@ module Anfs
             "yes" => yes
           }
           call("agm.sync", params, &)
-        end
-
-        # This tool's block of a new space's space.yml
-        #
-        # The space-sections contract (lib/anfs/sections.sh): wsm new calls it
-        # for its block, keyed by its package's name; the ui's wizard calls it
-        # over RPC. --questions prints what it asks and the block its defaults
-        # make; otherwise it prints the block from --answers, or asked at the
-        # terminal with -i. It writes nothing.
-        #
-        # Method agm.section (agm section). Grant: read. Package: anfs/agm.
-        # Experimental: it may change or go in any release.
-        #
-        # @param space [String, Numeric] The new space's id (ID)
-        # @param defaults [String, Numeric] The default in force, the cascade's (null: the tool's own) (JSON)
-        # @param answers [String, Numeric] The answers, by question id (a JSON object) (JSON)
-        # @param questions [Boolean] Print the questions and the defaults' block
-        # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @return [Hash, Array<Hash>] as the JSON has it (no result declared)
-        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-        #   is then {"exit" => 0}
-        def section(
-          space: nil,
-          defaults: nil,
-          answers: nil,
-          questions: nil,
-          yes: nil,
-          &
-        )
-          params = {
-            "space" => space,
-            "defaults" => defaults,
-            "answers" => answers,
-            "questions" => questions,
-            "yes" => yes
-          }
-          call("agm.section", params, &)
         end
 
         # Events a rule rejected for its queue or rate, never run
@@ -1582,6 +1550,46 @@ module Anfs
               "path" => path
             }
             call("agm.hook.run", params, &)
+          end
+        end
+
+        # agm section: 1 method
+        class Section < ::Anfs::SDK::Tool
+          # This tool's block of a new space's space.yml
+          #
+          # The space-sections contract (lib/anfs/sections.sh): wsm new calls it
+          # for its block, keyed by its package's name; the ui's wizard calls it
+          # over RPC. --questions prints what it asks and the block its defaults
+          # make; otherwise it prints the block from --answers, or asked at the
+          # terminal with -i. It writes nothing.
+          #
+          # Method agm.section.show (agm section show). Grant: read. Package: anfs/agm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param space [String, Numeric] The new space's id (ID)
+          # @param defaults [String, Numeric] The default in force, the cascade's (null: the tool's own) (JSON)
+          # @param answers [String, Numeric] The answers, by question id (a JSON object) (JSON)
+          # @param questions [Boolean] Print the questions and the defaults' block
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @return [String, Hash] as the JSON has it (no result declared)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def show(
+            space: nil,
+            defaults: nil,
+            answers: nil,
+            questions: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "space" => space,
+              "defaults" => defaults,
+              "answers" => answers,
+              "questions" => questions,
+              "yes" => yes
+            }
+            call("agm.section.show", params, &)
           end
         end
 

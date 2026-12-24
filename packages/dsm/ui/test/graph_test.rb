@@ -2,9 +2,9 @@
 
 # The derived ready queue in the ui (anfs-rbv2c): dsm list's blocked and blocked_by on the List
 # (the state's word, a mark, a Blocked filter) and the Board (a Blocked column, Ready only what can
-# start, what each waits on); an item's Dependencies (dsm graph <id>: the Mermaid flowchart and
+# start, what each waits on); an item's Dependencies (dsm graph show <id>: the Mermaid flowchart and
 # its layers) and its After, Blocked by, Depth and Unblocks; a unit's. The list is test/fixtures'
-# list.json with dsm 0.31's keys merged in; the graphs dsm graph's real --json
+# list.json with dsm 0.31's keys merged in; the graphs dsm graph show's real --json
 # (graph-anfs-0pj3.json, graph-unit-secrets.json: anfs-dev/docs, 2026-12-19, $HOME as /home/me).
 # Run: core/containers/ui/bin/plugin-test <this ui/>
 require "plugin_helper"
@@ -41,20 +41,20 @@ class DsmGraphBase < PluginTest
     @fixtures ||= {
       "dsm.store.list" => fixture("store-list.json"),
       "wsm.repo.list" => fixture("wsm-repo-list.json"),
-      ["dsm.list", { "repo" => repo }] => list,
-      ["dsm.show", { "ref" => "anfs-0pj3", "repo" => repo }] => item,
-      ["dsm.question", { "id" => "anfs-0pj3", "repo" => repo }] => [],
-      ["dsm.graph", { "id_arg" => "anfs-0pj3", "repo" => repo }] => fixture("graph-anfs-0pj3.json"),
-      ["dsm.show", { "ref" => "anfs-skck", "repo" => repo }] => fixture("show-anfs-skck.json"),
-      ["dsm.graph", { "id_arg" => "anfs-skck", "repo" => repo }] => [fixture("graph-anfs-0pj3.json").first.merge(
+      ["dsm.item.list", { "repo" => repo }] => list,
+      ["dsm.item.show", { "ref" => "anfs-0pj3", "repo" => repo }] => item,
+      ["dsm.item.question.list", { "id" => "anfs-0pj3", "repo" => repo }] => [],
+      ["dsm.graph.show", { "id_arg" => "anfs-0pj3", "repo" => repo }] => fixture("graph-anfs-0pj3.json"),
+      ["dsm.item.show", { "ref" => "anfs-skck", "repo" => repo }] => fixture("show-anfs-skck.json"),
+      ["dsm.graph.show", { "id_arg" => "anfs-skck", "repo" => repo }] => [fixture("graph-anfs-0pj3.json").first.merge(
         "id" => "anfs-skck", "root" => true, "unblocks" => 0
       )],
-      ["dsm.show",
+      ["dsm.item.show",
        { "ref" => "secrets", "repo" => repo }] => { "id" => "secrets", "kind" => "unit", "state" => "active",
                                                     "fields" => {}, "body" => "# secrets\n", "documents" => [] },
-      ["dsm.feature", { "unit_arg" => "secrets", "repo" => repo }] => [],
+      ["dsm.feature.list", { "unit_arg" => "secrets", "repo" => repo }] => [],
       ["dsm.store.show", { "repo" => repo }] => fixture("store-show.json"),
-      ["dsm.graph", { "unit" => "secrets", "repo" => repo }] => fixture("graph-unit-secrets.json"),
+      ["dsm.graph.show", { "unit" => "secrets", "repo" => repo }] => fixture("graph-unit-secrets.json"),
       ["agm.message.list", { "to" => "person" }] => []
     }
   end
@@ -159,7 +159,7 @@ class DsmGraphItemTest < DsmGraphBase
     get "/admin/items/anfs-skck"
     refute_has(body, "items-graph")
 
-    fixtures.delete(["dsm.graph", { "id_arg" => "anfs-0pj3", "repo" => repo }])
+    fixtures.delete(["dsm.graph.show", { "id_arg" => "anfs-0pj3", "repo" => repo }])
     get "/admin/items/anfs-0pj3"
     assert_predicate(last_response, :ok?)
     refute_has(body, "items-graph")

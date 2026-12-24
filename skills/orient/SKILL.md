@@ -34,9 +34,9 @@ program.
 
 2. `dsm unit list`: each unit's objective and state, the store's map. For a store above: `dsm
    units list --repo <its source id>`.
-3. `dsm decision` (newest first) and `dsm doc --type adr,standard,guide`: what was settled and
+3. `dsm decision list` (newest first) and `dsm doc list --type adr,standard,guide`: what was settled and
    how things are done. Read a decision before you work against it.
-4. The latest report or digest, when the store keeps them (`dsm doc --type report
+4. The latest report or digest, when the store keeps them (`dsm doc list --type report
    --sort=-date`): what happened recently, in a page.
 
 ## 3. What is open

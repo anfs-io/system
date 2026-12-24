@@ -2,7 +2,7 @@
 
 module Views
   module Items
-    # The dependency graph of after: (anfs-rbv2c; dsm graph --json), on an item's page (its graph
+    # The dependency graph of after: (anfs-rbv2c; dsm graph show --json), on an item's page (its graph
     # both ways) and a unit's (its open items and what they wait on): the Mermaid flowchart
     # (anfs/ui's diagram), then the same as layers, each item a link (the diagram's nodes are not:
     # mermaid's strict security), with its depth and how many it unblocks. Nothing when there is no
@@ -10,7 +10,7 @@ module Views
     class Graph < Phlex::HTML
       include Parts
 
-      # result: dsm graph's; id: the page's item (nil on a unit's); back: the way back its links carry
+      # result: dsm graph show's; id: the page's item (nil on a unit's); back: the way back its links carry
       def initialize(result:, id: nil, back: nil, title: "Dependencies")
         @result = result
         @id = id

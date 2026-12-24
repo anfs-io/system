@@ -138,12 +138,12 @@ yml() { cat "$SRC/$1/space.yml"; }
   done
   echo '[]' > "$SEC_META"
   contributor sneaky null '[]' '{"x": 1}'
-  sed -i.bak 's/^cli_standard$/cmd_section() { echo "{\\"key\\":\\"taggy\\",\\"value\\":{}}"; }\ncli_standard/' "$SEC_BIN/sneaky"
+  sed -i.bak 's/^cli_standard$/cmd_section_show() { echo "{\\"key\\":\\"taggy\\",\\"value\\":{}}"; }\ncli_standard/' "$SEC_BIN/sneaky"
   declares acme/sneaky installed
   rm -f "$ANFS_STATE_HOME/sections/declared"
   run --separate-stderr wsm new acme/marketing
   [ "$status" -eq 1 ]
-  [[ "$stderr" == *"sneaky section answered the block taggy: not sneaky:"* ]] || { echo "$stderr"; false; }
+  [[ "$stderr" == *"sneaky section show answered the block taggy: not sneaky:"* ]] || { echo "$stderr"; false; }
   [ ! -e "$SRC/marketing" ]
 }
 
@@ -157,7 +157,7 @@ yml() { cat "$SRC/$1/space.yml"; }
   printf '#!/bin/sh\nexit 3\n' > "$SEC_BIN/broken"
   run --separate-stderr wsm new acme/marketing
   [ "$status" -eq 1 ]
-  [[ "$stderr" == *"broken section failed (exit 3); nothing done"* ]]
+  [[ "$stderr" == *"broken section show failed (exit 3); nothing done"* ]]
   [ ! -e "$SRC/marketing/space.yml" ]
 }
 

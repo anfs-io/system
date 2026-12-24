@@ -25,9 +25,9 @@ module DsmUi
 
   # dsm list's rows and dsm search's with the repo of the store they are from beside the SDK's
   # fields: nil when it is the page's (the typed rows of the SDK, and the ui's own field)
-  Item = Anfs::SDK::Result.define(**Anfs::SDK::Tools::Dsm::ListResult.specs, repo: nil)
+  Item = Anfs::SDK::Result.define(**Anfs::SDK::Tools::Dsm::Item::ListResult.specs, repo: nil)
   Found = Anfs::SDK::Result.define(**Anfs::SDK::Tools::Dsm::SearchResult.specs, repo: nil)
-  WITH_REPO = { Anfs::SDK::Tools::Dsm::ListResult => Item, Anfs::SDK::Tools::Dsm::SearchResult => Found }.freeze
+  WITH_REPO = { Anfs::SDK::Tools::Dsm::Item::ListResult => Item, Anfs::SDK::Tools::Dsm::SearchResult => Found }.freeze
 
   # A row of dsm list or search as the plugin's (Item, Found), in this store (a repo id) or the page's (nil)
   def self.with_repo(row, repo = nil)

@@ -10,7 +10,7 @@
 # against it. Anything else in it is for the forms and editors only.
 #
 # Who reads what: dsm, through wsm ls --json's sections.dsm, never the file (the store finder,
-# ~/.local/lib/dsm/stores.sh; dsm notice's grants); dsm section gives wsm new the block's default
+# ~/.local/lib/dsm/stores.sh; dsm notice's grants); dsm section show gives wsm new the block's default
 # and questions.
 $schema: https://json-schema.org/draft/2020-12/schema
 $id: https://raw.githubusercontent.com/anfs-io/system/main/packages/dsm/section.schema.yml

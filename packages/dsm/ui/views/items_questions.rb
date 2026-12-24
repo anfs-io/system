@@ -2,7 +2,7 @@
 
 module Views
   module Items
-    # An item's questions (anfs-nvjor; dsm FORMAT.md 2.10: items/<id>.qa.yml, dsm question
+    # An item's questions (anfs-nvjor; dsm FORMAT.md 2.10: items/<id>.qa.yml, dsm question list
     # <id> --json): the answer panel, beside the document on its page, never in it. Each question a
     # form of its own (a partial save: what is answered is saved, the rest stays open), POST
     # /items/<id>/answers, which runs dsm answer as a job (the plugin's action "answer": the one
@@ -29,7 +29,7 @@ module Views
         # quietly: every item's page reads its questions, and an older dsm has no such verb
         unless @result.nil? || @result.ok?
           return p(class: "items-qa-failed muted text-xs", title: @result.error.to_s) do
-            "Its questions could not be read (dsm question)."
+            "Its questions could not be read (dsm question list)."
           end
         end
 
@@ -152,7 +152,7 @@ module Views
     # The inbox (/items/questions): every open question of every project, the oldest asked first, a
     # list page of anfs/ui's parts (DsmUi::QuestionFilters, a FilterSidebar, a ListTable in a
     # ListPage). A row's question opens it on its item's page, at its form. Reads the files through
-    # dsm question now; the index once anfs-adru2 lands.
+    # dsm question list now; the index once anfs-adru2 lands.
     module Questions
       FRAME = "questions-page"
       LINK = { turbo_frame: FRAME, turbo_action: "advance" }.freeze

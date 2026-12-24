@@ -65,9 +65,12 @@ source "$DSM_LIB/dsm.sh"
 
 CLI_TOOL=dsm
 CLI_DESCRIPTION="the document store manager: a space's items, units, documents, questions and register"
-CLI_COMMON="list show search new state validate store"
+# The first kind's noun, implicit at the top level (anfs-gptfs Q3): `cli_cmd "item list"` is typed
+# `dsm list`, its method dsm.item.list
+CLI_NOUN=item
+CLI_COMMON="list show search create update validate store"
 
-cli_cmd list "The items of a docs store: ITEM KIND STATE PROGRESS UNIT TITLE
+cli_cmd "item list" "The items of a docs store: ITEM KIND STATE PROGRESS UNIT TITLE
 
 The store is DIR, --repo's or --space's, else the current directory's
 (format 2: FORMAT.md). STATE is written (draft, ready, done,
@@ -83,15 +86,15 @@ tasks_total, url (its page in the anfs ui: DSM_UI_URL), store (its label),
 blocked, blocked_by, depth and unblocks (derived from after:, FORMAT.md 7.1).
 --up: the stores above too (its parent spaces' docs, up to the top), nearest
 first, STORE after ID; --at: as a commit held them." \
-  --alias ls --arg "[dir]" \
-  --opt "--unblocked: Only what nothing open is in the way of (dsm next)" \
+  --arg "[dir]" \
+  --opt "--unblocked: What can start now: ready, nothing open in its way" \
   --opt "--after-item ids: Only those after one of these (after:; globs)" \
   --opt "--up: The stores above it too, to the top (each row's store)" \
   --opt "--at rev: The items at the store's commit rev (no progress)" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list), from anywhere" \
   --opt "--space id: The source: the docs store of this wsm space" \
-  --table "ITEM:id KIND:kind STATE:state PROGRESS:progress UNIT:unit TITLE:title :path :needs :needs_line :needs_at# :after[] :blocks[] :aka[] :created :closed :priority# :assignee :tags[] :repos[] :merged# :unmerged# :branches[] :commits[] :tasks_done# :tasks_total# :url :store :blocked? :blocked_by[] :depth# :unblocks#" --grant read
-cli_cmd show "One item, unit or document: its fields, what git says of it, its files
+  --table "ITEM:id KIND:kind STATE:state PROGRESS:progress UNIT:unit TITLE:title :path :needs :needs_line :needs_at# :after[] :blocks[] :aka[] :created :closed :priority# :assignee :tags[] :repos[] :merged# :unmerged# :branches[] :commits[] :tasks_done# :tasks_total# :url :store :blocked? :blocked_by[] :depth# :unblocks#"
+cli_cmd "item show" "One item, unit or document: its fields, what git says of it, its files
 
 REF is an id (anfs-7k3q), an old name (machines/09), a path, a unit, a row of
 a unit's feature catalog (crm#deal-outcome: its item, else the row), or a
@@ -117,8 +120,9 @@ text, its links to items), backlinks: what names it, from every store's index
   --opt "--source dir: The source (default: the current directory's project's)" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
   --opt "--space id: The source: the docs store of this wsm space" \
-  --detail "id kind path url:URL type state status progress title description date updated frozen?:- unit attached_to generated verified decision_makers priority# assignee needs needs_line:Needs_the_person needs_at#:- created closed tasks_done#:Tasks tasks_total#:- merged#:- unmerged#:- after[] blocks[] blocked? blocked_by[]:Blocked_by depth# unblocks# aka[] tags[] repos[] branches[] commits[]:- commit_log[sha,repo,subject,merged?]:Commits items[] decisions[] justifies[] supersedes[] superseded_by[] linked_from[] links_to[] catalog features[slug,priority,feature,item,state,progress] files[] documents[path,type,date,status,title,description,relation,attached_to] refs[id,type,store,store_id,repo,path,title,state,via,resolved?,ambiguous?,url]:References backlinks[id,type,store,store_id,repo,path,title,state,via,url] body:- sections{}:- fields{}" --grant read
-cli_cmd feature "A unit's feature catalog, one row per feature in build order
+  --detail "id kind path url:URL type state status progress title description date updated frozen?:- unit attached_to generated verified decision_makers priority# assignee needs needs_line:Needs_the_person needs_at#:- created closed tasks_done#:Tasks tasks_total#:- merged#:- unmerged#:- after[] blocks[] blocked? blocked_by[]:Blocked_by depth# unblocks# aka[] tags[] repos[] branches[] commits[]:- commit_log[sha,repo,subject,merged?]:Commits items[] decisions[] justifies[] supersedes[] superseded_by[] linked_from[] links_to[] catalog features[slug,priority,feature,item,state,progress] files[] documents[path,type,date,status,title,description,relation,attached_to] refs[id,type,store,store_id,repo,path,title,state,via,resolved?,ambiguous?,url]:References backlinks[id,type,store,store_id,repo,path,title,state,via,url] body:- sections{}:- fields{}"
+cli_group feature "A unit's feature catalog: its rows" --default list
+cli_cmd "feature list" "A unit's feature catalog, one row per feature in build order
 
 ITEM UNIT RANK PRIORITY STATE PROGRESS FEATURE AREA: the rows of the
 ## Features section of units/<unit>.md (or of units/<unit>.features.md),
@@ -133,9 +137,10 @@ and line." \
   --opt "--source dir: The source (default: the current directory's project's)" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
   --opt "--space id: The source: the docs store of this wsm space" \
-  --table "ITEM:item UNIT:unit RANK:n# PRIORITY:priority# STATE:state PROGRESS:progress FEATURE:feature AREA:area :slug :what :ref :done? :deferred? :p :file :line#" --grant read
+  --table "ITEM:item UNIT:unit RANK:n# PRIORITY:priority# STATE:state PROGRESS:progress FEATURE:feature AREA:area :slug :what :ref :done? :deferred? :p :file :line#"
 
-cli_cmd doc "The source's documents: DOCUMENT TYPE DATE STATUS UNIT TITLE
+cli_group doc "The source's documents" --default list
+cli_cmd "doc list" "The source's documents: DOCUMENT TYPE DATE STATUS UNIT TITLE
 
 Every document of the source (FORMAT.md 2.9): a .md file with a type, in its
 front matter or by its place (an item's .research.md, adr/, standards/,
@@ -152,8 +157,9 @@ only), frozen (an accepted ADR), file and url (its page in the anfs ui);
   --opt "--front-matter: Each one's front matter whole, in --json's fields" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
   --opt "--space id: The source: the docs store of this wsm space" \
-  --table "DOCUMENT:path TYPE:type DATE:date STATUS:status UNIT:unit TITLE:title :description :items[] :attached_to :attached_kind :decisions[] :supersedes[] :superseded_by[] :justifies[] :linked_from[] :updated :generated :verified :tags[] :typed? :frozen? :file :url :fields{}" --grant read
-cli_cmd decision "Every decision, newest first: DECISION DATE STATUS UNIT TITLE
+  --table "DOCUMENT:path TYPE:type DATE:date STATUS:status UNIT:unit TITLE:title :description :items[] :attached_to :attached_kind :decisions[] :supersedes[] :superseded_by[] :justifies[] :linked_from[] :updated :generated :verified :tags[] :typed? :frozen? :file :url :fields{}"
+cli_group decision "Every decision: ADRs and units' decisions" --default list
+cli_cmd "decision list" "Every decision, newest first: DECISION DATE STATUS UNIT TITLE
 
 The source's ADRs (adr/, or .anfs/store.yml's docs.adr) and every unit's
 decisions (### D<n>. under ## Decisions), one log (FORMAT.md 3). A unit's
@@ -163,21 +169,10 @@ by, supersedes, superseded_by and justifies (the standards it justifies)." \
   --arg "[dir]" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
   --opt "--space id: The source: the docs store of this wsm space" \
-  --table "DECISION:id DATE:date STATUS:status UNIT:unit TITLE:title :ref :kind :path :line# :by :supersedes[] :superseded_by[] :justifies[]" --grant read
+  --table "DECISION:id DATE:date STATUS:status UNIT:unit TITLE:title :ref :kind :path :line# :by :supersedes[] :superseded_by[] :justifies[]"
 
-cli_cmd next "What can start now: ITEM PRIORITY UNBLOCKS UNIT TITLE, the first first
-
-The items whose state is ready and that nothing open is in the way of: every
-item in their after: is done or dropped (FORMAT.md 7.1; an id of another store
-is read from its clone, and one not on this machine is in the way). By
-priority (P0 first, none last), then by how many open items each unblocks,
-directly or through others (most first), then the oldest. --json adds kind,
-state, created, path, url and store." \
-  --arg "[dir]" \
-  --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
-  --opt "--space id: The source: the docs store of this wsm space" \
-  --table "ITEM:id PRIORITY:priority# UNBLOCKS:unblocks# UNIT:unit TITLE:title :kind :state :created :path :url :store" --grant read
-cli_cmd graph "The after: graph as layers: ITEM DEPTH STATE UNBLOCKS TITLE
+cli_group graph "The after: graph of the store's items" --default show
+cli_cmd "graph show" "The after: graph as layers: ITEM DEPTH STATE UNBLOCKS TITLE
 
 A row per item, by DEPTH (the open items before it: 0 can start, and a
 layer's items may run side by side), then by UNBLOCKS (the open items waiting
@@ -192,12 +187,12 @@ entry a node of its own). --json adds after, blocked_by, blocked, cycle (in a
 loop of after:), unit, priority, root, path, url and store. No durations: no
 critical path is weighed." \
   --arg "[id]" \
-  --example "dsm graph anfs-rbv2c" --example "dsm graph --unit records --format mermaid" \
+  --example "dsm graph show anfs-rbv2c" --example "dsm graph show --unit records --format mermaid" \
   --opt "--format form: text (the default: the rows) or mermaid" \
   --opt "--source dir: The source (default: the current directory's project's)" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
   --opt "--space id: The source: the docs store of this wsm space" \
-  --table "ITEM:id DEPTH:depth# STATE:state UNBLOCKS:unblocks# TITLE:title :after[] :blocked_by[] :blocked? :cycle? :unit :priority# :root? :path :url :store" --grant read
+  --table "ITEM:id DEPTH:depth# STATE:state UNBLOCKS:unblocks# TITLE:title :after[] :blocked_by[] :blocked? :cycle? :unit :priority# :root? :path :url :store"
 
 # The index and search, Q&A, the register
 cli_cmd search "Look for words in the stores you see: MATCH TYPE STORE SNIPPET
@@ -229,8 +224,8 @@ nearest store first. For regex, substrings and code tokens (ripgrep, rg)." \
   --opt "--source dir: The source (default: the current directory's project's)" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
   --opt "--space id: The source: the docs store of this wsm space" \
-  --table "MATCH:ref TYPE:type STORE:store SNIPPET:snippet :title :kind :state :unit :date :path :url :store_id" --grant read
-cli_cmd counts "What waits on the person in many stores, in one call: STORE WAITING QUESTIONS NOTICES
+  --table "MATCH:ref TYPE:type STORE:store SNIPPET:snippet :title :kind :state :unit :date :path :url :store_id"
+cli_cmd count "What waits on the person in many stores, in one call: STORE WAITING QUESTIONS NOTICES
 
 For each store given (--repo, once per store): the items waiting on the person
 (needs: person, not done or dropped), the open questions and the notices its
@@ -248,7 +243,7 @@ title, asker, role, date, posted_at, register), the oldest waiting first. A
 store that cannot be read is {repo, error}; the others are still counted." \
   --opt "--repo id...: A store, as a wsm repository id (anfs/docs); once per store" \
   --opt "--limit n: The first n rows of each list (default 5; 0: counts only)" \
-  --example "dsm counts --repo anfs/docs --repo rws/docs --json" --grant read --result records
+  --example "dsm count --repo anfs/docs --repo rws/docs --json" --result records
 cli_cmd index "Bring the source's index current: what changed since it was read
 
 The index (anfs-adru2) is a SQLite database of the source in dsm's cache
@@ -277,18 +272,17 @@ cli_group unit "The units of the project's source" --default list
 cli_cmd "unit list" "The units: UNIT STATE ITEMS OPEN DONE OBJECTIVE
 
 OPEN counts the items draft or ready; DONE those done or dropped. --at: as
-a commit of the store held them." --alias ls --arg "[dir]" \
+a commit of the store held them." --arg "[dir]" \
   --opt "--at rev: The units at the store's commit rev" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
   --opt "--space id: The source: the docs store of this wsm space" \
-  --table "UNIT:unit STATE:state ITEMS:items OPEN:open DONE:done OBJECTIVE:objective :path :url" --grant read
-cli_cmd "unit sync" "Rewrite each unit's generated list of its items (## Items)" \
+  --table "UNIT:unit STATE:state ITEMS:items OPEN:open DONE:done OBJECTIVE:objective :path :url"
+cli_cmd "unit render" "Rewrite each unit's generated list of its items (## Items)" --changes \
   --opt "-n --dry-run: Say which units would change; write nothing" --arg "[dir]" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
   --opt "--space id: The source: the docs store of this wsm space"
 
-cli_group new "A new record in the project's source"
-cli_cmd "new item" "A new item with a fresh id: items/<id>-<slug>.md
+cli_cmd "item create" "A new item with a fresh id: items/<id>-<slug>.md
 
 Prints its path, then its link in the anfs ui when DSM_UI_URL is set
 (--json: id, path, url). Commit it with your other paths: git add -- <file>, then
@@ -313,10 +307,10 @@ item <id> instead, items/<id>-<slug>.<type>.md, its front matter written
   --opt "--repo id: The source as a wsm repository id (anfs/docs)" \
   --opt "--space id: The source: the docs store of this wsm space" \
   --arg "title..." \
-  --example "dsm new item --kind bug --unit machines 'pmm show misses snapshots'" \
-  --example "dsm new item --kind bug --aka r-20261224-1 --body - --commit 'x' < s.md" \
-  --example "dsm new item --attach research anfs-7k3q 'Adopt X: it covers our gaps'"
-cli_cmd "new doc" "A new document at its type's home, its front matter written
+  --example "dsm create --kind bug --unit machines 'pmm show misses snapshots'" \
+  --example "dsm create --kind bug --aka r-20261224-1 --body - --commit 'x' < s.md" \
+  --example "dsm create --attach research anfs-7k3q 'Adopt X: it covers our gaps'"
+cli_cmd "doc create" "A new document at its type's home, its front matter written
 
 --type adr (adr/, or .anfs/store.yml's docs.adr: the next number, <prefix>-NNN-
 <slug>.md or the project's pattern's, status proposed, today's date, MADR's
@@ -343,9 +337,9 @@ write, nothing written (--json: path, type, exists, url; 73 as the write)." \
   --opt "--repo id: The source as a wsm repository id (anfs/docs)" \
   --opt "--space id: The source: the docs store of this wsm space" \
   --arg "[title...]" \
-  --example "dsm new doc --type adr 'Sessions are leases'" \
-  --example "dsm new doc --type report --from - --name weekly.md < r.md" \
-  --example "dsm new doc --type standard --unit toolkit-api 'Roda apps'"
+  --example "dsm doc create --type adr 'Sessions are leases'" \
+  --example "dsm doc create --type report --from - --name weekly.md < r.md" \
+  --example "dsm doc create --type standard --unit toolkit-api 'Roda apps'"
 
 # An item's lifecycle, one commit each (anfs-zr85; ~/.local/lib/dsm/format/write.sh)
 _DSM_WRITE_OPTS=(
@@ -355,52 +349,50 @@ _DSM_WRITE_OPTS=(
   --opt "-m --message text: The commit's subject (default: what changed)"
   --opt "--trailer text...: Another trailer for the commit (give it once per trailer)"
 )
-cli_cmd state "Set an item's state: draft, ready, done or dropped
+cli_cmd "item update" "Change an item's fields: state, priority, unit, after, tags
 
-Writes state:, closed: (done, dropped; taken out otherwise) and a line in
-its ## Log (the date, who, the note); rewrites its unit's list of items;
-commits the files (git commit --only) with Dsm-Item: <id>. done is refused
-while the item's commits are on a branch not merged (it names the branch),
-and warned of when no commit in the space's repos names it yet.
---json: the result {id, path, field, from, to, commit, units}." \
-  --arg "id" --arg "state" "${_DSM_WRITE_OPTS[@]}" \
-  --opt "--note text: Why, in one line (into the log)" \
-  --example "dsm state anfs-7k3q done --note 'merged in stack 0.9.0'"
-cli_cmd log "Add a line to an item's log: what happened
+Each FIELD=VALUE in one write and one commit (git commit --only) with
+Dsm-Item: <id>. state is draft, ready, done or dropped: it writes closed:
+(done, dropped; taken out otherwise) and a line in its ## Log (the date,
+who, --note); done is refused while the item's commits are on a branch not
+merged (it names the branch), and warned of when no commit in the space's
+repos names it yet. priority 0 (highest) to 4; assignee an actor; unit a
+unit's id; after item ids, comma-separated (each must be an item); tags
+comma-separated words. An empty value, or -, takes the field out. Its
+unit's list of items is rewritten (both units' when unit changes).
+--json: {id, path, field, from, to, commit, units, fields} (field, from
+and to: the first change's; fields: every field it changed)." \
+  --arg "id" --arg "assignment..." "${_DSM_WRITE_OPTS[@]}" \
+  --opt "--note text: Why, in one line (into the log and the commit's subject)" \
+  --example "dsm update anfs-7k3q state=done --note 'merged in stack 0.9.0'" \
+  --example "dsm set anfs-7k3q priority=1 after=anfs-0ld1,anfs-f1x0"
+cli_group "item log" "An item's log: what happened, newest first"
+cli_cmd "item log create" "Add a line to an item's log: what happened
 
 The line goes in its ## Log (FORMAT.md 2.5) under today's entry, newest
 first (the section and the entry made when missing), --more's text indented
 under it; a line its log has already changes nothing (a retry). One commit,
-as state's. Its prose is yours to write by hand; its state is dsm state's." \
+as update's. Its prose is yours to write by hand; its state is dsm update's." \
   --arg "id" --arg "text..." "${_DSM_WRITE_OPTS[@]}" \
   --opt "--more file: More text under the line (- is stdin)" \
-  --example "dsm log anfs-7k3q 'r-20261224-1: fixed in anfs/kernel 1a2b3c4 (2026-12-24)'"
-cli_cmd promote "Make an item a plan: kind plan, and the plan's sections it lacks
+  --example "dsm log create anfs-7k3q 'r-20261224-1: fixed in anfs/kernel 1a2b3c4'"
+cli_cmd "item promote" "Make an item a plan: kind plan, and the plan's sections it lacks
 
 Spec (an acceptance line to write), Plan and Tasks go below its body (before
 its ## Log), nothing removed; a line in its log; its state is not changed.
-One commit, as state's. A feature catalog's row (crm#deal-outcome) becomes a
+One commit, as update's. A feature catalog's row (crm#deal-outcome) becomes a
 plan item: the feature its title, What its Spec, the row's priority, area
 and Deferred, aka the slug; the row's Item cell then names it." \
   --arg "id" "${_DSM_WRITE_OPTS[@]}" \
   --example "dsm promote 'crm#deal-outcome'"
-cli_cmd verify "Record the person's review of an item: verified: {by, at}
+cli_cmd "item verify" "Record the person's review of an item: verified: {by, at}
 
 The person's, never an agent's (refused under DSM_AGENT, 77): a report
 marks a claim resting on a document an agent generated and nobody verified
-since (FORMAT.md 2.1). One commit, as state's." \
+since (FORMAT.md 2.1). One commit, as update's." \
   --arg "id" "${_DSM_WRITE_OPTS[@]}" \
   --opt "--by actor: Who reviewed it (default human:<user>)" \
   --opt "--note text: Why, in one line (into the commit's subject)"
-cli_cmd set "Set a field of an item: priority, assignee, unit, after or tags
-
-priority 0 (highest) to 4; assignee an actor; unit a unit's id; after item
-ids, comma-separated (each must be an item); tags comma-separated words. An
-empty value, or -, takes the field out. One commit, as state's; a unit
-changed rewrites both units' lists." \
-  --arg "id" --arg "field" --arg "value" "${_DSM_WRITE_OPTS[@]}" \
-  --example "dsm set anfs-7k3q priority 1" \
-  --example "dsm set anfs-7k3q after anfs-0ld1,anfs-f1x0"
 
 # Questions beside an item, answered in the ui or here (anfs-nvjor; FORMAT.md 2.10;
 # ~/.local/lib/dsm/format/qa.sh): items/<id>.qa.yml, one commit per ask and per answer
@@ -408,7 +400,7 @@ _DSM_SOURCE_OPTS=(
   --opt "--repo id: The source as a wsm repository id (anfs/docs; default: the current directory's)"
   --opt "--space id: The source: the docs store of this wsm space"
 )
-cli_cmd ask "Ask the person questions about an item, answered beside it in the ui
+cli_cmd "item ask" "Ask the person questions about an item, answered beside it in the ui
 
 A round of questions in items/<id>.qa.yml (FORMAT.md 2.10), numbered on
 from the item's last (Q1, Q2, ...: the item's prose refers to them): one
@@ -427,7 +419,7 @@ questions, commit, url}." \
   --opt "--by actor: Who asks (default DSM_AGENT, else human:<user>)" \
   --example "dsm ask anfs-7k3q --question 'Ship it behind a flag?' --type bool" \
   --example "dsm ask anfs-7k3q --from questions.yml"
-cli_cmd answer "Answer an item's question: the one write path, the ui's and yours
+cli_cmd "item answer" "Answer an item's question: the one write path, the ui's and yours
 
 Writes the answer into items/<id>.qa.yml: value (bool true or false;
 select one of its options; multi a comma list of them, - for none; text
@@ -444,7 +436,7 @@ event (data: question, state, round), which wakes dsm wait. --json:
   --opt "--by actor: Who answers (default DSM_AGENT, else human:<user>)" \
   --example "dsm answer anfs-7k3q Q1 yes --note 'behind ANFS_X'" \
   --example "dsm answer anfs-7k3q Q2 --discuss --note 'neither: talk first'"
-cli_cmd wait "Wait until an item's questions are answered
+cli_cmd "item wait" "Wait until an item's questions are answered
 
 Waits for the questions open now: exit 0 once all of them (--answered any:
 one) are no longer open (answered, to discuss or withdrawn), 1 at the
@@ -452,20 +444,29 @@ timeout; 0 at once when none is open. Built to run as a background
 command. Woken by the question.answered and question.asked events of the
 item (the source's space), any source.updated, and a change of the file (a
 pull); the file is read again then, never on a timer. Then prints those
-questions (--json: dsm question's rows)." \
+questions (--json: dsm question list's rows)." \
   --arg "id" "${_DSM_SOURCE_OPTS[@]}" \
   --opt "--answered which: all (the default) or any" \
   --opt "--timeout secs: Give up after this long (default 3600)" --result records \
   --example "dsm wait anfs-7k3q --timeout 7200"
-cli_cmd question "Questions of a source or item: QUESTION ITEM STATE TYPE ANSWER PROMPT
+cli_group "item question" "The questions asked of the person, beside their items" --default list
+cli_cmd "item question list" "Questions of a source or item: QUESTION ITEM STATE TYPE ANSWER PROMPT
 
 Every items/<id>.qa.yml's questions, the oldest asked first. --state
 open,discuss filters. --json: a row per question: item, title, item_state,
 unit, url (the item's page), file, round, id, prompt, type, options, state,
 value (true/false, a string, a list), note, asked_by, session, asked_at,
 answered_by, answered_at." \
-  --alias qa --arg "[id]" "${_DSM_SOURCE_OPTS[@]}" \
-  --opt "--state states: Only these: open, answered, discuss, withdrawn (comma-separated)" --grant read --result records
+  --arg "[id]" "${_DSM_SOURCE_OPTS[@]}" \
+  --opt "--state states: Only these: open, answered, discuss, withdrawn (comma-separated)" --result records
+cli_cmd "item question show" "One question: its prompt, its choices, its answer and who gave it
+
+Item ID's question QUESTION (Q<n>), from items/<id>.qa.yml: its fields as
+dsm question list's row, the item's title and state, its link in the anfs
+ui (the item's page, where the answer panel is). --json: the row." \
+  --arg "id" --arg "question" "${_DSM_SOURCE_OPTS[@]}" \
+  --example "dsm question show anfs-7k3q Q2" \
+  --detail "id:Name item title:Item_title item_state:Item_state state type prompt options[] value note round# asked_by asked_at answered_by answered_at session unit url:URL"
 
 # The register (anfs-zil8n; FORMAT.md 2.12; ~/.local/lib/dsm/format/notice.sh): notices to the
 # organisation in the register the asking space resolves to, one commit each write
@@ -487,7 +488,7 @@ notice respond), --informed are told; the poster is accountable. Anyone
 may inform; naming a space Responsible or Consulted needs authority over it:
 the poster is it or above it, or its space.yml (or one above it) grants it
 (dsm.notices.demand). --comment-by (or --proposed): a proposal, final with
-dsm notice final; else final now. --supersedes: an earlier notice, out of
+dsm notice finalize; else final now. --supersedes: an earlier notice, out of
 force once this one is final. --expires: in force through that day." \
   --arg "title..." "${_DSM_ASKER_OPTS[@]}" \
   --opt "--summary text: What it says (markdown)" \
@@ -519,9 +520,9 @@ expires, supersedes, superseded_by, document, visible, in_force, owed (a
 response or action due from the asking space), pending (the addressed
 spaces still pending), written (the state as written), path, url, asker
 (the asking space) and register." \
-  --alias ls "${_DSM_ASKER_OPTS[@]}" \
+  "${_DSM_ASKER_OPTS[@]}" \
   --opt "--in-force: Only what is in force for the asking space" \
-  --table "NOTICE:id STATE:state DATE:date POSTED_BY:poster ROLE:role STATUS:status TITLE:title :summary :posted_at :audience[] :responsible[] :consulted[] :informed[] :comment_by :expires :supersedes :superseded_by[] :document :visible? :in_force? :owed? :pending# :written :path :url :asker :register" --grant read
+  --table "NOTICE:id STATE:state DATE:date POSTED_BY:poster ROLE:role STATUS:status TITLE:title :summary :posted_at :audience[] :responsible[] :consulted[] :informed[] :comment_by :expires :supersedes :superseded_by[] :document :visible? :in_force? :owed? :pending# :written :path :url :asker :register"
 cli_cmd "notice show" "One notice: what it says, and each addressed space's status
 
 Its fields, its summary, then RACI: each space, its role and its status, read
@@ -530,7 +531,7 @@ from the responses (notices/<id>.qa.yml) and the items whose refs: name it
 it. --json: list's keys, plus statuses (space, role, status, question,
 response, items), questions, uptake, file, register, register_repo." \
   --arg "id" "${_DSM_ASKER_OPTS[@]}" \
-  --opt "--url: Print only its link in the anfs ui (DSM_UI_URL)" --grant read --detail-json records \
+  --opt "--url: Print only its link in the anfs ui (DSM_UI_URL)" --detail-json records \
   --detail "id:Name title state posted register audience[] comment_by expires supersedes superseded_by[] document withdrawn url:URL you summary raci[]:RACI named_by[]:Named_by"
 cli_cmd "notice respond" "Respond to a notice as a Responsible or Consulted space
 
@@ -548,10 +549,10 @@ notice: that is its acting and done." \
   --opt "--no-commit: Write the file; commit nothing" \
   --opt "--trailer text...: Another trailer for the commit (give it once per trailer)" \
   --example "dsm notice respond anfs-x1y2 --space org/product --comment 'fine by us; the icons need a week'"
-cli_cmd "notice final" "Make a proposal final: in force from now
+cli_cmd "notice finalize" "Make a proposal final: in force from now
 
 The poster's (or a space above it). Held while its comment period is open
-and a Consulted space has not responded. One commit, then notice.final." \
+and a Consulted space has not responded. One commit, then notice.finalized." \
   --arg "id" "${_DSM_ASKER_OPTS[@]}" \
   --opt "--no-commit: Write the file; commit nothing" \
   --opt "--trailer text...: Another trailer for the commit (give it once per trailer)"
@@ -587,7 +588,7 @@ home elsewhere (a standard to standards/), links to it rewritten. -n says
 what it would do." \
   --opt "--to version: 2.1 (documents, typed by front matter)" \
   --opt "--move: With --to 2.1: move a typed document to its type's home, rewriting links" \
-  --opt "-n --dry-run: Say what it would do; change nothing" \
+  --opt "-n --dry-run: Say what it would do; change nothing" --changes \
   --opt "--commit: Commit each step (a series of commits, only the paths it changed)" \
   --opt "--trailer text...: A trailer for each commit's message (give it once per trailer)" \
   --opt "--item id...: With --commit: the item the migration is done for, as each commit's Dsm-Item: trailer (give it once per item)" \
@@ -603,11 +604,12 @@ no space's docs: .anfs/id, .anfs/store.yml and notices/). REPOS are the
 repos whose commits count for its items: its space's tree (each repository
 by the nearest store up the tree), its source: entries among them. --json's up is
 the store above it (its parent space's docs), above every one up to the top;
-deprecated the old keys it is read from (unmigrated: no .anfs/store.yml yet,
+spaces each installed space that reads it as its docs (its own, or the nearest
+up the tree): its dir and its register; deprecated the old keys it is read from (unmigrated: no .anfs/store.yml yet,
 dsm migrate). A store whose settings cannot be read is a warning naming it,
 and is left out; so is an id that names no repo (dsm validate)." \
   --opt "--repo id: Only the store that is this wsm repository (anfs/docs)" \
-  --alias ls --table "STORE:store SPACE:space KIND:kind SOURCE:source REPOS:repos[] :id :file :settings :source_id :prefix :ids[] :deprecated[] :up :above[]" --grant read
+  --table "STORE:store SPACE:space KIND:kind SOURCE:source REPOS:repos[] :id :file :settings :source_id :prefix :ids[] :deprecated[] :up :above[] :spaces{}"
 cli_cmd "store show" "One docs store: its space, id, settings and repos
 
 Above: the stores above it, nearest first (its parent spaces' docs), which a
@@ -624,15 +626,7 @@ as dsm list finds it (its files, or a repo whose commits count for it)." --arg "
   --opt "--path file: The store this file is in (it need not exist yet)" \
   --opt "--repo id: The store as a wsm repository (anfs/docs: wsm repo list)" \
   --opt "--space id: The store the wsm space reads (its own, else the nearest up the tree)" \
-  --detail "store:Name id space for_space:- docs:- register:- kind file settings prefix source{} source.id:Source_id source.path:Source above[store,space,id,source_id,path]:Above repos[id,path,common] unresolved[id,severity] deprecated[] planned[] priorities{} adr{} adr.dir:ADR_directory adr.pattern:ADR_names" --grant read
-cli_cmd "store spaces" "Each installed space's stores: SPACE DOCS REGISTER DIR
-
-The docs store and the register each installed space resolves to (its
-dsm.stores, else its parent's, up the tree; the register at the top, the top's
-docs), as wsm repository ids. What a space page shows of its stores, and
-where a tool asks which repository is a space's docs or register
-(--space: one space's)." \
-  --table "SPACE:space DOCS:docs REGISTER:register DIR:dir" --grant read
+  --detail "store:Name id space for_space:- docs:- register:- kind file settings prefix source{} source.id:Source_id source.path:Source above[store,space,id,source_id,path]:Above repos[id,path,common] unresolved[id,severity] deprecated[] planned[] priorities{} adr{} adr.dir:ADR_directory adr.pattern:ADR_names"
 # dsm's block of a new space.yml, dsm: (the space-sections contract, lib/anfs/sections.sh;
 # package.yml meta: section:, its schema section.schema.yml): its own docs store, or the parent's
 # (left out: read up the tree). The default in force is the block ({stores, notices}, or null):
@@ -700,7 +694,7 @@ consumers' page. Exit 1 on a fail (--strict: a warn too)." --arg "[dir]" \
   --opt "--space id: The store: the docs store of this wsm space" \
   --example "dsm validate  # the current directory's store: what is not ok, the counts, next:" \
   --example "dsm validate --space acme --json  # every row, for a program" \
-  --table "THING:thing RULE:rule STATUS:status DETAIL:detail :file :line# :field :fix :tool" --grant read
+  --table "THING:thing RULE:rule STATUS:status DETAIL:detail :file :line# :field :fix :tool"
 CLI_VALIDATE_DEFAULT=store
 CLI_VALIDATE_HELP[item]="Items against their own rules: front matter, type, id, title, kind, state
 
@@ -861,7 +855,7 @@ TOPIC
 # --- Commands: the records (~/.local/lib/dsm/format/, index/) -------------------------------------
 
 cmd_list() { _format_lib; _fmt_cmd_list "$@"; }
-cmd_counts() {
+cmd_count() {
   _format_lib
   _notice_lib
   _index_lib
@@ -888,18 +882,17 @@ cmd_search() {
   _sr_cmd "$@"
 }
 cmd_show() { _format_lib; _fmt_cmd_show "$@"; }
-cmd_feature() { _format_lib; _fmt_cmd_feature "$@"; }
+cmd_feature_list() { _format_lib; _fmt_cmd_feature "$@"; }
 cmd_unit_list() { _format_lib; _fmt_cmd_unit_list "$@"; }
-cmd_unit_sync() { _format_lib; _fmt_cmd_unit_sync "$@"; }
-cmd_new_item() {
+cmd_unit_render() { _format_lib; _fmt_cmd_unit_sync "$@"; }
+cmd_create() {
   _format_lib
   if [[ -n "${CLI_OPT[attach]:-}" ]]; then _fmt_cmd_new_attach "$@"; else _fmt_cmd_new_item "$@"; fi
 }
-cmd_new_doc() { _format_lib; _fmt_cmd_new_doc "$@"; }
-cmd_doc() { _format_lib; _fmt_cmd_doc "$@"; }
-cmd_decision() { _format_lib; _fmt_cmd_decision "$@"; }
-cmd_next() { _format_lib; _gr_cmd_next "$@"; }
-cmd_graph() {
+cmd_doc_create() { _format_lib; _fmt_cmd_new_doc "$@"; }
+cmd_doc_list() { _format_lib; _fmt_cmd_doc "$@"; }
+cmd_decision_list() { _format_lib; _fmt_cmd_decision "$@"; }
+cmd_graph_show() {
   _format_lib
   if [[ "${CLI_OPT[format]:-text}" == mermaid ]] && anfs_json_on; then cli_usage_err "--format mermaid is text: drop --json"; fi
   _gr_cmd_graph "$@"
@@ -912,20 +905,20 @@ cmd_validate_store() {
 cli_validate_store() { _fmt_validate_store "$@"; }
 cli_validate_item() { _format_lib; _fmt_validate_records item "$@"; }
 cli_validate_unit() { _format_lib; _fmt_validate_records unit "$@"; }
-cmd_state() { _write_lib; _fmt_cmd_state "$@"; }
+cmd_update() { _write_lib; _fmt_cmd_update "$@"; }
 cmd_promote() { _write_lib; _fmt_cmd_promote "$@"; }
-cmd_log() { _write_lib; _fmt_cmd_log "$@"; }
-cmd_set() { _write_lib; _fmt_cmd_set "$@"; }
+cmd_log_create() { _write_lib; _fmt_cmd_log "$@"; }
 cmd_verify() { _write_lib; _fmt_cmd_verify "$@"; }
 cmd_ask() { _qa_lib; _qa_cmd_ask "$@"; }
 cmd_answer() { _qa_lib; _qa_cmd_answer "$@"; }
 cmd_wait() { _qa_lib; _qa_cmd_wait "$@"; }
-cmd_question() { _qa_lib; _qa_cmd_question "$@"; }
+cmd_question_list() { _qa_lib; _qa_cmd_question "$@"; }
+cmd_question_show() { _qa_lib; _qa_cmd_question_show "$@"; }
 cmd_notice_post() { _notice_lib; _nt_cmd_post "$@"; }
 cmd_notice_list() { _notice_lib; _nt_cmd_list "$@"; }
 cmd_notice_show() { _notice_lib; _nt_cmd_show "$@"; }
 cmd_notice_respond() { _notice_lib; _nt_cmd_respond "$@"; }
-cmd_notice_final() { _notice_lib; _nt_cmd_final "$@"; }
+cmd_notice_finalize() { _notice_lib; _nt_cmd_final "$@"; }
 cmd_notice_withdraw() { _notice_lib; _nt_cmd_withdraw "$@"; }
 cmd_migrate() {
   _format_lib
@@ -957,10 +950,10 @@ _store_repos() {
 }
 
 cmd_store_list() {
-  local i only="" r out c up above
+  local i only="" r out c up above sp k
   _stores_load
   if _wsm_source; then
-    _project_of_source "$REPLY" || anfs_fail_next "$EX_NOTFOUND" "dsm store spaces" "$(anfs_display "$REPLY"): no docs store (no space's dsm.stores names it)"
+    _project_of_source "$REPLY" || anfs_fail_next "$EX_NOTFOUND" "dsm store list" "$(anfs_display "$REPLY"): no docs store (no space's dsm.stores names it)"
     only="$REPLY"
   fi
   {
@@ -976,8 +969,18 @@ cmd_store_list() {
       _store_chain "$i"
       for c in "${CHAIN[@]:1}"; do above+="${above:+ }${P_NAME[$c]}"; done
       [[ ${#CHAIN[@]} -lt 2 ]] || up="${P_NAME[${CHAIN[1]}]}"
+      # the installed spaces that read it as their docs store (their own, or the nearest up the
+      # tree): each one's directory and the register it resolves to
+      sp='{}'
+      if anfs_json_on || [[ "${ANFS_TABLE:-}" == json ]]; then
+        for k in "${!P_SPNAME[@]}"; do
+          [[ -n "${P_SID[$i]}" && "${P_SPSID[$k]}" == "${P_SID[$i]}" ]] || continue
+          sp=$(jq -c --arg s "${P_SPNAME[$k]}" --arg d "${P_SPDIR[$k]}" --arg r "${P_SPREG[$k]:-}" \
+            '. + {($s): {dir: $d, register: (if $r == "" then null else $r end)}}' <<< "$sp")
+        done
+      fi
       anfs_row "${P_NAME[$i]}" "${P_SPACE[$i]:--}" "${P_STYPE[$i]}" "${P_SPATH[$i]}" "$out" "${P_STORE[$i]}" "${P_FILE[$i]}" "${P_CFILE[$i]}" \
-        "${P_SID[$i]}" "${P_PREFIX[$i]:-${P_NAME[$i]}}" "${P_IDS[$i]//$RS/ }" "${P_DEP[$i]}" "$up" "$above"
+        "${P_SID[$i]}" "${P_PREFIX[$i]:-${P_NAME[$i]}}" "${P_IDS[$i]//$RS/ }" "${P_DEP[$i]}" "$up" "$above" "$sp"
     done
   } | anfs_table
 }
@@ -996,7 +999,7 @@ cmd_store_show() {
       anfs_fail_next "$EX_NOTFOUND" "dsm store list" "$(anfs_display "$L_PATH"): in no docs store"
   elif _wsm_source; then
     [[ -z "${1:-}" ]] || cli_usage_err "give a store, or --repo or --space, not both"
-    _project_of_source "$REPLY" || anfs_fail_next "$EX_NOTFOUND" "dsm store spaces" "$(anfs_display "$REPLY"): no docs store (no space's dsm.stores names it)"
+    _project_of_source "$REPLY" || anfs_fail_next "$EX_NOTFOUND" "dsm store list" "$(anfs_display "$REPLY"): no docs store (no space's dsm.stores names it)"
   elif [[ -n "${1:-}" ]]; then
     _project_index "$1" || anfs_fail_next "$EX_NOTFOUND" "dsm store list" "$1: no such store"
   else
@@ -1057,14 +1060,11 @@ cmd_store_show() {
   anfs_detail
 }
 
-cmd_store_spaces() {
-  local k
-  _stores_load
-  {
-    for k in "${!P_SPNAME[@]}"; do
-      anfs_row "${P_SPNAME[$k]}" "${P_SPSID[$k]}" "${P_SPREG[$k]:-}" "${P_SPDIR[$k]}"
-    done
-  } | anfs_table
+# update's <field>=: the fields it changes (config update's assignment is config.sh's settings)
+complete_assignment() {
+  if [[ "${_CLI_NAME:-}" == update ]]; then printf '%s=\n' state priority assignee unit after tags
+  else _anfs_config_complete "="
+  fi
 }
 
 complete_store() {

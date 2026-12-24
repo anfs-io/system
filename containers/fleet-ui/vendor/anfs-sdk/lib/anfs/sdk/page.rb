@@ -8,9 +8,9 @@ module Anfs
     # the rows before this one (nil after a cursor); next_cursor the next page's after (nil on the
     # last page). A page is its rows (Enumerable), and pages on: next_page, each_page.
     #
-    #   page = anfs.dsm.list(repo:, state: "ready", limit: 50, offset: 100)   # a ui's page 3
+    #   page = anfs.dsm.item.list(repo:, state: "ready", limit: 50, offset: 100)   # a ui's page 3
     #   page.rows.map(&:id); page.total; page.offset
-    #   anfs.dsm.list(repo:, limit: 200).each_page { |p| p.each { ... } }      # an agent's, by cursor
+    #   anfs.dsm.item.list(repo:, limit: 200).each_page { |p| p.each { ... } }      # an agent's, by cursor
     Page = Data.define(:rows, :total, :offset, :next_cursor) do
       include Enumerable
 

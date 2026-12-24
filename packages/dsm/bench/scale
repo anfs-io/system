@@ -81,7 +81,7 @@ make_store() {
     source "$pkg/tests/helper.bash"
     source "$pkg/tests/synth.bash"
     dsm_setup
-    # the store is made by this checkout's dsm (its unit sync), whatever --dsm times
+    # the store is made by this checkout's dsm (its unit render), whatever --dsm times
     DSM="$pkg/home/.local/bin/dsm"
     local t0=$EPOCHREALTIME
     synth_store "$n" >&2

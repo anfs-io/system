@@ -3,7 +3,7 @@
 module Anfs
   module SDK
     # A client of the toolkit API (`anfs rpc`, core AGENTS.md "The toolkit API"): JSON-RPC 2.0, a
-    # request per line. The tools are its accessors (client.dsm.list, client.pmm.image.list,
+    # request per line. The tools are its accessors (client.dsm.item.list, client.pmm.image.list,
     # generated from the schema); #call reaches any method, a tool's the schema does not cover too.
     #
     # Where it goes, the first that is given:
@@ -67,7 +67,7 @@ module Anfs
       # The same transport, another timeout (seconds; nil: none)
       def with(timeout:) = dup.tap { it.reset(timeout) }
 
-      # The Request a typed call makes, not sent (Anfs::SDK.request): request { it.dsm.list(repo:) },
+      # The Request a typed call makes, not sent (Anfs::SDK.request): request { it.dsm.item.list(repo:) },
       # or request("tool.group.verb", key: value); #call sends it
       def request(method = nil, params = {}, &) = SDK.request(method, params, &)
 

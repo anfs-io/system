@@ -16,7 +16,7 @@ setup() {
   file docs/items/acme-x9z2-two.md "---\ntype: item\nid: acme-x9z2\ntitle: Two\nkind: idea\nstate: draft\nunit: alpha\ncreated: 2026-12-02\n---\n\n# Two\n"
   project acme "source: {type: docs, path: ~/docs}\nrepos: [~/code]\nprefix: acme\n"
   cd "$HOME/docs"
-  dsm unit sync >/dev/null
+  dsm unit render >/dev/null
   git add -A && git commit -qm init
 }
 
@@ -134,20 +134,20 @@ ask_three() {
   dsm ask acme-x9z2 --question "And two?" >/dev/null
   dsm answer acme-k3q7 Q1 no >/dev/null
   dsm answer acme-k3q7 Q3 mac >/dev/null
-  run dsm --json question
+  run dsm --json question list
   [ "$status" -eq 0 ]
   [ "$(jq -r 'map(.item + ":" + .id) | join(",")' <<< "$output")" = "acme-k3q7:Q1,acme-k3q7:Q2,acme-k3q7:Q3,acme-x9z2:Q1" ]
   [ "$(jq -c '.[0].value' <<< "$output")" = false ]
   [ "$(jq -c '.[2].value' <<< "$output")" = '["mac"]' ]
   [ "$(jq -r '.[0].title + "|" + .[0].file + "|" + (.[0].round | tostring) + "|" + .[0].unit' <<< "$output")" = "Build the one|$QA|1|alpha" ]
-  run dsm --json question --state open
+  run dsm --json question list --state open
   [ "$(jq -r 'map(.item + ":" + .id) | join(",")' <<< "$output")" = "acme-k3q7:Q2,acme-x9z2:Q1" ]
-  run dsm --json question acme-x9z2
+  run dsm --json question list acme-x9z2
   [ "$(jq length <<< "$output")" = 1 ]
-  run dsm question acme-k3q7
+  run dsm question list acme-k3q7
   [ "$status" -eq 0 ]
   [[ "$output" == *"Q3"*"answered"*"multi"*"mac"*"Which hosts?"* ]]
-  run dsm question --state nope
+  run dsm question list --state nope
   [ "$status" -eq 64 ]
 }
 
@@ -160,9 +160,9 @@ ask_three() {
   chmod +x "$BATS_TEST_TMPDIR/bin/yq"
   hash -r
   [ "$(command -v yq)" = "$BATS_TEST_TMPDIR/bin/yq" ]
-  dsm --json question >/dev/null
+  dsm --json question list >/dev/null
   : > "$HOME/yq.log"
-  run dsm --json question
+  run dsm --json question list
   [ "$status" -eq 0 ]
   [ "$(grep -c 'qa\.yml' "$HOME/yq.log")" -eq 0 ]
   [ "$(jq -c '.[1].options' <<< "$output")" = '["sqlite","files"]' ]
@@ -170,15 +170,31 @@ ask_three() {
   # an answer: the index brought current, its sidecar alone read again
   dsm answer acme-k3q7 Q2 sqlite >/dev/null
   : > "$HOME/yq.log"
-  run dsm --json question acme-k3q7
+  run dsm --json question list acme-k3q7
   [ "$(jq -c '[.[] | .value]' <<< "$output")" = '[null,"sqlite",null]' ]
   [ "$(grep -c 'qa\.yml' "$HOME/yq.log")" -eq 1 ]
   # an old name: the item it is
   sed -i.bak 's/^id: acme-k3q7$/id: acme-k3q7\naka: [acme-old1]/' items/acme-k3q7-build-the-one.md && rm -f items/*.bak
   git commit -qam aka
-  run dsm --json question acme-old1
+  run dsm --json question list acme-old1
   [ "$status" -eq 0 ]
   [ "$(jq length <<< "$output")" = 3 ]
+}
+
+@test "question show: one question of an item, through detail.sh; q2 as Q2; none is 1" {
+  ask_three
+  dsm answer acme-k3q7 Q3 mac >/dev/null
+  run dsm question show acme-k3q7 q3
+  [ "$status" -eq 0 ]
+  [[ "$output" == "Name: Q3"* ]]
+  [[ "$output" == *"Item: acme-k3q7"* && "$output" == *"State: answered"* && "$output" == *"Value: mac"* ]]
+  [[ "$output" == *$'Options:\n  - mac'* ]]
+  run dsm question show acme-k3q7 Q3 --json
+  [ "$(jq -r '.id + ":" + .state + ":" + .value + ":" + (.round | tostring) + ":" + (.options | join(","))' <<< "$output")" = "Q3:answered:mac:1:mac,linux,arm" ]
+  run dsm question show acme-k3q7 Q9
+  [ "$status" -eq 1 ]
+  run dsm question show acme-x9z2 Q1
+  [ "$status" -eq 1 ]
 }
 
 @test "validate: a sidecar's problems are errors: its type, item, an answer that is none of its options, an id twice" {

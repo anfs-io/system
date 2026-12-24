@@ -35,7 +35,7 @@
 #   _nt_cmd_list                 dsm notice list (the register, chronological; --in-force)
 #   _nt_cmd_show <id>            dsm notice show
 #   _nt_cmd_respond <id>         dsm notice respond
-#   _nt_cmd_final <id>           dsm notice final
+#   _nt_cmd_final <id>           dsm notice finalize
 #   _nt_cmd_withdraw <id>        dsm notice withdraw
 #   _fmt_lint_notices            [lint: notice]
 
@@ -612,7 +612,7 @@ _nt_cmd_respond() {
   [[ "$role" != responsible ]] || anfs_next "act through an item of $space's whose refs: names $id ({store: ${P_STORE[$NT_RI]}, id: $id})"
 }
 
-# --- dsm notice final, withdraw ----------------------------------------------------------------
+# --- dsm notice finalize, withdraw ----------------------------------------------------------------
 
 # The asking space may change notice NT_DOC: it is the poster or above it
 _nt_owner() {
@@ -638,7 +638,7 @@ _nt_cmd_final() {
   _nt_write "$NT_FILE" "$json" "$NT_HEAD"
   _nt_commit "$id" "notice $id: final" "$NT_FILE"
   _nt_unlock
-  _dsm_event notice.final "$id" poster="$(jq -r '.poster' <<< "$NT_DOC")"
+  _dsm_event notice.finalized "$id" poster="$(jq -r '.poster' <<< "$NT_DOC")"
   if anfs_json_on; then anfs_result id "$id" state final commit "$NT_COMMIT"; return 0; fi
   anfs_info "notice $id: final"
   [[ -z "$NT_COMMIT" ]] || anfs_info "committed $NT_COMMIT (Dsm-Item: $id)"

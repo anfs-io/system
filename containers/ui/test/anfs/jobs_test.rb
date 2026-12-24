@@ -89,8 +89,9 @@ class JobsTest < UiTest
   end
 
   test "runs any owner's request (a plugin's action), under its key, linking back where it says" do
-    state = Anfs::Request.of("dsm.state", id: "anfs-x", state: "done")
-    @answers[["dsm.state", { "id" => "anfs-x", "state" => "done", "yes" => true }]] = [{ "info" => "anfs-x: done" }]
+    state = Anfs::Request.of("dsm.item.update", id: "anfs-x", assignment: ["state=done"])
+    @answers[["dsm.item.update", { "id" => "anfs-x", "assignment" => ["state=done"], "yes" => true }]] =
+      [{ "info" => "anfs-x: done" }]
     owner = Struct.new(:key, :back).new("plugin:items", ["/items", "Back to Items"])
     queue = @hub.follow
 
@@ -98,7 +99,7 @@ class JobsTest < UiTest
     assert_equal owner, @finished.pop(timeout: 5)
 
     assert_attributes job, key: "plugin:items", back: ["/items", "Back to Items"], status: "ok",
-                           title: "dsm.state id=anfs-x state=done", output: ["anfs-x: done"]
+                           title: "dsm.item.update id=anfs-x assignment=state=done", output: ["anfs-x: done"]
     refute_nil @jobs.start_call(owner:, verb: "state", subject: "anfs-y", request: Anfs::Request.of("dsm.nope"))
     @finished.pop(timeout: 5)
     keys = Array.new(queue.size) { queue.pop }

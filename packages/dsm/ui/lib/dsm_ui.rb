@@ -87,7 +87,7 @@ module DsmUi
   # Every project's list read, at once: [[project, result]]
   def lists(plugin, projects) = projects.zip(read_all(plugin, *projects.map { |proj| list_call(proj.repo) }))
 
-  def list_call(repo) = ->(anfs) { anfs.dsm.list(repo:) }
+  def list_call(repo) = ->(anfs) { anfs.dsm.item.list(repo:) }
 
   # Where a page is: Admin's (/admin), an organisation's or one of its spaces' (/<org>,
   # /<org>/<space path>): what the ways back (DsmUi.back) take before a page's own path
@@ -100,7 +100,7 @@ module DsmUi
 
   def date(value) = value.to_s.delete("-").to_i
 
-  # A field of a row, nil when its result has none (dsm list's rows have progress, dsm graph's do not)
+  # A field of a row, nil when its result has none (dsm list's rows have progress, dsm graph show's do not)
   def field(row, name) = row.respond_to?(name) ? row.public_send(name) : nil
 
   # What an item is grouped by (when the list is: none by default): its state (active as the board
@@ -164,7 +164,7 @@ module DsmUi
     "#{item.tasks_done.to_i} of #{total}" if total.positive?
   end
 
-  # A unit's feature catalog (dsm feature <unit> --json): its rows in build order, and how many
+  # A unit's feature catalog (dsm feature list <unit> --json): its rows in build order, and how many
   # are done (✓ or their item done), scheduled (an item) and deferred
   def catalog_counts(rows)
     { "features" => rows.size, "done" => rows.count { it.state == "done" },

@@ -8,11 +8,16 @@ module Anfs
     module Tools
       # skills: agent skills from your sources (linked, live) or npx
       #
-      # The tool psm (anfs/psm). psm: 9 methods, the groups agent, git, validate.
+      # The tool psm (anfs/psm). psm: 8 methods, the groups agent, section, git, validate.
       class Psm < ::Anfs::SDK::Tool
         # The psm agent commands
         def agent
           @agent ||= Agent.new(@client)
+        end
+
+        # The psm section commands
+        def section
+          @section ||= Section.new(@client)
         end
 
         # The psm git commands
@@ -326,43 +331,6 @@ module Anfs
           call("psm.cd", params, &)
         end
 
-        # This tool's block of a new space's space.yml
-        #
-        # The space-sections contract (lib/anfs/sections.sh): wsm new calls it
-        # for its block, keyed by its package's name; the ui's wizard calls it
-        # over RPC. --questions prints what it asks and the block its defaults
-        # make; otherwise it prints the block from --answers, or asked at the
-        # terminal with -i. It writes nothing.
-        #
-        # Method psm.section (psm section). Grant: read. Package: anfs/psm.
-        # Experimental: it may change or go in any release.
-        #
-        # @param space [String, Numeric] The new space's id (ID)
-        # @param defaults [String, Numeric] The default in force, the cascade's (null: the tool's own) (JSON)
-        # @param answers [String, Numeric] The answers, by question id (a JSON object) (JSON)
-        # @param questions [Boolean] Print the questions and the defaults' block
-        # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @return [Hash, Array<Hash>] as the JSON has it (no result declared)
-        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-        #   is then {"exit" => 0}
-        def section(
-          space: nil,
-          defaults: nil,
-          answers: nil,
-          questions: nil,
-          yes: nil,
-          &
-        )
-          params = {
-            "space" => space,
-            "defaults" => defaults,
-            "answers" => answers,
-            "questions" => questions,
-            "yes" => yes
-          }
-          call("psm.section", params, &)
-        end
-
         # psm agent: 2 methods
         class Agent < ::Anfs::SDK::Tool
           # The result of psm.agent.list: a row with the fields agent (String, nil).
@@ -442,6 +410,46 @@ module Anfs
               "agent" => agent
             }
             call("psm.agent.remove", params, &)
+          end
+        end
+
+        # psm section: 1 method
+        class Section < ::Anfs::SDK::Tool
+          # This tool's block of a new space's space.yml
+          #
+          # The space-sections contract (lib/anfs/sections.sh): wsm new calls it
+          # for its block, keyed by its package's name; the ui's wizard calls it
+          # over RPC. --questions prints what it asks and the block its defaults
+          # make; otherwise it prints the block from --answers, or asked at the
+          # terminal with -i. It writes nothing.
+          #
+          # Method psm.section.show (psm section show). Grant: read. Package: anfs/psm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param space [String, Numeric] The new space's id (ID)
+          # @param defaults [String, Numeric] The default in force, the cascade's (null: the tool's own) (JSON)
+          # @param answers [String, Numeric] The answers, by question id (a JSON object) (JSON)
+          # @param questions [Boolean] Print the questions and the defaults' block
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @return [String, Hash] as the JSON has it (no result declared)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def show(
+            space: nil,
+            defaults: nil,
+            answers: nil,
+            questions: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "space" => space,
+              "defaults" => defaults,
+              "answers" => answers,
+              "questions" => questions,
+              "yes" => yes
+            }
+            call("psm.section.show", params, &)
           end
         end
 

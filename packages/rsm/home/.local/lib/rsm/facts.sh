@@ -306,14 +306,14 @@ function indent(s) { match(s, /^[ \t]*/); return RLENGTH }
 END { flush() }
 '
 
-# Where dsm writes a report in the store in use, relative (its type's home: dsm new doc -n), once
+# Where dsm writes a report in the store in use, relative (its type's home: dsm doc create -n), once
 # a process each, into REPLY ("" when dsm says none)
 declare -gA RS_HOME=()
 _rs_report_home() {
   local out
   if [[ -z "${RS_HOME[$RS_DIR]+x}" ]]; then
     RS_HOME[$RS_DIR]=""
-    if out=$(dsm new doc -n --json --type report --name rsm.md --replace --source "$RS_DIR" </dev/null 2>/dev/null); then
+    if out=$(dsm doc create -n --json --type report --name rsm.md --replace --source "$RS_DIR" </dev/null 2>/dev/null); then
       out=$(jq -r '.result.path // ""' <<< "$out")
       out="${out%/*}"
       [[ "$out" == "$RS_DIR"/* ]] && RS_HOME[$RS_DIR]="${out#"$RS_DIR"/}"
@@ -496,9 +496,9 @@ _rs_space_facts() {
   _rs_units "$head" > "$tmp/units.json" & pids+=($!)
   if [[ "$base" != "$head" ]]; then _rs_units "$base" > "$tmp/was.json" & pids+=($!); fi
   if [[ -z "${RS_DOCS[$RS_DIR]:-}" ]]; then
-    { dsm doc --all --front-matter --json "$RS_DIR" </dev/null 2>/dev/null > "$tmp/docs-all.json" || echo '[]' > "$tmp/docs-all.json"; } & pids+=($!)
+    { dsm doc list --all --front-matter --json "$RS_DIR" </dev/null 2>/dev/null > "$tmp/docs-all.json" || echo '[]' > "$tmp/docs-all.json"; } & pids+=($!)
   fi
-  { (cd "$RS_DIR" && dsm question --json </dev/null 2>/dev/null) > "$tmp/questions.json" || echo '[]' > "$tmp/questions.json"; } & pids+=($!)
+  { (cd "$RS_DIR" && dsm question list --json </dev/null 2>/dev/null) > "$tmp/questions.json" || echo '[]' > "$tmp/questions.json"; } & pids+=($!)
   _rs_report_home
   wait "${pids[@]}" || true
   [[ "$base" != "$head" ]] || cp -- "$tmp/units.json" "$tmp/was.json"

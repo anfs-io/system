@@ -260,8 +260,8 @@ module Views
       end
 
       def menus
-        menu("items-state", "Set state", "state", DsmUi::STATES) { "dsm state <id> #{it}" }
-        menu("items-priority", "Set priority", "priority", DsmUi::PRIORITIES) { "dsm set <id> priority #{it}" }
+        menu("items-state", "Set state", "state", DsmUi::STATES) { "dsm update <id> state=#{it}" }
+        menu("items-priority", "Set priority", "priority", DsmUi::PRIORITIES) { "dsm update <id> priority=#{it}" }
         palette
       end
 

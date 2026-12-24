@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# The rail's counts and Home's lists from one dsm counts call, and a page reading only the store
+# The rail's counts and Home's lists from one dsm count call, and a page reading only the store
 # it is about (anfs-tfja3). The reads are the fixtures' (test/fixtures, dsm's and wsm's real --json),
 # the counts' answer made from them (counts_support.rb); a second store is the first's, renamed.
 # Run: core/containers/ui/bin/plugin-test <this ui/>
@@ -34,7 +34,7 @@ class DsmCountsBase < PluginTest
                "path" => "docs", "dir" => "/home/me/spaces/rws/docs" }]
   end
 
-  # what dsm counts answers for the two stores now
+  # what dsm count answers for the two stores now
   def counted
     [counts_for(repo, list: fixture("list.json"), questions:, version: version[repo]),
      counts_for(other, list: fixture("list.json").map { it.merge("id" => "rws-#{it["id"]}") }, version: version[other])
@@ -45,8 +45,8 @@ class DsmCountsBase < PluginTest
     @fixtures ||= {
       "dsm.store.list" => stores,
       "wsm.repo.list" => repos,
-      ["dsm.list", { "repo" => repo }] => fixture("list.json"),
-      ["dsm.list", { "repo" => other }] => fixture("list.json"),
+      ["dsm.item.list", { "repo" => repo }] => fixture("list.json"),
+      ["dsm.item.list", { "repo" => other }] => fixture("list.json"),
       ["agm.message.list", { "to" => "person" }] => []
     }
   end
@@ -55,7 +55,7 @@ class DsmCountsBase < PluginTest
 
   def plugin = ui.opts[:plugins]["items"]
 
-  # what dsm counts answers (a test sets it to a failure)
+  # what dsm count answers (a test sets it to a failure)
   attr_writer :counts
 
   def counts = @counts || counted
@@ -63,13 +63,13 @@ class DsmCountsBase < PluginTest
   # the params of each read of a method
   def asked(name) = reads.filter_map { |method, params| [method, params] if method == name }
 
-  def lists = asked("dsm.list")
+  def lists = asked("dsm.item.list")
 
   def setup
     super
     plugin_app(dir) do |method, params|
       reads << [method, params]
-      next counts if method == "dsm.counts"
+      next counts if method == "dsm.count"
 
       fixtures.fetch(params.empty? ? method : [method, params]) do
         fixtures.fetch([method, params.except("up")]) { { "exit" => 1, "error" => "no fixture: #{method} #{params}" } }
@@ -85,14 +85,14 @@ class DsmCountsTest < DsmCountsBase
     get "/admin/items"
 
     assert_predicate(last_response, :ok?)
-    assert_includes(reads, ["dsm.counts", { "repo" => [repo, other], "limit" => DsmUi::Counts::LIMIT.to_s }])
-    assert_equal(1, reads.count { |method, _| method == "dsm.counts" })
+    assert_includes(reads, ["dsm.count", { "repo" => [repo, other], "limit" => DsmUi::Counts::LIMIT.to_s }])
+    assert_equal(1, reads.count { |method, _| method == "dsm.count" })
     # three waiting in each store, two open questions in the first
     assert_match(%r{aria-label="6 waiting on you">6</span>}, body)
 
     get "/admin"
     assert_has(body, "anfs-dj40", "rws-anfs-dj40", "Questions for you", "anfs-skck Q1: Ship it behind a flag?")
-    assert_equal(1, reads.count { |method, _| method == "dsm.counts" })
+    assert_equal(1, reads.count { |method, _| method == "dsm.count" })
   end
 
   test "reads no store's whole list for them: not the lists, the questions nor the register" do
@@ -104,8 +104,8 @@ class DsmCountsTest < DsmCountsBase
   test "reads every store's list for Admin's page, each once, and every store's register" do
     get "/admin/items"
 
-    assert_equal([["dsm.list", { "repo" => repo, "up" => true }], ["dsm.list", { "repo" => other, "up" => true }]],
-                 lists)
+    assert_equal([["dsm.item.list", { "repo" => repo, "up" => true }],
+                  ["dsm.item.list", { "repo" => other, "up" => true }]], lists)
     get "/admin/register"
     assert_equal([["dsm.notice.list", { "repo" => repo }], ["dsm.notice.list", { "repo" => other }]],
                  asked("dsm.notice.list"))

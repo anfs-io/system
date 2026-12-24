@@ -336,8 +336,8 @@ package's name (not the command's), each under its package's one-line comment (i
 written (`wsm validate` never enforces the order). A block's keys are its package's own words, and
 its package reads it alone: `wsm.{on_enter,anfs}` wsm's; `psm.{skills,inherit}` psm's (wsm
 installs them); `dsm.{stores,notices}` dsm's (`stores`: which repository is the docs store and
-the register, by name, `{docs: docs, register: docs}`; `dsm store spaces` says which store each
-space reads); `pcm.containers`, `pmm.machines`; `agm.coordinator` (`{harness:
+the register, by name, `{docs: docs, register: docs}`; `dsm store list --json` says which spaces
+read each store); `pcm.containers`, `pmm.machines`; `agm.coordinator` (`{harness:
 claude|none, wake, window, arm}`, and what its runs get), `agm.hooks` (the lifecycle hooks, the guard
 `before-edit`'s: `{guard: {level: block, except: [<name>]}}`) and `agm.mcp` agm's;
 `anfsd.{approvals,access,rules,post_merge,dispatcher}` anfsd's; `rsm.reports` (`[{name: weekly,

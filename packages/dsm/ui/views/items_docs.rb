@@ -3,7 +3,7 @@
 module Views
   # The project's documents (dsm format 2.1, FORMAT.md 2.9; anfs-v19zc): Documents (/docs: dsm
   # docs, every typed document but the logs, filtered by type, status, unit, tag and month, each
-  # row its title and, under it, what it concluded), Decisions (/docs/decisions: dsm decision,
+  # row its title and, under it, what it concluded), Decisions (/docs/decisions: dsm decision list,
   # every ADR and every unit's decision as one log, newest first) and a document's page
   # (/docs/<path>: dsm show <path>, its relations both ways beside its text).
   module Docs

@@ -811,23 +811,23 @@ YML
   [ "$(yq -r '.properties | keys | join(",")' "$BATS_TEST_DIRNAME/../section.schema.yml")" = "skills,inherit" ]
   source_dir acme
   skill acme hello
-  run psm section --questions
+  run psm section show --questions
   [ "$status" -eq 0 ]
   [ "$(yq -p json -r '.key + " " + .tool + " " + (.default | tostring)' <<< "$output")" = "psm psm null" ]
   [ "$(yq -p json -r '.questions[0].choices | map(.value) | join(",")' <<< "$output")" = acme/hello ]
-  run psm section --answers '{"skills": ["acme/hello"]}'
+  run psm section show --answers '{"skills": ["acme/hello"]}'
   [ "$status" -eq 0 ]
   [ "$(yq -p json -o json -I0 '.' <<< "$output")" = '{"key":"psm","value":{"skills":["acme/hello"]}}' ]
-  run psm section --answers '{"skills": []}'
+  run psm section show --answers '{"skills": []}'
   [ "$(yq -p json -r '.value' <<< "$output")" = null ]
   # the default in force is the block: its addresses the default answer, its {repo:} entries and inherit kept
   def='{"skills": ["acme/hello", {"repo": "owner/repo"}], "inherit": false}'
-  run psm section --questions --defaults "$def"
+  run psm section show --questions --defaults "$def"
   [ "$(yq -p json -o json -I0 '.questions[0].default' <<< "$output")" = '["acme/hello"]' ]
   [ "$(yq -p json -o json -I0 '.default' <<< "$output")" = '{"skills":["acme/hello",{"repo":"owner/repo"}],"inherit":false}' ]
-  run psm section --defaults "$def" --answers '{"skills": []}'
+  run psm section show --defaults "$def" --answers '{"skills": []}'
   [ "$(yq -p json -o json -I0 '.value' <<< "$output")" = '{"skills":[{"repo":"owner/repo"}],"inherit":false}' ]
   # the old keyed form is no argument it takes
-  run psm section skills
+  run psm section show skills
   [ "$status" -eq 64 ]
 }

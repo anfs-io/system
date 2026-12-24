@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# format 2: an item changed by a command, not by hand (anfs-zr85): dsm state, promote
-# and set. Sourced by dsm for those commands only, after format.sh.
+# format 2: an item changed by a command, not by hand (anfs-zr85): dsm update, log create,
+# promote and verify. Sourced by dsm for those commands only, after format.sh.
 #
 # Each one: reads the source (_fmt_source: --repo, --space), changes the one item's file (front matter
-# and, for state and promote, its ## Log), written atomically; rewrites the generated list of the
-# units whose list changed (dsm unit sync's, those units only); commits the files with
+# and, for a state and promote, its ## Log), written atomically; rewrites the generated list of the
+# units whose list changed (dsm unit render's, those units only); commits the files with
 # `git commit --only` and the trailer Dsm-Item: <id> (and --trailer's), unless --no-commit;
 # then prints what it did, or with --json the result object (anfs_result). Exit 64 used wrongly,
 # 1 otherwise (no such item, a refusal, git failing).
@@ -181,18 +181,79 @@ _fmt_unmerged_branches() {
   REPLY="$out"
 }
 
-# dsm state <id> <draft|ready|done|dropped> [--note TEXT]
-_fmt_cmd_state() {
-  local ref="$1" to="$2" note="${CLI_OPT[note]:-}" from today line
-  _fmt_in "$to" "$FMT_STATES" || cli_usage_err "a state is one of: $FMT_STATES"
+# dsm update <id> <field>=<value>... [--note TEXT] (anfs-gptfs Q6): every change in one write and
+# one commit. The changes are checked before the item is read (usage, 64), each field once
+_fmt_cmd_update() {
+  local ref="$1" note="${CLI_OPT[note]:-}" a f v n msg="" first=""
+  shift
+  [[ $# -gt 0 ]] || cli_usage_err "what to change: <field>=<value>... (fields: $FMT_UPDATE_FIELDS)"
   [[ "$note" != *$'\n'* ]] || cli_usage_err "--note: one line"
+  local -a fields=() values=()
+  local -A seen=()
+  for a in "$@"; do
+    [[ "$a" == ?*=* ]] || cli_usage_err "$a: a change is <field>=<value> (state=done, priority=1)"
+    f="${a%%=*}" v="${a#*=}"
+    _fmt_in "$f" "$FMT_UPDATE_FIELDS" || cli_usage_err "$f: a field changed is one of: $FMT_UPDATE_FIELDS"
+    [[ -z "${seen[$f]:-}" ]] || cli_usage_err "$f: given twice"
+    seen[$f]=1
+    if [[ "$f" == state ]]; then
+      _fmt_in "$v" "$FMT_STATES" || cli_usage_err "a state is one of: $FMT_STATES"
+    else
+      _fmt_set_value "$f" "$v"; v="$REPLY"
+    fi
+    fields+=("$f") values+=("$v")
+  done
   _fmt_write_open "$ref"
-  from="${I_STATE[$W_ID]}"
-  if [[ "$from" == "$to" ]]; then
-    anfs_info "$W_ID is $to already: nothing changed"
-    if anfs_json_on; then anfs_result id "$W_ID" path "$W_FILE" field state from "$from" to "$to" commit "" "units[]" ""; fi
+  W_CHANGED=() W_FROM=() W_TO=()
+  local -a units=()
+  for n in "${!fields[@]}"; do
+    f="${fields[$n]}" v="${values[$n]}"
+    if [[ "$f" == state ]]; then _fmt_state_apply "$v" "$note"; units+=("${I_UNIT[$W_ID]}")
+    else _fmt_set_apply "$f" "$v"; units+=(${REPLY:+$REPLY})
+    fi
+  done
+  if [[ ${#W_CHANGED[@]} -eq 0 ]]; then
+    a=""
+    for n in "${!fields[@]}"; do a+="${a:+, }${fields[$n]} ${values[$n]:-unset}"; done
+    anfs_info "$W_ID: $a already: nothing changed"
+    if anfs_json_on; then anfs_result id "$W_ID" path "$W_FILE" field "${fields[0]}" from "${values[0]}" to "${values[0]}" commit "" "units[]" "" "fields[]" ""; fi
     return 0
   fi
+  # the subject: a state's new state (acme-k3q7: done), another field's name and value
+  for n in "${!W_CHANGED[@]}"; do
+    if [[ "${W_CHANGED[$n]}" == state ]]; then msg+="${msg:+, }${W_TO[$n]}"
+    else msg+="${msg:+, }${W_CHANGED[$n]} ${W_TO[$n]:-unset}"
+    fi
+  done
+  # the unit's list: the item's unit (and both, when unit changed)
+  [[ " ${W_CHANGED[*]} " == *" state "* || " ${W_CHANGED[*]} " == *" unit "* ]] || units=()
+  _fmt_write_close "$W_ID: $msg${note:+: $note}" ${units[@]+"${units[@]}"}
+  a=""
+  for n in "${!W_CHANGED[@]}"; do a+="${a:+, }${W_CHANGED[$n]} ${W_FROM[$n]:-unset} → ${W_TO[$n]:-unset}"; done
+  first="${W_CHANGED[0]}"
+  if anfs_json_on; then
+    local u us="" fs=""
+    for u in ${W_UNITS[@]+"${W_UNITS[@]}"}; do us+="$u"$'\n'; done
+    for f in "${W_CHANGED[@]}"; do fs+="$f"$'\n'; done
+    anfs_result id "$W_ID" path "$W_FILE" field "$first" from "${W_FROM[0]}" to "${W_TO[0]}" commit "$W_COMMIT" "units[]" "$us" "fields[]" "$fs"
+    return 0
+  fi
+  anfs_info "$W_ID: $a"
+  [[ -z "$W_COMMIT" ]] || anfs_info "committed $W_COMMIT (Dsm-Item: $W_ID)"
+}
+
+# The fields update changes; the order they are told in
+FMT_UPDATE_FIELDS="state priority assignee unit after tags"
+
+# A change made (W_CHANGED, W_FROM, W_TO: aligned)
+_fmt_changed() { W_CHANGED+=("$1") W_FROM+=("$2") W_TO+=("$3"); }
+
+# state=<to>: state:, closed: (done, dropped; taken out otherwise) and a line in its ## Log; done
+# refused while its commits are on a branch not merged, warned of when no commit names it
+_fmt_state_apply() {
+  local to="$1" note="$2" from today
+  from="${I_STATE[$W_ID]}"
+  [[ "$from" != "$to" ]] || return 0
   if [[ "$to" == done ]]; then
     _fmt_progress
     if (( ${PG_OPEN[$W_ID]:-0} > 0 )); then
@@ -212,15 +273,13 @@ _fmt_cmd_state() {
     *) _fmt_fm_set closed "" ;;
   esac
   _fmt_actor
-  line="- state: ${from:-none} → $to ($REPLY)${note:+: $note}"
-  _fmt_log_add "$line"
-  _fmt_write_close "$W_ID: $to${note:+: $note}" "${I_UNIT[$W_ID]}"
-  _fmt_write_said "state $from → $to" state "$from" "$to"
+  _fmt_log_add "- state: ${from:-none} → $to ($REPLY)${note:+: $note}"
+  _fmt_changed state "$from" "$to"
 }
 
-# dsm log <id> <text...> [--more FILE|-]: a line in the item's ## Log, under today's entry (made
+# dsm log create <id> <text...> [--more FILE|-]: a line in the item's ## Log, under today's entry (made
 # when it is not the newest), --more's text indented under it; nothing changed when the log has
-# the line already (a retry). One commit, as state's
+# the line already (a retry). One commit, as update's
 _fmt_cmd_log() {
   local ref="$1" text line more="" j src="${CLI_OPT[more]:-}" m
   shift
@@ -293,10 +352,10 @@ _fmt_cmd_promote() {
   _fmt_write_said "promoted: kind $from → plan" kind "$from" plan
 }
 
-# dsm set <id> <field> <value>: priority, assignee, unit, after, tags. An empty value (or -)
-# takes the field out
-_fmt_cmd_set() {
-  local ref="$1" field="$2" value="${3-}" from line a v units=()
+# <field>=<value> of update, but state's, as written (into REPLY): priority, assignee, unit, after,
+# tags checked; an empty value (or -) takes the field out. Usage (64) when it is no such value
+_fmt_set_value() {
+  local field="$1" value="${2-}" a
   local -a list=()
   [[ "$value" != - ]] || value=""
   case "$field" in
@@ -312,15 +371,20 @@ _fmt_cmd_set() {
         [[ "$a" =~ $FMT_WORD_RE ]] || cli_usage_err "$field: '$a': no spaces, quotes, brackets or #"
         _fmt_in "$a" "$value" || value+="${value:+ }$a"
       done ;;
-    *) cli_usage_err "a field set is one of: priority assignee unit after tags" ;;
   esac
-  _fmt_write_open "$ref"
+  REPLY="$value"
+}
+
+# <field>=<value> on the open item (W_ID, FL): a change when it differs; the units whose list it
+# changes into REPLY (unit: the old and the new)
+_fmt_set_apply() {
+  local field="$1" value="$2" from line a v units=""
   case "$field" in
     priority) from="${I_PRIORITY[$W_ID]}" ;;
     assignee) from="${I_ASSIGNEE[$W_ID]}" ;;
     unit) from="${I_UNIT[$W_ID]}"
       [[ -z "$value" || -n "${U_FILE[$value]:-}" ]] || anfs_fail_next 1 "dsm unit list" "unit $value: no such unit"
-      units=("$from" "$value") ;;
+      units="$from $value" ;;
     after) from="${I_AFTER[$W_ID]}"
       # each an item of the store (an old name resolved to its id) or of another store on this
       # machine (anfs-rbv2c: <store id>:<id>, or an id whose prefix is another store's)
@@ -336,11 +400,8 @@ _fmt_cmd_set() {
         anfs_fail 1 "after: a cycle: $W_ID after $REPLY: no order could finish them" ;;
     tags) from="${I_TAGS[$W_ID]}" ;;
   esac
-  if [[ "$from" == "$value" ]]; then
-    anfs_info "$W_ID: $field is ${value:-unset} already: nothing changed"
-    if anfs_json_on; then anfs_result id "$W_ID" path "$W_FILE" field "$field" from "$from" to "$value" commit "" "units[]" ""; fi
-    return 0
-  fi
+  REPLY=""
+  [[ "$from" != "$value" ]] || return 0
   line=""
   if [[ -n "$value" ]]; then
     case "$field" in
@@ -350,8 +411,8 @@ _fmt_cmd_set() {
     esac
   fi
   _fmt_fm_set "$field" "$line"
-  _fmt_write_close "$W_ID: $field ${value:-unset}" ${units[@]+"${units[@]}"}
-  _fmt_write_said "$field ${from:-unset} → ${value:-unset}" "$field" "$from" "$value"
+  _fmt_changed "$field" "$from" "$value"
+  REPLY="$units"
 }
 
 # dsm promote <unit>#<slug>: the row becomes an item (FORMAT.md 2.7), a plan: its title the
@@ -365,7 +426,7 @@ _fmt_promote_row() {
   _fmt_load
   _fmt_rows_load
   r="${ROW_OF[$ref]:-}"
-  [[ -n "$r" ]] || anfs_fail_next "$EX_NOTFOUND" "dsm feature ${ref%%#*}" "$ref: no row of a feature catalog has that slug"
+  [[ -n "$r" ]] || anfs_fail_next "$EX_NOTFOUND" "dsm feature list ${ref%%#*}" "$ref: no row of a feature catalog has that slug"
   if [[ -n "${R_ITEM[$r]}" ]]; then
     anfs_fail_next 1 "dsm promote ${R_ITEM[$r]}" "$ref is ${R_ITEM[$r]} already (its Item cell)"
   fi

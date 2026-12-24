@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module DsmUi
-  # What waits on the person, in every project, from the one call that counts them (dsm counts:
+  # What waits on the person, in every project, from the one call that counts them (dsm count:
   # anfs-tfja3): for each store the count of what waits on the person, of its open questions and of
   # the notices its space owes a response to, the first rows of each (Home's lines) and the store's
   # version. The rail's three counts and Home's three lists read this, in place of every store's
@@ -17,7 +17,7 @@ module DsmUi
     module_function
 
     # [[project, entry]] for the projects (the request's, else every one dsm and wsm know), each entry
-    # dsm counts' Hash for it; a store that could not be counted has none. Empty when the call failed
+    # dsm count's Hash for it; a store that could not be counted has none. Empty when the call failed
     # (an older dsm).
     # org: an organisation's stores only (its Home)
     def read(plugin, projects = nil, org: nil)
@@ -26,9 +26,9 @@ module DsmUi
       projects.filter_map { |project| (entry = entries[project.repo]) && [project, entry] }
     end
 
-    # dsm counts' entry of each store it counted: {repo => entry}; none when the call failed
+    # dsm count's entry of each store it counted: {repo => entry}; none when the call failed
     def call(plugin, projects)
-      result = plugin.read("dsm.counts", repo: projects.map(&:repo), limit: LIMIT.to_s)
+      result = plugin.read("dsm.count", repo: projects.map(&:repo), limit: LIMIT.to_s)
       return {} unless result.ok? && result.rows.is_a?(Array)
 
       result.rows.reject { it.key?("error") }.to_h { [it["repo"], it] }

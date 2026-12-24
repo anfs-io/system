@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# dsm state, promote and set (anfs-zr85): an item changed by a command, one commit each with
+# dsm update, log create, promote (anfs-zr85): an item changed by a command, one commit each with
 # its trailer, its unit's list rewritten, validate left clean. The fixture is project acme's, its
 # source ~/docs, its code ~/code.
 # Run: bats packages/dsm/tests/write.bats </dev/null
@@ -19,7 +19,7 @@ setup() {
   item acme-x9z2-two "id: acme-x9z2\ntitle: Two\nkind: idea\nstate: draft\nunit: alpha\ncreated: 2026-12-02\n" "# Two\n\nAn idea, in one paragraph.\n"
   project acme "source: {type: docs, path: ~/docs}\nrepos: [~/code]\nprefix: acme\n"
   cd "$HOME/docs"
-  dsm unit sync >/dev/null
+  dsm unit render >/dev/null
   git add -A && git commit -qm init
 }
 
@@ -29,7 +29,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
 
 @test "state done: state, closed, a log line, the unit's list; one commit of those files with the trailer; validate clean" {
   file docs/notes/scratch.md "unrelated, uncommitted\n"
-  run dsm state acme-k3q7 done --note "shipped in 1.0"
+  run dsm update acme-k3q7 state=done --note "shipped in 1.0"
   [ "$status" -eq 0 ]
   f=items/acme-k3q7-build-the-one.md
   grep -q '^state: done$' "$f"
@@ -45,7 +45,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   run dsm validate
   [ "$status" -eq 0 ]
   # the same day again: under today's entry
-  run dsm state acme-k3q7 ready
+  run dsm update acme-k3q7 state=ready
   [ "$(sed -n '/^## Log/,/^### 2026-12-01/p' "$f" | grep -c '^- state')" -eq 2 ]
   [ "$(sed -n '/^### 2026-12-15/{n;n;p;}' "$f")" = "- state: done → ready (human:tester)" ]
   not grep -q '^closed:' "$f"
@@ -56,7 +56,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
 @test "state: a log section added when there is none; the agent named; dropped closes; --no-commit commits nothing" {
   export DSM_AGENT=agent-a
   before=$(git rev-parse HEAD)
-  run dsm state acme-x9z2 dropped --no-commit
+  run dsm update acme-x9z2 state=dropped --no-commit
   [ "$status" -eq 0 ]
   [ "$(git rev-parse HEAD)" = "$before" ]
   f=items/acme-x9z2-two.md
@@ -64,7 +64,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ "$(tail -5 "$f")" = "$(printf '## Log\n\n### 2026-12-15\n\n- state: draft → dropped (agent-a)')" ]
   grep -q 'acme-x9z2.*idea, dropped' units/alpha.md
   # the same state again changes nothing
-  run dsm state acme-x9z2 dropped
+  run dsm update acme-x9z2 state=dropped
   [[ "$output" == *"dropped already"* ]]
 }
 
@@ -73,32 +73,32 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   git -C "$HOME/code" commit -q --allow-empty -m "$(printf 'work\n\nDsm-Item: acme-k3q7')"
   git -C "$HOME/code" checkout -q main
   before=$(git rev-parse HEAD)
-  run dsm state acme-k3q7 done
+  run dsm update acme-k3q7 state=done
   [ "$status" -eq 1 ]
   [[ "$output" == *"code:acme-k3q7-work"* ]]
   grep -q '^state: ready$' items/acme-k3q7-build-the-one.md
   [ "$(git rev-parse HEAD)" = "$before" ]
   git -C "$HOME/code" merge -q --ff-only acme-k3q7-work
   git -C "$HOME/code" branch -qd acme-k3q7-work
-  run dsm state acme-k3q7 done
+  run dsm update acme-k3q7 state=done
   [ "$status" -eq 0 ]
 }
 
 @test "state done warns when no commit in the space's repos names the item yet; says nothing when one does (anfs-ov2uo)" {
   # a commit naming it only in its message, its trailer another item's: unbacked
   git -C "$HOME/code" commit -q --allow-empty -m "$(printf 'acme-k3q7 and acme-x9z2\n\nDsm-Item: acme-x9z2')"
-  run dsm state acme-k3q7 done
+  run dsm update acme-k3q7 state=done
   [ "$status" -eq 0 ]
   [[ "$output" == *"warning:"*"acme-k3q7: no commit in the space's repos names it yet (Dsm-Item: acme-k3q7)"* ]]
   grep -q '^state: done$' items/acme-k3q7-build-the-one.md
   # a commit with both trailers backs both
   git -C "$HOME/code" commit -q --allow-empty -m "$(printf 'both\n\nDsm-Item: acme-x9z2\nDsm-Item: acme-k3q7')"
-  dsm state acme-k3q7 ready >/dev/null 2>&1
-  run dsm state acme-k3q7 done
+  dsm update acme-k3q7 state=ready >/dev/null 2>&1
+  run dsm update acme-k3q7 state=done
   [ "$status" -eq 0 ]
   [[ "$output" != *"no commit"* ]]
   # dropped is never warned of
-  run dsm state acme-x9z2 dropped
+  run dsm update acme-x9z2 state=dropped
   [[ "$output" != *"no commit"* ]]
 }
 
@@ -106,7 +106,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   local head
   head=$(git rev-parse HEAD)
   mkdir "$(git rev-parse --git-path rebase-merge)"
-  run dsm state acme-x9z2 ready
+  run dsm update acme-x9z2 state=ready
   [ "$status" -eq 1 ]
   [[ "$output" == *"cannot take a commit now: a rebase is under way"* ]]
   grep -q '^state: ready$' items/acme-x9z2-two.md
@@ -116,24 +116,24 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ "$(git rev-parse HEAD)" = "$head" ]
   rmdir "$(git rev-parse --git-path rebase-merge)"
   git checkout -q --detach
-  run dsm new doc --type standard --commit "A rule"
+  run dsm doc create --type standard --commit "A rule"
   [ "$status" -eq 1 ]
   [[ "$output" == *"no branch is checked out"* ]]
   [ "$(git rev-parse HEAD)" = "$head" ]
 }
 
 @test "state: used wrongly is 64; no such item is 1; --json is the result object" {
-  run dsm state acme-k3q7 started
+  run dsm update acme-k3q7 state=started
   [ "$status" -eq 64 ]
-  run dsm state acme-k3q7
+  run dsm update acme-k3q7
   [ "$status" -eq 64 ]
-  run dsm state acme-zzzz done
+  run dsm update acme-zzzz state=done
   [ "$status" -eq 1 ]
-  run dsm state alpha done
+  run dsm update alpha state=done
   [ "$status" -eq 1 ]
   # a commit backs it: no warning on stderr beside the JSON
   git -C "$HOME/code" commit -q --allow-empty -m "$(printf 'one\n\nDsm-Item: acme-k3q7')"
-  run dsm state alpha/01 done --json
+  run dsm update alpha/01 state=done --json
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '.result | "\(.id) \(.field) \(.from) \(.to) \(.units | length)"')" = "acme-k3q7 state ready done 1" ]
   [ "$(jf "$output" .result.commit)" = "$(git rev-parse --short HEAD)" ]
@@ -163,34 +163,34 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
 }
 
 @test "set: priority, assignee, unit, after, tags; each checked; - takes a field out; a unit change rewrites both lists" {
-  run dsm set acme-x9z2 priority 1
+  run dsm update acme-x9z2 priority=1
   [ "$status" -eq 0 ]
   [ "$(sed -n '/^unit:/{n;p;}' items/acme-x9z2-two.md)" = "priority: 1" ]
   [[ "$(last_msg)" == "acme-x9z2: priority 1"*"Dsm-Item: acme-x9z2"* ]]
-  run dsm set acme-x9z2 priority 5
+  run dsm update acme-x9z2 priority=5
   [ "$status" -eq 64 ]
-  run dsm set acme-x9z2 assignee "human:rob jones"
+  run dsm update acme-x9z2 assignee="human:rob jones"
   grep -q '^assignee: "human:rob jones"$' items/acme-x9z2-two.md
-  run dsm set acme-x9z2 after "acme-k3q7, alpha/01"
+  run dsm update acme-x9z2 after="acme-k3q7, alpha/01"
   grep -q '^after: \[acme-k3q7\]$' items/acme-x9z2-two.md
-  run dsm set acme-x9z2 after acme-zzzz
+  run dsm update acme-x9z2 after=acme-zzzz
   [ "$status" -eq 1 ]
-  run dsm set acme-x9z2 after acme-x9z2
+  run dsm update acme-x9z2 after=acme-x9z2
   [ "$status" -eq 1 ]
-  run dsm set acme-x9z2 tags ui,cli
+  run dsm update acme-x9z2 tags=ui,cli
   grep -q '^tags: \[ui, cli\]$' items/acme-x9z2-two.md
-  run dsm set acme-x9z2 tags "two words"
+  run dsm update acme-x9z2 tags="two words"
   [ "$status" -eq 64 ]
-  run dsm set acme-x9z2 unit nope
+  run dsm update acme-x9z2 unit=nope
   [ "$status" -eq 1 ]
-  run dsm set acme-x9z2 unit beta
+  run dsm update acme-x9z2 unit=beta
   [ "$status" -eq 0 ]
   not grep -q acme-x9z2 units/alpha.md
   grep -q acme-x9z2 units/beta.md
   [ "$(last_files)" = "items/acme-x9z2-two.md units/alpha.md units/beta.md " ]
-  run dsm set acme-x9z2 tags -
+  run dsm update acme-x9z2 tags=-
   not grep -q '^tags:' items/acme-x9z2-two.md
-  run dsm set acme-x9z2 colour red
+  run dsm update acme-x9z2 colour=red
   [ "$status" -eq 64 ]
   run dsm ls --json
   [ "$(jf "$output" '.[] | select(.id == "acme-x9z2") | "\(.priority) \(.assignee) \(.unit) \(.after | join(",")) \(.tags | length)"')" = "1 human:rob jones beta acme-k3q7 0" ]
@@ -205,15 +205,15 @@ printf '%s\n' '[{"repository":"acme/docs","space":"acme","path":"docs","dir":"$H
 STUB
   chmod +x "$BATS_TEST_TMPDIR/bin/wsm"
   cd "$HOME"
-  run dsm set acme-x9z2 priority 0 --repo acme/docs --trailer "Co-Authored-By: a <a@example.com>" -m "two: first"
+  run dsm update acme-x9z2 priority=0 --repo acme/docs --trailer "Co-Authored-By: a <a@example.com>" -m "two: first"
   [ "$status" -eq 0 ]
   msg=$(git -C "$HOME/docs" log -1 --format=%B)
   [[ "$msg" == "two: first"*"Dsm-Item: acme-x9z2"*"Co-Authored-By: a <a@example.com>"* ]]
   run dsm promote acme-x9z2 --space acme --json
   [ "$(jf "$output" .result.to)" = plan ]
-  run dsm state acme-x9z2 ready --repo acme/docs
+  run dsm update acme-x9z2 state=ready --repo acme/docs
   [ "$status" -eq 0 ]
   grep -q '^state: ready$' "$HOME/docs/items/acme-x9z2-two.md"
-  run dsm state acme-x9z2 ready --project acme
+  run dsm update acme-x9z2 state=ready --project acme
   [ "$status" -eq 64 ]
 }

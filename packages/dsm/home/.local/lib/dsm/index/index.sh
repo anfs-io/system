@@ -33,7 +33,7 @@
 #   notices      the register's notices (notices/<id>.yml, FORMAT.md 2.12): id, title, summary
 #                (FTS5), poster, state as written, when, and the whole notice as read (doc: JSON);
 #                notice_qa their responses (notices/<id>.qa.yml), each sidecar whole (JSON):
-#                dsm notice and dsm counts read the register from these (notice.sh's _nt_load)
+#                dsm notice and dsm count read the register from these (notice.sh's _nt_load)
 #   repos        the project's code repos (progress counts their commits) and the source itself
 #   commits      every commit of their default branches, and of their other branches (merged 0),
 #                its subject in FTS5; commit_trailers every trailer of each (key, value, final:

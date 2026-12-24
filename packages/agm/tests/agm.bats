@@ -388,24 +388,24 @@ JSON
 @test "section (no key): agm's block, the MCP servers asked; the default's coordinator and hooks kept; null when empty" {
   space acme abcde23456 'agm:\n  mcp:\n    - {name: grafana, command: [g]}\n'
   local d='{"coordinator":{"harness":"h1","wake":["run.*"]},"hooks":{"start":{"read":["X.md"]}},"mcp":[{"name":"dflt","command":["d"]}]}'
-  agm section --questions --defaults "$d"
+  agm section show --questions --defaults "$d"
   [ "$status" -eq 0 ]
   [ "$(jr "$output" '[.key, .tool] | join(" ")')" = "agm agm" ]
   [ "$(jq_ "$output" '[.questions[] | [.id, .type, .default]]')" = '[["servers","multi",["dflt"]]]' ] || { echo "$output"; false; }
   [ "$(jq_ "$output" '.questions[0].choices')" = '[{"value":"dflt","label":"from the default"},{"value":"grafana","label":"from acme"}]' ]
   [ "$(jq_ "$output" '.default')" = "$d" ] || { echo "$output"; false; }
   # the answers: a server of an installed space's
-  agm section --answers '{"servers":["grafana"]}'
+  agm section show --answers '{"servers":["grafana"]}'
   [ "$status" -eq 0 ]
   [ "$output" = '{"key":"agm","value":{"mcp":[{"name":"grafana","command":["g"]}]}}' ] || { echo "$output"; false; }
-  agm section --defaults "$d" --answers '{"servers":[]}'
+  agm section show --defaults "$d" --answers '{"servers":[]}'
   [ "$(jq_ "$output" '.value')" = '{"coordinator":{"harness":"h1","wake":["run.*"]},"hooks":{"start":{"read":["X.md"]}}}' ] || { echo "$output"; false; }
   # nothing picked, no default: no block
-  agm section --answers '{"servers":[]}'
+  agm section show --answers '{"servers":[]}'
   [ "$status" -eq 0 ]
   [ "$output" = '{"key":"agm","value":null}' ]
-  agm section --answers '{"mcp":[]}'
-  [ "$status" -eq 64 ] && [[ "$stderr" == *"agm section has no question 'mcp'"* ]]
+  agm section show --answers '{"mcp":[]}'
+  [ "$status" -eq 64 ] && [[ "$stderr" == *"agm section show has no question 'mcp'"* ]]
 }
 
 @test "sync: links the instructions, writes the hooks, runs psm sync, wsm skill install, wsm mcp sync; -n is validate installed's rows" {

@@ -4,16 +4,16 @@ module Anfs
   module SDK
     # What a method returns when its result is declared (rpc.discover's `result` schema: a list's
     # columns, a detail's keys): a frozen Data with those fields, keyword-built, `to_h`. The
-    # generated tools define one per method (Tools::Dsm::ShowResult); a list is an Array of them.
+    # generated tools define one per method (Tools::Dsm::Item::ShowResult); a list is an Array of them.
     #
     # A field the result lacks is nil (an array: []); a field the schema does not name is left out,
     # so a result with a new field is read as before (the compatibility policy: a new field in a
     # result is compatible). A nested object, or a list of them, is a Result too
     # (ShowResult::Backlinks); any other value is as the JSON had it, frozen.
     #
-    #   dsm = anfs.dsm.show(ref: "anfs-x")   # => #<data Anfs::SDK::Tools::Dsm::ShowResult id="anfs-x", ...>
+    #   dsm = anfs.dsm.item.show(ref: "anfs-x")   # => #<data Anfs::SDK::Tools::Dsm::Item::ShowResult id="anfs-x", ...>
     #   dsm.title; dsm.to_h; dsm.with(title: "Other")
-    #   anfs.dsm.list.map(&:id)
+    #   anfs.dsm.item.list.map(&:id)
     #
     # A method that declares no result (`result` open in the schema) returns what the JSON had: a
     # Hash, an Array or a String.
@@ -68,7 +68,7 @@ module Anfs
       # The class methods of a result class
       module Of
         # The fields' specs (name => nil, :array, or [class, :one|:many]): to define a class with the
-        # same fields and more (Result.define(**Dsm::ListResult.specs, mine: nil))
+        # same fields and more (Result.define(**Dsm::Item::ListResult.specs, mine: nil))
         attr_reader :specs
 
         # A result from the wire: a Hash (string or symbol keys) as this class; anything else

@@ -2,7 +2,7 @@
 
 # Questions beside an item (anfs-nvjor): the answer panel on the item's page, its POST as dsm
 # answer, the inbox (/admin/items/questions), the rail's count and Home's lines. The reads are dsm's
-# real --json (test/fixtures/questions-anfs-skck.json, recorded from dsm question, its item
+# real --json (test/fixtures/questions-anfs-skck.json, recorded from dsm question list, its item
 # renamed to anfs-skck). Run: core/containers/ui/bin/plugin-test <this ui/>
 require "plugin_helper"
 require_relative "counts_support"
@@ -21,10 +21,10 @@ class DsmQuestionsBase < PluginTest
     @fixtures ||= {
       "dsm.store.list" => fixture("store-list.json"),
       "wsm.repo.list" => fixture("wsm-repo-list.json"),
-      ["dsm.list", { "repo" => repo }] => fixture("list.json"),
-      ["dsm.show", { "ref" => "anfs-skck", "repo" => repo }] => fixture("show-anfs-skck.json"),
-      ["dsm.question", { "id" => "anfs-skck", "repo" => repo }] => questions,
-      ["dsm.question", { "repo" => repo }] => questions,
+      ["dsm.item.list", { "repo" => repo }] => fixture("list.json"),
+      ["dsm.item.show", { "ref" => "anfs-skck", "repo" => repo }] => fixture("show-anfs-skck.json"),
+      ["dsm.item.question.list", { "id" => "anfs-skck", "repo" => repo }] => questions,
+      ["dsm.item.question.list", { "repo" => repo }] => questions,
       counts_key(repo) => [counts_for(repo, list: fixture("list.json"), questions:)],
       ["agm.message.list", { "to" => "person" }] => []
     }
@@ -76,14 +76,15 @@ class DsmAnswerPanelTest < DsmQuestionsBase
   end
 
   test "draws no panel for an item with no questions" do
-    fixtures[["dsm.question", { "id" => "anfs-skck", "repo" => repo }]] = []
+    fixtures[["dsm.item.question.list", { "id" => "anfs-skck", "repo" => repo }]] = []
     get "/admin/items/anfs-skck"
 
     refute_has(body, 'id="qa"', "could not be read")
   end
 
   test "says in a quiet line when they could not be read (an older dsm)" do
-    fixtures[["dsm.question", { "id" => "anfs-skck", "repo" => repo }]] = { "exit" => 1, "error" => "refused" }
+    fixtures[["dsm.item.question.list", { "id" => "anfs-skck", "repo" => repo }]] =
+      { "exit" => 1, "error" => "refused" }
     get "/admin/items/anfs-skck"
 
     assert_has(body, "Its questions could not be read")
@@ -104,7 +105,7 @@ class DsmAnswersTest < DsmQuestionsBase
   test "answers a bool, a select, a multi (none: -) and a text, its value, the note" do
     answer(q: "Q1", act: "answer", value: "true", note: "")
     assert_predicate(last_response, :ok?)
-    assert_equal("dsm.answer", plugin_jobs.started.last[:request].method)
+    assert_equal("dsm.item.answer", plugin_jobs.started.last[:request].method)
     assert_equal(call("Q1", note: "-", value: "true"), params)
     assert_equal({ subject: "anfs-skck", verb: "answer" }, plugin_jobs.started.last.slice(:subject, :verb))
 

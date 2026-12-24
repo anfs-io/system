@@ -106,20 +106,20 @@ items/<id>-<slug>.md    one piece of work: a plan, bug, idea or task
 Your daily loop:
 
 ```sh
-dsm new item --kind task --unit billing "Invoices as PDF"   # a fresh id, and its link in the dashboard
+dsm create --kind task --unit billing "Invoices as PDF"   # a fresh id, and its link in the dashboard
 dsm ls --unit billing                                       # ITEM KIND STATE PROGRESS UNIT TITLE
 dsm show myapp-7k3q
-dsm state myapp-7k3q ready                                  # draft, ready, done, dropped; one commit
-dsm next                                                    # what can start now, the most useful first
+dsm update myapp-7k3q state=ready                           # draft, ready, done, dropped; one commit
+dsm list --unblocked                                        # what can start now, the most useful first
 ```
 
 - An item's **state** is what you intend (draft, ready, done, dropped). Whether it is being worked
   on or merged is its **progress**, and nobody writes that down: put the trailer `Dsm-Item: <id>`
   on every commit for it, in any repo of the space, and dsm reads progress from git.
-- An item that must wait for another says so with `after:` (`dsm set <id> after <id>`, or `new
-  item --after`). dsm works out what is blocked; `dsm next` lists only what is ready and waits on
-  nothing, and `dsm graph` shows the order.
-- An item waiting on you has `needs: person` (`new item --needs person`) and the step under the
+- An item that must wait for another says so with `after:` (`dsm update <id> after=<id>`, or `create
+  --after`). dsm works out what is blocked; `dsm list --unblocked` lists only what is ready and
+  waits on nothing, and `dsm graph show` shows the order.
+- An item waiting on you has `needs: person` (`create --needs person`) and the step under the
   line `**Needs the person:**`. `dsm ls --needs person` is your list.
 - Commit in the docs repo with `git commit --only -- <paths>`, so you commit only your files.
 
@@ -138,10 +138,10 @@ research; a document lists what links to it).
 | `note` | anything else | `notes/` |
 
 ```sh
-dsm new doc --type adr "Invoices are immutable"          # adr/myapp-001-invoices-are-immutable.md
-dsm new item --attach research myapp-7k3q "PDFKit fits"  # the item's research; its description is the conclusion
-dsm doc --type research                                 # DOCUMENT TYPE DATE STATUS UNIT TITLE
-dsm decision                                            # every ADR and unit decision, newest first
+dsm doc create --type adr "Invoices are immutable"          # adr/myapp-001-invoices-are-immutable.md
+dsm create --attach research myapp-7k3q "PDFKit fits"  # the item's research; its description is the conclusion
+dsm doc list --type research                                 # DOCUMENT TYPE DATE STATUS UNIT TITLE
+dsm decision list                                            # every ADR and unit decision, newest first
 ```
 
 ## 4. Questions for you
@@ -151,7 +151,7 @@ may never scroll back to:
 
 ```sh
 dsm ask myapp-7k3q --question "Paginate invoices?" --type bool
-dsm question                  # every open question of the store: QUESTION ITEM STATE TYPE ANSWER PROMPT
+dsm question list                  # every open question of the store: QUESTION ITEM STATE TYPE ANSWER PROMPT
 dsm answer myapp-7k3q Q1 yes  # or answer on the item's page in the dashboard
 ```
 
@@ -206,7 +206,7 @@ record's space (`/myorg/items/<id>`, `/myorg/mobile/items/<id>`). A space's page
 store, its open items and the notices in force. Changes made from a page (a state, a priority, an answer, a response)
 run dsm for you, and only for a viewer on the same machine.
 
-`dsm new item` and `dsm show <id> --url` print a record's page when the machine knows the
+`dsm create` and `dsm show <id> --url` print a record's page when the machine knows the
 dashboard's address: `dsm config set DSM_UI_URL=<its URL>`.
 
 ## 8. Agents

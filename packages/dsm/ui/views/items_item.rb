@@ -11,8 +11,8 @@ module Views
     class Item < Phlex::HTML
       include Parts
 
-      # questions: dsm question <id>'s result (the answer panel: Answers), nil none read
-      # graph: dsm graph <id>'s result (its Dependencies section), nil none read
+      # questions: dsm question list <id>'s result (the answer panel: Answers), nil none read
+      # graph: dsm graph show <id>'s result (its Dependencies section), nil none read
       def initialize(result:, id: nil, back: "/items", questions: nil, may_act: true, graph: nil)
         @result = result
         @graph = graph
@@ -193,7 +193,7 @@ module Views
       end
     end
 
-    # A unit's feature catalog (FORMAT.md 2.7; dsm feature <unit> --json): one compact table in
+    # A unit's feature catalog (FORMAT.md 2.7; dsm feature list <unit> --json): one compact table in
     # build order, the first row built first. A row with an item opens it (Enter, a click); a row
     # without one shows its slug, the id its commits' Dsm-Item: trailer takes. Done and deferred
     # rows are quieter; what each priority means (the store.s priorities) is said under the table.

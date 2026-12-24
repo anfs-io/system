@@ -7,9 +7,11 @@
 #           any level, may be called one (wsm new refuses it; anfs-r569a)
 # class     resource: a definition, written deliberately, in a source's <name>/ folder, one
 #           folder each holding its manifest; record: what happened or is known, a dsm type in a
-#           space's docs store (manifest -); state: a machine's working data (XDG), a collection
-#           a tool keeps and its commands name (organizations, sources, a tool's sessions: anfs-gptfs
-#           Q8), manifest -, never in a source or a docs store
+#           space's docs store (manifest -); state: a collection a tool keeps and its commands
+#           name, with no files of a source or a docs store of its own (anfs-gptfs Q8): a machine's
+#           working data (XDG: organizations, sources, a tool's sessions) or a part of another
+#           kind's records (dsm's: an item's log, a unit's features); manifest -, no validate
+#           subject, no git scope
 # noun      one of them, for messages and `anfs <noun>` (package)
 # tool      the tool that owns the kind (ppm)
 # manifest  the file each resource's folder holds (package.yml): <noun>.yml, or a standard format

@@ -17,7 +17,7 @@ module DsmUi
   # What a blocked item waits on, as its tooltip says it
   def waits_on(item) = "Waits on #{Array(item.blocked_by).join(", ")}"
 
-  # The dependency graph of after: (anfs-rbv2c): dsm graph <id>|--unit <u> --json's rows (one per
+  # The dependency graph of after: (anfs-rbv2c): dsm graph show <id>|--unit <u> --json's rows (one per
   # item: depth, unblocks, state, title, after, blocked_by, blocked, cycle, root), as the layers the
   # page lists and the Mermaid flowchart it draws (anfs/ui's Views::Markdown draws a mermaid fence:
   # anfs-zc5w2). dsm's --format mermaid draws the same; the page builds its own from the rows, as

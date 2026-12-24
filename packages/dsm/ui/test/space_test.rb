@@ -26,7 +26,7 @@ class DsmSpaceBase < PluginTest
       ["wsm.show", { "space" => "lone" }] => none,
       ["dsm.store.show", { "space" => "anfs-dev" }] => fixture("store-show.json"),
       ["dsm.store.show", { "space" => "anfs-dev/orig" }] => fixture("store-show-orig.json"),
-      ["dsm.list", { "repo" => repo }] => fixture("list.json"),
+      ["dsm.item.list", { "repo" => repo }] => fixture("list.json"),
       ["dsm.notice.list", { "space" => "anfs-dev", "in_force" => true }] => in_force,
       ["dsm.notice.list", { "space" => "anfs-dev/orig", "in_force" => true }] => []
     }

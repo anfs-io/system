@@ -17,7 +17,7 @@
 
 # shellcheck disable=SC2034 # the globals here are read by format.sh, migrate.sh and dsm
 FMT_DOC_TYPES="adr standard guide glossary research review findings report release context log transcript note roadmap deliverable"
-# The types a person or an agent writes with dsm new doc, at their homes
+# The types a person or an agent writes with dsm doc create, at their homes
 FMT_DOC_NEW="adr standard guide glossary note"
 # The snapshots: dated, read-only, no status (their item's state is their lifecycle)
 FMT_DOC_SNAPSHOTS="research review findings"
@@ -25,7 +25,7 @@ FMT_DOC_DATED="adr research review findings report release context"
 FMT_ADR_STATUS="proposed accepted rejected deprecated superseded"
 FMT_DOC_STATUS="draft stable deprecated"
 FMT_DOC_FIELDS="type title description date status unit items decisions supersedes superseded_by decision-makers generated verified tags refs"
-# The types an item's attachment may be written as (dsm new item --attach)
+# The types an item's attachment may be written as (dsm create --attach)
 FMT_ATTACH_TYPES="research review findings"
 
 # --- The format a source declares ------------------------------------------------------------
@@ -714,7 +714,7 @@ _doc_ready() {
   _DOC_READY=1
 }
 
-# dsm doc [dir]: the documents, DOCUMENT TYPE DATE STATUS UNIT TITLE; --json every key. Logs and
+# dsm doc list [dir]: the documents, DOCUMENT TYPE DATE STATUS UNIT TITLE; --json every key. Logs and
 # transcripts (records, by the hundred) only when --type names them, or with --all. --front-matter:
 # each one's front matter whole in fields (a tool's own keys, nested: rsm's reports), one yq for all
 _fmt_cmd_doc() {
@@ -770,7 +770,7 @@ _doc_row() {
     "$FMT_SRC/$p" "$REPLY" "${DOC_FM[$p]:-}"
 }
 
-# dsm decision [dir]: every ADR and every unit's D<n>, newest first: DECISION DATE STATUS UNIT
+# dsm decision list [dir]: every ADR and every unit's D<n>, newest first: DECISION DATE STATUS UNIT
 # TITLE; --json adds ref, kind, path, line, by, supersedes, superseded_by, justifies
 _fmt_cmd_decision() {
   local k rows=() just
@@ -855,7 +855,7 @@ _doc_show() {
   anfs_detail
 }
 
-# --- dsm new doc, new item --attach --------------------------------------------------------
+# --- dsm doc create, create --attach --------------------------------------------------------
 
 # The next ADR's file name for <slug> into REPLY: the project's pattern's numbering (docs.adr's
 # pattern: 0008-<slug>.md), else <prefix>-NNN-<slug>.md, one past the highest there
@@ -880,7 +880,7 @@ _doc_adr_name() {
   printf -v REPLY '%s%0*d-%s.md' "$pre" "$width" $(( max + 1 )) "$slug"
 }
 
-# dsm new doc --type adr|standard|guide|glossary|note <title...>: the document at its type's home,
+# dsm doc create --type adr|standard|guide|glossary|note <title...>: the document at its type's home,
 # its front matter written (an ADR: the next number, status proposed, and MADR's sections; the
 # glossary: GLOSSARY.md at the root, its shape's first lines, FORMAT.md 2.13). -n: where it would
 # be written, and whether a document is there (rsm's report: its path before it is written), the
@@ -945,7 +945,7 @@ _fmt_cmd_new_doc() {
   fi
   file="$FMT_SRC/$dir/$name"
   [[ "$dir" != . ]] || file="$FMT_SRC/$name"
-  [[ ! -e "$file" || "${CLI_OPT[replace]:-false}" == true ]] || anfs_fail_next 73 "dsm new doc --replace" "$(anfs_display "$file") exists"
+  [[ ! -e "$file" || "${CLI_OPT[replace]:-false}" == true ]] || anfs_fail_next 73 "dsm doc create --replace" "$(anfs_display "$file") exists"
   if $dry; then
     local exists=false at="$dir/$name"
     [[ ! -e "$file" ]] || exists=true
@@ -991,7 +991,7 @@ _fmt_cmd_new_doc() {
   fi
 }
 
-# The types a tool writes whole (dsm new doc --from): rsm's report, vrm's release, cxm's context
+# The types a tool writes whole (dsm doc create --from): rsm's report, vrm's release, cxm's context
 FMT_DOC_TOOLS="report release context"
 
 # A document given whole (new doc --from), checked, into REPLY: <text> <type> [<title>]. Its front
@@ -1050,7 +1050,7 @@ _doc_commit() {
   _dsm_commit "$msg" "$tr" "$rel"
 }
 
-# dsm new item --attach research|review|findings <id> [description...]: a typed attachment of
+# dsm create --attach research|review|findings <id> [description...]: a typed attachment of
 # an item, items/<id>-<slug>.<type>.md, its front matter written (type, date, the description: what
 # it concluded)
 _fmt_cmd_new_attach() {

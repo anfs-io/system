@@ -101,7 +101,7 @@ a document is).
 | `v1_status` | string | no | the status sentence format 1 wrote; kept by the migration for one release, then removed |
 
 Body: the case; `## Features`, its feature catalog (2.7), when it keeps one; `## Decisions` (3);
-`## Open questions`; `## Completion criteria`; and the generated list of its items, between two comment lines that `dsm unit sync` rewrites:
+`## Open questions`; `## Completion criteria`; and the generated list of its items, between two comment lines that `dsm unit render` rewrites (the marker's words are the format's, from before the command's name changed):
 
 ```
 ## Items
@@ -111,7 +111,7 @@ Body: the case; `## Features`, its feature catalog (2.7), when it keeps one; `##
 <!-- /dsm:items -->
 ```
 
-**[lint: items-list]** a unit's list differs from what `dsm unit sync` would write (warning).
+**[lint: items-list]** a unit's list differs from what `dsm unit render` would write (warning).
 
 ### 2.3 Items: `items/<id>-<slug>.md`
 
@@ -130,7 +130,7 @@ Body: the case; `## Features`, its feature catalog (2.7), when it keeps one; `##
 | `repos` | list of repo names | no | where its commits are expected |
 | `report` | a bug report's id (`r-20261022-1`) | no | a bug reported before 2.5; read as one of its `aka` |
 | `issue` | `<owner>/<repo>#<n>` | no | the GitHub issue it came from or was filed as; one item per issue |
-| `aka` | list | no | the names it is found by: those it had before (format 1's `machines/09`), a bug report's id; `dsm show`, `dsm list --aka` and the report resolve them; one item's only (`dsm new item --aka` refuses one another item has) |
+| `aka` | list | no | the names it is found by: those it had before (format 1's `machines/09`), a bug report's id; `dsm show`, `dsm list --aka` and the report resolve them; one item's only (`dsm create --aka` refuses one another item has) |
 | `objective` | one sentence | no | |
 | `priority` | 0 (highest) to 4 | no | beads' scale; Backlog.md's high, medium, low are 1, 2, 3 |
 | `assignee` | an actor | no | who has it, when someone does |
@@ -161,7 +161,7 @@ ever fed to beads (or carried into Linear as an external id):
   deprecated `name:`; lowercase letters and digits, a letter first, at most 12, no `-`. anfs's items
   are `anfs-7k3q`.
 - **The hash** is lowercase base36 (`0-9a-z`), random, 4 characters while the source holds up to
-  500 items, 5 up to 1500, then 6 (beads' adaptive lengths, at most 8). `dsm new item`
+  500 items, 5 up to 1500, then 6 (beads' adaptive lengths, at most 8). `dsm create`
   allocates one and retries on a clash; nothing ever reuses one.
 - One id space for every kind: the kind can change, the id cannot, so the prefix never encodes it.
   Old names (format 1's `machines/09`) stay findable in `aka`.
@@ -242,7 +242,8 @@ glossary:                       # optional: its glossaries (2.13)
 - **Ids, never paths.** An id is a source's (`<org>/<label>`; `<org>` for its default source) or a
   wsm repository's (`<space>/<name>`); each is resolved through anfs (`anfs source ls`, `wsm repo list`), never by guessing a path.
 - **The name** of a store is its prefix (its label in `dsm store list` and `--store`); `dsm store
-  list` says its space beside it, `dsm store spaces` each space's docs store and register.
+  list` says its space beside it, and in `--json` its `spaces`: each installed space that reads it, its
+  directory and register.
 - **A register-only store** (anfs-4ysxi). The repository a space's `dsm.stores.register` names is a
   store when it has `.anfs/id`, `.anfs/store.yml` and `notices/`, though it holds no `items/` and
   no space calls it its docs: `dsm store list` lists it, kind `register`. `dsm validate` checks only
@@ -314,7 +315,7 @@ file, 2.3) that the row names. Any project may keep one; none has to.
   done; a row's priority is its item's; a `Deferred` row's item is tagged `deferred` (warnings);
   a slug is unique in its unit and plain (errors); a `P` cell is one of the forms above, and an
   `Area` cell an area the unit declares when it declares any (warnings).
-- `dsm feature [<unit>]` is the catalog as one table (`ITEM UNIT RANK PRIORITY STATE PROGRESS
+- `dsm feature list [<unit>]` is the catalog as one table (`ITEM UNIT RANK PRIORITY STATE PROGRESS
   FEATURE AREA`, `--json` every column); `dsm show <unit>` lists it; the ui's Items pages show a unit's
   catalog.
 
@@ -367,9 +368,9 @@ attachment's directory, or in the directory beside a document of the same name (
 | snapshot | `research` | an evaluation, a survey, a comparison, an inventory: things outside, options | `<id>-<slug>.research.md`; a unit's `<unit>.research-<topic>.md` | **attached** |
 | snapshot | `review` | an assessment of something of ours: a review, an audit, a critique | `<id>-<slug>.review.md` (`.critique.md`, `.audit-<x>.md`); `<unit>.review-<topic>-<date>.md` | **attached** |
 | snapshot | `findings` | what a piece of work turned up: residue, a bug hunt's results | `<id>-<slug>.findings.md` (`.inventory.md`, `.residue.md`) | attached |
-| snapshot | `report` | a report's output (rsm's: anfs/rsm, written through `dsm new doc --from`) | `reports/` | standalone, generated |
-| record | `release` | a release's record: its window, its gate, every step's outcome (vrm's: anfs/vrm, written through `dsm new doc --from`) | `releases/` | standalone, generated |
-| record | `context` | a space's context: the facts of its window and their digest, its summary (cxm's: anfs/cxm, written through `dsm new doc --from`) | `context/` | standalone, generated |
+| snapshot | `report` | a report's output (rsm's: anfs/rsm, written through `dsm doc create --from`) | `reports/` | standalone, generated |
+| record | `release` | a release's record: its window, its gate, every step's outcome (vrm's: anfs/vrm, written through `dsm doc create --from`) | `releases/` | standalone, generated |
+| record | `context` | a space's context: the facts of its window and their digest, its summary (cxm's: anfs/cxm, written through `dsm doc create --from`) | `context/` | standalone, generated |
 | record | `log` | what happened, newest first (2.5) | `.log.md`, `-log.md` | attached; no front matter (OKF) |
 | record | `transcript` | raw evidence (sessions, interviews) | an attachment directory | attached; untyped files inside |
 | loose | `note` | a working note, a legacy proposal or plan, anything not yet one of the above | `notes/` | standalone |
@@ -378,7 +379,7 @@ attachment's directory, or in the directory beside a document of the same name (
 
 - **A snapshot attaches to its work**: research (an evaluation, a survey) and a review are an
   attachment of the item (or unit) they serve, typed by their front matter or, without it, by their
-  part name (the Where column). `dsm new item --attach research|review|findings <id>` writes one.
+  part name (the Where column). `dsm create --attach research|review|findings <id>` writes one.
 - **A proposal is not a type**: it is a plan item with `needs: person`; its long form is the item's
   `.research.md`, its decisions land in the item's log, then in a unit's `D<n>` or an ADR. A legacy
   standalone proposal is `type: note` with `tags: [proposal]`.
@@ -438,7 +439,7 @@ matter is what dsm and the ui read. There is no single `docs/` directory.
 | note | free | |
 
 A standard SHOULD open with one line naming who it is for ("For developers of anfs's web apps").
-Agents find standards by `dsm doc --type standard`.
+Agents find standards by `dsm doc list --type standard`.
 
 #### 2.9.5 Checks (2.1)
 
@@ -464,17 +465,17 @@ Agents find standards by `dsm doc --type standard`.
 
 #### 2.9.6 The command line, and the ui
 
-- `dsm doc [--type t] [--unit u] [--status s] [--tags x]`: `DOCUMENT TYPE DATE STATUS UNIT TITLE`;
+- `dsm doc list [--type t] [--unit u] [--status s] [--tags x]`: `DOCUMENT TYPE DATE STATUS UNIT TITLE`;
   logs and transcripts only when `--type` names them (or `--all`). `--json` adds `description`,
   `items`, `attached_to`, `attached_kind`, `decisions`, `supersedes`, `superseded_by`, `justifies`,
   `linked_from`, `updated` (git), `generated`, `verified`, `tags`, `typed`, `frozen`, `file`.
-- `dsm decision`: every ADR and every unit's decision (its `### D<n>.`, and a list numbered
+- `dsm decision list`: every ADR and every unit's decision (its `### D<n>.`, and a list numbered
   under `## Decisions` before format 2) as one log, newest first.
 - `dsm show <path>`: a document, its fields and both directions of every relation; `dsm show
   <item|unit>` lists its `documents`.
-- `dsm new doc --type adr|standard|guide|glossary|note "<title>"` writes the front matter at the
+- `dsm doc create --type adr|standard|guide|glossary|note "<title>"` writes the front matter at the
   type's home; an ADR gets the next `<prefix>-NNN` (or the project's `docs.adr.pattern` numbering)
-  and `status: proposed`; the glossary is `GLOSSARY.md` at the root, its shape's first lines (2.13). `dsm new item --attach research|review|findings <id>` writes a typed
+  and `status: proposed`; the glossary is `GLOSSARY.md` at the root, its shape's first lines (2.13). `dsm create --attach research|review|findings <id>` writes a typed
   attachment of an item.
 - The ui's Documents pages: `/docs`, every document, filtered by type, status,
   unit, tags and date, the description its second line; `/docs/decisions`; a document's page with
@@ -483,7 +484,7 @@ Agents find standards by `dsm doc --type standard`.
 #### 2.9.7 Links to the ui
 
 When `DSM_UI_URL` is set (dsm's settings: the anfs ui's base URL on this machine), dsm
-prints a record's page in the ui: `dsm new item`, `new doc` and `new item --attach` after the
+prints a record's page in the ui: `dsm create`, `doc create` and `create --attach` after the
 path, `dsm show <ref> --url` alone, and every `--json` of `list`, `show`, `docs`, `units list`
 and `new` as `url` (null when the setting is empty). The mapping, the ui's routes
 (its `path` declarations, `item_path`, `unit_path`, `doc_path`; the CLI's `_fmt_url`,
@@ -550,7 +551,7 @@ the truth; the event is only what wakes a waiter. What can be rebuilt from git m
 - `dsm wait <id> [--answered all|any] [--timeout S]`: for the questions open when it starts;
   exit 0 when all (or any) are no longer open, 1 at the timeout; woken by the item's
   `question.*` events, any `source.updated`, and the file changing. Built to run in the background.
-- `dsm question [id] [--state s,...]`: `QUESTION ITEM STATE TYPE ANSWER PROMPT`, the oldest asked
+- `dsm question list [id] [--state s,...]`: `QUESTION ITEM STATE TYPE ANSWER PROMPT`, the oldest asked
   first; `--json` a row per question (item, title, item_state, unit, url, file, round, id, prompt,
   type, options, state, value, note, asked_by, session, asked_at, answered_by, answered_at).
 - The ui: the answer panel beside the item's document (a form per question, saved one at a time),
@@ -645,12 +646,12 @@ raci:                          # each role a list of spaces; a space in one role
 comment_by: "2027-01-20"       # MAY: a proposal's comment period, through that day
 supersedes: org-a1b2           # MAY: the notice this one replaces
 expires: "2027-12-31"          # MAY: in force through that day
-final_at: "..."                # when a proposal was made final (dsm notice final)
+final_at: "..."                # when a proposal was made final (dsm notice finalize)
 withdrawn: {at: "...", by: human:rj, space: org/marketing, reason: "..."}  # withdrawn only
 ```
 
 - **States.** Written: `proposed` (`--comment-by` or `--proposed`), `final` (the default, or
-  `dsm notice final`), `withdrawn` (`dsm notice withdraw`). Read: `superseded` (a final
+  `dsm notice finalize`), `withdrawn` (`dsm notice withdraw`). Read: `superseded` (a final
   notice names it in `supersedes`; a withdrawn or proposed successor does not, so withdrawing v2
   puts v1 back in force), `expired` (the day after `expires`). Withdrawn wins over superseded,
   superseded over expired.
@@ -754,11 +755,11 @@ For <who reads it>: one or two lines.
   **[lint: decisions]** the numbers are unique and increase; a superseded D<m> exists. Link one as
   `units/records.md#d20`. Decisions numbered in a list before format 2 stay as they are.
 - An ADR when a decision crosses units, layers or projects: `adr/<prefix>-NNN-<slug>.md`, MADR 4, a
-  document of type `adr` (2.9: its front matter, its lifecycle, frozen once accepted). `dsm new
-  doc --type adr` numbers it. A project whose ADRs are published under other names
+  document of type `adr` (2.9: its front matter, its lifecycle, frozen once accepted). `dsm doc
+  create --type adr` numbers it. A project whose ADRs are published under other names
   (`adrs/0008-sessions.md`, cited as "ADR 0008") keeps them: `docs.adr` in its `.anfs/store.yml` (2.6)
   names their directory and pattern.
-- `dsm decision` lists both, one log, newest first.
+- `dsm decision list` lists both, one log, newest first.
 
 ## 4. Markers: exactly three
 
@@ -897,16 +898,16 @@ Like progress, what `after` means for an item is derived at every read and never
   **`unblocks`** (an open item's): how many open items of its store wait on it, directly or through
   others. A closed item has neither. Nothing is weighed by duration: dsm has no estimates.
 - **Another store's entry** is read from that store's clone (2.11's resolution): `<store id>:<id>`,
-  or an id whose prefix is another store's alone; `dsm set <id> after` writes it so, and
+  or an id whose prefix is another store's alone; `dsm update <id> after=...` writes it so, and
   refuses one that names nothing here or is ambiguous.
-- `dsm list` and `show --json` have `blocked`, `blocked_by`, `depth`, `unblocks` (`list
-  --unblocked`); `dsm next` is the ready queue (ready and not blocked, by priority, then
-  unblocks, then the oldest); `dsm graph [<id>|--unit u] [--format mermaid]` the graph as layers
+- `dsm list` and `show --json` have `blocked`, `blocked_by`, `depth`, `unblocks`; `dsm list
+  --unblocked` is the ready queue (ready and not blocked, by priority, then unblocks, then the
+  oldest); `dsm graph show [<id>|--unit u] [--format mermaid]` the graph as layers
   (layer 0 can start; a layer's items may run side by side) or a Mermaid flowchart; the ui's List,
   Board (a Blocked column: Ready is what can start), an item's and a unit's pages.
 
 **[lint: cycle]** a loop of `after` edges among the store's items, whatever their states (error,
-once per loop, on its first item); `dsm set` refuses to write one. **[lint: after]** a `done`
+once per loop, on its first item); `dsm update` refuses to write one. **[lint: after]** a `done`
 item whose `after` holds an entry not satisfied (warning: it was closed before what it waited on).
 **[lint: ref]** an entry of another store: its store not on this machine, or the id in several
 stores, is a warning (it reads as blocked); an id no store has is an error.
@@ -922,14 +923,15 @@ id is the stable part, so a title change that renames the slug is a rename the l
 
 - Commit only your paths: `git add -- <new files>` then `git commit --only -m "..." -- <paths>`;
   never `-a`, never a commit of the whole index.
-- An item's state, kind and fields change through dsm where it can: `dsm state <id>
-  <state> [--note]` (`closed:` and a `## Log` line), `dsm promote <id>` (a plan, its sections
-  added; `<unit>#<slug>`: a catalog's row made an item), `dsm verify <id>` (the person's review), `dsm set <id> priority|assignee|unit|after|tags <value>`, each one commit of the item
-  (and the units whose list changed) with its trailer.
-- New work, a finding or a bug is a new item: `dsm new item --kind idea --unit <unit> "<title>"`
+- An item's state, kind and fields change through dsm where it can: `dsm update <id>
+  state=<state> [--note]` (`closed:` and a `## Log` line; typed `dsm set` too), `dsm update <id>
+  priority|assignee|unit|after|tags=<value>` (several in one), `dsm promote <id>` (a plan, its
+  sections added; `<unit>#<slug>`: a catalog's row made an item), `dsm verify <id>` (the person's
+  review), each one commit of the item (and the units whose list changed) with its trailer.
+- New work, a finding or a bug is a new item: `dsm create --kind idea --unit <unit> "<title>"`
   allocates the id. Never append to another agent's item to add work.
 - A shared file (a unit's decisions, ROADMAP) is changed in one small commit, at once.
-- `dsm validate` before committing docs; `dsm unit sync` after adding or closing items.
+- `dsm validate` before committing docs; `dsm unit render` after adding or closing items.
 
 ## 10. Checks (`dsm validate`)
 
@@ -962,11 +964,11 @@ units is refused on a fail among them (core's pre-commit); the rest are the stor
 - **2.5**, 2026-12-24 (anfs-860hm: dsm keeps the store, other tools use its commands): an item's
   `report:` is read as one of its `aka` (`dsm show r-...`, `dsm list --aka`); a new report's item
   has its id in `aka` only. The documents rsm, vrm and cxm write (`report`, `release`, `context`)
-  are written through `dsm new doc --type <t> --from -`, their front matter theirs as before;
-  anfs bug's item through `dsm new item --body - --aka <id> --commit`, its close and notes through
-  `dsm state` and `dsm log`. Nothing in a store changes.
+  are written through `dsm doc create --type <t> --from -`, their front matter theirs as before;
+  anfs bug's item through `dsm create --body - --aka <id> --commit`, its close and notes through
+  `dsm update` and `dsm log create`. Nothing in a store changes.
 - **2.5**, 2026-12-23 (anfs-ix0ql): glossaries (2.13): the builders' `GLOSSARY.md` (type
-  `glossary`, `dsm new doc --type glossary`), the consumers' in a repository of the tree
+  `glossary`, `dsm doc create --type glossary`), the consumers' in a repository of the tree
   (`glossary.consumers`), `[lint: glossary]`, `[lint: vocabulary]` (`glossary.vocabulary`; the
   `info` severity, `dsm lint --info`). Additive: a store without a glossary is unchanged.
 - **2.5**, 2026-12-23 (anfs/cxm, anfs-rcld0): a space's context (type `context`, `context/`) is a
@@ -983,7 +985,7 @@ units is refused on a fail among them (core's pre-commit); the rest are the stor
   `docs`), beside `.anfs/id`; the old settings file is read only until then, and `[lint: migrate]`
   says so. `format:` there replaces the README's format line. The trailer is `Dsm-Item:`; commits
   under the old trailer count through `.anfs/commits-map.tsv` (7). A unit's generated list sits
-  between `dsm:items` comments (the old ones are read and rewritten by `dsm unit sync`). Progress
+  between `dsm:items` comments (the old ones are read and rewritten by `dsm unit render`). Progress
   counts the tree and `stores.also` (2.6), which replaces the guard's list for it. A register-only
   store: a register with `notices/` and no items (2.6, 2.12). A store does one thing: run `dsm
   migrate <clone>` and commit what it writes (`.anfs/store.yml`, the map, the units' markers, and

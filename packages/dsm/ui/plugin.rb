@@ -2,9 +2,9 @@
 
 # dsm's records pages in anfs-ui (anfs-skck, anfs-xhlj, anfs-hgiui): a Linear-like front end on a
 # docs store's items, for people who don't work in chat; the ui's Work place. Read with the Ruby
-# SDK's typed methods (plugin.read { it.dsm.list(repo:) }: dsm.list, dsm.show, ... through anfs
-# rpc; dsm's package.yml opens it, meta: {rpc: true}; its cli_cmd --grant read are the reads, the rest
-# writes); written only by dsm.state, dsm.set, dsm.answer and dsm.notice.respond as the ui's jobs
+# SDK's typed methods (plugin.read { it.dsm.item.list(repo:) }: dsm.item.list, dsm.item.show, ...
+# through anfs rpc; dsm's package.yml opens it, meta: {rpc: true}; its commands' verbs say which are
+# reads); written only by dsm.item.update, dsm.item.answer and dsm.notice.respond as the ui's jobs
 # (an action's typed call), and only by a viewer who may
 # act (the ui's may_act?: this machine, unless ANFS_UI_REMOTE_ACTIONS=1): elsewhere the pages read
 # only, and say so. The project (a docs store) is, in an organisation, the one the page's space
@@ -12,7 +12,7 @@
 # one; Admin's lists are every store's, each record linked to its space's page. Waiting on
 # you is every project's. A unit is its own top-level resource (/units/<unit>: its objective, its
 # items, its feature catalog in build order, its documents; anfs-n5llj), as the documents are
-# (/docs, /docs/decisions, /docs/<path>: dsm doc, decision and show <path>, format 2.1;
+# (/docs, /docs/decisions, /docs/<path>: dsm doc list, decision and show <path>, format 2.1;
 # anfs-v19zc): the plugin's branches (anfs/ui's
 # Anfs::Plugin#branch). Ids, units and documents' paths are Roda's named matchers (:item_id, :unit,
 # :doc_path) and every URL is one of Roda's paths (item_path, unit_path, ...), both defined here
@@ -39,7 +39,7 @@ Anfs::Plugin.define("items", label: "Items") do
   nav "Items", "/items", section: :work, icon: :work do
     nav "Board", "/items/board"
     nav "Waiting on you", "/items/waiting", count: -> { DsmUi::Counts.total(self, "waiting") }
-    # Every project's open questions (anfs-nvjor: dsm question; the inbox)
+    # Every project's open questions (anfs-nvjor: dsm question list; the inbox)
     nav "Questions", "/items/questions", count: -> { DsmUi::Counts.total(self, "questions") }
     # dsm search over the store and those above it (anfs-yntw1, anfs-hw0r8)
     nav "Search", "/items/search"
@@ -85,7 +85,7 @@ Anfs::Plugin.define("items", label: "Items") do
   path(:notice) { |id, repo: nil| DsmUi.carry(self, "/register/#{id}", repo, id:) }
   path(:responses) { |id, repo: nil| DsmUi.carry(self, "/register/#{id}/responses", repo, id:) }
 
-  # Home's three sections read the one dsm counts call, as the rail's counts do (anfs-tfja3): the
+  # Home's three sections read the one dsm count call, as the rail's counts do (anfs-tfja3): the
   # first rows of each store's list, the first few of them, then a line saying how many more.
   # The first: what waits on you, across every project, the longest waiting first (each item's
   # title: its ask is markdown, and on its page)
@@ -191,12 +191,12 @@ Anfs::Plugin.define("items", label: "Items") do
       # Admin's: its store's space's page, else its store's (DsmUi.admin_store)
       project = DsmUi.admin_store(self, projects, id) if admin
       r.get do
-        # the item, its questions and its dependency graph both ways (anfs-rbv2c; dsm graph), at once
+        # the item, its questions and its dependency graph both ways (anfs-rbv2c; dsm graph show), at once
         repo = project&.repo
         item, questions, graph = if project
-                                   DsmUi.read_all(plugin, ->(anfs) { anfs.dsm.show(ref: id, repo:) },
-                                                  ->(anfs) { anfs.dsm.question(id:, repo:) },
-                                                  ->(anfs) { anfs.dsm.graph(id_arg: id, repo:) })
+                                   DsmUi.read_all(plugin, ->(anfs) { anfs.dsm.item.show(ref: id, repo:) },
+                                                  ->(anfs) { anfs.dsm.item.question.list(id:, repo:) },
+                                                  ->(anfs) { anfs.dsm.graph.show(id_arg: id, repo:) })
                                  end
         page.call(id, Views::Items::Item.new(result: item, id:, back: DsmUi.back(r.params["back"], items_path),
                                              questions:, may_act:, graph:))
@@ -210,7 +210,7 @@ Anfs::Plugin.define("items", label: "Items") do
   end
 
   # A unit's page: its objective and text (dsm show <unit>), its items (the list read, filtered to
-  # it, as the list filters), its feature catalog (dsm feature <unit>; what each priority means:
+  # it, as the list filters), its feature catalog (dsm feature list <unit>; what each priority means:
   # store show) and its documents
   branch "units" do |r|
     projects, failed, project = DsmUi.context(plugin, r, self)
@@ -222,9 +222,9 @@ Anfs::Plugin.define("items", label: "Items") do
       repo = project.repo
       # its five reads at once
       list, record, features, detail, graph = DsmUi.read_all(
-        plugin, ->(anfs) { anfs.dsm.list(repo:) }, ->(anfs) { anfs.dsm.show(ref: unit, repo:) },
-        ->(anfs) { anfs.dsm.feature(unit_arg: unit, repo:) }, ->(anfs) { anfs.dsm.store.show(repo:) },
-        ->(anfs) { anfs.dsm.graph(unit:, repo:) }
+        plugin, ->(anfs) { anfs.dsm.item.list(repo:) }, ->(anfs) { anfs.dsm.item.show(ref: unit, repo:) },
+        ->(anfs) { anfs.dsm.feature.list(unit_arg: unit, repo:) }, ->(anfs) { anfs.dsm.store.show(repo:) },
+        ->(anfs) { anfs.dsm.graph.show(unit:, repo:) }
       )
       rows = list.ok? ? Array(list.rows).select { it.unit == unit }.map { DsmUi.with_repo(it) } : []
       filters = DsmUi::Filters.parse(r.query_string, rows)
@@ -258,7 +258,7 @@ Anfs::Plugin.define("items", label: "Items") do
     end
   end
 
-  # The documents: the list (dsm doc), the decisions log (dsm decision), a document (dsm
+  # The documents: the list (dsm doc list), the decisions log (dsm decision list), a document (dsm
   # show <path>), filtered here over the one read as the items are; in Admin every store's lists,
   # each document at its space's page
   branch "docs" do |r|
@@ -271,12 +271,12 @@ Anfs::Plugin.define("items", label: "Items") do
       project && (admin ? DsmUi::Admin.combined(plugin, projects, &one) : plugin.read { one.call(it, project.repo) })
     end
     r.is do
-      result = read.call { |anfs, repo| anfs.dsm.doc(repo:) }
+      result = read.call { |anfs, repo| anfs.dsm.doc.list(repo:) }
       filters = DsmUi::DocFilters.new(result&.ok? ? Array(result.rows) : [], r.query_string)
       page.call("Documents", DsmUi.at(self, "/docs"), Views::Docs::List.new(result:, filters:, params: r.GET))
     end
     r.get "decisions" do
-      result = read.call { |anfs, repo| anfs.dsm.decision(repo:) }
+      result = read.call { |anfs, repo| anfs.dsm.decision.list(repo:) }
       filters = DsmUi::DocFilters.new(result&.ok? ? Array(result.rows) : [], r.query_string,
                                       declared: DsmUi::DocFilters::DECISIONS)
       page.call("Decisions", DsmUi.at(self, "/docs/decisions"),
@@ -287,23 +287,23 @@ Anfs::Plugin.define("items", label: "Items") do
 
       project = DsmUi.admin_store(self, projects) if admin
 
-      result = project && plugin.read { it.dsm.show(ref: path, repo: project.repo) }
+      result = project && plugin.read { it.dsm.item.show(ref: path, repo: project.repo) }
       title = result&.ok? ? result.rows.title || path : path
       plugin_page(title, Views::Docs::Document.new(result:, path:))
     end
   end
 
-  # What a write runs (PATCH /items/:id: subject is the id): dsm state <id> <state>, draft, ready,
-  # done or dropped
+  # What a write runs (PATCH /items/:id: subject is the id): dsm update <id> state=<state>, draft,
+  # ready, done or dropped (dsm.item.update)
   action "state" do |params, anfs|
     id, repo, state = params.values_at("subject", "repo", "state")
     next unless DsmUi::ID.match?(id.to_s) && DsmUi::STATES.include?(state)
     next unless DsmUi.projects(self).first.any? { it.repo == repo }
 
-    anfs.dsm.state(id:, state:, repo:)
+    anfs.dsm.item.update(id:, assignment: ["state=#{state}"], repo:)
   end
 
-  # dsm answer <id> <q> [--note] [--discuss] [-- value] (dsm.answer): the answer panel's form (POST
+  # dsm answer <id> <q> [--note] [--discuss] [-- value] (dsm.item.answer): the answer panel's form (POST
   # /items/:id/answers); dsm checks the value against the question
   action "answer" do |params, anfs|
     next unless DsmUi.projects(self).first.any? { it.repo == params["repo"] }
@@ -319,13 +319,13 @@ Anfs::Plugin.define("items", label: "Items") do
     DsmUi::Notices.respond(anfs, params)
   end
 
-  # dsm set <id> priority <0-4>
+  # dsm update <id> priority=<0-4> (dsm.item.update)
   action "priority" do |params, anfs|
     id, repo, value = params.values_at("subject", "repo", "priority")
     next unless DsmUi::ID.match?(id.to_s) && DsmUi::PRIORITIES.include?(value)
     next unless DsmUi.projects(self).first.any? { it.repo == repo }
 
-    anfs.dsm.set(id:, field: "priority", value:, repo:)
+    anfs.dsm.item.update(id:, assignment: ["priority=#{value}"], repo:)
   end
 
   # Inside an organisation too (anfs/ui's organization_pages, anfs-ky0g6): /<org>/items and the rest,

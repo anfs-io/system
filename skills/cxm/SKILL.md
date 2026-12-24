@@ -57,7 +57,7 @@ When woken by `context.gathered` with `changed: true` (a rule's run, or a person
 
 ## What cxm is not
 
-- Not the rules: a missing rule is an item for the person (dsm new item), never an edit of
+- Not the rules: a missing rule is an item for the person (dsm create), never an edit of
   AGENTS.md.
 - Not a report: rsm writes reports for a reader; cxm reads the latest of each as a fact.
 - Not recommendations yet (skills to install, terms for a glossary): deferred (anfs-rcld0).

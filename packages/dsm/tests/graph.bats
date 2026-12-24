@@ -1,8 +1,8 @@
 #!/usr/bin/env bats
 # The derived ready queue (anfs-rbv2c; FORMAT.md 7.1): blocked and blocked_by from after: (a
 # missing, ambiguous or unreachable entry is never satisfied), depth and unblocks N, in list (the
-# index's and the files'), show and the ui's reads; dsm next (ready, not blocked, by priority
-# then unblocks); dsm graph as layers and Mermaid; [lint: cycle] (and set refusing one) and
+# index's and the files'), show and the ui's reads; dsm list --unblocked (ready, not blocked, by
+# priority then unblocks); dsm graph show as layers and Mermaid; [lint: cycle] (and set refusing one) and
 # [lint: after]; after: entries of another store (2.11's references), a store not cloned here
 # reading as blocked. A temp machine of two top-level spaces: alpha's store holds a chain and a
 # fork, beta's one item alpha's wait on.
@@ -81,12 +81,15 @@ derived() { jf "$1" '[sort_by(.id)[] | "\(.id):\(.blocked):\(.blocked_by | join(
   # a filter or a sort on a derived key: every item's first, then the page
   run --separate-stderr dsm -d list --repo alpha/docs --unblocked --limit 2 --json
   [[ "$stderr" == *"list: the graph derived for every item"* ]]
-  [ "$(jf "$output" '[.rows[].id] | join(" ")')" = "alp-a0a0 alp-a1a1" ]
+  # what can start now (it was dsm next): ready, the first first
+  [ "$(jf "$output" '[.rows[].id] | join(" ")')" = "alp-a5a5 alp-a1a1" ]
   run --separate-stderr dsm -d list --repo alpha/docs --sort=-depth,id --limit 2 --columns=id
   [[ "$stderr" == *"list: the graph derived for every item"* ]]
   [ "$output" = $'alp-a3a3\nalp-a2a2' ]
   # the index's rows through a filter
   run dsm list --repo alpha/docs --state ready --unblocked --json
+  [ "$(jf "$output" '[.[].id] | join(" ")')" = "alp-a5a5 alp-a1a1 alp-a8a8" ]
+  run dsm list --repo alpha/docs --state ready --unblocked --sort=id --json
   [ "$(jf "$output" '[.[].id] | join(" ")')" = "alp-a1a1 alp-a5a5 alp-a8a8" ]
   run dsm list --repo alpha/docs --state ready --blocked true --json
   [ "$(jf "$output" '[.[].id] | join(" ")')" = "alp-a2a2 alp-a4a4 alp-a7a7 alp-a9a9" ]
@@ -105,13 +108,13 @@ derived() { jf "$1" '[sort_by(.id)[] | "\(.id):\(.blocked):\(.blocked_by | join(
   [ "$(jf "$output" '.[] | select(.id == "alp-a7a7") | .blocked_by | join(" ")')" = "alp-zzzz" ]
 }
 
-@test "next: ready and not blocked, by priority, then unblocks, then the oldest" {
+@test "list --unblocked: ready and not blocked, by priority, then unblocks, then the oldest" {
   machine
-  run dsm next --repo alpha/docs --json
+  run dsm list --unblocked --repo alpha/docs --json
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '[.[] | .id + ":" + ((.priority // "-") | tostring) + ":" + (.unblocks | tostring)] | join(" ")')" = \
     "alp-a5a5:1:0 alp-a1a1:2:3 alp-a8a8:3:0" ]
-  run dsm next --repo alpha/docs
+  run dsm list --unblocked --repo alpha/docs
   [[ "${lines[0]}" == alp-a5a5* ]]
 }
 
@@ -133,30 +136,30 @@ derived() { jf "$1" '[sort_by(.id)[] | "\(.id):\(.blocked):\(.blocked_by | join(
 
 @test "graph: an item's both ways, as layers; a unit's; Mermaid" {
   machine
-  run dsm graph alp-a2a2 --repo alpha/docs --json
+  run dsm graph show alp-a2a2 --repo alpha/docs --json
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '[.[] | .id + ":" + ((.depth // "-") | tostring) + ":" + (.root | tostring)] | join(" ")')" = \
     "alp-a1a1:0:false alp-a2a2:1:true alp-a3a3:2:false alp-a0a0:-:false alp-a6a6:-:false" ]
-  run dsm graph alp-a2a2 --repo alpha/docs
+  run dsm graph show alp-a2a2 --repo alpha/docs
   [[ "${lines[0]}" =~ ^alp-a1a1[[:space:]]+0[[:space:]]+ready[[:space:]]+3 ]]
   # a unit's: its open items with an edge, by depth then unblocks (the list flag chooses it)
-  run dsm graph --unit core --repo alpha/docs --json
+  run dsm graph show --unit core --repo alpha/docs --json
   [ "$(jf "$output" '[.[].id] | join(" ")')" = "alp-a1a1 alp-a2a2 alp-a4a4 alp-a3a3" ]
-  run dsm graph --repo alpha/docs --json
+  run dsm graph show --repo alpha/docs --json
   [ "$(jf "$output" '[.[].id] | join(" ")')" = "alp-a1a1 alp-a8a8 alp-a2a2 alp-a4a4 alp-a7a7 alp-a9a9 alp-a3a3" ]
-  run dsm graph alp-a7a7 --repo alpha/docs --format mermaid
+  run dsm graph show alp-a7a7 --repo alpha/docs --format mermaid
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "flowchart LR" ]
   [[ "$output" == *'alp_a7a7["alp-a7a7: Item alp-a7a7<br/>ready, depth 1"]'* ]]
   [[ "$output" == *'x_bet_b1b1(["bet-b1b1: bet:bet-b1b1, ready"]) -.-> alp_a7a7'* ]]
   [[ "$output" == *"class alp_a7a7 blocked"* ]] && [[ "$output" == *"class alp_a7a7 root"* ]]
-  run dsm graph alp-a2a2 --repo alpha/docs --format mermaid
+  run dsm graph show alp-a2a2 --repo alpha/docs --format mermaid
   [[ "$output" == *"alp_a1a1 --> alp_a2a2"* ]] && [[ "$output" == *"alp_a2a2 --> alp_a3a3"* ]]
-  run dsm graph alp-nope --repo alpha/docs
+  run dsm graph show alp-nope --repo alpha/docs
   [ "$status" -eq 1 ]
-  run dsm graph --unit nope --repo alpha/docs
+  run dsm graph show --unit nope --repo alpha/docs
   [ "$status" -eq 1 ]
-  run dsm graph alp-a2a2 --repo alpha/docs --format mermaid --json
+  run dsm graph show alp-a2a2 --repo alpha/docs --format mermaid --json
   [ "$status" -eq 64 ]
 }
 
@@ -175,29 +178,29 @@ derived() { jf "$1" '[sort_by(.id)[] | "\(.id):\(.blocked):\(.blocked_by | join(
   [ "$status" -eq 1 ]
   [ "$(jf "$output" '[.[] | select(.rule == "cycle") | .file + ":" + .status + ":" + .detail] | join("|")')" = \
     "items/alp-a1a1-one.md:fail:after: a cycle: alp-a1a1 → alp-a3a3 → alp-a2a2 → alp-a1a1 (each after the next): no order can finish it" ]
-  run dsm graph --repo alpha/docs --json
+  run dsm graph show --repo alpha/docs --json
   [ "$(jf "$output" '[.[] | select(.cycle) | .id] | sort | join(" ")')" = "alp-a1a1 alp-a2a2 alp-a3a3" ]
 }
 
 @test "set after: another store's item; a cycle refused; new item --after the same" {
   machine
   d=spaces/alpha/docs
-  run dsm set alp-a5a5 after alp-a3a3 --repo alpha/docs
+  run dsm update alp-a5a5 after=alp-a3a3 --repo alpha/docs
   [ "$status" -eq 0 ]
   grep -qx 'after: \[alp-a3a3\]' "$d/items/alp-a5a5-five.md"
-  run dsm set alp-a1a1 after alp-a3a3 --repo alpha/docs --no-commit
+  run dsm update alp-a1a1 after=alp-a3a3 --repo alpha/docs --no-commit
   [ "$status" -eq 1 ]
   [[ "$output" == *"after: a cycle: alp-a1a1 after alp-a3a3 → alp-a2a2 → alp-a1a1"* ]]
-  run dsm set alp-a5a5 after alp-a5a5 --repo alpha/docs --no-commit
+  run dsm update alp-a5a5 after=alp-a5a5 --repo alpha/docs --no-commit
   [ "$status" -eq 1 ]
-  run dsm set alp-a5a5 after bet-b1b1,bbbbbbbbb1:bet-b2b2 --repo alpha/docs --no-commit
+  run dsm update alp-a5a5 after=bet-b1b1,bbbbbbbbb1:bet-b2b2 --repo alpha/docs --no-commit
   [ "$status" -eq 0 ]
   grep -qx 'after: \[bet-b1b1, bbbbbbbbb1:bet-b2b2\]' "$d/items/alp-a5a5-five.md"
-  run dsm set alp-a5a5 after bet-zzzz --repo alpha/docs --no-commit
+  run dsm update alp-a5a5 after=bet-zzzz --repo alpha/docs --no-commit
   [ "$status" -eq 1 ]
-  run dsm set alp-a5a5 after zzzzzzzzz9:zzz-q1q1 --repo alpha/docs --no-commit
+  run dsm update alp-a5a5 after=zzzzzzzzz9:zzz-q1q1 --repo alpha/docs --no-commit
   [ "$status" -eq 1 ]
-  run dsm new item --repo alpha/docs --after bet-b1b1 --json 'Waits on beta'
+  run dsm create --repo alpha/docs --after bet-b1b1 --json 'Waits on beta'
   [ "$status" -eq 0 ]
   grep -qx 'after: \[bet-b1b1\]' "$(jf "$output" .result.path)"
 }

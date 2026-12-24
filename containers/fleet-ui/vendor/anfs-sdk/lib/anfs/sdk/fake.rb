@@ -24,7 +24,7 @@ module Anfs
       #
       # A result is the method's (as it is: not through JSON; the client types it as it does
       # the wire's, so a Hash with a result's fields is that result, and a result itself, say
-      # Tools::Dsm::ListResult.from(id: "x"), is its Hash on the wire: a test says it either way), or
+      # Tools::Dsm::Item::ListResult.from(id: "x"), is its Hash on the wire: a test says it either way), or
       # one of:
       #   Fake.error(message, code:, data: nil)     the API's error, by its code (Refused: -32_002)
       #   Fake.failed(message, exit:, command: nil) a call whose tool exited N (code N; 77: a terminal)

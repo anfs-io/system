@@ -943,10 +943,10 @@ _tc_dynamic() {
 # command's own), an action the verbs file says takes -n not declared --changes, a CLI_NOUN that
 # is not its first kind's noun, or none where the package declares kinds (the noun is declared:
 # cli.sh takes it off the command line). A command named by a short form (session new) names
-# the verb instead (session create, typed new). Outside the grammar: help, completion, the git, config and
-# validate groups, plumbing (__*), the API (rpc), dsm's index, env (what a shell evals), shell
-# init, and a --passthrough command (a door's tool, a CLI it wraps: named for what it hands its
-# words to, whatever its last word).
+# the verb instead (session create, typed new). Outside the grammar: help, completion, the git, config,
+# validate and section groups (core's), plumbing (__*), the API (rpc), dsm's index, env (what a shell
+# evals), shell init, and a --passthrough command (a door's tool, a CLI it wraps: named for what it
+# hands its words to, whatever its last word).
 # Usage: _tc_grammar <tool> <bin> <noun>...
 _tc_grammar() {
   local t="$1" bin="$2" name full aliases grant changes pass noun w last first rest
@@ -971,7 +971,7 @@ _tc_grammar() {
         _TC_GRAMMAR_NOUN="no CLI_NOUN (its first kind's noun: $1)"
       fi
     fi
-    case "$name" in help|completion|git|git\ *|config\ *|validate\ *|__*|*\ __*|rpc|index|env|*\ env|shell\ init) continue ;; esac
+    case "$name" in help|completion|git|git\ *|config\ *|validate\ *|section\ *|__*|*\ __*|rpc|index|env|*\ env|shell\ init) continue ;; esac
     last="${full##* }" first="${full%% *}"
     # a --passthrough command is named for what it hands its words to (a door's tool, a wrapped
     # CLI): outside the grammar, whatever its last word
@@ -1090,12 +1090,13 @@ _tc_dry_run() {
 # The kinds the tool owns (the kinds register, lib/anfs/kinds.sh): core's (lib/anfs/kinds) and its
 # package's declared (package.yml meta: kinds, the tool the package's name unless given), each
 # held to the contract: a resource kind has a manifest, YAML (<noun>.yml, or a standard format
-# with an x- extension: a Markdown one is a warn), and every kind a list with a table and a show:
+# with an x- extension: a Markdown one is a warn), and every kind but a state kind a list with a
+# table and a show:
 # `<noun> list` (or <name>, or <name> less its s: pmm image list, dsm unit list; the group itself
-# when it is the list: dsm doc), the tool's first kind's also `list`, an entries kind its
+# when it is the list), the tool's first kind's also `list`, an entries kind its
 # catalog's (iso catalog list); a show likewise, or the tool's one `show` (dsm show)
 # The validate row (the validate group, anfs-g2buy): the tool has the group (validate config:
-# cli_standard's), and a validate <noun> for each kind it keeps; a validate of its own, not the
+# cli_standard's), and a validate <noun> for each kind it keeps but a state kind; a validate of its own, not the
 # family's, warns (until its job, anfs-g2buy's step 3). <cmds>: the name of an array of its
 # commands (__summaries'), then the nouns of its kinds
 # Usage: _tc_validate <tool> <id> <cmds> [noun...]
@@ -1181,7 +1182,10 @@ _tc_kinds() {
     [[ -n "$sh" || -z "${cmds[show]:-}" ]] || sh=show
     [[ -n "$l" ]] || miss+=("list (${kn[$k]} list)")
     [[ -n "$sh" ]] || miss+=("show (${kn[$k]} show)")
-    if (( ${#miss[@]} )); then bad+=("$k: no $(_tc_join "${miss[@]}")")
+    # a state kind that is a part of another kind's records (dsm's item log: created, never
+    # listed) has what its commands give: a list and a show are not required of it
+    if (( ${#miss[@]} )) && [[ "${kc[$k]}" == state ]]; then ok+=("$k (state${l:+, $l}${sh:+, $sh})")
+    elif (( ${#miss[@]} )); then bad+=("$k: no $(_tc_join "${miss[@]}")")
     else ok+=("$k ($l, $sh)")
     fi
   done

@@ -2,7 +2,7 @@
 # cxm's library: a space's context, gathered with no AI, written as a record in its docs store
 # and rendered as CONTEXT.md beside its space.yml. Sourced by cxm after lib/anfs's libraries.
 #
-#   the space    dsm's commands (dsm store spaces, dsm store list): its directory, its docs store,
+#   the space    dsm's commands (dsm store list: each store's spaces): its directory, its docs store,
 #                its repos; its space.yml (followed to the source it is linked from) and the
 #                definition there (cxm.context, its cxm: block)
 #   the facts    rsm's command (rsm activity --json: the window's commits, items, decisions,
@@ -130,14 +130,16 @@ _cx_space_block() {
 
 # --- The space ------------------------------------------------------------------------------------
 
-# Every installed space (dsm store spaces --json) and every docs store (dsm store list --json),
-# once a run
+# Every docs store (dsm store list --json) and every installed space that reads one (each store's
+# spaces: {space, dir, docs, register}, by space), once a run
 _cx_spaces_load() {
   [[ -z "${_CX_SPACES:-}" ]] || return 0
-  _CX_SPACES=$(dsm store spaces --json 2>/dev/null </dev/null) || _CX_SPACES='[]'
   _CX_STORES=$(dsm store list --json 2>/dev/null </dev/null) || _CX_STORES='[]'
-  [[ -n "$_CX_SPACES" ]] || _CX_SPACES='[]'
   [[ -n "$_CX_STORES" ]] || _CX_STORES='[]'
+  _CX_SPACES=$(jq -c '[.[] | (.source_id // .store) as $d | (.spaces // {}) | to_entries[]
+    | {space: .key, dir: .value.dir, docs: $d, register: .value.register}] | sort_by(.space)' <<< "$_CX_STORES" 2>/dev/null) ||
+    _CX_SPACES='[]'
+  [[ -n "$_CX_SPACES" ]] || _CX_SPACES='[]'
 }
 
 # The space <spec> (its path, anfs/marketing, or its last word when one space has it), else the
@@ -148,14 +150,14 @@ _cx_spaces_load() {
 _cx_space() {
   local spec="${1:-}"
   if [[ -n "$spec" ]]; then
-    _cx_space_find "$spec" || anfs_fail_next "$EX_NOTFOUND" "dsm store spaces" "$spec: no installed space of that name"
+    _cx_space_find "$spec" || anfs_fail_next "$EX_NOTFOUND" "dsm store list" "$spec: no installed space of that name"
   else
-    _cx_space_find "" || cli_usage_err "which space? give one (dsm store spaces), or run it in a space"
+    _cx_space_find "" || cli_usage_err "which space? give one (dsm store list), or run it in a space"
   fi
   _cx_space_row "$REPLY"
 }
 
-# The row of dsm store spaces of space <spec> (as _cx_space takes it; empty: the current
+# The row of _CX_SPACES of space <spec> (as _cx_space takes it; empty: the current
 # directory's) into REPLY; 1 when there is none
 _cx_space_find() {
   local spec="${1:-}" here
@@ -169,7 +171,7 @@ _cx_space_find() {
   [[ -n "$REPLY" ]]
 }
 
-# The globals of _cx_space from a row of dsm store spaces --json
+# The globals of _cx_space from a row of _CX_SPACES
 _cx_space_row() {
   local row="$1" store f
   CX_SPACE=$(jq -r .space <<< "$row") CX_DIR=$(jq -r .dir <<< "$row") CX_DOCS=$(jq -r '.docs // ""' <<< "$row")
@@ -195,7 +197,7 @@ _cx_space_row() {
   CX_SPACE_ID=$(yq -r '.id // ""' "$f" 2>/dev/null) || CX_SPACE_ID=""
 }
 
-# Every installed space whose space.yml says cxm.context, one row (of dsm store spaces) a line
+# Every installed space whose space.yml says cxm.context, one row (of _CX_SPACES) a line
 _cx_with_context() {
   local row
   _cx_spaces_load
@@ -210,7 +212,7 @@ _cx_with_context() {
 # --- The records ----------------------------------------------------------------------------------
 
 # The records of CX_SPACE in its store, oldest first, one path (relative to the store) a line:
-# the store's context documents as dsm lists them (dsm doc --type context), this space's by name
+# the store's context documents as dsm lists them (dsm doc list --type context), this space's by name
 _cx_records() {
   local f b re
   re="^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{4}-${CX_SLUG}\\.md$"
@@ -219,7 +221,7 @@ _cx_records() {
     b="${f##*/}"
     [[ "$b" =~ $re ]] || continue
     printf '%s\n' "${f#"$CX_STORE_DIR"/}"
-  done < <(cd "$CX_STORE_DIR" 2>/dev/null && dsm doc --type context --json 2>/dev/null |
+  done < <(cd "$CX_STORE_DIR" 2>/dev/null && dsm doc list --type context --json 2>/dev/null |
     jq -r '.[] | .file // .path // empty' 2>/dev/null | sort)
 }
 
@@ -473,16 +475,16 @@ _cx_context_md() {
 # --- Writing --------------------------------------------------------------------------------------
 
 # Write a record, <name> its file at the context documents' home, from <doc> (front matter and
-# body), committed with <message>: dsm's (dsm new doc --type context --from -), a record a
+# body), committed with <message>: dsm's (dsm doc create --type context --from -), a record a
 # commit by design, as dsm's writes are. Its path (relative to the store) into REPLY; a warning
 # when the commit is refused (the file left as written), 1 when dsm wrote nothing
 _cx_store_write() {
   local name="$1" doc="$2" msg="$3" out rc=0 f
-  out=$(cd "$CX_STORE_DIR" && DSM_AGENT=process:cxm dsm new doc --type context --name "$name" --replace \
+  out=$(cd "$CX_STORE_DIR" && DSM_AGENT=process:cxm dsm doc create --type context --name "$name" --replace \
     --from - --commit -m "$msg" --json <<< "$doc" 2>&1) || rc=$?
   f=$(jq -r '.result.path // empty' <<< "${out##*$'\n'}" 2>/dev/null) || f=""
   if [[ -z "$f" ]]; then
-    f=$(cd "$CX_STORE_DIR" && dsm doc --type context --json 2>/dev/null | jq -r --arg n "$name" '.[] | (.file // .path // empty) | select(endswith("/" + $n))' 2>/dev/null | head -n 1) || f=""
+    f=$(cd "$CX_STORE_DIR" && dsm doc list --type context --json 2>/dev/null | jq -r --arg n "$name" '.[] | (.file // .path // empty) | select(endswith("/" + $n))' 2>/dev/null | head -n 1) || f=""
     [[ -n "$f" ]] || { anfs_warn "$name: not written (${out##*$'\n'})"; return 1; }
   fi
   REPLY="${f#"$CX_STORE_DIR"/}"

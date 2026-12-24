@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034 # the globals are format.sh's and notice.sh's (FMT_*, NT_*)
-# dsm counts (anfs-tfja3): what waits on the person in many stores, in one call: per store, the
+# dsm count (anfs-tfja3): what waits on the person in many stores, in one call: per store, the
 # items waiting on the person, the open questions and the notices its space owes a response to,
 # each as a count and its first few rows, and the store's version. Sourced by dsm after
 # format.sh, index/index.sh and format/notice.sh, for the ui's rail and Home, which asked each of
@@ -85,7 +85,7 @@ _cn_notices() {
        rows: ($o | map({id, title, asker, role, date, posted_at, register: $reg}) | .[:$limit])}' <<< "$NT_ROWS"
 }
 
-# dsm counts [--repo id...] [--limit n]: an array, a store each, in the order asked; a store that
+# dsm count [--repo id...] [--limit n]: an array, a store each, in the order asked; a store that
 # could not be read is {repo, error}
 _cn_cmd() {
   local limit="${CLI_OPT[limit]:-5}" repo out rows="" one err

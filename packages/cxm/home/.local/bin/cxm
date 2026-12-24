@@ -283,8 +283,8 @@ cli_validate_context() {
   for spec in "$@"; do
     [[ "$spec" != . ]] || spec=""
     if _cx_space_find "$spec"; then rows+=("$REPLY")
-    elif [[ -n "$spec" ]]; then anfs_finding "$spec" context fail "no installed space of that name" fix="dsm store spaces"
-    else anfs_finding . context fail "the current directory is in no installed space" fix="dsm store spaces"
+    elif [[ -n "$spec" ]]; then anfs_finding "$spec" context fail "no installed space of that name" fix="dsm store list"
+    else anfs_finding . context fail "the current directory is in no installed space" fix="dsm store list"
     fi
   done
   for row in ${rows[@]+"${rows[@]}"}; do

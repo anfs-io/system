@@ -11,8 +11,7 @@
 #   _gr_load              the index's (a failure when it cannot be read)
 #   _gr_derive            what GR_* say: DV_BLOCKED, DV_BY, DV_DEPTH, DV_UNBLOCKS, DV_CYCLE, GR_CYCLES
 #   _gr_lint              [lint: cycle] and [lint: after] (after _gr_derive)
-#   _gr_cmd_next          dsm next
-#   _gr_cmd_graph         dsm graph
+#   _gr_cmd_graph         dsm graph show
 #
 # THE RULES. An item is open while its state is draft or ready. An after: entry is satisfied when
 # the item it names is done or dropped; an entry that names no item, or one whose bare id is
@@ -253,33 +252,7 @@ _gr_lint() {
   done
 }
 
-# --- dsm next ------------------------------------------------------------------------------
-
-# A priority's sort key: 0-4 as written, none after them
-_gr_prio_key() { if [[ "$1" =~ ^[0-9]$ ]]; then REPLY="$1"; else REPLY=9; fi; }
-
-# dsm next [dir]: the items that can start (state ready, not blocked), by priority (none last),
-# then by how many open items each unblocks (most first), then the oldest
-_gr_cmd_next() {
-  local id url store="" p
-  _fmt_source "${1:-}"
-  _fmt_require_v2
-  [[ -z "${FMT_PI:-}" ]] || store="${P_NAME[$FMT_PI]}"
-  _gr_load
-  _gr_derive
-  {
-    for id in ${GR_IDS[@]+"${GR_IDS[@]}"}; do
-      [[ "${GR_STATE[$id]}" == ready && "${DV_BLOCKED[$id]}" == false ]] || continue
-      _gr_prio_key "${GR_PRIO[$id]}"; p="$REPLY"
-      _fmt_url item "$id"; url="$REPLY"
-      printf '%s%s%05d%s%s%s%s\n' "$p" "$US" "$(( 99999 - ${DV_UNBLOCKS[$id]:-0} ))" "$US" "${GR_CREATED[$id]:-9999}" "$US" \
-        "$(anfs_row "$id" "${GR_PRIO[$id]}" "${DV_UNBLOCKS[$id]}" "${GR_UNIT[$id]}" "${GR_TITLE[$id]}" "${GR_KIND[$id]}" \
-           "${GR_STATE[$id]}" "${GR_CREATED[$id]}" "$FMT_SRC/${GR_PATH[$id]}" "$url" "$store")"
-    done
-  } | LC_ALL=C sort -t"$US" -k1,1 -k2,2 -k3,3 -s | cut -d"$US" -f4- | anfs_table
-}
-
-# --- dsm graph -----------------------------------------------------------------------------
+# --- dsm graph show --------------------------------------------------------------------------
 
 # The items <root> reaches both ways (what it waits on, and what waits on it, transitively), into
 # GR_SEL[id]=1; every edge counts, whatever the states
@@ -313,7 +286,7 @@ _gr_reach() {
 # A Mermaid node's id: the item's id, - made _
 _gr_mid() { REPLY="${1//[^a-zA-Z0-9]/_}"; }
 
-# dsm graph [<id>] [--unit u] [--all] [--format mermaid]: the graph as layers (a row per item,
+# dsm graph show [<id>] [--unit u] [--all] [--format mermaid]: the graph as layers (a row per item,
 # DEPTH first: depth 0 can start; a layer's items may run in parallel), or Mermaid. <id>: that
 # item's graph both ways, closed items too (marked); --unit: the unit's open items with an after:
 # edge, and the open items outside it they wait on; neither: every open item with an edge
@@ -435,7 +408,7 @@ _gr_mermaid() {
   if [[ -n "$root" ]]; then _gr_mid "$root"; printf '  class %s root\n' "$REPLY"; fi
 }
 
-# --- Writing after: (dsm set, dsm new item --after) --------------------------------------
+# --- Writing after: (dsm update, dsm create --after) --------------------------------------
 
 # An after: entry as given (an id or old name of the store's, <store id>:<id>, or an id whose
 # prefix is another store's) as written into REPLY: the store's own id, a bare id of another store

@@ -19,7 +19,7 @@ explains the ideas; every command has `--help`.
 
 1. Find the item for what you are asked to change (`dsm list --unit <unit>`, `dsm show <id>`)
    and read it before changing code; when there is none, say so to the person rather than
-   inventing one. Asked to pick work, take it from `dsm next`.
+   inventing one. Asked to pick work, take it from `dsm list --unblocked`.
 2. What the stores above say holds here too: `dsm notice list --in-force` first, then `dsm list
    --up` and `dsm search <words>`. In a space you have not seen, load the orient skill first.
 
@@ -29,10 +29,10 @@ explains the ideas; every command has `--help`.
   STATE PROGRESS UNIT TITLE`); `--up` adds the stores above this one (its parent spaces' docs).
 - `dsm show <id|unit|path>`: one record, its progress from git, its documents, what it names and
   what names it. An id with another store's prefix is read from that store.
-- `dsm next`: what can start now (ready, and nothing open in its `after:`). Take work from here,
-  not from `--state ready`: a ready item may still be blocked (`dsm show`'s Blocked by, `dsm graph
+- `dsm list --unblocked`: what can start now (ready, and nothing open in its `after:`). Take work from here,
+  not from `--state ready`: a ready item may still be blocked (`dsm show`'s Blocked by, `dsm graph show
   <id>`).
-- `dsm unit list`, `dsm feature <unit>` (a unit's catalog), `dsm doc`, `dsm decision`.
+- `dsm unit list`, `dsm feature list <unit>` (a unit's catalog), `dsm doc list`, `dsm decision list`.
 - `dsm search <words>`: items, units, documents, questions, commit subjects and events in this
   store and every one above it. Search before you conclude something is not written down.
 
@@ -41,24 +41,25 @@ explains the ideas; every command has `--help`.
 - **Kinds**: `plan`, `bug`, `idea`, `task`. **States** are the intent: `draft`, `ready`, `done`,
   `dropped`. Progress (`active`, `merged`) is never written: dsm reads it from git.
 - A new finding (a bug in a tool, a loose end, a decision made) is a new item, so the next session
-  finds it: `dsm new item --kind bug|idea|task|plan --unit <unit> "<title>"` (a title of at most 100
+  finds it: `dsm create --kind bug|idea|task|plan --unit <unit> "<title>"` (a title of at most 100
   characters). It prints the path and the item's ui link.
-- `dsm state <id> <state> [--note]` and `dsm set <id> priority|assignee|unit|after|tags <value>`
+- `dsm update <id> state=<state> [--note]` and `dsm update <id> priority|assignee|unit|after|tags=<value>`
+  (typed `dsm set`: `dsm set <id> state=done priority=1`, several fields in one commit)
   change an item in one commit of their own. `dsm promote <id>` makes an idea a plan;
   `dsm promote <unit>#<slug>` makes a catalog row an item.
 - An item that must wait for another names it in `after:`; dsm works out what is blocked.
 - **What waits on the person** is `needs: person` in the front matter and the step under the
   marker `**Needs the person:**` in the body. When the step is taken, take `needs` off; when the
-  work is done, `dsm state <id> done`. The only bold markers are `**Needs the person:**`,
+  work is done, `dsm set <id> state=done`. The only bold markers are `**Needs the person:**`,
   `**Blocked by:**` and `**Decided:**`.
 - `dsm verify <id>` is the person's review: never run it.
 
 ## Documents
 
 What you write down that is not work is a document, typed in its front matter (FORMAT.md 2.9). A
-review or an evaluation done for an item is its attachment: `dsm new item --attach
+review or an evaluation done for an item is its attachment: `dsm create --attach
 research|review|findings <id> "<what it concluded>"`, then the text under it (its `description`
-is the conclusion, one sentence). An ADR, a standard, a guide or a note: `dsm new doc --type
+is the conclusion, one sentence). An ADR, a standard, a guide or a note: `dsm doc create --type
 adr|standard|guide|note [--unit u] "<title>"`. An accepted ADR is not edited: a new one
 supersedes it.
 
@@ -72,7 +73,7 @@ Ask them beside the item, not as a list in chat: `dsm ask <id> --from q.yml` (or
 TEXT --type bool|select|multi|text [--options a,b]`) writes `items/<id>.qa.yml` (FORMAT.md 2.10)
 and prints its link; the item's prose refers to them as Q1, Q2. Give the person the link in one
 line, run `dsm wait <id>` in the background (it exits 0 once they are answered) and carry on;
-then read the answers with `dsm question <id>` and act on them. A question in `discuss` is the
+then read the answers with `dsm question list <id>` and act on them. A question in `discuss` is the
 person's wish to talk it over: take it up in the conversation.
 
 ## The register
@@ -97,13 +98,13 @@ gate stops on it. Work on a catalog row with no item carries the row's slug,
 `Dsm-Item: <unit>#<slug>`. In the docs store, commit only your paths: `git commit --only -m ...
 -- <paths>`, never `-a`. In a repo the space governs, a commit with no trailer gets a warning
 (`dsm git check commit-msg`, which the hook runner calls; a `Dsm-Item:` above the last
-paragraph is refused: put the trailers in one block, `git commit --trailer`), and `dsm state <id>
-done` warns when no commit names the item yet. `dsm git history ls <id>` lists the commits that
+paragraph is refused: put the trailers in one block, `git commit --trailer`), and `dsm set <id>
+state=done` warns when no commit names the item yet. `dsm git history ls <id>` lists the commits that
 name an item, in the store's repos; `dsm git history show <commit>` the items one names.
 
 ## Links
 
-`dsm new item` and `dsm new doc` print the record's ui link; `dsm show <id|path> --url` prints it
+`dsm create` and `dsm doc create` print the record's ui link; `dsm show <id|path> --url` prints it
 alone (`url` in `--json`). Give the person that link, never one built by hand. None printed: the
 machine has no `DSM_UI_URL` (`dsm config list`); give the path, and say so.
 
@@ -123,5 +124,5 @@ the maturity units, a plan's parts, its size.
 Run `dsm validate` after changing the store, and fix what it flags: the rows not ok (`THING
 RULE STATUS DETAIL`, a `fail` or a `warn`; `-a` every row, `--json` each one's `file` and
 `line`; exit 1 on a fail, `--strict` a warn too). A commit of items or units runs their own rules
-(`dsm validate item|unit --staged`) and is refused on a fail. When it says a unit's list of items is out of date, `dsm unit sync`. A store it
+(`dsm validate item|unit --staged`) and is refused on a fail. When it says a unit's list of items is out of date, `dsm unit render`. A store it
 reports as not migrated is moved with `dsm migrate` (the person's call: say so).

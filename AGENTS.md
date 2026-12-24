@@ -3204,7 +3204,7 @@ Every tool has a `git` group, from cli.sh as it has `--json` (`cli_standard` dec
   commits of a store's repos and the items each names, which was `dsm commits`), and
   `cli_git_check_<hook>` (its check at a git hook but pre-commit, which is core's: its kinds'
   `validate --staged`; rows through `anfs_finding`; listed in its package.yml, `meta: {git:
-  {checks: [commit-msg]}}`, which the hook runner reads: "Git hooks"). `dsm log` is no git
+  {checks: [commit-msg]}}`, which the hook runner reads: "Git hooks"). `dsm log create` is no git
   command: it writes a line in an item's log.
 - `--at <rev>` (the records as at a commit) is each read's own, where a tool has it (`dsm list
   --at`, `dsm unit list --at`).
@@ -5414,12 +5414,12 @@ and documents, written to dsm's [FORMAT.md](packages/dsm/FORMAT.md) (the `dsm` s
 form):
 1. Read the unit for its objective and decisions (`dsm show <unit>`), then the item you work on
    (`dsm show <id>`: its spec, plan, tasks, what it waits on, its documents). Take new work from
-   `dsm next`.
+   `dsm list --unblocked`.
 2. Implement and test.
 3. Every commit for the item, in any repo, carries the trailer `Dsm-Item: <id>`: that is how its
    progress is known, never written by hand.
 4. Write what happened in the item's `## Log` (or `<id>-<slug>.log.md` beside it), file what you
-   found as new items (`dsm new item`), and `dsm state <id> done` when it is done. In the docs
+   found as new items (`dsm create`), and `dsm set <id> state=done` when it is done. In the docs
    store commit only your paths, `git commit --only -m ... -- <paths>`, and run `dsm validate`.
 
 **Never `git reset --hard` or `reset --keep` a clone onto an upstream with unpushed commits** (a

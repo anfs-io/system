@@ -1144,9 +1144,9 @@ _fmt_lint() {
       _fmt_unit_block "$u"; v="$REPLY"
       while [[ "$v" == *$'\n' ]]; do v="${v%$'\n'}"; done
       [[ "${FMT_UCUR["$FMT_SRC/$rel"]}" == "$v" ]] ||
-        _lint "$rel" 0 items-list warning "its list of items is out of date: dsm unit sync"
+        _lint "$rel" 0 items-list warning "its list of items is out of date: dsm unit render"
     else
-      _lint "$rel" 0 items-list warning "no generated list of its items: dsm unit sync"
+      _lint "$rel" 0 items-list warning "no generated list of its items: dsm unit render"
     fi
   done
 
@@ -1318,7 +1318,7 @@ _fmt_lint_catalogs() {
       _lint "$rel" "${R_LINE[$r]}" features warning "the row shows ✓, and $id is ${st:-in no state}"
     fi
     if [[ -n "${R_PRIO[$r]}" && "${I_PRIORITY[$id]}" != "${R_PRIO[$r]}" ]]; then
-      _lint "$rel" "${R_LINE[$r]}" features warning "the row is P${R_PRIO[$r]}, $id's priority ${I_PRIORITY[$id]:-is unset} (dsm set $id priority ${R_PRIO[$r]})"
+      _lint "$rel" "${R_LINE[$r]}" features warning "the row is P${R_PRIO[$r]}, $id's priority ${I_PRIORITY[$id]:-is unset} (dsm update $id priority=${R_PRIO[$r]})"
     fi
     if [[ -n "${R_DEFER[$r]}" ]] && ! _fmt_in deferred "${I_TAGS[$id]}"; then
       _lint "$rel" "${R_LINE[$r]}" features warning "the row is Deferred, and $id has no tag deferred"
@@ -1676,8 +1676,14 @@ _fmt_commit_words() {
 _fmt_cmd_list() {
   _fmt_source "${1:-}"
   _fmt_require_v2
-  # --unblocked: the derived blocked false (graph.sh), as --blocked false would
-  if [[ "${CLI_OPT[unblocked]:-false}" == true ]]; then CLI_FILTER[blocked]="${CLI_FILTER[blocked]:+${CLI_FILTER[blocked]}$'\n'}false"; fi
+  # --unblocked: what can start now (anfs-gptfs Q6: it was dsm next): the derived blocked false
+  # (graph.sh), as --blocked false would, ready unless --state says, the first first (by priority,
+  # then by what it unblocks, then the oldest) unless --sort says
+  if [[ "${CLI_OPT[unblocked]:-false}" == true ]]; then
+    CLI_FILTER[blocked]="${CLI_FILTER[blocked]:+${CLI_FILTER[blocked]}$'\n'}false"
+    [[ -n "${CLI_FILTER[state]:-}" ]] || CLI_FILTER[state]=ready
+    [[ -n "${CLI_SORT:-}" ]] || CLI_SORT="priority,-unblocks,created"
+  fi
   # --after-item: the after key's filter (--after is the page's cursor: anfs-2osq0)
   [[ -z "${CLI_OPT[after-item]:-}" ]] || CLI_FILTER[after]="${CLI_FILTER[after]:+${CLI_FILTER[after]}$'\n'}${CLI_OPT[after-item]}"
   _fmt_needs_filter
@@ -1994,7 +2000,7 @@ _fmt_cmd_show() {
       _fmt_progress_of "$it"
       anfs_entry items "$it" "${I_KIND[$it]}, ${I_STATE[$it]}$( [[ "$REPLY" == - ]] || printf ', %s' "$REPLY"): ${I_TITLE[$it]}"
     done
-    # its feature catalog, in its order (dsm feature <unit> has every column)
+    # its feature catalog, in its order (dsm feature list <unit> has every column)
     _fmt_rows_load
     anfs_field catalog "${U_CATALOG[$id]:+$FMT_SRC/${U_CATALOG[$id]}}"
     local r st pg note
@@ -2160,7 +2166,7 @@ _fmt_show_row() {
   anfs_detail
 }
 
-# dsm feature [unit]: the units' feature catalogs as one table, a row per feature in the build
+# dsm feature list [unit]: the units' feature catalogs as one table, a row per feature in the build
 # order (FORMAT.md 2.7): ITEM UNIT RANK PRIORITY STATE PROGRESS FEATURE AREA; --json every key
 _fmt_cmd_feature() {
   local unit="${1:-}" r st pg rows=()
@@ -2214,7 +2220,7 @@ _fmt_cmd_unit_list() {
   printf '%s\n' "${rows[@]}" | anfs_table
 }
 
-# dsm unit sync [dir]: each unit's generated list of its items, rewritten where it changed
+# dsm unit render [dir]: each unit's generated list of its items, rewritten where it changed
 _fmt_cmd_unit_sync() {
   local u file new changed=0 dry=${CLI_OPT[dry-run]:-false}
   _fmt_source "${1:-}"
@@ -2233,7 +2239,7 @@ _fmt_cmd_unit_sync() {
   [[ $changed -gt 0 ]] || anfs_info "every unit's list of items is up to date"
 }
 
-# dsm new item <title...>: a file with a fresh id
+# dsm create <title...>: a file with a fresh id
 _fmt_cmd_new_item() {
   local title="$*" kind="${CLI_OPT[kind]:-idea}" state="${CLI_OPT[state]:-draft}" unit="${CLI_OPT[unit]:-}"
   local after="${CLI_OPT[after]:-}" needs="${CLI_OPT[needs]:-}" id file body today a text="" akas="" commit=false
@@ -2385,7 +2391,7 @@ _fmt_findings() {
       *) st=ok ;;
     esac
     case "$rule" in
-      items-list) fix="dsm unit sync" ;;
+      items-list) fix="dsm unit render" ;;
       migrate) fix="dsm migrate $(anfs_display "$FMT_SRC")" ;;
     esac
     anfs_finding "$file" "$rule" "$st" "$msg" "${at[@]}" ${fix:+fix="$fix"}
@@ -2471,6 +2477,6 @@ _fmt_validate_records() {
 source "${BASH_SOURCE[0]%/*}/docs.sh"
 # shellcheck source=/dev/null
 source "${BASH_SOURCE[0]%/*}/refs.sh"
-# The dependency graph (anfs-rbv2c): blocked, dsm next, dsm graph, [lint: cycle] and [lint: after]
+# The dependency graph (anfs-rbv2c): blocked, dsm list --unblocked, dsm graph show, [lint: cycle] and [lint: after]
 # shellcheck source=/dev/null
 source "${BASH_SOURCE[0]%/*}/graph.sh"

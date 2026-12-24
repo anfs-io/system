@@ -26,15 +26,15 @@ class DsmRegisterBase < PluginTest
 
   def proposal = (@proposal ||= notices[2]["id"])
 
-  # dsm counts' rows have a date, as notice list's
+  # dsm count' rows have a date, as notice list's
   def owed_notices = notices.map { it.merge("date" => it["posted_at"][0, 10]) }
 
   def fixtures
     @fixtures ||= {
       "dsm.store.list" => fixture("store-list.json"),
       "wsm.repo.list" => fixture("wsm-repo-list.json"),
-      ["dsm.list", { "repo" => repo }] => fixture("list.json"),
-      ["dsm.question", { "repo" => repo }] => [],
+      ["dsm.item.list", { "repo" => repo }] => fixture("list.json"),
+      ["dsm.item.question.list", { "repo" => repo }] => [],
       ["dsm.notice.list", { "repo" => repo }] => notices,
       ["dsm.notice.show", { "id" => v2, "repo" => repo }] => fixture("notice-show.json"),
       ["dsm.notice.show", { "id" => proposal, "repo" => repo }] => fixture("notice-show-proposed.json"),

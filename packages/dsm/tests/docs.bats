@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # dsm format 2.1: a source's documents (FORMAT.md 2.9): typed by front matter or by their place,
-# dsm doc and decision, show <path> with both directions of every relation, an item's and a
+# dsm doc list and decision, show <path> with both directions of every relation, an item's and a
 # unit's documents, the 2.1 validate rules (opt-in), new doc, new item --attach, migrate --to 2.1, and
 # .anfs/store.yml's docs: (adr: its alias). The fixture is project acme's (prefix acme).
 # Run: bats packages/dsm/tests/docs.bats </dev/null
@@ -28,25 +28,25 @@ setup() {
   git -C "$HOME/docs" add -A && git -C "$HOME/docs" commit -qm init
   project acme "source: {type: docs, path: ~/docs}\nrepos: []\nprefix: acme\n"
   cd "$HOME/docs"
-  dsm unit sync >/dev/null
+  dsm unit render >/dev/null
   git -C "$HOME/docs" commit -qam sync
 }
 
 @test "docs: every document, typed by front matter or by its place; logs only when asked; --json's keys" {
-  run dsm doc
+  run dsm doc list
   [ "$status" -eq 0 ]
   [[ "$output" == *$'items/acme-k3q7-build-the-one.research.md\tresearch\t2026-12-02\t-\talpha\tResearch: one'* ]]
   # an attachment with no front matter: its part name types it, its item gives its unit
   [[ "$output" == *$'items/acme-k3q7-build-the-one.review.md\treview\t-\t-\talpha\tReview of one'* ]]
   [[ "$output" == *$'standards/files.md\tstandard\t-\t-\talpha\tFiles'* ]]
   [[ "$output" != *".log.md"* ]]
-  run dsm doc --type log
+  run dsm doc list --type log
   [[ "$output" == *$'items/acme-k3q7-build-the-one.log.md\tlog'* ]]
-  run dsm doc --type review,research --json
+  run dsm doc list --type review,research --json
   [ "$(jf "$output" 'length')" = 2 ]
   [ "$(jf "$output" 'map(select(.type == "research"))[0] | "\(.description) \(.attached_to) \(.attached_kind) \(.typed)"')" = "Files win: three tools agree. acme-k3q7 item true" ]
   [ "$(jf "$output" 'map(select(.type == "review"))[0].typed')" = false ]
-  run dsm doc --json
+  run dsm doc list --json
   [ "$(jf "$output" 'map(select(.path == "adr/acme-001-files.md"))[0] | "\(.superseded_by) \(.frozen)"')" = '["adr/acme-002-plain-files.md"] false' ]
   [ "$(jf "$output" 'map(select(.path == "adr/acme-002-plain-files.md"))[0] | "\(.justifies) \(.frozen)"')" = '["standards/files.md"] true' ]
   [ "$(jf "$output" 'map(select(.path == "standards/files.md"))[0] | "\(.linked_from) \(.items) \(.updated != null)"')" = '["items/acme-k3q7-build-the-one.md"] ["acme-k3q7"] true' ]
@@ -76,14 +76,14 @@ setup() {
 }
 
 @test "decisions: every ADR and every unit's D<n> (and a numbered list's), newest first; superseded ones said" {
-  run dsm decision
+  run dsm decision list
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "$(printf 'acme-002-plain-files\t2026-12-11\taccepted\talpha\tPlain files')" ]
   [ "${lines[1]}" = "$(printf 'D2\t2026-12-10\taccepted\talpha\tPlain files')" ]
   [ "${lines[2]}" = "$(printf 'acme-001-files\t2026-12-03\tsuperseded\t-\tFiles')" ]
   [ "${lines[3]}" = "$(printf 'D1\t2026-12-01\tsuperseded\talpha\tFiles, not a database')" ]
   [ "${lines[4]}" = "$(printf 'D1\t2026-11-20\taccepted\tbeta\tBeta waits')" ]
-  run dsm decision --json
+  run dsm decision list --json
   [ "$(jf "$output" 'map(select(.ref == "units/alpha.md#d2"))[0] | "\(.kind) \(.supersedes) \(.justifies) \(.line)"')" = 'unit ["units/alpha.md#d1"] ["standards/files.md"] 18' ]
   [ "$(jf "$output" 'map(select(.ref == "units/alpha.md#d1"))[0].superseded_by | tojson')" = '["units/alpha.md#d2"]' ]
 }
@@ -150,22 +150,22 @@ setup() {
 
 @test "new doc: an ADR numbered past the highest, status proposed; a standard at standards/; the project's pattern" {
   export DSM_NOW=1797264000 TZ=UTC
-  run dsm new doc --type adr "Sessions are leases"
+  run dsm doc create --type adr "Sessions are leases"
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "~/docs/adr/acme-003-sessions-are-leases.md" ]
   [ "$(sed -n 1,6p adr/acme-003-sessions-are-leases.md)" = "$(printf -- '---\ntype: adr\ntitle: "Sessions are leases"\ndate: 2026-12-14\nstatus: proposed\n---')" ]
   grep -q '^## Decision Outcome$' adr/acme-003-sessions-are-leases.md
-  run dsm new doc --type standard --unit alpha --items acme-k3q7 --description "How ids are made." "Ids"
+  run dsm doc create --type standard --unit alpha --items acme-k3q7 --description "How ids are made." "Ids"
   [ "${lines[0]}" = "~/docs/standards/ids.md" ]
   grep -q '^status: draft$' standards/ids.md && grep -q '^unit: alpha$' standards/ids.md && grep -q '^items: \[acme-k3q7\]$' standards/ids.md
-  run dsm new doc --type report "x"
+  run dsm doc create --type report "x"
   [ "$status" -eq 64 ]
-  run dsm new doc --type standard --unit nope "y"
+  run dsm doc create --type standard --unit nope "y"
   [ "$status" -eq 1 ]
   # a project whose ADRs are published under their own names (docs.adr, adr: its alias)
   printf 'docs:\n  adr: {dir: adrs, pattern: "[0-9][0-9][0-9][0-9]-*.md"}\n' >> .anfs/store.yml
   mkdir adrs && printf '# 8\n' > adrs/0008-sessions.md
-  run dsm new doc --type adr "Next one"
+  run dsm doc create --type adr "Next one"
   [ "${lines[0]}" = "~/docs/adrs/0009-next-one.md" ]
   run dsm validate --json
   [ "$(jf "$output" 'map(select(.file == "adrs/0008-sessions.md" and .rule == "untyped")) | length')" = 1 ]
@@ -173,15 +173,15 @@ setup() {
 
 @test "new item --attach: a typed attachment of an item, its front matter (type, date, description)" {
   export DSM_NOW=1797264000 TZ=UTC
-  run dsm new item --attach review acme-x9z2 "Two holds up: one gap."
+  run dsm create --attach review acme-x9z2 "Two holds up: one gap."
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "~/docs/items/acme-x9z2-two.review.md" ]
   [ "$(sed -n 1,5p items/acme-x9z2-two.review.md)" = "$(printf -- '---\ntype: review\ndate: 2026-12-14\ndescription: "Two holds up: one gap."\n---')" ]
-  run dsm new item --attach review acme-x9z2
+  run dsm create --attach review acme-x9z2
   [ "$status" -eq 73 ]
-  run dsm new item --attach log acme-x9z2
+  run dsm create --attach log acme-x9z2
   [ "$status" -eq 64 ]
-  run dsm new item --attach research acme-nope
+  run dsm create --attach research acme-nope
   [ "$status" -eq 1 ]
   run dsm validate
   [ "$status" -eq 0 ]
@@ -225,13 +225,13 @@ setup() {
   [[ "$output" == *"every document has its front matter"* ]]
 }
 
-@test "ui links: DSM_UI_URL set, new item, new doc and --attach print the record's page; show --url; --json url; unset, none" {
+@test "ui links: DSM_UI_URL set, create, doc create and --attach print the record's page; show --url; --json url; unset, none" {
   mkdir -p "$HOME/.config/dsm" && ln -s "$PKG/home/.config/dsm/dsm.env" "$HOME/.config/dsm/dsm.env"
   run dsm show acme-k3q7 --url
   [ "$status" -eq 69 ] && [[ "$output" == *"DSM_UI_URL is empty"* ]]
   run dsm show acme-k3q7 --json
   [ "$(jf "$output" .url)" = null ]
-  run dsm new item --kind task "No link"
+  run dsm create --kind task "No link"
   [ "${#lines[@]}" -eq 2 ] && [[ "${lines[1]}" == next:* ]]
   run dsm config set DSM_UI_URL=https://ui.example.ts.net/
   [ "$status" -eq 0 ]
@@ -253,24 +253,24 @@ setup() {
   [[ "$output" == *"URL: https://ui.example.ts.net/acme/items/acme-k3q7$q"* ]]
   run dsm list --json
   [ "$(jf "$output" '.[] | select(.id == "acme-x9z2") | .url')" = "https://ui.example.ts.net/acme/items/acme-x9z2$q" ]
-  run dsm doc --json
+  run dsm doc list --json
   [ "$(jf "$output" '.[] | select(.path == "standards/files.md") | .url')" = "https://ui.example.ts.net/acme/docs/standards/files.md$q" ]
   run dsm unit list --json
   [ "$(jf "$output" '.[] | select(.unit == "beta") | .url')" = "https://ui.example.ts.net/acme/units/beta$q" ]
   # new item, new doc, --attach: the path, then the link; --json: url
-  run dsm new item --kind task "Linked"
+  run dsm create --kind task "Linked"
   [ "$status" -eq 0 ]
   new=$(basename "${lines[0]}" .md); new="${new%-linked}"
   [ "${lines[1]}" = "https://ui.example.ts.net/acme/items/$new$q" ]
-  run dsm new item --kind task "Linked too" --json
+  run dsm create --kind task "Linked too" --json
   [ "$(jf "$output" .result.url)" = "https://ui.example.ts.net/acme/items/$(jf "$output" .result.id)$q" ]
-  run dsm new doc --type note "A linked note"
+  run dsm doc create --type note "A linked note"
   [ "${lines[0]}" = "~/docs/notes/a-linked-note.md" ] && [ "${lines[1]}" = "https://ui.example.ts.net/acme/docs/notes/a-linked-note.md$q" ]
-  run dsm new doc --type guide "A guide" --json
+  run dsm doc create --type guide "A guide" --json
   [ "$(jf "$output" .result.url)" = "https://ui.example.ts.net/acme/docs/guides/a-guide.md$q" ]
-  run dsm new item --attach review acme-x9z2 "Holds up."
+  run dsm create --attach review acme-x9z2 "Holds up."
   [ "${lines[1]}" = "https://ui.example.ts.net/acme/docs/items/acme-x9z2-two.review.md$q" ]
   # the environment wins; empty: no link
-  DSM_UI_URL= run dsm new doc --type note "Quiet"
+  DSM_UI_URL= run dsm doc create --type note "Quiet"
   [ "${#lines[@]}" -eq 2 ] && [[ "${lines[1]}" == next:* ]]
 }

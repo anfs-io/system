@@ -14,7 +14,7 @@
 #   - an attachment (.findings.md, typed) for one item in ten; notes/ (n/50) and adr/ (n/200)
 #     naming items; a glossary with avoided words; the store declares format 2.1
 #   - the docs store's history: each item added (as a draft), then written as it is now, in
-#     ~2n commits; the units' generated lists (dsm unit sync) in the last
+#     ~2n commits; the units' generated lists (dsm unit render) in the last
 #   - the code repo: each done item two commits with its Dsm-Item trailer, a ready one in three
 #     one, on main; five branches named for open items with an unmerged commit each
 # Every file is made by one awk, every history by git fast-import: 20k items in under a minute.
@@ -132,5 +132,5 @@ synth_store() {
   git -C "$d" add -A && git -C "$d" commit -q -m "units and glossary"
   project syn "source: {type: docs, path: ~/syn/docs}\nrepos:\n  - ~/syn/code\nprefix: syn\n"
   (cd "$d" && "$DSM" unit sync >/dev/null) || return 1
-  git -C "$d" add -A && git -C "$d" commit -q -m "dsm unit sync"
+  git -C "$d" add -A && git -C "$d" commit -q -m "dsm unit render"
 }

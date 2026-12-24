@@ -129,8 +129,12 @@ setup() {
   run dsm store list --json
   [ "$status" -eq 0 ]
   [ "$(jf "$output" 'map(select(.store == "reg")) | .[0].kind')" = register ]
-  run dsm store spaces --json
-  [ "$(jf "$output" '.[0].register')" = acme/reg ]
+  # each store's spaces: the installed spaces that read it as their docs, with the register theirs
+  # resolves to (what cxm finds a space by); the register is no space's docs
+  [ "$(jq -c '[.[] | {store, spaces: (.spaces | map_values(.register))}]' <<< "$output")" = '[{"store":"acme","spaces":{"acme":"acme/reg"}},{"store":"reg","spaces":{}}]' ]
+  [ "$(jq -r '.[0].spaces.acme.dir' <<< "$output")" = "$HOME" ]
+  run dsm store show --space acme --json
+  [ "$(jf "$output" '.register')" = acme/reg ]
   run dsm validate "$HOME/reg"
   [ "$status" -eq 0 ]
   run dsm notice post --json "A rule" --summary "Everyone reads it." --space acme

@@ -219,14 +219,14 @@ _rs_use() {
   RS_DIR=$(cd -P -- "$d" && pwd -P)
 }
 
-# The documents of store directory <dir> (dsm doc --all --front-matter --json: each one's path,
+# The documents of store directory <dir> (dsm doc list --all --front-matter --json: each one's path,
 # type, attachment and front matter) into RS_DOCS[<dir>] ([] when dsm reads none), once a process
 # each: a caller loads it before a subshell reads it (_rs_written in $(...))
 declare -gA RS_DOCS=()
 _rs_docs() {
   local dir="$1"
   [[ -z "${RS_DOCS[$dir]:-}" ]] || return 0
-  RS_DOCS[$dir]=$(dsm doc --all --front-matter --json "$dir" </dev/null 2>/dev/null) || RS_DOCS[$dir]='[]'
+  RS_DOCS[$dir]=$(dsm doc list --all --front-matter --json "$dir" </dev/null 2>/dev/null) || RS_DOCS[$dir]='[]'
   [[ -n "${RS_DOCS[$dir]}" ]] || RS_DOCS[$dir]='[]'
 }
 

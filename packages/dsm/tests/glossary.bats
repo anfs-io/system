@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # dsm's glossaries (FORMAT.md 2.13): the store's developers' GLOSSARY.md (type glossary, at its root,
-# dsm new doc --type glossary), a consumers' glossary in a repository of its tree
+# dsm doc create --type glossary), a consumers' glossary in a repository of its tree
 # (docs/concepts/glossary.md, or glossary.consumers), [lint: glossary] (the shape, a term in one
 # glossary only, an avoided word never a term, Decided and See resolve) and [lint: vocabulary] (an
 # avoided word in an open item, a unit, a standard, a guide or a consumers' page; its severity
@@ -27,12 +27,12 @@ setup() {
   git -C "$HOME/docs" add -A && git -C "$HOME/docs" commit -qm init
   project acme "source: {type: docs, path: ~/docs}\nrepos: [~/kernel]\nprefix: acme\n"
   cd "$HOME/docs"
-  dsm unit sync >/dev/null
+  dsm unit render >/dev/null
   git -C "$HOME/docs" commit -qam sync
 }
 
 @test "glossary: GLOSSARY.md at the root is a document of type glossary; both glossaries validate clean" {
-  run dsm doc --type glossary
+  run dsm doc list --type glossary
   [ "$status" -eq 0 ]
   [[ "$output" == *$'GLOSSARY.md\tglossary'* ]]
   run dsm validate
@@ -137,12 +137,12 @@ setup() {
 
 @test "new doc --type glossary: GLOSSARY.md at the root, its shape's first lines; a second is refused" {
   git rm -q GLOSSARY.md && git commit -qm gone
-  run dsm new doc --type glossary "Glossary"
+  run dsm doc create --type glossary "Glossary"
   [ "$status" -eq 0 ]
   [[ "$output" == *"/docs/GLOSSARY.md"* ]]
   run cat GLOSSARY.md
   [[ "$output" == *$'type: glossary\ntitle: "Glossary"'* ]]
   [[ "$output" == *"### <term>"* && "$output" == *"- Avoid:"* ]]
-  run dsm new doc --type glossary "Glossary"
+  run dsm doc create --type glossary "Glossary"
   [ "$status" -eq 73 ]
 }

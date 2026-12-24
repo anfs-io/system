@@ -23,16 +23,16 @@ class DsmItemsBase < PluginTest
     @fixtures ||= {
       "dsm.store.list" => fixture("store-list.json"),
       "wsm.repo.list" => fixture("wsm-repo-list.json"),
-      ["dsm.list", { "repo" => repo }] => fixture("list.json"),
-      ["dsm.show", { "ref" => "anfs-skck", "repo" => repo }] => fixture("show-anfs-skck.json"),
-      # written for anfs-krnm (anfs's docs keep no catalog yet), in dsm feature's and project show's keys
-      ["dsm.feature", { "unit_arg" => "crm", "repo" => repo }] => fixture("features-crm.json"),
-      ["dsm.feature", { "unit_arg" => "toolkit-api", "repo" => repo }] => [],
+      ["dsm.item.list", { "repo" => repo }] => fixture("list.json"),
+      ["dsm.item.show", { "ref" => "anfs-skck", "repo" => repo }] => fixture("show-anfs-skck.json"),
+      # written for anfs-krnm (anfs's docs keep no catalog yet), in dsm feature list's and project show's keys
+      ["dsm.feature.list", { "unit_arg" => "crm", "repo" => repo }] => fixture("features-crm.json"),
+      ["dsm.feature.list", { "unit_arg" => "toolkit-api", "repo" => repo }] => [],
       ["dsm.store.show", { "repo" => repo }] => fixture("store-show.json"),
-      ["dsm.show", { "ref" => "crm", "repo" => repo }] => { "id" => "crm", "kind" => "unit", "state" => "active",
-                                                            "fields" => { "objective" => "Contacts and deals" },
-                                                            "body" => "# crm\n\nThe CRM.\n", "documents" => [] },
-      ["dsm.show", { "ref" => "toolkit-api", "repo" => repo }] => fixture("show-unit-toolkit-api.json"),
+      ["dsm.item.show", { "ref" => "crm", "repo" => repo }] => { "id" => "crm", "kind" => "unit", "state" => "active",
+                                                                 "fields" => { "objective" => "Contacts and deals" },
+                                                                 "body" => "# crm\n\nThe CRM.\n", "documents" => [] },
+      ["dsm.item.show", { "ref" => "toolkit-api", "repo" => repo }] => fixture("show-unit-toolkit-api.json"),
       counts_key(repo) => [counts_for(repo, list: fixture("list.json"))],
       ["agm.message.list", { "to" => "person" }] => messages
     }
@@ -112,7 +112,7 @@ class DsmItemsListTest < DsmItemsBase
     assert_has(body, 'data-href="/admin/items/anfs-skck"',
                'data-branch="anfs-skck-a-linear-style-ui-over-dsm-items-for"',
                "All done and dropped (3) ›", "9 of 12 items")
-    assert_has(reads, ["dsm.list", { "repo" => repo, "up" => true }]) # Admin's: every store's, its own rows
+    assert_has(reads, ["dsm.item.list", { "repo" => repo, "up" => true }]) # Admin's: every store's, its own rows
   end
 
   test "shows the done and dropped when a state filter asks for them" do
@@ -513,7 +513,7 @@ class DsmItemsAboveTest < DsmItemsBase
     fixtures["dsm.store.list"] += [fixture("store-list.json").first.merge("store" => "org", "space" => "org",
                                                                           "source_id" => org, "prefix" => "org")]
     fixtures["wsm.repo.list"] += [{ "repository" => org, "dir" => "/home/me/spaces/org/docs" }]
-    fixtures[["dsm.list", { "repo" => repo, "up" => true }]] =
+    fixtures[["dsm.item.list", { "repo" => repo, "up" => true }]] =
       fixture("list.json").map { it.merge("store" => "anfs") } + [above]
   end
 
@@ -536,7 +536,8 @@ class DsmItemsAboveTest < DsmItemsBase
   end
 
   test "offers no Store facet for a store at the top (one store)" do
-    fixtures[["dsm.list", { "repo" => repo, "up" => true }]] = fixture("list.json").map { it.merge("store" => "anfs") }
+    rows = fixture("list.json").map { it.merge("store" => "anfs") }
+    fixtures[["dsm.item.list", { "repo" => repo, "up" => true }]] = rows
     get "/admin/items"
 
     refute_has(body[%r{<aside id="item-filters".*?</aside>}m], ">Store<")
@@ -660,7 +661,7 @@ class DsmItemTest < DsmItemsBase
                  ref.call("rws-nope", "item", "rws", nil, nil, "refs", "resolved" => false)],
       "backlinks" => [ref.call("rws-b2b2", "item", "rws", "rws/docs", "Beta base", "prose,link")]
     )
-    fixtures[["dsm.show", { "ref" => "anfs-skck", "repo" => repo }]] = item
+    fixtures[["dsm.item.show", { "ref" => "anfs-skck", "repo" => repo }]] = item
     get "/admin/items/anfs-skck"
 
     assert_predicate(last_response, :ok?)
@@ -688,7 +689,7 @@ class DsmItemTest < DsmItemsBase
   test "says what dsm said when it fails" do
     get "/admin/items/anfs-zzzz"
 
-    assert_has(body, "dsm did not answer", "no fixture for dsm.show", "anfs-zzzz")
+    assert_has(body, "dsm did not answer", "no fixture for dsm.item.show", "anfs-zzzz")
   end
 end
 
@@ -698,7 +699,7 @@ class DsmFeaturesTest < DsmItemsBase
     get "/admin/units/crm"
 
     assert_predicate(last_response, :ok?)
-    assert_has(reads, ["dsm.feature", { "unit_arg" => "crm", "repo" => repo }])
+    assert_has(reads, ["dsm.feature.list", { "unit_arg" => "crm", "repo" => repo }])
     assert_has(body, "crm: features", "4 features, in build order: 1 done, 1 scheduled as items, 1 deferred.")
     features = body.scan(/<td class="title">(?:<a [^>]*>|<span>)([^<]+)</).flatten
     assert_equal(["Contacts", "Filters, sort | search", "Duplicate merge", "Deal outcome"], features)
@@ -771,7 +772,7 @@ class DsmWaitingTest < DsmItemsBase
   end
 
   test "says so when nothing waits, in one line each" do
-    fixtures[["dsm.list", { "repo" => repo }]] = []
+    fixtures[["dsm.item.list", { "repo" => repo }]] = []
     fixtures[["agm.message.list", { "to" => "person" }]] = []
 
     get "/admin/items/waiting"
@@ -813,7 +814,7 @@ class DsmProjectSettingTest < DsmItemsBase
     cnfs = { "store" => "cnfs", "space" => "cnfs", "source_id" => "cnfs/docs", "prefix" => "cnfs" }
     fixtures["dsm.store.list"] += [fixture("store-list.json").first.merge(cnfs)]
     fixtures["wsm.repo.list"] += [{ "repository" => "cnfs/docs", "dir" => "/x" }]
-    fixtures[["dsm.list", { "repo" => "cnfs/docs" }]] = [fixture("list.json").first.merge("id" => "cnfs-a1b2")]
+    fixtures[["dsm.item.list", { "repo" => "cnfs/docs" }]] = [fixture("list.json").first.merge("id" => "cnfs-a1b2")]
     ui.opts[:plugins]["items"].changed!
     get "/admin/items"
     assert_has(ids, "anfs-skck", "cnfs-a1b2") # every store's
@@ -856,12 +857,12 @@ module RwsProject
     fixtures["dsm.store.list"] += [fixture("store-list.json").first.merge("store" => "rws", "space" => "rws",
                                                                           "source_id" => rws, "prefix" => "rws")]
     fixtures["wsm.repo.list"] += [{ "repository" => rws, "dir" => "/home/me/spaces/rws/docs" }]
-    fixtures[["dsm.show", { "ref" => "rws-udlp", "repo" => rws }]] = rws_item
-    fixtures[["dsm.list", { "repo" => rws }]] =
+    fixtures[["dsm.item.show", { "ref" => "rws-udlp", "repo" => rws }]] = rws_item
+    fixtures[["dsm.item.list", { "repo" => rws }]] =
       fixture("list.json").first(3).map { it.merge("unit" => "sites", "store" => "rws") }
-    fixtures[["dsm.show", { "ref" => "sites", "repo" => rws }]] =
-      fixtures[["dsm.show", { "ref" => "crm", "repo" => repo }]]
-    fixtures[["dsm.feature", { "unit_arg" => "sites", "repo" => rws }]] = []
+    fixtures[["dsm.item.show", { "ref" => "sites", "repo" => rws }]] =
+      fixtures[["dsm.item.show", { "ref" => "crm", "repo" => repo }]]
+    fixtures[["dsm.feature.list", { "unit_arg" => "sites", "repo" => rws }]] = []
     fixtures[["dsm.store.show", { "repo" => rws }]] = fixture("store-show.json")
   end
 end
@@ -878,7 +879,7 @@ class DsmOtherProjectTest < DsmItemsBase
     get "/admin/items/rws-udlp"
 
     assert_predicate(last_response, :ok?)
-    assert_has(reads, ["dsm.show", { "ref" => "rws-udlp", "repo" => rws }])
+    assert_has(reads, ["dsm.item.show", { "ref" => "rws-udlp", "repo" => rws }])
     assert_has(body, '<a href="/admin/items/rws-a1b2">rws-a1b2</a>', '<a href="/admin/items/rws-c3d4">rws-c3d4</a>')
     assert_equal([["/admin/items", "Items"]], crumb_links)
     refute_has(body, "repo=")
@@ -889,7 +890,8 @@ class DsmOtherProjectTest < DsmItemsBase
     get "/admin/items", state: "ready"
 
     assert_predicate(last_response, :ok?)
-    assert_has(reads, ["dsm.list", { "repo" => rws, "up" => true }], ["dsm.list", { "repo" => repo, "up" => true }])
+    assert_has(reads, ["dsm.item.list", { "repo" => rws, "up" => true }],
+               ["dsm.item.list", { "repo" => repo, "up" => true }])
     assert_match(%r{data-href="/rws/items/anfs-[a-z0-9]+[?"]}, body)
     assert_match(%r{data-write="/rws/items/anfs-[a-z0-9]+"}, body)
     assert_match(%r{data-href="/admin/items/anfs-[a-z0-9]+[?"]}, body) # anfs-dev's: no organisation here
@@ -922,20 +924,20 @@ class DsmOtherProjectTest < DsmItemsBase
   end
 end
 
-# the Items plugin: writes, PATCH /admin/items/:id, only as jobs running dsm state or set
+# the Items plugin: writes, PATCH /admin/items/:id, only as jobs running dsm update or state=set
 class DsmItemWritesTest < DsmItemsBase
   test "sets a state" do
     write "/admin/items/anfs-skck", { repo:, state: "done" }
 
     assert_predicate(last_response, :ok?)
-    assert_equal([{ request: Anfs::Request.of("dsm.state", id: "anfs-skck", state: "done", repo:),
+    assert_equal([{ request: Anfs::Request.of("dsm.item.update", id: "anfs-skck", assignment: ["state=done"], repo:),
                     subject: "anfs-skck", verb: "state" }], plugin_jobs.started)
   end
 
   test "sets a priority" do
     write "/admin/items/anfs-1whd", { repo:, priority: "2" }
 
-    assert_equal(Anfs::Request.of("dsm.set", id: "anfs-1whd", field: "priority", value: "2", repo:),
+    assert_equal(Anfs::Request.of("dsm.item.update", id: "anfs-1whd", assignment: ["priority=2"], repo:),
                  plugin_jobs.started.first[:request])
   end
 
@@ -943,7 +945,7 @@ class DsmItemWritesTest < DsmItemsBase
     write "/admin/items/anfs-skck", { repo: "other/docs", state: "done" }
 
     assert_predicate(last_response, :ok?)
-    assert_equal(Anfs::Request.of("dsm.state", id: "anfs-skck", state: "done", repo:),
+    assert_equal(Anfs::Request.of("dsm.item.update", id: "anfs-skck", assignment: ["state=done"], repo:),
                  plugin_jobs.started.first[:request])
   end
 

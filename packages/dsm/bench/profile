@@ -25,7 +25,7 @@
 # THE READS: list (text), list.json, list.ready (--json --state ready: a filtered list), list.up
 # (--json --up: the stores above it too, as the ui's item page asks), show,
 # show.json, search, search.json, questions, questions.json, notice (notice list), notice.json,
-# counts.json (dsm counts: what the ui's rail and Home read in place of list, questions and notice).
+# counts.json (dsm count: what the ui's rail and Home read in place of list, questions and notice).
 # Each with --repo, as the ui asks.
 #
 # HOW IT MEASURES. Per run of a read, three timings:
@@ -210,17 +210,17 @@ declare -A ARGS=(
   [list.up]="list --json --up"
   [show]="show $item" [show.json]="show $item --json"
   [search]="search $word" [search.json]="search $word --json"
-  [questions]="question" [questions.json]="question --json"
-  [notice]="notice list" [notice.json]="notice list --json" [counts.json]="counts --json"
+  [questions]="question list" [questions.json]="question list --json"
+  [notice]="notice list" [notice.json]="notice list --json" [counts.json]="count --json"
 )
 rq() { local p="${2:-}"; [[ -n "$p" ]] || p='{}'; jq -nc --arg m "$1" --arg r "$repo" --argjson p "$p" '{jsonrpc: "2.0", id: 1, method: $m, params: ({repo: $r} + $p)}'; }
 declare -A RPC=(
-  [list.json]=$(rq dsm.list) [list.ready]=$(rq dsm.list '{"state":"ready"}')
-  [list.up]=$(rq dsm.list '{"up":true}')
-  [show.json]=$(rq dsm.show "$(jq -nc --arg i "$item" '{ref: $i}')")
+  [list.json]=$(rq dsm.item.list) [list.ready]=$(rq dsm.item.list '{"state":"ready"}')
+  [list.up]=$(rq dsm.item.list '{"up":true}')
+  [show.json]=$(rq dsm.item.show "$(jq -nc --arg i "$item" '{ref: $i}')")
   [search.json]=$(rq dsm.search "$(jq -nc --arg w "$word" '{word: [$w]}')")
-  [questions.json]=$(rq dsm.question) [notice.json]=$(rq dsm.notice.list)
-  [counts.json]=$(rq dsm.counts "$(jq -nc --arg r "$repo" '{repo: [$r]}')")
+  [questions.json]=$(rq dsm.item.question.list) [notice.json]=$(rq dsm.notice.list)
+  [counts.json]=$(rq dsm.count "$(jq -nc --arg r "$repo" '{repo: [$r]}')")
 )
 if [[ -n "$only" ]]; then
   for r in ${only//,/ }; do [[ -n "${ARGS[$r]+x}" ]] || die "--only $r: a read of ${READS[*]}" 64; done

@@ -442,8 +442,8 @@ _rs_run_one() {
   shown="${period#\*\*Period: }"; shown="${shown%\*\*}"
   # its name, <end>-<entry>.md; where dsm writes it (its type's home), and whether one is there
   _rs_fmt "$RS_END" '%Y-%m-%dT%H%M'; name="$REPLY-$RE_NAME.md"
-  where=$(dsm new doc -n --json --type report --name "$name" --replace --source "$RS_DIR" </dev/null) ||
-    anfs_fail 1 "dsm new doc -n: no place for the report in $(anfs_display "$RS_DIR")"
+  where=$(dsm doc create -n --json --type report --name "$name" --replace --source "$RS_DIR" </dev/null) ||
+    anfs_fail 1 "dsm doc create -n: no place for the report in $(anfs_display "$RS_DIR")"
   file=$(jq -r .result.path <<< "$where")
   rel="${file#"$RS_DIR"/}"
   [[ "$rel" != */* ]] || RS_HOME[$RS_DIR]="${rel%/*}"
@@ -519,9 +519,9 @@ _rs_run_one() {
   local -a how=(--type report --name "$name" --from "$tmp/doc.md" --source "$RS_DIR")
   ! $force || how+=(--replace)
   ! $commit || how+=(--commit -m "report: $RE_NAME, $shown")
-  if ! dsm new doc "${how[@]}" </dev/null >/dev/null 2> "$tmp/err"; then
+  if ! dsm doc create "${how[@]}" </dev/null >/dev/null 2> "$tmp/err"; then
     # written and not committed: a warning; not written: a failure, dsm's words
-    if $commit && dsm new doc -n --json --type report --name "$name" --replace --source "$RS_DIR" </dev/null 2>/dev/null | jq -e '.result.exists' >/dev/null; then
+    if $commit && dsm doc create -n --json --type report --name "$name" --replace --source "$RS_DIR" </dev/null 2>/dev/null | jq -e '.result.exists' >/dev/null; then
       anfs_warn "$rel: written, not committed (git commit failed)"
     else
       anfs_warn "$(tail -n 2 "$tmp/err" | tr '\n' ' ')"

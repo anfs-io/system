@@ -99,7 +99,7 @@ module DsmUi
   DOC_PATTERN = "(?:[A-Za-z0-9_][A-Za-z0-9_.-]*/)*[A-Za-z0-9_][A-Za-z0-9_.-]*\\.md"
   UNIT_FILE = %r{\Aunits/([^/.]+)\.md\z}
 
-  # The Documents pages' filters (dsm doc --json, dsm decision --json): each a field whose
+  # The Documents pages' filters (dsm doc list --json, dsm decision list --json): each a field whose
   # values are offered as a choice (from the rows), one value each (a select), and q, words in the
   # title, the description or the path. month is the date's YYYY-MM. Only declared params are read,
   # and a value must be one of its choices; anything else is dropped. The URL is the view.

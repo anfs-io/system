@@ -31,25 +31,24 @@ the index off, use it.
 | --- | --- |
 | `dsm list [--unit u] [--state s] [--kind k] [--tags t] [--after-item id] [--up] [--unblocked] [--limit n] [--after cursor\|--offset n]` | The items of the store you are in: `ITEM KIND STATE PROGRESS UNIT TITLE`; `--json` every field, with what git and `after` derive. The filters are the index's WHERE (bound values); all rows unless `--limit`, then `--after` the page's `next_cursor` or `--offset` n, the limit and offset in the query too (`--json`: `{rows, total, offset, next_cursor}`; anfs-2osq0, anfs-gptfs) |
 | `dsm show <id\|unit\|path> [--url]` | One item, unit or document: its fields, its progress, its documents, what it names and what names it |
-| `dsm doc [--type t] [--unit u] [--status s]` | The store's documents: `DOCUMENT TYPE DATE STATUS UNIT TITLE` |
-| `dsm decision` | Every ADR and every unit's decision, newest first |
-| `dsm feature [<unit>]` | A unit's feature catalog, one row per feature in build order |
+| `dsm doc list [--type t] [--unit u] [--status s]` | The store's documents: `DOCUMENT TYPE DATE STATUS UNIT TITLE` |
+| `dsm decision list` | Every ADR and every unit's decision, newest first |
+| `dsm feature list [<unit>]` | A unit's feature catalog, one row per feature in build order |
 | `dsm unit list \| sync` | The units; `sync` rewrites each unit's generated list of its items |
-| `dsm new item --kind k --unit u "<title>"` | A new item with a fresh id (`--attach research\|review\|findings <id>`: a typed attachment) |
-| `dsm new doc --type adr\|standard\|guide\|note "<title>"` | A new document at its type's home |
-| `dsm state <id> <state> [--note]` | draft, ready, done or dropped: one commit of the item, with its trailer |
-| `dsm set <id> priority\|assignee\|unit\|after\|tags <value>` | A field of an item, one commit |
+| `dsm create --kind k --unit u "<title>"` | A new item with a fresh id (`--attach research\|review\|findings <id>`: a typed attachment) |
+| `dsm doc create --type adr\|standard\|guide\|note "<title>"` | A new document at its type's home |
+| `dsm update <id> <field>=<value>... [--note]` (typed `set`) | An item's fields, one commit with its trailer: `state=` draft, ready, done or dropped (`closed:`, a log line), `priority=`, `assignee=`, `unit=`, `after=`, `tags=` |
 | `dsm promote <id\|unit#slug>` | An idea made a plan; a catalog's row made an item |
 | `dsm verify <id>` | The person's review of an item (refused for an agent) |
-| `dsm next` | What can start now: ready and not blocked, the first first |
-| `dsm graph [<id>\|--unit u] [--format mermaid]` | The dependency graph of `after`, as layers or a Mermaid flowchart |
+| `dsm list --unblocked` | What can start now: ready and not blocked, the first first |
+| `dsm graph show [<id>\|--unit u] [--format mermaid]` | The dependency graph of `after`, as layers or a Mermaid flowchart |
 | `dsm search <words>` | Look for words in every store you see: `MATCH TYPE STORE SNIPPET`; every match unless `--limit`, paged as `dsm list` |
-| `dsm counts --repo <id>... [--limit n]` | What waits on the person in many stores, in one call: per store the items waiting, the open questions and the notices owed, each a count (`count(*)` on its index) and its first rows, with the store's version (`src_head`, then a hash of what differs from it and of the repos' branches) and `indexed_at`; the ui's rail and Home read it (anfs-tfja3) |
+| `dsm count --repo <id>... [--limit n]` | What waits on the person in many stores, in one call: per store the items waiting, the open questions and the notices owed, each a count (`count(*)` on its index) and its first rows, with the store's version (`src_head`, then a hash of what differs from it and of the repos' branches) and `indexed_at`; the ui's rail and Home read it (anfs-tfja3) |
 | `dsm index [stats]` | Bring the store's index current; `stats`, what it holds |
 | `dsm ask <id> --question TEXT [--type t]` | Ask the person questions about an item, answered beside it in the ui |
 | `dsm answer <id> <Q> [value]` | Answer one (the ui's answer panel writes through this too) |
 | `dsm wait <id> [--answered all\|any] [--timeout S]` | Wait until an item's questions are answered |
-| `dsm question [id] [--state s]` | The open (or any) questions of the store or an item |
+| `dsm question list [id] [--state s]` | The open (or any) questions of the store or an item |
 | `dsm notice post\|list\|show\|respond\|final\|withdraw` | The register's notices: what the organisation is expected to know (FORMAT.md 2.12) |
 | `dsm store list \| show \| spaces` | The stores found here (`STORE SPACE KIND SOURCE REPOS`); one store; each installed space's docs store and register |
 | `dsm validate [store] [dir] [-a] [--strict]` | Check a store against the format, the validate group's rows: `THING RULE STATUS DETAIL` (THING the file; `file`, `line` in `--json`), an error `fail`, a warning `warn`, an info (a rule the store made info) `ok`, shown with `-a`; exit 0, 1 on a fail (`--strict`: a warn too); the glossaries' shape and the words they avoid |
@@ -81,7 +80,7 @@ glossary:             # optional (FORMAT.md 2.13)
 ```
 
 **Glossaries** (FORMAT.md 2.13): one per audience, each term in one only. The developers' is the
-store's `GLOSSARY.md` (`dsm new doc --type glossary`); the consumers' is a page of the user docs
+store's `GLOSSARY.md` (`dsm doc create --type glossary`); the consumers' is a page of the user docs
 of a repository in the store's tree, `docs/concepts/glossary.md` (or `glossary.consumers`). `dsm
 validate` checks their shape (`glossary`: one or two sentences a term, `- Avoid:`, `- Old names:`,
 `- Decided:`, `- See:`, a term defined once, in one glossary, no avoided word a term) and warns
@@ -106,7 +105,7 @@ A store's items count the commits of every repository of its space (and of subsp
 docs of their own), a source the space works on among them: a repositories entry `{source:
 <org>/<label>}` (wsm's), counted from its link in the space and from its own path alike. A space
 with no `dsm.stores.docs` reads its parent's. The block's schema is `section.schema.yml`
-(`wsm validate` checks it); `dsm section` gives `wsm new` its default and questions.
+(`wsm validate` checks it); `dsm section show` gives `wsm new` its default and questions.
 
 Put a commit's trailers in one block at the end (`git commit --trailer "Dsm-Item: <id>"
 --trailer ...`): dsm reads a `Dsm-Item:` in any paragraph of only `Key: value` lines, but git
@@ -114,7 +113,7 @@ reads only the last, and `dsm git check commit-msg` (the hook runner's) refuses 
 a repo a store counts. `dsm git history ls [ITEM]` lists the commits of the store's repos and
 the items each names (core's git group, dsm's own); `--trailer KEY[=VALUE]` finds them by any
 trailer (`Claude-Session=...`, `Co-Authored-By`) through the index, which keeps them all, and
-`dsm git history show <commit>` names a commit's items. (`dsm log` is not git's: it writes a line
+`dsm git history show <commit>` names a commit's items. (`dsm log create` is not git's: it writes a line
 in an item's log.)
 
 A register can be a store of its own with no items: a repository with `.anfs/id`,
@@ -187,8 +186,8 @@ yet.
 ## For tools built on dsm
 
 A tool above dsm (a workflow: a guard, a session brief, reports) reads the records through dsm's
-commands with `--json`, and writes them through its commands too (`dsm new doc --from -`, `dsm
-state`, `dsm log`): never its files, and never its library. `~/.local/lib/dsm` is dsm's own; core's
+commands with `--json`, and writes them through its commands too (`dsm doc create --from -`, `dsm
+state`, `dsm log create`): never its files, and never its library. `~/.local/lib/dsm` is dsm's own; core's
 library is the only one tools share (anfs-860hm, Q5: commands only). Core's `tests/calls.sh`
 fails on a package that loads another's library.
 
@@ -197,11 +196,12 @@ fails on a package that loads another's library.
 `ui/` is a anfs/ui plugin (anfs/ui 0.37 or later): the records pages, a Linear-like front end on a
 store's items for people who don't work in chat. package.yml declares it (`meta: {ui: {plugin:
 ui}}`), so installing dsm brings the pages (pcm mounts `ui/` into the ui at its next `pcm up ui`),
-and opens dsm to `anfs rpc` (`meta: {rpc: true}`): its reads (`list show search features units
-docs decisions questions "store list" "store show" "store spaces" "notice list" "notice show"` and
-the like, each a `cli_cmd --grant read`) under either grant, every other command under the write grant
-only. The plugin reads and writes through the ui's Ruby SDK, by typed method
-(`plugin.read { it.dsm.list(repo:) }`; an action answers `anfs.dsm.state(id:, state:, repo:)`). Its routes are the Roda conventions' (the anfs space's `standards/roda-apps.md`): a unit and the
+and opens dsm to `anfs rpc` (`meta: {rpc: true}`): its reads (`list`, `show`, `search`, `feature
+list`, `doc list`, `question list`, `store list`, `notice show` and the like, each read by its verb:
+core's `lib/anfs/verbs`) under either grant, every other command under the write grant only. The
+plugin reads and writes through the ui's Ruby SDK, by typed method (`plugin.read {
+it.dsm.item.list(repo:) }`; an action answers `anfs.dsm.item.update(id:, assignment:
+["state=done"], repo:)`). Its routes are the Roda conventions' (the anfs space's `standards/roda-apps.md`): a unit and the
 documents are top-level resources of their own (the plugin's branches), ids, units and documents'
 paths are Roda's named matchers (`:item_id`, `:unit`, `:doc_path`) and every URL one of Roda's
 paths (`item_path`, `unit_path`, `items_path`, `docs_path`, `decisions_path`, `doc_path`), both
@@ -214,15 +214,15 @@ in an organisation, under it (`/acme/items`, its stores only; anfs-ky0g6).
 | List | `/items` | a table, one line per item: ID, Title, State, Kind, Priority, Unit, Waiting on (you, else the assignee), Updated (closed, else created), each header sorting the whole filtered list on the server (below); not grouped unless the sidebar's Group asks (state, unit, area); done and dropped left out unless a state filter asks (this week's folded at the bottom after the last page, all of them a link away); on a phone two lines a row and a Sort select; 50 a page (`?page=`, `?per=` 1-200: below); the store's items and those of the stores above it (`dsm list --up`, anfs-hw0r8), a Store facet when there are two, each item linked (and written) in its own store |
 | Board | `/items/board` | the filtered items: active (derived from git: read only), ready (what can start), blocked (ready, but an item of its `after` is open: dsm list's derived `blocked`, read only, each card saying what it waits on; the column only when one is), draft, done (the latest 30); on a phone one column at a time (`?column=`, Ready by default). A blocked draft is marked on its card |
 | Search | `/items/search?q=` | `dsm search` over the store and those above it: Ref, what was found (its title, the snippet under it, what matched marked), Type, Store; each linked to its page in its own store (a commit or an event has none); a sidebar of what it found (Type, Store when there are two, Kind, State, Unit), the words kept by Clear; the top bar's box sends its words here |
-| Item | `/items/<id>` | its breadcrumb (Work › Items › its id: Items goes back to the list, board, Waiting on you or unit it was opened from, as it was), its id, state and unit, the title, what it needs from you (the whole ask, once), then the body's sections as Markdown on the left and its properties on the right (folded under the title on a phone); its documents (its typed attachments, the documents naming it: type, title, what it concluded); its commits folded to a line ("11 commits, all merged"), then its Log. Its properties say After, Blocked by (the open ones), Blocks, Depth and Unblocks; its **Dependencies** (`dsm graph <id>`, anfs-rbv2c) are a Mermaid flowchart, both ways (anfs/ui's diagram), then the same as layers, each item linked (mermaid's strict security makes no node a link), none when it has no graph |
-| Unit | `/units/<unit>` | its objective and state, its items (the List's component over the items of the unit: open ones, sorted and paged in its own address; a link to `/items?unit=<unit>`), its feature catalog in build order (`dsm feature <unit>`: #, P, feature and what, area, state, the item or the row's slug; what each priority means), its documents (its own, its items' attachments, those naming its items) and its file's text; the dependencies of its open items (`dsm graph --unit <unit>`, as on an item's page); `/items/units/<unit>` redirects here |
-| Documents | `/docs` | `dsm doc`: a row per document (logs left out), its title and under it its description, then type, date, status, unit; newest first, paged; a select per filter (type, status, unit, tag, month: the choices the documents have) and a search over the title, description and path, in the URL |
-| Decisions | `/docs/decisions` | `dsm decision`: every ADR and every unit's decision, newest first: date, the decision (`<unit> D<n>`, ADR), status, unit, title (superseded by what); filtered by kind, status, unit, month; each opens where it is written (the ADR's page; the unit's page at `#d<n>`) |
+| Item | `/items/<id>` | its breadcrumb (Work › Items › its id: Items goes back to the list, board, Waiting on you or unit it was opened from, as it was), its id, state and unit, the title, what it needs from you (the whole ask, once), then the body's sections as Markdown on the left and its properties on the right (folded under the title on a phone); its documents (its typed attachments, the documents naming it: type, title, what it concluded); its commits folded to a line ("11 commits, all merged"), then its Log. Its properties say After, Blocked by (the open ones), Blocks, Depth and Unblocks; its **Dependencies** (`dsm graph show <id>`, anfs-rbv2c) are a Mermaid flowchart, both ways (anfs/ui's diagram), then the same as layers, each item linked (mermaid's strict security makes no node a link), none when it has no graph |
+| Unit | `/units/<unit>` | its objective and state, its items (the List's component over the items of the unit: open ones, sorted and paged in its own address; a link to `/items?unit=<unit>`), its feature catalog in build order (`dsm feature list <unit>`: #, P, feature and what, area, state, the item or the row's slug; what each priority means), its documents (its own, its items' attachments, those naming its items) and its file's text; the dependencies of its open items (`dsm graph show --unit <unit>`, as on an item's page); `/items/units/<unit>` redirects here |
+| Documents | `/docs` | `dsm doc list`: a row per document (logs left out), its title and under it its description, then type, date, status, unit; newest first, paged; a select per filter (type, status, unit, tag, month: the choices the documents have) and a search over the title, description and path, in the URL |
+| Decisions | `/docs/decisions` | `dsm decision list`: every ADR and every unit's decision, newest first: date, the decision (`<unit> D<n>`, ADR), status, unit, title (superseded by what); filtered by kind, status, unit, month; each opens where it is written (the ADR's page; the unit's page at `#d<n>`) |
 | Document | `/docs/<path>` | `dsm show <path>`: type, status, date, the title and its description, superseded by what, then its text on the left and its relations on the right, both ways (unit, attached to, items, decisions, justifies, supersedes, superseded by, linked from, links to: each a link to its page) |
-| Questions | `/items/questions` | every project's open questions (`dsm question`, FORMAT.md 2.10), the oldest asked first, beside the shared filter sidebar (state: open by default, project, unit, item, type, asked by) and sortable by question, item, type, asker and age; each opens its item's page at its form (`#qa-Q1`). Its count is the rail's under Items, and the questions are a section of Home (the plugin's `attention`). It reads the files through dsm now; the index once anfs-adru2 lands |
+| Questions | `/items/questions` | every project's open questions (`dsm question list`, FORMAT.md 2.10), the oldest asked first, beside the shared filter sidebar (state: open by default, project, unit, item, type, asked by) and sortable by question, item, type, asker and age; each opens its item's page at its form (`#qa-Q1`). Its count is the rail's under Items, and the questions are a section of Home (the plugin's `attention`). It reads the files through dsm now; the index once anfs-adru2 lands |
 | Register | `/register` | the register of the store's space (`dsm notice list --repo`, FORMAT.md 2.12): a row per notice, newest first, its state, poster, the space's role and status, beside the shared filter sidebar (state, posted by, my role) and sortable by each column. A notice's page (`/register/<id>`) is what it says, each addressed space's role and status with its response and the items acting on it, what names it, and the answer panel (the responses, posted as `dsm notice respond`). Its count, what the stores' spaces owe a response or an action, is the rail's under Work, and the notices are a section of Home ("Notices for you") |
 | On a space's page | `/<org>`, `/<org>/<space path>` | anfs/ui 0.33's `space_section`, Records (anfs-qen3r): the docs store the space reads (`dsm store show --space`: this space's, or inherited from the space above that has it), its prefix and id, its register, its open items and how many wait on you, the notices in force for the space (`dsm notice list --space <space> --in-force`), and links to Items, Register and Search on that store. None for a space with no docs store, here or above. A workflow above dsm adds its own section beside it |
-| Waiting on you | `/items/waiting` | every project's `needs: person` items not done or dropped, the longest waiting first, each with its whole ask; on a phone one at a time (`?at=`, Previous, Next); then the messages for the person (`agm message ls --to person`, by name: `agm.message.list`). Its count is on the ui's Work place, and the items are the first section of Home (the plugin's `attention`); both count with the one `dsm counts` call for every store (anfs-tfja3), and a store's list is read again only when its version moved |
+| Waiting on you | `/items/waiting` | every project's `needs: person` items not done or dropped, the longest waiting first, each with its whole ask; on a phone one at a time (`?at=`, Previous, Next); then the messages for the person (`agm message ls --to person`, by name: `agm.message.list`). Its count is on the ui's Work place, and the items are the first section of Home (the plugin's `attention`); both count with the one `dsm count` call for every store (anfs-tfja3), and a store's list is read again only when its version moved |
 
 **The filter sidebar** (List and Board, the same filters; anfs-oyg9s): beside the list, anfs/ui's
 `Views::FilterSidebar` (the one Activity has, used through the plugin interface: `Views::Items::Sidebar`
@@ -255,7 +255,7 @@ paged (its columns; Done the latest 30). dsm is read whole and paged here: `dsm 
 (`--limit`, `--after`: anfs-2osq0), but the sidebar's counts and the groups need every item whole.
 
 **The answer panel** (anfs-nvjor): on an item's page, beside the document (above its properties
-in the side column; above the body on a phone), the item's questions (`dsm question <id>`), each
+in the side column; above the body on a phone), the item's questions (`dsm question list <id>`), each
 a form of its own: a checkbox for bool (unticked is No), a select, checkboxes for multi, a textarea
 for text, and a note. Save is `POST /items/<id>/answers` (q, value, note; act answer or discuss), a
 job running `dsm.answer` (`dsm answer <id> <Q> --repo <repo> [--note ...] [--discuss] -- <value>`:
@@ -270,8 +270,8 @@ once a row is selected, never on a touch screen.
 Keys (`?` lists them): J/K move, Enter opens, `/` searches, F adds a filter, S sets the state (draft, ready, done,
 dropped), P the priority (0-4), ⌘K every verb for the selection, ⌘. copies the id, ⌘⇧. the
 branch name (`<id>-<slug>`, a branch dsm derives progress from), Esc goes back. A write is one
-job (Activity) running `dsm.state` (`dsm state <id> <state> --repo <repo>`) or `dsm.set`
-(`dsm set <id> priority <n> --repo <repo>`): one commit, with the trailer; the page refreshes when it ends. The body is edited
+job (Activity) running `dsm.item.update` (`dsm update <id> state=<state> --repo <repo>`, or
+`priority=<n>`): one commit, with the trailer; the page refreshes when it ends. The body is edited
 in an editor, never here.
 
 The project is a docs store, dsm's `--repo <wsm repository id>`. **In an organisation it is known
@@ -292,11 +292,19 @@ or a unit's only when there is one store). A store whose space is in no organisa
 keeps its pages in Admin. Its tests
 (Minitest: `items_test.rb`, `docs_test.rb`, `questions_test.rb`, ...), with the ui's bundle and recorded
 `dsm`/`wsm` JSON (`ui/test/fixtures`), each keyed by the read's method and params
-(`["dsm.list", { "repo" => repo }]`): `core/containers/ui/bin/plugin-test packages/dsm/ui` (the sidebar's JS is
+(`["dsm.item.list", { "repo" => repo }]`): `core/containers/ui/bin/plugin-test packages/dsm/ui` (the sidebar's JS is
 anfs/ui's, tested there).
 
 ## Changes
 
+- **0.52.0-dev.1**, 2026-12-24 (anfs-gptfs): the REST grammar. The item is the implied noun
+  (`dsm list` is `dsm.item.list`); `dsm update <id> <field>=<value>...` (typed `set`) replaces
+  `state` and `set`; `create` (typed `new`) and `doc create` replace `new item` and `new doc`;
+  `next` is `list --unblocked`; `counts` is `count`, `log` `log create`, `question` `question list`
+  (and `question show`), `notice final` `notice finalize` (event `notice.finalized`), `unit sync`
+  `unit render`, `graph` `graph show`, `doc`, `decision`, `feature` their `list`, `section`
+  `section show`; `store spaces` goes (`store list --json`'s `spaces`); every alias but the
+  verbs' short forms goes.
 - **0.52.0-dev.1**, 2026-12-24 (anfs-g2buy): `dsm lint` is `dsm validate` (`validate store`,
   the validate group's default): the group's rows, `THING RULE STATUS DETAIL` (`file`, `line` in
   `--json`), an error `fail`, a warning `warn`, an info `ok` (`-a` shows it); exit 0 or 1
@@ -305,14 +313,14 @@ anfs/ui's, tested there).
   bench's read `lint` is `validate` (`dsm validate` rows in `vrm perf`).
   (anfs-98gdy): a space's stores and notices are its space.yml's `dsm:` block (`dsm.stores`,
   `dsm.notices`), read from `wsm ls --json`'s `sections.dsm`; its schema is `section.schema.yml`
-  (package.yml `meta.section`); `dsm section` takes no key and gives the whole block.
+  (package.yml `meta.section`); `dsm section show` takes no key and gives the whole block.
 - **0.51.0-dev.6**, 2026-12-24 (anfs-9v6kv): `dsm show <item>` from the index (the item, what
   names it, the graph around it), and `dsm lint` from it (references, unmerged commits, renames
   read on from the last lint), the same output; the front matter read with no loop in bash and
   no body read; `bench/scale` and `tests/synth.bash`; the index's schema 8 (`afters`, `ref_bad`,
   the documents' `unit` and `items`).
 - **0.51.0-dev.5**, 2026-12-23 (anfs-ix0ql): glossaries (FORMAT.md 2.13): the type `glossary`
-  (`GLOSSARY.md` at a store's root, `dsm new doc --type glossary`), the consumers' glossary of the
+  (`GLOSSARY.md` at a store's root, `dsm doc create --type glossary`), the consumers' glossary of the
   tree (`glossary.consumers`), `[lint: glossary]` and `[lint: vocabulary]`
   (`glossary.vocabulary`); the `info` severity and `dsm lint --info`.
 - **0.51.0-dev.4**, 2026-12-22 (anfs-lpqdz): `bench/profile`; `dsm list --json` with filters and

@@ -1,10 +1,10 @@
 #!/usr/bin/env bats
 # The commands other tools call instead of touching the store's files (anfs-860hm: one tool keeps
-# each kind): new item --body --aka --field --commit (an item a tool files), log (a line in an item's
-# log), an alias found (aka, report:), store show --path (the store a file is in), new doc --from
-# (rsm's, vrm's and cxm's documents written whole), new doc -n (where it would write: rsm's report's
+# each kind): create --body --aka --field --commit (an item a tool files), log create (a line in an item's
+# log), an alias found (aka, report:), store show --path (the store a file is in), doc create --from
+# (rsm's, vrm's and cxm's documents written whole), doc create -n (where it would write: rsm's report's
 # path before it is written), list --at (the items at a past commit: rsm's claims) and needs_at (the
-# Needs the person line), doc --front-matter (each document's whole: rsm's reports), store show
+# Needs the person line), doc list --front-matter (each document's whole: rsm's reports), store show
 # with no store (the current directory's), and git history ls (core's git group, dsm's own: a
 # window's commits, their trailers read: rsm's evidence; items, several; a Dsm-Item: above a
 # blank line, and --trailer: anfs-860hm, anfs-0iq1y), git history show and git check commit-msg,
@@ -26,16 +26,16 @@ setup() {
   item acme-r3p0-a-report "id: acme-r3p0\ntitle: A report\nkind: bug\nstate: ready\nreport: r-20261201-1\ncreated: 2026-12-01\n" "# A report\n"
   project acme "source: {type: docs, path: ~/docs}\nrepos: [~/code]\nprefix: acme\n"
   cd "$HOME/docs"
-  dsm unit sync >/dev/null
+  dsm unit render >/dev/null
   git add -A && git commit -qm init
 }
 
 last_msg() { git log -1 --format=%B; }
 last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
 
-@test "new item --body --aka --field --commit: its text, names and fields; one commit with the trailer and the unit's list; an alias another item has is refused" {
+@test "create --body --aka --field --commit: its text, names and fields; one commit with the trailer and the unit's list; an alias another item has is refused" {
   printf 'Filed by a tool.\n\n### What happened\n\nIt broke.\n' > "$BATS_TEST_TMPDIR/body.md"
-  DSM_AGENT=process:anfs-bug run dsm new item --json --kind bug --state ready --unit alpha --aka r-20261215-2 \
+  DSM_AGENT=process:anfs-bug run dsm create --json --kind bug --state ready --unit alpha --aka r-20261215-2 \
     --field priority=1 --field tags=a,b --field created=2026-12-14 --body - --commit --trailer "Generated-By: a test" \
     'ppm: it broke, "quoted"' < "$BATS_TEST_TMPDIR/body.md"
   [ "$status" -eq 0 ]
@@ -55,18 +55,18 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ "$(dsm show r-20261215-2 --json | jq -r .id)" = "$id" ]
   [ "$(dsm list --aka=r-20261215-2 --json | jq -r '.[].id')" = "$id" ]
   # the alias again (a retry): refused, naming the item; nothing written
-  run dsm new item --kind bug --aka r-20261215-2 'Again'
+  run dsm create --kind bug --aka r-20261215-2 'Again'
   [ "$status" -eq 73 ]
   [[ "$output" == *"$id has it already"* ]]
   [ -z "$(git status --porcelain)" ]
   # what it takes: a field of its own option, a bad value, front matter in the body
-  run dsm new item --field state=done x
+  run dsm create --field state=done x
   [ "$status" -eq 64 ]
-  run dsm new item --field priority=7 x
+  run dsm create --field priority=7 x
   [ "$status" -eq 64 ]
-  run dsm new item --body - x <<< $'---\ntype: item\n---\n'
+  run dsm create --body - x <<< $'---\ntype: item\n---\n'
   [ "$status" -eq 64 ]
-  run dsm new item -m subject x
+  run dsm create -m subject x
   [ "$status" -eq 64 ]
 }
 
@@ -77,24 +77,24 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
 }
 
 @test "log: a line under today's entry, --more under it; a line the log has already changes nothing; one commit" {
-  run dsm log acme-k3q7 'r-20261201-1: fixed in anfs/kernel 1a2b3c4 (2026-12-15)' --more - <<< $'The failing test:\n\n  bats x'
+  run dsm log create acme-k3q7 'r-20261201-1: fixed in anfs/kernel 1a2b3c4 (2026-12-15)' --more - <<< $'The failing test:\n\n  bats x'
   [ "$status" -eq 0 ]
   f=items/acme-k3q7-build-the-one.md
   [ "$(sed -n '/^## Log$/,$p' "$f")" = "$(printf '## Log\n\n### 2026-12-15\n\n- r-20261201-1: fixed in anfs/kernel 1a2b3c4 (2026-12-15)\n  The failing test:\n\n    bats x')" ]
   [ "$(last_files)" = "items/acme-k3q7-build-the-one.md " ]
   [[ "$(last_msg)" == "acme-k3q7: log: r-20261201-1: fixed"*"Dsm-Item: acme-k3q7" ]]
   head=$(git rev-parse HEAD)
-  run dsm log acme-k3q7 -- '- r-20261201-1: fixed in anfs/kernel 1a2b3c4 (2026-12-15)'
+  run dsm log create acme-k3q7 -- '- r-20261201-1: fixed in anfs/kernel 1a2b3c4 (2026-12-15)'
   [ "$status" -eq 0 ]
   [[ "$output" == *"has the line already"* ]]
   [ "$(git rev-parse HEAD)" = "$head" ]
   # a second line the same day: under the same entry
-  run dsm log acme-k3q7 'another' --no-commit
+  run dsm log create acme-k3q7 'another' --no-commit
   [ "$(sed -n '/^### 2026-12-15$/,$p' "$f" | grep -c '^- ')" -eq 2 ]
   [ "$(git rev-parse HEAD)" = "$head" ]
-  run dsm log acme-zzzz 'x'
+  run dsm log create acme-zzzz 'x'
   [ "$status" -eq 1 ]
-  run dsm log acme-k3q7
+  run dsm log create acme-k3q7
   [ "$status" -eq 64 ]
   run dsm validate
   [ "$status" -eq 0 ]
@@ -115,9 +115,9 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ "$status" -eq 64 ]
 }
 
-@test "new doc --from: a tool's document whole, at its type's home by --name; checked; --replace; --commit; show --front-matter reads it back" {
+@test "doc create --from: a tool's document whole, at its type's home by --name; checked; --replace; --commit; show --front-matter reads it back" {
   doc=$'---\ntitle: acme 1.0\ndescription: "acme 1.0: 2 parts"\nrelease: acme\nversion: "1.0"\nparts: [{name: a, commit: abc}]\n---\n\n# acme 1.0\n\nFrozen.\n'
-  run dsm new doc --json --type release --name acme-1.0.md --from - <<< "$doc"
+  run dsm doc create --json --type release --name acme-1.0.md --from - <<< "$doc"
   [ "$status" -eq 0 ]
   [ "$(jf "$output" .result.path)" = "$HOME/docs/releases/acme-1.0.md" ]
   f=releases/acme-1.0.md
@@ -129,30 +129,30 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   run dsm show acme-k3q7 --front-matter
   [ "$status" -eq 64 ]
   # there already: refused; --replace writes over it; --commit commits it with its trailers
-  run dsm new doc --type release --name acme-1.0.md --from - <<< "$doc"
+  run dsm doc create --type release --name acme-1.0.md --from - <<< "$doc"
   [ "$status" -eq 73 ]
-  run dsm new doc --json --type release --name acme-1.0.md --replace --commit -m "release: acme 1.0" --trailer "Dsm-Item: acme-k3q7" --from - <<< "${doc/Frozen./Frozen again.}"
+  run dsm doc create --json --type release --name acme-1.0.md --replace --commit -m "release: acme 1.0" --trailer "Dsm-Item: acme-k3q7" --from - <<< "${doc/Frozen./Frozen again.}"
   [ "$status" -eq 0 ]
   [ -n "$(jf "$output" .result.commit)" ]
   grep -q 'Frozen again' "$f"
   [ "$(last_files)" = "releases/acme-1.0.md " ]
   [ "$(last_msg)" = "$(printf 'release: acme 1.0\n\nDsm-Item: acme-k3q7')" ]
   # a person's type: the format's fields only; the type: must be --type's; YAML; a name, not a path
-  run dsm new doc --type note --from - <<< $'---\ntitle: N\nversion: 1\n---\n\n# N\n'
+  run dsm doc create --type note --from - <<< $'---\ntitle: N\nversion: 1\n---\n\n# N\n'
   [ "$status" -eq 65 ]
   [[ "$output" == *"version: no field of a note"* ]]
-  run dsm new doc --type note --from - <<< $'---\ntype: adr\ntitle: N\n---\n'
+  run dsm doc create --type note --from - <<< $'---\ntype: adr\ntitle: N\n---\n'
   [ "$status" -eq 64 ]
-  run dsm new doc --type report --from - <<< $'---\ntitle: [unclosed\n---\n'
+  run dsm doc create --type report --from - <<< $'---\ntitle: [unclosed\n---\n'
   [ "$status" -eq 65 ]
-  run dsm new doc --type report --name ../x.md --from - <<< $'# R\n'
+  run dsm doc create --type report --name ../x.md --from - <<< $'# R\n'
   [ "$status" -eq 64 ]
   # no front matter: one made from its heading (a report: dated)
-  run dsm new doc --json --type report --name r.md --from - <<< $'# The weekly\n\nText.\n'
+  run dsm doc create --json --type report --name r.md --from - <<< $'# The weekly\n\nText.\n'
   [ "$status" -eq 0 ]
   [ "$(yq --front-matter=extract -o json -I0 '[.type, .title, .date]' reports/r.md)" = '["report","The weekly","2026-12-15"]' ]
   # without --from a tool's type is not made
-  run dsm new doc --type release 'x'
+  run dsm doc create --type release 'x'
   [ "$status" -eq 64 ]
   run dsm validate
   [ "$status" -eq 0 ]
@@ -160,8 +160,8 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
 
 @test "list --at, unit list --at: the items and units as a past commit held them, from its files; no progress; each path the store's" {
   first=$(git rev-parse HEAD)
-  dsm state acme-k3q7 done --note x >/dev/null
-  dsm new item --kind task --commit 'Later' >/dev/null
+  dsm update acme-k3q7 state=done --note x >/dev/null
+  dsm create --kind task --commit 'Later' >/dev/null
   run dsm list --at "$first" --json
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '[.[] | .id + ":" + .state] | sort | join(",")')" = "acme-k3q7:ready,acme-r3p0:ready" ]
@@ -210,30 +210,30 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [[ "$output" == *"acme-k3q7"*"one"* ]]
 }
 
-@test "new doc -n: where it would write and whether a document is there, the write's checks made, nothing written" {
-  run dsm new doc -n --json --type report --name weekly.md
+@test "doc create -n: where it would write and whether a document is there, the write's checks made, nothing written" {
+  run dsm doc create -n --json --type report --name weekly.md
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '.result | "\(.path) \(.type) \(.exists)"')" = "$HOME/docs/reports/weekly.md report false" ]
   [ ! -e reports/weekly.md ]
-  run dsm new doc -n --type note 'A note'
+  run dsm doc create -n --type note 'A note'
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "~/docs/notes/a-note.md" ]
   [ ! -e notes/a-note.md ]
-  dsm new doc --type report --name weekly.md --from - <<< $'# W\n' >/dev/null
+  dsm doc create --type report --name weekly.md --from - <<< $'# W\n' >/dev/null
   # there: 73 as the write is, unless --replace (exists true); with --from the document is checked
-  run dsm new doc -n --type report --name weekly.md
+  run dsm doc create -n --type report --name weekly.md
   [ "$status" -eq 73 ]
-  run dsm new doc -n --json --type report --name weekly.md --replace
+  run dsm doc create -n --json --type report --name weekly.md --replace
   [ "$status" -eq 0 ]
   [ "$(jf "$output" .result.exists)" = true ]
-  run dsm new doc -n --type note --from - <<< $'---\ntitle: N\nversion: 1\n---\n'
+  run dsm doc create -n --type note --from - <<< $'---\ntitle: N\nversion: 1\n---\n'
   [ "$status" -eq 65 ]
-  run dsm new doc -n --type report
+  run dsm doc create -n --type report
   [ "$status" -eq 64 ]
   [ "$(cat reports/weekly.md)" = "$(printf -- '---\ntype: report\ntitle: "W"\ndate: 2026-12-15\n---\n\n# W')" ]
   # its grant is the command's: a write (cli.sh has no read-if); the reads rsm calls are reads
-  [ "$(dsm __grant new doc -n --type report --name x.md | tr '\0' ' ')" = "write new doc " ]
-  for c in "doc --front-matter" "list --at HEAD" "store show" "git history list acme-k3q7"; do
+  [ "$(dsm __grant doc create -n --type report --name x.md | tr '\0' ' ')" = "write doc create " ]
+  for c in "doc list --front-matter" "list --at HEAD" "store show" "git history list acme-k3q7"; do
     [ "$(dsm __grant $c | tr '\0' ' ')" = "read $(sed -E 's/ (-|acme-).*//' <<< "$c") " ]
   done
 }
@@ -246,16 +246,16 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
 }
 
 @test "doc --front-matter: each document's front matter whole in fields, nested keys too; none: {}; without it null" {
-  dsm new doc --type report --name r1.md --from - <<< $'---\ntitle: R1\nentry: weekly\nwindow: {to: {at: "2026-12-15T06:00:00+08:00"}}\n---\n\n# R1\n' >/dev/null
-  dsm new doc --type report --name r2.md --from - <<< $'# R2\n' >/dev/null
+  dsm doc create --type report --name r1.md --from - <<< $'---\ntitle: R1\nentry: weekly\nwindow: {to: {at: "2026-12-15T06:00:00+08:00"}}\n---\n\n# R1\n' >/dev/null
+  dsm doc create --type report --name r2.md --from - <<< $'# R2\n' >/dev/null
   file docs/notes/plain.md "# Plain\n"
-  run dsm doc --type report --front-matter --json
+  run dsm doc list --type report --front-matter --json
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '[.[] | [.path, .fields.entry, .fields.window.to.at, .fields.title]] | sort | map(join(" ")) | join(",")')" = \
     "reports/r1.md weekly 2026-12-15T06:00:00+08:00 R1,reports/r2.md   R2" ]
-  run dsm doc --front-matter --json
+  run dsm doc list --front-matter --json
   [ "$(jf "$output" '.[] | select(.path == "notes/plain.md") | .fields | tojson')" = '{}' ]
-  run dsm doc --json
+  run dsm doc list --json
   [ "$(jf "$output" '[.[].fields] | unique | tojson')" = '[null]' ]
 }
 
@@ -366,25 +366,25 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ "$(yq -r '.meta.section' "$BATS_TEST_DIRNAME/../package.yml")" = section.schema.yml ]
   [ "$(yq -r '.title' "$BATS_TEST_DIRNAME/../section.schema.yml")" = "the space's docs store, its register, the notices it takes" ]
   [ "$(yq -r '.properties | keys | join(",")' "$BATS_TEST_DIRNAME/../section.schema.yml")" = "stores,notices" ]
-  run dsm section --questions
+  run dsm section show --questions
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '"\(.key) \(.tool) \(.default)"')" = "dsm dsm null" ]
   [ "$(jf "$output" '.questions | map(.id + "=" + (.default | tostring)) | join(",")')" = "store=parent,docs=docs" ]
   # its own store: {stores: {docs}}; the parent's: null
-  run dsm section --answers '{"store": "own", "docs": "records"}'
+  run dsm section show --answers '{"store": "own", "docs": "records"}'
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '.key')" = dsm ]
   [ "$(jf "$output" '.value | tojson')" = '{"stores":{"docs":"records"}}' ]
-  run dsm section --answers '{"store": "parent"}'
+  run dsm section show --answers '{"store": "parent"}'
   [ "$(jf "$output" '.value')" = null ]
   # the default in force is the block: its stores asked from, its notices kept
   def='{"stores": {"docs": "d", "register": "reg"}, "notices": {"demand": ["all"]}}'
-  run dsm section --questions --defaults "$def"
+  run dsm section show --questions --defaults "$def"
   [ "$(jf "$output" '.questions | map(.id + "=" + (.default | tostring)) | join(",")')" = "store=own,docs=d" ]
   [ "$(jf "$output" '.default | tojson')" = '{"stores":{"docs":"d","register":"reg"},"notices":{"demand":["all"]}}' ]
-  run dsm section --defaults "$def" --answers '{"store": "parent"}'
+  run dsm section show --defaults "$def" --answers '{"store": "parent"}'
   [ "$(jf "$output" '.value | tojson')" = '{"notices":{"demand":["all"]}}' ]
   # the old keyed form is no argument it takes
-  run dsm section stores
+  run dsm section show stores
   [ "$status" -eq 64 ]
 }

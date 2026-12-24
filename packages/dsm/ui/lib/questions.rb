@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module DsmUi
-  # Questions beside an item (anfs-nvjor; dsm FORMAT.md 2.10): dsm question --json's rows,
+  # Questions beside an item (anfs-nvjor; dsm FORMAT.md 2.10): dsm question list --json's rows,
   # the answer panel's write (dsm answer, the plugin's action "answer") and the inbox's filters.
   # The rows are read from each project's items/<id>.qa.yml by dsm (files now; the index once
   # anfs-adru2 lands), never by the ui.
@@ -27,7 +27,9 @@ module DsmUi
       pairs.sort_by { |_, row| [row["asked_at"].to_s, row["item"].to_s, number(row)] }
     end
 
-    def results(plugin, projects) = projects.map { |proj| [proj, plugin.read { it.dsm.question(repo: proj.repo) }] }
+    def results(plugin, projects)
+      projects.map { |proj| [proj, plugin.read { it.dsm.item.question.list(repo: proj.repo) }] }
+    end
 
     def number(row) = row["id"].to_s.delete_prefix("Q").to_i
 
@@ -57,7 +59,8 @@ module DsmUi
     def answer(anfs, params)
       return unless valid?(params) && (said = said(params))
 
-      anfs.dsm.answer(id: params["subject"], question: params["q"], repo: params["repo"], note: note(params), **said)
+      anfs.dsm.item.answer(id: params["subject"], question: params["q"], repo: params["repo"],
+                           note: note(params), **said)
     end
 
     # What the form says besides its note: discuss, a value, or nothing more (a note alone); nil
@@ -107,7 +110,7 @@ module DsmUi
       Anfs::Sort::Column.new(key: "asked", label: "Asked", type: "time", value: ->(row) { row["asked_at"] })
     ].freeze
 
-    # dsm question declares no result: its rows are the JSON as it is, Hashes (with the project added)
+    # dsm question list declares no result: its rows are the JSON as it is, Hashes (with the project added)
     facet "state", "State", fixed: Questions::STATES, value: ->(row) { row["state"] }
     facet "project", "Project", value: ->(row) { row["project"] }
     facet "unit", "Unit", value: ->(row) { row["unit"] }

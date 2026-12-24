@@ -1,13 +1,13 @@
 # frozen_string_literal: true
 
-# dsm counts' answer for the plugin's tests (the ui's rail and Home read it: lib/counts.rb), made
+# dsm count' answer for the plugin's tests (the ui's rail and Home read it: lib/counts.rb), made
 # from the same fixtures the pages read, as dsm makes it from the index: what waits on the person,
 # the open questions and the owed notices of a store, each its count and first rows, and the
 # store's version. Its shape is the one test/counts_shape_test.rb's recorded sample and dsm's own
 # tests (packages/dsm/tests/counts.bats) hold.
 module CountsSupport
-  # The key a read of dsm counts has in a test's fixtures: the stores asked, ten rows each
-  def counts_key(*repos) = ["dsm.counts", { "repo" => repos, "limit" => DsmUi::Counts::LIMIT.to_s }]
+  # The key a read of dsm count has in a test's fixtures: the stores asked, ten rows each
+  def counts_key(*repos) = ["dsm.count", { "repo" => repos, "limit" => DsmUi::Counts::LIMIT.to_s }]
 
   def counts_for(repo, list:, questions: [], notices: [], version: "v1")
     waiting = list.select { it["needs"] == "person" && !%w[done dropped].include?(it["state"]) }

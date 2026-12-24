@@ -655,7 +655,8 @@ cmd_git_check() { _cli_git check "$@"; }
 # The validate group every tool has (anfs-g2buy; lib/anfs/validate.sh holds the commands, loaded on
 # their first run): is it right? Its subjects, each with the same list, flags and exit:
 #   validate <noun>        each kind the tool keeps (the kinds register: a kind whose tool is this
-#                          one; its noun, `ppm validate package`), and CLI_VALIDATE_KINDS's nouns
+#                          one, but a state kind; its noun, `ppm validate package`), and
+#                          CLI_VALIDATE_KINDS's nouns
 #                          (set before cli_standard: a subject that is no kind of the register's,
 #                          anfs tool's tool); the first is the default, its arguments too
 #                          (`ppm validate pcm`, and `ppm validate` alone)
@@ -699,7 +700,8 @@ _cli_validate_subs() {
   if [[ -n "${CLI_TOOL:-}" ]] && declare -F anfs_kinds_load >/dev/null; then
     anfs_kinds_load
     for n in "${ANFS_KINDS[@]}"; do
-      [[ "${ANFS_KIND_TOOL[$n]}" == "$CLI_TOOL" ]] || continue
+      # a state kind (no files of its own: anfs-gptfs Q8) has no rules to validate
+      [[ "${ANFS_KIND_TOOL[$n]}" == "$CLI_TOOL" && "${ANFS_KIND_CLASS[$n]}" != state ]] || continue
       noun="${ANFS_KIND_NOUN[$n]}" plural[${ANFS_KIND_NOUN[$n]}]="$n"
       [[ " ${nouns[*]} " == *" $noun "* ]] || nouns+=("$noun")
       [[ " ${ANFS_KIND_FLAGS[$n]} " != *" installed "* ]] || installed=true

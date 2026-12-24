@@ -31,7 +31,8 @@
 # The contributor's side. The tool sources this library, declares the command and defines three
 # functions:
 #
-#   anfs_section_declare             cli_cmd section, with the contract's options (before cli_standard)
+#   anfs_section_declare             cli_cmd "section show", with the contract's options (before
+#                                    cli_standard)
 #   section_default                  print its built-in default, JSON (null: the block is left out)
 #   section_questions                print its questions, a JSON array; ANFS_SECTION_DEFAULT is the
 #                                    default in force (the cascade's, else the built-in one: the
@@ -200,14 +201,14 @@ anfs_section_call() {
   anfs_tool_bin "$tool"; bin="$REPLY"
   [[ -x "$bin" ]] || { ANFS_SECTIONS_ERR="$key: is ${ANFS_SECTION_PKG[$key]}'s block, and $tool is not installed ($(anfs_display "$bin" 2>/dev/null || echo "$bin"))"; return 1; }
   # stdin and stderr are the caller's: under -i the tool asks the person at the terminal
-  out=$(ANFS_JSON='' "$bin" section "$@") || rc=$?
+  out=$(ANFS_JSON='' "$bin" section show "$@") || rc=$?
   if (( rc != 0 )); then
-    ANFS_SECTIONS_ERR="$tool section failed (exit $rc)"
+    ANFS_SECTIONS_ERR="$tool section show failed (exit $rc)"
     return 1
   fi
   got=$(yq -p json -r '.key // ""' <<< "$out" 2>/dev/null) || got=""
   if [[ "$got" != "$key" ]]; then
-    ANFS_SECTIONS_ERR="$tool section answered ${got:+the block $got: }not $key: (a contributor returns its own block only)"
+    ANFS_SECTIONS_ERR="$tool section show answered ${got:+the block $got: }not $key: (a contributor returns its own block only)"
     return 1
   fi
   REPLY="$out"
@@ -216,13 +217,14 @@ anfs_section_call() {
 # --- the contributor's side ----------------------------------------------------------------------
 
 anfs_section_declare() {
-  cli_cmd section "This tool's block of a new space's space.yml
+  cli_group section "This tool's block of a new space's space.yml" --default show
+  cli_cmd "section show" "This tool's block of a new space's space.yml
 
 The space-sections contract (lib/anfs/sections.sh): wsm new calls it
 for its block, keyed by its package's name; the ui's wizard calls it
 over RPC. --questions prints what it asks and the block its defaults
 make; otherwise it prints the block from --answers, or asked at the
-terminal with -i. It writes nothing." --grant read --result records --asks \
+terminal with -i. It writes nothing." --result records --asks --detail text \
     --opt "--space ID: The new space's id" \
     --opt "--defaults JSON: The default in force, the cascade's (null: the tool's own)" \
     --opt "--answers JSON: The answers, by question id (a JSON object)" \
@@ -243,7 +245,7 @@ _anfs_section_answer_json() {
   fi
 }
 
-cmd_section() {
+cmd_section_show() {
   local key defaults questions answers given n i id type prompt help def when ok q
   local -a choices=()
   _anfs_section_key; key="$REPLY"
@@ -258,7 +260,7 @@ cmd_section() {
   # an answer to a question it does not ask is a caller's mistake
   while IFS= read -r id; do
     [[ -z "$id" ]] || [[ "$(I="$id" yq -p json -r '[.[] | select(.id == strenv(I))] | length' <<< "$questions")" != 0 ]] ||
-      cli_usage_err "--answers: $CLI_TOOL section has no question '$id'"
+      cli_usage_err "--answers: $CLI_TOOL section show has no question '$id'"
   done < <(yq -p json -r 'keys | .[]' <<< "$given")
   n=$(yq -p json -r 'length' <<< "$questions")
   # each question's default, then what was given, then (-i) what the person says

@@ -26,7 +26,7 @@ fm() { yq --front-matter=extract -o=json -I=0 '.' "$1"; }
   run grep -c 'acme-' <(sed '1,/^---$/d' "$F" | sed '1,/^---$/d')
   [ "$output" = 0 ]
   # the store's records read it: a report, its items, validate clean of its fields
-  run dsm doc --type report --json
+  run dsm doc list --type report --json
   [ "$(jf "$output" '.[0] | "\(.path) \(.items | join(","))"')" = "$F acme-d0n1,acme-n0ev" ]
   run dsm validate
   [[ "$output" != *"$F"* ]]

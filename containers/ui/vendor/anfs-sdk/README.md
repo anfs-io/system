@@ -9,15 +9,15 @@ The Ruby client of anfs's toolkit API; what the SDKs are, the schema, the stabil
 require "anfs/sdk"
 
 anfs = Anfs.client                      # ANFS_RPC_URL/ANFS_RPC_TOKEN, else a pipe to `anfs rpc --grant read`
-anfs.dsm.list(state: "draft")           # => [#<data Dsm::ListResult id="...", state="draft", ...>, ...]
-anfs.dsm.show(ref: "anfs-x").title      # a result is typed: its fields are the schema's
+anfs.dsm.item.list(state: "draft")           # => [#<data Dsm::Item::ListResult id="...", state="draft", ...>, ...]
+anfs.dsm.item.show(ref: "anfs-x").title      # a result is typed: its fields are the schema's
 anfs.pmm.image.list
 anfs.ppm.install(package_spec: "stack/ruby", yes: true) { |out| puts out.line }   # a streaming call
 
 Anfs.client(socket: true, grant: "write")                           # this machine's socket
 Anfs.client(url: "tcp://127.0.0.1:47100", token_file: "~/.local/state/anfs/rpc/token.read")
 Anfs.client(exec: true, grant: "write", timeout: 30)                # a pipe to the installed anfs
-anfs.call("dsm.list", state: "draft")                               # any method, by name
+anfs.call("dsm.item.list", state: "draft")                               # any method, by name
 ```
 
 Each tool is a class (`Anfs::SDK::Tools::Dsm`), each command group a class in it
@@ -35,22 +35,22 @@ fork. `client.close` ends it.
 
 **Results are typed.** A method whose result the schema declares (a list's columns, a detail's
 keys: `result` in `rpc.discover`) returns a frozen `Data` of those fields, one class per method
-(`Tools::Dsm::ListResult`; a list is an Array of them), built with keywords, `to_h` (symbol keys,
+(`Tools::Dsm::Item::ListResult`; a list is an Array of them), built with keywords, `to_h` (symbol keys,
 nested results as Hashes), `with`. A nested object, or a list of them, is a result too
-(`Tools::Dsm::ShowResult::BacklinksItem`); numbers, booleans and null are as the schema types
+(`Tools::Dsm::Item::ShowResult::BacklinksItem`); numbers, booleans and null are as the schema types
 them. A field the result lacks is `nil` (an array: `[]`; `columns:` on a list leaves the others
 `nil`), and a field the schema does not know is left out: a new field in a result is compatible
 (the policy). `ListResult.from(hash)` builds one from a Hash. A method whose `result` is open
 (a path, a log, `rpc.discover`) returns the JSON as it is, and an action its messages: an Array
 of Hashes, or the text it printed. There is no Hash mode beside the typed one: a method is typed
-however it is called (`anfs.dsm.list`, `anfs.call("dsm.list")`, a `Request`); a method of a tool
+however it is called (`anfs.dsm.item.list`, `anfs.call("dsm.item.list")`, a `Request`); a method of a tool
 the stubs do not cover (another source's) returns the JSON as it is.
 
 A request can be built without sending it, and a client can be given its own transport:
 
 ```ruby
-request = anfs.request { it.dsm.state(id: "anfs-x", state: "done") }   # an Anfs::SDK::Request, not sent
-request.method, request.params, request.words                          # "dsm.state", {"id" => ...}, [...]
+request = anfs.request { it.dsm.item.update(id: "anfs-x", assignment: ["state=done"]) }   # an Anfs::SDK::Request, not sent
+request.method, request.params, request.words                          # "dsm.item.update", {"id" => ...}, [...]
 anfs.call(request)                                                     # sent
 Anfs::SDK.request("tool.group.verb", id: "x")                          # one by name; no client needed
 
@@ -64,7 +64,7 @@ and records what it was asked:
 ```ruby
 Fake = Anfs::SDK::Transport::Fake
 fake = Fake.new("pmm.list" => [], ["psm.show", { "skill" => "stack/hi" }] => { ... },   # a Hash typed as the wire's is
-                "dsm.list" => [Anfs::SDK::Tools::Dsm::ListResult.from(id: "anfs-x")],  # or the result itself
+                "dsm.item.list" => [Anfs::SDK::Tools::Dsm::Item::ListResult.from(id: "anfs-x")],  # or the result itself
                 "ppm.remove" => Fake.error("refused", code: -32_002),
                 "pmm.up" => Fake.streaming(["booting"], error: Fake.failed("no image", exit: 2)))
 fake = Fake.new { |method, params, streaming| ... }

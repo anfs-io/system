@@ -19,7 +19,7 @@ now:
 The stores, their repos and the spaces below are dsm's, and so are a store's items, units and
 documents, which items a commit's trailers name, and where a report is written: rsm asks dsm's
 commands (`dsm store show`, `list --at`, `unit list --at`, `doc --front-matter`, `question`,
-`git history ls`, `new doc -n` and `new doc --from`; `depends: [dsm]`), never its files or wsm's layout
+`git history ls`, `doc create -n` and `doc create --from`; `depends: [dsm]`), never its files or wsm's layout
 (anfs-860hm: one tool keeps each kind).
 
 ## Install
@@ -134,7 +134,7 @@ the store itself, never a guard's coverage.
 
 Evidence is any commit of a repo's branch, up to the window's end, whatever its date: work done
 before an item was closed backs it (`dsm git history ls <item>`: the store's map of its commits from before
-dsm counts too).
+dsm count too).
 
 Scores, counted: `claim_accuracy` (items done that commits back, over items done),
 `coverage` (commits with a trailer, over all), `docs_accuracy` (null: the docs-checking step is
@@ -143,9 +143,9 @@ list). A rollup adds up its subspaces' `counts`.
 
 ## The report
 
-Written by `dsm new doc --type report --from` as `<YYYY-MM-DD>THHMM-<entry>.md` at the type's home
+Written by `dsm doc create --type report --from` as `<YYYY-MM-DD>THHMM-<entry>.md` at the type's home
 (the store's `reports/`), a dsm document of type `report` (FORMAT.md 2.9; dsm leaves a report's own
-fields alone); `dsm new doc -n` says where before it is written:
+fields alone); `dsm doc create -n` says where before it is written:
 
 ```yaml
 type: report

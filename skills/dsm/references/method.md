@@ -16,7 +16,7 @@ Tiers are always sequential: foundation → production → platform.
 
 The fields, files, ids and markers are dsm's FORMAT.md (`~/.local/share/anfs/sources/anfs/kernel/packages/dsm/FORMAT.md`)'s, the one
 source of the rules; this is how a plan is written and sized. A plan is an item, `kind: plan`
-(`dsm new item --kind plan --unit <unit> <title>`), `items/<id>-<slug>.md`. Plans of a unit
+(`dsm create --kind plan --unit <unit> <title>`), `items/<id>-<slug>.md`. Plans of a unit
 are ordered by `after:`, not by numbers. Each is self-contained, in FORMAT.md's optional
 sections:
 
@@ -33,7 +33,7 @@ from the trailer `Dsm-Item: <id>` on every commit for it. A step only the person
 
 1. **Design** (Claude Desktop): Discuss the unit, work through features, make architectural decisions
 2. **Document** (Claude Desktop): Write the unit's `units/<unit>.md` and its plans, items under `items/`
-3. **Build** (Claude Code): Read plans, implement, test, write the log (`dsm log <id> "<what happened>"`); `dsm state <id> done` on completion
+3. **Build** (Claude Code): Read plans, implement, test, write the log (`dsm log create <id> "<what happened>"`); `dsm set <id> state=done` on completion
 4. **Feedback** (manual): Test in console, discuss issues in next session
 5. **Iterate** (Claude Code): Pick up next plan, or revise current one based on feedback
 
@@ -53,7 +53,7 @@ Plans are natural compaction boundaries. After completing each plan, the full st
 
 **After completing each plan, Claude Code should:**
 
-1. Write the plan's log (`dsm log <id> "<line>" --more <file>`; its prose by hand is yours, its fields dsm's) and `dsm state <id> done`
+1. Write the plan's log (`dsm log create <id> "<line>" --more <file>`; its prose by hand is yours, its fields dsm's) and `dsm set <id> state=done`
 2. Run all specs to confirm green
 3. Print this exact message for the user to copy-paste:
 

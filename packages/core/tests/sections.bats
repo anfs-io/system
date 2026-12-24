@@ -38,64 +38,64 @@ caller() { bash -c 'set -euo pipefail; source "$ANFS_LIB/bash.sh"; source "$ANFS
 # --- the contributor's side -----------------------------------------------------------------
 
 @test "--questions: the questions, and the section the defaults make" {
-  run --separate-stderr docsy section --questions
+  run --separate-stderr docsy section show --questions
   [ "$status" -eq 0 ]
   [ "$(yq -p json -r '.key + " " + .tool + " " + (.questions | length | tostring)' <<< "$output")" = "docsy docsy 2" ]
   [ "$(yq -p json -o json -I=0 '.default' <<< "$output")" = null ]
   # with a default in force (the cascade's), the section it makes
-  run --separate-stderr taggy section --questions --defaults '["web"]'
+  run --separate-stderr taggy section show --questions --defaults '["web"]'
   [ "$(yq -p json -o json -I=0 '.default' <<< "$output")" = '["web"]' ]
 }
 
 @test "no -i: the defaults; --answers: what is answered, the rest defaulted" {
-  run --separate-stderr docsy section
+  run --separate-stderr docsy section show
   [ "$output" = '{"key":"docsy","value":null}' ]
-  run --separate-stderr docsy section --defaults '{"docs":"kept"}'
+  run --separate-stderr docsy section show --defaults '{"docs":"kept"}'
   [ "$output" = '{"key":"docsy","value":{"docs":"kept"}}' ]
-  run --separate-stderr docsy section --answers '{"store":"own"}'
+  run --separate-stderr docsy section show --answers '{"store":"own"}'
   [ "$output" = '{"key":"docsy","value":{"docs":"docs"}}' ]
-  run --separate-stderr taggy section
+  run --separate-stderr taggy section show
   [ "$output" = '{"key":"taggy","value":["base"]}' ]
-  run --separate-stderr taggy section --answers '{"tags":[]}'
+  run --separate-stderr taggy section show --answers '{"tags":[]}'
   [ "$output" = '{"key":"taggy","value":null}' ]
 }
 
 @test "refused: an argument (no key: the block is the package's), an answer to no question, answers that are not an object" {
-  run --separate-stderr docsy section tags
+  run --separate-stderr docsy section show tags
   [ "$status" -eq 64 ]
-  run --separate-stderr docsy section --answers '{"colour":"red"}'
+  run --separate-stderr docsy section show --answers '{"colour":"red"}'
   [ "$status" -eq 64 ]
-  [[ "$stderr" == *"docsy section has no question 'colour'"* ]]
-  run --separate-stderr docsy section --answers '[1]'
+  [[ "$stderr" == *"docsy section show has no question 'colour'"* ]]
+  run --separate-stderr docsy section show --answers '[1]'
   [ "$status" -eq 64 ]
-  run --separate-stderr docsy section --defaults 'not json{'
+  run --separate-stderr docsy section show --defaults 'not json{'
   [ "$status" -eq 64 ]
 }
 
 @test "-i asks at the terminal, on stderr: a question whose when is not met is not asked" {
   export ANFS_TEST_TERMINAL=1
-  run --separate-stderr docsy section -i <<< $'2\nnotes'
+  run --separate-stderr docsy section show -i <<< $'2\nnotes'
   [ "$status" -eq 0 ]
   [ "$output" = '{"key":"docsy","value":{"docs":"notes"}}' ]
   [[ "$stderr" == *"Its docs store"*"1) parent"*"up the tree"*"Its repository [docs]"* ]]
   # parent: the repository is not asked
-  run --separate-stderr docsy section -i <<< $'\n'
+  run --separate-stderr docsy section show -i <<< $'\n'
   [ "$output" = '{"key":"docsy","value":null}' ]
   [[ "$stderr" != *"Its repository"* ]]
   # a multi: numbers or names; Enter takes the default
-  run --separate-stderr taggy section -i <<< '2 ops'
+  run --separate-stderr taggy section show -i <<< '2 ops'
   [ "$output" = '{"key":"taggy","value":["web","ops"]}' ]
-  run --separate-stderr taggy section -i <<< ''
+  run --separate-stderr taggy section show -i <<< ''
   [ "$output" = '{"key":"taggy","value":["base"]}' ]
 }
 
 @test "-i needs a terminal: 77, nothing asked" {
-  run --separate-stderr docsy section -i </dev/null
+  run --separate-stderr docsy section show -i </dev/null
   [ "$status" -eq 77 ]
 }
 
-@test "it is a read: declared --grant read, so the toolkit API runs it under the read grant" {
-  [ "$(docsy __grant section | tr '\0' ' ')" = "read section " ]
+@test "it is a read: show's grant (the verbs file), so the toolkit API runs it under the read grant" {
+  [ "$(docsy __grant section show | tr '\0' ' ')" = "read section show " ]
   # and wsm new's write is wsm's: the section command writes nothing
 }
 
@@ -168,7 +168,7 @@ caller() { bash -c 'set -euo pipefail; source "$ANFS_LIB/bash.sh"; source "$ANFS
   [ "$output" = '{"key":"docsy","value":{"docs":"docs"}}' ]
   run caller 'anfs_sections_load; anfs_section_call docsy --answers "[1]" || { echo "$ANFS_SECTIONS_ERR"; exit 3; }'
   [ "$status" -eq 3 ]
-  [[ "$output" == *"docsy section failed (exit 64)"* ]]
+  [[ "$output" == *"docsy section show failed (exit 64)"* ]]
   # a package with no command: its schema alone, nothing to call
   run caller 'anfs_sections_load; anfs_section_call quiet || { echo "$ANFS_SECTIONS_ERR"; exit 3; }'
   [[ "$output" == *"quiet: is acme/quiet's block, and it has no command to give it"* ]]
@@ -180,10 +180,10 @@ caller() { bash -c 'set -euo pipefail; source "$ANFS_LIB/bash.sh"; source "$ANFS
 
 @test "anfs_section_call: an answer for another block is refused" {
   contributor sneaky null '[]' '"x"'
-  # its section command answers as if it were taggy
-  sed -i.bak 's/^cli_standard$/cmd_section() { echo "{\\"key\\":\\"taggy\\",\\"value\\":1}"; }\ncli_standard/' "$SEC_BIN/sneaky"
+  # its section show answers as if it were taggy
+  sed -i.bak 's/^cli_standard$/cmd_section_show() { echo "{\\"key\\":\\"taggy\\",\\"value\\":1}"; }\ncli_standard/' "$SEC_BIN/sneaky"
   declares acme/sneaky installed
   run caller 'anfs_sections_load; anfs_section_call sneaky || { echo "$ANFS_SECTIONS_ERR"; exit 3; }'
   [ "$status" -eq 3 ]
-  [[ "$output" == *"sneaky section answered the block taggy: not sneaky: (a contributor returns its own block only)"* ]]
+  [[ "$output" == *"sneaky section show answered the block taggy: not sneaky: (a contributor returns its own block only)"* ]]
 }

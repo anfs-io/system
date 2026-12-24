@@ -33,7 +33,7 @@ module Anfs
       def tool(name, klass) = (@tools[name] ||= klass.new(self))
     end
 
-    # The Request a typed call makes, not sent: request { it.dsm.state(id:, state:) }; or one by
+    # The Request a typed call makes, not sent: request { it.dsm.item.update(id:, assignment:) }; or one by
     # name, request("tool.group.verb", key: value). nil when the block's value is not a request it
     # made (a block that decides to make none).
     def self.request(method = nil, params = {})

@@ -11,7 +11,7 @@ require_relative "sdk/generated/tools"
 require_relative "sdk/request"
 require_relative "sdk/client"
 
-# anfs's toolkit API as Ruby: Anfs.client.dsm.list(state: "draft")
+# anfs's toolkit API as Ruby: Anfs.client.dsm.item.list(state: "draft")
 module Anfs
   # A client (Anfs::SDK::Client's options: transport:, url:, token:, token_file:, exec:, socket:,
   # grant:, timeout:, env:)

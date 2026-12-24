@@ -60,7 +60,7 @@ acts() {
   [ "$(jf "$output" .result.id)" = org-aaaa ]
   [ -f notices/org-aaaa.yml ]
   # the item's id skips the notice's
-  DSM_ID_TRY="aaaa bbbb" run dsm new item --json --kind task 'An item'
+  DSM_ID_TRY="aaaa bbbb" run dsm create --json --kind task 'An item'
   [ "$status" -eq 0 ]
   [ "$(jf "$output" .result.id)" = org-bbbb ]
   git add -A && git commit -qm item
@@ -178,13 +178,13 @@ acts() {
   [ "$(dsm notice list --space org/tech --in-force --json | jq -r 'map(.id) | join(",")')" = "$v1,$tech" ]
   [ "$(dsm notice list --space org --in-force --json | jq -r 'map(.id) | join(",")')" = "$v1,$tech" ]
   # held while the comment period is open and product has not answered
-  run dsm notice final "$v2" --space org/marketing
+  run dsm notice finalize "$v2" --space org/marketing
   [ "$status" -eq 1 ] && [[ "$output" == *"held until 2027-01-20: org/product (Consulted)"* ]]
   # only the poster (or a space above it) makes it final
   dsm notice respond "$v2" --space org/product
-  run dsm notice final "$v2" --space org/tech
+  run dsm notice finalize "$v2" --space org/tech
   [ "$status" -eq 1 ] && [[ "$output" == *"is org/marketing's"* ]]
-  run dsm notice final "$v2" --space org/marketing
+  run dsm notice finalize "$v2" --space org/marketing
   [ "$status" -eq 0 ]
   run dsm notice list --space org/product --json
   [ "$(jf "$output" '[.[] | .id + ":" + .state] | join(",")')" = "$old:expired,$v1:superseded,$tech:final,$v2:final" ]
@@ -259,7 +259,7 @@ acts() {
   [ "$(dsm notice list --space org/tech --json | jq -r --arg t "$tech" '.[] | select(.id == $t) | .title')" = "Deploy freeze, extended" ]
   [ "$(sqlite3 "$db" "SELECT json_extract(doc, '\$.title') FROM notices WHERE id = '$tech';")" = "Deploy freeze, extended" ]
   # counts' notices are the register's, from the index too
-  run dsm counts --repo org/tech/docs --json
+  run dsm count --repo org/tech/docs --json
   [ "$(jf "$output" '.[0].notices.count')" = 0 ]
   # a cache an older dsm wrote (its head v1, no tree's lines) is found again
   { echo '#dsm stores v1'; grep -v '^#t \|^#dsm ' .cache/dsm/stores.tsv; } > stores.old && mv stores.old .cache/dsm/stores.tsv
