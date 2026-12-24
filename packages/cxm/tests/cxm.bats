@@ -136,16 +136,16 @@ records() { ls "$HOME/spaces/acme/docs/context" 2>/dev/null | tr '\n' ' '; }
   [[ "$output" == *"nothing is due"* ]]
 }
 
-@test "summary set: an agent's (ANFS_AS) or a person's, into the record and CONTEXT.md" {
+@test "summary set: an agent's (its session, the actor) or a person's, into the record and CONTEXT.md" {
   cxm gather acme
   printf 'acme ships an API; this week the CLI landed.\n' > "$BATS_TEST_TMPDIR/s.md"
-  ANFS_AS=acme/context-keeper run cxm summary set "$BATS_TEST_TMPDIR/s.md" acme
+  ANFS_ACTOR=acme-agent:5a52e0f1 run cxm summary set "$BATS_TEST_TMPDIR/s.md" acme
   [ "$status" -eq 0 ]
   run cxm summary show acme --json
-  [ "$(jf "$output" .by)" = agent:acme/context-keeper ]
+  [ "$(jf "$output" .by)" = agent:acme-agent:5a52e0f1 ]
   [[ "$(CTX)" == *"this week the CLI landed"* ]]
   [[ "$(CTX)" != *"acme makes the API"* ]]
-  [ "$(git -C "$HOME/spaces/acme/docs" log -1 --format=%s)" = "context: acme, the summary (agent:acme/context-keeper)" ]
+  [ "$(git -C "$HOME/spaces/acme/docs" log -1 --format=%s)" = "context: acme, the summary (agent:acme-agent:5a52e0f1)" ]
   run cxm summary set - acme <<< ""
   [ "$status" -eq 64 ]
 }

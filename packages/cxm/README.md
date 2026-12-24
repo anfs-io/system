@@ -30,7 +30,7 @@ internals; rsm never calls cxm.
 | `cxm new [space] [--schedule] [--commit]` | A `cxm.context` with the defaults, into the space's `space.yml` (its source: its `cxm:` block, at the end or into the one it has, the rest of the file as it was); says the `AGENTS.md` line to add |
 | `cxm gather [space...] [-a] [--due] [-n] [--commit]` | The facts; a record when they changed; `CONTEXT.md` from it; an event every run |
 | `cxm render [space] [-n] [--commit]` | `CONTEXT.md` from the latest record, when it differs |
-| `cxm summary show\|set` | The latest record's summary; `set <file\|-> [space]` writes it (an agent's: `ANFS_AS`) |
+| `cxm summary show\|set` | The latest record's summary; `set <file\|-> [space]` writes it (whose: the actor, an agent's session or the person) |
 | `cxm history [space]` | The records: `RECORD DATE SUMMARY` |
 | `cxm config list\|set` | cxm's settings (none of its own yet) |
 
@@ -108,6 +108,6 @@ repos, stubs for anfs and wsm), this checkout's dsm and rsm; no agent or model r
 ## Not yet
 
 Recommendations (deferred), the cascade of `cxm.context` and detectors from packages (deferred), a
-space below another reading its parent's context, and the ui plugin. The agent is defined
-(extensions' `agents/context-keeper`: one headless turn per `context.gathered` with `changed:
-true`, writing `cxm summary set`; the `cxm` skill) but no space runs it.
+space below another reading its parent's context, and the ui plugin. No rule writes the summary
+yet: a space's rule on `context.gathered` with `changed: true` would (`wake: coordinator`, a
+headless run writing `cxm summary set`; the `cxm` skill).

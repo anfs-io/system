@@ -37,8 +37,7 @@ schedule (`cxm gather --due -a --commit`, every 15 minutes, gathering only what 
 
 ## Writing the summary
 
-When woken by `context.gathered` with `changed: true` (the agent anfs/context-keeper, or a
-person asking):
+When woken by `context.gathered` with `changed: true` (a rule's run, or a person asking):
 
 - Read `cxm show <space> --json`, then only what the facts point to.
 - At most six sentences, plain words, no headings or lists (the counted sections are cxm's):
@@ -54,7 +53,7 @@ person asking):
       SUMMARY
 
   cxm commits the record in the store and renders CONTEXT.md. `cxm summary show <space>` says
-  whose the summary is (`agent:<org>/<role>` from ANFS_AS, else `human:<user>`).
+  whose the summary is (`agent:<actor>`, the session that wrote it, else `human:<user>`).
 
 ## What cxm is not
 

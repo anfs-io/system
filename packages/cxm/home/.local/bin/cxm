@@ -464,8 +464,9 @@ cmd_summary_set() {
   [[ -n "$text" ]] || cli_usage_err "the summary is empty"
   (( ${#text} <= 4000 )) || cli_usage_err "the summary is ${#text} characters: at most 4000 (CONTEXT.md is short)"
   _cx_last || anfs_fail_next "$EX_NOTFOUND" "cxm gather $CX_SPACE" "$CX_SPACE: no record yet (cxm gather first)"
-  by="${ANFS_AS:-}"
-  if [[ -n "$by" ]]; then by="agent:$by"; else by="human:${USER:-person}"; fi
+  # whose: an agent's session (events.sh's actor), else the person's
+  _anfs_ev_actor
+  if [[ "$REPLY" == shell || "$REPLY" == shell:* ]]; then by="human:${USER:-person}"; else by="agent:$REPLY"; fi
   _cx_now; now="$REPLY"; _cx_iso "$now"; iso="$REPLY"
   fm=$(jq -c --arg t "$text" --arg by "$by" --arg at "$iso" '.summary = {by:$by, at:$at, text:$t}' <<< "$CX_LAST_FM")
   doc=$(_cx_record_doc "$fm")
