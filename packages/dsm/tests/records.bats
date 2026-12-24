@@ -14,7 +14,7 @@ setup() {
   git init -q -b main "$HOME/docs"
   file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n\n## Decisions\n\n### D1. A thing\n\n*Decided 2026-12-15 by human:person.*\n"
   file docs/units/beta.md "---\ntype: unit\nid: beta\nobjective: \"The second: quoted\"\nstate: idea\n---\n\n# Beta\n"
-  item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit: alpha\naka: [alpha/01]\ncreated: 2026-12-01\n" "# One\n\nSee [two](acme-x9z2-two.md).\n"
+  item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit: alpha\nalias: [alpha/01]\ncreated: 2026-12-01\n" "# One\n\nSee [two](acme-x9z2-two.md).\n"
   item acme-x9z2-two "id: acme-x9z2\ntitle: \"Two: quoted\"\nkind: bug\nstate: draft\nunit: alpha\nafter: [acme-k3q7]\nneeds: person\n" "**Needs the person:** a key.\n"
   item acme-d0n3-old "id: acme-d0n3\ntitle: Old\nkind: idea\nstate: done\nunit: beta\n"
   file docs/items/acme-k3q7-build-the-one.log.md "## 2026-12-15\n\nStarted.\n"
@@ -25,23 +25,23 @@ setup() {
   git -C "$HOME/docs" commit -qam sync
 }
 
-@test "list: ID KIND STATE PROGRESS UNIT TITLE, every item; --unit, --kind, --state filter" {
+@test "list: ID ALIAS KIND STATE PROGRESS UNIT TITLE, every item (no alias: -); --unit, --kind, --state filter" {
   run dsm ls
   [ "$status" -eq 0 ]
-  [ "${lines[0]}" = $'acme-d0n3\tidea\tdone\t-\tbeta\tOld' ]
-  [ "${lines[1]}" = $'acme-k3q7\tplan\tready\t-\talpha\tBuild the one' ]
-  [ "${lines[2]}" = $'acme-x9z2\tbug\tdraft\t-\talpha\tTwo: quoted' ]
+  [ "${lines[0]}" = $'acme-d0n3\t-\tidea\tdone\t-\tbeta\tOld' ]
+  [ "${lines[1]}" = $'acme-k3q7\t-\tplan\tready\t-\talpha\tBuild the one' ]
+  [ "${lines[2]}" = $'acme-x9z2\t-\tbug\tdraft\t-\talpha\tTwo: quoted' ]
   run dsm ls --unit alpha
   [ "${#lines[@]}" -eq 2 ]
   run dsm ls --kind bug
-  [ "$output" = $'acme-x9z2\tbug\tdraft\t-\talpha\tTwo: quoted' ]
+  [ "$output" = $'acme-x9z2\t-\tbug\tdraft\t-\talpha\tTwo: quoted' ]
   run dsm ls --state done
   [ "${#lines[@]}" -eq 1 ]
 }
 
-@test "list --json: the fields, after, aka and needs; another directory" {
+@test "list --json: the fields, after, aliases and needs; another directory" {
   run dsm ls --json
-  [ "$(jf "$output" '.[1] | "\(.aka | join(",")) \(.created) \(.path | sub(".*/"; ""))"')" = "alpha/01 2026-12-01 acme-k3q7-build-the-one.md" ]
+  [ "$(jf "$output" '.[1] | "\(.aliases | join(",")) \(.created) \(.path | sub(".*/"; ""))"')" = "alpha/01 2026-12-01 acme-k3q7-build-the-one.md" ]
   [ "$(jf "$output" '.[2] | "\(.after | join(",")) \(.needs)"')" = "acme-k3q7 person" ]
   cd "$HOME"
   run dsm ls docs
@@ -143,7 +143,7 @@ setup() {
 }
 
 @test "validate: warnings alone exit 0, 1 with --strict; a renamed id is a fail" {
-  item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit: alpha\naka: [alpha/01]\ncreated: 2026-12-01\nsize: big\n" "# One\n"
+  item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit: alpha\nalias: [alpha/01]\ncreated: 2026-12-01\nsize: big\n" "# One\n"
   run dsm validate
   [ "$status" -eq 0 ]
   [[ "$output" == *$'field\twarn\tunknown field: size'* ]]
@@ -197,13 +197,13 @@ setup() {
 }
 
 @test "list --json is valid JSON: every list key an array, several values each an item (anfs-ay5g)" {
-  item acme-m4ny-many "id: acme-m4ny\ntitle: Many\nkind: task\nstate: ready\nunit: alpha\naka: [alpha/02, old-name]\nafter:\n  - acme-k3q7\n  - acme-x9z2\ntags: [ui, cli]\nrepos: [code]\npriority: 1\nassignee: agent-a\nclosed: 2026-12-16\n" "# Many\n"
+  item acme-m4ny-many "id: acme-m4ny\ntitle: Many\nkind: task\nstate: ready\nunit: alpha\nalias: [alpha/02, old-name]\nafter:\n  - acme-k3q7\n  - acme-x9z2\ntags: [ui, cli]\nrepos: [code]\npriority: 1\nassignee: agent-a\nclosed: 2026-12-16\n" "# Many\n"
   run dsm ls --json
   [ "$status" -eq 0 ]
   jq -e . <<< "$output" >/dev/null
-  [ "$(jf "$output" '.[] | select(.id == "acme-m4ny") | "\(.aka | join("|")) \(.after | join("|")) \(.tags | join("|")) \(.repos | join("|"))"')" = "alpha/02|old-name acme-k3q7|acme-x9z2 ui|cli code" ]
+  [ "$(jf "$output" '.[] | select(.id == "acme-m4ny") | "\(.aliases | join("|")) \(.after | join("|")) \(.tags | join("|")) \(.repos | join("|"))"')" = "alpha/02|old-name acme-k3q7|acme-x9z2 ui|cli code" ]
   [ "$(jf "$output" '.[] | select(.id == "acme-m4ny") | "\(.priority | type) \(.priority) \(.assignee) \(.closed)"')" = "number 1 agent-a 2026-12-16" ]
-  [ "$(jf "$output" '[.[] | .aka, .after, .tags, .repos, .blocks, .branches, .commits | type] | unique | join(" ")')" = array ]
+  [ "$(jf "$output" '[.[] | .aliases, .after, .tags, .repos, .blocks, .branches, .commits | type] | unique | join(" ")')" = array ]
   # blocks: the reverse of after
   [ "$(jf "$output" '.[] | select(.id == "acme-k3q7") | .blocks | join(" ")')" = "acme-m4ny acme-x9z2" ]
   [ "$(jf "$output" '.[] | select(.id == "acme-x9z2") | .needs_line')" = "**Needs the person:** a key." ]
@@ -276,7 +276,7 @@ setup() {
   run dsm ls --state ready,draft
   [ "${#lines[@]}" -eq 3 ]
   run dsm ls --needs person
-  [ "${lines[*]}" = $'acme-x9z2\tbug\tdraft\t-\talpha\tTwo: quoted' ]
+  [ "${lines[*]}" = $'acme-x9z2\t-\tbug\tdraft\t-\talpha\tTwo: quoted' ]
   run dsm ls --assignee 'agent*'
   [[ "$output" == acme-m4ny* && "${#lines[@]}" -eq 1 ]]
   run dsm ls --tags cli --priority 1
@@ -299,7 +299,7 @@ setup() {
 @test "show --json: the list's keys, the commits, the body's sections, the tasks' counts" {
   repo code
   project acme "source: {type: docs, path: ~/docs}\nrepos: [~/code]\nprefix: acme\n"
-  item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit: alpha\naka: [alpha/01]\ncreated: 2026-12-01\npriority: 2\n" \
+  item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit: alpha\nalias: [alpha/01]\ncreated: 2026-12-01\npriority: 2\n" \
     "# One\n\nIntro.\n\n## Spec\n\nWhen x, it shall y.\n\n## Plan\n\n1. Do it.\n\n## Tasks\n\n- [x] T001 one\n- [ ] T002 two\n\n\`\`\`\n## Not a heading\n- [ ] not a task\n\`\`\`\n\n## Log\n\n### 2026-12-15\n\nStarted.\n"
   git -C "$HOME/code" commit -q --allow-empty -m "$(printf 'the first part\n\nDsm-Item: acme-k3q7')"
   run dsm show acme-k3q7 --json

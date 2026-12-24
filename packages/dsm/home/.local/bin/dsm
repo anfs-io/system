@@ -70,16 +70,18 @@ CLI_DESCRIPTION="the document store manager: a space's items, units, documents, 
 CLI_NOUN=item
 CLI_COMMON="list show search create update validate store"
 
-cli_cmd "item list" "The items of a docs store: ITEM KIND STATE PROGRESS UNIT TITLE
+cli_cmd "item list" "The items of a docs store: ITEM ALIAS KIND STATE PROGRESS UNIT TITLE
 
 The store is DIR, --repo's or --space's, else the current directory's
-(format 2: FORMAT.md). STATE is written (draft, ready, done,
-dropped); PROGRESS is what git says, from the store's repos (the item's
-repos:, else its space's tree, its sources too, but the store): active (a branch
+(format 2: FORMAT.md). ALIAS is the word it is said by (FORMAT.md 2.4).
+STATE is written (draft, ready, done, dropped); PROGRESS is what git says,
+from the store's repos (the item's repos:, else its space's tree, its
+sources too, but the store): active (a branch
 named for it, or its Dsm-Item commits not merged), merged (all on a
 default branch), - (nothing). Filter by any key, a comma list each:
 --state ready,draft --kind bug --unit machines --needs person --assignee
-'agent*'; --sort=priority, --columns. --json has every key: priority,
+'agent*'; --sort=priority, --columns. --json has every key: aliases
+(every name it is found by: the word, its old names), priority,
 assignee, closed, tags, needs, needs_line and needs_at (its line in the
 file), after and blocks, merged, unmerged, branches, commits, tasks_done,
 tasks_total, url (its page in the anfs ui: DSM_UI_URL), store (its label),
@@ -93,10 +95,11 @@ first, STORE after ID; --at: as a commit held them." \
   --opt "--at rev: The items at the store's commit rev (no progress)" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list), from anywhere" \
   --opt "--space id: The source: the docs store of this wsm space" \
-  --table "ITEM:id KIND:kind STATE:state PROGRESS:progress UNIT:unit TITLE:title :path :needs :needs_line :needs_at# :after[] :blocks[] :aka[] :created :closed :priority# :assignee :tags[] :repos[] :merged# :unmerged# :branches[] :commits[] :tasks_done# :tasks_total# :url :store :blocked? :blocked_by[] :depth# :unblocks#"
+  --table "ITEM:id ALIAS:alias KIND:kind STATE:state PROGRESS:progress UNIT:unit TITLE:title :path :needs :needs_line :needs_at# :after[] :blocks[] :aliases[] :created :closed :priority# :assignee :tags[] :repos[] :merged# :unmerged# :branches[] :commits[] :tasks_done# :tasks_total# :url :store :blocked? :blocked_by[] :depth# :unblocks#"
 cli_cmd "item show" "One item, unit or document: its fields, what git says of it, its files
 
-REF is an id (anfs-7k3q), an old name (machines/09), a path, a unit, a row of
+REF is an id (anfs-7k3q), an alias (falcon, machines/09: an active item's,
+else the most recently closed one's, its id said), a path, a unit, a row of
 a unit's feature catalog (crm#deal-outcome: its item, else the row), or a
 document's path (notes/x.md, an item's .research.md: FORMAT.md 2.9).
 --json: list's keys, then commit_log (each commit: sha, repo, subject,
@@ -120,7 +123,7 @@ text, its links to items), backlinks: what names it, from every store's index
   --opt "--source dir: The source (default: the current directory's project's)" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
   --opt "--space id: The source: the docs store of this wsm space" \
-  --detail "id kind path url:URL type state status progress title description date updated frozen?:- unit attached_to generated verified decision_makers priority# assignee needs needs_line:Needs_the_person needs_at#:- created closed tasks_done#:Tasks tasks_total#:- merged#:- unmerged#:- after[] blocks[] blocked? blocked_by[]:Blocked_by depth# unblocks# aka[] tags[] repos[] branches[] commits[]:- commit_log[sha,repo,subject,merged?]:Commits items[] decisions[] justifies[] supersedes[] superseded_by[] linked_from[] links_to[] catalog features[slug,priority,feature,item,state,progress] files[] documents[path,type,date,status,title,description,relation,attached_to] refs[id,type,store,store_id,repo,path,title,state,via,resolved?,ambiguous?,url]:References backlinks[id,type,store,store_id,repo,path,title,state,via,url] body:- sections{}:- fields{}"
+  --detail "id alias kind path url:URL type state status progress title description date updated frozen?:- unit attached_to generated verified decision_makers priority# assignee needs needs_line:Needs_the_person needs_at#:- created closed tasks_done#:Tasks tasks_total#:- merged#:- unmerged#:- after[] blocks[] blocked? blocked_by[]:Blocked_by depth# unblocks# aliases[] tags[] repos[] branches[] commits[]:- commit_log[sha,repo,subject,merged?]:Commits items[] decisions[] justifies[] supersedes[] superseded_by[] linked_from[] links_to[] catalog features[slug,priority,feature,item,state,progress] files[] documents[path,type,date,status,title,description,relation,attached_to] refs[id,type,store,store_id,repo,path,title,state,via,resolved?,ambiguous?,url]:References backlinks[id,type,store,store_id,repo,path,title,state,via,url] body:- sections{}:- fields{}"
 cli_group feature "A unit's feature catalog: its rows" --default list
 cli_cmd "feature list" "A unit's feature catalog, one row per feature in build order
 
@@ -199,7 +202,7 @@ cli_cmd search "Look for words in the stores you see: MATCH TYPE STORE SNIPPET
 
 The source's store (DIR's, --repo's, --space's, the current directory's) and
 each store above it (its parent spaces' docs, up to the top; --here: only
-its own), read from their indexes (FTS5): items (title, body, id and aka),
+its own), read from their indexes (FTS5): items (title, body, id and aliases),
 units, documents, Q&A questions, commit subjects; and the event log's lines.
 Each word is looked for as written (anfs-hw0r8 is a phrase), all of them;
 word* is a prefix; OR and NOT in capitals are FTS5's; title:word and
@@ -287,7 +290,9 @@ cli_cmd "item create" "A new item with a fresh id: items/<id>-<slug>.md
 Prints its path, then its link in the anfs ui when DSM_UI_URL is set
 (--json: id, path, url). Commit it with your other paths: git add -- <file>, then
 git commit --only -- <paths>, the commit carrying Dsm-Item: <id>; or --commit.
-An --aka another item has is refused (73).
+An active item is given an alias (FORMAT.md 2.4): a word of dsm's list no
+active item has, unless --alias gives it one; an --alias another active item
+has (or an id, a unit's) is refused (73).
 --attach research|review|findings <id> [description]: a typed attachment of
 item <id> instead, items/<id>-<slug>.<type>.md, its front matter written
 (type, date, the description: one sentence, what it concluded)." \
@@ -298,7 +303,7 @@ item <id> instead, items/<id>-<slug>.<type>.md, its front matter written
   --opt "--after ids: Items that must be done first (comma-separated)" \
   --opt "--needs who: person: a step only the person can take" \
   --opt "--body file: Its Markdown under the title (- is stdin)" \
-  --opt "--aka name...: A name it is found by; once each" \
+  --opt "--alias name...: A name it is found by (a word, an old name); once each" \
   --opt "--field key=value...: priority assignee repos tags issue created" \
   --opt "--commit: Commit it and its unit's list (Dsm-Item: <id>)" \
   --opt "-m --message text: The commit's subject (--commit)" \
@@ -308,7 +313,7 @@ item <id> instead, items/<id>-<slug>.<type>.md, its front matter written
   --opt "--space id: The source: the docs store of this wsm space" \
   --arg "title..." \
   --example "dsm create --kind bug --unit machines 'pmm show misses snapshots'" \
-  --example "dsm create --kind bug --aka r-20261224-1 --body - --commit 'x' < s.md" \
+  --example "dsm create --kind bug --alias r-20261224-1 --body - --commit 'x' < s.md" \
   --example "dsm create --attach research anfs-7k3q 'Adopt X: it covers our gaps'"
 cli_cmd "doc create" "A new document at its type's home, its front matter written
 
@@ -349,7 +354,7 @@ _DSM_WRITE_OPTS=(
   --opt "-m --message text: The commit's subject (default: what changed)"
   --opt "--trailer text...: Another trailer for the commit (give it once per trailer)"
 )
-cli_cmd "item update" "Change an item's fields: state, priority, unit, after, tags
+cli_cmd "item update" "Change an item's fields: state, priority, unit, after, tags, alias
 
 Each FIELD=VALUE in one write and one commit (git commit --only) with
 Dsm-Item: <id>. state is draft, ready, done or dropped: it writes closed:
@@ -358,7 +363,10 @@ who, --note); done is refused while the item's commits are on a branch not
 merged (it names the branch), and warned of when no commit in the space's
 repos names it yet. priority 0 (highest) to 4; assignee an actor; unit a
 unit's id; after item ids, comma-separated (each must be an item); tags
-comma-separated words. An empty value, or -, takes the field out. Its
+comma-separated words; alias its names, comma-separated (FORMAT.md 2.4:
+none another active item has; the word it is said by first). An empty
+value, or -, takes the field out. A closed item made active again keeps its
+alias unless an active item has it now: then it is given a new one. Its
 unit's list of items is rewritten (both units' when unit changes).
 --json: {id, path, field, from, to, commit, units, fields} (field, from
 and to: the first change's; fields: every field it changed)." \
@@ -382,7 +390,8 @@ Spec (an acceptance line to write), Plan and Tasks go below its body (before
 its ## Log), nothing removed; a line in its log; its state is not changed.
 One commit, as update's. A feature catalog's row (crm#deal-outcome) becomes a
 plan item: the feature its title, What its Spec, the row's priority, area
-and Deferred, aka the slug; the row's Item cell then names it." \
+and Deferred, its aliases a word and the slug; the row's Item cell then
+names it." \
   --arg "id" "${_DSM_WRITE_OPTS[@]}" \
   --example "dsm promote 'crm#deal-outcome'"
 cli_cmd "item verify" "Record the person's review of an item: verified: {by, at}
@@ -564,7 +573,7 @@ The poster's (or a space above it). One commit, then notice.withdrawn." \
   --opt "--no-commit: Write the file; commit nothing" \
   --opt "--trailer text...: Another trailer for the commit (give it once per trailer)"
 
-cli_cmd migrate "Move a store onto dsm's files; or its documents to format 2.1
+cli_cmd migrate "Move a store onto dsm's files; or its records to format 2.1 or 2.6
 
 With no --to: the store onto dsm's own files (FORMAT.md 2.6, 7). Its
 .anfs/store.yml (prefix, docs, planned, priorities, format) made from its old
@@ -584,9 +593,14 @@ its first commit), an ADR's status, date, decision-makers and supersedes
 (from its MADR or Nygard lines, left in the body), legacy status words
 mapped (a snapshot has none), objective made description; format: 2.1 in
 .anfs/store.yml. Nothing moves but with --move: a document whose type has a
-home elsewhere (a standard to standards/), links to it rewritten. -n says
-what it would do." \
-  --opt "--to version: 2.1 (documents, typed by front matter)" \
+home elsewhere (a standard to standards/), links to it rewritten.
+
+--to 2.6 (FORMAT.md 2.4), a store at 2.1: each item's aka: made alias: (its
+names, as written), and every active item that has no word among them given
+one (a word of dsm's list no active item has, first in its list); format:
+2.6 in .anfs/store.yml. Run again, it gives those made since without one
+theirs. -n says what it would do." \
+  --opt "--to version: 2.1 (documents, typed by front matter) or 2.6 (items' aliases)" \
   --opt "--move: With --to 2.1: move a typed document to its type's home, rewriting links" \
   --opt "-n --dry-run: Say what it would do; change nothing" --changes \
   --opt "--commit: Commit each step (a series of commits, only the paths it changed)" \
@@ -827,11 +841,11 @@ trailer Dsm-Item: <id>; a branch named for it (anfs-7k3q-cloud-init) is
 active work. dsm list shows STATE (written) and PROGRESS (derived).
 
   dsm list [--unit U] [--state ready]   the items
-  dsm show <id|old name|unit>           one, with its files and git
+  dsm show <id|alias|unit>              one, with its files and git
   dsm new item --kind bug "<title>"     a new item, its id allocated
   dsm state <id> done --note "..."      state, closed:, a log line; a commit
   dsm promote <id>                      an idea made a plan
-  dsm set <id> priority 1               priority, assignee, unit, after, tags
+  dsm set <id> priority=1               priority, assignee, unit, after, tags, alias
   dsm unit [sync]                       the units; rewrite their lists
   dsm doc [--type review]               the documents
   dsm decision                          every ADR and unit decision
@@ -841,6 +855,7 @@ active work. dsm list shows STATE (written) and PROGRESS (derived).
   dsm validate                          the store against FORMAT.md
   dsm migrate [-n]                      onto dsm's files (store.yml, the map)
   dsm migrate --to 2.1 [--move]         documents given front matter
+  dsm migrate --to 2.6                  aka: ported to alias:, every active item a word
 
 Each takes --repo <wsm repository id> (anfs/docs, as wsm repo list prints
 it) or --space <wsm space id> (its docs store) in place of the current

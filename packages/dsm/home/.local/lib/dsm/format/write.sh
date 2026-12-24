@@ -13,7 +13,7 @@
 # that the item has, else before the front matter's end
 # An item of a list set (after, tags): no space, quote, bracket, brace or #
 FMT_WORD_RE='^[^][:space:]"'"'"'[{}#,]+$'
-FMT_KEY_ORDER="type id title kind state unit priority assignee after needs repos tags created closed"
+FMT_KEY_ORDER="type id title kind state unit priority assignee after needs repos tags alias created closed"
 
 # <value> as a YAML scalar on stdout: plain when it is a plain word, else double-quoted
 _fmt_yaml_scalar() {
@@ -243,7 +243,7 @@ _fmt_cmd_update() {
 }
 
 # The fields update changes; the order they are told in
-FMT_UPDATE_FIELDS="state priority assignee unit after tags"
+FMT_UPDATE_FIELDS="state priority assignee unit after tags alias"
 
 # A change made (W_CHANGED, W_FROM, W_TO: aligned)
 _fmt_changed() { W_CHANGED+=("$1") W_FROM+=("$2") W_TO+=("$3"); }
@@ -275,7 +275,35 @@ _fmt_state_apply() {
   _fmt_actor
   _fmt_log_add "- state: ${from:-none} → $to ($REPLY)${note:+: $note}"
   _fmt_changed state "$from" "$to"
+  # made active again: an alias an active item has now is its no more, a new word when it had one
+  if [[ "$from" == done || "$from" == dropped ]] && _fmt_in "$to" "draft ready"; then _fmt_alias_reopen; fi
 }
+
+# The open item (W_ID) made active again (FORMAT.md 2.4): its aliases another active item has
+# taken since are dropped, and a new word given when that leaves it none; alias: rewritten, the
+# change and a log line. Nothing when no other active item has one of them and it has its word
+# (or the store is not 2.6)
+_fmt_alias_reopen() {
+  local a kept="" lost="" from="${I_ALIAS[$W_ID]}"
+  for a in $from; do
+    if [[ -n "${ALIAS[$a]:-}" && "${ALIAS[$a]}" != "$W_ID" ]] && _fmt_active "${ALIAS[$a]}"; then lost+="${lost:+, }$a (${ALIAS[$a]}'s)"
+    else kept+="${kept:+ }$a"
+    fi
+  done
+  if [[ -z "$lost" ]]; then
+    # none lost: a word given only in a 2.6 store, to an item that has none
+    _doc_declared
+    # shellcheck disable=SC2086 # a list of words
+    ! $FMT_V26 || _fmt_alias_word $from && return 0
+  fi
+  # shellcheck disable=SC2086 # a list of words
+  _fmt_alias_word $kept || { _fmt_new_alias; kept="$REPLY${kept:+ $kept}"; }
+  _fmt_alias_flow $kept
+  _fmt_fm_set alias "alias: $REPLY"
+  _fmt_log_add "- alias: ${from:-none} → $kept${lost:+ ($lost: an active item has it)}"
+  _fmt_changed alias "$from" "$kept"
+}
+
 
 # dsm log create <id> <text...> [--more FILE|-]: a line in the item's ## Log, under today's entry (made
 # when it is not the newest), --more's text indented under it; nothing changed when the log has
@@ -353,7 +381,7 @@ _fmt_cmd_promote() {
 }
 
 # <field>=<value> of update, but state's, as written (into REPLY): priority, assignee, unit, after,
-# tags checked; an empty value (or -) takes the field out. Usage (64) when it is no such value
+# tags, alias checked; an empty value (or -) takes the field out. Usage (64) when it is no such value
 _fmt_set_value() {
   local field="$1" value="${2-}" a
   local -a list=()
@@ -362,13 +390,17 @@ _fmt_set_value() {
     priority) [[ -z "$value" || "$value" =~ ^[0-4]$ ]] || cli_usage_err "priority: 0 (highest) to 4" ;;
     assignee) [[ "$value" != *$'\n'* ]] || cli_usage_err "assignee: one line" ;;
     unit) [[ -z "$value" || "$value" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]] || cli_usage_err "unit: a unit's id" ;;
-    after|tags)
+    after|tags|alias)
       IFS=',' read -ra list <<< "$value" || true
       value=""
       for a in "${list[@]}"; do
         a="${a#"${a%%[![:space:]]*}"}" a="${a%"${a##*[![:space:]]}"}"
         [[ -n "$a" ]] || continue
-        [[ "$a" =~ $FMT_WORD_RE ]] || cli_usage_err "$field: '$a': no spaces, quotes, brackets or #"
+        if [[ "$field" == alias ]]; then
+          [[ "$a" =~ $FMT_ALIAS_RE ]] || cli_usage_err "alias: '$a': no spaces, quotes, brackets or braces"
+        else
+          [[ "$a" =~ $FMT_WORD_RE ]] || cli_usage_err "$field: '$a': no spaces, quotes, brackets or #"
+        fi
         _fmt_in "$a" "$value" || value+="${value:+ }$a"
       done ;;
   esac
@@ -399,6 +431,14 @@ _fmt_set_apply() {
       ! _gr_would_cycle "$W_ID" "$value" ||
         anfs_fail 1 "after: a cycle: $W_ID after $REPLY: no order could finish them" ;;
     tags) from="${I_TAGS[$W_ID]}" ;;
+    alias) from="${I_ALIAS[$W_ID]}"
+      # FORMAT.md 2.4: an active item's are no other active item's, nor an id or a unit's
+      for a in $value; do
+        if [[ -n "${I_FILE[$a]:-}${U_FILE[$a]:-}" ]]; then anfs_fail "$EX_EXISTS" "alias $a: an item's or a unit's id"; fi
+        _fmt_active "$W_ID" || continue
+        [[ -z "${ALIAS[$a]:-}" || "${ALIAS[$a]}" == "$W_ID" ]] || ! _fmt_active "${ALIAS[$a]}" ||
+          anfs_fail_next "$EX_EXISTS" "dsm show $a" "alias $a: ${ALIAS[$a]} has it already"
+      done ;;
   esac
   REPLY=""
   [[ "$from" != "$value" ]] || return 0
@@ -408,6 +448,7 @@ _fmt_set_apply() {
       priority|unit) line="$field: $value" ;;
       assignee) line="assignee: $(_fmt_yaml_scalar "$value")" ;;
       after|tags) line="$field: [${value// /, }]" ;;
+      alias) _fmt_alias_flow $value; line="alias: $REPLY" ;;
     esac
   fi
   _fmt_fm_set "$field" "$line"
@@ -417,8 +458,8 @@ _fmt_set_apply() {
 
 # dsm promote <unit>#<slug>: the row becomes an item (FORMAT.md 2.7), a plan: its title the
 # feature, its Spec the row's What, its unit, priority, area tag (one the unit declares), deferred,
-# state done for a ✓ row, and aka the slug (so a Dsm-Item: <unit>#<slug> trailer stays its); the
-# row's Item cell then names it. One commit: the item, the catalog, the unit's list
+# state done for a ✓ row, and its aliases: a fresh word (an active one) and the slug (so a
+# Dsm-Item: <unit>#<slug> trailer stays its); the row's Item cell then names it. One commit: the item, the catalog, the unit's list
 _fmt_promote_row() {
   local ref="$1" r u id file title today state tags="" line cat q
   _fmt_source
@@ -430,8 +471,8 @@ _fmt_promote_row() {
   if [[ -n "${R_ITEM[$r]}" ]]; then
     anfs_fail_next 1 "dsm promote ${R_ITEM[$r]}" "$ref is ${R_ITEM[$r]} already (its Item cell)"
   fi
-  if [[ -n "${AKA[$ref]:-}" ]]; then
-    anfs_fail_next 1 "dsm show ${AKA[$ref]}" "$ref is ${AKA[$ref]}'s old name already: name it in the row's Item cell"
+  if [[ -n "${ALIAS[$ref]:-}" ]]; then
+    anfs_fail_next 1 "dsm show ${ALIAS[$ref]}" "$ref is ${ALIAS[$ref]}'s old name already: name it in the row's Item cell"
   fi
   (( ${R_ITEMCOL[$r]:-0} > 0 )) ||
     anfs_fail 1 "${R_FILE[$r]}:${R_LINE[$r]}: its table has no Item column, where the item is named: add one (| Item |)"
@@ -449,7 +490,10 @@ _fmt_promote_row() {
   FL=("---" "type: item" "id: $id" "title: \"$q\"" "kind: plan" "state: $state" "unit: $u")
   [[ -z "${R_PRIO[$r]}" ]] || FL+=("priority: ${R_PRIO[$r]}")
   [[ -z "$tags" ]] || FL+=("tags: [${tags// /, }]")
-  FL+=("aka: [\"$ref\"]" "created: $today")
+  if [[ "$state" == done ]]; then FL+=("alias: [\"$ref\"]")
+  else _fmt_new_alias; FL+=("alias: [$REPLY, \"$ref\"]")
+  fi
+  FL+=("created: $today")
   [[ "$state" != done ]] || FL+=("closed: $today")
   _dsm_generated; [[ -z "$REPLY" ]] || FL+=("$REPLY")
   FL+=("---" "" "# $title" "" "## Spec" "" "${R_WHAT[$r]:-(to write)}" "")

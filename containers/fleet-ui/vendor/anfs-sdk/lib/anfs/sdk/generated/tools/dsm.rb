@@ -94,7 +94,7 @@ module Anfs
         #
         # The source's store (DIR's, --repo's, --space's, the current directory's) and
         # each store above it (its parent spaces' docs, up to the top; --here: only
-        # its own), read from their indexes (FTS5): items (title, body, id and aka),
+        # its own), read from their indexes (FTS5): items (title, body, id and aliases),
         # units, documents, Q&A questions, commit subjects; and the event log's lines.
         # Each word is looked for as written (anfs-hw0r8 is a phrase), all of them;
         # word* is a prefix; OR and NOT in capitals are FTS5's; title:word and
@@ -306,7 +306,7 @@ module Anfs
           call("dsm.index", params, &)
         end
 
-        # Move a store onto dsm's files; or its documents to format 2.1
+        # Move a store onto dsm's files; or its records to format 2.1 or 2.6
         #
         # With no --to: the store onto dsm's own files (FORMAT.md 2.6, 7). Its
         # .anfs/store.yml (prefix, docs, planned, priorities, format) made from its old
@@ -326,13 +326,18 @@ module Anfs
         # (from its MADR or Nygard lines, left in the body), legacy status words
         # mapped (a snapshot has none), objective made description; format: 2.1 in
         # .anfs/store.yml. Nothing moves but with --move: a document whose type has a
-        # home elsewhere (a standard to standards/), links to it rewritten. -n says
-        # what it would do.
+        # home elsewhere (a standard to standards/), links to it rewritten.
+        #
+        # --to 2.6 (FORMAT.md 2.4), a store at 2.1: each item's aka: made alias: (its
+        # names, as written), and every active item that has no word among them given
+        # one (a word of dsm's list no active item has, first in its list); format:
+        # 2.6 in .anfs/store.yml. Run again, it gives those made since without one
+        # theirs. -n says what it would do.
         #
         # Method dsm.migrate (dsm migrate). Grant: write. Package: anfs/dsm.
         # Experimental: it may change or go in any release.
         #
-        # @param to [String, Numeric] 2.1 (documents, typed by front matter) (version)
+        # @param to [String, Numeric] 2.1 (documents, typed by front matter) or 2.6 (items' aliases) (version)
         # @param move [Boolean] With --to 2.1: move a typed document to its type's home, rewriting links
         # @param dry_run [Boolean] Say what it would do; change nothing
         # @param commit [Boolean] Commit each step (a series of commits, only the paths it changed)
@@ -381,17 +386,19 @@ module Anfs
             @question ||= Question.new(@client)
           end
 
-          # The result of dsm.item.list: a row with the fields after (Array<String>), aka (Array<String>),
-          # assignee (String, nil), blocked (Boolean, nil), blocked_by (Array<String>), blocks (Array<String>),
-          # branches (Array<String>), closed (String, nil), commits (Array<String>), created (String, nil),
-          # depth (Numeric, nil), id (String, nil), kind (String, nil), merged (Numeric, nil), needs (String,
-          # nil), needs_at (Numeric, nil), needs_line (String, nil), path (String, nil), priority (Numeric,
-          # nil), progress (String, nil), repos (Array<String>), state (String, nil), store (String, nil), tags
-          # (Array<String>), tasks_done (Numeric, nil), tasks_total (Numeric, nil), title (String, nil),
-          # unblocks (Numeric, nil), unit (String, nil), unmerged (Numeric, nil), url (String, nil).
+          # The result of dsm.item.list: a row with the fields after (Array<String>), alias (String, nil),
+          # aliases (Array<String>), assignee (String, nil), blocked (Boolean, nil), blocked_by (Array<String>),
+          # blocks (Array<String>), branches (Array<String>), closed (String, nil), commits (Array<String>),
+          # created (String, nil), depth (Numeric, nil), id (String, nil), kind (String, nil), merged (Numeric,
+          # nil), needs (String, nil), needs_at (Numeric, nil), needs_line (String, nil), path (String, nil),
+          # priority (Numeric, nil), progress (String, nil), repos (Array<String>), state (String, nil), store
+          # (String, nil), tags (Array<String>), tasks_done (Numeric, nil), tasks_total (Numeric, nil), title
+          # (String, nil), unblocks (Numeric, nil), unit (String, nil), unmerged (Numeric, nil), url (String,
+          # nil).
           ListResult = ::Anfs::SDK::Result.define(
             after: :array,
-            aka: :array,
+            alias: nil,
+            aliases: :array,
             assignee: nil,
             blocked: nil,
             blocked_by: :array,
@@ -423,18 +430,18 @@ module Anfs
             url: nil
           )
 
-          # The result of dsm.item.show: the object with the fields after (Array<String>), aka (Array<String>),
-          # assignee (String, nil), attached_to (String, nil), backlinks (Array<Hash>), blocked (Boolean, nil),
-          # blocked_by (Array<String>), blocks (Array<String>), body (String, nil), branches (Array<String>),
-          # catalog (String, nil), closed (String, nil), commit_log (Array<Hash>), commits (Array<String>),
-          # created (String, nil), date (String, nil), decision_makers (String, nil), decisions (Array<String>),
-          # depth (Numeric, nil), description (String, nil), documents (Array<Hash>), features (Array<Hash>),
-          # fields (Hash), files (Array<String>), frozen (Boolean, nil), generated (String, nil), id (String,
-          # nil), items (Array<String>), justifies (Array<String>), kind (String, nil), linked_from
-          # (Array<String>), links_to (Array<String>), merged (Numeric, nil), needs (String, nil), needs_at
-          # (Numeric, nil), needs_line (String, nil), path (String, nil), priority (Numeric, nil), progress
-          # (String, nil), refs (Array<Hash>), repos (Array<String>), sections (Hash), state (String, nil),
-          # status (String, nil), superseded_by (Array<String>), supersedes (Array<String>), tags
+          # The result of dsm.item.show: the object with the fields after (Array<String>), alias (String, nil),
+          # aliases (Array<String>), assignee (String, nil), attached_to (String, nil), backlinks (Array<Hash>),
+          # blocked (Boolean, nil), blocked_by (Array<String>), blocks (Array<String>), body (String, nil),
+          # branches (Array<String>), catalog (String, nil), closed (String, nil), commit_log (Array<Hash>),
+          # commits (Array<String>), created (String, nil), date (String, nil), decision_makers (String, nil),
+          # decisions (Array<String>), depth (Numeric, nil), description (String, nil), documents (Array<Hash>),
+          # features (Array<Hash>), fields (Hash), files (Array<String>), frozen (Boolean, nil), generated
+          # (String, nil), id (String, nil), items (Array<String>), justifies (Array<String>), kind (String,
+          # nil), linked_from (Array<String>), links_to (Array<String>), merged (Numeric, nil), needs (String,
+          # nil), needs_at (Numeric, nil), needs_line (String, nil), path (String, nil), priority (Numeric,
+          # nil), progress (String, nil), refs (Array<Hash>), repos (Array<String>), sections (Hash), state
+          # (String, nil), status (String, nil), superseded_by (Array<String>), supersedes (Array<String>), tags
           # (Array<String>), tasks_done (Numeric, nil), tasks_total (Numeric, nil), title (String, nil), type
           # (String, nil), unblocks (Numeric, nil), unit (String, nil), unmerged (Numeric, nil), updated
           # (String, nil), url (String, nil), verified (String, nil).
@@ -458,7 +465,8 @@ module Anfs
           # title (String, nil), type (String, nil), url (String, nil), via (String, nil).
           ShowResult = ::Anfs::SDK::Result.define(
             after: :array,
-            aka: :array,
+            alias: nil,
+            aliases: :array,
             assignee: nil,
             attached_to: nil,
             backlinks: ::Anfs::SDK::Result.many(
@@ -561,16 +569,18 @@ module Anfs
             verified: nil
           )
 
-          # The items of a docs store: ITEM KIND STATE PROGRESS UNIT TITLE
+          # The items of a docs store: ITEM ALIAS KIND STATE PROGRESS UNIT TITLE
           #
           # The store is DIR, --repo's or --space's, else the current directory's
-          # (format 2: FORMAT.md). STATE is written (draft, ready, done,
-          # dropped); PROGRESS is what git says, from the store's repos (the item's
-          # repos:, else its space's tree, its sources too, but the store): active (a branch
+          # (format 2: FORMAT.md). ALIAS is the word it is said by (FORMAT.md 2.4).
+          # STATE is written (draft, ready, done, dropped); PROGRESS is what git says,
+          # from the store's repos (the item's repos:, else its space's tree, its
+          # sources too, but the store): active (a branch
           # named for it, or its Dsm-Item commits not merged), merged (all on a
           # default branch), - (nothing). Filter by any key, a comma list each:
           # --state ready,draft --kind bug --unit machines --needs person --assignee
-          # 'agent*'; --sort=priority, --columns. --json has every key: priority,
+          # 'agent*'; --sort=priority, --columns. --json has every key: aliases
+          # (every name it is found by: the word, its old names), priority,
           # assignee, closed, tags, needs, needs_line and needs_at (its line in the
           # file), after and blocks, merged, unmerged, branches, commits, tasks_done,
           # tasks_total, url (its page in the anfs ui: DSM_UI_URL), store (its label),
@@ -590,6 +600,7 @@ module Anfs
           # @param space [String, Numeric] The source: the docs store of this wsm space (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param id [String, Array<String>] Only the rows whose id matches: globs (--id=GLOBS)
+          # @param alias [String, Array<String>] Only the rows whose alias matches: globs (--alias=GLOBS)
           # @param kind [String, Array<String>] Only the rows whose kind matches: globs (--kind=GLOBS)
           # @param state [String, Array<String>] Only the rows whose state matches: globs (--state=GLOBS)
           # @param progress [String, Array<String>] Only the rows whose progress matches: globs
@@ -603,7 +614,7 @@ module Anfs
           # @param needs_at [String, Array<String>] Only the rows whose needs_at matches: globs
           #   (--needs_at=GLOBS)
           # @param blocks [String, Array<String>] Only the rows whose blocks matches: globs (--blocks=GLOBS)
-          # @param aka [String, Array<String>] Only the rows whose aka matches: globs (--aka=GLOBS)
+          # @param aliases [String, Array<String>] Only the rows whose aliases matches: globs (--aliases=GLOBS)
           # @param created [String, Array<String>] Only the rows whose created matches: globs (--created=GLOBS)
           # @param closed [String, Array<String>] Only the rows whose closed matches: globs (--closed=GLOBS)
           # @param priority [String, Array<String>] Only the rows whose priority matches: globs
@@ -651,6 +662,7 @@ module Anfs
             space: nil,
             yes: nil,
             id: nil,
+            alias: nil,
             kind: nil,
             state: nil,
             progress: nil,
@@ -661,7 +673,7 @@ module Anfs
             needs_line: nil,
             needs_at: nil,
             blocks: nil,
-            aka: nil,
+            aliases: nil,
             created: nil,
             closed: nil,
             priority: nil,
@@ -697,6 +709,7 @@ module Anfs
               "space" => space,
               "yes" => yes,
               "id" => id,
+              "alias" => binding.local_variable_get(:alias),
               "kind" => kind,
               "state" => state,
               "progress" => progress,
@@ -707,7 +720,7 @@ module Anfs
               "needs_line" => needs_line,
               "needs_at" => needs_at,
               "blocks" => blocks,
-              "aka" => aka,
+              "aliases" => aliases,
               "created" => created,
               "closed" => closed,
               "priority" => priority,
@@ -738,7 +751,8 @@ module Anfs
 
           # One item, unit or document: its fields, what git says of it, its files
           #
-          # REF is an id (anfs-7k3q), an old name (machines/09), a path, a unit, a row of
+          # REF is an id (anfs-7k3q), an alias (falcon, machines/09: an active item's,
+          # else the most recently closed one's, its id said), a path, a unit, a row of
           # a unit's feature catalog (crm#deal-outcome: its item, else the row), or a
           # document's path (notes/x.md, an item's .research.md: FORMAT.md 2.9).
           # --json: list's keys, then commit_log (each commit: sha, repo, subject,
@@ -800,7 +814,9 @@ module Anfs
           # Prints its path, then its link in the anfs ui when DSM_UI_URL is set
           # (--json: id, path, url). Commit it with your other paths: git add -- <file>, then
           # git commit --only -- <paths>, the commit carrying Dsm-Item: <id>; or --commit.
-          # An --aka another item has is refused (73).
+          # An active item is given an alias (FORMAT.md 2.4): a word of dsm's list no
+          # active item has, unless --alias gives it one; an --alias another active item
+          # has (or an id, a unit's) is refused (73).
           # --attach research|review|findings <id> [description]: a typed attachment of
           # item <id> instead, items/<id>-<slug>.<type>.md, its front matter written
           # (type, date, the description: one sentence, what it concluded).
@@ -815,8 +831,8 @@ module Anfs
           # @param after [String, Numeric] Items that must be done first (comma-separated) (ids)
           # @param needs [String, Numeric] person: a step only the person can take (who)
           # @param body [String, Numeric] Its Markdown under the title (- is stdin) (file)
-          # @param aka [String, Numeric, Array<String, Numeric>] A name it is found by; once each (name;
-          #   repeatable)
+          # @param alias [String, Numeric, Array<String, Numeric>] A name it is found by (a word, an old name);
+          #   once each (name; repeatable)
           # @param field [String, Numeric, Array<String, Numeric>] priority assignee repos tags issue created
           #   (key=value; repeatable)
           # @param commit [Boolean] Commit it and its unit's list (Dsm-Item: <id>)
@@ -840,7 +856,7 @@ module Anfs
             after: nil,
             needs: nil,
             body: nil,
-            aka: nil,
+            alias: nil,
             field: nil,
             commit: nil,
             message: nil,
@@ -859,7 +875,7 @@ module Anfs
               "after" => after,
               "needs" => needs,
               "body" => body,
-              "aka" => aka && Array(aka),
+              "alias" => binding.local_variable_get(:alias) && Array(binding.local_variable_get(:alias)),
               "field" => field && Array(field),
               "commit" => commit,
               "message" => message,
@@ -873,7 +889,7 @@ module Anfs
             call("dsm.item.create", params, &)
           end
 
-          # Change an item's fields: state, priority, unit, after, tags
+          # Change an item's fields: state, priority, unit, after, tags, alias
           #
           # Each FIELD=VALUE in one write and one commit (git commit --only) with
           # Dsm-Item: <id>. state is draft, ready, done or dropped: it writes closed:
@@ -882,7 +898,10 @@ module Anfs
           # merged (it names the branch), and warned of when no commit in the space's
           # repos names it yet. priority 0 (highest) to 4; assignee an actor; unit a
           # unit's id; after item ids, comma-separated (each must be an item); tags
-          # comma-separated words. An empty value, or -, takes the field out. Its
+          # comma-separated words; alias its names, comma-separated (FORMAT.md 2.4:
+          # none another active item has; the word it is said by first). An empty
+          # value, or -, takes the field out. A closed item made active again keeps its
+          # alias unless an active item has it now: then it is given a new one. Its
           # unit's list of items is rewritten (both units' when unit changes).
           # --json: {id, path, field, from, to, commit, units, fields} (field, from
           # and to: the first change's; fields: every field it changed).
@@ -936,7 +955,8 @@ module Anfs
           # its ## Log), nothing removed; a line in its log; its state is not changed.
           # One commit, as update's. A feature catalog's row (crm#deal-outcome) becomes a
           # plan item: the feature its title, What its Spec, the row's priority, area
-          # and Deferred, aka the slug; the row's Item cell then names it.
+          # and Deferred, its aliases a word and the slug; the row's Item cell then
+          # names it.
           #
           # Method dsm.item.promote (dsm promote). Grant: write. Package: anfs/dsm.
           # Experimental: it may change or go in any release.

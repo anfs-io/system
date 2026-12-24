@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # The commands other tools call instead of touching the store's files (anfs-860hm: one tool keeps
-# each kind): create --body --aka --field --commit (an item a tool files), log create (a line in an item's
-# log), an alias found (aka, report:), store show --path (the store a file is in), doc create --from
+# each kind): create --body --alias --field --commit (an item a tool files), log create (a line in an item's
+# log), an alias found (alias:, report:), store show --path (the store a file is in), doc create --from
 # (rsm's, vrm's and cxm's documents written whole), doc create -n (where it would write: rsm's report's
 # path before it is written), list --at (the items at a past commit: rsm's claims) and needs_at (the
 # Needs the person line), doc list --front-matter (each document's whole: rsm's reports), store show
@@ -22,7 +22,7 @@ setup() {
   repo code
   git init -q -b main "$HOME/docs"
   file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
-  item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit: alpha\naka: [alpha/01]\ncreated: 2026-12-01\n" "# One\n\n## Spec\n\nIt.\n\n**Needs the person:** a key.\n"
+  item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit: alpha\nalias: [alpha/01]\ncreated: 2026-12-01\n" "# One\n\n## Spec\n\nIt.\n\n**Needs the person:** a key.\n"
   item acme-r3p0-a-report "id: acme-r3p0\ntitle: A report\nkind: bug\nstate: ready\nreport: r-20261201-1\ncreated: 2026-12-01\n" "# A report\n"
   project acme "source: {type: docs, path: ~/docs}\nrepos: [~/code]\nprefix: acme\n"
   cd "$HOME/docs"
@@ -33,17 +33,17 @@ setup() {
 last_msg() { git log -1 --format=%B; }
 last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
 
-@test "create --body --aka --field --commit: its text, names and fields; one commit with the trailer and the unit's list; an alias another item has is refused" {
+@test "create --body --alias --field --commit: its text, names and fields; one commit with the trailer and the unit's list; an alias another item has is refused" {
   printf 'Filed by a tool.\n\n### What happened\n\nIt broke.\n' > "$BATS_TEST_TMPDIR/body.md"
-  DSM_AGENT=process:anfs-bug run dsm create --json --kind bug --state ready --unit alpha --aka r-20261215-2 \
+  DSM_AGENT=process:anfs-bug DSM_ALIAS_TRY=falcon run dsm create --json --kind bug --state ready --unit alpha --alias r-20261215-2 \
     --field priority=1 --field tags=a,b --field created=2026-12-14 --body - --commit --trailer "Generated-By: a test" \
     'ppm: it broke, "quoted"' < "$BATS_TEST_TMPDIR/body.md"
   [ "$status" -eq 0 ]
   id=$(jf "$output" .result.id) f=$(jf "$output" .result.path)
   [[ "$id" =~ ^acme-[0-9a-z]{4}$ ]]
   [ -n "$(jf "$output" .result.commit)" ]
-  [ "$(yq --front-matter=extract -o json -I0 '[.kind, .state, .unit, .priority, .tags, .aka, .created, .generated.by]' "$f")" = \
-    '["bug","ready","alpha",1,["a","b"],["r-20261215-2"],"2026-12-14","process:anfs-bug"]' ]
+  [ "$(yq --front-matter=extract -o json -I0 '[.kind, .state, .unit, .priority, .tags, .alias, .created, .generated.by]' "$f")" = \
+    '["bug","ready","alpha",1,["a","b"],["falcon","r-20261215-2"],"2026-12-14","process:anfs-bug"]' ]
   [ "$(sed -n '/^---$/,/^---$/!p' "$f")" = "$(printf '\n# ppm: it broke, "quoted"\n\nFiled by a tool.\n\n### What happened\n\nIt broke.')" ]
   # one commit: the item and its unit's list, the trailers
   [ "$(last_files)" = "${f#"$HOME/docs/"} units/alpha.md " ]
@@ -51,11 +51,12 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ -z "$(git status --porcelain)" ]
   run dsm validate
   [ "$status" -eq 0 ]
-  # found by its alias
+  # found by its aliases: the word it was given (an active item's), the name it was given
   [ "$(dsm show r-20261215-2 --json | jq -r .id)" = "$id" ]
-  [ "$(dsm list --aka=r-20261215-2 --json | jq -r '.[].id')" = "$id" ]
+  [ "$(dsm show falcon --json | jq -r '"\(.id) \(.alias)"')" = "$id falcon" ]
+  [ "$(dsm list --aliases=r-20261215-2 --json | jq -r '.[].id')" = "$id" ]
   # the alias again (a retry): refused, naming the item; nothing written
-  run dsm create --kind bug --aka r-20261215-2 'Again'
+  run dsm create --kind bug --alias r-20261215-2 'Again'
   [ "$status" -eq 73 ]
   [[ "$output" == *"$id has it already"* ]]
   [ -z "$(git status --porcelain)" ]
@@ -70,10 +71,10 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ "$status" -eq 64 ]
 }
 
-@test "report: is a name the item is found by, as aka: (show, list --aka)" {
+@test "report: is a name the item is found by, as alias: is (show, list --aliases)" {
   [ "$(dsm show r-20261201-1 --json | jq -r .id)" = acme-r3p0 ]
-  [ "$(dsm list --aka=r-20261201-1 --json | jq -r '.[].id')" = acme-r3p0 ]
-  [ "$(dsm list --json | jq -c '.[] | select(.id == "acme-r3p0") | .aka')" = '["r-20261201-1"]' ]
+  [ "$(dsm list --aliases=r-20261201-1 --json | jq -r '.[].id')" = acme-r3p0 ]
+  [ "$(dsm list --json | jq -c '.[] | select(.id == "acme-r3p0") | .aliases')" = '["r-20261201-1"]' ]
 }
 
 @test "log: a line under today's entry, --more under it; a line the log has already changes nothing; one commit" {

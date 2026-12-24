@@ -179,7 +179,7 @@ _gl_lint() {
       # shellcheck disable=SC2013 # ids are words
       for id in $(grep -oE "$FMT_ID_PAT" <<< "$e"); do
         [[ -z "$FMT_PREFIX" || "${id%-*}" == "$FMT_PREFIX" ]] || continue
-        [[ -n "${I_FILE[$id]:-}" || -n "${AKA[$id]:-}" ]] || _lint "$show" "${GL_T_LINE[$i]}" glossary error "$t: Decided: $id is no item"
+        [[ -n "${I_FILE[$id]:-}" || -n "${ALIAS[$id]:-}" ]] || _lint "$show" "${GL_T_LINE[$i]}" glossary error "$t: Decided: $id is no item"
       done
     done
     # See: a relative link resolves from the glossary's directory

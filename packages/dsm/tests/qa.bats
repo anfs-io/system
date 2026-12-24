@@ -174,8 +174,8 @@ ask_three() {
   [ "$(jq -c '[.[] | .value]' <<< "$output")" = '[null,"sqlite",null]' ]
   [ "$(grep -c 'qa\.yml' "$HOME/yq.log")" -eq 1 ]
   # an old name: the item it is
-  sed -i.bak 's/^id: acme-k3q7$/id: acme-k3q7\naka: [acme-old1]/' items/acme-k3q7-build-the-one.md && rm -f items/*.bak
-  git commit -qam aka
+  sed -i.bak 's/^id: acme-k3q7$/id: acme-k3q7\nalias: [acme-old1]/' items/acme-k3q7-build-the-one.md && rm -f items/*.bak
+  git commit -qam alias
   run dsm --json question list acme-old1
   [ "$status" -eq 0 ]
   [ "$(jq length <<< "$output")" = 3 ]

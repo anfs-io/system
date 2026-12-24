@@ -21,7 +21,7 @@
 # THE DECLARATION, in package.yml's meta (the tool: the kind's tool:, else the package's name):
 #
 #   kinds:
-#     - {name: items, class: record, files: ["items/*.md"], fields: [state, aka]}
+#     - {name: items, class: record, files: ["items/*.md"], fields: [state, alias]}
 #   keeps:
 #     state: [dsm]                 XDG directories: $XDG_{STATE,CONFIG,DATA,CACHE}_HOME/dsm, their
 #                                  ~/.local/state/dsm forms and DSM_{STATE,...}_HOME. A package

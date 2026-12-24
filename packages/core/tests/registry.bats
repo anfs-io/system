@@ -302,8 +302,8 @@ complete() { "$TOOL" __complete "$@"; }
 
 @test "completing the command: every command once, aliases in the description" {
   run complete ""
-  [[ "$output" == *"list"$'\t'"List the things (alias: ls)"* ]]
-  [[ "$output" == *"remove"$'\t'"Remove things (alias: rm)"* ]]
+  [[ "$output" == *"list"$'\t'"List the things (short form: ls)"* ]]
+  [[ "$output" == *"remove"$'\t'"Remove things (short form: rm)"* ]]
   [[ "$output" == *"link"$'\t'"Things linked to places"* ]]
   not grep -qE '^(ls|rm)	' <<< "$output"
   not grep -q hidden <<< "$output"
@@ -313,7 +313,7 @@ complete() { "$TOOL" __complete "$@"; }
   run complete "l"
   not grep -qE '^ls	' <<< "$output"
   run complete "rm"
-  [[ "$output" == *"rm"$'\t'"alias of remove"* ]]
+  [[ "$output" == *"rm"$'\t'"short form of remove"* ]]
 }
 
 @test "options are offered only once a - is typed" {
@@ -361,7 +361,7 @@ complete() { "$TOOL" __complete "$@"; }
 @test "a group completes its sub-commands, then the sub-command's arguments" {
   run complete link ""
   [[ "$output" == *"add"$'\t'"Link a directory"* ]]
-  [[ "$output" == *"remove"$'\t'"Unlink (alias: rm)"* ]]
+  [[ "$output" == *"remove"$'\t'"Unlink (short form: rm)"* ]]
   not grep -qE '^rm	' <<< "$output"
   run complete link rm ""
   [ "$output" = ":dirs" ]
@@ -548,7 +548,7 @@ SH
   stub anfs-x
   stub ppm
   run "$ANFS" __complete ""
-  [[ "$output" == *"x"$'\t'* && "$output" == *"machine"$'\t'* && "$output" != *"(alias: pmm)"* ]]
+  [[ "$output" == *"x"$'\t'* && "$output" == *"machine"$'\t'* && "$output" != *"(short form: pmm)"* ]]
   run "$ANFS" __complete pa
   [[ "$output" == *"package"$'\t'* ]]
   [ ! -e "$RAN" ]

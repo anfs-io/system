@@ -43,7 +43,7 @@ meta:
       class: record
       noun: item
       files: ["items/*.md", "items/*.qa.yml"]
-      fields: [state, needs, aka, closed]
+      fields: [state, needs, alias, closed]
     - {name: units, class: record, noun: unit, files: ["units/*.md", "units/*/*.md"]}
     - name: docs
       class: record

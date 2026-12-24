@@ -32,10 +32,10 @@ FMT_ATTACH_TYPES="research review findings"
 
 # The version the store declares (format: 2.1 in its .anfs/store.yml; a store not migrated yet,
 # the old tool's line in its README, "<tool>-format: 2.1") into FMT_DECLARED ("" none); FMT_V21
-# true when it is 2.1 or later
+# true when it is 2.1 or later, FMT_V26 when 2.6 or later (every active item an alias)
 _doc_declared() {
   local v=""
-  FMT_DECLARED="" FMT_V21=false
+  FMT_DECLARED="" FMT_V21=false FMT_V26=false
   if [[ -f "$FMT_SRC/$DSM_STORE_FILE" ]]; then
     v=$(awk '/^format:[ \t]*["'"'"']?[0-9]/ { sub(/^format:[ \t]*["'"'"']?/, ""); sub(/["'"'"']?([ \t].*)?$/, ""); print; exit }' "$FMT_SRC/$DSM_STORE_FILE")
   elif [[ -f "$FMT_SRC/README.md" ]]; then
@@ -43,6 +43,7 @@ _doc_declared() {
   fi
   FMT_DECLARED="$v"
   case "$v" in 2.[1-9]*|[3-9]*) FMT_V21=true ;; esac
+  case "$v" in 2.[6-9]*|[3-9]*) FMT_V26=true ;; esac
 }
 
 # --- Types by place ---------------------------------------------------------------------------
@@ -288,7 +289,7 @@ _doc_relations() {
     [[ -z "${D_UNIT[$p]}" ]] || _doc_add DOCS_OF "${D_UNIT[$p]}" "$p"
     [[ -z "${D_ATT[$p]}" ]] || _doc_add DOCS_OF "${D_ATT[$p]}" "$p"
     for a in ${D_ITEMS[$p]}; do
-      [[ -z "${AKA[$a]:-}" ]] || a="${AKA[$a]}"
+      [[ -z "${ALIAS[$a]:-}" ]] || a="${ALIAS[$a]}"
       _doc_add DOCS_OF "$a" "$p"
     done
   done
@@ -557,7 +558,7 @@ _doc_lint() {
     # [lint: ref]
     [[ -z "${DOC_VAL["$i$US"unit]:-}" || -n "${U_FILE[${D_UNIT[$p]}]:-}" ]] || _lint "$p" 1 ref error "unit: ${D_UNIT[$p]} is no unit (units/${D_UNIT[$p]}.md)"
     for a in ${D_ITEMS[$p]}; do
-      [[ -n "${I_FILE[$a]:-}" || -n "${AKA[$a]:-}" ]] || _lint "$p" 1 ref error "items: $a is no item"
+      [[ -n "${I_FILE[$a]:-}" || -n "${ALIAS[$a]:-}" ]] || _lint "$p" 1 ref error "items: $a is no item"
     done
     for a in ${D_DECISIONS[$p]}; do _doc_ref_ok "$a" || _lint "$p" 1 ref error "decisions: $a is no ADR or unit decision of the source"; done
     for a in ${D_SUPERSEDES[$p]}; do _doc_ref_ok "$a" || _lint "$p" 1 ref error "supersedes: $a is no document of the source"; done
@@ -916,7 +917,7 @@ _fmt_cmd_new_doc() {
   fi
   [[ -z "$unit" || -n "${U_FILE[$unit]:-}" ]] || anfs_fail_next 1 "dsm unit list" "$unit: no such unit"
   ids="${ids//,/ }"
-  for a in $ids; do [[ -n "${I_FILE[$a]:-}" || -n "${AKA[$a]:-}" ]] || anfs_fail_next 1 "dsm list" "--items $a: no such item"; done
+  for a in $ids; do [[ -n "${I_FILE[$a]:-}" || -n "${ALIAS[$a]:-}" ]] || anfs_fail_next 1 "dsm list" "--items $a: no such item"; done
   case "$type" in
     adr) dir="$DOC_ADR_DIR" ;;
     standard) dir="$DOC_STD_DIR" ;;

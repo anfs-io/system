@@ -29,15 +29,15 @@ the index off, use it.
 
 | Command | What it does |
 | --- | --- |
-| `dsm list [--unit u] [--state s] [--kind k] [--tags t] [--after-item id] [--up] [--unblocked] [--limit n] [--after cursor\|--offset n]` | The items of the store you are in: `ITEM KIND STATE PROGRESS UNIT TITLE`; `--json` every field, with what git and `after` derive. The filters are the index's WHERE (bound values); all rows unless `--limit`, then `--after` the page's `next_cursor` or `--offset` n, the limit and offset in the query too (`--json`: `{rows, total, offset, next_cursor}`; anfs-2osq0, anfs-gptfs) |
-| `dsm show <id\|unit\|path> [--url]` | One item, unit or document: its fields, its progress, its documents, what it names and what names it |
+| `dsm list [--unit u] [--state s] [--kind k] [--tags t] [--after-item id] [--up] [--unblocked] [--limit n] [--after cursor\|--offset n]` | The items of the store you are in: `ITEM ALIAS KIND STATE PROGRESS UNIT TITLE` (ALIAS: the word it is said by, FORMAT.md 2.4); `--json` every field, with what git and `after` derive. The filters are the index's WHERE (bound values); all rows unless `--limit`, then `--after` the page's `next_cursor` or `--offset` n, the limit and offset in the query too (`--json`: `{rows, total, offset, next_cursor}`; anfs-2osq0, anfs-gptfs) |
+| `dsm show <id\|alias\|unit\|path> [--url]` | One item (by its id or an alias: `falcon`), unit or document: its fields, its progress, its documents, what it names and what names it |
 | `dsm doc list [--type t] [--unit u] [--status s]` | The store's documents: `DOCUMENT TYPE DATE STATUS UNIT TITLE` |
 | `dsm decision list` | Every ADR and every unit's decision, newest first |
 | `dsm feature list [<unit>]` | A unit's feature catalog, one row per feature in build order |
 | `dsm unit list \| sync` | The units; `sync` rewrites each unit's generated list of its items |
-| `dsm create --kind k --unit u "<title>"` | A new item with a fresh id (`--attach research\|review\|findings <id>`: a typed attachment) |
+| `dsm create --kind k --unit u "<title>"` | A new item with a fresh id and, when active, an alias: a word of dsm's list (`lib/dsm/words`) no active item has (`--alias`: its own; `--attach research\|review\|findings <id>`: a typed attachment) |
 | `dsm doc create --type adr\|standard\|guide\|note "<title>"` | A new document at its type's home |
-| `dsm update <id> <field>=<value>... [--note]` (typed `set`) | An item's fields, one commit with its trailer: `state=` draft, ready, done or dropped (`closed:`, a log line), `priority=`, `assignee=`, `unit=`, `after=`, `tags=` |
+| `dsm update <id> <field>=<value>... [--note]` (typed `set`) | An item's fields, one commit with its trailer: `state=` draft, ready, done or dropped (`closed:`, a log line), `priority=`, `assignee=`, `unit=`, `after=`, `tags=`, `alias=` |
 | `dsm promote <id\|unit#slug>` | An idea made a plan; a catalog's row made an item |
 | `dsm verify <id>` | The person's review of an item (refused for an agent) |
 | `dsm list --unblocked` | What can start now: ready and not blocked, the first first |
@@ -53,7 +53,7 @@ the index off, use it.
 | `dsm store list \| show \| spaces` | The stores found here (`STORE SPACE KIND SOURCE REPOS`); one store; each installed space's docs store and register |
 | `dsm validate [store] [dir] [-a] [--strict]` | Check a store against the format, the validate group's rows: `THING RULE STATUS DETAIL` (THING the file; `file`, `line` in `--json`), an error `fail`, a warning `warn`, an info (a rule the store made info) `ok`, shown with `-a`; exit 0, 1 on a fail (`--strict`: a warn too); the glossaries' shape and the words they avoid |
 | `dsm validate item\|unit [ref...] [--staged]` | Each item's or unit's own rules (front matter, type, id, title, kind, state, objective, fields), none of the store's: what core's pre-commit runs on the records a commit changes |
-| `dsm migrate [dir]` | Move a store onto dsm's files (below); `--to 2.1`, documents typed by front matter |
+| `dsm migrate [dir]` | Move a store onto dsm's files (below); `--to 2.1`, documents typed by front matter; `--to 2.6`, items' `aka:` made `alias:` and every active item an alias |
 | `dsm config list \| set NAME=value` | dsm's settings |
 
 Every command has `--help`; `dsm help <topic>` (`stores`, `documents`, `notices`) explains the

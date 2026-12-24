@@ -335,6 +335,25 @@ class DsmItemsCrumbsTest < DsmItemsBase
     hrefs.each { assert_match(%r{\A/admin/items/anfs-\w{4}\?back=#{back}\z}, it) }
   end
 
+  test "shows an item's alias beside its id, its other names in its properties (anfs-w6ker)" do
+    get "/admin/items/anfs-skck"
+
+    assert_has(body[%r{<header class="items-item-head">.*?</h1>}m], ">anfs-skck</code>", ">falcon</span>")
+    assert_has(body[%r{<dl class="items-facts.*?</dl>}m], "Also found by", "stack/04")
+  end
+
+  test "takes an alias in place of the id: /items/falcon is the item's page (anfs-w6ker)" do
+    organizations!("anfs-dev")
+    fixtures[["dsm.item.show", { "ref" => "falcon", "repo" => repo }]] = fixture("show-anfs-skck.json")
+    get "/anfs-dev/items/falcon"
+
+    assert_equal(302, last_response.status)
+    assert_equal("/anfs-dev/items/anfs-skck", last_response.headers["Location"])
+    get "/anfs-dev/items/nosuch"
+
+    assert_equal(404, last_response.status)
+  end
+
   test "puts Work › Items › the id on an item, Items going back to the list as it was" do
     get "/admin/items/anfs-skck", back: "/admin/items?state=ready&sort=title&page=2"
 

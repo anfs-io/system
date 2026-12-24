@@ -106,13 +106,16 @@ items/<id>-<slug>.md    one piece of work: a plan, bug, idea or task
 Your daily loop:
 
 ```sh
-dsm create --kind task --unit billing "Invoices as PDF"   # a fresh id, and its link in the dashboard
-dsm ls --unit billing                                       # ITEM KIND STATE PROGRESS UNIT TITLE
-dsm show myapp-7k3q
+dsm create --kind task --unit billing "Invoices as PDF"   # a fresh id and an alias, its link in the dashboard
+dsm ls --unit billing                                       # ITEM ALIAS KIND STATE PROGRESS UNIT TITLE
+dsm show myapp-7k3q                                         # or by its alias: dsm show falcon
 dsm update myapp-7k3q state=ready                           # draft, ready, done, dropped; one commit
 dsm list --unblocked                                        # what can start now, the most useful first
 ```
 
+- Every open item has an **alias**, one plain word (`falcon`) dsm gives it, to say instead of its
+  id; it works wherever the id does (`dsm show falcon`, `dsm update falcon state=done`), and is
+  given to another item once this one is done.
 - An item's **state** is what you intend (draft, ready, done, dropped). Whether it is being worked
   on or merged is its **progress**, and nobody writes that down: put the trailer `Dsm-Item: <id>`
   on every commit for it, in any repo of the space, and dsm reads progress from git.

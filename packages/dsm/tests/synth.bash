@@ -131,6 +131,6 @@ synth_store() {
   # what the units' and the glossary's files are now (the history wrote the items): the last commits
   git -C "$d" add -A && git -C "$d" commit -q -m "units and glossary"
   project syn "source: {type: docs, path: ~/syn/docs}\nrepos:\n  - ~/syn/code\nprefix: syn\n"
-  (cd "$d" && "$DSM" unit sync >/dev/null) || return 1
+  (cd "$d" && "$DSM" unit render >/dev/null) || return 1
   git -C "$d" add -A && git -C "$d" commit -q -m "dsm unit render"
 }

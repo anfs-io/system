@@ -15,7 +15,7 @@ setup() {
   git init -q -b main "$HOME/docs"
   file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
   file docs/units/beta.md "---\ntype: unit\nid: beta\nobjective: The second\nstate: idea\n---\n\n# Beta\n"
-  item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit: alpha\naka: [alpha/01]\ncreated: 2026-12-01\ngenerated: {by: agent-a, at: \"2026-12-01T00:00:00+08:00\"}\n" "# One\n\n## Spec\n\nIt.\n\n## Log\n\n### 2026-12-01\n\nStarted.\n"
+  item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit: alpha\nalias: [alpha/01]\ncreated: 2026-12-01\ngenerated: {by: agent-a, at: \"2026-12-01T00:00:00+08:00\"}\n" "# One\n\n## Spec\n\nIt.\n\n## Log\n\n### 2026-12-01\n\nStarted.\n"
   item acme-x9z2-two "id: acme-x9z2\ntitle: Two\nkind: idea\nstate: draft\nunit: alpha\ncreated: 2026-12-02\n" "# Two\n\nAn idea, in one paragraph.\n"
   project acme "source: {type: docs, path: ~/docs}\nrepos: [~/code]\nprefix: acme\n"
   cd "$HOME/docs"

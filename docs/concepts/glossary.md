@@ -214,6 +214,14 @@ own.
 
 - See: [Keep your work in a docs store](../guides/dsm.md)
 
+### alias
+
+One plain word an open item is called by (`falcon`), easy to say out loud: you can use it
+wherever you would use the item's id, and it passes to another item once this one is closed.
+
+- Avoid: nickname, aka; a command's other name (that is its short form)
+- See: [Keep your work in a docs store](../guides/dsm.md)
+
 ### unit
 
 A group of items that share one objective, with the decisions made along the way.

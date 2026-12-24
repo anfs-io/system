@@ -22,7 +22,7 @@ event() { mkdir -p "$HOME/.local/state/anfs/events/machine"; printf '%s' "$2" >>
 dump() {
   DB <<'SQL'
 .mode list
-SELECT 'items', path, id, title, kind, state, unit, after, needs, aka, created, closed, priority, assignee, tags, repos, after_json, aka_json, tags_json, repos_json, needs_line, tasks_done, tasks_total, needs_at, body, ids, blob, "commit" FROM items ORDER BY path;
+SELECT 'items', path, id, title, kind, state, unit, after, needs, alias, aliases, created, closed, priority, assignee, tags, repos, after_json, aliases_json, tags_json, repos_json, needs_line, tasks_done, tasks_total, needs_at, body, ids, blob, "commit" FROM items ORDER BY path;
 SELECT 'units', path, id, state, objective, tags, body, blob, "commit" FROM units ORDER BY path;
 SELECT 'features', unit, n, uord, ref, item, priority, feature, path, line FROM features ORDER BY unit, n;
 SELECT 'docs', path, item, type, title, description, body, blob, "commit" FROM docs ORDER BY path;
@@ -50,7 +50,7 @@ lists() {
   all=$(dsm ls --json)
   [ "$(jq -c 'map("\(.id) \(.state) \(.progress) \(.merged) \(.unmerged) \(.blocked)")' <<< "$all")" = "$rows" ] ||
     { echo "dsm ls --json: $(jq -c 'map("\(.id) \(.state) \(.progress) \(.merged) \(.unmerged) \(.blocked)")' <<< "$all")" >&2; return 1; }
-  [ "$(dsm ls | awk -F'\t' '{ print $1 " " $4 }')" = "$(jq -r '.[] | "\(.id) \(.progress // "-")"' <<< "$all")" ]
+  [ "$(dsm ls | awk -F'\t' '{ print $1 " " $5 }')" = "$(jq -r '.[] | "\(.id) \(.progress // "-")"' <<< "$all")" ]
   [ "$(dsm ls --state draft,ready --sort=-id --json | jq -c 'map(.id)')" = "$(jq -c 'map(select(.state == "draft" or .state == "ready") | .id) | sort | reverse' <<< "$all")" ]
   for args in "--state draft,ready" "--kind bug,plan --needs person" "--state nosuch" "--up" "--up --unit alpha"; do
     case "$args" in
@@ -72,7 +72,7 @@ setup() {
   git init -q -b main "$HOME/docs"
   repo code
   file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n\n## Features\n\n| P | Feature | Item |\n|---|---|---|\n| P1 | Login | acme-k3q7 |\n| P2 | Search the store | |\n"
-  item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit: alpha\naka: [alpha/01]\ncreated: 2026-12-01\npriority: 1\n" "# One\n\nThe sqlite index of a source.\n\n## Tasks\n\n- [x] a\n- [ ] b\n"
+  item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit: alpha\nalias: [alpha/01]\ncreated: 2026-12-01\npriority: 1\n" "# One\n\nThe sqlite index of a source.\n\n## Tasks\n\n- [x] a\n- [ ] b\n"
   item acme-x9z2-two "id: acme-x9z2\ntitle: \"Two: quoted\"\nkind: bug\nstate: draft\nunit: alpha\nafter: [acme-k3q7]\nneeds: person\n" "**Needs the person:** a key.\n"
   file docs/items/acme-k3q7-build-the-one.research.md "---\ntype: research\ndescription: What we found\n---\n\n# Found\n\nText.\n"
   file docs/notes/plan.md "# A note\n\nOn indexes.\n"
@@ -253,7 +253,7 @@ setup() {
 @test "index: a rebuild makes what the incremental refreshes made" {
   dsm index >/dev/null
   # the source: an item added, one edited, one removed (each committed or not); a unit's catalog
-  item acme-n3w1-new "id: acme-n3w1\ntitle: New\nkind: idea\nstate: draft\naka: [alpha#login-two]\n"
+  item acme-n3w1-new "id: acme-n3w1\ntitle: New\nkind: idea\nstate: draft\nalias: [alpha#login-two]\n"
   dsm ls >/dev/null
   commit_docs new
   sed -i.bak 's/^needs: person/needs: [person, ops]/' items/acme-x9z2-two.md && rm -f items/*.bak
@@ -265,12 +265,12 @@ setup() {
   file docs/items/acme-x9z2.qa.yml "type: qa\nitem: acme-x9z2\nrounds:\n  - round: 1\n    questions:\n      - id: Q1\n        prompt: Which key?\n        type: text\n        state: open\n"
   dsm ls >/dev/null
   # the code repo: commits on main, one naming an old name, a branch; then main rewritten
-  code_commit "via aka" "alpha#login-two"
+  code_commit "via an alias" "alpha#login-two"
   git -C "$HOME/code" checkout -qb acme-n3w1-try
   code_commit "trying" acme-n3w1
   git -C "$HOME/code" checkout -q main
   dsm ls >/dev/null
-  git -C "$HOME/code" commit -q --amend --allow-empty -m "$(printf 'via aka, again\n\nDsm-Item: alpha#login-two')"
+  git -C "$HOME/code" commit -q --amend --allow-empty -m "$(printf 'via an alias, again\n\nDsm-Item: alpha#login-two')"
   code_commit "after the rewrite" acme-x9z2
   dsm ls >/dev/null
   # the split form: Dsm-Item: a paragraph above the other trailers (trailers.awk reads both)

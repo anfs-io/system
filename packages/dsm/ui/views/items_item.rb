@@ -60,6 +60,13 @@ module Views
           p(class: "m-0 flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground") do
             state_icon(@item)
             code(class: "font-mono text-xs") { @item.id }
+            # its alias: the word it is said by (FORMAT.md 2.4)
+            if @item.alias
+              span { "·" }
+              span(class: "items-alias font-medium text-foreground", title: "Its alias: said or typed for its id") do
+                @item.alias
+              end
+            end
             span { "·" }
             span { DsmUi::GROUP_LABELS.fetch(DsmUi.column(@item), @item.state.to_s) }
             if @item.unit
@@ -100,6 +107,10 @@ module Views
             fact("Written by") { plain agent }
           end
           fact("Tags") { plain Array(@item.tags).join(", ") } if Array(@item.tags).any?
+          # its other names (the old ones: machines/09), beside the word the heading shows
+          if (others = Array(@item.aliases) - [@item.alias]).any?
+            fact("Also found by") { plain others.join(", ") }
+          end
           tasks
           links("After", @item.after)
           links("Blocked by", @item.blocked_by)

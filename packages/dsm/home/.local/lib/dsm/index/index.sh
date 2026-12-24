@@ -55,7 +55,7 @@
 # another finished first is thrown away and done again from what that one wrote. A failed refresh
 # fails the read, saying so (dsm index --rebuild).
 
-IDX_SCHEMA=12
+IDX_SCHEMA=13
 # What a row's field may not hold: a newline, a list's separator
 IDX_NLRS=$'\n'$'\x1e'
 # The event log's month files (lib/anfs/events.sh): <scope>/<YYYY-MM>[.bus].jsonl
@@ -108,11 +108,11 @@ IDX_SCHEMA_SQL='
 PRAGMA journal_mode=DELETE;
 CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE items(n INTEGER PRIMARY KEY, path TEXT UNIQUE, id TEXT, title TEXT, kind TEXT, state TEXT,
-  unit TEXT, after TEXT, needs TEXT, aka TEXT, created TEXT, closed TEXT, priority TEXT, assignee TEXT,
-  tags TEXT, repos TEXT, after_json TEXT, aka_json TEXT, tags_json TEXT, repos_json TEXT,
+  unit TEXT, after TEXT, needs TEXT, alias TEXT, aliases TEXT, created TEXT, closed TEXT, priority TEXT, assignee TEXT,
+  tags TEXT, repos TEXT, after_json TEXT, aliases_json TEXT, tags_json TEXT, repos_json TEXT,
   needs_line TEXT, tasks_done TEXT, tasks_total TEXT, needs_at TEXT, body TEXT, ids TEXT, blob TEXT, "commit" TEXT);
 CREATE INDEX items_id ON items(id);
-CREATE INDEX items_graph ON items(id, path, state, after, after_json, aka, aka_json, repos);
+CREATE INDEX items_graph ON items(id, path, state, after, after_json, aliases, aliases_json, repos);
 CREATE TABLE afters(path TEXT, k INTEGER, entry TEXT);
 CREATE INDEX afters_entry ON afters(entry);
 CREATE INDEX afters_path ON afters(path);
@@ -666,7 +666,7 @@ _idx_bodies() {
 # The items <path>... (relative): their front matter as _fmt_load reads it (I_*), what their
 # bodies say (_fmt_bodies: needs_line, tasks), their bodies
 _idx_items_script() {
-  local i rel base stem id v f title kind state unit created closed prio assignee tags repos after needs aka
+  local i rel base stem id v f title kind state unit created closed prio assignee tags repos after needs aliases word
   local aj tj rj fj
   local -a abs=()
   for rel in "$@"; do abs+=("$FMT_SRC/$rel"); done
@@ -690,13 +690,15 @@ _idx_items_script() {
       v="${DOC_VAL["$i$US"repos]:-}"; repos="${v//$RS/ }"
       v="${DOC_VAL["$i$US"after]:-}"; after="${v//$RS/ }"
       v="${DOC_VAL["$i$US"needs]:-}"; needs="${v//$RS/ }"
-      v="${DOC_VAL["$i$US"aka]:-}"; aka="${v//$RS/ }"
-      v="${DOC_VAL["$i$US"report]:-}"; [[ -z "$v" || " $aka " == *" $v "* ]] || aka+="${aka:+ }$v"
+      v="${DOC_VAL["$i$US"alias]:-}"; aliases="${v//$RS/ }"
+      v="${DOC_VAL["$i$US"report]:-}"; [[ -z "$v" || " $aliases " == *" $v "* ]] || aliases+="${aliases:+ }$v"
+      # shellcheck disable=SC2086 # a list of words
+      _fmt_alias_word $aliases || true; word="$REPLY"
       _idx_json_words "$after"; aj="$REPLY"
-      _idx_json_words "$aka"; fj="$REPLY"
+      _idx_json_words "$aliases"; fj="$REPLY"
       _idx_json_words "$tags"; tj="$REPLY"
       _idx_json_words "$repos"; rj="$REPLY"
-      v="$rel$US$id$US$title$US$kind$US$state$US$unit$US$after$US$needs$US$aka$US$created$US$closed$US$prio"
+      v="$rel$US$id$US$title$US$kind$US$state$US$unit$US$after$US$needs$US$word$US$aliases$US$created$US$closed$US$prio"
       v+="$US$assignee$US$tags$US$repos$US$aj$US$fj$US$tj$US$rj$US${IDX_BLOB[$rel]:-}$US${IDX_COMMIT[$rel]:-}"
       printf '%s\n' "${v//[$IDX_NLRS]/ }"
     done
@@ -709,16 +711,16 @@ _idx_items_script() {
   fi
   _idx_bodies "${abs[@]}" > "$IDX_TMP/item_texts"
   {
-    printf 'CREATE TEMP TABLE it_in(path, id, title, kind, state, unit, after, needs, aka, created, closed, priority, assignee, tags, repos, after_json, aka_json, tags_json, repos_json, blob, "commit");\n'
+    printf 'CREATE TEMP TABLE it_in(path, id, title, kind, state, unit, after, needs, alias, aliases, created, closed, priority, assignee, tags, repos, after_json, aliases_json, tags_json, repos_json, blob, "commit");\n'
     printf "CREATE TEMP TABLE ib_in(file, needs_line, tasks_done, tasks_total, needs_at);\nCREATE TEMP TABLE it_txt(file, heading, body);\n"
     printf ".import --ascii '%s' it_in\n" "$IDX_TMP/items"
     printf ".import --ascii '%s' ib_in\n" "$IDX_TMP/item_bodies"
   } | _idx_ascii_rs $'\n'
   printf ".import --ascii '%s' it_txt\n" "$IDX_TMP/item_texts" | _idx_ascii_rs "$RS"
   _idx_q "$FMT_SRC/"
-  printf 'INSERT INTO items(path, id, title, kind, state, unit, after, needs, aka, created, closed, priority, assignee, tags, repos, after_json, aka_json, tags_json, repos_json, needs_line, tasks_done, tasks_total, needs_at, body, ids, blob, "commit")
-  SELECT i.path, i.id, i.title, i.kind, i.state, i.unit, i.after, i.needs, i.aka, i.created, i.closed, i.priority, i.assignee, i.tags, i.repos,
-    i.after_json, i.aka_json, i.tags_json, i.repos_json, b.needs_line, b.tasks_done, b.tasks_total, b.needs_at, t.body, trim(i.id || char(32) || COALESCE(i.aka, %s)), i.blob, NULLIF(i."commit", %s)
+  printf 'INSERT INTO items(path, id, title, kind, state, unit, after, needs, alias, aliases, created, closed, priority, assignee, tags, repos, after_json, aliases_json, tags_json, repos_json, needs_line, tasks_done, tasks_total, needs_at, body, ids, blob, "commit")
+  SELECT i.path, i.id, i.title, i.kind, i.state, i.unit, i.after, i.needs, i.alias, i.aliases, i.created, i.closed, i.priority, i.assignee, i.tags, i.repos,
+    i.after_json, i.aliases_json, i.tags_json, i.repos_json, b.needs_line, b.tasks_done, b.tasks_total, b.needs_at, t.body, trim(i.id || char(32) || COALESCE(i.aliases, %s)), i.blob, NULLIF(i."commit", %s)
   FROM it_in i LEFT JOIN ib_in b ON b.file = %s || i.path LEFT JOIN it_txt t ON t.file = %s || i.path;\n' "''" "''" "$REPLY" "$REPLY"
   printf 'INSERT INTO afters SELECT i.path, e.key, e.value FROM it_in i, json_each(i.after_json) e;\n'
   printf 'DROP TABLE it_in; DROP TABLE ib_in; DROP TABLE it_txt;\n'
@@ -1235,7 +1237,7 @@ _idx_where() {
 
 # The list's rows (_fmt_cmd_list's, FORMAT.md 7's progress), as SQL over the index: the CTE every
 # form selects from. An item's id is its first file's (by path, as the files are globbed); a
-# trailer's value counts for an item's id, an old name (aka: the last item that has it), or a
+# trailer's value counts for an item's id, an alias (the last item that has it), or a
 # catalog's row (its item, else the slug), in the repos the item names (else all of them); a
 # branch counts when a pair of its words is an item's id. <src> and the link's parts quoted
 _idx_list_cte() {
@@ -1244,12 +1246,12 @@ _idx_list_cte() {
 CREATE TEMP TABLE it AS SELECT * FROM items i WHERE i.path = (SELECT min(j.path) FROM items j WHERE j.id = i.id);
 CREATE INDEX temp.it_id ON it(id);
 CREATE TEMP TABLE rp AS SELECT path, ord, label FROM repos WHERE counts = 1;
-CREATE TEMP TABLE aka AS SELECT e.value AS aka, max(it.path) AS path FROM it, json_each(it.aka_json) e GROUP BY e.value;
-CREATE INDEX temp.aka_aka ON aka(aka);
+CREATE TEMP TABLE named AS SELECT e.value AS name, max(it.path) AS path FROM it, json_each(it.aliases_json) e GROUP BY e.value;
+CREATE INDEX temp.named_name ON named(name);
 CREATE TEMP TABLE ci AS
   SELECT rp.ord AS rord, rp.label, c.short, c.merged, c.pos, x.k,
     CASE x.kind WHEN 'id' THEN x.ref ELSE COALESCE(
-      (SELECT it.id FROM aka JOIN it ON it.path = aka.path WHERE aka.aka = x.ref),
+      (SELECT it.id FROM named JOIN it ON it.path = named.path WHERE named.name = x.ref),
       (SELECT COALESCE(f.item, f.ref) FROM features f WHERE f.ref = x.ref ORDER BY f.uord, f.n LIMIT 1)) END AS key
   FROM commit_items x JOIN commits c ON c.repo = x.repo AND c.sha = x.sha JOIN rp ON rp.path = x.repo;
 CREATE TEMP TABLE cnt AS
@@ -1564,9 +1566,9 @@ _idx_json_array() {
 # The list's row (anfs_table's fields, in its declared order), as SQL over _idx_list_cte's out, one
 # column a field: IDX_ROW_COLS
 _idx_row_cols() {
-  IDX_ROW_COLS=(id kind state progress unit title abs needs needs_line needs_at after
+  IDX_ROW_COLS=(id alias kind state progress unit title abs needs needs_line needs_at after
     "(SELECT group_concat(blocker, ' ') FROM (SELECT blocker FROM blk WHERE blk.id = out.id ORDER BY blk.path))"
-    aka created closed priority assignee tags repos m u
+    aliases created closed priority assignee tags repos m u
     "(SELECT group_concat(word, ' ') FROM (SELECT word FROM br WHERE br.id = out.id ORDER BY o))"
     "(SELECT group_concat(w, ' ') FROM (SELECT label || '@' || short AS w FROM cnt WHERE cnt.key = out.id ORDER BY rord, merged DESC, pos, k))"
     tasks_done tasks_total url "$IDX_LSTORE"
@@ -1586,12 +1588,12 @@ _idx_json_obj() {
   'unblocks', (SELECT CASE WHEN unblocks = '' THEN NULL ELSE json(unblocks) END FROM drv WHERE drv.id = out.id)"
   [[ "${1:-}" != base ]] || drv=""
   cat <<SQL
-json_object('id', id, 'kind', NULLIF(kind, ''), 'state', NULLIF(state, ''), 'progress', NULLIF(progress, ''),
+json_object('id', id, 'alias', NULLIF(alias, ''), 'kind', NULLIF(kind, ''), 'state', NULLIF(state, ''), 'progress', NULLIF(progress, ''),
   'unit', NULLIF(unit, ''), 'title', NULLIF(title, ''), 'path', abs, 'needs', NULLIF(needs, ''),
   'needs_line', NULLIF(needs_line, ''),
   'needs_at', CASE WHEN COALESCE(needs_at, '') = '' THEN NULL ELSE json(needs_at) END, 'after', json(after_json),
   'blocks', (SELECT json_group_array(blocker) FROM (SELECT blocker FROM blk WHERE blk.id = out.id ORDER BY blk.path)),
-  'aka', json(aka_json), 'created', NULLIF(created, ''), 'closed', NULLIF(closed, ''),
+  'aliases', json(aliases_json), 'created', NULLIF(created, ''), 'closed', NULLIF(closed, ''),
   'priority', CASE WHEN priority = '' THEN NULL WHEN priority NOT GLOB '*[^0-9.-]*' AND priority NOT GLOB '0[0-9]*' AND priority NOT GLOB '-0[0-9]*' THEN json(priority) ELSE json('not a number') END,
   'assignee', NULLIF(assignee, ''), 'tags', json(tags_json), 'repos', json(repos_json), 'merged', m, 'unmerged', u,
   'branches', (SELECT json_group_array(word) FROM (SELECT word FROM br WHERE br.id = out.id ORDER BY o)),
@@ -1663,7 +1665,7 @@ SELECT ${cols%, } FROM out WHERE $IDX_WHERE$IDX_PAGE ORDER BY path$IDX_LIM$IDX_O
     # the row after the page: there are more; the page's last row's cursor (its path, its id)
     n=$CLI_LIMIT
     IFS="$US" read -ra f <<< "${lines[n-1]}$US" || true
-    anfs_list_cursor "${f[6]:-}" "${f[0]:-}"
+    anfs_list_cursor "${f[7]:-}" "${f[0]:-}"
     IDX_NEXT="$REPLY"
   fi
   lines=("${lines[@]:0:n}")
@@ -1700,8 +1702,8 @@ SELECT id, u FROM out WHERE u > 0 ORDER BY path;" 2>/dev/null) || return 1
 # them).
 
 # Whether dsm show reads <ref> from the source's index (brought current): 0 when it is an item of
-# the source (its id, else an old name), REPLY its id and IDX_SHOW_PATH its file; 1 when the
-# source has none (an id that is no item, old name or unit of it); 2 when the files must say (a
+# the source (its id, else an alias: an active item's, else the most recently closed one's), REPLY its id and IDX_SHOW_PATH its file; 1 when the
+# source has none (an id that is no item, alias or unit of it); 2 when the files must say (a
 # unit, a catalog's row, a path, anything else). A failure when the index cannot be read
 _idx_show_find() {
   local ref="$1" out kind id path unit=""
@@ -1712,16 +1714,21 @@ _idx_show_find() {
   _idx_q "$ref"
   out=$(_idx_sql -noheader -list -separator "$US" 2>/dev/null <<SQL
 SELECT 'i', id, path FROM items WHERE id = $REPLY ORDER BY path LIMIT 1;
-SELECT 'a', i.id, i.path FROM items i, json_each(i.aka_json) e
-  WHERE e.value = $REPLY AND i.path = (SELECT min(j.path) FROM items j WHERE j.id = i.id) ORDER BY i.path DESC LIMIT 1;
+SELECT 'a', i.id, i.path, i.state, i.closed FROM items i, json_each(i.aliases_json) e
+  WHERE e.value = $REPLY AND i.path = (SELECT min(j.path) FROM items j WHERE j.id = i.id)
+  ORDER BY i.state IN ('done', 'dropped'), COALESCE(i.closed, '') DESC, i.path DESC LIMIT 1;
 SELECT 'u', id, path FROM units WHERE id = $REPLY LIMIT 1;
 SQL
   ) || return 2
-  while IFS="$US" read -r kind id path; do
+  local st closed
+  while IFS="$US" read -r kind id path st closed; do
     case "$kind" in
       i|a) [[ -n "$IDX_SHOW_PATH" ]] || { REPLY="$id" IDX_SHOW_PATH="$path"; } ;;
       u) unit=1 ;;
     esac
+    # an alias no active item has: the most recently closed one's, said
+    [[ "$kind" != a || "$REPLY" != "$id" || ( "$st" != done && "$st" != dropped ) ]] ||
+      anfs_note "$ref: $id, $st${closed:+ on $closed} (no active item has it)"
   done <<< "$out"
   [[ -z "$IDX_SHOW_PATH" ]] || return 0
   REPLY=""
@@ -1759,10 +1766,10 @@ _idx_show_progress() {
 CREATE TEMP TABLE me AS SELECT id, path, COALESCE(repos, '') AS repos FROM items WHERE id = $q ORDER BY path LIMIT 1;
 CREATE TEMP TABLE rp AS SELECT path, ord, label FROM repos WHERE counts = 1;
 CREATE TEMP TABLE rowref AS SELECT DISTINCT ref FROM commit_items WHERE kind = 'row';
-CREATE TEMP TABLE aka AS SELECT e.value AS aka, max(i.path) AS path FROM items i, json_each(i.aka_json) e
-  WHERE i.aka <> '' AND e.value IN (SELECT ref FROM rowref) AND i.path = (SELECT min(j.path) FROM items j WHERE j.id = i.id) GROUP BY e.value;
+CREATE TEMP TABLE named AS SELECT e.value AS name, max(i.path) AS path FROM items i, json_each(i.aliases_json) e
+  WHERE i.aliases <> '' AND e.value IN (SELECT ref FROM rowref) AND i.path = (SELECT min(j.path) FROM items j WHERE j.id = i.id) GROUP BY e.value;
 CREATE TEMP TABLE mine AS SELECT ref FROM rowref r
-  WHERE COALESCE((SELECT i.id FROM aka JOIN items i ON i.path = aka.path WHERE aka.aka = r.ref),
+  WHERE COALESCE((SELECT i.id FROM named JOIN items i ON i.path = named.path WHERE named.name = r.ref),
     (SELECT COALESCE(f.item, f.ref) FROM features f WHERE f.ref = r.ref ORDER BY f.uord, f.n LIMIT 1)) = $q;
 CREATE TEMP TABLE ci AS
   SELECT rp.ord AS rord, rp.label, c.short, c.merged, c.pos, x.k, c.subject
@@ -1887,21 +1894,21 @@ SQL
 _idx_show_docs() {
   local id="$1" q p a u line sha
   local -a cand=() names=()
-  local -A akaof=() com=() date=()
+  local -A nameof=() com=() date=()
   declare -gA LINKS_TO=() LINKED_FROM=() D_SUPBYD=() JUSTIFIES=() D_UPDATED=() DOCS_OF=()
   _idx_q "$id"; q="$REPLY"
   # its old names (each one it is the last item to have), and its id where it is another's old name
   while IFS="$US" read -r a u; do
-    [[ -n "$a" ]] && akaof[$a]="$u"
+    [[ -n "$a" ]] && nameof[$a]="$u"
   done < <(_idx_sql -noheader -list -separator "$US" -nullvalue '' <<SQL 2>/dev/null
-CREATE TEMP TABLE me AS SELECT id, path, aka_json FROM items WHERE id = $q ORDER BY path LIMIT 1;
-CREATE TEMP TABLE names AS SELECT $q AS w UNION SELECT e.value FROM me, json_each(me.aka_json) e;
-SELECT a.w, (SELECT i.id FROM items i, json_each(i.aka_json) e WHERE e.value = a.w
+CREATE TEMP TABLE me AS SELECT id, path, aliases_json FROM items WHERE id = $q ORDER BY path LIMIT 1;
+CREATE TEMP TABLE names AS SELECT $q AS w UNION SELECT e.value FROM me, json_each(me.aliases_json) e;
+SELECT a.w, (SELECT i.id FROM items i, json_each(i.aliases_json) e WHERE e.value = a.w
     AND i.path = (SELECT min(j.path) FROM items j WHERE j.id = i.id) ORDER BY i.path DESC LIMIT 1)
   FROM names a;
 SQL
   )
-  for a in "${!akaof[@]}"; do [[ "${akaof[$a]}" != "$id" && "$a" != "$id" ]] || names+=("$a"); done
+  for a in "${!nameof[@]}"; do [[ "${nameof[$a]}" != "$id" && "$a" != "$id" ]] || names+=("$a"); done
   local cond="d.item = $q OR d.fm_unit = $q"
   for a in ${names[@]+"${names[@]}"}; do _idx_q " $a "; cond+=" OR instr(' ' || d.fm_items || ' ', $REPLY) > 0"; done
   while IFS="$US" read -r p sha; do
@@ -1920,7 +1927,7 @@ SQL
     if [[ "${D_UNIT[$p]}" == "$id" || "${D_ATT[$p]}" == "$id" ]]; then _doc_add DOCS_OF "$id" "$p"; continue; fi
     for a in ${D_ITEMS[$p]}; do
       u="$a"
-      [[ -z "${akaof[$a]:-}" ]] || u="${akaof[$a]}"
+      [[ -z "${nameof[$a]:-}" ]] || u="${nameof[$a]}"
       [[ "$u" != "$id" ]] || { _doc_add DOCS_OF "$id" "$p"; break; }
     done
   done

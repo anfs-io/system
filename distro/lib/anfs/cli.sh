@@ -2254,7 +2254,7 @@ _cli_s_command() {
     _CS_MORE=true
   fi
   printf '\n'
-  [[ -z "${CLI_ALIAS_LIST[$name]:-}" ]] || printf '\nAlias: %s\n' "${CLI_ALIAS_LIST[$name]// /, }"
+  [[ -z "${CLI_ALIAS_LIST[$name]:-}" ]] || printf '\nShort form: %s\n' "${CLI_ALIAS_LIST[$name]// /, }"
   while IFS="$_CLI_US" read -r short long kind help; do
     [[ -n "$short$long" ]] || continue
     ph="${kind:+ <${kind^^}>}${kind:+${CLI_OPT_MANY[$name$_CLI_US${long:-$short}]:+...}}"
@@ -2360,7 +2360,7 @@ _cli_complete_names() {
     summary="${CLI_SUMMARIES[$i]%%$'\n'*}"
     aliases="${CLI_ALIAS_LIST[$name]:-}"
     [[ "$leaf" != "$cur"* ]] || any=true
-    printf '%s\t%s%s\n' "$leaf" "$summary" "${aliases:+ (alias: ${aliases// /, })}"
+    printf '%s\t%s%s\n' "$leaf" "$summary" "${aliases:+ (short form: ${aliases// /, })}"
   done
   $any && return 0
   for a in "${!CLI_ALIAS_TO[@]}"; do
@@ -2371,7 +2371,7 @@ _cli_complete_names() {
     fi
     leaf="${a#"$prefix"}"
     [[ -n "$cur" && "$leaf" == "$cur"* ]] || continue
-    printf '%s\talias of %s\n' "$leaf" "${CLI_ALIAS_TO[$a]#"$prefix"}"
+    printf '%s\tshort form of %s\n' "$leaf" "${CLI_ALIAS_TO[$a]#"$prefix"}"
   done
 }
 

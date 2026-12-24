@@ -1,10 +1,10 @@
 ---
 type: note
-title: Format 2.5
-format: 2.5
+title: Format 2.6
+format: 2.6
 ---
 
-# Format 2.5
+# Format 2.6
 
 The one source of the rules for a docs store that dsm reads (its *source*): its units, items,
 documents, questions, notices and the progress derived from git. Version 2, decided 2026-12-15
@@ -13,10 +13,12 @@ documents, questions, notices and the progress derived from git. Version 2, deci
 (2.11), 2026-12-19 (anfs-ivt4w); 2.3, the register's notices (2.12), 2026-12-19 (anfs-zil8n); 2.4,
 what `after` derives (7.1: blocked, the ready queue, the graph) and `after` across stores,
 2026-12-19 (anfs-rbv2c); 2.5, the store's own files (`.anfs/store.yml`, the trailer `Dsm-Item:`
-and the commits' map, `stores.also`, a register-only store), 2026-12-20 (anfs-hgiui, anfs-4ysxi).
+and the commits' map, `stores.also`, a register-only store), 2026-12-20 (anfs-hgiui, anfs-4ysxi);
+2.6, every active item an alias, a word it is said by (2.4), 2026-12-24 (anfs-w6ker).
 2.1 to 2.4 are additive: a source that declares 2 lints as before (2.11's and 2.12's checks apply
 to every source: they find nothing in one that names no other store and holds no `notices/`;
-7.1's find what its `after` already says). 2.5 asks each store once for `dsm migrate` (11).
+7.1's find what its `after` already says). 2.5 asks each store once for `dsm migrate` (11); 2.6
+once for `dsm migrate --to 2.6` (its items' `aka:` made `alias:`, every active item a word).
 `dsm validate` checks every rule marked **[lint]**; the rule's name (its RULE) is in brackets. MUST, SHOULD
 and MAY are normative.
 
@@ -128,9 +130,9 @@ Body: the case; `## Features`, its feature catalog (2.7), when it keeps one; `##
 | `created` | date | SHOULD | |
 | `closed` | date | no | when it became `done` or `dropped` |
 | `repos` | list of repo names | no | where its commits are expected |
-| `report` | a bug report's id (`r-20261022-1`) | no | a bug reported before 2.5; read as one of its `aka` |
+| `report` | a bug report's id (`r-20261022-1`) | no | a bug reported before 2.5; read as one of its aliases |
 | `issue` | `<owner>/<repo>#<n>` | no | the GitHub issue it came from or was filed as; one item per issue |
-| `aka` | list | no | the names it is found by: those it had before (format 1's `machines/09`), a bug report's id; `dsm show`, `dsm list --aka` and the report resolve them; one item's only (`dsm create --aka` refuses one another item has) |
+| `alias` | list | no (2.6: SHOULD, an active item's) | its aliases (2.4): the word it is said by (`falcon`), and the names it had before (format 1's `machines/09`, a catalog's row `crm#x`, a bug report's id); **[lint: alias]** |
 | `objective` | one sentence | no | |
 | `priority` | 0 (highest) to 4 | no | beads' scale; Backlog.md's high, medium, low are 1, 2, 3 |
 | `assignee` | an actor | no | who has it, when someone does |
@@ -164,7 +166,32 @@ ever fed to beads (or carried into Linear as an external id):
   500 items, 5 up to 1500, then 6 (beads' adaptive lengths, at most 8). `dsm create`
   allocates one and retries on a clash; nothing ever reuses one.
 - One id space for every kind: the kind can change, the id cannot, so the prefix never encodes it.
-  Old names (format 1's `machines/09`) stay findable in `aka`.
+  Old names (format 1's `machines/09`) stay findable in `alias`.
+
+**Aliases** (2.6, anfs-w6ker). An id is for files, links, trailers and `after:`; an alias is for
+people: one plain English word an item is said by, out loud too ("on falcon, question 3, yes").
+
+- `alias:` holds every name the item is found by: its word, and the names it had before
+  (`[falcon, machines/09]`); its word is the first that is lowercase letters only. A name with a
+  `#` (a catalog's row) is quoted.
+- **The word** is one of dsm's list (`~/.local/lib/dsm/words`: common words of at most two
+  syllables, easy to say and to hear, none a homophone of another, nothing offensive, none a word
+  the asks are answered with, a letter's or a number's sound). `dsm create` gives an active item
+  one (a promoted catalog row too; `--alias` gives it its own), first in its list; `dsm migrate
+  --to 2.6` gives those made before.
+- **Unique among the active items** (draft and ready), and reused once its item is closed: no
+  active item has another's, nor an item's id or a unit's (those are found first). A closed item
+  made active again (`dsm update <id> state=ready`) keeps its word unless an active item has it
+  now; then it is given a new one, in its log.
+- **Taken wherever an id is**: `dsm show falcon`, `update`, `log create`, `ask`, `promote`, the
+  ui's `/items/falcon`, the RPC. An alias no active item has names the most recently closed item
+  that has it (its `closed:` date), its id said on stderr. Links, `after:` and `Dsm-Item:` keep the
+  id: `dsm update <id> after=falcon` writes the id.
+- Shown beside the id: `dsm list`'s ALIAS, `dsm show`, `--json`'s `alias` (the word) and
+  `aliases` (every name), the ui's item page. `dsm update <id> alias=<names>` sets them.
+- **[lint: alias]**: a name of the list's shape (no space, quote, bracket, brace or comma); an
+  active item's alias another active item has, or an item's or a unit's id (errors); in a 2.6
+  store, an active item with no word (warning).
 
 ### 2.5 Logs
 
@@ -209,7 +236,7 @@ anfsd:
 
 ```yaml
 # the store's .anfs/store.yml
-format: 2.1                     # the format it declares (2.9); absent: 2
+format: 2.6                     # the format it declares (2.1: documents, 2.9; 2.6: aliases, 2.4); absent: 2
 prefix: anfs                    # its items' id prefix (2.4), and its name (its label; a second store
                                 # with the same prefix is named <prefix>.<space>, its ids ambiguous: 2.11)
 planned: [mail]                 # optional: repos to come, by the name they will have
@@ -308,8 +335,9 @@ file, 2.3) that the row names. Any project may keep one; none has to.
   a row needs no item file. A feature renamed keeps its slug with a `Slug` cell.
 - **A row becomes an item** when it needs more than a row (a spec, a plan, a log, `needs`):
   `dsm promote <unit>#<slug>` writes a plan item (its title the feature, its Spec the row's What,
-  its unit, `priority`, area tag, `deferred`, state `done` for a ✓ row, and `aka: [<unit>#<slug>]`,
-  so trailers already written with the slug stay its) and names it in the row's `Item` cell.
+  its unit, `priority`, area tag, `deferred`, state `done` for a ✓ row, and `alias: [<word>,
+  "<unit>#<slug>"]` (a word when it is active, 2.4; the slug, so trailers already written with it
+  stay its) and names it in the row's `Item` cell.
 - **[lint: features]**: an item a row names exists (error), is named by no other row (error) and
   belongs to the catalog's unit (warning); a done item's row shows `✓`, and a `✓` row's item is
   done; a row's priority is its item's; a `Deferred` row's item is tagged `deferred` (warnings);
@@ -803,7 +831,7 @@ tool adds is checked against this table when a project brings it.
 |---|---|---|---|---|---|
 | a source | a `.beads` database (a rig) | a repo's `.specify/` and `specs/` | a project's `backlog/` (a workspace holds several: a store each) | a team | a bundle |
 | unit | an epic (`parent-child`) or a label | | a milestone (`backlog/milestones/m-<n> - <title>.md`) or a label | Project | a directory of concepts |
-| item, its id `anfs-7k3q` | issue, the same id (`<prefix>-<base36 hash>`) | `specs/NNN-feature/` (a plan item) | `backlog/tasks/` task (`BACK-<n>`, a counter: kept in `aka`, or ours as its id) | Issue (the id as external id) | a concept file; its path is its id |
+| item, its id `anfs-7k3q` | issue, the same id (`<prefix>-<base36 hash>`) | `specs/NNN-feature/` (a plan item) | `backlog/tasks/` task (`BACK-<n>`, a counter: kept in `alias`, or ours as its id) | Issue (the id as external id) | a concept file; its path is its id |
 | `kind` plan, bug, idea, task | `issue_type` feature, bug, feature + label `idea`, task; theirs `story` a plan, `spike` an idea, `decision` a document, `gate`, `message`, `molecule` skipped | a plan is a feature | `type` | issue type or label | `type: item` |
 | `state` draft, ready, done, dropped | `status` deferred, open, closed, closed + label `dropped`; `in_progress`, `blocked`, `pinned`, `hooked` read as progress or ignored | `**Status**: Draft` in spec.md | `status` To Do (draft: `backlog/drafts/`), To Do, Done (`backlog/completed/`), archived (`backlog/archive/`: dropped) | Backlog, Todo, Done, Canceled | `status` draft, stable, -, deprecated |
 | progress (7) | `in_progress` while active | | In Progress; `workflow_history`, `field_updated_at`, `modified_files` (ours from git: dropped on import) | started (from activity) | |
@@ -863,7 +891,7 @@ Read 2026-12-15, again 2026-12-19 (anfs-io/docs `items/anfs-ha6fp-*.research.md`
   progress, nor is a branch of the source (anfs-ay5g).
 - **Trailers** on every commit of an item, in every repo, the docs included: `Dsm-Item: <id>`.
   A catalog's row is named by its slug, `Dsm-Item: <unit>#<slug>` (2.7): it counts for the
-  row's item when the row names one (or an item's `aka` is the slug), else for the row. Branch
+  row's item when the row names one (or an item's alias is the slug), else for the row. Branch
   names are not read for slugs: a topic branch carries several rows; the trailers say which.
   Write them in one block at the end of the message (`git commit --trailer`), where git reads
   them. dsm reads a trailer in any *trailer paragraph*: a paragraph after the subject whose
@@ -879,7 +907,7 @@ Read 2026-12-15, again 2026-12-19 (anfs-io/docs `items/anfs-ha6fp-*.research.md`
   two `#` header lines, then `<full sha>` TAB `<ref>` a line, sorted, one line per commit and ref;
   never edited by hand. dsm reads only `Dsm-Item:` and the map. Running `dsm migrate` again adds
   the commits made since with the old trailer (by a host not updated yet) and changes nothing else.
-- Commits from before format 2 carry no trailer. A report groups them by an item's `aka`
+- Commits from before format 2 carry no trailer. A report groups them by an item's alias
   (`machines/09` in the message), an id in the message, or an item's path; such a group is
   `inferred: true`.
 
@@ -943,7 +971,7 @@ clean store's one row (its format and counts). On a terminal the rows not ok (`-
 the counts and `next:`. Exit 0 with no fail, 1 with one (`--strict`: a warn too). The rules:
 `frontmatter`, `type`, `id`,
 `required`, `enum`, `field`, `title`, `ref`, `attachment`, `path`, `renamed`, `needs`, `blocked`,
-`marker`, `retired`, `link`, `xref` (2.11), `cycle` and `after` (7.1), `decisions`, `items-list`, `project` (`.anfs/store.yml`, 2.6), `migrate` (2.6), `adr`
+`marker`, `retired`, `link`, `alias` (2.4), `xref` (2.11), `cycle` and `after` (7.1), `decisions`, `items-list`, `project` (`.anfs/store.yml`, 2.6), `migrate` (2.6), `adr`
 (2.6), `features` (2.7), `tags` (2.8), `qa` (2.10), `notice` (2.12), `glossary` and `vocabulary`
 (2.13), `unmerged` (the last only when the source is a store dsm finds: it reads the store's
 repos); `info` is a severity a store may give a rule (2.13's vocabulary): an `ok` row;
@@ -956,6 +984,12 @@ pattern, its file's name), `required`, `title`, `enum` (kind, state), `field`. A
 units is refused on a fail among them (core's pre-commit); the rest are the store's.
 
 ## 11. Changes
+
+- **2.6**, 2026-12-24 (anfs-w6ker): aliases (2.4): `aka:` is `alias:`, the one field of an item's
+  names, its word among them; every active item a word of dsm's list, unique among the active
+  items, reused once closed; taken wherever an id is; `dsm list`'s ALIAS, `--json`'s `alias` and
+  `aliases`, `dsm update alias=`, `dsm create --alias`, `[lint: alias]`. `aka:` is not read (an
+  unknown field): `dsm migrate --to 2.6` ports it and gives the words (format: 2.6).
 
 - **2.5**, 2026-12-24 (anfs-98gdy: space.yml by package): a space's stores and notices are its
   space.yml's `dsm:` block, `dsm: {stores: {docs, register}, notices: {demand}}` (was the

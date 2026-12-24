@@ -25,9 +25,9 @@ explains the ideas; every command has `--help`.
 
 ## Reading
 
-- `dsm list [--unit u] [--state s] [--kind k] [--needs person] [--up]`: the items (`ITEM KIND
+- `dsm list [--unit u] [--state s] [--kind k] [--needs person] [--up]`: the items (`ITEM ALIAS KIND
   STATE PROGRESS UNIT TITLE`); `--up` adds the stores above this one (its parent spaces' docs).
-- `dsm show <id|unit|path>`: one record, its progress from git, its documents, what it names and
+- `dsm show <id|alias|unit|path>`: one record, its progress from git, its documents, what it names and
   what names it. An id with another store's prefix is read from that store.
 - `dsm list --unblocked`: what can start now (ready, and nothing open in its `after:`). Take work from here,
   not from `--state ready`: a ready item may still be blocked (`dsm show`'s Blocked by, `dsm graph show
@@ -47,6 +47,13 @@ explains the ideas; every command has `--help`.
   (typed `dsm set`: `dsm set <id> state=done priority=1`, several fields in one commit)
   change an item in one commit of their own. `dsm promote <id>` makes an idea a plan;
   `dsm promote <unit>#<slug>` makes a catalog row an item.
+- **Aliases**: every active item has one, a plain word dsm gives it (`falcon`: list's ALIAS,
+  show's Alias), unique among the active items and reused once an item closes. It works wherever
+  an id does (`dsm show falcon`, `dsm update falcon state=done`, `dsm ask falcon`); an alias no
+  active item has names the most recently closed one, its id said. To the person, name an item by
+  its alias, the id beside it the first time (`falcon (anfs-w6ker)`), and address an ask `falcon
+  Q3`. Links, `after:` and `Dsm-Item:` trailers keep the id. `dsm update <id> alias=<names>` sets
+  them (FORMAT.md 2.4).
 - An item that must wait for another names it in `after:`; dsm works out what is blocked.
 - **What waits on the person** is `needs: person` in the front matter and the step under the
   marker `**Needs the person:**` in the body. When the step is taken, take `needs` off; when the

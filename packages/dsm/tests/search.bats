@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # dsm search (anfs-k5trr): the work it does, counted (snippets made only for the rows kept; the
-# one-phrase note linear in the output), the filters in SQL, an item's id and aka indexed, title:
+# one-phrase note linear in the output), the filters in SQL, an item's id and aliases indexed, title:
 # and body:, the parse's errors, the events' OR and NOT (anfs-r06oj), --grep (rg), dsm index show, and a source no store owns (anfs-3smkn). The sources are plain
 # git directories under ~ (no store has them: --source), the events the machine scope's.
 # Run: bats packages/dsm/tests/search.bats </dev/null
@@ -25,11 +25,11 @@ many() {
   git -C "$d" commit -qm items
 }
 
-# A small source: ~/s, an item with an aka, a unit, a note, a question
+# A small source: ~/s, an item with an alias, a unit, a note, a question
 small() {
   local d="$HOME/s"
   file s/.anfs/store.yml 'prefix: tst\n'
-  file s/items/tst-a1b2-brand-kit.md '---\ntype: item\nid: tst-a1b2\ntitle: The brand kit\nkind: plan\nstate: ready\nunit: brand\naka: [tst-old1]\n---\n\n# The brand kit\n\nThe logo and its backlog. Code: `_sr_cmd` and a->>b.\n'
+  file s/items/tst-a1b2-brand-kit.md '---\ntype: item\nid: tst-a1b2\ntitle: The brand kit\nkind: plan\nstate: ready\nunit: brand\nalias: [tst-old1]\n---\n\n# The brand kit\n\nThe logo and its backlog. Code: `_sr_cmd` and a->>b.\n'
   file s/items/tst-c3d4-backlog.md '---\ntype: item\nid: tst-c3d4\ntitle: The backlog\nkind: bug\nstate: draft\nunit: brand\n---\n\n# The backlog\n\nIt names tst-a1b2, the kit.\n'
   file s/units/brand.md '---\ntype: unit\nid: brand\nobjective: One brand\nstate: active\n---\n\n# brand\n\nThe kit lives here.\n'
   file s/notes/voice.md '---\ntype: note\ntitle: Our voice\n---\n\n# Our voice\n\nPlain words; the brand speaks like a person.\n'
@@ -109,7 +109,7 @@ small() {
   [ "$status" -eq 64 ]
 }
 
-@test "an item's id and aka are indexed; title: and body: are its fields; the parse's errors" {
+@test "an item's id and aliases are indexed; title: and body: are its fields; the parse's errors" {
   small
   cd "$HOME/s"
   run dsm search --here --json --type item a1b2
@@ -235,7 +235,7 @@ small() {
   run dsm index show --json "$HOME/s"
   [ "$status" -eq 0 ]
   [ "$(jf "$output" 'length')" = 1 ]
-  [ "$(jf "$output" '.[0] | [.exists, .current, .schema, .rows.item, .rows.unit, .rows.doc, .rows.qa, .build_kind] | map(tostring) | join(",")')" = "true,true,12,2,1,1,2,full" ]
+  [ "$(jf "$output" '.[0] | [.exists, .current, .schema, .rows.item, .rows.unit, .rows.doc, .rows.qa, .build_kind] | map(tostring) | join(",")')" = "true,true,13,2,1,1,2,full" ]
   [[ "$(jf "$output" '.[0].db')" == "$HOME/.cache/dsm/s-"*.sqlite3 ]]
   [ "$(jf "$output" '.[0].bytes > 0 and .[0].build_ms >= 0 and .[0].age_s >= 0')" = true ]
   [ "$(jf "$output" '.[0] | has("sample")')" = false ]
@@ -243,7 +243,7 @@ small() {
   run dsm index show "$HOME/s"
   [[ "${lines[0]}" == *" stale" ]]
   [[ "${lines[1]}" == "  rows: 2 items, 1 units, 1 documents,"* ]]
-  [[ "$output" == *"schema 12; built "*" ago), in "*" ms (full)"* ]]
+  [[ "$output" == *"schema 13; built "*" ago), in "*" ms (full)"* ]]
   [[ "$output" != *"sample"* ]]
   run dsm search --source "$HOME/s" --json --type item new
   [ "$(jf "$output" '[.[].ref] | join(",")')" = "tst-e5f6" ]

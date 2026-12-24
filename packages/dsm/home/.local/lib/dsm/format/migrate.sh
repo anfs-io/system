@@ -191,8 +191,120 @@ _mg_cmd() {
   case "${CLI_OPT[to]:-dsm}" in
     dsm) _mgd_cmd "$@" ;;
     2.1) _mg21_cmd "$@" ;;
-    *) cli_usage_err "--to: 2.1 (documents); none: onto dsm's files" ;;
+    2.6) _mg26_cmd "$@" ;;
+    *) cli_usage_err "--to: 2.1 (documents), 2.6 (items' aliases); none: onto dsm's files" ;;
   esac
+}
+
+# --- To 2.6: every active item an alias (FORMAT.md 2.4) ----------------------------------------
+
+# dsm migrate --to 2.6 [dir] [-n] [--commit], a store at 2.1: each item's aka: made alias: (its
+# names as written, the key renamed in place), every active item with no word among its names
+# given one (_fmt_new_alias: first in its list); format: 2.6 in .anfs/store.yml. Run again, it
+# gives a word to an active item made without one since. --commit: one commit of what it wrote
+_mg26_cmd() {
+  local id rel i f v n=0 given=0 k
+  local dry=${CLI_OPT[dry-run]:-false} commit=${CLI_OPT[commit]:-false}
+  local -a changed=() what=()
+  local -A aka=() word=()
+  _fmt_source "${1:-}"
+  git -C "$FMT_SRC" rev-parse --git-dir >/dev/null 2>&1 ||
+    anfs_fail 1 "$(anfs_display "$FMT_SRC"): not a git repository"
+  _fmt_require_v2
+  _doc_declared
+  $FMT_V21 || anfs_fail_next 1 "dsm migrate --to 2.1 $(anfs_display "$FMT_SRC")" \
+    "$(anfs_display "$FMT_SRC") is at format ${FMT_DECLARED:-2.0}: --to 2.6 is from 2.1"
+  _fmt_load
+  # aka: (no field dsm reads now): its names an item's aliases, claimed before a word is given
+  for id in ${ITEMS[@]+"${ITEMS[@]}"}; do
+    i="${I_DOC[$id]}"
+    [[ -n "${DOC_KIND["$i${US}aka"]+x}" ]] || continue
+    [[ -z "${DOC_KIND["$i${US}alias"]+x}" ]] ||
+      anfs_fail 1 "${I_FILE[$id]}: both aka: and alias:: put its names in alias: by hand, then run it again"
+    v="${DOC_VAL["$i${US}aka"]:-}"; v="${v//$RS/ }"
+    aka[$id]=1
+    I_ALIAS[$id]="$v${I_ALIAS[$id]:+ ${I_ALIAS[$id]}}"
+    for k in $v; do _fmt_alias_claim "$k" "$id"; done
+  done
+  for id in ${ITEMS[@]+"${ITEMS[@]}"}; do
+    # shellcheck disable=SC2086 # a list of words
+    if _fmt_active "$id" && ! _fmt_alias_word ${I_ALIAS[$id]}; then
+      _fmt_new_alias
+      word[$id]="$REPLY"
+      I_ALIAS[$id]="$REPLY${I_ALIAS[$id]:+ ${I_ALIAS[$id]}}"
+      _fmt_alias_claim "$REPLY" "$id"
+    fi
+  done
+  # what it writes must be as committed: an item with changes of its own is not rewritten
+  for id in ${ITEMS[@]+"${ITEMS[@]}"}; do
+    [[ -n "${aka[$id]:-}${word[$id]:-}" ]] || continue
+    rel="${I_FILE[$id]}"
+    if $commit && ! $dry && [[ -n "$(git -C "$FMT_SRC" status --porcelain -- "$rel" 2>/dev/null)" ]]; then
+      anfs_fail 1 "$rel has changes not committed: commit or put them aside first (--commit commits only what it writes)"
+    fi
+  done
+  _write_lib
+  for id in ${ITEMS[@]+"${ITEMS[@]}"}; do
+    [[ -n "${aka[$id]:-}${word[$id]:-}" ]] || continue
+    rel="${I_FILE[$id]}" f="$FMT_SRC/$rel" what=()
+    [[ -z "${aka[$id]:-}" ]] || what+=("aka: made alias:")
+    [[ -z "${word[$id]:-}" ]] || { what+=("alias ${word[$id]}"); given=$(( given + 1 )); }
+    n=$(( n + 1 ))
+    changed+=("$rel")
+    v=$(IFS=,; printf '%s' "${what[*]}"); v="${v//,/, }"
+    if $dry; then anfs_item "$rel" "would write" "$v"; continue; fi
+    _fmt_lines "$f" || anfs_fail 1 "$rel: its front matter does not close"
+    _mg26_alias_lines "${word[$id]:-}"
+    anfs_write_atomic "$f" "$(printf '%s\n' "${FL[@]}")"$'\n' || anfs_fail 1 "cannot write $rel"
+    anfs_item "$rel" written "$v"
+  done
+  if ! $FMT_V26; then
+    if $dry; then anfs_item "$DSM_STORE_FILE" "would write" "format: 2.6"
+    else
+      _mgd_set_format 2.6
+      anfs_item "$DSM_STORE_FILE" written "format: 2.6"
+    fi
+    changed+=("$DSM_STORE_FILE")
+  fi
+  if $commit && ! $dry && [[ ${#changed[@]} -gt 0 ]]; then
+    _mg21_commit "format 2.6: every active item an alias ($given given a word), aka: made alias:" "${changed[@]}"
+  fi
+  if anfs_json_on; then
+    anfs_result dry_run "$dry" items# "${#ITEMS[@]}" written# "$n" given# "$given"
+    return 0
+  fi
+  if (( n == 0 && ${#changed[@]} == 0 )); then
+    anfs_info "$(anfs_display "$FMT_SRC"): every active item has its alias (format 2.6)"
+    return 0
+  fi
+  anfs_summary "$($dry && echo "would migrate" || echo migrated) $(anfs_display "$FMT_SRC") to format 2.6: $n of ${#ITEMS[@]} items written, $given given a word"
+  $dry || anfs_next "dsm validate $(anfs_display "$FMT_SRC")"
+}
+
+# FL (an item's lines, FL_END its front matter's end) with its aka: key made alias: in place, and
+# <word> (when given) first among its aliases: in the flow list ([a, b]), the block list (- a) or
+# the scalar it has, else a line alias: [<word>] added
+_mg26_alias_lines() {
+  local w="$1" j at=-1 rest ind
+  for (( j = 1; j < FL_END; j++ )); do
+    if [[ "${FL[$j]}" =~ ^aka([[:space:]]*:.*)$ ]]; then FL[$j]="alias${BASH_REMATCH[1]}"; fi
+    [[ ! "${FL[$j]}" =~ ^alias[[:space:]]*: ]] || at=$j
+  done
+  [[ -n "$w" ]] || return 0
+  if (( at < 0 )); then _fmt_fm_set alias "alias: [$w]"; return 0; fi
+  rest="${FL[$at]#*:}"
+  rest="${rest#"${rest%%[![:space:]]*}"}"
+  if [[ "$rest" =~ ^\[[[:space:]]*\]$ || -z "$rest" && ! "${FL[$(( at + 1 ))]:-}" =~ ^[[:space:]]+-[[:space:]] ]]; then
+    FL[$at]="alias: [$w]"
+  elif [[ "$rest" == "["* ]]; then
+    FL[$at]="alias: [$w, ${rest#[}"
+  elif [[ -z "$rest" ]]; then
+    ind="${FL[$(( at + 1 ))]%%-*}"
+    FL=("${FL[@]:0:$(( at + 1 ))}" "$ind- $w" "${FL[@]:$(( at + 1 ))}")
+    FL_END=$(( FL_END + 1 ))
+  else
+    FL[$at]="alias: [$w, $rest]"
+  fi
 }
 
 # --- To 2.1: documents typed by front matter (FORMAT.md 2.9) -------------------------------------

@@ -1,5 +1,6 @@
 {
  "id": "anfs-skck",
+ "alias": "falcon",
  "kind": "plan",
  "path": "/home/me/spaces/anfs-dev/docs/items/anfs-skck-a-linear-style-ui-over-dsm-items-for.md",
  "state": "ready",
@@ -18,7 +19,10 @@
  "unmerged": 0,
  "after": [],
  "blocks": [],
- "aka": [],
+ "aliases": [
+  "falcon",
+  "stack/04"
+ ],
  "tags": [],
  "repos": [
   "stack",

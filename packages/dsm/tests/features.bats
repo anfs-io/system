@@ -92,7 +92,7 @@ setup() {
   grep -q '^kind: plan$' "$f"
   grep -q '^priority: 2$' "$f"
   grep -q '^tags: \[area/records\]$' "$f"
-  grep -q '^aka: \["crm#filters-sort-search"\]$' "$f"
+  grep -Eq '^alias: \[[a-z]+, "crm#filters-sort-search"\]$' "$f"
   grep -q '^lists$' "$f"
   grep -qF "| P2 | Filters, sort \\| search | lists | [$id](../$f) | partitia |" units/crm.md
   [ "$(git log -1 --format=%s)" = "$id: promoted from crm#filters-sort-search" ]

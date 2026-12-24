@@ -209,6 +209,15 @@ Anfs::Plugin.define("items", label: "Items") do
         plugin_act(DsmUi::WRITES.find { typecast_params.nonempty_str(it) }, id, "repo" => project.repo) if project
       end
     end
+    # An item by its alias (FORMAT.md 2.4: /items/falcon): its page at its id, as dsm show resolves
+    # the word (an active item's, else the most recently closed one's); in the page's store
+    r.get(/([a-z]+)/) do |word|
+      result = plugin.read { it.dsm.item.show(ref: word, repo: project.repo) } if project && !admin
+      id = result&.ok? && result.rows.respond_to?(:id) ? result.rows.id.to_s : ""
+      next unless DsmUi::ID.match?(id)
+
+      r.redirect(item_path(id))
+    end
   end
 
   # A unit's page: its objective and text (dsm show <unit>), its items (the list read, filtered to
