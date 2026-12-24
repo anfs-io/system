@@ -4,8 +4,8 @@
 # A space says what its context gathers in its space.yml's cxm.context (its cxm: block, whose
 # schema is the package's section.schema.yml: the schedule, the window, the repos, the events,
 # the composition, the reports, the size). cxm gather reads, with no AI: the space's docs store
-# (dsm's commands), what happened in the window (rsm activity: cxm calls rsm, rsm never calls
-# cxm), the latest reports (rsm history) and what the repos are made of
+# (dsm's commands), what happened in the window (rsm activity show: cxm calls rsm, rsm never calls
+# cxm), the latest reports (rsm output list) and what the repos are made of
 # (their files at HEAD, the detectors in ~/.local/lib/cxm/detectors.yml). It writes a record in
 # the store, context/<YYYY-MM-DD>THHMM-<space>.md (a dsm document of type context), only when the
 # facts changed, and renders CONTEXT.md from the latest record beside the space's space.yml, in

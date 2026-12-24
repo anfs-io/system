@@ -1623,7 +1623,7 @@ decided lately, what it is made of. Its README has the commands, the record and 
 - **CONTEXT.md beside space.yml**, in the space's source: replaced whole from the latest record,
   short, written only when it differs, committed by `--commit` (commit.sh). People write
   `AGENTS.md`, which points to it; cxm never edits `AGENTS.md`.
-- **One way**: cxm calls dsm's and rsm's commands (`rsm activity --json`, `rsm history`), never
+- **One way**: cxm calls dsm's and rsm's commands (`rsm activity show --json`, `rsm output list`), never
   their internals; rsm never calls cxm. The judgement (a summary) is an agent's through agm, woken
   by `context.gathered`, writing `cxm summary update`: cxm names no agent, harness or model.
 - **The schedule** is anfsd's to run: `cxm gather --due -a`, which decides what is due itself.

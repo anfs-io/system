@@ -3,7 +3,7 @@ author: rjayroach
 description: "cxm, the context manager: a space's context, from its records and repos"
 categories: [ai]
 # anfs: its libraries; dsm: the docs stores, their spaces and items (its commands); rsm: what a
-# space did in a window (rsm activity) and its reports (rsm history). cxm calls rsm's commands, never
+# space did in a window (rsm activity show) and its reports (rsm output list). cxm calls rsm's commands, never
 # its internals, and rsm never calls cxm (anfs-rcld0)
 depends:
   - core

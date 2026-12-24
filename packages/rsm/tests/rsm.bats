@@ -21,7 +21,7 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
   [ "$status" -eq 0 ]
   (( ${#lines[@]} <= 80 )) && (( $(widest) <= 80 ))
   [ "$bare" != "$short" ] && [ "$short" != "$output" ]
-  for c in list show space facts activity run history validate "validate report" "validate output"; do
+  for c in list show "entry list" "fact list" "activity show" run "output list" validate "validate report" "validate output"; do
     run rsm $c --help
     [ "$status" -eq 0 ]
     (( ${#lines[@]} <= 60 )) && (( $(widest) <= 80 ))
@@ -72,19 +72,19 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
   done
 }
 
-@test "space: the entries of the space.yml's rsm.reports, with where the last report ended" {
+@test "entry list: the entries of the space.yml's rsm.reports, with where the last report ended" {
   acme "rsm:\n  reports:\n    - {name: weekly, report: weekly-summary, repos: [app], schedule: \"Mon 09:00\"}\n    - {name: digest}\n"
-  run rsm space
+  run rsm entry list
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = $'weekly\tweekly-summary\towner\tspace\t-' ]
   [ "${lines[1]}" = $'digest\tdigest\towner\tspace\t-' ]
-  run rsm space --json
+  run rsm entry list --json
   [ "$(jf "$output" '.[0] | "\(.repos | join(",")) \(.schedule)"')" = "app Mon 09:00" ]
   cd "$HOME"
-  run rsm space --space acme
+  run rsm entry list --space acme
   [ "${#lines[@]}" -eq 2 ]
   file spaces/acme/space.yml 'repositories: []\ndsm:\n  stores:\n    docs: docs\nrsm:\n  reports: {weekly: x}\n'
-  run rsm space --space acme
+  run rsm entry list --space acme
   [ "$status" -eq 1 ]
   [[ "$output" == *"rsm.reports is a list of {name, report, ...}"* ]]
 }

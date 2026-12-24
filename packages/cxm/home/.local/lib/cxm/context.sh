@@ -5,8 +5,8 @@
 #   the space    dsm's commands (dsm store list: each store's spaces): its directory, its docs store,
 #                its repos; its space.yml (followed to the source it is linked from) and the
 #                definition there (cxm.context, its cxm: block)
-#   the facts    rsm's command (rsm activity --json: the window's commits, items, decisions,
-#                events); dsm list (the items open); rsm history (the latest report of each
+#   the facts    rsm's command (rsm activity show --json: the window's commits, items, decisions,
+#                events); dsm list (the items open); rsm output list (the latest report of each
 #                entry); the repos' files at HEAD (languages, manifests, the detectors' topics)
 #   the record   context/<YYYY-MM-DD>THHMM-<space>.md in the store (a dsm document, type
 #                context): the facts and their digest in the front matter, the rendering below;
@@ -327,19 +327,19 @@ _cx_facts() {
   _cx_iso "$end"; e="$REPLY"
   tmp=$(mktemp -d "${TMPDIR:-/tmp}/cxm-facts.XXXXXX")
   repos=$(jq -r '.repos | if type == "array" then join(",") else "" end' <<< "$CX_DEF")
-  local -a ra=(activity --json --store "$CX_STORE_LABEL" --since "$s" --until "$e")
+  local -a ra=(activity show --json --store "$CX_STORE_LABEL" --since "$s" --until "$e")
   [[ -z "$repos" ]] || ra+=(--repos "$repos")
   if ! RSM_NOW="${CXM_NOW:-}" rsm "${ra[@]}" > "$tmp/activity.json" 2> "$tmp/err" </dev/null; then
     local why
     why=$(tail -n 1 "$tmp/err")
     rm -rf -- "$tmp"
-    anfs_fail_next 69 "ppm install anfs/rsm" "$CX_SPACE: rsm activity failed${why:+: $why}"
+    anfs_fail_next 69 "ppm install anfs/rsm" "$CX_SPACE: rsm activity show failed${why:+: $why}"
   fi
   dsm list --json --repo "$CX_STORE_ID" > "$tmp/items.json" 2>/dev/null </dev/null || echo '[]' > "$tmp/items.json"
   jq -e 'type == "array"' "$tmp/items.json" >/dev/null 2>&1 || echo '[]' > "$tmp/items.json"
   echo '[]' > "$tmp/reports.json"
   if [[ "$(jq -r '.reports' <<< "$CX_DEF")" != false ]]; then
-    rsm history --json --store "$CX_STORE_LABEL" > "$tmp/reports.json" 2>/dev/null </dev/null || echo '[]' > "$tmp/reports.json"
+    rsm output list --json --store "$CX_STORE_LABEL" > "$tmp/reports.json" 2>/dev/null </dev/null || echo '[]' > "$tmp/reports.json"
     jq -e 'type == "array"' "$tmp/reports.json" >/dev/null 2>&1 || echo '[]' > "$tmp/reports.json"
   fi
   echo '{}' > "$tmp/comp.json"

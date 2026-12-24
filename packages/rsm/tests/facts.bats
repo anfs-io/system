@@ -1,25 +1,25 @@
 #!/usr/bin/env bats
-# rsm facts: the claims, the evidence and the reconcile of an entry's window, gathered with no AI
+# rsm fact list: the claims, the evidence and the reconcile of an entry's window, gathered with no AI
 # from fixture git repos (helper.bash's acme). Run: bats packages/rsm/tests/facts.bats </dev/null
 
 load helper
 setup() { rsm_setup; acme; }
 
-facts() { rsm facts weekly-summary --json --since "2026-12-15 00:00 +08" "$@"; }
+facts() { rsm fact list weekly-summary --json --since "2026-12-15 00:00 +08" "$@"; }
 
 @test "the window: --since and --until, local, with the zone; the default end is now" {
   run facts
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '"\(.window.start) \(.window.end) \(.window.tz)"')" = "2026-12-15T00:00:00+08:00 2026-12-15T06:00:00+08:00 +08" ]
-  run rsm facts weekly-summary --json --since 2026-12-15T01:30Z --until '2026-12-15 12:00'
+  run rsm fact list weekly-summary --json --since 2026-12-15T01:30Z --until '2026-12-15 12:00'
   [ "$(jf "$output" '"\(.window.start) \(.window.end)"')" = "2026-12-15T09:30:00+08:00 2026-12-15T12:00:00+08:00" ]
-  run rsm facts weekly-summary --since yesterday
+  run rsm fact list weekly-summary --since yesterday
   [ "$status" -eq 64 ]
   [[ "$output" == *"--since yesterday: not a time"* ]]
 }
 
 @test "the first window starts at the setting since: (7d), the repos are the space's and its store" {
-  run rsm facts weekly-summary --json
+  run rsm fact list weekly-summary --json
   [ "$(jf "$output" .window.start)" = "2026-12-08T06:00:00+08:00" ]
   [ "$(jf "$output" '.sources | map("\(.repo):\(.commits)") | join(" ")')" = "app:3 docs:3" ]
 }
@@ -43,7 +43,7 @@ facts() { rsm facts weekly-summary --json --since "2026-12-15 00:00 +08" "$@"; }
 @test "evidence from before the window counts; an unknown trailer and an undocumented item are findings" {
   commit_at spaces/acme/app -1800 "$(printf 'the cli, early\n\nDsm-Item: acme-n0ev')" src/cli.rb 'cli\n'
   commit_at spaces/acme/app 6000 "$(printf 'typo\n\nDsm-Item: acme-zzzz')" src/x.rb 'x\n'
-  run rsm facts weekly-summary --json --since "2026-12-15 00:00 +08" --until "2026-12-15 06:00 +08"
+  run rsm fact list weekly-summary --json --since "2026-12-15 00:00 +08" --until "2026-12-15 06:00 +08"
   [ "$(jf "$output" '.reconcile.findings | map("\(.severity) \(.check) \(.subject)") | join("|")')" = "minor untrailered app|minor unknown-item acme-zzzz|minor undocumented acme-n0ev" ]
   [ "$(jf "$output" '.reconcile.scores.claim_accuracy')" = 1 ]
 }
@@ -51,7 +51,7 @@ facts() { rsm facts weekly-summary --json --since "2026-12-15 00:00 +08" "$@"; }
 @test "the trailers are read as dsm reads them (dsm git history ls: any trailer paragraph): a Dsm-Item: line above the last names its item" {
   commit_at spaces/acme/app 6000 "$(printf 'the cli\n\nDsm-Item: acme-n0ev\n\nCo-Authored-By: someone <s@example.com>')" src/cli.rb 'cli\n'
   commit_at spaces/acme/app 6100 "$(printf 'the cli, again\n\nDsm-Item: acme-n0ev\nCo-Authored-By: someone <s@example.com>')" src/cli2.rb 'cli\n'
-  run rsm facts weekly-summary --json --since "2026-12-15 00:00 +08" --until "2026-12-15 06:00 +08"
+  run rsm fact list weekly-summary --json --since "2026-12-15 00:00 +08" --until "2026-12-15 06:00 +08"
   [ "$(jf "$output" '.commits | map(select(.repo == "app")) | map("\(.subject):\(.trailer):\(.group):\(.inferred)") | join("|")')" = \
     "the api:acme-d0n1:acme-d0n1:false|a fix with no item:null:null:false|the cli:acme-n0ev:acme-n0ev:false|the cli, again:acme-n0ev:acme-n0ev:false" ]
   # the evidence is dsm's too: both back the claim
@@ -60,13 +60,13 @@ facts() { rsm facts weekly-summary --json --since "2026-12-15 00:00 +08" "$@"; }
 
 @test "an entry's severity and repos: settings; a repo it names that the space has not is a usage error" {
   file spaces/acme/space.yml 'repositories: []\ndsm:\n  stores:\n    docs: docs\nrsm:\n  reports:\n    - {name: w, report: weekly-summary, repos: [docs], severity: {claim: minor}}\n    - {name: bad, report: weekly-summary, repos: [nope]}\n'
-  run rsm facts w --json --since "2026-12-15 00:00 +08"
+  run rsm fact list w --json --since "2026-12-15 00:00 +08"
   [ "$(jf "$output" '.sources | map(.repo) | join(" ")')" = docs ]
   [ "$(jf "$output" '.reconcile.findings | map("\(.severity) \(.check)") | join("|")')" = "minor claim|minor claim" ]
-  run rsm facts bad --since "2026-12-15 00:00 +08"
+  run rsm fact list bad --since "2026-12-15 00:00 +08"
   [ "$status" -eq 64 ]
   [[ "$output" == *"repos: nope is none of the store's repos"* ]]
-  run rsm facts none-such
+  run rsm fact list none-such
   [ "$status" -eq 1 ]
   [[ "$output" == *"no entry of acme's rsm.reports, and no report of that name"* ]]
 }
@@ -84,7 +84,7 @@ facts() { rsm facts weekly-summary --json --since "2026-12-15 00:00 +08" "$@"; }
 }
 
 @test "text for a person" {
-  run rsm facts weekly-summary --since "2026-12-15 00:00 +08"
+  run rsm fact list weekly-summary --since "2026-12-15 00:00 +08"
   [ "$status" -eq 0 ]
   [[ "$output" == *"Window: 2026-12-15T00:00:00+08:00 → 2026-12-15T06:00:00+08:00"* ]]
   [[ "$output" == *"blocking claim acme-n0ev"* ]]
@@ -92,17 +92,17 @@ facts() { rsm facts weekly-summary --json --since "2026-12-15 00:00 +08" "$@"; }
 }
 
 @test "activity: the space's window with no entry and no reconcile (cxm reads it); --repos narrows" {
-  run rsm activity --json --since "2026-12-15 00:00 +08"
+  run rsm activity show --json --since "2026-12-15 00:00 +08"
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '"\(.window.start) \(.window.end)"')" = "2026-12-15T00:00:00+08:00 2026-12-15T06:00:00+08:00" ]
   [ "$(jf "$output" '.sources | map("\(.repo):\(.commits)") | join(" ")')" = "app:2 docs:1" ]
   [ "$(jf "$output" 'has("reconcile") or has("entry")')" = false ]
   [ "$(jf "$output" '.groups[0].group')" = acme-d0n1 ]
-  run rsm activity --json --since "2026-12-15 00:00 +08" --repos app
+  run rsm activity show --json --since "2026-12-15 00:00 +08" --repos app
   [ "$(jf "$output" '.sources | map(.repo) | join(" ")')" = "app docs" ]
-  run rsm activity --since 2026-12-15
+  run rsm activity show --since 2026-12-15
   [ "$status" -eq 0 ]
   [[ "$output" == *"Space: acme"* ]]
-  run rsm activity --since 2026-12-16 --until 2026-12-15
+  run rsm activity show --since 2026-12-16 --until 2026-12-15
   [ "$status" -eq 64 ]
 }

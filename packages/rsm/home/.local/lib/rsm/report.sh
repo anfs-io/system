@@ -560,7 +560,7 @@ _rs_validate_output() {
   if ! err=$( (_rs_entry "$entry") 2>&1 >/dev/null); then
     err="${err%%$'\n'*}" err="${err#rsm: }"
     [[ -n "$err" ]] || err="$entry: no entry of the space's reports:, and no report of that name"
-    anfs_finding "$thing" entry fail "$err" file="$file" field=entry fix="rsm space"
+    anfs_finding "$thing" entry fail "$err" file="$file" field=entry fix="rsm entry list"
     return 0
   fi
   _rs_entry "$entry"

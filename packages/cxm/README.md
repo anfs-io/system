@@ -16,7 +16,7 @@ ppm install anfs/cxm
 ```
 
 It depends on dsm (the docs stores, their spaces and items) and rsm (what a space did in a window:
-`rsm activity --json`; its reports: `rsm history`). cxm calls their commands, never their
+`rsm activity show --json`; its reports: `rsm output list`). cxm calls their commands, never their
 internals; rsm never calls cxm.
 
 ## Commands

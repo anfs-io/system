@@ -24,3 +24,9 @@ meta:
   schedule: {name: reports, every: 15m, run: [rsm, run, --due, -a, --commit], timeout: 1h}
   kinds:
     - {name: reports, noun: report, manifest: report.md, summary: "Reports: a space's, from its records and repos"}
+    # the state its commands name (anfs-gptfs Q8: every noun a kind): a space's entries
+    # (rsm.reports), an entry's facts, a space's activity, the reports written (records of a store)
+    - {name: report-entries, class: state, noun: entry}
+    - {name: report-facts, class: state, noun: fact}
+    - {name: report-activity, class: state, noun: activity}
+    - {name: report-outputs, class: state, noun: output}

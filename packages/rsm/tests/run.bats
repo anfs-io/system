@@ -49,7 +49,7 @@ fm() { yq --front-matter=extract -o=json -I=0 '.' "$1"; }
   run rsm run weekly-summary
   f=reports/2026-12-15T1000-weekly-summary.md
   [ "$(fm "$f" | jq -r '"\(.scores.misses) \(.findings.missed | join(","))"')" = "0 " ]
-  run rsm history --json
+  run rsm output list --json
   [ "$(jf "$output" 'map(.report) | join(" ")')" = "2026-12-15T0600-weekly-summary 2026-12-15T0900-weekly-summary 2026-12-15T1000-weekly-summary" ]
   [ "$(jf "$output" '.[0] | "\(.findings) \(.coverage) \(.claim_accuracy)"')" = "1/1 0.67 0.5" ]
 }

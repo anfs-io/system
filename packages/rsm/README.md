@@ -34,13 +34,13 @@ ppm install anfs/rsm
 | --- | --- |
 | `rsm list` | The report resources in the sources: `REPORT AUDIENCE DESCRIPTION`, the report its `<org>/<name>` (`--json`: `report`, `audience`, `description`, `path`, `shadowed`) |
 | `rsm show <report>` | One resource's settings, its source and the sources it shadows |
-| `rsm space` | The space's entries (`space.yml`'s `rsm.reports`): `ENTRY REPORT AUDIENCE READS LAST` |
-| `rsm facts <entry> [--since] [--until]` | The facts of the entry's window, gathered with no AI: claims, evidence, findings, scores (`--json`: what the narrative is given) |
-| `rsm activity [--since] [--until] [--repos a,b]` | What the space did in a window, with no entry and no reconcile: its repos' commits by trailer, versions, branches, the store's items and decisions, the events (`--json`: what other tools read; cxm does) |
+| `rsm entry list` | The space's entries (`space.yml`'s `rsm.reports`): `ENTRY REPORT AUDIENCE READS LAST` |
+| `rsm fact list <entry> [--since] [--until]` | The facts of the entry's window, gathered with no AI: claims, evidence, findings, scores (`--json`: what the narrative is given) |
+| `rsm activity show [--since] [--until] [--repos a,b]` | What the space did in a window, with no entry and no reconcile: its repos' commits by trailer, versions, branches, the store's items and decisions, the events (`--json`: what other tools read; cxm does) |
 | `rsm run <entry>... [-n] [-f] [--commit] [--notify]`; `rsm run --due [-a]` | Write the reports: `reports/<YYYY-MM-DD>THHMM-<entry>.md` in the store |
 | `rsm validate report [report...]` | The resources' `report.md` (the default: `rsm validate`): its front matter as rsm reads it (each setting, `since:` a time, `schedule:` one rsm runs), a key it does not read, a body; static, `--staged` at pre-commit. The validate group's rows: `THING RULE STATUS DETAIL` |
 | `rsm validate output <file>...` | A written report's narrative against its window's facts, gathered again (the store and its repos' history): its checks' findings (`trace.commit`, `trace.version`, `trace.item`, `internals`, `percent`), each a fail; `rsm run` checks a draft with the same rules |
-| `rsm history [entry]` | The reports written in the store: `DOCUMENT ENTRY END FINDINGS COVERAGE` (DOCUMENT: the written report) |
+| `rsm output list [entry]` | The reports written in the store: `DOCUMENT ENTRY END FINDINGS COVERAGE` (DOCUMENT: the written report) |
 | `rsm config list \| set NAME=value` | rsm's settings |
 
 The store is `--store`'s (a label: `dsm store list`), `--space`'s or `--repo`'s, else the current

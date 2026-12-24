@@ -629,8 +629,8 @@ cmd_gate() {
   _vr_rsm_store_args
   since=$(jq -r '.cut.from.at' <<< "$VST") until=$(jq -r '.cut.to.at' <<< "$VST")
   [[ -n "$since" ]] || since=$(jq -r '.cut.to.at' <<< "$VST" | cut -c1-10)
-  facts=$(rsm facts "$VR_NOTES_REPORT" --since "$since" --until "$until" "${VR_RSM_ARGS[@]}" --json </dev/null) ||
-    anfs_fail 1 "$VR_NAME: rsm facts $VR_NOTES_REPORT failed (rsm facts $VR_NOTES_REPORT --since '$since' --until '$until' says why)"
+  facts=$(rsm fact list "$VR_NOTES_REPORT" --since "$since" --until "$until" "${VR_RSM_ARGS[@]}" --json </dev/null) ||
+    anfs_fail 1 "$VR_NAME: rsm fact list $VR_NOTES_REPORT failed (rsm fact list $VR_NOTES_REPORT --since '$since' --until '$until' says why)"
   nb=$(jq '.reconcile.findings | map(select(.severity == "blocking")) | length' <<< "$facts")
   nm=$(( $(jq '.reconcile.findings | length' <<< "$facts") - nb ))
   outcome=passed
@@ -668,7 +668,7 @@ cmd_gate() {
     # The notes: rsm's report of the window, in the store (1 is written with findings)
     rsm run "$VR_NOTES_REPORT" --since "$since" --until "$until" -f "${VR_RSM_ARGS[@]}" </dev/null >/dev/null 2>&1 || rc=$?
     [[ $rc -le 1 ]] || { _vr_gate_end || true; anfs_fail 1 "$VR_NAME: rsm run $VR_NOTES_REPORT failed (exit $rc)"; }
-    notes=$(rsm history "$VR_NOTES_REPORT" "${VR_RSM_ARGS[@]}" --json </dev/null 2>/dev/null |
+    notes=$(rsm output list "$VR_NOTES_REPORT" "${VR_RSM_ARGS[@]}" --json </dev/null 2>/dev/null |
       jq -r --arg e "$until" 'map(select(.end == $e)) | last | .file // ""' 2>/dev/null) || notes=""
     [[ -z "$notes" ]] || notes="${notes#"$VS_DIR"/}"
     anfs_finding "$VR_NAME $VR_VERSION" notes ok "${notes:-none: nothing done in the window}" ${notes:+file="$VS_DIR/$notes"}

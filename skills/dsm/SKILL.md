@@ -110,8 +110,8 @@ machine has no `DSM_UI_URL` (`dsm config list`); give the path, and say so.
 
 ## Reports
 
-Reports of what was done are rsm's (anfs/rsm): `rsm space` lists the space's, `rsm facts <entry>`
-says what one would state, `rsm history` the ones written. A report is written when the person
+Reports of what was done are rsm's (anfs/rsm): `rsm entry list` lists the space's, `rsm fact list <entry>`
+says what one would state, `rsm output list` the ones written. A report is written when the person
 asks: do not start one on your own.
 
 ## The method

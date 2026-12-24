@@ -9,7 +9,7 @@
 # type. wsm composes it into space.yml's schema at properties.rsm; `wsm validate` checks the block
 # against it. Anything else in it is for the forms and editors only.
 #
-# Who reads what: rsm (rsm space, facts, run), from the space.yml of the space whose docs store it
+# Who reads what: rsm (rsm entry list, fact list, run), from the space.yml of the space whose docs store it
 # reports on.
 $schema: https://json-schema.org/draft/2020-12/schema
 $id: https://raw.githubusercontent.com/anfs-io/system/main/packages/rsm/section.schema.yml

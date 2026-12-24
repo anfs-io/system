@@ -64,15 +64,15 @@ rsm:
 
 An entry can give any setting of its resource again: `checks: [trace]` lets a technical owner
 see commits and versions, `waits: blocking` holds a report while a blocking finding is open,
-`severity: {claim: minor}` changes a finding's weight. `rsm space` lists the entries and where
+`severity: {claim: minor}` changes a finding's weight. `rsm entry list` lists the entries and where
 each one's last report ended.
 
 ## 3. Run one
 
 ```sh
-rsm facts weekly            # what it would say, with no AI: the claims, the evidence, the findings
+rsm fact list weekly            # what it would say, with no AI: the claims, the evidence, the findings
 rsm run weekly --since 1w   # the first one; the next starts where it ended
-rsm history                 # the reports written, their findings and coverage
+rsm output list                 # the reports written, their findings and coverage
 ```
 
 The report is a document in the store's `reports/`, so it shows on the dashboard's Documents page

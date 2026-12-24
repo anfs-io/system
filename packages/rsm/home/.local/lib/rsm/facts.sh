@@ -147,7 +147,7 @@ _rs_repos() {
   [[ -n "$label" && "$label" != "$RS_SID" ]] || label=docs
   for w in ${wants[@]+"${wants[@]}"}; do
     [[ -n "${hit[$w]:-}" || "$w" == "$label" || "$w" == "$RS_SID" ]] ||
-      cli_usage_err "repos: $w is none of the store's repos (rsm space shows them)"
+      cli_usage_err "repos: $w is none of the store's repos (rsm entry list shows them)"
   done
   RS_DOCS_LABEL="$label"
   RS_REPOS+=("$label"$'\t'"$RS_DIR")

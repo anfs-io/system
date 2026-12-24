@@ -20,7 +20,7 @@ setup() {
 }
 
 @test "rollup reads each subspace's reports of the window; one with none is silent; the counts add up" {
-  run rsm facts rollup --json --since "2026-12-15 00:00 +08"
+  run rsm fact list rollup --json --since "2026-12-15 00:00 +08"
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '.subspaces | map("\(.space):\(.reports | map(.path) | join(","))") | join(" ")')" = "acme/eng:reports/2026-12-15T0600-weekly-summary.md acme/ops:" ]
   [ "$(jf "$output" '.subspaces[0].reports[0] | "\(.report) \(.counts.claims) \(.scores.claim_accuracy)"')" = "weekly-summary 1 1" ]
@@ -36,10 +36,10 @@ setup() {
 }
 
 @test "an entry's subspaces: and subspace_report: narrow what it reads" {
-  run rsm facts eng-only --json --since "2026-12-15 00:00 +08"
+  run rsm fact list eng-only --json --since "2026-12-15 00:00 +08"
   [ "$(jf "$output" '.subspaces | map(.space) | join(" ")')" = "acme/eng" ]
   [ "$(jf "$output" '.reconcile.findings | length')" = 0 ]
   file spaces/acme/space.yml 'repositories: []\ndsm:\n  stores:\n    docs: docs\nrsm:\n  reports:\n    - {name: r, report: rollup, subspace_report: digest}\n'
-  run rsm facts r --json --since "2026-12-15 00:00 +08"
+  run rsm fact list r --json --since "2026-12-15 00:00 +08"
   [ "$(jf "$output" '[.subspaces[] | .reports | length] | join(" ")')" = "0 0" ]
 }

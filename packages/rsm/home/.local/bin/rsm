@@ -64,19 +64,21 @@ RSM_LIB="${BASH_SOURCE[0]%/bin/rsm}/lib/rsm"
 EX_NOTFOUND=1
 
 CLI_TOOL=rsm
+CLI_NOUN=report
 CLI_DESCRIPTION="the report suite manager: a space's reports, from its records and repos"
-CLI_COMMON="list space run facts history"
+CLI_COMMON="list entry run fact output"
 
-cli_cmd list "The report resources in the sources
+cli_cmd "report list" "The report resources in the sources
 
 Each is a source's reports/<name>/report.md; the same name in two sources:
 the higher-priority one is the report, the other shadowed (--json:
-shadowed true). rsm show <report> has its settings." --alias ls \
-  --table "REPORT:report AUDIENCE:audience DESCRIPTION:description :path :shadowed?" --grant read
-cli_cmd show "One report resource: its settings and where it is" --arg "report" \
+shadowed true). rsm show <report> has its settings." \
+  --table "REPORT:report AUDIENCE:audience DESCRIPTION:description :path :shadowed?"
+cli_cmd "report show" "One report resource: its settings and where it is" --arg "report" \
   --example "rsm show weekly-summary" \
-  --detail "report:Name source path title description audience reads[] checks[] waits since appendix severity{} shadows[]" --grant read
-cli_cmd space "The reports a space runs: ENTRY REPORT AUDIENCE READS LAST
+  --detail "report:Name source path title description audience reads[] checks[] waits since appendix severity{} shadows[]"
+cli_group entry "The reports a space runs: its space.yml's rsm.reports entries"
+cli_cmd "entry list" "The reports a space runs: ENTRY REPORT AUDIENCE READS LAST
 
 The store's space.yml's rsm.reports entries, each a resource with its
 settings given again; LAST is where its last report ended (-: none yet).
@@ -85,7 +87,8 @@ The store: --store's, --space's or --repo's, else the current directory's." \
   --opt "--space id: The docs store of this space" \
   --opt "--repo id: The store as a repository id (anfs/docs)" \
   --table "ENTRY:entry REPORT:report AUDIENCE:audience READS:reads[] LAST:last :file :repos[] :subspaces[] :schedule"
-cli_cmd facts "The facts of an entry's window, gathered with no AI
+cli_group fact "The facts of an entry's window: what its report would state"
+cli_cmd "fact list" "The facts of an entry's window, gathered with no AI
 
 What its report would state: the claims, the evidence and the reconcile's
 findings and scores. The window starts where the entry's last report ended
@@ -97,8 +100,9 @@ findings and scores. The window starts where the entry's last report ended
   --opt "--space id: The docs store of this space" \
   --opt "--repo id: The store as a repository id (anfs/docs)" \
   --detail text \
-  --example "rsm facts weekly --json"
-cli_cmd activity "What a space did in a window, with no entry and no reconcile
+  --example "rsm fact list weekly --json"
+cli_group activity "What a space did in a window"
+cli_cmd "activity show" "What a space did in a window, with no entry and no reconcile
 
 The facts rsm gathers for a report, of the whole space: its repos'
 commits grouped by their Dsm-Item: trailer, versions, branches not merged,
@@ -111,11 +115,11 @@ The window: --since (default 7d) to --until (default now)." \
   --opt "--store name: The store, by its label (dsm store list)" \
   --opt "--space id: The docs store of this space" \
   --opt "--repo id: The store as a repository id (anfs/docs)" \
-  --detail text --grant read \
-  --example "rsm activity --since 14d --json"
-cli_cmd run "Write the reports of entries: facts, reconcile, narrative, checks
+  --detail text \
+  --example "rsm activity show --since 14d --json"
+cli_cmd "report run" "Write the reports of entries: facts, reconcile, narrative, checks
 
-Each since the last of its entry (rsm facts). The narrative is the command
+Each since the last of its entry (rsm fact list). The narrative is the command
 RSM_NARRATIVE names (rsm help narrative); with none, rsm writes the counted
 sections only. Written to the store's reports/<YYYY-MM-DD>THHMM-<entry>.md,
 its front matter the window, the counts, the findings and the scores.
@@ -135,7 +139,8 @@ or is held by them (waits:). --due: the entries whose schedule: says so
   --opt "--commit: Commit the report in the store (its file only)" \
   --opt "--notify: Also tell the person (anfs notify)" \
   --example "rsm run weekly --since 2026-12-14  # the first one"
-cli_cmd history "The reports written in the store: DOCUMENT ENTRY END FINDINGS COVERAGE
+cli_group output "The reports written in the store: records of its docs store, reports/<file>"
+cli_cmd "output list" "The reports written in the store: DOCUMENT ENTRY END FINDINGS COVERAGE
 
 Oldest first: DOCUMENT is the written report (its file in reports/), ENTRY
 the space.yml entry it ran for, which narrows them. FINDINGS: blocking/minor.
@@ -147,7 +152,7 @@ the space.yml entry it ran for, which narrows them. FINDINGS: blocking/minor.
   --table "DOCUMENT:report ENTRY:entry END:end FINDINGS:findings COVERAGE:coverage :file :start :claim_accuracy :docs_accuracy :misses# :audience :resource"
 # validate report, validate output: the validate group's (cli_standard). report is the kind
 # reports' noun, the default; output (a written report: its outputs are records of a docs store) is
-# no kind of the register. The rules are report.sh's (_rs_validate_report, _rs_validate_output)
+# a state kind of the register. The rules are report.sh's (_rs_validate_report, _rs_validate_output)
 CLI_VALIDATE_KINDS="report output"
 CLI_VALIDATE_HELP[report]="Report resources against their rules: those named, or every one
 
@@ -296,7 +301,7 @@ complete_report() { _rs_lib; anfs_complete_kind "$RS_KIND" "$RS_MARKER"; }
 
 # --- A space's reports ----------------------------------------------------------------------------
 
-cmd_space() {
+cmd_entry_list() {
   _rs_store_lib
   _rs_store
   local entries row name report last
@@ -330,7 +335,7 @@ complete_entry() {
 # The entry <name> of the store in use (_rs_entry), or a usage error naming what there is
 _rs_entry_or_fail() {
   _rs_entry "$1" ||
-    anfs_fail_next "$EX_NOTFOUND" "rsm space" "$1: no entry of ${RS_SPACE:-the space}'s rsm.reports, and no report of that name (rsm list)"
+    anfs_fail_next "$EX_NOTFOUND" "rsm entry list" "$1: no entry of ${RS_SPACE:-the space}'s rsm.reports, and no report of that name (rsm list)"
 }
 
 # The facts of RE_NAME's window [RS_START, RS_END) into <file>, with the misses: the last
@@ -353,7 +358,7 @@ _rs_gather() {
   jq -c --argjson m "$missed" '.reconcile.missed = $m | .reconcile.scores.misses = ($m | length)' "$out" > "$out.m" && mv -- "$out.m" "$out"
 }
 
-cmd_facts() {
+cmd_fact_list() {
   _rs_store_lib
   _rs_store
   _rs_entry_or_fail "$1"
@@ -365,7 +370,7 @@ cmd_facts() {
   rm -f -- "$tmp"
 }
 
-cmd_activity() {
+cmd_activity_show() {
   _rs_store_lib
   _rs_store
   local since="${CLI_OPT[since]:-7d}" until="${CLI_OPT[until]:-}" repos="${CLI_OPT[repos]:-}"
@@ -418,7 +423,7 @@ cmd_run() {
   local dry=${CLI_OPT[dry-run]:-false} name rc=0 failed=0 written=0
   if ${CLI_OPT[due]:-false}; then _rs_run_due "$@"; return; fi
   ${CLI_OPT[all]:-false} && cli_usage_err "-a is for --due: rsm run --due -a"
-  [[ $# -gt 0 ]] || cli_usage_err "give an entry (rsm space), or --due"
+  [[ $# -gt 0 ]] || cli_usage_err "give an entry (rsm entry list), or --due"
   _rs_store
   for name in "$@"; do _rs_entry_or_fail "$name"; done
   anfs_item_width 56
@@ -428,7 +433,7 @@ cmd_run() {
     case "$rc" in 0) ;; 1) failed=$(( failed + 1 )) rc=0 ;; *) return "$rc" ;; esac
   done
   [[ $# -le 1 ]] || anfs_summary "${RS_SPACE:-$RS_NAME}: $# reports"
-  if ! $dry && [[ $written -gt 0 ]]; then anfs_next "rsm history"; fi
+  if ! $dry && [[ $written -gt 0 ]]; then anfs_next "rsm output list"; fi
   [[ $failed -eq 0 ]]
 }
 
@@ -624,7 +629,7 @@ cli_validate_output() {
   for f in "$@"; do _rs_validate_output "$f"; done
 }
 
-cmd_history() {
+cmd_output_list() {
   _rs_store_lib
   _rs_store
   local r
