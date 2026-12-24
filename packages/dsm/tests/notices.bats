@@ -27,7 +27,7 @@ store() {
   mkdir -p "$HOME/$d/items"
   while [[ $# -ge 2 ]]; do file "$d/$1" "$2"; shift 2; done
   git -C "$HOME/$d" add -A && git -C "$HOME/$d" commit -q -m docs
-  wsm_repo "$s/docs" "$d" docs "$s"
+  wsm_repo "$s/docs" "$d" "$s"
 }
 
 item() { printf -- '---\ntype: item\nid: %s\ntitle: %s\nkind: plan\nstate: %s\n%s---\n\n# %s\n\n%s\n' "$1" "$2" "${3:-ready}" "${5:-}" "$2" "${4:-}"; }
@@ -36,15 +36,13 @@ tree() {
   store org org a1b2c3d4e5
   store org/marketing mkt m1m2m3m4m5 items/mkt-br4n-brand-guideline.md "$(item mkt-br4n 'Brand guideline' ready 'The logo and its colours.')"
   store org/tech tech f6g7h8i9j0
-  wsm_role org org/docs own
-  wsm_role org/marketing org/marketing/docs own org
-  wsm_role org/tech org/tech/docs own org
-  wsm_role org/product org/docs org org
   local s
   for s in org org/marketing org/tech org/product; do wsm_space "$s" "spaces/$s"; done
-  # the top grants marketing the right to demand of every department
-  file spaces/org/space.yml 'repositories: []\nnotices: {demand: [org/marketing]}\n'
-  for s in org/marketing org/tech org/product; do file "spaces/$s/space.yml" 'repositories: []\n'; done
+  # the top grants marketing the right to demand of every department; org/product names no docs:
+  # it reads its parent's
+  file spaces/org/space.yml 'repositories: []\nstores: {docs: docs}\nnotices: {demand: [org/marketing]}\n'
+  for s in org/marketing org/tech; do file "spaces/$s/space.yml" 'repositories: []\nstores: {docs: docs}\n'; done
+  file spaces/org/product/space.yml 'repositories: []\n'
   rm -f .cache/dsm/projects.tsv .cache/dsm/stores.tsv
 }
 
@@ -154,7 +152,7 @@ acts() {
   run dsm notice post 'Quarterly plans' --summary 'x' --space org --responsible org/tech,org/marketing --consulted org/product
   [ "$status" -eq 0 ]
   # a grant in the target's own policy (or one above it)
-  file spaces/org/marketing/space.yml 'repositories: []\nnotices: {demand: [org/tech]}\n'
+  file spaces/org/marketing/space.yml 'repositories: []\nstores: {docs: docs}\nnotices: {demand: [org/tech]}\n'
   run dsm notice post 'Use our API' --summary 'x' --space org/tech --consulted org/marketing
   [ "$status" -eq 0 ]
   # a space named twice, or no such space: usage

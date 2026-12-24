@@ -345,7 +345,7 @@ if [[ "\$1" == ls ]]; then
   exit 0
 fi
 [[ "\$1 \$2" == "repo list" ]] || exit 64
-printf '%s\n' '[{"repository":"acme/docs","status":"clean","space":"acme","path":"docs","dir":"$HOME/docs","role":"docs"},
+printf '%s\n' '[{"repository":"acme/docs","status":"clean","space":"acme","path":"docs","dir":"$HOME/docs","role":"code"},
  {"repository":"acme/code","status":"clean","space":"acme","path":"code","dir":"$HOME/code"},
  {"repository":"two/docs","status":"clean","space":"two","path":"docs","dir":"$HOME/docs"},
  {"repository":"two/more","status":"clean","space":"two","path":"more","dir":"$HOME/more"},

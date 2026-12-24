@@ -22,9 +22,8 @@ store() {
   file "$d/.anfs/id" "$id\n"
   while [[ $# -ge 2 ]]; do file "$d/$1" "$2"; shift 2; done
   git -C "$d" add -A && git -C "$d" commit -q -m docs
-  wsm_repo "$s/docs" "$d" docs "$s"
-  wsm_role "$s" "$s/docs" own
-  file "spaces/$s/space.yml" 'repositories: []\n'
+  wsm_repo "$s/docs" "$d" "$s"
+  file "spaces/$s/space.yml" 'repositories: []\nstores: {docs: docs}\n'
 }
 
 # <id> <state> <after, as the flow list's text, or ""> [priority] [unit]

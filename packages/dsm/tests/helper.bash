@@ -85,7 +85,6 @@ STUBEOF
 #!/usr/bin/env bash
 case "\$1 \${2:-}" in
   "repo list") cat "$STUB/wsm.json" ;;
-  "role list") [[ -f "$STUB/roles.json" ]] || exit 64; cat "$STUB/roles.json" ;;
   # wsm ls --json: what the test registered (and the spaces of the repos it registered), with each
   # space's id, sections and parent read from its space.yml at the call, as wsm gives them
   # (tests/ls-sections)
@@ -111,31 +110,21 @@ src() {
   rm -f "$HOME/.cache/dsm/stores.tsv"
 }
 
-# A wsm repository: <id> (<space>/<path>) <dir, ~-relative or absolute; - not cloned> [role]
-# [space] (default: the id's first segment)
+# A wsm repository: <id> (<space>/<path>) <dir, ~-relative or absolute; - not cloned> [space]
+# (default: the id's first segment). Its role is code, as wsm gives every repository: a space's
+# stores are its space.yml's stores: (wsm ls's sections)
 wsm_repo() {
-  local d="$2" id="$1" role="${3:-code}" space="${4:-${1%%/*}}"
+  local d="$2" id="$1" space="${3:-${1%%/*}}"
   [[ "$d" == - || "$d" == /* ]] || d="$HOME/${d#\~/}"
-  jq --arg r "$id" --arg d "$d" --arg role "$role" --arg sp "$space" '. + [{repository: $r, status: (if $d == "-" then "not installed" else "clean" end),
-      space: $sp, path: ($r | ltrimstr($sp + "/")), dir: (if $d == "-" then null else $d end), role: $role}]' \
+  jq --arg r "$id" --arg d "$d" --arg sp "$space" '. + [{repository: $r, status: (if $d == "-" then "not installed" else "clean" end),
+      space: $sp, path: ($r | ltrimstr($sp + "/")), dir: (if $d == "-" then null else $d end), role: "code", name: ($r | ltrimstr($sp + "/")), source: null}]' \
     "$STUB/wsm.json" > "$STUB/wsm.tmp" && mv "$STUB/wsm.tmp" "$STUB/wsm.json"
   rm -f "$HOME/.cache/dsm/stores.tsv"
 }
 
-# What wsm role ls --role=docs says: <space> <the repository its docs resolve to> [from] [parent]
-# (the space's parent, wsm 0.21.0's: none at the top); the stub answers role list only once one is
-# given (a wsm before 0.20.0 has none)
-wsm_role() {
-  [[ -f "$STUB/roles.json" ]] || printf '[]\n' > "$STUB/roles.json"
-  jq --arg s "$1" --arg r "$2" --arg f "${3:-own}" --arg p "${4:-}" \
-    '. + [{space: $s, role: "docs", repository: $r, from: $f, dir: "", parent: (if $p == "" then null else $p end)}]' \
-    "$STUB/roles.json" > "$STUB/roles.tmp" && mv "$STUB/roles.tmp" "$STUB/roles.json"
-  rm -f "$HOME/.cache/dsm/stores.tsv"
-}
-
 # What wsm ls says of an installed space: <space> <dir, ~-relative or absolute> (its space.yml's
-# directory) [its space.yml: wsm 0.23's file, by which the finder reads the space's stores:]; the
-# stub answers ls only once one is given
+# directory) [its space.yml, when not <dir>/space.yml]: wsm ls --json's file, by which the finder
+# reads the space's stores: (a space only a repository of names is listed without it, ls-sections)
 wsm_space() {
   local d="$2" f="${3:-}"
   [[ "$d" == /* ]] || d="$HOME/${d#\~/}"
@@ -161,13 +150,12 @@ repo_id() {
 
 # A docs store: <name> <yaml, \n-escaped: source.path, repos (paths), prefix; level and report are
 # a workflow layer's, ignored>. Written as dsm has it (FORMAT.md 2.6): the source a wsm repository
-# of role docs (the one at that directory, else <name>/<its directory's name>, in the space <name>
-# whose directory is the one above it), the space's space.yml naming it (stores: {docs: <its path>})
+# (the one at that directory, else <name>/<its directory's name>, in the space <name> whose
+# directory is the one above it), the space's space.yml naming it (stores: {docs: <its path>})
 # and the repos, each path a repo the stubs know (made a source when none): a source is one of the
 # space's repositories, {source: <id>} (anfs-mtsyn), the stub wsm listing it as wsm does (the
-# space's <id>, source: <id>, not linked: no dir; the stub wsm still says role docs, as a wsm
-# before 0.23 does), the store's .anfs/store.yml its prefix (default the name, its label).
-# project_v1 writes the old file instead
+# space's <id>, source: <id>, not linked: no dir), the store's .anfs/store.yml its prefix (default
+# the name, its label)
 project() {
   local name="$1" y sp p out sid space path spdir st
   y=$(printf '%b' "$2")
@@ -175,12 +163,9 @@ project() {
   sp="${sp/#\~/$HOME}"
   mkdir -p "$sp/.anfs"
   sid=$(jq -r --arg d "$sp" 'map(select(.dir == $d)) | .[0].repository // empty' "$STUB/wsm.json")
-  if [[ -n "$sid" ]]; then
-    jq --arg r "$sid" 'map(if .repository == $r then .role = "docs" else . end)' "$STUB/wsm.json" > "$STUB/wsm.tmp" &&
-      mv "$STUB/wsm.tmp" "$STUB/wsm.json"
-  else
+  if [[ -z "$sid" ]]; then
     sid="$name/${sp##*/}"
-    wsm_repo "$sid" "$sp" docs "$name"
+    wsm_repo "$sid" "$sp" "$name"
   fi
   space=$(jq -r --arg r "$sid" 'map(select(.repository == $r)) | .[0].space' "$STUB/wsm.json")
   path=$(jq -r --arg r "$sid" 'map(select(.repository == $r)) | .[0].path' "$STUB/wsm.json")
@@ -210,57 +195,6 @@ project() {
   if [[ -n "$rs" ]]; then printf 'repositories:\n%s' "$rs" > "$spdir/space.yml"; else printf 'repositories: []\n' > "$spdir/space.yml"; fi
   printf 'stores:\n  docs: %s\n' "$path" >> "$spdir/space.yml"
   rm -f "$HOME/.cache/dsm/stores.tsv"
-}
-
-# A store as its settings were before dsm, in the old file (chorus.yml: name, prefix, level, repos,
-# report.repos; read until dsm migrate), at its source, a repo the stubs know (made a source when none)
-project_v1() {
-  local name="$1" y sp p tag out
-  y=$(printf '%b' "$2")
-  sp=$(yq -r '.source.path // ""' <<< "$y")
-  sp="${sp/#\~/$HOME}"
-  mkdir -p "$sp"
-  repo_id "$sp" >/dev/null
-  out="name: $name"$'\n'
-  p=$(yq -r '.prefix // ""' <<< "$y"); [[ -z "$p" ]] || out+="prefix: $p"$'\n'
-  tag=$(yq -r '.level | tag' <<< "$y")
-  [[ "$tag" == '!!null' ]] || out+="level: $(yq -r '.level' <<< "$y")"$'\n'
-  p=$(_ids_yaml repos "$(yq -o=json -I=0 '.repos' <<< "$y")" "")
-  [[ -z "$p" ]] || out+="$p"$'\n'
-  if [[ "$(yq -r '.report | tag' <<< "$y")" != '!!null' ]]; then
-    out+="report:"$'\n'"$(_ids_yaml repos "$(yq -o=json -I=0 '.report.repos' <<< "$y")" "  ")"$'\n'
-  fi
-  printf '%s' "$out" > "$sp/chorus.yml"
-  rm -f "$HOME/.cache/dsm/stores.tsv"
-}
-
-# <key> <JSON value> <indent>: the key with each path made an id (a list), or the value as it is
-_ids_yaml() {
-  local key="$1" v="$2" ind="$3" p
-  case "$v" in
-    null) ;;
-    \[*)
-      printf '%s%s:\n' "$ind" "$key"
-      if [[ "$v" == "[]" ]]; then printf '%s  []\n' "$ind"; return 0; fi
-      while IFS= read -r p; do
-        if [[ "$p" == "~"* || "$p" == /* ]]; then p="${p/#\~/$HOME}"; p=$(repo_id "$p"); fi
-        printf '%s  - %s\n' "$ind" "$p"
-      done < <(jq -r '.[] | tostring' <<< "$v") ;;
-    *)
-      p=$(jq -r 'tostring' <<< "$v")
-      if [[ "$p" == "~"* || "$p" == /* ]]; then p="${p/#\~/$HOME}"; p=$(repo_id "$p"); fi
-      printf '%s%s: %s\n' "$ind" "$key" "$p" ;;
-  esac
-}
-
-# A docs store taken away: its space's repository is no longer role: docs (an edit of its
-# space.yml, which the cache watches: written again, the cache older)
-unstore() {
-  local d
-  jq 'map(if .role == "docs" then .role = "code" else . end)' "$STUB/wsm.json" > "$STUB/wsm.tmp" &&
-    mv "$STUB/wsm.tmp" "$STUB/wsm.json"
-  for d in $(jq -r '.[] | .dir // empty' "$STUB/wsm.json"); do [[ ! -f "${d%/*}/space.yml" ]] || touch "${d%/*}/space.yml"; done
-  [[ ! -f "$HOME/.cache/dsm/stores.tsv" ]] || touch -t 200001010000 "$HOME/.cache/dsm/stores.tsv"
 }
 
 # The usual fixture: ~/repo, whose commits count for store anfs (a source of its space), its

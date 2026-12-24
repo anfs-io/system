@@ -131,7 +131,7 @@ setup() {
   printf 'prefix: reg\n' > "$HOME/reg/.anfs/store.yml"
   : > "$HOME/reg/notices/.keep"
   git -C "$HOME/reg" add -A && git -C "$HOME/reg" commit -qm reg
-  wsm_repo acme/reg "$HOME/reg" code acme
+  wsm_repo acme/reg "$HOME/reg" acme
   printf 'repositories: [{source: code}]\nstores:\n  docs: docs\n  register: reg\n' > "$SPY"
   wsm_space acme "$HOME" "$SPY"
   run dsm store list --json
