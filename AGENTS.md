@@ -4762,14 +4762,14 @@ Rules:
   is empty, asks `path` with no arguments). The binary's `cmd_cd` only says the function is
   missing. Wrappers look `_anfs_cd` up at call time, so sourcing order does not matter.
 - **The rc file belongs to a shell package, never to `anfs/core`.** `anfs/zsh` owns
-  `.zshrc`/`.zshenv` and its sourcing loop; `anfs/bash` owns `.bashrc`/`.bash_profile`. With no
-  shell package installed nothing sources anything — `ppm` still works, but `ppm cd` and mise
+  `.zshenv`, `.zprofile`, `.zshrc` and `.base.zsh` (the base environment and anfs's line);
+  `anfs/bash` owns `.bashrc`/`.bash_profile`. With no shell package installed nothing sources anything — `ppm` still works, but `ppm cd` and mise
   activation are absent. A rc that adds the `sh/` tier must also add it to any reload helper it
   ships (`anfs/zsh` updates both `.zshrc` and `zsrc`).
 - **The rc sets the base environment before it sources any snippet** — XDG vars, `$BIN_DIR`,
   Homebrew, `$BIN_DIR` first on PATH. It must not live in a snippet: snippets guard on
   `command -v <tool>`, so a tool that isn't on PATH yet makes them silently no-op. This is why
-  `anfs/zsh` keeps that block in `.zshrc` rather than in `aliases.zsh`, and `anfs/bash` in
+  `anfs/zsh` keeps that block in `.base.zsh` rather than in `aliases.zsh`, and `anfs/bash` in
   `.bashrc`. Reloading must stay idempotent (`ensure_path` strips before prepending).
 - **Re-assert Homebrew's PATH entries on every rc run, outside the `shellenv` guard.**
   `brew shellenv` forks, so it sits behind `if [ -z "$HOMEBREW_PREFIX" ]` — everything else it
@@ -4807,9 +4807,13 @@ Rules:
   via autofs or NFS), SELinux labels binaries there `user_home_t` not `shell_exec_t`, and brew may
   link its own glibc. Neither package rolls the login shell back on remove — `anfs/bash` does not
   uninstall the formula, so the shell keeps working, and `/etc/shells` is machine-wide.
-- **The rc only loads for interactive shells** (`case $- in *i*)` in bash, zsh's own rule for
-  `.zshrc`). So `ssh host 'ppm ...'` gets the real `ppm` binary from PATH, not the wrapper, and
-  no mise activation. Test with `bash -lic`, never `bash -lc`.
+- **A login shell gets the environment, an interactive one the rest.** The base environment and
+  the `00-env` band load in a login shell that is not interactive too (`bash -l -c`, `zsh -l -c`:
+  pmm exec, an agent's or a script's shell; anfs-l64j, anfs-ugcc): `.bashrc`'s first half, which
+  `.bash_profile` sources, and anfs/zsh's `.base.zsh`, which `.zprofile` sources then (`.zshrc`
+  sources it in an interactive shell, after its early hook). The bands after `00-env` (the
+  wrappers, completion, the prompt) only in an interactive shell (the loader's rule), so `ssh host
+  'ppm ...'` gets the real `ppm` binary. Test the interactive rest with `bash -lic`.
 - **The rc loads band-major** (ADR anfs-001, its 2026-12-12 addendum): for each band in order,
   `00-env/`, `10-lib/`, `20-tools/`, `30-ui/`, `80-user/`, `90-local/`, it sources
   `sh/<band>/*.sh` and then `<shell>/<band>/*.<shell>`: `sh/00-env`, `zsh/00-env`, `sh/10-lib`,
