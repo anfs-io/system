@@ -644,10 +644,19 @@ anfs_link_src_state() {
 
 # The same into REPLY, with no subshell: for a caller that reads many links
 anfs_link_src_state_reply() {
-  local link="$1" cs
+  local link="$1" cs here p=""
   _anfs_link_canon "$2"; cs="$_ANFS_P"
   if [ -L "$link" ]; then
-    if _anfs_link_resolve "$link" && [ "$_ANFS_P" = "$cs" ]; then
+    # a link to a directory that is there: where it resolves is the directory cd -P enters, in this
+    # shell and back (no readlink for each: wsm show reads every link and skill of a space)
+    here="$PWD"
+    if [ -d "$link" ] && [ -n "$here" ] && [ -d "$here" ] && builtin cd -P -- "$link" 2>/dev/null; then
+      p="$PWD"
+      builtin cd -- "$here" 2>/dev/null || builtin cd -P -- "$here" 2>/dev/null || true
+    fi
+    if [ -n "$p" ]; then
+      if [ "$p" = "$cs" ] && [ -e "$2" ]; then REPLY=ok; else REPLY=wrong; fi
+    elif _anfs_link_resolve "$link" && [ "$_ANFS_P" = "$cs" ]; then
       if [ -e "$2" ]; then REPLY=ok; else REPLY="missing src"; fi
     else
       REPLY=wrong

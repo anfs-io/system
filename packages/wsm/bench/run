@@ -12,8 +12,9 @@
 #
 # THE SET: wsm ls and wsm show of the root (anfs-46eb9), each timed by wsm's own --time ("wsm:
 # time: list <ms> ms"), on an organisation of N spaces (its root and N-1 below it, one source,
-# every space installed by this checkout's wsm), in a HOME of the fixture's own with every XDG
-# directory inside it: nothing of this machine's spaces is read. Rows on stdout, "wsm ls" TAB
+# every space installed by this checkout's wsm; the root declares 5 repositories, local ones
+# cloned at its install, whose git status show reads), in a HOME of the fixture's own with every
+# XDG directory inside it: nothing of this machine's spaces is read. Rows on stdout, "wsm ls" TAB
 # <spaces> TAB <ms>, then "wsm show" the same. The wsm runs on ANFS_LIB when it is set (the
 # library of the checkout benched), else this checkout's.
 set -euo pipefail
@@ -76,7 +77,14 @@ make_fixture() {
     chmod 700 "$XDG_RUNTIME_DIR"
     ln -s "$src" "$HOME/.local/share/anfs/sources/syn/anfs"
     printf 'organizations:\n  syn:\n    resolve: auto\n    sources:\n      anfs: {origin: %s}\n' "$src" > "$HOME/.config/anfs/machine.yml"
-    printf 'id: synroot000\n' > "$src/spaces/space.yml"
+    printf 'id: synroot000\nrepositories:\n' > "$src/spaces/space.yml"
+    for (( i = 1; i <= 5; i++ )); do
+      git init -q -b main "$t/repos/r$i"
+      printf 'r%s\n' "$i" > "$t/repos/r$i/README"
+      git -C "$t/repos/r$i" add -A
+      git -C "$t/repos/r$i" -c user.name=bench -c user.email=bench@example.invalid commit -q -m r
+      printf '  - url: %s\n' "$t/repos/r$i" >> "$src/spaces/space.yml"
+    done
     local -a specs=(syn)
     for (( i = 1; i < n; i++ )); do
       mkdir -p "$src/spaces/s$i"

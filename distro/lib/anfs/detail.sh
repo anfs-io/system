@@ -400,8 +400,11 @@ anfs_block() {
   key="$REPLY"
   [[ "$_AD_K" == field ]] || { _anfs_detail_err "'$key' is a $_AD_K: a block is one value"; return; }
   [[ -n "$text" ]] || return 0
+  # the value parsed is --json's only: the text is shown as given
+  [[ "$parse" != --yaml && "$parse" != --json ]] || anfs_json_on || parse=-
   case "$parse" in
     "") _anfs_json_q "$text"; _AD_V[$key]="$REPLY" ;;
+    -) ;;
     --yaml) _AD_V[$key]=$(yq -o json -I0 '.' <<< "$text" 2>/dev/null) || _AD_V[$key]=$(_anfs_json_str "$text") ;;
     --json) _AD_V[$key]=$(yq -p json -o json -I0 '.' <<< "$text" 2>/dev/null) || _AD_V[$key]=$(_anfs_json_str "$text") ;;
     *) _anfs_detail_err "anfs_block: '$parse' is not --yaml or --json"; return ;;

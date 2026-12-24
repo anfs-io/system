@@ -59,6 +59,10 @@
 #   anfs_skill_prefetch   <dir>...              the CLI's list of each project, side by side, for
 #                                               the next anfs_skill_load of each (once)
 #   anfs_skill_prefetch_start <dir>...          the same, not waited for: the next load waits
+#   anfs_skill_hold                             the installed packages' names read once for the
+#                                               rest of the process (ANFS_SKILL_HELD), not once
+#                                               for each skill: a read of many skills that installs
+#                                               none (wsm show's, in a fork of its own)
 #   anfs_skill_places     <base> <scope>        ANFS_SKILL_PLACES: <base>/.agents/skills, then each
 #                                               harness folder that is another directory
 #   anfs_skill_link       <base> <scope> <name> <dir>   a link to <dir> at <place>/<name> in every
@@ -156,16 +160,16 @@ anfs_skill_package_agents() {
 # What is installed, ppm's to say (lib/ppm/installed.sh: its records are its own)
 _anfs_skill_ppm() { declare -F ppm_installed >/dev/null || source "${BASH_SOURCE[0]%/*}/../ppm/installed.sh"; }
 
-# meta.<key> of every installed ppm package that declares it (ppm_installed_meta: the package its
-# organisation's highest-priority source has, those that are gone left out), as one JSON array in
-# the records' order
-_anfs_skill_meta_values() {
-  local q v out=""
+# The installed packages' names (ppm_installed_names: the tables' key) into REPLY; held ones when
+# anfs_skill_hold read them
+_anfs_skill_names() {
+  if [[ -n "${ANFS_SKILL_HELD+x}" ]]; then REPLY="$ANFS_SKILL_HELD"; else ppm_installed_names; fi
+}
+
+anfs_skill_hold() {
   _anfs_skill_ppm
-  while IFS=$'\t' read -r q v; do
-    [[ -z "$v" ]] || out+="${out:+,}$v"
-  done < <(ppm_installed_meta "$1" 2>/dev/null)
-  printf '[%s]' "$out"
+  ppm_installed_names
+  ANFS_SKILL_HELD="$REPLY"
 }
 
 # yq <expr> over <files> in one run; when one of them does not parse (the whole run fails), each
@@ -183,7 +187,7 @@ _anfs_skill_yq_each() {
 }
 
 # The agents table, from the installed packages' meta.agent and meta.skills.project
-# (ppm_installed_meta: each its organisation's highest-priority source's): the ids, sorted, in
+# (ppm_installed_meta_files: each its organisation's highest-priority source's): the ids, sorted, in
 # _ANFS_SKILL_AGENT_IDS (csv); each id's display name in _ANFS_SKILL_DISPLAY and back in
 # _ANFS_SKILL_ID_OF (the first package's, in the records' order); the agents that read the shared
 # copy in _ANFS_SKILL_SHARED. Built once per process for each set of installed packages (their
@@ -192,33 +196,20 @@ _anfs_skill_yq_each() {
 declare -gA _ANFS_SKILL_DISPLAY=() _ANFS_SKILL_ID_OF=() _ANFS_SKILL_SHARED=()
 _ANFS_SKILL_TABLE_KEY="-" _ANFS_SKILL_AGENT_IDS="" _ANFS_SKILL_SCANNED=false
 _anfs_skill_table() {
-  local REPLY key q v json="" id d u ids="" fd
-  local -a agents=()
-  local -A proj=()
+  local REPLY key id d u ids=""
   _anfs_skill_ppm
-  ppm_installed_names; key="$REPLY"
+  _anfs_skill_names; key="$REPLY"
   [[ "$key" != "$_ANFS_SKILL_TABLE_KEY" ]] || return 0
   _ANFS_SKILL_DISPLAY=() _ANFS_SKILL_ID_OF=() _ANFS_SKILL_SHARED=()
   _ANFS_SKILL_TABLE_KEY="$key" _ANFS_SKILL_AGENT_IDS="" _ANFS_SKILL_SCANNED=false
   [[ -n "$key" ]] || return 0
-  # the two reads side by side (each looks every installed package up in its sources)
-  exec {fd}< <(ppm_installed_meta skills.project 2>/dev/null)
-  mapfile -t agents < <(ppm_installed_meta agent 2>/dev/null)
-  while IFS=$'\t' read -r -u "$fd" q v; do
-    [[ -z "$q" || -z "$v" ]] || proj[$q]="$v"
-  done
-  exec {fd}<&-
-  for q in ${agents[@]+"${agents[@]}"}; do
-    v="${q#*$'\t'}" q="${q%%$'\t'*}"
-    [[ -n "$q" && -n "$v" ]] || continue
-    json+="${json:+,}{\"a\":$v,\"p\":${proj[$q]:-null}}"
-  done
-  [[ -n "$json" ]] || return 0
+  # one yq over the installed packages' package.yml (ppm_installed_meta's: looked up once)
+  ppm_installed_meta_files
   while IFS=$'\t' read -r u id d; do
     [[ -n "$id" ]] || continue
     _anfs_skill_table_add "$id" "$d" "$u"
     ids+="$id"$'\n'
-  done < <(yq -p json -o yaml -r ".[] | .a as \$a | .p as \$p | $_ANFS_SKILL_ROWS" <<< "[$json]" 2>/dev/null)
+  done < <(_anfs_skill_yq_each "select(.meta.agent != null) | .meta.agent as \$a | .meta.skills.project as \$p | $_ANFS_SKILL_ROWS" ${PPM_META_FILES[@]+"${PPM_META_FILES[@]}"})
   _ANFS_SKILL_AGENT_IDS=$(sort -u <<< "$ids" | sed '/^$/d' | paste -sd, -)
 }
 
@@ -612,12 +603,13 @@ declare -gA _ANFS_SKILL_FOLDERS=()
 _anfs_skill_folders() {
   local key="$1|" out
   _anfs_skill_ppm
-  ppm_installed_names; key+="$REPLY"
+  _anfs_skill_names; key+="$REPLY"
   if [[ -n "${_ANFS_SKILL_FOLDERS[$key]+x}" ]]; then REPLY="${_ANFS_SKILL_FOLDERS[$key]}"; return 0; fi
   gitsrc_collect
-  out=$(_anfs_skill_meta_values skills | ANFS_SKILL_SCOPE="$1" yq -p json -r \
-      '.[] | select(tag == "!!map") | [.[strenv(ANFS_SKILL_SCOPE)]] | flatten | .[] | select(. != null)' 2>/dev/null \
-    | awk 'NF && !seen[$0]++')
+  ppm_installed_meta_files
+  out=$(ANFS_SKILL_SCOPE="$1" _anfs_skill_yq_each \
+      'select(.meta.skills | tag == "!!map") | [.meta.skills[strenv(ANFS_SKILL_SCOPE)]] | flatten | .[] | select(. != null)' \
+      ${PPM_META_FILES[@]+"${PPM_META_FILES[@]}"} | awk 'NF && !seen[$0]++')
   _ANFS_SKILL_FOLDERS[$key]="$out"
   REPLY="$out"
 }

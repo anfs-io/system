@@ -203,19 +203,35 @@ _anfs_ev_path_try() {
   fi
   return 1
 }
+# The canonical path of directory <dir> (absolute) into REPLY, in this shell and back: no subshell,
+# a scope is resolved at a tool's start. 1, REPLY empty, when it cannot be entered
+_anfs_ev_canon() {
+  local here="$PWD"
+  REPLY=""
+  if [[ -n "$here" && -d "$here" ]]; then
+    builtin cd -P -- "$1" 2>/dev/null || return 1
+    REPLY="$PWD"
+    builtin cd -- "$here" 2>/dev/null || builtin cd -P -- "$here" 2>/dev/null || true
+  else
+    REPLY=$(cd -P -- "$1" 2>/dev/null && pwd -P) || { REPLY=""; return 1; }
+  fi
+}
+
 _anfs_ev_path_of() {
   local d="$1" root c cr
   _anfs_ev_root; root="$REPLY"
   _anfs_ev_path_try "$d" "$root" && return 0
   # Through links: both sides canonical
-  c=$(cd -P -- "$d" 2>/dev/null && pwd -P) || { REPLY=""; return 0; }
-  cr=$(cd -P -- "$root" 2>/dev/null && pwd -P) || cr="$root"
+  _anfs_ev_canon "$d" || return 0
+  c="$REPLY"
+  if _anfs_ev_canon "$root"; then cr="$REPLY"; else cr="$root"; fi
   _anfs_ev_path_try "$c" "$cr" && return 0
   # A local source: <sources>/<org>/<dir> is a link to it
   local s sc
   for s in "$ANFS_SOURCES_HOME"/*/*; do
     [[ -L "$s" && -d "$s/spaces" ]] || continue
-    sc=$(cd -P -- "$s/spaces" 2>/dev/null && pwd -P) || continue
+    _anfs_ev_canon "$s/spaces" || continue
+    sc="$REPLY"
     if [[ "$c" == "$sc" || "$c" == "$sc"/* ]]; then
       _anfs_ev_mount "${s#"$ANFS_SOURCES_HOME"/}"
       REPLY+="${c#"$sc"}"

@@ -85,8 +85,20 @@ _anfs_kinds_sort() {
     if [[ -n "${_ANFS_KIND_CORE[$n]:-}" ]]; then core+=("$n"); else rest+=("$n"); fi
   done
   if (( ${#rest[@]} > 1 )); then
-    mapfile -t rest < <(i=0; for n in "${rest[@]}"; do
-      o="${ANFS_KIND_ORDER[$n]:-50}"; printf '%05d\t%05d\t%s\n' "$o" "$i" "$n"; i=$((i + 1)); done | LC_ALL=C sort | cut -f3)
+    # by order:, stable (the first declared first): an insertion sort in the shell, no fork at
+    # every start (a few kinds); each order as printf's %d reads it
+    local -a sorted=() keys=()
+    local j
+    for n in "${rest[@]}"; do
+      printf -v o '%d' "${ANFS_KIND_ORDER[$n]:-50}"
+      j=${#sorted[@]}
+      while (( j > 0 && keys[j - 1] > o )); do
+        sorted[j]="${sorted[j - 1]}" keys[j]="${keys[j - 1]}"
+        j=$((j - 1))
+      done
+      sorted[j]="$n" keys[j]="$o"
+    done
+    rest=("${sorted[@]}")
   fi
   ANFS_KINDS=(${core[@]+"${core[@]}"} ${rest[@]+"${rest[@]}"})
   local tools=" " t

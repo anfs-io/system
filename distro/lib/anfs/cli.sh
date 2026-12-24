@@ -431,7 +431,10 @@ cli_group() {
   [[ "${3:-}" != --default ]] || CLI_GROUP_DEFAULT[$1]="${4:?cli_group $1: --default needs a sub-command}"
   [[ "${5:-}" != --default-args ]] || CLI_GROUP_DEFAULT_ARGS[$1]=1
   CLI_NAMES+=("$1") CLI_SUMMARIES+=("${2:-}")
-  _cli_section_bind "$1" "$([[ "$1" != *" "* ]] || printf '%s' "${1% *}")"
+  # its parent: "" or the group it is in (no subshell: every tool declares its groups at start)
+  local parent=""
+  [[ "$1" != *" "* ]] || parent="${1% *}"
+  _cli_section_bind "$1" "$parent"
 }
 
 # A section is bound to the scope of the first command declared after it (its parent: "" or a

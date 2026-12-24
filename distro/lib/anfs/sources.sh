@@ -385,21 +385,36 @@ gitsrc_collect() {
     o_pos[$o]=$n; n=$((n + 1))
     [[ -z "${in_def[$o]:-}" ]] || o_pos[$o]=$((100000 + n))
   done
-  local -a oorder=() order=()
-  mapfile -t oorder < <(for o in ${all_orgs[@]+"${all_orgs[@]}"}; do
+  # (each sorted in the shell, an insertion sort: a few organisations and sources, no fork at
+  # every collect; a priority as printf's %d reads it)
+  local -a oorder=() order=() k1=() k2=() k3=()
+  local f1 f2 f3 j q
+  for o in ${all_orgs[@]+"${all_orgs[@]}"}; do
     [[ -n "${s_at[$o/$GITSRC_DEFAULT_DIR]+x}" ]] || continue
-    if [[ -n "${o_prio[$o]:-}" ]]; then printf '0\t%012d\t%012d\t%s\n' "${o_prio[$o]}" "${o_pos[$o]}" "$o"
-    else printf '1\t%012d\t%012d\t%s\n' 0 "${o_pos[$o]}" "$o"
-    fi
-  done | LC_ALL=C sort -t$'\t' -k1,1n -k2,2n -k3,3n | cut -f4)
+    if [[ -n "${o_prio[$o]:-}" ]]; then f1=0; printf -v f2 '%d' "${o_prio[$o]}"; else f1=1 f2=0; fi
+    f3="${o_pos[$o]}" j=${#oorder[@]}
+    while (( j > 0 && (k1[j - 1] > f1 || (k1[j - 1] == f1 && (k2[j - 1] > f2 || (k2[j - 1] == f2 && k3[j - 1] > f3)))) )); do
+      oorder[j]="${oorder[j - 1]}" k1[j]="${k1[j - 1]}" k2[j]="${k2[j - 1]}" k3[j]="${k3[j - 1]}"
+      j=$((j - 1))
+    done
+    oorder[j]="$o" k1[j]="$f1" k2[j]="$f2" k3[j]="$f3"
+  done
   local -A o_rank=()
   n=0
   for o in ${oorder[@]+"${oorder[@]}"}; do o_rank[$o]=$n; n=$((n + 1)); done
-  if (( ${#ids[@]} > 0 )); then
-    mapfile -t order < <(for i in "${!ids[@]}"; do
-      printf '%012d\t%012d\t%s\n' "${o_rank[${s_org[$i]}]}" "${s_rank[$i]}" "$i"
-    done | LC_ALL=C sort -t$'\t' -k1,1n -k2,2n | cut -f3)
-  fi
+  # by organisation, then rank (a tie by the index, as text)
+  k1=() k2=()
+  for i in "${!ids[@]}"; do
+    f1="${o_rank[${s_org[$i]}]:-0}" f2="${s_rank[$i]:-0}" j=${#order[@]}
+    while (( j > 0 )); do
+      q="${order[j - 1]}"
+      (( k1[j - 1] > f1 || (k1[j - 1] == f1 && k2[j - 1] > f2) )) ||
+        { (( k1[j - 1] == f1 && k2[j - 1] == f2 )) && [[ "$q" > "$i" ]]; } || break
+      order[j]="$q" k1[j]="${k1[j - 1]}" k2[j]="${k2[j - 1]}"
+      j=$((j - 1))
+    done
+    order[j]="$i" k1[j]="$f1" k2[j]="$f2"
+  done
 
   GITSRC_O_NAMES=() GITSRC_O_ORIGINS=() GITSRC_O_RESOLVE=() GITSRC_O_PRIOS=() GITSRC_O_UIS=()
   GITSRC_O_LAYERS=() GITSRC_O_MINE=()
@@ -425,9 +440,13 @@ gitsrc_collect() {
     gitsrc_debug "Source: $REPLY -> ${ids[$i]} (${s_lay[$i]}, resolve: ${o_res[$o]:-explicit}${o_prio[$o]:+, priority: ${o_prio[$o]}}${s_ref[$i]:+, ref: ${s_ref[$i]}}${s_clone[$i]:+, clone: ${s_clone[$i]}})"
   done
   _GITSRC_VIEW_SIG="$sig"
-  _GITSRC_VIEW=$(declare -p GITSRC_NAMES GITSRC_URLS GITSRC_ORIGINS GITSRC_RESOLVE GITSRC_REFS GITSRC_PRIOS GITSRC_UIS \
+  # each one's declaration made global (a line each: declare -p escapes a newline in a value)
+  _GITSRC_VIEW=$'\n'$(declare -p GITSRC_NAMES GITSRC_URLS GITSRC_ORIGINS GITSRC_RESOLVE GITSRC_REFS GITSRC_PRIOS GITSRC_UIS \
     GITSRC_LAYERS GITSRC_ORGS GITSRC_MINE GITSRC_CLONES GITSRC_O_NAMES GITSRC_O_ORIGINS GITSRC_O_RESOLVE \
-    GITSRC_O_PRIOS GITSRC_O_UIS GITSRC_O_LAYERS GITSRC_O_MINE GITSRC_KLAY | sed 's/^declare -a /declare -ga /; s/^declare -A /declare -gA /')
+    GITSRC_O_PRIOS GITSRC_O_UIS GITSRC_O_LAYERS GITSRC_O_MINE GITSRC_KLAY)
+  _GITSRC_VIEW="${_GITSRC_VIEW//$'\n'declare -a /$'\n'declare -ga }"
+  _GITSRC_VIEW="${_GITSRC_VIEW//$'\n'declare -A /$'\n'declare -gA }"
+  _GITSRC_VIEW="${_GITSRC_VIEW#$'\n'}"
   [[ -z "${GITSRC_VIEW_FILE:-}" ]] || _gitsrc_view_keep "$GITSRC_VIEW_FILE"
 }
 

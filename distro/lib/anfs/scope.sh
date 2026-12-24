@@ -63,13 +63,15 @@ _anfs_scope_source_org() {
   REPLY=""
   [[ -n "$root" && -d "$root" ]] || return 1
   if [[ "$d" == "$root"/*/* ]]; then REPLY="${d#"$root"/}"; REPLY="${REPLY%%/*}"; return 0; fi
-  cr=$(cd -P -- "$root" 2>/dev/null && pwd -P) || cr="$root"
+  if _anfs_ev_canon "$root"; then cr="$REPLY"; else cr="$root"; fi
+  REPLY=""
   if [[ -n "$c" && "$c" == "$cr"/*/* ]]; then REPLY="${c#"$cr"/}"; REPLY="${REPLY%%/*}"; return 0; fi
   # a local source: <sources>/<org>/<label> is a link to it
   [[ -n "$c" ]] || return 1
   for s in "$root"/*/*; do
     [[ -L "$s" ]] || continue
-    sc=$(cd -P -- "$s" 2>/dev/null && pwd -P) || continue
+    _anfs_ev_canon "$s" || continue
+    sc="$REPLY"
     if [[ "$c" == "$sc" || "$c" == "$sc"/* ]]; then
       REPLY="${s#"$root"/}"; REPLY="${REPLY%%/*}"
       return 0
@@ -90,7 +92,7 @@ anfs_scope_at() {
   _anfs_ev_path_of "${d:-/}"
   org="${REPLY%%/*}"
   if [[ -z "$org" ]]; then
-    c=$(cd -P -- "${d:-/}" 2>/dev/null && pwd -P) || c=""
+    if _anfs_ev_canon "${d:-/}"; then c="$REPLY"; else c=""; fi
     _anfs_scope_source_org "$d" "$c" && org="$REPLY"
   fi
   [[ -n "$org" && "$org" != .* && -d "${ANFS_SOURCES_HOME:-/nonexistent}/$org" ]] || return 1

@@ -38,6 +38,12 @@
 #                              (lib/anfs/resolve.sh, loaded by the caller). `ppm list --meta <key>
 #                              --json`'s value, in-process; one whose package.yml does not read
 #                              is said on stderr and skipped
+#   ppm_installed_meta_files   the package.yml ppm_installed_meta reads of each installed package,
+#                              in the records' order, into PPM_META_FILES (and each one's
+#                              <org>/<pkg> in PPM_META_PKG, by file): looked up once per process for
+#                              each set of installed packages, so a caller that forks after it (a
+#                              read of several keys side by side) looks them up once; yq on them
+#                              is the caller's
 #   ppm_claims_rename <old> <new>
 #                              every record's claim <old> (a by: label: stack:anfs/agents) becomes
 #                              <new>; the number of records changed into REPLY. Under ppm's lock
@@ -157,18 +163,45 @@ ppm_installed_manifests() {
 }
 
 ppm_installed_meta() {
-  local key="$1" dir path="" part out f q
-  local -a qs=() metas=()
+  local key="$1" path="" part out f
   [[ "$key" =~ ^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$ ]] || return 64
   for part in ${key//./ }; do path+="[\"$part\"]"; done
+  ppm_installed_meta_files
+  (( ${#PPM_META_FILES[@]} )) || return 0
+  local expr="select(.meta$path != null) | filename + \"\\t\" + (.meta$path | @json | sub(\"\\n\"; \" \"))"
+  if out=$(yq -r -o yaml "$expr" "${PPM_META_FILES[@]}" 2>/dev/null); then :; else
+    # one that does not parse fails the run: each on its own, so the rest still count
+    out=""
+    for f in "${PPM_META_FILES[@]}"; do
+      if part=$(yq -r -o yaml "$expr" "$f" 2>/dev/null); then out+="$part"$'\n'
+      else printf 'ppm: %s: its package.yml does not read (yq): skipped\n' "${PPM_META_PKG[$f]}" >&2
+      fi
+    done
+  fi
+  while IFS=$'\t' read -r f part; do
+    [[ -n "$f" && -n "${PPM_META_PKG[$f]:-}" ]] || continue
+    printf '%s\t%s\n' "${PPM_META_PKG[$f]}" "$part"
+  done <<< "$out"
+  return 0
+}
+
+declare -ga PPM_META_FILES=()
+declare -gA PPM_META_PKG=()
+_PPM_META_KEY="-"
+ppm_installed_meta_files() {
+  local dir q f key
+  local -a qs=()
   _ppm_state_reply; dir="$REPLY/installed"
-  _PPM_META_Q=()
-  ppm_installed_names; read -r -a qs <<< "$REPLY"
+  ppm_installed_names
+  key="$dir|${ANFS_SOURCES_HOME:-}|$REPLY"
+  [[ "$key" != "$_PPM_META_KEY" ]] || return 0
+  PPM_META_FILES=() PPM_META_PKG=() _PPM_META_KEY="$key"
+  read -r -a qs <<< "$REPLY"
   (( ${#qs[@]} )) || return 0
   # each one's directory: anfs_find's lines then a blank one per package, its first line (the
   # highest-priority source that has it) the one taken; the caller's sources kept (a subshell)
   while IFS=$'\t' read -r q f; do
-    [[ ! -f "$f" ]] || { metas+=("$f"); _PPM_META_Q["$f"]="$q"; }
+    [[ ! -f "$f" ]] || { PPM_META_FILES+=("$f"); PPM_META_PKG["$f"]="$q"; }
   done < <(
     ANFS_RESOLVE_MARKER="" ANFS_NAME_NEST=false
     declare -F anfs_sources >/dev/null && anfs_sources packages 2>/dev/null || exit 0
@@ -179,24 +212,8 @@ ppm_installed_meta() {
     done | awk -F '\t' '/^#/ { q = substr($0, 2); first = 1; next } !NF { first = 1; next }
       first == 0 { next } { first = 0; if ($3 != "") print q "\t" $3 "/package.yml" }'
   )
-  (( ${#metas[@]} )) || return 0
-  local expr="select(.meta$path != null) | filename + \"\\t\" + (.meta$path | @json | sub(\"\\n\"; \" \"))"
-  if out=$(yq -r -o yaml "$expr" "${metas[@]}" 2>/dev/null); then :; else
-    # one that does not parse fails the run: each on its own, so the rest still count
-    out=""
-    for f in "${metas[@]}"; do
-      if part=$(yq -r -o yaml "$expr" "$f" 2>/dev/null); then out+="$part"$'\n'
-      else printf 'ppm: %s: its package.yml does not read (yq): skipped\n' "${_PPM_META_Q[$f]}" >&2
-      fi
-    done
-  fi
-  while IFS=$'\t' read -r f part; do
-    [[ -n "$f" && -n "${_PPM_META_Q[$f]:-}" ]] || continue
-    printf '%s\t%s\n' "${_PPM_META_Q[$f]}" "$part"
-  done <<< "$out"
   return 0
 }
-declare -gA _PPM_META_Q=()
 
 ppm_claims_rename() {
   local dir t out n=0

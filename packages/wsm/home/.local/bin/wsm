@@ -2205,10 +2205,18 @@ _skill_chain() {
 # An address (a string entry, psm's syntax: lib/anfs/skill.sh) that names a source's skill goes to
 # SK_LINKS instead, "<name>|<dir>|<address>": linked, never through the CLI; SK_LINKS_FROM the
 # space that states each.
-SK_ROWS=() SK_LINKS=() SK_LINKS_FROM=() SK_BAD=0
+# SKR_KEPT: a space whose rows were just read, kept for its next call (wsm show's skills fork reads
+# them quietly first): that call takes them as they are and says their warnings (SKR_WARN) then.
+SK_ROWS=() SK_LINKS=() SK_LINKS_FROM=() SK_BAD=0 SKR_KEPT="" SKR_WARN=()
 _skill_rows() {
-  local id="$1" repo names tag d st own have=$'\n'
-  SK_ROWS=() SK_LINKS=() SK_LINKS_FROM=() SK_BAD=0
+  local id="$1" repo names tag d st own have=$'\n' w
+  if [[ -n "$SKR_KEPT" && "$SKR_KEPT" == "$id" ]]; then
+    SKR_KEPT=""
+    for w in ${SKR_WARN[@]+"${SKR_WARN[@]}"}; do warn "$w"; done
+    return 0
+  fi
+  SKR_KEPT=""
+  SK_ROWS=() SK_LINKS=() SK_LINKS_FROM=() SK_BAD=0 SKR_WARN=()
   _meta_load "$id"
   _skill_chain "$id"
   _meta_load "${SK_CHAIN[@]}"
@@ -2219,12 +2227,12 @@ _skill_rows() {
       [[ -n "$repo$names$tag" ]] || continue
       if [[ -z "$repo" ]]; then
         $own || continue
-        warn "a skills: entry of $id has no repo"; SK_BAD=$((SK_BAD + 1)); continue
+        _skr_warn "a skills: entry of $id has no repo"; SK_BAD=$((SK_BAD + 1)); continue
       fi
       if [[ "$tag" == '!!addr' ]]; then
         if ! anfs_skill_parse "$repo"; then
           $own || continue
-          warn "$id: skills: $ANFS_SKILL_ERR"
+          _skr_warn "$id: skills: $ANFS_SKILL_ERR"
           SK_BAD=$((SK_BAD + 1))
           continue
         fi
@@ -2245,7 +2253,7 @@ _skill_rows() {
           [[ "$d" == /* ]] || d="${SPACE_DIR[$st]}/$d"
           if ! d=$(cd -P -- "$d" 2>/dev/null && pwd -P); then
             $own || continue
-            warn "no such skills directory in $id: $repo"
+            _skr_warn "no such skills directory in $id: $repo"
             SK_BAD=$((SK_BAD + 1))
             continue
           fi
@@ -2254,7 +2262,7 @@ _skill_rows() {
             names=$(anfs_skill_dir_skills "$d" | paste -sd, -)
             if [[ -z "$names" ]]; then
               $own || continue
-              warn "no <skill>/SKILL.md in $(_display "$d") ($id)"; SK_BAD=$((SK_BAD + 1)); continue
+              _skr_warn "no <skill>/SKILL.md in $(_display "$d") ($id)"; SK_BAD=$((SK_BAD + 1)); continue
             fi
           fi
           ;;
@@ -2267,6 +2275,9 @@ _skill_rows() {
     done <<< "${META_SKILLS[$st]:-}"
   done
 }
+
+# A warning of _skill_rows: said, and kept for a call that takes kept rows
+_skr_warn() { SKR_WARN+=("$*"); warn "$*"; }
 
 # The links in <home>'s skill places into a source's skills/ that space <id> no longer has (after
 # _skill_rows: not in SK_LINKS; a skill its own space.yml, or a space above it, dropped), into
@@ -5226,13 +5237,20 @@ cmd_list() {
 # `wsm show SPACE`: one space (an id, never a prefix): ls's keys and its files and links (ls <id>
 # --json, read back), then the skills and repositories it declares as skill ls and repo ls list
 # them, and its space.yml as written. A read: anfs-ui's space page reads it through the toolkit API.
+# An installed space's ls runs in a fork beside the reads of the rest (_show_reads), and is said
+# first.
 cmd_show() {
-  local spec="$1" out id="" tag a b c d e f g h i j k sep="$ANFS_US" sect="{}"
+  local spec="$1" out id="" tag a b c d e f g h i j k sep="$ANFS_US" sect="{}" read_id="" text
   _spec_named "$spec"; spec="$REPLY"
   _spec_ok "$spec"
   [[ "$spec" != */ ]] || usage_err "show takes one space, not a prefix: $spec (wsm ls $spec)"
-  [[ -z "${SPACE_DIR[$spec]:-}" ]] || _show_prefetch "$spec"
-  out=$(ANFS_JSON=1 ANFS_TABLE= CLI_COMMAND=list cmd_list "$spec") || exit $?
+  _show_list_start "$spec"
+  if [[ -n "${SPACE_DIR[$spec]:-}" ]]; then
+    _show_reads "$spec"
+    read_id="$spec"
+  fi
+  _show_list_take || exit $?
+  out="$REPLY"
   while IFS="$sep" read -r tag a b c d e f g h i j k; do
     case "$tag" in
       h)
@@ -5255,52 +5273,32 @@ cmd_show() {
       c) anfs_entry containers "$a" ;;
       m) anfs_entry machines "$a" ;;
     esac
-  done < <(WSM_SEP="$sep" yq -p json -o yaml -r '.[0] | ((["h", .space, .status, .dir, .note, .id, .coordinator, .state, .next, .reason, .parent, .stamp] | map(. // "") | join(strenv(WSM_SEP))),
-    ("s" + strenv(WSM_SEP) + ((.sections // {}) | to_json(0))),
-    (.files[]? | ["f", .file, .status] | map(. // "") | join(strenv(WSM_SEP))),
-    (.links[]? | ["l", .dest, .src, .status] | map(. // "") | join(strenv(WSM_SEP))),
-    (.containers[]? | "c" + strenv(WSM_SEP) + .), (.machines[]? | "m" + strenv(WSM_SEP) + .))' <<< "$out")
+  done <<< "$out"
   [[ -n "$id" ]] || fail "$EX_NOTFOUND" "no space $spec (wsm ls)"
-  # the sections other tools read (wsm ls --json's): as written
+  # the sections other tools read (wsm ls --json's): as written (their YAML, the text's, read in
+  # the fork too)
   if [[ "$sect" == "{}" ]]; then anfs_block --text none sections "{}" --json
-  else anfs_block --text "$(yq -p json -o yaml <<< "$sect")" sections "$sect" --json
+  else anfs_block --text "$SHOW_SECT_YAML" sections "$sect" --json
   fi
   _require_yq
   _spaces_load
   _root_load
   _state_load false
   if [[ -n "${SPACE_DIR[$id]:-}" ]]; then
-    _meta_load "$id"
-    # the repositories first, while the skills CLI started above runs; said after the skills
-    local repos pol_yaml pol_json set_yaml set_json
-    ROWS=""
-    _roles_load
-    _repo_rows "$id"
-    repos="$ROWS" ROWS=""
-    # the policy, merged: each value with its layer (space.yml, or wsm's default); its settings
-    # (wsm:), merged down the spaces: each value with its layer (anfs-7lsa5). Said after the lists
-    _policy_merged "$id"
-    pol_yaml="$POL_YAML" pol_json="$POL_JSON"
-    _settings_merged "$id"
-    anfs_layers_values >/dev/null || true
-    set_yaml=$(anfs_layers_yaml) set_json=$(anfs_layers_json)
-    anfs_layers_reset
-    _skill_list_rows "$id"
+    [[ "$id" == "$read_id" ]] || _show_reads "$id"
     while IFS="$sep" read -r a b c d e f; do
       [[ -z "$a" ]] || anfs_entry skills "$a" "$b" status="$b" repo="$c" name="$e" from="$f"
-    done <<< "$ROWS"
-    ROWS="$repos"
+    done <<< "$SHOW_SKILLS"
     while IFS="$sep" read -r a b c d e f g h i j k; do
       [[ -n "$a" ]] || continue
       anfs_entry repos "$a" "$b" status="$b" url="$c" ahead="$d" path="$f" dir="$g" name="$i" source="$j"
-    done <<< "$ROWS"
-    anfs_block --text "$pol_yaml" merged "$pol_json" --json
-    anfs_block --text "$set_yaml" settings "$set_json" --json
+    done <<< "$SHOW_REPOS"
+    anfs_block --text "$SHOW_POL_YAML" merged "$SHOW_POL_JSON" --json
+    anfs_block --text "$SHOW_SET_YAML" settings "$SHOW_SET_JSON" --json
     # the drift check, apart: the policy files wsm install recorded for the adapter, against the
     # policy above (an installed space with an id: wsm ls's coordinator outdated is these differing)
     if [[ -n "${INSTALLED[$id]:-}" ]]; then
-      _coord_state "$id"
-      if [[ -n "$REPLY" ]]; then
+      if [[ -n "$SHOW_CS" ]]; then
         local rl="Recorded at install, against the policy now"
         anfs_entry --label "$rl" --text "coordinator: ${CS_CUR:-nothing recorded} (the policy: $CS_WANT)" recorded coordinator "" \
           recorded="$CS_CUR" wanted="$CS_WANT"
@@ -5310,9 +5308,165 @@ cmd_show() {
           recorded="$CS_AN_CUR" wanted="$CS_AN_WANT"
       fi
     fi
-    anfs_block space_yml "$(cat -- "${SPACE_DIR[$id]}/space.yml")"
+    # as $(cat) gives it, no fork
+    text=""
+    IFS= read -r -d '' text < "${SPACE_DIR[$id]}/space.yml" || true
+    while [[ "$text" == *$'\n' ]]; do text="${text%$'\n'}"; done
+    anfs_block space_yml "$text"
   fi
   anfs_detail
+}
+
+# wsm show's reads of space <id> but ls's (after _state_load), while ls runs in its fork: its
+# repositories (their clones' git status started first), its policy and settings merged, its
+# skills (in a fork of their own, started first: the CLI's list is most of their time), into
+# SHOW_REPOS, SHOW_POL_YAML and _JSON, SHOW_SET_YAML and _JSON and SHOW_SKILLS; an installed one's
+# drift check into SHOW_CS (_coord_state's, and its CS_*). A failed one stops show, after ls's own
+# failure if it failed too
+SHOW_REPOS="" SHOW_POL_YAML="" SHOW_POL_JSON="" SHOW_SET_YAML="" SHOW_SET_JSON="" SHOW_SKILLS="" SHOW_CS=""
+_show_reads() {
+  local id="$1" sfd url path ref rsrc home
+  local -a dirs=()
+  _require_yq
+  _spaces_load
+  _root_load
+  _state_load false
+  _meta_load "$id"
+  _show_job_start sfd _show_skill_job "$id" SHOW_SKILLS
+  if [[ -n "${INSTALLED[$id]:-}" ]]; then
+    _home_of "$id"; home="$REPLY"
+    _repo_entries_load "$id"
+    while IFS= read -r url && IFS= read -r path && IFS= read -r ref && IFS= read -r rsrc; do
+      [[ -z "$path" ]] || dirs+=("$home/$path")
+    done <<< "${REPO_ENTRIES[${SPACE_DIR[$id]}/space.yml]:-}"
+    anfs_repo_state_prefetch ${dirs[@]+"${dirs[@]}"}
+  fi
+  ROWS=""
+  _roles_load
+  _repo_rows "$id"
+  SHOW_REPOS="$ROWS" ROWS=""
+  # the policy merged: each value with its layer (space.yml, or wsm's default); the settings
+  # (wsm:) merged down the spaces (anfs-7lsa5)
+  _policy_merged "$id"
+  SHOW_POL_YAML="$POL_YAML" SHOW_POL_JSON="$POL_JSON"
+  _settings_merged "$id"
+  anfs_layers_values >/dev/null || true
+  SHOW_SET_YAML=$(anfs_layers_yaml) SHOW_SET_JSON=$(anfs_layers_json)
+  anfs_layers_reset
+  SHOW_CS=""
+  if [[ -n "${INSTALLED[$id]:-}" ]]; then _coord_state "$id"; SHOW_CS="$REPLY"; fi
+  _show_job_take "$sfd" SHOW_SKILLS || _show_job_failed $?
+}
+
+# Its skills as skill ls lists them. In wsm show's fork: when it has npx skills, the CLI's list
+# started first (_skill_list_rows' anfs_skill_load reads it), the harnesses' folders and agents read
+# while it runs; its skill rows read quietly first, kept for _skill_list_rows (said there). A read:
+# the installed packages' names held
+_show_skill_job() {
+  local id="$1" home
+  anfs_skill_hold
+  if [[ -n "${INSTALLED[$id]:-}" ]]; then
+    _home_of "$id"; home="$REPLY"
+    _skill_rows "$id" 2>/dev/null
+    SKR_KEPT="$id"
+    if [[ ${#SK_ROWS[@]} -gt 0 ]] && _home_ok "$home" 2>/dev/null && anfs_skill_require 2>/dev/null; then
+      anfs_skill_prefetch_start "$home"
+    fi
+    _anfs_skill_folders project
+    [[ ${#SK_ROWS[@]} -eq 0 ]] || _agents
+  fi
+  ROWS=""
+  _skill_list_rows "$id"
+  SHOW_SKILLS="$ROWS"
+}
+
+# A read of wsm show's, in a fork beside the others and not waited for: <fn> <id> run there
+# (errexit on, as here; its stdout nothing; its own temp directory, in the run's), then each
+# variable <name>... as it set it, behind a 0x1e each, then its exit status. The fork's fd into the
+# variable <fdvar>; _show_job_take reads it.
+# Usage: _show_job_start <fdvar> <fn> <id> <name>...
+_show_job_start() {
+  local _v="$1" _fn="$2" _id="$3" _j
+  shift 3
+  _wsm_tmp
+  exec {_j}< <(
+    set +e
+    (
+      set -e
+      _SHOW_LFD="" WSM_TMP="$WSM_TMP/$_fn"
+      mkdir -p -- "$WSM_TMP"
+      "$_fn" "$_id" >/dev/null
+      for _n in "$@"; do printf '%s\x1e' "${!_n}"; done
+    )
+    printf '%s' "$?"
+  )
+  printf -v "$_v" '%s' "$_j"
+}
+
+# The variables <name>... of the job on <fd>, as it set them; its exit status
+_show_job_take() {
+  local _fd="$1" _all="" _rc _n
+  shift
+  IFS= read -r -d '' -u "$_fd" _all || true
+  exec {_fd}<&-
+  _rc="${_all##*$'\x1e'}"
+  [[ "$_rc" =~ ^[0-9]+$ ]] || _rc=1
+  (( _rc == 0 )) || return "$_rc"
+  for _n in "$@"; do
+    printf -v "$_n" '%s' "${_all%%$'\x1e'*}"
+    _all="${_all#*$'\x1e'}"
+  done
+}
+
+# A job of wsm show's failed with <status>: ls's, started first, said first when it failed too
+_show_job_failed() {
+  _show_list_failed
+  exit "$1"
+}
+
+# wsm show's ls of space <id> (ls <id> --json), started in a fork and not waited for: read by
+# _show_list_take. The fork reads the JSON back too, in one yq: its rows (h, the keys; s, the
+# sections as JSON; f, l, c and m: each file, link, container and machine), then behind a 0x1e the
+# sections as YAML (the text's), then its exit status behind a 0x1f
+_SHOW_LFD=""
+_show_list_start() {
+  _wsm_tmp
+  exec {_SHOW_LFD}< <(
+    WSM_TMP="$WSM_TMP/list"
+    mkdir -p -- "$WSM_TMP"
+    out=$(ANFS_JSON=1 ANFS_TABLE= CLI_COMMAND=list cmd_list "$1") || { printf '\x1f%s' "$?"; exit 0; }
+    WSM_SEP="$ANFS_US" WSM_RS=$'\x1e' yq -p json -o yaml -r '.[0] | ((["h", .space, .status, .dir, .note, .id, .coordinator, .state, .next, .reason, .parent, .stamp] | map(. // "") | join(strenv(WSM_SEP))),
+      ("s" + strenv(WSM_SEP) + ((.sections // {}) | to_json(0))),
+      (.files[]? | ["f", .file, .status] | map(. // "") | join(strenv(WSM_SEP))),
+      (.links[]? | ["l", .dest, .src, .status] | map(. // "") | join(strenv(WSM_SEP))),
+      (.containers[]? | "c" + strenv(WSM_SEP) + .), (.machines[]? | "m" + strenv(WSM_SEP) + .),
+      strenv(WSM_RS), (.sections // {}))' <<< "$out"
+    printf '\x1f0'
+  )
+}
+
+# Its rows into REPLY, the sections' YAML into SHOW_SECT_YAML (as $(...) gives it); its exit status
+SHOW_SECT_YAML=""
+_show_list_take() {
+  local fd="$_SHOW_LFD" rc
+  _SHOW_LFD=""
+  REPLY=""
+  IFS= read -r -d '' -u "$fd" REPLY || true
+  exec {fd}<&-
+  rc="${REPLY##*$'\x1f'}"
+  [[ "$REPLY" == *$'\x1f'* && "$rc" =~ ^[0-9]+$ ]] || rc=1
+  REPLY="${REPLY%$'\x1f'*}"
+  SHOW_SECT_YAML="${REPLY#*$'\x1e'}" REPLY="${REPLY%%$'\x1e'*}"
+  SHOW_SECT_YAML="${SHOW_SECT_YAML#$'\n'}"
+  while [[ "$SHOW_SECT_YAML" == *$'\n' ]]; do SHOW_SECT_YAML="${SHOW_SECT_YAML%$'\n'}"; done
+  return "$rc"
+}
+
+# Before a read of wsm show's stops it: the ls started beside it, when it failed, stops it first,
+# with its status (as when ls ran before the reads)
+_show_list_failed() {
+  [[ -n "$_SHOW_LFD" ]] || return 0
+  _show_list_take || exit $?
 }
 
 # `wsm repo ls [SPEC]`: the repositories the space.yml files under SPEC declare, and their state
@@ -6577,32 +6731,6 @@ _skill_list_prefetch() {
   anfs_skill_prefetch "${homes[@]}"
 }
 
-# What wsm show reads of installed space <id> that takes long, started behind its other reads:
-# its clones' git status (_repo_rows' anfs_repo_state) and, when it has npx skills, the CLI's list
-# (the CLI is most of its time; _skill_list_rows' anfs_skill_load). Its skill rows are read again
-# there, with their warnings: here quietly.
-_show_prefetch() {
-  local id="$1" url path ref rsrc home
-  local -a dirs=()
-  _root_load
-  _state_load false
-  [[ -n "${INSTALLED[$id]:-}" ]] || return 0
-  _home_of "$id"; home="$REPLY"
-  _meta_load "$id"
-  _skill_rows "$id" 2>/dev/null
-  if [[ ${#SK_ROWS[@]} -gt 0 ]] && _home_ok "$home" 2>/dev/null && anfs_skill_require 2>/dev/null; then
-    anfs_skill_prefetch_start "$home"
-  fi
-  _repo_entries_load "$id"
-  while IFS= read -r url && IFS= read -r path && IFS= read -r ref && IFS= read -r rsrc; do
-    [[ -z "$path" ]] || dirs+=("$home/$path")
-  done <<< "${REPO_ENTRIES[${SPACE_DIR[$id]}/space.yml]:-}"
-  anfs_repo_state_prefetch ${dirs[@]+"${dirs[@]}"}
-  # while they run: the harnesses' folders (every link's state, here and in ls's fork) and agents
-  _anfs_skill_folders project
-  [[ ${#SK_ROWS[@]} -eq 0 ]] || _agents
-}
-
 # Space <id>'s skills as skill ls lists them, onto ROWS (after _state_load and _meta_load)
 _skill_list_rows() {
   local id="$1" row repo names n st
@@ -6623,9 +6751,9 @@ _skill_list_rows() {
   if [[ -n "${INSTALLED[$id]:-}" ]]; then
     _agents
     if [[ -n "$AGENTS" ]]; then
-      _skills_cli_ok || exit "$EX_UNAVAIL"
+      _skills_cli_ok || { _show_list_failed; exit "$EX_UNAVAIL"; }
       _home_of "$id"
-      _home_ok "$REPLY" || exit "$EX_NOTFOUND"
+      _home_ok "$REPLY" || { _show_list_failed; exit "$EX_NOTFOUND"; }
       anfs_skill_load "$REPLY"
     fi
   fi

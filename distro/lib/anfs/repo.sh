@@ -93,36 +93,68 @@ anfs_repo_state() {
 
 # The git status anfs_repo_state reads, of every clone <dir>..., started side by side and not
 # waited for: the next anfs_repo_state of each reads it then (once: a later one asks git again).
-# For a read of many clones that has other work meanwhile (wsm show). A pipe each, no file; taken
-# only in the process that started it (a subshell asks git itself).
+# For a read of many clones that has other work meanwhile (wsm show). One fork for them all (a fork
+# of a large shell is what costs), which starts each status and gives back, in order, each one's
+# <dir> 0x1d <output> 0x1f <exit status> 0x1e; one pipe, no file. Taken only in the process that
+# started it (a subshell asks git itself).
 # Usage: anfs_repo_state_prefetch <dir>...
-declare -gA _ANFS_REPO_PENDING=()
+declare -gA _ANFS_REPO_PENDING=() _ANFS_REPO_GOT=() _ANFS_REPO_READ=()
+_ANFS_REPO_BATCH=0
 anfs_repo_state_prefetch() {
   local d fd
+  local -a dirs=()
   for d in "$@"; do
     [[ -d "$d/.git" || -f "$d/.git" ]] || continue
     [[ -z "${_ANFS_REPO_PENDING[$d]:-}" ]] || continue
-    # its exit status last, behind a 0x1f: a failed status is no output, as anfs_repo_state's own
-    exec {fd}< <(exec 2>/dev/null; git --no-optional-locks -C "$d" status --porcelain=v2 --branch; printf '\x1f%s\n' "$?")
-    _ANFS_REPO_PENDING[$d]="$BASHPID $fd"
+    dirs+=("$d")
   done
+  (( ${#dirs[@]} )) || return 0
+  exec {fd}< <(
+    exec 2>/dev/null
+    fds=()
+    for d in "${dirs[@]}"; do
+      exec {f}< <(git --no-optional-locks -C "$d" status --porcelain=v2 --branch; printf '\x1f%s' "$?")
+      fds+=("$f")
+    done
+    for i in "${!dirs[@]}"; do
+      out=""
+      IFS= read -r -d '' -u "${fds[$i]}" out || true
+      printf '%s\x1d%s\x1e' "${dirs[$i]}" "$out"
+    done
+  )
+  _ANFS_REPO_BATCH=$(( _ANFS_REPO_BATCH + 1 ))
+  for d in "${dirs[@]}"; do _ANFS_REPO_PENDING[$d]="$BASHPID $fd $_ANFS_REPO_BATCH"; done
 }
 
 # A started status of <dir>, into REPLY ("" when it failed); asked of git when it was started in
-# another process
+# another process, or its batch gave none for it. The first of a batch read takes them all.
 _anfs_repo_state_take() {
-  local p="${_ANFS_REPO_PENDING[$1]}" fd rc IFS=$'\n'
-  local -a lines=()
+  local p="${_ANFS_REPO_PENDING[$1]}" fd batch all rec out
   unset '_ANFS_REPO_PENDING[$1]'
-  if [[ "${p%% *}" != "$BASHPID" ]]; then
+  fd="${p#* }" batch="${fd#* }" fd="${fd%% *}"
+  if [[ "${p%% *}" == "$BASHPID" && -z "${_ANFS_REPO_READ[$batch]:-}" ]]; then
+    _ANFS_REPO_READ[$batch]=1
+    all=""
+    IFS= read -r -d '' -u "$fd" all || true
+    exec {fd}<&-
+    while [[ "$all" == *$'\x1e'* ]]; do
+      rec="${all%%$'\x1e'*}" all="${all#*$'\x1e'}"
+      _ANFS_REPO_GOT["${rec%%$'\x1d'*}"]="${rec#*$'\x1d'}"
+    done
+  fi
+  if [[ "${p%% *}" != "$BASHPID" || -z "${_ANFS_REPO_GOT[$1]+x}" ]]; then
     REPLY=$(git --no-optional-locks -C "$1" status --porcelain=v2 --branch 2>/dev/null) || REPLY=""
     return 0
   fi
-  fd="${p#* }"
-  mapfile -t -u "$fd" lines || true
-  exec {fd}<&-
-  rc="${lines[-1]-}"
-  if [[ "$rc" == $'\x1f'0 ]]; then unset 'lines[-1]'; REPLY="${lines[*]-}"; else REPLY=""; fi
+  out="${_ANFS_REPO_GOT[$1]}"
+  unset '_ANFS_REPO_GOT[$1]'
+  # its exit status last, behind a 0x1f: a failed status is no output, as anfs_repo_state's own
+  if [[ "$out" == *$'\x1f'0 ]]; then
+    REPLY="${out%$'\x1f'*}"
+    while [[ "$REPLY" == *$'\n' ]]; do REPLY="${REPLY%$'\n'}"; done
+  else
+    REPLY=""
+  fi
 }
 
 # State of a directory: clean, dirty (uncommitted or untracked changes), unpushed (commits its

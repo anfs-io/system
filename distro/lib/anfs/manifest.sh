@@ -59,28 +59,33 @@ ANFS_MF_PLATFORMS="macos linux debian fedora"
 
 # The yq that reads one entry of links: (L) or files: (F) into 10 fields split by \x1f:
 # fileIndex, L|F, the entry's tag, a string entry, path, src, dest, platforms csv, platforms' tag,
-# keys a map should not have
-_anfs_mf_entry() {
-  printf '%s' '[fileIndex, "'"$1"'", tag, (select(tag == "!!str") // ""), ((select(tag == "!!map") | .path) // ""), ((select(tag == "!!map") | .src) // ""), ((select(tag == "!!map") | .dest) // ""), ((select(tag == "!!map") | .platforms | select(tag == "!!seq") | join(",")) // ""), ((select(tag == "!!map") | .platforms | tag) // ""), ((select(tag == "!!map") | keys - ["path", "src", "dest", "platforms"] | join(",")) // "")] | join(strenv(ANFS_MF_SEP))'
+# keys a map should not have, into REPLY (no subshell)
+_anfs_mf_entry_reply() {
+  REPLY='[fileIndex, "'"$1"'", tag, (select(tag == "!!str") // ""), ((select(tag == "!!map") | .path) // ""), ((select(tag == "!!map") | .src) // ""), ((select(tag == "!!map") | .dest) // ""), ((select(tag == "!!map") | .platforms | select(tag == "!!seq") | join(",")) // ""), ((select(tag == "!!map") | .platforms | tag) // ""), ((select(tag == "!!map") | keys - ["path", "src", "dest", "platforms"] | join(",")) // "")] | join(strenv(ANFS_MF_SEP))'
 }
 
-_anfs_mf_expr() {
+# The expression of anfs_manifest_read into REPLY, built with no subshell (a read is one yq, no
+# fork more)
+_anfs_mf_expr_reply() {
   local k e=""
   for k in links files; do
     # (yq: != against a "!!..." string is always true, and or binds looser than ==: parenthesised)
     e="$e${e:+, }(select(.$k | ((tag == \"!!null\") or (tag == \"!!seq\")) | not) | [fileIndex, \"E\", \"$k: is not a list\"] | join(strenv(ANFS_MF_SEP)))"
   done
-  e="$e, (select(.links | tag == \"!!seq\") | .links[] | $(_anfs_mf_entry L))"
-  e="$e, (select(.files | tag == \"!!seq\") | .files[] | $(_anfs_mf_entry F))"
+  _anfs_mf_entry_reply L
+  e="$e, (select(.links | tag == \"!!seq\") | .links[] | $REPLY)"
+  _anfs_mf_entry_reply F
+  e="$e, (select(.files | tag == \"!!seq\") | .files[] | $REPLY)"
   [ -z "${ANFS_MF_YQ_EXTRA:-}" ] || e="$e, $ANFS_MF_YQ_EXTRA"
-  printf '%s' "$e"
+  REPLY="$e"
 }
 
 # Usage: anfs_manifest_read <yml>...
 anfs_manifest_read() {
-  local expr out f i=0 line sep=$'\x1f'
+  local expr out f i=0 line sep=$'\x1f' REPLY
   [ $# -gt 0 ] || return 0
-  expr=$(_anfs_mf_expr)
+  _anfs_mf_expr_reply
+  expr="$REPLY"
   if ! out=$(ANFS_MF_SEP="$sep" yq -r "$expr" "$@" 2>/dev/null); then
     # One at a time, to keep what can be read; the index is then this loop's
     out=""
