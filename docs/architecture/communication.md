@@ -34,6 +34,11 @@ A few words follow from the table:
   to you that may ask for an answer (an approval to give, work nobody handled, a report, a note
   from another space). It is logged as an event and carried by the bus; `agm message ls` lists
   them, and the flow is [below](#a-message-start-to-finish).
+- Every command ends in its verb, the same verb in every tool: a **standard method** (`list`,
+  `show`, `create`, `update`, `remove`, typed `ls`, `new`, `set`, `rm` too) or an **action**
+  (`install`, `apply`, `up`, `validate`, ...). The verb says whether the command is a read or a
+  write, so the same words name it on the command line, in the toolkit API (`ppm list` is
+  `ppm.package.list`) and in its event (`package.installed`).
 - The records you keep in a docs store have verbs of their own: you *create* an item, a question
   or an interaction candidate, you *ask* and *answer* questions, and a space *posts* a notice to
   its register.

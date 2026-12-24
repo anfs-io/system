@@ -285,6 +285,22 @@ through its commands.
 - Avoid: owner (say the kind's tool: pcm is the containers' tool)
 - See: [Resources](resources.md)
 
+### standard method
+
+One of the five things every tool does to its things the same way: `list`, `show`, `create`,
+`update` and `remove` (typed `ls`, `new`, `set` and `rm` too).
+
+- Avoid: subcommand verb, operation, CRUD command
+- See: [How the parts talk](../architecture/communication.md)
+
+### action
+
+A verb outside the standard methods with one meaning in every tool, such as `install`, `apply`,
+`up` or `validate`; one that changes your machine shows its plan with `-n` first.
+
+- Avoid: subcommand verb, operation
+- See: [How the parts talk](../architecture/communication.md)
+
 ### the bus
 
 The event log shared across processes and hosts: anfsd publishes events to it, and a program
