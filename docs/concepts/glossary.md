@@ -31,7 +31,7 @@ the organisation's other sources.
 
 ### the catalog
 
-Everything installable: the resources of every source on this machine, merged by priority.
+Everything installable: the resources of every source on this host, merged by priority.
 
 - See: [Sources and the catalog](sources-and-the-catalog.md#resources-kinds-and-the-catalog)
 
@@ -219,7 +219,7 @@ A message a space posts to its register for other spaces, which they answer or a
 
 ### callback
 
-A handler one tool runs for another, at once and on the same machine, when something happens: a
+A handler one tool runs for another, at once and on the same host, when something happens: a
 tool invokes its callbacks, and a listener registers a handler.
 
 - Avoid: emit a callback, fire a callback, send a callback
@@ -228,14 +228,14 @@ tool invokes its callbacks, and a listener registers a handler.
 ### event
 
 A record of something that happened, which a tool logs to its space's event log or to this
-machine's.
+host's.
 
 - Avoid: emit an event, emits an event, emitted an event, fire an event
 - See: [How the parts talk](../architecture/communication.md)
 
 ### the event log
 
-The record of a space's events, or of this machine's, which anfsd shares on the bus.
+The record of a space's events, or of this host's, which anfsd shares on the bus.
 
 - See: [How the parts talk](../architecture/communication.md)
 
