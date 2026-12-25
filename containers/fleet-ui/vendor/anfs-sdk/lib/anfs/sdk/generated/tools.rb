@@ -268,7 +268,6 @@ module Anfs
       "wsm.space.path" => "read",
       "wsm.repo.list" => "read",
       "wsm.repo.install" => "write",
-      "wsm.repo.ssh" => "write",
       "wsm.repo.push" => "write",
       "wsm.repo.move" => "write",
       "wsm.repo.show" => "read",

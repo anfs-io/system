@@ -833,7 +833,7 @@ module Anfs
           end
         end
 
-        # wsm repo: 6 methods
+        # wsm repo: 5 methods
         class Repo < ::Anfs::SDK::Tool
           # The result of wsm.repo.list: a row with the fields ahead (String, nil), dir (String, nil), name
           # (String, nil), path (String, nil), repository (String, nil), source (String, nil), source_dir
@@ -982,36 +982,6 @@ module Anfs
             call("wsm.repo.install", params, &)
           end
 
-          # Switch the clones under SPEC from https to ssh
-          #
-          # Switch the clones under SPEC (none: the active space and its subspaces)
-          # from GitHub https to ssh (their origin); space.yml is the source's and is
-          # not edited
-          #
-          # Method wsm.repo.ssh (wsm repo ssh). Grant: write. Package: anfs/wsm.
-          # Experimental: it may change or go in any release.
-          #
-          # @param space [String, Numeric] These spaces and their subspaces, in place of the active space: a
-          #   comma list of ids or names (an organisation's: its spaces; all: every space) (SPACES)
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param spec [String, Numeric] (the argument [spec])
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def ssh(
-            space: nil,
-            yes: nil,
-            spec: nil,
-            &
-          )
-            params = {
-              "space" => space,
-              "yes" => yes,
-              "spec" => spec
-            }
-            call("wsm.repo.ssh", params, &)
-          end
-
           # Push the current branch of each clone to its upstream
           #
           # Push the current branch of each clone to its upstream (plain git
@@ -1019,8 +989,9 @@ module Anfs
           # still pushes its commits. Name repositories (as repo list does), or specs
           # (an id: that space's; a prefix like cnfs/: every space under it), or --all:
           # the active space's and its subspaces' (the current directory's), or the
-          # --space SPACES' (all: every space's). A source: entry (a source linked into the space)
-          # is the source's clone, pushed as anfs source push pushes it.
+          # --space SPACES' (all: every space's). A space's own repositories only: a
+          # source: entry (a source linked into the space) is pushed by anfs source
+          # push, and naming one says so.
           #
           # Method wsm.repo.push (wsm repo push). Grant: write. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
