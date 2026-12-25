@@ -3,7 +3,7 @@
 # with ANFS_SCOPE=directory, the lists (ls, repo ls|show, skill ls, policy ls) and the actions on
 # several spaces' things (repo push|install|ssh, skill install, mcp apply) with no SPEC follow the
 # active space, the current directory's (it and its subspaces), a list saying so on stderr;
-# --all-spaces or a SPEC wins; outside every organisation, everything. A bare SPACE given to new,
+# --space or a SPEC wins; outside every organisation, everything. A bare SPACE given to new,
 # show, path, install or remove is a child of the space you are in.
 # Run: bats packages/wsm/tests/scope.bats
 
@@ -27,12 +27,12 @@ spaces() { cut -f1 <<< "$output" | grep -v 'from the current directory' | sort |
   run --separate-stderr wsm ls
   [ "$status" -eq 0 ]
   [ "$(cut -f1 <<< "$output" | xargs)" = "acme/tech" ]
-  [ "$stderr" = "acme/tech and below (from the current directory); --all-spaces for every space" ]
+  [ "$stderr" = "acme/tech and below (from the current directory); --space all for every space" ]
   cd "$SPACES/acme"
   run --separate-stderr wsm ls
   [ "$(cut -f1 <<< "$output" | xargs)" = "acme acme/tech" ]
-  [ "$stderr" = "acme and below (from the current directory); --all-spaces for every space" ]
-  run --separate-stderr wsm ls --all-spaces
+  [ "$stderr" = "acme and below (from the current directory); --space all for every space" ]
+  run --separate-stderr wsm ls --space all
   [ "$(cut -f1 <<< "$output" | sort | xargs)" = "acme acme/tech beta/web" ]
   [ -z "$stderr" ]
   # an organisation named wins over the directory
@@ -90,7 +90,7 @@ EOF2
   [ "$status" -eq 0 ]
   [ "$(cut -f1 <<< "$output" | xargs)" = "acme/tech/a" ]
   [[ "$stderr" == "acme/tech and below (from the current directory)"* ]]
-  run --separate-stderr wsm repo ls --all-spaces
+  run --separate-stderr wsm repo ls --space all
   [ "$(cut -f1 <<< "$output" | sort | xargs)" = "acme/tech/a beta/web/b" ]
   run --separate-stderr wsm skill ls
   [ "$status" -eq 0 ]
@@ -302,7 +302,7 @@ YML
   PUSH_BR=$(git -C "$SPACES/acme/tech/alpha" branch --show-current)
 }
 
-@test "repo push: inside a space, only the active space's and its subspaces'; -a and --all push those; --all-spaces every one" {
+@test "repo push: inside a space, only the active space's and its subspaces'; -a and --all push those; --space all every one" {
   _push_fixture
   cd "$SPACES/acme/tech/alpha"
   # neither names nor --all: the usage error names the active space's alone
@@ -311,7 +311,7 @@ YML
   [[ "$stderr" == *"every one ahead of its upstream: acme/tech/alpha, acme/tech/web/web"* ]] || { echo "$stderr"; false; }
   # -v says which space (a command that changes things is silent otherwise)
   run --separate-stderr wsm repo push -v
-  [[ "$stderr" == *"acme/tech and below (from the current directory); --all-spaces for every space"* ]]
+  [[ "$stderr" == *"acme/tech and below (from the current directory); --space all for every space"* ]]
   run --separate-stderr wsm repo push -n -a
   [ "$status" -eq 0 ]
   [ "$(cut -f1,2 <<< "$output" | xargs)" = "acme/tech/alpha would push 1 acme/tech/web/web would push 1" ]
@@ -324,8 +324,8 @@ YML
   run --separate-stderr wsm repo push acme/other/gamma
   [ "$status" -eq 0 ]
   [ "$(cut -f1,2 <<< "$output" | xargs)" = "acme/other/gamma pushed 1" ]
-  # --all-spaces: every space's
-  run --separate-stderr wsm repo push --all --all-spaces
+  # --space all: every space's
+  run --separate-stderr wsm repo push --all --space all
   [ "$status" -eq 0 ]
   [ "$(cut -f1,2 <<< "$output" | xargs)" = "beta/web/beta pushed 1" ]
   [ -z "$stderr" ]
@@ -342,12 +342,12 @@ YML
   run --separate-stderr wsm repo ls
   [ "$status" -eq 0 ]
   [ "$(cut -f1 <<< "$output" | xargs)" = "acme/tech/web/web" ]
-  [ "$stderr" = "acme/tech/web and below (from the current directory); --all-spaces for every space" ]
+  [ "$stderr" = "acme/tech/web and below (from the current directory); --space all for every space" ]
   run --separate-stderr wsm repo show
   [ "$(cut -f1 <<< "$output" | xargs)" = "acme/tech/web/web" ]
   run --separate-stderr wsm policy ls --columns=space
   [ "$(sort -u <<< "$output" | xargs)" = "acme/tech/web" ]
-  run --separate-stderr wsm repo ls --all-spaces
+  run --separate-stderr wsm repo ls --space all
   [ "$(cut -f1 <<< "$output" | sort | xargs)" = "acme/other/gamma acme/tech/alpha acme/tech/linked acme/tech/web/web beta/web/beta" ]
   # an action: what it took is said with -n
   rm -rf "$SPACES/acme/other/gamma"
@@ -391,4 +391,116 @@ YML
   [ "$status" -eq 0 ]
   [[ "$output" == *"no id (a source's: not written)"* ]]
   [ ! -e "$BATS_TEST_TMPDIR/srcs/beta/.anfs/id" ]
+}
+
+@test "--space a,b: those spaces and their subspaces in place of the active space, a list's filter flag of its space key" {
+  space_def acme tech/web <<<'{}'
+  space_def acme other <<<'{}'
+  wsm install acme acme/tech acme/other >/dev/null
+  cd "$SPACES/acme/tech"
+  # ids, from inside another space: no line on stderr (the spaces are named)
+  run --separate-stderr wsm ls --space acme/other,beta/web
+  [ "$status" -eq 0 ]
+  [ "$(spaces)" = "acme/other beta/web" ] || { echo "$output"; false; }
+  [ -z "$stderr" ]
+  # an id is it and its subspaces; --space=VALUE too
+  run --separate-stderr wsm ls --space=acme/tech --columns=space
+  [ "$(xargs <<< "$output")" = "acme/tech acme/tech/web" ]
+  # a name from the active space (other: acme/other, a sibling), an organisation's name (its spaces)
+  run --separate-stderr wsm ls --space other,beta --columns=space
+  [ "$status" -eq 0 ]
+  [ "$(sort <<< "$output" | xargs)" = "acme/other beta/web" ] || { echo "$output"; false; }
+  # a glob, as the filter takes one (no /: a space's name after its organisation)
+  run --separate-stderr wsm ls --space 'w*' --columns=space
+  [ "$(xargs <<< "$output")" = "beta/web" ]
+  # the other lists take it the same way, and the actions declare it
+  run --separate-stderr wsm policy ls --space other,beta/web --columns=space
+  [ "$(sort -u <<< "$output" | xargs)" = "acme/other beta/web" ]
+  run --separate-stderr wsm skill ls --space beta/web
+  [ "$status" -eq 0 ]
+  [ -z "$stderr" ]
+  run --separate-stderr wsm skill install -n --space acme/other
+  [ "$status" -eq 0 ]
+  [[ "$stderr" != *"from the current directory"* ]]
+  run wsm repo push -h
+  [[ "$output" == *"--space <SPACES>"* ]]
+}
+
+@test "--space all: every space, from inside one; all is a keyword, never a space's name" {
+  wsm install acme acme/tech >/dev/null
+  cd "$SPACES/acme/tech"
+  run --separate-stderr wsm ls --space all
+  [ "$status" -eq 0 ]
+  [ "$(spaces)" = "acme acme/tech beta/web" ]
+  [ -z "$stderr" ]
+  run --separate-stderr wsm ls --space ALL --json
+  [ "$(yq -p json -r '.[].space' <<< "$output" | sort | xargs)" = "acme acme/tech beta/web" ]
+  # wsm create and wsm validate refuse a space named all, at any level, an organisation's too
+  run wsm create acme/all </dev/null
+  [ "$status" -eq 64 ]
+  [[ "$output" == *"'all' cannot be a space's name: wsm takes it as a keyword where a space is named (--space all)"* ]] || { echo "$output"; false; }
+  [ ! -e "$BATS_TEST_TMPDIR/srcs/acme/spaces/all" ]
+  run wsm create acme/tech/all </dev/null
+  [ "$status" -eq 64 ]
+  run wsm create acme/tech/allx </dev/null
+  [ "$status" -eq 0 ]
+  space_def acme all <<<'{}'
+  run wsm validate acme/all </dev/null
+  [ "$status" -eq 1 ]
+  [[ "$output" == "acme/all"$'\t'"error"$'\t'"id"$'\t'"'all' cannot be a space's name"* ]] || { echo "$output"; false; }
+}
+
+@test "--space: a name that is no space exits 1 naming it; with a SPEC, twice, or empty, a usage error" {
+  wsm install acme/tech >/dev/null
+  cd "$SPACES/acme/tech"
+  run --separate-stderr wsm ls --space beta/web,nope
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"nope"* ]] || { echo "$stderr"; false; }
+  [ -z "$output" ]
+  run --separate-stderr wsm repo ls --space gamma/
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"gamma"* ]]
+  run --separate-stderr wsm repo push --all --space beta/nope
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"--space: no space 'beta/nope'"* ]] || { echo "$stderr"; false; }
+  run --separate-stderr wsm ls --space 'zz*'
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"no space matches 'zz*'"* ]]
+  run --separate-stderr wsm ls acme/ --space beta
+  [ "$status" -eq 64 ]
+  [[ "$stderr" == *"a SPEC or --space, not both"* ]]
+  run --separate-stderr wsm ls --space acme --space beta
+  [ "$status" -eq 64 ]
+  run --separate-stderr wsm repo show --space acme --space beta
+  [ "$status" -eq 64 ]
+  run --separate-stderr wsm ls --space ,
+  [ "$status" -eq 64 ]
+  # --all-spaces is gone
+  run --separate-stderr wsm ls --all-spaces
+  [ "$status" -eq 64 ]
+}
+
+@test "repo push --all --space a,b: those spaces' ahead ones; names and --space, a usage error" {
+  _push_fixture
+  cd "$SPACES/acme/tech/alpha"
+  run --separate-stderr wsm repo push -n --all --space acme/other,beta/web
+  [ "$status" -eq 0 ]
+  [ "$(cut -f1,2 <<< "$output" | sort | xargs)" = "acme/other/gamma would push 1 beta/web/beta would push 1" ] || { echo "$output"; false; }
+  run --separate-stderr wsm repo push --all --space other,beta
+  [ "$status" -eq 0 ]
+  [ "$(cut -f1,2 <<< "$output" | sort | xargs)" = "acme/other/gamma pushed 1 beta/web/beta pushed 1" ]
+  [ "$(git -C "$BATS_TEST_TMPDIR/bare/gamma.git" rev-parse "$PUSH_BR")" = "$(git -C "$SPACES/acme/other/gamma" rev-parse HEAD)" ]
+  # the active space's stay unpushed
+  [ "$(git -C "$BATS_TEST_TMPDIR/bare/alpha.git" rev-parse "$PUSH_BR")" != "$(git -C "$SPACES/acme/tech/alpha" rev-parse HEAD)" ]
+  run --separate-stderr wsm repo push acme/tech --space beta
+  [ "$status" -eq 64 ]
+  [[ "$stderr" == *"names or --space, not both"* ]]
+  # repo ls and repo show: the same spaces
+  run --separate-stderr wsm repo ls --space acme/other,beta/web
+  [ "$(cut -f1 <<< "$output" | sort | xargs)" = "acme/other/gamma beta/web/beta" ]
+  run --separate-stderr wsm repo show --space tech/web
+  [ "$(cut -f1 <<< "$output" | xargs)" = "acme/tech/web/web" ]
+  run --separate-stderr wsm repo install -n --space beta/web
+  [ "$status" -eq 0 ]
+  [[ "$output" == beta/web* ]]
 }

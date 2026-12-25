@@ -141,9 +141,9 @@ _ah_spaces() {
       ((.sections // {}).agm | if type == "object" then .hooks else null end | tojson)] | join("\u001f")' <<< "$REPLY" 2>/dev/null)
 }
 
-# `wsm ls --all-spaces --json`, once a process (guard.sh's, when it is not sourced)
+# `wsm ls --space all --json`, once a process (guard.sh's, when it is not sourced)
 declare -F _agm_wsm_spaces_json >/dev/null || _agm_wsm_spaces_json() {
-  [[ -n "${_AGM_WSM_LS+x}" ]] || { _AGM_WSM_LS=$(wsm ls --all-spaces --json </dev/null 2>/dev/null) || _AGM_WSM_LS='[]'; }
+  [[ -n "${_AGM_WSM_LS+x}" ]] || { _AGM_WSM_LS=$(wsm ls --space all --json </dev/null 2>/dev/null) || _AGM_WSM_LS='[]'; }
   REPLY="$_AGM_WSM_LS"
 }
 

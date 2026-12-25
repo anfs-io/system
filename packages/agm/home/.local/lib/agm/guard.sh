@@ -135,10 +135,10 @@ _ag_json() {
   REPLY="\"$t\""
 }
 
-# `wsm ls --all-spaces --json`, once a process, into REPLY (hooks.sh's _ah_spaces reads it too: agm
+# `wsm ls --space all --json`, once a process, into REPLY (hooks.sh's _ah_spaces reads it too: agm
 # check reads both; anfs-jk1v0)
 _agm_wsm_spaces_json() {
-  [[ -n "${_AGM_WSM_LS+x}" ]] || { _AGM_WSM_LS=$(wsm ls --all-spaces --json </dev/null 2>/dev/null) || _AGM_WSM_LS='[]'; }
+  [[ -n "${_AGM_WSM_LS+x}" ]] || { _AGM_WSM_LS=$(wsm ls --space all --json </dev/null 2>/dev/null) || _AGM_WSM_LS='[]'; }
   REPLY="$_AGM_WSM_LS"
 }
 
@@ -149,7 +149,7 @@ _ag_discover() {
   local -A file=() dir=() gj=() stores=() repo_seen=()
   local -a spaces=() watch=() out=()
   if tmp=$(mktemp "${TMPDIR:-/tmp}/agm-rl.XXXXXX" 2>/dev/null); then
-    wsm repo ls --all-spaces --json </dev/null >"$tmp" 2>/dev/null &
+    wsm repo ls --space all --json </dev/null >"$tmp" 2>/dev/null &
     pid=$!
   fi
   _agm_wsm_spaces_json; ls="$REPLY"
@@ -157,7 +157,7 @@ _ag_discover() {
     wait "$pid" 2>/dev/null || true
     rl=$(< "$tmp"); rm -f -- "$tmp"
   else
-    rl=$(wsm repo ls --all-spaces --json </dev/null 2>/dev/null) || rl='[]'
+    rl=$(wsm repo ls --space all --json </dev/null 2>/dev/null) || rl='[]'
   fi
   [[ -n "$rl" ]] || rl='[]'
   # each space's agm.hooks and dsm.stores (dsm's block), as wsm ls --json gives them (its

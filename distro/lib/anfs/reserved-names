@@ -12,6 +12,11 @@
 # Every kind of the kinds register (the file kinds beside this one, and the kinds the installed
 # packages declare: anfs kind list) is one, the kind's tool's (core for core's); the lines
 # here are the rest, the ui's pages of what is no kind. <whose>: the ui's (core) or a plugin's.
+#
+# name: a keyword of a tool's command line where a space is named (wsm's --space all: every
+# space), <whose> the tool. No space at any level, and no organisation, may be called one: `wsm
+# create` and `wsm validate` refuse it for a space, `anfs organization create` for an
+# organisation. The ui reads none (they are no part of its URLs).
 about       top
 admin       top
 commands    top
@@ -25,3 +30,5 @@ updates     top
 vendor      top
 
 events      resource  core
+
+all         name      wsm

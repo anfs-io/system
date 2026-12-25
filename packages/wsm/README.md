@@ -60,14 +60,14 @@ wsm comes with anfs (`anfs/wsm`, part of the base install), and `anfs source ins
 
 | Command | What it does |
 | --- | --- |
-| `wsm ls [SPEC]` | The spaces at and below the active space, the current directory's, as `ls` lists one (with `ANFS_SCOPE=directory`; `--all-spaces` every space), each one's state and what fixes it: `SPACE STATE HARNESS LEASE NEXT` (below). SPEC is a space, a prefix (`lgat/`) or a directory (`.`, `../lgat`, resolved logically from `$PWD` as `cd` does); each space's directory is in `--json` (`dir`) and `wsm show` |
+| `wsm ls [SPEC]` | The spaces at and below the active space, the current directory's, as `ls` lists one (with `ANFS_SCOPE=directory`; `--space SPACES` those in its place, `--space all` every space), each one's state and what fixes it: `SPACE STATE HARNESS LEASE NEXT` (below). SPEC is a space, a prefix (`lgat/`) or a directory (`.`, `../lgat`, resolved logically from `$PWD` as `cd` does); each space's directory is in `--json` (`dir`) and `wsm show` |
 | `wsm show SPACE` | One space (an id, not a prefix): `wsm ls`'s state and its files and links, each skill and repository it declares with its state and its name, its policy (the coordinator, `agm.coordinator`, and `wsm.anfs` merged, each value's layer in a comment: `# space.yml`, `# WSM_ANFS (wsm.local.env)` or `# wsm's default`; `--json`: `merged`, the values and their provenance), its settings (`wsm:`, merged down the spaces, each value's layer: `--json` `settings`), the policy install recorded against it, and its `space.yml` as written (anfs-ui's space page reads `--json`) |
 | `wsm repo ls [SPEC]` | The repositories the `space.yml` files under `SPEC` (none: the active space and its subspaces) declare, and their state: `REPOSITORY STATUS URL` (`--json`: `name`, how the other tools name it, and `source`, `source_dir` for a `source:` entry) |
 | `wsm migrate [-n] [SPEC]` | Rewrites each `space.yml` into the shape by package (below): the old top-level keys into their packages' blocks, each under its package's comment, the comments moving with their keys; the older shape (a repository's `role:`, `policy:`, `dispatch:`, `links:`) first; two YAML documents into one; an id for a space with none; a source's skill no source has dropped, and said. `-n` prints each file's diff. `--commit` commits them; without it nothing is committed |
 | `wsm repo show [SPEC\|REPOSITORY] [--new]` | Each clone's id, `.anfs/id` on its default branch (lib/anfs/repo.sh's `anfs_repo_id`): `REPOSITORY STATUS ID` (`ok`, `no id`, `uncommitted`, `invalid id`, `duplicate id`, `not cloned`); `--new` writes one into each clone that has none, never changes one, and says to commit it |
 | `wsm repo install [SPEC\|REPOSITORY] [-n]` | Clones what the installed spaces under `SPEC` declare and is missing, or one repository, and links their `source:` entries; pulls nothing (the clone half of `install`) |
 | `wsm repo ssh [SPEC]` | Switches the clones under `SPEC` whose origin is a GitHub https URL to ssh (`<id>: origin -> git@...`), as `anfs source ssh`. `space.yml` is the source's and is not edited: an https URL in it is noted (`<id>: https in space.yml`) |
-| `wsm repo push [SPEC\|REPOSITORY...] [--all] [-n]` | Pushes the current branch of each named clone (as `repo ls` names it), of the clones under each SPEC (resolved as `repo ls` resolves it: `cnfs/partitia` that space's, `cnfs/` every space under it; ahead ones pushed, the rest `up to date`; a bare id with none of its own but children with some says `did you mean cnfs/?`), or of every one ahead of its upstream (`-a`, `--all`: the active space's and its subspaces'; with `--all-spaces` every space's), with plain `git push`: never forced, no `--set-upstream`; uncommitted changes stay and the commits still go. One row each, `REPOSITORY STATUS BRANCH UPSTREAM` (`pushed N`, `up to date`, `no upstream`, `detached`, `rejected`, `not cloned`); `-n` says what would be pushed. Exit 1 when one was not pushed. Neither names nor `--all` lists the ones ahead (the active space's). A `source:` entry is the source's clone, pushed as `anfs source push` pushes it, and said on stderr (`wsm: cnfs/technical/anfs is the source cnfs/anfs: its clone, ..., as anfs source push cnfs/anfs pushes it`). As `anfs source push` |
+| `wsm repo push [SPEC\|REPOSITORY...] [--all] [-n]` | Pushes the current branch of each named clone (as `repo ls` names it), of the clones under each SPEC (resolved as `repo ls` resolves it: `cnfs/partitia` that space's, `cnfs/` every space under it; ahead ones pushed, the rest `up to date`; a bare id with none of its own but children with some says `did you mean cnfs/?`), or of every one ahead of its upstream (`-a`, `--all`: the active space's and its subspaces'; with `--space SPACES` those spaces', `--space all` every space's), with plain `git push`: never forced, no `--set-upstream`; uncommitted changes stay and the commits still go. One row each, `REPOSITORY STATUS BRANCH UPSTREAM` (`pushed N`, `up to date`, `no upstream`, `detached`, `rejected`, `not cloned`); `-n` says what would be pushed. Exit 1 when one was not pushed. Neither names nor `--all` lists the ones ahead (the active space's). A `source:` entry is the source's clone, pushed as `anfs source push` pushes it, and said on stderr (`wsm: cnfs/technical/anfs is the source cnfs/anfs: its clone, ..., as anfs source push cnfs/anfs pushes it`). As `anfs source push` |
 | `wsm repo move REPOSITORY SPACE [-n] [-v] [-i]` | Moves a repository to another space (any source's): its entry leaves the one `space.yml` for the other with its comments and keys, and its clone moves in one rename, its uncommitted changes, stashes, branches and worktrees with it (the worktrees elsewhere are repaired, a job's record of it as `anfs work`'s origin follows). A `source:` entry's link moves; the source stays where anfs keeps it. REPOSITORY as `repo ls` names it, `<space>/<name>`, a bare name from the directory, or the end of one id; SPACE as `show` takes one. Refused, with nothing changed, when something is at the new place, it is on another filesystem, the space it goes to is not installed (while there is a clone to move), or either `space.yml` cannot be edited as text without changing more than the entry (a list on one line: write one entry a line). What else in the `space.yml` names it (`dsm.stores`, the guard's `except`) is said (with `-v` or `-n`), not edited. As `mv`: silent when it is done, `-v` says each step as it is done (`moved`, `edited`, `repaired`), `-n` each step it would take; it does not ask, `-i` asks first. Nothing is committed but with `--commit`: it says which sources to commit in |
 | `wsm skill ls [SPEC]` | Each skill the spaces under `SPEC` (none: the active space and its subspaces) have (their own, and those of the spaces above that they inherit: `--json` `from`, the space that states it), and its state in the space: `SKILL STATUS REPO` (`ok`, `partial`, `missing`, `waiting` for an agent, `*` for a whole remote repo; a linked one `replaced`, `missing src`; `-` while the space is not installed) |
 | `wsm skill show SPACE/NAME` | One skill a space declares: its state, how it is installed (`link`, `npx`), its directory, each place in the space it is linked or copied to with that one's state, and its `SKILL.md` |
@@ -167,8 +167,8 @@ Nothing is recorded: `wsm ls` reads each space's state off the disk, `SPACE STAT
 NEXT`. With no SPEC it lists from the active space down (the current directory's, as `ls` does;
 `ANFS_SCOPE=directory`): in a space, it and its subspaces; in a directory between spaces (no
 `space.yml`), the spaces under it; in an organisation's root space, the organisation; outside every
-organisation, all of them (as `--all-spaces`). Its first line on stderr says which (`lgat/spikes
-and below (from the current directory); --all-spaces for every space`). A directory as SPEC (`.`, `..`, `../lgat`, an absolute
+organisation, all of them (as `--space all`). Its first line on stderr says which (`lgat/spikes
+and below (from the current directory); --space all for every space`). A directory as SPEC (`.`, `..`, `../lgat`, an absolute
 path) is taken the same way, resolved logically from `$PWD` (`../lgat` from `lgat/next` is `lgat`,
 wherever `lgat/next` is on disk), whatever `ANFS_SCOPE` says.
 
@@ -226,17 +226,28 @@ the current directory's, else none (every space). With `ANFS_SCOPE=directory` (a
 `~/.config/anfs/anfs.local.env`; default `all`), every list and every action on several spaces'
 things, given no SPEC, follows it, the active space and its subspaces, as `wsm ls` lists a
 directory (above): `ls`, `repo ls`, `repo show`, `skill ls` and `policy ls` say so on stderr
-(`cnfs/technical and below (from the current directory); --all-spaces for every space`; not under
+(`cnfs/technical and below (from the current directory); --space all for every space`; not under
 `--json` or `-q`); `repo push`, `repo install`, `repo ssh`, `skill install` and `mcp apply`,
 which change things, say it with `-v` or `-n`. In `<spaces>/cnfs/technical/partitia` (a clone of
 cnfs/technical) `wsm repo push --all` pushes cnfs/technical's and its subspaces' repositories that
 are ahead, never another space's. An organisation's root space or folder is the organisation. A
-SPEC names the space (`wsm repo ls cnfs/`, `wsm repo push anfs/docs`); `--all-spaces` widens to
-every space from anywhere. Outside any organisation's folder (`~`), every space. A wsm run by
-another tool (agm's guard, the ui's RPC) is never scoped (core AGENTS.md, "Lists and --json").
-`event ls`, `install`, `validate` and `migrate` take the space at `.` as before; `show`, `path`,
-`cd`, `remove`, `create` and `repo move` resolve a bare name from it (next). One function decides
-it, `_active_space`.
+SPEC names the space (`wsm repo ls cnfs/`, `wsm repo push anfs/docs`). Outside any organisation's
+folder (`~`), every space. A wsm run by another tool (agm's guard, the ui's RPC) is never scoped
+(core AGENTS.md, "Lists and --json"). `event ls`, `install`, `validate` and `migrate` take the
+space at `.` as before; `show`, `path`, `cd`, `remove`, `create` and `repo move` resolve a bare
+name from it (next). One function decides it, `_active_space`.
+
+`--space SPACES` replaces the active space for one command, from anywhere: a comma list, each a
+space as wsm names one (an id, `anfs/docs`; a name from the active space, `marketing` in
+`<spaces>/anfs`; an organisation's name, its spaces; a glob, `'cnfs/*'`), each with its
+subspaces; `--space all` is every space. `wsm repo ls --space anfs,cnfs/technical`, `wsm repo
+push --all --space all`. A name that is no space exits 1 naming it; a SPEC and `--space` together
+are a usage error (64). On the lists (`ls`, `repo ls`, `skill ls`, `policy ls`) it is the REST
+grammar's filter flag of their `space` key (`--<key> VALUES`: core's `cli.sh`), taken as the
+active space rather than as a filter of the rows; the actions (`repo push|install|ssh|show`,
+`skill install`, `mcp apply`) declare it. No short form (`-s` is `cd`'s and `path`'s
+`--source`). `all` is reserved: no space and no organisation may be called it (core's
+`reserved-names`, its `name` lines; `wsm create` and `wsm validate` refuse it).
 
 A bare name (no `/`) follows the directory the same way: `wsm create marketing` in `<spaces>/anfs`
 creates `anfs/marketing`, and in `<spaces>/anfs/technical` (a subspace) `wsm create frontend` creates

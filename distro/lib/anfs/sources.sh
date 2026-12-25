@@ -1008,10 +1008,12 @@ _gitsrc_prio_ok() { [[ "$1" =~ ^[1-9][0-9]*$ ]]; }
 # organisation's pages start (/<org>/...): no organisation may be called one. The one list is the
 # data file reserved-names beside this library (GITSRC_RESERVED_FILE), which the ui reads too: its
 # lines `<word> top`. Its `<word> resource <whose>` lines are a space's resources (anfs-r569a:
-# /<org>/<space path>/<resource>): no space may be called one (gitsrc_reserved_resource, wsm's)
+# /<org>/<space path>/<resource>): no space may be called one (gitsrc_reserved_resource, wsm's).
+# Its `<word> name <whose>` lines are a tool's keywords where a space is named (wsm's --space
+# all): no organisation and no space may be called one (gitsrc_reserved_name)
 
 # The words, space-separated, into GITSRC_RESERVED_WORDS (none when the file is not there): the
-# top's (a line with no second word is one too, as the file was before anfs-r569a)
+# top's (a line with no second word is one too, as the file was before anfs-r569a) and the names'
 GITSRC_RESERVED_WORDS=""
 _gitsrc_reserved_words() {
   local word where _
@@ -1019,7 +1021,7 @@ _gitsrc_reserved_words() {
   [[ -f "$GITSRC_RESERVED_FILE" ]] || return 0
   while read -r word where _; do
     [[ -z "$word" || "$word" == \#* ]] && continue
-    [[ -z "$where" || "$where" == top ]] || continue
+    [[ -z "$where" || "$where" == top || "$where" == name ]] || continue
     GITSRC_RESERVED_WORDS+="${GITSRC_RESERVED_WORDS:+ }$word"
   done < "$GITSRC_RESERVED_FILE"
 }
@@ -1046,11 +1048,25 @@ gitsrc_reserved_resource() {
   return 1
 }
 
-# A word the ui keeps
+# Whether NAME is a tool's keyword where a space is named (reserved-names' `name` lines: wsm's
+# --space all): 0, the tool in REPLY, when it is; 1 when not
+gitsrc_reserved_name() {
+  local word where whose
+  REPLY=""
+  [[ -f "$GITSRC_RESERVED_FILE" ]] || return 1
+  while read -r word where whose; do
+    [[ "$where" == name && "$word" == "$1" ]] || continue
+    REPLY="$whose"
+    return 0
+  done < "$GITSRC_RESERVED_FILE"
+  return 1
+}
+
+# A word the ui keeps, or a tool's (reserved-names)
 _gitsrc_reserved() { _gitsrc_reserved_words; [[ " $GITSRC_RESERVED_WORDS " == *" $1 "* ]]; }
 
 # An organisation's label a command may write: a name (gitsrc_name_ok), neither `local` (every
-# tool's own config directory) nor `user`, nor a word the ui keeps (reserved-names)
+# tool's own config directory) nor `user`, nor a reserved word (the ui's or a tool's: reserved-names)
 _gitsrc_label_ok() { gitsrc_name_ok "$1" && [[ "$1" != local && "$1" != user ]] && ! _gitsrc_reserved "$1"; }
 
 # A source's origin as a list holds it, into REPLY: a repository's name as it is; a git URL as it
@@ -1128,7 +1144,7 @@ gitsrc_org_add() {
     _gitsrc_fail 64 "organization create needs a label (usage: $GITSRC_TOOL organization create <label> [<origin>] [--resolve auto] [--priority n])"
   label="${pos[0]}" origin="${pos[1]:-}"
   _gitsrc_reserved_words
-  _gitsrc_label_ok "$label" || _gitsrc_fail 64 "'$label' cannot be an organisation's label (letters, digits, . _ -; not local, user or a word the ui keeps: ${GITSRC_RESERVED_WORDS// /, })"
+  _gitsrc_label_ok "$label" || _gitsrc_fail 64 "'$label' cannot be an organisation's label (letters, digits, . _ -; not local, user or a reserved word, the ui's or a tool's: ${GITSRC_RESERVED_WORDS// /, })"
   if [[ -n "$origin" ]]; then _gitsrc_org_origin_arg "$origin"; origin="$REPLY"; fi
   [[ "$origin" != "$label" ]] || origin=""
   gitsrc_collect

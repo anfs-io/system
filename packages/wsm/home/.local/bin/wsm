@@ -116,13 +116,16 @@ CLI_DESCRIPTION="spaces: directories of your sources, linked into place with the
 CLI_COMMON="list install remove cd repo"
 CLI_EX_USAGE=64
 # With no SPEC a list, and an action on several spaces' things, follows the active space: the
-# current directory's with ANFS_SCOPE=directory (_active_space); --all-spaces is every space's
-WSM_WIDE_OPT="--all-spaces: Every space's, wherever you are (no SPEC follows the active space: ANFS_SCOPE=directory)"
+# current directory's with ANFS_SCOPE=directory (_active_space); --space SPACES replaces it (all:
+# every space). A list's is its filter flag (its space key, the REST grammar's --<key> VALUES);
+# an action declares it
+WSM_SPACE_OPT="--space SPACES: These spaces and their subspaces, in place of the active space: a comma list of ids or names (an organisation's: its spaces; all: every space)"
 cli_cmd "space list" "The spaces at and below here: each one's state, and what fixes it
 
 The spaces the sources define, at and below the active space (the current
 directory's, as ls: in a space, it and its subspaces; outside every
-organisation, all; --all-spaces, all).
+organisation, all). --space SPACES lists those in its place (a comma list:
+ids, names, an organisation's; all: every space).
 HARNESS is the kind of the coordinator lease's holder (the word its
 adapter gives, or shell; agm session show <space>), LEASE that lease: live and its last renewal, expired and
 when, dead (its holder's process is gone), - (never held, or free). NEXT is
@@ -139,7 +142,6 @@ the command that fixes the row, why in parentheses. STATE:
   not in the source  installed, its source dropped it: wsm remove SPACE
 Incomplete and stale: incomplete, NEXT naming both (wsm help spaces: --json)" \
   --arg "[spec]: A space, a prefix (lgat/), or a directory (., ../lgat) as ls takes one" \
-  --opt "$WSM_WIDE_OPT" \
   --table "SPACE:space STATE:state HARNESS:harness LEASE:lease_summary NEXT:next_summary :status :coordinator_kind :note :dir :missing :wrong :in_the_way :leftover :id :coordinator :coordinator_holder{} :file :lease{} :next :reason :parent :stamp :sections{}"
 cli_cmd "space show" "One space: its state, its space.yml, its skills and repositories
 
@@ -223,9 +225,9 @@ cli_group repo "The repositories the spaces' space.yml files declare"
 cli_cmd "repo list" "Each repository under SPEC, and its git state
 
 Each repository under SPEC, none: the active space's and its subspaces'
-(the current directory's; outside every space, every one). Its URL is
+(the current directory's; outside every space, every one); --space SPACES
+those spaces' in its place (a comma list; all: every space). Its URL is
 --json only (or --columns=repository,url)." --arg "[spec]" --example "wsm repo ls lgat/" \
-  --opt "$WSM_WIDE_OPT" \
   --example "wsm repo ls --status=dirty,unpushed" \
   --table "REPOSITORY:repository STATUS:status :url :ahead :space :path :dir :name :source :source_dir"
 cli_cmd "repo install" "Clone the repositories installed spaces declare
@@ -234,23 +236,23 @@ Clone what the installed spaces under SPEC declare and is missing (none:
 the active space and its subspaces), or the one REPOSITORY (as repo list
 names it); nothing is pulled. A source: entry's source is cloned where
 anfs keeps it, and linked" \
-  --opt "-n --dry-run: Say what would be done" --opt "$WSM_WIDE_OPT" --arg "[spec-or-repository]" --changes
+  --opt "-n --dry-run: Say what would be done" --opt "$WSM_SPACE_OPT" --arg "[spec-or-repository]" --changes
 cli_cmd "repo ssh" "Switch the clones under SPEC from https to ssh
 
 Switch the clones under SPEC (none: the active space and its subspaces)
 from GitHub https to ssh (their origin); space.yml is the source's and is
-not edited" --arg "[spec]" --opt "$WSM_WIDE_OPT"
+not edited" --arg "[spec]" --opt "$WSM_SPACE_OPT"
 cli_cmd "repo push" "Push the current branch of each clone to its upstream
 
 Push the current branch of each clone to its upstream (plain git
 push: never forced, no --set-upstream); one with uncommitted changes
 still pushes its commits. Name repositories (as repo list does), or specs
 (an id: that space's; a prefix like cnfs/: every space under it), or --all:
-the active space's and its subspaces' (the current directory's), every
-space's with --all-spaces. A source: entry (a source linked into the space)
+the active space's and its subspaces' (the current directory's), or the
+--space SPACES' (all: every space's). A source: entry (a source linked into the space)
 is the source's clone, pushed as anfs source push pushes it." \
   --opt "-a --all: Every repository ahead of its upstream, in the active space" \
-  --opt "$WSM_WIDE_OPT" \
+  --opt "$WSM_SPACE_OPT" \
   --opt "-n --dry-run: Say what would be pushed: the branch, its upstream, the commits" \
   --arg "[spec-or-repository...]" --changes \
   --table "REPOSITORY:repository STATUS:status BRANCH:branch UPSTREAM:upstream :commits :error"
@@ -279,7 +281,7 @@ a-z0-9, never changed (a docs store's index is named by it). STATUS ok, no
 id, uncommitted (in the working tree, not on the default branch yet),
 invalid id, duplicate id, not cloned" \
   --opt "--new: Write an id into each clone named that has none (never changes one), to commit there" \
-  --opt "$WSM_WIDE_OPT" \
+  --opt "$WSM_SPACE_OPT" \
   --arg "[spec-or-repository]" --example "wsm repo show anfs/docs" --example "wsm repo show --new rws/docs" \
   --table "REPOSITORY:repository STATUS:status ID:id :dir" --grant-write-if new
 cli_group skill "The agent skills the spaces declare
@@ -289,8 +291,8 @@ cli_cmd "skill list" "Each skill an installed space has, and its state there
 
 Each skill a space under SPEC has (none: the active space and its
 subspaces), its own and those of the spaces above it while it inherits them (psm.inherit: true unless a space says false), and its
-state there; --json from names the space that states it" --arg "[spec]" \
-  --opt "$WSM_WIDE_OPT" \
+state there (--space SPACES: those spaces' in place of the active space;
+all: every space); --json from names the space that states it" --arg "[spec]" \
   --table "SKILL:skill STATUS:status REPO:repo :space :name :from"
 cli_cmd "skill show" "One skill a space declares: its state, where it is, its SKILL.md
 
@@ -304,14 +306,14 @@ cli_cmd "skill install" "Install the skills of the installed spaces
 Install the skills of the installed spaces under SPEC (none: the active
 space and its subspaces) into their directories, for every detected agent
 (wsm install does this too)" \
-  --opt "-n --dry-run: Say what would be done" --opt "$WSM_WIDE_OPT" --arg "[spec]" --changes
+  --opt "-n --dry-run: Say what would be done" --opt "$WSM_SPACE_OPT" --arg "[spec]" --changes
 cli_group mcp "The spaces' MCP servers (agm.mcp: agm mcp list), handed to their harnesses"
 cli_cmd "mcp apply" "Hand the spaces' MCP servers to every harness's adapter
 
 Hand each installed space's MCP servers under SPEC (none: the active space
 and its subspaces; agm.mcp, as agm mcp list gives them) to every harness adapter (~/.local/lib/wsm.d/<package>/mcp), which
 writes them where its harness reads a project's (wsm install does this too)" \
-  --opt "-n --dry-run: Say what would be done" --opt "$WSM_WIDE_OPT" --arg "[spec]" --example "wsm mcp apply" --changes
+  --opt "-n --dry-run: Say what would be done" --opt "$WSM_SPACE_OPT" --arg "[spec]" --example "wsm mcp apply" --changes
 cli_cmd "skill remove" "Remove a space's declared skills
 
 Remove a space's declared skills from it (a SPEC), or one of them
@@ -382,8 +384,9 @@ merged down the spaces from the root space: FIELD its path in space.yml, VALUE
 the one in force (none: no space states it, its reader's default), FROM the
 space that states it, DECLARED the space's own (one that differs from VALUE is
 looser, not applied: the stricter stands), BY the tool that reads it (agm: the guard's level, with its machine's defaults and
-overrides on top, agm guard show; anfsd: anfsd.approvals, from here)" --arg "[spec]" \
-  --example "wsm policy ls anfs/" --example "wsm policy ls anfs/marketing --json" --opt "$WSM_WIDE_OPT" \
+overrides on top, agm guard show; anfsd: anfsd.approvals, from here). --space
+SPACES: those spaces' in place of the active space (all: every space)" --arg "[spec]" \
+  --example "wsm policy ls anfs/" --example "wsm policy ls anfs/marketing --json" \
   --table "SPACE:space FIELD:field VALUE:value FROM:from DECLARED:declared BY:by :id"
 anfs_move_cli space spec
 anfs_config_declare
@@ -543,7 +546,8 @@ passes it over. repo ssh switches a clone's origin from GitHub https to ssh;
 repo push pushes the ones you name, those under a spec (repo push cnfs/)
 that are ahead, or every one ahead of its upstream (-a, --all). With no
 spec every repo command takes the active space (the current directory's,
-ANFS_SCOPE=directory) and its subspaces; --all-spaces takes every space.
+ANFS_SCOPE=directory) and its subspaces; --space SPACES takes those (a comma
+list: --space anfs,cnfs/technical), --space all every space.
 repo list shows each one's state; its url is in --json (or
 --columns=repository,url).
 repo move takes one to another space: its entry from one space.yml to the
@@ -924,10 +928,35 @@ _space_of() {
 # label of one with spaces/ (the rest a path in its tree: _src_serving says which of its sources
 # serves it); otherwise it is a path, in the highest-priority organisation that has a space at it
 # (a prefix: at or under it). _spec_parse sets SP_SRC (empty: no source has it),
-# SP_PATH and SP_PREFIX; _spec_match <id> says whether a space is one the spec names.
+# SP_PATH and SP_PREFIX; _spec_match <id> says whether a space is one the spec names. A spec with
+# a comma is a list of them (_active_space's for --space: always with a comma, so one space is a
+# list too), a space matching any: SP_ANY holds each one's SP_SRC SP_PATH SP_PREFIX, SP_SRCS
+# their sources, SP_PREFIX true (a list is never one space's detail).
 
 SP_SRC="" SP_PATH="" SP_PREFIX=false
+SP_ANY=() SP_SRCS=()
 _spec_parse() {
+  local part src=""
+  local -a parts=()
+  SP_ANY=() SP_SRCS=()
+  if [[ "$1" != *,* ]]; then
+    _spec_parse_one "$1"
+    [[ -z "$SP_SRC" ]] || SP_SRCS=("$SP_SRC")
+    return 0
+  fi
+  IFS=, read -ra parts <<< "$1"
+  for part in ${parts[@]+"${parts[@]}"}; do
+    [[ -n "$part" ]] || continue
+    _spec_parse_one "$part"
+    [[ -n "$SP_SRC" ]] || continue
+    SP_ANY+=("$SP_SRC$_WSM_US$SP_PATH$_WSM_US$SP_PREFIX")
+    [[ -n "$src" ]] || src="$SP_SRC"
+    _in_list "$SP_SRC" ${SP_SRCS[@]+"${SP_SRCS[@]}"} || SP_SRCS+=("$SP_SRC")
+  done
+  SP_SRC="$src" SP_PATH="" SP_PREFIX=true
+}
+_WSM_US=$'\x1f'
+_spec_parse_one() {
   local spec="$1" first id p
   SP_PREFIX=false
   [[ "$spec" != */ ]] || { SP_PREFIX=true; spec="${spec%/}"; }
@@ -957,9 +986,20 @@ _spec_parse() {
 # tree takes the other sources mounted under it too (lgat/ is lgat/marketing/... as well)
 _spec_match_path() {
   [[ -n "$SP_SRC" ]] || return 1
-  local want="$SP_SRC${SP_PATH:+/$SP_PATH}" have="$1${2:+/$2}"
-  [[ "$have" == "$want" ]] && return 0
-  $SP_PREFIX && [[ "$have" == "$want"/* ]]
+  local have="$1${2:+/$2}" want e s p x
+  if [[ ${#SP_ANY[@]} -eq 0 ]]; then
+    want="$SP_SRC${SP_PATH:+/$SP_PATH}"
+    [[ "$have" == "$want" ]] && return 0
+    $SP_PREFIX && [[ "$have" == "$want"/* ]]
+    return
+  fi
+  for e in "${SP_ANY[@]}"; do
+    IFS="$_WSM_US" read -r s p x <<< "$e"
+    want="$s${p:+/$p}"
+    [[ "$have" == "$want" ]] && return 0
+    [[ "$x" == true && "$have" == "$want"/* ]] && return 0
+  done
+  return 1
 }
 _spec_match() { _spec_match_path "${SPACE_SRC[$1]}" "${SPACE_PATH[$1]}"; }
 
@@ -5033,8 +5073,9 @@ _ls_row() {
 # The active space (the consumers' glossary): the space whose context a command acts in, as
 # `_active_space [SPEC] [list|action]` gives it, the one function every list and every action
 # on several spaces' things asks (ls, repo ls|show|install|ssh|push, skill ls|install, mcp
-# apply, policy ls). A SPEC named wins: it is REPLY as it is. None, with ANFS_SCOPE=directory, the
-# command typed (lib/anfs/scope.sh) and no --all-spaces: the current directory's, as ls lists a
+# apply, policy ls). A SPEC named wins: it is REPLY as it is. --space SPACES replaces it
+# (_space_flag: not with a SPEC). None, with ANFS_SCOPE=directory and the
+# command typed (lib/anfs/scope.sh): the current directory's, as ls lists a
 # directory: in a space, it and its subspaces; in a directory between spaces, the spaces under
 # it; in an organisation's root space or its folder, the organisation; in a space's own
 # directory with no space under it (a clone's), that space. Outside every organisation, none:
@@ -5049,9 +5090,13 @@ SCOPED=false SCOPE_EMPTY=false ACTIVE_SPACE=""
 _active_space() {
   local arg="${1:-}" how="${2:-list}" dir="$PWD" from="the current directory" org p c line
   REPLY="$arg" SCOPED=false SCOPE_EMPTY=false ACTIVE_SPACE=""
+  if _space_flag_given; then
+    [[ -z "$arg" ]] || cli_usage_err "a SPEC or --space, not both"
+    _space_flag
+    return 0
+  fi
   case "$arg" in
     "")
-      [[ "${CLI_OPT[all-spaces]:-false}" != true ]] || return 0
       _anfs_scope_on || { REPLY=""; return 0; } ;;
     .|..|/*|./*|../*|"~"|"~/"*)
       _ls_dir "$arg"; dir="$REPLY" from="$arg" ;;
@@ -5073,13 +5118,58 @@ _active_space() {
     [[ -n "${c:-}" ]] || p="${ANFS_SCOPE_SPACE:-$org}"
   fi
   ACTIVE_SPACE="$p"
-  line="$p and below (from $from); --all-spaces for every space"
+  line="$p and below (from $from); --space all for every space"
   if [[ "$how" == action ]]; then anfs_scope_note "$line"
   elif ! anfs_json_on; then
     case "${ANFS_QUIET:-}" in ""|0|false|no|off) printf '%s\n' "$line" >&2 ;; esac
   fi
   REPLY="$p/"
   ! $SCOPE_EMPTY || REPLY=""
+}
+
+# --space SPACES, in place of the active space: a list's filter flag (its space key: the REST
+# grammar's --<key> VALUES, CLI_FILTER) or an action's option (CLI_OPT), a comma list. Each is a
+# space as wsm names one anywhere: an id, a name from the active space as _spec_named takes it
+# (marketing in anfs is anfs/marketing), an organisation's name (its spaces), each with its
+# subspaces; a glob (the filter's: case-insensitive, one with no / matching a space's name after
+# its organisation too) the spaces it matches. all (a reserved name: _space_name_reserved) is every
+# space. One that names no space fails (1), naming it. Given once: a list of spaces is one value.
+# Into REPLY as _active_space's (a spec list: _spec_parse; "" for every space); the filter is
+# taken off (the spaces are chosen here, not by the rows' space column).
+_space_flag_given() {
+  [[ -n "${CLI_FILTER[space]+set}" || -n "${CLI_OPT[space]+set}" ]]
+}
+_space_flag() {
+  local want="${CLI_FILTER[space]:-${CLI_OPT[space]:-}}" v n id any out=""
+  local -a vs=()
+  [[ "$want" != *$'\n'* ]] || cli_usage_err "--space takes one value, a comma list of spaces (--space a,b), and was given more than once"
+  unset 'CLI_FILTER[space]'
+  [[ -n "${want//,/}" ]] || cli_usage_err "--space takes spaces, a comma list (all: every space)"
+  _spaces_load
+  IFS=, read -ra vs <<< "$want"
+  for v in ${vs[@]+"${vs[@]}"}; do
+    [[ -n "$v" ]] || continue
+    if [[ "${v,,}" == all ]]; then REPLY=""; return 0; fi
+    if [[ "$v" == *[*?[]* ]]; then
+      any=false
+      for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do
+        # shellcheck disable=SC2053
+        n="${id,,}"
+        [[ "$n" == ${v,,} ]] || { [[ "$v" != */* && "$n" == */* && "${n#*/}" == ${v,,} ]]; } || continue
+        out+="$id," any=true
+      done
+      $any || anfs_fail_next "$EX_NOTFOUND" "wsm ls --space all" "--space: no space matches '$v'"
+      continue
+    fi
+    _spec_named "${v%/}"; n="$REPLY"
+    _valid_spec "$n" || cli_usage_err "--space: '$v' is not a space"
+    _spec_parse "$n/"
+    any=false
+    for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do _spec_match "$id" && { any=true; break; }; done
+    $any || anfs_fail_next "$EX_NOTFOUND" "wsm ls --space all" "--space: no space '$v'"
+    out+="$n/,"
+  done
+  REPLY="$out"
 }
 
 # Directory <arg> resolved logically from $PWD, as cd -L does (.. drops the last name, never
@@ -5116,7 +5206,7 @@ cmd_list() {
   local -a srcs=()
   if [[ -n "$spec" ]]; then
     _spec_parse "$spec"
-    [[ -z "$SP_SRC" ]] || srcs=("$SP_SRC")
+    srcs=(${SP_SRCS[@]+"${SP_SRCS[@]}"})
   fi
   [[ -z "$spec" || ${#srcs[@]} -gt 0 ]] || fail "$EX_NOTFOUND" "nothing defined under $spec"
   _state_load true ${srcs[@]+"${srcs[@]}"}
@@ -5700,6 +5790,7 @@ cmd_repo_push() {
   local id url path ref rsrc arg i rid n kids home sdir d scope=""
   local -a sp=() names=() hit=() srcs=()
   local -A seen=() clone=()
+  [[ $# -eq 0 ]] || ! _space_flag_given || cli_usage_err "names or --space, not both"
   if [[ $# -eq 0 ]]; then _active_space "" action; scope="$REPLY"; ! $SCOPE_EMPTY || scope="-"; fi
   _require_yq
   _spaces_load
@@ -6226,11 +6317,19 @@ cmd_repo_move() {
 # A space whose id has a segment, after its organisation's, that is a resource's name in the ui's
 # URLs (/<org>/<space path>/<resource>: a resource's name ends the space path, anfs-r569a): why,
 # into REPLY, naming the clash (a kind of the kinds register, or reserved-names' `resource` lines:
-# sources.sh's gitsrc_reserved_resource); 1 when none does
+# sources.sh's gitsrc_reserved_resource); 1 when none does. A segment at any level, its
+# organisation's too, that is a tool's keyword where a space is named (reserved-names' `name`
+# lines, gitsrc_reserved_name: all, wsm's --space all) is refused the same way
 _space_name_reserved() {
   local id="$1" seg whose
   local -a segs
   REPLY=""
+  IFS=/ read -r -a segs <<< "$id"
+  for seg in "${segs[@]}"; do
+    gitsrc_reserved_name "$seg" || continue
+    REPLY="'$seg' cannot be a space's name: $REPLY takes it as a keyword where a space is named (--space $seg), reserved at every level"
+    return 0
+  done
   [[ "$id" == */* ]] || return 1
   IFS=/ read -r -a segs <<< "${id#*/}"
   for seg in "${segs[@]}"; do

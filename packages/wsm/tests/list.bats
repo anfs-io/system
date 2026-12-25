@@ -251,14 +251,14 @@ scoped() {
   run --separate-stderr wsm ls --columns=space
   [ "$status" -eq 0 ]
   [ "$output" = $'acme/spikes\nacme/spikes/web' ] || { echo "$output"; false; }
-  [ "$stderr" = "acme/spikes and below (from the current directory); --all-spaces for every space" ]
+  [ "$stderr" = "acme/spikes and below (from the current directory); --space all for every space" ]
   # in a directory of its own with no space below it (a clone's): that space
   mkdir -p "$SPACES/acme/next/docs"
   cd "$SPACES/acme/next/docs"
   [ "$(wsm ls --columns=space 2>/dev/null)" = acme/next ]
-  # SPEC and --all-spaces as before
+  # SPEC and --space all as before
   [ "$(wsm ls acme/next --columns=space 2>/dev/null)" = acme/next ]
-  [ "$(wsm ls --all-spaces --columns=space 2>/dev/null | wc -l | tr -d ' ')" = 7 ]
+  [ "$(wsm ls --space all --columns=space 2>/dev/null | wc -l | tr -d ' ')" = 7 ]
 }
 
 @test "no SPEC in a directory between spaces: the spaces under it" {
@@ -266,7 +266,7 @@ scoped() {
   cd "$SPACES/acme/technical"
   run --separate-stderr wsm ls --columns=space
   [ "$output" = $'acme/technical/backend\nacme/technical/frontend' ] || [ "$output" = $'acme/technical/frontend\nacme/technical/backend' ] || { echo "$output"; false; }
-  [ "$stderr" = "acme/technical and below (from the current directory); --all-spaces for every space" ]
+  [ "$stderr" = "acme/technical and below (from the current directory); --space all for every space" ]
 }
 
 @test "no SPEC in an organisation's root space: the organisation; outside every organisation: all" {
@@ -274,7 +274,7 @@ scoped() {
   cd "$SPACES/acme"
   run --separate-stderr wsm ls --columns=space
   [ "$(wc -l <<< "$output" | tr -d ' ')" = 6 ] && [[ "$output" != *other* ]] || { echo "$output"; false; }
-  [ "$stderr" = "acme and below (from the current directory); --all-spaces for every space" ]
+  [ "$stderr" = "acme and below (from the current directory); --space all for every space" ]
   # --json and -q: no line
   run --separate-stderr wsm ls --json
   [ -z "$stderr" ]
@@ -291,7 +291,7 @@ scoped() {
   cd "$SPACES/acme/spikes/web"
   run --separate-stderr wsm ls .. --columns=space
   [ "$status" -eq 0 ] && [ "$output" = $'acme/spikes\nacme/spikes/web' ] || { echo "$output"; false; }
-  [ "$stderr" = "acme/spikes and below (from ..); --all-spaces for every space" ]
+  [ "$stderr" = "acme/spikes and below (from ..); --space all for every space" ]
   [ "$(wsm ls . --columns=space 2>/dev/null)" = acme/spikes/web ]
   [ "$(wsm ls ../../next --columns=space 2>/dev/null)" = acme/next ]
   [ "$(wsm ls "$SPACES/acme/technical" --columns=space 2>/dev/null | wc -l | tr -d ' ')" = 2 ]

@@ -66,13 +66,14 @@ setup() {
   [ "$output" = $'acme/fine\tok\t-\t-' ]
 }
 
-@test "the reserved-names file: every resource line names whose page it is; the top's words stay one a line for anfs organization create" {
+@test "the reserved-names file: every resource line names whose page it is, every name line whose keyword; the top's words stay one a line for anfs organization create" {
   local file="$BATS_TEST_DIRNAME/../../../distro/lib/anfs/reserved-names" word where whose n=0
   while read -r word where whose; do
     [[ -z "$word" || "$word" == \#* ]] && continue
     case "$where" in
       top) [ -z "$whose" ] ;;
       resource) [ -n "$whose" ]; n=$((n + 1)) ;;
+      name) [ -n "$whose" ] ;;
       *) echo "bad line: $word $where $whose"; return 1 ;;
     esac
   done < "$file"

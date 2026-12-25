@@ -28,8 +28,8 @@ setup() {
   cat > "$T/bin/wsm" <<STUB
 #!/usr/bin/env bash
 case "\$*" in
-  "ls --all-spaces --json") "$BATS_TEST_DIRNAME/ls-sections" "$FX/ls.json" ;;
-  "repo ls --all-spaces --json") cat "$FX/repos.json" 2>/dev/null || echo '[]' ;;
+  "ls --space all --json") "$BATS_TEST_DIRNAME/ls-sections" "$FX/ls.json" ;;
+  "repo ls --space all --json") cat "$FX/repos.json" 2>/dev/null || echo '[]' ;;
   *) echo '[]' ;;
 esac
 STUB

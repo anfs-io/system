@@ -143,8 +143,9 @@ and `wsm validate` say so if you try one.
 Pick one from the switcher beside the brand; the dashboard remembers it and opens there next time.
 So a few words cannot be an organisation's name, because the dashboard's own pages sit there:
 `about`, `admin`, `commands`, `controllers`, `help`, `jobs`, `new`, `plugins`, `restart`,
-`updates` and `vendor` (the list is core's `distro/lib/anfs/reserved-names`). `anfs organization
-add` says so if you try one.
+`updates` and `vendor` (the list is core's `distro/lib/anfs/reserved-names`). Nor can `all`,
+an organisation's or a space's at any level: wsm takes it as every space (`--space all`). `anfs
+organization create`, `wsm create` and `wsm validate` say so if you try one.
 
 To see what your sources hold from a terminal, of every kind or of the ones you name, run `anfs
 catalog list`; `anfs kind list` lists the kinds themselves, with the tool for each:

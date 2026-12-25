@@ -786,7 +786,7 @@ _agm_skill_rows() {
   else
     anfs_row "*" skills user skipped "psm ls failed"
   fi
-  if json=$(wsm skill ls --all-spaces --json 2>/dev/null) && [[ -n "$json" ]]; then
+  if json=$(wsm skill ls --space all --json 2>/dev/null) && [[ -n "$json" ]]; then
     while IFS=$'\t' read -r s st det; do
       [[ -n "$s" ]] && anfs_row "*" skills "$s" "$st" "$det (wsm skill ls $s)" "$s"
     done < <(yq -p json -o tsv 'group_by(.space) | .[] | [.[0].space,
@@ -827,8 +827,8 @@ if [[ "${1:-}" == __mcp_servers && $# -eq 1 ]]; then _agm_mcp_servers "$(cat)"; 
 cmd_mcp_list() {
   local ls rc=0
   local -a a=(ls)
-  [[ -z "${1:-}" ]] || a+=("$1")
-  ! ${CLI_OPT[all]:-false} || a+=(--all-spaces)
+  # a SPEC names the spaces; --all, every space's (wsm's --space all: not with a SPEC)
+  if [[ -n "${1:-}" ]]; then a+=("$1"); elif ${CLI_OPT[all]:-false}; then a+=(--space all); fi
   ls=$(wsm "${a[@]}" --json </dev/null) || rc=$?
   [[ $rc != 127 ]] || anfs_fail 69 "no wsm here: the spaces are wsm's (ppm install anfs/wsm)"
   [[ $rc == 0 ]] || return "$rc"

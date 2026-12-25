@@ -168,7 +168,7 @@ parent space is the nearest one above it: a directory between them with no `spac
 
 The space whose context a command acts in: the one you name, else the one the current directory
 is in. With no space named, wsm's lists and its commands on several spaces' things take the
-active space and its subspaces.
+active space and its subspaces; `--space` names others in its place (`--space all`: every space).
 
 - Avoid: current space, the space you are in, the space around you
 - See: [wsm: the active space](../../packages/wsm/README.md#the-active-space)

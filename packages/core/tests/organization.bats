@@ -106,10 +106,14 @@ evdata() {
   # the words the ui keeps at the top of its URLs (anfs-ky0g6): /admin, /help, /new, ...
   run A organization create admin
   [ "$status" -eq 64 ]
-  [[ "$output" == *"a word the ui keeps: about, admin, commands"* ]]
+  [[ "$output" == *"a reserved word, the ui's or a tool's: about, admin, commands"* ]]
   run A organization create help
   [ "$status" -eq 64 ]
-  [ "$(yq -r '.organizations | has("admin") or has("help")' "$LIST")" = false ]
+  # a tool's keyword where a space is named (reserved-names' name lines: wsm's --space all)
+  run A organization create all
+  [ "$status" -eq 64 ]
+  [[ "$output" == *", all"* ]]
+  [ "$(yq -r '.organizations | has("admin") or has("help") or has("all")' "$LIST")" = false ]
   run A organization create 'a/b'
   [ "$status" -eq 64 ]
 }
