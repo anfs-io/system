@@ -6569,7 +6569,8 @@ _spec_scope() {
 # the directory (lib/anfs/scope.sh's anfs_scope_name, ANFS_SCOPE=directory): the first space (and
 # installed, with <installed>: after _state_load) of the walk up from the space you are in (a
 # child, the space itself, a sibling, ... the organisation's), said on stderr. None: a space the
-# name is as written (an organisation's root space: wsm cd rws, wsm show anfs) as it always is;
+# name is as written (an organisation's root space: wsm cd rws, wsm show anfs) or an
+# organisation's own name (its folder, with no root space: wsm cd cnfs), as it is from anywhere;
 # else it fails naming what was tried, never the space around you. Outside the scope, the name
 # as given. Into REPLY.
 _SPEC_NAMED_INSTALLED=false
@@ -6584,7 +6585,7 @@ _spec_named() {
   anfs_scope_name "$name" _spec_named_exists || rc=$?
   case "$rc" in
     0) anfs_scope_note "$REPLY (from the current directory)"; return 0 ;;
-    3) _spec_named_exists "$name" ||
+    3) _spec_named_exists "$name" || anfs_is_source "$name" ||
          anfs_fail_next "$EX_NOTFOUND" "wsm ls" "no space $name from the current directory (tried $ANFS_SCOPE_TRIED${ANFS_SCOPE_TRIED:+, }$name)" ;;
   esac
   REPLY="$name"

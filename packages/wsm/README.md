@@ -240,7 +240,8 @@ space, as before). `show`, `path`, `cd`, `install` and `remove` take a bare name
 the space itself when the name is its last segment (`wsm show marketing` in
 `<spaces>/anfs/marketing`), a sibling, and so on up to the organisation's; with `-v` or `-n` they
 say which (`wsm: anfs/marketing (from the current directory)`). None: a space the name is as written
-(another organisation's root, `wsm cd rws`), else exit 1 naming what was tried, never the space
+(another organisation's root, `wsm cd rws`) or an organisation's own name (its folder when it has
+no root space, `wsm cd cnfs`, the same from anywhere), else exit 1 naming what was tried, never the space
 around you. Tab completion offers the same bare names, for every one of them (resolve.sh's
 `anfs_complete_scoped`). A name with a `/` is as written, wherever you are.
 

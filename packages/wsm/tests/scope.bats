@@ -235,3 +235,30 @@ offers() { wsm __complete "$@" "" </dev/null | cut -f1 | LC_ALL=C sort | xargs; 
   cd "$SPACES/acme/marketing/web"
   [ "$(offers path)" = "acme acme/marketing acme/marketing/web acme/tech marketing tech web" ]
 }
+
+@test "an organisation's name with no root space is its folder from anywhere, as outside every one (anfs-tylra)" {
+  space_def beta tech <<<'{}'
+  wsm install acme/tech beta/web beta/tech >/dev/null
+  # beta has no root space: its folder, from its own spaces, its source's clone, another organisation
+  for d in "$SPACES/beta" "$SPACES/beta/web" "$BATS_TEST_TMPDIR/srcs/beta/spaces/web" \
+           "$HOME/.local/share/anfs/sources/beta/anfs" "$SPACES/acme/tech" "$HOME"; do
+    cd "$d"
+    run --separate-stderr wsm path beta
+    [ "$status" -eq 0 ]
+    [ "$output" = "$SPACES/beta" ]
+  done
+  # relative names still walk up first: tech in beta/web is beta's sibling, in acme its own
+  cd "$HOME/.local/share/anfs/sources/beta/anfs"
+  run --separate-stderr wsm path tech -v
+  [ "$output" = "$SPACES/beta/tech" ]
+  [ "$stderr" = "wsm: beta/tech (from the current directory)" ]
+  run --separate-stderr wsm path beta/web
+  [ "$output" = "$SPACES/beta/web" ]
+  cd "$SPACES/acme/tech"
+  run --separate-stderr wsm path tech
+  [ "$output" = "$SPACES/acme/tech" ]
+  # a name that is neither still fails, naming what was tried
+  run --separate-stderr wsm path gamma
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"no space gamma from the current directory (tried acme/tech/gamma, acme/gamma, gamma)"* ]]
+}
