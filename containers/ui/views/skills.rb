@@ -109,8 +109,9 @@ module Views
     end
   end
 
-  # The skills as a table: the name (the row's link to its page) over its address, the source,
-  # how, who asked, the status; the action when the viewer may act
+  # The skills as a table: the name (the row's link to its page) over its address, the source (a
+  # linked skill's: its organisation's skills, /<org>/skills, when the ui has it), how, who asked,
+  # the status; the action when the viewer may act
   class SkillTable < ListTable
     CELL = "px-3 py-1.5 align-middle max-sm:p-0"
     ROW = "relative border-b border-border hover:bg-muted/40 max-sm:flex max-sm:flex-wrap max-sm:items-center " \
@@ -139,7 +140,7 @@ module Views
       tr(class: "skill-row #{ROW}", data: { skill: skill.skill }) do
         td(class: "#{CELL} min-w-0 max-sm:order-1 max-sm:basis-full") { name(skill) }
         td(class: "#{CELL} truncate text-xs max-sm:order-3") do
-          filter_link("source", Anfs::SkillFilters.source(skill))
+          source(skill)
         end
         td(class: "#{CELL} text-xs max-sm:order-4") { filter_link("how", skill.how) }
         td(class: "#{CELL} truncate text-xs max-sm:order-5") { claims(skill) }
@@ -180,6 +181,17 @@ module Views
     end
 
     # A value as a link to only it (the other filters kept); none: a dash
+    # A linked skill's organisation: its skills' page (the path, not ?source=: anfs-ucuop); an npx
+    # skill's repo, or an organisation the ui has not, only it (a filter of this list)
+    def source(skill)
+      source = Anfs::SkillFilters.source(skill)
+      place = Anfs::Organizations.known(context[:app], source) unless skill.how == "npx"
+      return filter_link("source", source) unless place
+
+      a(href: Anfs.place(place, "/skills"), data: { turbo_frame: "_top" }, class: VALUE,
+        title: "#{source}'s skills") { source }
+    end
+
     def filter_link(key, value, &block)
       return span(class: "muted") { "–" } if value.to_s.empty?
 

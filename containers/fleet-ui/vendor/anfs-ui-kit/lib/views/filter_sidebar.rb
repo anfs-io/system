@@ -13,7 +13,9 @@ module Views
   # A page's sidebar is a subclass: it gives its sections (sections; section, search, checklist,
   # facet_list, segmented, hidden are the parts) and what rides along unseen (hidden_fields: the
   # negations and the order, not_fields and order_fields; the project), and its filters (an
-  # Anfs::Facets: Views::ListPage's), id, path and frame to super:
+  # Anfs::Facets: Views::ListPage's), id, path and frame to super. Each choice shows how many it
+  # would show, the others held; counts: false shows none and counts nothing (dsm's Items: a long
+  # list's sidebar is drawn without the count pass, Anfs::Facets#choices' counted: false):
   #
   #   class Sidebar < Views::FilterSidebar
   #     def initialize(filters:) = super(filters:, id: "item-filters", path: "/items", frame: "items-page")
@@ -47,12 +49,14 @@ module Views
     attr_reader :id, :path, :frame, :filters
 
     # id: the aside's (the Filters button's target); path: the form's action, the list's; frame: the
-    # Turbo frame the form and the sidebar's links reload; filters: the list's Anfs::Facets
-    def initialize(id:, path:, frame:, filters: nil)
+    # Turbo frame the form and the sidebar's links reload; filters: the list's Anfs::Facets; counts:
+    # whether facet_list counts its choices (false: none counted, none shown)
+    def initialize(id:, path:, frame:, filters: nil, counts: true)
       @filters = filters
       @id = id
       @path = path
       @frame = frame
+      @counts = counts
     end
 
     def view_template
@@ -95,8 +99,6 @@ module Views
       end
     end
 
-    def hidden(name, value) = input(type: "hidden", name:, value:)
-
     # The words: q
     # The words: q, with its × (Views::SearchClear) while it has some. While it has the focus a reload
     # of the frame keeps the field (facets_controller.js: a morph), so typing keeps it and the sheet.
@@ -120,8 +122,9 @@ module Views
     end
 
     # A filter's choices as checkboxes, each with how many it would show: [[value, label, count,
-    # checked]]. find: a search over the list in the page (nothing sent), for a long one. negation:
-    # [negated, href]: whether the ticked are left out (not=<name>), and the link that turns it over.
+    # checked]] (count nil: none shown, the choice not dimmed). find: a search over the list in the
+    # page (nothing sent), for a long one. negation: [negated, href]: whether the ticked are left out
+    # (not=<name>), and the link that turns it over.
     def checklist(name, title, choices, find: nil, negation: nil)
       negated, toggle = negation
       aside = toggle && [negated ? "Show only them" : "Leave them out", toggle] if choices.any? { it[3] }
@@ -140,7 +143,7 @@ module Views
 
     def check(name, value, text, count, checked)
       li(data: { text: "#{text} #{value}" }) do
-        label(class: "#{CHECK} #{"text-muted-foreground" if count.to_i.zero?}") do
+        label(class: "#{CHECK} #{"text-muted-foreground" if count&.zero?}") do
           input(type: "checkbox", name:, value:, checked:, class: BOX)
           span(class: "min-w-0 flex-1 truncate", title: value) { text }
           span(class: "text-xs tabular-nums text-muted-foreground") { count.to_s } if count
@@ -160,18 +163,25 @@ module Views
 
   # Its parts over the list's Anfs::Facets (anfs-8fdma)
   class FilterSidebar
+    # Whether facet_list counts its choices (counts: false, none)
+    def counts? = @counts
+
     private
 
     # A declared facet's choices (Anfs::Facets#choices: each with how many it would show, the others
-    # held) as a checklist, its ticked left out or shown only by the link beside its title. The block
-    # gives a choice's label (default: the value); find: a search over a list longer than find_over.
+    # held; none counted unless counts?) as a checklist, its ticked left out or shown only by the link
+    # beside its title. The block gives a choice's label (default: the value); find: a search over a
+    # list longer than find_over.
     def facet_list(facet, title = facet.label, find: nil, find_over: 0, max: nil)
-      rows = filters.choices(facet, max:).map do |value, n|
+      rows = filters.choices(facet, max:, counted: counts?).map do |value, n|
         [value, block_given? ? yield(value) : value, n, filters.selected?(facet.key, value)]
       end
       checklist(facet.key, title, rows, find: (find if rows.size > find_over),
                                         negation: [filters.negated?(facet.key), filters.toggled(path, facet.key)])
     end
+
+    # A field that rides along unseen
+    def hidden(name, value) = input(type: "hidden", name:, value:)
 
     # What every filtered list keeps unseen: the negations; the order and the page size (order_fields)
     def not_fields = (filters.negated & filters.selected.keys).each { hidden("not", it) }

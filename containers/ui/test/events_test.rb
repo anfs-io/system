@@ -227,8 +227,8 @@ class EventsPageTest < EventsTest
                "As stored", "&quot;step&quot;: &quot;install&quot;"
 
     get "/admin/events/#{id(3)}", back: "https://evil.example/"
-    assert_has html, 'href="/admin/spaces?q=anfs"', 'href="/admin/events"'
-    refute_has html, 'href="https://evil.example/"', "from the verb"
+    assert_has html, 'href="/admin/spaces/anfs"', 'href="/admin/events"' # the space's page: its path (anfs-ucuop)
+    refute_has html, 'href="https://evil.example/"', "from the verb", "spaces?q="
 
     get "/admin/events/#{id(9)}"
     assert_equal 404, last_response.status

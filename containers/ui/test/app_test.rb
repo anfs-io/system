@@ -146,7 +146,9 @@ class AppGuardsAndAssetsTest < AppPagesTest
     get "/nope"
     assert_equal 404, last_response.status
 
-    get "/updates", show: "nope"
+    get "/updates/nope"
+    assert_equal 404, last_response.status
+    get "/updates", show: "overview" # which page is the path's (anfs-ucuop): no ?show=
     assert_equal 404, last_response.status
   end
 
@@ -382,7 +384,7 @@ class AppEventsPageTest < AppPagesTest
 
     body = last_response.body
     assert_has body, 'id="events"', "report.created", "r-20261023-1", "anfs", "acme-agent:2e9431a0",
-               "container.died", "valkey_valkey_1", "machine", "podman", 'src="/updates?show=events',
+               "container.died", "valkey_valkey_1", "machine", "podman", 'src="/updates/events',
                "cnfs.partitia.report.filed", "m2vq7cfr4k"
     refute_has body, "io.cnfs", ">partitia<"
     assert_operator body.index("report r-20261023-1 created"), :<, body.index("container valkey_valkey_1 died")
@@ -398,7 +400,7 @@ class AppEventsPageTest < AppPagesTest
     get "/admin/events", page: "2"
     subjects = last_response.body.scan(/ppm installed (s\d{3})/).flatten
     assert_equal (20..69).to_a.reverse.map { format("s%03d", it) }, subjects
-    assert_has last_response.body, "51–100 of 120 events", 'src="/updates?show=events&page=2"'
+    assert_has last_response.body, "51–100 of 120 events", 'src="/updates/events?page=2"'
 
     get "/admin/events", page: "4"
     assert_has last_response.body, "There is no page 4", 'href="/admin/events?page=3"'
@@ -506,7 +508,7 @@ class AppLongListsTest < AppPagesTest
     assert_match %r{href="/admin/packages\?q=category%3Aeven&per=20"[^>]*rel="prev"}, body
     assert_match %r{href="/admin/packages\?q=category%3Aeven&page=3&per=20"[^>]*rel="next"}, body
     assert_has body, 'name="back" value="q=category%3Aeven&page=2&per=20"',
-               'src="/updates?show=packages&q=category%3Aeven&page=2&per=20"'
+               'src="/updates/packages?q=category%3Aeven&page=2&per=20"'
   end
 
   test "says a page past the last is not there, and links the last" do
@@ -759,7 +761,7 @@ class AppActivityTest < AppPagesTest
 
   test "shows a job's output, and 404 for one it does not know" do
     get "/commands/ab12"
-    assert_has last_response.body, 'id="job-ab12"', "failed (exit 1)", "ppm: &lt;no&gt;", "/updates?show=job:ab12"
+    assert_has last_response.body, 'id="job-ab12"', "failed (exit 1)", "ppm: &lt;no&gt;", "/updates/job:ab12"
     assert_match %r{<a href="/admin/events" class="[^"]*" aria-current="page">Events</a>}, last_response.body
 
     get "/commands/ffff"

@@ -46,7 +46,7 @@ class Roda
     # - a Phlex view returned by a route is rendered with the app as its context (context[:app])
     # - an error is recorded (the trace's span, GlitchTip) and answered by the app's failure_page
     # - kit_routes(r): the styles (/tailwind.css, /styles.css), the static files (the app's public/,
-    #   then the toolkit's), a plugin's assets (/plugins/<name>/), the page updates (/updates, from
+    #   then the toolkit's), a plugin's assets (/plugins/<name>/), the page updates (/updates/<show>, from
     #   the app's watch(show, params)), the stale banner's Restart (/restart), the telemetry page
     #   and its trials (<top>/telemetry)
     # - the plugins' routes (plugin_route, plugin_page, plugin_act: Anfs::PluginRoutes) and a kind's
@@ -113,7 +113,7 @@ class Roda
       module ClassMethods
         # (the filter first: it loads common_logger again without arguments, which would drop method:)
         def request_log(logger)
-          plugin(:filter_common_logger) { |_| !Anfs::Telemetry::UNTRACED.include?(request.path) }
+          plugin(:filter_common_logger) { |_| !Anfs::Telemetry.untraced?(request.path) }
           plugin :common_logger, logger, method: :info
         end
       end
@@ -137,7 +137,7 @@ class Roda
           kit_public(route)
           route.on("plugins", String) { |name| plugin_assets(route, name) }
           route.is("restart") { restart_route(route) }
-          route.get("updates") { updates(route) }
+          route.get("updates", String) { |show| updates(route, show) }
           route.on(telemetry_segments) { telemetry_routes(route) }
         end
 
@@ -173,9 +173,10 @@ class Roda
           route.run Rack::Files.new(plugin.public_dir, Anfs::UIKit::NO_CACHE)
         end
 
-        # The page updates: the app's watch for the page (its show and query)
-        def updates(route)
-          return unless (watch = watch(route.params["show"].to_s, route.GET))
+        # The page updates: the app's watch for the page, its show in the path (/updates/<show>:
+        # which page is the path's, anfs-ucuop) and its query (the list's filter, page, order)
+        def updates(route, show)
+          return unless (watch = watch(show, route.GET))
 
           # A plugin's page: a refresh when its command ends, nothing to render here
           content = watch.content || -> {}

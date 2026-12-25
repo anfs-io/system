@@ -17,12 +17,17 @@ module Anfs
   # fails is dropped. Stopping waits at most SHUTDOWN_TIMEOUT for the last batch. Export failures
   # are logged at most once a minute (Errors).
   module Telemetry
-    # The heartbeat, and the page updates (a request that never ends: a span open for hours)
+    # The heartbeat, and the page updates (/updates/<show>: a request that never ends, a span open
+    # for hours)
     UNTRACED = %w[/up /updates].freeze
     EXPORT_TIMEOUT = 5 # seconds, OTEL_EXPORTER_OTLP_TIMEOUT overrides
     SHUTDOWN_TIMEOUT = 2 # seconds
 
     module_function
+
+    # Whether a request goes untraced and unlogged: one of UNTRACED, or under it
+    def untraced?(path) = UNTRACED.any? { path.to_s == it || path.to_s.start_with?("#{it}/") }
+    def untraced_request?(env) = untraced?(env["PATH_INFO"])
 
     def enabled?(env = ENV) = !env["OTEL_EXPORTER_OTLP_ENDPOINT"].to_s.strip.empty?
 
@@ -46,7 +51,7 @@ module Anfs
         c.service_name = env.fetch("OTEL_SERVICE_NAME", UIKit.name)
         c.error_handler = Errors.new(logger: OpenTelemetry.logger)
         processors(c, env:, exporter:, log_exporter:)
-        c.use "OpenTelemetry::Instrumentation::Rack", untraced_endpoints: UNTRACED.dup # it compacts the list in place
+        c.use "OpenTelemetry::Instrumentation::Rack", untraced_requests: method(:untraced_request?)
         c.use "OpenTelemetry::Instrumentation::Logger"
       end
       quiet_sdk_logger

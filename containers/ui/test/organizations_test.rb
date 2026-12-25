@@ -382,6 +382,21 @@ class OrganizationCatalogPagesTest < AppTest
     assert_equal 404, last_response.status
   end
 
+  # anfs-ucuop: the organisation is the path's, so its list has no Source (no facet, column, sort or
+  # param); Admin's links a source to its organisation's list, a filter only where the ui has none
+  test "an organisation's spaces have no source; Admin's link a source to its organisation's list" do
+    get "/anfs/spaces", source: "lgat", sort: "source"
+    body = last_response.body
+    assert last_response.ok?
+    assert_has body, 'href="/anfs/orig"', 'href="/anfs/technical"'
+    refute_has body, "source=", ">Source<", 'name="source"', 'data-sort-key="source"'
+
+    get "/admin/spaces"
+    body = last_response.body
+    assert_has body, 'name="source" value="anfs"', 'href="/anfs/spaces"', 'href="/lgat/spaces"'
+    refute_match %r{href="/admin/spaces\?source=(anfs|lgat)"}, body
+  end
+
   test "reads a path segment by segment: a space, a space under it, then a resource of the last" do
     get "/anfs/technical"
     assert last_response.ok?

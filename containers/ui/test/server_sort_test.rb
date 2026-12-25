@@ -124,7 +124,7 @@ class SortedPagesTest < SortedPages
     page = body("/admin/packages?sort=version&dir=desc&q=anfs")
 
     assert_includes page, 'href="/admin/packages?sort=version&dir=desc&q=anfs&page=2"'
-    assert_match(%r{<turbo-stream-source src="/updates\?show=packages&q=anfs&sort=version&dir=desc"}, page)
+    assert_match(%r{<turbo-stream-source src="/updates/packages\?q=anfs&sort=version&dir=desc"}, page)
   end
 
   test "offers the same choice on a phone: the column and the order, the page's other params kept but the page" do

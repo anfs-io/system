@@ -26,7 +26,7 @@ module Anfs
     VERSION = /\Av?\d+(\.\d+)+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?\z/
     TIME = /\A\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?\z/
     # The page is not kept by a sort's link: a new order starts at page 1
-    DROPPED = %w[page show].freeze
+    DROPPED = %w[page].freeze
 
     # type: one of TYPES, nil to tell from the values; value: ->(row) { what it sorts by }
     Column = Data.define(:key, :label, :type, :value) do

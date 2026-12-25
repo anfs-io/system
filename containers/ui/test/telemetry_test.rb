@@ -47,7 +47,7 @@ module TelemetryInstalled
       boom = Class.new(ui) { route { |_r| raise ArgumentError, "boom" } }
       builder.run lambda { |env|
         case env["PATH_INFO"]
-        when "/updates" then [200, { "content-type" => "text/event-stream" }, ["data: x\n\n"]]
+        when "/updates/overview" then [200, { "content-type" => "text/event-stream" }, ["data: x\n\n"]]
         when "/boom" then boom.app.call(env)
         else ui.app.call(env)
         end
@@ -101,10 +101,10 @@ class TelemetryTest < AppTest
     assert_equal "anfs-ui", span.resource.attribute_enumerator.to_h["service.name"]
   end
 
-  test "leaves the heartbeat (/up) and the page updates (/updates) untraced" do
+  test "leaves the heartbeat (/up) and the page updates (/updates/<show>) untraced" do
     get "/up"
     assert last_response.ok?
-    get "/updates"
+    get "/updates/overview"
     assert last_response.ok?
 
     assert_empty spans
@@ -203,7 +203,7 @@ class TelemetryRequestLogTest < AppTest
 
   test "logs no line for the heartbeat or the page updates" do
     get "/up"
-    get "/updates"
+    get "/updates/overview"
 
     assert_empty log.string
   end

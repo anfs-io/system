@@ -15,7 +15,7 @@ module Anfs
   # next ask reads afresh. Only an unreachable API keeps the old value served.
   #
   #   cache = Anfs::ReadCache.new
-  #   cache.read(rpc, rpc.request { it.wsm.show(space: "anfs") })   # an Anfs::Result, ok ones kept
+  #   cache.read(rpc, rpc.request { it.wsm.space.show(space: "anfs") })   # an Anfs::Result, ok ones kept
   #   cache.cached([:count, path], 30) { ... }                       # any value
   class ReadCache
     # How long a read's result is kept, and how old one is still served while it is read again

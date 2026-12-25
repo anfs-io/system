@@ -23,6 +23,10 @@ module Anfs
   #   filters.choices(SkillFilters["status"]) # [[value, count]]: what each would show, the others held
   #   filters.choices(SkillFilters["status"], counted: false) # [[value, nil]]: no counting
   #   filters.only("/admin/skills", "status", "ok") # links, the rest of the view kept
+  #   SkillFilters.except("source")       # inside a place that fixes the source: no such facet
+  #
+  # Every param is a filter, the search, the order, the page or the view, never where the list is
+  # (anfs-ucuop): the path says that, and a list inside a place drops the facets it fixes (except).
   #
   # A facet's values are any of (repeated, or a comma list: status=ok,partial); not=<key> negates
   # it (none of them), as does a leading ^ (status=^ok); facets AND. q is words, each in the row's
@@ -187,6 +191,28 @@ module Anfs
       asked = asked.map(&:downcase)
       known(facet).select { asked.include?(it.downcase) }
     end
+  end
+
+  # A list inside a place (anfs-ucuop: routing is the path's)
+  class Facets
+    # The model inside a place whose path fixes some of its facets: those facets and their sort
+    # columns gone, so no link sets them. An organisation's Spaces: SpaceFilters.except("source").
+    # One class per set of keys.
+    def self.except(*keys)
+      keys = keys.map(&:to_s).sort
+      (@except ||= {})[keys] ||= placed(keys)
+    end
+
+    def self.placed(keys)
+      parent = self
+      default = sort_default unless keys.include?(sort_default&.first.to_s)
+      Class.new(self) do
+        @facets = parent.facets.reject { keys.include?(it.key) }
+        @sort_columns = parent.sort_columns.reject { keys.include?(it.key) }
+        define_singleton_method(:sort_default) { default }
+      end
+    end
+    private_class_method :placed
   end
 
   # Its choices and their counts

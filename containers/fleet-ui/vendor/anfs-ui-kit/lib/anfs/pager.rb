@@ -15,7 +15,7 @@ module Anfs
   # the last is an empty page (out_of_range?), never an error: its view says so and links the last.
   #
   #   pager = Anfs::Pager.new(path: "/items", params: request.GET) do |offset, limit|
-  #     plugin.read { it.dsm.list(repo:, state:, offset:, limit:) }   # an Anfs::SDK::Page
+  #     plugin.read { it.dsm.item.list(repo:, state:, offset:, limit:) }   # an Anfs::SDK::Page
   #   end
   #   pager = Anfs::Pager.of(rows, path: "/admin/packages", params: request.GET)
   #   pager.rows # this page's
@@ -24,8 +24,6 @@ module Anfs
     PER_MAX = 200
     PAGE_KEY = "page"
     PER_KEY = "per"
-    # Not a page's own: the page updates' (/updates?show=<page>&...)
-    DROPPED = %w[show].freeze
 
     # A page of a list the caller has whole: its rows and the list's size
     Slice = Data.define(:rows, :total)
@@ -45,7 +43,7 @@ module Anfs
 
       @path = path
       @per = per
-      params = params.to_h.transform_keys(&:to_s).except(*DROPPED)
+      params = params.to_h.transform_keys(&:to_s)
       options = Pagy::OPTIONS.merge(request: { base_url: "", path:, params: }, limit: per, client_limit: PER_MAX,
                                     page_key: PAGE_KEY, limit_key: PER_KEY, querify: method(:tidy))
       options[:request] = Pagy::Request.new(options)

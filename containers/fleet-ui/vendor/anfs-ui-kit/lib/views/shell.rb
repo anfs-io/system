@@ -145,7 +145,7 @@ module Views
     # Turbo morph to another query (the filter typed) puts a new element in, which connects again.
     def updates_source
       params = @show.to_s.start_with?("plugin:") ? [] : Rack::Utils.parse_query(@query).slice(*UPDATED).to_a
-      src = "/updates?show=#{@show}#{"&#{URI.encode_www_form(params)}" unless params.empty?}"
+      src = "/updates/#{Rack::Utils.escape_path(@show.to_s)}#{"?#{URI.encode_www_form(params)}" unless params.empty?}"
       turbo_stream_source(src:, id: "updates-#{Digest::SHA1.hexdigest(src)[0, 12]}")
     end
 

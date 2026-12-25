@@ -526,16 +526,15 @@ module Views
     KINDS = { "package" => "packages", "container" => "containers", "pod" => "containers",
               "source" => "sources" }.freeze
 
-    # [[label, href]]: a package's, a container's or pod's, a source's, a space's row on its kind's
-    # page; an item's page when the ui has Items (item: its path method)
-    def self.related(entry, item: nil)
+    # [[label, href]]: a package's, container's, pod's or source's row on its kind's page (searched
+    # for: none has a page of its own); the space's page at its path (space: the app's space_path,
+    # anfs-ucuop); an item's page when the ui has Items (item: its path method)
+    def self.related(entry, item: nil, space: nil)
       subject = entry.subject.to_s
-      space = entry.event["spacepath"]
-      links = []
-      if (kind = KINDS[entry.domain]) && !subject.empty?
-        links << ["#{kind.capitalize}: #{subject}", "#{Anfs::ADMIN}/#{kind}?#{URI.encode_www_form(q: subject)}"]
-      end
-      links << ["Space: #{space}", "#{Spaces::PATH}?#{URI.encode_www_form(q: space)}"] if space
+      kind = KINDS[entry.domain] unless subject.empty?
+      links = kind ? [["#{kind.capitalize}: #{subject}", "#{Anfs::ADMIN}/#{kind}?q=#{Rack::Utils.escape subject}"]] : []
+      path = entry.event["spacepath"]
+      links << ["Space: #{path}", space ? space.call(path) : "#{Spaces::PATH}/#{path}"] if path
       links + items(entry, item)
     end
 
@@ -550,6 +549,7 @@ module Views
     private
 
     def app = context[:app]
+    def path_method(name) = (app.method(name) if app.respond_to?(name))
 
     def attributes
       h2(class: "mt-4 text-sm font-semibold") { "Attributes" }
@@ -611,7 +611,7 @@ module Views
 
     # The pages of what it names
     def related
-      links = self.class.related(@entry, item: app.respond_to?(:item_path) ? app.method(:item_path) : nil)
+      links = self.class.related(@entry, item: path_method(:item_path), space: path_method(:space_path))
       return if links.empty?
 
       nav(aria_label: "What it names", class: "event-related mt-3 flex flex-wrap gap-2") do

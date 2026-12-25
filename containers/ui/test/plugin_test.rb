@@ -200,7 +200,7 @@ class HelloPluginPagesTest < PluginTest
 
   test "follows its page with a refresh when one of its commands ends, not a render" do
     get "/admin/hello"
-    assert_has last_response.body, 'src="/updates?show=plugin:hello"'
+    assert_has last_response.body, 'src="/updates/plugin:hello"'
     assert_attributes ui.allocate.send(:watch, "plugin:hello"), target: nil, keys: ["plugin:hello"]
     assert_nil ui.allocate.send(:watch, "plugin:nope")
   end

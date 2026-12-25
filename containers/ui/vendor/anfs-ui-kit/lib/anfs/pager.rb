@@ -24,8 +24,6 @@ module Anfs
     PER_MAX = 200
     PAGE_KEY = "page"
     PER_KEY = "per"
-    # Not a page's own: the page updates' (/updates?show=<page>&...)
-    DROPPED = %w[show].freeze
 
     # A page of a list the caller has whole: its rows and the list's size
     Slice = Data.define(:rows, :total)
@@ -45,7 +43,7 @@ module Anfs
 
       @path = path
       @per = per
-      params = params.to_h.transform_keys(&:to_s).except(*DROPPED)
+      params = params.to_h.transform_keys(&:to_s)
       options = Pagy::OPTIONS.merge(request: { base_url: "", path:, params: }, limit: per, client_limit: PER_MAX,
                                     page_key: PAGE_KEY, limit_key: PER_KEY, querify: method(:tidy))
       options[:request] = Pagy::Request.new(options)

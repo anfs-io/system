@@ -23,6 +23,13 @@ not confirmed by the person).
 | The reloader's side: what is stale (`Anfs::Stale`), the restart (`Anfs::Restart`) | `lib/anfs/stale.rb`, `lib/anfs/restart.rb` |
 | Test support: FakeTools, ManualClock, FakeJobs, Latch, UiTest | `lib/anfs/ui_kit/testing.rb` |
 
+**Routing is the path's** (the person, 2026-12-25; anfs-ucuop): where a page is (an organisation, a
+space, a store, one resource, even which page's updates: `/updates/<show>`) is in its path and only
+there; a GET param only filters, searches, sorts, pages or sets the view of the list the path names
+(`Anfs::Facets`, `Anfs::Sort`, `Anfs::Pager`; `back=` carries a list's own view to a show page's
+crumb). A list inside a place drops the facets the place fixes (`Facets.except("source")`), and a
+cell whose value is a place links to that place's path, never to `?<facet>=` it.
+
 ## The RPC client works against either server
 
 `Anfs::RPC` talks to the toolkit API through the SDK's client, and the protocol is one: core's

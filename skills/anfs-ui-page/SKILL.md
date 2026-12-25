@@ -43,6 +43,12 @@ with the named paths only (`item_path(id)`; a plugin writes `/items/...` and the
 the request's space: `place_path`), never by hand, and never with `?repo=` or another query that
 says which store or space the path already says.
 
+**Routing is the path's** (the person, 2026-12-25; anfs-ucuop): an organisation, a space, a store or
+one resource is in the path and only there; a GET param only filters, searches, sorts, pages or sets
+the view. A list inside a place drops the facets and columns the place fixes (`Facets.except("source")`
+on an organisation's Spaces), and a value that is a place links to its path (`/<org>/spaces`), not
+to `?source=`.
+
 ## A list page
 
 Four pieces, never a hand-rolled sidebar, toolbar or table. The worked example is

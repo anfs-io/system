@@ -14,6 +14,8 @@ module Views
   # as the shared list page (Views::ListPage): the header (the title, the count, Clear; Filters on
   # a phone), the filters beside the list (Anfs::SpaceFilters: the words, the status, the source,
   # what the note says, the coordinator), each pane scrolling on its own, the filters folding away.
+  # An organisation's list has no source (anfs-ucuop: the path says it, so no facet, column or param
+  # does); Admin's links a row's source to that organisation's list (/<org>/spaces) when the ui has it.
   # A row opens the space's page (its path in its organisation, /admin/spaces/<space> in Admin:
   # Views::SpacePage); its action (Install,
   # Remove) is the kind's (Views::RowAction). The header, the sidebar and the table are one Turbo
@@ -28,13 +30,18 @@ module Views
 
     # snapshot: the store's (nil until the list is first read); jobs: the latest job per subject,
     # nil for a viewer who may not act; query: the page's query string
-    # path: the list's (Admin's, or an organisation's: /<org>/spaces, its rows only)
-    def initialize(snapshot:, jobs: nil, query: "", path: PATH)
+    # path: the list's (Admin's, or an organisation's: /<org>/spaces, its rows only); org: the
+    # organisation whose list it is (nil: Admin's, every organisation's)
+    def initialize(snapshot:, jobs: nil, query: "", path: PATH, org: nil)
       @snapshot = snapshot
       @jobs = jobs
       @query = query.to_s
       @path = path
+      @org = org
     end
+
+    # The model: an organisation's has no source (its path says it)
+    def self.filters(org) = org ? Anfs::SpaceFilters.except("source") : Anfs::SpaceFilters
 
     def view_template
       section(id: "spaces", class: "panel") do
@@ -42,7 +49,7 @@ module Views
           next loading if @snapshot.nil?
           next failure(@snapshot.result) unless @snapshot.result.ok?
 
-          filters = Anfs::SpaceFilters.parse(@query, @snapshot.result.rows)
+          filters = self.class.filters(@org).parse(@query, @snapshot.result.rows)
           sidebar = SpaceSidebar.new(filters:, path: @path)
           render ListPage.new(filters:, sidebar:, title: "Spaces", noun: "spaces", name: "spaces") do
             render SpaceTable.new(filters:, sidebar:, params: Rack::Utils.parse_query(@query), jobs: @jobs)
@@ -66,7 +73,8 @@ module Views
     end
   end
 
-  # Spaces' filters, beside the list: the search, then a facet each
+  # Spaces' filters, beside the list: the search, then a facet each (the model's: an
+  # organisation's has no source)
   class SpaceSidebar < FilterSidebar
     ID = "space-filters"
 
@@ -81,15 +89,17 @@ module Views
 
     def sections
       search(value: filters.query, placeholder: "Search spaces…", label: "Search the spaces (id, directory, note)")
-      facet_list(Anfs::SpaceFilters["status"])
-      facet_list(Anfs::SpaceFilters["source"], find: "Find a source…", find_over: 8)
-      facet_list(Anfs::SpaceFilters["note"])
-      facet_list(Anfs::SpaceFilters["coordinator"])
+      model = filters.class
+      facet_list(model["status"])
+      facet_list(model["source"], find: "Find a source…", find_over: 8) if model.key?("source")
+      facet_list(model["note"])
+      facet_list(model["coordinator"])
     end
   end
 
-  # The spaces as a table: the id (the row's link to its page) over its directory, the source,
-  # the coordinator, the note, the status; the action when the viewer may act. Status and Note
+  # The spaces as a table: the id (the row's link to its page) over its directory, the source
+  # (Admin's: its organisation's list), the coordinator, the note, the status; the action when the
+  # viewer may act. Status and Note
   # have the kind's help (what each value means and what to do).
   class SpaceTable < ListTable
     CELL = "px-3 py-1.5 align-middle max-sm:p-0"
@@ -109,7 +119,9 @@ module Views
     # jobs: the latest job per subject (the action column), nil for a viewer who may not act
     def initialize(filters:, sidebar:, params:, jobs: nil)
       @jobs = jobs
-      super(filters:, sidebar:, params:, columns: @jobs ? [*COLUMNS, ACTION] : COLUMNS, name: "spaces",
+      @source = filters.class.key?("source")
+      columns = @source ? COLUMNS : COLUMNS.reject { it.key == "source" }
+      super(filters:, sidebar:, params:, columns: @jobs ? [*columns, ACTION] : columns, name: "spaces",
             noun: "spaces")
     end
 
@@ -140,9 +152,7 @@ module Views
       status = Anfs::SpaceFilters.status(space)
       tr(class: "space-row #{ROW}", data: { space: space.space }) do
         td(class: "#{CELL} min-w-0 max-sm:order-1 max-sm:basis-full") { name(space) }
-        td(class: "#{CELL} truncate text-xs max-sm:order-3") do
-          filter_link("source", Anfs::SpaceFilters.source(space))
-        end
+        td(class: "#{CELL} truncate text-xs max-sm:order-3") { source(space) } if @source
         td(class: "#{CELL} truncate text-xs max-sm:order-4") { coordinator(space) }
         td(class: "#{CELL} text-xs max-sm:order-5 max-sm:basis-full") { note(space) }
         td(class: "#{CELL} max-sm:order-2") { filter_link("status", status) { render Badge.new(status) } }
@@ -159,6 +169,16 @@ module Views
       dir = space.dir.to_s
       span(class: "block truncate text-xs text-muted-foreground") { SpacePage.home(dir) } unless dir.empty?
       render RowAction::Reason.new(job: @jobs[subject(space)]) if @jobs && subject(space)
+    end
+
+    # Its organisation's list where the ui has that organisation (/<org>/spaces: its path, not a
+    # param, anfs-ucuop); else only it, a filter of this list
+    def source(space)
+      org = Anfs::SpaceFilters.source(space)
+      return filter_link("source", org) unless (place = Anfs::Organizations.known(context[:app], org))
+
+      a(href: Anfs.place(place, "/spaces"), data: { turbo_frame: "_top" }, class: VALUE,
+        title: "#{org}'s spaces") { org }
     end
 
     def coordinator(space)

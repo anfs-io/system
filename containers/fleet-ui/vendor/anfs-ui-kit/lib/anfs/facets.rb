@@ -21,7 +21,12 @@ module Anfs
   #   filters = SkillFilters.parse(request.query_string, rows)
   #   filters.apply                       # the rows every facet and q match
   #   filters.choices(SkillFilters["status"]) # [[value, count]]: what each would show, the others held
+  #   filters.choices(SkillFilters["status"], counted: false) # [[value, nil]]: no counting
   #   filters.only("/admin/skills", "status", "ok") # links, the rest of the view kept
+  #   SkillFilters.except("source")       # inside a place that fixes the source: no such facet
+  #
+  # Every param is a filter, the search, the order, the page or the view, never where the list is
+  # (anfs-ucuop): the path says that, and a list inside a place drops the facets it fixes (except).
   #
   # A facet's values are any of (repeated, or a comma list: status=ok,partial); not=<key> negates
   # it (none of them), as does a leading ^ (status=^ok); facets AND. q is words, each in the row's
@@ -188,6 +193,28 @@ module Anfs
     end
   end
 
+  # A list inside a place (anfs-ucuop: routing is the path's)
+  class Facets
+    # The model inside a place whose path fixes some of its facets: those facets and their sort
+    # columns gone, so no link sets them. An organisation's Spaces: SpaceFilters.except("source").
+    # One class per set of keys.
+    def self.except(*keys)
+      keys = keys.map(&:to_s).sort
+      (@except ||= {})[keys] ||= placed(keys)
+    end
+
+    def self.placed(keys)
+      parent = self
+      default = sort_default unless keys.include?(sort_default&.first.to_s)
+      Class.new(self) do
+        @facets = parent.facets.reject { keys.include?(it.key) }
+        @sort_columns = parent.sort_columns.reject { keys.include?(it.key) }
+        define_singleton_method(:sort_default) { default }
+      end
+    end
+    private_class_method :placed
+  end
+
   # Its choices and their counts
   class Facets
     # Every value the rows have for a facet: the fixed first, then by name, none last
@@ -201,8 +228,12 @@ module Anfs
 
     # A facet's choices with how many each would show, the others held: [[value, count]]. By name:
     # every value the rows have. By count: the most frequent of what the others match first, at
-    # most max (nil: all), those chosen always.
-    def choices(facet, max: nil)
+    # most max (nil: all), those chosen always. counted: false counts nothing (a page that shows no
+    # counts: dsm's Items): [[value, nil]], every value the rows have in its known order, at most max
+    # of a by-count facet's, those chosen always.
+    def choices(facet, max: nil, counted: true)
+      return uncounted(facet, max) unless counted
+
       counts = counts(facet)
       return known(facet).map { [it, counts.fetch(it, 0)] } if facet.order == :name
 
@@ -212,6 +243,12 @@ module Anfs
 
     # The chosen values of a facet not among those listed
     def chosen_beyond(facet, listed) = Array(@selected[facet.key]) - listed
+
+    # Its choices with no count: no pass over the rows but the one that knows their values
+    def uncounted(facet, max)
+      listed = facet.order == :name || max.nil? ? known(facet) : known(facet).first(max)
+      (listed + chosen_beyond(facet, listed)).map { [it, nil] }
+    end
 
     # How many rows each value of a facet would show, the other facets (and the search) held:
     # {value => n}. One pass for every facet: a row every facet matches counts for each, one only

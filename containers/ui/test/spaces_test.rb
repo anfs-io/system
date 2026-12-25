@@ -159,6 +159,8 @@ class SpacesListTest < SpacesTest
   test "filters by a facet (the count says so, Clear clears it) and by Home's q tokens" do
     get "/admin/spaces", source: "lgat"
     assert_has body, "2 of 4 spaces"
+    # a source the ui has no organisation of is only a filter (one it has: its list, OrgPages's test)
+    assert_match %r{href="/admin/spaces\?source=lgat"[^>]*title="Only source lgat"}, body
     assert_match %r{<a href="/admin/spaces" [^>]*class="spaces-clear}, body
     assert_equal %w[lgat/next lgat/spikes], listed
 

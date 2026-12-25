@@ -41,6 +41,13 @@ module Anfs
 
     def self.owns?(name, id) = !name.to_s.empty? && owner(id) == name.to_s
 
+    # The organisation named, when app (a view's context[:app]) has it, else nil: a link to its
+    # pages (/<org>/spaces) where it has some, a filter where not (anfs-ucuop)
+    def self.known(app, name)
+      orgs = app.organizations if app.respond_to?(:organizations)
+      orgs && !name.to_s.empty? ? orgs[name] : nil
+    end
+
     attr_reader :error
 
     # reserved: the words no organisation's pages can start with

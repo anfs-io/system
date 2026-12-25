@@ -269,7 +269,7 @@ module OrganizationRoutes
       org_layout("Spaces", "org-spaces",
                  Views::Spaces.new(snapshot: org_snapshot("spaces", org, under: id),
                                    jobs: (jobs.latest("spaces") if may_act?), query: request.query_string,
-                                   path: Anfs.place(id, "/spaces")))
+                                   path: Anfs.place(id, "/spaces"), org:))
     end
   end
 

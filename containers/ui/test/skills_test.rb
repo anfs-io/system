@@ -131,6 +131,29 @@ class SkillsListTest < SkillsTest
   end
 end
 
+# anfs-ucuop: a linked skill's source is an organisation: its skills' page where the ui has it (the
+# path, not ?source=); an npx skill's repo, and an organisation the ui has not, only a filter
+class SkillsSourceTest < SkillsTest
+  def app
+    @app ||= begin
+      store = self.store
+      rpc = tools
+      orgs = Anfs::Organizations.new(rpc: FakeTools.new({ "anfs.organization.list" => [{ "organization" => "anfs" }] }))
+      Class.new(App) { opts.merge!(store:, rpc:, organizations: orgs) }.app
+    end
+  end
+
+  test "links a source to its organisation's skills where the ui has it, else filters by it" do
+    get "/admin/skills"
+
+    assert_match %r{<a href="/anfs/skills"[^>]*>anfs</a>}, body
+    refute_has body, 'href="/admin/skills?source=anfs"'
+    assert_match %r{href="/admin/skills\?source=acme"[^>]*title="Only source acme"}, body
+    assert_match %r{href="/admin/skills\?source=owner%2Frepo"[^>]*title="Only source owner/repo"}, body
+    assert_match(/name="source" value="anfs" .*?>2</m, sidebar) # the filter across organisations stays
+  end
+end
+
 class SkillPageTest < SkillsTest
   test "renders its SKILL.md (the front matter's description as the lead, raw HTML as text) and its properties" do
     get "/admin/skills/anfs/pmm-images"
