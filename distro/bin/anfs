@@ -19,6 +19,8 @@
 #                                      ~/.config/anfs/machine.yml
 #   source <add|remove|list|show|set|ssh|update>
 #                                      their sources (each organisation's organization.yml)
+#   source path|cd [source]            a source's clone, or the sources' directory; cd through
+#                                      the anfs shell function (sh/10-lib/anfs.sh)
 #   source push [source...|--all] [-n] push sources ahead of their upstream (lib/anfs/repo.sh)
 #   source install [-y] <source>...    every resource of each source, tool by tool
 #   setup [--steps] [step...]          the install made yours: core, its packages, the sources, the
@@ -240,6 +242,22 @@ pulled)" --arg "source: <org>/<label>" \
   --opt "--fetch: Fetch the source first (git fetch: nothing is pulled)" \
   --example "anfs source show anfs/kernel --fetch" \
   --detail "$(gitsrc_show_detail)"
+cli_cmd "source path" "Print a source's directory, or the sources' directory
+
+A source's clone (a linked source's link to its checkout): <org>/<label>
+as anfs source list shows it, or a label alone: an organisation's
+default source (<org>/anfs) when the word names an organisation, else
+the one source with that label (two have it: exit 64, naming both).
+None: the sources' directory, ~/.local/share/anfs/sources. A source not
+cloned here: exit 69, with the pull that clones it" \
+  --arg "[source]: <org>/<label>, or a label" --result text \
+  --example "anfs source path anfs/kernel" --example "anfs source path kernel"
+cli_cmd "source cd" "Change to a source's directory (needs the shell function)
+
+Where anfs source path says, through the anfs shell function (core's
+sh/10-lib/anfs.sh): a program cannot change its shell's directory.
+None: the sources' directory" --arg "[source]: <org>/<label>, or a label" \
+  --example "anfs source cd kernel"
 cli_cmd "source create" "Add a source to an organisation on this machine
 
 A source of <org> only this machine has: [origin] is its repository at
@@ -1138,6 +1156,28 @@ cmd_source_show() {
   if ${CLI_OPT[fetch]:-false}; then gitsrc_fetch "$1" || rc=1; fi
   gitsrc_show "$1"
   return "$rc"
+}
+# anfs source path [source]: the clone's directory; a bare word an organisation's default source,
+# else the one source with that label; none: the sources' directory
+cmd_source_path() {
+  local want="${1:-}" id="" n
+  local -a hits=()
+  if [[ -z "$want" ]]; then printf '%s\n' "$GITSRC_REPOS_DIR"; return 0; fi
+  gitsrc_collect
+  if [[ "$(gitsrc_index "$want")" != 9999 ]]; then
+    gitsrc_subdir "$want"; id="$REPLY"
+  elif [[ "$want" != */* ]]; then
+    for n in "${GITSRC_NAMES[@]}"; do [[ "${n#*/}" != "$want" ]] || hits+=("$n"); done
+    (( ${#hits[@]} < 2 )) || anfs_fail_next 64 "anfs source list" "'$want' is the label of ${#hits[@]} sources: ${hits[*]}"
+    id="${hits[0]:-}"
+  fi
+  [[ -n "$id" ]] || anfs_fail_next 69 "anfs source list" "no source '$want'"
+  gitsrc_dir_reply "$id"
+  [[ -d "$REPLY" ]] || anfs_fail_next 69 "anfs source pull $id" "$id is not cloned here ($(anfs_display "$REPLY"))"
+  printf '%s\n' "$REPLY"
+}
+cmd_source_cd() {
+  anfs_fail 1 "anfs source cd needs the anfs shell function (core's ~/.config/sh/10-lib/anfs.sh): open a new shell (zsh: zsrc)"
 }
 cmd_source_create() {
   if _src_dry; then _src_plan "source create $*" gitsrc_src_add "$@"; return; fi

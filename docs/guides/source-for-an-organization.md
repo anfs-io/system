@@ -58,7 +58,7 @@ To work on it on your own machine, add it, then switch its clone to ssh so you c
 ```sh
 anfs organization create acme                # clones github.com/acme/.anfs at sources/acme/anfs
 anfs source ssh acme/anfs
-cd "$(anfs source show acme/anfs --json | jq -r .path)"
+anfs source cd acme/anfs
 ```
 
 ## What goes in it

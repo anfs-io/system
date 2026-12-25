@@ -89,6 +89,7 @@ every organisation, and only the ones you choose answer bare names.
 | `anfs source remove <org>/<label>` | a machine-added one goes; a declared one gets `clone: false` |
 | `anfs source update <org>/<label> <field>=<value>...` (origin, ref, clone) | an empty value (`ref=`) takes the field off |
 | `anfs source list`, `show <org>/<label>`, `pull [<id>...]`, `push`, `ssh`, `install` | where they stand; clone and pull; push; https to ssh; install everything a source holds |
+| `anfs source path [<source>]`, `cd [<source>]` | a source's clone (`<org>/<label>`, or a label alone when one source has it), the sources' directory with none; `cd` changes into it (the `anfs` shell function) |
 
 ## Adding an organisation
 

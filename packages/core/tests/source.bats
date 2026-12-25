@@ -577,6 +577,58 @@ declared() {
   [[ "$output" == *alpha/anfs* && "$output" == *anfs/kernel* ]]
 }
 
+@test "path: a source's clone, by id or a label alone; an organisation's default source; none: the sources' directory" {
+  tool_list
+  acme_cloned
+  git init -q -b main "$T/checkout"
+  mkdir -p "$SOURCES/anfs"; ln -s "$T/checkout" "$SOURCES/anfs/kernel"
+  run --separate-stderr "$ANFS" source path </dev/null
+  [ "$status" -eq 0 ] && [ "$output" = "$SOURCES" ]
+  run --separate-stderr "$ANFS" source path acme/tools </dev/null
+  [ "$status" -eq 0 ] && [ "$output" = "$SOURCES/acme/tools" ]
+  run "$ANFS" source path tools </dev/null
+  [ "$status" -eq 0 ] && [ "$output" = "$SOURCES/acme/tools" ]
+  run "$ANFS" source path acme </dev/null
+  [ "$status" -eq 0 ] && [ "$output" = "$SOURCES/acme/anfs" ]
+  # a linked source: its link, which cd follows
+  run "$ANFS" source path kernel </dev/null
+  [ "$status" -eq 0 ] && [ "$output" = "$SOURCES/anfs/kernel" ]
+  # --json: the path as text
+  run --separate-stderr "$ANFS" source path acme/tools --json </dev/null
+  [ "$status" -eq 0 ] && [ "$output" = "$SOURCES/acme/tools" ]
+}
+
+@test "path: a label two organisations have is 64, naming both; unknown 69; not cloned 69 with the pull" {
+  tool_list
+  acme_cloned
+  org beta origin=beta-io
+  src beta/tools origin=file:///nowhere/tools.git
+  run --separate-stderr "$ANFS" source path tools </dev/null
+  [ "$status" -eq 64 ]
+  [[ "$stderr" == *"'tools' is the label of 2 sources: acme/tools beta/tools"* ]]
+  run --separate-stderr "$ANFS" source path nope </dev/null
+  [ "$status" -eq 69 ] && [ -z "$output" ]
+  [[ "$stderr" == *"no source 'nope'"* ]]
+  run --separate-stderr "$ANFS" source path nope/x </dev/null
+  [ "$status" -eq 69 ]
+  run --separate-stderr "$ANFS" source path beta/tools </dev/null
+  [ "$status" -eq 69 ] && [ -z "$output" ]
+  [[ "$stderr" == *"beta/tools is not cloned here"* && "$stderr" == *"anfs source pull beta/tools"* ]]
+}
+
+@test "path, cd: a source's id completes; cd without the shell function says so" {
+  cloned alpha
+  tool_list
+  run "$ANFS" __complete source path "" </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" == *alpha/anfs* && "$output" == *anfs/kernel* ]]
+  run "$ANFS" __complete source cd "" </dev/null
+  [[ "$output" == *alpha/anfs* ]]
+  run --separate-stderr "$ANFS" source cd alpha </dev/null
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"anfs source cd needs the anfs shell function"* ]]
+}
+
 # --- events -----------------------------------------------------------------------------------
 
 @test "events: the first run records the view and logs nothing; nothing changed, nothing told" {

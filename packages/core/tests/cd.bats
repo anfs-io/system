@@ -19,11 +19,11 @@ setup() {
     cat > "$T/bin/$tool" <<STUB
 #!/bin/sh
 # wsm exec (what wsm cd runs once there, anfs-7lsa5): nothing to complete
-[ "\$1" = run ] && exit 0
+[ "\$1" = exec ] && exit 0
 [ "\$1" = path ] || { [ "\$2" = path ] && shift; } || { echo "$tool: \$*"; exit 0; }
 shift
 case "\${1:-}" in
-  "") [ "$tool" = psm ] && { echo "$T/psmcfg"; exit 0; }; [ "$tool" = wsm ] && { echo "$T/wsroot"; exit 0; }; exit 2 ;;
+  "") [ "$tool" = psm ] && { echo "$T/psmcfg"; exit 0; }; [ "$tool" = anfs ] && { echo "$T/data/anfs/sources"; exit 0; }; [ "$tool" = wsm ] && { echo "$T/wsroot"; exit 0; }; exit 2 ;;
   ok) echo "$T/target" ;;
   stale) echo "$T/stale"; echo "$tool: stale" >&2; exit 3 ;;
   *) echo "$tool: no \$1" >&2; exit 4 ;;
@@ -39,11 +39,11 @@ STUB
 PATH="$T/bin:/usr/bin:/bin"; HOME="$T/home"; XDG_CONFIG_HOME="$T/cfg"; XDG_DATA_HOME="$T/data"
 unset PCM_CONTAINERS_HOME PMM_CONFIG_HOME CDPATH
 # anfs-shell.sh first, as the rc's 10-lib/ band: the 20-tools/ files call anfs_complete as they load
-. "$PKGS"/anfs/home/.config/sh/10-lib/anfs-shell.sh
+. "$PKGS"/core/home/.config/sh/10-lib/anfs-shell.sh
 for f in "$PKGS"/ppm/home/.config/sh/20-tools/ppm.sh "$PKGS"/pcm/home/.config/sh/20-tools/pcm.sh \
          "$PKGS"/pmm/home/.config/sh/20-tools/pmm.sh "$PKGS"/psm/home/.config/sh/20-tools/psm.sh \
          "$PKGS"/wsm/home/.config/sh/20-tools/wsm.sh "$PKGS"/agm/home/.config/sh/20-tools/agm.sh \
-         "$PKGS"/anfs/home/.config/sh/10-lib/anfs.sh; do
+         "$PKGS"/core/home/.config/sh/10-lib/anfs.sh; do
   . "\$f"
 done
 try() { cd "$T/home"; "\$@"; rc=\$?; echo "\$rc \$(pwd)"; }
@@ -56,6 +56,8 @@ try agm job cd ok; try agm job cd stale; try agm job cd nope
 try anfs demo cd ok; try anfs demo cd stale; try anfs demo cd nope
 try psm cd
 try anfs package cd ok; try anfs space cd
+try anfs source cd ok; try anfs source cd stale; try anfs source cd nope; try anfs source cd
+try anfs source ls
 PROBE
 }
 
@@ -75,6 +77,8 @@ expected() {
   echo "0 $T/target"; echo "0 $T/stale"; echo "4 $h"
   echo "0 $T/psmcfg"
   echo "0 $T/target"; echo "0 $T/wsroot"
+  echo "0 $T/target"; echo "0 $T/stale"; echo "4 $h"; echo "0 $T/data/anfs/sources"
+  echo "anfs: source ls"; echo "0 $h"
 }
 
 @test "bash: every tool's cd goes through _anfs_cd" {

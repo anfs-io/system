@@ -11,8 +11,9 @@ if [ -n "${ZSH_VERSION:-}" ]; then
   eval 'for _anfs_a in ${(k)aliases}; do [[ $aliases[$_anfs_a] == "noglob $_anfs_a" ]] && unalias -- $_anfs_a; done; unset _anfs_a'
 fi
 
-# Every tool's `cd` (ppm, pcm, pmm, psm, wsm, agm job, `anfs <name> cd`) is a shell function, since a
-# subshell can't change the parent's directory, and each goes through this one helper:
+# Every tool's `cd` (ppm, pcm, pmm, psm, wsm, agm job, `anfs source cd`, `anfs <name> cd`) is a
+# shell function, since a subshell can't change the parent's directory, and each goes through this
+# one helper:
 #   _anfs_cd [-s WORD] TOOL DEFAULT [ARG...]
 # runs `command TOOL [WORD] path ARG...` and cds to the path it prints on exit 0, or on exit 3
 # (stale: the path is still printed and the warning is already on stderr, so you can cd in to fix
@@ -49,7 +50,8 @@ command -v anfs >/dev/null 2>&1 || return 0
 # update can bring new shell files, so both reload the shell like ppm install does. _ppm_shell_reload is anfs/ppm's (sh/20-tools/ppm.sh).
 # `anfs <resource> ...` is the tool's line, through the tool's own shell function when it has one
 # (each one's cd, and ppm's reload); a tool that is not installed goes to anfs, which says so.
-# `anfs <name> cd` goes to where `anfs <name> path` says (a package's anfs-<name> that has a path).
+# `anfs <name> cd` goes to where `anfs <name> path` says (a package's anfs-<name> that has a path);
+# `anfs source cd [source]` to where `anfs source path` says (none: the sources' directory).
 anfs() {
   local _anfs_tool=""
   case "${1:-}" in
@@ -64,6 +66,11 @@ anfs() {
   if [ -n "$_anfs_tool" ] && command -v "$_anfs_tool" >/dev/null 2>&1; then
     shift
     "$_anfs_tool" "$@"
+    return
+  fi
+  if [ "${1:-}" = source ] && [ "${2:-}" = cd ]; then
+    shift 2
+    _anfs_cd -s source anfs "" "$@"
     return
   fi
   if [ "${2:-}" = cd ] && [ -n "${1:-}" ] && { [ -x "$HOME/.local/bin/anfs-$1" ] || [ -x "${ANFS_PACKAGE_ROOT:-$HOME}/.local/bin/anfs-$1" ]; }; then
