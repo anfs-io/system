@@ -48,6 +48,7 @@ rows:
   - HARNESS
   - HOME
   - HOST
+  - IMPORT
   - INTERACTION
   - ITEM
   - JOB
@@ -202,6 +203,7 @@ columns:
   - SCHEDULE
   - SEATS
   - SERVICE_ACCOUNT
+  - SESSIONS
   - SEVERITY
   - SHARED
   - SINCE

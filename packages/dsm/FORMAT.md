@@ -174,7 +174,7 @@ people: one plain English word an item is said by, out loud too ("on falcon, que
 - `alias:` holds every name the item is found by: its word, and the names it had before
   (`[falcon, machines/09]`); its word is the first that is lowercase letters only. A name with a
   `#` (a catalog's row) is quoted.
-- **The word** is one of dsm's list (`~/.local/lib/dsm/words`: common words of at most two
+- **The word** is one of core's list (`lib/anfs/words`, beside core's libraries: common words of at most two
   syllables, easy to say and to hear, none a homophone of another, nothing offensive, none a word
   the asks are answered with, a letter's or a number's sound). `dsm create` gives an active item
   one (a promoted catalog row too; `--alias` gives it its own), first in its list; `dsm migrate

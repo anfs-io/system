@@ -35,7 +35,7 @@ the index off, use it.
 | `dsm decision list` | Every ADR and every unit's decision, newest first |
 | `dsm feature list [<unit>]` | A unit's feature catalog, one row per feature in build order |
 | `dsm unit list \| sync` | The units; `sync` rewrites each unit's generated list of its items |
-| `dsm create --kind k --unit u "<title>"` | A new item with a fresh id and, when active, an alias: a word of dsm's list (`lib/dsm/words`) no active item has (`--alias`: its own; `--attach research\|review\|findings <id>`: a typed attachment) |
+| `dsm create --kind k --unit u "<title>"` | A new item with a fresh id and, when active, an alias: a word of core's list (`lib/anfs/words`) no active item has (`--alias`: its own; `--attach research\|review\|findings <id>`: a typed attachment) |
 | `dsm doc create --type adr\|standard\|guide\|note "<title>"` | A new document at its type's home |
 | `dsm update <id> <field>=<value>... [--note]` (typed `set`) | An item's fields, one commit with its trailer: `state=` draft, ready, done or dropped (`closed:`, a log line), `priority=`, `assignee=`, `unit=`, `after=`, `tags=`, `alias=` |
 | `dsm promote <id\|unit#slug>` | An idea made a plan; a catalog's row made an item |

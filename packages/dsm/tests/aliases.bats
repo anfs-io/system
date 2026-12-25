@@ -39,7 +39,7 @@ setup() {
   run dsm create --json --kind idea 'Another'
   f=$(jf "$output" .result.path)
   w=$(yq --front-matter=extract '.alias[0]' "$f")
-  grep -qx "$w" "$HOME/.local/lib/dsm/words"
+  grep -qx "$w" "$ANFS_LIB/words"
   # --alias gives it its word: none generated; one an active item has is refused (73)
   run dsm create --json --alias osprey 'Named'
   [ "$(yq --front-matter=extract -o json -I0 '.alias' "$(jf "$output" .result.path)")" = '["osprey"]' ]

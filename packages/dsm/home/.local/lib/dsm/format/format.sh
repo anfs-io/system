@@ -630,15 +630,15 @@ _fmt_alias_taken() {
   [[ -n "$h" ]] && _fmt_active "$h" && REPLY="$h"
 }
 
-# A fresh alias into REPLY (FORMAT.md 2.4): a word of dsm's list (DSM_LIB/words: plain, sayable,
-# at most two syllables) that no active item has (_fmt_alias_taken); <taken>: more words not to
+# A fresh alias into REPLY (FORMAT.md 2.4): a word of core's list (ANFS_LIB_DIR/words, shared with
+# any tool that names its things so: plain, sayable, at most two syllables) that no active item has (_fmt_alias_taken); <taken>: more words not to
 # give (space-separated: those given in this run). DSM_ALIAS_TRY's words are tried first
 _fmt_new_alias() {
   local taken=" ${1:-} " w tries=0 n
   local -a tried=()
   if [[ -z "${FMT_WORDS_READ:-}" ]]; then
-    [[ -f "$DSM_LIB/words" ]] || anfs_fail 1 "$DSM_LIB/words: dsm's word list is missing: install dsm again"
-    mapfile -t FMT_WORDS < <(grep -v '^#' "$DSM_LIB/words")
+    [[ -f "$ANFS_LIB_DIR/words" ]] || anfs_fail 1 "$ANFS_LIB_DIR/words: core's word list is missing: upgrade anfs"
+    mapfile -t FMT_WORDS < <(grep -v '^#' "$ANFS_LIB_DIR/words")
     FMT_WORDS_READ=1
   fi
   n=${#FMT_WORDS[@]}
@@ -654,7 +654,7 @@ _fmt_new_alias() {
     [[ "$taken" != *" $w "* ]] || continue
     _fmt_alias_taken "$w" || { REPLY="$w"; return 0; }
   done
-  anfs_fail 1 "no free alias: each of dsm's $n words is an active item's"
+  anfs_fail 1 "no free alias: each of the $n words is an active item's"
 }
 
 _fmt_new_id() {
