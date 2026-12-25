@@ -2143,10 +2143,12 @@ help` documents the commands.
     repository name, else a spec resolved as `repo ls` does (`_spec_parse`/`_spec_match`), expanded
     in list order to its clones with an upstream (pushed when ahead, `up to date` when not),
     deduplicated. A bare id whose space has none but whose children do: `did you mean <id>/?`, 1.
-    None named (`-a`/`--all`, or the usage error's list): the active space's (`_active_space`),
-    each clone once; `--space SPACES` those spaces', `--space all` every space's. A `source:` entry is the source's clone (when
-    the link is there), pushed by the same helper as `anfs source push`, said on stderr
-    (`_push_sources_say`); `repo show` reads its id and never writes one (anfs-pdmzq).
+    None named (`-a`/`--all`, or the usage error's list): the active space's (`_active_space`);
+    `--space SPACES` those spaces', `--space all` every space's. A space's own repositories only
+    (the person, 2026-12-26): a `source:` entry is passed over by a spec, `--all` and `--space`,
+    and naming it exits 1 (`cnfs/technical/anfs is the source cnfs/anfs, linked in: push it with
+    anfs source push cnfs/anfs`, `next:` that command); `repo show` reads its id and never writes
+    one (anfs-pdmzq).
     `wsm repo move REPOSITORY SPACE [-n] [-v] [-i]` (anfs-u4xd4) moves an entry from one `space.yml`
     to another as text (`_rm_entries`, `_rm_span`: the entry's lines and its own comments above it;
     yq would rewrite flow maps and blank lines), both results checked against yq's reading (`del` of

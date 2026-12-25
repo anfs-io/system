@@ -146,7 +146,7 @@ EOF2
   [[ "$output" == *"acme/tech/../out (source: acme/lib): a path inside the space is needed"* ]]
 }
 
-@test "repo install links one source: entry by its id; repo push takes it by its id (the source's clone: anfs-pdmzq); ssh passes it over" {
+@test "repo install links one source: entry by its id; repo push refuses it (anfs source push's: anfs-pdmzq); ssh passes it over" {
   space_def acme tech <<'EOF2'
 repositories: [{source: acme/lib}]
 EOF2
@@ -155,12 +155,15 @@ EOF2
   run wsm repo install acme/tech/lib
   [ "$status" -eq 0 ]
   points "$H/lib" "$LIB"
-  # the source's clone has no upstream here: passed over, never refused
+  # a spec passes it over (a space with no repository of its own: none to push); named, it is
+  # the source's to push
   run wsm repo push acme/tech
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"Nothing to push: no repository under acme/tech is cloned with an upstream"* ]]
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"no repositories in space 'acme/tech'"* ]]
   run wsm repo push -n acme/tech/lib
-  [[ "$output" != *"no repository 'acme/tech/lib'"* && "$output" == *"acme/tech/lib"* ]]
+  [ "$status" -eq 1 ]
+  [[ "$output" != *"no repository 'acme/tech/lib'"* ]]
+  [[ "$output" == *"acme/tech/lib is the source acme/lib, linked in: push it with anfs source push acme/lib"* ]]
   run wsm repo ssh acme/tech
   [[ "$output" != *lib* ]]
 }

@@ -249,8 +249,9 @@ push: never forced, no --set-upstream); one with uncommitted changes
 still pushes its commits. Name repositories (as repo list does), or specs
 (an id: that space's; a prefix like cnfs/: every space under it), or --all:
 the active space's and its subspaces' (the current directory's), or the
---space SPACES' (all: every space's). A source: entry (a source linked into the space)
-is the source's clone, pushed as anfs source push pushes it." \
+--space SPACES' (all: every space's). A space's own repositories only: a
+source: entry (a source linked into the space) is pushed by anfs source
+push, and naming one says so." \
   --opt "-a --all: Every repository ahead of its upstream, in the active space" \
   --opt "$WSM_SPACE_OPT" \
   --opt "-n --dry-run: Say what would be pushed: the branch, its upstream, the commits" \
@@ -540,12 +541,12 @@ topic_repositories() {
   cat <<'TOPIC'
 A repository is cloned when it is missing and never pulled or deleted: what
 is checked out is yours. A source: entry is the source's: cloned where anfs
-keeps it, linked into the space, pulled by anfs source pull; repo push
-pushes its clone as anfs source push does, repo show reads its id, repo ssh
-passes it over. repo ssh switches a clone's origin from GitHub https to ssh;
-repo push pushes the ones you name, those under a spec (repo push cnfs/)
-that are ahead, or every one ahead of its upstream (-a, --all). With no
-spec every repo command takes the active space (the current directory's,
+keeps it, linked into the space, pulled by anfs source pull and pushed by
+anfs source push: repo push and repo ssh pass it over (naming it to repo
+push says so), repo ls and repo show read it. repo ssh switches a clone's
+origin from GitHub https to ssh; repo push pushes the ones you name, those
+under a spec (repo push cnfs/) that are ahead, or every one ahead of its
+upstream (-a, --all). With no spec every repo command takes the active space (the current directory's,
 ANFS_SCOPE=directory) and its subspaces; --space SPACES takes those (a comma
 list: --space anfs,cnfs/technical), --space all every space.
 repo list shows each one's state; its url is in --json (or
@@ -5783,13 +5784,13 @@ cmd_repo_ssh() {
 # lib/anfs/repo.sh's push command. An argument is a repository by that name, else a spec as repo
 # list resolves it: its repositories in list order, those cloned on a branch with an upstream
 # (pushed when ahead, up to date when not; the rest are passed over, as --all passes them over).
-# None (--all, or the usage error naming what is ahead): the active space's, each clone once. A
-# source: entry is the source's clone (when the space's link to it is there), pushed as anfs
-# source push pushes it (the same command, lib/anfs/repo.sh's), and said so on stderr.
+# None (--all, or the usage error naming what is ahead): the active space's. A space's own
+# repositories only: a source: entry is its source's, pushed by anfs source push (the person,
+# 2026-12-26), so a spec, --all and --space pass it over and naming it exits 1 saying so.
 cmd_repo_push() {
-  local id url path ref rsrc arg i rid n kids home sdir d scope=""
-  local -a sp=() names=() hit=() srcs=()
-  local -A seen=() clone=()
+  local id url path ref rsrc arg i rid n kids scope=""
+  local -a sp=() names=() hit=()
+  local -A seen=() linked=()
   [[ $# -eq 0 ]] || ! _space_flag_given || cli_usage_err "names or --space, not both"
   if [[ $# -eq 0 ]]; then _active_space "" action; scope="$REPLY"; ! $SCOPE_EMPTY || scope="-"; fi
   _require_yq
@@ -5806,23 +5807,21 @@ cmd_repo_push() {
       [[ -n "$path" ]] || continue
       _repo_invalid "$id" "$path"
       [[ -z "$REPLY" ]] || continue
-      d=""
-      if [[ -n "${INSTALLED[$id]:-}" ]]; then
-        _home_of "$id"; home="$REPLY" d="$home/$path"
-        if [[ -n "$rsrc" ]]; then
-          # the source's clone, when the link to it is there (else: not cloned, as repo ls's not linked)
-          _src_of "$rsrc" || true
-          sdir="$REPLY" d=""
-          anfs_link_src_state_reply "$home/$path" "$sdir"
-          [[ "$REPLY" != ok ]] || d="$sdir"
-        fi
+      # a source's: anfs source push's, named only to say so
+      if [[ -n "$rsrc" ]]; then linked[$id/$path]="$rsrc"; continue; fi
+      ANFS_PUSH_IDS+=("$id/$path") sp+=("$id")
+      if [[ -n "${INSTALLED[$id]:-}" ]]; then _home_of "$id"; ANFS_PUSH_DIRS+=("$REPLY/$path")
+      else ANFS_PUSH_DIRS+=("")
       fi
-      # none named: each clone once (a source linked into two spaces is pushed once)
-      if [[ $# -eq 0 && -n "$d" ]]; then [[ -z "${clone[$d]:-}" ]] || continue; clone[$d]=1; fi
-      ANFS_PUSH_IDS+=("$id/$path") sp+=("$id") ANFS_PUSH_DIRS+=("$d") srcs+=("$rsrc")
     done < <(_repo_entries "${SPACE_DIR[$id]}/space.yml")
   done
   [[ $# -eq 0 ]] || ! ${CLI_OPT[all]:-false} || cli_usage_err "names or --all, not both"
+  for arg in "$@"; do
+    if [[ -n "${linked[$arg]:-}" ]]; then
+      _src_full "${linked[$arg]}"
+      anfs_fail_next 1 "anfs source push $REPLY" "$arg is the source $REPLY, linked in: push it with anfs source push $REPLY"
+    fi
+  done
   for arg in "$@"; do
     # An exact repository name wins; neither a repository nor a space: the helper's error
     rid=""
@@ -5869,31 +5868,7 @@ cmd_repo_push() {
     if anfs_json_on; then echo '[]'; else echo "Nothing to push: no repository under $* is cloned with an upstream"; fi
     return 0
   fi
-  _push_sources_say "$#" ${names[@]+"${names[@]}"}
   anfs_repo_push_cli repository "wsm repo ls" ${names[@]+"${names[@]}"}
-}
-
-# What a push of a source: entry runs, on stderr before it (not with --json or -q): the source's
-# clone, as anfs source push <source> pushes it. <n> is how many were named, then the names;
-# none named, every source entry that is ahead (what --all pushes)
-_push_sources_say() {
-  local n="$1" i name want a
-  shift
-  ! anfs_json_on || return 0
-  for i in "${!ANFS_PUSH_IDS[@]}"; do
-    [[ -n "${srcs[$i]}" && -n "${ANFS_PUSH_DIRS[$i]}" ]] || continue
-    if (( n > 0 )); then
-      want=false
-      for name in "$@"; do [[ "$name" != "${ANFS_PUSH_IDS[$i]}" ]] || want=true; done
-      $want || continue
-    else
-      ${CLI_OPT[all]:-false} || continue
-      a=$(anfs_repo_ahead "${ANFS_PUSH_DIRS[$i]}")
-      (( ${a:-0} > 0 )) || continue
-    fi
-    _src_full "${srcs[$i]}"
-    anfs_note "${ANFS_PUSH_IDS[$i]} is the source $REPLY: its clone, $(_display "${ANFS_PUSH_DIRS[$i]}"), as anfs source push $REPLY pushes it"
-  done
 }
 
 # --- repo move ----------------------------------------------------------------------------

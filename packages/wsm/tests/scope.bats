@@ -364,29 +364,74 @@ YML
   [ "$(yq -p json -r '.[].repository' <<< "$output" | wc -l | tr -d ' ')" = 5 ]
 }
 
-@test "repo push|show: a source: entry's id, as repo ls prints it, is the source's clone, pushed as anfs source push pushes it" {
+# A source: entry is its source's, pushed by anfs source push: wsm pushes a space's own
+# repositories only (the person, 2026-12-26, anfs-pdmzq)
+@test "repo push refuses a source link by id: it names the source and anfs source push; nothing is pushed" {
   _push_fixture
   git -C "$BATS_TEST_TMPDIR/srcs/beta" commit -q --allow-empty -m s
+  local before
+  before=$(git -C "$BATS_TEST_TMPDIR/bare/beta-src.git" rev-parse main)
   cd "$HOME"
   run --separate-stderr wsm repo ls acme/tech
-  [[ "$output" == *$'acme/tech/linked	unpushed'* ]] || { echo "$output"; false; }
-  run --separate-stderr wsm repo push -n acme/tech/linked
+  [[ "$output" == *$'acme/tech/linked\tunpushed'* ]] || { echo "$output"; false; }
+  local o
+  for o in "" -n; do
+    run --separate-stderr wsm repo push $o acme/tech/linked
+    [ "$status" -eq 1 ]
+    [[ "$stderr" != *"no repository"* ]] || { echo "$stderr"; false; }
+    [[ "$stderr" == *"wsm: acme/tech/linked is the source beta/anfs, linked in: push it with anfs source push beta/anfs"* ]] || { echo "$stderr"; false; }
+    [[ "$stderr" == *"next: anfs source push beta/anfs"* ]] || { echo "$stderr"; false; }
+  done
+  # named with a space's own repository: refused before either is pushed
+  run --separate-stderr wsm repo push acme/tech/alpha acme/tech/linked
+  [ "$status" -eq 1 ]
+  [ "$(git -C "$BATS_TEST_TMPDIR/bare/alpha.git" rev-parse "$PUSH_BR")" != "$(git -C "$SPACES/acme/tech/alpha" rev-parse HEAD)" ]
+  [ "$(git -C "$BATS_TEST_TMPDIR/bare/beta-src.git" rev-parse main)" = "$before" ]
+}
+
+@test "repo push --all skips a source link, and so does a spec" {
+  _push_fixture
+  git -C "$BATS_TEST_TMPDIR/srcs/beta" commit -q --allow-empty -m s
+  local before
+  before=$(git -C "$BATS_TEST_TMPDIR/bare/beta-src.git" rev-parse main)
+  cd "$SPACES/acme/tech"
+  run --separate-stderr wsm repo push
+  [ "$status" -eq 64 ]
+  [[ "$stderr" == *"every one ahead of its upstream: acme/tech/alpha, acme/tech/web/web"* ]] || { echo "$stderr"; false; }
+  run --separate-stderr wsm repo push -n --all
+  [ "$(cut -f1,2 <<< "$output" | xargs)" = "acme/tech/alpha would push 1 acme/tech/web/web would push 1" ]
+  run --separate-stderr wsm repo push --all
   [ "$status" -eq 0 ]
-  [ "$(cut -f1,2 <<< "$output" | xargs)" = "acme/tech/linked would push 1" ]
-  [[ "$stderr" == *"wsm: acme/tech/linked is the source beta/anfs: its clone"*"as anfs source push beta/anfs pushes it"* ]] || { echo "$stderr"; false; }
-  run --separate-stderr wsm repo push acme/tech/linked
-  [ "$status" -eq 0 ]
-  [ "$(git -C "$BATS_TEST_TMPDIR/bare/beta-src.git" rev-parse main)" = "$(git -C "$BATS_TEST_TMPDIR/srcs/beta" rev-parse HEAD)" ]
-  # a spec takes it too, and --json says nothing else
-  git -C "$BATS_TEST_TMPDIR/srcs/beta" commit -q --allow-empty -m s2
+  [ "$(cut -f1,2 <<< "$output" | xargs)" = "acme/tech/alpha pushed 1 acme/tech/web/web pushed 1" ]
+  [[ "$stderr" != *linked* ]] || { echo "$stderr"; false; }
+  [ "$(git -C "$BATS_TEST_TMPDIR/bare/beta-src.git" rev-parse main)" = "$before" ]
+  git -C "$SPACES/acme/tech/alpha" commit -q --allow-empty -m a2
   run --separate-stderr wsm repo push --json acme/tech
   [ "$status" -eq 0 ]
-  [ "$(yq -p json -r '.[] | .repository + " " + .status' <<< "$output" | xargs)" = "acme/tech/alpha pushed 1 acme/tech/linked pushed 1" ]
-  [ -z "$stderr" ]
+  [ "$(yq -p json -r '.[] | .repository + " " + .status' <<< "$output" | xargs)" = "acme/tech/alpha pushed 1" ]
+  [ "$(git -C "$BATS_TEST_TMPDIR/bare/beta-src.git" rev-parse main)" = "$before" ]
+}
+
+@test "repo push --all --space skips a source link; --space all too" {
+  _push_fixture
+  git -C "$BATS_TEST_TMPDIR/srcs/beta" commit -q --allow-empty -m s
+  local before
+  before=$(git -C "$BATS_TEST_TMPDIR/bare/beta-src.git" rev-parse main)
+  cd "$HOME"
+  run --separate-stderr wsm repo push -n --all --space acme/tech
+  [ "$(cut -f1,2 <<< "$output" | xargs)" = "acme/tech/alpha would push 1 acme/tech/web/web would push 1" ]
+  run --separate-stderr wsm repo push --all --space all
+  [ "$status" -eq 0 ]
+  [ "$(cut -f1 <<< "$output" | sort | xargs)" = "acme/other/gamma acme/tech/alpha acme/tech/web/web beta/web/beta" ]
+  [ "$(git -C "$BATS_TEST_TMPDIR/bare/beta-src.git" rev-parse main)" = "$before" ]
+}
+
+@test "repo show: a source link's id, as repo ls prints it, is read; --new never writes into the source's clone" {
+  _push_fixture
+  cd "$HOME"
   run --separate-stderr wsm repo show acme/tech/linked
   [ "$status" -eq 0 ]
-  [[ "$output" == "acme/tech/linked"$'	'"no id"* ]] || { echo "$output"; false; }
-  # --new never writes into a source's clone
+  [[ "$output" == "acme/tech/linked"$'\t'"no id"* ]] || { echo "$output"; false; }
   run --separate-stderr wsm repo show --new acme/tech/linked
   [ "$status" -eq 0 ]
   [[ "$output" == *"no id (a source's: not written)"* ]]
