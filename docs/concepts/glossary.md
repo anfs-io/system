@@ -164,6 +164,15 @@ parent space is the nearest one above it: a directory between them with no `spac
 - Avoid: sub-space, child space, nested space
 - See: [Overview](../architecture/overview.md#spaces)
 
+### active space
+
+The space whose context a command acts in: the one you name, else the one the current directory
+is in. With no space named, wsm's lists and its commands on several spaces' things take the
+active space and its subspaces.
+
+- Avoid: current space, the space you are in, the space around you
+- See: [wsm: the active space](../../packages/wsm/README.md#the-active-space)
+
 ### inherit
 
 What a subspace gets for anything it does not state: its parent space's, and so on up to the

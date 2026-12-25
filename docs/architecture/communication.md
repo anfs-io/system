@@ -109,7 +109,7 @@ read it; the bus only carries it.
    default wake set, so a space's coordinator waiting for its events wakes. You see what waits on
    you in an agent session's prompt (from `agm message count`), in a notification when a
    space's routes say so (`notify: person`), and with `agm message ls --to person`.
-4. **It is read.** `agm message ls` lists the messages of the space you are in (or `agm message
+4. **It is read.** `agm message ls` lists the messages of the active space (the current directory's, or `agm message
    ls <space>`): the notes and reports for its coordinator, and what of it waits on you; KIND says
    which (approval, unhandled, report, note), FOR who answers (person or coordinator). `agm message
    show <id>` shows one: an approval's commits, diffstat and the exact commands it runs, a note's

@@ -1,8 +1,10 @@
 #!/usr/bin/env bats
-# Lists and names that follow the directory (anfs-xt1ee, lib/anfs/scope.sh): with
-# ANFS_SCOPE=directory, wsm ls, repo ls and skill ls with no SPEC inside an organisation's folder
-# are that organisation's, said on stderr; --all or a SPEC wins; outside one, everything. A bare
-# SPACE given to new, show, path, install or remove is a child of the space you are in.
+# Lists, actions and names that follow the directory (anfs-xt1ee, anfs-pdmzq, lib/anfs/scope.sh):
+# with ANFS_SCOPE=directory, the lists (ls, repo ls|show, skill ls, policy ls) and the actions on
+# several spaces' things (repo push|install|ssh, skill install, mcp apply) with no SPEC follow the
+# active space, the current directory's (it and its subspaces), a list saying so on stderr;
+# --all-spaces or a SPEC wins; outside every organisation, everything. A bare SPACE given to new,
+# show, path, install or remove is a child of the space you are in.
 # Run: bats packages/wsm/tests/scope.bats
 
 bats_require_minimum_version 1.5.0
@@ -25,12 +27,12 @@ spaces() { cut -f1 <<< "$output" | grep -v 'from the current directory' | sort |
   run --separate-stderr wsm ls
   [ "$status" -eq 0 ]
   [ "$(cut -f1 <<< "$output" | xargs)" = "acme/tech" ]
-  [ "$stderr" = "acme/tech and below (from the current directory); --all for every organisation" ]
+  [ "$stderr" = "acme/tech and below (from the current directory); --all-spaces for every space" ]
   cd "$SPACES/acme"
   run --separate-stderr wsm ls
   [ "$(cut -f1 <<< "$output" | xargs)" = "acme acme/tech" ]
-  [ "$stderr" = "acme and below (from the current directory); --all for every organisation" ]
-  run --separate-stderr wsm ls --all
+  [ "$stderr" = "acme and below (from the current directory); --all-spaces for every space" ]
+  run --separate-stderr wsm ls --all-spaces
   [ "$(cut -f1 <<< "$output" | sort | xargs)" = "acme acme/tech beta/web" ]
   [ -z "$stderr" ]
   # an organisation named wins over the directory
@@ -87,12 +89,12 @@ EOF2
   run --separate-stderr wsm repo ls
   [ "$status" -eq 0 ]
   [ "$(cut -f1 <<< "$output" | xargs)" = "acme/tech/a" ]
-  [[ "$stderr" == "acme (from the current directory)"* ]]
-  run --separate-stderr wsm repo ls -a
+  [[ "$stderr" == "acme/tech and below (from the current directory)"* ]]
+  run --separate-stderr wsm repo ls --all-spaces
   [ "$(cut -f1 <<< "$output" | sort | xargs)" = "acme/tech/a beta/web/b" ]
   run --separate-stderr wsm skill ls
   [ "$status" -eq 0 ]
-  [[ "$stderr" == "acme (from the current directory)"* ]]
+  [[ "$stderr" == "acme/tech and below (from the current directory)"* ]]
 }
 
 @test "new: a bare name is a child of the space you are in, said with -v or -n; with a / as written" {
@@ -261,4 +263,132 @@ offers() { wsm __complete "$@" "" </dev/null | cut -f1 | LC_ALL=C sort | xargs; 
   run --separate-stderr wsm path gamma
   [ "$status" -eq 1 ]
   [[ "$stderr" == *"no space gamma from the current directory (tried acme/tech/gamma, acme/gamma, gamma)"* ]]
+}
+
+# A clone in each of acme/tech, acme/tech/web (its subspace), acme/other and beta/web, each one
+# commit ahead of its bare remote (on PUSHES' branch); the source beta linked into acme/tech
+_push_fixture() {
+  export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+  local a b c w
+  a=$(mkbare alpha) b=$(mkbare beta) c=$(mkbare gamma) w=$(mkbare web)
+  space_def acme tech <<YML
+repositories:
+  - url: $a
+  - {source: beta, path: linked}
+YML
+  space_def acme tech/web <<YML
+repositories:
+  - url: $w
+YML
+  space_def acme other <<YML
+repositories:
+  - url: $c
+YML
+  space_def beta web <<YML
+repositories:
+  - url: $b
+YML
+  # the source beta, a clone with an upstream of its own
+  git -C "$BATS_TEST_TMPDIR/srcs/beta" init -q -b main
+  git -C "$BATS_TEST_TMPDIR/srcs/beta" add -A && git -C "$BATS_TEST_TMPDIR/srcs/beta" commit -q -m init
+  git clone -q --bare "$BATS_TEST_TMPDIR/srcs/beta" "$BATS_TEST_TMPDIR/bare/beta-src.git"
+  git -C "$BATS_TEST_TMPDIR/srcs/beta" remote add origin "$BATS_TEST_TMPDIR/bare/beta-src.git"
+  git -C "$BATS_TEST_TMPDIR/srcs/beta" fetch -q origin && git -C "$BATS_TEST_TMPDIR/srcs/beta" branch -q -u origin/main
+  wsm install acme/tech acme/tech/web acme/other beta/web >/dev/null
+  git -C "$SPACES/acme/tech/alpha" commit -q --allow-empty -m a
+  git -C "$SPACES/acme/tech/web/web" commit -q --allow-empty -m w
+  git -C "$SPACES/acme/other/gamma" commit -q --allow-empty -m c
+  git -C "$SPACES/beta/web/beta" commit -q --allow-empty -m b
+  PUSH_BR=$(git -C "$SPACES/acme/tech/alpha" branch --show-current)
+}
+
+@test "repo push: inside a space, only the active space's and its subspaces'; -a and --all push those; --all-spaces every one" {
+  _push_fixture
+  cd "$SPACES/acme/tech/alpha"
+  # neither names nor --all: the usage error names the active space's alone
+  run --separate-stderr wsm repo push
+  [ "$status" -eq 64 ]
+  [[ "$stderr" == *"every one ahead of its upstream: acme/tech/alpha, acme/tech/web/web"* ]] || { echo "$stderr"; false; }
+  # -v says which space (a command that changes things is silent otherwise)
+  run --separate-stderr wsm repo push -v
+  [[ "$stderr" == *"acme/tech and below (from the current directory); --all-spaces for every space"* ]]
+  run --separate-stderr wsm repo push -n -a
+  [ "$status" -eq 0 ]
+  [ "$(cut -f1,2 <<< "$output" | xargs)" = "acme/tech/alpha would push 1 acme/tech/web/web would push 1" ]
+  [[ "$stderr" == *"acme/tech and below (from the current directory)"* ]]
+  run --separate-stderr wsm repo push --all
+  [ "$status" -eq 0 ]
+  [ "$(cut -f1,2 <<< "$output" | xargs)" = "acme/tech/alpha pushed 1 acme/tech/web/web pushed 1" ]
+  [ "$(git -C "$BATS_TEST_TMPDIR/bare/gamma.git" rev-parse "$PUSH_BR")" != "$(git -C "$SPACES/acme/other/gamma" rev-parse HEAD)" ]
+  # a name wins over the directory
+  run --separate-stderr wsm repo push acme/other/gamma
+  [ "$status" -eq 0 ]
+  [ "$(cut -f1,2 <<< "$output" | xargs)" = "acme/other/gamma pushed 1" ]
+  # --all-spaces: every space's
+  run --separate-stderr wsm repo push --all --all-spaces
+  [ "$status" -eq 0 ]
+  [ "$(cut -f1,2 <<< "$output" | xargs)" = "beta/web/beta pushed 1" ]
+  [ -z "$stderr" ]
+  # outside every organisation: every space's, as before
+  git -C "$SPACES/acme/other/gamma" commit -q --allow-empty -m c2
+  cd "$HOME"
+  run --separate-stderr wsm repo push -n --all
+  [ "$(cut -f1,2 <<< "$output" | xargs)" = "acme/other/gamma would push 1" ]
+}
+
+@test "repo ls|show, policy ls, repo install follow the active space (a subspace's folder: that space, not its organisation)" {
+  _push_fixture
+  cd "$SPACES/acme/tech/web"
+  run --separate-stderr wsm repo ls
+  [ "$status" -eq 0 ]
+  [ "$(cut -f1 <<< "$output" | xargs)" = "acme/tech/web/web" ]
+  [ "$stderr" = "acme/tech/web and below (from the current directory); --all-spaces for every space" ]
+  run --separate-stderr wsm repo show
+  [ "$(cut -f1 <<< "$output" | xargs)" = "acme/tech/web/web" ]
+  run --separate-stderr wsm policy ls --columns=space
+  [ "$(sort -u <<< "$output" | xargs)" = "acme/tech/web" ]
+  run --separate-stderr wsm repo ls --all-spaces
+  [ "$(cut -f1 <<< "$output" | sort | xargs)" = "acme/other/gamma acme/tech/alpha acme/tech/linked acme/tech/web/web beta/web/beta" ]
+  # an action: what it took is said with -n
+  rm -rf "$SPACES/acme/other/gamma"
+  run --separate-stderr wsm repo install -n
+  [ "$status" -eq 0 ]
+  [[ "$output" != *gamma* ]]
+  [[ "$stderr" == *"acme/tech/web and below (from the current directory)"* ]]
+  cd "$SPACES/acme/other"
+  run --separate-stderr wsm repo install
+  [ "$status" -eq 0 ]
+  [ -d "$SPACES/acme/other/gamma/.git" ]
+  # another tool's run (the ui's RPC): every space's
+  run --separate-stderr env ANFS_SCOPE_RUN=1 "$WSM" repo ls --json
+  [ "$(yq -p json -r '.[].repository' <<< "$output" | wc -l | tr -d ' ')" = 5 ]
+}
+
+@test "repo push|show: a source: entry's id, as repo ls prints it, is the source's clone, pushed as anfs source push pushes it" {
+  _push_fixture
+  git -C "$BATS_TEST_TMPDIR/srcs/beta" commit -q --allow-empty -m s
+  cd "$HOME"
+  run --separate-stderr wsm repo ls acme/tech
+  [[ "$output" == *$'acme/tech/linked	unpushed'* ]] || { echo "$output"; false; }
+  run --separate-stderr wsm repo push -n acme/tech/linked
+  [ "$status" -eq 0 ]
+  [ "$(cut -f1,2 <<< "$output" | xargs)" = "acme/tech/linked would push 1" ]
+  [[ "$stderr" == *"wsm: acme/tech/linked is the source beta/anfs: its clone"*"as anfs source push beta/anfs pushes it"* ]] || { echo "$stderr"; false; }
+  run --separate-stderr wsm repo push acme/tech/linked
+  [ "$status" -eq 0 ]
+  [ "$(git -C "$BATS_TEST_TMPDIR/bare/beta-src.git" rev-parse main)" = "$(git -C "$BATS_TEST_TMPDIR/srcs/beta" rev-parse HEAD)" ]
+  # a spec takes it too, and --json says nothing else
+  git -C "$BATS_TEST_TMPDIR/srcs/beta" commit -q --allow-empty -m s2
+  run --separate-stderr wsm repo push --json acme/tech
+  [ "$status" -eq 0 ]
+  [ "$(yq -p json -r '.[] | .repository + " " + .status' <<< "$output" | xargs)" = "acme/tech/alpha pushed 1 acme/tech/linked pushed 1" ]
+  [ -z "$stderr" ]
+  run --separate-stderr wsm repo show acme/tech/linked
+  [ "$status" -eq 0 ]
+  [[ "$output" == "acme/tech/linked"$'	'"no id"* ]] || { echo "$output"; false; }
+  # --new never writes into a source's clone
+  run --separate-stderr wsm repo show --new acme/tech/linked
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"no id (a source's: not written)"* ]]
+  [ ! -e "$BATS_TEST_TMPDIR/srcs/beta/.anfs/id" ]
 }

@@ -224,7 +224,7 @@ The tools write what happened to an event log per space (`~/.local/state/anfs/ev
 CloudEvent per line): `anfs organization` and
 `anfs source` (update, add, remove, a change to the settings) `organization.added`, `.removed`,
 `.changed` and `source.updated`, `source.added`, `source.removed`, `source.changed`, `ppm install` and `remove` `package.installed`, `package.removed` and
-`package.failed`. `wsm event ls` reads the space you are in, `anfs event ls` every space; `-f
+`package.failed`. `wsm event ls` reads the active space, `anfs event ls` every space; `-f
 --once` waits for one (`wsm event ls -f --once --type run.completed --subject <run id>`). Every event has
 a severity (`debug`, `info`, `warn`, `error`; a failed verb is an error): `anfs event ls
 --severity=warn+ --since 1d` is what went wrong today, `--domain=package` narrows it. A space's id

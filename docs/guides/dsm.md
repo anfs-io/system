@@ -170,7 +170,7 @@ too: by default the top space's docs, or whatever a space's `dsm: {stores: {regi
 
 ```sh
 dsm notice post "Rotate the deploy keys" --summary "By Friday, every space." --responsible myapp
-dsm notice list --in-force    # what is in force for the space you are in: read it first
+dsm notice list --in-force    # what is in force for the active space: read it first
 dsm notice show myapp-9f2k
 dsm notice respond myapp-9f2k --comment "Done here"   # a space named Consulted answers
 ```

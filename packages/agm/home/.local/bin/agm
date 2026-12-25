@@ -786,7 +786,7 @@ _agm_skill_rows() {
   else
     anfs_row "*" skills user skipped "psm ls failed"
   fi
-  if json=$(wsm skill ls --all --json 2>/dev/null) && [[ -n "$json" ]]; then
+  if json=$(wsm skill ls --all-spaces --json 2>/dev/null) && [[ -n "$json" ]]; then
     while IFS=$'\t' read -r s st det; do
       [[ -n "$s" ]] && anfs_row "*" skills "$s" "$st" "$det (wsm skill ls $s)" "$s"
     done < <(yq -p json -o tsv 'group_by(.space) | .[] | [.[0].space,
@@ -828,7 +828,7 @@ cmd_mcp_list() {
   local ls rc=0
   local -a a=(ls)
   [[ -z "${1:-}" ]] || a+=("$1")
-  ! ${CLI_OPT[all]:-false} || a+=(--all)
+  ! ${CLI_OPT[all]:-false} || a+=(--all-spaces)
   ls=$(wsm "${a[@]}" --json </dev/null) || rc=$?
   [[ $rc != 127 ]] || anfs_fail 69 "no wsm here: the spaces are wsm's (ppm install anfs/wsm)"
   [[ $rc == 0 ]] || return "$rc"
@@ -1556,7 +1556,7 @@ cmd_hook_run() {
     return 0
   fi
   s="$REPLY"
-  # the actions run from the space's directory (its files, its tools' current space), wherever in
+  # the actions run from the space's directory (its files, its tools' active space), wherever in
   # it the session is
   dir="${AH_DIR[$s]:-$dir}"
   _ah_merge "$s"

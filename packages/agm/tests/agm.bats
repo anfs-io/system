@@ -43,7 +43,7 @@ setup() {
     cat > "$T/bin/$t" <<STUB
 #!/usr/bin/env bash
 printf '%s\n' "$t \$*" >> "$FX/calls"
-k="\${*//--json/}"; k="\${k//--all/}"; k=\$(printf '%s' "\$k" | sed 's/--*\([a-z]\)/\1/g' | tr -s ' ' | sed 's/^ //;s/ \$//;s/ /-/g')
+k="\${*//--json/}"; k="\${k//--all-spaces/}"; k="\${k//--all/}"; k=\$(printf '%s' "\$k" | sed 's/--*\([a-z]\)/\1/g' | tr -s ' ' | sed 's/^ //;s/ \$//;s/ /-/g')
 f="$FX/$t-\$k.json"
 # wsm ls --json: each space's sections read from its space.yml at the call, as wsm gives them
 # (a spec given, its rows are the same file's: the tests' spaces are one organisation's)
@@ -378,7 +378,7 @@ JSON
   grep -qx "wsm ls acme --json" "$FX/calls"
   agm mcp list --all
   [ "$status" -eq 0 ]
-  grep -qx "wsm ls --all --json" "$FX/calls"
+  grep -qx "wsm ls --all-spaces --json" "$FX/calls"
   # wsm's refusal is agm's
   printf '#!/bin/sh\necho "wsm: no space nope" >&2; exit 2\n' > "$T/bin/wsm"
   agm mcp list nope

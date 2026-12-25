@@ -2018,12 +2018,12 @@ help` documents the commands.
   `coordinator` lease's holder, LEASE its state off its file as `lease holder` reads it (`live,
   2m ago` its last renewal, `expired 3h ago` when it lapsed, `dead`, `-` never held or free).
   STATUS (`ok`, `partial`, `invalid`, `not in the source`) and NOTE stay in `--json` as they
-  were, for their readers. With no SPEC (`ANFS_SCOPE=directory`, no `--all`) the spaces at and
-  below the current directory, as `ls`: in a space it and its subspaces, in a directory between
+  were, for their readers. With no SPEC (`ANFS_SCOPE=directory`, no `--all-spaces`) the active
+  space and below (the current directory's), as `ls`: in a space it and its subspaces, in a directory between
   spaces those under it, in an organisation's root space the organisation, in a space's own
   directory with none below (a clone) that space, outside every organisation all; a SPEC that
   is a directory (`.`, `..`, `../x`, `/...`, `~...`) the same way, resolved logically from
-  `$PWD`, whatever ANFS_SCOPE says (`_ls_scope`, `_ls_dir`); the line on stderr says which.
+  `$PWD`, whatever ANFS_SCOPE says (`_active_space`, `_ls_dir`); the line on stderr says which.
   `wsm ls <id> --json` adds `files: [{file, status}]` (the check's states
   plus `leftover`, relative to the space) and `links: [{dest, src, status}]` (its `source:`
   entries'); its containers and machines are `sections.pcm`, `sections.pmm`. The listed spaces'
@@ -2083,7 +2083,7 @@ help` documents the commands.
   default, the machine's default (`WSM_ON_ENTER`), the root space, each space down, the machine's
   override (`WSM_ON_ENTER_OVERRIDE`); a value that is no choice is warned about and left out.
   `wsm show` prints them merged (`settings`). There is one, `on_enter` (`auto`, `ask`: the default,
-  `off`): what `wsm exec` does, which completes the space you are in (or the one named, then runs
+  `off`): what `wsm exec` does, which completes the active space (the one named, else the current directory's; then runs
   `-- CMD` in its directory with `ANFS_SPACE` its id, CMD's exit status run's) (what `wsm ls` calls
   `incomplete` or `stale`) by install's own steps for that space: the links silently, a clone or
   the coordinator's setup by `on_enter` (auto does it, ask asks at a terminal and names it without
@@ -2143,6 +2143,10 @@ help` documents the commands.
     repository name, else a spec resolved as `repo ls` does (`_spec_parse`/`_spec_match`), expanded
     in list order to its clones with an upstream (pushed when ahead, `up to date` when not),
     deduplicated. A bare id whose space has none but whose children do: `did you mean <id>/?`, 1.
+    None named (`-a`/`--all`, or the usage error's list): the active space's (`_active_space`),
+    each clone once; `--all-spaces` every space's. A `source:` entry is the source's clone (when
+    the link is there), pushed by the same helper as `anfs source push`, said on stderr
+    (`_push_sources_say`); `repo show` reads its id and never writes one (anfs-pdmzq).
     `wsm repo move REPOSITORY SPACE [-n] [-v] [-i]` (anfs-u4xd4) moves an entry from one `space.yml`
     to another as text (`_rm_entries`, `_rm_span`: the entry's lines and its own comments above it;
     yq would rewrite flow maps and blank lines), both results checked against yq's reading (`del` of
@@ -3149,13 +3153,17 @@ added there is colored in every list. Also only on a terminal:
   list`; units/cli/06's L5); `--json` stays every row, for its readers.
 - **A list follows the directory** with `ANFS_SCOPE=directory` (anfs.env; default `all`;
   anfs-xt1ee): inside an organisation's folder (`<spaces>/lgat` or below, or a source checkout of
-  it) `wsm ls`, `wsm repo ls`, `wsm skill ls`, `psm ls`, `pcm ls` and `ppm list` list only that
-  organisation's, `--json` too, and say so in one line on stderr (`lgat (from the current
-  directory); --all for every organisation`; not under `--json` or `-q`). `--all`, or an
-  organisation named on the line (`wsm ls cnfs/`), wins: where a list takes one, the directory
-  only fills its default. A subspace's folder scopes to its organisation. **Only the command
-  typed follows it**: `cli_dispatch` exports `ANFS_SCOPE_RUN` (the run's first tool's pid), and a
-  tool another tool runs lists everything; a program that is not a tool passes `--all`.
+  it) `psm ls`, `pcm ls` and `ppm list` list only that organisation's, `--json` too, and say so
+  in one line on stderr (`lgat (from the current directory); --all for every organisation`; not
+  under `--json` or `-q`). `--all`, or an organisation named on the line, wins: where a list
+  takes one, the directory only fills its default. wsm follows the **active space** (anfs-pdmzq;
+  the consumers' glossary), not the organisation: its lists and its actions on several spaces'
+  things given no SPEC take the current directory's space and its subspaces (`cnfs/technical and
+  below (from the current directory); --all-spaces for every space`), `--all-spaces` widening to
+  every space (`--all` is `repo push`'s every-one-ahead); one function, wsm's `_active_space`
+  (packages/wsm/README.md, "The active space"). **Only the command typed follows it**:
+  `cli_dispatch` exports `ANFS_SCOPE_RUN` (the run's first tool's pid), and a tool another tool
+  runs lists everything; a program that is not a tool passes `--all` (wsm: `--all-spaces`).
   `lib/anfs/scope.sh`: `anfs_scope_at [dir]` (the organisation and space a directory is in, from
   events.sh's lookup, the one wsm uses) and `anfs_scope_org <all>` (what a list scopes to, and its
   line, kept at default verbosity: without it a list gives no sign it is part of one). What a bare

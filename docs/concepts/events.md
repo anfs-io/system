@@ -48,7 +48,7 @@ anfs event ls                              # every space and the machine, oldest
 anfs event ls acme/web --since 2d          # one space, the last two days
 anfs event ls acme/ --type 'package.*'     # a space and every space under it, one kind
 anfs event ls --severity warn+ --since 1d  # what went wrong today
-wsm event ls                               # the space you are in
+wsm event ls                               # the active space
 ```
 
 Each row is `EVENT SUBJECT SPACE BY`: the time and type, what it was about, the space and who
