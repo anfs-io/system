@@ -237,11 +237,6 @@ the active space and its subspaces), or the one REPOSITORY (as repo list
 names it); nothing is pulled. A source: entry's source is cloned where
 anfs keeps it, and linked" \
   --opt "-n --dry-run: Say what would be done" --opt "$WSM_SPACE_OPT" --arg "[spec-or-repository]" --changes
-cli_cmd "repo ssh" "Switch the clones under SPEC from https to ssh
-
-Switch the clones under SPEC (none: the active space and its subspaces)
-from GitHub https to ssh (their origin); space.yml is the source's and is
-not edited" --arg "[spec]" --opt "$WSM_SPACE_OPT"
 cli_cmd "repo push" "Push the current branch of each clone to its upstream
 
 Push the current branch of each clone to its upstream (plain git
@@ -406,7 +401,7 @@ cli_help_epilogue() {
 
 cli_topic spaces "What a space is, and its space.yml"
 cli_topic install "What install links and clones; what remove takes"
-cli_topic repositories "A space's clones: never pulled, ssh, push, move"
+cli_topic repositories "A space's clones: never pulled, push, move"
 cli_topic move "Moving a space to another source"
 cli_topic query "What cd and path take: an id, its end, a source"
 cli_topic entering "Entering a space: wsm exec; on_enter auto, ask or off, a setting"
@@ -542,9 +537,8 @@ topic_repositories() {
 A repository is cloned when it is missing and never pulled or deleted: what
 is checked out is yours. A source: entry is the source's: cloned where anfs
 keeps it, linked into the space, pulled by anfs source pull and pushed by
-anfs source push: repo push and repo ssh pass it over (naming it to repo
-push says so), repo ls and repo show read it. repo ssh switches a clone's
-origin from GitHub https to ssh; repo push pushes the ones you name, those
+anfs source push: repo push passes it over (naming it says so), repo ls
+and repo show read it. repo push pushes the ones you name, those
 under a spec (repo push cnfs/) that are ahead, or every one ahead of its
 upstream (-a, --all). With no spec every repo command takes the active space (the current directory's,
 ANFS_SCOPE=directory) and its subspaces; --space SPACES takes those (a comma
@@ -5073,7 +5067,7 @@ _ls_row() {
 
 # The active space (the consumers' glossary): the space whose context a command acts in, as
 # `_active_space [SPEC] [list|action]` gives it, the one function every list and every action
-# on several spaces' things asks (ls, repo ls|show|install|ssh|push, skill ls|install, mcp
+# on several spaces' things asks (ls, repo ls|show|install|push, skill ls|install, mcp
 # apply, policy ls). A SPEC named wins: it is REPLY as it is. --space SPACES replaces it
 # (_space_flag: not with a SPEC). None, with ANFS_SCOPE=directory and the
 # command typed (lib/anfs/scope.sh): the current directory's, as ls lists a
@@ -5738,45 +5732,6 @@ cmd_repo_install() {
     _space_links "$id" "$dry" || failed=$((failed + 1))
   done
   [[ $failed -eq 0 ]]
-}
-
-# `wsm repo ssh [SPEC]`: as `anfs source ssh`, the origin of each clone under SPEC (none: the active
-# space's) from GitHub https to ssh. space.yml is the source's and is not edited: an https URL in
-# it is only noted.
-cmd_repo_ssh() {
-  local spec="${1:-}" id url path ref rsrc rid new noted any=false
-  _active_space "$spec" action; spec="$REPLY"
-  ! $SCOPE_EMPTY || return 0
-  [[ -z "$spec" ]] || _spec_ok "$spec"
-  _require_yq
-  _spaces_load
-  _root_load
-  [[ -z "$spec" ]] || _spec_parse "$spec"
-  _state_load false
-  for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do
-    [[ -z "$spec" ]] || _spec_match "$id" || continue
-    any=true
-    while IFS= read -r url && IFS= read -r path && IFS= read -r ref && IFS= read -r rsrc; do
-      # a source's remote is anfs source ssh's
-      [[ -n "$path" && -z "$rsrc" ]] || continue
-      _repo_invalid "$id" "$path"
-      [[ -z "$REPLY" ]] || continue
-      rid="$id/$path" noted=false
-      if [[ "$url" == https://github.com/* ]]; then
-        echo "$rid: https in space.yml"
-        noted=true
-      fi
-      [[ -n "${INSTALLED[$id]:-}" ]] || continue
-      _home_of "$id"
-      [[ -d "$REPLY/$path/.git" ]] || continue
-      if new=$(anfs_repo_ssh "$REPLY/$path"); then
-        echo "$rid: origin -> $new"
-      elif ! $noted; then
-        echo "$rid: already SSH"
-      fi
-    done < <(_repo_entries "${SPACE_DIR[$id]}/space.yml")
-  done
-  [[ -z "$spec" ]] || $any || anfs_fail_next "$EX_NOTFOUND" "wsm ls" "no space '$spec'"
 }
 
 # `wsm repo push [SPEC|REPOSITORY...] [--all] [-n]`: every repository the spaces declare (a valid

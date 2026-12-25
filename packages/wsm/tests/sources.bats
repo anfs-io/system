@@ -164,8 +164,6 @@ EOF2
   [ "$status" -eq 1 ]
   [[ "$output" != *"no repository 'acme/tech/lib'"* ]]
   [[ "$output" == *"acme/tech/lib is the source acme/lib, linked in: push it with anfs source push acme/lib"* ]]
-  run wsm repo ssh acme/tech
-  [[ "$output" != *lib* ]]
 }
 
 @test "links: is gone: the space is invalid, its error naming source:; wsm migrate turns a source's link into an entry" {

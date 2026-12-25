@@ -33,7 +33,7 @@ prune        action  write    yes  -           pruned       -     standard  remo
 implode      action  write    yes  -           imploded     -     standard  remove everything the tool put on this machine
 pull         action  write    yes  push        pulled       -     standard  bring its content from its remote
 push         action  write    yes  pull        pushed       -     standard  send its content to its remote
-ssh          action  write    -    -           -            -     standard  switch its clones' remotes from https to ssh (wsm repo ssh, anfs source ssh)
+ssh          action  write    -    -           -            -     standard  switch its clones' remotes from https to ssh (anfs source ssh)
 apply        action  write    yes  destroy     applied      -     standard  make what is here (or live) match what is declared; -n is its plan
 destroy      action  write    yes  apply       destroyed    -     standard  take down what apply made; the definition stays
 up           action  write    yes  down        started      -     standard  bring a running thing up

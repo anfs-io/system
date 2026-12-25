@@ -2136,10 +2136,8 @@ help` documents the commands.
     a file under no space; a copy where the source has the file goes back only when named.
   - `wsm repo ls [SPEC]` is the repositories' git state (`anfs_repo_status`), `wsm repo install
     [SPEC|REPOSITORY]` clones what an installed space declares and is missing (install's clone
-    half), and `wsm repo ssh [SPEC]` switches each clone's GitHub https origin to ssh, as `anfs source
-    ssh` (`<id>: origin -> git@...`); `space.yml` is the source's and is not edited, an https URL
-    in it is noted (`<id>: https in space.yml`). `wsm repo push [SPEC|REPOSITORY...|--all] [-n]` is
-    `anfs source push` over the repositories (the same helper, below); an argument is an exact
+    half). `wsm repo push [SPEC|REPOSITORY...|--all] [-n]` is `anfs source push` over the
+    repositories (the same helper, below); an argument is an exact
     repository name, else a spec resolved as `repo ls` does (`_spec_parse`/`_spec_match`), expanded
     in list order to its clones with an upstream (pushed when ahead, `up to date` when not),
     deduplicated. A bare id whose space has none but whose children do: `did you mean <id>/?`, 1.

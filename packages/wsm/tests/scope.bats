@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # Lists, actions and names that follow the directory (anfs-xt1ee, anfs-pdmzq, lib/anfs/scope.sh):
 # with ANFS_SCOPE=directory, the lists (ls, repo ls|show, skill ls, policy ls) and the actions on
-# several spaces' things (repo push|install|ssh, skill install, mcp apply) with no SPEC follow the
+# several spaces' things (repo push|install, skill install, mcp apply) with no SPEC follow the
 # active space, the current directory's (it and its subspaces), a list saying so on stderr;
 # --space or a SPEC wins; outside every organisation, everything. A bare SPACE given to new,
 # show, path, install or remove is a child of the space you are in.
