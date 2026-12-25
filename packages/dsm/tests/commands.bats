@@ -5,7 +5,8 @@
 # (rsm's, vrm's and cxm's documents written whole), doc create -n (where it would write: rsm's report's
 # path before it is written), list --at (the items at a past commit: rsm's claims) and needs_at (the
 # Needs the person line), doc list --front-matter (each document's whole: rsm's reports), store show
-# with no store (the current directory's), and git history ls (core's git group, dsm's own: a
+# with no store (the current directory's), store path (a store by its name or a space; cd's: core's
+# cd.bats), and git history ls (core's git group, dsm's own: a
 # window's commits, their trailers read: rsm's evidence; items, several; a Dsm-Item: above a
 # blank line, and --trailer: anfs-860hm, anfs-0iq1y), git history show and git check commit-msg,
 # and section (wsm create's: the dsm: block of a new space.yml, anfs-98gdy).
@@ -13,6 +14,7 @@
 # Run: bats packages/dsm/tests/commands.bats </dev/null
 
 load helper
+bats_require_minimum_version 1.5.0
 
 item() { file "docs/items/$1.md" "---\ntype: item\n$2---\n\n${3:-}"; }
 
@@ -269,6 +271,48 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   cd "$HOME"
   run dsm store show
   [ "$status" -eq 1 ]
+}
+
+@test "store path: by its name or a space (the store it reads); none: the current directory's; unknown: 1" {
+  # a store whose space is not its name: org/team's, named tm
+  git init -q -b main "$HOME/org/team/docs"
+  wsm_repo org/team/docs ~/org/team/docs org/team
+  project tm "source: {type: docs, path: ~/org/team/docs}\nprefix: tm\n"
+  run --separate-stderr dsm store path acme </dev/null
+  [ "$status" -eq 0 ] && [ "$output" = "$HOME/docs" ]
+  run --separate-stderr dsm store path tm </dev/null
+  [ "$status" -eq 0 ] && [ "$output" = "$HOME/org/team/docs" ]
+  run --separate-stderr dsm store path org/team </dev/null
+  [ "$status" -eq 0 ] && [ "$output" = "$HOME/org/team/docs" ]
+  [ "$(dsm store show org/team --json </dev/null | jq -r .store)" = tm ]
+  # --json: the path as text
+  run --separate-stderr dsm store path tm --json </dev/null
+  [ "$status" -eq 0 ] && [ "$output" = "$HOME/org/team/docs" ]
+  # none: the current directory's (its files, or a repo of its)
+  cd "$HOME/code"
+  run --separate-stderr dsm store path </dev/null
+  [ "$status" -eq 0 ] && [ "$output" = "$HOME/docs" ]
+  cd "$HOME"
+  run --separate-stderr dsm store path </dev/null
+  [ "$status" -eq 1 ] && [ -z "$output" ]
+  [[ "$stderr" == *"no docs store here"* ]]
+  run --separate-stderr dsm store path nope </dev/null
+  [ "$status" -eq 1 ] && [ -z "$output" ]
+  [[ "$stderr" == *"nope: no such store or space"* ]]
+}
+
+@test "store path, cd: the stores and the spaces complete; cd without the shell function says so" {
+  git init -q -b main "$HOME/org/team/docs"
+  wsm_repo org/team/docs ~/org/team/docs org/team
+  project tm "source: {type: docs, path: ~/org/team/docs}\nprefix: tm\n"
+  run dsm __complete store path "" </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" == *acme*tm*org/team* ]]
+  run dsm __complete store cd "" </dev/null
+  [[ "$output" == *tm* ]]
+  run --separate-stderr dsm store cd acme </dev/null
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"dsm store cd needs dsm's shell function"* ]]
 }
 
 @test "git history ls ITEM: several, comma-separated; the trailered commits only" {

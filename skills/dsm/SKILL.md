@@ -33,6 +33,9 @@ explains the ideas; every command has `--help`.
   not from `--state ready`: a ready item may still be blocked (`dsm show`'s Blocked by, `dsm graph show
   <id>`).
 - `dsm unit list`, `dsm feature list <unit>` (a unit's catalog), `dsm doc list`, `dsm decision list`.
+- `dsm store list` (`STORE SPACE KIND SOURCE REPOS`), `dsm store show [store]`, `dsm store path
+  [store]`: the stores, one store, its directory (a store by its name or a space; none: the current
+  directory's). `dsm store cd [store]` changes into it (dsm's shell function).
 - `dsm search <words>`: items, units, documents, questions, commit subjects and events in this
   store and every one above it. Search before you conclude something is not written down.
 

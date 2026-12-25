@@ -51,6 +51,7 @@ the index off, use it.
 | `dsm question list [id] [--state s]` | The open (or any) questions of the store or an item |
 | `dsm notice post\|list\|show\|respond\|final\|withdraw` | The register's notices: what the organisation is expected to know (FORMAT.md 2.12) |
 | `dsm store list \| show \| spaces` | The stores found here (`STORE SPACE KIND SOURCE REPOS`); one store; each installed space's docs store and register |
+| `dsm store path [store]`, `dsm store cd [store]` | A store's directory (its clone, `SOURCE`): the store by its name (`anfs`) or a space (`cnfs/technical`: the store it reads), none the current directory's; `cd` changes into it through dsm's shell function (`sh/20-tools/dsm.sh`, core's `_anfs_cd`) |
 | `dsm validate [store] [dir] [-a] [--strict]` | Check a store against the format, the validate group's rows: `THING RULE STATUS DETAIL` (THING the file; `file`, `line` in `--json`), an error `fail`, a warning `warn`, an info (a rule the store made info) `ok`, shown with `-a`; exit 0, 1 on a fail (`--strict`: a warn too); the glossaries' shape and the words they avoid |
 | `dsm validate item\|unit [ref...] [--staged]` | Each item's or unit's own rules (front matter, type, id, title, kind, state, objective, fields), none of the store's: what core's pre-commit runs on the records a commit changes |
 | `dsm migrate [dir]` | Move a store onto dsm's files (below); `--to 2.1`, documents typed by front matter; `--to 2.6`, items' `aka:` made `alias:` and every active item an alias |

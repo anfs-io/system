@@ -12,7 +12,8 @@
 #   _store_chain <i>        the stores a reader in store <i> sees, nearest first, into CHAIN
 #   _locate <path>          where a path is: L_PATH, L_DIR, L_COMMON, L_TOP, L_BRANCH, L_DEFAULT
 #   _project_of_repo        the store whose repos hold L_COMMON; _project_of_dir <dir>; _project_here
-#   _project_index <label>  a store by its label; _project_of_source <dir> by its clone
+#   _project_index <label>  a store by its label; _store_named <word> by its label or a space;
+#                           _project_of_source <dir> by its clone
 #   _wsm_source             the store --repo or --space names
 #   _cache_fresh, _cache_open   a cache of found things
 #   _format_lib, _index_lib, _write_lib, _qa_lib, _notice_lib   the format's libraries, once
@@ -501,6 +502,22 @@ _project_index() {
   for i in "${!P_NAME[@]}"; do
     if [[ "${P_NAME[$i]}" == "$1" && "${P_STATUS[$i]}" == ok ]]; then REPLY="$i"; return 0; fi
   done
+  return 1
+}
+
+# A store by its name (its label, dsm store list's STORE) or by a space (the store it reads: its
+# own, else the nearest up the tree), into REPLY (its index); 1 when neither
+_store_named() {
+  local i k
+  _project_index "$1" && return 0
+  for k in "${!P_SPNAME[@]}"; do
+    [[ "${P_SPNAME[$k]}" == "$1" && -n "${P_SPSID[$k]}" ]] || continue
+    for i in "${!P_NAME[@]}"; do
+      [[ "${P_STATUS[$i]}" == ok && "${P_SID[$i]}" == "${P_SPSID[$k]}" ]] || continue
+      REPLY="$i"; return 0
+    done
+  done
+  REPLY=""
   return 1
 }
 
