@@ -61,6 +61,7 @@ module Views
                                 data: row_data(item, repo:)) do
           p(class: "m-0 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground") do
             span(class: "font-mono") { item.id }
+            span(class: "items-alias font-medium text-foreground") { item.alias } if item.alias
             span { "·" }
             span { item.unit.to_s }
             if @multi

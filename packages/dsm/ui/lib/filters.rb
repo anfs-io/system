@@ -12,7 +12,7 @@ module DsmUi
   #
   # A filter's values are any of (repeated, or a comma list: state=ready,draft); not=<key> negates
   # that filter (none of them), as does a leading ^ (state=^done,dropped: dsm list's own form);
-  # filters AND. q is words, each in an item's id or title. none is the choice of an item with no
+  # filters AND. q is words, each in an item's id, alias or title. none is the choice of an item with no
   # value (no unit, no priority, no tags). Its own, beside the facets': group (none, the default,
   # state, unit, area), and done and
   # dropped left out of the list unless a state filter is set (shown, closed). sort and dir (the
@@ -62,7 +62,7 @@ module DsmUi
 
     private
 
-    def text(item) = "#{item.id} #{item.title}".downcase
+    def text(item) = "#{item.id} #{item.alias} #{item.title}".downcase
 
     # The grouping, when not the default
     def view_pairs(changes)

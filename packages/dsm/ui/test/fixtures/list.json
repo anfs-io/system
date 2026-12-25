@@ -1,6 +1,7 @@
 [
  {
   "id": "anfs-skck",
+  "alias": "lantern",
   "kind": "plan",
   "state": "ready",
   "progress": "active",
@@ -11,7 +12,9 @@
   "needs_line": "**Needs the person:** review this design before T005; decide (a) the Items plugin inside the dsm package (as here) or a separate `dsm-ui` package that depends on it; (b) `meta.rpc` with explicit verbs on the tool's package (as here) versus `anfs rpc` running any tool a ui plugin names; (c) whether anfs-zj4i's reports and hosts are a plugin (a core package's) or the ui's own pages; (d) adding a markdown gem (kramdown, pure Ruby) to the ui.",
   "after": [],
   "blocks": [],
-  "aliases": [],
+  "aliases": [
+   "lantern"
+  ],
   "created": "2026-12-16",
   "closed": null,
   "priority": 0,
@@ -36,6 +39,7 @@
  },
  {
   "id": "anfs-dj40",
+  "alias": "otter",
   "kind": "task",
   "state": "draft",
   "progress": null,
@@ -46,7 +50,9 @@
   "needs_line": "**Needs the person:** move main to the branch and refresh the tag, in `~/spaces/anfs-dev/runtime`",
   "after": [],
   "blocks": [],
-  "aliases": [],
+  "aliases": [
+   "otter"
+  ],
   "created": "2026-12-15",
   "closed": null,
   "priority": null,
@@ -62,6 +68,7 @@
  },
  {
   "id": "anfs-j0ud",
+  "alias": "quill",
   "kind": "task",
   "state": "draft",
   "progress": null,
@@ -72,7 +79,9 @@
   "needs_line": "**Needs the person:** `dsm timer install`.",
   "after": [],
   "blocks": [],
-  "aliases": [],
+  "aliases": [
+   "quill"
+  ],
   "created": "2026-12-15",
   "closed": null,
   "priority": null,
@@ -88,6 +97,7 @@
  },
  {
   "id": "anfs-ox8c",
+  "alias": "fennel",
   "kind": "task",
   "state": "ready",
   "progress": "merged",
@@ -98,7 +108,9 @@
   "needs_line": null,
   "after": [],
   "blocks": [],
-  "aliases": [],
+  "aliases": [
+   "fennel"
+  ],
   "created": "2026-12-15",
   "closed": null,
   "priority": null,
@@ -117,6 +129,7 @@
  },
  {
   "id": "anfs-05xr",
+  "alias": "marble",
   "kind": "idea",
   "state": "draft",
   "progress": null,
@@ -127,7 +140,9 @@
   "needs_line": null,
   "after": [],
   "blocks": [],
-  "aliases": [],
+  "aliases": [
+   "marble"
+  ],
   "created": "2026-12-14",
   "closed": null,
   "priority": null,
@@ -145,6 +160,7 @@
  },
  {
   "id": "anfs-0a2f",
+  "alias": "cobalt",
   "kind": "task",
   "state": "draft",
   "progress": null,
@@ -155,7 +171,9 @@
   "needs_line": null,
   "after": [],
   "blocks": [],
-  "aliases": [],
+  "aliases": [
+   "cobalt"
+  ],
   "created": "2026-10-14",
   "closed": null,
   "priority": null,
@@ -173,6 +191,7 @@
  },
  {
   "id": "anfs-0l2b",
+  "alias": "thimble",
   "kind": "idea",
   "state": "draft",
   "progress": null,
@@ -183,7 +202,9 @@
   "needs_line": null,
   "after": [],
   "blocks": [],
-  "aliases": [],
+  "aliases": [
+   "thimble"
+  ],
   "created": "2026-12-15",
   "closed": null,
   "priority": null,
@@ -199,6 +220,7 @@
  },
  {
   "id": "anfs-1whd",
+  "alias": "walrus",
   "kind": "bug",
   "state": "ready",
   "progress": null,
@@ -209,7 +231,9 @@
   "needs_line": null,
   "after": [],
   "blocks": [],
-  "aliases": [],
+  "aliases": [
+   "walrus"
+  ],
   "created": "2026-12-15",
   "closed": null,
   "priority": null,
@@ -225,6 +249,7 @@
  },
  {
   "id": "anfs-2erw",
+  "alias": "pebble",
   "kind": "bug",
   "state": "ready",
   "progress": null,
@@ -235,7 +260,9 @@
   "needs_line": null,
   "after": [],
   "blocks": [],
-  "aliases": [],
+  "aliases": [
+   "pebble"
+  ],
   "created": "2026-12-16",
   "closed": null,
   "priority": null,
@@ -251,6 +278,7 @@
  },
  {
   "id": "anfs-6p3i",
+  "alias": null,
   "kind": "bug",
   "state": "done",
   "progress": "merged",
@@ -280,6 +308,7 @@
  },
  {
   "id": "anfs-08jy",
+  "alias": null,
   "kind": "plan",
   "state": "done",
   "progress": null,
@@ -290,9 +319,7 @@
   "needs_line": null,
   "after": [],
   "blocks": [],
-  "aliases": [
-   "shell-frameworks/01"
-  ],
+  "aliases": [],
   "created": "2026-12-11",
   "closed": null,
   "priority": null,
@@ -308,6 +335,7 @@
  },
  {
   "id": "anfs-08pp",
+  "alias": null,
   "kind": "plan",
   "state": "done",
   "progress": null,
@@ -318,9 +346,7 @@
   "needs_line": null,
   "after": [],
   "blocks": [],
-  "aliases": [
-   "agents/06b2"
-  ],
+  "aliases": [],
   "created": "2026-10-24",
   "closed": null,
   "priority": null,

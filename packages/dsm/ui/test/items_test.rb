@@ -97,6 +97,36 @@ class DsmItemsTest < DsmItemsBase
   end
 end
 
+# the Items plugin: an item's alias (anfs-w6ker) beside its id, and found by the search (anfs-kgn7e)
+class DsmItemsAliasTest < DsmItemsBase
+  def cell(id) = body[%r{data-id="#{id}".*?</td>}m]
+
+  test "shows each item's alias just after its id; a closed item with none shows nothing" do
+    get "/admin/items?state=ready,done"
+
+    assert_has(cell("anfs-1whd"), ">anfs-1whd</span>", "items-alias", ">walrus</span>")
+    assert_has(cell("anfs-6p3i"), ">anfs-6p3i</span>")
+    refute_has(cell("anfs-6p3i"), "items-alias")
+  end
+
+  test "searches the alias too, whole or in part, with the id's and title's words; the box says so" do
+    get "/admin/items?q=Walrus"
+    assert_equal(["anfs-1whd"], ids)
+
+    get "/admin/items?q=walr%20vxm"
+    assert_equal(["anfs-1whd"], ids)
+    assert_has(body, 'placeholder="Search id, alias or title…"', 'aria-label="Search the id, alias or title"')
+  end
+
+  test "shows the alias beside the id on the board's cards and on what waits on you" do
+    get "/admin/items/board"
+    assert_match(%r{>anfs-skck</span><span class="items-alias[^"]*">lantern</span>}, body)
+
+    get "/admin/items/waiting"
+    assert_match(%r{>anfs-dj40</span><span class="items-alias[^"]*">otter</span>}, body)
+  end
+end
+
 # the Items plugin: the list
 class DsmItemsListTest < DsmItemsBase
   test "is a table, one row per item, not grouped: the most urgent first, then the latest changed; done left out" do

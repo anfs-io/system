@@ -9,7 +9,7 @@ module Views
 
     # The filters beside the list (List and Board; anfs-oyg9s): anfs/ui's Views::FilterSidebar, the
     # one Activity has (its form, its fold, its phone sheet, its script: facets and filter-sidebar).
-    # The search over id and title (/); every declared filter's choices as checkboxes, on the Board
+    # The search over id, alias and title (/); every declared filter's choices as checkboxes, on the Board
     # each with how many items it would show given the others (the List counts none: counts: false,
     # anfs-c662z), a long list searchable in the page, its ticked left out or shown only by the link
     # beside its title; on the List, Group (none, the default, state, unit, area: anfs-6vcb). The order, the
@@ -33,7 +33,8 @@ module Views
       end
 
       def sections
-        search(value: @filters.query, placeholder: "Search id or title…", label: "Search the id or title",
+        search(value: @filters.query, placeholder: "Search id, alias or title…",
+               label: "Search the id, alias or title",
                max: DsmUi::Filters::QUERY_MAX)
         DsmUi::Filters.facets.each do |facet|
           next if @filters.known(facet).empty?
@@ -79,7 +80,7 @@ module Views
             "max-sm:items-center max-sm:gap-x-3 max-sm:gap-y-0.5 max-sm:px-3 max-sm:py-2"
       # Each column's header and cell width, and where it hides (a narrow desk: kind and who; a phone:
       # the headers, and the row's own rules)
-      WIDTHS = { "id" => "w-28", "title" => nil, "state" => "w-24", "kind" => "w-16 max-lg:hidden",
+      WIDTHS = { "id" => "w-44", "title" => nil, "state" => "w-24", "kind" => "w-16 max-lg:hidden",
                  "priority" => "w-24", "unit" => "w-36 max-md:hidden", "waiting" => "w-28 max-lg:hidden",
                  "updated" => "w-28" }.freeze
       # The columns: DsmUi::SORT_COLUMNS' (read when rendered: the views load before lib/)
@@ -170,14 +171,14 @@ module Views
       end
     end
 
-    # A row of the list: the cells, in SORT_COLUMNS' order; on a phone line one is the state, the id,
-    # what waits on you, the priority, the unit and the age, line two the title
+    # A row of the list: the cells, in SORT_COLUMNS' order; on a phone line one is the state, the id
+    # and its alias, what waits on you, the priority, the unit and the age, line two the title
     class List
       private
 
       def row(item)
         tr(class: ROW, data: row_data(item)) do
-          td(class: "#{CELL} id font-mono text-xs text-muted-foreground") { item.id }
+          td(class: "#{CELL} id truncate text-xs text-muted-foreground") { id_alias(item) }
           td(class: "#{CELL} max-sm:order-last max-sm:block max-sm:w-full max-sm:min-w-0") do
             a(href: item_href(item.id, item.repo), title: item.title,
               class: "title block truncate font-medium hover:no-underline after:absolute after:inset-0") do
@@ -198,6 +199,16 @@ module Views
               DsmUi.age(DsmUi.updated(item)).to_s
             end
           end
+        end
+      end
+
+      # Its id, then its alias (the word it is said by, anfs-w6ker; a closed item may have none)
+      def id_alias(item)
+        span(class: "font-mono") { item.id }
+        return unless item.alias
+
+        span(class: "items-alias ml-1.5 font-medium text-foreground", title: "Its alias: said or typed for its id") do
+          item.alias
         end
       end
 
@@ -348,8 +359,9 @@ module Views
       def card(item, column)
         article(class: "items-card relative mb-2 flex flex-col gap-1 rounded-md border border-border bg-background " \
                        "px-3 py-2 shadow-xs hover:border-ring", data: row_data(item)) do
-          div(class: "flex items-center gap-2 text-xs text-muted-foreground") do
-            span(class: "font-mono") { item.id }
+          div(class: "flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground") do
+            span(class: "whitespace-nowrap font-mono") { item.id }
+            span(class: "items-alias font-medium text-foreground") { item.alias } if item.alias
             priority_mark(item)
             needs_mark(item)
             blocked_mark(item)
