@@ -868,7 +868,7 @@ module Anfs
           end
         end
 
-        # anfs source: 11 methods
+        # anfs source: 10 methods
         class Source < ::Anfs::SDK::Tool
           # The result of anfs.source.list: a row with the fields ahead (Numeric, nil), behind (Numeric, nil),
           # branch (String, nil), clone (Boolean, nil), fetched (String, nil), fetched_ago (String, nil), hooks
@@ -1278,28 +1278,6 @@ module Anfs
               "field" => field
             }
             call("anfs.source.update", params, &)
-          end
-
-          # Switch the sources' GitHub HTTPS remotes to SSH
-          #
-          # Method anfs.source.ssh (anfs source ssh). Grant: write.
-          # Experimental: it may change or go in any release.
-          #
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param source [String, Numeric] (the argument [source])
-          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def ssh(
-            yes: nil,
-            source: nil,
-            &
-          )
-            params = {
-              "yes" => yes,
-              "source" => source
-            }
-            call("anfs.source.ssh", params, &)
           end
 
           # Clone missing sources and pull the others

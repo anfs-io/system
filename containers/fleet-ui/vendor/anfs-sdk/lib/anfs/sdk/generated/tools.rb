@@ -44,7 +44,6 @@ module Anfs
       "anfs.source.create" => "write",
       "anfs.source.remove" => "write",
       "anfs.source.update" => "write",
-      "anfs.source.ssh" => "write",
       "anfs.source.pull" => "write",
       "anfs.source.push" => "write",
       "anfs.source.install" => "write",
