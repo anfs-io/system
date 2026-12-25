@@ -292,7 +292,6 @@ field off. -n prints the plan and changes nothing" \
   --example "anfs source update anfs/kernel ref=v0.51.0" \
   --example "anfs source update anfs/kernel ref=" \
   --arg "source: <org>/<label>" --arg "field...: origin=, ref= or clone=" --changes
-cli_cmd "source ssh" "Switch the sources' GitHub HTTPS remotes to SSH" --arg "[source]"
 cli_cmd "source pull" "Clone missing sources and pull the others
 
 Clone missing sources and bring the others up to their upstream,
@@ -1190,7 +1189,6 @@ cmd_source_remove() {
   _src_edit gitsrc_src_remove "$@"
 }
 cmd_source_update() { _src_fields source gitsrc_src_set "$@"; }
-cmd_source_ssh() { _src_edit gitsrc_ssh "$@"; }
 # rename.sh and what it needs: the linker, atomic writes and the run locks, the skills folders
 _rename_libs() {
   local l

@@ -4994,7 +4994,7 @@ dependency of one of its own resources is still found in it (the dependent's ori
 | `anfs source create <org>/<label> [<origin>]` | a source only this machine has (a directory is linked at `sources/<org>/<label>`, never pulled); a declared one with `clone: false` is cloned again |
 | `anfs source remove <org>/<label>` | a machine-added one goes; a declared one gets `clone: false`; the default source goes with its organisation |
 | `anfs source update <org>/<label> <field>=<value>...` (origin, ref, clone) | in the machine's list (an override entry for a declared source); an empty value (`ref=`) takes the field off; a new origin is the clone's too |
-| `anfs source list`, `show`, `pull [<id>...]`, `push`, `ssh`, `install` | where each stands; clone and pull; push; https to ssh; install what it holds |
+| `anfs source list`, `show`, `pull [<id>...]`, `push`, `install` | where each stands; clone and pull; push; install what it holds |
 
 The lists before the organisations (`user.yml`, `system.yml`) are not read (a clean cut); `anfs
 organization migrate` is gone (anfs-3q9b4: the one machine it was for is moved; any other is
@@ -5237,7 +5237,7 @@ organisations a bare name reaches.) Its name is an organisation's like any other
 - `ppm file claim` defaults to it (`PPM_DEFAULT_REPO` unset: `ppm_user_repo`).
 - Local-path sources are never pulled: after pushing it, `anfs source update <org>/anfs origin=<git
   url>`. Nor is a source whose directory is a link, whatever its list says (`gitsrc_linked`):
-  `install.sh --sources`'s links. `anfs source list` shows the link's path as its URL, and `anfs source ssh` leaves its origin alone.
+  `install.sh --sources`'s links. `anfs source list` shows the link's path as its URL.
 - **`install.sh --sources DIR`** (`ANFS_INSTALL_SOURCES`; the docs' `units/setup/07`): local
   checkouts, laid out as the sources' directory (`DIR/<org>/anfs`, `DIR/<org>/<label>`:
   `gitsrc_subdir`), for the sources install.sh would clone: anfs/kernel (in place of the clone;
@@ -5552,8 +5552,8 @@ distro/lib/anfs/     what every tool sources
   repo.sh      # one clone at one path: anfs_repo_name (the directory git clone would make),
                # anfs_repo_clone <url> <dir> [ref], anfs_repo_status, anfs_repo_ahead,
                # anfs_repo_dirty, anfs_repo_update (fetch, fast-forward or a clean rebase,
-               # never a reset; 2 when dirty, 3 diverged and left as it was), anfs_repo_ssh_url,
-               # anfs_repo_ssh, anfs_repo_push <dir> [-n] (plain git push of the current branch;
+               # never a reset; 2 when dirty, 3 diverged and left as it was),
+               # anfs_repo_push <dir> [-n] (plain git push of the current branch;
                # its outcome as the exit status). No policy, no messages: anfs source and wsm repo
                # keep theirs, except anfs_repo_push_cli, the push command both share (names or
                # --all, -n, the list, the exit status; the caller fills ANFS_PUSH_IDS/_DIRS)

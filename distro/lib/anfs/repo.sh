@@ -358,26 +358,6 @@ _anfs_repo_push_err() {
   REPLY="${REPLY:-git push failed}"
 }
 
-# https://github.com/<x> -> git@github.com:<x>; any other URL unchanged
-anfs_repo_ssh_url() {
-  if [[ "$1" == https://github.com/* ]]; then
-    printf 'git@github.com:%s\n' "${1#https://github.com/}"
-  else
-    printf '%s\n' "$1"
-  fi
-}
-
-# Switch the origin of the clone at <dir> from GitHub https to ssh, and print the new URL. 1 when
-# there was nothing to switch (no clone, no origin, or an origin that is not GitHub https).
-anfs_repo_ssh() {
-  local remote new
-  remote=$(git -C "$1" remote get-url origin 2>/dev/null) || return 1
-  [[ "$remote" == https://github.com/* ]] || return 1
-  new=$(anfs_repo_ssh_url "$remote")
-  git -C "$1" remote set-url origin "$new" || return 1
-  printf '%s\n' "$new"
-}
-
 # --- A repository's id (anfs-49apq; where it lives is anfs-w3tnj's open question) -----------------
 #
 # Every tool gets a repository's id from anfs_repo_id and nowhere else, so where an id lives is

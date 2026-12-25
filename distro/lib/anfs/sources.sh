@@ -581,8 +581,7 @@ _gitsrc_iso() {
 }
 
 # One source's facts for list and show, into GITSRC_S_*: its directory (PATH), what it pulls from
-# (URL: the clone's origin when cloned, since `source ssh` switches it and the list's URL is only used
-# for the first clone; the link's target when linked, as it is never pulled; else the list's),
+# (URL: the clone's origin when cloned, since the list's URL is only used for the first clone; the link's target when linked, as it is never pulled; else the list's),
 # LINK (the link's target; empty: not a link), STATE (anfs_repo_status's word) and repo.sh's
 # ANFS_REPO_* for a clone (anfs_repo_state), FETCHED (epoch) and FETCHED_AGO (from <now>), REF
 # (the ref it follows: gitsrc_ref; empty none) and TAG (the tag a detached HEAD is at, empty: on
@@ -1722,28 +1721,6 @@ gitsrc_own_repo() {
     return 0
   done
   return 1
-}
-
-# --- source ssh ---------------------------------------------------------------------------------
-
-# Switch the origin remotes of cloned sources (all, or <id>) from GitHub HTTPS to SSH. No list is
-# edited: an origin there is a repository's name (the URL is made from it, by ssh with GITSRC_SSH)
-# or a URL its layer gave.
-gitsrc_ssh() {
-  local filter="${1:-}" i name dir remote found=false
-  gitsrc_collect
-  for i in "${!GITSRC_NAMES[@]}"; do
-    name="${GITSRC_NAMES[$i]}"
-    [[ -z "$filter" || "$name" == "$filter" ]] || continue
-    found=true
-    gitsrc_dir_reply "$name"; dir="$REPLY"
-    if [[ -L "$dir" ]]; then echo "$name: a link to $(readlink "$dir"), not a clone: its origin is left alone"; continue; fi
-    [[ -e "$dir/.git" ]] || continue
-    if remote=$(anfs_repo_ssh "$dir"); then echo "$name: origin -> $remote"
-    else echo "$name: already SSH"
-    fi
-  done
-  $found || { echo "Source not found: $filter"; return 1; }
 }
 
 # --- source pull -----------------------------------------------------------------------------

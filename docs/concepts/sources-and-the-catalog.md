@@ -88,7 +88,7 @@ every organisation, and only the ones you choose answer bare names.
 | `anfs source create <org>/<label> [<origin>]` | a source only this machine has (a directory is linked, never pulled) |
 | `anfs source remove <org>/<label>` | a machine-added one goes; a declared one gets `clone: false` |
 | `anfs source update <org>/<label> <field>=<value>...` (origin, ref, clone) | an empty value (`ref=`) takes the field off |
-| `anfs source list`, `show <org>/<label>`, `pull [<id>...]`, `push`, `ssh`, `install` | where they stand; clone and pull; push; https to ssh; install everything a source holds |
+| `anfs source list`, `show <org>/<label>`, `pull [<id>...]`, `push`, `install` | where they stand; clone and pull; push; install everything a source holds |
 | `anfs source path [<source>]`, `cd [<source>]` | a source's clone (`<org>/<label>`, or a label alone when one source has it), the sources' directory with none; `cd` changes into it (the `anfs` shell function) |
 
 ## Adding an organisation
@@ -104,8 +104,8 @@ anfs source create acme/tools                  # github.com/acme/tools, at sourc
 anfs source pull acme/tools
 ```
 
-The URLs use https, as the shipped sources do; `anfs source ssh` switches a clone to ssh when you
-push to it.
+The URLs use https, as the shipped sources do; with `ANFS_GITHUB_SSH=true` a source is cloned over
+ssh, for one you push to.
 
 ### Private sources
 

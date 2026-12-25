@@ -206,33 +206,6 @@ push_more() {
   not anfs_repo_hooks_core "$T/r/.husky"
 }
 
-@test "ssh_url: GitHub https to ssh, anything else unchanged" {
-  [ "$(anfs_repo_ssh_url https://github.com/o/r.git)" = git@github.com:o/r.git ]
-  [ "$(anfs_repo_ssh_url https://github.com/o/r)" = git@github.com:o/r ]
-  [ "$(anfs_repo_ssh_url git@github.com:o/r)" = git@github.com:o/r ]
-  [ "$(anfs_repo_ssh_url https://gitlab.com/o/r)" = https://gitlab.com/o/r ]
-}
-
-@test "ssh: a GitHub https origin is switched; ssh, another host or no clone is 1 and unchanged" {
-  local url
-  url=$(remote r)
-  anfs_repo_clone "$url" "$T/c"
-  git -C "$T/c" remote set-url origin https://github.com/o/r.git
-  run anfs_repo_ssh "$T/c"
-  [ "$status" -eq 0 ]
-  [ "$output" = git@github.com:o/r.git ]
-  [ "$(git -C "$T/c" remote get-url origin)" = git@github.com:o/r.git ]
-  run anfs_repo_ssh "$T/c"
-  [ "$status" -eq 1 ]
-  [ -z "$output" ]
-  git -C "$T/c" remote set-url origin https://gitlab.com/o/r
-  run anfs_repo_ssh "$T/c"
-  [ "$status" -eq 1 ]
-  [ "$(git -C "$T/c" remote get-url origin)" = https://gitlab.com/o/r ]
-  run anfs_repo_ssh "$T/none"
-  [ "$status" -eq 1 ]
-}
-
 # The commit <ref> of <name>'s bare remote
 remote_rev() { git -C "$T/remotes/$1.git" rev-parse "$2"; }
 

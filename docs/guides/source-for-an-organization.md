@@ -53,11 +53,10 @@ address names the organisation, never the repository. [Sources and the
 catalog](../concepts/sources-and-the-catalog.md#private-sources) explains how to keep even its
 name out of the public file.
 
-To work on it on your own machine, add it, then switch its clone to ssh so you can push:
+To work on it on your own machine, add it with its clone over ssh so you can push:
 
 ```sh
-anfs organization create acme                # clones github.com/acme/.anfs at sources/acme/anfs
-anfs source ssh acme/anfs
+ANFS_GITHUB_SSH=true anfs organization create acme   # clones git@github.com:acme/.anfs at sources/acme/anfs
 anfs source cd acme/anfs
 ```
 

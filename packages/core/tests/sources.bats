@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # lib/anfs/sources.sh (gitsrc_*), the library: the three layers merged into one view (the tool's
 # own list, each organisation's organization.yml, machine.yml), each source's
-# directory and state, update (clone, pull, link, the organisations' declarations), ssh, your own
+# directory and state, update (clone, pull, link, the organisations' declarations), your own
 # organisation (gitsrc_add_own, gitsrc_own_repo). The commands are organization.bats's and
 # source.bats's. Remotes are bare repos under the test's directory, reached as
 # GITSRC_GITHUB=file://<remotes>/<owner>/<repo>, so nothing touches the network.
@@ -434,28 +434,6 @@ view() {
   [ -z "$(git -C "$core" ls-files machines)" ]
 }
 
-@test "ssh: a clone's origin is switched to ssh; no list is edited" {
-  tool_list
-  local before
-  before=$(cat "$GITSRC_DEFAULT_LIST")
-  mkdir -p "$T/repos/anfs/kernel"
-  git -C "$T/repos/anfs/kernel" init -q
-  git -C "$T/repos/anfs/kernel" remote add origin https://github.com/anfs-io/system.git
-  run gitsrc_ssh anfs/kernel
-  [ "$output" = "anfs/kernel: origin -> git@github.com:anfs-io/system.git" ]
-  [ "$(git -C "$T/repos/anfs/kernel" remote get-url origin)" = git@github.com:anfs-io/system.git ]
-  run gitsrc_ssh anfs/kernel
-  [ "$output" = "anfs/kernel: already SSH" ]
-  [ "$(cat "$GITSRC_DEFAULT_LIST")" = "$before" ]
-  [ ! -e "$GITSRC_LIST" ]
-  # list shows the clone's origin, what it pulls from
-  gitsrc_collect
-  run gitsrc_list_rows
-  [[ "$output" == *"git@github.com:anfs-io/system.git"* ]]
-  run gitsrc_ssh anfs/nope
-  [ "$status" -eq 1 ]
-}
-
 @test "linked: a git-URL source whose directory is a link is never pulled, by update or the automatic one" {
   local a
   a=$(remote a .anfs </dev/null)
@@ -483,7 +461,7 @@ view() {
   [ "$(git -C "$T/checkout" rev-parse HEAD)" = "$head" ]
 }
 
-@test "linked: list shows the link's path, ssh leaves its origin alone" {
+@test "linked: list shows the link's path" {
   mkdir -p "$T/checkout" "$T/repos/anfs"
   git -C "$T/checkout" init -q
   git -C "$T/checkout" remote add origin https://github.com/anfs-io/system.git
@@ -492,9 +470,6 @@ view() {
   gitsrc_collect
   run gitsrc_list_rows
   [[ "${lines[1]}" == "anfs/kernel"$'\x1f'*$'\x1f'"$T/checkout"$'\x1f'"default"* ]]
-  run gitsrc_ssh anfs/kernel
-  [ "$output" = "anfs/kernel: a link to $T/checkout, not a clone: its origin is left alone" ]
-  [ "$(git -C "$T/checkout" remote get-url origin)" = https://github.com/anfs-io/system.git ]
 }
 
 @test "messages: no Error: lines; anfs_fail's codes when log.sh is loaded" {

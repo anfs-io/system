@@ -450,9 +450,8 @@ linked` until the link is there), and the other tools count it as one of the spa
 `anfs source push`'s: `repo push` pushes a space's own repositories only, so a spec, `--all` and
 `--space` pass it over, and naming it by its id as `repo ls` prints it exits 1 pointing there
 (`cnfs/technical/anfs is the source cnfs/anfs, linked in: push it with anfs source push
-cnfs/anfs`); `repo show` reads its id, `--new` never writes one there (the source's own); `repo
-ssh` passes it over (`anfs source ssh`'s); `remove` takes the link only while it
-points at the source, never the clone.
+cnfs/anfs`); `repo show` reads its id, `--new` never writes one there (the source's own);
+`remove` takes the link only while it points at the source, never the clone.
 
 **A source's skill** (`<source>/<name>`, psm's addresses) is linked, never copied: its directory at
 `.agents/skills/<name>` and in each installed harness's project folder (`meta.skills.project`,
