@@ -2595,7 +2595,7 @@ module Anfs
           end
         end
 
-        # dsm store: 2 methods
+        # dsm store: 4 methods
         class Store < ::Anfs::SDK::Tool
           # The result of dsm.store.list: a row with the fields above (Array<String>), deprecated
           # (Array<String>), file (String, nil), id (String, nil), ids (Array<String>), kind (String, nil),
@@ -2789,9 +2789,10 @@ module Anfs
           # its git common directory; Unresolved: the ids that name no repo here;
           # Planned: the repos to come (planned:); Priorities: what each priority means
           # (priorities:); adr: where its decision records are (FORMAT.md 2.6);
-          # Deprecated: the old keys it is read from. --repo or --space in place of
-          # STORE: the store that is that repository, or that the space reads; --path:
-          # the store a file is in (exit 1 when none); none: the current directory's,
+          # Deprecated: the old keys it is read from. STORE: its name, or a space (the
+          # store it reads). --repo or --space in place of STORE: the store that is
+          # that repository, or that the space reads; --path: the store a file is in (exit 1 when none); none:
+          # the current directory's,
           # as dsm list finds it (its files, or a repo whose commits count for it).
           #
           # Method dsm.store.show (dsm store show). Grant: read. Package: anfs/dsm.
@@ -2802,7 +2803,7 @@ module Anfs
           # @param space [String, Numeric] The store the wsm space reads (its own, else the nearest up the tree)
           #   (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param store [String, Numeric] (the argument [store])
+          # @param store [String, Numeric] A store's name, or a space (the argument [store])
           # @return [ShowResult] a frozen Data: the fields are ShowResult's
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -2822,6 +2823,60 @@ module Anfs
               "store" => store
             }
             call("dsm.store.show", params, &)
+          end
+
+          # Print a docs store's directory
+          #
+          # Its clone (dsm store list's SOURCE): STORE its name (dsm store list's
+          # STORE) or a space (the store it reads: its own, else the nearest up the
+          # tree). None: the current directory's, as dsm store show finds it. A store
+          # not found: exit 1
+          #
+          # Method dsm.store.path (dsm store path). Grant: read. Package: anfs/dsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param store [String, Numeric] A store's name, or a space (the argument [store])
+          # @return [String] as the JSON has it (no result declared)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def path(
+            yes: nil,
+            store: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "store" => store
+            }
+            call("dsm.store.path", params, &)
+          end
+
+          # Change to a docs store's directory (needs the shell function)
+          #
+          # Where dsm store path says, through dsm's shell function (its
+          # sh/20-tools/dsm.sh): a program cannot change its shell's directory. None:
+          # the current directory's store
+          #
+          # Method dsm.store.cd (dsm store cd). Grant: terminal (it needs a person at a terminal: raises
+          # NeedsTerminal). Package: anfs/dsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param store [String, Numeric] A store's name, or a space (the argument [store])
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def cd(
+            yes: nil,
+            store: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "store" => store
+            }
+            call("dsm.store.cd", params, &)
           end
         end
 

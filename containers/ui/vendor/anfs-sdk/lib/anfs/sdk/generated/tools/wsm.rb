@@ -305,8 +305,9 @@ module Anfs
 
           # The spaces at and below here: each one's state, and what fixes it
           #
-          # The spaces the sources define, at and below the current directory (as ls: in
-          # a space, it and its subspaces; outside every organisation, all; --all, all).
+          # The spaces the sources define, at and below the active space (the current
+          # directory's, as ls: in a space, it and its subspaces; outside every
+          # organisation, all; --all-spaces, all).
           # HARNESS is the kind of the coordinator lease's holder (the word its
           # adapter gives, or shell; agm session show <space>), LEASE that lease: live and its last renewal,
           # expired and
@@ -327,7 +328,8 @@ module Anfs
           # Method wsm.space.list (wsm list; aliases: ls). Grant: read. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
           #
-          # @param all [Boolean] Every organisation's, wherever you are (ANFS_SCOPE=directory)
+          # @param all_spaces [Boolean] Every space's, wherever you are (no SPEC follows the active space:
+          #   ANFS_SCOPE=directory)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param space [String, Array<String>] Only the rows whose space matches: globs (--space=GLOBS)
           # @param state [String, Array<String>] Only the rows whose state matches: globs (--state=GLOBS)
@@ -374,7 +376,7 @@ module Anfs
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def list(
-            all: nil,
+            all_spaces: nil,
             yes: nil,
             space: nil,
             state: nil,
@@ -408,7 +410,7 @@ module Anfs
             &
           )
             params = {
-              "all" => all,
+              "all_spaces" => all_spaces,
               "yes" => yes,
               "space" => space,
               "state" => state,
@@ -542,7 +544,7 @@ module Anfs
           #
           # Create a space in a source: SOURCE/PATH anywhere, or a PATH below
           # where you are. With ANFS_SCOPE=directory a bare NAME is a child of the
-          # space you are in (anfs/marketing in wsm path anfs), and show, path, cd,
+          # active space (anfs/marketing in wsm path anfs), and show, path, cd,
           # install and remove take one the same way. Installed too when the space
           # around it is. --commit commits its space.yml in the source.
           #
@@ -874,12 +876,15 @@ module Anfs
 
           # Each repository under SPEC, and its git state
           #
-          # Its URL is --json only (or --columns=repository,url).
+          # Each repository under SPEC, none: the active space's and its subspaces'
+          # (the current directory's; outside every space, every one). Its URL is
+          # --json only (or --columns=repository,url).
           #
           # Method wsm.repo.list (wsm repo list; aliases: ls). Grant: read. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
           #
-          # @param all [Boolean] Every organisation's, wherever you are (ANFS_SCOPE=directory)
+          # @param all_spaces [Boolean] Every space's, wherever you are (no SPEC follows the active space:
+          #   ANFS_SCOPE=directory)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param repository [String, Array<String>] Only the rows whose repository matches: globs
           #   (--repository=GLOBS)
@@ -906,7 +911,7 @@ module Anfs
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def list(
-            all: nil,
+            all_spaces: nil,
             yes: nil,
             repository: nil,
             status: nil,
@@ -927,7 +932,7 @@ module Anfs
             &
           )
             params = {
-              "all" => all,
+              "all_spaces" => all_spaces,
               "yes" => yes,
               "repository" => repository,
               "status" => status,
@@ -951,14 +956,17 @@ module Anfs
 
           # Clone the repositories installed spaces declare
           #
-          # Clone what the installed spaces under SPEC declare and is missing, or
-          # the one REPOSITORY (as repo list names it); nothing is pulled. A source:
-          # entry's source is cloned where anfs keeps it, and linked
+          # Clone what the installed spaces under SPEC declare and is missing (none:
+          # the active space and its subspaces), or the one REPOSITORY (as repo list
+          # names it); nothing is pulled. A source: entry's source is cloned where
+          # anfs keeps it, and linked
           #
           # Method wsm.repo.install (wsm repo install). Grant: write. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
           #
           # @param dry_run [Boolean] Say what would be done
+          # @param all_spaces [Boolean] Every space's, wherever you are (no SPEC follows the active space:
+          #   ANFS_SCOPE=directory)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param spec_or_repository [String, Numeric] (the argument [spec-or-repository])
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
@@ -966,12 +974,14 @@ module Anfs
           #   is then {"exit" => 0}
           def install(
             dry_run: nil,
+            all_spaces: nil,
             yes: nil,
             spec_or_repository: nil,
             &
           )
             params = {
               "dry_run" => dry_run,
+              "all_spaces" => all_spaces,
               "yes" => yes,
               "spec_or_repository" => spec_or_repository
             }
@@ -980,23 +990,28 @@ module Anfs
 
           # Switch the clones under SPEC from https to ssh
           #
-          # Switch the clones under SPEC from GitHub https to ssh (their origin);
-          # space.yml is the source's and is not edited
+          # Switch the clones under SPEC (none: the active space and its subspaces)
+          # from GitHub https to ssh (their origin); space.yml is the source's and is
+          # not edited
           #
           # Method wsm.repo.ssh (wsm repo ssh). Grant: write. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
           #
+          # @param all_spaces [Boolean] Every space's, wherever you are (no SPEC follows the active space:
+          #   ANFS_SCOPE=directory)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param spec [String, Numeric] (the argument [spec])
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def ssh(
+            all_spaces: nil,
             yes: nil,
             spec: nil,
             &
           )
             params = {
+              "all_spaces" => all_spaces,
               "yes" => yes,
               "spec" => spec
             }
@@ -1008,12 +1023,17 @@ module Anfs
           # Push the current branch of each clone to its upstream (plain git
           # push: never forced, no --set-upstream); one with uncommitted changes
           # still pushes its commits. Name repositories (as repo list does), or specs
-          # (an id: that space's; a prefix like cnfs/: every space under it), or --all.
+          # (an id: that space's; a prefix like cnfs/: every space under it), or --all:
+          # the active space's and its subspaces' (the current directory's), every
+          # space's with --all-spaces. A source: entry (a source linked into the space)
+          # is the source's clone, pushed as anfs source push pushes it.
           #
           # Method wsm.repo.push (wsm repo push). Grant: write. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
           #
-          # @param all [Boolean] Every repository ahead of its upstream
+          # @param all [Boolean] Every repository ahead of its upstream, in the active space
+          # @param all_spaces [Boolean] Every space's, wherever you are (no SPEC follows the active space:
+          #   ANFS_SCOPE=directory)
           # @param dry_run [Boolean] Say what would be pushed: the branch, its upstream, the commits
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param repository [String, Array<String>] Only the rows whose repository matches: globs
@@ -1039,6 +1059,7 @@ module Anfs
           #   is then {"exit" => 0}
           def push(
             all: nil,
+            all_spaces: nil,
             dry_run: nil,
             yes: nil,
             repository: nil,
@@ -1057,6 +1078,7 @@ module Anfs
           )
             params = {
               "all" => all,
+              "all_spaces" => all_spaces,
               "dry_run" => dry_run,
               "yes" => yes,
               "repository" => repository,
@@ -1127,8 +1149,9 @@ module Anfs
 
           # A repository's id: .anfs/id on its default branch
           #
-          # Each repository under SPEC, or the one REPOSITORY (as repo list names it),
-          # and its id: the file .anfs/id on its default branch, one line of 10 of
+          # Each repository under SPEC (none: the active space's), or the one
+          # REPOSITORY (as repo list names it), and its id: the file .anfs/id on its default branch, one line of
+          # 10 of
           # a-z0-9, never changed (a docs store's index is named by it). STATUS ok, no
           # id, uncommitted (in the working tree, not on the default branch yet),
           # invalid id, duplicate id, not cloned
@@ -1138,6 +1161,8 @@ module Anfs
           #
           # @param new [Boolean] Write an id into each clone named that has none (never changes one), to commit
           #   there
+          # @param all_spaces [Boolean] Every space's, wherever you are (no SPEC follows the active space:
+          #   ANFS_SCOPE=directory)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param repository [String, Array<String>] Only the rows whose repository matches: globs
           #   (--repository=GLOBS)
@@ -1158,6 +1183,7 @@ module Anfs
           #   is then {"exit" => 0}
           def show(
             new: nil,
+            all_spaces: nil,
             yes: nil,
             repository: nil,
             status: nil,
@@ -1173,6 +1199,7 @@ module Anfs
           )
             params = {
               "new" => new,
+              "all_spaces" => all_spaces,
               "yes" => yes,
               "repository" => repository,
               "status" => status,
@@ -1224,14 +1251,16 @@ module Anfs
 
           # Each skill an installed space has, and its state there
           #
-          # Each skill a space has, its own and those of the spaces above it while it
-          # inherits them (psm.inherit: true unless a space says false), and its
+          # Each skill a space under SPEC has (none: the active space and its
+          # subspaces), its own and those of the spaces above it while it inherits them (psm.inherit: true
+          # unless a space says false), and its
           # state there; --json from names the space that states it
           #
           # Method wsm.skill.list (wsm skill list; aliases: ls). Grant: read. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
           #
-          # @param all [Boolean] Every organisation's, wherever you are (ANFS_SCOPE=directory)
+          # @param all_spaces [Boolean] Every space's, wherever you are (no SPEC follows the active space:
+          #   ANFS_SCOPE=directory)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param skill [String, Array<String>] Only the rows whose skill matches: globs (--skill=GLOBS)
           # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
@@ -1252,7 +1281,7 @@ module Anfs
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def list(
-            all: nil,
+            all_spaces: nil,
             yes: nil,
             skill: nil,
             status: nil,
@@ -1269,7 +1298,7 @@ module Anfs
             &
           )
             params = {
-              "all" => all,
+              "all_spaces" => all_spaces,
               "yes" => yes,
               "skill" => skill,
               "status" => status,
@@ -1316,13 +1345,16 @@ module Anfs
 
           # Install the skills of the installed spaces
           #
-          # Install the skills of the installed spaces under SPEC into their
-          # directories, for every detected agent (wsm install does this too)
+          # Install the skills of the installed spaces under SPEC (none: the active
+          # space and its subspaces) into their directories, for every detected agent
+          # (wsm install does this too)
           #
           # Method wsm.skill.install (wsm skill install). Grant: write. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
           #
           # @param dry_run [Boolean] Say what would be done
+          # @param all_spaces [Boolean] Every space's, wherever you are (no SPEC follows the active space:
+          #   ANFS_SCOPE=directory)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param spec [String, Numeric] (the argument [spec])
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
@@ -1330,12 +1362,14 @@ module Anfs
           #   is then {"exit" => 0}
           def install(
             dry_run: nil,
+            all_spaces: nil,
             yes: nil,
             spec: nil,
             &
           )
             params = {
               "dry_run" => dry_run,
+              "all_spaces" => all_spaces,
               "yes" => yes,
               "spec" => spec
             }
@@ -1375,14 +1409,17 @@ module Anfs
         class Mcp < ::Anfs::SDK::Tool
           # Hand the spaces' MCP servers to every harness's adapter
           #
-          # Hand each installed space's MCP servers (agm.mcp, as agm mcp list gives
-          # them) to every harness adapter (~/.local/lib/wsm.d/<package>/mcp), which
+          # Hand each installed space's MCP servers under SPEC (none: the active space
+          # and its subspaces; agm.mcp, as agm mcp list gives them) to every harness adapter
+          # (~/.local/lib/wsm.d/<package>/mcp), which
           # writes them where its harness reads a project's (wsm install does this too)
           #
           # Method wsm.mcp.apply (wsm mcp apply). Grant: write. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
           #
           # @param dry_run [Boolean] Say what would be done
+          # @param all_spaces [Boolean] Every space's, wherever you are (no SPEC follows the active space:
+          #   ANFS_SCOPE=directory)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param spec [String, Numeric] (the argument [spec])
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
@@ -1390,12 +1427,14 @@ module Anfs
           #   is then {"exit" => 0}
           def apply(
             dry_run: nil,
+            all_spaces: nil,
             yes: nil,
             spec: nil,
             &
           )
             params = {
               "dry_run" => dry_run,
+              "all_spaces" => all_spaces,
               "yes" => yes,
               "spec" => spec
             }
@@ -1638,7 +1677,7 @@ module Anfs
 
           # Each space's policies, as the spaces above it merge them
           #
-          # Each policy of each space under SPEC (none: every space the sources define),
+          # Each policy of each space under SPEC (none: the active space and its subspaces),
           # merged down the spaces from the root space: FIELD its path in space.yml, VALUE
           # the one in force (none: no space states it, its reader's default), FROM the
           # space that states it, DECLARED the space's own (one that differs from VALUE is
@@ -1649,6 +1688,8 @@ module Anfs
           # Method wsm.policy.list (wsm policy list; aliases: ls). Grant: read. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
           #
+          # @param all_spaces [Boolean] Every space's, wherever you are (no SPEC follows the active space:
+          #   ANFS_SCOPE=directory)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param space [String, Array<String>] Only the rows whose space matches: globs (--space=GLOBS)
           # @param field [String, Array<String>] Only the rows whose field matches: globs (--field=GLOBS)
@@ -1671,6 +1712,7 @@ module Anfs
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def list(
+            all_spaces: nil,
             yes: nil,
             space: nil,
             field: nil,
@@ -1688,6 +1730,7 @@ module Anfs
             &
           )
             params = {
+              "all_spaces" => all_spaces,
               "yes" => yes,
               "space" => space,
               "field" => field,

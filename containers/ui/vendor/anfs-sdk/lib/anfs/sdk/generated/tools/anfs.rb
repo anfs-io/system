@@ -868,7 +868,7 @@ module Anfs
           end
         end
 
-        # anfs source: 9 methods
+        # anfs source: 11 methods
         class Source < ::Anfs::SDK::Tool
           # The result of anfs.source.list: a row with the fields ahead (Numeric, nil), behind (Numeric, nil),
           # branch (String, nil), clone (Boolean, nil), fetched (String, nil), fetched_ago (String, nil), hooks
@@ -1118,6 +1118,62 @@ module Anfs
               "source" => source
             }
             call("anfs.source.show", params, &)
+          end
+
+          # Print a source's directory, or the sources' directory
+          #
+          # A source's clone (a linked source's link to its checkout): <org>/<label>
+          # as anfs source list shows it, or a label alone: an organisation's
+          # default source (<org>/anfs) when the word names an organisation, else
+          # the one source with that label (two have it: exit 64, naming both).
+          # None: the sources' directory, ~/.local/share/anfs/sources. A source not
+          # cloned here: exit 69, with the pull that clones it
+          #
+          # Method anfs.source.path (anfs source path). Grant: read.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param source [String, Numeric] <org>/<label>, or a label (the argument [source])
+          # @return [String] as the JSON has it (no result declared)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def path(
+            yes: nil,
+            source: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "source" => source
+            }
+            call("anfs.source.path", params, &)
+          end
+
+          # Change to a source's directory (needs the shell function)
+          #
+          # Where anfs source path says, through the anfs shell function (core's
+          # sh/10-lib/anfs.sh): a program cannot change its shell's directory.
+          # None: the sources' directory
+          #
+          # Method anfs.source.cd (anfs source cd). Grant: terminal (it needs a person at a terminal: raises
+          # NeedsTerminal).
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param source [String, Numeric] <org>/<label>, or a label (the argument [source])
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def cd(
+            yes: nil,
+            source: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "source" => source
+            }
+            call("anfs.source.cd", params, &)
           end
 
           # Add a source to an organisation on this machine
