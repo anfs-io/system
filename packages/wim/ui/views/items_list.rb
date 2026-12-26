@@ -80,11 +80,12 @@ module Views
             "max-sm:items-center max-sm:gap-x-3 max-sm:gap-y-0.5 max-sm:px-3 max-sm:py-2"
       # Each column is its content's width, the title the rest (the kit's main column, anfs-9oniv).
       # Where one hides: by the list's own width (the kit's box is a container, which the sidebar
-      # beside it narrows), not the viewport's: kind and who below 56rem, the unit below 48rem, the
-      # priority (and the state's word) below 42rem, the age below 36rem; on a phone the headers, and
-      # the row's own rules.
-      HIDES = { "kind" => "sm:@max-4xl:hidden", "waiting" => "sm:@max-4xl:hidden", "unit" => "sm:@max-3xl:hidden",
-                "priority" => "sm:@max-2xl:hidden", "updated" => "sm:@max-xl:hidden" }.freeze
+      # beside it narrows), not the viewport's. As it narrows: the kind below 64rem, the age below
+      # 56rem, the unit below 48rem, who it waits on (what the person acts on, the last) below 42rem,
+      # with the state's word; the id, title, state and priority stay. On a phone the headers hide,
+      # and the row's own rules.
+      HIDES = { "kind" => "sm:@max-5xl:hidden", "updated" => "sm:@max-4xl:hidden", "unit" => "sm:@max-3xl:hidden",
+                "waiting" => "sm:@max-2xl:hidden" }.freeze
       # The columns: WimUi::SORT_COLUMNS' (read when rendered: the views load before lib/)
       def self.columns
         @columns ||= WimUi::SORT_COLUMNS.map do |sort|
@@ -191,7 +192,7 @@ module Views
           end
           td(class: "#{CELL} max-sm:-order-1") { state(item) }
           td(class: "#{CELL} text-xs text-muted-foreground max-sm:hidden #{HIDES["kind"]}") { item.kind.to_s }
-          td(class: "#{CELL} #{HIDES["priority"]} #{"max-sm:hidden" if item.priority.nil?}") { priority(item) }
+          td(class: "#{CELL} #{"max-sm:hidden" if item.priority.nil?}") { priority(item) }
           td(class: "#{CELL} unit truncate text-xs text-muted-foreground #{HIDES["unit"]} " \
                     "max-sm:ml-auto max-sm:block") do
             item.unit.to_s

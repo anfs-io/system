@@ -158,9 +158,27 @@ class WimItemsListTest < WimItemsBase
     refute_match(/\bw-(\d+|px)\b/, heads) # no column of a set width
     # a column hides by the list's own width (the kit's box a container), not the viewport's
     assert_match(/<div class="items-list @container /, body)
-    assert_match(/<th [^>]*class="[^"]*\bsm:@max-4xl:hidden"[^>]*data-sort-key="kind"/, heads)
+    assert_match(/<th [^>]*class="[^"]*\bsm:@max-5xl:hidden"[^>]*data-sort-key="kind"/, heads)
     assert_match(/<th [^>]*class="[^"]*\bsm:@max-3xl:hidden"[^>]*data-sort-key="unit"/, heads)
     refute_match(/\bmax-(lg|md):hidden\b/, body[%r{<table .*?</table>}m])
+  end
+
+  test "hides kind first as the list narrows, then the age, the unit, and who it waits on last (dimple Q1)" do
+    get "/admin/items"
+
+    heads = body[%r{<thead.*?</thead>}m]
+    hides = %w[id title state kind priority unit waiting updated].to_h do |key|
+      th = heads[/<th [^>]*data-sort-key="#{key}"[^>]*>/] or flunk("no #{key} header")
+      [key, th[/\bsm:@max-(\w+):hidden\b/, 1]]
+    end
+    # the container sizes from the widest: a column hides below its size, so the widest goes first
+    order = %w[7xl 6xl 5xl 4xl 3xl 2xl xl lg md sm xs]
+    assert_equal(%w[kind updated unit waiting], hides.compact.sort_by { order.index(it[1]) }.map(&:first))
+    assert_equal({ "id" => nil, "title" => nil, "state" => nil, "priority" => nil },
+                 hides.slice("id", "title", "state", "priority"))
+    # each cell hides with its header
+    row = body[%r{<tr [^>]*class="items-row.*?</tr>}m]
+    %w[kind updated unit waiting].each { assert_includes(row, "sm:@max-#{hides[it]}:hidden") }
   end
 
   test "shows the done and dropped when a state filter asks for them" do
