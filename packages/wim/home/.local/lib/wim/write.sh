@@ -220,7 +220,8 @@ _wim_units_render() {
   local u lines file
   local -A seen=()
   [[ $# -gt 0 ]] || return 0
-  WIM_LOADED=""
+  # read again: the version it was read at is gone (the write moved it)
+  WIM_LOADED="" WIM_KNOWN_VER="" WIM_KNOWN_SRC=""
   _wim_load
   for u in "$@"; do
     [[ -n "$u" && -z "${seen[$u]:-}" && -n "${U_FILE[$u]:-}" ]] || continue

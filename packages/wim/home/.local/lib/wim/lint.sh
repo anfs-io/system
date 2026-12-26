@@ -281,7 +281,6 @@ _wim_lint() {
   done
   # the graph of after: (graph.sh): the entries of other stores resolved at once, [lint: ref],
   # [lint: cycle], [lint: after]
-  _gr_from_items
   _gr_derive
   for id in ${ITEMS[@]+"${ITEMS[@]}"}; do
     for a in ${I_AFTER[$id]}; do

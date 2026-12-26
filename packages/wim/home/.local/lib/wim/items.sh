@@ -375,8 +375,34 @@ _wim_cmd_list() {
     _wim_list_up
     return
   fi
+  # from a file: a pipe is read a byte at a time
+  _wim_rows; anfs_table < "$REPLY"
+}
+
+# The list's rows of the store (_wim_list_rows'), in the file REPLY names: kept in wim's cache
+# beside its records (<name>.rows, <name>.rows.version the version it holds), so a store
+# unchanged since is not derived again. A store whose after: entries name another store's items
+# is derived every time (their states are that store's)
+_wim_rows() {
+  local line="" f
+  if [[ -z "${CLI_OPT[at]:-}" ]] && _wim_cached "git,units:text,units:files" && [[ -f "$WIM_CNAME.rows" ]] &&
+    { IFS= read -r line < "$WIM_CNAME.rows.version"; [[ "$line" == "$WIM_CVER" ]]; } 2>/dev/null; then
+    REPLY="$WIM_CNAME.rows"
+    return 0
+  fi
   _wim_load
-  _wim_list_rows | anfs_table
+  _wim_tmpdir
+  f="$WIM_TMP/rows.$RANDOM$RANDOM"
+  _wim_list_rows > "$f"
+  if [[ -z "${CLI_OPT[at]:-}" && -n "${WIM_CNAME:-}" && ${#GR_UNK[@]} -eq 0 ]]; then
+    # the rows, then the version they are of (a reader checks the version first, then reads the
+    # rows: a version that names them is written after them)
+    rm -f -- "$WIM_CNAME.rows.version"
+    cp -- "$f" "$WIM_CNAME.rows.$$.new" 2>/dev/null && mv -- "$WIM_CNAME.rows.$$.new" "$WIM_CNAME.rows" 2>/dev/null &&
+      printf '%s\n' "$WIM_CVER" > "$WIM_CNAME.rows.version" 2>/dev/null
+    rm -f -- "$WIM_CNAME.rows.$$.new"
+  fi
+  REPLY="$f"
 }
 
 # --up: the rows of the store and of each store above it (dsm store show's above), store by store
@@ -385,30 +411,34 @@ _wim_list_up() {
   local -a chain=()
   _wim_store
   chain=("${WIM_LARGS[@]+"${WIM_LARGS[*]}"}")
-  rows=$(_wim_load; _wim_list_rows)
+  rows=$(_wim_rows; cat -- "$REPLY")
   local json
   json=$(dsm store show ${WIM_SID:+--repo "$WIM_SID"} --json 2>/dev/null) || json='{}'
   while IFS= read -r sid; do
     [[ -n "$sid" ]] || continue
     k=$(( k + 1 ))
-    rows+=$'\n'$(WIM_LARGS=(--repo "$sid") WIM_SARGS=(--repo "$sid") WIM_LOADED="" WIM_STORE_DONE=""; _wim_load; _wim_list_rows)
+    rows+=$'\n'$(WIM_LARGS=(--repo "$sid") WIM_SARGS=(--repo "$sid") WIM_LOADED="" WIM_STORE_DONE="" WIM_KNOWN_VER="" WIM_KNOWN_SRC=""; _wim_rows; cat -- "$REPLY")
   done < <(jq -r '(.above // [])[] | .source_id // empty' <<< "$json")
   if [[ -z "${CLI_COLUMNS:-}" ]] && ! anfs_json_on && [[ "${ANFS_TABLE:-}" != json ]]; then
     CLI_COLUMNS="id,store,kind,state,progress,unit,title"
   fi
-  printf '%s\n' "$rows" | grep -v '^$' | anfs_table
+  _wim_tmpdir
+  printf '%s\n' "$rows" | grep -v '^$' > "$WIM_TMP/rows.up"
+  anfs_table < "$WIM_TMP/rows.up"
 }
 
 # The list's rows of the loaded store, one anfs_row each
 _wim_list_rows() {
   local id progress
   _wim_blocks
-  _gr_from_items
   _gr_derive
+  # _wim_progress_of and _wim_commit_words, inline (a row each: no call)
   for id in ${ITEMS[@]+"${ITEMS[@]}"}; do
-    _wim_progress_of "$id"; progress="$REPLY"
-    [[ "$progress" != - ]] || progress=""
-    _wim_commit_words "$id"
+    if [[ -n "${PG_BRANCH[$id]:-}" || ${PG_OPEN[$id]:-0} -gt 0 ]]; then progress=active
+    elif [[ ${PG_MERGED[$id]:-0} -gt 0 ]]; then progress=merged
+    else progress=""
+    fi
+    REPLY="${PG_WORDS[$id]:-}"
     anfs_row "$id" "${I_WORD[$id]}" "${I_KIND[$id]}" "${I_STATE[$id]}" "$progress" "${I_UNIT[$id]}" "${I_TITLE[$id]}" \
       "${I_PATH[$id]}" "${I_NEEDS[$id]}" "${B_NEEDS[$id]:-}" "${B_NEEDS_AT[$id]:-}" "${I_AFTER[$id]}" "${BLOCKS[$id]:-}" \
       "${I_ALIAS[$id]}" "${I_CREATED[$id]}" "${I_CLOSED[$id]}" "${I_PRIORITY[$id]}" "${I_ASSIGNEE[$id]}" \
@@ -423,13 +453,30 @@ _wim_list_rows() {
 # wim show <ref>: one item, unit or catalog row: its fields, what git says of it (progress), what
 # the graph derives of it, its files, documents and refs (dsm record show's)
 _wim_cmd_show() {
-  local ref="$1" id json
+  local ref="$1" id json="" t p
+  FOUND=""
   _wim_source "${CLI_OPT[source]:-}"
-  _wim_load
-  if ! _wim_find "$ref"; then
-    anfs_fail_next "$EX_NOTFOUND" "wim list" "$ref: no item, unit or feature of the store has that id, alias or path"
+  # an item or unit dsm finds by the ref (its id, alias or path): its record and the store's
+  # version at once (the load then wim's cache's, when it holds that version); else (a
+  # catalog's row) found among what is loaded
+  if [[ "$ref" != *#* ]] && json=$(dsm record show "$ref" ${WIM_SARGS[@]+"${WIM_SARGS[@]}"} --json 2>/dev/null </dev/null) &&
+    IFS="$US" read -r t id WIM_KNOWN_VER p < <(jq -r --arg us "$US" '[.type // "", .id // "", .version // "", .path // ""] | join($us)' <<< "$json") &&
+    [[ ( "$t" == items || "$t" == units ) && -n "$id" ]]; then
+    # the store's directory: the record's less its place (items/, units/: the kinds')
+    if [[ "$t" == units ]]; then WIM_KNOWN_SRC="${p%/"$WIM_UDIR"/*}" FOUND=unit; else WIM_KNOWN_SRC="${p%/"$WIM_IDIR"/*}" FOUND=item; fi
+    [[ "$WIM_KNOWN_SRC" != "$p" ]] || WIM_KNOWN_SRC=""
+    # an item: its own line of wim's cache, when it holds the store's version (else every record)
+    [[ "$FOUND" == item ]] && _wim_load_one "$id" || _wim_load
+    [[ -n "${I_FILE[$id]+x}" || -n "${U_FILE[$id]+x}" ]] || FOUND=""
   fi
-  id="$REPLY"
+  if [[ -z "${FOUND:-}" ]]; then
+    json=""
+    _wim_load
+    if ! _wim_find "$ref"; then
+      anfs_fail_next "$EX_NOTFOUND" "wim list" "$ref: no item, unit or feature of the store has that id, alias or path"
+    fi
+    id="$REPLY"
+  fi
   local url=""
   case "$FOUND" in
     row) url="${U_URL[${R_UNIT[$id]}]:-}" ;;
@@ -443,23 +490,30 @@ _wim_cmd_show() {
   fi
   if [[ "$FOUND" == row ]]; then _wim_show_row "$id" "$url"; return 0; fi
   # what dsm says of the record: its files, documents, refs, backlinks, body, sections, fields
-  json=$(_wim_dsm record show "$id" ${WIM_SARGS[@]+"${WIM_SARGS[@]}"} --json)
+  [[ -n "$json" ]] || json=$(_wim_dsm record show "$id" ${WIM_SARGS[@]+"${WIM_SARGS[@]}"} --json)
   if [[ "$FOUND" == unit ]]; then _wim_show_unit "$id" "$url" "$json"; else _wim_show_item "$id" "$url" "$json"; fi
 }
 
 # dsm record show's JSON <json>: its documents, refs and backlinks as detail entries
 _wim_show_dsm() {
-  local json="$1" line
+  local json="$1" line note
   local -a v=()
   while IFS= read -r line; do
     IFS="$US" read -ra v <<< "$line"
     v+=("" "" "" "" "" "" "" "" "" "" "" "" "")
+    # a ref's note, as dsm says it: its store, how it names it, found or not, its title
+    if [[ "${v[0]}" == [RB] ]]; then
+      note="${v[3]:-${v[4]:-?}}, ${v[9]}"
+      [[ "${v[10]}" != false ]] || note+=", not found"
+      [[ "${v[11]}" != true ]] || note+=", ambiguous prefix"
+      [[ -z "${v[7]}" ]] || note+=": ${v[7]}"
+    fi
     case "${v[0]}" in
       D) anfs_entry --text "${v[2]}: ${v[3]}" documents "${v[1]}" "${v[4]}" "type=${v[2]}" "date=${v[5]}" "status=${v[6]}" \
            "title=${v[3]}" "description=${v[7]}" "relation=${v[8]}" "attached_to=${v[9]}" ;;
-      R) anfs_entry refs "${v[1]}" "${v[9]}" "type=${v[2]}" "store=${v[3]}" "store_id=${v[4]}" "repo=${v[5]}" "path=${v[6]}" \
+      R) anfs_entry refs "${v[1]}" "$note" "type=${v[2]}" "store=${v[3]}" "store_id=${v[4]}" "repo=${v[5]}" "path=${v[6]}" \
            "title=${v[7]}" "state=${v[8]}" "via=${v[9]}" "resolved=${v[10]}" "ambiguous=${v[11]}" "url=${v[12]}" ;;
-      B) anfs_entry backlinks "${v[1]}" "${v[9]}" "type=${v[2]}" "store=${v[3]}" "store_id=${v[4]}" "repo=${v[5]}" "path=${v[6]}" \
+      B) anfs_entry backlinks "${v[1]}" "$note" "type=${v[2]}" "store=${v[3]}" "store_id=${v[4]}" "repo=${v[5]}" "path=${v[6]}" \
            "title=${v[7]}" "state=${v[8]}" "via=${v[9]}" "url=${v[12]}" ;;
     esac
   done < <(jq -r --arg us "$US" 'def s: if . == null then "" else tostring | gsub("[\n\u001f]"; " ") end;
@@ -495,8 +549,7 @@ _wim_show_fields() {
 _wim_show_item() {
   local id="$1" url="$2" json="$3" note="" progress bn e key
   _wim_blocks
-  _gr_from_items
-  _gr_derive
+  _gr_derive "$id"
   anfs_field id "$id"
   anfs_field alias "${I_WORD[$id]}"
   anfs_field kind "${I_KIND[$id]}"
@@ -575,8 +628,35 @@ _wim_show_commits() {
   done
 }
 
+# A unit's documents, as dsm had them for a unit (into <json>'s documents, REPLY): those of the
+# unit (its unit:, attached to it, naming it) then its items' (each one's attachments and the
+# documents naming it, or an old name of it), each once, in dsm doc list's order; no log or
+# transcript
+_wim_unit_docs() {
+  local id="$1" json="$2" docs it
+  local -a its=()
+  for it in ${ITEMS[@]+"${ITEMS[@]}"}; do [[ "${I_UNIT[$it]}" != "$id" ]] || its+=("$it"); done
+  docs=$(_wim_dsm doc list ${WIM_LARGS[@]+"${WIM_LARGS[@]}"} --json </dev/null)
+  local alias=""
+  if [[ ${#ALIAS[@]} -gt 0 ]]; then for it in "${!ALIAS[@]}"; do alias+="${it}${US}${ALIAS[$it]}"$'\n'; done; fi
+  # an old name read as the item that had it, an id as itself
+  REPLY=$(jq -c --arg u "$id" --arg its "${its[*]}" --arg all "${ITEMS[*]}" --arg alias "$alias" --argjson docs "$docs" '
+    . as $r
+    | ($all | split(" ") | map({key: ., value: .}) | from_entries) as $ids
+    | ($alias | split("\n") | map(select(. != "") | split("\u001f") | select($ids[.[0]] | not) | {key: .[0], value: .[1]}) | from_entries) as $al
+    | [$docs[] | . + {of: ([.unit, .attached_to] + ((.items // []) | map($al[.] // .)) | map(select(. != null)))}] as $d
+    | [($u, ($its | split(" ") | map(select(. != ""))[])) as $x | $d[] | select(.of | index($x))
+        | select(.type != "log" and .type != "transcript")] as $l
+    | reduce $l[] as $e ({seen: {}, l: []}; if .seen[$e.path] then . else .seen[$e.path] = true | .l += [$e] end) | .l as $l
+    | $r | .documents = [$l[] | {path, type, date, status, title, description,
+        relation: (if .attached_to == $u then "attached" elif ((.items // []) | index($u)) then "names"
+                   elif .attached_kind == "item" then "item" elif .unit == $u then "unit" else "item" end),
+        attached_to, updated}]' <<< "$json")
+}
+
 _wim_show_unit() {
   local id="$1" url="$2" json="$3" it r st pg note
+  _wim_unit_docs "$id" "$json"; json="$REPLY"
   anfs_field id "$id"
   anfs_field kind unit
   anfs_field path "${U_PATH[$id]}"
