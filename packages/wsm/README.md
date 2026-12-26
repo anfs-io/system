@@ -205,6 +205,7 @@ What other tools take of a `space.yml` is in `wsm ls --json` too, so none reads 
 | `parent` | the nearest space above it (`lgat` for `lgat/tech/web` when there is no `lgat/tech`), null at a root |
 | `sections` | every block but wsm's, by package, as written (a `space.yml` of two documents merged): `psm`, `dsm` (`stores`, `notices`), `pcm` (`containers`), `pmm` (`machines`), `agm` (`coordinator`, `hooks`, `mcp`), `anfsd` (`approvals`, `access`, `rules`, `post_merge`, `dispatcher`), `rsm`, `cxm`, `hrm` and any other block; a block absent when the file has none, `{}` for none at all. A tool reads `.sections.<its package>`: `wsm ls --json \| jq '.[] \| {space, docs: .sections.dsm.stores.docs}'` |
 | `stamp` | the `space.yml`'s git blob hash: it changes when the file's content does, so a reader caches what it took on it |
+| `sources` | the sources the space works on, its `source:` entries (linked into it), by the entry's path: `source` (as written), `name`, `dir` (the source's clone, where anfs keeps it) and `status` (the link's: `ok`, `missing`, `missing src`, `wrong`, `in the way`, `invalid`); `{}` for none. How the other tools find them (agm's guard), with their spaces (`wsm ls --json \| jq '.[] \| {space, sources: (.sources \| keys)}'`) |
 
 `wsm show --json` has the three too (`wsm show` prints `Parent`, `Stamp` and `Sections`).
 

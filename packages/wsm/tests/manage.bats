@@ -35,7 +35,7 @@ setup() {
   [ "$status" -eq 0 ]
   local json="$output"
   run yq -p json -r '.[0] | keys | join(" ")' <<< "$json"
-  [ "$output" = "space state harness lease_summary next_summary status coordinator_kind note dir missing wrong in_the_way leftover id coordinator coordinator_holder file lease next reason parent stamp sections" ]
+  [ "$output" = "space state harness lease_summary next_summary status coordinator_kind note dir missing wrong in_the_way leftover id coordinator coordinator_holder file lease next reason parent stamp sections sources" ]
   run yq -p json -r '.[] | select(.space == "acme/main/tech") | .dir + " " + .status + " " + .missing' <<< "$json"
   [ "$output" = "$SPACES/acme/main/tech ok 0" ]
   run yq -p json -r '.[] | select(.space == "acme/spikes/tech") | (.dir | tag) + " " + .status' <<< "$json"

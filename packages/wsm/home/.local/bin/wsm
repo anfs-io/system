@@ -125,7 +125,9 @@ cli_cmd "space list" "The spaces at and below here: each one's state, and what f
 The spaces the sources define, at and below the active space (the current
 directory's, as ls: in a space, it and its subspaces; outside every
 organisation, all). --space SPACES lists those in its place (a comma list:
-ids, names, an organisation's; all: every space).
+ids, names, an organisation's; all: every space). --json's sources are the
+sources each space works on (its source: entries, linked in), by path:
+source, name, dir (the source's clone), status (the link's).
 HARNESS is the kind of the coordinator lease's holder (the word its
 adapter gives, or shell; agm session show <space>), LEASE that lease: live and its last renewal, expired and
 when, dead (its holder's process is gone), - (never held, or free). NEXT is
@@ -142,7 +144,7 @@ the command that fixes the row, why in parentheses. STATE:
   not in the source  installed, its source dropped it: wsm remove SPACE
 Incomplete and stale: incomplete, NEXT naming both (wsm help spaces: --json)" \
   --arg "[spec]: A space, a prefix (lgat/), or a directory (., ../lgat) as ls takes one" \
-  --table "SPACE:space STATE:state HARNESS:harness LEASE:lease_summary NEXT:next_summary :status :coordinator_kind :note :dir :missing :wrong :in_the_way :leftover :id :coordinator :coordinator_holder{} :file :lease{} :next :reason :parent :stamp :sections{}"
+  --table "SPACE:space STATE:state HARNESS:harness LEASE:lease_summary NEXT:next_summary :status :coordinator_kind :note :dir :missing :wrong :in_the_way :leftover :id :coordinator :coordinator_holder{} :file :lease{} :next :reason :parent :stamp :sections{} :sources{}"
 cli_cmd "space show" "One space: its state, its space.yml, its skills and repositories
 
 One space by its id (as wsm ls names it, not a prefix): wsm ls's keys and
@@ -1919,15 +1921,16 @@ _home_ok() {
 # source's directory, where anfs keeps it), LK_DEST (the entry's path, relative to the space's
 # directory), LK_SOURCE, LK_URL (the entry's url, else the source's), LK_STATE (anfs_link_src_state:
 # ok, missing, missing src, wrong, in the way; invalid: an entry that cannot be, LK_WHY why) and
-# LK_LISTED (true when a source list has the id; false: install adds it, with the entry's url)
+# LK_LISTED (true when a source list has the id; false: install adds it, with the entry's url);
+# LK_FOR the space they are of
 # LK_CLONES: the paths of its other repositories, the clones (wsm ls's). REPO_ENTRIES: each
 # space.yml's _repo_entries, by its path, kept with LK_CACHE=true (wsm ls)
 declare -A REPO_ENTRIES=()
 LK_CACHE=false
-LK_SRC=() LK_DEST=() LK_SOURCE=() LK_URL=() LK_STATE=() LK_WHY=() LK_LISTED=() LK_CLONES=()
+LK_SRC=() LK_DEST=() LK_SOURCE=() LK_URL=() LK_STATE=() LK_WHY=() LK_LISTED=() LK_CLONES=() LK_FOR=""
 _links_eval() {
   local id="$1" home url path ref rsrc listed seen=$'\n'
-  LK_SRC=() LK_DEST=() LK_SOURCE=() LK_URL=() LK_STATE=() LK_WHY=() LK_LISTED=() LK_CLONES=()
+  LK_SRC=() LK_DEST=() LK_SOURCE=() LK_URL=() LK_STATE=() LK_WHY=() LK_LISTED=() LK_CLONES=() LK_FOR="$id"
   local f="${SPACE_DIR[$id]}/space.yml"
   # once a run in wsm ls (LK_CACHE), which evaluates a space twice and writes no space.yml
   if ! $LK_CACHE || [[ -z "${REPO_ENTRIES[$f]+x}" ]]; then
@@ -5058,11 +5061,35 @@ _ls_extra_load() {
 # One row of wsm ls: <id> <status> <note> <dir> <missing> <wrong> <in the way> <leftover>
 # <coordinator>, with the lease's (_coord_holder), the STATE's (_ls_state) and _ls_extra_load's
 _ls_row() {
-  local id="$1"
+  local id="$1" lsrc
+  _ls_sources "$id"; lsrc="$REPLY"
   _ls_state "$id" "$2" "$9"
   _row "$id" "$LS_ST" "$LS_KIND" "$LS_SAID" "$LS_NEXT_SAID" "$2" "$CH_KIND" "$3" "$4" "$5" "$6" "$7" "$8" \
     "${SID[$id]:-}" "$9" "$CH_OBJ" "${SPACE_DIR[$id]}/space.yml" "$LS_OBJ" "$LS_NEXT" "$LS_WHY" \
-    "${LS_PARENT[$id]:-}" "${LS_STAMP[$id]:-}" "${LS_SECT[$id]:-$WSM_NO_SECT}"
+    "${LS_PARENT[$id]:-}" "${LS_STAMP[$id]:-}" "${LS_SECT[$id]:-$WSM_NO_SECT}" "$lsrc"
+}
+
+# Space <id>'s source: entries for wsm ls --json's sources (anfs-pdmzq), into REPLY: an object by
+# each entry's path, {source (as written), name, dir (the source's clone, where anfs keeps it),
+# status (the link's: ok, missing, missing src, wrong, in the way, invalid)}; {} for none, and
+# without --json (no column shows it). How the other tools find the sources a space works on, with
+# their spaces (agm's guard)
+_ls_sources() {
+  local id="$1" i out="" sep="" d name
+  REPLY="{}"
+  $json || return 0
+  [[ "$LK_FOR" == "$id" ]] || _links_eval "$id"
+  for i in ${LK_DEST[@]+"${!LK_DEST[@]}"}; do
+    d="${LK_DEST[$i]}"
+    name="${REPO_NAME["$id/$d"]:-${d##*/}}"
+    _json "$d"; out+="$sep$REPLY:{"
+    _json "${LK_SOURCE[$i]}"; out+="\"source\":$REPLY"
+    _json "$name"; out+=",\"name\":$REPLY"
+    _json "${LK_SRC[$i]}"; out+=",\"dir\":$REPLY"
+    _json "${LK_STATE[$i]}"; out+=",\"status\":$REPLY}"
+    sep=,
+  done
+  REPLY="{$out}"
 }
 
 # The active space (the consumers' glossary): the space whose context a command acts in, as
@@ -5220,6 +5247,8 @@ cmd_list() {
   _coord_load ${inst[@]+"${inst[@]}"}
   VAL_ROWS=() LK_CACHE=true
   _repo_entries_load ${sel[@]+"${sel[@]}"}
+  # the source: entries' names, for --json's sources
+  ! $json || _roles_load
   [[ ${#sel[@]} -eq 0 ]] || _schema_check "${sel[@]}" 2>/dev/null || true
   ! $json || _ls_extra_load ${sel[@]+"${sel[@]}"}
 
@@ -5265,7 +5294,7 @@ cmd_list() {
     _home_of "$id"; dir="$REPLY"
     _space_parent "$id" || true
     _row "$id" "not in the source" "" "" "wsm remove $id (its source no longer has it)" "not in the source" \
-      "" "" "$dir" "" "" "" "" "" "" "" "" "" "wsm remove $id" "its source no longer has it" "$REPLY" "" "{}"
+      "" "" "$dir" "" "" "" "" "" "" "" "" "" "wsm remove $id" "its source no longer has it" "$REPLY" "" "{}" "{}"
   done
   rows="$ROWS"
   [[ -n "$rows" || -z "$spec" ]] || $SCOPED || fail "$EX_NOTFOUND" "nothing defined under $spec"

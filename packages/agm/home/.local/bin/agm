@@ -1450,9 +1450,9 @@ AGM_GUARD_LEVEL (agm.env: a bare level, or <space>=<level>),
 AGM_HOOKS=off (or AGM_HOOKS_OFF naming before-edit), hooks.override.yml.
 agm guard show says when one is in force (Override).
 
-It covers each installed space's repositories (wsm repo ls; a source linked
-in too, from its link and its own path alike) but its docs stores (dsm.stores)
-and except, each matched by its git common directory, so every worktree of
+It covers each installed space's repositories (wsm repo ls) and the sources
+linked into it (wsm ls --json's sources: from the link and the source's own
+path alike) but its docs stores (dsm.stores) and except, each matched by its git common directory, so every worktree of
 a clone is covered too. On a covered repository's default branch (origin/HEAD,
 else main, else master) agm guard check says block (exit 1) or warn, unless
 the person's skip is live (agm skip: at a terminal, never an agent's).

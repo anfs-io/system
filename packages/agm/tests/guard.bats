@@ -63,17 +63,25 @@ away() {
 repository() {
   local d="${3:-$S/$1/$2}"
   [[ "$d" == - || -d "$d" ]] || repo "$d"
-  printf '%s\t%s\t%s\t%s\t%s\n' "$1/$2" "$1" "$2" "$d" "${4:--}" >> "$FX/repos.tsv"
+  printf '%s\t%s\t%s\t%s\n' "$1/$2" "$1" "$2" "$d" >> "$FX/repos.tsv"
+}
+# linked <space> <path> <source> <dir>: a source the space works on (a source: entry), its clone at
+# <dir>: wsm ls --json's sources, never repo ls's rows
+linked() {
+  printf '%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "$4" >> "$FX/sources.tsv"
 }
 # The stub's JSON from the lines written
 fixtures() {
   yq -n -o json -I0 '[]' > "$FX/ls.json"
   [[ ! -f "$FX/spaces.tsv" ]] || while IFS=$'\t' read -r s d f; do
-    S_="$s" D_="$d" F_="$f" yq -i -p json -o json -I0 '. += [{"space": strenv(S_), "dir": (strenv(D_) | select(. != "-") // null), "file": strenv(F_)}]' "$FX/ls.json"
+    S_="$s" D_="$d" F_="$f" yq -i -p json -o json -I0 '. += [{"space": strenv(S_), "dir": (strenv(D_) | select(. != "-") // null), "file": strenv(F_), "sources": {}}]' "$FX/ls.json"
   done < "$FX/spaces.tsv"
+  [[ ! -f "$FX/sources.tsv" ]] || while IFS=$'\t' read -r s p src d; do
+    S_="$s" P_="$p" R_="$src" D_="$d" yq -i -p json -o json -I0 '(.[] | select(.space == strenv(S_)) | .sources[strenv(P_)]) = {"source": strenv(R_), "name": strenv(P_), "dir": strenv(D_), "status": "ok"}' "$FX/ls.json"
+  done < "$FX/sources.tsv"
   yq -n -o json -I0 '[]' > "$FX/repos.json"
-  [[ ! -f "$FX/repos.tsv" ]] || while IFS=$'\t' read -r id s n d sd; do
-    I_="$id" S_="$s" N_="$n" D_="$d" SD_="$sd" yq -i -p json -o json -I0 '. += [{"repository": strenv(I_), "space": strenv(S_), "name": strenv(N_), "dir": (strenv(D_) | select(. != "-") // null), "source_dir": (strenv(SD_) | select(. != "-") // null)}]' "$FX/repos.json"
+  [[ ! -f "$FX/repos.tsv" ]] || while IFS=$'\t' read -r id s n d; do
+    I_="$id" S_="$s" N_="$n" D_="$d" yq -i -p json -o json -I0 '. += [{"repository": strenv(I_), "space": strenv(S_), "name": strenv(N_), "dir": (strenv(D_) | select(. != "-") // null)}]' "$FX/repos.json"
   done < "$FX/repos.tsv"
 }
 
@@ -237,19 +245,29 @@ acme() {
   [ "$(jr "$output" '[.space, .verdict] | join(" ")')" = "acme/web block" ]
 }
 
-@test "a source linked into the space: guarded from its link and its own path" {
+@test "a source linked into the space (wsm ls --json's sources, not repo ls): guarded from its link and its own path" {
   repo "$T/sources/kit"
-  space acme 'agm: {hooks: {before-edit: {guard: {level: block}}}}\n'
+  space acme 'agm: {hooks: {before-edit: {guard: {level: block, except: [kit2]}}}}\n'
   ln -s "$T/sources/kit" "$S/acme/kit"
-  repository acme kit "$S/acme/kit"
+  linked acme kit acme/kit "$T/sources/kit"
   fixtures
-  agm guard check "$S/acme/kit/x"
+  agm --json guard check "$S/acme/kit/x"
   [ "$status" -eq 1 ]
+  [ "$(jr "$output" '[.space, .repo] | join(" ")')" = "acme acme/kit" ]
   agm guard check "$T/sources/kit/x"
   [ "$status" -eq 1 ]
+  agm --json guard show acme
+  [ "$(jr "$output" '[.repos[], "|", .unresolved[]] | join(" ")')" = "acme/kit | acme/kit2" ]
+  # an except may name it, as any repository of the space
+  sleep 1; printf 'agm: {hooks: {before-edit: {guard: {level: block, except: [kit]}}}}\n' > "$S/acme/space.yml"
+  agm guard check "$T/sources/kit/x"
+  [ "$status" -eq 0 ]
+  agm --json guard show acme
+  [ "$(jr "$output" '.unresolved | length')" = 0 ]
+  sleep 1; printf 'agm: {hooks: {before-edit: {guard: {level: block}}}}\n' > "$S/acme/space.yml"
   # not linked into the space (yet): its clone is guarded still
   repo "$T/sources/tool"
-  repository acme tool - "$T/sources/tool"
+  linked acme tool acme/tool "$T/sources/tool"
   fixtures
   sleep 1; printf 'agm: {hooks: {before-edit: {guard: {level: block}}}}\nrepositories: [{source: acme/tool}]\n' > "$S/acme/space.yml"
   agm guard check "$T/sources/tool/x"

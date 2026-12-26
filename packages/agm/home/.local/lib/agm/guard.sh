@@ -24,9 +24,10 @@
 # naming another space's repository (an id, <space>/<name>) is wrong, left out (the rest of the
 # guard stands) and said, naming the space whose space.yml states it (#d).
 #
-# What it covers: each installed space's repositories (wsm repo ls: a clone, or a source linked
-# in, matched by its git common directory, so every worktree of a clone, from its link and its own
-# path alike) but its docs stores (dsm.stores) and except. The rule (agm guard check <path>): a
+# What it covers: each installed space's repositories (wsm repo ls: its clones) and the sources
+# linked into it (its source: entries, wsm ls --json's sources: the source's clone), matched by
+# the git common directory, so every worktree of a clone, from its link and its own path alike,
+# but its docs stores (dsm.stores) and except. The rule (agm guard check <path>): a
 # governed repository's default branch (origin/HEAD, else main, else master) is not changed in
 # place; on another branch, or a detached HEAD, a change is allowed; level warn says so and lets it
 # through; a live skip (agm skip, the person's) lets changes through for a while.
@@ -142,8 +143,8 @@ _agm_wsm_spaces_json() {
   REPLY="$_AGM_WSM_LS"
 }
 
-# The cache's content, found from wsm (ls, with each space's sections, and repo ls: side by side):
-# printed
+# The cache's content, found from wsm (ls, with each space's sections and sources, and repo ls:
+# side by side): printed
 _ag_discover() {
   local ls rl line s d f n w lvl from j err ex e id st sdir common tmp pid=""
   local -A file=() dir=() gj=() stores=() repo_seen=()
@@ -161,17 +162,20 @@ _ag_discover() {
   fi
   [[ -n "$rl" ]] || rl='[]'
   # each space's agm.hooks and dsm.stores (dsm's block), as wsm ls --json gives them (its
-  # sections: no space.yml read here, anfs-860hm); its file only watched
+  # sections: no space.yml read here, anfs-860hm), and its sources; its file only watched
   while IFS="$AG_US" read -r s d f j; do
     [[ -n "$s" ]] || continue
     [[ -z "$f" ]] || file[$s]="$f"
     gj[$s]="$j"
     if [[ -n "$d" && -d "$d" ]]; then _ag_canon "$d"; dir[$s]="$REPLY"; spaces+=("$s"); fi
   done < <(jq -r '.[]? | [.space // "", .dir // "", .file // "",
-      ((.sections // {}) | {"hooks": (.agm | if type == "object" then .hooks else null end),
-        "stores": (.dsm | if type == "object" then .stores else null end | if type == "object" then [.[] | select(type == "string")] else [] end)} | tojson)] | join("\u001f")' <<< "$ls" 2>/dev/null)
-  # every repository id wsm knows (cloned here or not): except's names are checked against them
-  while IFS= read -r id; do [[ -z "$id" ]] || repo_seen[$id]=1; done < <(jq -r '.[]? | .repository // empty' <<< "$rl" 2>/dev/null)
+      ((.sources // {}) as $src | (.sections // {}) | {"hooks": (.agm | if type == "object" then .hooks else null end),
+        "stores": (.dsm | if type == "object" then .stores else null end | if type == "object" then [.[] | select(type == "string")] else [] end)}
+        + {"sources": $src} | tojson)] | join("\u001f")' <<< "$ls" 2>/dev/null)
+  # every repository id wsm knows (cloned here or not), a source linked in by its path in the space:
+  # except's names are checked against them
+  while IFS= read -r id; do [[ -z "$id" ]] || repo_seen[$id]=1; done < <(jq -r '.[]? | .repository // empty' <<< "$rl" 2>/dev/null
+    jq -r '.[]? | .space as $s | (.sources // {}) | keys[] | $s + "/" + .' <<< "$ls" 2>/dev/null)
   # what the cache is found from
   for w in "$XDG_CONFIG_HOME/anfs/machine.yml" "$XDG_CONFIG_HOME/anfs/organizations" "$XDG_DATA_HOME/anfs/sources" \
            "$(anfs_spaces_home; printf '%s' "$REPLY")"; do
@@ -216,10 +220,9 @@ _ag_discover() {
       [[ -n "${repo_seen[$e]:-}" ]] || out+=("#u $s$AG_US$e")
     done < <(jq -r --arg sp "$s" '.hooks."before-edit".guard? | if type == "object" then (.except // []) else [] end | if type == "array" then .[] | select(type == "string") | if test("/") | not then $sp + "/" + . elif startswith($sp + "/") and (.[($sp | length) + 1:] | test("/") | not) then . else empty end else empty end' <<< "$sj" 2>/dev/null)
     stores[$s]=$(jq -r '.stores[]?' <<< "$sj" 2>/dev/null | paste -sd' ' -)
-    # its repositories: cloned here, not a store, not left out
-    while IFS="$AG_US" read -r id n d sdir; do
-      # a source the space works on: its clone, linked into the space or not (yet)
-      [[ -n "$d" ]] || d="$sdir"
+    # its repositories (repo ls's, a source: entry left to ls's sources) and the sources it works on
+    # (their clones, linked into the space or not yet): cloned here, not a store, not left out
+    while IFS="$AG_US" read -r id n d; do
       [[ -n "$id" && -n "$d" ]] || continue
       [[ " ${stores[$s]} " != *" $n "* && -z "${exc[$id]:-}" ]] || continue
       # a clone that comes or goes: its .git (not the directory: it changes as work is done)
@@ -229,7 +232,8 @@ _ag_discover() {
       _ag_canon "$common"; common="$REPLY"
       _ag_canon "$d"
       out+=("$common$AG_US$id$AG_US$s$AG_US$REPLY")
-    done < <(jq -r --arg sp "$s" '.[]? | select(.space == $sp) | [.repository // "", .name // "", .dir // "", .source_dir // ""] | join("\u001f")' <<< "$rl" 2>/dev/null)
+    done < <(jq -r --arg sp "$s" '.[]? | select(.space == $sp and (.source // "") == "") | [.repository // "", .name // "", .dir // ""] | join("\u001f")' <<< "$rl" 2>/dev/null
+      jq -r --arg sp "$s" '(.sources // {}) | to_entries[] | [$sp + "/" + .key, .value.name // "", .value.dir // ""] | join("\u001f")' <<< "$sj" 2>/dev/null)
     unset exc
   done
   printf '%s\n' "$AG_HEAD"

@@ -7,6 +7,7 @@
 # Run: bats packages/wsm/tests/sources.bats
 
 load helper
+bats_require_minimum_version 1.5.0
 setup() {
   wsm_setup
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
@@ -50,6 +51,12 @@ EOF2
   [[ "$output" == *"present lib"* && "$output" != *"linked lib"* ]]
   run wsm ls acme/tech
   [[ "$output" == *$'\tok\t'* ]]
+  # ls --json's sources: how the other tools find them (agm's guard), by path
+  run --separate-stderr wsm ls --json acme/tech
+  [ "$status" -eq 0 ]
+  [ "$(yq -p json -r '.[0].sources | to_entries | map(.key + "=" + .value.source + "," + .value.name + "," + .value.dir + "," + .value.status) | join(" ")' <<< "$output")" = "lib=acme/lib,lib,$LIB,ok deps/lib2=acme/lib,lib2,$LIB,ok top=acme,top,$SRCS/acme/anfs,ok" ]
+  run --separate-stderr wsm ls --json --space all
+  [ "$(yq -p json -r '.[] | select(.space == "acme/tech") | .sources | keys | join(" ")' <<< "$output")" = "lib deps/lib2 top" ]
   # repo ls: its source and its directory, its state the source's, the dir through the link
   run wsm repo ls acme/tech --json
   [ "$status" -eq 0 ]
