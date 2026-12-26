@@ -136,7 +136,8 @@ whenever they change (nothing in it is the truth: delete it and it is built agai
 only reader of a store's records (`list`, `show`, `search`, `validate`, the notices, the
 references between stores); a past commit's (`--at`) are read from git. A source that is not a
 git work tree's top has none: its reads fail, saying so (`dsm search --grep` still reads files). The stores found are cached in
-`~/.cache/anfs/tools/dsm/stores.tsv`, found again when a source, a space or a store's settings change.
+`~/.cache/anfs/tools/dsm/stores.tsv`, found again when a source, a space or a store's settings change, or when
+a space is installed or its store cloned after it was made.
 `dsm list --json` is SQLite's JSON (`json_object`), filtered or not and with `--up`: bash only
 passes it through (and asks the list's filters once per distinct value). `dsm show <ref>` answers
 from it too: the record's own file, the documents the index says name it and its commits, never the

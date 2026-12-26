@@ -44,10 +44,10 @@
 # The store's own settings file, beside its .anfs/id (FORMAT.md 2.6; dsm.sh's DSM_STORE_FILE)
 PJ_FILE="$DSM_STORE_FILE"
 
-declare -gA PJ_DIR=() PJ_ID_OF=() PJ_KNOWN=() PJ_SPACE=() PJ_NAME=() PJ_SPDIR=() PJ_DOCS_OF=() PJ_REG_OF=()
+declare -gA PJ_DIR=() PJ_ID_OF=() PJ_KNOWN=() PJ_SPACE=() PJ_NAME=() PJ_PATH=() PJ_SPDIR=() PJ_DOCS_OF=() PJ_REG_OF=()
 declare -gA PJ_PARENT=() PJ_STORE_OF=() PJ_SPFILE=() PJ_BYNAME=() PJ_REG_FROM=()
 declare -ga PJ_SRC=() PJ_WSM=() PJ_WATCH=() PJ_SPACE_LINES=()
-_PJ_LISTED=false _PJ_ROLES=false
+_PJ_LISTED=false _PJ_ROLES=false PJ_SH=""
 # The repository id of a docs store (lib/anfs/repo.sh, anfs 0.46.0): an older core has none
 # Each space's stores up the tree: lib/anfs/layers.sh (_pj_cascade)
 declare -F anfs_layers_reset >/dev/null || source "$ANFS_LIB_DIR/layers.sh"
@@ -62,11 +62,12 @@ _pj_lists() {
   local out id dir space path name c home sh
   $_PJ_LISTED && return 0
   _PJ_LISTED=true
-  PJ_DIR=() PJ_ID_OF=() PJ_KNOWN=() PJ_SRC=() PJ_WSM=() PJ_WATCH=() PJ_SPACE=() PJ_NAME=() PJ_SPDIR=() PJ_BYNAME=()
+  PJ_DIR=() PJ_ID_OF=() PJ_KNOWN=() PJ_SRC=() PJ_WSM=() PJ_WATCH=() PJ_SPACE=() PJ_NAME=() PJ_PATH=() PJ_SPDIR=() PJ_BYNAME=()
   # what the lists are made from, for the cache: the source lists and their clones' directory,
   # the spaces' directory and, below, each installed space's and each clone
   if declare -F anfs_spaces_home >/dev/null; then anfs_spaces_home; sh="$REPLY"
   else sh="${ANFS_DATA_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/anfs}/spaces"; fi
+  PJ_SH="$sh"
   PJ_WATCH+=("$ANFS_MACHINE_FILE" "$ANFS_ORGS_DIR" ${ANFS_MACHINE_DEFAULT:+"$ANFS_MACHINE_DEFAULT"} "$ANFS_SOURCES_HOME" "$sh")
   if command -v anfs >/dev/null 2>&1; then
     if out=$(anfs source ls --json </dev/null 2>/dev/null); then
@@ -152,7 +153,7 @@ _pj_wsm_row() {
   [[ -n "$dir" && -d "$dir" ]] || dir=""
   # its name (wsm 0.23's name:; an older wsm's path, the same by default)
   [[ -n "$name" ]] || name="$path"
-  PJ_WSM+=("$id") PJ_KNOWN[$id]=wsm PJ_DIR[$id]="$dir" PJ_SPACE[$id]="$space" PJ_NAME[$id]="$name"
+  PJ_WSM+=("$id") PJ_KNOWN[$id]=wsm PJ_DIR[$id]="$dir" PJ_SPACE[$id]="$space" PJ_NAME[$id]="$name" PJ_PATH[$id]="$path"
   [[ -z "$space" || -z "$name" ]] || PJ_BYNAME["$space/$name"]="$id"
   [[ -n "$dir" ]] || return 0
   anfs_canon_reply "$dir"; PJ_ID_OF[$REPLY]="${PJ_ID_OF[$REPLY]:-$id}"
@@ -495,10 +496,13 @@ _pj_discover() {
 # with no docs and no repos of its own reads its parent's: anfs-kkeka). Then every space known
 # (the stores', wsm ls's), "#t <space> US <parent> US <docs> US <register> US <register from> US
 # <dir>" each (its directory as found, "" not installed): the tree dsm notice reads (notice.sh's
-# _nt_tree), which would cost it wsm and a yq per space.yml every time
+# _nt_tree), which would cost it wsm and a yq per space.yml every time. What is not here yet is
+# watched where it will appear (anfs-qqh1n), so the cache is found again once it does: a space not
+# installed, its link (<spaces>/<id>/space.yml, what wsm install makes); a store (a space's docs or
+# register) of an installed space not cloned, its clone's .git (what wsm repo list's dir needs)
 _pj_space_dirs() {
-  local out s d
-  local -A dirs=() known=()
+  local out s d id
+  local -A dirs=() known=() want=()
   PJ_SPACE_LINES=()
   for s in "${!PJ_SPDIR[@]}"; do dirs[$s]="${PJ_SPDIR[$s]}" known[$s]=1; done
   for s in "${!PJ_PARENT[@]}" "${!PJ_DOCS_OF[@]}"; do known[$s]=1; done
@@ -518,6 +522,14 @@ _pj_space_dirs() {
     PJ_SPACE_LINES+=("#d $REPLY$US${PJ_DOCS_OF[$s]}$US$s$US${PJ_REG_OF[$s]:-}")
   done
   for s in "${!known[@]}"; do
+    [[ -n "${dirs[$s]:-}" || -z "$PJ_SH" ]] || PJ_WATCH+=("$PJ_SH/$s/space.yml")
     PJ_SPACE_LINES+=("#t $s$US${PJ_PARENT[$s]:-}$US${PJ_DOCS_OF[$s]:-}$US${PJ_REG_OF[$s]:-}$US${PJ_REG_FROM[$s]:-}$US${dirs[$s]:-}")
+  done
+  for id in ${PJ_DOCS_OF[@]+"${PJ_DOCS_OF[@]}"} ${PJ_REG_OF[@]+"${PJ_REG_OF[@]}"}; do want[$id]=1; done
+  for id in "${!want[@]}"; do
+    [[ -z "${PJ_DIR[$id]:-}" && "${PJ_KNOWN[$id]:-}" == wsm && -n "${PJ_PATH[$id]:-}" ]] || continue
+    s="${PJ_SPACE[$id]:-}"
+    [[ -n "$s" && -n "${dirs[$s]:-}" ]] || continue
+    PJ_WATCH+=("${dirs[$s]}/${PJ_PATH[$id]}/.git")
   done
 }
