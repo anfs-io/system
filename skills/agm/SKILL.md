@@ -36,9 +36,9 @@ ancestors to the space. Your harness's adapter calls agm's runner at two points 
 
 ## Records
 
-The space's records (items, questions, notices, reports) are dsm's: load the `dsm` skill. Commits
-for an item carry `Dsm-Item: <id>`; findings go to the store as new items, not only into the
-conversation.
+The space's records (questions, notices, reports, documents) are dsm's, its items and units wim's:
+load the `dsm` and `wim` skills. Commits for an item carry `Dsm-Item: <id>`; findings go to the
+store as new items (`wim create`), not only into the conversation.
 
 ## Never drop a commit when you sync
 

@@ -1,0 +1,96 @@
+---
+name: wim
+description: How to read and write a docs store's work with wim - its items (kinds, states, after, needs person, aliases), units, their feature catalogs, an item's log, promote, and what git says of an item's progress (the `Dsm-Item:` trailer). Use whenever you read or pick a space's plans, backlog or open work, create or update an item, close one, write its log, render a unit's list of items, or ask what waits on the person; also when asked what is open, blocked or ready to start.
+---
+
+# wim: the work in a docs store
+
+A docs store's **items** (`items/<id>-<slug>.md`: plans, bugs, ideas, tasks) and **units**
+(`units/<unit>.md`: a unit of work's objective, state, decisions and its list of items) are wim's.
+The store itself, its documents, the questions asked of the person, the register and every
+record's files are dsm's: load the `dsm` skill too. wim finds the store as dsm does (run it in the
+directory you work in; `--repo ID` or `--space ID` address another), and writes every change
+through dsm's store layer, one commit each. Add `--json` when a program reads the output.
+
+The rules of the files are dsm's FORMAT.md
+(`~/.local/share/anfs/sources/anfs/kernel/packages/dsm/FORMAT.md`): read it before writing an item or
+a unit by hand. Every command has `--help`.
+
+## Before changing anything
+
+1. Find the item for what you are asked to change (`wim list --unit <unit>`, `wim show <id>`)
+   and read it before changing code; when there is none, say so to the person rather than
+   inventing one. Asked to pick work, take it from `wim list --unblocked`.
+2. What the stores above say holds here too: `dsm notice list --in-force` first, then `wim list
+   --up` and `dsm search <words>`. In a space you have not seen, load the orient skill first.
+
+## Reading
+
+- `wim list [--unit u] [--state s] [--kind k] [--needs person] [--up]`: the items (`ITEM ALIAS KIND
+  STATE PROGRESS UNIT TITLE`); `--up` adds the stores above this one (its parent spaces' docs).
+- `wim show <id|alias|unit>`: one item or unit, its progress from git, its documents, what it
+  names and what names it, what blocks it. An id with another store's prefix is read from that
+  store.
+- `wim list --unblocked`: what can start now (ready, and nothing open in its `after:`). Take work
+  from here, not from `--state ready`: a ready item may still be blocked (`wim show`'s Blocked by,
+  `wim graph show <id>`).
+- `wim unit list`, `wim feature list <unit>` (a unit's catalog), `wim decision list` (the units'
+  `### D<n>.` decisions; the ADRs are `dsm decision list`).
+- `wim count`: what waits on the person in each store (WAITING).
+
+## Items
+
+- **Kinds**: `plan`, `bug`, `idea`, `task`. **States** are the intent: `draft`, `ready`, `done`,
+  `dropped`. Progress (`active`, `merged`) is never written: wim reads it from git.
+- A new finding (a bug in a tool, a loose end, a decision made) is a new item, so the next session
+  finds it: `wim create --kind bug|idea|task|plan --unit <unit> "<title>"` (a title of at most 100
+  characters). It prints the path and the item's ui link.
+- `wim update <id> state=<state> [--note]` and `wim update <id> priority|assignee|unit|after|tags=<value>`
+  (typed `wim set`: `wim set <id> state=done priority=1`, several fields in one commit)
+  change an item in one commit of their own. `wim promote <id>` makes an idea a plan;
+  `wim promote <unit>#<slug>` makes a catalog row an item.
+- `wim log create <id> "<what happened>" [--more <file>]` writes a line in the item's log (its
+  `## Log`, or `<id>-<slug>.log.md` beside it).
+- **Aliases**: every active item has one, a plain word given it (`falcon`: list's ALIAS, show's
+  Alias), unique among the active items and reused once an item closes. It works wherever an id
+  does (`wim show falcon`, `wim update falcon state=done`, `dsm ask falcon`); an alias no active item
+  has names the most recently closed one, its id said. To the person, name an item by its alias,
+  the id beside it the first time (`falcon (anfs-w6ker)`), and address an ask `falcon Q3`. Links,
+  `after:` and `Dsm-Item:` trailers keep the id. `wim update <id> alias=<names>` sets them
+  (FORMAT.md 2.4).
+- An item that must wait for another names it in `after:`; wim works out what is blocked.
+- **What waits on the person** is `needs: person` in the front matter and the step under the
+  marker `**Needs the person:**` in the body. When the step is taken, take `needs` off; when the
+  work is done, `wim set <id> state=done`. The only bold markers are `**Needs the person:**`,
+  `**Blocked by:**` and `**Decided:**`.
+- `wim verify <id>` is the person's review: never run it.
+- A question for the person is asked beside the item with dsm (`dsm ask <id>`: the `dsm` skill);
+  a review or an evaluation for it is its attachment (`dsm doc create --attach
+  research|review|findings <id> "<what it concluded>"`).
+
+## Units
+
+A unit (`units/<unit>.md`) holds an objective, a state and its decisions (`### D<n>.`); its list
+of items between the `<!-- dsm:items -->` markers is generated: when `wim validate` says it is out
+of date, `wim unit render`. Its feature catalog (`units/<unit>.features.md`) is read by `wim
+feature list <unit>`; a commit for a row with no item carries `Dsm-Item: <unit>#<slug>`.
+
+## Progress is the trailer
+
+Every commit for an item, in any repository of the space, carries the trailer `Dsm-Item: <id>`:
+that is how wim knows its progress (dsm's commit check warns when a commit has none). A commit
+that serves two items carries two lines, one per item. `wim set <id> state=done` warns when no
+commit names the item yet. `wim git history ls <id>` lists the commits that name an item.
+
+## The method
+
+[references/method.md](references/method.md) is how a plan is sized, written and handed over:
+the maturity units, a plan's parts, its size.
+
+## Validate
+
+Run `wim validate` (the items', units', catalogs', tags', `after:`'s and decisions' rules) and
+`dsm validate` (the store's: ids, references, links, git, documents) after changing the store, and
+fix what they flag (`THING RULE STATUS DETAIL`; exit 1 on a fail, `--strict` a warn too). A
+commit of items or units runs their own rules (`wim validate item|unit --staged`, core's
+pre-commit) and is refused on a fail.
