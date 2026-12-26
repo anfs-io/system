@@ -491,7 +491,7 @@ declared() {
   printf '%s\n' "people resource person hrm person.yml package=anfs/hrm" \
     "reports resource report rsm report.md package=anfs/rsm" "releases resource release vrm release.yml package=anfs/vrm" \
     "blueprints resource blueprint acme blueprint.yml package=anfs/acme" \
-    "targets resource target acme target.yml package=anfs/acme" "items record item dsm - package=anfs/dsm" \
+    "targets resource target acme target.yml package=anfs/acme" "items record item wim - store=dsm package=anfs/wim" \
     >> "$ANFS_STATE_HOME/kinds/declared"
 }
 
@@ -795,7 +795,7 @@ declared() {
   [ "$status" -eq 0 ]
   [ "$(head -2 <<< "$output")" = $'packages\tresource\tpackage\tppm\tpackage.yml\tcore\nstacks\tresource\tstack\tstm\tstack.yml\tcore' ]
   [[ "$output" == *$'\ncontainers\tresource\tcontainer\tpcm\tcompose.yml\tanfs/pcm'* ]]
-  [[ "$output" == *$'\nitems\trecord\titem\tdsm\t-\tanfs/dsm'* ]]
+  [[ "$output" == *$'\nitems\trecord\titem\twim\t-\tanfs/wim'* ]]
   run --separate-stderr json kind list </dev/null
   [ "$(yq -p json -r '.[] | select(.kind == "spaces") | .flags | join(" ")' <<< "$output")" = "installed nested" ]
   [ "$(yq -p json -r '.[] | select(.kind == "items") | .manifest' <<< "$output")" = null ]

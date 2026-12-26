@@ -62,8 +62,8 @@
 #   a cd a terminal's, an install a write) and its short form (list: ls, remove: rm, create: new,
 #   update: set, move: mv, copy: cp), in every scope where no command has that name
 #   THE NOUN: CLI_NOUN=item, set before the declarations (its package's first kind's noun), is
-#   implicit at the top level: `cli_cmd "item list"` is typed `dsm list` (or `dsm item list`),
-#   runs cmd_list, and is the method dsm.item.list
+#   implicit at the top level: `cli_cmd "item list"` is typed `wim list` (or `wim item list`),
+#   runs cmd_list, and is the method wim.item.list
 #   --grant read                       only on a command whose last word is no verb yet (its tool's
 #                                      grammar job renames it), or a write verb that only reads:
 #                                      kept, and failed by anfs tool validate's grammar row
@@ -334,8 +334,8 @@ declare -gA CLI_GRANT_DECLARED=()
 declare -gA CLI_ALIAS_DECLARED=()
 # The tool's first kind's noun (anfs-gptfs Q3; set before its declarations, the noun of its
 # package's first meta.kinds): implicit at its top level on the command line only. A command
-# declared `cli_cmd "item list"` is typed `dsm list` (and `dsm item list`), its function cmd_list,
-# its method in the toolkit API dsm.item.list, the noun in full. CLI_FULL: name -> its words with
+# declared `cli_cmd "item list"` is typed `wim list` (and `wim item list`), its function cmd_list,
+# its method in the toolkit API wim.item.list, the noun in full. CLI_FULL: name -> its words with
 # the noun (a command or group declared with it)
 CLI_NOUN="${CLI_NOUN:-}"
 declare -gA CLI_FULL=()
@@ -1319,7 +1319,7 @@ _cli_find() {
   local w1="${1:-}" w2 noun=0
   _CLI_NAME="" _CLI_SHIFT=0
   [[ -n "$w1" ]] || return 1
-  # the implicit noun typed (dsm item list): the words after it
+  # the implicit noun typed (wim item list): the words after it
   if [[ -n "$CLI_NOUN" && "$w1" == "$CLI_NOUN" && -z "${CLI_KIND[$w1]:-}" && -n "${2:-}" && "${2:-}" != -* ]]; then
     shift; w1="$1" noun=1
   fi

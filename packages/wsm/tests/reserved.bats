@@ -2,8 +2,8 @@
 # A space may not be named as one of a space's resources in the anfs ui's URLs (anfs-r569a): a path
 # is /<org>/<space path>/<resource>, read segment by segment, and a resource's name (items, docs,
 # containers, ...) ends the space path. The names are the kinds register's (core's
-# distro/lib/anfs/kinds, then the installed packages' declarations: dsm's items, docs, register
-# here, as its cache holds them) and the kernel's reserved-names' `resource` lines (the ui's pages
+# distro/lib/anfs/kinds, then the installed packages' declarations: wim's items, dsm's docs and
+# register here, as its cache holds them) and the kernel's reserved-names' `resource` lines (the ui's pages
 # of no kind: events); wsm create refuses one at any level of the path, wsm validate says it of a
 # space already there.
 # Run: bats packages/wsm/tests/reserved.bats
@@ -14,7 +14,7 @@ setup() {
   wsm_setup
   mksource acme >/dev/null
   mkdir -p "$ANFS_STATE_HOME/kinds"
-  printf '%s\n' "items record item dsm - package=anfs/dsm" "docs record document dsm - package=anfs/dsm" \
+  printf '%s\n' "items record item wim - store=dsm package=anfs/wim" "docs record document dsm - package=anfs/dsm" \
     "register record notice dsm - package=anfs/dsm" > "$ANFS_STATE_HOME/kinds/declared"
   # the kinds pcm, pmm, psm, wsm and iso declare, as if installed (anfs-k61py: core names none)
   seed_kinds pcm pmm psm wsm iso
@@ -24,7 +24,7 @@ setup() {
 @test "wsm create: a resource's name is refused, naming the clash; nothing is written" {
   run wsm create acme/items </dev/null
   [ "$status" -eq 64 ]
-  [[ "$output" == *"'items' cannot be a space's name: /acme/.../items is dsm's items page in the anfs ui"* ]]
+  [[ "$output" == *"'items' cannot be a space's name: /acme/.../items is wim's items page in the anfs ui"* ]]
   [[ "$output" == *"anfs kind list"* ]]
   [ ! -e "$SD/items" ]
   run wsm create acme/containers </dev/null

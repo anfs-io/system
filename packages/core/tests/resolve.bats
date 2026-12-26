@@ -439,7 +439,7 @@ declared() {
   export ANFS_STATE_HOME="$T/state"
   mkdir -p "$ANFS_STATE_HOME/kinds"
   printf '%s\n' "blueprints resource blueprint acme blueprint.yml package=anfs/acme" \
-    "targets resource target acme target.yml package=anfs/acme" "items record item dsm - package=anfs/dsm" \
+    "targets resource target acme target.yml package=anfs/acme" "items record item wim - package=anfs/wim" \
     "packages resource pkg other p.yml package=x/other" > "$ANFS_STATE_HOME/kinds/declared"
 }
 
@@ -529,7 +529,7 @@ kres() {
 #!/usr/bin/env bash
 [ -z "${_ANFS_KINDS_BUILDING:-}" ] && exit 9
 printf '%s' '[{"package":"anfs/hrm","status":"installed","value":"[{\"name\":\"people\",\"noun\":\"person\"}]"},
- {"package":"anfs/dsm","status":"outdated","value":"[{\"name\":\"items\",\"class\":\"record\",\"noun\":\"item\"}]"},
+ {"package":"anfs/wim","status":"outdated","value":"[{\"name\":\"items\",\"class\":\"record\",\"noun\":\"item\"}]"},
  {"package":"anfs/x","status":"missing","value":"[{\"name\":\"xs\"}]"},
  {"package":"anfs/y","status":"installed","value":"{\"name\":\"ys\",\"tool\":\"yy\",\"installed\":true,\"nested\":true,\"summary\":\"Ys: a summary\"}"}]'
 SH
@@ -544,7 +544,7 @@ SH
   anfs_kinds_load
   [ "$(grep '^#watch' "$ANFS_STATE_HOME/kinds/declared")" = "#watch $(cd -P "$T/src/packages/hrm" && pwd)/package.yml" ]
   [ "$(grep -v '^#watch' "$ANFS_STATE_HOME/kinds/declared")" = "$(printf '%s\n' "people resource person hrm person.yml package=anfs/hrm" \
-    "items record item dsm - package=anfs/dsm" "ys resource y yy y.yml installed nested package=anfs/y -- Ys: a summary")" ]
+    "items record item wim - package=anfs/wim" "ys resource y yy y.yml installed nested package=anfs/y -- Ys: a summary")" ]
   [ "${ANFS_KIND_MANIFEST[people]} ${ANFS_KIND_TOOL[people]} ${ANFS_KIND_PACKAGE[people]}" = "person.yml hrm anfs/hrm" ]
   [ "${ANFS_KIND_FLAGS[ys]}" = "installed nested" ] && [ "${ANFS_KIND_SUMMARY[ys]}" = "Ys: a summary" ]
   [ -z "${ANFS_KIND_CLASS[xs]:-}" ]

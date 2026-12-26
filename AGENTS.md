@@ -1770,9 +1770,9 @@ aligned, on stderr with the counts and `next:` (nothing when all are ok); a `fai
   own process, on the records the index changes (a resource whose manifest is deleted alone too:
   `ppm validate package` fails it, "no package.yml"; one removed whole is not looked at). ppm's
   are its packages' manifests (`ppm validate package`: a YAML map, categories a list,
-  description one line); dsm's its items' and units' own rules (`dsm validate item|unit`: front
+  description one line); wim's its items' and units' own rules (`wim validate item|unit`: front
   matter, type, id, title, kind, state, objective, fields; the store's, refs and git, are `dsm
-  validate store`'s, which was `dsm lint`). A tool's rules are its `cli_validate_<noun>`;
+  validate store`'s and `wim validate store`'s, which was `dsm lint`). A tool's rules are its `cli_validate_<noun>`;
   pre-commit's budget is a second, so they stay static.
 - `dsm git check commit-msg`: in a repo a docs store counts (its source or one of its repos, a
   worktree included), a message whose `Dsm-Item:` is in a paragraph above the last is refused
@@ -3003,7 +3003,7 @@ sort** (cli.sh and table.sh have the detail):
   (the parsed filters: key, column, values), its WHERE with bound parameters, then
   `anfs_list_filtered` or `anfs_list_paged <next>` so anfs_table does not do them again, and
   `ANFS_LIST_ORDER` (the key of its ORDER BY) so a page anfs_table makes has the same cursor
-  (dsm list and dsm search).
+  (wim list and dsm search).
 - Reserved keys: sort, columns, json, help, yes, debug, trace, interactive. An `--opt` named like
   a key is refused at load (64); an unknown key flag, or key in `--sort`/`--columns`, at run time
   (64, listing the keys).
@@ -3058,7 +3058,7 @@ is a change to that file. No list is exempt:
    `REPORT`, `RELEASE`); any other list with its rows' noun (`rows:`: `ITEM`, `UNIT`, `QUESTION`,
    `NOTICE`, `DECISION`, `DOCUMENT`, `REPO`, `SERVICE`, `CHECK`, `STAGE`, `ENTRY`, `FILE`,
    `SNAPSHOT`, `SETTING`...). Never a field's name (`ID`, `NAME`, `PATH`, `DATE`) nor a sign
-   (`#`, `P`): `dsm list` is `ITEM`, its key `id`.
+   (`#`, `P`): `wim list` is `ITEM`, its key `id`.
 2. **A resource carries its source in the first column**, as `<org>/<name>`; there is no
    separate `SOURCE` column. Its JSON key is the kind in lower case (`container`, `skill`,
    `report`), the qualified value.
@@ -3215,10 +3215,10 @@ Every tool has a `git` group, from cli.sh as it has `--json` (`cli_standard` dec
   commits of a store's repos and the items each names, which was `dsm commits`), and
   `cli_git_check_<hook>` (its check at a git hook but pre-commit, which is core's: its kinds'
   `validate --staged`; rows through `anfs_finding`; listed in its package.yml, `meta: {git:
-  {checks: [commit-msg]}}`, which the hook runner reads: "Git hooks"). `dsm log create` is no git
+  {checks: [commit-msg]}}`, which the hook runner reads: "Git hooks"). `wim log create` is no git
   command: it writes a line in an item's log.
-- `--at <rev>` (the records as at a commit) is each read's own, where a tool has it (`dsm list
-  --at`, `dsm unit list --at`).
+- `--at <rev>` (the records as at a commit) is each read's own, where a tool has it (`wim list
+  --at`, `wim unit list --at`).
 
 ### Is it right: the validate group (lib/anfs/validate.sh)
 
@@ -3536,8 +3536,8 @@ is its verb's, and its short form (`ls` list, `rm` remove, `new` create, `set` u
 one. A new verb is added to the file, in core, before a command uses it; first look for one that
 means the same (a verb that would mean what one there means is that one). The tool's first kind's
 noun is implicit on the command line: it sets `CLI_NOUN=item` before its declarations, declares
-`cli_cmd "item list"` (and `"item log create"`, a sub-resource), and the command is typed `dsm
-list` (or `dsm item list`), runs `cmd_list`, and is the method `dsm.item.list`, the noun in full.
+`cli_cmd "item list"` (and `"item log create"`, a sub-resource), and the command is typed `wim
+list` (or `wim item list`), runs `cmd_list`, and is the method `wim.item.list`, the noun in full.
 `anfs tool validate`'s `grammar` row holds a tool to it: the last word a verb (not its short form),
 every noun one its package's kinds name, no `--alias`, no `--grant read`, a `-n` verb
 `--changes`, and `CLI_NOUN` its first kind's noun.
@@ -5433,16 +5433,16 @@ code by path under a temp `HOME`, and `agm job run`/`env` and every test helper 
 
 The work is in the anfs space's docs store, [anfs-io/docs](https://github.com/anfs-io/docs)
 (cloned as `<spaces>/anfs/docs`): units (`units/<unit>.md`), items (`items/<id>-<slug>.md`)
-and documents, written to dsm's [FORMAT.md](packages/dsm/FORMAT.md) (the `dsm` skill is the short
-form):
-1. Read the unit for its objective and decisions (`dsm show <unit>`), then the item you work on
-   (`dsm show <id>`: its spec, plan, tasks, what it waits on, its documents). Take new work from
-   `dsm list --unblocked`.
+and documents, written to dsm's [FORMAT.md](packages/dsm/FORMAT.md) (the `wim` and `dsm` skills are
+the short form): the items and units are wim's, the store and its documents dsm's.
+1. Read the unit for its objective and decisions (`wim show <unit>`), then the item you work on
+   (`wim show <id>`: its spec, plan, tasks, what it waits on, its documents). Take new work from
+   `wim list --unblocked`.
 2. Implement and test.
 3. Every commit for the item, in any repo, carries the trailer `Dsm-Item: <id>`: that is how its
    progress is known, never written by hand.
 4. Write what happened in the item's `## Log` (or `<id>-<slug>.log.md` beside it), file what you
-   found as new items (`dsm create`), and `dsm set <id> state=done` when it is done. In the docs
+   found as new items (`wim create`), and `wim set <id> state=done` when it is done. In the docs
    store commit only your paths, `git commit --only -m ... -- <paths>`, and run `dsm validate`.
 
 **Never `git reset --hard` or `reset --keep` a clone onto an upstream with unpushed commits** (a

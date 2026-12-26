@@ -260,7 +260,7 @@ _am_result_schema() {
 _am_method() {
   local name="$1" summary="$2" mname s desc="" p kind d1 d2 schema req params="" result aliases="" a how
   # a method's words are identifiers: a command's - is _ (bus test: anfs.bus.test_notify);
-  # the implicit noun in full (dsm list: dsm.item.list)
+  # the implicit noun in full (wim list: wim.item.list)
   mname="${CLI_FULL[$name]:-$name}"
   mname="${mname//-/_}"
   mname="${CLI_TOOL// /.}.${mname// /.}"

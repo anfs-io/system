@@ -1093,9 +1093,9 @@ _tc_dry_run() {
 # held to the contract: a resource kind has a manifest, YAML (<noun>.yml, or a standard format
 # with an x- extension: a Markdown one is a warn), and every kind but a state kind a list with a
 # table and a show:
-# `<noun> list` (or <name>, or <name> less its s: pmm image list, dsm unit list; the group itself
+# `<noun> list` (or <name>, or <name> less its s: pmm image list, wim unit list; the group itself
 # when it is the list), the tool's first kind's also `list`, an entries kind its
-# catalog's (iso catalog list); a show likewise, or the tool's one `show` (dsm show)
+# catalog's (iso catalog list); a show likewise, or the tool's one `show` (wim show)
 # The validate row (the validate group, anfs-g2buy): the tool has the group (validate config:
 # cli_standard's), and a validate <noun> for each kind it keeps but a state kind; a validate of its own, not the
 # family's, warns (until its job, anfs-g2buy's step 3). <cmds>: the name of an array of its
@@ -1184,7 +1184,7 @@ _tc_kinds() {
       [[ -n "$l" || -z "$g" || -z "${tables[$g]:-}" ]] || l="$g"
       c="${g:+$g }show"; [[ -n "$sh" || -z "${cmds[$c]:-}" ]] || sh="$c"
     done
-    # one show for every kind of the tool (dsm show: an item, a unit or a document)
+    # one show for every kind of the tool (wim show: an item or a unit)
     [[ -n "$sh" || -z "${cmds[show]:-}" ]] || sh=show
     [[ -n "$l" ]] || miss+=("list (${kn[$k]} list)")
     [[ -n "$sh" ]] || miss+=("show (${kn[$k]} show)")
