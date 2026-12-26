@@ -221,10 +221,14 @@ _anfs_kinds_ppm() {
 # Whether the cache is there and nothing was installed, upgraded or removed since
 # (ppm_installed_newer), this library is no newer, and no installed package's package.yml changed (its `# watch` lines: a
 # pull that changes a declaration): no process, as every tool's start may ask. Nothing installed
-# and no cache: nothing to read again (a test's own cache)
+# and no cache: nothing to read again (a test's own cache). No ppm tracker to read (none, or not
+# readable: a library that looks for it elsewhere than ppm keeps it): the cache is read as it is,
+# never built again from nothing
 _anfs_kinds_fresh() {
   local w f
   _anfs_kinds_ppm || return 0
+  ppm_installed_watch
+  [[ -d "$REPLY" && -r "$REPLY" && -x "$REPLY" ]] || return 0
   if ppm_installed_newer "$1"; then return 1; fi
   [[ -f "$1" ]] || return 0
   # a library newer than the cache may read more of a declaration (files:): read them again
@@ -240,8 +244,11 @@ _anfs_kinds_fresh() {
 # declarations, one line each in the register's format with package=<org>/<name>
 _anfs_kinds_build() {
   local cache="$1" json f
-  mkdir -p "${cache%/*}" 2>/dev/null || return 1
   _anfs_kinds_ppm || return 1
+  # no tracker to read: no register to write (an empty one would hide every package's kinds)
+  ppm_installed_watch
+  [[ -d "$REPLY" && -r "$REPLY" && -x "$REPLY" ]] || return 1
+  mkdir -p "${cache%/*}" 2>/dev/null || return 1
   [[ -x "${ANFS_DISTRO_BIN:-}/ppm" ]] || return 1
   json=$(_ANFS_KINDS_BUILDING=1 ANFS_LOG=off ANFS_JSON= "$ANFS_DISTRO_BIN/ppm" list --meta kinds --json </dev/null 2>/dev/null) ||
     return 1

@@ -1,0 +1,53 @@
+#!/usr/bin/env bats
+# lib/anfs/kinds.sh: the kinds register's cache ($ANFS_STATE_HOME/kinds/declared) is built from
+# ppm's tracker, and only from it: a library that finds no tracker (none, or one it cannot read: a
+# checkout looking for it at another path) keeps the cache as it is and writes nothing, so every
+# store's record kinds are never lost to an empty register (anfs-vssaf).
+# Run: timeout 120 bats packages/core/tests/kinds-cache.bats </dev/null
+
+unset ANFS_JOB ANFS_JOB_SAID
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
+
+setup() {
+  LIB="$(cd "$BATS_TEST_DIRNAME/../../../distro/lib/anfs" && pwd)"
+  export HOME="$BATS_TEST_TMPDIR/home"
+  export XDG_STATE_HOME="$HOME/.local/state" ANFS_STATE_HOME="$HOME/.local/state/anfs"
+  unset PPM_STATE_HOME ANFS_PACKAGE_ROOT
+  CACHE="$ANFS_STATE_HOME/kinds/declared"
+  mkdir -p "${CACHE%/*}" "$BATS_TEST_TMPDIR/bin"
+  printf '%s\n' "notes record note dsm - package=anfs/dsm -- Notes" > "$CACHE"
+  # older than the library and everything else: a library newer than it would build it again
+  touch -t 200001010000 "$CACHE"
+  # a ppm that would answer nothing installed: what an empty register is made from
+  printf '#!/bin/sh\necho "[]"\n' > "$BATS_TEST_TMPDIR/bin/ppm"
+  chmod +x "$BATS_TEST_TMPDIR/bin/ppm"
+  export ANFS_DISTRO_BIN="$BATS_TEST_TMPDIR/bin"
+  before=$(cat "$CACHE")
+}
+
+kinds() { bash -c 'source "$1/kinds.sh"; anfs_kinds record' _ "$LIB"; }
+
+@test "no ppm tracker: the cache is read as it is and never written" {
+  run kinds
+  [ "$status" -eq 0 ]
+  [ "$output" = notes ]
+  [ "$(cat "$CACHE")" = "$before" ]
+}
+
+@test "a tracker it cannot read: the cache is kept, nothing written" {
+  [[ $(id -u) -ne 0 ]] || skip "root reads any directory"
+  mkdir -p "$ANFS_STATE_HOME/tools/ppm/installed"
+  chmod 000 "$ANFS_STATE_HOME/tools/ppm/installed"
+  run kinds
+  chmod 755 "$ANFS_STATE_HOME/tools/ppm/installed"
+  [ "$output" = notes ]
+  [ "$(cat "$CACHE")" = "$before" ]
+}
+
+@test "the tracker at its place: the cache is built from ppm again" {
+  mkdir -p "$ANFS_STATE_HOME/tools/ppm/installed"
+  run kinds
+  [ "$status" -eq 0 ]
+  [ "$(cat "$CACHE")" != "$before" ]
+  ! grep -q notes "$CACHE"
+}
