@@ -741,3 +741,53 @@ tree() { (cd "$HOME" && find . -not -path ./.cache -not -path './.cache/*' | LC_
   [ ! -e "$T/elsewhere" ]
   [ -z "$(ls -A "$HOME" | grep -vxE '\.config|\.local|\.cache')" ]
 }
+
+@test "path: a job's scratch (the cache) and vms are the paths register's; -p makes them; show lists its VMs (anfs-61j5z)" {
+  job new one kernel >/dev/null
+  run job path one scratch
+  [ "$status" -eq 0 ]
+  [ "$output" = "$XDG_CACHE_HOME/anfs/jobs/one/scratch" ]
+  [ ! -e "$output" ]
+  run job path one vms -p
+  [ "$output" = "$JOBS_HOME/one/vms" ]
+  [ -d "$JOBS_HOME/one/vms" ]
+  [ "$("$AGM" __grant job path one vms -p </dev/null | tr '\0' '\n' | head -1)" = write ]
+  [ "$("$AGM" __grant job path one vms </dev/null | tr '\0' '\n' | head -1)" = read ]
+  mkdir -p "$JOBS_HOME/one/vms/deb"
+  printf 'machines:\n  deb:\n    image: anfs/debian-13\n    gui: vnc\n' > "$JOBS_HOME/one/vms/deb/pmm.yml"
+  run job show one
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Scratch: ~/.cache/anfs/jobs/one/scratch"* ]] || { echo "$output"; return 1; }
+  [[ "$output" == *"deb"*"~/.local/share/anfs/jobs/one/vms/deb  machines deb"* ]]
+  run job show one --json
+  [ "$(yq -p json -r '.vms[0] | [.name, .path, .machines] | join("|")' <<< "$output")" = "deb|$JOBS_HOME/one/vms/deb|deb" ]
+  [ "$(yq -p json -r '.scratch' <<< "$output")" = "$XDG_CACHE_HOME/anfs/jobs/one/scratch" ]
+  # its status is the job's (it was created's time)
+  [ "$(yq -p json -r '.status' <<< "$output")" = clean ]
+}
+
+@test "remove: takes the job's scratch with it; a test VM's project is refused, and named (anfs-61j5z)" {
+  job new one kernel >/dev/null
+  mkdir -p "$("$AGM" job path one scratch)" && : > "$("$AGM" job path one scratch)/log"
+  run job remove -n one
+  [[ "$output" == *"delete   ~/.cache/anfs/jobs/one (the job's scratch)"* ]] || { echo "$output"; return 1; }
+  job remove one >/dev/null
+  [ ! -e "$XDG_CACHE_HOME/anfs/jobs/one" ] && [ ! -e "$JOBS_HOME/one" ]
+  job new two kernel >/dev/null
+  mkdir -p "$JOBS_HOME/two/vms/deb" && printf 'machines: {deb: {}}\n' > "$JOBS_HOME/two/vms/deb/pmm.yml"
+  run job remove two
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"test VMs in ~/.local/share/anfs/jobs/two/vms (pmm remove their machines first)"* ]] || { echo "$output"; return 1; }
+  [ -f "$JOBS_HOME/two/vms/deb/pmm.yml" ]
+}
+
+@test "machine.yml's paths: puts the jobs root elsewhere: agm makes, finds and lists jobs there (anfs-61j5z)" {
+  printf 'paths:\n  data.jobs: %s/fast/jobs\n' "$T" >> "$HOME/.config/anfs/machine.yml"
+  run job new one kernel
+  [ "$status" -eq 0 ]
+  [ -f "$T/fast/jobs/one/.job.yml" ] && [ ! -e "$JOBS_HOME/one" ]
+  [ "$("$AGM" job path one)" = "$T/fast/jobs/one" ]
+  [ "$("$AGM" job path one vms)" = "$T/fast/jobs/one/vms" ]
+  run job list
+  [[ "$output" == one* ]]
+}

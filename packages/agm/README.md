@@ -120,14 +120,20 @@ directory holding a git worktree of every repo the work touches, all on one bran
 job:
 
 ```
-<jobs home>/                  $XDG_DATA_HOME/anfs/jobs, a standard (no setting; elsewhere is
-                              your own link): ~/.local/share/anfs/jobs
+<jobs home>/                  the paths register's data.jobs root: ~/.local/share/anfs/jobs
   <job>/                      the job's name is the branch's name
     kernel/  extensions/  anfs/  worktrees of the clones under sources/, named by label
     docs/                     a worktree of a repository a space clones
+    vms/<name>/               a test VM's pmm project (pmm.yml): agm job show lists them
     .job.yml                  what the job is: branch, number, created, and each repo's origin,
                               base commit and main branch
+~/.cache/anfs/jobs/<job>/scratch/   what the job throws away; agm job remove takes it
 ```
+
+Where each is comes from core's paths register (`anfs path list`, anfs-61j5z): a machine that moved
+the jobs root (`anfs path update data.jobs=<dir>`) has its jobs there. An agent never chooses a
+directory: `agm job path <job> scratch|vms`. The ui's Jobs (`/admin/jobs`, agm's ui plugin) lists
+them through `agm.job.list`, one through `agm.job.show`.
 
 ```
 agm job new <job> [repo...] [--from REF]    worktrees on a new branch <job> (default: anfs/kernel)
@@ -135,7 +141,8 @@ agm job add <job> <repo...>                 another repo joins the job, on the s
 agm job list                                JOB BRANCH REPOS STATUS NUMBER (keys: job, branch,
                                             repos[], status, number)
 agm job show <job>                          each repo: path, branch, ahead of main, dirty; the env
-agm job path <job> [repo]                   the job's directory, or one repo's worktree
+agm job path <job> [repo|scratch|vms] [-p]  the job's directory, a repo's worktree, its scratch
+                                            or its VMs' directory (-p makes it)
 agm job cd <job> [repo]                     the same, through agm's shell function
 agm job env <job>                           the isolation variables, as export lines
 agm job run <job> [repo] -- <cmd...>        a command with them set, in the job's directory or

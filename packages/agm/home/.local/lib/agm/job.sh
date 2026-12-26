@@ -9,7 +9,13 @@
 #   <jobs home>/<job>/
 #     kernel/  extensions/  anfs/   worktrees of the clones under ~/.local/share/anfs/sources/
 #     docs/                      a worktree of a repository an installed space clones
+#     vms/<name>/                a test VM's pmm project (pmm.yml): the paths register's vm
 #     .job.yml                   the job: its branch, its number, its repos and where each came from
+#   ~/.cache/anfs/jobs/<job>/scratch/   what the job throws away (the register's scratch)
+#
+# Where each goes is the paths register's (core's lib/anfs/paths, anfs-61j5z): `agm job path <job>
+# scratch|vms` says it, `agm job show` lists the VMs, `agm job remove` takes the scratch with the
+# job (a VM's project is work: refused, as any file in no worktree, until its machine is gone).
 #
 # The checkouts under sources/ are the live install (the tools on PATH are linked from them) and
 # stay on main. A job's number keeps two jobs' tests apart on one host: `agm job env` and `run`
@@ -26,7 +32,7 @@
 # shellcheck source=/dev/null
 source "$ANFS_LIB_DIR/files.sh"   # anfs_lock: the job numbers' lock
 
-# The jobs home (core's anfs_jobs_home: $XDG_DATA_HOME/anfs/jobs), for this run
+# The jobs home (core's anfs_jobs_home: the paths register's data.jobs root), for this run
 anfs_jobs_home
 AJ_HOME="$REPLY"
 # Where a job's per-number directories go (the sockets, TMPDIR). /tmp, not $TMPDIR: macOS's is
@@ -59,8 +65,16 @@ A job's status is the worst of its repos': missing, dirty, ahead N, clean, merge
 cli_cmd "job show" "One job: its repos' worktrees and branches, its number and variables
 
 Each repo: its worktree, branch, commits ahead of main and whether it is dirty." --arg "job" \
-  --detail "job:Name number# dir created status repos[name,path,branch,ahead,main,state,origin] env[]" --grant read
-cli_cmd "job path" "The job's directory, or one repo's worktree in it" --arg "job" --arg "[repo]" --grant read --result text
+  --detail "job:Name number# dir created status scratch repos[name,path,branch,ahead,main,state,origin] vms[name,path,machines] env[]" --grant read
+cli_cmd "job path" "The job's directory, one repo's worktree in it, its scratch or its VMs'
+
+The job's directory; with a repo, that repo's worktree in it; with scratch,
+what the job throws away (in the cache, removed with the job); with vms, where
+its test VMs' pmm projects go (vms/<name>/pmm.yml). Where each is comes from
+the paths register (anfs path list). -p makes it" --arg "job" \
+  --arg "[repo]: a repo of the job, or scratch, or vms" \
+  --opt "-p --parents: Make the directory (scratch, vms), and its parents" --grant-write-if parents \
+  --example "agm job path navy kernel" --example "cd \"\$(agm job path navy scratch -p)\"" --result text
 cli_cmd "job cd" "Go to the job's directory, or a repo's worktree
 
 It needs agm's shell function (~/.config/sh/20-tools/agm.sh)." --arg "job" --arg "[repo]"
@@ -97,8 +111,10 @@ cli_topic jobs "Jobs: worktrees on one branch, their numbers, and ANFS_JOB"
 topic_jobs() {
   cat <<'EOF'
 A job is <jobs home>/<job>/: a git worktree per repo, all on the branch <job>, and .job.yml.
-The jobs home is ~/.local/share/anfs/jobs ($XDG_DATA_HOME/anfs/jobs), a standard: wanted
-elsewhere, link it. agm job cd <job> goes there, wsm home show says where it is.
+The jobs home is the paths register's data.jobs root, ~/.local/share/anfs/jobs (anfs path list;
+anfs path update data.jobs=<dir> moves it). agm job cd <job> goes there. Beside each job's
+worktrees: vms/<name>/ (its test VMs' pmm projects: agm job path <job> vms) and, in the cache,
+its scratch (agm job path <job> scratch), which agm job remove takes with it.
 The checkouts under ~/.local/share/anfs/sources/ stay on main. Each job has a number,
 and its variables (agm job env) keep its tests apart from other jobs' and from the live
 install: PMM_SOCK_DIR, PMM_SSH_PORT_BASE, TMPDIR, ROUNDTRIP_SRC_ROOT.
@@ -361,7 +377,16 @@ _aj_remove_plan() {
   while IFS=$'\t' read -r k v; do
     case "$k" in TMPDIR|PMM_SOCK_DIR) [[ -z "$v" || ! -e "$v" ]] || _agm_say "  delete   $(anfs_display "$v") (the job's $k)" ;; esac
   done < <(_aj_job_env "$job")
+  _aj_job_cache "$job"
+  [[ -z "$REPLY" || ! -e "$REPLY" ]] || _agm_say "  delete   $(anfs_display "$REPLY") (the job's scratch)"
   _agm_say "  delete   $(anfs_display "$dir") (the job's directory)"
+}
+
+# The job's directory in the cache (its scratch's parent: <cache.jobs root>/<job>), into REPLY;
+# empty when the register puts the scratch elsewhere
+_aj_job_cache() {
+  _aj_job_place "$1" scratch
+  case "$REPLY" in */"$1"/scratch) REPLY="${REPLY%/scratch}" ;; *) REPLY="" ;; esac
 }
 
 # --- state --------------------------------------------------------------------------------------
@@ -530,12 +555,16 @@ cmd_job_show() {
   _aj_job_exists "$job"
   _aj_require_yq
   dir=$(_aj_job_dir "$job")
+  # its state before the fields: anfs_field takes REPLY for its own (status was created's value)
   _aj_job_state "$job"
+  local state="$REPLY"
   anfs_field job "$job"
   anfs_field number "$(_aj_job_number "$job")"
   anfs_field dir "$dir"
   anfs_field created "$(yq -r '.created' "$dir/.job.yml")"
-  anfs_field status "$REPLY"
+  anfs_field status "$state"
+  _aj_job_place "$job" scratch
+  anfs_field scratch "$REPLY"
   while IFS=$'\t' read -r name origin base main; do
     [[ -n "$name" ]] || continue
     _aj_repo_state "$dir/$name" "$origin" "$base" "$main" "$job"
@@ -544,16 +573,48 @@ cmd_job_show() {
       "$branch" "$AHEAD" "$main" "$REPLY" "$(anfs_display "$origin")")" \
       repos "$name" "" path="$dir/$name" branch="$branch" ahead="$AHEAD" main="$main" state="$REPLY" origin="$origin"
   done < <(_aj_job_repos "$job")
+  local vm path machines
+  while IFS=$'\t' read -r vm path machines; do
+    [[ -n "$vm" ]] || continue
+    anfs_entry --text "$(printf '%-10s %s  machines %s' "$vm" "$(anfs_display "$path")" "${machines:-none}")" \
+      vms "$vm" "" path="$path" machines="$machines"
+  done < <(_aj_job_vms "$job")
   while IFS=$'\t' read -r k v; do anfs_entry env "$k=$v"; done < <(_aj_job_env "$job")
   anfs_detail
   anfs_json_on || echo "run its tools on live data: ANFS_JOB=$job <tool> ..."
+}
+
+# A job's own place beside its worktrees (the paths register, anfs-61j5z Q2): its scratch (in the
+# cache) or its VMs' directory, into REPLY. Usage: _aj_job_place <job> scratch|vms
+_aj_job_place() {
+  case "$2" in
+    scratch) anfs_path_reply scratch "" "job=$1" ;;
+    vms)     anfs_path_reply vm "" "job=$1" ;;
+  esac || anfs_die "the paths register: $ANFS_PATH_ERROR (anfs path list)"
+}
+
+# The job's test VMs: each vms/<name>/ with a pmm.yml, "<name>\t<path>\t<machines>" a line (the
+# machines its pmm.yml names, space-separated)
+_aj_job_vms() {
+  local d m
+  _aj_job_place "$1" vms
+  for d in "$REPLY"/*/; do
+    d="${d%/}"
+    [[ -f "$d/pmm.yml" ]] || continue
+    m=$(yq -r '(.machines // {}) | keys | join(" ")' "$d/pmm.yml" 2>/dev/null) || m=""
+    printf '%s\t%s\t%s\n' "${d##*/}" "$d" "$m"
+  done
 }
 
 cmd_job_path() {
   local job="$1" repo="${2:-}" dir
   _aj_job_exists "$job"
   dir=$(_aj_job_dir "$job")
-  if [[ -n "$repo" ]]; then
+  if [[ "$repo" == scratch || "$repo" == vms ]]; then
+    _aj_job_place "$job" "$repo"
+    dir="$REPLY"
+    if ${CLI_OPT[parents]:-false}; then mkdir -p -- "$dir" || anfs_die "could not make $(anfs_display "$dir")"; fi
+  elif [[ -n "$repo" ]]; then
     [[ -n "$(N="$repo" yq -r '.repos[] | select(.name == strenv(N)) | .name' "$dir/.job.yml")" ]] ||
       anfs_die "job $job has no repo '$repo' (agm job add $job $repo)"
     dir="$dir/$repo"
@@ -754,6 +815,10 @@ cmd_job_remove() {
   done < <(_aj_job_repos "$job")
   extras=$(_aj_job_extras "$dir")
   if [[ -n "$extras" ]]; then
+    # a test VM's project: its machine (pmm's disk) is not the job's to remove
+    if grep -qx vms <<< "$extras"; then
+      problems+=("test VMs in $(anfs_display "$dir/vms") (pmm remove their machines first)")
+    fi
     problems+=("files in $(anfs_display "$dir") that are in no worktree")
     lost+=("$(sed 's|^|  |' <<< "$extras")")
   fi
@@ -792,6 +857,9 @@ cmd_job_remove() {
   while IFS=$'\t' read -r k v; do
     case "$k" in TMPDIR|PMM_SOCK_DIR) [[ -z "$v" ]] || rm -rf "${v:?}" ;; esac
   done < <(_aj_job_env "$job")
+  # and its directory in the cache (its scratch): what it threw away
+  _aj_job_cache "$job"
+  [[ -z "$REPLY" ]] || rm -rf "${REPLY:?}"
   rm -rf "${dir:?}"
   if anfs_json_on; then anfs_result job "$job" removed true; else anfs_info "Removed job $job"; fi
 }
