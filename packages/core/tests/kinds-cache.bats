@@ -51,3 +51,62 @@ kinds() { bash -c 'source "$1/kinds.sh"; anfs_kinds record' _ "$LIB"; }
   [ "$(cat "$CACHE")" != "$before" ]
   ! grep -q notes "$CACHE"
 }
+
+# A failed build keeps the register (anfs-vrahl): the tracker newer than the cache, ppm answering an
+# installed package's kinds, and a step that fails; the cache is replaced only by a whole build
+declaring() {
+  mkdir -p "$ANFS_STATE_HOME/tools/ppm/installed/anfs"
+  printf 'version: 1\n' > "$ANFS_STATE_HOME/tools/ppm/installed/anfs/hrm.yml"
+  cat > "$BATS_TEST_TMPDIR/bin/ppm" <<'SH'
+#!/bin/sh
+echo '[{"package":"anfs/hrm","status":"installed","value":"[{\"name\":\"people\",\"noun\":\"person\"}]"}]'
+SH
+}
+
+# yq on PATH that does <what> for the build's calls (-p json), the real one for every other
+fake_yq() {
+  local real
+  real=$(command -v yq)
+  printf '#!/bin/sh\nfor a; do [ "$a" = json ] && { %s; }; done\nexec %s "$@"\n' "$1" "$real" > "$BATS_TEST_TMPDIR/bin/yq"
+  chmod +x "$BATS_TEST_TMPDIR/bin/yq"
+  export PATH="$BATS_TEST_TMPDIR/bin:$PATH"
+  [ "$(command -v yq)" = "$BATS_TEST_TMPDIR/bin/yq" ]
+}
+
+build() { bash -c 'source "$1/kinds.sh"; _anfs_kinds_build "$2"' _ "$LIB" "$CACHE"; }
+
+@test "the build's yq fails: the register is kept as it was, the build says 1" {
+  declaring
+  fake_yq 'exit 1'
+  run build
+  [ "$status" -ne 0 ]
+  [ "$(cat "$CACHE")" = "$before" ]
+  [ -z "$(ls "${CACHE%/*}" | grep -v '^declared$')" ]
+  run kinds
+  [ "$output" = notes ]
+  [ "$(cat "$CACHE")" = "$before" ]
+}
+
+@test "the build's yq answers no kind of an installed package that declares one: kept, 1" {
+  declaring
+  fake_yq 'case "$*" in *")] | length") echo 1;; esac; exit 0'
+  run build
+  [ "$status" -ne 0 ]
+  [ "$(cat "$CACHE")" = "$before" ]
+}
+
+@test "ppm fails: kept, 1" {
+  declaring
+  printf '#!/bin/sh\necho "[{"\nexit 1\n' > "$BATS_TEST_TMPDIR/bin/ppm"
+  run build
+  [ "$status" -ne 0 ]
+  [ "$(cat "$CACHE")" = "$before" ]
+}
+
+@test "a whole build replaces it: the installed package's kinds" {
+  declaring
+  run build
+  [ "$status" -eq 0 ]
+  grep -qx 'people resource person hrm person.yml package=anfs/hrm' "$CACHE"
+  ! grep -q notes "$CACHE"
+}

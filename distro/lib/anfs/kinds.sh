@@ -241,9 +241,12 @@ _anfs_kinds_fresh() {
 
 # Write the cache from `ppm list --meta kinds`: first a `#watch <file>` line for each installed
 # package's package.yml (ppm_installed_manifests: through the first link it made), then its
-# declarations, one line each in the register's format with package=<org>/<name>
+# declarations, one line each in the register's format with package=<org>/<name>. The cache is
+# replaced only by a whole build (anfs-vrahl): a step that fails (ppm, the tracker's read, yq) or a
+# build with no kind of an installed package that declares one leaves it as it was and returns 1,
+# so the next start builds it again (ppm's tracker is still newer) and a reader keeps the old one
 _anfs_kinds_build() {
-  local cache="$1" json f
+  local cache="$1" json manifests rows="" want f tmp
   _anfs_kinds_ppm || return 1
   # no tracker to read: no register to write (an empty one would hide every package's kinds)
   ppm_installed_watch
@@ -252,20 +255,24 @@ _anfs_kinds_build() {
   [[ -x "${ANFS_DISTRO_BIN:-}/ppm" ]] || return 1
   json=$(_ANFS_KINDS_BUILDING=1 ANFS_LOG=off ANFS_JSON= "$ANFS_DISTRO_BIN/ppm" list --meta kinds --json </dev/null 2>/dev/null) ||
     return 1
-  (
+  manifests=$(ppm_installed_manifests) || return 1
+  if [[ "$json" == *[![:space:]]* && "$json" != "[]" ]]; then
+    local sel='.[] | select(.status == "installed" or .status == "outdated") | .package as $p | (.value | from_json) as $v'
+    # how many kinds the installed packages declare: a build with none of them is no register
+    want=$(printf '%s' "$json" | yq -p json -r "[$sel | [\$v] | flatten | .[] | select(tag == \"!!map\")] | length" 2>/dev/null) ||
+      return 1
+    rows=$(printf '%s' "$json" | yq -p json -r "$sel"' | '"$_ANFS_KINDS_EXPR"' | sub(" -- "; " package=" + $p + " -- ") | (select(test(" package=")) // (. + " package=" + $p))' 2>/dev/null) ||
+      return 1
+    [[ "$want" =~ ^[0-9]+$ ]] || return 1
+    (( want == 0 )) || [[ "$rows" == *[![:space:]]* ]] || return 1
+  fi
+  tmp="$cache.$$"
+  {
     while IFS= read -r f; do
       [[ -z "$f" ]] || printf '#watch %s\n' "$f"
-    done < <(ppm_installed_manifests)
-    [[ "$json" == *[![:space:]]* && "$json" != "[]" ]] || exit 0
-    printf '%s' "$json" | yq -p json -r '.[] | select(.status == "installed" or .status == "outdated")
-    | .package as $p | (.value | from_json) as $v | '"$_ANFS_KINDS_EXPR"' | sub(" -- "; " package=" + $p + " -- ") | (select(test(" package=")) // (. + " package=" + $p))'
-  ) > "$cache.$$" 2>/dev/null || {
-    # declarations that do not read are none until a package.yml or the tracker changes: kept
-    # watched, never read again on every start
-    grep '^#watch ' "$cache.$$" > "$cache.$$.w" 2>/dev/null; mv -f "$cache.$$.w" "$cache"
-    rm -f "$cache.$$"; return 1
-  }
-  mv "$cache.$$" "$cache"
+    done <<< "$manifests"
+    [[ -z "$rows" ]] || printf '%s\n' "$rows"
+  } > "$tmp" 2>/dev/null && mv -f "$tmp" "$cache" 2>/dev/null || { rm -f "$tmp"; return 1; }
 }
 
 anfs_kinds() {
