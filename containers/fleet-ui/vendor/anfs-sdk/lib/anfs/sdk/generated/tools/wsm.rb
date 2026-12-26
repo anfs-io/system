@@ -453,7 +453,8 @@ module Anfs
           #
           # One space by its id (as wsm ls names it, not a prefix): wsm ls's keys and
           # its files and links, then each skill and repository it declares (as skill ls
-          # and repo ls list them, a repository by its name), its policy
+          # and repo ls list them, a repository by its name; a source linked in too,
+          # its source named), its policy
           # (agm.coordinator and wsm.anfs, each value's layer named: space.yml,
           # WSM_ANFS or wsm's default; --json merged: values, provenance, layers), its
           # settings (wsm:, inherited down the spaces, each value's layer named; --json
@@ -843,16 +844,14 @@ module Anfs
         # wsm repo: 5 methods
         class Repo < ::Anfs::SDK::Tool
           # The result of wsm.repo.list: a row with the fields ahead (String, nil), dir (String, nil), name
-          # (String, nil), path (String, nil), repository (String, nil), source (String, nil), source_dir
-          # (String, nil), space (String, nil), status (String, nil), url (String, nil).
+          # (String, nil), path (String, nil), repository (String, nil), space (String, nil), status (String,
+          # nil), url (String, nil).
           ListResult = ::Anfs::SDK::Result.define(
             ahead: nil,
             dir: nil,
             name: nil,
             path: nil,
             repository: nil,
-            source: nil,
-            source_dir: nil,
             space: nil,
             status: nil,
             url: nil
@@ -883,7 +882,9 @@ module Anfs
           # Each repository under SPEC, none: the active space's and its subspaces'
           # (the current directory's; outside every space, every one); --space SPACES
           # those spaces' in its place (a comma list; all: every space). Its URL is
-          # --json only (or --columns=repository,url).
+          # --json only (or --columns=repository,url). A space's own repositories: a
+          # source linked into it (a source: entry) is anfs source's (anfs source ls),
+          # left out of every repo command.
           #
           # Method wsm.repo.list (wsm repo list; aliases: ls). Grant: read. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
@@ -898,9 +899,6 @@ module Anfs
           # @param path [String, Array<String>] Only the rows whose path matches: globs (--path=GLOBS)
           # @param dir [String, Array<String>] Only the rows whose dir matches: globs (--dir=GLOBS)
           # @param name [String, Array<String>] Only the rows whose name matches: globs (--name=GLOBS)
-          # @param source [String, Array<String>] Only the rows whose source matches: globs (--source=GLOBS)
-          # @param source_dir [String, Array<String>] Only the rows whose source_dir matches: globs
-          #   (--source_dir=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
@@ -923,8 +921,6 @@ module Anfs
             path: nil,
             dir: nil,
             name: nil,
-            source: nil,
-            source_dir: nil,
             sort: nil,
             columns: nil,
             limit: nil,
@@ -943,8 +939,6 @@ module Anfs
               "path" => path,
               "dir" => dir,
               "name" => name,
-              "source" => source,
-              "source_dir" => source_dir,
               "sort" => sort,
               "columns" => columns,
               "limit" => limit,
@@ -959,8 +953,9 @@ module Anfs
           #
           # Clone what the installed spaces under SPEC declare and is missing (none:
           # the active space and its subspaces), or the one REPOSITORY (as repo list
-          # names it); nothing is pulled. A source: entry's source is cloned where
-          # anfs keeps it, and linked
+          # names it); nothing is pulled. A source: entry is anfs source's and not
+          # listed, but its link is made when it is missing, its source cloned where
+          # anfs keeps it first when it is not cloned yet
           #
           # Method wsm.repo.install (wsm repo install). Grant: write. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
@@ -998,7 +993,7 @@ module Anfs
           # the active space's and its subspaces' (the current directory's), or the
           # --space SPACES' (all: every space's). A space's own repositories only: a
           # source: entry (a source linked into the space) is pushed by anfs source
-          # push, and naming one says so.
+          # push.
           #
           # Method wsm.repo.push (wsm repo push). Grant: write. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
@@ -1075,9 +1070,9 @@ module Anfs
           # to SPACE: its entry leaves its space's space.yml for SPACE's, comments and
           # keys kept, and its clone moves in one rename, so its uncommitted changes,
           # stashes, branches and worktrees go with it (the worktrees elsewhere are
-          # repaired). A source: entry's link moves; the source stays where anfs keeps
-          # it. Refused when something is at the new place, or it is on another
-          # filesystem. As mv: silent when it is done, -v says each step as it is
+          # repaired). A source: entry is anfs source's, never moved. Refused when
+          # something is at the new place, or it is on another filesystem. As mv: silent when it is done, -v
+          # says each step as it is
           # done, -n each step it would take; it asks first only with -i. --commit
           # commits the two space.yml in their sources
           #
@@ -1126,7 +1121,8 @@ module Anfs
           # 10 of
           # a-z0-9, never changed (a docs store's index is named by it). STATUS ok, no
           # id, uncommitted (in the working tree, not on the default branch yet),
-          # invalid id, duplicate id, not cloned
+          # invalid id, duplicate id, not cloned. A source: entry is anfs source's: its
+          # id is the source's (anfs source ls)
           #
           # Method wsm.repo.show (wsm repo show). Grant: read, write with new. Package: anfs/wsm.
           # Experimental: it may change or go in any release.

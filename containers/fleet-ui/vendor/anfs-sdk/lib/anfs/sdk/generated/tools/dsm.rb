@@ -538,14 +538,13 @@ module Anfs
           # Prints its path (FORMAT.md 2.9), then its link in the anfs ui when
           # DSM_UI_URL is set (--json: path, type, url, commit). -n: where it would
           # write, nothing written (--json: path, type, exists, url; 73 as the write).
-          # --attach research|review|findings <id> [description]: a typed attachment of
-          # the record (<id>-<slug>.<type>.md beside it), its description given.
+          # --attach <type> <id> [description]: an attachment of the record beside it.
           #
           # Method dsm.doc.create (dsm doc create; aliases: new). Grant: write. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
           # @param type [String, Numeric] adr standard guide glossary note, the project's (type)
-          # @param attach [String, Numeric] research, review or findings: an attachment of the id given (type)
+          # @param attach [String, Numeric] research, review or findings: of the id given (type)
           # @param from [String, Numeric] The whole document, front matter too (- is stdin) (file)
           # @param name [String, Numeric] Its file's name at its type's home (<name>.md) (name)
           # @param replace [Boolean] Write over the document of that name
