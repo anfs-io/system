@@ -147,6 +147,22 @@ class WimItemsListTest < WimItemsBase
     assert_has(reads, ["wim.item.list", { "repo" => repo, "up" => true }]) # Admin's: every store's, its own rows
   end
 
+  test "gives the title the free width, the other columns their content's (anfs-9oniv)" do
+    get "/admin/items"
+
+    table = body[/<table [^>]*class="[^"]*items-table[^>]*>/]
+    assert_match(/class="[^"]*\blist-fit table-auto\b/, table) # the kit's main column: Title, the second
+    assert_includes(table, 'data-main="2"')
+    refute_includes(table, "table-fixed")
+    heads = body[%r{<thead.*?</thead>}m]
+    refute_match(/\bw-(\d+|px)\b/, heads) # no column of a set width
+    # a column hides by the list's own width (the kit's box a container), not the viewport's
+    assert_match(/<div class="items-list @container /, body)
+    assert_match(/<th [^>]*class="[^"]*\bsm:@max-4xl:hidden"[^>]*data-sort-key="kind"/, heads)
+    assert_match(/<th [^>]*class="[^"]*\bsm:@max-3xl:hidden"[^>]*data-sort-key="unit"/, heads)
+    refute_match(/\bmax-(lg|md):hidden\b/, body[%r{<table .*?</table>}m])
+  end
+
   test "shows the done and dropped when a state filter asks for them" do
     get "/admin/items?state=done"
 

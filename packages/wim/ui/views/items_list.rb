@@ -78,14 +78,18 @@ module Views
       CELL = "px-3 py-0 align-middle max-sm:border-0 max-sm:p-0"
       ROW = "items-row relative border-b border-border text-sm hover:bg-accent sm:h-9 max-sm:flex max-sm:flex-wrap " \
             "max-sm:items-center max-sm:gap-x-3 max-sm:gap-y-0.5 max-sm:px-3 max-sm:py-2"
-      # Each column's header and cell width, and where it hides (a narrow desk: kind and who; a phone:
-      # the headers, and the row's own rules)
-      WIDTHS = { "id" => "w-44", "title" => nil, "state" => "w-24", "kind" => "w-16 max-lg:hidden",
-                 "priority" => "w-24", "unit" => "w-36 max-md:hidden", "waiting" => "w-28 max-lg:hidden",
-                 "updated" => "w-28" }.freeze
+      # Each column is its content's width, the title the rest (the kit's main column, anfs-9oniv).
+      # Where one hides: by the list's own width (the kit's box is a container, which the sidebar
+      # beside it narrows), not the viewport's: kind and who below 56rem, the unit below 48rem, the
+      # priority (and the state's word) below 42rem, the age below 36rem; on a phone the headers, and
+      # the row's own rules.
+      HIDES = { "kind" => "sm:@max-4xl:hidden", "waiting" => "sm:@max-4xl:hidden", "unit" => "sm:@max-3xl:hidden",
+                "priority" => "sm:@max-2xl:hidden", "updated" => "sm:@max-xl:hidden" }.freeze
       # The columns: WimUi::SORT_COLUMNS' (read when rendered: the views load before lib/)
       def self.columns
-        @columns ||= WimUi::SORT_COLUMNS.map { Column.new(key: it.key, label: it.label, width: WIDTHS[it.key]) }
+        @columns ||= WimUi::SORT_COLUMNS.map do |sort|
+          Column.new(key: sort.key, label: sort.label, width: HIDES[sort.key], main: sort.key == "title")
+        end
       end
 
       # params: the page's query (its page and per: Anfs::Pager; the filters, group and order are filters');
@@ -186,15 +190,16 @@ module Views
             end
           end
           td(class: "#{CELL} max-sm:-order-1") { state(item) }
-          td(class: "#{CELL} text-xs text-muted-foreground max-lg:hidden") { item.kind.to_s }
-          td(class: "#{CELL} #{"max-sm:hidden" if item.priority.nil?}") { priority(item) }
-          td(class: "#{CELL} unit truncate text-xs text-muted-foreground max-md:hidden max-sm:ml-auto max-sm:block") do
+          td(class: "#{CELL} text-xs text-muted-foreground max-sm:hidden #{HIDES["kind"]}") { item.kind.to_s }
+          td(class: "#{CELL} #{HIDES["priority"]} #{"max-sm:hidden" if item.priority.nil?}") { priority(item) }
+          td(class: "#{CELL} unit truncate text-xs text-muted-foreground #{HIDES["unit"]} " \
+                    "max-sm:ml-auto max-sm:block") do
             item.unit.to_s
           end
-          td(class: "#{CELL} max-lg:hidden #{WimUi.waiting_on(item) ? "max-sm:block" : "max-sm:hidden"}") do
+          td(class: "#{CELL} #{HIDES["waiting"]} #{WimUi.waiting_on(item) ? "max-sm:block" : "max-sm:hidden"}") do
             waiting(item)
           end
-          td(class: "#{CELL} age text-xs text-muted-foreground tabular-nums") do
+          td(class: "#{CELL} age text-xs text-muted-foreground tabular-nums #{HIDES["updated"]}") do
             time(datetime: WimUi.updated(item), title: "Updated #{WimUi.updated(item)}") do
               WimUi.age(WimUi.updated(item)).to_s
             end
@@ -212,13 +217,13 @@ module Views
         end
       end
 
-      # Its icon, and its word (on a phone for a screen reader only); blocked, on an open item that is
-      # not ready, beside it (what it waits on in the tooltips)
+      # Its icon, and its word (on a phone, and in a narrow list, for a screen reader only); blocked, on
+      # an open item that is not ready, beside it (what it waits on in the tooltips)
       def state(item)
         span(class: "flex items-center gap-1.5",
              title: (WimUi.waits_on(item) if WimUi.blocked?(item))) do
           state_icon(item)
-          span(class: "text-xs text-muted-foreground max-sm:sr-only", aria_hidden: "true") do
+          span(class: "text-xs text-muted-foreground max-sm:sr-only sm:@max-2xl:sr-only", aria_hidden: "true") do
             WimUi::GROUP_LABELS.fetch(WimUi.column(item), item.state.to_s)
           end
           blocked_mark(item)
@@ -248,12 +253,13 @@ module Views
 
         recent = closed.select { WimUi.recent?(it) }
         unless recent.empty?
-          details(class: "items-recent mt-3 overflow-hidden rounded-lg border border-border bg-background") do
+          details(class: "items-recent @container mt-3 overflow-hidden rounded-lg border border-border " \
+                         "bg-background") do
             summary(class: "flex min-h-9 cursor-pointer items-center gap-2 px-3 text-xs font-semibold") do
               plain "Done this week"
               span(class: "font-normal text-muted-foreground tabular-nums") { recent.size.to_s }
             end
-            render RubyUI::Table.new(class: "items-table table-fixed border-t border-border max-sm:block") do
+            render RubyUI::Table.new(**table_attrs("border-t border-border")) do
               render RubyUI::TableHeader.new(class: "sr-only") { render(RubyUI::TableRow.new) { headers } }
               render(RubyUI::TableBody.new(class: "max-sm:block")) do
                 WimUi.ordered(recent, @filters.sort).each { row(it) }
