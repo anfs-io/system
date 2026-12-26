@@ -190,10 +190,9 @@ releases/, context/), checked; --name its file (default: the title's slug).
 Prints its path (FORMAT.md 2.9), then its link in the anfs ui when
 DSM_UI_URL is set (--json: path, type, url, commit). -n: where it would
 write, nothing written (--json: path, type, exists, url; 73 as the write).
---attach research|review|findings <id> [description]: a typed attachment of
-the record (<id>-<slug>.<type>.md beside it), its description given." \
+--attach <type> <id> [description]: an attachment of the record beside it." \
   --opt "--type type: adr standard guide glossary note, the project's" \
-  --opt "--attach type: research, review or findings: an attachment of the id given" \
+  --opt "--attach type: research, review or findings: of the id given" \
   --opt "--from file: The whole document, front matter too (- is stdin)" \
   --opt "--name name: Its file's name at its type's home (<name>.md)" \
   --opt "--replace: Write over the document of that name" \
