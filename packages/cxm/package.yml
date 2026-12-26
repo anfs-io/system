@@ -28,5 +28,5 @@ meta:
     - {name: context-summaries, class: state, noun: summary}
   keeps: {state: [cxm]}
   rpc: true
-  section: section.schema.yml
+  section: {schema: section.schema.yml}
   schedule: {name: context, every: 15m, run: [cxm, gather, --due, -a, --commit], timeout: 10m}

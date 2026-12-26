@@ -101,14 +101,16 @@ caller() { bash -c 'set -euo pipefail; source "$ANFS_LIB/bash.sh"; source "$ANFS
 
 # --- the declarations -------------------------------------------------------------------------
 
-@test "the declarations: installed packages' meta: section:, keyed by the package's name; its command when it links one" {
+@test "the declarations: installed packages' meta: section:, keyed by the package's name; its command when it gives the block and is linked" {
   declares acme/docsy installed
   declares acme/taggy outdated
   declares acme/off null                         # not installed
   declares acme/quiet installed "" nothing       # links no command of its name: its schema alone
+  declares acme/plain installed "" plain false   # its command gives no block (anfs-usj6z): its schema alone
+  printf '#!/bin/sh\nexit 64\n' > "$SEC_BIN/plain" && chmod +x "$SEC_BIN/plain"
   run caller 'anfs_sections_load; for k in "${ANFS_SECTION_KEYS[@]}"; do echo "$k ${ANFS_SECTION_TOOL[$k]:--} ${ANFS_SECTION_PKG[$k]} ${ANFS_SECTION_SCHEMA[$k]##*/}"; done'
   [ "$status" -eq 0 ]
-  [ "$output" = $'docsy docsy acme/docsy section.schema.yml\nquiet - acme/quiet section.schema.yml\ntaggy taggy acme/taggy section.schema.yml' ]
+  [ "$output" = $'docsy docsy acme/docsy section.schema.yml\nplain - acme/plain section.schema.yml\nquiet - acme/quiet section.schema.yml\ntaggy taggy acme/taggy section.schema.yml' ] || { echo "$output"; false; }
   # cached: asked of ppm once, again when the tracker changes (ppm replaces a record: its folder's
   # time changes)
   run caller 'anfs_sections_load'

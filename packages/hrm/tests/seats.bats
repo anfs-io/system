@@ -24,7 +24,7 @@ setup() { hrm_setup; }
 
 @test "seat: adds the seat to the space.yml in the source: its hrm: block added at the end, or rewritten alone, the rest kept" {
   # the schema's title is the comment hrm writes above the block
-  [ "$(yq -r '.meta.section' "$BATS_TEST_DIRNAME/../package.yml")" = section.schema.yml ]
+  [ "$(yq -r '.meta.section.schema' "$BATS_TEST_DIRNAME/../package.yml")" = section.schema.yml ]
   [ "$(yq -r '.title' "$BATS_TEST_DIRNAME/../section.schema.yml")" = "the space's seats: who holds each role" ]
   [ "$(yq -r '.properties | keys | join(",")' "$BATS_TEST_DIRNAME/../section.schema.yml")" = people ]
   local f="$ACME/spaces/web/space.yml"

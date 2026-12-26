@@ -2115,14 +2115,15 @@ help` documents the commands.
     always.
   - **Its blocks** (the space-sections contract: anfs-01amm, anfs-98gdy, lib/anfs/sections.sh,
     docs/concepts/space-sections.md): every package that declares a block of space.yml
-    (`package.yml` `meta: {section: section.schema.yml}`, its block's schema; the block keyed by
-    the package's name; cached from `ppm list --meta section` in
-    `$ANFS_STATE_HOME/sections/declared`) and has a command with a `section` command is called
+    (`package.yml` `meta: {section: {schema: section.schema.yml}}`, its block's schema; the block
+    keyed by the package's name; cached from `ppm list --meta section` in
+    `$ANFS_STATE_HOME/sections/declared`) and says its command has a `section` command
+    (`command: true` beside `schema:`; anfs-usj6z) is called
     for its block (`<tool> section`, a read, no key argument: `{"key": "<package>", "value":
     <the block, a map, or null>}`): with `-i` each asks at the terminal, without each takes its
     default, from the `sections:` maps (by block) of machine.yml, the organisation's file and the
-    ancestors' space.yml (layers.sh), else its own. A package with no command (anfsd, telemetry)
-    declares its schema alone, and wsm create leaves its block out. wsm writes the blocks in their
+    ancestors' space.yml (layers.sh), else its own. A package without `command: true` (anfsd, cxm,
+    hrm, pcm, pmm, rsm) declares its schema alone, and wsm create leaves its block out. wsm writes the blocks in their
     order, each under its package's one-line comment (its schema's `title`), validates against
     the composed schema and writes once; a tool's failure, a block declared by two packages of
     one name or one of wsm's own (`id`, `repositories`, `sections`, `wsm`), or a result that

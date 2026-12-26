@@ -88,7 +88,8 @@ packages: it calls whatever the installed packages declare. The contract is
 `lib/anfs/sections.sh`:
 
 1. Declare it in the package's `package.yml`, where the kinds are declared: `meta: {section:
-   section.schema.yml}`, the path of the block's schema, relative to the package's directory. The
+   {schema: section.schema.yml}}`, the path of the block's schema, relative to the package's
+   directory, and `command: true` beside it when the package's command gives the block (3). The
    block's key is the package's name (the part after `org/`), not the command's. One package owns
    a block: two installed packages of one name declaring one are refused.
 2. Write the schema: JSON Schema (draft 2020-12) in YAML, `type: object`, the part wsm reads
@@ -98,7 +99,7 @@ packages: it calls whatever the installed packages declare. The contract is
    full stop); its `properties` are in the order the block's keys are written. wsm composes it
    into space.yml's schema, and `wsm validate` checks the block against it; a block whose package
    is not installed on this machine is a warning, kept.
-3. A package with a command gives the block's default and questions too. In the tool, source
+3. A package whose command says `command: true` gives the block's default and questions too. In the tool, source
    `sections.sh`, call `anfs_section_declare` before `cli_standard`, and define
    `section_default` (its built-in default, JSON; `null` leaves the block out),
    `section_questions` (a JSON array: `id`, `prompt`, `type` input, confirm, select or multi,
@@ -111,8 +112,8 @@ packages: it calls whatever the installed packages declare. The contract is
    cascade); otherwise it prints `{"key": "<package>", "value": <the block>}`. It is a read under
    the toolkit API: the write is `wsm create`.
 
-A package with no command (anfsd, telemetry) declares its schema alone; `wsm create` leaves its block
-out. dsm (`stores`), psm (`skills`) and agm (`coordinator`, `mcp`) are the examples of contributors;
+A package without `command: true` (anfsd, cxm, rsm, hrm, pcm, pmm) declares its schema alone,
+whatever command it has: nothing is asked of it, and `wsm create` leaves its block out. dsm (`stores`), psm (`skills`) and agm (`coordinator`, `mcp`) are the examples of contributors;
 anfsd, cxm, rsm, hrm, pcm and pmm declare their schemas.
 
 ## The older shape

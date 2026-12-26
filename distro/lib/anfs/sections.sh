@@ -12,15 +12,19 @@
 # Declared, as the kinds are (anfs-x11ls), in the package.yml of the package:
 #
 #   meta:
-#     section: section.schema.yml    # its block's schema, relative to the package's directory
+#     section:
+#       schema: section.schema.yml   # its block's schema, relative to the package's directory
+#       command: true                # its command gives the block's default and questions
 #
 # The schema is JSON Schema (draft 2020-12) in YAML, the part wsm's space.yml schema reads; its
 # top-level title is the block's one-line comment, written above it (`# psm: <title>`), and its
 # properties are in the order the block's keys are written. wsm composes it into space.yml's schema
 # at properties.<package> (`wsm validate` checks the block against it; a block whose package is
-# not installed is a warning, kept). A package whose command (.local/bin/<package>) has a
-# `section` command also gives the block's default and questions to wsm create; one without (anfsd,
-# telemetry) declares the schema alone.
+# not installed is a warning, kept). A package that says command: true, and links its command
+# (.local/bin/<package>), has a `section` command (anfs_section_declare, below): it also gives the
+# block's default and questions to wsm create. One without (anfsd, cxm, hrm, pcm, pmm, rsm,
+# telemetry) declares the schema alone, whatever command it has: nothing is asked of it, and wsm
+# create leaves its block out.
 #
 # The installed packages' declarations are `ppm list --meta section --json`'s, cached in
 # $ANFS_STATE_HOME/sections/declared (block<TAB>tool<TAB>package<TAB>schema; tool - for none) and
@@ -82,10 +86,16 @@ declare -gA ANFS_SECTION_TOOL=() ANFS_SECTION_PKG=() ANFS_SECTION_SCHEMA=() ANFS
 
 # --- the caller's side -------------------------------------------------------------------------
 
+# A package's meta.section as ppm gives it (value: the map, as JSON) into $s, kept when it names
+# a schema (a map with schema:, a path with no blank or quote)
+_ANFS_SECTIONS_DECL='(.value // "" | from_json) as $s | select($s | tag == "!!map")
+  | select(($s.schema // "") | test("^[^\"\t\n ]+$"))'
+
 # Write the cache from ppm: one line per block an installed package declares, its tool the
-# package's own command when the package links it (.local/bin/<name>: ppm_installed_bins), else -
+# package's own command when it says that command gives the block (command: true) and the package
+# links it (.local/bin/<name>: ppm_installed_bins), else -
 _anfs_sections_build() {
-  local cache="$1" json pkg val dir name tool schema
+  local cache="$1" json pkg val dir cmd name tool schema
   local -A owner=()
   [[ -x "$ANFS_DISTRO_BIN/ppm" ]] || return 1
   json=$(ANFS_LOG=off "$ANFS_DISTRO_BIN/ppm" list --meta section --json </dev/null 2>/dev/null) || return 1
@@ -95,16 +105,17 @@ _anfs_sections_build() {
   done < <(ppm_installed_bins)
   mkdir -p "${cache%/*}"
   {
-    while IFS=$'\t' read -r pkg val dir; do
+    while IFS=$'\t' read -r pkg val dir cmd; do
       [[ "$pkg" == */* && -n "$val" && -n "$dir" ]] || continue
       name=${pkg#*/}
       [[ "$name" =~ ^[a-z][a-z0-9-]*$ && "$val" != /* && "$val" != *..* ]] || continue
       schema="$dir/$val"
+      # its tool: only a package that says its command gives the block (command: true) and ships it
       tool=-
-      [[ "${owner[$name]:-}" != "$pkg" ]] || tool=$name
+      [[ "$cmd" != true || "${owner[$name]:-}" != "$pkg" ]] || tool=$name
       printf '%s\t%s\t%s\t%s\n' "$name" "$tool" "$pkg" "$schema"
     done < <(printf '%s' "$json" | yq -p json -r '.[] | select(.status == "installed" or .status == "outdated")
-      | select((.value // "") | test("^[^\"\t\n ]+$")) | .package + "\t" + .value + "\t" + (.dir // "")' 2>/dev/null)
+      | '"$_ANFS_SECTIONS_DECL"' | .package + "\t" + $s.schema + "\t" + (.dir // "") + "\t" + (($s.command // false) | tostring)' 2>/dev/null)
   } > "$cache.$$" || { rm -f "$cache.$$"; return 1; }
   mv "$cache.$$" "$cache"
 }
@@ -150,7 +161,7 @@ anfs_sections_known() {
     # the first is the highest-priority source's (ppm list's order)
     [[ -n "${ANFS_SECTION_KNOWN[${pkg#*/}]:-}" ]] || ANFS_SECTION_KNOWN[${pkg#*/}]="$dir/$val"
   done < <(ANFS_LOG=off "$ANFS_DISTRO_BIN/ppm" list --meta section --all --json </dev/null 2>/dev/null |
-    yq -p json -r '.[] | select((.value // "") | test("^[^\"\t\n ]+$")) | .package + "\t" + .value + "\t" + (.dir // "")' 2>/dev/null)
+    yq -p json -r '.[] | '"$_ANFS_SECTIONS_DECL"' | .package + "\t" + $s.schema + "\t" + (.dir // "")' 2>/dev/null)
   return 0
 }
 

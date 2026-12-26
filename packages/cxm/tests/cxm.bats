@@ -161,7 +161,7 @@ records() { ls "$HOME/spaces/acme/docs/context" 2>/dev/null | tr '\n' ' '; }
 @test "new: its cxm: block added at the end of space.yml (the source), the rest as it was; once; the AGENTS.md line said, not written" {
   local f="$HOME/src/spaces/acme/space.yml" before
   # the schema's title is the comment cxm writes above the block
-  [ "$(yq -r '.meta.section' "$CPKG/package.yml")" = section.schema.yml ]
+  [ "$(yq -r '.meta.section.schema' "$CPKG/package.yml")" = section.schema.yml ]
   [ "$(yq -r '.title' "$CPKG/section.schema.yml")" = "what the space's context gathers" ]
   [ "$(yq -r '.properties | keys | join(",")' "$CPKG/section.schema.yml")" = context ]
   printf 'id: acmeid0001\nrepositories: []\n\n# dsm: the docs\ndsm:\n  stores:\n    docs: docs   # its own\n' > "$f"

@@ -6362,7 +6362,7 @@ _space_name_reserved() {
 # --- space sections: each tool's part of a new space.yml (lib/anfs/sections.sh, anfs-01amm) -------
 #
 # wsm create asks every package that declares a block (package.yml meta: section:, keyed by its name)
-# and has a command for its part: the declarations come from ppm, so wsm names none of them.
+# and a command that gives it (command: true) for its part: the declarations come from ppm, so wsm names none of them.
 # Without -i each takes its defaults, the cascade's (sections: in machine.yml, the organisation's
 # file, then each ancestor's space.yml, by block) else its own; with -i each asks at the terminal.
 # The blocks are written in their order (x-wsm-blocks), each under its package's one-line comment,

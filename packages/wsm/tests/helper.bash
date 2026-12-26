@@ -152,19 +152,26 @@ ninstalled() { installed | grep -c . || true; }
 ls_field() { wsm ls --json 2>/dev/null | yq -p json -r ".[] | select(.space == \"$1\") | .$2"; }
 
 # The kernel's packages' blocks of space.yml, declared installed as ppm would give them (their
-# section.schema.yml from this checkout; lib/anfs/sections.sh), with no command of theirs linked:
-# wsm validate checks each block against its package's schema. After load
-# ../../core/tests/sections and sections_setup (its stub ppm and $SEC_META).
+# package.yml's meta.section, its schema from this checkout; lib/anfs/sections.sh), with no
+# command of theirs linked: wsm validate checks each block against its package's schema. After
+# load ../../core/tests/sections and sections_setup (its stub ppm and $SEC_META).
 # Usage: kernel_blocks <package>...
 kernel_blocks() {
   local p d
   mkdir -p "$SEC_TRACKER/anfs"
   for p in "$@"; do
     d=$(cd "$BATS_TEST_DIRNAME/../../$p" && pwd)
-    P="anfs/$p" D="$d" yq -i -p json -o json -I=0 '. += [{"package": strenv(P), "status": "installed", "value": "section.schema.yml", "dir": strenv(D)}]' "$SEC_META"
+    kernel_declared "$p" "$d"
     echo 'files: []' > "$SEC_TRACKER/anfs/$p.yml"
   done
   rm -f "$ANFS_STATE_HOME/sections/declared"
+}
+
+# A kernel package's meta.section added to $SEC_META as `ppm list --meta section --json` gives it
+# (value: the map, as JSON). Usage: kernel_declared <package> <its directory>
+kernel_declared() {
+  P="anfs/$1" D="$2" V="$(yq -o json -I=0 '.meta.section' "$2/package.yml")" yq -i -p json -o json -I=0 \
+    '. += [{"package": strenv(P), "status": "installed", "value": strenv(V), "dir": strenv(D)}]' "$SEC_META"
 }
 
 # A space's id, as wsm show --json says it (null: none)

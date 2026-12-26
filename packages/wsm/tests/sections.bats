@@ -1,13 +1,13 @@
 #!/usr/bin/env bats
 # wsm create and the space-sections contract (lib/anfs/sections.sh, anfs-01amm, anfs-98gdy): every
-# package that declares a block of space.yml (meta: section:, keyed by its name) and has a command
-# gives its block; -i asks (a terminal: the answers piped in with ANFS_TEST_TERMINAL=1), without it
-# each takes the cascade's default or its own; wsm writes the blocks in their order, each after a
-# blank line under its package's one-line comment, validates and writes once, silent but for what
-# comes next (-v: which package wrote what); conflicts are refused with nothing written. wsm
-# sections is the read the ui's wizard calls. Fixture contributors and a stub ppm
-# (core/tests/sections.bash); the kernel's own contributors (agm, dsm, psm; anfsd's schema alone) in
-# the last tests, from this checkout.
+# package that declares a block of space.yml (meta: section:, keyed by its name) and a command that
+# gives it (command: true) gives its block; -i asks (a terminal: the answers piped in with
+# ANFS_TEST_TERMINAL=1), without it each takes the cascade's default or its own; wsm writes the
+# blocks in their order, each after a blank line under its package's one-line comment, validates
+# and writes once, silent but for what comes next (-v: which package wrote what); conflicts are
+# refused with nothing written. wsm sections is the read the ui's wizard calls. Fixture
+# contributors and a stub ppm (core/tests/sections.bash); the kernel's own contributors (agm, dsm,
+# psm; the others' schemas alone) in the last tests, from this checkout.
 # Run: bats packages/wsm/tests/sections.bats
 
 load ../../core/tests/not
@@ -174,6 +174,20 @@ yml() { cat "$SRC/$1/space.yml"; }
   [ "$status" -eq 1 ] && [[ "$output" == *$'error\tquiet\tis a string: it takes a map'* ]] || { echo "$output"; false; }
 }
 
+@test "a package with a command that has no section command: its schema alone, its command never asked (anfs-usj6z)" {
+  printf '#!/bin/sh\necho "plain: unknown command $1" >&2\nexit 64\n' > "$SEC_BIN/plain"
+  chmod +x "$SEC_BIN/plain"
+  declares acme/plain installed "what it plans" plain false
+  run --separate-stderr wsm section list acme/marketing
+  [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
+  [[ "$output" != *plain* ]]
+  run --separate-stderr wsm create acme/marketing
+  [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
+  [[ "$stderr" != *"unknown command"* ]]
+  [ "$(yq '.plain' "$SRC/marketing/space.yml")" = null ]
+  [ "$(yq '.taggy.tags[0]' "$SRC/marketing/space.yml")" = base ]
+}
+
 @test "--commit: the one space.yml committed, with its blocks" {
   src_git acme
   run --separate-stderr wsm create acme/marketing --commit
@@ -196,32 +210,40 @@ yml() { cat "$SRC/$1/space.yml"; }
 
 # --- the kernel's own contributors ---------------------------------------------------------------
 
-# agm, dsm and psm from this checkout, declared as their package.yml declare them (their real
-# schemas, their commands linked), and anfsd's schema alone (no command of its gives its block)
+# Every kernel package that declares a block, as its package.yml declares it (its real schema),
+# its command linked when it has one: agm, dsm and psm give their blocks (command: true); anfsd,
+# cxm, hrm, pcm, pmm and rsm declare their schemas alone, and the commands of those that have one
+# (cxm's has no section command: anfs-usj6z) are never asked
 kernel_contributors() {
-  local t d
+  local y t d
   echo '[]' > "$SEC_META"
-  for t in agm dsm psm; do
-    d=$(cd "$BATS_TEST_DIRNAME/../../$t" && pwd)
-    [ "$(yq -r '.meta.section' "$d/package.yml")" = section.schema.yml ]
-    printf '#!/bin/sh\nexec "%s" "$@"\n' "$d/home/.local/bin/$t" > "$SEC_BIN/$t"
-    chmod +x "$SEC_BIN/$t"
-    P="anfs/$t" D="$d" yq -i -p json -o json -I=0 '. += [{"package": strenv(P), "status": "installed", "value": "section.schema.yml", "dir": strenv(D)}]' "$SEC_META"
-    mkdir -p "$SEC_TRACKER/anfs"
-    printf 'files:\n  - ".local/bin/%s"\n' "$t" > "$SEC_TRACKER/anfs/$t.yml"
+  mkdir -p "$SEC_TRACKER/anfs"
+  for y in "$BATS_TEST_DIRNAME"/../../*/package.yml; do
+    [ "$(yq -r '.meta.section // ""' "$y")" != "" ] || continue
+    d=$(cd "${y%/package.yml}" && pwd) t=${d##*/}
+    kernel_declared "$t" "$d"
+    if [[ -x "$d/home/.local/bin/$t" ]]; then
+      printf '#!/bin/sh\nexec "%s" "$@"\n' "$d/home/.local/bin/$t" > "$SEC_BIN/$t"
+      chmod +x "$SEC_BIN/$t"
+      printf 'files:\n  - ".local/bin/%s"\n' "$t" > "$SEC_TRACKER/anfs/$t.yml"
+    else
+      echo 'files: []' > "$SEC_TRACKER/anfs/$t.yml"
+    fi
   done
-  kernel_blocks anfsd
+  rm -f "$ANFS_STATE_HOME/sections/declared"
 }
 
-@test "the kernel's contributors: their package.yml declare agm, dsm and psm's blocks (anfsd's schema alone)" {
+@test "the kernel's contributors: their package.yml declare agm, dsm and psm's blocks (the others' schemas alone)" {
   kernel_contributors
+  [ "$(yq -p json -r '[.[] | select(.value | test("\"command\":true")) | .package] | join(" ")' "$SEC_META")" = "anfs/agm anfs/dsm anfs/psm" ]
+  [ -x "$SEC_BIN/cxm" ]
   run --separate-stderr wsm section list acme/marketing2
   [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
   [ "$(cut -f1,2 <<< "$output")" = $'agm\tagm\ndsm\tdsm\npsm\tpsm' ]
   # without -i: none of them writes anything (each defaults to nothing: the space inherits)
   run --separate-stderr wsm create acme/marketing2
-  [ "$status" -eq 0 ]
-  [ "$(yq '[.agm, .anfsd, .dsm, .psm] | map(select(. != null)) | length' "$SRC/marketing2/space.yml")" = 0 ] || { cat "$SRC/marketing2/space.yml"; false; }
+  [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
+  [ "$(yq '[.agm, .anfsd, .cxm, .dsm, .hrm, .pcm, .pmm, .psm, .rsm] | map(select(. != null)) | length' "$SRC/marketing2/space.yml")" = 0 ] || { cat "$SRC/marketing2/space.yml"; false; }
 }
 
 @test "the kernel's contributors: wsm create -i marketing2 asks each, in turn, and writes the blocks in their order" {

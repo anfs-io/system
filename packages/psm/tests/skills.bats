@@ -824,7 +824,7 @@ YML
 
 @test "section: the whole psm: block, keyless; the sources' skills offered; the default's other entries and keys kept; none, null" {
   # declared: package.yml's meta.section, a schema whose title is the block's comment
-  [ "$(yq -r '.meta.section' "$BATS_TEST_DIRNAME/../package.yml")" = section.schema.yml ]
+  [ "$(yq -r '.meta.section.schema' "$BATS_TEST_DIRNAME/../package.yml")" = section.schema.yml ]
   [ "$(yq -r '.title' "$BATS_TEST_DIRNAME/../section.schema.yml")" = "the agent skills installed in the space" ]
   [ "$(yq -r '.properties | keys | join(",")' "$BATS_TEST_DIRNAME/../section.schema.yml")" = "skills,inherit" ]
   source_dir acme

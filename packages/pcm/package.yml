@@ -21,7 +21,7 @@ meta:
   keeps: {state: [pcm]}
   # its block of space.yml, pcm: (the containers a space works with; the space-sections contract,
   # lib/anfs/sections.sh): its schema
-  section: section.schema.yml
+  section: {schema: section.schema.yml}
   kinds:
     - name: containers
       manifest: compose.yml

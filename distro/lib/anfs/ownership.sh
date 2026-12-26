@@ -37,7 +37,7 @@
 #     library: .local/lib/anfsd    its library under home/: the functions defined there whose
 #                                  names begin with _ are private
 #     tool: anfs                   the keeper, when not the package's name (core's: anfs)
-#   section: section.schema.yml    its block of space.yml, keyed by the package's name (wsm's file,
+#   section: {schema: ...}         its block of space.yml, keyed by the package's name (wsm's file,
 #                                  this package's block: anfs-98gdy)
 #
 # A resource kind's manifest (manifest:, else <noun>.yml; core's kinds file: package.yml ppm's,

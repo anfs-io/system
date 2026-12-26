@@ -34,7 +34,7 @@ meta:
   layer: agents
   ui: {plugin: ui}
   rpc: true
-  section: section.schema.yml
+  section: {schema: section.schema.yml, command: true}
   # its nouns (anfs-gptfs Q8): every one a state kind, agm's working data on this machine (no
   # manifest, never in a source). A session is the session host's or a headless one anfsd started
   # with a brief (anfs-wro23 Q14 b: run folded into session); dispatch is anfsd's, which agm pauses,

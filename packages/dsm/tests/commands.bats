@@ -309,7 +309,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
 
 @test "section: the whole dsm: block, keyless; its own store keeps the default's register, the default's notices kept; the parent's, null" {
   # declared: package.yml's meta.section, a schema whose title is the block's comment
-  [ "$(yq -r '.meta.section' "$BATS_TEST_DIRNAME/../package.yml")" = section.schema.yml ]
+  [ "$(yq -r '.meta.section.schema' "$BATS_TEST_DIRNAME/../package.yml")" = section.schema.yml ]
   [ "$(yq -r '.title' "$BATS_TEST_DIRNAME/../section.schema.yml")" = "the space's docs store, its register, the notices it takes" ]
   [ "$(yq -r '.properties | keys | join(",")' "$BATS_TEST_DIRNAME/../section.schema.yml")" = "stores,notices" ]
   run dsm section show --questions

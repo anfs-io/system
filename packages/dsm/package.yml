@@ -36,7 +36,7 @@ meta:
   git: {checks: [commit-msg]}
   ui: {plugin: ui}
   rpc: true
-  section: section.schema.yml
+  section: {schema: section.schema.yml, command: true}
   # files, fields and keeps: what only dsm reads and writes (core AGENTS.md, "One tool keeps each
   # kind"; lib/anfs/ownership.sh): every other tool goes through dsm's commands
   # A record kind with store: dsm (another tool's: wim's items and units) has its files kept by

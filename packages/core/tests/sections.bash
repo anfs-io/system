@@ -8,10 +8,11 @@
 #                                  ~/.local/bin/<tool>, its block's contributor: its value is the yq
 #                                  <expr> over $a (the answers) and $d (the default in force); in
 #                                  the questions, __DEFAULT__ is the default in force
-#   declares <package> <status> [<title>] [<tool>]
-#                                  a package's meta: section: (its schema at
-#                                  $SEC_PKGS/<name>/section.schema.yml, titled <title>) and its
-#                                  tracker, linking .local/bin/<tool> (default the package's name)
+#   declares <package> <status> [<title>] [<tool>] [<command>]
+#                                  a package's meta: section: {schema, command} (its schema at
+#                                  $SEC_PKGS/<name>/section.schema.yml, titled <title>; command
+#                                  true, the default, or false: the schema alone) and its tracker,
+#                                  linking .local/bin/<tool> (default the package's name)
 #
 # Every call the stub ppm answers is counted in $SEC_CALLS.
 
@@ -61,11 +62,12 @@ SH
 }
 
 declares() {
-  local pkg="$1" status="$2" title="${3:-the ${1#*/} block}" tool="${4:-${1#*/}}" dir
+  local pkg="$1" status="$2" title="${3:-the ${1#*/} block}" tool="${4:-${1#*/}}" cmd="${5:-true}" dir
   dir="$SEC_PKGS/${pkg//\//-}"
   mkdir -p "$dir"
   printf 'title: %s\ntype: object\nproperties:\n  colour: {type: string}\n' "$title" > "$dir/section.schema.yml"
-  P="$pkg" S="$status" D="$dir" yq -i -p json -o json -I=0 '. += [{"package": strenv(P), "status": strenv(S), "value": "section.schema.yml", "dir": strenv(D)}]' "$SEC_META"
+  P="$pkg" S="$status" D="$dir" C="$cmd" yq -i -p json -o json -I=0 '. += [{"package": strenv(P), "status": strenv(S),
+    "value": ({"schema": "section.schema.yml", "command": (strenv(C) == "true")} | to_json(0)), "dir": strenv(D)}]' "$SEC_META"
   mkdir -p "$SEC_TRACKER/${pkg%/*}"
   printf 'files:\n  - ".local/bin/%s"\n' "$tool" > "$SEC_TRACKER/$pkg.yml"
 }
