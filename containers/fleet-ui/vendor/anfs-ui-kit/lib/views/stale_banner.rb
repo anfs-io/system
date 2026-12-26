@@ -5,14 +5,20 @@ module Views
   # its Restart (Anfs::Restart, anfs-zpilh): a form POST /restart, confirmed first, offered to a
   # viewer who may act (as a row's Reinstall is) when the toolkit API can run it. While the restart
   # runs, "Restarting…" and the restart controller, which polls GET /restart until another process
-  # answers (or the run ended), then reloads the page. A restart that failed says so, with pcm's
+  # answers (or the run ended), then reloads the page. A restart that failed says so, with its
   # last error line, and offers Restart again.
   #
   #   render Views::StaleBanner.new(message: stale.message, restart: restart.state, offer: true, boot:)
   class StaleBanner < Phlex::HTML
     def self.confirm = "Restart #{Anfs::UIKit.name}? The page reloads when it is back."
-    # How long the page waits for the ui to answer again before it says what to run
-    WAIT = 180
+
+    # What the page says once it has waited Anfs::UIKit.config.restart_wait seconds (it still
+    # reloads when the app answers)
+    def self.late
+      config = Anfs::UIKit.config
+      "#{config.name} has not come back: run #{config.restart_command} in a terminal " \
+        "(#{config.logs_command} says why)"
+    end
 
     # message: Anfs::Stale's, or nil; restart: Anfs::Restart#state (running, failed) or nil; offer:
     # whether to show the button (stale, the viewer may act, the API can run it); boot: this process
@@ -46,7 +52,7 @@ module Views
       return {} unless @restart&.running?
 
       { data: { controller: "restart", restart_boot_value: @boot, restart_url_value: "/restart",
-                restart_wait_value: WAIT } }
+                restart_wait_value: Anfs::UIKit.config.restart_wait, restart_late_value: self.class.late } }
     end
 
     def failure

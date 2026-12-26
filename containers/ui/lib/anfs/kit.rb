@@ -15,6 +15,7 @@ Anfs::UIKit.configure(
   name: "anfs-ui", brand: "anfs", service: "ui", top: Anfs::ADMIN, root:, plugins_env: "ANFS_UI_PLUGINS",
   **(if native
        { native: true, restart_with: [{ method: "anfs.ui.restart", params: {} }], restart_says: "anfs ui restart",
+         logs_says: "anfs ui logs",
          version_at: File.expand_path("../../packages/ui/package.yml", root),
          settings_at: "~/.config/anfs/tools/anfs-ui/anfs-ui.local.env: anfs ui config set" }
      else

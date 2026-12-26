@@ -1,13 +1,13 @@
 import { Controller } from "../vendor/stimulus.js"
+import { step } from "../restart.js"
 
-// The stale banner's "Restarting…" (Views::StaleBanner, anfs-zpilh): the ui is being restarted on
-// the host (pcm down ui, then pcm up ui), so this page's server goes away and another one comes. It
-// asks GET /restart every second, a failed fetch being the ui down; once another process answers
-// (its boot is not this page's), or this one says the restart is no longer running (it failed),
-// the page reloads: the new ui, or the banner with the failure. After wait seconds it says what to
-// run instead.
+// The stale banner's "Restarting…" (Views::StaleBanner, anfs-zpilh): the app is being restarted
+// on the host (its restart: anfs ui restart natively), so this page's server goes away and another
+// one comes. It asks GET /restart every second and does what restart.js's step says: reload (the
+// new app, or the banner with the failure), or, once it has waited wait seconds, say late (what
+// to run, the banner's words) and keep asking.
 export default class extends Controller {
-  static values = { boot: String, url: String, wait: { type: Number, default: 180 } }
+  static values = { boot: String, url: String, wait: { type: Number, default: 60 }, late: String }
   static targets = ["status"]
 
   connect() {
@@ -18,22 +18,16 @@ export default class extends Controller {
   disconnect() { clearTimeout(this.timer) }
 
   async poll() {
+    let answer = null
     try {
       const response = await fetch(this.urlValue, { cache: "no-store", headers: { accept: "application/json" } })
-      if (response.ok) {
-        const answer = await response.json()
-        if (answer.boot !== this.bootValue || answer.status !== "running") return window.location.reload()
-      }
+      if (response.ok) answer = await response.json()
     } catch {
-      // the ui is down, between its stop and its start
+      // the app is down, between its stop and its start
     }
-    if (Date.now() - this.started > this.waitValue * 1000) return this.giveUp()
+    const next = step(answer, this.bootValue, Date.now() - this.started, this.waitValue)
+    if (next === "reload") return window.location.reload()
+    if (next === "late" && this.hasStatusTarget && this.lateValue) this.statusTarget.textContent = this.lateValue
     this.timer = setTimeout(() => this.poll(), 1000)
-  }
-
-  giveUp() {
-    if (this.hasStatusTarget) {
-      this.statusTarget.textContent = "anfs-ui has not come back: run pcm up ui in a terminal (pcm logs ui says why)"
-    }
   }
 }

@@ -7,9 +7,10 @@ module Anfs
     # unreachable: no retry fixes it until the package is put right.
     class Broken < Error; end
 
-    # What to do about Broken
-    REINSTALL = "anfs/nats is broken or half-installed: reinstall it (ppm install -r anfs/nats), " \
-                "then pcm down ui && pcm up ui"
+    # What to do about Broken: the ui reads the password at each connect, and looks for it again
+    # every 60 s (Bus), so a reinstall is all it takes
+    REINSTALL = "anfs/nats is broken or half-installed: reinstall it (ppm install -r anfs/nats); " \
+                "the ui looks for it again every minute"
 
     # Where the bus is and who the ui is on it. ANFS_BUS_URL, ANFS_BUS_USER, ANFS_BUS_PASSWORD_FILE;
     # unset (or empty, as compose passes an unset variable), anfs/nats's own on this host: its port
@@ -24,7 +25,7 @@ module Anfs
       end
 
       # The reader's password, read at each connect. anfs/nats makes the file when it is installed
-      # and pcm mounts it (a required mount), so none, or one that cannot be read, is Broken.
+      # (the ui depends on it), so none, or one that cannot be read, is Broken.
       def password
         File.read(password_file).strip
       rescue Errno::ENOENT

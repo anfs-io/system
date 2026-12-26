@@ -365,6 +365,19 @@ class AppResourceHubTest < AppPagesTest
   end
 end
 
+class AppResourceHubMissingTest < AppPagesTest
+  def app_opts = { help: Anfs::Help.new(dir: "/nowhere/docs", store:) }
+
+  test "says where the ui reads core's docs when they are not there: its app's source, never pcm" do
+    get "/help"
+
+    help = last_response.body[%r{<section id="help".*?</section>}m]
+    assert_has help, "core&#39;s docs are not where the ui reads them (<code>/nowhere/docs</code>)",
+               "the docs/ of the source its app is in (anfs ui status: app)"
+    refute_has help, "pcm", "compose.yml"
+  end
+end
+
 class AppEventsPageTest < AppPagesTest
   def events = (@events ||= Anfs::EventLog.new)
   def bus = (@bus ||= Anfs::BusStatus.new(log: ->(_) {}))
@@ -417,7 +430,7 @@ class AppEventsPageTest < AppPagesTest
 
   test "says the bus is broken and how to put anfs/nats right" do
     bus.broken("no reader password at /run/secrets/anfs-bus-reader: anfs/nats is broken or half-installed: " \
-               "reinstall it (ppm install -r anfs/nats), then pcm down ui && pcm up ui", 60)
+               "#{Anfs::Bus::REINSTALL}", 60)
 
     get "/admin/events"
 

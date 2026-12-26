@@ -117,7 +117,7 @@ module Views
         p(class: "tone-bad") do
           plain "core's docs are not where the ui reads them ("
           code { @help.dir }
-          plain "): compose.yml mounts the installed core's docs/ there (pcm down ui && pcm up ui)."
+          plain "): it reads the docs/ of the source its app is in (anfs ui status: app)."
         end
       end
     end

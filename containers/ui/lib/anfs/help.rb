@@ -6,8 +6,9 @@ require "uri"
 module Anfs
   # Help (anfs-nqwgb 6): core's consumer documentation (core/docs: README.md, its table
   # of contents; architecture/, concepts/, guides/, reference/), read from the installed core, so it
-  # is offline and the installed version's. compose.yml mounts the source's docs/ read-only at
-  # ANFS_UI_DOCS_DIR (/core/docs); on the host (bundle exec puma) it is this checkout's own docs/.
+  # is offline and the installed version's: the docs/ of the source the app is in (anfs ui runs the
+  # installed core's, or ANFS_UI_APP's checkout's), unless ANFS_UI_DOCS_DIR says (the container
+  # way's mount, on hold; the tests').
   #
   # A document's slug is its path under docs/ without .md (guides/dsm), a directory's README.md
   # the directory's (reference); docs/README.md is the index. A slug is word segments only (no dot,

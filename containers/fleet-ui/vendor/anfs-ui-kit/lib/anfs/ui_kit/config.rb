@@ -19,13 +19,13 @@ module Anfs
     # How it runs (anfs-0ha10): as a container through pcm (the default: the Restart is `pcm down`
     # then `pcm up` of its service, its version container.yml's), or natively as a user service
     # (native: true, anfs/ui: the Restart is restart_with, the toolkit API's methods, its words
-    # restart_says, and its version version_at's, a package.yml). settings_at: where a person sets
-    # the app's settings, as the pages say it
+    # restart_says, its log logs_says, and its version version_at's, a package.yml). settings_at:
+    # where a person sets the app's settings, as the pages say it
     Config = Data.define(:name, :brand, :service, :top, :root, :plugins_env, :native, :restart_with,
-                         :restart_says, :version_at, :settings_at) do
+                         :restart_says, :logs_says, :version_at, :settings_at) do
       def initialize(name: "anfs-ui", brand: "anfs", service: "ui", top: "/admin", root: Dir.pwd, # rubocop:disable Metrics/ParameterLists
                      plugins_env: "ANFS_UI_PLUGINS", native: false, restart_with: nil, restart_says: nil,
-                     version_at: nil, settings_at: nil)
+                     logs_says: nil, version_at: nil, settings_at: nil)
         super
       end
 
@@ -40,6 +40,14 @@ module Anfs
 
       # What a person runs to restart it, as a page says it
       def restart_command = restart_says || "pcm down #{service} && pcm up #{service}"
+
+      # What a person runs to read its log, as a page says it
+      def logs_command = logs_says || "pcm logs #{service}"
+
+      # How long, in seconds, a page waits for it to answer again after a Restart before it says
+      # what to run: a native restart is a service's stop and start (seconds), a container's down
+      # and up minutes
+      def restart_wait = native ? 60 : 180
 
       # Where its settings are set, as a page says it
       def settings = settings_at || "~/.config/anfs/tools/pcm/containers/#{service}/local.env"
