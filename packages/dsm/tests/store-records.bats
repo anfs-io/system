@@ -1,0 +1,153 @@
+#!/usr/bin/env bats
+# dsm's store layer for the record types it keeps (anfs-rp3dk): dsm record list, show, create,
+# update and commit, dsm git branch list, read and written by the types' declarations (a kind's
+# store: dsm), never a type's path or field of dsm's own. The fixture is project acme's.
+# Run: bats packages/dsm/tests/store-records.bats </dev/null
+
+load helper
+
+rec() { file "docs/items/$1.md" "---\ntype: item\n$2---\n\n${3:-}"; }
+
+setup() {
+  dsm_setup
+  git init -q -b main "$HOME/docs"
+  file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
+  rec acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit: alpha\nalias: [falcon, alpha/01]\nafter: [acme-x9z2]\ncreated: 2026-12-01\n" "# One\n\n## Tasks\n\n- [x] a\n- [ ] b\n"
+  rec acme-x9z2-two "id: acme-x9z2\ntitle: \"Two: quoted\"\nkind: bug\nstate: done\nclosed: 2026-12-02\nunit: alpha\nneeds: person\nalias: [heron]\n" "**Needs the person:** a key\nand more.\n\n**Decided:** yes.\n"
+  file docs/items/acme-k3q7-build-the-one.research.md "---\ntype: research\n---\n\n# R\n"
+  git -C "$HOME/docs" add -A && git -C "$HOME/docs" commit -qm init
+  project acme "source: {type: docs, path: ~/docs}\nrepos: []\nprefix: acme\n"
+  cd "$HOME/docs"
+}
+
+@test "record list: every record of the kept types by path; --type, --where; --json's fields, aliases, markers, tasks, links" {
+  run dsm record list
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = $'acme-k3q7\titems\tfalcon\tBuild the one' ]
+  [ "${lines[1]}" = $'acme-x9z2\titems\theron\tTwo: quoted' ]
+  [ "${lines[2]}" = $'alpha\tunits\t-\tAlpha' ]
+  run dsm record list --type unit
+  [ "$output" = $'alpha\tunits\t-\tAlpha' ]
+  run dsm record list --where state=done,dropped
+  [ "$output" = $'acme-x9z2\titems\theron\tTwo: quoted' ]
+  run dsm record list --where needs= --type items
+  [ "$output" = $'acme-k3q7\titems\tfalcon\tBuild the one' ]
+  run dsm record list --type items --json
+  [ "$(jf "$output" '.[0] | "\(.aliases | join(",")) \(.fields.kind) \(.tasks_done)/\(.tasks_total) \(.links.after | join(","))"')" = "falcon,alpha/01 plan 1/2 acme-x9z2" ]
+  [ "$(jf "$output" '.[1].markers["Needs the person"] | "\(.line) \(.text)"')" = "13 **Needs the person:** a key and more." ]
+  [ "$(jf "$output" '.[1] | has("body")')" = false ]
+  run dsm record list --type items --keys state,body --json
+  [ "$(jf "$output" '.[0] | "\(.fields | keys | join(",")) \(.body | split("\n")[0])"')" = "state # One" ]
+}
+
+@test "record list --at: as a commit held them; --keys git: the commits and branches naming each" {
+  git -C "$HOME/docs" commit -q --allow-empty -m "work" -m "Dsm-Item: acme-k3q7"
+  run dsm record list --at HEAD~1 --type items --json
+  [ "$(jf "$output" 'map(.id) | join(" ")')" = "acme-k3q7 acme-x9z2" ]
+  rm items/acme-x9z2-two.md
+  run dsm record list --at HEAD --type items --json
+  [ "$(jf "$output" 'map(.id) | join(" ")')" = "acme-k3q7 acme-x9z2" ]
+  git -C "$HOME/docs" checkout -q -- items
+  # the commits of the store's repos (not its own) naming each, the branches naming it
+  repo code
+  git -C "$HOME/code" commit -q --allow-empty -m "work" -m "Dsm-Item: acme-k3q7"
+  git -C "$HOME/code" commit -q --allow-empty -m "a part" -m "Dsm-Item: acme-k3q7#tasks"
+  git -C "$HOME/code" branch acme-x9z2-fix
+  project acme "source: {type: docs, path: ~/docs}\nrepos:\n  - ~/code\nprefix: acme\n"
+  run dsm record list --type items --keys git,state --json
+  [ "$status" -eq 0 ]
+  [ "$(jf "$output" '.[0].git.commits | map("\(.repo) \(.sha | length) \(.merged) \(.subject) \(.ref)") | join(",")')" = "code 7 true a part acme-k3q7#tasks,code 7 true work acme-k3q7" ]
+  [ "$(jf "$output" '.[1].git.branches | join(",")')" = "code:acme-x9z2-fix" ]
+  [ "$(jf "$output" '.[1].fields | keys | join(",")')" = state ]
+}
+
+@test "record show: by id, alias, path, an attachment's path; its fields, files, body; --text" {
+  run dsm record show falcon --json
+  [ "$status" -eq 0 ]
+  [ "$(jf "$output" '"\(.id) \(.type) \(.alias) \(.fields.state) \(.files | join(","))"')" = "acme-k3q7 items falcon ready acme-k3q7-build-the-one.research.md" ]
+  [ "$(jf "$output" '.sections.tasks')" = $'- [x] a\n- [ ] b' ]
+  run dsm record show items/acme-x9z2-two.md --json
+  [ "$(jf "$output" .id)" = acme-x9z2 ]
+  run dsm record show items/acme-k3q7-build-the-one.research.md --json
+  [ "$(jf "$output" .id)" = acme-k3q7 ]
+  run dsm record show alpha --text
+  [ "${lines[1]}" = "type: unit" ]
+  run dsm record show nothing
+  [ "$status" -eq 1 ]
+}
+
+@test "record create: placed by the type, its id and alias given, generated: for an agent; a held alias 73" {
+  DSM_ID_TRY=n3w1 DSM_ALIAS_TRY="falcon otter" DSM_AGENT=agent-x run dsm record create --type items --from - --json <<'DOC'
+---
+type: item
+title: "A new: one"
+kind: idea
+state: draft
+alias: []
+created: 2026-12-26
+---
+
+# A new: one
+DOC
+  [ "$status" -eq 0 ]
+  [ "$(jf "$output" '.result | "\(.id) \(.alias) \(.path | sub(".*/docs/"; ""))"')" = "acme-n3w1 otter items/acme-n3w1-a-new-one.md" ]
+  run cat items/acme-n3w1-a-new-one.md
+  [ "${lines[1]}" = "type: item" ]
+  [ "${lines[2]}" = "id: acme-n3w1" ]
+  [ "${lines[6]}" = "alias: [otter]" ]
+  [[ "${lines[8]}" == "generated: {by: agent-x, at: "* ]]
+  # a word a holding record has, given: refused
+  run dsm record create --type items --from - <<'DOC'
+---
+type: item
+title: Three
+state: draft
+alias: [falcon]
+---
+DOC
+  [ "$status" -eq 73 ]
+  # a named type: --name its id
+  run dsm record create --type unit --name beta --from - --commit -m "beta: new" --json <<'DOC'
+---
+type: unit
+objective: The second
+---
+DOC
+  [ "$status" -eq 0 ]
+  [ "$(jf "$output" '.result.path | sub(".*/docs/"; "")')" = units/beta.md ]
+  [ "$(git log -1 --format="%(trailers:key=Dsm-Item,valueonly)" | head -1)" = beta ]
+}
+
+@test "record update: keys set and taken out, the body or the text replaced, --if stale 75; commit: several in one" {
+  run dsm record update acme-k3q7 state=done closed=2026-12-26 after= --json
+  [ "$status" -eq 0 ]
+  [ "$(jf "$output" '.result.changed')" = true ]
+  grep -q '^state: done$' items/acme-k3q7-build-the-one.md
+  grep -q '^closed: 2026-12-26$' items/acme-k3q7-build-the-one.md
+  ! grep -q '^after:' items/acme-k3q7-build-the-one.md
+  # made active again, its word held by none: kept; the done one's word, now held: a new one
+  DSM_ALIAS_TRY=otter run dsm record update acme-x9z2 state=ready --json
+  [ "$(jf "$output" .result.alias)" = heron ]
+  printf 'New body\n' | dsm record update alpha --body-from -
+  [ "$(tail -1 units/alpha.md)" = "New body" ]
+  run dsm record update alpha --if 0000000 state=paused
+  [ "$status" -eq 75 ]
+  run dsm record commit acme-k3q7 alpha acme-x9z2 -m "three at once" --json
+  [ "$status" -eq 0 ]
+  [ "$(git log -1 --format=%s)" = "three at once" ]
+  [ "$(git log -1 --format=%B | grep -c '^Dsm-Item:')" -eq 3 ]
+  [ -z "$(git status --porcelain -- items units)" ]
+}
+
+@test "git branch list: the repos' branches and the ids their names and unmerged commits name" {
+  repo code
+  git -C "$HOME/code" checkout -q -b acme-k3q7-work
+  git -C "$HOME/code" commit -q --allow-empty -m "w" -m "Dsm-Item: acme-x9z2"
+  git -C "$HOME/code" checkout -q main
+  project acme "source: {type: docs, path: ~/docs}\nrepos:\n  - ~/code\nprefix: acme\n"
+  run dsm git branch list --json
+  [ "$status" -eq 0 ]
+  [ "$(jf "$output" '.[0] | "\(.repository) \(.branch) \(.records | join(",")) \(.unmerged | join(","))"')" = "code acme-k3q7-work acme-k3q7 acme-x9z2" ]
+  run dsm git branch list acme-x9z2
+  [ "${#lines[@]}" -eq 1 ]
+}

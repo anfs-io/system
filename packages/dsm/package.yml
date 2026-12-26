@@ -38,13 +38,26 @@ meta:
   section: section.schema.yml
   # files, fields and keeps: what only dsm reads and writes (core AGENTS.md, "One tool keeps each
   # kind"; lib/anfs/ownership.sh): every other tool goes through dsm's commands
+  # A record kind with store: dsm (items, units) has its files kept by dsm's store layer, written
+  # by dsm record create|update|commit from the declaration: place: (where a new one goes), id:
+  # (prefix: the store's prefix and a hash; name: the name given), alias: (fields: where its names
+  # are, the first the one dsm writes; unless: the fields' values once it no longer holds its word,
+  # or while: those while it does; latest: the field that orders those that no longer hold it) and links: (fields holding ids: the
+  # index's links); its fields: are its tool's
   kinds:
     - name: items
       class: record
       noun: item
-      files: ["items/*.md", "items/*.qa.yml"]
+      files: ["items/*.md"]
       fields: [state, needs, alias, closed]
-    - {name: units, class: record, noun: unit, files: ["units/*.md", "units/*/*.md"]}
+      store: dsm
+      place: "items/{id}-{slug}.md"
+      id: prefix
+      alias: {fields: [alias, report], unless: {state: [done, dropped]}, latest: closed}
+      links: [after]
+    - {name: units, class: record, noun: unit, files: ["units/*.md", "units/*/*.md"], store: dsm, place: "units/{name}.md", id: name}
+    # the questions asked of the person about a record (FORMAT.md 2.10): <id>.qa.yml beside it
+    - {name: questions, class: record, noun: question, files: ["items/*.qa.yml"]}
     - name: docs
       class: record
       noun: doc
@@ -52,7 +65,6 @@ meta:
         "releases/*.md", "context/*.md", GLOSSARY.md]
     - {name: register, class: record, noun: notice, files: ["notices/*.md"]}
     - {name: logs, class: state, noun: log}
-    - {name: questions, class: state, noun: question}
     - {name: decisions, class: state, noun: decision}
     - {name: features, class: state, noun: feature}
     - {name: graphs, class: state, noun: graph}

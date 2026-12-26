@@ -2601,3 +2601,6 @@ source "${BASH_SOURCE[0]%/*}/refs.sh"
 # The dependency graph (anfs-rbv2c): blocked, dsm list --unblocked, dsm graph show, [lint: cycle] and [lint: after]
 # shellcheck source=/dev/null
 source "${BASH_SOURCE[0]%/*}/graph.sh"
+# The store layer of the record types dsm keeps (anfs-rp3dk): their declarations, the index's records
+# shellcheck source=/dev/null
+source "${BASH_SOURCE[0]%/*}/records.sh"

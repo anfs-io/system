@@ -55,7 +55,7 @@
 # another finished first is thrown away and done again from what that one wrote. A failed refresh
 # fails the read, saying so (dsm index --rebuild).
 
-IDX_SCHEMA=13
+IDX_SCHEMA=14
 # What a row's field may not hold: a newline, a list's separator
 IDX_NLRS=$'\n'$'\x1e'
 # The event log's month files (lib/anfs/events.sh): <scope>/<YYYY-MM>[.bus].jsonl
@@ -160,11 +160,19 @@ CREATE VIRTUAL TABLE docs_fts USING fts5(title, body, content=docs, content_rowi
 CREATE VIRTUAL TABLE questions_fts USING fts5(prompt, note, content=questions, content_rowid=n);
 CREATE VIRTUAL TABLE notices_fts USING fts5(title, summary, content=notices, content_rowid=n);
 CREATE VIRTUAL TABLE commits_fts USING fts5(subject, content=commits, content_rowid=n);
+CREATE TABLE records(n INTEGER PRIMARY KEY, path TEXT UNIQUE, type TEXT, id TEXT, title TEXT, word TEXT,
+  aliases TEXT, aliases_json TEXT, fields TEXT, markers TEXT, tasks_done INTEGER, tasks_total INTEGER,
+  body TEXT, ids TEXT, blob TEXT, "commit" TEXT);
+CREATE INDEX records_id ON records(type, id);
+CREATE TABLE record_links(path TEXT, field TEXT, k INTEGER, target TEXT);
+CREATE INDEX record_links_path ON record_links(path);
+CREATE INDEX record_links_target ON record_links(target);
+CREATE VIRTUAL TABLE records_fts USING fts5(title, body, ids, content=records, content_rowid=n);
 '
 # The FTS5 tables follow their tables (rows are deleted and inserted, never updated)
 _idx_fts_triggers() {
   local t cols c new old
-  for t in "items:title body ids" "units:objective body" "docs:title body" "questions:prompt note" "notices:title summary" "commits:subject"; do
+  for t in "records:title body ids" "items:title body ids" "units:objective body" "docs:title body" "questions:prompt note" "notices:title summary" "commits:subject"; do
     cols="${t#*:}" t="${t%%:*}" new="" old=""
     for c in $cols; do new+=", new.$c"; old+=", old.$c"; done
     printf 'CREATE TRIGGER %s_ai AFTER INSERT ON %s BEGIN INSERT INTO %s_fts(rowid, %s) VALUES (new.n%s); END;\n' \
@@ -468,8 +476,13 @@ _idx_apply() {
 # Q&A sidecar), attachment (any other file of items/), notice (notices/<id>.yml), notice_qa (its
 # responses, notices/<id>.qa.yml), doc (any other .md), into REPLY ("" none)
 _idx_kind() {
-  local p="$1" base="${1##*/}"
+  local p="$1" base="${1##*/}" t
   REPLY=""
+  # a record's questions (any type dsm keeps): <its directory>/<id>.qa.yml
+  if [[ "$base" == *.qa.yml && "$p" == */* ]]; then
+    _rec_types
+    for t in ${REC_TYPES[@]+"${REC_TYPES[@]}"}; do [[ "${p%/*}" != "${REC_DIR[$t]}" ]] || { REPLY=qa; return 0; }; done
+  fi
   case "$p" in
     items/*/*) REPLY=attachment ;;
     items/*.qa.yml) REPLY=qa ;;
@@ -489,12 +502,13 @@ _idx_kind() {
 # catalogs) all read again when any of units/ changed
 _idx_src_script() {
   local old="${IDX_M[src_head]:-}" p line full=false units=false f
-  local -a paths=() reread=() items=() docs=() atts=() qas=() notices=() nqas=()
+  local -a paths=() reread=() items=() docs=() atts=() qas=() notices=() nqas=() recs=()
   local -A seen=()
   $IDX_OK || full=true
   if ! $full && [[ -n "$old" ]] && ! git -C "$FMT_SRC" cat-file -e "$old^{commit}" 2>/dev/null; then full=true; fi
   IDX_FULL="$full"
   if $full; then
+    printf 'DELETE FROM records; DELETE FROM record_links;\n'
     printf 'DELETE FROM items; DELETE FROM afters; DELETE FROM units; DELETE FROM features; DELETE FROM docs; DELETE FROM attachments; DELETE FROM questions; DELETE FROM notices; DELETE FROM notice_qa; DELETE FROM links; DELETE FROM ref_bad;\n'
     mapfile -d '' -t paths < <(git -C "$FMT_SRC" -c core.quotepath=off ls-files -z --cached --others --exclude-standard 2>/dev/null)
   else
@@ -510,8 +524,14 @@ _idx_src_script() {
   for p in "${paths[@]}"; do
     [[ -n "$p" && -z "${seen[$p]:-}" ]] || continue
     seen[$p]=1
+    # a record of a type the store keeps (records.sh's _rec_type_of: its declaration's files)
+    local isrec=false
+    if _rec_type_of "$p"; then
+      isrec=true
+      [[ ! -f "$FMT_SRC/$p" ]] || recs+=("$p")
+    fi
     _idx_kind "$p"
-    [[ -n "$REPLY" ]] || continue
+    if [[ -z "$REPLY" ]]; then $isrec && reread+=("$p"); continue; fi
     [[ "$REPLY" != unit && "$p" != units/* ]] || units=true
     reread+=("$p")
     [[ -f "$FMT_SRC/$p" ]] || continue
@@ -530,6 +550,8 @@ _idx_src_script() {
   # the paths read again: their old rows go
   printf '%s\n' "${reread[@]}" > "$IDX_TMP/paths"
   printf "CREATE TEMP TABLE chg(path TEXT PRIMARY KEY);\n.import --ascii '%s' chg\n" "$IDX_TMP/paths" | _idx_ascii_rs $'\n'
+  printf 'DELETE FROM records WHERE path IN (SELECT path FROM chg);\n'
+  printf 'DELETE FROM record_links WHERE path IN (SELECT path FROM chg);\n'
   printf 'DELETE FROM items WHERE path IN (SELECT path FROM chg);\n'
   printf 'DELETE FROM afters WHERE path IN (SELECT path FROM chg);\n'
   printf 'DELETE FROM docs WHERE path IN (SELECT path FROM chg);\n'
@@ -539,7 +561,7 @@ _idx_src_script() {
   printf 'DELETE FROM notice_qa WHERE path IN (SELECT path FROM chg);\n'
   printf 'DELETE FROM links WHERE path IN (SELECT path FROM chg);\n'
   printf 'DELETE FROM ref_bad WHERE path IN (SELECT path FROM chg);\n'
-  _idx_stamps "$full" "${items[@]}" "${docs[@]}" "${atts[@]}" "${notices[@]}" "${nqas[@]}"
+  _idx_stamps "$full" "${recs[@]}" "${items[@]}" "${docs[@]}" "${atts[@]}" "${notices[@]}" "${nqas[@]}"
   local -a ufiles=()
   if $units; then
     printf 'DELETE FROM links WHERE path IN (SELECT path FROM units); DELETE FROM ref_bad WHERE path IN (SELECT path FROM units); DELETE FROM units; DELETE FROM features;\n'
@@ -552,6 +574,7 @@ _idx_src_script() {
     done
     shopt -u nullglob
   fi
+  [[ ${#recs[@]} -eq 0 ]] || _idx_records_script "${recs[@]}"
   [[ ${#items[@]} -eq 0 ]] || _idx_items_script "${items[@]}"
   [[ ${#docs[@]} -eq 0 ]] || _idx_docs_script "${docs[@]}"
   [[ ${#atts[@]} -eq 0 ]] || _idx_atts_script "${atts[@]}"
@@ -872,7 +895,7 @@ _idx_qa_script() {
   for rel in "$@"; do
     json=$(yq -o=json -I=0 '.' "$FMT_SRC/$rel" 2>/dev/null) || continue
     [[ -n "$json" && "$json" != null ]] || continue
-    id="${rel#items/}" id="${id%.qa.yml}"
+    id="${rel##*/}" id="${id%.qa.yml}"
     _idx_q "$rel"; local qrel="$REPLY"
     _idx_q "$id"; local qid="$REPLY"
     _idx_q "${IDX_BLOB[$rel]:-}"; local qblob="$REPLY"
@@ -1892,7 +1915,7 @@ SQL
 # read as _doc_load reads them, DOCS_OF[id] those that are (_doc_relations'), D_UPDATED their last
 # commits' dates; _DOC_READY
 _idx_show_docs() {
-  local id="$1" q p a u line sha
+  local id="$1" tab="${2:-items}" q p a u line sha
   local -a cand=() names=()
   local -A nameof=() com=() date=()
   declare -gA LINKS_TO=() LINKED_FROM=() D_SUPBYD=() JUSTIFIES=() D_UPDATED=() DOCS_OF=()
@@ -1901,10 +1924,10 @@ _idx_show_docs() {
   while IFS="$US" read -r a u; do
     [[ -n "$a" ]] && nameof[$a]="$u"
   done < <(_idx_sql -noheader -list -separator "$US" -nullvalue '' <<SQL 2>/dev/null
-CREATE TEMP TABLE me AS SELECT id, path, aliases_json FROM items WHERE id = $q ORDER BY path LIMIT 1;
+CREATE TEMP TABLE me AS SELECT id, path, aliases_json FROM $tab WHERE id = $q ORDER BY path LIMIT 1;
 CREATE TEMP TABLE names AS SELECT $q AS w UNION SELECT e.value FROM me, json_each(me.aliases_json) e;
-SELECT a.w, (SELECT i.id FROM items i, json_each(i.aliases_json) e WHERE e.value = a.w
-    AND i.path = (SELECT min(j.path) FROM items j WHERE j.id = i.id) ORDER BY i.path DESC LIMIT 1)
+SELECT a.w, (SELECT i.id FROM $tab i, json_each(i.aliases_json) e WHERE e.value = a.w
+    AND i.path = (SELECT min(j.path) FROM $tab j WHERE j.id = i.id) ORDER BY i.path DESC LIMIT 1)
   FROM names a;
 SQL
   )

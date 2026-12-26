@@ -346,6 +346,104 @@ write, nothing written (--json: path, type, exists, url; 73 as the write)." \
   --example "dsm doc create --type report --from - --name weekly.md < r.md" \
   --example "dsm doc create --type standard --unit toolkit-api 'Roda apps'"
 
+# The store layer of the record types dsm keeps (their declarations: a kind's store: dsm; core's
+# lib/anfs/kinds.sh; ~/.local/lib/dsm/format/records.sh): what a tool above writes and reads its
+# records with (anfs-rp3dk). dsm names no type's path or field: they are the declaration's and
+# the tool's
+cli_group record "The records of the types dsm keeps: any tool's, by its declaration"
+cli_cmd "record list" "The records of the types dsm keeps: RECORD TYPE ALIAS TITLE
+
+The source's (DIR, --repo's, --space's, else the current directory's), from
+its index, by path. --type: those types only (a type or its noun, comma-
+separated). --where KEY=V[,V...]: those whose front matter KEY is one of
+the values (a list: holds one; KEY=: has none); again: each. --keys:
+those keys only in fields, and body (its body) and git (what git says of
+it: commits, each commit of the store's repos whose Dsm-Item: names it,
+its id, an alias or <id>#<anchor>: {repo, sha, merged, subject, ref};
+branches, those whose names name it, repo:branch). --json: id, type, alias
+(the word it is said by), title, aliases, path, url, store, fields (its
+front matter), markers (its bold markers: **Name:** paragraphs, each its
+text and line), tasks_done and tasks_total (## Tasks), links (its link
+fields' ids), commit and blob (what it was read from). --up: the stores
+above too, nearest first; --at: as the store's commit rev held them." \
+  --arg "[dir]" \
+  --opt "--where key=values...: Only those whose KEY is one of the values (KEY=: none); once per key" \
+  --opt "--keys keys: Only these front matter keys in fields; body, git: those too" \
+  --opt "--up: The stores above it too, to the top (each row's store)" \
+  --opt "--at rev: The records at the store's commit rev (no git)" \
+  --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list), from anywhere" \
+  --opt "--space id: The source: the docs store of this wsm space" \
+  --table "RECORD:id TYPE:type ALIAS:alias TITLE:title :aliases[] :path :url :store :fields{} :markers{} :tasks_done# :tasks_total# :links{} :commit :blob :body :git{}"
+cli_cmd "record show" "One record of a type dsm keeps: its fields, files, documents and refs
+
+REF is an id, an alias (the record that holds it, else the latest that did,
+said), a path (an attachment's: its record) or <id>#<anchor>. --json: id,
+alias, type, path, url, title, blob, commit, aliases, branches and
+commit_log (what git says of it), files (its attachments beside it),
+documents, refs, backlinks, body, sections (its ## sections by heading)
+and fields (its front matter). --text: its file as it is." --arg "ref" \
+  --opt "--text: Print its file as it is" \
+  --opt "--url: Print only its link in the anfs ui (DSM_UI_URL)" \
+  --opt "--source dir: The source (default: the current directory's)" \
+  --opt "--repo id: The source as a wsm repository id (anfs/docs)" \
+  --opt "--space id: The source: the docs store of this wsm space" \
+  --detail "id alias type path url:URL title blob commit aliases[] branches[] commit_log[sha,repo,subject,merged?]:Commits files[] documents[path,type,date,status,title,description,relation,attached_to] refs[id,type,store,store_id,repo,path,title,state,via,resolved?,ambiguous?,url]:References backlinks[id,type,store,store_id,repo,path,title,state,via,url] body:- sections{}:- fields{}"
+cli_cmd "record create" "A new record of a type dsm keeps, placed by its declaration
+
+--from: its text whole (front matter and body: its tool's), type: its
+type's noun when given. dsm places it (the type's place:), gives its id
+(the store's prefix and a hash; a named type's: --name, else its front
+matter's id) and its alias by the type's alias: rule (a record that holds a
+word and has none is given one: a word of core's list none holds), and
+writes generated: for an agent (DSM_AGENT). 73: its file is there, or a
+given alias is held. Prints its path, then its link in the anfs ui; --json:
+id, type, alias, path, url, commit." \
+  --opt "--type type: The record's type (dsm record list --type)" \
+  --opt "--from file: Its text whole, front matter too (- is stdin)" \
+  --opt "--slug slug: Its file's slug (default: its title's)" \
+  --opt "--name name: A named type's id" \
+  --opt "--commit: Commit it" \
+  --opt "-m --message text: The commit's subject (--commit)" \
+  --opt "--items ids: The commit's Dsm-Item: trailers (default: its id; --commit)" \
+  --opt "--trailer text...: Another trailer for the commit (--commit)" \
+  --opt "--source dir: The source (default: the current directory's)" \
+  --opt "--repo id: The source as a wsm repository id (anfs/docs)" \
+  --opt "--space id: The source: the docs store of this wsm space"
+cli_cmd "record update" "Change a record: its front matter keys, its body, or its text whole
+
+KEY=VALUE sets a front matter key (VALUE as YAML: done, \"a: b\", [a, b];
+a key it lacks goes before generated:), KEY= takes it out; --from: its
+text whole (front matter and body, its id kept); --body-from: its body
+(below the front matter). --if BLOB: refused (75) when its file is no
+longer that blob (what was read is stale). Its aliases made right by its
+type's rule (a word another record holds now is given up for a new one).
+Written, not committed: dsm record commit, or --commit. --json: id, type,
+alias, path, blob, commit, changed." \
+  --arg "ref" --arg "[assignment...]" \
+  --opt "--from file: Its text whole (- is stdin)" \
+  --opt "--body-from file: Its body (- is stdin)" \
+  --opt "--if blob: Only if its file is this blob (75 when not)" \
+  --opt "--commit: Commit it" \
+  --opt "-m --message text: The commit's subject (--commit)" \
+  --opt "--items ids: The commit's Dsm-Item: trailers (default: its id; --commit)" \
+  --opt "--trailer text...: Another trailer for the commit (--commit)" \
+  --opt "--source dir: The source (default: the current directory's)" \
+  --opt "--repo id: The source as a wsm repository id (anfs/docs)" \
+  --opt "--space id: The source: the docs store of this wsm space"
+cli_cmd "record commit" "Commit records in one commit, a Dsm-Item: per item
+
+Each REF a record (id, alias, path) or a file of the store; git add, then
+git commit --only of their files, with -m's subject and a Dsm-Item:
+trailer per id of --items (default: the records named). --json: commit,
+paths." \
+  --arg "ref..." \
+  --opt "-m --message text: The commit's subject" \
+  --opt "--items ids: Its Dsm-Item: trailers (comma-separated; default: the records named)" \
+  --opt "--trailer text...: Another trailer (give it once per trailer)" \
+  --opt "--source dir: The source (default: the current directory's)" \
+  --opt "--repo id: The source as a wsm repository id (anfs/docs)" \
+  --opt "--space id: The source: the docs store of this wsm space"
+
 # An item's lifecycle, one commit each (anfs-zr85; ~/.local/lib/dsm/format/write.sh)
 _DSM_WRITE_OPTS=(
   --opt "--repo id: The source as a wsm repository id (anfs/docs; default: the current directory's)"
@@ -747,6 +845,20 @@ cli_git_history_list() { _format_lib; _fmt_git_history "$@"; }
 cli_git_show_records() { _format_lib; _fmt_git_show_records "$@"; }
 cli_git_check_commit_msg() { _format_lib; _fmt_git_check_commit_msg "$@"; }
 cli_standard
+# the branches of the store's repos, and the records they name (records.sh): beside core's git group
+cli_group "git branch" "The branches of the store's repos, and the records they name" --default list
+cli_cmd "git branch list" "The branches of the store's repos: REPOSITORY BRANCH COMMIT RECORDS UNMERGED
+
+Each branch but the default of each repo whose commits count for the store
+(dsm store show's Repos): RECORDS the ids its name holds (each word with
+the next: anfs-7k3q-cloud-init names anfs-7k3q), UNMERGED those its commits
+not on the default branch name (their Dsm-Item:). ID: only the branches
+naming it either way." \
+  --arg "[id]" \
+  --opt "--source dir: The store's source (default: the current directory's project's)" \
+  --opt "--repo id: The store's source as a wsm repository id (anfs/docs: wsm repo list)" \
+  --opt "--space id: The store's source: the docs store of this wsm space" \
+  --table "REPOSITORY:repository BRANCH:branch COMMIT:commit RECORDS:records[] UNMERGED:unmerged[] :sha"
 
 # The manual is in help topics (help topics); --help only points there (units/cli/06, H4)
 cli_help_epilogue() {
@@ -938,6 +1050,12 @@ cmd_update() { _write_lib; _fmt_cmd_update "$@"; }
 cmd_promote() { _write_lib; _fmt_cmd_promote "$@"; }
 cmd_log_create() { _write_lib; _fmt_cmd_log "$@"; }
 cmd_verify() { _write_lib; _fmt_cmd_verify "$@"; }
+cmd_record_list() { _format_lib; _rec_cmd_list "$@"; }
+cmd_record_show() { _format_lib; _rec_cmd_show "$@"; }
+cmd_record_create() { _format_lib; _write_lib; _rec_cmd_create "$@"; }
+cmd_record_update() { _format_lib; _write_lib; _rec_cmd_update "$@"; }
+cmd_record_commit() { _format_lib; _rec_cmd_commit "$@"; }
+cmd_git_branch_list() { _format_lib; _rec_cmd_branches "$@"; }
 cmd_ask() { _qa_lib; _qa_cmd_ask "$@"; }
 cmd_answer() { _qa_lib; _qa_cmd_answer "$@"; }
 cmd_wait() { _qa_lib; _qa_cmd_wait "$@"; }

@@ -75,16 +75,22 @@ _qa_need() {
   anfs_require yq "ppm install anfs/core"
 }
 
-# The item <ref> names, into QA_ID, QA_FILE (absolute) and QA_REL; a failure when it is none
+# The record <ref> names (any type dsm keeps: records.sh's _rec_find), into QA_ID, QA_TYPE, QA_FILE
+# (absolute) and QA_REL (<its directory>/<id>.qa.yml); a failure when it is none
 _qa_open() {
   _qa_need
   _fmt_source
   _fmt_require_v2
-  _fmt_load
-  _fmt_find "$1" && [[ "$FOUND" == item ]] ||
-    anfs_fail_next "$EX_NOTFOUND" "dsm list" "$1: no item of $(anfs_display "$FMT_SRC") has that id or old name"
-  QA_ID="$REPLY" QA_REL="items/$REPLY.qa.yml"
+  _qa_record "$1"
+  QA_ID="$RF_ID" QA_TYPE="$RF_TYPE" QA_REL="${RF_PATH%/*}/$RF_ID.qa.yml"
   QA_FILE="$FMT_SRC/$QA_REL"
+}
+
+# The record <ref> names, from the index (RF_*); a failure when it is none
+_qa_record() {
+  _rec_find "$1" ||
+    anfs_fail_next "$EX_NOTFOUND" "dsm list" "$1: no record of $(anfs_display "$FMT_SRC") has that id, alias or path"
+  REPLY="$RF_ID"
 }
 
 # The sidecar <file> of item <id> as one line of JSON into QA_JSON (none yet: no rounds); 1 when
@@ -159,7 +165,8 @@ _qa_input() {
   [[ "$REPLY" != "[]" ]] || cli_usage_err "no questions to ask"
 }
 
-# dsm ask <id>: a round of questions in items/<id>.qa.yml; prints the ids and the item's link
+# dsm ask <ref>: a round of questions in the record's sidecar (<its directory>/<id>.qa.yml); prints
+# the ids and the record's link
 _qa_cmd_ask() {
   local ref="$1" input errs by session at round ids out
   _qa_input; input="$REPLY"
@@ -187,7 +194,7 @@ _qa_cmd_ask() {
   _qa_commit "$QA_ID: asked ${ids// /, } (round $round)"
   _qa_unlock
   _dsm_event question.asked "$QA_ID" round="$round" questions="${ids// /,}"
-  _fmt_url item "$QA_ID"
+  _rec_url "$QA_TYPE" "$QA_ID"
   if anfs_json_on; then
     anfs_result id "$QA_ID" path "$QA_FILE" "round#" "$round" "questions[]" "${ids// /$'\n'}" commit "$QA_COMMIT" url "$REPLY"
     return 0
@@ -306,15 +313,16 @@ _qa_rows() {
     for s in $states; do _idx_q "$s"; in+="${in:+, }$REPLY"; done
     where+=" AND q.state IN ($in)"
   fi
-  if [[ -n "${DSM_UI_URL:-}" ]]; then _fmt_ui_base "${FMT_PI:-}"; _idx_q "$REPLY/items/"; base="$REPLY"; fi
+  if [[ -n "${DSM_UI_URL:-}" ]]; then _fmt_ui_base "${FMT_PI:-}"; _idx_q "$REPLY/"; base="$REPLY"; fi
   REPLY=$(_idx_sql -noheader -list <<SQL
 SELECT COALESCE(json_group_array(json(r)), '[]') FROM (
-  SELECT json_object('item', q.item, 'title', NULLIF(i.title, ''), 'item_state', NULLIF(i.state, ''),
-    'unit', NULLIF(i.unit, ''), 'url', $base || q.item, 'file', q.path, 'round', q.round, 'id', q.qid,
+  SELECT json_object('item', q.item, 'record_type', i.type, 'title', NULLIF(i.title, ''),
+    'item_state', NULLIF(CAST(json_extract(i.fields, '\$.state') AS TEXT), ''), 'unit', NULLIF(CAST(json_extract(i.fields, '\$.unit') AS TEXT), ''),
+    'url', $base || i.type || '/' || q.item, 'file', q.path, 'round', q.round, 'id', q.qid,
     'prompt', q.prompt, 'type', q.type, 'options', json(q.options), 'state', q.state, 'value', json(q.value),
     'note', q.note, 'asked_by', q.asked_by, 'session', q.session, 'asked_at', q.asked_at,
-    'answered_by', q.answered_by, 'answered_at', q.answered_at) AS r
-  FROM questions q JOIN items i ON i.path = (SELECT min(path) FROM items WHERE id = q.item)
+    'answered_by', q.answered_by, 'answered_at', q.answered_at, 'fields', json(i.fields)) AS r
+  FROM questions q JOIN records i ON i.path = (SELECT min(path) FROM records WHERE id = q.item)
   WHERE 1$where
   ORDER BY COALESCE(q.asked_at, ''), q.item, CAST(substr(q.qid, 2) AS INTEGER), q.path, q.k);
 SQL
@@ -330,14 +338,7 @@ _qa_cmd_question() {
   for s in ${states//,/ }; do _fmt_in "$s" "$QA_STATES" || cli_usage_err "--state: of $QA_STATES (comma-separated)"; done
   _index_lib
   if [[ -n "$ref" ]]; then
-    # an item's id or old name (index.sh's _idx_show_find); anything else the files say
-    _idx_show_find "$ref" || rc=$?
-    if (( rc == 2 )); then
-      _fmt_load
-      _fmt_find "$ref" && [[ "$FOUND" == item ]] && rc=0 || rc=1
-    fi
-    (( rc == 0 )) ||
-      anfs_fail_next "$EX_NOTFOUND" "dsm list" "$ref: no item of $(anfs_display "$FMT_SRC") has that id or old name"
+    _qa_record "$ref"
     id="$REPLY"
   else
     _idx_ready
@@ -360,14 +361,7 @@ _qa_cmd_question_show() {
   _fmt_source
   _fmt_require_v2
   _index_lib
-  # the item as question list finds it: by the index (an id or old name), else the files
-  _idx_show_find "$ref" || rc=$?
-  if (( rc == 2 )); then
-    _fmt_load
-    _fmt_find "$ref" && [[ "$FOUND" == item ]] && rc=0 || rc=1
-  fi
-  (( rc == 0 )) ||
-    anfs_fail_next "$EX_NOTFOUND" "dsm list" "$ref: no item of $(anfs_display "$FMT_SRC") has that id or old name"
+  _qa_record "$ref"
   local id="$REPLY"
   _qa_rows "$id" ""
   [[ "$REPLY" != "[]" ]] || anfs_fail_next "$EX_NOTFOUND" "dsm ask $id" "$id: no questions asked of it"
