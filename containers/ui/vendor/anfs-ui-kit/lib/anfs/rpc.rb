@@ -37,7 +37,7 @@ module Anfs
   #   rpc.read { |anfs| anfs.psm.skill.show(skill: "stack/hi") }   a typed method (any shape)
   #   rpc.list { |anfs| anfs.pmm.image.list }                one whose result must be a list
   #   rpc.call("tool.group.verb", key: value)               any method by name (a stack tool's)
-  #   rpc.request { |anfs| anfs.dsm.item.update(id:, assignment:) }  the Request, not sent (a job's)
+  #   rpc.request { |anfs| anfs.wim.item.update(id:, assignment:) }  the Request, not sent (a job's)
   #   rpc.call_streaming(request) { |line| ... }             a job's streaming call, each line as the tool prints it
   #   rpc.cached { |anfs| anfs.wsm.space.show(space: "anfs") } a read kept as a plugin's are (Anfs::ReadCache):
   #                                                          a page's own reads (Home's); changed! forgets them
