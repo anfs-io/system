@@ -36,6 +36,10 @@ setup() {
   [ "$(jf "$output" '.[0] | "\(.aliases | join(",")) \(.fields.kind) \(.tasks_done)/\(.tasks_total) \(.links.after | join(","))"')" = "falcon,alpha/01 plan 1/2 acme-x9z2" ]
   [ "$(jf "$output" '.[1].markers["Needs the person"] | "\(.line) \(.text)"')" = "13 **Needs the person:** a key and more." ]
   [ "$(jf "$output" '.[1] | has("body")')" = false ]
+  run dsm record list --type items --keys text,files --json
+  [ "$(jf "$output" '.[0] | "\(.file) \(.text | split("\n")[2]) \(.files | map("\(.file):\(.part):\(.text | split("\n")[1])") | join(","))"')" = "items/acme-k3q7-build-the-one.md id: acme-k3q7 items/acme-k3q7-build-the-one.research.md:research:type: research" ]
+  run dsm record list --type items --keys text
+  [ "$status" -eq 64 ]
   run dsm record list --type items --keys state,body --json
   [ "$(jf "$output" '.[0] | "\(.fields | keys | join(",")) \(.body | split("\n")[0])"')" = "state # One" ]
 }

@@ -354,26 +354,29 @@ cli_group record "The records of the types dsm keeps: any tool's, by its declara
 cli_cmd "record list" "The records of the types dsm keeps: RECORD TYPE ALIAS TITLE
 
 The source's (DIR, --repo's, --space's, else the current directory's), from
-its index, by path. --type: those types only (a type or its noun, comma-
-separated). --where KEY=V[,V...]: those whose front matter KEY is one of
+its index, by path. --type: those types only (a type or its noun; a comma
+list). --where KEY=V[,V...]: those whose front matter KEY is one of
 the values (a list: holds one; KEY=: has none); again: each. --keys:
 those keys only in fields, and body (its body) and git (what git says of
 it: commits, each commit of the store's repos whose Dsm-Item: names it,
 its id, an alias or <id>#<anchor>: {repo, sha, merged, subject, ref};
-branches, those whose names name it, repo:branch). --json: id, type, alias
+branches, those whose names name it, repo:branch), text (its file as it
+is) and files (its files beside it: file, part, text), those two with
+--json alone. --json: id, type, alias
 (the word it is said by), title, aliases, path, url, store, fields (its
 front matter), markers (its bold markers: **Name:** paragraphs, each its
 text and line), tasks_done and tasks_total (## Tasks), links (its link
-fields' ids), commit and blob (what it was read from). --up: the stores
+fields' ids), commit and blob (what it was read from), file (its path in
+the store). --up: the stores
 above too, nearest first; --at: as the store's commit rev held them." \
   --arg "[dir]" \
   --opt "--where key=values...: Only those whose KEY is one of the values (KEY=: none); once per key" \
-  --opt "--keys keys: Only these front matter keys in fields; body, git: those too" \
+  --opt "--keys keys: Only these front matter keys in fields; body, git, text, files: those too" \
   --opt "--up: The stores above it too, to the top (each row's store)" \
   --opt "--at rev: The records at the store's commit rev (no git)" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list), from anywhere" \
   --opt "--space id: The source: the docs store of this wsm space" \
-  --table "RECORD:id TYPE:type ALIAS:alias TITLE:title :aliases[] :path :url :store :fields{} :markers{} :tasks_done# :tasks_total# :links{} :commit :blob :body :git{}"
+  --table "RECORD:id TYPE:type ALIAS:alias TITLE:title :aliases[] :path :url :store :fields{} :markers{} :tasks_done# :tasks_total# :links{} :commit :blob :file :body :git{} :text :files[]"
 cli_cmd "record show" "One record of a type dsm keeps: its fields, files, documents and refs
 
 REF is an id, an alias (the record that holds it, else the latest that did,

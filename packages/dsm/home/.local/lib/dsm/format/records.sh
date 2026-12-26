@@ -668,6 +668,8 @@ _rec_cmd_list() {
   if anfs_json_on && [[ -z "${ANFS_TABLE:-}" || "$ANFS_TABLE" == json ]] && [[ -z "${CLI_SORT:-}${CLI_COLUMNS:-}${CLI_LIMIT:-}${CLI_OFFSET:-}${CLI_AFTER:-}" ]] &&
      [[ ${#CLI_FILTER[@]} -eq 0 ]]; then json=true
   fi
+  ! { $REC_SQL_TEXT || $REC_SQL_FILES; } || $json ||
+    cli_usage_err "--keys text, files: the records' files as they are, in --json only (no --sort, --columns, a filter or a page)"
   _index_lib
   local -a objs=()
   for k in "${!chain[@]}"; do
@@ -680,6 +682,7 @@ _rec_cmd_list() {
     fi
     if $json; then
       one=$(_rec_list_query json) || anfs_fail_next 1 "dsm index --rebuild $(anfs_display "$FMT_SRC")" "the index of $(anfs_display "$FMT_SRC") could not be read"
+      if [[ -n "$one" ]] && { $REC_SQL_TEXT || $REC_SQL_FILES; }; then _rec_list_texts "$one"; one="$REPLY"; fi
       [[ -z "$one" ]] || objs+=("$one")
     else
       one=$(_rec_list_query rows) || anfs_fail_next 1 "dsm index --rebuild $(anfs_display "$FMT_SRC")" "the index of $(anfs_display "$FMT_SRC") could not be read"
@@ -694,6 +697,30 @@ _rec_cmd_list() {
   fi
   ANFS_LIST_ORDER=path
   printf '%s' "$rows" | anfs_table
+}
+
+# The list's JSON objects <objs> (comma-joined, _rec_list_query's) with text (--keys text: each
+# record's file as it is) and each of its files' text (--keys files), into REPLY. The files read by
+# one awk, as JSON strings
+_rec_list_texts() {
+  local objs="$1" f
+  local -a paths=()
+  while IFS= read -r f; do [[ -z "$f" || ! -f "$FMT_SRC/$f" ]] || paths+=("$FMT_SRC/$f"); done < <(
+    jq -r --argjson t "$REC_SQL_TEXT" --argjson fs "$REC_SQL_FILES" '.[] | (if $t then .file else empty end), (if $fs then (.files // [])[].file else empty end)' <<< "[$objs]")
+  local map
+  _dsm_tmp texts; map="$REPLY"
+  printf '{}' > "$map"
+  if [[ ${#paths[@]} -gt 0 ]]; then
+    LC_ALL=C awk -v src="$FMT_SRC/" '
+      function str(s) { gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); gsub(/\t/, "\\t", s); gsub(/\r/, "\\r", s); gsub(/[[:cntrl:]]/, "", s); return s }
+      BEGIN { printf "{" }
+      FNR == 1 { if (n++) printf "\","; printf "\"%s\":\"", str(substr(FILENAME, length(src) + 1)) }
+      { printf "%s\\n", str($0) }
+      END { if (n) printf "\""; printf "}" }' "${paths[@]}" > "$map" || printf '{}' > "$map"
+  fi
+  REPLY=$(jq -c --slurpfile m "$map" --argjson t "$REC_SQL_TEXT" '$m[0] as $m | .[] | (if $t then . + {text: $m[.file]} else . end)
+    | if .files then .files |= map(. + {text: $m[.file]}) else . end' <<< "[$objs]" | paste -sd, -) || { rm -f -- "$map"; anfs_fail 1 "the records' files could not be read"; }
+  rm -f -- "$map"
 }
 
 # The list's SQL pieces from its options: REC_SQL_WHERE, REC_SQL_FIELDS (the fields expression),
@@ -727,13 +754,15 @@ _rec_list_sql() {
     for v in "${vals[@]}"; do _idx_q "$v"; in+="${in:+, }$REPLY"; done
     w+=" AND EXISTS (SELECT 1 FROM json_each(r.fields, '\$.\"$k\"') e WHERE CAST(e.value AS TEXT) IN ($in))"
   done <<< "${CLI_OPT[where]:-}"
-  REC_SQL_WHERE="$w" REC_SQL_BODY=false REC_SQL_GIT=false
+  REC_SQL_WHERE="$w" REC_SQL_BODY=false REC_SQL_GIT=false REC_SQL_TEXT=false REC_SQL_FILES=false
   REC_SQL_FIELDS="json(r.fields)"
   if [[ -n "${CLI_OPT[keys]:-}" ]]; then
     for f in ${CLI_OPT[keys]//,/ }; do
       case "$f" in
         body) REC_SQL_BODY=true ;;
         git) REC_SQL_GIT=true ;;
+        text) REC_SQL_TEXT=true ;;
+        files) REC_SQL_FILES=true ;;
         *) [[ "$f" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]] || cli_usage_err "--keys $f: no front matter key"
            _idx_q "$f"; fl+="${fl:+, }$REPLY" ;;
       esac
@@ -764,6 +793,21 @@ _rec_list_query() {
         WHERE b.id = r.id GROUP BY word ORDER BY o)))"
   fi
   local links="(SELECT json_group_object(field, json(ts)) FROM (SELECT field, json_group_array(target) AS ts FROM (SELECT field, target FROM record_links l WHERE l.path = r.path ORDER BY field, k) GROUP BY field))"
+  # its files beside it (its attachments, its questions: <id>-<slug>.<part>.<ext> or
+  # <id>.<part>.<ext> in its directory), each {file, part}, from the index's documents,
+  # attachments and questions
+  local files="NULL"
+  if $REC_SQL_FILES; then
+    files="(SELECT COALESCE(json_group_array(json_object('file', f.path, 'part', rtrim(rtrim(substr(f.part, instr(f.part, '.') + 1), replace(substr(f.part, instr(f.part, '.') + 1), '.', '')), '.'))), '[]') FROM (
+      SELECT a.path, CASE WHEN instr(substr(a.path, length(rtrim(r.path, replace(r.path, '/', ''))) + 1), '.') > 0
+        THEN substr(a.path, length(rtrim(r.path, replace(r.path, '/', ''))) + 1) ELSE '' END AS part
+      FROM (SELECT path FROM docs UNION SELECT path FROM attachments UNION SELECT DISTINCT path FROM questions) a
+      WHERE a.path <> r.path AND a.path GLOB rtrim(r.path, replace(r.path, '/', '')) || '*'
+        AND instr(substr(a.path, length(rtrim(r.path, replace(r.path, '/', ''))) + 1), '/') = 0
+        AND (substr(a.path, length(rtrim(r.path, replace(r.path, '/', ''))) + 1) GLOB r.id || '.*'
+          OR substr(a.path, length(rtrim(r.path, replace(r.path, '/', ''))) + 1) GLOB r.id || '-*.*')
+      ORDER BY a.path) f)"
+  fi
   local url="NULL"
   [[ "$base" == NULL ]] || url="$base || '/' || r.type || '/' || r.id"
   local pre=""
@@ -777,7 +821,7 @@ CREATE INDEX temp.named_name ON named(name);"
 SELECT group_concat(o, ',') FROM (SELECT json_object('id', r.id, 'type', r.type, 'alias', r.word, 'title', r.title,
   'aliases', json(r.aliases_json), 'path', $src || r.path, 'url', $url, 'store', $store, 'fields', $REC_SQL_FIELDS,
   'markers', json(r.markers), 'tasks_done', COALESCE(r.tasks_done, 0), 'tasks_total', COALESCE(r.tasks_total, 0), 'links', json(COALESCE($links, '{}')),
-  'commit', r.\"commit\", 'blob', r.blob$( $REC_SQL_BODY && echo ", 'body', $body")$( [[ "$git" == NULL ]] || echo ", 'git', json($git)")) AS o
+  'commit', r.\"commit\", 'blob', r.blob, 'file', r.path$( $REC_SQL_BODY && echo ", 'body', $body")$( [[ "$git" == NULL ]] || echo ", 'git', json($git)")$( $REC_SQL_FILES && echo ", 'files', $files")) AS o
   FROM records r WHERE $REC_SQL_WHERE ORDER BY r.path);"
   else
     _idx_sql -noheader -list -separator "$US" -nullvalue '' <<< "$pre
