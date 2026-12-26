@@ -26,7 +26,7 @@ field() { wsm ls "$1" --json 2>/dev/null | yq -p json -r ".[0].$2"; }
   [ "$status" -eq 0 ]
   [[ "${lines[0]}" =~ ^SPACE\ +STATE\ +HARNESS\ +LEASE\ +NEXT$ ]] || { echo "$output"; false; }
   run wsm ls --json
-  [ "$(yq -p json -r '.[0] | keys | join(" ")' <<< "$output")" = "space state harness lease_summary next_summary status coordinator_kind note dir missing wrong in_the_way leftover id coordinator coordinator_holder file lease next reason parent stamp sections sources" ]
+  [ "$(yq -p json -r '.[0] | keys | join(" ")' <<< "$output")" = "space state harness lease_summary next_summary status coordinator_kind note dir missing wrong in_the_way leftover id coordinator coordinator_holder file lease next reason parent stamp sections sources version" ]
 }
 
 # --- what other tools read of a space.yml, through wsm (anfs-860hm) -----------------------------
@@ -317,4 +317,19 @@ scoped() {
   for w in "not installed" incomplete stale invalid "not in the source" "wsm install -f" "wsm id create" "wsm validate" "wsm remove" "live, 2m ago" "expired 3h ago" dead; do
     [[ "$output" == *"$w"* ]] || { echo "no $w"; false; }
   done
+}
+
+@test "version: a space's space.yml's blob, in ls --json and show --json (anfs-sbfx0)" {
+  space_def acme <<<'id: acmeroot22'
+  space_def acme sub <<<'{}'
+  wsm install acme >/dev/null
+  local blob
+  blob=$(git hash-object "$BATS_TEST_TMPDIR/srcs/acme/spaces/space.yml")
+  [ "$(field acme version)" = "$blob" ]
+  [ "$(wsm ls --json 2>/dev/null | yq -p json -r '.[] | select(.space == "acme/sub") | .version')" = "$(git hash-object "$BATS_TEST_TMPDIR/srcs/acme/spaces/sub/space.yml")" ]
+  run --separate-stderr wsm show acme --json
+  [ "$status" -eq 0 ]
+  [ "$(yq -p json -r .version <<< "$output")" = "$blob" ]
+  echo "# changed" >> "$BATS_TEST_TMPDIR/srcs/acme/spaces/space.yml"
+  [ "$(field acme version)" != "$blob" ]
 }

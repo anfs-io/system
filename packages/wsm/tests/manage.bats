@@ -6,6 +6,7 @@
 load ../../core/tests/not  # not <command>: core/tests/not.bash
 
 load helper
+bats_require_minimum_version 1.5.0
 setup() {
   wsm_setup
   mksource acme >/dev/null
@@ -35,7 +36,7 @@ setup() {
   [ "$status" -eq 0 ]
   local json="$output"
   run yq -p json -r '.[0] | keys | join(" ")' <<< "$json"
-  [ "$output" = "space state harness lease_summary next_summary status coordinator_kind note dir missing wrong in_the_way leftover id coordinator coordinator_holder file lease next reason parent stamp sections sources" ]
+  [ "$output" = "space state harness lease_summary next_summary status coordinator_kind note dir missing wrong in_the_way leftover id coordinator coordinator_holder file lease next reason parent stamp sections sources version" ]
   run yq -p json -r '.[] | select(.space == "acme/main/tech") | .dir + " " + .status + " " + .missing' <<< "$json"
   [ "$output" = "$SPACES/acme/main/tech ok 0" ]
   run yq -p json -r '.[] | select(.space == "acme/spikes/tech") | (.dir | tag) + " " + .status' <<< "$json"
@@ -228,7 +229,7 @@ YML
   run wsm show acme/main/tech --json
   [ "$status" -eq 0 ]
   local json="$output"
-  [ "$(yq -p json -r 'keys | join(" ")' <<< "$json")" = "space state status dir note id coordinator next reason parent stamp sections files links skills repos merged settings recorded space_yml" ]
+  [ "$(yq -p json -r 'keys | join(" ")' <<< "$json")" = "space state status dir note id coordinator next reason parent stamp version sections files links skills repos merged settings recorded space_yml" ]
   [ "$(yq -p json -r '[.space, .status, .sections.pcm.containers[0], (.repos | map(.repository + "=" + .status) | join(","))] | join(" ")' <<< "$json")" = "acme/main/tech not installed web acme/main/tech/alpha=not installed" ]
   [[ "$(yq -p json -r '.space_yml' <<< "$json")" == "id: "*$'\n# a comment kept\n'* ]]
   wsm install acme/main/tech >/dev/null
@@ -696,6 +697,13 @@ YML
   [ "$status" -eq 64 ]
   run wsm create acme/x/
   [ "$status" -eq 64 ]
+  # a field error (anfs-sbfx0): under --json stderr's last line names the field and its code
+  run --separate-stderr wsm create acme/main/marketing/eu --json
+  [ "$status" -eq 73 ]
+  [ "$(printf '%s\n' "$stderr" | tail -n 1 | jq -r '"\(.field) \(.code)"')" = "space taken" ]
+  run --separate-stderr wsm create acme/x/ --json
+  [ "$status" -eq 64 ]
+  [ "$(printf '%s\n' "$stderr" | tail -n 1 | jq -r '"\(.field) \(.code)"')" = "space invalid" ]
 }
 
 @test "new PATH is below where you are: a source checkout's spaces/, or the tree" {

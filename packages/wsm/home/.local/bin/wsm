@@ -130,7 +130,8 @@ directory's, as ls: in a space, it and its subspaces; outside every
 organisation, all). --space SPACES lists those in its place (a comma list:
 ids, names, an organisation's; all: every space). --json's sources are the
 sources each space works on (its source: entries, linked in), by path:
-source, name, dir (the source's clone), status (the link's).
+source, name, dir (the source's clone), status (the link's); version its
+space.yml's blob (what a command that rewrites it takes as --if).
 HARNESS is the kind of the coordinator lease's holder (the word its
 adapter gives, or shell; agm session show <space>), LEASE that lease: live and its last renewal, expired and
 when, dead (its holder's process is gone), - (never held, or free). NEXT is
@@ -147,7 +148,7 @@ the command that fixes the row, why in parentheses. STATE:
   not in the source  installed, its source dropped it: wsm remove SPACE
 Incomplete and stale: incomplete, NEXT naming both (wsm help spaces: --json)" \
   --arg "[spec]: A space, a prefix (lgat/), or a directory (., ../lgat) as ls takes one" \
-  --table "SPACE:space STATE:state HARNESS:harness LEASE:lease_summary NEXT:next_summary :status :coordinator_kind :note :dir :missing :wrong :in_the_way :leftover :id :coordinator :coordinator_holder{} :file :lease{} :next :reason :parent :stamp :sections{} :sources{}"
+  --table "SPACE:space STATE:state HARNESS:harness LEASE:lease_summary NEXT:next_summary :status :coordinator_kind :note :dir :missing :wrong :in_the_way :leftover :id :coordinator :coordinator_holder{} :file :lease{} :next :reason :parent :stamp :sections{} :sources{} :version"
 cli_cmd "space show" "One space: its state, its space.yml, its skills and repositories
 
 One space by its id (as wsm ls names it, not a prefix): wsm ls's keys and
@@ -157,9 +158,10 @@ and repo ls list them, a repository by its name), its policy
 WSM_ANFS or wsm's default; --json merged: values, provenance, layers), its
 settings (wsm:, inherited down the spaces, each value's layer named; --json
 settings), the policy wsm install recorded beside that policy, and its
-space.yml as written. The other packages' blocks are theirs (sections:
-dsm.stores, agm.hooks, ...); parent, stamp and sections are wsm ls --json's" --arg "space" \
-  --detail "space:Name state status dir:Directory note id coordinator next:Next reason parent stamp sections:Sections files[file,status] links[dest,src,status] skills[skill,status,repo,name,from] repos[repository,status,url,ahead,path,dir,name,source]:Repositories merged:Policy settings:Settings recorded[what,recorded,wanted]:Recorded_at_install space_yml:space.yml"
+space.yml as written, and its version (--json: space.yml's blob). The other
+packages' blocks are theirs (sections: dsm.stores, agm.hooks, ...); parent,
+stamp, sections and version are wsm ls --json's too" --arg "space" \
+  --detail "space:Name state status dir:Directory note id coordinator next:Next reason parent stamp version:- sections:Sections files[file,status] links[dest,src,status] skills[skill,status,repo,name,from] repos[repository,status,url,ahead,path,dir,name,source]:Repositories merged:Policy settings:Settings recorded[what,recorded,wanted]:Recorded_at_install space_yml:space.yml"
 cli_cmd "space install" "Link spaces and clone their repositories
 
 Link spaces into ~/.local/share/anfs/spaces/<id> and clone their repositories,
@@ -5068,7 +5070,7 @@ _ls_row() {
   _ls_state "$id" "$2" "$9"
   _row "$id" "$LS_ST" "$LS_KIND" "$LS_SAID" "$LS_NEXT_SAID" "$2" "$CH_KIND" "$3" "$4" "$5" "$6" "$7" "$8" \
     "${SID[$id]:-}" "$9" "$CH_OBJ" "${SPACE_DIR[$id]}/space.yml" "$LS_OBJ" "$LS_NEXT" "$LS_WHY" \
-    "${LS_PARENT[$id]:-}" "${LS_STAMP[$id]:-}" "${LS_SECT[$id]:-$WSM_NO_SECT}" "$lsrc"
+    "${LS_PARENT[$id]:-}" "${LS_STAMP[$id]:-}" "${LS_SECT[$id]:-$WSM_NO_SECT}" "$lsrc" "${LS_VER[$id]:-}"
 }
 
 # Space <id>'s source: entries for wsm ls --json's sources (anfs-pdmzq), into REPLY: an object by
@@ -5255,6 +5257,20 @@ cmd_list() {
   ! $json || _ls_extra_load ${sel[@]+"${sel[@]}"}
 
   _ids_load
+  # each space's version (anfs-sbfx0): its space.yml's blob, --json only (no column shows it), in
+  # one git hash-object
+  local -A LS_VER=()
+  if $json && [[ ${#sel[@]} -gt 0 ]]; then
+    local -a vids=() vfiles=()
+    local vi=0 vh
+    for id in "${sel[@]}"; do
+      [[ -f "${SPACE_DIR[$id]:-}/space.yml" ]] || continue
+      vids+=("$id") vfiles+=("${SPACE_DIR[$id]}/space.yml")
+    done
+    if [[ ${#vfiles[@]} -gt 0 ]]; then
+      while IFS= read -r vh; do LS_VER[${vids[$vi]}]="$vh"; vi=$(( vi + 1 )); done < <(git hash-object -- "${vfiles[@]}" 2>/dev/null)
+    fi
+  fi
   local idnote coord dir now skills=false
   _anfs_lease_now; now="$REPLY"
   for id in ${sel[@]+"${sel[@]}"}; do
@@ -5412,6 +5428,8 @@ cmd_show() {
           recorded="$CS_AN_CUR" wanted="$CS_AN_WANT"
       fi
     fi
+    # its version (anfs-sbfx0): its space.yml's blob, what a command that rewrites it takes as --if
+    anfs_field version "$(git hash-object -- "${SPACE_DIR[$id]}/space.yml" 2>/dev/null)"
     # as $(cat) gives it, no fork
     text=""
     IFS= read -r -d '' text < "${SPACE_DIR[$id]}/space.yml" || true
@@ -6498,7 +6516,7 @@ cmd_section_list() {
 # it is a space already, or a reserved name)
 _new_resolve() {
   local u="$1" spec="$2" src="" path here srcdir dir id seg
-  [[ "$spec" != */ ]] && _valid_spec "$spec" || usage_err "$u"
+  [[ "$spec" != */ ]] && _valid_spec "$spec" || cli_field_err space invalid "$spec: not a space's name ($u)"
   _spaces_load
   _root_load
   gitsrc_collect
@@ -6510,7 +6528,7 @@ _new_resolve() {
   case "$rc" in
     0) spec="$REPLY"; anfs_scope_note "new $spec (from the current directory)" ;;
     2) _is_registered "$spec" ||
-         usage_err "$u (a bare name is resolved inside an organisation's folder; here, name its organisation: wsm create <org>/$spec)" ;;
+         cli_field_err space invalid "$spec: a bare name is resolved inside an organisation's folder; here, name its organisation: wsm create <org>/$spec" ;;
   esac
 
   src="${spec%%/*}" path=""
@@ -6535,8 +6553,8 @@ _new_resolve() {
   [[ -d "$srcdir" ]] || anfs_fail_next "$EX_NOTFOUND" "anfs source pull" "source '$src' is not cloned"
   dir="$srcdir/spaces${path:+/$path}"
   id="$src${path:+/$path}"
-  [[ ! -e "$dir/space.yml" ]] || fail "$EX_EXISTS" "already a space: $id ($(_display "$dir"))"
-  ! _space_name_reserved "$id" || fail "$EX_USAGE" "$REPLY"
+  [[ ! -e "$dir/space.yml" ]] || cli_field_err --exit "$EX_EXISTS" space taken "already a space: $id ($(_display "$dir"))"
+  ! _space_name_reserved "$id" || cli_field_err space reserved "$REPLY"
   NEW_SRC="$src" NEW_PATH="$path" NEW_DIR="$dir" NEW_ID="$id" NEW_SRCDIR="$srcdir"
 }
 

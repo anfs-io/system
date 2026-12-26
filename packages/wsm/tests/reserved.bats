@@ -10,6 +10,7 @@
 
 load helper
 load ../../core/tests/kinds
+bats_require_minimum_version 1.5.0
 setup() {
   wsm_setup
   mksource acme >/dev/null
@@ -27,6 +28,10 @@ setup() {
   [[ "$output" == *"'items' cannot be a space's name: /acme/.../items is wim's items page in the anfs ui"* ]]
   [[ "$output" == *"anfs kind list"* ]]
   [ ! -e "$SD/items" ]
+  # a field error (anfs-sbfx0): under --json stderr's last line names the field and its code
+  run --separate-stderr wsm create acme/items --json </dev/null
+  [ "$status" -eq 64 ]
+  [ "$(printf '%s\n' "$stderr" | tail -n 1 | jq -r '"\(.field) \(.code)"')" = "space reserved" ]
   run wsm create acme/containers </dev/null
   [ "$status" -eq 64 ]
   [[ "$output" == *"'containers' cannot be a space's name: /acme/.../containers is pcm's containers page"* ]]
