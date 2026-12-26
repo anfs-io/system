@@ -348,7 +348,7 @@ YML
   run --separate-stderr wsm policy ls --columns=space
   [ "$(sort -u <<< "$output" | xargs)" = "acme/tech/web" ]
   run --separate-stderr wsm repo ls --space all
-  [ "$(cut -f1 <<< "$output" | sort | xargs)" = "acme/other/gamma acme/tech/alpha acme/tech/linked acme/tech/web/web beta/web/beta" ]
+  [ "$(cut -f1 <<< "$output" | sort | xargs)" = "acme/other/gamma acme/tech/alpha acme/tech/web/web beta/web/beta" ]
   # an action: what it took is said with -n
   rm -rf "$SPACES/acme/other/gamma"
   run --separate-stderr wsm repo install -n
@@ -361,25 +361,49 @@ YML
   [ -d "$SPACES/acme/other/gamma/.git" ]
   # another tool's run (the ui's RPC): every space's
   run --separate-stderr env ANFS_SCOPE_RUN=1 "$WSM" repo ls --json
-  [ "$(yq -p json -r '.[].repository' <<< "$output" | wc -l | tr -d ' ')" = 5 ]
+  [ "$(yq -p json -r '.[].repository' <<< "$output" | wc -l | tr -d ' ')" = 4 ]
 }
 
-# A source: entry is its source's, pushed by anfs source push: wsm pushes a space's own
-# repositories only (the person, 2026-12-26, anfs-pdmzq)
+# A source: entry is its source's (anfs source ls, pull, push): every wsm repo command leaves it
+# out and points there when it is named (the person, 2026-12-26, anfs-pdmzq)
+@test "repo ls leaves a source link out: a spec, --space, the active space; ls --json has it in sources" {
+  _push_fixture
+  git -C "$BATS_TEST_TMPDIR/srcs/beta" commit -q --allow-empty -m s
+  cd "$HOME"
+  local spec
+  for spec in acme/tech acme/ "--space acme/tech" "--space all"; do
+    # shellcheck disable=SC2086
+    run --separate-stderr wsm repo ls $spec
+    [ "$status" -eq 0 ]
+    [[ "$output" != *linked* ]] || { echo "$spec: $output"; false; }
+    [[ "$output" == *$'acme/tech/alpha\t'* ]] || { echo "$spec: $output"; false; }
+  done
+  cd "$SPACES/acme/tech"
+  run --separate-stderr wsm repo ls --json
+  [ "$(yq -p json -r '[.[].repository] | join(" ")' <<< "$output")" = "acme/tech/alpha acme/tech/web/web" ]
+  # no source columns: a row is a space's own repository
+  [ "$(yq -p json -r '.[0] | has("source") or has("source_dir")' <<< "$output")" = false ]
+  run --separate-stderr wsm repo ls --repository=acme/tech/linked --json
+  [ "$output" = "[]" ]
+  # where it is: wsm ls --json's sources, and wsm show's repos (its source named)
+  run --separate-stderr wsm ls --json acme/tech
+  [ "$(yq -p json -r '.[0].sources.linked.source' <<< "$output")" = beta ]
+  run --separate-stderr wsm show --json acme/tech
+  [ "$(yq -p json -r '.repos[] | select(.repository == "acme/tech/linked") | .source' <<< "$output")" = beta ]
+}
+
 @test "repo push refuses a source link by id: it names the source and anfs source push; nothing is pushed" {
   _push_fixture
   git -C "$BATS_TEST_TMPDIR/srcs/beta" commit -q --allow-empty -m s
   local before
   before=$(git -C "$BATS_TEST_TMPDIR/bare/beta-src.git" rev-parse main)
   cd "$HOME"
-  run --separate-stderr wsm repo ls acme/tech
-  [[ "$output" == *$'acme/tech/linked\tunpushed'* ]] || { echo "$output"; false; }
   local o
   for o in "" -n; do
     run --separate-stderr wsm repo push $o acme/tech/linked
     [ "$status" -eq 1 ]
     [[ "$stderr" != *"no repository"* ]] || { echo "$stderr"; false; }
-    [[ "$stderr" == *"wsm: acme/tech/linked is the source beta/anfs, linked in: push it with anfs source push beta/anfs"* ]] || { echo "$stderr"; false; }
+    [[ "$stderr" == *"wsm: acme/tech/linked is the source beta/anfs, linked in: anfs source push beta/anfs"* ]] || { echo "$stderr"; false; }
     [[ "$stderr" == *"next: anfs source push beta/anfs"* ]] || { echo "$stderr"; false; }
   done
   # named with a space's own repository: refused before either is pushed
@@ -426,16 +450,45 @@ YML
   [ "$(git -C "$BATS_TEST_TMPDIR/bare/beta-src.git" rev-parse main)" = "$before" ]
 }
 
-@test "repo show: a source link's id, as repo ls prints it, is read; --new never writes into the source's clone" {
+@test "repo show by a source link's id points to anfs source ls, --new too; a spec and --space leave it out" {
   _push_fixture
   cd "$HOME"
-  run --separate-stderr wsm repo show acme/tech/linked
-  [ "$status" -eq 0 ]
-  [[ "$output" == "acme/tech/linked"$'\t'"no id"* ]] || { echo "$output"; false; }
-  run --separate-stderr wsm repo show --new acme/tech/linked
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"no id (a source's: not written)"* ]]
+  local o
+  for o in "" --new; do
+    run --separate-stderr wsm repo show $o acme/tech/linked
+    [ "$status" -eq 1 ]
+    [ -z "$output" ]
+    [[ "$stderr" == *"wsm: acme/tech/linked is the source beta/anfs, linked in: anfs source ls beta/anfs"* ]] || { echo "$stderr"; false; }
+    [[ "$stderr" == *"next: anfs source ls beta/anfs"* ]] || { echo "$stderr"; false; }
+  done
   [ ! -e "$BATS_TEST_TMPDIR/srcs/beta/.anfs/id" ]
+  run --separate-stderr wsm repo show acme/tech
+  [ "$status" -eq 0 ]
+  [ "$(cut -f1 <<< "$output" | xargs)" = "acme/tech/alpha" ]
+  run --separate-stderr wsm repo show --space all
+  [[ "$output" != *linked* ]] || { echo "$output"; false; }
+  run --separate-stderr wsm repo show --new acme/tech
+  [ "$status" -eq 0 ]
+  [[ "$output" != *linked* ]] || { echo "$output"; false; }
+  [ ! -e "$BATS_TEST_TMPDIR/srcs/beta/.anfs/id" ]
+}
+
+@test "repo install by a source link's id points to anfs source ls; a spec leaves it out of its listing and makes a missing link" {
+  _push_fixture
+  cd "$HOME"
+  run --separate-stderr wsm repo install acme/tech/linked
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"wsm: acme/tech/linked is the source beta/anfs, linked in: anfs source ls beta/anfs"* ]] || { echo "$stderr"; false; }
+  run --separate-stderr wsm repo install acme/tech
+  [ "$status" -eq 0 ]
+  [[ "$output" != *linked* ]] || { echo "$output"; false; }
+  # a missing link is still made (wsm install's, the person's Q2)
+  rm "$SPACES/acme/tech/linked"
+  run --separate-stderr wsm repo install -n acme/tech
+  [[ "$output" == *"would link linked -> "* ]] || { echo "$output"; false; }
+  run --separate-stderr wsm repo install acme/tech
+  [ "$status" -eq 0 ]
+  [ -L "$SPACES/acme/tech/linked" ]
 }
 
 @test "--space a,b: those spaces and their subspaces in place of the active space, a list's filter flag of its space key" {

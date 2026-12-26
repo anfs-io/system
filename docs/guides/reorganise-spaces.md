@@ -54,7 +54,8 @@ A move is undone by moving it back, so it does not ask otherwise.
 With names that follow the folder you are in (`anfs config set ANFS_SCOPE=directory`), they are
 short inside your organisation's folder (`website`, `marketing`); anywhere else,
 name them in full: `wsm repo move acme/website acme/marketing`. A repository that is one of your
-sources (a `source:` entry, linked into the space) moves the same way: only its link moves.
+sources (a `source:` entry, linked into the space) is `anfs source`'s, not wsm's: `wsm repo` leaves
+it out, and naming it says so (`anfs source ls`).
 
 Afterwards `wsm repo ls` lists it as `acme/marketing/website`, and `wsm show acme/marketing`
 shows it among the space's repositories. Commit the changed `space.yml` files in the sources the
