@@ -843,7 +843,7 @@ CREATE TEMP TABLE rg AS SELECT * FROM (SELECT COALESCE(
       CASE WHEN x.kind = 'row' THEN (SELECT path FROM named WHERE name = x.ref) END,
       CASE WHEN x.kind = 'row' AND instr(x.ref, '#') > 1 THEN (SELECT path FROM rid WHERE rid.id = substr(x.ref, 1, instr(x.ref, '#') - 1)) END) AS path,
     rp.label, rp.ord, c.short, c.merged, c.pos, c.subject, x.ref, x.k
-  FROM commit_items x JOIN commits c ON c.repo = x.repo AND c.sha = x.sha JOIN rp ON rp.path = x.repo) WHERE path IS NOT NULL;
+  FROM commit_items x JOIN commits c ON c.repo = x.repo AND c.sha = x.sha JOIN rp ON rp.path = x.repo$(_rec_git_one)) WHERE path IS NOT NULL;
 CREATE INDEX temp.rg_path ON rg(path);"
   fi
   if [[ "$form" == json ]]; then
@@ -860,6 +860,17 @@ SELECT r.id, r.type, r.word, replace(r.title, char(10), ' '), replace(COALESCE(r
   $( $REC_SQL_BODY && echo "replace(replace(r.body, char(10), '\\n'), char(31), ' ')" || echo "NULL"), $( [[ "$git" == NULL ]] && echo "NULL" || echo "$git")
   FROM records r WHERE $REC_SQL_WHERE ORDER BY r.path;"
   fi
+}
+
+# One record's commits only (REC_SQL_ONE: its path, a show's): the trailers that can name it, its
+# id, an alias of it or <id>#<anchor>, in place of every commit's (the SQL's WHERE, or nothing)
+_rec_git_one() {
+  [[ -n "${REC_SQL_ONE:-}" ]] || return 0
+  local p id
+  _idx_q "$REC_SQL_ONE"; p="$REPLY"
+  printf '%s' "
+  WHERE x.ref IN (SELECT r1.id FROM records r1 WHERE r1.path = $p UNION SELECT e.value FROM records r1, json_each(r1.aliases_json) e WHERE r1.path = $p)
+    OR (instr(x.ref, '#') > 1 AND substr(x.ref, 1, instr(x.ref, '#') - 1) IN (SELECT r1.id FROM records r1 WHERE r1.path = $p))"
 }
 
 # --at <rev>: the records as the store's commit <rev> held them, in a throwaway index of their
@@ -918,7 +929,7 @@ _rec_show_found() {
   CLI_OPT[where]="" CLI_OPT[type]="" CLI_OPT[keys]="body,git"
   _rec_list_sql
   _idx_q "$rel"
-  REC_SQL_WHERE="r.path = $REPLY"
+  REC_SQL_WHERE="r.path = $REPLY" REC_SQL_ONE="$rel"
   row=$(_rec_list_query json) || anfs_fail 1 "$id: its index row could not be read"
   [[ -n "$row" ]] || anfs_fail 1 "$id: not in the index"
   if [[ "${CLI_OPT[url]:-false}" == true ]]; then _fmt_url_only "$(jq -r '.url // ""' <<< "$row")"; return 0; fi
