@@ -25,7 +25,6 @@ meta:
   # fields' values once it no longer holds its word), latest: (the field that orders those that
   # no longer hold it); links: the fields that hold ids (the index's links)
   kinds:
-    - {name: units, class: record, noun: unit, files: ["units/*.md", "units/*/*.md"], store: dsm, place: "units/{name}.md", id: name}
     - name: items
       class: record
       noun: item
@@ -36,6 +35,7 @@ meta:
       id: prefix
       alias: {fields: [alias, report], unless: {state: [done, dropped]}, latest: closed}
       links: [after]
+    - {name: units, class: record, noun: unit, files: ["units/*.md", "units/*/*.md"], store: dsm, place: "units/{name}.md", id: name}
     - {name: logs, class: state, noun: log}
     - {name: features, class: state, noun: feature}
     - {name: graphs, class: state, noun: graph}

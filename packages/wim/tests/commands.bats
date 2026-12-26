@@ -1,0 +1,134 @@
+#!/usr/bin/env bats
+# The commands other tools call instead of touching the store's files (anfs-860hm: one tool keeps
+# each kind): create --body --alias --field --commit (an item a tool files), log create (a line in an item's
+# log), an alias found (alias:, report:), store show --path (the store a file is in), doc create --from
+# (rsm's, vrm's and cxm's documents written whole), doc create -n (where it would write: rsm's report's
+# path before it is written), list --at (the items at a past commit: rsm's claims) and needs_at (the
+# Needs the person line), doc list --front-matter (each document's whole: rsm's reports), store show
+# with no store (the current directory's), store path (a store by its name or a space; cd's: core's
+# cd.bats), and git history ls (core's git group, dsm's own: a
+# window's commits, their trailers read: rsm's evidence; items, several; a Dsm-Item: above a
+# blank line, and --trailer: anfs-860hm, anfs-0iq1y), git history show and git check commit-msg,
+# and section (wsm create's: the dsm: block of a new space.yml, anfs-98gdy).
+# The fixture is write.bats's: project acme, its source ~/docs, its code ~/code.
+# Run: bats packages/wim/tests/commands.bats </dev/null
+
+load helper
+bats_require_minimum_version 1.5.0
+
+item() { file "docs/items/$1.md" "---\ntype: item\n$2---\n\n${3:-}"; }
+
+setup() {
+  wim_setup
+  export TZ=UTC DSM_NOW=1797292800   # 2026-12-15 08:00 UTC
+  repo code
+  git init -q -b main "$HOME/docs"
+  file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
+  item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit: alpha\nalias: [alpha/01]\ncreated: 2026-12-01\n" "# One\n\n## Spec\n\nIt.\n\n**Needs the person:** a key.\n"
+  item acme-r3p0-a-report "id: acme-r3p0\ntitle: A report\nkind: bug\nstate: ready\nreport: r-20261201-1\ncreated: 2026-12-01\n" "# A report\n"
+  project acme "source: {type: docs, path: ~/docs}\nrepos: [~/code]\nprefix: acme\n"
+  cd "$HOME/docs"
+  wim unit render >/dev/null
+  git add -A && git commit -qm init
+}
+
+last_msg() { git log -1 --format=%B; }
+last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
+
+@test "create --body --alias --field --commit: its text, names and fields; one commit with the trailer and the unit's list; an alias another item has is refused" {
+  printf 'Filed by a tool.\n\n### What happened\n\nIt broke.\n' > "$BATS_TEST_TMPDIR/body.md"
+  DSM_AGENT=process:anfs-bug DSM_ALIAS_TRY=falcon run wim create --json --kind bug --state ready --unit alpha --alias r-20261215-2 \
+    --field priority=1 --field tags=a,b --field created=2026-12-14 --body - --commit --trailer "Generated-By: a test" \
+    'ppm: it broke, "quoted"' < "$BATS_TEST_TMPDIR/body.md"
+  [ "$status" -eq 0 ]
+  id=$(jf "$output" .result.id) f=$(jf "$output" .result.path)
+  [[ "$id" =~ ^acme-[0-9a-z]{4}$ ]]
+  [ -n "$(jf "$output" .result.commit)" ]
+  [ "$(yq --front-matter=extract -o json -I0 '[.kind, .state, .unit, .priority, .tags, .alias, .created, .generated.by]' "$f")" = \
+    '["bug","ready","alpha",1,["a","b"],["falcon","r-20261215-2"],"2026-12-14","process:anfs-bug"]' ]
+  [ "$(sed -n '/^---$/,/^---$/!p' "$f")" = "$(printf '\n# ppm: it broke, "quoted"\n\nFiled by a tool.\n\n### What happened\n\nIt broke.')" ]
+  # one commit: the item and its unit's list, the trailers
+  [ "$(last_files)" = "${f#"$HOME/docs/"} units/alpha.md " ]
+  [[ "$(last_msg)" == *"Dsm-Item: $id"*"Generated-By: a test"* ]]
+  [ -z "$(git status --porcelain)" ]
+  run wim validate
+  [ "$status" -eq 0 ]
+  # found by its aliases: the word it was given (an active item's), the name it was given
+  [ "$(wim show r-20261215-2 --json | jq -r .id)" = "$id" ]
+  [ "$(wim show falcon --json | jq -r '"\(.id) \(.alias)"')" = "$id falcon" ]
+  [ "$(wim list --aliases=r-20261215-2 --json | jq -r '.[].id')" = "$id" ]
+  # the alias again (a retry): refused, naming the item; nothing written
+  run wim create --kind bug --alias r-20261215-2 'Again'
+  [ "$status" -eq 73 ]
+  [[ "$output" == *"$id has it already"* ]]
+  [ -z "$(git status --porcelain)" ]
+  # what it takes: a field of its own option, a bad value, front matter in the body
+  run wim create --field state=done x
+  [ "$status" -eq 64 ]
+  run wim create --field priority=7 x
+  [ "$status" -eq 64 ]
+  run wim create --body - x <<< $'---\ntype: item\n---\n'
+  [ "$status" -eq 64 ]
+  run wim create -m subject x
+  [ "$status" -eq 64 ]
+}
+
+@test "report: is a name the item is found by, as alias: is (show, list --aliases)" {
+  [ "$(wim show r-20261201-1 --json | jq -r .id)" = acme-r3p0 ]
+  [ "$(wim list --aliases=r-20261201-1 --json | jq -r '.[].id')" = acme-r3p0 ]
+  [ "$(wim list --json | jq -c '.[] | select(.id == "acme-r3p0") | .aliases')" = '["r-20261201-1"]' ]
+}
+
+@test "log: a line under today's entry, --more under it; a line the log has already changes nothing; one commit" {
+  run wim log create acme-k3q7 'r-20261201-1: fixed in anfs/kernel 1a2b3c4 (2026-12-15)' --more - <<< $'The failing test:\n\n  bats x'
+  [ "$status" -eq 0 ]
+  f=items/acme-k3q7-build-the-one.md
+  [ "$(sed -n '/^## Log$/,$p' "$f")" = "$(printf '## Log\n\n### 2026-12-15\n\n- r-20261201-1: fixed in anfs/kernel 1a2b3c4 (2026-12-15)\n  The failing test:\n\n    bats x')" ]
+  [ "$(last_files)" = "items/acme-k3q7-build-the-one.md " ]
+  [[ "$(last_msg)" == "acme-k3q7: log: r-20261201-1: fixed"*"Dsm-Item: acme-k3q7" ]]
+  head=$(git rev-parse HEAD)
+  run wim log create acme-k3q7 -- '- r-20261201-1: fixed in anfs/kernel 1a2b3c4 (2026-12-15)'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"has the line already"* ]]
+  [ "$(git rev-parse HEAD)" = "$head" ]
+  # a second line the same day: under the same entry
+  run wim log create acme-k3q7 'another' --no-commit
+  [ "$(sed -n '/^### 2026-12-15$/,$p' "$f" | grep -c '^- ')" -eq 2 ]
+  [ "$(git rev-parse HEAD)" = "$head" ]
+  run wim log create acme-zzzz 'x'
+  [ "$status" -eq 1 ]
+  run wim log create acme-k3q7
+  [ "$status" -eq 64 ]
+  run wim validate
+  [ "$status" -eq 0 ]
+}
+
+@test "list --at, unit list --at: the items and units as a past commit held them, from its files; no progress; each path the store's" {
+  first=$(git rev-parse HEAD)
+  wim update acme-k3q7 state=done --note x >/dev/null
+  wim create --kind task --commit 'Later' >/dev/null
+  run wim list --at "$first" --json
+  [ "$status" -eq 0 ]
+  [ "$(jf "$output" '[.[] | .id + ":" + .state] | sort | join(",")')" = "acme-k3q7:ready,acme-r3p0:ready" ]
+  [ "$(jf "$output" '.[] | select(.id == "acme-k3q7") | .needs_line')" = "**Needs the person:** a key." ]
+  [ "$(jf "$output" '.[] | select(.id == "acme-k3q7") | .path')" = "$HOME/docs/items/acme-k3q7-build-the-one.md" ]
+  [ "$(jf "$output" '[.[].progress] | unique | join(",")')" = "" ]
+  [ "$(wim list --json | jq -r '.[] | select(.id == "acme-k3q7") | .state')" = done ]
+  # the units then: alpha's counts as its items were
+  file docs/units/beta.md "---\ntype: unit\nid: beta\nobjective: Later\nstate: active\n---\n\n# Beta\n"
+  git add units/beta.md && git commit -qm beta
+  [ "$(wim unit list --at "$first" --json | jq -c '[.[] | [.unit, .open, .done]]')" = '[["alpha","1","0"]]' ]
+  [ "$(wim unit list --at "$first" --json | jq -r '.[0].path')" = "$HOME/docs/units/alpha.md" ]
+  [ "$(wim unit list --json | jq -r '[.[].unit] | join(",")')" = "alpha,beta" ]
+  run wim list --at nosuchrev
+  [ "$status" -eq 1 ]
+  [ -z "$(ls -A "$XDG_CACHE_HOME/dsm/tmp")" ]
+}
+
+@test "needs_at: the Needs the person line's number in the item's file, from the index and --at" {
+  [ "$(wim list --json | jq -c '[.[] | {id, needs_at}] | sort_by(.id)')" = '[{"id":"acme-k3q7","needs_at":18},{"id":"acme-r3p0","needs_at":null}]' ]
+  [ "$(wim list --at HEAD --json | jq -r '.[] | select(.id == "acme-k3q7") | .needs_at')" = 18 ]
+  [ "$(wim show acme-k3q7 --json | jq -r .needs_at)" = 18 ]
+  [ "$(sed -n 18p items/acme-k3q7-build-the-one.md)" = "**Needs the person:** a key." ]
+}
+

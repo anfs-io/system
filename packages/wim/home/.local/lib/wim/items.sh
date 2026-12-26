@@ -80,16 +80,16 @@ fence { next }
 # once, on the first call after _wim_load (one sort, not one pass over the items a unit: a store
 # of 20k items in 1k units)
 _wim_unit_block() {
-  [[ -n "${WIM_UBLOCKS_DONE:-}" ]] || _wim_unit_blocks
-  REPLY="${WIM_UBLOCK[$1]:-}"
+  [[ -n "${WM_UBLOCKS_DONE:-}" ]] || _wim_unit_blocks
+  REPLY="${WM_UBLOCK[$1]:-}"
 }
 
-# Every unit's generated list, into WIM_UBLOCK[unit] (_wim_unit_block's lines)
+# Every unit's generated list, into WM_UBLOCK[unit] (_wim_unit_block's lines)
 _wim_unit_blocks() {
   local id st rank u line v
   local -a rows=()
-  declare -gA WIM_UBLOCK=()
-  WIM_UBLOCKS_DONE=1
+  declare -gA WM_UBLOCK=()
+  WM_UBLOCKS_DONE=1
   for id in ${ITEMS[@]+"${ITEMS[@]}"}; do
     [[ -n "${I_UNIT[$id]}" ]] || continue
     st="${I_STATE[$id]}"
@@ -107,7 +107,7 @@ _wim_unit_blocks() {
   code=$(printf '%s\n' "${rows[@]}" | LC_ALL=C sort -t"$US" -k1,1 -k2,2n -k3,3 -k4,4V -k5,5 | awk -F"$US" '
     function q(s) { gsub(/\047/, "\047\\\047\047", s); return "\047" s "\047" }
     { if (!($1 in b)) { o[++n] = $1; b[$1] = $6 } else b[$1] = b[$1] "\n" $6 }
-    END { for (k = 1; k <= n; k++) print "WIM_UBLOCK[" q(o[k]) "]=" q(b[o[k]]) }')
+    END { for (k = 1; k <= n; k++) print "WM_UBLOCK[" q(o[k]) "]=" q(b[o[k]]) }')
   eval "$code"
 }
 
@@ -115,8 +115,8 @@ _wim_unit_blocks() {
 # added at the end when it has none), on stdout
 _wim_unit_rewrite() {
   local file="$1" lines="$2"
-  WIM_L="$lines" awk -v B="$WIM_ITEMS_BEGIN" -v E="$WIM_ITEMS_END" '
-    BEGIN { L = ENVIRON["WIM_L"] }
+  WM_L="$lines" awk -v B="$WM_ITEMS_BEGIN" -v E="$WM_ITEMS_END" '
+    BEGIN { L = ENVIRON["WM_L"] }
     $0 == B { print B; if (L != "") print L; skip = 1; found = 1; next }
     $0 == E { skip = 0; print E; next }
     !skip { print }
@@ -132,16 +132,16 @@ _wim_unit_rewrite() {
     }' "$file"
 }
 
-# The text of each <file>'s generated list, as _wim_unit_current says it, into WIM_UCUR[file]
+# The text of each <file>'s generated list, as _wim_unit_current says it, into WM_UCUR[file]
 # (none: no key), from one awk
 _wim_unit_currents() {
   local code
-  declare -gA WIM_UCUR=()
+  declare -gA WM_UCUR=()
   [[ $# -gt 0 ]] || return 0
   # shellcheck disable=SC2016
-  code=$(awk -v B="$WIM_ITEMS_BEGIN" -v E="$WIM_ITEMS_END" '
+  code=$(awk -v B="$WM_ITEMS_BEGIN" -v E="$WM_ITEMS_END" '
     function q(s) { gsub(/\047/, "\047\\\047\047", s); return "\047" s "\047" }
-    function done() { if (f != "" && found) { sub(/\n+$/, "", out); print "WIM_UCUR[" q(f) "]=" q(out) } }
+    function done() { if (f != "" && found) { sub(/\n+$/, "", out); print "WM_UCUR[" q(f) "]=" q(out) } }
     FNR == 1 { done(); f = FILENAME; on = 0; found = 0; out = "" }
     $0 == B { on = 1; found = 1; next } $0 == E { on = 0; next } on { out = out $0 "\n" }
     END { done() }' "$@" 2>/dev/null) || true
@@ -152,7 +152,7 @@ _wim_unit_currents() {
 # none
 _wim_unit_current() {
   local out
-  out=$(awk -v B="$WIM_ITEMS_BEGIN" -v E="$WIM_ITEMS_END" '
+  out=$(awk -v B="$WM_ITEMS_BEGIN" -v E="$WM_ITEMS_END" '
     $0 == B { on = 1; found = 1; next } $0 == E { on = 0; next } on { print }
     END { exit !found }' "$1") || return 1
   REPLY="$out"
@@ -169,33 +169,33 @@ _wim_unit_current() {
 #   cell, else the heading above its table) R_AREACOL (1: from an Area cell) R_AREATAG (the area
 #   as a tag: area/<its words, lowercase, joined by ->; "" none) R_REF R_SLUG
 #   (<unit>#<slug>: its Slug cell, else the feature's name as a slug)
-#   U_CATALOG[unit] (the file read; "" none), WIM_CAT_BOTH (units with both: the section is read)
+#   U_CATALOG[unit] (the file read; "" none), WM_CAT_BOTH (units with both: the section is read)
 _wim_rows_load() {
   local u f file ln head p feat what icell area acol slug ref hasi idx n
-  [[ -z "${WIM_ROWS_DONE:-}" ]] || return 0
-  WIM_ROWS_DONE=1
-  ROWS=() WIM_CAT_BOTH=()
+  [[ -z "${WM_ROWS_DONE:-}" ]] || return 0
+  WM_ROWS_DONE=1
+  ROWS=() WM_CAT_BOTH=()
   declare -gA ROW_OF=() U_CATALOG=() R_UNIT=() R_N=() R_FILE=() R_LINE=() R_P=() R_PRIO=() R_DONE=() R_DEFER=()
   declare -gA R_FEATURE=() R_WHAT=() R_ITEM=() R_ITEMCOL=() R_AREA=() R_AREACOL=() R_AREATAG=() R_REF=() R_SLUG=()
   local -a files=()
   local -A unit_of=() has_section=() sect=()
   # the units' files with a ## Features section, from one grep
-  for u in "${UNITS[@]}"; do files+=("$WIM_TREE/${U_FILE[$u]}"); done
+  for u in "${UNITS[@]}"; do files+=("$WM_TREE/${U_FILE[$u]}"); done
   if [[ ${#files[@]} -gt 0 ]]; then
     while IFS= read -r f; do [[ -z "$f" ]] || sect[$f]=1; done < <(grep -l '^## Features[[:space:]]*$' "${files[@]}" 2>/dev/null)
   fi
   files=()
   for u in "${UNITS[@]}"; do
-    f="$WIM_TREE/${U_FILE[$u]}"
+    f="$WM_TREE/${U_FILE[$u]}"
     if [[ -n "${sect[$f]:-}" ]]; then
       has_section[$u]=1 U_CATALOG[$u]="${U_FILE[$u]}"
-      [[ ! -f "$WIM_TREE/$WIM_UDIR/$u.features.md" ]] || WIM_CAT_BOTH+=("$u")
-    elif [[ -f "$WIM_TREE/$WIM_UDIR/$u.features.md" ]]; then
-      U_CATALOG[$u]="$WIM_UDIR/$u.features.md"
+      [[ ! -f "$WM_TREE/$WM_UDIR/$u.features.md" ]] || WM_CAT_BOTH+=("$u")
+    elif [[ -f "$WM_TREE/$WM_UDIR/$u.features.md" ]]; then
+      U_CATALOG[$u]="$WM_UDIR/$u.features.md"
     else
       continue
     fi
-    files+=("$WIM_TREE/${U_CATALOG[$u]}") unit_of["$WIM_TREE/${U_CATALOG[$u]}"]="$u"
+    files+=("$WM_TREE/${U_CATALOG[$u]}") unit_of["$WM_TREE/${U_CATALOG[$u]}"]="$u"
   done
   [[ ${#files[@]} -gt 0 ]] || return 0
   idx=0
@@ -206,7 +206,7 @@ _wim_rows_load() {
     n=$(( ${count[$u]:-0} + 1 )); count[$u]=$n
     idx=$(( idx + 1 ))
     ROWS+=("$idx")
-    R_UNIT[$idx]="$u" R_N[$idx]="$n" R_FILE[$idx]="${file#"$WIM_TREE"/}" R_LINE[$idx]="$ln" R_P[$idx]="$p"
+    R_UNIT[$idx]="$u" R_N[$idx]="$n" R_FILE[$idx]="${file#"$WM_TREE"/}" R_LINE[$idx]="$ln" R_P[$idx]="$p"
     R_FEATURE[$idx]="$feat" R_WHAT[$idx]="$what" R_ITEMCOL[$idx]="$hasi" R_REF[$idx]="$ref"
     area="${area#area/}"
     if [[ -n "$area" ]]; then R_AREA[$idx]="$area" R_AREACOL[$idx]="$acol"; else R_AREA[$idx]="$head" R_AREACOL[$idx]=""; fi
@@ -215,7 +215,7 @@ _wim_rows_load() {
     [[ ! "$p" =~ (^|[^A-Za-z0-9])[Pp]?([0-4])([^0-9]|$) ]] || R_PRIO[$idx]="${BASH_REMATCH[2]}"
     [[ "$p" != *✓* && "$p" != *✔* ]] || R_DONE[$idx]=1
     [[ "${p,,}" != *deferred* ]] || R_DEFER[$idx]=1
-    [[ ! "$icell" =~ ($WIM_ID_PAT) ]] || R_ITEM[$idx]="${BASH_REMATCH[1]}"
+    [[ ! "$icell" =~ ($WM_ID_PAT) ]] || R_ITEM[$idx]="${BASH_REMATCH[1]}"
     R_SLUG[$idx]="$u#$slug"
     [[ -n "${ROW_OF[$u#$slug]:-}" ]] || ROW_OF[$u#$slug]="$idx"
   done < <(awk -v US="$US" "$_WIM_AWK_CATALOG" "${files[@]}")
@@ -385,22 +385,22 @@ _wim_cmd_list() {
 # is derived every time (their states are that store's)
 _wim_rows() {
   local line="" f
-  if [[ -z "${CLI_OPT[at]:-}" ]] && _wim_cached "git,units:text,units:files" && [[ -f "$WIM_CNAME.rows" ]] &&
-    { IFS= read -r line < "$WIM_CNAME.rows.version"; [[ "$line" == "$WIM_CVER" ]]; } 2>/dev/null; then
-    REPLY="$WIM_CNAME.rows"
+  if [[ -z "${CLI_OPT[at]:-}" ]] && _wim_cached "git,units:text,units:files" && [[ -f "$WM_CNAME.rows" ]] &&
+    { IFS= read -r line < "$WM_CNAME.rows.version"; [[ "$line" == "$WM_CVER" ]]; } 2>/dev/null; then
+    REPLY="$WM_CNAME.rows"
     return 0
   fi
   _wim_load
   _wim_tmpdir
-  f="$WIM_TMP/rows.$RANDOM$RANDOM"
+  f="$WM_TMP/rows.$RANDOM$RANDOM"
   _wim_list_rows > "$f"
-  if [[ -z "${CLI_OPT[at]:-}" && -n "${WIM_CNAME:-}" && ${#GR_UNK[@]} -eq 0 ]]; then
+  if [[ -z "${CLI_OPT[at]:-}" && -n "${WM_CNAME:-}" && ${#GR_UNK[@]} -eq 0 ]]; then
     # the rows, then the version they are of (a reader checks the version first, then reads the
     # rows: a version that names them is written after them)
-    rm -f -- "$WIM_CNAME.rows.version"
-    cp -- "$f" "$WIM_CNAME.rows.$$.new" 2>/dev/null && mv -- "$WIM_CNAME.rows.$$.new" "$WIM_CNAME.rows" 2>/dev/null &&
-      printf '%s\n' "$WIM_CVER" > "$WIM_CNAME.rows.version" 2>/dev/null
-    rm -f -- "$WIM_CNAME.rows.$$.new"
+    rm -f -- "$WM_CNAME.rows.version"
+    cp -- "$f" "$WM_CNAME.rows.$$.new" 2>/dev/null && mv -- "$WM_CNAME.rows.$$.new" "$WM_CNAME.rows" 2>/dev/null &&
+      printf '%s\n' "$WM_CVER" > "$WM_CNAME.rows.version" 2>/dev/null
+    rm -f -- "$WM_CNAME.rows.$$.new"
   fi
   REPLY="$f"
 }
@@ -410,21 +410,21 @@ _wim_list_up() {
   local sid rows="" k=0
   local -a chain=()
   _wim_store
-  chain=("${WIM_LARGS[@]+"${WIM_LARGS[*]}"}")
+  chain=("${WM_LARGS[@]+"${WM_LARGS[*]}"}")
   rows=$(_wim_rows; cat -- "$REPLY")
   local json
-  json=$(dsm store show ${WIM_SID:+--repo "$WIM_SID"} --json 2>/dev/null) || json='{}'
+  json=$(dsm store show ${WM_SID:+--repo "$WM_SID"} --json 2>/dev/null) || json='{}'
   while IFS= read -r sid; do
     [[ -n "$sid" ]] || continue
     k=$(( k + 1 ))
-    rows+=$'\n'$(WIM_LARGS=(--repo "$sid") WIM_SARGS=(--repo "$sid") WIM_LOADED="" WIM_STORE_DONE="" WIM_KNOWN_VER="" WIM_KNOWN_SRC=""; _wim_rows; cat -- "$REPLY")
+    rows+=$'\n'$(WM_LARGS=(--repo "$sid") WM_SARGS=(--repo "$sid") WM_LOADED="" WM_STORE_DONE="" WM_KNOWN_VER="" WM_KNOWN_SRC=""; _wim_rows; cat -- "$REPLY")
   done < <(jq -r '(.above // [])[] | .source_id // empty' <<< "$json")
   if [[ -z "${CLI_COLUMNS:-}" ]] && ! anfs_json_on && [[ "${ANFS_TABLE:-}" != json ]]; then
     CLI_COLUMNS="id,store,kind,state,progress,unit,title"
   fi
   _wim_tmpdir
-  printf '%s\n' "$rows" | grep -v '^$' > "$WIM_TMP/rows.up"
-  anfs_table < "$WIM_TMP/rows.up"
+  printf '%s\n' "$rows" | grep -v '^$' > "$WM_TMP/rows.up"
+  anfs_table < "$WM_TMP/rows.up"
 }
 
 # The list's rows of the loaded store, one anfs_row each
@@ -443,7 +443,7 @@ _wim_list_rows() {
       "${I_PATH[$id]}" "${I_NEEDS[$id]}" "${B_NEEDS[$id]:-}" "${B_NEEDS_AT[$id]:-}" "${I_AFTER[$id]}" "${BLOCKS[$id]:-}" \
       "${I_ALIAS[$id]}" "${I_CREATED[$id]}" "${I_CLOSED[$id]}" "${I_PRIORITY[$id]}" "${I_ASSIGNEE[$id]}" \
       "${I_TAGS[$id]}" "${I_REPOS[$id]}" "${PG_MERGED[$id]:-0}" "${PG_OPEN[$id]:-0}" "${PG_BRANCH[$id]:-}" \
-      "$REPLY" "${B_DONE[$id]:-}" "${B_TOTAL[$id]:-}" "${I_URL[$id]}" "${WIM_RSTORE:-}" \
+      "$REPLY" "${B_DONE[$id]:-}" "${B_TOTAL[$id]:-}" "${I_URL[$id]}" "${WM_RSTORE:-}" \
       "${DV_BLOCKED[$id]}" "${DV_BY[$id]}" "${DV_DEPTH[$id]}" "${DV_UNBLOCKS[$id]}"
   done
 }
@@ -459,15 +459,19 @@ _wim_cmd_show() {
   # an item or unit dsm finds by the ref (its id, alias or path): its record and the store's
   # version at once (the load then wim's cache's, when it holds that version); else (a
   # catalog's row) found among what is loaded
-  if [[ "$ref" != *#* ]] && json=$(dsm record show "$ref" ${WIM_SARGS[@]+"${WIM_SARGS[@]}"} --json 2>/dev/null </dev/null) &&
-    IFS="$US" read -r t id WIM_KNOWN_VER p < <(jq -r --arg us "$US" '[.type // "", .id // "", .version // "", .path // ""] | join($us)' <<< "$json") &&
+  if [[ "$ref" != *#* ]] && json=$(dsm record show "$ref" ${WM_SARGS[@]+"${WM_SARGS[@]}"} --json 2>/dev/null </dev/null) &&
+    IFS="$US" read -r t id WM_KNOWN_VER p < <(jq -r --arg us "$US" '[.type // "", .id // "", .version // "", .path // ""] | join($us)' <<< "$json") &&
     [[ ( "$t" == items || "$t" == units ) && -n "$id" ]]; then
     # the store's directory: the record's less its place (items/, units/: the kinds')
-    if [[ "$t" == units ]]; then WIM_KNOWN_SRC="${p%/"$WIM_UDIR"/*}" FOUND=unit; else WIM_KNOWN_SRC="${p%/"$WIM_IDIR"/*}" FOUND=item; fi
-    [[ "$WIM_KNOWN_SRC" != "$p" ]] || WIM_KNOWN_SRC=""
+    if [[ "$t" == units ]]; then WM_KNOWN_SRC="${p%/"$WM_UDIR"/*}" FOUND=unit; else WM_KNOWN_SRC="${p%/"$WM_IDIR"/*}" FOUND=item; fi
+    [[ "$WM_KNOWN_SRC" != "$p" ]] || WM_KNOWN_SRC=""
     # an item: its own line of wim's cache, when it holds the store's version (else every record)
     [[ "$FOUND" == item ]] && _wim_load_one "$id" || _wim_load
     [[ -n "${I_FILE[$id]+x}" || -n "${U_FILE[$id]+x}" ]] || FOUND=""
+    # a word no active item has names the latest closed one: said (_wim_find's)
+    if [[ "$FOUND" == item && "$ref" != "$id" && "$ref" != */* ]] && ! _wim_active "$id"; then
+      anfs_note "$ref: $id, ${I_STATE[$id]:-closed}${I_CLOSED[$id]:+ on ${I_CLOSED[$id]}} (no active item has it)"
+    fi
   fi
   if [[ -z "${FOUND:-}" ]]; then
     json=""
@@ -490,7 +494,7 @@ _wim_cmd_show() {
   fi
   if [[ "$FOUND" == row ]]; then _wim_show_row "$id" "$url"; return 0; fi
   # what dsm says of the record: its files, documents, refs, backlinks, body, sections, fields
-  [[ -n "$json" ]] || json=$(_wim_dsm record show "$id" ${WIM_SARGS[@]+"${WIM_SARGS[@]}"} --json)
+  [[ -n "$json" ]] || json=$(_wim_dsm record show "$id" ${WM_SARGS[@]+"${WM_SARGS[@]}"} --json)
   if [[ "$FOUND" == unit ]]; then _wim_show_unit "$id" "$url" "$json"; else _wim_show_item "$id" "$url" "$json"; fi
 }
 
@@ -636,7 +640,7 @@ _wim_unit_docs() {
   local id="$1" json="$2" docs it
   local -a its=()
   for it in ${ITEMS[@]+"${ITEMS[@]}"}; do [[ "${I_UNIT[$it]}" != "$id" ]] || its+=("$it"); done
-  docs=$(_wim_dsm doc list ${WIM_LARGS[@]+"${WIM_LARGS[@]}"} --json </dev/null)
+  docs=$(_wim_dsm doc list ${WM_LARGS[@]+"${WM_LARGS[@]}"} --json </dev/null)
   local alias=""
   if [[ ${#ALIAS[@]} -gt 0 ]]; then for it in "${!ALIAS[@]}"; do alias+="${it}${US}${ALIAS[$it]}"$'\n'; done; fi
   # an old name read as the item that had it, an id as itself
@@ -671,7 +675,7 @@ _wim_show_unit() {
   done
   # its feature catalog, in its order (wim feature list <unit> has every column)
   _wim_rows_load
-  anfs_field catalog "${U_CATALOG[$id]:+$WIM_SRC/${U_CATALOG[$id]}}"
+  anfs_field catalog "${U_CATALOG[$id]:+$WM_SRC/${U_CATALOG[$id]}}"
   for r in ${ROWS[@]+"${ROWS[@]}"}; do
     [[ "${R_UNIT[$r]}" == "$id" ]] || continue
     _wim_row_state "$r"; st="$REPLY"
@@ -692,7 +696,7 @@ _wim_show_row() {
   _wim_row_progress "$r"; pg="$REPLY"; [[ "$pg" != - ]] || pg=""
   anfs_field id "${R_SLUG[$r]}"
   anfs_field kind feature
-  anfs_field path "$WIM_SRC/${R_FILE[$r]}" "line ${R_LINE[$r]}, row ${R_N[$r]} of the unit's order"
+  anfs_field path "$WM_SRC/${R_FILE[$r]}" "line ${R_LINE[$r]}, row ${R_N[$r]} of the unit's order"
   anfs_field url "$url"
   anfs_field state "$st"
   (( ${PG_MERGED[${R_SLUG[$r]}]:-0} == 0 )) || note="${PG_MERGED[${R_SLUG[$r]}]} merged"
@@ -729,7 +733,7 @@ _wim_cmd_feature() {
     _wim_row_progress "$r"; pg="$REPLY"; [[ "$pg" != - ]] || pg=""
     rows+=("$(anfs_row "${R_ITEM[$r]}" "${R_UNIT[$r]}" "${R_N[$r]}" "${R_PRIO[$r]}" "$st" "$pg" "${R_FEATURE[$r]}" \
       "${R_AREA[$r]}" "${R_SLUG[$r]}" "${R_WHAT[$r]}" "${R_REF[$r]}" "$([[ -n "${R_DONE[$r]}" ]] && echo true || echo false)" \
-      "$([[ -n "${R_DEFER[$r]}" ]] && echo true || echo false)" "${R_P[$r]}" "$WIM_SRC/${R_FILE[$r]}" "${R_LINE[$r]}")")
+      "$([[ -n "${R_DEFER[$r]}" ]] && echo true || echo false)" "${R_P[$r]}" "$WM_SRC/${R_FILE[$r]}" "${R_LINE[$r]}")")
   done
   if [[ ${#rows[@]} -gt 0 ]]; then printf '%s\n' "${rows[@]}" | anfs_table; else anfs_table < /dev/null; fi
 }
@@ -760,12 +764,12 @@ _wim_cmd_unit_render() {
   _wim_source "${1:-}"
   _wim_load
   for u in ${UNITS[@]+"${UNITS[@]}"}; do
-    file="$WIM_TREE/${U_FILE[$u]}"
+    file="$WM_TREE/${U_FILE[$u]}"
     _wim_unit_block "$u"; lines="$REPLY"
     if _wim_unit_current "$file" && [[ "$REPLY" == "$lines" ]]; then continue; fi
     changed=$(( changed + 1 ))
     if $dry; then anfs_item "${U_FILE[$u]}" "would update"; continue; fi
-    _wim_unit_rewrite "$file" "$lines" | _wim_dsm record update "$u" ${WIM_SARGS[@]+"${WIM_SARGS[@]}"} --from - ${U_BLOB[$u]:+--if "${U_BLOB[$u]}"} >/dev/null
+    _wim_unit_rewrite "$file" "$lines" | _wim_dsm record update "$u" ${WM_SARGS[@]+"${WM_SARGS[@]}"} --from - ${U_BLOB[$u]:+--if "${U_BLOB[$u]}"} >/dev/null
     anfs_item "${U_FILE[$u]}" updated
   done
   [[ $changed -gt 0 ]] || anfs_info "every unit's list of items is up to date"
@@ -784,7 +788,7 @@ _wim_cmd_count() {
   mapfile -t repos <<< "${CLI_OPT[repo]}"
   _wim_tmpdir
   for repo in "${repos[@]}"; do
-    err="$WIM_TMP/count.err"
+    err="$WM_TMP/count.err"
     if one=$(dsm record list --repo "$repo" --type items --where needs=person --keys title,state,created,priority,unit,needs --json 2>"$err"); then
       one=$(jq -c --arg repo "$repo" --argjson limit "$limit" '
         map(select((.fields.state // "") as $s | ["done", "dropped"] | index($s) | not)) as $w
@@ -812,10 +816,10 @@ _wim_decisions() {
   local -A unit_of=()
   DECS=()
   declare -gA DEC_DATE=() DEC_STATUS=() DEC_UNIT=() DEC_TITLE=() DEC_PATH=() DEC_BY=() DEC_SUP=() DEC_SUPBY=() DEC_ID=() DEC_LINE=()
-  for u in ${UNITS[@]+"${UNITS[@]}"}; do files+=("$WIM_TREE/${U_FILE[$u]}"); unit_of[${U_FILE[$u]}]="$u"; done
+  for u in ${UNITS[@]+"${UNITS[@]}"}; do files+=("$WM_TREE/${U_FILE[$u]}"); unit_of[${U_FILE[$u]}]="$u"; done
   [[ ${#files[@]} -gt 0 ]] || return 0
   while IFS="$US" read -r rel ln n title date by sup; do
-    rel="${rel#"$WIM_TREE"/}"
+    rel="${rel#"$WM_TREE"/}"
     u="${unit_of[$rel]:-}"
     key="$rel#d$n"
     DEC_DATE[$key]="$date" DEC_UNIT[$key]="$u" DEC_TITLE[$key]="$title" DEC_PATH[$key]="$rel"

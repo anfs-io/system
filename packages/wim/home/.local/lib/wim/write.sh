@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2034,SC2153 # the globals are wim.sh's and items.sh's (I_*, U_*, R_*, WIM_*)
+# shellcheck disable=SC2034,SC2153 # the globals are wim.sh's and items.sh's (I_*, U_*, R_*, WM_*)
 # An item changed by a command, not by hand (anfs-zr85): wim create, update, log create, promote
 # and verify. Sourced by wim for those commands only, after wim.sh, items.sh and graph.sh.
 #
@@ -13,12 +13,12 @@
 
 # The order keys are written in, for one that is added: after the last of those before it here
 # that the item has, else before the front matter's end
-WIM_KEY_ORDER="type id title kind state unit priority assignee after needs repos tags alias created closed"
+WM_KEY_ORDER="type id title kind state unit priority assignee after needs repos tags alias created closed"
 # An item of a list set (after, tags): no space, quote, bracket, brace or #
-WIM_WORD_RE='^[^][:space:]"'"'"'[{}#,]+$'
-WIM_UPDATE_FIELDS="state priority assignee unit after tags alias"
-WIM_NEW_FIELDS="priority assignee repos tags report issue objective created"
-WIM_WORD_RE_NEW='^[^][:space:]"'"'"'[{}#,]+$'
+WM_WORD_RE='^[^][:space:]"'"'"'[{}#,]+$'
+WM_UPDATE_FIELDS="state priority assignee unit after tags alias"
+WM_NEW_FIELDS="priority assignee repos tags report issue objective created"
+WM_WORD_RE_NEW='^[^][:space:]"'"'"'[{}#,]+$'
 
 # <value> as a YAML scalar on stdout: plain when it is a plain word, else double-quoted
 _wim_yaml_scalar() {
@@ -66,9 +66,9 @@ _wim_fm_set() {
     out+=("${FL[@]:${stop[$key]}}")
   else
     [[ -n "$new" ]] || return 0
-    # after the last key before it in WIM_KEY_ORDER that the item has
-    if _wim_in "$key" "$WIM_KEY_ORDER"; then
-      for k in $WIM_KEY_ORDER; do
+    # after the last key before it in WM_KEY_ORDER that the item has
+    if _wim_in "$key" "$WM_KEY_ORDER"; then
+      for k in $WM_KEY_ORDER; do
         [[ "$k" != "$key" ]] || break
         [[ -z "${stop[$k]:-}" ]] || at="${stop[$k]}"
       done
@@ -133,9 +133,9 @@ _wim_set_value() {
         a="${a#"${a%%[![:space:]]*}"}" a="${a%"${a##*[![:space:]]}"}"
         [[ -n "$a" ]] || continue
         if [[ "$field" == alias ]]; then
-          [[ "$a" =~ $WIM_ALIAS_RE ]] || cli_usage_err "alias: '$a': no spaces, quotes, brackets or braces"
+          [[ "$a" =~ $WM_ALIAS_RE ]] || cli_usage_err "alias: '$a': no spaces, quotes, brackets or braces"
         else
-          [[ "$a" =~ $WIM_WORD_RE ]] || cli_usage_err "$field: '$a': no spaces, quotes, brackets or #"
+          [[ "$a" =~ $WM_WORD_RE ]] || cli_usage_err "$field: '$a': no spaces, quotes, brackets or #"
         fi
         _wim_in "$a" "$value" || value+="${value:+ }$a"
       done ;;
@@ -151,8 +151,8 @@ _wim_lines_end() {
 
 # <file>'s text with line <n>'s cell <k> (a table row's, from 1) set to <text>, on stdout
 _wim_row_with_item() {
-  WIM_T="$4" awk -v N="$2" -v K="$3" '
-    BEGIN { T = ENVIRON["WIM_T"] }
+  WM_T="$4" awk -v N="$2" -v K="$3" '
+    BEGIN { T = ENVIRON["WM_T"] }
     FNR == N {
       line = $0; gsub(/\\\|/, "\001", line)
       lead = line; sub(/\|.*/, "", lead)
@@ -189,17 +189,17 @@ _wim_write_open() {
   _wim_source "${CLI_OPT[source]:-}"
   _wim_load
   _wim_find "$1" && [[ "$FOUND" == item ]] ||
-    anfs_fail_next "$EX_NOTFOUND" "wim list" "$1: no item of $(anfs_display "$WIM_SRC") has that id or alias"
+    anfs_fail_next "$EX_NOTFOUND" "wim list" "$1: no item of $(anfs_display "$WM_SRC") has that id or alias"
   W_ID="$REPLY" W_REL="${I_FILE[$REPLY]}" W_FILE="${I_PATH[$REPLY]}" W_BLOB="${I_BLOB[$REPLY]}"
   W_UNITS=() W_EXTRA=() W_COMMIT=""
-  text=$(_wim_dsm record show "$W_ID" ${WIM_SARGS[@]+"${WIM_SARGS[@]}"} --text)
+  text=$(_wim_dsm record show "$W_ID" ${WM_SARGS[@]+"${WM_SARGS[@]}"} --text)
   _wim_lines_of "$text" || anfs_fail 1 "$(anfs_display "$W_FILE"): its front matter does not close"
 }
 
 # FL handed to dsm as the item's text (--if W_BLOB): W_ALIAS the word dsm says it by after
 _wim_write_item() {
   local json
-  json=$(printf '%s\n' "${FL[@]}" | _wim_dsm record update "$W_ID" ${WIM_SARGS[@]+"${WIM_SARGS[@]}"} --from - ${W_BLOB:+--if "$W_BLOB"} --json)
+  json=$(printf '%s\n' "${FL[@]}" | _wim_dsm record update "$W_ID" ${WM_SARGS[@]+"${WM_SARGS[@]}"} --from - ${W_BLOB:+--if "$W_BLOB"} --json)
   IFS="$US" read -r W_BLOB W_ALIAS < <(jq -r --arg us "$US" '.result // . | [(.blob // ""), (.alias // "")] | join($us)' <<< "$json")
 }
 
@@ -221,15 +221,15 @@ _wim_units_render() {
   local -A seen=()
   [[ $# -gt 0 ]] || return 0
   # read again: the version it was read at is gone (the write moved it)
-  WIM_LOADED="" WIM_KNOWN_VER="" WIM_KNOWN_SRC=""
+  WM_LOADED="" WM_KNOWN_VER="" WM_KNOWN_SRC=""
   _wim_load
   for u in "$@"; do
     [[ -n "$u" && -z "${seen[$u]:-}" && -n "${U_FILE[$u]:-}" ]] || continue
     seen[$u]=1
-    file="$WIM_TREE/${U_FILE[$u]}"
+    file="$WM_TREE/${U_FILE[$u]}"
     _wim_unit_block "$u"; lines="$REPLY"
     if _wim_unit_current "$file" && [[ "$REPLY" == "$lines" ]]; then continue; fi
-    _wim_unit_rewrite "$file" "$lines" | _wim_dsm record update "$u" ${WIM_SARGS[@]+"${WIM_SARGS[@]}"} --from - ${U_BLOB[$u]:+--if "${U_BLOB[$u]}"} >/dev/null
+    _wim_unit_rewrite "$file" "$lines" | _wim_dsm record update "$u" ${WM_SARGS[@]+"${WM_SARGS[@]}"} --from - ${U_BLOB[$u]:+--if "${U_BLOB[$u]}"} >/dev/null
     W_UNITS+=("${U_FILE[$u]}")
   done
 }
@@ -246,14 +246,14 @@ _wim_commit() {
   if [[ -n "${CLI_OPT[trailer]:-}" ]]; then
     while IFS= read -r t; do [[ -z "$t" ]] || tr+=(--trailer "$t"); done <<< "${CLI_OPT[trailer]}"
   fi
-  json=$(_wim_dsm record commit "${rels[@]}" ${WIM_SARGS[@]+"${WIM_SARGS[@]}"} -m "${CLI_OPT[message]:-$msg}" --items "$id" ${tr[@]+"${tr[@]}"} --json)
+  json=$(_wim_dsm record commit "${rels[@]}" ${WM_SARGS[@]+"${WM_SARGS[@]}"} -m "${CLI_OPT[message]:-$msg}" --items "$id" ${tr[@]+"${tr[@]}"} --json)
   W_COMMIT=$(jq -r '.result // . | .commit // ""' <<< "$json")
 }
 
 # What was done: the text (a line, the commit) or the result object
 _wim_write_said() {
   local what="$1" field="$2" from="$3" to="$4" u units=""
-  for u in ${W_UNITS[@]+"${W_UNITS[@]}"}; do units+="$WIM_SRC/$u"$'\n'; done
+  for u in ${W_UNITS[@]+"${W_UNITS[@]}"}; do units+="$WM_SRC/$u"$'\n'; done
   if anfs_json_on; then
     anfs_result id "$W_ID" path "$W_FILE" field "$field" from "$from" to "$to" commit "$W_COMMIT" "units[]" "$units"
     return 0
@@ -265,7 +265,7 @@ _wim_write_said() {
 # The branches holding item <id>'s commits not merged ("repo:branch", comma-separated) into REPLY
 # (dsm git branch list <id>: its UNMERGED)
 _wim_unmerged_branches() {
-  REPLY=$(dsm git branch list "$1" ${WIM_SARGS[@]+"${WIM_SARGS[@]}"} --json 2>/dev/null |
+  REPLY=$(dsm git branch list "$1" ${WM_SARGS[@]+"${WM_SARGS[@]}"} --json 2>/dev/null |
     jq -r --arg id "$1" '[.[] | select((.unmerged // []) | index($id)) | "\(.repository):\(.branch)"] | join(", ")' 2>/dev/null) || REPLY=""
 }
 
@@ -274,18 +274,18 @@ _wim_unmerged_branches() {
 _wim_cmd_update() {
   local ref="$1" note="${CLI_OPT[note]:-}" a f v n msg="" first=""
   shift
-  [[ $# -gt 0 ]] || cli_usage_err "what to change: <field>=<value>... (fields: $WIM_UPDATE_FIELDS)"
+  [[ $# -gt 0 ]] || cli_usage_err "what to change: <field>=<value>... (fields: $WM_UPDATE_FIELDS)"
   [[ "$note" != *$'\n'* ]] || cli_usage_err "--note: one line"
   local -a fields=() values=()
   local -A seen=()
   for a in "$@"; do
     [[ "$a" == ?*=* ]] || cli_usage_err "$a: a change is <field>=<value> (state=done, priority=1)"
     f="${a%%=*}" v="${a#*=}"
-    _wim_in "$f" "$WIM_UPDATE_FIELDS" || cli_usage_err "$f: a field changed is one of: $WIM_UPDATE_FIELDS"
+    _wim_in "$f" "$WM_UPDATE_FIELDS" || cli_usage_err "$f: a field changed is one of: $WM_UPDATE_FIELDS"
     [[ -z "${seen[$f]:-}" ]] || cli_usage_err "$f: given twice"
     seen[$f]=1
     if [[ "$f" == state ]]; then
-      _wim_in "$v" "$WIM_STATES" || cli_usage_err "a state is one of: $WIM_STATES"
+      _wim_in "$v" "$WM_STATES" || cli_usage_err "a state is one of: $WM_STATES"
     else
       _wim_set_value "$f" "$v"; v="$REPLY"
     fi
@@ -324,7 +324,7 @@ _wim_cmd_update() {
   first="${W_CHANGED[0]}"
   if anfs_json_on; then
     local u us="" fs=""
-    for u in ${W_UNITS[@]+"${W_UNITS[@]}"}; do us+="$WIM_SRC/$u"$'\n'; done
+    for u in ${W_UNITS[@]+"${W_UNITS[@]}"}; do us+="$WM_SRC/$u"$'\n'; done
     for f in "${W_CHANGED[@]}"; do fs+="$f"$'\n'; done
     anfs_result id "$W_ID" path "$W_FILE" field "$first" from "${W_FROM[0]}" to "${W_TO[0]}" commit "$W_COMMIT" "units[]" "$us" "fields[]" "$fs"
     return 0
@@ -347,7 +347,7 @@ _wim_state_apply() {
     # No commit backs it (anfs-ov2uo): said now, not on release day, when the gate's claim check
     # stops on it. A warning: work done elsewhere (another organisation's repo) is still done
     _wim_store
-    if $WIM_HASPI && (( ${PG_MERGED[$W_ID]:-0} == 0 )); then
+    if $WM_HASPI && (( ${PG_MERGED[$W_ID]:-0} == 0 )); then
       anfs_warn "$W_ID: no commit in the space's repos names it yet (Dsm-Item: $W_ID): the release's gate will find it unbacked; add the trailer to the commit that did the work, one line per item it serves"
     fi
   fi
@@ -399,7 +399,7 @@ _wim_alias_reopen_word() {
   IFS="$US" read -r from kept lost <<< "$W_REOPEN"
   _wim_write_item
   local text
-  text=$(_wim_dsm record show "$W_ID" ${WIM_SARGS[@]+"${WIM_SARGS[@]}"} --text)
+  text=$(_wim_dsm record show "$W_ID" ${WM_SARGS[@]+"${WM_SARGS[@]}"} --text)
   _wim_lines_of "$text" || true
   kept="$W_ALIAS${kept:+ $kept}"
   _wim_log_add "- alias: ${from:-none} → $kept${lost:+ ($lost: an active item has it)}"
@@ -573,14 +573,14 @@ _wim_promote_row() {
   _wim_actor
   _wim_log_add "- promoted from the catalog's row $ref ($REPLY)"
   # the item, its id and word dsm's
-  json=$(printf '%s\n' "${FL[@]}" | _wim_dsm record create ${WIM_SARGS[@]+"${WIM_SARGS[@]}"} --type items --from - --json)
+  json=$(printf '%s\n' "${FL[@]}" | _wim_dsm record create ${WM_SARGS[@]+"${WM_SARGS[@]}"} --type items --from - --json)
   IFS="$US" read -r id rel < <(jq -r --arg us "$US" '.result // . | [.id, .path] | join($us)' <<< "$json")
   # the row's Item cell
-  cat="$WIM_TREE/${R_FILE[$r]}"
-  line=$(_wim_row_with_item "$cat" "${R_LINE[$r]}" "${R_ITEMCOL[$r]}" "[$id](../$WIM_IDIR/${rel##*/})") ||
+  cat="$WM_TREE/${R_FILE[$r]}"
+  line=$(_wim_row_with_item "$cat" "${R_LINE[$r]}" "${R_ITEMCOL[$r]}" "[$id](../$WM_IDIR/${rel##*/})") ||
     anfs_fail 1 "${R_FILE[$r]}:${R_LINE[$r]}: the row could not be read again"
-  printf '%s\n' "$line" | _wim_dsm record update "${R_FILE[$r]}" ${WIM_SARGS[@]+"${WIM_SARGS[@]}"} --from - >/dev/null
-  W_ID="$id" W_FILE="$rel" W_REL="$WIM_IDIR/${rel##*/}" W_UNITS=() W_EXTRA=("${R_FILE[$r]}") W_COMMIT=""
+  printf '%s\n' "$line" | _wim_dsm record update "${R_FILE[$r]}" ${WM_SARGS[@]+"${WM_SARGS[@]}"} --from - >/dev/null
+  W_ID="$id" W_FILE="$rel" W_REL="$WM_IDIR/${rel##*/}" W_UNITS=() W_EXTRA=("${R_FILE[$r]}") W_COMMIT=""
   _wim_units_render "$u"
   _wim_commit "$id: promoted from $ref" "$id" "$W_REL" ${W_UNITS[@]+"${W_UNITS[@]}"} "${W_EXTRA[@]}"
   _wim_write_said "promoted from $ref" kind "" plan
@@ -628,8 +628,8 @@ _wim_cmd_create() {
   local -a fkeys=() fvals=()
   [[ -n "${title//[[:space:]]/}" ]] || cli_usage_err "an item needs a title"
   [[ "$title" != *$'\n'* && ${#title} -le 100 ]] || cli_usage_err "a title is one line of at most 100 characters"
-  _wim_in "$kind" "$WIM_KINDS" || cli_usage_err "--kind: one of $WIM_KINDS"
-  _wim_in "$state" "$WIM_STATES" || cli_usage_err "--state: one of $WIM_STATES"
+  _wim_in "$kind" "$WM_KINDS" || cli_usage_err "--kind: one of $WM_KINDS"
+  _wim_in "$state" "$WM_STATES" || cli_usage_err "--state: one of $WM_STATES"
   [[ -z "$needs" || "$needs" == person ]] || cli_usage_err "--needs: person"
   [[ "${CLI_OPT[commit]:-false}" != true ]] || commit=true
   $commit || [[ -z "${CLI_OPT[message]:-}${CLI_OPT[trailer]:-}" ]] || cli_usage_err "-m and --trailer are --commit's"
@@ -670,11 +670,11 @@ _wim_cmd_create() {
   body+="---"$'\n\n'"# $title"$'\n'
   [[ -z "$needs" || "$text" == *"**Needs the person:**"* ]] || body+=$'\n'"**Needs the person:** "$'\n'
   [[ -z "$text" ]] || body+=$'\n'"$text"$'\n'
-  json=$(printf '%s' "$body" | _wim_dsm record create ${WIM_SARGS[@]+"${WIM_SARGS[@]}"} --type items --from - --json)
+  json=$(printf '%s' "$body" | _wim_dsm record create ${WM_SARGS[@]+"${WM_SARGS[@]}"} --type items --from - --json)
   IFS="$US" read -r id file url < <(jq -r --arg us "$US" '.result // . | [.id, .path, (.url // "")] | join($us)' <<< "$json")
   W_COMMIT=""
   if $commit; then
-    W_ID="$id" W_FILE="$file" W_REL="$WIM_IDIR/${file##*/}" W_UNITS=() W_EXTRA=()
+    W_ID="$id" W_FILE="$file" W_REL="$WM_IDIR/${file##*/}" W_UNITS=() W_EXTRA=()
     _wim_units_render "$unit"
     _wim_commit "$id: new $kind: $title" "$id" "$W_REL" ${W_UNITS[@]+"${W_UNITS[@]}"}
   fi
@@ -703,7 +703,7 @@ _wim_new_item_input() {
   while IFS= read -r line; do
     IFS=', ' read -ra ws <<< "$line"
     for w in ${ws[@]+"${ws[@]}"}; do
-      [[ "$w" =~ $WIM_ALIAS_RE ]] || cli_usage_err "--alias $w: a name with no spaces, quotes, brackets or braces"
+      [[ "$w" =~ $WM_ALIAS_RE ]] || cli_usage_err "--alias $w: a name with no spaces, quotes, brackets or braces"
       _wim_in "$w" "$aliases" || aliases+="${aliases:+ }$w"
     done
   done <<< "${CLI_OPT[alias]:-}"
@@ -711,7 +711,7 @@ _wim_new_item_input() {
     [[ -n "$line" ]] || continue
     [[ "$line" == *=* ]] || cli_usage_err "--field $line: key=value"
     k="${line%%=*}" v="${line#*=}"
-    _wim_in "$k" "$WIM_NEW_FIELDS" || cli_usage_err "--field $k: one of $WIM_NEW_FIELDS (the others have their own options)"
+    _wim_in "$k" "$WM_NEW_FIELDS" || cli_usage_err "--field $k: one of $WM_NEW_FIELDS (the others have their own options)"
     ! _wim_in "$k" "${fkeys[*]:-}" || cli_usage_err "--field $k: given twice"
     [[ "$v" != *$'\n'* && -n "$v" ]] || cli_usage_err "--field $k: a value, one line"
     case "$k" in
@@ -724,7 +724,7 @@ _wim_new_item_input() {
       IFS=', ' read -ra ws <<< "$v"
       for w in "${ws[@]}"; do
         [[ -n "$w" ]] || continue
-        [[ "$w" =~ $WIM_WORD_RE_NEW ]] || cli_usage_err "--field $k: '$w': no spaces, quotes, brackets or #"
+        [[ "$w" =~ $WM_WORD_RE_NEW ]] || cli_usage_err "--field $k: '$w': no spaces, quotes, brackets or #"
         out+="${out:+, }$w"
       done
       v="[$out]"

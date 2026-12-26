@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC1091 # the tests' helpers, by their path
+# scale: how wim's reads grow with the store, on a synthetic store of N items (dsm's
+# tests/synth.bash), each in a temp HOME of its own (the tests' stubs: nothing reaches this
+# machine's stores). Each read timed by wim's own --time (its last stderr line, "wim: time: <cmd>
+# <ms> ms"), the best of the runs: "wim <read>" TAB <n> TAB <ms> on stdout. Dev tooling: not
+# installed (ppm links home/ only).
+#
+#   packages/wim/bench/scale [-n "1000 5000 20000"] [-r RUNS] [-d DIR] [--reads R,..] [--keep]
+#
+#   -n LIST     the store sizes (default "1000 5000 20000")
+#   -r RUNS     runs of each read (default 3)
+#   -d DIR      where the stores are made (default a temp dir; each N's store kept there and used
+#               again by a later run with the same -d)
+#   --reads R   of: show (wim show <an open item with after:, commits, a branch>), list, list.page
+#               (wim list --limit 50), validate (default all)
+#   --keep      keep the temp dir
+#
+# Before the runs: dsm's index current (one dsm index) and wim's cache made (one wim list): the
+# reads time a store unchanged since, as a person's next read is.
+set -euo pipefail
+
+here=$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
+pkg="${here%/bench}"
+sizes="1000 5000 20000" runs=3 dir="" reads="show list list.page validate" keep=false
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -n) sizes="$2"; shift ;;
+    -r) runs="$2"; shift ;;
+    -d) dir="$2"; shift ;;
+    --reads) reads="${2//,/ }"; shift ;;
+    --keep) keep=true ;;
+    -h|--help) sed -n '3,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
+    *) echo "scale: unknown argument $1 (--help)" >&2; exit 64 ;;
+  esac
+  shift
+done
+[[ "$runs" =~ ^[1-9][0-9]*$ ]] || { echo "scale: -r $runs: a number" >&2; exit 64; }
+if [[ -z "$dir" ]]; then
+  dir=$(mktemp -d "${TMPDIR:-/tmp}/wim-scale.XXXXXX")
+  $keep || trap 'rm -rf -- "$dir"' EXIT
+fi
+mkdir -p "$dir"
+dir=$(cd -P "$dir" && pwd -P)
+
+# One N's store, made once: its environment in <dir>/<n>/env.sh (the tests' HOME, stubs and PATH)
+make_store() {
+  local n="$1" t="$dir/$1"
+  [[ ! -f "$t/env.sh" ]] || return 0
+  rm -rf -- "$t"
+  mkdir -p "$t"
+  (
+    BATS_TEST_DIRNAME="$pkg/tests" BATS_TEST_TMPDIR="$t"
+    skip() { echo "scale: $*" >&2; exit 69; }
+    source "$pkg/tests/helper.bash"
+    source "$pkg/tests/synth.bash"
+    wim_setup
+    synth_store "$n" >&2
+    {
+      local v
+      for v in HOME XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ANFS_LIB PATH STUB USER \
+        ANFS_LOG ANFS_EVENT_LOG GIT_CONFIG_NOSYSTEM ANFS_MACHINE_DEFAULT; do
+        printf 'export %s=%q\n' "$v" "${!v:-}"
+      done
+      printf 'unset DSM_CACHE_HOME DSM_INDEX DSM_UI_URL WIM_CACHE_HOME ANFS_JOB\n'
+    } > "$t/env.sh"
+  )
+}
+
+# <n> <wim args...>: one run, wim's --time ms
+run_read() {
+  local n="$1" rc=0
+  shift
+  (cd "$dir/$n/home/syn/docs" && source "$dir/$n/env.sh" && wim --time "$@" </dev/null >/dev/null 2>"$dir/err") || rc=$?
+  (( rc == 0 || ( rc == 1 && "$1" == validate ) )) || { echo "scale: wim $* at $n items failed ($rc): $(head -3 "$dir/err")" >&2; return 1; }
+  sed -n 's/^wim: time: .* \([0-9][0-9]*\) ms$/\1/p' "$dir/err" | tail -1 | grep . ||
+    { echo "scale: wim --time $* at $n items said no time" >&2; return 1; }
+}
+
+for n in $sizes; do
+  make_store "$n"
+  id=$(git -C "$dir/$n/home/syn/code" for-each-ref refs/heads --format='%(refname:short)' | grep -- '-wip$' | tail -1)
+  id="${id%-wip}"
+  (cd "$dir/$n/home/syn/docs" && source "$dir/$n/env.sh" && dsm index -q && wim list) >/dev/null 2>&1 </dev/null || true
+  for r in $reads; do
+    case "$r" in
+      show) set -- show "$id" ;;
+      list) set -- list ;;
+      list.page) set -- list --limit 50 ;;
+      validate) set -- validate ;;
+      *) echo "scale: --reads $r: one of show, list, list.page, validate" >&2; exit 64 ;;
+    esac
+    : > "$dir/times"
+    for (( k = 0; k < runs; k++ )); do run_read "$n" "$@" >> "$dir/times"; done
+    printf 'wim %s\t%s\t%s\n' "$r" "$n" "$(sort -n "$dir/times" | head -1)"
+  done
+done

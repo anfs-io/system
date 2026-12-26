@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2034,SC2153 # the globals are wim.sh's (I_*, WIM_*) and the commands
+# shellcheck disable=SC2034,SC2153 # the globals are wim.sh's (I_*, WM_*) and the commands
 # The dependency graph of a store's items (anfs-rbv2c; FORMAT.md 2.3's after:, 7.1): what is
 # blocked, what can start, how deep each open item sits and how much finishing it unblocks.
 # Derived at every read, never written, like progress: from each item's state and after:, and for
@@ -146,7 +146,7 @@ _gr_derive() {
     for e in ${ext[@]+"${ext[@]}"}; do printf 'X%s%s\n' "$US" "$e"; done
     for e in ${rew[@]+"${!rew[@]}"}; do printf 'R%s%s%s%s\n' "$US" "$e" "$US" "${rew[$e]}"; done
     # the items (GR_FEED, _wim_load's: I<US>id<US>state<US>after each; or its file, a show's)
-    if [[ -n "${WIM_FEED_FILE:-}" ]]; then cat -- "$WIM_FEED_FILE"; else printf '%s' "$GR_FEED"; fi
+    if [[ -n "${WM_FEED_FILE:-}" ]]; then cat -- "$WM_FEED_FILE"; else printf '%s' "$GR_FEED"; fi
   } > "${TMPDIR:-/tmp}/wim-graph.$$"
   local script
   script=$(LC_ALL=C awk -v US="$US" -v ONLY="$only" "$_GR_AWK" "${TMPDIR:-/tmp}/wim-graph.$$") || anfs_fail 1 "the after: graph could not be derived"
@@ -169,7 +169,7 @@ _gr_resolve() {
     [[ -n "$e" ]] || continue
     GRR_STATUS[$e]="$st" GRR_STORE[$e]="$store" GRR_ID[$e]="$id" GRR_TYPE[$e]="$type" GRR_OWN[$e]="$own"
     GRR_SID[$e]="$sid" GRR_STATE[$e]="$state"
-  done < <(dsm record resolve "$@" ${WIM_SARGS[@]+"${WIM_SARGS[@]}"} --json 2>/dev/null | jq -r --arg us "$US" \
+  done < <(dsm record resolve "$@" ${WM_SARGS[@]+"${WM_SARGS[@]}"} --json 2>/dev/null | jq -r --arg us "$US" \
     '.[] | [.ref, .status, (.store // ""), (.id // ""), (.type // ""), (.own | tostring), (.store_id // ""), ((.fields.state // "") | tostring)] | join($us)')
 }
 
@@ -211,7 +211,7 @@ _gr_lint() {
   local -a ids=()
   for c in ${GR_CYCLES[@]+"${GR_CYCLES[@]}"}; do
     read -ra ids <<< "$c"
-    rel="${I_FILE[${ids[0]}]:-$WIM_IDIR/${ids[0]}.md}"
+    rel="${I_FILE[${ids[0]}]:-$WM_IDIR/${ids[0]}.md}"
     _lint "$rel" 1 cycle error "after: a cycle: ${c// / → } → ${ids[0]} (each after the next): no order can finish it"
   done
   for id in ${ITEMS[@]+"${ITEMS[@]}"}; do
@@ -272,7 +272,7 @@ _gr_cmd_graph() {
   [[ -z "$ref" || -z "$unit" ]] || cli_usage_err "give an id or --unit, not both"
   _wim_source "${CLI_OPT[source]:-}"
   _wim_load
-  store="${WIM_RSTORE:-}"
+  store="${WM_RSTORE:-}"
   _gr_derive
   local -A sel=() has=()
   for id in "${ITEMS[@]}"; do
@@ -284,7 +284,7 @@ _gr_cmd_graph() {
   if [[ -n "$ref" ]]; then
     root="$ref"
     if [[ -z "${I_STATE[$root]+x}" ]]; then
-      _wim_find "$ref" && [[ "$FOUND" == item ]] || anfs_fail_next "$EX_NOTFOUND" "wim list" "$ref: no item of $(anfs_display "$WIM_SRC") has that id or alias"
+      _wim_find "$ref" && [[ "$FOUND" == item ]] || anfs_fail_next "$EX_NOTFOUND" "wim list" "$ref: no item of $(anfs_display "$WM_SRC") has that id or alias"
       root="$REPLY"
     fi
     _gr_reach "$root"
@@ -293,7 +293,7 @@ _gr_cmd_graph() {
     if [[ -n "$unit" ]]; then
       local u=false
       for id in "${ITEMS[@]}"; do [[ "${I_UNIT[$id]}" != "$unit" ]] || { u=true; break; }; done
-      $u || [[ -n "${U_FILE[$unit]:-}" ]] || anfs_fail_next "$EX_NOTFOUND" "wim unit list" "$unit: no unit of $(anfs_display "$WIM_SRC")"
+      $u || [[ -n "${U_FILE[$unit]:-}" ]] || anfs_fail_next "$EX_NOTFOUND" "wim unit list" "$unit: no unit of $(anfs_display "$WM_SRC")"
     fi
     for id in "${ITEMS[@]}"; do
       [[ -n "${DV_DEPTH[$id]}" && -n "${has[$id]:-}" ]] || continue

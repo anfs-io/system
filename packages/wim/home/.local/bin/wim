@@ -197,19 +197,17 @@ cli_cmd "unit render" "Rewrite each unit's generated list of its items (## Items
 cli_cmd "item create" "A new item with a fresh id: items/<id>-<slug>.md
 
 Prints its path, then its link in the anfs ui when DSM_UI_URL is set
-(--json: id, path, url). Commit it with your other paths: git add -- <file>, then
-git commit --only -- <paths>, the commit carrying Dsm-Item: <id>; or --commit.
+(--json: id, path, url). Commit it with your paths (Dsm-Item: <id>), or --commit.
 An active item is given an alias (FORMAT.md 2.4): a word of dsm's list no
-active item has, unless --alias gives it one; an --alias another active item
-has (or an id, a unit's) is refused (73). A research, review or findings
-document of an item is dsm doc create --attach's." \
+active item has, unless --alias gives one; one another active item has (or an
+id, a unit's) is refused (73). Its research: dsm doc create --attach <id>." \
   --opt "--kind kind: plan, bug, idea (the default) or task" \
   --opt "--unit unit: The unit it belongs to" \
   --opt "--state state: draft (the default), ready, done or dropped" \
   --opt "--after ids: Items that must be done first (comma-separated)" \
   --opt "--needs who: person: a step only the person can take" \
   --opt "--body file: Its Markdown under the title (- is stdin)" \
-  --opt "--alias name...: A name it is found by (a word, an old name); once each" \
+  --opt "--alias name...: A name it is found by (a word, an old name)" \
   --opt "--field key=value...: priority assignee repos tags issue created" \
   --opt "--commit: Commit it and its unit's list (Dsm-Item: <id>)" \
   --opt "-m --message text: The commit's subject (--commit)" \
