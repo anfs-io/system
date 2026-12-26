@@ -208,8 +208,9 @@ module Anfs
           # (Hash, nil), coordinator_kind (String, nil), dir (String, nil), file (String, nil), harness (String,
           # nil), id (String, nil), in_the_way (String, nil), lease (Hash, nil), lease_summary (String, nil),
           # leftover (String, nil), missing (String, nil), next (String, nil), next_summary (String, nil), note
-          # (String, nil), parent (String, nil), reason (String, nil), sections (Hash, nil), space (String,
-          # nil), stamp (String, nil), state (String, nil), status (String, nil), wrong (String, nil).
+          # (String, nil), parent (String, nil), reason (String, nil), sections (Hash, nil), sources (Hash,
+          # nil), space (String, nil), stamp (String, nil), state (String, nil), status (String, nil), wrong
+          # (String, nil).
           ListResult = ::Anfs::SDK::Result.define(
             coordinator: nil,
             coordinator_holder: nil,
@@ -229,6 +230,7 @@ module Anfs
             parent: nil,
             reason: nil,
             sections: nil,
+            sources: nil,
             space: nil,
             stamp: nil,
             state: nil,
@@ -308,7 +310,9 @@ module Anfs
           # The spaces the sources define, at and below the active space (the current
           # directory's, as ls: in a space, it and its subspaces; outside every
           # organisation, all). --space SPACES lists those in its place (a comma list:
-          # ids, names, an organisation's; all: every space).
+          # ids, names, an organisation's; all: every space). --json's sources are the
+          # sources each space works on (its source: entries, linked in), by path:
+          # source, name, dir (the source's clone), status (the link's).
           # HARNESS is the kind of the coordinator lease's holder (the word its
           # adapter gives, or shell; agm session show <space>), LEASE that lease: live and its last renewal,
           # expired and
@@ -361,6 +365,7 @@ module Anfs
           # @param stamp [String, Array<String>] Only the rows whose stamp matches: globs (--stamp=GLOBS)
           # @param sections [String, Array<String>] Only the rows whose sections matches: globs
           #   (--sections=GLOBS)
+          # @param sources [String, Array<String>] Only the rows whose sources matches: globs (--sources=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
@@ -399,6 +404,7 @@ module Anfs
             parent: nil,
             stamp: nil,
             sections: nil,
+            sources: nil,
             sort: nil,
             columns: nil,
             limit: nil,
@@ -432,6 +438,7 @@ module Anfs
               "parent" => parent,
               "stamp" => stamp,
               "sections" => sections,
+              "sources" => sources,
               "sort" => sort,
               "columns" => columns,
               "limit" => limit,
