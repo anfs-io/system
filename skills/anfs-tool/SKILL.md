@@ -48,6 +48,13 @@ Each thing a tool keeps MUST be one of three classes, by what it is, not by how 
 | Where, format | a source; a manifest YAML | a docs store; Markdown with front matter (a dsm type) | XDG state |
 | Examples | packages, images, spaces, skills | items, report outputs, notices | leases, caches, an index, run logs |
 
+Where its files go is the paths register's (core's `distro/lib/anfs/paths`, anfs-61j5z), never the
+tool's choice: its own directories are `anfs_tool_paths <tool>`'s `<TOOL>_{CONFIG,DATA,STATE,CACHE}_HOME`
+(`<base>/anfs/tools/<tool>`); a job's, a source's, a space's or a scratch directory comes from
+`anfs_path_reply <activity> <base> <key>=<value>...` (or `anfs path show`, `agm job path`). A tool
+MUST NOT build such a path itself (`$ANFS_DATA_HOME/jobs/...`, `~/scratch`, `~/work`), and an
+agent writing one MUST NOT pick a directory for its tests or VMs: `agm job path <job> scratch|vms`.
+
 A tool MUST own a resource kind only when people author definitions for it; a tool MAY own only
 records or state. One thing can be both: a report's definition is a resource, its outputs are
 records. Every resource kind MUST have one manifest: `<kind>.yml`, or a standard format with an

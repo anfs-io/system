@@ -375,6 +375,16 @@ parents built there. Both hosts need pmm; `--arch` picks the build (both Macs an
 arm64). By hand: `pmm image export -c <image>`, copy the three files, `pmm image import <file>`.
 `s3://` (R2) and `oci://` (a registry) are later transports, not yet.
 
+## A test VM
+
+A machine an agent brings up to test something is its job's, never a directory of its own: its pmm
+project goes in `$(agm job path <job> vms -p)/<name>/pmm.yml` (the paths register's vm, anfs-61j5z),
+`agm job show <job>` lists it, and its machine is removed (`pmm remove`) before the job is. With no
+job, ask the person where it goes. Its screen is never `gui: window` (a window on the person's
+desktop): `gui: vnc` at most (VNC on 127.0.0.1), and none unless the test needs one. Its image is
+an `<org>/<name>` that resolves now (`pmm validate machine`): `anfs/debian-13`, not the old
+`core/debian-13`.
+
 ## Workflow
 
 1. `pmm image create <name> --from <image>` (or `--copy`), then edit.

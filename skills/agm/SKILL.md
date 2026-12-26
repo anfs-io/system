@@ -34,6 +34,20 @@ ancestors to the space. Your harness's adapter calls agm's runner at two points 
   tell the person what was blocked and why, and offer to do it on a branch.
 - Shell commands are not checked: a `git commit` on a default branch is yours not to make.
 
+## Never choose a directory
+
+Where an agent's files go is the paths register's (anfs-61j5z; core's `distro/lib/anfs/paths`), never
+your choice: no `~/work/`, `~/scratch/`, `/tmp/<name>` or a directory of your own naming.
+
+- Your job's worktrees: `agm job path <job> [repo]`.
+- What it throws away (logs, downloads, temp HOMEs for its tests): `agm job path <job> scratch -p`,
+  in the cache, removed with the job.
+- A test VM's pmm project: under `agm job path <job> vms -p`, one directory each
+  (`vms/<name>/pmm.yml`); `agm job show <job>` lists them. Its machine is never `gui: window`
+  (`vnc` at most), and is removed (`pmm remove`) before the job is.
+- Anything else (a tool's own files, a source's clone, a space, scratch with no job): `anfs path
+  show <activity> ...` (`anfs path list` says what there is and which layer each came from).
+
 ## Records
 
 The space's records (questions, notices, reports, documents) are dsm's, its items and units wim's:
