@@ -234,7 +234,7 @@ module Anfs
         # Bring the source's index current: what changed since it was read
         #
         # The index (anfs-adru2) is a SQLite database of the source in dsm's cache
-        # ($XDG_CACHE_HOME/dsm/<store id>.sqlite3), never in the repo: its items,
+        # ($XDG_CACHE_HOME/anfs/tools/dsm/<store id>.sqlite3), never in the repo: its items,
         # units and catalogs, documents, attachments, Q&A questions, the project's
         # commits (and their Dsm-Item trailers) and the event log's lines of its
         # spaces; bodies, titles, questions and commit subjects in FTS5. Each row is

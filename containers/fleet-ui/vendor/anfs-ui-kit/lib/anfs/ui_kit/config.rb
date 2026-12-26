@@ -42,7 +42,7 @@ module Anfs
       def restart_command = restart_says || "pcm down #{service} && pcm up #{service}"
 
       # Where its settings are set, as a page says it
-      def settings = settings_at || "~/.config/pcm/containers/#{service}/local.env"
+      def settings = settings_at || "~/.config/anfs/tools/pcm/containers/#{service}/local.env"
     end
 
     # The toolkit's own files: its static files (the scripts, styles, vendored Turbo, Stimulus and

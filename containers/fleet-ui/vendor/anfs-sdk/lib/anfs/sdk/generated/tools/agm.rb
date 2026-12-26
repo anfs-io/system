@@ -2804,7 +2804,7 @@ module Anfs
           # Create one candidate
           #
           # Create one candidate: a line appended to
-          # ~/.local/state/agm/interactions/<YYYY-MM>.jsonl, with the space it is run
+          # ~/.local/state/anfs/tools/agm/interactions/<YYYY-MM>.jsonl, with the space it is run
           # from and the session. Changes nothing else and asks nobody. In a
           # dispatched run it prints the line instead (a warning, exit 0)
           #

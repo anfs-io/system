@@ -134,7 +134,7 @@ module Anfs
         # Check space.yml against its schema
         #
         # Check each space.yml SPEC names (none: the space at .) against its schema
-        # (~/.local/share/wsm/space.schema.yml, with each installed package's block
+        # (~/.local/share/anfs/tools/wsm/space.schema.yml, with each installed package's block
         # schema): a row per finding, naming the field,
         # with the schema's description; ok when there is none. Errors are what wsm
         # refuses or the schema does not allow; warnings, what is kept and read as none

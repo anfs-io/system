@@ -1543,7 +1543,7 @@ module Anfs
 
           # Make the host's networks from networks.yml
           #
-          # Make the host's networks from ~/.config/pmm/networks.yml. A machine's
+          # Make the host's networks from ~/.config/anfs/tools/pmm/networks.yml. A machine's
           # networks are made with it; a project's own with its machines
           #
           # Method pmm.network.install (pmm network install). Grant: write. Package: anfs/pmm.
