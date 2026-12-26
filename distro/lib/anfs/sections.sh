@@ -95,15 +95,28 @@ _ANFS_SECTIONS_DECL='(.value // "" | from_json) as $s | select($s | tag == "!!ma
 # package's own command when it says that command gives the block (command: true) and the package
 # links it (.local/bin/<name>: ppm_installed_bins), else -
 _anfs_sections_build() {
-  local cache="$1" json pkg val dir cmd name tool schema
+  local cache="$1" json bins lines want pkg val dir cmd name tool schema tmp
   local -A owner=()
   [[ -x "$ANFS_DISTRO_BIN/ppm" ]] || return 1
   json=$(ANFS_LOG=off "$ANFS_DISTRO_BIN/ppm" list --meta section --json </dev/null 2>/dev/null) || return 1
   # who ships each command (ppm_installed_bins: the package that linked .local/bin/<tool>)
+  bins=$(ppm_installed_bins) || return 1
   while IFS=$'\t' read -r tool pkg; do
     [[ -z "$tool" ]] || owner[$tool]=$pkg
-  done < <(ppm_installed_bins)
-  mkdir -p "${cache%/*}"
+  done <<< "$bins"
+  # replaced only by a whole build (anfs-vrahl): yq failing, or no block of an installed package
+  # that declares one, leaves the register as it was
+  lines="" want=0
+  if [[ "$json" == *[![:space:]]* && "$json" != "[]" ]]; then
+    local sel='.[] | select(.status == "installed" or .status == "outdated") | '"$_ANFS_SECTIONS_DECL"
+    want=$(printf '%s' "$json" | yq -p json -r "[$sel] | length" 2>/dev/null) || return 1
+    lines=$(printf '%s' "$json" | yq -p json -r "$sel"' | .package + "\t" + $s.schema + "\t" + (.dir // "") + "\t" + (($s.command // false) | tostring)' 2>/dev/null) ||
+      return 1
+    [[ "$want" =~ ^[0-9]+$ ]] || return 1
+    (( want == 0 )) || [[ "$lines" == *[![:space:]]* ]] || return 1
+  fi
+  mkdir -p "${cache%/*}" 2>/dev/null || return 1
+  tmp="$cache.$$"
   {
     while IFS=$'\t' read -r pkg val dir cmd; do
       [[ "$pkg" == */* && -n "$val" && -n "$dir" ]] || continue
@@ -114,10 +127,8 @@ _anfs_sections_build() {
       tool=-
       [[ "$cmd" != true || "${owner[$name]:-}" != "$pkg" ]] || tool=$name
       printf '%s\t%s\t%s\t%s\n' "$name" "$tool" "$pkg" "$schema"
-    done < <(printf '%s' "$json" | yq -p json -r '.[] | select(.status == "installed" or .status == "outdated")
-      | '"$_ANFS_SECTIONS_DECL"' | .package + "\t" + $s.schema + "\t" + (.dir // "") + "\t" + (($s.command // false) | tostring)' 2>/dev/null)
-  } > "$cache.$$" || { rm -f "$cache.$$"; return 1; }
-  mv "$cache.$$" "$cache"
+    done <<< "$lines"
+  } > "$tmp" 2>/dev/null && mv -f "$tmp" "$cache" 2>/dev/null || { rm -f "$tmp"; return 1; }
 }
 
 # Whether a package.yml of the sources is newer than <cache>: a source's packages are linked live, so
@@ -138,7 +149,8 @@ anfs_sections_load() {
   # what is installed is ppm's to say (lib/ppm/installed.sh)
   declare -F ppm_installed >/dev/null || source "${BASH_SOURCE[0]%/*}/../ppm/installed.sh"
   if [[ ! -f "$cache" ]] || ppm_installed_newer "$cache" || _anfs_sections_meta_newer "$cache"; then
-    _anfs_sections_build "$cache" || return 0
+    # a build that fails keeps the register it had (none: no blocks)
+    _anfs_sections_build "$cache" || [[ -f "$cache" ]] || return 0
   fi
   while IFS=$'\t' read -r key tool pkg schema; do
     [[ -n "$key" && -n "$schema" ]] || continue

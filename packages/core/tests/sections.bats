@@ -144,6 +144,26 @@ caller() { bash -c 'set -euo pipefail; source "$ANFS_LIB/bash.sh"; source "$ANFS
   [[ "$output" == *"the block docsy: is declared by acme/docsy and by other/docsy: one package owns a block"* ]]
 }
 
+@test "a build whose yq fails keeps the register as it was (anfs-vrahl): the build says 1, the load reads the old one" {
+  declares acme/docsy installed
+  run caller 'anfs_sections_load'
+  cache="$XDG_STATE_HOME/anfs/sections/declared"
+  before=$(cat "$cache")
+  [[ "$before" == docsy$'\t'* ]]
+  # the tracker changes (a reinstall), and yq fails for the build's call (-p json)
+  printf '#!/bin/sh\nfor a; do [ "$a" = json ] && exit 1; done\nexec %s "$@"\n' "$(command -v yq)" > "$SEC_BIN/yq"
+  chmod +x "$SEC_BIN/yq"; hash -r
+  [ "$(command -v yq)" = "$SEC_BIN/yq" ]
+  sleep 1; cp "$SEC_TRACKER/acme/docsy.yml" "$SEC_TRACKER/acme/.docsy.yml" && mv "$SEC_TRACKER/acme/.docsy.yml" "$SEC_TRACKER/acme/docsy.yml"
+  run caller '_anfs_sections_build "$XDG_STATE_HOME/anfs/sections/declared"'
+  [ "$status" -ne 0 ]
+  [ "$(cat "$cache")" = "$before" ]
+  [ -z "$(ls "${cache%/*}" | grep -v '^declared$')" ]
+  run caller 'anfs_sections_load; echo "${ANFS_SECTION_KEYS[*]}"'
+  [ "$output" = docsy ]
+  [ "$(cat "$cache")" = "$before" ]
+}
+
 @test "no ppm answer: no sections, not an error" {
   run caller 'anfs_sections_load; echo "n=${#ANFS_SECTION_KEYS[@]}"'
   [ "$output" = "n=0" ]
