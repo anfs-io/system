@@ -110,3 +110,11 @@ build() { bash -c 'source "$1/kinds.sh"; _anfs_kinds_build "$2"' _ "$LIB" "$CACH
   grep -qx 'people resource person hrm person.yml package=anfs/hrm' "$CACHE"
   ! grep -q notes "$CACHE"
 }
+
+@test "ppm's rows without their values (a column missing): kept, 1" {
+  declaring
+  printf '#!/bin/sh\necho %s\n' "'[{\"package\":\"anfs/hrm\",\"status\":\"installed\"}]'" > "$BATS_TEST_TMPDIR/bin/ppm"
+  run build
+  [ "$status" -ne 0 ]
+  [ "$(cat "$CACHE")" = "$before" ]
+}

@@ -258,13 +258,15 @@ _anfs_kinds_build() {
   manifests=$(ppm_installed_manifests) || return 1
   if [[ "$json" == *[![:space:]]* && "$json" != "[]" ]]; then
     local sel='.[] | select(.status == "installed" or .status == "outdated") | .package as $p | (.value | from_json) as $v'
-    # how many kinds the installed packages declare: a build with none of them is no register
-    want=$(printf '%s' "$json" | yq -p json -r "[$sel | [\$v] | flatten | .[] | select(tag == \"!!map\")] | length" 2>/dev/null) ||
+    # how many installed packages declare kinds (ppm's rows, whatever their values say): a build
+    # with a kind of none of them is no register
+    want=$(printf '%s' "$json" | yq -p json -r '[.[] | select((.status == "installed" or .status == "outdated") and .value != "[]")] | length' 2>/dev/null) ||
       return 1
     rows=$(printf '%s' "$json" | yq -p json -r "$sel"' | '"$_ANFS_KINDS_EXPR"' | sub(" -- "; " package=" + $p + " -- ") | (select(test(" package=")) // (. + " package=" + $p))' 2>/dev/null) ||
       return 1
     [[ "$want" =~ ^[0-9]+$ ]] || return 1
-    (( want == 0 )) || [[ "$rows" == *[![:space:]]* ]] || return 1
+    # a row is a kind's (its name first: yq answers a line of no kind for a value it cannot read)
+    (( want == 0 )) || [[ $'\n'"$rows" == *$'\n'[a-z]* ]] || return 1
   fi
   tmp="$cache.$$"
   {
