@@ -149,6 +149,18 @@
 #   __grant <argv...>        the grant a run of that argv needs, read, write or terminal
 #                            (methods.sh)
 #
+# ERRORS
+#   cli_usage_err [message]  the command used wrongly: the message, its usage line, exit 64
+#   cli_field_err [--exit N] <field> <code> <message>
+#                            a value refused, naming its field and a code (invalid, required,
+#                            taken, unknown, reserved, too_long): as cli_usage_err (64; --exit
+#                            another), and under --json stderr's last line is
+#                            {"error":"<message>","field":"<field>","code":"<code>"} alone
+#   A record's version (anfs-sbfx0): a command that changes a record takes --if <version> (the
+#   `version` its show and list rows give) and, when the record is no longer at it, changes
+#   nothing and exits 75 (changed since it was read). Exits: 64 usage, 69 something missing,
+#   73 it exists (a value taken), 75 stale, 77 needs a terminal.
+#
 # A cmd_ function nothing declared still runs: that is how a tool keeps plumbing (`psm path`,
 # `pcm __compose`) out of its help; in a group, a sub-command named __<name> (`anfs
 # organization __own`: cmd_organization___own). Only cmd_ functions run, so a tool's internals are never
@@ -897,6 +909,42 @@ _cli_unknown_command() {
 cli_usage_err() {
   [[ $# -eq 0 ]] || echo "$CLI_TOOL: $*" >&2
   cli_usage "$CLI_TOOL $(cli_usage_line)"
+}
+
+# A field error (anfs-sbfx0): a value the command refuses, naming the field it is about and a code,
+# one word (invalid, required, taken, unknown, reserved, too_long), so a program shows it beside
+# the field (an SDK model's errors.add(field, code)). A usage error (64), or --exit N's (73: the
+# value is taken; 1: what it names is not there). On a terminal it reads as cli_usage_err does (its
+# usage line after a usage error's message); under --json stderr's last line is one JSON object,
+# {"error":"<message>","field":"<field>","code":"<code>"}, and nothing follows it: the toolkit API's
+# error message is a run's last stderr line, so the caller gets it whole.
+# Usage: cli_field_err [--exit N] <field> <code> <message>...
+cli_field_err() {
+  local rc="$CLI_EX_USAGE"
+  [[ "${1:-}" != --exit ]] || { rc="$2"; shift 2; }
+  local field="$1" code="$2"
+  shift 2
+  if _cli_json_on; then
+    local m f c
+    _cli_jstr "$*"; m=$REPLY
+    _cli_jstr "$field"; f=$REPLY
+    _cli_jstr "$code"; c=$REPLY
+    printf '{"error":%s,"field":%s,"code":%s}\n' "$m" "$f" "$c" >&2
+    declare -F _anfs_log >/dev/null && _anfs_log error "$* ($field: $code, exit $rc)" || true
+    exit "$rc"
+  fi
+  [[ "$rc" == "$CLI_EX_USAGE" ]] && cli_usage_err "$*"
+  if declare -F anfs_fail >/dev/null; then anfs_fail "$rc" "$*"; fi
+  echo "$CLI_TOOL: $*" >&2
+  exit "$rc"
+}
+
+# A JSON string for <text>, quotes included, into REPLY (log.sh's _anfs_jstr when it is loaded)
+_cli_jstr() {
+  if declare -F _anfs_jstr >/dev/null; then _anfs_jstr "$1"; return; fi
+  local s="$1"
+  s=${s//\\/\\\\} s=${s//\"/\\\"} s=${s//$'\n'/\\n} s=${s//$'\r'/\\r} s=${s//$'\t'/\\t}
+  REPLY="\"$s\""
 }
 
 # True when <name> is a command: a cmd_ function exists for it

@@ -6,6 +6,7 @@
 # Run: bats packages/core/tests/verbs.bats
 
 load not
+bats_require_minimum_version 1.5.0
 
 unset ANFS_JOB ANFS_JOB_SAID
 unset ANFS_RUN ANFS_AS ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
@@ -166,4 +167,51 @@ SH
   done
   grep -qE '^prune +action +write +yes' "$f"
   grep -qE '^restart +action +write +yes' "$f"
+}
+
+# A field error (cli_field_err, anfs-sbfx0): text as a usage error on a terminal; under --json one
+# JSON object, stderr's last line
+field_tool() {
+  FT="$BATS_TEST_TMPDIR/fieldy"
+  cat > "$FT" <<SH
+#!/usr/bin/env bash
+set -euo pipefail
+source "$LIB/log.sh"
+source "$LIB/table.sh"
+source "$LIB/cli.sh"
+CLI_TOOL=fieldy CLI_VERSION=1.2.3 CLI_NOUN=widget
+cli_cmd "widget update" "Change a widget" --arg "widget" --arg "assignment..."
+cmd_update() {
+  case "\$2" in
+    state=*) cli_field_err state invalid "a state is one of: draft, done" ;;
+    alias=*) cli_field_err --exit 73 alias taken "alias \${2#alias=}: w2 has it already" ;;
+  esac
+}
+cli_standard
+cli_dispatch "\$@"
+SH
+  chmod +x "$FT"
+}
+
+@test "cli_field_err: a usage error on a terminal, its usage line after the message" {
+  field_tool
+  run --separate-stderr "$FT" update w1 state=bogus
+  [ "$status" -eq 64 ]
+  [[ "$stderr" == *"fieldy: a state is one of: draft, done"* ]]
+  [[ "$stderr" == *"usage: fieldy"* ]]
+  run --separate-stderr "$FT" update w1 alias=x
+  [ "$status" -eq 73 ]
+  [[ "$stderr" == *"alias x: w2 has it already"* ]]
+}
+
+@test "cli_field_err: under --json stderr's last line is the error, its field and code" {
+  field_tool
+  run --separate-stderr "$FT" update w1 state=bogus --json
+  [ "$status" -eq 64 ]
+  last=$(printf '%s\n' "$stderr" | tail -n 1)
+  [ "$last" = '{"error":"a state is one of: draft, done","field":"state","code":"invalid"}' ]
+  run --separate-stderr "$FT" --json update w1 'alias=a "b"'
+  [ "$status" -eq 73 ]
+  last=$(printf '%s\n' "$stderr" | tail -n 1)
+  [ "$last" = '{"error":"alias a \"b\": w2 has it already","field":"alias","code":"taken"}' ]
 }

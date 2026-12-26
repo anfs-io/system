@@ -2257,6 +2257,20 @@ person: JSON-RPC 2.0, one request per line on stdin, one response per line on st
   running), `-32004` no such detached call. A call whose tool exits N (1-255) is error N, its message the
   last stderr line, `data` `{"exit":N,"command":[...]}`. A request without an id (a
   JSON-RPC notification) is neither run nor responded to; the next line is still read.
+- **A field error** (anfs-sbfx0): a tool that refuses a value says which field with cli.sh's
+  `cli_field_err [--exit N] <field> <code> <message>` (64, or N: 73 a value taken, 1 what it
+  names is not there). Under `--json`, so through the API, stderr's last line is one object,
+  `{"error":"<message>","field":"<field>","code":"<code>"}` (code one word: `invalid`,
+  `required`, `taken`, `unknown`, `reserved`, `too_long`), which is then the error's message
+  whole; an SDK reads it into the error's field and code (a model's `errors.add`). Tools adopt it
+  as they are touched (wim and wsm first).
+- **A record's version, and a stale edit** (anfs-sbfx0): a record's `show` and its `list` rows
+  carry `version`, an opaque string that changes when the record does (a file in git: its blob);
+  the command that changes it takes `--if <version>` and, when the record is no longer at that
+  version, changes nothing and exits **75**, "changed since it was read" (an SDK's `Stale`, a
+  model's stale-object error). dsm's store layer has its own: `blob`, `dsm record update --if
+  <blob>` (its `version` is the store's); wim's items (`wim update --if`) and wsm's spaces (their
+  space.yml; no command rewrites one for a caller yet) carry `version`.
 - **Each method is stable or experimental**: `rpc.discover` gives it `"x-anfs-stability"`,
   `stable` when its declaration says `cli_cmd ... --stable`, else `experimental`; the API's own
   methods are experimental. None is stable yet: a method is promoted (`--stable`) as it settles.
