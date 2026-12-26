@@ -5,6 +5,10 @@ machine's tools' kinds, its tailnet, the ui's performance. What anfs's ui's Syst
 the same toolkit (anfs-ui-kit, the sdk's `ui-kit/`, vendored at `vendor/anfs-ui-kit`). An optional
 package (`anfs/fleet-ui`, layer fleet-extensions; the stack `anfs/fleet-ui`), which brings pcm.
 
+**On hold** (anfs-0ha10, the person 2026-12-23): its pages are anfs/fleet's plugin in the one
+dashboard now (`packages/fleet/ui`: anfs/ui's Fleet section, `anfs ui status`). This container
+way is deprecated: kept, not developed further, not removed yet.
+
 It talks to the tools through the toolkit API alone: `anfs rpc` (core; launchd's `io.anfs.rpc`
 per connection) or anfsd's resident server when it runs, the same protocol. No bus, no NATS, no
 anfsd: a node with core and the fleet tool can run it. Pages fed by events are anfs's ui's.

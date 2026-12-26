@@ -203,7 +203,7 @@ matched as written, `word*` is a prefix, and `OR` and `NOT` in capitals are oper
 
 ## 7. In the dashboard
 
-With the dashboard running (`pcm up ui`), wim's and dsm's pages are in each organisation, under
+With the dashboard running (`anfs ui status`), wim's and dsm's pages are in each organisation, under
 Work: for the organisation `myorg`, http://localhost:9292/myorg/items is the list of its stores'
 items with its filters, a board, search, each item's page with its progress and dependencies,
 **Questions** (what agents have asked you) and **Waiting on you** (every `needs: person` item);

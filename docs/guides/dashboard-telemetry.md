@@ -15,8 +15,8 @@ places. Nothing leaves your machine.
 
 ## What you need first
 
-- anfs installed, with the dashboard running (`pcm up ui`; pcm is the tool that runs anfs's
-  containers).
+- anfs installed, with the dashboard running (`ppm install anfs/ui`; `anfs ui status` says so),
+  and pcm, the tool that runs anfs's containers, for the two services below.
 - About 2 GB of free memory for the two services below.
 
 ## 1. Start the two services
@@ -33,16 +33,16 @@ you find the password to sign in at <http://localhost:8000> as `admin@glitchtip.
 
 ## 2. Point the dashboard at them
 
-The dashboard's settings live in `~/.config/anfs/tools/pcm/containers/ui/local.env`. Add the collector's
-address, and let GlitchTip make a project for the dashboard and hand over its key (the DSN)
-straight into the settings, so it never shows on your screen:
+The dashboard's settings live in `~/.config/anfs/tools/anfs-ui/anfs-ui.local.env` (`anfs ui config
+list` shows them). Add the collector's address, and let GlitchTip make a project for the dashboard
+and hand over its key (the DSN) straight into the settings, so it never shows on your screen:
 
 ```sh
-env=~/.config/anfs/tools/pcm/containers/ui/local.env
-echo ANFS_UI_OTLP_ENDPOINT=http://host.containers.internal:4318 >> "$env"
+anfs ui config set ANFS_UI_OTLP_ENDPOINT=http://127.0.0.1:4318
 pcm bind glitchtip --as anfs/ui project=anfs-ui org=anfs platform=ruby-rack |
-  sed -n 's/^CONTAINER_DSN=/ANFS_UI_SENTRY_DSN=/p; s/^URL=/ANFS_UI_GLITCHTIP_URL=/p' >> "$env"
-pcm down ui && pcm up ui
+  sed -n 's/^DSN=/ANFS_UI_SENTRY_DSN=/p; s/^URL=/ANFS_UI_GLITCHTIP_URL=/p' \
+  >> ~/.config/anfs/tools/anfs-ui/anfs-ui.local.env
+anfs ui restart
 ```
 
 If you reach Grafana somewhere other than <http://localhost:8080> (on your tailnet, say), add
@@ -50,7 +50,7 @@ If you reach Grafana somewhere other than <http://localhost:8080> (on your tailn
 
 ## 3. Check it, with a test error
 
-Open the dashboard's **Telemetry** page (under System in the rail, or `/admin/system/telemetry`).
+Open the dashboard's **Telemetry** page (under Observe in the rail, or `/admin/telemetry`).
 Both cards say **On**, and show where each one sends (for errors only GlitchTip's address and the project: the
 key stays hidden).
 
@@ -83,8 +83,9 @@ link.
 
 ## Turning it off
 
-Take the lines out of `~/.config/anfs/tools/pcm/containers/ui/local.env` and run
-`pcm down ui && pcm up ui`. With them gone the dashboard loads nothing of either: no cost at all.
+Take them out (`anfs ui config remove ANFS_UI_OTLP_ENDPOINT ANFS_UI_SENTRY_DSN
+ANFS_UI_GLITCHTIP_URL`) and run `anfs ui restart`. With them gone the dashboard loads nothing of
+either: no cost at all.
 If the services are down while the settings are on, the dashboard carries on as usual and drops
 what it cannot send.
 

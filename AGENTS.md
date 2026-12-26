@@ -296,8 +296,9 @@ space's (its `space.yml`'s `psm.skills`). Nothing in the base needs it: every to
 and anfsd ships what is on disk when it first starts (a file with no cursor is read from its
 start). The bus's command (`anfs bus`) is anfs/anfsd's `anfs-<name>`
 executable (agm, a base tool, reads the run records and the approvals and names anfs/anfsd when the bus is missing), so the base has none (`anfs bus` is an unknown command there), and the bus's
-library is anfs/nats's (`~/.local/lib/anfs.d/nats/bus.sh`). The dashboard depends on the bus
-(anfs/ui's `container.yml` `depends: [nats, anfsd]`), so `pcm up ui` on the base brings it too. pmm and qemu are not in it: `ppm install anfs/pmm`. `anfs implode`, in order:
+library is anfs/nats's (`~/.local/lib/anfs.d/nats/bus.sh`). The dashboard (anfs/ui) needs only
+core: it reaches the tools through the toolkit API, and hears the bus when it is there (its
+container way, on hold, depended on it: `container.yml`'s `depends: [nats, anfsd]`). pmm and qemu are not in it: `ppm install anfs/pmm`. `anfs implode`, in order:
 every other installed stack removed (last installed first, from the records' `installed_at`), each
 installed tool's implode but ppm's (wsm psm pmm pcm; a tool that is not installed is never
 called), `stm remove system` with `anfs/ppm` and `anfs/core` kept (`STACK_REMOVE_KEEP`), then
@@ -2292,7 +2293,7 @@ person: JSON-RPC 2.0, one request per line on stdin, one response per line on st
   `ANFS_RPC` there is never a terminal), or a command declared `--grant terminal`, is error 77 with `data`
   `{"exit":77,"needs":"terminal","command":[...]}`, for a UI to say "run this in a terminal".
   The command is the argv, without the `--json` the API added.
-- **Detached calls** (anfs-zpilh: anfs-ui's Restart, whose `pcm down ui` stops the container that
+- **Detached calls** (anfs-zpilh: anfs-ui's Restart, whose `anfs ui restart` stops the process that
   asked): `anfs.detach`'s `calls`, each checked as a method is (before any starts) and a write
   whatever its grant. They run in order, each only when the one before exited 0, with stdin
   `/dev/null`, `ANFS_RPC=1` and no timeout, in `anfs __detached` (plumbing; refused through rpc):
@@ -2433,8 +2434,10 @@ This repo (`anfs/kernel/`) contains:
 - `images/` — the base VM images (`debian-13`, `fedora-44`), each with its answer file,
   steps, test and README; other sources build on them with `from:`. Core has no machine
   resources: the test boxes are anfs/anfs's
-- `containers/ui/` — anfs-ui, the toolkit's dashboard (Roda, Phlex, Puma), a pcm service the
-  `ui` stack runs (`pcm up ui` on the base). Its `Containerfile` has a `dev` target (Ruby and the gems; compose mounts the
+- `containers/ui/` — anfs-ui, the toolkit's dashboard (Roda, Phlex, Puma): the app the anfs/ui
+  package runs as the service `io.anfs.ui` (`anfs-ui __serve`; `anfs ui status|restart|logs`;
+  `ANFS_UI_APP=<worktree>/containers/ui` runs a job's copy instead). Its container way (a pcm
+  service the `ui` stack runs) is on hold: deprecated, not developed further. Its `Containerfile` has a `dev` target (Ruby and the gems; compose mounts the
   directory read-only at `/app` and `views/` reload) and a `release` one (the source copied in).
   Styled by Tailwind 4 (the `tailwindcss-ruby` gem's standalone binary, no Node) and ruby_ui's Phlex
   components (`include RubyUI`, `lib/anfs/ruby_ui.rb`), beside app.css (in the lowest cascade layer,

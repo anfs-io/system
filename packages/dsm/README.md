@@ -174,7 +174,7 @@ Search, Questions, the Register, a document's page and the Docs store section of
 The work's pages (Items, Board, Waiting on you, an item's and a unit's page) are wim's plugin's
 (`packages/wim/ui`, split from this one: anfs-rp3dk; wim's README, The work in the ui), which
 these pages link to by their paths. package.yml declares it (`meta: {ui: {plugin: ui}}`), so
-installing dsm brings the pages (pcm mounts `ui/` into the ui at its next `pcm up ui`), and opens
+installing dsm brings the pages (the ui loads `ui/` at its next start: `anfs ui restart`), and opens
 dsm to `anfs rpc` (`meta: {rpc: true}`): its reads (`list`, `show`, `search`, `doc list`, `question
 list`, `store list`, `notice show` and the like, each read by its verb: core's `lib/anfs/verbs`)
 under either grant, every other command under the write grant only. The plugin reads and writes
