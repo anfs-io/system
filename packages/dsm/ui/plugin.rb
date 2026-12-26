@@ -19,7 +19,7 @@
 # documents (/docs, /docs/decisions, /docs/search, /docs/<path>: dsm doc list, decision list, search
 # and show <path>, format 2.1; anfs-v19zc) are the plugin's own resource, the register (/register)
 # and the questions (/questions) its branches (anfs/ui's Anfs::Plugin#branch). Ids and documents'
-# paths are Roda's named matchers (:item_id, :doc_path) and every URL of its own is one of Roda's
+# paths are Roda's named matchers (:record_id, :doc_path) and every URL of its own is one of Roda's
 # paths (doc_path, notice_path, ...), both defined here once (anfs/ui 0.16's matcher and path: the
 # standard "Roda apps"). A write is the verb on the resource: POST /register/:id/responses, run as
 # the ui's job (plugin_act: same origin, the CSRF token, may act).
@@ -63,7 +63,7 @@ Anfs::Plugin.define("docs", label: "Docs store") do
     end
   end
 
-  matcher :item_id, /(#{DsmUi::ID_PATTERN})/
+  matcher :record_id, /(#{DsmUi::ID_PATTERN})/
   matcher :doc_path, /(#{DsmUi::DOC_PATTERN})/
   # Every link is at its store's place (DsmUi.carry, anfs-r569a): no link names a store, the path
   # does. repo: the record's store when it is not the page's (a record of a store above; in Admin,
@@ -192,11 +192,11 @@ Anfs::Plugin.define("docs", label: "Docs store") do
       plugin_page("Register", Views::Register::Page.new(project:, projects:, failed:, result:, filters:, params: r.GET,
                                                         may_act: may_act?))
     end
-    r.post(:item_id, "responses") do |id|
+    r.post(:record_id, "responses") do |id|
       store = admin ? DsmUi.admin_store(self, projects, id) : project
       plugin_act("respond", id, "repo" => store.repo) if store
     end
-    r.get :item_id do |id|
+    r.get :record_id do |id|
       project = DsmUi.admin_store(self, projects, id) if admin
       result = project && plugin.read { it.dsm.notice.show(id:, repo: project.repo) }
       plugin_page(id, Views::Register::Notice.new(result:, id:, may_act: may_act?))

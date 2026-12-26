@@ -9,7 +9,7 @@ require "date"
 require "delegate"
 
 module DsmUi
-  # A record's id (an item's, a notice's), the one pattern routes (plugin.rb's matcher :item_id),
+  # A record's id (an item's, a notice's), the one pattern routes (plugin.rb's matcher :record_id),
   # actions and links use
   ID_PATTERN = "[a-z][a-z0-9]*-[a-z0-9]{4,}"
   ID = /\A#{ID_PATTERN}\z/
