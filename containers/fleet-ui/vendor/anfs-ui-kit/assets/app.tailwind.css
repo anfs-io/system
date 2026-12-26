@@ -71,6 +71,36 @@
   --radius-xl: calc(var(--radius) + 4px);
 }
 
+/* A list's table with a main column (Views::ListTable, a Column's main:; anfs-9oniv): from a phone's
+   width up, each column is its content's width, unwrapped, and the main column takes the rest, its
+   cells' text cut or wrapped within it (max-width: 0, so a long title asks for no width of its own).
+   data-main is the main column's place, 1 to 8. A layer below the utilities, so a column's width:
+   class (its least) and a cell's own classes win. The phone's rows (block, flex) are the page's. */
+@layer components {
+  @media (min-width: 40rem) {
+    .list-fit > :is(thead, tbody) > tr > :is(th, td) { white-space: nowrap; }
+    .list-fit > thead > tr > th { width: 1px; }
+    .list-fit[data-main="1"] > thead > tr > th:nth-child(1),
+    .list-fit[data-main="1"] > tbody > tr > td:nth-child(1),
+    .list-fit[data-main="2"] > thead > tr > th:nth-child(2),
+    .list-fit[data-main="2"] > tbody > tr > td:nth-child(2),
+    .list-fit[data-main="3"] > thead > tr > th:nth-child(3),
+    .list-fit[data-main="3"] > tbody > tr > td:nth-child(3),
+    .list-fit[data-main="4"] > thead > tr > th:nth-child(4),
+    .list-fit[data-main="4"] > tbody > tr > td:nth-child(4),
+    .list-fit[data-main="5"] > thead > tr > th:nth-child(5),
+    .list-fit[data-main="5"] > tbody > tr > td:nth-child(5),
+    .list-fit[data-main="6"] > thead > tr > th:nth-child(6),
+    .list-fit[data-main="6"] > tbody > tr > td:nth-child(6),
+    .list-fit[data-main="7"] > thead > tr > th:nth-child(7),
+    .list-fit[data-main="7"] > tbody > tr > td:nth-child(7),
+    .list-fit[data-main="8"] > thead > tr > th:nth-child(8),
+    .list-fit[data-main="8"] > tbody > tr > td:nth-child(8) {
+      width: 100%; max-width: 0; white-space: normal;
+    }
+  }
+}
+
 /* A page with a filter sidebar (Views::FilterLayout: Events, a plugin's list) on a desktop
    (anfs-kygen): the page stays put, the top bar and everything above the panes fixed, and the
    sidebar and the list scroll each on its own. The body is the viewport's height; every element

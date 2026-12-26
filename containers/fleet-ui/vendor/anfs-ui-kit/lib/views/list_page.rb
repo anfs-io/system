@@ -105,13 +105,23 @@ module Views
   #     def row(skill) = tr { td { skill["skill"] }; td { skill["how"] } }
   #   end
   #
+  # A column declared main: takes the width the others leave, and each other column is its content's
+  # width, unwrapped (a width: class is then its least): the table's layout is auto, the main column's
+  # cells cut or wrap their text within it (max-width: 0), as the row's own classes say (a long title's
+  # link `block truncate`, its whole text in its title:). With no main column the layout is fixed: every
+  # column its width: (none, an equal share of the rest). The phone's rows are the subclass's, either way.
+  # The table's box is a container (Tailwind's @container): a column hides by the list's own width,
+  # which a sidebar beside it narrows (`sm:@max-4xl:hidden` on its width: and its cells), not by the
+  # viewport's.
+  #
   # A subclass gives row(record); and may give records (what is paged: default the filters' shown,
   # in their order) or paged (the page: a server's), body(rows) (a page's rows: groups), shell (the table's box), nothing (no row
   # matches), before(pager) and after(pager) (what comes before the table and after the pager).
   class ListTable < Phlex::HTML
-    # key: a Sort column's key (sort: false, a header that does not sort); width: its classes
-    Column = Data.define(:key, :label, :sort, :width) do
-      def initialize(key:, label:, sort: true, width: nil) = super
+    # key: a Sort column's key (sort: false, a header that does not sort); width: its classes; main: the
+    # one that takes the free width (one at most)
+    Column = Data.define(:key, :label, :sort, :width, :main) do
+      def initialize(key:, label:, sort: true, width: nil, main: false) = super
     end
 
     BOX = "overflow-hidden rounded-lg border border-border bg-background shadow-xs"
@@ -162,8 +172,8 @@ module Views
 
     # The table in its box (ruby_ui's Table)
     def shell(pager)
-      div(class: "#{@name}-list #{BOX}") do
-        render RubyUI::Table.new(class: "#{@name}-table table-fixed max-sm:block") do
+      div(class: "#{@name}-list @container #{BOX}") do
+        render RubyUI::Table.new(**table_attrs) do
           render RubyUI::TableHeader.new(class: "bg-muted/40 max-sm:hidden") do
             render RubyUI::TableRow.new(class: "hover:bg-transparent") { headers }
           end
@@ -173,6 +183,16 @@ module Views
     end
 
     def body(rows) = render(RubyUI::TableBody.new(class: "max-sm:block")) { rows.each { row(it) } }
+
+    # The table's class and, with a main column, its place (data-main, 1-based: app.tailwind.css's
+    # list-fit sizes the columns by it); classes: the subclass's own, added. A table of the same
+    # columns elsewhere on the page (a folded part of the list) takes these too.
+    def table_attrs(classes = nil)
+      main = columns.index(&:main)
+      layout = main ? "list-fit table-auto" : "table-fixed"
+      { class: ["#{@name}-table", layout, "max-sm:block", classes].compact.join(" "),
+        data: (main ? { main: main + 1 } : {}) }
+    end
 
     def headers
       columns.each do |column|
