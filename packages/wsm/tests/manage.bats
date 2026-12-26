@@ -193,7 +193,7 @@ YML
   run wsm repo ls --json
   local json="$output"
   run yq -p json -r '.[0] | keys | join(" ")' <<< "$json"
-  [ "$output" = "repository status url ahead space path dir name" ]
+  [ "$output" = "repository status url ahead space path dir name source source_dir" ]
   run yq -p json -r '.[] | select(.space == "acme/main/tech") | .path + " " + .dir' <<< "$json"
   [ "$output" = "repos/alpha $SPACES/acme/main/tech/repos/alpha" ]
   run yq -p json -r '.[] | select(.space == "acme/spikes/tech") | .dir | tag' <<< "$json"

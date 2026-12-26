@@ -2,7 +2,7 @@
 # wsm repo move <repository> <space>: the entry leaves one space.yml for the other as text (its
 # comments and keys with it, both files checked against yq's reading), the clone follows in one
 # rename with its work inside (uncommitted changes, a stash, a branch not pushed, a worktree,
-# repaired), a source: entry is anfs source's and never moved (anfs-pdmzq); the jobs that record the clone get
+# repaired), a source: entry's link moves and never the source; the jobs that record the clone get
 # its new path. As mv (anfs-u4xd4): silent when done, -v says each step as it is done, -n each
 # step and changes nothing, -i asks first (without a terminal: 77). Nothing is committed but with
 # --commit: the sources edited are said (commit.sh's next:).
@@ -193,7 +193,7 @@ next: commit it in $T/srcs/anfs (--commit does it)" ]
   run wsm __complete repo move "" </dev/null
   [[ " $(cut -f1 <<< "$output" | xargs) " == *" anfs/website "* ]]
   [[ " $(cut -f1 <<< "$output" | xargs) " == *" website "* ]]
-  [[ " $(cut -f1 <<< "$output" | xargs) " != *" kernel "* ]]
+  [[ " $(cut -f1 <<< "$output" | xargs) " == *" kernel "* ]]
   run wsm __complete repo move website "" </dev/null
   [[ " $(cut -f1 <<< "$output" | xargs) " == *" marketing "* ]]
   [[ " $(cut -f1 <<< "$output" | xargs) " == *" anfs/marketing "* ]]
@@ -202,23 +202,19 @@ next: commit it in $T/srcs/anfs (--commit does it)" ]
   [[ " $(cut -f1 <<< "$output" | xargs) " != *" anfs/kernel "* ]]
 }
 
-@test "a source: entry is anfs source's: named by its id or its name, refused pointing to anfs source ls; nothing changed" {
-  local root mk arg
-  root=$(cat "$ROOTYML") mk=$(cat "$MKYML")
-  cd "$ROOT/anfs"
-  for arg in anfs/kernel kernel; do
-    run --separate-stderr wsm repo move "$arg" anfs/marketing -y </dev/null
-    [ "$status" -eq 1 ]
-    [[ "$stderr" == *"wsm: anfs/kernel is the source anfs/kernel, linked in: anfs source ls anfs/kernel"* ]] || { echo "$stderr"; false; }
-    [[ "$stderr" == *"next: anfs source ls anfs/kernel"* ]] || { echo "$stderr"; false; }
-  done
-  [ -L "$ROOT/anfs/kernel" ] && [ ! -e "$ROOT/anfs/marketing/kernel" ]
-  [ "$(cat "$ROOTYML")" = "$root" ] && [ "$(cat "$MKYML")" = "$mk" ]
-  # its path is still taken: a repository of the same name is refused there
-  printf 'id: hw276xomqt\nrepositories:\n  - {url: "file://%s", path: kernel}\n' "$WEB" > "$MKYML"
-  run --separate-stderr wsm repo move anfs/marketing/kernel anfs -y </dev/null
-  [ "$status" -eq 73 ]
-  [[ "$stderr" == *"anfs declares kernel already (anfs/kernel)"* ]] || { echo "$stderr"; false; }
+@test "a source: entry: the link moves, the source's clone stays and is never touched" {
+  local head
+  head=$(git -C "$T/srcs/kernel" rev-parse HEAD)
+  run wsm repo move anfs/kernel anfs/marketing -y </dev/null
+  [ "$status" -eq 0 ]
+  [ ! -e "$ROOT/anfs/kernel" ] && [ ! -L "$ROOT/anfs/kernel" ]
+  [ -L "$ROOT/anfs/marketing/kernel" ]
+  [ "$(readlink "$ROOT/anfs/marketing/kernel")" = "$SRCS/anfs/kernel" ]
+  [ "$(git -C "$T/srcs/kernel" rev-parse HEAD)" = "$head" ]
+  [ -z "$(git -C "$T/srcs/kernel" status --porcelain)" ]
+  [ "$(yq -r '.repositories[0].source' "$MKYML")" = anfs/kernel ]
+  [ "$(yq -r '.repositories[0] | style' "$MKYML")" = flow ]
+  [ "$(wsm repo ls anfs/marketing --json | yq -p json -r '.[0].status')" = "no upstream" ]
 }
 
 @test "refused, nothing changed: something at the new place, the space it is already in, a target not installed" {

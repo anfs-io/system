@@ -2,7 +2,7 @@
 
 module DsmUi
   # The sources each space works on (its source: entries), as its repositories: wsm space list's
-  # sources, which wsm repo leaves out (anfs-pdmzq; lib/dsm_ui.rb's addressable, continued)
+  # sources, each with its link's status (anfs-pdmzq; lib/dsm_ui.rb's addressable, continued)
 
   module_function
 

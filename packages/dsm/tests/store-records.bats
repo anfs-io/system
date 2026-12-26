@@ -76,7 +76,7 @@ setup() {
   [ "$(jf "$output" '.[0].git.commits | map("\(.repo) \(.subject) \(.ref)") | join(",")')" = "code work acme-k3q7" ]
   run dsm store show --json
   [ "$(jf "$output" '.repos | map("\(.id) \(.path)") | join(",")')" = "acme/sources-code $HOME/sources-code" ]
-  # a wsm whose repo ls leaves source links out: wsm ls's sources alone
+  # repo ls's source rows not read: wsm ls's sources alone
   touch "$STUB/repo-no-sources"
   run wsm repo list --json
   [ "$(jf "$output" 'map(select(.source != null)) | length')" = 0 ]

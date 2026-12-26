@@ -84,7 +84,7 @@ _pj_lists() {
   fi
   if command -v wsm >/dev/null 2>&1; then
     # the sources each space works on (its source: entries, linked in or not yet): wsm ls --json's
-    # sources, never wsm repo list's rows (anfs-pdmzq: wsm repo leaves them out),
+    # sources (each with its link's status), not wsm repo list's source rows (anfs-pdmzq),
     # each a wsm repository <space>/<path>, listed after its space's own repositories
     local -A srcs=() spdir=()
     local -a spaces=()
@@ -107,7 +107,7 @@ _pj_lists() {
       # fields joined by US, not a tab: an empty one (a repository not cloned has no dir) is kept
       while IFS="$US" read -r id dir space path name src; do
         [[ -n "$id" ]] || continue
-        # a source: entry's row (a wsm before anfs-pdmzq lists them): ls's sources have it
+        # a source: entry's row: ls's sources have it (above)
         [[ -z "$src" ]] || continue
         if [[ "$space" != "$last" ]]; then
           [[ -z "$last" || -n "${seen_sp[$last]:-}" ]] || { _pj_srcs_of "$last"; seen_sp[$last]=1; }

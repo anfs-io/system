@@ -90,7 +90,7 @@ STUBEOF
   cat > "$BATS_TEST_TMPDIR/bin/wsm" <<STUBEOF
 #!/usr/bin/env bash
 case "\$1 \${2:-}" in
-  # a wsm since anfs-pdmzq's nozzle-src (\$STUB/repo-no-sources): no source: entry's row
+  # \$STUB/repo-no-sources: a repo list with no source: entry's row (dsm reads ls's sources alone)
   "repo list") if [[ -f "$STUB/repo-no-sources" ]]; then jq '[.[] | select((.source // "") == "")]' "$STUB/wsm.json"; else cat "$STUB/wsm.json"; fi ;;
   # wsm ls --json: what the test registered (and the spaces of the repos it registered), with each
   # space's id, sections and parent read from its space.yml at the call, as wsm gives them

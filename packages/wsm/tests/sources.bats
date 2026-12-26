@@ -57,14 +57,11 @@ EOF2
   [ "$(yq -p json -r '.[0].sources | to_entries | map(.key + "=" + .value.source + "," + .value.name + "," + .value.dir + "," + .value.status) | join(" ")' <<< "$output")" = "lib=acme/lib,lib,$LIB,ok deps/lib2=acme/lib,lib2,$LIB,ok top=acme,top,$SRCS/acme/anfs,ok" ]
   run --separate-stderr wsm ls --json --space all
   [ "$(yq -p json -r '.[] | select(.space == "acme/tech") | .sources | keys | join(" ")' <<< "$output")" = "lib deps/lib2 top" ]
-  # repo ls leaves it out (anfs source's: anfs-pdmzq); show has it among the repos, its source
-  # and directory, its state the source's, the dir through the link
+  # repo ls: its source and its directory, its state the source's, the dir through the link
   run wsm repo ls acme/tech --json
   [ "$status" -eq 0 ]
-  [ "$output" = "[]" ]
-  run wsm show acme/tech --json
-  [ "$(yq -p json -r '.repos[0] | [.repository, .source, .dir, .name, .status] | join(" ")' <<< "$output")" = "acme/tech/lib acme/lib $H/lib lib no upstream" ]
-  [ "$(yq -p json -r '.repos[0].url' <<< "$output")" = "$T/srcs/lib" ]
+  [ "$(yq -p json -r '.[0] | [.repository, .source, .source_dir, .dir, .name, .status] | join(" ")' <<< "$output")" = "acme/tech/lib acme/lib $LIB $H/lib lib no upstream" ]
+  [ "$(yq -p json -r '.[0].url' <<< "$output")" = "$T/srcs/lib" ]
   # show: the links
   run wsm show acme/tech --json
   [ "$(yq -p json -r '.links | map(.dest + "=" + .status) | join(" ")' <<< "$output")" = "lib=ok deps/lib2=ok top=ok" ]
@@ -156,31 +153,21 @@ EOF2
   [[ "$output" == *"acme/tech/../out (source: acme/lib): a path inside the space is needed"* ]]
 }
 
-@test "repo install makes a missing source link, its spec's listing without it; by its id it points to anfs source; repo push refuses it (anfs-pdmzq)" {
+@test "repo install links one source: entry by its id; repo push takes it by its id (the source's clone: anfs-pdmzq)" {
   space_def acme tech <<'EOF2'
 repositories: [{source: acme/lib}]
 EOF2
   wsm install acme/tech >/dev/null
-  run wsm repo install acme/tech
-  [ "$status" -eq 0 ]
-  [ "$output" = "acme/tech" ]
   rm "$H/lib"
-  run --separate-stderr wsm repo install acme/tech/lib
-  [ "$status" -eq 1 ]
-  [[ "$stderr" == *"acme/tech/lib is the source acme/lib, linked in: anfs source ls acme/lib"* ]]
-  [ ! -e "$H/lib" ]
-  run wsm repo install acme/tech
+  run wsm repo install acme/tech/lib
   [ "$status" -eq 0 ]
   points "$H/lib" "$LIB"
-  # a spec passes it over (a space with no repository of its own: none to push); named, it is
-  # the source's to push
+  # the source's clone has no upstream here: passed over, never refused
   run wsm repo push acme/tech
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"no repositories in space 'acme/tech'"* ]]
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Nothing to push: no repository under acme/tech is cloned with an upstream"* ]]
   run wsm repo push -n acme/tech/lib
-  [ "$status" -eq 1 ]
-  [[ "$output" != *"no repository 'acme/tech/lib'"* ]]
-  [[ "$output" == *"acme/tech/lib is the source acme/lib, linked in: anfs source push acme/lib"* ]]
+  [[ "$output" != *"no repository 'acme/tech/lib'"* && "$output" == *"acme/tech/lib"* ]]
 }
 
 @test "links: is gone: the space is invalid, its error naming source:; wsm migrate turns a source's link into an entry" {
