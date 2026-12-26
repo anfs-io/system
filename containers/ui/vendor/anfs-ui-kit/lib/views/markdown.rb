@@ -39,8 +39,8 @@ module Views
     end
 
     def self.html(text, ids: nil, links: nil)
-      # Here, not at load: a running dev container on an image from before these gems (its Gemfile
-      # changed: pcm build ui && pcm up ui) still loads views/
+      # Here, not at load: an app still running on a bundle from before these gems (its Gemfile
+      # changed: the restart, UIKit.config.rebuild_command) still loads views/
       require "kramdown"
       require "kramdown-parser-gfm"
       options = ids ? OPTIONS.merge(auto_ids: true, auto_id_prefix: ids) : OPTIONS

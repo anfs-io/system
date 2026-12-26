@@ -9,13 +9,8 @@ module Views
   class Failure < Phlex::HTML
     def self.restart = Anfs::UIKit.config.restart_command
 
-    # A gem missing: the container's image built again; natively the restart, which checks the
-    # bundle first (anfs ui restart)
-    def self.rebuild
-      return restart if Anfs::UIKit.native?
-
-      "pcm build #{Anfs::UIKit.service} && pcm up #{Anfs::UIKit.service}"
-    end
+    # A gem missing: natively the restart, which checks the bundle first; a container's rebuild
+    def self.rebuild = Anfs::UIKit.config.rebuild_command
 
     # plugin: the Anfs::Plugin whose page this was, or nil
     def initialize(error:, plugin: nil)

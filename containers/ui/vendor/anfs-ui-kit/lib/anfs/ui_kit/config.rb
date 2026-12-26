@@ -41,6 +41,10 @@ module Anfs
       # What a person runs to restart it, as a page says it
       def restart_command = restart_says || "pcm down #{service} && pcm up #{service}"
 
+      # What a person runs when a gem the app needs is missing: natively its restart, which checks
+      # the bundle first (anfs ui restart); a container's image built again, then up
+      def rebuild_command = native ? restart_command : "pcm build #{service} && pcm up #{service}"
+
       # What a person runs to read its log, as a page says it
       def logs_command = logs_says || "pcm logs #{service}"
 
