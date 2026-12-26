@@ -7,11 +7,14 @@
 # An entry that has one of them keeps it: what dsm takes is wsm's, not the file's.
 # A space only wsm repo list knows (<wsm.json>: a repository of it cloned) is listed too, as wsm ls
 # lists every space: its directory the repository's less its path, its space.yml there when it
-# has one.
-#   ls-sections <spaces.json> [<wsm.json>]
-sp='[]' rp='[]'
+# has one. sources (anfs-pdmzq): its source: entries (<wsm.json>'s rows with a source), by path:
+# {source, name, dir (the source's clone, <src.json>'s), status (ok when linked in: the space's
+# <path> is there; else missing)}.
+#   ls-sections <spaces.json> [<wsm.json> [<src.json>]]
+sp='[]' rp='[]' sr='[]'
 [[ ! -f "${1:-}" ]] || sp=$(cat "$1")
 [[ ! -f "${2:-}" ]] || rp=$(cat "$2")
+[[ ! -f "${3:-}" ]] || sr=$(cat "$3")
 list=$(jq -c --argjson r "$rp" '. as $s | ($s | map(.space)) as $have |
   $s + ([$r[] | select((.space // "") != "" and (.dir // "") != "" and (.path // "") != "") | . as $e |
     select($e.dir | endswith("/" + $e.path)) | {space, dir: ($e.dir | .[0:(length - ($e.path | length) - 1)])}] | map(select(.space as $x | $have | index([$x]) | not)) |
@@ -30,8 +33,17 @@ jq -c '.[]' <<< "$list" | while IFS= read -r e; do
     s=$(jq -c 'with_entries(select(.key | IN("id", "repositories", "sections", "wsm") | not))' <<< "$m")
     id=$(jq -c '.id // null | if type == "string" then . else null end' <<< "$m")
   fi
-  jq -c --argjson s "$s" --argjson id "$id" --argjson all "$all" '
+  d=$(jq -r '.dir // ""' <<< "$e")
+  sources=$(jq -c --arg me "$(jq -r .space <<< "$e")" --argjson sr "$sr" '[.[] | select(.space == $me and (.source // "") != "")
+    | . as $r | {key: .path, value: {source: .source, name: (.name // .path),
+        dir: ([$sr[] | select(.source == $r.source or .source == ($r.source + "/anfs")) | .path] | first // null)}}] | from_entries' <<< "$rp")
+  sources=$(jq -c --arg d "$d" 'with_entries(.value.status = "missing")' <<< "$sources")
+  for p in $(jq -r 'keys[]' <<< "$sources"); do
+    [[ -n "$d" && -e "$d/$p" ]] && sources=$(jq -c --arg p "$p" '.[$p].status = "ok"' <<< "$sources")
+  done
+  jq -c --argjson s "$s" --argjson id "$id" --argjson all "$all" --argjson src "$sources" '
     .space as $me |
+    (if has("sources") then . else . + {sources: $src} end) |
     (if has("sections") then . else . + {sections: $s} end) |
     (if has("id") then . else . + {id: $id} end) |
     (if has("parent") then . else . + {parent: ([$all[] | select(. as $c | $c != $me and ($me | startswith($c + "/")))] | max_by(length))} end)' <<< "$e"

@@ -21,6 +21,7 @@ class DsmSpaceBase < PluginTest
     @fixtures ||= {
       "dsm.store.list" => fixture("store-list.json"),
       "wsm.repo.list" => fixture("wsm-repo-list.json"),
+      "wsm.space.list" => [],
       ["wsm.space.show", { "space" => "anfs-dev" }] => fixture("wsm-show-anfs-dev.json"),
       ["wsm.space.show", { "space" => "anfs-dev/orig" }] => fixture("wsm-show-anfs-dev-orig.json"),
       ["wsm.space.show", { "space" => "lone" }] => none,

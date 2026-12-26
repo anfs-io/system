@@ -23,6 +23,7 @@ class DsmItemsBase < PluginTest
     @fixtures ||= {
       "dsm.store.list" => fixture("store-list.json"),
       "wsm.repo.list" => fixture("wsm-repo-list.json"),
+      "wsm.space.list" => [],
       ["dsm.item.list", { "repo" => repo }] => fixture("list.json"),
       ["dsm.item.show", { "ref" => "anfs-skck", "repo" => repo }] => fixture("show-anfs-skck.json"),
       # written for anfs-krnm (anfs's docs keep no catalog yet), in dsm feature list's and project show's keys
@@ -904,6 +905,22 @@ class DsmProjectSettingTest < DsmItemsBase
     get "/admin/items/anfs-skck"
 
     assert_has(body, '<span class="items-project">anfs</span>')
+  end
+
+  test "addresses a store whose source is a source link: wsm space list's sources, not repo list's rows (anfs-pdmzq)" do
+    fixtures["wsm.repo.list"] = []
+    link = { "source" => "anfs/docs", "name" => "docs", "dir" => "/home/me/sources/anfs/docs", "status" => "ok" }
+    space = { "space" => "anfs-dev", "dir" => "/home/me/spaces/anfs-dev", "sources" => { "docs" => link } }
+    fixtures["wsm.space.list"] = [space]
+
+    get "/admin/items"
+
+    assert_has(ids, "anfs-skck")
+    # by its directory alone: the link in the space
+    fixtures["dsm.store.list"] = fixture("store-list.json").map { it.merge("source_id" => "") }
+    ui.opts[:plugins]["items"].changed!
+    get "/admin/items"
+    assert_has(ids, "anfs-skck")
   end
 
   test "says so when no project can be addressed" do

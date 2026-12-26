@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
 # The Items plugin's reading of dsm's JSON (dsm list|show|store list --json, wsm repo list
-# --json): which docs store (a project, as the pages still say), how items group, sort and sit on
-# the board, an item's body as sections.
+# --json, wsm space list's sources): which docs store (a project, as the pages still say), how
+# items group, sort and sit on the board, an item's body as sections.
 # No I/O here but through the plugin's read (the toolkit API).
 require "date"
 require "delegate"
@@ -60,16 +60,18 @@ module DsmUi
     [of_org(all, org), nil]
   end
 
-  # dsm's stores and wsm's repositories, at once
-  def stores_read(plugin) = read_all(plugin, ->(anfs) { anfs.dsm.store.list }, ->(anfs) { anfs.wsm.repo.list })
+  # dsm's stores, wsm's repositories and its spaces (the sources each works on, which wsm repo
+  # leaves out: anfs-pdmzq), at once
+  def stores_read(plugin)
+    read_all(plugin, ->(anfs) { anfs.dsm.store.list }, ->(anfs) { anfs.wsm.repo.list },
+             ->(anfs) { anfs.wsm.space.list })
+  end
 
-  def addressable(projects, repos)
-    projects = Array(projects)
-    repos = Array(repos)
-    ids = repos.to_set(&:repository)
-    by_dir = repos.to_h { [it.dir, it.repository] }
-    projects.filter_map do |project|
-      repo = ids.include?(project.source_id) ? project.source_id : by_dir[project.source]
+  def addressable(projects, repos, spaces = nil)
+    by_id = (source_repos(spaces) + Array(repos).map { [it.repository, it.dir] }).to_h
+    by_dir = by_id.invert
+    Array(projects).filter_map do |project|
+      repo = by_id.key?(project.source_id) ? project.source_id : by_dir[project.source]
       repo && project_of(project, repo)
     end
   end
@@ -180,6 +182,7 @@ end
 
 require_relative "reads"
 require_relative "sorting"
+require_relative "sources"
 require_relative "filters"
 require_relative "texts"
 require_relative "docs"

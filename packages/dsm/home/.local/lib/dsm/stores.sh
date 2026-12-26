@@ -83,44 +83,94 @@ _pj_lists() {
     fi
   fi
   if command -v wsm >/dev/null 2>&1; then
+    # the sources each space works on (its source: entries, linked in or not yet): wsm ls --json's
+    # sources, never wsm repo list's rows (anfs-pdmzq: wsm repo leaves them out),
+    # each a wsm repository <space>/<path>, listed after its space's own repositories
+    local -A srcs=() spdir=()
+    local -a spaces=()
+    local ls="" sp p sdir st src
+    # the same spaces as repo list (both of where dsm runs); _dsm_ls is roles' call too
+    _dsm_ls; ls="$REPLY"
+    while IFS="$US" read -r sp sdir p src name dir st; do
+      [[ -n "$sp" ]] || continue
+      if [[ -z "${spdir[$sp]+x}" ]]; then spdir[$sp]="$sdir"; spaces+=("$sp"); fi
+      [[ -n "$p" ]] || continue
+      # linked: the link in the space (its path there), else the source's own clone
+      if [[ "$st" == ok && -n "$sdir" && -d "$sdir/$p" ]]; then dir="$sdir/$p"; else dir="${dir:-${PJ_DIR[$src]:-}}"; dir="-$dir"; fi
+      srcs[$sp]+="$sp/$p$US$dir$US$sp$US$p$US${name:-$p}$US$src$RS"
+    done < <(jq -r '.[]? | .space as $s | (.dir // "") as $d | ((.sources // {}) | to_entries) as $e |
+      if ($e | length) == 0 then [$s, $d, "", "", "", "", ""] | join("\u001f")
+      else $e[] | [$s, $d, .key, (.value.source // ""), (.value.name // ""), (.value.dir // ""), (.value.status // "")] | map(tostring) | join("\u001f") end' <<< "$ls" 2>/dev/null)
     if out=$(wsm repo list --json </dev/null 2>/dev/null); then
+      local last="" e
+      local -A seen_sp=()
       # fields joined by US, not a tab: an empty one (a repository not cloned has no dir) is kept
       while IFS="$US" read -r id dir space path name src; do
         [[ -n "$id" ]] || continue
-        [[ -n "$dir" && -d "$dir" ]] || dir=""
-        # its name (wsm 0.23's name:; an older wsm's path, the same by default)
-        [[ -n "$name" ]] || name="$path"
-        # a source: entry not linked into its space (yet): the source's own clone, by its id
-        if [[ -z "$dir" && -n "$src" && -n "${PJ_DIR[$src]:-}" ]]; then
-          PJ_WSM+=("$id") PJ_KNOWN[$id]=wsm PJ_DIR[$id]="${PJ_DIR[$src]}" PJ_SPACE[$id]="$space" PJ_NAME[$id]="$name"
-          [[ -z "$space" || -z "$name" ]] || PJ_BYNAME["$space/$name"]="$id"
-          continue
+        # a source: entry's row (a wsm before anfs-pdmzq lists them): ls's sources have it
+        [[ -z "$src" ]] || continue
+        if [[ "$space" != "$last" ]]; then
+          [[ -z "$last" || -n "${seen_sp[$last]:-}" ]] || { _pj_srcs_of "$last"; seen_sp[$last]=1; }
+          last="$space"
         fi
-        PJ_WSM+=("$id") PJ_KNOWN[$id]=wsm PJ_DIR[$id]="$dir" PJ_SPACE[$id]="$space" PJ_NAME[$id]="$name"
-        [[ -z "$space" || -z "$name" ]] || PJ_BYNAME["$space/$name"]="$id"
-        [[ -n "$dir" ]] || continue
-        anfs_canon_reply "$dir"; PJ_ID_OF[$REPLY]="${PJ_ID_OF[$REPLY]:-$id}"
-        PJ_WATCH+=("$dir")
-        # the space's directory and those above it, up to the spaces' (a repo cloned, a space installed)
-        home="${dir%/"$path"}"
-        [[ -n "$path" && "$home" != "$dir" ]] || continue
-        if [[ -n "$space" && -z "${PJ_SPDIR[$space]:-}" ]]; then
-          PJ_SPDIR[$space]="$home"
-          # its space.yml: its stores (followed: a link into the source)
-          PJ_WATCH+=("$home/space.yml")
-        fi
-        c="$home"
-        while [[ -n "$c" && "$c" != "$sh" && "$c" != / && "$c" == "$sh"/* ]]; do
-          PJ_WATCH+=("$c")
-          c="${c%/*}"
-        done
-        [[ "$home" == "$sh"/* ]] || PJ_WATCH+=("$home")
+        _pj_wsm_row "$id" "$dir" "$space" "$path" "$name"
       done < <(jq -r '.[] | [.repository // "", .dir // "", .space // "", .path // "", .name // "", .source // ""] | map(tostring) | join("\u001f")' <<< "$out" 2>/dev/null)
+      [[ -z "$last" || -n "${seen_sp[$last]:-}" ]] || { _pj_srcs_of "$last"; seen_sp[$last]=1; }
+      for sp in ${spaces[@]+"${spaces[@]}"}; do [[ -n "${seen_sp[$sp]:-}" ]] || { _pj_srcs_of "$sp"; seen_sp[$sp]=1; }; done
     else
       $_DSM_HOT || anfs_warn "wsm repo list failed: the spaces' repos are not found"
     fi
   fi
   return 0
+}
+
+# The sources space <sp> works on (_pj_lists' srcs: id US dir US space US path US name US source,
+# RS-terminated; a dir starting - not linked: the source's clone, or none), as its repositories
+_pj_srcs_of() {
+  local e id dir space path name src
+  local -a es=()
+  IFS="$RS" read -ra es <<< "${srcs[$1]:-}" || true
+  for e in ${es[@]+"${es[@]}"}; do
+    IFS="$US" read -r id dir space path name src <<< "$e"
+    [[ -n "$id" ]] || continue
+    if [[ "$dir" == -* ]]; then
+      # not linked in (yet): the source's own clone, by its id
+      dir="${dir#-}"
+      [[ -n "$dir" && -d "$dir" ]] || dir=""
+      PJ_WSM+=("$id") PJ_KNOWN[$id]=wsm PJ_DIR[$id]="$dir" PJ_SPACE[$id]="$space" PJ_NAME[$id]="$name"
+      [[ -z "$space" || -z "$name" ]] || PJ_BYNAME["$space/$name"]="$id"
+      continue
+    fi
+    _pj_wsm_row "$id" "$dir" "$space" "$path" "$name"
+  done
+}
+
+# One wsm repository into the lists: <id> <dir> (its clone or link; "" not here) <space> <path>
+# <name>, its directory and its space's watched (a repo cloned, a space installed)
+_pj_wsm_row() {
+  local id="$1" dir="$2" space="$3" path="$4" name="$5" home c
+  [[ -n "$dir" && -d "$dir" ]] || dir=""
+  # its name (wsm 0.23's name:; an older wsm's path, the same by default)
+  [[ -n "$name" ]] || name="$path"
+  PJ_WSM+=("$id") PJ_KNOWN[$id]=wsm PJ_DIR[$id]="$dir" PJ_SPACE[$id]="$space" PJ_NAME[$id]="$name"
+  [[ -z "$space" || -z "$name" ]] || PJ_BYNAME["$space/$name"]="$id"
+  [[ -n "$dir" ]] || return 0
+  anfs_canon_reply "$dir"; PJ_ID_OF[$REPLY]="${PJ_ID_OF[$REPLY]:-$id}"
+  PJ_WATCH+=("$dir")
+  # the space's directory and those above it, up to the spaces'
+  home="${dir%/"$path"}"
+  [[ -n "$path" && "$home" != "$dir" ]] || return 0
+  if [[ -n "$space" && -z "${PJ_SPDIR[$space]:-}" ]]; then
+    PJ_SPDIR[$space]="$home"
+    # its space.yml: its stores (followed: a link into the source)
+    PJ_WATCH+=("$home/space.yml")
+  fi
+  c="$home"
+  while [[ -n "$c" && "$c" != "$sh" && "$c" != / && "$c" == "$sh"/* ]]; do
+    PJ_WATCH+=("$c")
+    c="${c%/*}"
+  done
+  [[ "$home" == "$sh"/* ]] || PJ_WATCH+=("$home")
 }
 
 # A repo a space names by name, into REPLY (a wsm repository id): <name> of space <space>, or

@@ -119,7 +119,9 @@ module Views
           code { "dsm store list" }
           plain " lists the stores (a space's repository of role docs); "
           code { "wsm repo list" }
-          plain " the repositories (the source must be one)."
+          plain " and "
+          code { "wsm ls --json" }
+          plain " the repositories and the sources the spaces work on (the store's must be one)."
         end
       end
 

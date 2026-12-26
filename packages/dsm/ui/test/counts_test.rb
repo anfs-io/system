@@ -45,6 +45,7 @@ class DsmCountsBase < PluginTest
     @fixtures ||= {
       "dsm.store.list" => stores,
       "wsm.repo.list" => repos,
+      "wsm.space.list" => [],
       ["dsm.item.list", { "repo" => repo }] => fixture("list.json"),
       ["dsm.item.list", { "repo" => other }] => fixture("list.json"),
       ["agm.message.list", { "to" => "person" }] => []

@@ -33,6 +33,7 @@ class DsmRegisterBase < PluginTest
     @fixtures ||= {
       "dsm.store.list" => fixture("store-list.json"),
       "wsm.repo.list" => fixture("wsm-repo-list.json"),
+      "wsm.space.list" => [],
       ["dsm.item.list", { "repo" => repo }] => fixture("list.json"),
       ["dsm.item.question.list", { "repo" => repo }] => [],
       ["dsm.notice.list", { "repo" => repo }] => notices,

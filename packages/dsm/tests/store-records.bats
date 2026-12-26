@@ -65,6 +65,39 @@ setup() {
   [ "$(jf "$output" '.[1].fields | keys | join(",")')" = state ]
 }
 
+@test "record list --keys git: a source link's commits count, found by wsm ls's sources (with repo ls's rows or without: anfs-pdmzq)" {
+  repo sources/code
+  git -C "$HOME/sources/code" commit -q --allow-empty -m "work" -m "Dsm-Item: acme-k3q7"
+  project acme "source: {type: docs, path: ~/docs}\nrepos:\n  - ~/sources/code\nprefix: acme\n"
+  # the source linked into its space (~: its entry's path, sources-code), as wsm links source: entries
+  ln -s "$HOME/sources/code" "$HOME/sources-code"
+  run dsm record list --type items --keys git --json
+  [ "$status" -eq 0 ]
+  [ "$(jf "$output" '.[0].git.commits | map("\(.repo) \(.subject) \(.ref)") | join(",")')" = "code work acme-k3q7" ]
+  run dsm store show --json
+  [ "$(jf "$output" '.repos | map("\(.id) \(.path)") | join(",")')" = "acme/sources-code $HOME/sources-code" ]
+  # a wsm whose repo ls leaves source links out: wsm ls's sources alone
+  touch "$STUB/repo-no-sources"
+  run wsm repo list --json
+  [ "$(jf "$output" 'map(select(.source != null)) | length')" = 0 ]
+  run wsm ls --json
+  [ "$(jf "$output" '[.[] | .sources // {} | to_entries[] | "\(.key) \(.value.status)"] | join(",")')" = "sources-code ok" ]
+  rm -f "$HOME/.cache/dsm/stores.tsv"
+  run dsm record list --type items --keys git --json
+  [ "$status" -eq 0 ]
+  [ "$(jf "$output" '.[0].git.commits | map("\(.repo) \(.subject) \(.ref)") | join(",")')" = "code work acme-k3q7" ]
+  run dsm store show --json
+  [ "$(jf "$output" '.repos | map("\(.id) \(.path)") | join(",")')" = "acme/sources-code $HOME/sources-code" ]
+  # not linked in yet: the source's own clone
+  rm "$HOME/sources-code"
+  rm -f "$HOME/.cache/dsm/stores.tsv"
+  run dsm record list --type items --keys git --json
+  [ "$status" -eq 0 ]
+  [ "$(jf "$output" '.[0].git.commits | map("\(.repo) \(.subject) \(.ref)") | join(",")')" = "code work acme-k3q7" ]
+  run dsm store show --json
+  [ "$(jf "$output" '.repos | map("\(.id) \(.path)") | join(",")')" = "acme/sources-code $HOME/sources/code" ]
+}
+
 @test "record show: by id, alias, path, an attachment's path; its fields, files, body; --text" {
   run dsm record show falcon --json
   [ "$status" -eq 0 ]

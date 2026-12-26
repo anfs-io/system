@@ -41,6 +41,7 @@ class DsmGraphBase < PluginTest
     @fixtures ||= {
       "dsm.store.list" => fixture("store-list.json"),
       "wsm.repo.list" => fixture("wsm-repo-list.json"),
+      "wsm.space.list" => [],
       ["dsm.item.list", { "repo" => repo }] => list,
       ["dsm.item.show", { "ref" => "anfs-0pj3", "repo" => repo }] => item,
       ["dsm.item.question.list", { "id" => "anfs-0pj3", "repo" => repo }] => [],

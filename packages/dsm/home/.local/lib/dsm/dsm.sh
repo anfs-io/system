@@ -270,8 +270,8 @@ _notice_lib() {
 # exactly one of its repositories is a store in the format (FORMAT.md), that one) names, into REPLY (its
 # directory, as wsm says it). 1 when neither is given; a failure when it names none (1), or a space
 # holds several (2, naming them). A store the finder found is answered from its cache, no wsm
-# (anfs-4gg9e: wsm repo list is 0.6 s of every ui read); else `wsm repo list --json`, never by
-# guessing paths
+# (anfs-4gg9e: wsm repo list is 0.6 s of every ui read); else wsm's lists (_pj_lists: wsm repo
+# list, wsm ls --json's sources), never by guessing paths
 _wsm_source() {
   local repo="${CLI_OPT[repo]:-}" space="${CLI_OPT[space]:-}" out d id i k
   local -a cands=()
@@ -293,21 +293,25 @@ _wsm_source() {
   fi
   anfs_require wsm "ppm install anfs/wsm"
   anfs_require jq "ppm install anfs/core"
+  # wsm's repositories and the sources the spaces work on (stores.sh's lists: wsm repo list and
+  # wsm ls --json's sources, anfs-pdmzq)
+  _project_lib
+  _pj_lists
   if [[ -n "$repo" ]]; then
-    out=$(wsm repo list --json --repository="$repo" 2>/dev/null) || anfs_fail 1 "wsm repo list failed"
-    out=$(jq -r --arg r "$repo" '.[] | select(.repository == $r) | "found\t\(.dir // "")"' <<< "$out" 2>/dev/null | head -1)
-    [[ -n "$out" ]] || anfs_fail_next 1 "wsm repo list" "$repo: no such wsm repository"
-    d="${out#found$'\t'}"
+    [[ -n "${PJ_KNOWN[$repo]:-}" || -z "${PJ_BYNAME[$repo]:-}" ]] || repo="${PJ_BYNAME[$repo]}"
+    [[ "${PJ_KNOWN[$repo]:-}" == wsm ]] || anfs_fail_next 1 "wsm repo list" "$repo: no such wsm repository"
+    d="${PJ_DIR[$repo]:-}"
     [[ -n "$d" && -d "$d" ]] || anfs_fail_next 1 "wsm repo install" "$repo: not cloned here"
     REPLY="$d"
     return 0
   fi
-  out=$(wsm repo list --json --space="$space" 2>/dev/null) || anfs_fail 1 "wsm repo list failed"
   # the one repository of the space that is a store
-  while IFS=$'\t' read -r id d; do
+  for id in ${PJ_WSM[@]+"${PJ_WSM[@]}"}; do
+    [[ "${PJ_SPACE[$id]:-}" == "$space" ]] || continue
+    d="${PJ_DIR[$id]:-}"
     [[ -n "$d" && -d "$d" ]] || continue
     if [[ -d "$d/items" || -f "$d/.anfs/store.yml" ]]; then cands+=("$id"$'\t'"$d"); fi
-  done < <(jq -r --arg s "$space" '.[] | select(.space == $s) | "\(.repository)\t\(.dir // "")"' <<< "$out" 2>/dev/null)
+  done
   case ${#cands[@]} in
     0) anfs_fail_next 1 "wsm repo list $space" "space $space: none of its repositories here is a docs store (dsm store list)" ;;
     1) REPLY="${cands[0]#*$'\t'}" ;;
