@@ -54,6 +54,7 @@ run          action  write    -    -           -            -     standard  run 
 exec         action  write    -    -           -            -     standard  run a given command in an existing thing (-- <cmd>)
 dispatch     action  write    yes  -           dispatched   -     standard  hand an event to what its route starts
 send         action  write    -    -           sent         -     standard  a message to its recipient
+answer       action  write    -    -           answered     -     standard  answer what waits on the person: a question asked of them, a message
 test         action  write    -    -           tested       -     standard  exercise a live thing
 join         action  write    yes  leave       joined       -     standard  become one of a group
 leave        action  write    yes  join        left         -     standard  stop being one of a group
@@ -87,7 +88,6 @@ edit         action  terminal -    -           -            -     standard  its 
 promote      action  write    -    -           promoted     -     own       make a draft item ready, or a finding an item
 verify       action  write    -    -           verified     -     own       record the person's review of a done item (verified: by, at)
 ask          action  write    -    -           asked        -     own       put a question to the person
-answer       action  write    -    -           answered     -     own       answer a question asked of the person
 commit       action  write    -    -           committed    -     own       write changed records to git in one commit, a trailer per record
 resolve      action  read     -    -           -            -     own       say where references are: each one's store, record and type
 post         action  write    -    withdraw    posted       -     own       put a notice on the register
