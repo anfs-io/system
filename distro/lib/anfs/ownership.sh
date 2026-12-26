@@ -54,7 +54,7 @@
 #   - a kept block of space.yml, read with yq (.dsm; a package.yml's .meta.dsm is not)   [section]
 #   - a private function of a kept library, in a package that sources it   [library]
 # Never a hit: a comment, a message (echo, printf, warn, ... with no redirect or pipe; a line of a
-# string that starts with a capital), a package.yml's files: and fields: declarations, a package reading its own manifest (BASH_SOURCE, pkg_dir, its
+# string that starts with a capital), a package.yml's files:, fields: and place: declarations, a package reading its own manifest (BASH_SOURCE, pkg_dir, its
 # own meta.<name>), a path written with <placeholders> (help text), docs (*.md), tests, fixtures
 # and vendored code, and a package's own code. A trailing ` # comment` is left out. Whose code a
 # path is: its package (packages/<p>/); a drop-in (home/.local/lib/<tool>.d/, an adapter its tool
@@ -249,7 +249,7 @@ anfs_ownership_scan() {
         o = owner(path)
         # a package.yml declares what is kept (a record kind kept in the store of another tool names
         # its files there): a declaration, not code reading them
-        if (path ~ /(^|\/)package[.]yml$/ && text ~ /(files|fields):/) next
+        if (path ~ /(^|\/)package[.]yml$/ && text ~ /(files|fields|place):/) next
         # its own manifest: its directory from BASH_SOURCE or pkg_dir, its meta.<name>
         self = (text ~ ("BASH_SOURCE|pkg_dir|[.]meta[.]" o "[.]|/home/[.]local/lib/" o "[^A-Za-z0-9_-]"))
         for (i = 1; i <= n; i++) {

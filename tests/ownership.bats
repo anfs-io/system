@@ -75,14 +75,20 @@ EOF
 
 @test "a record kind with store: has its files kept by the store and its fields by its tool" {
   # zzwork's kind is kept in zzkeep's store: zzkeep names its files, never its fields; zzwork
-  # names its fields (it hands their writes to the store), never its files
+  # names its fields (it hands their writes to the store), never its files (its declaration's
+  # files: and place: name them, and are none)
   W="$R/packages/zzwork"
   mkdir -p "$W/home/.local/bin"
   cat > "$W/package.yml" <<'EOF'
 version: 0.1.0
 meta:
   kinds:
-    - {name: zztasks, class: record, files: ["zztasks/*.md"], fields: [zzdone], store: zzkeep}
+    - name: zztasks
+      class: record
+      files: ["zztasks/*.md"]
+      fields: [zzdone]
+      store: zzkeep
+      place: "zztasks/{id}-{slug}.md"
 EOF
   printf '#!/usr/bin/env bash\nzzkeep record update x "zzdone: yes"\n' > "$W/home/.local/bin/zzwork"
   printf 'for f in "$store"/zztasks/*.md; do :; done\n' >> "$K/home/.local/bin/zzkeep"

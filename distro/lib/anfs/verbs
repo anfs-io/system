@@ -88,6 +88,8 @@ promote      action  write    -    -           promoted     -     own       make
 verify       action  write    -    -           verified     -     own       record the person's review of a done item (verified: by, at)
 ask          action  write    -    -           asked        -     own       put a question to the person
 answer       action  write    -    -           answered     -     own       answer a question asked of the person
+commit       action  write    -    -           committed    -     own       write changed records to git in one commit, a trailer per record
+resolve      action  read     -    -           -            -     own       say where references are: each one's store, record and type
 post         action  write    -    withdraw    posted       -     own       put a notice on the register
 respond      action  write    -    -           responded    -     own       answer a notice on the register
 finalize     action  write    -    -           finalized    -     own       close a notice's responses, with its outcome
