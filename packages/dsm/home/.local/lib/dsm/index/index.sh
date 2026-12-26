@@ -204,6 +204,10 @@ _idx_state() {
   # the commits' items: read again when the map of those from before dsm changed
   _idx_map_key
   [[ "${IDX_M[map]:-}" == "$REPLY" ]] || { anfs_debug "index: the commits' map changed"; return 0; }
+  # the records: read again when the record types dsm keeps changed (a tool installed or
+  # removed that declares one, or its declaration changed: the kinds register)
+  _idx_types_key
+  [[ "${IDX_M[types]:-}" == "$REPLY" ]] || { anfs_debug "index: the record types changed"; return 0; }
   while IFS="$US" read -r p d r; do
     IDX_RSHA[$p]="$d"
     printf -v "IDX_ROREFS[$p]" '%b' "$r"
@@ -216,6 +220,17 @@ _idx_map_key() {
   REPLY=""
   [[ -f "$FMT_SRC/$DSM_MAP_FILE" ]] || return 0
   REPLY=$(git -C "$FMT_SRC" hash-object -- "$DSM_MAP_FILE" 2>/dev/null) || REPLY=""
+}
+
+# The record types dsm keeps (records.sh, from the kinds register) as the index keeps them, into
+# REPLY: a line each, its name, directory, glob, place, id rule, links and alias rule
+_idx_types_key() {
+  local t
+  _rec_types
+  REPLY=""
+  for t in ${REC_TYPES[@]+"${REC_TYPES[@]}"}; do
+    REPLY+="$t ${REC_DIR[$t]} ${REC_GLOB[$t]} ${REC_PLACE[$t]} ${REC_IDRULE[$t]} ${REC_LINKS[$t]} ${REC_ARULE[$t]}"$'\n'
+  done
 }
 
 # What the index is built from now, into IDX_NOW_*:
@@ -437,10 +452,11 @@ _idx_apply() {
     _idx_repos_script
     _idx_events_script
     local k v
-    for k in src_head src_dirty repos_key repo_paths repo_list scopes event_files prefixes map built indexed_at gen; do
+    for k in src_head src_dirty repos_key repo_paths repo_list scopes event_files prefixes map types built indexed_at gen; do
       case "$k" in
         prefixes) _ref_prefixes; v="$REPLY" ;;
         map) _idx_map_key; v="$REPLY" ;;
+        types) _idx_types_key; v="$REPLY" ;;
         src_head) v="$IDX_NOW_HEAD" ;;
         src_dirty) v="$IDX_NOW_DIRTY" ;;
         repos_key) v="$IDX_NOW_REPOS_KEY" ;;

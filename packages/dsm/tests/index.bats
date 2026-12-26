@@ -171,6 +171,22 @@ setup() {
   [[ "$output" == *"current"* ]]
 }
 
+@test "index: the record types changed (a tool that declares one installed or removed): its records read again, no rebuild asked" {
+  items() { dsm record list --json | jq '[.[] | select(.type == "items")] | length'; }
+  local cache="${ANFS_STATE_HOME:-${XDG_STATE_HOME:-$HOME/.local/state}/anfs}/kinds/declared"
+  n=$(items)
+  [ "$n" -gt 0 ]
+  # wim gone from the register: its items are no record type dsm keeps, and the index says so
+  cp "$cache" "$cache.both"
+  grep -v ' wim - ' "$cache.both" > "$cache"
+  [ "$(items)" = 0 ]
+  # wim back: the same items, from the index brought current
+  cp "$cache.both" "$cache"
+  [ "$(items)" = "$n" ]
+  run dsm index --check
+  [ "$status" -eq 0 ]
+}
+
 @test "index: a rebuild makes what the incremental refreshes made" {
   dsm index >/dev/null
   local WANT='["acme-k3q7 ready 1 0 ","acme-n3w1 draft 3 0 ","acme-x9z2 draft 2 0 ","alpha active 1 0 "]'
