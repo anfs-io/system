@@ -6,7 +6,7 @@
 #                its repos; its space.yml (followed to the source it is linked from) and the
 #                definition there (cxm.context, its cxm: block)
 #   the facts    rsm's command (rsm activity show --json: the window's commits, items, decisions,
-#                events); dsm list (the items open); rsm output list (the latest report of each
+#                events); wim list (the items open); rsm output list (the latest report of each
 #                entry); the repos' files at HEAD (languages, manifests, the detectors' topics)
 #   the record   context/<YYYY-MM-DD>THHMM-<space>.md in the store (a dsm document, type
 #                context): the facts and their digest in the front matter, the rendering below;
@@ -335,7 +335,7 @@ _cx_facts() {
     rm -rf -- "$tmp"
     anfs_fail_next 69 "ppm install anfs/rsm" "$CX_SPACE: rsm activity show failed${why:+: $why}"
   fi
-  dsm list --json --repo "$CX_STORE_ID" > "$tmp/items.json" 2>/dev/null </dev/null || echo '[]' > "$tmp/items.json"
+  wim list --json --repo "$CX_STORE_ID" > "$tmp/items.json" 2>/dev/null </dev/null || echo '[]' > "$tmp/items.json"
   jq -e 'type == "array"' "$tmp/items.json" >/dev/null 2>&1 || echo '[]' > "$tmp/items.json"
   echo '[]' > "$tmp/reports.json"
   if [[ "$(jq -r '.reports' <<< "$CX_DEF")" != false ]]; then
@@ -421,9 +421,9 @@ def list(xs; f): xs | map(f) | .[];
 (if ($F.reports | length) > 0 then "## Reports", "", list($F.reports; "- \(.entry): \(.file)\(if .findings then " (" + (.findings | tostring) + " findings)" else "" end)"), "" else empty end),
 "## How work is done here",
 "",
-"- Work is written down in the docs store \($R.store) (dsm list, dsm show <id>); a commit for an item carries the trailer Dsm-Item: <id>.",
+"- Work is written down in the docs store \($R.store) (wim list, wim show <id>); a commit for an item carries the trailer Dsm-Item: <id>.",
 (if ($R.x_repos | length) > 0 then "- Its repos: " + ($R.x_repos | join(", ")) + "." else empty end),
-(if ($R.x_above | length) > 0 then "- Above it, read with it: " + ($R.x_above | join(", ")) + " (dsm list --up)." else empty end),
+(if ($R.x_above | length) > 0 then "- Above it, read with it: " + ($R.x_above | join(", ")) + " (wim list --up)." else empty end),
 (if ($R.x_register // "") != "" then "- What is in force: dsm notice list --in-force (the register, \($R.x_register))." else empty end)
 '
 

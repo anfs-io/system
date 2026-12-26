@@ -3,10 +3,12 @@ author: rjayroach
 description: "rsm, the report suite manager: a space's reports, from its records and repos"
 categories: [ai]
 # anfs: its libraries (the sources, where report resources are found); dsm: the stores, their
-# spaces' repos, the spaces below and their records, read through its commands
+# spaces' repos, the spaces below and their records, read through its commands; wim: the stores'
+# items and units, read through its commands
 depends:
   - core
   - dsm
+  - wim
 # ~/.local/lib/rsm is one link: the facts (facts.sh), the reconcile, checks and writing
 # (report.sh) and the narrative's rules (prompt.md)
 links: [.local/lib/rsm/]

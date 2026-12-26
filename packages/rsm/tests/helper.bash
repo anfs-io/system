@@ -2,8 +2,9 @@
 #
 # Every test runs the package's scripts linked into a HOME in the per-test temp directory, as ppm
 # links them (~/.local/bin/rsm, ~/.local/lib/rsm), with every XDG_* directory inside it. anfs's
-# libraries and dsm (its commands: rsm reads the stores through them) are this checkout's
-# (../anfs, ../dsm), else ANFS_TEST_LIB's and DSM_TEST_PKG's. The sources are this checkout (core:
+# libraries, dsm and wim (their commands: rsm reads the stores, their items and units through
+# them) are this checkout's (../anfs, ../dsm, ../wim), else ANFS_TEST_LIB's, DSM_TEST_PKG's and
+# WIM_TEST_PKG's. The sources are this checkout (core:
 # its reports/ resources) and the test's own (a source "mine"), listed and linked as anfs source
 # update does. anfs and wsm are stubs (dsm's helper: they print what the test registered); no
 # narrative command runs but the stub here, which never calls a model.
@@ -11,6 +12,7 @@
 # dsm's helper: not, file, repo, the stubs (anfs source ls, wsm repo list, wsm ls), wsm_repo, wsm_space
 _RSM_PKG=$(cd -P "$BATS_TEST_DIRNAME/.." && pwd -P)
 _RSM_DSM="${DSM_TEST_PKG:-$_RSM_PKG/../dsm}"
+_RSM_WIM="${WIM_TEST_PKG:-$_RSM_PKG/../wim}"
 # shellcheck source=/dev/null
 source "$_RSM_DSM/tests/helper.bash"
 
@@ -26,7 +28,11 @@ rsm_setup() {
   ln -sfn "$dsm/home/.local/lib/dsm" "$HOME/.local/lib/dsm"
   ln -sfn "$dsm/home/.local/bin/dsm" "$HOME/.local/bin/dsm"
   DSM="$HOME/.local/bin/dsm"
-  # rsm calls dsm by name, as it is installed (~/.local/bin on PATH)
+  local wim
+  wim=$(cd -P "$_RSM_WIM" && pwd -P)
+  ln -sfn "$wim/home/.local/lib/wim" "$HOME/.local/lib/wim"
+  ln -sfn "$wim/home/.local/bin/wim" "$HOME/.local/bin/wim"
+  # rsm calls dsm and wim by name, as they are installed (~/.local/bin on PATH)
   export PATH="$HOME/.local/bin:$PATH"
   ln -s "$PKG/home/.local/lib/rsm" "$HOME/.local/lib/rsm"
   ln -s "$PKG/home/.local/bin/rsm" "$HOME/.local/bin/rsm"

@@ -324,7 +324,7 @@ _rs_report_home() {
 
 # The store's claims as a JSON object on stdout: <start> <end> <base> <head> (the store's commits at
 # the window's start and end, "" none) <units file> <units then file> (_rs_units' at head and
-# base). The items' changes are the two holdings' (dsm list --at); the documents and what was
+# base). The items' changes are the two holdings' (wim list --at); the documents and what was
 # written in them the diff of the store's Markdown between them (git's), the reports left out
 _rs_docs_facts() {
   local start="$1" end="$2" base="$3" head="$4" units="$5" was="$6" dir="$RS_DIR" tmp from home
@@ -362,7 +362,7 @@ def norm: gsub("\\s+"; " ") | sub("^ "; "") | sub(" $"; "");
 ($was[0].items // []) as $then |
 ($now | map({key:.id, value:.}) | from_entries) as $I |
 ($then | map({key:.id, value:.state}) | from_entries) as $W |
-# a path is an item, a unit (dsm list, unit list: then or now), else the document dsm says it is
+# a path is an item, a unit (wim list, unit list: then or now), else the document dsm says it is
 ((($now + $then) | map({key:.path, value:"item"})) + ((($units[0].units // []) + ($was[0].units // [])) | map({key:.path, value:"unit"})) |
   from_entries) as $rec |
 (($docs[0] // []) | map({key:.path, value:(if (.type | IN("note", "review", "adr", "log")) then .type
@@ -392,7 +392,7 @@ rows($diff) as $R |
 }
 '
 
-# The units and items the store in use held at <commit> ("": none), as dsm reads them (dsm list
+# The units and items the store in use held at <commit> ("": none), as wim reads them (wim list
 # --at, unit list --at), on stdout: {names, units: [{unit, path}], items: [{id, path, kind, state,
 # unit, title, aka, wait}], aka: {old name: id}}, each path the store's (relative). wait: an open
 # item that needs the person, its Needs the person line ({line, text}: needs_at, needs_line)
@@ -402,9 +402,9 @@ _rs_units() {
   echo '[]' > "$tmp/items"; echo '[]' > "$tmp/units"
   if [[ -n "$at" ]]; then
     # the two reads at once (dsm's own processes; neither writes)
-    { dsm list --at "$at" --json "$RS_DIR" </dev/null 2>/dev/null > "$tmp/items.n" && [[ -s "$tmp/items.n" ]] && mv -- "$tmp/items.n" "$tmp/items"; } &
+    { wim list --at "$at" --json "$RS_DIR" </dev/null 2>/dev/null > "$tmp/items.n" && [[ -s "$tmp/items.n" ]] && mv -- "$tmp/items.n" "$tmp/items"; } &
     local p=$!
-    { dsm unit list --at "$at" --json "$RS_DIR" </dev/null 2>/dev/null > "$tmp/units.n" && [[ -s "$tmp/units.n" ]] && mv -- "$tmp/units.n" "$tmp/units"; } || true
+    { wim unit list --at "$at" --json "$RS_DIR" </dev/null 2>/dev/null > "$tmp/units.n" && [[ -s "$tmp/units.n" ]] && mv -- "$tmp/units.n" "$tmp/units"; } || true
     wait "$p" || true
   fi
   jq -cn --slurpfile i "$tmp/items" --slurpfile u "$tmp/units" --arg root "$RS_DIR/" '

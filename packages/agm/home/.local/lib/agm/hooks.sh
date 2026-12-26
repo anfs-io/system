@@ -8,7 +8,7 @@
 #
 #   agm:
 #     hooks:
-#       start: {read: [CONTEXT.md, {run: dsm list --state ready}], limit: 8k}
+#       start: {read: [CONTEXT.md, {run: wim list --state ready}], limit: 8k}
 #       idle: {deliver: wake}
 #       waiting: {notify: person}
 #       before-edit: {guard: block}       or {guard: {level: block, except: [events]}}

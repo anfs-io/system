@@ -16,10 +16,11 @@ now:
    counted sections), checked against the facts, then the document, its front matter for agents
    and the next report.
 
-The stores, their repos and the spaces below are dsm's, and so are a store's items, units and
-documents, which items a commit's trailers name, and where a report is written: rsm asks dsm's
-commands (`dsm store show`, `list --at`, `unit list --at`, `doc --front-matter`, `question`,
-`git history ls`, `doc create -n` and `doc create --from`; `depends: [dsm]`), never its files or wsm's layout
+The stores, their repos and the spaces below are dsm's, and so are a store's documents, which
+records a commit's trailers name, and where a report is written; its items and units are wim's:
+rsm asks their commands (`dsm store show`, `doc --front-matter`, `question`, `git history ls`,
+`doc create -n` and `doc create --from`; `wim list --at`, `wim unit list --at`; `depends: [dsm,
+wim]`), never their files or wsm's layout
 (anfs-860hm: one tool keeps each kind).
 
 ## Install
@@ -204,7 +205,7 @@ machine's.
 ## Tests
 
 `bats packages/rsm/tests/<file>.bats </dev/null` (rsm, facts, run, rollup): a temp HOME, this
-checkout's anfs and dsm, the stubs of dsm's helper; the narrative is a stub, no model is called.
+checkout's anfs, dsm and wim, the stubs of dsm's helper; the narrative is a stub, no model is called.
 
 ## Not yet
 

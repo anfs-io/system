@@ -15,9 +15,9 @@ harness or model; without one the summary is `AGENTS.md`'s first paragraph.
 ppm install anfs/cxm
 ```
 
-It depends on dsm (the docs stores, their spaces and items) and rsm (what a space did in a window:
-`rsm activity show --json`; its reports: `rsm output list`). cxm calls their commands, never their
-internals; rsm never calls cxm.
+It depends on dsm (the docs stores and their spaces), wim (their items) and rsm (what a space did
+in a window: `rsm activity show --json`; its reports: `rsm output list`). cxm calls their
+commands, never their internals; rsm never calls cxm.
 
 ## Commands
 
@@ -103,7 +103,7 @@ no network. One file in the package for now.
 ## Tests
 
 `bats packages/cxm/tests/cxm.bats </dev/null`: rsm's and dsm's helpers (a temp HOME, fixture
-repos, stubs for anfs and wsm), this checkout's dsm and rsm; no agent or model runs.
+repos, stubs for anfs and wsm), this checkout's dsm, wim and rsm; no agent or model runs.
 
 ## Not yet
 

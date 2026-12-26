@@ -53,7 +53,7 @@ A space says what runs at each point of a session in its `space.yml`:
 # agm: the agents that work in the space, what their sessions get, the hooks around them
 agm:
   hooks:
-    start: {read: [CONTEXT.md, {run: dsm list --state ready}], limit: 8k}
+    start: {read: [CONTEXT.md, {run: wim list --state ready}], limit: 8k}
     before-edit: {guard: block}
 ```
 

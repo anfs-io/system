@@ -2,12 +2,13 @@ version: 0.52.0-dev.1
 author: rjayroach
 description: "cxm, the context manager: a space's context, from its records and repos"
 categories: [ai]
-# anfs: its libraries; dsm: the docs stores, their spaces and items (its commands); rsm: what a
-# space did in a window (rsm activity show) and its reports (rsm output list). cxm calls rsm's commands, never
-# its internals, and rsm never calls cxm (anfs-rcld0)
+# anfs: its libraries; dsm: the docs stores and their spaces (its commands); wim: their items
+# (its commands); rsm: what a space did in a window (rsm activity show) and its reports (rsm
+# output list). cxm calls rsm's commands, never its internals, and rsm never calls cxm (anfs-rcld0)
 depends:
   - core
   - dsm
+  - wim
   - rsm
 # ~/.local/lib/cxm is one link: the gathering and rendering (context.sh), the detectors (data)
 links: [.local/lib/cxm/]
