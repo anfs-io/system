@@ -1,0 +1,438 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2034,SC2153 # the globals are wim.sh's and items.sh's (I_*, U_*, R_*, WIM_*)
+# wim validate: the rules of FORMAT.md that are the work's (its items, units, catalogs, the graph
+# of after:, the units' decisions, what git says of done items), a row per finding (anfs_finding,
+# the validate group's). The store's own rules (its files and directories, front matter, ids
+# unique, renames, links, refs, the glossaries, documents, aliases) are dsm validate's. Sourced by
+# wim for validate only, after wim.sh, items.sh and graph.sh.
+
+# A unit's own rules, those no other file is needed for, into LINT: its type, its id (its file's
+# name), objective and state, its fields (validate store's, and validate unit's alone)
+_wim_lint_unit() {
+  local u="$1" rel stem st key
+  rel="${U_FILE[$u]}"
+  stem="${rel##*/}" stem="${stem%.md}"
+  REPLY="${U_FTYPE[$u]}"
+  if [[ -z "$REPLY" ]]; then _lint "$rel" 1 type error "no type: a unit has type: unit"
+  elif [[ "$REPLY" != unit ]]; then _lint "$rel" 1 type error "type: $REPLY in $WIM_UDIR/: a unit has type: unit"; fi
+  REPLY="${U_FID[$u]}"
+  if [[ -z "$REPLY" ]]; then _lint "$rel" 1 required error "no id: a unit's id is its file's name ($stem)"
+  elif [[ "$REPLY" != "$stem" ]]; then _lint "$rel" 1 id error "id $REPLY is not the file's name ($stem)"; fi
+  [[ -n "${U_OBJ[$u]}" ]] || _lint "$rel" 1 required error "no objective: one sentence"
+  st="${U_STATE[$u]}"
+  if [[ -z "$st" ]]; then _lint "$rel" 1 required error "no state: one of $WIM_UNIT_STATES"
+  elif ! _wim_in "$st" "$WIM_UNIT_STATES"; then _lint "$rel" 1 enum error "state: $st is not one of $WIM_UNIT_STATES"; fi
+  for key in ${U_KEYS[$u]}; do
+    _wim_in "$key" "$WIM_UNIT_FIELDS" || _lint "$rel" 1 field warning "unknown field: $key"
+  done
+}
+
+# An item's own rules, those no other file is needed for, into LINT: its type, its id (the
+# pattern, the store's prefix when WIM_PREFIX is set, its file's name), title, kind and state, its
+# fields (validate store's, and validate item's alone)
+_wim_lint_item() {
+  local id="$1" rel stem title kind st key
+  rel="${I_FILE[$id]}"
+  stem="${rel##*/}" stem="${stem%.md}"
+  REPLY="${I_FTYPE[$id]}"
+  if [[ -z "$REPLY" ]]; then _lint "$rel" 1 type error "no type: an item has type: item"
+  elif [[ "$REPLY" != item ]]; then _lint "$rel" 1 type error "type: $REPLY in $WIM_IDIR/: an item has type: item"; fi
+  REPLY="${I_FID[$id]}"
+  if [[ -z "$REPLY" ]]; then _lint "$rel" 1 required error "no id: the id its file starts with"
+  else
+    [[ "$REPLY" =~ $WIM_ID_RE ]] || _lint "$rel" 1 id error "id $REPLY is not <prefix>-<4 to 8 of 0-9a-z>"
+    [[ -z "${WIM_PREFIX:-}" || "${REPLY%-*}" == "$WIM_PREFIX" ]] || _lint "$rel" 1 id warning "id $REPLY: the project's prefix is $WIM_PREFIX"
+    [[ "$stem" == "$REPLY" || "$stem" == "$REPLY"-* ]] || _lint "$rel" 1 id error "id $REPLY: the file does not start with it"
+  fi
+  title="${I_TITLE[$id]}"
+  if [[ -z "$title" ]]; then _lint "$rel" 1 required error "no title"
+  elif [[ ${#title} -gt 100 ]]; then _lint "$rel" 1 title warning "the title is ${#title} characters: at most 100"; fi
+  kind="${I_KIND[$id]}"
+  if [[ -z "$kind" ]]; then _lint "$rel" 1 required error "no kind: one of $WIM_KINDS"
+  elif [[ " $WIM_KINDS " != *" $kind "* ]]; then _lint "$rel" 1 enum error "kind: $kind is not one of $WIM_KINDS"; fi
+  st="${I_STATE[$id]}"
+  if [[ -z "$st" ]]; then _lint "$rel" 1 required error "no state: one of $WIM_STATES"
+  elif [[ " $WIM_STATES " != *" $st "* ]]; then _lint "$rel" 1 enum error "state: $st is not one of $WIM_STATES"; fi
+  for key in ${I_KEYS[$id]}; do
+    [[ " $WIM_ITEM_FIELDS " == *" $key "* ]] || _lint "$rel" 1 field warning "unknown field: $key"
+  done
+}
+
+# The feature catalogs (FORMAT.md 2.7), [lint: features]: an item a row names exists, belongs to
+# the catalog's unit and is named by no other row; a done item's row shows ✓, and a ✓ row's item is
+# done; a row's priority is its item's; a Deferred row's item is tagged deferred; slugs are unique
+# in a unit and plain; an Area cell is an area the unit declares (when it declares any)
+_wim_lint_catalogs() {
+  local r id u rel st slug area
+  local -A by=() slugs=()
+  _wim_rows_load
+  for u in ${WIM_CAT_BOTH[@]+"${WIM_CAT_BOTH[@]}"}; do
+    _lint "$WIM_UDIR/$u.features.md" 0 features warning "$WIM_UDIR/$u.md has a ## Features section too: only the section is read"
+  done
+  for r in ${ROWS[@]+"${ROWS[@]}"}; do
+    rel="${R_FILE[$r]}" u="${R_UNIT[$r]}" id="${R_ITEM[$r]}" slug="${R_SLUG[$r]#*#}"
+    if [[ -n "${slugs[$u#$slug]:-}" ]]; then
+      _lint "$rel" "${R_LINE[$r]}" features error "$u#$slug again (line ${slugs[$u#$slug]}): a row's slug is unique in its unit (a Slug column sets one)"
+    else
+      slugs[$u#$slug]="${R_LINE[$r]}"
+    fi
+    [[ "$slug" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]] ||
+      _lint "$rel" "${R_LINE[$r]}" features error "slug '$slug': lowercase words of a-z and 0-9 joined by -"
+    [[ -z "${R_P[$r]}" || -n "${R_PRIO[$r]}" || -n "${R_DONE[$r]}" || -n "${R_DEFER[$r]}" || "${R_P[$r]}" == - ]] ||
+      _lint "$rel" "${R_LINE[$r]}" features warning "P '${R_P[$r]}': P0-P4, ✓ (done), Deferred, or -"
+    area="${R_AREATAG[$r]}"
+    if [[ -n "${R_AREACOL[$r]}" && -n "$area" ]] && [[ " ${U_TAGS[$u]:-} " == *" area/"* ]]; then
+      _wim_in "$area" "${U_TAGS[$u]}" ||
+        _lint "$rel" "${R_LINE[$r]}" features warning "area ${R_AREA[$r]}: $WIM_UDIR/$u.md declares no $area (its tags)"
+    fi
+    [[ -n "$id" ]] || continue
+    if [[ -z "${I_FILE[$id]:-}" ]]; then
+      _lint "$rel" "${R_LINE[$r]}" features error "$id: no such item"
+      continue
+    fi
+    if [[ -n "${by[$id]:-}" ]]; then
+      _lint "$rel" "${R_LINE[$r]}" features error "$id is row ${by[$id]}'s item too: an item is one row's"
+    else
+      by[$id]="${R_SLUG[$r]}"
+    fi
+    [[ -z "${I_UNIT[$id]}" || "${I_UNIT[$id]}" == "$u" ]] ||
+      _lint "$rel" "${R_LINE[$r]}" features warning "$id is unit ${I_UNIT[$id]}'s, in $u's catalog"
+    st="${I_STATE[$id]}"
+    if [[ "$st" == done && -z "${R_DONE[$r]}" ]]; then
+      _lint "$rel" "${R_LINE[$r]}" features warning "$id is done: its row's P shows ✓"
+    elif [[ -n "${R_DONE[$r]}" && "$st" != done ]]; then
+      _lint "$rel" "${R_LINE[$r]}" features warning "the row shows ✓, and $id is ${st:-in no state}"
+    fi
+    if [[ -n "${R_PRIO[$r]}" && "${I_PRIORITY[$id]}" != "${R_PRIO[$r]}" ]]; then
+      _lint "$rel" "${R_LINE[$r]}" features warning "the row is P${R_PRIO[$r]}, $id's priority ${I_PRIORITY[$id]:-is unset} (wim update $id priority=${R_PRIO[$r]})"
+    fi
+    if [[ -n "${R_DEFER[$r]}" ]] && ! _wim_in deferred "${I_TAGS[$id]}"; then
+      _lint "$rel" "${R_LINE[$r]}" features warning "the row is Deferred, and $id has no tag deferred"
+    fi
+  done
+}
+
+# Tags with a meaning (FORMAT.md 2.8), [lint: tags]: an item's area/<x> is one its unit declares;
+# deferred is on a draft item only
+_wim_lint_tags() {
+  local id t u
+  for id in "${ITEMS[@]}"; do
+    u="${I_UNIT[$id]}"
+    for t in ${I_TAGS[$id]}; do
+      if [[ "$t" == area/* && -n "$u" && -n "${U_FILE[$u]:-}" ]] && ! _wim_in "$t" "${U_TAGS[$u]:-}"; then
+        _lint "${I_FILE[$id]}" 1 tags warning "tag $t: $WIM_UDIR/$u.md does not declare it (its tags: the unit's areas)"
+      elif [[ "$t" == deferred ]]; then
+        case "${I_STATE[$id]}" in draft|"") ;; *)
+          _lint "${I_FILE[$id]}" 1 tags warning "tag deferred on a ${I_STATE[$id]} item: deferred is a draft put off (state: draft), else take the tag out" ;;
+        esac
+      fi
+    done
+  done
+}
+
+# A unit's decision heading: <file> <line> "<n> <supersedes or ->"
+_wim_lint_decision() {
+  local rel="$1" ln="$2" n="${3%% *}" sup="${3#* }"
+  if [[ -n "${_WIM_DSEEN[$rel:$n]:-}" ]]; then
+    _lint "$rel" "$ln" decisions error "D$n again: a decision's number is never reused"
+  elif [[ -n "${_WIM_DLAST[$rel]:-}" ]] && (( n < _WIM_DLAST[$rel] )); then
+    _lint "$rel" "$ln" decisions error "D$n after D${_WIM_DLAST[$rel]}: numbers increase"
+  fi
+  _WIM_DSEEN[$rel:$n]=1
+  (( n <= ${_WIM_DLAST[$rel]:-0} )) || _WIM_DLAST[$rel]=$n
+  if [[ "$sup" != - && -z "${_WIM_DSEEN[$rel:$sup]:-}" ]]; then
+    _lint "$rel" "$ln" decisions error "D$n supersedes D$sup, which is not above it"
+  fi
+}
+declare -gA _WIM_DSEEN=() _WIM_DLAST=()
+
+# [lint: ref] an after: entry <a> of <rel> that is not one of the store's items: another store's
+# item (2.11: <store id>:<id>, or an id whose prefix is another store's) resolves (a store not on
+# this machine, or an id found in several: a warning; it reads as blocked), else no item (error).
+# As dsm record resolve says it (_gr_resolve's, run for every entry at once)
+_wim_lint_after_ref() {
+  local rel="$1" a="$2" st="${GRR_STATUS[$2]:-missing}" bare="${2#*:}"
+  case "$st" in
+    found)
+      [[ "${GRR_OWN[$a]}" != true ]] || { [[ -n "${I_FILE[${GRR_ID[$a]}]:-}" ]] || _lint "$rel" 1 ref error "after: $a is no item"; return; }
+      [[ "${GRR_TYPE[$a]}" == items ]] || _lint "$rel" 1 ref error "after: $a is no item of store ${GRR_STORE[$a]} (a ${GRR_TYPE[$a]})" ;;
+    ambiguous) _lint "$rel" 1 ref warning "after: $a is in several stores: qualify it, <store id>:$bare (it reads as blocked)" ;;
+    nostore) _lint "$rel" 1 ref warning "after: $a: store ${a%%:*} is not on this machine (dsm store list): it reads as blocked" ;;
+    noprefix) _lint "$rel" 1 ref error "after: $a is no item (no store here has the prefix ${bare%-*})" ;;
+    *) if [[ -n "${GRR_STORE[$a]:-}" ]]; then _lint "$rel" 1 ref error "after: $a is no item of store ${GRR_STORE[$a]}"
+       else _lint "$rel" 1 ref error "after: $a is no item"
+       fi ;;
+  esac
+}
+
+# The bodies of the units and items (their files, as dsm read them: WIM_TREE), [lint: blocked]
+# (a Blocked by naming an id after: does not hold), [lint: retired] (done said in an open item's
+# body), [lint: decisions] (a unit's D<n>), [lint: needs] (needs: person and its marker agree, on
+# open items)
+_wim_lint_bodies() {
+  local id rel t file ln rest a u
+  local -a files=()
+  local -A open=() needs=() marked=() after=()
+  for u in ${UNITS[@]+"${UNITS[@]}"}; do [[ ! -f "$WIM_TREE/${U_FILE[$u]}" ]] || files+=("$WIM_TREE/${U_FILE[$u]}"); done
+  for id in ${ITEMS[@]+"${ITEMS[@]}"}; do
+    case "${I_STATE[$id]}" in done|dropped) ;; *) open["${I_FILE[$id]}"]=1 ;; esac
+    [[ " ${I_NEEDS[$id]} " != *" person "* ]] || needs["${I_FILE[$id]}"]=1
+    after["${I_FILE[$id]}"]=" ${I_AFTER[$id]} "
+    [[ -n "${B_NEEDS_AT[$id]:-}" ]] && marked["${I_FILE[$id]}"]=1
+    [[ ! -f "$WIM_TREE/${I_FILE[$id]}" ]] || files+=("$WIM_TREE/${I_FILE[$id]}")
+  done
+  if [[ ${#files[@]} -gt 0 ]]; then
+    while IFS=$'\t' read -r t file ln rest; do
+      rel="${file#"$WIM_TREE"/}"
+      case "$t" in
+        B) [[ -n "${open[$rel]:-}" ]] || continue
+           for a in $(grep -oE "$WIM_ID_PAT" <<< "$rest"); do
+             [[ "${after[$rel]:-}" == *" $a "* ]] || _lint "$rel" "$ln" blocked warning "Blocked by $a, but after: does not hold it"
+           done ;;
+        R) [[ -n "${open[$rel]:-}" ]] || continue
+           _lint "$rel" "$ln" retired warning "$rest in an open item: done is state (a done part is its own item, or said in words)" ;;
+        D) [[ -z "${open[$rel]+x}" && -z "${after[$rel]+x}" ]] || continue
+           _wim_lint_decision "$rel" "$ln" "$rest" ;;
+      esac
+    done < <(awk "$_WIM_AWK_BODIES" "${files[@]}")
+  fi
+  # needs: person agrees with the marker, on open items
+  for rel in "${!open[@]}"; do
+    if [[ -n "${needs[$rel]:-}" && -z "${marked[$rel]:-}" ]]; then
+      _lint "$rel" 1 needs warning "needs: person, and no **Needs the person:** line says what the step is"
+    elif [[ -z "${needs[$rel]:-}" && -n "${marked[$rel]:-}" ]]; then
+      _lint "$rel" 1 needs warning "**Needs the person:** in the body, and no needs: person"
+    fi
+  done
+}
+
+# The bodies' records (tab-separated) for _wim_lint_bodies: B (a **Blocked by:** marker: its
+# text), R (a retired marker), D (a decision heading: n, then supersedes m). Front matter and
+# fenced code are not read
+# shellcheck disable=SC2016
+_WIM_AWK_BODIES='
+function out(k, t) { gsub(/\t/, " ", t); printf "%s\t%s\t%s\t%s\n", k, FILENAME, FNR, t }
+FNR == 1 { fm = ($0 ~ /^---[ \t]*$/); fence = 0; dnum = ""; if (fm) next }
+fm { if ($0 ~ /^(---|\.\.\.)[ \t]*$/) fm = 0; next }
+(index($0, "```") || index($0, "~~~")) && /^[ \t]*(```|~~~)/ { fence = !fence; next }
+fence { next }
+{
+  line = $0
+  if (dnum != "" && line !~ /^[ \t]*$/) {
+    sup = "-"
+    if (match(line, /supersedes D[0-9]+/)) sup = substr(line, RSTART + 12, RLENGTH - 12)
+    printf "D\t%s\t%s\t%s %s\n", FILENAME, dline, dnum, sup
+    dnum = ""
+  }
+  if (substr(line, 1, 5) == "### D" && match(line, /^### D[0-9]+\. /)) { dnum = substr(line, 6, RLENGTH - 7); dline = FNR }
+  if (index(line, "**Blocked by:**")) {
+    s = line; sub(/^[ \t]*([-*+] |[0-9]+\. )?[ \t]*/, "", s)
+    if (s ~ /^\*\*Blocked by:\*\*/) out("B", s)
+  }
+  if (index(line, "**Done") && line ~ /\*\*Done(\*\*|:)/) out("R", "**Done**")
+  else if (index(line, "~~") && line ~ /~~[^~]+~~/) out("R", "struck-through text")
+}
+END { if (dnum != "") printf "D\t%s\t%s\t%s -\n", FILENAME, dline, dnum }
+'
+
+# [lint: unmerged] a done item whose commits (Dsm-Item: <id>) are on a branch not merged: what
+# git says of it (PG_OPEN), in a space's store (one with repos)
+_wim_lint_git() {
+  local id
+  _wim_store
+  $WIM_HASPI || return 0
+  for id in ${ITEMS[@]+"${ITEMS[@]}"}; do
+    [[ "${I_STATE[$id]}" == done ]] && (( ${PG_OPEN[$id]:-0} > 0 )) || continue
+    _lint "${I_FILE[$id]}" 1 unmerged error "state: done, but ${PG_OPEN[$id]} of its commits ($DSM_TRAILER: $id) are on a branch not merged"
+  done
+}
+
+# Every work rule over the store, into LINT (rows: file line rule severity message)
+_wim_lint() {
+  local id u rel v a
+  LINT=()
+  _wim_load text
+  _wim_store
+  # units: their own rules, the generated list
+  local -a ufiles=()
+  for u in ${UNITS[@]+"${UNITS[@]}"}; do [[ ! -r "$WIM_TREE/${U_FILE[$u]}" ]] || ufiles+=("$WIM_TREE/${U_FILE[$u]}"); done
+  _wim_unit_currents ${ufiles[@]+"${ufiles[@]}"}
+  for u in ${UNITS[@]+"${UNITS[@]}"}; do
+    rel="${U_FILE[$u]}"
+    _wim_lint_unit "$u"
+    if [[ -n "${WIM_UCUR["$WIM_TREE/$rel"]+x}" ]]; then
+      _wim_unit_block "$u"; v="$REPLY"
+      while [[ "$v" == *$'\n' ]]; do v="${v%$'\n'}"; done
+      [[ "${WIM_UCUR["$WIM_TREE/$rel"]}" == "$v" ]] ||
+        _lint "$rel" 0 items-list warning "its list of items is out of date: wim unit render"
+    else
+      _lint "$rel" 0 items-list warning "no generated list of its items: wim unit render"
+    fi
+  done
+  # items: their own rules, the unit and needs they name
+  for id in ${ITEMS[@]+"${ITEMS[@]}"}; do
+    rel="${I_FILE[$id]}"
+    _wim_lint_item "$id"
+    u="${I_UNIT[$id]}"
+    [[ -z "$u" || -n "${U_FILE[$u]:-}" ]] || _lint "$rel" 1 ref error "unit: $u is no unit ($WIM_UDIR/$u.md)"
+    for a in ${I_NEEDS[$id]}; do
+      [[ "$a" == person || -n "${I_FILE[$a]:-}" ]] || _lint "$rel" 1 enum error "needs: $a is neither person nor an item"
+    done
+  done
+  # the graph of after: (graph.sh): the entries of other stores resolved at once, [lint: ref],
+  # [lint: cycle], [lint: after]
+  _gr_from_items
+  _gr_derive
+  for id in ${ITEMS[@]+"${ITEMS[@]}"}; do
+    for a in ${I_AFTER[$id]}; do
+      [[ -n "${I_FILE[$a]:-}" ]] || _wim_lint_after_ref "${I_FILE[$id]}" "$a"
+    done
+  done
+  _gr_lint
+  # the feature catalogs, tags with a meaning
+  _wim_lint_catalogs
+  _wim_lint_tags
+  _wim_lint_bodies
+  _wim_lint_git
+}
+
+# LINT's rows as the validate group's (anfs_finding), sorted by file and line: THING and file= the
+# file (the store's path), line= its line (none for 0), STATUS fail for an error, warn for a
+# warning, ok for an info; fix= the command that puts it right, where one does. 1 when a row is
+# not ok
+_wim_findings() {
+  local file ln rule sev msg st fix bad=0
+  local -a at
+  (( ${#LINT[@]} )) || return 0
+  while IFS="$US" read -r file ln rule sev msg; do
+    at=(file="$file") fix=""
+    [[ "$ln" == 0 || -z "$ln" ]] || at+=(line="$ln")
+    case "$sev" in
+      error) st=fail bad=1 ;;
+      warning) st=warn bad=1 ;;
+      *) st=ok ;;
+    esac
+    [[ "$rule" != items-list ]] || fix="wim unit render"
+    anfs_finding "$file" "$rule" "$st" "$msg" "${at[@]}" ${fix:+fix="$fix"}
+  done < <(printf '%s\n' "${LINT[@]}" | LC_ALL=C sort -t"$US" -k1,1 -k2,2n)
+  return "$bad"
+}
+
+# wim validate store [dir] (the validate group's default): every work rule over the store, a row
+# per finding; a clean one, an ok row of its counts
+_wim_validate_store() {
+  (( $# <= 1 )) || cli_usage_err "validate store: one store (a directory), or --repo or --space"
+  _wim_source "${1:-}"
+  _wim_lint
+  _wim_findings && anfs_finding "$(anfs_display "$WIM_SRC")" store ok "clean (${#UNITS[@]} units, ${#ITEMS[@]} items)"
+  return 0
+}
+
+# The front matter of files <file>... (absolute; those with none, or one never closed, said into
+# WIM_NODOC and WIM_OPEN: their rel) as dsm record list's JSON rows (type: units for a file of
+# <dir> units, else items), relative to <root>, into the file REPLY names
+_wim_files_json() {
+  local root="$1" f rel fm t first
+  shift
+  _wim_tmpdir
+  local out="$WIM_TMP/files.$RANDOM.json"
+  WIM_NODOC=() WIM_OPEN=()
+  {
+    printf '['
+    first=true
+    for f in "$@"; do
+      rel="${f#"$root"/}"
+      if ! IFS= read -r t < "$f" || [[ ! "$t" =~ ^---[[:space:]]*$ ]]; then WIM_NODOC+=("$rel"); continue; fi
+      awk 'NR > 1 && /^(---|\.\.\.)[ \t]*$/ { found = 1; exit } END { exit !found }' "$f" || { WIM_OPEN+=("$rel"); continue; }
+      fm=$(yq --front-matter=extract -o=json -I0 '.' "$f" 2>/dev/null) || fm=null
+      [[ "$fm" == \{* ]] || fm='{}'
+      t=items
+      [[ "${rel%/*}" != "$WIM_UDIR" ]] || t=units
+      $first || printf ','
+      first=false
+      jq -c --arg t "$t" --arg rel "$rel" --arg path "$f" --argjson fm "$fm" -n '
+        ($rel | split("/") | last | sub("\\.md$"; "")) as $stem
+        | {type: $t, file: $rel, path: $path, fields: $fm,
+           id: (($fm.id // null | if . == null then null else tostring end) //
+                (if $t == "units" then $stem else ($stem | capture("^(?<i>[a-z][a-z0-9]{0,11}-[0-9a-z]{4,8})(-|$)").i // $stem) end)),
+           aliases: ([$fm.alias // empty] | flatten | map(tostring))}'
+    done
+    printf ']\n'
+  } > "$out"
+  REPLY="$out"
+}
+
+# wim validate item|unit [ref...], and pre-commit's (--staged: the records the index changes, as
+# staged, in a temp tree): each record's own rules, those no other file is needed for (its front
+# matter, type, id, title, kind, state, objective, fields: _wim_lint_item, _wim_lint_unit), so a
+# commit's check reads only what it commits. What needs the store (a unit or item named, the
+# prefix, the graph, git, the lists) is validate store's. A ref is a file (an item's or a unit's:
+# its store the directory above) or an id or unit of the current directory's store; none: every
+# one of it. An attachment or sidecar given is not one: left out
+_wim_validate_records() {
+  local noun="$1" dir ref f root rel base stem what="its front matter, type, id, title, kind, state and fields"
+  shift
+  _wim_kinds
+  dir="$WIM_IDIR"
+  [[ "$noun" == item ]] || { dir="$WIM_UDIR" what="its front matter, type, id, objective, state and fields"; }
+  local -A files=()
+  local -a roots=()
+  if (( $# == 0 )); then
+    _wim_source ""
+    _wim_load
+    _wim_lint_records "$noun" "$what" "$WIM_SRC"
+    return 0
+  fi
+  for ref in "$@"; do
+    if [[ -f "$ref" ]]; then
+      f=$(cd -P "$(dirname "$ref")" && pwd -P)/${ref##*/}
+      base="${f##*/}" stem="${base%.md}"
+      [[ "$base" == *.md && "$stem" != *.* ]] || continue
+      [[ "${f%/*}" == */"$dir" ]] || cli_usage_err "validate $noun: $ref is not in a store's $dir/"
+      root="${f%/"$dir"/*}"
+    else
+      [[ -n "${WIM_LOADED:-}" ]] || { _wim_source ""; _wim_load; }
+      _wim_find "$ref" && [[ "$FOUND" == "$noun" ]] ||
+        anfs_fail_next "$EX_NOTFOUND" "wim list" "$ref: no $noun in $(anfs_display "$WIM_SRC")"
+      root="$WIM_SRC"
+      if [[ "$noun" == item ]]; then f="$WIM_SRC/${I_FILE[$REPLY]}"; else f="$WIM_SRC/${U_FILE[$REPLY]}"; fi
+    fi
+    [[ -n "${files[$root]+x}" ]] || roots+=("$root")
+    files[$root]+="$f$US"
+  done
+  local -a these
+  for root in ${roots[@]+"${roots[@]}"}; do
+    IFS="$US" read -ra these <<< "${files[$root]}"
+    (( ${#these[@]} )) || continue
+    _wim_files_json "$root" "${these[@]}"
+    _wim_eval_records "$REPLY" false
+    _wim_lint_records "$noun" "$what" "$root" "${these[@]}"
+  done
+  return 0
+}
+
+# The loaded records' own rules (validate item|unit's), their rows; each file's ok row when it had
+# no finding. <files>: the files given (absolute; else every record's)
+_wim_lint_records() {
+  local noun="$1" what="$2" root="$3" ref rel
+  shift 3
+  LINT=() WIM_PREFIX=""
+  for rel in ${WIM_NODOC[@]+"${WIM_NODOC[@]}"}; do
+    _lint "$rel" 1 frontmatter error "no front matter: the file opens with --- and its fields"
+  done
+  for rel in ${WIM_OPEN[@]+"${WIM_OPEN[@]}"}; do
+    _lint "$rel" 1 frontmatter error "the front matter never closes (no second ---)"
+  done
+  local -a rels=()
+  if [[ "$noun" == item ]]; then
+    for ref in ${ITEMS[@]+"${ITEMS[@]}"}; do _wim_lint_item "$ref"; rels+=("${I_FILE[$ref]}"); done
+  else
+    for ref in ${UNITS[@]+"${UNITS[@]}"}; do _wim_lint_unit "$ref"; rels+=("${U_FILE[$ref]}"); done
+  fi
+  rels+=(${WIM_NODOC[@]+"${WIM_NODOC[@]}"} ${WIM_OPEN[@]+"${WIM_OPEN[@]}"})
+  _wim_findings || true
+  for rel in ${rels[@]+"${rels[@]}"}; do
+    [[ " ${LINT[*]} " == *"$rel$US"* ]] || anfs_finding "$rel" "$noun" ok "$what" file="$rel"
+  done
+  WIM_NODOC=() WIM_OPEN=()
+}

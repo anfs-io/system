@@ -1,0 +1,42 @@
+version: 0.52.0-dev.1
+author: rjayroach
+description: "wim, the work item manager: a space's items, units, their graph and progress"
+categories: [ai]
+# anfs: its libraries; dsm: the docs stores wim's records are kept in (wim calls dsm's commands:
+# dsm record list, show, create, update, commit, resolve; dsm git branch list; dsm store show),
+# never its library
+depends:
+  - core
+  - dsm
+# ~/.local/lib/wim is one link: wim's own library (wim.sh, items.sh, write.sh, graph.sh, lint.sh)
+links: [.local/lib/wim/]
+# rpc: true lets anfs rpc run wim; which commands are reads is their verbs' (lib/anfs/verbs)
+meta:
+  # its layer (anfs-k61py; ppm validate checks it against what it depends on)
+  layer: agents
+  rpc: true
+  # kinds: wim's record types, kept in a docs store by dsm (store: dsm: dsm's store layer keeps
+  # their files, from these declarations; their fields are wim's: core AGENTS.md, "One tool keeps
+  # each kind", lib/anfs/ownership.sh), each a word of the ui's URLs (/<org>/<space path>/items);
+  # and the state kinds, the nouns its commands name that have no files of their own: an item's
+  # log, the units' features and decisions (D<n>), the after: graph.
+  # place: where a new one goes; id: prefix (the store's prefix and a hash) or name (the name
+  # given); alias: fields (where its names are, the first the one dsm writes), unless: (the
+  # fields' values once it no longer holds its word), latest: (the field that orders those that
+  # no longer hold it); links: the fields that hold ids (the index's links)
+  kinds:
+    - {name: units, class: record, noun: unit, files: ["units/*.md", "units/*/*.md"], store: dsm, place: "units/{name}.md", id: name}
+    - name: items
+      class: record
+      noun: item
+      files: ["items/*.md"]
+      fields: [state, needs, alias, closed]
+      store: dsm
+      place: "items/{id}-{slug}.md"
+      id: prefix
+      alias: {fields: [alias, report], unless: {state: [done, dropped]}, latest: closed}
+      links: [after]
+    - {name: logs, class: state, noun: log}
+    - {name: features, class: state, noun: feature}
+    - {name: graphs, class: state, noun: graph}
+    - {name: unit-decisions, class: state, noun: decision}

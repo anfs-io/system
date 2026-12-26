@@ -1,0 +1,445 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2034,SC2153 # the globals are wim.sh's (I_*, WIM_*) and the commands
+# The dependency graph of a store's items (anfs-rbv2c; FORMAT.md 2.3's after:, 7.1): what is
+# blocked, what can start, how deep each open item sits and how much finishing it unblocks.
+# Derived at every read, never written, like progress: from each item's state and after:, and for
+# an after: entry of another store (2.11: <store id>:<id>, or an id whose prefix is another
+# store's) that store's item's state, as dsm resolves it (dsm record resolve). Sourced by bin/wim.
+#
+#   _gr_from_items        GR_* from _wim_load's I_*
+#   _gr_derive            what GR_* say: DV_BLOCKED, DV_BY, DV_DEPTH, DV_UNBLOCKS, DV_CYCLE, GR_CYCLES
+#   _gr_lint              [lint: cycle] and [lint: after] (after _gr_derive)
+#   _gr_cmd_graph         wim graph show
+#
+# THE RULES. An item is open while its state is draft or ready. An after: entry is satisfied when
+# the item it names is done or dropped; an entry that names no item, or one whose bare id is
+# found in several stores (ambiguous), or of a store not on this machine, is never satisfied
+# (Backlog.md's rule: unknown is not done). blocked_by: an item's unsatisfied entries;
+# blocked: an open item with any. depth (an open item's): the longest chain of open items before
+# it, 0 when none (an unsatisfied entry of another store, or a missing one, counts as one step);
+# the item can start at depth 0. unblocks (an open item's): how many open items wait on it,
+# directly or through others, in its own store. A cycle is a loop of after: edges among the
+# store's items, whatever their states.
+#
+#   GR_IDS (in file order), GR_STATE GR_AFTER (as written, space-separated) GR_TITLE GR_PRIO
+#   GR_UNIT GR_KIND GR_CREATED GR_PATH (relative)
+#   DV_BLOCKED[id] (true, false) DV_BY[id] (space-separated) DV_DEPTH[id] DV_UNBLOCKS[id] ("" for
+#   a closed item) DV_CYCLE[id] (true, false); GR_WHY[entry] what an unsatisfied entry is (open:
+#   <state>, missing, ambiguous, nostore: not on this machine); GR_EXT[entry] the item of another
+#   store it names (<store label>:<id>); GR_CYCLES: each cycle once, its ids in order (each after
+#   the next, the last after the first)
+
+_gr_reset() {
+  GR_IDS=()
+  declare -gA GR_STATE=() GR_AFTER=() GR_TITLE=() GR_PRIO=() GR_UNIT=() GR_KIND=() GR_CREATED=() GR_PATH=()
+}
+
+_gr_from_items() {
+  local id
+  _gr_reset
+  for id in ${ITEMS[@]+"${ITEMS[@]}"}; do
+    GR_IDS+=("$id")
+    GR_STATE[$id]="${I_STATE[$id]}" GR_AFTER[$id]="${I_AFTER[$id]}" GR_TITLE[$id]="${I_TITLE[$id]}"
+    GR_PRIO[$id]="${I_PRIORITY[$id]}" GR_UNIT[$id]="${I_UNIT[$id]}" GR_KIND[$id]="${I_KIND[$id]}"
+    GR_CREATED[$id]="${I_CREATED[$id]}" GR_PATH[$id]="${I_FILE[$id]}"
+  done
+}
+
+# The graph's awk: lines X<US>entry (an entry of another store that is satisfied), R<US>entry<US>id
+# (this store's own item, qualified: read as its id), O<US>id (an item whose D line alone is
+# wanted: a list's page), then I<US>id<US>state<US>after (the store's items); out
+# D<US>id<US>blocked<US>by<US>depth<US>unblocks<US>cycle per item and C<US>ids per cycle. ONLY=<id>
+# (a show's), or O lines (a list's page): their D lines alone, the cycle false unread (no C
+# lines): their depth and unblocks walk their own chains, not every item's
+# shellcheck disable=SC2016
+_GR_AWK='
+BEGIN { FS = US }
+$1 == "X" { ext[$2] = 1; next }
+$1 == "R" { rew[$2] = $3; next }
+$1 == "O" { only[$2] = 1; nonly++; next }
+$1 == "I" { n++; ids[n] = $2; st[$2] = $3; af[$2] = $4; known[$2] = 1; next }
+function dfs(x, d,   j, y, i, path, key, m, a, s) {
+  color[x] = 1; stack[d] = x; pos[x] = d
+  for (j = 1; j <= ne[x]; j++) {
+    y = edge[x, j]
+    if (color[y] == 1) {
+      path = ""
+      for (i = pos[y]; i <= d; i++) { path = path (path == "" ? "" : " ") stack[i]; incyc[stack[i]] = 1 }
+      # the same loop found from another start: one key, its ids sorted
+      m = split(path, a, " "); key = sortw(a, m)
+      if (!(key in seen)) { seen[key] = 1; ncyc++; cyc[ncyc] = path }
+    } else if (!color[y]) dfs(y, d + 1)
+  }
+  color[x] = 2
+}
+function sortw(a, m,   i, j, t, s) {
+  for (i = 2; i <= m; i++) { t = a[i]; for (j = i - 1; j >= 1 && a[j] > t; j--) a[j + 1] = a[j]; a[j + 1] = t }
+  s = ""; for (i = 1; i <= m; i++) s = s " " a[i]
+  return s
+}
+function depthof(x,   j, p, d, best) {
+  if (x in dep) return dep[x]
+  if (onp[x]) return 0
+  onp[x] = 1
+  best = xd[x] ? 1 : 0
+  for (j = 1; j <= np[x]; j++) { p = pred[x, j]; d = depthof(p) + 1; if (d > best) best = d }
+  onp[x] = 0; dep[x] = best
+  return best
+}
+END {
+  for (k = 1; k <= n; k++) { x = ids[k]; open[x] = (st[x] != "done" && st[x] != "dropped") }
+  for (k = 1; k <= n; k++) {
+    x = ids[k]; m = split(af[x], a, " "); by = ""; np[x] = 0; xd[x] = 0; ne[x] = 0
+    delete got
+    for (j = 1; j <= m; j++) {
+      e = a[j]
+      if (e in rew) e = rew[e]
+      if (e == "" || (e in got)) continue
+      got[e] = 1
+      if (e in known) {
+        ne[x]++; edge[x, ne[x]] = e
+        if (open[e]) {
+          by = by (by == "" ? "" : " ") e
+          if (open[x] && e != x) { np[x]++; pred[x, np[x]] = e; ns[e]++; succ[e, ns[e]] = x }
+        }
+      } else if (!(e in ext)) { by = by (by == "" ? "" : " ") e; xd[x] = 1 }
+    }
+    blk[x] = by
+  }
+  if (ONLY == "" && !nonly) for (k = 1; k <= n; k++) if (!color[ids[k]]) dfs(ids[k], 0)
+  for (k = 1; k <= n; k++) {
+    x = ids[k]
+    if ((ONLY != "" && x != ONLY) || (nonly && !(x in only))) continue
+    d = ""; u = ""
+    if (open[x]) {
+      d = depthof(x)
+      gen++; u = 0; h = 1; t = 1; q[1] = x; mark[x] = gen
+      while (h <= t) {
+        y = q[h++]
+        for (j = 1; j <= ns[y]; j++) { z = succ[y, j]; if (mark[z] != gen) { mark[z] = gen; u++; q[++t] = z } }
+      }
+    }
+    printf "D%s%s%s%s%s%s%s%s%s%s%s%s\n", US, x, US, (open[x] && blk[x] != "") ? "true" : "false", US, blk[x], US, d, US, u, US, (x in incyc) ? "true" : "false"
+  }
+  for (k = 1; k <= ncyc; k++) printf "C%s%s\n", US, cyc[k]
+}
+'
+
+# What GR_* say, into DV_* and GR_CYCLES (above)
+_gr_derive() {
+  local id e t by blocked depth unblocks cycle
+  local -a ext=() words=()
+  declare -gA DV_BLOCKED=() DV_BY=() DV_DEPTH=() DV_UNBLOCKS=() DV_CYCLE=() GR_WHY=() GR_EXT=()
+  local -A said=() rew=()
+  GR_CYCLES=()
+  # each entry that is not one of the store's ids, once: another store's item, or this store's
+  # qualified (rewritten to its id), else never satisfied
+  local -a unk=()
+  for id in ${GR_IDS[@]+"${GR_IDS[@]}"}; do
+    for e in ${GR_AFTER[$id]}; do
+      [[ -z "${GR_STATE[$e]+x}" && -z "${said[$e]:-}" ]] || continue
+      said[$e]=1 unk+=("$e")
+    done
+  done
+  # resolved by dsm, all at once (dsm record resolve)
+  if [[ ${#unk[@]} -gt 0 ]]; then
+    _gr_resolve "${unk[@]}"
+    for e in "${unk[@]}"; do
+      if _gr_ext "$e"; then ext+=("$e")
+      elif [[ -n "$GX_OWN" ]]; then rew[$e]="$GX_OWN"
+      fi
+    done
+  fi
+  {
+    for e in ${ext[@]+"${ext[@]}"}; do printf 'X%s%s\n' "$US" "$e"; done
+    for id in ${GR_IDS[@]+"${GR_IDS[@]}"}; do
+      words=()
+      for e in ${GR_AFTER[$id]}; do words+=("${rew[$e]:-$e}"); done
+      printf 'I%s%s%s%s%s%s\n' "$US" "$id" "$US" "${GR_STATE[$id]}" "$US" "${words[*]}"
+    done
+  } > "${TMPDIR:-/tmp}/wim-graph.$$"
+  while IFS="$US" read -r t id blocked by depth unblocks cycle; do
+    case "$t" in
+      D) DV_BLOCKED[$id]="$blocked" DV_BY[$id]="$by" DV_DEPTH[$id]="$depth" DV_UNBLOCKS[$id]="$unblocks" DV_CYCLE[$id]="$cycle" ;;
+      C) GR_CYCLES+=("$id") ;;
+    esac
+  done < <(LC_ALL=C awk -v US="$US" "$_GR_AWK" "${TMPDIR:-/tmp}/wim-graph.$$")
+  rm -f "${TMPDIR:-/tmp}/wim-graph.$$"
+  # why each unsatisfied entry of the store's own is: its state
+  for id in ${GR_IDS[@]+"${GR_IDS[@]}"}; do
+    for e in ${DV_BY[$id]:-}; do
+      [[ -z "${GR_STATE[$e]+x}" ]] || GR_WHY[$e]="open: ${GR_STATE[$e]:-no state}"
+    done
+  done
+}
+
+# After: entries <e>... (none of the store's ids) as dsm resolves them (dsm record resolve: an id of
+# another store by its prefix, <store id>:<id>): GRR_STATUS[e] (found, missing, nostore,
+# ambiguous), GRR_OWN[e] (true: this store's, qualified), GRR_ID, GRR_STORE (its store's name),
+# GRR_SID (its store's id), GRR_TYPE, GRR_STATE (its state:)
+_gr_resolve() {
+  local e st store id type own sid state
+  declare -gA GRR_STATUS=() GRR_OWN=() GRR_ID=() GRR_STORE=() GRR_SID=() GRR_TYPE=() GRR_STATE=()
+  while IFS="$US" read -r e st store id type own sid state; do
+    [[ -n "$e" ]] || continue
+    GRR_STATUS[$e]="$st" GRR_STORE[$e]="$store" GRR_ID[$e]="$id" GRR_TYPE[$e]="$type" GRR_OWN[$e]="$own"
+    GRR_SID[$e]="$sid" GRR_STATE[$e]="$state"
+  done < <(dsm record resolve "$@" ${WIM_SARGS[@]+"${WIM_SARGS[@]}"} --json 2>/dev/null | jq -r --arg us "$US" \
+    '.[] | [.ref, .status, (.store // ""), (.id // ""), (.type // ""), (.own | tostring), (.store_id // ""), ((.fields.state // "") | tostring)] | join($us)')
+}
+
+# Whether after: entry <e> (not one of the store's ids; _gr_resolve's) is satisfied: 0 when it
+# names a done or dropped item of another store. GR_WHY[e] says why not; GX_OWN the id it is in
+# this store when it is this store's own, qualified (<this store's id>:<id>), else ""
+_gr_ext() {
+  local e="$1"
+  GX_OWN=""
+  case "${GRR_STATUS[$e]:-missing}" in
+    found) ;;
+    nostore) GR_WHY[$e]=nostore; return 1 ;;
+    ambiguous) GR_WHY[$e]=ambiguous; return 1 ;;
+    *) GR_WHY[$e]=missing; return 1 ;;
+  esac
+  if [[ "${GRR_OWN[$e]}" == true ]]; then GX_OWN="${GRR_ID[$e]}"; return 1; fi
+  [[ "${GRR_TYPE[$e]}" == items ]] || { GR_WHY[$e]=missing; return 1; }
+  GR_EXT[$e]="${GRR_STORE[$e]}:${GRR_ID[$e]}"
+  case "${GRR_STATE[$e]}" in
+    done|dropped) return 0 ;;
+    *) GR_WHY[$e]="open: ${GRR_STATE[$e]:-no state}"; return 1 ;;
+  esac
+}
+
+# What an unsatisfied entry is, in words, into REPLY
+_gr_why() {
+  case "${GR_WHY[$1]:-missing}" in
+    open:*) REPLY="${GR_WHY[$1]#open: }"; [[ -z "${GR_EXT[$1]:-}" ]] || REPLY="${GR_EXT[$1]}, $REPLY" ;;
+    nostore) REPLY="its store is not on this machine" ;;
+    ambiguous) REPLY="found in several stores: qualify it" ;;
+    *) REPLY="no such item" ;;
+  esac
+}
+
+# [lint: cycle] each loop of after: once, on its first item's file (error); [lint: after] a done
+# item with an open after: entry (a warning: done before what it was after)
+_gr_lint() {
+  local id c e rel
+  local -a ids=()
+  for c in ${GR_CYCLES[@]+"${GR_CYCLES[@]}"}; do
+    read -ra ids <<< "$c"
+    rel="${I_FILE[${ids[0]}]:-$WIM_IDIR/${ids[0]}.md}"
+    _lint "$rel" 1 cycle error "after: a cycle: ${c// / → } → ${ids[0]} (each after the next): no order can finish it"
+  done
+  for id in ${GR_IDS[@]+"${GR_IDS[@]}"}; do
+    [[ "${GR_STATE[$id]}" == done && -n "${DV_BY[$id]:-}" ]] || continue
+    for e in ${DV_BY[$id]}; do
+      _gr_why "$e"
+      _lint "${I_FILE[$id]:-${GR_PATH[$id]}}" 1 after warning "done, but after: $e is not ($REPLY)"
+    done
+  done
+}
+
+# --- wim graph show --------------------------------------------------------------------------
+
+# The items <root> reaches both ways (what it waits on, and what waits on it, transitively), into
+# GR_SEL[id]=1; every edge counts, whatever the states
+_gr_reach() {
+  local root="$1" x e
+  local -a q=("$root")
+  local -A back=()
+  declare -gA GR_SEL=()
+  for x in "${GR_IDS[@]}"; do for e in ${GR_AFTER[$x]}; do back[$e]+=" $x"; done; done
+  GR_SEL[$root]=1
+  # up: what it is after
+  while [[ ${#q[@]} -gt 0 ]]; do
+    x="${q[0]}" q=("${q[@]:1}")
+    for e in ${GR_AFTER[$x]:-}; do
+      [[ -n "${GR_STATE[$e]+x}" && -z "${GR_SEL[$e]:-}" ]] || continue
+      GR_SEL[$e]=1 q+=("$e")
+    done
+  done
+  # down: what is after it
+  q=("$root")
+  local -A down=([$root]=1)
+  while [[ ${#q[@]} -gt 0 ]]; do
+    x="${q[0]}" q=("${q[@]:1}")
+    for e in ${back[$x]:-}; do
+      [[ -z "${down[$e]:-}" ]] || continue
+      down[$e]=1 GR_SEL[$e]=1 q+=("$e")
+    done
+  done
+}
+
+# A Mermaid node's id: the item's id, - made _
+_gr_mid() { REPLY="${1//[^a-zA-Z0-9]/_}"; }
+
+# wim graph show [<id>] [--unit u] [--all] [--format mermaid]: the graph as layers (a row per item,
+# DEPTH first: depth 0 can start; a layer's items may run in parallel), or Mermaid. <id>: that
+# item's graph both ways, closed items too (marked); --unit: the unit's open items with an after:
+# edge, and the open items outside it they wait on; neither: every open item with an edge
+_gr_cmd_graph() {
+  # --unit is the table's list flag (its key unit): here it chooses the graph, so its rows are not
+  # filtered by it again (what they wait on is outside the unit)
+  local unit="${CLI_FILTER[unit]:-}"
+  [[ "$unit" != *$'\n'* && "$unit" != *,* && "$unit" != *[\*\?\[]* ]] || cli_usage_err "--unit: one unit's id"
+  unset 'CLI_FILTER[unit]'
+  local ref="${1:-}" fmt="${CLI_OPT[format]:-text}" id e url store="" root=""
+  case "$fmt" in text|mermaid) ;; *) cli_usage_err "--format $fmt: text or mermaid" ;; esac
+  [[ -z "$ref" || -z "$unit" ]] || cli_usage_err "give an id or --unit, not both"
+  _wim_source "${CLI_OPT[source]:-}"
+  _wim_load
+  store="${WIM_RSTORE:-}"
+  _gr_from_items
+  _gr_derive
+  local -A sel=() has=()
+  for id in "${GR_IDS[@]}"; do
+    for e in ${GR_AFTER[$id]}; do
+      has[$id]=1
+      [[ -z "${GR_STATE[$e]+x}" ]] || has[$e]=1
+    done
+  done
+  if [[ -n "$ref" ]]; then
+    root="$ref"
+    if [[ -z "${GR_STATE[$root]+x}" ]]; then
+      _wim_find "$ref" && [[ "$FOUND" == item ]] || anfs_fail_next "$EX_NOTFOUND" "wim list" "$ref: no item of $(anfs_display "$WIM_SRC") has that id or alias"
+      root="$REPLY"
+    fi
+    _gr_reach "$root"
+    for id in "${!GR_SEL[@]}"; do sel[$id]=1; done
+  else
+    if [[ -n "$unit" ]]; then
+      local u=false
+      for id in "${GR_IDS[@]}"; do [[ "${GR_UNIT[$id]}" != "$unit" ]] || { u=true; break; }; done
+      $u || [[ -n "${U_FILE[$unit]:-}" ]] || anfs_fail_next "$EX_NOTFOUND" "wim unit list" "$unit: no unit of $(anfs_display "$WIM_SRC")"
+    fi
+    for id in "${GR_IDS[@]}"; do
+      [[ -n "${DV_DEPTH[$id]}" && -n "${has[$id]:-}" ]] || continue
+      [[ -z "$unit" || "${GR_UNIT[$id]}" == "$unit" ]] || continue
+      sel[$id]=1
+      # what it waits on, outside the unit too
+      for e in ${DV_BY[$id]}; do [[ -z "${GR_STATE[$e]+x}" ]] || sel[$e]=1; done
+    done
+  fi
+  if [[ "$fmt" == mermaid ]]; then _gr_mermaid sel "$root"; return 0; fi
+  # the rows: open items by depth, then what they unblock (most first); closed ones last
+  {
+    for id in "${GR_IDS[@]}"; do
+      [[ -n "${sel[$id]:-}" ]] || continue
+      local d="${DV_DEPTH[$id]}" k after="" e2
+      if [[ -n "$d" ]]; then k=$(printf '%04d%s%05d' "$d" "$US" "$(( 99999 - ${DV_UNBLOCKS[$id]:-0} ))"); else k="9999${US}99999"; fi
+      for e2 in ${GR_AFTER[$id]}; do after+="${after:+ }$e2"; done
+      url="${I_URL[$id]:-}"
+      printf '%s%s%s\n' "$k" "$US" "$(anfs_row "$id" "$d" "${GR_STATE[$id]}" "${DV_UNBLOCKS[$id]}" "${GR_TITLE[$id]}" \
+        "$after" "${DV_BY[$id]}" "${DV_BLOCKED[$id]}" "${DV_CYCLE[$id]}" "${GR_UNIT[$id]}" "${GR_PRIO[$id]}" \
+        "$( [[ "$id" == "$root" ]] && echo true || echo false)" "${I_PATH[$id]}" "$url" "$store")"
+    done
+  } | LC_ALL=C sort -t"$US" -k1,1 -k2,2 -s | cut -d"$US" -f3- | anfs_table
+}
+
+# The selected items (the name of an assoc array: id -> 1) as a Mermaid flowchart: an edge from
+# what is first to what is after it; a node's label its id and title, its class its state (open,
+# blocked, done, the root: <root>), the depth and unblocks N in the label
+_gr_mermaid() {
+  local -n _s="$1"
+  local root="${2:-}"
+  local id e t m n lbl
+  printf 'flowchart LR\n'
+  for id in "${GR_IDS[@]}"; do
+    [[ -n "${_s[$id]:-}" ]] || continue
+    _gr_mid "$id"; m="$REPLY"
+    t="${GR_TITLE[$id]}"
+    (( ${#t} <= 48 )) || t="${t:0:47}…"
+    t="${t//\"/#quot;}"
+    lbl="$id: $t"
+    if [[ -n "${DV_DEPTH[$id]}" ]]; then
+      lbl+="<br/>${GR_STATE[$id]}, depth ${DV_DEPTH[$id]}"
+      (( ${DV_UNBLOCKS[$id]:-0} == 0 )) || lbl+=", unblocks ${DV_UNBLOCKS[$id]}"
+    else
+      lbl+="<br/>${GR_STATE[$id]}"
+    fi
+    printf '  %s["%s"]\n' "$m" "$lbl"
+  done
+  for id in "${GR_IDS[@]}"; do
+    [[ -n "${_s[$id]:-}" ]] || continue
+    _gr_mid "$id"; m="$REPLY"
+    for e in ${GR_AFTER[$id]}; do
+      if [[ -n "${GR_STATE[$e]+x}" ]]; then
+        [[ -n "${_s[$e]:-}" ]] || continue
+        _gr_mid "$e"; n="$REPLY"
+        printf '  %s --> %s\n' "$n" "$m"
+      else
+        # an entry of another store, or none: a node of its own, dashed
+        _gr_mid "x_$e"; n="$REPLY"
+        _gr_why "$e"
+        [[ -n "${DV_BY[$id]}" && " ${DV_BY[$id]} " == *" $e "* ]] || REPLY=done
+        printf '  %s(["%s: %s"]) -.-> %s\n' "$n" "${e//\"/#quot;}" "${REPLY//\"/#quot;}" "$m"
+        printf '  class %s ext\n' "$n"
+      fi
+    done
+  done
+  local -a open=() blocked=() closed=() cyc=()
+  for id in "${GR_IDS[@]}"; do
+    [[ -n "${_s[$id]:-}" ]] || continue
+    _gr_mid "$id"; m="$REPLY"
+    if [[ -z "${DV_DEPTH[$id]}" ]]; then closed+=("$m")
+    elif [[ "${DV_BLOCKED[$id]}" == true ]]; then blocked+=("$m")
+    else open+=("$m")
+    fi
+    [[ "${DV_CYCLE[$id]}" != true ]] || cyc+=("$m")
+  done
+  printf '  classDef done stroke-dasharray:3 3,opacity:0.6\n  classDef blocked stroke-width:2px,stroke-dasharray:6 3\n  classDef ext stroke-dasharray:2 2,opacity:0.7\n  classDef cycle stroke-width:3px\n  classDef root stroke-width:3px\n'
+  [[ ${#closed[@]} -eq 0 ]] || printf '  class %s done\n' "$(IFS=,; echo "${closed[*]}")"
+  [[ ${#blocked[@]} -eq 0 ]] || printf '  class %s blocked\n' "$(IFS=,; echo "${blocked[*]}")"
+  [[ ${#cyc[@]} -eq 0 ]] || printf '  class %s cycle\n' "$(IFS=,; echo "${cyc[*]}")"
+  if [[ -n "$root" ]]; then _gr_mid "$root"; printf '  class %s root\n' "$REPLY"; fi
+}
+
+# --- Writing after: (wim update, wim create --after) --------------------------------------
+
+# An after: entry as given (an id or old name of the store's, <store id>:<id>, or an id whose
+# prefix is another store's) as written into REPLY: the store's own id, a bare id of another store
+# whose prefix is that store's alone, else <store id>:<id>. A failure for one that names no item
+# here, or one found in several stores unqualified
+_gr_after_entry() {
+  local a="$1"
+  if [[ -n "${I_FILE[$a]:-}" ]]; then REPLY="$a"; return 0; fi
+  if [[ -n "${ALIAS[$a]:-}" ]]; then REPLY="${ALIAS[$a]}"; return 0; fi
+  _gr_resolve "$a"
+  case "${GRR_STATUS[$a]:-missing}" in
+    found) ;;
+    ambiguous) anfs_fail_next 1 "dsm store list" "after: $a: in several stores; qualify it, <store id>:$a" ;;
+    *) anfs_fail_next 1 "wim list" "after: $a: no such item, here or in another store on this machine (dsm store list)" ;;
+  esac
+  if [[ "${GRR_OWN[$a]}" == true ]]; then
+    [[ -n "${I_FILE[${GRR_ID[$a]}]:-}" ]] || anfs_fail_next 1 "wim list" "after: $a: no such item"
+    REPLY="${GRR_ID[$a]}"
+    return 0
+  fi
+  [[ "${GRR_TYPE[$a]}" == items ]] || anfs_fail_next 1 "wim list" "after: $a: no such item, here or in another store on this machine (dsm store list)"
+  if [[ "$a" != *:* ]]; then REPLY="${GRR_ID[$a]}"; else REPLY="${GRR_SID[$a]:-${a%%:*}}:${GRR_ID[$a]}"; fi
+}
+
+# Whether giving item <id> the after: entries <entries> (space-separated) makes a loop: one of them
+# is, through the store's after: edges, after <id> already. REPLY the path found (<entry> ... <id>)
+_gr_would_cycle() {
+  local id="$1" e x n
+  local -a q=()
+  local -A from=() seen=()
+  for e in $2; do
+    [[ "$e" != "$id" ]] || { REPLY="$id"; return 0; }
+    [[ -n "${I_FILE[$e]:-}" ]] || continue
+    q+=("$e") seen[$e]=1
+  done
+  while [[ ${#q[@]} -gt 0 ]]; do
+    x="${q[0]}" q=("${q[@]:1}")
+    for n in ${I_AFTER[$x]:-}; do
+      if [[ "$n" == "$id" ]]; then
+        REPLY="$id"
+        while [[ -n "$x" ]]; do REPLY="$x → $REPLY"; x="${from[$x]:-}"; done
+        return 0
+      fi
+      [[ -n "${I_FILE[$n]:-}" && -z "${seen[$n]:-}" ]] || continue
+      seen[$n]=1 from[$n]="$x" q+=("$n")
+    done
+  done
+  return 1
+}
