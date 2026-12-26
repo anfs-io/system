@@ -8,7 +8,7 @@ module Anfs
     module Tools
       # the toolkit: stacks of packages, containers, VMs, skills and spaces
       #
-      # The tool anfs. anfs: 6 methods, the groups organization, catalog, kind, source, shell,
+      # The tool anfs. anfs: 6 methods, the groups organization, catalog, kind, path, source, shell,
       # service, notify, event, config, validate, git, bus, callback, tool, ui.
       class Anfs < ::Anfs::SDK::Tool
         # The anfs organization commands
@@ -24,6 +24,11 @@ module Anfs
         # The anfs kind commands
         def kind
           @kind ||= Kind.new(@client)
+        end
+
+        # The anfs path commands
+        def path
+          @path ||= Path.new(@client)
         end
 
         # The anfs source commands
@@ -865,6 +870,199 @@ module Anfs
               "kind" => kind
             }
             call("anfs.kind.show", params, &)
+          end
+        end
+
+        # anfs path: 3 methods
+        class Path < ::Anfs::SDK::Tool
+          # The result of anfs.path.list: a row with the fields activity (String, nil), base (String, nil), dir
+          # (String, nil), env (String, nil), layer (String, nil), path (String, nil), root (String, nil),
+          # summary (String, nil), template (String, nil).
+          ListResult = ::Anfs::SDK::Result.define(
+            activity: nil,
+            base: nil,
+            dir: nil,
+            env: nil,
+            layer: nil,
+            path: nil,
+            root: nil,
+            summary: nil,
+            template: nil
+          )
+
+          # Every activity's directory, and the layer it came from
+          #
+          # The paths register (lib/anfs/paths, anfs-61j5z): where every activity's
+          # files go, one row per activity, base and template. A tool, a source, a
+          # space and a job each have a directory, and a job's scratch and test VMs
+          # are under the job, so ending it removes them. Each starts at a root (a
+          # base's first directory: data.jobs, cache.scratch, config.tools), the one
+          # thing a machine may move. LAYER says where the root's directory came from:
+          # environment (ANFS_<BASE>_<WORD>_HOME), machine (machine.yml's paths:, set
+          # by anfs path update) or register. No tool or agent chooses a directory:
+          # it asks anfs path show
+          #
+          # Method anfs.path.list (anfs path list; aliases: ls). Grant: read.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param activity [String, Array<String>] Only the rows whose activity matches: globs
+          #   (--activity=GLOBS)
+          # @param base [String, Array<String>] Only the rows whose base matches: globs (--base=GLOBS)
+          # @param root [String, Array<String>] Only the rows whose root matches: globs (--root=GLOBS)
+          # @param layer [String, Array<String>] Only the rows whose layer matches: globs (--layer=GLOBS)
+          # @param path [String, Array<String>] Only the rows whose path matches: globs (--path=GLOBS)
+          # @param template [String, Array<String>] Only the rows whose template matches: globs
+          #   (--template=GLOBS)
+          # @param dir [String, Array<String>] Only the rows whose dir matches: globs (--dir=GLOBS)
+          # @param env [String, Array<String>] Only the rows whose env matches: globs (--env=GLOBS)
+          # @param summary [String, Array<String>] Only the rows whose summary matches: globs (--summary=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, total, offset, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
+          # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+          #   argument [pattern...])
+          # @return [Array<ListResult>, Anfs::SDK::Page] a row each: the fields are ListResult's; given limit,
+          # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def list(
+            yes: nil,
+            activity: nil,
+            base: nil,
+            root: nil,
+            layer: nil,
+            path: nil,
+            template: nil,
+            dir: nil,
+            env: nil,
+            summary: nil,
+            sort: nil,
+            columns: nil,
+            limit: nil,
+            after: nil,
+            offset: nil,
+            pattern: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "activity" => activity,
+              "base" => base,
+              "root" => root,
+              "layer" => layer,
+              "path" => path,
+              "template" => template,
+              "dir" => dir,
+              "env" => env,
+              "summary" => summary,
+              "sort" => sort,
+              "columns" => columns,
+              "limit" => limit,
+              "after" => after,
+              "offset" => offset,
+              "pattern" => pattern
+            }
+            call("anfs.path.list", params, &)
+          end
+
+          # Print an activity's directory; -p makes it
+          #
+          # The directory of an activity of the paths register (anfs path list): a
+          # tool's own (--tool, or its name; --config, --data, --state or --cache:
+          # the base, config by default), a source's (<org>/<label>), a space's (its
+          # id), a job's (--job, or its name), a job's scratch (--job; a name
+          # without one) or a test VM's pmm project (--job and its name). A value
+          # not given ends the path before it: anfs path show job is the jobs root,
+          # anfs path show vm --job J the job's vms/. The layer it came from is on
+          # stderr at a terminal, and in --json
+          #
+          # Method anfs.path.show (anfs path show). Grant: read, write with parents.
+          # Experimental: it may change or go in any release.
+          #
+          # @param job [String, Numeric] The job it belongs to (JOB)
+          # @param tool [String, Numeric] The tool whose files they are (TOOL)
+          # @param config [Boolean] In the config base (a tool's: what the person declares)
+          # @param data [Boolean] In the data base (what it manages)
+          # @param state [Boolean] In the state base (what it records)
+          # @param cache [Boolean] In the cache base (what it can rebuild)
+          # @param parents [Boolean] Make the directory, and its parents
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param activity [String, Numeric] tool, source, space, job, scratch or vm (required; the argument
+          #   activity)
+          # @param name [String, Numeric] the activity's own name (a tool, <org>/<label>, a space, a job, a
+          #   scratch's or a VM's) (the argument [name])
+          # @return [Hash, Array<Hash>] as the JSON has it (no result declared)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def show(
+            activity:,
+            job: nil,
+            tool: nil,
+            config: nil,
+            data: nil,
+            state: nil,
+            cache: nil,
+            parents: nil,
+            yes: nil,
+            name: nil,
+            &
+          )
+            params = {
+              "job" => job,
+              "tool" => tool,
+              "config" => config,
+              "data" => data,
+              "state" => state,
+              "cache" => cache,
+              "parents" => parents,
+              "yes" => yes,
+              "activity" => activity,
+              "name" => name
+            }
+            call("anfs.path.show", params, &)
+          end
+
+          # Move a root to another directory: its content, then machine.yml
+          #
+          # Moves everything under one root (anfs path list's ROOT: data.jobs,
+          # cache.scratch, data.tools, ...) to <dir>, then writes it in this
+          # machine's ~/.config/anfs/machine.yml (paths:), and every tool finds it
+          # there. What names the old place follows (the source-move engine,
+          # lib/anfs/rename.sh): the links into it are made again, ppm's records'
+          # paths and pmm's and psm's rewritten, its git repositories' worktrees
+          # repaired; then each space is installed again (wsm install), so its links
+          # are right. Refused: a <dir> that is there and not empty, one inside the
+          # root or holding it, a root the environment sets. <root>= (no dir) moves
+          # it back to the register's place. Stop what runs from it first (a VM's
+          # disk, a container's volume, a service's state); -n prints the plan
+          #
+          # Method anfs.path.update (anfs path update; aliases: set). Grant: write.
+          # Experimental: it may change or go in any release.
+          #
+          # @param dry_run [Boolean] Print the plan: the move, machine.yml and what follows; change nothing
+          # @param yes [Boolean] Do not ask
+          # @param root_dir [String, Numeric] <root>=<dir> (data.jobs=/Volumes/fast/jobs) (required; the
+          #   argument root-dir)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def update(
+            root_dir:,
+            dry_run: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "dry_run" => dry_run,
+              "yes" => yes,
+              "root_dir" => root_dir
+            }
+            call("anfs.path.update", params, &)
           end
         end
 
