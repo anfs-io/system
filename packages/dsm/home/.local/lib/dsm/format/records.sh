@@ -817,12 +817,14 @@ _rec_list_query() {
   # its files beside it (its attachments, its questions: <id>-<slug>.<part>.<ext> or
   # <id>.<part>.<ext> in its directory), each {file, part}, from the index's documents,
   # attachments and questions
-  local files="NULL"
+  local files="NULL" rd="$src" beside="SELECT path FROM docs UNION SELECT path FROM attachments UNION SELECT DISTINCT path FROM questions"
+  # --at: the files as the commit held them (its tree's, at_files: _rec_at_db's), read from there
+  if [[ -n "${REC_AT_TMP:-}" ]]; then _idx_q "$REC_AT_TMP/tree/"; rd="$REPLY" beside="SELECT path FROM at_files"; fi
   if $REC_SQL_FILES; then
-    files="(SELECT COALESCE(json_group_array(json_object('file', f.path, 'part', rtrim(rtrim(substr(f.part, instr(f.part, '.') + 1), replace(substr(f.part, instr(f.part, '.') + 1), '.', '')), '.'), 'text', CAST(readfile($src || f.path) AS TEXT))), '[]') FROM (
+    files="(SELECT COALESCE(json_group_array(json_object('file', f.path, 'part', rtrim(rtrim(substr(f.part, instr(f.part, '.') + 1), replace(substr(f.part, instr(f.part, '.') + 1), '.', '')), '.'), 'text', CAST(readfile($rd || f.path) AS TEXT))), '[]') FROM (
       SELECT a.path, CASE WHEN instr(substr(a.path, length(rtrim(r.path, replace(r.path, '/', ''))) + 1), '.') > 0
         THEN substr(a.path, length(rtrim(r.path, replace(r.path, '/', ''))) + 1) ELSE '' END AS part
-      FROM (SELECT path FROM docs UNION SELECT path FROM attachments UNION SELECT DISTINCT path FROM questions) a
+      FROM ($beside) a
       WHERE a.path <> r.path AND a.path GLOB rtrim(r.path, replace(r.path, '/', '')) || '*'
         AND instr(substr(a.path, length(rtrim(r.path, replace(r.path, '/', ''))) + 1), '/') = 0
         AND (substr(a.path, length(rtrim(r.path, replace(r.path, '/', ''))) + 1) GLOB r.id || '.*'
@@ -851,7 +853,7 @@ CREATE INDEX temp.rg_path ON rg(path);"
 SELECT group_concat(o, ',') FROM (SELECT json_object('id', r.id, 'type', r.type, 'alias', r.word, 'title', r.title,
   'aliases', json(r.aliases_json), 'path', $src || r.path, 'url', $url, 'store', $store, 'fields', $REC_SQL_FIELDS,
   'markers', json(r.markers), 'tasks_done', r.tasks_done, 'tasks_total', r.tasks_total, 'links', json(COALESCE($links, '{}')),
-  'commit', r.\"commit\", 'blob', r.blob, 'file', r.path$( $REC_SQL_BODY && echo ", 'body', CASE WHEN ${REC_SQL_ON[body]} THEN $body END")$( $REC_SQL_TEXT && echo ", 'text', CASE WHEN ${REC_SQL_ON[text]} THEN CAST(readfile($src || r.path) AS TEXT) END")$( [[ "$git" == NULL ]] || echo ", 'git', CASE WHEN ${REC_SQL_ON[git]} THEN json($git) END")$( $REC_SQL_FILES && echo ", 'files', CASE WHEN ${REC_SQL_ON[files]} THEN $files END")) AS o
+  'commit', r.\"commit\", 'blob', r.blob, 'file', r.path$( $REC_SQL_BODY && echo ", 'body', CASE WHEN ${REC_SQL_ON[body]} THEN $body END")$( $REC_SQL_TEXT && echo ", 'text', CASE WHEN ${REC_SQL_ON[text]} THEN CAST(readfile($rd || r.path) AS TEXT) END")$( [[ "$git" == NULL ]] || echo ", 'git', CASE WHEN ${REC_SQL_ON[git]} THEN json($git) END")$( $REC_SQL_FILES && echo ", 'files', CASE WHEN ${REC_SQL_ON[files]} THEN $files END")) AS o
   FROM records r WHERE $REC_SQL_WHERE ORDER BY r.path);"
   else
     _idx_sql -noheader -list -separator "$US" -nullvalue '' <<< "$pre
@@ -892,13 +894,16 @@ _rec_at_db() {
       { rm -rf -- "$REC_AT_TMP"; anfs_fail 1 "--at $at: its files could not be read"; }
   fi
   FMT_SRC="$REC_AT_TMP/tree" IDX_DB="$REC_AT_TMP/at.sqlite3" IDX_TMP="$REC_AT_TMP/x"
-  local -a recs=()
-  while IFS= read -r t; do _rec_type_of "$t" && recs+=("$t"); done < <(cd "$FMT_SRC" && find . -type f | sed 's|^\./||' | LC_ALL=C sort)
+  local -a recs=() files=()
+  while IFS= read -r t; do files+=("$t"); ! _rec_type_of "$t" || recs+=("$t"); done < <(cd "$FMT_SRC" && find . -type f | sed 's|^\./||' | LC_ALL=C sort)
   declare -gA IDX_BLOB=() IDX_COMMIT=()
   {
     printf '.bail on\n'
     printf '%s\n' "$IDX_SCHEMA_SQL" | awk '/^[A-Z]/ { on = ($0 ~ /^CREATE (TABLE|INDEX) [a-z_]+ ?(ON )?\(?(records|record_links)[ (]/ || $0 ~ /^CREATE TABLE (records|record_links)\(/) } on'
     [[ ${#recs[@]} -eq 0 ]] || _idx_records_script "${recs[@]}"
+    # every file of the tree (the records' files beside them: --keys files)
+    printf 'CREATE TABLE at_files(path TEXT PRIMARY KEY);\n'
+    for t in ${files[@]+"${files[@]}"}; do _idx_q "$t"; printf 'INSERT INTO at_files VALUES (%s);\n' "$REPLY"; done
   } > "$REC_AT_TMP/script.sql"
   (cd "$REC_AT_TMP/x" && _idx_sql < "$REC_AT_TMP/script.sql") >/dev/null 2>"$REC_AT_TMP/err" ||
     { anfs_warn "--at $at: $(head -3 "$REC_AT_TMP/err")"; rm -rf -- "$REC_AT_TMP"; FMT_SRC="$REC_AT_REAL"; return 1; }
@@ -1047,7 +1052,7 @@ _rec_cmd_branches() {
 
 # dsm record resolve <ref>...: where each reference is (FORMAT.md 2.11: an id, <store>:<id>, a
 # record of another store by its prefix), as refs.sh resolves it from the source's store: REF
-# STATUS STORE RECORD TYPE, STATUS found (OWN: the source's own), missing (no such record),
+# STATUS STORE RECORD TYPE (its kind's name), STATUS found (OWN: the source's own), missing (no such record),
 # nostore (its store is not on this machine), ambiguous (a bare id whose prefix is several
 # stores'). --json adds own, store_id (its store's id), path and fields (its front matter: a
 # tool's)
@@ -1056,6 +1061,7 @@ _rec_cmd_resolve() {
   [[ $# -gt 0 ]] || cli_usage_err "the references to resolve: an id, <store>:<id>"
   _fmt_source "${CLI_OPT[source]:-}"
   _fmt_require_v2
+  _rec_types
   home="${FMT_PI:-}"
   {
     for e in "$@"; do
@@ -1067,7 +1073,7 @@ _rec_cmd_resolve() {
         case "$RR_STATUS" in nostore) st=nostore ;; *) st=missing ;; esac
       elif [[ -n "$RR_ALSO" ]]; then st=ambiguous id="$RE_T"
       else
-        st=found id="$RE_T" type="$RR_TYPE" store="${P_NAME[$RR_I]}" sid="${P_STORE[$RR_I]:-}" path="${P_SCANON[$RR_I]}/$RR_PATH"
+        st=found id="$RE_T" type="${REC_OF_NOUN[$RR_TYPE]:-$RR_TYPE}" store="${P_NAME[$RR_I]}" sid="${P_STORE[$RR_I]:-}" path="${P_SCANON[$RR_I]}/$RR_PATH"
         [[ "$RR_I" != "$home" ]] || own=true
         [[ ! -f "$path" ]] || fields=$(yq --front-matter=extract -o=json -I=0 '. // {}' "$path" 2>/dev/null) || fields='{}'
       fi

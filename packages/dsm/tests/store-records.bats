@@ -212,3 +212,19 @@ DOC
   run dsm git branch list acme-x9z2
   [ "${#lines[@]}" -eq 1 ]
 }
+
+@test "record resolve: where each reference is, its type the kind's name; --at's files from its tree (record list --keys text,files)" {
+  run dsm record resolve acme-k3q7 alpha acme-zzzz --json
+  [ "$status" -eq 0 ]
+  [ "$(jf "$output" '[.[] | "\(.ref):\(.status):\(.type // "-"):\(.own)"] | join(" ")')" = "acme-k3q7:found:items:true alpha:found:units:true acme-zzzz:missing:-:false" ]
+  run dsm record resolve acme-x9z2 --json
+  [ "$(jf "$output" '.[0].fields.state')" = done ]
+  # --at: a record's files and text as the commit held them
+  first=$(git rev-parse HEAD)
+  printf '\nLater.\n' >> items/acme-k3q7-build-the-one.research.md
+  printf '\nLater.\n' >> items/acme-k3q7-build-the-one.md
+  git commit -qam later
+  run dsm record list --type items --keys text,files --at "$first" --json
+  [ "$status" -eq 0 ]
+  [ "$(jf "$output" '.[0] | "\(.path) \(.text | test("Later")) \(.files | map("\(.file):\(.text | test("Later"))") | join(","))"')" = "$HOME/docs/items/acme-k3q7-build-the-one.md false items/acme-k3q7-build-the-one.research.md:false" ]
+}
