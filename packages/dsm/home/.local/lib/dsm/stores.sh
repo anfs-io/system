@@ -18,8 +18,8 @@
 # directory even where the link is not made.
 #
 # A store not migrated yet (no .anfs/store.yml) is read from its old settings file (DSM_OLD_FILE),
-# and dsm validate says to run `dsm migrate`; that file's old keys (name:, repos:) are read by nothing
-# (dsm validate says so).
+# and dsm validate says it is not migrated; that file's old keys (name:, repos:) are read by
+# nothing (dsm validate says so).
 #
 # A repo a store names is an id, never a path: a source's (`anfs/kernel`; an organisation's
 # default source `<org>/anfs`, or `<org>`), a wsm repository id (`anfs/runtime`) or

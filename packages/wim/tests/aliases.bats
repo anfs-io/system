@@ -126,8 +126,10 @@ setup() {
   [[ "$output" == *$'alias\tfail\talias falcon is acme-'*"'s too"* ]]
   [[ "$output" == *$'alias\tfail\talias alpha is a unit\'s id'* ]]
   [[ "$output" == *$'alias\twarn\tno alias: an active item has a word'* ]]
-  [[ "$output" == *$'field\twarn\tunknown field: aka'* ]]
   [[ "$output" != *"alias heron"* ]]
+  # an item's fields are wim's rules
+  run wim validate
+  [[ "$output" == *$'field\twarn\tunknown field: aka'* ]]
 }
 
 @test "promote a catalog's row: the item's aliases a word and the slug" {

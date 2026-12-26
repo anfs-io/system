@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034 # the globals are format.sh's and notice.sh's (FMT_*, NT_*)
-# dsm count (anfs-tfja3): what waits on the person in many stores, in one call: per store, the
-# items waiting on the person, the open questions and the notices its space owes a response to,
+# dsm count (anfs-tfja3): what waits on the person in many stores, in one call: per store, the open
+# questions and the notices its space owes a response to (the items waiting: wim count's),
 # each as a count and its first few rows, and the store's version. Sourced by dsm after
 # format.sh, index/index.sh and format/notice.sh, for the ui's rail and Home, which asked each of
 # these by reading every store's whole list (dsm list, questions, notice list).
@@ -13,8 +13,8 @@
 # reads them, for the owed ones.
 #
 # THE VERSION. What a reader keeps a store's list under: src_head (the commit the index was built
-# from), a hash of what differed from it (src_dirty) and of the repos' branches the items'
-# progress is derived from; any of them moving moves the version. indexed_at is when the index
+# from), a hash of what differed from it (src_dirty) and of the repos' branches (what a record's
+# progress is derived from: wim's); any of them moving moves the version. indexed_at is when the index
 # was last brought current (the time of its last change: a current index is not written).
 #
 #   _cn_cmd [--repo id...] [--limit n]
@@ -25,12 +25,6 @@ _CN_SQL="SELECT json_object(
   'dirty', (SELECT value FROM meta WHERE key = 'src_dirty'),
   'indexed_at', coalesce((SELECT value FROM meta WHERE key = 'indexed_at'), (SELECT value FROM meta WHERE key = 'built')),
   'refs', (SELECT coalesce(group_concat(def_sha || ' ' || refs, char(10)), '') FROM (SELECT * FROM repos ORDER BY path)),
-  'waiting', json_object(
-    'count', (SELECT count(*) FROM items WHERE instr(' ' || needs || ' ', ' person ') > 0 AND state NOT IN ('done', 'dropped')),
-    'rows', json((SELECT coalesce(json_group_array(json(r)), '[]') FROM (
-      SELECT json_object('id', id, 'title', title, 'created', created, 'priority', priority, 'unit', unit) AS r
-      FROM items WHERE instr(' ' || needs || ' ', ' person ') > 0 AND state NOT IN ('done', 'dropped')
-      ORDER BY created, CASE WHEN priority GLOB '[0-9]' THEN cast(priority AS integer) ELSE 9 END, id LIMIT __LIMIT__)))),
   'questions', json_object(
     'count', (SELECT count(*) FROM questions WHERE state = 'open'),
     'rows', json((SELECT coalesce(json_group_array(json(r)), '[]') FROM (
@@ -52,7 +46,7 @@ _cn_store() {
   notices=$(_cn_notices "$limit")
   jq -c --arg repo "${CLI_OPT[repo]}" --arg store "${P_NAME[${FMT_PI:-}]:-}" --arg hash "$hash" --argjson notices "$notices" '
     {repo: $repo, store: $store, version: "\(.head // ""):\($hash)", src_head: .head, dirty_hash: $hash,
-     indexed_at, waiting, questions, notices: $notices}' <<< "$row"
+     indexed_at, questions, notices: $notices}' <<< "$row"
 }
 
 # 0 when any store dsm finds has a notice (a file of its notices/): the register the notices are
@@ -121,7 +115,7 @@ _cn_cmd() {
       elif (.seen | index($e.notices.key)) != null then .out += [$e | .notices = {count: 0, rows: []}]
       else .seen += [$e.notices.key] | .out += [$e] end) | .out | map(if .notices then .notices |= del(.key) else . end)' <<< "[$rows]")
   if anfs_json_on; then printf '%s\n' "$out"; return 0; fi
-  jq -r --arg us "$US" '.[] | [.repo, (.error // ""), (.waiting.count // ""), (.questions.count // ""), (.notices.count // ""),
+  jq -r --arg us "$US" '.[] | [.repo, (.error // ""), (.questions.count // ""), (.notices.count // ""),
       (.indexed_at // ""), (.version // "")] | join($us)' <<< "$out" |
-    anfs_table "STORE ERROR WAITING QUESTIONS NOTICES INDEXED VERSION" "repo error waiting questions notices indexed_at version"
+    anfs_table "STORE ERROR QUESTIONS NOTICES INDEXED VERSION" "repo error questions notices indexed_at version"
 }

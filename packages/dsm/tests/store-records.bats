@@ -122,15 +122,16 @@ setup() {
   [ "$(jf "$output" .result.version)" != "$v3" ]
 }
 
-@test "record show: by id, alias, path, an attachment's path; its fields, files, body; --text" {
+@test "record show: by id, alias, path; an attachment's path its document; its fields, files, body; --text" {
   run dsm record show falcon --json
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '"\(.id) \(.type) \(.alias) \(.fields.state) \(.files | join(","))"')" = "acme-k3q7 items falcon ready acme-k3q7-build-the-one.research.md" ]
   [ "$(jf "$output" '.sections.tasks')" = $'- [x] a\n- [ ] b' ]
   run dsm record show items/acme-x9z2-two.md --json
   [ "$(jf "$output" .id)" = acme-x9z2 ]
+  # an attachment's path: the document it is, attached to its record
   run dsm record show items/acme-k3q7-build-the-one.research.md --json
-  [ "$(jf "$output" .id)" = acme-k3q7 ]
+  [ "$(jf "$output" '"\(.kind) \(.attached_to)"')" = "document acme-k3q7" ]
   run dsm record show alpha --text
   [ "${lines[1]}" = "type: unit" ]
   run dsm record show nothing

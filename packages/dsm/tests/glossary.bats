@@ -27,8 +27,6 @@ setup() {
   git -C "$HOME/docs" add -A && git -C "$HOME/docs" commit -qm init
   project acme "source: {type: docs, path: ~/docs}\nrepos: [~/kernel]\nprefix: acme\n"
   cd "$HOME/docs"
-  dsm unit render >/dev/null
-  git -C "$HOME/docs" commit -qam sync
 }
 
 @test "glossary: GLOSSARY.md at the root is a document of type glossary; both glossaries validate clean" {

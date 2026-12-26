@@ -17,30 +17,6 @@ IDX() { printf '%s/.cache/dsm/%s.sqlite3' "$HOME" "$(cat "$HOME/docs/.anfs/id")"
 DB() { sqlite3 "$(IDX)" "$@"; }
 event() { mkdir -p "$HOME/.local/state/anfs/events/machine"; printf '%s' "$2" >> "$HOME/.local/state/anfs/events/machine/$1"; }
 
-# Every table as rows, in an order that is the data's (not the rowids'), positions as ranks: what
-# a rebuild and an incremental refresh must agree on
-dump() {
-  DB <<'SQL'
-.mode list
-SELECT 'items', path, id, title, kind, state, unit, after, needs, alias, aliases, created, closed, priority, assignee, tags, repos, after_json, aliases_json, tags_json, repos_json, needs_line, tasks_done, tasks_total, needs_at, body, ids, blob, "commit" FROM items ORDER BY path;
-SELECT 'units', path, id, state, objective, tags, body, blob, "commit" FROM units ORDER BY path;
-SELECT 'features', unit, n, uord, ref, item, priority, feature, path, line FROM features ORDER BY unit, n;
-SELECT 'docs', path, item, type, title, description, body, blob, "commit" FROM docs ORDER BY path;
-SELECT 'attachments', * FROM attachments ORDER BY path;
-SELECT 'questions', path, k, item, round, qid, prompt, type, options, state, value, note, asked_by, session, asked_at, answered_by, answered_at, blob, "commit" FROM questions ORDER BY path, k;
-SELECT 'repos', path, ord, label, common, counts, def, def_sha, refs FROM repos ORDER BY path;
-SELECT 'commits', repo, sha, short, merged, pos, time, author, subject FROM commits ORDER BY repo, merged, pos;
-SELECT 'commit_items', * FROM commit_items ORDER BY repo, sha, k;
-SELECT 'commit_trailers', * FROM commit_trailers ORDER BY repo, sha, k;
-SELECT 'branches', * FROM branches ORDER BY repo, name;
-SELECT 'branch_ids', * FROM branch_ids ORDER BY repo, name, k;
-SELECT 'event_files', * FROM event_files ORDER BY file;
-SELECT 'events', * FROM events ORDER BY file, off;
-SELECT 'fts', (SELECT count(*) FROM items_fts), (SELECT count(*) FROM docs_fts), (SELECT count(*) FROM questions_fts), (SELECT count(*) FROM commits_fts), (SELECT count(*) FROM units_fts);
-SELECT 'meta', key, value FROM meta WHERE key NOT IN ('gen', 'built', 'indexed_at', 'build_at', 'build_kind', 'build_ms') ORDER BY key;
-SQL
-}
-
 # wim list's forms from the index, each to a fixed expectation: <rows> (--json's, each item's "id
 # state progress merged unmerged blocked", by path, as a jq -c array); the table the same items
 # and progress; filtered with no --sort (SQLite's JSON, the filters anfs_list_match's:
@@ -92,7 +68,7 @@ setup() {
   [ -f "$(IDX)" ]
   run dsm index --path
   [ "$output" = "$(IDX)" ]
-  [ "$(DB "SELECT count(*) FROM items")" = 2 ]
+  [ "$(DB "SELECT count(*) FROM records WHERE type = 'items'")" = 2 ]
   # progress from the code repo: the item's id, and a catalog row's slug (no item: its own)
   [ "$(jf "$(wim ls --json)" '.[] | select(.id == "acme-k3q7") | "\(.progress) \(.merged) \(.tasks_done)/\(.tasks_total) \(.priority)"')" = "merged 1 1/2 1" ]
   [ "$(DB "SELECT ref FROM commit_items WHERE kind = 'row'")" = "alpha#search-the-store" ]

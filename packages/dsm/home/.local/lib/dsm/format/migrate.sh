@@ -1,22 +1,8 @@
 #!/usr/bin/env bash
-# dsm migrate: a store onto dsm's own files (the default), or its documents to 2.1 (--to 2.1)
-# (FORMAT.md).
-# Sourced by dsm for its migrate command only, after format.sh.
-#
-# Onto dsm's files (_mgd_cmd; idempotent, and run again it adds to the map what came since):
-#   0. refused while the old settings file's repos: names one not in the store's tree (its
-#      commits would not be mapped: the space names it first)
-#   1. .anfs/store.yml (prefix:, docs:, planned:, priorities:, format:) from the old settings file
-#      (DSM_OLD_FILE), its old name:, level: and repos: gone, its other keys (another tool's) kept;
-#      the file goes when none is left
-#   2. the README's old format line (DSM_OLD_TOOL-format:) into store.yml's format:
-#   3. the units' generated lists' markers made dsm's
-#   4. .anfs/commits-map.tsv: each commit of the store's repos (its tree and the store itself;
-#      every branch and remote branch here) whose old trailer (DSM_OLD_TOOL's -Item:) names an
-#      item, "<sha> TAB <ref>" a line; from then dsm reads only DSM_TRAILER and the map
-#
-# To 2.1 (_mg21_cmd): its documents typed by front matter (FORMAT.md 2.9). -n prints what it would
-# do and changes nothing.
+# dsm migrate --to 2.1: a store's documents typed by front matter (FORMAT.md 2.9, _mg21_cmd); -n
+# prints what it would do and changes nothing. Sourced by dsm for its migrate command only, after
+# format.sh. (A store onto dsm's own files from its old tool's, and --to 2.6, the items' aliases,
+# were done by every store: gone, anfs-rp3dk Q7.)
 
 # --- Helpers ----------------------------------------------------------------------------------
 
@@ -42,13 +28,7 @@ _mg_mv() {
   fi
 }
 
-# --- Step 1: plans ----------------------------------------------------------------------------
-
-# --- Step 2: the backlog ----------------------------------------------------------------------
-
-# --- Step 3: units ----------------------------------------------------------------------------
-
-# --- Step 4: links ----------------------------------------------------------------------------
+# --- Links ----------------------------------------------------------------------------
 
 # Rewrite the paths in one document: <current file> <its old path> <its new path> (relative);
 # the text on stdout, the count of paths changed appended to MG_LINKS_FILE
@@ -161,8 +141,6 @@ _mg_links() {
   rm -rf -- "$tmp"
 }
 
-# --- Step 5: MIGRATION.md, README ---------------------------------------------------------------
-
 # --- Commits ----------------------------------------------------------------------------------
 
 # A commit's trailers: each --item's as `Dsm-Item: <id>` (the item the migration is done for, so
@@ -188,123 +166,10 @@ _mg_items_check() {
 
 _mg_cmd() {
   _mg_items_check
-  case "${CLI_OPT[to]:-dsm}" in
-    dsm) _mgd_cmd "$@" ;;
+  case "${CLI_OPT[to]:-}" in
     2.1) _mg21_cmd "$@" ;;
-    2.6) _mg26_cmd "$@" ;;
-    *) cli_usage_err "--to: 2.1 (documents), 2.6 (items' aliases); none: onto dsm's files" ;;
+    *) cli_usage_err "--to 2.1: the store's documents typed by front matter (FORMAT.md 2.9)" ;;
   esac
-}
-
-# --- To 2.6: every active item an alias (FORMAT.md 2.4) ----------------------------------------
-
-# dsm migrate --to 2.6 [dir] [-n] [--commit], a store at 2.1: each item's aka: made alias: (its
-# names as written, the key renamed in place), every active item with no word among its names
-# given one (_fmt_new_alias: first in its list); format: 2.6 in .anfs/store.yml. Run again, it
-# gives a word to an active item made without one since. --commit: one commit of what it wrote
-_mg26_cmd() {
-  local id rel i f v n=0 given=0 k
-  local dry=${CLI_OPT[dry-run]:-false} commit=${CLI_OPT[commit]:-false}
-  local -a changed=() what=()
-  local -A aka=() word=()
-  _fmt_source "${1:-}"
-  git -C "$FMT_SRC" rev-parse --git-dir >/dev/null 2>&1 ||
-    anfs_fail 1 "$(anfs_display "$FMT_SRC"): not a git repository"
-  _fmt_require_v2
-  _doc_declared
-  $FMT_V21 || anfs_fail_next 1 "dsm migrate --to 2.1 $(anfs_display "$FMT_SRC")" \
-    "$(anfs_display "$FMT_SRC") is at format ${FMT_DECLARED:-2.0}: --to 2.6 is from 2.1"
-  _fmt_load
-  # aka: (no field dsm reads now): its names an item's aliases, claimed before a word is given
-  for id in ${ITEMS[@]+"${ITEMS[@]}"}; do
-    i="${I_DOC[$id]}"
-    [[ -n "${DOC_KIND["$i${US}aka"]+x}" ]] || continue
-    [[ -z "${DOC_KIND["$i${US}alias"]+x}" ]] ||
-      anfs_fail 1 "${I_FILE[$id]}: both aka: and alias:: put its names in alias: by hand, then run it again"
-    v="${DOC_VAL["$i${US}aka"]:-}"; v="${v//$RS/ }"
-    aka[$id]=1
-    I_ALIAS[$id]="$v${I_ALIAS[$id]:+ ${I_ALIAS[$id]}}"
-    for k in $v; do _fmt_alias_claim "$k" "$id"; done
-  done
-  for id in ${ITEMS[@]+"${ITEMS[@]}"}; do
-    # shellcheck disable=SC2086 # a list of words
-    if _fmt_active "$id" && ! _fmt_alias_word ${I_ALIAS[$id]}; then
-      _fmt_new_alias
-      word[$id]="$REPLY"
-      I_ALIAS[$id]="$REPLY${I_ALIAS[$id]:+ ${I_ALIAS[$id]}}"
-      _fmt_alias_claim "$REPLY" "$id"
-    fi
-  done
-  # what it writes must be as committed: an item with changes of its own is not rewritten
-  for id in ${ITEMS[@]+"${ITEMS[@]}"}; do
-    [[ -n "${aka[$id]:-}${word[$id]:-}" ]] || continue
-    rel="${I_FILE[$id]}"
-    if $commit && ! $dry && [[ -n "$(git -C "$FMT_SRC" status --porcelain -- "$rel" 2>/dev/null)" ]]; then
-      anfs_fail 1 "$rel has changes not committed: commit or put them aside first (--commit commits only what it writes)"
-    fi
-  done
-  _write_lib
-  for id in ${ITEMS[@]+"${ITEMS[@]}"}; do
-    [[ -n "${aka[$id]:-}${word[$id]:-}" ]] || continue
-    rel="${I_FILE[$id]}" f="$FMT_SRC/$rel" what=()
-    [[ -z "${aka[$id]:-}" ]] || what+=("aka: made alias:")
-    [[ -z "${word[$id]:-}" ]] || { what+=("alias ${word[$id]}"); given=$(( given + 1 )); }
-    n=$(( n + 1 ))
-    changed+=("$rel")
-    v=$(IFS=,; printf '%s' "${what[*]}"); v="${v//,/, }"
-    if $dry; then anfs_item "$rel" "would write" "$v"; continue; fi
-    _fmt_lines "$f" || anfs_fail 1 "$rel: its front matter does not close"
-    _mg26_alias_lines "${word[$id]:-}"
-    anfs_write_atomic "$f" "$(printf '%s\n' "${FL[@]}")"$'\n' || anfs_fail 1 "cannot write $rel"
-    anfs_item "$rel" written "$v"
-  done
-  if ! $FMT_V26; then
-    if $dry; then anfs_item "$DSM_STORE_FILE" "would write" "format: 2.6"
-    else
-      _mgd_set_format 2.6
-      anfs_item "$DSM_STORE_FILE" written "format: 2.6"
-    fi
-    changed+=("$DSM_STORE_FILE")
-  fi
-  if $commit && ! $dry && [[ ${#changed[@]} -gt 0 ]]; then
-    _mg21_commit "format 2.6: every active item an alias ($given given a word), aka: made alias:" "${changed[@]}"
-  fi
-  if anfs_json_on; then
-    anfs_result dry_run "$dry" items# "${#ITEMS[@]}" written# "$n" given# "$given"
-    return 0
-  fi
-  if (( n == 0 && ${#changed[@]} == 0 )); then
-    anfs_info "$(anfs_display "$FMT_SRC"): every active item has its alias (format 2.6)"
-    return 0
-  fi
-  anfs_summary "$($dry && echo "would migrate" || echo migrated) $(anfs_display "$FMT_SRC") to format 2.6: $n of ${#ITEMS[@]} items written, $given given a word"
-  $dry || anfs_next "dsm validate $(anfs_display "$FMT_SRC")"
-}
-
-# FL (an item's lines, FL_END its front matter's end) with its aka: key made alias: in place, and
-# <word> (when given) first among its aliases: in the flow list ([a, b]), the block list (- a) or
-# the scalar it has, else a line alias: [<word>] added
-_mg26_alias_lines() {
-  local w="$1" j at=-1 rest ind
-  for (( j = 1; j < FL_END; j++ )); do
-    if [[ "${FL[$j]}" =~ ^aka([[:space:]]*:.*)$ ]]; then FL[$j]="alias${BASH_REMATCH[1]}"; fi
-    [[ ! "${FL[$j]}" =~ ^alias[[:space:]]*: ]] || at=$j
-  done
-  [[ -n "$w" ]] || return 0
-  if (( at < 0 )); then _fmt_fm_set alias "alias: [$w]"; return 0; fi
-  rest="${FL[$at]#*:}"
-  rest="${rest#"${rest%%[![:space:]]*}"}"
-  if [[ "$rest" =~ ^\[[[:space:]]*\]$ || -z "$rest" && ! "${FL[$(( at + 1 ))]:-}" =~ ^[[:space:]]+-[[:space:]] ]]; then
-    FL[$at]="alias: [$w]"
-  elif [[ "$rest" == "["* ]]; then
-    FL[$at]="alias: [$w, ${rest#[}"
-  elif [[ -z "$rest" ]]; then
-    ind="${FL[$(( at + 1 ))]%%-*}"
-    FL=("${FL[@]:0:$(( at + 1 ))}" "$ind- $w" "${FL[@]:$(( at + 1 ))}")
-    FL_END=$(( FL_END + 1 ))
-  else
-    FL[$at]="alias: [$w, $rest]"
-  fi
 }
 
 # --- To 2.1: documents typed by front matter (FORMAT.md 2.9) -------------------------------------
@@ -496,8 +361,6 @@ _mg21_commit() {
   anfs_item "$(git -C "$FMT_SRC" log -1 --format='%h %s' | cut -c1-90)" committed
 }
 
-# --- Onto dsm's files (the default) ---------------------------------------------------------------
-
 # format: <version> written into the store's .anfs/store.yml (made when it has none)
 _mgd_set_format() {
   local f="$FMT_SRC/$DSM_STORE_FILE"
@@ -508,176 +371,3 @@ _mgd_set_format() {
 
 MGD_HEAD="# The docs store's own settings (dsm, FORMAT.md 2.6), beside its .anfs/id: its items' id
 # prefix, its documents' homes and types, its planned repos, what each priority means, its format."
-
-# The old trailer's commits of repo <r>, every branch and remote branch here: "<sha> TAB <ref>" a
-# line, each ref an item's id or a catalog row's <unit>#<slug>
-_mgd_old_commits() {
-  local r="$1" key="${DSM_OLD_TOOL^}-Item" sha vals v
-  local -a vl=()
-  while IFS=$'\x1f' read -r sha vals; do
-    [[ -n "$sha" ]] || continue
-    IFS=$'\x1e' read -ra vl <<< "$vals" || true
-    for v in ${vl[@]+"${vl[@]}"}; do
-      v="${v//[[:space:]]/}"
-      [[ "$v" =~ $FMT_ID_RE || "$v" =~ ^[a-z0-9][a-z0-9._-]*#[a-z0-9][a-z0-9._-]*$ ]] || continue
-      printf '%s\t%s\n' "$sha" "$v"
-    done
-  done < <(git -C "$r" log --branches --remotes --grep="^$key: " \
-    --format="%H%x1f%(trailers:key=$key,valueonly,separator=%x1e)" 2>/dev/null)
-}
-
-# dsm migrate [dir] [-n] [--commit]: the store onto dsm's files (the header's steps)
-_mgd_cmd() {
-  local dry=${CLI_OPT[dry-run]:-false} commit=${CLI_OPT[commit]:-false}
-  local old sf mf r id added=0 total=0
-  local -a changed=() repos=()
-  _fmt_source "${1:-}"
-  git -C "$FMT_SRC" rev-parse --git-dir >/dev/null 2>&1 ||
-    anfs_fail 1 "$(anfs_display "$FMT_SRC"): not a git repository"
-  _fmt_require_v2
-  [[ -n "$FMT_PI" ]] ||
-    anfs_fail_next 1 "dsm store list" "$(anfs_display "$FMT_SRC") is no store dsm finds here (a space's dsm.stores names it)"
-  if $commit && ! $dry; then
-    [[ -z "$(git -C "$FMT_SRC" status --porcelain -- .anfs README.md units "$DSM_OLD_FILE" 2>/dev/null)" ]] ||
-      anfs_fail 1 ".anfs/, README.md, units/ or $DSM_OLD_FILE have changes not committed: commit or put them aside first"
-  fi
-  old="$FMT_SRC/$DSM_OLD_FILE" sf="$FMT_SRC/$DSM_STORE_FILE" mf="$FMT_SRC/$DSM_MAP_FILE"
-  # 0. the old file's repos: (whose commits counted for its items) all in the store's tree, or
-  # their progress would be lost: refused, naming them, until the space has them
-  if [[ -f "$old" ]]; then
-    local -a outside=()
-    local -A tree=()
-    IFS="$RS" read -ra repos <<< "${P_RCANON[$FMT_PI]}"
-    for r in "${repos[@]}" "${P_SCANON[$FMT_PI]}"; do [[ -z "$r" ]] || tree[$r]=1; done
-    _project_lib; _pj_lists
-    while IFS= read -r id; do
-      [[ -n "$id" ]] || continue
-      if _pj_resolve "$id"; then anfs_canon_reply "$REPLY"; [[ -z "${tree[$REPLY]:-}" ]] || continue; fi
-      outside+=("$id")
-    done < <(yq -r '.repos // [] | select(tag == "!!seq") | .[] | select(tag == "!!str")' "$old" 2>/dev/null)
-    if [[ ${#outside[@]} -gt 0 ]]; then
-      printf -v id '%s, ' "${outside[@]}"
-      anfs_fail 1 "$DSM_OLD_FILE's repos: names ${id%, }, not in the store's tree: their commits would not be mapped (make them its space's repositories, a source as {source: <org>/<label>}, then dsm migrate again)"
-    fi
-    repos=()
-  fi
-  # 1. store.yml, from the old settings file: the records' keys move, the old ones (name, level,
-  # repos) go, another tool's stay
-  if [[ ! -f "$sf" ]]; then
-    local keys="" json='{}' ours=false
-    if [[ -f "$old" ]]; then
-      json=$(yq -o=json -I=0 '.' "$old" 2>/dev/null) || anfs_fail 1 "$(anfs_display "$old"): not YAML"
-      [[ "$json" != null ]] || json='{}'
-      keys=$(jq -r 'if type == "object" then [keys[] | select(. == "prefix" or . == "docs" or . == "adr" or . == "planned" or . == "priorities")] | join(" ") else "" end' <<< "$json")
-      ! jq -e 'type == "object" and (has("name") or has("level") or has("repos"))' >/dev/null <<< "$json" || ours=true
-    fi
-    [[ -z "$keys" ]] || ours=true
-    if $dry; then
-      anfs_item "$DSM_STORE_FILE" "would write" "${keys:-prefix}${keys:+ (from $DSM_OLD_FILE)}"
-    else
-      mkdir -p -- "${sf%/*}"
-      {
-        printf '%s\n' "$MGD_HEAD"
-        if [[ -n "$keys" ]]; then
-          yq '... comments = "" | pick(["prefix", "docs", "adr", "planned", "priorities"])' "$old"
-        else
-          _fmt_load; FMT_PREFIX=""; _fmt_prefix
-          printf 'prefix: %s\n' "$FMT_PREFIX"
-        fi
-      } > "$sf.tmp" && mv -- "$sf.tmp" "$sf" || anfs_fail 1 "cannot write $(anfs_display "$sf")"
-      anfs_item "$DSM_STORE_FILE" written "${keys:-prefix}${keys:+ (from $DSM_OLD_FILE)}"
-      if $ours; then
-        yq -i 'del(.prefix) | del(.docs) | del(.adr) | del(.planned) | del(.priorities) | del(.name) | del(.level) | del(.repos)' "$old"
-        if [[ "$(yq 'length' "$old" 2>/dev/null)" == 0 ]]; then
-          git -C "$FMT_SRC" rm -q --cached -- "$DSM_OLD_FILE" 2>/dev/null || true
-          rm -f -- "$old"
-          anfs_item "$DSM_OLD_FILE" removed "nothing of another tool's in it"
-        else
-          anfs_item "$DSM_OLD_FILE" kept "its other keys ($(yq -r 'keys | join(", ")' "$old" 2>/dev/null)): another tool's"
-        fi
-        changed+=("$DSM_OLD_FILE")
-      fi
-    fi
-    changed+=("$DSM_STORE_FILE")
-  fi
-  # 2. the README's old format line into store.yml's format:
-  if [[ -f "$FMT_SRC/README.md" ]] && grep -q "^$DSM_OLD_TOOL-format:" "$FMT_SRC/README.md"; then
-    local v
-    v=$(awk -v P="^$DSM_OLD_TOOL-format:" '$0 ~ P { sub(P "[ \t]*", ""); sub(/[ \t].*$/, ""); print; exit }' "$FMT_SRC/README.md")
-    if $dry; then anfs_item README.md "would move" "its format line ($v) into $DSM_STORE_FILE"
-    else
-      [[ -z "$v" ]] || _mgd_set_format "$v"
-      awk -v P="^$DSM_OLD_TOOL-format:" '$0 ~ P { drop = 1; next } { print }' "$FMT_SRC/README.md" > "$FMT_SRC/README.md.dsm-tmp" &&
-        mv -- "$FMT_SRC/README.md.dsm-tmp" "$FMT_SRC/README.md"
-      # a blank line left at the end by the line's going
-      printf '%s\n' "$(< "$FMT_SRC/README.md")" > "$FMT_SRC/README.md.dsm-tmp" && mv -- "$FMT_SRC/README.md.dsm-tmp" "$FMT_SRC/README.md"
-      anfs_item README.md moved "its format line ($v) into $DSM_STORE_FILE"
-    fi
-    changed+=(README.md "$DSM_STORE_FILE")
-  fi
-  # 3. the units' markers
-  local u n=0
-  for u in "$FMT_SRC"/units/*.md; do
-    [[ -f "$u" ]] && grep -qF -- "$FMT_ITEMS_OLD_B" "$u" || continue
-    n=$(( n + 1 ))
-    changed+=("units/${u##*/}")
-    $dry && continue
-    awk -v OB="$FMT_ITEMS_OLD_B" -v OE="$FMT_ITEMS_OLD_E" -v B="$FMT_ITEMS_BEGIN" -v E="$FMT_ITEMS_END" \
-      '$0 == OB { print B; next } $0 == OE { print E; next } { print }' "$u" > "$u.dsm-tmp" && mv -- "$u.dsm-tmp" "$u"
-  done
-  (( n == 0 )) || anfs_item units "$($dry && echo "would mark" || echo marked)" "$n units' generated lists, dsm's markers"
-  # 4. the map: the old trailer's commits of the store's repos, the source too
-  IFS="$RS" read -ra repos <<< "${P_RCANON[$FMT_PI]}"
-  repos+=("$FMT_SRC")
-  local tmp
-  tmp=$(mktemp "${TMPDIR:-/tmp}/dsm-map.XXXXXX") || anfs_fail 1 "no temporary file"
-  local -A seen=()
-  for r in "${repos[@]}"; do
-    [[ -n "$r" && -d "$r" ]] || continue
-    _common_of "$r" || continue
-    [[ -z "${seen[$REPLY]:-}" ]] || continue
-    seen[$REPLY]=1
-    _mgd_old_commits "$r" >> "$tmp"
-  done
-  local have=0 want
-  [[ ! -f "$mf" ]] || have=$(grep -vc '^#' "$mf" || true)
-  {
-    [[ ! -f "$mf" ]] || grep -v '^#' "$mf" || true
-    cat -- "$tmp"
-  } | LC_ALL=C sort -u > "$tmp.all"
-  want=$(grep -c . "$tmp.all" || true)
-  added=$(( want - have ))
-  total=$(cut -f1 "$tmp.all" | LC_ALL=C sort -u | grep -c . || true)
-  if (( added > 0 )); then
-    if $dry; then anfs_item "$DSM_MAP_FILE" "would map" "$added more trailers ($total commits)"
-    else
-      mkdir -p -- "${mf%/*}"
-      {
-        printf '# The commits for this store'\''s items from before dsm (dsm migrate; FORMAT.md 7): <sha> TAB <ref>\n'
-        printf '# a line, from their old trailer. dsm reads these and the %s: trailer; never edited by hand.\n' "$DSM_TRAILER"
-        cat -- "$tmp.all"
-      } > "$mf" || anfs_fail 1 "cannot write $(anfs_display "$mf")"
-      anfs_item "$DSM_MAP_FILE" written "$added more trailers ($total commits)"
-    fi
-    changed+=("$DSM_MAP_FILE")
-  fi
-  rm -f -- "$tmp" "$tmp.all"
-  # the finder reads the store again
-  $dry || rm -f -- "$STORES_CACHE"
-  if $commit && ! $dry && [[ ${#changed[@]} -gt 0 ]]; then
-    local -a uniq=() p
-    local -A u2=()
-    for p in "${changed[@]}"; do [[ -n "${u2[$p]:-}" ]] || { u2[$p]=1; uniq+=("$p"); }; done
-    _mg21_commit "dsm migrate: the store's own files (.anfs/store.yml, the commits' map)" "${uniq[@]}"
-  fi
-  if anfs_json_on; then
-    anfs_result dry_run "$dry" changed# "${#changed[@]}" mapped# "$added" commits# "$total"
-    return 0
-  fi
-  if [[ ${#changed[@]} -eq 0 ]]; then
-    anfs_info "$(anfs_display "$FMT_SRC"): on dsm's files already ($total commits mapped)"
-    return 0
-  fi
-  anfs_summary "$($dry && echo "would migrate" || echo migrated) $(anfs_display "$FMT_SRC") onto dsm's files"
-  $dry || $commit || anfs_next "commit them (git commit --only -- ${changed[*]}), then dsm validate"
-}

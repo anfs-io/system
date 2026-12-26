@@ -1,0 +1,52 @@
+#!/usr/bin/env bats
+# wim's reading of the documents: a unit's documents (those naming it, and its items'
+# attachments), and wim decision list, the units' decisions (### D<n>., and a numbered list under
+# ## Decisions), newest first, a superseded one said; the ADRs are dsm decision list's. The fixture
+# is dsm's docs.bats's: project acme's.
+# Run: bats packages/wim/tests/docs.bats </dev/null
+
+load helper
+
+item() { file "docs/items/$1.md" "---\ntype: item\n$2---\n\n${3:-}"; }
+
+setup() {
+  wim_setup
+  git init -q -b main "$HOME/docs"
+  file docs/README.md "# Docs\n"
+  file docs/.anfs/store.yml "format: \"2.1\"\n"
+  file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n\nWhat alpha is.\n\n## Decisions\n\n### D1. Files, not a database\n\n*Decided 2026-12-01 by human:person.*\n\n### D2. Plain files\n\n*Decided 2026-12-10 by human:person; supersedes D1.*\n"
+  file docs/units/beta.md "---\ntype: unit\nid: beta\nobjective: The second\nstate: idea\n---\n\n# Beta\n\n## Decisions (with the person, 2026-11-20)\n\n1. **Beta waits.** Not before alpha.\n"
+  item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit: alpha\n" "# One\n\nThe rules: [the standard](../standards/files.md).\n"
+  item acme-x9z2-two "id: acme-x9z2\ntitle: Two\nkind: idea\nstate: draft\nunit: beta\n"
+  file docs/items/acme-k3q7-build-the-one.research.md "---\ntype: research\ndate: 2026-12-02\ndescription: \"Files win: three tools agree.\"\n---\n\n# Research: one\n"
+  file docs/items/acme-k3q7-build-the-one.review.md "# Review of one\n"
+  file docs/items/acme-k3q7-build-the-one.log.md "## 2026-12-15\n\nStarted.\n"
+  file docs/adr/acme-001-files.md "---\ntype: adr\ntitle: Files\ndate: 2026-12-03\nstatus: superseded\n---\n\n# ADR acme-001: Files\n"
+  file docs/adr/acme-002-plain-files.md "---\ntype: adr\ntitle: Plain files\ndate: 2026-12-11\nstatus: accepted\nsupersedes: [adr/acme-001-files.md]\nunit: alpha\n---\n\n# ADR acme-002: Plain files\n"
+  file docs/standards/files.md "---\ntype: standard\ntitle: Files\nunit: alpha\ndecisions: [adr/acme-002-plain-files.md, units/alpha.md#d2]\nitems: [acme-k3q7]\ndescription: How files are named.\n---\n\n# Files\n\nFor developers: how files are named.\n"
+  file docs/notes/idea.md "---\ntype: note\ntitle: An idea\ntags: [proposal]\n---\n\n# An idea\n"
+  git -C "$HOME/docs" add -A && git -C "$HOME/docs" commit -qm init
+  project acme "source: {type: docs, path: ~/docs}\nrepos: []\nprefix: acme\n"
+  cd "$HOME/docs"
+  wim unit render >/dev/null
+  git -C "$HOME/docs" commit -qam sync
+}
+
+@test "decision list: every unit's D<n> (and a numbered list's), newest first; superseded ones said" {
+  run wim decision list
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "$(printf 'D2\t2026-12-10\taccepted\talpha\tPlain files')" ]
+  [ "${lines[1]}" = "$(printf 'D1\t2026-12-01\tsuperseded\talpha\tFiles, not a database')" ]
+  [ "${lines[2]}" = "$(printf 'D1\t2026-11-20\taccepted\tbeta\tBeta waits')" ]
+  [ "${#lines[@]}" -eq 3 ]
+  run wim decision list --json
+  [ "$(jf "$output" 'map(select(.ref == "units/alpha.md#d2"))[0] | "\(.kind) \(.supersedes) \(.line)"')" = 'unit ["units/alpha.md#d1"] 18' ]
+  [ "$(jf "$output" 'map(select(.ref == "units/alpha.md#d1"))[0].superseded_by | tojson')" = '["units/alpha.md#d2"]' ]
+}
+
+@test "show: a unit's documents, those naming it and its items' attachments; an item's" {
+  run wim show alpha --json
+  [ "$(jf "$output" '.documents | map("\(.path) \(.relation)") | sort | join(", ")')" = "adr/acme-002-plain-files.md unit, items/acme-k3q7-build-the-one.research.md item, items/acme-k3q7-build-the-one.review.md item, standards/files.md unit" ]
+  run wim show acme-k3q7 --json
+  [ "$(jf "$output" '.documents | map("\(.path) \(.type) \(.relation)") | sort | join(", ")')" = "items/acme-k3q7-build-the-one.research.md research attached, items/acme-k3q7-build-the-one.review.md review attached, standards/files.md standard names" ]
+}

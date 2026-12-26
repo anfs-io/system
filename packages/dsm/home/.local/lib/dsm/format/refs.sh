@@ -363,7 +363,7 @@ _ref_lint_records() {
   _index_lib
   _idx_ready
   while IFS= read -r rel; do [[ -z "$rel" ]] || held[$rel]=1; done < <(
-    _idx_sql -noheader -list <<< "SELECT path FROM items UNION SELECT path FROM units UNION SELECT path FROM docs;" 2>/dev/null)
+    _idx_sql -noheader -list <<< "SELECT path FROM records UNION SELECT path FROM docs;" 2>/dev/null)
   if [[ ${#held[@]} -gt 0 ]]; then
     for f in "${files[@]}"; do [[ -n "${held[${f#"$FMT_SRC"/}]:-}" ]] || rest+=("$f"); done
     for t in $REF_SCAN_PFX; do _idx_q "$t"; amb+="${amb:+, }$REPLY"; done
@@ -480,12 +480,13 @@ _ref_backlinks() {
   local -a dbs=() ord=() targets=("$@")
   ord=("$home")
   for d in "${!P_NAME[@]}"; do [[ "$d" == "$home" || "${P_STATUS[$d]}" != ok ]] || ord+=("$d"); done
+  _rec_noun_sql r.type; local nsql="$REPLY"
   _idx_q "${P_STORE[$home]}"; tk="$REPLY"
   _idx_q "${P_SID[$home]}"; tsid="$REPLY"
   for d in "${ord[@]}"; do
     (( ${#dbs[@]} < 10 )) || break
     FMT_SRC="${P_SCANON[$d]}" FMT_PI="$d"
-    [[ -d "$FMT_SRC/items" ]] || continue
+    _rec_in_store "$FMT_SRC" || continue
     _idx_usable || continue
     # the index dsm show read its item from was brought current a moment ago (IDX_SHOW_DB)
     [[ "$IDX_DB" == "${IDX_SHOW_DB:-}" ]] || _idx_refresh 2>/dev/null || continue
@@ -508,7 +509,7 @@ _ref_backlinks() {
     s="main"
     (( ${#dbs[@]} == 0 )) || s="s${#dbs[@]}"
     _idx_q "$d"; ts="$REPLY"
-    sql+="${sql:+$'\nUNION ALL\n'}SELECT $ts AS d, l.target AS target, l.path AS path, group_concat(DISTINCT l.via) AS via, COALESCE(i.id, u.id, '') AS rid, CASE WHEN i.id IS NOT NULL THEN 'item' WHEN u.id IS NOT NULL THEN 'unit' ELSE 'doc' END AS type FROM $s.links l LEFT JOIN $s.items i ON i.path = l.path LEFT JOIN $s.units u ON u.path = l.path WHERE ($cond)"
+    sql+="${sql:+$'\nUNION ALL\n'}SELECT $ts AS d, l.target AS target, l.path AS path, group_concat(DISTINCT l.via) AS via, COALESCE(r.id, '') AS rid, CASE WHEN r.id IS NOT NULL THEN $nsql ELSE 'doc' END AS type FROM $s.links l LEFT JOIN $s.records r ON r.path = l.path WHERE ($cond)"
     if [[ "$d" == "$home" && -n "$rel0" ]]; then _idx_q "$rel0"; sql+=" AND l.path IS NOT $REPLY"; fi
     sql+=" GROUP BY l.target, l.path"
     dbs+=("$IDX_DB")

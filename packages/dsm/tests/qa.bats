@@ -16,7 +16,6 @@ setup() {
   file docs/items/acme-x9z2-two.md "---\ntype: item\nid: acme-x9z2\ntitle: Two\nkind: idea\nstate: draft\nunit: alpha\ncreated: 2026-12-02\n---\n\n# Two\n"
   project acme "source: {type: docs, path: ~/docs}\nrepos: [~/code]\nprefix: acme\n"
   cd "$HOME/docs"
-  dsm unit render >/dev/null
   git add -A && git commit -qm init
 }
 

@@ -18,6 +18,25 @@
 #                           (relative) RF_TITLE RF_BLOB; 1 none
 #   _rec_cmd_list, _rec_cmd_create, _rec_cmd_update, _rec_cmd_commit, _rec_cmd_branches
 
+# 0 when <dir> holds records of a type dsm keeps (a directory of one): a store of its own, not only
+# a register
+_rec_in_store() {
+  local t
+  _rec_types
+  for t in ${REC_TYPES[@]+"${REC_TYPES[@]}"}; do [[ ! -d "$1/${REC_DIR[$t]}" ]] || return 0; done
+  return 1
+}
+
+# A record's type as its noun in SQL (CASE <col> WHEN <kind> THEN <noun> ... END), into REPLY: a
+# row of the records table said as the commands say it (item, unit)
+_rec_noun_sql() {
+  local t
+  _rec_types
+  REPLY="CASE $1"
+  for t in ${REC_TYPES[@]+"${REC_TYPES[@]}"}; do REPLY+=" WHEN '${t//\'/\'\'}' THEN '${REC_NOUN[$t]//\'/\'\'}'"; done
+  REPLY+=" END"
+}
+
 # The record kinds dsm keeps, from the register (their declarations), once
 _rec_types() {
   [[ -z "${_REC_TYPES_DONE:-}" ]] || return 0
@@ -919,11 +938,63 @@ _rec_at_db() {
 # naming it, refs and backlinks (FORMAT.md 2.11), its body and ## sections, its front matter
 # (fields). --text: its file as it is. 1 when none
 _rec_cmd_show() {
-  local ref="$1" row
+  local ref="$1" k j c also="" src0 pi0 found=false
+  local -a chain=()
   _fmt_source "${CLI_OPT[source]:-}"
   _fmt_require_v2
-  _rec_find "$ref" || anfs_fail_next "$EX_NOTFOUND" "dsm list" "$ref: no record of $(anfs_display "$FMT_SRC") has that id, alias or path"
+  src0="$FMT_SRC" pi0="${FMT_PI:-}"
+  # a qualified ref, <store>:<id> (anfs-ivt4w: the store's id, or its wsm repository id), is read
+  # from that store; a bare id from this store, else from each store on the machine with its
+  # prefix (_rec_chain: those above this one first)
+  if [[ "$ref" == *:* && "$ref" != *#* ]] && _ref_entry "$ref" && [[ -n "$RE_Q" ]]; then
+    _ref_stores
+    k="${REF_BYID[$RE_Q]:-}"
+    [[ -n "$k" ]] || anfs_fail_next "$EX_NOTFOUND" "dsm store list --json" "$ref: no store $RE_Q on this machine"
+    FMT_SRC="${P_SCANON[$k]}" FMT_PI="$k" ref="$RE_T" src0="$FMT_SRC" pi0="$k"
+  elif [[ "${CLI_OPT[up]:-false}" == true ]]; then
+    # --up: any ref in the stores above this one too, nearest first
+    if [[ -n "${FMT_PI:-}" ]]; then _store_chain "$FMT_PI"; chain=(${CHAIN[@]+"${CHAIN[@]:1}"}); fi
+  elif _rec_chain "$ref"; then chain=("${CHAIN[@]:1}")
+  fi
+  if _rec_find "$ref"; then found=true
+  else
+    for j in ${chain[@]+"${chain[@]}"}; do
+      FMT_SRC="${P_SCANON[$j]}" FMT_PI="$j"
+      _rec_in_store "$FMT_SRC" || continue
+      if _rec_find "$ref"; then found=true; break; fi
+    done
+  fi
+  $found || anfs_fail_next "$EX_NOTFOUND" "dsm list" "$ref: no record of $(anfs_display "$src0")$( [[ ${#chain[@]} -eq 0 ]] || echo " or elsewhere with its prefix") has that id, alias or path"
+  # a bare id whose prefix is several stores' (anfs-ivt4w): found in more than one, say so
+  if [[ ${#chain[@]} -gt 0 && "$ref" == "$RF_ID" && "${CLI_OPT[up]:-false}" != true ]]; then
+    local fpi="${FMT_PI:-}" fsrc="$FMT_SRC"
+    if _ref_resolve "" "$RF_ID" "$pi0" && [[ -n "$RR_ALSO" ]]; then
+      for c in $RR_ALSO; do also+="${also:+, }${P_NAME[$c]} (${P_STORE[$c]:-${P_SID[$c]}})"; done
+      anfs_warn "$RF_ID: its prefix is several stores'; shown from ${P_NAME[$fpi]}, it is also in $also: qualify it, <store id>:$RF_ID"
+    fi
+    FMT_PI="$fpi" FMT_SRC="$fsrc"
+  fi
   _rec_show_found
+}
+
+# The stores a bare id is looked for in (anfs-ivt4w), into CHAIN: this store first (the caller's),
+# then every store on the machine with its prefix, those above this one first (nearest first),
+# then the others; 1 when there is none but this one, or <ref> is no id
+_rec_chain() {
+  local ref="$1" c p
+  local -a near=()
+  CHAIN=()
+  [[ "$ref" =~ $FMT_ID_RE ]] || return 1
+  _ref_stores
+  p="${ref%-*}"
+  [[ -n "${REF_PFX[$p]:-}" ]] || return 1
+  if [[ -n "${FMT_PI:-}" ]]; then _store_chain "$FMT_PI"; near=("${CHAIN[@]}"); fi
+  CHAIN=("${FMT_PI:-}")
+  for c in ${near[@]+"${near[@]:1}"}; do [[ " ${REF_PFX[$p]} " != *" $c "* ]] || CHAIN+=("$c"); done
+  for c in ${REF_PFX[$p]}; do
+    [[ "$c" == "${FMT_PI:-}" || " ${CHAIN[*]:1} " == *" $c "* ]] || CHAIN+=("$c")
+  done
+  [[ ${#CHAIN[@]} -gt 1 ]]
 }
 
 # The record _rec_find found (RF_*), shown

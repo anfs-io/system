@@ -14,7 +14,8 @@
 #   - an attachment (.findings.md, typed) for one item in ten; notes/ (n/50) and adr/ (n/200)
 #     naming items; a glossary with avoided words; the store declares format 2.1
 #   - the docs store's history: each item added (as a draft), then written as it is now, in
-#     ~2n commits; the units' generated lists (dsm unit render) in the last
+#     ~2n commits; the units' generated lists in the last (synth_render, when the caller has one:
+#     wim's tests, wim unit render)
 #   - the code repo: each done item two commits with its Dsm-Item trailer, a ready one in three
 #     one, on main; five branches named for open items with an unmerged commit each
 # Every file is made by one awk, every history by git fast-import: 20k items in under a minute.
@@ -131,6 +132,9 @@ synth_store() {
   # what the units' and the glossary's files are now (the history wrote the items): the last commits
   git -C "$d" add -A && git -C "$d" commit -q -m "units and glossary"
   project syn "source: {type: docs, path: ~/syn/docs}\nrepos:\n  - ~/syn/code\nprefix: syn\n"
-  (cd "$d" && "$DSM" unit render >/dev/null) || return 1
-  git -C "$d" add -A && git -C "$d" commit -q -m "dsm unit render"
+  # the units' generated lists: their tool's (a caller's synth_render, run in the store: wim's)
+  if declare -F synth_render >/dev/null; then
+    (cd "$d" && synth_render >/dev/null) || return 1
+    git -C "$d" add -A && git -C "$d" commit -q -m "unit render"
+  fi
 }

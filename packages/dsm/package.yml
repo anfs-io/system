@@ -1,6 +1,6 @@
 version: 0.52.0-dev.1
 author: rjayroach
-description: "dsm, the document store manager: a space's items, units, documents and register"
+description: "dsm, the document store manager: a space's records, documents and register"
 categories: [ai]
 # anfs: its library and shell helpers; wsm: the spaces the stores are found through
 depends:
@@ -17,16 +17,17 @@ links: [.local/lib/dsm/]
 system:
   debian: [sqlite3]
   fedora: [sqlite]
-# The ui's records pages (Items, Board, Waiting on you, Questions, Search, Documents, the Register,
-# a unit's, an item's and a document's pages, and the Records section of a space's page): ui/ is
-# the plugin pcm mounts into anfs/ui (container.yml plugins: ui.plugin). rpc: true lets anfs rpc
-# run dsm (the tool this package ships); which commands are reads is their verbs' (lib/anfs/verbs)
+# The ui's docs store pages (Questions, Search, Documents, the Register, a document's page, and the
+# Docs store section of a space's page): ui/ is the plugin pcm mounts into anfs/ui (container.yml
+# plugins: ui.plugin). rpc: true lets anfs rpc run dsm (the tool this package ships); which
+# commands are reads is their verbs' (lib/anfs/verbs)
 # section: its block of space.yml, dsm: (its schema section.schema.yml; dsm section show gives wsm create its
 # default and questions: the space-sections contract, lib/anfs/sections.sh). kinds: dsm's record types (the kinds register,
-# core's lib/anfs/kinds), each a word of the ui's URLs (/<org>/<space path>/items) no space may be
-# called: items, units, documents (docs) and the register's notices; and the state kinds, the nouns
-# its commands name that have no files of their own (anfs-gptfs Q8): an item's log and questions,
-# the decisions (ADRs, units' D<n>), the units' features, the after: graph, the docs stores
+# core's lib/anfs/kinds), each a word of the ui's URLs (/<org>/<space path>/docs) no space may be
+# called: the records (any type a tool declares with store: dsm), the questions asked of the
+# person about them, documents (docs) and the register's notices; and the state kinds, the nouns
+# its commands name that have no files of their own (anfs-gptfs Q8): the decisions (ADRs), the
+# docs stores
 meta:
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
   layer: agents
@@ -38,36 +39,24 @@ meta:
   section: section.schema.yml
   # files, fields and keeps: what only dsm reads and writes (core AGENTS.md, "One tool keeps each
   # kind"; lib/anfs/ownership.sh): every other tool goes through dsm's commands
-  # A record kind with store: dsm (items, units) has its files kept by dsm's store layer, written
-  # by dsm record create|update|commit from the declaration: place: (where a new one goes), id:
-  # (prefix: the store's prefix and a hash; name: the name given), alias: (fields: where its names
-  # are, the first the one dsm writes; unless: the fields' values once it no longer holds its word,
-  # or while: those while it does; latest: the field that orders those that no longer hold it) and links: (fields holding ids: the
-  # index's links); its fields: are its tool's
+  # A record kind with store: dsm (another tool's: wim's items and units) has its files kept by
+  # dsm's store layer, written by dsm record create|update|commit from the declaration: place:
+  # (where a new one goes), id: (prefix: the store's prefix and a hash; name: the name given),
+  # alias: (fields: where its names are, the first the one dsm writes; unless: the fields' values
+  # once it no longer holds its word, or while: those while it does; latest: the field that orders
+  # those that no longer hold it) and links: (fields holding ids: the index's links); its fields:
+  # are its tool's. records: the state kind of them all, the noun of dsm's own record commands
   kinds:
-    - name: items
-      class: record
-      noun: item
-      files: ["items/*.md"]
-      fields: [state, needs, alias, closed]
-      store: dsm
-      place: "items/{id}-{slug}.md"
-      id: prefix
-      alias: {fields: [alias, report], unless: {state: [done, dropped]}, latest: closed}
-      links: [after]
-    - {name: units, class: record, noun: unit, files: ["units/*.md", "units/*/*.md"], store: dsm, place: "units/{name}.md", id: name}
+    - {name: records, class: state, noun: record}
     # the questions asked of the person about a record (FORMAT.md 2.10): <id>.qa.yml beside it
-    - {name: questions, class: record, noun: question, files: ["items/*.qa.yml"]}
+    - {name: questions, class: record, noun: question, files: ["*/*.qa.yml"]}
     - name: docs
       class: record
       noun: doc
       files: ["adr/*.md", "standards/*.md", "guides/*.md", "notes/*.md", "reports/*.md",
         "releases/*.md", "context/*.md", GLOSSARY.md]
     - {name: register, class: record, noun: notice, files: ["notices/*.md"]}
-    - {name: logs, class: state, noun: log}
     - {name: decisions, class: state, noun: decision}
-    - {name: features, class: state, noun: feature}
-    - {name: graphs, class: state, noun: graph}
     - {name: stores, class: state, noun: store}
   keeps:
     state: [dsm]

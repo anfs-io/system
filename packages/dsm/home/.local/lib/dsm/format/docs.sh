@@ -771,8 +771,9 @@ _doc_row() {
     "$FMT_SRC/$p" "$REPLY" "${DOC_FM[$p]:-}"
 }
 
-# dsm decision list [dir]: every ADR and every unit's D<n>, newest first: DECISION DATE STATUS UNIT
-# TITLE; --json adds ref, kind, path, line, by, supersedes, superseded_by, justifies
+# dsm decision list [dir]: every ADR, newest first: DECISION DATE STATUS UNIT TITLE; --json adds
+# ref, kind, path, line, by, supersedes, superseded_by, justifies (the units' D<n>, which documents
+# name too, are wim decision list's)
 _fmt_cmd_decision() {
   local k rows=() just
   _fmt_source "${1:-}"
@@ -781,6 +782,7 @@ _fmt_cmd_decision() {
   _doc_ready
   _doc_decisions
   for k in ${DECS[@]+"${DECS[@]}"}; do
+    [[ "${DEC_KIND[$k]}" == adr ]] || continue
     just="${JUSTIFIES[$k]:-}"
     rows+=("$(anfs_row "${DEC_ID[$k]}" "${DEC_DATE[$k]}" "${DEC_STATUS[$k]}" "${DEC_UNIT[$k]}" "${DEC_TITLE[$k]}" \
       "$k" "${DEC_KIND[$k]}" "${DEC_PATH[$k]}" "${DEC_LINE[$k]}" "${DEC_BY[$k]}" "${DEC_SUP[$k]}" "${DEC_SUPBY[$k]}" "$just")")
@@ -856,7 +858,30 @@ _doc_show() {
   anfs_detail
 }
 
-# --- dsm doc create, create --attach --------------------------------------------------------
+# dsm show <path> of a document (FORMAT.md 2.9; an attachment of a record is the document it is):
+# its fields, relations and what names it (_doc_show); --front-matter, its front matter whole as
+# JSON (a tool's document's own keys, nested ones too); --url its link. 1 (nothing said) when
+# <ref> is no document's path: dsm show reads it as a record
+_fmt_cmd_show_doc() {
+  local ref="${1:-}" dp
+  [[ "$ref" == */* || "$ref" == *.md ]] || return 1
+  _fmt_source "${CLI_OPT[source]:-}"
+  _fmt_require_v2
+  _fmt_load
+  _doc_ready
+  _doc_find "$ref" || return 1
+  dp="$REPLY"
+  if [[ "${CLI_OPT[front-matter]:-false}" == true ]]; then
+    yq --front-matter=extract -o=json -I=0 '. // {}' "$FMT_SRC/$dp" 2>/dev/null ||
+      anfs_fail 65 "$dp: its front matter is not YAML"
+    return 0
+  fi
+  _fmt_url doc "$dp"
+  if [[ "${CLI_OPT[url]:-false}" == true ]]; then _fmt_url_only "$REPLY"; return 0; fi
+  _doc_show "$dp" "$REPLY"
+}
+
+# --- dsm doc create, doc create --attach -----------------------------------------------------
 
 # The next ADR's file name for <slug> into REPLY: the project's pattern's numbering (docs.adr's
 # pattern: 0008-<slug>.md), else <prefix>-NNN-<slug>.md, one past the highest there

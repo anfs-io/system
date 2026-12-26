@@ -37,13 +37,13 @@ DSM_MAP_FILE=.anfs/commits-map.tsv
 # (every trailer paragraph, not only git's last: trailers.awk)
 DSM_TRAILER=Dsm-Item
 DSM_TRAILERS_AWK="${BASH_SOURCE[0]%/*}/trailers.awk"
-# The names a store had before dsm, read only until `dsm migrate` moves it off them (and by migrate
-# itself): its settings file, and the tool its README's format line, its units' generated lists
-# and its commits' trailer were named for. The one place they are named
+# The names a store had before dsm (anfs-rp3dk Q7: every store has moved off them, and dsm migrate
+# no longer does it): its settings file, read until a store has .anfs/store.yml, and the tool its
+# README's format line was named for (the 2.1 documents' freeze reads its history). The one place
+# they are named
 DSM_OLD_FILE=chorus.yml
 DSM_OLD_TOOL=chorus
 
-die()  { anfs_die "$@"; }
 fail() { anfs_fail "$@"; }
 
 US="$ANFS_US"
@@ -225,7 +225,6 @@ _val() {
   REPLY="${v//$GS/$'\n'}"
 }
 
-
 # --- The libraries (~/.local/lib/dsm/format/, index/), each once ------------------------------
 
 # The format library, once
@@ -346,16 +345,6 @@ STORES_HEAD="#dsm stores v2"
 # A project's name: a file name, no dot first
 _name_ok() { [[ "$1" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]]; }
 
-# <path> with a leading ~ expanded, into REPLY; 1 when it is not absolute
-_expand() {
-  REPLY="$1"
-  case "$REPLY" in
-    "~") REPLY="$HOME" ;;
-    "~/"*) REPLY="$HOME/${REPLY#\~/}" ;;
-  esac
-  [[ "$REPLY" == /* ]]
-}
-
 # The canonical git common directory of the repo at <dir> into REPLY (one git); 1 when none
 _common_of() {
   local out
@@ -373,7 +362,6 @@ _project_lib() {
   source "$DSM_LIB/stores.sh"
   _PJ_LOADED=1
 }
-
 
 _cache_fresh() {
   local file="$1" head="$2" line
@@ -495,8 +483,6 @@ _stores_load() {
   done
   return 0
 }
-
-
 
 # The index of project <name> into REPLY; 1 when there is none (or its file is not right)
 _project_index() {
@@ -776,5 +762,4 @@ _dsm_generated() {
   _now; _rp_iso_now "$REPLY"
   REPLY="generated: {by: $by, at: \"$REPLY\"}"
 }
-
 

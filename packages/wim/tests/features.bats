@@ -50,14 +50,14 @@ setup() {
   run wim feature list empty
   [ "$status" -eq 0 ]
   [[ "$output" == *"no feature catalog"* ]]
-  run dsm --json feature list empty
+  run wim --json feature list empty
   [ "$output" = "[]" ]
 }
 
 @test "show: a unit lists its catalog; a row by its slug; a row with an item shows the item" {
   run wim show crm
   [[ "$output" == *"Features:"*"1. P1 Contacts  (acme-k3q7, done)"*"3. Merge  (deferred)"* ]]
-  run dsm --json show crm
+  run wim --json show crm
   [ "$(jf "$output" '.features | length')" = 4 ]
   [ "$(jf "$output" '.features[1] | "\(.slug) \(.priority) \(.item)"')" = "crm#filters-sort-search 2 null" ]
   run wim show 'crm#merge'
@@ -78,9 +78,9 @@ setup() {
   [[ "${lines[0]}" == $'acme-k3q7\tcrm\t1\t1\tdone\tmerged\t'* ]]
   [[ "${lines[2]}" == $'-\tcrm\t3\t-\tdeferred\tmerged\t'* ]]
   [[ "${lines[3]}" == $'-\tcrm\t4\t3\t-\tactive\t'* ]]
-  run dsm --json show acme-k3q7
+  run wim --json show acme-k3q7
   [ "$(jf "$output" '.merged')" = 1 ]
-  run dsm --json show 'crm#merge'
+  run wim --json show 'crm#merge'
   [ "$(jf "$output" '.commit_log[0].subject')" = "merge dupes" ]
 }
 

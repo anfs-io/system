@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034,SC2153 # the globals are dsm's, format.sh's and index.sh's (P_*, FMT_*, IDX_*, CHAIN)
-# dsm search (anfs-yntw1, anfs-hw0r8): words looked for in the index's FTS5 tables (items, units,
-# documents, Q&A questions, the register's notices, commit subjects) and in the event log's lines, across the stores a
+# dsm search (anfs-yntw1, anfs-hw0r8): words looked for in the index's FTS5 tables (the records of
+# the types the store keeps, documents, Q&A questions, the register's notices, commit subjects) and in the event log's lines, across the stores a
 # reader sees: the source's store, then each store above it (its parent spaces' docs, up to the
 # top), nearest first. Federated: each store's own index, brought current, ATTACHed to one query;
-# nothing is copied. The work first (items, units, documents, questions), then the history (commits,
+# nothing is copied. The records first (each type's, its noun: item, unit), documents, questions, then the history (commits,
 # events), each the best matches first (FTS5's bm25; an event matches by its words, unranked).
 # Sourced by dsm after format.sh and index.sh, for dsm search only.
 #
@@ -14,11 +14,30 @@
 # order), all of them (AND); a word ending in * is a prefix (orient*); OR and NOT, in capitals,
 # are FTS5's. A snippet marks what matched with « and ».
 
-# The search's result types, and the tables each is read from
-SR_TYPES="item unit doc qa notice commit event"
+# The search's result types (the records' first: _sr_types_init), and the tables each is read from
+SR_TYPES="doc qa notice commit event"
 # Per type, the FTS5 columns title: and body: name ("" none: a scoped word leaves the type out)
-declare -gA SR_TCOL=([item]=title [unit]=objective [doc]=title [qa]=prompt [notice]=title [commit]=subject [event]=title)
-declare -gA SR_BCOL=([item]=body [unit]=body [doc]=body [qa]=note [notice]=summary [commit]="" [event]=body)
+declare -gA SR_TCOL=([doc]=title [qa]=prompt [notice]=title [commit]=subject [event]=title)
+declare -gA SR_BCOL=([doc]=body [qa]=note [notice]=summary [commit]="" [event]=body)
+# A record's type by its noun (item: items), the grep's lines of them (dir:noun:kind:id rule)
+declare -gA SR_REC=()
+SR_RECS=""
+
+# The record types the store keeps (records.sh's _rec_types), each by its noun, first in
+# SR_TYPES; once
+_sr_types_init() {
+  [[ -z "${_SR_INIT:-}" ]] || return 0
+  _SR_INIT=1
+  local t n out=""
+  _rec_types
+  for t in ${REC_TYPES[@]+"${REC_TYPES[@]}"}; do
+    n="${REC_NOUN[$t]}"
+    SR_REC[$n]="$t" SR_TCOL[$n]=title SR_BCOL[$n]=body
+    out+="$n "
+    SR_RECS+="${SR_RECS:+ }${REC_DIR[$t]}:$n:$t:${REC_IDRULE[$t]}"
+  done
+  SR_TYPES="$out$SR_TYPES"
+}
 
 # The query <word>... parsed into SR_TK (op or term), SR_TF (a term's field: "", title, body), SR_TS
 # (* for a prefix) and SR_TT (its text, quotes dropped); SR_NOTOKEN the words with no letter or digit
@@ -122,6 +141,7 @@ _sr_since() {
 # separated); else every type (the list's filter then does the rest)
 _sr_types() {
   local f="${CLI_FILTER[type]:-}" t out=""
+  _sr_types_init
   REPLY="$SR_TYPES"
   [[ -n "$f" && "$f" != *$'\n'* && "$f" != *[\*\?\[]* ]] || return 0
   for t in ${f//,/ }; do
@@ -159,19 +179,21 @@ _sr_store_sql() {
     printf '%s' "$sep"
     sep=$'\nUNION ALL\n'
     case "$t" in
-      item)
-        printf "SELECT 'item', i.id, i.title, NULL, bm25(items_fts, 4.0, 1.0, 8.0), i.kind, i.state, i.unit, i.created, %s || i.path, %s || '/items/' || i.id || %s, %s, items_fts.rowid FROM %s.items_fts JOIN %s.items i ON i.n = items_fts.rowid WHERE items_fts MATCH %s" \
-          "$src" "$base" "$q" "$cols" "$s" "$s" "$mq"
-        [[ -z "$SR_SINCE" ]] || printf ' AND (i.created >= %s OR i.closed >= %s)' "$SR_SINCE" "$SR_SINCE" ;;
-      unit)
-        printf "SELECT 'unit', u.id, u.objective, NULL, bm25(units_fts, 2.0, 1.0), NULL, u.state, u.id, NULL, %s || u.path, %s || '/units/' || u.id || %s, %s, units_fts.rowid FROM %s.units_fts JOIN %s.units u ON u.n = units_fts.rowid WHERE units_fts MATCH %s" \
-          "$src" "$base" "$q" "$cols" "$s" "$s" "$mq" ;;
+      doc|qa|notice|commit|event) ;;
+      *)
+        # a record of a type the store keeps: its fields' kind, state, unit and created, when it has them
+        _idx_q "${SR_REC[$t]}"
+        printf "SELECT %s, r.id, r.title, NULL, bm25(records_fts, 4.0, 1.0, 8.0), json_extract(r.fields, '\$.kind'), json_extract(r.fields, '\$.state'), json_extract(r.fields, '\$.unit'), json_extract(r.fields, '\$.created'), %s || r.path, %s || '/' || r.type || '/' || r.id || %s, %s, records_fts.rowid FROM %s.records_fts JOIN %s.records r ON r.n = records_fts.rowid WHERE records_fts MATCH %s AND r.type = %s" \
+          "'$t'" "$src" "$base" "$q" "$cols" "$s" "$s" "$mq" "$REPLY"
+        [[ -z "$SR_SINCE" ]] || printf " AND (json_extract(r.fields, '\$.created') >= %s OR json_extract(r.fields, '\$.closed') >= %s)" "$SR_SINCE" "$SR_SINCE" ;;
+    esac
+    case "$t" in
       doc)
         printf "SELECT 'doc', d.path, d.title, NULL, bm25(docs_fts, 4.0, 1.0), d.type, NULL, NULL, NULL, %s || d.path, %s || '/docs/' || d.path || %s, %s, docs_fts.rowid FROM %s.docs_fts JOIN %s.docs d ON d.n = docs_fts.rowid WHERE docs_fts MATCH %s" \
           "$src" "$base" "$q" "$cols" "$s" "$s" "$mq" ;;
       qa)
-        printf "SELECT 'qa', x.item || '#' || x.qid, x.prompt, NULL, bm25(questions_fts), x.type, x.state, NULL, substr(x.asked_at, 1, 10), %s || x.path, %s || '/items/' || x.item || %s, %s, questions_fts.rowid FROM %s.questions_fts JOIN %s.questions x ON x.n = questions_fts.rowid WHERE questions_fts MATCH %s" \
-          "$src" "$base" "$q" "$cols" "$s" "$s" "$mq"
+        printf "SELECT 'qa', x.item || '#' || x.qid, x.prompt, NULL, bm25(questions_fts), x.type, x.state, NULL, substr(x.asked_at, 1, 10), %s || x.path, %s || '/' || (SELECT r.type FROM %s.records r WHERE r.id = x.item LIMIT 1) || '/' || x.item || %s, %s, questions_fts.rowid FROM %s.questions_fts JOIN %s.questions x ON x.n = questions_fts.rowid WHERE questions_fts MATCH %s" \
+          "$src" "$base" "$s" "$q" "$cols" "$s" "$s" "$mq"
         [[ -z "$SR_SINCE" ]] || printf ' AND substr(x.asked_at, 1, 10) >= %s' "$SR_SINCE" ;;
       notice)
         # a notice of the register (FORMAT.md 2.12): its page is the register's
@@ -193,7 +215,7 @@ _sr_store_sql() {
 
 # One store's snippets (schema <s>, place <ord>): for the rows the ranking kept (temp.top) only,
 # each FTS5 table's snippet() of them (MATCH and their rowids), an event's its data around the word.
-# An item's snippet is never its ids column's (the id is the REF): its body's, else its title's
+# A record's snippet is never its ids column's (the id is the REF): its body's, else its title's
 _sr_snip_sql() {
   local s="$1" ord="$2" t sep="" mq kept
   local m="'«', '»', '…', 14"
@@ -204,10 +226,7 @@ _sr_snip_sql() {
     printf '%s' "$sep"
     sep=$'\nUNION ALL\n'
     case "$t" in
-      item)
-        printf "SELECT 'item', %s, rowid, CASE WHEN snippet(items_fts, -1, %s) <> snippet(items_fts, 2, %s) THEN snippet(items_fts, -1, %s) WHEN instr(snippet(items_fts, 1, %s), '«') > 0 THEN snippet(items_fts, 1, %s) WHEN instr(snippet(items_fts, 0, %s), '«') > 0 THEN snippet(items_fts, 0, %s) END FROM %s.items_fts WHERE items_fts MATCH %s AND %s" \
-          "$ord" "$m" "$m" "$m" "$m" "$m" "$m" "$m" "$s" "$mq" "$kept" ;;
-      unit|doc|qa|notice)
+      doc|qa|notice)
         local f="${t}s_fts"
         [[ "$t" != qa ]] || f=questions_fts
         printf "SELECT '%s', %s, rowid, snippet(%s, -1, %s) FROM %s.%s WHERE %s MATCH %s AND %s" \
@@ -219,6 +238,10 @@ _sr_snip_sql() {
         _idx_q "$SR_EVW"
         printf "SELECT 'event', %s, e.rowid, replace(substr(COALESCE(e.data, ''), max(1, instr(lower(COALESCE(e.data, '')), %s) - 40), 120), char(10), ' ') FROM %s.events e WHERE e.%s" \
           "$ord" "$REPLY" "$s" "$kept" ;;
+      *)
+        # a record: never its ids column's snippet (the id is the REF): its body's, else its title's
+        printf "SELECT '%s', %s, rowid, CASE WHEN snippet(records_fts, -1, %s) <> snippet(records_fts, 2, %s) THEN snippet(records_fts, -1, %s) WHEN instr(snippet(records_fts, 1, %s), '«') > 0 THEN snippet(records_fts, 1, %s) WHEN instr(snippet(records_fts, 0, %s), '«') > 0 THEN snippet(records_fts, 0, %s) END FROM %s.records_fts WHERE records_fts MATCH %s AND %s" \
+          "$t" "$ord" "$m" "$m" "$m" "$m" "$m" "$m" "$m" "$s" "$mq" "$kept" ;;
     esac
   done
 }
@@ -237,8 +260,8 @@ _sr_cmd() {
   SR_SINCE=""
   if [[ -n "${CLI_OPT[since]:-}" ]]; then _sr_since "${CLI_OPT[since]}"; _idx_q "$REPLY"; SR_SINCE="$REPLY"; fi
   _sr_types; SR_WANT="$REPLY"
-  # units and documents have no date here: --since leaves them out
-  [[ -z "$SR_SINCE" ]] || { SR_WANT=" $SR_WANT "; SR_WANT="${SR_WANT/ unit / }"; SR_WANT="${SR_WANT/ doc / }"; }
+  # documents have no date here: --since leaves them out (a record without created or closed too)
+  [[ -z "$SR_SINCE" ]] || { SR_WANT=" $SR_WANT "; SR_WANT="${SR_WANT/ doc / }"; }
   declare -gA SR_MQS=()
   for t in $SR_WANT; do
     if [[ "$t" == event ]]; then _sr_ev_sql; SR_EV="$REPLY"; SR_MQS[event]=1; continue; fi
@@ -257,7 +280,7 @@ _sr_cmd() {
     j="${chain[$k]}"
     if (( k > 0 )); then
       FMT_SRC="${P_SCANON[$j]}" FMT_PI="$j"
-      [[ -d "$FMT_SRC/items" ]] || continue
+      _rec_in_store "$FMT_SRC" || continue
     fi
     if ! _idx_usable; then
       (( k > 0 )) && continue
@@ -420,14 +443,20 @@ function unq(v) {
   else sub(/[ \t]+#.*$/, "", v)
   return v
 }
-function kindof(rel,   base, stem) {
+# a record type in its directory (RECS: dir:noun:kind:idrule, space-separated): a .md in a
+# directory of it is a document, <id>.qa.yml its questions, any other file of it nothing; its own
+# .md (no dot in its stem) the record
+function kindof(rel,   base, stem, i, n, r, d, sub2) {
   base = rel; sub(/^.*\//, "", base); stem = base; sub(/\.md$/, "", stem)
-  if (rel ~ /^items\/[^\/]+\/.*\.md$/) return "doc"
-  if (rel ~ /^items\/[^\/]+\.qa\.yml$/) return "qa"
-  if (rel ~ /^items\/[^\/]+\.md$/) return (stem ~ /\./) ? "doc" : "item"
-  if (rel ~ /^items\//) return ""
-  if (rel ~ /^units\/[^\/]+\/.*\.md$/) return "doc"
-  if (rel ~ /^units\/[^\/]+\.md$/) return (stem ~ /\./) ? "doc" : "unit"
+  for (i = 1; i <= NREC; i++) {
+    d = RD[i]
+    if (substr(rel, 1, length(d) + 1) != d "/") continue
+    sub2 = substr(rel, length(d) + 2)
+    if (sub2 ~ /^[^\/]+\/.*\.md$/) return "doc"
+    if (sub2 ~ /^[^\/]+\.qa\.yml$/) return "qa"
+    if (sub2 ~ /^[^\/]+\.md$/) { if (stem ~ /\./) return "doc"; RI = i; return RN[i] }
+    return ""
+  }
   if (rel ~ /^notices\/[^\/]+\.qa\.yml$/ || rel ~ /^notices\/[^\/]+\/.*/) return ""
   if (rel ~ /^notices\/[^\/]+\.yml$/) return "notice"
   if (rel ~ /\.md$/) return "doc"
@@ -441,7 +470,7 @@ function meta(f, type, ln,   line, n, fm, k, v, yml) {
     sub(/\r$/, "", line)
     if (!yml) {
       if (n == 1 && line ~ /^---[ \t]*$/) { fm = 1; continue }
-      if (fm && line ~ /^(---|\.\.\.)[ \t]*$/) { fm = 0; if (type != "doc" || M["title"] != "") break; continue }
+      if (fm && line ~ /^(---|\.\.\.)[ \t]*$/) { fm = 0; if (M["title"] != "") break; continue }
       if (!fm) { if (line ~ /^# /) { H = line; sub(/^#[ \t]+/, "", H); break } if (n > 400) break; continue }
     }
     if (type == "qa") {
@@ -468,7 +497,12 @@ function cut(t,   n, w, i, at, a, b, out) {
   for (i = a; i <= b; i++) out = out (i > a ? " " : "") w[i]
   return out ((b < n) ? "…" : "")
 }
-BEGIN { FS = US; split("item unit doc qa notice", o, " "); for (i in o) ORD[o[i]] = i }
+BEGIN {
+  FS = US
+  NREC = split(RECS, rr, " ")
+  for (i = 1; i <= NREC; i++) { split(rr[i], f, ":"); RD[i] = f[1]; RN[i] = f[2]; RK[i] = f[3]; RID[i] = f[4]; ORD[f[2]] = i }
+  split("doc qa notice", o, " "); for (i in o) ORD[o[i]] = NREC + i
+}
 {
   path = $1; ln = $2 + 0; text = $0; sub(/^[^\037]*\037[^\037]*\037/, "", text)
   rel = substr(path, length(DIR) + 2)
@@ -478,22 +512,23 @@ BEGIN { FS = US; split("item unit doc qa notice", o, " "); for (i in o) ORD[o[i]
   base = rel; sub(/^.*\//, "", base); stem = base; sub(/\.(md|qa\.yml|yml)$/, "", stem)
   nid = split(stem, ip, "-"); fid = (nid >= 2) ? ip[1] "-" ip[2] : stem
   ref = ""; title = ""; kind = ""; state = ""; unit = ""; date = ""; url = ""
-  if (type == "item") {
-    ref = (M["id"] != "") ? M["id"] : fid; title = M["title"]; kind = M["kind"]; state = M["state"]
-    unit = M["unit"]; date = M["created"]; if (BASE != "") url = BASE "/items/" ref Q
-  } else if (type == "unit") {
-    ref = (M["id"] != "") ? M["id"] : stem; title = M["objective"]; state = M["state"]; unit = ref
-    if (BASE != "") url = BASE "/units/" ref Q
-  } else if (type == "doc") {
+  if (type == "doc") {
     ref = rel; title = (M["title"] != "") ? M["title"] : H; kind = M["type"]
     if (BASE != "") url = BASE "/docs/" rel Q
   } else if (type == "qa") {
     it = (M["item"] != "") ? M["item"] : fid
     ref = (QID != "") ? it "#" QID : it; title = QP
-    if (BASE != "") url = BASE "/items/" it Q
+    d = rel; sub(/\/[^\/]*$/, "", d)
+    for (i = 1; i <= NREC; i++) if (RD[i] == d && BASE != "") url = BASE "/" RK[i] "/" it Q
   } else if (type == "notice") {
     ref = (M["id"] != "") ? M["id"] : stem; title = M["title"]; state = M["state"]
     date = substr(M["posted_at"], 1, 10); if (BASE != "") url = BASE "/register/" ref Q
+  } else {
+    # a record: its id (from the front matter, else from its name: a prefix id is two words, or the
+    # stem), its title (else its heading), the kind, state, unit and created of its fields
+    ref = (M["id"] != "") ? M["id"] : ((RID[RI] == "prefix") ? fid : stem)
+    title = (M["title"] != "") ? M["title"] : H; kind = M["kind"]; state = M["state"]
+    unit = M["unit"]; date = M["created"]; if (BASE != "") url = BASE "/" RK[RI] "/" ref Q
   }
   gsub(/[\037\n]/, " ", title)
   printf "%d%s%d%s%s%s", SO, US, ORD[type], US, rel, US
@@ -529,14 +564,14 @@ _sr_grep_cmd() {
       j="${chain[$k]}"
       if (( k > 0 )); then
         FMT_SRC="${P_SCANON[$j]}"
-        [[ -d "$FMT_SRC/items" ]] || continue
+        _rec_in_store "$FMT_SRC" || continue
       fi
       local base="" q="" label="" sid=""
       if [[ -n "${DSM_UI_URL:-}" ]]; then
         _fmt_ui_base "$j"; base="$REPLY"
       fi
       [[ -z "$j" ]] || label="${P_NAME[$j]}" sid="${P_STORE[$j]}"
-      "${rg[@]}" --field-match-separator "$US" -g '*.md' -g '*.yml' -r '«$0»' -e "$pat" -- "$FMT_SRC" 2>>"$err" | awk -v US="$US" -v DIR="$FMT_SRC" -v SO="$k" -v WANT="$SR_WANT" -v BASE="$base" -v Q="$q" \
+      "${rg[@]}" --field-match-separator "$US" -g '*.md' -g '*.yml' -r '«$0»' -e "$pat" -- "$FMT_SRC" 2>>"$err" | awk -v US="$US" -v DIR="$FMT_SRC" -v SO="$k" -v WANT="$SR_WANT" -v BASE="$base" -v Q="$q" -v RECS="$SR_RECS" \
           -v LABEL="$label" -v SID="$sid" "$_SR_GREP_AWK"
     done | LC_ALL=C sort -t "$US" -k1,1n -k2,2n -k3,3 |
       awk -v US="$US" '

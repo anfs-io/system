@@ -60,7 +60,8 @@ acts() {
   [ "$(jf "$output" .result.id)" = org-aaaa ]
   [ -f notices/org-aaaa.yml ]
   # the item's id skips the notice's
-  DSM_ID_TRY="aaaa bbbb" run dsm create --json --kind task 'An item'
+  printf -- '---\ntype: item\ntitle: An item\nkind: task\nstate: draft\n---\n\n# An item\n' > "$BATS_TEST_TMPDIR/item.md"
+  DSM_ID_TRY="aaaa bbbb" run dsm create --type items --from "$BATS_TEST_TMPDIR/item.md" --json
   [ "$status" -eq 0 ]
   [ "$(jf "$output" .result.id)" = org-bbbb ]
   git add -A && git commit -qm item

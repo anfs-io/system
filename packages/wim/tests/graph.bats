@@ -58,33 +58,29 @@ machine() {
 # Each item's "<id>:<blocked>:<blocked_by joined by +>:<depth>:<unblocks>", in id order
 derived() { jf "$1" '[sort_by(.id)[] | "\(.id):\(.blocked):\(.blocked_by | join("+")):\(.depth // "-"):\(.unblocks // "-")"] | join(" ")'; }
 
-@test "list: blocked, blocked_by, depth, unblocks; through a filter; --unblocked; a page's worked out for its rows alone" {
+@test "list: blocked, blocked_by, depth, unblocks; through a filter; --unblocked; a page's rows as every item's" {
   machine
   run wim list --repo alpha/docs --json
   [ "$status" -eq 0 ]
   want="alp-a0a0:false::-:- alp-a1a1:false::0:3 alp-a2a2:true:alp-a1a1:1:1 alp-a3a3:true:alp-a2a2:2:0 alp-a4a4:true:alp-a1a1:1:0 alp-a5a5:false::0:0 alp-a6a6:false:alp-a2a2:-:- alp-a7a7:true:bet-b1b1+alp-zzzz:1:0 alp-a8a8:false::0:0 alp-a9a9:true:zzzzzzzzz9:zzz-q1q1:1:0"
   [ "$(derived "$output")" = "$want" ]
-  # paged (anfs-2osq0): each page's derived for its rows alone (as wim show does for one), the
-  # same as every item's; the table's too
+  # paged (anfs-2osq0): each page's the same as every item's (wim's cache derives the graph once,
+  # for every item, under the store's version); the table's too
   local rows="" cur="" out
   while :; do
-    run --separate-stderr dsm -d list --repo alpha/docs --json --limit 3 ${cur:+--after "$cur"}
-    [[ "$stderr" == *"list: the graph derived for the page's "[0-9]" rows"* && "$stderr" != *"for every item"* ]]
+    run --separate-stderr wim list --repo alpha/docs --json --limit 3 ${cur:+--after "$cur"}
     rows+="$(jq -c '.rows[]' <<< "$output")"$'\n'
     cur=$(jq -r '.next_cursor // empty' <<< "$output")
     [[ -n "$cur" ]] || break
   done
   [ "$(derived "$(jq -sc . <<< "$rows")")" = "$want" ]
-  run --separate-stderr dsm -d list --repo alpha/docs --limit 4 --columns=id,blocked,blocked_by,depth,unblocks
-  [[ "$stderr" == *"list: the graph derived for the page's 4 rows"* ]]
+  run --separate-stderr wim list --repo alpha/docs --limit 4 --columns=id,blocked,blocked_by,depth,unblocks
   [ "$output" = "$(ANFS_TABLE=tsv wim list --repo alpha/docs --columns=id,blocked,blocked_by,depth,unblocks | head -4)" ]
-  # a filter or a sort on a derived key: every item's first, then the page
-  run --separate-stderr dsm -d list --repo alpha/docs --unblocked --limit 2 --json
-  [[ "$stderr" == *"list: the graph derived for every item"* ]]
+  # a filter or a sort on a derived key, then the page
+  run --separate-stderr wim list --repo alpha/docs --unblocked --limit 2 --json
   # what can start now (it was dsm next): ready, the first first
   [ "$(jf "$output" '[.rows[].id] | join(" ")')" = "alp-a5a5 alp-a1a1" ]
-  run --separate-stderr dsm -d list --repo alpha/docs --sort=-depth,id --limit 2 --columns=id
-  [[ "$stderr" == *"list: the graph derived for every item"* ]]
+  run --separate-stderr wim list --repo alpha/docs --sort=-depth,id --limit 2 --columns=id
   [ "$output" = $'alp-a3a3\nalp-a2a2' ]
   # the index's rows through a filter
   run wim list --repo alpha/docs --state ready --unblocked --json

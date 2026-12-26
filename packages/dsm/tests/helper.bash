@@ -8,6 +8,9 @@
 
 # this helper's directory (rsm's and cxm's helpers source it from theirs)
 _DSM_TESTS=$(cd -P "${BASH_SOURCE[0]%/*}" && pwd -P)
+# core's seed_kinds: the kinds register's cache in the test's state
+# shellcheck source=../../core/tests/kinds.bash
+source "$_DSM_TESTS/../../core/tests/kinds.bash"
 
 # not <command> [args...]: succeeds when the command fails. A bare `! command` fails a test only as
 # its last line (bash's errexit ignores a negated command); a call to not fails it anywhere.
@@ -47,6 +50,9 @@ dsm_setup() {
   stubs
   PATH="$BATS_TEST_TMPDIR/bin:$(dirname "$(command -v bash)"):$(dirname "$(command -v git)"):$(dirname "$(command -v yq)"):$(dirname "$(command -v jq)"):/usr/bin:/bin:/usr/sbin:/sbin"
   export PATH
+  # the kinds register's cache, as ppm's installs write it: dsm's kinds, and the record types a
+  # tool declares with store: dsm (wim's items and units: the fixtures' records)
+  BATS_TEST_TMPDIR=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P) seed_kinds dsm wim
   cd "$HOME" || return 1
 }
 

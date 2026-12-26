@@ -1,6 +1,7 @@
 #!/usr/bin/env bats
 # dsm count (anfs-tfja3): what waits on the person in many stores, in one call, from the stores'
-# indexes: the items waiting, the open questions, the notices owed, each a count and its first rows,
+# indexes: the open questions, the notices owed, each a count and its first rows (the items waiting
+# are wim count's: wim's counts.bats),
 # with the store's version and when its index was brought current. The tree is notices.bats's: org
 # (its docs: the register), org/marketing, org/tech, org/product (no docs of its own).
 # Run: bats packages/dsm/tests/counts.bats </dev/null
@@ -50,41 +51,23 @@ tree() {
   rm -f .cache/dsm/projects.tsv .cache/dsm/stores.tsv
 }
 
-@test "counts: what waits, the open questions and the owed notices of each store, as the lists say" {
+@test "counts: the open questions and the owed notices of each store, as the lists say; no items waiting (wim count's)" {
   tree
   run dsm count --repo org/marketing/docs --repo org/tech/docs --json
   [ "$status" -eq 0 ]
   [ "$(jf "$output" 'map(.repo) | join(",")')" = "org/marketing/docs,org/tech/docs" ]
-  [ "$(jf "$output" 'map("\(.waiting.count)/\(.questions.count)/\(.notices.count)") | join(",")')" = "2/1/0,1/0/0" ]
-  # the first rows: the longest waiting first, then the more urgent
-  [ "$(jf "$output" '.[0].waiting.rows | map(.id) | join(",")')" = "mkt-bbbb,mkt-aaaa" ]
+  [ "$(jf "$output" 'map("\(.questions.count)/\(.notices.count)") | join(",")')" = "1/0,0/0" ]
+  [ "$(jf "$output" 'map(has("waiting")) | any')" = false ]
   [ "$(jf "$output" '.[0].questions.rows | map("\(.item) \(.id) \(.prompt)") | join(",")')" = "mkt-aaaa Q1 Ship it?" ]
-  # what the lists say
-  [ "$(dsm list --repo org/marketing/docs --json | jq '[.[] | select(.needs == "person" and (.state | IN("done", "dropped") | not))] | length')" = 2 ]
+  # what the list says
   [ "$(dsm question list --repo org/marketing/docs --state open --json | jq length)" = 1 ]
   # --limit: the counts stay, the rows are the first n (0: none)
-  run dsm count --repo org/marketing/docs --limit 1 --json
-  [ "$(jf "$output" '.[0].waiting | "\(.count) \(.rows | length)"')" = "2 1" ]
   run dsm count --repo org/marketing/docs --limit 0 --json
-  [ "$(jf "$output" '.[0] | "\(.waiting.rows | length) \(.questions.rows | length)"')" = "0 0" ]
+  [ "$(jf "$output" '.[0].questions | "\(.count) \(.rows | length)"')" = "1 0" ]
   # the text
   run dsm count --repo org/marketing/docs --repo org/tech/docs
   [[ "$output" == *"org/marketing/docs"* ]]
   [[ "$output" == *"org/tech/docs"* ]]
-}
-
-@test "counts: an item whose needs: is a list holding person waits on the person; list --needs person lists it, from the index and the files (anfs-2qwi5)" {
-  tree
-  local d=spaces/org/marketing/docs
-  file "$d/items/mkt-ffff-six.md" "$(item mkt-ffff Six ready 'needs: [person, mkt-dddd]\n' 2026-12-01)"
-  file "$d/items/mkt-gggg-seven.md" "$(item mkt-gggg Seven ready 'needs: [mkt-dddd]\n' 2026-12-01)"
-  git -C "$d" add -A && git -C "$d" commit -qm more
-  run dsm count --repo org/marketing/docs --json
-  [ "$status" -eq 0 ]
-  [ "$(jf "$output" '.[0].waiting.count')" = 3 ]
-  [ "$(jf "$output" '.[0].waiting.rows | map(.id) | join(",")')" = "mkt-ffff,mkt-bbbb,mkt-aaaa" ]
-  local want="mkt-aaaa,mkt-bbbb,mkt-cccc,mkt-ffff"
-  [ "$(dsm list --repo org/marketing/docs --needs person --json | jq -r 'map(.id) | sort | join(",")')" = "$want" ]
 }
 
 @test "counts: the notices a store's space owes, from the register; once for the stores of one space" {
@@ -117,7 +100,6 @@ tree() {
   run dsm count --repo org/tech/docs --json
   v2=$(jf "$output" '.[0].version')
   [ "$v2" != "$v1" ]
-  [ "$(jf "$output" '.[0].waiting.count')" = 2 ]
   # the same change committed: another version again
   git -C spaces/org/tech/docs add -A && git -C spaces/org/tech/docs commit -q -m six
   [ "$(dsm count --repo org/tech/docs --json | jq -r '.[0].version')" != "$v2" ]
@@ -128,7 +110,7 @@ tree() {
   run dsm count --repo org/nowhere/docs --repo org/tech/docs --json
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '.[0] | .repo + ": " + (.error | tostring)')" = "org/nowhere/docs: dsm: org/nowhere/docs: no such wsm repository" ]
-  [ "$(jf "$output" '.[1].waiting.count')" = 1 ]
+  [ "$(jf "$output" '.[1].questions.count')" = 0 ]
   run dsm count --json
   [ "$status" -eq 64 ]
   run dsm count --repo org/tech/docs --limit many --json
