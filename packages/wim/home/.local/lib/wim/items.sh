@@ -444,7 +444,7 @@ _wim_list_rows() {
       "${I_ALIAS[$id]}" "${I_CREATED[$id]}" "${I_CLOSED[$id]}" "${I_PRIORITY[$id]}" "${I_ASSIGNEE[$id]}" \
       "${I_TAGS[$id]}" "${I_REPOS[$id]}" "${PG_MERGED[$id]:-0}" "${PG_OPEN[$id]:-0}" "${PG_BRANCH[$id]:-}" \
       "$REPLY" "${B_DONE[$id]:-}" "${B_TOTAL[$id]:-}" "${I_URL[$id]}" "${WM_RSTORE:-}" \
-      "${DV_BLOCKED[$id]}" "${DV_BY[$id]}" "${DV_DEPTH[$id]}" "${DV_UNBLOCKS[$id]}"
+      "${DV_BLOCKED[$id]}" "${DV_BY[$id]}" "${DV_DEPTH[$id]}" "${DV_UNBLOCKS[$id]}" "${I_BLOB[$id]:-}"
   done
 }
 
@@ -558,6 +558,8 @@ _wim_show_item() {
   anfs_field alias "${I_WORD[$id]}"
   anfs_field kind "${I_KIND[$id]}"
   anfs_field path "${I_PATH[$id]}"
+  # its version: its file's blob, what update --if takes (core AGENTS.md, "The toolkit API")
+  anfs_field version "${I_BLOB[$id]:-}"
   anfs_field url "$url"
   anfs_field state "${I_STATE[$id]}"
   _wim_progress_of "$id"; progress="$REPLY"

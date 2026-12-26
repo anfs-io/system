@@ -151,7 +151,7 @@
 #
 # ERRORS
 #   cli_usage_err [message]  the command used wrongly: the message, its usage line, exit 64
-#   cli_field_err [--exit N] <field> <code> <message>
+#   cli_field_err [--exit N] [--next <cmd>] <field> <code> <message>
 #                            a value refused, naming its field and a code (invalid, required,
 #                            taken, unknown, reserved, too_long): as cli_usage_err (64; --exit
 #                            another), and under --json stderr's last line is
@@ -918,10 +918,12 @@ cli_usage_err() {
 # usage line after a usage error's message); under --json stderr's last line is one JSON object,
 # {"error":"<message>","field":"<field>","code":"<code>"}, and nothing follows it: the toolkit API's
 # error message is a run's last stderr line, so the caller gets it whole.
-# Usage: cli_field_err [--exit N] <field> <code> <message>...
+# --next <cmd>: the command that helps, after the message on a terminal (anfs_fail_next's).
+# Usage: cli_field_err [--exit N] [--next <cmd>] <field> <code> <message>...
 cli_field_err() {
-  local rc="$CLI_EX_USAGE"
+  local rc="$CLI_EX_USAGE" next=""
   [[ "${1:-}" != --exit ]] || { rc="$2"; shift 2; }
+  [[ "${1:-}" != --next ]] || { next="$2"; shift 2; }
   local field="$1" code="$2"
   shift 2
   if _cli_json_on; then
@@ -933,7 +935,8 @@ cli_field_err() {
     declare -F _anfs_log >/dev/null && _anfs_log error "$* ($field: $code, exit $rc)" || true
     exit "$rc"
   fi
-  [[ "$rc" == "$CLI_EX_USAGE" ]] && cli_usage_err "$*"
+  [[ "$rc" != "$CLI_EX_USAGE" || -n "$next" ]] || cli_usage_err "$*"
+  if [[ -n "$next" ]] && declare -F anfs_fail_next >/dev/null; then anfs_fail_next "$rc" "$next" "$*"; fi
   if declare -F anfs_fail >/dev/null; then anfs_fail "$rc" "$*"; fi
   echo "$CLI_TOOL: $*" >&2
   exit "$rc"

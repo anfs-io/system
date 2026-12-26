@@ -221,3 +221,50 @@ STUB
   run wim update acme-x9z2 state=ready --project acme
   [ "$status" -eq 64 ]
 }
+
+@test "version: show's and list's are the item's blob; update --if refuses another (75), nothing written (anfs-sbfx0)" {
+  f=items/acme-x9z2-two.md
+  blob=$(git hash-object "$f")
+  run wim show acme-x9z2 --json
+  [ "$status" -eq 0 ]
+  [ "$(jf "$output" .version)" = "$blob" ]
+  run wim ls --json
+  [ "$(jf "$output" '.[] | select(.id == "acme-x9z2") | .version')" = "$blob" ]
+  head=$(git rev-parse HEAD)
+  run wim update acme-x9z2 priority=2 --if 0000000000000000000000000000000000000000
+  [ "$status" -eq 75 ]
+  [[ "$output" == *"acme-x9z2 changed since it was read"* ]]
+  [ "$(git rev-parse HEAD)" = "$head" ]
+  [ "$(git hash-object "$f")" = "$blob" ]
+  run wim update acme-x9z2 priority=2 --if "$blob"
+  [ "$status" -eq 0 ]
+  grep -q '^priority: 2$' "$f"
+  run wim show acme-x9z2 --json
+  [ "$(jf "$output" .version)" = "$(git hash-object "$f")" ]
+  [ "$(jf "$output" .version)" != "$blob" ]
+}
+
+@test "a refused value names its field: under --json stderr's last line is {error, field, code} (anfs-sbfx0)" {
+  bats_require_minimum_version 1.5.0
+  run --separate-stderr wim update acme-x9z2 state=started --json
+  [ "$status" -eq 64 ]
+  [ "$(printf '%s\n' "$stderr" | tail -n 1 | jq -r '"\(.field) \(.code) \(.error)"')" = "state invalid a state is one of: draft ready done dropped" ]
+  run --separate-stderr wim update acme-x9z2 colour=red --json
+  [ "$(printf '%s\n' "$stderr" | tail -n 1 | jq -r '"\(.field) \(.code)"')" = "colour unknown" ]
+  run --separate-stderr wim update acme-x9z2 unit=nope --json
+  [ "$status" -eq 1 ]
+  [ "$(printf '%s\n' "$stderr" | tail -n 1 | jq -r '"\(.field) \(.code)"')" = "unit unknown" ]
+  run --separate-stderr wim update acme-x9z2 alias=alpha/01 --json
+  [ "$status" -eq 73 ]
+  [ "$(printf '%s\n' "$stderr" | tail -n 1 | jq -r '"\(.field) \(.code)"')" = "alias taken" ]
+  run --separate-stderr wim create --json --kind nope "A title"
+  [ "$status" -eq 64 ]
+  [ "$(printf '%s\n' "$stderr" | tail -n 1 | jq -r '"\(.field) \(.code)"')" = "kind invalid" ]
+  run --separate-stderr wim create --json "$(printf 'x%.0s' {1..101})"
+  [ "$(printf '%s\n' "$stderr" | tail -n 1 | jq -r '"\(.field) \(.code)"')" = "title too_long" ]
+  run --separate-stderr wim log create acme-x9z2 " " --json
+  [ "$(printf '%s\n' "$stderr" | tail -n 1 | jq -r '"\(.field) \(.code)"')" = "text required" ]
+  # on a terminal: the message and the usage line, as before
+  run --separate-stderr wim update acme-x9z2 state=started
+  [[ "$stderr" == *"wim: a state is one of: draft ready done dropped"* && "$stderr" == *"usage: wim"* ]]
+}

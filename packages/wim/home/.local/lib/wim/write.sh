@@ -123,9 +123,9 @@ _wim_set_value() {
   local -a list=()
   [[ "$value" != - ]] || value=""
   case "$field" in
-    priority) [[ -z "$value" || "$value" =~ ^[0-4]$ ]] || cli_usage_err "priority: 0 (highest) to 4" ;;
-    assignee) [[ "$value" != *$'\n'* ]] || cli_usage_err "assignee: one line" ;;
-    unit) [[ -z "$value" || "$value" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]] || cli_usage_err "unit: a unit's id" ;;
+    priority) [[ -z "$value" || "$value" =~ ^[0-4]$ ]] || cli_field_err priority invalid "priority: 0 (highest) to 4" ;;
+    assignee) [[ "$value" != *$'\n'* ]] || cli_field_err assignee invalid "assignee: one line" ;;
+    unit) [[ -z "$value" || "$value" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]] || cli_field_err unit invalid "unit: a unit's id" ;;
     after|tags|alias)
       IFS=',' read -ra list <<< "$value" || true
       value=""
@@ -133,9 +133,9 @@ _wim_set_value() {
         a="${a#"${a%%[![:space:]]*}"}" a="${a%"${a##*[![:space:]]}"}"
         [[ -n "$a" ]] || continue
         if [[ "$field" == alias ]]; then
-          [[ "$a" =~ $WM_ALIAS_RE ]] || cli_usage_err "alias: '$a': no spaces, quotes, brackets or braces"
+          [[ "$a" =~ $WM_ALIAS_RE ]] || cli_field_err alias invalid "alias: '$a': no spaces, quotes, brackets or braces"
         else
-          [[ "$a" =~ $WM_WORD_RE ]] || cli_usage_err "$field: '$a': no spaces, quotes, brackets or #"
+          [[ "$a" =~ $WM_WORD_RE ]] || cli_field_err "$field" invalid "$field: '$a': no spaces, quotes, brackets or #"
         fi
         _wim_in "$a" "$value" || value+="${value:+ }$a"
       done ;;
@@ -275,23 +275,27 @@ _wim_cmd_update() {
   local ref="$1" note="${CLI_OPT[note]:-}" a f v n msg="" first=""
   shift
   [[ $# -gt 0 ]] || cli_usage_err "what to change: <field>=<value>... (fields: $WM_UPDATE_FIELDS)"
-  [[ "$note" != *$'\n'* ]] || cli_usage_err "--note: one line"
+  [[ "$note" != *$'\n'* ]] || cli_field_err note invalid "--note: one line"
   local -a fields=() values=()
   local -A seen=()
   for a in "$@"; do
     [[ "$a" == ?*=* ]] || cli_usage_err "$a: a change is <field>=<value> (state=done, priority=1)"
     f="${a%%=*}" v="${a#*=}"
-    _wim_in "$f" "$WM_UPDATE_FIELDS" || cli_usage_err "$f: a field changed is one of: $WM_UPDATE_FIELDS"
-    [[ -z "${seen[$f]:-}" ]] || cli_usage_err "$f: given twice"
+    _wim_in "$f" "$WM_UPDATE_FIELDS" || cli_field_err "$f" unknown "$f: a field changed is one of: $WM_UPDATE_FIELDS"
+    [[ -z "${seen[$f]:-}" ]] || cli_field_err "$f" invalid "$f: given twice"
     seen[$f]=1
     if [[ "$f" == state ]]; then
-      _wim_in "$v" "$WM_STATES" || cli_usage_err "a state is one of: $WM_STATES"
+      _wim_in "$v" "$WM_STATES" || cli_field_err state invalid "a state is one of: $WM_STATES"
     else
       _wim_set_value "$f" "$v"; v="$REPLY"
     fi
     fields+=("$f") values+=("$v")
   done
   _wim_write_open "$ref"
+  # --if <version>: only if the item is at the version its reader had (core AGENTS.md, "The
+  # toolkit API": a stale edit is 75, nothing written)
+  [[ -z "${CLI_OPT[if]:-}" || "${CLI_OPT[if]}" == "$W_BLOB" ]] ||
+    anfs_fail_next 75 "wim show $W_ID" "$W_ID changed since it was read (--if ${CLI_OPT[if]}; it is at ${W_BLOB:-none}): read it again"
   W_CHANGED=() W_FROM=() W_TO=() W_REOPEN=""
   local -a units=()
   for n in "${!fields[@]}"; do
@@ -414,7 +418,7 @@ _wim_set_apply() {
     priority) from="${I_PRIORITY[$W_ID]}" ;;
     assignee) from="${I_ASSIGNEE[$W_ID]}" ;;
     unit) from="${I_UNIT[$W_ID]}"
-      [[ -z "$value" || -n "${U_FILE[$value]:-}" ]] || anfs_fail_next 1 "wim unit list" "unit $value: no such unit"
+      [[ -z "$value" || -n "${U_FILE[$value]:-}" ]] || cli_field_err --exit 1 --next "wim unit list" unit unknown "unit $value: no such unit"
       units="$from $value" ;;
     after) from="${I_AFTER[$W_ID]}"
       # each an item of the store (an alias resolved to its id) or of another store on this
@@ -422,21 +426,21 @@ _wim_set_apply() {
       v=""
       for a in $value; do
         _gr_after_entry "$a"
-        [[ "$REPLY" != "$W_ID" ]] || anfs_fail 1 "after: $a is the item itself"
+        [[ "$REPLY" != "$W_ID" ]] || cli_field_err --exit 1 after invalid "after: $a is the item itself"
         _wim_in "$REPLY" "$v" || v+="${v:+ }$REPLY"
       done
       value="$v"
       # [lint: cycle], refused at write
       ! _gr_would_cycle "$W_ID" "$value" ||
-        anfs_fail 1 "after: a cycle: $W_ID after $REPLY: no order could finish them" ;;
+        cli_field_err --exit 1 after invalid "after: a cycle: $W_ID after $REPLY: no order could finish them" ;;
     tags) from="${I_TAGS[$W_ID]}" ;;
     alias) from="${I_ALIAS[$W_ID]}"
       # FORMAT.md 2.4: an active item's are no other active item's, nor an id or a unit's
       for a in $value; do
-        if [[ -n "${I_FILE[$a]:-}${U_FILE[$a]:-}" ]]; then anfs_fail "$EX_EXISTS" "alias $a: an item's or a unit's id"; fi
+        if [[ -n "${I_FILE[$a]:-}${U_FILE[$a]:-}" ]]; then cli_field_err --exit "$EX_EXISTS" alias taken "alias $a: an item's or a unit's id"; fi
         _wim_active "$W_ID" || continue
         [[ -z "${ALIAS[$a]:-}" || "${ALIAS[$a]}" == "$W_ID" ]] || ! _wim_active "${ALIAS[$a]}" ||
-          anfs_fail_next "$EX_EXISTS" "wim show $a" "alias $a: ${ALIAS[$a]} has it already"
+          cli_field_err --exit "$EX_EXISTS" --next "wim show $a" alias taken "alias $a: ${ALIAS[$a]} has it already"
       done ;;
   esac
   REPLY=""
@@ -463,11 +467,11 @@ _wim_cmd_log() {
   local ref="$1" text line more="" j src="${CLI_OPT[more]:-}" m
   shift
   text="$*"
-  [[ -n "${text//[[:space:]]/}" ]] || cli_usage_err "a log line needs its text"
-  [[ "$text" != *$'\n'* ]] || cli_usage_err "the line is one line: the rest goes in --more"
+  [[ -n "${text//[[:space:]]/}" ]] || cli_field_err text required "a log line needs its text"
+  [[ "$text" != *$'\n'* ]] || cli_field_err text invalid "the line is one line: the rest goes in --more"
   if [[ "$src" == - ]]; then more=$(cat)
   elif [[ -n "$src" ]]; then
-    [[ -f "$src" ]] || cli_usage_err "--more: no file $src"
+    [[ -f "$src" ]] || cli_field_err more invalid "--more: no file $src"
     more=$(< "$src")
   fi
   while [[ "$more" == $'\n'* ]]; do more="${more#$'\n'}"; done
@@ -626,17 +630,18 @@ _wim_cmd_create() {
   local title="$*" kind="${CLI_OPT[kind]:-idea}" state="${CLI_OPT[state]:-draft}" unit="${CLI_OPT[unit]:-}"
   local after="${CLI_OPT[after]:-}" needs="${CLI_OPT[needs]:-}" body today a text="" aliases="" commit=false json id file url
   local -a fkeys=() fvals=()
-  [[ -n "${title//[[:space:]]/}" ]] || cli_usage_err "an item needs a title"
-  [[ "$title" != *$'\n'* && ${#title} -le 100 ]] || cli_usage_err "a title is one line of at most 100 characters"
-  _wim_in "$kind" "$WM_KINDS" || cli_usage_err "--kind: one of $WM_KINDS"
-  _wim_in "$state" "$WM_STATES" || cli_usage_err "--state: one of $WM_STATES"
-  [[ -z "$needs" || "$needs" == person ]] || cli_usage_err "--needs: person"
+  [[ -n "${title//[[:space:]]/}" ]] || cli_field_err title required "an item needs a title"
+  [[ "$title" != *$'\n'* ]] || cli_field_err title invalid "a title is one line of at most 100 characters"
+  (( ${#title} <= 100 )) || cli_field_err title too_long "a title is one line of at most 100 characters"
+  _wim_in "$kind" "$WM_KINDS" || cli_field_err kind invalid "--kind: one of $WM_KINDS"
+  _wim_in "$state" "$WM_STATES" || cli_field_err state invalid "--state: one of $WM_STATES"
+  [[ -z "$needs" || "$needs" == person ]] || cli_field_err needs invalid "--needs: person"
   [[ "${CLI_OPT[commit]:-false}" != true ]] || commit=true
   $commit || [[ -z "${CLI_OPT[message]:-}${CLI_OPT[trailer]:-}" ]] || cli_usage_err "-m and --trailer are --commit's"
   _wim_new_item_input
   _wim_source "${CLI_OPT[source]:-}"
   _wim_load
-  [[ -z "$unit" || -n "${U_FILE[$unit]:-}" ]] || anfs_fail_next 1 "wim unit list" "$unit: no such unit"
+  [[ -z "$unit" || -n "${U_FILE[$unit]:-}" ]] || cli_field_err --exit 1 --next "wim unit list" unit unknown "$unit: no such unit"
   # an alias names one active item: one that another active item has (or an id, a unit's) is
   # refused, naming it (a retry finds it); a closed item's is reused. A new item that is active
   # gets a word of its own when it is given none (FORMAT.md 2.4: dsm's)
@@ -645,7 +650,7 @@ _wim_cmd_create() {
     if [[ -n "${I_FILE[$a]:-}${U_FILE[$a]:-}" ]]; then REPLY="$a"
     elif [[ "$state" != done && "$state" != dropped && -n "${ALIAS[$a]:-}" ]] && _wim_active "${ALIAS[$a]}"; then REPLY="${ALIAS[$a]}"
     fi
-    [[ -z "$REPLY" ]] || anfs_fail_next "$EX_EXISTS" "wim show $a" "--alias $a: $REPLY has it already"
+    [[ -z "$REPLY" ]] || cli_field_err --exit "$EX_EXISTS" --next "wim show $a" alias taken "--alias $a: $REPLY has it already"
   done
   after="${after//,/ }"
   local aa=""
@@ -694,16 +699,16 @@ _wim_new_item_input() {
   local -a ws=()
   if [[ "$src" == - ]]; then text=$(cat)
   elif [[ -n "$src" ]]; then
-    [[ -f "$src" ]] || cli_usage_err "--body: no file $src"
+    [[ -f "$src" ]] || cli_field_err body invalid "--body: no file $src"
     text=$(< "$src")
   fi
   # the body is Markdown under the title: no front matter of its own
-  [[ "$text" != "---"$'\n'* ]] || cli_usage_err "--body: the text under the title, not a document with front matter"
+  [[ "$text" != "---"$'\n'* ]] || cli_field_err body invalid "--body: the text under the title, not a document with front matter"
   while [[ "$text" == $'\n'* ]]; do text="${text#$'\n'}"; done
   while IFS= read -r line; do
     IFS=', ' read -ra ws <<< "$line"
     for w in ${ws[@]+"${ws[@]}"}; do
-      [[ "$w" =~ $WM_ALIAS_RE ]] || cli_usage_err "--alias $w: a name with no spaces, quotes, brackets or braces"
+      [[ "$w" =~ $WM_ALIAS_RE ]] || cli_field_err alias invalid "--alias $w: a name with no spaces, quotes, brackets or braces"
       _wim_in "$w" "$aliases" || aliases+="${aliases:+ }$w"
     done
   done <<< "${CLI_OPT[alias]:-}"
@@ -711,20 +716,20 @@ _wim_new_item_input() {
     [[ -n "$line" ]] || continue
     [[ "$line" == *=* ]] || cli_usage_err "--field $line: key=value"
     k="${line%%=*}" v="${line#*=}"
-    _wim_in "$k" "$WM_NEW_FIELDS" || cli_usage_err "--field $k: one of $WM_NEW_FIELDS (the others have their own options)"
-    ! _wim_in "$k" "${fkeys[*]:-}" || cli_usage_err "--field $k: given twice"
-    [[ "$v" != *$'\n'* && -n "$v" ]] || cli_usage_err "--field $k: a value, one line"
+    _wim_in "$k" "$WM_NEW_FIELDS" || cli_field_err "$k" unknown "--field $k: one of $WM_NEW_FIELDS (the others have their own options)"
+    ! _wim_in "$k" "${fkeys[*]:-}" || cli_field_err "$k" invalid "--field $k: given twice"
+    [[ "$v" != *$'\n'* && -n "$v" ]] || cli_field_err "$k" invalid "--field $k: a value, one line"
     case "$k" in
-      priority) [[ "$v" =~ ^[0-4]$ ]] || cli_usage_err "--field priority: 0 (highest) to 4" ;;
-      created) [[ "$v" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || cli_usage_err "--field created: a date, YYYY-MM-DD" ;;
-      report) [[ "$v" =~ ^r-[0-9]{8}-[0-9]+$ ]] || cli_usage_err "--field report: an anfs bug id (r-20261022-1)" ;;
+      priority) [[ "$v" =~ ^[0-4]$ ]] || cli_field_err priority invalid "--field priority: 0 (highest) to 4" ;;
+      created) [[ "$v" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || cli_field_err created invalid "--field created: a date, YYYY-MM-DD" ;;
+      report) [[ "$v" =~ ^r-[0-9]{8}-[0-9]+$ ]] || cli_field_err report invalid "--field report: an anfs bug id (r-20261022-1)" ;;
     esac
     if [[ "$k" == tags || "$k" == repos ]]; then
       local out=""
       IFS=', ' read -ra ws <<< "$v"
       for w in "${ws[@]}"; do
         [[ -n "$w" ]] || continue
-        [[ "$w" =~ $WM_WORD_RE_NEW ]] || cli_usage_err "--field $k: '$w': no spaces, quotes, brackets or #"
+        [[ "$w" =~ $WM_WORD_RE_NEW ]] || cli_field_err "$k" invalid "--field $k: '$w': no spaces, quotes, brackets or #"
         out+="${out:+, }$w"
       done
       v="[$out]"

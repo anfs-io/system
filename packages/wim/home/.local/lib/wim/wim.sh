@@ -309,7 +309,7 @@ _wim_load_one() {
 # have): <the source's hash>.<the keys'>.sh, its first line the version it holds, and its tree
 # beside it, <name>.<the version's hash>.tree (the newest two kept: a reader of the one before
 # has it still). Nothing in it is not read again from dsm; deleting it loses nothing.
-WM_CACHE_FORMAT=1
+WM_CACHE_FORMAT=2
 # The exits (dsm's, alike): what is asked for exists already (an alias another item holds); no
 # such item, unit or feature
 EX_EXISTS=73
