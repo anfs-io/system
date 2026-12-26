@@ -2374,11 +2374,13 @@ module Anfs
           )
 
           # The result of agm.job.show: the object with the fields created (String, nil), dir (String, nil), env
-          # (Array<String>), job (String, nil), number (Numeric, nil), repos (Array<Hash>), status (String,
-          # nil).
+          # (Array<String>), job (String, nil), number (Numeric, nil), repos (Array<Hash>), scratch (String,
+          # nil), status (String, nil), vms (Array<Hash>).
           #
           # ShowResult::ReposItem: ahead (String, nil), branch (String, nil), main (String, nil), name (String,
           # nil), origin (String, nil), path (String, nil), state (String, nil).
+          #
+          # ShowResult::VmsItem: machines (String, nil), name (String, nil), path (String, nil).
           ShowResult = ::Anfs::SDK::Result.define(
             created: nil,
             dir: nil,
@@ -2394,7 +2396,13 @@ module Anfs
               path: nil,
               state: nil
             ),
-            status: nil
+            scratch: nil,
+            status: nil,
+            vms: ::Anfs::SDK::Result.many(
+              machines: nil,
+              name: nil,
+              path: nil
+            )
           )
 
           # The result of agm.job.merge: a row with the fields ahead (Numeric, nil), base (String, nil), from
@@ -2564,24 +2572,32 @@ module Anfs
             call("agm.job.show", params, &)
           end
 
-          # The job's directory, or one repo's worktree in it
+          # The job's directory, one repo's worktree in it, its scratch or its VMs'
           #
-          # Method agm.job.path (agm job path). Grant: read. Package: anfs/agm.
+          # The job's directory; with a repo, that repo's worktree in it; with scratch,
+          # what the job throws away (in the cache, removed with the job); with vms, where
+          # its test VMs' pmm projects go (vms/<name>/pmm.yml). Where each is comes from
+          # the paths register (anfs path list). -p makes it
+          #
+          # Method agm.job.path (agm job path). Grant: read, write with parents. Package: anfs/agm.
           # Experimental: it may change or go in any release.
           #
+          # @param parents [Boolean] Make the directory (scratch, vms), and its parents
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param job [String, Numeric] (required; the argument job)
-          # @param repo [String, Numeric] (the argument [repo])
+          # @param repo [String, Numeric] a repo of the job, or scratch, or vms (the argument [repo])
           # @return [String] as the JSON has it (no result declared)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def path(
             job:,
+            parents: nil,
             yes: nil,
             repo: nil,
             &
           )
             params = {
+              "parents" => parents,
               "yes" => yes,
               "job" => job,
               "repo" => repo
