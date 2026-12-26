@@ -5,7 +5,7 @@
 # 2026-12-15); the bus stack installs anfs/nats and anfs/anfsd. One definition of each service, of NATS's
 # rendered config and of where anfsd's binary is, so the hooks and anfs bus never disagree.
 #
-#   NATS     ~/.local/state/nats/ (0700): server.conf (0600, rendered from nats.env: never edit),
+#   NATS     ~/.local/state/anfs/tools/nats/ (0700): server.conf (0600, rendered from nats.env: never edit),
 #            users/{anfsd,admin,reader,<layer>...} (a password each, 64 hex, made once), port,
 #            jetstream/ (the store), nats-server.log (macOS). Listens on 127.0.0.1:$ANFS_NATS_PORT
 #            (47222: not 4222, which apps in containers publish), monitoring on
@@ -20,7 +20,7 @@
 #            anfs's anfs.*.anfs.> or another layer's), and reads as reader does (the spec,
 #            anfs-io/events SPEC.md "The publisher user per layer"). Subjects are
 #            anfs.<scope>.<type without io.>: anfs.<id>.anfs.run.completed, anfs.<id>.cnfs.<...>.
-#   anfsd    ~/.local/share/anfsd/<version>/anfsd (the pinned release, linked from ~/.local/bin),
+#   anfsd    ~/.local/share/anfs/tools/anfsd/<version>/anfsd (the pinned release, linked from ~/.local/bin),
 #            or ANFSD_BIN (anfsd.local.env: one built from source). Its state (cursors.json,
 #            anfsd.pid, anfsd.log on macOS) is its own: anfs/anfsd's code gives the unit its log.
 #   LINK     several hosts, one bus (remote-agents/03; the event spec 0.50.0, "Several hosts";
@@ -508,7 +508,7 @@ feature_flags {
   tmp=$(mktemp "$NATS_STATE_HOME/.server.conf.XXXXXX") || return 1
   chmod 600 "$tmp"
   cat > "$tmp" <<CONF
-# Written by anfs/nats (lib/anfs.d/nats/bus.sh) from ~/.config/nats/nats.env and nats.local.env;
+# Written by anfs/nats (lib/anfs.d/nats/bus.sh) from ~/.config/anfs/tools/nats/nats.env and nats.local.env;
 # anfs bus restart nats writes it again. Never edit: change the settings.
 listen: 127.0.0.1:$ANFS_NATS_PORT
 http: 127.0.0.1:$ANFS_NATS_HTTP_PORT

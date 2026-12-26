@@ -48,7 +48,7 @@ install_linux() {
     || user_message "Could not enable tailscaled. Run: sudo systemctl enable --now tailscaled"
 }
 
-# Joining is opt-in per machine. The signal is TSM_AUTOJOIN in ~/.config/tsm/tsm.local.env
+# Joining is opt-in per machine. The signal is TSM_AUTOJOIN in ~/.config/anfs/tools/tsm/tsm.local.env
 # (yours, machine-local; tsm.env beside it documents it). A hook runs inside ppm, which has loaded
 # only anfs's and ppm's settings, so tsm's are loaded here (lib/anfs/paths.sh); the environment
 # still wins.
@@ -67,7 +67,7 @@ post_install() {
   fi
 
   if [[ -z "${TSM_AUTOJOIN:-}" ]]; then
-    user_message "Config found at $TSM_CONFIG. Join with:\n  tsm join\nTo join automatically on every install, add to ~/.config/tsm/tsm.local.env:\n  TSM_AUTOJOIN=true"
+    user_message "Config found at $TSM_CONFIG. Join with:\n  tsm join\nTo join automatically on every install, add to ~/.config/anfs/tools/tsm/tsm.local.env:\n  TSM_AUTOJOIN=true"
     return 0
   fi
 

@@ -317,7 +317,7 @@ EOF
 
 @test "--yes writes the ack and a second run does not ask" {
   ack
-  [ -f "$XDG_CACHE_HOME/tsm/prereqs-ack" ]
+  [ -f "$XDG_CACHE_HOME/anfs/tools/tsm/prereqs-ack" ]
   run "$TSM" join
   [ "$status" -eq 0 ]
   [[ "$output" != *"prerequisites"* ]]
@@ -325,7 +325,7 @@ EOF
 
 @test "--dry-run writes no ack, because it promises to touch nothing" {
   run "$TSM" join --yes --dry-run
-  [ ! -f "$XDG_CACHE_HOME/tsm/prereqs-ack" ]
+  [ ! -f "$XDG_CACHE_HOME/anfs/tools/tsm/prereqs-ack" ]
 }
 
 @test "changing tailnet re-asks, but an ordinary config edit does not" {
@@ -472,10 +472,10 @@ EOF
 
 # --- settings and directories ----------------------------------------------
 
-@test "the tailnet config is under TSM_TAILSCALE_HOME; tsm's own cache under ~/.cache/tsm" {
+@test "the tailnet config is under TSM_TAILSCALE_HOME; tsm's own cache under ~/.cache/anfs/tools/tsm" {
   run "$TSM" show
   [[ "$output" == *"Config: $(disp "$XDG_CONFIG_HOME")/tailscale/config.yml"* ]]
-  [[ "$output" == *"Cache: $(disp "$XDG_CACHE_HOME")/tsm"* ]]
+  [[ "$output" == *"Cache: $(disp "$XDG_CACHE_HOME")/anfs/tools/tsm"* ]]
   mkdir -p "$TMP/elsewhere"
   write_config other
   mv "$XDG_CONFIG_HOME/tailscale/config.yml" "$TMP/elsewhere/config.yml"
@@ -485,11 +485,11 @@ EOF
 }
 
 @test "TSM_CONFIG_HOME is tsm's own: tsm.local.env there sets TSM_AUTHKEY_MODE" {
-  mkdir -p "$XDG_CONFIG_HOME/tsm"
-  printf 'TSM_AUTHKEY_MODE=argv\n' > "$XDG_CONFIG_HOME/tsm/tsm.local.env"
+  mkdir -p "$XDG_CONFIG_HOME/anfs/tools/tsm"
+  printf 'TSM_AUTHKEY_MODE=argv\n' > "$XDG_CONFIG_HOME/anfs/tools/tsm/tsm.local.env"
   run "$TSM" show
   [[ "$output" == *"Key handoff: argv (forced by TSM_AUTHKEY_MODE)"* ]]
-  rm "$XDG_CONFIG_HOME/tsm/tsm.local.env"
+  rm "$XDG_CONFIG_HOME/anfs/tools/tsm/tsm.local.env"
   run "$TSM" show
   [[ "$output" == *"(probed)"* ]]
 }
@@ -505,14 +505,14 @@ hook() {
 }
 
 @test "the install hook joins only when tsm.local.env says TSM_AUTOJOIN" {
-  mkdir -p "$HOME/.local/bin" "$XDG_CONFIG_HOME/tsm"
+  mkdir -p "$HOME/.local/bin" "$XDG_CONFIG_HOME/anfs/tools/tsm"
   printf '#!/bin/sh\necho "tsm $*" >> "%s/tsm.log"\n' "$TMP" > "$HOME/.local/bin/tsm"
   chmod +x "$HOME/.local/bin/tsm"
   run hook
   [ "$status" -eq 0 ]
-  [[ "$output" == *"add to ~/.config/tsm/tsm.local.env"* ]]
+  [[ "$output" == *"add to ~/.config/anfs/tools/tsm/tsm.local.env"* ]]
   [ ! -e "$TMP/tsm.log" ]
-  printf 'TSM_AUTOJOIN=true\n' > "$XDG_CONFIG_HOME/tsm/tsm.local.env"
+  printf 'TSM_AUTOJOIN=true\n' > "$XDG_CONFIG_HOME/anfs/tools/tsm/tsm.local.env"
   run hook
   [ "$status" -eq 0 ]
   [ "$(cat "$TMP/tsm.log")" = "tsm join --yes" ]
@@ -520,14 +520,14 @@ hook() {
 
 @test "tsm config: list, set and get on a temp home (core's lib/anfs/config.sh)" {
   [[ -f "$HOME/.local/lib/anfs/config.sh" ]] || skip "this core's lib/anfs has no config.sh"
-  mkdir -p "$XDG_CONFIG_HOME/tsm"
-  cp "$BATS_TEST_DIRNAME/../home/.config/tsm/tsm.env" "$XDG_CONFIG_HOME/tsm/"
+  mkdir -p "$XDG_CONFIG_HOME/anfs/tools/tsm"
+  cp "$BATS_TEST_DIRNAME/../home/.config/anfs/tools/tsm/tsm.env" "$XDG_CONFIG_HOME/anfs/tools/tsm/"
   run "$TSM" config list
   [ "$status" -eq 0 ]
   [[ "$output" == *"TSM_AUTHKEY_MODE"$'\t'"-"$'\t'"default"* ]]
   run "$TSM" config set TSM_AUTHKEY_MODE=argv
   [ "$status" -eq 0 ]
-  grep -qx "TSM_AUTHKEY_MODE=argv" "$XDG_CONFIG_HOME/tsm/tsm.local.env"
+  grep -qx "TSM_AUTHKEY_MODE=argv" "$XDG_CONFIG_HOME/anfs/tools/tsm/tsm.local.env"
   run "$TSM" config show TSM_AUTHKEY_MODE
   [ "$output" = "argv" ]
 }

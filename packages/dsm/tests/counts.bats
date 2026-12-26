@@ -48,7 +48,7 @@ tree() {
   file spaces/org/space.yml 'repositories: []\ndsm: {stores: {docs: docs}, notices: {demand: [org/marketing]}}\n'
   for s in org/marketing org/tech; do file "spaces/$s/space.yml" 'repositories: []\ndsm: {stores: {docs: docs}}\n'; done
   file spaces/org/product/space.yml 'repositories: []\n'
-  rm -f .cache/dsm/projects.tsv .cache/dsm/stores.tsv
+  rm -f .cache/anfs/tools/dsm/projects.tsv .cache/anfs/tools/dsm/stores.tsv
 }
 
 @test "counts: the open questions and the owed notices of each store, as the lists say; no items waiting (wim count's)" {
@@ -94,7 +94,7 @@ tree() {
   [ "$(dsm count --repo org/tech/docs --json | jq -r '.[0].version')" = "$v1" ]
   [ "$(dsm count --repo org/tech/docs --json | jq -r '.[0] | .version == "\(.src_head):\(.dirty_hash)"')" = true ]
   [[ "$(dsm count --repo org/tech/docs --json | jq -r '.[0].indexed_at')" =~ ^20[0-9]{2}-[0-9]{2}-[0-9]{2}T ]]
-  [ "$(sqlite3 "$HOME/.cache/dsm/f6g7h8i9j0.sqlite3" "SELECT count(*) FROM meta WHERE key = 'indexed_at'")" = 1 ]
+  [ "$(sqlite3 "$HOME/.cache/anfs/tools/dsm/f6g7h8i9j0.sqlite3" "SELECT count(*) FROM meta WHERE key = 'indexed_at'")" = 1 ]
   # a file not yet committed: another version, and it is counted
   file spaces/org/tech/docs/items/tech-ffff-six.md "$(item tech-ffff Six ready 'needs: person\n')"
   run dsm count --repo org/tech/docs --json

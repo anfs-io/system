@@ -43,7 +43,7 @@ tree() {
   file spaces/org/space.yml 'repositories: []\ndsm: {stores: {docs: docs}, notices: {demand: [org/marketing]}}\n'
   for s in org/marketing org/tech; do file "spaces/$s/space.yml" 'repositories: []\ndsm: {stores: {docs: docs}}\n'; done
   file spaces/org/product/space.yml 'repositories: []\n'
-  rm -f .cache/dsm/projects.tsv .cache/dsm/stores.tsv
+  rm -f .cache/anfs/tools/dsm/projects.tsv .cache/anfs/tools/dsm/stores.tsv
 }
 
 # An item of org/tech acting on notice <id>, in state <state>, committed
@@ -229,13 +229,13 @@ acts() {
 
 @test "the register's reads come from its index (each refreshed first)" {
   tree
-  local v1 v2 tech db="$HOME/.cache/dsm/a1b2c3d4e5.sqlite3"
+  local v1 v2 tech db="$HOME/.cache/anfs/tools/dsm/a1b2c3d4e5.sqlite3"
   v1=$(DSM_NOW=$(( DSM_NOW - 180 )) dsm notice post --json 'Brand guideline' --summary $'v1\nwith a second line' --space org/marketing | jq -r .result.id)
   tech=$(DSM_NOW=$(( DSM_NOW - 120 )) dsm notice post --json 'Deploy freeze' --summary 'Tech only.' --space org --audience org/tech --responsible org/tech | jq -r .result.id)
   v2=$(DSM_NOW=$(( DSM_NOW - 60 )) dsm notice post --json 'Brand guideline v2' --summary 'v2' --space org/marketing --supersedes "$v1" --comment-by 2027-01-20 --consulted org/product | jq -r .result.id)
   dsm notice respond "$v2" --space org/product --comment 'Fine.' >/dev/null
   # the spaces' tree is the store finder's cache's (#t lines), not wsm's each read
-  grep -q $'^#t org/product\x1forg\x1forg/docs\x1f' .cache/dsm/stores.tsv
+  grep -q $'^#t org/product\x1forg\x1forg/docs\x1f' .cache/anfs/tools/dsm/stores.tsv
   # every read, from the index: what each says of the three
   [ "$(dsm notice list --space org/product --json | jq -c 'map("\(.id) \(.state) \(.role) \(.status) \(.visible) \(.in_force) \(.superseded_by | join("+"))")')" = \
     "[\"$v1 final null null true true $v2\",\"$tech final null null false false \",\"$v2 proposed consulted commented true false \"]" ]
@@ -263,9 +263,9 @@ acts() {
   run dsm count --repo org/tech/docs --json
   [ "$(jf "$output" '.[0].notices.count')" = 0 ]
   # a cache an older dsm wrote (its head v1, no tree's lines) is found again
-  { echo '#dsm stores v1'; grep -v '^#t \|^#dsm ' .cache/dsm/stores.tsv; } > stores.old && mv stores.old .cache/dsm/stores.tsv
-  touch -t 203001010000 .cache/dsm/stores.tsv
+  { echo '#dsm stores v1'; grep -v '^#t \|^#dsm ' .cache/anfs/tools/dsm/stores.tsv; } > stores.old && mv stores.old .cache/anfs/tools/dsm/stores.tsv
+  touch -t 203001010000 .cache/anfs/tools/dsm/stores.tsv
   [ "$(dsm notice list --space org/product --in-force --json | jq -r 'map(.id) | join(",")')" = "$v1" ]
-  [ "$(head -1 .cache/dsm/stores.tsv)" = '#dsm stores v2' ]
-  grep -q '^#t org/product' .cache/dsm/stores.tsv
+  [ "$(head -1 .cache/anfs/tools/dsm/stores.tsv)" = '#dsm stores v2' ]
+  grep -q '^#t org/product' .cache/anfs/tools/dsm/stores.tsv
 }

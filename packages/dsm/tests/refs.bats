@@ -40,7 +40,7 @@ machine() {
     items/dup-0003-gamma-three.md "$(item dup-0003 'Gamma three' 'Three.')"
   store delta dup ddddddddd1 items/dup-0002-delta-two.md "$(item dup-0002 'Delta two' 'Two.')" \
     items/dup-0003-delta-three.md "$(item dup-0003 'Delta three' 'Three.')"
-  rm -f .cache/dsm/projects.tsv .cache/dsm/stores.tsv
+  rm -f .cache/anfs/tools/dsm/projects.tsv .cache/anfs/tools/dsm/stores.tsv
 }
 
 @test "show: refs out (front matter, prose, links) and backlinks in, across stores; --json" {
@@ -131,7 +131,7 @@ machine() {
 @test "index: links recorded per store, read again when a file changes or the stores' prefixes do" {
   machine
   dsm index spaces/beta/docs >/dev/null
-  local db="$HOME/.cache/dsm/bbbbbbbbb1.sqlite3"
+  local db="$HOME/.cache/anfs/tools/dsm/bbbbbbbbb1.sqlite3"
   [ "$(sqlite3 "$db" "SELECT path || '|' || via || '|' || store || '|' || target FROM links ORDER BY path, target")" = "$(printf '%s\n' \
     "items/bet-b1b1-beta-plan.md|prose||alp-a1a1" \
     "items/bet-b2b2-beta-base.md|refs|aaaaaaaaa1|alp-a1a1")" ]
@@ -151,7 +151,7 @@ machine() {
   dsm index spaces/beta/docs >/dev/null
   [ "$(sqlite3 "$db" "SELECT count(*) FROM links WHERE target = 'eps-e1e1'")" = 0 ]
   store epsilon eps eeeeeeeee1 items/eps-e1e1-eps.md "$(item eps-e1e1 'Eps' 'E.')"
-  rm -f .cache/dsm/projects.tsv .cache/dsm/stores.tsv
+  rm -f .cache/anfs/tools/dsm/projects.tsv .cache/anfs/tools/dsm/stores.tsv
   run dsm show eps-e1e1 --repo epsilon/docs --json
   [ "$(jf "$output" '[.backlinks[] | .id + "@" + .store] | join(",")')" = "notes/new.md@bet" ]
 }

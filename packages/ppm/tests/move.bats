@@ -22,7 +22,7 @@ setup() {
   GITSRC_LIST="$T/machine.yml" GITSRC_DEFAULT_LIST=""
   GITSRC_REPOS_DIR="$ANFS_SOURCES_HOME" GITSRC_LINK_LOCAL=false
   printf 'organizations:\n' > "$GITSRC_LIST"
-  PPM_STATE_HOME="$HOME/.local/state/ppm"
+  PPM_STATE_HOME="$HOME/.local/state/anfs/tools/ppm"
   PPM_INSTALLED_DIR="$PPM_STATE_HOME/installed"
   ANFS_CORE_DIR="$ANFS_SOURCES_HOME/anfs/kernel"
   PPM_REPO_DIR="$ANFS_CORE_DIR"

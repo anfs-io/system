@@ -39,7 +39,7 @@ links: [.local/lib/tool/]'
 echo tool'
   chmod +x "$SRC/packages/tool/home/.local/bin/tool"
   put tool .local/lib/tool/tool.sh 'tool_lib=1'
-  put tool .config/tool/tool.env '# tool settings
+  put tool .config/anfs/tools/tool/tool.env '# tool settings
 TOOL_GREETING=hello'
   put tool .config/sh/20-tools/tool.sh 'export TOOL_LOADED=1'
 }
@@ -70,10 +70,10 @@ has_brew() { [ -x /opt/homebrew/bin/brew ] || [ -x /home/linuxbrew/.linuxbrew/bi
   before=$(home_files)
   run ppm install t/tool
   [ "$status" -eq 0 ]
-  [ -L "$ROOT/.local/bin/tool" ] && [ -L "$ROOT/.local/lib/tool" ] && [ -L "$ROOT/.config/tool/tool.env" ]
-  [ -f "$ROOT/.local/state/ppm/installed/t/tool.yml" ]
+  [ -L "$ROOT/.local/bin/tool" ] && [ -L "$ROOT/.local/lib/tool" ] && [ -L "$ROOT/.config/anfs/tools/tool/tool.env" ]
+  [ -f "$ROOT/.local/state/anfs/tools/ppm/installed/t/tool.yml" ]
   not test -e "$HOME/.local/bin/tool"
-  not test -e "$HOME/.local/state/ppm"
+  not test -e "$HOME/.local/state/anfs/tools/ppm"
   # the home is as it was, but for the root (made now) and anfs's own state (its log, its events)
   [ "$(home_files | grep -v '^\./\.local/state\(/anfs.*\)*$' | grep -vxF './.local/share/anfs/extensions')" = "$(printf '%s\n' "$before" | grep -v '^\./\.local/state\(/anfs.*\)*$')" ]
   run ppm list
@@ -93,7 +93,7 @@ has_brew() { [ -x /opt/homebrew/bin/brew ] || [ -x /home/linuxbrew/.linuxbrew/bi
 @test "without a root ppm links into the home, as before" {
   run ppm install t/tool
   [ "$status" -eq 0 ]
-  [ -L "$HOME/.local/bin/tool" ] && [ -f "$HOME/.local/state/ppm/installed/t/tool.yml" ]
+  [ -L "$HOME/.local/bin/tool" ] && [ -f "$HOME/.local/state/anfs/tools/ppm/installed/t/tool.yml" ]
   not test -e "$ROOT"
 }
 
@@ -112,10 +112,10 @@ has_brew() { [ -x /opt/homebrew/bin/brew ] || [ -x /home/linuxbrew/.linuxbrew/bi
   [[ "$output" == *"lib $ROOT/.local/lib/tool"* ]]
   [[ "$output" == *"greeting hello"* ]]
   [[ "$output" == *"installed in the root"* ]]
-  [[ "$output" == *"state $ROOT/.local/state/ppm"* ]]
+  [[ "$output" == *"state $ROOT/.local/state/anfs/tools/ppm"* ]]
   # the person's local settings stay in the home, over the shipped ones in the root
-  mkdir -p "$HOME/.config/tool"
-  echo TOOL_GREETING=hi > "$HOME/.config/tool/tool.local.env"
+  mkdir -p "$HOME/.config/anfs/tools/tool"
+  echo TOOL_GREETING=hi > "$HOME/.config/anfs/tools/tool/tool.local.env"
   run env -i HOME="$HOME" PATH="$T/bin:/usr/bin:/bin" ANFS_PACKAGE_ROOT="$ROOT" bash -c '
     source "'"$ANFS_LIB"'/bash.sh"; source "'"$ANFS_LIB"'/paths.sh"; anfs_tool_paths tool; echo "greeting $TOOL_GREETING"'
   [ "$output" = "greeting hi" ]
@@ -143,11 +143,11 @@ brew: [anfs-test-formula-zz]'
   [[ "$output" == *"Software to install first:"*"brew: anfs-test-formula-zz"* ]]
   [[ "$output" == *"pass -y"* ]]
   not grep -q 'brew install' "$LOG"
-  not test -e "$ROOT/.local/state/ppm/installed/t/sw.yml"
+  not test -e "$ROOT/.local/state/anfs/tools/ppm/installed/t/sw.yml"
   run ppm install -y t/sw
   [ "$status" -eq 0 ]
   grep -q 'brew install --yes anfs-test-formula-zz' "$LOG"
-  [ "$(yq -r '.installed_deps.brew[0]' "$ROOT/.local/state/ppm/installed/t/sw.yml")" = anfs-test-formula-zz ]
+  [ "$(yq -r '.installed_deps.brew[0]' "$ROOT/.local/state/anfs/tools/ppm/installed/t/sw.yml")" = anfs-test-formula-zz ]
 }
 
 @test "without a root the software is installed unasked, as before" {
@@ -170,16 +170,16 @@ depends: [base, tool]'
   ppm install -y t/app >/dev/null
   # tool is asked for by hand too: it stays
   ppm install t/tool >/dev/null
-  for p in app base tool; do [ -f "$ROOT/.local/state/ppm/installed/t/$p.yml" ]; done
+  for p in app base tool; do [ -f "$ROOT/.local/state/anfs/tools/ppm/installed/t/$p.yml" ]; done
   run ppm remove t/app
   [ "$status" -eq 77 ]
   [[ "$output" == *"And what only they brought: t/base"* ]]
   [[ "$output" == *"software: brew: anfs-test-formula-zz"* ]]
   run ppm remove -y t/app
   [ "$status" -eq 0 ]
-  not test -e "$ROOT/.local/state/ppm/installed/t/app.yml"
-  not test -e "$ROOT/.local/state/ppm/installed/t/base.yml"
-  [ -f "$ROOT/.local/state/ppm/installed/t/tool.yml" ]
+  not test -e "$ROOT/.local/state/anfs/tools/ppm/installed/t/app.yml"
+  not test -e "$ROOT/.local/state/anfs/tools/ppm/installed/t/base.yml"
+  [ -f "$ROOT/.local/state/anfs/tools/ppm/installed/t/tool.yml" ]
   grep -q 'brew uninstall anfs-test-formula-zz' "$LOG"
 }
 
@@ -201,7 +201,7 @@ depends: [base, tool]'
   [ "$(readlink "$HOME/.ssh/config.d/05-sshy.conf")" = ../../.local/share/anfs/extensions/.ssh/config.d/05-sshy.conf ]
   [ "$(cat "$HOME/.ssh/config.d/05-sshy.conf")" = "Host sshy" ]
   [ ! -e "$HOME/.local/bin/sshy" ]
-  [ "$(yq -r '.home[]' "$ROOT/.local/state/ppm/installed/t/sshy.yml")" = .ssh/config.d/05-sshy.conf ]
+  [ "$(yq -r '.home[]' "$ROOT/.local/state/anfs/tools/ppm/installed/t/sshy.yml")" = .ssh/config.d/05-sshy.conf ]
   # one of the person's in the way is left, said
   pkg sshz 'version: 1.0.0'
   put sshz .ssh/config.d/06-sshz.conf 'Host sshz'

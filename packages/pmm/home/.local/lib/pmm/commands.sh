@@ -244,7 +244,7 @@ cli_cmd "network show" "Settings, bridge, addresses, the machines on it" --arg "
 cli_cmd "network path" "Print the file a host's networks are in (networks.yml)" --arg "network" --result text
 cli_cmd "network install" "Make the host's networks from networks.yml
 
-Make the host's networks from ~/.config/pmm/networks.yml. A machine's
+Make the host's networks from ~/.config/anfs/tools/pmm/networks.yml. A machine's
 networks are made with it; a project's own with its machines" \
   --opt "-n --dry-run: Print the plan: each network made or kept; change nothing" --arg "network..." --changes
 cli_cmd "network remove" "Take networks away

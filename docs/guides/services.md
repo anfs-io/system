@@ -56,7 +56,7 @@ pcm exec postgres -- psql -U postgres
 
 You rarely start them yourself: a container that depends on one starts it. Postgres is on host
 port 5432 and Valkey on 6379. Their settings are in each one's `.env.schema` with its default;
-change one for this machine in `~/.config/pcm/containers/<name>/local.env` (for example
+change one for this machine in `~/.config/anfs/tools/pcm/containers/<name>/local.env` (for example
 `POSTGRES_PORT=5433`), never in the source's clone. The superuser's password defaults to
 `postgres`, fine for a laptop: set a real one before anything else can reach it.
 
@@ -110,7 +110,7 @@ Valkey's database numbers keep apps' keys apart; they are not a security boundar
 client can read another's. `pcm run web -- bin/rails db:migrate` runs a one-off command with
 the same env and network.
 
-For a container you keep in a source (your own, or `~/.config/pcm/containers/<name>/`) rather
+For a container you keep in a source (your own, or `~/.config/anfs/tools/pcm/containers/<name>/`) rather
 than a project, the same `x-pcm:` keys go in its `compose.yml`, and every variable it uses goes
 in its `.env.schema`: add the injected ones under `## Injected by pcm — do not set` as
 `@optional`. `pcm validate container <name>` checks it. The `pcm-containers` skill has your
@@ -147,15 +147,15 @@ curl with no DNS: `*.localhost` is always this machine. Its own dashboard is
 `http://traefik.localhost:8088/dashboard/`. Routes are plain HTTP: Traefik also publishes 8443,
 but no route uses it, so HTTPS comes only from an edge (below). To answer other machines on port
 80, set `PROXY_HTTP_PORT=80` and `PROXY_BIND=0.0.0.0` in
-`~/.config/pcm/containers/traefik/local.env` (rootless podman needs the sysctl in Traefik's
+`~/.config/anfs/tools/pcm/containers/traefik/local.env` (rootless podman needs the sysctl in Traefik's
 README first).
 
-**From the internet**, an edge publishes a host. `~/.config/pcm/edges.yml` maps a domain to an
+**From the internet**, an edge publishes a host. `~/.config/anfs/tools/pcm/edges.yml` maps a domain to an
 edge provider, and a host under that domain is published at `pcm up` and taken down at `pcm
 remove`:
 
 ```yaml
-# ~/.config/pcm/edges.yml
+# ~/.config/anfs/tools/pcm/edges.yml
 example.com: { provider: cloudflare-tunnel }
 ```
 
@@ -193,7 +193,7 @@ pcm up myapp
 `pcm upgrade` picks the newest tag that every dependent allows (a dependent says which versions
 it supports in its `container.yml`, as `requires: {postgres: "17-18"}`; `--to <tag>` picks one).
 It pulls the image, stops the service, backs up its data under
-`~/.local/share/pcm/upgrades/<name>/`, pins the tag in the service's `local.env`, runs its
+`~/.local/share/anfs/tools/pcm/upgrades/<name>/`, pins the tag in the service's `local.env`, runs its
 **upgrade hook** and starts it; if anything fails, the backup and the old tag go back.
 
 A minor version is the new image and a restart. A new major needs the container's upgrade hook

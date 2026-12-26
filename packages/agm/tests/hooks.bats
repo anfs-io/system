@@ -22,10 +22,10 @@ setup() {
   export ANFS_LIB="$REPO/distro/lib/anfs" ANFS_LOG=off ANFS_EVENT_LOG=off COLUMNS=80 ANFS_TABLE=tsv FX="$T/fx"
   export GIT_CONFIG_GLOBAL="$T/gitconfig" GIT_CONFIG_NOSYSTEM=1
   printf '[user]\n  name = t\n  email = t@t\n[init]\n  defaultBranch = main\n' > "$GIT_CONFIG_GLOBAL"
-  mkdir -p "$HOME/.local/bin" "$HOME/.local/lib" "$HOME/.config/agm" "$FX" "$T/bin" "$HOME/spaces"
+  mkdir -p "$HOME/.local/bin" "$HOME/.local/lib" "$HOME/.config/anfs/tools/agm" "$FX" "$T/bin" "$HOME/spaces"
   ln -s "$PKG/home/.local/bin/agm" "$HOME/.local/bin/agm"
   ln -s "$PKG/home/.local/lib/agm" "$HOME/.local/lib/agm"
-  ln -s "$PKG/home/.config/agm/agm.env" "$HOME/.config/agm/agm.env"
+  ln -s "$PKG/home/.config/anfs/tools/agm/agm.env" "$HOME/.config/anfs/tools/agm/agm.env"
   cat > "$T/bin/wsm" <<STUB
 #!/usr/bin/env bash
 case "\$*" in
@@ -92,8 +92,8 @@ acme() {
 
 @test "hook show: each value's layer, the machine's default and override beside the spaces'" {
   acme
-  printf 'stop: {run: [agm guard ls]}\nstart: {limit: 4k}\n' > "$HOME/.config/agm/hooks.yml"
-  printf 'waiting: off\n' > "$HOME/.config/agm/hooks.override.yml"
+  printf 'stop: {run: [agm guard ls]}\nstart: {limit: 4k}\n' > "$HOME/.config/anfs/tools/agm/hooks.yml"
+  printf 'waiting: off\n' > "$HOME/.config/anfs/tools/agm/hooks.override.yml"
   agm hook show acme/web
   [ "$status" -eq 0 ]
   echo "$output" > "$T/show"
@@ -234,7 +234,7 @@ STUB
 
 @test "the shipped defaults: start reads the space's guard (agm guard show) and context (CONTEXT.md, cxm show) under every space" {
   acme
-  ln -s "$PKG/home/.config/agm/hooks.yml" "$HOME/.config/agm/hooks.yml"
+  ln -s "$PKG/home/.config/anfs/tools/agm/hooks.yml" "$HOME/.config/anfs/tools/agm/hooks.yml"
   printf '#!/usr/bin/env bash\ncase "$1" in __grant) printf "read\\0show\\0" ;; show) echo "{\\"facts\\":1}" ;; esac\n' > "$T/bin/cxm"
   chmod +x "$T/bin/cxm"
   printf '# the context of acme\n' > "$S/acme/CONTEXT.md"

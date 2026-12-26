@@ -17,7 +17,7 @@ setup() {
   T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
   export HOME="$T/home"
   unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ANFS_SOURCES_HOME PPM_STATE_HOME
-  mkdir -p "$HOME/.local/lib" "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources/mine" "$HOME/.local/state/ppm/installed"
+  mkdir -p "$HOME/.local/lib" "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources/mine" "$HOME/.local/state/anfs/tools/ppm/installed"
   export ANFS_LIB="$(cd "$pkgs/../distro/lib/anfs" && pwd)"
   ln -s "$pkgs/../distro/lib/ppm" "$HOME/.local/lib/ppm"
   export ANFS_LOG=off ANFS_EVENT_LOG=off GIT_CONFIG_GLOBAL="$T/gitconfig" GIT_CONFIG_NOSYSTEM=1
@@ -42,7 +42,7 @@ setup() {
 state() {
   (cd "$HOME" && find . \( -path ./.local/share/anfs/sources/mine/anfs/.git -o -path ./.cache -o -path ./.local/state/anfs \) -prune -o -print | LC_ALL=C sort |
     while IFS= read -r f; do if [[ -L "$f" ]]; then echo "$f -> $(readlink "$f")"; else echo "$f"; fi; done)
-  cat "$HOME/.local/state/ppm/installed/claims.yml" "$HOME/.local/state/ppm/installed/protected.yml" 2>/dev/null || true
+  cat "$HOME/.local/state/anfs/tools/ppm/installed/claims.yml" "$HOME/.local/state/anfs/tools/ppm/installed/protected.yml" 2>/dev/null || true
   git -C "$SRC" rev-list --count HEAD
 }
 
@@ -59,7 +59,7 @@ state() {
   [[ "$output" == *"record ~/.notesrc claimed by mine/notes"* ]]
   [[ "$output" == *"Nothing is changed (-n)"* ]]
   [ "$(state)" = "$before" ]
-  [ ! -e "$HOME/.local/state/ppm/run.lock" ]
+  [ ! -e "$HOME/.local/state/anfs/tools/ppm/run.lock" ]
   # a refusal is the same as the run's
   run "$PPM" file adopt -n mine/notes "$HOME/.nothere" </dev/null
   [ "$status" -ne 0 ]
@@ -111,7 +111,7 @@ state() {
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [[ "$output" == *"Plan for ppm file protect $HOME/.gitrc; nothing is changed (-n):"* ]]
   [[ "$output" == *"detach ~/.gitrc: the link into base/git becomes a plain copy of what it shows"* ]]
-  [[ "$output" == *"record ~/.gitrc protected (~/.local/state/ppm/installed/protected.yml)"* ]]
+  [[ "$output" == *"record ~/.gitrc protected (~/.local/state/anfs/tools/ppm/installed/protected.yml)"* ]]
   [ "$(state)" = "$before" ]
   [ -L "$HOME/.gitrc" ]
   run "$PPM" file protect "$HOME/.gitrc" </dev/null

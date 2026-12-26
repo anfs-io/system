@@ -24,7 +24,7 @@ setup() {
   done
   [ ! -e "$HOME/.config" ]
   # nor under DATA: a service's volumes are made when it first comes up (pcm's runtime.sh)
-  [ ! -e "$HOME/.local/share/pcm" ]
+  [ ! -e "$HOME/.local/share/anfs/tools/pcm" ]
 }
 
 @test "no core install hook writes into a config directory or ~/.ssh" {

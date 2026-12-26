@@ -200,13 +200,13 @@ class BusConfigTest < UiTest
   include BusFixture
 
   test "is anfs/nats's own on the host: its port file and users/reader" do
-    FileUtils.mkdir_p(File.join(@dir, "nats/users"))
-    File.write(File.join(@dir, "nats/port"), "47999\n")
+    FileUtils.mkdir_p(File.join(@dir, "anfs/tools/nats/users"))
+    File.write(File.join(@dir, "anfs/tools/nats/port"), "47999\n")
 
     config = Anfs::Bus::Config.from_env("XDG_STATE_HOME" => @dir, "ANFS_BUS_URL" => "")
 
     assert_equal Anfs::Bus::Config.new(url: "nats://127.0.0.1:47999", user: "reader",
-                                       password_file: File.join(@dir, "nats/users/reader")), config
+                                       password_file: File.join(@dir, "anfs/tools/nats/users/reader")), config
   end
 
   test "is the environment's in the container" do

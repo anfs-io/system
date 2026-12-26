@@ -31,7 +31,7 @@ flowchart LR
 
 ## 1. Telemetry's settings
 
-In `~/.config/pcm/containers/telemetry/local.env` (yours, this machine's):
+In `~/.config/anfs/tools/pcm/containers/telemetry/local.env` (yours, this machine's):
 
 ```sh
 GRAFANA_ANONYMOUS=false
@@ -94,7 +94,7 @@ memory, disk and network in Site / Node Exporter Full:
 
 ```sh
 ppm install anfs/node-exporter      # node_exporter on 127.0.0.1:9100, a launchd agent
-echo TELEMETRY_SCRAPE_HOST=true >> ~/.config/pcm/containers/telemetry/local.env
+echo TELEMETRY_SCRAPE_HOST=true >> ~/.config/anfs/tools/pcm/containers/telemetry/local.env
 pcm up telemetry
 curl -s http://127.0.0.1:8428/api/v1/query --data-urlencode 'query=up{job="host-node"}'   # 1
 ```

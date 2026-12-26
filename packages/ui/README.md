@@ -20,7 +20,7 @@ ppm remove anfs/ui      # the service, the bundle and its state go; the Ruby whe
 
 - **The service.** A launchd agent (`io.anfs.ui`) or a systemd user unit (`anfs-ui.service`),
   written by core's `lib/anfs/service.sh`. It runs `anfs-ui __serve`, which does the following:
-  - checks the bundle (in `~/.local/share/anfs-ui/bundle`), installing it when the lock changed;
+  - checks the bundle (in `~/.local/share/anfs/tools/anfs-ui/bundle`), installing it when the lock changed;
   - builds the Tailwind styles;
   - runs Puma on the app at `containers/ui` in the same source.
 - **What the app is told.** `anfs ui` computes what the app shows and passes it through the

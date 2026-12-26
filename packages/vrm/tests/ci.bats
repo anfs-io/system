@@ -101,7 +101,7 @@ jobs_failed() {
   run vrm freeze acme -y
   [ "$status" -eq 0 ]
   [[ "$output" == *"runtime"*"artifacts"*"4 artifacts of v0.2.0; the run Release passed (https://github.com/acme/runtime/actions/runs/12)"* ]]
-  [ "$(jq -r '.steps[] | select(.part == "runtime" and .step == "ci") | .outcome' "$XDG_STATE_HOME/vrm/acme/current.json")" = waived ]
+  [ "$(jq -r '.steps[] | select(.part == "runtime" and .step == "ci") | .outcome' "$XDG_STATE_HOME/anfs/tools/vrm/acme/current.json")" = waived ]
   run vrm record acme
   [ "$status" -eq 0 ]
   f=releases/acme-0.2.0.md
@@ -142,7 +142,7 @@ jobs_failed() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"runtime"*"ci"*"no CI known: GitHub's API said HTTP 403 (its rate limit: set GH_TOKEN): its runs are unknown"* ]]
   [[ "$output" == *"4 artifacts of v0.2.0; GitHub's API said HTTP 403"* ]]
-  [ "$(jq -r '.steps[] | select(.part == "runtime" and .step == "ci") | .outcome' "$XDG_STATE_HOME/vrm/acme/current.json")" = none ]
+  [ "$(jq -r '.steps[] | select(.part == "runtime" and .step == "ci") | .outcome' "$XDG_STATE_HOME/anfs/tools/vrm/acme/current.json")" = none ]
 }
 
 @test "the run the tag started never appears: after VRM_RUN_APPEAR the sums are waited for alone" {

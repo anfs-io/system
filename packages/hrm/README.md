@@ -109,7 +109,7 @@ the `space.yml` files wsm names.
 
 ## Settings
 
-`~/.config/hrm/hrm.env` documents each; this machine's values go in `hrm.local.env` beside it
+`~/.config/anfs/tools/hrm/hrm.env` documents each; this machine's values go in `hrm.local.env` beside it
 (`hrm config set NAME=value`).
 
 | Setting | Default | What it does |

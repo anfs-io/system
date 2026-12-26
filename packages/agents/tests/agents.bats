@@ -17,7 +17,7 @@ setup() {
   T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
   export HOME="$T/home"
   ANFS_STATE_HOME="$HOME/.local/state/anfs"
-  INSTALLED="$HOME/.local/state/ppm/installed"
+  INSTALLED="$HOME/.local/state/anfs/tools/ppm/installed"
   LOG="$T/calls"
   mkdir -p "$HOME" "$INSTALLED" "$ANFS_STATE_HOME/stacks" "$T/prefix/bin" "$T/prefix/share/anfs/setup.d"
   : > "$LOG"

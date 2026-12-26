@@ -80,7 +80,7 @@ state() { (cd "$HOME" && find . \( -path ./.local/share/anfs -o -path ./.cache -
 
 installed() {
   ppm install t/dev t/other >/dev/null
-  [ -L "$HOME/.local/bin/dev" ] && [ -f "$HOME/.local/state/ppm/installed/t/dev.yml" ]
+  [ -L "$HOME/.local/bin/dev" ] && [ -f "$HOME/.local/state/anfs/tools/ppm/installed/t/dev.yml" ]
   : > "$LOG"
 }
 
@@ -159,7 +159,7 @@ depends: [t/lib]'
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ -L "$HOME/.local/bin/dev" ]
   grep -q 'brew install --yes anfs-test-bats-zz' "$LOG"
-  [[ " $(yq -r '.installed_deps.brew | join(" ")' "$HOME/.local/state/ppm/installed/t/dev.yml") " == *" anfs-test-bats-zz "* ]]
+  [[ " $(yq -r '.installed_deps.brew | join(" ")' "$HOME/.local/state/anfs/tools/ppm/installed/t/dev.yml") " == *" anfs-test-bats-zz "* ]]
 }
 
 @test "install's brew runs with autoremove off too (its periodic cleanup autoremoves)" {

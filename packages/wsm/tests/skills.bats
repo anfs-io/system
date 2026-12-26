@@ -26,9 +26,9 @@ STUB
 agent() {
   local s="$BATS_TEST_TMPDIR/srcs/ai/packages/$1"
   [[ -e "$HOME/.local/share/anfs/sources/ai/anfs" ]] || mksource ai >/dev/null
-  mkdir -p "$s" "$XDG_STATE_HOME/ppm/installed/ai"
+  mkdir -p "$s" "$XDG_STATE_HOME/anfs/tools/ppm/installed/ai"
   printf 'meta:\n  agent: %s\n' "$2" > "$s/package.yml"
-  echo 'version: 0.1.0' > "$XDG_STATE_HOME/ppm/installed/ai/$1.yml"
+  echo 'version: 0.1.0' > "$XDG_STATE_HOME/anfs/tools/ppm/installed/ai/$1.yml"
 }
 
 # A skill <name> in the source at spaces/<dir>/<name>/SKILL.md
@@ -87,7 +87,7 @@ EOF
 }
 
 @test "no agent yet: waiting, exit 0, nothing run" {
-  rm "$XDG_STATE_HOME/ppm/installed/ai/widget.yml"
+  rm "$XDG_STATE_HOME/anfs/tools/ppm/installed/ai/widget.yml"
   space_def acme tech <<<'psm: {skills: [{repo: owner/repo}]}'
   run wsm install acme/tech
   [ "$status" -eq 0 ]
@@ -305,11 +305,11 @@ callback() {
   export SKILLS_LIST='[{"name":"x","agents":["Widget Agent","Acme Agent"]},{"name":"mine","agents":["Widget Agent"]}]'
   : > "$SKILLS_LOG"
   # acme2 goes; acme still declares acme-agent
-  rm "$XDG_STATE_HOME/ppm/installed/ai/acme2.yml"
+  rm "$XDG_STATE_HOME/anfs/tools/ppm/installed/ai/acme2.yml"
   run callback package.removed ai/acme2
   [ "$status" -eq 0 ]
   [ ! -s "$SKILLS_LOG" ]
-  rm "$XDG_STATE_HOME/ppm/installed/ai/widget.yml"
+  rm "$XDG_STATE_HOME/anfs/tools/ppm/installed/ai/widget.yml"
   run callback package.removed ai/widget
   [ "$status" -eq 0 ]
   [ "$(cat "$SKILLS_LOG")" = "$SPACES/acme/tech|remove x -y -a widget-agent" ]
@@ -514,7 +514,7 @@ EOF
   src_skill lib hello
   space_def acme tech <<<'psm: {skills: [lib/hello]}'
   wsm install acme/tech >/dev/null
-  rm "$XDG_STATE_HOME/ppm/installed/ai/acme.yml"
+  rm "$XDG_STATE_HOME/anfs/tools/ppm/installed/ai/acme.yml"
   run wsm __agents_rm acme-agent
   [ "$status" -eq 0 ]
   [ ! -e "$SPACES/acme/tech/.acme/skills/hello" ]

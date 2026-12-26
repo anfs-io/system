@@ -46,7 +46,7 @@ anywhere, as dsm's do.
 
 A read loads the store's items and units from dsm (`dsm record list`, every field and what git
 says of them) and derives the graph and progress itself. What it loaded is kept in
-`$XDG_CACHE_HOME/wim` (`WIM_CACHE_HOME`) under the store's version, the one `dsm index --json` and
+`$XDG_CACHE_HOME/anfs/tools/wim` (`WIM_CACHE_HOME`) under the store's version, the one `dsm index --json` and
 `dsm record show --json` give (the store's commit and a hash of what differs from it and of its
 repos' branches): the load as a script, the files' tree, the list's rows and each item's line
 (what a show reads). A later read of the store at that version reads them instead of loading

@@ -70,7 +70,7 @@ another host is applied there when that host pulls and runs `anfs bus reload nat
 ## Never
 
 - **Never a secret in a record**: no private key, password or token. The bus key's private half
-  stays on the host (`~/.local/state/dvm/bus.nk`, 0600): never read, print or copy it. `dvm
+  stays on the host (`~/.local/state/anfs/tools/dvm/bus.nk`, 0600): never read, print or copy it. `dvm
   validate` fails a field named like a secret.
 - **Never edit `state:` by hand** to grant access: use approve and revoke, which commit, apply
   the bus and log the events.

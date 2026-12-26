@@ -14,7 +14,7 @@ setup() {
   commit_at spaces/acme/eng/docs -3600 "items" items/eng-a1b2-the-svc.md "$(item eng-a1b2 'The service' plan ready)"
   commit_at spaces/acme/eng/svc 3600 "$(printf 'the svc\n\nDsm-Item: eng-a1b2')" src/svc.rb 'svc\n' README.md 'svc\n'
   commit_at spaces/acme/eng/docs 4000 "$(printf 'done\n\nDsm-Item: eng-a1b2')" items/eng-a1b2-the-svc.md "$(item eng-a1b2 'The service' plan done)"
-  rm -f "$HOME/.cache/dsm/stores.tsv"
+  rm -f "$HOME/.cache/anfs/tools/dsm/stores.tsv"
   ( cd "$HOME/spaces/acme/eng/docs" && rsm run weekly-summary --since "2026-12-15 00:00 +08" >/dev/null )
   cd "$HOME/spaces/acme/docs"
 }

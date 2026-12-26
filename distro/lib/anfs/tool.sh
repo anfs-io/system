@@ -636,7 +636,7 @@ _tc_static() {
 
   # settings: every one read is documented, every one documented is read, each named for the tool;
   # the file if and only if the config group
-  env="$pkg/home/.config/$t/$t.env"
+  env="$pkg/home/.config/anfs/tools/$t/$t.env"
   up="${t^^}"; up="${up//-/_}"
   local declares=false
   # a call, not a mention (a comment, a message: this file's own)

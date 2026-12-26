@@ -147,7 +147,7 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   [ "$status" -ne 0 ]
   run cli_run "network install" lab
   [ "$status" -ne 0 ]
-  [[ "$output" == *"lab is not in ~/.config/pmm/networks.yml: nothing to install it from"* ]]
+  [[ "$output" == *"lab is not in ~/.config/anfs/tools/pmm/networks.yml: nothing to install it from"* ]]
   run cli_run "network create" lab --kind nat --subnet 10.40.0.0/24
   [ "$status" -eq 73 ]
   run cli_run "network create" dup --kind isolated --subnet 10.20.0.0/24
@@ -226,7 +226,7 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   [ ! -f "$VIRSH_STUB/pmm-lab.state" ]
   not grep -qx "allow pmm-lab" "$PMM_BRIDGE_CONF"
   grep -qx "allow br0" "$PMM_BRIDGE_CONF"            # the host's bridge is not pmm's to forget
-  [[ "$output" == *"Removed network lab (still in ~/.config/pmm/networks.yml)"* ]]
+  [[ "$output" == *"Removed network lab (still in ~/.config/anfs/tools/pmm/networks.yml)"* ]]
   [ "$(yq -r '.lab.kind' "$PMM_NETWORKS_FILE")" = nat ]   # the config is never changed
 }
 

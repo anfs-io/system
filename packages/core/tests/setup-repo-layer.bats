@@ -56,7 +56,7 @@ setup() {
   git clone -q --bare "$w" "$T/lcuser.git"
 }
 
-tracks() { yq -e ".files[] | select(. == \"$2\")" "$HOME/.local/state/ppm/installed/$1.yml" >/dev/null; }
+tracks() { yq -e ".files[] | select(. == \"$2\")" "$HOME/.local/state/anfs/tools/ppm/installed/$1.yml" >/dev/null; }
 
 @test "anfs setup --repo, then stm install system: the repo's anfs.env stays linked and tracked (anfs-ymo3)" {
   run timeout 300 anfs setup --sources "$DIR" --repo "$URL" </dev/null
@@ -92,7 +92,7 @@ tracks() { yq -e ".files[] | select(. == \"$2\")" "$HOME/.local/state/ppm/instal
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   # as run 4 left it, with core's anfs.env linked instead: core's tracker holds it, lcuser's not
   ln -sfn "$REPO/packages/core/home/.config/anfs/anfs.env" "$HOME/.config/anfs/anfs.env"
-  local st="$HOME/.local/state/ppm/installed"
+  local st="$HOME/.local/state/anfs/tools/ppm/installed"
   yq -i 'del(.files[] | select(. == ".config/anfs/anfs.env"))' "$st/lcuser/core.yml"
   yq -i '.files += [".config/anfs/anfs.env"]' "$st/anfs/core.yml"
   run timeout 120 ppm install -r --by stack:anfs/system anfs/core anfs/podman </dev/null

@@ -28,7 +28,7 @@ setup() { vrm_setup; acme_release; }
   [[ "$output" == *"from the tags v0.1.0"* ]]
   # runtime's remote is a path: no web address for {web}
   [[ "$output" == *"runtime"*"would stop"*"artifacts: {web}: origin's address"*"is not a host's"* ]]
-  [ ! -e "$XDG_STATE_HOME/vrm/acme/current.json" ]
+  [ ! -e "$XDG_STATE_HOME/anfs/tools/vrm/acme/current.json" ]
 }
 
 @test "releases_to.sums: {web} from the remote's ssh and https forms, {tag} and {version} filled in" {
@@ -70,12 +70,12 @@ setup() { vrm_setup; acme_release; }
 
 @test "cut: the release under way; again is 73 until -f; a branch behind its remote stops it" {
   vrm cut acme
-  [ "$(jq -r '"\(.version) \(.cut.from.version) \(.parts | map(.name) | join(","))"' "$XDG_STATE_HOME/vrm/acme/current.json")" = "0.2.0 0.1.0 events,runtime,core" ]
+  [ "$(jq -r '"\(.version) \(.cut.from.version) \(.parts | map(.name) | join(","))"' "$XDG_STATE_HOME/anfs/tools/vrm/acme/current.json")" = "0.2.0 0.1.0 events,runtime,core" ]
   run vrm cut acme
   [ "$status" -eq 73 ]
   run vrm cut acme -f --version 1.0.0
   [ "$status" -eq 0 ]
-  [ "$(jq -r .version "$XDG_STATE_HOME/vrm/acme/current.json")" = 1.0.0 ]
+  [ "$(jq -r .version "$XDG_STATE_HOME/anfs/tools/vrm/acme/current.json")" = 1.0.0 ]
   run vrm cut acme -f --version 0.1.0
   [ "$status" -eq 64 ]
   [[ "$output" == *"not above the last release's, 0.1.0"* ]]
@@ -98,7 +98,7 @@ setup() { vrm_setup; acme_release; }
   [ "$status" -eq 1 ]
   [[ "$output" == *"reconcile"*"fail"*"stopped: 1 blocking"* ]] || { echo "$output"; false; }
   [[ "$output" == *"acme-n0ev"$'\t'"reconcile.claim"$'\t'"fail"$'\t'"blocking: "* ]] || { echo "$output"; false; }
-  [ "$(jq -r .gate.outcome "$XDG_STATE_HOME/vrm/acme/current.json")" = stopped ]
+  [ "$(jq -r .gate.outcome "$XDG_STATE_HOME/anfs/tools/vrm/acme/current.json")" = stopped ]
   # freeze gates again, which asks to go on: no terminal and no -y, it stops
   run vrm freeze acme
   [ "$status" -eq 1 ]
@@ -144,7 +144,7 @@ setup() { vrm_setup; acme_release; }
   run vrm gate acme
   [ "$status" -eq 1 ]
   [[ "$output" == *"2 of the family's rows failed on the parts at the cut"* ]] || { echo "$output"; false; }
-  [ "$(jq -r '.gate // "none"' "$XDG_STATE_HOME/vrm/acme/current.json")" = none ]
+  [ "$(jq -r '.gate // "none"' "$XDG_STATE_HOME/anfs/tools/vrm/acme/current.json")" = none ]
   # wired again: the gate goes on
   for r in spaces/acme/events spaces/acme/runtime mine; do git -C "$HOME/$r" config core.hooksPath "$HOOKS_STUB"; done
   run vrm gate acme -n

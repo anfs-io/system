@@ -74,7 +74,7 @@ calls() { grep -c . "$PERF_T/calls" 2>/dev/null || echo 0; }
   [[ "$output" == *"fast list 100"$'\t'"perf"$'\t'"warn"$'\t'"130 ms, 100 ms at the last (+30%)"* ]] || { echo "$output"; false; }
   [[ "$output" == *"perf"$'\t'"warn"$'\t'"warned: 2 benchmarks on $HOST against 0.1.0: 0 over +100%, 1 over +20%, 0 new"* ]]
   # the set's rows only (what it says is on stderr), kept for the freeze to append
-  [ "$(jq -r '.perf.rows' "$XDG_STATE_HOME/vrm/acme/current.json")" = "$(printf 'fast list\t100\t130\nfast lint\t100\t1010')" ]
+  [ "$(jq -r '.perf.rows' "$XDG_STATE_HOME/anfs/tools/vrm/acme/current.json")" = "$(printf 'fast list\t100\t130\nfast lint\t100\t1010')" ]
   [[ "$(cat "$HIST")" != *"0.2.0"* ]]
   run vrm status acme --json
   [ "$(jq -r '.[] | select(.step == "perf") | "\(.stage) \(.part) \(.outcome)"' <<< "$output")" = "gate core warned" ]
@@ -102,7 +102,7 @@ calls() { grep -c . "$PERF_T/calls" 2>/dev/null || echo 0; }
   [[ "$output" == *"the cut's timings"* ]]
   [[ "$output" == *"perf"$'\t'"warn"$'\t'"waived: "*"gone on past: the index's first build: once"* ]]
   [ "$(calls)" = 1 ]
-  [ "$(jq -r '.perf | "\(.outcome) \(.why)"' "$XDG_STATE_HOME/vrm/acme/current.json")" = "waived the index's first build: once" ]
+  [ "$(jq -r '.perf | "\(.outcome) \(.why)"' "$XDG_STATE_HOME/anfs/tools/vrm/acme/current.json")" = "waived the index's first build: once" ]
   # timed again: the fix shows, and it passes
   now fast_list=100 fast_lint=990
   run vrm gate acme --perf-again

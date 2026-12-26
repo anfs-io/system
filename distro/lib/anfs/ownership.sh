@@ -27,8 +27,8 @@
 #                                  store layer writes them, from its declarations) and its fields by
 #                                  its own: the store's code names no field, its tool's no path
 #   keeps:
-#     state: [dsm]                 XDG directories: $XDG_{STATE,CONFIG,DATA,CACHE}_HOME/dsm, their
-#                                  ~/.local/state/dsm forms and DSM_{STATE,...}_HOME. A package
+#     state: [dsm]                 XDG directories: $XDG_{STATE,CONFIG,DATA,CACHE}_HOME/anfs/tools/dsm, their
+#                                  ~/.local/state/anfs/tools/dsm forms and DSM_{STATE,...}_HOME. A package
 #                                  with home/.local/bin/<its name> keeps its own name's without
 #                                  saying so
 #     files: {store: [.anfs/store.yml]}   files that are not a kind's records, by what they are
@@ -99,7 +99,7 @@ _anfs_own_word() {
 _anfs_own_state() {
   local p="$1" t="$2" n="$3" v
   v=$(printf '%s' "$n" | tr 'a-z-' 'A-Z_')
-  printf '%s\t%s\tstate\tany\t/%s\t(XDG_(STATE|CONFIG|DATA|CACHE)_HOME[}]?|[.]local/(state|share)|[.]config|[.]cache)/%s([^A-Za-z0-9_.-]|$)\n' \
+  printf '%s\t%s\tstate\tany\ttools/%s\t((XDG_(STATE|CONFIG|DATA|CACHE)_HOME[}]?|[.]local/(state|share)|[.]config|[.]cache)/anfs|ANFS_(STATE|CONFIG|DATA|CACHE)_HOME[}]?)/tools/%s([^A-Za-z0-9_.-]|$)\n' \
     "$p" "$t" "$n" "$n"
   printf '%s\t%s\tstate\tany\t%s_\t(^|[^A-Za-z0-9_])%s_(STATE|CONFIG|DATA|CACHE)_HOME([^A-Za-z0-9_]|$)\n' "$p" "$t" "$v" "$v"
 }

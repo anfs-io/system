@@ -83,12 +83,12 @@ macOS a qemu machine forwards ports, and a tart one has tart's own address.
 
 | What | Where |
 | --- | --- |
-| a local machine or image | `~/.config/pmm/machines/`, `~/.config/pmm/images/` (a source's are in its clone) |
-| a machine's disk and record | `~/.local/share/pmm/machines/<name>/` (`state.yml`), its snapshots in `snapshots/<name>/` |
-| builds and their keys | `~/.local/share/pmm/images/<name>/<arch>/`, `~/.local/share/pmm/keys/<name>/` |
-| a running machine | `~/.local/state/pmm/run/<name>/`, its logs in `logs/` (`pmm logs`) |
+| a local machine or image | `~/.config/anfs/tools/pmm/machines/`, `~/.config/anfs/tools/pmm/images/` (a source's are in its clone) |
+| a machine's disk and record | `~/.local/share/anfs/tools/pmm/machines/<name>/` (`state.yml`), its snapshots in `snapshots/<name>/` |
+| builds and their keys | `~/.local/share/anfs/tools/pmm/images/<name>/<arch>/`, `~/.local/share/anfs/tools/pmm/keys/<name>/` |
+| a running machine | `~/.local/state/anfs/tools/pmm/run/<name>/`, its logs in `logs/` (`pmm logs`) |
 | a macOS guest | tart's own store, as `pmm-<name>` (a build: `pmm-image-<name>-<key>`) |
-| settings | `~/.config/pmm/pmm.env` (`pmm config list`) |
+| settings | `~/.config/anfs/tools/pmm/pmm.env` (`pmm config list`) |
 
 `ssh <machine>` works for running machines (`~/.ssh/config.d/05-pmm.conf`). `pmm implode` stops
 every machine and deletes everything pmm made.

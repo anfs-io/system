@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# wim's cache ($XDG_CACHE_HOME/wim, wim.sh): what a read loaded of the store (its records, as a
+# wim's cache ($XDG_CACHE_HOME/anfs/tools/wim, wim.sh): what a read loaded of the store (its records, as a
 # script; their files' tree; the list's rows; each item's line, for a show) is kept under the
 # store's version (dsm index --json's, dsm record show --json's) and read again while the store
 # is at it. A commit, an edit not committed, a file added: the version moves, and the next read
@@ -21,7 +21,7 @@ setup() {
   cd "$HOME/docs"
   wim unit render >/dev/null
   git add -A && git commit -qm init
-  C="$XDG_CACHE_HOME/wim"
+  C="$XDG_CACHE_HOME/anfs/tools/wim"
 }
 
 # The list's rows and a show, as wim says them now

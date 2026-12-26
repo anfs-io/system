@@ -536,11 +536,11 @@ SH
   chmod +x "$ANFS_DISTRO_BIN/ppm"
   # an installed package: its tracker's first link leads to its package.yml, watched
   export HOME="$T/h"
-  mkdir -p "$T/src/packages/hrm/home/.config/hrm" "$HOME/.config/hrm"
+  mkdir -p "$T/src/packages/hrm/home/.config/anfs/tools/hrm" "$HOME/.config/anfs/tools/hrm"
   echo 'version: 1' > "$T/src/packages/hrm/package.yml"
-  : > "$T/src/packages/hrm/home/.config/hrm/hrm.env"
-  ln -s "$T/src/packages/hrm/home/.config/hrm/hrm.env" "$HOME/.config/hrm/hrm.env"
-  printf 'files:\n  - ".config/hrm/hrm.env"\n' > "$PPM_STATE_HOME/installed/anfs/hrm.yml"
+  : > "$T/src/packages/hrm/home/.config/anfs/tools/hrm/hrm.env"
+  ln -s "$T/src/packages/hrm/home/.config/anfs/tools/hrm/hrm.env" "$HOME/.config/anfs/tools/hrm/hrm.env"
+  printf 'files:\n  - ".config/anfs/tools/hrm/hrm.env"\n' > "$PPM_STATE_HOME/installed/anfs/hrm.yml"
   anfs_kinds_load
   [ "$(grep '^#watch' "$ANFS_STATE_HOME/kinds/declared")" = "#watch $(cd -P "$T/src/packages/hrm" && pwd)/package.yml" ]
   [ "$(grep -v '^#watch' "$ANFS_STATE_HOME/kinds/declared")" = "$(printf '%s\n' "people resource person hrm person.yml package=anfs/hrm" \

@@ -15,7 +15,7 @@ setup() {
   T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
   export HOME="$T/home"
   unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ANFS_SOURCES_HOME PPM_STATE_HOME
-  mkdir -p "$HOME/.local/lib" "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources/mine" "$HOME/.local/state/ppm/installed"
+  mkdir -p "$HOME/.local/lib" "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources/mine" "$HOME/.local/state/anfs/tools/ppm/installed"
   export ANFS_LIB="$(cd "$pkgs/../distro/lib/anfs" && pwd)"
   ln -s "$pkgs/../distro/lib/ppm" "$HOME/.local/lib/ppm"
   export ANFS_LOG=off ANFS_EVENT_LOG=off GIT_CONFIG_GLOBAL="$T/gitconfig" GIT_CONFIG_NOSYSTEM=1

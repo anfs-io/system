@@ -46,7 +46,7 @@ setup() {
     REPO_NAMES=(${ANFS_SRC_NAMES[@]+"${ANFS_SRC_NAMES[@]}"})
     REPO_URLS=(${ANFS_SRC_DIRS[@]+"${ANFS_SRC_DIRS[@]}"})
   }
-  PPM_INSTALLED_DIR="$HOME/.local/state/ppm/installed"
+  PPM_INSTALLED_DIR="$HOME/.local/state/anfs/tools/ppm/installed"
   mkdir -p "$PPM_INSTALLED_DIR"
   # the group's sub-command, as cli.sh declares it
   cli_cmd "validate installed" "Links" --arg "[name...]" --opt "-a --all: Every row" --opt "--strict: A warn fails" \

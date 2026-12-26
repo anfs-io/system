@@ -1,7 +1,7 @@
 # psm no longer reads this directory's *.yml (plan resources/03-skills, 2026-12-14). This file is
 # the migration note; it declares nothing.
 #
-# Before: each ~/.config/psm/<name>.yml held a `sources:` list of repos, and every anfs source's
+# Before: each ~/.config/anfs/tools/psm/<name>.yml held a `sources:` list of repos, and every anfs source's
 # skills/ was installed for every agent without being asked for.
 #
 # Now: whoever asks for a skill sets its scope, and psm records every install

@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # anfs/nats's hooks (lib/anfs/{pins,service}.sh, its own lib/anfs.d/nats/bus.sh): the pinned nats-server and nats CLI fetched
-# into DATA and linked, ~/.local/state/nats rendered (users, server.conf, port), the service
+# into DATA and linked, ~/.local/state/anfs/tools/nats rendered (users, server.conf, port), the service
 # written and loaded; post_remove unloads and deletes it and the links, keeps STATE. A temp HOME;
 # curl serves fixture archives whose sums this file pins (a copy of the package with its own
 # pins.yml); launchctl and systemctl are stubs that log their argv. Never the network, never a
@@ -21,8 +21,8 @@ setup() {
   unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ANFS_STATE_HOME FAIL \
     ANFS_NATS_PORT ANFS_NATS_HTTP_PORT ANFS_NATS_MAX_FILE ANFS_NATS_MAX_MEM NATS_STATE_HOME NATS_CONFIG_HOME
   export ANFS_LOG=off ANFS_EVENT_LOG=off ANFS_PIN_PLATFORM=darwin-arm64 STUB="$T/stub"
-  mkdir -p "$HOME/.config/nats" "$STUB/assets" "$T/bin" "$T/core/packages"
-  ln -s "$REPO/packages/nats/home/.config/nats/nats.env" "$HOME/.config/nats/nats.env"
+  mkdir -p "$HOME/.config/anfs/tools/nats" "$STUB/assets" "$T/bin" "$T/core/packages"
+  ln -s "$REPO/packages/nats/home/.config/anfs/tools/nats/nats.env" "$HOME/.config/anfs/tools/nats/nats.env"
   # the package, beside anfs/core as in a source, with pins of the fixtures
   cp -R "$REPO/packages/nats" "$T/core/packages/nats"
   ln -s "$REPO/packages/core" "$T/core/packages/core"
@@ -45,7 +45,7 @@ STUB
   printf '#!/bin/sh\necho "sudo: a password is required" >&2\nexit 1\n' > "$T/bin/sudo"
   chmod +x "$T/bin/"*
   export PATH="$T/bin:$PATH"
-  NS="$HOME/.local/state/nats"
+  NS="$HOME/.local/state/anfs/tools/nats"
   PLIST="$HOME/Library/LaunchAgents/io.anfs.nats.plist"
   UNIT="$HOME/.config/systemd/user/anfs-nats.service"
 }
@@ -84,12 +84,12 @@ mode() { stat -f %Lp "$1" 2>/dev/null || stat -c %a "$1"; }
   [ "$status" -eq 0 ]
   [[ "$output" != *FAIL* ]] || { echo "$output"; false; }
   [[ "$output" == *"msg: NATS listens on 127.0.0.1:47222 (monitoring 47223)"* ]]
-  [ -x "$HOME/.local/share/nats/v2.15.1/nats-server" ]
-  [ -x "$HOME/.local/share/nats/v0.5.0/nats" ]
-  [ "$(readlink "$HOME/.local/bin/nats-server")" = "$HOME/.local/share/nats/v2.15.1/nats-server" ]
-  [ "$(readlink "$HOME/.local/bin/nats")" = "$HOME/.local/share/nats/v0.5.0/nats" ]
+  [ -x "$HOME/.local/share/anfs/tools/nats/v2.15.1/nats-server" ]
+  [ -x "$HOME/.local/share/anfs/tools/nats/v0.5.0/nats" ]
+  [ "$(readlink "$HOME/.local/bin/nats-server")" = "$HOME/.local/share/anfs/tools/nats/v2.15.1/nats-server" ]
+  [ "$(readlink "$HOME/.local/bin/nats")" = "$HOME/.local/share/anfs/tools/nats/v0.5.0/nats" ]
   [ "$("$HOME/.local/bin/nats" x)" = "nats cli x" ]
-  [ -f "$HOME/.cache/nats/v2.15.1/nats-server-v2.15.1-darwin-arm64.tar.gz" ]
+  [ -f "$HOME/.cache/anfs/tools/nats/v2.15.1/nats-server-v2.15.1-darwin-arm64.tar.gz" ]
   [ "$(mode "$NS")" = 700 ] && [ "$(mode "$NS/server.conf")" = 600 ] && [ "$(mode "$NS/users")" = 700 ]
   [ "$(cat "$NS/port")" = 47222 ]
   grep -qx 'listen: 127.0.0.1:47222' "$NS/server.conf"
@@ -107,7 +107,7 @@ mode() { stat -f %Lp "$1" 2>/dev/null || stat -c %a "$1"; }
   # the agent
   ! command -v plutil >/dev/null || plutil -lint "$PLIST"
   grep -q '<key>Label</key><string>io.anfs.nats</string>' "$PLIST"
-  tr -d ' \n' < "$PLIST" | grep -q "<array><string>$HOME/.local/share/nats/v2.15.1/nats-server</string><string>-c</string><string>$NS/server.conf</string></array>"
+  tr -d ' \n' < "$PLIST" | grep -q "<array><string>$HOME/.local/share/anfs/tools/nats/v2.15.1/nats-server</string><string>-c</string><string>$NS/server.conf</string></array>"
   tr -d ' \n' < "$PLIST" | grep -q '<key>KeepAlive</key><true/><key>ThrottleInterval</key><integer>10</integer>'
   not grep -q ProcessType "$PLIST"
   grep -q "<key>StandardErrorPath</key><string>$NS/nats-server.log</string>" "$PLIST"
@@ -116,25 +116,25 @@ mode() { stat -f %Lp "$1" 2>/dev/null || stat -c %a "$1"; }
 launchctl bootstrap gui/$(id -u) $PLIST" ]
   [ ! -e "$HOME/.config/systemd" ]
   # the XDG rule: nothing in CONFIG but the linked settings
-  [ "$(cd "$HOME/.config" && find . ! -type d | sort | tr '\n' ' ')" = "./nats/nats.env " ]
+  [ "$(cd "$HOME/.config" && find . ! -type d | sort | tr '\n' ' ')" = "./anfs/tools/nats/nats.env " ]
 }
 
 @test "nats.local.env: the ports and caps rendered; a bad value writes nothing and fails" {
-  printf 'ANFS_NATS_PORT=47999\nANFS_NATS_HTTP_PORT=47998\nANFS_NATS_MAX_FILE=5GiB\n' > "$HOME/.config/nats/nats.local.env"
+  printf 'ANFS_NATS_PORT=47999\nANFS_NATS_HTTP_PORT=47998\nANFS_NATS_MAX_FILE=5GiB\n' > "$HOME/.config/anfs/tools/nats/nats.local.env"
   ANFS_SERVICE_OS=macos run hook post_install
   [[ "$output" != *FAIL* ]]
   grep -qx 'listen: 127.0.0.1:47999' "$NS/server.conf"
   grep -qx 'http: 127.0.0.1:47998' "$NS/server.conf"
   grep -qx '  max_file_store: 5GiB' "$NS/server.conf"
   [ "$(cat "$NS/port")" = 47999 ]
-  printf 'ANFS_NATS_PORT=nope\n' > "$HOME/.config/nats/nats.local.env"
+  printf 'ANFS_NATS_PORT=nope\n' > "$HOME/.config/anfs/tools/nats/nats.local.env"
   ANFS_SERVICE_OS=macos run hook post_install
   [[ "$output" == *"FAIL: server.conf not written"* ]]
   grep -qx 'listen: 127.0.0.1:47999' "$NS/server.conf"
 }
 
 @test "ANFS_BUS_LAYERS: a publisher user per layer, its subjects only (anfs.*.<layer>.>) and reader's consumer API; a bad name warned and left out" {
-  printf 'ANFS_BUS_LAYERS=cnfs anfs Bad-1 lgat reader cnfs\n' > "$HOME/.config/nats/nats.local.env"
+  printf 'ANFS_BUS_LAYERS=cnfs anfs Bad-1 lgat reader cnfs\n' > "$HOME/.config/anfs/tools/nats/nats.local.env"
   ANFS_SERVICE_OS=macos run hook post_install
   [[ "$output" != *FAIL* ]] || { echo "$output"; false; }
   [[ "$output" == *"ANFS_BUS_LAYERS: 'anfs' is not a layer's namespace"* ]]
@@ -160,7 +160,7 @@ launchctl bootstrap gui/$(id -u) $PLIST" ]
   block=$(sed -n '/user: "reader"/,/^    }/p' "$NS/server.conf")
   [[ "$block" == *'subscribe: {allow: ["anfs.>", "_INBOX.>"]}'* && "${block#*publish: }" != *'"anfs.'* ]]
   # none by default
-  rm "$HOME/.config/nats/nats.local.env"
+  rm "$HOME/.config/anfs/tools/nats/nats.local.env"
   ANFS_SERVICE_OS=macos hook post_install
   not grep -q 'user: "cnfs"' "$NS/server.conf"
 }
@@ -185,8 +185,8 @@ launchctl bootstrap gui/$(id -u) $PLIST" ]
   ANFS_SERVICE_OS=macos run hook post_install
   [[ "$output" == *"FAIL: nats-0.5.0-darwin-arm64.zip: sha256 $(sha "$STUB/assets/nats-0.5.0-darwin-arm64.zip"), pinned $S2"* ]]
   [ ! -e "$HOME/.local/bin/nats" ] && [ ! -e "$HOME/.local/bin/nats-server" ]
-  [ -z "$(ls -A "$HOME/.cache/nats/v0.5.0")" ]
-  [ ! -e "$HOME/.local/share/nats/v0.5.0" ]
+  [ -z "$(ls -A "$HOME/.cache/anfs/tools/nats/v0.5.0")" ]
+  [ ! -e "$HOME/.local/share/anfs/tools/nats/v0.5.0" ]
   [ ! -e "$NS" ] && [ ! -e "$PLIST" ]
 }
 
@@ -205,7 +205,7 @@ launchctl bootstrap gui/$(id -u) $PLIST" ]
   ANFS_SERVICE_OS=linux run hook post_install
   [ "$status" -eq 0 ]
   [[ "$output" != *FAIL* ]]
-  grep -qx "ExecStart=$HOME/.local/share/nats/v2.15.1/nats-server -c $NS/server.conf" "$UNIT"
+  grep -qx "ExecStart=$HOME/.local/share/anfs/tools/nats/v2.15.1/nats-server -c $NS/server.conf" "$UNIT"
   grep -qx 'Restart=on-failure' "$UNIT"
   grep -qx 'RestartSec=5' "$UNIT"
   grep -qx 'WantedBy=default.target' "$UNIT"
@@ -234,7 +234,7 @@ systemctl --user restart anfs-nats.service" ]
     [ "$status" -eq 0 ]
     [ ! -e "$HOME/.local/bin/nats" ] && [ ! -e "$HOME/.local/bin/nats-server" ]
     [ -s "$NS/users/admin" ] && [ -f "$NS/server.conf" ]
-    [ -x "$HOME/.local/share/nats/v2.15.1/nats-server" ]
+    [ -x "$HOME/.local/share/anfs/tools/nats/v2.15.1/nats-server" ]
   done
   [ ! -e "$PLIST" ] && [ ! -e "$HOME/.config/systemd" ]
   [ "$(cat "$STUB/svc.log")" = "systemctl --user disable --now anfs-nats.service
@@ -251,7 +251,7 @@ systemctl --user daemon-reload" ]
   local lib="$REPO/packages/nats/home/.local/lib/anfs.d/nats/bus.sh" n
   local read shipped
   read=$(grep -oE '\$\{ANFS_NATS_[A-Z_]+:?[-=]' "$lib" | sed -E 's/^\$\{//; s/:?[-=]$//' | sort -u)
-  shipped=$(sed -nE 's/^#?(ANFS_NATS_[A-Z_]+)=.*/\1/p' "$REPO/packages/nats/home/.config/nats/nats.env" | sort -u)
+  shipped=$(sed -nE 's/^#?(ANFS_NATS_[A-Z_]+)=.*/\1/p' "$REPO/packages/nats/home/.config/anfs/tools/nats/nats.env" | sort -u)
   [ -n "$read" ]
   [ "$read" = "$shipped" ]
 }
@@ -285,7 +285,7 @@ fnox_stub() {
 
 @test "a hub: the leaf listener on the one address named, its domain, its users in its account HOST, STANDARD only, and no device account without a device; the old leaf settings warned and not read" {
   fnox_stub
-  printf 'ANFS_NATS_HUB=true\nANFS_NATS_LEAF_LISTEN=100.64.1.2\nANFS_NATS_LEAVES=mbp2\nANFS_NATS_JOINS=off\n' > "$HOME/.config/nats/nats.local.env"
+  printf 'ANFS_NATS_HUB=true\nANFS_NATS_LEAF_LISTEN=100.64.1.2\nANFS_NATS_LEAVES=mbp2\nANFS_NATS_JOINS=off\n' > "$HOME/.config/anfs/tools/nats/nats.local.env"
   ANFS_HOST=mini ANFS_SERVICE_OS=macos run hook post_install
   [[ "$output" != *FAIL* ]] || { echo "$output"; false; }
   [[ "$output" == *"ANFS_NATS_LEAVES is no longer read (a host joins a hub with anfs device join, on its own key): take it out of nats.local.env"* ]]
@@ -309,7 +309,7 @@ fnox_stub() {
   for bad in 'ANFS_NATS_HUB=true' 'ANFS_NATS_HUB=true\nANFS_NATS_LEAF_LISTEN=0.0.0.0' 'ANFS_NATS_HUB=true\nANFS_NATS_LEAF_LISTEN=::' \
              'ANFS_NATS_HUB=yes' 'ANFS_NATS_HUB=true\nANFS_NATS_LEAF_LISTEN=10.0.0.1\nANFS_NATS_LEAF_PORT=99999' \
              'ANFS_NATS_HUB=true\nANFS_NATS_LEAF_LISTEN=a/b'; do
-    printf "$bad\n" > "$HOME/.config/nats/nats.local.env"
+    printf "$bad\n" > "$HOME/.config/anfs/tools/nats/nats.local.env"
     ANFS_HOST=mini ANFS_SERVICE_OS=macos run hook post_install
     [[ "$output" == *"FAIL: server.conf not written"* ]] || { echo "$bad: $output"; false; }
     cmp -s "$NS/server.conf" "$T/before"
@@ -324,7 +324,7 @@ dvm_stub() {
 }
 
 @test "joins (dvm): a hub's device is its own account (anfs-u8krt, proposal 12), its nkey a leaf's only; only its spaces' recorder consumers and its own names cross; link.env names the sources and their spaces" {
-  printf 'ANFS_NATS_HUB=true\nANFS_NATS_LEAF_LISTEN=100.64.1.2\n' > "$HOME/.config/nats/nats.local.env"
+  printf 'ANFS_NATS_HUB=true\nANFS_NATS_LEAF_LISTEN=100.64.1.2\n' > "$HOME/.config/anfs/tools/nats/nats.local.env"
   dvm_stub
   key=UAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
   printf '{"host":"mini","key":null,"seed":null,"leaves":[{"device":"third","key":"%s","spaces":["acmeops001","acmeweb001"]},{"device":"mbp2","key":"%s","spaces":["tkj76y3nfx"]}],"hubs":[]}\n' "$key" "${key/A/B}" > "$STUB/bus.json"
@@ -386,7 +386,7 @@ dvm_stub() {
 }
 
 @test "joins (dvm): a device's remote per joined hub, signed with its key (never printed), anfs.> denied both ways; alone becomes a leaf; no key, not joined" {
-  printf 'ANFS_NATS_JOIN_URLS=lab=nats-leaf://100.64.9.9:7422\n' > "$HOME/.config/nats/nats.local.env"
+  printf 'ANFS_NATS_JOIN_URLS=lab=nats-leaf://100.64.9.9:7422\n' > "$HOME/.config/anfs/tools/nats/nats.local.env"
   dvm_stub
   mkdir -p "$T/dvm"; printf 'SUSEEDNOTREALSEEDNOTREAL\n' > "$T/dvm/bus.nk"
   printf '{"host":"sapphire","key":"Ux","seed":"%s","leaves":[],"hubs":[{"hub":"mbp2","spaces":["tkj76y3nfx"]},{"hub":"lab","spaces":["acmeops001"]}]}\n' "$T/dvm/bus.nk" > "$STUB/bus.json"
@@ -415,7 +415,7 @@ dvm_stub() {
 }
 
 @test "joins (dvm): a hub that joined another binds its account HOST to its remotes, and is given the v2 acks of its devices' consumers" {
-  printf 'ANFS_NATS_HUB=true\nANFS_NATS_LEAF_LISTEN=100.64.1.2\n' > "$HOME/.config/nats/nats.local.env"
+  printf 'ANFS_NATS_HUB=true\nANFS_NATS_LEAF_LISTEN=100.64.1.2\n' > "$HOME/.config/anfs/tools/nats/nats.local.env"
   dvm_stub
   mkdir -p "$T/dvm"; printf 'SUSEEDNOTREALSEEDNOTREAL\n' > "$T/dvm/bus.nk"
   key=UAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
@@ -437,7 +437,7 @@ dvm_stub() {
   ANFS_HOST=mini ANFS_SERVICE_OS=macos hook post_install
   js="$NS/jetstream"
   mkdir -p "$js/\$G/streams/ANFS/obs/ui"; echo m > "$js/\$G/streams/ANFS/meta.inf"
-  printf 'ANFS_NATS_HUB=true\nANFS_NATS_LEAF_LISTEN=100.64.1.2\n' > "$HOME/.config/nats/nats.local.env"
+  printf 'ANFS_NATS_HUB=true\nANFS_NATS_LEAF_LISTEN=100.64.1.2\n' > "$HOME/.config/anfs/tools/nats/nats.local.env"
   : > "$STUB/svc.log"
   ANFS_HOST=mini ANFS_SERVICE_OS=macos run hook post_install
   [[ "$output" != *FAIL* ]] || { echo "$output"; false; }
@@ -452,13 +452,13 @@ dvm_stub() {
   [[ "$output" != *moved* ]]
   not grep -q 'bootout' "$STUB/svc.log"
   # alone again: back to $G
-  : > "$HOME/.config/nats/nats.local.env"
+  : > "$HOME/.config/anfs/tools/nats/nats.local.env"
   ANFS_HOST=mini ANFS_SERVICE_OS=macos run hook post_install
   [[ "$output" == *'store moved from jetstream/HOST to jetstream/$G'* ]]
   [ -f "$js/\$G/streams/ANFS/meta.inf" ] && [ ! -e "$js/HOST" ]
   # both hold streams: nothing moved, said; NATS loaded on server.conf's
   mkdir -p "$js/HOST/streams/X"
-  printf 'ANFS_NATS_HUB=true\nANFS_NATS_LEAF_LISTEN=100.64.1.2\n' > "$HOME/.config/nats/nats.local.env"
+  printf 'ANFS_NATS_HUB=true\nANFS_NATS_LEAF_LISTEN=100.64.1.2\n' > "$HOME/.config/anfs/tools/nats/nats.local.env"
   : > "$STUB/svc.log"
   ANFS_HOST=mini ANFS_SERVICE_OS=macos run hook post_install
   [[ "$output" != *FAIL* && "$output" == *'streams in both jetstream/$G and jetstream/HOST: left as they are (server.conf uses HOST)'* ]] || { echo "$output"; false; }

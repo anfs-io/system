@@ -21,7 +21,7 @@ setup() {
   export HOME="$T/home"
   unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ANFS_STATE_HOME ANFSD_BIN ANFS_ACTOR
   export ANFS_LOG=off ANFS_EVENT_LOG=off ANFS_TABLE=tsv STUB="$T/stub"
-  mkdir -p "$HOME/.local/bin" "$HOME/.local/lib" "$HOME/.config/anfs" "$HOME/.config/anfsd" "$STUB" "$T/bin" "$T/sys"
+  mkdir -p "$HOME/.local/bin" "$HOME/.local/lib" "$HOME/.config/anfs" "$HOME/.config/anfs/tools/anfsd" "$STUB" "$T/bin" "$T/sys"
   export ANFS_LIB="$(cd "$REPO/distro/lib/anfs" && pwd)"
   mkdir -p "$HOME/.local/lib/anfs.d" && ln -s "$REPO/packages/nats/home/.local/lib/anfs.d/nats" "$HOME/.local/lib/anfs.d/nats"
   ln -s "$REPO/distro/bin/anfs" "$HOME/.local/bin/anfs"
@@ -29,7 +29,7 @@ setup() {
   ln -s "$REPO/packages/agm/home/.local/lib/agm" "$HOME/.local/lib/agm"
   # anfsd's library (anfs/anfsd's ~/.local/lib/anfsd): agm's way to its state (anfs-72pd1)
   ln -s "$REPO/packages/anfsd/home/.local/lib/anfsd" "$HOME/.local/lib/anfsd"
-  ln -s "$REPO/packages/anfsd/home/.config/anfsd/anfsd.env" "$HOME/.config/anfsd/anfsd.env"
+  ln -s "$REPO/packages/anfsd/home/.config/anfs/tools/anfsd/anfsd.env" "$HOME/.config/anfs/tools/anfsd/anfsd.env"
   printf '# Your anfs organisations\norganizations: {}\n' > "$HOME/.config/anfs/machine.yml"
   # the anfsd anfs bus would run (ANFSD_BIN): rules from $STUB/routes.json, match says its args,
   # render marks each line
@@ -43,12 +43,12 @@ case "$1" in
 esac
 STUB
   chmod +x "$T/anfsd"
-  printf 'ANFSD_BIN=%s\n' "$T/anfsd" > "$HOME/.config/anfsd/anfsd.local.env"
+  printf 'ANFSD_BIN=%s\n' "$T/anfsd" > "$HOME/.config/anfs/tools/anfsd/anfsd.local.env"
   ln -s "$(command -v yq)" "$T/sys/yq"
   ln -s "$(command -v bash)" "$T/sys/bash"
   ln -s "$(command -v perl)" "$T/sys/perl"
   export PATH="$T/bin:$T/sys:/usr/bin:/bin:/usr/sbin:/sbin"
-  RUNS="$HOME/.local/state/anfsd/runs"
+  RUNS="$HOME/.local/state/anfs/tools/anfsd/runs"
   NOW=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
   OLD=$(date -u -v-3d +%Y-%m-%dT%H:%M:%S.000Z 2>/dev/null || date -u -d '3 days ago' +%Y-%m-%dT%H:%M:%S.000Z)
 }
@@ -287,7 +287,7 @@ JSON
   run --separate-stderr "$HOME/.local/bin/agm" dispatch --type x.y </dev/null
   [ "$status" -eq 64 ]
   [[ "$stderr" == *"agm dispatch takes -n"*"next: agm session create --event <id>"* ]] || { echo "$stderr"; false; }
-  printf 'ANFSD_BIN=%s\n' "$T/none" > "$HOME/.config/anfsd/anfsd.local.env"
+  printf 'ANFSD_BIN=%s\n' "$T/none" > "$HOME/.config/anfs/tools/anfsd/anfsd.local.env"
   ag match --type x.y
   [ "$status" -eq 69 ]
 }
@@ -378,14 +378,14 @@ redispatch_log() {
   # anfsd: a process that notes each SIGHUP
   bash -c 'trap "echo hup >> \"$1\"" HUP; while :; do sleep 0.1; done' _ "$T/hups" &
   local pid=$!
-  mkdir -p "$HOME/.local/state/anfsd"
-  echo "$pid" > "$HOME/.local/state/anfsd/anfsd.pid"
+  mkdir -p "$HOME/.local/state/anfs/tools/anfsd"
+  echo "$pid" > "$HOME/.local/state/anfs/tools/anfsd/anfsd.pid"
   ANFS_ACTOR=shell:person ag redispatch 01a169de-e9bb-7000-8000-000000000003 fix-core-report -y --again
   [ "$status" -eq 0 ]
   [[ "$output" == *"match: --event -"* ]]
   [[ "$stderr$output" == *"asked anfsd (pid $pid)"* ]]
   local req
-  req=$(ls "$HOME/.local/state/anfsd/redispatch"/*.json)
+  req=$(ls "$HOME/.local/state/anfs/tools/anfsd/redispatch"/*.json)
   [ "$(yq -p json -r '.route + " " + .by + " " + (.again | tostring)' "$req")" = "fix-core-report shell:person true" ]
   [ "$(yq -p json -r '.event' "$req")" = "$(cat "$EV/abcde23456/2026-10.jsonl")" ]
   [[ "$(basename "$req")" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-7 ]]
@@ -395,7 +395,7 @@ redispatch_log() {
   rm "$req"
   ANFS_ACTOR=shell:person ag redispatch 01a169de-e9bb-7000-8000-000000000003 fix-core-report -y --again --note $'keep the flag;\nadd a test'
   [ "$status" -eq 0 ]
-  req=$(ls "$HOME/.local/state/anfsd/redispatch"/*.json)
+  req=$(ls "$HOME/.local/state/anfs/tools/anfsd/redispatch"/*.json)
   [ "$(yq -p json -r '.note' "$req")" = $'keep the flag;\nadd a test' ]
   kill "$pid" 2>/dev/null || true
   [ "$(head -n 1 "$T/hups")" = hup ]
@@ -406,11 +406,11 @@ redispatch_log() {
   ag redispatch 01a0a402-8258-7000-8000-000000000001
   [ "$status" -ne 0 ]
   [[ "$stderr" == *"pass -y to confirm without a terminal"* ]]
-  [ ! -d "$HOME/.local/state/anfsd/redispatch" ] || [ -z "$(ls "$HOME/.local/state/anfsd/redispatch")" ]
+  [ ! -d "$HOME/.local/state/anfs/tools/anfsd/redispatch" ] || [ -z "$(ls "$HOME/.local/state/anfs/tools/anfsd/redispatch")" ]
   ag redispatch 01a0a402-8258-7000-8000-000000000001 -y
   [ "$status" -eq 0 ]
   [[ "$stderr$output" == *"anfsd is not running: the request waits for anfsd's start"* ]]
-  [ "$(yq -p json -r '.event' "$HOME/.local/state/anfsd/redispatch"/*.json)" = "$(cat "$EV/abcde23456/2026-09.jsonl")" ]
+  [ "$(yq -p json -r '.event' "$HOME/.local/state/anfs/tools/anfsd/redispatch"/*.json)" = "$(cat "$EV/abcde23456/2026-09.jsonl")" ]
   ag redispatch 01a169de-e9bb-7000-8000-00000000dead -y
   [ "$status" -eq 1 ]
   [[ "$stderr" == *"no event 01a169de-e9bb-7000-8000-00000000dead in the log"* ]]
@@ -434,8 +434,8 @@ redispatch_log() {
   # anfsd: a process that notes each SIGUSR1
   bash -c 'trap "echo usr1 >> \"$1\"" USR1; while :; do sleep 0.1; done' _ "$T/usr1" &
   local pid=$!
-  mkdir -p "$HOME/.local/state/anfsd"
-  echo "$pid" > "$HOME/.local/state/anfsd/anfsd.pid"
+  mkdir -p "$HOME/.local/state/anfs/tools/anfsd"
+  echo "$pid" > "$HOME/.local/state/anfs/tools/anfsd/anfsd.pid"
   ANFS_ACTOR=shell:person ag stop 0000aaa1 -y
   [ "$status" -eq 0 ]
   [[ "$output" == *"canceled: its approval expires (agm message ls)"* ]]
@@ -450,7 +450,7 @@ redispatch_log() {
   ANFS_RUN=01a16a00-0000-7000-8000-00000000ffff ag redispatch 01a169de-e9bb-7000-8000-000000000003 -y
   [ "$status" -eq 1 ]
   [[ "$stderr" == *"refused: ANFS_RUN is set"*"it cannot ask for another"* ]]
-  [ ! -d "$HOME/.local/state/anfsd/redispatch" ]
+  [ ! -d "$HOME/.local/state/anfs/tools/anfsd/redispatch" ]
 }
 
 @test "pause, status, resume: the bus's dispatch.pause in agm's bucket; none is paused (fail closed); the newest holds, anfsd's breaker's too; no file (anfs-1e99h)" {
@@ -499,7 +499,7 @@ redispatch_log() {
   ag resume
   [ "$status" -eq 69 ]
   # no flag file, ever
-  [ ! -e "$HOME/.local/state/anfsd/paused" ]
+  [ ! -e "$HOME/.local/state/anfs/tools/anfsd/paused" ]
   # without the bus here: 69, saying so
   rm "$HOME/.local/lib/anfs.d/nats"
   ag pause
@@ -539,7 +539,7 @@ SH
     ag $c
     [ "$status" -eq 69 ] && [[ "$stderr" == *"anfs/anfsd is older than agm"*"ppm install anfs/anfsd"* ]] || { echo "$c: $status $stderr"; false; }
   done
-  [ ! -e "$HOME/.local/state/anfsd/paused" ]
+  [ ! -e "$HOME/.local/state/anfs/tools/anfsd/paused" ]
 }
 
 @test "agm names none of anfsd's files: its state through anfsd's library only (anfs-72pd1)" {

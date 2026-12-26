@@ -5,7 +5,7 @@ description: "anfs's dashboard: core's app in a browser, each tool's pages its p
 # them: every tool's pages are a plugin its package adds (meta: {ui: {plugin: <dir>}}), the menu's
 # sections the collections the layers' door packages declare (meta: {ui: {collection: ...}}:
 # anfs/core, anfs/agents, anfs/fleet). Native (the person, 2026-12-23): Homebrew's Ruby (brew:
-# below), its gems in a bundle of its own (~/.local/share/anfs-ui/bundle), run as a user service
+# below), its gems in a bundle of its own (~/.local/share/anfs/tools/anfs-ui/bundle), run as a user service
 # through core's lib/anfs/service.sh (io.anfs.ui, anfs-ui.service) on 127.0.0.1:9292; `anfs ui`
 # (home/.local/bin/anfs-ui) asks, starts, stops and restarts it. The install writes and loads the
 # service; the remove takes it, the bundle and its state away, and ppm uninstalls the Ruby when

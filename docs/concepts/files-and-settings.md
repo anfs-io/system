@@ -14,10 +14,10 @@ directory of its own name in each place:
 
 | Kind | Where | Holds | Examples |
 | --- | --- | --- | --- |
-| config | `~/.config/<tool>/` | only what you declare, by hand or with a command you run to set or add something | `anfs.local.env`, `machine.yml` (your organisations), pcm's `containers/` |
-| state | `~/.local/state/<tool>/` | what a tool recorded about what it did | install records, the event log, a machine's run, the run logs (`anfs logs`) |
-| data | `~/.local/share/<tool>/` | content a tool manages | the sources' clones, volumes, disks, image builds |
-| cache | `~/.cache/<tool>/` | what can be rebuilt | ISOs, compose overrides, when each source was last pulled |
+| config | `~/.config/anfs/tools/<tool>/` | only what you declare, by hand or with a command you run to set or add something | `anfs.local.env`, `machine.yml` (your organisations), pcm's `containers/` |
+| state | `~/.local/state/anfs/tools/<tool>/` | what a tool recorded about what it did | install records, the event log, a machine's run, the run logs (`anfs logs`) |
+| data | `~/.local/share/anfs/tools/<tool>/` | content a tool manages | the sources' clones, volumes, disks, image builds |
+| cache | `~/.cache/anfs/tools/<tool>/` | what can be rebuilt | ISOs, compose overrides, when each source was last pulled |
 | runtime | Linux: `$XDG_RUNTIME_DIR`; macOS: `/tmp` | sockets and temp files, short-lived | pmm's sockets (`/run/user/<uid>/pmm`, `/tmp/pmm-<uid>`) |
 
 Installing something, or running it, never writes into a config directory: what a command
@@ -34,7 +34,7 @@ Neither is a setting. To keep them on another disk, make that path a link you ow
 ## Where the packages' files go
 
 ppm, which installs packages, puts their files under one directory laid out like a home
-(`.local/bin`, `.local/lib`, `.config`, `.local/state/ppm` for what is installed). On a new
+(`.local/bin`, `.local/lib`, `.config`, `.local/state/anfs/tools/ppm` for what is installed). On a new
 machine `anfs setup` makes it `~/.local/share/anfs/extensions` and records that in
 `anfs.local.env` (`ANFS_PACKAGE_ROOT`); `anfs shell init` puts its `.local/bin` on your path.
 The `anfs` and `ppm` commands themselves come from Homebrew (`/opt/homebrew` on a Mac,
@@ -66,8 +66,8 @@ Each tool's settings are `NAME=value` lines in two files in its config directory
   comment saying what it does. A commented line, `#PCM_HEALTH_TIMEOUT=120`, is the built-in
   default; an active one is a value the package sets. It is linked from the package, so never
   edit it; with the packages' directory it is at
-  `~/.local/share/anfs/extensions/.config/<tool>/<tool>.env`.
-- **`<tool>.local.env`**, beside it in `~/.config/<tool>/`: this machine's values. It is yours:
+  `~/.local/share/anfs/extensions/.config/anfs/tools/<tool>/<tool>.env`.
+- **`<tool>.local.env`**, beside it in `~/.config/anfs/tools/<tool>/`: this machine's values. It is yours:
   nothing writes it but you and `<tool> config set`.
 
 anfs's own, shared by every tool (`ANFS_*`, and the Homebrew switches every tool runs brew with),

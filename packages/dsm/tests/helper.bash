@@ -2,7 +2,7 @@
 #
 # Every test runs the package's scripts linked into a HOME in the per-test temp directory, as ppm
 # links them (~/.local/bin/dsm, ~/.local/lib/dsm), with every XDG_* directory inside it, so
-# nothing reaches the real ~/.config/dsm or its caches. anfs's libraries are this checkout's
+# nothing reaches the real ~/.config/anfs/tools/dsm or its caches. anfs's libraries are this checkout's
 # (../../distro/lib/anfs), else ANFS_TEST_LIB's, else the installed ones, linked in. PATH is the stubs', bash's, git's, yq's and jq's directories and the system's. Git
 # repositories are made in the test (repo, worktree); none has a remote but the one a test adds.
 
@@ -109,7 +109,7 @@ src() {
   [[ "$d" == /* ]] || d="$HOME/${d#\~/}"
   jq --arg s "$1" --arg p "$d" '. + [{source: $s, status: "clean", path: $p}]' "$STUB/src.json" > "$STUB/src.tmp" &&
     mv "$STUB/src.tmp" "$STUB/src.json"
-  rm -f "$HOME/.cache/dsm/stores.tsv"
+  rm -f "$HOME/.cache/anfs/tools/dsm/stores.tsv"
 }
 
 # A wsm repository: <id> (<space>/<path>) <dir, ~-relative or absolute; - not cloned> [space]
@@ -121,7 +121,7 @@ wsm_repo() {
   jq --arg r "$id" --arg d "$d" --arg sp "$space" '. + [{repository: $r, status: (if $d == "-" then "not installed" else "clean" end),
       space: $sp, path: ($r | ltrimstr($sp + "/")), dir: (if $d == "-" then null else $d end), role: "code", name: ($r | ltrimstr($sp + "/")), source: null}]' \
     "$STUB/wsm.json" > "$STUB/wsm.tmp" && mv "$STUB/wsm.tmp" "$STUB/wsm.json"
-  rm -f "$HOME/.cache/dsm/stores.tsv"
+  rm -f "$HOME/.cache/anfs/tools/dsm/stores.tsv"
 }
 
 # What wsm ls says of an installed space: <space> <dir, ~-relative or absolute> (its space.yml's
@@ -134,7 +134,7 @@ wsm_space() {
   [[ -f "$STUB/spaces.json" ]] || printf '[]\n' > "$STUB/spaces.json"
   jq --arg s "$1" --arg d "$d" --arg f "$f" '. + [{space: $s, status: "installed", dir: $d} + (if $f == "" then {} else {file: $f} end)]' "$STUB/spaces.json" > "$STUB/spaces.tmp" &&
     mv "$STUB/spaces.tmp" "$STUB/spaces.json"
-  rm -f "$HOME/.cache/dsm/stores.tsv"
+  rm -f "$HOME/.cache/anfs/tools/dsm/stores.tsv"
 }
 
 # The id of the repo at <dir> (absolute) the stubs know, else it is made a source: its path under
@@ -196,7 +196,7 @@ project() {
   done < <(yq -r '.repos // [] | .[] | tostring' <<< "$y")
   if [[ -n "$rs" ]]; then printf 'repositories:\n%s' "$rs" > "$spdir/space.yml"; else printf 'repositories: []\n' > "$spdir/space.yml"; fi
   printf 'dsm:\n  stores:\n    docs: %s\n' "$path" >> "$spdir/space.yml"
-  rm -f "$HOME/.cache/dsm/stores.tsv"
+  rm -f "$HOME/.cache/anfs/tools/dsm/stores.tsv"
 }
 
 # The usual fixture: ~/repo, whose commits count for store anfs (a source of its space), its

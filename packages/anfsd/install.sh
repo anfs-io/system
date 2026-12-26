@@ -1,11 +1,11 @@
 # anfsd
 #
 # anfs/anfsd's hooks: anfsd, the anfs daemon (anfs-io/runtime; anfs/nats's lib/anfs.d/nats/bus.sh). post_install
-# fetches the pinned release (pins.yml, lib/anfs/pins.sh) into ~/.local/share/anfsd/<version>/ and
+# fetches the pinned release (pins.yml, lib/anfs/pins.sh) into ~/.local/share/anfs/tools/anfsd/<version>/ and
 # links it from ~/.local/bin; ANFSD_BIN (anfsd.local.env) runs one built from source instead, and
 # is enough while no release is pinned. Then the service is written and loaded (io.anfs.anfsd,
 # anfsd.service: after NATS, KillMode=process). post_remove unloads and deletes it and the link;
-# ~/.local/state/anfsd (the cursors) stays.
+# ~/.local/state/anfs/tools/anfsd (the cursors) stays.
 #
 # anfsd serves the toolkit API (anfs-rgori): post_install writes $ANFS_STATE_HOME/rpc/resident and
 # has anfs/core's lib/anfs/rpc.sh install the socket for it (macOS: its own agent out, anfsd takes
@@ -99,7 +99,7 @@ post_install() {
   elif [[ -n "${ANFSD_BIN:-}" ]]; then
     user_message "No anfsd release installed ($PIN_ERR); the service runs ANFSD_BIN=$ANFSD_BIN"
   else
-    ppm_fail "$PIN_ERR; or build anfsd from source and set ANFSD_BIN in ~/.config/anfsd/anfsd.local.env (anfs/anfsd's README)"
+    ppm_fail "$PIN_ERR; or build anfsd from source and set ANFSD_BIN in ~/.config/anfs/tools/anfsd/anfsd.local.env (anfs/anfsd's README)"
     return
   fi
   _anfsd_rpc_resident

@@ -19,7 +19,7 @@
 
 x-pcm:
   allow_mounts:
-    - ${HOME}/.local/state/nats/users/reader
+    - ${HOME}/.local/state/anfs/tools/nats/users/reader
     - ${HOME}/.local/state/anfs/events
     - ${HOME}/.local/share/anfs/sources/anfs/kernel/docs
     - ${HOME}/.local/share/anfs/sources/anfs/kernel/distro/lib/anfs/reserved-names
@@ -64,7 +64,7 @@ services:
       - "${ANFS_UI_BIND}:${ANFS_UI_PORT}:9292"
     volumes:
       - .:/app:ro
-      - ${HOME}/.local/state/nats/users/reader:/run/secrets/anfs-bus-reader:ro
+      - ${HOME}/.local/state/anfs/tools/nats/users/reader:/run/secrets/anfs-bus-reader:ro
       - ${HOME}/.local/state/anfs/events:/events:ro
       - ${HOME}/.local/share/anfs/sources/anfs/kernel/docs:/core/docs:ro
       # the words no organisation may be called (/admin, /help: the kernel's one list), beside the docs

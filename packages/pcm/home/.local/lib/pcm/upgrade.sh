@@ -32,7 +32,7 @@
 # A tag is its numeric prefix and the rest (18-alpine: 18 and -alpine); the registry's tags
 # (podman search --list-tags) are compared with the same rest and as many numbers as the pin has,
 # so 18-alpine looks at 19-alpine and 18.4-alpine at 18.7-alpine. The pin pcm upgrade writes is
-# this host's, `<X>_TAG=` in ~/.config/pcm/containers/<name>/local.env (an explicit command, so
+# this host's, `<X>_TAG=` in ~/.config/anfs/tools/pcm/containers/<name>/local.env (an explicit command, so
 # CONFIG: core's XDG rule); the source's own pin, the schema's default, is said when it is
 # behind, for someone to bump for every host.
 

@@ -16,7 +16,7 @@ setup() {
   T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
   export HOME="$T/home"
   mkdir -p "$HOME/.local/lib" "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources" \
-    "$HOME/.local/state/ppm/installed" "$T/bin"
+    "$HOME/.local/state/anfs/tools/ppm/installed" "$T/bin"
   export ANFS_LIB="$(cd "$PKGS/../distro/lib/anfs" && pwd)"
   ln -s "$PKGS/../distro/lib/ppm" "$HOME/.local/lib/ppm"
   ln -s "$(command -v yq)" "$T/bin/yq"
@@ -50,7 +50,7 @@ ppm() {
   [ -e "$HOME/hook-ran" ]
   [ -L "$HOME/.config/1pkg/conf" ]
   [ -L "$HOME/.local/lib/tool.d/1pkg" ]
-  [ -f "$HOME/.local/state/ppm/installed/t/1pkg.yml" ]
+  [ -f "$HOME/.local/state/anfs/tools/ppm/installed/t/1pkg.yml" ]
   run ppm list --json
   [ "$status" -eq 0 ]
   [ "$(yq -p json -r '.[] | select(.package == "t/1pkg") | .status' <<< "$output")" = installed ]
@@ -67,13 +67,13 @@ ppm() {
   [ "$status" -eq 0 ]
   not test -e "$HOME/.config/1pkg/conf"
   not test -e "$HOME/.local/lib/tool.d/1pkg"
-  not test -e "$HOME/.local/state/ppm/installed/t/1pkg.yml"
+  not test -e "$HOME/.local/state/anfs/tools/ppm/installed/t/1pkg.yml"
 }
 
 @test "a name that starts with a digit as a dependency: installed with its dependent, kept while needed" {
   run ppm install t/user
   [ "$status" -eq 0 ]
-  [ -f "$HOME/.local/state/ppm/installed/t/1pkg.yml" ]
+  [ -f "$HOME/.local/state/anfs/tools/ppm/installed/t/1pkg.yml" ]
   run ppm dependency list user
   [ "$status" -eq 0 ]
   [[ "$output" == *1pkg* ]]
@@ -84,7 +84,7 @@ ppm() {
   [ "$status" -eq 0 ]
   run ppm prune -y
   [ "$status" -eq 0 ]
-  not test -e "$HOME/.local/state/ppm/installed/t/1pkg.yml"
+  not test -e "$HOME/.local/state/anfs/tools/ppm/installed/t/1pkg.yml"
 }
 
 @test "an explicit source (anfs-xe2c, resolve: explicit): a bare name installs no layer of it; its full name does" {
@@ -98,8 +98,8 @@ ppm() {
   printf 'organizations:\n  org: {sources: {anfs: {origin: %s}}}\n  t: {resolve: auto, sources: {anfs: {origin: %s}}}\n' "$org" "$SRC" > "$HOME/.config/anfs/machine.yml"
   run ppm install 1pkg
   [ "$status" -eq 0 ]
-  [ -f "$HOME/.local/state/ppm/installed/t/1pkg.yml" ]
-  [ ! -e "$HOME/.local/state/ppm/installed/org/1pkg.yml" ]
+  [ -f "$HOME/.local/state/anfs/tools/ppm/installed/t/1pkg.yml" ]
+  [ ! -e "$HOME/.local/state/anfs/tools/ppm/installed/org/1pkg.yml" ]
   not test -e "$HOME/.config/1pkg/org"
   run ppm install solo
   [ "$status" -ne 0 ]

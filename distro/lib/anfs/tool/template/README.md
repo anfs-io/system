@@ -13,18 +13,18 @@
 #{{end}}
 ```
 
-An item is a file in `~/.local/share/{{tool}}/items/`, its first line the description; one not
+An item is a file in `~/.local/share/anfs/tools/{{tool}}/items/`, its first line the description; one not
 changed for `{{TOOL}}_STALE_DAYS` days (30) is `stale`. That is the generator's example: replace
 it with what {{tool}} manages.
 #{{if records}}
 
 Who asked for each item is recorded (core's `lib/anfs/record.sh`) in
-`~/.local/state/{{tool}}/installed/<item>.yml`. `--by` is the caller's label: {{tool}} stores it
+`~/.local/state/anfs/tools/{{tool}}/installed/<item>.yml`. `--by` is the caller's label: {{tool}} stores it
 as given and matches it as given on remove, and never reads meaning into it (a stack, a space,
 onboarding: only the caller knows). A tool that installs through another passes its own label.
 #{{end}}
 
-- Settings: `~/.config/{{tool}}/{{tool}}.env` documents each; this machine's values go in
+- Settings: `~/.config/anfs/tools/{{tool}}/{{tool}}.env` documents each; this machine's values go in
   `{{tool}}.local.env` beside it (`{{tool}} config set NAME=value`).
 - Tests: `bats tests/{{tool}}.bats </dev/null` (a temp HOME; `ANFS_TEST_LIB` points at a core
   checkout's `lib/anfs`, else the installed one).

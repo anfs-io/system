@@ -54,7 +54,7 @@ unset _lib
 anfs_gitsrc_env
 
 # rsm's directories (RSM_CONFIG_HOME, _DATA_HOME, _STATE_HOME, _CACHE_HOME) and its settings
-# (~/.config/rsm/rsm.env, then rsm.local.env, the environment over both)
+# (~/.config/anfs/tools/rsm/rsm.env, then rsm.local.env, the environment over both)
 anfs_tool_paths rsm
 # The library: beside this script (installed or in the package), else the installed one
 RSM_LIB="${BASH_SOURCE[0]%/bin/rsm}/lib/rsm"

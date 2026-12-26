@@ -22,7 +22,7 @@ depends:
 # dispatch (dispatch.sh: the pause, the routes, the dry check), the
 # guard (guard.sh), lifecycle hooks (hooks.sh), jobs (job.sh), interaction candidates
 # (interaction.sh), messages (message.sh), sessions (sessions.sh) and the coordinator
-# (coordinator.sh). ~/.local/share/agm/coordinator.md: the coordinator's instructions, agm's
+# (coordinator.sh). ~/.local/share/anfs/tools/agm/coordinator.md: the coordinator's instructions, agm's
 links: [.local/lib/agm/]
 # rpc: true lets anfs rpc run agm (the tool this package ships); which commands are reads is agm's
 # verbs' (lib/anfs/verbs). ui/ is its plugin for anfs/ui (the harnesses, a space's hooks)

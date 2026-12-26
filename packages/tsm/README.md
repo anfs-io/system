@@ -42,7 +42,7 @@ OAuth secret can only ever create a *tagged* node, so the config must declare `t
 `tsm` refuses the combination rather than letting Tailscale return an opaque error.
 
 The secret lives in your secrets tool (a vault's CLI or anything with the same two verbs), named
-by `TSM_SECRETS_CMD` in `~/.config/tsm/tsm.env` (`tsm config set TSM_SECRETS_CMD=<command>`). The
+by `TSM_SECRETS_CMD` in `~/.config/anfs/tools/tsm/tsm.env` (`tsm config set TSM_SECRETS_CMD=<command>`). The
 tool takes `get NAME`, which prints a secret's value, and `exec -- COMMAND...`, which runs a
 command with the secrets in its environment. `TSM_SECRETS_FILES` lists the file names, beside the
 config, that say the tool holds this machine's secrets: when one is there, `tsm` re-execs itself
@@ -115,7 +115,7 @@ tailscale's goes after a `--` (`tsm status -- --json`).
 
 The tailnet-side setup cannot be done from the machine being joined, and a join missing any
 piece of it fails with an error that does not say which piece. So the first `tsm join` on a
-host asks you to confirm, and caches the answer in `~/.cache/tsm/prereqs-ack`.
+host asks you to confirm, and caches the answer in `~/.cache/anfs/tools/tsm/prereqs-ack`.
 
 The ack carries a fingerprint of the tags, so re-pointing a host at a different tailnet asks
 again while editing a hostname does not. `--yes` is the standing acknowledgement, and is what
@@ -124,7 +124,7 @@ rather than blocking on a prompt nobody can answer.
 
 ## Joining automatically on install
 
-Opt in per machine, in `~/.config/tsm/tsm.local.env` (yours, machine-local; `~/.config/tsm/tsm.env`,
+Opt in per machine, in `~/.config/anfs/tools/tsm/tsm.local.env` (yours, machine-local; `~/.config/anfs/tools/tsm/tsm.env`,
 shipped by this package, documents tsm's settings: `TSM_AUTOJOIN`, `TSM_AUTHKEY_MODE`; `tsm config
 list` shows them, `tsm config set` writes the local file):
 
@@ -198,7 +198,7 @@ that every local process and container can reach:
 
 ```yaml
 443:
-  /grafana: unix:/home/me/.local/share/pcm/volumes/telemetry/grafana-run/grafana.sock
+  /grafana: unix:/home/me/.local/share/anfs/tools/pcm/volumes/telemetry/grafana-run/grafana.sock
 ```
 
 Before anything changes, tsm checks each `unix:` target:

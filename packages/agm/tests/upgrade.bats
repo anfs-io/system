@@ -22,7 +22,7 @@ setup() {
   export HOME="$T/home"
   unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ANFS_STATE_HOME ANFSD_BIN ANFS_ACTOR AGM_DRAIN_TIMEOUT
   export ANFS_LOG=off ANFS_EVENT_LOG=off STUB="$T/stub" AGM_DRAIN_POLL=1 LANG=C
-  mkdir -p "$HOME/.local/bin" "$HOME/.local/lib/anfs.d" "$HOME/.config/anfs" "$HOME/.config/anfsd" "$STUB" "$T/bin"
+  mkdir -p "$HOME/.local/bin" "$HOME/.local/lib/anfs.d" "$HOME/.config/anfs" "$HOME/.config/anfs/tools/anfsd" "$STUB" "$T/bin"
   export ANFS_LIB="$(cd "$REPO/distro/lib/anfs" && pwd)"
   ln -s "$REPO/packages/nats/home/.local/lib/anfs.d/nats" "$HOME/.local/lib/anfs.d/nats"
   ln -s "$REPO/distro/bin/anfs" "$HOME/.local/bin/anfs"
@@ -35,12 +35,12 @@ setup() {
   printf '#!/bin/sh\n' > "$T/anfsd"
   printf '#!/bin/sh\necho "anfs bus $*" >> "$STUB/calls"\n' > "$HOME/.local/bin/anfs-bus"
   chmod +x "$T/anfsd" "$HOME/.local/bin/anfs-bus"
-  printf 'ANFSD_BIN=%s\n' "$T/anfsd" > "$HOME/.config/anfsd/anfsd.local.env"
+  printf 'ANFSD_BIN=%s\n' "$T/anfsd" > "$HOME/.config/anfs/tools/anfsd/anfsd.local.env"
   # nothing of this machine's: bash and yq linked in, then the system's directories
   mkdir -p "$T/sys"; ln -s "$(command -v bash)" "$T/sys/bash"; ln -s "$(command -v yq)" "$T/sys/yq"
   export PATH="$HOME/.local/bin:$T/sys:/usr/bin:/bin:/usr/sbin:/sbin"
-  RUNS="$HOME/.local/state/anfsd/runs"
-  REC="$HOME/.local/state/agm/upgrade"
+  RUNS="$HOME/.local/state/anfs/tools/anfsd/runs"
+  REC="$HOME/.local/state/anfs/tools/agm/upgrade"
   nats_real_up
   # dispatch running: agm resume's key, long ago
   pause_put '{"paused":false,"since":"2026-01-01T00:00:00Z","by":"shell:t"}'
@@ -125,8 +125,8 @@ up() { run --separate-stderr agm __upgrade "$@" </dev/null; }
   # anfsd: a process resume's SIGHUP leaves running
   bash -c 'trap "" HUP; sleep 30' &
   pid=$!
-  mkdir -p "$HOME/.local/state/anfsd"
-  echo "$pid" > "$HOME/.local/state/anfsd/anfsd.pid"
+  mkdir -p "$HOME/.local/state/anfs/tools/anfsd"
+  echo "$pid" > "$HOME/.local/state/anfs/tools/anfsd/anfsd.pid"
   touch -t 202612200000 "$T/anfsd"
   up upgrade.started u-5
   [ "$status" -eq 0 ]

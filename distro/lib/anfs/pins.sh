@@ -13,11 +13,11 @@
 #       darwin-arm64: <64 hex>                             # one per platform, from the release
 #     platforms: [linux-amd64, linux-arm64]  # optional: the ones it is built for (tests/pins-check)
 #
-# anfs_pin_fetch downloads the asset once into $XDG_CACHE_HOME/<dir>/<version>/ (CACHE: it can be
-# fetched again), checks its sha256 (sha256sum, else shasum -a 256), and unpacks the program into
-# $XDG_DATA_HOME/<dir>/<version>/ (DATA); with dir:, that directory goes there whole. A mismatch deletes the download and fails naming both
-# sums; no curl, or no pin for this platform, fails saying what to do. A program already in DATA
-# from an asset in the cache with the pinned sum is not fetched again. Bumping a pin: change the
+# anfs_pin_fetch downloads the asset once into $XDG_CACHE_HOME/anfs/tools/<dir>/<version>/ (CACHE:
+# it can be fetched again), checks its sha256 (sha256sum, else shasum -a 256), and unpacks the
+# program into $XDG_DATA_HOME/anfs/tools/<dir>/<version>/ (DATA); with dir:, that directory goes
+# there whole. A mismatch deletes the download and fails naming both sums; no curl, or no pin for
+# this platform, fails saying what to do. A program already in DATA from an asset in the cache with the pinned sum is not fetched again. Bumping a pin: change the
 # version and every sum (the package's tests/pins --print fetches the assets and prints them).
 #
 # Functions only, the bash floor. Needs paths.sh. ANFS_PIN_PLATFORM overrides the platform
@@ -90,7 +90,7 @@ anfs_pin_fetch() {
     return 1
   fi
   [[ "$PIN_SHA" =~ ^[0-9a-f]{64}$ ]] || { PIN_ERR="$name's sha256 for $PIN_PLATFORM is not 64 hex: $PIN_SHA"; return 1; }
-  cache="$XDG_CACHE_HOME/$dir/$PIN_VERSION" data="$XDG_DATA_HOME/$dir/$PIN_VERSION"
+  cache="$ANFS_CACHE_HOME/tools/$dir/$PIN_VERSION" data="$ANFS_DATA_HOME/tools/$dir/$PIN_VERSION"
   asset="$cache/$PIN_ASSET" prog="$data/${PIN_BIN##*/}"
   [[ -z "$PIN_DIR" ]] || prog="$data/${PIN_DIR##*/}"
 

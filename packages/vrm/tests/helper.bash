@@ -30,11 +30,11 @@ vrm_setup() {
   rpkg=$(cd -P "$VPKG/../rsm" && pwd -P)
   ln -sfn "$rpkg/home/.local/bin/rsm" "$HOME/.local/bin/rsm"
   ln -sfn "$rpkg/home/.local/lib/rsm" "$HOME/.local/lib/rsm"
-  ln -sfn "$rpkg/home/.config/rsm/rsm.env" "$HOME/.config/rsm/rsm.env"
+  ln -sfn "$rpkg/home/.config/anfs/tools/rsm/rsm.env" "$HOME/.config/anfs/tools/rsm/rsm.env"
   ln -s "$VPKG/home/.local/bin/vrm" "$HOME/.local/bin/vrm"
   ln -s "$VPKG/home/.local/lib/vrm" "$HOME/.local/lib/vrm"
-  mkdir -p "$HOME/.config/vrm"
-  ln -s "$VPKG/home/.config/vrm/vrm.env" "$HOME/.config/vrm/vrm.env"
+  mkdir -p "$HOME/.config/anfs/tools/vrm"
+  ln -s "$VPKG/home/.config/anfs/tools/vrm/vrm.env" "$HOME/.config/anfs/tools/vrm/vrm.env"
   unset "${!VRM_@}"
   export VRM_NOW="$RSM_NOW"
   export PATH="$BATS_TEST_TMPDIR/bin:$HOME/.local/bin:$PATH"
@@ -106,7 +106,7 @@ acme_release() {
   HOOKS_STUB="$BATS_TEST_TMPDIR/git-hooks"
   mkdir -p "$HOOKS_STUB"; printf '#!/bin/sh\nexit 0\n' > "$HOOKS_STUB/run"; chmod +x "$HOOKS_STUB/run"
   for r in spaces/acme/events spaces/acme/runtime mine; do git -C "$HOME/$r" config core.hooksPath "$HOOKS_STUB"; done
-  rm -f "$HOME/.cache/dsm/stores.tsv"
+  rm -f "$HOME/.cache/anfs/tools/dsm/stores.tsv"
   cd "$HOME/spaces/acme/docs" || return 1
 }
 

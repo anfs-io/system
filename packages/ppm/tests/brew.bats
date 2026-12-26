@@ -17,7 +17,7 @@ setup() {
   unset ANFS_STATE_HOME ANFS_RUN_LOG
   export ANFS_LOG=off
   unset PPM_BREW_UPDATE_CACHE_DURATION HOMEBREW_UPDATE_CACHE_DURATION
-  PPM_CACHE_HOME="$HOME/.cache/ppm"
+  PPM_CACHE_HOME="$HOME/.cache/anfs/tools/ppm"
   LOG="$BATS_TEST_TMPDIR/brew.log"
   printf '#!/bin/sh\necho "brew $*" >> "%s"\n' "$LOG" > "$BATS_TEST_TMPDIR/bin/brew"
   chmod +x "$BATS_TEST_TMPDIR/bin/brew"

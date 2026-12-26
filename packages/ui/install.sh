@@ -5,7 +5,7 @@
 # anfs-ui.service, running `anfs-ui __serve`) and load it. post_remove (ppm remove, ppm's implode,
 # so anfs implode) unloads and deletes the unit and takes the bundle and the state away; a
 # reinstall writes it again. install_check says, for ppm install -n, what post_install puts on the
-# machine. The settings (~/.config/anfs-ui/anfs-ui.local.env) are the person's and stay.
+# machine. The settings (~/.config/anfs/tools/anfs-ui/anfs-ui.local.env) are the person's and stay.
 
 _ui_tool() {
   local bin

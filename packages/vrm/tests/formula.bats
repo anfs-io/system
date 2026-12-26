@@ -90,7 +90,7 @@ tap_remote() { git --git-dir="$REMOTES/acme/homebrew-tap.git" "$@"; }
   vrm cut acme
   vrm gate acme
   # a state whose version is a pre-release (cut takes X.Y.Z only)
-  st="$XDG_STATE_HOME/vrm/acme/current.json"
+  st="$XDG_STATE_HOME/anfs/tools/vrm/acme/current.json"
   jq '.version = "0.2.0-dev.3"' "$st" > "$st.new" && mv "$st.new" "$st"
   run vrm freeze acme -n
   [[ "$output" == *"core"*"would stop"*"formula: 0.2.0-dev.3 is a pre-release: a formula is set to releases only"* ]]

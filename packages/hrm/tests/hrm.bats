@@ -150,7 +150,7 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
 }
 
 @test "HRM_LEVELS: the levels are a setting, the first the default" {
-  echo 'HRM_LEVELS="guest staff"' > "$HOME/.config/hrm/hrm.local.env"
+  echo 'HRM_LEVELS="guest staff"' > "$HOME/.config/anfs/tools/hrm/hrm.local.env"
   run hrm create lee
   [ "$status" -eq 0 ]
   [ "$(yq -r '.level' "$ACME/people/lee/person.yml")" = guest ]

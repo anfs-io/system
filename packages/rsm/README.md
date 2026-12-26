@@ -190,7 +190,7 @@ waits on the owner).
 
 ## Settings
 
-`~/.config/rsm/rsm.env` documents them; `rsm config set NAME=value` writes `rsm.local.env`.
+`~/.config/anfs/tools/rsm/rsm.env` documents them; `rsm config set NAME=value` writes `rsm.local.env`.
 
 | Setting | Default | What |
 | --- | --- | --- |

@@ -34,9 +34,14 @@ module Anfs
         raise Broken, "cannot read the reader password at #{password_file} (#{why}): #{REINSTALL}"
       end
 
+      # anfs/nats's STATE: $ANFS_STATE_HOME/tools/nats ($XDG_STATE_HOME/anfs/tools/nats)
       def self.nats_dir(env)
-        state = env["XDG_STATE_HOME"].to_s
-        File.join(state.empty? ? File.join(Dir.home, ".local/state") : state, "nats")
+        anfs = env["ANFS_STATE_HOME"].to_s
+        if anfs.empty?
+          state = env["XDG_STATE_HOME"].to_s
+          anfs = File.join(state.empty? ? File.join(Dir.home, ".local/state") : state, "anfs")
+        end
+        File.join(anfs, "tools", "nats")
       end
 
       def self.port(nats)

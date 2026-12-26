@@ -1,7 +1,7 @@
 # psm.sh — psm's shell integration (anfs/psm), in either shell: its export, completion, sconf and
 # `psm cd`.
 
-export PSM_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}/psm"
+export PSM_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}/anfs/tools/psm"
 
 anfs_complete psm
 

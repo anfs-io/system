@@ -14,7 +14,7 @@ setup() {
   export HOME="$T/home" XDG_STATE_HOME="$T/state"
   unset PPM_STATE_HOME PPM_CACHE_HOME ANFS_PACKAGE_ROOT
   mkdir -p "$HOME"
-  INST="$XDG_STATE_HOME/ppm/installed"
+  INST="$XDG_STATE_HOME/anfs/tools/ppm/installed"
   source "$LIB/anfs/record.sh" 2>/dev/null || true
   source "$LIB/ppm/installed.sh"
 }
@@ -95,7 +95,7 @@ tracker() {
   [ "$output" = "$(cd -P "$T/src/packages/dsm" && pwd)/package.yml" ]
   # under another root, the root's links
   export ANFS_PACKAGE_ROOT="$T/root"
-  INST="$T/root/.local/state/ppm/installed"
+  INST="$T/root/.local/state/anfs/tools/ppm/installed"
   mkdir -p "$T/root/.local/bin"
   ln -s "$T/src/packages/dsm/home/.local/bin/dsm" "$T/root/.local/bin/dsm"
   tracker anfs/dsm 0.1.0 .local/bin/dsm
@@ -145,12 +145,12 @@ tracker() {
 @test "homes: under another root the root's records; the home's otherwise, and a set one kept" {
   ppm_homes; [ -z "${PPM_STATE_HOME:-}" ]
   ANFS_PACKAGE_ROOT="$T/root" ppm_homes
-  [ "$PPM_STATE_HOME" = "$T/root/.local/state/ppm" ] && [ "$PPM_CACHE_HOME" = "$T/root/.cache/ppm" ]
+  [ "$PPM_STATE_HOME" = "$T/root/.local/state/anfs/tools/ppm" ] && [ "$PPM_CACHE_HOME" = "$T/root/.cache/anfs/tools/ppm" ]
   PPM_STATE_HOME="$T/mine" ANFS_PACKAGE_ROOT="$T/root2"
   ppm_homes; [ "$PPM_STATE_HOME" = "$T/mine" ]
   # the readers follow it with nothing set: the root's records
   unset PPM_STATE_HOME
-  INST="$T/root2/.local/state/ppm/installed"
+  INST="$T/root2/.local/state/anfs/tools/ppm/installed"
   tracker anfs/git
   ppm_installed anfs/git
 }
@@ -168,7 +168,7 @@ tracker() {
   source "$LIB/anfs/files.sh"
   source "$LIB/anfs/record.sh"
   ppm_lock
-  [ -d "$XDG_STATE_HOME/ppm/run.lock" ]
+  [ -d "$XDG_STATE_HOME/anfs/tools/ppm/run.lock" ]
   ppm_unlock
-  not test -d "$XDG_STATE_HOME/ppm/run.lock"
+  not test -d "$XDG_STATE_HOME/anfs/tools/ppm/run.lock"
 }

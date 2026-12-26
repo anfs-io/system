@@ -32,7 +32,7 @@ STUB
   printf '#!/usr/bin/env bash\necho "npx $*" >> "$NPX_RAN"; exit 1\n' > "$T/bin/npx"
   chmod +x "$T/bin/skills" "$T/bin/npx"
   export SKILLS_LOG="$T/skills.log" NPX_RAN="$T/npx.ran" PATH="$T/bin:$PATH"
-  REC="$XDG_STATE_HOME/psm/skills.yml"
+  REC="$XDG_STATE_HOME/anfs/tools/psm/skills.yml"
 
   # Installed harness packages: ai/acme (acme-agent, its own folder) and ai/widget (reads .agents)
   source_dir ai
@@ -50,9 +50,9 @@ source_dir() {
 
 # An installed ppm package ai/<pkg>: meta.agent <map of id: display name>, meta.skills {user, project}
 harness() {
-  mkdir -p "$T/srcs/ai/packages/$1" "$XDG_STATE_HOME/ppm/installed/ai"
+  mkdir -p "$T/srcs/ai/packages/$1" "$XDG_STATE_HOME/anfs/tools/ppm/installed/ai"
   printf 'meta:\n  agent: %s\n  skills:\n    user: %s\n    project: %s\n' "$2" "$3" "$4" > "$T/srcs/ai/packages/$1/package.yml"
-  echo 'version: 0.1.0' > "$XDG_STATE_HOME/ppm/installed/ai/$1.yml"
+  echo 'version: 0.1.0' > "$XDG_STATE_HOME/anfs/tools/ppm/installed/ai/$1.yml"
 }
 
 skill() {

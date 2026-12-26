@@ -75,9 +75,9 @@ run_ppm() {
 brew_keg() {
   "$T/mkkeg" 0.50.0
   BREW_PPM="$T/brew/opt/anfs-core/bin/ppm"
-  mkdir -p "$HOME/.cache/ppm" && date +%s > "$HOME/.cache/ppm/brew_last_update"
+  mkdir -p "$HOME/.cache/anfs/tools/ppm" && date +%s > "$HOME/.cache/anfs/tools/ppm/brew_last_update"
 }
-installed() { [ -f "$HOME/.local/state/ppm/installed/anfs/$1.yml" ]; }
+installed() { [ -f "$HOME/.local/state/anfs/tools/ppm/installed/anfs/$1.yml" ]; }
 count() { grep -c "$1" "$LOG" || true; }
 
 @test "brew: -y upgrades the formula, then the new ppm installs the package, once" {

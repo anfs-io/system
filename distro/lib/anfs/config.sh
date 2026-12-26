@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # anfs: the `config` command group — a tool's settings, listed, read and set by the tool itself
 #
-# Every tool that ships ~/.config/<tool>/<tool>.env declares the group with one call, among its
+# Every tool that ships ~/.config/anfs/tools/<tool>/<tool>.env declares the group with one call, among its
 # declarations and before cli_standard; the commands are the library's and act on $CLI_TOOL's
 # settings (CLI_SETTINGS when a door's sub-tool names them: anfs ui's are anfs-ui's):
 #
@@ -36,7 +36,7 @@
 # and layer; none for env).
 # anfs's list has ANFS_JOB when it is set (FROM env: never in a file).
 #
-# `list --all` is anfs's only: anfs, then each directory of $XDG_CONFIG_HOME holding
+# `list --all` is anfs's only: anfs, then each directory of $ANFS_CONFIG_HOME/tools holding
 # <dir>/<dir>.env (a linked shipped file: an installed tool), and a tool whose
 # <TOOL>_CONFIG_HOME the environment sets. It reads their files in this one process, for display:
 # nothing of the other tool runs.
@@ -62,11 +62,12 @@
 # Needs paths.sh, log.sh, cli.sh and table.sh; layers.sh, sourced when first needed.
 
 anfs_config_declare() {
-  local t="${CLI_SETTINGS:-$CLI_TOOL}" all=()
-  [[ "$t" != anfs ]] || all=(--opt "--all: Every installed tool's, with a TOOL column")
-  cli_group config "Settings in ~/.config/$t
+  local t="${CLI_SETTINGS:-$CLI_TOOL}" all=() dir
+  dir="~/.config/anfs/tools/$t"
+  [[ "$t" != anfs ]] || { all=(--opt "--all: Every installed tool's, with a TOOL column"); dir="~/.config/anfs"; }
+  cli_group config "Settings in $dir
 
-Settings in ~/.config/$t: $t.local.env over $t.env (shipped), the environment over both"
+Settings in $dir: $t.local.env over $t.env (shipped), the environment over both"
   cli_cmd "config list" "Every setting: its value and where it is from
 
 Every setting: its value and where it is from (env, local, shipped,
@@ -341,9 +342,9 @@ _anfs_config_tools() {
   local -A seen=([anfs]=1)
   local -a more=()
   echo anfs
-  local -a dirs=("$XDG_CONFIG_HOME"/*/)
+  local -a dirs=("$ANFS_CONFIG_HOME/tools"/*/)
   # (and the package root's .config: a tool installed there ships its file there, paths.sh)
-  [[ "${ANFS_PACKAGE_ROOT:-$HOME}" == "$HOME" ]] || dirs+=("$ANFS_PACKAGE_ROOT/.config"/*/)
+  [[ "${ANFS_PACKAGE_ROOT:-$HOME}" == "$HOME" ]] || dirs+=("$ANFS_PACKAGE_ROOT/.config/anfs/tools"/*/)
   for d in "${dirs[@]}"; do
     t="${d%/}" t="${t##*/}"
     [[ -f "$d$t.env" && -z "${seen[$t]:-}" ]] || continue

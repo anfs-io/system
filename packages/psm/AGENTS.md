@@ -29,7 +29,7 @@ on every call (anfs-etut4).
   (`org/top` for the source `top`) is refused: name its skills.
 - A bare name is the highest-priority source's skill; the same name in a lower source is
   `shadowed` (`psm ls --all`) and said at install. `<source>/` is every skill of a source (asks).
-- No local skills directory: a skill is developed in a source, as a package is. `~/.config/psm/
+- No local skills directory: a skill is developed in a source, as a package is. `~/.config/anfs/tools/psm/
   *.yml` configs and the `repo` commands are gone; a config still there is said (not read) on
   `ls`/`sync`; `example.yml` is the migration note.
 

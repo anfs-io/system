@@ -4,7 +4,7 @@ pcm, the Personal Container Manager: podman compose services, with their configu
 dependencies. Container resources live in the `containers/` directory of any anfs source
 ([stack](https://github.com/anfs-io/stack/tree/main/containers) ships the defaults), and resolve
 like packages: `pcm up postgres` runs `anfs/postgres` unless a higher-priority source defines
-`postgres`. `pcm help` lists the commands. pcm's own settings are `~/.config/pcm/pcm.env`
+`postgres`. `pcm help` lists the commands. pcm's own settings are `~/.config/anfs/tools/pcm/pcm.env`
 (shipped) and `pcm.local.env` beside it: `pcm config list` shows them, `pcm config set` writes.
 
 ## Lists that follow the directory
@@ -32,7 +32,7 @@ organisation's `.anfs` (`anfs organization create <name> [<origin>]`).
 ## Local overrides
 
 Don't put a `.env` in a source's clone: it is git-ignored, so nothing would show it is there. Use
-`~/.config/pcm/containers/<name>/local.env` instead: pcm exports it before varlock resolves the
+`~/.config/anfs/tools/pcm/containers/<name>/local.env` instead: pcm exports it before varlock resolves the
 schema (the environment > `local.env` > the schema's defaults), for whichever source's `<name>`
 runs. That directory holds a local resource only when it has a `compose.yml`; with only
 `local.env` it is settings, and `pcm show <name>` names the file.

@@ -26,8 +26,8 @@ setup() {
   define acme pg
   define acme web
   define beta cache
-  mkdir -p "$HOME/.config/pcm/containers/mine"
-  printf 'services:\n  app:\n    image: docker.io/library/alpine:3\n' > "$HOME/.config/pcm/containers/mine/compose.yml"
+  mkdir -p "$HOME/.config/anfs/tools/pcm/containers/mine"
+  printf 'services:\n  app:\n    image: docker.io/library/alpine:3\n' > "$HOME/.config/anfs/tools/pcm/containers/mine/compose.yml"
 }
 
 # An organisation <org> (resolve: auto), its default source at $T/srcs/<org>, linked where anfs keeps it

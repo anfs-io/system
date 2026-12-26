@@ -26,7 +26,7 @@ setup() {
   run wsm ls
   [[ "$output" == *$'acme/main/tech\tok\t-\t-\t-'* ]]
   # nothing is recorded
-  [ ! -e "$XDG_STATE_HOME/wsm" ]
+  [ ! -e "$XDG_STATE_HOME/anfs/tools/wsm" ]
 }
 
 @test "ls --json: space, status, dir, the counts; a space by id adds its files" {
@@ -155,14 +155,14 @@ YML
 }
 
 @test "an old tracker directory changes nothing, and status is no command" {
-  mkdir -p "$XDG_STATE_HOME/wsm/installed/acme/main"
-  printf 'source: acme\nworkspace: main\nspace: tech\ntarget: /x\ndir: /x/acme/main/tech\n' > "$XDG_STATE_HOME/wsm/installed/acme/main/tech.yml"
+  mkdir -p "$XDG_STATE_HOME/anfs/tools/wsm/installed/acme/main"
+  printf 'source: acme\nworkspace: main\nspace: tech\ntarget: /x\ndir: /x/acme/main/tech\n' > "$XDG_STATE_HOME/anfs/tools/wsm/installed/acme/main/tech.yml"
   run wsm ls
   [[ "$output" == *$'acme/main/tech\tnot installed\t-'* ]]
   run wsm status
   [ "$status" -eq 64 ]
   wsm install acme/main/tech >/dev/null
-  [ -f "$XDG_STATE_HOME/wsm/installed/acme/main/tech.yml" ]
+  [ -f "$XDG_STATE_HOME/anfs/tools/wsm/installed/acme/main/tech.yml" ]
 }
 
 # --- repo ----------------------------------------------------------------------------------
@@ -844,13 +844,13 @@ repositories:
 YML
   mkdir -p "$SPACES/acme/main/tech" && echo mine > "$SPACES/acme/main/tech/space.yml"
   wsm install -y -f acme/ >/dev/null
-  [ -f "$XDG_STATE_HOME/wsm/backup/acme/main/tech/space.yml" ]
+  [ -f "$XDG_STATE_HOME/anfs/tools/wsm/backup/acme/main/tech/space.yml" ]
   run wsm implode </dev/null
   [ "$status" -ne 0 ]
   run wsm implode -y
   [ "$status" -eq 0 ]
   [[ "$output" == *"the backups install -f made included"* ]]
-  [ ! -e "$XDG_STATE_HOME/wsm" ]
+  [ ! -e "$XDG_STATE_HOME/anfs/tools/wsm" ]
   [ ! -e "$SPACES/acme/main" ]
   [ -f "$SPACES/acme/spikes/tech/alpha/README" ]
   [ -z "$(find "$SPACES" -type l)" ]

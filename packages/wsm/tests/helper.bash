@@ -18,8 +18,8 @@ wsm_guard() {
   tmp=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
   out=$(bash -c 'source "$ANFS_LIB/paths.sh"; anfs_tool_paths() { :; }
     printf "%s\n" "$ANFS_STATE_HOME" "$ANFS_CONFIG_HOME" "$ANFS_DATA_HOME" "$ANFS_CACHE_HOME" "$ANFS_SOURCES_HOME" \
-      "${WSM_STATE_HOME:-$XDG_STATE_HOME/wsm}" "$XDG_STATE_HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" \
-      "${XDG_RUNTIME_DIR:-}" "${ANFSD_STATE_HOME:-$XDG_STATE_HOME/anfsd}"') || { echo "wsm_guard: paths.sh failed" >&2; return 1; }
+      "${WSM_STATE_HOME:-$XDG_STATE_HOME/anfs/tools/wsm}" "$XDG_STATE_HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" \
+      "${XDG_RUNTIME_DIR:-}" "${ANFSD_STATE_HOME:-$XDG_STATE_HOME/anfs/tools/anfsd}"') || { echo "wsm_guard: paths.sh failed" >&2; return 1; }
   while IFS= read -r d; do
     [[ -n "$d" ]] || continue
     if [[ ( "$d" != "$tmp"/* && "$d" != "$BATS_TEST_TMPDIR"/* ) || "$d" == "$_WSM_REAL_HOME"/* ]]; then
@@ -42,10 +42,10 @@ wsm_setup() {
   mkdir -p -m 700 "$XDG_RUNTIME_DIR"
   ANFS_CONFIG_HOME="$XDG_CONFIG_HOME/anfs" ANFS_DATA_HOME="$XDG_DATA_HOME/anfs"
   ANFS_CACHE_HOME="$XDG_CACHE_HOME/anfs" ANFS_STATE_HOME="$XDG_STATE_HOME/anfs"
-  WSM_CONFIG_HOME="$XDG_CONFIG_HOME/wsm" WSM_DATA_HOME="$XDG_DATA_HOME/wsm"
-  WSM_CACHE_HOME="$XDG_CACHE_HOME/wsm" WSM_STATE_HOME="$XDG_STATE_HOME/wsm"
+  WSM_CONFIG_HOME="$XDG_CONFIG_HOME/anfs/tools/wsm" WSM_DATA_HOME="$XDG_DATA_HOME/anfs/tools/wsm"
+  WSM_CACHE_HOME="$XDG_CACHE_HOME/anfs/tools/wsm" WSM_STATE_HOME="$XDG_STATE_HOME/anfs/tools/wsm"
   # anfsd's STATE (its inbox summary)
-  ANFSD_STATE_HOME="$XDG_STATE_HOME/anfsd" ANFSD_CONFIG_HOME="$XDG_CONFIG_HOME/anfsd"
+  ANFSD_STATE_HOME="$XDG_STATE_HOME/anfs/tools/anfsd" ANFSD_CONFIG_HOME="$XDG_CONFIG_HOME/anfs/tools/anfsd"
   unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
   # Nothing of the session running the tests: no run's spool, no run, no claimed actor or role,
   # no harness's variables (ANFS_TEST_UNSET), no machine default for agent sessions (WSM_ANFS)
@@ -57,7 +57,7 @@ wsm_setup() {
   export WSM_CONFIG_HOME WSM_DATA_HOME WSM_CACHE_HOME WSM_STATE_HOME ANFSD_STATE_HOME ANFSD_CONFIG_HOME
   export ANFS_LOG=off   # no log file from tests (lib/anfs/log.sh)
   export ANFS_EVENT_LOG=off   # no event log either (lib/anfs/events.sh); a test about events turns it on
-  WSM_STATE="$XDG_STATE_HOME/wsm"
+  WSM_STATE="$XDG_STATE_HOME/anfs/tools/wsm"
   # anfs's libraries, where wsm looks for them
   mkdir -p "$HOME/.local/lib"
   export ANFS_LIB="$(cd "$(cd "$BATS_TEST_DIRNAME/../../../distro/lib/anfs" && pwd)" && pwd)"

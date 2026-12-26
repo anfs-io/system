@@ -24,7 +24,7 @@ setup() {
   printf 'repositories:\n  - {source: code}\ndsm:\n  stores:\n    docs: docs   # its docs\n' > "$SPY"
   git -C "$HOME/code" commit -q --allow-empty -m "one" -m "Chorus-Item: acme-k3q7"
   OLD=$(git -C "$HOME/code" rev-parse HEAD)
-  rm -f "$HOME/.cache/dsm/stores.tsv"
+  rm -f "$HOME/.cache/anfs/tools/dsm/stores.tsv"
 }
 
 @test "not migrated: validate says so (an error); store list marks it" {

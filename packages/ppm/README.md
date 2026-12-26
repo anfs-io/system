@@ -5,7 +5,7 @@ ppm, the `ppm` command and its libraries, is the installed anfs's (core's `distr
 home: its settings and shell integration, under `home/`, linked like any other package's files;
 other packages extend ppm in `~/.local/lib/ppm.d/<package>/`, one link each. It is one of the anfs toolkit's two base packages, with
 [`anfs`](../anfs/README.md), which holds the source list and the libraries ppm reads. ppm's settings are
-`~/.config/ppm/ppm.env` (shipped, every setting with its default) and `ppm.local.env` beside it
+`~/.config/anfs/tools/ppm/ppm.env` (shipped, every setting with its default) and `ppm.local.env` beside it
 (this machine's): `PPM_BREW_UPDATE_CACHE_DURATION` (seconds between `brew update` runs) and
 `PPM_DEFAULT_REPO` (where `ppm file claim` copies to) and `PPM_LOGIN_SHELL` (which shell package,
 zsh or bash, makes its shell the login shell; `none`: neither). `ppm config list|get|set|unset`
@@ -175,7 +175,7 @@ rules for ppm's settings.
 
 ## Who Asked: Removing and Pruning
 
-Each installed package's tracker (`~/.local/state/ppm/installed/<source>/<package>.yml`) says who
+Each installed package's tracker (`~/.local/state/anfs/tools/ppm/installed/<source>/<package>.yml`) says who
 asked for it, in `by:`: `manual` (you ran `ppm install`), the label a caller passed with
 `--by <claim>` (`stm install` of a stack passes `stack:<org>/<stack>`; ppm stores it and
 matches it on remove, and never reads anything into it), `dep:<source>/<package>` (an installed

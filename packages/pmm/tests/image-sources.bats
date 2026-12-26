@@ -138,21 +138,21 @@ setup() { setup_images; }
   echo "$output"
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "Name: local/d" ]
-  [[ "$output" == *$'\nAnswer: ~/.config/pmm/images/d/preseed.cfg\n'* ]]
+  [[ "$output" == *$'\nAnswer: ~/.config/anfs/tools/pmm/images/d/preseed.cfg\n'* ]]
   [[ "$output" == *$'\nVars:\n  - TIMEZONE=UTC\n  - TASKSEL=standard, ssh-server\n'* ]]
   [[ "$output" == *$'\nISOs:\n  - arm64: t-arm64  (~/.cache/anfs/isos/a.iso, present)\n  - amd64: t-amd64  (~/.cache/anfs/isos/b.iso, missing)\n'* ]]
-  [[ "$output" == *$'\nProvision:\n  - 10-base.sh       ~/.config/pmm/images/d/provision/10-base.sh\n  - finalize         (pmm) '*"/defaults/finalize.sh"* ]]
-  [[ "$output" == *$'\nTest: ~/.config/pmm/images/d/test.sh\n'* ]]
-  [[ "$output" == *$'\nLogs: ~/.local/state/pmm/logs/d-arm64/\n'* ]]
+  [[ "$output" == *$'\nProvision:\n  - 10-base.sh       ~/.config/anfs/tools/pmm/images/d/provision/10-base.sh\n  - finalize         (pmm) '*"/defaults/finalize.sh"* ]]
+  [[ "$output" == *$'\nTest: ~/.config/anfs/tools/pmm/images/d/test.sh\n'* ]]
+  [[ "$output" == *$'\nLogs: ~/.local/state/anfs/tools/pmm/logs/d-arm64/\n'* ]]
   # the child: its root's answer file and test, its parent's steps, then its own, finalize; a
   # step nothing provides is said
   run cli_run "image show" c
   echo "$output"
   [[ "$output" == *$'\nFrom:\n  - local/d\n'* ]]
-  [[ "$output" == *$'\nAnswer: ~/.config/pmm/images/d/preseed.cfg\n'* ]]
+  [[ "$output" == *$'\nAnswer: ~/.config/anfs/tools/pmm/images/d/preseed.cfg\n'* ]]
   # the paths line up after the longest label
-  [[ "$output" == *"10-base.sh       ~/.config/pmm/images/d/provision/10-base.sh"*"20-c.sh          ~/.config/pmm/images/c/provision/20-c.sh"*"30-kit.anfs      ~/.config/pmm/images/c/provision/30-kit.anfs"$'\n'*"40-site.yml      ~/.config/pmm/images/c/provision/40-site.yml  (nothing provides .yml steps)"*"finalize         (pmm)"* ]]
-  [[ "$output" == *$'\nTest: ~/.config/pmm/images/d/test.sh\n'* ]]
+  [[ "$output" == *"10-base.sh       ~/.config/anfs/tools/pmm/images/d/provision/10-base.sh"*"20-c.sh          ~/.config/anfs/tools/pmm/images/c/provision/20-c.sh"*"30-kit.anfs      ~/.config/anfs/tools/pmm/images/c/provision/30-kit.anfs"$'\n'*"40-site.yml      ~/.config/anfs/tools/pmm/images/c/provision/40-site.yml  (nothing provides .yml steps)"*"finalize         (pmm)"* ]]
+  [[ "$output" == *$'\nTest: ~/.config/anfs/tools/pmm/images/d/test.sh\n'* ]]
   # --json: the same, as one object
   ANFS_JSON=true run cli_run "image show" c
   echo "$output"
@@ -200,7 +200,7 @@ base: ghcr.io/x/macos:latest"
   run cli_run "image new" web --from d
   echo "$output"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Created local/web: ~/.config/pmm/images/web"* ]]
+  [[ "$output" == *"Created local/web: ~/.config/anfs/tools/pmm/images/web"* ]]
   [ "$(yq -r .from "$PMM_IMAGES_HOME/web/image.yml")" = d ]
   [ -d "$PMM_IMAGES_HOME/web/provision" ] && [ -z "$(ls "$PMM_IMAGES_HOME/web/provision")" ]
   [ -f "$PMM_IMAGES_HOME/web/README.md" ]

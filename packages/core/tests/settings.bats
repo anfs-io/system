@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # Each core tool's shipped settings file documents every setting the tool reads, and nothing else:
-# packages/<tool>/home/.config/<tool>/<tool>.env. A setting is a variable of the tool's prefix the
+# packages/<tool>/home/.config/anfs/tools/<tool>/<tool>.env. A setting is a variable of the tool's prefix the
 # code reads with a default (${X:-…}, ${X-…}, ${X:=…}, ${X=…}); not a setting: the paths that
 # locate things (*_HOME, *_DIR), and what the file lists under its "Internal" heading with why
 # (`# NAME: why`: test hooks, internal switches, other paths). A tool that gains a setting gains its line; a tool
@@ -29,18 +29,18 @@ code_files() {
 read_settings() {
   local -a files
   mapfile -t files < <(code_files "$1")
-  local p="$1"
-  [[ "$p" != anfs ]] || p=core
-  anfs_tool_read_settings "$1" "$PKGS/$p/home/.config/$1/$1.env" "${files[@]}"
+  local p="$1" d="anfs/tools/$1"
+  [[ "$p" != anfs ]] || { p=core d=anfs; }
+  anfs_tool_read_settings "$1" "$PKGS/$p/home/.config/$d/$1.env" "${files[@]}"
 }
 
 file_settings() { anfs_tool_file_settings "$1"; }
 
 check_tool() {
   # anfs's own settings are its package's, anfs/core (its name before anfs-mku3m: anfs/anfs)
-  local t="$1" p="$1" n missing="" extra="" env
-  [[ "$t" != anfs ]] || p=core
-  env="$PKGS/$p/home/.config/$t/$t.env"
+  local t="$1" p="$1" n missing="" extra="" env d="anfs/tools/$1"
+  [[ "$t" != anfs ]] || { p=core d=anfs; }
+  env="$PKGS/$p/home/.config/$d/$t.env"
   [ -f "$env" ] || { echo "no $env"; return 1; }
   for n in $(read_settings "$t"); do
     file_settings "$env" | grep -qx "$n" || missing="$missing $n"
@@ -90,32 +90,32 @@ check_tool() {
 }
 
 @test "psm reads no setting of its own and ships no file" {
-  [ ! -e "$PKGS/psm/home/.config/psm/psm.env" ]
+  [ ! -e "$PKGS/psm/home/.config/anfs/tools/psm/psm.env" ]
   run read_settings psm
   [ -z "$output" ]
 }
 
 @test "the rule finds what it is for" {
   # a new setting with a default and no line is caught
-  mkdir -p "$BATS_TEST_TMPDIR/p/demo/home/.local/bin" "$BATS_TEST_TMPDIR/p/demo/home/.config/demo"
+  mkdir -p "$BATS_TEST_TMPDIR/p/demo/home/.local/bin" "$BATS_TEST_TMPDIR/p/demo/home/.config/anfs/tools/demo"
   printf ': "${DEMO_A:=1}"\nb="${DEMO_B:-x}"\nc="${DEMO_DATA_HOME:-y}"\nd="${DEMO_X_DIR:-z}"\ne="${DEMO_HOOK:-}"\n' \
     > "$BATS_TEST_TMPDIR/p/demo/home/.local/bin/demo"
   printf '#DEMO_A=1\n#DEMO_GONE=1\n\n# --- Internal ---\n# DEMO_HOOK: a test hook\n# DEMO_OLD: gone\n' \
-    > "$BATS_TEST_TMPDIR/p/demo/home/.config/demo/demo.env"
+    > "$BATS_TEST_TMPDIR/p/demo/home/.config/anfs/tools/demo/demo.env"
   PKGS="$BATS_TEST_TMPDIR/p"
   run check_tool demo
   [ "$status" -eq 1 ]
   [[ "$output" == *"does not document: DEMO_B"* ]]
   [[ "$output" == *"does not read: DEMO_GONE DEMO_OLD"* ]]
   # under the heading: accounted for, and no setting
-  run file_settings "$BATS_TEST_TMPDIR/p/demo/home/.config/demo/demo.env"
+  run file_settings "$BATS_TEST_TMPDIR/p/demo/home/.config/anfs/tools/demo/demo.env"
   [ "$output" = $'DEMO_A\nDEMO_GONE' ]
 }
 
 @test "every shipped setting is named for its tool, and nothing ships anfs.conf" {
   local t f n bad=""
   for t in ppm pcm pmm wsm; do
-    f="$PKGS/$t/home/.config/$t/$t.env"
+    f="$PKGS/$t/home/.config/anfs/tools/$t/$t.env"
     for n in $(file_settings "$f"); do
       [[ "$n" == "$(printf '%s' "$t" | tr '[:lower:]' '[:upper:]')_"* ]] || bad="$bad $t:$n"
     done

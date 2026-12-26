@@ -33,7 +33,7 @@ STUB
   printf '#!/usr/bin/env bash\necho "npx $*" >> "$NPX_RAN"; exit 1\n' > "$T/bin/npx"
   chmod +x "$T/bin/skills" "$T/bin/npx"
   export SKILLS_LOG="$T/skills.log" NPX_RAN="$T/npx.ran" PATH="$T/bin:$PATH"
-  REC="$XDG_STATE_HOME/psm/skills.yml"
+  REC="$XDG_STATE_HOME/anfs/tools/psm/skills.yml"
 
   # Installed harness packages: ai/acme (acme-agent, its own folder) and ai/widget (reads .agents)
   source_dir ai
@@ -51,9 +51,9 @@ source_dir() {
 
 # An installed ppm package ai/<pkg>: meta.agent <map of id: display name>, meta.skills {user, project}
 harness() {
-  mkdir -p "$T/srcs/ai/packages/$1" "$XDG_STATE_HOME/ppm/installed/ai"
+  mkdir -p "$T/srcs/ai/packages/$1" "$XDG_STATE_HOME/anfs/tools/ppm/installed/ai"
   printf 'meta:\n  agent: %s\n  skills:\n    user: %s\n    project: %s\n' "$2" "$3" "$4" > "$T/srcs/ai/packages/$1/package.yml"
-  echo 'version: 0.1.0' > "$XDG_STATE_HOME/ppm/installed/ai/$1.yml"
+  echo 'version: 0.1.0' > "$XDG_STATE_HOME/anfs/tools/ppm/installed/ai/$1.yml"
 }
 
 skill() {
@@ -366,7 +366,7 @@ psm() { "$PSM" "$@"; }
     git -C "$T/srcs/acme" -c user.email=t@t -c user.name=t commit -qm init
   psm install acme/hello >/dev/null
   [ "$(yq -r '.skills[0].ref' "$REC")" = "$(git -C "$T/srcs/acme" rev-parse --short HEAD)" ]
-  [ -z "$(find "$XDG_STATE_HOME/psm" -name '.*tmp*')" ]
+  [ -z "$(find "$XDG_STATE_HOME/anfs/tools/psm" -name '.*tmp*')" ]
 }
 
 @test "a moved skill: list says moved, sync links it from where it is, its claims kept" {
@@ -389,9 +389,9 @@ psm() { "$PSM" "$@"; }
 }
 
 @test "the run lock: another psm run changing the record is 75" {
-  mkdir -p "$XDG_STATE_HOME/psm/run.lock"
+  mkdir -p "$XDG_STATE_HOME/anfs/tools/psm/run.lock"
   sleep 30 & local holder=$!
-  echo "$holder" > "$XDG_STATE_HOME/psm/run.lock/pid"
+  echo "$holder" > "$XDG_STATE_HOME/anfs/tools/psm/run.lock/pid"
   run psm apply
   kill "$holder"; wait "$holder" 2>/dev/null || true
   [ "$status" -eq 75 ]
@@ -401,7 +401,7 @@ psm() { "$PSM" "$@"; }
 }
 
 @test "sync: links into a harness installed later; an npx address waits for an agent" {
-  rm "$XDG_STATE_HOME/ppm/installed/ai/acme.yml" "$XDG_STATE_HOME/ppm/installed/ai/widget.yml"
+  rm "$XDG_STATE_HOME/anfs/tools/ppm/installed/ai/acme.yml" "$XDG_STATE_HOME/anfs/tools/ppm/installed/ai/widget.yml"
   source_dir acme
   skill acme hello
   run psm install acme/hello owner/repo
@@ -421,7 +421,7 @@ psm() { "$PSM" "$@"; }
   source_dir acme
   skill acme hello
   psm install acme/hello >/dev/null
-  rm "$XDG_STATE_HOME/ppm/installed/ai/acme.yml"   # removed: ppm calls psm agent rm after
+  rm "$XDG_STATE_HOME/anfs/tools/ppm/installed/ai/acme.yml"   # removed: ppm calls psm agent rm after
   run psm agent remove -y acme-agent
   [ "$status" -eq 0 ]
   [ ! -e "$HOME/.acme/skills/hello" ]
@@ -453,7 +453,7 @@ home_state() { (cd "$HOME" && find . \( -path ./.cache -o -path ./.local/state/a
   [[ "$output" == *"Nothing is changed (-n)" ]]
   [ "$(home_state)" = "$before" ]
   [ ! -s "$SKILLS_LOG" ] && [ ! -e "$NPX_RAN" ]
-  [ ! -e "$XDG_STATE_HOME/psm/run.lock" ]
+  [ ! -e "$XDG_STATE_HOME/anfs/tools/psm/run.lock" ]
   # a whole source/ without -y: the plan, then the question (77 with no terminal), nothing done
   run psm install acme/ </dev/null
   [ "$status" -eq 77 ]
@@ -484,7 +484,7 @@ home_state() { (cd "$HOME" && find . \( -path ./.cache -o -path ./.local/state/a
   source_dir beta
   skill acme hello
   psm install --by stack:acme/base acme/hello >/dev/null
-  rm "$XDG_STATE_HOME/ppm/installed/ai/acme.yml"
+  rm "$XDG_STATE_HOME/anfs/tools/ppm/installed/ai/acme.yml"
   psm install owner/repo >/dev/null
   harness acme '{acme-agent: Acme Agent}' '~/.acme/skills' .acme/skills
   mkdir -p "$T/srcs/beta/skills" && mv "$T/srcs/acme/skills/hello" "$T/srcs/beta/skills/hello"
@@ -542,7 +542,7 @@ home_state() { (cd "$HOME" && find . \( -path ./.cache -o -path ./.local/state/a
   [ "$(home_state)" = "$before" ]
   [ ! -s "$SKILLS_LOG" ]
   # removed (ppm calls it after): its folder loses psm's links
-  rm "$XDG_STATE_HOME/ppm/installed/ai/acme.yml"
+  rm "$XDG_STATE_HOME/anfs/tools/ppm/installed/ai/acme.yml"
   before=$(home_state)
   run psm agent remove -n acme-agent </dev/null
   [[ "$output" == *"unlink ~/.acme/skills/hello (acme-agent's folder)"* ]] || { echo "$output"; return 1; }
@@ -602,9 +602,9 @@ home_state() { (cd "$HOME" && find . \( -path ./.cache -o -path ./.local/state/a
   [ "$(yq -r '.skills[0].address' "$REC")" = acme/hello ]
 }
 
-@test "old ~/.config/psm configs are no longer read, and said so; the repo commands are gone" {
-  mkdir -p "$HOME/.config/psm"
-  printf 'sources:\n  - repo: o/r\n' > "$HOME/.config/psm/mine.yml"
+@test "old ~/.config/anfs/tools/psm configs are no longer read, and said so; the repo commands are gone" {
+  mkdir -p "$HOME/.config/anfs/tools/psm"
+  printf 'sources:\n  - repo: o/r\n' > "$HOME/.config/anfs/tools/psm/mine.yml"
   run psm ls
   [ "$status" -eq 0 ]
   [[ "$output" == *"mine.yml is no longer read"* ]]
@@ -624,7 +624,7 @@ home_state() { (cd "$HOME" && find . \( -path ./.cache -o -path ./.local/state/a
   run psm implode -y
   [ "$status" -eq 0 ]
   [ ! -e "$HOME/.agents/skills/hello" ] && [ ! -e "$HOME/.acme/skills/hello" ]
-  [ ! -e "$XDG_STATE_HOME/psm" ]
+  [ ! -e "$XDG_STATE_HOME/anfs/tools/psm" ]
   [ "$(cat "$SKILLS_LOG")" = "remove a -g -y -a acme-agent" ]
   [ -f "$HOME/.keep/settings" ]
   [ "$(cat "$HOME/agent/skills/a/SKILL.md")" = mine ]
@@ -642,7 +642,7 @@ home_state() { (cd "$HOME" && find . \( -path ./.cache -o -path ./.local/state/a
   [[ "$output" == *"a "*"remove"*"plan"*"an npx skill"* ]]
   [[ "$output" == *"nothing is changed (-n)"* ]]
   [ -L "$HOME/.agents/skills/hello" ]
-  [ -e "$XDG_STATE_HOME/psm" ]
+  [ -e "$XDG_STATE_HOME/anfs/tools/psm" ]
   [ ! -s "$SKILLS_LOG" ]
   run psm implode </dev/null
   [ "$status" -eq 77 ]
@@ -683,7 +683,7 @@ callback() {
 
 @test "callback: a gone package that declared no agent says nothing" {
   callback package.installed ai/acme   # psm records the agents installed packages declare
-  [ "$(cat "$XDG_STATE_HOME/psm/agents")" = "$(printf '%s\n' acme-agent widget-agent)" ]
+  [ "$(cat "$XDG_STATE_HOME/anfs/tools/psm/agents")" = "$(printf '%s\n' acme-agent widget-agent)" ]
   : > "$SKILLS_LOG"
   callback package.removed anfs/op       # its package.yml is gone (no source has it)
   [ ! -s "$T/said" ]
@@ -692,10 +692,10 @@ callback() {
 
 @test "callback: a gone package whose agent no installed package declares names it, and the command" {
   callback package.installed ai/acme
-  rm -rf "$T/srcs/ai/packages/widget" "$XDG_STATE_HOME/ppm/installed/ai/widget.yml"   # gone, then removed
+  rm -rf "$T/srcs/ai/packages/widget" "$XDG_STATE_HOME/anfs/tools/ppm/installed/ai/widget.yml"   # gone, then removed
   callback package.removed ai/widget
   [ "$(cat "$T/said")" = "widget-agent: no installed package declares this agent now (ai/widget is gone); unlink its skills with: psm agent rm widget-agent" ]
-  [ "$(cat "$XDG_STATE_HOME/psm/agents")" = acme-agent ]
+  [ "$(cat "$XDG_STATE_HOME/anfs/tools/psm/agents")" = acme-agent ]
 }
 
 @test "callback: a removed package with its package.yml still unlinks its agent, as before" {
@@ -703,11 +703,11 @@ callback() {
   source_dir acme
   skill acme hello
   psm install acme/hello >/dev/null
-  rm "$XDG_STATE_HOME/ppm/installed/ai/acme.yml"
+  rm "$XDG_STATE_HOME/anfs/tools/ppm/installed/ai/acme.yml"
   callback package.removed ai/acme
   [ ! -e "$HOME/.acme/skills/hello" ]
   [ ! -s "$T/said" ]
-  [ "$(cat "$XDG_STATE_HOME/psm/agents")" = widget-agent ]
+  [ "$(cat "$XDG_STATE_HOME/anfs/tools/psm/agents")" = widget-agent ]
 }
 
 # anfs-9q1t: a plain ~/.acme/skills/<name> from before psm (an npx copy) in the way of the link.
@@ -734,7 +734,7 @@ git_source() {
   [[ "$output" == *"backup"*"~/.acme/skills/hello"*"a copy of acme/hello from before psm"* ]]
   [ "$(cd -P "$HOME/.acme/skills/hello" && pwd)" = "$T/srcs/acme/skills/hello" ]
   local b
-  b=$(find "$XDG_STATE_HOME/psm/backup" -path '*/.acme/skills/hello/notes.md')
+  b=$(find "$XDG_STATE_HOME/anfs/tools/psm/backup" -path '*/.acme/skills/hello/notes.md')
   [ "$(cat "$b")" = "old notes" ]
 }
 
@@ -797,7 +797,7 @@ YML
   before=$(cksum < "$REC")
   run psm __relocate -n core anfs "$o" "$n"
   [ "$status" -eq 0 ]
-  [ "$output" = "$(printf '~/.local/state/psm/skills.yml\trewrite\taddress, asked, dir and by: core/... -> anfs/...')" ]
+  [ "$output" = "$(printf '~/.local/state/anfs/tools/psm/skills.yml\trewrite\taddress, asked, dir and by: core/... -> anfs/...')" ]
   [ "$(cksum < "$REC")" = "$before" ]
   run psm __relocate core anfs "$o" "$n"
   [ "$status" -eq 0 ]
@@ -816,7 +816,7 @@ skills:
 YML
   run psm __relocate mine mine "$o" "$n"
   [ "$status" -eq 0 ]
-  [ "$output" = "$(printf '~/.local/state/psm/skills.yml\trewritten\tdir: paths into the checkout')" ]
+  [ "$output" = "$(printf '~/.local/state/anfs/tools/psm/skills.yml\trewritten\tdir: paths into the checkout')" ]
   [ "$(yq -r '.skills[0] | .address + " " + .dir' "$REC")" = "mine/sk $n/skills/sk" ]
   run psm __relocate core anfs "$o"
   [ "$status" -eq 64 ]

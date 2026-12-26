@@ -36,7 +36,7 @@ places each piece belongs in:
   space's docs store, as Markdown with front matter. Today the record types are dsm's documents
   and items.
 - **State** is a tool's working data on one machine, such as caches and run logs: it lives under
-  your XDG state directory (`~/.local/state/<tool>/`), and you can throw it away.
+  your XDG state directory (`~/.local/state/anfs/tools/<tool>/`), and you can throw it away.
 
 So if you would write it once and use it in many spaces, make it a resource; if it piles up as
 work goes on, it is a record; if it can be rebuilt, it is state.

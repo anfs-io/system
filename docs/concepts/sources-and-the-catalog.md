@@ -215,7 +215,7 @@ it (`hrm.people`). Hosts' records are not installed either: dvm reads them, and
 One rule for every kind:
 
 1. **The origins, in order**: the tool's local directory when it has one (pcm's
-   `~/.config/pcm/containers/`, pmm's `~/.config/pmm/machines/` and `images/`: the origin
+   `~/.config/anfs/tools/pcm/containers/`, pmm's `~/.config/anfs/tools/pmm/machines/` and `images/`: the origin
    `local`), then the sources holding the kind's directory, in priority order.
 2. **The same name in two origins: the higher wins.** The other is shadowed: listed, but never
    what the bare name means. `<org>/<name>` names exactly one (`anfs/postgres`), whichever of the

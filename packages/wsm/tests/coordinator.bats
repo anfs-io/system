@@ -269,7 +269,7 @@ enabled() {
   [ "$(WSM_ANFS=enabled enabled acmeroot22)" = 0:enabled ]
   # the shipped file (its default commented), then the person's file, then the environment
   mkdir -p "$WSM_CONFIG_HOME"
-  ln -s "$BATS_TEST_DIRNAME/../home/.config/wsm/wsm.env" "$WSM_CONFIG_HOME/wsm.env"
+  ln -s "$BATS_TEST_DIRNAME/../home/.config/anfs/tools/wsm/wsm.env" "$WSM_CONFIG_HOME/wsm.env"
   grep -qx '#WSM_ANFS=enabled' "$WSM_CONFIG_HOME/wsm.env"
   [ "$(enabled acmeroot22)" = 0:enabled ]
   echo 'WSM_ANFS=none' > "$WSM_CONFIG_HOME/wsm.local.env"
@@ -292,7 +292,7 @@ enabled() {
 
 @test "WSM_ANFS is wsm's setting: wsm config show, set and unset; anfs's ANFS_ENABLED is not read" {
   mkdir -p "$WSM_CONFIG_HOME" "$ANFS_CONFIG_HOME"
-  ln -s "$BATS_TEST_DIRNAME/../home/.config/wsm/wsm.env" "$WSM_CONFIG_HOME/wsm.env"
+  ln -s "$BATS_TEST_DIRNAME/../home/.config/anfs/tools/wsm/wsm.env" "$WSM_CONFIG_HOME/wsm.env"
   run wsm config show WSM_ANFS
   [ "$status" -eq 0 ] && [ "$output" = enabled ]
   run wsm config set WSM_ANFS=none

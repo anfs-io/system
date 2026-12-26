@@ -10,7 +10,7 @@
 #                         (the list flags of lib/anfs/cli.sh; --json the records as written,
 #                         filtered the same way: anfs_list_match)
 #
-# THE FILE: ${XDG_STATE_HOME:-~/.local/state}/agm/interactions/<YYYY-MM>.jsonl (UTC month), one JSON
+# THE FILE: ${XDG_STATE_HOME:-~/.local/state}/anfs/tools/agm/interactions/<YYYY-MM>.jsonl (UTC month), one JSON
 # object per line, never rewritten, appended in one write(2) with O_APPEND (cat), at most 4096
 # bytes (more is refused), as events.sh writes the event log. No event type yet: the file is the
 # record. A line:
@@ -42,7 +42,7 @@ as they are met, read back to shape the contract"
 cli_cmd "interaction create" "Create one candidate
 
 Create one candidate: a line appended to
-~/.local/state/agm/interactions/<YYYY-MM>.jsonl, with the space it is run
+~/.local/state/anfs/tools/agm/interactions/<YYYY-MM>.jsonl, with the space it is run
 from and the session. Changes nothing else and asks nobody. In a
 dispatched run it prints the line instead (a warning, exit 0)" \
   --opt "--kind INTERACTION-KIND: ask, dialogue, relay, workaround or other (required)" \

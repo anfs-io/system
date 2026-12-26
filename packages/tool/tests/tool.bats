@@ -28,7 +28,7 @@ setup() {
   T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
   export HOME="$T/home"
   mkdir -p "$HOME/.local/lib" "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources" \
-    "$HOME/.local/state/ppm/installed" "$T/bin" "$T/tmp"
+    "$HOME/.local/state/anfs/tools/ppm/installed" "$T/bin" "$T/tmp"
   export ANFS_LIB="$(cd "$LIB" && pwd)"
   ln -s "$pkgs/../distro/lib/ppm" "$HOME/.local/lib/ppm"
   # anfs tool is anfs/tool's anfs-tool: in the home's bin, as ppm links it, so anfs runs it
@@ -79,7 +79,7 @@ rows() { awk -F'\t' -v s="$1" '$3 == s { t = $1; sub(/.*\//, "", t); print t " "
   run find "$d" -type f
   [ "${#lines[@]}" -eq 6 ]
   [ -x "$d/home/.local/bin/demo" ]
-  [ -f "$d/home/.config/demo/demo.env" ]
+  [ -f "$d/home/.config/anfs/tools/demo/demo.env" ]
   [ -f "$d/home/.config/sh/20-tools/demo.sh" ]
   [ -f "$d/tests/demo.bats" ]
   [ -f "$d/README.md" ]
@@ -87,7 +87,7 @@ rows() { awk -F'\t' -v s="$1" '$3 == s { t = $1; sub(/.*\//, "", t); print t " "
   [ "$status" -eq 1 ]
   [ "$(yq -r '.description' "$d/package.yml")" = "demo: notes kept as files" ]
   grep -qx 'description: "demo: notes kept as files"' "$d/package.yml"
-  grep -qx '#DEMO_STALE_DAYS=30' "$d/home/.config/demo/demo.env"
+  grep -qx '#DEMO_STALE_DAYS=30' "$d/home/.config/anfs/tools/demo/demo.env"
   grep -qx 'anfs_complete demo' "$d/home/.config/sh/20-tools/demo.sh"
   grep -q '^CLI_TOOL=demo$' "$d/home/.local/bin/demo"
   # no temp directory left beside it
@@ -101,7 +101,7 @@ rows() { awk -F'\t' -v s="$1" '$3 == s { t = $1; sub(/.*\//, "", t); print t " "
   [ "$(yq -p json -r 'select(has("item")) | .status' <<< "$output")" = created ]
   [ "$(yq -p json -r 'select(has("result")) | .result.package' <<< "$output")" = mine/my-tool ]
   [ "$(yq -p json -r 'select(has("result")) | .result.path' <<< "$output")" = "$SRC/packages/my-tool" ]
-  grep -qx '#MY_TOOL_STALE_DAYS=30' "$SRC/packages/my-tool/home/.config/my-tool/my-tool.env"
+  grep -qx '#MY_TOOL_STALE_DAYS=30' "$SRC/packages/my-tool/home/.config/anfs/tools/my-tool/my-tool.env"
   [ "$(yq -r '.description' "$SRC/packages/my-tool/package.yml")" = "my-tool, an anfs tool" ]
 }
 
@@ -132,11 +132,11 @@ rows() { awk -F'\t' -v s="$1" '$3 == s { t = $1; sub(/.*\//, "", t); print t " "
   run ppm install mine/demo
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ -L "$HOME/.local/bin/demo" ]
-  [ -L "$HOME/.config/demo/demo.env" ]
+  [ -L "$HOME/.config/anfs/tools/demo/demo.env" ]
   [ -L "$HOME/.config/sh/20-tools/demo.sh" ]
   # the installed command runs
-  mkdir -p "$HOME/.local/share/demo/items"
-  echo "The first" > "$HOME/.local/share/demo/items/alpha"
+  mkdir -p "$HOME/.local/share/anfs/tools/demo/items"
+  echo "The first" > "$HOME/.local/share/anfs/tools/demo/items/alpha"
   run run_env demo list
   [ "$status" -eq 0 ]
   [ "$output" = $'alpha\tok\tThe first' ]
@@ -313,11 +313,11 @@ rows() { awk -F'\t' -v s="$1" '$3 == s { t = $1; sub(/.*\//, "", t); print t " "
   # an unquoted description (a SHOULD: warn); a setting not documented; an Error: line; an unknown
   # command that prints more than 3 lines; no completion; a ppm install without --by
   sed -i.bak 's/^description: "\(.*\)"$/description: \1/' "$d/package.yml"
-  sed -i.bak '/^#DEMO_STALE_DAYS=/d' "$d/home/.config/demo/demo.env"
+  sed -i.bak '/^#DEMO_STALE_DAYS=/d' "$d/home/.config/anfs/tools/demo/demo.env"
   sed -i.bak 's/^anfs_complete demo$//' "$d/home/.config/sh/20-tools/demo.sh"
   sed -i.bak 's/^cli_dispatch "\$@"$/case "${1:-}" in zz*) echo "Error: no"; seq 5; exit 64 ;; esac\ncli_dispatch "$@"/' "$b"
   printf '_fetch() {\n  ppm install -y anfs/jq || anfs_die "ppm install anfs/jq failed"\n}\n' >> "$b"
-  rm -f "$d"/*.bak "$d"/home/.config/*/*.bak "$d"/home/.config/sh/20-tools/*.bak "$b.bak"
+  rm -f "$d"/*.bak "$d"/home/.config/anfs/tools/*/*.bak "$d"/home/.config/sh/20-tools/*.bak "$b.bak"
   run anfs tool validate "$d"
   [ "$status" -eq 1 ]
   run rows fail
@@ -335,7 +335,7 @@ rows() { awk -F'\t' -v s="$1" '$3 == s { t = $1; sub(/.*\//, "", t); print t " "
   printf 'version: 0.1.0\ndescription: [a, b]\n' > "$d/package.yml"
   # read with a default, listed under the Internal heading: not a setting, no row against it
   printf 'h="${DEMO_HOOK:-}"\n' >> "$d/home/.local/bin/demo"
-  printf '# DEMO_HOOK: a test hook\n' >> "$d/home/.config/demo/demo.env"
+  printf '# DEMO_HOOK: a test hook\n' >> "$d/home/.config/anfs/tools/demo/demo.env"
   run anfs tool validate "$d"
   [ "$status" -eq 1 ]
   [[ "$output" == *$'demo\tdescription\tfail\tnot one line of text (!!seq)'* ]]

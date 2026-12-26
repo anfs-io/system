@@ -33,8 +33,8 @@ setup() {
   anfs_callback_register wsm acme/notes "listener x" --on space.installed space.removed
   anfs_callback_register ppm core/psm psm_ppm_changed
   anfs_callback_register ppm core/gone old_fn
-  mkdir -p "$XDG_STATE_HOME/ppm/installed/core"
-  echo "version: 0.1.0" > "$XDG_STATE_HOME/ppm/installed/core/psm.yml"
+  mkdir -p "$XDG_STATE_HOME/anfs/tools/ppm/installed/core"
+  echo "version: 0.1.0" > "$XDG_STATE_HOME/anfs/tools/ppm/installed/core/psm.yml"
   run "$CALLBACK" list
   [ "$status" -eq 0 ]
   [[ "$output" == *"ppm"$'\t'"core/psm"$'\t'"ok"$'\t'"psm_ppm_changed"* ]]

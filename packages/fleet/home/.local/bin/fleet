@@ -47,7 +47,7 @@ unset _lib
 anfs_gitsrc_env
 
 # fleet's directories (FLEET_CONFIG_HOME, _DATA_HOME, _STATE_HOME, _CACHE_HOME) and its
-# settings (~/.config/fleet/fleet.env, then fleet.local.env, the environment over both)
+# settings (~/.config/anfs/tools/fleet/fleet.env, then fleet.local.env, the environment over both)
 anfs_tool_paths fleet
 
 CLI_TOOL=fleet

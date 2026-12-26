@@ -21,10 +21,10 @@ setup() {
   export ANFS_LIB="$REPO/distro/lib/anfs" ANFS_LOG=off ANFS_EVENT_LOG=off COLUMNS=80 ANFS_TABLE=tsv FX="$T/fx"
   export GIT_CONFIG_GLOBAL="$T/gitconfig" GIT_CONFIG_NOSYSTEM=1
   printf '[user]\n  name = t\n  email = t@t\n[init]\n  defaultBranch = main\n' > "$GIT_CONFIG_GLOBAL"
-  mkdir -p "$HOME/.local/bin" "$HOME/.local/lib" "$HOME/.config/agm" "$FX" "$T/bin" "$HOME/spaces"
+  mkdir -p "$HOME/.local/bin" "$HOME/.local/lib" "$HOME/.config/anfs/tools/agm" "$FX" "$T/bin" "$HOME/spaces"
   ln -s "$PKG/home/.local/bin/agm" "$HOME/.local/bin/agm"
   ln -s "$PKG/home/.local/lib/agm" "$HOME/.local/lib/agm"
-  ln -s "$PKG/home/.config/agm/agm.env" "$HOME/.config/agm/agm.env"
+  ln -s "$PKG/home/.config/anfs/tools/agm/agm.env" "$HOME/.config/anfs/tools/agm/agm.env"
   cat > "$T/bin/wsm" <<STUB
 #!/usr/bin/env bash
 case "\$*" in
@@ -192,7 +192,7 @@ acme() {
   [ "$(jr "$output" '[.level, .verdict] | join(" ")')" = "block block" ]
   # the machine's defaults bind no space: a space may loosen them
   sleep 1
-  printf 'before-edit: {guard: block}\n' > "$HOME/.config/agm/hooks.yml"
+  printf 'before-edit: {guard: block}\n' > "$HOME/.config/anfs/tools/agm/hooks.yml"
   space other 'agm: {hooks: {before-edit: {guard: warn}}}\n'
   repository other code
   fixtures
@@ -202,7 +202,7 @@ acme() {
   AGM_GUARD_LEVEL=off agm --json guard show acme/web
   [ "$(jr "$output" '[.level, .from] | join(" ")')" = "off AGM_GUARD_LEVEL" ]
   [[ "$(jr "$output" .override)" == "AGM_GUARD_LEVEL: this machine's override, the person's escape"* ]]
-  printf 'before-edit: {guard: off}\n' > "$HOME/.config/agm/hooks.override.yml"
+  printf 'before-edit: {guard: off}\n' > "$HOME/.config/anfs/tools/agm/hooks.override.yml"
   agm --json guard check "$S/acme/web/site/x"
   [ "$(jr "$output" '[.level, .verdict] | join(" ")')" = "off allowed" ]
 }
@@ -289,7 +289,7 @@ acme() {
   AGM_GUARD_LEVEL='acme/web=off' agm --json guard check "$S/acme/web/site/x"
   [ "$(jr "$output" '[.level, .verdict] | join(" ")')" = "off allowed" ]
   [[ "$(jr "$output" .reason)" == *"guard is off here"* ]]
-  printf 'agm config: the machine file\nAGM_GUARD_LEVEL=off\n' > "$HOME/.config/agm/agm.local.env"
+  printf 'agm config: the machine file\nAGM_GUARD_LEVEL=off\n' > "$HOME/.config/anfs/tools/agm/agm.local.env"
   agm --json guard check "$S/acme/app/x"
   [ "$(jr "$output" .verdict)" = allowed ]
 }
@@ -309,7 +309,7 @@ acme() {
   acme
   agm guard check "$S/acme/app/x"
   [ "$status" -eq 1 ]
-  [ -f "$XDG_CACHE_HOME/agm/guard.tsv" ]
+  [ -f "$XDG_CACHE_HOME/anfs/tools/agm/guard.tsv" ]
   sleep 1
   printf 'dsm: {stores: {docs: docs}}\nagm: {hooks: {before-edit: {guard: {level: off}}}}\n' > "$S/acme/space.yml"
   agm --json guard check "$S/acme/app/x"
@@ -325,21 +325,21 @@ acme() {
 @test "git working in a repository keeps the cache; a clone that goes is found again (anfs-jk1v0)" {
   acme
   agm guard check "$S/acme/app/x"
-  [ -f "$XDG_CACHE_HOME/agm/guard.tsv" ]
-  grep -qx "#x $S/acme/app/.git" "$XDG_CACHE_HOME/agm/guard.tsv"
+  [ -f "$XDG_CACHE_HOME/anfs/tools/agm/guard.tsv" ]
+  grep -qx "#x $S/acme/app/.git" "$XDG_CACHE_HOME/anfs/tools/agm/guard.tsv"
   sleep 1
   # a commit touches the repository's .git: the cache stays (not written again: the same file)
   local before
-  before=$(ls -i "$XDG_CACHE_HOME/agm/guard.tsv")
+  before=$(ls -i "$XDG_CACHE_HOME/anfs/tools/agm/guard.tsv")
   git -C "$S/acme/app" commit -q --allow-empty -m two
   agm guard check "$S/acme/app/x"
   [ "$status" -eq 1 ]
-  [ "$(ls -i "$XDG_CACHE_HOME/agm/guard.tsv")" = "$before" ]
+  [ "$(ls -i "$XDG_CACHE_HOME/anfs/tools/agm/guard.tsv")" = "$before" ]
   # the clone gone: found again
   rm -rf "$S/acme/app/.git"
   agm guard ls
   [[ "$output" != *"acme/app"* ]]
-  [ "$(ls -i "$XDG_CACHE_HOME/agm/guard.tsv")" != "$before" ]
+  [ "$(ls -i "$XDG_CACHE_HOME/anfs/tools/agm/guard.tsv")" != "$before" ]
 }
 
 @test "guard list and show: each installed space, its level, its layer, the repos covered" {
@@ -364,7 +364,7 @@ acme() {
   [ "$status" -eq 77 ]
   agm skip --space acme "a release"
   [ "$status" -eq 77 ]
-  [ ! -f "$XDG_STATE_HOME/agm/skips.jsonl" ]
+  [ ! -f "$XDG_STATE_HOME/anfs/tools/agm/skips.jsonl" ]
   [ "$("$HOME/.local/bin/agm" __grant skip create x | tr '\0' ' ')" = "terminal skip create " ]
   [ "$("$HOME/.local/bin/agm" __grant skip remove | tr '\0' ' ')" = "terminal skip remove " ]
   [ "$("$HOME/.local/bin/agm" __grant guard check x | tr '\0' ' ')" = "read guard check " ]

@@ -181,7 +181,7 @@ small() {
   [ "$(jf "$output" '.[0].ref')" = tst-a1b2 ]
   chmod 755 "$HOME/shared"
   [ -z "$(ls -A "$HOME/shared")" ]
-  local t="$XDG_CACHE_HOME/dsm/tmp"
+  local t="$XDG_CACHE_HOME/anfs/tools/dsm/tmp"
   [ -d "$t" ]
   [ "$(stat -f %Lp "$t" 2>/dev/null || stat -c %a "$t")" = 700 ]
   [ -z "$(ls -A "$t")" ]
@@ -236,7 +236,7 @@ small() {
   [ "$status" -eq 0 ]
   [ "$(jf "$output" 'length')" = 1 ]
   [ "$(jf "$output" '.[0] | [.exists, .current, .schema, .rows.record, .rows.doc, .rows.qa, .build_kind] | map(tostring) | join(",")')" = "true,true,16,3,1,2,full" ]
-  [[ "$(jf "$output" '.[0].db')" == "$HOME/.cache/dsm/s-"*.sqlite3 ]]
+  [[ "$(jf "$output" '.[0].db')" == "$HOME/.cache/anfs/tools/dsm/s-"*.sqlite3 ]]
   [ "$(jf "$output" '.[0].bytes > 0 and .[0].build_ms >= 0 and .[0].age_s >= 0')" = true ]
   [ "$(jf "$output" '.[0] | has("sample")')" = false ]
   file s/items/tst-e5f6-new.md '---\ntype: item\nid: tst-e5f6\ntitle: New\nkind: idea\nstate: draft\n---\n'

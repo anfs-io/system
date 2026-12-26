@@ -109,7 +109,7 @@ _psm_installed_agents() {
   anfs_skill_agents | tr ',' '\n' | sed '/^$/d'
 }
 
-_psm_agents_file() { echo "${PSM_STATE_HOME:-${XDG_STATE_HOME:-$HOME/.local/state}/psm}/agents"; }
+_psm_agents_file() { echo "${PSM_STATE_HOME:-${XDG_STATE_HOME:-$HOME/.local/state}/anfs/tools/psm}/agents"; }
 
 # What the last callback recorded, one id per line (nothing before the first)
 _psm_agents_recorded() {

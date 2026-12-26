@@ -16,7 +16,7 @@
 #   anfs_kv_keys <owner> <bucket>        its keys, one a line, into ANFS_KV_KEYS: 0; 1 when the
 #                                        bucket is not there; 2
 #
-# The connection: NATS's port and <owner>'s password from ~/.local/state/nats (port, users/<owner>,
+# The connection: NATS's port and <owner>'s password from ~/.local/state/anfs/tools/nats (port, users/<owner>,
 # anfs/nats's), the nats CLI anfs/nats links (ANFS_KV_NATS names another: tests), never a context
 # of the person's (--no-context), the password in the environment only, a timeout of
 # ANFS_KV_TIMEOUT (3s). Functions and variables only, the bash floor; needs paths.sh.

@@ -267,7 +267,7 @@ EOF
 }
 
 @test "-f moves a file, a directory and a foreign link aside and links; remove leaves the backups" {
-  local bk="$XDG_STATE_HOME/wsm/backup/acme/a"
+  local bk="$XDG_STATE_HOME/anfs/tools/wsm/backup/acme/a"
   space_def acme a <<<'repositories: []'
   space_file acme a/README.md
   space_file acme a/notes.md
@@ -278,7 +278,7 @@ EOF
   ln -s /etc/hosts "$SPACES/acme/a/link.md"
   run wsm install -f acme/a
   [ "$status" -eq 0 ]
-  [[ "$output" == *"moved aside ~/.local/share/anfs/spaces/acme/a/README.md -> ~/.local/state/wsm/backup/acme/a/README.md"* ]] ||
+  [[ "$output" == *"moved aside ~/.local/share/anfs/spaces/acme/a/README.md -> ~/.local/state/anfs/tools/wsm/backup/acme/a/README.md"* ]] ||
     [[ "$output" == *"moved aside ~/.local/share/anfs/spaces/acme/a/README.md"* ]]
   [ "$(cat "$bk/README.md")" = mine ]
   [ "$(cat "$bk/notes.md/x")" = inside ]
@@ -379,7 +379,7 @@ YML
   [ "$status" -eq 0 ]
   [[ "$output" == *"would move aside ~/.local/share/anfs/spaces/acme/a/space.yml"* ]]
   [ "$(cat "$SPACES/acme/a/space.yml")" = mine ]
-  [ ! -e "$XDG_STATE_HOME/wsm" ]
+  [ ! -e "$XDG_STATE_HOME/anfs/tools/wsm" ]
 }
 
 @test "install with no SPEC installs the space at ., which must hold a space.yml" {

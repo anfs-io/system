@@ -178,7 +178,7 @@ guarded() {
   ln -s "$REPO/packages/core/tests/setup_suite.bash" "$P/setup_suite.bash"
   ln -s ../../tool "$R/.local/bin/ppm"
   printf '@test probe {\n%s\n}\n' "$1" > "$P/probe.bats"
-  run env HOME="$R" BIN_DIR="$R/.local/bin" PSM_CONFIG_HOME="$R/.config/psm" ELSEWHERE_HOME="$BATS_TEST_TMPDIR/elsewhere" \
+  run env HOME="$R" BIN_DIR="$R/.local/bin" PSM_CONFIG_HOME="$R/.config/anfs/tools/psm" ELSEWHERE_HOME="$BATS_TEST_TMPDIR/elsewhere" \
     PPM_FPATH="/opt/x:$R/.local/share/zsh" BATS_LIB_PATH="$R/lib" PATH="$R/.local/bin:$PATH" bats "$P/probe.bats" </dev/null
 }
 

@@ -1,7 +1,7 @@
 # The NATS programs anfs/nats installs, at these versions: downloaded once from the release
-# (https://github.com/<repo>/releases/download/<version>/<asset>) into ~/.cache/nats/<version>/,
+# (https://github.com/<repo>/releases/download/<version>/<asset>) into ~/.cache/anfs/tools/nats/<version>/,
 # checked against these sha256s (the releases' own SHA256SUMS, 2026-10-23), unpacked into
-# ~/.local/share/nats/<version>/ and linked from ~/.local/bin (lib/anfs/pins.sh).
+# ~/.local/share/anfs/tools/nats/<version>/ and linked from ~/.local/bin (lib/anfs/pins.sh).
 #
 # Bump: change version, then every sha256 (tests/pins --print fetches the assets and prints them;
 # the bats tests never reach the network). anfs-io/runtime's CI pins the same nats-server.

@@ -703,7 +703,7 @@ summaries_ok() {
   for dir in "$root"/*/home/.local/bin; do
     t="${dir%/home/.local/bin}" t="${t##*/}"
     [[ -f "$dir/$t" ]] || continue
-    if [[ -f "$root/$t/home/.config/$t/$t.env" ]]; then
+    if [[ -f "$root/$t/home/.config/anfs/tools/$t/$t.env" ]]; then
       grep -rqs anfs_config_declare "$dir/$t" "$root/$t/home/.local/lib/$t" || bad+="$t ships $t.env and declares no config group"$'\n'
     else
       ! grep -rqs anfs_config_declare "$dir/$t" "$root/$t/home/.local/lib/$t" || bad+="$t declares the config group and ships no $t.env"$'\n'

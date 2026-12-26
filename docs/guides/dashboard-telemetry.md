@@ -28,17 +28,17 @@ pcm up glitchtip    # GlitchTip (errors), with the shared postgres and valkey
 
 Both listen on this machine only (`127.0.0.1`). GlitchTip's secret key and its admin password
 are made for you the first time and kept in pcm's state for glitchtip
-(`~/.local/state/pcm/containers/glitchtip/state.env`, readable by you alone); that file is where
+(`~/.local/state/anfs/tools/pcm/containers/glitchtip/state.env`, readable by you alone); that file is where
 you find the password to sign in at <http://localhost:8000> as `admin@glitchtip.example.com`.
 
 ## 2. Point the dashboard at them
 
-The dashboard's settings live in `~/.config/pcm/containers/ui/local.env`. Add the collector's
+The dashboard's settings live in `~/.config/anfs/tools/pcm/containers/ui/local.env`. Add the collector's
 address, and let GlitchTip make a project for the dashboard and hand over its key (the DSN)
 straight into the settings, so it never shows on your screen:
 
 ```sh
-env=~/.config/pcm/containers/ui/local.env
+env=~/.config/anfs/tools/pcm/containers/ui/local.env
 echo ANFS_UI_OTLP_ENDPOINT=http://host.containers.internal:4318 >> "$env"
 pcm bind glitchtip --as anfs/ui project=anfs-ui org=anfs platform=ruby-rack |
   sed -n 's/^CONTAINER_DSN=/ANFS_UI_SENTRY_DSN=/p; s/^URL=/ANFS_UI_GLITCHTIP_URL=/p' >> "$env"
@@ -70,7 +70,7 @@ With anfsd's webhook receiver on, a new error and a slow or failing page also ar
 where agents and rules can see them:
 
 ```sh
-echo 'ANFSD_HOOKS_PORT=4319' >> ~/.config/anfsd/anfsd.local.env
+echo 'ANFSD_HOOKS_PORT=4319' >> ~/.config/anfs/tools/anfsd/anfsd.local.env
 anfs bus restart
 pcm up telemetry          # its alert rules turn on by themselves once there is a receiver
 pcm bind glitchtip --as anfs/ui project=anfs-ui org=anfs platform=ruby-rack webhook=anfsd
@@ -83,7 +83,7 @@ link.
 
 ## Turning it off
 
-Take the lines out of `~/.config/pcm/containers/ui/local.env` and run
+Take the lines out of `~/.config/anfs/tools/pcm/containers/ui/local.env` and run
 `pcm down ui && pcm up ui`. With them gone the dashboard loads nothing of either: no cost at all.
 If the services are down while the settings are on, the dashboard carries on as usual and drops
 what it cannot send.

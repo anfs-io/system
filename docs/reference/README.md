@@ -40,7 +40,7 @@ middle of a merge or a rebase, on no branch, or with one of those paths already 
 it is, with a warning.
 
 Settings are each tool's (`<tool> config list`); this machine's values go in
-`~/.config/<tool>/<tool>.local.env` (`<tool> config set NAME=value`), and the environment wins over
+`~/.config/anfs/tools/<tool>/<tool>.local.env` (`<tool> config set NAME=value`), and the environment wins over
 both. Two of anfs's apply to every tool that writes into a source:
 
 - `ANFS_COMMIT=auto` makes `--commit` the default; `--no-commit` leaves one command's writes

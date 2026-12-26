@@ -13,7 +13,7 @@ item() { file "docs/items/$1.md" "---\ntype: item\n$2---\n\n${3:-}"; }
 commit_docs() { git -C "$HOME/docs" add -A && git -C "$HOME/docs" commit -qm "${1:-docs}"; }
 code_commit() { git -C "$HOME/code" commit -q --allow-empty -m "$(printf '%s\n\nDsm-Item: %s' "$1" "$2")"; }
 # The store's index: named by its id (.anfs/id, anfs-49apq)
-IDX() { printf '%s/.cache/dsm/%s.sqlite3' "$HOME" "$(cat "$HOME/docs/.anfs/id")"; }
+IDX() { printf '%s/.cache/anfs/tools/dsm/%s.sqlite3' "$HOME" "$(cat "$HOME/docs/.anfs/id")"; }
 DB() { sqlite3 "$(IDX)" "$@"; }
 event() { mkdir -p "$HOME/.local/state/anfs/events/machine"; printf '%s' "$2" >> "$HOME/.local/state/anfs/events/machine/$1"; }
 

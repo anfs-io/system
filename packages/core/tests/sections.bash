@@ -20,7 +20,7 @@ load "${BASH_SOURCE[0]%/*}/distro.bash"
 sections_setup() {
   SEC_META="$BATS_TEST_TMPDIR/sections-meta.json" SEC_META_ALL="$BATS_TEST_TMPDIR/sections-meta-all.json"
   SEC_CALLS="$BATS_TEST_TMPDIR/ppm-calls" SEC_PKGS="$BATS_TEST_TMPDIR/pkgs"
-  SEC_TRACKER="${XDG_STATE_HOME:-$HOME/.local/state}/ppm/installed"
+  SEC_TRACKER="${XDG_STATE_HOME:-$HOME/.local/state}/anfs/tools/ppm/installed"
   SEC_BIN="$HOME/.local/bin"
   mkdir -p "$SEC_BIN" "$SEC_TRACKER" "$SEC_PKGS"
   echo '[]' > "$SEC_META"

@@ -186,7 +186,7 @@ EOF
 topic_networks() {
   cat <<'EOF'
 Networks are not in sources: no network is portable. A host's are pmm's
-config, ~/.config/pmm/networks.yml ($PMM_NETWORKS_FILE), a name each with
+config, ~/.config/anfs/tools/pmm/networks.yml ($PMM_NETWORKS_FILE), a name each with
 these settings, or made with `pmm network create` (`pmm network show`
 prints its settings):
 
@@ -238,7 +238,7 @@ topic_images() {
 An <image> is `name` or `source/name`, resolved like a machine: local
 ($PMM_IMAGES_HOME), then the anfs sources in order.
 
-images/<name>/ in a source, or in $PMM_IMAGES_HOME (~/.config/pmm/images).
+images/<name>/ in a source, or in $PMM_IMAGES_HOME (~/.config/anfs/tools/pmm/images).
 A source's machines/images/ (where images were before pmm 0.15) is still read
 for one release, with a warning: move it (git mv machines/images images). The directory
 holds everything a build reads except pmm's finalize step (qemu); `pmm image

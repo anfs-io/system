@@ -304,7 +304,7 @@ _wim_load_one() {
 }
 
 # WIM'S CACHE. What _wim_load read of a store (the arrays, as _WIM_JQ_LOAD's script, and the
-# records' files), kept in $XDG_CACHE_HOME/wim (WIM_CACHE_HOME) under the store's version, as
+# records' files), kept in $XDG_CACHE_HOME/anfs/tools/wim (WIM_CACHE_HOME) under the store's version, as
 # dsm index --json gives it (it moves whenever the store's records or its repos' branches may
 # have): <the source's hash>.<the keys'>.sh, its first line the version it holds, and its tree
 # beside it, <name>.<the version's hash>.tree (the newest two kept: a reader of the one before
@@ -329,7 +329,7 @@ _wim_cached() {
     WM_KNOWN_VER="$ver" WM_KNOWN_SRC="$src"
   fi
   [[ -n "$src" && -n "$ver" ]] || return 1
-  local dir="${WIM_CACHE_HOME:-${XDG_CACHE_HOME:-$HOME/.cache}/wim}"
+  local dir="${WIM_CACHE_HOME:-${XDG_CACHE_HOME:-$HOME/.cache}/anfs/tools/wim}"
   h=$(printf '%s\n%s' "$src" "$keys" | git hash-object --stdin) || return 1
   # the version it holds: the store's, the keys and what makes the script (its jq: a wim of
   # another load reads it again)

@@ -8,7 +8,7 @@
 # developed further.
 #
 # Run as `anfs ui ...` (anfs runs anfs-<name> from ~/.local/bin for a command it does not declare)
-# or `anfs-ui ...`; its settings are anfs-ui's (~/.config/anfs-ui/anfs-ui.env, `anfs-ui config`).
+# or `anfs-ui ...`; its settings are anfs-ui's (~/.config/anfs/tools/anfs-ui/anfs-ui.env, `anfs-ui config`).
 #
 #   status                 the service (running, its pid), where it listens and whether it
 #                          answers, the app, its Ruby, its bundle, the plugins it loads
@@ -58,7 +58,7 @@ unset _lib
 anfs_tool_paths anfs-ui
 
 # The tool is anfs ui, a door's sub-tool (anfs-gptfs: methods anfs.ui.*, as anfs.bus.*); its
-# settings' name is anfs-ui (~/.config/anfs-ui: CLI_SETTINGS)
+# settings' name is anfs-ui (~/.config/anfs/tools/anfs-ui: CLI_SETTINGS)
 CLI_TOOL="anfs ui" CLI_SETTINGS=anfs-ui
 CLI_DESCRIPTION="anfs's dashboard: core's app, its plugins and collections, as a service of yours"
 CLI_COMMON="status restart logs plugin collection"
@@ -476,7 +476,7 @@ cmd___install() {
 }
 
 # The package's post_remove: the unit unloaded and deleted, the bundle and the state taken away
-# (the settings, ~/.config/anfs-ui's local file, are the person's and stay)
+# (the settings, ~/.config/anfs/tools/anfs-ui's local file, are the person's and stay)
 cmd___uninstall() {
   anfs_service_remove ANFS_UI_SVC
   _ui_bundle_dir

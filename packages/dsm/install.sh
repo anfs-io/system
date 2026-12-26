@@ -5,8 +5,8 @@
 # register, and its library (~/.local/lib/dsm, one link), which a tool above dsm (a workflow
 # layer's guard, brief and reports) sources to read the stores in process.
 #
-# ~/.config/dsm/dsm.env (the settings) is linked; nothing else is written into ~/.config/dsm. The
-# index of each store is in $XDG_CACHE_HOME/dsm/<store id>.sqlite3, built on its first read.
+# ~/.config/anfs/tools/dsm/dsm.env (the settings) is linked; nothing else is written into ~/.config/anfs/tools/dsm. The
+# index of each store is in $XDG_CACHE_HOME/anfs/tools/dsm/<store id>.sqlite3, built on its first read.
 
 post_install() {
   local stores
@@ -19,5 +19,5 @@ post_install() {
 }
 
 post_remove() {
-  user_message "Left in place: each docs store's .anfs/store.yml and .anfs/commits-map.tsv, and \$XDG_CACHE_HOME/dsm (the indexes: deleting them loses nothing)."
+  user_message "Left in place: each docs store's .anfs/store.yml and .anfs/commits-map.tsv, and \$XDG_CACHE_HOME/anfs/tools/dsm (the indexes: deleting them loses nothing)."
 }

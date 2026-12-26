@@ -21,8 +21,8 @@ setup() {
   [[ -f "$lib/bash.sh" && -f "$lib/table.sh" ]] || skip "anfs's libraries are not at ${lib:-(no anfs)}"
   lib=$(cd -P "$lib" && pwd -P)
   T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
-  mkdir -p "$T/home/.config/{{tool}}"
-  ln -s "$PKG/home/.config/{{tool}}/{{tool}}.env" "$T/home/.config/{{tool}}/{{tool}}.env"
+  mkdir -p "$T/home/.config/anfs/tools/{{tool}}"
+  ln -s "$PKG/home/.config/anfs/tools/{{tool}}/{{tool}}.env" "$T/home/.config/anfs/tools/{{tool}}/{{tool}}.env"
   # nothing of the caller's: its settings, its directories, its colour, a harness's
   unset $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done) "${!{{TOOL}}_@}" "${!ANFS_@}" NO_COLOR CLICOLOR CLICOLOR_FORCE FORCE_COLOR
   export HOME="$T/home"
@@ -30,7 +30,7 @@ setup() {
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
   export XDG_RUNTIME_DIR="$T/run"
   export ANFS_LIB="$lib" ANFS_LOG=off ANFS_EVENT_LOG=off COLUMNS=80
-  ITEMS="$XDG_DATA_HOME/{{tool}}/items"
+  ITEMS="$XDG_DATA_HOME/anfs/tools/{{tool}}/items"
 }
 
 # An item <name> whose first line is <description>
@@ -118,7 +118,7 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
   [ "${lines[0]}" = "Name: alpha" ]
   [ "${lines[1]}" = "Status: ok" ]
   [ "${lines[2]}" = "Description: The first" ]
-  [ "${lines[3]}" = "Path: ~/.local/share/{{tool}}/items/alpha" ]
+  [ "${lines[3]}" = "Path: ~/.local/share/anfs/tools/{{tool}}/items/alpha" ]
   # --json: the list's keys, the same values
   run "$TOOL" show alpha --json
   [ "$(yq -p json -r '.description' <<< "$output")" = "The first" ]
@@ -140,7 +140,7 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
   touch -t 202001010000 "$ITEMS/beta"
   run "$TOOL" config set {{TOOL}}_STALE_DAYS=100000
   [ "$status" -eq 0 ]
-  grep -qx '{{TOOL}}_STALE_DAYS=100000' "$XDG_CONFIG_HOME/{{tool}}/{{tool}}.local.env"
+  grep -qx '{{TOOL}}_STALE_DAYS=100000' "$XDG_CONFIG_HOME/anfs/tools/{{tool}}/{{tool}}.local.env"
   run "$TOOL" list
   [ "$output" = $'beta\tok\tThe second' ]
 }
@@ -193,7 +193,7 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
   "$TOOL" install notes >/dev/null
   "$TOOL" install notes --by onboard >/dev/null
   local before
-  before=$(cat "$ITEMS/notes" "$XDG_STATE_HOME/{{tool}}/installed/notes.yml"; find "$XDG_DATA_HOME/{{tool}}" "$XDG_STATE_HOME/{{tool}}" | sort)
+  before=$(cat "$ITEMS/notes" "$XDG_STATE_HOME/anfs/tools/{{tool}}/installed/notes.yml"; find "$XDG_DATA_HOME/anfs/tools/{{tool}}" "$XDG_STATE_HOME/anfs/tools/{{tool}}" | sort)
   run "$TOOL" remove notes -n
   [ "$status" -eq 0 ]
   [[ "$output" == *"notes"*"would keep"*"still asked for by onboard"* ]]
@@ -201,7 +201,7 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
   [ "$status" -eq 0 ]
   [[ "$output" == *"notes"*"would keep"*"still asked for by manual"* ]]
   [[ "$output" == *"nope"*"would skip"*"not installed"* ]]
-  [ "$(cat "$ITEMS/notes" "$XDG_STATE_HOME/{{tool}}/installed/notes.yml"; find "$XDG_DATA_HOME/{{tool}}" "$XDG_STATE_HOME/{{tool}}" | sort)" = "$before" ]
+  [ "$(cat "$ITEMS/notes" "$XDG_STATE_HOME/anfs/tools/{{tool}}/installed/notes.yml"; find "$XDG_DATA_HOME/anfs/tools/{{tool}}" "$XDG_STATE_HOME/anfs/tools/{{tool}}" | sort)" = "$before" ]
 }
 
 @test "remove asks; with no terminal and no -y it stops (77), nothing removed" {

@@ -13,8 +13,8 @@
 
 _DVM_REAL_HOME="${_DVM_REAL_HOME:-$HOME}"
 # the pinned NATS programs, if this machine has them (never installed by a test)
-_DVM_NATS_SERVER=$(ls -d "$_DVM_REAL_HOME"/.local/share/nats/v2*/nats-server 2>/dev/null | tail -n 1)
-_DVM_NATS_CLI=$(ls -d "$_DVM_REAL_HOME"/.local/share/nats/v0*/nats 2>/dev/null | tail -n 1)
+_DVM_NATS_SERVER=$(ls -d "$_DVM_REAL_HOME"/.local/share/anfs/tools/nats/v2*/nats-server 2>/dev/null | tail -n 1)
+_DVM_NATS_CLI=$(ls -d "$_DVM_REAL_HOME"/.local/share/anfs/tools/nats/v0*/nats 2>/dev/null | tail -n 1)
 
 dvm_setup() {
   PKG=$(cd -P "$BATS_TEST_DIRNAME/.." && pwd -P)
@@ -74,7 +74,7 @@ host() {
     export ANFS_LIB="$(cd "$LIB" && pwd)"
     local t
     for t in dvm wsm hrm; do ln -s "$PKG/../$t/home/.local/bin/$t" "$HOME/.local/bin/$t"; done
-    mkdir -p "$HOME/.config/dvm" && ln -s "$PKG/home/.config/dvm/dvm.env" "$HOME/.config/dvm/dvm.env"
+    mkdir -p "$HOME/.config/anfs/tools/dvm" && ln -s "$PKG/home/.config/anfs/tools/dvm/dvm.env" "$HOME/.config/anfs/tools/dvm/dvm.env"
     git config --global user.email "$name@example.com"
     git config --global user.name "$name"
     ssh-keygen -q -t ed25519 -N '' -C "$name" -f "$HOME/ssh_host_ed25519_key" </dev/null
@@ -124,7 +124,7 @@ STUB
 
 # The real nats CLI for the keys (a test that starts servers needs keys they take)
 real_nats() {
-  [[ -x "$_DVM_NATS_SERVER" && -x "$_DVM_NATS_CLI" ]] || skip "no pinned nats-server and nats CLI on this machine (~/.local/share/nats)"
+  [[ -x "$_DVM_NATS_SERVER" && -x "$_DVM_NATS_CLI" ]] || skip "no pinned nats-server and nats CLI on this machine (~/.local/share/anfs/tools/nats)"
   NATS_SERVER="$_DVM_NATS_SERVER" NATS_CLI="$_DVM_NATS_CLI"
   export DVM_TEST_NATS="$NATS_CLI"
 }

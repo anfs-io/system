@@ -74,7 +74,7 @@ STUB
 @test "agents: meta.agent of installed ppm packages, a map (id: display name), one or a list, csv and sorted" {
   src ai
   addr_lib
-  local s="$T/srcs/ai/packages" t="$XDG_STATE_HOME/ppm/installed/ai"
+  local s="$T/srcs/ai/packages" t="$XDG_STATE_HOME/anfs/tools/ppm/installed/ai"
   mkdir -p "$s/widget" "$s/map" "$s/two" "$s/none" "$t"
   printf 'meta:\n  agent: widget-agent\n' > "$s/widget/package.yml"
   printf 'meta:\n  agent: [gizmo-agent, acme-agent]\n' > "$s/two/package.yml"
@@ -105,7 +105,7 @@ STUB
   not anfs_skill_display ""
   not anfs_skill_id "Nosuch Agent"
   # its tracker gone (ppm removed it, then calls psm agent rm): the source's package.yml still says
-  rm "$XDG_STATE_HOME/ppm/installed/ai/acme.yml"
+  rm "$XDG_STATE_HOME/anfs/tools/ppm/installed/ai/acme.yml"
   [ "$(anfs_skill_display acme-agent)" = "Acme Agent" ]
   [ "$(anfs_skill_id "Acme Agent")" = acme-agent ]
   # built once in this shell: read from the table, not the package.yml, after that
@@ -228,10 +228,10 @@ addr_lib() {
 # and, when given, meta.skills.project <folder>
 agent_pkg() {
   [[ -e "$HOME/.local/share/anfs/sources/ai/anfs" ]] || { src ai; addr_lib; }
-  mkdir -p "$T/srcs/ai/packages/$1" "$XDG_STATE_HOME/ppm/installed/ai"
+  mkdir -p "$T/srcs/ai/packages/$1" "$XDG_STATE_HOME/anfs/tools/ppm/installed/ai"
   printf 'meta:\n  agent: %s\n' "$2" > "$T/srcs/ai/packages/$1/package.yml"
   [[ -z "${3:-}" ]] || printf '  skills: {project: %s}\n' "$3" >> "$T/srcs/ai/packages/$1/package.yml"
-  echo 'version: 0.1.0' > "$XDG_STATE_HOME/ppm/installed/ai/$1.yml"
+  echo 'version: 0.1.0' > "$XDG_STATE_HOME/anfs/tools/ppm/installed/ai/$1.yml"
 }
 
 @test "parse: source/name and a bare name link; owner/repo[:skill] is npx's; the interception" {
@@ -266,7 +266,7 @@ agent_pkg() {
   src acme
   sk acme a
   addr_lib
-  local s="$T/srcs/ai/packages" t="$XDG_STATE_HOME/ppm/installed/ai"
+  local s="$T/srcs/ai/packages" t="$XDG_STATE_HOME/anfs/tools/ppm/installed/ai"
   src ai
   mkdir -p "$T/srcs/ai/packages/acme" "$T/srcs/ai/packages/widget" "$t"
   printf 'meta:\n  agent: {acme-agent: Acme Agent}\n  skills: {user: ~/.acme/skills, project: .acme/skills}\n' > "$T/srcs/ai/packages/acme/package.yml"

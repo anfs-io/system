@@ -51,7 +51,7 @@
 # why in ANFS_EVENT_WHY.
 #
 # A RUN'S SPOOL: inside a run anfsd started (agents/02d), ANFS_EVENT_SPOOL is the run's own
-# directory (~/.local/state/anfsd/runs/<run id>/events): events go to
+# directory (~/.local/state/anfs/tools/anfsd/runs/<run id>/events): events go to
 # $ANFS_EVENT_SPOOL/<space id>|machine/<YYYY-MM>.jsonl instead of the log, and anfsd moves them into
 # the log under the run's identity (it stamps actor, actorspace, actorrun, and keeps a
 # differing claim in actorclaimed). The line may then be at most 4096 - 512 bytes, the room the

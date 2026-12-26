@@ -41,7 +41,7 @@ done
 unset _lib
 
 # hrm's directories (HRM_CONFIG_HOME, _DATA_HOME, _STATE_HOME, _CACHE_HOME) and its
-# settings (~/.config/hrm/hrm.env, then hrm.local.env, the environment over both)
+# settings (~/.config/anfs/tools/hrm/hrm.env, then hrm.local.env, the environment over both)
 anfs_gitsrc_env
 anfs_tool_paths hrm
 

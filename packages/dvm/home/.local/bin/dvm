@@ -50,7 +50,7 @@ done
 unset _lib
 
 # dvm's directories (DVM_CONFIG_HOME, _DATA_HOME, _STATE_HOME, _CACHE_HOME) and its settings
-# (~/.config/dvm/dvm.env, then dvm.local.env, the environment over both)
+# (~/.config/anfs/tools/dvm/dvm.env, then dvm.local.env, the environment over both)
 anfs_gitsrc_env
 anfs_tool_paths dvm
 anfs_res_type devices device.yml dvm device

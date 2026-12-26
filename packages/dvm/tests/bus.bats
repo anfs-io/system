@@ -16,7 +16,7 @@
 # Each host's stream ANFS is made as anfsd makes it from link.env (its sources, filtered to a
 # join's spaces), with the nats CLI; anfsd's own side (its recorder by space) is runtime's Go
 # test (internal/recorder, TestJoinSpaces). Skipped without the pinned nats-server and nats CLI
-# (~/.local/share/nats) or python3 (free ports). Nothing of the real bus is touched: every port
+# (~/.local/share/anfs/tools/nats) or python3 (free ports). Nothing of the real bus is touched: every port
 # is a free one on 127.0.0.1, every file in the temp HOMEs, every server stopped at the end.
 #   timeout 600 bats packages/dvm/tests/bus.bats </dev/null
 
@@ -48,9 +48,9 @@ teardown() {
 bus_host() {
   local name="$1"; shift
   host "$name" "$@"
-  mkdir -p "$HOME/.config/nats"
-  ln -sfn "$PKG/../nats/home/.config/nats/nats.env" "$HOME/.config/nats/nats.env"
-  cat > "$HOME/.config/nats/nats.local.env"
+  mkdir -p "$HOME/.config/anfs/tools/nats"
+  ln -sfn "$PKG/../nats/home/.config/anfs/tools/nats/nats.env" "$HOME/.config/anfs/tools/nats/nats.env"
+  cat > "$HOME/.config/anfs/tools/nats/nats.local.env"
   ln -sfn "$NATS_CLI" "$HOME/.local/bin/nats"
 }
 
@@ -66,13 +66,13 @@ up() {
   local pid
   [[ ! -f "$HOME/nats.pid" ]] || { kill "$(cat "$HOME/nats.pid")" 2>/dev/null || true; sleep 0.5; }
   store
-  "$NATS_SERVER" -c "$HOME/.local/state/nats/server.conf" -l "$HOME/nats.log" </dev/null >/dev/null 2>&1 &
+  "$NATS_SERVER" -c "$HOME/.local/state/anfs/tools/nats/server.conf" -l "$HOME/nats.log" </dev/null >/dev/null 2>&1 &
   echo $! > "$HOME/nats.pid"
   for _ in $(seq 50); do curl -fs "http://127.0.0.1:$(http_port)/healthz" >/dev/null 2>&1 && return 0; sleep 0.1; done
   cat "$HOME/nats.log" >&2; return 1
 }
 
-http_port() { sed -nE 's/^ANFS_NATS_HTTP_PORT=//p' "$HOME/.config/nats/nats.local.env"; }
+http_port() { sed -nE 's/^ANFS_NATS_HTTP_PORT=//p' "$HOME/.config/anfs/tools/nats/nats.local.env"; }
 
 # anfs/nats's move of this host's store to server.conf's account (with its server stopped)
 store() {
@@ -96,8 +96,8 @@ wait_leaf() {
 
 # The nats CLI as this host's admin (its password from STATE, in the environment only)
 nc_() {
-  NATS_URL="nats://127.0.0.1:$(sed -nE 's/^ANFS_NATS_PORT=//p' "$HOME/.config/nats/nats.local.env")" \
-    NATS_USER=admin NATS_PASSWORD="$(< "$HOME/.local/state/nats/users/admin")" "$NATS_CLI" "$@"
+  NATS_URL="nats://127.0.0.1:$(sed -nE 's/^ANFS_NATS_PORT=//p' "$HOME/.config/anfs/tools/nats/nats.local.env")" \
+    NATS_USER=admin NATS_PASSWORD="$(< "$HOME/.local/state/anfs/tools/nats/users/admin")" "$NATS_CLI" "$@"
 }
 
 # The stream ANFS as anfsd makes it from link.env (runtime's bus.EnsureStream): per
@@ -106,7 +106,7 @@ nc_() {
 # those spaces (a subject transform each, to itself); ANFS sources each staging stream, here,
 # filtered to the same spaces
 mkstream() {
-  local le="$HOME/.local/state/nats/link.env" srcs spaces h w ids json="" tr id
+  local le="$HOME/.local/state/anfs/tools/nats/link.env" srcs spaces h w ids json="" tr id
   srcs=$(sed -nE 's/^ANFS_NATS_SOURCES=//p' "$le")
   spaces=$(sed -nE 's/^ANFS_NATS_SOURCE_SPACES=//p' "$le")
   for h in $srcs; do
@@ -154,7 +154,7 @@ bash -c 'source "\$1/bash.sh"; source "\$1/paths.sh"; source "\$1/service.sh"; s
 [[ ! -f "\$HOME/nats.pid" ]] || { kill "\$(cat "\$HOME/nats.pid")" 2>/dev/null || true; sleep 0.5; }
 bash -c 'source "\$1/bash.sh"; source "\$1/paths.sh"; source "\$1/service.sh"; source "\$2"
   anfs_bus_paths; anfs_bus_nats_store' _ "$LIB" "$BUS"
-"$NATS_SERVER" -c "\$HOME/.local/state/nats/server.conf" -l "\$HOME/nats.log" </dev/null >/dev/null 2>&1 &
+"$NATS_SERVER" -c "\$HOME/.local/state/anfs/tools/nats/server.conf" -l "\$HOME/nats.log" </dev/null >/dev/null 2>&1 &
 echo \$! > "\$HOME/nats.pid"
 sleep 1
 EOF
@@ -199,7 +199,7 @@ ANFS_NATS_JOIN_URLS=alpha=nats-leaf://127.0.0.1:$P_AL"
 # rawleaf.py on alpha's leaf port with <device>'s key: <commands...>; its lines in $output
 raw() {
   local d="$1"; shift
-  run timeout 30 python3 "$BATS_TEST_DIRNAME/rawleaf.py" "127.0.0.1:$P_AL" "$T/hosts/$d/.local/state/dvm/bus.nk" "$NATS_CLI" "$@" </dev/null
+  run timeout 30 python3 "$BATS_TEST_DIRNAME/rawleaf.py" "127.0.0.1:$P_AL" "$T/hosts/$d/.local/state/anfs/tools/dvm/bus.nk" "$NATS_CLI" "$@" </dev/null
 }
 
 # What alpha's own account (HOST) carries while <command...> runs: every message there, as alpha's
@@ -234,7 +234,7 @@ alpha_subs() {
 
   # --- alpha: the hub; no device yet, so no leaf can join: its own account, no device's -------
   host alpha; alpha_hub
-  conf="$HOME/.local/state/nats/server.conf"
+  conf="$HOME/.local/state/anfs/tools/nats/server.conf"
   not grep -q 'LEAFNODE\|DEVICE_\|NONE: {\|feature_flags' "$conf"
   grep -qx '  HOST: {' "$conf" && not grep -q '^authorization {' "$conf"
 
@@ -260,7 +260,7 @@ EOF
   [[ "$output" == *"applied"* ]]
   # alpha: bravo's nkey in its own account, given acme/ops's recorder consumer; local users
   # STANDARD, in HOST
-  conf="$HOME/.local/state/nats/server.conf"
+  conf="$HOME/.local/state/anfs/tools/nats/server.conf"
   grep -q "{nkey: \"$bkey\", allowed_connection_types: \[\"LEAFNODE\"\]}" "$conf"
   grep -qx '  DEVICE_bravo: {' "$conf"
   grep -q '{service: "\$JS.API.CONSUMER.CREATE.ANFS.anfsd-recorder-bravo-acmeops001.anfs.acmeops001.>", accounts: \["DEVICE_bravo"\]}' "$conf"
@@ -269,8 +269,8 @@ EOF
   grep -q '{user: "anfsd", password: "[0-9a-f]*", allowed_connection_types: \["STANDARD"\]}' "$conf"
   not grep -q authorization < <(sed -n '/^leafnodes {/,/^}/p' "$conf")
   not grep -q 'feature_flags' "$conf"
-  grep -qx 'ANFS_NATS_SOURCES=bravo' "$HOME/.local/state/nats/link.env"
-  grep -qx 'ANFS_NATS_SOURCE_SPACES=bravo=acmeops001' "$HOME/.local/state/nats/link.env"
+  grep -qx 'ANFS_NATS_SOURCES=bravo' "$HOME/.local/state/anfs/tools/nats/link.env"
+  grep -qx 'ANFS_NATS_SOURCE_SPACES=bravo=acmeops001' "$HOME/.local/state/anfs/tools/nats/link.env"
 
   # --- globex's join: bravo invites charlie for globex/lab ---------------------------------
   host bravo
@@ -290,7 +290,7 @@ EOF
   run dvm approve charlie
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   # bravo: the hub of charlie and a leaf of alpha, in one server
-  conf="$HOME/.local/state/nats/server.conf"
+  conf="$HOME/.local/state/anfs/tools/nats/server.conf"
   grep -q "nkey: \"$ckey\"" "$conf"
   grep -q "url: \"nats-leaf://127.0.0.1:$P_AL\"" "$conf"
   grep -q '      nkey: "SU' "$conf"
@@ -300,7 +300,7 @@ EOF
   grep -qx '  js_ack_fc_v2: true' "$conf"
   grep -qx '  DEVICE_charlie: {' "$conf"
   [ "$(grep -c '^leafnodes {' "$conf")" = 1 ]
-  le="$HOME/.local/state/nats/link.env"
+  le="$HOME/.local/state/anfs/tools/nats/link.env"
   grep -qx 'ANFS_NATS_ROLE=hub' "$le"
   grep -qx 'ANFS_NATS_SOURCE_SPACES=charlie=globexlab1' "$le"
   grep -qx 'ANFS_NATS_HUBS=alpha=acmeops001' "$le"
@@ -309,11 +309,11 @@ EOF
   host charlie
   pull globex
   render; up
-  grep -qx 'ANFS_NATS_ROLE=leaf' "$HOME/.local/state/nats/link.env"
-  grep -qx 'ANFS_NATS_HUBS=bravo=globexlab1' "$HOME/.local/state/nats/link.env"
+  grep -qx 'ANFS_NATS_ROLE=leaf' "$HOME/.local/state/anfs/tools/nats/link.env"
+  grep -qx 'ANFS_NATS_HUBS=bravo=globexlab1' "$HOME/.local/state/anfs/tools/nats/link.env"
   # a device alone otherwise: no accounts of its own, its flow control named by its domain
-  not grep -q '^accounts {' "$HOME/.local/state/nats/server.conf"
-  grep -qx '  js_ack_fc_v2: true' "$HOME/.local/state/nats/server.conf"
+  not grep -q '^accounts {' "$HOME/.local/state/anfs/tools/nats/server.conf"
+  grep -qx '  js_ack_fc_v2: true' "$HOME/.local/state/anfs/tools/nats/server.conf"
   host bravo; wait_leaf charlie
 
   # --- the streams, as anfsd makes them; events in shared and unshared spaces ---------------
@@ -355,8 +355,8 @@ EOF
   host bravo
   run dvm revoke charlie
   [ "$status" -eq 0 ] || { echo "$output"; false; }
-  not grep -q "$ckey\|DEVICE_charlie" "$HOME/.local/state/nats/server.conf"
-  not grep -q 'ANFS_NATS_SOURCE_SPACES' "$HOME/.local/state/nats/link.env"
+  not grep -q "$ckey\|DEVICE_charlie" "$HOME/.local/state/anfs/tools/nats/server.conf"
+  not grep -q 'ANFS_NATS_SOURCE_SPACES' "$HOME/.local/state/anfs/tools/nats/link.env"
   wait_leaf charlie gone
   sleep 2
   not grep -qx anfs-charlie < <(leafz)
@@ -367,7 +367,7 @@ EOF
   host alpha
   run dvm revoke bravo
   [ "$status" -eq 0 ] || { echo "$output"; false; }
-  conf="$HOME/.local/state/nats/server.conf"
+  conf="$HOME/.local/state/anfs/tools/nats/server.conf"
   not grep -q 'nkey\|LEAFNODE\|feature_flags\|DEVICE_\|NONE: {' "$conf"
   grep -qx '  HOST: {' "$conf"
   wait_leaf bravo gone
@@ -430,7 +430,7 @@ EOF
     [[ "$output" != *'"type":"io.nats.jetstream.api'* ]] || { echo "$s: $output"; false; }
   done
   # its key is a leaf's only: on alpha's client port it is refused
-  run env NATS_URL="nats://127.0.0.1:$P_A" "$NATS_CLI" --nkey "$T/hosts/echo/.local/state/dvm/bus.nk" pub x y
+  run env NATS_URL="nats://127.0.0.1:$P_A" "$NATS_CLI" --nkey "$T/hosts/echo/.local/state/anfs/tools/dvm/bus.nk" pub x y
   [[ "$output" == *"Authorization Violation"* ]] || { echo "$output"; false; }
 
   # --- the $JS.ACK gap is closed: alpha's own recorder and bravo's consumer, each with messages
@@ -491,7 +491,7 @@ EOF
   grep -q "Received on \"\\\$JS.API.CONSUMER.INFO.ANFS.$c\"" "$T/host.sub"
   ! grep -q 'evil-\|forged' "$T/host.sub" || { grep -B3 'evil-\|forged' "$T/host.sub"; false; }
   # nor may it subscribe to anything of alpha's or bravo's: given nothing of it
-  ( timeout 20 python3 "$BATS_TEST_DIRNAME/rawleaf.py" "127.0.0.1:$P_AL" "$T/hosts/echo/.local/state/dvm/bus.nk" "$NATS_CLI" \
+  ( timeout 20 python3 "$BATS_TEST_DIRNAME/rawleaf.py" "127.0.0.1:$P_AL" "$T/hosts/echo/.local/state/anfs/tools/dvm/bus.nk" "$NATS_CLI" \
       "sub anfs.>" "sub _INBOX.>" "sub \$JS.>" "sub \$JSC.>" "sub >" "wait 6" </dev/null > "$T/raw.sub" 2>&1 ) 3>&- &
   local rawpid=$!
   sleep 3
@@ -564,17 +564,17 @@ ANFS_NATS_PORT=$P_A
 ANFS_NATS_HTTP_PORT=$P_AH
 EOF
   render; up
-  not grep -q '^accounts {' "$HOME/.local/state/nats/server.conf"
+  not grep -q '^accounts {' "$HOME/.local/state/anfs/tools/nats/server.conf"
   mkstream
   pub anfs.acmeops001.x one; pub anfs.acmeops001.x two
   nc_ consumer add ANFS ui --pull --deliver all --ack explicit --defaults >/dev/null
   nc_ consumer next ANFS ui --count 1 --ack --timeout 3s >/dev/null 2>&1
-  js="$HOME/.local/state/nats/jetstream"
+  js="$HOME/.local/state/anfs/tools/nats/jetstream"
   [ -d "$js/\$G/streams/ANFS" ]
   # a hub now: rendered with HOST; the store moves while the server is down
-  printf 'ANFS_NATS_HUB=true\nANFS_NATS_LEAF_LISTEN=127.0.0.1\nANFS_NATS_LEAF_PORT=%s\n' "$P_AL" >> "$HOME/.config/nats/nats.local.env"
+  printf 'ANFS_NATS_HUB=true\nANFS_NATS_LEAF_LISTEN=127.0.0.1\nANFS_NATS_LEAF_PORT=%s\n' "$P_AL" >> "$HOME/.config/anfs/tools/nats/nats.local.env"
   render
-  grep -qx '  HOST: {' "$HOME/.local/state/nats/server.conf"
+  grep -qx '  HOST: {' "$HOME/.local/state/anfs/tools/nats/server.conf"
   run bash -c 'source "$1/bash.sh"; source "$1/paths.sh"; source "$1/service.sh"; source "$2"
     anfs_bus_paths; anfs_bus_nats_store_due' _ "$LIB" "$BUS"
   [ "$status" -eq 0 ]
@@ -587,14 +587,14 @@ EOF
     anfs_bus_paths; anfs_bus_nats_store_due' _ "$LIB" "$BUS"
   [ "$status" -eq 1 ]
   # alone again: back to $G
-  sed -i.bak '/ANFS_NATS_HUB=/d' "$HOME/.config/nats/nats.local.env"
+  sed -i.bak '/ANFS_NATS_HUB=/d' "$HOME/.config/anfs/tools/nats/nats.local.env"
   render; up
   [ -d "$js/\$G/streams/ANFS" ] && [ ! -e "$js/HOST" ]
   [ "$(bodies)" = "one two" ]
   # both holding streams: left as they are, said
   kill "$(cat "$HOME/nats.pid")"; rm -f "$HOME/nats.pid"
   mkdir -p "$js/HOST/streams/X"
-  printf 'ANFS_NATS_HUB=true\nANFS_NATS_LEAF_LISTEN=127.0.0.1\nANFS_NATS_LEAF_PORT=%s\n' "$P_AL" >> "$HOME/.config/nats/nats.local.env"
+  printf 'ANFS_NATS_HUB=true\nANFS_NATS_LEAF_LISTEN=127.0.0.1\nANFS_NATS_LEAF_PORT=%s\n' "$P_AL" >> "$HOME/.config/anfs/tools/nats/nats.local.env"
   render
   run bash -c 'source "$1/bash.sh"; source "$1/paths.sh"; source "$1/service.sh"; source "$2"
     anfs_bus_paths; anfs_bus_nats_store' _ "$LIB" "$BUS"

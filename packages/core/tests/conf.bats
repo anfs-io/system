@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# lib/anfs/paths.sh: each tool's settings. ~/.config/<tool>/<tool>.env (shipped) and
+# lib/anfs/paths.sh: each tool's settings. ~/.config/anfs/tools/<tool>/<tool>.env (shipped) and
 # <tool>.local.env (this machine's) beside it, read and never sourced; the environment wins, then
 # the local file, then the shipped one. anfs's own are loaded when paths.sh is sourced, a tool's
 # by anfs_tool_paths <tool>, and nothing else: a tool not installed contributes nothing.
@@ -19,7 +19,7 @@ setup() {
   unset ANFS_UPDATE_CACHE_DURATION ANFS_QUIET_SKIPPED_REPOS ANFS_SKILLS_CLI_VERSION
   unset HOMEBREW_NO_AUTO_UPDATE HOMEBREW_NO_ENV_HINTS
   unset PCM_HEALTH_TIMEOUT PCM_SHARED_NETWORK PCM_COMPOSE PCM_MACHINE_MEMORY PCM_ATTACHED_SERVICES
-  mkdir -p "$XDG_CONFIG_HOME/anfs" "$XDG_CONFIG_HOME/pcm"
+  mkdir -p "$XDG_CONFIG_HOME/anfs" "$XDG_CONFIG_HOME/anfs/tools/pcm"
 }
 
 # Run a snippet in a fresh bash that has sourced paths.sh; HOME and XDG come from setup
@@ -69,11 +69,11 @@ EOF
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "$HOME/.config/anfs/anfs.local.env" ]
   [ "${lines[1]}" = "$HOME/.config/anfs/anfs.env" ]
-  [ "${lines[2]}" = "$HOME/.config/pcm/pcm.local.env" ]
-  [ "${lines[3]}" = "$HOME/.config/pcm/pcm.env" ]
+  [ "${lines[2]}" = "$HOME/.config/anfs/tools/pcm/pcm.local.env" ]
+  [ "${lines[3]}" = "$HOME/.config/anfs/tools/pcm/pcm.env" ]
   [ "${lines[4]}" = "/elsewhere/pcm.local.env" ]
   [ "${lines[5]}" = "/elsewhere/pcm.env" ]
-  [ "${lines[6]}" = "$HOME/.config/acme-tool/acme-tool.local.env" ]
+  [ "${lines[6]}" = "$HOME/.config/anfs/tools/acme-tool/acme-tool.local.env" ]
 }
 
 @test "anfs_conf_env_only: the XDG kinds' homes and the job switch" {
@@ -115,18 +115,18 @@ PCM_HEALTH_TIMEOUT no" ]
 }
 
 @test "anfs_tool_paths pcm loads pcm.local.env over pcm.env; the environment beats both" {
-  printf 'PCM_HEALTH_TIMEOUT=200\n' > "$XDG_CONFIG_HOME/pcm/pcm.local.env"
-  printf 'PCM_HEALTH_TIMEOUT=120\nPCM_SHARED_NETWORK=net\n#PCM_COMPOSE="podman compose"\n' > "$XDG_CONFIG_HOME/pcm/pcm.env"
+  printf 'PCM_HEALTH_TIMEOUT=200\n' > "$XDG_CONFIG_HOME/anfs/tools/pcm/pcm.local.env"
+  printf 'PCM_HEALTH_TIMEOUT=120\nPCM_SHARED_NETWORK=net\n#PCM_COMPOSE="podman compose"\n' > "$XDG_CONFIG_HOME/anfs/tools/pcm/pcm.env"
   in_paths 'anfs_tool_paths pcm; echo "$PCM_CONFIG_HOME $PCM_HEALTH_TIMEOUT $PCM_SHARED_NETWORK ${PCM_COMPOSE-unset}"'
   [ "$status" -eq 0 ]
-  [ "$output" = "$HOME/.config/pcm 200 net unset" ]
+  [ "$output" = "$HOME/.config/anfs/tools/pcm 200 net unset" ]
   PCM_HEALTH_TIMEOUT=300 in_paths 'anfs_tool_paths pcm; echo "$PCM_HEALTH_TIMEOUT"'
   [ "$output" = "300" ]
 }
 
 @test "a PCM_CONFIG_HOME set in the environment moves pcm's files" {
   mkdir -p "$BATS_TEST_TMPDIR/other"
-  printf 'PCM_HEALTH_TIMEOUT=200\n' > "$XDG_CONFIG_HOME/pcm/pcm.local.env"
+  printf 'PCM_HEALTH_TIMEOUT=200\n' > "$XDG_CONFIG_HOME/anfs/tools/pcm/pcm.local.env"
   printf 'PCM_HEALTH_TIMEOUT=7\n' > "$BATS_TEST_TMPDIR/other/pcm.env"
   PCM_CONFIG_HOME="$BATS_TEST_TMPDIR/other" in_paths 'anfs_tool_paths pcm; echo "$PCM_HEALTH_TIMEOUT"'
   [ "$output" = "7" ]
@@ -135,31 +135,31 @@ PCM_HEALTH_TIMEOUT no" ]
 @test "a tool whose directory does not exist loads nothing and fails nothing" {
   in_paths 'anfs_tool_paths nothere; echo "ok $NOTHERE_CONFIG_HOME"'
   [ "$status" -eq 0 ]
-  [ "$output" = "ok $HOME/.config/nothere" ]
+  [ "$output" = "ok $HOME/.config/anfs/tools/nothere" ]
 }
 
 @test "a second call loads nothing new" {
-  printf 'PCM_HEALTH_TIMEOUT=200\n' > "$XDG_CONFIG_HOME/pcm/pcm.env"
+  printf 'PCM_HEALTH_TIMEOUT=200\n' > "$XDG_CONFIG_HOME/anfs/tools/pcm/pcm.env"
   in_paths 'anfs_tool_paths pcm; printf "PCM_HEALTH_TIMEOUT=9\n" > "$PCM_CONFIG_HOME/pcm.local.env"; anfs_load_conf pcm; echo "$PCM_HEALTH_TIMEOUT"'
   [ "$output" = "200" ]
 }
 
 @test "ANFS_JOB and a *_HOME in a file are not exported, and each warns once" {
   printf 'ANFS_JOB=job\nANFS_JOB_TMP=/w\nANFS_UPDATE_CACHE_DURATION=1\n' > "$XDG_CONFIG_HOME/anfs/anfs.env"
-  printf 'PCM_CONFIG_HOME=/x\nPCM_DATA_HOME=/y\nPCM_HEALTH_TIMEOUT=3\n' > "$XDG_CONFIG_HOME/pcm/pcm.env"
+  printf 'PCM_CONFIG_HOME=/x\nPCM_DATA_HOME=/y\nPCM_HEALTH_TIMEOUT=3\n' > "$XDG_CONFIG_HOME/anfs/tools/pcm/pcm.env"
   in_paths 'anfs_tool_paths pcm; echo "${ANFS_JOB-unset} ${ANFS_JOB_TMP-unset} $ANFS_UPDATE_CACHE_DURATION $PCM_CONFIG_HOME $PCM_DATA_HOME $PCM_HEALTH_TIMEOUT"'
   [ "$status" -eq 0 ]
-  [ "${lines[-1]}" = "unset unset 1 $HOME/.config/pcm $HOME/.local/share/pcm 3" ]
+  [ "${lines[-1]}" = "unset unset 1 $HOME/.config/anfs/tools/pcm $HOME/.local/share/anfs/tools/pcm 3" ]
   [ "$(grep -c 'anfs: ~/.config/anfs/anfs.env: ANFS_JOB is read from the environment only' <<< "$output")" -eq 1 ]
   [ "$(grep -c 'ANFS_JOB_TMP is read from the environment only' <<< "$output")" -eq 1 ]
-  [ "$(grep -c 'anfs: ~/.config/pcm/pcm.env: PCM_CONFIG_HOME is read from the environment only' <<< "$output")" -eq 1 ]
+  [ "$(grep -c 'anfs: ~/.config/anfs/tools/pcm/pcm.env: PCM_CONFIG_HOME is read from the environment only' <<< "$output")" -eq 1 ]
   [ "$(grep -c 'PCM_DATA_HOME is read from the environment only' <<< "$output")" -eq 1 ]
 }
 
 @test "the encapsulation: with only anfs's files, anfs_tool_paths pcm sets no PCM_* setting" {
-  # what core/anfs ships, as installed; core/pcm is not, so ~/.config/pcm has nothing
+  # what core/anfs ships, as installed; core/pcm is not, so ~/.config/anfs/tools/pcm has nothing
   cp "$LIB/../../../packages/core/home/.config/anfs/anfs.env" "$XDG_CONFIG_HOME/anfs/anfs.env"
-  rmdir "$XDG_CONFIG_HOME/pcm"
+  rmdir "$XDG_CONFIG_HOME/anfs/tools/pcm"
   # a clean environment: a job's run exports PMM_SOCK_DIR and PMM_SSH_PORT_BASE
   run env -i ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$PATH" "$BASH" -c 'set -euo pipefail; source "$1/paths.sh"; eval "$2"' _ "$LIB" \
     'anfs_tool_paths pcm; anfs_tool_paths pmm; compgen -e | grep -E "^(PCM|PMM)_" | grep -vE "_(CONFIG|DATA|STATE|CACHE)_HOME$" || echo none; echo "$ANFS_UPDATE_CACHE_DURATION"'
@@ -169,7 +169,7 @@ PCM_HEALTH_TIMEOUT no" ]
 }
 
 @test "the loader expands a leading ~/ and a lone ~ to \$HOME, nothing else; anfs_conf_read keeps them" {
-  cat > "$XDG_CONFIG_HOME/pcm/pcm.env" <<'X'
+  cat > "$XDG_CONFIG_HOME/anfs/tools/pcm/pcm.env" <<'X'
 PCM_A=~/mnt
 PCM_B="~/quoted dir"
 PCM_C=~
@@ -191,7 +191,7 @@ F=\$HOME/x
 G=$HOME/*.txt
 H=$HOME
 I=~x" ]
-  in_paths "anfs_conf_read '$XDG_CONFIG_HOME/pcm/pcm.env' | head -3"
+  in_paths "anfs_conf_read '$XDG_CONFIG_HOME/anfs/tools/pcm/pcm.env' | head -3"
   [ "$output" = "$(printf 'PCM_A\t~/mnt\nPCM_B\t~/quoted dir\nPCM_C\t~')" ]
 }
 
@@ -203,8 +203,8 @@ x~/" ]
 }
 
 @test "anfs_conf_value: one setting of a tool not loaded, the environment then local then shipped; no fork, nothing exported" {
-  printf 'PCM_HEALTH_TIMEOUT=200\n' > "$XDG_CONFIG_HOME/pcm/pcm.local.env"
-  printf 'PCM_HEALTH_TIMEOUT=120\nPCM_SHARED_NETWORK="~/net"\n#PCM_COMPOSE="podman compose"\n' > "$XDG_CONFIG_HOME/pcm/pcm.env"
+  printf 'PCM_HEALTH_TIMEOUT=200\n' > "$XDG_CONFIG_HOME/anfs/tools/pcm/pcm.local.env"
+  printf 'PCM_HEALTH_TIMEOUT=120\nPCM_SHARED_NETWORK="~/net"\n#PCM_COMPOSE="podman compose"\n' > "$XDG_CONFIG_HOME/anfs/tools/pcm/pcm.env"
   in_paths 'anfs_conf_value pcm PCM_HEALTH_TIMEOUT; echo "$?:$REPLY"
     anfs_conf_value pcm PCM_SHARED_NETWORK; echo "$?:$REPLY"
     anfs_conf_value pcm PCM_COMPOSE || echo "1:$REPLY"
@@ -233,7 +233,7 @@ unexported" ]
 
 @test "ANFS_CONF_LOADED: the names the loader exported, not those the environment had; not exported" {
   printf 'ANFS_UPDATE_CACHE_DURATION=5\nANFS_QUIET_SKIPPED_REPOS=true\n' > "$XDG_CONFIG_HOME/anfs/anfs.env"
-  printf 'PCM_HEALTH_TIMEOUT=7\n' > "$XDG_CONFIG_HOME/pcm/pcm.env"
+  printf 'PCM_HEALTH_TIMEOUT=7\n' > "$XDG_CONFIG_HOME/anfs/tools/pcm/pcm.env"
   export ANFS_QUIET_SKIPPED_REPOS=false
   in_paths 'anfs_tool_paths pcm; echo "[$ANFS_CONF_LOADED]"; bash -c "echo \"[\${ANFS_CONF_LOADED-unset}]\""'
   [ "$status" -eq 0 ]

@@ -57,8 +57,8 @@ events_of() { cat "$XDG_STATE_HOME"/anfs/events/acmespace1/*.jsonl 2>/dev/null |
   [ "$(jq -r '.window.to.commits.core' <<< "$fm")" = "$(git -C $HOME/mine rev-parse v0.2.0^{commit})" ]
   grep -q '| runtime | artifacts | ok | 4 artifacts of v0.2.0 |' "$f"
   [ "$(events_of | tail -1)" = "release.recorded acme/0.2.0 0.2.0" ]
-  [ -f "$XDG_STATE_HOME/vrm/acme/0.2.0.json" ]
-  [ ! -e "$XDG_STATE_HOME/vrm/acme/current.json" ]
+  [ -f "$XDG_STATE_HOME/anfs/tools/vrm/acme/0.2.0.json" ]
+  [ ! -e "$XDG_STATE_HOME/anfs/tools/vrm/acme/current.json" ]
   run dsm validate
   [[ "$output" != *"$f"* ]]
   # the next release starts where this one ended: the record's window
@@ -144,7 +144,7 @@ events_of() { cat "$XDG_STATE_HOME"/anfs/events/acmespace1/*.jsonl 2>/dev/null |
   run vrm gate acme -y
   [ "$status" -eq 0 ]
   [[ "$output" == *"the gate overridden (-y), past 1 findings"* ]]
-  st="$XDG_STATE_HOME/vrm/acme/current.json"
+  st="$XDG_STATE_HOME/anfs/tools/vrm/acme/current.json"
   [ "$(jq -r '"\(.gate.outcome) \(.gate.override.by) \(.gate.override.findings | map(.subject) | join(","))"' "$st")" = "overridden -y acme-n0ev" ]
   [ -f reports/2026-12-15T0700-release-notes.md ]
   run vrm freeze acme
@@ -168,7 +168,7 @@ events_of() { cat "$XDG_STATE_HOME"/anfs/events/acmespace1/*.jsonl 2>/dev/null |
   run vrm freeze acme -y
   [ "$status" -eq 0 ]
   [[ "$output" == *"the gate overridden (-y)"*"frozen, 3 parts tagged v0.2.0"* ]]
-  [ "$(jq -r .gate.outcome "$XDG_STATE_HOME/vrm/acme/current.json")" = overridden ]
+  [ "$(jq -r .gate.outcome "$XDG_STATE_HOME/anfs/tools/vrm/acme/current.json")" = overridden ]
 }
 
 @test "head: a part's new head recorded once its freeze has begun (a fix after its tag); refused before, and for a commit without the one recorded (anfs-ov2uo)" {
@@ -202,7 +202,7 @@ events_of() { cat "$XDG_STATE_HOME"/anfs/events/acmespace1/*.jsonl 2>/dev/null |
   [ "$status" -eq 0 ]
   [[ "$output" == *"runtime"*"head"*"${old:0:12} → ${new:0:12} (1 commits)"* ]]
   [[ "$output" == *"v0.2.0 is on ${old:0:12}, not ${new:0:12}: the tag is not moved here"* ]]
-  [ "$(jq -r '.parts[] | select(.name == "runtime") | .head' "$XDG_STATE_HOME/vrm/acme/current.json")" = "$new" ]
+  [ "$(jq -r '.parts[] | select(.name == "runtime") | .head' "$XDG_STATE_HOME/anfs/tools/vrm/acme/current.json")" = "$new" ]
   run vrm part update acme runtime head=main
   [[ "$output" == *"nothing changed"* ]]
   # the person moves the tag; the freeze goes on from the new head

@@ -16,7 +16,7 @@ setup() {
   mkdir -p "$BATS_TEST_TMPDIR/home"
   export HOME=$(cd -P "$BATS_TEST_TMPDIR/home" && pwd -P)
   CFG="$HOME/.config"
-  mkdir -p "$HOME/.local/bin" "$HOME/.local/lib" "$CFG/anfs" "$CFG/fake"
+  mkdir -p "$HOME/.local/bin" "$HOME/.local/lib" "$CFG/anfs" "$CFG/anfs/tools/fake"
   export ANFS_LIB="$(cd "$LIB" && pwd)"
   # the shipped files are linked, as ppm links them
   ln -s "$PKGS/core/home/.config/anfs/anfs.env" "$CFG/anfs/anfs.env"
@@ -43,7 +43,7 @@ cli_standard
 cli_dispatch "\$@"
 SH
   chmod +x "$HOME/.local/bin/fake"
-  cat > "$CFG/fake/fake.env" <<'EOF'
+  cat > "$CFG/anfs/tools/fake/fake.env" <<'EOF'
 # fake settings: shipped. A prose comment, and one that looks like a line:
 # NOT_A=setting
 # Seconds to wait
@@ -66,7 +66,7 @@ t() {
 }
 
 @test "list: one row per declared setting; FROM default, shipped, local, env" {
-  printf 'FAKE_DIR=/srv/x\n' > "$CFG/fake/fake.local.env"
+  printf 'FAKE_DIR=/srv/x\n' > "$CFG/anfs/tools/fake/fake.local.env"
   t FAKE_ON=2 fake config ls
   [ "$status" -eq 0 ]
   expected=$(printf '%s\t%s\t%s\tfake\n' FAKE_X 120 default FAKE_DIR /srv/x local FAKE_ON 2 env FAKE_EMPTY - default)
@@ -81,7 +81,7 @@ t() {
 }
 
 @test "list on a terminal: a long VALUE is cut to the width, not TOOL (anfs tool validate's list-width)" {
-  printf 'FAKE_DIR=%s\n' "$(printf 'x%.0s' {1..90})" > "$CFG/fake/fake.local.env"
+  printf 'FAKE_DIR=%s\n' "$(printf 'x%.0s' {1..90})" > "$CFG/anfs/tools/fake/fake.local.env"
   t ANFS_TABLE=aligned ANFS_TABLE_WIDTH=80 fake config list
   [ "$status" -eq 0 ]
   local l
@@ -97,7 +97,7 @@ t() {
 }
 
 @test "list: a name only in the local file is listed, FROM local; an environment-only line is not" {
-  printf 'FAKE_STRAY=1\nFAKE_CONFIG_HOME=/x\n' > "$CFG/fake/fake.local.env"
+  printf 'FAKE_STRAY=1\nFAKE_CONFIG_HOME=/x\n' > "$CFG/anfs/tools/fake/fake.local.env"
   t fake config list
   [[ "$output" == *$'\n'"FAKE_STRAY"$'\t'"1"$'\t'"local"* ]]
   # the loader warns about the line; no row
@@ -106,11 +106,11 @@ t() {
 }
 
 @test "--json: name value from tool file; file is null for env, the shipped file for default" {
-  printf 'FAKE_DIR=/srv/x\n' > "$CFG/fake/fake.local.env"
+  printf 'FAKE_DIR=/srv/x\n' > "$CFG/anfs/tools/fake/fake.local.env"
   t FAKE_ON=2 fake config list --json
   [ "$status" -eq 0 ]
-  [[ "$output" == '[{"name":"FAKE_X","value":"120","from":"default","tool":"fake","file":"'"$CFG/fake/fake.env"'"},'* ]]
-  [[ "$output" == *'{"name":"FAKE_DIR","value":"/srv/x","from":"local","tool":"fake","file":"'"$CFG/fake/fake.local.env"'"}'* ]]
+  [[ "$output" == '[{"name":"FAKE_X","value":"120","from":"default","tool":"fake","file":"'"$CFG/anfs/tools/fake/fake.env"'"},'* ]]
+  [[ "$output" == *'{"name":"FAKE_DIR","value":"/srv/x","from":"local","tool":"fake","file":"'"$CFG/anfs/tools/fake/fake.local.env"'"}'* ]]
   [[ "$output" == *'{"name":"FAKE_ON","value":"2","from":"env","tool":"fake","file":null}'* ]]
   [[ "$output" == *'{"name":"FAKE_EMPTY","value":null,"from":"default",'* ]]
 }
@@ -118,38 +118,38 @@ t() {
 @test "update (typed set): creates fake.local.env with a header, replaces the line in place, and the tool reads it" {
   t fake config set FAKE_X=300
   [ "$status" -eq 0 ]
-  [ "$(head -1 "$CFG/fake/fake.local.env")" = "# fake settings for this machine (fake config update and remove write here; the defaults are in fake.env)" ]
-  printf '# mine\nFAKE_DIR=/a\n' >> "$CFG/fake/fake.local.env"
+  [ "$(head -1 "$CFG/anfs/tools/fake/fake.local.env")" = "# fake settings for this machine (fake config update and remove write here; the defaults are in fake.env)" ]
+  printf '# mine\nFAKE_DIR=/a\n' >> "$CFG/anfs/tools/fake/fake.local.env"
   t fake config set FAKE_X=400
-  [ "$(tail -n +2 "$CFG/fake/fake.local.env")" = "$(printf 'FAKE_X=400\n# mine\nFAKE_DIR=/a')" ]
+  [ "$(tail -n +2 "$CFG/anfs/tools/fake/fake.local.env")" = "$(printf 'FAKE_X=400\n# mine\nFAKE_DIR=/a')" ]
   t fake config show FAKE_X
   [ "$output" = 400 ]
   t fake show
   [ "$output" = "FAKE_X=400" ]
   # nothing else in the directory: the temp file is gone, the shipped one untouched
-  [ "$(ls -A "$CFG/fake" | sort | tr '\n' ' ')" = "fake.env fake.local.env " ]
+  [ "$(ls -A "$CFG/anfs/tools/fake" | sort | tr '\n' ' ')" = "fake.env fake.local.env " ]
 }
 
 @test "update (typed set): a value with a space is quoted and reads back whole; several at once; --json" {
   t fake config set "FAKE_X=a b # c" "FAKE_DIR=~/d"
   [ "$status" -eq 0 ]
-  grep -qx "FAKE_X='a b # c'" "$CFG/fake/fake.local.env"
-  grep -qx "FAKE_DIR=~/d" "$CFG/fake/fake.local.env"
+  grep -qx "FAKE_X='a b # c'" "$CFG/anfs/tools/fake/fake.local.env"
+  grep -qx "FAKE_DIR=~/d" "$CFG/anfs/tools/fake/fake.local.env"
   t fake config show FAKE_X
   [ "$output" = "a b # c" ]
   t fake config show FAKE_DIR
   [ "$output" = "$HOME/d" ]
   t fake config set FAKE_X=1 --json
-  [ "$output" = '{"result":{"name":"FAKE_X","value":"1","file":"'"$CFG/fake/fake.local.env"'"}}' ]
+  [ "$output" = '{"result":{"name":"FAKE_X","value":"1","file":"'"$CFG/anfs/tools/fake/fake.local.env"'"}}' ]
 }
 
 @test "update (typed set): through a link to the local file, the file it points to is written" {
   mkdir -p "$HOME/dots"
   printf 'FAKE_X=1\n' > "$HOME/dots/fake.local.env"
-  ln -s "$HOME/dots/fake.local.env" "$CFG/fake/fake.local.env"
+  ln -s "$HOME/dots/fake.local.env" "$CFG/anfs/tools/fake/fake.local.env"
   t fake config set FAKE_X=2
   [ "$status" -eq 0 ]
-  [ -L "$CFG/fake/fake.local.env" ]
+  [ -L "$CFG/anfs/tools/fake/fake.local.env" ]
   [ "$(cat "$HOME/dots/fake.local.env")" = "FAKE_X=2" ]
 }
 
@@ -169,20 +169,20 @@ t() {
   t fake config set FAKE_X=1 9X=1
   [ "$status" -eq 64 ]
   # a stray local line is listed, never set
-  printf 'FAKE_STRAY=1\n' > "$CFG/fake/fake.local.env"
+  printf 'FAKE_STRAY=1\n' > "$CFG/anfs/tools/fake/fake.local.env"
   t fake config set FAKE_STRAY=2
   [ "$status" -eq 64 ]
-  [ "$(cat "$CFG/fake/fake.local.env")" = "FAKE_STRAY=1" ]
-  rm "$CFG/fake/fake.local.env"
+  [ "$(cat "$CFG/anfs/tools/fake/fake.local.env")" = "FAKE_STRAY=1" ]
+  rm "$CFG/anfs/tools/fake/fake.local.env"
   t fake config set FAKE_X=1 OTHER_X=1
-  [ ! -e "$CFG/fake/fake.local.env" ]
+  [ ! -e "$CFG/anfs/tools/fake/fake.local.env" ]
 }
 
 @test "set with the name in the environment: written, a warning, and show prints the environment's" {
   t FAKE_X=5 fake config set FAKE_X=300
   [ "$status" -eq 0 ]
   [[ "$output" == *"fake: warning: FAKE_X is set in the environment (5), which wins over fake.local.env"* ]]
-  grep -qx FAKE_X=300 "$CFG/fake/fake.local.env"
+  grep -qx FAKE_X=300 "$CFG/anfs/tools/fake/fake.local.env"
   t FAKE_X=5 fake config show FAKE_X
   [ "$output" = 5 ]
 }
@@ -199,24 +199,24 @@ t() {
 }
 
 @test "remove (typed rm): removes the line (and any later one of the name), keeps the others; absent is 0" {
-  printf '# mine\nFAKE_X=1\nFAKE_DIR=/a\nexport FAKE_X=2\nFAKE_STRAY=1\n' > "$CFG/fake/fake.local.env"
+  printf '# mine\nFAKE_X=1\nFAKE_DIR=/a\nexport FAKE_X=2\nFAKE_STRAY=1\n' > "$CFG/anfs/tools/fake/fake.local.env"
   t fake config remove FAKE_X FAKE_STRAY
   [ "$status" -eq 0 ]
-  [ "$(cat "$CFG/fake/fake.local.env")" = "$(printf '# mine\nFAKE_DIR=/a')" ]
+  [ "$(cat "$CFG/anfs/tools/fake/fake.local.env")" = "$(printf '# mine\nFAKE_DIR=/a')" ]
   t fake config rm FAKE_X
   [ "$status" -eq 0 ]
-  [[ "$output" == *"FAKE_X is not in ~/.config/fake/fake.local.env"* ]]
+  [[ "$output" == *"FAKE_X is not in ~/.config/anfs/tools/fake/fake.local.env"* ]]
   t fake config remove OTHER_X
   [ "$status" -eq 64 ]
   # no local file: nothing is created
-  rm "$CFG/fake/fake.local.env"
+  rm "$CFG/anfs/tools/fake/fake.local.env"
   t fake config remove FAKE_X
   [ "$status" -eq 0 ]
-  [ ! -e "$CFG/fake/fake.local.env" ]
+  [ ! -e "$CFG/anfs/tools/fake/fake.local.env" ]
 }
 
 @test "update -n and remove -n: say what would change, and change nothing (anfs-d955c)" {
-  local f="$CFG/fake/fake.local.env"
+  local f="$CFG/anfs/tools/fake/fake.local.env"
   t fake config set FAKE_X=5 -n
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [[ "$output" == *"FAKE_X"*"would set"*"5"* ]]
@@ -232,7 +232,7 @@ t() {
 }
 
 @test "list --export: eval'd in a clean bash it sets the values; env rows and empty defaults are left out" {
-  printf "FAKE_DIR='/a b'\n" > "$CFG/fake/fake.local.env"
+  printf "FAKE_DIR='/a b'\n" > "$CFG/anfs/tools/fake/fake.local.env"
   t FAKE_ON=9 fake config list --export
   [ "$status" -eq 0 ]
   [[ "$output" != *FAKE_ON* && "$output" != *FAKE_EMPTY* ]]
@@ -252,7 +252,7 @@ t() {
 @test "help: the group names the files and the precedence" {
   t fake help config
   # sectioned help wraps the details: the words, wherever the lines break
-  [[ "$(tr -s ' \n' '  ' <<< "$output")" == *"Settings in ~/.config/fake: fake.local.env over fake.env (shipped), the environment over both"* ]]
+  [[ "$(tr -s ' \n' '  ' <<< "$output")" == *"Settings in ~/.config/anfs/tools/fake: fake.local.env over fake.env (shipped), the environment over both"* ]]
   [[ "$output" == *"  update, set "* ]]
   [[ "$output" == *"  remove, rm "* ]]
 }
@@ -260,8 +260,8 @@ t() {
 # --- anfs and pcm -------------------------------------------------------------------------------
 
 @test "anfs config list: ANFS_* and HOMEBREW_NO_*, nothing of pcm's; ANFS_JOB from the environment only" {
-  mkdir -p "$CFG/pcm"
-  ln -s "$PKGS/pcm/home/.config/pcm/pcm.env" "$CFG/pcm/pcm.env"
+  mkdir -p "$CFG/anfs/tools/pcm"
+  ln -s "$PKGS/pcm/home/.config/anfs/tools/pcm/pcm.env" "$CFG/anfs/tools/pcm/pcm.env"
   t anfs config list
   [ "$status" -eq 0 ]
   [[ "$output" == *"ANFS_UPDATE_CACHE_DURATION"$'\t'"86400"$'\t'"shipped"* ]]
@@ -284,9 +284,9 @@ t() {
   t anfs config list --all
   [ "$status" -eq 0 ]
   [[ "$output" == "ANFS_"*$'\n'"ANFS_UPDATE_CACHE_DURATION"$'\t'*$'\t'"anfs"$'\n'* && "$output" != *PCM_* ]]
-  mkdir -p "$CFG/pcm"
-  ln -s "$PKGS/pcm/home/.config/pcm/pcm.env" "$CFG/pcm/pcm.env"
-  printf 'PCM_HEALTH_TIMEOUT=300\n' > "$CFG/pcm/pcm.local.env"
+  mkdir -p "$CFG/anfs/tools/pcm"
+  ln -s "$PKGS/pcm/home/.config/anfs/tools/pcm/pcm.env" "$CFG/anfs/tools/pcm/pcm.env"
+  printf 'PCM_HEALTH_TIMEOUT=300\n' > "$CFG/anfs/tools/pcm/pcm.local.env"
   t anfs config list --all
   [[ "$output" == *$'\n'"PCM_HEALTH_TIMEOUT"$'\t'"300"$'\t'"local"$'\t'"pcm"$'\n'* ]]
   [[ "$output" == *$'\n'"FAKE_X"$'\t'*$'\t'"fake"* ]]
@@ -295,7 +295,7 @@ t() {
   t anfs config list --all --tool=pcm --from=local
   [ "$output" = $'PCM_HEALTH_TIMEOUT\t300\tlocal\tpcm' ]
   # a tool's files moved by its *_CONFIG_HOME
-  mv "$CFG/fake" "$HOME/elsewhere"
+  mv "$CFG/anfs/tools/fake" "$HOME/elsewhere"
   t FAKE_CONFIG_HOME="$HOME/elsewhere" anfs config list --all
   [[ "$output" == *$'\n'"FAKE_X"$'\t'*$'\t'"fake"* ]]
   # --export takes --all too; other tools have no --all
@@ -306,13 +306,13 @@ t() {
 }
 
 @test "pcm: its own settings; PMM_INSTALL is refused; anfs container config list is pcm config list" {
-  mkdir -p "$CFG/pcm"
-  ln -s "$PKGS/pcm/home/.config/pcm/pcm.env" "$CFG/pcm/pcm.env"
+  mkdir -p "$CFG/anfs/tools/pcm"
+  ln -s "$PKGS/pcm/home/.config/anfs/tools/pcm/pcm.env" "$CFG/anfs/tools/pcm/pcm.env"
   # containers is pcm's declared kind (anfs-k61py), as ppm's installed pcm gives it
   seed_kinds pcm
   t pcm config set PCM_HEALTH_TIMEOUT=300
   [ "$status" -eq 0 ]
-  grep -qx PCM_HEALTH_TIMEOUT=300 "$CFG/pcm/pcm.local.env"
+  grep -qx PCM_HEALTH_TIMEOUT=300 "$CFG/anfs/tools/pcm/pcm.local.env"
   t pcm config set PMM_INSTALL=x
   [ "$status" -eq 64 ]
   [ "$output" = "pcm config: PMM_INSTALL is not a pcm setting (pcm config list)" ]
@@ -338,19 +338,23 @@ srcdir() { if [[ "$1" == anfs ]]; then echo anfs/kernel; else echo "$1/anfs"; fi
 # An organisation's package's shipped file, and its ppm record when <installed> is given.
 # Usage: layer <org> <pkg> <tool> <installed:yes|no> (the file's text on stdin)
 layer() {
-  local d="$HOME/.local/share/anfs/sources/$(srcdir "$1")/packages/$2/home/.config/$3"
+  local rel="anfs/tools/$3"
+  [[ "$3" != anfs ]] || rel=anfs
+  local d="$HOME/.local/share/anfs/sources/$(srcdir "$1")/packages/$2/home/.config/$rel"
   mkdir -p "$d"
   cat > "$d/$3.env"
   if [[ "$4" == yes ]]; then
-    mkdir -p "$HOME/.local/state/ppm/installed/$1"
-    printf 'version: 0.1.0\nfiles:\n  - ".config/%s/%s.env"\n' "$3" "$3" > "$HOME/.local/state/ppm/installed/$1/$2.yml"
+    mkdir -p "$HOME/.local/state/anfs/tools/ppm/installed/$1"
+    printf 'version: 0.1.0\nfiles:\n  - ".config/%s/%s.env"\n' "$rel" "$3" > "$HOME/.local/state/anfs/tools/ppm/installed/$1/$2.yml"
   fi
 }
 
-# Link ~/.config/<tool>/<tool>.env to <org>'s copy, relative, as ppm links it
+# Link ~/.config/anfs/tools/<tool>/<tool>.env to <org>'s copy, relative, as ppm links it
 link_layer() {
-  rm -f "$CFG/$3/$3.env"
-  ln -s "../../.local/share/anfs/sources/$(srcdir "$1")/packages/$2/home/.config/$3/$3.env" "$CFG/$3/$3.env"
+  local rel="anfs/tools/$3" up=../../../..
+  [[ "$3" != anfs ]] || { rel=anfs up=../..; }
+  rm -f "$CFG/$rel/$3.env"
+  ln -s "$up/.local/share/anfs/sources/$(srcdir "$1")/packages/$2/home/.config/$rel/$3.env" "$CFG/$rel/$3.env"
 }
 
 xdg() {
@@ -388,7 +392,7 @@ EOF2
   [ "$status" -eq 1 ] && [ -z "$output" ]
   xdg fake config set FAKE_CORE=mine
   [ "$status" -eq 0 ]
-  grep -qx 'FAKE_CORE=mine' "$CFG/fake/fake.local.env"
+  grep -qx 'FAKE_CORE=mine' "$CFG/anfs/tools/fake/fake.local.env"
   xdg fake config list --from=local
   [[ "$output" == *"$(printf 'FAKE_CORE\tmine\tlocal\tfake')"* ]]
   xdg fake config set FAKE_OTHER=1

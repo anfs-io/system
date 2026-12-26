@@ -47,7 +47,7 @@ tree() {
   file spaces/org/space.yml 'repositories: []\ndsm: {stores: {docs: docs}, notices: {demand: [org/marketing]}}\n'
   for s in org/marketing org/tech; do file "spaces/$s/space.yml" 'repositories: []\ndsm: {stores: {docs: docs}}\n'; done
   file spaces/org/product/space.yml 'repositories: []\n'
-  rm -f .cache/dsm/projects.tsv .cache/dsm/stores.tsv
+  rm -f .cache/anfs/tools/dsm/projects.tsv .cache/anfs/tools/dsm/stores.tsv
 }
 
 @test "count: the items waiting on the person of each store, the longest waiting first; as the list says" {

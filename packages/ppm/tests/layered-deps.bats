@@ -25,7 +25,7 @@ setup() {
   GITSRC_LINK_LOCAL=false
   # user (the person's) first, then core: user layers over core
   printf 'organizations:\n  user: {resolve: auto, sources: {anfs: {origin: "file:///x/user.git"}}}\n  core: {resolve: auto, sources: {anfs: {origin: "file:///x/core.git"}}}\n' > "$GITSRC_LIST"
-  PPM_STATE_HOME="$XDG_STATE_HOME/ppm"
+  PPM_STATE_HOME="$XDG_STATE_HOME/anfs/tools/ppm"
   PPM_INSTALLED_DIR="$PPM_STATE_HOME/installed"
   export ANFS_STATE_HOME="$XDG_STATE_HOME/anfs"
   mkdir -p "$PPM_INSTALLED_DIR"

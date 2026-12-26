@@ -1,6 +1,6 @@
 # anfsd, from anfs-io/runtime's releases (a v* tag: .github/workflows/release.yml builds
 # anfsd-<tag>-<os>-<arch>.tar.gz, the binary at its root, and SHA256SUMS). Downloaded once into
-# ~/.cache/anfsd/<version>/, checked, unpacked into ~/.local/share/anfsd/<version>/ and linked
+# ~/.cache/anfs/tools/anfsd/<version>/, checked, unpacked into ~/.local/share/anfs/tools/anfsd/<version>/ and linked
 # from ~/.local/bin (lib/anfs/pins.sh).
 #
 # The sums come after the release exists: tests/pins --print fetches the assets and prints them.

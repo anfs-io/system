@@ -27,7 +27,7 @@ The `dvm` skill (core's `skills/dvm`) tells agents how to use it.
   state: `invited` → `joined` → `active` → `revoked`.
 - **Git is the channel, public keys only.** Every step is a commit to the organisation's source,
   pushed; the other host pulls it. Nothing secret is ever in a record: the private half of the
-  bus key stays on the host (`~/.local/state/dvm/bus.nk`, 0600), the invitation's code is a
+  bus key stays on the host (`~/.local/state/anfs/tools/dvm/bus.nk`, 0600), the invitation's code is a
   one-time nonce whose hash only is recorded, and the tailnet's credential is the adapter's.
 - **The bus is filtered by space, per join.** anfs/nats renders a hub's NATS from the active
   joins (`dvm __bus`): each leaf its own NATS account on the hub, given only the consumers
@@ -115,7 +115,7 @@ a join past invited, a key dvm does not read. An ok row for each record with not
 
 ## Settings
 
-`~/.config/dvm/dvm.env` documents each; this machine's values go in `dvm.local.env` beside it
+`~/.config/anfs/tools/dvm/dvm.env` documents each; this machine's values go in `dvm.local.env` beside it
 (`dvm config set NAME=value`).
 
 | Setting | Default | What it does |

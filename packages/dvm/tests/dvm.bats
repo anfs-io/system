@@ -102,7 +102,7 @@ invite_and_join() {
   [[ "$(yq -r '.identities.ssh' "$f")" == SHA256:* ]]
   key=$(yq -r '.identities.bus' "$f")
   [[ "$key" =~ ^U[A-Z2-7]{55}$ ]]
-  seed="$HOME/.local/state/dvm/bus.nk"
+  seed="$HOME/.local/state/anfs/tools/dvm/bus.nk"
   [ "$(stat -f %Lp "$seed" 2>/dev/null || stat -c %a "$seed")" = 600 ]
   # the private half is in no record and no commit
   not grep -rq "$(cut -c3-20 "$seed")" "$HOME/srcs/acme/devices"
@@ -174,7 +174,7 @@ invite_and_join() {
   run dvm __bus
   [ "$(jq_ '.hubs[0].hub + " " + (.hubs[0].spaces | join(","))')" = "mini acmeops001" ]
   [ "$(jq_ '.key')" = "$key" ]
-  [ "$(jq_ '.seed')" = "$HOME/.local/state/dvm/bus.nk" ]
+  [ "$(jq_ '.seed')" = "$HOME/.local/state/anfs/tools/dvm/bus.nk" ]
   [ "$(jq_ '.leaves | length')" = 0 ]
   # the events: invited and approved on the hub, joined on the device
   [ "$(cat "$HOME"/.local/state/anfs/events/machine/*.jsonl | yq -p json -r 'select(.type == "io.anfs.device.joined") | .subject')" = acme/third ]

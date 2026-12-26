@@ -151,7 +151,7 @@ for n in $sizes; do
       # validate from nothing: what a validate remembers (the renames read, <store id>.renames beside
       # the index) dropped first, each run
       for (( k = 0; k < runs; k++ )); do
-        rm -f "${cache:+$cache/$n}${cache:-$dir/$n/home/.cache/dsm}"/*.renames 2>/dev/null || true
+        rm -f "${cache:+$cache/$n}${cache:-$dir/$n/home/.cache/anfs/tools/dsm}"/*.renames 2>/dev/null || true
         run_read "$n" "$r" >> "$dir/times"
       done
     else

@@ -122,7 +122,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ "$(wim unit list --json | jq -r '[.[].unit] | join(",")')" = "alpha,beta" ]
   run wim list --at nosuchrev
   [ "$status" -eq 1 ]
-  [ -z "$(ls -A "$XDG_CACHE_HOME/dsm/tmp")" ]
+  [ -z "$(ls -A "$XDG_CACHE_HOME/anfs/tools/dsm/tmp")" ]
 }
 
 @test "needs_at: the Needs the person line's number in the item's file, from the index and --at" {

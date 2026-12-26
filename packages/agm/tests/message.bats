@@ -21,16 +21,16 @@ setup() {
   export HOME=$(cd -P "$T/home" && pwd -P)
   unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ANFS_STATE_HOME ANFSD_BIN ANFS_ACTOR ANFS_RUN ANFS_RPC AI_AGENT $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
   export ANFS_LOG=off ANFS_EVENT_LOG=off ANFS_TABLE=tsv USER=t STUB="$T/stub"
-  mkdir -p "$HOME/.local/bin" "$HOME/.local/lib" "$HOME/.config/anfs" "$HOME/.config/anfsd" "$HOME/.config/agm" "$STUB" "$T/sys"
+  mkdir -p "$HOME/.local/bin" "$HOME/.local/lib" "$HOME/.config/anfs" "$HOME/.config/anfs/tools/anfsd" "$HOME/.config/anfs/tools/agm" "$STUB" "$T/sys"
   export ANFS_LIB="$(cd "$REPO/distro/lib/anfs" && pwd)"
   mkdir -p "$HOME/.local/lib/anfs.d" && ln -s "$REPO/packages/nats/home/.local/lib/anfs.d/nats" "$HOME/.local/lib/anfs.d/nats"
   ln -s "$REPO/distro/bin/anfs" "$HOME/.local/bin/anfs"
   ln -s "$REPO/packages/agm/home/.local/bin/agm" "$HOME/.local/bin/agm"
   ln -s "$REPO/packages/agm/home/.local/lib/agm" "$HOME/.local/lib/agm"
-  ln -s "$REPO/packages/agm/home/.config/agm/agm.env" "$HOME/.config/agm/agm.env"
+  ln -s "$REPO/packages/agm/home/.config/anfs/tools/agm/agm.env" "$HOME/.config/anfs/tools/agm/agm.env"
   # anfsd's library (anfs/anfsd's ~/.local/lib/anfsd): agm's way to its state (anfs-72pd1)
   ln -s "$REPO/packages/anfsd/home/.local/lib/anfsd" "$HOME/.local/lib/anfsd"
-  ln -s "$REPO/packages/anfsd/home/.config/anfsd/anfsd.env" "$HOME/.config/anfsd/anfsd.env"
+  ln -s "$REPO/packages/anfsd/home/.config/anfs/tools/anfsd/anfsd.env" "$HOME/.config/anfs/tools/anfsd/anfsd.env"
   printf '# Your anfs organisations\norganizations: {}\n' > "$HOME/.config/anfs/machine.yml"
   # anfsd: match says its args (agm redispatch); anything else recorded in anfsd.calls
   cat > "$T/anfsd" <<'SH'
@@ -43,11 +43,11 @@ printf '%s\n' "$*" >> "$STUB/anfsd.calls"
 echo '{"status":"sent"}'
 SH
   chmod +x "$T/anfsd"
-  printf 'ANFSD_BIN=%s\n' "$T/anfsd" > "$HOME/.config/anfsd/anfsd.local.env"
+  printf 'ANFSD_BIN=%s\n' "$T/anfsd" > "$HOME/.config/anfs/tools/anfsd/anfsd.local.env"
   for t in yq bash git; do ln -s "$(command -v "$t")" "$T/sys/$t"; done
   export PATH="$T/sys:/usr/bin:/bin:/usr/sbin:/sbin"
-  ST="$HOME/.local/state/anfsd"
-  MSG="$HOME/.local/state/agm/messages"
+  ST="$HOME/.local/state/anfs/tools/anfsd"
+  MSG="$HOME/.local/state/anfs/tools/agm/messages"
   EVENTS="$HOME/.local/state/anfs/events"
   # two spaces with ids under the spaces root (anfs-dev is the fixtures' space), one without
   SPACES="$HOME/.local/share/anfs/spaces"
@@ -133,7 +133,7 @@ A3=01a16b00-0000-7000-8000-0000000a0003
 A4=01a16b00-0000-7000-8000-0000000a0004
 
 @test "ls: the space's approvals and unhandled work, from the files with anfsd down; --all; the list flags; --json; --to person" {
-  rm "$HOME/.config/anfsd/anfsd.local.env"   # no anfsd at all: ls still reads
+  rm "$HOME/.config/anfs/tools/anfsd/anfsd.local.env"   # no anfsd at all: ls still reads
   approval "$A1" merge requested
   approval "$A2" install done
   approval "$A3" policy requested "$NOW" '"was":"merge=person,install=person,push=person","now":"merge=auto,install=person,push=person","terminal":true,"run":""'

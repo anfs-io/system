@@ -16,11 +16,11 @@ setup() {
   export HOME="$T/home"
   unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ANFS_STATE_HOME ANFSD_BIN "${!ANFSD_@}"
   export ANFS_LOG=off ANFS_EVENT_LOG=off
-  mkdir -p "$HOME/.local/lib" "$HOME/.config/anfsd"
+  mkdir -p "$HOME/.local/lib" "$HOME/.config/anfs/tools/anfsd"
   export ANFS_LIB="$(cd "$REPO/distro/lib/anfs" && pwd)"
   LIBDIR="$REPO/packages/anfsd/home/.local/lib/anfsd"
   ln -s "$LIBDIR" "$HOME/.local/lib/anfsd"
-  STATE="$HOME/.local/state/anfsd"
+  STATE="$HOME/.local/state/anfs/tools/anfsd"
 }
 
 teardown() {

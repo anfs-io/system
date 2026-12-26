@@ -1,6 +1,6 @@
 ---
 name: pcm-containers
-description: Create or edit pcm (Personal Container Manager) container resources — the compose.yml, .env.schema, optional bind and upgrade hooks and README in an anfs source (a repo's containers/<name>/, or ~/.config/pcm/containers/<name>/). Use when the user wants to add a new container/service to pcm, wire one service to another (x-pcm.depends_on, e.g. "give it a postgres database"), write or fix an .env.schema, or make `pcm validate container` pass.
+description: Create or edit pcm (Personal Container Manager) container resources — the compose.yml, .env.schema, optional bind and upgrade hooks and README in an anfs source (a repo's containers/<name>/, or ~/.config/anfs/tools/pcm/containers/<name>/). Use when the user wants to add a new container/service to pcm, wire one service to another (x-pcm.depends_on, e.g. "give it a postgres database"), write or fix an .env.schema, or make `pcm validate container` pass.
 ---
 
 # pcm container resources
@@ -57,7 +57,7 @@ This is why pcm exists: one of each infrastructure service per machine, not one 
 pcm reads resources from **sources**, in priority order; a plain name resolves to the first
 source that has it, and `<org>/<name>` picks one explicitly (`pcm list` shows shadowed ones):
 
-1. `local` — `$PCM_CONTAINERS_HOME/<name>/` = `~/.config/pcm/containers/<name>/` with a
+1. `local` — `$PCM_CONTAINERS_HOME/<name>/` = `~/.config/anfs/tools/pcm/containers/<name>/` with a
    `compose.yml`, not in git
 2. every anfs source holding a `containers/` directory, in anfs's priority order: the merged
    layers of `~/.config/anfs/machine.yml` (this machine's: `anfs organization create <name> [<origin>]`,
@@ -73,16 +73,16 @@ each clone clean, dirty or unpushed. `pcm install <org>/` starts every resource 
 
 - New resource for a repo: create `containers/<name>/` in its clone (`pcm path <other>` then
   `..` finds it) and commit there. Scratch or machine-only: create it in the local source.
-- Data: `$PCM_VOLUMES_HOME/<name>/` = `~/.local/share/pcm/volumes/<name>/`, keyed by name only:
+- Data: `$PCM_VOLUMES_HOME/<name>/` = `~/.local/share/anfs/tools/pcm/volumes/<name>/`, keyed by name only:
   one service of a name runs at a time, whichever source it came from
 - Runtime: pcm runs each resource as compose project `<name>` and labels its containers
   `io.pcm.id` (`<org>/<name>`), `io.pcm.name` and `io.pcm.source`. Don't set a top-level `name:`
   (it is ignored, and `validate` warns when it differs); don't set `container_name:`.
-- Local overrides: `~/.config/pcm/containers/<name>/local.env` (KEY=VALUE lines), for whichever
+- Local overrides: `~/.config/anfs/tools/pcm/containers/<name>/local.env` (KEY=VALUE lines), for whichever
   source's `<name>` runs. A directory there with `compose.yml` is a local resource; with only
   `local.env` it is settings, not a resource (no listing, no shadowing)
 - Shared settings: `PCM_SHARED_NETWORK` and `PCM_ATTACHED_SERVICES`, documented in
-  `~/.config/pcm/pcm.env`; this machine's values in `~/.config/pcm/pcm.local.env`
+  `~/.config/anfs/tools/pcm/pcm.env`; this machine's values in `~/.config/anfs/tools/pcm/pcm.local.env`
 
 **Not a resource: a project.** An app's own `compose.yml` (or `compose.yaml`,
 `docker-compose.y*ml`) in its repo is a pcm project, found from the current directory upwards
@@ -110,7 +110,7 @@ both, several compose services), `dockge` (extra allowed mount).
 | `upgrade_check` | with `upgrade`, recommended | Read-only: what `upgrade` would do (`pcm upgrade -n`) |
 | `README.md` | recommended | What it is, how to start it, anything non-obvious |
 
-Never ship a `.env`: the user overrides defaults in `~/.config/pcm/containers/<name>/local.env`,
+Never ship a `.env`: the user overrides defaults in `~/.config/anfs/tools/pcm/containers/<name>/local.env`,
 which pcm exports before varlock runs (a `.env` in a clone would dirty it).
 
 ## compose.yml
@@ -376,7 +376,7 @@ created for that dependent (postgres drops the dependent's database and its role
 
 `pcm upgrade <service>` moves a service to a newer image tag (the image's tag must be one schema
 variable, `${X_IMAGE}:${X_TAG}`): it pulls the image, stops the service, backs up its volume
-(`~/.local/share/pcm/upgrades/<name>/`), pins `X_TAG` in its `local.env`, runs the `upgrade`
+(`~/.local/share/anfs/tools/pcm/upgrades/<name>/`), pins `X_TAG` in its `local.env`, runs the `upgrade`
 hook if there is one, starts it and waits healthy; on a failure it restores the backup and the
 old pin. Without the hook a minor is the new image and a restart, and a new major is refused.
 Most apps need none: they migrate their own database on start. Ship one when the new image cannot

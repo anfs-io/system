@@ -181,9 +181,9 @@ inode() { ls -id "$1" | awk '{print $1}'; }
   commit_all a/mk
   # an agent ppm installed (ai/tool, meta.agent: tool) and a source's skill lib/hello; skills a stub
   mksource ai >/dev/null
-  mkdir -p "$T/srcs/ai/packages/tool" "$XDG_STATE_HOME/ppm/installed/ai" "$T/bin"
+  mkdir -p "$T/srcs/ai/packages/tool" "$XDG_STATE_HOME/anfs/tools/ppm/installed/ai" "$T/bin"
   printf 'meta:\n  agent: tool\n' > "$T/srcs/ai/packages/tool/package.yml"
-  echo 'version: 0.1.0' > "$XDG_STATE_HOME/ppm/installed/ai/tool.yml"
+  echo 'version: 0.1.0' > "$XDG_STATE_HOME/anfs/tools/ppm/installed/ai/tool.yml"
   printf '#!/usr/bin/env bash\n[[ "$1" == list ]] && echo "[]"\nexit 0\n' > "$T/bin/skills"
   chmod +x "$T/bin/skills"
   export PATH="$T/bin:$PATH"

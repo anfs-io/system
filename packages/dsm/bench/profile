@@ -9,7 +9,7 @@
 #   -n N        runs of each read (default 5); the table shows each column's median
 #   -l LABEL    free text kept with each run in the results (default: the dsm's branch)
 #   -o FILE     the results, one TSV line per run, appended (default $DSM_PROFILE_RESULTS, else
-#               ${XDG_STATE_HOME:-~/.local/state}/dsm/profile.tsv: this machine's, never the repo's)
+#               ${XDG_STATE_HOME:-~/.local/state}/anfs/tools/dsm/profile.tsv: this machine's, never the repo's)
 #   --dsm PATH  the dsm to profile (default: the dsm on PATH); a checkout's
 #               packages/dsm/home/.local/bin/dsm runs that checkout's library
 #   --repo ID   the store, a wsm repository id (default: the current directory's store)
@@ -141,7 +141,7 @@ fi
 
 die() { echo "profile: $*" >&2; exit "${2:-1}"; }
 
-n=5 label="" results="${DSM_PROFILE_RESULTS:-${XDG_STATE_HOME:-$HOME/.local/state}/dsm/profile.tsv}"
+n=5 label="" results="${DSM_PROFILE_RESULTS:-${XDG_STATE_HOME:-$HOME/.local/state}/anfs/tools/dsm/profile.tsv}"
 dsm_bin="" repo="" item="" word=index only="" cold=false rpc=true
 extra=()
 while [[ $# -gt 0 ]]; do
@@ -250,7 +250,7 @@ median() { sort -g | awk '{ a[NR] = $1 } END { if (!NR) { print "-"; exit } m = 
 cache_env() {
   if $cold; then
     local c; c=$(mktemp -d "$tmp/cache.XXXXXX"); printf '%s' "$c"
-  else printf '%s' "${DSM_CACHE_HOME:-${XDG_CACHE_HOME:-$HOME/.cache}/dsm}"
+  else printf '%s' "${DSM_CACHE_HOME:-${XDG_CACHE_HOME:-$HOME/.cache}/anfs/tools/dsm}"
   fi
 }
 

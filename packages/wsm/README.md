@@ -405,7 +405,7 @@ space's own, and the tool that reads it.
 **One YAML document.** A `space.yml` is one document: `wsm id create` writes the id after a
 leading `---`, never before it; `wsm validate` warns about a file of two.
 
-**The schema** (`~/.local/share/wsm/space.schema.yml`, anfs-18cb) declares the top and wsm's
+**The schema** (`~/.local/share/anfs/tools/wsm/space.schema.yml`, anfs-18cb) declares the top and wsm's
 block once: each field's label (`title`), help (`description`), default, choices (`enum`),
 examples and constraints, for `wsm validate` and for the forms that will edit a space (the
 terminal's and the ui's: one declaration, two renderings). Every other block's schema is its

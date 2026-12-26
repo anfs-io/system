@@ -224,7 +224,7 @@ setup() {
 }
 
 @test "ui links: DSM_UI_URL set, doc create and --attach print the record's page; show --url; --json url; unset, none" {
-  mkdir -p "$HOME/.config/dsm" && ln -s "$PKG/home/.config/dsm/dsm.env" "$HOME/.config/dsm/dsm.env"
+  mkdir -p "$HOME/.config/anfs/tools/dsm" && ln -s "$PKG/home/.config/anfs/tools/dsm/dsm.env" "$HOME/.config/anfs/tools/dsm/dsm.env"
   run dsm show acme-k3q7 --url
   [ "$status" -eq 69 ] && [[ "$output" == *"DSM_UI_URL is empty"* ]]
   run dsm show acme-k3q7 --json

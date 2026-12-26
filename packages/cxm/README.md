@@ -63,7 +63,7 @@ cxm:
 The schedule is run by anfsd: cxm's package.yml declares `meta: {schedule: {name: context, every:
 15m, run: [cxm, gather, --due, -a, --commit]}}` and anfsd runs that every 15 minutes (anfs-qn379,
 `ANFSD_SCHEDULE`). `--due` decides from each definition (lib/anfs/schedule.sh) and its last run on
-this machine (`$XDG_STATE_HOME/cxm/runs/<space>`, else the latest record's time), so the caller
+this machine (`$XDG_STATE_HOME/anfs/tools/cxm/runs/<space>`, else the latest record's time), so the caller
 can be frequent and plain.
 
 ## The record

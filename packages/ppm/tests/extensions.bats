@@ -18,7 +18,7 @@ setup() {
   T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
   export HOME="$T/home"
   mkdir -p "$HOME/.local/lib" "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources" \
-    "$HOME/.local/state/ppm/installed" "$T/bin"
+    "$HOME/.local/state/anfs/tools/ppm/installed" "$T/bin"
   export ANFS_LIB="$(cd "$PKGS/../distro/lib/anfs" && pwd)"
   ln -s "$(command -v yq)" "$T/bin/yq"
   ln -s "$(command -v bash)" "$T/bin/bash"

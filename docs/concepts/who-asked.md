@@ -71,8 +71,8 @@ are kept. `-n` prints the whole plan first.
 
 | Kind | Who asked is written down | Where |
 | --- | --- | --- |
-| Packages (ppm) | yes, a list per package | `~/.local/state/ppm/installed/<org>/<package>.yml`, its `by:` |
-| Skills (psm) | yes, a list per skill | `~/.local/state/psm/skills.yml`, each skill's `by:` |
+| Packages (ppm) | yes, a list per package | `~/.local/state/anfs/tools/ppm/installed/<org>/<package>.yml`, its `by:` |
+| Skills (psm) | yes, a list per skill | `~/.local/state/anfs/tools/psm/skills.yml`, each skill's `by:` |
 | Stacks (stm) | what each stack installed, and the stack that brought it in | `~/.local/state/anfs/stacks/<org>/<stack>.yml` |
 | Containers (pcm) | no list of their own; they ask for packages | the containers themselves |
 | Machines (pmm) | no | the machine itself |

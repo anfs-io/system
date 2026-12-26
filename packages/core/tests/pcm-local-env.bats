@@ -217,7 +217,7 @@ TUNNEL_TOKEN=tok-123" ]
   [ -f "$PCM_CONTAINERS_HOME/app/local.env" ]
 }
 
-@test "nothing in core names PCM_ENV_HOME or ~/.config/pcm/env" {
+@test "nothing in core names PCM_ENV_HOME or ~/.config/anfs/tools/pcm/env" {
   repo="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
   run grep -rn --exclude=pcm-local-env.bats -e 'PCM_ENV_HOME' -e 'pcm/env\b' "$repo/packages" "$repo/containers" "$repo/skills" "$repo/AGENTS.md" "$repo/README.md"
   [ -z "$output" ] || { echo "$output"; return 1; }

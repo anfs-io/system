@@ -119,7 +119,7 @@ rules() { yq -p json -r "[.[] | select(.thing == \"$1\" and .status != \"ok\") |
 }
 
 @test "a level HRM_LEVELS does not name fails; the setting changes what validate allows" {
-  echo 'HRM_LEVELS="guest staff"' > "$HOME/.config/hrm/hrm.local.env"
+  echo 'HRM_LEVELS="guest staff"' > "$HOME/.config/anfs/tools/hrm/hrm.local.env"
   run hrm validate --json
   [ "$status" -eq 1 ]
   [ "$(rules acme/jdoe)" = fail:level ]

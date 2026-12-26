@@ -39,8 +39,8 @@ rsm_setup() {
   # ppm and stm, this checkout's (rsm reads the version bumps from their git history list)
   ln -s "$CORE/distro/bin/ppm" "$HOME/.local/bin/ppm"
   ln -s "$CORE/distro/bin/stm" "$HOME/.local/bin/stm"
-  mkdir -p "$HOME/.config/rsm" "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources"
-  ln -s "$PKG/home/.config/rsm/rsm.env" "$HOME/.config/rsm/rsm.env"
+  mkdir -p "$HOME/.config/anfs/tools/rsm" "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources"
+  ln -s "$PKG/home/.config/anfs/tools/rsm/rsm.env" "$HOME/.config/anfs/tools/rsm/rsm.env"
   unset "${!RSM_@}"
   unset "${!PCM_@}"
   export TZ='<+08>-8' RSM_NOW=$(( T0 + 6 * 3600 )) RSM_HOST=testhost COLUMNS=80
@@ -117,7 +117,7 @@ acme() {
     items/acme-n0ev-the-cli.md "$(item acme-n0ev 'The CLI' plan done 'unit: core\n')" \
     items/acme-w41t-the-key.md "$(item acme-w41t 'The key' task ready 'needs: person\n' '**Needs the person:** the key, from their vault.')" \
     units/core.md '---\ntype: unit\nid: core\nobjective: the core\nstate: active\n---\n\n# core\n\n## Decisions\n\n### D1. One API\n\n*Decided 2026-12-15 by human:person.*\n'
-  rm -f "$HOME/.cache/dsm/stores.tsv"
+  rm -f "$HOME/.cache/anfs/tools/dsm/stores.tsv"
   cd "$HOME/spaces/acme/docs" || return 1
 }
 

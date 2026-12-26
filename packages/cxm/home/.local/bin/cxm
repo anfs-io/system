@@ -45,7 +45,7 @@ done
 unset _lib
 
 # cxm's directories (CXM_CONFIG_HOME, _DATA_HOME, _STATE_HOME, _CACHE_HOME) and its
-# settings (~/.config/cxm/cxm.env, then cxm.local.env, the environment over both)
+# settings (~/.config/anfs/tools/cxm/cxm.env, then cxm.local.env, the environment over both)
 anfs_tool_paths cxm
 # The library: beside this script (installed or in the package), else the installed one
 CXM_LIB="${BASH_SOURCE[0]%/bin/cxm}/lib/cxm"

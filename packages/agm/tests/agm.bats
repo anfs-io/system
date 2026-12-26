@@ -25,13 +25,13 @@ setup() {
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run"
   export ANFS_LIB="$REPO/distro/lib/anfs" ANFS_LOG=off ANFS_EVENT_LOG=off COLUMNS=80 ANFS_TABLE=tsv FX="$T/fx"
-  mkdir -p "$HOME/.local/bin" "$HOME/.local/lib" "$HOME/.config/agm" "$HOME/.config/anfs" "$FX" "$T/bin" \
+  mkdir -p "$HOME/.local/bin" "$HOME/.local/lib" "$HOME/.config/anfs/tools/agm" "$HOME/.config/anfs" "$FX" "$T/bin" \
     "$HOME/.local/share/anfs/sources/mine" "$HOME/mine"
   ln -s "$PKG/home/.local/bin/agm" "$HOME/.local/bin/agm"
   ln -s "$PKG/home/.local/lib/agm" "$HOME/.local/lib/agm"
   # anfsd's library (anfs/anfsd's ~/.local/lib/anfsd): agm's way to its state (anfs-72pd1)
   ln -s "$REPO/packages/anfsd/home/.local/lib/anfsd" "$HOME/.local/lib/anfsd"
-  ln -s "$PKG/home/.config/agm/agm.env" "$HOME/.config/agm/agm.env"
+  ln -s "$PKG/home/.config/anfs/tools/agm/agm.env" "$HOME/.config/anfs/tools/agm/agm.env"
   # the sources: one organisation, mine, its source ~/mine
   printf 'organizations: {}\n' > "$HOME/default-machine.yml"
   export ANFS_MACHINE_DEFAULT="$HOME/default-machine.yml"
@@ -56,7 +56,7 @@ STUB
   ln -s "$(command -v bash)" "$T/bin/bash"
   ln -s "$(command -v yq)" "$T/bin/yq"
   export PATH="$T/bin:/usr/bin:/bin:/usr/sbin:/sbin"
-  STATE="$HOME/.local/state/anfsd"
+  STATE="$HOME/.local/state/anfs/tools/anfsd"
 }
 
 teardown() {
@@ -217,10 +217,10 @@ coordinating() {
   [ "$output" = h3 ]
   AGM_COORDINATOR_HARNESS=none agm __coordinator_harness
   [ "$output" = none ]
-  echo 'AGM_COORDINATOR_HARNESS=h2' > "$HOME/.config/agm/agm.local.env"
+  echo 'AGM_COORDINATOR_HARNESS=h2' > "$HOME/.config/anfs/tools/agm/agm.local.env"
   agm __coordinator_harness
   [ "$output" = h2 ]
-  rm "$HOME/.config/agm/agm.local.env"
+  rm "$HOME/.config/anfs/tools/agm/agm.local.env"
   AGM_COORDINATOR_HARNESS='Not one' agm __coordinator_harness
   [ "$output" = none ] && [[ "$stderr" == *"is no harness's name"* ]]
   coordinating 20 20
@@ -550,8 +550,8 @@ spike_spaces() {
   agm session send acme/mkt/1 "second"
   [ "$status" -eq 0 ]
   [[ "$stderr$output" == *"queued"*"busy or waiting on the person (mktid12345-aaaa)"* ]]
-  [ "$(yq -p json -oy -r '.text' "$XDG_STATE_HOME/agm/outbox/acme%mkt%1.jsonl")" = second ]
-  [[ "$(yq -p json -oy -r '.from' "$XDG_STATE_HOME/agm/outbox/acme%mkt%1.jsonl")" == shell:* ]]
+  [ "$(yq -p json -oy -r '.text' "$XDG_STATE_HOME/anfs/tools/agm/outbox/acme%mkt%1.jsonl")" = second ]
+  [[ "$(yq -p json -oy -r '.from' "$XDG_STATE_HOME/anfs/tools/agm/outbox/acme%mkt%1.jsonl")" == shell:* ]]
   # from a shell, not a session: no reply asked for
   rm -f "$FX/sessions/mktid12345-aaaa.busy" "$FX/sessions/mktid12345-aaaa.input"
   agm session send acme/mkt/1 "third"
@@ -560,7 +560,7 @@ spike_spaces() {
   agm session send acme/mkt "for the coordinator"
   [ "$status" -eq 0 ]
   [[ "$stderr$output" == *"not running"* ]]
-  [ -s "$XDG_STATE_HOME/agm/outbox/acme%mkt.jsonl" ]
+  [ -s "$XDG_STATE_HOME/anfs/tools/agm/outbox/acme%mkt.jsonl" ]
   agm session send acme/nowhere/x "y"
   [ "$status" -eq 1 ]
 }
@@ -568,8 +568,8 @@ spike_spaces() {
 @test "session watch: idle runs the idle hook and delivers the outbox, one a turn; blocked waiting, exited stop" {
   harnesses; host; spike_spaces
   sess mktid12345-aaaa x org=acme space=mkt harness=h1
-  mkdir -p "$XDG_STATE_HOME/agm/outbox"
-  printf '{"id":"1","from":"acme","to":"acme/mkt/1","text":"one"}\n{"id":"2","from":"acme","to":"acme/mkt/1","text":"two"}\n' > "$XDG_STATE_HOME/agm/outbox/acme%mkt%1.jsonl"
+  mkdir -p "$XDG_STATE_HOME/anfs/tools/agm/outbox"
+  printf '{"id":"1","from":"acme","to":"acme/mkt/1","text":"one"}\n{"id":"2","from":"acme","to":"acme/mkt/1","text":"two"}\n' > "$XDG_STATE_HOME/anfs/tools/agm/outbox/acme%mkt%1.jsonl"
   printf 'mktid12345-aaaa\trunning\t%s\nmktid12345-aaaa\tidle\t%s\nmktid12345-aaaa\tidle\t%s\nmktid12345-aaaa\tblocked\t%s\nmktid12345-aaaa\texited\t%s\n' \
     "$SP/acme/mkt" "$SP/acme/mkt" "$SP/acme/mkt" "$SP/acme/mkt" "$SP/acme/mkt" > "$FX/watch"
   agm session watch --space acme/mkt
@@ -579,7 +579,7 @@ spike_spaces() {
   # one idle (the second idle line is no change): one message in, the other still waits
   [[ "$(cat "$FX/sessions/mktid12345-aaaa.input")" == *one ]]
   [[ "$(cat "$FX/sessions/mktid12345-aaaa.input")" != *two* ]]
-  [ "$(yq -p json -oy -r '.text' "$XDG_STATE_HOME/agm/outbox/acme%mkt%1.jsonl")" = two ]
+  [ "$(yq -p json -oy -r '.text' "$XDG_STATE_HOME/anfs/tools/agm/outbox/acme%mkt%1.jsonl")" = two ]
 }
 
 # --- the coordinator, a field of a session (the lease: lib/agm/coordinator.sh) ---------------------
@@ -638,7 +638,7 @@ take() {
   agm session send acme/mkt "first"
   [ "$status" -eq 0 ]
   [[ "$stderr$output" == *"queued"*"not running"* ]] || { echo "$stderr$output"; false; }
-  [ "$(yq -p json -oy -r '.text' "$XDG_STATE_HOME/agm/outbox/acme%mkt.jsonl")" = first ]
+  [ "$(yq -p json -oy -r '.text' "$XDG_STATE_HOME/anfs/tools/agm/outbox/acme%mkt.jsonl")" = first ]
   [ ! -e "$FX/sessions/mktid12345-aaaa.input" ] && [ ! -e "$FX/sessions/mktid12345-bbbb.input" ]
   # bbbb takes it: what is sent now goes to it
   take mktid12345-bbbb
@@ -651,7 +651,7 @@ take() {
   printf 'mktid12345-bbbb\tidle\t%s\n' "$SP/acme/mkt" > "$FX/watch"
   agm session watch --space acme/mkt
   [[ "$(cat "$FX/sessions/mktid12345-bbbb.input")" == *$'\nfirst' ]] || { cat "$FX/sessions/mktid12345-bbbb.input"; false; }
-  [ ! -e "$XDG_STATE_HOME/agm/outbox/acme%mkt.jsonl" ]
+  [ ! -e "$XDG_STATE_HOME/anfs/tools/agm/outbox/acme%mkt.jsonl" ]
 }
 
 @test "session release without --claim, in the session that holds it: released, the session goes on; another session's: refused" {
@@ -752,10 +752,10 @@ daemon() {
 
 @test "session watch: one a machine; a live watch's pid refuses another (75), a dead one's is taken over" {
   harnesses; host; spike_spaces
-  mkdir -p "$XDG_STATE_HOME/agm"
+  mkdir -p "$XDG_STATE_HOME/anfs/tools/agm"
   bash -c 'sleep 30; :' "agm session watch" </dev/null >/dev/null 2>&1 &
   w=$!
-  echo "$w" > "$XDG_STATE_HOME/agm/watch.pid"
+  echo "$w" > "$XDG_STATE_HOME/anfs/tools/agm/watch.pid"
   : > "$FX/watch"
   agm session watch
   kill "$w"
@@ -764,6 +764,6 @@ daemon() {
   wait "$w" 2>/dev/null || true
   agm session watch
   [ "$status" -eq 1 ]
-  [ ! -f "$XDG_STATE_HOME/agm/watch.pid" ]
+  [ ! -f "$XDG_STATE_HOME/anfs/tools/agm/watch.pid" ]
 }
 

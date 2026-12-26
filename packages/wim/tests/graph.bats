@@ -52,7 +52,7 @@ machine() {
     items/alp-a9a9-nine.md "$(item alp-a9a9 ready 'zzzzzzzzz9:zzz-q1q1')" \
     units/core.md '---\ntype: unit\nid: core\nobjective: The core\nstate: active\n---\n\n# core\n' \
     units/other.md '---\ntype: unit\nid: other\nobjective: Others\nstate: active\n---\n\n# other\n'
-  rm -f .cache/dsm/projects.tsv .cache/dsm/stores.tsv
+  rm -f .cache/anfs/tools/dsm/projects.tsv .cache/anfs/tools/dsm/stores.tsv
 }
 
 # Each item's "<id>:<blocked>:<blocked_by joined by +>:<depth>:<unblocks>", in id order
@@ -203,7 +203,7 @@ derived() { jf "$1" '[sort_by(.id)[] | "\(.id):\(.blocked):\(.blocked_by | join(
 
 @test "search: one quoted phrase of several words that finds nothing says so" {
   store gamma gmm ccccccccc1 items/gmm-g1g1-a-thing.md '---\ntype: item\nid: gmm-g1g1\ntitle: Kit backlog gears\nkind: idea\nstate: draft\n---\n\n# Kit backlog gears\n'
-  rm -f .cache/dsm/projects.tsv .cache/dsm/stores.tsv
+  rm -f .cache/anfs/tools/dsm/projects.tsv .cache/anfs/tools/dsm/stores.tsv
   run --separate-stderr dsm search --repo gamma/docs --here 'gears backlog kit'
   [ "$status" -eq 0 ]
   [ -z "$output" ]

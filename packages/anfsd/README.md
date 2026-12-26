@@ -42,13 +42,13 @@ anfs validate events                # the log against the event spec (anfsd vali
 ## The binary: a release, or built from source
 
 `pins.yml` pins anfs-io/runtime's release (`anfsd-<tag>-<os>-<arch>.tar.gz`, from its `v*` tags):
-fetched into `~/.local/share/anfsd/<version>/`, checked, linked from `~/.local/bin/anfsd`.
+fetched into `~/.local/share/anfs/tools/anfsd/<version>/`, checked, linked from `~/.local/bin/anfsd`.
 
 From source (this Mac before the first release, or to try a branch):
 
 ```bash
-cd <a runtime checkout>/go && go build -o ~/.local/share/anfsd/dev/anfsd ./cmd/anfsd
-echo 'ANFSD_BIN=~/.local/share/anfsd/dev/anfsd' >> ~/.config/anfsd/anfsd.local.env
+cd <a runtime checkout>/go && go build -o ~/.local/share/anfs/tools/anfsd/dev/anfsd ./cmd/anfsd
+echo 'ANFSD_BIN=~/.local/share/anfs/tools/anfsd/dev/anfsd' >> ~/.config/anfs/tools/anfsd/anfsd.local.env
 anfs bus restart anfsd              # the unit now runs it; anfs bus status says "from source"
 ```
 
@@ -74,7 +74,7 @@ pinned (`sha256: {}`), `ppm install anfs/anfsd` needs `ANFSD_BIN`.
   record|commits|diffstat|verify`, `anfsd_approval_where`, `anfsd_policy_where`, `anfsd_unhandled`
   (TSV) and `anfsd_inbox_summary` (the summary's line). They do the operation or give its data, never a path to read (the
   file's header says each). Later the same as anfsd's own commands.
-- `~/.local/state/anfsd/`: `cursors.json` (how far each month file is shipped), `anfsd.pid`,
+- `~/.local/state/anfs/tools/anfsd/`: `cursors.json` (how far each month file is shipped), `anfsd.pid`,
   `anfsd.log` (macOS), `runs/<run id>/` (`run.json`, `event.json`, `prompt.md`, the harness's
   settings file, `out.log`, `exit`, a `cancel` marker, `events/` the run's own spool and
   `cursors.json` how far anfsd moved it into the log; `verify.log`; `dismissed.json`, an
@@ -89,7 +89,7 @@ pinned (`sha256: {}`), `ppm install anfs/anfsd` needs `ANFSD_BIN`.
   `anfs bus status` and its output), `notify.json` (the
   notifier's: ok with which and how many today, off, unavailable with why, failing; the notify
   rules loaded; the last `anfs bus test`'s result). Kept by `ppm remove anfs/anfsd`.
-- Settings: `~/.config/anfsd/anfsd.env` (linked; `anfsd.local.env` for this machine):
+- Settings: `~/.config/anfs/tools/anfsd/anfsd.env` (linked; `anfsd.local.env` for this machine):
   `ANFSD_BIN`, the stream's `ANFSD_STREAM_MAX_AGE` (90d) and `ANFSD_STREAM_MAX_BYTES` (1GiB), a hub's
   `ANFSD_STAGING_MAX_BYTES` (16MiB: each leaf's staging stream; with ANFS it must fit in anfs/nats's
   `ANFS_NATS_MAX_FILE`, so 64 leaves at the defaults), the

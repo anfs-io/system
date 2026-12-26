@@ -50,12 +50,12 @@ YML
 @test "dir: the directory is unpacked whole, once; fetched again only when its download is gone" {
   pins 'dir: tool-{version#v}'
   anfs_pin_fetch "$BATS_TEST_TMPDIR/pins.yml" tool tool
-  [ "$REPLY" = "$XDG_DATA_HOME/tool/v1.2.0/tool-1.2.0" ]
+  [ "$REPLY" = "$XDG_DATA_HOME/anfs/tools/tool/v1.2.0/tool-1.2.0" ]
   [ -f "$REPLY/Tool.sh" ] && [ "$(cat "$REPLY/sub/data")" = data ]
-  [ -f "$XDG_CACHE_HOME/tool/v1.2.0/tool-1.2.0-linux.tar.gz" ]
+  [ -f "$XDG_CACHE_HOME/anfs/tools/tool/v1.2.0/tool-1.2.0-linux.tar.gz" ]
   anfs_pin_fetch "$BATS_TEST_TMPDIR/pins.yml" tool tool
   [ "$(wc -l < "$WEB/fetched")" -eq 1 ]
-  rm "$XDG_CACHE_HOME/tool/v1.2.0/tool-1.2.0-linux.tar.gz"
+  rm "$XDG_CACHE_HOME/anfs/tools/tool/v1.2.0/tool-1.2.0-linux.tar.gz"
   anfs_pin_fetch "$BATS_TEST_TMPDIR/pins.yml" tool tool
   [ "$(wc -l < "$WEB/fetched")" -eq 2 ] && [ -f "$REPLY/sub/data" ]
 }
@@ -63,14 +63,14 @@ YML
 @test "bin: the one program, as before" {
   pins 'bin: tool-{version#v}/Tool.sh'
   anfs_pin_fetch "$BATS_TEST_TMPDIR/pins.yml" tool tool
-  [ "$REPLY" = "$XDG_DATA_HOME/tool/v1.2.0/Tool.sh" ] && [ -x "$REPLY" ]
+  [ "$REPLY" = "$XDG_DATA_HOME/anfs/tools/tool/v1.2.0/Tool.sh" ] && [ -x "$REPLY" ]
 }
 
 @test "a wrong sum, a missing directory, both or neither of bin and dir: nothing in DATA, the error said" {
   pins 'dir: tool-{version#v}' "$(printf '%064d' 0)"
   not anfs_pin_fetch "$BATS_TEST_TMPDIR/pins.yml" tool tool
   [[ "$PIN_ERR" == *"sha256 $SUM, pinned 000"* ]]
-  [ ! -e "$XDG_DATA_HOME/tool/v1.2.0/tool-1.2.0" ]
+  [ ! -e "$XDG_DATA_HOME/anfs/tools/tool/v1.2.0/tool-1.2.0" ]
   pins 'dir: nope'
   not anfs_pin_fetch "$BATS_TEST_TMPDIR/pins.yml" tool tool
   [[ "$PIN_ERR" == *"holds no directory nope"* ]]

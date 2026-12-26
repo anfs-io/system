@@ -35,7 +35,7 @@ setup() {
   printf 'version: 1.0.0\nbrew: [anfs-io/tap/anfs-fleet, acme/tap/anfs-test-formula-zz]\n' > "$SRC/packages/door/package.yml"
   printf 'version: 1.0.0\nbrew: [anfs-io/tap/anfs-agents]\n' > "$SRC/packages/other/package.yml"
   # ppm install's own daily brew update just ran (its stamp)
-  mkdir -p "$HOME/.cache/ppm" && date +%s > "$HOME/.cache/ppm/brew_last_update"
+  mkdir -p "$HOME/.cache/anfs/tools/ppm" && date +%s > "$HOME/.cache/anfs/tools/ppm/brew_last_update"
 }
 
 # <ppm> [args...]: that ppm in a clean environment (no ANFS_LIB: it finds its own lib), no terminal
@@ -97,9 +97,9 @@ owns_brew() {
   [[ "$output" == *"Not brewed: anfs-io/tap/anfs-fleet. This anfs runs from"*"not Homebrew"* ]]
   grep -qx "brew install --yes acme/tap/anfs-test-formula-zz" "$LOG"
   not grep -q "anfs-io/tap" "$LOG"
-  [ -f "$HOME/.local/state/ppm/installed/t/door.yml" ]
+  [ -f "$HOME/.local/state/anfs/tools/ppm/installed/t/door.yml" ]
   # nothing recorded for it: a remove uninstalls nothing of anfs's
-  not grep -q "anfs-io/tap/anfs-fleet" "$HOME/.local/state/ppm/installed/t/door.yml"
+  not grep -q "anfs-io/tap/anfs-fleet" "$HOME/.local/state/anfs/tools/ppm/installed/t/door.yml"
 }
 
 @test "from a checkout: a package whose only brew: is anfs's formula installs with no brew call" {
@@ -108,7 +108,7 @@ owns_brew() {
   [[ "$output" == *"Not brewed: anfs-io/tap/anfs-agents."* ]]
   not grep -q "^brew install" "$LOG"
   not grep -q "^brew trust" "$LOG"
-  [ -f "$HOME/.local/state/ppm/installed/t/other.yml" ]
+  [ -f "$HOME/.local/state/anfs/tools/ppm/installed/t/other.yml" ]
 }
 
 @test "from a Homebrew keg: the door's formula is brewed with the rest, its tap trusted first, and recorded" {
@@ -119,7 +119,7 @@ owns_brew() {
   [[ "$output" != *"Not brewed"* ]]
   grep -qx "brew install --yes anfs-io/tap/anfs-fleet acme/tap/anfs-test-formula-zz" "$LOG"
   grep -qx "brew trust anfs-io/tap" "$LOG"
-  [ "$(yq -r '.installed_deps.brew | join(" ")' "$HOME/.local/state/ppm/installed/t/door.yml")" = "anfs-io/tap/anfs-fleet acme/tap/anfs-test-formula-zz" ]
+  [ "$(yq -r '.installed_deps.brew | join(" ")' "$HOME/.local/state/anfs/tools/ppm/installed/t/door.yml")" = "anfs-io/tap/anfs-fleet acme/tap/anfs-test-formula-zz" ]
 }
 
 @test "ppm software list from a checkout: anfs's formula is not a missing row" {
@@ -137,7 +137,7 @@ owns_brew() {
   run_ppm "$DISTRO/bin/ppm" install -n t/hooked
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [[ "$output" == *"Install t/hooked"*"hook      stm install t/stack (its post_install)"* ]]
-  [ ! -e "$T/ran" ] && [ ! -e "$HOME/.local/state/ppm/installed/t/hooked.yml" ]
+  [ ! -e "$T/ran" ] && [ ! -e "$HOME/.local/state/anfs/tools/ppm/installed/t/hooked.yml" ]
   # none: no hook line
   run_ppm "$DISTRO/bin/ppm" install -n t/other
   [ "$status" -eq 0 ] && [[ "$output" != *"hook "* ]]

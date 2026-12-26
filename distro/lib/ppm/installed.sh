@@ -59,16 +59,16 @@ _PPM_INSTALLED_SH=1
 ppm_homes() {
   local root="${ANFS_PACKAGE_ROOT:-$HOME}"
   [[ "$root" != "$HOME" ]] || return 0
-  : "${PPM_STATE_HOME:=$root/.local/state/ppm}"
-  : "${PPM_CACHE_HOME:=$root/.cache/ppm}"
+  : "${PPM_STATE_HOME:=$root/.local/state/anfs/tools/ppm}"
+  : "${PPM_CACHE_HOME:=$root/.cache/anfs/tools/ppm}"
 }
 
 # ppm's state directory into REPLY: PPM_STATE_HOME, else the package root's (ppm_homes), else XDG's
 _ppm_state_reply() {
   local root="${ANFS_PACKAGE_ROOT:-$HOME}"
   if [[ -n "${PPM_STATE_HOME:-}" ]]; then REPLY="$PPM_STATE_HOME"
-  elif [[ "$root" != "$HOME" ]]; then REPLY="$root/.local/state/ppm"
-  else REPLY="${XDG_STATE_HOME:-$HOME/.local/state}/ppm"
+  elif [[ "$root" != "$HOME" ]]; then REPLY="$root/.local/state/anfs/tools/ppm"
+  else REPLY="${ANFS_STATE_HOME:-${XDG_STATE_HOME:-$HOME/.local/state}/anfs}/tools/ppm"
   fi
 }
 

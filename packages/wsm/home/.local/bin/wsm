@@ -356,7 +356,7 @@ left as it is" \
 cli_cmd validate "Check space.yml against its schema
 
 Check each space.yml SPEC names (none: the space at .) against its schema
-(~/.local/share/wsm/space.schema.yml, with each installed package's block
+(~/.local/share/anfs/tools/wsm/space.schema.yml, with each installed package's block
 schema): a row per finding, naming the field,
 with the schema's description; ok when there is none. Errors are what wsm
 refuses or the schema does not allow; warnings, what is kept and read as none
@@ -475,7 +475,7 @@ repository's role:, policy:, dispatch:) is invalid too, each error naming
 the key's block; wsm migrate [SPEC] rewrites it.
 
 The top and wsm: are declared in space.yml's schema
-(~/.local/share/wsm/space.schema.yml: JSON Schema in YAML, each field's
+(~/.local/share/anfs/tools/wsm/space.schema.yml: JSON Schema in YAML, each field's
 label, help, default and choices), each block in its package's; wsm
 validate [SPEC] checks a space.yml against them all.
 
@@ -3391,7 +3391,7 @@ cmd_id_create() {
 
 # --- space.yml's schema, and wsm validate (anfs-18cb) ---------------------------------------------
 #
-# The schema (~/.local/share/wsm/space.schema.yml, beside this script in the package) declares every
+# The schema (~/.local/share/anfs/tools/wsm/space.schema.yml, beside this script in the package) declares every
 # key of a space.yml once, for wsm validate and for the forms that will edit one (the terminal's,
 # the ui's). It is JSON Schema in YAML, read here with yq and bash alone, so only the part its
 # header names: type, enum, pattern, minLength, properties, additionalProperties: false, required,
@@ -3400,7 +3400,7 @@ cmd_id_create() {
 # anything below it: the reader that owns it says it, in its own words.
 
 # The schema's path: WSM_SCHEMA, else beside this script (its links followed: ppm links it into
-# ~/.local/bin, the schema into ~/.local/share/wsm)
+# ~/.local/bin, the schema into ~/.local/share/anfs/tools/wsm)
 _schema_file() {
   local f="${BASH_SOURCE[0]}" d l
   if [[ -n "${WSM_SCHEMA:-}" ]]; then REPLY="$WSM_SCHEMA"; return 0; fi
@@ -3409,7 +3409,7 @@ _schema_file() {
     if [[ "$l" == /* ]]; then f="$l"; else f="$(dirname "$f")/$l"; fi
   done
   d=$(cd -P "$(dirname "$f")" && pwd -P)
-  REPLY="${d%/bin}/share/wsm/space.schema.yml"
+  REPLY="${d%/bin}/share/anfs/tools/wsm/space.schema.yml"
 }
 
 # The schema's nodes, by pattern (the path of a field in a space.yml, an item as [], so

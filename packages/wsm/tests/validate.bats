@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# space.yml's schema (packages/wsm/home/.local/share/wsm/space.schema.yml, anfs-18cb, anfs-98gdy)
+# space.yml's schema (packages/wsm/home/.local/share/anfs/tools/wsm/space.schema.yml, anfs-18cb, anfs-98gdy)
 # and wsm validate: a space.yml checked against it, composed with each installed package's block
 # schema (package.yml meta: section:; the kernel's from this checkout, declared through a stub
 # ppm: kernel_blocks), each finding naming the field and the schema's description; what wsm's own
@@ -14,7 +14,7 @@ setup() {
   sections_setup
   mksource acme >/dev/null
   SD="$BATS_TEST_TMPDIR/srcs/acme/spaces"
-  SCHEMA="$BATS_TEST_DIRNAME/../home/.local/share/wsm/space.schema.yml"
+  SCHEMA="$BATS_TEST_DIRNAME/../home/.local/share/anfs/tools/wsm/space.schema.yml"
   KERNEL="$BATS_TEST_DIRNAME/../.."
 }
 

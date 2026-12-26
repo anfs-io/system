@@ -82,7 +82,7 @@ setup() {
   [ "$(jf "$output" 'map(select(.source != null)) | length')" = 0 ]
   run wsm ls --json
   [ "$(jf "$output" '[.[] | .sources // {} | to_entries[] | "\(.key) \(.value.status)"] | join(",")')" = "sources-code ok" ]
-  rm -f "$HOME/.cache/dsm/stores.tsv"
+  rm -f "$HOME/.cache/anfs/tools/dsm/stores.tsv"
   run dsm record list --type items --keys git --json
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '.[0].git.commits | map("\(.repo) \(.subject) \(.ref)") | join(",")')" = "code work acme-k3q7" ]
@@ -90,7 +90,7 @@ setup() {
   [ "$(jf "$output" '.repos | map("\(.id) \(.path)") | join(",")')" = "acme/sources-code $HOME/sources-code" ]
   # not linked in yet: the source's own clone
   rm "$HOME/sources-code"
-  rm -f "$HOME/.cache/dsm/stores.tsv"
+  rm -f "$HOME/.cache/anfs/tools/dsm/stores.tsv"
   run dsm record list --type items --keys git --json
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '.[0].git.commits | map("\(.repo) \(.subject) \(.ref)") | join(",")')" = "code work acme-k3q7" ]

@@ -20,7 +20,7 @@ setup() {
   unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ANFS_STATE_HOME ANFSD_BIN \
     ANFS_NATS_PORT ANFS_NATS_HTTP_PORT NATS_URL NATS_USER NATS_PASSWORD
   export ANFS_LOG=off ANFS_EVENT_LOG=off ANFS_TABLE=tsv STUB="$T/stub"
-  mkdir -p "$HOME/.local/bin" "$HOME/.local/lib" "$HOME/.config/anfs" "$HOME/.config/nats" "$HOME/.config/anfsd" \
+  mkdir -p "$HOME/.local/bin" "$HOME/.local/lib" "$HOME/.config/anfs" "$HOME/.config/anfs/tools/nats" "$HOME/.config/anfs/tools/anfsd" \
     "$STUB/http" "$STUB/launchd" "$T/bin"
   export ANFS_LIB="$(cd "$REPO/distro/lib/anfs" && pwd)"
   mkdir -p "$HOME/.local/lib/anfs.d" && ln -s "$REPO/packages/nats/home/.local/lib/anfs.d/nats" "$HOME/.local/lib/anfs.d/nats"
@@ -30,8 +30,8 @@ setup() {
   ln -s "$REPO/packages/anfsd/home/.local/lib/anfsd" "$HOME/.local/lib/anfsd"
   # pcm installed (its podman row is shown): a stub; "no pcm" takes it away
   printf '#!/bin/sh\nexit 0\n' > "$HOME/.local/bin/pcm" && chmod +x "$HOME/.local/bin/pcm"
-  ln -s "$REPO/packages/nats/home/.config/nats/nats.env" "$HOME/.config/nats/nats.env"
-  ln -s "$REPO/packages/anfsd/home/.config/anfsd/anfsd.env" "$HOME/.config/anfsd/anfsd.env"
+  ln -s "$REPO/packages/nats/home/.config/anfs/tools/nats/nats.env" "$HOME/.config/anfs/tools/nats/nats.env"
+  ln -s "$REPO/packages/anfsd/home/.config/anfs/tools/anfsd/anfsd.env" "$HOME/.config/anfs/tools/anfsd/anfsd.env"
   printf '# Your anfs organisations\norganizations: {}\n' > "$HOME/.config/anfs/machine.yml"
   # curl -fsS -m 2 http://127.0.0.1:<port>/<path>: $STUB/http/<path before ?>, else exit 7
   cat > "$T/bin/curl" <<'STUB'
@@ -69,8 +69,8 @@ STUB
   ln -s "$(command -v yq)" "$T/sys/yq"
   ln -s "$(command -v bash)" "$T/sys/bash"
   export PATH="$T/bin:$T/sys:/usr/bin:/bin:/usr/sbin:/sbin"
-  NS="$HOME/.local/state/nats"
-  AS="$HOME/.local/state/anfsd"
+  NS="$HOME/.local/state/anfs/tools/nats"
+  AS="$HOME/.local/state/anfs/tools/anfsd"
   EV="$HOME/.local/state/anfs/events"
 }
 
@@ -79,12 +79,12 @@ bus() { run --separate-stderr "$HOME/.local/bin/anfs-bus" "$@" </dev/null; }
 # NATS and anfsd installed: STATE, the users, the units (as their hooks leave them), a fake anfsd
 installed() {
   local os="${1:-macos}"
-  mkdir -p "$NS/users" "$AS" "$HOME/.local/share/anfsd/v0.1.0" "$HOME/Library/LaunchAgents" "$HOME/.config/systemd/user"
+  mkdir -p "$NS/users" "$AS" "$HOME/.local/share/anfs/tools/anfsd/v0.1.0" "$HOME/Library/LaunchAgents" "$HOME/.config/systemd/user"
   for u in anfsd admin reader; do printf '%s\n' "pw-$u" > "$NS/users/$u"; done
   echo 47222 > "$NS/port"
-  fake_anfsd "$HOME/.local/share/anfsd/v0.1.0/anfsd" v0.1.0
-  chmod +x "$HOME/.local/share/anfsd/v0.1.0/anfsd"
-  ln -s "$HOME/.local/share/anfsd/v0.1.0/anfsd" "$HOME/.local/bin/anfsd"
+  fake_anfsd "$HOME/.local/share/anfs/tools/anfsd/v0.1.0/anfsd" v0.1.0
+  chmod +x "$HOME/.local/share/anfs/tools/anfsd/v0.1.0/anfsd"
+  ln -s "$HOME/.local/share/anfs/tools/anfsd/v0.1.0/anfsd" "$HOME/.local/bin/anfsd"
   if [[ "$os" == macos ]]; then
     touch "$HOME/Library/LaunchAgents/io.anfs.nats.plist" "$HOME/Library/LaunchAgents/io.anfs.anfsd.plist"
   else
@@ -266,7 +266,7 @@ JSON
 @test "status: the recorder: its consumer's counts; missing while anfsd runs is a fail; anfsd down; layer users named on nats's row" {
   installed
   nats_up
-  printf 'ANFS_BUS_LAYERS=cnfs lgat\n' > "$HOME/.config/nats/nats.local.env"
+  printf 'ANFS_BUS_LAYERS=cnfs lgat\n' > "$HOME/.config/anfs/tools/nats/nats.local.env"
   ANFS_SERVICE_OS=macos bus status
   [[ "${lines[0]}" == "nats	ok	v2.15.1, 127.0.0.1:47222 (monitoring 47223)"*"; layer users cnfs lgat" ]] || { echo "${lines[0]}"; false; }
   [ "${lines[4]}" = "recorder	ok	consumer anfsd-recorder: 3 pending, 1 awaiting ack (direct publishes into <scope>/<YYYY-MM>.bus.jsonl)" ]
@@ -314,7 +314,7 @@ JSON
   [ "$(yq -p json -o tsv '.[] | [.service, .pid // "-", .role // "-"]' <<< "$output")" = "$(printf 'nats\t-\talone\nanfsd\t%s\t-' "$p")" ]
   # none of the other groups was read: not the rules (anfsd routes), not jetstream's /jsz
   : > "$STUB/curl.log"
-  printf '#!/bin/sh\necho called >> "%s/rules.called"; echo v0.1.0\n' "$STUB" > "$HOME/.local/share/anfsd/v0.1.0/anfsd"
+  printf '#!/bin/sh\necho called >> "%s/rules.called"; echo v0.1.0\n' "$STUB" > "$HOME/.local/share/anfs/tools/anfsd/v0.1.0/anfsd"
   ANFS_TABLE= ANFS_SERVICE_OS=macos bus status anfsd --json
   [ ! -e "$STUB/rules.called" ] || [ "$(grep -c . "$STUB/rules.called")" -le 1 ]
   ! grep -q jsz "$STUB/curl.log"
@@ -324,7 +324,7 @@ JSON
   ANFS_TABLE= ANFS_SERVICE_OS=macos bus status anfsd nats --json
   [ "$(yq -p json -o tsv '.[] | [.service, .pid // "-", .role // "-"]' <<< "$output")" = "$(printf 'nats\t-\tleaf\nanfsd\t-\t-')" ]
   # a glob reads every group, as before
-  fake_anfsd "$HOME/.local/share/anfsd/v0.1.0/anfsd" v0.1.0
+  fake_anfsd "$HOME/.local/share/anfs/tools/anfsd/v0.1.0/anfsd" v0.1.0
   ANFS_TABLE= ANFS_SERVICE_OS=macos bus status 'ship*' --json
   [ "$(yq -p json -o tsv '.[].service' <<< "$output")" = shipper ]
 }
@@ -336,7 +336,7 @@ JSON
   printf 'ActiveState=active\nMainPID=222\n' > "$STUB/systemd/anfsd.service"
   printf 'ActiveState=active\nMainPID=111\n' > "$STUB/systemd/anfs-nats.service"
   fake_anfsd "$T/dev-anfsd" dev
-  printf 'ANFSD_BIN=%s\n' "$T/dev-anfsd" > "$HOME/.config/anfsd/anfsd.local.env"
+  printf 'ANFSD_BIN=%s\n' "$T/dev-anfsd" > "$HOME/.config/anfs/tools/anfsd/anfsd.local.env"
   echo '{}' > "$AS/cursors.json"
   sleep 30 & local p=$!
   echo "$p" > "$AS/anfsd.pid"
@@ -453,18 +453,18 @@ launchctl bootout gui/$(id -u)/io.anfs.nats" ]
 
 @test "restart nats renders server.conf from nats.local.env; restart anfsd writes ANFSD_BIN's path" {
   installed
-  printf 'ANFS_NATS_PORT=47555\n' > "$HOME/.config/nats/nats.local.env"
+  printf 'ANFS_NATS_PORT=47555\n' > "$HOME/.config/anfs/tools/nats/nats.local.env"
   ANFS_SERVICE_OS=macos bus restart nats
   [ "$status" -eq 0 ]
   grep -qx 'listen: 127.0.0.1:47555' "$NS/server.conf"
   [ "$(cat "$NS/port")" = 47555 ]
   grep -q '<string>-c</string>' "$HOME/Library/LaunchAgents/io.anfs.nats.plist"
   fake_anfsd "$T/dev-anfsd" dev
-  printf 'ANFSD_BIN=%s\n' "$T/dev-anfsd" > "$HOME/.config/anfsd/anfsd.local.env"
+  printf 'ANFSD_BIN=%s\n' "$T/dev-anfsd" > "$HOME/.config/anfs/tools/anfsd/anfsd.local.env"
   ANFS_SERVICE_OS=macos bus restart anfsd
   [ "$status" -eq 0 ]
   tr -d ' \n' < "$HOME/Library/LaunchAgents/io.anfs.anfsd.plist" | grep -q "<array><string>$T/dev-anfsd</string><string>run</string></array>"
-  printf 'ANFSD_BIN=%s\n' "$T/none" > "$HOME/.config/anfsd/anfsd.local.env"
+  printf 'ANFSD_BIN=%s\n' "$T/none" > "$HOME/.config/anfs/tools/anfsd/anfsd.local.env"
   ANFS_SERVICE_OS=macos bus restart anfsd
   [ "$status" -eq 1 ]
   [[ "$stderr" == *"ANFSD_BIN=$T/none is not an executable file"* ]]
@@ -539,7 +539,7 @@ n2" ]
 }
 
 @test "status: the inbox row: what waits, the oldest, a policy change named; waiting is not a failure" {
-  A="$HOME/.local/state/anfsd/approvals"
+  A="$HOME/.local/state/anfs/tools/anfsd/approvals"
   NOW=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
   OLD=$(date -u -v-2H +%Y-%m-%dT%H:%M:%S.000Z 2>/dev/null || date -u -d '2 hours ago' +%Y-%m-%dT%H:%M:%S.000Z)
   mkdir -p "$A/01a16b00-0000-7000-8000-0000000a0001" "$A/01a16b00-0000-7000-8000-0000000a0002"
@@ -612,7 +612,7 @@ n2" ]
   ANFS_SERVICE_OS=macos bus status
   [[ "$output" == *"post-merge anfs/kernel	failed	failed at 0123456 (2026-10-24T13:00:00Z): 858 passed, 1 failed, 61 files, 8 at a time, 99s"* ]] || { echo "$output"; false; }
   [[ "$output" == *"post-merge anfs/extensions	ok	nothing run yet"* ]] || { echo "$output"; false; }
-  [[ "$output" == *"post-merge zeta	fail	status.json unreadable: ~/.local/state/anfsd/post-merge/zeta/status.json"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"post-merge zeta	fail	status.json unreadable: ~/.local/state/anfs/tools/anfsd/post-merge/zeta/status.json"* ]] || { echo "$output"; false; }
   # only the unreadable one fails the exit
   rm "$P/zeta/status.json"
   installed
@@ -767,7 +767,7 @@ n2" ]
   # a hub now: a leaf listener and its account HOST, which NATS is restarted for; its store
   # (here a stand-in stream) moved from $G with NATS stopped
   mkdir -p "$NS/jetstream/\$G/streams/ANFS"
-  printf 'ANFS_NATS_HUB=true\nANFS_NATS_LEAF_LISTEN=100.64.1.2\n' > "$HOME/.config/nats/nats.local.env"
+  printf 'ANFS_NATS_HUB=true\nANFS_NATS_LEAF_LISTEN=100.64.1.2\n' > "$HOME/.config/anfs/tools/nats/nats.local.env"
   : > "$STUB/svc.log"
   printf 'ActiveState=inactive\nMainPID=0\n' > "$STUB/systemd/anfs-nats.service.after-stop"
   ANFS_HOST=mini ANFS_SERVICE_OS=linux bus reload nats

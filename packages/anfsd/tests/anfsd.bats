@@ -21,8 +21,8 @@ setup() {
   unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ANFS_STATE_HOME FAIL ANFSD_BIN \
     ANFSD_STATE_HOME ANFSD_CONFIG_HOME
   export ANFS_LOG=off ANFS_EVENT_LOG=off ANFS_PIN_PLATFORM=linux-amd64 STUB="$T/stub"
-  mkdir -p "$HOME/.config/anfsd" "$STUB/assets" "$T/bin" "$T/core/packages" "$T/fx"
-  ln -s "$REPO/packages/anfsd/home/.config/anfsd/anfsd.env" "$HOME/.config/anfsd/anfsd.env"
+  mkdir -p "$HOME/.config/anfs/tools/anfsd" "$STUB/assets" "$T/bin" "$T/core/packages" "$T/fx"
+  ln -s "$REPO/packages/anfsd/home/.config/anfs/tools/anfsd/anfsd.env" "$HOME/.config/anfs/tools/anfsd/anfsd.env"
   cp -R "$REPO/packages/anfsd" "$T/core/packages/anfsd"
   ln -s "$REPO/packages/core" "$T/core/packages/core"
   ln -s "$REPO/packages/nats" "$T/core/packages/nats"  # its bus.sh
@@ -53,7 +53,7 @@ STUB
   export ANFS_RPC_PS=true
   PLIST="$HOME/Library/LaunchAgents/io.anfs.anfsd.plist"
   UNIT="$HOME/.config/systemd/user/anfsd.service"
-  REL="$HOME/.local/share/anfsd/$V/anfsd"
+  REL="$HOME/.local/share/anfs/tools/anfsd/$V/anfsd"
 }
 
 sha() { if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
@@ -72,7 +72,7 @@ teardown() { nats_real_down; }
 
 @test "the packages' handlers on the bus (anfs-1e99h): install publishes each meta.schedule into ppm's bucket and registers its ppm callback; one no longer declared is deleted; remove unregisters" {
   nats_real_up
-  printf 'ANFSD_BIN=%s\n' "$T/fx/anfsd" > "$HOME/.config/anfsd/anfsd.local.env"
+  printf 'ANFSD_BIN=%s\n' "$T/fx/anfsd" > "$HOME/.config/anfs/tools/anfsd/anfsd.local.env"
   cat > "$STUB/schedule.json" <<'JSON'
 [{"package":"anfs/cxm","status":"installed","value":"{\"name\":\"context\",\"every\":\"15m\",\"run\":[\"cxm\",\"gather\",\"--due\"]}"},
  {"package":"anfs/rsm","status":"outdated","value":"[{\"every\":\"1h\",\"run\":[\"rsm\",\"run\"]}]"},
@@ -97,7 +97,7 @@ JSON
 }
 
 @test "the handlers not published when the bus is away: a warning, the install goes on" {
-  printf 'ANFSD_BIN=%s\n' "$T/fx/anfsd" > "$HOME/.config/anfsd/anfsd.local.env"
+  printf 'ANFSD_BIN=%s\n' "$T/fx/anfsd" > "$HOME/.config/anfs/tools/anfsd/anfsd.local.env"
   printf '%s\n' '[{"package":"anfs/cxm","status":"installed","value":"{\"every\":\"15m\",\"run\":[\"cxm\"]}"}]' > "$STUB/schedule.json"
   ANFS_SERVICE_OS=linux run hook post_install
   [ "$status" -eq 0 ]
@@ -114,12 +114,12 @@ JSON
   [ "$("$HOME/.local/bin/anfsd")" = "$V" ]
   grep -q '<key>Label</key><string>io.anfs.anfsd</string>' "$PLIST"
   tr -d ' \n' < "$PLIST" | grep -q "<array><string>$REL</string><string>run</string></array>"
-  grep -q "<key>StandardErrorPath</key><string>$HOME/.local/state/anfsd/anfsd.log</string>" "$PLIST"
+  grep -q "<key>StandardErrorPath</key><string>$HOME/.local/state/anfs/tools/anfsd/anfsd.log</string>" "$PLIST"
   # normal priority: no background QoS, which its runs (and their tests) would inherit
   not grep -q ProcessType "$PLIST"
   grep -qx "launchctl bootstrap gui/$(id -u) $PLIST" "$STUB/svc.log"
   # the XDG rule: nothing in CONFIG but the linked settings
-  [ "$(cd "$HOME/.config" && find . ! -type d | sort | tr '\n' ' ')" = "./anfsd/anfsd.env " ]
+  [ "$(cd "$HOME/.config" && find . ! -type d | sort | tr '\n' ' ')" = "./anfs/tools/anfsd/anfsd.env " ]
 }
 
 @test "Linux: after NATS, KillMode=process, restarted on failure" {
@@ -137,28 +137,28 @@ JSON
 
 @test "ANFSD_BIN: its path in the unit, the release still fetched when pinned" {
   pinned
-  mkdir -p "$HOME/.local/share/anfsd/dev"
-  printf '#!/bin/sh\necho dev\n' > "$HOME/.local/share/anfsd/dev/anfsd"
-  chmod +x "$HOME/.local/share/anfsd/dev/anfsd"
-  printf 'ANFSD_BIN=~/.local/share/anfsd/dev/anfsd\n' > "$HOME/.config/anfsd/anfsd.local.env"
+  mkdir -p "$HOME/.local/share/anfs/tools/anfsd/dev"
+  printf '#!/bin/sh\necho dev\n' > "$HOME/.local/share/anfs/tools/anfsd/dev/anfsd"
+  chmod +x "$HOME/.local/share/anfs/tools/anfsd/dev/anfsd"
+  printf 'ANFSD_BIN=~/.local/share/anfs/tools/anfsd/dev/anfsd\n' > "$HOME/.config/anfs/tools/anfsd/anfsd.local.env"
   ANFS_SERVICE_OS=linux run hook post_install
   [[ "$output" == *"msg: anfsd ships the event log to NATS (source)"* ]]
-  grep -qx "ExecStart=$HOME/.local/share/anfsd/dev/anfsd run" "$UNIT"
+  grep -qx "ExecStart=$HOME/.local/share/anfs/tools/anfsd/dev/anfsd run" "$UNIT"
   [ "$(readlink "$HOME/.local/bin/anfsd")" = "$REL" ]
 }
 
 @test "no release pinned: ANFSD_BIN is enough; without it the install fails saying how" {
   yq -i '.anfsd.sha256 = {}' "$PKG/pins.yml"
   ANFS_SERVICE_OS=linux run hook post_install
-  [[ "$output" == *"FAIL: anfsd $V has no sha256 for linux-amd64"*"set ANFSD_BIN in ~/.config/anfsd/anfsd.local.env"* ]]
+  [[ "$output" == *"FAIL: anfsd $V has no sha256 for linux-amd64"*"set ANFSD_BIN in ~/.config/anfs/tools/anfsd/anfsd.local.env"* ]]
   [ ! -e "$UNIT" ] && [ ! -s "$STUB/curl.log" ]
-  printf 'ANFSD_BIN=%s\n' "$T/fx/anfsd" > "$HOME/.config/anfsd/anfsd.local.env"
+  printf 'ANFSD_BIN=%s\n' "$T/fx/anfsd" > "$HOME/.config/anfs/tools/anfsd/anfsd.local.env"
   ANFS_SERVICE_OS=linux run hook post_install
   [[ "$output" != *FAIL* ]]
   [[ "$output" == *"No anfsd release installed"*"runs ANFSD_BIN=$T/fx/anfsd"* ]]
   grep -qx "ExecStart=$T/fx/anfsd run" "$UNIT"
   [ ! -e "$HOME/.local/bin/anfsd" ]
-  printf 'ANFSD_BIN=%s\n' "$T/nothing" > "$HOME/.config/anfsd/anfsd.local.env"
+  printf 'ANFSD_BIN=%s\n' "$T/nothing" > "$HOME/.config/anfs/tools/anfsd/anfsd.local.env"
   ANFS_SERVICE_OS=linux run hook post_install
   [[ "$output" == *"FAIL: ANFSD_BIN=$T/nothing is not an executable file"* ]]
 }
@@ -166,13 +166,13 @@ JSON
 @test "post_remove: unloaded, the unit and the link gone; STATE kept" {
   pinned
   ANFS_SERVICE_OS=macos hook post_install
-  mkdir -p "$HOME/.local/state/anfsd" && echo '{}' > "$HOME/.local/state/anfsd/cursors.json"
+  mkdir -p "$HOME/.local/state/anfs/tools/anfsd" && echo '{}' > "$HOME/.local/state/anfs/tools/anfsd/cursors.json"
   : > "$STUB/svc.log"
   ANFS_SERVICE_OS=macos run hook post_remove
   [ "$status" -eq 0 ]
   [ "$(cat "$STUB/svc.log")" = "launchctl bootout gui/$(id -u)/io.anfs.anfsd" ]
   [ ! -e "$PLIST" ] && [ ! -e "$HOME/.local/bin/anfsd" ]
-  [ -f "$HOME/.local/state/anfsd/cursors.json" ] && [ -x "$REL" ]
+  [ -f "$HOME/.local/state/anfs/tools/anfsd/cursors.json" ] && [ -x "$REL" ]
 }
 
 @test "the real pins: anfs-io/runtime at a v* tag, an archive per platform with anfsd at its root" {
@@ -184,17 +184,17 @@ JSON
 }
 
 @test "anfsd.env names the settings anfsd and anfs bus read" {
-  local f="$REPO/packages/anfsd/home/.config/anfsd/anfsd.env"
+  local f="$REPO/packages/anfsd/home/.config/anfs/tools/anfsd/anfsd.env"
   [ "$(sed -nE 's/^#?(ANFSD_[A-Z_]+)=.*/\1/p' "$f" | sort | tr '\n' ' ')" = \
     "ANFSD_AGM ANFSD_BIN ANFSD_BREAKER ANFSD_CLAUDE_BARE ANFSD_DAILY_USD ANFSD_DUP_WINDOW ANFSD_HOOKS_PORT ANFSD_MAX_RUNS ANFSD_PODMAN ANFSD_RPC ANFSD_RPC_MAX ANFSD_RPC_PORT ANFSD_RUN_EVENTS_MAX ANFSD_RUN_UNITS ANFSD_SCHEDULE ANFSD_SHIP_BURST ANFSD_SHIP_RATE ANFSD_STAGING_MAX_BYTES ANFSD_STREAM_MAX_AGE ANFSD_STREAM_MAX_BYTES ANFSD_WATCH " ]
 }
 
 # An anfsd that serves the toolkit API (anfs-rgori): `anfsd rpc check` says "anfsd rpc: on"
 rpc_anfsd() {
-  mkdir -p "$HOME/.local/share/anfsd/dev"
-  printf '#!/bin/sh\n[ "$1 $2" = "rpc check" ] && { echo "anfsd rpc: ${RPC_SAYS:-on}"; exit 0; }\necho dev\n' > "$HOME/.local/share/anfsd/dev/anfsd"
-  chmod +x "$HOME/.local/share/anfsd/dev/anfsd"
-  printf 'ANFSD_BIN=~/.local/share/anfsd/dev/anfsd\n' > "$HOME/.config/anfsd/anfsd.local.env"
+  mkdir -p "$HOME/.local/share/anfs/tools/anfsd/dev"
+  printf '#!/bin/sh\n[ "$1 $2" = "rpc check" ] && { echo "anfsd rpc: ${RPC_SAYS:-on}"; exit 0; }\necho dev\n' > "$HOME/.local/share/anfs/tools/anfsd/dev/anfsd"
+  chmod +x "$HOME/.local/share/anfs/tools/anfsd/dev/anfsd"
+  printf 'ANFSD_BIN=~/.local/share/anfs/tools/anfsd/dev/anfsd\n' > "$HOME/.config/anfs/tools/anfsd/anfsd.local.env"
 }
 RPCD="$BATS_TEST_TMPDIR/home/.local/state/anfs/rpc"
 

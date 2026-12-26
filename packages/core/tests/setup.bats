@@ -52,7 +52,7 @@ setup() {
     [[ "$output" == *"is the install's: not with the steps only"* ]]
   done
   # nothing was set up: no source linked, no package installed
-  [ ! -e "$SOURCES/anfs/kernel" ] && [ ! -d "$HOME/.local/state/ppm/installed" ]
+  [ ! -e "$SOURCES/anfs/kernel" ] && [ ! -d "$HOME/.local/state/anfs/tools/ppm/installed" ]
 }
 
 @test "--base: the install only, no steps; not at a terminal the steps wait, said" {
@@ -71,7 +71,7 @@ setup() {
   [ -L "$HOME/.config/anfs/anfs.env" ] && [ -L "$HOME/.config/sh/20-tools/anfs.sh" ]
   # the installed anfs's commands are not linked into ~/.local/bin, nor its library into ~/.local/lib
   [ ! -e "$HOME/.local/bin/anfs" ] && [ ! -e "$HOME/.local/bin/ppm" ] && [ ! -e "$HOME/.local/lib/anfs" ]
-  [ -f "$HOME/.local/state/ppm/installed/anfs/core.yml" ]
+  [ -f "$HOME/.local/state/anfs/tools/ppm/installed/anfs/core.yml" ]
 
   # a re-run keeps the link, quietly
   run "$ANFS" setup --base --sources "$DIR"
@@ -83,11 +83,11 @@ setup() {
 @test "--base rerun: a higher layer's link (rws/anfs's anfs.env, installed) is left; exit 0 (anfs-d7ro)" {
   run "$ANFS" setup --base --sources "$DIR"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  mkdir -p "$SOURCES/rws/anfs/packages/core/home/.config/anfs" "$HOME/.local/state/ppm/installed/rws"
+  mkdir -p "$SOURCES/rws/anfs/packages/core/home/.config/anfs" "$HOME/.local/state/anfs/tools/ppm/installed/rws"
   echo "version: 0.1.0" > "$SOURCES/rws/anfs/packages/core/package.yml"
   echo "# rws" > "$SOURCES/rws/anfs/packages/core/home/.config/anfs/anfs.env"
   ln -sfn "../../.local/share/anfs/sources/rws/anfs/packages/core/home/.config/anfs/anfs.env" "$HOME/.config/anfs/anfs.env"
-  printf 'version: 0.1.0\nfiles:\n  - .config/anfs/anfs.env\n' > "$HOME/.local/state/ppm/installed/rws/core.yml"
+  printf 'version: 0.1.0\nfiles:\n  - .config/anfs/anfs.env\n' > "$HOME/.local/state/anfs/tools/ppm/installed/rws/core.yml"
   local before
   before=$(readlink "$HOME/.config/anfs/anfs.env")
   run "$ANFS" setup --base --sources "$DIR"
@@ -144,9 +144,9 @@ setup() {
   [[ "$output" == *"packages"*"root"*"~/.local/share/anfs/extensions"* ]]
   grep -qx "ANFS_PACKAGE_ROOT=~/.local/share/anfs/extensions" "$HOME/.config/anfs/anfs.local.env"
   [ -L "$root/.config/anfs/anfs.env" ] && [ -L "$root/.config/sh/20-tools/anfs.sh" ]
-  [ -f "$root/.local/state/ppm/installed/anfs/core.yml" ] && [ -f "$root/.local/state/ppm/installed/anfs/ppm.yml" ]
+  [ -f "$root/.local/state/anfs/tools/ppm/installed/anfs/core.yml" ] && [ -f "$root/.local/state/anfs/tools/ppm/installed/anfs/ppm.yml" ]
   [ ! -e "$HOME/.config/anfs/anfs.env" ] && [ ! -e "$HOME/.local/bin" ] && [ ! -e "$HOME/.local/lib" ]
-  [ ! -e "$HOME/.local/state/ppm" ] && [ ! -e "$HOME/.config/sh" ]
+  [ ! -e "$HOME/.local/state/anfs/tools/ppm" ] && [ ! -e "$HOME/.config/sh" ]
   # the home's config dir holds the setting and nothing of a package's
   [ "$(cd "$HOME/.config/anfs" && find . ! -name . | sort)" = "./anfs.local.env" ]
   # anfs reads its shipped settings from the root, and a re-run keeps the root
@@ -160,12 +160,12 @@ setup() {
 
 @test "a machine whose packages are in the home (the old layout) keeps it, said" {
   unset ANFS_PACKAGE_ROOT
-  mkdir -p "$HOME/.local/state/ppm/installed/lgat"
-  printf 'version: 0.1.0\n' > "$HOME/.local/state/ppm/installed/lgat/git.yml"
+  mkdir -p "$HOME/.local/state/anfs/tools/ppm/installed/lgat"
+  printf 'version: 0.1.0\n' > "$HOME/.local/state/anfs/tools/ppm/installed/lgat/git.yml"
   run "$ANFS" setup --base --sources "$DIR"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [[ "$output" == *"linked into your home (the old layout): they stay there"* ]]
-  [ -L "$HOME/.config/anfs/anfs.env" ] && [ -f "$HOME/.local/state/ppm/installed/anfs/core.yml" ]
+  [ -L "$HOME/.config/anfs/anfs.env" ] && [ -f "$HOME/.local/state/anfs/tools/ppm/installed/anfs/core.yml" ]
   [ ! -e "$HOME/.local/share/anfs/extensions" ]
   not grep -q ANFS_PACKAGE_ROOT "$HOME/.config/anfs/anfs.local.env"
 }

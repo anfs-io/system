@@ -376,7 +376,7 @@ teardown() {
   run cli_run remove -n web1
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [[ "$output" == *"Plan for pmm remove web1; nothing is changed (-n):"* ]]
-  [[ "$output" == *"Remove web1"*"delete   ~/.local/share/pmm/machines/web1"*"delete   ~/.local/share/pmm/snapshots/web1"* ]]
+  [[ "$output" == *"Remove web1"*"delete   ~/.local/share/anfs/tools/pmm/machines/web1"*"delete   ~/.local/share/anfs/tools/pmm/snapshots/web1"* ]]
   [[ "$output" == *"Nothing is changed (-n)"* ]]
   [ "$(cd "$HOME" && find . | LC_ALL=C sort)" = "$before" ]
   # nothing that changes a machine or a network was run (qemu-img, virsh net-update, tart delete)

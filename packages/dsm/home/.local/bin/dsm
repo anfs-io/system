@@ -7,7 +7,7 @@
 # register, dsm.stores.register), found through wsm (wsm ls, wsm repo list; the store finder,
 # ~/.local/lib/dsm/stores.sh). Its own settings are its .anfs/store.yml (prefix, docs, planned,
 # priorities, format: FORMAT.md 2.6), beside .anfs/id, the repository's id, by which its index
-# ($XDG_CACHE_HOME/dsm/<id>.sqlite3) is named. Its records count the commits of its space's tree
+# ($XDG_CACHE_HOME/anfs/tools/dsm/<id>.sqlite3) is named. Its records count the commits of its space's tree
 # (each repo by the nearest store up the tree; a source as a repositories entry {source: <org>/<label>}),
 # by their Dsm-Item: trailer and
 # the store's map of the commits from before dsm (.anfs/commits-map.tsv, dsm migrate). A reader
@@ -154,7 +154,7 @@ others are still counted." \
 cli_cmd index "Bring the source's index current: what changed since it was read
 
 The index (anfs-adru2) is a SQLite database of the source in dsm's cache
-(\$XDG_CACHE_HOME/dsm/<store id>.sqlite3), never in the repo: its items,
+(\$XDG_CACHE_HOME/anfs/tools/dsm/<store id>.sqlite3), never in the repo: its items,
 units and catalogs, documents, attachments, Q&A questions, the project's
 commits (and their Dsm-Item trailers) and the event log's lines of its
 spaces; bodies, titles, questions and commit subjects in FTS5. Each row is
@@ -702,11 +702,11 @@ elsewhere.
 The store's own settings are its .anfs/store.yml: prefix (its items' ids and
 the store's name here), docs (its documents' homes and types), planned,
 priorities, format. Its id is .anfs/id on its default branch (wsm repo show
---new <repo>); its index is $XDG_CACHE_HOME/dsm/<id>.sqlite3. A store from
+--new <repo>); its index is $XDG_CACHE_HOME/anfs/tools/dsm/<id>.sqlite3. A store from
 before dsm (its settings in its old file, its commits' old trailer) is read
 until dsm migrate moves it onto these; dsm validate says so.
 
-What is found is cached ($XDG_CACHE_HOME/dsm/stores.tsv), found again when
+What is found is cached ($XDG_CACHE_HOME/anfs/tools/dsm/stores.tsv), found again when
 the source lists, a space, a clone, a space.yml or a store's settings change.
 TOPIC
 }

@@ -5,9 +5,9 @@ command -v pmm >/dev/null 2>&1 || return 0
 anfs_complete pmm
 
 # Wrapper to handle `pmm cd` and `pmm image cd` through _anfs_cd (anfs/core's sh/10-lib/anfs.sh); no name: the local
-# machines directory, or the local images directory (~/.config/pmm/images; machines/images before pmm 0.15).
+# machines directory, or the local images directory (~/.config/anfs/tools/pmm/images; machines/images before pmm 0.15).
 pmm() {
-  local _pmm_home="${PMM_CONFIG_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}/pmm}"
+  local _pmm_home="${PMM_CONFIG_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}/anfs/tools/pmm}"
   local _pmm_machines="$_pmm_home/machines" _pmm_images="${PMM_IMAGES_HOME:-$_pmm_home/images}"
   [ -n "${PMM_IMAGES_HOME:-}" ] || [ -d "$_pmm_images" ] || [ ! -d "$_pmm_machines/images" ] || _pmm_images="$_pmm_machines/images"
   if [ "${1:-}" = "cd" ]; then

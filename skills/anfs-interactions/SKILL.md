@@ -49,7 +49,7 @@ Then carry on as usual. Creating one changes nothing in the current work, asks n
 approval: do not tell the person you created it unless they ask, and do not wait on anything. The
 space and role you run from and the session are recorded for you. In a dispatched run the line is
 printed instead of written (a warning, exit 0): leave it in your summary. The candidates are agm's
-(`~/.local/state/agm/interactions/`; `anfs interaction` until anfs-x11ls).
+(`~/.local/state/anfs/tools/agm/interactions/`; `anfs interaction` until anfs-x11ls).
 
 `agm interaction ls [--since 7d] [--kind=K] [--layers=L]` lists what has been created, newest last.
 Look before creating one when you suspect the same case is already there.

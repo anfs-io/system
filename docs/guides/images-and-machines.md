@@ -50,10 +50,10 @@ pmm image create web --from debian-13
 cd "$(pmm image path web)"  # or pmm image cd web, with pmm's shell function loaded
 ```
 
-That writes `~/.config/pmm/images/web/`: an `image.yml`, an empty `provision/` and a README.
+That writes `~/.config/anfs/tools/pmm/images/web/`: an `image.yml`, an empty `provision/` and a README.
 
 ```yaml
-# ~/.config/pmm/images/web/image.yml
+# ~/.config/anfs/tools/pmm/images/web/image.yml
 description: nginx with my site
 from: debian-13
 machine: {size: medium}     # optional: the size its machines get unless they say otherwise
@@ -61,7 +61,7 @@ machine: {size: medium}     # optional: the size its machines get unless they sa
 
 `from:` means your build starts from debian-13's finished disk: its account (`pmm`), its ssh
 key and everything its own steps installed are already there, and only your steps run on top.
-Images in `~/.config/pmm/images` are yours on this host alone; an image of the same name as a
+Images in `~/.config/anfs/tools/pmm/images` are yours on this host alone; an image of the same name as a
 shipped one wins over it, so `from: debian-13` in an image named `debian-13` changes the shipped
 image for you without copying it.
 
@@ -188,7 +188,7 @@ pmm image push web host2         # export, copy over ssh, import there
 pmm image pull web host2         # host2's build copied here
 ```
 
-- **Export** writes to `~/.local/share/pmm/exports/` (`-o` elsewhere): the disk, its firmware
+- **Export** writes to `~/.local/share/anfs/tools/pmm/exports/` (`-o` elsewhere): the disk, its firmware
   variables on arm64, and a manifest of checksums and keys. The manifest holds the image's
   private ssh key (it is written readable by you only): treat it as a secret.
   `pmm image import <file>` makes it a build on the host it is copied to.
@@ -197,7 +197,7 @@ pmm image pull web host2         # host2's build copied here
   where it stopped when you run it again. A host that has the build already copies nothing.
 - **The other host needs the same image**: an import is refused unless the image's files there
   are the ones the build was made from, all the way down its `from:` chain (your `web`, and the
-  same anfs release's `debian-13`). An image in `~/.config/pmm/images` is on one host only, so
+  same anfs release's `debian-13`). An image in `~/.config/anfs/tools/pmm/images` is on one host only, so
   for one you use on several, put it in your organisation's own source:
   `pmm image create web --from debian-13 --source <org>/<label> --commit`, then `anfs source push`, and
   `anfs source pull` on the other host. `pmm image import -f` takes a build anyway, marked

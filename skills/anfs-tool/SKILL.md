@@ -98,9 +98,9 @@ ppm install <source>/<name>                                               # it w
 ```
 
 It writes `package.yml` (a quoted description), `home/.local/bin/<name>` (a list through
-`anfs_table`, `show`, the config group), `home/.config/<name>/<name>.env`, the completion line in
+`anfs_table`, `show`, the config group), `home/.config/anfs/tools/<name>/<name>.env`, the completion line in
 `home/.config/sh/20-tools/<name>.sh`, `tests/<name>.bats` (a temp HOME, every XDG directory in
-it) and a README. Its example items (files in `~/.local/share/<name>/items/`) are there to be
+it) and a README. Its example items (files in `~/.local/share/anfs/tools/<name>/items/`) are there to be
 replaced with what the tool manages; keep the shapes. With `--records` it also has `install` and
 `remove` on `lib/anfs/record.sh`: `--by <claim>` stored as given (default `manual`), an item
 removed only when nobody asks for it. Commit it in the source (on a branch, where

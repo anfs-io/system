@@ -1,13 +1,13 @@
 # pcm.sh — pcm's shell integration (anfs/pcm), in either shell: exports, completion, cconf, the
 # `pcm cd` wrapper and the podman compose --pcm wrapper.
 
-export PCM_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}/pcm"
+export PCM_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}/anfs/tools/pcm"
 export PCM_CONTAINERS_HOME="$PCM_CONFIG_HOME/containers"
 
-export PCM_DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}/pcm"
+export PCM_DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}/anfs/tools/pcm"
 export PCM_VOLUMES_HOME="$PCM_DATA_HOME/volumes"
 
-export PCM_CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}/pcm"
+export PCM_CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}/anfs/tools/pcm"
 
 anfs_complete pcm
 
@@ -76,7 +76,7 @@ command -v pcm >/dev/null 2>&1 || return 0
 pcm() {
   if [ "${1:-}" = "cd" ]; then
     shift
-    _anfs_cd pcm "${PCM_CONTAINERS_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}/pcm/containers}" "$@"
+    _anfs_cd pcm "${PCM_CONTAINERS_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}/anfs/tools/pcm/containers}" "$@"
   else
     command pcm "$@"
   fi

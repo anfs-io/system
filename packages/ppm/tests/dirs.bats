@@ -3,7 +3,7 @@
 # ($PPM_STATE_HOME/dirs), a hook may record its own (ppm_dirs_made), and a remove takes away those
 # of them that are empty then, deepest first: never one that was there before, one that holds
 # anything, or an XDG base directory (~/.config, ~/.local/lib...). Found by anfs-khyn's lifecycle
-# run 3: implode left ~/.config/wsm, ~/.local/lib/wsm.d and a stack tool's ~/.config/<tool> and
+# run 3: implode left ~/.config/anfs/tools/wsm, ~/.local/lib/wsm.d and a stack tool's ~/.config/anfs/tools/<tool> and
 # ~/.local/lib/<tool>.d.
 # ppm's libs and anfs's are sourced from this clone, with $HOME, every XDG dir, the sources and the
 # state in the temp dir.
@@ -32,7 +32,7 @@ setup() {
   # user (the person's) first, then core: user layers over core
   printf 'organizations:\n  user: {resolve: auto, sources: {anfs: {origin: "file:///x/user.git"}}}\n' > "$GITSRC_LIST"
   printf '  core: {resolve: auto, sources: {anfs: {origin: "file:///x/core.git"}}}\n' >> "$GITSRC_LIST"
-  PPM_STATE_HOME="$XDG_STATE_HOME/ppm"
+  PPM_STATE_HOME="$XDG_STATE_HOME/anfs/tools/ppm"
   PPM_INSTALLED_DIR="$PPM_STATE_HOME/installed"
   export ANFS_STATE_HOME="$XDG_STATE_HOME/anfs"
   mkdir -p "$PPM_INSTALLED_DIR"

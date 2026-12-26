@@ -43,14 +43,14 @@ anfs_gitsrc_env
 : "${PMM_INSTALL:=up}"
 : "${PMM_MACOS_LIMIT:=2}"
 # Images: local resources, and how long a build waits for the installer and then for ssh
-# ~/.config/pmm/images (a kind of its own, as in a source); ~/.config/pmm/machines/images before
+# ~/.config/anfs/tools/pmm/images (a kind of its own, as in a source); ~/.config/anfs/tools/pmm/machines/images before
 # 0.15, still read for one release when it holds an image and the new one is not there
 if [[ -z "${PMM_IMAGES_HOME:-}" ]]; then
   PMM_IMAGES_HOME="$PMM_CONFIG_HOME/images"
   if [[ ! -d "$PMM_IMAGES_HOME" ]] && compgen -G "$PMM_MACHINES_HOME/images/*/image.yml" >/dev/null; then
     PMM_IMAGES_HOME="$PMM_MACHINES_HOME/images"
     [[ "${ANFS_SRC_OLD_QUIET:-}" == 1 ]] ||
-      anfs_warn "local: ~/.config/pmm/machines/images is deprecated, read for one release: mv ${PMM_MACHINES_HOME/#"$HOME"/\~}/images ${PMM_CONFIG_HOME/#"$HOME"/\~}/images"
+      anfs_warn "local: ~/.config/anfs/tools/pmm/machines/images is deprecated, read for one release: mv ${PMM_MACHINES_HOME/#"$HOME"/\~}/images ${PMM_CONFIG_HOME/#"$HOME"/\~}/images"
   fi
 fi
 : "${PMM_IMAGE_INSTALL_TIMEOUT:=3600}"

@@ -28,7 +28,7 @@
 #       named with what to do instead (wsm migrate rewrites the old shape)
 # Keys the schema does not know are kept (a warning, never dropped): the file in git is the source.
 $schema: https://json-schema.org/draft/2020-12/schema
-$id: https://raw.githubusercontent.com/anfs-io/system/main/packages/wsm/home/.local/share/wsm/space.schema.yml
+$id: https://raw.githubusercontent.com/anfs-io/system/main/packages/wsm/home/.local/share/anfs/tools/wsm/space.schema.yml
 title: space.yml
 description: >-
   A space: a directory of a source's spaces/ with a space.yml, linked into the spaces' home

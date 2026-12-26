@@ -1091,7 +1091,7 @@ harnesses' adapters.
 anfsd's rules (anfsd: rules:) wake the coordinator: each matching event
 starts a headless run with the rule's prompt (wake: coordinator; a rule's
 model: and budget_usd: over the coordinator's). agm ships the coordinator's
-instructions (~/.local/share/agm/coordinator.md); a space adds its own.
+instructions (~/.local/share/anfs/tools/agm/coordinator.md); a space adds its own.
 EOF
 }
 
@@ -1463,9 +1463,9 @@ an agent's edit the adapter's hook runs `agm hook run before-edit --json --
 AGM_AGENT in the agent's shell. agm validate installed says, per harness,
 whether its hooks are in place.
 
-Files: the cache $XDG_CACHE_HOME/agm/guard.tsv (found again when a space.yml,
+Files: the cache $XDG_CACHE_HOME/anfs/tools/agm/guard.tsv (found again when a space.yml,
 a source list, the machine's hooks files or a space's directory changes);
-skips $XDG_STATE_HOME/agm/skips.jsonl (a skip.created event each).
+skips $XDG_STATE_HOME/anfs/tools/agm/skips.jsonl (a skip.created event each).
 EOF
 }
 
@@ -1609,10 +1609,10 @@ off or {level, except}: before-edit's only action; agm help guard). limit: the
 most text an event adds (8000, 8k; default AGM_HOOK_LIMIT, 8k); the runs share
 AGM_HOOK_TIMEOUT seconds (10).
 
-The cascade, lowest first: the machine's defaults (~/.config/agm/hooks.yml,
+The cascade, lowest first: the machine's defaults (~/.config/anfs/tools/agm/hooks.yml,
 agm's: start reads the space's context, CONTEXT.md and cxm show; then
 hooks.local.yml, yours; the events' map), the organisation (its root space's space.yml), each
-ancestor, the space, the machine's overrides (~/.config/agm/hooks.override.yml;
+ancestor, the space, the machine's overrides (~/.config/anfs/tools/agm/hooks.override.yml;
 AGM_HOOKS=off every event, AGM_HOOKS_OFF="start idle" some, AGM_GUARD_LEVEL
 the guard's level). A subspace inherits what it does not state. A list
 overrides the one below; the guard's except is a union, of each space's own

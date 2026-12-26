@@ -7,13 +7,13 @@
 # the Log", "Configuration"). `anfs tool check {{tool}}` tests the mechanical rules; the anfs-tool
 # skill has the rest.
 #
-# Its things, the generator's example, are items: the files in ~/.local/share/{{tool}}/items/
+# Its things, the generator's example, are items: the files in ~/.local/share/anfs/tools/{{tool}}/items/
 # (DATA: content the tool manages), each one's first line its description. Replace them with what
 # {{tool}} manages; keep the shapes (a list through anfs_table, show, the config group).
 #{{if records}}
 #
 # install and remove record who asked (lib/anfs/record.sh): a record per item in
-# ~/.local/state/{{tool}}/installed/<item>.yml, its by: list. --by is the caller's label, stored
+# ~/.local/state/anfs/tools/{{tool}}/installed/<item>.yml, its by: list. --by is the caller's label, stored
 # as given and matched as given on remove (manual when none); {{tool}} never reads meaning into
 # one. An item goes only when nobody asks for it any more. They say what they did only through
 # anfs_item, anfs_summary and anfs_next, so their --json is JSON Lines from the same calls, and
@@ -53,7 +53,7 @@ done
 unset _lib
 
 # {{tool}}'s directories ({{TOOL}}_CONFIG_HOME, _DATA_HOME, _STATE_HOME, _CACHE_HOME) and its
-# settings (~/.config/{{tool}}/{{tool}}.env, then {{tool}}.local.env, the environment over both)
+# settings (~/.config/anfs/tools/{{tool}}/{{tool}}.env, then {{tool}}.local.env, the environment over both)
 anfs_tool_paths {{tool}}
 {{TOOL}}_ITEMS="${{{TOOL}}_DATA_HOME}/items"
 #{{if records}}
@@ -72,7 +72,7 @@ CLI_COMMON="list show config"
 
 cli_cmd list "The items, and whether each is current
 
-The items: the files in ~/.local/share/{{tool}}/items/, each one's first
+The items: the files in ~/.local/share/anfs/tools/{{tool}}/items/, each one's first
 line its description. One not changed for {{TOOL}}_STALE_DAYS days is
 stale. --json has each one's path too." \
   --example "{{tool}} ls  # every item" --example "{{tool}} ls --status=stale  # what needs a look" \

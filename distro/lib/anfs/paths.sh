@@ -13,15 +13,16 @@
 #   ~/.config/anfs/machine.yml    this machine's organisations and their sources (anfs
 #                                       organization, anfs source); organizations/<org>.yml each
 #                                       organisation's organization.yml, linked
-#   ~/.config/<tool>/<tool>.env         a tool's settings, shipped (linked) by its package; anfs's
-#                                       own (ANFS_*, HOMEBREW_*) are ~/.config/anfs/anfs.env
-#   ~/.config/<tool>/<tool>.local.env   this machine's values (yours, never shipped)
+#   ~/.config/anfs/tools/<tool>/<tool>.env  a tool's settings, shipped (linked) by its package;
+#                                       anfs's own (ANFS_*, HOMEBREW_*) are ~/.config/anfs/anfs.env
+#   ~/.config/anfs/tools/<tool>/<tool>.local.env  this machine's values (yours, never shipped)
 #   ~/.local/share/anfs/sources/<org>/<label>  one clone per source (an organisation's default
 #                                       source at <org>/anfs); each tool reads its own top-level
 #                                       dir from it (packages/ containers/ skills/ spaces/)
 #   ~/.cache/anfs/updated/<org>/<label> each source's last clone or pull
 #   ~/.local/state/anfs/bootstrap       what install.sh found on the machine and what it added
-#   $XDG_{CONFIG,DATA,STATE,CACHE}_HOME/<tool>  each tool's own files, each kind in its place
+#   $XDG_{CONFIG,DATA,STATE,CACHE}_HOME/anfs/tools/<tool>  each tool's own files, under anfs's
+#                                       directory in each base, each kind in its place
 #                                       (core AGENTS.md, "Where files go"): CONFIG only what the
 #                                       person declares, never a side effect; STATE what a tool
 #                                       records; DATA what it manages; CACHE what it can rebuild;
@@ -129,7 +130,7 @@ fi
 ANFS_BIN_DIR="$HOME/.local/bin"
 # The package root (ANFS_PACKAGE_ROOT, a setting: the environment or anfs.local.env; `anfs setup`
 # writes it on a new machine): where `anfs package` (ppm) installs, a directory laid out like a
-# home (<root>/.local/bin, .local/lib, .config, .local/state/ppm for its records), so a package's
+# home (<root>/.local/bin, .local/lib, .config, .local/state/anfs/tools/ppm for its records), so a package's
 # home/ is placed under it as it would be under $HOME. anfs's own, by default
 # ~/.local/share/anfs/extensions: the packages' files stay in it and nothing is linked into the
 # rest of the home. Not set: $HOME, the old layout (every package linked into the home). The
@@ -221,6 +222,8 @@ _anfs_tool_upper() { REPLY="${1^^}"; REPLY="${REPLY//-/_}"; }
 
 # Set <TOOL>_CONFIG_HOME, _DATA_HOME, _STATE_HOME and _CACHE_HOME, keeping values already set,
 # then load the tool's settings (anfs_load_conf <tool>). A tool calls it once, after paths.sh.
+# Each is under anfs's own directory of its kind: $ANFS_<KIND>_HOME/tools/<tool>
+# (~/.local/share/anfs/tools/pcm), so every base holds one anfs and nothing else of anfs's.
 # Usage: anfs_tool_paths <tool>
 anfs_tool_paths() {
   local tool="$1" upper var kind base
@@ -229,12 +232,12 @@ anfs_tool_paths() {
     var="${upper}_${kind}_HOME"
     [[ -n "${!var:-}" ]] && continue
     case "$kind" in
-      CONFIG) base="$XDG_CONFIG_HOME" ;;
-      DATA)   base="$XDG_DATA_HOME" ;;
-      STATE)  base="$XDG_STATE_HOME" ;;
-      CACHE)  base="$XDG_CACHE_HOME" ;;
+      CONFIG) base="$ANFS_CONFIG_HOME" ;;
+      DATA)   base="$ANFS_DATA_HOME" ;;
+      STATE)  base="$ANFS_STATE_HOME" ;;
+      CACHE)  base="$ANFS_CACHE_HOME" ;;
     esac
-    printf -v "$var" '%s' "$base/$tool"
+    printf -v "$var" '%s' "$base/tools/$tool"
   done
   anfs_load_conf "$tool"
 }
@@ -273,7 +276,7 @@ anfs_lib_ext() {
 
 # --- Settings -------------------------------------------------------------------------------------
 # Each tool's settings are two files in its config directory, ${<TOOL>_CONFIG_HOME:-
-# $XDG_CONFIG_HOME/<tool>} (anfs's: $ANFS_CONFIG_HOME):
+# $ANFS_CONFIG_HOME/tools/<tool>} (anfs's: $ANFS_CONFIG_HOME):
 #   <tool>.env        shipped by the tool's package (linked): every setting the tool reads, as a
 #                     commented default (#NAME=value) with a line saying what it does; a line the
 #                     package wants on is active (NAME=value)
@@ -302,18 +305,20 @@ anfs_lib_ext() {
 _anfs_conf_dir() {
   local var
   _anfs_tool_upper "$1"; var="${REPLY}_CONFIG_HOME"
-  REPLY="${!var:-$XDG_CONFIG_HOME/$1}"
+  REPLY="${!var:-$ANFS_CONFIG_HOME/tools/$1}"
 }
 
 # The shipped settings file of a tool whose config directory is <dir>, into REPLY: <dir>/<tool>.env
 # when it is there (linked into the home), else the package root's copy
-# (<root>/.config/<tool>/<tool>.env), else <dir>/<tool>.env. ANFS_PACKAGE_ROOT as it is now: the
-# environment's, or anfs.local.env's once that is read.
+# (<root>/.config/anfs/tools/<tool>/<tool>.env; anfs's <root>/.config/anfs/anfs.env), else
+# <dir>/<tool>.env. ANFS_PACKAGE_ROOT as it is now: the environment's, or anfs.local.env's once
+# that is read.
 # Usage: _anfs_conf_shipped <dir> <tool>
 _anfs_conf_shipped() {
-  local root="${ANFS_PACKAGE_ROOT:-$HOME}"
+  local root="${ANFS_PACKAGE_ROOT:-$HOME}" rel="anfs/tools/$2"
+  [[ "$2" != anfs ]] || rel=anfs
   REPLY="$1/$2.env"
-  [[ -e "$REPLY" || "${root%/}" == "$HOME" || ! -e "$root/.config/$2/$2.env" ]] || REPLY="$root/.config/$2/$2.env"
+  [[ -e "$REPLY" || "${root%/}" == "$HOME" || ! -e "$root/.config/$rel/$2.env" ]] || REPLY="$root/.config/$rel/$2.env"
 }
 
 # Usage: anfs_conf_files <tool>   (anfs: ~/.config/anfs/anfs.local.env, ~/.config/anfs/anfs.env)

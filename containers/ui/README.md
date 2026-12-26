@@ -136,7 +136,7 @@ pcm down ui && pcm up ui   # after an edit to app.rb or lib/ (views/ and a plugi
 pcm build ui && pcm up ui
 ```
 
-Where it listens is `.env.schema` (`varlock load --path .` checks it). Overrides go in `~/.config/pcm/containers/ui/local.env`, then `pcm up ui` (it recreates the container when its environment changed):
+Where it listens is `.env.schema` (`varlock load --path .` checks it). Overrides go in `~/.config/anfs/tools/pcm/containers/ui/local.env`, then `pcm up ui` (it recreates the container when its environment changed):
 
 ```sh
 # every interface: the LAN can reach it. There is no login, so name what you browse to
@@ -153,7 +153,7 @@ ANFS_UI_HOSTS=mymac.local,192.168.1.20
 | `ANFS_UI_REMOTE_ACTIONS` | `0` | `1` lets other machines run commands. No login, and the container holds the toolkit's write grant |
 | `ANFS_UI_BUS_URL` | `nats://host.containers.internal:47222` | Where the container reaches NATS; change it only with `ANFS_NATS_PORT` in `nats.local.env`. NATS listens on the host's loopback: on macOS gvproxy reaches it there, on Linux anfs/podman's `containers.conf.d/50-anfs.conf` maps `host.containers.internal` to it (pasta's `--map-host-loopback`) |
 
-The reader's password is not a setting: `compose.yml` mounts anfs/nats's own `~/.local/state/nats/users/reader` read-only at `/run/secrets/anfs-bus-reader` (allowed by `x-pcm.allow_mounts`); anfs/nats, installed first, makes it. It is never in the image, the environment or a log.
+The reader's password is not a setting: `compose.yml` mounts anfs/nats's own `~/.local/state/anfs/tools/nats/users/reader` read-only at `/run/secrets/anfs-bus-reader` (allowed by `x-pcm.allow_mounts`); anfs/nats, installed first, makes it. It is never in the image, the environment or a log.
 
 Or on the host, for quick work on it with the tools reachable:
 
@@ -178,7 +178,7 @@ Reads and re-renders an event causes are coalesced: the first at once, then at m
 
 ## Telemetry
 
-Off by default; each part is one setting in `~/.config/pcm/containers/ui/local.env`, then `pcm down ui && pcm up ui`. Neither is an `x-pcm.depends_on`: the ui never starts telemetry or GlitchTip. The **Telemetry** page (`/admin/telemetry`, under Observe in the rail and in the Toolkit menu; the old `/admin/system/telemetry` answers 301, its trials' posts 308) says what is on, where it goes (the endpoint; for errors only GlitchTip's host and the project, never the DSN's key), links to Grafana and GlitchTip, and has the test error's button.
+Off by default; each part is one setting in `~/.config/anfs/tools/pcm/containers/ui/local.env`, then `pcm down ui && pcm up ui`. Neither is an `x-pcm.depends_on`: the ui never starts telemetry or GlitchTip. The **Telemetry** page (`/admin/telemetry`, under Observe in the rail and in the Toolkit menu; the old `/admin/system/telemetry` answers 301, its trials' posts 308) says what is on, where it goes (the endpoint; for errors only GlitchTip's host and the project, never the DSN's key), links to Grafana and GlitchTip, and has the test error's button.
 
 | Setting | Default | What |
 |---|---|---|
@@ -192,7 +192,7 @@ On this machine, with the containers up:
 
 ```sh
 pcm up telemetry && pcm up glitchtip
-env=~/.config/pcm/containers/ui/local.env
+env=~/.config/anfs/tools/pcm/containers/ui/local.env
 echo ANFS_UI_OTLP_ENDPOINT=http://host.containers.internal:4318 >> "$env"
 # the DSN and the issues page straight from bind into the settings, never on screen
 pcm bind glitchtip --as anfs/ui project=anfs-ui org=anfs platform=ruby-rack |
@@ -243,13 +243,13 @@ Gems are in the image (`/usr/local/bundle`) and puma writes only under `/tmp`, s
 | `ANFS_BIN` | `~/.local/bin` | Where `anfs` is without `ANFS_RPC_URL` (the SDK's `exec:`); when it is not there every panel says the API cannot be reached |
 | `ANFS_UI_HOSTS` | none | Extra host names to answer to, comma-separated (required whenever it is reached by another name) |
 | `ANFS_UI_REMOTE_ACTIONS` | off | `1` lets other machines run commands, not only view. There is no login |
-| `ANFS_BUS_URL` | `nats://127.0.0.1:<~/.local/state/nats/port>` | The bus (compose sets it from `ANFS_UI_BUS_URL`) |
+| `ANFS_BUS_URL` | `nats://127.0.0.1:<~/.local/state/anfs/tools/nats/port>` | The bus (compose sets it from `ANFS_UI_BUS_URL`) |
 | `ANFS_BUS_USER` | `reader` | Its user |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | none | Telemetry: the collector's OTLP/HTTP base URL (compose sets it from `ANFS_UI_OTLP_ENDPOINT`); unset, off |
 | `SENTRY_DSN` | none | Errors: GlitchTip's DSN (compose sets it from `ANFS_UI_SENTRY_DSN`); unset, off |
 | `SENTRY_ENVIRONMENT` | `local` | The errors' environment (compose: `ANFS_UI_ENVIRONMENT`) |
 | `ANFS_UI_GRAFANA_URL`, `ANFS_UI_GLITCHTIP_URL` | none | The fleet ui's tiles and Telemetry's links (an http(s) URL; none: no link) |
-| `ANFS_BUS_PASSWORD_FILE` | `~/.local/state/nats/users/reader` | The file holding its password (in the container `/run/secrets/anfs-bus-reader`) |
+| `ANFS_BUS_PASSWORD_FILE` | `~/.local/state/anfs/tools/nats/users/reader` | The file holding its password (in the container `/run/secrets/anfs-bus-reader`) |
 
 ## Test
 

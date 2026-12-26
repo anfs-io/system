@@ -161,7 +161,7 @@ installs the irreducible prerequisites and then hands over to ppm itself:
 - GitHub's published SSH host keys, added to `~/.ssh/known_hosts`
 - anfs itself, by linking its two base packages, [`anfs`](packages/core/README.md) and
   [`ppm`](packages/ppm/README.md), which is what puts `anfs` and `ppm` on your PATH and seeds
-  `~/.config/anfs/` (your source list; each tool's settings are `~/.config/<tool>/<tool>.env`,
+  `~/.config/anfs/` (your source list; each tool's settings are `~/.config/anfs/tools/<tool>/<tool>.env`,
   with this machine's values in `<tool>.local.env` beside it)
 - `anfs source pull`, then `stm install
   system`: the stack that is the rest of the toolkit — `psm`, `wsm`, `dsm` — and the software

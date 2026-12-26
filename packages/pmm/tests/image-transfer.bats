@@ -83,10 +83,10 @@ far() { "$PMM_SSH" far "$(printf '%q ' "$PMM" "$@")"; }
   run far image import "$T/app-arm64-$key.qcow2"
   echo "$output"
   [ "$status" -eq 0 ]
-  [ -f "$FAR_HOME/.local/share/pmm/images/app/arm64/$key.qcow2" ]
-  [ -f "$FAR_HOME/.local/share/pmm/images/app/arm64/$key-efivars.fd" ]
-  [ "$(cat "$FAR_HOME/.local/share/pmm/keys/deb/id_ed25519")" = private ]
-  [ "$(yq -r .imported.resource_key "$FAR_HOME/.local/share/pmm/images/app/arm64/meta.yml")" = "$(def_key s/app arm64)" ]
+  [ -f "$FAR_HOME/.local/share/anfs/tools/pmm/images/app/arm64/$key.qcow2" ]
+  [ -f "$FAR_HOME/.local/share/anfs/tools/pmm/images/app/arm64/$key-efivars.fd" ]
+  [ "$(cat "$FAR_HOME/.local/share/anfs/tools/pmm/keys/deb/id_ed25519")" = private ]
+  [ "$(yq -r .imported.resource_key "$FAR_HOME/.local/share/anfs/tools/pmm/images/app/arm64/meta.yml")" = "$(def_key s/app arm64)" ]
   [ -f "$T/app-arm64-$key.qcow2" ]   # copied, not moved
   # current there: list says built, and build does nothing (deb is not built there)
   run far --json image show app
@@ -94,7 +94,7 @@ far() { "$PMM_SSH" far "$(printf '%q ' "$PMM" "$@")"; }
   run far image build app
   [ "$status" -eq 0 ]
   [[ "$output" == *"up to date ($key, imported)"* ]]
-  [ ! -d "$FAR_HOME/.local/share/pmm/images/deb" ]
+  [ ! -d "$FAR_HOME/.local/share/anfs/tools/pmm/images/deb" ]
   run far --json image import "$T/app-arm64-$key.qcow2"
   [ "$status" -eq 0 ]
   [[ "$output" == *'"imported":false'* ]]
@@ -107,7 +107,7 @@ far() { "$PMM_SSH" far "$(printf '%q ' "$PMM" "$@")"; }
   f="$T/deb-arm64-$key.qcow2"
   run far image import -n "$f"
   [ "$status" -eq 0 ]
-  [ ! -d "$FAR_HOME/.local/share/pmm/images/deb" ]   # -n changes nothing
+  [ ! -d "$FAR_HOME/.local/share/anfs/tools/pmm/images/deb" ]   # -n changes nothing
   # the far host's resource differs (a step it has and the build has not)
   mkdir -p "$T/srcs/s/images/deb/provision"; echo 'echo x' > "$T/srcs/s/images/deb/provision/50-x.sh"
   run far image import "$f"
@@ -117,13 +117,13 @@ far() { "$PMM_SSH" far "$(printf '%q ' "$PMM" "$@")"; }
   [ "$status" -eq 0 ]
   run far --json image show deb
   [ "$(yq -p json -r '.builds[0].state' <<< "$output")" = stale ]
-  rm -rf "$T/srcs/s/images/deb/provision" "$FAR_HOME/.local/share/pmm/images"
+  rm -rf "$T/srcs/s/images/deb/provision" "$FAR_HOME/.local/share/anfs/tools/pmm/images"
   # a corrupt copy
   echo junk >> "$f"
   run far image import "$f"
   [ "$status" -eq 65 ]
   [[ "$output" == *"checksum"* ]]
-  [ ! -f "$FAR_HOME/.local/share/pmm/images/deb/arm64/$key.qcow2" ]
+  [ ! -f "$FAR_HOME/.local/share/anfs/tools/pmm/images/deb/arm64/$key.qcow2" ]
   # no manifest: refused; the wrong --arch: refused
   rm "$T/deb-arm64-$key.manifest.yml"
   run far image import "$f"
@@ -132,7 +132,7 @@ far() { "$PMM_SSH" far "$(printf '%q ' "$PMM" "$@")"; }
   run far image import --arch amd64 "$f"
   [ "$status" -eq 65 ]
   # an ISO image's key is in its disk: a different key there refuses it
-  mkdir -p "$FAR_HOME/.local/share/pmm/keys/deb"; echo other > "$FAR_HOME/.local/share/pmm/keys/deb/id_ed25519"
+  mkdir -p "$FAR_HOME/.local/share/anfs/tools/pmm/keys/deb"; echo other > "$FAR_HOME/.local/share/anfs/tools/pmm/keys/deb/id_ed25519"
   run far image import "$f"
   [ "$status" -eq 65 ]
   [[ "$output" == *"key for deb"* ]]
@@ -146,10 +146,10 @@ far() { "$PMM_SSH" far "$(printf '%q ' "$PMM" "$@")"; }
   run "$PMM" image push app far
   echo "$output"
   [ "$status" -eq 0 ]
-  [ -f "$FAR_HOME/.local/share/pmm/images/app/arm64/$key.qcow2" ]
-  [ "$(yq -r .imported.resource_key "$FAR_HOME/.local/share/pmm/images/app/arm64/meta.yml")" = "$(def_key s/app arm64)" ]
+  [ -f "$FAR_HOME/.local/share/anfs/tools/pmm/images/app/arm64/$key.qcow2" ]
+  [ "$(yq -r .imported.resource_key "$FAR_HOME/.local/share/anfs/tools/pmm/images/app/arm64/meta.yml")" = "$(def_key s/app arm64)" ]
   # the inbox is emptied by the import (--move)
-  [ -z "$(ls "$FAR_HOME/.cache/pmm/inbox")" ]
+  [ -z "$(ls "$FAR_HOME/.cache/anfs/tools/pmm/inbox")" ]
   run "$PMM" --json image push app far
   [ "$status" -eq 0 ]
   [[ "$output" == *"has app (arm64) $key already"* ]]

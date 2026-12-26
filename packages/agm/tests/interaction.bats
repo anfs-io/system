@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # lib/agm/interaction.sh: agm interaction create and list (anfs interaction until anfs-x11ls). A
-# candidate is one JSON line appended to $XDG_STATE_HOME/agm/interactions/<YYYY-MM>.jsonl with where it was run from (the space), the
+# candidate is one JSON line appended to $XDG_STATE_HOME/anfs/tools/agm/interactions/<YYYY-MM>.jsonl with where it was run from (the space), the
 # actor and the session; in a dispatched run (ANFS_RUN) it is printed, not written.
 # Run: bats packages/agm/tests/interaction.bats </dev/null
 
@@ -21,7 +21,7 @@ setup() {
   ln -s "$PKGS/agm/home/.local/bin/agm" "$HOME/.local/bin/agm"
   ln -s "$PKGS/agm/home/.local/lib/agm" "$HOME/.local/lib/agm"
   ln -s "$PKGS/core/home/.config/anfs/anfs.env" "$CFG/anfs/anfs.env"
-  ln -s "$PKGS/agm/home/.config/agm/agm.env" "$CFG/agm/agm.env"
+  ln -s "$PKGS/agm/home/.config/anfs/tools/agm/agm.env" "$CFG/agm/agm.env"
   printf 'organizations: {}\n' > "$CFG/anfs/machine.yml"
   # a space with an id under the spaces root, and one without
   SPACES="$HOME/.local/share/anfs/spaces"
@@ -33,7 +33,7 @@ setup() {
   SYSPATH="$T/sys:/usr/bin:/bin"
   STATE="$HOME/.local/state"
   MONTH=$(TZ=UTC date +%Y-%m)
-  FILE="$STATE/agm/interactions/$MONTH.jsonl"
+  FILE="$STATE/anfs/tools/agm/interactions/$MONTH.jsonl"
 }
 
 # agm in a clean environment (every state path under the test HOME), from directory $CWD (the
@@ -87,14 +87,14 @@ note() {
   [ "$status" -eq 64 ] && [[ "$stderr" == *"--what is one line"* ]]
   t interaction create --kind ask --layers a --what $'a\tb'
   [ "$status" -eq 64 ] && [[ "$stderr" == *"--what has a control character"* ]]
-  [ ! -e "$STATE/agm/interactions" ]
+  [ ! -e "$STATE/anfs/tools/agm/interactions" ]
 }
 
 @test "note outside a space: one line in the month's file, the machine scope, the fields given" {
   note "the bus design" --why 'a "contract" would pay' --cost "3 relays, 2 days" --rot high \
     --link docs/notes/x.md --link r-20261022-4
   [ "$status" -eq 0 ]
-  [[ "$output" =~ ^created\ [0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\ in\ ~/.local/state/agm/interactions/$MONTH.jsonl$ ]]
+  [[ "$output" =~ ^created\ [0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\ in\ ~/.local/state/anfs/tools/agm/interactions/$MONTH.jsonl$ ]]
   [ "$(wc -l < "$FILE" | tr -d ' ')" = 1 ]
   line=$(cat "$FILE")
   [[ "$line" =~ ^\{\"at\":\"$MONTH-[0-9]{2}T[0-9:]{8}\.[0-9]{3}Z\",\"id\":\"[0-9a-f-]{36}\",\"actor\":\"shell:tester\",\"kind\":\"relay\",\"layers\":\[\"anfs\",\"acme-desktop\"\],\"what\":\"the\ bus\ design\",\"why\":\"a\ \\\"contract\\\"\ would\ pay\",\"cost\":\"3\ relays,\ 2\ days\",\"rot\":\"high\",\"links\":\[\"docs/notes/x.md\",\"r-20261022-4\"\]\}$ ]]
@@ -129,7 +129,7 @@ note() {
   [ "$status" -eq 0 ]
   [[ "$output" == '{"at":'*'"what":"x"}' ]]
   [[ "$stderr" == *"in a dispatched run (ANFS_RUN): not created"* ]]
-  [ ! -e "$STATE/agm/interactions" ]
+  [ ! -e "$STATE/anfs/tools/agm/interactions" ]
 }
 
 @test "note: a line over 4096 bytes is refused; --json prints the record" {
@@ -142,11 +142,11 @@ note() {
 }
 
 @test "list: INTERACTION SPACE KIND LAYERS ROT WHAT, newest last; N candidates on a terminal; the list flags" {
-  mkdir -p "$STATE/agm/interactions"
-  cat > "$STATE/agm/interactions/2026-09.jsonl" <<'EOF'
+  mkdir -p "$STATE/anfs/tools/agm/interactions"
+  cat > "$STATE/anfs/tools/agm/interactions/2026-09.jsonl" <<'EOF'
 {"at":"2026-09-30T10:00:00.000Z","id":"a","kind":"ask","layers":["anfs","cnfs"],"what":"old one"}
 EOF
-  cat > "$STATE/agm/interactions/2026-10.jsonl" <<'EOF'
+  cat > "$STATE/anfs/tools/agm/interactions/2026-10.jsonl" <<'EOF'
 {"at":"2026-10-22T09:00:00.000Z","id":"b","space":"abcdefgh23","spacepath":"acme/dev","role":"coordinator","kind":"relay","layers":["anfs","acme-desktop"],"what":"the \"bus\" relays","rot":"high"}
 not json
 {"at":"2026-10-23T09:00:00.000Z","id":"c","space":"abcdefgh23","kind":"workaround","layers":["cnfs"],"what":"a profile","rot":"low"}

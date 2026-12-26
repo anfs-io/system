@@ -18,7 +18,7 @@ setup() {
   mkdir -p "$BATS_TEST_TMPDIR/home"
   export HOME=$(cd -P "$BATS_TEST_TMPDIR/home" && pwd -P)
   ANFS_SOURCES_HOME="$HOME/.local/share/anfs/sources"
-  PPM_STATE_HOME="$HOME/.local/state/ppm"
+  PPM_STATE_HOME="$HOME/.local/state/anfs/tools/ppm"
   PPM_INSTALLED_DIR="$PPM_STATE_HOME/installed"
   export ANFS_STATE_HOME="$HOME/.local/state/anfs"
   mkdir -p "$PPM_INSTALLED_DIR"

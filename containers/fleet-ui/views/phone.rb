@@ -119,7 +119,7 @@ module Views
       return if @hosts.include?(mine.host)
 
       alert(:warning, "The ui does not answer to #{mine.host} yet",
-            "Add ANFS_FLEET_UI_HOSTS=#{mine.host} to ~/.config/pcm/containers/fleet-ui/local.env, then: " \
+            "Add ANFS_FLEET_UI_HOSTS=#{mine.host} to ~/.config/anfs/tools/pcm/containers/fleet-ui/local.env, then: " \
             "pcm down fleet-ui && pcm up fleet-ui")
     end
 

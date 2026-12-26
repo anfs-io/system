@@ -11,7 +11,7 @@ brew:
   macos: [skills]
   linux: [skills]
 # The space-sections contract (lib/anfs/sections.sh): wsm keeps space.yml's top (id, repositories,
-# sections) and its own block, wsm:, in its own schema (home/.local/share/wsm/space.schema.yml),
+# sections) and its own block, wsm:, in its own schema (home/.local/share/anfs/tools/wsm/space.schema.yml),
 # which composes every other package's block (meta: section:)
 # kinds: the kind wsm owns (the kinds register, core's lib/anfs/kinds; anfs-k61py: core names none
 # of it): spaces/<path>/space.yml, at any depth, installed last

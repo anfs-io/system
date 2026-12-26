@@ -69,7 +69,7 @@ deep_notes() {
 }
 
 @test "scale: the references of more files than one awk's call takes are every file's (anfs-939eo)" {
-  local db="$HOME/.cache/dsm/syn0store1.sqlite3"
+  local db="$HOME/.cache/anfs/tools/dsm/syn0store1.sqlite3"
   deep_notes
   fake_awk
   dsm index --rebuild >/dev/null
@@ -80,7 +80,7 @@ deep_notes() {
 }
 
 @test "scale: a scan of the references that fails stops the build and validate, the index kept (anfs-939eo)" {
-  local db="$HOME/.cache/dsm/syn0store1.sqlite3" was
+  local db="$HOME/.cache/anfs/tools/dsm/syn0store1.sqlite3" was
   fake_awk
   dsm index --rebuild >/dev/null
   was=$(sqlite3 "$db" "SELECT count(*) FROM links;")

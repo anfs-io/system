@@ -23,7 +23,7 @@ setup() {
   export HOME="$BATS_TEST_TMPDIR/home"
   ST="$HOME/stub-state"
   SOURCES="$HOME/.local/share/anfs/sources"
-  INSTALLED="$HOME/.local/state/ppm/installed"
+  INSTALLED="$HOME/.local/state/anfs/tools/ppm/installed"
   mkdir -p "$HOME/.local/lib" "$HOME/.local/bin" "$HOME/.config/anfs" "$ST" "$tools" "$SOURCES" "$INSTALLED/anfs"
   export ANFS_LIB="$(cd "$(cd "$packages/../distro/lib/anfs" && pwd)" && pwd)"
   ln -s "$(cd "$packages/../distro/lib/ppm" && pwd)" "$HOME/.local/lib/ppm"
@@ -209,7 +209,7 @@ onboard:
 YML
   cat > "$SOURCES/demo/anfs/packages/delta/install.sh" <<'SH'
 onboard_store_detect() {
-  [[ -n "$(compgen -G "$HOME/.local/state/ppm/installed/demo/[ez]*.yml")" ]] || { onboard_detail "no store"; return 1; }
+  [[ -n "$(compgen -G "$HOME/.local/state/anfs/tools/ppm/installed/demo/[ez]*.yml")" ]] || { onboard_detail "no store"; return 1; }
   onboard_detail "a store"
 }
 onboard_store() { onboard_store_detect; }

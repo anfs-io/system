@@ -20,7 +20,7 @@ setup() {
   export HOME="$BATS_TEST_TMPDIR/home"
   BIN="$HOME/.local/bin"
   ANFS="$BIN/anfs"
-  TRACKER="$HOME/.local/state/ppm/installed"
+  TRACKER="$HOME/.local/state/anfs/tools/ppm/installed"
   local tools="$BATS_TEST_TMPDIR/tools" t
   mkdir -p "$HOME/.local/lib" "$BIN" "$HOME/.config/anfs" "$tools" "$TRACKER/stack" "$TRACKER/core"
   export ANFS_LIB="$(cd "$LIB" && pwd)"

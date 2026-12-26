@@ -38,7 +38,7 @@ agm help coordinator|harnesses|hosts|guard|hooks|jobs
   own coordinator. `agm session claim` is refused (75) while another live session holds it, naming
   the holder. A harness's adapter takes it for a session at the space's root and waits with `agm
   __listen --claim ID [--type G]... [--window D] [--max D] [--hook]` (plumbing). agm ships its
-  instructions, `~/.local/share/agm/coordinator.md`; a space adds its own. Agent definitions
+  instructions, `~/.local/share/anfs/tools/agm/coordinator.md`; a space adds its own. Agent definitions
   (`agents/<name>/agent.yml`, `agm ls|show|validate agent`), long-running agents (`agm
   up|down|status`) and `agm host` are retired (anfs-5biq8).
 - space.yml's `agm:` block is agm's (its schema `section.schema.yml`, package.yml `meta.section`;
@@ -60,7 +60,7 @@ agm help coordinator|harnesses|hosts|guard|hooks|jobs
   `HC_SESSION=anfs`; anfs/herdr's `claude` template makes `hc run claude` an `agm session create`.
 - Lifecycle hooks (`agm help hooks`, lib/agm/hooks.sh): space.yml's `agm.hooks` (start, idle,
   waiting, before-edit, stop; actions read, run, deliver, notify, guard), cascading from the
-  machine's defaults (`~/.config/agm/hooks.yml`, shipped) through the organisation and the space
+  machine's defaults (`~/.config/anfs/tools/agm/hooks.yml`, shipped) through the organisation and the space
   to the machine's overrides; one runner, `agm hook run <event>`. A subspace inherits what it
   does not state.
 - The guard (`agm help guard`): the before-edit hook's `guard: {level, except}`; the harnesses'
@@ -79,11 +79,11 @@ agm help coordinator|harnesses|hosts|guard|hooks|jobs
   already) and agm waits for the runs working to end, at most `AGM_DRAIN_TIMEOUT` seconds (still
   working: the upgrade stops before it changed anything); after, anfsd is restarted when its
   binary changed, and dispatch resumed only when that pause was the upgrade's: one you made stays.
-- Settings: `~/.config/agm/agm.env` (`AGM_INSTRUCTIONS`, `AGM_SESSION_HOST`, `AGM_HOOKS`, `AGM_HOOKS_OFF`, `AGM_HOOK_LIMIT`, `AGM_HOOK_TIMEOUT`, `AGM_GUARD_LEVEL`,
+- Settings: `~/.config/anfs/tools/agm/agm.env` (`AGM_INSTRUCTIONS`, `AGM_SESSION_HOST`, `AGM_HOOKS`, `AGM_HOOKS_OFF`, `AGM_HOOK_LIMIT`, `AGM_HOOK_TIMEOUT`, `AGM_GUARD_LEVEL`,
   `AGM_DRAIN_TIMEOUT`); this machine's values in `agm.local.env`.
 - Interaction candidates (lib/agm/interaction.sh; core's `anfs interaction` until anfs-x11ls):
   `agm interaction create --kind relay --layers anfs,cnfs --what "..." [--why --cost --rot --link]`
-  appends one line to `~/.local/state/agm/interactions/<YYYY-MM>.jsonl`; `agm interaction ls`
+  appends one line to `~/.local/state/anfs/tools/agm/interactions/<YYYY-MM>.jsonl`; `agm interaction ls`
   lists them. The core skill `anfs-interactions` tells an agent when.
 - Messages (lib/agm/message.sh, anfs-iwpr3): one entry is a
   message, an approval to give, work nobody handled, a report or a note; the space is its address,
@@ -93,7 +93,7 @@ agm help coordinator|harnesses|hosts|guard|hooks|jobs
   `--all` the last 30 days). `agm message show <id>`; `agm message answer <id> approve|refuse`
   (an approval: anfsd performs the step, as its record lists), `redispatch|dismiss` (unhandled
   work), `done` (a note or a report); `agm message send --to SPACE [--kind report] <text>|-` (a
-  note to its coordinator: `~/.local/state/agm/messages/<id>.json`, and `message.sent` in the
+  note to its coordinator: `~/.local/state/anfs/tools/agm/messages/<id>.json`, and `message.sent` in the
   space's log, in the coordinator's default wake set), `agm message send --to person --ask
   merge|install|push --job J` (an approval for a job worked in by hand); `agm message count
   [--json]` (anfsd's count per space, a prompt hook's read). Approvals and unhandled work are

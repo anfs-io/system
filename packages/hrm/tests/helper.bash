@@ -27,10 +27,10 @@ hrm_setup() {
   export ANFS_LOG=off ANFS_EVENT_LOG=off COLUMNS=80 GIT_CONFIG_NOSYSTEM=1
   export GIT_CONFIG_GLOBAL="$HOME/.gitconfig"
   mkdir -p -m 700 "$XDG_RUNTIME_DIR"
-  mkdir -p "$HOME/.local/lib" "$HOME/.local/bin" "$HOME/.config/hrm" "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources"
+  mkdir -p "$HOME/.local/lib" "$HOME/.local/bin" "$HOME/.config/anfs/tools/hrm" "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources"
   export ANFS_LIB="$(cd "$lib" && pwd)"
   ln -s "$PKG/home/.local/bin/hrm" "$HOME/.local/bin/hrm"
-  ln -s "$PKG/home/.config/hrm/hrm.env" "$HOME/.config/hrm/hrm.env"
+  ln -s "$PKG/home/.config/anfs/tools/hrm/hrm.env" "$HOME/.config/anfs/tools/hrm/hrm.env"
   ln -s "$PKG/../wsm/home/.local/bin/wsm" "$HOME/.local/bin/wsm"
   PATH="$HOME/.local/bin:$(dirname "$(command -v bash)"):$(dirname "$(command -v git)"):$(dirname "$(command -v yq)"):/usr/bin:/bin:/usr/sbin:/sbin"
   export PATH

@@ -53,7 +53,7 @@ source "$ANFS_LIB_DIR/table.sh"
 # shellcheck source=/dev/null
 if [[ -f "$ANFS_LIB_DIR/config.sh" ]]; then source "$ANFS_LIB_DIR/config.sh"; fi
 
-# tsm's own directories and settings (~/.config/tsm/tsm.env, tsm.local.env)
+# tsm's own directories and settings (~/.config/anfs/tools/tsm/tsm.env, tsm.local.env)
 anfs_tool_paths tsm
 # The config is tailscale's, not tsm's own: it lives in tailscale's directory
 TSM_TAILSCALE_HOME="${TSM_TAILSCALE_HOME:-$XDG_CONFIG_HOME/tailscale}"
@@ -108,7 +108,7 @@ cli_topic environment "Where tsm finds tailscale, its config and its cache"
 topic_join() {
   cat <<'TOPIC'
 The first `tsm join` on a host asks you to confirm the tailnet prerequisites
-(see `tsm help prereqs`) and caches the answer in ~/.cache/tsm/. Re-pointing the
+(see `tsm help prereqs`) and caches the answer in ~/.cache/anfs/tools/tsm/. Re-pointing the
 host at a different tailnet asks again.
 
 Config keys: hostname, tags, ssh, accept_dns, accept_routes, advertise_routes,
@@ -121,11 +121,11 @@ topic_environment() {
   cat <<'TOPIC'
   TSM_TAILSCALE_HOME  tailscale's config directory (default ~/.config/tailscale)
   TSM_CONFIG          Config file (default $TSM_TAILSCALE_HOME/config.yml)
-  TSM_CACHE           Cache dir (default ~/.cache/tsm)
+  TSM_CACHE           Cache dir (default ~/.cache/anfs/tools/tsm)
   TSM_SERVE           What this machine serves (default $TSM_TAILSCALE_HOME/serve.yml)
   TAILSCALE_BIN       Path to the tailscale CLI
 
-The settings (TSM_AUTHKEY_MODE, TSM_AUTOJOIN, TSM_SECRETS_CMD, TSM_SECRETS_FILES) are ~/.config/tsm/tsm.env's: tsm
+The settings (TSM_AUTHKEY_MODE, TSM_AUTOJOIN, TSM_SECRETS_CMD, TSM_SECRETS_FILES) are ~/.config/anfs/tools/tsm/tsm.env's: tsm
 config ls shows them.
 TOPIC
 }

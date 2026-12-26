@@ -58,8 +58,8 @@ fix_provisioner() {
 @test "run -n: the machine on its image's build, its start; no draft, no disk, no record" {
   dry run -n deb --name web1 --cpus 4
   [[ "$output" == *"Run web1"* ]]
-  [[ "$output" == *"make     web1: a disk over deb's build $KEY (arm64), in ~/.local/share/pmm/machines/web1"* ]]
-  [[ "$output" == *"record   web1's settings and build in ~/.local/share/pmm/machines/web1/state.yml"* ]]
+  [[ "$output" == *"make     web1: a disk over deb's build $KEY (arm64), in ~/.local/share/anfs/tools/pmm/machines/web1"* ]]
+  [[ "$output" == *"record   web1's settings and build in ~/.local/share/anfs/tools/pmm/machines/web1/state.yml"* ]]
   [[ "$output" == *"start    web1 on qemu, then waits for its ssh"* ]]
   not mach_exists web1
   dry run --dry-run deb --name web2 --no-start
@@ -78,7 +78,7 @@ fix_provisioner() {
   dry up -n web
   [[ "$output" == *"Up web"*"make     web: a disk over deb's build $KEY"*"start    web on qemu, no screen; then waits for its ssh"* ]]
   [[ "$output" == *"run      fix: setup.fix in web over ssh (its first up)"* ]]
-  [[ "$output" == *"write    ~/.local/state/pmm/logs/machine-web/provision.log, and the time in its record"* ]]
+  [[ "$output" == *"write    ~/.local/state/anfs/tools/pmm/logs/machine-web/provision.log, and the time in its record"* ]]
   not mach_exists web
   cli_run up web >/dev/null
   mach_running web
@@ -107,7 +107,7 @@ fix_provisioner() {
   cli_run run deb --name web1 --no-start >/dev/null
   cli_run "snapshot create" web1 s1 >/dev/null
   dry reset -n web1 s1
-  [[ "$output" == *"Reset web1"*"replace  web1's disk (~/.local/share/pmm/machines/web1): a new empty one over snapshot s1's layer"* ]]
+  [[ "$output" == *"Reset web1"*"replace  web1's disk (~/.local/share/anfs/tools/pmm/machines/web1): a new empty one over snapshot s1's layer"* ]]
   dry reset -n web1
   [[ "$output" == *"a fresh one on its image's current build"*"make     web1: a disk over deb's build $KEY"* ]]
   run cli_run reset web1 s1 </dev/null
@@ -127,7 +127,7 @@ fix_provisioner() {
   [ "$status" -eq 77 ]
   [[ "$output" == *"pmm snapshot create web1 s1 will:"* ]]
   dry "snapshot remove" -n web1 s1
-  [[ "$output" == *"delete   ~/.local/share/pmm/snapshots/web1/s1 (snapshot s1 of web1)"* ]]
+  [[ "$output" == *"delete   ~/.local/share/anfs/tools/pmm/snapshots/web1/s1 (snapshot s1 of web1)"* ]]
   [ -d "$PMM_DATA_HOME/snapshots/web1/s1" ]
   run cli_run "snapshot remove" web1 s1 </dev/null
   [ "$status" -eq 77 ]
@@ -139,7 +139,7 @@ fix_provisioner() {
   network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"
   load_machines
   dry "network create" -n tmp --kind nat --subnet 10.30.0.0/24
-  [[ "$output" == *"define   libvirt network pmm-tmp (nat, 10.30.0.0/24)"*"allow    pmm-tmp in "*"record   ~/.local/share/pmm/networks/tmp/state.yml"* ]]
+  [[ "$output" == *"define   libvirt network pmm-tmp (nat, 10.30.0.0/24)"*"allow    pmm-tmp in "*"record   ~/.local/share/anfs/tools/pmm/networks/tmp/state.yml"* ]]
   not net_installed tmp
   dry "network install" -n lab
   [[ "$output" == *"Install network lab"*"define   libvirt network pmm-lab (nat, 10.20.0.0/24, names under lab"* ]]
@@ -148,7 +148,7 @@ fix_provisioner() {
   dry "network install" -n lab
   [[ "$output" == *"keep     lab: installed (active); started if it is stopped"* ]]
   dry "network remove" -n lab
-  [[ "$output" == *"stop     libvirt network pmm-lab, and undefine it"*"delete   ~/.local/share/pmm/networks/lab (its record)"*"keep     its definition in "* ]]
+  [[ "$output" == *"stop     libvirt network pmm-lab, and undefine it"*"delete   ~/.local/share/anfs/tools/pmm/networks/lab (its record)"*"keep     its definition in "* ]]
   net_installed lab
   run cli_run "network remove" lab </dev/null
   [ "$status" -eq 77 ]
@@ -198,13 +198,13 @@ fix_provisioner() {
   : > "$PMM_DATA_HOME/images/deb/arm64/0000000000000000.qcow2"
   load_images
   dry "image remove" -n deb
-  [[ "$output" == *"Remove deb's builds"*"delete   ~/.local/share/pmm/images/deb/arm64 (arm64: 0000000000000000 $KEY)"*"keep     its resource"* ]]
+  [[ "$output" == *"Remove deb's builds"*"delete   ~/.local/share/anfs/tools/pmm/images/deb/arm64 (arm64: 0000000000000000 $KEY)"*"keep     its resource"* ]]
   [ -f "$PMM_DATA_HOME/images/deb/arm64/$KEY.qcow2" ]
   run cli_run "image remove" deb </dev/null
   [ "$status" -eq 77 ]
   [[ "$output" == *"pmm image remove deb will:"* ]]
   dry "image prune" -n
-  [[ "$output" == *"delete   ~/.local/share/pmm/images/deb/arm64/0000000000000000.qcow2 (superseded"* ]]
+  [[ "$output" == *"delete   ~/.local/share/anfs/tools/pmm/images/deb/arm64/0000000000000000.qcow2 (superseded"* ]]
   [[ "$output" != *"$KEY.qcow2"* ]]
   [ -f "$PMM_DATA_HOME/images/deb/arm64/0000000000000000.qcow2" ]
   run cli_run "image prune" </dev/null

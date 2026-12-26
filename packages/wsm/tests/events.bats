@@ -78,7 +78,7 @@ SH
   [ "$status" -eq 0 ]
   run cat "$CALLS"
   [ "$output" = "heard space.removed acme/main/tech acme" ]
-  [ ! -e "$XDG_STATE_HOME/wsm" ]
+  [ ! -e "$XDG_STATE_HOME/anfs/tools/wsm" ]
   # They are the listener's, kept by anfs: a later install is heard without registering again
   [ -f "$REGISTRATIONS" ]
   rm "$CALLS"

@@ -92,24 +92,24 @@ JSON
   export ANFS_SERVICE_OS=macos
   run hook install_check </dev/null
   [ "$status" -eq 0 ]
-  [ "$output" = "a launchd agent (~/Library/LaunchAgents/io.anfs.ui.plist) running the dashboard on $T/brew/opt/ruby/bin/ruby at http://127.0.0.1:1, its gems in ~/.local/share/anfs-ui/bundle (ppm remove anfs/ui takes both away)" ] || { echo "$output"; false; }
+  [ "$output" = "a launchd agent (~/Library/LaunchAgents/io.anfs.ui.plist) running the dashboard on $T/brew/opt/ruby/bin/ruby at http://127.0.0.1:1, its gems in ~/.local/share/anfs/tools/anfs-ui/bundle (ppm remove anfs/ui takes both away)" ] || { echo "$output"; false; }
   [ ! -e "$PLIST" ]
   run hook post_install </dev/null
   [ "$status" -eq 0 ]
   [[ "$output" == *"notice: the dashboard is on: http://127.0.0.1:"* ]] || { echo "$output"; false; }
   # the bundle: checked, then installed, into the package's own path, frozen
-  grep -q "^bundle check BUNDLE_PATH=$HOME/.local/share/anfs-ui/bundle BUNDLE_FROZEN=true" "$STUB/bundle.log"
+  grep -q "^bundle check BUNDLE_PATH=$HOME/.local/share/anfs/tools/anfs-ui/bundle BUNDLE_FROZEN=true" "$STUB/bundle.log"
   grep -q "^bundle install --quiet" "$STUB/bundle.log"
   grep -q "<string>$PKG/home/.local/bin/anfs-ui</string>" "$PLIST"
   grep -q '<string>__serve</string>' "$PLIST"
   grep -q '<key>KeepAlive</key><true/>' "$PLIST"
-  grep -q "<string>$HOME/.local/state/anfs-ui/ui.log</string>" "$PLIST"
+  grep -q "<string>$HOME/.local/state/anfs/tools/anfs-ui/ui.log</string>" "$PLIST"
   grep -q "launchctl bootstrap gui/$(id -u) $PLIST" "$STUB/svc.log"
   run hook post_remove </dev/null
   [ "$status" -eq 0 ]
   [ ! -e "$PLIST" ]
-  [ ! -e "$HOME/.local/share/anfs-ui/bundle" ]
-  [ ! -e "$HOME/.local/state/anfs-ui" ]
+  [ ! -e "$HOME/.local/share/anfs/tools/anfs-ui/bundle" ]
+  [ ! -e "$HOME/.local/state/anfs/tools/anfs-ui" ]
   grep -q "launchctl bootout gui/$(id -u)/io.anfs.ui" "$STUB/svc.log"
 }
 
@@ -135,7 +135,7 @@ JSON
 
 @test "plugin list: the installed packages' ui plugins, each one's directory inside it, its layer and collection" {
   fixtures
-  mkdir -p "$HOME/.config/anfs-ui"
+  mkdir -p "$HOME/.config/anfs/tools/anfs-ui"
   ANFS_TABLE=json run anfs-ui plugin list </dev/null
   [ "$status" -eq 0 ]
   [ "$(yq -p json -r '.[] | [.package, .collection, .layer] | join(" ")' <<< "$output" | paste -sd, -)" = "anfs/dsm agents agents,anfs/pcm core common,anfs/odd core person" ] || { echo "$output"; false; }
@@ -193,7 +193,7 @@ JSON
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   grep -q "^bundle check" "$STUB/bundle.log"
   not grep -q "^bundle install" "$STUB/bundle.log"
-  grep -q "^bundle exec puma --pidfile $HOME/.local/state/anfs-ui/puma.pid" "$STUB/bundle.log"
+  grep -q "^bundle exec puma --pidfile $HOME/.local/state/anfs/tools/anfs-ui/puma.pid" "$STUB/bundle.log"
   grep -q "^ruby bin/tailwind" "$STUB/ruby.log"
   grep -qx "HOST=127.0.0.1" "$STUB/serve.env"
   grep -qx "RACK_ENV=production" "$STUB/serve.env"
@@ -211,8 +211,8 @@ JSON
 }
 
 @test "the settings: anfs-ui config lists the shipped file's" {
-  mkdir -p "$HOME/.config/anfs-ui"
-  ln -s "$PKG/home/.config/anfs-ui/anfs-ui.env" "$HOME/.config/anfs-ui/anfs-ui.env"
+  mkdir -p "$HOME/.config/anfs/tools/anfs-ui"
+  ln -s "$PKG/home/.config/anfs/tools/anfs-ui/anfs-ui.env" "$HOME/.config/anfs/tools/anfs-ui/anfs-ui.env"
   ANFS_TABLE=tsv run anfs-ui config list </dev/null
   [ "$status" -eq 0 ]
   [[ "$output" == *"ANFS_UI_BIND"$'\t'"127.0.0.1"$'\t'"default"* ]] || { echo "$output"; false; }

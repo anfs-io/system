@@ -261,7 +261,7 @@ setup() {
   jq --arg d "$HOME/spacelib" '. + [{repository: "acme/lib", status: "clean", space: "acme", path: "lib", dir: $d, role: "code", name: "lib", source: "lib"}]' \
     "$STUB/wsm.json" > "$STUB/wsm.tmp" && mv "$STUB/wsm.tmp" "$STUB/wsm.json"
   printf 'repositories:\n  - {source: lib}\n\n# dsm: the space'"'"'s docs store, its register, the notices it takes\ndsm:\n  stores:\n    docs: docs\n' > "$HOME/space.yml"
-  rm -f "$HOME/.cache/dsm/stores.tsv"
+  rm -f "$HOME/.cache/anfs/tools/dsm/stores.tsv"
   git -C "$HOME/lib" commit -q --allow-empty -m "$(printf 'lib work\n\nDsm-Item: acme-k3q7')"
   run wim show acme-k3q7 --json
   [ "$status" -eq 0 ]

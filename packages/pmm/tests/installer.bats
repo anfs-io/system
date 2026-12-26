@@ -202,7 +202,7 @@ v() { load_images; run pmm_validate image "$@"; }
   load_images
   run cmd_image_show nas
   echo "$output"
-  [[ "$output" == *"fix"*"$PMM_CONFIG_HOME/installers/fix"* || "$output" == *"fix"*"~/.config/pmm/installers/fix"* ]]
+  [[ "$output" == *"fix"*"$PMM_CONFIG_HOME/installers/fix"* || "$output" == *"fix"*"~/.config/anfs/tools/pmm/installers/fix"* ]]
   [[ "$output" != *finalize* ]]
   ANFS_JSON=1 run cmd_image_show nas
   [ "$(yq -p json -r .installer.kind <<< "$output")" = fix ]

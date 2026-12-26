@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034,SC2153,SC2190 # the globals are format.sh's and dsm's (I_*, U_*, R_*, DOC_*, P_*)
 # dsm's index of a source (anfs-adru2): one SQLite database per source, in dsm's cache
-# ($XDG_CACHE_HOME/dsm/<store id>.sqlite3), never in the repo. Git stays the single truth: the
+# ($XDG_CACHE_HOME/anfs/tools/dsm/<store id>.sqlite3), never in the repo. Git stays the single truth: the
 # index holds only what can be read again from git (and the event log's files), so deleting it
 # loses nothing (dsm index --rebuild, or any read, builds it again). Sourced by dsm after
 # format.sh, for dsm index and every reader: the index is the only one (anfs-2qwi5); dsm show

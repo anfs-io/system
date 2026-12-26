@@ -146,7 +146,7 @@ fm() { yq --front-matter=extract -o=json -I=0 '.' "$1"; }
 
 @test "run --due: the entries whose schedule: is due, once (anfsd runs it); -a every store; a wrong schedule warned" {
   printf 'rsm:\n  reports:\n    - {name: weekly, report: weekly-summary, schedule: "daily 06:00", since: 6h}\n    - {name: never, report: weekly-summary}\n    - {name: odd, report: weekly-summary, schedule: hourly}\n' >> "$HOME/spaces/acme/space.yml"
-  rm -f "$HOME/.cache/dsm/stores.tsv"
+  rm -f "$HOME/.cache/anfs/tools/dsm/stores.tsv"
   run rsm run --due
   [ "$status" -eq 1 ]   # odd's schedule
   [[ "$output" == *"odd: schedule: hourly"* ]]

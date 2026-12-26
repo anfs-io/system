@@ -63,7 +63,7 @@ skills:
 `psm remove` drops one claim (`--by <claim>`, else `manual`) and takes the skill away only when
 none is left: `keep <address>: still asked for by stack:...` says why it stayed.
 
-The record is `~/.local/state/psm/skills.yml`: each skill's address (and the addresses it was
+The record is `~/.local/state/anfs/tools/psm/skills.yml`: each skill's address (and the addresses it was
 asked for by), how it is installed (`link` or `npx`), the source's commit or the CLI's version,
 who asked, and when.
 
@@ -108,7 +108,7 @@ plan, each link made or taken away and each record entry, and changes nothing. `
 remove` and an install of a whole source ask first; `-y` does not.
 
 When something is in the way of a link (a copy of the skill made before psm, at
-`~/.claude/skills/<name>`), psm moves it aside to `~/.local/state/psm/backup/<time>/` only when
+`~/.claude/skills/<name>`), psm moves it aside to `~/.local/state/anfs/tools/psm/backup/<time>/` only when
 every file in it is a version of the source's own; anything else stays where it is, and the
 install fails naming the file.
 
@@ -156,8 +156,8 @@ See [wsm's README](../wsm/README.md#skills-down-the-spaces).
 | --- | --- |
 | `~/.agents/skills/<name>` | every skill, the shared place |
 | `<harness folder>/<name>` | a source's skill, linked for a harness (`~/.claude/skills/<name>`) |
-| `~/.local/state/psm/skills.yml` | the record |
-| `~/.local/state/psm/backup/` | what was moved out of a link's way |
+| `~/.local/state/anfs/tools/psm/skills.yml` | the record |
+| `~/.local/state/anfs/tools/psm/backup/` | what was moved out of a link's way |
 
 Developers: [AGENTS.md](AGENTS.md) holds how psm works inside, and what the skills CLI does that
 its own documentation does not say.

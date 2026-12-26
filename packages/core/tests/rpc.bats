@@ -730,7 +730,7 @@ SH
   # anfs's forwarders: anfs package is ppm (anfsd denies a write in both forms)
   [ "$(q '.aliases.package')" = '"ppm"' ]
   [ "$(q '.aliases.iso')" = '"iso"' ]
-  [ "$(q '[.watch[] | select(. == "'"$BIN/pcm"'" or . == "'"$ANFS_LIB/methods.sh"'" or . == "'"$HOME/.local/state/ppm/installed"'")] | length')" = 3 ]
+  [ "$(q '[.watch[] | select(. == "'"$BIN/pcm"'" or . == "'"$ANFS_LIB/methods.sh"'" or . == "'"$HOME/.local/state/anfs/tools/ppm/installed"'")] | length')" = 3 ]
   run rpc <<<"$(req anfs.__rpctable)"
   [ "$output" = "$(fail -32601 '"no method anfs.__rpctable (rpc.discover lists them)"')" ]
   [[ "$(q '[.discover.methods[].name] | join(" ")')" != *rpctable* ]]
@@ -741,9 +741,9 @@ SH
   # the organisation anfs, its source anfs/kernel holding both packages
   mkdir -p "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources/anfs/kernel/packages/pcm" "$HOME/.local/share/anfs/sources/anfs/kernel/packages/core"
   printf 'organizations:\n  anfs:\n    origin: anfs-io\n    sources:\n      kernel: {origin: system}\n' > "$HOME/.config/anfs/machine.yml"
-  mkdir -p "$HOME/.local/state/ppm/installed/anfs"
-  printf 'version: 0.3.0\nfiles:\n  - ".config/pcm/pcm.env"\n  - ".local/bin/pcm"\n' > "$HOME/.local/state/ppm/installed/anfs/pcm.yml"
-  printf 'version: 0.2.0\nfiles:\n  - ".local/bin/anfs"\n  - ".local/lib/anfs/"\n' > "$HOME/.local/state/ppm/installed/anfs/core.yml"
+  mkdir -p "$HOME/.local/state/anfs/tools/ppm/installed/anfs"
+  printf 'version: 0.3.0\nfiles:\n  - ".config/anfs/tools/pcm/pcm.env"\n  - ".local/bin/pcm"\n' > "$HOME/.local/state/anfs/tools/ppm/installed/anfs/pcm.yml"
+  printf 'version: 0.2.0\nfiles:\n  - ".local/bin/anfs"\n  - ".local/lib/anfs/"\n' > "$HOME/.local/state/anfs/tools/ppm/installed/anfs/core.yml"
   run rpc <<<"$(req rpc.discover)"
   [ "$status" -eq 0 ]
   json=$output

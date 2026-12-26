@@ -22,7 +22,7 @@ setup() {
   GITSRC_REPOS_DIR="$ANFS_SOURCES_HOME"
   GITSRC_LINK_LOCAL=false
   printf 'organizations:\n  user: {resolve: auto, sources: {anfs: {origin: "file:///x/user.git"}}}\n  stack: {resolve: auto, sources: {anfs: {origin: "file:///x/stack.git"}}}\n' > "$GITSRC_LIST"
-  PPM_STATE_HOME="$HOME/.local/state/ppm"
+  PPM_STATE_HOME="$HOME/.local/state/anfs/tools/ppm"
   PPM_INSTALLED_DIR="$PPM_STATE_HOME/installed"
   export ANFS_STATE_HOME="$HOME/.local/state/anfs"
   mkdir -p "$PPM_INSTALLED_DIR"

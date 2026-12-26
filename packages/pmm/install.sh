@@ -16,7 +16,7 @@ EOF2
 
 # Refuse removal while machines run (override with ppm remove -f)
 pre_remove() {
-  local run="${XDG_STATE_HOME:-$HOME/.local/state}/pmm/run" dir running=""
+  local run="${XDG_STATE_HOME:-$HOME/.local/state}/anfs/tools/pmm/run" dir running=""
   # a project's machine is a level deeper: run/<project>/<name>/
   for dir in "$run"/*/ "$run"/*/*/; do
     dir="${dir%/}"

@@ -18,9 +18,9 @@ anfs bus nats -- stream info ANFS
   tools' current state on the bus (anfs-1e99h): `anfs_kv_get <owner> <bucket> <key>`,
   `anfs_kv_put <owner> <key> <value>` (the owner's own bucket, made at its first key),
   `anfs_kv_del`, `anfs_kv_keys`. The base (anfs/system) ships nothing of the bus.
-- `~/.local/share/nats/<version>/{nats-server,nats}`, linked from `~/.local/bin`; the downloads
-  in `~/.cache/nats/<version>/` (checked against the pins; a mismatch installs nothing).
-- `~/.local/state/nats/` (0700): `server.conf` (0600, rendered from the settings: never edit it),
+- `~/.local/share/anfs/tools/nats/<version>/{nats-server,nats}`, linked from `~/.local/bin`; the downloads
+  in `~/.cache/anfs/tools/nats/<version>/` (checked against the pins; a mismatch installs nothing).
+- `~/.local/state/anfs/tools/nats/` (0700): `server.conf` (0600, rendered from the settings: never edit it),
   `users/{anfsd,admin,reader,agm,ppm,<organisation>...}` (a password each, made once, kept by a reinstall), `port`,
   `jetstream/` (the store), `nats-server.log` (macOS).
 - The service: `~/Library/LaunchAgents/io.anfs.nats.plist` (macOS), or
@@ -33,7 +33,7 @@ subscribes to `anfs.>` and keeps its own consumers on `ANFS` (the ui's: `ui`, wi
 
 ## Settings
 
-`~/.config/nats/nats.env` (linked) documents them; this machine's values go in
+`~/.config/anfs/tools/nats/nats.env` (linked) documents them; this machine's values go in
 `nats.local.env`, then `anfs bus restart nats`: `ANFS_NATS_PORT`, `ANFS_NATS_HTTP_PORT`,
 `ANFS_NATS_MAX_FILE` (JetStream's disk cap, 2GiB: every stream's size is reserved out of it when
 the stream is made, so a hub's ANFS and its leaves' staging streams must fit in it together;
@@ -71,7 +71,7 @@ spaces from there (a leaf's deliveries are its own to forge). A hub with no leav
 `HOST`; a host that is no hub has no accounts. A host's JetStream store moves into the account's
 directory (`jetstream/HOST`, back to `jetstream/$G`) when it becomes a hub or stops being one,
 with NATS stopped (`anfs bus reload|restart nats` and the install do it). On the leaf, a
-remote per hub it joined, signed with its key (`~/.local/state/dvm/bus.nk`, never printed), and
+remote per hub it joined, signed with its key (`~/.local/state/anfs/tools/dvm/bus.nk`, never printed), and
 NATS's `js_ack_fc_v2` (its source's flow control named by its domain); a hub's URL is
 `nats-leaf://<hub>:7422` unless `ANFS_NATS_JOIN_URLS=<hub>=<url> ...` names it. A host may be a
 leaf in one join and the hub of another. `link.env` beside server.conf is what anfsd and `anfs

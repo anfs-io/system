@@ -4,7 +4,7 @@
 #
 # Networks are not in sources (units/resources.md, decided 2026-12-15): no network definition is
 # portable, its subnet or bridge being the host's and its LAN's. A host's networks are its pmm
-# config, $PMM_NETWORKS_FILE (~/.config/pmm/networks.yml: name -> {kind, subnet, interface,
+# config, $PMM_NETWORKS_FILE (~/.config/anfs/tools/pmm/networks.yml: name -> {kind, subnet, interface,
 # domain}), each `local/<name>`, or made with `pmm network create`. A project's pmm.yml declares
 # its own under its top-level networks: (Compose's): made with its machines, named
 # <project>_<name>, and `external: true` names a host network instead (project.sh).

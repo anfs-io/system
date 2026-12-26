@@ -5,7 +5,7 @@ together, in order. Between releases, each part's main branch carries the next m
 pre-release, `X.Y.0-dev.N`. ("vrm" is a placeholder name.)
 
 A release goes through four stages. vrm writes each one to the release's state as it happens
-(`$XDG_STATE_HOME/vrm/<release>/current.json`, shown by `vrm status`):
+(`$XDG_STATE_HOME/anfs/tools/vrm/<release>/current.json`, shown by `vrm status`):
 
 1. **Cut.** Pick the window and the version. The window runs from where the last release ended
    to each part's branch now. The last release's end is its record in the docs store or, failing

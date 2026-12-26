@@ -58,7 +58,7 @@ setup() {
     REPO_NAMES=(${ANFS_SRC_NAMES[@]+"${ANFS_SRC_NAMES[@]}"})
     REPO_URLS=(${ANFS_SRC_DIRS[@]+"${ANFS_SRC_DIRS[@]}"})
   }
-  PPM_INSTALLED_DIR="$HOME/.local/state/ppm/installed"
+  PPM_INSTALLED_DIR="$HOME/.local/state/anfs/tools/ppm/installed"
   mkdir -p "$PPM_INSTALLED_DIR"
   # the register (core's kinds: packages is ppm's), loaded before any tracker is there
   anfs_kinds_load

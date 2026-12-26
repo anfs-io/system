@@ -133,7 +133,7 @@ at() { grep -n -m1 -- "$1" "$LOG" | cut -d: -f1; }
 @test "the dashboard depends on the bus: anfs/ui's container.yml depends: nats and anfsd; its reader mount is required" {
   [ "$(yq -r '.depends | join(" ")' "$REPO/containers/ui/container.yml")" = "nats anfsd" ]
   # a plain volume (allowed), not pcm 0.13's optional x-pcm.mounts source:, which is gone
-  yq -r '.services.ui.volumes[]' "$REPO/containers/ui/compose.yml" | grep -qx '${HOME}/.local/state/nats/users/reader:/run/secrets/anfs-bus-reader:ro'
+  yq -r '.services.ui.volumes[]' "$REPO/containers/ui/compose.yml" | grep -qx '${HOME}/.local/state/anfs/tools/nats/users/reader:/run/secrets/anfs-bus-reader:ro'
   [ "$(yq -r '.["x-pcm"].mounts // [] | length' "$REPO/containers/ui/compose.yml")" = 0 ]
 }
 

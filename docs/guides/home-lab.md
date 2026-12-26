@@ -71,7 +71,7 @@ cim setup
 
 ## 2. The site
 
-A site is a directory, a git repo of its own, under `~/.config/cim/sites/<site>/` (or
+A site is a directory, a git repo of its own, under `~/.config/anfs/tools/cim/sites/<site>/` (or
 `CIM_SITES_DIR`):
 
 ```sh
@@ -89,7 +89,7 @@ cim site use home
 | `ssh/authorized_keys` | the keys the site's hosts allow | |
 
 What cim learns and keeps (records, discovery, logs, credentials it makes) is in
-`~/.local/state/cim/sites/<site>/`, never in the site's repo. Edit `ip_blocks` in
+`~/.local/state/anfs/tools/cim/sites/<site>/`, never in the site's repo. Edit `ip_blocks` in
 `inventory/group_vars/all.yml` to your LAN's plan before you define the machines (`cim device define`).
 
 ## 3a. Real machines

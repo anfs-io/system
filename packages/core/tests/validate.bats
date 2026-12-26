@@ -21,11 +21,11 @@ setup() {
   ANFS="$core/distro/bin/anfs"
   T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
   export HOME="$T/home"
-  mkdir -p "$HOME/.local/bin" "$HOME/.config/anfs" "$HOME/.config/fake" "$HOME/.local/state" "$HOME/.cache" "$T/tmp"
+  mkdir -p "$HOME/.local/bin" "$HOME/.config/anfs" "$HOME/.config/anfs/tools/fake" "$HOME/.local/state" "$HOME/.cache" "$T/tmp"
   printf 'organizations:\n' > "$HOME/.config/anfs/machine.yml"
   # fake: a tool on core's libraries, in its package (meta.kinds: widgets), linked into the bin
   PKG="$T/src/packages/fake"
-  mkdir -p "$PKG/home/.local/bin" "$PKG/home/.config/fake"
+  mkdir -p "$PKG/home/.local/bin" "$PKG/home/.config/anfs/tools/fake"
   cat > "$PKG/package.yml" <<'EOF'
 version: 0.1.0
 description: "fake: widgets"
@@ -71,8 +71,8 @@ cli_dispatch "$@"
 SH
   chmod +x "$PKG/home/.local/bin/fake"
   ln -s "$PKG/home/.local/bin/fake" "$HOME/.local/bin/fake"
-  printf '# fake settings\n# Where the widgets are\n#FAKE_WIDGETS=~/widgets\n# A token\n#FAKE_TOKEN=\n' > "$PKG/home/.config/fake/fake.env"
-  ln -s "$PKG/home/.config/fake/fake.env" "$HOME/.config/fake/fake.env"
+  printf '# fake settings\n# Where the widgets are\n#FAKE_WIDGETS=~/widgets\n# A token\n#FAKE_TOKEN=\n' > "$PKG/home/.config/anfs/tools/fake/fake.env"
+  ln -s "$PKG/home/.config/anfs/tools/fake/fake.env" "$HOME/.config/anfs/tools/fake/fake.env"
   # bare: a tool with a kind and no rules, and no settings
   BARE="$T/src/packages/bare"
   mkdir -p "$BARE/home/.local/bin"
@@ -215,7 +215,7 @@ t() {
   t ANFS_TABLE=tsv fake validate config
   [ "$status" -eq 0 ]
   [[ "$output" == $'fake\tconfig\tok\t'* ]]
-  printf 'FAKE_WIDGETS=/srv/w\nFAKE_WIDGTES=/srv/typo\n' > "$HOME/.config/fake/fake.local.env"
+  printf 'FAKE_WIDGETS=/srv/w\nFAKE_WIDGTES=/srv/typo\n' > "$HOME/.config/anfs/tools/fake/fake.local.env"
   t FAKE_TOKEN=s3cr3t-value-123 FAKE_COLOUR=red fake validate config --json
   [ "$status" -eq 0 ]
   not grep -q 's3cr3t' <<< "$output"
@@ -351,9 +351,9 @@ t() {
 
 @test "anfs validate: anfs's settings, then every installed tool's config and installed, each row's tool" {
   # what ppm recorded: fake and bare, installed (their links into the bin)
-  mkdir -p "$HOME/.local/state/ppm/installed/test"
-  printf 'version: "0.1.0"\nfiles:\n  - ".local/bin/fake"\n' > "$HOME/.local/state/ppm/installed/test/fake.yml"
-  printf 'version: "0.1.0"\nfiles:\n  - ".local/bin/bare"\n' > "$HOME/.local/state/ppm/installed/test/bare.yml"
+  mkdir -p "$HOME/.local/state/anfs/tools/ppm/installed/test"
+  printf 'version: "0.1.0"\nfiles:\n  - ".local/bin/fake"\n' > "$HOME/.local/state/anfs/tools/ppm/installed/test/fake.yml"
+  printf 'version: "0.1.0"\nfiles:\n  - ".local/bin/bare"\n' > "$HOME/.local/state/anfs/tools/ppm/installed/test/bare.yml"
   t "$ANFS" validate --json
   [ "$(jq -e 'type == "array"' <<< "$output")" = true ] || { echo "$output"; false; }
   [ "$(jq -r '[.[] | select(.tool == "fake") | .thing + " " + .rule + " " + .status] | join(",")' <<< "$output")" = \

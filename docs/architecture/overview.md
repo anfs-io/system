@@ -215,10 +215,10 @@ Each tool keeps to its own directories and the XDG layout:
 
 | Kind | Where | Holds |
 | --- | --- | --- |
-| config | `~/.config/<tool>/` | what you declare: `<tool>.local.env` (this machine's settings), beside the package's shipped `<tool>.env` |
-| state | `~/.local/state/<tool>/` | what a tool recorded: install records, the event log, machines' runs |
-| data | `~/.local/share/<tool>/` | content: source clones, volumes, disks, image builds |
-| cache | `~/.cache/<tool>/` | what can be rebuilt: ISOs, compose overrides |
+| config | `~/.config/anfs/tools/<tool>/` | what you declare: `<tool>.local.env` (this machine's settings), beside the package's shipped `<tool>.env` |
+| state | `~/.local/state/anfs/tools/<tool>/` | what a tool recorded: install records, the event log, machines' runs |
+| data | `~/.local/share/anfs/tools/<tool>/` | content: source clones, volumes, disks, image builds |
+| cache | `~/.cache/anfs/tools/<tool>/` | what can be rebuilt: ISOs, compose overrides |
 
 Your spaces and your agents' jobs are data too, beside the sources: `~/.local/share/anfs/spaces`
 and `~/.local/share/anfs/jobs` (`$XDG_DATA_HOME/anfs/`). The tools write nothing in

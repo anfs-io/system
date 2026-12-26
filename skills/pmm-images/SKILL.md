@@ -1,6 +1,6 @@
 ---
 name: pmm-images
-description: "Create or edit pmm VM image resources — the image.yml, cloud image or answer file (preseed.cfg / kickstart.ks), provision steps, files/, test.sh and README in an anfs source (a repo's images/<name>/, or ~/.config/pmm/images/<name>/), and a machine's first boot (user_data:, cloud-init). Use when the user wants a new VM image, to add software or configuration to one (a provision step), to change a shipped image such as debian-13 without forking it (from: its own name), to point an image at an ISO or a distro's cloud image, to write a machine's user_data, to write a provisioner (what runs a kind of step, e.g. ansible), or to make `pmm validate image` pass."
+description: "Create or edit pmm VM image resources — the image.yml, cloud image or answer file (preseed.cfg / kickstart.ks), provision steps, files/, test.sh and README in an anfs source (a repo's images/<name>/, or ~/.config/anfs/tools/pmm/images/<name>/), and a machine's first boot (user_data:, cloud-init). Use when the user wants a new VM image, to add software or configuration to one (a provision step), to change a shipped image such as debian-13 without forking it (from: its own name), to point an image at an ISO or a distro's cloud image, to write a machine's user_data, to write a provisioner (what runs a kind of step, e.g. ansible), or to make `pmm validate image` pass."
 ---
 
 # pmm image resources
@@ -28,7 +28,7 @@ directory. Read it before changing an image and again after.
 pmm reads resources from **sources**, in priority order. A plain name is the first source that
 has it; `<org>/<name>` picks one (`pmm image list` shows the shadowed ones):
 
-1. `local`: `~/.config/pmm/images/<name>/` (`$PMM_IMAGES_HOME`), not in git
+1. `local`: `~/.config/anfs/tools/pmm/images/<name>/` (`$PMM_IMAGES_HOME`), not in git
 2. every anfs source with an `images/` directory (a kind of its own; `machines/images/` before
    pmm 0.15 is still read for one release, with a warning: `git mv machines/images images`), in anfs's priority order (`anfs source list`: this machine's `~/.config/anfs/machine.yml`, the
    organisations' declarations, then the tool's own list; `anfs/kernel` ships `debian-13` and `fedora-44`, and their ISO installs `-netinst`; `anfs/extensions` ships images by capability, `solana-dev` and `rails-dev`, for the machines an organization's source defines; the anfs/anfs source adds `anfs-dev` and
@@ -225,8 +225,8 @@ systemctl enable nginx
 ## Writing a provisioner
 
 A provisioner is an executable named for the extension it runs: `yml` runs `provision/*.yml`.
-pmm looks in `~/.config/pmm/provisioners/<ext>` (yours, and where a package stows one:
-`packages/<pkg>/home/.config/pmm/provisioners/yml`, with what it needs declared in `package.yml`,
+pmm looks in `~/.config/anfs/tools/pmm/provisioners/<ext>` (yours, and where a package stows one:
+`packages/<pkg>/home/.config/anfs/tools/pmm/provisioners/yml`, with what it needs declared in `package.yml`,
 e.g. `brew: [ansible]`), then `~/.local/lib/pmm/provisioners/<ext>` (pmm's `sh` and `anfs`). pmm
 does not change to gain one. Read `sh` (twenty lines) and `anfs` first: `ls "$(dirname "$(command -v pmm)")/../lib/pmm/provisioners"`.
 

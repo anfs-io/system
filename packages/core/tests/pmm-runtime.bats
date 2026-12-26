@@ -84,7 +84,7 @@ setup() {
 @test "bin/pmm's ssh config is \$PMM_STATE_HOME/ssh_config; core/pmm ships the one Include" {
   grep -qx ': "${PMM_SSH_CONFIG=$PMM_STATE_HOME/ssh_config}"' "$PMM_PKG/home/.local/bin/pmm"
   f="$PMM_PKG/home/.ssh/config.d/05-pmm.conf"
-  [ "$(grep -v '^#' "$f" | grep .)" = "Include ~/.local/state/pmm/ssh_config" ]
+  [ "$(grep -v '^#' "$f" | grep .)" = "Include ~/.local/state/anfs/tools/pmm/ssh_config" ]
 }
 
 @test "ssh_config_write writes \$PMM_STATE_HOME/ssh_config and nothing under ~/.ssh" {
