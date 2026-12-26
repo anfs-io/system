@@ -16,6 +16,7 @@ require_relative "tools/cxm"
 require_relative "tools/dsm"
 require_relative "tools/fleet"
 require_relative "tools/tsm"
+require_relative "tools/wim"
 
 module Anfs
   module SDK
@@ -381,28 +382,23 @@ module Anfs
       "cxm.git.check" => "read",
       "cxm.validate.context" => "read",
       "cxm.validate.config" => "read",
-      "dsm.item.list" => "read",
-      "dsm.item.show" => "read",
-      "dsm.feature.list" => "read",
       "dsm.doc.list" => "read",
       "dsm.decision.list" => "read",
-      "dsm.graph.show" => "read",
       "dsm.search" => "read",
       "dsm.count" => "read",
       "dsm.index" => "write",
-      "dsm.unit.list" => "read",
-      "dsm.unit.render" => "write",
-      "dsm.item.create" => "write",
       "dsm.doc.create" => "write",
-      "dsm.item.update" => "write",
-      "dsm.item.log.create" => "write",
-      "dsm.item.promote" => "write",
-      "dsm.item.verify" => "write",
-      "dsm.item.ask" => "write",
-      "dsm.item.answer" => "write",
-      "dsm.item.wait" => "read",
-      "dsm.item.question.list" => "read",
-      "dsm.item.question.show" => "read",
+      "dsm.record.list" => "read",
+      "dsm.record.show" => "read",
+      "dsm.record.create" => "write",
+      "dsm.record.update" => "write",
+      "dsm.record.resolve" => "read",
+      "dsm.record.commit" => "write",
+      "dsm.record.ask" => "write",
+      "dsm.record.answer" => "write",
+      "dsm.record.wait" => "read",
+      "dsm.record.question.list" => "read",
+      "dsm.record.question.show" => "read",
       "dsm.notice.post" => "write",
       "dsm.notice.list" => "read",
       "dsm.notice.show" => "read",
@@ -425,8 +421,8 @@ module Anfs
       "dsm.git.diff" => "read",
       "dsm.git.status" => "read",
       "dsm.git.check" => "read",
-      "dsm.validate.item" => "read",
-      "dsm.validate.unit" => "read",
+      "dsm.git.branch.list" => "read",
+      "dsm.validate.question" => "read",
       "dsm.validate.doc" => "read",
       "dsm.validate.notice" => "read",
       "dsm.validate.config" => "read",
@@ -464,7 +460,29 @@ module Anfs
       "tsm.git.status" => "read",
       "tsm.git.check" => "read",
       "tsm.validate.config" => "read",
-      "tsm.validate.installed" => "read"
+      "tsm.validate.installed" => "read",
+      "wim.item.list" => "read",
+      "wim.item.show" => "read",
+      "wim.feature.list" => "read",
+      "wim.decision.list" => "read",
+      "wim.graph.show" => "read",
+      "wim.count" => "read",
+      "wim.unit.list" => "read",
+      "wim.unit.render" => "write",
+      "wim.item.create" => "write",
+      "wim.item.update" => "write",
+      "wim.item.log.create" => "write",
+      "wim.item.promote" => "write",
+      "wim.item.verify" => "write",
+      "wim.validate.store" => "read",
+      "wim.git.history.list" => "read",
+      "wim.git.history.show" => "read",
+      "wim.git.diff" => "read",
+      "wim.git.status" => "read",
+      "wim.git.check" => "read",
+      "wim.validate.item" => "read",
+      "wim.validate.unit" => "read",
+      "wim.validate.config" => "read"
     }.freeze
 
     # Each method whose result the schema declares, by name: the class its result is made
@@ -632,15 +650,14 @@ module Anfs
       "cxm.git.status" => [Tools::Cxm::Git::StatusResult],
       "cxm.validate.context" => [Tools::Cxm::Validate::ContextResult],
       "cxm.validate.config" => [Tools::Cxm::Validate::ConfigResult],
-      "dsm.item.list" => [Tools::Dsm::Item::ListResult],
-      "dsm.item.show" => Tools::Dsm::Item::ShowResult,
-      "dsm.feature.list" => [Tools::Dsm::Feature::ListResult],
       "dsm.doc.list" => [Tools::Dsm::Doc::ListResult],
       "dsm.decision.list" => [Tools::Dsm::Decision::ListResult],
-      "dsm.graph.show" => [Tools::Dsm::Graph::ShowResult],
       "dsm.search" => [Tools::Dsm::SearchResult],
-      "dsm.unit.list" => [Tools::Dsm::Unit::ListResult],
-      "dsm.item.question.show" => Tools::Dsm::Item::Question::ShowResult,
+      "dsm.record.list" => [Tools::Dsm::Record::ListResult],
+      "dsm.record.show" => Tools::Dsm::Record::ShowResult,
+      "dsm.record.resolve" => [Tools::Dsm::Record::ResolveResult],
+      "dsm.record.question.list" => [Tools::Dsm::Record::Question::ListResult],
+      "dsm.record.question.show" => Tools::Dsm::Record::Question::ShowResult,
       "dsm.notice.list" => [Tools::Dsm::Notice::ListResult],
       "dsm.store.list" => [Tools::Dsm::Store::ListResult],
       "dsm.store.show" => Tools::Dsm::Store::ShowResult,
@@ -650,8 +667,8 @@ module Anfs
       "dsm.git.history.show" => Tools::Dsm::Git::History::ShowResult,
       "dsm.git.diff" => [Tools::Dsm::Git::DiffResult],
       "dsm.git.status" => [Tools::Dsm::Git::StatusResult],
-      "dsm.validate.item" => [Tools::Dsm::Validate::ItemResult],
-      "dsm.validate.unit" => [Tools::Dsm::Validate::UnitResult],
+      "dsm.git.branch.list" => [Tools::Dsm::Git::Branch::ListResult],
+      "dsm.validate.question" => [Tools::Dsm::Validate::QuestionResult],
       "dsm.validate.doc" => [Tools::Dsm::Validate::DocResult],
       "dsm.validate.notice" => [Tools::Dsm::Validate::NoticeResult],
       "dsm.validate.config" => [Tools::Dsm::Validate::ConfigResult],
@@ -674,7 +691,21 @@ module Anfs
       "tsm.git.diff" => [Tools::Tsm::Git::DiffResult],
       "tsm.git.status" => [Tools::Tsm::Git::StatusResult],
       "tsm.validate.config" => [Tools::Tsm::Validate::ConfigResult],
-      "tsm.validate.installed" => [Tools::Tsm::Validate::InstalledResult]
+      "tsm.validate.installed" => [Tools::Tsm::Validate::InstalledResult],
+      "wim.item.list" => [Tools::Wim::Item::ListResult],
+      "wim.item.show" => Tools::Wim::Item::ShowResult,
+      "wim.feature.list" => [Tools::Wim::Feature::ListResult],
+      "wim.decision.list" => [Tools::Wim::Decision::ListResult],
+      "wim.graph.show" => [Tools::Wim::Graph::ShowResult],
+      "wim.unit.list" => [Tools::Wim::Unit::ListResult],
+      "wim.validate.store" => [Tools::Wim::Validate::StoreResult],
+      "wim.git.history.list" => [Tools::Wim::Git::History::ListResult],
+      "wim.git.history.show" => Tools::Wim::Git::History::ShowResult,
+      "wim.git.diff" => [Tools::Wim::Git::DiffResult],
+      "wim.git.status" => [Tools::Wim::Git::StatusResult],
+      "wim.validate.item" => [Tools::Wim::Validate::ItemResult],
+      "wim.validate.unit" => [Tools::Wim::Validate::UnitResult],
+      "wim.validate.config" => [Tools::Wim::Validate::ConfigResult]
     }.freeze
 
     module Tools
@@ -718,6 +749,9 @@ module Anfs
 
         # The tsm tool's methods
         def tsm = tool(:tsm, Tools::Tsm)
+
+        # The wim tool's methods
+        def wim = tool(:wim, Tools::Wim)
       end
     end
   end
