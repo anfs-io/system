@@ -35,8 +35,10 @@ STACK_TOOLS=(cim ctm vsm ovm opm fnox)
 # page, Anfs::Telemetry); the stack package of a collector (anfs/telemetry) is never named by core.
 # elixir phoenix ethereum solana: technologies, as ruby and rust: cxm's detectors name them as a
 # project's topics, pmm's and wsm's examples as a machine's or a space's name; never their packages.
+# mx: Tailwind's margin utility (mx-auto) in the uis' classes; the stack tool of that name
+# (anfs/mx, coordinator sessions in tmux) is never named by core.
 IGNORE=(git bash zsh ssh go ruby rails python rust node tmux mosh nfs ansible tailscale cli op amp
-  cursor mise telemetry elixir phoenix ethereum solana)
+  cursor mise telemetry elixir phoenix ethereum solana mx)
 # Paths never scanned: docs, vendored third-party code, the uis' vendored Ruby SDK (generated from
 # the toolkit API's schema, its tools' docs included) and ui toolkit (anfs-ui-kit, anfs-k61py):
 # check them in the SDK's own repo; the vendored copy
