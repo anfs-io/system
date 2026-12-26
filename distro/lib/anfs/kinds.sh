@@ -28,6 +28,21 @@ _ANFS_KINDS_SH=1
 #   ANFS_KIND_FILES[<name>]         the globs of its records' files (files:, the ownership check's
 #                                   declarations), space-separated; empty: none declared (a resource
 #                                   kind's files are then its folder's: lib/anfs/git.sh)
+#   ANFS_KIND_FIELDS[<name>]        a record kind's front matter fields its tool writes (fields:),
+#                                   space-separated
+#   ANFS_KIND_STORE[<name>]         the tool that keeps a record kind's files for it (store:, e.g.
+#                                   dsm: the store layer writes them, its tool their fields; empty:
+#                                   its own tool keeps both)
+#   ANFS_KIND_PLACE[<name>]         where the store writes a new record (place:, e.g.
+#                                   "items/{id}-{slug}.md"); ANFS_KIND_ID[<name>] how its id is given
+#                                   (id: prefix, the store's prefix and a hash; name, the name given)
+#   ANFS_KIND_ALIAS[<name>]         the rule for its aliases (alias:, base64 of its JSON, as
+#                                   ANFS_KIND_STACK: {"while": {<field>: [<value>...]}}, while a
+#                                   record holds its word); empty: none
+#   ANFS_KIND_LINKS[<name>]         its fields that hold ids (links:, space-separated): the store's
+#                                   index keeps them as links
+#   anfs_kinds_stored <tool>        the record kinds whose files <tool> keeps (store: <tool>), one
+#                                   a line in the register's order
 #   ANFS_TOOLS                      core's tools and those that install a kind (flag installed), in
 #                                   the register's order: ppm first, stm last (paths.sh's default
 #                                   until the register is loaded: core's two)
@@ -44,6 +59,7 @@ ANFS_KINDS_FILE="${ANFS_KINDS_FILE:-${BASH_SOURCE[0]%/*}/kinds}"
 ANFS_KINDS=()
 declare -gA ANFS_KIND_CLASS=() ANFS_KIND_NOUN=() ANFS_KIND_TOOL=() ANFS_KIND_MANIFEST=() ANFS_KIND_FLAGS=() ANFS_KIND_PACKAGE=()
 declare -gA ANFS_KIND_SUMMARY=() ANFS_KIND_ORDER=() ANFS_KIND_STACK=() ANFS_KIND_FILES=() _ANFS_KIND_CORE=()
+declare -gA ANFS_KIND_FIELDS=() ANFS_KIND_STORE=() ANFS_KIND_PLACE=() ANFS_KIND_ID=() ANFS_KIND_ALIAS=() ANFS_KIND_LINKS=()
 _ANFS_KINDS_LOADED=""
 
 anfs_kinds_load() {
@@ -135,7 +151,8 @@ anfs_kinds_declare_json() {
 }
 
 # One package's declarations ($v, its meta.kinds; $p, its name) as lines of the register's format:
-# the cache's (with package=<org>/<name> when the caller adds it), order= and stack= flags
+# the cache's (with package=<org>/<name> when the caller adds it), order= and stack= flags, and a
+# record kind's files=, fields=, store=, place=, id=, alias= (base64 JSON) and links=
 _ANFS_KINDS_EXPR='([$v] | flatten | .[]) | select(tag == "!!map")
     | (.class // "resource") as $c | (.noun // (.name | sub("s$"; ""))) as $n
     | (if $c == "resource" then $n + ".yml" else "-" end) as $m
@@ -145,6 +162,12 @@ _ANFS_KINDS_EXPR='([$v] | flatten | .[]) | select(tag == "!!map")
        (if (.order // "") != "" then "order=" + (.order | tostring) else "" end),
        (if (.stack // "") != "" then "stack=" + (.stack | to_json(0) | @base64) else "" end),
        (if ((.files // []) | length) > 0 then "files=" + ([.files[] | tostring] | join(",")) else "" end),
+       (if ((.fields // []) | length) > 0 then "fields=" + ([.fields[] | tostring] | join(",")) else "" end),
+       (if (.store // "") != "" then "store=" + (.store | tostring) else "" end),
+       (if (.place // "") != "" then "place=" + (.place | tostring) else "" end),
+       (if (.id // "") != "" then "id=" + (.id | tostring) else "" end),
+       (if (.alias // "") != "" then "alias=" + (.alias | to_json(0) | @base64) else "" end),
+       (if ((.links // []) | length) > 0 then "links=" + ([.links[] | tostring] | join(",")) else "" end),
        (if (.summary // "") != "" then "-- " + .summary else "" end)] | map(select(. != "")) | join(" ")'
 
 # Lines of the register's format into the arrays; a name already known is kept as it was (core's
@@ -162,19 +185,27 @@ _anfs_kinds_read() {
     elif [[ "$flags" == *" -- "* ]]; then sum="${flags#* -- }" flags="${flags%% -- *}"
     fi
     sum="${sum# }"
-    local o="" st="" fl=""
+    local o="" st="" fl="" fd="" so="" pl="" ir="" al="" ln=""
     for x in $flags; do
       case "$x" in
         package=*) p="${x#package=}" ;;
         order=*) o="${x#order=}" ;;
         stack=*) st="${x#stack=}" ;;
         files=*) fl="${x#files=}" fl="${fl//,/ }" ;;
+        fields=*) fd="${x#fields=}" fd="${fd//,/ }" ;;
+        store=*) so="${x#store=}" ;;
+        place=*) pl="${x#place=}" ;;
+        id=*) ir="${x#id=}" ;;
+        alias=*) al="${x#alias=}" ;;
+        links=*) ln="${x#links=}" ln="${ln//,/ }" ;;
         *) f+="${f:+ }$x" ;;
       esac
     done
     [[ "$o" =~ ^[0-9]{1,4}$ ]] || o=""
     [[ "$pkg" != core ]] || _ANFS_KIND_CORE[$name]=1
     ANFS_KIND_ORDER[$name]="${o:-50}" ANFS_KIND_STACK[$name]="$st" ANFS_KIND_FILES[$name]="$fl"
+    ANFS_KIND_FIELDS[$name]="$fd" ANFS_KIND_STORE[$name]="$so" ANFS_KIND_PLACE[$name]="$pl"
+    ANFS_KIND_ID[$name]="$ir" ANFS_KIND_ALIAS[$name]="$al" ANFS_KIND_LINKS[$name]="$ln"
     ANFS_KINDS+=("$name")
     ANFS_KIND_CLASS[$name]="$class" ANFS_KIND_NOUN[$name]="${noun:-${name%s}}" ANFS_KIND_TOOL[$name]="${tool:--}"
     ANFS_KIND_MANIFEST[$name]="${manifest:--}" ANFS_KIND_FLAGS[$name]="$f" ANFS_KIND_PACKAGE[$name]="${p:-core}"
@@ -250,6 +281,15 @@ anfs_kind_tools() {
     [[ -n "$s" ]] || s="${n^}"
     printf '%s\t%s\t%s\n' "${ANFS_KIND_NOUN[$n]}" "$t" "$s"
   done
+}
+
+anfs_kinds_stored() {
+  local n
+  anfs_kinds_load
+  for n in "${ANFS_KINDS[@]}"; do
+    [[ "${ANFS_KIND_CLASS[$n]}" != record || "${ANFS_KIND_STORE[$n]:-}" != "$1" ]] || printf '%s\n' "$n"
+  done
+  return 0
 }
 
 anfs_kind_has() {

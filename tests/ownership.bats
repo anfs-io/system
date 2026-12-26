@@ -73,6 +73,33 @@ EOF
   [[ "$output" == *"Call the keeper's command"* && "$output" == *".ownership-allow"* ]]
 }
 
+@test "a record kind with store: has its files kept by the store and its fields by its tool" {
+  # zzwork's kind is kept in zzkeep's store: zzkeep names its files, never its fields; zzwork
+  # names its fields (it hands their writes to the store), never its files
+  W="$R/packages/zzwork"
+  mkdir -p "$W/home/.local/bin"
+  cat > "$W/package.yml" <<'EOF'
+version: 0.1.0
+meta:
+  kinds:
+    - {name: zztasks, class: record, files: ["zztasks/*.md"], fields: [zzdone], store: zzkeep}
+EOF
+  printf '#!/usr/bin/env bash\nzzkeep record update x "zzdone: yes"\n' > "$W/home/.local/bin/zzwork"
+  printf 'for f in "$store"/zztasks/*.md; do :; done\n' >> "$K/home/.local/bin/zzkeep"
+  git -C "$R" add -A
+  run "$CHECK" "$R"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  printf 'awk "/^zzdone:/" "$f"\n' >> "$K/home/.local/bin/zzkeep"
+  printf 'cat "$s"/zztasks/*.md\n' >> "$W/home/.local/bin/zzwork"
+  git -C "$R" add -A
+  run "$CHECK" "$R"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"zzkeep:4: zzwork's zztasks"* ]]
+  [[ "$output" == *"zzwork:3: zzkeep's zztasks"* ]]
+  [[ "$(grep -c "'s zztasks" <<< "$output")" -eq 2 ]]
+}
+
 @test "a private function of a sourced library fails; its public ones do not" {
   printf 'source "$(anfs_lib_dir zzkeep)/zz.sh"\nzz_public\n_zz_private\n' >> "$U"
   git -C "$R" add -A

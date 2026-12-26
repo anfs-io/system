@@ -22,6 +22,10 @@
 #
 #   kinds:
 #     - {name: items, class: record, files: ["items/*.md"], fields: [state, alias]}
+#     - {name: items, class: record, files: ["items/*.md"], fields: [state], store: dsm}
+#                                  a record kind with store: has its files kept by that tool (the
+#                                  store layer writes them, from its declarations) and its fields by
+#                                  its own: the store's code names no field, its tool's no path
 #   keeps:
 #     state: [dsm]                 XDG directories: $XDG_{STATE,CONFIG,DATA,CACHE}_HOME/dsm, their
 #                                  ~/.local/state/dsm forms and DSM_{STATE,...}_HOME. A package
@@ -50,7 +54,7 @@
 #   - a kept block of space.yml, read with yq (.dsm; a package.yml's .meta.dsm is not)   [section]
 #   - a private function of a kept library, in a package that sources it   [library]
 # Never a hit: a comment, a message (echo, printf, warn, ... with no redirect or pipe; a line of a
-# string that starts with a capital), a package reading its own manifest (BASH_SOURCE, pkg_dir, its
+# string that starts with a capital), a package.yml's files: and fields: declarations, a package reading its own manifest (BASH_SOURCE, pkg_dir, its
 # own meta.<name>), a path written with <placeholders> (help text), docs (*.md), tests, fixtures
 # and vendored code, and a package's own code. A trailing ` # comment` is left out. Whose code a
 # path is: its package (packages/<p>/); a drop-in (home/.local/lib/<tool>.d/, an adapter its tool
@@ -151,8 +155,8 @@ anfs_ownership_rules() {
     | (.meta // {}) as $m | ($m.keeps.tool // $p) as $kt
     | (([$m.kinds // []] | flatten | .[] | select(tag == "!!map")
         | (.class // "resource") as $c | (.noun // (.name | sub("s$"; ""))) as $n
-        | (.tool // $p) as $t | .name as $k
-        | (((.files // [])[] | [$p, $t, $k, "file", .]),
+        | (.tool // $p) as $t | .name as $k | (.store // $t) as $ft | (.store // $p) as $fp
+        | (((.files // [])[] | [$fp, $ft, $k, "file", .]),
            ((.fields // [])[] | [$p, $t, $k, "field", .]),
            (select($c == "resource") | [$p, $t, $k, "manifest", (.manifest // ($n + ".yml"))]))),
        (($m.keeps.state // [])[] | [$p, $kt, "state", "state", .]),
@@ -243,6 +247,9 @@ anfs_ownership_scan() {
         if (skip(text)) next
         sub(/[ \t]#[ \t].*$/, "", text)       # a comment after the code
         o = owner(path)
+        # a package.yml declares what is kept (a record kind kept in the store of another tool names
+        # its files there): a declaration, not code reading them
+        if (path ~ /(^|\/)package[.]yml$/ && text ~ /(files|fields):/) next
         # its own manifest: its directory from BASH_SOURCE or pkg_dir, its meta.<name>
         self = (text ~ ("BASH_SOURCE|pkg_dir|[.]meta[.]" o "[.]|/home/[.]local/lib/" o "[^A-Za-z0-9_-]"))
         for (i = 1; i <= n; i++) {
