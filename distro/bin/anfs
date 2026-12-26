@@ -218,6 +218,59 @@ resource in the ui's URLs: no space may be called one" \
 cli_cmd "kind show" "One kind of the register: its class, noun, tool, manifest and flags" \
   --arg "kind" --example "anfs kind show containers" \
   --detail "kind type:Class noun tool manifest package summary flags[]"
+cli_group path "The paths register: where every activity's files go"
+cli_cmd "path list" "Every activity's directory, and the layer it came from
+
+The paths register (lib/anfs/paths, anfs-61j5z): where every activity's
+files go, one row per activity, base and template. A tool, a source, a
+space and a job each have a directory, and a job's scratch and test VMs
+are under the job, so ending it removes them. Each starts at a root (a
+base's first directory: data.jobs, cache.scratch, config.tools), the one
+thing a machine may move. LAYER says where the root's directory came from:
+environment (ANFS_<BASE>_<WORD>_HOME), machine (machine.yml's paths:, set
+by anfs path update) or register. No tool or agent chooses a directory:
+it asks anfs path show" \
+  --example "anfs path list" --example "anfs path ls --json" \
+  --table "ACTIVITY:activity BASE:base ROOT:root LAYER:layer PATH:path :template :dir :env :summary"
+cli_cmd "path show" "Print an activity's directory; -p makes it
+
+The directory of an activity of the paths register (anfs path list): a
+tool's own (--tool, or its name; --config, --data, --state or --cache:
+the base, config by default), a source's (<org>/<label>), a space's (its
+id), a job's (--job, or its name), a job's scratch (--job; a name
+without one) or a test VM's pmm project (--job and its name). A value
+not given ends the path before it: anfs path show job is the jobs root,
+anfs path show vm --job J the job's vms/. The layer it came from is on
+stderr at a terminal, and in --json" \
+  --arg "activity: tool, source, space, job, scratch or vm" --arg "[name]: the activity's own name (a tool, <org>/<label>, a space, a job, a scratch's or a VM's)" \
+  --opt "--job JOB: The job it belongs to" \
+  --opt "--tool TOOL: The tool whose files they are" \
+  --opt "--config: In the config base (a tool's: what the person declares)" \
+  --opt "--data: In the data base (what it manages)" \
+  --opt "--state: In the state base (what it records)" \
+  --opt "--cache: In the cache base (what it can rebuild)" \
+  --opt "-p --parents: Make the directory, and its parents" --grant-write-if parents \
+  --example "anfs path show scratch --job navy -p" --example "anfs path show vm --job navy deb" \
+  --example "anfs path show tool pcm --data" --example "anfs path show job --json" \
+  --result records
+cli_cmd "path update" "Move a root to another directory: its content, then machine.yml
+
+Moves everything under one root (anfs path list's ROOT: data.jobs,
+cache.scratch, data.tools, ...) to <dir>, then writes it in this
+machine's ~/.config/anfs/machine.yml (paths:), and every tool finds it
+there. What names the old place follows (the source-move engine,
+lib/anfs/rename.sh): the links into it are made again, ppm's records'
+paths and pmm's and psm's rewritten, its git repositories' worktrees
+repaired; then each space is installed again (wsm install), so its links
+are right. Refused: a <dir> that is there and not empty, one inside the
+root or holding it, a root the environment sets. <root>= (no dir) moves
+it back to the register's place. Stop what runs from it first (a VM's
+disk, a container's volume, a service's state); -n prints the plan" \
+  --arg "root-dir: <root>=<dir> (data.jobs=/Volumes/fast/jobs)" \
+  --opt "-n --dry-run: Print the plan: the move, machine.yml and what follows; change nothing" \
+  --opt "-y --yes: Do not ask" \
+  --example "anfs path update -n data.jobs=/Volumes/fast/anfs-jobs" \
+  --example "anfs path update data.jobs=     # back to ~/.local/share/anfs/jobs" --changes
 cli_group source "The sources: the repos an organisation's resources come from"
 cli_cmd "source list" "The sources in priority order, and where each stands
 
@@ -1136,6 +1189,203 @@ cmd_kind_show() {
   # shellcheck disable=SC2086
   anfs_items flags ${ANFS_KIND_FLAGS[$k]:-}
   anfs_detail
+}
+# --- anfs path: the paths register (lib/anfs/paths, read by roots.sh; anfs-61j5z) ---------------
+
+# anfs path list: one row per activity, base and template, its root's directory and layer
+cmd_path_list() {
+  local i b t root rest env
+  local -a tpls=()
+  _need_lib anfs_table table.sh
+  anfs_paths_load
+  {
+    for i in "${!ANFS_PATH_ACTIVITIES[@]}"; do
+      for b in ${ANFS_PATH_BASES[$i]//,/ }; do
+        IFS='|' read -ra tpls <<< "${ANFS_PATH_TEMPLATES[$i]}"
+        for t in "${tpls[@]}"; do
+          root="$b.${t%%/*}"
+          anfs_root_env "$root"; env="$REPLY"
+          anfs_root "$root"
+          rest="${t#*/}"; [[ "$rest" != "$t" ]] || rest=""
+          anfs_row "${ANFS_PATH_ACTIVITIES[$i]}" "$b" "$root" "$ANFS_ROOT_LAYER" "$REPLY${rest:+/$rest}" "$t" "$REPLY" "$env" \
+            "${ANFS_PATH_SUMMARIES[$i]}"
+        done
+      done
+    done
+  } | anfs_table
+}
+
+# The base flag given (--config, --data, --state, --cache) into REPLY, empty for none; two: 64
+_path_base_opt() {
+  local b
+  REPLY=""
+  for b in config data state cache; do
+    ${CLI_OPT[$b]:-false} || continue
+    [[ -z "$REPLY" ]] || cli_usage_err "path show: one of --config, --data, --state and --cache, not --$REPLY and --$b"
+    REPLY="$b"
+  done
+}
+
+# anfs path show <activity> [name]: the directory (-p: made), its layer on stderr at a terminal;
+# --json its record
+cmd_path_show() {
+  local act="$1" name="${2:-}" base i t ph rest k rc=0
+  local -a vals=() keys=()
+  anfs_paths_load
+  _anfs_path_index "$act" ||
+    anfs_fail_next 64 "anfs path list" "no activity '$act' in the paths register (${ANFS_PATH_ACTIVITIES[*]})"
+  i="$REPLY"
+  _path_base_opt; base="$REPLY"
+  [[ -z "${CLI_OPT[job]:-}" ]] || vals+=("job=${CLI_OPT[job]}")
+  [[ -z "${CLI_OPT[tool]:-}" ]] || vals+=("tool=${CLI_OPT[tool]}")
+  if [[ -n "$name" ]]; then
+    # the name is a template's <name>; an activity without one: its own words (a tool, a space, a
+    # job, <org>/<label>), those no option gave, in order, the last taking the rest of the name
+    if [[ "|${ANFS_PATH_TEMPLATES[$i]}|" == *"<name>"* ]]; then
+      vals+=("name=$name")
+    else
+      t="${ANFS_PATH_TEMPLATES[$i]%%|*}" rest="$t"
+      while [[ "$rest" == *"<"*">"* ]]; do
+        rest="${rest#*<}"; k="${rest%%>*}"; rest="${rest#*>}"
+        [[ " ${vals[*]} " != *" $k="* ]] && keys+=("$k")
+      done
+      (( ${#keys[@]} )) || cli_usage_err "path show: $act takes no name here (${ANFS_PATH_TEMPLATES[$i]})"
+      for k in "${!keys[@]}"; do
+        if (( k == ${#keys[@]} - 1 )) || [[ "$name" != */* ]]; then vals+=("${keys[$k]}=$name"); break; fi
+        vals+=("${keys[$k]}=${name%%/*}"); name="${name#*/}"
+      done
+    fi
+  fi
+  anfs_path_reply "$act" "$base" ${vals[@]+"${vals[@]}"} || rc=$?
+  (( rc == 0 )) || anfs_fail_next 64 "anfs path list" "$ANFS_PATH_ERROR"
+  local path="$REPLY"
+  if ${CLI_OPT[parents]:-false}; then
+    mkdir -p -- "$path" || anfs_fail 73 "could not make $(anfs_display "$path")"
+  fi
+  if anfs_json_on; then
+    anfs_root_env "$ANFS_PATH_ROOT"
+    jq -cn --arg activity "$act" --arg path "$path" --arg root "$ANFS_PATH_ROOT" --arg base "${ANFS_PATH_ROOT%%.*}" \
+      --arg layer "$ANFS_PATH_LAYER" --arg template "$ANFS_PATH_TEMPLATE" --arg env "$REPLY" \
+      --argjson exists "$([[ -d "$path" ]] && echo true || echo false)" \
+      '{activity: $activity, path: $path, root: $root, base: $base, layer: $layer, template: $template, env: $env, exists: $exists}'
+    return 0
+  fi
+  printf '%s\n' "$path"
+  [[ ! -t 2 ]] || anfs_info "$ANFS_PATH_ROOT: $(_path_layer_said "$ANFS_PATH_ROOT" "$ANFS_PATH_LAYER")"
+}
+
+# A layer as a person reads it: where the root's directory was set
+_path_layer_said() {
+  case "$2" in
+    environment) anfs_root_env "$1"; printf 'the environment (%s)' "$REPLY" ;;
+    machine) printf "this machine's %s (paths:)" "$(anfs_display "$ANFS_MACHINE_FILE")" ;;
+    *) printf 'the paths register (lib/anfs/paths)' ;;
+  esac
+}
+
+# A root's id as typed (data.jobs; a word one base alone has, scratch, as its root) into REPLY; 64
+# when the register has none, or the word is two bases' (jobs: data.jobs, cache.jobs)
+_path_root_id() {
+  local want="$1" id b w
+  local -a hits=() all=()
+  while IFS=$'\t' read -r id b w; do
+    all+=("$id")
+    [[ "$id" == "$want" || "$w" == "$want" ]] && hits+=("$id")
+  done < <(anfs_roots)
+  for id in ${hits[@]+"${hits[@]}"}; do [[ "$id" != "$want" ]] || { REPLY="$id"; return 0; }; done
+  (( ${#hits[@]} != 1 )) || { REPLY="${hits[0]}"; return 0; }
+  (( ${#hits[@]} == 0 )) || cli_usage_err "path update: '$want' is ${#hits[@]} roots' word: ${hits[*]}"
+  anfs_fail_next 64 "anfs path list" "no root '$want' in the paths register (${all[*]})"
+}
+
+# anfs path update <root>=<dir>: the root's content moved, machine.yml's paths: written, what names
+# the old place made to name the new (rename.sh's anfs_dir_relocate), each space installed again
+cmd_path_update() {
+  local a="$1" want dir id old new env cur dry=${CLI_OPT[dry-run]:-false} sp rc=0
+  [[ "$a" == *=* ]] || cli_usage_err "path update: '$a' is not <root>=<dir>"
+  want="${a%%=*}" dir="${a#*=}"
+  _path_root_id "$want"; id="$REPLY"
+  anfs_root_env "$id"; env="$REPLY"
+  [[ -z "${!env:-}" ]] ||
+    anfs_fail 64 "$id is set by the environment ($env=${!env}), which wins over machine.yml: unset $env first"
+  anfs_root "$id"; old="$REPLY" cur="$ANFS_ROOT_LAYER"
+  if [[ -z "$dir" ]]; then
+    anfs_base_dir "${id%%.*}"; new="$REPLY/${id#*.}"
+  else
+    anfs_conf_expand "$dir"; new="${REPLY%/}"
+    [[ "$new" == /* ]] || cli_usage_err "path update: $dir is not an absolute path (or ~/...)"
+  fi
+  # the place as it is spelled whole: its parent's links resolved, so ~ and /private/tmp compare
+  [[ ! -d "${new%/*}" ]] || new="$(anfs_canon "${new%/*}")/${new##*/}"
+  if [[ "$new" == "$old" ]]; then
+    # machine.yml naming the register's own place: only its line goes
+    if [[ -z "$dir" && "$cur" == machine ]]; then
+      _path_machine_write "$id" "" "$dry" || anfs_fail 1 "could not write $(anfs_display "$ANFS_MACHINE_FILE")"
+      return 0
+    fi
+    anfs_info "$id is at $(anfs_display "$old") already"
+    return 0
+  fi
+  case "$new/" in "$old"/*) anfs_fail 64 "$(anfs_display "$new") is inside $id ($(anfs_display "$old")): choose a place outside it" ;; esac
+  case "$old/" in "$new"/*) anfs_fail 64 "$(anfs_display "$new") holds $id ($(anfs_display "$old")): choose a place beside it" ;; esac
+  # a target that is there and holds anything is refused; a stopped run (the old place a link to
+  # the new) goes on
+  if [[ -e "$new" || -L "$new" ]] && ! [[ -L "$old" && "$(anfs_canon "$old")" == "$(anfs_canon "$new")" ]]; then
+    [[ -d "$new" && ! -L "$new" ]] || anfs_fail 73 "$(anfs_display "$new") is there and is no directory: choose another place"
+    [[ -z "$(ls -A -- "$new" 2>/dev/null)" ]] ||
+      anfs_fail 73 "$(anfs_display "$new") is not empty: move its content away, or choose an empty or new directory"
+  fi
+  _rename_libs
+  _need_lib anfs_dir_relocate rename.sh
+  if $dry; then echo "Plan for anfs path update $a; nothing is changed (-n):"; fi
+  if ! $dry; then
+    anfs_confirm "path update moves $id's content from $(anfs_display "$old") to $(anfs_display "$new")" \
+      "Move $id to $(anfs_display "$new")?"
+  fi
+  RN_DRY_SET=$dry anfs_dir_relocate "$old" "$new" || rc=$?
+  (( rc == 0 )) || anfs_fail 1 "$id was not moved whole: run anfs path update $a again"
+  _path_machine_write "$id" "${dir:+$new}" "$dry" || anfs_fail 1 "could not write $(anfs_display "$ANFS_MACHINE_FILE")"
+  # each space installed again (its links, as wsm makes them, into the new place)
+  anfs_tool_bin wsm
+  if [[ -x "$REPLY" ]]; then
+    local wsm="$REPLY"
+    while IFS= read -r sp; do
+      [[ -n "$sp" ]] || continue
+      if $dry; then anfs_item "space $sp" install "wsm install $sp (its links into the new place)"; continue; fi
+      "$wsm" install -y "$sp" </dev/null >/dev/null 2>&1 ||
+        { anfs_warn "wsm install $sp did not finish: run it again"; rc=1; }
+      anfs_item "space $sp" installed "wsm install $sp"
+    done < <("$wsm" list --json </dev/null 2>/dev/null | jq -r '.[].space // empty' 2>/dev/null)
+  fi
+  if $dry; then echo "Nothing is changed (-n)"; return 0; fi
+  anfs_result root "$id" path "$new" moved? true
+  anfs_json_on || anfs_info "$id is at $(anfs_display "$new") ($(_path_layer_said "$id" "${dir:+machine}"))"
+  return "$rc"
+}
+
+# machine.yml's paths:<root> set to <dir> (empty: taken off, the register's place), written whole;
+# -n says it. Usage: _path_machine_write <root> <dir> <dry>
+_path_machine_write() {
+  local id="$1" dir="$2" dry="$3" f="$ANFS_MACHINE_FILE" out
+  if [[ -n "$dir" ]]; then
+    out=$( { [[ -s "$f" ]] && cat -- "$f" || printf '{}\n'; } | K="$id" V="$dir" yq '.paths[strenv(K)] = strenv(V)') || return 1
+  else
+    [[ -s "$f" ]] || return 0
+    out=$(K="$id" yq 'del(.paths[strenv(K)]) | (select((.paths // {}) | length == 0) | del(.paths)) // .' "$f") || return 1
+  fi
+  local what="paths: $id taken off (the register's place)"
+  [[ -z "$dir" ]] || what="paths: $id: $(anfs_display "$dir")"
+  if $dry; then anfs_item "$(anfs_display "$f")" write "$what"; return 0; fi
+  mkdir -p -- "${f%/*}" && anfs_write_atomic "$f" "$out"$'\n' 644 || return 1
+  anfs_item "$(anfs_display "$f")" written "$what"
+}
+complete_activity() { anfs_paths_load; printf '%s\n' "${ANFS_PATH_ACTIVITIES[@]}"; }
+complete_root_dir() { local id b w; while IFS=$'\t' read -r id b w; do printf '%s=\n' "$id"; done < <(anfs_roots); }
+complete_job() {
+  local f
+  anfs_jobs_home
+  for f in "$REPLY"/*/.job.yml; do [[ -f "$f" ]] || continue; f="${f%/.job.yml}"; printf '%s\n' "${f##*/}"; done
+  return 0
 }
 cmd_source_list() {
   local rc=0

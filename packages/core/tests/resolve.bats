@@ -507,7 +507,7 @@ kres() {
   mkdir -p "$T/bin2" && ln -s "$T/pkg/zz/home/.local/bin/zz" "$T/bin2/zz"
   run "$T/bin2/zz" "$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
   # core's own state kinds (organizations, sources ... services: anfs's nouns) after core's resource ones
-  [ "$output" = "packages stacks organizations sources catalog kinds events services zeds blueprints targets items | zz zz | ppm zz stm" ]
+  [ "$output" = "packages stacks organizations sources catalog kinds events services paths zeds blueprints targets items | zz zz | ppm zz stm" ]
 }
 
 @test "kinds register: a state kind (a machine's working data: anfs-gptfs Q8) is read, with no manifest, no folder and no tool to install it" {

@@ -28,8 +28,16 @@ generated password) is state too, readable only by you (0600, in a 0700 director
 
 Your spaces live in `~/.local/share/anfs/spaces`, and the jobs (a piece of work in its own git
 worktrees) in `~/.local/share/anfs/jobs`, both beside the sources in `~/.local/share/anfs/sources`.
-Neither is a setting. To keep them on another disk, make that path a link you own
-(`ln -s /data/spaces ~/.local/share/anfs/spaces`): anfs moves neither.
+A job's scratch (what it throws away) is in `~/.cache/anfs/jobs/<job>/scratch` and its test VMs'
+projects in `~/.local/share/anfs/jobs/<job>/vms/`, so ending the job removes them.
+
+One file says where each of these goes, the **paths register** (`anfs path list`: each activity,
+its directory, and where that was set). `anfs path show <activity>` prints one (`anfs path show
+scratch --job navy -p` makes it). To keep one on another disk, move its root:
+`anfs path update data.jobs=/Volumes/fast/jobs` moves the content, writes `paths:` in your
+`machine.yml`, makes the links and git worktrees that named the old place name the new one, and
+installs each space again; `anfs path update data.jobs=` moves it back. It refuses a place that is
+not empty. The environment's `ANFS_DATA_JOBS_HOME` (one per root) wins over both.
 
 ## Where the packages' files go
 

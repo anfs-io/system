@@ -412,8 +412,9 @@ _rn_step_alias() {
     return 0
   fi
   rm -f -- "$o" && _rn_item "$(_rn_disp "$o")" unlink unlinked "the old place (a link to $(_rn_disp "$RN_DNEW"))"
-  # an organisation's container left empty by its last source moving out
-  rmdir -- "${o%/*}" 2>/dev/null || true
+  # an organisation's container left empty by its last source moving out (a root's parent is
+  # the person's: anfs_dir_relocate keeps it)
+  ${RN_KEEP_PARENT:-false} || rmdir -- "${o%/*}" 2>/dev/null || true
 }
 
 # The checkouts' git worktrees elsewhere made to point at them again (an organisation's container
@@ -432,6 +433,77 @@ _rn_step_worktrees() {
 }
 
 # --- The command ---------------------------------------------------------------------------------
+
+# --- A root moved (anfs path update, anfs-61j5z) -------------------------------------------------
+#
+# A root of the paths register (lib/anfs/paths: data.jobs, data.sources, cache.scratch, ...) moves
+# whole: the same engine with no ids changing (an address never names a root). The directory moves
+# (a link left at the old place while the rest runs), ppm's records' paths into it, the stacks'
+# records', psm's and pmm's (their __relocate), every link into it, then the link at the old place
+# goes; each git repository moved (a source's clone, a job's worktree, at most three levels down)
+# is repaired (git worktree repair, both ways). Nothing at the old place: nothing to move (the
+# caller still records the new place). machine.yml is the caller's (anfs path update), and so are
+# the spaces' installs. -n (RN_DRY_SET=true, or CLI_OPT[dry-run]) prints the plan.
+# Usage: anfs_dir_relocate <old dir> <new dir>. 0: moved, or nothing there; 1: refused or failed
+anfs_dir_relocate() {
+  local old="$1" new="$2" r
+  local RN_KEEP_PARENT=true
+  RN_DRY=${RN_DRY_SET:-${CLI_OPT[dry-run]:-false}} RN_CHANGES=0 RN_FAILED=() RN_LIST=""
+  _rn_env "-/-" "-/-" "$old" "$new" "" ""
+  [[ "$RN_DOLD" != "$RN_DNEW" ]] || return 0
+  _rn_clone_kind
+  [[ "$RN_CLONE" != none ]] || return 0
+  # an empty directory there already is the new place: the move goes into it
+  if [[ "$RN_CLONE" == dir && -d "$new" && ! -L "$new" && -z "$(ls -A -- "$new" 2>/dev/null)" ]]; then
+    $RN_DRY || rmdir -- "$new" || { _gitsrc_err "could not use $(_rn_disp "$new")"; return 1; }
+  fi
+  RN_REFUSE=()
+  _rn_check_places
+  if (( ${#RN_REFUSE[@]} > 0 )); then
+    for r in "${RN_REFUSE[@]}"; do anfs_item "$(_rn_disp "$old")" refused "$r"; done
+    _gitsrc_err "$(_rn_disp "$old") was not moved to $(_rn_disp "$new"): nothing of it changed"
+    return 1
+  fi
+  if $RN_DRY; then
+    _rn_step_clone; _rn_step_ppm; _rn_step_stacks; _rn_step_keeper psm; _rn_step_keeper pmm
+    _rn_step_links; _rn_step_alias; _rn_step_repos
+    return 0
+  fi
+  ppm_lock || { _gitsrc_err "ppm is running (${ANFS_LOCK_WHY:-its lock is held}): try again when it is done"; return 1; }
+  if ! _rn_step_clone; then
+    ppm_unlock
+    _gitsrc_err "could not move $(_rn_disp "$old"): nothing else changed"
+    return 1
+  fi
+  # the spaces root moved: its links are read at the new place
+  [[ "$RN_ROOT" != "$old" ]] || RN_ROOT="$new"
+  _rn_step_ppm; _rn_step_stacks; _rn_step_keeper psm; _rn_step_keeper pmm
+  _rn_step_links
+  (( ${#RN_FAILED[@]} > 0 )) || _rn_step_alias
+  _rn_step_repos
+  ppm_unlock
+  if (( ${#RN_FAILED[@]} > 0 )); then
+    _gitsrc_err "moved $(_rn_disp "$old") to $(_rn_disp "$new"), but not all of it: ${RN_FAILED[*]}"
+    return 1
+  fi
+}
+
+# Each git repository under the moved place, three levels down at most (sources/<org>/<label>,
+# jobs/<job>/<repo>), made to find its worktrees, and each worktree its repository: git worktree
+# repair in a clone with worktrees, and in a worktree (its .git a file)
+_rn_step_repos() {
+  local g t n=0
+  $RN_DRY && { [[ ! -d "$RN_DOLD" ]] || n=$(find -P "$RN_DOLD" -mindepth 2 -maxdepth 4 -name .git -prune -print 2>/dev/null | wc -l | tr -d ' ')
+    (( n == 0 )) || _rn_item "git repositories" repair repaired "$n under $(_rn_disp "$RN_DNEW") (git worktree repair)"; return 0; }
+  while IFS= read -r g; do
+    t="${g%/.git}"
+    [[ -f "$g" || -d "$g/worktrees" ]] || continue
+    if git -C "$t" worktree repair >/dev/null 2>&1; then n=$((n + 1))
+    else anfs_warn "git worktree repair in $(_rn_disp "$t") did not finish: run it there"
+    fi
+  done < <(find -P "$RN_DNEW" -mindepth 2 -maxdepth 4 -name .git -prune -print 2>/dev/null)
+  (( n == 0 )) || _rn_item "git repositories" repair repaired "$n under $(_rn_disp "$RN_DNEW") (git worktree repair)"
+}
 
 # --- Relocation: the checkouts from before the organisations (anfs-25m4x) ----------------------
 #

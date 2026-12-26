@@ -43,3 +43,4 @@ catalog     state     catalog    anfs  -                            -- The catal
 kinds       state     kind       anfs  -                            -- Kinds: every kind of thing anfs keeps
 events      state     event      anfs  -                            -- Events: the event log, what happened and where
 services    state     service    anfs  -                            -- Services: what the packages keep running here
+paths       state     path       anfs  -                            -- Paths: where every activity's files go (lib/anfs/paths)

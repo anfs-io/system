@@ -30,15 +30,15 @@
 # paths.sh sources this file for the functions alone (_ANFS_JOB_LOAD_ONLY=1), to map the library
 # directories (anfs_lib_dir, anfs_lib_ext) and to hand over to the job's paths.sh.
 
-# The jobs home (anfs-46eb9, anfs-72pd1): the directory agm's jobs are in, into REPLY:
-# $XDG_DATA_HOME/anfs/jobs (ANFS_DATA_HOME's work/), beside the sources. A standard, no setting:
-# wanted elsewhere, that path is the person's own link. Read only: nothing is made. Bash 3.2, as
-# the rest of this file.
+# The paths register's reader (roots.sh, bash 3.2 too), for the jobs root; paths.sh sources its own
+declare -F anfs_root >/dev/null 2>&1 || . "${BASH_SOURCE[0]%/*}/roots.sh"
+
+# The jobs home (anfs-46eb9, anfs-72pd1, anfs-61j5z): the directory agm's jobs are in, into REPLY:
+# the paths register's data.jobs root (lib/anfs/paths: $XDG_DATA_HOME/anfs/jobs, beside the
+# sources; this machine's machine.yml paths: may put it elsewhere, anfs path update). Read only:
+# nothing is made. Bash 3.2, as the rest of this file.
 anfs_jobs_home() {
-  local d
-  d="${XDG_DATA_HOME:-}"
-  [ -n "$d" ] || d="$HOME/.local/share"
-  REPLY="${ANFS_DATA_HOME:-$d/anfs}/jobs"
+  anfs_root data.jobs
 }
 
 # The job's directory into REPLY, and ANFS_JOB_DIR when it is a job. Returns 1 when ANFS_JOB is

@@ -1,0 +1,29 @@
+# The paths register (anfs-61j5z): where every activity's files go, one a line, read by every tool
+# (lib/anfs/roots.sh, paths.sh), by agents (`anfs path`) and by the ui. No tool or agent chooses a
+# directory: it asks for its activity's.
+#
+#   <activity> <base>[,<base>...] <template>[|<template>...] [-- <summary>]
+#
+# activity  what the files are for: a tool's own, a source's clone, a space, a job and what is
+#           under it (its scratch, its test VMs)
+# base      the XDG base it lives in, under anfs's one directory there ($XDG_<BASE>_HOME/anfs:
+#           config, data, state, cache; ANFS_<BASE>_HOME); several for a tool's files, one a base
+# template  the path under the base; <word> is a value the caller gives (anfs path show --job,
+#           --tool, a name). Several (|): the first whose values are all given is the one (a
+#           scratch directory is a job's when there is a job, else its own name's)
+# -- text   its summary (anfs path list --json)
+#
+# A root is a base and a template's first word (data.jobs, cache.scratch, config.tools): the one
+# thing a machine may move. Its directory is, first that has it: the environment's
+# ANFS_<BASE>_<WORD>_HOME (ANFS_DATA_JOBS_HOME), this machine's ~/.config/anfs/machine.yml
+# (paths: {data.jobs: <dir>}, written by `anfs path update`, which moves the content), else
+# <base>/<word> as here. The templates under a root never change.
+#
+# Lifetime orders the path (anfs-61j5z Q4): whatever ends a thing comes first, so ending it removes
+# one directory: a job's files are jobs/<job>/... (in each base it uses), a tool's tools/<tool>.
+tool     config,data,state,cache  tools/<tool>                       -- A tool's own files: config what the person declares, data what it manages, state what it records, cache what it can rebuild
+source   data                     sources/<org>/<label>              -- One clone per source, the one the installed tools run from
+space    data                     spaces/<space>                     -- The spaces wsm installs: their links and the repositories they clone
+job      data                     jobs/<job>                         -- A job's git worktrees, one per repo, on its branch
+scratch  cache                    jobs/<job>/scratch|scratch/<name>  -- What a job throws away (removed with the job); no job: a name's own
+vm       data                     jobs/<job>/vms/<name>              -- A job's test VM: its pmm project (pmm.yml), removed with the job

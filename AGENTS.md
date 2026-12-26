@@ -2486,6 +2486,18 @@ person declared.
 | CACHE | what can be rebuilt | `$XDG_CACHE_HOME/anfs/tools/<tool>` | compose overrides, ISOs, update stamps |
 | RUNTIME | sockets and temp files that die with the session | Linux: `$XDG_RUNTIME_DIR`; macOS: `/tmp` (socket paths are short) or `$TMPDIR`; always overridable for tests | pmm's sockets (`PMM_SOCK_DIR`, default `$XDG_RUNTIME_DIR/pmm` on Linux, `/tmp/pmm-<uid>` on macOS), anfs's RPC sockets (systemd's `%t`), ppm's message file (`$TMPDIR`) |
 
+- **The paths register says where every activity's files go** (anfs-61j5z; `distro/lib/anfs/paths`,
+  read by `roots.sh`): a tool's (`tools/<tool>` in each base), a source's clone
+  (`sources/<org>/<label>`), a space (`spaces/<space>`), a job's worktrees (`jobs/<job>`), its
+  scratch (the cache's `jobs/<job>/scratch`; no job, `scratch/<name>`) and its test VMs' pmm
+  projects (`jobs/<job>/vms/<name>`). Whatever ends a thing comes first in its path, so ending it
+  removes one directory. `paths.sh`, `anfs_tool_paths`, `anfs_spaces_home` and `anfs_jobs_home` read
+  it, and nothing else builds those paths: a tool asks (`anfs_path_reply <activity> <base>
+  <key>=<value>...`), a person or an agent runs `anfs path show` (or `agm job path <job>
+  scratch|vms`). A root (a base and a template's first word: `data.jobs`, `cache.scratch`) is the
+  one thing a machine moves: the environment's `ANFS_<BASE>_<WORD>_HOME`, then `machine.yml`'s
+  `paths:` (written by `anfs path update`, which moves the content and what names it), then the
+  register. `<TOOL>_*_HOME` stay, as the environment's overrides (a test's).
 - **A side effect never writes CONFIG.** An install hook makes no empty directory, seeds no
   template and writes no default there; a command that runs (`up`, `install`) records what it
   learned in STATE. A file another command needs is made by the command that writes it
@@ -4735,7 +4747,7 @@ id or the id's last 8 characters (a host's session is a friendly name or `<space
 - `~/.local/state/anfs/tools/pcm/containers/<name>/state.env` — what pcm recorded for a container (the tunnel token)
 - `~/.local/state/anfs/tools/pmm/ssh_config` — pmm's running machines for ssh, included by `~/.ssh/config.d/05-pmm.conf`
 - Each tool keeps its own files in its own XDG dirs, each kind where "Where files go" says:
-  `$XDG_{CONFIG,DATA,STATE,CACHE}_HOME/<tool>`
+  `$XDG_{CONFIG,DATA,STATE,CACHE}_HOME/anfs/tools/<tool>` (the paths register's tool activity)
 
 ## Shell Integration
 

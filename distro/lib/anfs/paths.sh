@@ -21,6 +21,10 @@
 #                                       dir from it (packages/ containers/ skills/ spaces/)
 #   ~/.cache/anfs/updated/<org>/<label> each source's last clone or pull
 #   ~/.local/state/anfs/bootstrap       what install.sh found on the machine and what it added
+#   lib/anfs/paths                      the paths register (roots.sh): where every activity's
+#                                       files go (a tool's, a source's, a space's, a job's, its
+#                                       scratch and VMs), each under a root this machine may move
+#                                       (machine.yml's paths:, anfs path update); anfs path list
 #   $XDG_{CONFIG,DATA,STATE,CACHE}_HOME/anfs/tools/<tool>  each tool's own files, under anfs's
 #                                       directory in each base, each kind in its place
 #                                       (core AGENTS.md, "Where files go"): CONFIG only what the
@@ -93,9 +97,15 @@ fi
 : "${ANFS_DATA_HOME:=$XDG_DATA_HOME/anfs}"
 : "${ANFS_CACHE_HOME:=$XDG_CACHE_HOME/anfs}"
 : "${ANFS_STATE_HOME:=$XDG_STATE_HOME/anfs}"
-ANFS_SOURCES_HOME="$ANFS_DATA_HOME/sources"
-# The machine's organisations (machine.yml, written by anfs organization and anfs source
-# only) and the organisations' declarations (organizations/<org>.yml, links to each one's
+# The paths register (lib/anfs/paths, read by roots.sh; anfs-61j5z): where every activity's files
+# go, and the roots this machine moved (machine.yml's paths:). This file's own reader: a job's
+# paths.sh reads the job's register, not the installed one job.sh found first
+[[ "${ANFS_PATHS_FILE+$ANFS_PATHS_FILE}" == "${BASH_SOURCE[0]%/*}/paths" ]] && declare -F anfs_root >/dev/null ||
+  source "${BASH_SOURCE[0]%/*}/roots.sh"
+anfs_root data.sources
+ANFS_SOURCES_HOME="$REPLY"
+# The machine's organisations and roots (machine.yml, written by anfs organization, anfs source
+# and anfs path update only) and the organisations' declarations (organizations/<org>.yml, links to each one's
 # organization.yml): lib/anfs/sources.sh
 ANFS_MACHINE_FILE="$ANFS_CONFIG_HOME/machine.yml"
 ANFS_ORGS_DIR="$ANFS_CONFIG_HOME/organizations"
@@ -220,24 +230,23 @@ source "${BASH_SOURCE[0]%/*}/kinds.sh"
 # The prefix of a tool's variables, into REPLY: pcm is PCM, acme-tool ACME_TOOL
 _anfs_tool_upper() { REPLY="${1^^}"; REPLY="${REPLY//-/_}"; }
 
-# Set <TOOL>_CONFIG_HOME, _DATA_HOME, _STATE_HOME and _CACHE_HOME, keeping values already set,
-# then load the tool's settings (anfs_load_conf <tool>). A tool calls it once, after paths.sh.
-# Each is under anfs's own directory of its kind: $ANFS_<KIND>_HOME/tools/<tool>
-# (~/.local/share/anfs/tools/pcm), so every base holds one anfs and nothing else of anfs's.
+# Set <TOOL>_CONFIG_HOME, _DATA_HOME, _STATE_HOME and _CACHE_HOME, keeping values already set (the
+# environment's: a test's override, never a settings file's), then load the tool's settings
+# (anfs_load_conf <tool>). A tool calls it once, after paths.sh. Each is the paths register's
+# tool activity in that base (lib/anfs/paths: tools/<tool> under the base's tools root,
+# ~/.local/share/anfs/tools/pcm), so every base holds one anfs and nothing else of anfs's.
 # Usage: anfs_tool_paths <tool>
 anfs_tool_paths() {
-  local tool="$1" upper var kind base
+  local tool="$1" upper var kind
   _anfs_tool_upper "$tool"; upper="$REPLY"
   for kind in CONFIG DATA STATE CACHE; do
     var="${upper}_${kind}_HOME"
     [[ -n "${!var:-}" ]] && continue
-    case "$kind" in
-      CONFIG) base="$ANFS_CONFIG_HOME" ;;
-      DATA)   base="$ANFS_DATA_HOME" ;;
-      STATE)  base="$ANFS_STATE_HOME" ;;
-      CACHE)  base="$ANFS_CACHE_HOME" ;;
-    esac
-    printf -v "$var" '%s' "$base/tools/$tool"
+    if ! anfs_path_reply tool "${kind,,}" "tool=$tool"; then
+      echo "anfs: $tool: $ANFS_PATH_ERROR (the paths register, $ANFS_PATHS_FILE)" >&2
+      return 70
+    fi
+    printf -v "$var" '%s' "$REPLY"
   done
   anfs_load_conf "$tool"
 }
@@ -435,11 +444,12 @@ anfs_conf_value() {
   return 1
 }
 
-# The spaces' home (anfs-46eb9, anfs-72pd1): the one directory wsm installs every space into, into
-# REPLY: $XDG_DATA_HOME/anfs/spaces (ANFS_DATA_HOME's spaces/), beside the sources. A standard, no
-# setting: wanted elsewhere, that path is the person's own link. Read only: nothing is made; no fork.
+# The spaces' home (anfs-46eb9, anfs-72pd1, anfs-61j5z): the one directory wsm installs every space
+# into, into REPLY: the paths register's data.spaces root ($XDG_DATA_HOME/anfs/spaces, beside the
+# sources; machine.yml's paths: may put it elsewhere, anfs path update). Read only: nothing is
+# made; no fork.
 anfs_spaces_home() {
-  REPLY="$ANFS_DATA_HOME/spaces"
+  anfs_root data.spaces
 }
 
 # A path as a person reads it: the home directory is ~, whether the path spells it as $HOME or
