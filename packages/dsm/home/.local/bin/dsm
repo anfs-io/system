@@ -433,6 +433,18 @@ alias, path, blob, commit, changed." \
   --opt "--source dir: The source (default: the current directory's)" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs)" \
   --opt "--space id: The source: the docs store of this wsm space"
+cli_cmd "record resolve" "Where references are: REF STATUS STORE RECORD TYPE
+
+Each REF (an id, <store>:<id>, an id of another store by its prefix:
+FORMAT.md 2.11) as the source's store resolves it: STATUS found, missing
+(no such record), nostore (its store is not on this machine) or ambiguous
+(a bare id whose prefix is several stores'). --json adds own (the source's
+own store), store_id, path and fields (its front matter)." \
+  --arg "ref..." \
+  --opt "--source dir: The source (default: the current directory's)" \
+  --opt "--repo id: The source as a wsm repository id (anfs/docs)" \
+  --opt "--space id: The source: the docs store of this wsm space" \
+  --table "REF:ref STATUS:status STORE:store RECORD:id TYPE:type :own? :store_id :path :fields{}"
 cli_cmd "record commit" "Commit records in one commit, a Dsm-Item: per item
 
 Each REF a record (id, alias, path) or a file of the store; git add, then
@@ -1058,6 +1070,7 @@ cmd_record_show() { _format_lib; _rec_cmd_show "$@"; }
 cmd_record_create() { _format_lib; _write_lib; _rec_cmd_create "$@"; }
 cmd_record_update() { _format_lib; _write_lib; _rec_cmd_update "$@"; }
 cmd_record_commit() { _format_lib; _rec_cmd_commit "$@"; }
+cmd_record_resolve() { _format_lib; _rec_cmd_resolve "$@"; }
 cmd_git_branch_list() { _format_lib; _rec_cmd_branches "$@"; }
 cmd_ask() { _qa_lib; _qa_cmd_ask "$@"; }
 cmd_answer() { _qa_lib; _qa_cmd_answer "$@"; }

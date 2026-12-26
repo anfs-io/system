@@ -559,12 +559,30 @@ _rec_cmd_update() {
   _fmt_source "${CLI_OPT[source]:-}"
   _fmt_require_v2
   _rec_find "$ref" || anfs_fail_next "$EX_NOTFOUND" "dsm list" "$ref: no record of $(anfs_display "$FMT_SRC") has that id, alias or path"
-  local t="$RF_TYPE" id="$RF_ID" rel="$RF_PATH" file="$FMT_SRC/$RF_PATH" old
+  local t="$RF_TYPE" id="$RF_ID" rel="$RF_PATH" old att=false
+  # a path of an attachment of the record (<id>-<slug>.<part>.md, <unit>.features.md): its text
+  # whole, --from, as its tool writes it (no front matter of dsm's)
+  if [[ "$ref" == */* ]]; then
+    local r2="$ref"
+    [[ "$r2" != /* ]] || { anfs_canon_reply "$r2"; r2="${REPLY#"$FMT_SRC"/}"; }
+    r2="${r2#./}"
+    if [[ "$r2" != "$RF_PATH" ]]; then
+      [[ -f "$FMT_SRC/$r2" ]] || anfs_fail_next "$EX_NOTFOUND" "dsm show $id" "$ref: no file of $(anfs_display "$FMT_SRC")"
+      [[ -n "$text" && ${#sets[@]} -eq 0 ]] || cli_usage_err "$ref: a record's attachment is written whole: --from, no key=value"
+      rel="$r2" att=true
+    fi
+  fi
+  local file="$FMT_SRC/$rel"
   old=$(git -C "$FMT_SRC" hash-object -- "$rel" 2>/dev/null) || old=""
   [[ -z "${CLI_OPT[if]:-}" || "${CLI_OPT[if]}" == "$old" || "${CLI_OPT[if]}" == "${old:0:${#CLI_OPT[if]}}" ]] ||
     anfs_fail_next 75 "dsm show $id --json" "$id: its file changed since it was read (--if ${CLI_OPT[if]}, now ${old:0:12}): read it again"
   local before
   before=$(< "$file")
+  if $att; then
+    REC_WORD=""
+    _rec_write_text "$file" "$before" "$text"
+    return
+  fi
   if [[ -n "$text" ]]; then
     _rec_fm_of "$text" || anfs_fail 65 "--from: its front matter is not YAML that opens and closes (---)"
     local nid
@@ -589,8 +607,13 @@ _rec_cmd_update() {
   done
   _rec_fm_of "$(printf '%s\n' "${FL[@]}")" || anfs_fail 65 "$id: its front matter would not be YAML"
   _rec_aliases_fix "$t" "$id" ""
-  local now changed=false
-  now="$(printf '%s\n' "${FL[@]}")"
+  _rec_write_text "$file" "$before" "$(printf '%s\n' "${FL[@]}")"
+}
+
+# The update's end: <file> (the store's, rel) written with <now> when it is not <before>, committed
+# with --commit; the result said (t id rel: the update's)
+_rec_write_text() {
+  local file="$1" before="$2" now="$3" changed=false
   if [[ "$now" != "$before" ]]; then
     anfs_write_atomic "$file" "$now"$'\n' || anfs_fail 1 "cannot write $(anfs_display "$file")"
     changed=true
@@ -621,7 +644,13 @@ _rec_cmd_commit() {
   _fmt_source "${CLI_OPT[source]:-}"
   _fmt_require_v2
   for r in "$@"; do
-    if _rec_find "$r" 2>/dev/null; then rel="$RF_PATH"; _fmt_in "$RF_ID" "$ids" || ids+="${ids:+ }$RF_ID"
+    if _rec_find "$r" 2>/dev/null; then
+      rel="$RF_PATH"; _fmt_in "$RF_ID" "$ids" || ids+="${ids:+ }$RF_ID"
+      # a path of an attachment (its record found): the attachment's file
+      if [[ "$r" == */* ]]; then
+        rel="$r"; [[ "$rel" != /* ]] || { anfs_canon_reply "$rel"; rel="${REPLY#"$FMT_SRC"/}"; }
+        rel="${rel#./}"
+      fi
     else
       rel="$r"
       [[ "$rel" != /* ]] || { anfs_canon_reply "$rel"; rel="${REPLY#"$FMT_SRC"/}"; }
@@ -682,7 +711,6 @@ _rec_cmd_list() {
     fi
     if $json; then
       one=$(_rec_list_query json) || anfs_fail_next 1 "dsm index --rebuild $(anfs_display "$FMT_SRC")" "the index of $(anfs_display "$FMT_SRC") could not be read"
-      if [[ -n "$one" ]] && { $REC_SQL_TEXT || $REC_SQL_FILES; }; then _rec_list_texts "$one"; one="$REPLY"; fi
       [[ -z "$one" ]] || objs+=("$one")
     else
       one=$(_rec_list_query rows) || anfs_fail_next 1 "dsm index --rebuild $(anfs_display "$FMT_SRC")" "the index of $(anfs_display "$FMT_SRC") could not be read"
@@ -697,30 +725,6 @@ _rec_cmd_list() {
   fi
   ANFS_LIST_ORDER=path
   printf '%s' "$rows" | anfs_table
-}
-
-# The list's JSON objects <objs> (comma-joined, _rec_list_query's) with text (--keys text: each
-# record's file as it is) and each of its files' text (--keys files), into REPLY. The files read by
-# one awk, as JSON strings
-_rec_list_texts() {
-  local objs="$1" f
-  local -a paths=()
-  while IFS= read -r f; do [[ -z "$f" || ! -f "$FMT_SRC/$f" ]] || paths+=("$FMT_SRC/$f"); done < <(
-    jq -r --argjson t "$REC_SQL_TEXT" --argjson fs "$REC_SQL_FILES" '.[] | (if $t then .file else empty end), (if $fs then (.files // [])[].file else empty end)' <<< "[$objs]")
-  local map
-  _dsm_tmp texts; map="$REPLY"
-  printf '{}' > "$map"
-  if [[ ${#paths[@]} -gt 0 ]]; then
-    LC_ALL=C awk -v src="$FMT_SRC/" '
-      function str(s) { gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); gsub(/\t/, "\\t", s); gsub(/\r/, "\\r", s); gsub(/[[:cntrl:]]/, "", s); return s }
-      BEGIN { printf "{" }
-      FNR == 1 { if (n++) printf "\","; printf "\"%s\":\"", str(substr(FILENAME, length(src) + 1)) }
-      { printf "%s\\n", str($0) }
-      END { if (n) printf "\""; printf "}" }' "${paths[@]}" > "$map" || printf '{}' > "$map"
-  fi
-  REPLY=$(jq -c --slurpfile m "$map" --argjson t "$REC_SQL_TEXT" '$m[0] as $m | .[] | (if $t then . + {text: $m[.file]} else . end)
-    | if .files then .files |= map(. + {text: $m[.file]}) else . end' <<< "[$objs]" | paste -sd, -) || { rm -f -- "$map"; anfs_fail 1 "the records' files could not be read"; }
-  rm -f -- "$map"
 }
 
 # The list's SQL pieces from its options: REC_SQL_WHERE, REC_SQL_FIELDS (the fields expression),
@@ -756,16 +760,37 @@ _rec_list_sql() {
   done <<< "${CLI_OPT[where]:-}"
   REC_SQL_WHERE="$w" REC_SQL_BODY=false REC_SQL_GIT=false REC_SQL_TEXT=false REC_SQL_FILES=false
   REC_SQL_FIELDS="json(r.fields)"
+  # body, git, text and files of every type asked, or (<type>:<key>) of that type's records alone:
+  # REC_SQL_ON[key] the SQL condition on r.type, REC_SQL_ONT[key] the types (space-separated; "":
+  # all)
+  declare -gA REC_SQL_ON=([body]=1 [git]=1 [text]=1 [files]=1) REC_SQL_ONT=([body]="" [git]="" [text]="" [files]="")
+  local -A qual=()
   if [[ -n "${CLI_OPT[keys]:-}" ]]; then
     for f in ${CLI_OPT[keys]//,/ }; do
+      t=""
+      if [[ "$f" == *:* ]]; then
+        t="${f%%:*}" f="${f#*:}"
+        [[ -n "${REC_DIR[$t]:-}" ]] || t="${REC_OF_NOUN[$t]:-$t}"
+        [[ -n "${REC_DIR[$t]:-}" ]] || cli_usage_err "--keys $t:$f: no record type dsm keeps (${REC_TYPES[*]:-none})"
+        case "$f" in body|git|text|files) ;; *) cli_usage_err "--keys $t:$f: a type's own is body, git, text or files" ;; esac
+      fi
       case "$f" in
-        body) REC_SQL_BODY=true ;;
-        git) REC_SQL_GIT=true ;;
-        text) REC_SQL_TEXT=true ;;
-        files) REC_SQL_FILES=true ;;
+        body|git|text|files)
+          if [[ -z "$t" ]]; then qual[$f]=all
+          elif [[ "${qual[$f]:-}" != all ]]; then qual[$f]+="${qual[$f]:+ }$t"
+          fi ;;
         *) [[ "$f" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]] || cli_usage_err "--keys $f: no front matter key"
            _idx_q "$f"; fl+="${fl:+, }$REPLY" ;;
       esac
+    done
+    for f in body git text files; do
+      [[ -n "${qual[$f]:-}" ]] || continue
+      case "$f" in body) REC_SQL_BODY=true ;; git) REC_SQL_GIT=true ;; text) REC_SQL_TEXT=true ;; files) REC_SQL_FILES=true ;; esac
+      [[ "${qual[$f]}" != all ]] || continue
+      REC_SQL_ONT[$f]="${qual[$f]}"
+      local in=""
+      for t in ${qual[$f]}; do _idx_q "$t"; in+="${in:+, }$REPLY"; done
+      REC_SQL_ON[$f]="r.type IN ($in)"
     done
     [[ -z "$fl" ]] || REC_SQL_FIELDS="(SELECT json_group_object(key, value) FROM json_each(r.fields) WHERE key IN ($fl))"
   fi
@@ -783,11 +808,7 @@ _rec_list_query() {
   ! $REC_SQL_BODY || body="r.body"
   if $REC_SQL_GIT && [[ -z "${REC_AT_TMP:-}" ]]; then
     git="json_object('commits', (SELECT json_group_array(json_object('repo', g.label, 'sha', g.short, 'merged', json(CASE g.merged WHEN 1 THEN 'true' ELSE 'false' END), 'subject', g.subject, 'ref', g.ref))
-        FROM (SELECT rp.label, c.short, c.merged, c.subject, x.ref FROM commit_items x JOIN commits c ON c.repo = x.repo AND c.sha = x.sha JOIN rp ON rp.path = x.repo
-          WHERE (x.kind = 'id' AND x.ref = r.id)
-             OR (x.kind = 'row' AND x.ref IN (SELECT name FROM named WHERE named.path = r.path))
-             OR (x.kind = 'row' AND x.ref GLOB r.id || '#*' AND x.ref NOT IN (SELECT name FROM named))
-          ORDER BY rp.ord, c.merged DESC, c.pos, x.k) g),
+        FROM (SELECT label, short, merged, subject, ref FROM rg WHERE rg.path = r.path ORDER BY ord, merged DESC, pos, k) g),
       'branches', (SELECT json_group_array(word) FROM (SELECT rp.label || ':' || b.name AS word, min(rp.ord * 1000000 + br.ord) AS o
         FROM branch_ids b JOIN branches br ON br.repo = b.repo AND br.name = b.name JOIN rp ON rp.path = b.repo
         WHERE b.id = r.id GROUP BY word ORDER BY o)))"
@@ -798,7 +819,7 @@ _rec_list_query() {
   # attachments and questions
   local files="NULL"
   if $REC_SQL_FILES; then
-    files="(SELECT COALESCE(json_group_array(json_object('file', f.path, 'part', rtrim(rtrim(substr(f.part, instr(f.part, '.') + 1), replace(substr(f.part, instr(f.part, '.') + 1), '.', '')), '.'))), '[]') FROM (
+    files="(SELECT COALESCE(json_group_array(json_object('file', f.path, 'part', rtrim(rtrim(substr(f.part, instr(f.part, '.') + 1), replace(substr(f.part, instr(f.part, '.') + 1), '.', '')), '.'), 'text', CAST(readfile($src || f.path) AS TEXT))), '[]') FROM (
       SELECT a.path, CASE WHEN instr(substr(a.path, length(rtrim(r.path, replace(r.path, '/', ''))) + 1), '.') > 0
         THEN substr(a.path, length(rtrim(r.path, replace(r.path, '/', ''))) + 1) ELSE '' END AS part
       FROM (SELECT path FROM docs UNION SELECT path FROM attachments UNION SELECT DISTINCT path FROM questions) a
@@ -814,19 +835,28 @@ _rec_list_query() {
   if $REC_SQL_GIT && [[ -z "${REC_AT_TMP:-}" ]]; then
     pre="CREATE TEMP TABLE rp AS SELECT path, ord, label FROM repos WHERE counts = 1;
 CREATE TEMP TABLE named AS SELECT e.value AS name, max(r.path) AS path FROM records r, json_each(r.aliases_json) e GROUP BY e.value;
-CREATE INDEX temp.named_name ON named(name);"
+CREATE INDEX temp.named_name ON named(name);
+CREATE TEMP TABLE rid AS SELECT id, min(path) AS path FROM records GROUP BY id;
+CREATE INDEX temp.rid_id ON rid(id);
+CREATE TEMP TABLE rg AS SELECT * FROM (SELECT COALESCE(
+      CASE WHEN x.kind = 'id' THEN (SELECT path FROM rid WHERE rid.id = x.ref) END,
+      CASE WHEN x.kind = 'row' THEN (SELECT path FROM named WHERE name = x.ref) END,
+      CASE WHEN x.kind = 'row' AND instr(x.ref, '#') > 1 THEN (SELECT path FROM rid WHERE rid.id = substr(x.ref, 1, instr(x.ref, '#') - 1)) END) AS path,
+    rp.label, rp.ord, c.short, c.merged, c.pos, c.subject, x.ref, x.k
+  FROM commit_items x JOIN commits c ON c.repo = x.repo AND c.sha = x.sha JOIN rp ON rp.path = x.repo) WHERE path IS NOT NULL;
+CREATE INDEX temp.rg_path ON rg(path);"
   fi
   if [[ "$form" == json ]]; then
     _idx_sql -noheader -list <<< "$pre
 SELECT group_concat(o, ',') FROM (SELECT json_object('id', r.id, 'type', r.type, 'alias', r.word, 'title', r.title,
   'aliases', json(r.aliases_json), 'path', $src || r.path, 'url', $url, 'store', $store, 'fields', $REC_SQL_FIELDS,
-  'markers', json(r.markers), 'tasks_done', COALESCE(r.tasks_done, 0), 'tasks_total', COALESCE(r.tasks_total, 0), 'links', json(COALESCE($links, '{}')),
-  'commit', r.\"commit\", 'blob', r.blob, 'file', r.path$( $REC_SQL_BODY && echo ", 'body', $body")$( [[ "$git" == NULL ]] || echo ", 'git', json($git)")$( $REC_SQL_FILES && echo ", 'files', $files")) AS o
+  'markers', json(r.markers), 'tasks_done', r.tasks_done, 'tasks_total', r.tasks_total, 'links', json(COALESCE($links, '{}')),
+  'commit', r.\"commit\", 'blob', r.blob, 'file', r.path$( $REC_SQL_BODY && echo ", 'body', CASE WHEN ${REC_SQL_ON[body]} THEN $body END")$( $REC_SQL_TEXT && echo ", 'text', CASE WHEN ${REC_SQL_ON[text]} THEN CAST(readfile($src || r.path) AS TEXT) END")$( [[ "$git" == NULL ]] || echo ", 'git', CASE WHEN ${REC_SQL_ON[git]} THEN json($git) END")$( $REC_SQL_FILES && echo ", 'files', CASE WHEN ${REC_SQL_ON[files]} THEN $files END")) AS o
   FROM records r WHERE $REC_SQL_WHERE ORDER BY r.path);"
   else
     _idx_sql -noheader -list -separator "$US" -nullvalue '' <<< "$pre
 SELECT r.id, r.type, r.word, replace(r.title, char(10), ' '), replace(COALESCE(r.aliases, ''), char(10), ' '), $src || r.path, $url, $store,
-  $REC_SQL_FIELDS, r.markers, COALESCE(r.tasks_done, 0), COALESCE(r.tasks_total, 0), COALESCE($links, '{}'), r.\"commit\", r.blob,
+  $REC_SQL_FIELDS, r.markers, r.tasks_done, r.tasks_total, COALESCE($links, '{}'), r.\"commit\", r.blob,
   $( $REC_SQL_BODY && echo "replace(replace(r.body, char(10), '\\n'), char(31), ' ')" || echo "NULL"), $( [[ "$git" == NULL ]] && echo "NULL" || echo "$git")
   FROM records r WHERE $REC_SQL_WHERE ORDER BY r.path;"
   fi
@@ -995,6 +1025,39 @@ _rec_cmd_branches() {
         if [[ -n "$want" ]] && ! _fmt_in "$want" "$ids $unm"; then continue; fi
         anfs_row "$label" "$b" "${sha:0:7}" "$ids" "$unm" "$sha"
       done < <(git -C "$r" for-each-ref refs/heads --format='%(objectname) %(refname:short)' 2>/dev/null)
+    done
+  } | anfs_table
+}
+
+# --- dsm record resolve ---------------------------------------------------------------------------
+
+# dsm record resolve <ref>...: where each reference is (FORMAT.md 2.11: an id, <store>:<id>, a
+# record of another store by its prefix), as refs.sh resolves it from the source's store: REF
+# STATUS STORE RECORD TYPE, STATUS found (OWN: the source's own), missing (no such record),
+# nostore (its store is not on this machine), ambiguous (a bare id whose prefix is several
+# stores'). --json adds own, store_id (its store's id), path and fields (its front matter: a
+# tool's)
+_rec_cmd_resolve() {
+  local e home st own store sid id type path fields
+  [[ $# -gt 0 ]] || cli_usage_err "the references to resolve: an id, <store>:<id>"
+  _fmt_source "${CLI_OPT[source]:-}"
+  _fmt_require_v2
+  home="${FMT_PI:-}"
+  {
+    for e in "$@"; do
+      st="" own=false store="" sid="" id="" type="" path="" fields='{}'
+      if ! _ref_entry "$e"; then st=missing
+      elif [[ -n "$RE_Q" && -n "$home" ]] && [[ "$RE_Q" == "${P_STORE[$home]:-}" || "$RE_Q" == "${P_SID[$home]:-}" ]]; then
+        st=found own=true id="$RE_T" store="${P_NAME[$home]}" sid="${P_STORE[$home]:-}"
+      elif ! _ref_resolve "$RE_Q" "$RE_T" "$home"; then
+        case "$RR_STATUS" in nostore) st=nostore ;; *) st=missing ;; esac
+      elif [[ -n "$RR_ALSO" ]]; then st=ambiguous id="$RE_T"
+      else
+        st=found id="$RE_T" type="$RR_TYPE" store="${P_NAME[$RR_I]}" sid="${P_STORE[$RR_I]:-}" path="${P_SCANON[$RR_I]}/$RR_PATH"
+        [[ "$RR_I" != "$home" ]] || own=true
+        [[ ! -f "$path" ]] || fields=$(yq --front-matter=extract -o=json -I=0 '. // {}' "$path" 2>/dev/null) || fields='{}'
+      fi
+      anfs_row "$e" "$st" "$store" "$id" "$type" "$own" "$sid" "$path" "$fields"
     done
   } | anfs_table
 }

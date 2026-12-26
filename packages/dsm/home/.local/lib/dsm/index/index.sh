@@ -55,7 +55,7 @@
 # another finished first is thrown away and done again from what that one wrote. A failed refresh
 # fails the read, saying so (dsm index --rebuild).
 
-IDX_SCHEMA=14
+IDX_SCHEMA=15
 # What a row's field may not hold: a newline, a list's separator
 IDX_NLRS=$'\n'$'\x1e'
 # The event log's month files (lib/anfs/events.sh): <scope>/<YYYY-MM>[.bus].jsonl
@@ -163,7 +163,8 @@ CREATE VIRTUAL TABLE commits_fts USING fts5(subject, content=commits, content_ro
 CREATE TABLE records(n INTEGER PRIMARY KEY, path TEXT UNIQUE, type TEXT, id TEXT, title TEXT, word TEXT,
   aliases TEXT, aliases_json TEXT, fields TEXT, markers TEXT, tasks_done INTEGER, tasks_total INTEGER,
   body TEXT, ids TEXT, blob TEXT, "commit" TEXT);
-CREATE INDEX records_id ON records(type, id);
+CREATE INDEX records_id ON records(id, path);
+CREATE INDEX records_type ON records(type, id);
 CREATE TABLE record_links(path TEXT, field TEXT, k INTEGER, target TEXT);
 CREATE INDEX record_links_path ON record_links(path);
 CREATE INDEX record_links_target ON record_links(target);
