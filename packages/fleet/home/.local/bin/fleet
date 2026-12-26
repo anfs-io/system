@@ -83,16 +83,16 @@ else no organisations). The node's entry stays in its source: removing
 it is a change to that repository." \
   --opt "-n --dry-run: Say what would be done" \
   --example "fleet leave" --changes
-cli_cmd show "A fleet: its organisation, the source of this node's entry, this node" --arg "[organization]" --grant read \
+cli_cmd show "A fleet: its organisation, the source of this node's entry, this node" --arg "[organization]" \
   --example "fleet show  # this machine's fleet" --example "fleet show acme" \
   --detail "fleet:Name source origin path node:This_node nodes#"
-cli_cmd path "The clone holding this node's entry, for cd \"\$(fleet path)\"" --grant read --result text \
+cli_cmd path "The clone holding this node's entry, for cd \"\$(fleet path)\"" --result text \
   --example 'cd "$(fleet path)"'
 cli_group node "The fleet's nodes: their entries in the organisation's sources"
-cli_cmd "node list" "A fleet's nodes: NODE OS ARCH HOST SINCE SOURCE" --alias ls --arg "[organization]" --grant read \
+cli_cmd "node list" "A fleet's nodes: NODE OS ARCH HOST SINCE SOURCE" --arg "[organization]" \
   --example "fleet node ls" --example "fleet node ls acme --os=linux" \
   --table "NODE:node OS:os ARCH:arch HOST:host SINCE:joined SOURCE:source :this? :path"
-cli_cmd "node show" "One node's entry: its facts and its organisations" --arg "[node]" --grant read \
+cli_cmd "node show" "One node's entry: its facts and its organisations" --arg "[node]" \
   --example "fleet node show  # this node" --example "fleet node show roberts-mbp" \
   --example "fleet node show acme/roberts-mbp" \
   --detail "node:Name host os:OS arch joined source this?:This_node organizations[] path"
