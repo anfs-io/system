@@ -21,10 +21,16 @@ module AgmUi
   # A space's event and its hooks (agm hook list)
   Hook = Data.define(:space, :event, :actions, :from, :errors)
 
+  # A job (agm job list): its status's word (ahead 3: ahead) is what the list filters by
+  Job = Data.define(:job, :branch, :repos, :status, :number) do
+    def state = status.to_s.split.first
+    def repo_names = Array(repos).map(&:to_s)
+  end
+
   # Each status's tone (Views::Badge: good, warn, bad, mute), the one language every page uses:
   # a harness's, a drift row's, a hook's (off) and the guard's level
   TONES = {
-    "ok" => :good, "block" => :good,
+    "ok" => :good, "block" => :good, "merged" => :good, "clean" => :mute, "ahead" => :warn, "dirty" => :warn,
     "missing" => :warn, "partial" => :warn, "replaced" => :warn, "no-adapter" => :warn, "warn" => :warn,
     "fail" => :bad,
     "unsupported" => :mute, "skip" => :mute, "off" => :mute, "available" => :mute
@@ -32,7 +38,7 @@ module AgmUi
 
   module_function
 
-  def tone(status) = TONES.fetch(status.to_s.sub(/ \(.*\z/, "").sub(/:.*\z/, ""), :mute)
+  def tone(status) = TONES.fetch(status.to_s.sub(/ \(.*\z/, "").sub(/:.*\z/, "").sub(/ \d+\z/, ""), :mute)
 
   # A result's rows as klass, whatever shape the SDK gives them (its typed result, or a Hash from an
   # SDK older than agm): its declared fields only, the rest nil

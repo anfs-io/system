@@ -8,16 +8,22 @@ module AgmUi
   module Paths
     # A harness's name: lowercase words
     HARNESS_PATTERN = "[a-z0-9][a-z0-9._-]*"
+    # A job's name: its branch's, one directory (agm job create)
+    JOB_PATTERN = "[A-Za-z0-9][A-Za-z0-9._-]*"
 
     # The plugin's paths (its name, Admin's /harnesses)
     HARNESSES = "/harnesses"
     DRIFT = "/harnesses/drift"
+    # This host's jobs (agm job list, show): Admin's, a branch of the plugin's own (/jobs)
+    JOBS = "/jobs"
 
     module_function
 
     def harnesses(**query) = with_query(HARNESSES, query)
     def harness(name) = "#{HARNESSES}/#{name}"
     def drift(**query) = with_query(DRIFT, query)
+    def jobs(**query) = with_query(JOBS, query)
+    def job(name) = "#{JOBS}/#{name}"
 
     def with_query(path, query)
       query = query.compact.reject { |_, value| value.to_s.empty? }

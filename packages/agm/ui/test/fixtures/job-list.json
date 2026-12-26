@@ -1,0 +1,5 @@
+[
+  {"job": "grammar", "branch": "grammar", "repos": ["kernel", "sdk"], "status": "ahead 5", "number": "1"},
+  {"job": "navy", "branch": "navy", "repos": ["kernel", "anfs", "sdk"], "status": "dirty", "number": "2"},
+  {"job": "old", "branch": "old", "repos": ["kernel"], "status": "merged", "number": "3"}
+]

@@ -130,13 +130,12 @@ class App < Roda
     end
 
     # A command run from here and its output, linked from its row, Home and a plugin's flash. The
-    # list of them is gone (anfs-pl69r: commands are events): /commands and Activity's /jobs go to
-    # Events, an old /jobs/<id> to its command
+    # list of them is gone (anfs-pl69r: commands are events): /commands goes to Events. /jobs is
+    # agm's (its plugin's Jobs, anfs-61j5z): Activity's old /jobs redirect is gone
     r.on "commands" do
       r.get(true) { r.redirect(Views::Events::PATH, 301) }
       r.get(String) { |id| page("Command", "job:#{id}") }
     end
-    r.get("jobs", [String, true]) { |id = nil| r.redirect(id ? "/commands/#{id}" : Views::Events::PATH, 301) }
 
     # Admin (anfs-ky0g6), what belongs to no organisation: its Home (every kind at a glance: what
     # needs you), the event log (anfs-krb5q) and one event, Skills (anfs-ewljy), Spaces

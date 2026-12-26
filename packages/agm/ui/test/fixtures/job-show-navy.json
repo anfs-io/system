@@ -1,0 +1,16 @@
+{
+  "job": "navy",
+  "number": 2,
+  "dir": "/home/me/.local/share/anfs/jobs/navy",
+  "created": "2026-12-26T19:01:08Z",
+  "status": "dirty",
+  "scratch": "/home/me/.cache/anfs/jobs/navy/scratch",
+  "repos": [
+    {"name": "kernel", "path": "/home/me/.local/share/anfs/jobs/navy/kernel", "branch": "navy", "ahead": "2", "main": "main",
+     "state": "dirty", "origin": "/home/me/.local/share/anfs/sources/anfs/kernel"},
+    {"name": "sdk", "path": "/home/me/.local/share/anfs/jobs/navy/sdk", "branch": "navy", "ahead": "0", "main": "main",
+     "state": "clean", "origin": "/home/me/.local/share/anfs/spaces/anfs/sdk"}
+  ],
+  "vms": [{"name": "deb", "path": "/home/me/.local/share/anfs/jobs/navy/vms/deb", "machines": "deb"}],
+  "env": ["ANFS_JOB_NAME=navy", "ANFS_JOB_NUMBER=2"]
+}

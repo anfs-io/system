@@ -12,6 +12,16 @@ module AgmUi
            AgmUi.column("version", "Version", type: "version", &:version)], default: %w[harness asc]
   end
 
+  # The jobs (agm job list): one piece of work in its worktrees each
+  class JobFilters < Anfs::Facets
+    facet "status", "Status", value: lambda(&:state), fixed: %w[missing dirty ahead clean merged]
+    facet "repo", "Repo", value: lambda(&:repo_names), order: :count
+    sorts [AgmUi.column("job", "Job", &:job), AgmUi.column("status", "Status", &:state),
+           AgmUi.column("number", "Number", type: "number") { it.number.to_i }], default: %w[job asc]
+
+    def text(row) = "#{row.job} #{row.branch} #{row.repo_names.join(" ")}".downcase
+  end
+
   # What is declared against what each harness has (agm validate installed)
   class DriftFilters < Anfs::Facets
     facet "status", "Status", fixed: %w[ok warn fail skip]

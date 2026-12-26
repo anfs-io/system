@@ -4,13 +4,14 @@
 # and guard on its page. Read only through the toolkit API, with the Ruby SDK's typed methods
 # (plugin.read { it.agm.harness.list }; agm's package.yml opens it, meta: {rpc: true}):
 # agm.harness.list, agm.harness.show, agm.validate.installed, agm.hook.list and agm.guard.show (a
-# space's Hooks section), all --grant read. It writes nothing; what needs a terminal (agm skip) is
-# shown as the command to run, never called.
+# space's Hooks section), agm.job.list and agm.job.show (Jobs), all --grant read. It writes
+# nothing; what needs a terminal (agm skip) is shown as the command to run, never called.
 #
 # Every path is AgmUi::Paths' (lib/paths.rb), the matcher and named paths below its only users,
 # Admin's only (no organisation has them):
 #   /admin/harnesses[/<name>]           this host's harnesses (agm harness list, show)
 #   /admin/harnesses/drift              agm validate installed's rows
+#   /admin/jobs[/<job>]                 this host's jobs (agm job list, show: a branch, anfs-61j5z)
 require_relative "lib/agm_ui"
 
 Anfs::Plugin.define("harnesses", label: "Harnesses") do
@@ -18,6 +19,8 @@ Anfs::Plugin.define("harnesses", label: "Harnesses") do
   nav "Harnesses", AgmUi::Paths::HARNESSES, section: :toolkit, icon: :hosts do
     nav "Drift", AgmUi::Paths::DRIFT
   end
+  # Jobs in Toolkit too: this host's agents' work, each in its worktrees
+  nav "Jobs", AgmUi::Paths::JOBS, section: :toolkit, icon: :repos
 
   # A space's lifecycle hooks on its page (anfs-1msga: agm hook list, each event's actions and
   # layer) and its guard (anfs-1cmao: agm guard show, the before-edit hook's level, repositories, a
@@ -34,6 +37,22 @@ Anfs::Plugin.define("harnesses", label: "Harnesses") do
   path(:harnesses) { |**query| AgmUi::Paths.harnesses(**query) }
   path(:harness) { |name| AgmUi::Paths.harness(name) }
   path(:harness_drift) { |**query| AgmUi::Paths.drift(**query) }
+  matcher :job_name, /(#{AgmUi::Paths::JOB_PATTERN})/
+  path(:jobs) { |**query| AgmUi::Paths.jobs(**query) }
+  path(:job) { |name| AgmUi::Paths.job(name) }
+
+  # This host's jobs (agm job list; one: agm job show)
+  branch("jobs") do |r|
+    r.is do
+      result = plugin.read { it.agm.job.list }
+      filters = AgmUi::JobFilters.parse(r.query_string, AgmUi.rows(result, AgmUi::Job))
+      plugin_page("Jobs", Views::Jobs::List.new(result:, filters:, params: r.GET))
+    end
+    r.get :job_name do |name|
+      result = plugin.read { it.agm.job.show(job: name) }
+      plugin_page(name, Views::Jobs::Show.new(result:, name:))
+    end
+  end
 
   routes do |r|
     r.is do
