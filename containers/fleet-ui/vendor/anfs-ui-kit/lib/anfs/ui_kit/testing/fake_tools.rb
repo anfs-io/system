@@ -59,11 +59,12 @@ class FakeTools < Anfs::RPC
   attr_reader :transport
 
   # socket: whether it is the toolkit API's socket (the ui in its container: the Restart is
-  # offered), else a pipe on the host
-  def initialize(results = nil, socket: true, &block)
+  # offered), else a pipe on the host; clock: its client's cache's (a test's, to move its reads'
+  # ages: Anfs::SDK::Cache)
+  def initialize(results = nil, socket: true, clock: Anfs::Clock::REAL, &block)
     @socket = socket
     @transport = block ? Fake.new { |method, params| block.call(method, params) } : Fake.new(results)
-    super(client: Anfs::SDK::Client.new(transport: @transport, grant: "write", timeout: 1))
+    super(client: Anfs::SDK::Client.new(transport: @transport, grant: "write", timeout: 1), clock:)
   end
 
   def socket? = @socket

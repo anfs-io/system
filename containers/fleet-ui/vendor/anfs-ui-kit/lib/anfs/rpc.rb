@@ -39,8 +39,10 @@ module Anfs
   #   rpc.call("tool.group.verb", key: value)               any method by name (a stack tool's)
   #   rpc.request { |anfs| anfs.wim.item.update(id:, assignment:) }  the Request, not sent (a job's)
   #   rpc.call_streaming(request) { |line| ... }             a job's streaming call, each line as the tool prints it
-  #   rpc.cached { |anfs| anfs.wsm.space.show(space: "anfs") } a read kept as a plugin's are (Anfs::ReadCache):
-  #                                                          a page's own reads (Home's); changed! forgets them
+  #   rpc.cached { |anfs| anfs.wsm.space.show(space: "anfs") } a read kept in the client's cache (the SDK's,
+  #                                                          Anfs::SDK::Cache: a plugin's reads and a page's own);
+  #                                                          a write through the client, or changed!, forgets them
+  #   rpc.models                                             the client anfs-model's models read through: its cache
   class RPC
     # A read's response, within this (seconds); a streaming call has none
     TIMEOUT = 90
@@ -53,11 +55,14 @@ module Anfs
       SDK::Client.new(exec: true, grant: "write", env:, timeout: TIMEOUT)
     end
 
-    # clock: its cache's (Anfs::ReadCache)
+    # clock: its cache's (Anfs::SDK::Cache, the client's: one for every read through it)
     def initialize(client: self.class.client, clock: Clock::REAL)
       @client = client
-      @cache = ReadCache.new(clock:)
+      @client.cache ||= SDK::Cache.new(clock:)
     end
+
+    # The client the models read through (Anfs::Model.client): its reads through the cache
+    def models = @client.cached
 
     # Through the toolkit API's socket (the ui in its container), not a pipe on the host
     def socket? = @client.transport.is_a?(SDK::Transport::Socket)
@@ -65,12 +70,16 @@ module Anfs
     # A method's result, any shape but a text result
     def read(method = nil, params = {}, &) = result_of(request(method, params, &), list: false)
 
-    # A method's result as read does, kept READ_TTL seconds and served stale while read again
-    # (Anfs::ReadCache, as a plugin's reads): the ui's own pages' reads (Home's wsm show)
-    def cached(method = nil, params = {}, &) = @cache.read(self, request(method, params, &))
+    # A method's result as read does (a Request, or a typed call's block), kept in the client's
+    # cache and served stale while read again (Anfs::SDK::Cache): a plugin's reads, the ui's own
+    # pages' (Home's wsm show)
+    def cached(method = nil, params = {}, &)
+      request = method.is_a?(Request) ? method : request(method, params, &)
+      result_of(request, list: false, via: @client.cached)
+    end
 
-    # Forget what cached kept: a command run from the ui has changed something
-    def changed! = @cache.clear
+    # Forget what the cache kept: a command run from the ui has changed something
+    def changed! = @client.changed!
 
     # A method's result, which must be a list
     def list(method = nil, params = {}, &) = result_of(request(method, params, &), list: true)
@@ -96,8 +105,8 @@ module Anfs
 
     private
 
-    def result_of(request, list:)
-      rows = @client.call(request.method, request.params)
+    def result_of(request, list:, via: @client)
+      rows = via.call(request.method, request.params)
       tool = request.method.split(".").first
       return failure("#{tool}: expected a JSON list", 0) if list && !rows.is_a?(Array)
       return failure("#{tool}: output was not JSON", 0) if list == false && rows.is_a?(String)

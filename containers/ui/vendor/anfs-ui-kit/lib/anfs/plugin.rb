@@ -82,7 +82,8 @@ module Anfs
     NAME = /\A[a-z][a-z0-9-]*\z/
     # How long a read's result is kept: a page's reads are not repeated per keystroke. A job's end
     # clears them. Past its time and within STALE_TTL, the result kept is still served and a new one
-    # read in the background (stale while revalidate: Anfs::ReadCache, the ui's own reads' too).
+    # read in the background (stale while revalidate: the client's cache, Anfs::SDK::Cache, the ui's
+    # own reads' too).
     READ_TTL = ReadCache::READ_TTL
     COUNT_TTL = 30
     STALE_TTL = ReadCache::STALE_TTL
@@ -144,7 +145,7 @@ module Anfs
     # any by name (read("tool.group.verb", key: value): a stack tool's)
     def read(method = nil, params = {}, &)
       request = @rpc.request(method, params, &) or raise Error, "#{name}: a read that makes no request"
-      @cache.read(@rpc, request)
+      @rpc.cached(request)
     end
 
     # Reads at once, each block a typed call as read's: their results in order (Anfs::Concurrent),
@@ -152,8 +153,12 @@ module Anfs
     #   show, graph = plugin.read_all(->(anfs) { anfs.wim.item.show(ref: id) }, ->(anfs) { anfs.wim.graph.show(id:) })
     def read_all(*calls) = Concurrent.map(calls) { |call| read(&call) }
 
-    # Forget what was read: a command run from here has changed something
-    def changed! = @cache.clear
+    # Forget what was read: a command run from here has changed something (its counts, and the
+    # client's reads: a write through it forgets them too)
+    def changed!
+      @cache.clear
+      @rpc.changed!
+    end
 
     # The hub key its pages follow, and where a job's page links back to
     def key = "plugin:#{name}"

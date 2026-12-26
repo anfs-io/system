@@ -24,8 +24,11 @@ Each tool is a class (`Anfs::SDK::Tools::Dsm`), each command group a class in it
 (`Tools::Pmm::Image`), each command a method whose keywords are its params; its docs are the
 command's help. A method raises the error its response carries, by code: `Refused` (a write under
 the read grant), `NeedsTerminal` (77: `command` is what a person runs), `CallFailed` (exit N,
-with `exit_code` and `command`), `MethodNotFound`, `InvalidParams`, `Unauthorized`, ...; a
-`ConnectionError` (and `Timeout`) when the API is not reached or does not respond.
+with `exit_code` and `command`), `Stale` (75: what it was to change is no longer the version
+read, `--if`), `MethodNotFound`, `InvalidParams`, `Unauthorized`, ...; a
+`ConnectionError` (and `Timeout`) when the API is not reached or does not respond. A field error
+(a value the command refused, by its field: core's `cli_field_err`) has `field` and
+`field_code` (`invalid`, `required`, `taken`, ...), its message the tool's own.
 
 **A socket is one connection, kept** (anfs-rgori): the token line once, then every request, and
 several in flight at once from any thread (anfsd answers them concurrently, in the order they
@@ -45,6 +48,18 @@ them. A field the result lacks is `nil` (an array: `[]`; `columns:` on a list le
 of Hashes, or the text it printed. There is no Hash mode beside the typed one: a method is typed
 however it is called (`anfs.wim.item.list`, `anfs.call("wim.item.list")`, a `Request`); a method of a tool
 the stubs do not cover (another source's) returns the JSON as it is.
+
+**The cache.** A client given one (`Anfs.client(cache: Anfs::SDK::Cache.new)`) has
+`client.cached`: the same client whose reads (the read grant's methods) are kept 15 s and served
+stale up to 10 min while one thread reads them again, one read for callers asking at once; every
+write through the client clears it, as does `client.changed!`. A read again that fails with the
+tool's error forgets the value; one that cannot reach the API keeps it served.
+
+```ruby
+anfs = Anfs.client(cache: Anfs::SDK::Cache.new)
+anfs.cached.wsm.space.show(space: "anfs")     # read once, then kept
+anfs.wim.item.update(id: "anfs-x", assignment: ["state=done"])   # clears it
+```
 
 A request can be built without sending it, and a client can be given its own transport:
 

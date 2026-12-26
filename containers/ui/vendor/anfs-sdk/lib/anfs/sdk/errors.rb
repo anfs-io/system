@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "json"
+
 module Anfs
   module SDK
     # Everything the SDK raises
@@ -29,18 +31,41 @@ module Anfs
 
     # An error the API responded with: its JSON-RPC code, message and data. A call whose tool
     # exited N > 0 is code N, data {"exit" => N, "command" => [...]} (77 adds "needs" => "terminal").
+    #
+    # A field error (core's cli_field_err: a value the command refuses, by its field): the tool's
+    # last stderr line, the API's message, is {"error": "...", "field": "...", "code": "..."}; then
+    # message is its error, field the field and field_code its code (invalid, required, taken,
+    # unknown, ...). The same keys in data (a server that lifts them there) are read too.
     class RemoteError < Error
-      attr_reader :code, :data
+      attr_reader :code, :data, :field, :field_code
 
       def initialize(message = nil, code: nil, data: nil)
-        super(message.to_s.empty? ? "error #{code}" : message)
         @code = code
         @data = data.is_a?(Hash) ? data : {}
+        detail = self.class.field_error(message) || {}
+        @field = (detail["field"] || @data["field"])&.to_s
+        @field_code = (detail["code"] || @data["field_code"])&.to_s
+        message = detail["error"] if detail["error"]
+        super(message.to_s.empty? ? "error #{code}" : message)
       end
 
       def exit_code = data["exit"]
       def command = data["command"]
       def needs_terminal? = data["needs"] == "terminal"
+
+      # Whether it is about one field of what was sent (a field error)
+      def field? = !field.to_s.empty?
+
+      # A message that is a field error's JSON object, as a Hash; nil for any other
+      def self.field_error(message)
+        text = message.to_s.strip
+        return unless text.start_with?("{") && text.end_with?("}")
+
+        object = JSON.parse(text)
+        object if object.is_a?(Hash) && object.key?("error")
+      rescue JSON::ParserError
+        nil
+      end
 
       # The class for a response's error object ({"code", "message", "data"})
       def self.for(error)
@@ -70,6 +95,9 @@ module Anfs
     class UsedWrongly < CallFailed; end
     # 69: something it needs is missing
     class Missing < CallFailed; end
+    # 75: what it was to change is no longer what was read (--if <version>: core's convention, the
+    # stale-edit check); read it again
+    class Stale < CallFailed; end
     # 77: it needs a person at a terminal (a confirm without yes, or sudo); command is what to run
     class NeedsTerminal < CallFailed; end
     # 124: the API's timeout (ANFS_RPC_TIMEOUT) ended it
@@ -78,7 +106,7 @@ module Anfs
     RemoteError::CODES = {
       -32_700 => ParseError, -32_600 => InvalidRequest, -32_601 => MethodNotFound, -32_602 => InvalidParams,
       -32_001 => Unauthorized, -32_002 => Refused, -32_003 => Busy, -32_004 => NoDetachedCall,
-      64 => UsedWrongly, 69 => Missing, 77 => NeedsTerminal, 124 => TimedOut
+      64 => UsedWrongly, 69 => Missing, 75 => Stale, 77 => NeedsTerminal, 124 => TimedOut
     }.freeze
   end
 end

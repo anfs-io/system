@@ -2,6 +2,47 @@
 
 module Anfs
   module SDK
+    # A client's cache (Client, cache:): its cached view, changed!, and a call through it
+    module CachedReads
+      # This client, its reads through its cache (the class comment); ArgumentError without one
+      def cached
+        raise ArgumentError, "this client has no cache (Anfs.client(cache: Anfs::SDK::Cache.new))" unless cache
+
+        @cached ||= Cached.new(self)
+      end
+
+      # Forget what the cache holds: something changed that the client did not write
+      def changed! = cache&.clear
+
+      # Its cache from now on (an app that builds the client before its cache: the ui-kit's RPC)
+      def cache=(cache)
+        @cache = cache
+        @cached = nil
+      end
+
+      # A method's result as call answers it, kept in the cache when the method is a read
+      # (client.cached's calls); any other method as call
+      def call_cached(method, params = {}, &)
+        if method.is_a?(Request)
+          params = method.params
+          method = method.method
+        end
+        return call(method, params, &) if block_given? || !cache || SDK::GRANTS[method] != "read"
+
+        key = [method, params.to_h.transform_keys(&:to_s).compact].freeze
+        cache.cached(key, stale_if: ->(value) { value.is_a?(ConnectionError) }) { call(method, params) }
+      end
+
+      private
+
+      # The block's value; a write's (a method of the write grant) clears the cache, done or failed
+      def after_write(method)
+        yield
+      ensure
+        cache.clear if cache && SDK::GRANTS.key?(method) && SDK::GRANTS[method] != "read"
+      end
+    end
+
     # A client of the toolkit API (`anfs rpc`, core AGENTS.md "The toolkit API"): JSON-RPC 2.0, a
     # request per line. The tools are its accessors (client.wim.item.list, client.pmm.image.list,
     # generated from the schema); #call reaches any method, a tool's the schema does not cover too.
@@ -26,16 +67,24 @@ module Anfs
     # not (the next call asks again). A transport that responds to #version (Transport::Fake) is asked
     # that in place of a request. version_check: false, or ANFS_SDK_VERSION_CHECK=0 in env, skips
     # it, for development against an anfs of another line.
+    #
+    # The cache (cache: an Anfs::SDK::Cache, anfs-sbfx0): client.cached is this client whose reads
+    # (a method of the read grant, GRANTS; not streaming) are kept in it, by method and params, and
+    # served stale while read again (Cache); every write through the client (a method of the write
+    # grant, streaming or not) clears it when it returns, as does client.changed!. A read again
+    # that fails with the tool's error forgets the value; one that does not reach the API keeps it
+    # served. Without cache: there is no client.cached; every call is read afresh.
     class Client
       include Tools::Accessors
+      include CachedReads
 
       GRANTS = %w[read write].freeze
       TIMEOUT = 90
 
-      attr_reader :transport, :grant, :timeout
+      attr_reader :transport, :grant, :timeout, :cache
 
       def initialize(transport: nil, url: nil, token: nil, token_file: nil, exec: nil, socket: nil, # rubocop:disable Metrics/ParameterLists
-                     grant: "read", timeout: TIMEOUT, env: ENV, version_check: nil)
+                     grant: "read", timeout: TIMEOUT, env: ENV, version_check: nil, cache: nil)
         @grant = grant.to_s
         raise ArgumentError, "grant is read or write, not #{grant}" unless GRANTS.include?(@grant)
 
@@ -46,8 +95,8 @@ module Anfs
         @lock = Mutex.new
         @tools = {}
         @version_check = version_check.nil? ? env["ANFS_SDK_VERSION_CHECK"].to_s != "0" : version_check
-        @checked = nil
         @check_lock = Mutex.new
+        @cache = cache
       end
 
       # Whether the client checks the server's version before its first call
@@ -84,7 +133,7 @@ module Anfs
           method = method.method
         end
         server_version if version_check?
-        result = send_request(method, params, &)
+        result = after_write(method) { send_request(method, params, &) }
         block_given? ? result : typed(method, result, params)
       end
 
@@ -176,6 +225,30 @@ module Anfs
                end
         Transport::Exec.new(argv)
       end
+    end
+
+    # A client whose reads go through its cache (Client#cached): its tools as the client's, and call
+    class Cached
+      include Tools::Accessors
+
+      attr_reader :client
+
+      def initialize(client)
+        @client = client
+        @tools = {}
+      end
+
+      def call(method, params = {}, &) = client.call_cached(method, params, &)
+      def request(...) = client.request(...)
+      def cached = self
+      def changed! = client.changed!
+      def cache = client.cache
+      def url = client.url
+      def grant = client.grant
+
+      private
+
+      def tool(name, klass) = (@tools[name] ||= klass.new(self))
     end
 
     # Where this machine's socket is, and the installed anfs (core AGENTS.md "The socket")

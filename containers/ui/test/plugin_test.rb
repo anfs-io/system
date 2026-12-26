@@ -214,7 +214,7 @@ class PluginCacheTest < AppTest
   def setup
     @clock = ManualClock.new
     @rows = [{ "package" => "alpha" }]
-    tools = FakeTools.new { |method, params| [method, params] == ["ppm.package.list", {}] ? @rows : [] }
+    tools = FakeTools.new(clock: @clock) { |method, params| [method, params] == ["ppm.package.list", {}] ? @rows : [] }
     plugins = Anfs::Plugins.new([hello], rpc: tools, clock: @clock)
     @app = Class.new(App) do
       opts.merge!(plugins:, rpc: tools, store: store_with({}), local_only: true)
