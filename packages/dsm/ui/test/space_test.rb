@@ -3,11 +3,12 @@
 # The docs store on a space's page (anfs-qen3r): the plugin's section of /spaces/<space> (core/ui's
 # space_section), for a space whose docs store is its own and one that inherits it; none for a space
 # with no docs store. The reads are real --json (wsm show anfs-dev and anfs-dev/orig, their space.yml
-# cut short; the store's list, store show --space and the register's notices of the other tests).
+# cut short; store show --space and the register's notices of the other tests). Its open items are
+# wim's plugin's section (Work).
 # Run: core/containers/ui/bin/plugin-test <this ui/>
 require "plugin_helper"
 
-# the Items plugin on a space's page: what every test below shares
+# the docs store plugin on a space's page: what every test below shares
 class DsmSpaceBase < PluginTest
   def dir = (@dir ||= File.expand_path("..", __dir__))
 
@@ -27,13 +28,12 @@ class DsmSpaceBase < PluginTest
       ["wsm.space.show", { "space" => "lone" }] => none,
       ["dsm.store.show", { "space" => "anfs-dev" }] => fixture("store-show.json"),
       ["dsm.store.show", { "space" => "anfs-dev/orig" }] => fixture("store-show-orig.json"),
-      ["dsm.item.list", { "repo" => repo }] => fixture("list.json"),
       ["dsm.notice.list", { "space" => "anfs-dev", "in_force" => true }] => in_force,
       ["dsm.notice.list", { "space" => "anfs-dev/orig", "in_force" => true }] => []
     }
   end
 
-  def section = last_response.body[%r{<section [^>]*data-plugin-section="records".*?</section>}m]
+  def section = last_response.body[%r{<section [^>]*data-plugin-section="docs store".*?</section>}m]
 
   def setup
     super
@@ -46,19 +46,18 @@ class DsmSpaceBase < PluginTest
 end
 
 class DsmSpaceSectionTest < DsmSpaceBase
-  test "shows the space's own docs store: its prefix and id, the open items, the notices in force, links" do
+  test "shows the space's own docs store: its prefix and id, the notices in force, links" do
     get "/admin/spaces/anfs-dev"
 
     assert_predicate(last_response, :ok?)
-    assert_has(section, ">Records</h2>", ">anfs</strong>", "tkj76y3abc", "anfs-dev/docs, this space&#39;s",
+    assert_has(section, ">Docs store</h2>", ">anfs</strong>", "tkj76y3abc", "anfs-dev/docs, this space&#39;s",
                ">Register<", ">anfs-dev/docs</code>")
     refute_has(section, "Guard", ">block</code>")
-    open = fixture("list.json").count { !%w[done dropped].include?(it["state"]) }
     # its store's pages: Admin's, its space in no organisation the ui has
-    assert_match(%r{<a href="/admin/items" class="dsm-open[^"]*">#{open}</a>}, section)
+    refute_has(section, "Open items")
     refute_empty(in_force)
     in_force.each { assert_has(section, %(href="/admin/register/#{it["id"]}")) }
-    assert_has(section, 'href="/admin/register"', 'href="/admin/items/search"')
+    assert_has(section, 'href="/admin/register"', 'href="/admin/docs/search"', 'href="/admin/docs"')
     refute_has(section, "repo=")
   end
 

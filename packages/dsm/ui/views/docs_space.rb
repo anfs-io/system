@@ -1,0 +1,106 @@
+# frozen_string_literal: true
+
+module Views
+  module Docs
+    # The Docs store section of a space's page (anfs-qen3r; DsmUi::Space.facts): the space's
+    # stores (the docs store: its prefix and id, whose it is, this space's or inherited; the
+    # register), the notices in force for the space, and links to Documents, Register and Search on
+    # that store. Its open items are wim's plugin's section, Work (anfs-rp3dk).
+    class SpaceSection < Phlex::HTML
+      include Parts
+
+      TERM = "text-muted-foreground"
+      NOTICES_SHOWN = 5
+
+      def initialize(facts:)
+        @facts = facts
+      end
+
+      def view_template
+        div(class: "dsm-space flex min-w-0 flex-col gap-3 text-sm") do
+          next unlisted unless @facts.project
+
+          dl(class: "m-0 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-2") do
+            store
+            register
+            notices
+          end
+          links
+        end
+      end
+
+      private
+
+      def repo = @facts.project.repo
+      def detail = @facts.detail&.ok? ? @facts.detail.rows : nil
+
+      def unlisted
+        p(class: "muted m-0") do
+          plain "Its docs store "
+          code(class: "text-xs") { @facts.docs["repository"] }
+          plain " is not one dsm lists (dsm store list)."
+        end
+      end
+
+      def term(text) = dt(class: TERM) { text }
+
+      def store
+        term "Docs store"
+        dd(class: "m-0 min-w-0 [overflow-wrap:anywhere]", data: { store: repo }) do
+          strong(class: "font-medium") { detail&.prefix || @facts.project.name }
+          code(class: "ml-2 text-xs text-muted-foreground") { detail.id } if detail&.id
+          span(class: "block text-xs text-muted-foreground") do
+            plain "#{repo}, "
+            whose
+          end
+        end
+      end
+
+      def register
+        reg = detail&.register.to_s
+        return if reg.empty?
+
+        term "Register"
+        dd(class: "m-0 min-w-0 [overflow-wrap:anywhere]", data: { register: reg }) { code(class: "text-xs") { reg } }
+      end
+
+      def whose
+        from = @facts.docs["from"].to_s
+        return plain("this space's") if from == "own"
+
+        plain "inherited from "
+        a(href: paths.space_path(from)) { from }
+      end
+
+      def notices
+        term "In force"
+        dd(class: "m-0 min-w-0") do
+          next span(class: "muted") { "could not be read" } unless @facts.notices&.ok?
+
+          list = @facts.in_force
+          next span(class: "muted") { "no notices in force" } if list.empty?
+
+          ul(class: "dsm-in-force m-0 flex list-none flex-col gap-1 p-0") do
+            list.first(NOTICES_SHOWN).each do |row|
+              li(class: "min-w-0 truncate") do
+                a(href: paths.notice_path(row.id, repo:), title: row.summary) { row.title.to_s }
+              end
+            end
+            li(class: "text-xs text-muted-foreground") { "and #{list.size - NOTICES_SHOWN} more" } if
+              list.size > NOTICES_SHOWN
+          end
+        end
+      end
+
+      def links
+        nav(class: "dsm-links flex flex-wrap gap-2", aria_label: "The docs store's pages") do
+          [["Documents", paths.docs_path(repo:)], ["Register", paths.register_path(repo:)],
+           ["Search", paths.search_path(repo:)]].each do |label, href|
+            a(href:, class: "inline-flex h-8 items-center rounded-md border border-border px-3 hover:bg-muted " \
+                            "hover:no-underline pointer-coarse:h-11") { label }
+          end
+        end
+      end
+    end
+  end
+end

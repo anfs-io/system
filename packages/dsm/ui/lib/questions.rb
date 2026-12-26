@@ -1,10 +1,10 @@
 # frozen_string_literal: true
 
 module DsmUi
-  # Questions beside an item (anfs-nvjor; dsm FORMAT.md 2.10): dsm question list --json's rows,
-  # the answer panel's write (dsm answer, the plugin's action "answer") and the inbox's filters.
-  # The rows are read from each project's items/<id>.qa.yml by dsm (files now; the index once
-  # anfs-adru2 lands), never by the ui.
+  # The questions asked of the person about a record (anfs-nvjor; dsm FORMAT.md 2.10): dsm question
+  # list --json's rows, the inbox's filters, and what the answer panel (an item's page is wim's
+  # plugin's; a notice's responses here) says of a question. The rows are read from each project's
+  # <id>.qa.yml by dsm (files now; the index once anfs-adru2 lands), never by the ui.
   module Questions
     TYPES = %w[bool select multi text].freeze
     STATES = %w[open answered discuss withdrawn].freeze
@@ -28,13 +28,16 @@ module DsmUi
     end
 
     def results(plugin, projects)
-      projects.map { |proj| [proj, plugin.read { it.dsm.item.question.list(repo: proj.repo) }] }
+      projects.map { |proj| [proj, plugin.read { it.dsm.record.question.list(repo: proj.repo) }] }
     end
 
     def number(row) = row["id"].to_s.delete_prefix("Q").to_i
 
-    # A row with its project, for the inbox's facets and links
-    def with_project(project, row) = row.merge("project" => project.name, "repo" => project.repo)
+    # A row with its project, for the inbox's facets and links: a Hash by the JSON's keys (the SDK's
+    # typed row, ListResult, to_h), as the facets and the panel read it
+    def with_project(project, row) = row_hash(row).merge("project" => project.name, "repo" => project.repo)
+
+    def row_hash(row) = row.respond_to?(:to_h) ? row.to_h.transform_keys(&:to_s) : row
 
     # An answer as text: true/false as Yes/No, a list joined, nil none
     def answer_text(row)
@@ -54,52 +57,18 @@ module DsmUi
     # The day it was asked (asked_at's date), for DsmUi.age
     def asked_on(row) = row["asked_at"].to_s[0, 10]
 
-    # dsm.answer, the typed call for the panel's form (params: subject, repo, q, act, value, note), nil
-    # when it is not one: dsm checks the value against the question's type and options
-    def answer(anfs, params)
-      return unless valid?(params) && (said = said(params))
-
-      anfs.dsm.item.answer(id: params["subject"], question: params["q"], repo: params["repo"],
-                           note: note(params), **said)
-    end
-
-    # What the form says besides its note: discuss, a value, or nothing more (a note alone); nil
-    # when it says nothing
-    def said(params)
-      return { discuss: true } if params["act"] == "discuss"
-
-      value = value_of(params["value"])
-      return if value.nil? || value.size > TEXT_MAX
-      return ({} if params.key?("note")) if value.empty?
-
-      { value: }
-    end
-
-    def valid?(params)
-      DsmUi::ID.match?(params["subject"].to_s) && ID.match?(params["q"].to_s) &&
-        ACTS.include?(params["act"] || "answer") && DsmUi::REPO.match?(params["repo"].to_s) &&
-        params["note"].to_s.size <= NOTE_MAX
-    end
-
-    # The form's note: its text, - when it was emptied (dsm takes the note out)
+    # The answer panel's note (a notice's response's comment: Notices.respond): its text, - when
+    # it was emptied (dsm takes the note out). An item's answers are wim's plugin's write (its
+    # action "answer", dsm.record.answer)
     def note(params)
       return unless params.key?("note")
 
       note = params["note"].to_s.strip
       note.empty? ? "-" : note
     end
-
-    # The form's value: a multi's checkboxes (a list, - for none), else the field's text
-    def value_of(value)
-      case value
-      when Array then value.map(&:to_s).reject(&:empty?).then { it.empty? ? "-" : it.join(",") }
-      when nil then "-"
-      when String then value.strip
-      end
-    end
   end
 
-  # The inbox's filters (/items/questions): anfs/ui's Anfs::Facets over every project's rows. Open
+  # The inbox's filters (/questions): anfs/ui's Anfs::Facets over every project's rows. Open
   # questions only unless a state filter asks for more.
   class QuestionFilters < Anfs::Facets
     COLUMNS = [
@@ -110,7 +79,7 @@ module DsmUi
       Anfs::Sort::Column.new(key: "asked", label: "Asked", type: "time", value: ->(row) { row["asked_at"] })
     ].freeze
 
-    # dsm question list declares no result: its rows are the JSON as it is, Hashes (with the project added)
+    # the rows as Questions.with_project makes them: Hashes by the JSON's keys, with the project added
     facet "state", "State", fixed: Questions::STATES, value: ->(row) { row["state"] }
     facet "project", "Project", value: ->(row) { row["project"] }
     facet "unit", "Unit", value: ->(row) { row["unit"] }

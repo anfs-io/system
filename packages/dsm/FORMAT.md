@@ -583,7 +583,7 @@ the truth; the event is only what wakes a waiter. What can be rebuilt from git m
   first; `--json` a row per question (item, title, item_state, unit, url, file, round, id, prompt,
   type, options, state, value, note, asked_by, session, asked_at, answered_by, answered_at).
 - The ui: the answer panel beside the item's document (a form per question, saved one at a time),
-  and the inbox `/items/questions` (every project's open questions; the rail's count, Home).
+  and the inbox `/questions` (every project's open questions; the rail's count, Home).
 
 **[lint: qa]** the file is YAML, `type: qa`, `item:` its file's id and an item; `rounds` a list,
 each with its `round`, `asked_by.harness`, `asked_at` and questions; each question has an id

@@ -5,7 +5,7 @@ module Views
   # space resolves to, as posted (/register: dsm notice list --repo <store>, a list page of
   # anfs/ui's parts: DsmUi::NoticeFilters, a FilterSidebar, a ListTable in a ListPage), and one
   # notice (/register/<id>: dsm notice show): what it says, each addressed space's status (RACI),
-  # what names it, and the answer panel (Views::Items::Answers) for the Responsible and Consulted
+  # what names it, and the answer panel (Views::Docs::Answers) for the Responsible and Consulted
   # spaces' responses, posted to /register/<id>/responses (dsm notice respond, as a job).
   module Register
     FRAME = "register-page"
@@ -193,8 +193,8 @@ module Views
       def answers? = Array(@notice["questions"]).any?
 
       def panel
-        render Views::Items::Answers.new(result: answers, id: @notice["id"], may_act: @may_act,
-                                         action: paths.responses_path(@notice["id"]), title: "Responses")
+        render Views::Docs::Answers.new(result: answers, id: @notice["id"], may_act: @may_act,
+                                        action: paths.responses_path(@notice["id"]), title: "Responses")
       end
 
       def answers
@@ -246,7 +246,7 @@ module Views
             p(class: "m-0") { note } if note
             Array(row["items"]).each do |item|
               div do
-                a(href: paths.item_path(item["id"], repo: repo_of(item))) do
+                a(href: item_href(item["id"], repo_of(item))) do
                   code(class: "font-mono text-xs") { item["id"] }
                 end
                 plain " #{item["title"]} (#{item["state"]})"
@@ -300,7 +300,7 @@ module Views
 
       def ref_href(ref)
         repo = repo_of(ref)
-        ref["type"] == "item" ? paths.item_path(ref["id"], repo:) : paths.doc_path(ref["id"], repo:)
+        ref["type"] == "item" ? item_href(ref["id"], repo) : paths.doc_path(ref["id"], repo:)
       end
 
       # An item's or document's store: its repository when that is a wsm one (its space's page), else the page's

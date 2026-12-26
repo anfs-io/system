@@ -10,7 +10,7 @@
 require "plugin_helper"
 require_relative "counts_support"
 
-# the Items plugin's register: what every test below shares
+# the docs store plugin's register: what every test below shares
 class DsmRegisterBase < PluginTest
   include CountsSupport
 
@@ -34,12 +34,10 @@ class DsmRegisterBase < PluginTest
       "dsm.store.list" => fixture("store-list.json"),
       "wsm.repo.list" => fixture("wsm-repo-list.json"),
       "wsm.space.list" => [],
-      ["dsm.item.list", { "repo" => repo }] => fixture("list.json"),
-      ["dsm.item.question.list", { "repo" => repo }] => [],
       ["dsm.notice.list", { "repo" => repo }] => notices,
       ["dsm.notice.show", { "id" => v2, "repo" => repo }] => fixture("notice-show.json"),
       ["dsm.notice.show", { "id" => proposal, "repo" => repo }] => fixture("notice-show-proposed.json"),
-      counts_key(repo) => [counts_for(repo, list: fixture("list.json"), notices: owed_notices)],
+      counts_key(repo) => [counts_for(repo, notices: owed_notices)],
       ["agm.message.list", { "to" => "person" }] => []
     }
   end
@@ -70,7 +68,7 @@ class DsmRegisterRailTest < DsmRegisterBase
   end
 end
 
-# the Items plugin's register: the Register page, /admin/register
+# the docs store plugin's register: the Register page, /admin/register
 class DsmRegisterPageTest < DsmRegisterBase
   test "lists every notice, the newest first, with the count, the facets and the store's space" do
     get "/admin/register"
@@ -111,7 +109,7 @@ class DsmRegisterPageTest < DsmRegisterBase
   end
 end
 
-# the Items plugin's register: a notice, /admin/register/:id
+# the docs store plugin's register: a notice, /admin/register/:id
 class DsmNoticeTest < DsmRegisterBase
   def raci = body[%r{<section class="items-section register-raci">.*?</section>}m]
 
@@ -146,7 +144,7 @@ class DsmNoticeTest < DsmRegisterBase
   end
 end
 
-# the Items plugin's register: POST /admin/register/:id/responses, only as a job running dsm.notice.respond
+# the docs store plugin's register: POST /admin/register/:id/responses, only as a job running dsm.notice.respond
 class DsmResponsesTest < DsmRegisterBase
   def respond(params) = write("/admin/register/#{proposal}/responses", { repo:, **params }, method: :post)
 

@@ -1,18 +1,17 @@
 # frozen_string_literal: true
 
 module DsmUi
-  # The docs store on a space's page (anfs-qen3r: anfs/ui's space_section, so the ui core knows nothing of
-  # dsm): the docs store the space reads (dsm store show --space: its own, or the nearest up
-  # the tree; anfs-hgiui, the space's dsm.stores is not wsm's), its register, read as
-  # the Items pages read it (dsm list --repo <store>), and the notices in force for the space
-  # (dsm notice list --space <space> --in-force). Nil for a space with no docs store; a store
-  # dsm does not list says so.
+  # The docs store on a space's page (anfs-qen3r: anfs/ui's space_section, so the ui core knows
+  # nothing of dsm): the docs store the space reads (dsm store show --space: its own, or the nearest
+  # up the tree; anfs-hgiui, the space's dsm.stores is not wsm's), its register, and the notices in
+  # force for the space (dsm notice list --space <space> --in-force). Nil for a space with no docs
+  # store; a store dsm does not list says so. Its open items are wim's plugin's section (Work:
+  # anfs-rp3dk).
   module Space
     # What the section shows: the space, its docs store ({repository, from}: own or the space it is
     # inherited from), the store (a Project, nil when dsm does not list it), its detail (store
-    # show), the open items and the notices in force (Anfs::Results, nil unread)
-    Facts = Data.define(:space, :docs, :project, :detail, :list, :notices) do
-      def open_items = Array(list&.rows).reject { CLOSED.include?(it.state) }
+    # show) and the notices in force (an Anfs::Result, nil unread)
+    Facts = Data.define(:space, :docs, :project, :detail, :notices) do
       def in_force = notices&.ok? ? Array(notices.rows).select(&:in_force) : []
     end
 
@@ -24,9 +23,10 @@ module DsmUi
       return unless (docs = docs_of(detail, id))
 
       project = stores.find { it.repo == docs["repository"] }
-      return Facts.new(space: id, docs:, project: nil, detail:, list: nil, notices: nil) unless project
+      return Facts.new(space: id, docs:, project: nil, detail:, notices: nil) unless project
 
-      Facts.new(space: id, docs:, project:, detail:, **reads(plugin, project.repo, id))
+      Facts.new(space: id, docs:, project:, detail:,
+                notices: plugin.read { it.dsm.notice.list(space: id, in_force: true) })
     end
 
     # The store show of the space and every store (DsmUi.projects), at once
@@ -43,13 +43,6 @@ module DsmUi
       return if repo.empty?
 
       { "repository" => repo, "from" => row.space == id ? "own" : row.space.to_s }
-    end
-
-    # The store's list, and the notices in force for the space
-    def reads(plugin, repo, id)
-      list, notices = DsmUi.read_all(plugin, DsmUi.list_call(repo),
-                                     ->(anfs) { anfs.dsm.notice.list(space: id, in_force: true) })
-      { list:, notices: }
     end
   end
 end

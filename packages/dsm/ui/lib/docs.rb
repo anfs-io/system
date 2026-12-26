@@ -6,7 +6,7 @@ require "uri"
 module DsmUi
   # path in the store repo's place (anfs-r569a: no link names a store; the path does): the
   # request's place when repo is none (nil, false) or the store that place reads, else the store's
-  # space's (/anfs/items/x, /anfs/technical/items/x), from Admin too; a store whose space is in no
+  # space's (/anfs/docs/x.md, /anfs/technical/register/x), from Admin too; a store whose space is in no
   # organisation the ui has (none to be at) at the request's place. Outside a request (scope nil)
   # as declared. In Admin an item's or a notice's id names its store by its prefix (store_of_id)
   def self.carry(scope, path, repo = nil, id: nil)
@@ -27,7 +27,7 @@ module DsmUi
   end
 
   # A record's page on a Home (an attention's line, outside a request): on an organisation's at its
-  # store's space's path (/anfs/items/x; anfs/ui places a path that is not one of the plugin's own as
+  # store's space's path (/anfs/register/x; anfs/ui places a path that is not one of the plugin's own as
   # it is), on Admin's under /admin (its record's page there goes to its space's)
   def self.home_path(org, project, path)
     space = org && project && store_space(project.repo)
@@ -44,7 +44,7 @@ module DsmUi
   # store in the path, which is not built
   def self.store_space(repo) = (@store_spaces || {})[repo]
 
-  # The store whose items' ids start <prefix>-: nil when none does, or more than one
+  # The store whose records' ids start <prefix>-: nil when none does, or more than one
   def self.store_of_id(id) = (@store_prefixes || {})[id.to_s[/\A([a-z][a-z0-9]*)-/, 1]]
 
   # Every store's repo by its name (dsm's rows name their store so), the organisation's or not
@@ -62,31 +62,31 @@ module DsmUi
             .filter_map { |prefix, stores| [prefix, stores.first.repo] if stores.one? }.to_h.freeze
   end
 
-  # The organisation the request is in (anfs/ui's App#organization, anfs-ky0g6: /<org>/items), nil
-  # in Admin (/admin/items, every organisation's stores), or outside a request
+  # The organisation the request is in (anfs/ui's App#organization, anfs-ky0g6: /<org>/docs), nil
+  # in Admin (/admin/docs, every organisation's stores), or outside a request
   def self.org(scope) = scope.respond_to?(:organization) ? scope.organization : nil
 
-  # The space the request is in (anfs/ui's App#space, anfs-r569a: /<org>/<space path>/items), nil
+  # The space the request is in (anfs/ui's App#space, anfs-r569a: /<org>/<space path>/docs), nil
   # in Admin, outside a request, or in an older ui
   def self.space(scope) = org(scope) && scope.respond_to?(:space) ? scope.space : nil
 
-  # A path of the plugin's (/items/x) where the request is: its organisation's (/lgat/items/x), else
-  # Admin's (/admin/items/x), as anfs/ui places it (App#place_path); outside a request as it is
+  # A path of the plugin's (/docs/x.md) where the request is: its organisation's (/lgat/docs/x.md),
+  # else Admin's (/admin/docs/x.md), as anfs/ui places it (App#place_path); outside a request as it is
   def self.at(scope, path) = scope.respond_to?(:place_path) ? scope.place_path(path) : path
 
   # The organisation's projects (nil: every one), an address's organisation its first segment
   def self.of_org(projects, org) = org ? projects.select { owner(it.repo) == org.to_s } : projects
   def self.owner(id) = id.to_s.split("/", 2).first.to_s
 
-  # A path without where it is (/lgat/items/board, /lgat/technical/items/board, /admin/items/board:
-  # /items/board), what the views compare with their own
+  # A path without where it is (/lgat/docs/decisions, /lgat/technical/docs/decisions,
+  # /admin/docs/decisions: /docs/decisions), what the views compare with their own
   def self.bare(scope, path)
     path = path.to_s
     placed = at(scope, "/").chomp("/")
     placed.empty? || !path.start_with?("#{placed}/") ? path : path.delete_prefix(placed)
   end
 
-  # A path with its query (a filter's params): items_path(unit: "ui") is /items?unit=ui
+  # A path with its query (a filter's params): docs_path(unit: "ui") is /docs?unit=ui
   def self.with_query(path, query)
     pairs = query.flat_map { |key, values| Array(values).map { [key.to_s, it] } }
     return path if pairs.empty?
@@ -94,15 +94,23 @@ module DsmUi
     "#{path}#{path.include?("?") ? "&" : "?"}#{URI.encode_www_form(pairs)}"
   end
 
+  # A path of wim's plugin's (an item's page, /items/<id>; a unit's, /units/<unit>; anfs-rp3dk), in
+  # the store repo's place as this plugin's own are (carry): the ui places a path that is not one
+  # of the plugin's own as it is given, so it is built here, never named (a path's name is its
+  # plugin's)
+  def self.item_href(scope, id, repo = nil) = carry(scope, "/items/#{id}", repo, id:)
+  def self.unit_href(scope, unit, repo = nil) = carry(scope, "/units/#{unit}", repo)
+
   # A document's path in the source, as a route's rest (several segments, .md): no .., no dot
   # files, the characters dsm's files use (matcher :doc_path)
   DOC_PATTERN = "(?:[A-Za-z0-9_][A-Za-z0-9_.-]*/)*[A-Za-z0-9_][A-Za-z0-9_.-]*\\.md"
   UNIT_FILE = %r{\Aunits/([^/.]+)\.md\z}
 
-  # The Documents pages' filters (dsm doc list --json, dsm decision list --json): each a field whose
-  # values are offered as a choice (from the rows), one value each (a select), and q, words in the
-  # title, the description or the path. month is the date's YYYY-MM. Only declared params are read,
-  # and a value must be one of its choices; anything else is dropped. The URL is the view.
+  # The Documents pages' filters (dsm doc list --json, the decisions: DsmUi.decisions): each a
+  # field whose values are offered as a choice (from the rows), one value each (a select), and q,
+  # words in the title, the description or the path. month is the date's YYYY-MM. Only declared
+  # params are read, and a value must be one of its choices; anything else is dropped. The URL is
+  # the view.
   class DocFilters
     Filter = Data.define(:key, :label, :field)
 
@@ -180,19 +188,22 @@ module DsmUi
     end
   end
 
+  # The decisions log: the ADRs (dsm decision list) and the units' decisions (wim decision list:
+  # a unit's D<n> is wim's, anfs-rp3dk; read through anfs rpc), one log newest first, each list's
+  # own order kept within a day; the ADRs alone when the units' could not be read (no wim here)
+  def self.decisions(adrs, units)
+    return adrs unless adrs&.ok? && units&.ok?
+
+    adrs.with(rows: newest_first(Array(page_rows(adrs.rows)) + Array(page_rows(units.rows))))
+  end
+
+  # Rows newest first by their date, their order kept within a day (sort_by is not stable)
+  def self.newest_first(rows) = rows.each_with_index.sort_by { |row, index| [-date(row.date), index] }.map(&:first)
+
   module_function
 
   # Documents newest first (by date, then the last change), undated after, then by title
   def docs_ordered(rows)
     rows.sort_by { [-date(it.date || it.updated), it.title.to_s.downcase] }
   end
-
-  # An item's or a unit's documents (show's documents), the attached first, then by date
-  def documents(record)
-    Array(record.documents).sort_by { [it.relation == "attached" ? 0 : 1, -date(it.date)] }
-  end
-
-  # How a document relates to the record it is listed on, in words
-  RELATIONS = { "attached" => "attached", "names" => "names it", "unit" => "of the unit",
-                "item" => "of an item" }.freeze
 end

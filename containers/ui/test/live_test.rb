@@ -35,8 +35,9 @@ class LiveTest < AppTest
     store = Anfs::Store.new
     poller = Anfs::Poller.new(store:, hub: Anfs::Hub.new, rpc:)
     Anfs::KINDS.values_at("packages", "spaces").each { poller.refresh(it) }
-    dsm = File.join(CORE.to_s, "packages", "dsm", "ui")
-    plugins = Anfs::Plugins.new(File.directory?(dsm) ? [dsm] : [], rpc:)
+    # wim's plugin first (Items, Work's first page), then dsm's (anfs-rp3dk)
+    dirs = %w[wim dsm].map { File.join(CORE.to_s, "packages", it, "ui") }.select { File.directory?(it) }
+    plugins = Anfs::Plugins.new(dirs, rpc:)
     jobs = Anfs::Jobs.new(hub: Anfs::Hub.new, rpc:)
     Class.new(App) do
       opts.merge!(rpc:, store:, jobs:, plugins:, local_only: true,
@@ -79,13 +80,13 @@ class LiveTest < AppTest
     assert_includes last_response.body, "anfs/anfs"
   end
 
-  test "shows a space's page, and Items with rows when dsm's plugin is here" do
+  test "shows a space's page, and Items with rows when wim's plugin is here" do
     space = app.opts[:store].rows("spaces").find(&:dir)&.space or skip "no space installed"
     get "/admin/spaces/#{space}"
     assert_predicate last_response, :ok?
     assert_includes last_response.body, space
 
-    skip "no dsm plugin beside the ui (CORE)" if app.opts[:plugins].none?
+    skip "no wim plugin beside the ui (CORE)" if app.opts[:plugins].none? { it.name == "items" }
     get "/items"
     assert_predicate last_response, :ok?
     assert_match(/data-id="[a-z]+-[a-z0-9]{4,}"/, last_response.body)

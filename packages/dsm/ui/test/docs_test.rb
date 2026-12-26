@@ -1,8 +1,10 @@
 # frozen_string_literal: true
 
-# The documents' pages and a unit's page (dsm format 2.1, anfs-v19zc; anfs-n5llj) against the
-# ui: dsm doc list, decision and show's real --json (test/fixtures, recorded 2026-12-18 from
-# anfs-dev/docs after its migration to 2.1, $HOME as /home/me).
+# The documents' pages (dsm format 2.1, anfs-v19zc) against the ui: dsm doc list, decision and
+# show's real --json (test/fixtures, recorded 2026-12-18 from anfs-dev/docs after its migration to
+# 2.1, $HOME as /home/me; decisions.json both logs, the ADRs dsm decision list's and the units'
+# wim decision list's now: anfs-rp3dk). An item's and a unit's documents are wim's plugin's
+# sections (its documents_test.rb).
 require "plugin_helper"
 
 # the Documents pages: what every test below shares
@@ -13,20 +15,17 @@ class DsmDocsBase < PluginTest
 
   def reads = (@reads ||= [])
 
+  def decisions = (@decisions ||= fixture("decisions.json"))
+
   def fixtures
     @fixtures ||= {
       "dsm.store.list" => fixture("store-list.json"),
       "wsm.repo.list" => fixture("wsm-repo-list.json"),
       "wsm.space.list" => [],
-      ["dsm.item.list", { "repo" => repo }] => fixture("list.json"),
       ["dsm.doc.list", { "repo" => repo }] => fixture("docs.json"),
-      ["dsm.decision.list", { "repo" => repo }] => fixture("decisions.json"),
-      ["dsm.item.show", { "ref" => "standards/roda-apps.md", "repo" => repo }] => fixture("show-roda-apps.json"),
-      ["dsm.item.show", { "ref" => "anfs-v19zc", "repo" => repo }] => fixture("show-anfs-v19zc.json"),
-      ["dsm.item.show", { "ref" => "toolkit-api", "repo" => repo }] => fixture("show-unit-toolkit-api.json"),
-      ["dsm.feature.list", { "unit_arg" => "toolkit-api", "repo" => repo }] => [],
-      ["dsm.store.show", { "repo" => repo }] => fixture("store-show.json"),
-      ["agm.message.list", { "to" => "person" }] => []
+      ["dsm.decision.list", { "repo" => repo }] => decisions.select { it["kind"] == "adr" },
+      ["wim.decision.list", { "repo" => repo }] => decisions.select { it["kind"] == "unit" },
+      ["dsm.record.show", { "ref" => "standards/roda-apps.md", "repo" => repo }] => fixture("show-roda-apps.json")
     }
   end
 
@@ -123,6 +122,15 @@ class DsmDecisionsTest < DsmDocsBase
     get "/admin/docs/decisions", unit: "catalog"
     assert_has(body, "catalog D1")
   end
+
+  test "shows the ADRs alone where the units' decisions cannot be read (no wim)" do
+    fixtures.delete(["wim.decision.list", { "repo" => repo }])
+    get "/admin/docs/decisions"
+
+    assert_predicate(last_response, :ok?)
+    assert_has(body, "2 decisions", 'data-kind="adr"')
+    refute_has(body, 'data-kind="unit"')
+  end
 end
 
 # the Documents pages: a document (/admin/docs/<path>)
@@ -131,7 +139,7 @@ class DsmDocumentTest < DsmDocsBase
     get "/admin/docs/standards/roda-apps.md"
 
     assert_predicate(last_response, :ok?)
-    assert_has(reads, ["dsm.item.show", { "ref" => "standards/roda-apps.md", "repo" => repo }])
+    assert_has(reads, ["dsm.record.show", { "ref" => "standards/roda-apps.md", "repo" => repo }])
     assert_has(body, "<title>Roda apps: conventions · anfs</title>", ">standard<", "stable",
                "How anfs builds its web apps", '<a href="/admin/units/toolkit-api">toolkit-api</a>',
                '<a href="/admin/items/anfs-n5llj">anfs-n5llj</a>',
@@ -146,41 +154,7 @@ class DsmDocumentTest < DsmDocsBase
     assert_equal(404, last_response.status)
 
     get "/admin/docs/notes/nope.md"
-    assert_has(body, "dsm did not answer", "no fixture for dsm.item.show", "notes/nope.md")
-  end
-end
-
-# the Documents pages: an item's typed attachments
-class DsmAttachmentsTest < DsmDocsBase
-  test "are a Documents section of its page: type, title, what it concluded" do
-    get "/admin/items/anfs-v19zc"
-
-    section = body[%r{<section class="items-section docs-section">.*?</section>}m]
-    assert_has(section, 'data-type="research" data-relation="attached"',
-               'href="/admin/docs/items/anfs-v19zc-dsm-documents-one-typed-class-beside.research.md"',
-               "Documents in dsm sources: inventory and survey",
-               "Every source here already writes documents")
-  end
-end
-
-# the Documents pages: a unit's page (/admin/units/<unit>)
-class DsmUnitDocsTest < DsmDocsBase
-  test "has its objective, its open items (the list's component), its documents and its text" do
-    get "/admin/units/toolkit-api"
-
-    assert_predicate(last_response, :ok?)
-    assert_has(body, "<title>toolkit-api · anfs</title>", "The toolkit has one API on a host",
-               'href="/admin/items?unit=toolkit-api"',
-               'data-href="/admin/items/anfs-skck?back=%2Fadmin%2Funits%2Ftoolkit-api"',
-               'href="/admin/docs/standards/roda-apps.md"', "of the unit", "of an item (anfs-xhlj)",
-               'href="/admin/docs/decisions?unit=toolkit-api"', "units-about")
-    assert_has(body, '<turbo-frame id="items-page" target="_top">')
-  end
-
-  test "sorts its items as asked, in its own address" do
-    get "/admin/units/toolkit-api", sort: "id", dir: "asc"
-
-    assert_has(body, 'href="/admin/units/toolkit-api?sort=id&dir=desc"')
+    assert_has(body, "dsm did not answer", "no fixture for dsm.record.show", "notes/nope.md")
   end
 end
 

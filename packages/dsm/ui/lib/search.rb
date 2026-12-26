@@ -8,11 +8,11 @@ module DsmUi
   # How many dsm returns for a page: the facets' counts are over these
   SEARCH_LIMIT = 200
 
-  # A paged read's rows (dsm list|search --limit N: the SDK's Page, anfs-2osq0, anfs-gptfs Q18),
+  # A paged read's rows (dsm search --limit N: the SDK's Page, anfs-2osq0, anfs-gptfs Q18),
   # typed as an unpaged read's; an unpaged read's as they are
   def self.page_rows(rows) = rows.is_a?(Anfs::SDK::Page) ? rows.rows : rows
 
-  # The rows of a read up the tree (dsm list|search --up: each row's store, its label), each of a
+  # The rows of a read up the tree (dsm search: each row's store, its label), each of a
   # store other than the page's given that store's repo (its own pages, and its writes, are there);
   # a store the ui cannot address keeps the page's
   def self.with_repos(rows, project, projects)
@@ -23,13 +23,12 @@ module DsmUi
     end
   end
 
-  # dsm list's rows and dsm search's with the repo of the store they are from beside the SDK's
-  # fields: nil when it is the page's (the typed rows of the SDK, and the ui's own field)
-  Item = Anfs::SDK::Result.define(**Anfs::SDK::Tools::Dsm::Item::ListResult.specs, repo: nil)
+  # dsm search's rows with the repo of the store they are from beside the SDK's fields: nil when it
+  # is the page's (the typed rows of the SDK, and the ui's own field)
   Found = Anfs::SDK::Result.define(**Anfs::SDK::Tools::Dsm::SearchResult.specs, repo: nil)
-  WITH_REPO = { Anfs::SDK::Tools::Dsm::Item::ListResult => Item, Anfs::SDK::Tools::Dsm::SearchResult => Found }.freeze
+  WITH_REPO = { Anfs::SDK::Tools::Dsm::SearchResult => Found }.freeze
 
-  # A row of dsm list or search as the plugin's (Item, Found), in this store (a repo id) or the page's (nil)
+  # A row of dsm search as the plugin's (Found), in this store (a repo id) or the page's (nil)
   def self.with_repo(row, repo = nil)
     return row if row.respond_to?(:repo) && repo.nil?
 
@@ -40,24 +39,25 @@ module DsmUi
   # (an option's form: every word goes to dsm as an argument, never a flag)
   def self.search_words(query) = query.to_s.split.reject { it.start_with?("-") }.first(20)
 
-  # A result's page in the ui, nil when it has none (a commit, an event): an item's, a unit's, a
-  # document's, a question's (its item's, at the question), in the row's store (DsmUi.with_repos)
+  # A result's page in the ui, nil when it has none (a commit, an event): an item's, a unit's (wim's
+  # plugin's pages), a document's, a question's (its item's, at the question), in the row's store
+  # (DsmUi.with_repos)
   def self.result_href(paths, row)
     repo = row.repo
     ref = row.ref.to_s
     case row.type
-    when "item" then paths.item_path(ref, repo:) if ID.match?(ref)
-    when "unit" then paths.unit_path(ref, repo:)
+    when "item" then item_href(paths, ref, repo) if ID.match?(ref)
+    when "unit" then unit_href(paths, ref, repo)
     when "doc" then doc_href(paths, ref, repo)
     when "qa"
       item, qid = ref.split("#", 2)
-      "#{paths.item_path(item, repo:)}#qa-#{qid}" if ID.match?(item.to_s)
+      "#{item_href(paths, item, repo)}#qa-#{qid}" if ID.match?(item.to_s)
     end
   end
 
   # A document's page: an item's own file is the item's
   def self.doc_href(paths, path, repo)
-    return paths.item_path(Regexp.last_match(1), repo:) if path =~ ITEM_FILE
+    return item_href(paths, Regexp.last_match(1), repo) if path =~ ITEM_FILE
 
     paths.doc_path(path, repo:)
   end

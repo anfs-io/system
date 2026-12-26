@@ -59,6 +59,79 @@ Nothing in it is not read again from dsm: deleting it loses nothing.
 timed on dsm's synthetic stores (`packages/dsm/tests/synth.bash`) of 1k, 5k and 20k items. Dev
 tooling: not installed.
 
+## The work in the ui
+
+`ui/` is a anfs/ui plugin (split from dsm's, anfs-rp3dk): a Linear-like front end on a store's
+items for people who don't work in chat, the ui's Work place: Items (List, Board, Waiting on you),
+an item's and a unit's page, Home's "Waiting on you" and the Work section of a space's page.
+package.yml declares it (`meta: {ui: {plugin: ui}}`) and opens wim to `anfs rpc` (`meta: {rpc:
+true}`). It reads and writes through the ui's Ruby SDK, by typed method (`plugin.read {
+it.wim.item.list(repo:) }`; a write `anfs.wim.item.update(...)`), and dsm's methods for what is
+dsm's (an item's questions, `dsm.record.question.list` and `dsm.record.answer`; the store,
+`dsm.store.show`). Its routes are the Roda conventions' (`standards/roda-apps.md`): `:item_id`
+and `:unit` matchers, `item_path`, `unit_path`, `items_path`; a write is `PATCH /items/:id`. The
+store a page reads is its path's, as dsm's pages (dsm's README, The records in the ui).
+
+| Page | Path | What |
+|---|---|---|
+| List | `/items` | a table, one line per item: ID, Title, State, Kind, Priority, Unit, Waiting on (you, else the assignee), Updated (closed, else created), each header sorting the whole filtered list on the server (below); not grouped unless the sidebar's Group asks (state, unit, area); done and dropped left out unless a state filter asks (this week's folded at the bottom after the last page, all of them a link away); on a phone two lines a row and a Sort select; 50 a page (`?page=`, `?per=` 1-200: below); the store's items and those of the stores above it (`wim list --up`, anfs-hw0r8), a Store facet when there are two, each item linked (and written) in its own store |
+| Board | `/items/board` | the filtered items: active (derived from git: read only), ready (what can start), blocked (ready, but an item of its `after` is open: wim list's derived `blocked`, read only, each card saying what it waits on; the column only when one is), draft, done (the latest 30); on a phone one column at a time (`?column=`, Ready by default). A blocked draft is marked on its card |
+| Item | `/items/<id>` | its breadcrumb (Work › Items › its id: Items goes back to the list, board, Waiting on you or unit it was opened from, as it was), its id, state and unit, the title, what it needs from you (the whole ask, once), then the body's sections as Markdown on the left and its properties on the right (folded under the title on a phone); its documents (its typed attachments, the documents naming it: type, title, what it concluded); its commits folded to a line ("11 commits, all merged"), then its Log. Its properties say After, Blocked by (the open ones), Blocks, Depth and Unblocks; its **Dependencies** (`wim graph show <id>`, anfs-rbv2c) are a Mermaid flowchart, both ways (anfs/ui's diagram), then the same as layers, each item linked (mermaid's strict security makes no node a link), none when it has no graph |
+| Unit | `/units/<unit>` | its objective and state, its items (the List's component over the items of the unit: open ones, sorted and paged in its own address; a link to `/items?unit=<unit>`), its feature catalog in build order (`wim feature list <unit>`: #, P, feature and what, area, state, the item or the row's slug; what each priority means), its documents (its own, its items' attachments, those naming its items) and its file's text; the dependencies of its open items (`wim graph show --unit <unit>`, as on an item's page); `/items/units/<unit>` redirects here |
+| Waiting on you | `/items/waiting` | every project's `needs: person` items not done or dropped, the longest waiting first, each with its whole ask; on a phone one at a time (`?at=`, Previous, Next); then the messages for the person (`agm message ls --to person`, by name: `agm.message.list`). Its count is on the ui's Work place, and the items are the first section of Home (the plugin's `attention`); both count with the one `wim count` call for every store (anfs-tfja3), and a store's list is read again only when its version moved |
+
+**The filter sidebar** (List and Board, the same filters; anfs-oyg9s): beside the list, anfs/ui's
+`Views::FilterSidebar` (the one Activity has, used through the plugin interface: `Views::Items::Sidebar`
+subclasses it, and its script is the ui's, `facets` and `filter-sidebar`, not a copy). A search over
+id and title (`/`); every filter's choices as checkboxes, each with how many items it would show given
+the other filters (a long list, units or tags, has a search of its own, in the page), the ticked left
+out or shown only by the link beside its title (`not=<key>`); on the List **Group** (none, the
+default, state, unit, area when an item has an `area/` tag: Linear's). The count and Clear are in the
+page's header with the tabs, fixed above the sidebar and the list on a desktop. On a desktop the sidebar's « or the arrow at the table's top-left corner folds it away (the
+arrow then brings it back), kept per browser for every page that has one; on a phone it is a sheet
+the Filters button opens. Filtered here, over the one `wim list` read (`ui/lib/filters.rb`, anfs/ui's `Anfs::Facets`: the parse, match, counts and links Events' filters share), not by passing wim
+its flags: the choices and counts need every item anyway, and one cached read serves every change.
+The filters are declared once (state, kind, unit, priority, needs, blocked: yes or no for an open item, wim's derived `blocked`; assignee, tags), only declared
+params are read and a value must be one of its filter's choices (from the items; `none`: no value),
+so nothing else reaches a match or a link. **The URL is the view** (share it, bookmark it: saved
+views): `?state=ready&state=draft&unit=ui&not=unit&q=rpc&group=unit&sort=updated&dir=desc` (repeated or comma lists;
+`not=<key>` or wim's leading `^` negates; filters AND); which store is the path's, never the
+query's. The sidebar is a GET form reloading the page's Turbo frame
+with `data-turbo-action="advance"` (the address bar and Back follow); a box sends it as it is ticked,
+the search after a pause, and the focus comes back after; without JS its Apply button sends it.
+
+**Order** (anfs-6vcb): a header of the List is a link (the ui's `Views::SortHead`: `aria-sort` and an arrow on the sorted one) to `?sort=<column>&dir=asc|desc`, its first click A to Z (Updated's the newest first), the sorted one's the other way, from page 1; the whole filtered list is sorted (the ui's `Anfs::Sort` over `ui/lib/sorting.rb`'s columns) before it is paged, and grouped, within each group. State sorts as the board reads (active, ready, blocked, draft, done, dropped), Priority as a number (none last either way), Waiting on with you first, Updated by date; ties the latest changed first, then by id. The default is Priority, the most urgent first, and is left out of links. On a phone the headers are hidden and a Sort select (the column and the order) makes the same choice. Every item link carries the page it is on as `?back=` (the ui's `Anfs::Back`; `DsmUi.back` takes only an Items page), so the item's breadcrumb goes back to it as it was.
+
+**Pages** (anfs-i1rk): the List shows 50 items a page with the ui's pager (`Anfs::Pager`, pagy's
+maths; `Views::Pager`, ruby_ui's Pagination: core/containers/ui's README), `?page=2`, `?per=` 1 to
+200, kept with the filters in every link and the sidebar's form (a changed filter starts at page 1).
+What is paged is the filtered list in its order, and when grouped in its grouped order: the groups are within the page, a group's
+header counts all of it, and one that began on the page before says "continued". The Board is not
+paged (its columns; Done the latest 30). wim is read whole and paged here: `wim list` pages
+(`--limit`, `--after`: anfs-2osq0), but the sidebar's counts and the groups need every item whole.
+
+**The answer panel** (the item page, writing through dsm's methods; anfs-nvjor): on an item's
+page, beside the document (above its properties in the side column; above the body on a phone), the
+item's questions (`dsm question list <id>`, `dsm.record.question.list`), each a form of its own: a
+checkbox for bool (unticked is No), a select, checkboxes for multi, a textarea for text, and a note.
+Save is `POST /items/<id>/answers` (q, value, note; act answer or discuss), a job running
+`dsm.record.answer` (`dsm answer <id> <Q> --repo <repo> [--note ...] [--discuss] -- <value>`: wim's
+plugin's action `answer`, its `ui/lib/questions.rb`, a typed call of the ui's Ruby SDK): one commit,
+then `question.answered`, which wakes the asker's `dsm wait`. A question saved is saved alone (the
+rest stay open); answered ones say by whom and when and can be changed; Discuss sends one back to a
+conversation. Read-only elsewhere.
+
+Keys (`?` lists them): J/K move, Enter opens, `/` searches, F adds a filter, S sets the state (draft, ready, done,
+dropped), P the priority (0-4), ⌘K every verb for the selection, ⌘. copies the id, ⌘⇧. the
+branch name (`<id>-<slug>`, a branch dsm derives progress from), Esc goes back. A write is one
+job (Activity) running `wim.item.update` (`wim update <id> state=<state> --repo <repo>`, or
+`priority=<n>`): one commit, with the trailer; the page refreshes when it ends. The body is edited
+in an editor, never here.
+
+Its tests (Minitest: `items_test.rb`, `graph_test.rb`, `questions_test.rb`, ...), with the ui's
+bundle and recorded `wim`/`dsm` JSON (`ui/test/fixtures`), each keyed by the read's method and
+params: `core/containers/ui/bin/plugin-test packages/wim/ui`.
+
 ## Changes
 
 - **0.52.0-dev.1**, 2026-12-26 (anfs-rp3dk): wim, the work half of dsm as a tool of its own: the

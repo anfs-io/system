@@ -1,5 +1,6 @@
-# The Items plugin is linted with the ui's bundle and rules (core/containers/ui/.rubocop.yml):
-# core/containers/ui/bin/plugin-test runs its tests, then RuboCop with this file.
+# dsm's docs store plugin is linted with the ui's bundle and rules
+# (core/containers/ui/.rubocop.yml): core/containers/ui/bin/plugin-test runs its tests, then RuboCop
+# with this file.
 AllCops:
   TargetRubyVersion: 3.4
   NewCops: enable

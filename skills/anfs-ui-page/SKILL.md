@@ -1,6 +1,6 @@
 ---
 name: anfs-ui-page
-description: Add or change a page of the anfs ui (anfs/ui, the dashboard), in core or as a package's ui plugin (anfs/dsm's ui/ is the example) - a filtered list page built from the shared parts (Anfs::Facets, Views::FilterSidebar's facet_list, Views::ListTable, Views::ListPage), a show page, its entry in the rail (a nav with section:, icon:, children), and the tests and headless Chrome check that prove it. Use when asked for a new ui page or list, a filter sidebar, a table with sortable columns, a rail entry or section, or a ui plugin's pages; not for hand-rolling a list's filters or layout.
+description: Add or change a page of the anfs ui (anfs/ui, the dashboard), in core or as a package's ui plugin (anfs/wim's ui/ is the example) - a filtered list page built from the shared parts (Anfs::Facets, Views::FilterSidebar's facet_list, Views::ListTable, Views::ListPage), a show page, its entry in the rail (a nav with section:, icon:, children), and the tests and headless Chrome check that prove it. Use when asked for a new ui page or list, a filter sidebar, a table with sortable columns, a rail entry or section, or a ui plugin's pages; not for hand-rolling a list's filters or layout.
 ---
 
 # A page of the anfs ui
@@ -24,7 +24,7 @@ to look; read those before writing.
 - **A plugin**: a package's own pages. `meta: {ui: {plugin: ui}}` in its package.yml (and
   `fleet: {plugin: ui}` for the fleet's ui too), and the
   directory: `plugin.rb` (`Anfs::Plugin.define`), `views/`, `lib/`, `public/`, `test/`. Copy the
-  shape of `packages/dsm/ui/` (Items, Documents, the Register). A plugin brings no gems.
+  shape of `packages/wim/ui/` (Items, Board, a unit's page) or `packages/dsm/ui/` (Documents, the Register). A plugin brings no gems.
 
 ## Where a page is: its path
 
@@ -53,7 +53,7 @@ to `?source=`.
 
 Four pieces, never a hand-rolled sidebar, toolbar or table. The worked example is
 `containers/ui/test/list_page_test.rb`; the real ones are Events (`views/events.rb`,
-`lib/anfs/event_filters.rb`) and dsm's Items (`packages/dsm/ui/views/items_list.rb`, `ui/lib/filters.rb`).
+`lib/anfs/event_filters.rb`) and wim's Items (`packages/wim/ui/views/items_list.rb`, `ui/lib/filters.rb`).
 
 1. **The model**: subclass `Anfs::Facets` (the toolkit's `lib/anfs/facets.rb`, its header is the reference):
    `facet` per filter, `sorts` its columns (`Anfs::Sort::Column`), `text` for the search;
@@ -77,14 +77,14 @@ A named matcher for the id and a named path for the link (`matcher :thing_id, /.
 `path(:thing) { |id| "/things/#{id}" }`), the route `r.is(:thing_id) { |id| ... }` returning a
 Phlex component (`plugin_page(title, component)` in a plugin). Give it `Views::Crumbs` with
 `Anfs::Back` for the way back; a list of what belongs to it renders the list's own component.
-dsm's `ui/views/items_item.rb` is one.
+wim's `ui/views/items_item.rb` is one.
 
 ## The rail entry
 
 In a plugin, `nav label, path, section:, icon:` (the toolkit's `lib/anfs/plugin_navs.rb`; a plugin may also declare kinds, `kind key: ...`, as pcm's does): `section:` is
 `:work`, `:toolkit`, `:observe` or a name of its own (after Toolkit); `icon:` a key of
 `Views::Rail::ICONS` or SVG path data; `count: -> { n }` for a number; a `nav` in its block is a
-child (any depth), `children: -> { [...] }` a tree read when the page is drawn. See dsm's
+child (any depth), `children: -> { [...] }` a tree read when the page is drawn. See wim's
 `ui/plugin.rb`. A plugin's pages show as tabs (`Views::PageTabs`).
 
 ## Tests
@@ -92,7 +92,7 @@ child (any depth), `children: -> { [...] }` a tree read when the page is drawn. 
 - Tests beside the code (Minitest, as Ruby ships it: `test "what it does" do`, no RSpec): core's in
   `containers/ui/test/`, a plugin's in its `test/` with `test/plugin_helper.rb` (a class of
   `PluginTest`; `plugin_app(dir) { |method, params| fixture }`, real `--json` recorded as
-  fixtures keyed by the method and params the page reads with (`plugin.read { it.dsm.item.list(repo:) }`,
+  fixtures keyed by the method and params the page reads with (`plugin.read { it.wim.item.list(repo:) }`,
   the SDK's typed methods; a stack tool's by name);
   `write(path, params)` for a write). Cover the route's HTML (count, Clear, a facet's counts, a sort
   link, a show page), not only the model.

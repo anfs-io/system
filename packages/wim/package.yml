@@ -14,6 +14,7 @@ links: [.local/lib/wim/]
 meta:
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
   layer: agents
+  ui: {plugin: ui}
   rpc: true
   # kinds: wim's record types, kept in a docs store by dsm (store: dsm: dsm's store layer keeps
   # their files, from these declarations; their fields are wim's: core AGENTS.md, "One tool keeps

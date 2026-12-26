@@ -459,7 +459,7 @@ class PluginOrganizationPagesTest < PluginTest
 
   test "takes a kind of the register for an organisation page, and checks none when the register cannot be read" do
     words = Anfs::ReservedNames.resources
-    assert_equal "dsm", words["items"]
+    assert_equal "wim", words["items"]
     assert_equal "agm", words["agents"]
     Anfs::ReservedNames.instance_variable_set(:@resources, nil)
     plugins = Anfs::Plugins.new([hello], rpc: NO_TOOLS) # the register cannot be read: no check

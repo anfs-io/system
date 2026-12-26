@@ -2,17 +2,17 @@
 
 module DsmUi
   # What waits on the person, in every project, from the one call that counts them (dsm count:
-  # anfs-tfja3): for each store the count of what waits on the person, of its open questions and of
-  # the notices its space owes a response to, the first rows of each (Home's lines) and the store's
-  # version. The rail's three counts and Home's three lists read this, in place of every store's
-  # whole list (dsm list, questions, notice list), and one call serves them all (the plugin's
-  # read, kept a few seconds).
+  # anfs-tfja3): for each store the count of its open questions and of the notices its space owes a
+  # response to, and the first rows of each (Home's lines). The rail's two counts and Home's two
+  # lists read this, in place of every store's questions and notice list, and one call serves them
+  # all (the plugin's read, kept a few seconds). The items waiting on the person are wim count's
+  # (wim's plugin's: anfs-rp3dk).
   module Counts
     # The rows of each list a store gives: Home shows the first three of them across the stores
     # (the ui's Overview::SHOWN), so no store need give more
     LIMIT = 3
     HOME = 3
-    KEYS = %w[waiting questions notices].freeze
+    KEYS = %w[questions notices].freeze
 
     module_function
 
@@ -34,7 +34,7 @@ module DsmUi
       result.rows.reject { it.key?("error") }.to_h { [it["repo"], it] }
     end
 
-    # How many in every project (key: waiting, questions or notices); nil when none could be counted
+    # How many in every project (key: questions or notices); nil when none could be counted
     def total(plugin, key, org: nil)
       entries = read(plugin, org:)
       entries.sum { |_, entry| entry.dig(key, "count").to_i } unless entries.empty?
@@ -46,7 +46,7 @@ module DsmUi
       pairs.sort_by { |_, row| ORDER.fetch(key).call(row) }
     end
 
-    # Home's lines of one list (waiting, questions or notices): the first HOME of the stores' first rows,
+    # Home's lines of one list (questions or notices): the first HOME of the stores' first rows,
     # each the block's Line. Home's card counts its lines and says how many more than it shows, so the
     # rest are empty ones, one for each of the stores' rows not read: its count is the true one
     # org: an organisation's (its Home: its stores, every link under /<org>)
@@ -56,15 +56,7 @@ module DsmUi
       shown + Array.new([rest, 0].max) { Anfs::Plugin::Line.new(text: "", href: path) }
     end
 
-    # The version of a project's store (what its records may have changed with), nil when not counted
-    def version(plugin, project)
-      read(plugin).find { |counted, _| counted.repo == project.repo }&.last&.dig("version")
-    end
-
     ORDER = {
-      "waiting" => lambda { |row|
-        [DsmUi.date(row["created"]), row["priority"].to_s.match?(/\A\d\z/) ? row["priority"].to_i : 9]
-      },
       "questions" => ->(row) { [row["asked_at"].to_s, row["item"].to_s, Questions.number(row)] },
       "notices" => ->(row) { [row["posted_at"].to_s] }
     }.freeze

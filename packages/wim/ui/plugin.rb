@@ -1,0 +1,214 @@
+# frozen_string_literal: true
+
+# wim's work pages in anfs-ui (anfs-skck, anfs-xhlj, anfs-hgiui; split from dsm's plugin,
+# anfs-rp3dk): a Linear-like front end on a docs store's items and units, for people who don't
+# work in chat; the ui's Work place. Read with the Ruby SDK's typed methods (plugin.read {
+# it.wim.item.list(repo:) }: wim.item.list, wim.item.show, ... through anfs rpc; wim's package.yml
+# opens it, meta: {rpc: true}; its commands' verbs say which are reads); written only by
+# wim.item.update and dsm.record.answer as the ui's jobs (an action's typed call), and only by a
+# viewer who may act (the ui's may_act?: this machine, unless ANFS_UI_REMOTE_ACTIONS=1): elsewhere
+# the pages read only, and say so. What is dsm's (the docs stores: dsm.store.list|show; an item's
+# questions: dsm.record.question.list; the store's version: dsm.count) is read through anfs rpc
+# too, never its plugin's code: a plugin only calls the tools. The documents, the register, the
+# questions' inbox and search are dsm's plugin's pages; this one links to them by their paths.
+#
+# The project (a docs store) is, in an organisation, the one the page's space reads (anfs-r569a:
+# /<org>/<space path>/items; WimUi.context): the path says it, no link names one; Admin's lists
+# are every store's, each record linked to its space's page. Waiting on you is every project's. A
+# unit is its own top-level resource (/units/<unit>: its objective, its items, its feature catalog
+# in build order, its documents; anfs-n5llj): the plugin's branch (anfs/ui's Anfs::Plugin#branch).
+# Ids and units are Roda's named matchers (:item_id, :unit) and every URL of its own is one of
+# Roda's paths (item_path, unit_path, ...), both defined here once (anfs/ui 0.16's matcher and
+# path: the standard "Roda apps"). A write is the verb on the resource: PATCH /items/:id with
+# state= or priority=, run as the ui's job (plugin_act: same origin, the CSRF token, may act).
+#
+# The list and the board are filtered here, over the one list read (lib/filters.rb: the declared
+# filters, the URL is the view), not by passing wim list its flags: wim list reads the store's
+# index (anfs-adru2: brought current first, 0.2 s for 588 items) whatever the filter, the bar's
+# choices and counts need every item anyway, and one read, kept and served stale while it is read
+# again (the ui's Anfs::Plugin#read), serves the list, the board, Home and every filter change.
+# The index is dsm's, on the host: this container never opens it (SQLite over a macOS bind mount
+# has no locking shared with the host's writer).
+# What the list does not show by default (done and dropped) is not rendered: it is a link away.
+# The list is paged here too (anfs-i1rk: the ui's Anfs::Pager.of the filtered list), not by wim:
+# wim list pages (--limit, --offset: anfs-gptfs Q18), but the bar's counts, the groups and the
+# derived orders (state's board order, waiting, updated) need every item whole.
+require_relative "lib/wim_ui"
+
+# Its entry in the ui's rail (anfs/ui 0.25, anfs-nqwgb): Items in Work, its pages as its tree; the
+# count (what waits on you) is the ui's Work count and the phone's Work.
+Anfs::Plugin.define("items", label: "Items") do
+  nav "Items", "/items", section: :work, icon: :work do
+    nav "Board", "/items/board"
+    nav "Waiting on you", "/items/waiting", count: -> { WimUi::Counts.total(self, "waiting") }
+  end
+
+  # The work on a space's page (anfs/ui 0.33's space_section, anfs-qen3r; an older ui has none):
+  # the open items of the store the space reads (dsm store show --space), links to Items and the
+  # Board on it; dsm's plugin's Docs store section is the store itself. None for a space with no
+  # docs store, here or above.
+  if respond_to?(:space_section)
+    space_section("Work") do |space|
+      facts = WimUi::Space.facts(self, space)
+      Views::Items::SpaceSection.new(facts:) if facts
+    end
+  end
+
+  matcher :item_id, /(#{WimUi::ID_PATTERN})/
+  matcher :unit, /(#{WimUi::UNIT_PATTERN})/
+  # Every link is at its store's place (WimUi.carry, anfs-r569a): no link names a store, the path
+  # does. repo: the record's store when it is not the page's (an item of a store above; in Admin,
+  # every row's: its space's page), none (nil, false) the page's own place; in Admin an item's id
+  # names its store by its prefix
+  path(:items) { |repo: nil, **query| WimUi.carry(self, WimUi.with_query("/items", query), repo) }
+  path(:board) { |repo: nil, **query| WimUi.carry(self, WimUi.with_query("/items/board", query), repo) }
+  path(:item) { |id, repo: nil| WimUi.carry(self, "/items/#{id}", repo, id:) }
+  path(:answers) { |id, repo: nil| WimUi.carry(self, "/items/#{id}/answers", repo, id:) }
+  path(:unit) { |unit, repo: nil| WimUi.carry(self, "/units/#{unit}", repo) }
+
+  # Home's section reads the one wim count call, as the rail's count does (anfs-tfja3): the first
+  # rows of each store's list, the first few of them, then a line saying how many more: what waits
+  # on you, across every project, the longest waiting first (each item's title: its ask is
+  # markdown, and on its page). The questions and the notices are dsm's plugin's sections.
+  # org: an organisation's name on its Home (its stores only), nil on Admin's; every line at its
+  # record's space's page (WimUi.home_path)
+  attention "Waiting on you", "/items/waiting" do |org = nil|
+    WimUi::Counts.lines(self, "waiting", "/items/waiting", org:) do |project, item|
+      Anfs::Plugin::Line.new(text: "#{item["id"]} #{item["title"]}",
+                             href: WimUi.home_path(org, project, "/items/#{item["id"]}"),
+                             note: WimUi.age(item["created"]))
+    end
+  end
+
+  routes do |r|
+    projects, failed, project = WimUi.context(plugin, r, self)
+    # Admin's pages are every store's (project WimUi::EVERY): its rows link to their spaces' pages
+    admin = WimUi.org(self).nil?
+    may_act = may_act?
+    page = lambda do |title, view, bar = nil|
+      plugin_page(title, Views::Items::Page.new(project:, projects:, failed:, view:, bar:, may_act:))
+    end
+    # The store's items and those of each store above it (its parent spaces' docs: anfs-hw0r8), each
+    # row its store's (a facet when there are two); in Admin every store's
+    list = -> { project && (admin ? WimUi::Admin.list(plugin, projects) : WimUi::Lists.read(plugin, project)) }
+    # The filter sidebar's view of the list (lib/filters.rb): the query string, over the items read;
+    # the List's choices are not counted (anfs-c662z: the person, the counts off the Items list), the
+    # Board's are
+    filtered = lambda do |path, title, view|
+      result = list.call
+      rows = result&.ok? ? WimUi.with_repos(Array(result.rows), project, projects) : []
+      filters = WimUi::Filters.parse(r.query_string, rows)
+      path = WimUi.at(self, path)
+      page.call(title, view.new(result:, filters:, path:, column: r.params["column"], params: r.GET, fold: true),
+                Views::Items::Sidebar.new(filters:, path:, counts: view != Views::Items::List))
+    end
+
+    r.is { filtered.call("/items", "Items", Views::Items::List) }
+    r.get("board") { filtered.call("/items/board", "Board", Views::Items::Board) }
+    r.get "waiting" do
+      # the messages for the person, every space's (agm message ls --to person: agm's, by name)
+      messages = plugin.read("agm.message.list", to: "person")
+      page.call("Waiting on you", Views::Items::Waiting.new(results: WimUi.lists(plugin, projects), messages:,
+                                                            at: r.params["at"].to_i, multi: projects.size > 1))
+    end
+    # An answer from the item's panel: dsm answer, as a job (the one write path), in the page's store
+    r.post(:item_id, "answers") do |id|
+      store = admin ? WimUi.admin_store(self, projects, id) : project
+      plugin_act("answer", id, "repo" => store.repo) if store
+    end
+    # A unit's catalog was its own page: the unit's page has it now
+    r.get("units", :unit) do |unit|
+      query = r.query_string.to_s
+      r.redirect(query.empty? ? unit_path(unit) : "#{unit_path(unit)}?#{query}", 301)
+    end
+    r.is :item_id do |id|
+      # Admin's: its store's space's page, else its store's (WimUi.admin_store)
+      project = WimUi.admin_store(self, projects, id) if admin
+      r.get do
+        # the item, its questions (dsm's records) and its dependency graph both ways (anfs-rbv2c;
+        # wim graph show), at once
+        repo = project&.repo
+        item, questions, graph = if project
+                                   WimUi.read_all(plugin, ->(anfs) { anfs.wim.item.show(ref: id, repo:) },
+                                                  WimUi::Questions.call(id, repo),
+                                                  ->(anfs) { anfs.wim.graph.show(id_arg: id, repo:) })
+                                 end
+        page.call(id, Views::Items::Item.new(result: item, id:, back: WimUi.back(r.params["back"], items_path),
+                                             questions: WimUi::Questions.hashes(questions), may_act:, graph:))
+      end
+      # A change to it: the one write its params name (state=done, priority=2), as a job, in the
+      # page's store (the path's: no request names one)
+      r.patch do
+        plugin_act(WimUi::WRITES.find { typecast_params.nonempty_str(it) }, id, "repo" => project.repo) if project
+      end
+    end
+    # An item by its alias (FORMAT.md 2.4: /items/falcon): its page at its id, as wim show resolves
+    # the word (an active item's, else the most recently closed one's); in the page's store
+    r.get(/([a-z]+)/) do |word|
+      result = plugin.read { it.wim.item.show(ref: word, repo: project.repo) } if project && !admin
+      id = result&.ok? && result.rows.respond_to?(:id) ? result.rows.id.to_s : ""
+      next unless WimUi::ID.match?(id)
+
+      r.redirect(item_path(id))
+    end
+  end
+
+  # A unit's page: its objective and text (wim show <unit>), its items (the list read, filtered to
+  # it, as the list filters), its feature catalog (wim feature list <unit>; what each priority
+  # means: dsm store show) and its documents
+  branch "units" do |r|
+    projects, failed, project = WimUi.context(plugin, r, self)
+    r.get :unit do |unit|
+      # Admin's: its store's space's page, else its store's (WimUi.admin_store)
+      project = WimUi.admin_store(self, projects) if WimUi.org(self).nil?
+      next plugin_page(unit, Views::Items::Page.new(project:, projects:, failed:, view: nil)) unless project
+
+      repo = project.repo
+      # its five reads at once
+      list, record, features, detail, graph = WimUi.read_all(
+        plugin, ->(anfs) { anfs.wim.item.list(repo:) }, ->(anfs) { anfs.wim.item.show(ref: unit, repo:) },
+        ->(anfs) { anfs.wim.feature.list(unit_arg: unit, repo:) }, ->(anfs) { anfs.dsm.store.show(repo:) },
+        ->(anfs) { anfs.wim.graph.show(unit:, repo:) }
+      )
+      rows = list.ok? ? Array(list.rows).select { it.unit == unit }.map { WimUi.with_repo(it) } : []
+      filters = WimUi::Filters.parse(r.query_string, rows)
+      plugin_page(unit, Views::Units::Show.new(unit:, record:, list:, filters:, features:, detail:, params: r.GET,
+                                               graph:))
+    end
+  end
+
+  # What a write runs (PATCH /items/:id: subject is the id): wim update <id> state=<state>, draft,
+  # ready, done or dropped (wim.item.update)
+  action "state" do |params, anfs|
+    id, repo, state = params.values_at("subject", "repo", "state")
+    next unless WimUi::ID.match?(id.to_s) && WimUi::STATES.include?(state)
+    next unless WimUi.projects(self).first.any? { it.repo == repo }
+
+    anfs.wim.item.update(id:, assignment: ["state=#{state}"], repo:)
+  end
+
+  # dsm answer <id> <q> [--note] [--discuss] [-- value] (dsm.record.answer: the questions are dsm's
+  # records): the answer panel's form (POST /items/:id/answers); dsm checks the value against the
+  # question
+  action "answer" do |params, anfs|
+    next unless WimUi.projects(self).first.any? { it.repo == params["repo"] }
+
+    WimUi::Questions.answer(anfs, params)
+  end
+
+  # wim update <id> priority=<0-4> (wim.item.update)
+  action "priority" do |params, anfs|
+    id, repo, value = params.values_at("subject", "repo", "priority")
+    next unless WimUi::ID.match?(id.to_s) && WimUi::PRIORITIES.include?(value)
+    next unless WimUi.projects(self).first.any? { it.repo == repo }
+
+    anfs.wim.item.update(id:, assignment: ["priority=#{value}"], repo:)
+  end
+
+  # Inside an organisation too (anfs/ui's organization_pages, anfs-ky0g6): /<org>/items and
+  # /<org>/units, and in each of its spaces (/<org>/<space path>/items, anfs-r569a), the same routes
+  # over its own stores only, the space's store (WimUi.context), every path at the space's
+  # (WimUi.carry); each a record type wim declares in the kinds register (package.yml meta: kinds),
+  # so no space can be named as one
+  organization_pages "items", "units" if respond_to?(:organization_pages)
+end

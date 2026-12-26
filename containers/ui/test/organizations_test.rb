@@ -123,9 +123,9 @@ class OrganizationsTest < UiTest
 
     assert_equal({ "events" => "core" }, Anfs::ReservedNames.resource_words)
     Dir.mktmpdir do |dir|
-      File.write(file = File.join(dir, "words"), "admin\nhelp top\nitems resource dsm\nspaces  resource\n")
+      File.write(file = File.join(dir, "words"), "admin\nhelp top\nitems resource wim\nspaces  resource\n")
       assert_equal %w[admin help], Anfs::ReservedNames.words(file)
-      assert_equal({ "items" => "dsm", "spaces" => "core" }, Anfs::ReservedNames.resource_words(file))
+      assert_equal({ "items" => "wim", "spaces" => "core" }, Anfs::ReservedNames.resource_words(file))
     end
   end
 
@@ -137,7 +137,8 @@ class OrganizationsTest < UiTest
 
       assert_equal %w[containers events images isos machines packages skills spaces stacks],
                    resources.select { |_, whose| whose == "core" }.keys.sort
-      assert_equal %w[docs items register units], resources.select { |_, whose| whose == "dsm" }.keys.sort
+      assert_equal %w[docs register], resources.select { |_, whose| whose == "dsm" }.keys.sort
+      assert_equal %w[items units], resources.select { |_, whose| whose == "wim" }.keys.sort
       assert_equal %w[agents], resources.select { |_, whose| whose == "agm" }.keys
       assert_equal %w[blueprints targets], resources.select { |_, whose| whose == "pim" }.keys.sort
       assert_equal [["anfs.kind.list", {}]], tools.calls
