@@ -209,8 +209,8 @@ module Anfs
           # nil), id (String, nil), in_the_way (String, nil), lease (Hash, nil), lease_summary (String, nil),
           # leftover (String, nil), missing (String, nil), next (String, nil), next_summary (String, nil), note
           # (String, nil), parent (String, nil), reason (String, nil), sections (Hash, nil), sources (Hash,
-          # nil), space (String, nil), stamp (String, nil), state (String, nil), status (String, nil), wrong
-          # (String, nil).
+          # nil), space (String, nil), stamp (String, nil), state (String, nil), status (String, nil), version
+          # (String, nil), wrong (String, nil).
           ListResult = ::Anfs::SDK::Result.define(
             coordinator: nil,
             coordinator_holder: nil,
@@ -235,6 +235,7 @@ module Anfs
             stamp: nil,
             state: nil,
             status: nil,
+            version: nil,
             wrong: nil
           )
 
@@ -243,7 +244,7 @@ module Anfs
           # (String, nil), note (String, nil), parent (String, nil), reason (String, nil), recorded
           # (Array<Hash>), repos (Array<Hash>), sections (String, nil), settings (String, nil), skills
           # (Array<Hash>), space (String, nil), space_yml (String, nil), stamp (String, nil), state (String,
-          # nil), status (String, nil).
+          # nil), status (String, nil), version (String, nil).
           #
           # ShowResult::FilesItem: file (String, nil), status (String, nil).
           #
@@ -302,7 +303,8 @@ module Anfs
             space_yml: nil,
             stamp: nil,
             state: nil,
-            status: nil
+            status: nil,
+            version: nil
           )
 
           # The spaces at and below here: each one's state, and what fixes it
@@ -312,7 +314,8 @@ module Anfs
           # organisation, all). --space SPACES lists those in its place (a comma list:
           # ids, names, an organisation's; all: every space). --json's sources are the
           # sources each space works on (its source: entries, linked in), by path:
-          # source, name, dir (the source's clone), status (the link's).
+          # source, name, dir (the source's clone), status (the link's); version its
+          # space.yml's blob (what a command that rewrites it takes as --if).
           # HARNESS is the kind of the coordinator lease's holder (the word its
           # adapter gives, or shell; agm session show <space>), LEASE that lease: live and its last renewal,
           # expired and
@@ -366,6 +369,7 @@ module Anfs
           # @param sections [String, Array<String>] Only the rows whose sections matches: globs
           #   (--sections=GLOBS)
           # @param sources [String, Array<String>] Only the rows whose sources matches: globs (--sources=GLOBS)
+          # @param version [String, Array<String>] Only the rows whose version matches: globs (--version=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
@@ -405,6 +409,7 @@ module Anfs
             stamp: nil,
             sections: nil,
             sources: nil,
+            version: nil,
             sort: nil,
             columns: nil,
             limit: nil,
@@ -439,6 +444,7 @@ module Anfs
               "stamp" => stamp,
               "sections" => sections,
               "sources" => sources,
+              "version" => version,
               "sort" => sort,
               "columns" => columns,
               "limit" => limit,
@@ -458,8 +464,9 @@ module Anfs
           # WSM_ANFS or wsm's default; --json merged: values, provenance, layers), its
           # settings (wsm:, inherited down the spaces, each value's layer named; --json
           # settings), the policy wsm install recorded beside that policy, and its
-          # space.yml as written. The other packages' blocks are theirs (sections:
-          # dsm.stores, agm.hooks, ...); parent, stamp and sections are wsm ls --json's
+          # space.yml as written, and its version (--json: space.yml's blob). The other
+          # packages' blocks are theirs (sections: dsm.stores, agm.hooks, ...); parent,
+          # stamp, sections and version are wsm ls --json's too
           #
           # Method wsm.space.show (wsm show). Grant: read. Package: anfs/wsm.
           # Experimental: it may change or go in any release.

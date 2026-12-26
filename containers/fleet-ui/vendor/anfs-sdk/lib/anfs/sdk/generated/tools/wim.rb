@@ -94,7 +94,7 @@ module Anfs
           # priority (Numeric, nil), progress (String, nil), repos (Array<String>), state (String, nil), store
           # (String, nil), tags (Array<String>), tasks_done (Numeric, nil), tasks_total (Numeric, nil), title
           # (String, nil), unblocks (Numeric, nil), unit (String, nil), unmerged (Numeric, nil), url (String,
-          # nil).
+          # nil), version (String, nil).
           ListResult = ::Anfs::SDK::Result.define(
             after: :array,
             alias: nil,
@@ -127,7 +127,8 @@ module Anfs
             unblocks: nil,
             unit: nil,
             unmerged: nil,
-            url: nil
+            url: nil,
+            version: nil
           )
 
           # The result of wim.item.show: the object with the fields after (Array<String>), alias (String, nil),
@@ -144,7 +145,7 @@ module Anfs
           # (String, nil), status (String, nil), superseded_by (Array<String>), supersedes (Array<String>), tags
           # (Array<String>), tasks_done (Numeric, nil), tasks_total (Numeric, nil), title (String, nil), type
           # (String, nil), unblocks (Numeric, nil), unit (String, nil), unmerged (Numeric, nil), updated
-          # (String, nil), url (String, nil), verified (String, nil).
+          # (String, nil), url (String, nil), verified (String, nil), version (String, nil).
           #
           # ShowResult::BacklinksItem: id (String, nil), path (String, nil), repo (String, nil), state (String,
           # nil), store (String, nil), store_id (String, nil), title (String, nil), type (String, nil), url
@@ -266,7 +267,8 @@ module Anfs
             unmerged: nil,
             updated: nil,
             url: nil,
-            verified: nil
+            verified: nil,
+            version: nil
           )
 
           # The items of a docs store: ITEM ALIAS KIND STATE PROGRESS UNIT TITLE
@@ -278,7 +280,8 @@ module Anfs
           # commits not merged), merged (all on a default branch), - (nothing). Filter by any
           # key, a comma list each: --state ready,draft --needs person --assignee 'agent*';
           # --sort=priority, --columns. --json has every key (blocked, blocked_by, depth and
-          # unblocks derived from after:, FORMAT.md 7.1; url its page in the anfs ui). --up:
+          # unblocks derived from after:, FORMAT.md 7.1; url its page in the anfs ui;
+          # version its file's blob, what update --if takes). --up:
           # the stores above too, nearest first, STORE after ID; --at: as a commit held them.
           #
           # Method wim.item.list (wim list; aliases: ls). Grant: read. Package: anfs/wim.
@@ -334,6 +337,7 @@ module Anfs
           # @param depth [String, Array<String>] Only the rows whose depth matches: globs (--depth=GLOBS)
           # @param unblocks [String, Array<String>] Only the rows whose unblocks matches: globs
           #   (--unblocks=GLOBS)
+          # @param version [String, Array<String>] Only the rows whose version matches: globs (--version=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
@@ -385,6 +389,7 @@ module Anfs
             blocked_by: nil,
             depth: nil,
             unblocks: nil,
+            version: nil,
             sort: nil,
             columns: nil,
             limit: nil,
@@ -432,6 +437,7 @@ module Anfs
               "blocked_by" => blocked_by,
               "depth" => depth,
               "unblocks" => unblocks,
+              "version" => version,
               "sort" => sort,
               "columns" => columns,
               "limit" => limit,
@@ -457,6 +463,7 @@ module Anfs
           # unit's page); --url prints only that. An id of another store on the machine
           # (by its prefix, or <store id>:<id>) is read from that store. refs: what it
           # names, backlinks: what names it (dsm record show's, FORMAT.md 2.11).
+          # version: an item's file's blob, what update --if takes.
           #
           # Method wim.item.show (wim show). Grant: read. Package: anfs/wim.
           # Experimental: it may change or go in any release.
@@ -577,8 +584,11 @@ module Anfs
           # value, or -, takes the field out. A closed item made active again keeps its
           # alias unless an active item has it now: then it is given a new one. Its
           # unit's list of items is rewritten (both units' when unit changes).
+          # --if VERSION: refused (75), nothing written, when the item is no longer at
+          # the version it was read at (show's and list's version: its file's blob).
           # --json: {id, path, field, from, to, commit, units, fields} (field, from
-          # and to: the first change's; fields: every field it changed).
+          # and to: the first change's; fields: every field it changed). A refused
+          # value's error names its field (--json: {error, field, code}).
           #
           # Method wim.item.update (wim update; aliases: set). Grant: write. Package: anfs/wim.
           # Experimental: it may change or go in any release.
@@ -591,6 +601,7 @@ module Anfs
           # @param trailer [String, Numeric, Array<String, Numeric>] Another trailer for the commit (give it
           #   once per trailer) (text; repeatable)
           # @param note [String, Numeric] Why, in one line (into the log and the commit's subject) (text)
+          # @param if [String, Numeric] Only if the item is at this version (75 when not) (version)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param id [String, Numeric] (required; the argument id)
           # @param assignment [String, Numeric, Array<String, Numeric>] (required; the argument assignment...)
@@ -606,6 +617,7 @@ module Anfs
             message: nil,
             trailer: nil,
             note: nil,
+            if: nil,
             yes: nil,
             &
           )
@@ -616,6 +628,7 @@ module Anfs
               "message" => message,
               "trailer" => trailer && Array(trailer),
               "note" => note,
+              "if" => binding.local_variable_get(:if),
               "yes" => yes,
               "id" => id,
               "assignment" => assignment
