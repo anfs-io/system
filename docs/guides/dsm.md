@@ -4,7 +4,8 @@ So you and your AI agents work on a project together, and you want what you deci
 left to do written down somewhere you both find it: not in a chat that scrolls away, not in a
 tracker only you can open. A **docs store** is that place. It is a plain git repo of Markdown
 files beside your code, and **dsm**, the document store manager, reads and writes it for you and
-your agents alike.
+your agents alike. The work in it, its items and units, is **wim**'s, the work item manager: it
+keeps their fields and dsm keeps their files.
 
 **At the end** your project has a docs repo with one file per piece of work and one per decision,
 the questions your agents asked you sit beside the work they are about, and you can see all of
@@ -13,13 +14,15 @@ on your phone too.
 
 **What you need first:**
 
-- anfs installed (dsm comes with it), and a source of your own: the git repo that holds your
+- anfs installed (dsm and wim come with it), and a source of your own: the git repo that holds your
   settings, where the project's space is defined ([Sources and the catalog](../concepts/sources-and-the-catalog.md)).
 - A new, empty git repo for the project's docs.
 
-The full reference is dsm's [README](../../packages/dsm/README.md) (the commands) and
-[FORMAT.md](../../packages/dsm/FORMAT.md) (the rules of the files). `dsm help <command>` and
-`dsm help <topic>` (`stores`, `documents`, `notices`) say the same at the prompt.
+The full reference is dsm's [README](../../packages/dsm/README.md) (the store's commands), wim's
+[README](../../packages/wim/README.md) (the work's) and
+[FORMAT.md](../../packages/dsm/FORMAT.md) (the rules of the files). `dsm help <command>`, `dsm
+help <topic>` (`stores`, `documents`, `notices`) and `wim help <command>` say the same at the
+prompt.
 
 ```mermaid
 flowchart LR
@@ -83,7 +86,8 @@ dsm validate                # the files against the format's rules: what is not 
 ## 2. Units and items
 
 Work is grouped in **units**, areas of work, one file each, and each piece of work is an
-**item**:
+**item**. Items and units are wim's: you create, change and list them with `wim` (`dsm show` and
+`dsm search` still read them, as they read any record):
 
 ```markdown
 ---
@@ -106,24 +110,27 @@ items/<id>-<slug>.md    one piece of work: a plan, bug, idea or task
 Your daily loop:
 
 ```sh
-dsm create --kind task --unit billing "Invoices as PDF"   # a fresh id and an alias, its link in the dashboard
-dsm ls --unit billing                                       # ITEM ALIAS KIND STATE PROGRESS UNIT TITLE
-dsm show myapp-7k3q                                         # or by its alias: dsm show falcon
-dsm update myapp-7k3q state=ready                           # draft, ready, done, dropped; one commit
-dsm list --unblocked                                        # what can start now, the most useful first
+wim create --kind task --unit billing "Invoices as PDF"   # a fresh id and an alias, its link in the dashboard
+wim list --unit billing                                     # ITEM ALIAS KIND STATE PROGRESS UNIT TITLE
+wim show myapp-7k3q                                         # or by its alias: wim show falcon
+wim update myapp-7k3q state=ready                           # draft, ready, done, dropped; one commit
+wim list --unblocked                                        # what can start now, the most useful first
 ```
 
 - Every open item has an **alias**, one plain word (`falcon`) dsm gives it, to say instead of its
-  id; it works wherever the id does (`dsm show falcon`, `dsm update falcon state=done`), and is
-  given to another item once this one is done.
+  id; it works wherever the id does (`wim show falcon`, `wim update falcon state=done`, `dsm show
+  falcon`), and is given to another item once this one is done.
 - An item's **state** is what you intend (draft, ready, done, dropped). Whether it is being worked
   on or merged is its **progress**, and nobody writes that down: put the trailer `Dsm-Item: <id>`
-  on every commit for it, in any repo of the space, and dsm reads progress from git.
-- An item that must wait for another says so with `after:` (`dsm update <id> after=<id>`, or `create
-  --after`). dsm works out what is blocked; `dsm list --unblocked` lists only what is ready and
-  waits on nothing, and `dsm graph show` shows the order.
+  on every commit for it, in any repo of the space, and dsm reads it from git for wim.
+- An item that must wait for another says so with `after:` (`wim update <id> after=<id>`, or
+  `create --after`). wim works out what is blocked; `wim list --unblocked` lists only what is
+  ready and waits on nothing, and `wim graph show` shows the order.
 - An item waiting on you has `needs: person` (`create --needs person`) and the step under the
-  line `**Needs the person:**`. `dsm ls --needs person` is your list.
+  line `**Needs the person:**`. `wim list --needs person` is your list.
+- After adding or closing items, `wim unit render` rewrites each unit's list of its items, and
+  `wim validate` checks the work (the items, units, catalogs, `after:`) as `dsm validate` checks
+  the store.
 - Commit in the docs repo with `git commit --only -- <paths>`, so you commit only your files.
 
 ## 3. Documents
@@ -142,9 +149,10 @@ research; a document lists what links to it).
 
 ```sh
 dsm doc create --type adr "Invoices are immutable"          # adr/myapp-001-invoices-are-immutable.md
-dsm create --attach research myapp-7k3q "PDFKit fits"  # the item's research; its description is the conclusion
+dsm doc create --attach research myapp-7k3q "PDFKit fits"  # the item's research; its description is the conclusion
 dsm doc list --type research                                 # DOCUMENT TYPE DATE STATUS UNIT TITLE
-dsm decision list                                            # every ADR and unit decision, newest first
+dsm decision list                                            # every ADR, newest first
+wim decision list                                            # every unit's decision (D<n>), newest first
 ```
 
 ## 4. Questions for you
@@ -187,7 +195,7 @@ stores above it:
 ```sh
 dsm search invoice pdf        # items, units, documents, questions, commits and events, here and above
 dsm search --type item --kind bug --since 30d invoice
-dsm ls --up                   # this store's items and those of every store above
+wim list --up                 # this store's items and those of every store above
 ```
 
 An item can name an item of another store by its id (its prefix says which store). A word is
@@ -195,27 +203,27 @@ matched as written, `word*` is a prefix, and `OR` and `NOT` in capitals are oper
 
 ## 7. In the dashboard
 
-With the dashboard running (`pcm up ui`), dsm's pages are in each organisation, under Work: for
-the organisation `myorg`, http://localhost:9292/myorg/items is the list of its stores' items with
-its filters, a board, search, each item's page with its progress and dependencies, **Questions**
-(what agents have asked you) and **Waiting on you** (every `needs: person` item);
+With the dashboard running (`pcm up ui`), wim's and dsm's pages are in each organisation, under
+Work: for the organisation `myorg`, http://localhost:9292/myorg/items is the list of its stores'
+items with its filters, a board, search, each item's page with its progress and dependencies,
+**Questions** (what agents have asked you) and **Waiting on you** (every `needs: person` item);
 **Documents** (`/myorg/docs`) and **Decisions** (`/myorg/docs/decisions`); the **Register**
-(`/myorg/register`) with its notices. The same pages over every organisation's stores together
-are in Admin: `/admin/items`, `/admin/docs` and `/admin/register`, each record linked to its own
-space's page. A space's own pages are at its path: `/myorg/mobile/items`
-is the items of the store `myorg/mobile` reads (its own, or the nearest one above it it uses); the
-page knows the store from the path, so no link names one (there is no `?repo=`). With `DSM_UI_URL` set, dsm's links to the dashboard go to the
-record's space (`/myorg/items/<id>`, `/myorg/mobile/items/<id>`). A space's page shows its docs
-store, its open items and the notices in force. Changes made from a page (a state, a priority, an answer, a response)
-run dsm for you, and only for a viewer on the same machine.
+(`/myorg/register`) with its notices. The same pages over every organisation's stores together are
+in Admin: `/admin/items`, `/admin/docs` and `/admin/register`, each record linked to its own space's
+page. A space's own pages are at its path: `/myorg/mobile/items` is the items of the store
+`myorg/mobile` reads (its own, or the nearest one above it it uses); the page knows the store from
+the path, so no link names one (there is no `?repo=`). With `DSM_UI_URL` set, dsm's links to the
+dashboard go to the record's space (`/myorg/items/<id>`, `/myorg/mobile/items/<id>`). A space's page
+shows its docs store, its open items and the notices in force. Changes made from a page (a state, a
+priority, an answer, a response) run wim or dsm for you, and only for a viewer on the same machine.
 
-`dsm create` and `dsm show <id> --url` print a record's page when the machine knows the
-dashboard's address: `dsm config set DSM_UI_URL=<its URL>`.
+`wim create`, `dsm doc create` and `dsm show <id> --url` print a record's page when the machine
+knows the dashboard's address: `dsm config set DSM_UI_URL=<its URL>`.
 
 ## 8. Agents
 
-Give your agents the `dsm` skill (`psm install anfs/dsm`, and `anfs/orient` for learning a space
-they have never seen): it tells them to find the item before changing code, to file what they
-find as new items, to ask you questions beside the item, and to put `Dsm-Item: <id>` on their
-commits. Hooks that guard your branches and give each session the space's context are a layer
-on top: see [Set up your agents](agents.md).
+Give your agents the `dsm` and `wim` skills (`psm install anfs/dsm`, `psm install anfs/wim`, and
+`anfs/orient` for learning a space they have never seen): they tell them to find the item before
+changing code, to file what they find as new items, to ask you questions beside the item, and to put
+`Dsm-Item: <id>` on their commits. Hooks that guard your branches and give each session the space's
+context are a layer on top: see [Set up your agents](agents.md).
