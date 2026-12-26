@@ -656,7 +656,6 @@ module Anfs
       "dsm.record.list" => [Tools::Dsm::Record::ListResult],
       "dsm.record.show" => Tools::Dsm::Record::ShowResult,
       "dsm.record.resolve" => [Tools::Dsm::Record::ResolveResult],
-      "dsm.record.question.list" => [Tools::Dsm::Record::Question::ListResult],
       "dsm.record.question.show" => Tools::Dsm::Record::Question::ShowResult,
       "dsm.notice.list" => [Tools::Dsm::Notice::ListResult],
       "dsm.store.list" => [Tools::Dsm::Store::ListResult],

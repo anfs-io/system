@@ -271,22 +271,15 @@ module Anfs
 
           # The items of a docs store: ITEM ALIAS KIND STATE PROGRESS UNIT TITLE
           #
-          # The store is DIR, --repo's or --space's, else the current directory's
-          # (format 2: FORMAT.md). ALIAS is the word it is said by (FORMAT.md 2.4).
-          # STATE is written (draft, ready, done, dropped); PROGRESS is what git says,
-          # from the store's repos (the item's repos:, else its space's tree, its
-          # sources too, but the store): active (a branch
-          # named for it, or its Dsm-Item commits not merged), merged (all on a
-          # default branch), - (nothing). Filter by any key, a comma list each:
-          # --state ready,draft --kind bug --unit machines --needs person --assignee
-          # 'agent*'; --sort=priority, --columns. --json has every key: aliases
-          # (every name it is found by: the word, its old names), priority,
-          # assignee, closed, tags, needs, needs_line and needs_at (its line in the
-          # file), after and blocks, merged, unmerged, branches, commits, tasks_done,
-          # tasks_total, url (its page in the anfs ui: DSM_UI_URL), store (its label),
-          # blocked, blocked_by, depth and unblocks (derived from after:, FORMAT.md 7.1).
-          # --up: the stores above too (its parent spaces' docs, up to the top), nearest
-          # first, STORE after ID; --at: as a commit held them.
+          # The store is DIR, --repo's or --space's, else the current directory's (FORMAT.md).
+          # ALIAS is the word it is said by (FORMAT.md 2.4). STATE is written (draft, ready,
+          # done, dropped); PROGRESS is what git says, from the store's repos (the item's
+          # repos:, else its space's tree): active (a branch named for it, or its Dsm-Item
+          # commits not merged), merged (all on a default branch), - (nothing). Filter by any
+          # key, a comma list each: --state ready,draft --needs person --assignee 'agent*';
+          # --sort=priority, --columns. --json has every key (blocked, blocked_by, depth and
+          # unblocks derived from after:, FORMAT.md 7.1; url its page in the anfs ui). --up:
+          # the stores above too, nearest first, STORE after ID; --at: as a commit held them.
           #
           # Method wim.item.list (wim list; aliases: ls). Grant: read. Package: anfs/wim.
           # Experimental: it may change or go in any release.

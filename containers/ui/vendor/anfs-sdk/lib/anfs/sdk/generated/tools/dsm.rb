@@ -1504,35 +1504,6 @@ module Anfs
 
           # dsm record question: 2 methods
           class Question < ::Anfs::SDK::Tool
-            # The result of dsm.record.question.list: a row with the fields answer (String, nil), answered_at
-            # (String, nil), answered_by (String, nil), asked_at (String, nil), asked_by (String, nil), file
-            # (String, nil), id (String, nil), item (String, nil), item_state (String, nil), note (String, nil),
-            # options (Array<String>), prompt (String, nil), round (Numeric, nil), session (String, nil), state
-            # (String, nil), title (String, nil), type (String, nil), unit (String, nil), url (String, nil), value
-            # (String, nil).
-            ListResult = ::Anfs::SDK::Result.define(
-              answer: nil,
-              answered_at: nil,
-              answered_by: nil,
-              asked_at: nil,
-              asked_by: nil,
-              file: nil,
-              id: nil,
-              item: nil,
-              item_state: nil,
-              note: nil,
-              options: :array,
-              prompt: nil,
-              round: nil,
-              session: nil,
-              state: nil,
-              title: nil,
-              type: nil,
-              unit: nil,
-              url: nil,
-              value: nil
-            )
-
             # The result of dsm.record.question.show: the object with the fields answered_at (String, nil),
             # answered_by (String, nil), asked_at (String, nil), asked_by (String, nil), id (String, nil), item
             # (String, nil), item_state (String, nil), note (String, nil), options (Array<String>), prompt
@@ -1574,106 +1545,27 @@ module Anfs
             # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs; default: the current
             #   directory's) (id)
             # @param space [String, Numeric] The source: the docs store of this wsm space (id)
+            # @param state [String, Numeric] Only these: open, answered, discuss, withdrawn (comma-separated)
+            #   (states)
             # @param yes [Boolean] Do not ask (-y): every command takes it
-            # @param id [String, Array<String>] Only the rows whose id matches: globs (--id=GLOBS)
-            # @param item [String, Array<String>] Only the rows whose item matches: globs (--item=GLOBS)
-            # @param state [String, Array<String>] Only the rows whose state matches: globs (--state=GLOBS)
-            # @param type [String, Array<String>] Only the rows whose type matches: globs (--type=GLOBS)
-            # @param answer [String, Array<String>] Only the rows whose answer matches: globs (--answer=GLOBS)
-            # @param prompt [String, Array<String>] Only the rows whose prompt matches: globs (--prompt=GLOBS)
-            # @param title [String, Array<String>] Only the rows whose title matches: globs (--title=GLOBS)
-            # @param item_state [String, Array<String>] Only the rows whose item_state matches: globs
-            #   (--item_state=GLOBS)
-            # @param unit [String, Array<String>] Only the rows whose unit matches: globs (--unit=GLOBS)
-            # @param url [String, Array<String>] Only the rows whose url matches: globs (--url=GLOBS)
-            # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
-            # @param round [String, Array<String>] Only the rows whose round matches: globs (--round=GLOBS)
-            # @param options [String, Array<String>] Only the rows whose options matches: globs (--options=GLOBS)
-            # @param value [String, Array<String>] Only the rows whose value matches: globs (--value=GLOBS)
-            # @param note [String, Array<String>] Only the rows whose note matches: globs (--note=GLOBS)
-            # @param asked_by [String, Array<String>] Only the rows whose asked_by matches: globs
-            #   (--asked_by=GLOBS)
-            # @param session [String, Array<String>] Only the rows whose session matches: globs (--session=GLOBS)
-            # @param asked_at [String, Array<String>] Only the rows whose asked_at matches: globs
-            #   (--asked_at=GLOBS)
-            # @param answered_by [String, Array<String>] Only the rows whose answered_by matches: globs
-            #   (--answered_by=GLOBS)
-            # @param answered_at [String, Array<String>] Only the rows whose answered_at matches: globs
-            #   (--answered_at=GLOBS)
-            # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
-            # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
-            # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
-            #   result is then {rows, total, offset, next_cursor}
-            # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
-            # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
-            #   not with after)
-            # @param id_arg [String, Numeric] (the argument [id])
-            # @return [Array<ListResult>, Anfs::SDK::Page] a row each: the fields are ListResult's; given limit,
-            # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
+            # @param id [String, Numeric] (the argument [id])
+            # @return [Hash, Array<Hash>] as the JSON has it (no result declared)
             # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
             #   is then {"exit" => 0}
             def list(
               repo: nil,
               space: nil,
+              state: nil,
               yes: nil,
               id: nil,
-              item: nil,
-              state: nil,
-              type: nil,
-              answer: nil,
-              prompt: nil,
-              title: nil,
-              item_state: nil,
-              unit: nil,
-              url: nil,
-              file: nil,
-              round: nil,
-              options: nil,
-              value: nil,
-              note: nil,
-              asked_by: nil,
-              session: nil,
-              asked_at: nil,
-              answered_by: nil,
-              answered_at: nil,
-              sort: nil,
-              columns: nil,
-              limit: nil,
-              after: nil,
-              offset: nil,
-              id_arg: nil,
               &
             )
               params = {
                 "repo" => repo,
                 "space" => space,
-                "yes" => yes,
-                "id" => id,
-                "item" => item,
                 "state" => state,
-                "type" => type,
-                "answer" => answer,
-                "prompt" => prompt,
-                "title" => title,
-                "item_state" => item_state,
-                "unit" => unit,
-                "url" => url,
-                "file" => file,
-                "round" => round,
-                "options" => options,
-                "value" => value,
-                "note" => note,
-                "asked_by" => asked_by,
-                "session" => session,
-                "asked_at" => asked_at,
-                "answered_by" => answered_by,
-                "answered_at" => answered_at,
-                "sort" => sort,
-                "columns" => columns,
-                "limit" => limit,
-                "after" => after,
-                "offset" => offset,
-                "id_arg" => id_arg
+                "yes" => yes,
+                "id" => id
               }
               call("dsm.record.question.list", params, &)
             end

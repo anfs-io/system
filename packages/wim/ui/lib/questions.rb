@@ -22,7 +22,7 @@ module WimUi
     # An item's questions (dsm question list <id>), its rows as the panel reads them: Hashes, by
     # the JSON's keys (the SDK's typed rows, ListResult, to_h), as dsm's plugin's panel on a
     # notice's page takes its responses
-    def call(id, repo) = ->(anfs) { anfs.dsm.record.question.list(id_arg: id, repo:) }
+    def call(id, repo) = ->(anfs) { anfs.dsm.record.question.list(id:, repo:) }
 
     def hashes(result)
       return result unless result&.ok? && result.rows.is_a?(Array)

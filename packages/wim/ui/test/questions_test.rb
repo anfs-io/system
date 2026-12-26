@@ -25,7 +25,7 @@ class WimQuestionsBase < PluginTest
       "wsm.space.list" => [],
       ["wim.item.list", { "repo" => repo }] => fixture("list.json"),
       ["wim.item.show", { "ref" => "anfs-skck", "repo" => repo }] => fixture("show-anfs-skck.json"),
-      ["dsm.record.question.list", { "id_arg" => "anfs-skck", "repo" => repo }] => questions,
+      ["dsm.record.question.list", { "id" => "anfs-skck", "repo" => repo }] => questions,
       counts_key(repo) => [counts_for(repo, list: fixture("list.json"))],
       ["agm.message.list", { "to" => "person" }] => []
     }
@@ -77,14 +77,14 @@ class WimAnswerPanelTest < WimQuestionsBase
   end
 
   test "draws no panel for an item with no questions" do
-    fixtures[["dsm.record.question.list", { "id_arg" => "anfs-skck", "repo" => repo }]] = []
+    fixtures[["dsm.record.question.list", { "id" => "anfs-skck", "repo" => repo }]] = []
     get "/admin/items/anfs-skck"
 
     refute_has(body, 'id="qa"', "could not be read")
   end
 
   test "says in a quiet line when they could not be read (an older dsm)" do
-    fixtures[["dsm.record.question.list", { "id_arg" => "anfs-skck", "repo" => repo }]] =
+    fixtures[["dsm.record.question.list", { "id" => "anfs-skck", "repo" => repo }]] =
       { "exit" => 1, "error" => "refused" }
     get "/admin/items/anfs-skck"
 

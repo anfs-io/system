@@ -330,11 +330,9 @@ SQL
 }
 
 # dsm question list [id] [--state s,...]: every question of the source (or of one record), from its
-# index; --state the table's filter (said in the index's query, not again by the table)
+# index
 _qa_cmd_question() {
-  local ref="${1:-}" states="${CLI_FILTER[state]:-}" s rows id="" rc=0
-  states="${states//$'\n'/,}"
-  unset 'CLI_FILTER[state]'
+  local ref="${1:-}" states="${CLI_OPT[state]:-}" s rows id="" rc=0
   _qa_need
   _fmt_source
   _fmt_require_v2

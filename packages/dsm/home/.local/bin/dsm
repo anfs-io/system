@@ -404,7 +404,7 @@ round, id, prompt, type, options, state,
 value (true/false, a string, a list), note, asked_by, session, asked_at,
 answered_by, answered_at." \
   --arg "[id]" "${_DSM_SOURCE_OPTS[@]}" \
-  --table "QUESTION:id ITEM:item STATE:state TYPE:type ANSWER:answer PROMPT:prompt :title :item_state :unit :url :file :round# :options[] :value :note :asked_by :session :asked_at :answered_by :answered_at"
+  --opt "--state states: Only these: open, answered, discuss, withdrawn (comma-separated)" --result records
 cli_cmd "record question show" "One question: its prompt, its choices, its answer and who gave it
 
 Record ID's question QUESTION (Q<n>), from its <id>.qa.yml: its fields as
