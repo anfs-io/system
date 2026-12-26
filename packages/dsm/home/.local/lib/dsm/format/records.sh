@@ -968,6 +968,9 @@ _rec_show_found() {
   done < <(jq -r '.fields | to_entries[] | if (.value | type) == "array" then ["l:" + .key, (.value | map(tostring | gsub(" "; "\u00a0")) | join(" "))]
       elif .value == null then empty elif (.value | type) == "string" and (.value | test("\n")) then ["b:" + .key, (.value | gsub("\\\\"; "\\\\\\\\") | gsub("\n"; "\\n"))]
       else ["s:" + .key, (.value | tostring)] end | @tsv' <<< "$row")
+  # the store's version (what a tool keeps what it derived from the records under)
+  _idx_version || anfs_fail 1 "the index of $(anfs_display "$FMT_SRC") could not be read"
+  anfs_field --label - version "$REPLY"
   anfs_detail
 }
 

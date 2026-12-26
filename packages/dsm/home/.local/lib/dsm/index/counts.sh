@@ -47,9 +47,10 @@ _cn_store() {
   _idx_ready
   sql="${_CN_SQL//__LIMIT__/$limit}"
   row=$(_idx_sql "$sql") || anfs_fail 1 "the index of $(anfs_display "$FMT_SRC") could not be read"
-  hash=$(jq -r '[.dirty, .refs] | map(. // "") | join("\n")' <<< "$row" | git hash-object --stdin)
+  _idx_version "$row" || anfs_fail 1 "the index of $(anfs_display "$FMT_SRC") could not be read"
+  hash="$IDX_VHASH"
   notices=$(_cn_notices "$limit")
-  jq -c --arg repo "${CLI_OPT[repo]}" --arg store "${P_NAME[${FMT_PI:-}]:-}" --arg hash "${hash:0:12}" --argjson notices "$notices" '
+  jq -c --arg repo "${CLI_OPT[repo]}" --arg store "${P_NAME[${FMT_PI:-}]:-}" --arg hash "$hash" --argjson notices "$notices" '
     {repo: $repo, store: $store, version: "\(.head // ""):\($hash)", src_head: .head, dirty_hash: $hash,
      indexed_at, waiting, questions, notices: $notices}' <<< "$row"
 }

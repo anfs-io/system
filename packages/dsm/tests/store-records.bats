@@ -98,6 +98,30 @@ setup() {
   [ "$(jf "$output" '.repos | map("\(.id) \(.path)") | join(",")')" = "acme/sources-code $HOME/sources/code" ]
 }
 
+@test "the store's version: dsm index --json's and record show's, dsm count's; it moves with the store and its repos' branches" {
+  run dsm index --json
+  [ "$status" -eq 0 ]
+  v=$(jf "$output" .result.version)
+  [[ "$v" == "$(git -C "$HOME/docs" rev-parse HEAD):"* ]]
+  [ "$(jf "$output" .result.source)" = "$HOME/docs" ]
+  run dsm record show acme-k3q7 --json
+  [ "$(jf "$output" .version)" = "$v" ]
+  run dsm count --repo acme/docs --limit 0 --json
+  [ "$(jf "$output" '.[0].version')" = "$v" ]
+  # a change in the work tree moves it, and so does a repo's branch
+  printf 'more\n' >> items/acme-k3q7-build-the-one.md
+  run dsm index --json
+  v2=$(jf "$output" .result.version)
+  [ "$v2" != "$v" ]
+  repo code
+  project acme "source: {type: docs, path: ~/docs}\nrepos:\n  - ~/code\nprefix: acme\n"
+  run dsm index --json
+  v3=$(jf "$output" .result.version)
+  git -C "$HOME/code" branch acme-k3q7-more
+  run dsm index --json
+  [ "$(jf "$output" .result.version)" != "$v3" ]
+}
+
 @test "record show: by id, alias, path, an attachment's path; its fields, files, body; --text" {
   run dsm record show falcon --json
   [ "$status" -eq 0 ]

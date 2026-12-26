@@ -91,6 +91,22 @@ _idx_ready() {
   _idx_refresh || anfs_fail_next 1 "dsm index --rebuild $(anfs_display "$FMT_SRC")" "the index of $(anfs_display "$FMT_SRC") could not be brought current"
 }
 
+# The source's version (THE VERSION, counts.sh: dsm count's and dsm index --json's) into REPLY,
+# its hash part into IDX_VHASH: src_head, then a hash of what differed from it (src_dirty) and of
+# the repos' branches the items' progress is derived from. From <row> (_IDX_VERSION_SQL's keys,
+# head, dirty and refs) when given, else read from the index (brought current first: _idx_ready)
+_IDX_VERSION_SQL="SELECT json_object('head', (SELECT value FROM meta WHERE key = 'src_head'),
+  'dirty', (SELECT value FROM meta WHERE key = 'src_dirty'),
+  'refs', (SELECT coalesce(group_concat(def_sha || ' ' || refs, char(10)), '') FROM (SELECT * FROM repos ORDER BY path)));"
+_idx_version() {
+  local row="${1:-}" head
+  [[ -n "$row" ]] || row=$(_idx_sql "$_IDX_VERSION_SQL") || return 1
+  IDX_VHASH=$(jq -r '[.dirty, .refs] | map(. // "") | join("\n")' <<< "$row" | git hash-object --stdin) || return 1
+  IDX_VHASH="${IDX_VHASH:0:12}"
+  head=$(jq -r '.head // ""' <<< "$row")
+  REPLY="$head:$IDX_VHASH"
+}
+
 # SQL of <column>'s value on one line: its backslashes doubled, its newlines \n (printf %b's)
 _idx_nl() { printf '%s' "replace(replace($1, '\\', '\\\\'), char(10), '\\n')"; }
 
@@ -2000,7 +2016,8 @@ _idx_cmd() {
   local ni nd nq nc ne
   read -r ni nd nq nc ne <<< "$counts"
   if anfs_json_on; then
-    anfs_result db "$IDX_DB" read "${IDX_DID:-}" items# "$ni" docs# "$nd" questions# "$nq" commits# "$nc" events# "$ne" ms# "$ms"
+    _idx_version || anfs_fail 1 "the index of $(anfs_display "$FMT_SRC") could not be read"
+    anfs_result db "$IDX_DB" source "$FMT_SRC" version "$REPLY" read "${IDX_DID:-}" items# "$ni" docs# "$nd" questions# "$nq" commits# "$nc" events# "$ne" ms# "$ms"
     return 0
   fi
   printf '%s: %s items, %s documents, %s questions, %s commits, %s events\n' "$(anfs_display "$IDX_DB")" "$ni" "$nd" "$nq" "$nc" "$ne"

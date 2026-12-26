@@ -257,9 +257,11 @@ spaces; bodies, titles, questions and commit subjects in FTS5. Each row is
 stamped with the git blob (and commit) it came from. Git is the truth: it
 holds nothing that cannot be read again, and deleting it loses nothing. Every
 read (dsm list, the ui's lists) brings it current first, reading only what
-changed; this does so now and says what it read. --rebuild builds it from
-nothing; --check says whether it is current (exit 1 when not), changing
-nothing; --path prints its file.
+changed; this does so now and says what it read: --json db, source, version
+(the store's, as dsm count gives it: it moves whenever its records may have;
+what a tool keeps what it derived from them under), read and the rows' counts.
+--rebuild builds it from nothing; --check says whether it is current (exit 1
+when not), changing nothing; --path prints its file.
 dsm index show [dir]: per store (the source's and each above it; --here:
 its own), its state: where it is, whether it is current, its schema, size
 and rows by type, and its last build's time and kind; --json. Changes
@@ -383,14 +385,15 @@ REF is an id, an alias (the record that holds it, else the latest that did,
 said), a path (an attachment's: its record) or <id>#<anchor>. --json: id,
 alias, type, path, url, title, blob, commit, aliases, branches and
 commit_log (what git says of it), files (its attachments beside it),
-documents, refs, backlinks, body, sections (its ## sections by heading)
-and fields (its front matter). --text: its file as it is." --arg "ref" \
+documents, refs, backlinks, body, sections (its ## sections by heading),
+fields (its front matter) and version (the store's, as dsm index --json
+gives it). --text: its file as it is." --arg "ref" \
   --opt "--text: Print its file as it is" \
   --opt "--url: Print only its link in the anfs ui (DSM_UI_URL)" \
   --opt "--source dir: The source (default: the current directory's)" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs)" \
   --opt "--space id: The source: the docs store of this wsm space" \
-  --detail "id alias type path url:URL title blob commit aliases[] branches[] commit_log[sha,repo,subject,merged?]:Commits files[] documents[path,type,date,status,title,description,relation,attached_to] refs[id,type,store,store_id,repo,path,title,state,via,resolved?,ambiguous?,url]:References backlinks[id,type,store,store_id,repo,path,title,state,via,url] body:- sections{}:- fields{}"
+  --detail "id alias type path url:URL title blob commit aliases[] branches[] commit_log[sha,repo,subject,merged?]:Commits files[] documents[path,type,date,status,title,description,relation,attached_to] refs[id,type,store,store_id,repo,path,title,state,via,resolved?,ambiguous?,url]:References backlinks[id,type,store,store_id,repo,path,title,state,via,url] body:- sections{}:- fields{} version:-"
 cli_cmd "record create" "A new record of a type dsm keeps, placed by its declaration
 
 --from: its text whole (front matter and body: its tool's), type: its
