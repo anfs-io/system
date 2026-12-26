@@ -174,15 +174,19 @@ setup() {
 @test "index: the record types changed (a tool that declares one installed or removed): its records read again, no rebuild asked" {
   items() { dsm record list --json | jq '[.[] | select(.type == "items")] | length'; }
   local cache="${ANFS_STATE_HOME:-${XDG_STATE_HOME:-$HOME/.local/state}/anfs}/kinds/declared"
-  n=$(items)
+  version() { dsm index --json | jq -r '.result.version'; }
+  n=$(items) v=$(version)
   [ "$n" -gt 0 ]
-  # wim gone from the register: its items are no record type dsm keeps, and the index says so
+  # wim gone from the register: its items are no record type dsm keeps, and the index says so;
+  # the store's version is another (a cache kept under it, wim's, is not used)
   cp "$cache" "$cache.both"
   grep -v ' wim - ' "$cache.both" > "$cache"
   [ "$(items)" = 0 ]
-  # wim back: the same items, from the index brought current
+  [ "$(version)" != "$v" ]
+  # wim back: the same items, from the index brought current, and the version as it was
   cp "$cache.both" "$cache"
   [ "$(items)" = "$n" ]
+  [ "$(version)" = "$v" ]
   run dsm index --check
   [ "$status" -eq 0 ]
 }

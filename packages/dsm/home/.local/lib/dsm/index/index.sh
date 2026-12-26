@@ -91,16 +91,18 @@ _idx_ready() {
 }
 
 # The source's version (THE VERSION, counts.sh: dsm count's and dsm index --json's) into REPLY,
-# its hash part into IDX_VHASH: src_head, then a hash of what differed from it (src_dirty) and of
-# the repos' branches the items' progress is derived from. From <row> (_IDX_VERSION_SQL's keys,
+# its hash part into IDX_VHASH: src_head, then a hash of what differed from it (src_dirty), of
+# the repos' branches the items' progress is derived from and of the record types kept (a tool's
+# cache under the version is not kept across a change of the kinds register). From <row> (_IDX_VERSION_SQL's keys,
 # head, dirty and refs) when given, else read from the index (brought current first: _idx_ready)
 _IDX_VERSION_SQL="SELECT json_object('head', (SELECT value FROM meta WHERE key = 'src_head'),
   'dirty', (SELECT value FROM meta WHERE key = 'src_dirty'),
+  'types', (SELECT value FROM meta WHERE key = 'types'),
   'refs', (SELECT coalesce(group_concat(def_sha || ' ' || refs, char(10)), '') FROM (SELECT * FROM repos ORDER BY path)));"
 _idx_version() {
   local row="${1:-}" head
   [[ -n "$row" ]] || row=$(_idx_sql "$_IDX_VERSION_SQL") || return 1
-  IDX_VHASH=$(jq -r '[.dirty, .refs] | map(. // "") | join("\n")' <<< "$row" | git hash-object --stdin) || return 1
+  IDX_VHASH=$(jq -r '[.dirty, .refs, .types] | map(. // "") | join("\n")' <<< "$row" | git hash-object --stdin) || return 1
   IDX_VHASH="${IDX_VHASH:0:12}"
   head=$(jq -r '.head // ""' <<< "$row")
   REPLY="$head:$IDX_VHASH"

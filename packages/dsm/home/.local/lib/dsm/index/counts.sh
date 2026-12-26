@@ -23,6 +23,7 @@
 _CN_SQL="SELECT json_object(
   'head', (SELECT value FROM meta WHERE key = 'src_head'),
   'dirty', (SELECT value FROM meta WHERE key = 'src_dirty'),
+  'types', (SELECT value FROM meta WHERE key = 'types'),
   'indexed_at', coalesce((SELECT value FROM meta WHERE key = 'indexed_at'), (SELECT value FROM meta WHERE key = 'built')),
   'refs', (SELECT coalesce(group_concat(def_sha || ' ' || refs, char(10)), '') FROM (SELECT * FROM repos ORDER BY path)),
   'questions', json_object(
