@@ -513,14 +513,38 @@ state_of() { awk -F'\t' -v p="$1" '$2 == p { print $1 }' <<< "$output"; }
   [ "$(class_of .config/tool/rc)" = keep ]
   anfs_link_check "$FROM" "$T" "$LIST" >/dev/null
   [ "${_ANFS_ST[*]}" = "ok ok" ]
-  [ -z "${_ANFS_ABS[*]:-}" ]
+  [ -z "${_ANFS_REDO[*]:-}" ]
   # and an absolute link where relative is expected is still replace, ok but marked
   unset -f _anfs_link_only_root
   source "$LIB"
   run anfs_link_plan "$FROM" "$T" "$LIST"
   [ "$(class_of .config/tool/rc)" = replace ]
   anfs_link_check "$FROM" "$T" "$LIST" >/dev/null
-  [ "${_ANFS_ST[*]}" = "ok ok" ] && [ "${#_ANFS_ABS[@]}" -eq 2 ]
+  [ "${_ANFS_ST[*]}" = "ok ok" ] && [ "${#_ANFS_REDO[@]}" -eq 2 ]
+}
+
+@test "ANFS_LINK_ABSOLUTE: absolute links written and kept; a relative one replace, ok but marked" {
+  list
+  # a relative link already there, to the right file
+  anfs_link_apply "$FROM" "$T" "$LIST" >/dev/null
+  ANFS_LINK_ABSOLUTE=true
+  anfs_link_check "$FROM" "$T" "$LIST" >/dev/null
+  [ "${_ANFS_ST[*]}" = "ok ok" ] && [ "${#_ANFS_REDO[@]}" -eq 2 ]
+  run anfs_link_plan "$FROM" "$T" "$LIST"
+  [ "$(class_of .config/tool/rc)" = replace ]
+  anfs_link_apply "$FROM" "$T" "$LIST" >/dev/null
+  [ "$(readlink "$T/.config/tool/rc")" = "$FROM/.config/tool/rc" ]
+  [ "$(readlink "$T/.toolenv")" = "$FROM/.toolenv" ]
+  run anfs_link_plan "$FROM" "$T" "$LIST"
+  [ "$(class_of .config/tool/rc)" = keep ] && [ "$(class_of .toolenv)" = keep ]
+  anfs_link_check "$FROM" "$T" "$LIST" >/dev/null
+  [ "${_ANFS_ST[*]}" = "ok ok" ] && [ -z "${_ANFS_REDO[*]:-}" ]
+  anfs_link_one "$FROM/.config" "$T/x/cfg"
+  [ "$(readlink "$T/x/cfg")" = "$FROM/.config" ]
+  # a file in the way is still never overwritten
+  rm "$T/.toolenv"; echo mine > "$T/.toolenv"
+  run anfs_link_apply "$FROM" "$T" "$LIST"
+  [ "$status" -eq 1 ] && [ "$(class_of .toolenv)" = conflict ] && [ "$(cat "$T/.toolenv")" = mine ]
 }
 
 @test "anfs_link_one refuses a directory, a link, a file; makes a relative link" {

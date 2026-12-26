@@ -378,7 +378,8 @@ EOF
   d=$(cd -P "$BATS_TEST_TMPDIR/srcs/lib/skills/hello" && pwd)
   [ "$(cd -P "$h/.agents/skills/hello" && pwd)" = "$d" ]
   [ "$(cd -P "$h/.acme/skills/hello" && pwd)" = "$d" ]
-  [[ "$(readlink "$h/.agents/skills/hello")" != /* ]]
+  # absolute, so the space's directory can move to another depth; a relative one is rewritten
+  [ "$(readlink "$h/.agents/skills/hello")" = "$d" ] && [ "$(readlink "$h/.acme/skills/hello")" = "$d" ]
   run cat "$SKILLS_LOG"
   [ "${#lines[@]}" -eq 2 ]
   [ "${lines[0]}" = "$h|add owner/repo -y -s one -a acme-agent -a widget-agent" ]
@@ -390,6 +391,11 @@ EOF
   [ -f "$h/.acme/skills/hello/extra.md" ]
   # wsm ls is not bothered by them
   [ "$(ls_field acme/tech status)" = ok ]
+  rm "$h/.agents/skills/hello"
+  ln -s ../../../../../sources/lib/anfs/skills/hello "$h/.agents/skills/hello"
+  [ "$(cd -P "$h/.agents/skills/hello" && pwd)" = "$d" ]
+  wsm install acme/tech >/dev/null
+  [ "$(readlink "$h/.agents/skills/hello")" = "$d" ]
 }
 
 @test "skill show: a linked one's directory, links and SKILL.md (psm's to read); an npx one's copy and state; one not declared is 1" {

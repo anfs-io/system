@@ -490,7 +490,7 @@ fixed in its own change, not copied as precedent.
 | 2. Source priority | the same name in two sources: the higher wins, the other is shadowed (listed, never what the bare name means); `<source>/<name>` names one | resolve.sh's `anfs_find`; ppm layers instead |
 | 3. `from: <name>` | a resource extends another without forking it; it resolves to the same or a lower-priority source, and naming its own name is the next layer down (`you/debian-13` with `from: debian-13` is core's plus yours) | pmm's images ("Images") |
 | 4. Install by address | a resource from outside any source (`owner/repo[:<name>]`, a URL) is installed and recorded with who asked (`--by`, record.sh); an address whose repo or name a source has is the source's | psm (npx skills) |
-| 5. Live links | a source's resource is linked as its whole directory, one relative link per place, never copied: editing it in the source changes every install; one from an address is a copy | psm, wsm (`lib/anfs/link.sh`) |
+| 5. Live links | a source's resource is linked as its whole directory, one link per place (relative; wsm's absolute), never copied: editing it in the source changes every install; one from an address is a copy | psm, wsm (`lib/anfs/link.sh`) |
 | 6. A skill | `core/skills/<name>/` teaches agents to write the type | `pcm-containers`, `pmm-images`, `hrm` |
 
 **`lib/anfs/resource.sh`** holds the type-free parts, for flat types: a type is declared once
@@ -1499,7 +1499,7 @@ CLI's `add`, Homebrew's `skills` formula run directly, never npx itself (anfs-et
   `npx skills`'s. psm intercepts: an npx address whose repo is a source's (its URL in the source
   lists), or whose `:<skill>` a source has, is that source's skill.
 - **A source's skill is linked, never copied and never through npx**: its whole directory, one
-  relative link (the one-link rule of `links: [<dir>/]`, "Linking"), at `.agents/skills/<name>`
+  link (relative; a space's absolute: the one-link rule of `links: [<dir>/]`, "Linking"), at `.agents/skills/<name>`
   and in each installed harness's declared folder (`package.yml` `meta.skills.{user,project}`
   beside `meta.agent`; a folder that is, or links to, the shared one gets nothing more). Editing it
   in the source changes every install at once. **Live means the checkout's branch**: work on a
@@ -1966,8 +1966,9 @@ help` documents the commands.
     a real directory (`_home_ok`), and `anfs_skill_cli` refuses a scope that is not an existing
     absolute directory (`cd ""` would leave the CLI in the cwd).
 - **`wsm install [SPEC...] [-n] [-f] [-y]` links, as ppm does** (`lib/anfs/link.sh`): each space's
-  files into `<spaces home>/<source>/<path>/`, one relative link per file (a directory link one
-  link), so directories stay real and a clone never lands in the source. Every file is linked but `.DS_Store`, `README.*`
+  files into `<spaces home>/<source>/<path>/`, one absolute link per file (a directory link one
+  link; `ANFS_LINK_ABSOLUTE`, a relative one rewritten), so a space moved to another depth keeps
+  its links, directories stay real and a clone never lands in the source. Every file is linked but `.DS_Store`, `README.*`
   and `.gitignore` included. Then its leftovers go, then its repositories are cloned. Several specs
   in one run (`anfs source install a b` passes every source to one `wsm install`); a prefix asks.
   With no SPEC, the space at `.`, which must hold a `space.yml`.
@@ -2130,7 +2131,7 @@ help` documents the commands.
     --answers JSON` (by block: `{"dsm": {"store": "own"}}`) its write. wsm names none of the
     packages: dsm (`stores`), psm (`skills`) and agm (`coordinator` and `mcp`: wsm's `section_mcp_*`
     moved to agm) contribute; anfsd, cxm, rsm, hrm, pcm and pmm declare their schemas alone.
-  - `wsm file adopt` moves files from the tree into the source and links them back, relative
+  - `wsm file adopt` moves files from the tree into the source and links them back, absolute
     (`anfs_link_one`), so the next install's plan keeps them. The file's space (its nearest) must be
     installed. It never takes clones, repository paths, what the source's `.gitignore` ignores, or
     a file under no space; a copy where the source has the file goes back only when named.
@@ -5109,7 +5110,11 @@ directory into another, skipping a set, and says who a link points into.
   with links into another package: <owner>` when it holds any, which ppm's `-f` does not clear).
 - **Relative everywhere, absolute only across `/`**: `anfs_link_text <link-dir> <target>` (both
   canonical) is the relative path, or the target itself when the two share only `/` (a source on
-  another volume). The plan's and the check's texts follow it. Every link ppm, wsm and ovm make
+  another volume). The plan's and the check's texts follow it. **A caller may want absolute**:
+  `ANFS_LINK_ABSOLUTE=true` (a shell variable, never exported; wsm sets it, so a space moved to
+  another depth keeps its links) makes every link the plan, apply, `anfs_link_one` and
+  `anfs_res_link` write the target's canonical path, and a relative one to the right file
+  `replace` (the check marks it `_ANFS_REDO`, as an absolute one where relative is written). Every link ppm, wsm and ovm make
   goes through `link.sh` (`anfs_link_one` refuses when anything is at its path, a link or a
   directory included).
 - **Links out of a tree**: `anfs_link_src_state <link> <src>` (`ok` whether relative or absolute,

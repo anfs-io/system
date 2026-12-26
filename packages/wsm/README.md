@@ -29,8 +29,9 @@ lgat/spaces/
 
 A file under no space (with no `space.yml` above it) is not linked, and wsm warns about it once.
 
-`wsm install lgat/tech` links that space's files into `~/.local/share/anfs/spaces/lgat/tech/`, one relative
-link per file (so the directories stay real and what you put in them stays yours), then clones the
+`wsm install lgat/tech` links that space's files into `~/.local/share/anfs/spaces/lgat/tech/`, one absolute
+link per file, to the source's file (so the directories stay real, what you put in them stays
+yours and a space moved to another depth keeps its links), then clones the
 repositories its `space.yml` declares. It installs only the spaces named, not the spaces above
 it.
 
@@ -488,7 +489,11 @@ and repositories added since, and drops the links to files the source no longer 
 
 ## How it is kept
 
-- **Linked, as ppm links packages** (`lib/anfs/link.sh`): one relative link per file, exactly as `stow --no-folding` wrote them, so a clone never lands in the source. Every file is linked,
+- **Linked, as ppm links packages** (`lib/anfs/link.sh`), but **absolute**: one link per file to
+  the source's canonical file (`ANFS_LINK_ABSOLUTE`), so a clone never lands in the source and a
+  space moved to another depth (`rws` -> `rws/technical`) keeps its links; install rewrites a
+  relative one, an absolute one already right stays. Its skills' links are absolute too, and a
+  `source:` entry's link is the source's directory. Every file is linked,
   `README.*`, `LICENSE.*` and `.gitignore` included; only `.DS_Store` is not. Anything already in
   the way fails that space before anything is linked, every file named. **`-f` moves it aside**,
   to `$WSM_STATE_HOME/backup/<source>/<path>` (`.1`, `.2` when taken), and links; nothing puts it

@@ -65,6 +65,9 @@ for _wsm_lib in platform link manifest files skill events lease scope sections; 
   # shellcheck source=/dev/null
   source "$ANFS_LIB_DIR/$_wsm_lib.sh"
 done
+# Every link wsm makes is absolute, to the source's canonical file: a space moved to another depth
+# (rws -> rws/technical) keeps its links; install rewrites a relative one (link.sh)
+ANFS_LINK_ABSOLUTE=true
 # shellcheck source=/dev/null
 source "$ANFS_LIB_DIR/callbacks.sh"
 # shellcheck source=/dev/null
@@ -517,8 +520,9 @@ TOPIC
 
 topic_install() {
   cat <<'TOPIC'
-install links each space into ~/.local/share/anfs/spaces/<id>/ (a relative
-link per file, so directories stay real), then clones its repositories. A
+install links each space into ~/.local/share/anfs/spaces/<id>/ (an absolute
+link per file, so directories stay real and a space moved to another depth
+keeps its links), then clones its repositories. A
 prefix (lgat/, lgat/tech/) is every space at or under it; installing a space
 does not install the spaces above it. Re-running install links what is
 missing and removes the links whose file left the source; it never pulls.
@@ -898,7 +902,7 @@ _spaces_reset() {
   SPACES_LOADED=false FILES_LOADED=false SPACE_IDS=() SPACES_ALL=() 
   SPACE_SRC=() SPACE_PATH=() SPACE_DIR=() SPACE_FILES=() SRC_SD=() SRC_DIRS=() SRC_DIRSET=() SRC_OWNER=()
   SPACE_ORG=() SPACE_REL=() SRC_ORG=() SRC_MOUNTS=() SRC_IDS=() MASKED_IDS=() MASKED_BY=()
-  INSTALLED=() FSTATE=() FABS=() STATE_DONE=() SRC_LEFT=() VANISHED_IDS=() VANISHED_SRC=() VANISHED_PATH=()
+  INSTALLED=() FSTATE=() FREDO=() STATE_DONE=() SRC_LEFT=() VANISHED_IDS=() VANISHED_SRC=() VANISHED_PATH=()
 }
 
 # The nearest space enclosing directory <dir> (below <src>'s spaces/), itself included, into
@@ -1036,7 +1040,7 @@ _specs_expand() {
 # Light (false) checks only the space.yml links, for path, cd, new, add and repo; full (true) every
 # file and the leftovers, for list, install and remove.
 
-declare -A INSTALLED=() FSTATE=() FABS=() STATE_DONE=() SRC_LEFT=() VANISHED_SRC=() VANISHED_PATH=()
+declare -A INSTALLED=() FSTATE=() FREDO=() STATE_DONE=() SRC_LEFT=() VANISHED_SRC=() VANISHED_PATH=()
 VANISHED_IDS=()
 
 # Usage: _state_load <full:true|false> [source...]   (after _spaces_load and _root_load)
@@ -1088,14 +1092,14 @@ _state_load() {
   # The states come in the order of the lists (_ANFS_ST), triplet by triplet
   if anfs_link_check "${args[@]}" >/dev/null 2>&1; then
     for i in "${!names[@]}"; do FSTATE["${names[$i]}"]="${_ANFS_ST[$i]}"; done
-    for i in ${_ANFS_ABS[@]+"${!_ANFS_ABS[@]}"}; do FABS["${names[$i]}"]=1; done
+    for i in ${_ANFS_REDO[@]+"${!_ANFS_REDO[@]}"}; do FREDO["${names[$i]}"]=1; done
   else
     # One at a time, to keep what can be read
     k=0
     for i in "${!done_srcs[@]}"; do
       if anfs_link_check "${args[@]:$((i * 3)):3}" >/dev/null; then
         for f in "${!_ANFS_ST[@]}"; do FSTATE["${names[$((k + f))]}"]="${_ANFS_ST[$f]}"; done
-        for f in ${_ANFS_ABS[@]+"${!_ANFS_ABS[@]}"}; do FABS["${names[$((k + f))]}"]=1; done
+        for f in ${_ANFS_REDO[@]+"${!_ANFS_REDO[@]}"}; do FREDO["${names[$((k + f))]}"]=1; done
       else
         warn "cannot read what is installed of ${done_srcs[$i]}"
       fi
@@ -1301,7 +1305,7 @@ _wsm_blocked() {
   return 1
 }
 
-# Link one space's files into <root>/<source>/<path> (lib/anfs/link.sh): a relative link per file,
+# Link one space's files into <root>/<source>/<path> (lib/anfs/link.sh): an absolute link per file,
 # so every directory is real and what install clones lands in the root, never in the source. All
 # or nothing: anything in the way of a link fails the space before anything is linked, unless -f
 # moves it aside. Then its leftovers go. An invalid manifest fails
@@ -1324,10 +1328,10 @@ _install_space() {
   for f in "${FILES[@]}"; do list+="${p:+$p/}$f"$'\n'; done
   echo "space $id -> $(_display "$dir")"
 
-  # Every link is as apply writes it (the check said so, relative): nothing to plan
+  # Every link is as apply writes it (the check said so, absolute): nothing to plan
   local fresh=true
   for f in "${FILES[@]}"; do
-    [[ "${FSTATE["$src|${p:+$p/}$f"]:-}" == ok && -z "${FABS["$src|${p:+$p/}$f"]:-}" ]] || { fresh=false; break; }
+    [[ "${FSTATE["$src|${p:+$p/}$f"]:-}" == ok && -z "${FREDO["$src|${p:+$p/}$f"]:-}" ]] || { fresh=false; break; }
   done
   if $fresh && ! $force; then
     _leftovers_of "$id"
@@ -1777,7 +1781,7 @@ _space_parent() {
 # A space.yml's links: are read as a package.yml's are (lib/anfs/manifest.sh), but only one form
 # is a space's since units/machines/08 (the rest, and files:, no space used; WSM_MF_EXTRA refuses
 # them):
-#   links:  - {src: s, dest: d}           a link at d (default: s's basename) to s, relative; ~ and
+#   links:  - {src: s, dest: d}           a link at d (default: s's basename) to s, absolute; ~ and
 #                                         $VAR expanded, a relative s is from the space's directory
 #   containers:, machines: [name | source/name]   references (pcm's, pmm's): shown, never started
 #   skills: [<address> | {repo, skills?}] agent skills in the space's directory: an address that
@@ -3162,9 +3166,8 @@ cmd_move() {
     return 0
   fi
 
-  # A move to another depth under the root (into or out of another source's mount: a -> a/mk)
-  # breaks the relative links: the files' own links go first (they dangle now, into the old
-  # source), and are made again below
+  # A move to another depth under the root (into or out of another source's mount: a -> a/mk):
+  # the files' own links go first (they dangle now, into the old source), and are made again below
   local sl_from="${from//[^\/]/}" sl_to="${to//[^\/]/}" f
   if [[ ${#sl_from} -ne ${#sl_to} ]]; then
     for x in "${was[@]}"; do
@@ -6564,7 +6567,7 @@ _walk_local() {
   done
 }
 
-# Move one file of the tree into its source and link it back (relative, to the canonical file:
+# Move one file of the tree into its source and link it back (absolute, to the canonical file:
 # anfs_link_one), so the next install sees it as linked. <explicit> is false when it was found
 # under a directory given to add, which skips quietly what an explicit file would be refused for,
 # and leaves a copy of a source file alone.

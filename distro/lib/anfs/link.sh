@@ -18,6 +18,11 @@
 #   as it is, and `stow -D` still undoes one this made.
 # - Relative everywhere, but one rule: when the link's directory and its target share only /
 #   (a source on another volume, /Volumes/x), the link is absolute (anfs_link_text).
+# - Absolute, when the caller sets ANFS_LINK_ABSOLUTE=true (a shell variable, not exported: wsm
+#   sets it, ppm never does): every link the plan, apply and anfs_link_one write is the target's
+#   canonical path, so a tree moved to another depth keeps its links. A relative link to the
+#   right file is then replace (rewritten absolute), as an absolute one is where relative is
+#   expected; the check marks it (_ANFS_REDO).
 # - A directory on the way that is a link is followed only when it resolves inside <to> and not
 #   into $ANFS_SOURCES_HOME: a path through a directory link (~/.local/lib/anfs) would be written
 #   into a source's checkout, so it is a conflict (inside a directory link).
@@ -27,9 +32,10 @@
 # The plan prints one line per file, "<class><TAB><path>", plus "<TAB><detail>" for other and
 # conflict:
 #   link      nothing there: a link is made
-#   keep      a relative link to this very file: left as it is
-#   replace   ours to rewrite: a link into <from> (absolute, or to another of its files, or
-#             dangling), or a dangling link into $ANFS_SOURCES_HOME (a file that moved away)
+#   keep      a relative link to this very file (absolute with ANFS_LINK_ABSOLUTE): left as it is
+#   replace   ours to rewrite: a link into <from> (absolute, relative with ANFS_LINK_ABSOLUTE, or
+#             to another of its files, or dangling), or a dangling link into $ANFS_SOURCES_HOME (a
+#             file that moved away)
 #   skip      in the skip set, or .DS_Store (the one name the library skips by itself)
 #   other     a live link into another directory under $ANFS_SOURCES_HOME: another layer's or
 #             package's; the detail is anfs_link_owner's answer
@@ -44,8 +50,9 @@
 #   anfs_link_check  <from> <to> <files-file>...            the state of each file's link; read-only
 #   anfs_unlink      <from> <to> <files-file>               remove each link that points into <from>
 #   anfs_unlink_tree <from> <to>                            the same for every file under <from>
-#   anfs_link_one    <from-file> <to-path>                  one relative link, parents made; 1 when
-#                                                           anything is at <to-path>
+#   anfs_link_one    <from-file> <to-path>                  one relative link (absolute with
+#                                                           ANFS_LINK_ABSOLUTE), parents made; 1
+#                                                           when anything is at <to-path>
 #   anfs_link_owner  <path>                                 "<org>/<path in the source>" for a link into
 #                                                           $ANFS_SOURCES_HOME, else 1
 #   anfs_relpath     <from-dir> <to>                        <to> relative to <from-dir> (both canonical)
@@ -172,6 +179,14 @@ _anfs_link_only_root() {
   [ -z "$a" ] || [ -z "$b" ] || [ "$a" != "$b" ]
 }
 
+# The form of link a tree's links take from canonical <to> to canonical <from>, into _ANFS_FORM:
+# rel (relative), any (across volumes: absolute written, either kept) or abs (ANFS_LINK_ABSOLUTE)
+_anfs_link_form() {
+  if [ "${ANFS_LINK_ABSOLUTE:-}" = true ]; then _ANFS_FORM=abs
+  elif _anfs_link_only_root "$1" "$2"; then _ANFS_FORM=any
+  else _ANFS_FORM=rel; fi
+}
+
 # The text of a link in directory <link-dir> to <target> (both canonical): relative, or <target>
 # itself when the two share only / (a link across volumes stays absolute)
 anfs_link_text() {
@@ -291,7 +306,7 @@ _anfs_link_dir() {
 _anfs_link_classify() {
   local from="$1" to="$2" files="$3" skipf="${4:-}"
   local nl='
-' tab='	' skip="" f s cfrom cto base d name dest text lastd="" up rc=0 bad="" abs=false
+' tab='	' skip="" f s cfrom cto base d name dest text lastd="" up rc=0 bad="" form
   _ANFS_DO_F="" _ANFS_DO_T="" _ANFS_DO_R=""
 
   [ -d "$from" ] || { echo "anfs: link: no directory $from" >&2; return 2; }
@@ -299,8 +314,8 @@ _anfs_link_classify() {
   _anfs_link_canon "$from"; cfrom="$_ANFS_P"
   _anfs_link_canon "$to"; cto="$_ANFS_P"
   _anfs_relpath "$cto" "$cfrom"; base="$_ANFS_P"
-  # <to> and <from> on different volumes: every link is absolute (anfs_link_text)
-  ! _anfs_link_only_root "$cto" "$cfrom" || abs=true
+  # <to> and <from> on different volumes, or ANFS_LINK_ABSOLUTE: every link is absolute
+  _anfs_link_form "$cto" "$cfrom"; form="$_ANFS_FORM"
   _anfs_link_sources
 
   # Every name first: a list cut by a newline in a name names paths <from> does not have
@@ -351,13 +366,18 @@ EOF
     dest="$_ANFS_D/$name"
     text="$up$base/$f"
     [ "$base" != . ] || text="$up$f"
-    ! $abs || text="$cfrom/$f"
+    [ "$form" = rel ] || text="$cfrom/$f"
     if [ -L "$dest" ]; then
       s=$(readlink -- "$dest")
       if [ "$s" = "$text" ]; then printf 'keep\t%s\n' "$f"; continue; fi
       _anfs_link_resolve "$dest" "$_ANFS_D"
-      if [ "$_ANFS_P" = "$cfrom/$f" ] && { $abs || [ "${s#/}" = "$s" ]; }; then
-        printf 'keep\t%s\n' "$f"; continue
+      # the right file, in a form kept: either across volumes, else the form written
+      if [ "$_ANFS_P" = "$cfrom/$f" ]; then
+        case "$form:$s" in
+          any:*|abs:/*) printf 'keep\t%s\n' "$f"; continue ;;
+          rel:/*|abs:*) ;;
+          *) printf 'keep\t%s\n' "$f"; continue ;;
+        esac
       fi
       case "$_ANFS_P" in
         "$cfrom"/*) ;;
@@ -462,11 +482,12 @@ _anfs_link_flush() {
 # Usage: anfs_link_check <from> <to> <files-file> [<from> <to> <files-file>]...
 # Several triplets are checked as one: their lines come out in order, triplet by triplet, and
 # the links of all of them are read with the one readlink. The states are also left in the array
-# _ANFS_ST, in the same order, for a caller that wants them without a subshell; _ANFS_ABS is set
-# at the index of an ok that is an absolute link (the plan's replace, where a relative one is keep).
+# _ANFS_ST, in the same order, for a caller that wants them without a subshell; _ANFS_REDO is set
+# at the index of an ok whose form is not the one apply writes (the plan's replace): an absolute
+# link where relative is written, a relative one with ANFS_LINK_ABSOLUTE.
 anfs_link_check() {
   local from to tab='	' nl='
-' cfrom cto base f d name dest text lastd up s i n=0 j abs
+' cfrom cto base f d name dest text lastd up s i n=0 j form
   local -a st=() lk=() lx=() lf=() ld=() lc=() la=() got=()
   _ANFS_ST=()
   _anfs_link_sources
@@ -478,8 +499,7 @@ anfs_link_check() {
     _anfs_link_canon "$from"; cfrom="$_ANFS_P"
     _anfs_link_canon "$to"; cto="$_ANFS_P"
     _anfs_relpath "$cto" "$cfrom"; base="$_ANFS_P"
-    abs=""
-    ! _anfs_link_only_root "$cto" "$cfrom" || abs=1
+    _anfs_link_form "$cto" "$cfrom"; form="$_ANFS_FORM"
     lastd=""
 
     # Every file's state that needs no link text; each link queued, its index kept
@@ -509,10 +529,10 @@ anfs_link_check() {
         if [ -L "$dest" ]; then
           text="$up$base/$f"
           [ "$base" != . ] || text="$up$f"
-          [ -z "$abs" ] || text="$cfrom/$f"
+          [ "$form" = rel ] || text="$cfrom/$f"
           st[$n]=link
           j=${#lk[@]}
-          lk[$j]="$dest" lx[$j]="$text" ld[$j]="$_ANFS_D" lc[$j]="$cfrom" la[$j]="$abs"
+          lk[$j]="$dest" lx[$j]="$text" ld[$j]="$_ANFS_D" lc[$j]="$cfrom" la[$j]="$form"
         elif [ -e "$dest" ]; then
           st[$n]="in the way"
         else
@@ -544,7 +564,7 @@ EOF
 
   j=0
   i=0
-  _ANFS_ST=() _ANFS_ABS=()
+  _ANFS_ST=() _ANFS_REDO=()
   while [ "$i" -lt "$n" ]; do
     s="${st[$i]}"
     if [ "$s" = link ]; then
@@ -552,13 +572,13 @@ EOF
       if [ "$s" = "${lx[$j]}" ]; then
         s=ok
       else
-        # an absolute link is ok, but marked (where relative is expected)
+        # a link to the file in the other form is ok, but marked (apply rewrites it)
         case "$s" in
-          /*) [ -n "${la[$j]}" ] || _ANFS_ABS[$i]=1 ;;
-          *) s="${ld[$j]}/$s" ;;
+          /*) [ "${la[$j]}" != rel ] || _ANFS_REDO[$i]=1 ;;
+          *) [ "${la[$j]}" != abs ] || _ANFS_REDO[$i]=1; s="${ld[$j]}/$s" ;;
         esac
         _anfs_link_canon "$s"
-        if [ "$_ANFS_P" = "${lc[$j]}/${lf[$i]}" ]; then s=ok; else s=wrong; unset "_ANFS_ABS[$i]"; fi
+        if [ "$_ANFS_P" = "${lc[$j]}/${lf[$i]}" ]; then s=ok; else s=wrong; unset "_ANFS_REDO[$i]"; fi
       fi
       j=$((j + 1))
     fi
@@ -607,8 +627,8 @@ anfs_unlink_tree() {
   anfs_unlink "$1" "$2" <(cd -- "$1" && find . \( -type f -o -type l \) | sed 's|^\./||')
 }
 
-# One link: <to-path> to <from-file>, relative (anfs_link_text: absolute across volumes), its
-# directory made. Refuses (1, nothing made) when anything is at <to-path>, a link or a directory
+# One link: <to-path> to <from-file>, relative (anfs_link_text: absolute across volumes; the
+# canonical <from-file> itself with ANFS_LINK_ABSOLUTE), its directory made. Refuses (1, nothing made) when anything is at <to-path>, a link or a directory
 # included: ln -s would put the link inside an existing directory.
 # Usage: anfs_link_one <from-file> <to-path>
 anfs_link_one() {
@@ -622,14 +642,14 @@ anfs_link_one() {
   mkdir -p -- "$d" || return 1
   d=$(cd -P -- "$d" && pwd -P) || return 1
   _anfs_link_canon "$src"; csrc="$_ANFS_P"
-  _anfs_link_text "$d" "$csrc"
+  if [ "${ANFS_LINK_ABSOLUTE:-}" = true ]; then _ANFS_P="$csrc"; else _anfs_link_text "$d" "$csrc"; fi
   ln -s -- "$_ANFS_P" "$dest"
 }
 
 # --- Links out of a tree ------------------------------------------------------------------------
 #
 # A link to a path outside any tree (space.yml's and package.yml's links: {src, dest}): made with
-# anfs_link_one, so relative. Judged on canonical paths: a relative or an absolute link that
+# anfs_link_one, so relative (absolute with ANFS_LINK_ABSOLUTE). Judged on canonical paths: a relative or an absolute link that
 # resolves to <src> is the same link.
 
 # The state of <link> as a link to <src>: ok (it resolves to <src>, which exists), missing (nothing

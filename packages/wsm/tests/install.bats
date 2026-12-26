@@ -235,12 +235,15 @@ EOF
 
 # --- linking -------------------------------------------------------------------------------
 
-@test "links: relative, README and LICENSE kept, a re-run finds them linked" {
+@test "links: absolute, to the source's canonical file; README and LICENSE kept, a re-run finds them linked" {
+  local sd
   space_def acme a <<<'repositories: []'
   space_file acme a/README.md
   space_file acme a/LICENSE.txt
   wsm install acme/a >/dev/null
-  [[ "$(readlink "$SPACES/acme/a/README.md")" == ../* ]]
+  sd=$(cd -P "$BATS_TEST_TMPDIR/srcs/acme/spaces" && pwd)
+  [ "$(readlink "$SPACES/acme/a/space.yml")" = "$sd/a/space.yml" ]
+  [ "$(readlink "$SPACES/acme/a/README.md")" = "$sd/a/README.md" ]
   [ -L "$SPACES/acme/a/LICENSE.txt" ]
   run wsm install acme/a
   [ "$status" -eq 0 ]
@@ -311,15 +314,51 @@ EOF
   [ "$(cat "$SPACES/acme/a/keep.md")" = a/keep.md ]
 }
 
-@test "absolute links (wsm 0.3) are replaced on a re-run" {
+@test "a relative link (wsm before 0.52) is rewritten absolute on a re-run; an absolute one right stays" {
+  local sd
   space_def acme a <<<'repositories: []'
-  wsm install acme/a >/dev/null
-  rm "$SPACES/acme/a/space.yml"
-  ln -s "$HOME/.local/share/anfs/sources/acme/spaces/a/space.yml" "$SPACES/acme/a/space.yml"
+  space_file acme a/README.md
+  sd=$(cd -P "$BATS_TEST_TMPDIR/srcs/acme/spaces" && pwd)
+  mkdir -p "$SPACES/acme/a"
+  # as wsm 0.51 wrote them: relative, through where anfs keeps the source
+  ln -s ../../../sources/acme/anfs/spaces/a/space.yml "$SPACES/acme/a/space.yml"
+  ln -s ../../../sources/acme/anfs/spaces/a/README.md "$SPACES/acme/a/README.md"
+  [ "$(cat "$SPACES/acme/a/README.md")" = a/README.md ]
+  # read as installed (its space.yml a link to it), as before
+  [ "$(installed)" = acme/a ]
   run wsm install acme/a
   [ "$status" -eq 0 ]
-  [[ "$output" == *"linked 1 of 1 file(s)"* ]]
-  [[ "$(readlink "$SPACES/acme/a/space.yml")" == ../* ]]
+  [[ "$output" == *"linked 2 of 2 file(s)"* ]]
+  [ "$(readlink "$SPACES/acme/a/space.yml")" = "$sd/a/space.yml" ]
+  [ "$(readlink "$SPACES/acme/a/README.md")" = "$sd/a/README.md" ]
+  # idempotent: nothing rewritten
+  local before
+  before=$(ls -li "$SPACES/acme/a/space.yml" | awk '{print $1}')
+  run wsm install acme/a
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"linked 0 of 2 file(s)"* ]]
+  [ "$(ls -li "$SPACES/acme/a/space.yml" | awk '{print $1}')" = "$before" ]
+  # an absolute link to the file another way (through where anfs keeps the source) stays
+  rm "$SPACES/acme/a/README.md"
+  ln -s "$HOME/.local/share/anfs/sources/acme/anfs/spaces/a/README.md" "$SPACES/acme/a/README.md"
+  run wsm install acme/a
+  [ "$status" -eq 0 ]
+  [ "$(readlink "$SPACES/acme/a/README.md")" = "$HOME/.local/share/anfs/sources/acme/anfs/spaces/a/README.md" ]
+  # what is not a link is never overwritten
+  rm "$SPACES/acme/a/README.md"; echo mine > "$SPACES/acme/a/README.md"
+  run wsm install acme/a
+  [ "$status" -ne 0 ]
+  [ "$(cat "$SPACES/acme/a/README.md")" = mine ]
+}
+
+@test "an installed space's directory moved to another depth keeps its links (rws -> rws/technical)" {
+  space_def acme a <<<'repositories: []'
+  space_file acme a/docs/n.md
+  wsm install acme/a >/dev/null
+  mkdir -p "$SPACES/acme/deep/er"
+  mv "$SPACES/acme/a" "$SPACES/acme/deep/er/a"
+  [ "$(cat "$SPACES/acme/deep/er/a/docs/n.md")" = a/docs/n.md ]
+  grep -q '^id:' "$SPACES/acme/deep/er/a/space.yml"
 }
 
 @test "--dry-run reports but links, clones, moves and removes nothing" {

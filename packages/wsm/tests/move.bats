@@ -63,6 +63,7 @@ inode() { ls -id "$1" | awk '{print $1}'; }
   [ "$(inode "$ROOT/b/tech/web/repos/app")" = "$ino" ]
   [ "$(cat "$ROOT/b/tech/web/mine.txt")" = mine ]
   [[ "$(readlink "$ROOT/b/tech/web/notes.md")" == *"/srcs/b/spaces/tech/web/notes.md" || "$(readlink "$ROOT/b/tech/web/notes.md")" == *"/sources/b/spaces/tech/web/notes.md" ]]
+  [[ "$(readlink "$ROOT/b/tech/web/space.yml")" == /* ]]
   [ "$(cat "$ROOT/b/tech/web/api/api.md")" = tech/web/api/api.md ]
   [ "$(cd "$ROOT/b/tech/web/out" && pwd -P)" = "$OUT" ]
   [ "$(ls_field b/tech/web status)" = ok ]

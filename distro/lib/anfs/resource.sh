@@ -32,12 +32,13 @@
 #
 #   Both keep the caller's anfs_sources (ANFS_SRC_*): a tool with its own kind loaded may ask.
 #
-# Live links. A source's resource is linked as its whole directory, one relative link, at
-# <place>/<name> in each place the tool says; never copied. Editing it in the source changes every
+# Live links. A source's resource is linked as its whole directory, one relative link (absolute
+# with ANFS_LINK_ABSOLUTE, link.sh), at <place>/<name> in each place the tool says; never copied. Editing it in the source changes every
 # install at once.
 #
 #   anfs_res_link <name> <dir> <place>...
-#       link <dir> at each <place>/<name>; a dangling link there is replaced. ANFS_RES_MADE (the
+#       link <dir> at each <place>/<name>; a dangling link there is replaced, and with
+#       ANFS_LINK_ABSOLUTE a relative one to <dir> (rewritten absolute). ANFS_RES_MADE (the
 #       links made), ANFS_RES_BLOCKED ("<link>\t<state>"); 1 when something is in the way
 #   anfs_res_link_state <name> <dir> <place>...
 #       ok, partial (a later place lacks it), missing, replaced (something else at the first
@@ -313,6 +314,10 @@ anfs_res_link() {
     st=$(anfs_link_src_state "$l" "$dir")
     # A dangling link (the resource moved or gone) is replaced
     if [[ "$st" == wrong && ! -e "$l" ]]; then rm -f -- "$l"; st=missing; fi
+    # The right one, relative, where links are absolute: written again
+    if [[ "$st" == ok && "${ANFS_LINK_ABSOLUTE:-}" == true && "$(readlink -- "$l")" != /* ]]; then
+      rm -f -- "$l"; st=missing
+    fi
     case "$st" in
       ok) ;;
       missing)
