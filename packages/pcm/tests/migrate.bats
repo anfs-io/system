@@ -97,8 +97,13 @@ setup() {
   mkdir -p "$PCM_DATA_HOME/volumes/db"
   export PCM_VOLUMES_HOME="$PCM_DATA_HOME/volumes" ANFS_MIGRATE_MAP="$T/map.tsv"
   run cmd___migrate
-  [ "$status" -eq 0 ] && [ -z "$output" ]
+  [ "$status" -eq 0 ] && [[ "$output" == *"kept"*"PCM_VOLUMES_HOME names it"* ]]
   [ -d "$PCM_DATA_HOME/volumes/db" ]
+  # a tree elsewhere and nothing at the old place: nothing said
+  rm -rf "$PCM_DATA_HOME/volumes"
+  export PCM_VOLUMES_HOME="$T/mine"
+  run cmd___migrate
+  [ "$status" -eq 0 ] && [ -z "$output" ]
 }
 
 @test "__migrate --check: 75 while a container of one runs, naming pcm down; 0 once it is down" {
@@ -126,4 +131,11 @@ setup() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"directory    "*"acme/containers/db"* ]]
   [ ! -e "$O" ] && [ -d "$PCM_ORGS_HOME/acme/spaces" ]
+}
+
+@test "the shell integration exports no PCM_VOLUMES_HOME: a login shell's pcm keeps each container's in its organisation" {
+  run env -u PCM_VOLUMES_HOME bash -c 'anfs_complete() { :; }; source "$1"; echo "${PCM_VOLUMES_HOME-unset} $PCM_DATA_HOME"' _ \
+    "$BATS_TEST_DIRNAME/../home/.config/sh/20-tools/pcm.sh"
+  [ "$status" -eq 0 ]
+  [[ "$output" == "unset "*"/anfs/tools/pcm" ]]
 }

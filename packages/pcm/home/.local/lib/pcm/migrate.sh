@@ -23,8 +23,12 @@ cmd___migrate() {
   done
   export ANFS_MIGRATE_DRY="${ANFS_MIGRATE_DRY:-false}"
   declare -F anfs_migrate_move >/dev/null || source "$ANFS_LIB_DIR/migrate.sh"
-  # a tree of the person's own: theirs, not moved
-  [[ -z "${PCM_VOLUMES_HOME:-}" ]] || return 0
+  # a tree of the person's own: theirs, not moved (said, so a leftover export is seen in the plan)
+  if [[ -n "${PCM_VOLUMES_HOME:-}" ]]; then
+    _pcm_mig_old
+    $check || [[ -z "$(ls -A -- "$REPLY" 2>/dev/null)" ]] || anfs_item "$(anfs_display "$PCM_VOLUMES_HOME")" kept "PCM_VOLUMES_HOME names it: the person's own tree, not moved (unset it to move each container's to its organisation)"
+    return 0
+  fi
   if $check; then _pcm_mig_check; return; fi
   local old d name org new id rc=0
   _pcm_mig_old; old="$REPLY"

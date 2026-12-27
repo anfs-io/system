@@ -5,7 +5,8 @@ export PCM_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}/anfs/tools/pcm"
 export PCM_CONTAINERS_HOME="$PCM_CONFIG_HOME/containers"
 
 export PCM_DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}/anfs/tools/pcm"
-export PCM_VOLUMES_HOME="$PCM_DATA_HOME/volumes"
+# No PCM_VOLUMES_HOME: set, it is one tree of the person's own for every container's volumes, which
+# pcm never moves; unset, each container's are in the organisation that runs it (anfs-384f5)
 
 export PCM_CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}/anfs/tools/pcm"
 
