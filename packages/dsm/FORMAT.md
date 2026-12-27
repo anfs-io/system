@@ -53,7 +53,7 @@ matter, 2.9):
   reports/                        reports rsm writes (type report)
   releases/                       releases' records vrm writes (type release)
   notes/ guides/                  loose documents: notes, guides; anywhere else the project's own (2.9)
-  ROADMAP.md DELIVERABLE.md       optional: the order, the milestones (5)
+  ROADMAP.md DELIVERABLE.md       optional: the order, the milestones (5; epics replace them, 2.2)
   GLOSSARY.md                     optional: the developers' glossary, one a store (2.13)
   notices/<id>.yml                a notice, in a store that is a register: written by dsm notice only (2.12)
   notices/<id>.qa.yml             its responses (2.12, 2.10's shape)
@@ -98,9 +98,16 @@ a document is).
 | `id` | the file's stem | yes | **[lint: id]** equal to the stem |
 | `objective` | one sentence | yes | **[lint: required]** |
 | `state` | `idea`, `active`, `paused`, `dropped` | yes | intent only **[lint: enum]**; a unit is *done* when every item of it is `done` or `dropped` (derived) |
-| `milestones` | list of `M<n>` | no | DELIVERABLE.md's milestones it serves |
+| `milestones` | list of `M<n>` | no | DELIVERABLE.md's milestones it serves; goes when epics replace them (below) |
 | `tags` | list | no | its product areas, `area/<x>` (2.8), when it has some |
 | `v1_status` | string | no | the status sentence format 1 wrote; kept by the migration for one release, then removed |
+
+A unit is a **part of the project**, long-lived: its decisions (`D<n>`, 3) and its feature catalog
+(2.7). Grouping work has a second axis, never a hierarchy over units: an **epic** is an outcome
+that crosses units, ordered against other epics and done when its items are (derived); an item has
+one unit and at most one epic, and the groups inside an epic are **sub-epics** (anfs-pfjaa Q30).
+The epic's record is not in this format yet (anfs-e1zqi); until it is, DELIVERABLE.md's milestones
+(5) stand for epics, and then fold into them.
 
 Body: the case; `## Features`, its feature catalog (2.7), when it keeps one; `## Decisions` (3);
 `## Open questions`; `## Completion criteria`; and the generated list of its items, between two comment lines that `wim unit render` rewrites (the marker's words are the format's, from before the command's name changed):
@@ -813,7 +820,8 @@ unit. These three, and nothing else:
   link to an item or a unit and give one line of why. No done lines, no commit hashes.
 - `DELIVERABLE.md`: the milestone table: `#` (`M<n>`), `Milestone`, `Done when`, `Units`,
   `Status` (the person's assessment, in words). A report may show the derived status beside
-  it.
+  it. Its milestones are epics (2.2) written by hand: they fold into epics when the epic's
+  record is built (anfs-e1zqi), and DELIVERABLE.md goes.
 
 ## 6. Compatibility (adapters come later, per tool, when one is adopted)
 
@@ -832,7 +840,8 @@ tool adds is checked against this table when a project brings it.
 | Format 2 | beads (1.4) | spec-kit (1.5) | Backlog.md (2.0) | Linear | OKF (0.3) |
 |---|---|---|---|---|---|
 | a source | a `.beads` database (a rig) | a repo's `.specify/` and `specs/` | a project's `backlog/` (a workspace holds several: a store each) | a team | a bundle |
-| unit | an epic (`parent-child`) or a label | | a milestone (`backlog/milestones/m-<n> - <title>.md`) or a label | Project | a directory of concepts |
+| unit | a label | | a label | Project | a directory of concepts |
+| epic, sub-epic (2.2: no record yet) | an epic (`parent-child`) | | a milestone (`backlog/milestones/m-<n> - <title>.md`) | initiative | |
 | item, its id `anfs-7k3q` | issue, the same id (`<prefix>-<base36 hash>`) | `specs/NNN-feature/` (a plan item) | `backlog/tasks/` task (`BACK-<n>`, a counter: kept in `alias`, or ours as its id) | Issue (the id as external id) | a concept file; its path is its id |
 | `kind` plan, bug, idea, task | `issue_type` feature, bug, feature + label `idea`, task; theirs `story` a plan, `spike` an idea, `decision` a document, `gate`, `message`, `molecule` skipped | a plan is a feature | `type` | issue type or label | `type: item` |
 | `state` draft, ready, done, dropped | `status` deferred, open, closed, closed + label `dropped`; `in_progress`, `blocked`, `pinned`, `hooked` read as progress or ignored | `**Status**: Draft` in spec.md | `status` To Do (draft: `backlog/drafts/`), To Do, Done (`backlog/completed/`), archived (`backlog/archive/`: dropped) | Backlog, Todo, Done, Canceled | `status` draft, stable, -, deprecated |
@@ -851,7 +860,7 @@ tool adds is checked against this table when a project brings it.
 | a unit's `### D<n>.`, `adr/` | `decision` issues | | `backlog/decisions/` (Context, Decision, Consequences, Alternatives) | project documents | concepts |
 | notes/ | | | `backlog/docs/` | Documents | concepts |
 | AGENTS.md, the project's principles | | `.specify/memory/constitution.md` | AGENTS.md's and CLAUDE.md's managed block (`backlog agent-instructions`) | | |
-| DELIVERABLE milestones | `milestone` issues | | milestones | initiatives, milestones | |
+| DELIVERABLE milestones (epics, 2.2) | `milestone` issues | | milestones | initiatives, milestones | |
 | `generated`, `verified` | | | | | the same fields |
 | front matter's own keys | | | | | `x-<producer>-<name>` (2.9.2) |
 

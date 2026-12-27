@@ -1,7 +1,7 @@
 # wim — work item manager
 
 A space's work: its **items** (`items/<id>-<slug>.md`: one file per piece of work, plan, bug, idea
-or task), its **units** (`units/<unit>.md`: an area of work, its decisions, its feature catalog),
+or task), its **units** (`units/<unit>.md`: a part of the project, its decisions, its feature catalog),
 the `after:` graph between items and what git says of each (its progress). wim keeps the items'
 and units' fields; their files are kept in a space's docs store by dsm (wim's kinds declare
 `store: dsm`), so wim names no path and reads or writes no file of its own: it calls dsm's

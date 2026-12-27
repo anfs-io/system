@@ -7,7 +7,7 @@ progress and graph, is [wim](../wim/README.md)'s (anfs-rp3dk): wim reads and wri
 dsm's `record` commands.
 
 A **docs store** is the repository a space's `space.yml` names in `dsm.stores.docs`. It holds
-**units** (`units/<unit>.md`: an area of work, its decisions, its feature catalog), **items**
+**units** (`units/<unit>.md`: a part of the project, its decisions, its feature catalog), **items**
 (`items/<id>-<slug>.md`: one file per piece of work, plan, bug, idea or task) and **documents**
 (ADRs, standards, guides, research, notes), each typed in its front matter. Whether an item is
 being worked on or merged is never written by hand: dsm reads it from git, from the trailer
