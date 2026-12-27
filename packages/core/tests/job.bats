@@ -4,7 +4,7 @@
 # HOME laid out as a developer's (anfs setup --dev): ~/.local/bin/anfs a link to anfs/kernel's
 # distro/bin/anfs (sources/anfs/kernel), whose distro/lib/anfs is the code under test (found beside the anfs on PATH);
 # tools linked into the sources, lib/pcm one link, lib/ppm.d a link per contributing package) and
-# a job in the jobs home, ~/.local/share/anfs/jobs/j, with a copy of anfs/kernel only (its worktree
+# a job in its organisation's jobs, ~/.local/share/anfs/organizations/anfs/jobs/j (anfs-384f5), with a copy of anfs/kernel only (its worktree
 # kernel/).
 # Run: bats packages/core/tests/job.bats
 
@@ -20,7 +20,7 @@ setup() {
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
   unset ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_STATE_HOME ANFS_CACHE_HOME ANFS_BASH_CANDIDATES
   SRC="$HOME/.local/share/anfs/sources"
-  JOB="$HOME/.local/share/anfs/jobs/j"
+  JOB="$HOME/.local/share/anfs/organizations/anfs/jobs/j"
 
   # anfs/kernel: lib/anfs (the code under test), two tools, lib/pcm, lib/ppm; ppm's extensions
   # from anfs-dev/dev and anfs/ruby (anfs/extensions)
@@ -133,13 +133,13 @@ said() { grep -c '^anfs: running job j$' <<< "$output" || true; }
 @test "a job that does not exist, or a name that is a path: 64, and nothing runs" {
   ANFS_JOB=nosuch run "$HOME/.local/bin/pcm"
   [ "$status" -eq 64 ]
-  [ "$output" = "anfs: no job nosuch in ~/.local/share/anfs/jobs (agm job list)" ]
+  [ "$output" = "anfs: no job nosuch in ~/.local/share/anfs/organizations (agm job list)" ]
   ANFS_JOB=../x run "$HOME/.local/bin/pcm"
   [ "$status" -eq 64 ]
-  [ "$output" = "anfs: no job ../x in ~/.local/share/anfs/jobs (agm job list)" ]
+  [ "$output" = "anfs: no job ../x in ~/.local/share/anfs/organizations (agm job list)" ]
   ANFS_JOB=.hidden run "$HOME/.local/bin/pcm"
   [ "$status" -eq 64 ]
-  # the jobs home is XDG's, no setting (anfs-72pd1): ANFS_JOBS_HOME is not read; elsewhere is a link
+  # an organisation's jobs are XDG's, no setting (anfs-72pd1): ANFS_JOBS_HOME is not read; elsewhere is a link
   mv "${JOB%/*}" "$HOME/jobs"
   ANFS_JOB=j ANFS_JOBS_HOME="$HOME/jobs" run "$HOME/.local/bin/pcm"
   [ "$status" -eq 64 ]
@@ -169,7 +169,7 @@ said() { grep -c '^anfs: running job j$' <<< "$output" || true; }
   HOME="$BATS_TEST_TMPDIR/alias/home" XDG_DATA_HOME="$BATS_TEST_TMPDIR/alias/home/.local/share" ANFS_JOB=j \
     run "$HOME/.local/bin/pcm"
   [ "$status" -eq 0 ]
-  [[ "${lines[1]}" == "ran $BATS_TEST_TMPDIR/alias/home/.local/share/anfs/jobs/j/kernel/packages/pcm/"* ]]
+  [[ "${lines[1]}" == "ran $BATS_TEST_TMPDIR/alias/home/.local/share/anfs/organizations/anfs/jobs/j/kernel/packages/pcm/"* ]]
 }
 
 # paths.sh under ANFS_JOB, sourced as a tool does (by its installed path)

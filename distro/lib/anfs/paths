@@ -5,8 +5,7 @@
 #   <activity> <base>[,<base>...] <template>[|<template>...] [-- <summary>]
 #
 # activity  what the files are for: a tool's own, a source's clone, a space, a job and what is
-#           under it (its scratch, its test VMs), what an organisation runs here (its machines,
-#           its containers: organizations/<org>/), a built image
+#           under it (its scratch, its test VMs)
 # base      the XDG base it lives in, under anfs's one directory there ($XDG_<BASE>_HOME/anfs:
 #           config, data, state, cache; ANFS_<BASE>_HOME); several for a tool's files, one a base
 # template  the path under the base; <word> is a value the caller gives (anfs path show --job,
@@ -21,14 +20,21 @@
 # <base>/<word> as here. The templates under a root never change.
 #
 # Lifetime orders the path (anfs-61j5z Q4): whatever ends a thing comes first, so ending it removes
-# one directory: a job's files are jobs/<job>/... (in each base it uses), a tool's tools/<tool>.
-tool     config,data,state,cache  tools/<tool>                       -- A tool's own files: config what the person declares, data what it manages, state what it records, cache what it can rebuild
-source   data                     sources/<org>/<label>              -- One clone per source, the one the installed tools run from
-organization data                 organizations/<org>                -- What an organisation runs here: a directory per kind it uses (anfs kind list: KIND's path), made as its kinds need them
-space    data                     spaces/<space>                     -- The spaces wsm installs: their links and the repositories they clone
-job      data                     jobs/<job>                         -- A job's git worktrees, one per repo, on its branch
-scratch  cache                    jobs/<job>/scratch|scratch/<name>  -- What a job throws away (removed with the job); no job: a name's own
-vm       data                     jobs/<job>/vms/<name>              -- A job's test VM: its pmm project (pmm.yml), removed with the job
-machine  data                     organizations/<org>/machines/<name>   -- A machine's disks and record, snapshots/ inside: in the organisation that runs it
-container data                    organizations/<org>/containers/<name> -- A container's data (volumes/<volume>), its definition's address recorded: in the organisation that runs it
-image    cache                    images/<org>/<name>/<arch>            -- A built image, by its definition (<org>/<name>), rebuildable, used by every organisation's machines
+# one directory: a job's files are .../jobs/<job>/... (in each base it uses), a tool's tools/<tool>.
+#
+# By noun, the organisation first (anfs-384f5, planet): what an organisation publishes is under
+# sources/<org>, what it runs here under organizations/<org>/<kind>/ (spaces, jobs, machines,
+# containers: each kind's directory, anfs kind list), so an organisation is removed, backed up or
+# moved as one directory and nothing of two can clash; tools/<tool> is a tool's own files only.
+# A template's <org> the caller gives, or a <job> given names it (the job's directory's), so
+# `anfs path show scratch --job navy` needs no organisation.
+tool          config,data,state,cache  tools/<tool>                                          -- A tool's own files, never a resource a person names: config what the person declares, data what it manages, state what it records, cache what it can rebuild
+source        data                     sources/<org>/<label>                                 -- One clone per source, the one the installed tools run from: what an organisation publishes
+organization  data,cache               organizations/<org>                                   -- What an organisation runs here: a directory per kind it uses (anfs kind list: KIND's dir), made as its kinds need them
+space         data                     organizations/<org>/spaces/<path>                     -- The spaces wsm installs: their links and the repositories they clone (the root space's is spaces/)
+job           data                     organizations/<org>/jobs/<job>                        -- A job's git worktrees, one per repo, on its branch, in its space's organisation (its number host-wide)
+scratch       cache                    organizations/<org>/jobs/<job>/scratch|scratch/<name> -- What a job throws away (removed with the job); no job: a name's own
+vm            data                     organizations/<org>/jobs/<job>/machines/<name>        -- A job's test VM: its pmm project (pmm.yml), removed with the job
+machine       data                     organizations/<org>/machines/<name>                   -- A machine's disks and record, snapshots/ inside: in the organisation that runs it
+container     data                     organizations/<org>/containers/<name>                 -- A container's data (volumes/<volume>), its definition's address recorded: in the organisation that runs it
+image         cache                    images/<org>/<name>/<arch>                            -- A built image, by its definition (<org>/<name>), rebuildable, used by every organisation's machines

@@ -23,6 +23,12 @@
 #                                used); a value not given cuts the path before it (the root, a
 #                                job's vms/). 1: no such activity; 2: not in that base; 3: the
 #                                values fit no template (ANFS_PATH_ERROR says why)
+#                                A template's <org> not given, a <job> given: the job's own
+#                                organisation (anfs_job_org); no such job: 3
+#   anfs_job_org <job>           the organisation a job is in, into REPLY: the one whose
+#                                organizations/<org>/jobs/<job>/ is there; 1 for none
+#   anfs_orgs_dirs [base]        each organisation's directory there is, one a line: <org> TAB
+#                                <dir> (the organization activity's, data by default)
 #   ANFS_PATH_ACTIVITIES         the activities, in the register's order (after anfs_paths_load)
 #   ANFS_PATH_BASES[i], ANFS_PATH_TEMPLATES[i], ANFS_PATH_SUMMARIES[i]
 #                                the i-th activity's bases (comma-separated), templates
@@ -161,13 +167,53 @@ _anfs_path_index() {
   return 1
 }
 
+# Usage: anfs_job_org <job>
+anfs_job_org() {
+  local d
+  case "$1" in ""|*/*|.*) REPLY=""; return 1 ;; esac
+  anfs_root data.organizations || return 1
+  for d in "$REPLY"/*/jobs/"$1"; do
+    [ -d "$d" ] || continue
+    d="${d%/jobs/*}"
+    REPLY="${d##*/}"
+    return 0
+  done
+  REPLY=""
+  return 1
+}
+
+# Usage: anfs_orgs_dirs [base]
+anfs_orgs_dirs() {
+  local d
+  anfs_root "${1:-data}.organizations" || return 0
+  for d in "$REPLY"/*/; do
+    [ -d "$d" ] || continue
+    d="${d%/}"
+    printf '%s\t%s\n' "${d##*/}" "$d"
+  done
+}
+
 # Usage: anfs_path_reply <activity> <base> [<key>=<value>...]
 anfs_path_reply() {
-  local act="$1" base="$2" i kv k v t keys=" " use="" full="" rest out word ph
+  local act="$1" base="$2" i kv k v t keys=" " use="" full="" rest out word ph job="" org=""
   shift 2
   ANFS_PATH_ROOT="" ANFS_PATH_LAYER="" ANFS_PATH_TEMPLATE="" ANFS_PATH_ERROR=""
   _anfs_path_index "$act" || { ANFS_PATH_ERROR="no activity '$act' in the paths register"; return 1; }
   i="$REPLY"
+  # a job given and no organisation: the job's own (its directory's), when a template takes one
+  for kv in "$@"; do
+    case "$kv" in job=*) job="${kv#job=}" ;; org=*) org=1 ;; esac
+  done
+  case "|${ANFS_PATH_TEMPLATES[$i]}|" in
+    *"<org>"*"<job>"*)
+      if [ -n "$job" ] && [ -z "$org" ]; then
+        if ! anfs_job_org "$job"; then
+          ANFS_PATH_ERROR="no job '$job' in any organisation (agm job list)"
+          return 3
+        fi
+        set -- "$@" "org=$REPLY"
+      fi ;;
+  esac
   if [ -z "$base" ]; then base="${ANFS_PATH_BASES[$i]%%,*}"
   else
     case ",${ANFS_PATH_BASES[$i]}," in

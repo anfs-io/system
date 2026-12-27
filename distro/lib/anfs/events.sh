@@ -173,16 +173,6 @@ anfs_space_id_write() {
 
 # --- where a space is -------------------------------------------------------------------------
 
-# The root wsm installs into (paths.sh's anfs_spaces_home: $XDG_DATA_HOME/anfs/spaces), into REPLY
-_ANFS_EV_ROOT=""
-_anfs_ev_root() {
-  if [[ -z "$_ANFS_EV_ROOT" ]]; then
-    anfs_spaces_home
-    _ANFS_EV_ROOT="${REPLY%/}"
-  fi
-  REPLY="$_ANFS_EV_ROOT"
-}
-
 # The space path of source checkout <org>/<dir>'s spaces/: <org> for an organisation's default
 # source (sources/<org>/anfs), <org>/<label> for another source of it (it mounts at its label)
 _anfs_ev_mount() {
@@ -191,12 +181,13 @@ _anfs_ev_mount() {
 }
 
 # The wsm path of a directory holding a space.yml, into REPLY ("" when it is in neither the tree
-# nor a source's spaces/): below the root, or <sources>/<org>/<dir>/spaces/<rest> (<org>/<rest>
-# from the default source, <org>/<dir>/<rest> from another source)
+# nor a source's spaces/): an installed space's (paths.sh's anfs_space_path: organizations/<org>/
+# spaces/<rest>), or <sources>/<org>/<dir>/spaces/<rest> (<org>/<rest> from the default source,
+# <org>/<dir>/<rest> from another source)
 _anfs_ev_path_try() {
-  local d="$1" root="$2" r
+  local d="$1" r
   REPLY=""
-  if [[ "$d" == "$root"/* ]]; then REPLY="${d#"$root"/}"; return 0; fi
+  anfs_space_path "$d" && return 0
   if [[ "$d" == "$ANFS_SOURCES_HOME"/*/*/spaces || "$d" == "$ANFS_SOURCES_HOME"/*/*/spaces/* ]]; then
     r="${d#"$ANFS_SOURCES_HOME"/}"
     _anfs_ev_mount "${r%%/spaces*}"
@@ -221,14 +212,12 @@ _anfs_ev_canon() {
 }
 
 _anfs_ev_path_of() {
-  local d="$1" root c cr
-  _anfs_ev_root; root="$REPLY"
-  _anfs_ev_path_try "$d" "$root" && return 0
-  # Through links: both sides canonical
+  local d="$1" c
+  _anfs_ev_path_try "$d" && return 0
+  # Through links: canonical (an installed space's compares both sides canonical itself)
   _anfs_ev_canon "$d" || return 0
   c="$REPLY"
-  if _anfs_ev_canon "$root"; then cr="$REPLY"; else cr="$root"; fi
-  _anfs_ev_path_try "$c" "$cr" && return 0
+  _anfs_ev_path_try "$c" && return 0
   # A local source: <sources>/<org>/<dir> is a link to it
   local s sc
   for s in "$ANFS_SOURCES_HOME"/*/*; do
@@ -270,14 +259,14 @@ anfs_event_space_named() {
   local p="${1%/}" f org rest m src
   ANFS_EV_SPATH="" ANFS_EV_SID="" ANFS_EV_SFILE="" ANFS_EV_SIDRC=1
   [[ -n "$p" && "$p" != /* && "$p" != *..* ]] || return 1
-  _anfs_ev_root
+  anfs_space_dir "$p"; local inst="$REPLY"
   org="${p%%/*}" rest="${p#"$org"}" rest="${rest#/}" m="${rest%%/*}"
   if [[ -n "$m" && "$m" != "${GITSRC_DEFAULT_DIR:-anfs}" && -d "$ANFS_SOURCES_HOME/$org/$m/spaces" ]]; then
     rest="${rest#"$m"}" src="$ANFS_SOURCES_HOME/$org/$m/spaces${rest}/space.yml"
   else
     src="$ANFS_SOURCES_HOME/$org/${GITSRC_DEFAULT_DIR:-anfs}/spaces${rest:+/$rest}/space.yml"
   fi
-  for f in "$REPLY/$p/space.yml" "$src"; do
+  for f in "$inst/space.yml" "$src"; do
     [[ -f "$f" ]] || continue
     ANFS_EV_SFILE="$f" ANFS_EV_SPATH="$p"
     anfs_space_id_read "$f" && ANFS_EV_SID="$REPLY" ANFS_EV_SIDRC=0 || ANFS_EV_SIDRC=$?

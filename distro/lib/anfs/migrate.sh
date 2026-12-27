@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # anfs: `anfs migrate`, the host's data moved to where the paths register (lib/anfs/paths) puts it
 # (anfs-384f5, planet: every resource a person names under its organisation, organizations/<org>/
-# <kind>/, tools/<tool> a tool's own files only; its first phase the machines and containers, the
-# spaces and jobs where they are). One step per tool, each the keeper of its own data
+# <kind>/, tools/<tool> a tool's own files only). One step per tool, each the keeper of its own data
 # and records; core runs them in order and then puts right what names the old places, for every
 # tool at once. No compatibility link is left (nothing is in production): what still names an old
 # place is rewritten, or said.
@@ -227,6 +226,13 @@ _anfs_migrate_check_core() {
     hows=("${hows[@]:1}")
     rc=75
   done
+  # a root the register has no more, moved by this machine (machine.yml's paths:): its content is
+  # not where the steps look
+  local f="${ANFS_MACHINE_FILE:-$ANFS_CONFIG_HOME/machine.yml}"
+  if [[ -f "$f" ]] && grep -Eq '^[[:space:]]+(data\.spaces|data\.jobs|cache\.jobs):' "$f"; then
+    echo "stop: $(anfs_display "$f")'s paths: moves a root there is no more (data.spaces, data.jobs, cache.jobs): move it back first (anfs path update <root>= with the anfs before planet)" >&2
+    rc=75
+  fi
   return "$rc"
 }
 
@@ -418,8 +424,9 @@ _anfs_migrate_files() {
 # --- validate's rows: nothing left at an old place ------------------------------------------------
 
 # `anfs validate installed`'s layout rows (anfs-384f5): a resource a person names is under its
-# organisation, tools/<tool> holds a tool's own files only. fail: under data's or cache's
-# tools/<tool>/ a directory named as an instance kind (the kinds with a path: spaces, jobs, machines, images, containers) or a part of one
+# organisation, tools/<tool> holds a tool's own files only. fail: the old roots holding anything
+# (data's spaces/ and jobs/), and under data's or cache's tools/<tool>/ a directory named as an
+# instance kind (the kinds with a path: spaces, jobs, machines, images, containers) or a part of one
 # (volumes, snapshots, keys): `anfs migrate` moves them. warn: a directory there named as another
 # kind, or a resource no kind keeps (sources, services, apps): legacy, the person's to remove.
 # Usage: anfs_migrate_layout_rows
@@ -439,6 +446,15 @@ anfs_migrate_layout_rows() {
     inst[${k%%:*}]="${k#*:}"
   done
   for k in sources services apps; do [[ -n "${inst[$k]:-}" ]] || other[$k]=1; done
+  for d in "$ANFS_DATA_HOME/spaces" "$ANFS_DATA_HOME/jobs"; do
+    [[ -d "$d" && -n "$(ls -A -- "$d" 2>/dev/null)" ]] || continue
+    anfs_finding "$(anfs_display "$d")" layout fail "an old place, not empty: what an organisation runs is under organizations/<org>/" fix="anfs migrate"
+    bad=1
+  done
+  if [[ -d "$ANFS_CACHE_HOME/jobs" && -n "$(ls -A -- "$ANFS_CACHE_HOME/jobs" 2>/dev/null)" ]]; then
+    n=$(ls -A -- "$ANFS_CACHE_HOME/jobs" | wc -l | tr -d ' ')
+    anfs_finding "$(anfs_display "$ANFS_CACHE_HOME/jobs")" layout warn "an old place: $n job scratch director$( ((n == 1)) && echo y || echo ies) no job has (a cache: remove them)"
+  fi
   for base in "$ANFS_DATA_HOME" "$ANFS_CACHE_HOME"; do
     for d in "$base"/tools/*/*/; do
       [[ -d "$d" ]] || continue
@@ -452,5 +468,5 @@ anfs_migrate_layout_rows() {
       fi
     done
   done
-  (( bad )) || anfs_finding "layout" layout ok "every machine and container under its organisation, built images in the cache; tools/ a tool's own files"
+  (( bad )) || anfs_finding "layout" layout ok "every resource under its organisation; tools/ a tool's own files"
 }

@@ -91,6 +91,10 @@ anfs_scope_at() {
   fi
   _anfs_ev_path_of "${d:-/}"
   org="${REPLY%%/*}"
+  # what an organisation runs here (its jobs, machines, containers: organizations/<org>/...) is its
+  if [[ -z "$org" ]] && anfs_root data.organizations; then
+    case "$d/" in "$REPLY"/?*/*) org="${d#"$REPLY"/}" org="${org%%/*}" ;; esac
+  fi
   if [[ -z "$org" ]]; then
     if _anfs_ev_canon "${d:-/}"; then c="$REPLY"; else c=""; fi
     _anfs_scope_source_org "$d" "$c" && org="$REPLY"

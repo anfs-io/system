@@ -99,7 +99,8 @@ _rn_env() {
   [[ "$RN_OLD" == "$RN_NEW" ]] || RN_IDS=true
   RN_S="$ANFS_SOURCES_HOME"
   _anfs_link_canon "$RN_S"; RN_SC="$_ANFS_P"
-  anfs_spaces_home
+  # the organisations' root (each one's spaces, jobs, machines, containers: their links)
+  anfs_root data.organizations
   d="$REPLY"
   RN_ROOT="$d"
   RN_DOLD="$3" RN_DNEW="$4" RN_WOLD="$5" RN_WNEW="$6"
@@ -488,12 +489,12 @@ anfs_dir_relocate() {
   fi
 }
 
-# Each git repository under the moved place, three levels down at most (sources/<org>/<label>,
-# jobs/<job>/<repo>), made to find its worktrees, and each worktree its repository: git worktree
+# Each git repository under the moved place, six levels down at most (sources/<org>/<label>,
+# organizations/<org>/jobs/<job>/<repo>, a space's clones), made to find its worktrees, and each worktree its repository: git worktree
 # repair in a clone with worktrees, and in a worktree (its .git a file)
 _rn_step_repos() {
   local g t n=0
-  $RN_DRY && { [[ ! -d "$RN_DOLD" ]] || n=$(find -P "$RN_DOLD" -mindepth 2 -maxdepth 4 -name .git -prune -print 2>/dev/null | wc -l | tr -d ' ')
+  $RN_DRY && { [[ ! -d "$RN_DOLD" ]] || n=$(find -P "$RN_DOLD" -mindepth 2 -maxdepth 7 -name .git -prune -print 2>/dev/null | wc -l | tr -d ' ')
     (( n == 0 )) || _rn_item "git repositories" repair repaired "$n under $(_rn_disp "$RN_DNEW") (git worktree repair)"; return 0; }
   while IFS= read -r g; do
     t="${g%/.git}"
@@ -501,7 +502,7 @@ _rn_step_repos() {
     if git -C "$t" worktree repair >/dev/null 2>&1; then n=$((n + 1))
     else anfs_warn "git worktree repair in $(_rn_disp "$t") did not finish: run it there"
     fi
-  done < <(find -P "$RN_DNEW" -mindepth 2 -maxdepth 4 -name .git -prune -print 2>/dev/null)
+  done < <(find -P "$RN_DNEW" -mindepth 2 -maxdepth 7 -name .git -prune -print 2>/dev/null)
   (( n == 0 )) || _rn_item "git repositories" repair repaired "$n under $(_rn_disp "$RN_DNEW") (git worktree repair)"
 }
 
@@ -523,7 +524,8 @@ anfs_src_relocate() {
   _rn_env "$old" "$new" "$ANFS_SOURCES_HOME/$old" "$ANFS_SOURCES_HOME/$sub" "" ""
   # its place in the spaces root: an organisation's default source is the organisation's
   # directory, any other source mounts at its label in it
-  RN_WOLD="$RN_ROOT/$old" RN_WNEW="$RN_ROOT/${sub%/"$GITSRC_DEFAULT_DIR"}"
+  anfs_space_dir "$old"; RN_WOLD="$REPLY"
+  anfs_space_dir "${sub%/"$GITSRC_DEFAULT_DIR"}"; RN_WNEW="$REPLY"
   # the ids: the label to the organisation's
   RN_OLD="$old" RN_NEW="${new%%/*}" RN_ORE="${old//./\\.}"
   RN_IDS=false

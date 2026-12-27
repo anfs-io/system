@@ -1,9 +1,10 @@
 #!/usr/bin/env bats
-# anfs migrate on a whole fake host (anfs-384f5, planet, its first phase): the kernel's own steps
-# (pmm's machines and images, pcm's containers), declared as their package.yml's say, run by anfs
-# migrate with core's passes after them; the spaces and the jobs stay where they are. Two
-# organisations' spaces, a job with worktrees and its test VM, a built image with its key, a
-# machine on it, a container's volume, a link and a service's unit naming them. Fakes first on PATH for podman, qemu-img and tart; no service, network or
+# anfs migrate on a whole fake host (anfs-384f5, planet): the kernel's own steps (wsm's spaces,
+# agm's jobs, pmm's machines and images, pcm's containers), declared as their package.yml's say,
+# run by anfs migrate with core's passes after them. Two organisations' spaces with subspaces and
+# links to the sources, a space's clone, a job with worktrees of a source's clone and of the space's
+# clone, its scratch and test VM, a library's absolute link into a space, a service's unit, a
+# container's volume. Fakes first on PATH for podman, qemu-img and tart; no service, network or
 # real VM is reached.
 # Run: bats packages/core/tests/migrate-host.bats
 
@@ -21,7 +22,7 @@ setup() {
   export ANFS_LIB="$K/distro/lib/anfs"
   ln -s "$K/distro/bin/anfs" "$HOME/.local/bin/anfs"
   mkdir -p "$HOME/.local/lib"
-  for p in pmm pcm; do
+  for p in wsm agm pmm pcm; do
     ln -s "$K/packages/$p/home/.local/bin/$p" "$HOME/.local/bin/$p"
     [ ! -d "$K/packages/$p/home/.local/lib/$p" ] || ln -s "$K/packages/$p/home/.local/lib/$p" "$HOME/.local/lib/$p"
   done
@@ -55,7 +56,7 @@ EOF
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
   export ANFS_MIGRATE_SERVICES="" PCM_ORG=me PMM_ORG=me PMM_SOCK_DIR="$T/pmm-sock"
   # the steps as the packages declare them
-  ANFS_MIGRATE_DECLARED=$(for p in pmm pcm; do
+  ANFS_MIGRATE_DECLARED=$(for p in wsm agm pmm pcm; do
       yq -o json -I0 "{\"package\": \"anfs/$p\", \"status\": \"installed\", \"value\": .meta.migrate}" "$K/packages/$p/package.yml"
     done | jq -sc .)
   export ANFS_MIGRATE_DECLARED
@@ -95,45 +96,47 @@ old_host() {
   printf 'image: anfs/deb\nbackend: qemu\nfile: %s\nproject: deb\n' "$D/jobs/j1/vms/deb/pmm.yml" > "$P/machines/deb/m/state.yml"
   mkdir -p "$HOME/.local/share/gems" "$HOME/Library/LaunchAgents"
   ln -s "$D/spaces/me/tech/site" "$HOME/.local/share/gems/site"
-  ln -s "$D/tools/pcm/volumes/db/data" "$HOME/.local/share/db-data"
-  printf '<string>%s</string>\n<string>%s</string>\n' "$D/spaces/me/tech" "$D/tools/pcm/volumes/db/data" > "$HOME/Library/LaunchAgents/io.anfs.ui.plist"
+  printf '<string>%s</string>\n' "$D/spaces/me/tech" > "$HOME/Library/LaunchAgents/io.anfs.ui.plist"
 }
 
-@test "the host: -n lists every move; the run moves the machines and containers, every reference follows; again, nothing" {
+@test "the host: -n lists every move; the run moves it and every reference follows; again, nothing" {
   old_host
   run --separate-stderr anfs migrate -n </dev/null
   [ "$status" -eq 0 ] || { echo "$output"; echo "$stderr"; false; }
+  [[ "$output" == *"spaces/me"*"organizations/me/spaces"* && "$output" == *"spaces/o2"*"organizations/o2/spaces"* ]]
+  [[ "$output" == *"jobs/j1"*"organizations/me/jobs/j1"* ]]
   [[ "$output" == *"volumes/db"*"organizations/me/containers/db/volumes/db"* ]]
-  [[ "$output" == *"images/deb"*"images/anfs/deb"* && "$output" == *"machines/web1"*"organizations/me/machines/web1"* ]]
-  [[ "$output" != *"spaces/me"*" move "* && "$output" != *"jobs/j1 move"* ]]
-  [ -d "$D/tools/pcm/volumes/db" ] && [ -d "$D/tools/pmm/machines/web1" ] && [ ! -e "$O" ] && [ ! -e "$C/images" ]
+  [ -d "$D/spaces/me/tech" ] && [ -d "$D/jobs/j1/kernel" ] && [ -d "$D/tools/pcm/volumes/db" ]
   run --separate-stderr anfs migrate -y </dev/null
   [ "$status" -eq 0 ] || { echo "$output"; echo "$stderr"; false; }
-  # the spaces, the job, its VM's project and scratch where they were
-  [ -f "$D/spaces/me/tech/sub/space.yml" ] && [ -f "$D/spaces/o2/web/space.yml" ] && [ -d "$D/jobs/j1/kernel" ]
-  [ -f "$D/jobs/j1/vms/deb/pmm.yml" ] && [ "$(cat "$C/jobs/j1/scratch/log")" = s ]
-  [ ! -e "$O/me/spaces" ] && [ ! -e "$O/me/jobs" ]
-  # the container's data
-  [ "$(cat "$O/me/containers/db/volumes/db/data/table")" = rows ] && [ ! -e "$D/tools/pcm/volumes" ]
+  # spaces, the job, its VM and scratch, the container's data
+  [ -f "$O/me/spaces/tech/sub/space.yml" ] && [ -f "$O/o2/spaces/web/space.yml" ]
+  [ -f "$O/me/jobs/j1/machines/deb/pmm.yml" ] && [ ! -e "$O/me/jobs/j1/vms" ]
+  [ "$(cat "$C/organizations/me/jobs/j1/scratch/log")" = s ]
+  [ "$(cat "$O/me/containers/db/volumes/db/data/table")" = rows ]
+  [ ! -e "$D/spaces" ] && [ ! -e "$D/jobs" ] && [ ! -e "$D/tools/pcm/volumes" ]
   # the image by its definition in the cache, the machine in its organisation on it, its own key
   [ -f "$C/images/anfs/deb/arm64/k1.qcow2" ] && [ -f "$O/me/machines/web1/state.yml" ]
   [ "$(cat "$O/me/machines/web1/disk.qcow2.backing")" = "$C/images/anfs/deb/arm64/k1.qcow2" ]
   [ "$(cat "$(yq -r .sshkey "$O/me/machines/web1/state.yml")")" = priv ]
   [[ "$(yq -r .sshkey "$O/me/machines/web1/state.yml")" == "$O/me/machines/web1/"* ]]
-  # the job's test VM's machine in this host's organisation, its project's file named as it is
-  [ "$(yq -r .file "$O/me/machines/deb/m/state.yml")" = "$D/jobs/j1/vms/deb/pmm.yml" ]
   # nothing names the old places
-  ! grep -rq "$D/tools/pmm/\|$D/tools/pcm/" "$O" "$C/images" "$HOME/Library/LaunchAgents" 2>/dev/null
+  ! grep -rq "$D/jobs/\|$D/tools/pmm/\|$D/spaces/" "$O" "$C/images" 2>/dev/null
   [ ! -e "$D/tools/pmm/machines" ] && [ ! -e "$D/tools/pmm/images" ] && [ ! -e "$D/tools/pmm/keys" ]
-  [ "$(readlink "$HOME/.local/share/db-data")" = "$O/me/containers/db/volumes/db/data" ]
-  [ "$(readlink "$HOME/.local/share/gems/site")" = "$D/spaces/me/tech/site" ]
-  grep -qx "<string>$O/me/containers/db/volumes/db/data</string>" "$HOME/Library/LaunchAgents/io.anfs.ui.plist"
-  grep -qx "<string>$D/spaces/me/tech</string>" "$HOME/Library/LaunchAgents/io.anfs.ui.plist"
+  # every link resolves, the space's made again from its deeper place
+  [ "$(cd -P "$O/me/spaces/tech/kernel" && pwd -P)" = "$(cd -P "$D/sources/me/kernel" && pwd -P)" ]
+  [ "$(readlink "$HOME/.local/share/gems/site")" = "$O/me/spaces/tech/site" ]
+  # every worktree works, both ends
+  [ "$(git -C "$O/me/jobs/j1/kernel" rev-parse --abbrev-ref HEAD)" = j1 ]
+  [ "$(git -C "$O/me/jobs/j1/site" rev-parse --abbrev-ref HEAD)" = j1 ]
+  [[ "$(git -C "$O/me/spaces/tech/site" worktree list)" == *"$O/me/jobs/j1/site"* ]]
+  [[ "$(git -C "$D/sources/me/kernel" worktree list)" != *prunable* ]]
+  grep -q "origin: $O/me/spaces/tech/site" "$O/me/jobs/j1/.job.yml"
+  grep -qx "<string>$O/me/spaces/tech</string>" "$HOME/Library/LaunchAgents/io.anfs.ui.plist"
   # the tools find them
-  run pmm list --json </dev/null
-  [[ "$output" == *web1* ]]
-  [ "$(anfs path show machine me/web1 </dev/null)" = "$O/me/machines/web1" ]
-  [ "$(anfs path show job j1 </dev/null)" = "$D/jobs/j1" ]
+  [ "$(anfs path show job j1 </dev/null)" = "$O/me/jobs/j1" ]
+  run agm job path j1 kernel </dev/null
+  [ "$output" = "$O/me/jobs/j1/kernel" ]
   # again: nothing
   run --separate-stderr anfs migrate -y </dev/null
   [ "$status" -eq 0 ]
@@ -146,5 +149,5 @@ old_host() {
   run --separate-stderr anfs migrate -y </dev/null
   [ "$status" -eq 75 ]
   [[ "$stderr" == *"stop: the container db (pcm down db)"* ]]
-  [ -d "$D/tools/pcm/volumes/db" ] && [ -d "$D/tools/pmm/machines/web1" ] && [ ! -e "$O" ]
+  [ -d "$D/spaces/me" ] && [ -d "$D/jobs/j1" ] && [ ! -e "$O" ]
 }

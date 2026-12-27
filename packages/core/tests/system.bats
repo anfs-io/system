@@ -256,18 +256,18 @@ at() { grep -n -m1 -- "$1" "$LOG" | cut -d: -f1; }
   [ "${#lines[@]}" -eq 5 ]
 }
 
-@test "implode keeps the spaces' home and the jobs home in its data directory: they hold your work (anfs-46eb9)" {
+@test "implode keeps the organisations' directory in its data directory: it holds your work (anfs-46eb9, anfs-384f5)" {
   local d="$HOME/.local/share/anfs"
-  mkdir -p "$d/spaces/lgat/web/.git" "$d/jobs/j1" "$d/empty-of-ours"
-  echo mine > "$d/spaces/lgat/web/notes.md"
-  echo 'branch: j1' > "$d/jobs/j1/.job.yml"
+  mkdir -p "$d/organizations/lgat/spaces/web/.git" "$d/organizations/lgat/jobs/j1" "$d/empty-of-ours"
+  echo mine > "$d/organizations/lgat/spaces/web/notes.md"
+  echo 'branch: j1' > "$d/organizations/lgat/jobs/j1/.job.yml"
   run "$ANFS" implode -y </dev/null
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Kept: ~/.local/share/anfs/spaces"* && "$output" == *"Kept: ~/.local/share/anfs/jobs"* ]]
-  [ -f "$d/spaces/lgat/web/notes.md" ] && [ -f "$d/jobs/j1/.job.yml" ]
+  [[ "$output" == *"Kept: ~/.local/share/anfs/organizations"* ]]
+  [ -f "$d/organizations/lgat/spaces/web/notes.md" ] && [ -f "$d/organizations/lgat/jobs/j1/.job.yml" ]
   [ ! -e "$SOURCES" ] && [ ! -e "$d/empty-of-ours" ]
-  # empty homes are not kept
-  rm -rf "$d/spaces" "$d/jobs"; mkdir -p "$d/spaces" "$SOURCES"
+  # an empty one is not kept
+  rm -rf "$d/organizations"; mkdir -p "$d/organizations" "$SOURCES"
   run "$ANFS" implode -y </dev/null
   [ "$status" -eq 0 ]
   [ ! -e "$d" ]

@@ -65,8 +65,8 @@ ids() { cut -f1 <<< "$output" | sort | xargs; }
 
 @test "list: inside an organisation's folder, its packages; --all and outside, every one" {
   export ANFS_SCOPE=directory
-  mkdir -p "$HOME/.local/share/anfs/spaces/beta/x"
-  cd "$HOME/.local/share/anfs/spaces/beta/x"
+  mkdir -p "$HOME/.local/share/anfs/organizations/beta/spaces/x"
+  cd "$HOME/.local/share/anfs/organizations/beta/spaces/x"
   ANFS_TABLE=tsv run --separate-stderr list
   [ "$status" -eq 0 ]
   [ "$(ids)" = "beta/old beta/zsh" ]
@@ -88,8 +88,8 @@ ids() { cut -f1 <<< "$output" | sort | xargs; }
 }
 
 @test "list: ANFS_SCOPE=all (the default) and a ppm another tool runs list every one" {
-  mkdir -p "$HOME/.local/share/anfs/spaces/beta"
-  cd "$HOME/.local/share/anfs/spaces/beta"
+  mkdir -p "$HOME/.local/share/anfs/organizations/beta/spaces"
+  cd "$HOME/.local/share/anfs/organizations/beta/spaces"
   ANFS_TABLE=tsv run --separate-stderr list
   [ "$(ids)" = "acme/git beta/old beta/zsh" ]
   ANFS_SCOPE=directory ANFS_SCOPE_RUN=1 ANFS_TABLE=tsv run --separate-stderr list

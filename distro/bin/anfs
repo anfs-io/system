@@ -225,12 +225,12 @@ cli_group path "The paths register: where every activity's files go"
 cli_cmd "path list" "Every activity's directory, and the layer it came from
 
 The paths register (lib/anfs/paths, anfs-61j5z): where every activity's
-files go, one row per activity, base and template. A tool, a source, a
-space, a job and an organisation each have a directory; an
-organisation's machines and containers are in its own, and a job's
+files go, one row per activity, base and template. A tool, a source and
+an organisation each have a directory; what an organisation runs here
+(its spaces, jobs, machines and containers) is in its own, and a job's
 scratch and test VMs are under the job, so ending it removes them. Each
-starts at a root (a base's first directory: data.jobs, cache.images,
-config.tools), the one thing a machine may move. LAYER says where the root's directory came from:
+starts at a root (a base's first directory: data.organizations,
+cache.images, config.tools), the one thing a machine may move. LAYER says where the root's directory came from:
 environment (ANFS_<BASE>_<WORD>_HOME), machine (machine.yml's paths:, set
 by anfs path update) or register. No tool or agent chooses a directory:
 it asks anfs path show" \
@@ -241,14 +241,15 @@ cli_cmd "path show" "Print an activity's directory; -p makes it
 The directory of an activity of the paths register (anfs path list): a
 tool's own (--tool, or its name; --config, --data, --state or --cache:
 the base, config by default), a source's (<org>/<label>), an
-organisation's (its name), a space's (its id), a job's (--job, or its
-name), a job's scratch (--job; a name without one), a test VM's pmm project (--job and
+organisation's (its name), a space's (its path, <org>/<rest>), a job's
+(--job, or its name: its organisation is the one that has it), a job's
+scratch (--job; a name without one), a test VM's pmm project (--job and
 its name), a machine's or a container's (--org and its name) or a built
 image's (<org>/<name>/<arch>). A value not given ends the path before it:
 anfs path show organization is the organisations' root, anfs path show
-vm --job J the job's vms/. The layer it came from is on
+vm --job J the job's machines/. The layer it came from is on
 stderr at a terminal, and in --json" \
-  --arg "activity: tool, source, organization, space, job, scratch, vm, machine, container or image" --arg "[name]: the activity's own name (a tool, <org>/<label>, an organisation, a space, a job, a scratch's, a VM's, a machine's, a container's, <org>/<image>/<arch>)" \
+  --arg "activity: tool, source, organization, space, job, scratch, vm, machine, container or image" --arg "[name]: the activity's own name (a tool, <org>/<label>, an organisation, a space's path, a job, a scratch's, a VM's, a machine's, a container's, <org>/<image>/<arch>)" \
   --opt "--job JOB: The job it belongs to" \
   --opt "--org ORG: The organisation it is in (a machine's, a container's)" \
   --opt "--tool TOOL: The tool whose files they are" \
@@ -264,7 +265,7 @@ stderr at a terminal, and in --json" \
 cli_cmd "path update" "Move a root to another directory: its content, then machine.yml
 
 Moves everything under one root (anfs path list's ROOT:
-data.jobs, cache.scratch, data.organizations, ...) to <dir>, then writes it in this
+data.organizations, cache.scratch, data.tools, ...) to <dir>, then writes it in this
 machine's ~/.config/anfs/machine.yml (paths:), and every tool finds it
 there. What names the old place follows (the source-move engine,
 lib/anfs/rename.sh): the links into it are made again, ppm's records'
@@ -405,8 +406,8 @@ cli_cmd migrate "Move this host's data to where the paths register puts it
 
 Moves what is on this host to where the paths register (anfs path list)
 puts it, and everything that names the old places: what an organisation
-runs here (its machines and containers) to organizations/<org>/, built
-images to the cache, tools/ a tool's own
+runs here (its spaces, jobs, machines and containers) to
+organizations/<org>/, built images to the cache, tools/ a tool's own
 files only (anfs-384f5). Each installed package's step moves its own
 data and rewrites its records (package.yml meta: migrate), in order;
 then the links, the git worktrees, anfs's settings and records and the
@@ -1449,8 +1450,8 @@ complete_activity() { anfs_paths_load; printf '%s\n' "${ANFS_PATH_ACTIVITIES[@]}
 complete_root_dir() { local id b w; while IFS=$'\t' read -r id b w; do printf '%s=\n' "$id"; done < <(anfs_roots); }
 complete_job() {
   local f
-  anfs_jobs_home
-  for f in "$REPLY"/*/.job.yml; do [[ -f "$f" ]] || continue; f="${f%/.job.yml}"; printf '%s\n' "${f##*/}"; done
+  anfs_root data.organizations
+  for f in "$REPLY"/*/jobs/*/.job.yml; do [[ -f "$f" ]] || continue; f="${f%/.job.yml}"; printf '%s\n' "${f##*/}"; done
   return 0
 }
 cmd_source_list() {
@@ -1710,7 +1711,7 @@ cmd_implode() {
   _implode_kept_homes
   echo "then deletes the sources ($(_tilde "$ANFS_DATA_HOME")), $(_tilde "$ANFS_CONFIG_HOME") and $(_tilde "$ANFS_CACHE_HOME")."
   if [[ ${#kept[@]} -gt 0 ]]; then
-    for q in "${kept[@]}"; do echo "Kept: $(_tilde "$q") (the spaces' contents, the jobs, the organisations' machines and containers: yours)"; done
+    for q in "${kept[@]}"; do echo "Kept: $(_tilde "$q") (what the organisations run here: their spaces, jobs, machines and containers: yours)"; done
   else
     echo "Space contents are kept."
   fi
@@ -1798,17 +1799,12 @@ cmd_implode() {
   return $rc
 }
 
-# The spaces' home, the jobs home and the organisations' root that are inside ANFS_DATA_HOME and
-# hold anything, into the caller's kept[] (anfs implode keeps them: the person's clones, files,
-# jobs, machines and containers)
+# The organisations' root when it is inside ANFS_DATA_HOME and holds anything, into the caller's
+# kept[] (anfs implode keeps it: the person's spaces, clones, files, jobs, machines and containers)
 _implode_kept_homes() {
   local h
-  for h in spaces jobs organizations; do
-    case "$h" in
-      spaces) anfs_spaces_home ;;
-      jobs) anfs_jobs_home ;;
-      *) anfs_root data.organizations ;;
-    esac
+  for h in organizations; do
+    anfs_root data.organizations
     [[ "$REPLY" == "$ANFS_DATA_HOME"/* && -d "$REPLY" ]] || continue
     [[ -n "$(find "$REPLY" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ]] || continue
     kept+=("$REPLY")

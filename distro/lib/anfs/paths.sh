@@ -72,8 +72,8 @@ if [[ -n "${ANFS_JOB:-}" ]]; then
     return
   fi
 fi
-# The jobs home (anfs_jobs_home) is job.sh's, which the preamble reads before this file
-if ! declare -F anfs_jobs_home >/dev/null; then
+# A job's directory (anfs_job_dir) is job.sh's, which the preamble reads before this file
+if ! declare -F anfs_job_dir >/dev/null; then
   _ANFS_JOB_LOAD_ONLY=1
   # shellcheck source=/dev/null
   source "${BASH_SOURCE[0]%/*}/job.sh"
@@ -444,23 +444,33 @@ anfs_conf_value() {
   return 1
 }
 
-# The spaces' home (anfs-46eb9, anfs-72pd1, anfs-61j5z): the one directory wsm installs every space
-# into, into REPLY: the paths register's data.spaces root ($XDG_DATA_HOME/anfs/spaces, beside the
-# sources; machine.yml's paths: may put it elsewhere, anfs path update). Read only: nothing is
-# made; no fork.
-anfs_spaces_home() {
-  anfs_root data.spaces
+# Where the spaces are (anfs-46eb9, anfs-61j5z, anfs-384f5): each organisation's spaces/ under the
+# paths register's data.organizations root (organizations/<org>/spaces: its root space's
+# directory, its subspaces below), a space's path <org>[/<rest>] its place there. Read only:
+# nothing is made; no fork.
+#   anfs_space_dir <path>     a space's directory, into REPLY: organizations/<org>/spaces[/<rest>]
+#   anfs_space_path <dir>     the space path of a directory at or below an organisation's spaces/,
+#                             into REPLY (<org>[/<rest>]); 1 (REPLY empty) for one outside them.
+#                             Canonical paths compare too (a link above the root)
+#   anfs_spaces_dirs          each organisation's spaces/ there is, one a line: <org> TAB <dir>
+# Usage: anfs_space_dir <path>
+anfs_space_dir() {
+  local p="${1%/}" org rest=""
+  org="${p%%/*}"
+  [[ "$p" != */* ]] || rest="${p#*/}"
+  anfs_root data.organizations
+  REPLY="$REPLY/$org/spaces${rest:+/$rest}"
 }
 
-# The space path of a directory at or below the spaces' home, into REPLY (<org>[/<rest>]); 1 (REPLY
-# empty) for one outside it. Canonical paths compare too (a link above the root). Read only.
 # Usage: anfs_space_path <dir>
 anfs_space_path() {
-  local d="${1%/}" root c
-  anfs_spaces_home; root="${REPLY%/}"
+  local d="${1%/}" root org rest c
+  anfs_root data.organizations; root="$REPLY"
   for c in 1 2; do
-    if [[ "$d" == "$root"/?* ]]; then
-      REPLY="${d#"$root"/}"
+    if [[ "$d" == "$root"/*/spaces || "$d" == "$root"/*/spaces/* ]]; then
+      rest="${d#"$root"/}" org="${rest%%/*}" rest="${rest#*/spaces}"
+      [[ -n "$org" && "$org" != */* ]] || break
+      REPLY="$org$rest"
       return 0
     fi
     [[ "$c" == 1 ]] || break
@@ -470,6 +480,15 @@ anfs_space_path() {
   done
   REPLY=""
   return 1
+}
+
+# Usage: anfs_spaces_dirs
+anfs_spaces_dirs() {
+  local org d
+  while IFS=$'\t' read -r org d; do
+    [[ -d "$d/spaces" ]] && printf '%s\t%s\n' "$org" "$d/spaces"
+  done < <(anfs_orgs_dirs data)
+  return 0
 }
 
 # A path as a person reads it: the home directory is ~, whether the path spells it as $HOME or

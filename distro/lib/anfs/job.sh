@@ -13,8 +13,9 @@
 # The rules (anfs_job_handover):
 #   - Only the installed copy hands over: the one run as ~/.local/bin/<tool>. A job's copy, a
 #     test's copy and a checkout run by path never do, so there is no loop and no marker.
-#   - The job is <the jobs home>/$ANFS_JOB (anfs_jobs_home), and has a .job.yml. A missing job, or a name
-#     with a / or starting with a dot: `anfs: no job <job> in <dir> (agm job list)`, exit 64.
+#   - The job is organizations/<org>/jobs/$ANFS_JOB (anfs_job_dir: the one organisation that has
+#     it), and has a .job.yml. A missing job, or a name with a / or starting with a dot: `anfs: no
+#     job <job> in <dir> (agm job list)`, exit 64.
 #   - `anfs: running job <job>` on stderr, once per run: ANFS_JOB_SAID is exported, so the tools
 #     this one runs stay quiet. Said whether or not this tool has a copy: its libraries may still
 #     be the job's (paths.sh).
@@ -30,28 +31,42 @@
 # paths.sh sources this file for the functions alone (_ANFS_JOB_LOAD_ONLY=1), to map the library
 # directories (anfs_lib_dir, anfs_lib_ext) and to hand over to the job's paths.sh.
 
-# The paths register's reader (roots.sh, bash 3.2 too), for the jobs root; paths.sh sources its own
+# The paths register's reader (roots.sh, bash 3.2 too), for the organisations' root; paths.sh sources its own
 declare -F anfs_root >/dev/null 2>&1 || . "${BASH_SOURCE[0]%/*}/roots.sh"
 
-# The jobs home (anfs-46eb9, anfs-72pd1, anfs-61j5z): the directory agm's jobs are in, into REPLY:
-# the paths register's data.jobs root (lib/anfs/paths: $XDG_DATA_HOME/anfs/jobs, beside the
-# sources; this machine's machine.yml paths: may put it elsewhere, anfs path update). Read only:
-# nothing is made. Bash 3.2, as the rest of this file.
-anfs_jobs_home() {
-  anfs_root data.jobs
+# A job's directory (anfs-46eb9, anfs-61j5z, anfs-384f5): organizations/<org>/jobs/<job> under the
+# paths register's data.organizations root, its organisation the one that has it (a job's name is
+# host-wide, as its number is), into REPLY; 1 when no organisation has it (REPLY then the
+# organisations' root). Read only: nothing is made. Bash 3.2, as the rest of this file.
+# Usage: anfs_job_dir <job>
+anfs_job_dir() {
+  if anfs_job_org "$1"; then
+    local org="$REPLY"
+    anfs_root data.organizations
+    REPLY="$REPLY/$org/jobs/$1"
+    return 0
+  fi
+  anfs_root data.organizations
+  return 1
+}
+
+# Each organisation's jobs directory there is, one a line: <org> TAB <dir>
+anfs_jobs_dirs() {
+  local org d
+  anfs_orgs_dirs data | while IFS='	' read -r org d; do
+    [ -d "$d/jobs" ] && printf '%s\t%s\n' "$org" "$d/jobs"
+  done
+  return 0
 }
 
 # The job's directory into REPLY, and ANFS_JOB_DIR when it is a job. Returns 1 when ANFS_JOB is
 # not a job's name or there is no such job; REPLY is then the directory jobs are in.
 anfs_job_find() {
-  local home
-  anfs_jobs_home
-  home="$REPLY"
   case "${ANFS_JOB:-}" in
-    ""|*/*|.*) return 1 ;;
+    ""|*/*|.*) anfs_root data.organizations; return 1 ;;
   esac
-  [ -f "$home/$ANFS_JOB/.job.yml" ] || return 1
-  REPLY="$home/$ANFS_JOB"
+  anfs_job_dir "$ANFS_JOB" || return 1
+  [ -f "$REPLY/.job.yml" ] || { anfs_root data.organizations; return 1; }
   ANFS_JOB_DIR="$REPLY"
   return 0
 }

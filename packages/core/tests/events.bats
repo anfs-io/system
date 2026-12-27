@@ -2,7 +2,7 @@
 # lib/anfs/events.sh: space ids, anfs_event_log (one CloudEvent per line, appended to the space's log in
 # STATE) and `anfs event ls` (filters, specs through wsm, -f and --once). A temp HOME with core's
 # lib/anfs, anfs and wsm linked in; one organisation, acme, its default source a local directory with three spaces (acme,
-# acme/tech with ids, acme/bare without), and the tree ~/spaces/acme with acme's space.yml linked.
+# acme/tech with ids, acme/bare without), and its tree organizations/acme/spaces with acme's space.yml linked.
 # The spec's conformance examples are vendored in fixtures/events-spec (anfs-io/events; VERSION
 # names the commit): the reader takes every valid one, and what the emitter writes is the spec's
 # canonical form.
@@ -36,8 +36,10 @@ setup() {
   mkdir -p "$HOME/.local/share/anfs/sources/acme"
   ln -s "$SRC" "$HOME/.local/share/anfs/sources/acme/anfs"
   printf 'organizations:\n  acme:\n    resolve: auto\n    sources:\n      anfs: {origin: "%s"}\n' "$SRC" > "$HOME/.config/anfs/machine.yml"
-  mkdir -p "$HOME/spaces/acme/notes"
-  ln -s "$SRC/spaces/space.yml" "$HOME/spaces/acme/space.yml"
+  # the tree: acme's spaces under its organisation (organizations/acme/spaces), its space.yml linked
+  OSP="$HOME/.local/share/anfs/organizations/acme/spaces"
+  mkdir -p "$OSP/notes"
+  ln -s "$SRC/spaces/space.yml" "$OSP/space.yml"
   EV="$HOME/.local/state/anfs/events"
   SYSPATH="$(dirname "$(command -v yq)"):$(dirname "$(command -v bash)"):/usr/bin:/bin"
   cd "$HOME"
@@ -125,8 +127,8 @@ ev() {
   [ "${f##*/}" = "$(attr acmetech22 .time | cut -c1-7).jsonl" ]
 }
 
-@test "emit: the space from the tree (~/spaces/<path>), from ANFS_SPACE, from --at; the machine scope outside any" {
-  cd "$HOME/spaces/acme/notes"
+@test "emit: the space from the tree (organizations/<org>/spaces/<path>), from ANFS_SPACE, from --at; the machine scope outside any" {
+  cd "$OSP/notes"
   emit a.b one
   [ "$(attr acmeroot22 .spacepath)" = acme ]
   cd "$T/out"
@@ -404,7 +406,7 @@ some_events() {
   emit ANFS_EVENT_TEST_MS=1761464000000 report.closed r-1 commit=abc   # 2025-10-26
   emit ANFS_EVENT_TEST_MS=1761364000000 report.created r-1               # 2025-10-24
   emit ANFS_EVENT_TEST_MS=1762064000000 ANFS_ACTOR=acme-agent:1 report.created r-2   # 2025-11-02
-  cd "$HOME/spaces/acme"
+  cd "$OSP"
   emit ANFS_EVENT_TEST_MS=1761414000000 space.made acme
   cd "$T/out"
   emit ANFS_EVENT_TEST_MS=1761564000000 other.thing h
@@ -741,7 +743,7 @@ deadline" ]
 # --- cursors (agents/06a) ---------------------------------------------------------------------------
 
 @test "--cursor: a new file starts at the ends; then exactly what came after, and again nothing; 0600" {
-  cd "$HOME/spaces/acme"
+  cd "$OSP"
   emit report.created r-old title=old
   run ev ls acme --cursor "$T/c"
   [ "$status" -eq 0 ]
@@ -767,7 +769,7 @@ deadline" ]
 }
 
 @test "--cursor: two events appended 10:02 then 10:01 (by id) are both delivered after a cursor taken before them" {
-  cd "$HOME/spaces/acme"
+  cd "$OSP"
   now=$(( EPOCHSECONDS * 1000 ))
   emit ANFS_EVENT_TEST_MS=$(( now - 180000 )) report.created r-1000 title=x
   ev ls acme --cursor "$T/c" >/dev/null
@@ -789,7 +791,7 @@ deadline" ]
 }
 
 @test "a page is by id (anfs-2osq0): --limit, then --after its next_cursor; a line appended late with an older id is on no later page, --cursor FILE has it; -f takes no --limit" {
-  cd "$HOME/spaces/acme"
+  cd "$OSP"
   local now out cur
   now=$(( EPOCHSECONDS * 1000 ))
   emit ANFS_EVENT_TEST_MS=$(( now - 300000 )) report.created p-1 title=x
@@ -825,7 +827,7 @@ deadline" ]
 }
 
 @test "--cursor: an offset at a line mid-file resumes at the next line, not the next id; one past the end warns once and reads from 0" {
-  cd "$HOME/spaces/acme"
+  cd "$OSP"
   now=$(( EPOCHSECONDS * 1000 ))
   emit ANFS_EVENT_TEST_MS=$(( now - 1000 )) report.created r-a title=a
   emit ANFS_EVENT_TEST_MS=$(( now - 3000 )) report.created r-b title=b
@@ -847,7 +849,7 @@ deadline" ]
 }
 
 @test "--cursor -f --once: each run takes the next event, already in the log or appended while it waits" {
-  cd "$HOME/spaces/acme"
+  cd "$OSP"
   ev ls acme --cursor "$T/c" >/dev/null
   emit report.created r-1 title=x
   emit report.created r-2 title=x
@@ -868,7 +870,7 @@ deadline" ]
 }
 
 @test "--cursor: older months not in the map are done, a newer month's file is read from its start" {
-  cd "$HOME/spaces/acme"
+  cd "$OSP"
   mkdir -p "$EV/acmeroot22"
   emit ANFS_EVENT_TEST_MS=1790000000000 report.created r-sep title=x   # 2026-09
   printf '{"v":1,"files":{},"last":"","at":"2026-10-01T00:00:00Z"}\n' > "$T/c"

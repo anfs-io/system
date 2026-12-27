@@ -13,32 +13,36 @@ setup() {
   export HOME="$T/home" XDG_CONFIG_HOME="$T/home/.config" XDG_DATA_HOME="$T/home/.local/share"
   export XDG_STATE_HOME="$T/home/.local/state" XDG_CACHE_HOME="$T/home/.cache" ANFS_LOG=off
   LIB="$(cd "$BATS_TEST_DIRNAME/../../../distro/lib/anfs" && pwd)"
-  S="$HOME/.local/share/anfs/sources" SPACES="$HOME/.local/share/anfs/spaces"
-  # acme: its default source a link to $T/acme (spaces/ and packages/), its tree in the spaces' home (XDG's)
-  mkdir -p "$S/acme" "$T/acme/spaces/tech/web" "$T/acme/packages/x" "$SPACES/acme/tech/web/repo" "$SPACES/stray"
+  S="$HOME/.local/share/anfs/sources" ORGS="$HOME/.local/share/anfs/organizations"
+  # acme: its default source a link to $T/acme (spaces/ and packages/), its tree under its
+  # organisation's directory (organizations/acme/spaces, XDG's), a job of it beside
+  mkdir -p "$S/acme" "$T/acme/spaces/tech/web" "$T/acme/packages/x" "$ORGS/acme/spaces/tech/web/repo" "$ORGS/stray/spaces" \
+    "$ORGS/acme/jobs/j/kernel"
+  SPACES="$ORGS/acme/spaces"
   ln -s "$T/acme" "$S/acme/anfs"
   : > "$T/acme/spaces/space.yml"
-  printf 'id: aaaaaaaaaa\n' > "$SPACES/acme/space.yml"
-  printf 'id: bbbbbbbbbb\n' > "$SPACES/acme/tech/space.yml"
+  printf 'id: aaaaaaaaaa\n' > "$SPACES/space.yml"
+  printf 'id: bbbbbbbbbb\n' > "$SPACES/tech/space.yml"
   source "$LIB/paths.sh"
   source "$LIB/scope.sh"
 }
 
 at() { anfs_scope_at "$1" && echo "$ANFS_SCOPE_ORG|$ANFS_SCOPE_SPACE"; }
 
-@test "scope_at: the tree, a sub-space, a source checkout (through its link); none outside" {
-  [ "$(at "$SPACES/acme")" = "acme|acme" ]
-  [ "$(at "$SPACES/acme/tech/web/repo")" = "acme|acme/tech" ]
+@test "scope_at: the tree, a sub-space, a job, a source checkout (through its link); none outside" {
+  [ "$(at "$SPACES")" = "acme|acme" ]
+  [ "$(at "$SPACES/tech/web/repo")" = "acme|acme/tech" ]
+  [ "$(at "$ORGS/acme/jobs/j/kernel")" = "acme|" ]
   [ "$(at "$T/acme/packages/x")" = "acme|" ]
   [ "$(at "$S/acme/anfs/spaces/tech")" = "acme|acme" ]
   run anfs_scope_at "$HOME"; [ "$status" -eq 1 ]
-  run anfs_scope_at "$SPACES"; [ "$status" -eq 1 ]
+  run anfs_scope_at "$ORGS"; [ "$status" -eq 1 ]
   # a folder of the tree that is no organisation
-  run anfs_scope_at "$SPACES/stray"; [ "$status" -eq 1 ]
+  run anfs_scope_at "$ORGS/stray/spaces"; [ "$status" -eq 1 ]
 }
 
 @test "scope_org: only with ANFS_SCOPE=directory, without --all, for the command typed; the line on stderr" {
-  cd "$SPACES/acme/tech"
+  cd "$SPACES/tech"
   run anfs_scope_org false; [ "$status" -eq 1 ]
   export ANFS_SCOPE=directory
   run --separate-stderr anfs_scope_org false
@@ -57,7 +61,7 @@ at() { anfs_scope_at "$1" && echo "$ANFS_SCOPE_ORG|$ANFS_SCOPE_SPACE"; }
 
 @test "scope_name: a child of the space you are in, else of the organisation; 1 with a /, 2 outside" {
   export ANFS_SCOPE=directory
-  cd "$SPACES/acme/tech/web/repo"
+  cd "$SPACES/tech/web/repo"
   anfs_scope_name frontend && [ "$REPLY" = acme/tech/frontend ]
   cd "$T/acme/packages"
   anfs_scope_name m && [ "$REPLY" = acme/m ]
@@ -70,7 +74,7 @@ at() { anfs_scope_at "$1" && echo "$ANFS_SCOPE_ORG|$ANFS_SCOPE_SPACE"; }
 @test "scope_name with <exists>: a child, the space itself, a sibling, up to the organisation; 3 naming what was tried" {
   export ANFS_SCOPE=directory
   known() { case "$1" in acme/tech|acme/ops|acme) return 0 ;; esac; return 1; }
-  cd "$SPACES/acme/tech/web/repo"
+  cd "$SPACES/tech/web/repo"
   anfs_scope_name tech known && [ "$REPLY" = acme/tech ]
   anfs_scope_name ops known && [ "$REPLY" = acme/ops ]
   anfs_scope_name acme known && [ "$REPLY" = acme ]

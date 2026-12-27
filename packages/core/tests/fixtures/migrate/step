@@ -22,7 +22,7 @@ case "$what" in
   spaces)
     for d in "$ANFS_DATA_HOME"/spaces/*/; do
       [[ -d "$d" ]] || continue
-      d="${d%/}"; anfs_root data.organizations; REPLY="$REPLY/${d##*/}/spaces"
+      d="${d%/}"; anfs_space_dir "${d##*/}"
       anfs_migrate_move "$d" "$REPLY" "its spaces" || exit 1
     done ;;
   jobs)
