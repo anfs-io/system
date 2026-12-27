@@ -37,6 +37,9 @@ meta:
   # its check at the git hooks (agm git check commit-msg; lib/anfs/git.sh): a commit in a job's
   # worktree gets the job's item, Dsm-Item: (lib/agm/job.sh); the hook runner calls it
   git: {checks: [commit-msg]}
+  # anfs migrate's step (core's lib/anfs/migrate.sh; anfs-384f5): the jobs to their organisations,
+  # after wsm's spaces (lib/agm/migrate.sh)
+  migrate: {order: 20, run: [agm, __migrate]}
   ui: {plugin: ui}
   rpc: true
   section: {schema: section.schema.yml, command: true}

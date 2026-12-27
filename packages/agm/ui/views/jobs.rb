@@ -4,7 +4,8 @@ require_relative "harnesses"
 
 module Views
   # This host's jobs (agm job list; one: agm job show): one piece of work each, in its own git
-  # worktrees on one branch, its scratch and test VMs beside them (the paths register, anfs-61j5z).
+  # worktrees on one branch, its scratch and test VMs beside them, in its organisation
+  # (organizations/<org>/jobs/<job>: the paths register, anfs-61j5z, anfs-384f5).
   # Admin's: a job is this machine's. Read only: a job is made, merged and removed at a terminal
   # (agm job create, merge, remove), shown as the commands.
   module Jobs
@@ -114,7 +115,7 @@ module Views
         end
       end
 
-      # Its test VMs' pmm projects (vms/<name>/pmm.yml), the machines each names
+      # Its test VMs' pmm projects (machines/<name>/pmm.yml in the job), the machines each names
       def vms(list)
         section(class: "jobs-vms mt-6") do
           h2(class: "mb-2 text-sm font-semibold") { "Test VMs" }

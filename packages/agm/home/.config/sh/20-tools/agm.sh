@@ -22,7 +22,7 @@ agm() {
 }
 
 # --- the job sandbox (anfs-1v8a2) ----------------------------------------------------------------
-# An interactive shell that goes into a job (<jobs home>/<job>/..., or its scratch) turns the job's
+# An interactive shell that goes into a job (organizations/<org>/jobs/<job>/..., or its scratch) turns the job's
 # sandbox on: `agm sandbox __env <job>` makes it and prints its variables, a line each (NAME
 # TAB value: set; -NAME: unset; +PATH TAB dirs: put first), which are set here and recorded in this
 # shell's own environment (ANFS_SANDBOX_CHANGED: the names; ANFS_SANDBOX_WAS_<NAME>: s<value>, or u
@@ -30,7 +30,8 @@ agm() {
 # and `agm sandbox show` can say what changed. Nothing is written but the sandbox (in the
 # job's scratch). An agent working in the job: agm says so, in one line, and it stays off until
 # the shell leaves the job. Never in a shell that is not interactive, nor in an agent's
-# (AGM_AGENT). The roots (the jobs home, the scratches') are agm's, asked once a shell, when the
+# (AGM_AGENT). The roots (the organisations', the cache's: <root>/<org>/jobs/<job>/ and
+# <root>/<org>/jobs/<job>/scratch/) are agm's, asked once a shell, when the
 # shell first leaves its home directory, or starts elsewhere. zsh: chpwd (add-zsh-hook); bash:
 # PROMPT_COMMAND, when the directory changed. Portable sh between bash 5 and zsh (no arrays).
 
@@ -150,15 +151,17 @@ _agm_sb_chpwd() {
   fi
   _agm_sb_r="$_AGM_SB_JOBS"
   if [ -n "$_agm_sb_r" ]; then
-    case "$PWD/" in "$_agm_sb_r"/*/*)
+    case "$PWD/" in "$_agm_sb_r"/*/jobs/*/*)
       _agm_sb_rest="${PWD#"$_agm_sb_r"/}"
+      _agm_sb_rest="${_agm_sb_rest#*/jobs/}"
       _agm_sb_job="${_agm_sb_rest%%/*}" ;;
     esac
   fi
   _agm_sb_r="$_AGM_SB_SCRATCH"
   if [ -z "$_agm_sb_job" ] && [ -n "$_agm_sb_r" ]; then
-    case "$PWD/" in "$_agm_sb_r"/*/scratch/*)
+    case "$PWD/" in "$_agm_sb_r"/*/jobs/*/scratch/*)
       _agm_sb_rest="${PWD#"$_agm_sb_r"/}"
+      _agm_sb_rest="${_agm_sb_rest#*/jobs/}"
       _agm_sb_job="${_agm_sb_rest%%/*}" ;;
     esac
   fi

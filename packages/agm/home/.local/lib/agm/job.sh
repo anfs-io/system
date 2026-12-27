@@ -2,17 +2,20 @@
 # agm's jobs (agm job): one piece of work on the toolkit, in its own git worktrees. They were
 # `anfs work` (anfs/anfs's anfs-work) until agm took them (anfs-x11ls: jobs are agents' work);
 # anfsd's dispatch (a rule's job:) runs agm job new, path and env, and anfs/anfsd depends on agm,
-# so every host that runs anfsd has them. A job is a directory under the jobs home
-# ($XDG_DATA_HOME/anfs/jobs, a standard: core's anfs_jobs_home) holding a worktree of every repo the
-# work touches, all on one branch named for the job:
+# so every host that runs anfsd has them. A job is a directory in its organisation's jobs/
+# (~/.local/share/anfs/organizations/<org>/jobs/<job>, the paths register's job: core's
+# anfs_job_dir; anfs-384f5) holding a worktree of every repo the work touches, all on one branch
+# named for the job. Its organisation is its space's (the one `create` runs in), else its first
+# repo's; its name and its number are host-wide (no two organisations have a job of one name):
 #
-#   <jobs home>/<job>/
+#   organizations/<org>/jobs/<job>/
 #     kernel/  extensions/  anfs/   worktrees of the clones under ~/.local/share/anfs/sources/
 #     docs/                      a worktree of a repository an installed space clones
-#     vms/<name>/                a test VM's pmm project (pmm.yml): the paths register's vm
-#     .job.yml                   the job: its branch, its number, its item, its repos and where
-#                                each came from
-#   ~/.cache/anfs/jobs/<job>/scratch/   what the job throws away (the register's scratch)
+#     machines/<name>/           a test VM's pmm project (pmm.yml): the paths register's vm
+#     .job.yml                   the job: its branch, its number, its organisation, its item, its
+#                                repos and where each came from
+#   ~/.cache/anfs/organizations/<org>/jobs/<job>/scratch/   what the job throws away (the
+#                                register's scratch)
 #
 # Where each goes is the paths register's (core's lib/anfs/paths, anfs-61j5z): `agm job path <job>
 # scratch|vms` says it, `agm job show` lists the VMs, `agm job remove` takes the scratch with the
@@ -21,8 +24,8 @@
 # The checkouts under sources/ are the live install (the tools on PATH are linked from them) and
 # stay on main. A job's number keeps two jobs' tests apart on one host: `agm job env` and `run`
 # derive a socket directory, an ssh port range and a TMPDIR from it (_aj_job_env). ANFS_JOB=<job>
-# <tool> (a job's copy of a tool, on live data) is core's: lib/anfs/job.sh, which finds the same
-# jobs home.
+# <tool> (a job's copy of a tool, on live data) is core's: lib/anfs/job.sh, which finds the job the
+# same way.
 #
 # A job's worktrees are a noun of their own (anfs-gptfs Q24): `agm worktree create|list|remove
 # <repo...> [--job <job>]`, the job the current directory's by default (was `agm job add`).
@@ -43,9 +46,13 @@
 # shellcheck source=/dev/null
 source "$ANFS_LIB_DIR/files.sh"   # anfs_lock: the job numbers' lock
 
-# The jobs home (core's anfs_jobs_home: the paths register's data.jobs root), for this run
-anfs_jobs_home
-AJ_HOME="$REPLY"
+# The organisations' root (the paths register's data.organizations): every organisation's jobs/ is
+# in it, a job at <root>/<org>/jobs/<job> (core's anfs_job_dir finds it)
+anfs_root data.organizations
+AJ_ROOT="$REPLY"
+# The organisation a job being made goes into (create's, rename's: the job's own), set before its
+# directory is asked for
+AJ_NEW_ORG=""
 # Where a job's per-number directories go (the sockets, TMPDIR). /tmp, not $TMPDIR: macOS's is
 # too long for a socket's path. Tests point it elsewhere.
 : "${ANFS_JOB_TMP:=/tmp}"
@@ -102,7 +109,7 @@ cli_cmd "job path" "The job's directory, one repo's worktree in it, its scratch 
 
 The job's directory; with a repo, that repo's worktree in it; with scratch,
 what the job throws away (in the cache, removed with the job); with vms, where
-its test VMs' pmm projects go (vms/<name>/pmm.yml). Where each is comes from
+its test VMs' pmm projects go (machines/<name>/pmm.yml). Where each is comes from
 the paths register (anfs path list). -p makes it" --arg "job" \
   --arg "[repo]: a repo of the job, or scratch, or vms" \
   --opt "-p --parents: Make the directory (scratch, vms), and its parents" --grant-write-if parents \
@@ -201,11 +208,12 @@ cli_topic sandboxes "The person's job sandbox: what the shell's hook sets, and w
 cli_topic jobs "Jobs: worktrees on one branch, their numbers, and ANFS_JOB"
 topic_jobs() {
   cat <<'EOF'
-A job is <jobs home>/<job>/: a git worktree per repo, all on the branch <job>, and .job.yml.
-The jobs home is the paths register's data.jobs root, ~/.local/share/anfs/jobs (anfs path list;
-anfs path update data.jobs=<dir> moves it). agm job cd <job> goes there. Beside each job's
-worktrees: vms/<name>/ (its test VMs' pmm projects: agm job path <job> vms) and, in the cache,
-its scratch (agm job path <job> scratch), which agm job remove takes with it.
+A job is organizations/<org>/jobs/<job>/: a git worktree per repo, all on the branch <job>,
+and .job.yml. Its organisation is the space's it was made in (else its first repo's); its name
+and number are host-wide. The organisations' root is the paths register's data.organizations,
+~/.local/share/anfs/organizations (anfs path list). agm job cd <job> goes there. Beside each
+job's worktrees: machines/<name>/ (its test VMs' pmm projects: agm job path <job> vms) and, in
+the cache, its scratch (agm job path <job> scratch), which agm job remove takes with it.
 The checkouts under ~/.local/share/anfs/sources/ stay on main. Each job has a number,
 and its variables (agm job env) keep its tests apart from other jobs' and from the live
 install: PMM_SOCK_DIR, PMM_SSH_PORT_BASE, TMPDIR, ROUNDTRIP_SRC_ROOT.
@@ -232,7 +240,7 @@ EOF
 # What completion asks for: file names only
 complete_job() {
   local f
-  for f in "$AJ_HOME"/*/.job.yml; do
+  for f in "$AJ_ROOT"/*/jobs/*/.job.yml; do
     [[ -f "$f" ]] || continue
     f="${f%/.job.yml}"
     printf '%s\n' "${f##*/}"
@@ -249,8 +257,44 @@ _aj_require_yq() { anfs_require yq "brew install yq"; }
 
 # --- a job on disk ------------------------------------------------------------------------------
 
-_aj_job_dir() { printf '%s\n' "$AJ_HOME/$1"; }
-_aj_job_file() { printf '%s\n' "$AJ_HOME/$1/.job.yml"; }
+# A job's directory: the organisation's that has it, else (a job being made) AJ_NEW_ORG's
+_aj_job_dir() {
+  if anfs_job_dir "$1"; then printf '%s\n' "$REPLY"
+  else printf '%s\n' "$AJ_ROOT/${AJ_NEW_ORG:-.none}/jobs/$1"
+  fi
+}
+_aj_job_file() { printf '%s\n' "$(_aj_job_dir "$1")/.job.yml"; }
+
+# Every job's .job.yml, one a line, in every organisation, by the job's name (host-wide)
+_aj_job_files() {
+  local f j
+  for f in "$AJ_ROOT"/*/jobs/*/.job.yml; do
+    [[ -f "$f" ]] || continue
+    j="${f%/.job.yml}"
+    printf '%s\t%s\n' "${j##*/}" "$f"
+  done | LC_ALL=C sort -t $'\t' -k1,1 | cut -f2-
+  return 0
+}
+
+# The organisation a job made here goes into, into AJ_NEW_ORG: the space's (or the job's) the
+# current directory is in, else the first repo's (<origin>...: a source's clone, sources/<org>/...,
+# or a space's clone, organizations/<org>/spaces/...), else your own organisation (anfs
+# organization). Dies when none is found.
+_aj_choose_org() {
+  local o
+  AJ_NEW_ORG=""
+  if anfs_space_path "$PWD"; then AJ_NEW_ORG="${REPLY%%/*}"; return 0; fi
+  case "$PWD/" in "$AJ_ROOT"/*/jobs/*) o="${PWD#"$AJ_ROOT"/}"; AJ_NEW_ORG="${o%%/*}"; return 0 ;; esac
+  for o in "$@"; do
+    case "$o/" in
+      "$ANFS_SOURCES_HOME"/*/*) o="${o#"$ANFS_SOURCES_HOME"/}"; AJ_NEW_ORG="${o%%/*}"; return 0 ;;
+    esac
+    if anfs_space_path "$o"; then AJ_NEW_ORG="${REPLY%%/*}"; return 0; fi
+  done
+  gitsrc_collect 2>/dev/null || true
+  if gitsrc_own_repo 2>/dev/null; then AJ_NEW_ORG="$GITSRC_OWN_ORG"; return 0; fi
+  anfs_die "no organisation for the job: make it in a space (wsm list), or from a source's repo"
+}
 
 # A job's name is its branch's: a valid branch name, and one directory (no /). Not main or master:
 # such a job would take over the branch its work merges into, and remove would delete it.
@@ -264,7 +308,7 @@ _aj_valid_job() {
 
 _aj_job_exists() {
   _aj_valid_job "$1"
-  [[ -f "$(_aj_job_file "$1")" ]] || anfs_die "no job '$1' in $(anfs_display "$AJ_HOME") (agm job list)"
+  [[ -f "$(_aj_job_file "$1")" ]] || anfs_die "no job '$1' in any organisation ($(anfs_display "$AJ_ROOT")/*/jobs; agm job list)"
 }
 
 _aj_job_number() { yq -r '.number' "$(_aj_job_file "$1")"; }
@@ -276,13 +320,12 @@ _aj_job_repos() {
   yq -r '.repos[] | [.name, .origin, .base, .main] | @tsv' "$(_aj_job_file "$1")"
 }
 
-# The lowest number no job has, from 1
+# The lowest number no job has, from 1: host-wide, every organisation's jobs
 _aj_free_number() {
   local f n=1 taken=" "
-  for f in "$AJ_HOME"/*/.job.yml; do
-    [[ -f "$f" ]] || continue
+  while IFS= read -r f; do
     taken+="$(yq -r '.number' "$f") "
-  done
+  done < <(_aj_job_files)
   while [[ "$taken" == *" $n "* ]]; do n=$((n + 1)); done
   echo "$n"
 }
@@ -292,8 +335,8 @@ _aj_free_number() {
 # one waiter takes it over); one held for 10 s is 75.
 _AW_NUMBERS_LOCK=""
 _aj_lock_numbers() {
-  local lock="$AJ_HOME/.numbers.lock"
-  mkdir -p "$AJ_HOME"
+  local lock="$AJ_ROOT/.numbers.lock"
+  mkdir -p "$AJ_ROOT"
   anfs_lock "$lock" 100 ||
     anfs_fail 75 "another agm job create holds $(anfs_display "$lock") ($ANFS_LOCK_WHY)"
   _AW_NUMBERS_LOCK="$lock"
@@ -482,7 +525,7 @@ _aj_remove_plan() {
   _agm_say "  delete   $(anfs_display "$dir") (the job's directory)"
 }
 
-# The job's directory in the cache (its scratch's parent: <cache.jobs root>/<job>), into REPLY;
+# The job's directory in the cache (its scratch's parent: the cache's organizations/<org>/jobs/<job>), into REPLY;
 # empty when the register puts the scratch elsewhere
 _aj_job_cache() {
   _aj_job_place "$1" scratch
@@ -616,12 +659,15 @@ cmd_job_create() {
     job="$REPLY"
     _aj_valid_job "$job"
   fi
+  # a job's name is host-wide: one of any organisation is taken
+  if anfs_job_dir "$job"; then anfs_fail 73 "job '$job' exists ($(anfs_display "$REPLY"))"; fi
+  _aj_choose_org "${origins[@]}"
   dir=$(_aj_job_dir "$job")
   [[ ! -e "$dir" ]] || anfs_fail 73 "job '$job' exists ($(anfs_display "$dir"))"
   if _agm_dry; then
     local ok=true
     _agm_plan_head "job create $job ${names[*]}"
-    _agm_say "  make     $(anfs_display "$dir") and its .job.yml (branch $job, number $(_aj_free_number)${AJ_ITEM:+, item $AJ_ITEM})"
+    _agm_say "  make     $(anfs_display "$dir") and its .job.yml (branch $job, number $(_aj_free_number), organisation $AJ_NEW_ORG${AJ_ITEM:+, item $AJ_ITEM})"
     for i in "${!names[@]}"; do _aj_join_plan "$job" "${names[$i]}" "${origins[$i]}" "$from" || ok=false; done
     if ! $ok; then _agm_say "  the run would stop there and take back what it made: nothing is made"; _agm_plan_end; return 1; fi
     _agm_plan_end
@@ -632,8 +678,8 @@ cmd_job_create() {
   _aj_lock_numbers
   [[ ! -e "$dir" ]] || { _aj_unlock_numbers; anfs_fail 73 "job '$job' exists ($(anfs_display "$dir"))"; }
   mkdir -p "$dir"
-  J="$job" NUM="$(_aj_free_number)" C="$(date -u +%Y-%m-%dT%H:%M:%SZ)" I="${AJ_ITEM:-}" \
-    yq -n '.branch = strenv(J) | .number = (strenv(NUM) | tonumber) | .created = strenv(C) | .item = strenv(I) |
+  J="$job" NUM="$(_aj_free_number)" C="$(date -u +%Y-%m-%dT%H:%M:%SZ)" I="${AJ_ITEM:-}" O="$AJ_NEW_ORG" \
+    yq -n '.branch = strenv(J) | .number = (strenv(NUM) | tonumber) | .org = strenv(O) | .created = strenv(C) | .item = strenv(I) |
       .repos = [] | del(.item | select(. == ""))' > "$dir/.job.yml"
   _aj_unlock_numbers
   for i in "${!names[@]}"; do
@@ -780,13 +826,12 @@ cmd_job_list() {
   local f job repos
   _aj_require_yq
   {
-    for f in "$AJ_HOME"/*/.job.yml; do
-      [[ -f "$f" ]] || continue
+    while IFS= read -r f; do
       job=$(basename "$(dirname "$f")")
       repos=$(yq -r '[.repos[].name] | join(" ")' "$f")
       _aj_job_state "$job"
       anfs_row "$job" "$(yq -r '.branch' "$f")" "$repos" "$REPLY" "$(yq -r '.number' "$f")" "$(yq -r '.item // ""' "$f")"
-    done
+    done < <(_aj_job_files)
   } | anfs_table
 }
 
@@ -828,13 +873,16 @@ cmd_job_show() {
 # A job's own place beside its worktrees (the paths register, anfs-61j5z Q2): its scratch (in the
 # cache) or its VMs' directory, into REPLY. Usage: _aj_job_place <job> scratch|vms
 _aj_job_place() {
+  local -a org=()
+  # a job not made yet (create's, rename's new name): the organisation it goes into
+  anfs_job_org "$1" || [[ -z "$AJ_NEW_ORG" ]] || org=("org=$AJ_NEW_ORG")
   case "$2" in
-    scratch) anfs_path_reply scratch "" "job=$1" ;;
-    vms)     anfs_path_reply vm "" "job=$1" ;;
+    scratch) anfs_path_reply scratch "" "job=$1" ${org[@]+"${org[@]}"} ;;
+    vms)     anfs_path_reply vm "" "job=$1" ${org[@]+"${org[@]}"} ;;
   esac || anfs_die "the paths register: $ANFS_PATH_ERROR (anfs path list)"
 }
 
-# The job's test VMs: each vms/<name>/ with a pmm.yml, "<name>\t<path>\t<machines>" a line (the
+# The job's test VMs: each machines/<name>/ with a pmm.yml, "<name>\t<path>\t<machines>" a line (the
 # machines its pmm.yml names, space-separated)
 _aj_job_vms() {
   local d m
@@ -956,7 +1004,7 @@ _aj_rename_blocks() {
     [[ -n "$pid" ]] || continue
     echo "${cmd:-a process} (pid $pid) is in it ($(anfs_display "$at")): a shell of the person's (its sandbox) or an agent's; leave it first"
   done < <(_aj_cwds_in "$dir" "$cache")
-  [[ -z "$(_aj_job_vms "$job")" ]] || echo "it has test VMs ($(anfs_display "$dir/vms")): their machines' pmm projects stay where they are (pmm remove them first)"
+  [[ -z "$(_aj_job_vms "$job")" ]] || echo "it has test VMs ($(anfs_display "$dir/machines")): their machines' pmm projects stay where they are (pmm remove them first)"
 }
 
 cmd_job_update() {
@@ -986,6 +1034,9 @@ cmd_job_update() {
   local oldcache="" newcache=""
   if [[ -n "$new" ]]; then
     _aj_valid_job "$new"
+    # renamed in its own organisation; a name is host-wide
+    anfs_job_org "$job" && AJ_NEW_ORG="$REPLY"
+    if anfs_job_dir "$new"; then anfs_fail 73 "job '$new' exists ($(anfs_display "$REPLY"))"; fi
     newdir=$(_aj_job_dir "$new")
     [[ ! -e "$newdir" ]] || anfs_fail 73 "job '$new' exists ($(anfs_display "$newdir"))"
     for f in "${!names[@]}"; do
@@ -1103,10 +1154,9 @@ cli_git_check_commit_msg() {
   local msg="${1:-}" top item
   [[ -n "$msg" && -f "$msg" ]] || return 0
   top=$(git rev-parse --show-toplevel 2>/dev/null) || return 0
-  case "$top/" in "${AJ_HOME%/}"/*/*) ;; *) return 0 ;; esac
-  top="${top#"${AJ_HOME%/}"/}" top="${top%%/*}"
-  [[ "$top" != .* && -f "$AJ_HOME/$top/.job.yml" ]] || return 0
-  item=$(yq -r '.item // ""' "$AJ_HOME/$top/.job.yml" 2>/dev/null) || return 0
+  _aj_job_at "$top" || return 0
+  top="$REPLY"
+  item=$(yq -r '.item // ""' "$(_aj_job_file "$top")" 2>/dev/null) || return 0
   [[ -n "$item" ]] || return 0
   # written, never read (the trailer is dsm's to parse): git adds it unless one of the key is there
   local key=Dsm-Item
@@ -1135,27 +1185,30 @@ _aj_sandbox_dir() {
   REPLY="$REPLY/sandbox"
 }
 
-# The roots the shell's hook matches the current directory against, a line each: the jobs home,
-# and the scratches' (<root>/<job>/scratch; empty when the register puts a job's scratch elsewhere)
+# The roots the shell's hook matches the current directory against, a line each: the
+# organisations' (a job is <root>/<org>/jobs/<job>/...), and the cache's, the scratches'
+# (<root>/<org>/jobs/<job>/scratch/...; empty when the register puts a job's scratch elsewhere)
 _aj_sandbox_roots() {
-  printf '%s\n' "${AJ_HOME%/}"
-  _aj_job_place x scratch
-  case "$REPLY" in */x/scratch) printf '%s\n' "${REPLY%/x/scratch}" ;; *) echo ;; esac
+  printf '%s\n' "${AJ_ROOT%/}"
+  if anfs_path_reply scratch "" org=x job=x; then
+    case "$REPLY" in */x/jobs/x/scratch) printf '%s\n' "${REPLY%/x/jobs/x/scratch}" ;; *) echo ;; esac
+  else echo
+  fi
 }
 
-# The job <dir> is in (the jobs home's, or a job's scratch), into REPLY; 1 when none
+# The job <dir> is in (an organisation's jobs/<job>/..., or a job's scratch), into REPLY; 1 when none
 _aj_job_at() {
   local d="$1" root rest
   REPLY=""
-  case "$d/" in "$AJ_HOME"/*/*)
-    rest="${d#"$AJ_HOME"/}" rest="${rest%%/*}"
-    [[ -n "$rest" && "$rest" != .* && -f "$AJ_HOME/$rest/.job.yml" ]] && { REPLY="$rest"; return 0; } ;;
+  case "$d/" in "$AJ_ROOT"/*/jobs/*/*)
+    rest="${d#"$AJ_ROOT"/}" rest="${rest#*/jobs/}" rest="${rest%%/*}"
+    [[ -n "$rest" && "$rest" != .* && -f "$(_aj_job_file "$rest")" ]] && { REPLY="$rest"; return 0; } ;;
   esac
   root=$(_aj_sandbox_roots | sed -n 2p)
   [[ -n "$root" ]] || return 1
-  case "$d/" in "$root"/*/scratch/*)
-    rest="${d#"$root"/}" rest="${rest%%/*}"
-    [[ -n "$rest" && "$rest" != .* && -f "$AJ_HOME/$rest/.job.yml" ]] && { REPLY="$rest"; return 0; } ;;
+  case "$d/" in "$root"/*/jobs/*/scratch/*)
+    rest="${d#"$root"/}" rest="${rest#*/jobs/}" rest="${rest%%/*}"
+    [[ -n "$rest" && "$rest" != .* && -f "$(_aj_job_file "$rest")" ]] && { REPLY="$rest"; return 0; } ;;
   esac
   return 1
 }
@@ -1242,10 +1295,10 @@ _aj_sandbox_vars() {
 
 # `agm sandbox __env <job>` (plumbing, agm.sh's hook): the sandbox made (its homes, the job's
 # TMPDIR), then its variables (_aj_sandbox_vars' lines). 75, said in one line, when an agent works
-# in the job; 3, silent, when <job> is no job (a directory under the jobs home that is none)
+# in the job; 3, silent, when <job> is no job (a directory under an organisation's jobs/ that is none)
 cmd_sandbox___env() {
   local job="${1:-}" sb name="" kind idle where k v
-  [[ -n "$job" && "$job" != */* && "$job" != .* && -f "$AJ_HOME/$job/.job.yml" ]] || exit 3
+  [[ -n "$job" && "$job" != */* && "$job" != .* && -f "$(_aj_job_file "$job")" ]] || exit 3
   _aj_require_yq
   IFS=$'\t' read -r name kind idle where < <(_aj_sandbox_agents "$job") || true
   if [[ -n "$name" ]]; then
@@ -1265,7 +1318,7 @@ cmd_sandbox___env() {
   _aj_sandbox_vars "$job"
 }
 
-# `agm sandbox __roots` (plumbing, agm.sh's hook): the jobs home, then the scratches' root
+# `agm sandbox __roots` (plumbing, agm.sh's hook): the organisations' root, then the cache's (the scratches')
 cmd_sandbox___roots() { _aj_sandbox_roots; }
 
 # The record's <WAS|IS> value of <NAME> into REPLY; 1 when it was unset (or is not recorded)
@@ -1360,7 +1413,7 @@ cmd_sandbox_remove() {
 topic_sandboxes() {
   cat <<'EOF'
 The person tries a job's commands in a shell that goes into the job: cd into
-<jobs home>/<job> (or below), or into its scratch (agm job path <job> scratch),
+organizations/<org>/jobs/<job> (or below), or into its scratch (agm job path <job> scratch),
 and agm's shell snippet (~/.config/sh/20-tools/agm.sh: zsh's chpwd hook, or
 bash's PROMPT_COMMAND) turns the job's sandbox on, in that interactive shell
 alone:
@@ -1550,8 +1603,8 @@ cmd_job_remove() {
   extras=$(_aj_job_extras "$dir")
   if [[ -n "$extras" ]]; then
     # a test VM's project: its machine (pmm's disk) is not the job's to remove
-    if grep -qx vms <<< "$extras"; then
-      problems+=("test VMs in $(anfs_display "$dir/vms") (pmm remove their machines first)")
+    if grep -qx machines <<< "$extras"; then
+      problems+=("test VMs in $(anfs_display "$dir/machines") (pmm remove their machines first)")
     fi
     problems+=("files in $(anfs_display "$dir") that are in no worktree")
     lost+=("$(sed 's|^|  |' <<< "$extras")")

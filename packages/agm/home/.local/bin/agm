@@ -31,6 +31,7 @@
 # env), their worktrees (agm worktree) and the person's sandbox in one (agm sandbox);
 # lib/agm/interaction.sh: interaction candidates (agm interaction create|list). They were
 # `anfs work` (anfs/anfs's anfs-work) and `anfs interaction` (core's) until anfs-x11ls.
+# lib/agm/migrate.sh: anfs migrate's step, the jobs moved to their organisations (agm __migrate).
 # lib/agm/upgrade.sh: the anfs layer's before and after hooks of core's anfs upgrade (agm
 # __upgrade, registered by install.sh: dispatch paused and drained, then anfsd and resume).
 set -euo pipefail
@@ -528,6 +529,9 @@ source "$AGM_HOME_DIR/lib/agm/message.sh"
 
 # shellcheck source=/dev/null
 source "$AGM_HOME_DIR/lib/agm/job.sh"
+# anfs migrate's step: the jobs to their organisations (agm __migrate; anfs-384f5)
+# shellcheck source=/dev/null
+source "$AGM_HOME_DIR/lib/agm/migrate.sh"
 # the anfs layer's hooks of core's anfs upgrade (agm __upgrade; anfs-c1d9b)
 # shellcheck source=/dev/null
 source "$AGM_HOME_DIR/lib/agm/upgrade.sh"

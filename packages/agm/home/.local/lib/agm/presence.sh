@@ -5,7 +5,7 @@
 #
 # What agm knows of an agent in a job:
 #   - its lifecycle hooks (agm hook run, every harness's adapter): before-edit's path, and start's
-#     directory, in a job (under the jobs home, anfs_jobs_home) note the session there, a file
+#     directory, in a job (organizations/<org>/jobs/<job>, core's anfs_job_dir) note the session there, a file
 #     each: $AGM_STATE_HOME/presence/<job>/<actor>, one line `<actor> TAB <epoch> TAB <path>`,
 #     written again at each; stop (the session's end) takes its files away, in every job, wherever
 #     its directory is; agm session remove those of the session it stops. The actor is who acts
@@ -23,17 +23,19 @@
 #   _agm_presence_rows <job>              its live notes, a line each: actor TAB age (s) TAB path
 #   _agm_presence_remove <job>            the job's notes, all of them
 
-# The job <path> is in (the jobs home's <job>/...), into REPLY; 1 when none
+# The job <path> is in (an organisation's jobs/<job>/...), into REPLY; 1 when none
 _agm_presence_job() {
   local home rest
   REPLY=""
-  anfs_jobs_home
+  anfs_root data.organizations
   home="${REPLY%/}"
   REPLY=""
-  case "$1" in "$home"/*/*) ;; *) return 1 ;; esac
+  case "$1" in "$home"/*/jobs/*/*) ;; *) return 1 ;; esac
   rest="${1#"$home"/}"
+  local org="${rest%%/*}"
+  rest="${rest#*/jobs/}"
   rest="${rest%%/*}"
-  [[ -n "$rest" && "$rest" != .* && -f "$home/$rest/.job.yml" ]] || return 1
+  [[ -n "$rest" && "$rest" != .* && -f "$home/$org/jobs/$rest/.job.yml" ]] || return 1
   REPLY="$rest"
 }
 

@@ -22,8 +22,9 @@ setup() {
   export ANFS_LOG=off ANFS_EVENT_LOG=off ANFS_TABLE=tsv GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
   export GIT_AUTHOR_NAME=tester GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=tester GIT_COMMITTER_EMAIL=t@t
   export ANFS_JOB_TMP="$T/tmp"
-  # the jobs home and the spaces' home: XDG's (job.sh's anfs_jobs_home, paths.sh's anfs_spaces_home)
-  JOBS_HOME="$XDG_DATA_HOME/anfs/jobs" SPACES="$XDG_DATA_HOME/anfs/spaces"
+  # the organisations' root, XDG's (anfs-384f5): a job at $ORGS/<org>/jobs/<job> (jd <job>), a
+  # space <org>/<rest> at $ORGS/<org>/spaces/<rest> (spd <id>)
+  ORGS="$XDG_DATA_HOME/anfs/organizations"
   [[ "$HOME" == "$T"/* ]] || return 1
   SOURCES="$HOME/.local/share/anfs/sources"
   mkdir -p "$HOME/.local/lib" "$HOME/.local/bin" "$HOME/.config/anfs" "$SOURCES" "$T/bare" "$T/seed"
@@ -40,6 +41,10 @@ setup() {
 }
 
 job() { "$AGM" job "$@"; }
+# A job's directory: the organisation's that has it, else anfs's (where these tests' jobs go)
+jd() { local d; for d in "$ORGS"/*/jobs/"$1"; do [[ -e "$d" ]] && { printf '%s\n' "$d"; return 0; }; done; printf '%s\n' "$ORGS/anfs/jobs/$1"; }
+# A space's directory, <org>[/<rest>]
+spd() { local o="${1%%/*}" r=""; [[ "$1" != */* ]] || r="/${1#*/}"; printf '%s\n' "$ORGS/$o/spaces$r"; }
 worktree() { "$AGM" worktree "$@"; }
 
 # A bare repo <owner>/<repo> with one commit on main, where ANFS_GITHUB reaches it (no .git, as
@@ -93,7 +98,7 @@ commit() {
   git -C "$1" commit -q -m "change $f"
 }
 # The job's yml, one key
-job_key() { yq -r ".$2" "$JOBS_HOME/$1/.job.yml"; }
+job_key() { yq -r ".$2" "$(jd "$1")/.job.yml"; }
 
 # A source anfs-dev whose root space.yml clones a repository docs, installed with wsm into the
 # spaces' home (the one root wsm has)
@@ -106,7 +111,7 @@ docs_space() {
   git -C "$dev" add -A && git -C "$dev" commit -q -m spaces
   ln -s "$CORE/packages/wsm/home/.local/bin/wsm" "$HOME/.local/bin/wsm"
   "$HOME/.local/bin/wsm" install -y anfs-dev >/dev/null
-  [ -d "$SPACES/anfs-dev/docs/.git" ]
+  [ -d "$(spd anfs-dev)/docs/.git" ]
 }
 
 @test "new with two repos: two worktrees on branch <job>, .job.yml, number 1; the next gets 2" {
@@ -114,18 +119,18 @@ docs_space() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"Job one (number 1)"* ]]
   for r in kernel extensions; do
-    [ "$(git -C "$JOBS_HOME/one/$r" symbolic-ref --short HEAD)" = one ]
-    [ "$(git -C "$JOBS_HOME/one/$r" rev-parse --git-common-dir)" = "$SOURCES/anfs/$r/.git" ]
+    [ "$(git -C "$(jd one)/$r" symbolic-ref --short HEAD)" = one ]
+    [ "$(git -C "$(jd one)/$r" rev-parse --git-common-dir)" = "$SOURCES/anfs/$r/.git" ]
   done
   [ "$(job_key one number)" = 1 ]
   [ "$(job_key one branch)" = one ]
-  [ "$(yq -r '[.repos[].name] | join(" ")' "$JOBS_HOME/one/.job.yml")" = "kernel extensions" ]
+  [ "$(yq -r '[.repos[].name] | join(" ")' "$(jd one)/.job.yml")" = "kernel extensions" ]
   # the live clones stay on main
   [ "$(git -C "$CORE_SRC" symbolic-ref --short HEAD)" = main ]
   run job new two
   [ "$status" -eq 0 ]
   [ "$(job_key two number)" = 2 ]
-  [ "$(yq -r '[.repos[].name] | join(" ")' "$JOBS_HOME/two/.job.yml")" = kernel ]
+  [ "$(yq -r '[.repos[].name] | join(" ")' "$(jd two)/.job.yml")" = kernel ]
 }
 
 @test "after removing the first job, a third gets its number" {
@@ -140,7 +145,7 @@ docs_space() {
   commit "$CORE_SRC"
   run job new old kernel --from main~1
   [ "$status" -eq 0 ]
-  [ "$(git -C "$JOBS_HOME/old/kernel" rev-parse HEAD)" = "$(git -C "$CORE_SRC" rev-parse main~1)" ]
+  [ "$(git -C "$(jd old)/kernel" rev-parse HEAD)" = "$(git -C "$CORE_SRC" rev-parse main~1)" ]
   run job new old kernel
   [ "$status" -eq 73 ]
 }
@@ -149,8 +154,8 @@ docs_space() {
   docs_space
   run job new d kernel docs
   [ "$status" -eq 0 ]
-  [ "$(git -C "$JOBS_HOME/d/docs" symbolic-ref --short HEAD)" = d ]
-  [ "$(git -C "$JOBS_HOME/d/docs" rev-parse --git-common-dir)" = "$SPACES/anfs-dev/docs/.git" ]
+  [ "$(git -C "$(jd d)/docs" symbolic-ref --short HEAD)" = d ]
+  [ "$(git -C "$(jd d)/docs" rev-parse --git-common-dir)" = "$(spd anfs-dev)/docs/.git" ]
 }
 
 @test "a repository of a nested space is found through wsm repo list's dir" {
@@ -166,13 +171,13 @@ docs_space() {
   "$HOME/.local/bin/wsm" install lgat/tech/site >/dev/null
   run job new w kernel web
   [ "$status" -eq 0 ]
-  [ "$(git -C "$JOBS_HOME/w/web" rev-parse --git-common-dir)" = "$SPACES/lgat/tech/site/repos/web/.git" ]
+  [ "$(git -C "$(jd w)/web" rev-parse --git-common-dir)" = "$(spd lgat/tech/site)/repos/web/.git" ]
 }
 
 @test "create is the verb, new its short form; job add is gone (worktree create)" {
   run job create c kernel
   [ "$status" -eq 0 ] || { echo "$output"; false; }
-  [ "$(git -C "$JOBS_HOME/c/kernel" symbolic-ref --short HEAD)" = c ]
+  [ "$(git -C "$(jd c)/kernel" symbolic-ref --short HEAD)" = c ]
   run job add c extensions
   [ "$status" -ne 0 ]
 }
@@ -181,10 +186,10 @@ docs_space() {
   job new one kernel >/dev/null
   run worktree create extensions --job one
   [ "$status" -eq 0 ] || { echo "$output"; false; }
-  [ "$(git -C "$JOBS_HOME/one/extensions" symbolic-ref --short HEAD)" = one ]
-  [ "$(yq -r '[.repos[].name] | join(" ")' "$JOBS_HOME/one/.job.yml")" = "kernel extensions" ]
+  [ "$(git -C "$(jd one)/extensions" symbolic-ref --short HEAD)" = one ]
+  [ "$(yq -r '[.repos[].name] | join(" ")' "$(jd one)/.job.yml")" = "kernel extensions" ]
   # the job the current directory is in
-  run bash -c 'cd "$1/one/kernel" && "$2" worktree create kernel' _ "$JOBS_HOME" "$AGM"
+  run bash -c 'cd "$1/kernel" && "$2" worktree create kernel' _ "$(jd one)" "$AGM"
   [ "$status" -eq 0 ]
   [[ "$output" == *"kernel is in job one already"* ]]
   run worktree create kernel --job nope
@@ -196,7 +201,7 @@ docs_space() {
 
 @test "worktree list: a row a repo of the job (the job here by default); --json" {
   job new one kernel extensions >/dev/null
-  run bash -c 'cd "$1/one" && "$2" worktree ls' _ "$JOBS_HOME" "$AGM"
+  run bash -c 'cd "$1" && "$2" worktree ls' _ "$(jd one)" "$AGM"
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   [[ "$output" == *kernel*one*clean* && "$output" == *extensions*one*clean* ]]
   run env -u ANFS_TABLE "$AGM" --json worktree ls --job one
@@ -212,22 +217,22 @@ docs_space() {
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   [[ "$output" == *extensions*remove*plan* ]]
   [ "$(tree)" = "$before" ]
-  ext=$(yq -r '.repos[] | select(.name == "extensions") | .origin' "$JOBS_HOME/one/.job.yml")
+  ext=$(yq -r '.repos[] | select(.name == "extensions") | .origin' "$(jd one)/.job.yml")
   git -C "$ext" show-ref --verify -q refs/heads/one
   run worktree remove extensions --job one
   [ "$status" -eq 0 ] || { echo "$output"; false; }
-  [ ! -e "$JOBS_HOME/one/extensions" ]
-  [ "$(yq -r '[.repos[].name] | join(" ")' "$JOBS_HOME/one/.job.yml")" = kernel ]
+  [ ! -e "$(jd one)/extensions" ]
+  [ "$(yq -r '[.repos[].name] | join(" ")' "$(jd one)/.job.yml")" = kernel ]
   ! git -C "$ext" show-ref --verify -q refs/heads/one
   # a commit not in main: refused, kept; -f -y takes it
-  echo x > "$JOBS_HOME/one/kernel/x" && git -C "$JOBS_HOME/one/kernel" add x && git -C "$JOBS_HOME/one/kernel" commit -qm x
+  echo x > "$(jd one)/kernel/x" && git -C "$(jd one)/kernel" add x && git -C "$(jd one)/kernel" commit -qm x
   run worktree remove kernel --job one
   [ "$status" -eq 1 ]
   [[ "$output" == *"1 commits not in main"* ]]
-  [ -e "$JOBS_HOME/one/kernel" ]
+  [ -e "$(jd one)/kernel" ]
   run worktree remove kernel --job one -f -y
   [ "$status" -eq 0 ] || { echo "$output"; false; }
-  [ ! -e "$JOBS_HOME/one/kernel" ]
+  [ ! -e "$(jd one)/kernel" ]
   run worktree remove kernel --job one
   [ "$status" -eq 1 ]
   [[ "$output" == *"not a repo of job one"* ]]
@@ -238,10 +243,10 @@ docs_space() {
   run job new l mine
   [ "$status" -eq 1 ]
   [[ "$output" == *"local path"* ]]
-  [ ! -e "$JOBS_HOME/l" ]
+  [ ! -e "$(jd l)" ]
   run job new u nosuch
   [ "$status" -eq 1 ]
-  [ ! -e "$JOBS_HOME/u" ]
+  [ ! -e "$(jd u)" ]
   run job new "a/b" kernel
   [ "$status" -eq 64 ]
   run job new "bad..name" kernel
@@ -255,7 +260,7 @@ docs_space() {
   git -C "$STACK_SRC" checkout -q -b half
   run job new half kernel extensions
   [ "$status" -eq 1 ]
-  [ ! -e "$JOBS_HOME/half" ]
+  [ ! -e "$(jd half)" ]
   run git -C "$CORE_SRC" worktree list
   [ "${#lines[@]}" -eq 1 ]
   not git -C "$CORE_SRC" show-ref --verify -q refs/heads/half
@@ -270,7 +275,7 @@ docs_space() {
   [ "${lines[0]}" = "unset ANFS_JOB ANFS_JOB_SAID ANFS_EVENT_SPOOL" ]
   local uid; uid=$(id -u)
   [[ "$output" == *"export ANFS_JOB_NAME=one"* ]]
-  [[ "$output" == *"export ROUNDTRIP_SRC_ROOT=$JOBS_HOME/one"* ]]
+  [[ "$output" == *"export ROUNDTRIP_SRC_ROOT=$(jd one)"* ]]
   [[ "$output" == *"export PMM_SOCK_DIR=$ANFS_JOB_TMP/pmm-job-$uid-1"* ]]
   [[ "$output" == *"export PMM_SSH_PORT_BASE=2322"* ]]
   [[ "$output" == *"export TMPDIR=$ANFS_JOB_TMP/anfs-job-$uid-1"* ]]
@@ -288,13 +293,13 @@ docs_space() {
   job new one kernel >/dev/null
   run job run one -- bash -c 'echo "$PWD $ANFS_JOB_NAME $PMM_SSH_PORT_BASE $TMPDIR"; [ -d "$TMPDIR" ]; exit 7'
   [ "$status" -eq 7 ]
-  [ "$output" = "$JOBS_HOME/one one 2322 $ANFS_JOB_TMP/anfs-job-$(id -u)-1" ]
+  [ "$output" = "$(jd one) one 2322 $ANFS_JOB_TMP/anfs-job-$(id -u)-1" ]
   run job run one
   [ "$status" -eq 64 ]
   # with a repo: in its worktree
   run job run one kernel -- pwd
   [ "$status" -eq 0 ]
-  [ "$output" = "$JOBS_HOME/one/kernel" ]
+  [ "$output" = "$(jd one)/kernel" ]
   run job run one docs -- pwd
   [ "$status" -eq 1 ]
 }
@@ -321,12 +326,12 @@ docs_space() {
 @test "path and show" {
   job new one kernel extensions >/dev/null
   run job path one
-  [ "$output" = "$JOBS_HOME/one" ]
+  [ "$output" = "$(jd one)" ]
   run job path one extensions
-  [ "$output" = "$JOBS_HOME/one/extensions" ]
+  [ "$output" = "$(jd one)/extensions" ]
   run job path one docs
   [ "$status" -eq 1 ]
-  commit "$JOBS_HOME/one/kernel"
+  commit "$(jd one)/kernel"
   run job show one
   [ "$status" -eq 0 ]
   [[ "$output" == *"Name: one"*"Number: 1"* ]] || { echo "$output"; return 1; }
@@ -347,10 +352,10 @@ docs_space() {
   job new d kernel >/dev/null
   job new a kernel extensions >/dev/null
   job new m kernel >/dev/null
-  echo x > "$JOBS_HOME/d/kernel/new-file"
-  commit "$JOBS_HOME/a/kernel"
-  commit "$JOBS_HOME/a/extensions"
-  commit "$JOBS_HOME/m/kernel"
+  echo x > "$(jd d)/kernel/new-file"
+  commit "$(jd a)/kernel"
+  commit "$(jd a)/extensions"
+  commit "$(jd m)/kernel"
   git -C "$CORE_SRC" merge -q --no-edit m
   run job list
   [ "$status" -eq 0 ]
@@ -375,24 +380,24 @@ docs_space() {
 
 @test "remove: refuses dirty and unmerged; removes a merged job's worktrees, branches and directory" {
   job new d kernel >/dev/null
-  echo x > "$JOBS_HOME/d/kernel/new-file"
+  echo x > "$(jd d)/kernel/new-file"
   run job remove d
   [ "$status" -eq 1 ]
   [[ "$output" == *"kernel: uncommitted changes"* ]]
-  [ -d "$JOBS_HOME/d/kernel" ]
+  [ -d "$(jd d)/kernel" ]
 
   job new u kernel extensions >/dev/null
-  commit "$JOBS_HOME/u/extensions"
+  commit "$(jd u)/extensions"
   run job remove u
   [ "$status" -eq 1 ]
   [[ "$output" == *"extensions: 1 commits not in main"* ]]
 
   job new m kernel extensions >/dev/null
-  commit "$JOBS_HOME/m/kernel"
+  commit "$(jd m)/kernel"
   git -C "$CORE_SRC" merge -q --no-edit m
   run job remove m
   [ "$status" -eq 0 ]
-  [ ! -e "$JOBS_HOME/m" ]
+  [ ! -e "$(jd m)" ]
   for r in "$CORE_SRC" "$STACK_SRC"; do
     not git -C "$r" show-ref --verify -q refs/heads/m
     not grep -q "/m/" < <(git -C "$r" worktree list)
@@ -409,11 +414,11 @@ machine_events() {
 @test "merge: fast-forwards each repo with commits, leaves the others; source.updated for each source that moved (anfs-591ku)" {
   export ANFS_EVENT_LOG=on
   job new f kernel extensions >/dev/null
-  commit "$JOBS_HOME/f/kernel"
-  commit "$JOBS_HOME/f/kernel" other
+  commit "$(jd f)/kernel"
+  commit "$(jd f)/kernel" other
   local before tip
   before=$(git -C "$CORE_SRC" rev-parse main)
-  tip=$(git -C "$JOBS_HOME/f/kernel" rev-parse HEAD)
+  tip=$(git -C "$(jd f)/kernel" rev-parse HEAD)
   run job merge f
   [ "$status" -eq 0 ]
   [[ "$output" == *"kernel"$'\t'"merged"$'\t'"2"$'\t'"${before:0:7}"$'\t'"${tip:0:7}"$'\t'"anfs/kernel"* ]]
@@ -444,8 +449,8 @@ tree() { (cd "$HOME" && find . -not -path ./.cache -not -path './.cache/*' | LC_
   run job new -n p kernel extensions
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   [[ "$output" == "Plan for agm job create p kernel extensions; nothing is changed (-n):"* ]]
-  [[ "$output" == *"make     ~/.local/share/anfs/jobs/p and its .job.yml (branch p, number 1)"* ]]
-  [[ "$output" == *"worktree kernel: ~/.local/share/anfs/jobs/p/kernel of ~/.local/share/anfs/sources/anfs/kernel, on a new branch p cut from main"* ]]
+  [[ "$output" == *"make     ~/.local/share/anfs/organizations/anfs/jobs/p and its .job.yml (branch p, number 1, organisation anfs)"* ]]
+  [[ "$output" == *"worktree kernel: ~/.local/share/anfs/organizations/anfs/jobs/p/kernel of ~/.local/share/anfs/sources/anfs/kernel, on a new branch p cut from main"* ]]
   [[ "$output" == *"worktree extensions: "* ]]
   [[ "$output" == *"Nothing is changed (-n)" ]]
   [ "$(tree)" = "$before" ]
@@ -459,7 +464,7 @@ tree() { (cd "$HOME" && find . -not -path ./.cache -not -path './.cache/*' | LC_
   run worktree create -n extensions kernel --job p
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   [[ "$output" == "Plan for agm worktree create extensions kernel --job p; nothing is changed (-n):"* ]]
-  [[ "$output" == *"worktree extensions: ~/.local/share/anfs/jobs/p/extensions"*"on a new branch p cut from main"* ]]
+  [[ "$output" == *"worktree extensions: ~/.local/share/anfs/organizations/anfs/jobs/p/extensions"*"on a new branch p cut from main"* ]]
   [[ "$output" == *"stays    kernel: in job p already"* ]]
   [ "$(tree)" = "$before" ]
 }
@@ -467,9 +472,9 @@ tree() { (cd "$HOME" && find . -not -path ./.cache -not -path './.cache/*' | LC_
 @test "merge -n: every repo checked, the rows (would merge), main unmoved; remove -n: what goes, nothing removed" {
   export ANFS_EVENT_LOG=on
   job new f kernel extensions >/dev/null
-  commit "$JOBS_HOME/f/kernel"
+  commit "$(jd f)/kernel"
   local before main tip
-  main=$(git -C "$CORE_SRC" rev-parse main) tip=$(git -C "$JOBS_HOME/f/kernel" rev-parse HEAD)
+  main=$(git -C "$CORE_SRC" rev-parse main) tip=$(git -C "$(jd f)/kernel" rev-parse HEAD)
   before=$(tree)
   run job merge -n f
   [ "$status" -eq 0 ] || { echo "$output"; false; }
@@ -484,11 +489,11 @@ tree() { (cd "$HOME" && find . -not -path ./.cache -not -path './.cache/*' | LC_
   ANFS_TABLE= run "$AGM" --json job merge -n f
   [ "$(yq -p json -r '.[0].status' <<< "$output")" = "would merge" ]
   # a repo that may not merge: the same refusal as the run
-  echo x > "$JOBS_HOME/f/kernel/dirt"
+  echo x > "$(jd f)/kernel/dirt"
   run job merge -n f
   [ "$status" -eq 1 ]
   [[ "$output" == *"not merging job f, nothing merged: kernel: uncommitted changes"* ]]
-  rm "$JOBS_HOME/f/kernel/dirt"
+  rm "$(jd f)/kernel/dirt"
   # remove: refused without -f (its commits not in main); -f -n names what is lost and what goes
   run job remove -n f
   [ "$status" -eq 1 ]
@@ -496,24 +501,24 @@ tree() { (cd "$HOME" && find . -not -path ./.cache -not -path './.cache/*' | LC_
   run job remove -n -f f
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   [[ "$output" == "Plan for agm job remove -f f; nothing is changed (-n):"*"Removing job f loses:"* ]]
-  [[ "$output" == *"worktree remove ~/.local/share/anfs/jobs/f/kernel"*"(--force)"* ]]
+  [[ "$output" == *"worktree remove ~/.local/share/anfs/organizations/anfs/jobs/f/kernel"*"(--force)"* ]]
   [[ "$output" == *"branch   delete f in ~/.local/share/anfs/sources/anfs/kernel (-f: its commits not in main are lost)"* ]]
   [[ "$output" == *"branch   delete f in ~/.local/share/anfs/sources/anfs/extensions (merged into main)"* ]]
-  [[ "$output" == *"delete   ~/.local/share/anfs/jobs/f (the job's directory)"* ]]
+  [[ "$output" == *"delete   ~/.local/share/anfs/organizations/anfs/jobs/f (the job's directory)"* ]]
   [ "$(tree)" = "$before" ]
   # -f without -y, no terminal: the plan, then the question (77)
   run job remove -f f </dev/null
   [ "$status" -eq 77 ]
-  [[ "$output" == *"agm job remove -f f will:"*"delete   ~/.local/share/anfs/jobs/f"* ]]
+  [[ "$output" == *"agm job remove -f f will:"*"delete   ~/.local/share/anfs/organizations/anfs/jobs/f"* ]]
   [ "$(tree)" = "$before" ]
 }
 
 @test "merge --json: one row a repo, the full commits" {
   job new j kernel >/dev/null
-  commit "$JOBS_HOME/j/kernel"
+  commit "$(jd j)/kernel"
   local before tip
   before=$(git -C "$CORE_SRC" rev-parse main)
-  tip=$(git -C "$JOBS_HOME/j/kernel" rev-parse HEAD)
+  tip=$(git -C "$(jd j)/kernel" rev-parse HEAD)
   run env -u ANFS_TABLE "$AGM" --json job merge j
   [ "$status" -eq 0 ]
   [ "$(printf '%s' "$output" | yq -p json -r '.[0] | [.repo, .status, .ahead, .source, .main, .base, .head, .from, .to] | join(" ")')" = "kernel merged 1 anfs/kernel main $before $tip ${before:0:7} ${tip:0:7}" ]
@@ -523,24 +528,24 @@ tree() { (cd "$HOME" && find . -not -path ./.cache -not -path './.cache/*' | LC_
   export ANFS_EVENT_LOG=on
   docs_space
   job new s docs >/dev/null
-  commit "$JOBS_HOME/s/docs"
+  commit "$(jd s)/docs"
   run job merge s
   [ "$status" -eq 0 ]
   [[ "$output" == *"docs"$'\t'"merged"$'\t'"1"$'\t'*$'\t'"-"* ]]
-  [ "$(git -C "$SPACES/anfs-dev/docs" rev-parse main)" = "$(git -C "$JOBS_HOME/s/docs" rev-parse HEAD)" ]
+  [ "$(git -C "$(spd anfs-dev)/docs" rev-parse main)" = "$(git -C "$(jd s)/docs" rev-parse HEAD)" ]
   [ -z "$(machine_events | grep source.updated || true)" ]
 }
 
 @test "merge: a merge that fails after the checks names what was merged before it" {
   job new p extensions kernel >/dev/null
-  commit "$JOBS_HOME/p/extensions"
-  commit "$JOBS_HOME/p/kernel" clash
+  commit "$(jd p)/extensions"
+  commit "$(jd p)/kernel" clash
   # an untracked file the fast-forward would overwrite: git refuses, after the checks
   echo mine > "$CORE_SRC/clash"
   run job merge p
   [ "$status" -eq 1 ]
   [[ "$output" == *"kernel: git merge --ff-only failed"*"(merged: extensions="*"; nothing rolled back)"* ]]
-  [ "$(git -C "$STACK_SRC" rev-parse main)" = "$(git -C "$JOBS_HOME/p/extensions" rev-parse HEAD)" ]
+  [ "$(git -C "$STACK_SRC" rev-parse main)" = "$(git -C "$(jd p)/extensions" rev-parse HEAD)" ]
   [ "$(cat "$CORE_SRC/clash")" = mine ]
 }
 
@@ -549,13 +554,13 @@ tree() { (cd "$HOME" && find . -not -path ./.cache -not -path './.cache/*' | LC_
   main0=$(git -C "$CORE_SRC" rev-parse main)
   # a dirty worktree
   job new d kernel extensions >/dev/null
-  commit "$JOBS_HOME/d/kernel"
-  echo x > "$JOBS_HOME/d/extensions/new-file"
+  commit "$(jd d)/kernel"
+  echo x > "$(jd d)/extensions/new-file"
   run job merge d
   [ "$status" -eq 1 ]
   [[ "$output" == *"nothing merged"*"extensions: uncommitted changes"* ]]
   [ "$(git -C "$CORE_SRC" rev-parse main)" = "$main0" ]
-  rm "$JOBS_HOME/d/extensions/new-file"
+  rm "$(jd d)/extensions/new-file"
 
   # the clone not on main
   git -C "$CORE_SRC" checkout -q -b elsewhere
@@ -572,11 +577,11 @@ tree() { (cd "$HOME" && find . -not -path ./.cache -not -path './.cache/*' | LC_
   git -C "$CORE_SRC" checkout -q -- README
 
   # the worktree on another commit than the branch's tip
-  git -C "$JOBS_HOME/d/kernel" checkout -q --detach HEAD~1
+  git -C "$(jd d)/kernel" checkout -q --detach HEAD~1
   run job merge d
   [ "$status" -eq 1 ]
   [[ "$output" == *"kernel: its worktree is not at the branch d's tip"* ]]
-  git -C "$JOBS_HOME/d/kernel" checkout -q d
+  git -C "$(jd d)/kernel" checkout -q d
 
   # main moved on: no fast-forward, rebase it
   commit "$CORE_SRC" moved
@@ -588,11 +593,11 @@ tree() { (cd "$HOME" && find . -not -path ./.cache -not -path './.cache/*' | LC_
   agm_rebase
   run job merge d
   [ "$status" -eq 0 ]
-  [ "$(git -C "$CORE_SRC" rev-parse main)" = "$(git -C "$JOBS_HOME/d/kernel" rev-parse HEAD)" ]
+  [ "$(git -C "$CORE_SRC" rev-parse main)" = "$(git -C "$(jd d)/kernel" rev-parse HEAD)" ]
 
   # the branch gone
   job new g kernel >/dev/null
-  git -C "$CORE_SRC" worktree remove "$JOBS_HOME/g/kernel"
+  git -C "$CORE_SRC" worktree remove "$(jd g)/kernel"
   git -C "$CORE_SRC" branch -q -D g
   run job merge g
   [ "$status" -eq 1 ]
@@ -604,16 +609,16 @@ tree() { (cd "$HOME" && find . -not -path ./.cache -not -path './.cache/*' | LC_
 
 @test "remove -f: asks, says what would be lost, then removes" {
   job new u kernel >/dev/null
-  commit "$JOBS_HOME/u/kernel" lost-file
+  commit "$(jd u)/kernel" lost-file
   # no terminal and no -y: it asks for -y, nothing done
   run job remove -f u </dev/null
   [ "$status" -eq 77 ]
   [[ "$output" == *"change lost-file"* ]]
   [[ "$output" == *"pass -y"* ]]
-  [ -d "$JOBS_HOME/u/kernel" ]
+  [ -d "$(jd u)/kernel" ]
   run job remove -f -y u
   [ "$status" -eq 0 ]
-  [ ! -e "$JOBS_HOME/u" ]
+  [ ! -e "$(jd u)" ]
   not git -C "$CORE_SRC" show-ref --verify -q refs/heads/u
   run git -C "$CORE_SRC" worktree list
   [ "${#lines[@]}" -eq 1 ]
@@ -622,8 +627,8 @@ tree() { (cd "$HOME" && find . -not -path ./.cache -not -path './.cache/*' | LC_
 @test "remove: the job's branch counts when its worktree is gone or on another branch" {
   # the worktree deleted by hand, a commit left on the branch
   job new a kernel >/dev/null
-  commit "$JOBS_HOME/a/kernel" wip-a
-  rm -rf "$JOBS_HOME/a/kernel"
+  commit "$(jd a)/kernel" wip-a
+  rm -rf "$(jd a)/kernel"
   run job list
   [[ "$output" == *"a"$'\t'"a"$'\t'"kernel"$'\t'"missing"* ]]
   run job remove a
@@ -639,38 +644,38 @@ tree() { (cd "$HOME" && find . -not -path ./.cache -not -path './.cache/*' | LC_
 
   # the worktree switched to another branch: the job's branch still holds the commit
   job new b kernel >/dev/null
-  commit "$JOBS_HOME/b/kernel" wip-b
-  git -C "$JOBS_HOME/b/kernel" switch -q -c other main
+  commit "$(jd b)/kernel" wip-b
+  git -C "$(jd b)/kernel" switch -q -c other main
   run job remove b
   [ "$status" -eq 1 ]
   [[ "$output" == *"kernel: 1 commits not in main"* ]]
-  [ -d "$JOBS_HOME/b/kernel" ]
+  [ -d "$(jd b)/kernel" ]
 }
 
 @test "remove: refuses files in the job's directory that are in no worktree; -f lists them" {
   job new c kernel >/dev/null
-  echo notes > "$JOBS_HOME/c/NOTES.md"
+  echo notes > "$(jd c)/NOTES.md"
   run job remove c
   [ "$status" -eq 1 ]
   [[ "$output" == *"in no worktree"* ]]
-  [ -f "$JOBS_HOME/c/NOTES.md" ]
+  [ -f "$(jd c)/NOTES.md" ]
   run job remove -f -y c
   [ "$status" -eq 0 ]
   [[ "$output" == *"NOTES.md"* ]]
-  [ ! -e "$JOBS_HOME/c" ]
+  [ ! -e "$(jd c)" ]
 }
 
 @test "remove: empty directories and Claude Code's .claude/.cc-writes are no files in no worktree (anfs-u4nx)" {
   job new d kernel >/dev/null
-  mkdir -p "$JOBS_HOME/d/.claude/.cc-writes/x" "$JOBS_HOME/d/empty/deeper"
-  touch "$JOBS_HOME/d/.claude/.cc-writes/x/scratch"
+  mkdir -p "$(jd d)/.claude/.cc-writes/x" "$(jd d)/empty/deeper"
+  touch "$(jd d)/.claude/.cc-writes/x/scratch"
   run job remove d
   [ "$status" -eq 0 ]
-  [ ! -e "$JOBS_HOME/d" ]
+  [ ! -e "$(jd d)" ]
   # a file beside the scratch still counts
   job new e kernel >/dev/null
-  mkdir -p "$JOBS_HOME/e/.claude/.cc-writes" "$JOBS_HOME/e/empty"
-  echo '{}' > "$JOBS_HOME/e/.claude/settings.local.json"
+  mkdir -p "$(jd e)/.claude/.cc-writes" "$(jd e)/empty"
+  echo '{}' > "$(jd e)/.claude/settings.local.json"
   run job remove e
   [ "$status" -eq 1 ]
   [[ "$output" == *"in no worktree"* ]]
@@ -699,35 +704,35 @@ tree() { (cd "$HOME" && find . -not -path ./.cache -not -path './.cache/*' | LC_
   for j in p1 p2 p3 p4; do job new "$j" kernel >/dev/null & pids+=($!); done
   # those four, not a bare wait: that would wait for bats's own per-test timer too (BATS_TEST_TIMEOUT)
   wait "${pids[@]}"
-  run bash -c 'for f in "$1"/*/.job.yml; do yq -r .number "$f"; done | sort -n | tr "\n" " "' _ "$JOBS_HOME"
+  run bash -c 'for f in "$1"/*/jobs/*/.job.yml; do yq -r .number "$f"; done | sort -n | tr "\n" " "' _ "$ORGS"
   [ "$output" = "1 2 3 4 " ]
-  [ ! -e "$JOBS_HOME/.numbers.lock" ]
+  [ ! -e "$ORGS/.numbers.lock" ]
 }
 
 @test "new: a dead holder's lock is broken once, under core's guard: waiters at the same moment still get different numbers; a live holder is 75 (anfs-x5mg)" {
   local j pid pids=()
   sh -c 'exit 0' & pid=$!
   wait "$pid"
-  mkdir -p "$JOBS_HOME/.numbers.lock"
-  echo "$pid" > "$JOBS_HOME/.numbers.lock/pid"
+  mkdir -p "$ORGS/.numbers.lock"
+  echo "$pid" > "$ORGS/.numbers.lock/pid"
   for j in d1 d2 d3 d4; do job new "$j" kernel >/dev/null & pids+=($!); done
   wait "${pids[@]}"
-  run bash -c 'for f in "$1"/*/.job.yml; do yq -r .number "$f"; done | sort -n | tr "\n" " "' _ "$JOBS_HOME"
+  run bash -c 'for f in "$1"/*/jobs/*/.job.yml; do yq -r .number "$f"; done | sort -n | tr "\n" " "' _ "$ORGS"
   [ "$output" = "1 2 3 4 " ]
-  [ ! -e "$JOBS_HOME/.numbers.lock" ]
-  [ ! -e "$JOBS_HOME/.numbers.lock.break" ]
+  [ ! -e "$ORGS/.numbers.lock" ]
+  [ ! -e "$ORGS/.numbers.lock.break" ]
 
-  mkdir "$JOBS_HOME/.numbers.lock"
-  echo $$ > "$JOBS_HOME/.numbers.lock/pid"
+  mkdir "$ORGS/.numbers.lock"
+  echo $$ > "$ORGS/.numbers.lock/pid"
   run job new d5 kernel
   [ "$status" -eq 75 ]
   [[ "$output" == *"another agm job create holds"*"held by pid $$"* ]]
-  [ ! -e "$JOBS_HOME/d5" ]
+  [ ! -e "$(jd d5)" ]
 }
 
 @test "a job wires no hooks" {
   job new h kernel >/dev/null
-  run git -C "$JOBS_HOME/h/kernel" config --get core.hooksPath
+  run git -C "$(jd h)/kernel" config --get core.hooksPath
   [ "$status" -ne 0 ]
 }
 
@@ -736,7 +741,7 @@ tree() { (cd "$HOME" && find . -not -path ./.cache -not -path './.cache/*' | LC_
   run job new h kernel
   [ "$status" -eq 0 ]
   [[ "$output" == *"core.hooksPath moved to"*"(from $T/sources/core/distro/lib/anfs/git-hooks)"* ]] || { echo "$output"; false; }
-  [ "$(git -C "$JOBS_HOME/h/kernel" config --get core.hooksPath)" = "$ANFS_LIB/git-hooks" ]
+  [ "$(git -C "$(jd h)/kernel" config --get core.hooksPath)" = "$ANFS_LIB/git-hooks" ]
   # a missing path of the repo's own: said, left alone
   git -C "$CORE_SRC" config core.hooksPath "$T/gone"
   run job new h2 kernel
@@ -766,7 +771,7 @@ tree() { (cd "$HOME" && find . -not -path ./.cache -not -path './.cache/*' | LC_
   run "$HOME/.local/bin/agm" job new one kernel
   [ "$status" -eq 0 ]
   run "$HOME/.local/bin/agm" job path one kernel
-  [ "$output" = "$JOBS_HOME/one/kernel" ]
+  [ "$output" = "$(jd one)/kernel" ]
   run "$HOME/.local/bin/agm" job bogus
   [ "$status" -eq 64 ]
   [[ "$output" == *"agm: unknown command 'job bogus'"* ]]
@@ -777,19 +782,20 @@ tree() { (cd "$HOME" && find . -not -path ./.cache -not -path './.cache/*' | LC_
   run bash -c 'PATH="$HOME/.local/bin:$PATH"; anfs_complete() { :; }; . "$1"; . "$2"; agm job cd one kernel && pwd' _ \
     "$CORE/packages/core/home/.config/sh/10-lib/anfs.sh" "$CORE/packages/agm/home/.config/sh/20-tools/agm.sh"
   [ "$status" -eq 0 ]
-  [ "$output" = "$JOBS_HOME/one/kernel" ]
+  [ "$output" = "$(jd one)/kernel" ]
   run "$HOME/.local/bin/anfs" work list
   [ "$status" -eq 64 ]
   run "$HOME/.local/bin/agm" work list
   [ "$status" -eq 64 ]
 }
 
-@test "a job is in XDG data (anfs/jobs), and nothing else appears in home outside XDG (anfs-46eb9); ANFS_JOBS_HOME is not read" {
+@test "a job is in XDG data (anfs/organizations/<org>/jobs), and nothing else appears in home outside XDG (anfs-46eb9, anfs-384f5); ANFS_JOBS_HOME is not read" {
   export ANFS_JOBS_HOME="$T/elsewhere"
   run job new one kernel
   [ "$status" -eq 0 ]
-  [ -f "$XDG_DATA_HOME/anfs/jobs/one/.job.yml" ]
-  [ "$("$AGM" job path one)" = "$XDG_DATA_HOME/anfs/jobs/one" ]
+  [ -f "$XDG_DATA_HOME/anfs/organizations/anfs/jobs/one/.job.yml" ]
+  [ "$(job_key one org)" = anfs ]
+  [ "$("$AGM" job path one)" = "$XDG_DATA_HOME/anfs/organizations/anfs/jobs/one" ]
   [ ! -e "$T/elsewhere" ]
   [ -z "$(ls -A "$HOME" | grep -vxE '\.config|\.local|\.cache')" ]
 }
@@ -798,22 +804,22 @@ tree() { (cd "$HOME" && find . -not -path ./.cache -not -path './.cache/*' | LC_
   job new one kernel >/dev/null
   run job path one scratch
   [ "$status" -eq 0 ]
-  [ "$output" = "$XDG_CACHE_HOME/anfs/jobs/one/scratch" ]
+  [ "$output" = "$XDG_CACHE_HOME/anfs/organizations/anfs/jobs/one/scratch" ]
   [ ! -e "$output" ]
   run job path one vms -p
-  [ "$output" = "$JOBS_HOME/one/vms" ]
-  [ -d "$JOBS_HOME/one/vms" ]
+  [ "$output" = "$(jd one)/machines" ]
+  [ -d "$(jd one)/machines" ]
   [ "$("$AGM" __grant job path one vms -p </dev/null | tr '\0' '\n' | head -1)" = write ]
   [ "$("$AGM" __grant job path one vms </dev/null | tr '\0' '\n' | head -1)" = read ]
-  mkdir -p "$JOBS_HOME/one/vms/deb"
-  printf 'machines:\n  deb:\n    image: anfs/debian-13\n    gui: vnc\n' > "$JOBS_HOME/one/vms/deb/pmm.yml"
+  mkdir -p "$(jd one)/machines/deb"
+  printf 'machines:\n  deb:\n    image: anfs/debian-13\n    gui: vnc\n' > "$(jd one)/machines/deb/pmm.yml"
   run job show one
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Scratch: ~/.cache/anfs/jobs/one/scratch"* ]] || { echo "$output"; return 1; }
-  [[ "$output" == *"deb"*"~/.local/share/anfs/jobs/one/vms/deb  machines deb"* ]]
+  [[ "$output" == *"Scratch: ~/.cache/anfs/organizations/anfs/jobs/one/scratch"* ]] || { echo "$output"; return 1; }
+  [[ "$output" == *"deb"*"~/.local/share/anfs/organizations/anfs/jobs/one/machines/deb  machines deb"* ]]
   run job show one --json
-  [ "$(yq -p json -r '.vms[0] | [.name, .path, .machines] | join("|")' <<< "$output")" = "deb|$JOBS_HOME/one/vms/deb|deb" ]
-  [ "$(yq -p json -r '.scratch' <<< "$output")" = "$XDG_CACHE_HOME/anfs/jobs/one/scratch" ]
+  [ "$(yq -p json -r '.vms[0] | [.name, .path, .machines] | join("|")' <<< "$output")" = "deb|$(jd one)/machines/deb|deb" ]
+  [ "$(yq -p json -r '.scratch' <<< "$output")" = "$XDG_CACHE_HOME/anfs/organizations/anfs/jobs/one/scratch" ]
   # its status is the job's (it was created's time)
   [ "$(yq -p json -r '.status' <<< "$output")" = clean ]
 }
@@ -822,24 +828,24 @@ tree() { (cd "$HOME" && find . -not -path ./.cache -not -path './.cache/*' | LC_
   job new one kernel >/dev/null
   mkdir -p "$("$AGM" job path one scratch)" && : > "$("$AGM" job path one scratch)/log"
   run job remove -n one
-  [[ "$output" == *"delete   ~/.cache/anfs/jobs/one (the job's scratch)"* ]] || { echo "$output"; return 1; }
+  [[ "$output" == *"delete   ~/.cache/anfs/organizations/anfs/jobs/one (the job's scratch)"* ]] || { echo "$output"; return 1; }
   job remove one >/dev/null
-  [ ! -e "$XDG_CACHE_HOME/anfs/jobs/one" ] && [ ! -e "$JOBS_HOME/one" ]
+  [ ! -e "$XDG_CACHE_HOME/anfs/organizations/anfs/jobs/one" ] && [ ! -e "$(jd one)" ]
   job new two kernel >/dev/null
-  mkdir -p "$JOBS_HOME/two/vms/deb" && printf 'machines: {deb: {}}\n' > "$JOBS_HOME/two/vms/deb/pmm.yml"
+  mkdir -p "$(jd two)/machines/deb" && printf 'machines: {deb: {}}\n' > "$(jd two)/machines/deb/pmm.yml"
   run job remove two
   [ "$status" -eq 1 ]
-  [[ "$output" == *"test VMs in ~/.local/share/anfs/jobs/two/vms (pmm remove their machines first)"* ]] || { echo "$output"; return 1; }
-  [ -f "$JOBS_HOME/two/vms/deb/pmm.yml" ]
+  [[ "$output" == *"test VMs in ~/.local/share/anfs/organizations/anfs/jobs/two/machines (pmm remove their machines first)"* ]] || { echo "$output"; return 1; }
+  [ -f "$(jd two)/machines/deb/pmm.yml" ]
 }
 
-@test "machine.yml's paths: puts the jobs root elsewhere: agm makes, finds and lists jobs there (anfs-61j5z)" {
-  printf 'paths:\n  data.jobs: %s/fast/jobs\n' "$T" >> "$HOME/.config/anfs/machine.yml"
+@test "machine.yml's paths: puts the organisations' root elsewhere: agm makes, finds and lists jobs there (anfs-61j5z, anfs-384f5)" {
+  printf 'paths:\n  data.organizations: %s/fast/orgs\n' "$T" >> "$HOME/.config/anfs/machine.yml"
   run job new one kernel
   [ "$status" -eq 0 ]
-  [ -f "$T/fast/jobs/one/.job.yml" ] && [ ! -e "$JOBS_HOME/one" ]
-  [ "$("$AGM" job path one)" = "$T/fast/jobs/one" ]
-  [ "$("$AGM" job path one vms)" = "$T/fast/jobs/one/vms" ]
+  [ -f "$T/fast/orgs/anfs/jobs/one/.job.yml" ] && [ ! -e "$(jd one)" ]
+  [ "$("$AGM" job path one)" = "$T/fast/orgs/anfs/jobs/one" ]
+  [ "$("$AGM" job path one vms)" = "$T/fast/orgs/anfs/jobs/one/machines" ]
   run job list
   [[ "$output" == one* ]]
 }
@@ -869,15 +875,15 @@ WIM
   [[ "$output" == *"Job venture-workflow (number 1, item anfs-pfjaa)"* ]] || { echo "$output"; false; }
   [ "$(job_key venture-workflow item)" = anfs-pfjaa ]
   [ "$(job_key venture-workflow branch)" = venture-workflow ]
-  [ "$(git -C "$JOBS_HOME/venture-workflow/extensions" symbolic-ref --short HEAD)" = venture-workflow ]
+  [ "$(git -C "$(jd venture-workflow)/extensions" symbolic-ref --short HEAD)" = venture-workflow ]
   # by its alias too; no word: the alias alone, then -2, -3 (a branch of the name counts as taken)
   job new --item venture kernel >/dev/null
   [ "$(job_key venture item)" = anfs-pfjaa ]
   job new --item anfs-pfjaa kernel >/dev/null
-  [ -f "$JOBS_HOME/venture-2/.job.yml" ]
+  [ -f "$(jd venture-2)/.job.yml" ]
   git -C "$CORE_SRC" branch venture-3
   job new --item anfs-pfjaa kernel >/dev/null
-  [ -f "$JOBS_HOME/venture-4/.job.yml" ] && [ ! -e "$JOBS_HOME/venture-3" ]
+  [ -f "$(jd venture-4)/.job.yml" ] && [ ! -e "$(jd venture-3)" ]
   # a word that clashes is refused (named, not suffixed)
   run job new --item anfs-pfjaa --name workflow kernel
   [ "$status" -eq 73 ]
@@ -885,7 +891,7 @@ WIM
   run job new -n --item anfs-n0als --name fix kernel
   [ "$status" -eq 0 ]
   [[ "$output" == *"anfs-n0als-fix"*"item anfs-n0als"* ]] || { echo "$output"; false; }
-  [ ! -e "$JOBS_HOME/anfs-n0als-fix" ]
+  [ ! -e "$(jd anfs-n0als-fix)" ]
   # no item, a unit, --name without --item, nothing at all
   run job new --item anfs-zzzzz kernel
   [ "$status" -ne 0 ] && [[ "$output" == *"no item anfs-zzzzz here: no item or unit anfs-zzzzz"* ]] || { echo "$output"; false; }
@@ -910,7 +916,7 @@ WIM
   fake_wim
   job new --item anfs-pfjaa --name workflow kernel >/dev/null
   job new plain kernel >/dev/null
-  local wt="$JOBS_HOME/venture-workflow/kernel"
+  local wt="$(jd venture-workflow)/kernel"
   # the hook runner, as a source's core.hooksPath has it, with agm its only checker
   ln -s "$AGM" "$T/sys/agm"
   export ANFS_GIT_CHECKERS="agm:commit-msg" ANFS_HOOKS_PIECES="$T/no-pieces"
@@ -930,9 +936,9 @@ WIM
   git -C "$wt" -c core.hooksPath="$hooks" commit -q -m "Three" -m "Dsm-Item: anfs-other1"
   [ "$(git -C "$wt" log -1 --format='%(trailers:key=Dsm-Item,valueonly)' | sed '/^$/d')" = anfs-other1 ]
   # a job with no item, and the source's own clone: nothing added
-  echo d > "$JOBS_HOME/plain/kernel/d"; git -C "$JOBS_HOME/plain/kernel" add d
-  git -C "$JOBS_HOME/plain/kernel" -c core.hooksPath="$hooks" commit -q -m "Four"
-  [ "$(git -C "$JOBS_HOME/plain/kernel" log -1 --format=%B | sed '/^$/d')" = Four ]
+  echo d > "$(jd plain)/kernel/d"; git -C "$(jd plain)/kernel" add d
+  git -C "$(jd plain)/kernel" -c core.hooksPath="$hooks" commit -q -m "Four"
+  [ "$(git -C "$(jd plain)/kernel" log -1 --format=%B | sed '/^$/d')" = Four ]
   echo e > "$CORE_SRC/e"; git -C "$CORE_SRC" add e
   git -C "$CORE_SRC" -c core.hooksPath="$hooks" commit -q -m "Five"
   [ "$(git -C "$CORE_SRC" log -1 --format=%B | sed '/^$/d')" = Five ]
@@ -941,22 +947,22 @@ WIM
 @test "update name=: each repo's branch and worktree, the directory and its scratch move; item= sets the item; -n changes nothing" {
   fake_wim
   job new spike kernel extensions >/dev/null
-  commit "$JOBS_HOME/spike/kernel"
-  local tip; tip=$(git -C "$JOBS_HOME/spike/kernel" rev-parse HEAD)
-  echo wip > "$JOBS_HOME/spike/extensions/untracked"
+  commit "$(jd spike)/kernel"
+  local tip; tip=$(git -C "$(jd spike)/kernel" rev-parse HEAD)
+  echo wip > "$(jd spike)/extensions/untracked"
   mkdir -p "$("$AGM" job path spike scratch)"
   echo demo > "$("$AGM" job path spike scratch)/README.md"
-  mkdir -p "$JOBS_HOME/spike/notes" && echo n > "$JOBS_HOME/spike/notes/n.md"
+  mkdir -p "$(jd spike)/notes" && echo n > "$(jd spike)/notes/n.md"
   run job update -n spike name=venture-workflow item=anfs-pfjaa
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   [[ "$output" == *"item anfs-pfjaa (was none)"* ]] || { echo "$output"; false; }
-  [[ "$output" == *"branch spike -> venture-workflow in ~/.local/share/anfs/sources/anfs/kernel; worktree -> ~/.local/share/anfs/jobs/venture-workflow/kernel"* ]] || { echo "$output"; false; }
-  [[ "$output" == *"~/.cache/anfs/jobs/spike -> ~/.cache/anfs/jobs/venture-workflow (its scratch and sandbox)"* ]] || { echo "$output"; false; }
-  [ -d "$JOBS_HOME/spike/kernel" ] && [ "$(job_key spike item)" = null ]
+  [[ "$output" == *"branch spike -> venture-workflow in ~/.local/share/anfs/sources/anfs/kernel; worktree -> ~/.local/share/anfs/organizations/anfs/jobs/venture-workflow/kernel"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"~/.cache/anfs/organizations/anfs/jobs/spike -> ~/.cache/anfs/organizations/anfs/jobs/venture-workflow (its scratch and sandbox)"* ]] || { echo "$output"; false; }
+  [ -d "$(jd spike)/kernel" ] && [ "$(job_key spike item)" = null ]
   run job update spike name=venture-workflow item=venture
   [ "$status" -eq 0 ] || { echo "$output"; false; }
-  [ ! -e "$JOBS_HOME/spike" ] && [ ! -e "$XDG_CACHE_HOME/anfs/jobs/spike" ]
-  local d="$JOBS_HOME/venture-workflow"
+  [ ! -e "$(jd spike)" ] && [ ! -e "$XDG_CACHE_HOME/anfs/organizations/anfs/jobs/spike" ]
+  local d="$(jd venture-workflow)"
   [ "$(job_key venture-workflow branch)" = venture-workflow ]
   [ "$(job_key venture-workflow item)" = anfs-pfjaa ]
   for r in kernel extensions; do
@@ -966,8 +972,8 @@ WIM
   done
   [ "$(git -C "$d/kernel" rev-parse HEAD)" = "$tip" ]
   [ "$(cat "$d/extensions/untracked")" = wip ] && [ -f "$d/notes/n.md" ]
-  [ "$(cat "$XDG_CACHE_HOME/anfs/jobs/venture-workflow/scratch/README.md")" = demo ]
-  [ "$("$AGM" job path venture-workflow scratch)" = "$XDG_CACHE_HOME/anfs/jobs/venture-workflow/scratch" ]
+  [ "$(cat "$XDG_CACHE_HOME/anfs/organizations/anfs/jobs/venture-workflow/scratch/README.md")" = demo ]
+  [ "$("$AGM" job path venture-workflow scratch)" = "$XDG_CACHE_HOME/anfs/organizations/anfs/jobs/venture-workflow/scratch" ]
   run job show venture-workflow
   [[ "$output" == *"kernel"*"branch venture-workflow, 1 ahead of main"* ]] || { echo "$output"; false; }
   # item= takes it off; a name taken (a job, a branch) is 73; a bad field is 64
@@ -991,29 +997,29 @@ WIM
 
 @test "update name=: refused while an agent works in the job, or a shell is in it; nothing moves" {
   job new spike kernel >/dev/null
-  ANFS_ACTOR=acme:abcd1234 "$AGM" hook run before-edit -- "$JOBS_HOME/spike/kernel/README" >/dev/null
+  ANFS_ACTOR=acme:abcd1234 "$AGM" hook run before-edit -- "$(jd spike)/kernel/README" >/dev/null
   run job update spike name=renamed
   [ "$status" -eq 1 ]
   [[ "$output" == *"refused"*"not renamed: acme:abcd1234 is working in it (an edit "*" ago)"* ]] || { echo "$output"; false; }
-  [ -d "$JOBS_HOME/spike/kernel" ] && [ ! -e "$JOBS_HOME/renamed" ]
+  [ -d "$(jd spike)/kernel" ] && [ ! -e "$(jd renamed)" ]
   git -C "$CORE_SRC" show-ref --verify -q refs/heads/spike
   # its session's end frees it
   ANFS_ACTOR=acme:abcd1234 "$AGM" hook run stop --dir "$T" >/dev/null
   # a shell in its scratch (the person's, sandboxed there): refused, named
-  mkdir -p "$XDG_CACHE_HOME/anfs/jobs/spike/scratch"
-  (cd "$XDG_CACHE_HOME/anfs/jobs/spike/scratch" && exec sleep 60) </dev/null >/dev/null 2>&1 &
+  mkdir -p "$XDG_CACHE_HOME/anfs/organizations/anfs/jobs/spike/scratch"
+  (cd "$XDG_CACHE_HOME/anfs/organizations/anfs/jobs/spike/scratch" && exec sleep 60) </dev/null >/dev/null 2>&1 &
   local pid=$!
   sleep 0.3
   run job update spike name=renamed
   kill "$pid" 2>/dev/null || true
   [ "$status" -eq 1 ]
-  [[ "$output" == *"sleep (pid $pid) is in it (~/.cache/anfs/jobs/spike/scratch)"* ]] || { echo "$output"; false; }
-  [ -d "$JOBS_HOME/spike/kernel" ]
+  [[ "$output" == *"sleep (pid $pid) is in it (~/.cache/anfs/organizations/anfs/jobs/spike/scratch)"* ]] || { echo "$output"; false; }
+  [ -d "$(jd spike)/kernel" ]
   # this shell's sandbox on in the job, and this shell in it
   ANFS_SANDBOX=spike run job update spike name=renamed
   [ "$status" -eq 1 ] && [[ "$output" == *"its sandbox is on in this shell"* ]]
   wait "$pid" 2>/dev/null || true
   run job update spike name=renamed
   [ "$status" -eq 0 ] || { echo "$output"; false; }
-  [ "$(git -C "$JOBS_HOME/renamed/kernel" symbolic-ref --short HEAD)" = renamed ]
+  [ "$(git -C "$(jd renamed)/kernel" symbolic-ref --short HEAD)" = renamed ]
 }

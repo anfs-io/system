@@ -35,7 +35,8 @@ setup() {
   printf '#!/bin/sh\necho "$*" >> "%s/agm.log"\nexec "%s" "$@"\n' "$T" "$AGM" > "$T/bin/agm"
   chmod +x "$T/bin/agm"
   export PATH="$T/bin:$T/sys:/usr/bin:/bin:/usr/sbin:/sbin"
-  JOBS="$XDG_DATA_HOME/anfs/jobs"
+  # an organisation's jobs (anfs-384f5: organizations/<org>/jobs/<job>, its scratch in the cache's)
+  JOBS="$XDG_DATA_HOME/anfs/organizations/anfs/jobs"
   printf 'anfs_complete() { :; }\n_anfs_cd() { :; }\n. "%s"\n' "$CORE/packages/agm/home/.config/sh/20-tools/agm.sh" > "$HOME/.zshrc"
   cp "$HOME/.zshrc" "$HOME/.bashrc"
   mkjob one 1
@@ -64,7 +65,7 @@ ENVDUMP='env | grep -Ev "^(PWD|OLDPWD|_|SHLVL)=" | LC_ALL=C sort'
 calls() { if [ -f "$T/agm.log" ]; then grep -c "sandbox __env" "$T/agm.log" || true; else echo 0; fi; }
 
 @test "entering a job: its homes in the sandbox, its tools first, its variables, HOME kept" {
-  local scratch="$XDG_CACHE_HOME/anfs/jobs/one/scratch" before after
+  local scratch="$XDG_CACHE_HOME/anfs/organizations/anfs/jobs/one/scratch" before after
   before=$(cd "$JOBS/one" && find . | sort)
   zi <<EOF
 cd "$JOBS/one"
@@ -108,7 +109,7 @@ echo "out: \${ANFS_SANDBOX-unset} \${ANFS_STATE_HOME-unset} \${ROUNDTRIP_SRC_ROO
 $ENVDUMP > "$T/after"
 EOF
   [ "$status" -eq 0 ]
-  [[ "$output" == *"in: one $XDG_CACHE_HOME/anfs/jobs/one/scratch/sandbox/state/anfs $JOBS/one"* ]]
+  [[ "$output" == *"in: one $XDG_CACHE_HOME/anfs/organizations/anfs/jobs/one/scratch/sandbox/state/anfs $JOBS/one"* ]]
   [[ "$output" == *"out: unset unset unset"* ]]
   diff "$T/before" "$T/after"
 }
@@ -126,8 +127,8 @@ cd "$HOME"
 $ENVDUMP > "$T/after"
 EOF
   [ "$status" -eq 0 ]
-  [[ "$output" == *"one: one $XDG_CACHE_HOME/anfs/jobs/one/scratch/sandbox/data"* ]]
-  [[ "$output" == *"two: two $XDG_CACHE_HOME/anfs/jobs/two/scratch/sandbox/data 2"* ]]
+  [[ "$output" == *"one: one $XDG_CACHE_HOME/anfs/organizations/anfs/jobs/one/scratch/sandbox/data"* ]]
+  [[ "$output" == *"two: two $XDG_CACHE_HOME/anfs/organizations/anfs/jobs/two/scratch/sandbox/data 2"* ]]
   [[ "$output" == *"was: s$XDG_DATA_HOME"* ]]
   [[ "$output" == *"path: $JOBS/two/kernel/distro/bin:$JOBS/two/kernel/packages/foo/home/.local/bin:$PATH"* ]]
   [[ "$output" != *"path: "*"/jobs/one/"* ]]
@@ -136,14 +137,14 @@ EOF
 }
 
 @test "the job's scratch is the job too" {
-  local scratch="$XDG_CACHE_HOME/anfs/jobs/one/scratch"
+  local scratch="$XDG_CACHE_HOME/anfs/organizations/anfs/jobs/one/scratch"
   mkdir -p "$scratch/sub"
   zi <<EOF
 cd "$scratch/sub"
 echo "scratch: \${ANFS_SANDBOX-unset}"
 cd "$JOBS/one"
 echo "job: \${ANFS_SANDBOX-unset}"
-cd "$XDG_CACHE_HOME/anfs/jobs"
+cd "$XDG_CACHE_HOME/anfs/organizations/anfs/jobs"
 echo "above: \${ANFS_SANDBOX-unset}"
 EOF
   [ "$status" -eq 0 ]
@@ -169,12 +170,12 @@ EOF
   [[ "$output" == *"on? unset $XDG_DATA_HOME"* ]]
   [[ "$output" == *"two? two"* ]]
   [ "$(grep -c 'agm: job one: acme:abcd1234 is working in it (an edit [0-9]*s ago): no sandbox in this shell' <<< "$output")" -eq 2 ]
-  [ ! -e "$XDG_CACHE_HOME/anfs/jobs/one/scratch/sandbox" ]
+  [ ! -e "$XDG_CACHE_HOME/anfs/organizations/anfs/jobs/one/scratch/sandbox" ]
   # show says so, outside the job
   run "$AGM" sandbox show --job one
   [ "$status" -eq 0 ]
   [[ "$output" == *"Status: off (in this shell)"* ]]
-  [[ "$output" == *"acme:abcd1234  (edit, "*" ago: ~/.local/share/anfs/jobs/one/kernel/README.md)"* ]]
+  [[ "$output" == *"acme:abcd1234  (edit, "*" ago: ~/.local/share/anfs/organizations/anfs/jobs/one/kernel/README.md)"* ]]
   # older than AGM_JOB_AGENT_IDLE: no longer working there, and its note goes
   AGM_JOB_AGENT_IDLE=60 AGM_NOW=$(( EPOCHSECONDS + 61 )) run "$AGM" sandbox __env one
   [ "$status" -eq 0 ]
@@ -238,18 +239,18 @@ cd "$HOME"
 agm sandbox show --job one
 EOF
   [ "$status" -eq 0 ]
-  local sb="~/.cache/anfs/jobs/one/scratch/sandbox"
+  local sb="~/.cache/anfs/organizations/anfs/jobs/one/scratch/sandbox"
   [[ "$output" == *"Name: one"* ]]
   [[ "$output" == *"Status: on (in this shell)"* ]]
   [[ "$output" == *"  - XDG_DATA_HOME  ~/.local/share  $sb/data"* ]]
   [[ "$output" == *"  - ANFS_STATE_HOME  (unset)  $sb/state/anfs"* ]]
-  [[ "$output" == *"  - ROUNDTRIP_SRC_ROOT  (unset)  ~/.local/share/anfs/jobs/one"* ]]
+  [[ "$output" == *"  - ROUNDTRIP_SRC_ROOT  (unset)  ~/.local/share/anfs/organizations/anfs/jobs/one"* ]]
   [[ "$output" == *"  - ANFS_SANDBOX  (unset)  one"* ]]
-  [[ "$output" == *"  - PATH  (added first)  ~/.local/share/anfs/jobs/one/kernel/distro/bin:~/.local/share/anfs/jobs/one/kernel/packages/foo/home/.local/bin"* ]]
+  [[ "$output" == *"  - PATH  (added first)  ~/.local/share/anfs/organizations/anfs/jobs/one/kernel/distro/bin:~/.local/share/anfs/organizations/anfs/jobs/one/kernel/packages/foo/home/.local/bin"* ]]
   [[ "$output" == *"Status: off (in this shell)"* ]]
   yq -p json -e '.status == "on" and .made == true' "$T/show.json" >/dev/null
   [ "$(yq -p json -r '.changes[] | select(.name == "XDG_DATA_HOME") | .before' "$T/show.json")" = "$XDG_DATA_HOME" ]
-  [ "$(yq -p json -r '.changes[] | select(.name == "XDG_DATA_HOME") | .after' "$T/show.json")" = "$XDG_CACHE_HOME/anfs/jobs/one/scratch/sandbox/data" ]
+  [ "$(yq -p json -r '.changes[] | select(.name == "XDG_DATA_HOME") | .after' "$T/show.json")" = "$XDG_CACHE_HOME/anfs/organizations/anfs/jobs/one/scratch/sandbox/data" ]
   [ "$(yq -p json -r '.changes[] | select(.name == "PATH") | .after' "$T/show.json")" = "$JOBS/one/kernel/distro/bin:$JOBS/one/kernel/packages/foo/home/.local/bin" ]
 }
 
@@ -261,16 +262,16 @@ cd "$HOME"
 EOF
   [[ "$output" == *"the sandbox of job one is on in this shell"* ]]
   [[ "$output" == *"rc=1"* ]]
-  [ -d "$XDG_CACHE_HOME/anfs/jobs/one/scratch/sandbox" ]
+  [ -d "$XDG_CACHE_HOME/anfs/organizations/anfs/jobs/one/scratch/sandbox" ]
   cd "$JOBS/one/kernel"
   run "$AGM" sandbox remove -n
   [ "$status" -eq 0 ]
   [[ "$output" == *"one"*"remove"*"plan"* ]]
-  [ -d "$XDG_CACHE_HOME/anfs/jobs/one/scratch/sandbox" ]
+  [ -d "$XDG_CACHE_HOME/anfs/organizations/anfs/jobs/one/scratch/sandbox" ]
   run "$AGM" sandbox remove -y
   [ "$status" -eq 0 ]
-  [ ! -e "$XDG_CACHE_HOME/anfs/jobs/one/scratch/sandbox" ]
-  [ -d "$XDG_CACHE_HOME/anfs/jobs/one/scratch" ]
+  [ ! -e "$XDG_CACHE_HOME/anfs/organizations/anfs/jobs/one/scratch/sandbox" ]
+  [ -d "$XDG_CACHE_HOME/anfs/organizations/anfs/jobs/one/scratch" ]
   cd "$HOME"
   run "$AGM" sandbox show
   [ "$status" -eq 64 ]

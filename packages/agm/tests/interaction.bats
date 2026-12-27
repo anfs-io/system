@@ -24,10 +24,10 @@ setup() {
   ln -s "$PKGS/agm/home/.config/anfs/tools/agm/agm.env" "$CFG/agm/agm.env"
   printf 'organizations: {}\n' > "$CFG/anfs/machine.yml"
   # a space with an id under the spaces root, and one without
-  SPACES="$HOME/.local/share/anfs/spaces"
-  mkdir -p "$SPACES/acme/dev/sub" "$SPACES/noid"
-  printf 'id: abcdefgh23\n' > "$SPACES/acme/dev/space.yml"
-  printf 'name: noid\n' > "$SPACES/noid/space.yml"
+  ORGS="$HOME/.local/share/anfs/organizations"  # a space <org>/<rest> at $ORGS/<org>/spaces/<rest> (anfs-384f5)
+  mkdir -p "$ORGS/acme/spaces/dev/sub" "$ORGS/noid/spaces"
+  printf 'id: abcdefgh23\n' > "$ORGS/acme/spaces/dev/space.yml"
+  printf 'name: noid\n' > "$ORGS/noid/spaces/space.yml"
   # nothing of this machine's: bash and yq linked in, then the system's directories
   mkdir -p "$T/sys"; ln -s "$(command -v bash)" "$T/sys/bash"; ln -s "$(command -v yq)" "$T/sys/yq"
   SYSPATH="$T/sys:/usr/bin:/bin"
@@ -105,7 +105,7 @@ note() {
   # the actor is its harness package's declaration (meta.actor, lib/anfs/actors.sh), as its cache
   mkdir -p "$STATE/anfs/actors"
   echo 'claude CLAUDECODE CLAUDE_CODE_SESSION_ID first anfs/claude' > "$STATE/anfs/actors/declared"
-  CWD="$SPACES/acme/dev/sub" note ANFS_AS=acme/dev/coordinator CLAUDECODE=1 CLAUDE_CODE_SESSION_ID=0123456789abcdef x
+  CWD="$ORGS/acme/spaces/dev/sub" note ANFS_AS=acme/dev/coordinator CLAUDECODE=1 CLAUDE_CODE_SESSION_ID=0123456789abcdef x
   [ "$status" -eq 0 ]
   line=$(cat "$FILE")
   [[ "$line" == *'"space":"abcdefgh23","spacepath":"acme/dev","actor":"claude:01234567","session":"0123456789abcdef","kind":"relay"'* ]]
@@ -119,7 +119,7 @@ note() {
   [ "$status" -eq 0 ] && [[ "$stderr" == *"ANFS_SPACE=nope names no space: created in the machine scope"* ]]
   [[ "$(cat "$FILE")" != *'"space'* ]]
   rm "$FILE"
-  CWD="$SPACES/noid" note x
+  CWD="$ORGS/noid/spaces" note x
   [ "$status" -eq 0 ]
   [[ "$(cat "$FILE")" == *'"spacepath":"noid","actor"'* && "$(cat "$FILE")" != *'"space":'* ]]
 }

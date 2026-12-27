@@ -25,7 +25,7 @@ ancestors to the space. Your harness's adapter calls agm's runner at two points 
   level (block, warn or off) and the layer that set it.
 - **Work off the default branch**: on a branch, or in a job's worktrees (`agm job create <job>
   <repo...>`, `new` for short: a worktree of each repo on the branch `<job>` under
-  `~/.local/share/anfs/jobs/<job>/`; another repo joins it with `agm worktree create <repo...>
+  `~/.local/share/anfs/organizations/<org>/jobs/<job>/`, the space's organisation; another repo joins it with `agm worktree create <repo...>
   [--job <job>]`, `agm worktree list|remove` the others; `agm job run <job> [repo] -- <cmd>` runs
   tests with the job's own variables; `agm help jobs`). Work for an
   item gets a job named for it: `agm job create --item <id> --name <word> <repo...>` is

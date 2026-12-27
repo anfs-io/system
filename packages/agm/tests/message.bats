@@ -50,14 +50,14 @@ SH
   MSG="$HOME/.local/state/anfs/tools/agm/messages"
   EVENTS="$HOME/.local/state/anfs/events"
   # two spaces with ids under the spaces root (anfs-dev is the fixtures' space), one without
-  SPACES="$HOME/.local/share/anfs/spaces"
-  mkdir -p "$SPACES/anfs-dev/sub" "$SPACES/acme" "$SPACES/noid"
-  printf 'id: abcde23456\n' > "$SPACES/anfs-dev/space.yml"
-  printf 'id: acmeacme23\n' > "$SPACES/acme/space.yml"
-  printf 'name: noid\n' > "$SPACES/noid/space.yml"
+  ORGS="$HOME/.local/share/anfs/organizations"  # a space <org>/<rest> at $ORGS/<org>/spaces/<rest> (anfs-384f5)
+  mkdir -p "$ORGS/anfs-dev/spaces/sub" "$ORGS/acme/spaces" "$ORGS/noid/spaces"
+  printf 'id: abcde23456\n' > "$ORGS/anfs-dev/spaces/space.yml"
+  printf 'id: acmeacme23\n' > "$ORGS/acme/spaces/space.yml"
+  printf 'name: noid\n' > "$ORGS/noid/spaces/space.yml"
   NOW=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
   OLD=$(date -u -v-40d +%Y-%m-%dT%H:%M:%S.000Z 2>/dev/null || date -u -d '40 days ago' +%Y-%m-%dT%H:%M:%S.000Z)
-  cd "$SPACES/anfs-dev"
+  cd "$ORGS/anfs-dev/spaces"
 }
 
 am() { run --separate-stderr "$HOME/.local/bin/agm" message "$@" </dev/null; }
@@ -157,7 +157,7 @@ A4=01a16b00-0000-7000-8000-0000000a0004
   [[ "${lines[3]}" == "000000b2	unhandled	anfs-dev	person	source.updated r-3 for fix-core-report (loop)	"*"	rejected" ]]
   [[ "${lines[4]}" == "000000b3	unhandled	anfs-dev	person	source.updated r-4 for fix-core-report (held: rate)	"*"	held" ]]
   # the same from below the space's directory, by SPACE, and as the person's
-  cd "$SPACES/anfs-dev/sub"; am ls; [ "${#lines[@]}" -eq 5 ]
+  cd "$ORGS/anfs-dev/spaces/sub"; am ls; [ "${#lines[@]}" -eq 5 ]
   cd "$HOME"
   am ls anfs-dev; [ "${#lines[@]}" -eq 5 ]
   am ls --to person; [ "${#lines[@]}" -eq 5 ]
@@ -168,7 +168,7 @@ A4=01a16b00-0000-7000-8000-0000000a0004
   am ls nowhere; [ "$status" -eq 2 ]
   am ls noid; [ "$status" -eq 1 ] && [[ "$stderr" == *"has no id"* ]]
   am ls acme --to person; [ "$status" -eq 64 ]
-  cd "$SPACES/anfs-dev"
+  cd "$ORGS/anfs-dev/spaces"
   am ls --all
   [ "${#lines[@]}" -eq 7 ]
   [[ "$output" == *"000a0002	approval	anfs-dev	person	install anfs/pcm, anfs/anfs	"*"	done"* ]]
@@ -461,7 +461,7 @@ JSON
   [ "$status" -eq 0 ]
   am send --to acme "a run's report" --kind report
   [ "$status" -eq 0 ]
-  cd "$SPACES/acme"
+  cd "$ORGS/acme/spaces"
   am ls
   id=$(cut -f1 <<< "$output")
   am answer "$id" done
@@ -470,7 +470,7 @@ JSON
 
 @test "send a note or a report to a space's coordinator: kept by agm, message.sent in its log; ls, show, answer done (once), message.answered" {
   export ANFS_EVENT_LOG=on
-  cd "$SPACES/anfs-dev/sub"
+  cd "$ORGS/anfs-dev/spaces/sub"
   ANFS_ACTOR=agent:abcd1234 am send --to acme "agm apply drops a skill" "in lgat"
   [ "$status" -eq 0 ]
   [[ "$output" == *": note to acme's coordinator (agm message show "*")"* ]]
@@ -485,7 +485,7 @@ JSON
   printf 'It broke\n\nSteps: run x\n' | ANFS_ACTOR=acme-agent:0000aaa1 run --separate-stderr "$HOME/.local/bin/agm" message send --to acme --kind report -
   [ "$status" -eq 0 ]
   # the coordinator's list: in acme, both, the oldest first; not the person's; not anfs-dev's
-  cd "$SPACES/acme"
+  cd "$ORGS/acme/spaces"
   am ls
   [ "${#lines[@]}" -eq 2 ]
   [[ "${lines[0]}" == "${id: -8}	note	acme	coordinator	agent:abcd1234: agm apply drops a skill in lgat	"*"	new" ]]

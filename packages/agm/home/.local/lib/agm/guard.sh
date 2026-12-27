@@ -178,9 +178,11 @@ _ag_discover() {
     jq -r '.[]? | .space as $s | (.sources // {}) | keys[] | $s + "/" + .' <<< "$ls" 2>/dev/null)
   # what the cache is found from
   for w in "$XDG_CONFIG_HOME/anfs/machine.yml" "$XDG_CONFIG_HOME/anfs/organizations" "$XDG_DATA_HOME/anfs/sources" \
-           "$(anfs_spaces_home; printf '%s' "$REPLY")"; do
+           "$(anfs_root data.organizations; printf '%s' "$REPLY")"; do
     watch+=("$w")
   done
+  # each organisation's spaces/ (a space installed or taken away there)
+  while IFS=$'\t' read -r _ w; do watch+=("$w"); done < <(anfs_spaces_dirs)
   for s in "${!file[@]}"; do watch+=("${file[$s]}"); done
   for s in "${spaces[@]}"; do watch+=("${dir[$s]}"); done
   watch+=("$AGM_CONFIG_HOME/hooks.yml" "$AGM_CONFIG_HOME/hooks.local.yml" "$AGM_CONFIG_HOME/hooks.override.yml")

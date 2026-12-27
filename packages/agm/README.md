@@ -123,18 +123,24 @@ directory holding a git worktree of every repo the work touches, all on one bran
 job:
 
 ```
-<jobs home>/                  the paths register's data.jobs root: ~/.local/share/anfs/jobs
-  <job>/                      the job's name is the branch's name
+~/.local/share/anfs/organizations/<org>/jobs/   the job's organisation's (the paths register's job)
+  <job>/                      the job's name is the branch's name, host-wide
     kernel/  extensions/  anfs/  worktrees of the clones under sources/, named by label
     docs/                     a worktree of a repository a space clones
-    vms/<name>/               a test VM's pmm project (pmm.yml): agm job show lists them
-    .job.yml                  what the job is: branch, number, created, its item (new --item),
-                              and each repo's origin, base commit and main branch
-~/.cache/anfs/jobs/<job>/scratch/   what the job throws away; agm job remove takes it
+    machines/<name>/          a test VM's pmm project (pmm.yml): agm job show lists them
+    .job.yml                  what the job is: branch, number, org, created, its item (create
+                              --item), and each repo's origin, base commit and main branch
+~/.cache/anfs/organizations/<org>/jobs/<job>/scratch/   what the job throws away; remove takes it
 ```
 
-Where each is comes from core's paths register (`anfs path list`, anfs-61j5z): a machine that moved
-the jobs root (`anfs path update data.jobs=<dir>`) has its jobs there. An agent never chooses a
+A job is in its space's organisation (anfs-384f5: `create` in a space, else its first repo's
+organisation: a source's or a space's clone, else your own), so an organisation's jobs are in its
+own directory beside its spaces; its name and its number are host-wide (no two organisations have a
+job of one name, a number is one host's ports). Where each is comes from core's paths register
+(`anfs path list`, anfs-61j5z): a machine that moved the organisations' root (`anfs path update
+data.organizations=<dir>`) has its jobs there. `agm __migrate` (anfs migrate's step) moved the jobs
+from the old `~/.local/share/anfs/jobs/<job>` (and their scratch from `~/.cache/anfs/jobs/<job>`),
+`vms/` renamed `machines/`. An agent never chooses a
 directory: `agm job path <job> scratch|vms`. The ui's Jobs (`/admin/jobs`, agm's ui plugin) lists
 them through `agm.job.list`, one through `agm.job.show`.
 
@@ -218,7 +224,7 @@ agm sandbox remove [-n] [--job <job>]       delete the sandbox's homes
   (`anfs_confirm`; `-y` does not ask). It deletes each branch that is merged into main (with
   `-f`, the others too), the directory and the job's `TMPDIR` and `PMM_SOCK_DIR`, so the next job
   of that number starts empty.
-- The number is chosen under a lock (`<jobs home>/.numbers.lock`), so jobs made at the same
+- The number is chosen under a lock (`organizations/.numbers.lock`), so jobs made at the same
   moment get different ones.
 
 ### Isolation: what a job's tests may share

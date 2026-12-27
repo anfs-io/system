@@ -52,7 +52,7 @@ Where its files go is the paths register's (core's `distro/lib/anfs/paths`, anfs
 tool's choice: its own directories are `anfs_tool_paths <tool>`'s `<TOOL>_{CONFIG,DATA,STATE,CACHE}_HOME`
 (`<base>/anfs/tools/<tool>`); a job's, a source's, a space's or a scratch directory comes from
 `anfs_path_reply <activity> <base> <key>=<value>...` (or `anfs path show`, `agm job path`). A tool
-MUST NOT build such a path itself (`$ANFS_DATA_HOME/jobs/...`, `~/scratch`, `~/work`), and an
+MUST NOT build such a path itself (`$ANFS_DATA_HOME/organizations/<org>/jobs/...`, `~/scratch`, `~/work`), and an
 agent writing one MUST NOT pick a directory for its tests or VMs: `agm job path <job> scratch|vms`.
 
 A tool MUST own a resource kind only when people author definitions for it; a tool MAY own only
