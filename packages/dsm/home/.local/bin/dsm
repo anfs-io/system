@@ -183,21 +183,21 @@ cli_cmd "doc create" "A new document at its type's home, its front matter writte
 --type adr (adr/, or .anfs/store.yml's docs.adr: the next number, <prefix>-NNN-
 <slug>.md or the project's pattern's, status proposed, today's date, MADR's
 sections), standard (standards/, status draft), guide (guides/), glossary
-(GLOSSARY.md at the root, one a store: FORMAT.md 2.13), note (notes/), or one
-of the project's types (docs.types, at docs.<type>.dir). --from: the whole
-document as a tool writes it (also report, release, context: reports/,
-releases/, context/), checked; --name its file (default: the title's slug).
-Prints its path (FORMAT.md 2.9), then its link in the anfs ui when
-DSM_UI_URL is set (--json: path, type, url, commit). -n: where it would
-write, nothing written (--json: path, type, exists, url; 73 as the write).
---attach <type> <id> [description]: an attachment of the record beside it." \
+(GLOSSARY.md at the root: FORMAT.md 2.13), note (notes/), or the project's
+(docs.types, at docs.<type>.dir). --from: the document whole, as a tool writes
+it (also report, release, context: reports/, releases/, context/), checked;
+--name its file (default: the title's slug). Prints its path, then its ui link
+when DSM_UI_URL is set (--json: path, type, url, commit). -n: where it would
+write, nothing written (--json: exists too; 73 as the write). --attach <type>
+<id> [description]: the record's attachment beside it, a document as above (-n,
+--from: its front matter merged, --replace, --commit: Dsm-Item: <id>)." \
   --opt "--type type: adr standard guide glossary note, the project's" \
   --opt "--attach type: research, review or findings: of the id given" \
   --opt "--from file: The whole document, front matter too (- is stdin)" \
   --opt "--name name: Its file's name at its type's home (<name>.md)" \
   --opt "--replace: Write over the document of that name" \
   --opt "-n --dry-run: Say where it would write; write nothing" \
-  --opt "--commit: Commit it, a Dsm-Item: per --items id" \
+  --opt "--commit: Commit it, Dsm-Item: per --items id or --attach's" \
   --opt "-m --message text: The commit's subject (--commit)" \
   --opt "--trailer text...: Another trailer for the commit (--commit)" \
   --opt "--unit unit: The unit it belongs to (a standard: its owner)" \

@@ -1020,15 +1020,17 @@ _fmt_cmd_new_doc() {
 # The types a tool writes whole (dsm doc create --from): rsm's report, vrm's release, cxm's context
 FMT_DOC_TOOLS="report release context"
 
-# A document given whole (new doc --from), checked, into REPLY: <text> <type> [<title>]. Its front
-# matter must be YAML, a map; its type: is <type> (written first when missing); a dated type's
-# date: is today when missing; one of the types a person writes (FMT_DOC_NEW) holds only the
+# A document given whole (new doc --from), checked, into REPLY: <text> <type> [<title>
+# [<description>]]. Its front matter must be YAML, a map; its type: is <type> (written first when
+# missing); a dated type's date: is today when missing; <description> its description: when it has
+# none (one there and one given: 64); one of the types a person writes (FMT_DOC_NEW) holds only the
 # format's fields (FMT_DOC_FIELDS), a tool's its own too (FORMAT.md 2.9.2). No front matter: one is
-# made (type, title, date, generated). The title: <title>, else its title:, else its first # heading,
-# into DOC_FROM_TITLE
+# made (type, title, description, date, generated). The title: <title>, else its title:, else its
+# first # heading, into DOC_FROM_TITLE; its description into DOC_FROM_DESC
 _doc_from() {
-  local text="$1" type="$2" title="$3" fm="" rest json t k bad="" q
-  DOC_FROM_TITLE=""
+  local text="$1" type="$2" title="$3" desc="${4:-}" fm="" rest json t k bad="" q
+  DOC_FROM_TITLE="" DOC_FROM_DESC=""
+  [[ -n "${desc//[[:space:]]/}" ]] || desc=""
   if [[ "$text" == "---"$'\n'* ]]; then
     rest="${text#---$'\n'}"
     [[ "$rest" == *$'\n'"---"$'\n'* || "$rest" == *$'\n'"---" ]] || anfs_fail 65 "--from: its front matter does not close (---)"
@@ -1043,7 +1045,12 @@ _doc_from() {
       [[ -z "$bad" ]] || anfs_fail 65 "--from: $bad: no field of a $type (FORMAT.md 2.9.2: $FMT_DOC_FIELDS)"
     fi
     DOC_FROM_TITLE=$(jq -r '.title // "" | tostring' <<< "$json")
+    DOC_FROM_DESC=$(jq -r '.description // "" | tostring' <<< "$json")
+    [[ -z "$desc" || -z "$DOC_FROM_DESC" ]] || cli_usage_err "--from: its front matter has a description: give none"
     [[ -n "$t" ]] || fm="type: $type"$'\n'"$fm"
+    if [[ -n "$desc" ]]; then
+      q="${desc//\\/\\\\}"; q="${q//\"/\\\"}"; fm+=$'\n'"description: \"$q\""; DOC_FROM_DESC="$desc"
+    fi
     if _fmt_in "$type" "$FMT_DOC_DATED" && [[ "$(jq -r 'has("date")' <<< "$json")" != true ]]; then
       _now; printf -v t '%(%Y-%m-%d)T' "$REPLY"; fm+=$'\n'"date: $t"
     fi
@@ -1057,6 +1064,9 @@ _doc_from() {
   if [[ -z "$fm" ]]; then
     q="${title//\\/\\\\}"; q="${q//\"/\\\"}"
     fm="type: $type"$'\n'"title: \"$q\""
+    if [[ -n "$desc" ]]; then
+      q="${desc//\\/\\\\}"; q="${q//\"/\\\"}"; fm+=$'\n'"description: \"$q\""; DOC_FROM_DESC="$desc"
+    fi
     if _fmt_in "$type" "$FMT_DOC_DATED"; then _now; printf -v t '%(%Y-%m-%d)T' "$REPLY"; fm+=$'\n'"date: $t"; fi
     _dsm_generated; [[ -z "$REPLY" ]] || fm+=$'\n'"$REPLY"
   fi
@@ -1076,34 +1086,76 @@ _doc_commit() {
   _dsm_commit "$msg" "$tr" "$rel"
 }
 
-# dsm create --attach research|review|findings <id> [description...]: a typed attachment of
+# dsm doc create --attach research|review|findings <id> [description...]: a typed attachment of
 # an item, items/<id>-<slug>.<type>.md, its front matter written (type, date, the description: what
-# it concluded)
+# it concluded). --from: the document whole, its front matter merged or made (_doc_from: type,
+# date, the description given); --replace writes over one there (--from's); -n: where it would
+# write, the checks made, nothing written; --commit: committed, Dsm-Item: <id>. Its type is
+# --attach's and its place and unit its record's: --type, --name, --unit and --items are refused
 _fmt_cmd_new_attach() {
-  local type="${CLI_OPT[attach]}" ref="${1:-}" id file today body q desc
+  local type="${CLI_OPT[attach]}" ref="${1:-}" id rel file today body q desc o
+  local from="${CLI_OPT[from]:-}" text="" dry=false commit=false replace=false sha=""
   shift || true
   desc="$*"
+  for o in type name unit items; do
+    [[ -z "${CLI_OPT[$o]:-}" ]] || cli_usage_err "--$o is not --attach's: its type is --attach's, its place and unit its record's"
+  done
+  if [[ -n "${CLI_OPT[description]:-}" ]]; then
+    [[ -z "${desc//[[:space:]]/}" ]] || cli_usage_err "--attach: a description or --description, not both"
+    desc="${CLI_OPT[description]}"
+  fi
+  [[ "${CLI_OPT[dry-run]:-false}" != true ]] || dry=true
+  [[ "${CLI_OPT[commit]:-false}" != true ]] || commit=true
+  [[ "${CLI_OPT[replace]:-false}" != true ]] || replace=true
+  $commit || [[ -z "${CLI_OPT[message]:-}${CLI_OPT[trailer]:-}" ]] || cli_usage_err "-m and --trailer are --commit's"
   _fmt_in "$type" "$FMT_ATTACH_TYPES" || cli_usage_err "--attach: one of $FMT_ATTACH_TYPES"
   [[ -n "$ref" ]] || cli_usage_err "--attach $type <id>: the item it is an attachment of"
+  if [[ -n "$from" ]]; then
+    if [[ "$from" == - ]]; then text=$(cat)
+    else [[ -f "$from" ]] || cli_usage_err "--from: no file $from"; text=$(< "$from"); fi
+    [[ -n "${text//[[:space:]]/}" ]] || cli_usage_err "--from: no document"
+  elif $replace && ! $dry; then
+    cli_usage_err "--replace is --from's"
+  fi
   _fmt_source "${CLI_OPT[source]:-}"
   _fmt_require_v2
   _fmt_load
   _fmt_find "$ref" && [[ "$FOUND" == item ]] || anfs_fail_next 1 "dsm list" "$ref: no such item"
   id="$REPLY"
-  file="${I_FILE[$id]%.md}.$type.md"
-  [[ ! -e "$FMT_SRC/$file" ]] || anfs_fail 73 "$(anfs_display "$FMT_SRC/$file") exists: add to it, or write a second one dated (a later review)"
-  _now; printf -v today '%(%Y-%m-%d)T' "$REPLY"
-  body="---"$'\n'"type: $type"$'\n'"date: $today"$'\n'
-  if [[ -n "${desc//[[:space:]]/}" ]]; then q="${desc//\\/\\\\}"; q="${q//\"/\\\"}"; body+="description: \"$q\""$'\n'; fi
-  _dsm_generated; [[ -z "$REPLY" ]] || body+="$REPLY"$'\n'
-  local word="${type^}"
-  [[ "$type" != findings ]] || word="Findings"
-  body+="---"$'\n\n'"# $word: ${I_TITLE[$id]}"$'\n\n'"For [$id](${I_FILE[$id]#items/})."$'\n'
-  anfs_write_atomic "$FMT_SRC/$file" "$body" || anfs_fail 1 "cannot write $(anfs_display "$FMT_SRC/$file")"
-  _fmt_url doc "$file"
-  if anfs_json_on; then anfs_result id "$id" path "$FMT_SRC/$file" type "$type" url "$REPLY"; return 0; fi
-  printf '%s\n' "$(anfs_display "$FMT_SRC/$file")"
+  rel="${I_FILE[$id]%.md}.$type.md"
+  file="$FMT_SRC/$rel"
+  if [[ -n "$from" ]]; then _doc_from "$text" "$type" "" "$desc"; body="$REPLY"; desc="$DOC_FROM_DESC"; fi
+  [[ ! -e "$file" ]] || $replace ||
+    anfs_fail_next 73 "dsm doc create --attach $type $id --replace --from <file>" "$(anfs_display "$file") exists: add to it, or write over it"
+  if $dry; then
+    local exists=false
+    [[ ! -e "$file" ]] || exists=true
+    _fmt_url doc "$rel"
+    if anfs_json_on; then anfs_result id "$id" path "$file" type "$type" exists? "$exists" url "$REPLY"; return 0; fi
+    printf '%s\n' "$(anfs_display "$file")"
+    if $exists; then anfs_info "would write over it (-n: nothing written)"; else anfs_info "would write it (-n: nothing written)"; fi
+    return 0
+  fi
+  if [[ -z "$from" ]]; then
+    _now; printf -v today '%(%Y-%m-%d)T' "$REPLY"
+    body="---"$'\n'"type: $type"$'\n'"date: $today"$'\n'
+    if [[ -n "${desc//[[:space:]]/}" ]]; then q="${desc//\\/\\\\}"; q="${q//\"/\\\"}"; body+="description: \"$q\""$'\n'; fi
+    _dsm_generated; [[ -z "$REPLY" ]] || body+="$REPLY"$'\n'
+    local word="${type^}"
+    body+="---"$'\n\n'"# $word: ${I_TITLE[$id]}"$'\n\n'"For [$id](${I_FILE[$id]#items/})."$'\n'
+  fi
+  anfs_write_atomic "$file" "$body" || anfs_fail 1 "cannot write $(anfs_display "$file")"
+  if $commit; then _doc_commit "$rel" "$type: ${I_TITLE[$id]}" "$id"; sha="$REPLY"; fi
+  _fmt_url doc "$rel"
+  if anfs_json_on; then
+    if $commit; then anfs_result id "$id" path "$file" type "$type" url "$REPLY" commit "$sha"
+    else anfs_result id "$id" path "$file" type "$type" url "$REPLY"; fi
+    return 0
+  fi
+  printf '%s\n' "$(anfs_display "$file")"
   [[ -z "$REPLY" ]] || printf '%s\n' "$REPLY"
   [[ -n "${desc//[[:space:]]/}" ]] || anfs_note "its description: one sentence, what it concluded (the ui lists it)"
-  anfs_next "git add -- $(anfs_display "$FMT_SRC/$file") && git commit --only -m \"...\" -- <paths> (Dsm-Item: $id)"
+  if $commit; then anfs_info "committed $sha"
+  else anfs_next "git add -- $(anfs_display "$file") && git commit --only -m \"...\" -- <paths> (Dsm-Item: $id)"
+  fi
 }

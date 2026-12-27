@@ -504,7 +504,8 @@ Agents find standards by `dsm doc list --type standard`.
 - `dsm doc create --type adr|standard|guide|glossary|note "<title>"` writes the front matter at the
   type's home; an ADR gets the next `<prefix>-NNN` (or the project's `docs.adr.pattern` numbering)
   and `status: proposed`; the glossary is `GLOSSARY.md` at the root, its shape's first lines (2.13). `dsm doc create --attach research|review|findings <id>` writes a
-  typed attachment of an item.
+  typed attachment of an item: its skeleton, or with `--from` the document given, its front matter
+  merged (type, date, the description); `-n`, `--replace` and `--commit` as a document's.
 - The ui's Documents pages: `/docs`, every document, filtered by type, status,
   unit, tags and date, the description its second line; `/docs/decisions`; a document's page with
   its relations both ways; an item's typed attachments; a unit's documents.

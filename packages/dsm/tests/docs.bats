@@ -9,6 +9,8 @@
 load helper
 
 item() { file "docs/items/$1.md" "---\ntype: item\n$2---\n\n${3:-}"; }
+last_msg() { git log -1 --format=%B; }
+last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
 
 setup() {
   dsm_setup
@@ -181,6 +183,61 @@ setup() {
   [ "$status" -eq 64 ]
   run dsm doc create --attach research acme-nope
   [ "$status" -eq 1 ]
+  run dsm validate
+  [ "$status" -eq 0 ]
+}
+
+@test "doc create --attach: -n writes nothing; --from the document given, its front matter merged; --replace; --commit; a document's options refused" {
+  export DSM_NOW=1797264000 TZ=UTC
+  f=items/acme-x9z2-two.research.md
+  # -n: where it would write, nothing written; the checks made (an item, a type)
+  run dsm doc create -n --json --attach research acme-x9z2 "Files win."
+  [ "$status" -eq 0 ]
+  [ "$(jf "$output" '.result | "\(.id) \(.path) \(.type) \(.exists)"')" = "acme-x9z2 $HOME/docs/$f research false" ]
+  [ ! -e "$f" ]
+  run dsm doc create -n --attach research acme-x9z2
+  [ "$status" -eq 0 ] && [ "${lines[0]}" = "~/docs/$f" ] && [[ "$output" == *"would write it"* ]]
+  [ ! -e "$f" ]
+  run dsm doc create -n --attach research acme-nope
+  [ "$status" -eq 1 ]
+  # --from: the document given, its type, date and the description added to its own front matter
+  printf -- '---\ntitle: "Research: two"\n---\n\n# Research: two\n\nThree tools agree.\n' > "$BATS_TEST_TMPDIR/r.md"
+  run dsm doc create --attach research acme-x9z2 "Files win." --from "$BATS_TEST_TMPDIR/r.md"
+  [ "$status" -eq 0 ] && [ "${lines[0]}" = "~/docs/$f" ]
+  [ "$(cat "$f")" = "$(printf -- '---\ntype: research\ntitle: "Research: two"\ndescription: "Files win."\ndate: 2026-12-14\n---\n\n# Research: two\n\nThree tools agree.')" ]
+  # there: 73, also -n's; --replace writes over it, -n --replace says so
+  run dsm doc create --attach research acme-x9z2 --from "$BATS_TEST_TMPDIR/r.md"
+  [ "$status" -eq 73 ]
+  run dsm doc create -n --attach research acme-x9z2 --from "$BATS_TEST_TMPDIR/r.md"
+  [ "$status" -eq 73 ]
+  run dsm doc create -n --json --attach research acme-x9z2 --replace
+  [ "$status" -eq 0 ] && [ "$(jf "$output" .result.exists)" = true ]
+  # no front matter: one made; one with a description and one given: 64; stdin
+  run dsm doc create --attach research acme-x9z2 --replace --from - <<< $'# Again\n\nNew.\n'
+  [ "$status" -eq 0 ]
+  [ "$(yq --front-matter=extract -o json -I0 '[.type, .title, .date]' "$f")" = '["research","Again","2026-12-14"]' ]
+  grep -q '^New\.$' "$f"
+  run dsm doc create --attach research acme-x9z2 --replace "Given." --from - <<< $'---\ndescription: Its own.\n---\n\n# A\n'
+  [ "$status" -eq 64 ]
+  run dsm doc create --attach research acme-x9z2 --replace --from - <<< $'---\ntype: review\n---\n\n# A\n'
+  [ "$status" -eq 64 ]
+  grep -q '^New\.$' "$f"
+  # --replace is --from's; a document's own options are not an attachment's
+  run dsm doc create --attach research acme-x9z2 --replace
+  [ "$status" -eq 64 ]
+  for o in "--type note" "--name x.md" "--unit alpha" "--items acme-k3q7"; do
+    run dsm doc create --attach review acme-x9z2 $o --from "$BATS_TEST_TMPDIR/r.md"
+    [ "$status" -eq 64 ]
+  done
+  [ ! -e items/acme-x9z2-two.review.md ]
+  # --commit: committed, Dsm-Item: its id, --trailer's after; -m its subject
+  run dsm doc create --json --attach review acme-x9z2 --description "Holds up." --commit -m "review: two" --trailer "Refs: x" --from - <<< $'# Review: two\n'
+  [ "$status" -eq 0 ] && [ -n "$(jf "$output" .result.commit)" ]
+  [ "$(last_files)" = "items/acme-x9z2-two.review.md " ]
+  [ "$(last_msg)" = "$(printf 'review: two\n\nDsm-Item: acme-x9z2\nRefs: x')" ]
+  [ "$(yq --front-matter=extract '.description' items/acme-x9z2-two.review.md)" = "Holds up." ]
+  run dsm doc create --attach findings acme-x9z2 -m "x"
+  [ "$status" -eq 64 ]
   run dsm validate
   [ "$status" -eq 0 ]
 }

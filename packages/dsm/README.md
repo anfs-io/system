@@ -38,7 +38,7 @@ the index off, use it.
 | `dsm doc list [--type t] [--unit u] [--status s]` | The store's documents: `DOCUMENT TYPE DATE STATUS UNIT TITLE` |
 | `dsm decision list` | The ADRs, newest first (the units' decisions, `### D<n>.`: `wim decision list`) |
 | `dsm doc create --type adr\|standard\|guide\|glossary\|note "<title>"` | A new document at its type's home |
-| `dsm doc create --attach research\|review\|findings <id> ["<description>"]` | A typed attachment of a record, beside it (`<id>-<slug>.<type>.md`) |
+| `dsm doc create --attach research\|review\|findings <id> ["<description>"]` | A typed attachment of a record, beside it (`<id>-<slug>.<type>.md`); `--from <file>` writes the document given, its front matter merged; `-n`, `--replace`, `--commit` as a document's |
 | `dsm record create\|update\|commit\|resolve` | The store layer a tool writes its records through (wim's items and units): a record placed, given its id and alias by its kind's declaration; its front matter or text changed; records committed with their `Dsm-Item:` trailers; references resolved across stores |
 | `dsm search <words>` | Look for words in every store you see: `MATCH TYPE STORE SNIPPET`; every match unless `--limit` |
 | `dsm count --repo <id>... [--limit n]` | What waits on the person in many stores, in one call: per store the open questions and the notices owed, each a count (`count(*)` on its index) and its first rows, with the store's version (`src_head`, then a hash of what differs from it and of the repos' branches) and `indexed_at`; the ui's rail and Home read it (anfs-tfja3). The items waiting are `wim count`'s |
