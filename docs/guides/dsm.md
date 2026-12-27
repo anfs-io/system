@@ -85,9 +85,10 @@ dsm validate                # the files against the format's rules: what is not 
 
 ## 2. Units and items
 
-Work is grouped in **units**, areas of work, one file each, and each piece of work is an
-**item**. Items and units are wim's: you create, change and list them with `wim` (`dsm show` and
-`dsm search` still read them, as they read any record):
+Work is grouped in **units**, the lasting parts of your project, one file each, and each piece
+of work is an **item**. An **epic**, an outcome that takes work in several units, is the other way
+of grouping items; wim does not keep epics yet. Items and units are wim's: you create, change
+and list them with `wim` (`dsm show` and `dsm search` still read them, as they read any record):
 
 ```markdown
 ---
@@ -103,7 +104,7 @@ state: active
 ```
 .anfs/id                the store's id
 .anfs/store.yml         its settings: its prefix
-units/<unit>.md         a unit: an area of work, its objective and decisions
+units/<unit>.md         a unit: a part of the project, its objective and decisions
 items/<id>-<slug>.md    one piece of work: a plan, bug, idea or task
 ```
 

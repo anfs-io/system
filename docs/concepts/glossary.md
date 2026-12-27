@@ -233,8 +233,25 @@ wherever you would use the item's id, and it passes to another item once this on
 
 ### unit
 
-A group of items that share one objective, with the decisions made along the way.
+A lasting part of your project, such as its docs tools or its dashboard: it keeps the decisions
+made about that part and the catalog of its features. Every item belongs to one unit.
 
+- See: [Keep your work in a docs store](../guides/dsm.md)
+
+### epic
+
+An outcome that takes work in several units, such as running a fleet of machines, done when all
+its items are. You put your epics in order, and an item is in one epic at most.
+
+- Avoid: milestone, initiative
+- See: [Keep your work in a docs store](../guides/dsm.md)
+
+### sub-epic
+
+One part of an epic's outcome, such as a fleet for a single person beside one for a team: its
+own group of items, inside the epic.
+
+- Avoid: child epic
 - See: [Keep your work in a docs store](../guides/dsm.md)
 
 ### document
