@@ -322,6 +322,28 @@ verify_jwt() {
   grep -q 'notify: sent via ANFS_NOTIFY_CMD; web-push 1 of 1 (from anfsd): anfs: 2 approvals waiting' "$LOG"
 }
 
+@test "send: --badge puts the count on the installed app's icon (app_badge), 0 clears it; anything else refused" {
+  fakecurl
+  vapid
+  browser
+  t notify subscription create --endpoint "$ENDPOINT" --p256dh "$UA_PUB" --auth "$UA_AUTH"
+  t ANFS_SECRETS_CMD=secrets notify --badge 3 --link /admin/items/waiting T M
+  [ "$status" -eq 0 ]
+  decrypt "$T/push/1.body"
+  [ "$REPLY" = '{"title":"T","link":"/admin/items/waiting","app_badge":3}' ]
+  t ANFS_SECRETS_CMD=secrets notify --badge 0 T M
+  [ "$status" -eq 0 ]
+  decrypt "$T/push/2.body"
+  [ "$REPLY" = '{"title":"T","link":"/","app_badge":0}' ]
+  local bad
+  for bad in -1 01 2.5 x '3,"x":1'; do
+    t ANFS_SECRETS_CMD=secrets notify --badge "$bad" T M
+    [ "$status" -eq 64 ]
+    [[ "$stderr$output" == *"--badge is a whole number"* ]]
+  done
+  [ ! -e "$T/push/3.body" ]
+}
+
 @test "send: no OS notifier is fine when a browser is subscribed; a gone one (410) is removed; a failure is said" {
   fakecurl
   vapid

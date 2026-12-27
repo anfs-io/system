@@ -29,7 +29,7 @@
 #                                      bring (lib/anfs/setup.sh, onboard.sh; the contract is
 #                                      lib/ppm/onboard.sh); --steps, a step named, --check,
 #                                      --collect, --answers or -n: the steps only
-#   notify [send] [--group G] [--link PATH] [-n] <title> <message>
+#   notify [send] [--group G] [--link PATH] [--badge N] [-n] <title> <message>
 #                                      a notification to the person, the one notifier: an OS
 #                                      notification at this machine and a push to each browser
 #                                      subscribed (lib/anfs/notify.sh, webpush.sh; ANFS_NOTIFY,

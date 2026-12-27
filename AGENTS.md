@@ -4375,7 +4375,8 @@ report file; it is not a broker. The plan is anfs-io/docs `units/agents/02-daemo
   pushes to each of this host's subscriptions (`anfs notify subscription list|create|remove`,
   `$ANFS_STATE_HOME/notify/subscriptions/<id>.json`, the id the endpoint's SHA-256's first 12
   hex digits; created by the ui's Notify me here through RPC), the payload `{"title","link"}`
-  only (`--link`, a path of the ui, default `/`), RFC 8291 aes128gcm with a VAPID ES256 token
+  only (`--link`, a path of the ui, default `/`), and `"app_badge"` with `--badge N` (what
+  waits on the person: the ui's service worker puts it on the installed app's icon; anfs-mhofg), RFC 8291 aes128gcm with a VAPID ES256 token
   (`lib/anfs/webpush.sh`: openssl's CLI, LibreSSL's too, and curl), Topic the group. The key
   pair by name (`ANFS_NOTIFY_VAPID_PUBLIC_KEY`, `ANFS_NOTIFY_VAPID_PRIVATE_KEY`): the
   environment, else `$ANFS_SECRETS_CMD get <name>`; the private one only when there is someone

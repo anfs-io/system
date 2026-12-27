@@ -4,7 +4,9 @@
 // kept: every page comes from the host, and when the host does not answer, the offline page says
 // what to run (the app's public/offline.html; the toolkit's says it in general). It shows the
 // host's push notifications (anfs notify's web-push channel: a title and a link, nothing else) and
-// opens the link, on this app's origin only, when one is clicked.
+// opens the link, on this app's origin only, when one is clicked; a push's app_badge (anfs notify
+// --badge: what waits on the person) goes on the app's icon, so it is right while the app is
+// closed (anfs-mhofg).
 //
 // A classic script, its decisions functions at the top: test/js/sw_test.mjs loads it in a context
 // of its own and tests them. The listeners are added only in a service worker.
@@ -38,6 +40,30 @@ function safeLink(link, origin) {
 function notice(data, origin) {
   const title = typeof data?.title === "string" && data.title.trim() ? data.title.slice(0, TITLE_MAX) : "anfs"
   return { title, link: safeLink(data?.link, origin) }
+}
+
+// A push's badge: app_badge as a whole number (0 clears it), null when it has none (the icon is
+// left as it is)
+function badgeOf(data) {
+  const n = data?.app_badge
+  return Number.isInteger(n) && n >= 0 ? n : null
+}
+
+// The icon's badge set from a push (nav: the worker's navigator): "set", "cleared", or "none"
+// (no badge in the push, no Badging API, or it refused)
+async function applyBadge(nav, count) {
+  if (count === null || !nav || typeof nav.setAppBadge !== "function") return "none"
+  try {
+    if (count > 0) {
+      await nav.setAppBadge(count)
+      return "set"
+    }
+    if (typeof nav.clearAppBadge === "function") await nav.clearAppBadge()
+    else await nav.setAppBadge(0)
+    return "cleared"
+  } catch {
+    return "none"
+  }
 }
 
 // What to do with a request: "asset" (kept, from the cache first), "page" (the host, else the
@@ -116,7 +142,10 @@ if (typeof ServiceWorkerGlobalScope !== "undefined" && self instanceof ServiceWo
       // not JSON: the default title
     }
     const { title, link } = notice(data, self.location.origin)
-    event.waitUntil(self.registration.showNotification(title, { data: { link }, icon: "/icon-192.png" }))
+    event.waitUntil(Promise.all([
+      self.registration.showNotification(title, { data: { link }, icon: "/icon-192.png" }),
+      applyBadge(self.navigator, badgeOf(data))
+    ]))
   })
 
   self.addEventListener("notificationclick", (event) => {

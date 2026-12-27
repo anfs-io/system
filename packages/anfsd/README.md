@@ -144,7 +144,7 @@ it wants you told of in its `space.yml`'s `anfsd.routes`:
 
 ```yaml
 anfsd:
-  rules:
+  routes:
     - {on: approval.requested, notify: person}          # an approval waiting on you
     - {on: run.resolved, notify: person}                # what came of the work a run did
     - {name: nas-failed, on: {type: site.failed, subject: "home/hosts/*"}, notify: person}

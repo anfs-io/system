@@ -5,7 +5,8 @@
 # work in chat; the ui's Work place. Read with the Ruby SDK's typed methods (plugin.read {
 # it.wim.item.list(repo:) }: wim.item.list, wim.item.show, ... through anfs rpc; wim's package.yml
 # opens it, meta: {rpc: true}; its commands' verbs say which are reads); written only by
-# wim.item.update and dsm.record.answer as the ui's jobs (an action's typed call), and only by a
+# wim.item.update, dsm.record.answer and agm.message.answer (a message's buttons on Waiting on you,
+# anfs-mhofg) as the ui's jobs (an action's typed call), and only by a
 # viewer who may act (the ui's may_act?: this machine, unless ANFS_UI_REMOTE_ACTIONS=1): elsewhere
 # the pages read only, and say so. What is dsm's (the docs stores: dsm.store.list|show; an item's
 # questions: dsm.record.question.list; the store's version: dsm.count) is read through anfs rpc
@@ -56,6 +57,7 @@ Anfs::Plugin.define("items", label: "Items") do
 
   matcher :item_id, /(#{WimUi::ID_PATTERN})/
   matcher :unit, /(#{WimUi::UNIT_PATTERN})/
+  matcher :message_id, /(#{WimUi::Messages::ID_PATTERN})/
   # Every link is at its store's place (WimUi.carry, anfs-r569a): no link names a store, the path
   # does. repo: the record's store when it is not the page's (an item of a store above; in Admin,
   # every row's: its space's page), none (nil, false) the page's own place; in Admin an item's id
@@ -65,6 +67,8 @@ Anfs::Plugin.define("items", label: "Items") do
   path(:item) { |id, repo: nil| WimUi.carry(self, "/items/#{id}", repo, id:) }
   path(:answers) { |id, repo: nil| WimUi.carry(self, "/items/#{id}/answers", repo, id:) }
   path(:unit) { |unit, repo: nil| WimUi.carry(self, "/units/#{unit}", repo) }
+  # a message's answers (agm's: every space's, so at the request's place)
+  path(:message_answers) { |id| WimUi.at(self, "/items/waiting/messages/#{id}/answers") }
 
   # Home's section reads the one wim count call, as the rail's count does (anfs-tfja3): the first
   # rows of each store's list, the first few of them, then a line saying how many more: what waits
@@ -108,9 +112,14 @@ Anfs::Plugin.define("items", label: "Items") do
     r.get "waiting" do
       # the messages for the person, every space's (agm message ls --to person: agm's, by name)
       messages = plugin.read("agm.message.list", to: "person")
+      # each message's latest answer, for a writer: running, or why it failed
+      answered = may_act ? jobs.latest(plugin.key) : {}
       page.call("Waiting on you", Views::Items::Waiting.new(results: WimUi.lists(plugin, projects), messages:,
-                                                            at: r.params["at"].to_i, multi: projects.size > 1))
+                                                            at: r.params["at"].to_i, multi: projects.size > 1,
+                                                            may_act:, answered:))
     end
+    # A message's answer from its button: agm message answer <id> <answer>, as a job
+    r.post("waiting/messages", :message_id, "answers") { |id| plugin_act("message", id) }
     # An answer from the item's panel: dsm answer, as a job (the one write path), in the page's store
     r.post(:item_id, "answers") do |id|
       store = admin ? WimUi.admin_store(self, projects, id) : project
@@ -195,6 +204,10 @@ Anfs::Plugin.define("items", label: "Items") do
 
     WimUi::Questions.answer(anfs, params)
   end
+
+  # agm message answer <id> <answer> --via ui -y (agm.message.answer): a message's button on Waiting
+  # on you (POST /items/waiting/messages/:id/answers, answer=approve); agm checks it fits the message
+  action("message") { |params, anfs| WimUi::Messages.answer(anfs, params) }
 
   # wim update <id> priority=<0-4> (wim.item.update)
   action "priority" do |params, anfs|

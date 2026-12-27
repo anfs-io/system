@@ -791,20 +791,38 @@ class WimFeaturesTest < WimItemsBase
   end
 end
 
-# the Items plugin: waiting on you
-class WimWaitingTest < WimItemsBase
+# Waiting on you's messages: agm message ls --to person --json's rows, and their answers
+module WaitingMessages
   # agm message ls --to person --json's rows (agm.message.list by name: plain hashes)
   def messages
     @messages ||= [{ "message" => "1a2b3c4d", "kind" => "approval", "space" => "anfs-dev", "for" => "person",
-                     "what" => "merge core +3", "age" => "2h", "status" => "requested" }]
+                     "what" => "merge core +3", "age" => "2h", "status" => "requested",
+                     "id" => "0195f3c2-7d1e-7a00-8000-00001a2b3c4d", "step" => "merge", "run" => "r-1",
+                     "from" => "anfsd", "state" => "requested" },
+                   { "message" => "5e6f7a8b", "kind" => "unhandled", "space" => "anfs-dev", "for" => "person",
+                     "what" => "site.failed home/hosts/nas for nas-failed (verify)", "age" => "1d",
+                     "status" => "failed", "id" => "0195f3c2-7d1e-7a00-8000-00005e6f7a8b", "step" => "dispatch",
+                     "run" => "0195f3c2-7d1e-7a00-8000-00005e6f7a8b", "from" => "anfsd", "state" => "failed" }]
   end
+
+  def message_of(id) = body[%r{<li id="message-#{id}".*?</li>}m] || flunk("no message #{id} on the page")
+
+  # the buttons of html that are disabled (the attribute, not a class's disabled: variant)
+  def disabled(html) = html.scan(/<button[^>]*\sdisabled[\s>=]/).size
+
+  def answer_with(id, answer) = write("/admin/items/waiting/messages/#{id}/answers", { answer: }, method: :post)
+end
+
+# the Items plugin: waiting on you
+class WimWaitingTest < WimItemsBase
+  include WaitingMessages
 
   test "lists the items that need the person with the whole ask, the longest waiting first, then the messages" do
     get "/admin/items/waiting"
 
     assert_equal(%w[anfs-dj40 anfs-j0ud anfs-skck], ids)
     assert_has(body, "review this design before T005", "(d) adding a markdown gem", "Messages for you", "1a2b3c4d",
-               "merge core +3", "agm message answer &lt;id&gt;", "1 of 3")
+               "merge core +3", "1 of 3")
     refute_has(body, "anfs-ox8c", "<strong>Needs the person:</strong>")
   end
 
@@ -833,6 +851,87 @@ class WimWaitingTest < WimItemsBase
     get "/admin"
     assert_has(body, ">Waiting on you<", 'href="/admin/items/anfs-dj40"',
                "anfs-skck A Linear-style ui")
+  end
+end
+
+# the Items plugin: a message's answers on Waiting on you (anfs-mhofg Q4)
+class WimMessagesTest < WimItemsBase
+  include WaitingMessages
+
+  test "gives each message the answers its kind takes, a button each, the consequential asked first" do
+    get "/admin/items/waiting"
+
+    approval = message_of("1a2b3c4d")
+    assert_equal(%w[approve refuse], approval.scan(/name="answer" value="(\w+)"/).flatten)
+    assert_has(approval, 'action="/admin/items/waiting/messages/1a2b3c4d/answers"', ">Approve<", ">Refuse<",
+               'title="agm message answer 1a2b3c4d approve"',
+               "Approve merge core +3 in anfs-dev? anfsd runs its steps", "Refuse merge core +3 in anfs-dev?")
+    assert_equal(0, disabled(approval))
+    unhandled = message_of("5e6f7a8b")
+    assert_equal(%w[redispatch dismiss], unhandled.scan(/name="answer" value="(\w+)"/).flatten)
+    assert_has(unhandled, "Dismiss site.failed home/hosts/nas for nas-failed (verify) in anfs-dev? Nobody will")
+    refute_has(body, "Read-only here")
+  end
+
+  test "answers a message as a job: agm message answer <id> <answer> through the ui, asked on the page" do
+    answer_with("1a2b3c4d", "approve")
+
+    assert_predicate(last_response, :ok?)
+    started = plugin_jobs.started.last
+    assert_equal("agm.message.answer", started[:request].method)
+    assert_equal({ "id" => "1a2b3c4d", "verb" => "approve", "via" => "ui", "yes" => true }, started[:request].params)
+    assert_equal({ subject: "1a2b3c4d", verb: "message" }, started.slice(:subject, :verb))
+    assert_has(last_response.body, 'target="plugin-flash"')
+
+    answer_with("5e6f7a8b", "dismiss")
+    assert_equal({ "id" => "5e6f7a8b", "verb" => "dismiss", "via" => "ui", "yes" => true },
+                 plugin_jobs.started.last[:request].params)
+  end
+
+  test "leaves to agm whether an answer fits the message, refusing (422) only a verb agm has none of" do
+    answer_with("1a2b3c4d", "done")
+    assert_equal("done", plugin_jobs.started.last[:request].params["verb"])
+
+    plugin_jobs.started.clear
+    [["1a2b3c4d", "merge"], ["1a2b3c4d", ""]].each do |id, verb|
+      answer_with(id, verb)
+      assert_equal(422, last_response.status, verb)
+    end
+    answer_with("1a2b;rm", "approve")
+    assert_equal(404, last_response.status)
+    assert_empty(plugin_jobs.started)
+  end
+
+  test "shows a running answer, and a refused one's reason (agm's last line) beside its buttons" do
+    running = Anfs::Jobs::Job.new("j1", "plugin:items", "1a2b3c4d", "message",
+                                  %w[agm message answer 1a2b3c4d approve], "running", nil, [], Time.now, nil, nil)
+    refused = Anfs::Jobs::Job.new("j2", "plugin:items", "5e6f7a8b", "message",
+                                  %w[agm message answer 5e6f7a8b redispatch], "failed", 1,
+                                  ["agm: 5e6f7a8b is unhandled work: redispatch or dismiss it"], Time.now, nil, nil)
+    plugin_jobs.define_singleton_method(:latest) { |_key| { "1a2b3c4d" => running, "5e6f7a8b" => refused } }
+
+    get "/admin/items/waiting"
+
+    assert_has(message_of("1a2b3c4d"), "Running", 'href="/commands/j1"', "agm message answer 1a2b3c4d approve")
+    assert_equal(2, disabled(message_of("1a2b3c4d")))
+    assert_has(message_of("5e6f7a8b"), 'role="alert"', 'href="/commands/j2"',
+               "agm: 5e6f7a8b is unhandled work: redispatch or dismiss it")
+    assert_equal(0, disabled(message_of("5e6f7a8b")))
+  end
+
+  test "shows the buttons disabled to a viewer who may not answer, and refuses (403) its answer" do
+    ui.opts[:local_only] = false
+    get "/admin/items/waiting", {}, { "REMOTE_ADDR" => "192.168.1.20" }
+
+    assert_has(body, "Read-only here", "agm message answer &lt;id&gt;")
+    assert_equal(4, disabled(body[%r{<ul class="items-messages.*?</ul>}m]))
+
+    token = csrf_token
+    custom_request("POST", "/admin/items/waiting/messages/1a2b3c4d/answers", { answer: "approve" },
+                   { "HTTP_ORIGIN" => "http://localhost", "REMOTE_ADDR" => "192.168.1.20",
+                     "HTTP_X_CSRF_TOKEN" => token })
+    assert_equal(403, last_response.status)
+    assert_empty(plugin_jobs.started)
   end
 end
 

@@ -37,8 +37,19 @@ Press and hold (or right-click) the icon for its shortcuts: **Waiting on you** a
 
 The icon shows how many things wait on you: items that need you, questions asked of you and
 notices you owe an answer, the same count as Work in the dashboard's rail. It changes each time a
-page of the dashboard is drawn, and goes away at 0. Safari on the Mac and iPhone shows it once
+page of the dashboard is drawn, and goes away at 0; a notification that carries the count (`anfs
+notify --badge`) sets it too, while the app is closed. Safari on the Mac and iPhone shows it once
 you allowed the app's notifications.
+
+## Answer messages and approvals
+
+**Waiting on you** lists the messages for you under the items, each with its answers as buttons:
+an approval's **Approve** and **Refuse**, unhandled work's **Redispatch** and **Dismiss**. A
+button asks first, then runs `agm message answer <id> <answer>` (hover it to see the command), and
+the page shows it running, then drops the message once it is answered. When agm does not take the
+answer, its reason is shown under the buttons: a policy change, or a push your approvals keep for
+you, is typed back at a terminal (`agm message answer <id> approve` there). Only a person who may
+change things (this computer, or a tailnet login the writers list) gets the buttons enabled.
 
 ## When it does not answer
 
@@ -95,7 +106,7 @@ the space's `space.yml`, for example
 
 ```yaml
 anfsd:
-  rules:
+  routes:
     - {on: message.sent, notify: person}        # a message for a space's coordinator or for you
     - {on: approval.requested, notify: person}  # an approval waiting on you
 ```

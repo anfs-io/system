@@ -5,7 +5,7 @@
 # script, and anfsd's notify sink, which reads the bus and runs it for what a space's `rules:`
 # turns on (`- {on: <event type>, notify: person}`); core turns nothing on (decision 8).
 #
-#   anfs notify [send] [--group G] [--from WHO] [--link PATH] [-n] <title> <message>
+#   anfs notify [send] [--group G] [--from WHO] [--link PATH] [--badge N] [-n] <title> <message>
 #   anfs notify show                          the channels: the notifier, Web Push, its key
 #   anfs notify subscription list|create|remove
 #                                             the browsers this host pushes to
@@ -19,7 +19,9 @@
 #
 # THE WEB-PUSH CHANNEL (webpush.sh): each subscription of this host, one push each, carrying only
 # the title and --link (a path of the ui, default /: the browser opens it at the origin it
-# subscribed from; the message stays here), encrypted for that browser, through its push
+# subscribed from; the message stays here), and --badge when it is given (app_badge: what waits on
+# the person, the count the installed app's icon shows while it is closed; anfs-mhofg; the ui's
+# service worker sets it), encrypted for that browser, through its push
 # service (Apple's, Google's, Mozilla's: their hosts ANFS_NOTIFY_PUSH_HOSTS), the group as the
 # push's Topic. A subscription the push service says is gone (404, 410) is removed, and logged.
 # The VAPID key pair is read by name, ANFS_NOTIFY_VAPID_PUBLIC_KEY and ANFS_NOTIFY_VAPID_PRIVATE_KEY
@@ -68,7 +70,7 @@ Notify the person: an OS notification at this machine, through
 ANFS_NOTIFY_CMD when it is set, else terminal-notifier or osascript
 (macOS) or notify-send (Linux); and a push to each browser that asked
 for one (anfs notify subscription list: the ui's Notify me here),
-carrying only the title and --link. ANFS_NOTIFY=off drops both. One
+carrying only the title, --link and --badge. ANFS_NOTIFY=off drops both. One
 line says what happened (sent, dropped, failed) and the log keeps it
 with the reason. send is the group's default: anfs notify <title>
 <message>. Which of the bus's events reach you is each space's
@@ -77,6 +79,7 @@ path through the running anfsd" \
     --opt "--group GROUP: A group a newer notification replaces (terminal-notifier's; the push's topic)" \
     --opt "--from WHO: Who asks, for the log (anfsd, a tool's name)" \
     --opt "--link PATH: The ui's page a push opens (default /)" \
+    --opt "--badge N: What waits on the person, the count a push puts on the installed app's icon (0 clears it)" \
     --opt "-n --dry-run: Say how it would be sent, and send nothing" \
     --arg "title" --arg "message" \
     --example "anfs notify 'Build done' 'core: 412 tests passed'" \
@@ -256,10 +259,10 @@ _anfs_nf_b64u() {
   REPLY="${s%%=*}"
 }
 
-# Push <title> <link> <group> to every subscription: NF_PUSH_OK and NF_PUSH_N (how many sent, of
-# how many), NF_PUSH_WHY the first failure. Each failure and each one gone is a log line
+# Push <title> <link> <group> [<badge>] to every subscription: NF_PUSH_OK and NF_PUSH_N (how many
+# sent, of how many), NF_PUSH_WHY the first failure. Each failure and each one gone is a log line
 _anfs_nf_push_all() {
-  local title="$1" link="$2" group="$3" by="$4" f priv sub payload t l
+  local title="$1" link="$2" group="$3" by="$4" badge="${5:-}" f priv sub payload t l
   NF_PUSH_OK=0 NF_PUSH_N=${#NF_SUBS[@]} NF_PUSH_WHY=""
   (( NF_PUSH_N > 0 )) || return 0
   if ! _anfs_nf_secret ANFS_NOTIFY_VAPID_PRIVATE_KEY; then
@@ -272,7 +275,9 @@ _anfs_nf_push_all() {
   t="$title"
   (( ${#t} <= _ANFS_NF_PUSH_MAX )) || t="${t:0:_ANFS_NF_PUSH_MAX-1}…"
   _anfs_jstr "$t"; payload="{\"title\":$REPLY"
-  _anfs_jstr "$link"; payload+=",\"link\":$REPLY}"
+  _anfs_jstr "$link"; payload+=",\"link\":$REPLY"
+  [[ -z "$badge" ]] || payload+=",\"app_badge\":$badge"
+  payload+="}"
   for f in "${NF_SUBS[@]}"; do
     _anfs_nf_sub_read "$f" || { _anfs_log notify "web-push: ${f##*/} unreadable, skipped"; continue; }
     _anfs_nf_host "${NF_S[endpoint]}" && l="$REPLY" || l="?"
@@ -293,6 +298,7 @@ _anfs_nf_push_all() {
 
 cmd_notify_send() {
   local title="${1:-}" msg="${2:-}" group="${CLI_OPT[group]:-}" from="${CLI_OPT[from]:-}" link="${CLI_OPT[link]:-/}" dry=${CLI_OPT[dry-run]:-false}
+  local badge="${CLI_OPT[badge]:-}"
   [[ $# -eq 2 ]] || cli_usage_err "notify takes a title and a message"
   _anfs_nf_text "$title"; title="$REPLY"
   _anfs_nf_text "$msg"; msg="$REPLY"
@@ -300,6 +306,7 @@ cmd_notify_send() {
   [[ -z "$group" || "$group" =~ ^[A-Za-z0-9._-]{1,100}$ ]] || cli_usage_err "--group is a-z, 0-9, ., _ and -: $group"
   [[ "$link" == /* && "$link" != //* && ${#link} -le $_ANFS_NF_LINK_MAX && ! "$link" =~ [[:space:][:cntrl:]\"\\] ]] ||
     cli_usage_err "--link is a path of the ui (/..., not //, at most $_ANFS_NF_LINK_MAX characters, no space or quote): $link"
+  [[ -z "$badge" || "$badge" =~ ^(0|[1-9][0-9]{0,5})$ ]] || cli_usage_err "--badge is a whole number (0 clears it): $badge"
   local by="${from:+; from $from}"
   case "${ANFS_NOTIFY:-on}" in
     on) ;;
@@ -335,7 +342,7 @@ cmd_notify_send() {
     fi
   fi
   if $push; then
-    _anfs_nf_push_all "$title" "$link" "$group" "$by"
+    _anfs_nf_push_all "$title" "$link" "$group" "$by" "$badge"
     (( NF_PUSH_OK == 0 )) || sent=true
     if [[ -n "$NF_PUSH_WHY" ]]; then said+=("web-push $NF_PUSH_OK of $NF_PUSH_N: $NF_PUSH_WHY")
     else said+=("web-push $NF_PUSH_OK of $NF_PUSH_N")
