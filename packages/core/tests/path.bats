@@ -41,8 +41,8 @@ in_paths() { run "$BASH" -c 'set -euo pipefail; source "$1/paths.sh"; eval "$2"'
 @test "the register: every activity's base and template, a root a base and its first word" {
   in_paths 'anfs_paths_load; printf "%s\n" "${ANFS_PATH_ACTIVITIES[@]}"; anfs_roots | cut -f1 | paste -sd" " -'
   [ "$status" -eq 0 ]
-  [ "${lines[*]:0:6}" = "tool source space job scratch vm" ]
-  [ "${lines[6]}" = "config.tools data.tools state.tools cache.tools data.sources data.spaces data.jobs cache.jobs cache.scratch" ]
+  [ "${lines[*]:0:10}" = "tool source organization space job scratch vm machine container image" ]
+  [ "${lines[10]}" = "config.tools data.tools state.tools cache.tools data.sources data.organizations data.spaces data.jobs cache.jobs cache.scratch cache.images" ]
 }
 
 @test "paths.sh: the sources, spaces and jobs homes and a tool's four come from the register" {
@@ -110,10 +110,12 @@ in_paths() { run "$BASH" -c 'set -euo pipefail; source "$1/paths.sh"; eval "$2"'
   printf 'paths:\n  cache.scratch: %s/s\n' "$T" > "$MY"
   run --separate-stderr "$ANFS" path list </dev/null
   [ "$status" -eq 0 ]
-  [ "${#lines[@]}" -eq 10 ]
+  [ "${#lines[@]}" -eq 14 ]
   [ "${lines[0]}" = "$(printf 'tool\tconfig\tconfig.tools\tregister\t~/.config/anfs/tools/<tool>')" ]
   [[ "$output" == *"$(printf 'vm\tdata\tdata.jobs\tregister\t~/.local/share/anfs/jobs/<job>/vms/<name>')"* ]]
   [[ "$output" == *"$(printf 'scratch\tcache\tcache.scratch\tmachine\t%s/s/<name>' "$T")"* ]]
+  [[ "$output" == *"$(printf 'machine\tdata\tdata.organizations\tregister\t~/.local/share/anfs/organizations/<org>/machines/<name>')"* ]]
+  [[ "$output" == *"$(printf 'image\tcache\tcache.images\tregister\t~/.cache/anfs/images/<org>/<name>/<arch>')"* ]]
   ANFS_TABLE= run "$ANFS" path ls --json </dev/null
   [ "$(jq -r '.[] | select(.root == "data.jobs" and .activity == "job") | [.dir, .env, .template] | join(" ")' <<< "$output")" = \
     "$D/jobs ANFS_DATA_JOBS_HOME jobs/<job>" ]
@@ -133,6 +135,12 @@ in_paths() { run "$BASH" -c 'set -euo pipefail; source "$1/paths.sh"; eval "$2"'
   [ "$output" = "$D/spaces/acme/web" ]
   run "$ANFS" path show job </dev/null
   [ "$output" = "$D/jobs" ]
+  run "$ANFS" path show machine --org acme vm1 </dev/null
+  [ "$output" = "$D/organizations/acme/machines/vm1" ]
+  run "$ANFS" path show container acme/postgres </dev/null
+  [ "$output" = "$D/organizations/acme/containers/postgres" ]
+  run "$ANFS" path show image anfs/debian-13/arm64 </dev/null
+  [ "$output" = "$HOME/.cache/anfs/images/anfs/debian-13/arm64" ]
   [ ! -e "$HOME/.cache/anfs/jobs/navy/scratch" ]
   run "$ANFS" path show scratch --job navy -p --json </dev/null
   [ "$status" -eq 0 ]
@@ -141,7 +149,7 @@ in_paths() { run "$BASH" -c 'set -euo pipefail; source "$1/paths.sh"; eval "$2"'
     "scratch cache.jobs cache register jobs/<job>/scratch ANFS_CACHE_JOBS_HOME true" ]
   run --separate-stderr "$ANFS" path show nope </dev/null
   [ "$status" -eq 64 ]
-  [[ "$stderr" == *"no activity 'nope' in the paths register (tool source space job scratch vm)"* ]]
+  [[ "$stderr" == *"no activity 'nope' in the paths register (tool source organization space job scratch vm machine container image)"* ]]
   run --separate-stderr "$ANFS" path show scratch x --job y </dev/null
   [ "$status" -eq 64 ]
   [[ "$stderr" == *"no template of scratch takes job name"* ]]
