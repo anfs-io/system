@@ -40,6 +40,7 @@ setup() {
 }
 
 job() { "$AGM" job "$@"; }
+worktree() { "$AGM" worktree "$@"; }
 
 # A bare repo <owner>/<repo> with one commit on main, where ANFS_GITHUB reaches it (no .git, as
 # an origin names it). Prints its URL.
@@ -168,17 +169,68 @@ docs_space() {
   [ "$(git -C "$JOBS_HOME/w/web" rev-parse --git-common-dir)" = "$SPACES/lgat/tech/site/repos/web/.git" ]
 }
 
-@test "add: another repo joins a job on its branch; one already in it is left alone" {
+@test "create is the verb, new its short form; job add is gone (worktree create)" {
+  run job create c kernel
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [ "$(git -C "$JOBS_HOME/c/kernel" symbolic-ref --short HEAD)" = c ]
+  run job add c extensions
+  [ "$status" -ne 0 ]
+}
+
+@test "worktree create: another repo joins a job on its branch (--job, or the job here); one already in it is left alone" {
   job new one kernel >/dev/null
-  run job add one extensions
-  [ "$status" -eq 0 ]
+  run worktree create extensions --job one
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
   [ "$(git -C "$JOBS_HOME/one/extensions" symbolic-ref --short HEAD)" = one ]
   [ "$(yq -r '[.repos[].name] | join(" ")' "$JOBS_HOME/one/.job.yml")" = "kernel extensions" ]
-  run job add one kernel
+  # the job the current directory is in
+  run bash -c 'cd "$1/one/kernel" && "$2" worktree create kernel' _ "$JOBS_HOME" "$AGM"
   [ "$status" -eq 0 ]
   [[ "$output" == *"kernel is in job one already"* ]]
-  run job add nope kernel
+  run worktree create kernel --job nope
   [ "$status" -eq 1 ]
+  # outside a job, with no --job: a usage error
+  run bash -c 'cd "$1" && "$2" worktree create kernel' _ "$T" "$AGM"
+  [ "$status" -eq 64 ]
+}
+
+@test "worktree list: a row a repo of the job (the job here by default); --json" {
+  job new one kernel extensions >/dev/null
+  run bash -c 'cd "$1/one" && "$2" worktree ls' _ "$JOBS_HOME" "$AGM"
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [[ "$output" == *kernel*one*clean* && "$output" == *extensions*one*clean* ]]
+  run env -u ANFS_TABLE "$AGM" --json worktree ls --job one
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '[.[] | .repo] | join(" ")' <<< "$output")" = "kernel extensions" ]
+  [ "$(jq -r '.[0].branch' <<< "$output")" = one ]
+}
+
+@test "worktree remove: a repo leaves the job, its merged branch deleted; work refused without -f; -n removes nothing" {
+  job new one kernel extensions >/dev/null
+  before=$(tree)
+  run worktree remove -n extensions --job one
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [[ "$output" == *extensions*remove*plan* ]]
+  [ "$(tree)" = "$before" ]
+  ext=$(yq -r '.repos[] | select(.name == "extensions") | .origin' "$JOBS_HOME/one/.job.yml")
+  git -C "$ext" show-ref --verify -q refs/heads/one
+  run worktree remove extensions --job one
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [ ! -e "$JOBS_HOME/one/extensions" ]
+  [ "$(yq -r '[.repos[].name] | join(" ")' "$JOBS_HOME/one/.job.yml")" = kernel ]
+  ! git -C "$ext" show-ref --verify -q refs/heads/one
+  # a commit not in main: refused, kept; -f -y takes it
+  echo x > "$JOBS_HOME/one/kernel/x" && git -C "$JOBS_HOME/one/kernel" add x && git -C "$JOBS_HOME/one/kernel" commit -qm x
+  run worktree remove kernel --job one
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"1 commits not in main"* ]]
+  [ -e "$JOBS_HOME/one/kernel" ]
+  run worktree remove kernel --job one -f -y
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [ ! -e "$JOBS_HOME/one/kernel" ]
+  run worktree remove kernel --job one
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"not a repo of job one"* ]]
 }
 
 @test "refused: a local-path source, an unknown repo, a job name that is not a branch name (64)" {
@@ -387,11 +439,11 @@ machine_events() {
 # Every path under HOME (but the cache a read fills) and each clone's refs, sorted: what a -n must leave as it was
 tree() { (cd "$HOME" && find . -not -path ./.cache -not -path './.cache/*' | LC_ALL=C sort); git -C "$CORE_SRC" for-each-ref; git -C "$STACK_SRC" for-each-ref; }
 
-@test "new -n, add -n: the directory, each worktree and branch; nothing made" {
+@test "create -n, worktree create -n: the directory, each worktree and branch; nothing made" {
   local before; before=$(tree)
   run job new -n p kernel extensions
   [ "$status" -eq 0 ] || { echo "$output"; false; }
-  [[ "$output" == "Plan for agm job new p kernel extensions; nothing is changed (-n):"* ]]
+  [[ "$output" == "Plan for agm job create p kernel extensions; nothing is changed (-n):"* ]]
   [[ "$output" == *"make     ~/.local/share/anfs/jobs/p and its .job.yml (branch p, number 1)"* ]]
   [[ "$output" == *"worktree kernel: ~/.local/share/anfs/jobs/p/kernel of ~/.local/share/anfs/sources/anfs/kernel, on a new branch p cut from main"* ]]
   [[ "$output" == *"worktree extensions: "* ]]
@@ -404,9 +456,9 @@ tree() { (cd "$HOME" && find . -not -path ./.cache -not -path './.cache/*' | LC_
   [ "$(tree)" = "$before" ]
   job new p kernel >/dev/null
   before=$(tree)
-  run job add -n p extensions kernel
+  run worktree create -n extensions kernel --job p
   [ "$status" -eq 0 ] || { echo "$output"; false; }
-  [[ "$output" == "Plan for agm job add p extensions kernel; nothing is changed (-n):"* ]]
+  [[ "$output" == "Plan for agm worktree create extensions kernel --job p; nothing is changed (-n):"* ]]
   [[ "$output" == *"worktree extensions: ~/.local/share/anfs/jobs/p/extensions"*"on a new branch p cut from main"* ]]
   [[ "$output" == *"stays    kernel: in job p already"* ]]
   [ "$(tree)" = "$before" ]
@@ -669,7 +721,7 @@ tree() { (cd "$HOME" && find . -not -path ./.cache -not -path './.cache/*' | LC_
   echo $$ > "$JOBS_HOME/.numbers.lock/pid"
   run job new d5 kernel
   [ "$status" -eq 75 ]
-  [[ "$output" == *"another agm job new holds"*"held by pid $$"* ]]
+  [[ "$output" == *"another agm job create holds"*"held by pid $$"* ]]
   [ ! -e "$JOBS_HOME/d5" ]
 }
 

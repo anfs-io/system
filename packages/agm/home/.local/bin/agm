@@ -7,7 +7,7 @@
 # An agent is an AI model working in a harness; an agent session one run of it. A space has one
 # standing position, its COORDINATOR (anfs-wro23, the person's 2026-12-25; roles retired in
 # anfs-5biq8): one session holds it at a time through its lease (lib/agm/coordinator.sh, `agm
-# session claim`; agm help coordinator), its settings the space's space.yml agm.coordinator. Every
+# coordinator claim`; agm help coordinators), its settings the space's space.yml agm.coordinator. Every
 # other session is the person's, or a HEADLESS session started with a brief (anfs-wro23 Q14 b:
 # what was a run; its brief, job and outcome fields of the session). A second standing duty is a
 # subspace with its own coordinator. A HARNESS is software a package installs (ppm) that says it
@@ -22,13 +22,14 @@
 # lib/agm/sessions.sh: the host's sessions' names and labels, agm session list|show|create|
 # attach|logs|wait|remove|send|watch. lib/agm/headless.sh: the headless sessions in those same
 # commands (anfsd's records), and session create --event. lib/agm/coordinator.sh: each space's
-# coordinator, a field of a session: agm session claim|release, agm __listen (its lease,
-# lib/anfs/lease.sh). lib/agm/dispatch.sh: agm dispatch pause|resume|show, dispatch route list,
-# agm dispatch -n (what the routes would do with an event).
+# coordinator, a noun of its own (anfs-gptfs Q32): agm coordinator claim|release|show, agm
+# __listen (its lease, lib/anfs/lease.sh). lib/agm/dispatch.sh: agm dispatch pause|resume|show,
+# agm route list|check (the routes, what they would do with an event).
 # lib/agm/message.sh: the messages for a space's coordinator and the person (message list|show|
 # answer|send|count: approvals, unhandled work, reports, notes; anfs-iwpr3).
 # lib/agm/job.sh: jobs (agm job: worktrees on one branch; anfsd's dispatch runs new, path and
-# env); lib/agm/interaction.sh: interaction candidates (agm interaction create|list). They were
+# env), their worktrees (agm worktree) and the person's sandbox in one (agm sandbox);
+# lib/agm/interaction.sh: interaction candidates (agm interaction create|list). They were
 # `anfs work` (anfs/anfs's anfs-work) and `anfs interaction` (core's) until anfs-x11ls.
 # lib/agm/upgrade.sh: the anfs layer's before and after hooks of core's anfs upgrade (agm
 # __upgrade, registered by install.sh: dispatch paused and drained, then anfsd and resume).
@@ -224,7 +225,7 @@ cli_cmd "session list" "The agent sessions: the session host's, and the headless
 Each session agm started on the session host (or an hc template, through agm
 session create): SESSION its friendly name (the space's path and a number, by
 start order: anfs/marketing/2), HOST the session host's, COORDINATOR yes when
-it holds its space's coordinator (agm session claim), STATUS running, idle,
+it holds its space's coordinator (agm coordinator claim), STATUS running, idle,
 blocked, exited or unknown (the host's word), AGE since its start. Then each
 headless session anfsd started with a brief for an event (its route's): SESSION
 its id's last 8, HOST headless, STATUS its state (held:rate or held:queue
@@ -238,19 +239,15 @@ space's path for its coordinator's" \
   --opt "-a --all: Every headless session, those ended long ago too" \
   --example "agm session ls" --example "agm session ls --space=anfs --coordinator=yes" --example "agm session ls --headless --all" \
   --table "SESSION:session SPACE:space HARNESS:harness HOST:host COORDINATOR:coordinator STATUS:status AGE:age :name :org :since :model :route :job :spent :spent_usd :state :reason"
-cli_cmd "session show" "One session, or a space's coordinator: who holds it, since when
+cli_cmd "session show" "One session: its space, harness, host, status and whether it holds its coordinator
 
 A session (its friendly name or the host's): its space, harness, host,
 status, and whether it holds its space's coordinator. A headless one (its id
 or the id's last 8): its record, the event and route that started it, its
-command line, its job, what it cost, its landing. A space's path: the harness
-whose sessions take its coordinator (the cascade: agm help coordinator) and
-its lease (lib/anfs/lease.sh): the holder (an actor), its status (listening,
-working: live; free, expired, dead: takeable), the session holding it when
-agm started that one, since and renewed; none given, the space at .'s. Exit 0
-when found (a space: its coordinator is live), 1 not" --arg "[session]" \
-  --example "agm session show anfs" --example "agm session show anfs/marketing/2 --json" --example "agm session show 0a1b2c3d" \
-  --detail "session:Session name space harness harness_from host coordinator status since model holder_session pid kind renewed claim ttl# work_ttl# listener space_id \
+command line, its job, what it cost, its landing. A space's coordinator is agm
+coordinator show <space>. Exit 0 when found, 1 not" --arg "session" \
+  --example "agm session show anfs/marketing/2 --json" --example "agm session show 0a1b2c3d" \
+  --detail "session:Session name space harness host coordinator status since model pid space_id \
 route event job repos[] cwd submitted started ended spent attempt held redispatch land landed[] events files approvals[] summary command event_record:Event_record"
 cli_cmd "session attach" "Join a session at your terminal (a space: its coordinator's)
 
@@ -259,33 +256,6 @@ C-\\ detaches): a friendly name (agm session ls), the host's, or a space's path,
 which joins the session holding its coordinator" \
   --arg "session" --grant terminal \
   --example "agm session attach anfs" --example "agm session attach anfs/marketing/2"
-cli_cmd "session claim" "Claim the coordinator of the space here, for this session
-
-The session it runs in claims the space's coordinator (its lease, keyed by the
-space): --pid the holder's process (default agm's caller), --session its
-words (default agm:<AGM_SESSION_NAME> in a session agm started, else
-pid:<pid>), --kind its adapter's word (default shell). Prints the claim id.
-Refused (75) while another live session holds it, naming the holder: release
-it there, or wait for its lease to end (a headless holder's handover is
-anfs-5biq8's follow-up); refused (77) in a headless session (ANFS_RUN)" \
-  --opt "--pid pid: The holder's process (default: agm's caller)" \
-  --opt "--session words: The holder's session (default agm:<name> in an agm session, else pid:<pid>)" \
-  --opt "--kind word: The adapter's word (default shell)" \
-  --opt "--ttl duration: Its life while it listens (default 90s)" \
-  --opt "--work-ttl duration: Its life while it works (default 2h)" \
-  --opt "-n --dry-run: Print the plan: the lease now and what the claim would do; change nothing" \
-  --example "agm session claim" --example "agm session claim -n" --detail text --changes
-cli_cmd "session release" "Give up the coordinator of the space here; the session goes on
-
-The space's coordinator, released: this session's (--session, as claim
-defaults it), or the claim --claim names. Never ends the session. 0 also when
-the claim had already lost it or nothing holds it" \
-  --opt "--claim id: The claim id session claim printed (another session's)" \
-  --opt "--session words: The holder's session (default: as claim's)" \
-  --opt "--pid pid: The holder's process, for --session's default" \
-  --opt "--reason word: explicit (default), session-end or clear" \
-  --opt "-n --dry-run: Print the plan: the lease now and what the release would do; change nothing" \
-  --example "agm session release" --example "agm session release -n" --changes
 cli_cmd "session create" "Start a session of a harness in the space here, or a headless one for an event
 
 Start the harness's command (default claude) in a session on the session
@@ -293,7 +263,7 @@ host, in the space at --dir (default the current directory): named by the
 space's id and a random suffix, labelled org, space, harness and model
 (when given; --model also goes to the harness), numbered in its space.
 Refused outside an organisation's spaces. It is not the coordinator unless it
-claims it (agm session claim). Its environment is the host's (your login
+claims it (agm coordinator claim). Its environment is the host's (your login
 shell's). anfs/herdr's hc template runs this for \`hc run claude\`.
 
 --event ID: a headless session for an event of the log after all (a route
@@ -355,6 +325,44 @@ coordinator). It arrives as from its sender, a peer: information, never the
 person's instruction" \
   --arg "to" --arg "text..." \
   --example "agm session send anfs/marketing 'the draft is in docs/x.md'"
+
+cli_group coordinator "Each space's coordinator: the one session that holds it, through its lease"
+cli_cmd "coordinator show" "A space's coordinator: who holds it, since when
+
+A space's path (none: the space at .'s): the harness whose sessions take its
+coordinator (the cascade: agm help coordinators) and its lease
+(lib/anfs/lease.sh): the holder (an actor), its status (listening, working:
+live; free, expired, dead: takeable), the session holding it when agm started
+that one, since and renewed. Exit 0 when its coordinator is live, 1 not" --arg "[space]" \
+  --example "agm coordinator show" --example "agm coordinator show anfs --json" \
+  --detail "space:Space harness harness_from coordinator status holder_session session pid kind since renewed claim ttl# work_ttl# listener space_id"
+cli_cmd "coordinator claim" "Claim the coordinator of the space here, for this session
+
+The session it runs in claims the space's coordinator (its lease, keyed by the
+space): --pid the holder's process (default agm's caller), --session its
+words (default agm:<AGM_SESSION_NAME> in a session agm started, else
+pid:<pid>), --kind its adapter's word (default shell). Prints the claim id.
+Refused (75) while another live session holds it, naming the holder: release
+it there, or wait for its lease to end (a headless holder's handover is
+anfs-5biq8's follow-up); refused (77) in a headless session (ANFS_RUN)" \
+  --opt "--pid pid: The holder's process (default: agm's caller)" \
+  --opt "--session words: The holder's session (default agm:<name> in an agm session, else pid:<pid>)" \
+  --opt "--kind word: The adapter's word (default shell)" \
+  --opt "--ttl duration: Its life while it listens (default 90s)" \
+  --opt "--work-ttl duration: Its life while it works (default 2h)" \
+  --opt "-n --dry-run: Print the plan: the lease now and what the claim would do; change nothing" \
+  --example "agm coordinator claim" --example "agm coordinator claim -n" --detail text --changes
+cli_cmd "coordinator release" "Give up the coordinator of the space here; the session goes on
+
+The space's coordinator, released: this session's (--session, as claim
+defaults it), or the claim --claim names. Never ends the session. 0 also when
+the claim had already lost it or nothing holds it" \
+  --opt "--claim id: The claim id coordinator claim printed (another session's)" \
+  --opt "--session words: The holder's session (default: as claim's)" \
+  --opt "--pid pid: The holder's process, for --session's default" \
+  --opt "--reason word: explicit (default), session-end or clear" \
+  --opt "-n --dry-run: Print the plan: the lease now and what the release would do; change nothing" \
+  --example "agm coordinator release" --example "agm coordinator release -n" --changes
 
 cli_cmd apply "Give each harness its instructions, skills and MCP servers
 
@@ -526,12 +534,12 @@ source "$AGM_HOME_DIR/lib/agm/upgrade.sh"
 # shellcheck source=/dev/null
 source "$AGM_HOME_DIR/lib/agm/interaction.sh"
 
-cli_topic coordinator "A space's coordinator: its one standing position, held by a session"
+cli_topic coordinators "A space's coordinator: its one standing position, held by a session"
 cli_topic harnesses "What makes a package a harness: meta.harness and its adapter"
 cli_topic hosts "Session hosts: where agents' sessions live for you to join"
 cli_topic guard "The guard: what it covers, its cascade, skips, and the harnesses' part"
 cli_topic hooks "Lifecycle hooks: the events, the actions, the cascade, the runner"
-cli_help_epilogue() { echo "agm help coordinator: a space's coordinator; agm help harnesses: a harness"; }
+cli_help_epilogue() { echo "agm help coordinators: a space's coordinator; agm help harnesses: a harness"; }
 
 # --- the harnesses (packages with meta.harness, and their adapters) -----------------------------
 
@@ -1044,7 +1052,7 @@ _agm_host() {
 
 # --- help topics --------------------------------------------------------------------------------
 
-topic_coordinator() {
+topic_coordinators() {
   cat <<'EOF'
 An agent is an AI model working in a harness; an agent session is one run of
 it. A space has one standing position, its coordinator: it handles what
@@ -1058,10 +1066,10 @@ standing duty is a subspace with its own coordinator; what a coordinator
 knows comes from its space (its skills, instructions, docs).
 
   agm session ls --coordinator=yes   the sessions that hold one
-  agm session show <space>           its coordinator: who holds it, since when
-  agm session claim                  the space here, for this session (75
+  agm coordinator show [space]       its coordinator: who holds it, since when
+  agm coordinator claim              the space here, for this session (75
                                      while another live session holds it)
-  agm session release                given up; the session goes on
+  agm coordinator release            given up; the session goes on
   agm session attach <space>         join the session that holds it
   agm session send <space> <text>    a message to it (its outbox while none
                                      holds it)
@@ -1145,7 +1153,7 @@ agm uses AGM_SESSION_HOST, else the installed one of the highest priority
                         running after you log out, a line why; 0 yes, 1 no
                         (agm validate installed's host rows)
 Every program a host starts gets AGM_SESSION_NAME, its name (agm session
-send's sender; agm session claim's holder, agm:<name>).
+send's sender; agm coordinator claim's holder, agm:<name>).
 
 A session's name is agm's, for machines: the space's id and a random
 suffix (hw276xomqt-k3f9), within herdr's 32 characters. Its labels say what it
@@ -1178,7 +1186,7 @@ package.yml, and ships its adapter:
       contracts: [coordinate]               # what it meets: coordinate, it can
                                             # hold a space's coordinator
       priority: <n>                         # the highest coordinates where
-                                            # nothing chooses (agm help coordinator)
+                                            # nothing chooses (agm help coordinators)
       instructions: {user: ~/<file>, project: <file>}
       mcp: {project: <file>}
       hooks: {user: ~/<file>}

@@ -24,7 +24,10 @@
 # <tool> (a job's copy of a tool, on live data) is core's: lib/anfs/job.sh, which finds the same
 # jobs home.
 #
-# A job is for an item (anfs-6koq4, chipmunk): `new --item <id>` names it <alias>-<word> (the
+# A job's worktrees are a noun of their own (anfs-gptfs Q24): `agm worktree create|list|remove
+# <repo...> [--job <job>]`, the job the current directory's by default (was `agm job add`).
+#
+# A job is for an item (anfs-6koq4, chipmunk): `create --item <id>` names it <alias>-<word> (the
 # item's first alias, wim show's), records the item, and agm's commit-msg check (agm git check
 # commit-msg, cli_git_check_commit_msg) puts its Dsm-Item: on every commit made in the job's
 # worktrees that names none. `update <job> name=<new>` renames it: each repo's branch and
@@ -51,7 +54,7 @@ cli_group job "Jobs: one piece of work in its own git worktrees, on one branch
 
 Jobs: one piece of work in its own git worktrees, all on one branch named for
 the job (agm help jobs)"
-cli_cmd "job new" "Make a job: a worktree of each repo on a new branch <job>
+cli_cmd "job create" "Make a job: a worktree of each repo on a new branch <job>
 
 The branches are cut from REF (default: each repo's main). A repo is a source,
 by its id (anfs/kernel, rjayroach/anfs) or by its label alone when one source
@@ -71,8 +74,8 @@ worktree and branch) and makes nothing" \
   --opt "--item id: The item the job is for (wim show): it names the job, and its commits' Dsm-Item:" \
   --opt "--name word: With --item: the word after the item's alias (venture-workflow)" \
   --arg "[job]: the job's name (none with --item: every argument is a repo)" --arg "[repo...]" --asks \
-  --example "agm job new navy kernel extensions" \
-  --example "agm job new --item anfs-pfjaa --name workflow kernel docs" --changes
+  --example "agm job create navy kernel extensions" \
+  --example "agm job create --item anfs-pfjaa --name workflow kernel docs" --changes
 cli_cmd "job update" "Rename a job, or set its item
 
 Each <field>=<value>: name, a new name for the job: each repo's branch
@@ -87,19 +90,14 @@ changes nothing" \
   --arg "job" --arg "field...: name=<new> or item=<id>" \
   --example "agm job update workflow-spike name=venture-workflow item=anfs-pfjaa" \
   --example "agm job update navy name=chipmunk-cli -n" --changes
-cli_cmd "job add" "Another repo joins a job: a worktree on the job's branch
-
-Another repo joins a job: a worktree on the job's branch. -n prints the
-plan and makes nothing" \
-  --opt "-n --dry-run: Print the plan: each worktree and branch; make nothing" --arg "job" --arg "repo..." --changes
 cli_cmd "job list" "Every job: its branch, repos, status and number
 
-A job's status is the worst of its repos': missing, dirty, ahead N, clean, merged" --alias ls \
-  --table "JOB:job BRANCH:branch REPOS:repos[] STATUS:status NUMBER:number ITEM:item" --grant read
+A job's status is the worst of its repos': missing, dirty, ahead N, clean, merged" \
+  --table "JOB:job BRANCH:branch REPOS:repos[] STATUS:status NUMBER:number ITEM:item"
 cli_cmd "job show" "One job: its repos' worktrees and branches, its number and variables
 
 Each repo: its worktree, branch, commits ahead of main and whether it is dirty." --arg "job" \
-  --detail "job:Name number# item dir created status scratch repos[name,path,branch,ahead,main,state,origin] vms[name,path,machines] env[]" --grant read
+  --detail "job:Name number# item dir created status scratch repos[name,path,branch,ahead,main,state,origin] vms[name,path,machines] env[]"
 cli_cmd "job path" "The job's directory, one repo's worktree in it, its scratch or its VMs'
 
 The job's directory; with a repo, that repo's worktree in it; with scratch,
@@ -137,10 +135,40 @@ Refuses a dirty worktree, a branch with commits not in main, or files in the job
 directory that are in no worktree (empty directories and Claude Code's .claude/.cc-writes
 are none). -n prints the plan (each worktree, branch and directory that
 goes; under -f what would be lost) and removes nothing; with -f and work
-to lose, the plan comes before the question" --alias rm \
+to lose, the plan comes before the question" \
   --opt "-n --dry-run: Print the plan: each worktree, branch and directory that goes; remove nothing" \
   --opt "-f --force: Remove anyway, after saying what would be lost" \
   --opt "-y --yes: With -f, do not ask before losing the work" --arg "job" --changes
+cli_group worktree "A job's worktrees: a repo each, on the job's branch (agm help jobs)"
+cli_cmd "worktree create" "A repo joins a job: a worktree on the job's branch
+
+A repo joins a job: a worktree on the job's branch, named for the repo as
+agm job create names one. --job names the job (default: the one the current
+directory is in). A repo in the job already stays. -n prints the plan and
+makes nothing" \
+  --opt "--job job: The job (default: the one the current directory is in)" \
+  --opt "-n --dry-run: Print the plan: each worktree and branch; make nothing" --arg "repo..." \
+  --example "agm worktree create sdk" --example "agm worktree create docs --job navy -n" --changes
+cli_cmd "worktree list" "A job's worktrees: REPO PATH BRANCH AHEAD STATUS
+
+Each repo of the job (--job, default: the one the current directory is in):
+its worktree, the branch it is on, its commits not in main, its status
+(missing, dirty, ahead N, clean, merged) and the clone it came from" \
+  --opt "--job job: The job (default: the one the current directory is in)" \
+  --example "agm worktree ls" --example "agm worktree ls --job navy --json" \
+  --table "REPO:repo PATH:path BRANCH:branch AHEAD:ahead# STATUS:status :origin :main :base"
+cli_cmd "worktree remove" "A repo leaves a job: its worktree, and the job's branch there when merged
+
+A repo leaves a job (--job, default: the one the current directory is in):
+its worktree is removed, the job's branch in its clone deleted when merged
+into main, and .job.yml no longer lists it. Refuses a dirty worktree or
+commits not in main; -f removes it anyway (asking first, -y not). -n prints
+the plan and removes nothing" \
+  --opt "--job job: The job (default: the one the current directory is in)" \
+  --opt "-n --dry-run: Print the plan: each worktree and branch that goes; remove nothing" \
+  --opt "-f --force: Remove anyway: its uncommitted changes and commits not in main are lost" \
+  --opt "-y --yes: With -f, do not ask before losing the work" --arg "repo..." \
+  --example "agm worktree rm sdk -n" --changes
 cli_group "job sandbox" "The person's sandbox in a job: its own homes, the job's tools first
 
 An interactive shell (zsh, bash) that goes into a job's directory or its
@@ -181,10 +209,12 @@ The checkouts under ~/.local/share/anfs/sources/ stay on main. Each job has a nu
 and its variables (agm job env) keep its tests apart from other jobs' and from the live
 install: PMM_SOCK_DIR, PMM_SSH_PORT_BASE, TMPDIR, ROUNDTRIP_SRC_ROOT.
 
-agm job new --item <id> [--name <word>] <repo...> names the job for its item: <alias>-<word>
+agm job create --item <id> [--name <word>] <repo...> names the job for its item: <alias>-<word>
 (venture-workflow), the item in .job.yml, and its Dsm-Item: on each commit in the job's
 worktrees that names none (agm's commit-msg check). agm job update <job> name=<new> renames one
 (its branches, worktrees, directory and scratch); item=<id> sets its item.
+agm worktree create|list|remove <repo...> [--job <job>] adds, lists and takes out a job's repos
+(the job the current directory is in by default).
 
 agm job merge <job> lands it: every repo checked first (its worktree committed and at the
 branch's tip; the clone on main, its tracked tree clean; the branch a fast-forward of main), then
@@ -264,7 +294,7 @@ _aj_lock_numbers() {
   local lock="$AJ_HOME/.numbers.lock"
   mkdir -p "$AJ_HOME"
   anfs_lock "$lock" 100 ||
-    anfs_fail 75 "another agm job new holds $(anfs_display "$lock") ($ANFS_LOCK_WHY)"
+    anfs_fail 75 "another agm job create holds $(anfs_display "$lock") ($ANFS_LOCK_WHY)"
   _AW_NUMBERS_LOCK="$lock"
   trap _aj_unlock_numbers EXIT
 }
@@ -555,7 +585,7 @@ _aj_item_job() {
   while _aj_name_taken "$REPLY" "$@"; do REPLY="$base-$n" n=$((n + 1)); done
 }
 
-cmd_job_new() {
+cmd_job_create() {
   local job="" from="${CLI_OPT[from]:-}" item="${CLI_OPT[item]:-}" word="${CLI_OPT[name]:-}" dir name i
   [[ -z "$word" || -n "$item" ]] || cli_usage_err "--name is the word after an item's alias: with --item (else name the job)"
   if [[ -z "$item" ]]; then
@@ -589,7 +619,7 @@ cmd_job_new() {
   [[ ! -e "$dir" ]] || anfs_fail 73 "job '$job' exists ($(anfs_display "$dir"))"
   if _agm_dry; then
     local ok=true
-    _agm_plan_head "job new $job ${names[*]}"
+    _agm_plan_head "job create $job ${names[*]}"
     _agm_say "  make     $(anfs_display "$dir") and its .job.yml (branch $job, number $(_aj_free_number)${AJ_ITEM:+, item $AJ_ITEM})"
     for i in "${!names[@]}"; do _aj_join_plan "$job" "${names[$i]}" "${origins[$i]}" "$from" || ok=false; done
     if ! $ok; then _agm_say "  the run would stop there and take back what it made: nothing is made"; _agm_plan_end; return 1; fi
@@ -597,7 +627,7 @@ cmd_job_new() {
     return 0
   fi
 
-  # The number is taken under a lock: two `new` at once must not both get the lowest free one
+  # The number is taken under a lock: two `create` at once must not both get the lowest free one
   _aj_lock_numbers
   [[ ! -e "$dir" ]] || { _aj_unlock_numbers; anfs_fail 73 "job '$job' exists ($(anfs_display "$dir"))"; }
   mkdir -p "$dir"
@@ -615,7 +645,7 @@ cmd_job_new() {
   _aj_new_report "$job" "${names[@]}"
 }
 
-# Undo the first <count> worktrees of a new job that failed part way, and its directory
+# Undo the first <count> worktrees of a job being made that failed part way, and its directory
 _aj_undo_new() {
   local job="$1" count="$2" i
   local -n _n="$3" _o="$4"
@@ -642,14 +672,23 @@ _aj_new_report() {
   for name in "$@"; do anfs_info "  $name"; done
 }
 
-cmd_job_add() {
-  local job="$1" name dir
-  shift
-  _aj_job_exists "$job"
+# The job a worktree command means (--job, else the one the current directory is in, else the
+# one whose sandbox is on in this shell), into REPLY
+_aj_job_opt() {
+  if [[ -n "${CLI_OPT[job]:-}" ]]; then _aj_job_exists "${CLI_OPT[job]}"; REPLY="${CLI_OPT[job]}"; return 0; fi
+  _aj_job_at "$PWD" && return 0
+  if [[ -n "${ANFS_SANDBOX:-}" && -f "$(_aj_job_file "$ANFS_SANDBOX")" ]]; then REPLY="$ANFS_SANDBOX"; return 0; fi
+  cli_usage_err "not in a job: --job <job> (agm job list)"
+}
+
+# `agm worktree create <repo...> [--job <job>]`: each repo a worktree on the job's branch
+cmd_worktree_create() {
+  local job name dir
+  _aj_job_opt; job="$REPLY"
   _aj_require_yq
   dir=$(_aj_job_dir "$job")
   local -a added=()
-  ! _agm_dry || _agm_plan_head "job add $job $*"
+  ! _agm_dry || _agm_plan_head "worktree create $* --job $job"
   for name in "$@"; do
     _aj_repo_origin "$name"
     if [[ -n "$(N="$REPO_WT" yq -r '.repos[] | select(.name == strenv(N)) | .name' "$dir/.job.yml")" ]]; then
@@ -662,6 +701,78 @@ cmd_job_add() {
   done
   if _agm_dry; then _agm_plan_end; return 0; fi
   [[ ${#added[@]} -eq 0 ]] || _aj_new_report "$job" "${added[@]}"
+}
+
+# `agm worktree list [--job <job>]`: a row a repo of the job
+cmd_worktree_list() {
+  local job dir name origin base main branch
+  _aj_job_opt; job="$REPLY"
+  _aj_require_yq
+  dir=$(_aj_job_dir "$job")
+  while IFS=$'\t' read -r name origin base main; do
+    [[ -n "$name" ]] || continue
+    _aj_repo_state "$dir/$name" "$origin" "$base" "$main" "$job"
+    branch=$(git -C "$dir/$name" symbolic-ref --short HEAD 2>/dev/null || echo -)
+    anfs_row "$name" "$dir/$name" "$branch" "$AHEAD" "$REPLY" "$origin" "$main" "$base"
+  done < <(_aj_job_repos "$job") | anfs_table
+}
+
+# `agm worktree remove <repo...> [--job <job>] [-f] [-y]`: each repo out of the job, in the plan
+# shape: refused (1) when dirty or ahead of main, unless -f (asked first)
+cmd_worktree_remove() {
+  local job dir name origin base main force=${CLI_OPT[force]:-false} lose=false refused=false wt
+  local -A want=() seen=()
+  _aj_job_opt; job="$REPLY"
+  _aj_require_yq
+  dir=$(_aj_job_dir "$job")
+  for name in "$@"; do _aj_repo_origin "$name"; want[$REPO_WT]=1; done
+  local -a gone=()
+  while IFS=$'\t' read -r name origin base main; do
+    [[ -n "$name" && -n "${want[$name]:-}" ]] || continue
+    seen[$name]=1
+    wt="$dir/$name"
+    _aj_repo_state "$wt" "$origin" "$base" "$main" "$job"
+    if [[ "$REPLY" == dirty ]] || (( AHEAD > 0 )); then
+      local what=""
+      [[ "$REPLY" != dirty ]] || what="uncommitted changes"
+      (( AHEAD == 0 )) || what+="${what:+, }$AHEAD commits not in $main"
+      if ! $force; then anfs_change "$name" remove refused "$what: -f removes it anyway"; refused=true; continue; fi
+      lose=true
+      anfs_change "$name" remove plan "$(anfs_display "$wt") and the branch $job in $(anfs_display "$origin") (-f: $what lost)"
+    elif [[ -e "$wt" ]]; then
+      anfs_change "$name" remove plan "$(anfs_display "$wt"); the branch $job in $(anfs_display "$origin") when merged into $main"
+    else
+      anfs_change "$name" remove plan "its worktree is gone: pruned in $(anfs_display "$origin"), the branch $job when merged"
+    fi
+    gone+=("$name")
+  done < <(_aj_job_repos "$job")
+  for name in "${!want[@]}"; do
+    [[ -n "${seen[$name]:-}" ]] || { anfs_change "$name" remove refused "not a repo of job $job (agm worktree ls --job $job)"; refused=true; }
+  done
+  if $lose; then
+    anfs_changes_plan "Would take ${#gone[@]} repos out of job $job" "removing them loses the work above" "Remove them?"
+  else
+    anfs_changes_plan "Would take ${#gone[@]} repos out of job $job"
+  fi
+  if $refused; then anfs_changes_end "Took no repo out of job $job"; return; fi
+  while IFS=$'\t' read -r name origin base main; do
+    [[ -n "$name" && " ${gone[*]} " == *" $name "* ]] || continue
+    wt="$dir/$name"
+    if [[ -e "$wt" ]]; then
+      if $force; then git -C "$origin" worktree remove --force "$wt"; else git -C "$origin" worktree remove "$wt"; fi ||
+        { anfs_change "$name" remove failed "git worktree remove failed: left as it is"; continue; }
+    else
+      git -C "$origin" worktree prune
+    fi
+    if git -C "$origin" show-ref --verify -q "refs/heads/$job"; then
+      if $force || git -C "$origin" merge-base --is-ancestor "refs/heads/$job" "$main"; then
+        git -C "$origin" branch -q -D "$job" || anfs_warn "$name: could not delete the branch $job"
+      fi
+    fi
+    N="$name" yq -i 'del(.repos[] | select(.name == strenv(N)))' "$dir/.job.yml"
+    anfs_change "$name" remove "done" "out of job $job"
+  done < <(_aj_job_repos "$job")
+  anfs_changes_end "Took ${#gone[@]} repos out of job $job" "agm worktree create ${gone[*]} --job $job"
 }
 
 cmd_job_list() {
@@ -745,7 +856,7 @@ cmd_job_path() {
     if ${CLI_OPT[parents]:-false}; then mkdir -p -- "$dir" || anfs_die "could not make $(anfs_display "$dir")"; fi
   elif [[ -n "$repo" ]]; then
     [[ -n "$(N="$repo" yq -r '.repos[] | select(.name == strenv(N)) | .name' "$dir/.job.yml")" ]] ||
-      anfs_die "job $job has no repo '$repo' (agm job add $job $repo)"
+      anfs_die "job $job has no repo '$repo' (agm worktree create $repo --job $job)"
     dir="$dir/$repo"
   fi
   printf '%s\n' "$dir"

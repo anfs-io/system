@@ -23,7 +23,7 @@ properties:
   coordinator:
     title: Coordinator
     description: >-
-      The space's coordinator, its one standing position (agm help coordinator): whether a coding
+      The space's coordinator, its one standing position (agm help coordinators): whether a coding
       agent's session takes it (holds its lease and listens for its events) and how (harness: a
       harness's name, by the cascade; none: no session does; takes effect at the next wsm install), and what its headless runs get when
       anfsd's rules wake it (model, budget_usd, concurrency, queue, tools).

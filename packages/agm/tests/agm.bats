@@ -150,8 +150,8 @@ space() {
   [ "$status" -eq 0 ]
   (( ${#lines[@]} <= 80 ))
   local l; for l in "${lines[@]}"; do (( ${#l} <= 80 )); done
-  agm help coordinator
-  [[ "$output" == *"agm session claim"* && "$output" == *"agm.coordinator.wake"* && "$output" == *"coordinator.md"* ]]
+  agm help coordinators
+  [[ "$output" == *"agm coordinator claim"* && "$output" == *"agm.coordinator.wake"* && "$output" == *"coordinator.md"* ]]
   agm help harnesses
   [[ "$output" == *"meta:"* && "$output" == *"adapter mcp list <dir>"* ]]
   agm help hosts
@@ -233,24 +233,24 @@ coordinating() {
   [ "$status" -eq 64 ]
 }
 
-@test "session show <space>: the coordinator's harness by the cascade (its own, its parent's up to the root, the machine's) and who says it" {
+@test "coordinator show <space>: the coordinator's harness by the cascade (its own, its parent's up to the root, the machine's) and who says it" {
   coordinating 10 20
   spike_spaces
-  ANFS_TABLE= agm --json session show acme/mkt
+  ANFS_TABLE= agm --json coordinator show acme/mkt
   [ "$(jq_ "$output" '[.harness, .harness_from]')" = '["h2","the installed harnesses (meta.harness.contracts: coordinate)"]' ] || { echo "$output"; false; }
   printf 'id: acmeid1234\nagm: {coordinator: {harness: h1}}\n' > "$SP/acme/space.yml"
-  ANFS_TABLE= agm --json session show acme/mkt
+  ANFS_TABLE= agm --json coordinator show acme/mkt
   [ "$(jq_ "$output" '[.harness, .harness_from]')" = '["h1","acme"]' ] || { echo "$output"; false; }
   printf 'id: mktid12345\nagm: {coordinator: none}\n' > "$SP/acme/mkt/space.yml"
-  agm session show acme/mkt
+  agm coordinator show acme/mkt
   [[ "$output" == *$'Harness: none\nHarness from: acme/mkt'* ]] || { echo "$output"; false; }
   printf 'id: mktid12345\nagm: {coordinator: {harness: h3, window: 5s}}\n' > "$SP/acme/mkt/space.yml"
-  ANFS_TABLE= agm --json session show acme/mkt
+  ANFS_TABLE= agm --json coordinator show acme/mkt
   [ "$(jq_ "$output" '[.harness, .harness_from]')" = '["h3","acme/mkt"]' ]
-  AGM_COORDINATOR_HARNESS=h2 run --separate-stderr "$HOME/.local/bin/agm" --json session show acme </dev/null
+  AGM_COORDINATOR_HARNESS=h2 run --separate-stderr "$HOME/.local/bin/agm" --json coordinator show acme </dev/null
   [ "$(jq_ "$output" '.harness')" = '"h1"' ]
   printf 'id: acmeid1234\n' > "$SP/acme/space.yml"
-  AGM_COORDINATOR_HARNESS=h2 run --separate-stderr "$HOME/.local/bin/agm" --json session show acme </dev/null
+  AGM_COORDINATOR_HARNESS=h2 run --separate-stderr "$HOME/.local/bin/agm" --json coordinator show acme </dev/null
   [ "$(jq_ "$output" '[.harness, .harness_from]')" = '["h2","AGM_COORDINATOR_HARNESS"]' ]
 }
 
@@ -588,7 +588,7 @@ spike_spaces() {
 # space's directory, AGM_SESSION_NAME its name, a live process its holder (SLEEPER)
 take() {
   sleep 300 3>&- & SLEEPER=$!
-  ( cd "$SP/acme/mkt" && AGM_SESSION_NAME="$1" "$HOME/.local/bin/agm" session claim --pid "$SLEEPER" </dev/null >/dev/null )
+  ( cd "$SP/acme/mkt" && AGM_SESSION_NAME="$1" "$HOME/.local/bin/agm" coordinator claim --pid "$SLEEPER" </dev/null >/dev/null )
 }
 
 @test "session ls: COORDINATOR yes for the session that took its space's coordinator; --coordinator filters; show says it" {
@@ -607,8 +607,11 @@ take() {
   agm session show acme/mkt/2
   [ "$status" -eq 0 ]
   [[ "$output" == *"Coordinator: yes"* ]] || { echo "$output"; false; }
-  # a space's path: its coordinator's lease, and the session that holds it
-  ANFS_TABLE= agm --json session show acme/mkt
+  # a space's path: its coordinator's lease, and the session that holds it; session show names it
+  agm session show acme/mkt
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"agm coordinator show acme/mkt"* ]] || { echo "$stderr"; false; }
+  ANFS_TABLE= agm --json coordinator show acme/mkt
   [ "$status" -eq 0 ] || { echo "$output$stderr"; false; }
   [ "$(jq_ "$output" '[.space, .status, .holder_session, .session] | join(" ")')" = '"acme/mkt working agm:mktid12345-bbbb mktid12345-bbbb"' ] || { echo "$output"; false; }
   # the holder gone: no one's
@@ -654,17 +657,17 @@ take() {
   [ ! -e "$XDG_STATE_HOME/anfs/tools/agm/outbox/acme%mkt.jsonl" ]
 }
 
-@test "session release without --claim, in the session that holds it: released, the session goes on; another session's: refused" {
+@test "coordinator release without --claim, in the session that holds it: released, the session goes on; another session's: refused" {
   harnesses; host; spike_spaces
   sess mktid12345-aaaa x org=acme space=mkt harness=h1
   sess mktid12345-bbbb x org=acme space=mkt harness=h1
   take mktid12345-bbbb
   cd "$SP/acme/mkt"
-  AGM_SESSION_NAME=mktid12345-aaaa agm session release
+  AGM_SESSION_NAME=mktid12345-aaaa agm coordinator release
   [ "$status" -eq 1 ]
   [[ "$stderr" == *"not this session (agm:mktid12345-aaaa)"* ]] || { echo "$stderr"; false; }
   grep -q '"state":"working"' "$XDG_STATE_HOME/anfs/leases/mktid12345/coordinator.json"
-  AGM_SESSION_NAME=mktid12345-bbbb agm session release
+  AGM_SESSION_NAME=mktid12345-bbbb agm coordinator release
   [ "$status" -eq 0 ] || { echo "$stderr"; false; }
   grep -q '"state":"free"' "$XDG_STATE_HOME/anfs/leases/mktid12345/coordinator.json"
   [ -f "$FX/sessions/mktid12345-bbbb" ]

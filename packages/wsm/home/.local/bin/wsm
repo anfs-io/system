@@ -133,7 +133,7 @@ sources each space works on (its source: entries, linked in), by path:
 source, name, dir (the source's clone), status (the link's); version its
 space.yml's blob (what a command that rewrites it takes as --if).
 HARNESS is the kind of the coordinator lease's holder (the word its
-adapter gives, or shell; agm session show <space>), LEASE that lease: live and its last renewal, expired and
+adapter gives, or shell; agm coordinator show <space>), LEASE that lease: live and its last renewal, expired and
 when, dead (its holder's process is gone), - (never held, or free). NEXT is
 the command that fixes the row, why in parentheses. STATE:
   ok             installed as space.yml says
@@ -1213,7 +1213,7 @@ _json() {
 ROWS=""
 _row() { local IFS="$ANFS_US"; ROWS+="$*"$'\n'; }
 
-# Who holds <id>'s coordinator lease at <now> (epoch), read off its file as agm session show reads
+# Who holds <id>'s coordinator lease at <now> (epoch), read off its file as agm coordinator show reads
 # it, liveness judged the same way: CH_KIND the holder's kind, CH_OBJ {kind, session, pid}; both
 # empty when the space has no id or the lease is free, expired or dead. And wsm ls's HARNESS and
 # LEASE: LS_STATE live (listening or working), expired or dead ("" never held, or free), LS_KIND
@@ -2575,7 +2575,7 @@ _space_mcp() {
 # --- The coordinator: each space's policy (agents/06b, 06b2) --------------------------------
 #
 # A space's coordinator is an agent's session that holds its coordinator lease and
-# waits for its events (agm __listen --hook; agm help coordinator). The harness's adapter extends wsm from the harness's
+# waits for its events (agm __listen --hook; agm help coordinators). The harness's adapter extends wsm from the harness's
 # package (~/.local/lib/wsm.d/<package>/): Claude Code's is anfs/claude's
 # (~/.local/lib/wsm.d/claude/hook, with the hooks it writes into ~/.claude/settings.json). wsm
 # records the policy the adapter reads, per space, at run time.
@@ -2681,7 +2681,7 @@ _coord_harness_up() {
     return 0
   done
   # wsm ls's state: the machine's as recorded (agm not asked on every ls; a change of the
-  # machine's applies at the space's next wsm install, as agm help coordinator says)
+  # machine's applies at the space's next wsm install, as agm help coordinators says)
   if [[ -n "$CO_RECORDED" ]]; then REPLY="$CO_RECORDED" CO_HFROM="the machine (recorded)"; return 0; fi
   if [[ -z "$CO_HOST" ]]; then
     anfs_tool_bin agm; bin="$REPLY"
@@ -4840,7 +4840,7 @@ cmd_event_list() {
   anfs_event_ls
 }
 
-# --- The coordinator lease, as wsm ls shows it (lib/anfs/lease.sh; agm session claim holds it) -----
+# --- The coordinator lease, as wsm ls shows it (lib/anfs/lease.sh; agm coordinator claim holds it) -----
 
 # How long ago <epoch> was, into REPLY: 12s ago, 3m ago, 2h ago, 4d ago
 _lease_ago() {

@@ -1,7 +1,7 @@
 # anfsd
 
 anfsd, the anfs service (anfs-io/runtime, Go), run as a service of yours, and `anfs bus` (the runs,
-rules and pause are agm's: `agm session ls --headless`, `agm dispatch route ls`, `agm dispatch pause`; the approvals and unhandled work
+rules and pause are agm's: `agm session ls --headless`, `agm route ls`, `agm dispatch pause`; the approvals and unhandled work
 are messages, answered with `agm message`). anfsd ships every line of the event log (`~/.local/state/anfs/events/`) to the NATS stream
 `ANFS`, exactly once per event id; runs the dispatch routes of the installed spaces (`anfsd.routes` in
 `space.yml`, each `on:` an event and `wake: coordinator`; the old `dispatch:` is
@@ -24,8 +24,8 @@ anfs bus logs anfsd -f
 anfs bus restart anfsd
 anfs bus reload                     # the dispatch routes again (SIGHUP)
 anfs bus test                # a notification through the running anfsd: sent, or why not
-agm dispatch route ls                           # RULE STATUS SPACE ON AS HARNESS TOOLS (what a run may use: tools:, else read-only)
-agm dispatch -n --type site.failed --space anfs --subject home/hosts/nas \
+agm route ls                           # RULE STATUS SPACE ON AS HARNESS TOOLS (what a run may use: tools:, else read-only)
+agm route check --type site.failed --space anfs --subject home/hosts/nas \
   --data step=apply                  # what the rules would do with that event; starts nothing
 agm session ls --headless                          # the runs: RUN STATUS RULE SPACE HARNESS JOB SPENT AGE
 agm session show <run>; agm session logs <run> -f; agm session remove <run>

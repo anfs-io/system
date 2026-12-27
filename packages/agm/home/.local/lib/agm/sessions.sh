@@ -18,7 +18,7 @@
 # in it, by start order among the live ones (anfs/marketing/2). A raw name is taken too, and a
 # space's path names its coordinator's session.
 #
-# Whether a session is its space's COORDINATOR is the lease's (lib/anfs/lease.sh, agm session claim;
+# Whether a session is its space's COORDINATOR is the lease's (lib/anfs/lease.sh, agm coordinator claim;
 # never a label: it changes hands): the space's live lease names it when its holder's session is
 # agm:<name>, or agm:<name>/<the harness's own id> (a harness's hook in a session agm started:
 # anfs/claude's), <name> the session host's (AGM_SESSION_NAME in the session).
@@ -177,25 +177,12 @@ cmd_session_list() {
   } | anfs_table
 }
 
-# agm session show [session]: a session's row and whether it holds its space's coordinator;
-# a space's path, its coordinator (the lease: who holds it, and its session when agm started it).
-# 0 found (a space: its coordinator live), 1 not
+# agm session show <session>: a session's row and whether it holds its space's coordinator; 0
+# found, 1 not (a space's path: agm coordinator show)
 cmd_session_show() {
-  local spec="${1:-}" host="" f n st cr o p h c m
-  spec="${spec%/}"
+  local spec="${1%/}" host="" f n st cr o p h c m
   # a headless one: by its id or the id's last 8
   if _agm_headless_word "$spec"; then _agm_headless_show "$spec"; return; fi
-  # none: the space at .'s coordinator
-  if [[ -z "$spec" ]]; then
-    _co_space "" "or give a session or a space: agm session show <session>"
-    CO_SESSION_NAME=""
-    if host=$(_agm_host 2>/dev/null && printf %s "$REPLY"); then
-      _agm_sessions "$host" --label "org=${_CO_SPATH%%/*}"
-      ! _agm_session_coordinator "$_CO_SPATH" || CO_SESSION_NAME="$REPLY"
-    fi
-    _co_show
-    return
-  fi
   # (the host found in a subshell, _agm_host exits when there is none: its name, AGM_HOST, brought out too)
   if host=$(_agm_host 2>/dev/null && printf '%s\n%s' "$REPLY" "$AGM_HOST") && AGM_HOST="${host#*$'\n'}" host="${host%%$'\n'*}" && _agm_sessions "$host" --label "org=${spec%%/*}"; then
     while IFS=$'\t' read -r f n st cr o p h c m; do
@@ -214,10 +201,8 @@ cmd_session_show() {
       return 0
     done <<< "$AGM_SESS"
   fi
-  anfs_event_space_named "$spec" || anfs_fail_next 1 "agm session ls" "no session $spec, and no space it names"
-  _co_space "$spec"
-  if [[ -n "$host" ]] && _agm_session_coordinator "$_CO_SPATH"; then CO_SESSION_NAME="$REPLY"; else CO_SESSION_NAME=""; fi
-  _co_show
+  ! anfs_event_space_named "$spec" || anfs_fail_next 1 "agm coordinator show $spec" "no session $spec: $spec is a space (its coordinator: agm coordinator show $spec)"
+  anfs_fail_next 1 "agm session ls" "no session $spec"
 }
 
 # agm session attach <session>: join a live session at this terminal (the host's attach); a
@@ -227,7 +212,7 @@ cmd_session_attach() {
   _agm_host; host="$REPLY"
   _agm_session_find "$host" "$spec" && exec "$host" attach "$REPLY"
   if anfs_event_space_named "$spec"; then
-    anfs_fail_next 1 "agm session show $spec" "no session on $AGM_HOST holds $spec's coordinator"
+    anfs_fail_next 1 "agm coordinator show $spec" "no session on $AGM_HOST holds $spec's coordinator"
   fi
   anfs_fail_next 1 "agm session ls" "no session $spec"
 }

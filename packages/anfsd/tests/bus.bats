@@ -177,7 +177,7 @@ JSON
   chmod +x "$T/bin/acme-agent" "$T/bin/agy"
   ANFS_SERVICE_OS=macos bus status
   [ "$status" -eq 1 ]
-  [ "${lines[5]}" = "dispatch	fail	2 rules loaded, 1 disabled, 1 off (anfsd.dispatcher: none), 1 invalid (agm dispatch route ls); 1 working, 2 queued, 2 held" ]
+  [ "${lines[5]}" = "dispatch	fail	2 rules loaded, 1 disabled, 1 off (anfsd.dispatcher: none), 1 invalid (agm route ls); 1 working, 2 queued, 2 held" ]
   [ "${lines[6]}" = "harness acme-agent	ok	$T/bin/acme-agent, 2.1.296 (Acme Agent)" ]
   [ "${lines[7]}" = "harness widget-agent	fail	widget-agent is not on PATH (a rule uses it)" ]
   [ "${lines[8]}" = "harness antigravity	ok	$T/bin/agy, version not asked: agy --version hangs" ]
@@ -199,7 +199,7 @@ JSON
   printf '{"day_usd":0,"reserved_usd":0,"ceiling_usd":0,"paused":"since 2026-12-17T01:00:00Z by anfsd: breaker: 3 runs failed in a row","at":"2026-12-17T01:00:00Z"}\n' > "$AS/dispatch.json"
   ANFS_SERVICE_OS=macos bus status
   [ "$status" -eq 1 ]
-  [ "${lines[5]}" = "dispatch	unavailable	0 rules loaded, 0 disabled, 2 unavailable here (job: needs agm job (ppm install anfs/agm)), 0 invalid (agm dispatch route ls); 0 working, 0 queued, 0 held; 0.00 USD spent in 24 h (no ceiling)" ]
+  [ "${lines[5]}" = "dispatch	unavailable	0 rules loaded, 0 disabled, 2 unavailable here (job: needs agm job (ppm install anfs/agm)), 0 invalid (agm route ls); 0 working, 0 queued, 0 held; 0.00 USD spent in 24 h (no ceiling)" ]
   [ "${lines[6]}" = "pause	paused	since 2026-12-17T01:00:00Z by anfsd: breaker: 3 runs failed in a row (agm dispatch resume)" ]
   [ "${lines[7]}" = "harness acme-agent	ok	$T/bin/acme-agent, 2.1.296 (Acme Agent)" ]
 }

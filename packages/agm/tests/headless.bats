@@ -2,7 +2,7 @@
 # agm's headless sessions (lib/agm/headless.sh: what was agm run, anfs-wro23 Q14 b) and dispatch
 # (lib/agm/dispatch.sh): session ls --headless, show and logs from fixture run directories as anfsd
 # leaves them (run.json, event.json, out.log); session rm on a process group the test started (the
-# cancel marker written, every process of the group gone); dispatch route ls and -n through a stub
+# cancel marker written, every process of the group gone); route ls and check through a stub
 # anfsd; dispatch pause, resume and show on a real NATS.
 # A temp HOME; PATH is the stubs, yq, bash and the system's, so no harness is ever found or run.
 # Run: bats packages/agm/tests/headless.bats </dev/null
@@ -59,8 +59,8 @@ teardown() {
 }
 
 # agm's headless sessions (what was agm run) and dispatch: ag ls is agm session ls --headless (show,
-# logs and rm are session's too); status, pause, resume, routes and match are dispatch's (show,
-# pause, resume, route ls, -n); redispatch is session create --event
+# logs and rm are session's too); status, pause and resume are dispatch's, routes and match route's (show,
+# pause, resume; route ls, check); redispatch is session create --event
 ag() {
   local -a pre=()
   while [[ "${1:-}" == --* ]]; do pre+=("$1"); shift; done
@@ -71,8 +71,8 @@ ag() {
     stop) set -- session remove "$@" ;;
     status) set -- dispatch show "$@" ;;
     pause|resume) set -- dispatch "$c" "$@" ;;
-    routes) set -- dispatch route list "$@" ;;
-    match) set -- dispatch -n "$@" ;;
+    routes) set -- route list "$@" ;;
+    match) set -- route check "$@" ;;
     redispatch) local e="$1"; shift; if [[ -n "${1:-}" && "$1" != -* ]]; then set -- session create --event "$e" --route "$@"; else set -- session create --event "$e" "$@"; fi ;;
     *) set -- "$c" "$@" ;;
   esac
@@ -267,7 +267,7 @@ gone() {
   [ "$status" -eq 64 ]
 }
 
-@test "dispatch route ls: anfsd routes --json as ROUTE STATUS SPACE ON HARNESS TOOLS (no AS: roles are retired); --space; --json keeps the reason" {
+@test "route ls: anfsd routes --json as ROUTE STATUS SPACE ON HARNESS TOOLS (no AS: roles are retired); --space; --json keeps the reason" {
   cat > "$STUB/routes.json" <<'JSON'
 [{"route":"fix-core-report","status":"disabled","space":"anfs-dev","space_id":"abcde23456","on":"report.created package=core/* to=file","harness":"acme-agent","job":"fix-{{subject}}","enabled":false,"reason":"","warnings":[],"file":"/s/space.yml"},
  {"route":"bad","status":"invalid","space":"lgat/web","space_id":"zzzzz23456","on":"","harness":"","job":"","enabled":true,"reason":"on: is required","warnings":[],"file":"/l/space.yml"}]
@@ -285,15 +285,17 @@ JSON
   [[ "$output" == *'"reason":"on: is required"'* && "$output" != *'"as":'* ]]
 }
 
-@test "dispatch -n: anfsd match with the line as given (--json passed on); without -n refused; no anfsd is 69" {
+@test "route check: anfsd match with the line as given (--json passed on), a read; agm dispatch -n is gone; no anfsd is 69" {
   ag match --type report.created --space anfs-dev --data to=file
   [ "$status" -eq 0 ]
   [ "$output" = "match: --type report.created --space anfs-dev --data to=file" ]
   ag --json match --event -
   [ "$output" = "match: --json --event -" ]
-  run --separate-stderr "$HOME/.local/bin/agm" dispatch --type x.y </dev/null
+  [[ "$("$HOME/.local/bin/agm" __grant route check --type x.y | tr '\0' ' ')" == "read "* ]]
+  run --separate-stderr "$HOME/.local/bin/agm" dispatch -n --type x.y </dev/null
   [ "$status" -eq 64 ]
-  [[ "$stderr" == *"agm dispatch takes -n"*"next: agm session create --event <id>"* ]] || { echo "$stderr"; false; }
+  run --separate-stderr "$HOME/.local/bin/agm" dispatch route list </dev/null
+  [ "$status" -eq 64 ]
   printf 'ANFSD_BIN=%s\n' "$T/none" > "$HOME/.config/anfs/tools/anfsd/anfsd.local.env"
   ag match --type x.y
   [ "$status" -eq 69 ]
@@ -349,14 +351,14 @@ JSON
   [[ "$output" == *$'\nEvents: 3 ingested, 1 refused\n'* ]]
 }
 
-@test "dispatch route ls: a space whose dispatcher is none shows off" {
+@test "route ls: a space whose dispatcher is none shows off" {
   printf '%s\n' '[{"route":"r","status":"off","space":"lgat","on":"report.created","harness":"acme-agent","reason":"dispatcher: none","job":"","space_id":"lgatlgat22","overflow":"delay","hold":20}]' > "$STUB/routes.json"
   ag routes
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "r	off	lgat	report.created	acme-agent	-" ] || { echo "$output"; false; }
 }
 
-@test "dispatch route ls: TOOLS, each route's tool set: the route's or the coordinator's as declared, (default) after the read-only set (anfs-f03d)" {
+@test "route ls: TOOLS, each route's tool set: the route's or the coordinator's as declared, (default) after the read-only set (anfs-f03d)" {
   cat > "$STUB/routes.json" <<'JSON'
 [{"route":"fix","status":"ok","space":"anfs-dev","space_id":"abcde23456","on":"report.created","harness":"acme-agent","job":"fix-{{subject}}","reason":"","tools":["Read","Edit","Bash(agm job run:*)"],"tools_from":"coordinator","disallowed_tools":[]},
  {"route":"look","status":"ok","space":"anfs-dev","space_id":"abcde23456","on":"x.y","harness":"acme-agent","job":"","reason":"","tools":["Read","Grep","Glob"],"tools_from":"default","disallowed_tools":[]},

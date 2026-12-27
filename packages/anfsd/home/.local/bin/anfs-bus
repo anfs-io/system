@@ -424,7 +424,7 @@ _bus_spend() {
 _bus_status_dispatch() {
   local json loaded disabled off invalid unavail why working=0 queued=0 held=0 st f h bin v
   if ! anfs_bus_anfsd_bin; then _bus_row dispatch fail "no anfsd to read the rules"; return; fi
-  if ! json=$("$REPLY" routes --json 2>/dev/null); then _bus_row dispatch fail "anfsd routes failed (agm dispatch route ls)"; return; fi
+  if ! json=$("$REPLY" routes --json 2>/dev/null); then _bus_row dispatch fail "anfsd routes failed (agm route ls)"; return; fi
   read -r loaded disabled off invalid unavail < <(yq -p json -oy -r '[([.[] | select(.status == "ok" or .status == "unenforced" or .status == "partial")] | length),
     ([.[] | select(.status == "disabled")] | length), ([.[] | select(.status == "off")] | length),
     ([.[] | select(.status == "invalid")] | length), ([.[] | select(.status == "unavailable")] | length)] | join(" ")' <<< "$json")
@@ -445,7 +445,7 @@ _bus_status_dispatch() {
   (( unavail == 0 )) || st=unavailable
   (( invalid == 0 )) || st=fail
   _bus_spend
-  _bus_row dispatch "$st" "$loaded rules loaded, $disabled disabled, $( (( off == 0 )) || echo "$off off (anfsd.dispatcher: none), ")$( (( unavail == 0 )) || echo "$unavail unavailable here ($why), ")$invalid invalid$( (( invalid + unavail == 0 )) || echo ' (agm dispatch route ls)'); $working working, $queued queued, $held held${REPLY:+; $REPLY}"
+  _bus_row dispatch "$st" "$loaded rules loaded, $disabled disabled, $( (( off == 0 )) || echo "$off off (anfsd.dispatcher: none), ")$( (( unavail == 0 )) || echo "$unavail unavailable here ($why), ")$invalid invalid$( (( invalid + unavail == 0 )) || echo ' (agm route ls)'); $working working, $queued queued, $held held${REPLY:+; $REPLY}"
   # the pause, as anfsd last read the bus (anfs-1e99h: dispatch.pause in the owners' buckets; it
   # fails closed): dispatch.json's paused, why no run may start
   local p=""

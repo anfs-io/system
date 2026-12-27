@@ -12,16 +12,16 @@ categories: [ai]
 # operations, never its files; without it, no state to read and what asks anfsd is 69) and needs
 # anfsd only to act (anfsd routes, match, render), so agm is in the base and
 # anfsd is not a dependency. anfs/anfsd
-# depends on agm: its dispatch runs agm job new, path and env for a rule's job:, so every host
+# depends on agm: its dispatch runs agm job new (create's short form), path and env for a rule's job:, so every host
 # that runs anfsd has them
 depends:
   - core
   - wsm
   - psm
-  # wim: the item a job is for (agm job new --item, update item=: wim show --json)
+  # wim: the item a job is for (agm job create --item, update item=: wim show --json)
   - wim
 # ~/.local/lib/agm is one link: its libraries, sourced by agm: the headless sessions (headless.sh),
-# dispatch (dispatch.sh: the pause, the routes, the dry check), the
+# dispatch (dispatch.sh: the pause; the routes, listed and checked), the
 # guard (guard.sh), lifecycle hooks (hooks.sh), jobs (job.sh), interaction candidates
 # (interaction.sh), messages (message.sh), sessions (sessions.sh) and the coordinator
 # (coordinator.sh). ~/.local/share/anfs/tools/agm/coordinator.md: the coordinator's instructions, agm's
@@ -42,13 +42,16 @@ meta:
   section: {schema: section.schema.yml, command: true}
   # its nouns (anfs-gptfs Q8): every one a state kind, agm's working data on this machine (no
   # manifest, never in a source). A session is the session host's or a headless one anfsd started
-  # with a brief (anfs-wro23 Q14 b: run folded into session); dispatch is anfsd's, which agm pauses,
-  # resumes and asks (its routes: space.yml's anfsd.routes)
+  # with a brief (anfs-wro23 Q14 b: run folded into session); a coordinator a space's, the session
+  # holding it through its lease (Q32); dispatch is anfsd's, which agm pauses and resumes; its
+  # routes (space.yml's anfsd.routes) agm lists and checks (Q25); a worktree a job's repo (Q24)
   kinds:
     - {name: sessions, class: state, noun: session}
     - {name: harnesses, class: state, noun: harness}
     - {name: messages, class: state, noun: message}
+    - {name: coordinators, class: state, noun: coordinator}
     - {name: jobs, class: state, noun: job}
+    - {name: worktrees, class: state, noun: worktree}
     # a job's sandbox: the person's shell's homes in the job's scratch (anfs-1v8a2; agm help sandbox)
     - {name: sandboxes, class: state, noun: sandbox}
     - {name: interactions, class: state, noun: interaction}

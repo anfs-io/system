@@ -191,10 +191,10 @@ anfs gives agents the same footing as people:
   `psm.skills` links them into that space.
 - **The coordinator.** Each space has one standing position, its coordinator: it handles what
   arrives for the space, its events and its messages, and is your first point of contact. One agent
-  session holds it at a time, through the space's lease (`agm session claim|release|show`), so an
+  session holds it at a time, through the space's lease (`agm coordinator claim|release|show`), so an
   interactive session and a dispatched run do not both act as it. Every other session is yours, or
   headless work a coordinator started with a brief. A second standing duty is a subspace with its
-  own coordinator. agm ships the coordinator's instructions; a space adds its own (`agm help coordinator`).
+  own coordinator. agm ships the coordinator's instructions; a space adds its own (`agm help coordinators`).
 - **Dispatch.** A space's `space.yml` declares rules (`anfsd.routes`, each `on:` an event and
   `wake: coordinator`): an event starts a headless run of the coordinator (its harness: claude, opencode, pi, antigravity) with the rule's prompt, in a job of its own, supervised by anfsd; `agm.coordinator` says what its runs get.
   What it commits lands (merge, install, push) once the person approves it (`agm message answer`), or by

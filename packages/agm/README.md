@@ -11,8 +11,9 @@ agm validate installed       # the drift, a row a harness, scope and part, the s
 agm mcp ls [spec] [--all]    # the spaces' MCP servers (agm.mcp): SERVER SPACE KIND; wsm mcp apply hands them out
 agm section [--questions]    # agm's block of a new space.yml (agm: coordinator, hooks, mcp), for wsm create
 agm session ls|create        # SESSION SPACE HARNESS HOST COORDINATOR STATUS AGE (--headless, --coordinator=yes); start one here
-agm session show [session]        # a session, or a space's coordinator: who holds its lease, since when
-agm session claim|release     # the coordinator of the space here, for this session; release never ends it
+agm session show <session>   # a session: its space, harness, host, status, whether it holds the coordinator
+agm coordinator show [space] # a space's coordinator (default the space here): who holds its lease, since when
+agm coordinator claim|release # the coordinator of the space here, for this session; release never ends it
 agm session attach <session>        # join one: anfs/marketing/2, or anfs/marketing (its coordinator's)
 agm session send <to> <text> # a message to a session (a space: its coordinator): on the bus, in at its idle
 agm session logs|wait|watch  # a session's screen; until it stops working; the lifecycle hooks from the host's events
@@ -23,20 +24,21 @@ agm skip <reason>|ls|rm      # the person's way past it, at a terminal (never an
 agm session ls --headless    # dispatch's headless sessions (were agm run: show, logs, rm take their id)
 agm session create --event <id>   # one for an event of the log (was agm redispatch)
 agm dispatch pause|resume|show    # the bus's pause
-agm dispatch route ls        # space.yml's anfsd.routes, as anfsd reads them
-agm dispatch -n <event...>   # the dry check: what each route would do with it (anfsd match)
-agm job new|add|ls|show|update|path|cd|env|run|rm  # jobs: worktrees on one branch, for an item
+agm route ls                 # space.yml's anfsd.routes, as anfsd reads them
+agm route check <event...>   # what each route would do with an event, starting nothing (anfsd match)
+agm job create|ls|show|update|path|cd|env|run|rm  # jobs: worktrees on one branch, for an item
+agm worktree create|ls|rm <repo...> [--job <job>] # a job's repos (default: the job here)
 agm job sandbox show|rm [job]                  # the person's sandbox in a job (agm help sandbox)
 agm interaction create|ls       # interaction candidates (was anfs interaction)
 agm message ls|show|answer|send|count  # messages (kind unhandled: what no route ran) for a space's coordinator and the person
-agm help coordinator|harnesses|hosts|guard|hooks|jobs
+agm help coordinators|harnesses|hosts|guard|hooks|jobs
 ```
 
-- The coordinator (`agm help coordinator`, lib/agm/coordinator.sh): a space's one standing
+- The coordinator (`agm help coordinators`, lib/agm/coordinator.sh): a space's one standing
   position, held by one session at a time through the space's lease (core's lib/anfs/lease.sh,
   `$ANFS_STATE_HOME/leases/<space id>/coordinator.json`). Every other session is the person's or
   headless work a coordinator started with a brief; a second standing duty is a subspace with its
-  own coordinator. `agm session claim` is refused (75) while another live session holds it, naming
+  own coordinator. `agm coordinator claim` is refused (75) while another live session holds it, naming
   the holder. A harness's adapter takes it for a session at the space's root and waits with `agm
   __listen --claim ID [--type G]... [--window D] [--max D] [--hook]` (plumbing). agm ships its
   instructions, `~/.local/share/anfs/tools/agm/coordinator.md`; a space adds its own. Agent definitions
@@ -137,10 +139,16 @@ directory: `agm job path <job> scratch|vms`. The ui's Jobs (`/admin/jobs`, agm's
 them through `agm.job.list`, one through `agm.job.show`.
 
 ```
-agm job new <job> [repo...] [--from REF]    worktrees on a new branch <job> (default: anfs/kernel)
-agm job new --item <id> [--name word] [repo...]
+agm job create <job> [repo...] [--from REF] worktrees on a new branch <job> (default: anfs/kernel;
+                                            typed agm job new)
+agm job create --item <id> [--name word] [repo...]
                                             the job named for its item: <alias>-<word>
-agm job add <job> <repo...>                 another repo joins the job, on the same branch
+agm worktree create <repo...> [--job <job>] another repo joins the job (default: the one here),
+                                            on the same branch
+agm worktree list [--job <job>]             REPO PATH BRANCH AHEAD STATUS (keys: + origin, main, base)
+agm worktree remove <repo...> [--job <job>] [-f]
+                                            a repo leaves the job: its worktree, its branch when
+                                            merged (-f: its work lost, asked first)
 agm job list                                JOB BRANCH REPOS STATUS NUMBER ITEM (keys: job, branch,
                                             repos[], status, number, item)
 agm job show <job>                          its item; each repo: path, branch, ahead of main,
@@ -166,7 +174,7 @@ agm job sandbox remove [-n] [job]           delete the sandbox's homes
 
 - **A job is for an item** (anfs-6koq4, chipmunk): `new --item <id>` (wim show's: an id or an
   alias) takes every argument as a repo and names the job `<alias>-<word>`, the item's first alias
-  and `--name`'s word (`-i` asks for it): `agm job new --item anfs-pfjaa --name workflow kernel
+  and `--name`'s word (`-i` asks for it): `agm job create --item anfs-pfjaa --name workflow kernel
   docs` is `venture-workflow`. With no word it is the alias alone, then `<alias>-2` and on when a
   job or a branch has the name; a word that clashes is 73. An item with no alias: its id. The item
   is in `.job.yml` (`item:`), `list` and `show`, and agm's commit-msg check (`agm git check

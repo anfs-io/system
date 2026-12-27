@@ -1,12 +1,12 @@
 # agm: a space's coordinator, the one standing position of a space (anfs-wro23; anfs-5biq8), sourced
-# by agm. It is a field of a session, not a noun of its own (the person, 2026-12-25): one session
-# holds it at a time through its lease (lib/anfs/lease.sh: the files, their format and liveness,
-# keyed by the space's id) and waits for the space's events. `wsm lease` and `wsm wait` were these
-# until anfs-5biq8.
+# by agm. A noun of its own, every space having one (anfs-gptfs Q32): one session holds it at a
+# time through its lease (lib/anfs/lease.sh: the files, their format and liveness, keyed by the
+# space's id) and waits for the space's events. `wsm lease` and `wsm wait` were these until
+# anfs-5biq8, `agm session claim|release` and `agm session show <space>` until anfs-gptfs.
 #
-#   session claim              the space at . for the session it runs in (a harness's hook, you)
-#   session release            given up; the session goes on
-#   session show <space>       its coordinator's lease (who holds it; 0 live, 1 not)
+#   coordinator claim          the space at . for the session it runs in (a harness's hook, you)
+#   coordinator release        given up; the session goes on
+#   coordinator show [space]   its lease (who holds it; 0 live, 1 not)
 #   __listen                   plumbing, a harness adapter's: the events that wake the coordinator,
 #                              a batch at a time (wsm wait until anfs-5biq8)
 #
@@ -36,7 +36,7 @@ _co_space() {
 
 _co_claim_opt() {
   local c="${CLI_OPT[claim]:-}"
-  [[ -n "$c" ]] || cli_usage_err "--claim ID is required (the id session claim printed)"
+  [[ -n "$c" ]] || cli_usage_err "--claim ID is required (the id coordinator claim printed)"
   [[ "$c" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] || cli_usage_err "--claim takes a claim id (a UUID)"
   REPLY="$c"
 }
@@ -52,7 +52,7 @@ _co_ago() {
   fi
 }
 
-# A space's coordinator lease, as session show gives it (the space resolved: _CO_*; CO_SESSION_NAME
+# A space's coordinator lease, as coordinator show gives it (the space resolved: _CO_*; CO_SESSION_NAME
 # its session's name, when agm started it): its detail view; 0 live, 1 free, expired or dead
 _co_show() {
   local now since="" renewed=""
@@ -118,8 +118,27 @@ _co_session() {
   fi
 }
 
-# `agm session claim [options]`
-cmd_session_claim() {
+# `agm coordinator show [space]`: none, the space at .'s; CO_SESSION_NAME the session holding it,
+# when agm started that one (the session host's labels)
+cmd_coordinator_show() {
+  local spec="${1:-}" host=""
+  spec="${spec%/}"
+  if [[ -n "$spec" ]]; then
+    anfs_event_space_named "$spec" || anfs_fail_next 1 "wsm ls" "no space $spec"
+    _co_space "$spec"
+  else
+    _co_space "" "or give a space: agm coordinator show <space>"
+  fi
+  CO_SESSION_NAME=""
+  if host=$(_agm_host 2>/dev/null && printf %s "$REPLY"); then
+    _agm_sessions "$host" --label "org=${_CO_SPATH%%/*}"
+    ! _agm_session_coordinator "$_CO_SPATH" || CO_SESSION_NAME="$REPLY"
+  fi
+  _co_show
+}
+
+# `agm coordinator claim [options]`
+cmd_coordinator_claim() {
   local kind="${CLI_OPT[kind]:-shell}" pid="${CLI_OPT[pid]:-$PPID}" session ttl wttl rc=0
   [[ -z "${ANFS_RUN:-}" ]] || anfs_fail 77 "a dispatched run cannot hold the coordinator (ANFS_RUN is set): it is a session's"
   [[ "$kind" =~ ^[a-z][a-z0-9-]*$ && ${#kind} -le 32 ]] || cli_usage_err "--kind takes a word (its adapter's, as shell)"
@@ -131,7 +150,7 @@ cmd_session_claim() {
   anfs_lease_duration "${CLI_OPT[work-ttl]:-$ANFS_LEASE_WORK_TTL}" && (( REPLY > 0 )) || cli_usage_err "--work-ttl takes a duration: 90s, 10m, 2h"
   wttl="$REPLY"
   anfs_pid_alive "$pid" || anfs_fail 1 "no process $pid"
-  _co_space "" "agm session claim works on the space at ."
+  _co_space "" "agm coordinator claim works on the space at ."
   if _agm_dry; then _co_plan claim "$session" "session $session, pid $pid, kind $kind"; return 0; fi
   anfs_lease_claim "$_CO_SID" "$_CO_SPATH" "$_CO_SDIR" "$kind" "$session" "$pid" "$ttl" "$wttl" || rc=$?
   case "$rc" in
@@ -141,12 +160,12 @@ cmd_session_claim() {
   esac
 }
 
-# `agm session release [--claim ID] [--reason R]`: without --claim, the lease's own when its holder
-# is this session (_co_session's), else refused naming the holder
-cmd_session_release() {
+# `agm coordinator release [--claim ID] [--reason R]`: without --claim, the lease's own when its
+# holder is this session (_co_session's), else refused naming the holder
+cmd_coordinator_release() {
   local claim reason="${CLI_OPT[reason]:-explicit}" now
   case "$reason" in explicit|session-end|clear) ;; *) cli_usage_err "--reason takes explicit, session-end or clear" ;; esac
-  _co_space "" "agm session release works on the space at ."
+  _co_space "" "agm coordinator release works on the space at ."
   if [[ -n "${CLI_OPT[claim]:-}" ]]; then _co_claim_opt; claim="$REPLY"
   else
     anfs_lease_paths "$_CO_SID"
@@ -343,7 +362,7 @@ cmd___listen() {
       *) anfs_fail 64 "agm __listen: no option $a" ;;
     esac
   done
-  [[ -n "$_WL_CLAIM" ]] || anfs_fail 64 "agm __listen: --claim ID is required (the id session claim printed)"
+  [[ -n "$_WL_CLAIM" ]] || anfs_fail 64 "agm __listen: --claim ID is required (the id coordinator claim printed)"
   [[ "$_WL_CLAIM" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] || anfs_fail 64 "agm __listen: --claim takes a claim id (a UUID)"
   if [[ -n "$window" ]]; then
     anfs_lease_duration "$window" || anfs_fail 64 "agm __listen: --window takes a duration: 5s, 1m"

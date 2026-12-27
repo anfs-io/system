@@ -386,8 +386,8 @@ SH
   [[ "$output" == *'"code":-32601,'* ]]
 }
 
-@test "agm session show is a read (session is a group: the ui's coordinators); claim and release are writes" {
-  # agm's own declarations, as agm declares them (packages/agm's cli_cmd "session ..." grants)
+@test "agm coordinator show is a read (coordinator is a group: the ui's coordinators); claim and release are writes" {
+  # agm's own declarations, as agm declares them (packages/agm's cli_cmd "coordinator ..." grants)
   cat > "$BIN/agm" <<SH
 #!/usr/bin/env bash
 set -euo pipefail
@@ -395,13 +395,13 @@ source "$LIB/log.sh"
 source "$LIB/table.sh"
 source "$LIB/cli.sh"
 CLI_TOOL=agm CLI_VERSION=0.52.0
-cli_group session "Sessions"
-cli_cmd "session show" "A space's coordinator" --arg "[session]"
-cli_cmd "session claim" "Claim the coordinator" --opt "--session words: The holder's session"
-cli_cmd "session release" "Give it up" --opt "--claim id: The claim"
-cmd_session_show() { echo '{"space":"anfs-dev","id":"abcde23456","holder":"acme-agent:5a52b1c0","status":"listening"}'; }
-cmd_session_claim() { echo claimed; }
-cmd_session_release() { echo released; }
+cli_group coordinator "Coordinators"
+cli_cmd "coordinator show" "A space's coordinator" --arg "[space]"
+cli_cmd "coordinator claim" "Claim the coordinator" --opt "--session words: The holder's session"
+cli_cmd "coordinator release" "Give it up" --opt "--claim id: The claim"
+cmd_coordinator_show() { echo '{"space":"anfs-dev","id":"abcde23456","holder":"acme-agent:5a52b1c0","status":"listening"}'; }
+cmd_coordinator_claim() { echo claimed; }
+cmd_coordinator_release() { echo released; }
 cli_dispatch "\$@"
 SH
   chmod +x "$BIN/agm"
@@ -409,11 +409,11 @@ SH
   # declared tools' cache records it
   mkdir -p "$HOME/.local/state/anfs/rpc"
   printf 'agm\tanfs/agm\n' > "$HOME/.local/state/anfs/rpc/declared"
-  run rpc <<<"$(req agm.session.show '{"session":"anfs-dev"}')"
+  run rpc <<<"$(req agm.coordinator.show '{"space":"anfs-dev"}')"
   [ "$output" = "$(ok '{"space":"anfs-dev","id":"abcde23456","holder":"acme-agent:5a52b1c0","status":"listening"}')" ] || { echo "$output"; false; }
-  run rpc <<<"$(req agm.session.claim)"
+  run rpc <<<"$(req agm.coordinator.claim)"
   [[ "$output" == *'refused: a write method (claim) under the read grant'* ]] || { echo "$output"; false; }
-  run rpc <<<"$(req agm.session.release)"
+  run rpc <<<"$(req agm.coordinator.release)"
   [[ "$output" == *'refused: a write method (release) under the read grant'* ]] || { echo "$output"; false; }
 }
 

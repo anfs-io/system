@@ -211,7 +211,7 @@ teardown() { listen_teardown; }
   # the holder dies before its turn ends; the next holder gets r-b again
   kill "$HP"; wait "$HP" 2>/dev/null || true
   holder
-  C2=$(agm session claim --pid "$HP" --session s2)
+  C2=$(agm coordinator claim --pid "$HP" --session s2)
   listen 3 --claim "$C2" --window 0s
   until_ 10 ended 3
   [ "$(rc 3)" -eq 0 ]
@@ -289,7 +289,7 @@ teardown() { listen_teardown; }
   until_ 3 ended 1
   [ "$(rc 1)" -eq 1 ]
   not ended 2
-  agm session release --claim "$C"
+  agm coordinator release --claim "$C"
   until_ 3 ended 2
   [ "$(rc 2)" -eq 1 ]
   [ ! -s "$T/l2.out" ]

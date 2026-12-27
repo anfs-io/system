@@ -1,21 +1,24 @@
 #!/usr/bin/env bash
-# agm dispatch: anfsd's dispatch, which agm pauses, resumes, shows and asks (anfs-gptfs (B)). The
-# routes are space.yml's anfsd.routes (anfs-gptfs (A): a route says which events wake the
-# coordinator, or run a handler), read through `anfsd routes --json` (one parser: anfsd's).
+# agm dispatch and agm route: anfsd's dispatch, which agm pauses, resumes and shows (anfs-gptfs
+# (B)), and its routes, which agm lists and checks an event against (anfs-gptfs Q25: a noun of
+# their own, `agm route`). The routes are space.yml's anfsd.routes (anfs-gptfs (A): a route says
+# which events wake the coordinator, or run a handler; their home moves to agm.routes with Q33),
+# read through `anfsd routes --json` and `anfsd match` (one parser: anfsd's).
 #
 #   dispatch pause [--reason TEXT]   no headless session starts until resume (the bus's
 #                              dispatch.pause in agm's bucket; anfsd's breaker writes anfsd's, after
 #                              ANFSD_BREAKER failing in a row: anfs-1e99h)
 #   dispatch resume            a newer dispatch.pause, not paused: what waits starts
 #   dispatch show              paused or not, and why, as anfsd reads the bus (fail closed)
-#   dispatch route list        ROUTE STATUS SPACE ON HARNESS TOOLS, through anfsd routes --json
-#   dispatch -n [event options] what the routes would do with an event, starting nothing (anfsd
-#                              match); without -n refused: a headless session for an event of the
-#                              log is agm session create --event <id>
+#   route list                 ROUTE STATUS SPACE ON HARNESS TOOLS, through anfsd routes --json
+#   route check [event options] [space.yml...]
+#                              what the routes would do with an event, starting and writing
+#                              nothing (anfsd match): a read. A headless session for an event of
+#                              the log is agm session create --event <id>
 #
 # Sourced by agm after lib/agm/headless.sh (_ag_anfsd, _ag_v).
 
-cli_group dispatch "anfsd's dispatch: its pause, its routes, what it would do with an event" --default dispatch
+cli_group dispatch "anfsd's dispatch: its pause (agm route: its routes)"
 cli_cmd "dispatch pause" "Start no headless session until resume
 
 Pause dispatch: anfsd starts no headless session until agm dispatch resume;
@@ -30,8 +33,8 @@ read it)" \
 cli_cmd "dispatch resume" "Start headless sessions again after a pause (or the breaker)" \
   --opt "-n --dry-run: Print the plan: the resume it would write; change nothing" --changes
 cli_cmd "dispatch show" "Whether dispatch is paused, and why, as anfsd reads the bus" --detail "status paused?:- since by reason from"
-cli_group "dispatch route" "The routes of the installed spaces: which events wake a coordinator or run a handler"
-cli_cmd "dispatch route list" "The routes of the installed spaces (space.yml's anfsd.routes)
+cli_group route "The routes of the installed spaces: which events wake a coordinator or run a handler"
+cli_cmd "route list" "The routes of the installed spaces (space.yml's anfsd.routes)
 
 The routes of the installed spaces: ROUTE STATUS SPACE ON HARNESS TOOLS (ok,
 invalid, disabled, unavailable: valid, but this machine lacks its harness or
@@ -39,19 +42,20 @@ agm, or its harness cannot be held to a tool set; off: the space's dispatcher
 is none; the reason, overflow and hold in --json). TOOLS is what a headless
 session may use: the route's or the coordinator's tools:, or the read-only
 default" \
+  --example "agm route ls" \
   --table "ROUTE:route STATUS:status SPACE:space ON:on HARNESS:harness TOOLS:tools :reason :job :space_id :tools_from"
-cli_cmd "dispatch dispatch" "What each route would do with an event (-n), writing nothing
+cli_cmd "route check" "What each route would do with an event, starting and writing nothing
 
-What each route would do with an event, starting and writing nothing: an
-event line (--event FILE, - for stdin) or one built from --type, --subject,
---data K=V (again for more) and --space; the space.yml files to read instead
-of the installed spaces' may follow. Typed agm dispatch -n. It takes -n only:
-anfsd dispatches an event as it arrives, and a headless session for an event of
-the log is agm session create --event <id>" \
-  --passthrough --arg "[args...]" --result records \
-  --example "agm dispatch -n --type report.created --space anfs"
+What each route would do with an event, starting and writing nothing (anfsd
+match): an event line (--event FILE, - for stdin) or one built from --type,
+--subject, --data K=V (again for more) and --space; the space.yml files to
+read instead of the installed spaces' may follow. anfsd dispatches an event
+as it arrives; a headless session for an event of the log is agm session
+create --event <id>" \
+  --passthrough --arg "[event...]: --event FILE, or --type, --subject, --data K=V, --space; then space.yml files" --result records \
+  --example "agm route check --type report.created --space anfs"
 
-cmd_dispatch_route_list() {
+cmd_route_list() {
   local json rule st space on h reason job sid tools from
   _ag_anfsd
   json=$("$REPLY" routes --json) || anfs_die "anfsd routes failed"
@@ -203,14 +207,9 @@ cmd_dispatch_show() {
   anfs_detail
 }
 
-cmd_dispatch_dispatch() {
-  local a dry=false
-  local -a args=()
-  [[ "${1:-}" != -- ]] || shift
-  for a in "$@"; do
-    case "$a" in -n|--dry-run) dry=true ;; *) args+=("$a") ;; esac
-  done
-  $dry || anfs_fail_next 64 "agm session create --event <id>" "agm dispatch takes -n (what the routes would do): anfsd dispatches an event as it arrives; a headless session for an event of the log"
+cmd_route_check() {
+  local -a args=("$@")
+  [[ "${args[0]:-}" != -- ]] || args=("${args[@]:1}")
   _ag_anfsd
   ! anfs_json_on || args=(--json ${args[@]+"${args[@]}"})
   exec "$REPLY" match ${args[@]+"${args[@]}"}
