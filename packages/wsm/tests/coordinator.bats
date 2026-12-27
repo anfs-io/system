@@ -46,7 +46,7 @@ EOF
   [ "$status" -eq 0 ]
   [[ "$output" == *"coordinator: claude hooks"* ]]
   [ "$(cat "$P")" = "claude hooks" ]
-  [ ! -e "$SPACES/acme/.claude" ]
+  [ ! -e "$ORGS/acme/spaces/.claude" ]
   [ ! -e "$HOME/.claude" ]
   [ "$(ls_field acme coordinator)" = ok ]
   run wsm install acme

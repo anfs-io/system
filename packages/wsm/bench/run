@@ -51,8 +51,8 @@ fi
 mkdir -p "$dir"
 dir=$(cd -P "$dir" && pwd -P)
 
-# The environment of fixture <t>: its HOME and every XDG directory inside it (the spaces' home is
-# XDG's)
+# The environment of fixture <t>: its HOME and every XDG directory inside it (the spaces are XDG
+# data's: organizations/<org>/spaces)
 fixture_env() {
   local t="$1"
   export HOME="$t/home" XDG_CONFIG_HOME="$t/home/.config" XDG_DATA_HOME="$t/home/.local/share"

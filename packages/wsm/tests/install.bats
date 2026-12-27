@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # install: a space is a directory of a source's spaces/ with a space.yml, at any depth; its files
-# (those whose nearest space it is) are linked into the spaces' home ($SPACES/<id>/: <org>/<path>), dependencies
+# (those whose nearest space it is) are linked into their organisation's spaces/ ($ORGS/<org>/spaces/<path>; sp <id>), dependencies
 # first, then its repositories are cloned. Everything clones over file:// from bare repos in the
 # test temp dir — no network.
 # Run: bats packages/wsm/tests/install.bats
@@ -23,16 +23,16 @@ setup() {
   [ "$(cut -f1 <<< "$output" | tr '\n' ' ')" = "acme acme/a/b/c " ]
   run wsm install acme
   [ "$status" -eq 0 ]
-  [[ "$output" == *"space acme -> ~/.local/share/anfs/spaces/acme"*"linked 2 of 2 file(s)"* ]]
-  [ -L "$SPACES/acme/a/x.md" ] && [ -L "$SPACES/acme/space.yml" ]
+  [[ "$output" == *"space acme -> ~/.local/share/anfs/organizations/acme/spaces"*"linked 2 of 2 file(s)"* ]]
+  [ -L "$ORGS/acme/spaces/a/x.md" ] && [ -L "$ORGS/acme/spaces/space.yml" ]
   # a child space's files are its own
-  [ ! -e "$SPACES/acme/a/b/c" ]
+  [ ! -e "$ORGS/acme/spaces/a/b/c" ]
   run wsm install acme/a/b/c
   [ "$status" -eq 0 ]
-  [ -L "$SPACES/acme/a/b/c/c.md" ] && [ -L "$SPACES/acme/a/b/c/space.yml" ]
+  [ -L "$ORGS/acme/spaces/a/b/c/c.md" ] && [ -L "$ORGS/acme/spaces/a/b/c/space.yml" ]
   # a link per file: the directories are real
-  [ -d "$SPACES/acme/a/b" ] && [ ! -L "$SPACES/acme/a/b" ]
-  [ "$(cat "$SPACES/acme/a/b/c/c.md")" = a/b/c/c.md ]
+  [ -d "$ORGS/acme/spaces/a/b" ] && [ ! -L "$ORGS/acme/spaces/a/b" ]
+  [ "$(cat "$ORGS/acme/spaces/a/b/c/c.md")" = a/b/c/c.md ]
 }
 
 @test "an explicit source's space: its full id installs it, a bare path does not reach it" {
@@ -43,10 +43,10 @@ setup() {
   space_def org solana <<<'repositories: []'
   run wsm install solana
   [ "$status" -ne 0 ]
-  [ ! -e "$SPACES/org/solana" ]
+  [ ! -e "$ORGS/org/spaces/solana" ]
   run wsm install org/solana
   [ "$status" -eq 0 ]
-  [ -L "$SPACES/org/solana/space.yml" ]
+  [ -L "$ORGS/org/spaces/solana/space.yml" ]
 }
 
 @test "a file under no space is not linked, and is warned about once" {
@@ -57,7 +57,7 @@ setup() {
   [ "$status" -eq 0 ]
   [ "$(grep -c 'not in any space' <<< "$output")" -eq 1 ]
   [[ "$output" == *"not in any space, not linked: acme/a/x.md (and 1 more)"* ]]
-  [ ! -e "$SPACES/acme/a/x.md" ]
+  [ ! -e "$ORGS/acme/spaces/a/x.md" ]
 }
 
 @test "a file belongs to the nearest space above it; a new space.yml takes the files below it" {
@@ -65,7 +65,7 @@ setup() {
   space_file acme a/b/c/top.md
   space_file acme a/b/c/d/deep.md
   wsm install acme/a/b/c >/dev/null
-  [ -L "$SPACES/acme/a/b/c/d/deep.md" ]
+  [ -L "$ORGS/acme/spaces/a/b/c/d/deep.md" ]
   space_def acme a/b/c/d <<<'repositories: []'
   run wsm ls
   [[ "$output" == *$'acme/a/b/c\tpartial'*"1 leftover"* || "$output" == *$'acme/a/b/c\tok'* ]]
@@ -84,7 +84,7 @@ setup() {
   space_def acme .hidden/s <<<'repositories: []'
   run wsm install acme
   [ "$status" -eq 0 ]
-  [ -L "$SPACES/acme/.config/thing" ]
+  [ -L "$ORGS/acme/spaces/.config/thing" ]
   run wsm ls
   [[ "$output" == *"acme/.hidden/s"* ]]
 }
@@ -98,13 +98,13 @@ setup() {
   run wsm install -y acme/a/
   [ "$status" -eq 0 ]
   [ "$(installed | tr '\n' ' ')" = "acme/a/b/c " ]
-  [ ! -e "$SPACES/acme/space.yml" ]
+  [ ! -e "$ORGS/acme/spaces/space.yml" ]
   run wsm install acme/z
   [ "$(installed | tr '\n' ' ')" = "acme/a/b/c acme/z " ]
   # a prefix is asked about: no terminal and no -y is 77, nothing linked; -n does not ask
   run wsm install acme/ </dev/null
   [ "$status" -eq 77 ]
-  [ ! -e "$SPACES/acme/space.yml" ]
+  [ ! -e "$ORGS/acme/spaces/space.yml" ]
   run wsm install -n acme/ </dev/null
   [ "$status" -eq 0 ]
   run wsm install -y acme/
@@ -118,7 +118,7 @@ setup() {
   space_def other ops <<<'repositories: []'
   run wsm install -y acme/ other/ops
   [ "$status" -eq 0 ]
-  [ -L "$SPACES/acme/tech/space.yml" ] && [ -L "$SPACES/other/ops/space.yml" ]
+  [ -L "$ORGS/acme/spaces/tech/space.yml" ] && [ -L "$ORGS/other/spaces/ops/space.yml" ]
 }
 
 @test "a bare path comes from the highest-priority source that has it" {
@@ -129,11 +129,11 @@ setup() {
   run wsm install main/tech
   [ "$status" -eq 0 ]
   [[ "$output" == *"space acme/main/tech"* ]]
-  [[ "$(cat "$SPACES/acme/main/tech/space.yml")" == *$'\nrepositories: []' ]]
+  [[ "$(cat "$ORGS/acme/spaces/main/tech/space.yml")" == *$'\nrepositories: []' ]]
   # a bare prefix: the first source with a space under it
   run wsm install -y main/
   [ "$status" -eq 0 ]
-  [ ! -e "$SPACES/other" ]
+  [ ! -e "$ORGS/other/spaces" ]
 }
 
 @test "an organisation's label that is also another's top-level directory names the organisation" {
@@ -143,7 +143,7 @@ setup() {
   run wsm install other/x
   [ "$status" -eq 0 ]
   [[ "$output" == *"space other/x"* ]]
-  [ ! -e "$SPACES/acme" ]
+  [ ! -e "$ORGS/acme/spaces" ]
 }
 
 @test "a spec that names nothing fails before anything is created" {
@@ -181,7 +181,7 @@ setup() {
   [ "$status" -eq 1 ]
   [[ "$output" == *"invalid space.yml, acme/main/tech not installed"* ]]
   [[ "$output" == *"depends: is gone (no space used it): install each space you need"* ]]
-  [ ! -e "$SPACES/acme/main/org/space.yml" ]
+  [ ! -e "$ORGS/acme/spaces/main/org/space.yml" ]
   run wsm ls acme/main/tech
   [[ "$output" == *$'\tinvalid\t'*"depends: is gone"* ]]
 }
@@ -192,7 +192,7 @@ setup() {
   space_def acme a <<<'repositories: []'
   WSM_SPACES_HOME="$HOME/ws" run wsm install acme/a
   [ "$status" -eq 0 ]
-  [ -L "$SPACES/acme/a/space.yml" ] && [ ! -e "$HOME/ws" ]
+  [ -L "$ORGS/acme/spaces/a/space.yml" ] && [ ! -e "$HOME/ws" ]
   wsm remove -y acme/a >/dev/null
   # elsewhere is the person's own link
   rm -rf "$SPACES"
@@ -200,9 +200,9 @@ setup() {
   ln -s "$HOME/ws" "$SPACES"
   run wsm install acme/a
   [ "$status" -eq 0 ]
-  [ -L "$HOME/ws/acme/a/space.yml" ]
+  [ -L "$HOME/ws/acme/spaces/a/space.yml" ]
   run wsm ls acme/a --json
-  [ "$(yq -p json -r '.[0] | .status + " " + .dir' <<< "$output")" = "ok $HOME/ws/acme/a" ]
+  [ "$(yq -p json -r '.[0] | .status + " " + .dir' <<< "$output")" = "ok $HOME/ws/acme/spaces/a" ]
 }
 
 @test "a fresh machine: the spaces go in XDG data, nothing in home outside XDG; ~/spaces is not read" {
@@ -217,8 +217,8 @@ EOF
   ln -s "$BATS_TEST_TMPDIR/srcs/acme/spaces/space.yml" "$HOME/spaces/acme/space.yml"
   run wsm install -y acme/
   [ "$status" -eq 0 ]
-  [ "$SPACES" = "$HOME/.local/share/anfs/spaces" ]
-  [ -L "$SPACES/acme/space.yml" ] && [ -d "$SPACES/acme/web/.git" ] && [ -f "$SPACES/acme/mkt/space.yml" ]
+  [ "$SPACES" = "$HOME/.local/share/anfs/organizations" ]
+  [ -L "$ORGS/acme/spaces/space.yml" ] && [ -d "$ORGS/acme/spaces/web/.git" ] && [ -f "$ORGS/acme/spaces/mkt/space.yml" ]
   rm -rf "$HOME/spaces"
   [ -z "$(ls -A "$HOME" | grep -vxE '\.config|\.local|\.cache')" ]
 }
@@ -242,9 +242,9 @@ EOF
   space_file acme a/LICENSE.txt
   wsm install acme/a >/dev/null
   sd=$(cd -P "$BATS_TEST_TMPDIR/srcs/acme/spaces" && pwd)
-  [ "$(readlink "$SPACES/acme/a/space.yml")" = "$sd/a/space.yml" ]
-  [ "$(readlink "$SPACES/acme/a/README.md")" = "$sd/a/README.md" ]
-  [ -L "$SPACES/acme/a/LICENSE.txt" ]
+  [ "$(readlink "$ORGS/acme/spaces/a/space.yml")" = "$sd/a/space.yml" ]
+  [ "$(readlink "$ORGS/acme/spaces/a/README.md")" = "$sd/a/README.md" ]
+  [ -L "$ORGS/acme/spaces/a/LICENSE.txt" ]
   run wsm install acme/a
   [ "$status" -eq 0 ]
   [[ "$output" == *"linked 0 of 3 file(s)"* ]]
@@ -254,16 +254,16 @@ EOF
   space_def acme a <<<'repositories: []'
   space_file acme a/README.md
   space_file acme a/docs/n.md
-  mkdir -p "$SPACES/acme/a/docs"
-  echo mine > "$SPACES/acme/a/README.md"
-  echo mine > "$SPACES/acme/a/docs/n.md"
+  mkdir -p "$ORGS/acme/spaces/a/docs"
+  echo mine > "$ORGS/acme/spaces/a/README.md"
+  echo mine > "$ORGS/acme/spaces/a/docs/n.md"
   run wsm install acme/a
   [ "$status" -ne 0 ]
-  [[ "$output" == *"in the way: ~/.local/share/anfs/spaces/acme/a/README.md"* ]]
-  [[ "$output" == *"in the way: ~/.local/share/anfs/spaces/acme/a/docs/n.md"* ]]
+  [[ "$output" == *"in the way: ~/.local/share/anfs/organizations/acme/spaces/a/README.md"* ]]
+  [[ "$output" == *"in the way: ~/.local/share/anfs/organizations/acme/spaces/a/docs/n.md"* ]]
   [[ "$output" == *"wsm install -f acme/a moves them aside"* ]]
-  [ ! -e "$SPACES/acme/a/space.yml" ]
-  [ "$(cat "$SPACES/acme/a/README.md")" = mine ]
+  [ ! -e "$ORGS/acme/spaces/a/space.yml" ]
+  [ "$(cat "$ORGS/acme/spaces/a/README.md")" = mine ]
 }
 
 @test "-f moves a file, a directory and a foreign link aside and links; remove leaves the backups" {
@@ -272,26 +272,26 @@ EOF
   space_file acme a/README.md
   space_file acme a/notes.md
   space_file acme a/link.md
-  mkdir -p "$SPACES/acme/a/notes.md"
-  echo mine > "$SPACES/acme/a/README.md"
-  echo inside > "$SPACES/acme/a/notes.md/x"
-  ln -s /etc/hosts "$SPACES/acme/a/link.md"
+  mkdir -p "$ORGS/acme/spaces/a/notes.md"
+  echo mine > "$ORGS/acme/spaces/a/README.md"
+  echo inside > "$ORGS/acme/spaces/a/notes.md/x"
+  ln -s /etc/hosts "$ORGS/acme/spaces/a/link.md"
   run wsm install -f acme/a
   [ "$status" -eq 0 ]
-  [[ "$output" == *"moved aside ~/.local/share/anfs/spaces/acme/a/README.md -> ~/.local/state/anfs/tools/wsm/backup/acme/a/README.md"* ]] ||
-    [[ "$output" == *"moved aside ~/.local/share/anfs/spaces/acme/a/README.md"* ]]
+  [[ "$output" == *"moved aside ~/.local/share/anfs/organizations/acme/spaces/a/README.md -> ~/.local/state/anfs/tools/wsm/backup/acme/a/README.md"* ]] ||
+    [[ "$output" == *"moved aside ~/.local/share/anfs/organizations/acme/spaces/a/README.md"* ]]
   [ "$(cat "$bk/README.md")" = mine ]
   [ "$(cat "$bk/notes.md/x")" = inside ]
   [ "$(readlink "$bk/link.md")" = /etc/hosts ]
-  [ -L "$SPACES/acme/a/README.md" ] && [ -L "$SPACES/acme/a/notes.md" ] && [ -L "$SPACES/acme/a/link.md" ]
+  [ -L "$ORGS/acme/spaces/a/README.md" ] && [ -L "$ORGS/acme/spaces/a/notes.md" ] && [ -L "$ORGS/acme/spaces/a/link.md" ]
   # a second one goes beside the first
-  rm "$SPACES/acme/a/README.md" && echo again > "$SPACES/acme/a/README.md"
+  rm "$ORGS/acme/spaces/a/README.md" && echo again > "$ORGS/acme/spaces/a/README.md"
   wsm install -f acme/a >/dev/null
   [ "$(cat "$bk/README.md.1")" = again ]
   run wsm remove -y acme/a
   [ "$status" -eq 0 ]
   [ "$(cat "$bk/README.md")" = mine ]
-  [ ! -e "$SPACES/acme/a/README.md" ]
+  [ ! -e "$ORGS/acme/spaces/a/README.md" ]
 }
 
 @test "a link into the source at a renamed path is replaced; a file gone from the source is unlinked" {
@@ -302,16 +302,16 @@ EOF
   space_file acme a/keep.md
   wsm install acme/a >/dev/null
   # keep.md's link points at another file of the space, as after a rename in the source
-  rm "$SPACES/acme/a/keep.md"
-  ln -s "../../../sources/acme/spaces/a/other.md" "$SPACES/acme/a/keep.md"
+  rm "$ORGS/acme/spaces/a/keep.md"
+  ln -s "../../../../sources/acme/spaces/a/other.md" "$ORGS/acme/spaces/a/keep.md"
   rm "$src/a/gone.md"
   space_file acme a/NEW.md
   run wsm install acme/a
   [ "$status" -eq 0 ]
   [[ "$output" == *"linked 2 of 4 file(s), unlinked 1 leftover(s)"* ]]
-  [ -L "$SPACES/acme/a/NEW.md" ]
-  [ ! -e "$SPACES/acme/a/gone.md" ] && [ ! -L "$SPACES/acme/a/gone.md" ]
-  [ "$(cat "$SPACES/acme/a/keep.md")" = a/keep.md ]
+  [ -L "$ORGS/acme/spaces/a/NEW.md" ]
+  [ ! -e "$ORGS/acme/spaces/a/gone.md" ] && [ ! -L "$ORGS/acme/spaces/a/gone.md" ]
+  [ "$(cat "$ORGS/acme/spaces/a/keep.md")" = a/keep.md ]
 }
 
 @test "a relative link (wsm before 0.52) is rewritten absolute on a re-run; an absolute one right stays" {
@@ -319,46 +319,46 @@ EOF
   space_def acme a <<<'repositories: []'
   space_file acme a/README.md
   sd=$(cd -P "$BATS_TEST_TMPDIR/srcs/acme/spaces" && pwd)
-  mkdir -p "$SPACES/acme/a"
+  mkdir -p "$ORGS/acme/spaces/a"
   # as wsm 0.51 wrote them: relative, through where anfs keeps the source
-  ln -s ../../../sources/acme/anfs/spaces/a/space.yml "$SPACES/acme/a/space.yml"
-  ln -s ../../../sources/acme/anfs/spaces/a/README.md "$SPACES/acme/a/README.md"
-  [ "$(cat "$SPACES/acme/a/README.md")" = a/README.md ]
+  ln -s ../../../../sources/acme/anfs/spaces/a/space.yml "$ORGS/acme/spaces/a/space.yml"
+  ln -s ../../../../sources/acme/anfs/spaces/a/README.md "$ORGS/acme/spaces/a/README.md"
+  [ "$(cat "$ORGS/acme/spaces/a/README.md")" = a/README.md ]
   # read as installed (its space.yml a link to it), as before
   [ "$(installed)" = acme/a ]
   run wsm install acme/a
   [ "$status" -eq 0 ]
   [[ "$output" == *"linked 2 of 2 file(s)"* ]]
-  [ "$(readlink "$SPACES/acme/a/space.yml")" = "$sd/a/space.yml" ]
-  [ "$(readlink "$SPACES/acme/a/README.md")" = "$sd/a/README.md" ]
+  [ "$(readlink "$ORGS/acme/spaces/a/space.yml")" = "$sd/a/space.yml" ]
+  [ "$(readlink "$ORGS/acme/spaces/a/README.md")" = "$sd/a/README.md" ]
   # idempotent: nothing rewritten
   local before
-  before=$(ls -li "$SPACES/acme/a/space.yml" | awk '{print $1}')
+  before=$(ls -li "$ORGS/acme/spaces/a/space.yml" | awk '{print $1}')
   run wsm install acme/a
   [ "$status" -eq 0 ]
   [[ "$output" == *"linked 0 of 2 file(s)"* ]]
-  [ "$(ls -li "$SPACES/acme/a/space.yml" | awk '{print $1}')" = "$before" ]
+  [ "$(ls -li "$ORGS/acme/spaces/a/space.yml" | awk '{print $1}')" = "$before" ]
   # an absolute link to the file another way (through where anfs keeps the source) stays
-  rm "$SPACES/acme/a/README.md"
-  ln -s "$HOME/.local/share/anfs/sources/acme/anfs/spaces/a/README.md" "$SPACES/acme/a/README.md"
+  rm "$ORGS/acme/spaces/a/README.md"
+  ln -s "$HOME/.local/share/anfs/sources/acme/anfs/spaces/a/README.md" "$ORGS/acme/spaces/a/README.md"
   run wsm install acme/a
   [ "$status" -eq 0 ]
-  [ "$(readlink "$SPACES/acme/a/README.md")" = "$HOME/.local/share/anfs/sources/acme/anfs/spaces/a/README.md" ]
+  [ "$(readlink "$ORGS/acme/spaces/a/README.md")" = "$HOME/.local/share/anfs/sources/acme/anfs/spaces/a/README.md" ]
   # what is not a link is never overwritten
-  rm "$SPACES/acme/a/README.md"; echo mine > "$SPACES/acme/a/README.md"
+  rm "$ORGS/acme/spaces/a/README.md"; echo mine > "$ORGS/acme/spaces/a/README.md"
   run wsm install acme/a
   [ "$status" -ne 0 ]
-  [ "$(cat "$SPACES/acme/a/README.md")" = mine ]
+  [ "$(cat "$ORGS/acme/spaces/a/README.md")" = mine ]
 }
 
 @test "an installed space's directory moved to another depth keeps its links (rws -> rws/technical)" {
   space_def acme a <<<'repositories: []'
   space_file acme a/docs/n.md
   wsm install acme/a >/dev/null
-  mkdir -p "$SPACES/acme/deep/er"
-  mv "$SPACES/acme/a" "$SPACES/acme/deep/er/a"
-  [ "$(cat "$SPACES/acme/deep/er/a/docs/n.md")" = a/docs/n.md ]
-  grep -q '^id:' "$SPACES/acme/deep/er/a/space.yml"
+  mkdir -p "$ORGS/acme/spaces/deep/er"
+  mv "$ORGS/acme/spaces/a" "$ORGS/acme/spaces/deep/er/a"
+  [ "$(cat "$ORGS/acme/spaces/deep/er/a/docs/n.md")" = a/docs/n.md ]
+  grep -q '^id:' "$ORGS/acme/spaces/deep/er/a/space.yml"
 }
 
 @test "--dry-run reports but links, clones, moves and removes nothing" {
@@ -374,11 +374,11 @@ YML
   [[ "$output" == *"would link 1 of 1 file(s)"* ]]
   [[ "$output" == *"would clone repos/alpha"* ]]
   [ ! -e "$SPACES" ]
-  mkdir -p "$SPACES/acme/a" && echo mine > "$SPACES/acme/a/space.yml"
+  mkdir -p "$ORGS/acme/spaces/a" && echo mine > "$ORGS/acme/spaces/a/space.yml"
   run wsm install -n -f acme/a
   [ "$status" -eq 0 ]
-  [[ "$output" == *"would move aside ~/.local/share/anfs/spaces/acme/a/space.yml"* ]]
-  [ "$(cat "$SPACES/acme/a/space.yml")" = mine ]
+  [[ "$output" == *"would move aside ~/.local/share/anfs/organizations/acme/spaces/a/space.yml"* ]]
+  [ "$(cat "$ORGS/acme/spaces/a/space.yml")" = mine ]
   [ ! -e "$XDG_STATE_HOME/anfs/tools/wsm" ]
 }
 
@@ -389,11 +389,11 @@ YML
   run wsm install
   [ "$status" -eq 0 ]
   [[ "$output" == *"install acme/a/b"* ]]
-  [ ! -e "$SPACES/acme/a/space.yml" ]
-  cd "$SPACES/acme/a"
+  [ ! -e "$ORGS/acme/spaces/a/space.yml" ]
+  cd "$ORGS/acme/spaces/a"
   run wsm install
   [ "$status" -eq 64 ]
-  cd "$SPACES/acme/a/b"
+  cd "$ORGS/acme/spaces/a/b"
   run wsm install
   [ "$status" -eq 0 ]
   [[ "$output" == *"install acme/a/b"* ]]
@@ -408,12 +408,12 @@ YML
   printf 'repositories:\n  - url: %s\n    path: repos/beta\n' "$b" | space_def acme a/b
   run wsm install acme/a/b
   [ "$status" -eq 0 ]
-  [ -f "$SPACES/acme/a/b/repos/beta/README" ]
-  [ ! -e "$SPACES/acme/org-repo" ]
+  [ -f "$ORGS/acme/spaces/a/b/repos/beta/README" ]
+  [ ! -e "$ORGS/acme/spaces/org-repo" ]
   [ ! -e "$BATS_TEST_TMPDIR/srcs/acme/spaces/a/b/repos" ]
   run wsm install acme
   [ "$status" -eq 0 ]
-  [ -d "$SPACES/acme/org-repo/.git" ]
+  [ -d "$ORGS/acme/spaces/org-repo/.git" ]
 }
 
 @test "a repository inside a child space, or holding one, is invalid" {
@@ -431,7 +431,7 @@ YML
   [ "$status" -ne 0 ]
   [[ "$output" == *"invalid repository acme/a/b/inside: inside the space acme/a/b"* ]]
   [[ "$output" == *"invalid repository acme/a: holds the space acme/a/b"* ]]
-  [ ! -e "$SPACES/acme/a" ]
+  [ ! -e "$ORGS/acme/spaces/a" ]
   run wsm repo ls --json
   [ "$(yq -p json -r '[.[] | .status] | join(" ")' <<< "$output")" = "invalid invalid" ]
 }
@@ -448,7 +448,7 @@ YML
   run wsm install acme/a
   [ "$status" -eq 1 ]
   [[ "$output" == *"repositories: $a: ref: is gone"* ]]
-  [ ! -e "$SPACES/acme/a/repos/alpha" ]
+  [ ! -e "$ORGS/acme/spaces/a/repos/alpha" ]
 }
 
 @test "re-running keeps clones and never pulls" {
@@ -460,11 +460,11 @@ repositories:
     path: repos/alpha
 YML
   wsm install acme/a >/dev/null
-  echo "local work" > "$SPACES/acme/a/repos/alpha/SCRATCH"
+  echo "local work" > "$ORGS/acme/spaces/a/repos/alpha/SCRATCH"
   run wsm install acme/a
   [ "$status" -eq 0 ]
   [[ "$output" == *"0 cloned, 1 present"* ]]
-  [ -f "$SPACES/acme/a/repos/alpha/SCRATCH" ]
+  [ -f "$ORGS/acme/spaces/a/repos/alpha/SCRATCH" ]
 }
 
 @test "a repository path that escapes its space is refused, and a failed clone leaves nothing" {
@@ -479,8 +479,8 @@ YML
   [ "$status" -ne 0 ]
   [[ "$output" == *"a path inside the space is needed"* ]]
   [[ "$output" == *"clone failed"* ]]
-  [ ! -e "$SPACES/acme/escaped" ]
-  [ ! -e "$SPACES/acme/a/repos/nope" ]
+  [ ! -e "$ORGS/acme/spaces/escaped" ]
+  [ ! -e "$ORGS/acme/spaces/a/repos/nope" ]
 }
 
 @test "a repository with no path clones where git clone would; two in one place fail the second" {
@@ -493,7 +493,7 @@ repositories:
 YML
   run wsm install acme/a
   [ "$status" -eq 0 ]
-  [ -d "$SPACES/acme/a/alpha/.git" ] && [ -d "$SPACES/acme/a/beta/.git" ]
+  [ -d "$ORGS/acme/spaces/a/alpha/.git" ] && [ -d "$ORGS/acme/spaces/a/beta/.git" ]
   run wsm repo ls acme/a
   [[ "$output" == *"acme/a/alpha"$'\t'clean* ]]
 
@@ -516,8 +516,8 @@ YML
   space_def acme a <<<'repositories: []'
   space_file acme a/x.md
   wsm install acme/a >/dev/null
-  mkdir -p "$SPACES/acme/a/big/.git" "$SPACES/acme/a/big/d"
-  for i in $(seq 1 5000); do : > "$SPACES/acme/a/big/d/f$i"; done
+  mkdir -p "$ORGS/acme/spaces/a/big/.git" "$ORGS/acme/spaces/a/big/d"
+  for i in $(seq 1 5000); do : > "$ORGS/acme/spaces/a/big/d/f$i"; done
   mkdir -p "$bin"
   printf '#!/bin/sh\necho "$*" >> "%s/finds"\nexec %s "$@"\n' "$BATS_TEST_TMPDIR" "$(command -v find)" > "$bin/find"
   chmod +x "$bin/find"
@@ -576,33 +576,33 @@ _org_tree() {
   [ "$(cut -f1 <<< "$output" | grep '^lgat' | tr '\n' ' ')" = "lgat lgat/x lgat/marketing lgat/marketing/social " ]
   run wsm install lgat/marketing/social
   [ "$status" -eq 0 ]
-  [[ "$output" == *"space lgat/marketing/social -> ~/.local/share/anfs/spaces/lgat/marketing/social"* ]]
-  [ "$(cat "$SPACES/lgat/marketing/social/post.md")" = social/post.md ]
+  [[ "$output" == *"space lgat/marketing/social -> ~/.local/share/anfs/organizations/lgat/spaces/marketing/social"* ]]
+  [ "$(cat "$ORGS/lgat/spaces/marketing/social/post.md")" = social/post.md ]
   # a prefix: the other source's spaces only; the organisation's: all four
   run wsm install -y lgat/marketing/
   [ "$(installed | tr '\n' ' ')" = "lgat/marketing lgat/marketing/social " ]
   run wsm install -y lgat/
   [ "$(ninstalled)" -eq 4 ]
-  [ -L "$SPACES/lgat/space.yml" ] && [ -L "$SPACES/lgat/marketing/space.yml" ]
+  [ -L "$ORGS/lgat/spaces/space.yml" ] && [ -L "$ORGS/lgat/spaces/marketing/space.yml" ]
   # the default source's leftovers walk does not take the other source's links for its own
   run wsm ls lgat
   [[ "$output" == $'lgat\tok\t'* ]]
   # a bare path finds it in the organisation's tree
   run wsm path marketing/social
-  [ "$output" = "$SPACES/lgat/marketing/social" ]
+  [ "$output" = "$ORGS/lgat/spaces/marketing/social" ]
   run wsm path -s lgat/marketing/social
   [ "$output" = "$HOME/.local/share/anfs/sources/lgat/marketing/spaces/social" ]
   # remove leaves the other source's spaces
   run wsm remove -y lgat/marketing/
   [ "$status" -eq 0 ]
   [ "$(installed | tr '\n' ' ')" = "lgat lgat/x " ]
-  [ ! -e "$SPACES/lgat/marketing" ]
+  [ ! -e "$ORGS/lgat/spaces/marketing" ]
 }
 
 @test "the space at . in another source's tree; wsm create under its name creates it in that source" {
   _org_tree
   wsm install lgat/marketing/social >/dev/null
-  cd "$SPACES/lgat/marketing/social"
+  cd "$ORGS/lgat/spaces/marketing/social"
   run wsm install
   [ "$status" -eq 0 ]
   [[ "$output" == "install lgat/marketing/social"* ]]

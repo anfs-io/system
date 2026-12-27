@@ -31,3 +31,6 @@ meta:
     - {name: space-events, class: state, noun: event}
   # keeps: what only it reads and writes (core AGENTS.md, "One tool keeps each kind")
   keeps: {state: [wsm]}
+  # anfs migrate's step (lib/anfs/migrate.sh; anfs-384f5): the spaces from the one old root to each
+  # organisation's spaces/, first (a job's worktrees of a clone in a space follow, agm's)
+  migrate: {order: 10, run: [wsm, __migrate]}

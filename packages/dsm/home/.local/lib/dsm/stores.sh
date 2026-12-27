@@ -65,8 +65,9 @@ _pj_lists() {
   PJ_DIR=() PJ_ID_OF=() PJ_KNOWN=() PJ_SRC=() PJ_WSM=() PJ_WATCH=() PJ_SPACE=() PJ_NAME=() PJ_PATH=() PJ_SPDIR=() PJ_BYNAME=()
   # what the lists are made from, for the cache: the source lists and their clones' directory,
   # the spaces' directory and, below, each installed space's and each clone
-  if declare -F anfs_spaces_home >/dev/null; then anfs_spaces_home; sh="$REPLY"
-  else sh="${ANFS_DATA_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/anfs}/spaces"; fi
+  # (the organisations' root: each one's spaces/ under it, organizations/<org>/spaces; anfs-384f5)
+  if declare -F anfs_root >/dev/null; then anfs_root data.organizations; sh="$REPLY"
+  else sh="${ANFS_DATA_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/anfs}/organizations"; fi
   PJ_SH="$sh"
   PJ_WATCH+=("$ANFS_MACHINE_FILE" "$ANFS_ORGS_DIR" ${ANFS_MACHINE_DEFAULT:+"$ANFS_MACHINE_DEFAULT"} "$ANFS_SOURCES_HOME" "$sh")
   if command -v anfs >/dev/null 2>&1; then
@@ -498,7 +499,7 @@ _pj_discover() {
 # <dir>" each (its directory as found, "" not installed): the tree dsm notice reads (notice.sh's
 # _nt_tree), which would cost it wsm and a yq per space.yml every time. What is not here yet is
 # watched where it will appear (anfs-qqh1n), so the cache is found again once it does: a space not
-# installed, its link (<spaces>/<id>/space.yml, what wsm install makes); a store (a space's docs or
+# installed, its link (organizations/<org>/spaces/<rest>/space.yml, what wsm install makes); a store (a space's docs or
 # register) of an installed space not cloned, its clone's .git (what wsm repo list's dir needs)
 _pj_space_dirs() {
   local out s d id
@@ -522,7 +523,10 @@ _pj_space_dirs() {
     PJ_SPACE_LINES+=("#d $REPLY$US${PJ_DOCS_OF[$s]}$US$s$US${PJ_REG_OF[$s]:-}")
   done
   for s in "${!known[@]}"; do
-    [[ -n "${dirs[$s]:-}" || -z "$PJ_SH" ]] || PJ_WATCH+=("$PJ_SH/$s/space.yml")
+    if [[ -z "${dirs[$s]:-}" && -n "$PJ_SH" ]]; then
+      if declare -F anfs_space_dir >/dev/null; then anfs_space_dir "$s"; PJ_WATCH+=("$REPLY/space.yml")
+      else d="${s#*/}"; [[ "$s" == */* ]] || d=""; PJ_WATCH+=("$PJ_SH/${s%%/*}/spaces${d:+/$d}/space.yml"); fi
+    fi
     PJ_SPACE_LINES+=("#t $s$US${PJ_PARENT[$s]:-}$US${PJ_DOCS_OF[$s]:-}$US${PJ_REG_OF[$s]:-}$US${PJ_REG_FROM[$s]:-}$US${dirs[$s]:-}")
   done
   for id in ${PJ_DOCS_OF[@]+"${PJ_DOCS_OF[@]}"} ${PJ_REG_OF[@]+"${PJ_REG_OF[@]}"}; do want[$id]=1; done

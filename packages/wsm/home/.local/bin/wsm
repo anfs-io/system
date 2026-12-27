@@ -20,8 +20,8 @@
 # A file belongs to the nearest enclosing space: the closest directory above it with a space.yml.
 # A file under no space is not linked, and is warned about once per run.
 #
-# `wsm install` links each space's files into $XDG_DATA_HOME/anfs/spaces/<id>/ (lib/anfs/link.sh),
-# as ppm links a package's home/ into $HOME, then clones the repositories its space.yml declares.
+# `wsm install` links each space's files into its organisation's spaces/, $XDG_DATA_HOME/anfs/
+# organizations/<org>/spaces/<rest> for the space <org>/<rest> (lib/anfs/link.sh; anfs-384f5), as ppm links a package's home/ into $HOME, then clones the repositories its space.yml declares.
 # `wsm create` and `wsm file adopt` go the other way: what you create in that tree is moved into the source
 # and linked back, so the source holds everything but the clones.
 #
@@ -137,7 +137,7 @@ adapter gives, or shell; agm coordinator show <space>), LEASE that lease: live a
 when, dead (its holder's process is gone), - (never held, or free). NEXT is
 the command that fixes the row, why in parentheses. STATE:
   ok             installed as space.yml says
-  not installed  not in the spaces home: wsm install SPACE
+  not installed  not in its organisation's spaces/: wsm install SPACE
   incomplete     installed, and something space.yml declares is missing or
                  wrong on disk (a link, a clone, a source's or a skill's link,
                  a leftover, a path in the way, no id): wsm install (-f moves
@@ -164,7 +164,8 @@ stamp, sections and version are wsm ls --json's too" --arg "space" \
   --detail "space:Name state status dir:Directory note id coordinator next:Next reason parent stamp version:- sections:Sections files[file,status] links[dest,src,status] skills[skill,status,repo,name,from] repos[repository,status,url,ahead,path,dir,name,source]:Repositories merged:Policy settings:Settings recorded[what,recorded,wanted]:Recorded_at_install space_yml:space.yml"
 cli_cmd "space install" "Link spaces and clone their repositories
 
-Link spaces into ~/.local/share/anfs/spaces/<id> and clone their repositories,
+Link spaces into ~/.local/share/anfs/organizations/<org>/spaces/<rest> (the
+space <org>/<rest>; its root space's: spaces/) and clone their repositories,
 dependencies first. SPEC is an id (org, org/path, or a path) or a
 prefix ending in / (org/, org/path/); none is the space at ." \
   --opt "-n --dry-run: Say what would be done" \
@@ -484,7 +485,7 @@ validate [SPEC] checks a space.yml against them all.
 Nothing is recorded: wsm ls reads each space's STATE off the disk, and
 its NEXT is the command that fixes it, the reason in parentheses:
   ok             installed, everything space.yml declares in place.
-  not installed  no link in the spaces home: wsm install SPACE links it,
+  not installed  no link in its organisation's spaces/: wsm install SPACE links it,
                  clones its repositories, links its sources and skills.
   incomplete     installed, and something space.yml declares is missing or
                  wrong on disk: a file's or links: link (missing, wrong), a
@@ -521,7 +522,8 @@ TOPIC
 
 topic_install() {
   cat <<'TOPIC'
-install links each space into ~/.local/share/anfs/spaces/<id>/ (an absolute
+install links each space <org>/<rest> into ~/.local/share/anfs/organizations/
+<org>/spaces/<rest>/ (the root space's: spaces/; anfs path show space) (an absolute
 link per file, so directories stay real and a space moved to another depth
 keeps its links), then clones its repositories. A
 prefix (lgat/, lgat/tech/) is every space at or under it; installing a space
@@ -654,10 +656,33 @@ _canon_file() {
   printf '%s/%s\n' "${d%/}" "$(basename -- "$1")"
 }
 
-# The spaces' home: $XDG_DATA_HOME/anfs/spaces (paths.sh's anfs_spaces_home)
+# Where the spaces are installed (anfs-384f5): each organisation's spaces/ under the organisations'
+# root, organizations/<org>/spaces/<rest> for the space path <org>/<rest> (paths.sh's
+# anfs_space_dir). Said as the template, for a message
 _spaces_home() {
-  anfs_spaces_home
-  printf '%s\n' "$REPLY"
+  anfs_root data.organizations
+  printf '%s\n' "$REPLY/<org>/spaces"
+}
+
+# The directory of space path <org>[/<rest>] under the canonical root, into REPLY (wsm's form of
+# paths.sh's anfs_space_dir: ROOT, which _root_load sets, canonical)
+_at() {
+  local p="${1%/}" org rest=""
+  org="${p%%/*}"
+  [[ "$p" != */* ]] || rest="${p#*/}"
+  REPLY="$ROOT/$org/spaces${rest:+/$rest}"
+}
+
+# The space path of directory <dir> at or below an organisation's spaces/ under the canonical root,
+# into REPLY; 1 (REPLY empty) for one outside them
+_path_at() {
+  local d="${1%/}" rest org
+  REPLY=""
+  [[ -n "$ROOT" && ( "$d" == "$ROOT"/*/spaces || "$d" == "$ROOT"/*/spaces/* ) ]] || return 1
+  rest="${d#"$ROOT"/}" org="${rest%%/*}" rest="${rest#*/}"
+  [[ "$rest" == spaces || "$rest" == spaces/* ]] || return 1
+  rest="${rest#spaces}"
+  REPLY="$org$rest"
 }
 
 _require_yq() { anfs_require yq "https://github.com/mikefarah/yq"; }
@@ -688,7 +713,7 @@ _valid_spec() {
 _spec_ok() {
   _valid_spec "$1" && return 0
   case "$1" in
-    .|..|/*|./*|../*|"~"*) warn "'$1' is a directory, not a space: the spaces go in the spaces' home ($(_display "$(_spaces_home)"))" ;;
+    .|..|/*|./*|../*|"~"*) warn "'$1' is a directory, not a space: the spaces go in their organisations' spaces/ ($(_display "$(_spaces_home)"))" ;;
   esac
   cli_usage_err "'$1' is not a space or a prefix"
 }
@@ -725,12 +750,13 @@ _source_holding() {
   return 1
 }
 
-# The root every source is installed in: the spaces' home, canonical (it may not exist yet)
+# The root every space is installed under: the organisations' root (organizations/<org>/spaces/
+# each one's spaces), canonical (it may not exist yet)
 ROOT=""
 _root_load() {
   [[ -z "$ROOT" ]] || return 0
   local d
-  anfs_spaces_home
+  anfs_root data.organizations
   d="$REPLY"
   [[ "$d" == /* ]] || d="$PWD/$d"
   _anfs_link_canon "$d"
@@ -1066,7 +1092,7 @@ _state_load() {
     [[ "${STATE_DONE[$src]:-}" != full ]] || continue
     ! [[ "$full" == false && -n "${STATE_DONE[$src]:-}" ]] || continue
     if [[ "$full" == true ]]; then STATE_DONE[$src]=full; else STATE_DONE[$src]=light; fi
-    r="$ROOT/$src"
+    _at "$src"; r="$REPLY"
     [[ -d "$r" ]] || continue
     list="" i=0
     for id in "${SPACE_IDS[@]}"; do
@@ -1123,8 +1149,9 @@ _state_load() {
 # there that is no file's of the source, and for an entry that is a real directory and no mirror,
 # only <entry>/space.yml. The links' texts are read with one readlink.
 _leftovers_scan() {
-  local src="$1" r="$ROOT/$1" sd csd d m e rel t i n=0 id vp
+  local src="$1" r sd csd d m e rel t i n=0 id vp
   local -a cand=() crel=() texts=()
+  _at "$src"; r="$REPLY"
   sd="${SRC_SD[$src]}"
   _anfs_link_canon "$sd"; csd="$_ANFS_P"
   SRC_LEFT[$src]=""
@@ -1188,7 +1215,7 @@ _leftovers_of() {
 # The directory of space <id> under the root: _home_of into REPLY, _space_home printed
 _home_of() {
   local src="${SPACE_SRC[$1]:-${VANISHED_SRC[$1]:-}}" p="${SPACE_PATH[$1]:-${VANISHED_PATH[$1]:-}}"
-  REPLY="$ROOT/$src${p:+/$p}"
+  _at "$src${p:+/$p}"
 }
 _space_home() { _home_of "$1"; printf '%s\n' "$REPLY"; }
 
@@ -1294,8 +1321,9 @@ _backup() {
     n=$((n + 1))
   done
   mkdir -p -- "${dest%/*}"
-  mv -- "$ROOT/$src/$rel" "$dest"
-  echo "  moved aside $(_display "$ROOT/$src/$rel") -> $(_display "$dest")"
+  _at "$src/$rel"
+  mv -- "$REPLY" "$dest"
+  echo "  moved aside $(_display "$REPLY") -> $(_display "$dest")"
 }
 
 # Whether a plan's detail is an obstacle on the way (or another package's links): never moved
@@ -1316,7 +1344,7 @@ _install_space() {
   local id="$1" dry="$2" force="$3" src="${SPACE_SRC[$1]}" p="${SPACE_PATH[$1]}" sd r dir
   local plan class rest f why rc=0 made=0 total=0 conflicts=0 list e
   local -a aside=() left=()
-  sd="${SRC_SD[$src]}" r="$ROOT/$src" dir=$(_space_home "$id")
+  _at "$src"; sd="${SRC_SD[$src]}" r="$REPLY" dir=$(_space_home "$id")
   _mf_plan "$id"
   if [[ -n "${MF_ERR[$id]}" ]]; then
     warn "invalid space.yml, $id not installed:"
@@ -1416,7 +1444,7 @@ _install_space() {
 _remove_space() {
   local id="$1" src="${SPACE_SRC[$1]}" p="${SPACE_PATH[$1]}" r dir f
   local -a dirs=()
-  r="$ROOT/$src" dir=$(_space_home "$id")
+  _at "$src"; r="$REPLY" dir=$(_space_home "$id")
   # What the space put there besides its files: its skills (the CLI), then its links:
   _remove_skills "$id" || true
   _remove_links "$id"
@@ -1454,7 +1482,7 @@ _remove_plan() {
     [[ ! -e "$dir/space.yml" ]] || echo "  delete   $(_display "$dir/space.yml")"
     return 0
   fi
-  src="${SPACE_SRC[$id]}" r="$ROOT/$src"
+  src="${SPACE_SRC[$id]}"; _at "$src"; r="$REPLY"
   _skill_names "$id"
   _home_of "$id"; home="$REPLY"
   for row in ${SK_LINKS[@]+"${SK_LINKS[@]}"}; do
@@ -1505,7 +1533,7 @@ _remove_vanished_walk() {
       [[ ! -e "$e" ]] && _points_into "$e" "$csd" && rm -f -- "$e"
     elif [[ -d "$e" ]]; then
       [[ ! -e "$e/.git" ]] || continue
-      rel="${e#"$ROOT/$src"/}"
+      _at "$src"; rel="${e#"$REPLY"/}"
       [[ -z "${SPACE_DIR["$src/$rel"]:-}" ]] || continue
       _remove_vanished_walk "$e" "$src" "$csd" "$4"
       rmdir -- "$e" 2>/dev/null || true
@@ -2872,25 +2900,26 @@ _coord_unset() {
 _target_check() {
   local s
   if s=$(_source_holding "$ROOT"); then
-    warn "$(_display "$ROOT") (the spaces' home) is inside the source $s: link it somewhere else"
+    warn "$(_display "$ROOT") (the organisations' root, every space's place) is inside the source $s: link it somewhere else"
     return 1
   fi
 }
 
-# Where you are: inside the tree, <root>/<org>/... (another source's at <root>/<org>/<label>/...),
+# Where you are: inside the tree, <root>/<org>/spaces/... (another source's at
+# <root>/<org>/spaces/<label>/...),
 # or inside a source checkout, <source>/spaces/... CTX_REL is the path below the source's spaces/
 # (empty at its top, or outside spaces/ in a checkout: CTX_SPACES=false).
 CTX_SRC="" CTX_REL="" CTX_KIND="" CTX_SPACES=true
 _context() {
   local p="$1" s d rest seg
   CTX_SRC="" CTX_REL="" CTX_KIND="" CTX_SPACES=true
-  if [[ "$p" == "$ROOT"/* ]]; then
-    rest="${p#"$ROOT"/}" s="${rest%%/*}" seg=""
+  if _path_at "$p"; then
+    rest="$REPLY" s="${REPLY%%/*}" seg=""
     [[ "$rest" != */* ]] || { seg="${rest#*/}"; seg="${seg%%/*}"; }
     if [[ -n "$seg" ]] && _is_registered "$s/$seg"; then s+="/$seg"; fi
     if _is_registered "$s"; then
       CTX_SRC="$s" CTX_KIND=tree
-      CTX_REL="${p#"$ROOT/$s"}" CTX_REL="${CTX_REL#/}"
+      CTX_REL="${rest#"$s"}" CTX_REL="${CTX_REL#/}"
       return 0
     fi
   fi
@@ -3098,7 +3127,10 @@ cmd_move() {
     (( C_WRONG + C_WAY + C_LEFT == 0 )) ||
       bad+="  $x: $REPLY (wsm install -f $x first, so the relink meets nothing)"$'\n'
   done
-  local home="$ROOT/$from/$p" dest="$ROOT/$to/$p" q=""
+  local home dest q="" toroot
+  _at "$from/$p"; home="$REPLY"
+  _at "$to/$p"; dest="$REPLY"
+  _at "$to"; toroot="$REPLY"
   if $installed || [[ -d "$home" ]]; then
     installed=true
     if [[ -e "$dest" || -L "$dest" ]]; then
@@ -3106,8 +3138,8 @@ cmd_move() {
     else
       for x in "" ${parent//\// }; do
         q+="${x:+/$x}"
-        if [[ -L "$ROOT/$to$q" || ( -e "$ROOT/$to$q" && ! -d "$ROOT/$to$q" ) ]]; then
-          bad+="  $(_display "$ROOT/$to$q") is in the way (not a directory)"$'\n'
+        if [[ -L "$toroot$q" || ( -e "$toroot$q" && ! -d "$toroot$q" ) ]]; then
+          bad+="  $(_display "$toroot$q") is in the way (not a directory)"$'\n'
           break
         fi
       done
@@ -3183,8 +3215,8 @@ cmd_move() {
   if ! mkdir -p -- "$(dirname -- "$dest")" || ! mv -- "$home" "$dest"; then
     fail 1 "the source moved, its directory under $(_display "$ROOT") did not: move $(_display "$home") to $(_display "$dest"), then wsm install $to/$p"
   fi
-  [[ -z "$parent" ]] || _rmdir_empty_up "$ROOT/$from/$parent" "$ROOT"
-  _rmdir_empty_up "$ROOT/$from" "$ROOT"
+  _at "$from/$parent"; [[ -z "$parent" ]] || _rmdir_empty_up "$REPLY" "$ROOT"
+  _at "$from"; _rmdir_empty_up "$REPLY" "$ROOT"
   echo "moved $(_display "$home") -> $(_display "$dest")"
 
   # The links again, from the new source (a link dangling into the sources is replaced)
@@ -3233,8 +3265,8 @@ _resolve_query() {
     done
   fi
   if [[ ${#ids[@]} -eq 0 ]]; then
-    if [[ "$q" != */* ]] && anfs_is_source "$q" && [[ -d "$ROOT/$q" ]]; then
-      Q_DIR="$ROOT/$q"
+    if [[ "$q" != */* ]] && anfs_is_source "$q" && _at "$q" && [[ -d "$REPLY" ]]; then
+      Q_DIR="$REPLY"
       return 0
     fi
     anfs_fail_next "$EX_NOTFOUND" "wsm ls" "no installed space matching '$1'"
@@ -6033,13 +6065,13 @@ _rm_exists() { [[ -n "${RM_IDS[$1]:-}" ]]; }
 # The working trees of clone <dir> other than its own, one path a line
 _rm_worktrees() { git -C "$1" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p' | tail -n +2; }
 
-# The jobs (agm job: <the jobs home>/<job>/.job.yml, anfs_jobs_home) with a repo whose origin is <dir> or its
-# canonical form <canon>: "<file> US <origin as recorded>" a line
+# The jobs (agm job: organizations/<org>/jobs/<job>/.job.yml, every organisation's) with a repo whose
+# origin is <dir> or its canonical form <canon>: "<file> US <origin as recorded>" a line
 _rm_jobs() {
   local f o home
-  anfs_jobs_home
+  anfs_root data.organizations
   home="$REPLY"
-  for f in "$home"/*/.job.yml; do
+  for f in "$home"/*/jobs/*/.job.yml; do
     [[ -f "$f" ]] && { grep -qF -- "$1" "$f" || grep -qF -- "$2" "$f"; } 2>/dev/null || continue
     while IFS= read -r o; do
       [[ "$o" != "$1" && "$o" != "$2" ]] || printf '%s%s%s\n' "$f" "$ANFS_US" "$o"
@@ -6569,8 +6601,11 @@ cmd_create() {
   _sections_collect "$id" "$src" "$path" "${CLI_OPT[answers]:-}"
   mkdir -p -- "$dir"
   _id_unique
+  local idr="$REPLY" home
+  anfs_space_dir "$id"; anfs_display_reply "$REPLY"; home="$REPLY"
+  REPLY="$idr"
   body=$(cat <<EOF
-# $id: \`wsm install $id\` links this directory's files into ~/.local/share/anfs/spaces/$id
+# $id: \`wsm install $id\` links this directory's files into $home
 id: $REPLY                 # this space's id: never change it (wsm show says it; the event log is filed by it)
 repositories: []
 #  - url: git@github.com:you/thing
@@ -6647,7 +6682,9 @@ _add_one() {
 
   # Never part of a clone
   d=$(dirname -- "$path")
-  while [[ "$d" == "$ROOT/$src"/* ]]; do
+  _at "$src"
+  local srcd="$REPLY"
+  while [[ "$d" == "$srcd"/* ]]; do
     if [[ -e "$d/.git" ]]; then
       $explicit && warn "inside a git repo, not added: $(_display "$path")"
       $explicit && return 1 || return 0
@@ -7118,11 +7155,11 @@ _complete_defined() {
 }
 # The installed spaces: those whose space.yml under the root is a link
 _complete_installed() {
-  local id root
-  root=$(_spaces_home)
+  local id
   while IFS= read -r id; do
     [[ "$id" != */ ]] || continue
-    [[ -L "$root/$id/space.yml" ]] && printf '%s\n' "$id"
+    anfs_space_dir "$id"
+    [[ -L "$REPLY/space.yml" ]] && printf '%s\n' "$id"
   done < <(_complete_defined)
 }
 # What one SPACE takes (remove, new; install's and cd's below): the installed ones by id, and by
@@ -7139,14 +7176,14 @@ complete_space() {
 # source: entry's link too (a link whose target is a git repository), and a bare name from the
 # directory (anfs_complete_scoped)
 complete_repository() {
-  local id root g p q move=false
+  local id sd g p q move=false
   [[ "${_CLI_NAME:-}" != "repo move" ]] || move=true
-  root=$(_spaces_home)
   while IFS= read -r id; do
-    for g in "$root/$id"/*/.git "$root/$id"/*/*/.git "$root/$id"/*/*/*/.git; do
+    anfs_space_dir "$id"; sd="$REPLY"
+    for g in "$sd"/*/.git "$sd"/*/*/.git "$sd"/*/*/*/.git; do
       [[ -e "$g" ]] || continue
-      p="${g%/.git}" p="${p#"$root/$id/"}" q="$p"
-      while [[ -n "$q" && ! -L "$root/$id/$q" ]]; do
+      p="${g%/.git}" p="${p#"$sd/"}" q="$p"
+      while [[ -n "$q" && ! -L "$sd/$q" ]]; do
         if [[ "$q" == */* ]]; then q="${q%/*}"; else q=""; fi
       done
       if [[ -z "$q" ]] || { $move && [[ "$q" == "$p" ]]; }; then printf '%s/%s\n' "$id" "$p"; fi
@@ -7207,6 +7244,42 @@ cmd_implode() {
   done
   rm -rf -- "${WSM_STATE_HOME:?}"
   echo "wsm imploded" >&2
+}
+
+# --- __migrate: anfs migrate's step (lib/anfs/migrate.sh; anfs-384f5) -------------------------
+#
+# The spaces from before planet, $ANFS_DATA_HOME/spaces/<org>/... (one root for every
+# organisation's), each organisation's moved whole to its own spaces/ (organizations/<org>/spaces:
+# its root space's directory, its subspaces, clones and files with it). What names the old places
+# (the links into the sources, a job's worktrees of a clone in a space, a library's link into one)
+# is core's to put right after every step. wsm records nothing else with a path. --check: wsm runs
+# nothing, 0. A second run finds no old spaces/ and does nothing.
+# Usage: wsm __migrate [-n] [--check]
+cmd___migrate() {
+  local a old d org rc=0
+  ANFS_MIGRATE_DRY="${ANFS_MIGRATE_DRY:-false}"
+  for a in "$@"; do
+    case "$a" in
+      -n|--dry-run) ANFS_MIGRATE_DRY=true ;;
+      --check) return 0 ;;
+      *) echo "wsm: usage: wsm __migrate [-n] [--check]" >&2; return 64 ;;
+    esac
+  done
+  declare -F anfs_migrate_move >/dev/null || source "$ANFS_LIB_DIR/migrate.sh"
+  old="$ANFS_DATA_HOME/spaces"
+  [[ -d "$old" && ! -L "$old" ]] || return 0
+  for d in "$old"/*/; do
+    d="${d%/}"
+    [[ -d "$d" ]] || continue
+    org="${d##*/}"
+    anfs_space_dir "$org"
+    anfs_migrate_move "$d" "$REPLY" "$org's spaces, clones and files" || rc=1
+  done
+  # the old root, left empty (a file there is the person's: said, never removed)
+  if [[ -d "$old" ]] && ! anfs_migrate_dry; then
+    rmdir -- "$old" 2>/dev/null || anfs_warn "$(_display "$old") still holds something no organisation's: look at it"
+  fi
+  return "$rc"
 }
 
 # --- Dispatch -----------------------------------------------------------------------------

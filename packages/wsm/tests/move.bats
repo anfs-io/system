@@ -46,26 +46,26 @@ inode() { ls -id "$1" | awk '{print $1}'; }
 
 @test "an installed space with one under it: the directory moves whole, the links are made again from b" {
   wsm install -y a/tech/web/ >/dev/null
-  echo mine > "$ROOT/a/tech/web/mine.txt"
-  echo scratch > "$ROOT/a/tech/web/repos/app/untracked"
+  echo mine > "$ROOT/a/spaces/tech/web/mine.txt"
+  echo scratch > "$ROOT/a/spaces/tech/web/repos/app/untracked"
   local head st ino
-  head=$(git -C "$ROOT/a/tech/web/repos/app" rev-parse HEAD)
-  st=$(git -C "$ROOT/a/tech/web/repos/app" status --porcelain)
-  ino=$(inode "$ROOT/a/tech/web/repos/app")
+  head=$(git -C "$ROOT/a/spaces/tech/web/repos/app" rev-parse HEAD)
+  st=$(git -C "$ROOT/a/spaces/tech/web/repos/app" status --porcelain)
+  ino=$(inode "$ROOT/a/spaces/tech/web/repos/app")
 
   run wsm move a/tech/web b
   [ "$status" -eq 0 ]
   [[ "$output" == *"moved spaces/tech/web: a/anfs -> b/anfs, 1 commit replayed"* ]]
-  [ ! -e "$ROOT/a/tech" ]
-  [ ! -e "$ROOT/a" ]
-  [ "$(git -C "$ROOT/b/tech/web/repos/app" rev-parse HEAD)" = "$head" ]
-  [ "$(git -C "$ROOT/b/tech/web/repos/app" status --porcelain)" = "$st" ]
-  [ "$(inode "$ROOT/b/tech/web/repos/app")" = "$ino" ]
-  [ "$(cat "$ROOT/b/tech/web/mine.txt")" = mine ]
-  [[ "$(readlink "$ROOT/b/tech/web/notes.md")" == *"/srcs/b/spaces/tech/web/notes.md" || "$(readlink "$ROOT/b/tech/web/notes.md")" == *"/sources/b/spaces/tech/web/notes.md" ]]
-  [[ "$(readlink "$ROOT/b/tech/web/space.yml")" == /* ]]
-  [ "$(cat "$ROOT/b/tech/web/api/api.md")" = tech/web/api/api.md ]
-  [ "$(cd "$ROOT/b/tech/web/out" && pwd -P)" = "$OUT" ]
+  [ ! -e "$ROOT/a/spaces/tech" ]
+  [ ! -e "$ROOT/a/spaces" ]
+  [ "$(git -C "$ROOT/b/spaces/tech/web/repos/app" rev-parse HEAD)" = "$head" ]
+  [ "$(git -C "$ROOT/b/spaces/tech/web/repos/app" status --porcelain)" = "$st" ]
+  [ "$(inode "$ROOT/b/spaces/tech/web/repos/app")" = "$ino" ]
+  [ "$(cat "$ROOT/b/spaces/tech/web/mine.txt")" = mine ]
+  [[ "$(readlink "$ROOT/b/spaces/tech/web/notes.md")" == *"/srcs/b/spaces/tech/web/notes.md" || "$(readlink "$ROOT/b/spaces/tech/web/notes.md")" == *"/sources/b/spaces/tech/web/notes.md" ]]
+  [[ "$(readlink "$ROOT/b/spaces/tech/web/space.yml")" == /* ]]
+  [ "$(cat "$ROOT/b/spaces/tech/web/api/api.md")" = tech/web/api/api.md ]
+  [ "$(cd "$ROOT/b/spaces/tech/web/out" && pwd -P)" = "$OUT" ]
   [ "$(ls_field b/tech/web status)" = ok ]
   [ "$(ls_field b/tech/web/api status)" = ok ]
   [ -z "$(wsm ls --json | yq -p json -r '.[] | select(.space | test("^a/tech")) | .space')" ]
@@ -83,12 +83,12 @@ inode() { ls -id "$1" | awk '{print $1}'; }
 
 @test "a clone's linked worktree elsewhere still works after the move" {
   wsm install -y a/tech/web/ >/dev/null
-  git -C "$ROOT/a/tech/web/repos/app" worktree add -q "$T/wt" -b side
+  git -C "$ROOT/a/spaces/tech/web/repos/app" worktree add -q "$T/wt" -b side
   run wsm move a/tech/web b
   [ "$status" -eq 0 ]
   [[ "$output" == *"worktrees repaired: repos/app"* ]]
   git -C "$T/wt" status >/dev/null
-  [ "$(git -C "$T/wt" rev-parse --git-common-dir)" = "$ROOT/b/tech/web/repos/app/.git" ]
+  [ "$(git -C "$T/wt" rev-parse --git-common-dir)" = "$ROOT/b/spaces/tech/web/repos/app/.git" ]
 }
 
 @test "events: remove with the old ids, install with the new" {
@@ -111,15 +111,15 @@ inode() { ls -id "$1" | awk '{print $1}'; }
   [ "$status" -eq 64 ] && [[ "$output" == *"'tech/web' names no organisation"* ]]
 
   wsm install -y a/tech/web/ >/dev/null
-  mkdir -p "$ROOT/b/tech/web"
+  mkdir -p "$ROOT/b/spaces/tech/web"
   local before
   before=$(heads)
   run wsm move a/tech/web b
-  [ "$status" -eq 1 ] && [[ "$output" == *"/spaces/b/tech/web is there already"* ]]
+  [ "$status" -eq 1 ] && [[ "$output" == *"/b/spaces/tech/web is there already"* ]]
   [ "$(heads)" = "$before" ]
-  rm -r "$ROOT/b"
+  rm -r "$ROOT/b/spaces"
 
-  ln -sfn /nowhere "$ROOT/a/tech/web/notes.md"
+  ln -sfn /nowhere "$ROOT/a/spaces/tech/web/notes.md"
   run wsm move a/tech/web b
   [ "$status" -eq 1 ] && [[ "$output" == *"a/tech/web: 1 wrong (wsm install -f a/tech/web first"* ]]
   [ "$(heads)" = "$before" ]
@@ -142,7 +142,7 @@ inode() { ls -id "$1" | awk '{print $1}'; }
   [ "$status" -eq 0 ]
   [[ "$output" == *"ok"$'\t'"space"$'\t'"a/anfs/spaces/tech/web"* ]]
   [[ "$output" == *"replay"$'\t'"ok"* ]]
-  [[ "$output" == *"move     ~/.local/share/anfs/spaces/a/tech/web -> ~/.local/share/anfs/spaces/b/tech/web (1 clone inside, untouched)"* ]]
+  [[ "$output" == *"move     ~/.local/share/anfs/organizations/a/spaces/tech/web -> ~/.local/share/anfs/organizations/b/spaces/tech/web (1 clone inside, untouched)"* ]]
   [[ "$output" == *"relink   a/tech/web: "*" links; a/tech/web/api: 2 links"* ]]
   [[ "$output" == *"events   wsm remove a/tech/web a/tech/web/api; install b/tech/web b/tech/web/api"* ]]
   [ "$(heads)" = "$before" ]
@@ -155,22 +155,22 @@ inode() { ls -id "$1" | awk '{print $1}'; }
   mksource a/mk >/dev/null
   commit_all a/mk
   wsm install -y a/tech/web/ >/dev/null
-  echo mine > "$ROOT/a/tech/web/mine.txt"
+  echo mine > "$ROOT/a/spaces/tech/web/mine.txt"
   run wsm move a/tech/web a/mk
   [ "$status" -eq 0 ]
   [[ "$output" == *"moved spaces/tech/web: a/anfs -> a/mk"* ]]
   [ -f "$BATS_TEST_TMPDIR/srcs/a/mk/spaces/tech/web/space.yml" ]
   [ ! -e "$BATS_TEST_TMPDIR/srcs/a/spaces/tech/web" ]
-  [ ! -e "$ROOT/a/tech" ]
-  [ "$(cat "$ROOT/a/mk/tech/web/mine.txt")" = mine ]
+  [ ! -e "$ROOT/a/spaces/tech" ]
+  [ "$(cat "$ROOT/a/spaces/mk/tech/web/mine.txt")" = mine ]
   [ "$(ls_field a/mk/tech/web status)" = ok ]
   [ "$(ls_field a/mk/tech/web/api status)" = ok ]
   # out of it, to another organisation: the other source's label leaves the id
   run wsm move a/mk/tech/web b
   [ "$status" -eq 0 ]
   [[ "$output" == *"moved spaces/tech/web: a/mk -> b/anfs"* ]]
-  [ ! -e "$ROOT/a/mk/tech" ]
-  [ "$(cat "$ROOT/b/tech/web/mine.txt")" = mine ]
+  [ ! -e "$ROOT/a/spaces/mk/tech" ]
+  [ "$(cat "$ROOT/b/spaces/tech/web/mine.txt")" = mine ]
   [ "$(ls_field b/tech/web status)" = ok ]
   [ -z "$(wsm ls --json | yq -p json -r '.[] | select(.space | test("^a/(mk/)?tech")) | .space')" ]
 }
@@ -195,13 +195,13 @@ inode() { ls -id "$1" | awk '{print $1}'; }
   local want
   want=$(cd -P "$T/srcs/lib/skills/hello" && pwd)
   wsm install -y a/tech/web/ >/dev/null
-  [ "$(cd -P "$ROOT/a/tech/web/.agents/skills/hello" && pwd)" = "$want" ]
+  [ "$(cd -P "$ROOT/a/spaces/tech/web/.agents/skills/hello" && pwd)" = "$want" ]
   run wsm move a/tech/web a/mk
   [ "$status" -eq 0 ]
-  [ "$(cd -P "$ROOT/a/mk/tech/web/.agents/skills/hello" && pwd)" = "$want" ]
+  [ "$(cd -P "$ROOT/a/spaces/mk/tech/web/.agents/skills/hello" && pwd)" = "$want" ]
   [ "$(wsm skill ls a/mk/tech/web --json | yq -p json -r '.[] | select(.skill == "a/mk/tech/web/hello") | .status')" = ok ]
   run wsm move a/mk/tech/web b
   [ "$status" -eq 0 ]
-  [ "$(cd -P "$ROOT/b/tech/web/.agents/skills/hello" && pwd)" = "$want" ]
+  [ "$(cd -P "$ROOT/b/spaces/tech/web/.agents/skills/hello" && pwd)" = "$want" ]
   [ "$(wsm skill ls b/tech/web --json | yq -p json -r '.[] | select(.skill == "b/tech/web/hello") | .status')" = ok ]
 }

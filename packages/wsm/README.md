@@ -29,27 +29,26 @@ lgat/spaces/
 
 A file under no space (with no `space.yml` above it) is not linked, and wsm warns about it once.
 
-`wsm install lgat/tech` links that space's files into `~/.local/share/anfs/spaces/lgat/tech/`, one absolute
-link per file, to the source's file (so the directories stay real, what you put in them stays
-yours and a space moved to another depth keeps its links), then clones the
-repositories its `space.yml` declares. It installs only the spaces named, not the spaces above
-it.
+`wsm install lgat/tech` links that space's files into `~/.local/share/anfs/organizations/lgat/spaces/tech/`,
+one absolute link per file, to the source's file (so the directories stay real, what you put in them
+stays yours and a space moved to another depth keeps its links), then clones the repositories its
+`space.yml` declares. It installs only the spaces named, not the spaces above it.
 
-There is one root, the spaces' home: `$XDG_DATA_HOME/anfs/spaces` (`~/.local/share/anfs/spaces`,
-beside the sources; wsm writes nothing in your home outside XDG). It is a standard, not a setting;
-`wsm help` prints it, and `wsm ls` and `wsm show <space>` give each space's directory (`--json`'s
-`dir`). A source's spaces are
-always under `<root>/<id>/` (`<root>/lgat/marketing/social`; org anfs's root space is
-`<root>/anfs`): `wsm cd <space>` goes there. A shorter path is your own link (`ln -s
-~/.local/share/anfs/spaces ~/spaces`).
+Each organisation's spaces are in its own directory, beside what else it runs here (anfs-384f5):
+the space `<org>/<rest>` is at `$XDG_DATA_HOME/anfs/organizations/<org>/spaces/<rest>`, an
+organisation's root space at `organizations/<org>/spaces/` (`anfs path show space lgat/marketing`;
+the paths register, `anfs path list`). wsm writes nothing in your home outside XDG. `wsm help`
+prints the template, and `wsm ls` and `wsm show <space>` give each space's directory (`--json`'s
+`dir`): `wsm cd <space>` goes there. A shorter path is your own link (`ln -s
+~/.local/share/anfs/organizations/lgat/spaces ~/lgat`).
 
 ### The homes
 
-Two folders hold your work: the spaces' home and the jobs home (agm's jobs,
-`$XDG_DATA_HOME/anfs/jobs`). Both are XDG's, a standard with no setting: wsm moves neither, and
-wanted elsewhere, that path is your own link (anfs-72pd1), e.g. `ln -s /big/disk/spaces
-~/.local/share/anfs/spaces` before the first `wsm install`. No command says where they are: the
-path is the standard.
+Every organisation's spaces and jobs (agm's, `organizations/<org>/jobs/<job>`) are under the
+paths register's organisations' root, `$XDG_DATA_HOME/anfs/organizations`; a machine moves it
+whole with `anfs path update data.organizations=<dir>`. The layout from before (one
+`~/.local/share/anfs/spaces` for every organisation) is moved by `anfs migrate` (wsm's step,
+`wsm __migrate`: each `spaces/<org>` to `organizations/<org>/spaces`).
 
 The tree you work in mirrors the source. `wsm create` and `wsm file adopt` carry what you create there back
 into the source, and `wsm ls` shows what differs. The source then holds everything but the clones.
@@ -74,7 +73,7 @@ wsm comes with anfs (`anfs/wsm`, part of the base install), and `anfs source ins
 | `wsm skill install [SPEC] [-n]` | Installs the declared skills of the installed spaces under `SPEC` into their directories (the skills half of `install`) |
 | `wsm skill rm [-y] SPEC...` | Asks, then removes a space's declared skills from it, or one (`<space id>/<name>`); skills it does not declare stay |
 | `wsm mcp apply [SPEC] [-n]` | Hands each installed space's MCP servers (`agm.mcp`, as `agm mcp list` gives them) to every harness's adapter (the MCP half of `install`). The list itself is agm's: `agm mcp list` (`wsm mcp list` is gone) |
-| `wsm install [SPEC...] [-n] [-f] [-y]` | Links spaces into `~/.local/share/anfs/spaces/<id>`, clones their repositories, links their `source:` entries to the sources, installs their `psm.skills` and hands their MCP servers (`agm.mcp`, as `agm mcp list` gives them) to the harnesses' adapters. With no `SPEC`, the space at `.`, which must hold a `space.yml` |
+| `wsm install [SPEC...] [-n] [-f] [-y]` | Links spaces into `~/.local/share/anfs/organizations/<org>/spaces/<rest>`, clones their repositories, links their `source:` entries to the sources, installs their `psm.skills` and hands their MCP servers (`agm.mcp`, as `agm mcp list` gives them) to the harnesses' adapters. With no `SPEC`, the space at `.`, which must hold a `space.yml` |
 | `wsm remove [-y] SPEC...` | Asks, then unlinks installed spaces; cloned repos and your own files stay |
 | `wsm create [ORG/]PATH` | Creates a space in the source that serves the path (`lgat/marketing/x`: lgat's marketing source), with a new id; installs it when the space around it is installed. Each package that owns a block of space.yml (`meta: {section: {schema: section.schema.yml, command: true}}`; without `command: true`, its schema alone) gives its block: `-i` asks, else each takes its default (docs/concepts/space-sections.md); written in the blocks' order, each under its package's comment; silent but for `next:`, `-v` says which package wrote what. A refused name is a field error (`space`: `invalid`, `reserved`, `taken` (73); `--json`: `{error, field, code}`) |
 | `wsm section list [ORG/]PATH` | What `wsm create` would ask for it: each block, its tool, its default and where that comes from; `--json` the questions (the ui's wizard) |

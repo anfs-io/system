@@ -17,7 +17,7 @@ setup() {
   wsm_setup
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
-  WORK="$ANFS_DATA_HOME/jobs"  # the jobs home, XDG's (job.sh's anfs_jobs_home)
+  WORK="$ORGS/anfs/jobs"  # anfs's jobs (job.sh's anfs_job_dir: organizations/<org>/jobs/<job>)
   T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
   SRCS="$HOME/.local/share/anfs/sources"
   ROOT="$SPACES"
@@ -57,7 +57,7 @@ anfsd:
        wake: coordinator, job: {repos: [kernel]}}
 EOF
   cat > "$MKYML" <<'EOF'
-# anfs/marketing: `wsm install anfs/marketing` links this directory's files into ~/.local/share/anfs/spaces/anfs/marketing
+# anfs/marketing: `wsm install anfs/marketing` links this directory's files into ~/.local/share/anfs/organizations/anfs/spaces/marketing
 id: hw276xomqt                 # this space's id: never change it (wsm show says it; the event log is filed by it)
 repositories: []
 #  - url: git@github.com:you/thing
@@ -67,7 +67,7 @@ EOF
   git -C "$T/srcs/anfs" init -q -b main
   git -C "$T/srcs/anfs" add -A && git -C "$T/srcs/anfs" commit -q -m spaces
   wsm install -y anfs/ >/dev/null 2>&1
-  W="$ROOT/anfs/website"
+  W="$ROOT/anfs/spaces/website"
 }
 
 # The clone's work: an uncommitted change, an untracked file, a stash, a branch not pushed, and a
@@ -101,14 +101,14 @@ inode() { ls -id "$1" | awk '{print $1}'; }
   [ "$output" = "repo     anfs/website -> anfs/marketing/website
 edit     ~/.local/share/anfs/sources/anfs/anfs/spaces/space.yml: its entry out (1 line)
 edit     ~/.local/share/anfs/sources/anfs/anfs/spaces/marketing/space.yml: the entry in
-move     ~/.local/share/anfs/spaces/anfs/website -> ~/.local/share/anfs/spaces/anfs/marketing/website (one rename: its changes, stashes and branches with it)
-repair   ~/.local/share/anfs/jobs/j1/website (a worktree of it: git worktree repair)
-job      ~/.local/share/anfs/jobs/j1/.job.yml: origin -> ~/.local/share/anfs/spaces/anfs/marketing/website
+move     ~/.local/share/anfs/organizations/anfs/spaces/website -> ~/.local/share/anfs/organizations/anfs/spaces/marketing/website (one rename: its changes, stashes and branches with it)
+repair   ~/.local/share/anfs/organizations/anfs/jobs/j1/website (a worktree of it: git worktree repair)
+job      ~/.local/share/anfs/organizations/anfs/jobs/j1/.job.yml: origin -> ~/.local/share/anfs/organizations/anfs/spaces/marketing/website
 commit   ~/.local/share/anfs/sources/anfs/anfs (not committed: --commit does it)" ]
   [ "$(cat "$ROOTYML")" = "$before_r" ]
   [ "$(cat "$MKYML")" = "$before_m" ]
   [ -d "$W/.git" ]
-  [ ! -e "$ROOT/anfs/marketing/website" ]
+  [ ! -e "$ROOT/anfs/spaces/marketing/website" ]
 }
 
 @test "the clone moves in one rename with its work, unasked and silent; the entry moves as text; worktree and job follow" {
@@ -119,7 +119,7 @@ commit   ~/.local/share/anfs/sources/anfs/anfs (not committed: --commit does it)
   [ "$status" -eq 0 ]
   [ "$output" = "next: commit it in $T/srcs/anfs (--commit does it)" ]
   [ -z "$stderr" ]
-  local N="$ROOT/anfs/marketing/website"
+  local N="$ROOT/anfs/spaces/marketing/website"
   [ ! -e "$W" ]
   [ "$(inode "$N")" = "$ino" ]
   [ "$(gitstate "$N")" = "$st" ]
@@ -152,9 +152,9 @@ commit   ~/.local/share/anfs/sources/anfs/anfs (not committed: --commit does it)
   [ "$output" = "moved    anfs/website -> anfs/marketing/website
 edited   ~/.local/share/anfs/sources/anfs/anfs/spaces/space.yml: its entry out (1 line)
 edited   ~/.local/share/anfs/sources/anfs/anfs/spaces/marketing/space.yml: the entry in
-moved    ~/.local/share/anfs/spaces/anfs/website -> ~/.local/share/anfs/spaces/anfs/marketing/website (one rename: its changes, stashes and branches with it)
-repaired ~/.local/share/anfs/jobs/j1/website (a worktree of it)
-edited   ~/.local/share/anfs/jobs/j1/.job.yml: origin -> ~/.local/share/anfs/spaces/anfs/marketing/website
+moved    ~/.local/share/anfs/organizations/anfs/spaces/website -> ~/.local/share/anfs/organizations/anfs/spaces/marketing/website (one rename: its changes, stashes and branches with it)
+repaired ~/.local/share/anfs/organizations/anfs/jobs/j1/website (a worktree of it)
+edited   ~/.local/share/anfs/organizations/anfs/jobs/j1/.job.yml: origin -> ~/.local/share/anfs/organizations/anfs/spaces/marketing/website
 next: commit it in $T/srcs/anfs (--commit does it)" ]
 }
 
@@ -175,7 +175,7 @@ next: commit it in $T/srcs/anfs (--commit does it)" ]
 
 @test "bare names from the directory, and completion of both through the shared code" {
   export ANFS_SCOPE=directory
-  cd "$ROOT/anfs"
+  cd "$ROOT/anfs/spaces"
   run --separate-stderr wsm repo move website marketing -n </dev/null
   [ "$status" -eq 0 ]
   [[ "$stderr" == *"anfs/website (from the current directory)"* ]]
@@ -185,7 +185,7 @@ next: commit it in $T/srcs/anfs (--commit does it)" ]
   run --separate-stderr wsm repo move website marketing </dev/null
   [ "$status" -eq 0 ]
   [ -z "$stderr" ]
-  [ -d "$ROOT/anfs/marketing/website/.git" ]
+  [ -d "$ROOT/anfs/spaces/marketing/website/.git" ]
   run --separate-stderr wsm repo move marketing/website anfs -v </dev/null
   [ "$status" -eq 0 ]
   [[ "$stderr" == *"anfs (from the current directory)"* ]]
@@ -207,9 +207,9 @@ next: commit it in $T/srcs/anfs (--commit does it)" ]
   head=$(git -C "$T/srcs/kernel" rev-parse HEAD)
   run wsm repo move anfs/kernel anfs/marketing -y </dev/null
   [ "$status" -eq 0 ]
-  [ ! -e "$ROOT/anfs/kernel" ] && [ ! -L "$ROOT/anfs/kernel" ]
-  [ -L "$ROOT/anfs/marketing/kernel" ]
-  [ "$(readlink "$ROOT/anfs/marketing/kernel")" = "$SRCS/anfs/kernel" ]
+  [ ! -e "$ROOT/anfs/spaces/kernel" ] && [ ! -L "$ROOT/anfs/spaces/kernel" ]
+  [ -L "$ROOT/anfs/spaces/marketing/kernel" ]
+  [ "$(readlink "$ROOT/anfs/spaces/marketing/kernel")" = "$SRCS/anfs/kernel" ]
   [ "$(git -C "$T/srcs/kernel" rev-parse HEAD)" = "$head" ]
   [ -z "$(git -C "$T/srcs/kernel" status --porcelain)" ]
   [ "$(yq -r '.repositories[0].source' "$MKYML")" = anfs/kernel ]
@@ -220,11 +220,11 @@ next: commit it in $T/srcs/anfs (--commit does it)" ]
 @test "refused, nothing changed: something at the new place, the space it is already in, a target not installed" {
   local before
   before=$(cat "$ROOTYML")
-  mkdir -p "$ROOT/anfs/marketing/website"
+  mkdir -p "$ROOT/anfs/spaces/marketing/website"
   run wsm repo move anfs/website anfs/marketing -y </dev/null
   [ "$status" -eq 73 ]
-  [[ "$output" == *"/spaces/anfs/marketing/website is there already: nothing moved"* ]]
-  rmdir "$ROOT/anfs/marketing/website"
+  [[ "$output" == *"/anfs/spaces/marketing/website is there already: nothing moved"* ]]
+  rmdir "$ROOT/anfs/spaces/marketing/website"
   run wsm repo move anfs/website anfs -y </dev/null
   [ "$status" -eq 64 ]
   [[ "$output" == *"anfs/website is anfs's already"* ]]

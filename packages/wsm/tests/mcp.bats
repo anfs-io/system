@@ -45,7 +45,7 @@ EOF
   [[ "$output" == *"MCP servers: 2 declared"* ]]
   [ "$(yq -p json -o json -I0 '[.[].name]' "$HOME/mcp.mcpspace01.in")" = '["grafana","glitchtip"]' ]
   [ "$(yq -p json -o json -r '.[1].headers | join(" ")' "$HOME/mcp.mcpspace01.in")" = "mcp-headers org=x" ]
-  [ "$(cat "$HOME/mcp.mcpspace01.dir")" = "$SPACES/acme/tech" ]
+  [ "$(cat "$HOME/mcp.mcpspace01.dir")" = "$ORGS/acme/spaces/tech" ]
 }
 
 @test "install: a space without agm.mcp hands an empty list (its servers taken out); remove does too" {

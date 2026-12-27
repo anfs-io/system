@@ -1,7 +1,8 @@
 # wsm
 #
 # Installs wsm (~/.local/bin/wsm), which puts the spaces anfs sources define (spaces/**/space.yml)
-# in place, under the spaces' home ($XDG_DATA_HOME/anfs/spaces, a standard).
+# in place, each under its organisation's spaces/ ($XDG_DATA_HOME/anfs/organizations/<org>/spaces,
+# the paths register's space).
 # wsm keeps no record: what is installed is read off the links.
 
 post_install() {
@@ -12,8 +13,8 @@ post_install() {
 
 # What install put in the spaces besides its links (clones, your files) is never removed
 post_remove() {
-  local home="the spaces' home"
-  if declare -F anfs_spaces_home >/dev/null; then anfs_spaces_home; home="$(anfs_display "$REPLY")"; fi
+  local home="the organisations' spaces/"
+  if declare -F anfs_root >/dev/null; then anfs_root data.organizations; home="$(anfs_display "$REPLY")/<org>/spaces"; fi
   user_message "Left in place: the spaces' links, clones and files in $home (yours: nothing moved back).\n" \
                "Run 'wsm implode' before removing wsm to unlink them."
 }

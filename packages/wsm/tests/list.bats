@@ -129,10 +129,10 @@ repositories:
 EOF
   wsm install acme >/dev/null
   [ "$(field acme state)" = ok ] || { wsm ls acme; false; }
-  rm -rf "$SPACES/acme/app"
+  rm -rf "$ORGS/acme/spaces/app"
   run wsm ls acme
   [ "$output" = $'acme\tincomplete\t-\t-\twsm install acme (1 repo missing)' ] || { echo "$output"; false; }
-  rm "$SPACES/acme/lib"
+  rm "$ORGS/acme/spaces/lib"
   run wsm ls acme
   [ "$output" = $'acme\tincomplete\t-\t-\twsm install acme (2 repos missing)' ] || { echo "$output"; false; }
   # the old NOTE counted the source's link as a missing link; it still does
@@ -145,8 +145,8 @@ EOF
   space_def acme <<<'id: acmeroot22'
   space_file acme a.md
   wsm install acme >/dev/null
-  rm "$SPACES/acme/a.md"
-  echo mine > "$SPACES/acme/a.md"
+  rm "$ORGS/acme/spaces/a.md"
+  echo mine > "$ORGS/acme/spaces/a.md"
   run wsm ls acme
   [ "$output" = $'acme\tincomplete\t-\t-\twsm install -f acme (1 in the way)' ] || { echo "$output"; false; }
 }
@@ -157,7 +157,7 @@ EOF
   wsm install acme >/dev/null
   run wsm ls acme
   [ "$output" = $'acme\tincomplete\t-\t-\twsm id create acme (no id)' ] || { echo "$output"; false; }
-  rm "$SPACES/acme/a.md"
+  rm "$ORGS/acme/spaces/a.md"
   run wsm ls acme
   [ "$output" = $'acme\tincomplete\t-\t-\twsm install acme (1 missing); wsm id create acme (no id)' ] || { echo "$output"; false; }
   [ "$(field acme next)" = "wsm install acme; wsm id create acme" ] && [ "$(field acme reason)" = "1 missing; no id" ]
@@ -186,7 +186,7 @@ EOF
   space_def acme <<<'id: acmeroot22'
   space_file acme a.md
   wsm install acme >/dev/null
-  rm "$SPACES/acme/a.md"
+  rm "$ORGS/acme/spaces/a.md"
   space_def acme <<<$'id: acmeroot22\nagm: {coordinator: {harness: none}}'
   run wsm ls acme
   [ "$output" = $'acme\tincomplete\t-\t-\twsm install acme (1 missing, coordinator setup changed)' ] || { echo "$output"; false; }
@@ -247,14 +247,14 @@ scoped() {
 
 @test "no SPEC in a space: it and its subspaces, said on stderr" {
   scoped
-  cd "$SPACES/acme/spikes"
+  cd "$ORGS/acme/spaces/spikes"
   run --separate-stderr wsm ls --columns=space
   [ "$status" -eq 0 ]
   [ "$output" = $'acme/spikes\nacme/spikes/web' ] || { echo "$output"; false; }
   [ "$stderr" = "acme/spikes and below (from the current directory); --space all for every space" ]
   # in a directory of its own with no space below it (a clone's): that space
-  mkdir -p "$SPACES/acme/next/docs"
-  cd "$SPACES/acme/next/docs"
+  mkdir -p "$ORGS/acme/spaces/next/docs"
+  cd "$ORGS/acme/spaces/next/docs"
   [ "$(wsm ls --columns=space 2>/dev/null)" = acme/next ]
   # SPEC and --space all as before
   [ "$(wsm ls acme/next --columns=space 2>/dev/null)" = acme/next ]
@@ -263,7 +263,7 @@ scoped() {
 
 @test "no SPEC in a directory between spaces: the spaces under it" {
   scoped
-  cd "$SPACES/acme/technical"
+  cd "$ORGS/acme/spaces/technical"
   run --separate-stderr wsm ls --columns=space
   [ "$output" = $'acme/technical/backend\nacme/technical/frontend' ] || [ "$output" = $'acme/technical/frontend\nacme/technical/backend' ] || { echo "$output"; false; }
   [ "$stderr" = "acme/technical and below (from the current directory); --space all for every space" ]
@@ -271,7 +271,7 @@ scoped() {
 
 @test "no SPEC in an organisation's root space: the organisation; outside every organisation: all" {
   scoped
-  cd "$SPACES/acme"
+  cd "$ORGS/acme/spaces"
   run --separate-stderr wsm ls --columns=space
   [ "$(wc -l <<< "$output" | tr -d ' ')" = 6 ] && [[ "$output" != *other* ]] || { echo "$output"; false; }
   [ "$stderr" = "acme and below (from the current directory); --space all for every space" ]
@@ -288,16 +288,16 @@ scoped() {
 @test "a directory as SPEC (., .., ../x, an absolute path), resolved logically from \$PWD, whatever ANFS_SCOPE says" {
   scoped
   export ANFS_SCOPE=all
-  cd "$SPACES/acme/spikes/web"
+  cd "$ORGS/acme/spaces/spikes/web"
   run --separate-stderr wsm ls .. --columns=space
   [ "$status" -eq 0 ] && [ "$output" = $'acme/spikes\nacme/spikes/web' ] || { echo "$output"; false; }
   [ "$stderr" = "acme/spikes and below (from ..); --space all for every space" ]
   [ "$(wsm ls . --columns=space 2>/dev/null)" = acme/spikes/web ]
   [ "$(wsm ls ../../next --columns=space 2>/dev/null)" = acme/next ]
-  [ "$(wsm ls "$SPACES/acme/technical" --columns=space 2>/dev/null | wc -l | tr -d ' ')" = 2 ]
+  [ "$(wsm ls "$ORGS/acme/spaces/technical" --columns=space 2>/dev/null | wc -l | tr -d ' ')" = 2 ]
   # logically: acme/technical/next is a link to acme/next; its .. is acme/technical, not acme
-  ln -s "$SPACES/acme/next" "$SPACES/acme/technical/next"
-  cd "$SPACES/acme/technical/next"
+  ln -s "$ORGS/acme/spaces/next" "$ORGS/acme/spaces/technical/next"
+  cd "$ORGS/acme/spaces/technical/next"
   run --separate-stderr wsm ls .. --columns=space
   [[ "$output" == *acme/technical/backend* && "$output" != *acme/next* ]] || { echo "$output"; false; }
   # outside every organisation: all; a directory that is not there: 1

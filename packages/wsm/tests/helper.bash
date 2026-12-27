@@ -50,8 +50,11 @@ wsm_setup() {
   # Nothing of the session running the tests: no run's spool, no run, no claimed actor or role,
   # no harness's variables (ANFS_TEST_UNSET), no machine default for agent sessions (WSM_ANFS)
   unset ANFS_EVENT_SPOOL ANFS_RUN ANFS_ACTOR ANFS_SPACE AI_AGENT ANFS_TEST ANFS_LEASE_NOW WSM_ANFS $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
-  # the spaces' home, as wsm finds it (paths.sh's anfs_spaces_home)
-  export SPACES="$ANFS_DATA_HOME/spaces"
+  # where the spaces are, as wsm finds them (anfs-384f5: paths.sh's anfs_space_dir): the
+  # organisations' root, each one's spaces/ in it (the space <org>/<rest> at
+  # $ORGS/<org>/spaces/<rest>; sp <id> says it). SPACES is the root wsm installs under
+  export ORGS="$ANFS_DATA_HOME/organizations"
+  export SPACES="$ORGS"
   export HOME XDG_STATE_HOME XDG_CONFIG_HOME XDG_DATA_HOME XDG_CACHE_HOME XDG_RUNTIME_DIR
   export ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_CACHE_HOME ANFS_STATE_HOME
   export WSM_CONFIG_HOME WSM_DATA_HOME WSM_CACHE_HOME WSM_STATE_HOME ANFSD_STATE_HOME ANFSD_CONFIG_HOME
@@ -120,6 +123,9 @@ srcdir() {
   REPLY="$HOME/.local/share/anfs/sources/$1"
   [[ "$1" == */* ]] || REPLY+=/anfs
 }
+
+# The directory of space <id> (<org>[/<rest>]): $ORGS/<org>/spaces[/<rest>]
+sp() { local o="${1%%/*}" r=""; [[ "$1" != */* ]] || r="/${1#*/}"; printf '%s\n' "$ORGS/$o/spaces$r"; }
 
 # Write a space resource, <source>/spaces/<path>/space.yml (any depth; an empty path is the
 # source's root space), from stdin. It gets a fresh id: line first (a {} body becomes the id
