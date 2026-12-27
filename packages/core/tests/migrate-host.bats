@@ -151,3 +151,46 @@ old_host() {
   [[ "$stderr" == *"stop: the container db (pcm down db)"* ]]
   [ -d "$D/spaces/me" ] && [ -d "$D/jobs/j1" ] && [ ! -e "$O" ]
 }
+
+# The host as the first phase leaves it (planet-1): its machines, containers and images moved, its
+# spaces and jobs at their old roots, a machine's record naming its project's file there
+interim_host() {
+  old_host
+  local P="$D/tools/pmm" M="$O/me/machines"
+  mkdir -p "$O/me/containers/db/volumes" "$C/images/anfs/deb" "$M"
+  mv "$D/tools/pcm/volumes/db" "$O/me/containers/db/volumes/db"
+  printf 'definition: anfs/db\n' > "$O/me/containers/db/state.yml"
+  mv "$P/images/deb/arm64" "$C/images/anfs/deb/arm64"
+  mv "$P/keys/deb" "$C/images/anfs/deb/.key"
+  mv "$P/machines/web1" "$M/web1"
+  mkdir -p "$M/deb" && mv "$P/machines/deb/m" "$M/deb/m"
+  rm -rf "$P/machines" "$P/images" "$P/keys" "$D/tools/pcm/volumes"
+  sed -i.bak "s#$P/images/deb/arm64#$C/images/anfs/deb/arm64#; s#$P/keys/deb/id_ed25519#$M/web1/ssh/id_ed25519#" "$M/web1/state.yml"
+  rm -f "$M/web1/state.yml.bak"
+  printf '%s' "$C/images/anfs/deb/arm64/k1.qcow2" > "$M/web1/disk.qcow2.backing"
+  mkdir -p "$M/web1/ssh" && echo priv > "$M/web1/ssh/id_ed25519"
+  mkdir -p "$D/spaces/me/tech/lab" "$M/lab/a"
+  printf 'machines: {a: {}}\n' > "$D/spaces/me/tech/lab/pmm.yml"
+  printf 'image: anfs/deb\nbackend: tart\nfile: %s\nproject: lab\n' "$D/spaces/me/tech/lab/pmm.yml" > "$M/lab/a/state.yml"
+}
+
+@test "the host after the first phase: the spaces and jobs move, the machines' records follow; again, nothing" {
+  interim_host
+  run --separate-stderr anfs migrate -n </dev/null
+  [ "$status" -eq 0 ] || { echo "$output"; echo "$stderr"; false; }
+  [[ "$output" == *"spaces/me"*"organizations/me/spaces"* && "$output" == *"jobs/j1"*"organizations/me/jobs/j1"* ]]
+  [[ "$output" != *"containers/db"*" move "* && "$output" != *"images/anfs/deb"*" move "* ]]
+  run --separate-stderr anfs migrate -y </dev/null
+  [ "$status" -eq 0 ] || { echo "$output"; echo "$stderr"; false; }
+  [ -f "$O/me/spaces/tech/sub/space.yml" ] && [ -f "$O/me/jobs/j1/machines/deb/pmm.yml" ] && [ ! -e "$D/spaces" ] && [ ! -e "$D/jobs" ]
+  # what the first phase moved is where it put it, its records naming the spaces' and jobs' new places
+  [ "$(cat "$O/me/containers/db/volumes/db/data/table")" = rows ] && [ -f "$C/images/anfs/deb/arm64/k1.qcow2" ]
+  [ "$(yq -r .file "$O/me/machines/lab/a/state.yml")" = "$O/me/spaces/tech/lab/pmm.yml" ]
+  [ "$(yq -r .file "$O/me/machines/deb/m/state.yml")" = "$O/me/jobs/j1/machines/deb/pmm.yml" ]
+  ! grep -rq "$D/jobs/\|$D/spaces/\|$D/tools/pmm/\|$D/tools/pcm/" "$O" "$C/images" "$HOME/Library/LaunchAgents" 2>/dev/null
+  run pmm list --json </dev/null
+  [[ "$output" == *web1* ]]
+  run --separate-stderr anfs migrate -y </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" != *moved* && "$output" != *relinked* && "$output" != *rewritten* ]]
+}

@@ -98,11 +98,15 @@ cmd___migrate() {
       if [[ -e "$f/machines" ]]; then
         anfs_item "$(anfs_display "$f/vms")" refused "$(anfs_display "$f/machines") is there already: move one into the other"
         rc=1
-      elif anfs_migrate_dry; then anfs_item "$(anfs_display "$new/vms")" rename "-> machines/ (its test VMs' pmm projects)"
-      else mv -- "$f/vms" "$f/machines" && anfs_item "$(anfs_display "$new/vms")" renamed "-> machines/"
+      else
+        if anfs_migrate_dry; then anfs_item "$(anfs_display "$new/vms")" rename "-> machines/ (its test VMs' pmm projects)"
+        else mv -- "$f/vms" "$f/machines" && anfs_item "$(anfs_display "$new/vms")" renamed "-> machines/" || { rc=1; continue; }
+        fi
+        # both spellings of the old place: a record names the job's old vms/ (a machine's
+        # project's file), a later one the moved job's
+        _anfs_migrate_map_add "$d/vms" "$new/machines"
         _anfs_migrate_map_add "$new/vms" "$new/machines"
       fi
-      anfs_migrate_dry && _anfs_migrate_map_add "$new/vms" "$new/machines"
     fi
     if [[ -f "$f/.job.yml" ]]; then
       if anfs_migrate_dry; then
