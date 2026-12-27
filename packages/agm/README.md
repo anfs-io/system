@@ -26,6 +26,7 @@ agm dispatch pause|resume|show    # the bus's pause
 agm dispatch route ls        # space.yml's anfsd.routes, as anfsd reads them
 agm dispatch -n <event...>   # the dry check: what each route would do with it (anfsd match)
 agm job new|add|ls|show|path|cd|env|run|rm    # jobs: worktrees on one branch (was anfs work)
+agm job sandbox show|rm [job]                  # the person's sandbox in a job (agm help sandbox)
 agm interaction create|ls       # interaction candidates (was anfs interaction)
 agm message ls|show|answer|send|count  # messages (kind unhandled: what no route ran) for a space's coordinator and the person
 agm help coordinator|harnesses|hosts|guard|hooks|jobs
@@ -152,6 +153,9 @@ agm job merge <job>                         fast-forward each repo's main to the
                                             status, ahead, from, to, source, main, base, head:
                                             from and to short, base and head whole)
 agm job remove [-f] [-y] <job>              worktrees, merged branches, the directory
+agm job sandbox show [job]                  the job's sandbox: on in this shell?, where, the
+                                            agents working in the job, what it changed
+agm job sandbox remove [-n] [job]           delete the sandbox's homes
 ```
 
 - A repo is a source's alias (`core`, `stack`, `anfs-dev`, `rjayroach`) or the name of a repository an
@@ -208,6 +212,29 @@ and `run` derive from it, and core's test helpers and e2e scripts use these when
 - podman is shared: the harness adds `ANFS_JOB_NUMBER` to its containers' names.
 - No test in any of core's suites may name `/tmp/pmm-$(id -u)`, a real `*_HOME` or use a broad
   `pkill`; a bats test in core's anfs suite (`isolation.bats`) greps for them.
+
+### Trying a job's commands in its sandbox: `cd` into it (anfs-1v8a2)
+
+The person's interactive shell (zsh's `chpwd`, bash's `PROMPT_COMMAND`; agm's
+`~/.config/sh/20-tools/agm.sh`) turns a job's sandbox on when it goes into the job's directory, or
+below it, or into the job's scratch: the XDG homes, the `ANFS_*` homes and every exported
+`<TOOL>_<CLASS>_HOME` under the real XDG homes point into `<the job's scratch>/sandbox/` (made on
+the first entry), mise's homes stay the real ones (`MISE_*_DIR`), the job's worktrees' tools
+(`distro/bin`, each `packages/*/home/.local/bin` that holds one) come first on `PATH`, `ANFS_LIB`
+is the job's library when a worktree has it, the job's variables (`agm job env`) are set, and
+`ANFS_SANDBOX=<job>` marks it for a prompt. `HOME` stays. Leaving the job restores every variable
+exactly as it was (one that was unset is unset again); going into another job switches. Tools
+that read XDG for their own config (git's, gh's, nvim's) see the sandbox's empty one.
+
+It stays off, saying so in one line and which session, when an agent works in the job: an edit
+there within `AGM_JOB_AGENT_IDLE` seconds (agm's lifecycle hooks note each agent's edits and its
+start in a job: `$AGM_STATE_HOME/presence/<job>/`, taken away at its stop, after the idle time,
+and by `agm job remove`), or a headless session of the job's not ended. It never runs in a shell
+that is not interactive (an agent's Bash tool, a script) nor where `AGM_AGENT` is set. Nothing is
+written in the job's directory: what it changed is in the shell's own environment
+(`ANFS_SANDBOX_CHANGED`, `ANFS_SANDBOX_WAS_<NAME>`, `ANFS_SANDBOX_PATH`), which `agm job sandbox
+show` reads to list each change as NAME BEFORE AFTER (`--json`: `changes[]`). `agm help sandbox`
+has the whole of it.
 
 ### Trying a job's code on live data: `ANFS_JOB`
 

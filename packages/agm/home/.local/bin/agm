@@ -94,7 +94,14 @@ _agm_hot() {
   anfs_tool_paths agm
   # shellcheck source=/dev/null
   source "$AGM_HOME_DIR/lib/agm/guard.sh"
-  if [[ "$what" == edit ]]; then _ag_before_edit "$path" "$json"; else _ag_check "$path" "$json"; fi
+  if [[ "$what" == edit ]]; then
+    # an edit in a job notes the session there (the person's job sandbox stays off: presence.sh)
+    # shellcheck source=/dev/null
+    source "$AGM_HOME_DIR/lib/agm/presence.sh"
+    _agm_presence_note "$path"
+    _ag_before_edit "$path" "$json"
+  else _ag_check "$path" "$json"
+  fi
 }
 if _agm_hot "$@"; then exit 0; elif [[ -n "${V_VERDICT:-}" ]]; then exit 1; fi
 
@@ -1546,10 +1553,17 @@ cmd_hook_run() {
   if [[ "$ev" == before-edit ]]; then
     [[ -n "$path" ]] || cli_usage_err "before-edit takes the path to be changed"
     _agm_guard_lib
+    # shellcheck source=/dev/null
+    source "$AGM_HOME_DIR/lib/agm/presence.sh"
+    _agm_presence_note "$path"
     _ag_before_edit "$path" "$json" || exit 1
     return 0
   fi
   dir="${CLI_OPT[dir]:-$PWD}"
+  # a session in a job is noted there, and stop takes it away (the job sandbox: presence.sh)
+  # shellcheck source=/dev/null
+  source "$AGM_HOME_DIR/lib/agm/presence.sh"
+  if [[ "$ev" == stop ]]; then _agm_presence_clear "$dir"; else _agm_presence_note "$dir"; fi
   if ! _agm_hook_space "${CLI_OPT[space]:-}" "$dir"; then
     [[ -z "${CLI_OPT[space]:-}" ]] || anfs_die_next "agm hook ls" "no installed space ${CLI_OPT[space]}"
     ! $json || printf '{"event":"%s","space":null,"dir":null,"decision":"none","reason":"in no installed space","text":"","actions":[]}\n' "$ev"

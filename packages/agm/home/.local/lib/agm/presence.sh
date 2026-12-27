@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# agm: which agent sessions are working in a job (anfs-1v8a2, dowel), for the person's job sandbox
+# (lib/agm/job.sh, agm job sandbox): an interactive shell entering a job turns the sandbox on only
+# when no agent works there. Sourced by agm's hot path (before-edit) and by job.sh.
+#
+# What agm knows of an agent in a job:
+#   - its lifecycle hooks (agm hook run, every harness's adapter): before-edit's path, and start's
+#     directory, in a job (under the jobs home, anfs_jobs_home) note the session there, a file
+#     each: $AGM_STATE_HOME/presence/<job>/<actor>, one line `<actor> TAB <epoch> TAB <path>`,
+#     written again at each; stop's directory in a job takes its file away. The actor is who acts
+#     (ANFS_ACTOR, agm:<AGM_SESSION_NAME> in a session agm started, else the harnesses'
+#     declarations: lib/anfs/actors.sh, <kind>:<8 of its session id>)
+#   - the headless sessions anfsd started for the job (their records' job, not ended): job.sh
+# A noted session counts as working for AGM_JOB_AGENT_IDLE seconds after its last note; older
+# files are taken away when the job's are read. agm job remove takes the job's.
+#
+#   _agm_presence_note <path>             note this session in the job <path> is in (nothing
+#                                         when it is in none); never fails
+#   _agm_presence_clear <path>            take this session's note away (stop)
+#   _agm_presence_rows <job>              its live notes, a line each: actor TAB age (s) TAB path
+#   _agm_presence_remove <job>            the job's notes, all of them
+
+# The job <path> is in (the jobs home's <job>/...), into REPLY; 1 when none
+_agm_presence_job() {
+  local home rest
+  REPLY=""
+  anfs_jobs_home
+  home="${REPLY%/}"
+  REPLY=""
+  case "$1" in "$home"/*/*) ;; *) return 1 ;; esac
+  rest="${1#"$home"/}"
+  rest="${rest%%/*}"
+  [[ -n "$rest" && "$rest" != .* && -f "$home/$rest/.job.yml" ]] || return 1
+  REPLY="$rest"
+}
+
+# Who acts (this process's session), into REPLY
+_agm_presence_actor() {
+  local k
+  if [[ -n "${ANFS_ACTOR:-}" ]]; then REPLY="$ANFS_ACTOR"; return 0; fi
+  if [[ -n "${AGM_SESSION_NAME:-}" ]]; then REPLY="agm:$AGM_SESSION_NAME"; return 0; fi
+  if declare -F anfs_actors_load >/dev/null || source "$ANFS_LIB_DIR/actors.sh" 2>/dev/null; then
+    anfs_actors_load 2>/dev/null || true
+    for k in ${ANFS_ACTOR_KINDS[@]+"${ANFS_ACTOR_KINDS[@]}"}; do
+      anfs_actor_of "$k" && return 0
+    done
+  fi
+  REPLY="agent"
+}
+
+# The file of <actor> in <job>'s notes, into REPLY
+_agm_presence_file() {
+  local key="${2//[^A-Za-z0-9._-]/_}"
+  REPLY="$AGM_STATE_HOME/presence/$1/$key"
+}
+
+_agm_presence_note() {
+  local path="$1" job actor dir
+  case "$path" in /*) ;; *) path="$PWD/$path" ;; esac
+  _agm_presence_job "$path" || return 0
+  job="$REPLY"
+  _agm_presence_actor; actor="$REPLY"
+  _agm_presence_file "$job" "$actor"
+  dir="${REPLY%/*}"
+  { mkdir -p -- "$dir" && printf '%s\t%s\t%s\n' "$actor" "$EPOCHSECONDS" "$path" > "$REPLY.$$" && mv -f -- "$REPLY.$$" "$REPLY"; } 2>/dev/null ||
+    rm -f -- "$REPLY.$$" 2>/dev/null || true
+  return 0
+}
+
+_agm_presence_clear() {
+  local path="$1"
+  case "$path" in /*) ;; *) path="$PWD/$path" ;; esac
+  _agm_presence_job "$path" || return 0
+  local job="$REPLY"
+  _agm_presence_actor
+  _agm_presence_file "$job" "$REPLY"
+  rm -f -- "$REPLY" 2>/dev/null || true
+  return 0
+}
+
+_agm_presence_rows() {
+  local job="$1" f actor at path idle="${AGM_JOB_AGENT_IDLE:-1800}" now="${AGM_NOW:-$EPOCHSECONDS}"
+  [[ "$idle" =~ ^[0-9]+$ ]] || idle=1800
+  for f in "$AGM_STATE_HOME/presence/$job"/*; do
+    [[ -f "$f" ]] || continue
+    IFS=$'\t' read -r actor at path < "$f" 2>/dev/null || true
+    if [[ ! "$at" =~ ^[0-9]+$ ]] || (( now - at >= idle )); then
+      rm -f -- "$f" 2>/dev/null || true
+      continue
+    fi
+    printf '%s\t%s\t%s\n' "$actor" "$(( now - at ))" "$path"
+  done
+  rmdir -- "$AGM_STATE_HOME/presence/$job" 2>/dev/null || true
+}
+
+_agm_presence_remove() {
+  [[ -n "$1" && "$1" != */* && "$1" != .* ]] || return 0
+  rm -rf -- "${AGM_STATE_HOME:?}/presence/$1"
+}

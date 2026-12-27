@@ -107,6 +107,34 @@ to lose, the plan comes before the question" --alias rm \
   --opt "-n --dry-run: Print the plan: each worktree, branch and directory that goes; remove nothing" \
   --opt "-f --force: Remove anyway, after saying what would be lost" \
   --opt "-y --yes: With -f, do not ask before losing the work" --arg "job" --changes
+cli_group "job sandbox" "The person's sandbox in a job: its own homes, the job's tools first
+
+An interactive shell (zsh, bash) that goes into a job's directory or its
+scratch turns the job's sandbox on: its XDG and ANFS homes in the sandbox (in
+the job's scratch, made on the first entry), the job's worktrees' tools first
+on PATH, the job's variables (agm job env) set, ANFS_SANDBOX=<job>; HOME
+stays. Leaving the job restores every variable as it was; another job
+switches. An agent working in the job (an edit in it within
+AGM_JOB_AGENT_IDLE seconds, or a headless session of the job's) keeps it off,
+said in one line. Nothing is written in the job's directory, and no other
+shell, nor any agent's, sees it (agm help sandbox)"
+cli_cmd "job sandbox show" "Whether the job's sandbox is on in this shell, and what it changed
+
+The job (default: the one the current directory is in): its sandbox's
+directory, whether it is on in this shell, the agents working in the job,
+and, when on, every variable the shell's hook changed: NAME BEFORE AFTER
+((unset) when it was not set; PATH: the entries added first)" --arg "[job]: a job (default: the one here, or on in this shell)" \
+  --example "agm job sandbox show" --example "agm job sandbox show dowel --json" \
+  --detail "job:Name status dir:Sandbox made?:- agents[name,kind,idle,path] changes[name,before,after]"
+cli_cmd "job sandbox remove" "Delete the job's sandbox: what was made in its homes
+
+The job's sandbox (default: the job the current directory is in), with
+everything made in it; the next entry makes a new one. Refused while it is
+on in this shell (leave the job first). agm job remove takes it with the
+job's scratch" --arg "[job]: a job (default: the one here)" --changes \
+  --opt "-n --dry-run: Print the plan: the sandbox's directory that goes; remove nothing" \
+  --example "agm job sandbox remove dowel"
+cli_topic sandbox "The person's job sandbox: what the shell's hook sets, and why"
 cli_topic jobs "Jobs: worktrees on one branch, their numbers, and ANFS_JOB"
 topic_jobs() {
   cat <<'EOF'
@@ -659,6 +687,284 @@ cmd_job_run() {
   exec "$@"
 }
 
+# --- the person's sandbox (anfs-1v8a2, dowel) ---------------------------------------------------
+#
+# agm's shell snippet (~/.config/sh/20-tools/agm.sh) turns it on in an interactive shell that goes
+# into a job (its directory or its scratch): it asks `agm job sandbox __env <job>` (plumbing) for
+# the variables, sets them and keeps what it changed in the shell's own environment, the record:
+#   ANFS_SANDBOX=<job>                  the marker (a prompt may show it)
+#   ANFS_SANDBOX_CHANGED="<NAME> ..."   every variable it changed, ANFS_SANDBOX among them
+#   ANFS_SANDBOX_WAS_<NAME>             each one's value before: s<value>, or u (it was unset)
+#   ANFS_SANDBOX_PATH                   the entries it put first on PATH (PATH's record)
+# Leaving the job puts each back from the record (PATH: those entries taken out again), and
+# drops the record. Nothing is on disk but the sandbox itself, <the job's scratch>/sandbox/
+# (config data state cache: the homes). `show` reads the record from its environment, and runs
+# again in the real one (_aj_sandbox_reexec), told each value in the sandbox by
+# ANFS_SANDBOX_IS_<NAME> (as WAS), so the jobs and agm's notes it reads are the real ones.
+
+# Where the job's sandbox is, into REPLY: <its scratch>/sandbox
+_aj_sandbox_dir() {
+  _aj_job_place "$1" scratch
+  REPLY="$REPLY/sandbox"
+}
+
+# The roots the shell's hook matches the current directory against, a line each: the jobs home,
+# and the scratches' (<root>/<job>/scratch; empty when the register puts a job's scratch elsewhere)
+_aj_sandbox_roots() {
+  printf '%s\n' "${AJ_HOME%/}"
+  _aj_job_place x scratch
+  case "$REPLY" in */x/scratch) printf '%s\n' "${REPLY%/x/scratch}" ;; *) echo ;; esac
+}
+
+# The job <dir> is in (the jobs home's, or a job's scratch), into REPLY; 1 when none
+_aj_job_at() {
+  local d="$1" root rest
+  REPLY=""
+  case "$d/" in "$AJ_HOME"/*/*)
+    rest="${d#"$AJ_HOME"/}" rest="${rest%%/*}"
+    [[ -n "$rest" && "$rest" != .* && -f "$AJ_HOME/$rest/.job.yml" ]] && { REPLY="$rest"; return 0; } ;;
+  esac
+  root=$(_aj_sandbox_roots | sed -n 2p)
+  [[ -n "$root" ]] || return 1
+  case "$d/" in "$root"/*/scratch/*)
+    rest="${d#"$root"/}" rest="${rest%%/*}"
+    [[ -n "$rest" && "$rest" != .* && -f "$AJ_HOME/$rest/.job.yml" ]] && { REPLY="$rest"; return 0; } ;;
+  esac
+  return 1
+}
+
+# The job a sandbox command means, into REPLY: the one named, else the current directory's, else
+# the one on in this shell
+_aj_sandbox_job() {
+  if [[ -n "${1:-}" ]]; then _aj_job_exists "$1"; REPLY="$1"; return 0; fi
+  _aj_job_at "$PWD" && return 0
+  if [[ -n "${ANFS_SANDBOX:-}" && -f "$(_aj_job_file "$ANFS_SANDBOX")" ]]; then REPLY="$ANFS_SANDBOX"; return 0; fi
+  cli_usage_err "not in a job: name one (agm job list)"
+}
+
+# The agents working in <job>, a line each: name TAB kind (edit, headless) TAB idle seconds TAB
+# where (the path of its last edit; a headless session's state)
+_aj_sandbox_agents() {
+  local job="$1" actor age path id state j sub now
+  # shellcheck source=/dev/null
+  declare -F _agm_presence_rows >/dev/null || source "$AGM_HOME_DIR/lib/agm/presence.sh"
+  while IFS=$'\t' read -r actor age path; do
+    [[ -z "$actor" ]] || printf '%s\tedit\t%s\t%s\n' "$actor" "$age" "$path"
+  done < <(_agm_presence_rows "$job")
+  # anfsd's headless sessions of the job, not ended (its records: headless.sh)
+  declare -F anfsd_runs >/dev/null && [[ "${_AGM_ANFSD:-}" != stale ]] || return 0
+  now=$EPOCHSECONDS
+  while IFS=$'\t' read -r id state _ _ _ _ j sub _; do
+    [[ -n "$id" && "$j" == "$job" ]] || continue
+    ! _ag_ended "$state" || continue
+    _ag_epoch "$sub"
+    printf 'headless:%s\theadless\t%s\t%s\n' "${id: -8}" "$(( now - REPLY ))" "$state"
+  done < <(_ag_records 2>/dev/null)
+}
+
+# <seconds> as a person reads an age (45s, 3m, 2h), into REPLY
+_aj_age() {
+  local s="$1"
+  if (( s < 60 )); then REPLY="${s}s"; elif (( s < 3600 )); then REPLY="$(( s / 60 ))m"; else REPLY="$(( s / 3600 ))h"; fi
+}
+
+# The variables the sandbox of <job> sets, given this process's environment (the real one), a
+# line each: NAME TAB value (set), -NAME (unset), +PATH TAB <dirs> (put first on PATH)
+_aj_sandbox_vars() {
+  local job="$1" sb dir name origin base main k v rel base_dir wt d lib="" add=""
+  _aj_sandbox_dir "$job"; sb="$REPLY"
+  dir=$(_aj_job_dir "$job")
+  # the homes: XDG's, anfs's, and every exported <TOOL>_<CLASS>_HOME under XDG's real one
+  printf '%s\t%s\n' XDG_CONFIG_HOME "$sb/config" XDG_DATA_HOME "$sb/data" XDG_STATE_HOME "$sb/state" XDG_CACHE_HOME "$sb/cache"
+  printf '%s\t%s\n' ANFS_CONFIG_HOME "$sb/config/anfs" ANFS_DATA_HOME "$sb/data/anfs" ANFS_STATE_HOME "$sb/state/anfs" ANFS_CACHE_HOME "$sb/cache/anfs"
+  while IFS= read -r k; do
+    [[ "$k" =~ ^[A-Z][A-Z0-9_]*_(CONFIG|DATA|STATE|CACHE)_HOME$ ]] || continue
+    case "$k" in XDG_*_HOME|ANFS_CONFIG_HOME|ANFS_DATA_HOME|ANFS_STATE_HOME|ANFS_CACHE_HOME) continue ;; esac
+    case "${BASH_REMATCH[1]}" in
+      CONFIG) base_dir="$XDG_CONFIG_HOME" rel=config ;;
+      DATA) base_dir="$XDG_DATA_HOME" rel=data ;;
+      STATE) base_dir="$XDG_STATE_HOME" rel=state ;;
+      *) base_dir="$XDG_CACHE_HOME" rel=cache ;;
+    esac
+    v="${!k}"
+    case "$v" in "$base_dir"/*) printf '%s\t%s\n' "$k" "$sb/$rel/${v#"$base_dir"/}" ;; esac
+  done < <(compgen -e)
+  # mise keeps the real homes: the tools it installed and the configs it trusts stay as they are
+  [[ -n "${MISE_CONFIG_DIR:-}" ]] || printf '%s\t%s\n' MISE_CONFIG_DIR "$XDG_CONFIG_HOME/mise"
+  [[ -n "${MISE_DATA_DIR:-}" ]] || printf '%s\t%s\n' MISE_DATA_DIR "$XDG_DATA_HOME/mise"
+  [[ -n "${MISE_STATE_DIR:-}" ]] || printf '%s\t%s\n' MISE_STATE_DIR "$XDG_STATE_HOME/mise"
+  [[ -n "${MISE_CACHE_DIR:-}" ]] || printf '%s\t%s\n' MISE_CACHE_DIR "$XDG_CACHE_HOME/mise"
+  # the worktrees' tools first, in the job's order: a checkout's distro/bin (anfs's own) and each
+  # package's bin that holds a tool; anfs's library the job's, when a worktree has it
+  while IFS=$'\t' read -r name origin base main; do
+    [[ -n "$name" ]] || continue
+    wt="$dir/$name"
+    [[ ! -d "$wt/distro/bin" ]] || add+="${add:+:}$wt/distro/bin"
+    [[ -n "$lib" || ! -f "$wt/distro/lib/anfs/schema.sh" ]] || lib="$wt/distro/lib/anfs"
+    for d in "$wt"/packages/*/home/.local/bin; do
+      if [[ -d "$d" ]] && compgen -G "$d/*" >/dev/null; then add+="${add:+:}$d"; fi
+    done
+  done < <(_aj_job_repos "$job")
+  [[ -z "$lib" ]] || printf '%s\t%s\n' ANFS_LIB "$lib"
+  [[ -z "$add" ]] || printf '+PATH\t%s\n' "$add"
+  # the job's own (agm job env), and never a job's switch or a run's spool
+  printf -- '-%s\n' ANFS_JOB ANFS_JOB_SAID ANFS_EVENT_SPOOL
+  _aj_job_env "$job"
+  printf '%s\t%s\n' ANFS_SANDBOX "$job"
+}
+
+# `agm job sandbox __env <job>` (plumbing, agm.sh's hook): the sandbox made (its homes, the job's
+# TMPDIR), then its variables (_aj_sandbox_vars' lines). 75, said in one line, when an agent works
+# in the job; 3, silent, when <job> is no job (a directory under the jobs home that is none)
+cmd_job_sandbox___env() {
+  local job="${1:-}" sb name="" kind idle where k v
+  [[ -n "$job" && "$job" != */* && "$job" != .* && -f "$AJ_HOME/$job/.job.yml" ]] || exit 3
+  _aj_require_yq
+  IFS=$'\t' read -r name kind idle where < <(_aj_sandbox_agents "$job") || true
+  if [[ -n "$name" ]]; then
+    _aj_age "$idle"
+    if [[ "$kind" == headless ]]; then
+      echo "agm: job $job: the headless session $name works in it ($where): no sandbox in this shell" >&2
+    else
+      echo "agm: job $job: $name is working in it (an edit $REPLY ago): no sandbox in this shell" >&2
+    fi
+    exit 75
+  fi
+  _aj_sandbox_dir "$job"; sb="$REPLY"
+  mkdir -p -- "$sb/config" "$sb/data" "$sb/state" "$sb/cache" || anfs_die "could not make $(anfs_display "$sb")"
+  while IFS=$'\t' read -r k v; do
+    [[ "$k" != TMPDIR ]] || { mkdir -p -- "$v" && chmod 700 "$v"; } || anfs_die "could not make $(anfs_display "$v")"
+  done < <(_aj_job_env "$job")
+  _aj_sandbox_vars "$job"
+}
+
+# `agm job sandbox __roots` (plumbing, agm.sh's hook): the jobs home, then the scratches' root
+cmd_job_sandbox___roots() { _aj_sandbox_roots; }
+
+# The record's <WAS|IS> value of <NAME> into REPLY; 1 when it was unset (or is not recorded)
+_aj_sandbox_rec() {
+  local var="ANFS_SANDBOX_$1_$2"
+  REPLY="${!var-}"
+  [[ "$REPLY" == s* ]] || { REPLY=""; return 1; }
+  REPLY="${REPLY#s}"
+}
+
+# Run show again in the environment the shell had before the sandbox (the record's WAS values,
+# the PATH entries it added taken out), told the sandbox's (IS); nothing when not in one
+_aj_sandbox_reexec() {
+  local n rest p="" e add
+  local -a argv=(job sandbox show)
+  [[ -n "${ANFS_SANDBOX_CHANGED:-}" && -z "${_AGM_SANDBOX_REAL:-}" ]] || return 0
+  for n in $ANFS_SANDBOX_CHANGED; do
+    [[ "$n" =~ ^[A-Za-z_][A-Za-z0-9_]*$ && "$n" != PATH ]] || continue
+    if [[ -n "${!n+x}" ]]; then export "ANFS_SANDBOX_IS_$n=s${!n}"; else export "ANFS_SANDBOX_IS_$n=u"; fi
+    if _aj_sandbox_rec WAS "$n"; then export "$n=$REPLY"; else unset "$n"; fi
+  done
+  add=":${ANFS_SANDBOX_PATH:-}:" rest="$PATH:"
+  while [[ -n "$rest" ]]; do
+    e="${rest%%:*}" rest="${rest#*:}"
+    [[ "$add" == *":$e:"* ]] || p+="${p:+:}$e"
+  done
+  export PATH="$p" _AGM_SANDBOX_REAL=1
+  [[ -z "${1:-}" ]] || argv+=("$1")
+  ! anfs_json_on || argv+=(--json)
+  exec "$AGM_HOME_DIR/bin/agm" "${argv[@]}"
+}
+
+cmd_job_sandbox_show() {
+  local job sb on=false n before after bt at is rest name kind idle where
+  _aj_sandbox_reexec "${1:-}"
+  _aj_require_yq
+  _aj_sandbox_job "${1:-}"; job="$REPLY"
+  _aj_sandbox_dir "$job"; sb="$REPLY"
+  [[ -n "${ANFS_SANDBOX_CHANGED:-}" && "${ANFS_SANDBOX_IS_ANFS_SANDBOX:-s${ANFS_SANDBOX:-}}" == "s$job" ]] && on=true
+  anfs_field job "$job"
+  if $on; then anfs_field status on "in this shell"; else anfs_field status off "in this shell"; fi
+  if [[ -d "$sb" ]]; then anfs_field dir "$sb"; anfs_field made true
+  else anfs_field dir "$sb" "not made yet: the first entry makes it"; anfs_field made false
+  fi
+  while IFS=$'\t' read -r name kind idle where; do
+    [[ -n "$name" ]] || continue
+    _aj_age "$idle"
+    anfs_entry agents "$name" "$kind, $REPLY ago: $(anfs_display "$where")" kind="$kind" idle="$idle" path="$where"
+  done < <(_aj_sandbox_agents "$job")
+  $on || { anfs_detail; return 0; }
+  for n in $ANFS_SANDBOX_CHANGED; do
+    [[ "$n" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || continue
+    if [[ "$n" == PATH ]]; then
+      after="${ANFS_SANDBOX_PATH:-}" at="" rest="$after:"
+      while [[ -n "$rest" ]]; do at+="${at:+:}$(anfs_display "${rest%%:*}")" rest="${rest#*:}"; done
+      anfs_entry --text "PATH  (added first)  $at" changes PATH "" before="" after="$after"
+      continue
+    fi
+    is="ANFS_SANDBOX_IS_$n"
+    if _aj_sandbox_rec WAS "$n"; then before="$REPLY" bt=$(anfs_display "$REPLY"); else before="" bt="(unset)"; fi
+    if [[ -n "${!is+x}" ]]; then
+      if _aj_sandbox_rec IS "$n"; then after="$REPLY" at=$(anfs_display "$REPLY"); else after="" at="(unset)"; fi
+    elif [[ -n "${!n+x}" ]]; then after="${!n}" at=$(anfs_display "${!n}")
+    else after="" at="(unset)"
+    fi
+    anfs_entry --text "$n  $bt  $at" changes "$n" "" before="$before" after="$after"
+  done
+  anfs_detail
+}
+
+cmd_job_sandbox_remove() {
+  local job sb
+  _aj_sandbox_job "${1:-}"; job="$REPLY"
+  _aj_sandbox_dir "$job"; sb="$REPLY"
+  # on in the shell that runs this: its own environment (agm.sh's wrapper: the record's IS), or a
+  # sandbox's environment at all, whose homes are not the real ones
+  [[ "${ANFS_SANDBOX:-}" != "$job" && "${ANFS_SANDBOX_IS_ANFS_SANDBOX:-}" != "s$job" ]] &&
+    [[ -z "${ANFS_SANDBOX_CHANGED:-}" || -n "${_AGM_SANDBOX_REAL:-}" ]] ||
+    anfs_die_next "cd && agm job sandbox remove $job" "the sandbox of job $job is on in this shell, its homes in it: leave the job first"
+  if [[ ! -e "$sb" ]]; then
+    anfs_change "$job" keep plan "no sandbox: $(anfs_display "$sb") is not there"
+    anfs_changes_end "Nothing to remove"
+    return 0
+  fi
+  anfs_change "$job" remove plan "$(anfs_display "$sb"): the sandbox's homes and everything made in them"
+  anfs_changes_plan "Would delete job $job's sandbox" "deleting job $job's sandbox loses what was made in it" "Delete it?"
+  rm -rf -- "${sb:?}"
+  anfs_change "$job" remove "done" "$(anfs_display "$sb") deleted"
+  anfs_changes_end "Deleted job $job's sandbox"
+}
+
+topic_sandbox() {
+  cat <<'EOF'
+The person tries a job's commands in a shell that goes into the job: cd into
+<jobs home>/<job> (or below), or into its scratch (agm job path <job> scratch),
+and agm's shell snippet (~/.config/sh/20-tools/agm.sh: zsh's chpwd hook, or
+bash's PROMPT_COMMAND) turns the job's sandbox on, in that interactive shell
+alone:
+
+  XDG_CONFIG_HOME, XDG_DATA_HOME, XDG_STATE_HOME, XDG_CACHE_HOME
+                       <the job's scratch>/sandbox/{config,data,state,cache},
+                       made on the first entry
+  ANFS_*_HOME          in them (anfs/config ...), and every exported
+                       <TOOL>_<CLASS>_HOME that was under the real XDG home
+  MISE_*_DIR           the real ones: mise's tools and trusts stay
+  PATH                 the job's worktrees' distro/bin and packages' bins first
+  ANFS_LIB             the job's library, when a worktree has one
+  agm job env          the job's variables; ANFS_JOB unset
+  ANFS_SANDBOX=<job>   the marker (a prompt may show it)
+
+HOME stays. Leaving the job puts every variable back as it was (one that was
+unset, unset); going into another job switches. An agent working in the job
+(an edit there within AGM_JOB_AGENT_IDLE seconds, noted by agm's lifecycle
+hooks; or a headless session of the job's) keeps it off, said in one line.
+Agents' shells and scripts never run it (non-interactive), and nothing is
+written in the job's directory: the record of what changed is the shell's own
+environment (ANFS_SANDBOX_CHANGED, ANFS_SANDBOX_WAS_<NAME>).
+
+  agm job sandbox show       on in this shell?, where, the agents, and each
+                             variable changed: NAME BEFORE AFTER
+  agm job sandbox remove     delete its homes (the next entry starts clean)
+
+agm job remove takes the sandbox with the job's scratch.
+EOF
+}
+
 # --- merge ---------------------------------------------------------------------------------------
 
 # The source whose clone is <origin>, into REPLY (its id), "" when it is none (a space's repository)
@@ -861,6 +1167,10 @@ cmd_job_remove() {
   _aj_job_cache "$job"
   [[ -z "$REPLY" ]] || rm -rf "${REPLY:?}"
   rm -rf "${dir:?}"
+  # agm's notes of the agents that worked in it (lib/agm/presence.sh)
+  # shellcheck source=/dev/null
+  declare -F _agm_presence_remove >/dev/null || source "$AGM_HOME_DIR/lib/agm/presence.sh"
+  _agm_presence_remove "$job"
   if anfs_json_on; then anfs_result job "$job" removed true; else anfs_info "Removed job $job"; fi
 }
 
