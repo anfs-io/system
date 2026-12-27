@@ -44,7 +44,7 @@ flowchart LR
 
 ## 1. A space with a docs store
 
-A space is defined in your source by a `space.yml` and installed into the spaces' home (`~/.local/share/anfs/spaces`) by wsm. The repo
+A space is defined in your source by a `space.yml` and installed into its organisation's spaces (`~/.local/share/anfs/organizations/<org>/spaces`) by wsm. The repo
 its `dsm: {stores: {docs:}}` names is the space's docs store:
 
 ```sh
@@ -64,7 +64,7 @@ dsm:
 ```
 
 ```sh
-wsm install you/myapp       # ~/.local/share/anfs/spaces/you/myapp, with docs/ and myapp/ cloned in it
+wsm install you/myapp       # ~/.local/share/anfs/organizations/you/spaces/myapp, with docs/ and myapp/ cloned in it
 ```
 
 Then, in its `docs` (`wsm cd you/myapp`, then `cd docs`), give the store its id and its settings:

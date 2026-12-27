@@ -31,7 +31,7 @@ flowchart TB
   pcm --> HOST
   pmm --> HOST
   psm --> HOST
-  wsm --> SPACES["~/.local/share/anfs/spaces<br/>projects and their repos"]
+  wsm --> SPACES["~/.local/share/anfs/organizations/&lt;org&gt;/spaces<br/>projects and their repos"]
   anfs -->|runs the others| ppm
 
   HOST -->|events| LOG[("event log<br/>per space, on disk")]
@@ -98,9 +98,9 @@ A **stack** names resources of several kinds to install together:
 ## Spaces
 
 A **space** is a directory with a `space.yml` and a stable `id:`. wsm links a source's spaces into
-the spaces' home, `~/.local/share/anfs/spaces/<org>/<path>/` (that is,
-`$XDG_DATA_HOME/anfs/spaces`, beside the sources; wanted elsewhere, link that path; `wsm cd <space>`
-goes there), clones the repositories each declares, and links the skills it asks
+its organisation's spaces, `~/.local/share/anfs/organizations/<org>/spaces/<path>/` (that is,
+`$XDG_DATA_HOME/anfs/organizations`, beside the sources; `anfs path show space <org>/<path>` prints
+it, `wsm cd <space>` goes there), clones the repositories each declares, and links the skills it asks
 for. A space is where people and agents work on a project: its events are filed under its id.
 Its `space.yml` has the space's own keys at the top (`id`, `repositories`), then one block for
 each tool that reads a part of it, keyed by the tool's package and read by that tool alone:
@@ -217,17 +217,19 @@ Each tool keeps to its own directories and the XDG layout:
 | --- | --- | --- |
 | config | `~/.config/anfs/tools/<tool>/` | what you declare: `<tool>.local.env` (this machine's settings), beside the package's shipped `<tool>.env` |
 | state | `~/.local/state/anfs/tools/<tool>/` | what a tool recorded: install records, the event log, machines' runs |
-| data | `~/.local/share/anfs/tools/<tool>/` | content: source clones, volumes, disks, image builds |
+| data | `~/.local/share/anfs/tools/<tool>/` | a tool's own content: a service's binaries, the ui's bundle |
 | cache | `~/.cache/anfs/tools/<tool>/` | what can be rebuilt: ISOs, compose overrides |
 
-Your spaces and your agents' jobs are data too, beside the sources: `~/.local/share/anfs/spaces`
-and `~/.local/share/anfs/jobs` (`$XDG_DATA_HOME/anfs/`). The tools write nothing in
+What an organisation runs here is data too, beside the sources, each organisation in its own
+directory: `~/.local/share/anfs/organizations/<org>/` holds its spaces, its agents' jobs, its
+machines (their disks and snapshots) and its containers (their volumes); built images are the
+cache's, `~/.cache/anfs/images/<org>/<name>/<arch>`. The tools write nothing in
 your home directory outside these folders. The few files another program reads only from its own
 place are that program's, and the one package that needs each writes it, says so when it does,
 and takes it out when it is removed: ssh's `~/.ssh`, podman's settings on Linux, a harness's
 folder (`~/.claude`, `~/.agents`), macOS's `~/Library/LaunchAgents` and systemd's user units on Linux ([Files and
-settings](../concepts/files-and-settings.md) lists each). Wanted somewhere else,
-your spaces or jobs are a link you make at that path (`ln -s /data/spaces
-~/.local/share/anfs/spaces`): anfs moves neither.
+settings](../concepts/files-and-settings.md) lists each). Wanted somewhere else, move the root
+with `anfs path update data.organizations=/data/organizations`: it moves the content and what
+names it.
 
 `anfs implode` removes everything anfs installed and returns this machine to where it started.

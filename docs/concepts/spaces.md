@@ -45,11 +45,11 @@ wsm, the work space manager, is the tool for spaces. Its full reference is
 ## Two places: the source and your tree
 
 A space is written in a source and worked in on your machine. `wsm install acme/web` links the
-space's files into **the spaces' home**, `~/.local/share/anfs/spaces/acme/web/`, one link per
+space's files into **its organisation's spaces**, `~/.local/share/anfs/organizations/acme/spaces/web/`, one link per
 file, and clones the repositories its `space.yml` names into it. `wsm cd acme/web` goes there.
 
 ```text
-~/.local/share/anfs/spaces/acme/web/
+~/.local/share/anfs/organizations/acme/spaces/web/
   space.yml        a link to the source's file
   README.md        a link: the space's own files
   app/             a clone, yours to work in

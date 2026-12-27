@@ -24,29 +24,36 @@ Installing something, or running it, never writes into a config directory: what 
 learns as it runs is state. A secret a tool fetches for you (a tunnel's token, a database's
 generated password) is state too, readable only by you (0600, in a 0700 directory).
 
-## Your spaces and your jobs
+## What your organisations run, and what they publish
 
-Your spaces live in `~/.local/share/anfs/spaces`, and the jobs (a piece of work in its own git
-worktrees) in `~/.local/share/anfs/jobs`, both beside the sources in `~/.local/share/anfs/sources`.
-A job's scratch (what it throws away) is in `~/.cache/anfs/jobs/<job>/scratch` and its test VMs'
-projects in `~/.local/share/anfs/jobs/<job>/vms/`, so ending the job removes them.
+What an organisation publishes, its sources, is cloned in `~/.local/share/anfs/sources/<org>/<label>`.
+What it runs on this machine is in its own directory, `~/.local/share/anfs/organizations/<org>/`,
+a directory per kind it uses, made as it needs them:
 
-What an organisation runs on this machine besides is in its own directory,
-`~/.local/share/anfs/organizations/<org>/`: its machines (`machines/<name>/`: their disks, record
-and key, their snapshots in `snapshots/`) and its containers (`containers/<name>/`: their data in
-`volumes/<volume>`, and the definition each runs). Built images are rebuildable, used by every
-organisation's machines, so they are the cache's, by the definition they were built from:
-`~/.cache/anfs/images/<org>/<name>/<arch>`. A tool's own directory (`tools/<tool>`) holds the
-tool's own files only; `anfs validate` says if a resource was left there, and `anfs migrate` moves
-what an older layout kept there.
+```
+~/.local/share/anfs/organizations/<org>/
+  spaces/                 its root space; its subspaces inside (anfs/technical: spaces/technical)
+  jobs/<job>/             its jobs: each a piece of work in its own git worktrees, its test VMs in machines/
+  machines/<name>/        a machine's disks, record and key, its snapshots in snapshots/
+  containers/<name>/      a container's data, volumes/<volume>, and the definition it runs (anfs/postgres)
+```
+
+`cd` into an organisation and everything it runs is in view; nothing of two organisations can
+clash, and an organisation is backed up or moved as one directory. A job is in its space's
+organisation; its name and its number (its ports) are the machine's. Its scratch (what it throws
+away) is in `~/.cache/anfs/organizations/<org>/jobs/<job>/scratch`, so ending the job removes it
+with its test VMs. Built images are rebuildable, used by every organisation's machines, so they are
+the cache's, by the definition they were built from: `~/.cache/anfs/images/<org>/<name>/<arch>`. A
+tool's own directory (`tools/<tool>`) holds the tool's own files only; `anfs validate` says if a
+resource was left there, and `anfs migrate` moved what an older layout kept there.
 
 One file says where each of these goes, the **paths register** (`anfs path list`: each activity,
 its directory, and where that was set). `anfs path show <activity>` prints one (`anfs path show
-scratch --job navy -p` makes it). To keep one on another disk, move its root:
-`anfs path update data.jobs=/Volumes/fast/jobs` moves the content, writes `paths:` in your
-`machine.yml`, makes the links and git worktrees that named the old place name the new one, and
-installs each space again; `anfs path update data.jobs=` moves it back. It refuses a place that is
-not empty. The environment's `ANFS_DATA_JOBS_HOME` (one per root) wins over both.
+space anfs/technical`, `anfs path show scratch --job navy -p` makes it). To keep one on another
+disk, move its root: `anfs path update cache.images=/Volumes/fast/images` moves the content, writes
+`paths:` in your `machine.yml`, makes the links and git worktrees that named the old place name the
+new one, and installs each space again; `anfs path update cache.images=` moves it back. It refuses a
+place that is not empty. The environment's `ANFS_CACHE_IMAGES_HOME` (one per root) wins over both.
 
 ## Where the packages' files go
 

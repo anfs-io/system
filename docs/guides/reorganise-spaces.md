@@ -30,8 +30,8 @@ wsm repo move website marketing -n
 repo     acme/website -> acme/marketing/website
 edit     ~/.local/share/anfs/sources/acme/anfs/spaces/space.yml: its entry out (1 line)
 edit     ~/.local/share/anfs/sources/acme/anfs/spaces/marketing/space.yml: the entry in
-move     ~/.local/share/anfs/spaces/acme/website -> ~/.local/share/anfs/spaces/acme/marketing/website (one rename: its changes, stashes and branches with it)
-repair   ~/.local/share/anfs/jobs/new-pages/website (a worktree of it: git worktree repair)
+move     ~/.local/share/anfs/organizations/acme/spaces/website -> ~/.local/share/anfs/organizations/acme/spaces/marketing/website (one rename: its changes, stashes and branches with it)
+repair   ~/.local/share/anfs/organizations/acme/jobs/new-pages/website (a worktree of it: git worktree repair)
 commit   ~/.local/share/anfs/sources/acme/anfs (not committed: --commit does it)
 ```
 

@@ -80,7 +80,7 @@ A file's machine is <project>/<name> everywhere else: <project> is the
 directory's name, as Compose's, or the file's name:. Two directories of one
 name are one project, as in Compose: give one a name:. Its disk and record
 are in machines/<project>/<name>/ of its directory's organisation (a space's;
-any other directory's, this host's own), its ssh Host is
+a job's test VM's in the job, jobs/<job>/machines/), its ssh Host is
 <name>.<project>, and moving or deleting the directory leaves it an orphan
 (pmm list), which `pmm remove <project>/<name>` removes; a `pmm up` in its
 new place (the same project's file) takes it back. A machine made

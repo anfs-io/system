@@ -58,7 +58,7 @@ both. Two of anfs's apply to every tool that writes into a source:
 | `pcm` | [packages/pcm](../../packages/pcm/README.md) | the container manager: podman compose services with their settings and dependencies |
 | `pmm` | [packages/pmm](../../packages/pmm/README.md); `pmm help`, and its topics: `machines`, `projects`, `resource`, `networks`, `images`, `provisioners`, `builds`, `user-data` | the machine manager: VMs built from images, run on qemu or tart |
 | `psm` | [packages/psm](../../packages/psm/README.md) | the personal skills manager: agent skills at the user scope, a source's linked live, the rest through the skills CLI |
-| `wsm` | [packages/wsm](../../packages/wsm/README.md) | the work space manager: spaces from sources, linked into `~/.local/share/anfs/spaces` |
+| `wsm` | [packages/wsm](../../packages/wsm/README.md) | the work space manager: spaces from sources, linked into each organisation's `~/.local/share/anfs/organizations/<org>/spaces` |
 | `dsm` | [packages/dsm](../../packages/dsm/README.md), [FORMAT.md](../../packages/dsm/FORMAT.md) | the document store manager: a space's docs store, its items, documents, questions and register; their pages in the dashboard |
 | `hrm` | [packages/hrm](../../packages/hrm/README.md) | the human resource manager: people's records, their identities and levels, and the seats they fill in a space |
 | `dvm` | [packages/dvm](../../packages/dvm/README.md) | a host's record, its public keys and its joins to the hubs it shares spaces through, as their leaf (`anfs device`) |

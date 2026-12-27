@@ -32,7 +32,6 @@ EOF
   [ "$(command -v qemu-img)" = "$T/bin/qemu-img" ]
   export PMM_ORG=acme
   O="$PMM_DATA_HOME" ORGS="$XDG_DATA_HOME/anfs/organizations" B="$XDG_CACHE_HOME/anfs/images"
-  J="$XDG_DATA_HOME/anfs/jobs" S="$XDG_DATA_HOME/anfs/spaces"
   # a build, its key, a machine on it with a snapshot, a job's test VM, a space's project's machine
   mkdir -p "$O/images/deb/arm64" "$O/keys/deb" "$O/machines/web1" "$O/snapshots/web1/s1" "$O/snapshots/web1/.layers"
   printf 'id: anfs/deb\nname: deb\narch: arm64\nbackend: qemu\ncache_key: k1\ndisk: k1.qcow2\n' > "$O/images/deb/arm64/meta.yml"
@@ -44,12 +43,12 @@ EOF
   qemu-img create -q -f qcow2 -b "$BASE" -F qcow2 "$O/snapshots/web1/.layers/l1.qcow2"
   cp "$O/machines/web1/state.yml" "$O/snapshots/web1/s1/state.yml"
   ln -s ../.layers/l1.qcow2 "$O/snapshots/web1/s1/disk.qcow2"
-  mkdir -p "$J/navy/vms/vm1" "$O/machines/vm1/m"
-  : > "$J/navy/vms/vm1/pmm.yml"
-  printf 'image: anfs/deb\nbackend: qemu\nfile: %s\nproject: vm1\n' "$J/navy/vms/vm1/pmm.yml" > "$O/machines/vm1/m/state.yml"
-  mkdir -p "$S/anfs/tech/lab" "$O/machines/lab/a"
-  : > "$S/anfs/tech/lab/pmm.yml"
-  printf 'image: anfs/deb\nbackend: tart\nfile: %s\nproject: lab\n' "$S/anfs/tech/lab/pmm.yml" > "$O/machines/lab/a/state.yml"
+  mkdir -p "$ORGS/anfs/jobs/navy/machines/vm1" "$O/machines/vm1/m"
+  : > "$ORGS/anfs/jobs/navy/machines/vm1/pmm.yml"
+  printf 'image: anfs/deb\nbackend: qemu\nfile: %s\nproject: vm1\n' "$ORGS/anfs/jobs/navy/machines/vm1/pmm.yml" > "$O/machines/vm1/m/state.yml"
+  mkdir -p "$ORGS/anfs/spaces/tech/lab" "$O/machines/lab/a"
+  : > "$ORGS/anfs/spaces/tech/lab/pmm.yml"
+  printf 'image: anfs/deb\nbackend: tart\nfile: %s\nproject: lab\n' "$ORGS/anfs/spaces/tech/lab/pmm.yml" > "$O/machines/lab/a/state.yml"
   export ANFS_MIGRATE_MAP="$T/map.tsv"
   : > "$ANFS_MIGRATE_MAP"
 }
@@ -61,7 +60,7 @@ EOF
   [[ "$output" == *"keys/deb"*"images/anfs/deb/.key"* ]]
   [[ "$output" == *"machines/web1"*"organizations/acme/machines/web1"* ]]
   [[ "$output" == *"snapshots/web1"*"acme/machines/web1/snapshots"* ]]
-  [[ "$output" == *"machines/vm1/m"*"organizations/acme/machines/vm1/m"* ]]
+  [[ "$output" == *"machines/vm1/m"*"anfs/jobs/navy/machines/vm1/m"* ]]
   [[ "$output" == *"machines/lab/a"*"organizations/anfs/machines/lab/a"* ]]
   [[ "$output" == *"rebase"* ]]
   [ -f "$O/machines/web1/state.yml" ] && [ ! -e "$ORGS/acme" ] && [ ! -e "$B" ]
@@ -79,7 +78,7 @@ EOF
   [ "$(yq -r .base "$M/state.yml")" = "$NB" ]
   [ "$(cat "$M/disk.qcow2.backing")" = "$NB" ]
   [ "$(cat "$M/snapshots/.layers/l1.qcow2.backing")" = "$NB" ]
-  [ -f "$ORGS/acme/machines/vm1/m/state.yml" ]
+  [ -f "$ORGS/anfs/jobs/navy/machines/vm1/m/state.yml" ]
   [ -f "$ORGS/anfs/machines/lab/a/state.yml" ]
   [ ! -e "$O/machines" ] && [ ! -e "$O/snapshots" ] && [ ! -e "$O/images" ] && [ ! -e "$O/keys" ]
   grep -q "^$O/machines/web1	$M\$" "$ANFS_MIGRATE_MAP"
@@ -109,8 +108,8 @@ EOF
 @test "a machine made after: in this host's organisation, its own key in it" {
   run mach_place web2
   [ "$output" = "$ORGS/acme/machines/web2" ]
-  PMM_PROJECT_DIR="$J/navy/vms/vm1" run mach_place vm1/x
-  [ "$output" = "$ORGS/acme/machines/vm1/x" ]
-  PMM_PROJECT_DIR="$S/anfs/tech/lab" run mach_place lab/y
+  PMM_PROJECT_DIR="$ORGS/anfs/jobs/navy/machines/vm1" run mach_place vm1/x
+  [ "$output" = "$ORGS/anfs/jobs/navy/machines/vm1/x" ]
+  PMM_PROJECT_DIR="$ORGS/anfs/spaces/tech/lab" run mach_place lab/y
   [ "$output" = "$ORGS/anfs/machines/lab/y" ]
 }

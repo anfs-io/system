@@ -604,7 +604,9 @@ lifecycle: {product: postgresql}            # its endoflife.date product (pcm up
   plain name is the file's service first, then the catalog's. `up`, `down`, `validate` with none
   named act on the project. Its volumes are Compose's (named ones, `<project>_<name>`, and bind
   mounts as written; only an anonymous one fails validate); `svc_volumes` (pcm's data dir for a
-  service: `$PCM_VOLUMES_HOME/<name>`, a project's `$PCM_DATA_HOME/projects/<project>`),
+  service: its container's `volumes/` in the organisation that runs it,
+  `organizations/<org>/containers/<name>/volumes/` (`anfs path show container`), a project's
+  `$PCM_DATA_HOME/projects/<project>`),
   `pcm_state_dir`, `pcm_local_env` and `override_file` keep a project's things apart from a
   catalog service of the same name. Its variables are Compose's (`.env`) unless an `.env.schema`
   is beside it; no `container.yml` is needed. `x-pcm.depends_on` from a project names anything in
@@ -616,8 +618,8 @@ lifecycle: {product: postgresql}            # its endoflife.date product (pcm up
   time), `remove [-y] <service> <snapshot>` (its images, data and record; never the active one).
   `pcm reset [-y] <service> [snapshot]` goes back to one. The old `pcm snapshot <service> [name]` is
   64, naming the new form (`snapshot_old_form`, from `bin/pcm`). `pcm show` prints (lib/anfs/detail.sh; keys in "Detail views and --json"), all derived: the fields, each compose service's image (or
-  `built from <context>/Containerfile`), ports, data (`$PCM_VOLUMES_HOME/<name>/` and its bind
-  mounts), the `.env.schema` names (`@sensitive` ones as `Secrets`, never values), deps,
+  `built from <context>/Containerfile`), ports, data (`organizations/<org>/containers/<name>/volumes/`
+  and its bind mounts), the `.env.schema` names (`@sensitive` ones as `Secrets`, never values), deps,
   ingress and privileges; so a container README keeps only what it can't derive.
 - **`memory:` is the limit**: pcm's override sets it as every compose service's `mem_limit`,
   whatever compose says, and validate errors when compose sets a different `mem_limit`.
@@ -974,7 +976,7 @@ images/<name>/                 an image (a kind of its own, beside machines/): i
 - **A machine's first boot is cloud-init's** (`user_data:`, `lib/pmm/cloudinit.sh`,
   units/machines/09; `pmm help user-data`). A machine on an image whose root is a distro's cloud
   image (`cloud_image:`, below: core's `debian-13`, `fedora-44`) gets a NoCloud seed at create:
-  `$PMM_DATA_HOME/machines/<name>/seed/` (meta-data, user-data, network-config, kept to be read)
+  the machine's own directory's `seed/` (`organizations/<org>/machines/<name>/seed/`: meta-data, user-data, network-config, kept to be read)
   and `seed.iso`, an ISO 9660 volume labelled `CIDATA` that bsdtar writes (macOS ships it,
   anfs/qemu installs it on Linux; no xorriso, mkisofs or mtools), attached read-only at every
   `up` (`qemu_argv_seed`, which also gives the disk `bootindex=0`: a cloud image boots from its
@@ -1248,8 +1250,10 @@ images/<name>/
     copies back. A push whose build the far side has (`image show --json`) copies nothing. The
     far pmm is `$PMM_REMOTE_PMM` with `$PMM_REMOTE_PATH` before PATH (a non-interactive ssh
     shell has no rc). Tests replace `PMM_SSH` with `tests/stubs/fake-remote-ssh` (a second HOME).
-- **Access is by key only.** Each root image has its own ed25519 key in `$PMM_DATA_HOME/keys/`
-  (an ISO image has it in the image; a cloud image's is given by the seed at each boot);
+- **Access is by key only.** Each root image has its own ed25519 key, kept with its build and
+  copied into each machine made from it (the machine's directory, `organizations/<org>/machines/
+  <name>/`; anfs-384f5 Q12) (an ISO image has it in the image; a cloud image's is given by the
+  seed at each boot);
   the user's password is locked unless `user.password_hash` is set. ssh is forwarded on
   127.0.0.1 only.
 - **qemu**: hvf on macOS and kvm on Linux for a guest of the host's arch, TCG emulation
@@ -1276,8 +1280,11 @@ images/<name>/
   not shrink); on a cloud image cloud-init's growpart and resizefs grow the root at the build's
   boot, as at a machine's with `disk:`; one installed from an ISO gets a note, and a provision
   step grows its partitions.
-- **Where things are**: builds in `$PMM_DATA_HOME/images/<name>/<arch>/`, keys in
-  `$PMM_DATA_HOME/keys/<name>/`, what an installer kind generates (an admin password) in
+- **Where things are** (the paths register, anfs-384f5): builds by their definition in the cache,
+  `~/.cache/anfs/images/<org>/<name>/<arch>/` (`anfs path show image`: rebuildable, used by every
+  organisation's machines), a machine's disks, record, key and `snapshots/` in the organisation that
+  runs it, `organizations/<org>/machines/<name>/` (`anfs path show machine`; a job's test VM in
+  the job, `organizations/<org>/jobs/<job>/machines/<name>/`), what an installer kind generates (an admin password) in
   `$PMM_STATE_HOME/installs/<name>/` (0700; STATE, as pcm's generated role passwords are), exports in `$PMM_DATA_HOME/exports/`, pushed and pulled files
   waiting for their import in `$PMM_CACHE_HOME/inbox/`, build workspaces and logs
   in `$PMM_STATE_HOME/{build,logs}`, ISOs in anfs's store (`lib/anfs/iso.sh`). Settings that are
@@ -1979,13 +1986,17 @@ help` documents the commands.
     `$WSM_STATE_HOME/backup/<source>/<path>` (`.1`, `.2` when taken). Nothing restores it, not
     `remove` (there is no record). An obstacle on the way (a file where a directory goes) is never
     moved.
-- **One root**, the spaces' home: `$XDG_DATA_HOME/anfs/spaces` (`ANFS_DATA_HOME`'s `spaces/`),
-  a standard with no setting (paths.sh's `anfs_spaces_home`, which every reader calls, the
-  claude hook's gate the same path without a fork; anfs-46eb9, anfs-72pd1). A source's spaces are always under `<root>/<source>/`; there is no DIR argument. A root inside a
-  source checkout is refused.
-- **Nothing in home outside XDG** (anfs-46eb9): the spaces' home and the jobs home are
-  `$XDG_DATA_HOME/anfs/{spaces,work}`, beside the sources, a standard with no setting (no
-  `WSM_SPACES_HOME`, no `ANFS_JOBS_HOME`): no old place is read and wsm moves neither
+- **Each organisation's spaces are its own** (anfs-384f5): `organizations/<org>/spaces/` under the
+  paths register's `data.organizations` root (`$XDG_DATA_HOME/anfs/organizations`), the root
+  space's directory, its subspaces below: the space `<org>/<rest>` is
+  `organizations/<org>/spaces/<rest>` (paths.sh's `anfs_space_dir`, `anfs_space_path` the other way,
+  `anfs_spaces_dirs` each organisation's; `anfs path show space <org>/<rest>`; the claude hook's
+  gate the same paths without a fork; anfs-46eb9, anfs-72pd1). There is no DIR argument. A root
+  inside a source checkout is refused.
+- **Nothing in home outside XDG** (anfs-46eb9): the spaces and the jobs are each organisation's,
+  `$XDG_DATA_HOME/anfs/organizations/<org>/{spaces,jobs}`, beside the sources, the paths register's
+  (no `WSM_SPACES_HOME`, no `ANFS_JOBS_HOME`): no old place is read (`anfs migrate` moved them
+  once) and wsm moves neither
   (anfs-72pd1; elsewhere is the person's own link at that path; no command says where they
   are, the path is the standard: `wsm ls`/`wsm show --json` give each space's `dir`; wsm's
   README, "The homes"). A path another program reads only
@@ -2101,8 +2112,8 @@ help` documents the commands.
   puts what it said first in the session's context. agm's runner (`agm hook run start`) does not:
   it is a read (its grant), and `wsm exec` writes.
 - **Claude Code settings** (agents/06b2, the status line; moved to anfs/claude by agents/06's to-stack): **core does not depend on any one coding agent.** Core owns what every harness uses: leases, events, `agm __listen --hook`, the space's coordinator policy (`agm.coordinator`) and its recorded `coordinator.policy`, the summary of what waits on the person (`agm message count`). The glue for one harness is that harness's package, `stack/<harness>`: Claude Code's adapter (`~/.local/lib/wsm.d/claude/hook`: it extends wsm, whose contract it implements) and the writer of its hooks and status line into `~/.claude/settings.json` (`~/.local/lib/wsm.d/claude/settings install|remove|status`, run by anfs/claude's `install.sh`; no setting of its own: whether a space shows anything is its `wsm.anfs`, above) are anfs/claude's, described in that package's README. A second harness is a new `stack/<harness>`, with no change here. wsm writes no Claude Code settings: not the person's `~/.claude/settings.json`, not a space's `.claude/`; `wsm ls` says nothing of them (`settings status` does).
-- **No spaces' home in the shell**: `sh/20-tools/wsm.sh` exports nothing of the kind; a coding
-  agent's hooks derive the spaces' home from `XDG_DATA_HOME` themselves (Claude Code's: anfs/claude's
+- **No spaces' directory in the shell**: `sh/20-tools/wsm.sh` exports nothing of the kind; a coding
+  agent's hooks derive the organisations' spaces from `XDG_DATA_HOME` themselves (Claude Code's: anfs/claude's
   adapter, anfs-72pd1).
 - **The tree mirrors the source, both ways.**
   - `wsm create [SOURCE/]PATH` creates a space in the source: a qualified id anywhere, a bare path
@@ -2500,19 +2511,40 @@ person declared.
 | --- | --- | --- | --- |
 | CONFIG | what the person declares: by hand, or by an explicit `set`/`add` command; **never** as a side effect of another command or an install. Also what a package links there (a declaration in a repo) and the local resource directories | `$XDG_CONFIG_HOME/anfs/tools/<tool>` (`<TOOL>_CONFIG_HOME`) | `<tool>.env` (linked), `<tool>.local.env` (`config set`), `machine.yml` (`anfs organization create`), `isos.yml` (`iso catalog create`), pcm's `containers/` and pmm's `machines/` (the `local` source, like Quadlet's `~/.config/containers/systemd`) |
 | STATE | what a tool records about what it did | `$XDG_STATE_HOME/anfs/tools/<tool>` | trackers, stack records, backups, a machine's run (`run/<name>/`, its pid with it), pmm's `ssh_config`, pcm's `containers/<name>/state.env` (a fetched tunnel token, the shared postgres's generated role passwords), pmm's `installs/<image>/` (what an installer kind generates: an admin password), the event log, the reports' records and the interaction candidates (`anfs/events/`, `anfs/reports/`, `anfs/interactions/`), the test runs' history (`anfs/tests/<YYYY-MM>.jsonl`, Testing), anfsd's runs (`anfsd/runs/<run id>/`) |
-| DATA | content a tool manages | `$XDG_DATA_HOME/anfs/tools/<tool>` | sources, volumes, disks, builds, keys, ruby's `default-gems` (a list packages add to) |
+| DATA | content a tool manages, its own: what a person names is not here (below) | `$XDG_DATA_HOME/anfs/tools/<tool>` | a service's binaries (`anfsd/<version>`), the ui's bundle, a schema, ruby's `default-gems` (a list packages add to) |
 | CACHE | what can be rebuilt | `$XDG_CACHE_HOME/anfs/tools/<tool>` | compose overrides, ISOs, update stamps |
+
+What an organisation publishes and what it runs are not a tool's (anfs-384f5, planet): the sources
+are `$XDG_DATA_HOME/anfs/sources/<org>/<label>`; what an organisation runs on this host is
+`$XDG_DATA_HOME/anfs/organizations/<org>/<kind>/`, a directory per kind it uses (`spaces/`,
+`jobs/`, `machines/<name>` with its `snapshots/`, `containers/<name>/volumes/`), made as its kinds
+need them, so an organisation is removed, backed up or moved as one directory; built images are the
+cache's, by their definition, `$XDG_CACHE_HOME/anfs/images/<org>/<name>/<arch>`. An instance is in
+the organisation that runs it (the one whose space declares it; the person's own for this host's),
+its definition's address (`anfs/postgres`) recorded in it; a service several organisations use is
+run by one and named by address by the others. `tools/<tool>` is a tool's own files only: `anfs
+validate` fails a resource left there.
 | RUNTIME | sockets and temp files that die with the session | Linux: `$XDG_RUNTIME_DIR`; macOS: `/tmp` (socket paths are short) or `$TMPDIR`; always overridable for tests | pmm's sockets (`PMM_SOCK_DIR`, default `$XDG_RUNTIME_DIR/pmm` on Linux, `/tmp/pmm-<uid>` on macOS), anfs's RPC sockets (systemd's `%t`), ppm's message file (`$TMPDIR`) |
 
 - **The paths register says where every activity's files go** (anfs-61j5z; `distro/lib/anfs/paths`,
   read by `roots.sh`): a tool's (`tools/<tool>` in each base), a source's clone
-  (`sources/<org>/<label>`), a space (`spaces/<space>`), a job's worktrees (`jobs/<job>`), its
-  scratch (the cache's `jobs/<job>/scratch`; no job, `scratch/<name>`) and its test VMs' pmm
-  projects (`jobs/<job>/vms/<name>`). Whatever ends a thing comes first in its path, so ending it
-  removes one directory. `paths.sh`, `anfs_tool_paths`, `anfs_spaces_home` and `anfs_jobs_home` read
-  it, and nothing else builds those paths: a tool asks (`anfs_path_reply <activity> <base>
-  <key>=<value>...`), a person or an agent runs `anfs path show` (or `agm job path <job>
-  scratch|vms`). A root (a base and a template's first word: `data.jobs`, `cache.scratch`) is the
+  (`sources/<org>/<label>`), an organisation's (`organizations/<org>`, in data and cache), a space
+  (`organizations/<org>/spaces/<path>`), a job's worktrees (`organizations/<org>/jobs/<job>`), its
+  scratch (the cache's `organizations/<org>/jobs/<job>/scratch`; no job, `scratch/<name>`), its test
+  VMs' pmm projects (`organizations/<org>/jobs/<job>/machines/<name>`), a machine
+  (`organizations/<org>/machines/<name>`), a container (`organizations/<org>/containers/<name>`) and
+  a built image (the cache's `images/<org>/<name>/<arch>`). A job's organisation is its space's,
+  found from its directory (`anfs_job_org`: a job's name and number are host-wide), so `--job`
+  alone names it. Whatever ends a thing comes first in its path, so ending it removes one
+  directory. `paths.sh` (`anfs_tool_paths`, `anfs_space_dir`, `anfs_space_path`) and `job.sh`
+  (`anfs_job_dir`, `anfs_jobs_dirs`) read it, and nothing else builds those paths: a tool asks
+  (`anfs_path_reply <activity> <base> <key>=<value>...`), a person or an agent runs `anfs path
+  show` (or `agm job path <job> scratch|vms`). The kinds whose instances are there name their
+  activity (the kinds register's `path:`: spaces, jobs, machines, containers, images,
+  organizations; `anfs kind show`). The layout moved once, by `anfs migrate` (lib/anfs/migrate.sh:
+  each package's declared step, `meta: migrate`, then core's passes over the links, the git
+  worktrees and anfs's records). A root (a base and a template's first word: `data.organizations`,
+  `cache.images`, `cache.scratch`) is the
   one thing a machine moves: the environment's `ANFS_<BASE>_<WORD>_HOME`, then `machine.yml`'s
   `paths:` (written by `anfs path update`, which moves the content and what names it), then the
   register. `<TOOL>_*_HOME` stay, as the environment's overrides (a test's).
@@ -4140,8 +4172,9 @@ key (Layering).
   anfs-6koq4); `merge`
   fast-forwards a job into its repos' main after anfsd's lander's checks, with `source.updated`
   (anfs-591ku; never pushes). A job is
-  `<jobs home>/<job>/` (`$XDG_DATA_HOME/anfs/jobs`, a standard with no setting: job.sh's
-  `anfs_jobs_home`): a worktree of each repo on the branch `<job>` and
+  `organizations/<org>/jobs/<job>/` in its space's organisation (`$XDG_DATA_HOME/anfs/organizations`,
+  the paths register's; job.sh's `anfs_job_dir`, which finds the organisation that has it: a job's
+  name and number are host-wide; anfs-384f5): a worktree of each repo on the branch `<job>` and
   `.job.yml`; its number gives its isolation variables ("Jobs testing at once"). anfsd's dispatch
   runs `agm job new|path|env` for a rule's `job:` (anfs/anfsd depends on anfs/agm); `agm job
   cd` is agm's shell function (`20-tools/agm.sh`, through `_anfs_cd`). `ANFS_JOB=<job> <tool>`
@@ -4238,7 +4271,7 @@ herdr, Firstmate. The commands are agm's ("agm: harnesses, sessions, the coordin
   lease's, or another listener took over. Idle: about 0.1 s of CPU in 10 s with renewals.
 - **Time** is `_anfs_lease_now`: with `ANFS_TEST=1`, `ANFS_LEASE_NOW` (a number or `@FILE`) is the
   clock (the tests' TTLs and back-off).
-- **A harness's adapter** takes the coordinator for its session (`agm coordinator claim`) and runs `agm __listen --hook` for it; it is the harness's package, not core's. Claude Code's is anfs/claude's `~/.local/lib/wsm.d/claude/hook` (agents/06b, 06b2; its README: the entries, the spaces' home gate, the verified Claude Code process, candidates only at a space's root, the status line, the messages line). It sources core's libraries (`lease.sh`, `events.sh`: the layering rule) and reads what core records: the lease, the space's `coordinator.policy`, `agm message count --json`. First, in every entry, `anfs_space_enabled <space id>` (the space's `anfs:`, else wsm's `WSM_ANFS`): `none` and it does nothing at all. Its events' actor is `claude:<session 8>` (events.sh's detection, its package's `meta.actor`); its per-session files are `$ANFS_STATE_HOME/claude/<session id>.{messages,lease}`.
+- **A harness's adapter** takes the coordinator for its session (`agm coordinator claim`) and runs `agm __listen --hook` for it; it is the harness's package, not core's. Claude Code's is anfs/claude's `~/.local/lib/wsm.d/claude/hook` (agents/06b, 06b2; its README: the entries, the spaces gate (an organisation's spaces/), the verified Claude Code process, candidates only at a space's root, the status line, the messages line). It sources core's libraries (`lease.sh`, `events.sh`: the layering rule) and reads what core records: the lease, the space's `coordinator.policy`, `agm message count --json`. First, in every entry, `anfs_space_enabled <space id>` (the space's `anfs:`, else wsm's `WSM_ANFS`): `none` and it does nothing at all. Its events' actor is `claude:<session 8>` (events.sh's detection, its package's `meta.actor`); its per-session files are `$ANFS_STATE_HOME/claude/<session id>.{messages,lease}`.
 - **The summary of what waits on the person**: anfsd's `~/.local/state/anfs/tools/anfsd/inbox/summary.json` (runtime's `internal/land`: per space id the pending approvals and unhandled items, the oldest, the first two items as STEP WHAT; one compact line), read through anfsd's library by `agm message count --json` (agm's hot path, before its libraries load), what an adapter prints a session's messages line from.
 - Tests: `packages/agm/tests/coordinator.bats`, `listen.bats` (holders are `sleep`s; a 0.05 s tick and
   waits for the listener's rounds), `listen-idle.bats` (the CPU bound is the difference of a 7 s and
@@ -5297,7 +5330,7 @@ Three levels of ownership for an individual file: ppm owns it (default), *you* o
 
 - `ppm file claim <file...> [--repo REPO] [--package NAME]` copies files into `REPO/NAME/home/` and links them from there (`anfs_link_one`, that file only). The default repo is `$PPM_DEFAULT_REPO` (default: your own repo, `ppm_user_repo`; settable in `ppm.local.env`). The default package has the same name as the owning package. A new package with a different name gets `depends: [<owner>]`.
 - `ppm file adopt <repo/package> <file...>` is `claim` for files no package owns yet (`ppm file claim <file...> --package repo/package`; `--package` accepts that form everywhere). The target is mandatory and the package is created if missing. Directories are refused: pass `dir/*` and let the shell expand it, so exactly the named files move. Directories are always real with a link per file, so files a tool creates there later stay local until added too.
-- **Never put a space in a package**: a space is a directory with a `space.yml` under a source's `spaces/`, and wsm links it into the spaces' home (and implode unlinks it). A space stowed by ppm would be files no tool can remove. Files in a wsm tree go into the source with `wsm file adopt`, not `ppm file adopt`.
+- **Never put a space in a package**: a space is a directory with a `space.yml` under a source's `spaces/`, and wsm links it into its organisation's spaces (`organizations/<org>/spaces/`; implode unlinks it). A space stowed by ppm would be files no tool can remove. Files in a wsm tree go into the source with `wsm file adopt`, not `ppm file adopt`.
 - Protected files are refused by `claim`/`add` (unprotect first): claim would link them again.
 - A path inside a directory link (`~/.local/lib/pcm/x.sh`) is refused by `claim`, `add` and
   `protect`: it is a file of the source itself ("inside anfs/pcm's directory link
@@ -5440,8 +5473,9 @@ code by path under a temp `HOME`, and `agm job run`/`env` and every test helper 
 
 - **`lib/anfs/job.sh`** (bootstrap set): only the copy run as `~/.local/bin/<tool>` hands over
   (`$HOME` as given or canonical), so a job's copy, a test's or a checkout run by path never does:
-  no loop, no marker. The job is `<jobs home>/$ANFS_JOB` (`anfs_jobs_home`) with a `.job.yml`; none, or
-  a name with a `/` or a leading dot: `anfs: no job <job> in <jobs home> (agm job list)`, exit 64. The
+  no loop, no marker. The job is `organizations/<org>/jobs/$ANFS_JOB` (`anfs_job_dir`: the one
+  organisation that has it) with a `.job.yml`; none, or a name with a `/` or a leading dot: `anfs:
+  no job <job> in <dir> (agm job list)`, exit 64. The
   copy: the installed link's text reads `.../sources/<org>/<label>/<rest>`, the copy is
   `<job>/<label>/<rest>` (`<job>/<org>/<rest>` for a default source, `<label>` anfs) when the job
   has that worktree and the file; then `exec`, arguments
