@@ -31,6 +31,12 @@
 # launchctl and systemctl are called through _anfs_svc_launchctl/_systemctl, and the platform is
 # ANFS_SERVICE_OS (macos, linux) when set, so tests stub them.
 #
+# In a job's sandbox (ANFS_SANDBOX, agm's dowel: its own XDG homes, HOME the person's) nothing is
+# written, loaded, stopped, removed, restarted or signalled (paths.sh's anfs_host_ok, anfs-xdfw1):
+# the label and the unit are the host's, so it would be the live service, given the sandbox's
+# environment and the job's code. Refused: its message, and 1 (anfs_service_restart: 2). The state
+# (anfs_service_state, anfs_timer_state, anfs_service_units) is read as ever.
+#
 # Linger (Linux, anfs-bfq9): a user unit runs without a login only while systemd lingers for the
 # user. Loading a unit turns it on when it is off (anfs_service_linger): loginctl (polkit's
 # set-self-linger, allowed to an active session's user without a password), then sudo -n, else the
@@ -50,6 +56,14 @@ ANFS_SVC_UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 ANFS_SVC_AGENT_DIR="$HOME/Library/LaunchAgents"
 
 _anfs_svc_xml() { local s="${1//&/&amp;}"; s="${s//</&lt;}"; printf '%s' "${s//>/&gt;}"; }
+
+# Whether this process may change <spec>: not from a job's sandbox (anfs_host_ok), its label or
+# unit named. REPLY is left as it was (the callers' unit file)
+_anfs_svc_host_ok() {
+  [[ -n "${ANFS_SANDBOX:-}" ]] || return 0
+  local -n _sn="$1"
+  if [[ "$(anfs_service_os)" == macos ]]; then anfs_host_ok "${_sn[label]}"; else anfs_host_ok "${_sn[unit]}"; fi
+}
 
 # launchctl or systemctl, <spec>'s label or unit: whether this HOME may touch it (anfs_unit_home_ok)
 _anfs_svc_home_ok() {
@@ -139,6 +153,7 @@ _anfs_svc_unit() {
 anfs_service_write() {
   local spec="$1"
   shift
+  _anfs_svc_host_ok "$spec" || return 1
   anfs_service_file "$spec"
   mkdir -p -- "${REPLY%/*}"
   if [[ "$(anfs_service_os)" == macos ]]; then _anfs_svc_plist "$spec" "$@" > "$REPLY"
@@ -273,6 +288,7 @@ anfs_service_load() {
   local -n _sv="$1"
   anfs_service_file "$1"
   [[ -f "$REPLY" ]] || { echo "anfs: no unit file for ${_sv[desc]} ($(anfs_display "$REPLY"))" >&2; return 0; }
+  _anfs_svc_host_ok "$1" || return 1
   _anfs_svc_home_ok "$1" || return 1
   if [[ "$(anfs_service_os)" == macos ]]; then
     _anfs_svc_reload "$1" "$REPLY"
@@ -306,11 +322,12 @@ anfs_service_load() {
 }
 
 # Stop <spec> (it starts again at the next login or boot): launchd bootout, systemd stop. Only
-# when this HOME's unit file exists.
+# when this HOME's unit file exists; 1 from a job's sandbox.
 anfs_service_stop() {
   local -n _st="$1"
   anfs_service_file "$1"
   [[ -f "$REPLY" ]] || return 0
+  _anfs_svc_host_ok "$1" || return 1
   _anfs_svc_home_ok "$1" || return 0
   if [[ "$(anfs_service_os)" == macos ]]; then
     _anfs_svc_launchctl bootout "gui/$(id -u)/${_st[label]}" >/dev/null 2>&1 || true
@@ -319,12 +336,13 @@ anfs_service_stop() {
   fi
 }
 
-# Unload and delete <spec>'s unit file
+# Unload and delete <spec>'s unit file; from a job's sandbox 1, and both left as they are
 anfs_service_remove() {
   local -n _sr="$1"
   anfs_service_file "$1"
   local f="$REPLY"
   [[ -f "$f" ]] || return 0
+  _anfs_svc_host_ok "$1" || return 1
   _anfs_svc_home_ok "$1" || { rm -f -- "$f"; return 0; }
   if [[ "$(anfs_service_os)" == macos ]]; then
     _anfs_svc_launchctl bootout "gui/$(id -u)/${_sr[label]}" >/dev/null 2>&1 || true
@@ -341,6 +359,7 @@ anfs_service_remove() {
 # Send a POSIX signal to <spec>'s process: anfs_service_kill <spec> HUP
 anfs_service_kill() {
   local -n _sg="$1"
+  _anfs_svc_host_ok "$1" || return 1
   _anfs_svc_home_ok "$1" || return 1
   if [[ "$(anfs_service_os)" == macos ]]; then
     _anfs_svc_launchctl kill "$2" "gui/$(id -u)/${_sg[label]}" >/dev/null 2>&1
@@ -392,6 +411,7 @@ anfs_timer_write() {
   local -n _tw="$1"
   shift
   [[ "${_tw[every]:-}" =~ ^[1-9][0-9]*$ ]] || { echo "anfs: ${_tw[desc]}: a timer needs [every] (seconds)" >&2; return 1; }
+  _anfs_svc_host_ok "$spec" || return 1
   anfs_timer_file "$spec"
   mkdir -p -- "${REPLY%/*}"
   if [[ "$(anfs_service_os)" == macos ]]; then
@@ -442,6 +462,7 @@ anfs_timer_load() {
   anfs_timer_file "$1"
   local f="$REPLY" timer="${_tl[unit]%.service}.timer"
   [[ -f "$f" ]] || { echo "anfs: no timer for ${_tl[desc]} ($(anfs_display "$f"))" >&2; return 0; }
+  _anfs_svc_host_ok "$1" || return 1
   _anfs_svc_home_ok "$1" || return 1
   if [[ "$(anfs_service_os)" == macos ]]; then
     _anfs_svc_reload "$1" "$f"
@@ -460,6 +481,7 @@ anfs_timer_remove() {
   anfs_timer_file "$1"
   local f="$REPLY" timer="${_tr[unit]%.service}.timer"
   [[ -f "$f" || -f "$ANFS_SVC_UNIT_DIR/${_tr[unit]}" ]] || return 0
+  _anfs_svc_host_ok "$1" || return 1
   if ! _anfs_svc_home_ok "$1"; then
     rm -f -- "$f"
     [[ "$(anfs_service_os)" == macos ]] || rm -f -- "$ANFS_SVC_UNIT_DIR/${_tr[unit]}"
@@ -503,7 +525,8 @@ anfs_timer_state() {
 #                               <var>: [label] [unit] [by] [desc]; 1 when there is no such service
 #   anfs_service_restart <var>  restart it: launchd kickstart -k (bootstrapped first when not
 #                               loaded), systemd restart (a timer: its .timer); 1 when it could not,
-#                               the reason on stderr; refused (2) from a HOME not the user's own
+#                               the reason on stderr; refused (2) from a HOME not the user's own,
+#                               and from a job's sandbox (its message on stderr)
 
 ANFS_SVCS=()
 declare -gA ANFS_SVC_OF=()
@@ -558,6 +581,7 @@ anfs_service_spec() {
 anfs_service_restart() {
   local -n _sr2="$1"
   local out
+  _anfs_svc_host_ok "$1" || return 2
   _anfs_svc_home_ok "$1" 2>/dev/null || return 2
   if [[ "$(anfs_service_os)" == macos ]]; then
     if ! _anfs_svc_launchctl print "gui/$(id -u)/${_sr2[label]}" >/dev/null 2>&1; then

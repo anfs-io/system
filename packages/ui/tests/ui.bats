@@ -210,6 +210,26 @@ JSON
   [ "$(yq -p json -r '."anfs/pcm"' <<< "$members")" = "core" ] || { echo "$members"; false; }
 }
 
+@test "__serve in a job's sandbox: the job's app on its own port, its bundle, pidfile and styles in the sandbox, launchd never asked (anfs-xdfw1)" {
+  local sb="$T/jobs/demo/scratch/sandbox"
+  mkdir -p "$T/job-app" "$sb"/{config,data,state,cache}
+  touch "$T/job-app/config.ru"
+  # what agm's sandbox sets (agm job sandbox __env): its homes; HOME stays, the user's own
+  export XDG_CONFIG_HOME="$sb/config" XDG_DATA_HOME="$sb/data" XDG_STATE_HOME="$sb/state" XDG_CACHE_HOME="$sb/cache"
+  export ANFS_SANDBOX=demo _ANFS_UNIT_USER_HOME="$HOME"
+  ANFS_UI_APP="$T/job-app" ANFS_UI_PORT=9311 run anfs-ui __serve </dev/null
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  grep -q "^bundle install --quiet BUNDLE_PATH=$sb/data/anfs/tools/anfs-ui/bundle " "$STUB/bundle.log"
+  grep -q "^bundle exec puma --pidfile $sb/state/anfs/tools/anfs-ui/puma.pid" "$STUB/bundle.log"
+  grep -qx "PORT=9311" "$STUB/serve.env"
+  grep -qx "ANFS_UI_TAILWIND_CSS=$sb/state/anfs/tools/anfs-ui/tailwind.css" "$STUB/serve.env"
+  [ ! -e "$STUB/svc.log" ] && [ ! -e "$PLIST" ]
+  # and the service's own commands are refused there (lib/anfs/paths.sh's anfs_host_ok)
+  run anfs-ui restart </dev/null
+  [ "$status" -eq 1 ] && [[ "$output" == *"anfs ui restart left alone"*"job demo's sandbox"* ]]
+  [ ! -e "$STUB/svc.log" ]
+}
+
 @test "the settings: anfs-ui config lists the shipped file's" {
   mkdir -p "$HOME/.config/anfs/tools/anfs-ui"
   ln -s "$PKG/home/.config/anfs/tools/anfs-ui/anfs-ui.env" "$HOME/.config/anfs/tools/anfs-ui/anfs-ui.env"

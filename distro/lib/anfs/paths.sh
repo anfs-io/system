@@ -479,6 +479,24 @@ anfs_canon_reply() {
   return 0
 }
 
+# Whether HOME is the user's own home (the password database's; _ANFS_UNIT_USER_HOME in tests): 0
+# yes, and when it cannot be told; 1 no, the user's own home in _ANFS_OWN_HOME. REPLY is left as
+# it was (the callers' unit file)
+_anfs_home_own() {
+  local user own here
+  _ANFS_OWN_HOME=""
+  own="${_ANFS_UNIT_USER_HOME:-}"
+  if [[ -z "$own" ]]; then
+    user=$(id -un 2>/dev/null) && [[ "$user" =~ ^[A-Za-z0-9._][A-Za-z0-9._-]*$ ]] || return 0
+    eval "own=~$user"
+    [[ "$own" == /* ]] || return 0
+  fi
+  here=$(anfs_canon "$HOME") || here="$HOME"
+  [[ "$(anfs_canon "$own" || printf %s "$own")" != "$here" ]] || return 0
+  _ANFS_OWN_HOME="$own"
+  return 1
+}
+
 # Whether this HOME may load, unload, restart or signal the user's launchd agents or systemd user
 # units with <tool> (launchctl, systemctl): launchd's gui/<uid> domain and systemd's user manager
 # are the user's, not a HOME's, so a temp HOME's install would replace the person's own (a test's
@@ -488,22 +506,42 @@ anfs_canon_reply() {
 # (where the system's tools are; /bin /usr/bin /sbin /usr/sbin) and _ANFS_UNIT_USER_HOME (the
 # user's own home). Usage: anfs_unit_home_ok <tool> <what>
 anfs_unit_home_ok() {
-  local bin dir user own here sys=0
+  local bin dir sys=0
   bin=$(type -P "$1") || return 0
   for dir in ${_ANFS_UNIT_SYSTEM_DIRS:-/bin /usr/bin /sbin /usr/sbin}; do
     [[ "${bin%/*}" != "$dir" ]] || sys=1
   done
   ((sys)) || return 0
-  own="${_ANFS_UNIT_USER_HOME:-}"
-  if [[ -z "$own" ]]; then
-    user=$(id -un 2>/dev/null) && [[ "$user" =~ ^[A-Za-z0-9._][A-Za-z0-9._-]*$ ]] || return 0
-    eval "own=~$user"
-    [[ "$own" == /* ]] || return 0
-  fi
-  here=$(anfs_canon "$HOME") || here="$HOME"
-  [[ "$(anfs_canon "$own" || printf %s "$own")" != "$here" ]] || return 0
-  echo "anfs: $2 left alone: HOME is $HOME, not $(id -un)'s own home ($own), and $1's agents and units are the user's, not a HOME's (this would replace theirs); a test stubs $1" >&2
+  ! _anfs_home_own || return 0
+  echo "anfs: $2 left alone: HOME is $HOME, not $(id -un)'s own home ($_ANFS_OWN_HOME), and $1's agents and units are the user's, not a HOME's (this would replace theirs); a test stubs $1" >&2
   return 1
+}
+
+# Whether this process may change <what>, a host service or a host-wide resource (a launchd agent
+# or systemd unit, podman's containers, tart's VMs, the tailnet node, HOME's links): yes, unless
+# it runs in a job's sandbox (ANFS_SANDBOX=<job>, agm's dowel, anfs-1v8a2) in the user's own HOME.
+# The sandbox moves the XDG and ANFS homes into the job, not HOME nor the host, so a change there
+# would replace the live one with the sandbox's environment and the job's code (anfs-xdfw1). A
+# HOME of its own (a test's, under a harness a sandboxed shell started) is no sandbox's: its
+# files are not the live ones, and anfs_unit_home_ok keeps launchd and systemd from it. Refused:
+# the one message on stderr, 1. Reads (status, show, logs, lists) and -n never ask. No override:
+# a job's own instances are tailor's (anfs-f0rz0). Usage: anfs_host_ok <what>
+anfs_host_ok() {
+  [[ -n "${ANFS_SANDBOX:-}" ]] || return 0
+  _anfs_home_own || return 0
+  echo "anfs: $1 left alone: this shell is in job $ANFS_SANDBOX's sandbox, and that would change the live one, the host's, not the job's. A job's own instances come with tailor (anfs-f0rz0: a job's environment by contribution, ports by the job's number); to change the live one, leave the job first (cd)" >&2
+  return 1
+}
+
+# A tool whose changes are the host's (pcm: podman's; ppm: HOME's links and brew; tsm: the
+# tailnet's): its cli_before_command calls this, so each command it declares --changes is refused
+# in a job's sandbox (anfs_host_ok); its -n, which changes nothing, goes on. After cli.sh has read
+# the line: CLI_TOOL, CLI_COMMAND, CLI_CHANGES, CLI_OPT.
+# Usage: anfs_host_command_ok || exit 1
+anfs_host_command_ok() {
+  [[ -n "${ANFS_SANDBOX:-}" && -n "${CLI_COMMAND:-}" && -n "${CLI_CHANGES[$CLI_COMMAND]:-}" ]] || return 0
+  ! ${CLI_OPT[dry-run]:-false} || return 0
+  anfs_host_ok "${CLI_TOOL:-anfs} $CLI_COMMAND"
 }
 
 # A systemd user unit directory (~/.config/systemd/user) after its units are removed: the empty

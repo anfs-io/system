@@ -485,4 +485,9 @@ cmd___uninstall() {
   rm -rf -- "$ANFS_UI_STATE_HOME"
 }
 
+# up, down and restart are the host's service (io.anfs.ui, its port): never from a job's sandbox,
+# where they would load the live one with the sandbox's homes and the job's app (anfs-xdfw1);
+# __serve in the foreground is the way to try a job's ui (README)
+cli_before_command() { anfs_host_command_ok || exit 1; }
+
 cli_dispatch "$@"

@@ -2751,5 +2751,11 @@ cmd_rpc() {
   rm -rf "$RPC_TMP"
 }
 
+# implode and service restart are the host's (HOME's links, every service): never from a job's
+# sandbox (anfs-xdfw1); its other changes are its homes', the sandbox's own
+cli_before_command() {
+  case "$CLI_COMMAND" in implode|"service restart") anfs_host_command_ok || exit 1 ;; esac
+}
+
 _anfs_forward "$@"
 cli_dispatch "$@"

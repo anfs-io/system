@@ -533,7 +533,7 @@ _up_tart() {
   local tlog
   tlog="$(mach_log_dir "$name")/tart.log"
   mkdir -p "$(dirname "$tlog")"
-  pid=$(_tart_run "$vm" "$tlog" ${TART_DIRS[@]+"${TART_DIRS[@]}"})
+  pid=$(_tart_run "$vm" "$tlog" ${TART_DIRS[@]+"${TART_DIRS[@]}"}) || exit 1
   printf '%s\n' "$pid" > "$r/pid"
   printf '%s\n' tart > "$r/backend"
   printf '%s\n' arm64 > "$r/arch"

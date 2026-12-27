@@ -25,7 +25,9 @@
 # reads it). launchctl and systemctl are called through _anfs_rpc_launchctl/_systemctl so a test
 # stubs them; from a HOME other than the user's own with the system's ones nothing is loaded or
 # unloaded (paths.sh's anfs_unit_home_ok: the label is the user's, not a HOME's; an install is
-# refused, exit 1, its files written; a remove deletes its files).
+# refused, exit 1, its files written; a remove deletes its files). From a job's sandbox
+# (ANFS_SANDBOX: HOME is the person's, the label and the sockets the host's) nothing is written,
+# loaded, unloaded or deleted: 1, paths.sh's anfs_host_ok saying why (anfs-xdfw1).
 
 : "${ANFS_RPC_PORT:=47100}"
 ANFS_RPC_HOME="$ANFS_STATE_HOME/rpc"
@@ -160,8 +162,15 @@ StandardError=journal
 UNIT
 }
 
+# Not from a job's sandbox (anfs_host_ok)
+_anfs_rpc_host_ok() {
+  [[ -n "${ANFS_SANDBOX:-}" ]] || return 0
+  if [[ "$(_anfs_rpc_os)" == macos ]]; then anfs_host_ok "$ANFS_RPC_LABEL"; else anfs_host_ok anfs-rpc.socket; fi
+}
+
 # Write this platform's unit files (and the tokens, the port); replaces what is there
 anfs_rpc_units_write() {
+  _anfs_rpc_host_ok || return 1
   anfs_rpc_tokens
   printf '%s\n' "$ANFS_RPC_PORT" > "$ANFS_RPC_HOME/port"
   if [[ "$(_anfs_rpc_os)" == macos ]]; then
@@ -213,6 +222,7 @@ _anfs_rpc_instances() {
 # (5); Linux: the instance units stopped (anfs-rpc@*, anfs-rpc-write@*: their whole cgroups).
 # Their clients see the connection close and connect again, to anfsd.
 anfs_rpc_instances_end() {
+  _anfs_rpc_host_ok || return 1
   if [[ "$(_anfs_rpc_os)" != macos ]]; then
     command -v systemctl >/dev/null 2>&1 || return 0
     _anfs_rpc_systemctl stop 'anfs-rpc@*.service' 'anfs-rpc-write@*.service' >/dev/null 2>&1 || true
@@ -238,6 +248,7 @@ anfs_rpc_instances_end() {
 # warning and the files (launchd loads the agent at the next login; on Linux, enable them by hand).
 anfs_rpc_socket_install() {
   local had=false
+  _anfs_rpc_host_ok || return 1
   [[ -f "$ANFS_RPC_PLIST" || -f "$ANFS_RPC_UNIT_DIR/anfs-rpc.socket" ]] && had=true
   _anfs_rpc_home_ok || { anfs_rpc_units_write; return 1; }
   anfs_rpc_socket_unload
@@ -269,6 +280,7 @@ anfs_rpc_socket_install() {
 # Stop listening; the files stay. Only what this HOME's unit files say is loaded is unloaded
 # (the launchd label is per user, not per HOME: a test's HOME must not unload the real one).
 anfs_rpc_socket_unload() {
+  _anfs_rpc_host_ok || return 1
   if [[ "$(_anfs_rpc_os)" == macos ]]; then
     [[ -f "$ANFS_RPC_PLIST" ]] || return 0
     _anfs_rpc_home_ok || return 0
@@ -282,6 +294,7 @@ anfs_rpc_socket_unload() {
 # Unload and delete the unit files (the tokens stay: a reinstall keeps them; implode deletes
 # $ANFS_RPC_HOME with the rest of anfs's state)
 anfs_rpc_socket_remove() {
+  _anfs_rpc_host_ok || return 1
   anfs_rpc_socket_unload
   local u had=false
   rm -f "$ANFS_RPC_PLIST"

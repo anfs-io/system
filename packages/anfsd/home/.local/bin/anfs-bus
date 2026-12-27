@@ -903,4 +903,7 @@ cmd_nats() {
   NATS_URL="$NATS_URL_FOR" NATS_USER=admin NATS_PASSWORD="$NATS_ADMIN_PW" exec "$bin" "$@"
 }
 
+# up, down, restart and reload are the host's services: never from a job's sandbox (anfs-xdfw1)
+cli_before_command() { anfs_host_command_ok || exit 1; }
+
 cli_dispatch "$@"

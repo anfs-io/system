@@ -653,6 +653,8 @@ cmd_apply() {
 # Between the line being read and the command: the options the libraries read by name, the
 # secrets (a re-exec under the secrets tool, once), and the CLI
 cli_before_command() {
+  # the node is the host's, on the tailnet: no change from a job's sandbox (anfs-xdfw1)
+  anfs_host_command_ok || exit 1
   DRY_RUN="${CLI_OPT[dry-run]:-false}"
   ASSUME_YES="${CLI_OPT[yes]:-false}"
   case "$CLI_COMMAND" in

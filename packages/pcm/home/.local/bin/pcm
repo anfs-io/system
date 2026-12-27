@@ -133,6 +133,10 @@ esac
 # `pcm provision`/`deprovision` are bind/unbind since 0.11 (bind.sh)
 bind_old_form "$cmd"
 
+# podman is the host's (its containers' names, ports and volumes): no change from a job's sandbox,
+# whose homes are not podman's (anfs-xdfw1); a job's own instances are tailor's (anfs-f0rz0)
+cli_before_command() { anfs_host_command_ok || exit 1; }
+
 # __compose is the podman wrapper's plumbing (pcm.sh), not a command
 if [[ "$cmd" == "__compose" ]]; then
   compose_wrapper "$@"

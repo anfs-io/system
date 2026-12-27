@@ -236,6 +236,15 @@ written in the job's directory: what it changed is in the shell's own environmen
 show` reads to list each change as NAME BEFORE AFTER (`--json`: `changes[]`). `agm help sandbox`
 has the whole of it.
 
+The host is not the sandbox's (anfs-xdfw1): HOME, launchd and systemd, podman, tart's store and the
+tailnet are still the live ones. So in a sandbox the commands that change them refuse, saying so in
+one line (core's `anfs_host_ok`): what writes, loads, stops or removes a service
+(`lib/anfs/service.sh`, `rpc.sh`: `anfs ui up|down|restart`, `anfs bus up|down|restart|reload`,
+`anfs service restart`, a package's hooks), ppm's, pcm's and tsm's changes, tart's and pmm's
+networks and implode, and `anfs implode`. Their reads and `-n` go on; pmm's qemu machines are the
+job's already (its socket directory and ports: `agm job env`). A job's own instances are tailor's
+(anfs-f0rz0); anfs/ui's README has the way to try a job's ui in the foreground meanwhile.
+
 ### Trying a job's code on live data: `ANFS_JOB`
 
 `ANFS_JOB=<job> <tool> ...` runs the job's copy of an installed tool (`pcm`, `ppm`, `agm job`,

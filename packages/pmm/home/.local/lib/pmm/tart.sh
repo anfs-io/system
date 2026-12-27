@@ -27,6 +27,20 @@
 
 tart_vm_build() { echo "pmm-image-$1-$2"; }
 
+# In a job's sandbox (ANFS_SANDBOX) tart's store is still the host's (~/.tart: HOME's, and the VMs
+# named pmm-<name> as the live ones are): tart answers what it is asked to read, and refuses the
+# rest (paths.sh's anfs_host_ok, anfs-xdfw1); qemu's machines are the job's already (its
+# PMM_SOCK_DIR and ports: agm job env). Sourced with the libraries, so every call is this one.
+if [[ -n "${ANFS_SANDBOX:-}" ]]; then
+  tart() {
+    case "${1:-}" in
+      list|get|ip|--version|--help|-h) ;;
+      *) anfs_host_ok "tart ${1:-} (its VMs are the host's, in ~/.tart)" || exit 1 ;;
+    esac
+    command tart "$@"
+  }
+fi
+
 # Every VM that is <name>'s: its builds, one in progress, a test's copy. Not another image's
 # whose name starts with this one's.
 _tart_image_vms() {
@@ -233,6 +247,8 @@ _tart_run() {  # <vm> <log> [tart run args...]
   local -a ui=(--no-graphics)
   shift 2
   case "${TART_GUI:-}" in window) ui=() ;; vnc) ui=(--vnc) ;; esac
+  # nohup runs tart itself, not the sandbox's tart above
+  anfs_host_ok "tart run $vm (its VMs are the host's, in ~/.tart)" || exit 1
   nohup tart run ${ui[@]+"${ui[@]}"} "$@" "$vm" > "$log" 2>&1 &
   echo $!
 }
@@ -288,7 +304,7 @@ tart_build() {
   disk=$(img_setting "$id" .build.disk "")
   tart set "$vm" --cpu "$cpus" --memory "$mem" ${disk:+--disk-size "${disk%G}"}
 
-  pid=$(_tart_run "$vm" "$log/boot.log")
+  pid=$(_tart_run "$vm" "$log/boot.log") || exit 1
   BUILD_PID="$pid"
   TART_BUILDING="$vm"
   anfs_on_exit _tart_build_cleanup
@@ -367,7 +383,7 @@ tart_test() {
   mapfile -t shares < <(img_list "$id" .shares)
   _tart_dirs ${shares[@]+"${shares[@]}"}
   echo "== test $id (tart, $key) with $(tilde "$script")"
-  pid=$(_tart_run "$vm" "$log/test.log" ${TART_DIRS[@]+"${TART_DIRS[@]}"})
+  pid=$(_tart_run "$vm" "$log/test.log" ${TART_DIRS[@]+"${TART_DIRS[@]}"}) || exit 1
   if ip=$(tart ip "$vm" --wait 180 2>/dev/null) && _tart_wait 300 _tart_ssh "$sshkey" "$ip" "$user" true; then
     # test.sh is a shell script: the sh provisioner runs it, as it does a .sh step. The copy is
     # deleted below, and the askpass helper with it

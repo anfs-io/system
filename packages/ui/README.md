@@ -37,6 +37,28 @@ ppm remove anfs/ui      # the service, the bundle and its state go; the Ruby whe
   serve passes on carries the sender's `Tailscale-User-Login`, and may change things only when that
   login is a writer: one listed in tsm's policy, else in `ANFS_UI_WRITERS`, else no one's.
 
+## A job's ui, in the foreground
+
+`anfs ui up`, `down` and `restart` change the host's service. In a job's sandbox (agm's: a shell
+that goes into a job, `ANFS_SANDBOX=<job>`) they are refused, because they would load the live
+`io.anfs.ui` with the sandbox's homes and the job's app (core's `anfs_host_ok`, anfs-xdfw1). To
+try a job's ui, run its app in the foreground on a port of its own, from the job's sandbox (the
+job's `anfs-ui` is first on PATH there):
+
+```sh
+cd "$(agm job path <job> kernel)"
+ANFS_UI_APP="$PWD/containers/ui" ANFS_UI_PORT=$((9292 + ANFS_JOB_NUMBER)) anfs-ui __serve   # Ctrl-C stops it
+```
+
+- Its bundle, its pidfile and its styles are in the sandbox's homes. The first start installs the
+  gems there.
+- The sandbox's homes start empty. No package is installed in them, so it loads no plugins, and its
+  pages read the sandbox's homes. Its Restart is refused, like `anfs ui restart`. A job's own
+  instances, with its data, come with tailor (anfs-f0rz0).
+- Outside a sandbox, give it a state of its own (`ANFS_UI_STATE_HOME=$(agm job path <job> scratch
+  -p)/ui`). The live ui serves its stylesheet from its state (`tailwind.css`, read on each
+  request), and a run there would build it again from the job's app.
+
 ## The container way, on hold
 
 The `ui` stack and the `fleet-ui` stack (containers/ui, containers/fleet-ui) are deprecated: kept,

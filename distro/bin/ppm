@@ -368,6 +368,9 @@ main() {
 }
 
 cli_before_command() {
+  # what ppm installs is HOME's (its links) and the host's (brew, the hooks' services): never from
+  # a job's sandbox, whose homes only are the job's (anfs-xdfw1)
+  anfs_host_command_ok || exit 1
   config=${CLI_OPT[config]:-false} force=${CLI_OPT[force]:-false} reinstall=${CLI_OPT[reinstall]:-false}
   skip_deps=${CLI_OPT[skip-deps]:-false} yes=${CLI_OPT[yes]:-false} dry_run=${CLI_OPT[dry-run]:-false}
   if_missing=${CLI_OPT[if-missing]:-false}
