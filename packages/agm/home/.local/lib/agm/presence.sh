@@ -7,16 +7,19 @@
 #   - its lifecycle hooks (agm hook run, every harness's adapter): before-edit's path, and start's
 #     directory, in a job (under the jobs home, anfs_jobs_home) note the session there, a file
 #     each: $AGM_STATE_HOME/presence/<job>/<actor>, one line `<actor> TAB <epoch> TAB <path>`,
-#     written again at each; stop's directory in a job takes its file away. The actor is who acts
+#     written again at each; stop (the session's end) takes its files away, in every job, wherever
+#     its directory is; agm session remove those of the session it stops. The actor is who acts
 #     (ANFS_ACTOR, agm:<AGM_SESSION_NAME> in a session agm started, else the harnesses'
 #     declarations: lib/anfs/actors.sh, <kind>:<8 of its session id>)
 #   - the headless sessions anfsd started for the job (their records' job, not ended): job.sh
-# A noted session counts as working for AGM_JOB_AGENT_IDLE seconds after its last note; older
-# files are taken away when the job's are read. agm job remove takes the job's.
+# A noted session counts as working for AGM_JOB_AGENT_IDLE seconds after its last note: the window
+# is only for a session that died without its stop; older files are taken away when the job's are
+# read. agm job remove takes the job's; agm job update's rename finds none (it refuses while one is).
 #
 #   _agm_presence_note <path>             note this session in the job <path> is in (nothing
 #                                         when it is in none); never fails
-#   _agm_presence_clear <path>            take this session's note away (stop)
+#   _agm_presence_end [actor]             take the notes of <actor> (default: this session) away,
+#                                         in every job (stop; agm session remove)
 #   _agm_presence_rows <job>              its live notes, a line each: actor TAB age (s) TAB path
 #   _agm_presence_remove <job>            the job's notes, all of them
 
@@ -67,14 +70,15 @@ _agm_presence_note() {
   return 0
 }
 
-_agm_presence_clear() {
-  local path="$1"
-  case "$path" in /*) ;; *) path="$PWD/$path" ;; esac
-  _agm_presence_job "$path" || return 0
-  local job="$REPLY"
-  _agm_presence_actor
-  _agm_presence_file "$job" "$REPLY"
-  rm -f -- "$REPLY" 2>/dev/null || true
+_agm_presence_end() {
+  local actor="${1:-}" f
+  if [[ -z "$actor" ]]; then _agm_presence_actor; actor="$REPLY"; fi
+  _agm_presence_file x "$actor"
+  for f in "$AGM_STATE_HOME/presence"/*/"${REPLY##*/}"; do
+    [[ -f "$f" ]] || continue
+    rm -f -- "$f" 2>/dev/null || true
+    rmdir -- "${f%/*}" 2>/dev/null || true
+  done
   return 0
 }
 

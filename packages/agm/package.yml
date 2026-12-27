@@ -18,6 +18,8 @@ depends:
   - core
   - wsm
   - psm
+  # wim: the item a job is for (agm job new --item, update item=: wim show --json)
+  - wim
 # ~/.local/lib/agm is one link: its libraries, sourced by agm: the headless sessions (headless.sh),
 # dispatch (dispatch.sh: the pause, the routes, the dry check), the
 # guard (guard.sh), lifecycle hooks (hooks.sh), jobs (job.sh), interaction candidates
@@ -32,6 +34,9 @@ links: [.local/lib/agm/]
 meta:
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
   layer: agents
+  # its check at the git hooks (agm git check commit-msg; lib/anfs/git.sh): a commit in a job's
+  # worktree gets the job's item, Dsm-Item: (lib/agm/job.sh); the hook runner calls it
+  git: {checks: [commit-msg]}
   ui: {plugin: ui}
   rpc: true
   section: {schema: section.schema.yml, command: true}

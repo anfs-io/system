@@ -10,7 +10,8 @@
 #     kernel/  extensions/  anfs/   worktrees of the clones under ~/.local/share/anfs/sources/
 #     docs/                      a worktree of a repository an installed space clones
 #     vms/<name>/                a test VM's pmm project (pmm.yml): the paths register's vm
-#     .job.yml                   the job: its branch, its number, its repos and where each came from
+#     .job.yml                   the job: its branch, its number, its item, its repos and where
+#                                each came from
 #   ~/.cache/anfs/jobs/<job>/scratch/   what the job throws away (the register's scratch)
 #
 # Where each goes is the paths register's (core's lib/anfs/paths, anfs-61j5z): `agm job path <job>
@@ -22,6 +23,13 @@
 # derive a socket directory, an ssh port range and a TMPDIR from it (_aj_job_env). ANFS_JOB=<job>
 # <tool> (a job's copy of a tool, on live data) is core's: lib/anfs/job.sh, which finds the same
 # jobs home.
+#
+# A job is for an item (anfs-6koq4, chipmunk): `new --item <id>` names it <alias>-<word> (the
+# item's first alias, wim show's), records the item, and agm's commit-msg check (agm git check
+# commit-msg, cli_git_check_commit_msg) puts its Dsm-Item: on every commit made in the job's
+# worktrees that names none. `update <job> name=<new>` renames it: each repo's branch and
+# worktree, the job's directory and its scratch; refused while an agent works in it or a shell is
+# in it (the person's sandbox among them).
 #
 # Never pushes, never commits; `merge` fast-forwards each repo's main to the job's branch, after
 # checking every repo (anfsd's land/perform.go's checks, moved here: anfs-591ku). `remove` refuses to lose work: a dirty worktree or a branch with
@@ -49,10 +57,36 @@ The branches are cut from REF (default: each repo's main). A repo is a source,
 by its id (anfs/kernel, rjayroach/anfs) or by its label alone when one source
 has it (kernel), or a repository an installed space clones (docs). A source's
 worktree is named for it: its label (kernel), its organisation's name for an
-organisation's default source (rjayroach). With no repo: anfs/kernel. -n
-prints the plan (the directory, each worktree and branch) and makes nothing" \
+organisation's default source (rjayroach). With no repo: anfs/kernel.
+
+--item names the job for its item (wim show: an id or an alias): every
+argument is then a repo, and the job is <alias>-<word>, the item's first
+alias and --name's word (-i asks for it); without a word the alias alone,
+<alias>-2 and on when that is taken. The item is recorded (.job.yml, list,
+show), and each commit in the job's worktrees that names no item gets its
+Dsm-Item: (agm's commit-msg check). -n prints the plan (the directory, each
+worktree and branch) and makes nothing" \
   --opt "-n --dry-run: Print the plan: the job's directory and number, each worktree and branch; make nothing" \
-  --opt "--from REF: Cut the branches from REF" --arg "job" --arg "[repo...]" --changes
+  --opt "--from REF: Cut the branches from REF" \
+  --opt "--item id: The item the job is for (wim show): it names the job, and its commits' Dsm-Item:" \
+  --opt "--name word: With --item: the word after the item's alias (venture-workflow)" \
+  --arg "[job]: the job's name (none with --item: every argument is a repo)" --arg "[repo...]" --asks \
+  --example "agm job new navy kernel extensions" \
+  --example "agm job new --item anfs-pfjaa --name workflow kernel docs" --changes
+cli_cmd "job update" "Rename a job, or set its item
+
+Each <field>=<value>: name, a new name for the job: each repo's branch
+(git branch -m), its worktree (git worktree move), the job's directory and
+its scratch move to it, and .job.yml says it; refused while an agent works
+in the job (agm job sandbox show), a headless session of its is not ended,
+a shell or any process is in its directory or scratch (the person's
+sandbox among them), or it has test VMs. item, the item the job is for
+(wim show: an id or an alias; item= takes it off). -n prints the plan and
+changes nothing" \
+  --opt "-n --dry-run: Print the plan: each branch, worktree and directory that moves; change nothing" \
+  --arg "job" --arg "field...: name=<new> or item=<id>" \
+  --example "agm job update workflow-spike name=venture-workflow item=anfs-pfjaa" \
+  --example "agm job update navy name=chipmunk-cli -n" --changes
 cli_cmd "job add" "Another repo joins a job: a worktree on the job's branch
 
 Another repo joins a job: a worktree on the job's branch. -n prints the
@@ -61,11 +95,11 @@ plan and makes nothing" \
 cli_cmd "job list" "Every job: its branch, repos, status and number
 
 A job's status is the worst of its repos': missing, dirty, ahead N, clean, merged" --alias ls \
-  --table "JOB:job BRANCH:branch REPOS:repos[] STATUS:status NUMBER:number" --grant read
+  --table "JOB:job BRANCH:branch REPOS:repos[] STATUS:status NUMBER:number ITEM:item" --grant read
 cli_cmd "job show" "One job: its repos' worktrees and branches, its number and variables
 
 Each repo: its worktree, branch, commits ahead of main and whether it is dirty." --arg "job" \
-  --detail "job:Name number# dir created status scratch repos[name,path,branch,ahead,main,state,origin] vms[name,path,machines] env[]" --grant read
+  --detail "job:Name number# item dir created status scratch repos[name,path,branch,ahead,main,state,origin] vms[name,path,machines] env[]" --grant read
 cli_cmd "job path" "The job's directory, one repo's worktree in it, its scratch or its VMs'
 
 The job's directory; with a repo, that repo's worktree in it; with scratch,
@@ -114,9 +148,9 @@ scratch turns the job's sandbox on: its XDG and ANFS homes in the sandbox (in
 the job's scratch, made on the first entry), the job's worktrees' tools first
 on PATH, the job's variables (agm job env) set, ANFS_SANDBOX=<job>; HOME
 stays. Leaving the job restores every variable as it was; another job
-switches. An agent working in the job (an edit in it within
-AGM_JOB_AGENT_IDLE seconds, or a headless session of the job's) keeps it off,
-said in one line. Nothing is written in the job's directory, and no other
+switches. An agent working in the job (an edit in it, until its session's
+stop, or AGM_JOB_AGENT_IDLE seconds for one that died; or a headless session
+of the job's) keeps it off, said in one line. Nothing is written in the job's directory, and no other
 shell, nor any agent's, sees it (agm help sandbox)"
 cli_cmd "job sandbox show" "Whether the job's sandbox is on in this shell, and what it changed
 
@@ -146,6 +180,11 @@ its scratch (agm job path <job> scratch), which agm job remove takes with it.
 The checkouts under ~/.local/share/anfs/sources/ stay on main. Each job has a number,
 and its variables (agm job env) keep its tests apart from other jobs' and from the live
 install: PMM_SOCK_DIR, PMM_SSH_PORT_BASE, TMPDIR, ROUNDTRIP_SRC_ROOT.
+
+agm job new --item <id> [--name <word>] <repo...> names the job for its item: <alias>-<word>
+(venture-workflow), the item in .job.yml, and its Dsm-Item: on each commit in the job's
+worktrees that names none (agm's commit-msg check). agm job update <job> name=<new> renames one
+(its branches, worktrees, directory and scratch); item=<id> sets its item.
 
 agm job merge <job> lands it: every repo checked first (its worktree committed and at the
 branch's tip; the clone on main, its tracked tree clean; the branch a fast-forward of main), then
@@ -198,6 +237,8 @@ _aj_job_exists() {
 }
 
 _aj_job_number() { yq -r '.number' "$(_aj_job_file "$1")"; }
+# The item the job is for ("" when none)
+_aj_job_item() { yq -r '.item // ""' "$(_aj_job_file "$1")"; }
 
 # The job's repos, one per line: name<TAB>origin<TAB>base<TAB>main
 _aj_job_repos() {
@@ -475,13 +516,56 @@ _aj_job_env() {
 
 # --- the commands -------------------------------------------------------------------------------
 
-cmd_job_new() {
-  local job="$1" from="${CLI_OPT[from]:-}" dir name i
-  shift
-  _aj_valid_job "$job"
+# The item <ref> names (wim show: an id or an alias), its id into AJ_ITEM and its first alias into
+# AJ_ALIAS (empty when it has none); dies when wim cannot say or <ref> is no item
+_aj_item() {
+  local wim json err
+  AJ_ITEM="" AJ_ALIAS=""
+  anfs_tool_bin wim; wim="$REPLY"
+  [[ -x "$wim" ]] || wim=$(command -v wim 2>/dev/null) || anfs_fail 69 "an item needs wim (anfs/wim) to read it"
   _aj_require_yq
-  dir=$(_aj_job_dir "$job")
-  [[ ! -e "$dir" ]] || anfs_fail 73 "job '$job' exists ($(anfs_display "$dir"))"
+  err=$(mktemp "${TMPDIR:-/tmp}/agm-item.XXXXXX")
+  if ! json=$(ANFS_TABLE=json ANFS_LOG=off "$wim" show "$1" --json </dev/null 2>"$err"); then
+    REPLY=$(grep -v '^next:' "$err" | head -n 1); rm -f -- "$err"
+    anfs_die_next "wim show $1" "no item $1 here: ${REPLY#wim: }"
+  fi
+  rm -f -- "$err"
+  IFS=$'\x1f' read -r AJ_ITEM AJ_ALIAS REPLY < <(US=$'\x1f' yq -p json -r '[.id // "", ((.aliases // [])[0] // .alias // ""), .kind // ""] | join(strenv(US))' <<< "$json" 2>/dev/null) || true
+  [[ -n "$AJ_ITEM" && "$REPLY" != unit ]] || anfs_die_next "wim show $1" "$1 is no item (wim show $1)"
+}
+
+# Whether <name> is taken for a job of the repos <origin>...: its directory, or the branch in one
+_aj_name_taken() {
+  local name="$1" o
+  shift
+  [[ ! -e "$(_aj_job_dir "$name")" ]] || return 0
+  for o in "$@"; do git -C "$o" show-ref --verify -q "refs/heads/$name" && return 0; done
+  return 1
+}
+
+# The name of a job for the item (AJ_ITEM, AJ_ALIAS) with <word> (may be empty), of the repos
+# <origin>..., into REPLY: <alias>-<word>; with no word the alias, then <alias>-2 and on, the first
+# not taken. The id stands in for an item with no alias.
+_aj_item_job() {
+  local word="$1" base n=2
+  shift
+  base="${AJ_ALIAS:-$AJ_ITEM}"
+  if [[ -n "$word" ]]; then REPLY="$base-$word"; return 0; fi
+  REPLY="$base"
+  while _aj_name_taken "$REPLY" "$@"; do REPLY="$base-$n" n=$((n + 1)); done
+}
+
+cmd_job_new() {
+  local job="" from="${CLI_OPT[from]:-}" item="${CLI_OPT[item]:-}" word="${CLI_OPT[name]:-}" dir name i
+  [[ -z "$word" || -n "$item" ]] || cli_usage_err "--name is the word after an item's alias: with --item (else name the job)"
+  if [[ -z "$item" ]]; then
+    if [[ $# -eq 0 ]] && ${CLI_OPT[interactive]:-false}; then anfs_ask "a job's name" "The job's name (a branch name)"; set -- "$REPLY"; fi
+    [[ $# -gt 0 && -n "$1" ]] || cli_usage_err "a job's name, or --item <id> to name it for its item"
+    job="$1"
+    shift
+    _aj_valid_job "$job"
+  fi
+  _aj_require_yq
   local -a names=() origins=()
   [[ $# -gt 0 ]] || set -- anfs/kernel
   for name in "$@"; do
@@ -490,10 +574,23 @@ cmd_job_new() {
     [[ " ${names[*]} " != *" $REPO_WT "* ]] || continue
     names+=("$REPO_WT") origins+=("$REPLY")
   done
+  if [[ -n "$item" ]]; then
+    _aj_item "$item"
+    if [[ -z "$word" ]] && ${CLI_OPT[interactive]:-false}; then
+      anfs_ask "--name" "A word for the job after ${AJ_ALIAS:-$AJ_ITEM}- (empty: ${AJ_ALIAS:-$AJ_ITEM} alone)" ""
+      word="$REPLY"
+    fi
+    [[ -z "$word" ]] || [[ "$word" =~ ^[a-z0-9][a-z0-9._-]*$ ]] || cli_usage_err "--name '$word': one word (a-z, 0-9, . _ -)"
+    _aj_item_job "$word" "${origins[@]}"
+    job="$REPLY"
+    _aj_valid_job "$job"
+  fi
+  dir=$(_aj_job_dir "$job")
+  [[ ! -e "$dir" ]] || anfs_fail 73 "job '$job' exists ($(anfs_display "$dir"))"
   if _agm_dry; then
     local ok=true
     _agm_plan_head "job new $job ${names[*]}"
-    _agm_say "  make     $(anfs_display "$dir") and its .job.yml (branch $job, number $(_aj_free_number))"
+    _agm_say "  make     $(anfs_display "$dir") and its .job.yml (branch $job, number $(_aj_free_number)${AJ_ITEM:+, item $AJ_ITEM})"
     for i in "${!names[@]}"; do _aj_join_plan "$job" "${names[$i]}" "${origins[$i]}" "$from" || ok=false; done
     if ! $ok; then _agm_say "  the run would stop there and take back what it made: nothing is made"; _agm_plan_end; return 1; fi
     _agm_plan_end
@@ -504,8 +601,9 @@ cmd_job_new() {
   _aj_lock_numbers
   [[ ! -e "$dir" ]] || { _aj_unlock_numbers; anfs_fail 73 "job '$job' exists ($(anfs_display "$dir"))"; }
   mkdir -p "$dir"
-  J="$job" NUM="$(_aj_free_number)" C="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-    yq -n '.branch = strenv(J) | .number = (strenv(NUM) | tonumber) | .created = strenv(C) | .repos = []' > "$dir/.job.yml"
+  J="$job" NUM="$(_aj_free_number)" C="$(date -u +%Y-%m-%dT%H:%M:%SZ)" I="${AJ_ITEM:-}" \
+    yq -n '.branch = strenv(J) | .number = (strenv(NUM) | tonumber) | .created = strenv(C) | .item = strenv(I) |
+      .repos = [] | del(.item | select(. == ""))' > "$dir/.job.yml"
   _aj_unlock_numbers
   for i in "${!names[@]}"; do
     if ! _aj_join "$job" "${names[$i]}" "${origins[$i]}" "$from"; then
@@ -533,11 +631,13 @@ _aj_new_report() {
   local job="$1" dir
   shift
   dir=$(_aj_job_dir "$job")
+  local item
+  item=$(_aj_job_item "$job")
   if anfs_json_on; then
-    anfs_result job "$job" dir "$dir" branch "$job" number "$(_aj_job_number "$job")"
+    anfs_result job "$job" dir "$dir" branch "$job" number "$(_aj_job_number "$job")" item "$item"
     return 0
   fi
-  anfs_info "Job $job (number $(_aj_job_number "$job")) in $(anfs_display "$dir"), branch $job:"
+  anfs_info "Job $job (number $(_aj_job_number "$job")${item:+, item $item}) in $(anfs_display "$dir"), branch $job:"
   local name
   for name in "$@"; do anfs_info "  $name"; done
 }
@@ -573,7 +673,7 @@ cmd_job_list() {
       job=$(basename "$(dirname "$f")")
       repos=$(yq -r '[.repos[].name] | join(" ")' "$f")
       _aj_job_state "$job"
-      anfs_row "$job" "$(yq -r '.branch' "$f")" "$repos" "$REPLY" "$(yq -r '.number' "$f")"
+      anfs_row "$job" "$(yq -r '.branch' "$f")" "$repos" "$REPLY" "$(yq -r '.number' "$f")" "$(yq -r '.item // ""' "$f")"
     done
   } | anfs_table
 }
@@ -588,6 +688,7 @@ cmd_job_show() {
   local state="$REPLY"
   anfs_field job "$job"
   anfs_field number "$(_aj_job_number "$job")"
+  anfs_field item "$(_aj_job_item "$job")"
   anfs_field dir "$dir"
   anfs_field created "$(yq -r '.created' "$dir/.job.yml")"
   anfs_field status "$state"
@@ -685,6 +786,220 @@ cmd_job_run() {
   chmod 700 "$TMPDIR"
   cd "$dir"
   exec "$@"
+}
+
+# --- update: a job renamed, its item set (anfs-6koq4) ---------------------------------------------
+
+# The processes whose working directory is <dir> or below it, for each <dir> given, a line each:
+# pid TAB command TAB the directory. /proc's on Linux, lsof's on macOS; nothing when neither can say
+_aj_cwds_in() {
+  local p c d
+  local -a dirs=()
+  for d in "$@"; do [[ -z "$d" || ! -d "$d" ]] || dirs+=("$(cd "$d" && pwd -P)"); done
+  (( ${#dirs[@]} )) || return 0
+  {
+    if [[ -d /proc/self/cwd || -L /proc/self/cwd ]]; then
+      for p in /proc/[0-9]*; do
+        c=$(readlink "$p/cwd" 2>/dev/null) || continue
+        printf '%s\t%s\n' "${p#/proc/}" "$c"
+      done
+    elif command -v lsof >/dev/null 2>&1; then
+      lsof -nP -a -d cwd -Fpn 2>/dev/null | awk '/^p/ { p = substr($0, 2) } /^n/ && p != "" { print p "\t" substr($0, 2) }'
+    fi
+  } | while IFS=$'\t' read -r p c; do
+    [[ "$p" != "$$" && "$p" != "$BASHPID" ]] || continue
+    for d in "${dirs[@]}"; do
+      [[ "$c" == "$d" || "$c" == "$d"/* ]] || continue
+      printf '%s\t%s\t%s\n' "$p" "$(ps -o comm= -p "$p" 2>/dev/null | sed 's|.*/||')" "$c"
+      break
+    done
+  done
+}
+
+# Why <job> cannot be renamed now, a line each (nothing: it can): an agent working in it, a
+# headless session of its, its sandbox on in this shell, a process in its directory or scratch,
+# its test VMs
+_aj_rename_blocks() {
+  local job="$1" dir name kind idle where pid cmd at here
+  dir=$(_aj_job_dir "$job")
+  while IFS=$'\t' read -r name kind idle where; do
+    [[ -n "$name" ]] || continue
+    _aj_age "$idle"
+    if [[ "$kind" == headless ]]; then echo "the headless session $name works in it ($where): agm session rm $name, or wait for it"
+    else echo "$name is working in it (an edit $REPLY ago): wait for its session to end (agm job sandbox show $job)"
+    fi
+  done < <(_aj_sandbox_agents "$job")
+  if [[ "${ANFS_SANDBOX:-}" == "$job" || "${ANFS_SANDBOX_IS_ANFS_SANDBOX:-}" == "s$job" ]]; then
+    echo "its sandbox is on in this shell: leave the job first (cd)"
+  fi
+  here=$(pwd -P 2>/dev/null) || here=""
+  _aj_job_cache "$job"
+  local cache="$REPLY"
+  for at in "$dir" "$cache"; do
+    [[ -n "$at" && -d "$at" && -n "$here" ]] || continue
+    at=$(cd "$at" && pwd -P)
+    if [[ "$here" == "$at" || "$here" == "$at"/* ]]; then echo "this shell is in it ($(anfs_display "$here")): leave the job first (cd)"; break; fi
+  done
+  while IFS=$'\t' read -r pid cmd at; do
+    [[ -n "$pid" ]] || continue
+    echo "${cmd:-a process} (pid $pid) is in it ($(anfs_display "$at")): a shell of the person's (its sandbox) or an agent's; leave it first"
+  done < <(_aj_cwds_in "$dir" "$cache")
+  [[ -z "$(_aj_job_vms "$job")" ]] || echo "it has test VMs ($(anfs_display "$dir/vms")): their machines' pmm projects stay where they are (pmm remove them first)"
+}
+
+cmd_job_update() {
+  local job="$1" f k v new="" item="" set_item=false dir cur newdir name origin base main
+  shift
+  _aj_job_exists "$job"
+  _aj_require_yq
+  [[ $# -gt 0 ]] || cli_usage_err "update needs a field: name=<new> or item=<id>"
+  for f in "$@"; do
+    [[ "$f" == *=* ]] || cli_usage_err "'$f': a field is <field>=<value> (name=<new>, item=<id>)"
+    k="${f%%=*}" v="${f#*=}"
+    case "$k" in
+      name) [[ -n "$v" ]] || cli_usage_err "name= needs the job's new name"; new="$v" ;;
+      item) item="$v" set_item=true ;;
+      *) cli_usage_err "'$k' is no field of a job: name or item" ;;
+    esac
+  done
+  [[ "$new" != "$job" ]] || new=""
+  if $set_item && [[ -n "$item" ]]; then _aj_item "$item"; item="$AJ_ITEM"; fi
+  dir=$(_aj_job_dir "$job")
+  cur=$(_aj_job_item "$job")
+  local -a names=() origins=() mains=() blocks=()
+  while IFS=$'\t' read -r name origin base main; do
+    [[ -n "$name" ]] || continue
+    names+=("$name") origins+=("$origin") mains+=("$main")
+  done < <(_aj_job_repos "$job")
+  local oldcache="" newcache=""
+  if [[ -n "$new" ]]; then
+    _aj_valid_job "$new"
+    newdir=$(_aj_job_dir "$new")
+    [[ ! -e "$newdir" ]] || anfs_fail 73 "job '$new' exists ($(anfs_display "$newdir"))"
+    for f in "${!names[@]}"; do
+      ! git -C "${origins[$f]}" show-ref --verify -q "refs/heads/$new" ||
+        anfs_fail 73 "${names[$f]}: a branch $new is in $(anfs_display "${origins[$f]}") already"
+    done
+    _aj_job_cache "$job"; oldcache="$REPLY"
+    _aj_job_cache "$new"; newcache="$REPLY"
+    [[ -z "$newcache" || ! -e "$newcache" ]] || anfs_fail 73 "$(anfs_display "$newcache") is there already (job $new's scratch)"
+    while IFS= read -r f; do [[ -z "$f" ]] || blocks+=("$f"); done < <(_aj_rename_blocks "$job")
+  fi
+
+  # the plan
+  anfs_item_width "$job" "${names[@]}" scratch .job.yml
+  if $set_item; then
+    if [[ "$item" == "$cur" ]]; then anfs_change "$job" keep plan "item ${cur:-none} (as it is)"
+    else anfs_change "$job" update plan "item ${item:-none} (was ${cur:-none})"
+    fi
+  fi
+  if [[ -n "$new" ]]; then
+    if (( ${#blocks[@]} )); then
+      for f in "${blocks[@]}"; do anfs_change "$job" update refused "not renamed: $f"; done
+      anfs_changes_end "Job $job is not renamed"
+      return 1
+    fi
+    for f in "${!names[@]}"; do
+      name="${names[$f]}" origin="${origins[$f]}"
+      v=""
+      ! git -C "$origin" show-ref --verify -q "refs/heads/$job" || v="branch $job -> $new in $(anfs_display "$origin")"
+      if [[ -e "$dir/$name" ]]; then v+="${v:+; }worktree -> $(anfs_display "$newdir/$name")"
+      else v+="${v:+; }its worktree is gone: pruned"
+      fi
+      anfs_change "$name" update plan "$v"
+    done
+    anfs_change "$job" update plan "$(anfs_display "$dir") -> $(anfs_display "$newdir") (the job's directory)"
+    [[ -z "$oldcache" || ! -e "$oldcache" ]] || anfs_change scratch update plan "$(anfs_display "$oldcache") -> $(anfs_display "$newcache") (its scratch and sandbox)"
+    anfs_change .job.yml update plan "branch $new"
+  fi
+  anfs_changes_plan "Would update job $job${new:+ (renamed $new)}"
+
+  if $set_item && [[ "$item" != "$cur" ]]; then
+    I="$item" yq -i '.item = strenv(I) | del(.item | select(. == ""))' "$dir/.job.yml"
+    anfs_change "$job" update done "item ${item:-none} (was ${cur:-none})"
+  fi
+  if [[ -n "$new" ]]; then _aj_rename "$job" "$new"; fi
+  anfs_changes_end "Updated job ${new:-$job}" "agm job show ${new:-$job}"
+}
+
+# Rename <job> to <new> (checked: cmd_job_update): each repo's branch and worktree, then the
+# directory's other files, .job.yml, the scratch and agm's notes. A repo that fails takes back the
+# repos done before it, and the job stays as it was.
+_aj_rename() {
+  local job="$1" new="$2" dir newdir i name origin f oldcache newcache
+  dir=$(_aj_job_dir "$job") newdir=$(_aj_job_dir "$new")
+  mkdir -p "$newdir"
+  local -a done_repos=()
+  for i in "${!names[@]}"; do
+    name="${names[$i]}" origin="${origins[$i]}"
+    if git -C "$origin" show-ref --verify -q "refs/heads/$job" && ! git -C "$origin" branch -m "$job" "$new" 2>/dev/null; then
+      _aj_rename_undo "$job" "$new"
+      anfs_die "$name: git branch -m $job $new failed in $(anfs_display "$origin"); job $job is left as it was"
+    fi
+    if [[ -e "$dir/$name" ]]; then
+      if ! git -C "$origin" worktree move "$dir/$name" "$newdir/$name" 2>/dev/null; then
+        git -C "$origin" branch -m "$new" "$job" 2>/dev/null || true
+        _aj_rename_undo "$job" "$new"
+        anfs_die "$name: git worktree move failed ($(anfs_display "$dir/$name")); job $job is left as it was"
+      fi
+    else
+      git -C "$origin" worktree prune 2>/dev/null || true
+    fi
+    done_repos+=("$i")
+    anfs_change "$name" update done "branch $new; worktree $(anfs_display "$newdir/$name")"
+  done
+  # the rest of the job's directory: .job.yml, and what is in no worktree
+  for f in "$dir"/* "$dir"/.[!.]* "$dir"/..?*; do
+    [[ -e "$f" || -L "$f" ]] || continue
+    mv -- "$f" "$newdir/" || anfs_die "could not move $(anfs_display "$f") to $(anfs_display "$newdir"): finish by hand (mv), then agm job show $new"
+  done
+  rmdir -- "$dir" 2>/dev/null || anfs_warn "$(anfs_display "$dir") is not empty: left there"
+  J="$new" yq -i '.branch = strenv(J)' "$newdir/.job.yml"
+  anfs_change "$job" update done "$(anfs_display "$newdir")"
+  _aj_job_cache "$job"; oldcache="$REPLY"
+  _aj_job_cache "$new"; newcache="$REPLY"
+  if [[ -n "$oldcache" && -e "$oldcache" && -n "$newcache" ]]; then
+    mkdir -p "${newcache%/*}" && mv -- "$oldcache" "$newcache" ||
+      anfs_die "could not move the scratch $(anfs_display "$oldcache") to $(anfs_display "$newcache")"
+    anfs_change scratch update done "$(anfs_display "$newcache")"
+  fi
+  anfs_change .job.yml update done "branch $new"
+  # agm's notes of the agents that worked in it: none live (checked), the old ones go
+  # shellcheck source=/dev/null
+  declare -F _agm_presence_remove >/dev/null || source "$AGM_HOME_DIR/lib/agm/presence.sh"
+  _agm_presence_remove "$job"
+}
+
+# Take back the repos renamed so far (_aj_rename's done_repos), and the new directory
+_aj_rename_undo() {
+  local job="$1" new="$2" i dir newdir
+  dir=$(_aj_job_dir "$job") newdir=$(_aj_job_dir "$new")
+  for i in ${done_repos[@]+"${done_repos[@]}"}; do
+    [[ ! -e "$newdir/${names[$i]}" ]] || git -C "${origins[$i]}" worktree move "$newdir/${names[$i]}" "$dir/${names[$i]}" 2>/dev/null || true
+    ! git -C "${origins[$i]}" show-ref --verify -q "refs/heads/$new" || git -C "${origins[$i]}" branch -m "$new" "$job" 2>/dev/null || true
+  done
+  rmdir -- "$newdir" 2>/dev/null || true
+}
+
+# --- agm git check commit-msg (the hook runner's: package.yml meta.git.checks) --------------------
+
+# A commit in a job's worktree whose message names no item gets the job's: `Dsm-Item: <id>` in its
+# trailer block (git interpret-trailers), so the job's work is the item's by default. Nothing when
+# the repository is in no job, the job has no item, or the message names one (any Dsm-Item:).
+# Never refuses: a commit is never stopped for this.
+cli_git_check_commit_msg() {
+  local msg="${1:-}" top item
+  [[ -n "$msg" && -f "$msg" ]] || return 0
+  top=$(git rev-parse --show-toplevel 2>/dev/null) || return 0
+  case "$top/" in "${AJ_HOME%/}"/*/*) ;; *) return 0 ;; esac
+  top="${top#"${AJ_HOME%/}"/}" top="${top%%/*}"
+  [[ "$top" != .* && -f "$AJ_HOME/$top/.job.yml" ]] || return 0
+  item=$(yq -r '.item // ""' "$AJ_HOME/$top/.job.yml" 2>/dev/null) || return 0
+  [[ -n "$item" ]] || return 0
+  # written, never read (the trailer is dsm's to parse): git adds it unless one of the key is there
+  local key=Dsm-Item
+  git interpret-trailers --in-place --if-exists doNothing --trailer "$key: $item" "$msg" 2>/dev/null || true
+  return 0
 }
 
 # --- the person's sandbox (anfs-1v8a2, dowel) ---------------------------------------------------
@@ -951,8 +1266,9 @@ alone:
 
 HOME stays. Leaving the job puts every variable back as it was (one that was
 unset, unset); going into another job switches. An agent working in the job
-(an edit there within AGM_JOB_AGENT_IDLE seconds, noted by agm's lifecycle
-hooks; or a headless session of the job's) keeps it off, said in one line.
+(an edit there, noted by agm's lifecycle hooks until its session's stop, or
+for AGM_JOB_AGENT_IDLE seconds when it died without one; or a headless
+session of the job's) keeps it off, said in one line.
 Agents' shells and scripts never run it (non-interactive), and nothing is
 written in the job's directory: the record of what changed is the shell's own
 environment (ANFS_SANDBOX_CHANGED, ANFS_SANDBOX_WAS_<NAME>).

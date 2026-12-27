@@ -189,6 +189,28 @@ EOF
   [ ! -e "$XDG_STATE_HOME/anfs/tools/agm/presence/one/acme_abcd1234" ]
 }
 
+@test "presence ends with the session: its stop, wherever it is, takes its notes in every job; one that died keeps them for the window" {
+  local P="$XDG_STATE_HOME/anfs/tools/agm/presence"
+  # a session whose directory is the space (not a job) edits in two jobs; another edits in one
+  ANFS_ACTOR=acme:abcd1234 "$AGM" hook run before-edit -- "$JOBS/one/kernel/README.md" >/dev/null
+  ANFS_ACTOR=acme:abcd1234 "$AGM" hook run before-edit -- "$JOBS/two/kernel/README.md" >/dev/null
+  ANFS_ACTOR=acme:dead0000 "$AGM" hook run before-edit -- "$JOBS/one/kernel/README.md" >/dev/null
+  [ -f "$P/one/acme_abcd1234" ] && [ -f "$P/two/acme_abcd1234" ] && [ -f "$P/one/acme_dead0000" ]
+  mkdir -p "$T/space"
+  ANFS_ACTOR=acme:abcd1234 run "$AGM" hook run stop --dir "$T/space"
+  [ "$status" -eq 0 ]
+  [ ! -e "$P/one/acme_abcd1234" ] && [ ! -e "$P/two" ]
+  # the one that died without its stop: still working in one, inside the window, and the sandbox off
+  run "$AGM" job sandbox __env one
+  [ "$status" -eq 75 ] && [[ "$output" == *"acme:dead0000 is working in it"* ]]
+  run "$AGM" job sandbox __env two
+  [ "$status" -eq 0 ] && [[ "$output" == *"ANFS_SANDBOX	two"* ]]
+  # past AGM_JOB_AGENT_IDLE it is gone
+  AGM_NOW=$(( EPOCHSECONDS + 1801 )) run "$AGM" job sandbox __env one
+  [ "$status" -eq 0 ]
+  [ ! -e "$P/one" ]
+}
+
 @test "never in a shell that is not interactive, nor in an agent's" {
   run env ZDOTDIR="$HOME" timeout 30 zsh -d -c ". \"$HOME/.zshrc\"; cd \"$JOBS/one\"; echo \"\${ANFS_SANDBOX-unset}\"" </dev/null
   [ "$status" -eq 0 ]

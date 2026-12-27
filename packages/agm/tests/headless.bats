@@ -224,9 +224,16 @@ gone() {
   [ "$status" -eq 77 ]
   alive "$GROUP"
   [ ! -e "$RUNS/$ID1/cancel" ]
+  # its notes in the jobs it edited in (presence.sh: <harness>:<last 8>), and another session's
+  local P="$HOME/.local/state/anfs/tools/agm/presence"
+  mkdir -p "$P/fix-r-1" "$P/other"
+  printf 'acme-agent:0000aaa1\t%s\t/w\n' "$EPOCHSECONDS" > "$P/fix-r-1/acme-agent_0000aaa1"
+  printf 'acme-agent:0000aaa1\t%s\t/w\n' "$EPOCHSECONDS" > "$P/other/acme-agent_0000aaa1"
+  printf 'acme-agent:0000bbb2\t%s\t/w\n' "$EPOCHSECONDS" > "$P/fix-r-1/acme-agent_0000bbb2"
   ANFS_ACTOR=shell:person ag stop 0000aaa1 -y
   [ "$status" -eq 0 ]
   [[ "$output" == *"0000aaa1"*"remove"*"done"*"stopped"* ]] || { echo "$output"; false; }
+  [ ! -e "$P/fix-r-1/acme-agent_0000aaa1" ] && [ ! -e "$P/other" ] && [ -f "$P/fix-r-1/acme-agent_0000bbb2" ]
   [ "$(cat "$RUNS/$ID1/cancel")" = "shell:person" ]
   wait "$GROUP" 2>/dev/null || true
   gone "$GROUP"

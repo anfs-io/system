@@ -309,7 +309,7 @@ docs_space() {
   run env -u ANFS_TABLE "$AGM" --json job list
   [ "$status" -eq 0 ]
   [ "$(printf '%s' "$output" | yq -p json -r '.[] | select(.job == "a") | .repos | join(",")')" = "kernel,extensions" ]
-  [ "$(printf '%s' "$output" | yq -p json -r '.[0] | keys | sort | join(" ")')" = "branch job number repos status" ]
+  [ "$(printf '%s' "$output" | yq -p json -r '.[0] | keys | sort | join(" ")')" = "branch item job number repos status" ]
   # the list flags: a pattern over JOB, a status, a repo (a list key: any of its items), --sort
   run job list '[am]'
   [ "$(cut -f1 <<< "$output" | paste -sd' ' -)" = "a m" ]
@@ -790,4 +790,178 @@ tree() { (cd "$HOME" && find . -not -path ./.cache -not -path './.cache/*' | LC_
   [ "$("$AGM" job path one vms)" = "$T/fast/jobs/one/vms" ]
   run job list
   [[ "$output" == one* ]]
+}
+
+# --- jobs named for their item (anfs-6koq4, chipmunk) ------------------------------------------------
+
+# A wim on PATH (anfs_tool_bin's ~/.local/bin) that knows two items: anfs-pfjaa (alias venture,
+# also by its alias) and anfs-n0als (no alias); a unit agm; any other is no item
+fake_wim() {
+  cat > "$HOME/.local/bin/wim" <<'WIM'
+#!/bin/sh
+[ "$1" = show ] || exit 64
+case "$2" in
+  anfs-pfjaa|venture) echo '{"id":"anfs-pfjaa","kind":"plan","alias":"venture","aliases":["venture","layout"]}' ;;
+  anfs-n0als) echo '{"id":"anfs-n0als","kind":"bug","alias":null,"aliases":[]}' ;;
+  agm) echo '{"id":"agm","kind":"unit","alias":null}' ;;
+  *) echo "wim: no item or unit $2" >&2; echo "next: wim list" >&2; exit 1 ;;
+esac
+WIM
+  chmod +x "$HOME/.local/bin/wim"
+}
+
+@test "new --item: <alias>-<word>, the item in .job.yml; no word: the alias, -2 when taken; list and show say it" {
+  fake_wim
+  run job new --item anfs-pfjaa --name workflow kernel extensions
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [[ "$output" == *"Job venture-workflow (number 1, item anfs-pfjaa)"* ]] || { echo "$output"; false; }
+  [ "$(job_key venture-workflow item)" = anfs-pfjaa ]
+  [ "$(job_key venture-workflow branch)" = venture-workflow ]
+  [ "$(git -C "$JOBS_HOME/venture-workflow/extensions" symbolic-ref --short HEAD)" = venture-workflow ]
+  # by its alias too; no word: the alias alone, then -2, -3 (a branch of the name counts as taken)
+  job new --item venture kernel >/dev/null
+  [ "$(job_key venture item)" = anfs-pfjaa ]
+  job new --item anfs-pfjaa kernel >/dev/null
+  [ -f "$JOBS_HOME/venture-2/.job.yml" ]
+  git -C "$CORE_SRC" branch venture-3
+  job new --item anfs-pfjaa kernel >/dev/null
+  [ -f "$JOBS_HOME/venture-4/.job.yml" ] && [ ! -e "$JOBS_HOME/venture-3" ]
+  # a word that clashes is refused (named, not suffixed)
+  run job new --item anfs-pfjaa --name workflow kernel
+  [ "$status" -eq 73 ]
+  # an item with no alias: its id; -n says the item and makes nothing
+  run job new -n --item anfs-n0als --name fix kernel
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"anfs-n0als-fix"*"item anfs-n0als"* ]] || { echo "$output"; false; }
+  [ ! -e "$JOBS_HOME/anfs-n0als-fix" ]
+  # no item, a unit, --name without --item, nothing at all
+  run job new --item anfs-zzzzz kernel
+  [ "$status" -ne 0 ] && [[ "$output" == *"no item anfs-zzzzz here: no item or unit anfs-zzzzz"* ]] || { echo "$output"; false; }
+  run job new --item agm kernel
+  [ "$status" -ne 0 ] && [[ "$output" == *"agm is no item"* ]]
+  run job new one --name x kernel
+  [ "$status" -eq 64 ]
+  run job new
+  [ "$status" -eq 64 ] && [[ "$output" == *"a job's name, or --item <id>"* ]]
+  # a job without one has none
+  job new plain kernel >/dev/null
+  [ "$(job_key plain item)" = null ]
+  run job list
+  [[ "$output" == *"venture-workflow"$'\t'"venture-workflow"$'\t'"kernel extensions"$'\t'"clean"$'\t'"1"$'\t'"anfs-pfjaa"* ]] || { echo "$output"; false; }
+  run job show venture-workflow
+  [[ "$output" == *"Item: anfs-pfjaa"* ]] || { echo "$output"; false; }
+  run env -u ANFS_TABLE "$AGM" --json job show plain
+  [ "$(yq -p json -r '.item' <<< "$output")" = null ]
+}
+
+@test "a commit in a job for an item gets its Dsm-Item: (agm git check commit-msg, through the hook runner); one that names an item keeps its own" {
+  fake_wim
+  job new --item anfs-pfjaa --name workflow kernel >/dev/null
+  job new plain kernel >/dev/null
+  local wt="$JOBS_HOME/venture-workflow/kernel"
+  # the hook runner, as a source's core.hooksPath has it, with agm its only checker
+  ln -s "$AGM" "$T/sys/agm"
+  export ANFS_GIT_CHECKERS="agm:commit-msg" ANFS_HOOKS_PIECES="$T/no-pieces"
+  local hooks="$CORE/distro/lib/anfs/git-hooks"
+  echo a > "$wt/a"; git -C "$wt" add a
+  git -C "$wt" -c core.hooksPath="$hooks" commit -q -m "One change" -m "Its body."
+  run git -C "$wt" log -1 --format=%B
+  [[ "$output" == *$'Its body.\n\nDsm-Item: anfs-pfjaa'* ]] || { echo "$output"; false; }
+  # an existing trailer block: the item joins it, once
+  echo b > "$wt/b"; git -C "$wt" add b
+  git -C "$wt" -c core.hooksPath="$hooks" commit -q -m "Two" -m "Co-Authored-By: X <x@x>"
+  [ "$(git -C "$wt" log -1 --format=%B | grep -c .)" -eq 3 ]
+  git -C "$wt" log -1 --format=%B | grep -qx 'Dsm-Item: anfs-pfjaa'
+  [ "$(git -C "$wt" log -1 --format='%(trailers:key=Co-Authored-By,valueonly)' | head -1)" = "X <x@x>" ]
+  # its own item stays, none added
+  echo c > "$wt/c"; git -C "$wt" add c
+  git -C "$wt" -c core.hooksPath="$hooks" commit -q -m "Three" -m "Dsm-Item: anfs-other1"
+  [ "$(git -C "$wt" log -1 --format='%(trailers:key=Dsm-Item,valueonly)' | sed '/^$/d')" = anfs-other1 ]
+  # a job with no item, and the source's own clone: nothing added
+  echo d > "$JOBS_HOME/plain/kernel/d"; git -C "$JOBS_HOME/plain/kernel" add d
+  git -C "$JOBS_HOME/plain/kernel" -c core.hooksPath="$hooks" commit -q -m "Four"
+  [ "$(git -C "$JOBS_HOME/plain/kernel" log -1 --format=%B | sed '/^$/d')" = Four ]
+  echo e > "$CORE_SRC/e"; git -C "$CORE_SRC" add e
+  git -C "$CORE_SRC" -c core.hooksPath="$hooks" commit -q -m "Five"
+  [ "$(git -C "$CORE_SRC" log -1 --format=%B | sed '/^$/d')" = Five ]
+}
+
+@test "update name=: each repo's branch and worktree, the directory and its scratch move; item= sets the item; -n changes nothing" {
+  fake_wim
+  job new spike kernel extensions >/dev/null
+  commit "$JOBS_HOME/spike/kernel"
+  local tip; tip=$(git -C "$JOBS_HOME/spike/kernel" rev-parse HEAD)
+  echo wip > "$JOBS_HOME/spike/extensions/untracked"
+  mkdir -p "$("$AGM" job path spike scratch)"
+  echo demo > "$("$AGM" job path spike scratch)/README.md"
+  mkdir -p "$JOBS_HOME/spike/notes" && echo n > "$JOBS_HOME/spike/notes/n.md"
+  run job update -n spike name=venture-workflow item=anfs-pfjaa
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [[ "$output" == *"item anfs-pfjaa (was none)"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"branch spike -> venture-workflow in ~/.local/share/anfs/sources/anfs/kernel; worktree -> ~/.local/share/anfs/jobs/venture-workflow/kernel"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"~/.cache/anfs/jobs/spike -> ~/.cache/anfs/jobs/venture-workflow (its scratch and sandbox)"* ]] || { echo "$output"; false; }
+  [ -d "$JOBS_HOME/spike/kernel" ] && [ "$(job_key spike item)" = null ]
+  run job update spike name=venture-workflow item=venture
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [ ! -e "$JOBS_HOME/spike" ] && [ ! -e "$XDG_CACHE_HOME/anfs/jobs/spike" ]
+  local d="$JOBS_HOME/venture-workflow"
+  [ "$(job_key venture-workflow branch)" = venture-workflow ]
+  [ "$(job_key venture-workflow item)" = anfs-pfjaa ]
+  for r in kernel extensions; do
+    [ "$(git -C "$d/$r" symbolic-ref --short HEAD)" = venture-workflow ]
+    ! git -C "$SOURCES/anfs/$r" show-ref --verify -q refs/heads/spike
+    git -C "$SOURCES/anfs/$r" worktree list --porcelain | grep -qx "worktree $d/$r"
+  done
+  [ "$(git -C "$d/kernel" rev-parse HEAD)" = "$tip" ]
+  [ "$(cat "$d/extensions/untracked")" = wip ] && [ -f "$d/notes/n.md" ]
+  [ "$(cat "$XDG_CACHE_HOME/anfs/jobs/venture-workflow/scratch/README.md")" = demo ]
+  [ "$("$AGM" job path venture-workflow scratch)" = "$XDG_CACHE_HOME/anfs/jobs/venture-workflow/scratch" ]
+  run job show venture-workflow
+  [[ "$output" == *"kernel"*"branch venture-workflow, 1 ahead of main"* ]] || { echo "$output"; false; }
+  # item= takes it off; a name taken (a job, a branch) is 73; a bad field is 64
+  job update venture-workflow item= >/dev/null
+  [ "$(job_key venture-workflow item)" = null ]
+  job new other kernel >/dev/null
+  run job update venture-workflow name=other
+  [ "$status" -eq 73 ]
+  git -C "$CORE_SRC" branch taken
+  run job update venture-workflow name=taken
+  [ "$status" -eq 73 ] && [[ "$output" == *"a branch taken is in"* ]]
+  run job update venture-workflow colour=red
+  [ "$status" -eq 64 ]
+  # and it merges and goes as any job
+  git -C "$CORE_SRC" branch -D taken -q
+  rm "$d/extensions/untracked"
+  job merge venture-workflow >/dev/null
+  job remove venture-workflow >/dev/null 2>&1 || job remove -f -y venture-workflow >/dev/null
+  [ ! -e "$d" ]
+}
+
+@test "update name=: refused while an agent works in the job, or a shell is in it; nothing moves" {
+  job new spike kernel >/dev/null
+  ANFS_ACTOR=acme:abcd1234 "$AGM" hook run before-edit -- "$JOBS_HOME/spike/kernel/README" >/dev/null
+  run job update spike name=renamed
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"refused"*"not renamed: acme:abcd1234 is working in it (an edit "*" ago)"* ]] || { echo "$output"; false; }
+  [ -d "$JOBS_HOME/spike/kernel" ] && [ ! -e "$JOBS_HOME/renamed" ]
+  git -C "$CORE_SRC" show-ref --verify -q refs/heads/spike
+  # its session's end frees it
+  ANFS_ACTOR=acme:abcd1234 "$AGM" hook run stop --dir "$T" >/dev/null
+  # a shell in its scratch (the person's, sandboxed there): refused, named
+  mkdir -p "$XDG_CACHE_HOME/anfs/jobs/spike/scratch"
+  (cd "$XDG_CACHE_HOME/anfs/jobs/spike/scratch" && exec sleep 60) </dev/null >/dev/null 2>&1 &
+  local pid=$!
+  sleep 0.3
+  run job update spike name=renamed
+  kill "$pid" 2>/dev/null || true
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"sleep (pid $pid) is in it (~/.cache/anfs/jobs/spike/scratch)"* ]] || { echo "$output"; false; }
+  [ -d "$JOBS_HOME/spike/kernel" ]
+  # this shell's sandbox on in the job, and this shell in it
+  ANFS_SANDBOX=spike run job update spike name=renamed
+  [ "$status" -eq 1 ] && [[ "$output" == *"its sandbox is on in this shell"* ]]
+  wait "$pid" 2>/dev/null || true
+  run job update spike name=renamed
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [ "$(git -C "$JOBS_HOME/renamed/kernel" symbolic-ref --short HEAD)" = renamed ]
 }

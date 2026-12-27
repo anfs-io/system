@@ -296,7 +296,11 @@ _agm_headless_remove() {
   done
   anfs_changes_plan "Would stop ${#runs[@]} headless session$( (( ${#runs[@]} == 1 )) || echo s)" \
     "remove stops ${#runs[@]} headless session$( (( ${#runs[@]} == 1 )) || echo s) (their jobs stay)" "Stop them?"
-  for run in "${runs[@]}"; do _ag_stop_one "$run"; done
+  for run in "${runs[@]}"; do
+    _ag_stop_one "$run"
+    # its notes in the jobs it worked in (presence.sh: <harness>:<last 8>), ended or not
+    _agm_presence_lib && _agm_presence_end "$(yq -p json -oy -r '.harness // "agent"' <<< "$(anfsd_run_read "$run" record)"):${run: -8}"
+  done
   anfs_changes_end "Stopped ${#runs[@]} headless session$( (( ${#runs[@]} == 1 )) || echo s)"
 }
 

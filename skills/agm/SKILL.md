@@ -25,7 +25,11 @@ ancestors to the space. Your harness's adapter calls agm's runner at two points 
   level (block, warn or off) and the layer that set it.
 - **Work off the default branch**: on a branch, or in a job's worktrees (`agm job new <job>
   <repo...>`: a worktree of each repo on the branch `<job>` under `~/.local/share/anfs/jobs/<job>/`; `agm job run
-  <job> [repo] -- <cmd>` runs tests with the job's own variables; `agm help jobs`). A covered
+  <job> [repo] -- <cmd>` runs tests with the job's own variables; `agm help jobs`). Work for an
+  item gets a job named for it: `agm job new --item <id> --name <word> <repo...>` is
+  `<alias>-<word>`, and its commits get the item's `Dsm-Item:` unless they name one; an existing
+  job is renamed with `agm job update <job> name=<new>` (refused while an agent or a shell is in
+  it). A covered
   repository's default branch is not changed in place. `agm guard check <path>` says whether a path may be
   changed now, and why. A warn does not stop the change, but it is against how the space works:
   say so to the person.

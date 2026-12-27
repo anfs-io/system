@@ -570,6 +570,9 @@ cmd_session_remove() {
   anfs_changes_plan "Would stop session $spec" "remove stops session $spec ($name) and every process it started" "Stop it?"
   "$host" stop "$name" </dev/null || anfs_fail 1 "$AGM_HOST could not stop $name"
   _agm_session_sweep "$name"
-  anfs_change "$spec" remove done "$name${REPLY:+; also ended: $REPLY}"
+  local ended="$REPLY"
+  # its notes in the jobs it worked in (presence.sh: agm:<name>): the person's sandbox is free
+  _agm_presence_lib && _agm_presence_end "agm:$name"
+  anfs_change "$spec" remove done "$name${ended:+; also ended: $ended}"
   anfs_changes_end "Stopped session $spec"
 }

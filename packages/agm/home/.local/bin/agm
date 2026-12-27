@@ -1218,6 +1218,13 @@ no-adapter: agm gives it what it reads, and cannot run it.
 EOF
 }
 
+# The agents' notes in the jobs (lib/agm/presence.sh), loaded once
+_agm_presence_lib() {
+  declare -F _agm_presence_end >/dev/null && return 0
+  # shellcheck source=/dev/null
+  source "$AGM_HOME_DIR/lib/agm/presence.sh"
+}
+
 # --- the guard and skips (lib/agm/guard.sh) -----------------------------------------------------
 
 _agm_guard_lib() {
@@ -1560,10 +1567,11 @@ cmd_hook_run() {
     return 0
   fi
   dir="${CLI_OPT[dir]:-$PWD}"
-  # a session in a job is noted there, and stop takes it away (the job sandbox: presence.sh)
+  # a session in a job is noted there, and its stop (the session's end) takes its notes away in
+  # every job, wherever it is (the job sandbox: presence.sh)
   # shellcheck source=/dev/null
   source "$AGM_HOME_DIR/lib/agm/presence.sh"
-  if [[ "$ev" == stop ]]; then _agm_presence_clear "$dir"; else _agm_presence_note "$dir"; fi
+  if [[ "$ev" == stop ]]; then _agm_presence_end; else _agm_presence_note "$dir"; fi
   if ! _agm_hook_space "${CLI_OPT[space]:-}" "$dir"; then
     [[ -z "${CLI_OPT[space]:-}" ]] || anfs_die_next "agm hook ls" "no installed space ${CLI_OPT[space]}"
     ! $json || printf '{"event":"%s","space":null,"dir":null,"decision":"none","reason":"in no installed space","text":"","actions":[]}\n' "$ev"

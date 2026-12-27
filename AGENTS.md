@@ -4132,7 +4132,10 @@ key (Layering).
   skills, mcp, guard, host); missing, partial and invalid fail (fix `agm apply`, or the command the
   row names), replaced and unsupported warn, skipped skip; the state starts the detail.
 - **Jobs** (lib/agm/job.sh, `agm help jobs`; anfs/anfs's `anfs work` until anfs-x11ls: jobs
-  are agents' work): `agm job new|add|ls|show|path|cd|env|run|merge|rm`, methods `agm.job.*`; `merge`
+  are agents' work): `agm job new|add|ls|show|update|path|cd|env|run|merge|rm`, methods `agm.job.*`;
+  a job is for an item (`new --item <id> [--name <word>]`: `<alias>-<word>`, its `Dsm-Item:` on
+  the job's commits through agm's commit-msg check; `update <job> name=<new>` renames it,
+  anfs-6koq4); `merge`
   fast-forwards a job into its repos' main after anfsd's lander's checks, with `source.updated`
   (anfs-591ku; never pushes). A job is
   `<jobs home>/<job>/` (`$XDG_DATA_HOME/anfs/jobs`, a standard with no setting: job.sh's

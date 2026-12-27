@@ -690,9 +690,15 @@ daemon() {
   d1=$(cat "$T/d1.pid") d2=$(cat "$T/d2.pid")
   kill -0 "$d1" && kill -0 "$d2"
   [ "$(ps -o ppid= -p "$d1" | tr -d ' ')" = 1 ]
+  # its notes in a job it edited in (presence.sh: agm:<its name>), and another session's
+  local P="$XDG_STATE_HOME/anfs/tools/agm/presence"
+  mkdir -p "$P/navy"
+  printf 'agm:%s\t%s\t/w\n' mktid12345-aaaa "$EPOCHSECONDS" > "$P/navy/agm_mktid12345-aaaa"
+  printf 'agm:%s\t%s\t/w\n' mktid12345-zzzz "$EPOCHSECONDS" > "$P/navy/agm_mktid12345-zzzz"
   AGM_SWEEP_GRACE=2 agm session remove acme/mkt/1 -y
   [ "$status" -eq 0 ]
   [ ! -f "$FX/sessions/mktid12345-aaaa" ]
+  [ ! -e "$P/navy/agm_mktid12345-aaaa" ] && [ -f "$P/navy/agm_mktid12345-zzzz" ]
   [[ "$stderr$output" == *"also ended: $d1"* ]]
   # Linux: other users' processes (/proc/<pid>/environ, 0400) and ones gone meanwhile say nothing
   [[ "$stderr" != *"/proc/"* ]] || { echo "$stderr"; false; }

@@ -25,7 +25,7 @@ agm session create --event <id>   # one for an event of the log (was agm redispa
 agm dispatch pause|resume|show    # the bus's pause
 agm dispatch route ls        # space.yml's anfsd.routes, as anfsd reads them
 agm dispatch -n <event...>   # the dry check: what each route would do with it (anfsd match)
-agm job new|add|ls|show|path|cd|env|run|rm    # jobs: worktrees on one branch (was anfs work)
+agm job new|add|ls|show|update|path|cd|env|run|rm  # jobs: worktrees on one branch, for an item
 agm job sandbox show|rm [job]                  # the person's sandbox in a job (agm help sandbox)
 agm interaction create|ls       # interaction candidates (was anfs interaction)
 agm message ls|show|answer|send|count  # messages (kind unhandled: what no route ran) for a space's coordinator and the person
@@ -126,8 +126,8 @@ job:
     kernel/  extensions/  anfs/  worktrees of the clones under sources/, named by label
     docs/                     a worktree of a repository a space clones
     vms/<name>/               a test VM's pmm project (pmm.yml): agm job show lists them
-    .job.yml                  what the job is: branch, number, created, and each repo's origin,
-                              base commit and main branch
+    .job.yml                  what the job is: branch, number, created, its item (new --item),
+                              and each repo's origin, base commit and main branch
 ~/.cache/anfs/jobs/<job>/scratch/   what the job throws away; agm job remove takes it
 ```
 
@@ -138,10 +138,16 @@ them through `agm.job.list`, one through `agm.job.show`.
 
 ```
 agm job new <job> [repo...] [--from REF]    worktrees on a new branch <job> (default: anfs/kernel)
+agm job new --item <id> [--name word] [repo...]
+                                            the job named for its item: <alias>-<word>
 agm job add <job> <repo...>                 another repo joins the job, on the same branch
-agm job list                                JOB BRANCH REPOS STATUS NUMBER (keys: job, branch,
-                                            repos[], status, number)
-agm job show <job>                          each repo: path, branch, ahead of main, dirty; the env
+agm job list                                JOB BRANCH REPOS STATUS NUMBER ITEM (keys: job, branch,
+                                            repos[], status, number, item)
+agm job show <job>                          its item; each repo: path, branch, ahead of main,
+                                            dirty; the env
+agm job update [-n] <job> name=<new> item=<id>
+                                            rename it (branches, worktrees, directory, scratch);
+                                            set or take off (item=) its item
 agm job path <job> [repo|scratch|vms] [-p]  the job's directory, a repo's worktree, its scratch
                                             or its VMs' directory (-p makes it)
 agm job cd <job> [repo]                     the same, through agm's shell function
@@ -158,6 +164,24 @@ agm job sandbox show [job]                  the job's sandbox: on in this shell?
 agm job sandbox remove [-n] [job]           delete the sandbox's homes
 ```
 
+- **A job is for an item** (anfs-6koq4, chipmunk): `new --item <id>` (wim show's: an id or an
+  alias) takes every argument as a repo and names the job `<alias>-<word>`, the item's first alias
+  and `--name`'s word (`-i` asks for it): `agm job new --item anfs-pfjaa --name workflow kernel
+  docs` is `venture-workflow`. With no word it is the alias alone, then `<alias>-2` and on when a
+  job or a branch has the name; a word that clashes is 73. An item with no alias: its id. The item
+  is in `.job.yml` (`item:`), `list` and `show`, and agm's commit-msg check (`agm git check
+  commit-msg`, which core's hook runner calls: `meta.git.checks`) puts `Dsm-Item: <id>` in the
+  trailer block of every commit made in the job's worktrees whose message names no item (one that
+  names any keeps its own); it never refuses a commit.
+- `update <job> name=<new>` renames a job: each repo's branch (`git branch -m`) and worktree (`git
+  worktree move`), the rest of the job's directory (`.job.yml`, what is in no worktree) and its
+  scratch (with its sandbox) move to the new name; `.job.yml`'s branch says it; the job's number,
+  and so its variables, stay. Refused, nothing moved, while an agent works in the job (its notes:
+  `agm job sandbox show`), a headless session of its is not ended, a process has its directory or
+  scratch as its working directory (the person's shell, its sandbox on there, among them: `lsof`
+  on macOS, `/proc` on Linux) or this shell's sandbox is on in it, or it has test VMs. A name a job
+  or a branch has is 73. A repo that fails part way takes back the ones done. `item=<id>` sets its
+  item, `item=` takes it off. `-n` prints the plan.
 - A repo is a source's alias (`core`, `stack`, `anfs-dev`, `rjayroach`) or the name of a repository an
   installed space's `space.yml` clones (`docs`, found through `wsm repo ls --json`: its `path`
   ends in the name and its `dir` is a clone). A source that is a local path, or has no git, is refused, and so is a job name that
@@ -228,8 +252,12 @@ that read XDG for their own config (git's, gh's, nvim's) see the sandbox's empty
 
 It stays off, saying so in one line and which session, when an agent works in the job: an edit
 there within `AGM_JOB_AGENT_IDLE` seconds (agm's lifecycle hooks note each agent's edits and its
-start in a job: `$AGM_STATE_HOME/presence/<job>/`, taken away at its stop, after the idle time,
-and by `agm job remove`), or a headless session of the job's not ended. It never runs in a shell
+start in a job: `$AGM_STATE_HOME/presence/<job>/`), or a headless session of the job's not ended.
+A session's presence ends with it: its stop (the lifecycle event a harness's adapter runs when the
+session ends: Claude Code's SessionEnd, and SubagentStop for a subagent's own) takes its notes in
+every job away, wherever its directory is, and `agm session remove` those of the session it stops
+(a headless one's, `<harness>:<last 8>`; a host's, `agm:<name>`). The `AGM_JOB_AGENT_IDLE` window
+is only for a session that died without its stop; `agm job remove` takes the job's notes. It never runs in a shell
 that is not interactive (an agent's Bash tool, a script) nor where `AGM_AGENT` is set. Nothing is
 written in the job's directory: what it changed is in the shell's own environment
 (`ANFS_SANDBOX_CHANGED`, `ANFS_SANDBOX_WAS_<NAME>`, `ANFS_SANDBOX_PATH`), which `agm job sandbox
