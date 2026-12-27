@@ -1,0 +1,172 @@
+#!/usr/bin/env bats
+# anfs migrate (lib/anfs/migrate.sh; anfs-384f5, planet): the frame and core's passes. A fake host
+# in a temp HOME (every XDG directory in it): two organisations' spaces with subspaces, a space's
+# links to the sources, a clone in a space, a job with worktrees of a source's clone and of a
+# space's clone, a library's absolute link into a space (a local gem's), a relative link into a job,
+# a service's unit and a settings file naming the old places, the event log. The steps are the
+# fixture's (fixtures/migrate/step), declared through ANFS_MIGRATE_DECLARED; no service, ppm, podman
+# or network is reached.
+# Run: bats packages/core/tests/migrate.bats
+
+unset ANFS_JOB ANFS_JOB_SAID
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL AI_AGENT $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
+
+bats_require_minimum_version 1.5.0
+
+setup() {
+  local packages="$BATS_TEST_DIRNAME/../.." tools="$BATS_TEST_TMPDIR/tools" t
+  ANFS="$packages/../distro/bin/anfs"
+  STEP="$BATS_TEST_DIRNAME/fixtures/migrate/step"
+  T="$BATS_TEST_TMPDIR"
+  mkdir -p "$T/home"
+  export HOME=$(cd -P "$T/home" && pwd -P)
+  LIB="$(cd -P "$packages/../distro/lib/anfs" && pwd -P)"
+  export ANFS_LIB="$LIB"
+  mkdir -p "$HOME/.config/anfs" "$HOME/.local/bin" "$tools"
+  for t in bash git yq jq perl; do ln -s "$(command -v "$t")" "$tools/$t"; done
+  export PATH="$tools:/usr/bin:/bin:/usr/sbin:/sbin"
+  unset ANFS_JSON COLUMNS ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_STATE_HOME ANFS_CACHE_HOME ANFS_SOURCES_HOME
+  unset $(compgen -v | grep -E '^ANFS_[A-Z]+_[A-Z]+_HOME$') PCM_CONFIG_HOME PCM_DATA_HOME PCM_STATE_HOME PCM_CACHE_HOME
+  export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$HOME/.local/state"
+  export XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run"
+  mkdir -p -m 700 "$XDG_RUNTIME_DIR"
+  export ANFS_LOG=off ANFS_EVENT_LOG=off ANFS_TABLE=tsv ANFS_MACHINE_DEFAULT= GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+  export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+  export ANFS_MIGRATE_SERVICES=""
+  export ANFS_MIGRATE_DECLARED="[{\"package\":\"t/jobs\",\"status\":\"installed\",\"value\":{\"order\":20,\"run\":[\"$STEP\",\"jobs\"]}},
+    {\"package\":\"t/spaces\",\"status\":\"installed\",\"value\":{\"order\":10,\"run\":[\"$STEP\",\"spaces\"]}},
+    {\"package\":\"t/other\",\"status\":null,\"value\":{\"order\":5}}]"
+  D="$HOME/.local/share/anfs"
+  O="$D/organizations"
+}
+
+# The host as it was before planet
+old_host() {
+  git init -q "$D/sources/o1/kernel"
+  git -C "$D/sources/o1/kernel" commit -q --allow-empty -m init
+  mkdir -p "$D/spaces/o1/tech" "$D/spaces/o2/web/sub"
+  : > "$D/spaces/o1/space.yml"; : > "$D/spaces/o1/tech/space.yml"; : > "$D/spaces/o2/web/space.yml"; : > "$D/spaces/o2/web/sub/space.yml"
+  ln -s ../../../sources/o1/kernel "$D/spaces/o1/tech/kernel"
+  git init -q "$D/spaces/o1/tech/site"
+  git -C "$D/spaces/o1/tech/site" commit -q --allow-empty -m init
+  mkdir -p "$D/spaces/o1/tech/site/lib"
+  mkdir -p "$D/jobs/j1"
+  echo o1 > "$D/jobs/j1/org"
+  git -C "$D/sources/o1/kernel" worktree add -q -b j1 "$D/jobs/j1/kernel"
+  git -C "$D/spaces/o1/tech/site" worktree add -q -b j1 "$D/jobs/j1/site"
+  printf 'branch: j1\nrepos:\n  - {name: kernel, origin: %s}\n  - {name: site, origin: %s}\n' \
+    "$D/sources/o1/kernel" "$D/spaces/o1/tech/site" > "$D/jobs/j1/.job.yml"
+  mkdir -p "$HOME/.local/share/gems"
+  ln -s "$D/spaces/o1/tech/site/lib" "$HOME/.local/share/gems/site-lib"
+  ln -s ../share/anfs/jobs/j1/kernel "$HOME/.local/bin/jl"
+  ln -s "$D/spaces/gone" "$HOME/.local/bin/dangling"
+  mkdir -p "$HOME/Library/LaunchAgents" "$HOME/.config/anfs/tools/x" "$HOME/.local/state/anfs/events"
+  printf '<string>%s</string>\n<string>%s/sources/o1/kernel</string>\n' "$D/spaces/o1/tech" "$D" > "$HOME/Library/LaunchAgents/io.anfs.ui.plist"
+  printf 'X_DIR=%s\nX_SPACES=%s\n' "$D/jobs/j1" "$D/spaces-other" > "$HOME/.config/anfs/tools/x/x.local.env"
+  printf '{"cwd":"%s"}\n' "$D/spaces/o1/tech" > "$HOME/.local/state/anfs/events/log.jsonl"
+}
+
+@test "migrate -n: every move and rewrite listed, the steps in order, nothing changed" {
+  old_host
+  run --separate-stderr "$ANFS" migrate -n </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" == "Plan for anfs migrate; nothing is changed (-n):"* ]]
+  [[ "$output" == *"spaces/o1"*"move"*"organizations/o1/spaces (its spaces)"* ]]
+  [[ "$output" == *"spaces/o2"*"move"*"organizations/o2/spaces"* ]]
+  [[ "$output" == *"jobs/j1"*"move"*"organizations/o1/jobs/j1"* ]]
+  [[ "$output" == *".job.yml"* ]]
+  [[ "$output" == *"links"*"relink"* ]]
+  [[ "$output" == *"git worktrees"*"rewrite"* ]]
+  [[ "$output" == *"io.anfs.ui.plist"*"rewrite"* && "$output" == *"x.local.env"*"rewrite"* ]]
+  [[ "$output" == *"Nothing is changed (-n)" ]]
+  # the steps ran in their order, -n; the undeclared one never
+  [ "$(cat "$HOME/steps.log")" = "$(printf 'spaces -n\njobs -n')" ]
+  [ -d "$D/spaces/o1/tech" ] && [ -d "$D/jobs/j1/kernel" ] && [ ! -e "$O" ]
+  grep -q "$D/spaces/o1/tech" "$HOME/Library/LaunchAgents/io.anfs.ui.plist"
+}
+
+@test "migrate: the data moves; every link, worktree, .job.yml, unit and setting follows; history stays" {
+  old_host
+  run --separate-stderr "$ANFS" migrate -y </dev/null
+  [ -d "$O/o1/spaces/tech/site/.git" ] && [ -f "$O/o2/spaces/web/sub/space.yml" ] && [ -f "$O/o1/spaces/space.yml" ]
+  [ -d "$O/o1/jobs/j1/kernel" ] && [ ! -e "$D/spaces" ] && [ ! -e "$D/jobs" ]
+  # the space's relative link to the sources, made again from its deeper place
+  [ "$(readlink "$O/o1/spaces/tech/kernel")" = "../../../../sources/o1/kernel" ]
+  [ "$(cd -P "$O/o1/spaces/tech/kernel" && pwd -P)" = "$(cd -P "$D/sources/o1/kernel" && pwd -P)" ]
+  # a library's absolute link into a space (a local gem's), a relative link into a job
+  [ "$(readlink "$HOME/.local/share/gems/site-lib")" = "$O/o1/spaces/tech/site/lib" ]
+  [ "$(cd -P "$HOME/.local/bin/jl" && pwd -P)" = "$(cd -P "$O/o1/jobs/j1/kernel" && pwd -P)" ]
+  # a link naming no moved place is left as it is
+  [ "$(readlink "$HOME/.local/bin/dangling")" = "$D/spaces/gone" ]
+  # both worktrees work: of a source's clone and of a space's clone (both ends moved)
+  [ "$(git -C "$O/o1/jobs/j1/kernel" rev-parse --abbrev-ref HEAD)" = j1 ]
+  [ "$(git -C "$O/o1/jobs/j1/site" rev-parse --abbrev-ref HEAD)" = j1 ]
+  [[ "$(git -C "$D/sources/o1/kernel" worktree list)" == *"$O/o1/jobs/j1/kernel"* ]]
+  [[ "$(git -C "$O/o1/spaces/tech/site" worktree list)" == *"$O/o1/jobs/j1/site"* ]]
+  [[ "$(git -C "$O/o1/spaces/tech/site" worktree list)" != *prunable* ]]
+  # the job's record, the service's unit, the settings
+  grep -q "origin: $O/o1/spaces/tech/site" "$O/o1/jobs/j1/.job.yml"
+  grep -q "origin: $D/sources/o1/kernel" "$O/o1/jobs/j1/.job.yml"
+  [ "$(head -1 "$HOME/Library/LaunchAgents/io.anfs.ui.plist")" = "<string>$O/o1/spaces/tech</string>" ]
+  grep -qx "X_DIR=$O/o1/jobs/j1" "$HOME/.config/anfs/tools/x/x.local.env"
+  # a path that only begins like an old place is not one
+  grep -qx "X_SPACES=$D/spaces-other" "$HOME/.config/anfs/tools/x/x.local.env"
+  # the event log is history
+  grep -q "$D/spaces/o1/tech" "$HOME/.local/state/anfs/events/log.jsonl"
+  # the map kept
+  ls "$HOME/.local/state/anfs/migrate/"*.tsv
+  [ "$status" -eq 0 ]
+}
+
+@test "migrate again: nothing to move, nothing changed" {
+  old_host
+  run --separate-stderr "$ANFS" migrate -y </dev/null
+  [ "$status" -eq 0 ]
+  run --separate-stderr "$ANFS" migrate -n </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Nothing to move"* ]]
+  run --separate-stderr "$ANFS" migrate -y </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" != *moved* && "$output" != *relinked* && "$output" != *rewritten* ]]
+  [ "$(readlink "$O/o1/spaces/tech/kernel")" = "../../../../sources/o1/kernel" ]
+}
+
+@test "migrate refuses while something runs: every stop said, nothing moved (75)" {
+  old_host
+  echo jobs > "$HOME/up"
+  run --separate-stderr env ANFS_MIGRATE_SERVICES="ui anfsd" "$ANFS" migrate -y </dev/null
+  [ "$status" -eq 75 ]
+  [[ "$stderr" == *'stop: the service ui (launchctl bootout gui/$(id -u)/io.anfs.ui; anfs service restart ui after)'* ]]
+  [[ "$stderr" == *"stop: the service anfsd"* ]]
+  [[ "$stderr" == *"stop: the jobs step's thing (jobs stop)"* ]]
+  [[ "$stderr" == *"nothing was moved"* ]]
+  [ -d "$D/spaces/o1" ] && [ -d "$D/jobs/j1" ] && [ ! -e "$O" ] && [ ! -e "$HOME/steps.log" ]
+  rm "$HOME/up"
+  run --separate-stderr "$ANFS" migrate -y </dev/null
+  [ "$status" -eq 0 ]
+  [ -d "$O/o1/jobs/j1" ]
+}
+
+@test "migrate: a target there already is refused, and the run says it did not finish" {
+  old_host
+  mkdir -p "$O/o2/spaces" && : > "$O/o2/spaces/x"
+  run --separate-stderr "$ANFS" migrate -y </dev/null
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"spaces/o2"*"refused"*"is there already"* ]]
+  [[ "$stderr" == *"did not finish"* ]]
+  [ -d "$D/spaces/o2/web" ]
+}
+
+@test "validate installed: a resource left under tools/ fails, legacy there warns; the spaces and jobs are where they are" {
+  mkdir -p "$D/spaces/o1" "$D/jobs/j1" "$D/tools/pmm/machines/m" "$D/tools/pcm/volumes/postgres" "$D/tools/psm/services/x" \
+    "$D/tools/nats/v2" "$HOME/.cache/anfs/jobs/j1/scratch"
+  : > "$D/spaces/o1/space.yml"
+  ANFS_TABLE= run --separate-stderr "$ANFS" validate installed --json </dev/null
+  [ "$(jq -r '[.[] | select(.rule == "layout" and .status == "fail") | .thing] | sort | join(" ")' <<< "$output")" = \
+    "~/.local/share/anfs/tools/pcm/volumes ~/.local/share/anfs/tools/pmm/machines" ]
+  [ "$(jq -r '[.[] | select(.rule == "layout" and .status == "warn") | .thing] | sort | join(" ")' <<< "$output")" = \
+    "~/.local/share/anfs/tools/psm/services" ]
+  rm -rf "$D/tools/pmm/machines" "$D/tools/pcm/volumes"
+  ANFS_TABLE= run --separate-stderr "$ANFS" validate installed --json </dev/null
+  [ "$(jq -r '[.[] | select(.rule == "layout") | .status] | unique | join(" ")' <<< "$output")" = "ok warn" ]
+}

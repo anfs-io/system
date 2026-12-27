@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# A package's migrate step in the frame's tests (lib/anfs/migrate.sh's contract): `step <what>
+# [-n] [--check]`. what: spaces (spaces/<org> to organizations/<org>/spaces) or jobs (jobs/<job> to
+# organizations/<job's org>/jobs/<job>, the org a file in it names; its records rewritten by the map).
+# --check: 75 while $HOME/up names this step.
+set -euo pipefail
+source "$ANFS_LIB/bash.sh"
+source "$ANFS_LIB/paths.sh"
+source "$ANFS_LIB/log.sh"
+source "$ANFS_LIB/migrate.sh"
+what="$1"; shift
+for a in "$@"; do
+  case "$a" in
+    -n) export ANFS_MIGRATE_DRY=true ;;
+    --check)
+      if [[ -f "$HOME/up" ]] && grep -qx "$what" "$HOME/up"; then echo "stop: the $what step's thing ($what stop)" >&2; exit 75; fi
+      exit 0 ;;
+  esac
+done
+echo "$what $*" >> "$HOME/steps.log"
+case "$what" in
+  spaces)
+    for d in "$ANFS_DATA_HOME"/spaces/*/; do
+      [[ -d "$d" ]] || continue
+      d="${d%/}"; anfs_root data.organizations; REPLY="$REPLY/${d##*/}/spaces"
+      anfs_migrate_move "$d" "$REPLY" "its spaces" || exit 1
+    done ;;
+  jobs)
+    for d in "$ANFS_DATA_HOME"/jobs/*/; do
+      [[ -d "$d" ]] || continue
+      d="${d%/}"; org=$(cat "$d/org")
+      anfs_root data.organizations
+      new="$REPLY/$org/jobs/${d##*/}"
+      anfs_migrate_move "$d" "$new" "a job's worktrees" || exit 1
+      f="$new/.job.yml"; anfs_migrate_dry && f="$d/.job.yml"
+      if anfs_migrate_rewrite "$f"; then anfs_item "$(anfs_display "$f")" rewritten "its origins"; fi
+    done ;;
+esac

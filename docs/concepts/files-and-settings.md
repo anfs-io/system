@@ -16,7 +16,7 @@ directory of its own name in each place:
 | --- | --- | --- | --- |
 | config | `~/.config/anfs/tools/<tool>/` | only what you declare, by hand or with a command you run to set or add something | `anfs.local.env`, `machine.yml` (your organisations), pcm's `containers/` |
 | state | `~/.local/state/anfs/tools/<tool>/` | what a tool recorded about what it did | install records, the event log, a machine's run, the run logs (`anfs logs`) |
-| data | `~/.local/share/anfs/tools/<tool>/` | content a tool manages | the sources' clones, volumes, disks, image builds |
+| data | `~/.local/share/anfs/tools/<tool>/` | content a tool manages, its own | a service's binaries, the ui's bundle |
 | cache | `~/.cache/anfs/tools/<tool>/` | what can be rebuilt | ISOs, compose overrides, when each source was last pulled |
 | runtime | Linux: `$XDG_RUNTIME_DIR`; macOS: `/tmp` | sockets and temp files, short-lived | pmm's sockets (`/run/user/<uid>/pmm`, `/tmp/pmm-<uid>`) |
 
@@ -30,6 +30,15 @@ Your spaces live in `~/.local/share/anfs/spaces`, and the jobs (a piece of work 
 worktrees) in `~/.local/share/anfs/jobs`, both beside the sources in `~/.local/share/anfs/sources`.
 A job's scratch (what it throws away) is in `~/.cache/anfs/jobs/<job>/scratch` and its test VMs'
 projects in `~/.local/share/anfs/jobs/<job>/vms/`, so ending the job removes them.
+
+What an organisation runs on this machine besides is in its own directory,
+`~/.local/share/anfs/organizations/<org>/`: its machines (`machines/<name>/`: their disks, record
+and key, their snapshots in `snapshots/`) and its containers (`containers/<name>/`: their data in
+`volumes/<volume>`, and the definition each runs). Built images are rebuildable, used by every
+organisation's machines, so they are the cache's, by the definition they were built from:
+`~/.cache/anfs/images/<org>/<name>/<arch>`. A tool's own directory (`tools/<tool>`) holds the
+tool's own files only; `anfs validate` says if a resource was left there, and `anfs migrate` moves
+what an older layout kept there.
 
 One file says where each of these goes, the **paths register** (`anfs path list`: each activity,
 its directory, and where that was set). `anfs path show <activity>` prints one (`anfs path show

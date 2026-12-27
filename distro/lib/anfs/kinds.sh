@@ -41,6 +41,11 @@ _ANFS_KINDS_SH=1
 #                                   record holds its word); empty: none
 #   ANFS_KIND_LINKS[<name>]         its fields that hold ids (links:, space-separated): the store's
 #                                   index keeps them as links
+#   ANFS_KIND_PATH[<name>]          where an instance's data is on this host (path:, an activity of
+#                                   the paths register, lib/anfs/paths: space, job, machine,
+#                                   container, organization; anfs-384f5): an instance kind's
+#                                   directory under its organisation, organizations/<org>/<kind>/;
+#                                   empty: none (a definition only, or a tool's own state)
 #   anfs_kinds_stored <tool>        the record kinds whose files <tool> keeps (store: <tool>), one
 #                                   a line in the register's order
 #   ANFS_TOOLS                      core's tools and those that install a kind (flag installed), in
@@ -59,7 +64,7 @@ ANFS_KINDS_FILE="${ANFS_KINDS_FILE:-${BASH_SOURCE[0]%/*}/kinds}"
 ANFS_KINDS=()
 declare -gA ANFS_KIND_CLASS=() ANFS_KIND_NOUN=() ANFS_KIND_TOOL=() ANFS_KIND_MANIFEST=() ANFS_KIND_FLAGS=() ANFS_KIND_PACKAGE=()
 declare -gA ANFS_KIND_SUMMARY=() ANFS_KIND_ORDER=() ANFS_KIND_STACK=() ANFS_KIND_FILES=() _ANFS_KIND_CORE=()
-declare -gA ANFS_KIND_FIELDS=() ANFS_KIND_STORE=() ANFS_KIND_PLACE=() ANFS_KIND_ID=() ANFS_KIND_ALIAS=() ANFS_KIND_LINKS=()
+declare -gA ANFS_KIND_FIELDS=() ANFS_KIND_STORE=() ANFS_KIND_PLACE=() ANFS_KIND_ID=() ANFS_KIND_ALIAS=() ANFS_KIND_LINKS=() ANFS_KIND_PATH=()
 _ANFS_KINDS_LOADED=""
 
 anfs_kinds_load() {
@@ -168,6 +173,7 @@ _ANFS_KINDS_EXPR='([$v] | flatten | .[]) | select(tag == "!!map")
        (if (.id // "") != "" then "id=" + (.id | tostring) else "" end),
        (if (.alias // "") != "" then "alias=" + (.alias | to_json(0) | @base64) else "" end),
        (if ((.links // []) | length) > 0 then "links=" + ([.links[] | tostring] | join(",")) else "" end),
+       (if (.path // "") != "" then "path=" + (.path | tostring) else "" end),
        (if (.summary // "") != "" then "-- " + .summary else "" end)] | map(select(. != "")) | join(" ")'
 
 # Lines of the register's format into the arrays; a name already known is kept as it was (core's
@@ -185,7 +191,7 @@ _anfs_kinds_read() {
     elif [[ "$flags" == *" -- "* ]]; then sum="${flags#* -- }" flags="${flags%% -- *}"
     fi
     sum="${sum# }"
-    local o="" st="" fl="" fd="" so="" pl="" ir="" al="" ln=""
+    local o="" st="" fl="" fd="" so="" pl="" ir="" al="" ln="" pa=""
     for x in $flags; do
       case "$x" in
         package=*) p="${x#package=}" ;;
@@ -198,6 +204,7 @@ _anfs_kinds_read() {
         id=*) ir="${x#id=}" ;;
         alias=*) al="${x#alias=}" ;;
         links=*) ln="${x#links=}" ln="${ln//,/ }" ;;
+        path=*) pa="${x#path=}" ;;
         *) f+="${f:+ }$x" ;;
       esac
     done
@@ -206,6 +213,7 @@ _anfs_kinds_read() {
     ANFS_KIND_ORDER[$name]="${o:-50}" ANFS_KIND_STACK[$name]="$st" ANFS_KIND_FILES[$name]="$fl"
     ANFS_KIND_FIELDS[$name]="$fd" ANFS_KIND_STORE[$name]="$so" ANFS_KIND_PLACE[$name]="$pl"
     ANFS_KIND_ID[$name]="$ir" ANFS_KIND_ALIAS[$name]="$al" ANFS_KIND_LINKS[$name]="$ln"
+    ANFS_KIND_PATH[$name]="$pa"
     ANFS_KINDS+=("$name")
     ANFS_KIND_CLASS[$name]="$class" ANFS_KIND_NOUN[$name]="${noun:-${name%s}}" ANFS_KIND_TOOL[$name]="${tool:--}"
     ANFS_KIND_MANIFEST[$name]="${manifest:--}" ANFS_KIND_FLAGS[$name]="$f" ANFS_KIND_PACKAGE[$name]="${p:-core}"

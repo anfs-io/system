@@ -48,6 +48,9 @@
 #                                      event log against the event spec (anfsd validate the
 #                                      engine); core's repository rules on a checkout (layering,
 #                                      ownership, calls); each source's git hooks path
+#   migrate [-n] [-y]                  this host's data moved to where the paths register puts it,
+#                                      each package's step then what names the old places
+#                                      (lib/anfs/migrate.sh; anfs-384f5)
 #   implode [-y] [--all]               the other stacks, the tools' implodes, the system stack,
 #                                      then anfs itself; --all also what
 #                                      install.sh added (Homebrew when it installed it)
@@ -217,16 +220,17 @@ resource in the ui's URLs: no space may be called one" \
   --table "$ANFS_CATALOG_KINDS_TABLE"
 cli_cmd "kind show" "One kind of the register: its class, noun, tool, manifest and flags" \
   --arg "kind" --example "anfs kind show containers" \
-  --detail "kind type:Class noun tool manifest package summary flags[]"
+  --detail "kind type:Class noun tool manifest package summary path flags[]"
 cli_group path "The paths register: where every activity's files go"
 cli_cmd "path list" "Every activity's directory, and the layer it came from
 
 The paths register (lib/anfs/paths, anfs-61j5z): where every activity's
 files go, one row per activity, base and template. A tool, a source, a
-space and a job each have a directory, and a job's scratch and test VMs
-are under the job, so ending it removes them. Each starts at a root (a
-base's first directory: data.jobs, cache.scratch, config.tools), the one
-thing a machine may move. LAYER says where the root's directory came from:
+space, a job and an organisation each have a directory; an
+organisation's machines and containers are in its own, and a job's
+scratch and test VMs are under the job, so ending it removes them. Each
+starts at a root (a base's first directory: data.jobs, cache.images,
+config.tools), the one thing a machine may move. LAYER says where the root's directory came from:
 environment (ANFS_<BASE>_<WORD>_HOME), machine (machine.yml's paths:, set
 by anfs path update) or register. No tool or agent chooses a directory:
 it asks anfs path show" \
@@ -236,14 +240,17 @@ cli_cmd "path show" "Print an activity's directory; -p makes it
 
 The directory of an activity of the paths register (anfs path list): a
 tool's own (--tool, or its name; --config, --data, --state or --cache:
-the base, config by default), a source's (<org>/<label>), a space's (its
-id), a job's (--job, or its name), a job's scratch (--job; a name
-without one) or a test VM's pmm project (--job and its name). A value
-not given ends the path before it: anfs path show job is the jobs root,
-anfs path show vm --job J the job's vms/. The layer it came from is on
+the base, config by default), a source's (<org>/<label>), an
+organisation's (its name), a space's (its id), a job's (--job, or its
+name), a job's scratch (--job; a name without one), a test VM's pmm project (--job and
+its name), a machine's or a container's (--org and its name) or a built
+image's (<org>/<name>/<arch>). A value not given ends the path before it:
+anfs path show organization is the organisations' root, anfs path show
+vm --job J the job's vms/. The layer it came from is on
 stderr at a terminal, and in --json" \
-  --arg "activity: tool, source, space, job, scratch or vm" --arg "[name]: the activity's own name (a tool, <org>/<label>, a space, a job, a scratch's or a VM's)" \
+  --arg "activity: tool, source, organization, space, job, scratch, vm, machine, container or image" --arg "[name]: the activity's own name (a tool, <org>/<label>, an organisation, a space, a job, a scratch's, a VM's, a machine's, a container's, <org>/<image>/<arch>)" \
   --opt "--job JOB: The job it belongs to" \
+  --opt "--org ORG: The organisation it is in (a machine's, a container's)" \
   --opt "--tool TOOL: The tool whose files they are" \
   --opt "--config: In the config base (a tool's: what the person declares)" \
   --opt "--data: In the data base (what it manages)" \
@@ -251,12 +258,13 @@ stderr at a terminal, and in --json" \
   --opt "--cache: In the cache base (what it can rebuild)" \
   --opt "-p --parents: Make the directory, and its parents" --grant-write-if parents \
   --example "anfs path show scratch --job navy -p" --example "anfs path show vm --job navy deb" \
-  --example "anfs path show tool pcm --data" --example "anfs path show job --json" \
+  --example "anfs path show tool pcm --data" --example "anfs path show space anfs/technical" \
+  --example "anfs path show machine --org rjayroach vm-mac" --example "anfs path show organization --json" \
   --result records
 cli_cmd "path update" "Move a root to another directory: its content, then machine.yml
 
-Moves everything under one root (anfs path list's ROOT: data.jobs,
-cache.scratch, data.tools, ...) to <dir>, then writes it in this
+Moves everything under one root (anfs path list's ROOT:
+data.jobs, cache.scratch, data.organizations, ...) to <dir>, then writes it in this
 machine's ~/.config/anfs/machine.yml (paths:), and every tool finds it
 there. What names the old place follows (the source-move engine,
 lib/anfs/rename.sh): the links into it are made again, ppm's records'
@@ -266,11 +274,11 @@ are right. Refused: a <dir> that is there and not empty, one inside the
 root or holding it, a root the environment sets. <root>= (no dir) moves
 it back to the register's place. Stop what runs from it first (a VM's
 disk, a container's volume, a service's state); -n prints the plan" \
-  --arg "root-dir: <root>=<dir> (data.jobs=/Volumes/fast/jobs)" \
+  --arg "root-dir: <root>=<dir> (data.organizations=/Volumes/fast/organizations)" \
   --opt "-n --dry-run: Print the plan: the move, machine.yml and what follows; change nothing" \
   --opt "-y --yes: Do not ask" \
-  --example "anfs path update -n data.jobs=/Volumes/fast/anfs-jobs" \
-  --example "anfs path update data.jobs=     # back to ~/.local/share/anfs/jobs" --changes
+  --example "anfs path update -n cache.images=/Volumes/fast/anfs-images" \
+  --example "anfs path update cache.images=     # back to ~/.cache/anfs/images" --changes
 cli_group source "The sources: the repos an organisation's resources come from"
 cli_cmd "source list" "The sources in priority order, and where each stands
 
@@ -393,6 +401,23 @@ if [[ " $* " == *" setup "* ]] && declare -F onboard_options >/dev/null; then
     _onboard_opts+=(--opt "$_spec")
   done < <(onboard_options)
 fi
+cli_cmd migrate "Move this host's data to where the paths register puts it
+
+Moves what is on this host to where the paths register (anfs path list)
+puts it, and everything that names the old places: what an organisation
+runs here (its machines and containers) to organizations/<org>/, built
+images to the cache, tools/ a tool's own
+files only (anfs-384f5). Each installed package's step moves its own
+data and rewrites its records (package.yml meta: migrate), in order;
+then the links, the git worktrees, anfs's settings and records and the
+services' units naming an old place are made to name the new. Refused,
+nothing moved, while a service, machine or container runs: each is said
+with the command that stops it. Ends with anfs validate installed (its
+layout rows: nothing left at an old place). Run again, it
+finds nothing to move. -n prints every move" \
+  --opt "-n --dry-run: Print the plan: every move and every rewrite; change nothing" \
+  --opt "-y --yes: Do not ask" \
+  --example "anfs migrate -n" --example "anfs migrate -y" --changes
 cli_cmd implode "Remove everything the toolkit put on this machine
 
 Remove everything the toolkit put on this machine: the other
@@ -691,6 +716,11 @@ cli_validate_installed() {
   for i in ${dirs[@]+"${!dirs[@]}"}; do
     _anfs_hooks_row "${names[$i]}" "${dirs[$i]}"
   done
+  # the host's layout (anfs-384f5): nothing left at an old place, tools/ a tool's own files
+  if (( $# == 0 )); then
+    declare -F anfs_migrate_layout_rows >/dev/null || source "$ANFS_LIB_DIR/migrate.sh"
+    anfs_migrate_layout_rows
+  fi
 }
 
 # The hooks path row of source <name> (empty: a directory) at <dir>
@@ -899,6 +929,24 @@ complete_spec() {
 
 _need_lib() {
   declare -F "$1" >/dev/null || die "$ANFS_LIB_DIR is out of date (no ${2}): upgrade anfs, or set ANFS_LIB"
+}
+
+# --- migrate (lib/anfs/migrate.sh; anfs-384f5) ---------------------------------------------------
+
+# anfs migrate [-n]: every step's check, the steps, core's passes, then validate
+cmd_migrate() {
+  local rc=0
+  declare -F anfs_migrate_run >/dev/null || source "$ANFS_LIB_DIR/migrate.sh"
+  _need_lib anfs_migrate_run migrate.sh
+  if ! ${CLI_OPT[dry-run]:-false}; then
+    anfs_confirm "migrate moves this host's data to where the paths register puts it" "Move it?"
+  fi
+  anfs_migrate_run || rc=$?
+  (( rc == 0 )) || return "$rc"
+  ${CLI_OPT[dry-run]:-false} && return 0
+  # what is left at an old place (validate installed's layout rows), each source's hooks path
+  "$0" validate installed </dev/null ||
+    anfs_fail_next 1 "anfs validate installed" "anfs migrate moved the data, but validate found something left: put it right"
 }
 
 # --- service (lib/anfs/service.sh) ---------------------------------------------------------------
@@ -1186,6 +1234,10 @@ cmd_kind_show() {
   f="${ANFS_KIND_MANIFEST[$k]}"; anfs_field manifest "${f#-}"
   anfs_field package "${ANFS_KIND_PACKAGE[$k]}"
   anfs_field summary "${ANFS_KIND_SUMMARY[$k]:-}"
+  # where an instance's data is on this host: its activity of the paths register, and its template
+  f="${ANFS_KIND_PATH[$k]:-}"
+  if [[ -n "$f" ]] && anfs_paths_load && _anfs_path_index "$f"; then f="$f (${ANFS_PATH_TEMPLATES[$REPLY]%%|*})"; fi
+  anfs_field path "$f"
   # shellcheck disable=SC2086
   anfs_items flags ${ANFS_KIND_FLAGS[$k]:-}
   anfs_detail
@@ -1230,7 +1282,7 @@ _path_base_opt() {
 # --json its record
 cmd_path_show() {
   local act="$1" name="${2:-}" base i t ph rest k rc=0
-  local -a vals=() keys=()
+  local -a vals=() keys=() tpls=()
   anfs_paths_load
   _anfs_path_index "$act" ||
     anfs_fail_next 64 "anfs path list" "no activity '$act' in the paths register (${ANFS_PATH_ACTIVITIES[*]})"
@@ -1238,17 +1290,26 @@ cmd_path_show() {
   _path_base_opt; base="$REPLY"
   [[ -z "${CLI_OPT[job]:-}" ]] || vals+=("job=${CLI_OPT[job]}")
   [[ -z "${CLI_OPT[tool]:-}" ]] || vals+=("tool=${CLI_OPT[tool]}")
+  [[ -z "${CLI_OPT[org]:-}" ]] || vals+=("org=${CLI_OPT[org]}")
   if [[ -n "$name" ]]; then
     # the name is a template's <name>; an activity without one: its own words (a tool, a space, a
     # job, <org>/<label>), those no option gave, in order, the last taking the rest of the name
+    # (a template with <name>: the first such; a job given names its organisation)
+    t="${ANFS_PATH_TEMPLATES[$i]%%|*}"
     if [[ "|${ANFS_PATH_TEMPLATES[$i]}|" == *"<name>"* ]]; then
+      IFS='|' read -ra tpls <<< "${ANFS_PATH_TEMPLATES[$i]}"
+      for t in "${tpls[@]}"; do [[ "$t" != *"<name>"* ]] || break; done
+    fi
+    rest="$t"
+    while [[ "$rest" == *"<"*">"* ]]; do
+      rest="${rest#*<}"; k="${rest%%>*}"; rest="${rest#*>}"
+      # a job names its organisation (the one that has it): never a word of the name
+      [[ "$k" == org && ( -n "${CLI_OPT[job]:-}" || "$t" == *"<job>"* ) ]] && continue
+      [[ " ${vals[*]} " != *" $k="* ]] && keys+=("$k")
+    done
+    if (( ${#keys[@]} == 1 )) && [[ "${keys[0]}" == name ]]; then
       vals+=("name=$name")
     else
-      t="${ANFS_PATH_TEMPLATES[$i]%%|*}" rest="$t"
-      while [[ "$rest" == *"<"*">"* ]]; do
-        rest="${rest#*<}"; k="${rest%%>*}"; rest="${rest#*>}"
-        [[ " ${vals[*]} " != *" $k="* ]] && keys+=("$k")
-      done
       (( ${#keys[@]} )) || cli_usage_err "path show: $act takes no name here (${ANFS_PATH_TEMPLATES[$i]})"
       for k in "${!keys[@]}"; do
         if (( k == ${#keys[@]} - 1 )) || [[ "$name" != */* ]]; then vals+=("${keys[$k]}=$name"); break; fi
@@ -1644,7 +1705,7 @@ cmd_implode() {
   _implode_kept_homes
   echo "then deletes the sources ($(_tilde "$ANFS_DATA_HOME")), $(_tilde "$ANFS_CONFIG_HOME") and $(_tilde "$ANFS_CACHE_HOME")."
   if [[ ${#kept[@]} -gt 0 ]]; then
-    for q in "${kept[@]}"; do echo "Kept: $(_tilde "$q") (the spaces' contents, the jobs: yours)"; done
+    for q in "${kept[@]}"; do echo "Kept: $(_tilde "$q") (the spaces' contents, the jobs, the organisations' machines and containers: yours)"; done
   else
     echo "Space contents are kept."
   fi
@@ -1732,12 +1793,17 @@ cmd_implode() {
   return $rc
 }
 
-# The spaces' home and the jobs home that are inside ANFS_DATA_HOME and hold anything, into the
-# caller's kept[] (anfs implode keeps them: the person's clones, files and jobs)
+# The spaces' home, the jobs home and the organisations' root that are inside ANFS_DATA_HOME and
+# hold anything, into the caller's kept[] (anfs implode keeps them: the person's clones, files,
+# jobs, machines and containers)
 _implode_kept_homes() {
   local h
-  for h in spaces jobs; do
-    if [[ "$h" == spaces ]]; then anfs_spaces_home; else anfs_jobs_home; fi
+  for h in spaces jobs organizations; do
+    case "$h" in
+      spaces) anfs_spaces_home ;;
+      jobs) anfs_jobs_home ;;
+      *) anfs_root data.organizations ;;
+    esac
     [[ "$REPLY" == "$ANFS_DATA_HOME"/* && -d "$REPLY" ]] || continue
     [[ -n "$(find "$REPLY" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ]] || continue
     kept+=("$REPLY")

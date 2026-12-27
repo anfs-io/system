@@ -50,7 +50,7 @@ meta:
     - {name: harnesses, class: state, noun: harness}
     - {name: messages, class: state, noun: message}
     - {name: coordinators, class: state, noun: coordinator}
-    - {name: jobs, class: state, noun: job}
+    - {name: jobs, class: state, noun: job, path: job}
     - {name: worktrees, class: state, noun: worktree}
     # a job's sandbox: the person's shell's homes in the job's scratch (anfs-1v8a2; agm help sandboxes)
     - {name: sandboxes, class: state, noun: sandbox}

@@ -452,6 +452,26 @@ anfs_spaces_home() {
   anfs_root data.spaces
 }
 
+# The space path of a directory at or below the spaces' home, into REPLY (<org>[/<rest>]); 1 (REPLY
+# empty) for one outside it. Canonical paths compare too (a link above the root). Read only.
+# Usage: anfs_space_path <dir>
+anfs_space_path() {
+  local d="${1%/}" root c
+  anfs_spaces_home; root="${REPLY%/}"
+  for c in 1 2; do
+    if [[ "$d" == "$root"/?* ]]; then
+      REPLY="${d#"$root"/}"
+      return 0
+    fi
+    [[ "$c" == 1 ]] || break
+    # through links: both sides canonical
+    anfs_canon_reply "$root"; root="$REPLY"
+    anfs_canon_reply "$d"; d="$REPLY"
+  done
+  REPLY=""
+  return 1
+}
+
 # A path as a person reads it: the home directory is ~, whether the path spells it as $HOME or
 # as what $HOME resolves to (the tools store canonical paths, and on some machines the two
 # differ). For display only; what is stored is always whole.

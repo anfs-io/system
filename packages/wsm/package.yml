@@ -19,7 +19,7 @@ meta:
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
   layer: agents
   kinds:
-    - {name: spaces, manifest: space.yml, installed: true, nested: true, order: 60, summary: Spaces}
+    - {name: spaces, manifest: space.yml, installed: true, nested: true, order: 60, path: space, summary: Spaces}
     # the state its commands name (anfs-gptfs Q8: every noun a kind): a space's clones, files,
     # ids, skills (psm's, as a space has them), MCP servers, policies and events
     - {name: repos, class: state, noun: repo}

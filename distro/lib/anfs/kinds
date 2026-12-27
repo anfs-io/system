@@ -16,7 +16,10 @@
 # tool      the tool that owns the kind (ppm)
 # manifest  the file each resource's folder holds (package.yml): <noun>.yml, or a standard format
 #           with an x- extension where one exists (compose.yml with x-pcm)
-# flags     installed: its tool installs them (anfs source install runs it); nested: at any depth
+# flags     installed: its tool installs them (anfs source install runs it); nested: at any depth;
+#           path=<activity>: where an instance's data is on this host, an activity of the paths
+#           register (lib/anfs/paths; a declaration's path:): an instance kind's directory under
+#           its organisation, organizations/<org>/<kind>/ (spaces, jobs, machines, containers)
 # -- text   its summary, the line of its tool in anfs -h's Tools (the tool's first kind's; none:
 #           the name, capitalised)
 #           (spaces); entries: one file of entries, <name>/<manifest>, not a folder each (isos)
@@ -37,7 +40,7 @@
 packages    resource  package    ppm   package.yml  installed         -- Packages: software and dotfiles
 stacks      resource  stack      stm   stack.yml                      -- Stacks: resources applied together
 # anfs's own state (anfs-gptfs Q8: every noun a command names is a kind): what this machine knows
-organizations state   organization anfs -                           -- Organisations: the namespaces every address names
+organizations state   organization anfs -   path=organization       -- Organisations: the namespaces every address names; what each runs here is its organizations/<org>/
 sources     state     source     anfs  -                            -- Sources: the repos an organisation's resources come from
 catalog     state     catalog    anfs  -                            -- The catalog: every kind's resources, read from the sources
 kinds       state     kind       anfs  -                            -- Kinds: every kind of thing anfs keeps

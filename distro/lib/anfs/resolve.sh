@@ -721,7 +721,7 @@ _anfs_catalog_row() {
 
 # `anfs kind list`: the kinds register (paths.sh), one row each: its name, class, noun, the
 # tool that owns it, its manifest, the package that declares it (core for core's) and its flags
-ANFS_CATALOG_KINDS_TABLE="KIND:kind CLASS:type NOUN:noun TOOL:tool MANIFEST:manifest PACKAGE:package :flags[]"
+ANFS_CATALOG_KINDS_TABLE="KIND:kind CLASS:type NOUN:noun TOOL:tool MANIFEST:manifest PACKAGE:package :flags[] :path"
 anfs_catalog_kind_rows() {
   local k m
   anfs_kinds_load
@@ -729,7 +729,7 @@ anfs_catalog_kind_rows() {
     m="${ANFS_KIND_MANIFEST[$k]}"
     [[ "$m" != - ]] || m=""
     anfs_row "$k" "${ANFS_KIND_CLASS[$k]}" "${ANFS_KIND_NOUN[$k]}" "${ANFS_KIND_TOOL[$k]}" "$m" \
-      "${ANFS_KIND_PACKAGE[$k]}" "${ANFS_KIND_FLAGS[$k]}"
+      "${ANFS_KIND_PACKAGE[$k]}" "${ANFS_KIND_FLAGS[$k]}" "${ANFS_KIND_PATH[$k]:-}"
   done
 }
 
