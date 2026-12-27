@@ -1,20 +1,20 @@
 # agm.sh — agm's shell integration, in either shell: its completion (anfs/core's
 # anfs_complete asks `agm __complete`, so nothing here goes stale), `agm job cd`, and the
-# person's job sandbox (agm help sandbox).
+# person's job sandbox (agm help sandboxes).
 
 command -v agm >/dev/null 2>&1 || return 0
 
 anfs_complete agm
 
 # Wrapper to handle `agm job cd <job> [repo]` through _anfs_cd (anfs/core's sh/10-lib/anfs.sh),
-# which asks `agm job path`; `agm job sandbox ...` in a sandboxed shell runs in the environment
+# which asks `agm job path`; `agm sandbox ...` in a sandboxed shell runs in the environment
 # the shell had before it (the installed agm, the real homes), told the sandbox's; anything else
 # is agm's.
 agm() {
   if [ "${1:-}" = job ] && [ "${2:-}" = cd ]; then
     shift 2
     _anfs_cd -s job agm "" "$@"
-  elif [ "${1:-}" = job ] && [ "${2:-}" = sandbox ] && [ -n "${ANFS_SANDBOX_CHANGED:-}" ]; then
+  elif [ "${1:-}" = sandbox ] && [ -n "${ANFS_SANDBOX_CHANGED:-}" ]; then
     (_agm_sb_restore is && export _AGM_SANDBOX_REAL=1 && command agm "$@")
   else
     command agm "$@"
@@ -23,11 +23,11 @@ agm() {
 
 # --- the job sandbox (anfs-1v8a2) ----------------------------------------------------------------
 # An interactive shell that goes into a job (<jobs home>/<job>/..., or its scratch) turns the job's
-# sandbox on: `agm job sandbox __env <job>` makes it and prints its variables, a line each (NAME
+# sandbox on: `agm sandbox __env <job>` makes it and prints its variables, a line each (NAME
 # TAB value: set; -NAME: unset; +PATH TAB dirs: put first), which are set here and recorded in this
 # shell's own environment (ANFS_SANDBOX_CHANGED: the names; ANFS_SANDBOX_WAS_<NAME>: s<value>, or u
 # when it was unset; ANFS_SANDBOX_PATH: the entries put first), so leaving the job puts each back
-# and `agm job sandbox show` can say what changed. Nothing is written but the sandbox (in the
+# and `agm sandbox show` can say what changed. Nothing is written but the sandbox (in the
 # job's scratch). An agent working in the job: agm says so, in one line, and it stays off until
 # the shell leaves the job. Never in a shell that is not interactive, nor in an agent's
 # (AGM_AGENT). The roots (the jobs home, the scratches') are agm's, asked once a shell, when the
@@ -89,11 +89,11 @@ _agm_sb_keep() {
   export ANFS_SANDBOX_CHANGED="${ANFS_SANDBOX_CHANGED:+$ANFS_SANDBOX_CHANGED }$1"
 }
 
-# Turn <job>'s sandbox on, from what `agm job sandbox __env` prints; 1 (and _AGM_SB_OFF=<job>, so
+# Turn <job>'s sandbox on, from what `agm sandbox __env` prints; 1 (and _AGM_SB_OFF=<job>, so
 # it is not asked again until the shell leaves the job) when agm keeps it off
 _agm_sb_on() {
   local _agm_sb_out _agm_sb_rc=0 _agm_sb_l _agm_sb_n _agm_sb_val _agm_sb_v
-  _agm_sb_out=$(command agm job sandbox __env "$1" </dev/null) || _agm_sb_rc=$?
+  _agm_sb_out=$(command agm sandbox __env "$1" </dev/null) || _agm_sb_rc=$?
   if [ "$_agm_sb_rc" -ne 0 ] || [ -z "$_agm_sb_out" ]; then
     _AGM_SB_OFF="$1"
     return 1
@@ -137,7 +137,7 @@ _agm_sb_chpwd() {
   if [ -z "${_AGM_SB_ROOTS+x}" ]; then
     # nothing to ask yet in the home directory (a new shell's): no job is there
     [ "$PWD" != "$HOME" ] || [ -n "${ANFS_SANDBOX:-}" ] || return 0
-    _AGM_SB_ROOTS=$(command agm job sandbox __roots 2>/dev/null </dev/null) || _AGM_SB_ROOTS=""
+    _AGM_SB_ROOTS=$(command agm sandbox __roots 2>/dev/null </dev/null) || _AGM_SB_ROOTS=""
     _AGM_SB_JOBS="" _AGM_SB_SCRATCH=""
     case "$_AGM_SB_ROOTS" in
       ?*) _AGM_SB_JOBS="${_AGM_SB_ROOTS%%

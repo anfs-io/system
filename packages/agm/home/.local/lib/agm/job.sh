@@ -81,7 +81,7 @@ cli_cmd "job update" "Rename a job, or set its item
 Each <field>=<value>: name, a new name for the job: each repo's branch
 (git branch -m), its worktree (git worktree move), the job's directory and
 its scratch move to it, and .job.yml says it; refused while an agent works
-in the job (agm job sandbox show), a headless session of its is not ended,
+in the job (agm sandbox show), a headless session of its is not ended,
 a shell or any process is in its directory or scratch (the person's
 sandbox among them), or it has test VMs. item, the item the job is for
 (wim show: an id or an alias; item= takes it off). -n prints the plan and
@@ -169,7 +169,7 @@ the plan and removes nothing" \
   --opt "-f --force: Remove anyway: its uncommitted changes and commits not in main are lost" \
   --opt "-y --yes: With -f, do not ask before losing the work" --arg "repo..." \
   --example "agm worktree rm sdk -n" --changes
-cli_group "job sandbox" "The person's sandbox in a job: its own homes, the job's tools first
+cli_group sandbox "The person's sandbox in a job: its own homes, the job's tools first
 
 An interactive shell (zsh, bash) that goes into a job's directory or its
 scratch turns the job's sandbox on: its XDG and ANFS homes in the sandbox (in
@@ -179,24 +179,25 @@ stays. Leaving the job restores every variable as it was; another job
 switches. An agent working in the job (an edit in it, until its session's
 stop, or AGM_JOB_AGENT_IDLE seconds for one that died; or a headless session
 of the job's) keeps it off, said in one line. Nothing is written in the job's directory, and no other
-shell, nor any agent's, sees it (agm help sandbox)"
-cli_cmd "job sandbox show" "Whether the job's sandbox is on in this shell, and what it changed
+shell, nor any agent's, sees it (agm help sandboxes)"
+cli_cmd "sandbox show" "Whether a job's sandbox is on in this shell, and what it changed
 
-The job (default: the one the current directory is in): its sandbox's
-directory, whether it is on in this shell, the agents working in the job,
-and, when on, every variable the shell's hook changed: NAME BEFORE AFTER
-((unset) when it was not set; PATH: the entries added first)" --arg "[job]: a job (default: the one here, or on in this shell)" \
-  --example "agm job sandbox show" --example "agm job sandbox show dowel --json" \
+The job (--job, default: the one the current directory is in, or the one on
+in this shell): its sandbox's directory, whether it is on in this shell, the
+agents working in the job, and, when on, every variable the shell's hook
+changed: NAME BEFORE AFTER ((unset) when it was not set; PATH: the entries
+added first)" --opt "--job job: The job (default: the one here, or on in this shell)" \
+  --example "agm sandbox show" --example "agm sandbox show --job dowel --json" \
   --detail "job:Name status dir:Sandbox made?:- agents[name,kind,idle,path] changes[name,before,after]"
-cli_cmd "job sandbox remove" "Delete the job's sandbox: what was made in its homes
+cli_cmd "sandbox remove" "Delete a job's sandbox: what was made in its homes
 
-The job's sandbox (default: the job the current directory is in), with
-everything made in it; the next entry makes a new one. Refused while it is
-on in this shell (leave the job first). agm job remove takes it with the
-job's scratch" --arg "[job]: a job (default: the one here)" --changes \
+The job's sandbox (--job, default: the job the current directory is in),
+with everything made in it; the next entry makes a new one. Refused while it
+is on in this shell (leave the job first). agm job remove takes it with the
+job's scratch" --opt "--job job: The job (default: the one here)" --changes \
   --opt "-n --dry-run: Print the plan: the sandbox's directory that goes; remove nothing" \
-  --example "agm job sandbox remove dowel"
-cli_topic sandbox "The person's job sandbox: what the shell's hook sets, and why"
+  --example "agm sandbox remove --job dowel"
+cli_topic sandboxes "The person's job sandbox: what the shell's hook sets, and why"
 cli_topic jobs "Jobs: worktrees on one branch, their numbers, and ANFS_JOB"
 topic_jobs() {
   cat <<'EOF'
@@ -937,7 +938,7 @@ _aj_rename_blocks() {
     [[ -n "$name" ]] || continue
     _aj_age "$idle"
     if [[ "$kind" == headless ]]; then echo "the headless session $name works in it ($where): agm session rm $name, or wait for it"
-    else echo "$name is working in it (an edit $REPLY ago): wait for its session to end (agm job sandbox show $job)"
+    else echo "$name is working in it (an edit $REPLY ago): wait for its session to end (agm sandbox show --job $job)"
     fi
   done < <(_aj_sandbox_agents "$job")
   if [[ "${ANFS_SANDBOX:-}" == "$job" || "${ANFS_SANDBOX_IS_ANFS_SANDBOX:-}" == "s$job" ]]; then
@@ -1116,7 +1117,7 @@ cli_git_check_commit_msg() {
 # --- the person's sandbox (anfs-1v8a2, dowel) ---------------------------------------------------
 #
 # agm's shell snippet (~/.config/sh/20-tools/agm.sh) turns it on in an interactive shell that goes
-# into a job (its directory or its scratch): it asks `agm job sandbox __env <job>` (plumbing) for
+# into a job (its directory or its scratch): it asks `agm sandbox __env <job>` (plumbing) for
 # the variables, sets them and keeps what it changed in the shell's own environment, the record:
 #   ANFS_SANDBOX=<job>                  the marker (a prompt may show it)
 #   ANFS_SANDBOX_CHANGED="<NAME> ..."   every variable it changed, ANFS_SANDBOX among them
@@ -1165,7 +1166,7 @@ _aj_sandbox_job() {
   if [[ -n "${1:-}" ]]; then _aj_job_exists "$1"; REPLY="$1"; return 0; fi
   _aj_job_at "$PWD" && return 0
   if [[ -n "${ANFS_SANDBOX:-}" && -f "$(_aj_job_file "$ANFS_SANDBOX")" ]]; then REPLY="$ANFS_SANDBOX"; return 0; fi
-  cli_usage_err "not in a job: name one (agm job list)"
+  cli_usage_err "not in a job: --job <job> (agm job list)"
 }
 
 # The agents working in <job>, a line each: name TAB kind (edit, headless) TAB idle seconds TAB
@@ -1239,10 +1240,10 @@ _aj_sandbox_vars() {
   printf '%s\t%s\n' ANFS_SANDBOX "$job"
 }
 
-# `agm job sandbox __env <job>` (plumbing, agm.sh's hook): the sandbox made (its homes, the job's
+# `agm sandbox __env <job>` (plumbing, agm.sh's hook): the sandbox made (its homes, the job's
 # TMPDIR), then its variables (_aj_sandbox_vars' lines). 75, said in one line, when an agent works
 # in the job; 3, silent, when <job> is no job (a directory under the jobs home that is none)
-cmd_job_sandbox___env() {
+cmd_sandbox___env() {
   local job="${1:-}" sb name="" kind idle where k v
   [[ -n "$job" && "$job" != */* && "$job" != .* && -f "$AJ_HOME/$job/.job.yml" ]] || exit 3
   _aj_require_yq
@@ -1264,8 +1265,8 @@ cmd_job_sandbox___env() {
   _aj_sandbox_vars "$job"
 }
 
-# `agm job sandbox __roots` (plumbing, agm.sh's hook): the jobs home, then the scratches' root
-cmd_job_sandbox___roots() { _aj_sandbox_roots; }
+# `agm sandbox __roots` (plumbing, agm.sh's hook): the jobs home, then the scratches' root
+cmd_sandbox___roots() { _aj_sandbox_roots; }
 
 # The record's <WAS|IS> value of <NAME> into REPLY; 1 when it was unset (or is not recorded)
 _aj_sandbox_rec() {
@@ -1279,7 +1280,7 @@ _aj_sandbox_rec() {
 # the PATH entries it added taken out), told the sandbox's (IS); nothing when not in one
 _aj_sandbox_reexec() {
   local n rest p="" e add
-  local -a argv=(job sandbox show)
+  local -a argv=(sandbox show)
   [[ -n "${ANFS_SANDBOX_CHANGED:-}" && -z "${_AGM_SANDBOX_REAL:-}" ]] || return 0
   for n in $ANFS_SANDBOX_CHANGED; do
     [[ "$n" =~ ^[A-Za-z_][A-Za-z0-9_]*$ && "$n" != PATH ]] || continue
@@ -1292,16 +1293,16 @@ _aj_sandbox_reexec() {
     [[ "$add" == *":$e:"* ]] || p+="${p:+:}$e"
   done
   export PATH="$p" _AGM_SANDBOX_REAL=1
-  [[ -z "${1:-}" ]] || argv+=("$1")
+  [[ -z "${1:-}" ]] || argv+=(--job "$1")
   ! anfs_json_on || argv+=(--json)
   exec "$AGM_HOME_DIR/bin/agm" "${argv[@]}"
 }
 
-cmd_job_sandbox_show() {
+cmd_sandbox_show() {
   local job sb on=false n before after bt at is rest name kind idle where
-  _aj_sandbox_reexec "${1:-}"
+  _aj_sandbox_reexec "${CLI_OPT[job]:-}"
   _aj_require_yq
-  _aj_sandbox_job "${1:-}"; job="$REPLY"
+  _aj_sandbox_job "${CLI_OPT[job]:-}"; job="$REPLY"
   _aj_sandbox_dir "$job"; sb="$REPLY"
   [[ -n "${ANFS_SANDBOX_CHANGED:-}" && "${ANFS_SANDBOX_IS_ANFS_SANDBOX:-s${ANFS_SANDBOX:-}}" == "s$job" ]] && on=true
   anfs_field job "$job"
@@ -1335,15 +1336,15 @@ cmd_job_sandbox_show() {
   anfs_detail
 }
 
-cmd_job_sandbox_remove() {
+cmd_sandbox_remove() {
   local job sb
-  _aj_sandbox_job "${1:-}"; job="$REPLY"
+  _aj_sandbox_job "${CLI_OPT[job]:-}"; job="$REPLY"
   _aj_sandbox_dir "$job"; sb="$REPLY"
   # on in the shell that runs this: its own environment (agm.sh's wrapper: the record's IS), or a
   # sandbox's environment at all, whose homes are not the real ones
   [[ "${ANFS_SANDBOX:-}" != "$job" && "${ANFS_SANDBOX_IS_ANFS_SANDBOX:-}" != "s$job" ]] &&
     [[ -z "${ANFS_SANDBOX_CHANGED:-}" || -n "${_AGM_SANDBOX_REAL:-}" ]] ||
-    anfs_die_next "cd && agm job sandbox remove $job" "the sandbox of job $job is on in this shell, its homes in it: leave the job first"
+    anfs_die_next "cd && agm sandbox remove --job $job" "the sandbox of job $job is on in this shell, its homes in it: leave the job first"
   if [[ ! -e "$sb" ]]; then
     anfs_change "$job" keep plan "no sandbox: $(anfs_display "$sb") is not there"
     anfs_changes_end "Nothing to remove"
@@ -1356,7 +1357,7 @@ cmd_job_sandbox_remove() {
   anfs_changes_end "Deleted job $job's sandbox"
 }
 
-topic_sandbox() {
+topic_sandboxes() {
   cat <<'EOF'
 The person tries a job's commands in a shell that goes into the job: cd into
 <jobs home>/<job> (or below), or into its scratch (agm job path <job> scratch),
@@ -1384,9 +1385,9 @@ Agents' shells and scripts never run it (non-interactive), and nothing is
 written in the job's directory: the record of what changed is the shell's own
 environment (ANFS_SANDBOX_CHANGED, ANFS_SANDBOX_WAS_<NAME>).
 
-  agm job sandbox show       on in this shell?, where, the agents, and each
-                             variable changed: NAME BEFORE AFTER
-  agm job sandbox remove     delete its homes (the next entry starts clean)
+  agm sandbox show [--job J]    on in this shell?, where, the agents, and
+                                each variable changed: NAME BEFORE AFTER
+  agm sandbox remove [--job J]  delete its homes (the next entry starts clean)
 
 agm job remove takes the sandbox with the job's scratch.
 EOF

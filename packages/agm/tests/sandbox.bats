@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# agm job sandbox (anfs-1v8a2, dowel; lib/agm/job.sh, sh/20-tools/agm.sh): the person's interactive
+# agm sandbox (anfs-1v8a2, dowel; lib/agm/job.sh, sh/20-tools/agm.sh): the person's interactive
 # shell going into a job turns the job's sandbox on, and leaving puts every variable back. Driven
 # through a real interactive zsh (zsh -d -i <script>: no global rc files, the temp HOME's .zshrc
 # sourcing agm.sh), and one bash reading its commands at a prompt. Jobs are .job.yml files and
@@ -171,12 +171,12 @@ EOF
   [ "$(grep -c 'agm: job one: acme:abcd1234 is working in it (an edit [0-9]*s ago): no sandbox in this shell' <<< "$output")" -eq 2 ]
   [ ! -e "$XDG_CACHE_HOME/anfs/jobs/one/scratch/sandbox" ]
   # show says so, outside the job
-  run "$AGM" job sandbox show one
+  run "$AGM" sandbox show --job one
   [ "$status" -eq 0 ]
   [[ "$output" == *"Status: off (in this shell)"* ]]
   [[ "$output" == *"acme:abcd1234  (edit, "*" ago: ~/.local/share/anfs/jobs/one/kernel/README.md)"* ]]
   # older than AGM_JOB_AGENT_IDLE: no longer working there, and its note goes
-  AGM_JOB_AGENT_IDLE=60 AGM_NOW=$(( EPOCHSECONDS + 61 )) run "$AGM" job sandbox __env one
+  AGM_JOB_AGENT_IDLE=60 AGM_NOW=$(( EPOCHSECONDS + 61 )) run "$AGM" sandbox __env one
   [ "$status" -eq 0 ]
   [[ "$output" == *"ANFS_SANDBOX	one"* ]]
   [ ! -e "$XDG_STATE_HOME/anfs/tools/agm/presence/one/acme_abcd1234" ]
@@ -201,12 +201,12 @@ EOF
   [ "$status" -eq 0 ]
   [ ! -e "$P/one/acme_abcd1234" ] && [ ! -e "$P/two" ]
   # the one that died without its stop: still working in one, inside the window, and the sandbox off
-  run "$AGM" job sandbox __env one
+  run "$AGM" sandbox __env one
   [ "$status" -eq 75 ] && [[ "$output" == *"acme:dead0000 is working in it"* ]]
-  run "$AGM" job sandbox __env two
+  run "$AGM" sandbox __env two
   [ "$status" -eq 0 ] && [[ "$output" == *"ANFS_SANDBOX	two"* ]]
   # past AGM_JOB_AGENT_IDLE it is gone
-  AGM_NOW=$(( EPOCHSECONDS + 1801 )) run "$AGM" job sandbox __env one
+  AGM_NOW=$(( EPOCHSECONDS + 1801 )) run "$AGM" sandbox __env one
   [ "$status" -eq 0 ]
   [ ! -e "$P/one" ]
 }
@@ -232,10 +232,10 @@ EOF
 @test "show in a sandboxed shell: every variable changed, NAME BEFORE AFTER; --json; off outside" {
   zi <<EOF
 cd "$JOBS/one"
-agm job sandbox show
-agm job sandbox show --json > "$T/show.json"
+agm sandbox show
+agm sandbox show --json > "$T/show.json"
 cd "$HOME"
-agm job sandbox show one
+agm sandbox show --job one
 EOF
   [ "$status" -eq 0 ]
   local sb="~/.cache/anfs/jobs/one/scratch/sandbox"
@@ -256,25 +256,30 @@ EOF
 @test "show and remove name the job the current directory is in; remove refused while on here" {
   zi <<EOF
 cd "$JOBS/one"
-agm job sandbox remove -y; echo "rc=\$?"
+agm sandbox remove -y; echo "rc=\$?"
 cd "$HOME"
 EOF
   [[ "$output" == *"the sandbox of job one is on in this shell"* ]]
   [[ "$output" == *"rc=1"* ]]
   [ -d "$XDG_CACHE_HOME/anfs/jobs/one/scratch/sandbox" ]
   cd "$JOBS/one/kernel"
-  run "$AGM" job sandbox remove -n
+  run "$AGM" sandbox remove -n
   [ "$status" -eq 0 ]
   [[ "$output" == *"one"*"remove"*"plan"* ]]
   [ -d "$XDG_CACHE_HOME/anfs/jobs/one/scratch/sandbox" ]
-  run "$AGM" job sandbox remove -y
+  run "$AGM" sandbox remove -y
   [ "$status" -eq 0 ]
   [ ! -e "$XDG_CACHE_HOME/anfs/jobs/one/scratch/sandbox" ]
   [ -d "$XDG_CACHE_HOME/anfs/jobs/one/scratch" ]
   cd "$HOME"
-  run "$AGM" job sandbox show
+  run "$AGM" sandbox show
   [ "$status" -eq 64 ]
   [[ "$output" == *"not in a job"* ]]
+  # --job names it from anywhere; agm job sandbox is gone (anfs-gptfs Q31)
+  run "$AGM" sandbox remove -n --job one
+  [ "$status" -eq 0 ]
+  run "$AGM" job sandbox show one
+  [ "$status" -eq 64 ]
 }
 
 @test "bash: PROMPT_COMMAND turns it on and off" {

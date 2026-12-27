@@ -214,7 +214,7 @@ JSON
   local sb="$T/jobs/demo/scratch/sandbox"
   mkdir -p "$T/job-app" "$sb"/{config,data,state,cache}
   touch "$T/job-app/config.ru"
-  # what agm's sandbox sets (agm job sandbox __env): its homes; HOME stays, the user's own
+  # what agm's sandbox sets (agm sandbox __env): its homes; HOME stays, the user's own
   export XDG_CONFIG_HOME="$sb/config" XDG_DATA_HOME="$sb/data" XDG_STATE_HOME="$sb/state" XDG_CACHE_HOME="$sb/cache"
   export ANFS_SANDBOX=demo _ANFS_UNIT_USER_HOME="$HOME"
   ANFS_UI_APP="$T/job-app" ANFS_UI_PORT=9311 run anfs-ui __serve </dev/null

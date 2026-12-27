@@ -52,7 +52,7 @@ meta:
     - {name: coordinators, class: state, noun: coordinator}
     - {name: jobs, class: state, noun: job}
     - {name: worktrees, class: state, noun: worktree}
-    # a job's sandbox: the person's shell's homes in the job's scratch (anfs-1v8a2; agm help sandbox)
+    # a job's sandbox: the person's shell's homes in the job's scratch (anfs-1v8a2; agm help sandboxes)
     - {name: sandboxes, class: state, noun: sandbox}
     - {name: interactions, class: state, noun: interaction}
     - {name: dispatch, class: state, noun: dispatch}

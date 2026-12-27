@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # agm: which agent sessions are working in a job (anfs-1v8a2, dowel), for the person's job sandbox
-# (lib/agm/job.sh, agm job sandbox): an interactive shell entering a job turns the sandbox on only
+# (lib/agm/job.sh, agm sandbox): an interactive shell entering a job turns the sandbox on only
 # when no agent works there. Sourced by agm's hot path (before-edit) and by job.sh.
 #
 # What agm knows of an agent in a job:

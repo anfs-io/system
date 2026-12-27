@@ -28,7 +28,7 @@ agm route ls                 # space.yml's anfsd.routes, as anfsd reads them
 agm route check <event...>   # what each route would do with an event, starting nothing (anfsd match)
 agm job create|ls|show|update|path|cd|env|run|rm  # jobs: worktrees on one branch, for an item
 agm worktree create|ls|rm <repo...> [--job <job>] # a job's repos (default: the job here)
-agm job sandbox show|rm [job]                  # the person's sandbox in a job (agm help sandbox)
+agm sandbox show|rm [--job <job>]              # the person's sandbox in a job (agm help sandboxes)
 agm interaction create|ls       # interaction candidates (was anfs interaction)
 agm message ls|show|answer|send|count  # messages (kind unhandled: what no route ran) for a space's coordinator and the person
 agm help coordinators|harnesses|hosts|guard|hooks|jobs
@@ -167,9 +167,9 @@ agm job merge <job>                         fast-forward each repo's main to the
                                             status, ahead, from, to, source, main, base, head:
                                             from and to short, base and head whole)
 agm job remove [-f] [-y] <job>              worktrees, merged branches, the directory
-agm job sandbox show [job]                  the job's sandbox: on in this shell?, where, the
+agm sandbox show [--job <job>]              the job's sandbox: on in this shell?, where, the
                                             agents working in the job, what it changed
-agm job sandbox remove [-n] [job]           delete the sandbox's homes
+agm sandbox remove [-n] [--job <job>]       delete the sandbox's homes
 ```
 
 - **A job is for an item** (anfs-6koq4, chipmunk): `new --item <id>` (wim show's: an id or an
@@ -185,7 +185,7 @@ agm job sandbox remove [-n] [job]           delete the sandbox's homes
   worktree move`), the rest of the job's directory (`.job.yml`, what is in no worktree) and its
   scratch (with its sandbox) move to the new name; `.job.yml`'s branch says it; the job's number,
   and so its variables, stay. Refused, nothing moved, while an agent works in the job (its notes:
-  `agm job sandbox show`), a headless session of its is not ended, a process has its directory or
+  `agm sandbox show`), a headless session of its is not ended, a process has its directory or
   scratch as its working directory (the person's shell, its sandbox on there, among them: `lsof`
   on macOS, `/proc` on Linux) or this shell's sandbox is on in it, or it has test VMs. A name a job
   or a branch has is 73. A repo that fails part way takes back the ones done. `item=<id>` sets its
@@ -268,8 +268,8 @@ every job away, wherever its directory is, and `agm session remove` those of the
 is only for a session that died without its stop; `agm job remove` takes the job's notes. It never runs in a shell
 that is not interactive (an agent's Bash tool, a script) nor where `AGM_AGENT` is set. Nothing is
 written in the job's directory: what it changed is in the shell's own environment
-(`ANFS_SANDBOX_CHANGED`, `ANFS_SANDBOX_WAS_<NAME>`, `ANFS_SANDBOX_PATH`), which `agm job sandbox
-show` reads to list each change as NAME BEFORE AFTER (`--json`: `changes[]`). `agm help sandbox`
+(`ANFS_SANDBOX_CHANGED`, `ANFS_SANDBOX_WAS_<NAME>`, `ANFS_SANDBOX_PATH`), which `agm sandbox
+show` reads to list each change as NAME BEFORE AFTER (`--json`: `changes[]`). `agm help sandboxes`
 has the whole of it.
 
 The host is not the sandbox's (anfs-xdfw1): HOME, launchd and systemd, podman, tart's store and the
