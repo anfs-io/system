@@ -424,22 +424,27 @@ _anfs_migrate_files() {
 # kind, or a resource no kind keeps (sources, services, apps): legacy, the person's to remove.
 # Usage: anfs_migrate_layout_rows
 anfs_migrate_layout_rows() {
-  local d k base n bad=0
+  local d k t base bad=0
   local -A inst=() other=()
   anfs_kinds_load 2>/dev/null || true
+  # an instance kind's name, its tool: the tool whose own directory may not keep it (a directory of
+  # that name under another tool's is that tool's own: a flasher's downloaded OS images)
   for k in ${ANFS_KINDS[@]+"${ANFS_KINDS[@]}"}; do
-    if [[ -n "${ANFS_KIND_PATH[$k]:-}" && "${ANFS_KIND_PATH[$k]}" != organization ]]; then inst[$k]=1
+    if [[ -n "${ANFS_KIND_PATH[$k]:-}" && "${ANFS_KIND_PATH[$k]}" != organization ]]; then inst[$k]="${ANFS_KIND_TOOL[$k]:-}"
     elif [[ "${ANFS_KIND_CLASS[$k]:-}" == resource ]]; then other[$k]=1
     fi
   done
   # the instance kinds whether or not their package is installed here, and their parts
-  for k in spaces jobs machines images containers volumes snapshots keys; do inst[$k]=1; done
+  for k in spaces:wsm jobs:agm machines:pmm images:pmm snapshots:pmm keys:pmm containers:pcm volumes:pcm; do
+    inst[${k%%:*}]="${k#*:}"
+  done
   for k in sources services apps; do [[ -n "${inst[$k]:-}" ]] || other[$k]=1; done
   for base in "$ANFS_DATA_HOME" "$ANFS_CACHE_HOME"; do
     for d in "$base"/tools/*/*/; do
       [[ -d "$d" ]] || continue
-      d="${d%/}" k="${d##*/}"
+      d="${d%/}" k="${d##*/}" t="${d%/*}" t="${t##*/}"
       if [[ -n "${inst[$k]:-}" ]]; then
+        [[ "$t" == "${inst[$k]}" ]] || continue
         anfs_finding "$(anfs_display "$d")" layout fail "a resource under tools/: its instances are under organizations/<org>/ (images: the cache's images/)" fix="anfs migrate"
         bad=1
       elif [[ -n "${other[$k]:-}" ]]; then

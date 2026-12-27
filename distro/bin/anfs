@@ -944,9 +944,14 @@ cmd_migrate() {
   anfs_migrate_run || rc=$?
   (( rc == 0 )) || return "$rc"
   ${CLI_OPT[dry-run]:-false} && return 0
-  # what is left at an old place (validate installed's layout rows), each source's hooks path
-  "$0" validate installed </dev/null ||
-    anfs_fail_next 1 "anfs validate installed" "anfs migrate moved the data, but validate found something left: put it right"
+  # validate installed, shown whole; migrate's own gate is its layout rows (what is left at an old
+  # place), the rest (a source's hooks path) is said there and is not migrate's to fail on
+  "$0" validate installed </dev/null || true
+  local rows
+  rows=$(ANFS_TABLE= ANFS_JSON= "$0" validate installed --json </dev/null 2>/dev/null) || true
+  if ! jq -e 'any(.[]; .rule == "layout" and .status == "fail") | not' <<< "${rows:-[]}" >/dev/null 2>&1; then
+    anfs_fail_next 1 "anfs validate installed" "anfs migrate moved the data, but something is left at an old place (layout, above): put it right"
+  fi
 }
 
 # --- service (lib/anfs/service.sh) ---------------------------------------------------------------

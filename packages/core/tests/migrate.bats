@@ -159,7 +159,7 @@ old_host() {
 
 @test "validate installed: a resource left under tools/ fails, legacy there warns; the spaces and jobs are where they are" {
   mkdir -p "$D/spaces/o1" "$D/jobs/j1" "$D/tools/pmm/machines/m" "$D/tools/pcm/volumes/postgres" "$D/tools/psm/services/x" \
-    "$D/tools/nats/v2" "$HOME/.cache/anfs/jobs/j1/scratch"
+    "$D/tools/nats/v2" "$HOME/.cache/anfs/jobs/j1/scratch" "$HOME/.cache/anfs/tools/flasher/images"
   : > "$D/spaces/o1/space.yml"
   ANFS_TABLE= run --separate-stderr "$ANFS" validate installed --json </dev/null
   [ "$(jq -r '[.[] | select(.rule == "layout" and .status == "fail") | .thing] | sort | join(" ")' <<< "$output")" = \
@@ -169,4 +169,15 @@ old_host() {
   rm -rf "$D/tools/pmm/machines" "$D/tools/pcm/volumes"
   ANFS_TABLE= run --separate-stderr "$ANFS" validate installed --json </dev/null
   [ "$(jq -r '[.[] | select(.rule == "layout") | .status] | unique | join(" ")' <<< "$output")" = "ok warn" ]
+}
+
+@test "migrate fails on what is left at an old place, and only on that: validate's other rows are said" {
+  old_host
+  mkdir -p "$D/tools/pcm/volumes/left"
+  run --separate-stderr "$ANFS" migrate -y </dev/null
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"something is left at an old place"* ]]
+  rm -rf "$D/tools/pcm/volumes"
+  run --separate-stderr "$ANFS" migrate -y </dev/null
+  [ "$status" -eq 0 ] || { echo "$output"; echo "$stderr"; false; }
 }
