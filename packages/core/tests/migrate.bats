@@ -179,3 +179,14 @@ old_host() {
   [[ "$stderr" == *"moves a root there is no more"* ]]
   [ -d "$D/spaces/o1" ]
 }
+
+@test "migrate fails on what is left at an old place, and only on that: validate's other rows are said" {
+  old_host
+  mkdir -p "$D/tools/pcm/volumes/left"
+  run --separate-stderr "$ANFS" migrate -y </dev/null
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"something is left at an old place"* ]]
+  rm -rf "$D/tools/pcm/volumes"
+  run --separate-stderr "$ANFS" migrate -y </dev/null
+  [ "$status" -eq 0 ] || { echo "$output"; echo "$stderr"; false; }
+}
