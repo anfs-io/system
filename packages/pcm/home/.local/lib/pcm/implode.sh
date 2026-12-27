@@ -8,7 +8,8 @@
 # run: whatever they would undo lives in a dependency that is being deleted as well.
 #   - every container labelled io.pcm.name, and the pods, compose networks and volumes of those projects
 #   - the shared network
-#   - $PCM_DATA_HOME (service data), $PCM_STATE_HOME, $PCM_CACHE_HOME, $PCM_CONFIG_HOME
+#   - each container's directory in its organisation (its volumes and state.yml), $PCM_DATA_HOME,
+#     $PCM_STATE_HOME, $PCM_CACHE_HOME, $PCM_CONFIG_HOME
 #   - on macOS, the podman machine, when pcm created it (a machine that predates pcm is kept)
 #   - every container's claim on a package (container.yml depends:, packages.sh): ppm removes each
 #     package nobody else asks for
@@ -39,6 +40,10 @@ cmd_implode() {
     for dir in "$PCM_DATA_HOME" "$PCM_STATE_HOME" "$PCM_CACHE_HOME" "$PCM_CONFIG_HOME"; do
       [[ -e "$dir" ]] && echo "  directory    $(tilde "$dir")"
     done
+    [[ -n "${PCM_VOLUMES_HOME:-}" ]] ||
+      for dir in "$PCM_ORGS_HOME"/*/containers/*/; do
+        [[ -d "$dir" ]] && echo "  directory    $(tilde "${dir%/}")"
+      done
     echo "Kept: pulled images, podman$($machine || echo ' and its machine')"
   } >&2
   # -n: that list is the plan; nothing is changed
@@ -72,7 +77,17 @@ cmd_implode() {
   done < <([[ -z "$claims" ]] || cut -f1 <<< "$claims" | sort -u)
 
   # Service data first: rootless podman leaves subuid-owned files only `podman unshare` removes
-  remove_data_dir "$PCM_VOLUMES_HOME" || rc=1
+  if [[ -n "${PCM_VOLUMES_HOME:-}" ]]; then remove_data_dir "$PCM_VOLUMES_HOME" || rc=1
+  else
+    # each container's directory, in the organisation that runs it, and its containers/ when that
+    # is left empty
+    local c
+    for c in "$PCM_ORGS_HOME"/*/containers/*/; do
+      [[ -d "$c" ]] || continue
+      remove_data_dir "${c%/}" || rc=1
+      rmdir "${c%/*/}" 2>/dev/null || true
+    done
+  fi
   if $machine; then
     anfs_note "removing the podman machine"
     podman machine rm -f >/dev/null 2>&1 || true

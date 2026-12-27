@@ -33,6 +33,13 @@ top-level name: is ignored) and its containers carry the labels io.pcm.id
 (source/name), io.pcm.name and io.pcm.source; ps, list, show and remove find
 them by those.
 
+Data: a service's is in the organisation that runs it, this host's own:
+~/.local/share/anfs/organizations/<org>/containers/<name>/, its volumes/
+(what its ${PCM_VOLUMES_HOME} is) and state.yml (definition: the address
+it runs, anfs/postgres). One organisation runs a shared service; the
+others name it by its address. PCM_VOLUMES_HOME set puts every service's
+in that one tree, <name>/ in it.
+
 Logs: `pcm logs <service> [-s NAME] [-f] [--tail N]`, from any shell. Other
 compose subcommands work in zsh and bash through the podman wrapper in pcm.sh
 (its logs is pcm logs):

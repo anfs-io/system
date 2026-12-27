@@ -73,8 +73,10 @@ each clone clean, dirty or unpushed. `pcm install <org>/` starts every resource 
 
 - New resource for a repo: create `containers/<name>/` in its clone (`pcm path <other>` then
   `..` finds it) and commit there. Scratch or machine-only: create it in the local source.
-- Data: `$PCM_VOLUMES_HOME/<name>/` = `~/.local/share/anfs/tools/pcm/volumes/<name>/`, keyed by name only:
-  one service of a name runs at a time, whichever source it came from
+- Data: the container's volumes in the organisation that runs it,
+  `~/.local/share/anfs/organizations/<org>/containers/<name>/volumes/` (`anfs path show container`;
+  never under `tools/pcm`), the definition's address (`<org>/<name>`) recorded there, keyed by name:
+  one service of a name runs at a time in an organisation, whichever source it came from
 - Runtime: pcm runs each resource as compose project `<name>` and labels its containers
   `io.pcm.id` (`<org>/<name>`), `io.pcm.name` and `io.pcm.source`. Don't set a top-level `name:`
   (it is ignored, and `validate` warns when it differs); don't set `container_name:`.

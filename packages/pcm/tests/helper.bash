@@ -15,8 +15,12 @@ ANFS_LIB="${ANFS_LIB:-$PCM_PKG/../../distro/lib/anfs}"
 pcm_setup() {
   T="$BATS_TEST_TMPDIR"
   export PCM_CONFIG_HOME="$T/config" PCM_CONTAINERS_HOME="$T/config/containers"
+  # one tree for every container's volumes (the setting); migrate.bats unsets it for each
+  # container's in its organisation
   export PCM_DATA_HOME="$T/data" PCM_VOLUMES_HOME="$T/data/volumes"
   export ANFS_CONFIG_HOME="$T/anfs/config" ANFS_DATA_HOME="$T/anfs/data" ANFS_CACHE_HOME="$T/anfs/cache"
+  export PCM_ORGS_HOME="$T/anfs/data/organizations"
+  unset PCM_VOLUMES_OF PCM_ORG _PCM_ORG
   export PCM_CACHE_HOME="$T/cache" PCM_STATE_HOME="$T/state"
   export PCM_LIB_DIR="$PCM_PKG/home/.local/lib/pcm"
   unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)

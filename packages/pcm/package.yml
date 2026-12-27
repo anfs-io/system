@@ -11,6 +11,9 @@ links: [.local/lib/pcm/]
 # (lib/anfs/stacks.sh): the status: values and pcm's verb for each, the check whose 69 says this
 # machine cannot run them, and pcm list --json read as "<container> TAB <state>" lines
 meta:
+  # its step of anfs migrate (lib/anfs/migrate.sh; anfs-384f5): each container's volumes from
+  # tools/pcm/volumes to the organisation that runs it, organizations/<org>/containers/<name>
+  migrate: {order: 40, run: [pcm, __migrate]}
   # Its pages in a ui (anfs-k61py: Containers), a plugin each ui on the toolkit loads when this is
   # installed: anfs's ui (container.yml plugins: ui.plugin) and the fleet's (fleet.plugin)
   ui: {plugin: ui}
@@ -27,6 +30,8 @@ meta:
       manifest: compose.yml
       installed: true
       order: 20
+      # an instance's data: organizations/<org>/containers/<name> (the paths register's container)
+      path: container
       summary: "Containers: podman compose services"
       stack:
         status: {running: up, stopped: down}

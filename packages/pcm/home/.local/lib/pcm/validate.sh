@@ -67,6 +67,11 @@ env_unknown() {
 # load_env resolved (.env over .env.schema defaults); static, local.env's, else the schema's default
 env_value() {
   local name="$2" var="RESOLVED_ENV_${1//[^A-Za-z0-9_]/_}" line static=false
+  # its own volumes' directory, as its run has it (runtime.sh's in_service_dir)
+  if [[ "$name" == PCM_VOLUMES_HOME && -z "${PCM_VOLUMES_HOME:-}" ]] && ! is_project "$1"; then
+    svc_volumes_home "$1"
+    return 0
+  fi
   if [[ -n "${!name+x}" ]]; then
     echo "${!name}"
     return 0
@@ -328,7 +333,7 @@ check_volumes() {
   if is_project "$svc"; then check_project_volumes "$svc"; return 0; fi
   dir=$(svc_dir "$svc")
   name=$(svc_name "$svc")
-  vols="$PCM_VOLUMES_HOME/$name"
+  vols=$(svc_volumes "$svc")
 
   # x-pcm.allow_mounts: extra host paths this service may mount
   while IFS= read -r line; do
@@ -392,7 +397,7 @@ check_allowed_mounts() {
   local -a allowed=()
   [[ "$OSTYPE" != darwin* ]] || return 0
   is_project "$svc" && return 0
-  vols="$PCM_VOLUMES_HOME/$(svc_name "$svc")"
+  vols=$(svc_volumes "$svc")
   while IFS= read -r line; do
     [[ -n "$line" ]] && allowed+=("$(expand_vars "$svc" "$line")")
   done < <(yq eval '.["x-pcm"].allow_mounts // [] | .[]' "$(compose_file "$svc")")
@@ -812,14 +817,14 @@ cli_validate_container() {
 }
 
 # `pcm validate installed [svc...]`: what this host has for each one named, or for every one it has
-# data for (${PCM_VOLUMES_HOME}/<name>: what up made): its env through varlock, its allowed mounts,
+# data for (its volume, svc_volumes: what up made): its env through varlock, its allowed mounts,
 # its pulled images' VOLUMEs, its edges' providers
 cli_validate_installed() {
   local svc
   local -a services=()
   if [[ $# -eq 0 ]]; then
     while IFS= read -r svc; do
-      [[ -n "$svc" && -d "$PCM_VOLUMES_HOME/$(svc_name "$svc")" ]] && services+=("$svc")
+      [[ -n "$svc" && -d "$(svc_volumes "$svc")" ]] && services+=("$svc")
     done < <(effective_ids)
   else
     for svc in "$@"; do services+=("$(svc_find "$svc")") || return 1; done

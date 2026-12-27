@@ -182,6 +182,7 @@ cmd_remove() {
     edges_remove "$id" || rc=1
 
     remove_data_dir "$(svc_volumes "$id")" || { anfs_warn "could not delete $id's data"; rc=1; }
+    svc_forget "$id"
     rm -f "$(override_file "$id")" "$(ONEOFF=true override_file "$id")"
     # what pcm recorded for it (a tunnel token: fetched again on the next up)
     rm -rf "$(pcm_state_dir "$id")"

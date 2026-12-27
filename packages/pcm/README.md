@@ -29,6 +29,13 @@ containers/<name>/
 Any git repo with this layout is a pcm source: `anfs source create <org>/<label> [<origin>]`, or an
 organisation's `.anfs` (`anfs organization create <name> [<origin>]`).
 
+A container's data on a host is in the organisation that runs it (anfs-384f5), this host's own for
+what `pcm up` starts here: `~/.local/share/anfs/organizations/<org>/containers/<name>/`, its
+`state.yml` naming the definition it runs (`definition: anfs/postgres`) and `volumes/<name>/`,
+what the definition's `${PCM_VOLUMES_HOME}/<name>` names (a service's run sets `PCM_VOLUMES_HOME` to
+its own `volumes/`). One organisation runs a shared service (postgres, valkey) and the others name
+it by its address. The setting `PCM_VOLUMES_HOME` puts every container's in one tree instead.
+
 ## Local overrides
 
 Don't put a `.env` in a source's clone: it is git-ignored, so nothing would show it is there. Use

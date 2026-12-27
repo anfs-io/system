@@ -73,7 +73,7 @@ first) and changes nothing; other options go on to podman compose" --passthrough
 cli_cmd "container remove" "Down, then delete everything pcm created for it
 
 Down, then delete everything pcm created for it: containers,
-networks, built images, its data under \${PCM_VOLUMES_HOME}/<name>/;
+networks, built images, its data (its organisation's containers/<name>/);
 runs dependencies' unbind hooks; lets go of the packages its
 container.yml depends: on (each removed once nobody else asks for it).
 The resource is kept. The plan comes first; -n prints only it, with

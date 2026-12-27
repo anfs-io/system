@@ -32,14 +32,24 @@ source "$ANFS_LIB_DIR/callbacks.sh"
 source "$ANFS_LIB_DIR/sources.sh"
 # shellcheck source=/dev/null
 source "$ANFS_LIB_DIR/resolve.sh"
+# a service's run hands its own volumes' directory to what it runs (runtime.sh's in_service_dir:
+# PCM_VOLUMES_OF says so); a pcm a hook runs finds each container's again, never that one
+[[ -z "${PCM_VOLUMES_OF:-}" ]] || unset PCM_VOLUMES_HOME PCM_VOLUMES_OF
 anfs_tool_paths pcm
 anfs_gitsrc_env
 : "${PCM_CONTAINERS_HOME:=$PCM_CONFIG_HOME/containers}"
-: "${PCM_VOLUMES_HOME:=$PCM_DATA_HOME/volumes}"
+# A container's data is in the organisation that runs it (the paths register's container,
+# anfs-384f5): $PCM_ORGS_HOME/<org>/containers/<name>/volumes/<name>, its definition's address in
+# state.yml beside volumes/ (sources.sh's svc_volumes_home). PCM_VOLUMES_HOME, when set, is one
+# tree of this host's own for every container's (<name>/ in it); unset, each service's run sets it
+# to its own volumes/ (runtime.sh's in_service_dir), so a definition's ${PCM_VOLUMES_HOME}/<name> is
+# its volume either way
+: "${PCM_VOLUMES_HOME:=}"
+if [[ -z "${PCM_ORGS_HOME:-}" ]]; then anfs_root data.organizations; PCM_ORGS_HOME="$REPLY"; fi
 : "${PCM_HEALTH_TIMEOUT:=120}"
 : "${PCM_INGRESS_DOMAIN:=localhost}"
 # exported for what pcm runs: the edges write where pcm reads (the tunnel token into PCM_STATE_HOME)
-export PCM_CONFIG_HOME PCM_CONTAINERS_HOME PCM_DATA_HOME PCM_VOLUMES_HOME PCM_STATE_HOME
+export PCM_CONFIG_HOME PCM_CONTAINERS_HOME PCM_DATA_HOME PCM_VOLUMES_HOME PCM_STATE_HOME PCM_ORGS_HOME
 
 # The implicit, highest-priority source: hand-made resources in $PCM_CONTAINERS_HOME
 PCM_LOCAL_SOURCE=local

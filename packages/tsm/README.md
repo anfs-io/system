@@ -198,7 +198,7 @@ that every local process and container can reach:
 
 ```yaml
 443:
-  /grafana: unix:/home/me/.local/share/anfs/tools/pcm/volumes/telemetry/grafana-run/grafana.sock
+  /grafana: unix:/home/me/.local/share/anfs/organizations/me/containers/telemetry/volumes/telemetry/grafana-run/grafana.sock
 ```
 
 Before anything changes, tsm checks each `unix:` target:

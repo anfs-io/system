@@ -367,6 +367,11 @@ in_service_dir() {
     cd "$dir"
     [[ ${#PROVISIONED[@]} -eq 0 ]] || export "${PROVISIONED[@]}"
     export_env_overrides "$id"
+    # its own volumes' directory, what its definition's ${PCM_VOLUMES_HOME} names (sources.sh)
+    if [[ -z "${PCM_VOLUMES_HOME:-}" ]] && ! is_project "$id"; then
+      PCM_VOLUMES_HOME="$(svc_volumes_home "$id")"
+      export PCM_VOLUMES_HOME PCM_VOLUMES_OF="$id"
+    fi
     if command -v fnox >/dev/null 2>&1 && uses_fnox "$dir"; then
       exec fnox exec -- "$@"
     fi
@@ -532,9 +537,10 @@ export_podman_socket() {
   return 0
 }
 
-# Create missing bind mount directories under ${PCM_VOLUMES_HOME}/<name>/
+# Create missing bind mount directories under its volume (svc_volumes), and its record
 ensure_mount_dirs() {
   local key type src target ro path
+  $PCM_PLAN || svc_record "$1" || true
   while IFS='|' read -r key type src target ro; do
     [[ "$type" == "bind" ]] || continue
     path=$(expand_vars "$1" "$src")

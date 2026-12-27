@@ -4,7 +4,7 @@
 
 # --- sources and service resolution -------------------------------------------
 # Inside pcm a service is its id, `source/name`. The name alone is its runtime identity:
-# compose project, ${PCM_VOLUMES_HOME}/<name>/, the PCM_<NAME>_* env its bind hooks give.
+# compose project, its volumes (svc_volumes), the PCM_<NAME>_* env its bind hooks give.
 
 # Finding resources is anfs's one lookup library (lib/anfs/resolve.sh); these are pcm's names
 # for it. A service is a directory with a compose.yml, in $PCM_CONTAINERS_HOME (local, first) or a
@@ -40,7 +40,7 @@ svc_explicit() {
 
 # True when the host has service <id>: its data directory, or containers labelled with its id
 svc_exists() {
-  [[ -d "$PCM_VOLUMES_HOME/$(svc_name "$1")" ]] && return 0
+  [[ -d "$(svc_volumes "$1")" ]] && return 0
   [[ -n "$(podman ps -aq --filter "label=$PCM_LABEL_ID=$1" 2>/dev/null)" ]]
 }
 all_ids()       { anfs_ids; }
@@ -92,12 +92,76 @@ svc_from() {
 }
 
 # Where service $1's data is on the host, that pcm makes and removes: the catalog's
-# ${PCM_VOLUMES_HOME}/<name>; a project's $PCM_DATA_HOME/projects/<project> (its named volumes
-# are podman's, <project>_<name>: remove takes them with compose down --volumes)
+# <its volumes' directory>/<name> (svc_volumes_home); a project's $PCM_DATA_HOME/projects/<project>
+# (its named volumes are podman's, <project>_<name>: remove takes them with compose down --volumes)
 svc_volumes() {
   if is_project "$1"; then echo "$PCM_DATA_HOME/projects/$(svc_name "$1")"
-  else echo "$PCM_VOLUMES_HOME/$(svc_name "$1")"
+  else echo "$(svc_volumes_home "$1")/$(svc_name "$1")"
   fi
+}
+
+# A container's volumes' directory, what its definition's ${PCM_VOLUMES_HOME} is: the setting
+# PCM_VOLUMES_HOME when set (one tree of this host's), else its directory's volumes/ (svc_home)
+svc_volumes_home() {
+  if [[ -n "${PCM_VOLUMES_HOME:-}" ]]; then echo "$PCM_VOLUMES_HOME"; return 0; fi
+  echo "$(svc_home "$1")/volumes"
+}
+
+# A container's directory on this host, in the organisation that runs it (anfs-384f5): the one that
+# has it, else this host's own (pcm_org): $PCM_ORGS_HOME/<org>/containers/<name>. A container is
+# run by one organisation and named by its address by the others (anfs-384f5 Q11 b), so a name is
+# one container on the host
+svc_home() {
+  local name d
+  name=$(svc_name "$1")
+  for d in "$PCM_ORGS_HOME"/*/containers/"$name"; do [[ -d "$d" ]] && { echo "$d"; return 0; }; done
+  pcm_org
+  echo "$PCM_ORGS_HOME/$REPLY/containers/$name"
+}
+
+# This host's own organisation, into REPLY: PCM_ORG when set, else the person's own (the
+# highest-priority organisation a bare name reaches: anfs source), else local
+pcm_org() {
+  if [[ -z "${_PCM_ORG:-}" ]]; then
+    _PCM_ORG="${PCM_ORG:-}"
+    if [[ -z "$_PCM_ORG" ]]; then
+      gitsrc_collect >/dev/null 2>&1 && gitsrc_own_repo && _PCM_ORG="$GITSRC_OWN_ORG"
+    fi
+    _PCM_ORG="${_PCM_ORG:-local}"
+  fi
+  REPLY="$_PCM_ORG"
+}
+
+# Its directory in its organisation gone once its data is (remove): the record, then what is
+# left empty (volumes/, the directory, the organisation's containers/)
+svc_forget() {
+  local d
+  [[ -z "${PCM_VOLUMES_HOME:-}" ]] && ! is_project "$1" || return 0
+  d=$(svc_home "$1")
+  [[ -d "$d" ]] || return 0
+  rm -f "$d/state.yml"
+  rmdir "$d/volumes" "$d" "${d%/*}" 2>/dev/null || true
+}
+
+# The names of the containers this host has data for, one a line
+svc_data_names() {
+  local d
+  if [[ -n "${PCM_VOLUMES_HOME:-}" ]]; then
+    for d in "$PCM_VOLUMES_HOME"/*/; do [[ -d "$d" ]] && basename "$d"; done
+  else
+    for d in "$PCM_ORGS_HOME"/*/containers/*/volumes/; do [[ -d "$d" ]] && basename "${d%/volumes/}"; done
+  fi
+  return 0
+}
+
+# Record a container's definition (its address, <org>/<name>) in its directory, state.yml,
+# beside its volumes (the organisation's view of what it runs); nothing with PCM_VOLUMES_HOME set
+svc_record() {
+  local f
+  [[ -z "${PCM_VOLUMES_HOME:-}" ]] && ! is_project "$1" || return 0
+  f="$(svc_home "$1")/state.yml"
+  [[ ! -f "$f" ]] || [[ "$(yq -r '.definition // ""' "$f" 2>/dev/null)" != "$1" ]] || return 0
+  mkdir -p "${f%/*}" && D="$1" yq -n '.definition = strenv(D)' > "$f"
 }
 
 # `pcm list`: CONTAINER (source/name) STATUS VERSION FROM, by name then priority. In a project
@@ -126,7 +190,7 @@ cmd_list() {
     # The one each bare name reaches, looked up once: never a lookup per row that can fail it
     while IFS= read -r id; do win[$(svc_name "$id")]="$id"; done < <(effective_ids)
   fi
-  if [[ ${#ids[@]} -eq 0 && -z "$PCM_PROJECT" ]] && ! compgen -G "$PCM_VOLUMES_HOME/*/" >/dev/null; then
+  if [[ ${#ids[@]} -eq 0 && -z "$PCM_PROJECT" && -z "$(svc_data_names)" ]]; then
     echo "No services found; add one with: anfs organization create <name> [<origin>], or anfs source create <org>/<label> [<origin>]" >&2
     anfs_table < /dev/null
     return 0
@@ -178,9 +242,7 @@ cmd_list() {
       listed[$name]=1
       anfs_row "1$name 9999" "$id" "${word#*=}, undefined" "" ""
     done
-    for d in "$PCM_VOLUMES_HOME"/*/; do
-      [[ -d "$d" ]] || continue
-      name=$(basename "$d")
+    for name in $(svc_data_names); do
       [[ -z "${named[$name]:-}" && -z "${listed[$name]:-}" ]] || continue
       anfs_row "1$name 9999" "$name" undefined "" ""
     done
