@@ -4,7 +4,7 @@
 #
 # import is the primitive. An export (image-export.sh: the qcow2, its UEFI vars, its manifest)
 # becomes this host's current build of the image: the disk as <key>.qcow2 in
-# $PMM_DATA_HOME/images/<name>/<arch>/, the root image's ssh key in $PMM_DATA_HOME/keys/ when
+# $PMM_IMAGE_BUILDS/<org>/<name>/<arch>/, the root image's ssh key in <org>/<root>/.key/ when
 # this host has none, and a meta.yml whose imported: says where it came from. It is verified
 # first: the checksums, and the resource key, which must be the one this host's resource of
 # the image has (the whole from: chain alike), else it is refused; -f imports it anyway, stale
@@ -134,7 +134,7 @@ cmd_image_import() {
   # the root image's key: this host's is kept; an ISO image has the key in its disk, so its must
   # be the export's
   root=$(yq -r .ssh_key.name "$man") cloud=$(yq -r .ssh_key.cloud "$man") priv=$(yq -r '.ssh_key.private // ""' "$man")
-  keyd="$PMM_DATA_HOME/keys/$root"
+  keyd="$(img_key_dir "$id")"; keyd="${keyd%/*/.key}/$root/.key"
   if [[ -n "$priv" && -f "$keyd/id_ed25519" && "$(base64 < "$keyd/id_ed25519" | tr -d '\n')" != "$priv" && "$cloud" != true ]]; then
     anfs_fail 65 "this host's key for $root ($(tilde "$keyd")) is not the export's, and $root's builds have their key in them; refused"
   fi

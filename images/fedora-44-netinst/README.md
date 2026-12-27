@@ -17,7 +17,7 @@ ventoy stick, cim. **Machines run from `fedora-44`**, Fedora's own Cloud Base im
 ## What a machine gets
 
 - **User** `pmm`, in `wheel` with passwordless sudo, password locked. Login is by the image's own
-  ssh key (`$PMM_DATA_HOME/keys/fedora-44-netinst/`), which the installer puts in the image. Root
+  ssh key (kept with its build, copied into each machine made from it), which the installer puts in the image. Root
   is locked.
 - **SELinux** enforcing, firewalld with ssh open.
 - **Network**: NetworkManager, as Fedora Server ships it.

@@ -6,7 +6,7 @@ setup() {
   setup_pmm
   fake_build deb
   KEY=aaaaaaaaaaaaaaaa
-  BASE="$PMM_DATA_HOME/images/deb/arm64/$KEY.qcow2"
+  BASE="$BUILDS/deb/arm64/$KEY.qcow2"
 }
 
 teardown() {
@@ -29,8 +29,8 @@ teardown() {
   [ "$(state_get web1 '.settings.volumes[0]')" = "$T:/src:ro" ]
   [ ! -e "$PMM_STATE_HOME/draft/web1.yml" ]
   grep -qx "image build --arch arm64 deb" "$PMM_CALLS"
-  grep -q "qemu-img create -q -f qcow2 -b $BASE -F qcow2 $PMM_DATA_HOME/machines/web1/disk.qcow2" "$PMM_CALLS"
-  [ -f "$PMM_DATA_HOME/machines/web1/efivars.fd" ]
+  grep -q "qemu-img create -q -f qcow2 -b $BASE -F qcow2 $MACHINES/web1/disk.qcow2" "$PMM_CALLS"
+  [ -f "$MACHINES/web1/efivars.fd" ]
   [ "$(state_get web1 .image)" = local/deb ]
   [ "$(state_get web1 .key)" = "$KEY" ]
   [ "$(state_get web1 .user)" = pmm ]
@@ -107,7 +107,7 @@ teardown() {
   run cli_run up deb
   [ "$status" -eq 0 ]
   rx="$T/x"
-  grep -q -- "-smp 4 .*file=$PMM_DATA_HOME/machines/deb/disk.qcow2.*path=$rx,security_model=none" "$PMM_CALLS"
+  grep -q -- "-smp 4 .*file=$MACHINES/deb/disk.qcow2.*path=$rx,security_model=none" "$PMM_CALLS"
   # show prints them, and --json has them as keys
   run cli_run show deb
   echo "$output"
@@ -123,7 +123,7 @@ teardown() {
   run cli_run remove -y deb
   [ "$status" -eq 0 ]
   [ "$output" = "Removed deb" ]
-  [ ! -e "$PMM_DATA_HOME/machines/deb" ] && [ ! -e "$PMM_STATE_HOME/run/deb" ]
+  [ ! -e "$MACHINES/deb" ] && [ ! -e "$PMM_STATE_HOME/run/deb" ]
   [ ! -e "$PMM_STATE_HOME/draft" ]
   [ "$(find "$PMM_CONFIG_HOME" | sort)" = "$before" ]
   [ -z "$(held deb)" ]
@@ -159,7 +159,7 @@ teardown() {
   echo "$output"
   [[ "$output" == *"Stopping deb"*"Removed deb"* ]]
   not mach_exists deb
-  [ ! -e "$PMM_DATA_HOME/machines/deb" ]
+  [ ! -e "$MACHINES/deb" ]
   # one run without it stays
   cli_run run deb >/dev/null
   cli_run down deb >/dev/null
@@ -189,7 +189,7 @@ teardown() {
 
 @test "run --disk grows the overlay" {
   cli_run run deb --name big --no-start --disk 40G >/dev/null
-  grep -q "qemu-img resize -q $PMM_DATA_HOME/machines/big/disk.qcow2 40G" "$PMM_CALLS"
+  grep -q "qemu-img resize -q $MACHINES/big/disk.qcow2 40G" "$PMM_CALLS"
 }
 
 @test "up: several machines of one image, each with its own disk, port and settings" {
@@ -202,8 +202,8 @@ teardown() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"a is up: pmm shell a"* ]]
   [[ "$output" == *"b is up: pmm shell b"*"admin@127.0.0.1"* ]]
-  grep -q -- "-smp 1 -m 1024 .*file=$PMM_DATA_HOME/machines/a/disk.qcow2.*hostfwd=tcp:127.0.0.1:$PMM_SSH_PORT_BASE-:22,hostfwd=tcp:127.0.0.1:8080-:80" "$PMM_CALLS"
-  grep -q -- "-smp 4 -m 4096 .*file=$PMM_DATA_HOME/machines/b/disk.qcow2.*hostfwd=tcp:127.0.0.1:$((PMM_SSH_PORT_BASE + 1))-:22" "$PMM_CALLS"
+  grep -q -- "-smp 1 -m 1024 .*file=$MACHINES/a/disk.qcow2.*hostfwd=tcp:127.0.0.1:$PMM_SSH_PORT_BASE-:22,hostfwd=tcp:127.0.0.1:8080-:80" "$PMM_CALLS"
+  grep -q -- "-smp 4 -m 4096 .*file=$MACHINES/b/disk.qcow2.*hostfwd=tcp:127.0.0.1:$((PMM_SSH_PORT_BASE + 1))-:22" "$PMM_CALLS"
   [ "$(held deb)" = "a b" ]
   ANFS_JSON=true run cli_run ps
   [ "$(yq -p json -r '.[] | .name + " " + .ssh' <<< "$output" | paste -sd, -)" = "a 127.0.0.1:$PMM_SSH_PORT_BASE,b 127.0.0.1:$((PMM_SSH_PORT_BASE + 1))" ]
@@ -281,32 +281,32 @@ teardown() {
 
 @test "snapshot and reset: a layer that holds the build too; reset to it is a new overlay on it and the record back" {
   cli_run run deb --name web1 --no-start >/dev/null
-  echo one > "$PMM_DATA_HOME/machines/web1/disk.qcow2"
+  echo one > "$MACHINES/web1/disk.qcow2"
   run cli_run "snapshot create" web1 s1
   [ "$status" -eq 0 ]
-  [ "$(cat "$PMM_DATA_HOME/snapshots/web1/s1/disk.qcow2")" = one ]
+  [ "$(cat "$MACHINES/web1/snapshots/s1/disk.qcow2")" = one ]
   [ "$(held deb)" = "web1 web1@s1" ]
   # a snapshot of that name is replaced only when asked, or with -y
-  echo other > "$PMM_DATA_HOME/machines/web1/disk.qcow2"
+  echo other > "$MACHINES/web1/disk.qcow2"
   run cli_run "snapshot create" web1 s1 </dev/null
   [ "$status" -eq 77 ]
-  [ "$(cat "$PMM_DATA_HOME/snapshots/web1/s1/disk.qcow2")" = one ]
-  echo one > "$PMM_DATA_HOME/machines/web1/disk.qcow2"
+  [ "$(cat "$MACHINES/web1/snapshots/s1/disk.qcow2")" = one ]
+  echo one > "$MACHINES/web1/disk.qcow2"
   run cli_run "snapshot create" -y web1 s1
   [ "$status" -eq 0 ]
   ANFS_JSON=true run cli_run "snapshot list" web1
   [ "$(yq -p json -r '.[] | .name + " " + .build' <<< "$output")" = "s1 $KEY" ]
-  echo two > "$PMM_DATA_HOME/machines/web1/disk.qcow2"
+  echo two > "$MACHINES/web1/disk.qcow2"
   run cli_run reset -y web1 nope
   [ "$status" -ne 0 ]
   : > "$PMM_CALLS"
   run cli_run reset -y web1 s1
   [ "$status" -eq 0 ]
   # nothing copied: a new disk over s1's layer, which holds what the disk had
-  layer=$(readlink -f "$PMM_DATA_HOME/snapshots/web1/s1/disk.qcow2")
+  layer=$(readlink -f "$MACHINES/web1/snapshots/s1/disk.qcow2")
   [ "$(cat "$layer")" = one ]
-  grep -qx "qemu-img create -q -f qcow2 -b $PMM_DATA_HOME/snapshots/web1/.layers/s1-[^ ]*\.qcow2 -F qcow2 $PMM_DATA_HOME/machines/web1/disk.qcow2" "$PMM_CALLS"
-  [ ! -s "$PMM_DATA_HOME/machines/web1/disk.qcow2" ]
+  grep -qx "qemu-img create -q -f qcow2 -b $MACHINES/web1/snapshots/.layers/s1-[^ ]*\.qcow2 -F qcow2 $MACHINES/web1/disk.qcow2" "$PMM_CALLS"
+  [ ! -s "$MACHINES/web1/disk.qcow2" ]
   [ "$(state_get web1 .key)" = "$KEY" ]
   run cli_run reset web1 s1 </dev/null
   [ "$status" -ne 0 ]     # asks, and there is no terminal
@@ -333,15 +333,15 @@ teardown() {
   [ "$status" -ne 0 ]
   run cli_run "snapshot remove" -y web1 s1
   [ "$status" -eq 0 ]
-  [ ! -e "$PMM_DATA_HOME/snapshots/web1/s1" ]
+  [ ! -e "$MACHINES/web1/snapshots/s1" ]
   [[ "$(held deb)" != *"web1@s1"* ]]
   cli_run "snapshot remove" -y web1 "$(mach_snapshots web1)" >/dev/null
   [ "$(held deb)" = web1 ]
   # the disk still stands on the layers the snapshots froze: kept until a reset onto the build
   [ -z "$(mach_snapshots web1)" ]
-  [ "$(ls "$PMM_DATA_HOME/snapshots/web1/.layers" | grep -c 'qcow2$')" = 2 ]
+  [ "$(ls "$MACHINES/web1/snapshots/.layers" | grep -c 'qcow2$')" = 2 ]
   cli_run reset -y web1 >/dev/null
-  [ ! -e "$PMM_DATA_HOME/snapshots/web1" ]
+  [ ! -e "$MACHINES/web1/snapshots" ]
 }
 
 @test "remove: the disk and the snapshots go, and nothing holds the build; a resource is never touched" {
@@ -360,7 +360,7 @@ teardown() {
   [[ "$output" == *"Removed acme-db (still defined by acme)"* ]]
   [[ "$output" == *"Removed mine (still defined by local)"* ]]
   [ -z "$(held deb)" ]
-  [ ! -d "$PMM_DATA_HOME/machines/web1" ] && [ ! -d "$PMM_DATA_HOME/snapshots/web1" ]
+  [ ! -d "$MACHINES/web1" ] && [ ! -d "$MACHINES/web1/snapshots" ]
   [ -f "$T/srcs/acme/machines/db/machine.yml" ]
   [ -f "$PMM_MACHINES_HOME/mine/machine.yml" ]     # a person's own resource is theirs to delete
   run cli_run remove -y web1
@@ -376,7 +376,8 @@ teardown() {
   run cli_run remove -n web1
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [[ "$output" == *"Plan for pmm remove web1; nothing is changed (-n):"* ]]
-  [[ "$output" == *"Remove web1"*"delete   ~/.local/share/anfs/tools/pmm/machines/web1"*"delete   ~/.local/share/anfs/tools/pmm/snapshots/web1"* ]]
+  [[ "$output" == *"Remove web1"*"delete   ~/.local/share/anfs/organizations/t/machines/web1"* ]]
+  [[ "$output" != *"tools/pmm/snapshots"* ]]
   [[ "$output" == *"Nothing is changed (-n)"* ]]
   [ "$(cd "$HOME" && find . | LC_ALL=C sort)" = "$before" ]
   # nothing that changes a machine or a network was run (qemu-img, virsh net-update, tart delete)
@@ -388,13 +389,14 @@ teardown() {
   run cli_run remove web1 </dev/null
   [ "$status" -eq 77 ]
   [[ "$output" == *"pmm remove web1 will:"*"Remove web1"* ]]
-  [ -d "$PMM_DATA_HOME/machines/web1" ]
+  [ -d "$MACHINES/web1" ]
 }
 
 @test "implode: every machine stopped and removed, the builds too, nothing of pmm's left" {
   cli_run run deb >/dev/null
   cli_run implode -y >/dev/null
   [ ! -e "$PMM_DATA_HOME" ] && [ ! -e "$PMM_STATE_HOME" ] && [ ! -e "$PMM_CONFIG_HOME" ]
+  [ ! -e "$MACHINES/deb" ] && [ ! -e "$PMM_IMAGE_BUILDS" ]
 }
 
 @test "up on Linux without /dev/kvm: says once why the machine is emulated" {
@@ -425,7 +427,7 @@ teardown() {
 }
 
 @test "__relocate (a source's relocation, lib/anfs/rename.sh): each machine's image and paths into the checkout follow it, a project's too; -n says it, changes nothing" {
-  local o="$T/sources/core" n="$T/sources/anfs/kernel" m="$PMM_DATA_HOME/machines"
+  local o="$T/sources/core" n="$T/sources/anfs/kernel" m="$MACHINES"
   mkdir -p "$m/web1" "$m/proj/db" "$m/other"
   printf 'image: core/deb\nkey: k\nsettings:\n  volumes: ["%s/src:/src"]\n' "$o" > "$m/web1/state.yml"
   printf 'image: core/deb\nsource: %s/machines/db\n' "$o" > "$m/proj/db/state.yml"
@@ -433,7 +435,7 @@ teardown() {
   before=$(cat "$m"/*/state.yml "$m"/*/*/state.yml | cksum)
   run "$PMM" __relocate -n core anfs "$o" "$n"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [ "$output" = "$(printf '%s\trewrite\t2 machines: image core/... -> anfs/... (machine names stay)' "$(anfs_display "$m")/*/state.yml")" ]
+  [ "$output" = "$(printf '%s\trewrite\t2 machines: image core/... -> anfs/... (machine names stay)' "$(anfs_display "$PMM_ORGS_HOME")/*/machines/*/state.yml")" ]
   [ "$(cat "$m"/*/state.yml "$m"/*/*/state.yml | cksum)" = "$before" ]
   run "$PMM" __relocate core anfs "$o" "$n"
   [ "$status" -eq 0 ]

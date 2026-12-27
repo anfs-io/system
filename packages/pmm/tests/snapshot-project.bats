@@ -28,7 +28,7 @@ setup() {
   ln -s "$q" "$REAL/qemu-img"
   ln -s "$io" "$REAL/qemu-io"
   export PATH="$REAL:$PATH"
-  BASE="$PMM_DATA_HOME/images/deb/arm64/aaaaaaaaaaaaaaaa.qcow2"
+  BASE="$BUILDS/deb/arm64/aaaaaaaaaaaaaaaa.qcow2"
   rm -f "$BASE"
   qemu-img create -q -f qcow2 "$BASE" 4M
   qemu-io -f qcow2 -c 'write -q -P 0x01 0 256k' "$BASE" >/dev/null
@@ -47,11 +47,11 @@ teardown() {
   return 0
 }
 
-disk() { echo "$PMM_DATA_HOME/machines/app/$1/disk.qcow2"; }
+disk() { echo "$MACHINES/app/$1/disk.qcow2"; }
 # the file a machine snapshotted running writes until it is stopped (live/<id>/, anfs-zi1pp)
-live() { echo "$PMM_DATA_HOME/machines/app/$1/live/$(cat "$PMM_DATA_HOME/machines/app/$1/live/current")/disk.qcow2"; }
+live() { echo "$MACHINES/app/$1/live/$(cat "$MACHINES/app/$1/live/current")/disk.qcow2"; }
 links() { stat -f %l "$1" 2>/dev/null || stat -c %h "$1"; }
-snap() { echo "$PMM_DATA_HOME/snapshots/app/$1/$2/disk.qcow2"; }
+snap() { echo "$MACHINES/app/$1/snapshots/$2/disk.qcow2"; }
 put() { qemu-io -f qcow2 -c "write -q -P $2 $3 64k" "$1" >/dev/null; }
 has() {
   local out
@@ -140,7 +140,7 @@ EOF
   grep -q "^qmp web.app overlay $(basename "$(readlink -f "$(snap web s1)")")$" "$PMM_CALLS"
   [ "$(inode "$(readlink -f "$(snap web s1)")")" = "$before" ]
   [ "$(inode "$(disk web)")" = "$before" ] && [ "$(links "$(disk web)")" = 2 ]
-  [ "$(cat "$PMM_DATA_HOME/machines/app/web/layer").qcow2" = "$(basename "$(readlink -f "$(snap web s1)")")" ]
+  [ "$(cat "$MACHINES/app/web/layer").qcow2" = "$(basename "$(readlink -f "$(snap web s1)")")" ]
   [ "$(qemu-img info --output=json "$(live web)" | yq -p json -r '.["virtual-size"]')" = 4194304 ]
   has "$(live web)" 0xbb 0
   has "$(live web)" 0x01 64k
@@ -151,7 +151,7 @@ EOF
   [ "$output" = "$(printf 's1\tdb web\t-')" ]
   # down: the overlay is the disk again, on the layer; the old name was the layer's second one
   cli_run down >/dev/null
-  [ ! -e "$PMM_DATA_HOME/machines/app/web/live" ]
+  [ ! -e "$MACHINES/app/web/live" ]
   [ "$(inode "$(disk web)")" != "$before" ]
   [ "$(readlink -f "$(backing "$(disk web)")")" = "$(readlink -f "$(snap web s1)")" ]
   [ "$(links "$(readlink -f "$(snap web s1)")")" = 1 ]
@@ -188,10 +188,10 @@ EOF
   [ "$(inode "$(disk db)")" = "$before" ] && [ "$(links "$(disk db)")" = 1 ]
   [ "$(backing "$(disk db)")" = "$BASE" ]
   has "$(disk db)" 0xaa 0
-  [ ! -e "$PMM_DATA_HOME/machines/app/db/live" ]
-  [ ! -e "$PMM_DATA_HOME/snapshots/app/db/s1" ]
-  [ ! -e "$PMM_DATA_HOME/snapshots/app/web/s1" ]
-  [ -z "$(ls "$PMM_DATA_HOME/snapshots/app/db/.layers" 2>/dev/null)" ]
+  [ ! -e "$MACHINES/app/db/live" ]
+  [ ! -e "$MACHINES/app/db/snapshots/s1" ]
+  [ ! -e "$MACHINES/app/web/snapshots/s1" ]
+  [ -z "$(ls "$MACHINES/app/db/snapshots/.layers" 2>/dev/null)" ]
   grep -q '^qmp db.app blockdev-del' "$PMM_CALLS"
   grep -q '^qmp db.app cont' "$PMM_CALLS"
   grep -q '^qmp web.app cont' "$PMM_CALLS"
@@ -241,7 +241,7 @@ EOF
   wait_exit "$pid" 10
   run cli_run down app/web
   [ "$status" -eq 0 ]
-  [ ! -e "$PMM_DATA_HOME/machines/app/web/live" ]
+  [ ! -e "$MACHINES/app/web/live" ]
   [ "$(readlink -f "$(backing "$(disk web)")")" = "$(readlink -f "$(snap web s2)")" ]
   qemu-img check -q "$(disk web)"
   has "$(disk web)" 0xbb 0 && has "$(disk web)" 0xcc 64k && has "$(disk web)" 0xdd 128k && has "$(disk web)" 0xee 192k
@@ -270,7 +270,7 @@ EOF
   run cli_run up app/web
   echo "$output"
   [ "$status" -eq 0 ]
-  [ ! -e "$PMM_DATA_HOME/machines/app/web/live" ]
+  [ ! -e "$MACHINES/app/web/live" ]
   [ "$(readlink -f "$(backing "$(disk web)")")" = "$(readlink -f "$(snap web s1)")" ]
   has "$(disk web)" 0xbb 0
 }

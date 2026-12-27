@@ -84,7 +84,7 @@ cloud_yml() { printf 'distro: debian\narch: [arm64]\ncloud_image: {arm64: t-clou
   [ "$status" -eq 0 ]
   [[ "$output" == *"From c.qcow2"*"  10-base.sh"*"  finalize"* ]]
   key=$(meta_get c arm64 .cache_key)
-  grep -q "qemu-img convert -q -O qcow2 $ANFS_ISO_HOME/c.qcow2 .*/images/c/arm64/$key.qcow2.part" "$PMM_CALLS"
+  grep -q "qemu-img convert -q -O qcow2 $ANFS_ISO_HOME/c.qcow2 $BUILDS/c/arm64/$key.qcow2.part" "$PMM_CALLS"
   grep -q "qemu-img resize -q .*/$key.qcow2.part 20G" "$PMM_CALLS"
   not grep -q -- '-kernel' "$PMM_CALLS"
   w="$PMM_STATE_HOME/build/c-arm64"

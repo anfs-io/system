@@ -359,15 +359,122 @@ mach_setting() {
 # does not depend on its image's resource, or its own, still being there. For a machine run from
 # an image it also holds `settings:` (above), and `rm: true` when it goes at its shutdown.
 
-# A name is a catalog machine's `web1` or a project's `<project>/<name>` (project.sh): a directory
-# below each of these, the project's one level deeper. A tart VM's name is one word (mach_flat).
-mdir()       { echo "$PMM_DATA_HOME/machines/$1"; }
+# A name is a catalog machine's `web1` or a project's `<project>/<name>` (project.sh), host-wide.
+# Its directory is in the organisation that runs it (the paths register's machine, anfs-384f5):
+# $PMM_ORGS_HOME/<org>/machines/<name>/, a project's one level deeper; a job's test VM's in the
+# job, $PMM_ORGS_HOME/<org>/jobs/<job>/machines/<project>/<name>/ (its project's pmm.yml beside
+# it, so the job's removal takes it). Its snapshots are inside it (snapshots/). A tart VM's name is
+# one word (mach_flat).
+mdir() {
+  local d
+  for d in "$PMM_ORGS_HOME"/*/machines/"$1" "$PMM_ORGS_HOME"/*/jobs/*/machines/"$1"; do
+    [[ -f "$d/state.yml" ]] && { echo "$d"; return 0; }
+  done
+  mach_place "$1"
+}
 state_file() { echo "$(mdir "$1")/state.yml"; }
 run_dir()    { echo "$PMM_STATE_HOME/run/$1"; }
-snap_dir()   { echo "$PMM_DATA_HOME/snapshots/$1"; }
+snap_dir()   { echo "$(mdir "$1")/snapshots"; }
 tart_vm()    { echo "pmm-$(mach_flat "$1")"; }
 
 mach_exists() { [[ -f "$(state_file "$1")" ]]; }
+
+# Where a machine not made yet goes: a project's machine in the organisation of its project's
+# directory (a job's machines/<project>/: the job itself; a space's: the space's organisation),
+# every other in this host's own (pmm_org)
+# Usage: mach_place <name>
+mach_place() {
+  local name="$1" d="${PMM_PROJECT_DIR:-}" rest org r
+  if [[ "$name" == */* && -n "$d" ]]; then
+    d=$(anfs_canon "$d" 2>/dev/null) || d="$PMM_PROJECT_DIR"
+    local root
+    root=$(anfs_canon "$PMM_ORGS_HOME" 2>/dev/null) || root="$PMM_ORGS_HOME"
+    for r in "$root" "$PMM_ORGS_HOME"; do
+      case "$d" in
+        "$r"/*/jobs/*/machines/*)
+          rest="${d#"$r"/}"
+          rest="${rest%%/machines/*}"
+          echo "$PMM_ORGS_HOME/$rest/machines/$name"
+          return 0 ;;
+      esac
+    done
+    if anfs_space_path "$d"; then
+      echo "$PMM_ORGS_HOME/${REPLY%%/*}/machines/$name"
+      return 0
+    fi
+  fi
+  pmm_org; org="$REPLY"
+  echo "$PMM_ORGS_HOME/$org/machines/$name"
+}
+
+# This host's own organisation, into REPLY: PMM_ORG when set, else the person's own (the
+# highest-priority organisation of the machine's list that a bare name reaches: anfs source),
+# else local
+pmm_org() {
+  if [[ -z "${_PMM_ORG:-}" ]]; then
+    _PMM_ORG="${PMM_ORG:-}"
+    if [[ -z "$_PMM_ORG" ]] && declare -F gitsrc_collect >/dev/null; then
+      gitsrc_collect >/dev/null 2>&1 && gitsrc_own_repo && _PMM_ORG="$GITSRC_OWN_ORG"
+    fi
+    _PMM_ORG="${_PMM_ORG:-local}"
+  fi
+  REPLY="$_PMM_ORG"
+}
+
+# Every machine's state.yml, one a line: each organisation's machines (a project's a level deeper)
+# and its jobs' test VMs. Its snapshots' are not (they are deeper still)
+mach_state_files() {
+  local f
+  for f in "$PMM_ORGS_HOME"/*/machines/*/state.yml "$PMM_ORGS_HOME"/*/machines/*/*/state.yml \
+           "$PMM_ORGS_HOME"/*/jobs/*/machines/*/*/state.yml; do
+    [[ -f "$f" ]] && printf '%s\n' "$f"
+  done
+  return 0
+}
+
+# Every snapshot's state.yml, one a line: <machine dir>/snapshots/<snapshot>/state.yml
+snap_state_files() {
+  local f
+  for f in "$PMM_ORGS_HOME"/*/machines/*/snapshots/*/state.yml \
+           "$PMM_ORGS_HOME"/*/machines/*/*/snapshots/*/state.yml \
+           "$PMM_ORGS_HOME"/*/jobs/*/machines/*/*/snapshots/*/state.yml; do
+    [[ -f "$f" ]] && printf '%s\n' "$f"
+  done
+  return 0
+}
+
+# A machine's name from its directory (below an organisation's machines/, or a job's)
+# Usage: mach_dir_name <dir>
+mach_dir_name() {
+  local d="${1%/}"
+  d="${d#"$PMM_ORGS_HOME"/*/}"
+  case "$d" in
+    machines/*) echo "${d#machines/}" ;;
+    jobs/*/machines/*) d="${d#jobs/*/machines/}"; echo "$d" ;;
+    *) echo "$d" ;;
+  esac
+}
+
+# A machine's directory emptied for its disk made again (create, reset), its snapshots and its key
+# (ssh/) kept: they are in it (anfs-384f5), and a snapshot's record names the key. Usage:
+# mach_dir_clear <dir>
+mach_dir_clear() {
+  local e
+  mkdir -p "${1:?}"
+  for e in "$1"/* "$1"/.[!.]*; do
+    [[ -e "$e" || -L "$e" ]] || continue
+    case "${e##*/}" in snapshots|ssh) ;; *) rm -rf "$e" ;; esac
+  done
+}
+
+# Delete <name>'s directory, its snapshots in it, and its project's directory when that is left
+# empty. Usage: mach_dir_rm <name>
+mach_dir_rm() {
+  local d
+  d=$(mdir "$1")
+  rm -rf "${d:?}"
+  [[ "$1" != */* ]] || rmdir "${d%/*}" 2>/dev/null || true
+}
 
 # Delete <name>'s directory below <dir>, and its project's directory when that is left empty
 # Usage: name_dir_rm <dir> <name>
@@ -379,11 +486,9 @@ name_dir_rm() {
 # Every machine that is made, by name: the catalog's (and run ones) and the projects'
 mach_made() {
   local f
-  for f in "$PMM_DATA_HOME"/machines/*/state.yml "$PMM_DATA_HOME"/machines/*/*/state.yml; do
-    [[ -f "$f" ]] || continue
-    f="${f%/state.yml}"
-    echo "${f#"$PMM_DATA_HOME/machines/"}"
-  done
+  while IFS= read -r f; do
+    mach_dir_name "${f%/state.yml}"
+  done < <(mach_state_files)
 }
 
 # Every machine with a runtime record (running, or a record not pruned yet), by name

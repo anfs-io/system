@@ -198,10 +198,10 @@ EOF
   echo "$output"
   [ "$status" -eq 0 ]
   id="$PMM_PROJECT/web"
-  [ -f "$PMM_DATA_HOME/machines/$id/state.yml" ]
-  [ -f "$PMM_DATA_HOME/machines/$id/disk.qcow2" ]
+  [ -f "$MACHINES/$id/state.yml" ]
+  [ -f "$MACHINES/$id/disk.qcow2" ]
   [ -f "$PMM_STATE_HOME/run/$id/pid" ]
-  [ ! -e "$PMM_DATA_HOME/machines/web" ]
+  [ ! -e "$MACHINES/web" ]
   [ "$(state_get "$id" .file)" = "$PMM_PROJECT_FILE" ]
   [ "$(state_get "$id" .project)" = "$PMM_PROJECT" ]
   [[ "$(argv)" == *"-smp 3"* ]]
@@ -213,7 +213,7 @@ EOF
   ANFS_DEBUG=true run cli_run up db
   echo "$output"
   [[ "$output" == *"db: local/db, from the catalog"* ]]
-  [ -f "$PMM_DATA_HOME/machines/db/state.yml" ]
+  [ -f "$MACHINES/db/state.yml" ]
   ANFS_DEBUG=true run cli_run show web
   [[ "$output" == *"web: $PMM_PROJECT_FILE's machine ($id)"* ]]
   [[ "$output" == *"Resource: $PMM_PROJECT_FILE (machines.web)"* ]]
@@ -284,7 +284,7 @@ lab-zed source/lab" ]
   echo "$output"
   [ "$status" -eq 0 ]
   not mach_exists "$id"
-  [ ! -e "$PMM_DATA_HOME/machines/${id%/*}" ]
+  [ ! -e "$MACHINES/${id%/*}" ]
   [ "$(held deb)" = lab-zed ]
   # in its new place it is the same project (the directory's name): its machines follow it
   in_dir "$T/moved/app"
@@ -392,10 +392,10 @@ lab-zed source/lab" ]
   mkdir -p "$PMM_STATE_HOME/run/${old%/*}"
   mv "$PMM_STATE_HOME/run/app/web" "$PMM_STATE_HOME/run/$old"
   rmdir "$PMM_STATE_HOME/run/app"
-  mkdir -p "$PMM_DATA_HOME/machines/${old%/*}"
-  mv "$PMM_DATA_HOME/machines/app/web" "$PMM_DATA_HOME/machines/$old"
-  rmdir "$PMM_DATA_HOME/machines/app"
-  P2="${old%/*}" yq -i '.project = strenv(P2)' "$PMM_DATA_HOME/machines/$old/state.yml"
+  mkdir -p "$MACHINES/${old%/*}"
+  mv "$MACHINES/app/web" "$MACHINES/$old"
+  rmdir "$MACHINES/app"
+  P2="${old%/*}" yq -i '.project = strenv(P2)' "$MACHINES/$old/state.yml"
   ANFS_JSON=true run cli_run list -a
   echo "$output"
   [ "$(yq -p json -r ".[] | select(.machine == \"$old\") | .status + \" \" + .from" <<< "$output")" = "running, renamed $PMM_PROJECT_FILE" ]
@@ -411,7 +411,7 @@ lab-zed source/lab" ]
   [[ "$output" == *"adopted $old as app/web"* ]]
   mach_exists app/web
   not mach_exists "$old"
-  [ ! -e "$PMM_DATA_HOME/machines/${old%/*}" ]
+  [ ! -e "$MACHINES/${old%/*}" ]
   [ "$(state_get app/web .project)" = app ]
   [ "$(held deb)" = app/web ]
   # once: the next up is a plain one

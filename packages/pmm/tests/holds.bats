@@ -6,17 +6,17 @@ load helper
 # A build as build_one leaves it, without booting anything: the disk and its meta.yml
 fake_build() {
   KEY=$(build_key local/d arm64)
-  mkdir -p "$PMM_DATA_HOME/images/d/arm64"
-  : > "$PMM_DATA_HOME/images/d/arm64/$KEY.qcow2"
+  mkdir -p "$BUILDS/d/arm64"
+  : > "$BUILDS/d/arm64/$KEY.qcow2"
   meta_write_build local/d arm64 "$KEY" ""
 }
 
 # A qemu machine <name> on the build <key> of d, as create leaves its record; [snapshot] is a
 # snapshot of it instead
 on_build() {
-  local f="$PMM_DATA_HOME/machines/$1/state.yml"
-  [[ -z "${3:-}" ]] || f="$PMM_DATA_HOME/snapshots/$1/$3/state.yml"
-  state_write "$f" local/d arm64 qemu "$2" "$PMM_DATA_HOME/images/d/arm64/$2.qcow2" pmm /k
+  local f="$MACHINES/$1/state.yml"
+  [[ -z "${3:-}" ]] || f="$MACHINES/$1/snapshots/$3/state.yml"
+  state_write "$f" local/d arm64 qemu "$2" "$BUILDS/d/arm64/$2.qcow2" pmm /k
 }
 
 setup() {
@@ -38,9 +38,9 @@ setup() {
   [ "$(yq -p json -r '.[0].status' <<< "$output")" = built ]
   [ "$(yq -p json -r '.[0].backend' <<< "$output")" = qemu ]
   [ "$(yq -p json -r '.[0].key' <<< "$output")" = "$KEY" ]
-  [ "$(yq -p json -r '.[0].disk' <<< "$output")" = "$PMM_DATA_HOME/images/d/arm64/$KEY.qcow2" ]
+  [ "$(yq -p json -r '.[0].disk' <<< "$output")" = "$BUILDS/d/arm64/$KEY.qcow2" ]
   [ "$(yq -p json -r '.[0].user' <<< "$output")" = pmm ]
-  [ "$(yq -p json -r '.[0].sshkey' <<< "$output")" = "$PMM_DATA_HOME/keys/d/id_ed25519" ]
+  [ "$(yq -p json -r '.[0].sshkey' <<< "$output")" = "$BUILDS/d/.key/id_ed25519" ]
   [ "$(yq -p json -r '.[0].held | length' <<< "$output")" = 0 ]
   [ "$(yq -p json -r '.[0].built' <<< "$output")" = "$(meta_get d arm64 .built_at)" ]
   [ "$(yq -p json -r '.[0].tested' <<< "$output")" = false ]
@@ -52,9 +52,9 @@ setup() {
 }
 
 @test "list: a second arch is a second row; a changed resource is stale; tested once test passed" {
-  mkdir -p "$PMM_DATA_HOME/images/d/amd64"
+  mkdir -p "$BUILDS/d/amd64"
   k2=$(build_key local/d amd64)
-  : > "$PMM_DATA_HOME/images/d/amd64/$k2.qcow2"
+  : > "$BUILDS/d/amd64/$k2.qcow2"
   meta_write_build local/d amd64 "$k2" ""
   meta_set d arm64 '.tested_key = strenv(v)' "$KEY"
   ANFS_JSON=true run cli_run "image list" d
@@ -77,9 +77,9 @@ setup() {
   on_build web1 "$KEY"
   on_build web1 "$KEY" s1
   on_build db 0000000000000000
-  state_write "$PMM_DATA_HOME/machines/blank/state.yml" "" arm64 qemu "" "" "" ""
-  state_write "$PMM_DATA_HOME/machines/mac/state.yml" local/d arm64 tart "$KEY" x owner /k
-  state_write "$PMM_DATA_HOME/machines/other/state.yml" local/dd arm64 qemu "$KEY" x pmm /k
+  state_write "$MACHINES/blank/state.yml" "" arm64 qemu "" "" "" ""
+  state_write "$MACHINES/mac/state.yml" local/d arm64 tart "$KEY" x owner /k
+  state_write "$MACHINES/other/state.yml" local/dd arm64 qemu "$KEY" x pmm /k
   [ "$(holders_of d arm64 "$KEY" | paste -sd' ' -)" = "web1 web1@s1" ]
   [ "$(holders_of d arm64 | paste -sd' ' -)" = "db web1 web1@s1" ]
   [ -z "$(holders_of d amd64)" ]
@@ -87,8 +87,8 @@ setup() {
   [ "$(yq -p json -r '.[0].held | join(",")' <<< "$output")" = "web1,web1@s1" ]
   run cli_run "image show" d
   [[ "$output" == *$'\n  Held by:\n    - db\n    - web1\n    - web1@s1'* ]]
-  [ ! -e "$PMM_DATA_HOME/images/d/arm64/holds" ]
-  rm -rf "$PMM_DATA_HOME/machines" "$PMM_DATA_HOME/snapshots"
+  [ ! -e "$BUILDS/d/arm64/holds" ]
+  rm -rf "$MACHINES"
   [ -z "$(holders_of d arm64)" ]
 }
 
@@ -97,15 +97,15 @@ setup() {
   run cli_run "image remove" -y d
   [ "$status" -ne 0 ]
   [[ "$output" == *"d (arm64) has machines on it: web1"* ]]
-  rm -rf "$PMM_DATA_HOME/machines/web1"
+  rm -rf "$MACHINES/web1"
   on_build web1 "$KEY" s1
   run cli_run "image remove" -y d
   [ "$status" -ne 0 ]
   [[ "$output" == *"d (arm64) has machines on it: web1@s1"* ]]
-  [ -f "$PMM_DATA_HOME/images/d/arm64/$KEY.qcow2" ]
+  [ -f "$BUILDS/d/arm64/$KEY.qcow2" ]
   run cli_run "image remove" -y -f d
   [ "$status" -eq 0 ]
-  [ ! -d "$PMM_DATA_HOME/images/d" ]
+  [ ! -d "$BUILDS/d" ]
 }
 
 @test "prune: a superseded build stays while a machine is on it, and goes once the machine has" {
@@ -116,16 +116,16 @@ setup() {
   [ "$KEY" != "$old" ]
   run cli_run "image prune"
   [[ "$output" == *"(0 superseded disks)"* ]]
-  [ -f "$PMM_DATA_HOME/images/d/arm64/$old.qcow2" ]
-  rm -rf "$PMM_DATA_HOME/machines/web1"
+  [ -f "$BUILDS/d/arm64/$old.qcow2" ]
+  rm -rf "$MACHINES/web1"
   # it asks before deleting: no terminal and no -y is 77, and nothing goes
   run cli_run "image prune" </dev/null
   [ "$status" -eq 77 ]
-  [ -f "$PMM_DATA_HOME/images/d/arm64/$old.qcow2" ]
+  [ -f "$BUILDS/d/arm64/$old.qcow2" ]
   run cli_run "image prune" -y
   [[ "$output" == *"(1 superseded disks)"* ]]
-  [ ! -f "$PMM_DATA_HOME/images/d/arm64/$old.qcow2" ]
-  [ -f "$PMM_DATA_HOME/images/d/arm64/$KEY.qcow2" ]
+  [ ! -f "$BUILDS/d/arm64/$old.qcow2" ]
+  [ -f "$BUILDS/d/arm64/$KEY.qcow2" ]
 }
 
 @test "hold, release, builds, the old names: none is a command any more" {

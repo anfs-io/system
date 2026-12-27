@@ -387,7 +387,7 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   [[ "$output" == *"release  10.30.0.2 on myproject_back"* ]]
   [[ "$output" == *"Remove network myproject_back (the project myproject's; no machine would be on it)"* ]]
   net_installed myproject_back
-  [ -d "$PMM_DATA_HOME/machines/myproject/b" ]
+  [ -d "$MACHINES/myproject/b" ]
   run cli_run remove -y b
   [[ "$output" == *"Removed network myproject_back"* ]]
   not net_installed myproject_back

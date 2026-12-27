@@ -21,7 +21,7 @@ netinst ISO.
   `user_data:` (users, keys, packages, files, commands, mounts) runs then, once. `pmm reset` onto
   the build runs it again; a snapshot's reset does not.
 - **User** `pmm` (the machine's `user:` when it sets one), cloud-init's default user: passwordless
-  sudo, password locked. Login is by the image's ssh key (`$PMM_DATA_HOME/keys/debian-13/`),
+  sudo, password locked. Login is by the image's ssh key (kept with its build, copied into each machine made from it),
   which the seed gives the machine at its first boot: the image itself carries no key, so it is
   generic wherever it is pushed or exported.
 - **Network**: DHCP on every ethernet interface (the seed's network-config), however many networks

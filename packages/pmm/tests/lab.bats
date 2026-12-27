@@ -8,7 +8,7 @@ load helper
 setup() {
   setup_pmm
   fake_build deb
-  D="$PMM_DATA_HOME/machines"
+  D="$MACHINES"
   # a host whose support is what the test says: kvm's module parameters, the kernel's command
   # line, Apple's chip and macOS's version
   export PMM_SYS_MODULE="$T/sysmod" PMM_PROC_CMDLINE="$T/cmdline"

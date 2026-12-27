@@ -16,7 +16,7 @@ setup() {
 
 # <image>'s fake build made its current one: under the key its resource has now
 current() {
-  local d="$PMM_DATA_HOME/images/$1/arm64" old
+  local d="$BUILDS/$1/arm64" old
   old=$(yq -r .cache_key "$d/meta.yml")
   KEY=$( (load_images; build_key "local/$1" arm64) )
   mv "$d/$old.qcow2" "$d/$KEY.qcow2"; mv "$d/$old-efivars.fd" "$d/$KEY-efivars.fd"
@@ -58,8 +58,8 @@ fix_provisioner() {
 @test "run -n: the machine on its image's build, its start; no draft, no disk, no record" {
   dry run -n deb --name web1 --cpus 4
   [[ "$output" == *"Run web1"* ]]
-  [[ "$output" == *"make     web1: a disk over deb's build $KEY (arm64), in ~/.local/share/anfs/tools/pmm/machines/web1"* ]]
-  [[ "$output" == *"record   web1's settings and build in ~/.local/share/anfs/tools/pmm/machines/web1/state.yml"* ]]
+  [[ "$output" == *"make     web1: a disk over deb's build $KEY (arm64), in ~/.local/share/anfs/organizations/t/machines/web1"* ]]
+  [[ "$output" == *"record   web1's settings and build in ~/.local/share/anfs/organizations/t/machines/web1/state.yml"* ]]
   [[ "$output" == *"start    web1 on qemu, then waits for its ssh"* ]]
   not mach_exists web1
   dry run --dry-run deb --name web2 --no-start
@@ -107,7 +107,7 @@ fix_provisioner() {
   cli_run run deb --name web1 --no-start >/dev/null
   cli_run "snapshot create" web1 s1 >/dev/null
   dry reset -n web1 s1
-  [[ "$output" == *"Reset web1"*"replace  web1's disk (~/.local/share/anfs/tools/pmm/machines/web1): a new empty one over snapshot s1's layer"* ]]
+  [[ "$output" == *"Reset web1"*"replace  web1's disk (~/.local/share/anfs/organizations/t/machines/web1): a new empty one over snapshot s1's layer"* ]]
   dry reset -n web1
   [[ "$output" == *"a fresh one on its image's current build"*"make     web1: a disk over deb's build $KEY"* ]]
   run cli_run reset web1 s1 </dev/null
@@ -120,15 +120,15 @@ fix_provisioner() {
   cli_run "snapshot create" web1 s1 >/dev/null
   dry "snapshot create" -n web1 s2
   [[ "$output" == *"save     web1's disk as snapshot s2"* ]]
-  [ ! -d "$PMM_DATA_HOME/snapshots/web1/s2" ]
+  [ ! -d "$MACHINES/web1/snapshots/s2" ]
   dry "snapshot create" -n web1 s1
   [[ "$output" == *"replace  snapshot s1 of web1: it has one of that name"* ]]
   run cli_run "snapshot create" web1 s1 </dev/null
   [ "$status" -eq 77 ]
   [[ "$output" == *"pmm snapshot create web1 s1 will:"* ]]
   dry "snapshot remove" -n web1 s1
-  [[ "$output" == *"delete   ~/.local/share/anfs/tools/pmm/snapshots/web1/s1 (snapshot s1 of web1)"* ]]
-  [ -d "$PMM_DATA_HOME/snapshots/web1/s1" ]
+  [[ "$output" == *"delete   ~/.local/share/anfs/organizations/t/machines/web1/snapshots/s1 (snapshot s1 of web1)"* ]]
+  [ -d "$MACHINES/web1/snapshots/s1" ]
   run cli_run "snapshot remove" web1 s1 </dev/null
   [ "$status" -eq 77 ]
   [[ "$output" == *"pmm snapshot remove web1 s1 will:"* ]]
@@ -184,7 +184,7 @@ fix_provisioner() {
   [[ "$output" == *"run      provision/10-base.sh in the build's guest"* ]]
   [[ "$output" == *"build    local/c (arm64): its parent is built first; an overlay on local/d's build"* ]]
   [[ "$output" == *"test     local/c (arm64): test.sh on the result"* ]]
-  [ ! -d "$PMM_DATA_HOME/images/d" ]
+  [ ! -d "$BUILDS/d" ]
   # a build that is there: up to date; one whose resource changed: stale
   fake_build e
   load_images
@@ -195,18 +195,18 @@ fix_provisioner() {
 @test "image remove -n and image prune -n: each build directory and superseded disk that goes; nothing does" {
   fake_build deb
   KEY=aaaaaaaaaaaaaaaa
-  : > "$PMM_DATA_HOME/images/deb/arm64/0000000000000000.qcow2"
+  : > "$BUILDS/deb/arm64/0000000000000000.qcow2"
   load_images
   dry "image remove" -n deb
-  [[ "$output" == *"Remove deb's builds"*"delete   ~/.local/share/anfs/tools/pmm/images/deb/arm64 (arm64: 0000000000000000 $KEY)"*"keep     its resource"* ]]
-  [ -f "$PMM_DATA_HOME/images/deb/arm64/$KEY.qcow2" ]
+  [[ "$output" == *"Remove deb's builds"*"delete   ~/.cache/anfs/images/t/deb/arm64 (arm64: 0000000000000000 $KEY)"*"keep     its resource"* ]]
+  [ -f "$BUILDS/deb/arm64/$KEY.qcow2" ]
   run cli_run "image remove" deb </dev/null
   [ "$status" -eq 77 ]
   [[ "$output" == *"pmm image remove deb will:"* ]]
   dry "image prune" -n
-  [[ "$output" == *"delete   ~/.local/share/anfs/tools/pmm/images/deb/arm64/0000000000000000.qcow2 (superseded"* ]]
+  [[ "$output" == *"delete   ~/.cache/anfs/images/t/deb/arm64/0000000000000000.qcow2 (superseded"* ]]
   [[ "$output" != *"$KEY.qcow2"* ]]
-  [ -f "$PMM_DATA_HOME/images/deb/arm64/0000000000000000.qcow2" ]
+  [ -f "$BUILDS/deb/arm64/0000000000000000.qcow2" ]
   run cli_run "image prune" </dev/null
   [ "$status" -eq 77 ]
   [[ "$output" == *"pmm image prune will:"* ]]
@@ -235,7 +235,7 @@ fix_provisioner() {
   cli_run up >/dev/null
   dry "snapshot create" -n --all s2
   [[ "$output" == *"Snapshot app/a"*"save     app/a's disk as snapshot s2"*"Snapshot app/b"* ]]
-  [ ! -d "$PMM_DATA_HOME/snapshots/app/a/s2" ]
+  [ ! -d "$MACHINES/app/a/snapshots/s2" ]
   dry reset -n --all s1
   [[ "$output" == *"Reset a"*"stop     app/a (running) for it"*"replace  app/a's disk"*"Reset b"* ]]
   mach_running app/a

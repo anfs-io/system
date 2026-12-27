@@ -16,7 +16,7 @@ own cloud image (units/machines/09): faster to build, and set up at first boot b
 ## What a machine gets
 
 - **User** `pmm`, passwordless sudo, password locked. Login is by the image's own ssh key
-  (`$PMM_DATA_HOME/keys/debian-13-netinst/`), which the installer puts in the image and `pmm
+  (kept with its build, copied into each machine made from it), which the installer puts in the image and `pmm
   shell` and `pmm exec` use. Root has no login.
 - **Network**: dhcpcd runs DHCP on every ethernet interface, however many the machine is given.
   pmm configures nothing in this guest, so an image that replaces this must do the same.

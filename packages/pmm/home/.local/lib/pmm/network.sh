@@ -428,7 +428,7 @@ net_reserve() {
 # The addresses machines hold on a network, from their records, one per line
 net_addresses() {
   local f
-  for f in "$PMM_DATA_HOME"/machines/*/state.yml "$PMM_DATA_HOME"/machines/*/*/state.yml; do
+  for f in $(mach_state_files); do
     [[ -f "$f" ]] || continue
     N="$1" yq -r '.interfaces[]? | select(.network == strenv(N)) | .address | select(. != null and . != "")' "$f" 2>/dev/null || true
   done

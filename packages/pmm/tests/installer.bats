@@ -169,10 +169,10 @@ v() { load_images; run pmm_validate image "$@"; }
   grep -qx 'on stderr' "$logs/installer.log"
   [ -f "$PMM_STATE_HOME/installs/nas/admin-password" ]
   [ "$(stat -f %Lp "$PMM_STATE_HOME/installs/nas" 2>/dev/null || stat -c %a "$PMM_STATE_HOME/installs/nas")" = 700 ]
-  [ ! -e "$PMM_DATA_HOME/keys/nas" ]
+  [ ! -e "$BUILDS/nas/.key" ]
   # registered with no user; a machine made from it has no key
   key=$(meta_get nas amd64 .cache_key)
-  [ -f "$PMM_DATA_HOME/images/nas/amd64/$key.qcow2" ]
+  [ -f "$BUILDS/nas/amd64/$key.qcow2" ]
   [ -z "$(meta_get nas amd64 .user)" ]
   build_read nas amd64
   [ -z "$B_SSHKEY" ]
@@ -194,7 +194,7 @@ v() { load_images; run pmm_validate image "$@"; }
   [[ "$output" == *"fix installed"* ]]
   [[ "$output" == *"the fix installer failed (exit 5)"* ]]
   [ -z "$(meta_get nas amd64 .cache_key)" ]
-  not ls "$PMM_DATA_HOME"/images/nas/amd64/*.qcow2* 2>/dev/null
+  not ls "$BUILDS"/nas/amd64/*.qcow2* 2>/dev/null
 }
 
 @test "show: the installer and where it is; no finalize step" {

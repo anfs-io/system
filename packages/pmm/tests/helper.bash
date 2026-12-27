@@ -22,7 +22,7 @@ _setup_home() {
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
   unset ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_CACHE_HOME ANFS_STATE_HOME ANFS_JSON ANFS_ISO_HOME PMM_DISPLAY DISPLAY WAYLAND_DISPLAY
-  unset PMM_CONFIG_HOME PMM_DATA_HOME PMM_STATE_HOME PMM_CACHE_HOME PMM_MACHINES_HOME PMM_NETWORKS_FILE PMM_IMAGES_HOME PMM_FILE
+  unset PMM_CONFIG_HOME PMM_DATA_HOME PMM_STATE_HOME PMM_CACHE_HOME PMM_MACHINES_HOME PMM_NETWORKS_FILE PMM_IMAGES_HOME PMM_FILE PMM_ORGS_HOME PMM_IMAGE_BUILDS
   unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
   unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
   unset PMM_KVM_DEV
@@ -56,6 +56,13 @@ _setup_home() {
   CLI_TOOL=pmm
   anfs_tool_paths pmm
   anfs_gitsrc_env
+  # where an instance's data is (the paths register, anfs-384f5): the organisations', the cache's
+  anfs_root data.organizations; export PMM_ORGS_HOME="$REPLY"
+  anfs_root cache.images; export PMM_IMAGE_BUILDS="$REPLY"
+  unset _PMM_ORG
+  # this host's own organisation, t: a machine's directory is $MACHINES/<name> (its snapshots in
+  # it), a local image's build $BUILDS/<name> (its key in .key/)
+  export PMM_ORG=t MACHINES="$PMM_ORGS_HOME/t/machines" BUILDS="$PMM_IMAGE_BUILDS/t"
   PMM_MACHINES_HOME="$PMM_CONFIG_HOME/machines" PMM_LOCAL_SOURCE=local
   export PMM_LIB_DIR="$lib"
   export PMM_SSH_PORT_BASE="$PORT_BASE"
@@ -179,21 +186,21 @@ core_source() {
 # it: the resource, the disk, its UEFI vars, meta.yml and the image's key. [yaml] is added to
 # image.yml.
 fake_build() {
-  local name="$1" key="${2:-aaaaaaaaaaaaaaaa}" d="$PMM_DATA_HOME/images/$1/arm64"
-  mkdir -p "$PMM_IMAGES_HOME/$name" "$d" "$PMM_DATA_HOME/keys/$name"
+  local name="$1" key="${2:-aaaaaaaaaaaaaaaa}" d="$BUILDS/$1/arm64"
+  mkdir -p "$PMM_IMAGES_HOME/$name" "$d" "$BUILDS/$name/.key"
   image "$PMM_IMAGES_HOME/$name" "$(printf 'distro: debian\narch: [arm64]\niso: {arm64: t-arm64}\n%s' "${3:-}")"
   : > "$d/$key.qcow2"; : > "$d/$key-efivars.fd"
-  echo key > "$PMM_DATA_HOME/keys/$name/id_ed25519"
+  echo key > "$BUILDS/$name/.key/id_ed25519"
   printf 'id: local/%s\nname: %s\narch: arm64\nbackend: qemu\ncache_key: %s\ndisk: %s.qcow2\nuser: pmm\n' \
     "$name" "$name" "$key" "$key" > "$d/meta.yml"
 }
 
 # The same for a tart image: its build is a VM in tart's store (the stub's)
 fake_tart_build() {
-  local name="$1" key="${2:-bbbbbbbbbbbbbbbb}" d="$PMM_DATA_HOME/images/$1/arm64"
-  mkdir -p "$PMM_IMAGES_HOME/$name" "$d" "$PMM_DATA_HOME/keys/$name"
+  local name="$1" key="${2:-bbbbbbbbbbbbbbbb}" d="$BUILDS/$1/arm64"
+  mkdir -p "$PMM_IMAGES_HOME/$name" "$d" "$BUILDS/$name/.key"
   printf 'backend: tart\ndistro: macos\narch: [arm64]\nbase: ghcr.io/x/macos:latest\nuser: {name: owner, bootstrap: {name: admin, password: admin}}\n' > "$PMM_IMAGES_HOME/$name/image.yml"
-  echo key > "$PMM_DATA_HOME/keys/$name/id_ed25519"
+  echo key > "$BUILDS/$name/.key/id_ed25519"
   printf 'id: local/%s\nname: %s\narch: arm64\nbackend: tart\ncache_key: %s\ndisk: pmm-image-%s-%s\nuser: owner\n' \
     "$name" "$name" "$key" "$name" "$key" > "$d/meta.yml"
   echo stopped > "$TART_STUB/pmm-image-$name-$key"

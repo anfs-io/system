@@ -3,15 +3,15 @@
 # build reads), remove and prune commands, and what is on a build. Sourced by ~/.local/bin/pmm;
 # functions only.
 #
-# There is no central registry file: $PMM_DATA_HOME/images/<name>/<arch>/meta.yml describes the
+# There is no central registry file: $PMM_IMAGE_BUILDS/<org>/<name>/<arch>/meta.yml describes the
 # current build of one image for one arch, next to its disk (<key>.qcow2) and UEFI vars. Older
 # disks stay until `pmm image prune`, since another image's build, or a machine, may be an
 # overlay on them.
 #
 # A name is one image, and one meta.yml. A resource a higher-priority source shadows can still
 # be built: it is what an image whose from: is its own name is built on (user/debian-13 on
-# anfs/debian-13). Its record is meta@<source>.yml in the same directory, its disk beside the
-# other's, so the two builds do not replace each other. img_bname is the name such a record is
+# anfs/debian-13). Its record is meta@<source>.yml in its own organisation's directory, its disk
+# beside it, so the two builds do not replace each other. img_bname is the name such a record is
 # asked for by, and what meta_dir, meta_file and everything over them take. It is a record's name
 # only: the image is still <name>, in a machine's state.yml and to holders_of.
 #
@@ -24,7 +24,51 @@ img_bname() {
   name=$(img_name "$1")
   if [[ "$(canon "$name" 2>/dev/null)" == "$1" ]]; then echo "$name"; else echo "$name@$(img_src "$1")"; fi
 }
-meta_dir()  { echo "$PMM_DATA_HOME/images/${1%@*}/$2"; }
+meta_dir()  { echo "$(img_build_dir "$1")/$2"; }
+
+# A record's builds' directory, by its definition (the paths register's image, anfs-384f5):
+# $PMM_IMAGE_BUILDS/<org>/<name>, <org> the definition's: a record <name>@<org>'s, that one; a
+# name's, the resource it reaches (a local resource's: this host's own organisation, pmm_org).
+# A name whose organisation has no build yet keeps one of the name's that is its resource's, or,
+# with no directory there at all, one whose resource no source defines any more (a source's
+# relocation: the build is still the name's). Every arch's build in it, and the root image's key (.key/)
+# Usage: img_build_dir <name>[@<org>]
+img_build_dir() {
+  local b="$1" name="${1%@*}" org="" d id="" did want
+  if [[ "$b" == *@* ]]; then org="${b#*@}"
+  else
+    id=$(canon "$name" 2>/dev/null) || id=""
+    [[ "$id" != */* ]] || org="${id%%/*}"
+  fi
+  [[ -n "$org" && "$org" != "$PMM_LOCAL_SOURCE" ]] || { pmm_org; org="$REPLY"; }
+  want="$PMM_IMAGE_BUILDS/$org/$name"
+  if [[ "$b" != *@* ]] && ! compgen -G "$want/*/meta.yml" >/dev/null; then
+    for d in "$PMM_IMAGE_BUILDS"/*/"$name"/*/meta.yml; do
+      [[ -f "$d" ]] || continue
+      did=$(yq -r '.id // ""' "$d" 2>/dev/null) || did=""
+      if [[ -n "$id" && "$did" == "$id" ]] || { [[ ! -d "$want" ]] && ! anfs_dir "$did" >/dev/null 2>&1; }; then
+        echo "${d%/*/meta.yml}"; return 0
+      fi
+    done
+  fi
+  echo "$want"
+}
+
+# An image's build directories there are (one per definition's organisation), one a line
+# Usage: img_build_dirs <name>
+img_build_dirs() {
+  local d
+  for d in "$PMM_IMAGE_BUILDS"/*/"$1"; do [[ -d "$d" ]] && printf '%s\n' "$d"; done
+  return 0
+}
+
+# The root image <id>'s ssh key directory: beside its builds
+# Usage: img_key_dir <id>
+img_key_dir() {
+  local org="${1%%/*}"
+  [[ "$1" == */* && "$org" != "$PMM_LOCAL_SOURCE" ]] || { pmm_org; org="$REPLY"; }
+  echo "$PMM_IMAGE_BUILDS/$org/$(img_name "$1")/.key"
+}
 meta_file() {
   local m=meta.yml
   [[ "$1" != *@* ]] || m="meta@${1#*@}.yml"
@@ -79,7 +123,7 @@ build_read() {
   [[ "$tested" != "$B_KEY" ]] || B_TESTED=true
   if root=$(img_root "$B_ID" 2>/dev/null) && [[ -n "$root" && -f "$(img_yml "$root")" ]]; then
     # an installer image has none: pmm has no login in it (install.sh)
-    [[ -n "$(img_get "$root" .installer)" ]] || B_SSHKEY="$PMM_DATA_HOME/keys/$(img_name "$root")/id_ed25519"
+    [[ -n "$(img_get "$root" .installer)" ]] || B_SSHKEY="$(img_key_dir "$root")/id_ed25519"
     [[ "$B_BACKEND" != tart ]] || { _tart_boot "$B_ID"; B_BOOT_USER="$BOOT_USER" B_BOOT_PW="$BOOT_PW"; }
   fi
   return 0
@@ -112,9 +156,12 @@ meta_write_build() {
 # Which record is a resource's changes when a higher source starts or stops defining the name
 # (img_bname). Once <id> has the name's own record, the one it had while it was shadowed goes.
 _meta_settle() {
-  local name
+  local name f
   name=$(img_bname "$1")
-  [[ "$name" == *@* ]] || rm -f "$(meta_file "$name@$(img_src "$1")" "$2")"
+  if [[ "$name" != *@* ]]; then rm -f "$(meta_file "$name@$(img_src "$1")" "$2")"; return 0; fi
+  # shadowed: the name's record it had in its own organisation's directory is this one now
+  f="$(meta_dir "$name" "$2")/meta.yml"
+  [[ ! -f "$f" || "$(yq -r '.id // ""' "$f" 2>/dev/null)" != "$1" ]] || rm -f "$f"
 }
 
 # Record <id>'s build <key> when it is there and <id>'s record does not say so: the name's other
@@ -148,16 +195,16 @@ meta_set() {
 # Every built image name (that has a meta.yml for some arch)
 built_names() {
   local d
-  for d in "$PMM_DATA_HOME"/images/*/; do
+  for d in "$PMM_IMAGE_BUILDS"/*/*/; do
     ls "$d"*/meta*.yml >/dev/null 2>&1 && basename "$d"
-  done
+  done | awk '!seen[$0]++'
   return 0
 }
 
 # Builds (name/arch) whose meta.yml names <disk> as their parent disk
 dependents_of_disk() {
   local f
-  for f in "$PMM_DATA_HOME"/images/*/*/meta*.yml; do
+  for f in "$PMM_IMAGE_BUILDS"/*/*/*/meta*.yml; do
     [[ -f "$f" ]] || continue
     [[ "$(yq -r '.parent.disk // ""' "$f")" == "$1" ]] && echo "$(yq -r .name "$f")/$(yq -r .arch "$f")"
   done
@@ -173,18 +220,15 @@ holders_of() {
   local name="$1" arch="$2" key="${3:-}" f image a k backend
   local -a files=()
   # a project's machine is a level deeper (<project>/<name>), and so are its snapshots
-  for f in "$PMM_DATA_HOME"/machines/*/state.yml "$PMM_DATA_HOME"/machines/*/*/state.yml \
-           "$PMM_DATA_HOME"/snapshots/*/*/state.yml "$PMM_DATA_HOME"/snapshots/*/*/*/state.yml; do
-    [[ -f "$f" ]] && files+=("$f")
-  done
+  while IFS= read -r f; do files+=("$f"); done < <(mach_state_files; snap_state_files)
   [[ ${#files[@]} -gt 0 ]] || return 0
   while IFS='|' read -r f image a k backend; do
     [[ "$backend" == qemu && -n "$k" && "${image#*/}" == "$name" && "$a" == "$arch" ]] || continue
     [[ -z "$key" || "$k" == "$key" ]] || continue
     f="${f%/state.yml}"
     case "$f" in
-      "$PMM_DATA_HOME"/snapshots/*) f="${f#"$PMM_DATA_HOME/snapshots/"}"; echo "${f%/*}@${f##*/}" ;;
-      *) echo "${f#"$PMM_DATA_HOME/machines/"}" ;;
+      */snapshots/*) echo "$(mach_dir_name "${f%/snapshots/*}")@${f##*/}" ;;
+      *) mach_dir_name "$f" ;;
     esac
   done < <(yq -r '[filename, .image // "", .arch // "", .key // "", .backend // ""] | join("|")' "${files[@]}" 2>/dev/null) |
     LC_ALL=C sort -u
@@ -257,7 +301,7 @@ cmd_image_list() {
       done
       [[ $n -gt 0 ]] || anfs_row "$name" "$id" unbuilt "" "" "" "" "" "$(img_backend "$id")" "$(img_user "$id" 2>/dev/null || true)" "" ""
     done
-    for f in "$PMM_DATA_HOME"/images/*/*/meta.yml; do
+    for f in "$PMM_IMAGE_BUILDS"/*/*/*/meta.yml; do
       [[ -f "$f" ]] || continue
       arch=$(basename "$(dirname "$f")") name=$(basename "$(dirname "$(dirname "$f")")")
       [[ -z "${seen[$name]:-}" ]] || continue
@@ -450,14 +494,14 @@ cmd_image_remove() {
   local -a names=()
   for arg in "$@"; do names+=("$(img_name "$(canon "$arg" || echo "x/$arg")")"); done
   for name in "${names[@]}"; do
-    for d in "$PMM_DATA_HOME/images/$name"/*/*.qcow2; do
+    for d in $(img_build_dirs "$name" | sed 's|$|/*/*.qcow2|'); do
       [[ -f "$d" ]] || continue
       for dep in $(dependents_of_disk "$d"); do
         [[ "${dep%%/*}" == "$name" ]] && continue
         $force || die "$dep is built on $name; remove it first, or pass -f"
       done
     done
-    for d in "$PMM_DATA_HOME/images/$name"/*/; do
+    for d in $(img_build_dirs "$name" | sed 's|$|/*/|'); do
       [[ -d "$d" ]] || continue
       arch=$(basename "$d")
       dep=$(holders_of "$name" "$arch" | paste -sd' ' -)
@@ -469,14 +513,14 @@ cmd_image_remove() {
     plan_head "$(plan_cmd "$@")"
     for name in "${names[@]}"; do
       plan_title "Remove $name's builds"
-      for d in "$PMM_DATA_HOME/images/$name"/*/; do
+      for d in $(img_build_dirs "$name" | sed 's|$|/*/|'); do
         [[ -d "$d" ]] || continue
         arch=$(basename "$d")
         dep=$( { holders_of "$name" "$arch"; for f in "$d"*.qcow2; do [[ ! -f "$f" ]] || dependents_of_disk "$f"; done; } | grep -v "^$name/" | paste -sd' ' -)
         plan_line delete "$(tilde "${d%/}") ($arch: $(cd "$d" && ls *.qcow2 2>/dev/null | sed 's/\.qcow2$//' | paste -sd' ' - | grep . || echo "no disk"))${dep:+; on it, -f: $dep}"
       done
       [[ "$(meta_get "$name" "$(host_arch)" .backend)" != tart ]] || plan_line delete "its builds' tart VMs (pmm-image-$name-*)"
-      [[ -d "$PMM_DATA_HOME/images/$name" ]] || plan_line keep "$name: no build here"
+      [[ -n "$(img_build_dirs "$name")" ]] || plan_line keep "$name: no build here"
       plan_line keep "its resource"
     done
     if plan_dry; then plan_tail; return 0; fi
@@ -484,7 +528,7 @@ cmd_image_remove() {
   $yes || confirm "remove deletes builds" "Delete the builds of ${names[*]}?"
   for name in "${names[@]}"; do
     case "$(meta_get "$name" "$(host_arch)" .backend)" in tart) tart_rm "$name" ;; esac
-    rm -rf "${PMM_DATA_HOME:?}/images/$name"
+    while IFS= read -r d; do rm -rf "${d:?}"; rmdir "${d%/*}" 2>/dev/null || true; done < <(img_build_dirs "$name")
     echo "Removed $name"
   done
 }
@@ -493,8 +537,8 @@ cmd_image_remove() {
 # stale build workspaces. The ISOs are not pmm's alone: `iso remove`, `iso prune`
 cmd_image_prune() {
   local f dir keys d d_key src
-  local -a disks=() records=() works=()
-  for dir in "$PMM_DATA_HOME"/images/*/*/; do
+  local -a disks=() records=() gone=() works=()
+  for dir in "$PMM_IMAGE_BUILDS"/*/*/*/; do
     dir="${dir%/}"
     # a shadowed resource's record, when the resource is gone, is nothing's
     keys=" "
@@ -503,13 +547,20 @@ cmd_image_prune() {
       src="${f##*/meta@}"
       canon "${src%.yml}/$(basename "$(dirname "$dir")")" >/dev/null 2>&1 || records+=("$f")
     done
+    # a build of the name in another organisation's directory than the name's, whose resource is
+    # gone (an override that went: the name's builds are its organisation's again), is nothing's
+    f="$dir/meta.yml"
+    if [[ -f "$f" && "$(img_build_dir "$(basename "$(dirname "$dir")")")" != "${dir%/*}" ]] &&
+       ! anfs_dir "$(yq -r '.id // ""' "$f" 2>/dev/null)" >/dev/null 2>&1; then
+      gone+=("$f")
+    fi
     # the current build of each resource of the name: the effective one's, and a shadowed one's
     # still there
     for f in "$dir"/meta*.yml; do
-      [[ -f "$f" && " ${records[*]-} " != *" $f "* ]] || continue
+      [[ -f "$f" && " ${records[*]-} ${gone[*]-} " != *" $f "* ]] || continue
       keys+="$(yq -r .cache_key "$f") "
     done
-    [[ "$keys" != " " ]] || continue
+    [[ "$keys" != " " || " ${gone[*]-} " == *" $dir/meta.yml "* ]] || continue
     for d in "$dir"/*.qcow2 "$dir"/*.qcow2.part; do
       d_key=$(basename "${d%%.qcow2*}")
       [[ -f "$d" ]] || continue
@@ -533,10 +584,13 @@ cmd_image_prune() {
     for f in ${records[@]+"${records[@]}"}; do
       plan_line delete "$(tilde "$f") (the record of a shadowed resource that is gone)"
     done
+    for f in ${gone[@]+"${gone[@]}"}; do
+      plan_line delete "$(tilde "$f") (the record of a resource that is gone; the name's builds are another organisation's)"
+    done
     for d in ${works[@]+"${works[@]}"}; do
       plan_line delete "$(tilde "${d%/}") (a build workspace no build is running in)"
     done
-    [[ ${#disks[@]} -gt 0 || ${#records[@]} -gt 0 || ${#works[@]} -gt 0 ]] || plan_line keep "everything: nothing is superseded"
+    [[ ${#disks[@]} -gt 0 || ${#records[@]} -gt 0 || ${#gone[@]} -gt 0 || ${#works[@]} -gt 0 ]] || plan_line keep "everything: nothing is superseded"
     if plan_dry; then plan_tail; return 0; fi
   fi
   [[ ${#disks[@]} -eq 0 ]] || confirm "prune deletes ${#disks[@]} superseded build disks" "Delete them?"
@@ -546,5 +600,11 @@ cmd_image_prune() {
     rm -f "$d" "${d%.qcow2}-efivars.fd"
   done
   for d in ${works[@]+"${works[@]}"}; do rm -rf "$d"; done
+  # a gone build's record once nothing is on its disks, then its directories left empty
+  for f in ${gone[@]+"${gone[@]}"}; do
+    compgen -G "${f%/*}/*.qcow2" >/dev/null && continue
+    rm -f "$f" "${f%/*}"/*-efivars.fd
+    rmdir "${f%/*}" "${f%/*/*}" "${f%/*/*/*}" 2>/dev/null || true
+  done
   echo "Pruned (${#disks[@]} superseded disks)"
 }

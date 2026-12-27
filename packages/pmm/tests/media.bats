@@ -44,8 +44,8 @@ argv() { grep "^qemu-system" "$PMM_CALLS" | tail -n1; }
   [ ! -e "$PMM_MACHINES_HOME/nas" ]
   [ "$(state_get nas '.settings.media[0]')" = "$T/pve.iso" ]
   [ -z "$(state_get nas .settings.image)" ]
-  [ -f "$PMM_DATA_HOME/machines/nas/disk.qcow2" ]
-  [ -f "$PMM_DATA_HOME/machines/nas/efivars.fd" ]
+  [ -f "$MACHINES/nas/disk.qcow2" ]
+  [ -f "$MACHINES/nas/efivars.fd" ]
   [ -z "$(state_get nas .image)" ]
   not grep -q "image build" "$PMM_CALLS"
   run cmd_show nas
@@ -66,7 +66,7 @@ argv() { grep "^qemu-system" "$PMM_CALLS" | tail -n1; }
   [ "$status" -eq 0 ]
   [[ "$output" == *"Started nas"*"booting its disk, then its media"* ]]
   not grep -q wait_ssh "$PMM_CALLS"
-  [[ "$(argv)" == *"file=$PMM_DATA_HOME/machines/nas/disk.qcow2,format=qcow2,if=none,id=disk0"* ]]
+  [[ "$(argv)" == *"file=$MACHINES/nas/disk.qcow2,format=qcow2,if=none,id=disk0"* ]]
   [[ "$(argv)" == *"virtio-blk-pci,drive=disk0,bootindex=0"* ]]
   [[ "$(argv)" == *"file=$T/pve.iso,media=cdrom,if=none,id=media1,readonly=on -device scsi-cd,drive=media1,bus=mscsi.0,bootindex=1"* ]]
   [[ "$(argv)" == *"-display none"* ]]
@@ -91,7 +91,7 @@ argv() { grep "^qemu-system" "$PMM_CALLS" | tail -n1; }
   # without it the machine starts as it always did
   run cli_run up web
   [[ "$output" == *"web is up: pmm shell web"* ]]
-  [[ "$(argv)" == *"file=$PMM_DATA_HOME/machines/web/disk.qcow2,format=qcow2,if=virtio"* ]]
+  [[ "$(argv)" == *"file=$MACHINES/web/disk.qcow2,format=qcow2,if=virtio"* ]]
   [[ "$(argv)" != *bootindex* ]]
 }
 
@@ -121,9 +121,9 @@ argv() { grep "^qemu-system" "$PMM_CALLS" | tail -n1; }
 
 @test "reset recreates a blank machine's empty disk" {
   cli_run run --name nas --no-start --media "$T/pve.iso"
-  echo data > "$PMM_DATA_HOME/machines/nas/disk.qcow2"
+  echo data > "$MACHINES/nas/disk.qcow2"
   CLI_OPT[yes]=true run cli_run reset -y nas
   echo "$output"
   [ "$status" -eq 0 ]
-  [ "$(cat "$PMM_DATA_HOME/machines/nas/disk.qcow2")" != data ]
+  [ "$(cat "$MACHINES/nas/disk.qcow2")" != data ]
 }

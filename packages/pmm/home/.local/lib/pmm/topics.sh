@@ -36,10 +36,11 @@ any number per image, each on the build it was created from until `pmm
 reset` moves it onto the current one. `pmm image` manages the images: `pmm
 image build debian-13`, then `pmm run debian-13`.
 
-Files: a machine in $PMM_DATA_HOME/machines/<name>/ (its disk, and state.yml:
-the build it is on, and for one that was run from an image its settings), its
-snapshots in $PMM_DATA_HOME/snapshots/<name>/, runtime state in
-$PMM_STATE_HOME/run/<name>/. macOS guests (tart) are in tart's own store as
+Files: a machine in the organisation that runs it,
+organizations/<org>/machines/<name>/ (anfs path show machine; this host's own
+organisation for a catalog machine): its disk, its key (ssh/), state.yml (the
+build it is on, and for one that was run from an image its settings) and its
+snapshots (snapshots/); runtime state in $PMM_STATE_HOME/run/<name>/. macOS guests (tart) are in tart's own store as
 pmm-<name>.
 
 `ssh <machine>` works for running machines where ~/.ssh/config includes
@@ -78,7 +79,8 @@ machines (-a: all).
 A file's machine is <project>/<name> everywhere else: <project> is the
 directory's name, as Compose's, or the file's name:. Two directories of one
 name are one project, as in Compose: give one a name:. Its disk and record
-are in $PMM_DATA_HOME/machines/<project>/<name>/, its ssh Host is
+are in machines/<project>/<name>/ of its directory's organisation (a space's;
+any other directory's, this host's own), its ssh Host is
 <name>.<project>, and moving or deleting the directory leaves it an orphan
 (pmm list), which `pmm remove <project>/<name>` removes; a `pmm up` in its
 new place (the same project's file) takes it back. A machine made
@@ -355,13 +357,15 @@ test.sh     what `pmm image test` runs: the image's, else the nearest up its
             host (installer: above)
 README.md   what the image is for; never read by a build
 
-Access: each root image gets its own ssh key ($PMM_DATA_HOME/keys/<image>);
+Access: each root image gets its own ssh key (beside its builds, .key/), and a
+machine made from it a copy of it in its own directory (ssh/);
 the user's password is locked unless user.password_hash is set. An image from
 an ISO has the key in it; a cloud image's is given by the seed at every boot
 and taken out at the end of its build, so the image is generic.
 
 Files: ISOs in $ANFS_ISO_HOME (~/.cache/anfs/isos, shared with other tools: `pmm
-iso`), builds in $PMM_DATA_HOME/images/<name>/<arch>/, exports in
+iso`), builds by their definition in the cache,
+~/.cache/anfs/images/<org>/<name>/<arch>/ (anfs path show image), exports in
 $PMM_DATA_HOME/exports/.
 
 Between hosts: `image export` writes the qcow2 (its from: chain in it), its
@@ -504,7 +508,7 @@ directory's user-data.log. When it runs is cloud-init's rule, as above.
 
 Not here: images installed from an ISO (debian-13-netinst,
 fedora-44-netinst): validate refuses user_data on them. The seed is in the
-machine's directory ($PMM_DATA_HOME/machines/<name>/seed/ and seed.iso).
+machine's directory (its seed/ and seed.iso).
 What cloud-init did: pmm exec <machine> -- cloud-init status --long, or
 pmm exec <machine> -- sudo cat /var/log/cloud-init-output.log.
 

@@ -65,8 +65,8 @@ setup() {
   grep -q -- '-kernel .*install.a64/vmlinuz -initrd .*/initrd -append auto=true priority=critical preseed/file=/preseed.cfg console=ttyAMA0' "$PMM_CALLS"
   grep -q 'ssh .*poweroff' "$PMM_CALLS"
   key=$(meta_get d arm64 .cache_key)
-  [ -f "$PMM_DATA_HOME/images/d/arm64/$key.qcow2" ]
-  [ -f "$PMM_DATA_HOME/images/d/arm64/$key-efivars.fd" ]
+  [ -f "$BUILDS/d/arm64/$key.qcow2" ]
+  [ -f "$BUILDS/d/arm64/$key-efivars.fd" ]
   [ "$(meta_get d arm64 .id)" = local/d ]
   [ "$(meta_get d arm64 .iso)" = t-arm64 ]
   [ ! -d "$PMM_STATE_HOME/build/d-arm64" ]
@@ -163,8 +163,8 @@ STUB
   [ "$status" -ne 0 ]
   [[ "$output" == *"the installer failed (exit 3)"* ]]
   [ "$(meta_get d arm64 .cache_key)" = "$key" ]
-  [ -f "$PMM_DATA_HOME/images/d/arm64/$key.qcow2" ]
-  not ls "$PMM_DATA_HOME"/images/d/arm64/*.part 2>/dev/null
+  [ -f "$BUILDS/d/arm64/$key.qcow2" ]
+  not ls "$BUILDS"/d/arm64/*.part 2>/dev/null
 }
 
 @test "from: a child is an overlay on its parent's build, built after it" {
@@ -174,19 +174,19 @@ STUB
   run cmd_image_build c
   [ "$status" -eq 0 ]
   pkey=$(meta_get d arm64 .cache_key)
-  grep -q "qemu-img create -q -f qcow2 -b $PMM_DATA_HOME/images/d/arm64/$pkey.qcow2 -F qcow2" "$PMM_CALLS"
+  grep -q "qemu-img create -q -f qcow2 -b $BUILDS/d/arm64/$pkey.qcow2 -F qcow2" "$PMM_CALLS"
   [ "$(meta_get c arm64 .parent.id)" = local/d ]
-  [ -n "$(dependents_of_disk "$PMM_DATA_HOME/images/d/arm64/$pkey.qcow2")" ]
+  [ -n "$(dependents_of_disk "$BUILDS/d/arm64/$pkey.qcow2")" ]
   run cli_run "image remove" -y d
   [ "$status" -ne 0 ]
   [[ "$output" == *"c/arm64 is built on d"* ]]
   # -f would put a new disk where the one c is an overlay on is
-  echo MARK > "$PMM_DATA_HOME/images/d/arm64/$pkey.qcow2"
+  echo MARK > "$BUILDS/d/arm64/$pkey.qcow2"
   run cli_run "image build" -f d
   echo "$output"
   [ "$status" -ne 0 ]
   [[ "$output" == *"local/d (arm64): c/arm64 built on, or running from, its build $pkey"* ]]
-  [ "$(cat "$PMM_DATA_HOME/images/d/arm64/$pkey.qcow2")" = MARK ]
+  [ "$(cat "$BUILDS/d/arm64/$pkey.qcow2")" = MARK ]
   run cli_run "image build" -f c
   [ "$status" -eq 0 ]
   [[ "$output" == *"Building local/c"* ]]
@@ -196,7 +196,7 @@ STUB
   cmd_image_build d >/dev/null
   k1=$(meta_get d arm64 .cache_key)
   at=$(meta_get d arm64 .built_at)
-  echo MARK > "$PMM_DATA_HOME/images/d/arm64/$k1.qcow2"
+  echo MARK > "$BUILDS/d/arm64/$k1.qcow2"
   cp "$PMM_IMAGES_HOME/d/image.yml" "$T/was.yml"
   echo 'vars: {TIMEZONE: UTC}' >> "$PMM_IMAGES_HOME/d/image.yml"
   cmd_image_build d >/dev/null
@@ -208,7 +208,7 @@ STUB
   [[ "$output" == *"local/d (arm64) is up to date ($k1)"* ]]
   not grep -q qemu-system "$PMM_CALLS"
   [ "$(meta_get d arm64 .cache_key)" = "$k1" ]
-  [ "$(cat "$PMM_DATA_HOME/images/d/arm64/$k1.qcow2")" = MARK ]
+  [ "$(cat "$BUILDS/d/arm64/$k1.qcow2")" = MARK ]
 }
 
 @test "from: a child's own build.disk grows its overlay; none leaves the parent's size (anfs-bc22)" {
@@ -219,7 +219,7 @@ STUB
   echo "$output"
   [ "$status" -eq 0 ]
   ckey=$(meta_get c arm64 .cache_key)
-  grep -q "qemu-img resize -q $PMM_DATA_HOME/images/c/arm64/$ckey.qcow2.part 80G" "$PMM_CALLS"
+  grep -q "qemu-img resize -q $BUILDS/c/arm64/$ckey.qcow2.part 80G" "$PMM_CALLS"
   [[ "$output" == *"Disk grown to 80G"* ]]
   [[ "$output" == *"note: local/c installs from an ISO: its partitions are not grown"* ]]
   : > "$PMM_CALLS"
@@ -236,7 +236,7 @@ STUB
   # under run: a build in the test's own shell ends bats' run of the test, unreported
   run cmd_image_build debian-13
   [ "$status" -eq 0 ]
-  d="$PMM_DATA_HOME/images/debian-13/arm64"
+  d="$PMM_IMAGE_BUILDS/core/debian-13/arm64"
   pkey=$(meta_get debian-13 arm64 .cache_key)
   at=$(meta_get debian-13 arm64 .built_at)
   meta_set debian-13 arm64 '.tested_key = strenv(v)' "$pkey"
@@ -260,7 +260,7 @@ STUB
   # a machine made from core's resource is on core's build, by the image's name
   image_build core/debian-13 arm64
   [ "$B_SOURCE/$B_NAME $B_KEY" = "core/debian-13 $pkey" ]
-  state_write "$PMM_DATA_HOME/machines/m1/state.yml" "$B_SOURCE/$B_NAME" arm64 "$B_BACKEND" "$B_KEY" "$B_DISK" "$B_USER" "$B_SSHKEY"
+  state_write "$MACHINES/m1/state.yml" "$B_SOURCE/$B_NAME" arm64 "$B_BACKEND" "$B_KEY" "$B_DISK" "$B_USER" "$B_SSHKEY"
   [ "$(holders_of debian-13 arm64 "$pkey")" = m1 ]
   [ -z "$(holders_of debian-13 arm64 "$key")" ]
   run cli_run "image remove" -y debian-13
@@ -286,7 +286,8 @@ STUB
   # the override's build is superseded: prune takes it, and keeps what m1 is on
   run cli_run "image prune" -y
   [[ "$output" == *"Pruned (1 superseded disks)"* ]]
-  [ ! -e "$d/$key.qcow2" ] && [ -f "$d/$pkey.qcow2" ]
+  # it was the user organisation's, which has no builds of it now
+  [ ! -e "$PMM_IMAGE_BUILDS/user" ] && [ -f "$d/$pkey.qcow2" ]
 }
 
 @test "prune: the record of a shadowed resource that is gone goes" {
@@ -295,8 +296,9 @@ STUB
   image "$T/srcs/core/images/debian-13" "$(deb_yml)"
   image "$T/srcs/user/images/debian-13" "from: debian-13"
   load_images
-  cmd_image_build debian-13 >/dev/null
-  d="$PMM_DATA_HOME/images/debian-13/arm64"
+  run cmd_image_build debian-13
+  [ "$status" -eq 0 ]
+  d="$PMM_IMAGE_BUILDS/core/debian-13/arm64"
   [ -f "$d/meta@core.yml" ]
   run cmd_image_prune
   [ -f "$d/meta@core.yml" ]
@@ -304,8 +306,8 @@ STUB
   load_images
   run cmd_image_prune
   [ ! -e "$d/meta@core.yml" ]
-  # its disk stays: the other build is an overlay on it
-  [ "$(ls "$d"/*.qcow2 | wc -l)" -eq 2 ]
+  # its disk stays: the other build, user's, is an overlay on it
+  [ "$(ls "$d"/*.qcow2 | wc -l)" -eq 1 ] && [ "$(ls "$PMM_IMAGE_BUILDS"/user/debian-13/arm64/*.qcow2 | wc -l)" -eq 1 ]
 }
 
 @test "from: its own name: a user source's debian-13 with one step builds on core's, and both builds stay" {
@@ -321,7 +323,7 @@ STUB
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"Building core/debian-13"*"  10-base.sh"*"Building user/debian-13"*"  50-mine.sh"* ]]
-  d="$PMM_DATA_HOME/images/debian-13/arm64"
+  d="$PMM_IMAGE_BUILDS/core/debian-13/arm64"
   key=$(meta_get debian-13 arm64 .cache_key)
   pkey=$(meta_get debian-13@core arm64 .cache_key)
   [ -n "$pkey" ] && [ "$pkey" != "$key" ]
@@ -337,7 +339,8 @@ STUB
   # prune keeps the disk the effective build is an overlay on; list shows one built row
   run cmd_image_prune
   [[ "$output" == *"Pruned (0 superseded disks)"* ]]
-  [ -f "$d/$pkey.qcow2" ] && [ -f "$d/$key.qcow2" ]
+  # each by its definition's organisation
+  [ -f "$d/$pkey.qcow2" ] && [ -f "$PMM_IMAGE_BUILDS/user/debian-13/arm64/$key.qcow2" ]
   ANFS_JSON=true run cli_run "image list" debian-13
   [ "$(yq -p json -r '[.[] | (.image | sub("/.*"; "")) + ":" + .status] | join(" ")' <<< "$output")" = "user:built core:shadowed" ]
 }

@@ -71,7 +71,7 @@ export_build() {
     anfs_warn "$id ($arch): the resource changed since this build; an import of it is stale (pmm image build $name, then export)"
   fi
   root=$(img_name "$(img_root "$id")")
-  keyf="$PMM_DATA_HOME/keys/$root/id_ed25519"
+  keyf="$(img_key_dir "$(img_root "$id")")/id_ed25519"
   [[ -f "$keyf" ]] || keyf=$(img_key "$id")
   ( umask 077
     FORMAT="$PMM_EXPORT_FORMAT" IMAGE="$name" ID="$id" ARCH="$arch" BACKEND=qemu USER_="$(meta_get "$bname" "$arch" .user)" \

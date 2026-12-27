@@ -15,7 +15,7 @@
 # A source's machines are the catalog; a file's are the project's. A file's machine is
 # <project>/<name>, where <project> is the directory's name, as Compose's (a top-level name:
 # overrides it). That full name is the machine everywhere a name is a place: its disk and record
-# ($PMM_DATA_HOME/machines/<project>/<name>/), its runtime record, its snapshots. Where a name must
+# (its organisation's machines/<project>/<name>/, mdir), its runtime record, its snapshots. Where a name must
 # be one word (a tart VM, a socket, an ssh Host) it is <name>.<project> (mach_flat). Its id, for
 # mach_q and the rest of settings.sh, is @/<project>/<name>: the source that is a file.
 #
@@ -199,14 +199,12 @@ mach_rename() {
       net_reserve add "$net" "$mac" "$(mach_flat "$new")" "$addr"
     done < <(mach_ifaces "$old")
   fi
-  mkdir -p "$(dirname "$(mdir "$new")")"
-  mv "$(mdir "$old")" "$(mdir "$new")"
-  name_dir_rm "$PMM_DATA_HOME/machines" "$old"
-  if [[ -d "$(snap_dir "$old")" ]]; then
-    mkdir -p "$(dirname "$(snap_dir "$new")")"
-    mv "$(snap_dir "$old")" "$(snap_dir "$new")"
-    name_dir_rm "$PMM_DATA_HOME/snapshots" "$old"
-  fi
+  # its snapshots are inside its directory, and move with it
+  local od nd
+  od=$(mdir "$old") nd=$(mach_place "$new")
+  mkdir -p "$(dirname "$nd")"
+  mv "$od" "$nd"
+  [[ "$old" != */* ]] || rmdir "${od%/*}" 2>/dev/null || true
   name_dir_rm "$PMM_STATE_HOME/run" "$old"
   # A disk and the layers under it name them by their paths, which moved with the snapshots
   [[ "$(state_get "$new" .backend)" == tart ]] || snap_repath "$new"

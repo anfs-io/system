@@ -25,11 +25,7 @@ complete_machine() {
       else printf '%s-%s\n' "${line%%/*}" "${line#*/}"
       fi
     done < <(anfs_complete_kind machines machine.yml "$PMM_LOCAL_SOURCE" "$PMM_MACHINES_HOME")
-    for f in "$PMM_DATA_HOME"/machines/*/state.yml "$PMM_DATA_HOME"/machines/*/*/state.yml; do
-      [[ -f "$f" ]] || continue
-      f="${f%/state.yml}"
-      printf '%s\n' "${f#"$PMM_DATA_HOME/machines/"}"
-    done
+    mach_made
   } | awk '!seen[$0]++'
 }
 # The snapshots of the machine already on the line. A qemu machine's only: a tart machine's are
@@ -39,8 +35,8 @@ complete_snapshot() {
   local d m
   [[ ${#CLI_COMPLETE_ARGS[@]} -gt 0 ]] || return 0
   m="${CLI_COMPLETE_ARGS[0]}"
-  [[ -d "$PMM_DATA_HOME/snapshots/$m" ]] || m="${m##*/}"
-  for d in "$PMM_DATA_HOME/snapshots/$m"/*/; do
+  [[ -d "$(snap_dir "$m")" ]] || m="${m##*/}"
+  for d in "$(snap_dir "$m")"/*/; do
     [[ -d "$d" ]] || continue
     d="${d%/}"
     printf '%s\n' "${d##*/}"

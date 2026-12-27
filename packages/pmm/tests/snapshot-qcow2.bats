@@ -14,14 +14,14 @@ setup() {
   [[ -n "$q" && -n "$io" ]] || skip "qemu-img and qemu-io are not installed"
   fake_build deb
   KEY=aaaaaaaaaaaaaaaa
-  BASE="$PMM_DATA_HOME/images/deb/arm64/$KEY.qcow2"
+  BASE="$BUILDS/deb/arm64/$KEY.qcow2"
   cli_run run deb --name web1 --no-start >/dev/null
   REAL="$BATS_TEST_TMPDIR/real"
   mkdir -p "$REAL"
   ln -s "$q" "$REAL/qemu-img"
   ln -s "$io" "$REAL/qemu-io"
   export PATH="$REAL:$PATH"
-  DISK="$PMM_DATA_HOME/machines/web1/disk.qcow2"
+  DISK="$MACHINES/web1/disk.qcow2"
   rm -f "$BASE" "$DISK"
   qemu-img create -q -f qcow2 "$BASE" 4M
   qemu-io -f qcow2 -c 'write -q -P 0x01 0 256k' "$BASE" >/dev/null
@@ -37,7 +37,7 @@ has() {
   [[ "$out" != *"failed"* && "$out" != *"rror"* ]] || { echo "$1 at $3: $out"; return 1; }
 }
 inode() { stat -f %i "$1" 2>/dev/null || stat -c %i "$1"; }
-layers() { ls "$PMM_DATA_HOME/snapshots/web1/.layers" 2>/dev/null | grep -c 'qcow2$' || true; }
+layers() { ls "$MACHINES/web1/snapshots/.layers" 2>/dev/null | grep -c 'qcow2$' || true; }
 chain_ok() { qemu-img check -q "$1" && qemu-img info --backing-chain "$1" >/dev/null; }
 
 @test "create freezes the disk as a layer (moved, not copied); the machine goes on over it" {
@@ -46,9 +46,9 @@ chain_ok() { qemu-img check -q "$1" && qemu-img info --backing-chain "$1" >/dev/
   run cli_run "snapshot create" web1 s1
   [ "$status" -eq 0 ]
   [[ "$output" == "Saved snapshot s1 of web1 (pmm reset web1 s1)" ]]
-  [ "$(inode "$(readlink -f "$PMM_DATA_HOME/snapshots/web1/s1/disk.qcow2")")" = "$before" ]
+  [ "$(inode "$(readlink -f "$MACHINES/web1/snapshots/s1/disk.qcow2")")" = "$before" ]
   # the new disk is empty: what it has is the layer's
-  [ "$(readlink -f "$(qemu-img info --output=json "$DISK" | yq -p json -r '.["backing-filename"]')")" = "$(readlink -f "$PMM_DATA_HOME/snapshots/web1/s1/disk.qcow2")" ]
+  [ "$(readlink -f "$(qemu-img info --output=json "$DISK" | yq -p json -r '.["backing-filename"]')")" = "$(readlink -f "$MACHINES/web1/snapshots/s1/disk.qcow2")" ]
   has "$DISK" 0xaa 0
   has "$DISK" 0x01 64k
   chain_ok "$DISK"
@@ -64,10 +64,10 @@ chain_ok() { qemu-img check -q "$1" && qemu-img info --backing-chain "$1" >/dev/
   put "$DISK" 0xcc 0
   has "$DISK" 0xcc 0
   # the second layer stands on the first
-  l2=$(readlink -f "$PMM_DATA_HOME/snapshots/web1/s2/disk.qcow2")
-  [ "$(readlink -f "$(qemu-img info --output=json "$l2" | yq -p json -r '.["backing-filename"]')")" = "$(readlink -f "$PMM_DATA_HOME/snapshots/web1/s1/disk.qcow2")" ]
-  has "$PMM_DATA_HOME/snapshots/web1/s1/disk.qcow2" 0xaa 0
-  has "$PMM_DATA_HOME/snapshots/web1/s2/disk.qcow2" 0xbb 0
+  l2=$(readlink -f "$MACHINES/web1/snapshots/s2/disk.qcow2")
+  [ "$(readlink -f "$(qemu-img info --output=json "$l2" | yq -p json -r '.["backing-filename"]')")" = "$(readlink -f "$MACHINES/web1/snapshots/s1/disk.qcow2")" ]
+  has "$MACHINES/web1/snapshots/s1/disk.qcow2" 0xaa 0
+  has "$MACHINES/web1/snapshots/s2/disk.qcow2" 0xbb 0
   run cli_run reset -y web1 s1
   [ "$status" -eq 0 ]
   [ "$output" = "Reset web1 to s1" ]
@@ -75,7 +75,7 @@ chain_ok() { qemu-img check -q "$1" && qemu-img info --backing-chain "$1" >/dev/
   [ "$(stat -f %z "$DISK" 2>/dev/null || stat -c %s "$DISK")" -lt 1000000 ]
   chain_ok "$DISK"
   # s2 is untouched, and so is its layer
-  has "$PMM_DATA_HOME/snapshots/web1/s2/disk.qcow2" 0xbb 0
+  has "$MACHINES/web1/snapshots/s2/disk.qcow2" 0xbb 0
   # the disk at the reset (0xcc) stood on s2's layer and is gone; s2's is kept
   [ "$(layers)" = 2 ]
   run cli_run reset -y web1 s2
@@ -94,9 +94,9 @@ chain_ok() { qemu-img check -q "$1" && qemu-img info --backing-chain "$1" >/dev/
   [ "$output" = "Removed snapshot s1 of web1" ]
   [ "$(mach_snapshots web1)" = s2 ]
   [ "$(layers)" = 2 ]
-  has "$PMM_DATA_HOME/snapshots/web1/s2/disk.qcow2" 0xaa 0
-  has "$PMM_DATA_HOME/snapshots/web1/s2/disk.qcow2" 0xbb 64k
-  chain_ok "$PMM_DATA_HOME/snapshots/web1/s2/disk.qcow2"
+  has "$MACHINES/web1/snapshots/s2/disk.qcow2" 0xaa 0
+  has "$MACHINES/web1/snapshots/s2/disk.qcow2" 0xbb 64k
+  chain_ok "$MACHINES/web1/snapshots/s2/disk.qcow2"
   has "$DISK" 0xcc 128k
   has "$DISK" 0xaa 0
   chain_ok "$DISK"
@@ -109,7 +109,7 @@ chain_ok() { qemu-img check -q "$1" && qemu-img info --backing-chain "$1" >/dev/
   # reset without a snapshot is the image's build again, and the layers go
   run cli_run reset -y web1
   [ "$status" -eq 0 ]
-  [ ! -e "$PMM_DATA_HOME/snapshots/web1" ]
+  [ ! -e "$MACHINES/web1/snapshots" ]
 }
 
 @test "replacing a snapshot of the same name: the new one, the old layer gone when nothing stands on it" {
@@ -119,15 +119,15 @@ chain_ok() { qemu-img check -q "$1" && qemu-img info --backing-chain "$1" >/dev/
   put "$DISK" 0xbb 0
   cli_run "snapshot create" -y web1 s1 >/dev/null
   [ "$(layers)" = 1 ]
-  has "$PMM_DATA_HOME/snapshots/web1/s1/disk.qcow2" 0xbb 0
+  has "$MACHINES/web1/snapshots/s1/disk.qcow2" 0xbb 0
 }
 
 @test "a snapshot from before 0.8 (a full copy): listed, reset to, made a layer by moving it" {
   put "$DISK" 0xaa 0
-  s="$PMM_DATA_HOME/snapshots/web1/old"
+  s="$MACHINES/web1/snapshots/old"
   mkdir -p "$s"
-  cp "$DISK" "$PMM_DATA_HOME/machines/web1/state.yml" "$s/"
-  cp "$PMM_DATA_HOME/machines/web1/efivars.fd" "$s/"
+  cp "$DISK" "$MACHINES/web1/state.yml" "$s/"
+  cp "$MACHINES/web1/efivars.fd" "$s/"
   before=$(inode "$s/disk.qcow2")
   [ "$(mach_snapshots web1)" = old ]
   put "$DISK" 0xbb 0
@@ -141,10 +141,10 @@ chain_ok() { qemu-img check -q "$1" && qemu-img info --backing-chain "$1" >/dev/
   put "$DISK" 0xcc 0
   cli_run "snapshot create" web1 new >/dev/null
   [ "$(mach_snapshots web1 | xargs)" = "new old" ]
-  has "$PMM_DATA_HOME/snapshots/web1/new/disk.qcow2" 0xcc 0
+  has "$MACHINES/web1/snapshots/new/disk.qcow2" 0xcc 0
   cli_run "snapshot remove" -y web1 old >/dev/null
-  has "$PMM_DATA_HOME/snapshots/web1/new/disk.qcow2" 0x01 64k
-  chain_ok "$PMM_DATA_HOME/snapshots/web1/new/disk.qcow2"
+  has "$MACHINES/web1/snapshots/new/disk.qcow2" 0x01 64k
+  chain_ok "$MACHINES/web1/snapshots/new/disk.qcow2"
 }
 
 @test "a rename (a project's adoption) moves the layers; the disk is pointed at its layer's new path" {
@@ -153,13 +153,13 @@ chain_ok() { qemu-img check -q "$1" && qemu-img info --backing-chain "$1" >/dev/
   put "$DISK" 0xbb 64k
   cli_run "snapshot create" web1 s2 >/dev/null
   mach_rename web1 app/web1
-  D2="$PMM_DATA_HOME/machines/app/web1/disk.qcow2"
-  [ ! -e "$PMM_DATA_HOME/snapshots/web1" ]
+  D2="$MACHINES/app/web1/disk.qcow2"
+  [ ! -e "$MACHINES/web1/snapshots" ]
   [ "$(mach_snapshots app/web1 | xargs)" = "s1 s2" ]
   has "$D2" 0xaa 0
   has "$D2" 0xbb 64k
   chain_ok "$D2"
-  has "$PMM_DATA_HOME/snapshots/app/web1/s2/disk.qcow2" 0xaa 0
+  has "$MACHINES/app/web1/snapshots/s2/disk.qcow2" 0xaa 0
   run cli_run reset -y app/web1 s1
   [ "$status" -eq 0 ]
   has "$D2" 0xaa 0
@@ -181,21 +181,21 @@ hasr() {
 
 @test "extra disks are in the snapshot: a qcow2 one a layer beside the disk's, a raw one a copy; reset brings both back" {
   disks '[{name: osd, size: 4M}, {name: tank, size: 1M, format: raw}]'
-  X="$PMM_DATA_HOME/machines/web1/disk-osd.qcow2" R="$PMM_DATA_HOME/machines/web1/disk-tank.raw"
+  X="$MACHINES/web1/disk-osd.qcow2" R="$MACHINES/web1/disk-tank.raw"
   [ -f "$X" ]
   [ -f "$R" ]
   put "$DISK" 0xaa 0; put "$X" 0xa1 0; putr "$R" 0xa2 0
   before=$(inode "$X")
   run cli_run "snapshot create" web1 s1
   [ "$status" -eq 0 ]
-  ld="$PMM_DATA_HOME/snapshots/web1/.layers"
-  id=$(basename "$(readlink "$PMM_DATA_HOME/snapshots/web1/s1/disk.qcow2")" .qcow2)
+  ld="$MACHINES/web1/snapshots/.layers"
+  id=$(basename "$(readlink "$MACHINES/web1/snapshots/s1/disk.qcow2")" .qcow2)
   # the osd disk was moved (not copied) to the layer of the same id; the machine goes on over it
   [ "$(inode "$ld/$id+osd.qcow2")" = "$before" ]
   [ "$(readlink -f "$(qemu-img info --output=json "$X" | yq -p json -r '.["backing-filename"]')")" = "$(readlink -f "$ld/$id+osd.qcow2")" ]
   has "$X" 0xa1 0
   chain_ok "$X"
-  hasr "$PMM_DATA_HOME/snapshots/web1/s1/disk-tank.raw" 0xa2 0
+  hasr "$MACHINES/web1/snapshots/s1/disk-tank.raw" 0xa2 0
   # later writes, then a second snapshot over the first
   put "$X" 0xb1 0; putr "$R" 0xb2 0
   cli_run "snapshot create" web1 s2 >/dev/null
@@ -217,7 +217,7 @@ hasr() {
   cli_run "snapshot remove" -y web1 s2 >/dev/null
   run cli_run reset -y web1
   [ "$status" -eq 0 ]
-  [ ! -e "$PMM_DATA_HOME/snapshots/web1" ]
+  [ ! -e "$MACHINES/web1/snapshots" ]
   [ -f "$X" ]
   [ -f "$R" ]
   [ -z "$(qemu-img info --output=json "$X" | yq -p json -r '.["backing-filename"] // ""')" ]
@@ -228,7 +228,7 @@ hasr() {
   put "$DISK" 0xaa 0
   cli_run "snapshot create" web1 s1 >/dev/null
   disks '[{name: osd, size: 4M}]'
-  X="$PMM_DATA_HOME/machines/web1/disk-osd.qcow2"
+  X="$MACHINES/web1/disk-osd.qcow2"
   put "$X" 0xa1 0
   cli_run "snapshot create" web1 s2 >/dev/null
   chain_ok "$X"
@@ -243,13 +243,13 @@ hasr() {
 
 @test "a rename moves the extra disks' layers too; each is pointed at its new place" {
   disks '[{name: osd, size: 4M}]'
-  X="$PMM_DATA_HOME/machines/web1/disk-osd.qcow2"
+  X="$MACHINES/web1/disk-osd.qcow2"
   put "$X" 0xa1 0
   cli_run "snapshot create" web1 s1 >/dev/null
   put "$X" 0xb1 64k
   cli_run "snapshot create" web1 s2 >/dev/null
   mach_rename web1 app/web1
-  X2="$PMM_DATA_HOME/machines/app/web1/disk-osd.qcow2"
+  X2="$MACHINES/app/web1/disk-osd.qcow2"
   has "$X2" 0xa1 0
   has "$X2" 0xb1 64k
   chain_ok "$X2"

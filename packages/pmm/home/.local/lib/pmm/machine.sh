@@ -3,7 +3,7 @@
 # Sourced by ~/.local/bin/pmm; functions only.
 #
 # A qemu machine's disk is a qcow2 overlay on the build it was created from
-# ($PMM_DATA_HOME/machines/<name>/), so the build is never booted read-write and any number of
+# (its directory, mdir: $PMM_ORGS_HOME/<org>/machines/<name>/), so the build is never booted read-write and any number of
 # machines share it. That keeps the build: `pmm image prune` and `image remove` read every
 # machine's record for the build it is on (holders_of, registry.sh). A tart machine is a clone of
 # the build in tart's own store, pmm-<name>. Runtime state is in $PMM_STATE_HOME/run/<name>/
@@ -155,8 +155,7 @@ machine_create() {
     # a blank machine: an empty disk for what its media install (media.sh)
     mach_nested_ok "$name" "$id" "$arch"
     ifaces_release "$name"
-    rm -rf "$d"
-    mkdir -p "$d"
+    mach_dir_clear "$d"
     disk_create "$d/disk.qcow2" "${disk:-$PMM_BLANK_DISK}"
     efivars_new "$arch" "$d/efivars.fd"
     state_write "$(state_file "$name")" "" "$arch" qemu "" "" "$user" ""
@@ -180,13 +179,21 @@ machine_create() {
     [[ -z "$cpus$mem$disk" ]] ||
       tart set "$(tart_vm "$name")" ${cpus:+--cpu "$cpus"} ${mem:+--memory "$(size_mb "$mem")"} ${disk:+--disk-size "${disk%G}"}
   else
-    rm -rf "$d"
-    mkdir -p "$d"
+    mach_dir_clear "$d"
     disk_overlay "$d/disk.qcow2" "$B_DISK"
     [[ "$arch" == arm64 ]] && { cp "${B_DISK%.qcow2}-efivars.fd" "$d/efivars.fd"; chmod u+w "$d/efivars.fd"; }
     [[ -z "$disk" ]] || qemu-img resize -q "$d/disk.qcow2" "$disk" || die "could not grow $name's disk to $disk"
   fi
-  state_write "$(state_file "$name")" "$B_SOURCE/$B_NAME" "$arch" "$B_BACKEND" "$B_KEY" "$B_DISK" "$B_USER" "$B_SSHKEY" "$B_BOOT_USER" "$B_BOOT_PW"
+  # its own copy of its image's key (the image's stays beside its builds, in the cache: anfs-384f5),
+  # so the machine logs in with what is in it whatever becomes of the builds
+  local mkey="$B_SSHKEY"
+  if [[ -n "$B_SSHKEY" && -f "$B_SSHKEY" ]]; then
+    mkdir -p "$d/ssh" && chmod 700 "$d/ssh" && cp "$B_SSHKEY" "$d/ssh/id_ed25519" && chmod 600 "$d/ssh/id_ed25519" ||
+      die "could not copy $name's key into $(tilde "$d/ssh")"
+    [[ ! -f "$B_SSHKEY.pub" ]] || cp "$B_SSHKEY.pub" "$d/ssh/id_ed25519.pub"
+    mkey="$d/ssh/id_ed25519"
+  fi
+  state_write "$(state_file "$name")" "$B_SOURCE/$B_NAME" "$arch" "$B_BACKEND" "$B_KEY" "$B_DISK" "$B_USER" "$mkey" "$B_BOOT_USER" "$B_BOOT_PW"
   _state_keep "$name" "$keep"
   _state_origin "$name" "$id"
   [[ "$B_BACKEND" == tart ]] || ifaces_record "$name" "$id" "$old" "$old_mac"
@@ -790,8 +797,7 @@ mach_delete() {
   else
     ifaces_release "$name"
   fi
-  name_dir_rm "$PMM_DATA_HOME/machines" "$name"
-  name_dir_rm "$PMM_DATA_HOME/snapshots" "$name"
+  mach_dir_rm "$name"
   name_dir_rm "$PMM_STATE_HOME/run" "$name"
   rm -rf "$(mach_log_dir "$name")"
 }
@@ -888,7 +894,7 @@ _remove_plan() {
         echo "  release  $addr on $net (its reservation)"
       done < <(mach_ifaces "$name")
     fi
-    for d in "$PMM_DATA_HOME/machines/$name" "$PMM_DATA_HOME/snapshots/$name" "$PMM_STATE_HOME/run/$name" "$(mach_log_dir "$name")"; do
+    for d in "$(mdir "$name")" "$PMM_STATE_HOME/run/$name" "$(mach_log_dir "$name")"; do
       [[ ! -e "$d" ]] || echo "  delete   $(tilde "$d")"
     done
   done
@@ -922,12 +928,11 @@ cmd___relocate() {
   anfs_relocate_args "$@" || return
   e="$ANFS_RN_PATHS"
   $RN_IDS && e="(select(has(\"image\")) | .image | select(tag == \"!!str\")) |= $ANFS_RN_ID | $ANFS_RN_PATHS"
-  for f in "$PMM_DATA_HOME"/machines/*/state.yml "$PMM_DATA_HOME"/machines/*/*/state.yml; do
-    [[ -f "$f" ]] || continue
+  while IFS= read -r f; do
     anfs_relocate_edit "$f" "$e" && n=$((n + 1))
-  done
+  done < <(mach_state_files)
   if (( n > 0 )); then
-    printf '%s\t%s\t%s\n' "$(anfs_display "$PMM_DATA_HOME/machines")/*/state.yml" "$($RN_DRY && echo rewrite || echo rewritten)" \
+    printf '%s\t%s\t%s\n' "$(anfs_display "$PMM_ORGS_HOME")/*/machines/*/state.yml" "$($RN_DRY && echo rewrite || echo rewritten)" \
       "$n machine$( ((n == 1)) || echo s): image $RN_OLD/... -> $RN_NEW/... (machine names stay)"
   fi
   (( ${#RN_FAILED[@]} == 0 ))

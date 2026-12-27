@@ -85,7 +85,7 @@ local_ssh() {
   grep -qx 'ANFS_IMAGE_GUEST_HOST=127.0.0.1' "$e"
   grep -qx "ANFS_IMAGE_GUEST_PORT=$PMM_SSH_PORT_BASE" "$e"
   grep -qx 'ANFS_IMAGE_GUEST_USER=pmm' "$e"
-  grep -qx "ANFS_IMAGE_GUEST_KEY=$PMM_DATA_HOME/keys/d/id_ed25519" "$e"
+  grep -qx "ANFS_IMAGE_GUEST_KEY=$BUILDS/d/.key/id_ed25519" "$e"
   grep -qx 'ANFS_IMAGE_SSH_PUBKEY=ssh-ed25519 AAAAstub pmm' "$e"
   grep -q '^ANFS_IMAGE_GUEST_EXEC=/.*[^ ]$' "$e"
   not grep -q '^ANFS_IMAGE_GUEST_EXEC=.* ' "$e"
@@ -124,7 +124,7 @@ local_ssh() {
   [[ "$output" == *"20-x.fix failed; the whole output is in"* ]]
   [[ "$output" != *"30-after.sh"* ]]
   [ -z "$(meta_get d arm64 .cache_key)" ]
-  not ls "$PMM_DATA_HOME"/images/d/arm64/*.qcow2* 2>/dev/null
+  not ls "$BUILDS"/d/arm64/*.qcow2* 2>/dev/null
 }
 
 @test "push from macOS: no AppleDouble ._ files in the guest for a tree whose files carry xattrs (anfs-njkz)" {
@@ -631,7 +631,7 @@ exec su -l u -c bash -l -s" ]
   [ ! -e "$PMM_STATE_HOME/build/test-m-arm64" ]
   not grep -rq s3cret "$PMM_STATE_HOME"
   # one that fails: not tested, and nothing of the test is left
-  yq -i 'del(.tested_key)' "$PMM_DATA_HOME/images/m/arm64/meta.yml"
+  yq -i 'del(.tested_key)' "$BUILDS/m/arm64/meta.yml"
   export PMM_STUB_FAIL_SCRIPT=1; : > "$T/fail-next"
   run cmd_image_test m
   [ "$status" -ne 0 ]

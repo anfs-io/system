@@ -84,8 +84,8 @@ macOS a qemu machine forwards ports, and a tart one has tart's own address.
 | What | Where |
 | --- | --- |
 | a local machine or image | `~/.config/anfs/tools/pmm/machines/`, `~/.config/anfs/tools/pmm/images/` (a source's are in its clone) |
-| a machine's disk and record | `~/.local/share/anfs/tools/pmm/machines/<name>/` (`state.yml`), its snapshots in `snapshots/<name>/` |
-| builds and their keys | `~/.local/share/anfs/tools/pmm/images/<name>/<arch>/`, `~/.local/share/anfs/tools/pmm/keys/<name>/` |
+| a machine's disk and record | in the organisation that runs it (anfs-384f5): `~/.local/share/anfs/organizations/<org>/machines/<name>/` (`state.yml`, its key in `ssh/`, its snapshots in `snapshots/`); a space's project's in the space's organisation |
+| builds and their keys | by their definition, in the cache: `~/.cache/anfs/images/<org>/<name>/<arch>/`, the root image's key in `~/.cache/anfs/images/<org>/<name>/.key/` |
 | a running machine | `~/.local/state/anfs/tools/pmm/run/<name>/`, its logs in `logs/` (`pmm logs`) |
 | a macOS guest | tart's own store, as `pmm-<name>` (a build: `pmm-image-<name>-<key>`) |
 | settings | `~/.config/anfs/tools/pmm/pmm.env` (`pmm config list`) |

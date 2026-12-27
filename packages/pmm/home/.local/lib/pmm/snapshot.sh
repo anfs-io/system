@@ -4,10 +4,10 @@
 # A qemu snapshot costs what a tart one does: nothing is copied (qcow2's own copy-on-write, as
 # tart's clones are APFS's). Taking one freezes the machine's disk as a layer and the machine goes
 # on, on a new empty overlay over it; resetting to one is a new empty overlay over its layer. The
-# layers are $PMM_DATA_HOME/snapshots/<name>/.layers/<id>.qcow2, never written again once frozen
+# layers are <machine dir>/snapshots/.layers/<id>.qcow2, never written again once frozen
 # (each names the one under it by its path, as qcow2 does: a move re-points them, snap_repath),
 # each beside <id>.parent (the layer it stands on, empty: on the build, or on nothing for a blank
-# machine). A snapshot, $PMM_DATA_HOME/snapshots/<name>/<snapshot>/, is disk.qcow2 (a link to its
+# machine). A snapshot, <machine dir>/snapshots/<snapshot>/, is disk.qcow2 (a link to its
 # layer), its UEFI vars and its copy of the record, which says which build it is on: that keeps
 # the build (holders_of, registry.sh, lists it as <name>@<snapshot>). The machine's directory
 # says which layer its disk stands on in `layer` (none: on the build). Removing a snapshot
@@ -159,7 +159,6 @@ snap_gc() {
     rmdir "$ld" 2>/dev/null || true
   fi
   rmdir "$(snap_dir "$name")" 2>/dev/null || true
-  [[ "$name" != */* ]] || rmdir "$PMM_DATA_HOME/snapshots/${name%%/*}" 2>/dev/null || true
 }
 
 # Point <name>'s disk and layers at the layers' paths again, after they moved (mach_rename): a
@@ -656,8 +655,7 @@ snap_reset() {
     snap_layer "$name" "$snap"
     [[ -n "$REPLY" && -f "$(layer_dir "$name")/$REPLY.qcow2" ]] || die "$name's snapshot $snap has no disk"
     d=$(mdir "$name") s="$(snap_dir "$name")/$snap"
-    rm -rf "$d"
-    mkdir -p "$d"
+    mach_dir_clear "$d"
     snap_overlay "$name" "$REPLY"
     snap_disks_thaw "$name" "$REPLY" "$s"
     cp "$s/state.yml" "$d/"

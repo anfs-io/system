@@ -118,8 +118,10 @@ img_test_script() {
 # The root image's ssh key (generated on first use); a child's build carries its parent's key
 img_key() {
   local name dir
-  name=$(img_name "$(img_root "$1")")
-  dir="$PMM_DATA_HOME/keys/$name"
+  local root
+  root=$(img_root "$1")
+  name=$(img_name "$root")
+  dir=$(img_key_dir "$root")
   if [[ ! -f "$dir/id_ed25519" ]]; then
     mkdir -p "$dir" && chmod 700 "$dir"
     ssh-keygen -q -t ed25519 -N '' -C "pmm-image-$name" -f "$dir/id_ed25519"

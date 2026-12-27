@@ -26,14 +26,14 @@ fake_cloud_build() {
   fake_build "$name" "$key"
   printf 'distro: debian\narch: [arm64]\ncloud_image: {arm64: t-cloud}\n' > "$PMM_IMAGES_HOME/$name/image.yml"
   rm -f "$PMM_IMAGES_HOME/$name/preseed.cfg"
-  echo "ssh-ed25519 AAAAC3Nz pmm-image-$name" > "$PMM_DATA_HOME/keys/$name/id_ed25519.pub"
+  echo "ssh-ed25519 AAAAC3Nz pmm-image-$name" > "$BUILDS/$name/.key/id_ed25519.pub"
   printf -- '- {id: t-cloud, url: https://x/c.qcow2, checksum: "sha256:%s"}\n' "$SHA" >> "$HOME/.config/anfs/isos.yml"
 }
 
 project() { printf '%s\n' "$1" > "$P/pmm.yml"; }
 in_dir() { cd "$1" && load_machines; }
 argv() { grep "^qemu-system" "$PMM_CALLS" | tail -n1; }
-seed() { echo "$PMM_DATA_HOME/machines/t09/$1"; }
+seed() { echo "$MACHINES/t09/$1"; }
 
 UD='    user_data: |
       #cloud-config

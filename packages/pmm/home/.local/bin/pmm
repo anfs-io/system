@@ -37,6 +37,13 @@ source "$ANFS_LIB_DIR/resolve.sh"
 source "$ANFS_LIB_DIR/iso.sh"
 anfs_tool_paths pmm
 anfs_gitsrc_env
+# What pmm keeps of an instance is in the organisation that runs it (the paths register, anfs-384f5):
+# a machine's directory under $PMM_ORGS_HOME/<org>/machines/ (settings.sh's mdir), a built image's
+# under $PMM_IMAGE_BUILDS/<org>/<name>/<arch>/ (the cache: rebuildable, by its definition), the
+# image's ssh key beside its builds (.key/). $PMM_DATA_HOME keeps pmm's own: networks, exports
+if [[ -z "${PMM_ORGS_HOME:-}" ]]; then anfs_root data.organizations; PMM_ORGS_HOME="$REPLY"; fi
+if [[ -z "${PMM_IMAGE_BUILDS:-}" ]]; then anfs_root cache.images; PMM_IMAGE_BUILDS="$REPLY"; fi
+export PMM_ORGS_HOME PMM_IMAGE_BUILDS
 : "${PMM_MACHINES_HOME:=$PMM_CONFIG_HOME/machines}"
 : "${PMM_SSH_PORT_BASE:=2222}"
 : "${PMM_SSH_TIMEOUT:=600}"
@@ -147,7 +154,7 @@ fi
 # One kind loaded per process (lib/anfs/resolve.sh): images for the image commands, machines for
 # the rest. A tab press reads file names only and loads neither.
 case "$cmd" in
-  completion|__complete|__relocate|help|-h|--help|--version|iso|config|init) ;;
+  completion|__complete|__relocate|__migrate|help|-h|--help|--version|iso|config|init) ;;
   image) load_images ;;
   *) load_machines ;;
 esac

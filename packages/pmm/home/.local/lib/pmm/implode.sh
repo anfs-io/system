@@ -13,11 +13,11 @@ cmd_implode() {
       [[ -f "${d}state.yml" ]] || continue
       echo "  network      $(basename "$d")"
     done
-    for d in "$PMM_DATA_HOME"/images/*/; do
-      [[ -d "$d" ]] && echo "  builds       $(basename "$d")"
+    for d in "$PMM_IMAGE_BUILDS"/*/*/; do
+      [[ -d "$d" ]] && echo "  builds       $(basename "${d%/*/}")/$(basename "$d")"
     done
     command -v tart >/dev/null 2>&1 && [[ -d "${TART_HOME:-$HOME/.tart}" ]] && echo "  tart vms     pmm's machines and builds, in tart's store"
-    for dir in "$PMM_DATA_HOME" "$PMM_STATE_HOME" "$PMM_CACHE_HOME" "$PMM_CONFIG_HOME"; do
+    for dir in "$PMM_DATA_HOME" "$PMM_IMAGE_BUILDS" "$PMM_STATE_HOME" "$PMM_CACHE_HOME" "$PMM_CONFIG_HOME"; do
       [[ -e "$dir" ]] && echo "  directory    $(tilde "$dir")"
     done
   } >&2
@@ -50,7 +50,7 @@ cmd_implode() {
   fi
   local sock
   sock=$(sock_dir_path) || exit 1
-  for dir in "$PMM_DATA_HOME" "$PMM_STATE_HOME" "$PMM_CACHE_HOME" "$PMM_CONFIG_HOME" "$sock"; do
+  for dir in "$PMM_DATA_HOME" "$PMM_IMAGE_BUILDS" "$PMM_STATE_HOME" "$PMM_CACHE_HOME" "$PMM_CONFIG_HOME" "$sock"; do
     [[ -e "$dir" ]] || continue
     chmod -R u+w "$dir" 2>/dev/null || true
     rm -rf "${dir:?}"

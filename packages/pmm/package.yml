@@ -16,6 +16,9 @@ links: [.local/lib/pmm/]
 # machines in a stack.yml (lib/anfs/stacks.sh): the status: values and pmm's verb for each, and
 # pmm list --json read as "<machine> TAB <state>" lines
 meta:
+  # its step of anfs migrate (lib/anfs/migrate.sh; anfs-384f5): machines, snapshots, builds and
+  # keys from tools/pmm to their organisations' places and the cache
+  migrate: {order: 30, run: [pmm, __migrate]}
   # Its pages in a ui (anfs-k61py: Images and Machines), a plugin each ui on the toolkit loads when this is
   # installed: anfs's ui (container.yml plugins: ui.plugin) and the fleet's (fleet.plugin)
   ui: {plugin: ui}
@@ -31,11 +34,13 @@ meta:
     - name: machines
       installed: true
       order: 30
+      # an instance's data: organizations/<org>/machines/<name> (the paths register's machine)
+      path: machine
       summary: "Machines, their images and networks"
       stack:
         status: {running: up, stopped: down}
         have: '.[] | select(.status == "running" or .status == "stopped") | .machine + "\t" + .status'
-    - {name: images, installed: true, order: 31}
+    - {name: images, installed: true, order: 31, path: image}
     # the nouns pmm's commands name beside its machines and images, each this machine's (anfs-gptfs
     # Q8): a machine's snapshots, the host's networks (networks.yml and what pmm made)
     - {name: machine-snapshots, class: state, noun: snapshot}

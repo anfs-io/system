@@ -19,6 +19,8 @@ setup() {
   image "$T/srcs/s/images/deb" "$(printf 'distro: debian\narch: [arm64]\niso: {arm64: t-arm64}')"
   image "$T/srcs/s/images/app" "from: deb"
   load_images
+  # the source's builds: by their definition's organisation, s
+  BUILDS="$PMM_IMAGE_BUILDS/s"
   build deb
   build app
   export PMM_SSH="$BATS_TEST_DIRNAME/stubs/fake-remote-ssh" PMM_REMOTE_PMM="$PMM"
@@ -30,15 +32,15 @@ setup() {
 build() {
   local name="$1" key d parent=""
   key=$(build_key "s/$name" arm64)
-  d="$PMM_DATA_HOME/images/$name/arm64"
-  mkdir -p "$d" "$PMM_DATA_HOME/keys/deb"
+  d="$BUILDS/$name/arm64"
+  mkdir -p "$d" "$BUILDS/deb/.key"
   if command -v qemu-img >/dev/null && [[ "$(type -p qemu-img)" != */stubs/* ]]; then
     qemu-img create -q -f qcow2 "$d/$key.qcow2" 1M
   else
     echo "disk $name" > "$d/$key.qcow2"
   fi
   echo "vars $name" > "$d/$key-efivars.fd"
-  [[ -f "$PMM_DATA_HOME/keys/deb/id_ed25519" ]] || { echo private > "$PMM_DATA_HOME/keys/deb/id_ed25519"; echo public > "$PMM_DATA_HOME/keys/deb/id_ed25519.pub"; }
+  [[ -f "$BUILDS/deb/.key/id_ed25519" ]] || { echo private > "$BUILDS/deb/.key/id_ed25519"; echo public > "$BUILDS/deb/.key/id_ed25519.pub"; }
   [[ "$name" == deb ]] || parent="s/deb"
   meta_write_build "s/$name" arm64 "$key" "$parent"
 }
@@ -71,7 +73,7 @@ far() { "$PMM_SSH" far "$(printf '%q ' "$PMM" "$@")"; }
   run cli_run "image export" app
   echo "$output"; [[ "$output" == *"exported already"* ]]
   # the resource key needs no build: a child's is its parent's resource's, not its build's
-  rm -rf "$PMM_DATA_HOME/images/deb"
+  rm -rf "$BUILDS/deb"
   [ "$(def_key s/app arm64)" = "$(yq -r .resource_key "$m")" ]
 }
 
@@ -83,10 +85,10 @@ far() { "$PMM_SSH" far "$(printf '%q ' "$PMM" "$@")"; }
   run far image import "$T/app-arm64-$key.qcow2"
   echo "$output"
   [ "$status" -eq 0 ]
-  [ -f "$FAR_HOME/.local/share/anfs/tools/pmm/images/app/arm64/$key.qcow2" ]
-  [ -f "$FAR_HOME/.local/share/anfs/tools/pmm/images/app/arm64/$key-efivars.fd" ]
-  [ "$(cat "$FAR_HOME/.local/share/anfs/tools/pmm/keys/deb/id_ed25519")" = private ]
-  [ "$(yq -r .imported.resource_key "$FAR_HOME/.local/share/anfs/tools/pmm/images/app/arm64/meta.yml")" = "$(def_key s/app arm64)" ]
+  [ -f "$FAR_HOME/.cache/anfs/images/s/app/arm64/$key.qcow2" ]
+  [ -f "$FAR_HOME/.cache/anfs/images/s/app/arm64/$key-efivars.fd" ]
+  [ "$(cat "$FAR_HOME/.cache/anfs/images/s/deb/.key/id_ed25519")" = private ]
+  [ "$(yq -r .imported.resource_key "$FAR_HOME/.cache/anfs/images/s/app/arm64/meta.yml")" = "$(def_key s/app arm64)" ]
   [ -f "$T/app-arm64-$key.qcow2" ]   # copied, not moved
   # current there: list says built, and build does nothing (deb is not built there)
   run far --json image show app
@@ -94,7 +96,7 @@ far() { "$PMM_SSH" far "$(printf '%q ' "$PMM" "$@")"; }
   run far image build app
   [ "$status" -eq 0 ]
   [[ "$output" == *"up to date ($key, imported)"* ]]
-  [ ! -d "$FAR_HOME/.local/share/anfs/tools/pmm/images/deb" ]
+  [ ! -d "$FAR_HOME/.cache/anfs/images/s/deb/arm64" ]   # only its key, beside where its builds go
   run far --json image import "$T/app-arm64-$key.qcow2"
   [ "$status" -eq 0 ]
   [[ "$output" == *'"imported":false'* ]]
@@ -107,7 +109,7 @@ far() { "$PMM_SSH" far "$(printf '%q ' "$PMM" "$@")"; }
   f="$T/deb-arm64-$key.qcow2"
   run far image import -n "$f"
   [ "$status" -eq 0 ]
-  [ ! -d "$FAR_HOME/.local/share/anfs/tools/pmm/images/deb" ]   # -n changes nothing
+  [ ! -d "$FAR_HOME/.cache/anfs/images/s/deb" ]   # -n changes nothing
   # the far host's resource differs (a step it has and the build has not)
   mkdir -p "$T/srcs/s/images/deb/provision"; echo 'echo x' > "$T/srcs/s/images/deb/provision/50-x.sh"
   run far image import "$f"
@@ -117,13 +119,13 @@ far() { "$PMM_SSH" far "$(printf '%q ' "$PMM" "$@")"; }
   [ "$status" -eq 0 ]
   run far --json image show deb
   [ "$(yq -p json -r '.builds[0].state' <<< "$output")" = stale ]
-  rm -rf "$T/srcs/s/images/deb/provision" "$FAR_HOME/.local/share/anfs/tools/pmm/images"
+  rm -rf "$T/srcs/s/images/deb/provision" "$FAR_HOME/.cache/anfs/images/s"
   # a corrupt copy
   echo junk >> "$f"
   run far image import "$f"
   [ "$status" -eq 65 ]
   [[ "$output" == *"checksum"* ]]
-  [ ! -f "$FAR_HOME/.local/share/anfs/tools/pmm/images/deb/arm64/$key.qcow2" ]
+  [ ! -f "$FAR_HOME/.cache/anfs/images/s/deb/arm64/$key.qcow2" ]
   # no manifest: refused; the wrong --arch: refused
   rm "$T/deb-arm64-$key.manifest.yml"
   run far image import "$f"
@@ -132,7 +134,7 @@ far() { "$PMM_SSH" far "$(printf '%q ' "$PMM" "$@")"; }
   run far image import --arch amd64 "$f"
   [ "$status" -eq 65 ]
   # an ISO image's key is in its disk: a different key there refuses it
-  mkdir -p "$FAR_HOME/.local/share/anfs/tools/pmm/keys/deb"; echo other > "$FAR_HOME/.local/share/anfs/tools/pmm/keys/deb/id_ed25519"
+  mkdir -p "$FAR_HOME/.cache/anfs/images/s/deb/.key"; echo other > "$FAR_HOME/.cache/anfs/images/s/deb/.key/id_ed25519"
   run far image import "$f"
   [ "$status" -eq 65 ]
   [[ "$output" == *"key for deb"* ]]
@@ -146,8 +148,8 @@ far() { "$PMM_SSH" far "$(printf '%q ' "$PMM" "$@")"; }
   run "$PMM" image push app far
   echo "$output"
   [ "$status" -eq 0 ]
-  [ -f "$FAR_HOME/.local/share/anfs/tools/pmm/images/app/arm64/$key.qcow2" ]
-  [ "$(yq -r .imported.resource_key "$FAR_HOME/.local/share/anfs/tools/pmm/images/app/arm64/meta.yml")" = "$(def_key s/app arm64)" ]
+  [ -f "$FAR_HOME/.cache/anfs/images/s/app/arm64/$key.qcow2" ]
+  [ "$(yq -r .imported.resource_key "$FAR_HOME/.cache/anfs/images/s/app/arm64/meta.yml")" = "$(def_key s/app arm64)" ]
   # the inbox is emptied by the import (--move)
   [ -z "$(ls "$FAR_HOME/.cache/anfs/tools/pmm/inbox")" ]
   run "$PMM" --json image push app far
@@ -161,12 +163,12 @@ far() { "$PMM_SSH" far "$(printf '%q ' "$PMM" "$@")"; }
   key=$(build_key s/app arm64)
   run "$PMM" image push app far
   [ "$status" -eq 0 ]
-  rm -rf "$PMM_DATA_HOME/images" "$PMM_DATA_HOME/exports" "$PMM_DATA_HOME/keys"
+  rm -rf "$BUILDS" "$PMM_DATA_HOME/exports"
   run "$PMM" image pull app far
   echo "$output"
   [ "$status" -eq 0 ]
-  [ -f "$PMM_DATA_HOME/images/app/arm64/$key.qcow2" ]
-  [ "$(yq -r .imported.from "$PMM_DATA_HOME/images/app/arm64/meta.yml")" = far ]
+  [ -f "$BUILDS/app/arm64/$key.qcow2" ]
+  [ "$(yq -r .imported.from "$BUILDS/app/arm64/meta.yml")" = far ]
   [ -z "$(ls "$PMM_CACHE_HOME/inbox")" ]
   run "$PMM" image push app s3://bucket/images
   [ "$status" -eq 69 ]
