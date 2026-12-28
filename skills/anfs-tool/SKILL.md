@@ -121,6 +121,12 @@ anfs tool validate <name> -a       # every row, the ok ones too
 bats packages/<name>/tests </dev/null
 ```
 
+Write it for the bash floor, 5.2 (core AGENTS.md, "The bash floor"): `#!/usr/bin/env bash`, never
+`#!/bin/bash` (macOS's 3.2), a test's fakes too; the tool sources `lib/anfs/bash.sh` first, and
+what it starts inherits the floor. Nothing but the bootstrap set (`lib/anfs/bootstrap.list`) is
+written or tested for 3.2: no `${a[@]+"${a[@]}"}`, no 3.2 test case (`bash.shebang`,
+`bash.bootstrap`).
+
 `anfs tool validate` runs the tool in a temp HOME and tests the mechanical MUSTs: package.yml parses,
 the description is one string under 80 characters (quoted: a SHOULD, a `warn`), the libraries and
 `cli_cmd`, every setting the code reads is in `<name>.env` (and the config group with it), tests,

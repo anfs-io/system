@@ -3651,9 +3651,8 @@ of its own name; a group is for another kind of thing the tool manages, a singul
 **ppm's options are its commands' own**, like every tool's: `ppm install -f pkg` or
 `ppm install pkg -f`, and `ppm list -f` is refused. Its helpers still read `$force`, `$config`,
 `$reinstall`, `$skip_deps` and `$yes` by name through dynamic scoping, because four of those files
-are sourced by `install.sh` under bash 3.2, which sets the same variables itself: `main()` declares
-them, and `cli_before_command` fills them from `CLI_OPT` once the line is read. The `cmd_`
-functions in the bootstrap files did not change.
+were once sourced by `install.sh` under bash 3.2, which set the same variables itself: `main()`
+declares them, and `cli_before_command` fills them from `CLI_OPT` once the line is read.
 
 **Exit codes:** 0 done; 1 what was asked for is not there or could not be done; 2 ambiguous;
 64 used wrongly; 69 something this needs is missing; 73 already exists; 75 locked (busy);
@@ -5528,19 +5527,20 @@ command lives in the lib file for its area, next to its helpers:
 ```
 distro/lib/anfs/     what every tool sources
   bash.sh      # the bash floor (5.2): re-exec under a newer bash, or exit 69. Sourced first by
-               # every entry point; bash 3.2, like link.sh
+               # every entry point; bash 3.2, the bootstrap set (bootstrap.list)
+  bootstrap.list # the bootstrap set, the one list of what runs before the floor (anfs-s6ld2)
   shell.sh     # the shell loader, sourced by an rc (zsh and bash), not a tool: anfs_shell_load
                # <root> <shell> [band...], ANFS_SHELL_BANDS. See "Shell Integration"
-  job.sh      # ANFS_JOB=<job> (bash 3.2, bootstrap set): the entry scripts' preamble sources it;
+  job.sh       # ANFS_JOB=<job> (bash 3.2, bootstrap set): the entry scripts' preamble sources it;
                # anfs_job_handover, anfs_job_find, anfs_job_map/anfs_job_where. See "Running a
                # job's code: ANFS_JOB"
-  link.sh      # the linker (bash 3.2, in the bootstrap set): anfs_link_plan / anfs_link_apply
+  link.sh      # the linker: anfs_link_plan / anfs_link_apply
                # (<from> <to> <files-file> [skip-file]), anfs_link_check, anfs_unlink, anfs_unlink_tree,
                # anfs_link_one, anfs_link_owner, anfs_relpath, anfs_link_text, anfs_link_src_state,
                # anfs_unlink_src. See "Linking" below
-  manifest.sh  # links:, files:, platforms: of a package.yml or space.yml (bash 3.2, bootstrap set; yq):
+  manifest.sh  # links:, files:, platforms: of a package.yml or space.yml (yq):
                # anfs_manifest_read, anfs_manifest_plan, anfs_manifest_match
-  files.sh     # real files in a target (bash 3.2, bootstrap set): anfs_files_plan / anfs_files_apply,
+  files.sh     # real files in a target: anfs_files_plan / anfs_files_apply,
                # copy-if-missing; the file operations of linker plan 03 go here; anfs_lock,
                # anfs_write_atomic
   record.sh    # install records: the run lock, atomic writes, the by: list (anfs_record_*). See
@@ -5720,33 +5720,55 @@ core's tree by a path relative to itself (`$ANFS_LIB_DIR/..`): through `ANFS_COR
   tool`): the source `anfs/kernel` (`$ANFS_SOURCES_HOME/anfs/kernel`), a job's worktree of it under
   `ANFS_JOB`, or the environment's value (a test, a tree run in place).
 
-**The bash floor is 5.2.** The tools and `lib/anfs` are written for it: associative arrays,
-`mapfile`, namerefs. macOS ships 3.2 and always will, so `lib/anfs/bash.sh` is what makes the
-floor true there, and every entry point sources it first, at top level, before anything else
-(only the `ANFS_JOB` preamble comes before it):
+**The bash floor is 5.2.** Everything but the bootstrap set is written for it: associative
+arrays, `mapfile`, namerefs, `"${a[@]}"` on an empty array under `set -u` (no
+`${a[@]+"${a[@]}"}`, the guard macOS's 3.2 needs). macOS ships 3.2 and always will, so
+`lib/anfs/bash.sh` is what makes the floor true there (anfs-s6ld2), and every entry point sources
+it first, at top level, before anything else (only the `ANFS_JOB` preamble comes before it):
 
 ```bash
 source "$_anfs_lib/bash.sh"
 ```
 
-- Under 5.2 or newer it does nothing. Under an older bash it re-execs the script with a newer one
-  found **by path** (`$HOMEBREW_PREFIX/bin/bash`, `/opt/homebrew/bin/bash`, `/usr/local/bin/bash`,
-  linuxbrew's), or exits 69 saying how to get one. Never `command -v bash`: the reason the guard
-  exists is that PATH puts `/bin` first in nested login shells and non-interactive ones (see Shell
-  Integration), so `env bash` finds 3.2 on a machine that has 5.
-- An entry point is anything that starts its own bash process: the five tools, pcm's edge
-  providers (`lib/pcm/edges/*`), pmm's provisioners (`lib/pmm/provisioners/*`), the git hook
-  runner and its pieces. A library a tool sources needs no guard,
-  and neither does a package's `install.sh`: ppm sources it, so it runs under ppm's bash.
+- Under an older bash it re-execs the script with a newer one found **by path**
+  (`$HOMEBREW_PREFIX/opt/bash/bin/bash`, `/opt/homebrew/...`, `/usr/local/...`, linuxbrew's), or
+  exits 69 saying how to get one. Never `command -v bash`: PATH puts `/bin` first in launchd's
+  default (a GUI app's, a harness's desktop app's, git's from an editor), sshd's, `env -i`'s and
+  `path_helper`'s (see Shell Integration), so `env bash` finds 3.2 on a machine that has 5.
+- **Children inherit the floor.** After a re-exec, and on a macOS run started on a newer bash by
+  its path while PATH's bash is `/bin/bash`, the bash formula's directory
+  (`<prefix>/opt/bash/bin`: bash and bashbug alone, so nothing else is shadowed) goes first on
+  PATH. So whatever an anfs tool starts (a resource's hook through `#!/usr/bin/env bash`, `bash x`,
+  `bash -c`) meets the floor too. A bash that is no formula's leaves PATH alone; Linux's
+  `/bin/bash` meets the floor and PATH is never changed.
+- **Who sources it**: a script an anfs tool starts inherits the floor and needs no guard (a
+  container's `bind`, `upgrade` and other hooks, pcm's edges, a git hook runner's pieces, a
+  package's `install.sh`, which ppm sources). A script anything else starts sources `bash.sh`
+  first: the tools, a harness's hooks (`lib/agm.d/<harness>/hook`, `lib/wsm.d/...`), the git
+  hook runner, what launchd or mise starts (ruby's postinstall), a person's command. A hook that
+  must never fail its harness treats bash.sh's 69 as nothing (its EXIT trap). `bash.bats` checks
+  core's entry points.
+- `#!/usr/bin/env bash`, never `#!/bin/bash` (3.2 on a Mac), in every file that runs on the host,
+  a test's fakes too. A machine image's files (`images/<name>/`) run in its guest and may name
+  either.
 - `anfs` and `ppm` source it only if it exists.
-- **The bootstrap set stays on 3.2**: `install.sh`, the two ppm libraries it sources
-  (`PPM_BOOTSTRAP_LIBS`: `core.sh`, `platform.sh`), lib/anfs's `platform.sh`
-  (`ANFS_BOOTSTRAP_LIBS`), `bash.sh` itself and `job.sh` (the preamble's, which runs before
-  `bash.sh`); `link.sh`, `manifest.sh`, `files.sh` and ppm's `file.sh` and `installer.sh` are
-  kept 3.2-safe too.
-  They run on a vanilla Mac before Homebrew's bash exists, so no bash 4+ syntax in them. Each says
-  so in its header, and `packages/core/tests/bash.bats` parses them under `/bin/bash`. They may
-  call functions from bash 5 libraries, as long as that only happens once the real `ppm` runs.
+- **The bootstrap set stays on 3.2**, and is named once: `lib/anfs/bootstrap.list` (paths in
+  anfs/kernel). It is what runs before Homebrew's bash exists on a fresh Mac (a Mac fleet node's
+  first boot too): `install.sh` and what it sources (`ANFS_BOOTSTRAP_LIBS`: lib/anfs's
+  `platform.sh`; `PPM_BOOTSTRAP_LIBS`: ppm's `core.sh`, `platform.sh`), `bash.sh` itself, and
+  `job.sh` with its `roots.sh` (the preamble's, before the floor), with the tests that run them on
+  `/bin/bash`. No bash 4+ syntax in them; each says so in its header (`BOOTSTRAP SET`), and
+  `bash-floor.bats` parses each under `/bin/bash`. They may call functions from bash 5 libraries,
+  as long as that only happens once the real `ppm` runs. A file joins only when it runs before
+  the floor does.
+- **The validates hold it** (`anfs_validate_bash`, lib/anfs/validate.sh), in `ppm validate
+  package` (so `anfs tool validate`) and `pcm validate container`: `bash.shebang` fails a
+  `/bin/bash` shebang, `bash.bootstrap` a file written for 3.2 (its header, "3.2-safe", a test run
+  under macOS's `/bin/bash`) that the list does not name. `bash-floor.bats` runs them over
+  `distro/` and `install.sh`.
+- **A test's PATH**: a test that must keep PATH minimal starts it with the floor's bash
+  (`$(dirname "$BASH")` or a link to `$BASH` in its bin), never a bare `/usr/bin:/bin` that a
+  hook it runs directly would meet as 3.2; a tool under test passes the floor on by itself.
 - Code that predates the floor (wsm, ppm's `packages.sh`, pmm's `image.sh`) still uses parallel
   arrays. Convert it when it is next changed, not for its own sake.
 

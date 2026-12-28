@@ -112,6 +112,11 @@ both, several compose services), `dockge` (extra allowed mount).
 | `upgrade_check` | with `upgrade`, recommended | Read-only: what `upgrade` would do (`pcm upgrade -n`) |
 | `README.md` | recommended | What it is, how to start it, anything non-obvious |
 
+A hook (`bind`, `unbind`, `upgrade`, `upgrade_check`, ...) is `#!/usr/bin/env bash` and written for
+the bash floor, 5.2: pcm passes the floor on (core's `lib/anfs/bash.sh` puts the floor's bash
+first on PATH), so it needs no guard and no 3.2 case, in it or in its tests (`pcm validate
+container`'s `bash.shebang` and `bash.bootstrap`).
+
 Never ship a `.env`: the user overrides defaults in `~/.config/anfs/tools/pcm/containers/<name>/local.env`,
 which pcm exports before varlock runs (a `.env` in a clone would dirty it).
 

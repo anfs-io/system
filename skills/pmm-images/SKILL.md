@@ -197,10 +197,12 @@ that runs it. pmm ships two:
   source (the machine's highest-priority one, priority 1) goes in no VM: left out by convention,
   refused when named (anfs-j9p7).
 
-A `.sh` step:
+A `.sh` step (it runs in the guest, on the guest's bash: a Linux guest's is 5.2 or newer, a
+vanilla macOS guest's `/bin/bash` 3.2, so write a macOS image's steps for that; the runner of a kind
+of step runs on the host and sources the floor first, below):
 
 ```bash
-#!/bin/bash
+#!/usr/bin/env bash
 # web: nginx with this image's site
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
