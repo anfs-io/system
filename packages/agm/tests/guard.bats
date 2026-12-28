@@ -27,9 +27,14 @@ setup() {
   ln -s "$PKG/home/.config/anfs/tools/agm/agm.env" "$HOME/.config/anfs/tools/agm/agm.env"
   cat > "$T/bin/wsm" <<STUB
 #!/usr/bin/env bash
+# a test makes wsm fail (fx/fail: ls, fx/fail-repos: repo ls) or see nothing (fx/empty)
 case "\$*" in
-  "ls --space all --json") "$BATS_TEST_DIRNAME/ls-sections" "$FX/ls.json" ;;
-  "repo ls --space all --json") cat "$FX/repos.json" 2>/dev/null || echo '[]' ;;
+  "ls --space all --json") [[ ! -f "$FX/fail" ]] || { echo 'wsm: broken' >&2; exit 1; }
+    [[ ! -f "$FX/empty" ]] || { echo '[]'; exit 0; }
+    "$BATS_TEST_DIRNAME/ls-sections" "$FX/ls.json" ;;
+  "repo ls --space all --json") [[ ! -f "$FX/fail-repos" ]] || { echo 'wsm: broken' >&2; exit 1; }
+    [[ ! -f "$FX/empty" ]] || { echo '[]'; exit 0; }
+    cat "$FX/repos.json" 2>/dev/null || echo '[]' ;;
   *) echo '[]' ;;
 esac
 STUB
@@ -340,6 +345,87 @@ acme() {
   agm guard ls
   [[ "$output" != *"acme/app"* ]]
   [ "$(ls -i "$XDG_CACHE_HOME/anfs/tools/agm/guard.tsv")" != "$before" ]
+}
+
+# A watched path changed, so the next check finds the spaces again (the cache is stale)
+stale() { sleep 1; touch "$S/acme/space.yml"; }
+cache() { printf '%s' "$XDG_CACHE_HOME/anfs/tools/agm/guard.tsv"; }
+
+@test "a failed or empty discovery is never cached: the last good cache stands, said stale (anfs-h054w)" {
+  acme
+  agm guard check "$S/acme/app/x"
+  [ "$status" -eq 1 ]
+  grep -q "^#s acme"$'\x1f' "$(cache)"
+  local f
+  for f in fail empty fail-repos; do
+    stale
+    touch "$FX/$f"
+    agm guard check "$S/acme/app/x"
+    [ "$status" -eq 1 ] || { echo "$f: $output"; return 1; }
+    [[ "$output" == "block: $S/acme/app/x: on the default branch (main) of acme/app"* ]]
+    # the last good cache kept, not written over
+    grep -q "^#s acme"$'\x1f' "$(cache)" || { echo "$f"; cat "$(cache)"; return 1; }
+    grep -q $'\x1f'"acme/app"$'\x1f' "$(cache)"
+    agm guard ls
+    [ "$status" -eq 0 ]
+    [[ "$output" == *$'acme\tblock\tacme\tacme/app'* ]]
+    [[ "$stderr" == *"stale"*"the last good discovery"* ]] || { echo "$f: $stderr"; return 1; }
+    agm guard show acme
+    [[ "$stderr" == *"stale"* ]]
+    rm -f "$FX/$f"
+  done
+  # wsm back: found again and cached, nothing said
+  agm guard ls
+  [ "$status" -eq 0 ]
+  [ -z "$stderr" ] || { echo "$stderr"; return 1; }
+  grep -q "^#s acme/web"$'\x1f' "$(cache)"
+}
+
+@test "a failed discovery and no cache: a default branch is refused in one line, a branch allowed (anfs-h054w)" {
+  acme
+  touch "$FX/fail"
+  agm guard check "$S/acme/app/x"
+  [ "$status" -eq 1 ]
+  [ "${#lines[@]}" -eq 1 ] || { printf "<%s>\n" "${lines[@]}"; echo "err: $stderr"; return 1; }
+  [[ "$output" == "block: $S/acme/app/x: on the default branch (main), and the guard cannot tell which repositories it covers"* ]] || { echo "$output"; return 1; }
+  # any repository's default branch: which are covered is not known
+  repo "$T/other"
+  agm guard check "$T/other/x"
+  [ "$status" -eq 1 ]
+  agm hook run before-edit -- "$T/other/x"
+  [ "$status" -eq 1 ]
+  [[ "$output" == "agm guard: this change is blocked: "* ]]
+  # the machine's override still the person's escape
+  AGM_GUARD_LEVEL=off agm guard check "$T/other/x"
+  [ "$status" -eq 0 ]
+  [[ "$output" == "allowed: "*"AGM_GUARD_LEVEL turns it off here" ]] || { echo "$output"; return 1; }
+  git -C "$S/acme/app" switch -q -c work
+  agm guard check "$S/acme/app/x"
+  [ "$status" -eq 0 ]
+  agm guard check "$T/x"
+  [ "$status" -eq 0 ]
+  [ ! -f "$(cache)" ]
+  agm guard ls
+  [ "$status" -ne 0 ]
+  [[ "$stderr" == *"could not find the spaces"* ]] || { echo "$stderr"; return 1; }
+}
+
+@test "an empty discovery and no cache: nothing to guard when no space is on disk, refused when one is (anfs-h054w)" {
+  acme
+  touch "$FX/empty"
+  agm guard check "$S/acme/app/x"
+  [ "$status" -eq 0 ]
+  [ ! -f "$(cache)" ]
+  agm guard ls
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  # an organisation's space there, and wsm sees none: not believed
+  mkdir -p "$XDG_DATA_HOME/anfs/organizations/acme/spaces/web"
+  touch "$XDG_DATA_HOME/anfs/organizations/acme/spaces/web/space.yml"
+  agm guard check "$S/acme/app/x"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"the guard cannot tell which repositories it covers"*"wsm ls lists no installed space"* ]] || { echo "$output"; return 1; }
+  [ ! -f "$(cache)" ]
 }
 
 @test "guard list and show: each installed space, its level, its layer, the repos covered" {

@@ -141,9 +141,18 @@ _ah_spaces() {
       ((.sections // {}).agm | if type == "object" then .hooks else null end | tojson)] | join("\u001f")' <<< "$REPLY" 2>/dev/null)
 }
 
-# `wsm ls --space all --json`, once a process (guard.sh's, when it is not sourced)
+# `wsm ls --space all --json`, once a process (guard.sh's, when it is not sourced: the same, its
+# failure said in _AGM_WSM_LS_ERR)
 declare -F _agm_wsm_spaces_json >/dev/null || _agm_wsm_spaces_json() {
-  [[ -n "${_AGM_WSM_LS+x}" ]] || { _AGM_WSM_LS=$(wsm ls --space all --json </dev/null 2>/dev/null) || _AGM_WSM_LS='[]'; }
+  local st=0
+  if [[ -z "${_AGM_WSM_LS+x}" ]]; then
+    _AGM_WSM_LS_ERR=""
+    _AGM_WSM_LS=$(wsm ls --space all --json </dev/null 2>/dev/null) || st=$?
+    if (( st )); then _AGM_WSM_LS_ERR="wsm ls --space all --json failed (exit $st)"
+    elif ! jq -e 'type == "array"' <<< "$_AGM_WSM_LS" >/dev/null 2>&1; then _AGM_WSM_LS_ERR="wsm ls --space all --json gave no list"
+    fi
+    [[ -z "$_AGM_WSM_LS_ERR" ]] || _AGM_WSM_LS='[]'
+  fi
   REPLY="$_AGM_WSM_LS"
 }
 

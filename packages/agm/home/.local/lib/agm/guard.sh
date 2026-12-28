@@ -48,6 +48,14 @@
 #   #u <space> US <id>                           its except: names no repository
 #   <common> US <repository> US <space> US <dir> a repository the guard covers
 #
+# A failed or empty discovery is never cached (anfs-h054w): wsm ls or repo ls failing, or ls
+# listing no installed space, is not "no spaces" (planet moving every space while wsm ls saw
+# nothing once left the guard covering nothing). The last good cache then stands, said stale
+# (AG_DISC, agm guard ls), and the spaces are found again at the next call; with none, the guard
+# fails closed: every repository's default branch is refused until wsm answers (_ag_judge). An
+# empty ls is believed only when no organisation has a space on disk (nothing to guard), and is
+# not cached either.
+#
 # Skips: $AGM_STATE_HOME/skips.jsonl, a JSON line each ({at, space, until, reason, by}; an end:
 # {at, space, end: true}). A skip of a space covers its repositories and those of the spaces
 # below it whose level is inherited from it or above.
@@ -137,16 +145,37 @@ _ag_json() {
 }
 
 # `wsm ls --space all --json`, once a process, into REPLY (hooks.sh's _ah_spaces reads it too: agm
-# check reads both; anfs-jk1v0)
+# check reads both; anfs-jk1v0); [] when it failed or gave no JSON array, and _AGM_WSM_LS_ERR then
+# says how (the guard does not take that for no spaces: anfs-h054w)
 _agm_wsm_spaces_json() {
-  [[ -n "${_AGM_WSM_LS+x}" ]] || { _AGM_WSM_LS=$(wsm ls --space all --json </dev/null 2>/dev/null) || _AGM_WSM_LS='[]'; }
+  local st=0
+  if [[ -z "${_AGM_WSM_LS+x}" ]]; then
+    _AGM_WSM_LS_ERR=""
+    _AGM_WSM_LS=$(wsm ls --space all --json </dev/null 2>/dev/null) || st=$?
+    if (( st )); then _AGM_WSM_LS_ERR="wsm ls --space all --json failed (exit $st)"
+    elif ! jq -e 'type == "array"' <<< "$_AGM_WSM_LS" >/dev/null 2>&1; then _AGM_WSM_LS_ERR="wsm ls --space all --json gave no list"
+    fi
+    [[ -z "$_AGM_WSM_LS_ERR" ]] || _AGM_WSM_LS='[]'
+  fi
   REPLY="$_AGM_WSM_LS"
 }
 
+# An organisation's space on disk (a space.yml in its spaces/ or a directory of it), its path
+# into REPLY; 1 when none
+_ag_spaces_on_disk() {
+  local d f
+  while IFS=$'\t' read -r _ d; do
+    for f in "$d/space.yml" "$d"/*/space.yml; do
+      [[ -e "$f" ]] && { REPLY="$f"; return 0; }
+    done
+  done < <(anfs_spaces_dirs)
+  return 1
+}
+
 # The cache's content, found from wsm (ls, with each space's sections and sources, and repo ls:
-# side by side): printed
+# side by side): printed; 1 when repo ls failed (what is printed then is not to be cached)
 _ag_discover() {
-  local ls rl line s d f n w lvl from j err ex e id st sdir common tmp pid=""
+  local ls rl line s d f n w lvl from j err ex e id st sdir common tmp pid="" rl_ok=true
   local -A file=() dir=() gj=() stores=() repo_seen=()
   local -a spaces=() watch=() out=()
   if tmp=$(mktemp "${TMPDIR:-/tmp}/agm-rl.XXXXXX" 2>/dev/null); then
@@ -155,12 +184,12 @@ _ag_discover() {
   fi
   _agm_wsm_spaces_json; ls="$REPLY"
   if [[ -n "$pid" ]]; then
-    wait "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || rl_ok=false
     rl=$(< "$tmp"); rm -f -- "$tmp"
   else
-    rl=$(wsm repo ls --space all --json </dev/null 2>/dev/null) || rl='[]'
+    rl=$(wsm repo ls --space all --json </dev/null 2>/dev/null) || rl_ok=false
   fi
-  [[ -n "$rl" ]] || rl='[]'
+  jq -e 'type == "array"' <<< "$rl" >/dev/null 2>&1 || { rl_ok=false rl='[]'; }
   # each space's agm.hooks and dsm.stores (dsm's block), as wsm ls --json gives them (its
   # sections: no space.yml read here, anfs-860hm), and its sources; its file only watched
   while IFS="$AG_US" read -r s d f j; do
@@ -247,17 +276,20 @@ _ag_discover() {
     elif [[ -e "$w" ]]; then printf '#w %s\n' "$w"; else printf '#a %s\n' "$w"; fi
   done
   [[ ${#out[@]} -eq 0 ]] || printf '%s\n' "${out[@]}"
+  $rl_ok
 }
 
 # The cache read (found again first when stale): AG_SP_NAME, AG_SP_DIR, AG_SP_LEVEL, AG_SP_FROM
 # (AG_SP_AT[<space>]: its index), AG_ERR[<space>] and AG_DELEG[<space>] (RS-joined),
 # AG_LOOSE[<space>] (RS-joined: layer US level US stands US its layer), AG_UNRES[<space>]
-# (space-joined), AG_R_COMMON, AG_R_ID, AG_R_SPACE, AG_R_DIR
+# (space-joined), AG_R_COMMON, AG_R_ID, AG_R_SPACE, AG_R_DIR; AG_DISC how the spaces were found
+# (ok; stale: discovery failed, the last good cache read; failed: it failed and there is none),
+# AG_DISC_WHY what failed
 declare -ga AG_SP_NAME=() AG_SP_DIR=() AG_SP_LEVEL=() AG_SP_FROM=() AG_R_COMMON=() AG_R_ID=() AG_R_SPACE=() AG_R_DIR=()
 declare -gA AG_SP_AT=() AG_ERR=() AG_DELEG=() AG_LOOSE=() AG_UNRES=()
-_AG_LOADED=false
+_AG_LOADED=false AG_DISC=ok AG_DISC_WHY=""
 _ag_load() {
-  local lines="" src="" line a b c d fd
+  local lines="" src="" line a b c d fd why="" keep=true
   $_AG_LOADED && return 0
   _AG_LOADED=true
   if _ag_fresh; then
@@ -265,8 +297,21 @@ _ag_load() {
   else
     # wsm's spaces read here, so the fork has them and hooks.sh's _ah_spaces reads them again
     _agm_wsm_spaces_json
-    lines=$(_ag_discover)
-    if mkdir -p -- "${AG_CACHE%/*}" 2>/dev/null && printf '%s\n' "$lines" > "$AG_CACHE.$$" 2>/dev/null &&
+    why="${_AGM_WSM_LS_ERR:-}"
+    lines=$(_ag_discover) || [[ -n "$why" ]] || why="wsm repo ls --space all --json failed"
+    # no installed space: believed (not cached) only when none is on disk and none was found before
+    if [[ -z "$why" && "$lines" != *$'\n#s '* ]]; then
+      keep=false
+      if _ag_spaces_on_disk; then why="wsm ls lists no installed space, but $REPLY is there"
+      elif [[ -f "$AG_CACHE" ]]; then why="wsm ls lists no installed space"
+      fi
+    fi
+    if [[ -n "$why" ]]; then
+      AG_DISC_WHY="$why" lines=""
+      if { IFS= read -r line < "$AG_CACHE"; } 2>/dev/null && [[ "$line" == "$AG_HEAD" ]]; then AG_DISC=stale src="$AG_CACHE"
+      else AG_DISC=failed
+      fi
+    elif $keep && mkdir -p -- "${AG_CACHE%/*}" 2>/dev/null && printf '%s\n' "$lines" > "$AG_CACHE.$$" 2>/dev/null &&
        mv -f -- "$AG_CACHE.$$" "$AG_CACHE" 2>/dev/null; then
       src="$AG_CACHE"
     else
@@ -391,6 +436,7 @@ _ag_judge() {
   V_VERDICT="not governed" V_REASON="" V_SPACE="" V_REPO="" V_LEVEL="" V_SKIP=""
   if ! _ag_locate "$1"; then V_REASON="not in a git repository"; return 0; fi
   _ag_load
+  [[ "$AG_DISC" != failed ]] || { _ag_judge_blind; return 0; }
   for i in "${!AG_R_COMMON[@]}"; do
     [[ "${AG_R_COMMON[$i]}" == "$L_COMMON" ]] && { r="$i"; break; }
   done
@@ -417,6 +463,27 @@ _ag_judge() {
   fi
   V_VERDICT="$V_LEVEL"
   V_REASON="on the default branch ($L_DEFAULT) of $V_REPO, which the space $V_SPACE's guard covers: work on a branch"
+}
+
+# _ag_judge with no spaces known (AG_DISC failed): fail closed, every repository's default branch
+# refused (the machine's overrides still the person's escape: AGM_HOOKS, AGM_HOOKS_OFF, a bare
+# AGM_GUARD_LEVEL); a branch or a detached HEAD allowed, as anywhere
+_ag_judge_blind() {
+  local w lvl=block from="no discovery" off="${AGM_HOOKS_OFF:-}" all="${AGM_GUARD_LEVEL:-}"
+  if [[ -z "$L_BRANCH" ]]; then V_VERDICT=allowed V_REASON="a detached HEAD, not the default branch ($L_DEFAULT)"; return 0; fi
+  if [[ "$L_BRANCH" != "$L_DEFAULT" ]]; then V_VERDICT=allowed V_REASON="on branch $L_BRANCH, not the default branch ($L_DEFAULT)"; return 0; fi
+  if [[ "${AGM_HOOKS:-on}" == off ]]; then lvl=off from=AGM_HOOKS
+  elif [[ " ${off//,/ } " == *" before-edit "* ]]; then lvl=off from=AGM_HOOKS_OFF
+  fi
+  for w in ${all//,/ }; do
+    case "$w" in block|warn|off) lvl="$w" from=AGM_GUARD_LEVEL ;; esac
+  done
+  AG_FROM="$from" V_LEVEL="$lvl"
+  if [[ "$lvl" == off ]]; then
+    V_VERDICT=allowed V_REASON="on the default branch ($L_DEFAULT); the guard cannot tell which repositories it covers ($AG_DISC_WHY), and $from turns it off here"; return 0
+  fi
+  V_VERDICT="$lvl"
+  V_REASON="on the default branch ($L_DEFAULT), and the guard cannot tell which repositories it covers: $AG_DISC_WHY, and no earlier discovery is cached (agm guard ls): work on a branch"
 }
 
 # agm guard check's output for <path>: a line, or --json's object (json true|false); 1 on block

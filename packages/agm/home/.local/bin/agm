@@ -768,6 +768,11 @@ _agm_host_check_row() {
 _agm_guard_rows() {
   local i s n=0 name st pkg ver title cmd adapter rest out
   _agm_guard_lib; _ag_load
+  # the spaces not found (anfs-h054w): the last good discovery read, or none
+  case "$AG_DISC" in
+    stale) anfs_row "*" guard discovery stale "$AG_DISC_WHY; the last good discovery stands" ;;
+    failed) anfs_row "*" guard discovery failed "$AG_DISC_WHY; none cached: every repository's default branch is refused" ;;
+  esac
   for i in "${!AG_SP_NAME[@]}"; do
     s="${AG_SP_NAME[$i]}"
     _ag_level "$s"
@@ -1245,11 +1250,20 @@ _agm_guard_lib() {
   source "$AGM_HOME_DIR/lib/agm/guard.sh"
 }
 
+# How the guard's spaces were found, said (anfs-h054w): a warning when it reads the last good
+# discovery (stale), dies when there is none (failed)
+_agm_guard_said() {
+  case "$AG_DISC" in
+    stale) anfs_warn "the guard runs on a stale discovery: $AG_DISC_WHY; the last good discovery ($(anfs_display "$AG_CACHE")) stands until wsm answers" ;;
+    failed) anfs_die_next "wsm ls" "the guard could not find the spaces: $AG_DISC_WHY, and no earlier discovery is cached: agm guard check refuses every repository's default branch until wsm answers" ;;
+  esac
+}
+
 # The space named, or the current directory's (the deepest installed space whose directory holds
 # it, or the space of the guarded repository it is in), into REPLY; dies when none
 _agm_guard_space() {
   local want="${1:-}" i best="" d
-  _agm_guard_lib; _ag_load
+  _agm_guard_lib; _ag_load; _agm_guard_said
   if [[ -n "$want" ]]; then
     [[ -n "${AG_SP_AT[$want]+x}" ]] && { REPLY="$want"; return 0; }
     anfs_die_next "agm guard ls" "no installed space $want"
@@ -1269,7 +1283,7 @@ _agm_guard_space() {
 
 cmd_guard_list() {
   local i s lvl rs r
-  _agm_guard_lib; _ag_load
+  _agm_guard_lib; _ag_load; _agm_guard_said
   for i in "${!AG_SP_NAME[@]}"; do
     s="${AG_SP_NAME[$i]}"
     _ag_level "$s"; lvl="$REPLY"
@@ -1490,8 +1504,10 @@ AGM_AGENT in the agent's shell. agm validate installed says, per harness,
 whether its hooks are in place.
 
 Files: the cache $XDG_CACHE_HOME/anfs/tools/agm/guard.tsv (found again when a space.yml,
-a source list, the machine's hooks files or a space's directory changes);
-skips $XDG_STATE_HOME/anfs/tools/agm/skips.jsonl (a skip.created event each).
+a source list, the machine's hooks files or a space's directory changes; never
+written from a failed or empty wsm ls or repo ls: the last good one stands, said
+stale by agm guard ls, and with none every repository's default branch is
+refused until wsm answers); skips $XDG_STATE_HOME/anfs/tools/agm/skips.jsonl (a skip.created event each).
 EOF
 }
 
