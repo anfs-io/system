@@ -38,7 +38,7 @@ set -euo pipefail
 # <prefix>/bin/anfs, its links followed until one has it (core AGENTS.md, "Where the library is")
 _anfs_lib=${ANFS_LIB:-}
 if [ -z "$_anfs_lib" ] && _anfs_lib=$(command -v anfs); then
-  while [ ! -d "${_anfs_lib%/*/*}/lib/anfs" ] && [ -L "$_anfs_lib" ]; do
+  while [ ! -f "${_anfs_lib%/*/*}/lib/anfs/paths.sh" ] && [ -L "$_anfs_lib" ]; do
     _anfs_l=$(readlink "$_anfs_lib"); case $_anfs_l in /*) _anfs_lib=$_anfs_l ;; *) _anfs_lib=${_anfs_lib%/*}/$_anfs_l ;; esac
   done
   _anfs_lib=${_anfs_lib%/*/*}/lib/anfs
@@ -217,6 +217,16 @@ cli_cmd "file adopt" "Move files from the spaces tree into the source and link t
   --opt "-n --dry-run: Say each file it would move into the source; change nothing" --changes
 cli_cmd "space cd" "Change to an installed space (requires the wsm shell function)" \
   --opt "-s --source: Its directory in the source" --arg "[query]"
+cli_cmd "space use" "Make a space the active one in this shell (the wsm shell function)
+
+The active space is the one every tool acts in: the command line's
+(--space), else ANFS_SPACE, else the current directory's (wsm help
+entering). wsm space use SPACE sets ANFS_SPACE in this shell to the space's
+path (SPACE: a path, a space id, or a bare name from the directory); - clears
+it. With none, the active space and where it comes from. Setting it needs
+the wsm shell function: a program cannot change its shell's environment" \
+  --arg "[space]" --grant terminal --example "wsm space use anfs/technical" --example "wsm space use -" \
+  --detail "space:Space from directory id"
 cli_cmd "space exec" "Complete a space, as its on_enter says, then run CMD in it
 
 What entering a space does (wsm cd runs it, as an agent session's start
@@ -225,10 +235,10 @@ own steps, as the space's wsm.on_enter says: auto, all of it; ask, the links,
 and at a terminal it asks before a clone or the coordinator's setup; off,
 nothing. Then CMD, when given, runs in the space's directory with ANFS_SPACE
 set to its id; the exit status is CMD's, and what the completion said goes
-to stderr. No SPACE: the installed space containing . (wsm help entering)" \
+to stderr. No SPACE: the active one, installed (wsm help entering)" \
   --passthrough --opt "-n --dry-run: Say what the completion would do (no CMD)" --arg "[space]" --arg "[cmd...]: The command, after --" \
   --example "wsm exec -n" --example "wsm exec acme -- git status"
-cli_cmd "space path" "Print that path; no QUERY means the installed space containing ." \
+cli_cmd "space path" "Print that path; no QUERY means the active space (ANFS_SPACE, else .'s)" \
   --opt "-s --source: Its directory in the source" --arg "[query]" --result text
 cli_cmd implode "Unlink every installed space and delete wsm's state" --opt "-y --yes: Do not ask before imploding" \
   --opt "-n --dry-run: Print what it removes; change nothing" --changes
@@ -427,6 +437,33 @@ cli_standard
 cmd_cd() {
   echo "wsm cd needs the wsm shell function (source ~/.config/sh/20-tools/wsm.sh)" >&2
   exit 1
+}
+
+# `wsm space use [SPACE|-]` (anfs-0zvi6): the shell function sets or clears ANFS_SPACE (wsm.sh,
+# through `wsm __use SPACE`); the binary says the active space and where it comes from, and that
+# setting it needs the function
+cmd_use() {
+  local rc=0
+  [[ -z "${1:-}" ]] || anfs_fail 1 "wsm space use $1 needs the wsm shell function (~/.config/sh/20-tools/wsm.sh): open a new shell (zsh: zsrc), or export ANFS_SPACE=<path>"
+  _ANFS_SPACE_OPT="" anfs_active_space --quiet || rc=$?
+  (( rc != 2 )) || anfs_fail_next "$EX_NOTFOUND" "wsm space use -" "$_ANFS_ACTIVE_WHY"
+  if (( rc != 0 )); then
+    anfs_info "no active space: wsm space use SPACE, or run it in one"
+    return 0
+  fi
+  anfs_field space "$_ANFS_ACTIVE_SPACE"
+  anfs_field from "$_ANFS_ACTIVE_FROM"
+  anfs_field directory "$_ANFS_ACTIVE_DIR"
+  anfs_field id "$_ANFS_ACTIVE_SID"
+  anfs_detail
+}
+
+# `wsm __use SPACE`: the space's path, for the shell function (a path, a space id, a bare name from
+# the directory, as every tool takes --space); 1, said, when it names none
+cmd___use() {
+  [[ -n "${1:-}" ]] || cli_usage_err "wsm space use SPACE: a path, a space id or a name"
+  anfs_active_space --space "$1" --quiet || anfs_fail_next "$EX_NOTFOUND" "wsm ls --space all" "$_ANFS_ACTIVE_WHY"
+  printf '%s\n' "$_ANFS_ACTIVE_SPACE"
 }
 
 # The manual is in help topics (wsm help topics); --help only points there (units/cli/06, H4)
@@ -3334,18 +3371,10 @@ cmd_path() {
   _state_load false
   if ! $source && [[ -n "$q" ]]; then _spec_named "$q" true; q="$REPLY"; fi
 
-  # No query: the deepest installed space containing the current directory
+  # No query: the active space (ANFS_SPACE, else the current directory's), installed
   if [[ -z "$q" ]]; then
-    local here
-    here=$(_canon "$PWD") || here="$PWD"
-    for id in "${SPACE_IDS[@]}"; do
-      [[ -n "${INSTALLED[$id]:-}" ]] || continue
-      _home_of "$id"
-      d="$REPLY"
-      [[ "$here" == "$d" || "$here" == "$d"/* ]] || continue
-      [[ ${#id} -le ${#best} ]] || best="$id"
-    done
-    [[ -n "$best" ]] || fail "$EX_NOTFOUND" "not inside an installed space"
+    _space_here_installed || fail "$EX_NOTFOUND" "not inside an installed space (wsm space use SPACE, or name one)"
+    best="$REPLY"
     if $source; then printf '%s\n' "${SPACE_DIR[$best]}"; else _space_home "$best"; fi
     return 0
   fi
@@ -4484,19 +4513,14 @@ _setting_get() {
 # the way is never moved. One run per space at a time (a lock): one that finds it held does
 # nothing, so two sessions starting at once never race. Not installed, invalid or ok: nothing.
 
-# The deepest installed space containing the current directory, into REPLY; 1 when none
+# The active space (lib/anfs/scope.sh's anfs_active_space, anfs-0zvi6: ANFS_SPACE, else the
+# current directory's: a job's worktree its job's space, the nearest space.yml, the logical path
+# first), into REPLY when it is installed; 1 when none (or it is not installed)
 _space_here_installed() {
-  local here id d best=""
-  here=$(_canon "$PWD") || here="$PWD"
-  for id in "${SPACE_IDS[@]}"; do
-    [[ -n "${INSTALLED[$id]:-}" ]] || continue
-    _home_of "$id"
-    d="$REPLY"
-    [[ "$here" == "$d" || "$here" == "$d"/* ]] || continue
-    [[ ${#id} -le ${#best} ]] || best="$id"
-  done
-  REPLY="$best"
-  [[ -n "$best" ]]
+  REPLY=""
+  _ANFS_SPACE_OPT="" anfs_active_space || return 1
+  [[ -n "${INSTALLED[$_ANFS_ACTIVE_SPACE]:-}" ]] || return 1
+  REPLY="$_ANFS_ACTIVE_SPACE"
 }
 
 # Yes or no at the terminal (gum's when there), the question on stderr
@@ -5184,6 +5208,18 @@ _active_space() {
   fi
   case "$arg" in
     "")
+      # ANFS_SPACE narrows the typed command's list whatever ANFS_SCOPE says (anfs-0zvi6 Q7)
+      if [[ -n "${ANFS_SPACE:-}" ]] && _anfs_active_typed; then
+        anfs_space_named "$ANFS_SPACE" || fail "$EX_NOTFOUND" "$_ANFS_ACTIVE_WHY"
+        p="$_ANFS_ACTIVE_SPACE" ACTIVE_SPACE="$_ANFS_ACTIVE_SPACE" SCOPED=true
+        line="$p and below (from ANFS_SPACE); --space all for every space"
+        if [[ "$how" == action ]]; then anfs_scope_note "$line"
+        elif ! anfs_json_on; then
+          case "${ANFS_QUIET:-}" in ""|0|false|no|off) printf '%s\n' "$line" >&2 ;; esac
+        fi
+        REPLY="$p/"
+        return 0
+      fi
       _anfs_scope_on || { REPLY=""; return 0; } ;;
     .|..|/*|./*|../*|"~"|"~/"*)
       _ls_dir "$arg"; dir="$REPLY" from="$arg" ;;

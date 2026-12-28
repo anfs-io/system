@@ -245,7 +245,7 @@ _anfs_active_take() {
   local p="$1" from="$2"
   _ANFS_ACTIVE_SPACE="$p" _ANFS_ACTIVE_ORG="${p%%/*}" _ANFS_ACTIVE_FROM="$from"
   _ANFS_ACTIVE_SID="${_ANFS_EV_SID:-}" _ANFS_ACTIVE_DIR=""
-  if [[ -n "${ANFS_EV_SFILE:-}" ]]; then _ANFS_ACTIVE_DIR="${ANFS_EV_SFILE%/space.yml}"; fi
+  if [[ -n "$ANFS_EV_SFILE" ]]; then _ANFS_ACTIVE_DIR="${ANFS_EV_SFILE%/space.yml}"; fi
   anfs_space_dir "$p"
   [[ ! -d "$REPLY" ]] || _ANFS_ACTIVE_DIR="$REPLY"
   REPLY="$p"
@@ -334,6 +334,20 @@ anfs_space_at() {
   if _anfs_ev_canon "${d:-/}" && c="$REPLY" && [[ "$c" != "$d" ]] &&
      anfs_event_space_at "$c" && [[ -n "$_ANFS_EV_SPATH" ]]; then
     _anfs_active_take "$_ANFS_EV_SPATH" directory; return 0
+  fi
+  # a directory under an organisation's spaces/ with no space.yml at or above it: the nearest
+  # space its place names (paths.sh's anfs_space_path), else its organisation
+  if anfs_space_path "${d:-/}"; then
+    c="$REPLY"
+    while :; do
+      anfs_space_named "$c" directory && return 0
+      [[ "$c" == */* ]] || break
+      c="${c%/*}"
+    done
+    _anfs_active_reset
+    _ANFS_ACTIVE_SPACE="$c" _ANFS_ACTIVE_ORG="$c" _ANFS_ACTIVE_FROM=directory
+    REPLY="$c"
+    return 0
   fi
   # an organisation's folder or source checkout, in no space: the organisation
   if anfs_scope_at "${d:-/}"; then
