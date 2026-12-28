@@ -527,8 +527,18 @@ anfs_timer_state() {
 #                               loaded), systemd restart (a timer: its .timer); 1 when it could not,
 #                               the reason on stderr; refused (2) from a HOME not the user's own,
 #                               and from a job's sandbox (its message on stderr)
+#   anfs_service_up <var>       bring it up: launchd bootstrap when not loaded, kickstart when
+#                               loaded and not running (a timer: loaded is up), systemd start (a
+#                               timer: its .timer); one running is left as it is; 1 and 2 as
+#                               restart's (anfs service up, anfs-r161v)
+#   anfs_service_down <var>     bring it down: launchd bootout, systemd stop (a timer: its
+#                               .timer); its unit file stays, so up (or the next login) brings it
+#                               back; 1 and 2 as restart's (anfs service down, anfs-r161v)
+#   anfs_service_now <var>      its state as anfs service list says it, into REPLY (running,
+#                               waiting, stopped, not loaded, not installed), its pid into
+#                               ANFS_SVC_PID
 
-ANFS_SVCS=()
+ANFS_SVCS=() ANFS_SVC_PID=""
 declare -gA ANFS_SVC_OF=()
 
 anfs_service_units() {
@@ -594,5 +604,61 @@ anfs_service_restart() {
     local u="${_sr2[unit]}"
     [[ "${_sr2[kind]:-}" != timer ]] || u="${u%.service}.timer"
     out=$(_anfs_svc_systemctl restart "$u" 2>&1) || { echo "${out:-systemctl restart $u failed}" >&2; return 1; }
+  fi
+}
+
+anfs_service_now() {
+  local -n _sw="$1"
+  ANFS_SVC_PID=""
+  if [[ "${_sw[kind]:-}" == timer && "$(anfs_service_os)" == linux ]]; then
+    anfs_timer_state "$1"
+    [[ "$REPLY" != loaded ]] || REPLY=waiting
+    return 0
+  fi
+  anfs_service_state "$1"
+  case "$REPLY" in
+    running\ *) ANFS_SVC_PID="${REPLY#running }" REPLY=running ;;
+    loaded) if [[ "${_sw[kind]:-}" == timer ]]; then REPLY=waiting; else REPLY=stopped; fi ;;
+    "not loaded") ;;
+    *) REPLY="not installed" ;;
+  esac
+}
+
+anfs_service_up() {
+  local -n _su="$1"
+  local out
+  _anfs_svc_host_ok "$1" || return 2
+  _anfs_svc_home_ok "$1" 2>/dev/null || return 2
+  anfs_service_now "$1"
+  case "$REPLY" in
+    running|waiting) return 0 ;;
+    "not installed") echo "no unit file here" >&2; return 1 ;;
+  esac
+  if [[ "$(anfs_service_os)" == macos ]]; then
+    if [[ "$REPLY" == "not loaded" ]]; then
+      anfs_service_file "$1"
+      out=$(_anfs_svc_launchctl bootstrap "gui/$(id -u)" "$REPLY" 2>&1) || { echo "${out:-launchctl bootstrap failed}" >&2; return 1; }
+      return 0
+    fi
+    out=$(_anfs_svc_launchctl kickstart "gui/$(id -u)/${_su[label]}" 2>&1) || { echo "${out:-launchctl kickstart failed}" >&2; return 1; }
+  else
+    local u="${_su[unit]}"
+    [[ "${_su[kind]:-}" != timer ]] || u="${u%.service}.timer"
+    out=$(_anfs_svc_systemctl start "$u" 2>&1) || { echo "${out:-systemctl start $u failed}" >&2; return 1; }
+  fi
+}
+
+anfs_service_down() {
+  local -n _sd="$1"
+  local out
+  _anfs_svc_host_ok "$1" || return 2
+  _anfs_svc_home_ok "$1" 2>/dev/null || return 2
+  if [[ "$(anfs_service_os)" == macos ]]; then
+    _anfs_svc_launchctl print "gui/$(id -u)/${_sd[label]}" >/dev/null 2>&1 || return 0
+    out=$(_anfs_svc_launchctl bootout "gui/$(id -u)/${_sd[label]}" 2>&1) || { echo "${out:-launchctl bootout failed}" >&2; return 1; }
+  else
+    local u="${_sd[unit]}"
+    [[ "${_sd[kind]:-}" != timer ]] || u="${u%.service}.timer"
+    out=$(_anfs_svc_systemctl stop "$u" 2>&1) || { echo "${out:-systemctl stop $u failed}" >&2; return 1; }
   fi
 }

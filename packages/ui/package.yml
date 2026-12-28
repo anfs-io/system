@@ -18,6 +18,10 @@ brew: [ruby]
 meta:
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
   layer: core
+  # its service's order (anfs service down and up; anfs-r161v): down before anfsd and up after it,
+  # when anfsd is here (ordering only, as systemd's After=: its pages ask the toolkit API and the
+  # bus anfsd serves); the ui needs no anfsd to run
+  service: {after: [anfsd]}
   # what anfs ui names (anfs-gptfs Q8): the installed packages' ui plugins and collections, read
   # from ppm (state: nothing of its own in a source)
   kinds:

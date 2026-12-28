@@ -507,6 +507,37 @@ it was not loaded), systemd restart (a timer: its .timer). -n prints the
 plan and changes nothing. Reversible: nothing is asked" \
   --arg "service..." --example "anfs service restart nats anfsd" \
   --opt "-n --dry-run: Print the plan: each service and how it is now; change nothing" --changes
+cli_cmd "service down" "Bring services down: those named, or --all; --save keeps what ran
+
+Each service named, or with --all every one running (a timer waiting too),
+is brought down (launchd bootout, systemd stop; its unit file stays, so up or
+the next login brings it back), a service before those it needs: before the
+services of the packages its package depends on, and before those its
+package names in meta.service.after (the ui before anfsd, anfsd before nats).
+--save, for an upgrade: first each package's own state is saved through the
+hook its package.yml declares (meta.save: agm's pauses dispatch, waits for
+the sessions to finish their step and stops them; refused while a job is
+mid-merge), then what was running, to a file of anfs's state (anfs path show
+tool anfs --state); refused while an earlier save is not brought back (anfs
+service up --saved). -n prints the plan, the hooks' with it" \
+  --arg "[service...]" --example "anfs service down --all --save -n" --example "anfs service down ui" \
+  --opt "-a --all: Every service running here (a timer waiting too)" \
+  --opt "--save: Save each package's state and what ran, for anfs service up --saved" \
+  --opt "-n --dry-run: Print the plan: each service, the order, the hooks'; change nothing" --changes
+cli_cmd "service up" "Bring services up: those named, or --saved: what down --save saved
+
+Each service named, or with --saved every one anfs service down --save
+brought down, is brought up in the reverse of down's order (launchd
+bootstrap or kickstart, systemd start; one running is left as it is), then
+checked: each running (a timer waiting) within ANFS_SERVICE_UP_WAIT seconds.
+With --saved each package's state then goes back through its hook (agm's:
+the sessions resumed, dispatch exactly as it was, the sessions outside the
+session host listed with the line that resumes each); the saved file goes
+once everything is back, else it stays for another up --saved. -n prints the
+plan" \
+  --arg "[service...]" --example "anfs service up --saved -n" --example "anfs service up ui" \
+  --opt "--saved: What anfs service down --save saved, and each package's state" \
+  --opt "-n --dry-run: Print the plan: each service, the order, the hooks'; change nothing" --changes
 cli_cmd logs "Print the log every tool writes; of one tool when named" \
   --opt "-f --follow: Keep printing as it grows" --arg "[tool]" --result text --grant-write-if follow
 cli_cmd rpc "The toolkit's API: JSON-RPC 2.0 on stdin, responses on stdout
@@ -1040,6 +1071,209 @@ cmd_service_restart() {
     unset spec
   done
   anfs_changes_end "Restarted $ok service$( (( ok == 1 )) || echo s)$( (( bad == 0 )) || echo ", $bad not")" "anfs service list"
+}
+
+# --- service down and up (lib/anfs/service-save.sh; anfs-r161v) ----------------------------------
+
+_svc_save_lib() {
+  _svc_lib
+  declare -F anfs_service_order >/dev/null || source "$ANFS_LIB_DIR/service-save.sh"
+  _need_lib anfs_service_order service-save.sh
+}
+# A service's row detail: how it is now, into REPLY
+_svc_now_words() {
+  anfs_service_now "$1"
+  REPLY="$REPLY${ANFS_SVC_PID:+, pid $ANFS_SVC_PID}"
+}
+cmd_service_down() {
+  local all="${CLI_OPT[all]:-false}" save="${CLI_OPT[save]:-false}" n rc err ok=0 bad=0 file tmp line
+  local ord pkg argv id sfile by desc kind
+  local -a targets=() order=() hooks=() saved=()
+  _svc_save_lib
+  if (( $# )) && $all; then cli_usage_err "services named, or --all: not both"; fi
+  (( $# )) || $all || cli_usage_err "name the services, or --all (anfs service list)"
+  if $all; then
+    for n in "${ANFS_SVCS[@]}"; do
+      local -A spec=(); anfs_service_spec "$n" spec
+      anfs_service_now spec
+      [[ "$REPLY" != running && "$REPLY" != waiting ]] || targets+=("$n")
+      unset spec
+    done
+  else
+    for n in "$@"; do local -A spec=(); _svc_need "$n" spec; unset spec; targets+=("$n"); done
+  fi
+  if $save; then
+    anfs_service_saved_file; file="$REPLY"
+    if [[ -f "$file" ]]; then
+      anfs_fail_next 73 "anfs service up --saved" "a save of $(jq -r '.saved_at // "?"' "$file" 2>/dev/null) is not brought back yet"
+    fi
+    while IFS= read -r line; do [[ -z "$line" ]] || hooks+=("$line"); done < <(anfs_service_hooks)
+  fi
+  (( ${#targets[@]} == 0 )) || mapfile -t order < <(anfs_service_order "${targets[@]}")
+  tmp=$(mktemp -d "${TMPDIR:-/tmp}/anfs-save.XXXXXX") || anfs_fail 1 "no temporary directory"
+  # shellcheck disable=SC2064 # the directory is this run's
+  trap "rm -rf -- '$tmp'" EXIT
+  if anfs_dry_run; then
+    for line in "${hooks[@]}"; do
+      IFS=$'\t' read -r ord pkg argv <<< "$line"
+      anfs_service_hook_run "$pkg" "$argv" save "$tmp/$ord.json" || true
+    done
+    ! $save || anfs_change saved create plan "what runs and each package's state: $(anfs_display "$file")" kind=file
+    for n in "${order[@]}"; do
+      local -A spec=(); anfs_service_spec "$n" spec
+      _svc_now_words spec
+      anfs_change "$n" run plan "down (now: $REPLY)" kind=service
+      unset spec
+    done
+    anfs_changes_plan "Would bring ${#order[@]} service$( (( ${#order[@]} == 1 )) || echo s) down$($save && echo ", saved")"
+  fi
+  # the packages' state first, while everything still runs; one refused: those saved are put back
+  local i=0 hrc
+  for line in "${hooks[@]}"; do
+    IFS=$'\t' read -r ord pkg argv <<< "$line"
+    : > "$tmp/$i.json"
+    hrc=0
+    anfs_service_hook_run "$pkg" "$argv" save "$tmp/$i.json" || hrc=$?
+    if (( hrc != 0 )); then
+      local j why="$pkg"
+      for (( j = ${#saved[@]} - 1; j >= 0; j-- )); do
+        IFS=$'\t' read -r ord pkg argv sfile <<< "${saved[$j]}"
+        anfs_service_hook_run "$pkg" "$argv" restore "$sfile" || true
+      done
+      anfs_changes_end "Brought nothing down: $why's save $( (( hrc == 75 )) && echo "was refused" || echo failed)" "anfs service down --all --save -n"
+      return 1
+    fi
+    saved+=("$ord"$'\t'"$pkg"$'\t'"$argv"$'\t'"$tmp/$i.json")
+    i=$((i + 1))
+  done
+  if $save; then
+    local svcs="[]" pkgs="[]" st
+    for n in "${order[@]}"; do
+      IFS=$'\t' read -r id sfile by desc kind <<< "${ANFS_SVC_OF[$n]}"
+      local -A spec=(); anfs_service_spec "$n" spec; anfs_service_now spec; st="$REPLY"; unset spec
+      svcs=$(N="$n" P="$by" K="$kind" S="$st" jq -c '. + [{service: env.N, package: env.P, kind: env.K, status: env.S}]' <<< "$svcs")
+    done
+    for line in "${saved[@]}"; do
+      IFS=$'\t' read -r ord pkg argv sfile <<< "$line"
+      pkgs=$(P="$pkg" O="$ord" jq -c --slurpfile s "$sfile" '. + [{package: env.P, order: (env.O | tonumber), state: ($s[0] // null)}]' <<< "$pkgs")
+    done
+    mkdir -p -- "${file%/*}"
+    jq -n --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --argjson s "$svcs" --argjson p "$pkgs" \
+      '{saved_at: $at, services: $s, packages: $p}' > "$file.$$" && mv -- "$file.$$" "$file" ||
+      { rm -f -- "$file.$$"; anfs_change saved create failed "not written: $(anfs_display "$file")" kind=file; anfs_changes_end "Brought nothing down"; return 1; }
+    anfs_change saved create done "${#order[@]} service$( (( ${#order[@]} == 1 )) || echo s), ${#saved[@]} package$( (( ${#saved[@]} == 1 )) || echo s)' state: $(anfs_display "$file")" kind=file
+  fi
+  for n in "${order[@]}"; do
+    local -A spec=(); anfs_service_spec "$n" spec
+    rc=0 err=""
+    err=$(anfs_service_down spec 2>&1 >/dev/null) || rc=$?
+    case "$rc" in
+      0) _svc_now_words spec; anfs_change "$n" run done "down (now: $REPLY)" kind=service; ok=$((ok + 1)) ;;
+      2) anfs_change "$n" run refused "HOME is not $(id -un)'s own: its units are the user's" kind=service; bad=$((bad + 1)) ;;
+      *) anfs_change "$n" run failed "${err%%$'\n'*}" kind=service; bad=$((bad + 1)) ;;
+    esac
+    unset spec
+  done
+  anfs_changes_end "Brought $ok service$( (( ok == 1 )) || echo s) down$( (( bad == 0 )) || echo ", $bad not")$($save && echo ", saved")" \
+    "$($save && echo "anfs service up --saved" || echo "anfs service up ${order[*]}")"
+}
+cmd_service_up() {
+  local saved="${CLI_OPT[saved]:-false}" n rc err ok=0 bad=0 file="" tmp line i pkg argv ord st n_pkgs=0
+  local -a order=() names=() hooks=()
+  local -A hook_of=()
+  _svc_save_lib
+  if (( $# )) && $saved; then cli_usage_err "services named, or --saved: not both"; fi
+  (( $# )) || $saved || cli_usage_err "name the services, or --saved (what anfs service down --save saved)"
+  if $saved; then
+    anfs_service_saved_file; file="$REPLY"
+    if [[ ! -f "$file" ]]; then
+      anfs_note "nothing is saved: nothing to bring back"
+      anfs_changes_end "Nothing to do" "anfs service list"
+      return 0
+    fi
+    jq -e '.services | type == "array"' "$file" >/dev/null 2>&1 || anfs_fail 1 "the saved file cannot be read: $(anfs_display "$file")"
+    mapfile -t names < <(jq -r '.services[].service' "$file")
+    # up is down's order reversed
+    for (( i = ${#names[@]} - 1; i >= 0; i-- )); do order+=("${names[$i]}"); done
+    while IFS=$'\t' read -r ord pkg argv; do [[ -z "$pkg" ]] || hook_of[$pkg]="$argv"; done < <(anfs_service_hooks)
+    n_pkgs=$(jq '.packages | length' "$file")
+  else
+    for n in "$@"; do local -A spec=(); _svc_need "$n" spec; unset spec; done
+    mapfile -t names < <(anfs_service_order "$@")
+    for (( i = ${#names[@]} - 1; i >= 0; i-- )); do order+=("${names[$i]}"); done
+  fi
+  tmp=$(mktemp -d "${TMPDIR:-/tmp}/anfs-save.XXXXXX") || anfs_fail 1 "no temporary directory"
+  # shellcheck disable=SC2064 # the directory is this run's
+  trap "rm -rf -- '$tmp'" EXIT
+  # each package's restore, its state from the file, in the reverse of save's order
+  _svc_up_hooks() {
+    local k pkg argv rc=0 bad=0
+    for (( k = n_pkgs - 1; k >= 0; k-- )); do
+      pkg=$(jq -r ".packages[$k].package" "$file")
+      jq -c ".packages[$k].state" "$file" > "$tmp/$k.json"
+      argv="${hook_of[$pkg]:-}"
+      if [[ -z "$argv" ]]; then
+        anfs_change "$pkg" run failed "declares no save hook now (meta.save): its state is kept" kind=package
+        bad=$((bad + 1)); continue
+      fi
+      rc=0
+      anfs_service_hook_run "$pkg" "$argv" restore "$tmp/$k.json" || rc=$?
+      if (( rc == 0 )); then
+        anfs_dry_run || { P="$pkg" jq '.packages |= map(select(.package != env.P))' "$file" > "$file.$$" && mv -- "$file.$$" "$file"; }
+      else
+        bad=$((bad + 1))
+      fi
+    done
+    return "$bad"
+  }
+  if anfs_dry_run; then
+    for n in "${order[@]}"; do
+      local -A spec=()
+      if ! anfs_service_spec "$n" spec; then anfs_change "$n" run failed "no service $n here any more" kind=service; unset spec; continue; fi
+      _svc_now_words spec
+      anfs_change "$n" run plan "up (now: $REPLY), then checked" kind=service
+      unset spec
+    done
+    ! $saved || _svc_up_hooks || true
+    ! $saved || anfs_change saved remove plan "once everything is back: $(anfs_display "$file")" kind=file
+    anfs_changes_plan "Would bring ${#order[@]} service$( (( ${#order[@]} == 1 )) || echo s) up$($saved && echo ", and $n_pkgs package$( (( n_pkgs == 1 )) || echo s)' state back")"
+  fi
+  local -a up=()
+  for n in "${order[@]}"; do
+    local -A spec=()
+    if ! anfs_service_spec "$n" spec; then anfs_change "$n" run failed "no service $n here any more" kind=service; bad=$((bad + 1)); unset spec; continue; fi
+    rc=0 err=""
+    err=$(anfs_service_up spec 2>&1 >/dev/null) || rc=$?
+    case "$rc" in
+      0) up+=("$n") ;;
+      2) anfs_change "$n" run refused "HOME is not $(id -un)'s own: its units are the user's" kind=service; bad=$((bad + 1)) ;;
+      *) anfs_change "$n" run failed "${err%%$'\n'*}" kind=service; bad=$((bad + 1)) ;;
+    esac
+    unset spec
+  done
+  # the check: each one up within ANFS_SERVICE_UP_WAIT
+  for n in "${up[@]}"; do
+    local -A spec=(); anfs_service_spec "$n" spec
+    if anfs_service_wait_up spec; then
+      anfs_change "$n" run done "up ($REPLY${ANFS_SVC_PID:+, pid $ANFS_SVC_PID})" kind=service; ok=$((ok + 1))
+    else
+      anfs_change "$n" run failed "not up after ${ANFS_SERVICE_UP_WAIT:-30}s (now: $REPLY): anfs service show $n" kind=service; bad=$((bad + 1))
+    fi
+    unset spec
+  done
+  local hbad=0
+  if $saved; then
+    _svc_up_hooks || hbad=$?
+    if (( bad == 0 && hbad == 0 )); then
+      rm -f -- "$file"
+      anfs_change saved remove done "everything is back" kind=file
+    else
+      anfs_change saved keep - "kept, $hbad package$( (( hbad == 1 )) || echo s)' state not back: $(anfs_display "$file")" kind=file
+    fi
+  fi
+  anfs_changes_end "Brought $ok service$( (( ok == 1 )) || echo s) up$( (( bad == 0 )) || echo ", $bad not")$( (( hbad == 0 )) || echo ", $hbad package$( (( hbad == 1 )) || echo s)' state not back")" \
+    "$( (( bad + hbad == 0 )) && echo "anfs service list" || echo "anfs service up --saved")" || return 1
+  (( hbad == 0 ))
 }
 
 cmd_logs() {
@@ -2829,10 +3063,10 @@ cmd_rpc() {
   rm -rf "$RPC_TMP"
 }
 
-# implode and service restart are the host's (HOME's links, every service): never from a job's
+# implode and service restart, down and up are the host's (HOME's links, every service): never from a job's
 # sandbox (anfs-xdfw1); its other changes are its homes', the sandbox's own
 cli_before_command() {
-  case "$CLI_COMMAND" in implode|"service restart") anfs_host_command_ok || exit 1 ;; esac
+  case "$CLI_COMMAND" in implode|"service restart"|"service down"|"service up") anfs_host_command_ok || exit 1 ;; esac
 }
 
 _anfs_forward "$@"
