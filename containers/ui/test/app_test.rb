@@ -98,7 +98,7 @@ class AppHomeAndPlacesTest < AppPagesTest
     assert_match %r{<a href="/admin/events" class="rail-link" aria-current="page"}, rail
     foot = rail[%r{<div class="rail-foot" data-rail-foot="">.*?</div>}m]
     assert_has foot, '<a href="/help" class="rail-link"', 'title="Help"' # the profile, later
-    assert_has body, '<body data-controller="keys link-status badge reload"', 'class="md:pl-14 lg:pl-60">'
+    assert_has body, '<body data-controller="keys link-status badge reload"', 'class="md:pl-14">'
     history = body[%r{<div class="app-history".*?</div>}m]
     assert_has history, 'data-controller="history"'
     assert_equal [["Back", "Back (⌘[)", "back"], ["Forward", "Forward (⌘])", "forward"],

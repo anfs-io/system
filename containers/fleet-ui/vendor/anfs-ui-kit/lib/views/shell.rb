@@ -83,7 +83,7 @@ module Views
       html(lang: "en") do
         head { head_tags }
         body(data: { controller: "keys link-status badge reload", badge_count_value: badge_count.to_i,
-                     reload_served_value: Anfs::UIKit.boot }, class: rail_menu ? "md:pl-14 lg:pl-60" : nil) do
+                     reload_served_value: Anfs::UIKit.boot }, class: rail_menu ? "md:pl-14" : nil) do
           a(href: "#main", class: "skip-link") { "Skip to content" }
           top_bar
           rail
