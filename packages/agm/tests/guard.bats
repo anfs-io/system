@@ -299,7 +299,7 @@ acme() {
   [ "$(jr "$output" .verdict)" = allowed ]
 }
 
-@test "a guard: that is wrong is skipped there, and said: guard show, agm validate installed" {
+@test "a guard: that is wrong is skipped there, and said: guard show, agm installation validate" {
   space acme 'agm: {hooks: {before-edit: {guard: {level: loud, except: [nope]}}}}\n'
   repository acme app
   fixtures
@@ -510,7 +510,7 @@ cache() { printf '%s' "$XDG_CACHE_HOME/anfs/tools/agm/guard.tsv"; }
   [[ "$output" == *"space acme/web's"* ]]
 }
 
-@test "agm validate installed: a row per governed space, and per harness whether its adapter enforces the guard" {
+@test "agm installation validate: a row per governed space, and per harness whether its adapter enforces the guard" {
   acme
   space acme/bad 'agm: {hooks: {before-edit: {guard: [block]}}}\n'
   fixtures
@@ -528,15 +528,15 @@ esac
 STUB
   printf '#!/usr/bin/env bash\necho "[]"\n' > "$T/bin/psm"
   chmod +x "$T/bin/ppm" "$T/bin/psm"
-  agm validate installed -a
+  agm installation validate -a
   [[ "$output" == *$'*/acme\tguard\tok\tlevel block (acme)'* ]] || { echo "$output"; return 1; }
   [[ "$output" == *$'*/acme/bad\tguard\tfail\tinvalid: agm.hooks.before-edit.guard: block, warn, off or {level, except}'* ]]
   space acme/sub 'agm: {hooks: {before-edit: {guard: {except: [acme/web/site]}}}}\n'
   fixtures
-  agm validate installed -a
+  agm installation validate -a
   [[ "$output" == *$'*/acme/sub\tguard\tfail\tinvalid: agm.hooks.before-edit.guard.except: acme/web/site is the space acme/web\'s repository, not acme/sub\'s'*"(left out; the rest of the guard stands)"* ]] || { echo "$output"; return 1; }
   [[ "$output" == *$'h1/user\tguard\tok\tpre-edit hook in place'* ]] || { echo "$output"; return 1; }
   [[ "$output" == *$'h2/user\tguard\tfail\tmissing'* ]]
-  ANFS_TABLE= agm --json validate installed
+  ANFS_TABLE= agm --json installation validate
   [ "$(jr "$output" '.[] | select(.thing == "*/acme/sub" and .rule == "guard") | .fix')" = "agm guard show acme/sub" ] || { echo "$output"; return 1; }
 }

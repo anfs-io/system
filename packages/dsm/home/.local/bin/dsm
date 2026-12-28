@@ -69,7 +69,7 @@ CLI_DESCRIPTION="the document store manager: a space's document stores, records,
 # The first kind's noun, implicit at the top level (anfs-gptfs Q3): `cli_cmd "record list"` is
 # typed `dsm list` (or `dsm record list`), its method dsm.record.list
 CLI_NOUN=record
-CLI_COMMON="list show search doc validate store"
+CLI_COMMON="list show search doc validate"
 
 cli_group doc "The source's documents" --default list
 cli_cmd "doc list" "The source's documents: DOCUMENT TYPE DATE STATUS UNIT TITLE
@@ -623,10 +623,10 @@ with the trailer (the key in any case), each one given, as the index
 keeps them. --since and --until: git's times (2026-12-01, \"2 weeks ago\",
 @<epoch>). --json also: sha, time, author, store (the store's own
 commit), files."
-# The validate group (cli_standard; lib/anfs/validate.sh): validate store, the default, the store's
-# rules of FORMAT.md over a store (it was dsm lint). A record's own rules (its fields, its
-# references, its body's) are its tool's: wim validate's for items and units
-cli_cmd "validate store" "The store against FORMAT.md: records, documents, register, glossaries
+# dsm validate: the store's rules of FORMAT.md over a store (it was dsm lint), dsm's whole domain
+# (anfs-gptfs Q27: no noun; the family is cli_standard's, lib/anfs/validate.sh). A record's own
+# rules (its fields, its references, its body's) are its tool's: wim validate's for items and units
+cli_cmd validate "The store against FORMAT.md: records, documents, register, glossaries
 
 The store's rules of FORMAT.md (its [lint: <rule>] marks, each a RULE)
 over the store: DIR, --repo's or --space's, else the current directory's:
@@ -646,7 +646,6 @@ page. Exit 1 on a fail (--strict: a warn too)." --arg "[dir]" \
   --example "dsm validate  # the current directory's store: what is not ok, the counts, next:" \
   --example "dsm validate --space acme --json  # every row, for a program" \
   --table "THING:thing RULE:rule STATUS:status DETAIL:detail :file :line# :field :fix :tool"
-CLI_VALIDATE_DEFAULT=store
 cli_git_repo() { _format_lib; _fmt_git_repo "$@"; }
 cli_git_history_list() { _format_lib; _fmt_git_history "$@"; }
 cli_git_show_records() { _format_lib; _fmt_git_show_records "$@"; }
@@ -831,7 +830,7 @@ cmd_doc_create() {
 }
 cmd_doc_list() { _format_lib; _fmt_cmd_doc "$@"; }
 cmd_decision_list() { _format_lib; _fmt_cmd_decision "$@"; }
-cmd_validate_store() {
+cmd_validate() {
   _format_lib
   declare -F anfs_validate_run >/dev/null || source "$ANFS_LIB_DIR/validate.sh"
   anfs_validate_run kind:store "$@"

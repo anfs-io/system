@@ -7,7 +7,7 @@ each space's coordinator, and the headless sessions dispatch starts (anfs-io/doc
 ```bash
 agm harness ls|show          # the harness packages (meta.harness) and their adapters
 agm apply [-n]                # every harness gets the instructions, skills, MCP servers, hooks
-agm validate installed       # the drift, a row a harness, scope and part, the session host's, agm's projection; exit 1 on a fail
+agm installation validate       # the drift, a row a harness, scope and part, the session host's, agm's projection; exit 1 on a fail
 agm mcp ls [spec] [--all]    # the spaces' MCP servers (agm.mcp): SERVER SPACE KIND; wsm mcp apply hands them out
 agm section [--questions]    # agm's block of a new space.yml (agm: coordinator, hooks, mcp), for wsm create
 agm session ls|create        # SESSION SPACE HARNESS HOST COORDINATOR STATUS AGE (--headless, --coordinator=yes); start one here
@@ -53,7 +53,7 @@ agm help coordinators|harnesses|hosts|guard|hooks|jobs
 - A harness or session host is a package with an adapter in `~/.local/lib/agm.d/<package>/`
   (`adapter`, `session-host`), or the package root's (`<root>/.local/lib/agm.d/<package>/`, a
   machine set up with anfs's own root) when the home has none; agm names none of them. `agm
-  validate installed` has a row for the session host in use (`AGM_SESSION_HOST`, else the
+  installation validate` has a row for the session host in use (`AGM_SESSION_HOST`, else the
   installed one of the highest `meta.session_host.priority`): its adapter's `check` (herdr on
   Linux: linger).
 - Sessions (`agm help hosts`, lib/agm/sessions.sh): a session's name is for machines, the space's
@@ -87,7 +87,7 @@ agm help coordinators|harnesses|hosts|guard|hooks|jobs
   `io.anfs.agm-watch` (launchd) or `anfs-agm-watch.service` (systemd), running `agm __watch`:
   `agm session watch`, again at once after a run of a minute or more, else after
   `AGM_WATCH_BACKOFF`'s delays (5 10 30 60 s); its output `~/.local/state/anfs/tools/agm/watch.log`
-  (macOS) or the journal. `agm validate installed` has its row; `ppm remove anfs/agm` takes it
+  (macOS) or the journal. `agm installation validate` has its row; `ppm remove anfs/agm` takes it
   away.
 - Settings: `~/.config/anfs/tools/agm/agm.env` (`AGM_INSTRUCTIONS`, `AGM_SESSION_HOST`, `AGM_HOOKS`, `AGM_HOOKS_OFF`, `AGM_HOOK_LIMIT`, `AGM_HOOK_TIMEOUT`, `AGM_GUARD_LEVEL`,
   `AGM_DRAIN_TIMEOUT`); this machine's values in `agm.local.env`.

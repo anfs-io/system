@@ -266,7 +266,7 @@ session turning idle runs the idle hook (and what waits in its outbox goes
 in, one a turn), blocked the waiting hook, ended the stop hook, each from its
 directory; a session's end ends what it left running. One a machine: agm's
 own service keeps it running (io.anfs.agm-watch, anfs-agm-watch.service:
-agm validate installed); a second is refused (75). Runs until the host's
+agm installation validate); a second is refused (75). Runs until the host's
 connection ends" \
   --opt "--space space: Only this space's sessions" --example "agm session watch"
 cli_cmd "session send" "A message to a session: on the bus, in when it is idle
@@ -326,10 +326,10 @@ Give every installed harness what is declared for it: your instructions file
 file of yours there is left, said), the skills (psm apply: the user scope;
 wsm skill install: each installed space's), the spaces' MCP servers (wsm mcp
 sync, to each harness's adapter) and each adapter's hooks. -n says what it
-would do (agm validate installed's rows)" \
-  --opt "-n --dry-run: Say what would be done (agm validate installed)" \
+would do (agm installation validate's rows)" \
+  --opt "-n --dry-run: Say what would be done (agm installation validate)" \
   --example "agm apply -n" --example "agm apply" --changes
-# validate installed is the drift, cli_validate_installed's (agm help harnesses)
+# installation validate is the drift, cli_validate_installed's (agm help harnesses)
 
 cli_group mcp "The MCP servers the spaces declare, for their harnesses"
 cli_cmd "mcp list" "Each MCP server an installed space declares (agm.mcp)
@@ -338,7 +338,7 @@ Each MCP server an installed space declares in its space.yml's agm.mcp:
 SERVER SPACE KIND (stdio: a command; http: a url, its headers from a
 command). An entry that is neither is warned about and left out. wsm hands
 them to each harness's adapter at wsm install and wsm mcp apply; what each
-harness has is agm validate installed's. SPEC: as wsm ls takes one" --arg "[spec]" \
+harness has is agm installation validate's. SPEC: as wsm ls takes one" --arg "[spec]" \
   --opt "-a --all: Every organisation's, wherever you are (ANFS_SCOPE=directory)" \
   --example "agm mcp ls anfs" --example "agm mcp ls --all --json" \
   --table "SERVER:server SPACE:space KIND:kind :name :dir :entry{}"
@@ -611,7 +611,7 @@ complete_harness() {
   ppm list --all --meta harness --json 2>/dev/null | yq -p json -oy -r '.[] | (.value | from_json | .name) // (.package | sub(".*/"; ""))' 2>/dev/null || true
 }
 
-# --- sync and validate installed ------------------------------------------------------------------
+# --- sync and installation validate ------------------------------------------------------------------
 
 # A path as a harness package writes it (~/x): expanded
 _agm_expand() { REPLY="$1"; [[ "$REPLY" != "~/"* ]] || REPLY="$HOME/${REPLY#\~/}"; [[ "$REPLY" != "~" ]] || REPLY="$HOME"; }
@@ -683,7 +683,7 @@ _agm_drift_rows() {
       anfs_row "$name" hooks user skipped "no adapter"
     fi
   done
-  # sync (apply) wants only what it did above: the rows below are validate installed's, and it
+  # sync (apply) wants only what it did above: the rows below are installation validate's, and it
   # discards them (skills and MCP servers it syncs through their tools)
   [[ "$apply" != true ]] || return 0
   # the guard: each governed space's settings, and each harness's part in enforcing it
@@ -841,7 +841,7 @@ _agm_mcp_rows() {
   done < <(yq -p json -o tsv 'group_by(.space) | .[] | [.[0].space, .[0].dir, (map(.name) | join(" "))]' <<< "$json")
 }
 
-# agm validate installed [harness...]: the drift, what is declared against what each harness has
+# agm installation validate [harness...]: the drift, what is declared against what each harness has
 # (agm apply puts it there), as the validate group's rows. THING <harness>/<scope> (* every harness;
 # scope user, or a space), RULE the part (instructions, hooks, skills, mcp, guard, host). The
 # drift's own state starts a row's detail when not ok: missing or partial (agm apply, or what the
@@ -889,7 +889,7 @@ cli_validate_installed() {
 cmd_apply() {
   local failed=0
   if ${CLI_OPT[dry-run]:-false}; then
-    cli_run "validate installed" || true
+    cli_run "installation validate" || true
     return 0
   fi
   # instructions and hooks (said as they are done), then skills and MCP through their tools
@@ -904,7 +904,7 @@ cmd_apply() {
   else anfs_item "MCP servers" failed "wsm mcp apply"; failed=1
   fi
   anfs_summary "Gave every harness what is declared for it"
-  anfs_next "agm validate installed"
+  anfs_next "agm installation validate"
   return $failed
 }
 
@@ -1015,7 +1015,7 @@ _agm_host() {
     [[ -z "$tie" ]] || anfs_fail_next 69 "agm config set AGM_SESSION_HOST=<name>" "session hosts ${best%%$'\t'*}, $tie have the same priority: AGM_SESSION_HOST says which"
     found="$best"
   fi
-  [[ -n "$found" ]] || anfs_fail_next 69 "agm validate installed" "no session host${want:+ $want} is installed (a session agm starts runs in one)"
+  [[ -n "$found" ]] || anfs_fail_next 69 "agm installation validate" "no session host${want:+ $want} is installed (a session agm starts runs in one)"
   AGM_HOST="${found%%$'\t'*}" REPLY="${found#*$'\t'}"
 }
 
@@ -1120,7 +1120,7 @@ agm uses AGM_SESSION_HOST, else the installed one of the highest priority
   deliver <name> --wait  optional: until the turn it started ends
   check                 optional: whether this machine keeps its sessions
                         running after you log out, a line why; 0 yes, 1 no
-                        (agm validate installed's host rows)
+                        (agm installation validate's host rows)
 Every program a host starts gets AGM_SESSION_NAME, its name (agm session
 send's sender; agm coordinator claim's holder, agm:<name>).
 
@@ -1136,7 +1136,7 @@ the space by start order among the live ones; a space's path names the
 session that holds its coordinator (the lease's, never a label). agm starts
 sessions only in an organisation's spaces (agm session create refuses
 elsewhere). On herdr-core everything agm runs is in one session of the core,
-HC_SESSION=anfs. agm validate installed checks each session host installed.
+HC_SESSION=anfs. agm installation validate checks each session host installed.
 EOF
 }
 
@@ -1180,12 +1180,12 @@ harness what it needs. Its commands (69: one it does not have):
 A harness says which lifecycle events its adapter runs (agm help hooks) in
 its package.yml: meta.harness.hooks.events (start, idle, waiting,
 before-edit, stop); each it runs through `agm hook run <event>`. agm
-validate installed reports an event a space declares that a harness cannot
+installation validate reports an event a space declares that a harness cannot
 run (unsupported, a warning).
 
 agm apply links your instructions file (AGM_INSTRUCTIONS) where each harness
 reads a user's, and runs psm apply, wsm skill install and wsm mcp apply; agm
-validate installed says what differs (the drift): THING <harness>/<scope>
+installation validate says what differs (the drift): THING <harness>/<scope>
 (* every harness; user, or a space), RULE the part (instructions, hooks,
 skills, mcp, guard, host). Its detail starts with the drift's state when
 not ok: missing or partial (agm apply puts it there) and invalid fail,
@@ -1442,7 +1442,7 @@ A space governs its own repositories and delegates its child spaces' to them:
 except names only the space's own (a bare name). An id of another space's
 repository (<space>/<name>) is wrong: it is left out (the rest of the guard
 stands, so that repository is guarded by its own space's cascade), and agm
-guard show, agm validate installed and wsm validate name the space whose
+guard show, agm installation validate and wsm validate name the space whose
 space.yml states it.
 
 The person's escape, over every space's policy: this machine's overrides,
@@ -1460,7 +1460,7 @@ the person's skip is live (agm skip: at a terminal, never an agent's).
 The harnesses enforce it through their adapters (agm help harnesses): before
 an agent's edit the adapter's hook runs `agm hook run before-edit --json --
 <path>` (or agm guard check) and refuses the edit on block; it sets
-AGM_AGENT in the agent's shell. agm validate installed says, per harness,
+AGM_AGENT in the agent's shell. agm installation validate says, per harness,
 whether its hooks are in place.
 
 Files: the cache $XDG_CACHE_HOME/anfs/tools/agm/guard.tsv (found again when a space.yml,
@@ -1573,7 +1573,7 @@ cmd_hook_run() {
   _ah_event "$ev" "$s" "$dir" "$json"
 }
 
-# The drift's hook rows (agm validate installed): a space whose hooks are wrong; per harness with an adapter, each event a
+# The drift's hook rows (agm installation validate): a space whose hooks are wrong; per harness with an adapter, each event a
 # space declares that the harness cannot run (its package.yml's meta.harness.hooks.events)
 _agm_hook_rows() {
   local s ev acts from n name st pkg ver title cmd adapter sk ins mcp hooks evs
@@ -1636,7 +1636,7 @@ Every caller uses it: the harnesses' adapters (start, before-edit), the
 session host's (idle, waiting), cxm's (stop). Its --json: {event, space, dir,
 decision (deny, note, none), reason, text, actions: [{action, from, status,
 detail}]}. A harness says the events it runs in its package.yml
-(meta.harness.hooks.events); agm validate installed reports a declared
+(meta.harness.hooks.events); agm installation validate reports a declared
 event a harness cannot run (unsupported).
 EOF
 }

@@ -121,10 +121,10 @@ Every tool that ships a `<tool>.env` has the same `config` commands, for its own
 | `pcm config set PCM_HEALTH_TIMEOUT=300` | writes `pcm.local.env`, and warns when the environment sets the name too (it wins) |
 | `pcm config remove PCM_HEALTH_TIMEOUT` | takes the line out of `pcm.local.env`, never the shipped file |
 
-`set` and `show` refuse a name the tool does not declare. `anfs validate config` (and each
-tool's `<tool> validate config`) warns about a name in the local file or the environment that
+`set` and `show` refuse a name the tool does not declare. `anfs config validate` (and each
+tool's `<tool> config validate`) warns about a name in the local file or the environment that
 the tool does not declare, a typo or a setting gone, and about a setting the environment
-overrides; it never prints a value. `anfs validate tools` runs it for every installed tool. What
+overrides; it never prints a value. `anfs validate` runs it for every installed tool. What
 each setting does is in its line's comment (`config list` shows where the file is); each tool's
 commands are in its README ([Reference](../reference/README.md) lists them), anfs's own in
 [core's README](../../packages/core/README.md).

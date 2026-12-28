@@ -456,7 +456,7 @@ _anfs_migrate_files() {
 
 # --- validate's rows: nothing left at an old place ------------------------------------------------
 
-# `anfs validate installed`'s layout rows (anfs-384f5): a resource a person names is under its
+# `anfs installation validate`'s layout rows (anfs-384f5): a resource a person names is under its
 # organisation, tools/<tool> holds a tool's own files only. fail: the old roots holding anything
 # (data's spaces/ and jobs/), and under data's or cache's tools/<tool>/ a directory named as an
 # instance kind (the kinds with a path: spaces, jobs, machines, images, containers) or a part of one

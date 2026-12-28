@@ -162,7 +162,7 @@ cmd_session_list() {
       _agm_host; host="$REPLY"
       _agm_sessions "$host"
     else
-      anfs_warn "no session host is installed (agm validate installed): the headless sessions only"
+      anfs_warn "no session host is installed (agm installation validate): the headless sessions only"
     fi
   fi
   now=$EPOCHSECONDS
@@ -434,7 +434,7 @@ _agm_watch_lock() {
   if [[ "$pid" =~ ^[0-9]+$ && "$pid" != "$$" ]] && kill -0 "$pid" 2>/dev/null \
      && ps -o command= -p "$pid" 2>/dev/null | grep -q 'session watch'; then
     rmdir "$d" 2>/dev/null || true
-    anfs_fail 75 "agm session watch already runs (pid $pid; agm's service keeps one: agm validate installed)"
+    anfs_fail 75 "agm session watch already runs (pid $pid; agm's service keeps one: agm installation validate)"
   fi
   echo "$$" > "$f"
   rmdir "$d" 2>/dev/null || true
@@ -517,7 +517,7 @@ cmd___watch_check() {
   echo "a $how ($(anfs_display "$REPLY")) running agm session watch and agm __mirror, anfsd's state kept in agm's (ppm remove anfs/agm takes it away)"
 }
 
-# agm validate installed's row: the service, running or not
+# agm installation validate's row: the service, running or not
 _agm_watch_finding() {
   local st fix="ppm install -r anfs/agm"
   _agm_svc_lib

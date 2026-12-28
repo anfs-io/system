@@ -7,7 +7,7 @@
 #   git history show   each package's summary: its version's change, else how many files
 #   git diff           the installed packages a commit range of a source touches, for the install
 #                      after a merge (anfs-cmkek; it was ppm changed): PACKAGE STATUS NOTE
-#   git check pre-commit   core's: ppm validate package --staged (lib/ppm/validate.sh), no hook of
+#   git check pre-commit   core's: ppm validate --staged (lib/ppm/validate.sh), no hook of
 #                      ppm's own
 #
 # --repo is a source (anfs/kernel, as anfs source list names it; an organisation alone is its

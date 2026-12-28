@@ -94,5 +94,5 @@ the maturity units, a plan's parts, its size.
 Run `wim validate` (the items', units', catalogs', tags', `after:`'s and decisions' rules) and
 `dsm validate` (the store's: ids, references, links, git, documents) after changing the store, and
 fix what they flag (`THING RULE STATUS DETAIL`; exit 1 on a fail, `--strict` a warn too). A
-commit of items or units runs their own rules (`wim validate item|unit --staged`, core's
+commit of items or units runs their own rules (`wim item|unit validate --staged`, core's
 pre-commit) and is refused on a fail.

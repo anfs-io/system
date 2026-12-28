@@ -296,7 +296,7 @@ JSON
   # without the bus installed here: 69, nothing asked
   ag route apply
   [ "$status" -eq 69 ] || { echo "$output $stderr"; false; }
-  ANFS_TABLE= ag --json validate installed
+  ANFS_TABLE= ag --json installation validate
   [[ "$output" == *'"thing":"projection","rule":"routes","status":"skip","detail":"the bus cannot be asked: NATS is not set up here'* ]] || { echo "$output"; false; }
   nats_real_up
   export ANFS_HOST=hosta
@@ -320,11 +320,11 @@ JSON
   [ -n "$rev" ] && [ "$(nats_real_as reader kv get agm routes.hosta.abcde23456 | grep -o 'revision: [0-9]*')" = "$rev" ]
   # a space changed and one gone: published and removed; another host's key is left alone
   nats_real_as agm kv put agm routes.hostb.zzzzz23456 '{"id":"zzzzz23456"}' >/dev/null
-  # validate installed compares the projection with the files (anfs-1e99h Q13): in step, then not
-  ANFS_TABLE= ag --json validate installed
+  # installation validate compares the projection with the files (anfs-1e99h Q13): in step, then not
+  ANFS_TABLE= ag --json installation validate
   [[ "$output" == *'"thing":"anfs-dev","rule":"projection","status":"ok"'* ]] || { echo "$output"; false; }
   yq -i -p json -o json 'del(.[1]) | .[0].sections.agm.routes[0].name = "fix-it"' "$STUB/wsm.json"
-  ANFS_TABLE= ag --json validate installed
+  ANFS_TABLE= ag --json installation validate
   [ "$status" -eq 1 ] && [[ "$output" == *'"thing":"anfs-dev","rule":"projection","status":"fail"'*"is not as its space.yml says"* &&
     "$output" == *'"thing":"bbbbb23456","rule":"projection","status":"warn"'* ]] || { echo "$output"; false; }
   ag route apply

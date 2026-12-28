@@ -1,5 +1,5 @@
 # tsm's prerequisites: the manual, tailnet-side setup (tsm help prereqs, a help topic), and the
-# parts that can be checked from here (tsm validate installed, the validate family's rows).
+# parts that can be checked from here (tsm installation validate, the validate family's rows).
 #
 # Split in two deliberately. The checklist is things only you can do, in the admin
 # console, once per tailnet. The checks below are the mistakes that actually recur,
@@ -40,7 +40,7 @@ ${bold}3. Store the secret where your secrets tool reads it${nc}
 
 $(_prereq_ssh_acl_section "$bold" "$dim" "$nc")
 
-What can be checked from this machine: tsm validate installed.
+What can be checked from this machine: tsm installation validate.
 EOF
 }
 

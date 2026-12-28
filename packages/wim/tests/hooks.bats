@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # wim at core's pre-commit (anfs-g2buy): the items and units the index changes are held to their
-# own rules (wim validate item|unit --staged, the runner's for the tools whose kinds the index
+# own rules (wim item|unit validate --staged, the runner's for the tools whose kinds the index
 # changes), each a row of the validate group's, on stderr; a fail refuses the commit. The repos
 # use the runner (distro/lib/anfs/git-hooks) through core.hooksPath, its checkers wim's pre-commit
 # and dsm's commit-msg (ANFS_GIT_CHECKERS).
@@ -23,7 +23,7 @@ setup() {
 # commit in <repo> with <message>: its stderr into $output, its status into $status
 commit() { run git -C "$HOME/$1" commit -q --allow-empty -m "$2"; }
 
-@test "pre-commit: the items and units the index changes, their own rules (wim validate item|unit --staged): a fail refuses, a warn is said" {
+@test "pre-commit: the items and units the index changes, their own rules (wim item|unit validate --staged): a fail refuses, a warn is said" {
   file docs/items/anfs-k3q7-one.md '---\ntype: item\nid: anfs-k3q7\ntitle: One\nkind: chore\nstate: ready\nunit: nope\n---\n# One\n'
   file docs/units/alpha.md '---\ntype: unit\nid: alpha\nobjective: The first.\nstate: active\ncolour: red\n---\n'
   git -C "$HOME/docs" add items units
@@ -32,7 +32,7 @@ commit() { run git -C "$HOME/$1" commit -q --allow-empty -m "$2"; }
   [ "$status" -ne 0 ]
   [[ "$output" == *"items/anfs-k3q7-one.md"*"enum"*"fail"*"kind: chore is not one of"* ]] || { echo "$output"; false; }
   [[ "$output" == *"units/alpha.md"*"field"*"warn"*"unknown field: colour"* ]]
-  # a unit no file names is the store's rule (validate store), not the record's
+  # a unit no file names is the store's rule (wim validate), not the record's
   [[ "$output" != *"nope"* ]]
   [ "$(git -C "$HOME/docs" rev-list --count HEAD)" -eq "$before" ]
   # as the index holds it: fixed and staged, the commit is made, the warn said
@@ -43,12 +43,12 @@ commit() { run git -C "$HOME/$1" commit -q --allow-empty -m "$2"; }
   [[ "$output" == *"unknown field: colour"* && "$output" != *"kind: chore"* ]]
   # the rows of one record, by its file or id, and of every one
   cd "$HOME/docs"
-  run wim validate item items/anfs-k3q7-one.md --json
+  run wim item validate items/anfs-k3q7-one.md --json
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '.[0] | .thing + " " + .rule + " " + .status')" = "items/anfs-k3q7-one.md item ok" ]
-  run wim validate unit
+  run wim unit validate
   [ "$status" -eq 0 ]
   [[ "$output" == *$'units/alpha.md\tfield\twarn\tunknown field: colour'* ]]
-  run wim validate unit --strict
+  run wim unit validate --strict
   [ "$status" -eq 1 ]
 }

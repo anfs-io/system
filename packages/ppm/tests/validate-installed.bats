@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# ppm validate installed (the validate group's, anfs-g2buy; lib/ppm/validate-installed.sh): every
+# ppm installation validate (the validate group's, anfs-g2buy; lib/ppm/validate-installed.sh): every
 # installed package's links, read-only, a row each (rule link): ok; missing, wrong, in the way,
 # missing src a fail; gone a warn; the layer rule (a higher installed layer's link is ok for the
 # lower one); the names given; exit 1 on a fail. ppm's libs and anfs's are sourced from this
@@ -49,11 +49,11 @@ setup() {
   PPM_INSTALLED_DIR="$HOME/.local/state/anfs/tools/ppm/installed"
   mkdir -p "$PPM_INSTALLED_DIR"
   # the group's sub-command, as cli.sh declares it
-  cli_cmd "validate installed" "Links" --arg "[name...]" --opt "-a --all: Every row" --opt "--strict: A warn fails" \
+  cli_cmd "installation validate" "Links" --arg "[name...]" --opt "-a --all: Every row" --opt "--strict: A warn fails" \
     --table "$_CLI_VALIDATE_TABLE"
 }
 
-check() { cli_run "validate installed" "$@"; }
+check() { cli_run "installation validate" "$@"; }
 
 # pkg <repo> <name> <file>...: a package in a source with those files under home/
 pkg() {
@@ -102,7 +102,7 @@ state() {
   ANFS_TABLE=aligned run check
   [ "$status" -eq 0 ]
   # (and the time, a second or more in: the test's shell has run that long)
-  [[ "$output" == "ppm validate installed: 3 ok" || "$output" == "ppm validate installed: 3 ok in "* ]]
+  [[ "$output" == "ppm installation validate: 3 ok" || "$output" == "ppm installation validate: 3 ok in "* ]]
 }
 
 @test "missing, wrong, in the way: fails, listed with their fixes, exit 1; nothing is changed" {
@@ -121,7 +121,7 @@ state() {
   [ "$(jq -r '.[] | select(.thing == "stack/git") | .fix' <<< "$output" | sort -u | tr '\n' ' ')" = "ppm install -f stack/git ppm install -r stack/git " ]
   ANFS_TABLE=aligned run check
   [ "$status" -eq 1 ]
-  [[ "$output" == *"ppm validate installed: 3 fail"* ]]
+  [[ "$output" == *"ppm installation validate: 3 fail"* ]]
   [[ "$output" == *"~/.zshrc: missing"* ]]
 }
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ppm validate installed: every installed package's links, as they are on this machine, in the
+# ppm installation validate: every installed package's links, as they are on this machine, in the
 # validate group's rows (lib/anfs/validate.sh, anfs-g2buy): cli_validate_installed. Read-only.
 #
 # What a package placed is its tracker's (files: the links into its home/, a directory link as one
@@ -99,7 +99,7 @@ cli_validate_installed() {
       IFS="$us" read -r _ q _ _ <<< "${rows[$i]}"
       [[ -n "${total[$q]:-}" ]] || { total[$q]=1; pkgs+=("$q"); args+=("${home_of[$q]}" "$PPM_ROOT" "${lists[$q]}"); }
     done
-    anfs_link_check "${args[@]}" > /dev/null || { rm -rf -- "$tmp"; anfs_die "validate installed: could not read the links"; }
+    anfs_link_check "${args[@]}" > /dev/null || { rm -rf -- "$tmp"; anfs_die "installation validate: could not read the links"; }
     # _ANFS_ST is in triplet order: map it back through each package's rows
     n=0
     for q in "${pkgs[@]}"; do

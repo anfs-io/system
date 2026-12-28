@@ -22,7 +22,7 @@ setup() {
   export HOME="$T/home"
   mkdir -p "$HOME/.local/bin" "$HOME/.local/lib" "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources" "$T/out"
   export ANFS_LIB="$(cd "$PKGS/../distro/lib/anfs" && pwd)"
-  # core/nats's bus.sh (anfs validate events finds anfsd through it): the bus stack's
+  # core/nats's bus.sh (anfs event validate finds anfsd through it): the bus stack's
   mkdir -p "$HOME/.local/lib/anfs.d"
   ln -s "$PKGS/nats/home/.local/lib/anfs.d/nats" "$HOME/.local/lib/anfs.d/nats"
   ln -s "$PKGS/../distro/bin/anfs" "$HOME/.local/bin/anfs"
@@ -563,7 +563,7 @@ layers() {
   [ "${lines[4]}" = io.cnfs.appwork.worker.started ]
 }
 
-# anfs validate events runs ANFSD_BIN (the stub keeps its arguments in $T/args, prints STUB_OUT,
+# anfs event validate runs ANFSD_BIN (the stub keeps its arguments in $T/args, prints STUB_OUT,
 # anfsd's FILE:LINE RULE message lines, then its count, and exits STUB_RC)
 stub_anfsd() {
   printf '#!/bin/sh
@@ -581,10 +581,10 @@ exit ${STUB_RC:-0}
 va() {
   local -a vars=()
   while [[ "${1:-}" == *=* ]]; do vars+=("$1"); shift; done
-  clean "${vars[@]}" anfs validate events "$@"
+  clean "${vars[@]}" anfs event validate "$@"
 }
 
-@test "anfs validate events: every scope's month files (both of a month), specs, files and - through anfsd validate; its lines the group's rows" {
+@test "anfs event validate: every scope's month files (both of a month), specs, files and - through anfsd validate; its lines the group's rows" {
   layers
   some_events
   stub_anfsd
@@ -606,7 +606,7 @@ $bad" ]
   [ "$(jq -r '.[] | select(.file == "'"$f1"'") | "\(.rule) \(.status) \(.line) \(.detail)"' <<< "$output")" = "noncanonical warn 2 valid, but not the spool's canonical form" ]
   [ "$(jq -r '.[] | select(.file == "'"$f2"'") | "\(.rule) \(.status)"' <<< "$output")" = "events ok" ]
   # stdin
-  run --separate-stderr bash -c 'printf "{}\n" | env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$1" PATH="$1/.local/bin:$2" USER=tester ANFS_LOG=off ANFSD_BIN="$3" anfs validate events - --json' _ "$HOME" "$SYSPATH" "$T/anfsd"
+  run --separate-stderr bash -c 'printf "{}\n" | env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$1" PATH="$1/.local/bin:$2" USER=tester ANFS_LOG=off ANFSD_BIN="$3" anfs event validate - --json' _ "$HOME" "$SYSPATH" "$T/anfsd"
   [ "$status" -eq 0 ] && [ "$(cat "$T/args")" = "-
 stdin: {}" ] && [ "$(jq -r '.[] | "\(.thing) \(.status)"' <<< "$output")" = "stdin ok" ] || { echo "$status $output $stderr"; false; }
   # no anfsd: a fail row naming anfs/anfsd, its fix; bash validates nothing itself
@@ -624,8 +624,8 @@ stdin: {}" ] && [ "$(jq -r '.[] | "\(.thing) \(.status)"' <<< "$output")" = "std
   rm -rf "$EV"
   run --separate-stderr va ANFSD_BIN="$T/anfsd"
   [ "$status" -eq 0 ] && [[ "$output" == *"events"*"skip"*"no event files"* ]] || { echo "$status $output $stderr"; false; }
-  # the old command is gone
-  run --separate-stderr ev validate
+  # the old order is gone (anfs validate is the machine's, and takes no subject)
+  run --separate-stderr clean anfs validate events
   [ "$status" -eq 64 ]
 }
 

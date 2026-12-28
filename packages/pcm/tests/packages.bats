@@ -34,7 +34,7 @@ validate() {
   run validate_services "$@"
 }
 
-# What this host has for it (pcm validate installed's rules, up's preflight): the allowed mounts
+# What this host has for it (pcm installation validate's rules, up's preflight): the allowed mounts
 validate_host() {
   load_sources
   run validate_host_services "$@"
@@ -135,7 +135,7 @@ services:
   grep -qxF "ppm install -y --if-missing --by container:b/ui nats" "$PPM_CALLS"
 }
 
-@test "validate installed: a missing allowed mount of a service with depends: says up installs them" {
+@test "installation validate: a missing allowed mount of a service with depends: says up installs them" {
   OSTYPE=linux-gnu   # macOS does not check allowed mounts on the host (they are in the VM)
   manifest b "depends: [nats]"
   define "$T/src/b/containers" ui "x-pcm:
@@ -162,7 +162,7 @@ services:
   [ "$status" -eq 0 ]
 }
 
-@test "validate installed: a missing allowed mount of a service with no depends: is an error" {
+@test "installation validate: a missing allowed mount of a service with no depends: is an error" {
   OSTYPE=linux-gnu
   define "$T/src/b/containers" ui "x-pcm:
   allow_mounts:
@@ -177,7 +177,7 @@ services:
   [[ "$output" == *"allowed mount '$T/nope/reader' ($T/nope/reader) does not exist"* ]]
 }
 
-@test "validate installed: a missing allowed mount under the service's own volumes is up's to make, not an error" {
+@test "installation validate: a missing allowed mount under the service's own volumes is up's to make, not an error" {
   OSTYPE=linux-gnu
   define "$T/src/b/containers" ui "x-pcm:
   allow_mounts:

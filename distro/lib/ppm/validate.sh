@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# ppm validate package: each package against its rules, in the validate group's rows (lib/anfs/
-# validate.sh, anfs-g2buy): cli_validate_package, the kind packages' (`ppm validate package`, the
+# ppm validate: each package against its rules, in the validate group's rows (lib/anfs/
+# validate.sh, anfs-g2buy): cli_validate_package, the kind packages' (`ppm validate`, the
 # group's default: `ppm validate pcm`). Read-only, static.
 #
 # THE MANIFEST, every package's (one yq for them all): package.yml (fail: none, it does not parse,
@@ -10,7 +10,7 @@
 # which ppm install then refuses; skip when that is not known). That anfs: the package's own
 # source's when it is core (distro/lib/anfs/VERSION beside its packages/), else core's
 # (ANFS_CORE_DIR), else this ppm's. anfs tool validate shows these rows (anfs-y7xwg), from
-# `ppm validate package <dir> --json`.
+# `ppm validate <dir> --json`.
 #
 # THE LAYER (anfs-k61py, task 2), a package's by name (a source's: the layer is a mark, the rule
 # what it may depend on; repos do not move):
@@ -35,7 +35,7 @@
 # a package that depends on itself as <org>/<name> is one too; its own name bare is its other
 # organisations' layers, installed with it, no edge). ppm install's resolver does not detect a
 # cycle, so it is caught here, where the manifest is written: static, before anything is installed
-# (an installed package no source has any more has no manifest to read, and validate installed
+# (an installed package no source has any more has no manifest to read, and installation validate
 # checks its links, not what it declares).
 #
 # WHICH: those named (a name, <org>/<name>, <org>/ for an organisation's; one no source has fails),
@@ -148,7 +148,7 @@ _ppm_v_manifest() {
   fi
 }
 
-# ppm validate package [package|dir...]
+# ppm validate [package|dir...]
 cli_validate_package() {
   local q f a d dq dl status why warn n org meta w
   local -a ids=() files=() want=() dirs=()

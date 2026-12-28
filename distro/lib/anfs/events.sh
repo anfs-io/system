@@ -899,9 +899,9 @@ _anfs_ev_cur_line() {
   ${CLI_OPT[once]:-false}
 }
 
-# --- validate events ---------------------------------------------------------------------------
+# --- event validate ----------------------------------------------------------------------------
 
-# `anfs validate events` (the validate group's events, lib/anfs/validate.sh's rows): the month files
+# `anfs event validate` (the validate group's events, lib/anfs/validate.sh's rows): the month files
 # of the scopes the caller set (ANFS_EVENT_DIRS, or ANFS_EVENT_EVERY), and the FILEs given (- is
 # stdin), through `anfsd validate` (the one validator, anfs-io's runtime: bash has none of its own).
 # Its FILE:LINE RULE message lines become rows: the file, anfsd's rule, fail (noncanonical: warn,

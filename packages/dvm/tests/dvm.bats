@@ -255,7 +255,7 @@ invite_and_join() {
   d="$HOME/srcs/acme/devices"
   mkdir -p "$d/bad"
   printf 'owner: nobody\nos: macos\nidentities: {bus: nope, token: x}\njoins:\n  - {hub: mini, spaces: [globex/lab], state: sideways}\n' > "$d/bad/device.yml"
-  run dvm validate device --json
+  run dvm validate --json
   [ "$status" -eq 1 ]
   [ "$(jq_ '[.[] | select(.thing == "acme/bad") | .status + ":" + .rule] | sort | unique | join(",")')" = "fail:bus,fail:join,fail:owner,fail:secret,warn:space" ]
   [ "$(jq_ '[.[] | select(.thing == "acme/bad" and .rule == "owner")][0].fix')" = "hrm list" ]
@@ -267,13 +267,13 @@ invite_and_join() {
   [[ "$output" == *"state 'sideways'"* ]]
   [[ "$output" != *'"x"'* ]]
   # one named: its rows alone; a path, the record there; a name no source has, a fail row
-  run dvm validate device third --json
+  run dvm validate third --json
   [ "$status" -eq 0 ]
   [ "$(jq_ '[.[] | .thing] | unique | join(",")')" = acme/third ]
-  run dvm validate device "$d/bad" --json
+  run dvm validate "$d/bad" --json
   [ "$status" -eq 1 ]
   [ "$(jq_ '[.[] | .thing] | unique | join(",")')" = acme/bad ]
-  run dvm validate device nowhere --json
+  run dvm validate nowhere --json
   [ "$status" -eq 1 ]
   [ "$(jq_ '.[0].thing + " " + .[0].rule + " " + .[0].status')" = "nowhere record fail" ]
   run dvm lint

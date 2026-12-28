@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# rsm validate report (a resource's report.md, what rsm reads of it: static) and validate output
+# rsm validate (a resource's report.md, what rsm reads of it: static) and output validate
 # (a written report's narrative against its window's facts), in the validate group's rows.
 # Run: bats packages/rsm/tests/validate.bats </dev/null
 
@@ -18,7 +18,7 @@ report() { mkdir -p "$HOME/mine/reports/$1"; cat > "$HOME/mine/reports/$1/report
   [ "$(jq -r '[.[] | select(.status != "ok")] | length' <<< "$output")" = 0 ]
   [ "$(jq -r '[.[] | .thing] | sort | join(",")' <<< "$output")" = "anfs/digest,anfs/release-notes,anfs/rollup,anfs/weekly-summary" ]
   [ "$(jq -r '.[0].tool' <<< "$output")" = rsm ]
-  run rsm validate report weekly-summary --json
+  run rsm validate weekly-summary --json
   [ "$status" -eq 0 ]
   [ "$(jq -r '[.[] | .thing + " " + .rule + " " + .status] | join(",")' <<< "$output")" = "anfs/weekly-summary report ok" ]
   run rsm check x
@@ -29,7 +29,7 @@ report() { mkdir -p "$HOME/mine/reports/$1"; cat > "$HOME/mine/reports/$1/report
   report bad <<< $'---\nreads: [everything]\nchecks: trace\nwaits: maybe\nappendix: [x]\nseverity: {claim: huge, nope: minor}\nsince: yesterday\nschedule: sometimes\ntitle: [a]\nfoo: 1\n---\n\nThe reader.'
   report bare <<< $'---\ndescription: "Bare"\n---\n'
   report broken <<< $'---\nreads: [unclosed\n---\n\nbody'
-  run rsm validate report bad bare broken nowhere --json
+  run rsm validate bad bare broken nowhere --json
   [ "$status" -eq 1 ]
   [ "$(rules mine/bad)" = "fail:appendix,fail:reads,fail:schedule,fail:severity,fail:since,fail:title,fail:waits,warn:description,warn:key,warn:severity" ]
   [ "$(jq -r '[.[] | select(.thing == "mine/bad" and .rule == "key")][0].field' <<< "$output")" = foo ]
@@ -39,19 +39,19 @@ report() { mkdir -p "$HOME/mine/reports/$1"; cat > "$HOME/mine/reports/$1/report
   [ "$(rules mine/broken)" = "fail:front-matter" ]
   [ "$(rules nowhere)" = "fail:report" ]
   # warnings alone pass; --strict fails them
-  run rsm validate report bare
+  run rsm validate bare
   [ "$status" -eq 0 ]
-  run rsm validate report bare --strict
+  run rsm validate bare --strict
   [ "$status" -eq 1 ]
   # rsm show names validate for a resource whose front matter does not parse
   run rsm show broken
   [ "$status" -eq 1 ]
-  [[ "$output" == *"next: rsm validate report broken"* ]]
+  [[ "$output" == *"next: rsm validate broken"* ]]
 }
 
 @test "report: a path is the resource there; --staged validates what git's index holds" {
   report mine-weekly <<< $'---\ndescription: "Mine"\nreads: [space]\n---\n\nThe reader.'
-  run rsm validate report "$HOME/mine/reports/mine-weekly" --json
+  run rsm validate "$HOME/mine/reports/mine-weekly" --json
   [ "$status" -eq 0 ]
   [ "$(jq -r '.[0].thing' <<< "$output")" = mine/mine-weekly ]
   git -C "$HOME/mine" init -q -b main
@@ -77,14 +77,14 @@ report() { mkdir -p "$HOME/mine/reports/$1"; cat > "$HOME/mine/reports/$1/report
   rsm run weekly-summary --since "2026-12-15 00:00 +08" || true
   F="reports/2026-12-15T0600-weekly-summary.md"
   [ -f "$F" ]
-  run rsm validate output "$F" --json
+  run rsm output validate "$F" --json
   [ "$status" -eq 0 ]
   [ "$(jq -r '.[0].rule + " " + .[0].status' <<< "$output")" = "output ok" ]
   [ "$(jq -r '.[0].file' <<< "$output")" = "$(cd -P reports && pwd -P)/${F##*/}" ]
   printf -- '---\ntype: report\n---\n\n# Not one\n' > reports/other.md
-  run rsm validate output reports/other.md missing.md --json
+  run rsm output validate reports/other.md missing.md --json
   [ "$status" -eq 1 ]
   [ "$(jq -r '[.[] | .rule + ":" + .status] | join(",")' <<< "$output")" = "front-matter:fail,output:fail" ]
-  run rsm validate output
+  run rsm output validate
   [ "$status" -eq 64 ]
 }

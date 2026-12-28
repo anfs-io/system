@@ -54,7 +54,7 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   [[ "$output" == *"interface: is required for a bridged network"* ]]
   [[ "$output" == *"subnet: a bridged network's addresses are the LAN's"* ]]
   [[ "$output" == *"at most 11 characters"* ]]
-  # the networks alone: pmm validate machine is the machines'
+  # the networks alone: pmm validate is the machines'
   [ "$(cut -f1 <<< "$output" | sort -u | wc -l | tr -d ' ')" -eq 7 ]
 }
 

@@ -127,7 +127,7 @@ that package's live link at the same path with no `-f`, and takes the path off t
 tracker, so the other package's next version (without the file) has nothing to clear (anfs-7834
 was the first: `anfs-work`, from anfs-dev/dev). A dangling link into the sources is replaced anyway.
 
-`ppm validate installed [pkg...]` (the validate group's, core's `lib/anfs/validate.sh`) verifies
+`ppm installation validate [pkg...]` (the validate group's, core's `lib/anfs/validate.sh`) verifies
 what is placed, host-wide and read-only: every path an installed package's tracker holds, a row
 (THING the package, RULE `link`): `ok`, a `fail` when it is missing, wrong (a link elsewhere), in
 the way or its src missing (the package no longer has it), a `warn` when it is gone (no source has
@@ -152,11 +152,11 @@ directory:
   none). rsm's reports read their version bumps from it.
 - `ppm git history show <commit>`: each package the commit changed, its version's change.
 - `ppm git check pre-commit` (the hook runner calls it when the index changes a package): core's,
-  `ppm validate package --staged` in the validate group's rows, so a staged `package.yml` that is
+  `ppm validate --staged` in the validate group's rows, so a staged `package.yml` that is
   no YAML map, a `categories` that is no list or a `description` not one line, or
   a package's `package.yml` deleted alone, is refused.
 
-`ppm validate package [pkg...]` (`ppm validate [pkg...]`: the group's default) checks each
+`ppm validate [pkg...]` (`ppm validate [pkg...]`: the group's default) checks each
 package's manifest (`package.yml`: there, it parses as a YAML map; no version yet is ok, vrm freeze sets it; `categories`: a list; `description`: one quoted line under
 80, a MUST for a package that ships a command, optional otherwise; `anfs.min`: at or below the anfs
 it is developed against) and its layer (`meta: {layer: ...}`: core, agents, common,
@@ -170,7 +170,7 @@ Given a directory (a path: `/`, `.`, `~`), a package in a checkout, not installe
 package.yml's own rows alone. `ppm show <dir>` is that package too (several packages: each in
 turn), with what a checker needs: `scripts` (meta.scripts), `kinds` (meta.kinds, the defaults
 filled in) and, in --json only, `questions` (onboard's, as written). `anfs tool validate` reads a
-package through these two, never its package.yml (anfs-y7xwg). `ppm validate config` is core's
+package through these two, never its package.yml (anfs-y7xwg). `ppm config validate` is core's
 rules for ppm's settings.
 
 ## Who Asked: Removing and Pruning

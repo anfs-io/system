@@ -7,14 +7,14 @@
 # wim for validate only, after wim.sh, items.sh and graph.sh.
 
 # A unit's own rules, those no other file is needed for, into LINT: its type, its id (validate
-# unit's), objective and state, its fields (validate store's, and validate unit's alone)
+# unit's), objective and state, its fields (validate's, and unit validate's alone)
 _wim_lint_unit() {
   local u="$1" rel st key
   rel="${U_FILE[$u]}"
   REPLY="${U_FTYPE[$u]}"
   if [[ -z "$REPLY" ]]; then _lint "$rel" 1 type error "no type: a unit has type: unit"
   elif [[ "$REPLY" != unit ]]; then _lint "$rel" 1 type error "type: $REPLY in $WM_UDIR/: a unit has type: unit"; fi
-  # its id (its file's name): validate unit's alone, for pre-commit (WM_LINT_IDS); a store's ids
+  # its id (its file's name): unit validate's alone, for pre-commit (WM_LINT_IDS); a store's ids
   # are dsm validate's
   if [[ -n "${WM_LINT_IDS:-}" ]]; then
     local stem="${rel##*/}"; stem="${stem%.md}"
@@ -32,14 +32,14 @@ _wim_lint_unit() {
 }
 
 # An item's own rules, those no other file is needed for, into LINT: its type, its id (validate
-# item's), title, kind and state, its fields (validate store's, and validate item's alone)
+# item's), title, kind and state, its fields (validate's, and item validate's alone)
 _wim_lint_item() {
   local id="$1" rel title kind st key
   rel="${I_FILE[$id]}"
   REPLY="${I_FTYPE[$id]}"
   if [[ -z "$REPLY" ]]; then _lint "$rel" 1 type error "no type: an item has type: item"
   elif [[ "$REPLY" != item ]]; then _lint "$rel" 1 type error "type: $REPLY in $WM_IDIR/: an item has type: item"; fi
-  # its id (there, its pattern, the store's prefix, its file's name): validate item's alone, for
+  # its id (there, its pattern, the store's prefix, its file's name): item validate's alone, for
   # pre-commit (WM_LINT_IDS); a store's ids are dsm validate's
   if [[ -n "${WM_LINT_IDS:-}" ]]; then
     local stem="${rel##*/}"; stem="${stem%.md}"
@@ -324,10 +324,10 @@ _wim_findings() {
   return "$bad"
 }
 
-# wim validate store [dir] (the validate group's default): every work rule over the store, a row
+# wim validate [dir] (the validate group's default): every work rule over the store, a row
 # per finding; a clean one, an ok row of its counts
 _wim_validate_store() {
-  (( $# <= 1 )) || cli_usage_err "validate store: one store (a directory), or --repo or --space"
+  (( $# <= 1 )) || cli_usage_err "validate: one store (a directory), or --repo or --space"
   _wim_source "${1:-}"
   _wim_lint
   _wim_findings && anfs_finding "$(anfs_display "$WM_SRC")" store ok "clean (${#UNITS[@]} units, ${#ITEMS[@]} items)"
@@ -368,11 +368,11 @@ _wim_files_json() {
   REPLY="$out"
 }
 
-# wim validate item|unit [ref...], and pre-commit's (--staged: the records the index changes, as
+# wim item|unit validate [ref...], and pre-commit's (--staged: the records the index changes, as
 # staged, in a temp tree): each record's own rules, those no other file is needed for (its front
 # matter, type, id, title, kind, state, objective, fields: _wim_lint_item, _wim_lint_unit), so a
 # commit's check reads only what it commits. What needs the store (a unit or item named, the
-# prefix, the graph, git, the lists) is validate store's. A ref is a file (an item's or a unit's:
+# prefix, the graph, git, the lists) is validate's. A ref is a file (an item's or a unit's:
 # its store the directory above) or an id or unit of the current directory's store; none: every
 # one of it. An attachment or sidecar given is not one: left out
 _wim_validate_records() {
@@ -418,7 +418,7 @@ _wim_validate_records() {
   return 0
 }
 
-# The loaded records' own rules (validate item|unit's), their rows; each file's ok row when it had
+# The loaded records' own rules (item|unit validate's), their rows; each file's ok row when it had
 # no finding. <files>: the files given (absolute; else every record's)
 _wim_lint_records() {
   local noun="$1" what="$2" root="$3" ref rel

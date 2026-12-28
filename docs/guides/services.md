@@ -113,7 +113,7 @@ the same env and network.
 For a container you keep in a source (your own, or `~/.config/anfs/tools/pcm/containers/<name>/`) rather
 than a project, the same `x-pcm:` keys go in its `compose.yml`, and every variable it uses goes
 in its `.env.schema`: add the injected ones under `## Injected by pcm — do not set` as
-`@optional`. `pcm validate container <name>` checks it. The `pcm-containers` skill has your
+`@optional`. `pcm validate <name>` checks it. The `pcm-containers` skill has your
 agents write one.
 
 ### An app run on the host
@@ -205,6 +205,6 @@ aside rather than deleting it. Valkey has no upgrade hook yet, so a new Valkey m
 
 - `pcm show <service>`: where its data and settings are, its containers and ports.
 - `pcm logs <service>`; `pcm up -v` shows what podman compose and the hooks print.
-- `pcm validate`: every container's definition; `pcm validate installed <service>`: this
+- `pcm validate`: every container's definition; `pcm installation validate <service>`: this
   machine's settings for one.
 - Each container's README, in the directory `pcm path <service>` prints, has its particulars.

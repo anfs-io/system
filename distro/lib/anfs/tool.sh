@@ -6,7 +6,7 @@
 #   anfs tool validate <package>...                          the mechanical MUSTs, the validate
 #                                                            group's rows (lib/anfs/validate.sh:
 #                                                            THING RULE STATUS DETAIL), its tool
-#                                                            (anfs tool validate tool) the default
+#                                                            (anfs tool validate) the default
 #
 # THE STANDARD is core's AGENTS.md ("The Command Line", "Lists and --json", "Messages, Debugging and
 # the Log", "Configuration") and units/cli/06-ux-review's rules; the anfs-tool skill (the kernel's skills/)
@@ -45,7 +45,7 @@
 # Validate (anfs-g2buy): the tool has the validate group, and a validate <noun> for each kind it
 # keeps (the validate row, with kinds').
 # package.yml is ppm's, so this reads none (anfs-y7xwg): its own rows (package.yml, description,
-# anfs.min) are `ppm validate package <dir> --json`'s (tool ppm in --json), and its scripts, kinds, onboard questions and the
+# anfs.min) are `ppm validate <dir> --json`'s (tool ppm in --json), and its scripts, kinds, onboard questions and the
 # sibling packages' titles `ppm show <dir> --json`'s, the package a checkout's, not installed.
 #
 # Like everything in lib/anfs/ but bash.sh: functions only, the bash floor (5.2). Needs log.sh,
@@ -419,18 +419,18 @@ _tc_home() {
 }
 
 # The package-level checks of <dir>. package.yml's own (it parses with a version, the
-# description, meta.anfs.min) are ppm's: `ppm validate package <dir> --json`'s rows
+# description, meta.anfs.min) are ppm's: `ppm validate <dir> --json`'s rows
 # (lib/ppm/validate.sh), relayed as they are (tool ppm), anfs.min's after the onboard row
 _tc_package() {
   local pkg="$1" id="$2" name="${1##*/}" json err why th rule status detail file field fix tool
   local -a later=()
   anfs_tool_bin ppm
   err=$(mktemp "${TMPDIR:-/tmp}/anfs-tool-validate.XXXXXX")
-  json=$(ANFS_LIB="$ANFS_LIB_DIR" ANFS_TABLE=json "$REPLY" validate package "$pkg" --json 2>"$err" </dev/null) || true
+  json=$(ANFS_LIB="$ANFS_LIB_DIR" ANFS_TABLE=json "$REPLY" package validate "$pkg" --json 2>"$err" </dev/null) || true
   IFS= read -r why < "$err" || true
   rm -f "$err"
   if ! jq -e 'type == "array"' <<< "$json" >/dev/null 2>&1; then
-    _tc_row "$id" package.yml fail "ppm validate package cannot check it: ${why:-no rows}"
+    _tc_row "$id" package.yml fail "ppm validate cannot check it: ${why:-no rows}"
     json='[]'
   fi
   while IFS=$'\x1f' read -r -d $'\x1e' th rule status detail file field fix tool; do
@@ -927,7 +927,7 @@ _tc_dynamic() {
 # is not its first kind's noun, or none where the package's first kind is a resource or a record
 # (the noun is declared: cli.sh takes it off the command line; a first kind of state, none). A
 # command named by a short form (session new) names the verb instead (session create, typed new).
-# Outside the grammar: help, completion, the git, config, validate and section groups (core's),
+# Outside the grammar: help, completion, the git, config, installation and section groups (core's),
 # plumbing (__*), the API (rpc), dsm's index, env (what a shell evals), shell init, and a
 # --passthrough command (a door's tool, a CLI it wraps: named for what it hands its words to,
 # whatever its last word).
@@ -955,7 +955,7 @@ _tc_grammar() {
         _TC_GRAMMAR_NOUN="no CLI_NOUN (its first kind's noun: $1)"
       fi
     fi
-    case "$name" in help|completion|git|git\ *|config\ *|validate\ *|section\ *|__*|*\ __*|rpc|index|env|*\ env|shell\ init) continue ;; esac
+    case "$name" in help|completion|git|git\ *|config\ *|installation\ *|section\ *|__*|*\ __*|rpc|index|env|*\ env|shell\ init) continue ;; esac
     last="${full##* }" first="${full%% *}"
     # a --passthrough command is named for what it hands its words to (a door's tool, a wrapped
     # CLI): outside the grammar, whatever its last word
@@ -1079,29 +1079,28 @@ _tc_dry_run() {
 # `<noun> list` (or <name>, or <name> less its s: pmm image list, wim unit list; the group itself
 # when it is the list), the tool's first kind's also `list`, an entries kind its
 # catalog's (iso catalog list); a show likewise, or the tool's one `show` (wim show)
-# The validate row (the validate group, anfs-g2buy): the tool has the group (validate config:
-# cli_standard's), and a validate <noun> for each kind it keeps but a state kind; a validate of its own, not the
-# family's, warns (until its job, anfs-g2buy's step 3). <cmds>: the name of an array of its
-# commands (__summaries'), then the nouns of its kinds
+# The validate row (the validate family, anfs-g2buy, in anfs-gptfs Q23 b's order): the tool has
+# config validate (cli_standard's), and a <noun> validate for each kind it keeps but a state kind
+# (its first kind's typed validate: the noun implicit). <cmds>: the name of an array of its
+# commands (__summaries'), then the nouns of its kinds, the first kind's first
 # Usage: _tc_validate <tool> <id> <cmds> [noun...]
 _tc_validate() {
-  local t="$1" id="$2" noun
+  local t="$1" id="$2" noun first="${4:-}"
   local -n _tcv_cmds="$3"
   shift 3
   local -a miss=()
-  if [[ -z "${_tcv_cmds[validate config]:-}" ]]; then
-    if [[ -n "${_tcv_cmds[validate]:-}" ]]; then
-      _tc_row "$t" validate warn "a validate of its own, not the family's (validate <kind>, config, installed: cli_standard)"
-    else
-      _tc_row "$t" validate fail "no validate group (cli_standard's: validate config)"
-    fi
+  if [[ -z "${_tcv_cmds[config validate]:-}" ]]; then
+    _tc_row "$t" validate fail "no config validate (cli_standard's validate family)"
     return 0
   fi
-  for noun in "$@"; do [[ -n "${_tcv_cmds[validate $noun]:-}" ]] || miss+=("validate $noun"); done
+  for noun in "$@"; do
+    [[ -n "${_tcv_cmds[$noun validate]:-}" ]] || { [[ "$noun" == "$first" && -n "${_tcv_cmds[validate]:-}" ]]; } ||
+      miss+=("$noun validate")
+  done
   if (( ${#miss[@]} )); then _tc_row "$t" validate fail "no $(_tc_some "${miss[@]}") for a kind it keeps"
   else
-    local list="validate config"
-    for noun in "$@"; do list+=", validate $noun"; done
+    local list="config validate"
+    for noun in "$@"; do list+=", $noun validate"; done
     _tc_row "$t" validate ok "$list"
   fi
 }
@@ -1127,7 +1126,7 @@ _tc_kinds() {
   fi
   _tc_run "$bin" __summaries
   while IFS=$'\t' read -r -d '' name _; do cmds[$name]=1; done < "$_TC_T/out"
-  # the validate group's kinds are those with rules of their own: definitions and records; a
+  # the validate family's kinds are those with rules of their own: definitions and records; a
   # state kind (a machine's working data: sources, sessions) is named by the grammar only
   local -a nouns=() ruled=()
   for k in "${kinds[@]}"; do
@@ -1305,11 +1304,11 @@ _tc_some() {
   printf '%s' "$out"
 }
 
-# anfs tool validate <package>... (the validate group's tool: cli_validate_tool, its rows anfs_finding's)
+# anfs tool validate <package>... (cli_validate_tool, its rows anfs_finding's: the validate family's)
 anfs_tool_validate() {
   local spec pkg id t f scripts
   local -a pkgs=() ids=()
-  (( $# )) || cli_usage_err "validate tool: name a package (a name, <org>/<name>, or its directory)"
+  (( $# )) || cli_usage_err "validate: name a package (a name, <org>/<name>, or its directory)"
   anfs_require yq
   for spec in "$@"; do
     _anfs_tool_package "$spec" || anfs_die_next "ppm list --all '$spec'" "package '$spec' not found"

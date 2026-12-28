@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
-# anfs: the validate group every tool has (anfs-g2buy): is this thing right? What is written (a
-# kind's definitions and records, the tool's settings) and what the tool put on this machine. cli.sh
-# declares the commands (_cli_validate_declare in cli_standard, the subjects on first use) and
-# sources this on their first run:
+# anfs: the validate family every tool has (anfs-g2buy; its order anfs-gptfs Q23 b's): is this
+# thing right? What is written (a kind's definitions and records, the tool's settings) and what the
+# tool put on this machine. cli.sh declares the commands (_cli_validate_declare in cli_standard, the
+# subjects on first use) and sources this on their first run:
 #
-#   <tool> validate [<kind>] [NAME|PATH...] [--staged|--at REV]   a kind the tool keeps (the kinds
-#                                                        register: its noun), the first the default
-#   <tool> validate config                               its settings (core's rules, no tool code)
-#   <tool> validate installed [NAME...]                  what it put here, against its records
-#   anfs validate                                        every installed tool's config and installed
+#   <tool> [<kind>] validate [NAME|PATH...] [--staged|--at REV]   a kind the tool keeps (the kinds
+#                                                        register: its noun), the first's implicit
+#   <tool> config validate                               its settings (core's rules, no tool code)
+#   <tool> installation validate [NAME...]               what it put here, against its records
+#   anfs validate                                        the machine: every installed tool's config
+#                                                        and installation
 #
 # Every subject takes -a/--all (every row on a terminal, the ok ones too) and --strict (a warn
 # fails too). It only reads: no write, and a kind's validate is static: no network, no secrets, no
@@ -42,7 +43,7 @@
 # there; a row's thing and file in the tree are said as the repository's. The hook runner's
 # (anfs-0iq1y): `<tool> git check pre-commit` runs each kind's, in-process (anfs_validate_hook).
 # --AT REV (a kind's): the same, of the records as a commit holds them (every one, or those
-# named): the release gate's (`<tool> validate <kind> --at <tag>`, vrm gate).
+# named): the release gate's (`<tool> <kind> validate --at <tag>`, vrm gate).
 #
 # AT A GIT HOOK (`<tool> git check <hook>`, lib/anfs/git.sh): pre-commit is core's, no tool code:
 # each kind the tool keeps, --staged; another hook is the tool's cli_git_check_<hook>, which says
@@ -106,7 +107,7 @@ anfs_validate_counts() {
 anfs_validate_run() {
   _ANFS_V_ROWS=() _ANFS_V_N=()
   _anfs_validate_subject "$@"
-  anfs_validate_end "${CLI_TOOL:-} validate $REPLY"
+  anfs_validate_end "${CLI_TOOL:-}${CLI_COMMAND:+ $CLI_COMMAND}"
 }
 
 # A subject's rows, added to those found so far; its word for the summary into REPLY
@@ -119,8 +120,8 @@ _anfs_validate_subject() {
       fn="cli_validate_${what//-/_}"
       if ${CLI_OPT[staged]:-false} || [[ -n "${CLI_OPT[at]:-}" ]]; then
         ! ${CLI_OPT[staged]:-false} || [[ -z "${CLI_OPT[at]:-}" ]] ||
-          cli_usage_err "validate $what: --staged or --at: the index, or a commit"
-        ! ${CLI_OPT[staged]:-false} || (( $# == 0 )) || cli_usage_err "validate $what: --staged validates what the index holds: no names too"
+          cli_usage_err "$what validate: --staged or --at: the index, or a commit"
+        ! ${CLI_OPT[staged]:-false} || (( $# == 0 )) || cli_usage_err "$what validate: --staged validates what the index holds: no names too"
         _anfs_validate_tree "$what" "$fn" "${CLI_OPT[at]:-}" "$@"
       elif declare -F "$fn" >/dev/null; then
         "$fn" "$@"
@@ -306,11 +307,10 @@ _anfs_validate_runtime() {
 
 # --- anfs validate: the machine ------------------------------------------------------------------
 
-# Every tool's `validate config --json` and `validate installed --json` (through their commands,
-# never their files), its rows relayed with the tool's name, the tools run side by side. <tool>
-# TAB <bin> lines on stdin (fed, not piped: the rows are the calling shell's). A tool that has no
-# validate group yet (its own validate, until its job) is a skip row; one whose run gives no JSON,
-# a fail.
+# Every tool's `config validate --json` and `installation validate --json` (through their
+# commands, never their files), its rows relayed with the tool's name, the tools run side by side.
+# <tool> TAB <bin> lines on stdin (fed, not piped: the rows are the calling shell's). A tool that
+# has no config validate (not on core's cli.sh) is a skip row; one whose run gives no JSON, a fail.
 # Usage: anfs_validate_tools < <(...)
 anfs_validate_tools() {
   local tool bin dir sub out err rc th ru st de fi li fe fx to
@@ -321,13 +321,13 @@ anfs_validate_tools() {
     tools+=("$tool") bins+=("$bin")
     (
       sums=$(ANFS_LOG=off "$bin" __summaries </dev/null 2>/dev/null | tr '\0' '\n') || sums=""
-      for sub in config installed; do
-        grep -q "^validate $sub"$'\t' <<< "$sums" || continue
+      for sub in config installation; do
+        grep -q "^$sub validate"$'\t' <<< "$sums" || continue
         rc=0
-        ANFS_LOG=off ANFS_TABLE=json "$bin" validate "$sub" --json </dev/null >"$dir/$tool.$sub.json" 2>"$dir/$tool.$sub.err" || rc=$?
+        ANFS_LOG=off ANFS_TABLE=json "$bin" "$sub" validate --json </dev/null >"$dir/$tool.$sub.json" 2>"$dir/$tool.$sub.err" || rc=$?
         echo "$rc" > "$dir/$tool.$sub.rc"
       done
-      grep -q "^validate config"$'\t' <<< "$sums" || : > "$dir/$tool.none"
+      grep -q "^config validate"$'\t' <<< "$sums" || : > "$dir/$tool.none"
     ) &
   done
   wait
@@ -335,16 +335,16 @@ anfs_validate_tools() {
   for i in "${!tools[@]}"; do
     tool="${tools[$i]}"
     if [[ -f "$dir/$tool.none" ]]; then
-      anfs_finding "$tool" validate skip "no validate group yet (its own validate, until its job)" tool="$tool"
+      anfs_finding "$tool" validate skip "no config validate (not on core's validate family)" tool="$tool"
       continue
     fi
-    for sub in config installed; do
+    for sub in config installation; do
       [[ -f "$dir/$tool.$sub.rc" ]] || continue
       out="$dir/$tool.$sub.json"
       if ! jq -e 'type == "array"' "$out" >/dev/null 2>&1; then
         IFS= read -r err < "$dir/$tool.$sub.err" || true
-        anfs_finding "$tool" "$sub" fail "$tool validate $sub --json gave no rows (exit $(cat "$dir/$tool.$sub.rc"))${err:+: $err}" \
-          fix="$tool validate $sub" tool="$tool"
+        anfs_finding "$tool" "$sub" fail "$tool $sub validate --json gave no rows (exit $(cat "$dir/$tool.$sub.rc"))${err:+: $err}" \
+          fix="$tool $sub validate" tool="$tool"
         continue
       fi
       while IFS=$'\x1f' read -r -d $'\x1e' th ru st de fi li fe fx to; do

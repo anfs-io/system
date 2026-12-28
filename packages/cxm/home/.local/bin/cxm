@@ -73,7 +73,7 @@ cli_cmd "context show" "A space's context: its definition, its latest record, CO
 cli_cmd "context path" "The path of a space's CONTEXT.md (--record: its latest record)" --arg "[space]" \
   --opt "--record: The latest record in the document store instead" \
   --result text --example "cxm path anfs"
-# validate context: the validate group's (cli_standard), contexts a state kind of the register
+# context validate: the validate group's (cli_standard), contexts a state kind of the register
 # (no validate derived for a state kind); its rules are cli_validate_context's
 CLI_VALIDATE_KINDS=context
 CLI_VALIDATE_ARG[context]="[space...]"
@@ -86,7 +86,7 @@ a cxm.context in its space.yml. Each setting is one cxm reads, in its shape
 help contexts): a row a problem, the setting as field. A space named
 without cxm.context is a skip (cxm create gives it one)."
 CLI_VALIDATE_EXAMPLES[context]="cxm validate  # every space with a cxm.context
-cxm validate context anfs --json"
+cxm validate anfs --json"
 cli_cmd "context create" "Give a space a cxm.context in its space.yml, with the defaults
 
 Written into the space's source (where its space.yml is): its cxm: block,
@@ -190,7 +190,7 @@ _cx_lib() {
 # The space (_cx_space) and its definition, or a failure naming what is wrong
 _cx_space_def() {
   _cx_space "${1:-}"
-  _cx_def || anfs_fail_next 1 "cxm validate context $CX_SPACE" "$CX_SPACE: cxm.context is wrong: ${CX_PROBLEMS%%$'\n'*}"
+  _cx_def || anfs_fail_next 1 "cxm validate $CX_SPACE" "$CX_SPACE: cxm.context is wrong: ${CX_PROBLEMS%%$'\n'*}"
 }
 
 # --- Lists ----------------------------------------------------------------------------------------
@@ -268,7 +268,7 @@ cmd_path() {
   fi
 }
 
-# cxm validate context [space...]: each space's cxm.context against what cxm reads (_cx_def, what
+# cxm validate [space...]: each space's cxm.context against what cxm reads (_cx_def, what
 # gather and render refuse on), as the validate group's rows: THING the space, RULE context, a fail
 # a problem (field the setting: cxm.context.schedule), one ok row for a space with none; a space named
 # without cxm.context, a skip (fix cxm create); one with no docs store, or none of that name, a fail.
@@ -426,7 +426,7 @@ cmd_gather() {
   _cx_now; now="$REPLY"
   for row in "${rows[@]}"; do
     _cx_space_row "$row"
-    if ! _cx_def; then anfs_warn "$CX_SPACE: cxm.context is wrong: ${CX_PROBLEMS%%$'\n'*} (cxm validate context $CX_SPACE)"; rc=1; continue; fi
+    if ! _cx_def; then anfs_warn "$CX_SPACE: cxm.context is wrong: ${CX_PROBLEMS%%$'\n'*} (cxm validate $CX_SPACE)"; rc=1; continue; fi
     if $due; then
       _cx_last_run; last="$REPLY"
       _cx_is_due "$(jq -r .schedule <<< "$CX_DEF")" "$now" "$last" || continue

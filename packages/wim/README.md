@@ -37,7 +37,7 @@ It depends on dsm (and sqlite3, through it).
 | `wim decision list` | The units' decisions, newest first (the ADRs: `dsm doc list --type adr`) |
 | `wim count --repo <id>...` | The items waiting on the person in many stores, in one call, each a count and its first rows, with the store's version (the ui's rail and Home; the questions and notices: `dsm count`) |
 | `wim validate [dir] [-a] [--strict]` | The store's work against the format: each item's and unit's own rules, the units' lists, the catalogs, tags, `after:` (refs, cycles), the decisions, `needs:`, done items whose commits are not merged: `THING RULE STATUS DETAIL`; exit 1 on a fail (`--strict`: a warn too). The store's own rules (files, ids, aliases, links, refs, documents, the register, the glossaries) are `dsm validate`'s |
-| `wim validate item\|unit [ref...] [--staged]` | Each item's or unit's own rules (front matter, type, id, title, kind, state, objective, fields): what core's pre-commit runs on the records a commit changes |
+| `wim item\|unit validate [ref...] [--staged]` | Each item's or unit's own rules (front matter, type, id, title, kind, state, objective, fields): what core's pre-commit runs on the records a commit changes |
 
 Every command has `--help`. Most take `--json`, and `--repo` / `--space` to address a store from
 anywhere, as dsm's do.

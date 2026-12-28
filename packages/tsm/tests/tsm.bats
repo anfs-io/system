@@ -254,7 +254,7 @@ EOF
   [[ "$output" != *TESTSECRET* ]]
 }
 
-@test "linux, not root, no operator: join, validate installed and show say so up front" {
+@test "linux, not root, no operator: join, installation validate and show say so up front" {
   stub_up
   export TSM_PLATFORM=linux
   ack
@@ -267,7 +267,7 @@ EOF
   [[ "$output" != *TESTSECRET* ]]
   run grep -c -e '^up --auth-key' -e '^sudo' "$TMP/argv.log"
   [ "$output" = 0 ]
-  run "$TSM" validate installed
+  run "$TSM" installation validate
   [[ "$output" == *"tsm join is refused"* ]]
   run "$TSM" show --json
   [ "$(yq -p json -r '.operator' <<< "$output")" = none ]
@@ -408,12 +408,12 @@ EOF
   [[ "$output" == *"config.example.yml"* ]]
 }
 
-@test "help prereqs runs without a config and without a tailnet; validate installed says the config is missing" {
+@test "help prereqs runs without a config and without a tailnet; installation validate says the config is missing" {
   rm -f "$XDG_CONFIG_HOME/tailscale/config.yml"
   run "$TSM" help prereqs
   [ "$status" -eq 0 ]
-  [[ "$output" == *"tagOwners"* && "$output" == *"tsm validate installed"* ]]
-  run "$TSM" validate installed
+  [[ "$output" == *"tagOwners"* && "$output" == *"tsm installation validate"* ]]
+  run "$TSM" installation validate
   [ "$status" -eq 1 ]
   [[ "$output" == *"config"*"fail"*"config.example.yml"* ]] || { echo "$output"; false; }
 }
@@ -426,14 +426,14 @@ EOF
   [[ "$output" != *"Grant SSH access"* ]]
 }
 
-@test "validate installed: the config, the credential, the tags and the operator, as rows" {
-  ANFS_TABLE=tsv run "$TSM" validate installed -a
+@test "installation validate: the config, the credential, the tags and the operator, as rows" {
+  ANFS_TABLE=tsv run "$TSM" installation validate -a
   [[ "$output" == *"config"$'\t'"ok"* ]] || { echo "$output"; false; }
   [[ "$output" == *"TS_AUTHKEY"$'\t'"credential"* ]]
   [[ "$output" == *"tags"$'\t'"ok"$'\t'"tag:server"* ]]
   [[ "$output" == *"tailscale"$'\t'"operator"* ]]
   [[ "$output" != *TESTSECRET* ]]
-  run "$TSM" validate installed --json
+  run "$TSM" installation validate --json
   [ "$(jq '[.[] | select(.rule == "tags")] | length' <<< "$output")" -ge 1 ] || { echo "$output"; false; }
 }
 
@@ -816,7 +816,7 @@ EOF2
   [ "$("$TSM" __grant render | tr '\0' '|')" = 'write|render|' ]
   [ "$("$TSM" __schema | yq -p json -o json -I0 '[.methods[] | select(.["x-anfs-grant"] == "terminal") | .name]')" = '["tsm.node.join","tsm.node.apply","tsm.serve.apply"]' ]
 
-  [ "$("$TSM" __schema | yq -p json -o json -I0 '[.methods[] | select(.["x-anfs-grant"] == "read") | .name]')" = '["tsm.node.status","tsm.serve.list","tsm.node.show","tsm.config.list","tsm.config.show","tsm.git.history.list","tsm.git.history.show","tsm.git.diff","tsm.git.status","tsm.git.check","tsm.validate.config","tsm.validate.installed"]' ]
+  [ "$("$TSM" __schema | yq -p json -o json -I0 '[.methods[] | select(.["x-anfs-grant"] == "read") | .name]')" = '["tsm.node.status","tsm.serve.list","tsm.node.show","tsm.config.list","tsm.config.show","tsm.git.history.list","tsm.git.history.show","tsm.git.diff","tsm.git.status","tsm.git.check","tsm.config.validate","tsm.installation.validate"]' ]
 }
 
 # The secrets tool (TSM_SECRETS_CMD, TSM_SECRETS_FILES): tsm names none; a host's settings do
@@ -832,12 +832,12 @@ STUB
   chmod +x "$TMP/bin/vault"
 }
 
-@test "no secrets tool set: the key is the environment's; show says none is set; validate installed says to export it" {
+@test "no secrets tool set: the key is the environment's; show says none is set; installation validate says to export it" {
   unset TS_AUTHKEY
   run "$TSM" show
   [ "$status" -eq 0 ]
   [[ "$output" == *"none set"* ]]
-  run "$TSM" validate installed
+  run "$TSM" installation validate
   [[ "$output" == *"no secrets tool (TSM_SECRETS_CMD)"* ]]
 }
 
@@ -857,7 +857,7 @@ STUB
   vault_stub
   unset TS_AUTHKEY
   export TSM_SECRETS_CMD=vault TSM_SECRETS_FILES="secrets.toml"
-  run "$TSM" validate installed -a
+  run "$TSM" installation validate -a
   ! grep -q '^vault exec' "$TMP/vault.log"
   grep -qx 'vault get TS_AUTHKEY' "$TMP/vault.log"
   [[ "$output" == *"TS_AUTHKEY"*"resolves: an OAuth client secret"* ]] || { echo "$output"; false; }

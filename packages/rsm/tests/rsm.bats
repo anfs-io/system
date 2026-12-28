@@ -21,7 +21,7 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
   [ "$status" -eq 0 ]
   (( ${#lines[@]} <= 80 )) && (( $(widest) <= 80 ))
   [ "$bare" != "$short" ] && [ "$short" != "$output" ]
-  for c in list show "entry list" "fact list" "activity show" run "output list" validate "validate report" "validate output"; do
+  for c in list show "entry list" "fact list" "activity show" run "output list" validate "report validate" "output validate"; do
     run rsm $c --help
     [ "$status" -eq 0 ]
     (( ${#lines[@]} <= 60 )) && (( $(widest) <= 80 ))

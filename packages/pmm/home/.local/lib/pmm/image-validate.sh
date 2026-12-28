@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# pmm library: checking image resources; pmm validate image (cli_validate_image, the validate
+# pmm library: checking image resources; pmm image validate (cli_validate_image, the validate
 # group's: validate.sh's rows). Sourced by ~/.local/bin/pmm; functions only. _v_err and _v_warn,
 # and their counters, are validate.sh's.
 #
@@ -211,12 +211,12 @@ validate_image_quiet() {
   _pmm_v_lib
   _ANFS_V_ROWS=() _ANFS_V_N=()
   _pmm_v_image "$1"
-  _pmm_v_said "validate image"
+  _pmm_v_said "image validate"
   (( ${_ANFS_V_N[fail]:-0} == 0 ))
 }
 
-# `pmm validate image [image|DIR...]`: those named, or every one; the images' catalog loaded for
-# it (a git hook runs each kind in one process: validate machine loads the machines' again)
+# `pmm image validate [image|DIR...]`: those named, or every one; the images' catalog loaded for
+# it (a git hook runs each kind in one process: machine validate loads the machines' again)
 cli_validate_image() {
   local spec id
   local -a ids=() dirs=()

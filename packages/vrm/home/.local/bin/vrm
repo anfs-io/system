@@ -8,8 +8,8 @@
 #
 #   cut      the window: from where the last release ended (its record in the docs store, else
 #            the parts' last release tags) to each part's branch now; the version
-#   gate     the validate family on each part's repo at the cut (anfs validate source, each
-#            tool's validate <noun> --at, the hooks path from anfs validate installed): a fail
+#   gate     the validate family on each part's repo at the cut (anfs source validate, each
+#            tool's validate <noun> --at, the hooks path from anfs installation validate): a fail
 #            stops it; rsm's reconcile of the window (the notes' report resource): blocking
 #            findings stop it (the resource's gate.waits), unless the person goes on past them
 #            (asked at a terminal; -y), which the record names; then the release notes, written
@@ -108,9 +108,9 @@ would do, and writes nothing." \
 cli_cmd "release gate" "The validate family on the parts, and rsm's reconcile of the window
 
 One table, THING RULE STATUS DETAIL (the validate family's rows): each
-part's repo at the cut's commit through the family (anfs validate source,
+part's repo at the cut's commit through the family (anfs source validate,
 each installed tool's validate <noun> --at for the kinds it holds, the
-git hooks path from anfs validate installed): a fail stops the release.
+git hooks path from anfs installation validate): a fail stops the release.
 Then rsm's facts for the window, with the notes' report resource: a row
 a finding; the resource's gate.waits (none, blocking: the default, all)
 decides. On findings that stop it, it asks to go on at a terminal; -y

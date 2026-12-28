@@ -134,7 +134,7 @@ cmd_image_build() {
   ! plan_dry || plan_head "$(plan_cmd "$@")"
   for arg in "${specs[@]}"; do
     id=$(img_canon_or_die "$arg")
-    validate_image_quiet "$id" || anfs_die_next "pmm validate image $id" "$id does not validate"
+    validate_image_quiet "$id" || anfs_die_next "pmm image validate $id" "$id does not validate"
     a=$(img_pick_arch "$id" "$arch")
     if plan_dry; then
       plan_title "Build $id ($a)"
@@ -167,7 +167,7 @@ build_one() {
   case $rc in
     0) ;;
     1) die "$id: its parent has no $arch build" ;;
-    *) anfs_die_next "pmm validate image $id" "$id: no build key" ;;
+    *) anfs_die_next "pmm image validate $id" "$id: no build key" ;;
   esac
   if ! $force && build_present "$name" "$arch" "$key" "$(img_backend "$id")"; then
     # the build is there, whichever record names it: the key is everything that went into it

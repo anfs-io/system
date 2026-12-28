@@ -975,7 +975,7 @@ id is the stable part, so a title change that renames the slug is a rename the l
 
 ## 10. Checks (`dsm validate`, `wim validate`)
 
-`dsm validate [dir]` (`dsm validate store`, the validate group's default: the current project's
+`dsm validate [dir]` (`dsm validate`, the validate group's default: the current project's
 source, `--repo` or `--space`'s). A row per finding, the validate group's: `THING RULE STATUS
 DETAIL`, THING the file; `--json` an array of `{thing, rule, status, detail, file, line, field,
 fix, tool}`. STATUS is `fail` for an error, `warn` for a warning, `ok` for an `info` and for a
@@ -994,7 +994,7 @@ in a 2.1 source, `doc-type`, `doc-required`, `frozen`, `superseded` and `untyped
 store's, the rest (its files, front matter, ids, aliases, links, refs, renames, documents, the
 questions, the register, the glossaries, the settings).
 
-`wim validate item` and `wim validate unit` (`[ref...]`, `--staged`: pre-commit's) check each
+`wim item validate` and `wim unit validate` (`[ref...]`, `--staged`: pre-commit's) check each
 record's own rules alone, those no other file is needed for: `frontmatter`, `type`, `id` (its
 pattern, its file's name), `required`, `title`, `enum` (kind, state), `field`. A commit of items or
 units is refused on a fail among them (core's pre-commit); the rest are the store's.

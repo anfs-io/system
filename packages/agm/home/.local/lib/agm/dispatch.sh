@@ -343,7 +343,7 @@ cmd_route_apply() {
   anfs_changes_end "Published $n, removed $gone of agm's projections ($kept as they are)" "agm route list"
 }
 
-# agm validate installed's rows of agm's projection (anfs-1e99h Q13: validate compares each
+# agm installation validate's rows of agm's projection (anfs-1e99h Q13: validate compares each
 # projection with its file): a space's in step (ok), not on the bus or not as its file says
 # (fail: anfsd dispatches it as the bus says, or not at all), a key of a space no longer installed
 # (warn); skip without the bus

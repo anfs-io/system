@@ -2,17 +2,17 @@
 # pcm library: a container against pcm's conventions, in the validate group's rows (core's
 # lib/anfs/validate.sh, anfs-g2buy). Sourced by ~/.local/bin/pcm; defines functions only.
 #
-#   pcm validate container [svc|DIR...]   cli_validate_container: static, the definition alone
+#   pcm validate [svc|DIR...]   cli_validate_container: static, the definition alone
 #                                         (compose.yml, x-pcm, container.yml, .env.schema's shape,
 #                                         the host ports and hosts it shares with others, from the
 #                                         schema's plain defaults): no varlock, no .env, no podman
-#   pcm validate installed [svc...]       cli_validate_installed: what this host has for it (its
+#   pcm installation validate [svc...]       cli_validate_installed: what this host has for it (its
 #                                         .env through varlock, the allowed mounts, the pulled
 #                                         images' VOLUMEs, the edges' providers' checks)
 #
 # up (install), build and run call the same in-process first (validate_services, then
 # validate_host_services for up and run): the rows not ok on stderr, refused on a fail, naming
-# `pcm validate container <name>` (or installed) as next:. A DIR is a checkout's container (a path:
+# `pcm validate <name>` (or installed) as next:. A DIR is a checkout's container (a path:
 # /, ., ~): the directory beside it is an origin above the others for the run, so its x-pcm.depends_on
 # resolve there first; the thing is the directory. --staged and --at (the group's) give such paths.
 
@@ -729,7 +729,7 @@ validate_services() {
   _pcm_v_lib
   _ANFS_V_ROWS=() _ANFS_V_N=() VALIDATE_ERRORS=0
   for svc in "$@"; do _pcm_v_container "$svc"; done
-  _pcm_v_said "validate container"
+  _pcm_v_said validate
   [[ $VALIDATE_ERRORS -eq 0 ]]
 }
 
@@ -740,7 +740,7 @@ validate_host_services() {
   _ANFS_V_ROWS=() _ANFS_V_N=() VALIDATE_ERRORS=0
   export_podman_socket "$@"
   for svc in "$@"; do _pcm_v_host "$svc"; done
-  _pcm_v_said "validate installed"
+  _pcm_v_said "installation validate"
   [[ $VALIDATE_ERRORS -eq 0 ]]
 }
 
@@ -769,7 +769,7 @@ pcm_v_dirs() {
   REPLY_IDS=()
   for d in "$@"; do
     abs=$(cd "$d" 2>/dev/null && pwd -P) && [[ -f "$abs/compose.yml" ]] ||
-      anfs_fail_next 1 "pcm validate container" "$d is no container (a directory with a compose.yml)"
+      anfs_fail_next 1 "pcm validate" "$d is no container (a directory with a compose.yml)"
     kdir="${abs%/*}" origin=""
     for (( i = 0; i < ${#ANFS_SRC_NAMES[@]}; i++ )); do
       [[ "${ANFS_SRC_NAMES[$i]}" != .dir* || "${ANFS_SRC_KDIRS[$i]}" != "$kdir" ]] || { origin="${ANFS_SRC_NAMES[$i]}"; break; }
@@ -786,7 +786,7 @@ pcm_v_dirs() {
   done
 }
 
-# `pcm validate container [svc|DIR...]` (the validate group's, the default): those named, or every
+# `pcm validate [svc|DIR...]` (the validate group's, the default): those named, or every
 # one pcm resolves, and the local directories that are no resource; in a project, none named is
 # the project
 cli_validate_container() {
@@ -821,7 +821,7 @@ cli_validate_container() {
   return 0
 }
 
-# `pcm validate installed [svc...]`: what this host has for each one named, or for every one it has
+# `pcm installation validate [svc...]`: what this host has for each one named, or for every one it has
 # data for (its volume, svc_volumes: what up made): its env through varlock, its allowed mounts,
 # its pulled images' VOLUMEs, its edges' providers
 cli_validate_installed() {

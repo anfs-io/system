@@ -11,7 +11,7 @@ hrm seat list 'acme/*'                      # SPACE ROLE PERSON OWNER
 hrm seat create acme/ops CEO jdoe --owner      # fill a seat; seat remove empties it
 hrm show --identity jane@example.com            # an identity to a handle
 hrm show                              # you, from HRM_ME or your git user.email
-hrm validate                            # the records against their rules (validate seat: the seats)
+hrm validate                            # the records against their rules (seat validate: the seats)
 ```
 
 Every list and show takes `--json`; another tool reads hrm's lists that way, never the files.
@@ -60,7 +60,7 @@ hrm:
 
 hrm reads every space from wsm (`wsm ls --json`: each space's id and `space.yml`) and owns its
 `hrm:` block (anfs-98gdy: its schema is `section.schema.yml`, which `wsm validate` checks; hrm
-validate seat checks the seats' records).
+seat validate checks the seats' records).
 
 - A bare handle in a seat is the space's own source's record when it has one, else the
   highest-priority one; `source/handle` is that record.
@@ -85,7 +85,7 @@ is set, else `git config user.email` where you run it.
 
 ## Validate
 
-`hrm validate person [person...]` (the default: `hrm validate`) and `hrm validate seat
+`hrm validate [person...]` (the default: `hrm validate`) and `hrm seat validate
 [space...]`: the validate group's rows, `THING RULE STATUS DETAIL` (`--json` adds `file`,
 `field`, `fix`), exit 1 on a fail (`--strict`: a warn too). A person is a handle,
 `<source>/<handle>` or a record's directory (a path); `--staged` and `--at <rev>` validate the

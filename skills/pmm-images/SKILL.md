@@ -1,6 +1,6 @@
 ---
 name: pmm-images
-description: "Create or edit pmm VM image resources — the image.yml, cloud image or answer file (preseed.cfg / kickstart.ks), provision steps, files/, test.sh and README in an anfs source (a repo's images/<name>/, or ~/.config/anfs/tools/pmm/images/<name>/), and a machine's first boot (user_data:, cloud-init). Use when the user wants a new VM image, to add software or configuration to one (a provision step), to change a shipped image such as debian-13 without forking it (from: its own name), to point an image at an ISO or a distro's cloud image, to write a machine's user_data, to write a provisioner (what runs a kind of step, e.g. ansible), or to make `pmm validate image` pass."
+description: "Create or edit pmm VM image resources — the image.yml, cloud image or answer file (preseed.cfg / kickstart.ks), provision steps, files/, test.sh and README in an anfs source (a repo's images/<name>/, or ~/.config/anfs/tools/pmm/images/<name>/), and a machine's first boot (user_data:, cloud-init). Use when the user wants a new VM image, to add software or configuration to one (a provision step), to change a shipped image such as debian-13 without forking it (from: its own name), to point an image at an ISO or a distro's cloud image, to write a machine's user_data, to write a provisioner (what runs a kind of step, e.g. ansible), or to make `pmm image validate` pass."
 ---
 
 # pmm image resources
@@ -384,13 +384,13 @@ project goes in `$(agm job path <job> vms -p)/<name>/pmm.yml` (the paths registe
 `agm job show <job>` lists it, and its machine is removed (`pmm remove`) before the job is. With no
 job, ask the person where it goes. Its screen is never `gui: window` (a window on the person's
 desktop): `gui: vnc` at most (VNC on 127.0.0.1), and none unless the test needs one. Its image is
-an `<org>/<name>` that resolves now (`pmm validate machine`): `anfs/debian-13`, not the old
+an `<org>/<name>` that resolves now (`pmm validate`): `anfs/debian-13`, not the old
 `core/debian-13`.
 
 ## Workflow
 
 1. `pmm image create <name> --from <image>` (or `--copy`), then edit.
-2. `pmm validate image <name>` (or `./images/<name>`, a checkout's): a row a rule (THING RULE
+2. `pmm image validate <name>` (or `./images/<name>`, a checkout's): a row a rule (THING RULE
    STATUS DETAIL), exit 1 on a fail; fix every fail, read every warn. `image build` runs the same
    first and refuses on a fail. (Its ISO and cloud image rules read iso's catalog themselves.)
 3. `pmm image show <name>`: every file you expect a build to read is listed, with the right path.
@@ -399,7 +399,7 @@ an `<org>/<name>` that resolves now (`pmm validate machine`): `anfs/debian-13`, 
 5. `pmm run <name> --rm`, `pmm shell <name>`: look at the result.
 6. Write the README: what it is, its user, what a child inherits. Commit in the source's repo.
 
-## What `validate image` says
+## What `image validate` says
 
 Each row's DETAIL; its RULE is the key it is about (`iso`, `build`, `provision`), the file
 (`image.yml`, `preseed.cfg`) or `image`.
@@ -425,5 +425,5 @@ Each row's DETAIL; its RULE is the key it is about (`iso`, `build`, `provision`)
 | `distro: is ignored on a from: image` | delete it: a child's distro, arch, ISO, `vars:` and `user:` are its root's |
 | `build.mem is not a setting` | `build:` has `cpus`, `memory` (MB) and `disk` (`20G`) |
 
-Only report an image as working after `pmm validate image` passes and `pmm image build --test`
+Only report an image as working after `pmm image validate` passes and `pmm image build --test`
 built and tested it. If you could not run the build, say so.

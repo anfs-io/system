@@ -385,7 +385,7 @@ cmd_init() {
   [[ -n "$name" ]] || name="${image##*/}"
   mach_name_ok "$name" || cli_usage_err "machine names are $PMM_NAME_RULE (--name)"
   [[ ! -e "$f" ]] || anfs_fail 73 "$f exists"
-  image_def_dir "$image" >/dev/null 2>&1 || warn "image '$image' is not defined here (pmm image list): pmm validate machine will say so"
+  image_def_dir "$image" >/dev/null 2>&1 || warn "image '$image' is not defined here (pmm image list): pmm validate will say so"
   if ${CLI_OPT[dry-run]:-false}; then
     anfs_change "$f" create plan "a starter pmm.yml: the machine $name, image $image"
     anfs_changes_end "1 file to write"

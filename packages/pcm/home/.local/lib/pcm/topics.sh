@@ -9,7 +9,7 @@ cli_topic dependencies "x-pcm.depends_on, and the bind hooks that feed a service
 cli_topic ingress "x-pcm.ingress: a hostname route through the proxy"
 cli_topic one-offs "pcm run: a one-off container of a service"
 cli_topic configuration ".env.schema, varlock, local.env and fnox"
-cli_topic validation "What pcm validate container and installed (and so pcm up) check"
+cli_topic validation "What pcm validate and installed (and so pcm up) check"
 
 topic_services() {
   cat <<'EOF'
@@ -73,7 +73,7 @@ digits, _ and -), or its top-level name:. It runs as compose project
 <project>, as `podman compose` there would, so either may start or stop it.
 Its compose services are <project>/<service>; in the directory and below a
 plain name is the file's service first, then the catalog's. With none
-named, up, down and validate container act on the project; list and ps show only its
+named, up, down and validate act on the project; list and ps show only its
 services (-a: everything).
 
 Its volumes are its own: named volumes as Compose makes them
@@ -241,7 +241,7 @@ EOF
 
 topic_validation() {
   cat <<'EOF'
-pcm validate container [svc|DIR...]: the definition alone (static: no
+pcm validate [svc|DIR...]: the definition alone (static: no
 varlock, .env or podman), a row each: THING RULE STATUS DETAIL. A DIR is
 a checkout's container (/, ., ~). Rules:
 
@@ -259,7 +259,7 @@ warn      a variable compose.yml uses with no default that .env.schema
           service; an ingress host also routed to another service; a
           top-level name: other than the service name
 
-pcm validate installed [svc...]: what this host has for it, the same rows:
+pcm installation validate [svc...]: what this host has for it, the same rows:
 its env passes .env.schema (varlock loads .env); its allowed mounts exist;
 its pulled images' VOLUMEs are mounted (warn); its edges' providers pass
 their check. up and run check both first, and refuse on a fail.

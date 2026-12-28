@@ -66,7 +66,7 @@ compose_command() {
     pcm_podman_ready || return 1
     if ! validate_services "${services[@]}"; then
       anfs_warn "not building ${services[*]}: it does not validate"
-      anfs_next --err "pcm validate container $(_pcm_v_names "${services[@]}")"
+      anfs_next --err "pcm validate $(_pcm_v_names "${services[@]}")"
       return 1
     fi
   fi
@@ -85,13 +85,13 @@ compose_command() {
     ensure_packages "${CLOSURE[@]}" || return 1
     if ! validate_services "${CLOSURE[@]}"; then
       anfs_warn "not starting ${services[*]}: it does not validate"
-      anfs_next --err "pcm validate container $(_pcm_v_names "${CLOSURE[@]}")"
+      anfs_next --err "pcm validate $(_pcm_v_names "${CLOSURE[@]}")"
       return 1
     fi
     # what this host has for them: the env through varlock, the allowed mounts, the edges
     if ! validate_host_services "${CLOSURE[@]}"; then
       anfs_warn "not starting ${services[*]}: this host is not ready for it"
-      anfs_next --err "pcm validate installed $(_pcm_v_names "${CLOSURE[@]}")"
+      anfs_next --err "pcm installation validate $(_pcm_v_names "${CLOSURE[@]}")"
       return 1
     fi
     # Room for what starts: memory: (container.yml), against the host or the podman machine

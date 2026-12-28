@@ -103,7 +103,7 @@ tailnet` is the contract: `facts` (this host's node as JSON), `approve <node>`, 
 
 ## Validate
 
-`dvm validate device [device...]` (the default: `dvm validate`): the validate group's rows,
+`dvm validate [device...]` (the default: `dvm validate`): the validate group's rows,
 `THING RULE STATUS DETAIL` (`--json` adds `file`, `field`, `fix`), exit 1 on a fail (`--strict`:
 a warn too). A device is a name, `<source>/<name>` or a record's directory (a path); `--staged`
 and `--at <rev>` validate the records as git's index or a commit holds them (`dvm git check

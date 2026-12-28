@@ -4,7 +4,7 @@ require_relative "../lib/agm_ui"
 
 module Views
   # This host's harnesses (agm harness list, one: agm harness show) and what is declared against
-  # what each harness has (agm validate installed): Admin's, as tabs. Its parts (Parts, Sidebar,
+  # what each harness has (agm installation validate): Admin's, as tabs. Its parts (Parts, Sidebar,
   # Table, ListFrame) are every page's of the plugin, a space's Hooks section's too.
   module Harnesses
     CELL = "px-3 py-1.5 align-top max-sm:border-0 max-sm:p-0"
@@ -232,7 +232,7 @@ module Views
       end
     end
 
-    # agm validate installed's rows: what is declared against what each harness has (agm apply puts
+    # agm installation validate's rows: what is declared against what each harness has (agm apply puts
     # it there)
     class Drift < Phlex::HTML
       include Parts

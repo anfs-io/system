@@ -23,7 +23,7 @@ hrm show jdoe               # the record and every seat the person fills
 hrm seat list 'acme/*'          # SPACE ROLE PERSON OWNER (--json: the record each resolves to)
 hrm show --identity jane@example.com          # an identity to a handle (git:, github:, tailscale:)
 hrm show                  # who you are: HRM_ME, else your git user.email
-hrm validate                # what is wrong with the records (validate seat: the seats); exit 1 on a fail
+hrm validate                # what is wrong with the records (seat validate: the seats); exit 1 on a fail
 ```
 
 Use `resolve`, not a grep of the records, to turn a commit author, a GitHub login or a Tailscale
@@ -96,10 +96,10 @@ people:
 
 ## Checking
 
-`hrm validate` (`hrm validate person [person...]`; `--json` for a program, `--status=fail` for
+`hrm validate` (`hrm validate [person...]`; `--json` for a program, `--status=fail` for
 the fails only) reports, as `THING RULE STATUS DETAIL`: a record that does not parse or is not a
 map, a bad handle, an unknown level, a key that names a secret, an identity two people claim
-(fail); no name, an unknown key, an unknown timezone (warn). `hrm validate seat [space...]`: a
+(fail); no name, an unknown key, an unknown timezone (warn). `hrm seat validate [space...]`: a
 seat naming no record, a seat with no role or no person, `people:` not a list, `owner:` not true
 or false, two owners (fail); the same seat twice (warn). Run both after every hand edit; exit 1
 means a fail is left (`--strict`: a warn too). Core's pre-commit hook, where a repository runs

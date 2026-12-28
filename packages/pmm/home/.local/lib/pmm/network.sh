@@ -341,7 +341,7 @@ net_machines() {
 # Install a network from its definition. Again on an installed one only makes sure it is up.
 net_install() {
   local id="$1"
-  validate_network_quiet "$id" || anfs_die_next "pmm validate network ${id#*/}" "$id does not validate"
+  validate_network_quiet "$id" || anfs_die_next "pmm network validate ${id#*/}" "$id does not validate"
   net_make "${id#*/}" "$id" "$(net_get "$id" .kind)" "$(net_get "$id" .subnet)" "$(net_get "$id" .domain)" "$(net_get "$id" .interface)" \
     "$(net_dns_want "$(net_get "$id" .dns)" "$(net_get "$id" "$PMM_NET_SERVERS_Q")" "$(net_get "$id" .subnet)")"
 }
@@ -518,7 +518,7 @@ validate_network_quiet() {
   _v_begin "$1" network "$PMM_NETWORKS_FILE"
   validate_network "$1" || true
   _v_end
-  _pmm_v_said "validate network"
+  _pmm_v_said "network validate"
   (( ${_ANFS_V_N[fail]:-0} == 0 ))
 }
 
@@ -616,13 +616,13 @@ cmd_network_create() {
   ! net_canon "$name" >/dev/null || anfs_fail 73 "$name is in $(tilde "$PMM_NETWORKS_FILE"): pmm network install $name"
   ! net_installed "$name" || anfs_fail_next 73 "pmm network show $name" "$name already exists"
   [[ -n "$kind" ]] || cli_usage_err "--kind is required (${PMM_NET_KINDS// /, })"
-  # the same rules as a definition's (validate network), on the command line's settings
+  # the same rules as a definition's (network validate), on the command line's settings
   _pmm_v_lib
   _ANFS_V_ROWS=() _ANFS_V_N=()
   _v_begin "$name" network
   validate_network_settings "$name" "$kind" "$subnet" "$iface" "$domain" || true
   _v_end
-  _pmm_v_said "validate network"
+  _pmm_v_said "network validate"
   (( ${_ANFS_V_N[fail]:-0} == 0 )) || die "$name was not made: its settings do not validate"
   if plan_dry; then
     plan_head "$(plan_cmd "$@")"
@@ -655,7 +655,7 @@ cmd_network_install() {
   fi
   for id in "${ids[@]}"; do
     if [[ "$PMM_INSTALL" == validate ]]; then
-      validate_network_quiet "$id" && echo "$id ok" || anfs_die_next "pmm validate network ${id#*/}" "$id does not validate"
+      validate_network_quiet "$id" && echo "$id ok" || anfs_die_next "pmm network validate ${id#*/}" "$id does not validate"
     else
       net_install "$id"
     fi
@@ -671,7 +671,7 @@ _net_install_plan() {
     plan_line keep "$id: validated only (PMM_INSTALL=validate)"
     return 0
   fi
-  validate_network_quiet "$id" || anfs_die_next "pmm validate network $name" "$id does not validate"
+  validate_network_quiet "$id" || anfs_die_next "pmm network validate $name" "$id does not validate"
   want=$(net_dns_want "$(net_get "$id" .dns)" "$(net_get "$id" "$PMM_NET_SERVERS_Q")" "$(net_get "$id" .subnet)")
   if net_installed "$name"; then
     plan_line keep "$name: installed ($(net_status "$name")); started if it is stopped"

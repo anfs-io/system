@@ -22,7 +22,7 @@ module AgmUi
     def text(row) = "#{row.job} #{row.branch} #{row.repo_names.join(" ")}".downcase
   end
 
-  # What is declared against what each harness has (agm validate installed)
+  # What is declared against what each harness has (agm installation validate)
   class DriftFilters < Anfs::Facets
     facet "status", "Status", fixed: %w[ok warn fail skip]
     facet "harness", "Harness"

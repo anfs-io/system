@@ -118,7 +118,7 @@ example.org: { provider: nope }'
   [ "$status" -eq 1 ]
   [[ "$output" == *"example.org uses unknown edge provider 'nope'"* ]]
   [[ "$output" == *"warn"*"host app.example.net is under no domain in edges.yml"* ]]
-  # the provider's check reads its credentials: this host's (validate installed, up's preflight)
+  # the provider's check reads its credentials: this host's (installation validate, up's preflight)
   [[ "$output" != *"no token"* ]]
   FAIL_CHECK=1 run validate_host_services a/app
   [ "$status" -eq 1 ]

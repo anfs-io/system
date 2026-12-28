@@ -25,7 +25,7 @@
 #     [--default <sub>]                options with no sub-command go to <name> <sub>
 #                                      (`<tool> git history -n 5` is `<tool> git history list -n 5`)
 #     [--default-args]                 and a word that is no sub-command, or none at all, too
-#                                      (`ppm validate pcm` is `ppm validate package pcm`)
+#                                      (`ppm validate pcm` is `ppm validate pcm`)
 #   cli_section "<title>" [--steps]    the commands declared after it, beside the next one (the
 #                                      top level's, or one group's), are listed under <title> in
 #                                      help, after the others (anfs: Tools; a tool's device group: Add).
@@ -316,7 +316,7 @@ CLI_LINE=()
 # level) -> its sections in order, each ended by _CLI_US; "<group><US><title>" -> 1 when numbered
 declare -gA CLI_SECTION=() CLI_SECTIONS_IN=() CLI_SECTION_STEPS=() _CLI_CUR_SECTION=()
 # group -> the sub-command its options go to when none is named (cli_group --default); and 1 when
-# its arguments go there too, and the group alone (the validate group: `ppm validate pcm`)
+# its arguments go there too, and the group alone
 declare -gA CLI_GROUP_DEFAULT=() CLI_GROUP_DEFAULT_ARGS=()
 _CLI_NEXT_SECTION="" _CLI_NEXT_STEPS=""
 _CLI_US=$'\x1f'
@@ -358,7 +358,7 @@ _cli_implicit() {
   REPLY="${1#"$CLI_NOUN "}"
   CLI_FULL[$REPLY]="$1"
 }
-# Whether cli_standard ran: a command declared after it (the validate group's) gets its short form
+# Whether cli_standard ran: a command declared after it (the validate family's) gets its short form
 # at once
 _CLI_STANDARD_DONE=false
 _cli_verbs_load() {
@@ -471,14 +471,13 @@ cli_cmd() {
   ! $_CLI_STANDARD_DONE || _cli_verbs_short "$name"
 }
 
-# The command's grant is its verb's (the verbs file: a read, a write, a terminal's); the validate
-# group's verb is validate (its last word is a kind's noun). --grant terminal still says a write
+# The command's grant is its verb's (the verbs file: a read, a write, a terminal's). --grant
+# terminal still says a write
 # needs a person at a terminal (it signs in). A declaration's --grant read on a verb that writes
 # stays a read, and so does a last word that is no verb (a command not yet in the grammar): anfs
 # tool validate's grammar row fails both, for its tool's job (CLI_GRANT_DECLARED)
 _cli_verb_grant() {
   local name="$1" declared="$2" verb="${1##* }" g
-  [[ "$name" != "validate "* ]] || verb=validate
   g="${CLI_VERB_GRANT[$verb]:-}"
   [[ -n "$g" ]] || return 0
   [[ "$declared" != terminal ]] || return 0
@@ -577,7 +576,7 @@ _cli_sections_of() {
   _CLI_SECS=(${CLI_SECTIONS_IN[${1:-.}]:-})
 }
 
-# the git and validate groups, completion and help: the same in every tool, declared last
+# the git group, the validate family, completion and help: the same in every tool, declared last
 cli_standard() {
   _cli_git_declare
   _cli_validate_declare
@@ -664,48 +663,45 @@ cmd_git_diff() { _cli_git diff "$@"; }
 cmd_git_status() { _cli_git status "$@"; }
 cmd_git_check() { _cli_git check "$@"; }
 
-# The validate group every tool has (anfs-g2buy; lib/anfs/validate.sh holds the commands, loaded on
-# their first run): is it right? Its subjects, each with the same list, flags and exit:
-#   validate <noun>        each kind the tool keeps (the kinds register: a kind whose tool is this
-#                          one, but a state kind; its noun, `ppm validate package`), and
-#                          CLI_VALIDATE_KINDS's nouns
-#                          (set before cli_standard: a subject that is no kind of the register's,
-#                          anfs tool's tool); the first is the default, its arguments too
-#                          (`ppm validate pcm`, and `ppm validate` alone)
-#   validate config        every tool: its settings
-#   validate installed     a tool that puts things here: one with cli_validate_installed, or a kind
-#                          whose tool installs them (the register's installed)
-# CLI_VALIDATE_DEFAULT names another default (a sub-command the tool declares itself: anfs's
-# validate tools, the machine's). A tool that declares a validate of its own keeps it, and has no
-# group (until its job: anfs-g2buy's step 3). The register is read only when a command line needs
-# the sub-commands (validate, help, completion, the API's schema): a plain command's start reads no
-# more than it did. The rules are the tool's functions (validate.sh: cli_validate_<noun>,
-# cli_validate_installed, cli_validate_config).
+# The validate family every tool has (anfs-g2buy; the order anfs-gptfs Q23 b's, every command
+# ending in its verb; lib/anfs/validate.sh holds the commands, loaded on their first run): is it
+# right? Its subjects, each with the same list, flags and exit:
+#   <noun> validate        each kind the tool keeps (the kinds register: a kind whose tool is this
+#                          one, but a state kind; its noun: `pmm image validate`), and
+#                          CLI_VALIDATE_KINDS's nouns (set before cli_standard: a subject that is no
+#                          kind of the register's, anfs tool's tool). The first kind's noun is
+#                          implicit (CLI_NOUN): `ppm validate pcm` is `ppm package validate pcm`,
+#                          ppm.package.validate; a group of the noun is made when the tool has none
+#   config validate        every tool: its settings (in the config group, made when it has none)
+#   installation validate  a tool that puts things here: one with cli_validate_installed, or a
+#                          kind whose tool installs them (the register's installed)
+# A tool that declares a subject's command itself keeps it (wsm's `space validate`, typed wsm
+# validate). A tool whose `validate` is its whole domain's (anfs-gptfs Q27: `dsm validate`, the
+# store; `anfs validate`, the machine; no noun) declares it itself, and its first kind's is then
+# named in full (`wim item validate`, wim.item.validate). The register is read only when a command
+# line needs the sub-commands (validate, a group's help, help, completion, the API's schema): a
+# plain command's start reads no more than it did. The rules are the tool's functions
+# (validate.sh: cli_validate_<noun>, cli_validate_installed, cli_validate_config).
 # noun -> its validate's help (the summary, a blank line, the details), its argument and its
-# examples (a line each), when the tool has more to say than the group's (ppm's layers)
+# examples (a line each), when the tool has more to say than the family's (ppm's layers)
 declare -gA CLI_VALIDATE_HELP=() CLI_VALIDATE_ARG=() CLI_VALIDATE_EXAMPLES=()
 _CLI_VALIDATE_TABLE="THING:thing RULE:rule STATUS:status DETAIL:detail :file :line# :field :fix :tool"
 _CLI_VALIDATE_SUBS=""
 _cli_validate_declare() {
-  [[ -z "${CLI_KIND[validate]:-}" ]] || return 0
-  cli_group validate "Is it right: its definitions, settings and what it put here
-
-Is it right? What is written (its kinds' definitions and records, its
-settings) and what it put on this machine, against their rules: THING
-RULE STATUS DETAIL, ok, warn, fail or skip. Only reads; a kind's is
-static (no network, secrets or running services). On a terminal the
-rows not ok (-a: every row), the counts and next:; --json every row,
-with file, line, field and fix. Exit 1 on a fail (--strict: a warn too)."
-  CLI_GROUP_DEFAULT_ARGS[validate]=1
   _CLI_VALIDATE_SUBS=pending
 }
 
-# The group's sub-commands, once (the register read): from cli_dispatch, when the line needs them,
+# A group for a subject's noun, when the tool has none: <noun> <summary>
+_cli_validate_group() {
+  [[ -n "${CLI_KIND[$1]:-}" ]] || cli_group "$1" "$2"
+}
+
+# The family's sub-commands, once (the register read): from cli_dispatch, when the line needs them,
 # and cli_run
 _cli_validate_subs() {
   [[ "$_CLI_VALIDATE_SUBS" == pending ]] || return 0
   _CLI_VALIDATE_SUBS=done
-  local n noun installed=false
+  local n noun installed=false name full
   local -A plural=()
   local -a nouns=(${CLI_VALIDATE_KINDS:-}) common=(--opt "-a --all: Every row, the ok ones too" --opt "--strict: A warning fails too (exit 1)")
   declare -F cli_validate_installed >/dev/null && installed=true
@@ -719,49 +715,59 @@ _cli_validate_subs() {
       [[ " ${ANFS_KIND_FLAGS[$n]} " != *" installed "* ]] || installed=true
     done
   fi
-  local help ex
+  local help ex noun_saved="$CLI_NOUN"
   local -a exs=()
   for noun in "${nouns[@]}"; do
-    [[ "$noun" =~ ^[a-z][a-z0-9-]*$ && "$noun" != config && "$noun" != installed && -z "${CLI_KIND[validate $noun]:-}" ]] || continue
+    [[ "$noun" =~ ^[a-z][a-z0-9-]*$ && "$noun" != config && "$noun" != installation ]] || continue
+    # its command's name as declared (the first kind's: validate) and in full
+    name="$noun validate" full="$noun validate"
+    [[ "$noun" != "$CLI_NOUN" ]] || name=validate
+    # the tool declared it itself (wsm's space validate)
+    [[ -z "${CLI_KIND[$name]:-}" || ( "$name" == validate && -z "${CLI_FULL[validate]:-}" ) ]] || continue
+    [[ -z "${CLI_KIND[$full]:-}" ]] || continue
     help="${CLI_VALIDATE_HELP[$noun]:-Its ${plural[$noun]:-${noun}s} against their rules: those named, or every one
 
 Each $noun named (a name, <org>/<name>, or its directory: a path), or
 every one; --staged: those git's index changes, as staged (the hook
 runner's); --at: as a commit holds them (for the release gate). Static:
 no network, secrets or running services.}"
+    # the tool's own validate is its whole domain's: the first kind's named in full
+    if [[ "$name" == validate && -n "${CLI_KIND[validate]:-}" ]]; then name="$full"; CLI_NOUN=""; fi
+    if [[ "$name" == *" "* ]]; then _cli_validate_group "$noun" "Its ${plural[$noun]:-${noun}s}"; fi
     exs=()
-    while IFS= read -r ex; do [[ -z "$ex" ]] || exs+=(--example "$ex"); done <<< "${CLI_VALIDATE_EXAMPLES[$noun]:-${CLI_TOOL:-tool} validate $noun --json}"
-    cli_cmd "validate $noun" "$help" \
+    while IFS= read -r ex; do [[ -z "$ex" ]] || exs+=(--example "$ex"); done <<< "${CLI_VALIDATE_EXAMPLES[$noun]:-${CLI_TOOL:-tool} $name --json}"
+    cli_cmd "$full" "$help" \
       --arg "${CLI_VALIDATE_ARG[$noun]:-[$noun...]}" "${common[@]}" --opt "--staged: Those the index changes, as staged" \
       --opt "--at rev: As commit rev holds them (a tag, a branch, a sha)" \
       --opt "--repo dir: --staged's and --at's repository (default: the current directory)" \
-      "${exs[@]}" --table "$_CLI_VALIDATE_TABLE" --grant read
-    eval "cmd_validate_${noun//-/_}() { _cli_validate kind:$noun \"\$@\"; }"
-    [[ -n "${CLI_GROUP_DEFAULT[validate]:-}" ]] || CLI_GROUP_DEFAULT[validate]="$noun"
+      "${exs[@]}" --table "$_CLI_VALIDATE_TABLE"
+    CLI_NOUN="$noun_saved"
+    eval "cmd_${name//[ -]/_}() { _cli_validate kind:$noun \"\$@\"; }"
   done
-  cli_cmd "validate config" "Its settings: each one declared; what the environment overrides
+  _cli_validate_group config "Its settings"
+  [[ -n "${CLI_KIND[config validate]:-}" ]] ||
+    cli_cmd "config validate" "Its settings: each one declared; what the environment overrides
 
 Its settings: a name its local file or the environment sets that it does
 not declare (a typo, a setting gone), and a setting the environment
-overrides. Never a value." "${common[@]}" --table "$_CLI_VALIDATE_TABLE" --grant read
-  if $installed; then
-    cli_cmd "validate installed" "What it put on this machine, against its records
+overrides. Never a value." "${common[@]}" --table "$_CLI_VALIDATE_TABLE"
+  if $installed && [[ -z "${CLI_KIND[installation validate]:-}" ]]; then
+    _cli_validate_group installation "What it put on this machine"
+    cli_cmd "installation validate" "What it put on this machine, against its records
 
 What it put on this machine (links, files, records), against what it
 recorded, read-only: those of the names given, or all." \
-      --arg "[name...]" "${common[@]}" --table "$_CLI_VALIDATE_TABLE" --grant read
+      --arg "[name...]" "${common[@]}" --table "$_CLI_VALIDATE_TABLE"
   fi
-  [[ -z "${CLI_VALIDATE_DEFAULT:-}" ]] || CLI_GROUP_DEFAULT[validate]="$CLI_VALIDATE_DEFAULT"
-  [[ -n "${CLI_GROUP_DEFAULT[validate]:-}" ]] || CLI_GROUP_DEFAULT[validate]=config
 }
 
-# The group's commands: lib/anfs/validate.sh, sourced on first use
+# The family's commands: lib/anfs/validate.sh, sourced on first use
 _cli_validate() {
   declare -F anfs_validate_run >/dev/null || source "$_CLI_LIB/validate.sh"
   anfs_validate_run "$@"
 }
-cmd_validate_config() { _cli_validate config "$@"; }
-cmd_validate_installed() { _cli_validate installed "$@"; }
+cmd_config_validate() { _cli_validate config "$@"; }
+cmd_installation_validate() { _cli_validate installed "$@"; }
 
 # A concept too long for --help (06's H4): `<tool> help <name>` prints it, from the function
 # topic_<name> (dashes as _). Usage: cli_topic <name> "<summary>"
@@ -1327,7 +1333,7 @@ _cli_ask_missing() {
 # line is checked like any other, and the caller's own options and arguments are put back after.
 # This is how one command runs another, and how a test runs one.
 cli_run() {
-  [[ "$1" != validate* ]] || _cli_validate_subs
+  [[ "$1" != validate && "$1" != *" validate" ]] || _cli_validate_subs
   local name="${CLI_ALIAS_TO[$1]:-$1}" saved savedf rc caller="${CLI_COMMAND:-}"
   local sort="$CLI_SORT" columns="$CLI_COLUMNS" limit="$CLI_LIMIT" after="$CLI_AFTER" offset="$CLI_OFFSET"
   local -a pos=("${CLI_POS[@]}") pats=("${CLI_PATTERNS[@]}")
@@ -1370,8 +1376,10 @@ _cli_find() {
   local w1="${1:-}" w2 noun=0
   _CLI_NAME="" _CLI_SHIFT=0
   [[ -n "$w1" ]] || return 1
-  # the implicit noun typed (wim item list): the words after it
-  if [[ -n "$CLI_NOUN" && "$w1" == "$CLI_NOUN" && -z "${CLI_KIND[$w1]:-}" && -n "${2:-}" && "${2:-}" != -* ]]; then
+  # the implicit noun typed (wim item list): the words after it, but a command declared in full
+  # (wim item validate: the tool's own validate is its whole domain's)
+  if [[ -n "$CLI_NOUN" && "$w1" == "$CLI_NOUN" && -n "${2:-}" && "${2:-}" != -* ]] &&
+    [[ -z "${CLI_KIND[$w1]:-}" || -z "${CLI_KIND[$w1 $2]:-}" ]]; then
     shift; w1="$1" noun=1
   fi
   w1="${CLI_ALIAS_TO[$w1]:-$w1}"
@@ -1413,11 +1421,13 @@ cli_dispatch() {
   set -- "${CLI_ARGS[@]}"
   # the line as typed, globals out: a plan's next (anfs_changes_end) is it without -n
   CLI_LINE=("$@")
-  # the validate group's sub-commands, when the line may need them: validate, help, completion and
-  # the plumbing; never a plain command's run, nor the bare help
+  # the validate family's sub-commands, when the line may need them: a word not declared yet
+  # (validate, installation, the implicit noun typed), <group> validate, a group's help, help,
+  # completion and the plumbing; never a plain command's run, nor the bare help
   if [[ -n "$_CLI_VALIDATE_SUBS" && -n "${1:-}" ]]; then
     case "${CLI_KIND[${CLI_ALIAS_TO[$1]:-$1}]:-}" in
-      cmd|group) [[ "${CLI_ALIAS_TO[$1]:-$1}" != validate && "$1" != help ]] || _cli_validate_subs ;;
+      cmd) [[ "$1" != help ]] || _cli_validate_subs ;;
+      group) case "${2:-}" in validate|""|-h|--help|help) _cli_validate_subs ;; esac ;;
       *) _cli_validate_subs ;;
     esac
   fi

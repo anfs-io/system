@@ -138,7 +138,7 @@ whose hub is another host is applied there when it reads the source." --arg "dev
   --opt "--no-reload: Do not apply the bus (anfs bus reload nats later)" \
   --opt "-n --dry-run: Pull the source, and say which joins it would revoke; write, push and apply nothing" --changes \
   --example "anfs device revoke third"
-# validate device: the validate group's (cli_standard), the kind devices' noun; the rules are
+# device validate: the validate group's (cli_standard), the kind devices' noun; the rules are
 # cli_validate_device, below
 CLI_VALIDATE_HELP[device]="The hosts' records against their rules: those named, or every one
 
@@ -151,7 +151,7 @@ unknown key, a space with no id, an invite left on a join past invited.
 --staged, --at: as git's index or a commit holds them. Static."
 CLI_VALIDATE_ARG[device]="[device...]"
 CLI_VALIDATE_EXAMPLES[device]="dvm validate  # every record
-dvm validate device third --json"
+dvm validate third --json"
 cli_topic tailnet "The tailnet adapter: dvm.d/<package>/tailnet"
 anfs_config_declare
 cli_standard
@@ -445,7 +445,7 @@ cmd_show() {
   local id i k v
   _dev_id "$1" || anfs_die_next "dvm list" "device '$1' not found$(anfs_explicit_hint "$1")"
   id="$REPLY"
-  [[ -z "${D_ERR[$id]:-}" ]] || anfs_die_next "dvm validate device $id" "$(anfs_display "${D_FILE[$id]}") does not parse: ${D_ERR[$id]}"
+  [[ -z "${D_ERR[$id]:-}" ]] || anfs_die_next "dvm validate $id" "$(anfs_display "${D_FILE[$id]}") does not parse: ${D_ERR[$id]}"
   anfs_field device "$id"
   anfs_field status "${D_STATUS[$id]}"
   anfs_field owner "${D_OWNER[$id]:-}"
@@ -505,7 +505,7 @@ cmd_invite() {
   file="$dir/devices/$name/device.yml" id="$src/$name"
   if [[ -f "$file" ]]; then
     D_FILE[$id]="$file"; _dev_read "$id"
-    [[ -z "${D_ERR[$id]:-}" && "${D_TAG[$id]:-}" == map ]] || anfs_die_next "dvm validate device $id" "$(anfs_display "$file") is not a record dvm can change"
+    [[ -z "${D_ERR[$id]:-}" && "${D_TAG[$id]:-}" == map ]] || anfs_die_next "dvm validate $id" "$(anfs_display "$file") is not a record dvm can change"
     if [[ -n "${D_OWNER[$id]:-}" && "${D_OWNER[$id]}" != "$owner" ]]; then
       $force || anfs_fail_next 73 "dvm show $id" "$id's owner is ${D_OWNER[$id]}, not $owner (-f changes it)"
     fi
@@ -618,7 +618,7 @@ cmd_join() {
   file="$dir/devices/$name/device.yml" id="$src/$name"
   [[ -f "$file" ]] || anfs_die_next "anfs source pull $src" "no record $id in $(anfs_display "$dir"): has the invitation been pushed?"
   D_FILE[$id]="$file"; _dev_read "$id"
-  [[ -z "${D_ERR[$id]:-}" && "${D_TAG[$id]:-}" == map ]] || anfs_die_next "dvm validate device $id" "$(anfs_display "$file") is not a record dvm can change"
+  [[ -z "${D_ERR[$id]:-}" && "${D_TAG[$id]:-}" == map ]] || anfs_die_next "dvm validate $id" "$(anfs_display "$file") is not a record dvm can change"
   _joins "$id"
   for i in "${!J_HUB[@]}"; do
     [[ "${J_INVITE[$i]}" != "sha256:$(_sha256 "$nonce")" ]] || at=$i
@@ -701,7 +701,7 @@ cmd_approve() {
   id="$F_ID" at="$F_AT"
   _joins "$id"
   # the checks: a bus key, a known owner, spaces with ids; the posture is shown, it gates nothing
-  [[ "${D_BUS[$id]:-}" =~ $DVM_BUS_RE ]] || anfs_die_next "dvm validate device $id" "$id has no valid bus key: the device runs anfs device join again"
+  [[ "${D_BUS[$id]:-}" =~ $DVM_BUS_RE ]] || anfs_die_next "dvm validate $id" "$id has no valid bus key: the device runs anfs device join again"
   owner="${D_OWNER[$id]:-}"
   rc=0; _owner_known "$owner" "${D_SRC[$id]}" || rc=$?
   (( rc != 1 )) || anfs_die_next "hrm list" "$id's owner '$owner' is no hrm handle (and not the organisation, ${D_SRC[$id]})"
@@ -906,7 +906,7 @@ _dev_at() {
   REPLY="$id"
 }
 
-# validate device [device...]: each record's rules, then the bus keys two hosts claim
+# device validate [device...]: each record's rules, then the bus keys two hosts claim
 cli_validate_device() {
   local a id f k key i s rc src
   local -a ids=()

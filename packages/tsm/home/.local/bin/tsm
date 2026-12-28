@@ -102,7 +102,7 @@ cli_help_epilogue() {
 }
 
 cli_topic join "The first join, its prerequisites, and the config's keys"
-cli_topic prereqs "The manual tailnet setup, once per tailnet (tsm validate installed checks this machine)"
+cli_topic prereqs "The manual tailnet setup, once per tailnet (tsm installation validate checks this machine)"
 cli_topic environment "Where tsm finds tailscale, its config and its cache"
 
 topic_join() {
@@ -658,7 +658,7 @@ cli_before_command() {
   DRY_RUN="${CLI_OPT[dry-run]:-false}"
   ASSUME_YES="${CLI_OPT[yes]:-false}"
   case "$CLI_COMMAND" in
-    join|apply|show|"validate installed") enter_secrets ;;
+    join|apply|show|"installation validate") enter_secrets ;;
   esac
   TAILSCALE_BIN="$(find_tailscale_bin || true)"
 }

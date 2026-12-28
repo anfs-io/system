@@ -157,17 +157,17 @@ old_host() {
   [ -d "$D/spaces/o2/web" ]
 }
 
-@test "validate installed: what is left at an old place fails, legacy under tools/ warns" {
+@test "installation validate: what is left at an old place fails, legacy under tools/ warns" {
   mkdir -p "$D/spaces/o1" "$D/tools/pmm/machines/m" "$D/tools/pcm/volumes/postgres" "$D/tools/psm/services/x" \
     "$D/tools/nats/v2" "$HOME/.cache/anfs/jobs/old/scratch"
   : > "$D/spaces/o1/space.yml"
-  ANFS_TABLE= run --separate-stderr "$ANFS" validate installed --json </dev/null
+  ANFS_TABLE= run --separate-stderr "$ANFS" installation validate --json </dev/null
   [ "$(jq -r '[.[] | select(.rule == "layout" and .status == "fail") | .thing] | sort | join(" ")' <<< "$output")" = \
     "~/.local/share/anfs/spaces ~/.local/share/anfs/tools/pcm/volumes ~/.local/share/anfs/tools/pmm/machines" ]
   [ "$(jq -r '[.[] | select(.rule == "layout" and .status == "warn") | .thing] | sort | join(" ")' <<< "$output")" = \
     "~/.cache/anfs/jobs ~/.local/share/anfs/tools/psm/services" ]
   rm -rf "$D/spaces" "$D/tools/pmm/machines" "$D/tools/pcm/volumes"
-  ANFS_TABLE= run --separate-stderr "$ANFS" validate installed --json </dev/null
+  ANFS_TABLE= run --separate-stderr "$ANFS" installation validate --json </dev/null
   [ "$(jq -r '[.[] | select(.rule == "layout") | .status] | unique | join(" ")' <<< "$output")" = "ok warn" ]
 }
 
@@ -203,11 +203,11 @@ old_host() {
   # left at an old place but litter: no layout fail, no jobs cache warning
   mkdir -p "$D/spaces" "$HOME/.cache/anfs/jobs"
   : > "$D/spaces/.DS_Store"; : > "$HOME/.cache/anfs/jobs/.DS_Store"
-  ANFS_TABLE= run --separate-stderr "$ANFS" validate installed --json </dev/null
+  ANFS_TABLE= run --separate-stderr "$ANFS" installation validate --json </dev/null
   [ "$(jq -r '[.[] | select(.rule == "layout") | "\(.status) \(.thing)"] | join(",")' <<< "$output")" = "ok layout" ] || { echo "$output"; false; }
   # anything else there still fails (a ._ file is a file but on macOS)
   : > "$D/spaces/notes.txt"
-  ANFS_TABLE= run --separate-stderr "$ANFS" validate installed --json </dev/null
+  ANFS_TABLE= run --separate-stderr "$ANFS" installation validate --json </dev/null
   [ "$(jq -r '[.[] | select(.rule == "layout" and .status == "fail") | .thing] | join(" ")' <<< "$output")" = "~/.local/share/anfs/spaces" ]
 }
 

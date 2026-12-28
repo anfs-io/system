@@ -42,7 +42,7 @@ flowchart LR
 | `stm install bus` | the `bus` stack: agm, the bus (NATS, anfsd) for several machines or agents, and the skills (`agm`, `dsm`, `orient`) |
 | `stm install ui` | the `ui` stack: the dashboard, running, on the bus stack |
 
-Then `agm apply` puts agm's hooks into each harness you have installed. `agm validate installed`
+Then `agm apply` puts agm's hooks into each harness you have installed. `agm installation validate`
 says how each one is; after you install a harness later, run `agm apply` again.
 
 ## 2. The hooks
@@ -93,4 +93,4 @@ A `space.yml` in the old shape (a top-level `guard:`, or `agents: {hooks: ...}`)
 - In a session, ask the agent to change a file on the main branch of a guarded repository: the
   edit is refused, with the reason.
 - `agm guard check <path>` says `block` and exits 1.
-- `agm validate installed -a` shows a `guard` row ok for each guarded space and each harness.
+- `agm installation validate -a` shows a `guard` row ok for each guarded space and each harness.

@@ -67,16 +67,20 @@ v_rows() {
   _pcm_v_lib
   _ANFS_V_ROWS=() _ANFS_V_N=() VALIDATE_ERRORS=0
   "$@"
-  _pcm_v_said "validate container"
+  _pcm_v_said validate
   [[ $VALIDATE_ERRORS -eq 0 ]]
 }
 
-# pcm validate <subject> as the command line runs it (the validate group's: core's validate.sh):
+# pcm [<subject>] validate as the command line runs it (the validate family's: core's validate.sh):
 # every row, tab-separated (no terminal). Usage: run pcm_validate container [svc...]
 pcm_validate() {
   local subject="$1"
   shift
-  CLI_COMMAND="validate $subject"
+  case "$subject" in
+    container) CLI_COMMAND=validate ;;
+    installed) CLI_COMMAND="installation validate" ;;
+    *) CLI_COMMAND="$subject validate" ;;
+  esac
   [[ -n "${CLI_TABLE[$CLI_COMMAND]:-}" ]] || _cli_table_declare "$CLI_COMMAND" "$_CLI_VALIDATE_TABLE"
   case "$subject" in installed|config) ;; *) subject="kind:$subject" ;; esac
   _cli_validate "$subject" "$@"

@@ -11,10 +11,10 @@ A release goes through four stages. vrm writes each one to the release's state a
    to each part's branch now. The last release's end is its record in the document store or, failing
    that, the parts' last release tags.
 2. **Gate.** One table, the validate family's rows (THING RULE STATUS DETAIL; `vrm gate -n
-   --json` is it whole). First each part's repo at the cut's commit: `anfs validate source` on
+   --json` is it whole). First each part's repo at the cut's commit: `anfs source validate` on
    its tree then (core's layering, ownership and calls rules, where the repo declares them),
    each installed tool's `validate <noun> --at <commit>` for the kinds the commit holds
-   (`ppm validate package`, ...), and its git hooks path (`anfs validate installed`: none, or one
+   (`ppm validate`, ...), and its git hooks path (`anfs installation validate`: none, or one
    not there, fails). A fail there stops the release, past no `-y`: fix it, cut again. Then rsm
    reconciles the window, using the notes' report resource, a row a finding. Blocking findings
    stop the release. That is a setting: the resource's `gate.waits`. The person may go on past
@@ -54,7 +54,7 @@ It depends on anfs/core and anfs/rsm, and reads the document store through dsm.
 | `vrm show <release>` | One resource: its parts, notes and gate, and where each part's checkout is |
 | `vrm status <release>` | The release under way: `STAGE PART STEP OUTCOME DETAIL` |
 | `vrm cut <release> [-n] [-f] [--version X.Y.Z]` | Start a release: its window and its version (default: the resource's, without its pre-release) |
-| `vrm gate <release> [-n] [-y] [--json]` | The validate family on each part at the cut (`anfs validate source`, each tool's `validate <noun> --at`, the hooks path from `anfs validate installed`: a fail stops it), then the reconcile of the window (`rsm run`): blocking findings stop it, unless the person goes on past them (asked; `-y`); then perf. One table, THING RULE STATUS DETAIL. A part whose repo runs no git hooks fails it, naming the fix: its `core.hooksPath` at core's runner (`git config core.hooksPath ~/.local/lib/anfs-git-hooks`; a source's is set by `anfs source pull`) |
+| `vrm gate <release> [-n] [-y] [--json]` | The validate family on each part at the cut (`anfs source validate`, each tool's `validate <noun> --at`, the hooks path from `anfs installation validate`: a fail stops it), then the reconcile of the window (`rsm run`): blocking findings stop it, unless the person goes on past them (asked; `-y`); then perf. One table, THING RULE STATUS DETAIL. A part whose repo runs no git hooks fails it, naming the fix: its `core.hooksPath` at core's runner (`git config core.hooksPath ~/.local/lib/anfs-git-hooks`; a source's is set by `anfs source pull`) |
 | `vrm freeze <release> [-n] [-y]` | Check each part's CI, version, tag and push it in order, watch its tag's run and wait for what it releases, set a tap's formula. `-n` lists the steps left, and prints the formula as it would be; `-y` goes on past a failed CI or a stopped gate |
 | `vrm perf list <release> [--last] [--host=H]` | The performance history: `RELEASE DATE HOST BENCHMARK SIZE MS`, `--last` the last release's rows (of `--host`'s host when it names one) |
 | `vrm perf list <release> --now [package...]` | The benchmark set timed here, by hand: its rows on stdout and only they, `BENCHMARK SIZE MS` (piped, TSV to redirect; `--header` a first line of the keys; `--json`); on stderr each row against the history's last release of this host (the resource's `perf.warn`, `perf.fail`, `perf.floor`): over +20% warns, over +100% fails (exit 1). No package: the packages of the checkout that holds the release (minutes; `--sizes 1000` for a quick one); a package or a source's directory: its. Writes nothing but its fixtures (`~/.cache/anfs/bench`) |

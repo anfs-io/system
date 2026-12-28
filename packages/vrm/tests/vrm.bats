@@ -121,7 +121,7 @@ setup() { vrm_setup; acme_release; }
   vrm cut acme
   run --separate-stderr vrm gate acme -n --json
   [ "$status" -eq 0 ] || { echo "$output $stderr"; false; }
-  # anfs validate source on each part's tree at the cut (none declares a rule), ppm validate
+  # anfs source validate on each part's tree at the cut (none declares a rule), ppm validate
   # package --at the cut's commit for core's packages, the hooks path of each, the reconcile's
   [ "$(jq -r '[.[] | select(.rule == "source") | "\(.thing) \(.status) \(.tool)"] | join(",")' <<< "$output")" = "events skip anfs,runtime skip anfs,core skip anfs" ]
   [ "$(jq -r '[.[] | select(.tool == "ppm") | .thing] | unique | join(",")' <<< "$output")" = "$HOME/mine/packages/acmed,$HOME/mine/packages/app" ]

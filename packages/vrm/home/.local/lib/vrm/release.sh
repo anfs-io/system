@@ -373,11 +373,12 @@ _vr_head() { REPLY=$(jq -r --arg n "$1" '.parts[] | select(.name == $n) | .head'
 # --- The gate's family (anfs-g2buy) ------------------------------------------------------------
 
 # The validate family's rows of each part's repo at the cut's commit, as the gate's (anfs_finding:
-# lib/anfs/validate.sh): core's repository rules on the tree at that commit (`anfs validate
-# source`, on a detached worktree of it, removed after: its checkers grep a git tree), each
-# installed tool's `validate <noun> --at <commit> --repo <checkout>` for each kind the commit
-# holds records of (the kinds register: lib/anfs/git.sh's anfs_git_kinds_at), and the git hooks
-# path of every part's checkout (`anfs validate installed <checkout>...`: none or missing fail,
+# lib/anfs/validate.sh): core's repository rules on the tree at that commit (`anfs source
+# validate`, on a detached worktree of it, removed after: its checkers grep a git tree), each
+# installed tool's `<noun> validate --at <commit> --repo <checkout>` for each kind the commit
+# holds records of (the kinds register: lib/anfs/git.sh's anfs_git_kinds_at; typed with its noun,
+# the first kind's too), and the git hooks path of every part's checkout (`anfs installation
+# validate <checkout>...`: none or missing fail,
 # no git hook having run on the release's commits, anfs-3ba3w). Through their commands, never
 # their files.
 _vr_gate_family() {
@@ -393,7 +394,7 @@ _vr_gate_family() {
     t=$(mktemp -d "${TMPDIR:-/tmp}/vrm-gate.XXXXXX") && t=$(cd -P "$t" && pwd -P)
     # no hook runs for the gate's own checkout (post-checkout)
     if git -C "$dir" -c core.hooksPath=/dev/null worktree add -q --detach "$t/tree" "$head" >/dev/null 2>&1; then
-      _vr_relay "${VP_NAME[$i]}" "$t/tree" "$dir" anfs "$bin" validate source "$t/tree"
+      _vr_relay "${VP_NAME[$i]}" "$t/tree" "$dir" anfs "$bin" source validate "$t/tree"
       git -C "$dir" worktree remove --force "$t/tree" >/dev/null 2>&1 || true
     else
       anfs_finding "${VP_NAME[$i]}" source fail "git could not check out ${head:0:12}, its commit at the cut, to validate" tool=anfs
@@ -406,15 +407,16 @@ _vr_gate_family() {
       [[ -x "$REPLY" ]] || REPLY=$(command -v "$tool" 2>/dev/null) || REPLY=""
       if [[ -z "$REPLY" ]]; then
         anfs_finding "${VP_NAME[$i]}" "$noun" skip "$tool is not installed: its ${noun}s at the cut not validated" tool="$tool"
-      elif ! ANFS_LOG=off "$REPLY" __summaries </dev/null 2>/dev/null | tr '\0' '\n' | grep -q "^validate $noun"$'\t'; then
-        anfs_finding "${VP_NAME[$i]}" "$noun" skip "$tool has no validate $noun yet (its own validate, until its job)" tool="$tool"
+      elif ! ANFS_LOG=off "$REPLY" __grammar </dev/null 2>/dev/null | tr '\0' '\n' |
+        awk -F'\037' -v want="$noun validate" '$2 == want { f = 1 } END { exit !f }'; then
+        anfs_finding "${VP_NAME[$i]}" "$noun" skip "$tool has no $noun validate (no rules for its ${noun}s)" tool="$tool"
       else
-        _vr_relay "${VP_NAME[$i]}" - "$dir" "$tool" "$REPLY" validate "$noun" --at "$head" --repo "$dir"
+        _vr_relay "${VP_NAME[$i]}" - "$dir" "$tool" "$REPLY" "$noun" validate --at "$head" --repo "$dir"
       fi
     done < <(anfs_git_kinds_at "$dir" "$head")
   done
   (( ${#dirs[@]} )) || return 0
-  _vr_relay - - - anfs "$bin" validate installed "${dirs[@]}"
+  _vr_relay - - - anfs "$bin" installation validate "${dirs[@]}"
 }
 
 # A family command's --json rows, relayed as the gate's (anfs_finding): <tool> its rows' tool when

@@ -25,25 +25,25 @@ records() { ls "$HOME/spaces/acme/docs/context" 2>/dev/null | tr '\n' ' '; }
   [ "$status" -eq 64 ]
 }
 
-@test "validate context: the definition against what cxm reads, as rows; every space with one; a name none has" {
-  run cxm validate context acme
+@test "context validate: the definition against what cxm reads, as rows; every space with one; a name none has" {
+  run cxm validate acme
   [ "$status" -eq 0 ]
   [[ "$output" == $'acme\tcontext\tok\t'* ]] || { echo "$output"; false; }
   # the default kind; none named: every space with a cxm.context
   run cxm validate
   [ "$status" -eq 0 ]
   [[ "$output" == $'acme\tcontext\tok\t'* ]] || { echo "$output"; false; }
-  run cxm validate context nope
+  run cxm validate nope
   [ "$status" -eq 1 ]
   [[ "$output" == $'nope\tcontext\tfail\tno installed space of that name'* ]]
   yq -i '.cxm.context = {"schedule": "hourly", "colour": "blue", "max_lines": 5}' "$HOME/src/spaces/acme/space.yml"
-  run cxm validate context acme --json
+  run cxm validate acme --json
   [ "$status" -eq 1 ]
   [[ "$output" == *"cxm.context.colour: not a setting cxm reads"* ]]
   [[ "$output" == *"cxm.context.schedule: hourly"* ]]
   [[ "$output" == *"cxm.context.max_lines"* ]]
   [ "$(jq -c '[.[] | select(.status == "fail") | .field] | sort' <<< "$output")" = '["cxm.context.colour","cxm.context.max_lines","cxm.context.schedule"]' ] || { echo "$output"; false; }
-  ANFS_RPC=1 run cxm validate context acme
+  ANFS_RPC=1 run cxm validate acme
   [ "$status" -eq 0 ]
   run cxm gather acme
   [ "$status" -eq 1 ]
@@ -167,7 +167,7 @@ records() { ls "$HOME/spaces/acme/docs/context" 2>/dev/null | tr '\n' ' '; }
   printf 'id: acmeid0001\nrepositories: []\n\n# dsm: the docs\ndsm:\n  stores:\n    docs: docs   # its own\n' > "$f"
   git -C "$HOME/src" commit -qam "no context"
   before=$(cat "$f")
-  run cxm validate context acme
+  run cxm validate acme
   [ "$status" -eq 0 ]
   [[ "$output" == $'acme\tcontext\tskip\tno cxm.context in its space.yml'* ]] || { echo "$output"; false; }
   run cxm create acme --schedule "every 6h" --commit

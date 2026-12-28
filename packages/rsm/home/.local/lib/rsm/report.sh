@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # rsm's reports: the resources (a source's reports/<name>/report.md), a space's entries
 # (space.yml's rsm.reports), the reconcile of the facts (facts.sh) into findings and counted scores,
-# the narrative, the checks (validate output's) and the document written to the space's docs store. Sourced by rsm
+# the narrative, the checks (output validate's) and the document written to the space's docs store. Sourced by rsm
 # after facts.sh. The bash floor.
 #
 #   resource  reports/<name>/report.md: front matter (its settings, below) and a body (what the
@@ -76,11 +76,11 @@ _rs_def() {
   RD_NAME="${1#*/}" RD_FILE="$RD_DIR/$RS_MARKER"
   while IFS=$'\t' read -r _ src _; do RD_SHADOWS+=("$src"); done < <(tail -n +2 <<< "$m")
   RD_JSON=$(_rs_frontmatter "$RD_FILE") ||
-    anfs_fail_next 1 "rsm validate report $1" "$(anfs_display "$RD_FILE"): its front matter is not YAML"
+    anfs_fail_next 1 "rsm validate $1" "$(anfs_display "$RD_FILE"): its front matter is not YAML"
 }
 
 # Resource <name> (or <source>/<name>)'s file, its front matter not read (_rs_def stops on one
-# that does not parse; validate report says so): RD_FILE, and its id into REPLY; 1 when no source
+# that does not parse; report validate says so): RD_FILE, and its id into REPLY; 1 when no source
 # has it
 _rs_def_file() {
   local m line
@@ -178,7 +178,7 @@ _rs_entry() {
   jq -e '(.reads | all(. == "space" or . == "subspaces")) and (.checks | all(. == "trace" or . == "internals" or . == "percent"))
          and (.waits | IN("none","blocking","all")) and (.appendix | IN("findings","counts","none"))
          and (.severity | all(.[]; IN("blocking","minor")))' <<< "$RS_EFF" >/dev/null ||
-    anfs_fail_next 1 "rsm validate report $report" "$name: a setting is not one rsm reads (rsm help reports): $(jq -c '{reads, checks, waits, appendix, severity}' <<< "$RS_EFF")"
+    anfs_fail_next 1 "rsm validate $report" "$name: a setting is not one rsm reads (rsm help reports): $(jq -c '{reads, checks, waits, appendix, severity}' <<< "$RS_EFF")"
 }
 
 # --- The store and the window ------------------------------------------------------------------
@@ -607,7 +607,7 @@ _rs_validate_output() {
 
 # The findings of the checks RS_EFF names for the report <file> against <facts file>: check TAB
 # detail per line (none: it passed). Only the narrative's part is read: the title, the Period
-# line and rsm's own findings below it are not. rsm run's redraft and validate output's rows
+# line and rsm's own findings below it are not. rsm run's redraft and output validate's rows
 _rs_output_findings() {
   local file="$1" facts="$2" plain="${RSM_PLAIN_WORDS-core stack system docs dev events setup ui base}"
   jq -rn --rawfile text "$file" --slurpfile f "$facts" --argjson checks "$(jq -c .checks <<< "$RS_EFF")" --arg plain "$plain" "$_RS_JQ_CHECK"

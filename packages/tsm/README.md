@@ -7,7 +7,7 @@ from a declarative config instead of a remembered `tailscale up` incantation.
 anfs package install anfs/tsm
 cp ~/.config/tailscale/config.example.yml ~/.config/tailscale/config.yml
 tsm help prereqs           # the one-time tailnet setup
-tsm validate installed     # what can be checked from here
+tsm installation validate     # what can be checked from here
 tsm join
 ```
 
@@ -71,7 +71,7 @@ sudo tailscale set --operator=$USER
 ```
 
 `tsm join` checks this before it resolves the key, and stops with that fix (or run tsm with
-sudo); `tsm validate installed` and `tsm show` show it. An access denied from `tailscale up` stops the same
+sudo); `tsm installation validate` and `tsm show` show it. An access denied from `tailscale up` stops the same
 way. macOS's app runs its daemon as you: there is no operator to set.
 
 ## Not losing your SSH session
@@ -102,7 +102,7 @@ pass `--yes`. Join without them first, then turn them on from a second path.
 | `tsm render` | The flags the config produces, secret masked. Safe to paste. |
 | `tsm status` | `tailscale status` for this node. |
 | `tsm help prereqs` | The manual tailnet setup, once per tailnet. |
-| `tsm validate installed` | What can be checked locally: the config, the credential, the tags, the operator (rows). |
+| `tsm installation validate` | What can be checked locally: the config, the credential, the tags, the operator (rows). |
 | `tsm show` | Paths, binary, daemon state, credential kind, key-handoff mode. |
 | `tsm serve list` | Each URL this machine serves on the tailnet (`tailscale serve`) and the local target it reaches. |
 

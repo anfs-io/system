@@ -22,7 +22,7 @@ $ agm --time sync
   space skills  synced     every installed space (wsm skill install)  2098 ms
   MCP servers   synced     every installed space (wsm mcp apply)  941 ms
 Synced every harness in 5s
-next: agm validate installed
+next: agm installation validate
 agm: time: sync 4689 ms
 ```
 

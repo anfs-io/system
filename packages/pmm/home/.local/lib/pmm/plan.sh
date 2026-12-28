@@ -69,7 +69,7 @@ plan_build() {
   key=$(build_key "$id" "$arch" 2>/dev/null) || rc=$?
   case $rc in
     0|1) ;;   # 1: its parent is built first, by this plan: the key is known then
-    *) anfs_die_next "pmm validate image $id" "$id: no build key" ;;
+    *) anfs_die_next "pmm image validate $id" "$id: no build key" ;;
   esac
   if [[ -n "$key" ]] && ! $force && build_present "$name" "$arch" "$key" "$(img_backend "$id")"; then
     if [[ "$(meta_get "$name" "$arch" .cache_key)" != "$key" || "$(meta_get "$name" "$arch" .id)" != "$id" ]]; then
@@ -220,7 +220,7 @@ plan_up() {
     return 0
   fi
   [[ -n "$id" ]] || die "$M_NAME's resource is gone: there is nothing to read its settings from"
-  validate_quiet "$id" || anfs_die_next "pmm validate machine $name" "$id does not validate"
+  validate_quiet "$id" || anfs_die_next "pmm validate $name" "$id does not validate"
   if ! mach_exists "$name" && ! $PLAN_ADOPTED; then
     plan_create "$name" "$id"
   elif ! $PLAN_ADOPTED && [[ "$(state_get "$name" .backend)" != tart ]]; then

@@ -82,7 +82,7 @@ brew:
 builds virtual machines), and **skills** (psm) do not layer: the highest-priority resource of a
 name is the one, so your `containers/postgres/` replaces anfs's whole. Machine images can do
 better: an image with `from: debian-13` is anfs's plus your steps. Each kind's tool checks what
-you wrote (`pcm validate container postgres`, `pmm validate image web`), and each has a skill
+you wrote (`pcm validate postgres`, `pmm image validate web`), and each has a skill
 that teaches your agents to write one (`psm install pcm-containers pmm-images`). [Run services
 on your machine](services.md) and [An image of your own](images-and-machines.md) go further.
 
@@ -113,8 +113,8 @@ stack or you asked for.
 ## Check it, then push
 
 ```sh
-ppm validate package acme-cli         # a package against its rules, read-only
-pcm validate container postgres       # a container's compose file and settings schema
+ppm validate acme-cli         # a package against its rules, read-only
+pcm validate postgres       # a container's compose file and settings schema
 wsm validate                          # every space.yml against its schema
 stm show acme/dev                     # what the stack declares, and what is here
 anfs source install acme -n           # what installing all of it would do

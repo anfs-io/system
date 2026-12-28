@@ -150,7 +150,7 @@ the space.yml entry it ran for, which narrows them. FINDINGS: blocking/minor.
   --opt "--space id: The document store of this space" \
   --opt "--repo id: The store as a repository id (anfs/docs)" \
   --table "DOCUMENT:report ENTRY:entry END:end FINDINGS:findings COVERAGE:coverage :file :start :claim_accuracy :docs_accuracy :misses# :audience :resource"
-# validate report, validate output: the validate group's (cli_standard). report is the kind
+# report validate, output validate: the validate group's (cli_standard). report is the kind
 # reports' noun, the default; output (a written report: its outputs are records of a docs store) is
 # a state kind of the register. The rules are report.sh's (_rs_validate_report, _rs_validate_output)
 CLI_VALIDATE_KINDS="report output"
@@ -165,7 +165,7 @@ does not read, no description, no body. --staged, --at: as git's index or
 a commit holds them. Static."
 CLI_VALIDATE_ARG[report]="[report...]"
 CLI_VALIDATE_EXAMPLES[report]="rsm validate  # every report resource
-rsm validate report weekly-summary --json"
+rsm validate weekly-summary --json"
 CLI_VALIDATE_HELP[output]="Written reports' narratives against their window's facts
 
 Each report file (one rsm wrote, in a document store: its front matter's entry
@@ -174,7 +174,7 @@ its repos' history (no network), and the narrative checked as its
 settings say (checks: trace, internals, percent). A finding is a fail.
 rsm run checks a draft with the same rules before it writes it."
 CLI_VALIDATE_ARG[output]="file..."
-CLI_VALIDATE_EXAMPLES[output]="rsm validate output 2026-12-15T0600-weekly-summary.md --json  # in the store's reports"
+CLI_VALIDATE_EXAMPLES[output]="rsm output validate 2026-12-15T0600-weekly-summary.md --json  # in the store's reports"
 anfs_config_declare
 cli_standard
 
@@ -228,7 +228,7 @@ stdin: rsm's rules, the resource's body, the entry's last report as the
 example, and the facts as JSON. It writes the report's body, Markdown, on
 stdout, and exits 0. Its environment adds RSM_REPORT (the resource),
 RSM_ENTRY and RSM_AUDIENCE. RSM_NARRATIVE_TIMEOUT seconds at most (900).
-The body is checked (rsm validate output); RSM_RETRIES more tries (1) get the
+The body is checked (rsm output validate); RSM_RETRIES more tries (1) get the
 findings. rsm names no model or agent: a package that has one sets the
 command. Unset, rsm writes the counted sections itself.
 TOPIC
@@ -598,7 +598,7 @@ _rs_run_due() {
 
 # --- validate -----------------------------------------------------------------------------------
 
-# validate report [report...]: each resource's report.md (report.sh's rules); none named: every
+# report validate [report...]: each resource's report.md (report.sh's rules); none named: every
 # one in the sources, the shadowed too
 cli_validate_report() {
   _rs_lib
@@ -622,7 +622,7 @@ cli_validate_report() {
   done
 }
 
-# validate output <file...>: each written report's narrative against its window's facts
+# output validate <file...>: each written report's narrative against its window's facts
 cli_validate_output() {
   _rs_store_lib
   local f

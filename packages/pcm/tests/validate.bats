@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
-# Validation rules that need neither podman nor varlock (pcm validate container is static; a stub
-# where a test of validate installed says so).
+# Validation rules that need neither podman nor varlock (pcm validate is static; a stub
+# where a test of installation validate says so).
 # Run: bats packages/pcm/tests/
 
 load helper
@@ -180,9 +180,9 @@ x-pcm:
   [ "$status" -eq 0 ]
 }
 
-# --- pcm validate container and installed (the validate group's rows) -----------------------------
+# --- pcm validate and installed (the validate group's rows) -----------------------------
 
-@test "validate container: a row a rule, ok ones too; a fail exits 1" {
+@test "container validate: a row a rule, ok ones too; a fail exits 1" {
   define "$T/src/a/containers" plain
   define "$T/src/a/containers" bad 'services:
   app:
@@ -198,7 +198,7 @@ x-pcm:
   [[ "$output" == *"a/bad"$'\t'"volumes"$'\t'"fail"$'\t'"services.app.volumes /data: named volume 'named'"* ]]
 }
 
-@test "validate container: static: .env.schema's plain defaults, no varlock; a function's value is up's to check" {
+@test "container validate: static: .env.schema's plain defaults, no varlock; a function's value is up's to check" {
   define "$T/src/a/containers" web 'services:
   app:
     image: docker.io/library/alpine:${TAG}
@@ -220,7 +220,7 @@ x-pcm:
   [[ "$output" == *"a/web"$'\t'"ports"$'\t'"warn"$'\t'"host port 8080 is also published by a/other"* ]]
 }
 
-@test "validate container: .env.schema's shape, and a variable it does not declare" {
+@test "container validate: .env.schema's shape, and a variable it does not declare" {
   define "$T/src/a/containers" web 'services:
   app:
     image: docker.io/library/alpine:${TAG}
@@ -236,7 +236,7 @@ x-pcm:
   [[ "$output" != *"WITH"* ]]
 }
 
-@test "validate container: a checkout's container by its directory; its dependencies resolve beside it" {
+@test "container validate: a checkout's container by its directory; its dependencies resolve beside it" {
   mkdir -p "$T/co/containers"
   define "$T/co/containers" db
   define "$T/co/containers" app 'services:
@@ -253,7 +253,7 @@ x-pcm:
   [[ "$output" == *"is no container"* ]]
 }
 
-@test "validate installed: the env through varlock; nothing named is what this host has data for" {
+@test "installation validate: the env through varlock; nothing named is what this host has data for" {
   define "$T/src/a/containers" web 'services:
   app:
     image: docker.io/library/alpine:${TAG}'

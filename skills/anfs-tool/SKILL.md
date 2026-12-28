@@ -133,14 +133,15 @@ the description is one string under 80 characters (quoted: a SHOULD, a `warn`), 
 completion, the claims rules below (`claims`, `stack-blind`, `calls`), onboarding's text (`onboard`: below), no `Error:` lines, the help's sizes per level and its 80 columns, the bare help's time, an unknown command,
 `--json` valid (every list; every command that previews, run `-n --json`, prints JSON only), a
 list in 80 columns, the detail views (`detail`, `detail-json`, `detail-text`), the kinds it owns
-(`kinds`: a manifest, a list and a show each; `validate`: a `validate <noun>` each), no other tool's files (`keeps`: below), no colour
+(`kinds`: a manifest, a list and a show each; `validate`: a `<noun> validate` each, and `config validate`), no other tool's files (`keeps`: below), no colour
 when piped. Run it after every change to the
 tool; a `fail` is not done. A script in `bin/` that is not a tool is named in `package.yml`'s
 `meta.scripts: [<name>]`; validate skips it, and takes everything else in `bin/` as a tool.
 
-Every tool has a `validate` group from cli.sh (core AGENTS.md, "Is it right: the validate
-group"): `<tool> validate <noun>` per kind it keeps, `validate config`, `validate installed`
-where it puts things on the machine. A tool SHOULD give each kind its rules,
+Every tool has the validate family from cli.sh (core AGENTS.md, "Is it right: the validate
+group"; anfs-gptfs Q23 b): `<tool> <noun> validate` per kind it keeps (the first kind's typed
+`<tool> validate`, as `ppm validate` is `ppm package validate`), `<tool> config validate`, and
+`<tool> installation validate` where it puts things on the machine. A tool SHOULD give each kind its rules,
 `cli_validate_<noun> [name...]`, a row per finding through `anfs_finding <thing> <rule> <status>
 <detail> [file=] [line=] [field=] [fix=]`; static (no network, secrets or running services),
 never writing. Without them each is a `skip` row.

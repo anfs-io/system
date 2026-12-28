@@ -359,7 +359,7 @@ source has (an anfs/ address no source holds) is dropped, and said.
 left as it is" \
   --opt "-n --dry-run: Print each file's diff, write nothing" --arg "[spec]" --writes-source \
   --example "wsm migrate anfs/" --example "wsm migrate -n rws" --changes
-cli_cmd validate "Check space.yml against its schema
+cli_cmd "space validate" "Check space.yml against its schema
 
 Check each space.yml SPEC names (none: the space at .) against its schema
 (~/.local/share/anfs/tools/wsm/space.schema.yml, with each installed package's block

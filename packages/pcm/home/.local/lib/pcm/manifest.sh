@@ -82,7 +82,7 @@ mib_human() {
   awk -v m="$1" 'BEGIN { if (m >= 1024) { g = m / 1024; if (g == int(g)) printf "%dG\n", g; else printf "%.1fG\n", g } else printf "%dM\n", m }'
 }
 
-# validate container: container.yml is a map of known keys with a version; memory parses and is
+# container validate: container.yml is a map of known keys with a version; memory parses and is
 # what any compose mem_limit says (its depends:, plugins and requires: are rules of their own)
 check_manifest() {
   local svc="$1" file k version memory want key limit toolkit

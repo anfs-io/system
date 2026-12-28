@@ -513,7 +513,7 @@ _upgrade_survey() {
     for svc in "$@"; do ids+=("$(svc_find "$svc")"); done
   fi
   for id in "${ids[@]}"; do
-    load_env "$id" || { anfs_warn "$id: its environment does not load (pcm validate installed $(svc_name "$id"))"; continue; }
+    load_env "$id" || { anfs_warn "$id: its environment does not load (pcm installation validate $(svc_name "$id"))"; continue; }
     n=$(tag_vars "$id" | wc -l | tr -d ' ')
     while IFS='|' read -r var repo; do
       [[ -n "$var" ]] || continue
@@ -642,7 +642,7 @@ cmd_upgrade() {
   fi
   [[ -z "$to" ]] || tag_parse "$to" || cli_usage_err "--to: '$to' is not a version tag (19-alpine)"
 
-  load_env "$id" || anfs_fail_next 1 "pcm validate installed $name" "$id: its environment does not load"
+  load_env "$id" || anfs_fail_next 1 "pcm installation validate $name" "$id: its environment does not load"
   while IFS='|' read -r var repo; do [[ -n "$var" ]] && n=$((n + 1)); done < <(tag_vars "$id")
   (( n > 0 )) || anfs_fail_next 1 "pcm show $name" "$id has no image whose tag is a variable (image: \${X_IMAGE}:\${X_TAG}): nothing pcm can upgrade"
   if (( n > 1 )) && $dry; then _upgrade_survey "$1"; return; fi

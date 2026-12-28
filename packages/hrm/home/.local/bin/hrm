@@ -75,7 +75,7 @@ where you are). --identity: the person an identity is, <kind>:<value>
 (git:jane@example.com, github:janedoe, tailscale:jane@example.com) or a
 bare value, matched against every kind and the handles; case is ignored.
 IDENTITY and KIND say what matched. Exit 1 when no record has it, or when
-two people's do (hrm validate person reports that)." --arg "[person]" \
+two people's do (hrm validate reports that)." --arg "[person]" \
   --opt "--identity IDENTITY: The person a git email, GitHub or Tailscale login is" \
   --example "hrm show jdoe" --example "hrm show acme/jdoe --json" --example "hrm show  # you" \
   --example "hrm show --identity github:janedoe" \
@@ -102,7 +102,7 @@ cli_cmd "seat list" "The seats of the spaces: each role and the person in it
 A row per seat in every space.yml's hrm.people list: the space, the role
 (the space's own word: CEO, EA), the person as the seat names them and
 whether the seat is the space's owner. --json has the record each person
-resolves to (source/handle; null: no record, which hrm validate seat
+resolves to (source/handle; null: no record, which hrm seat validate
 reports) and the space.yml." --table "SPACE:space ROLE:role PERSON:person OWNER:owner? :record :file" \
   --example "hrm seat list 'acme/*'" --example "hrm seat list --owner=true --json"
 cli_cmd "seat create" "Put a person in a space's seat (space.yml's hrm.people)
@@ -125,7 +125,7 @@ A role several people fill needs the person named. --commit commits it in
 the source." --arg "space" --arg "role" --arg "[person]" --writes-source \
   --opt "-n --dry-run: Say which seats it would take out; change nothing" \
   --example "hrm seat remove acme/ops EA asmith" --changes
-# validate person, validate seat: the validate group's (cli_standard; the rules are
+# person validate, seat validate: the validate group's (cli_standard; the rules are
 # cli_validate_person and cli_validate_seat, below). person is the kind people's noun, the default;
 # seat is a state kind of the register: a space's seats are hrm's rows of wsm's space.yml
 CLI_VALIDATE_KINDS="person seat"
@@ -139,7 +139,7 @@ two people claim. Warns: no name, a key hrm does not read, an unknown
 timezone. --staged, --at: as git's index or a commit holds them. Static."
 CLI_VALIDATE_ARG[person]="[person...]"
 CLI_VALIDATE_EXAMPLES[person]="hrm validate  # every record
-hrm validate person jdoe --json
+hrm validate jdoe --json
 hrm validate --status=fail"
 CLI_VALIDATE_HELP[seat]="The spaces' seats against their rules: those named, or every space's
 
@@ -148,8 +148,8 @@ Fails: hrm.people no list, a seat that is no map, no role, no person, a
 person with no record, an owner: that is not true or false, two owner
 seats. Warns: the same seat twice."
 CLI_VALIDATE_ARG[seat]="[space...]"
-CLI_VALIDATE_EXAMPLES[seat]="hrm validate seat
-hrm validate seat acme/ops --json"
+CLI_VALIDATE_EXAMPLES[seat]="hrm seat validate
+hrm seat validate acme/ops --json"
 anfs_config_declare
 cli_standard
 
@@ -443,7 +443,7 @@ cmd_show() {
     _person_id "$arg" || anfs_die_next "hrm list" "person '$arg' not found$(anfs_explicit_hint "$arg")"
     id="$REPLY"
   fi
-  [[ -z "${P_ERR[$id]:-}" ]] || anfs_die_next "hrm validate person $id" "$(anfs_display "${P_FILE[$id]}") does not parse: ${P_ERR[$id]}"
+  [[ -z "${P_ERR[$id]:-}" ]] || anfs_die_next "hrm validate $id" "$(anfs_display "${P_FILE[$id]}") does not parse: ${P_ERR[$id]}"
   _seat_counts
   _level_of "$id"
   local level="$REPLY"
@@ -636,7 +636,7 @@ cmd_seat_create() {
     if _owner_true "$owner" "$otag"; then cur_owner="$i"; fi
     [[ "$r" != "$role" || "$p" != "$person" ]] || have="$i"
   done
-  [[ -z "${S_BAD[$space]:-}" ]] || anfs_die_next "hrm validate seat $space" "$space: hrm.people is not a list"
+  [[ -z "${S_BAD[$space]:-}" ]] || anfs_die_next "hrm seat validate $space" "$space: hrm.people is not a list"
   if $want_owner && [[ -n "$cur_owner" && "$cur_owner" != "$have" ]]; then
     $force || anfs_die_next "hrm seat create -f $space $role $person --owner" "$space has an owner seat already: -f moves it"
   fi
@@ -693,7 +693,7 @@ _resolve_or_die() {
   _resolve "$1" || rc=$?
   case "$rc" in
     0) return 0 ;;
-    2) anfs_die_next "hrm validate person" "'$1' is claimed by more than one person: $R_MANY" ;;
+    2) anfs_die_next "hrm validate" "'$1' is claimed by more than one person: $R_MANY" ;;
     *) anfs_die_next "hrm create" "no record has '$1'$2" ;;
   esac
 }
@@ -758,7 +758,7 @@ _person_at() {
   REPLY="$id"
 }
 
-# validate person [person...]: each record's rules, then the identities two people claim
+# person validate [person...]: each record's rules, then the identities two people claim
 cli_validate_person() {
   local a id f k key e h
   local -a ids=()
@@ -830,7 +830,7 @@ cli_validate_person() {
   done
 }
 
-# validate seat [space...]: each space's hrm.people (wsm's spaces, hrm's block)
+# seat validate [space...]: each space's hrm.people (wsm's spaces, hrm's block)
 cli_validate_seat() {
   local row sp i tag role person owner otag file a n
   local -A owners=() seen=() want=() count=()

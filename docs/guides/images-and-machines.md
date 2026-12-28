@@ -103,7 +103,7 @@ curl -fsS http://localhost/ >/dev/null && echo "ok  the site answers"
 ## 4. Build it
 
 ```sh
-pmm validate image web       # the files, the from: chain, the steps; build checks this too
+pmm image validate web       # the files, the from: chain, the steps; build checks this too
 pmm image show web           # every file a build reads, and the builds there are
 pmm image build --test web   # debian-13 first if it has no build here, then web, then its test
 ```

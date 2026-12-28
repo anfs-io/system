@@ -252,9 +252,9 @@ coordinating() {
   [ "$(jq_ "$output" '[.harness, .harness_from]')" = '["h2","AGM_COORDINATOR_HARNESS"]' ]
 }
 
-@test "validate installed: a host row per session host; the highest priority is the one agm uses, AGM_SESSION_HOST over it, a tie none" {
+@test "installation validate: a host row per session host; the highest priority is the one agm uses, AGM_SESSION_HOST over it, a tie none" {
   host
-  agm validate installed
+  agm installation validate
   [[ "$output" == *$'sh1/user\thost\tskip\tits adapter has no check (the one agm uses)'* ]] || { echo "$output"; false; }
   mkdir -p "$HOME/.local/lib/agm.d/sh2"; cp "$HOME/.local/lib/agm.d/sh1/session-host" "$HOME/.local/lib/agm.d/sh2/"
   cat > "$FX/ppm-list-meta-session_host.json" <<'JSON'
@@ -263,15 +263,15 @@ coordinating() {
  {"package":"mine/sh3","status":"available","value":"{\"name\":\"sh3\",\"priority\":90}"},
  {"package":"mine/sh4","status":"installed","value":"{\"name\":\"sh4\",\"priority\":1}"}]
 JSON
-  agm validate installed
+  agm installation validate
   grep -qx $'sh1/user\thost\tskip\tits adapter has no check' <<< "$output" || { echo "$output"; false; }
   [[ "$output" == *$'sh2/user\thost\tskip\tits adapter has no check (the one agm uses)'* ]] || { echo "$output"; false; }
   [[ "$output" == *$'sh4/user\thost\tfail\tmissing: mine/sh4 has no session-host adapter'* ]] || { echo "$output"; false; }
   [[ "$output" != *sh3/* ]]
-  AGM_SESSION_HOST=sh1 agm validate installed
+  AGM_SESSION_HOST=sh1 agm installation validate
   [[ "$output" == *$'sh1/user\thost\tskip\tits adapter has no check (the one agm uses)'* ]] || { echo "$output"; false; }
   sed -i.bak 's/:50/:10/' "$FX/ppm-list-meta-session_host.json"
-  agm validate installed
+  agm installation validate
   [[ "$output" != *"(the one agm uses)"* ]] || { echo "$output"; false; }
   agm session ls
   [ "$status" -eq 69 ] && [[ "$stderr" == *"session hosts sh1, sh2 have the same priority: AGM_SESSION_HOST says which"* ]] || { echo "$stderr"; false; }
@@ -296,9 +296,9 @@ JSON
   grep -qx "home: list" "$FX/home-calls"
 }
 
-# --- sync and validate installed ------------------------------------------------------------------
+# --- sync and installation validate ------------------------------------------------------------------
 
-@test "validate installed: instructions missing, replaced or imported; hooks; skills (psm, wsm); a space's MCP servers; exit 1" {
+@test "installation validate: instructions missing, replaced or imported; hooks; skills (psm, wsm); a space's MCP servers; exit 1" {
   harnesses
   printf '#!/bin/sh\n' > "$T/bin/h2cmd"; chmod +x "$T/bin/h2cmd"
   mkdir -p "$HOME/.config/agents" "$HOME/.h2"
@@ -307,9 +307,9 @@ JSON
   printf '[{"skill":"mine/a","status":"ok"},{"skill":"mine/b","status":"partial"}]\n' > "$FX/psm-ls.json"
   printf '[{"skill":"acme/x","status":"ok","space":"acme"}]\n' > "$FX/wsm-skill-ls.json"
   space acme abcde23456 'agm:\n  mcp:\n    - {name: grafana, command: [g]}\n'
-  ANFS_RPC=1 agm validate installed
+  ANFS_RPC=1 agm installation validate
   [ "$status" -eq 0 ]
-  agm validate installed
+  agm installation validate
   [ "$status" -eq 1 ]
   [[ "$output" == *$'h1/user\tinstructions\tfail\tmissing: ~/.h1/AGENTS.md → ~/.config/agents/AGENTS.md'* ]] || { echo "$output"; false; }
   [[ "$output" == *$'h2/user\tinstructions\twarn\treplaced: ~/.h2/RULES.md is a file of its own: left as it is'* ]]
@@ -319,42 +319,42 @@ JSON
   [[ "$output" == *$'*/acme\tskills\tok\t1 ok (wsm skill ls acme)'* ]]
   [[ "$output" == *$'h1/acme\tmcp\tfail\tmissing: not there: grafana (wsm mcp apply)'* ]]
   # --json: the fix of each, agm apply or what the row names
-  ANFS_TABLE= agm --json validate installed
+  ANFS_TABLE= agm --json installation validate
   [ "$(jq_ "$output" '[.[] | select(.thing == "h1/user" or .thing == "h1/acme") | [.rule, .fix]]')" = '[["instructions","agm apply"],["hooks","agm apply"],["mcp","wsm mcp apply"]]' ] || { echo "$output"; false; }
   # a harness's rows and the every-harness ones; a name with none, a fail
-  agm validate installed h2
+  agm installation validate h2
   [[ "$output" != *$'h1/'* && "$output" == *$'h2/user\tinstructions'* && "$output" == *$'*/user\tskills'* ]] || { echo "$output"; false; }
-  agm validate installed nope
+  agm installation validate nope
   [ "$status" -eq 1 ]
   [[ "$output" == *$'nope\tharness\tfail\tno harness or session host nope here'* ]]
   # an import counts as given; a replaced file alone is a warning: exit 0, 1 under --strict
   echo "@~/.config/agents/AGENTS.md" > "$HOME/.h2/RULES.md"
-  agm validate installed
+  agm installation validate
   [[ "$output" == *$'h2/user\tinstructions\tok\t~/.h2/RULES.md imports it'* ]]
   echo "my own rules" > "$HOME/.h2/RULES.md"
-  agm validate installed h2
+  agm installation validate h2
   [ "$status" -eq 1 ]   # psm's partial skills
   printf '[{"skill":"mine/a","status":"ok"}]\n' > "$FX/psm-ls.json"
-  agm validate installed h2
+  agm installation validate h2
   [ "$status" -eq 0 ] || { echo "$output"; false; }
-  agm validate installed h2 --strict
+  agm installation validate h2 --strict
   [ "$status" -eq 1 ]
 }
 
-@test "validate installed: the session host agm uses, its adapter's check (e.g. linger); none, or no check, says so" {
+@test "installation validate: the session host agm uses, its adapter's check (e.g. linger); none, or no check, says so" {
   harnesses
-  agm validate installed
+  agm installation validate
   [[ "$output" != *$'\thost\t'* ]]
   host
-  agm validate installed
+  agm installation validate
   [[ "$output" == *$'sh1/user\thost\tskip\tits adapter has no check'* ]] || { echo "$output"; false; }
   perl -i -pe 's/^  \*\) exit 69 ;;$/  check) [[ -f "\$FX\/kept" ]] && echo "outlives your logins" || { echo "linger off"; exit 1; } ;;\n  *) exit 69 ;;/' "$HOME/.local/lib/agm.d/sh1/session-host"
   grep -q '^  check)' "$HOME/.local/lib/agm.d/sh1/session-host"
-  agm validate installed
+  agm installation validate
   [ "$status" -eq 1 ]
   [[ "$output" == *$'sh1/user\thost\tfail\tmissing: linger off'* ]] || { echo "$output"; false; }
   touch "$FX/kept"
-  agm validate installed
+  agm installation validate
   [[ "$output" == *$'sh1/user\thost\tok\toutlives your logins'* ]]
 }
 
@@ -406,7 +406,7 @@ JSON
   [ "$status" -eq 64 ] && [[ "$stderr" == *"agm section show has no question 'mcp'"* ]]
 }
 
-@test "apply: links the instructions, writes the hooks, runs psm apply, wsm skill install, wsm mcp apply; -n is validate installed's rows" {
+@test "apply: links the instructions, writes the hooks, runs psm apply, wsm skill install, wsm mcp apply; -n is installation validate's rows" {
   harnesses
   mkdir -p "$HOME/.config/agents" "$HOME/.h2"
   echo "# mine" > "$HOME/.config/agents/AGENTS.md"
@@ -424,11 +424,11 @@ JSON
   grep -qx "wsm skill install" "$FX/calls"
   grep -qx "wsm mcp apply" "$FX/calls"
   [[ "$output" == *"Gave every harness what is declared for it"* ]]
-  agm validate installed --status=warn,fail
+  agm installation validate --status=warn,fail
   [[ "$output" != *$'h1/user\tinstructions'* ]]
   # a link to nothing (an old package's) is replaced
   rm "$HOME/.h1/AGENTS.md"; ln -s "$HOME/gone" "$HOME/.h1/AGENTS.md"
-  agm validate installed
+  agm installation validate
   [[ "$output" == *$'h1/user\tinstructions\tfail\tmissing: a link to nothing'* ]]
   agm apply
   [ "$(readlink "$HOME/.h1/AGENTS.md")" = "$HOME/.config/agents/AGENTS.md" ]

@@ -1,10 +1,10 @@
 #!/usr/bin/env bats
-# lib/anfs/validate.sh and cli.sh's validate group (anfs-g2buy): every tool's `validate <kind>`
-# (the first kind the default, its arguments too), `validate config` (core's rules, no tool code)
-# and `validate installed`; one list, THING RULE STATUS DETAIL (--json also file, line, field,
+# lib/anfs/validate.sh and cli.sh's validate family (anfs-g2buy, in anfs-gptfs Q23 b's order):
+# every tool's `<kind> validate` (the first kind's noun implicit: `fake validate`), `config validate` (core's rules, no tool code)
+# and `installation validate`; one list, THING RULE STATUS DETAIL (--json also file, line, field,
 # fix, tool); on a terminal the rows not ok, the counts and next:; exit 0, 1 on a fail, --strict a
 # warn too; a subject the tool has no rules for, a skip row; --staged reads git's index; nothing is
-# written. And `anfs validate`: every installed tool's config and installed, through their commands.
+# written. And `anfs validate`: every installed tool's config and installation, through their commands.
 # A fake tool on this checkout's libraries, run from its own package (its kind is its package.yml's),
 # in a temp HOME with every XDG directory inside it.
 # Run: timeout 300 bats packages/core/tests/validate.bats </dev/null
@@ -43,7 +43,7 @@ source "$ANFS_LIB/cli.sh"
 source "$ANFS_LIB/table.sh"
 source "$ANFS_LIB/config.sh"
 anfs_tool_paths fake
-CLI_TOOL=fake CLI_VERSION=0.1.0
+CLI_TOOL=fake CLI_VERSION=0.1.0 CLI_NOUN=widget
 CLI_DESCRIPTION="fake: widgets"
 cli_cmd list "The widgets" --alias ls --table "ITEM:item STATUS:status" --grant read
 cmd_list() { :; }
@@ -86,7 +86,7 @@ source "$ANFS_LIB/log.sh"
 source "$ANFS_LIB/cli.sh"
 source "$ANFS_LIB/table.sh"
 anfs_tool_paths bare
-CLI_TOOL=bare CLI_VERSION=0.1.0
+CLI_TOOL=bare CLI_VERSION=0.1.0 CLI_NOUN=gadget
 CLI_DESCRIPTION="bare: gadgets, no rules"
 cli_cmd list "The gadgets" --alias ls --table "ITEM:item STATUS:status" --grant read
 cmd_list() { :; }
@@ -112,39 +112,47 @@ t() {
     ANFS_LOG=off ANFS_EVENT_LOG=off "${vars[@]}" "$@" </dev/null
 }
 
-@test "the group: a validate <noun> per kind it keeps, config, installed; the first kind the default" {
+@test "the family: <noun> validate per kind it keeps (the first's noun implicit), config validate, installation validate" {
   t fake validate -h
   [ "$status" -eq 0 ]
-  [[ "$output" == *"widget "*"Its widgets against their rules"* ]]
-  [[ "$output" == *"config "*"Its settings"* ]]
-  [[ "$output" == *"installed "*"What it put on this machine"* ]]
-  [[ "$output" == *"Arguments and flags with no command go to validate widget."* ]]
+  [[ "$output" == "Its widgets against their rules"* ]]
+  [[ "$output" == *"Usage: fake validate "* ]]
+  t fake config -h
+  [[ "$output" == *"validate "*"Its settings"* ]]
+  t fake installation -h
+  [[ "$output" == *"validate "*"What it put on this machine"* ]]
   t fake __summaries
-  [[ "$output" == *"validate widget"$'\t'* && "$output" == *"validate config"$'\t'* ]]
+  [[ "$output" == *"validate"$'\t'"Its widgets"* && "$output" == *"config validate"$'\t'* && "$output" == *"installation validate"$'\t'* ]]
   # every subject only reads (the toolkit API's grant)
-  t fake __grant validate widget
+  t fake __grant validate
   [[ "$output" == read* ]]
-  t fake __grant validate config
+  t fake __grant config validate
   [[ "$output" == read* ]]
-  # and each a method of the toolkit API
+  # and each a method of the toolkit API, the noun in full
   t fake __schema
-  [ "$(jq -c '[.methods[].name | select(startswith("fake.validate"))]' <<< "$output")" = \
-    '["fake.validate.widget","fake.validate.config","fake.validate.installed"]' ]
-  # a word that is no sub-command is the default's argument; none at all, every one
+  [ "$(jq -c '[.methods[].name | select(endswith(".validate"))]' <<< "$output")" = \
+    '["fake.widget.validate","fake.config.validate","fake.installation.validate"]' ]
+  # its names, or none at all: every one; the noun typed, the same command
   t ANFS_TABLE=tsv fake validate w1
   [ "$status" -eq 0 ]
   [ "$output" = $'w1\tcolor\tok\tgreen' ]
+  t ANFS_TABLE=tsv fake widget validate w1
+  [ "$output" = $'w1\tcolor\tok\tgreen' ]
   t ANFS_TABLE=tsv fake validate
   [ "${#lines[@]}" -eq 3 ]
-  # a tool whose kinds do not install: no validate installed
+  # the old order is gone
+  t fake validate config
+  [ "$status" -ne 0 ] || [[ "$output" != *"config"*"ok"* ]]
+  # a tool whose kinds do not install: no installation validate
   t bare validate -h
-  [[ "$output" == *"gadget "* ]]
-  not grep -q 'installed ' <<< "$output"
+  [[ "$output" == "Its gadgets"* ]]
+  t bare installation validate
+  [ "$status" -eq 64 ]
 }
 
 @test "--json: every row, the keys thing rule status detail file line field fix tool; line a number" {
   echo 'color: red' > "$HOME/widgets/w3/widget.yml"
-  t fake validate widget --json
+  t fake validate --json
   [ "$status" -eq 1 ]
   [ "$(jq -c '.[2]' <<< "$output")" = "{\"thing\":\"w3\",\"rule\":\"color\",\"status\":\"fail\",\"detail\":\"red is not allowed\",\"file\":\"$HOME/widgets/w3/widget.yml\",\"line\":1,\"field\":\"color\",\"fix\":\"fake paint w3\",\"tool\":\"fake\"}" ]
   [ "$(jq -c '.[0] | [.line, .fix]' <<< "$output")" = '[null,null]' ]
@@ -154,45 +162,45 @@ t() {
 }
 
 @test "exit: 0 with no fail, a warn too; 1 with a fail; --strict: 1 with a warn" {
-  t fake validate widget w1
+  t fake validate w1
   [ "$status" -eq 0 ]
-  t fake validate widget w1 "$HOME/widgets/w2"
+  t fake validate w1 "$HOME/widgets/w2"
   [ "$status" -eq 0 ]
-  t fake validate widget --strict w2
+  t fake validate --strict w2
   [ "$status" -eq 1 ]
-  t fake validate widget --strict w1
+  t fake validate --strict w1
   [ "$status" -eq 0 ]
   echo 'color: red' > "$HOME/widgets/w1/widget.yml"
-  t fake validate widget w1
+  t fake validate w1
   [ "$status" -eq 1 ]
   # through the toolkit API: 0, the rows say it
-  t ANFS_RPC=1 fake validate widget w1 --json
+  t ANFS_RPC=1 fake validate w1 --json
   [ "$status" -eq 0 ]
   [ "$(jq -r '.[0].status' <<< "$output")" = fail ]
 }
 
 @test "a terminal: the rows not ok, the counts and the first fix as next:; -a every row; piped every row" {
   echo 'color: red' > "$HOME/widgets/w3/widget.yml"
-  t ANFS_TABLE=aligned fake validate widget
+  t ANFS_TABLE=aligned fake validate
   [ "$status" -eq 1 ]
   [[ "${lines[0]}" == THING*RULE*STATUS*DETAIL ]]
   [ "${#lines[@]}" -eq 5 ]
   [[ "${lines[1]}" == w2*color*warn*"blue: SHOULD be green" ]]
   [[ "${lines[2]}" == w3*color*fail*"red is not allowed" ]]
-  [ "${lines[3]}" = "fake validate widget: 1 ok, 1 warn, 1 fail" ]
+  [ "${lines[3]}" = "fake validate: 1 ok, 1 warn, 1 fail" ]
   [ "${lines[4]}" = "next: fake paint w3" ]
-  t ANFS_TABLE=aligned fake validate widget -a
+  t ANFS_TABLE=aligned fake validate -a
   [ "${#lines[@]}" -eq 6 ]
   [[ "${lines[1]}" == w1*ok* ]]
   [ "${lines[5]}" = "next: fake paint w3" ]
   # all ok: no list, the counts
-  t ANFS_TABLE=aligned fake validate widget w1
+  t ANFS_TABLE=aligned fake validate w1
   [ "$status" -eq 0 ]
-  [ "$output" = "fake validate widget: 1 ok" ]
+  [ "$output" = "fake validate: 1 ok" ]
   # piped: every row, nothing else; the list flags apply
-  t ANFS_TABLE=tsv fake validate widget
+  t ANFS_TABLE=tsv fake validate
   [ "${#lines[@]}" -eq 3 ]
-  t ANFS_TABLE=tsv fake validate widget --status=fail --columns=thing,fix
+  t ANFS_TABLE=tsv fake validate --status=fail --columns=thing,fix
   [ "$output" = $'w3\tfake paint w3' ]
 }
 
@@ -200,34 +208,34 @@ t() {
   t ANFS_TABLE=tsv bare validate
   [ "$status" -eq 0 ]
   [ "$output" = $'bare\tgadget\tskip\tno rules for a gadget yet (cli_validate_gadget)' ]
-  t ANFS_TABLE=tsv bare validate config
+  t ANFS_TABLE=tsv bare config validate
   [ "$status" -eq 0 ]
   [[ "$output" == $'bare\tconfig\tskip\tships no settings ('*'bare.env)' ]]
   # --staged where the index changes none
   mkdir -p "$T/repo" && git -C "$T/repo" init -q
   cd "$T/repo"
-  t ANFS_TABLE=tsv fake validate widget --staged
+  t ANFS_TABLE=tsv fake validate --staged
   [ "$status" -eq 0 ]
   [ "$output" = $'fake\twidget\tskip\tthe index changes no widget' ]
 }
 
 @test "config: a name the tool does not declare, and one the environment overrides, warn; never a value" {
-  t ANFS_TABLE=tsv fake validate config
+  t ANFS_TABLE=tsv fake config validate
   [ "$status" -eq 0 ]
   [[ "$output" == $'fake\tconfig\tok\t'* ]]
   printf 'FAKE_WIDGETS=/srv/w\nFAKE_WIDGTES=/srv/typo\n' > "$HOME/.config/anfs/tools/fake/fake.local.env"
-  t FAKE_TOKEN=s3cr3t-value-123 FAKE_COLOUR=red fake validate config --json
+  t FAKE_TOKEN=s3cr3t-value-123 FAKE_COLOUR=red fake config validate --json
   [ "$status" -eq 0 ]
   not grep -q 's3cr3t' <<< "$output"
   not grep -q '/srv/' <<< "$output"
   [ "$(jq -c '[.[] | [.thing, .rule, .status, .line, .fix]]' <<< "$output")" = \
     '[["FAKE_TOKEN","config.env","warn",null,"unset FAKE_TOKEN"],["FAKE_WIDGTES","config.declared","warn",2,"fake config remove FAKE_WIDGTES"],["FAKE_COLOUR","config.declared","warn",null,"unset FAKE_COLOUR"]]' ]
-  t FAKE_TOKEN=x fake validate config --strict
+  t FAKE_TOKEN=x fake config validate --strict
   [ "$status" -eq 1 ]
 }
 
 @test "installed: the tool's rows, its names; never a write anywhere in HOME" {
-  t fake validate installed --json
+  t fake installation validate --json
   [ "$status" -eq 0 ]
   [ "$(jq -r '.[0] | .thing + " " + .rule + " " + .status' <<< "$output")" = "fake/one link ok" ]
   echo 'color: red' > "$HOME/widgets/w1/widget.yml"
@@ -238,10 +246,10 @@ t() {
   before=$(cd "$HOME" && find . | LC_ALL=C sort)
   touch "$T/marker"
   sleep 1
-  t fake validate widget
-  t ANFS_TABLE=aligned fake validate widget -a
-  t fake validate config --json
-  t fake validate installed
+  t fake validate
+  t ANFS_TABLE=aligned fake validate -a
+  t fake config validate --json
+  t fake installation validate
   t bare validate
   [ -z "$(find "$HOME" -newer "$T/marker")" ] || { find "$HOME" -newer "$T/marker"; false; }
   [ "$before" = "$(cd "$HOME" && find . | LC_ALL=C sort)" ]
@@ -262,11 +270,11 @@ t() {
   # b changed in the work tree only: not staged, not validated
   echo 'color: red' > "$r/widgets/b/widget.yml"
   cd "$r"
-  t fake validate widget --staged --json
+  t fake validate --staged --json
   [ "$status" -eq 1 ]
   [ "$(jq -c '[.[] | [.thing, .status, .file]]' <<< "$output")" = "[[\"a\",\"fail\",\"$r/widgets/a/widget.yml\"]]" ]
   # names and --staged: one or the other
-  t fake validate widget --staged a
+  t fake validate --staged a
   [ "$status" -eq 64 ]
   # no temp tree left
   [ -z "$(ls -A "$T/tmp" | grep anfs-staged || true)" ]
@@ -283,19 +291,19 @@ t() {
   # the work tree and the next commit green: v1's red is what --at v1 sees
   echo 'color: green' > "$r/widgets/a/widget.yml"
   git -C "$r" add -A && git -C "$r" -c user.name=t -c user.email=t@t commit -qm two
-  t fake validate widget --at v1 --repo "$r" --json
+  t fake validate --at v1 --repo "$r" --json
   [ "$status" -eq 1 ]
   [ "$(jq -c '[.[] | [.thing, .status, .file]] | sort' <<< "$output")" = \
     "[[\"a\",\"fail\",\"$r/widgets/a/widget.yml\"],[\"b\",\"ok\",\"$r/widgets/b/widget.yml\"]]" ]
-  t fake validate widget --at v1 --repo "$r" b --json
+  t fake validate --at v1 --repo "$r" b --json
   [ "$status" -eq 0 ]
   [ "$(jq -c '[.[] | .thing]' <<< "$output")" = '["b"]' ]
-  t fake validate widget --at HEAD --repo "$r"
+  t fake validate --at HEAD --repo "$r"
   [ "$status" -eq 0 ]
-  t fake validate widget --at nope --repo "$r"
+  t fake validate --at nope --repo "$r"
   [ "$status" -eq 1 ]
   [[ "$output" == *"no such commit"* ]]
-  t fake validate widget --at v1 --staged --repo "$r"
+  t fake validate --at v1 --staged --repo "$r"
   [ "$status" -eq 64 ]
   [ -z "$(ls -A "$T/tmp" | grep anfs-staged || true)" ]
 }
@@ -377,7 +385,7 @@ gitrepo() {
   git -C "$d" add -A && git -C "$d" -c user.name=t -c user.email=t@example.com commit -q -m start
 }
 
-@test "anfs validate source: core's repository rules where the repo declares them, a row a hit with its file and line; none declared, a skip" {
+@test "anfs source validate: core's repository rules where the repo declares them, a row a hit with its file and line; none declared, a skip" {
   local r="$T/repo" o="$T/ownership.sh"
   # the stack checkout layering.sh reads its terms from: one package, zork
   mkdir -p "$T/stack/packages/zork"
@@ -385,7 +393,7 @@ gitrepo() {
   # ownership's checker as git config names it (anfs.ownershipCheck): its report, as tests/ownership.sh prints one
   printf '#!/usr/bin/env bash\ncat >&2 <<X\nownership: %s: these .ownership-allow entries no longer match: remove them (the debt is paid)\n  lib/y.sh:pcm:containers\nownership: %s: these .ownership-allow entries name no item (the one that removes the hit):\n  lib/z.sh:pmm:machines\nownership: names another tool'"'"'s files:\n  lib/x.sh:1: pcm'"'"'s containers\nX\nexit 1\n' "$r" "$r" > "$o"
   git -C "$r" config anfs.ownershipCheck "$o"
-  t LAYERING_STACK="$T/stack" "$ANFS" validate source "$r" --json
+  t LAYERING_STACK="$T/stack" "$ANFS" source validate "$r" --json
   [ "$status" -eq 1 ] || { echo "$output"; false; }
   # layering: core's tests/layering.sh (the core checkout's), its hit with its file and line
   [ "$(jq -r '.[] | select(.rule == "layering" and .status == "fail") | "\(.thing) \(.line) \(.file) \(.detail)"' <<< "$output")" = "lib/x.sh 2 $r/lib/x.sh names zork" ]
@@ -394,39 +402,39 @@ gitrepo() {
   [ "$(jq -r '[.[] | select(.rule == "calls")] | length' <<< "$output")" -eq 0 ]
   # anfs.ownership warn: its hits warn; off: a skip row
   git -C "$r" config anfs.ownership warn
-  t LAYERING_STACK="$T/stack" "$ANFS" validate source "$r" --json
+  t LAYERING_STACK="$T/stack" "$ANFS" source validate "$r" --json
   [ "$(jq -r '[.[] | select(.rule == "ownership") | .status] | unique | join(",")' <<< "$output")" = "warn" ]
   git -C "$r" config anfs.ownership off
   git -C "$r" rm -q lib/x.sh
-  t LAYERING_STACK="$T/stack" "$ANFS" validate source "$r" --json
+  t LAYERING_STACK="$T/stack" "$ANFS" source validate "$r" --json
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   [ "$(jq -r '.[] | "\(.rule) \(.status)"' <<< "$output" | sort | tr '\n' ',')" = "layering ok,ownership skip," ] || { echo "$output"; false; }
   # a repo that declares none: one skip row; no checkout: refused
   gitrepo "$T/plain" README.md 'hi\n'
-  t LAYERING_STACK="$T/stack" ANFS_TABLE=tsv "$ANFS" validate source "$T/plain"
+  t LAYERING_STACK="$T/stack" ANFS_TABLE=tsv "$ANFS" source validate "$T/plain"
   [ "$status" -eq 0 ]
   [[ "$output" == *"source"*"skip"*"declares none of core's repository rules"* ]]
   mkdir -p "$T/nogit"
-  t LAYERING_STACK="$T/stack" "$ANFS" validate source "$T/nogit"
+  t LAYERING_STACK="$T/stack" "$ANFS" source validate "$T/nogit"
   [ "$status" -ne 0 ]
   [[ "$output" == *"is no git checkout"* ]]
 }
 
-@test "anfs validate installed: each checkout's git hooks path: core's runner ok; none or missing a fail naming the fix; its own path with no runner a warn" {
+@test "anfs installation validate: each checkout's git hooks path: core's runner ok; none or missing a fail naming the fix; its own path with no runner a warn" {
   local run="$T/hooks"
   mkdir -p "$run" "$T/own"; printf '#!/bin/sh\n' > "$run/run"; chmod +x "$run/run"
   for d in ok none missing own; do gitrepo "$T/r-$d" README.md "$d\n"; done
   git -C "$T/r-ok" config core.hooksPath "$run"
   git -C "$T/r-missing" config core.hooksPath "$T/gone"
   git -C "$T/r-own" config core.hooksPath "$T/own"
-  t "$ANFS" validate installed "$T/r-ok" "$T/r-none" "$T/r-missing" "$T/r-own" --json
+  t "$ANFS" installation validate "$T/r-ok" "$T/r-none" "$T/r-missing" "$T/r-own" --json
   [ "$status" -eq 1 ] || { echo "$output"; false; }
   [ "$(jq -r '.[] | "\(.thing | sub(".*/"; "")) \(.rule) \(.status)"' <<< "$output" | tr '\n' ',')" = "r-ok hooks ok,r-none hooks fail,r-missing hooks fail,r-own hooks warn," ]
   [[ "$(jq -r '.[1].fix' <<< "$output")" == "git -C $T/r-none config core.hooksPath "*/git-hooks ]] || { echo "$output"; false; }
   [[ "$(jq -r '.[2].detail' <<< "$output")" == *"core.hooksPath $T/gone does not exist: no git hook runs there"* ]]
   [[ "$(jq -r '.[3].detail' <<< "$output")" == *"has no hook runner (run)"* ]]
   # a name that is no source, nor a directory: refused
-  t "$ANFS" validate installed nope/nothing
+  t "$ANFS" installation validate nope/nothing
   [ "$status" -ne 0 ]
   [[ "$output" == *"no source 'nope/nothing'"* ]]
 }

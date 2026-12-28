@@ -27,7 +27,7 @@ This holds for runtime (anfsd) too, and for core's code, comments, messages, tes
   `common` (for either way in: pcm, pmm, iso, mise, ...), `agents-extensions` (on an agents tool:
   the harnesses, agents), `fleet`, `fleet-extensions` (on the fleet tool: tsm, ...) and
   `person` (a person's own config: their git helpers, the shells). Repos do not move: the layer is a mark.
-  `ppm validate [package...]` (`ppm validate package`, lib/ppm/validate.sh) checks each against what it depends on: core
+  `ppm validate [package...]` (`ppm validate`, lib/ppm/validate.sh) checks each against what it depends on: core
   on core; agents on core, common, agents; common on core, common; agents-extensions on those and agents; fleet on
   core, common, fleet; fleet-extensions on those and fleet; person on anything. Unmarked or a
   dependency its layer may not use fails; a dependency with no layer, or an extension of nothing
@@ -92,7 +92,7 @@ anfs-io/docs item anfs-860hm.)
 another tool is reached through its commands, never its library (anfs-860hm, Q5; anfs-vkbjd). What
 a package calls is then what ppm installs with it, and the `depends:` graph says the truth.
 
-- **No cycle in `depends:`**: `ppm validate package` (every package of every source) has a
+- **No cycle in `depends:`**: `ppm validate` (every package of every source) has a
   `depends` row per package, fail naming the loop (`a -> b -> a`); ppm install cannot order one.
 - **Checked:** `tests/calls.sh` (and `bats tests/calls.bats </dev/null`) fails when a package's
   shell code (`home/.local/bin`, `home/.local/lib`; `distro/` is core's) runs a tool in a command's
@@ -557,7 +557,7 @@ requires: {postgres: "17-18"}               # the shared services' versions it s
 lifecycle: {product: postgresql}            # its endoflife.date product (pcm upgrade -n's SUPPORT); hold: "<reason>"
 ```
 
-- Every key but `version` is optional; an unknown key is a `pcm validate container` fail. Nothing anfs
+- Every key but `version` is optional; an unknown key is a `pcm validate` fail. Nothing anfs
   needs goes into `compose.yml`: it stays plain compose (`x-pcm` aside). A service without a
   `container.yml` is still valid (version `-`), with a warning. Leave a field out rather than
   guess it.
@@ -567,7 +567,7 @@ lifecycle: {product: postgresql}            # its endoflife.date product (pcm up
   has or only a higher one has, `lib/pcm/packages.sh`). Every route that starts it (`pcm up`,
   `install`, `run`, and so `stm install` of a stack) has ppm install them first: `ppm install -y
   --if-missing --by container:<id> <missing>`, once per service of the closure that declares any,
-  before validate (so a file a package makes, anfs/nats's reader password, is there to mount); a validate that runs without them (`pcm validate installed`, an upgrade's) takes an allowed mount that is missing while a package of `depends:` is not installed yet as a warning, an error once they all are (anfs-khyn's run 4); one
+  before validate (so a file a package makes, anfs/nats's reader password, is there to mount); a validate that runs without them (`pcm installation validate`, an upgrade's) takes an allowed mount that is missing while a package of `depends:` is not installed yet as a warning, an error once they all are (anfs-khyn's run 4); one
   `ppm list --json` first, and no ppm run when each is installed and already claimed by it. A
   failed install starts nothing. `pcm remove` lets go (`ppm remove -y --by container:<id>`: each
   package goes once nobody else asks for it; its summary lists them), `pcm implode` lets go of
@@ -685,7 +685,7 @@ lifecycle: {product: postgresql}            # its endoflife.date product (pcm up
   (`x-pcm.ingress`) are host settings and resolve as the command line does.
   Beside a local resource's `compose.yml` it is the same file. Precedence: the environment >
   `local.env` > the resource's `.env.schema` defaults (`export_env_overrides` exports it before
-  varlock runs). `pcm show` prints `Settings: <file>` when it exists; `pcm validate container` warns about a
+  varlock runs). `pcm show` prints `Settings: <file>` when it exists; `pcm validate` warns about a
   `local.env` for a name no source defines and a directory with neither file. A command that
   writes a container's setting for the person writes `local.env`: `pcm upgrade`'s pin (below).
 - **What pcm records for a container** is `$PCM_STATE_HOME/containers/<name>/state.env`
@@ -715,17 +715,17 @@ lifecycle: {product: postgresql}            # its endoflife.date product (pcm up
   reaches them. `remove` deletes what Compose's `down --rmi local` deletes (`built_images`: a
   `build:` service with no `image:`, or podman-compose's rule, an `image:` without a `/`), also
   when the service is already down, and says it keeps an image `image:` names.
-- **pcm's validate group** (`lib/pcm/validate.sh`, anfs-g2buy): `pcm validate container
+- **pcm's validate group** (`lib/pcm/validate.sh`, anfs-g2buy): `pcm validate
   [svc|DIR...]` (`cli_validate_container`, the default) is static, a row a rule (`_pcm_v`: no
   finding is an ok row): no varlock, `.env` or podman; a variable's value is the environment's,
   `local.env`'s or `.env.schema`'s plain default (`schema_env`, under `_pcm_static`), and one
   only up knows (a function's, `PCM_*` that pcm sets) is left alone (`env_unknown`). A DIR is a
   checkout's container: the directory beside it is an origin above the others for the run
-  (`pcm_v_dirs`), so `--staged` and `--at` work. `pcm validate installed [svc...]`
+  (`pcm_v_dirs`), so `--staged` and `--at` work. `pcm installation validate [svc...]`
   (`cli_validate_installed`; none named: those with data here) is the `.env` load through
   varlock, the allowed mounts, the pulled images' VOLUMEs and the edges' checks. up, install,
   build and run call `validate_services` (and up, run `validate_host_services`) in-process: the
-  rows not ok on stderr, refused on a fail, next: `pcm validate container|installed <names>`.
+  rows not ok on stderr, refused on a fail, next: `pcm validate|installation validate <names>`.
 - **validate refuses a variable in another's default** (`${A:-${B}/x}`, `check_nested_vars`):
   Compose's, but podman-compose leaves it half-expanded (a volume is then "not defined in top
   level"); the error names the line. `$$` and comment lines are not read.
@@ -781,7 +781,7 @@ lifecycle: {product: postgresql}            # its endoflife.date product (pcm up
   the pin's cycle is the longest it starts with; SUPPORT `supported`, `ended` or `unknown` (empty:
   no such product), `product`, `cycle`, `eol` in `--json`. It writes what it learned to STATE,
   `$PCM_STATE_HOME/outdated.json` (each product's cycles and each service's rows, dated, merged
-  over the last). `validate container`'s `support` rule reads only that file (never the network;
+  over the last). `pcm validate`'s `support` rule reads only that file (never the network;
   not for `--staged`/`--at`): out of support from the cycles and today's date (so a pin changed
   since, or a date passed since, is still judged), out of date while the pin is the one checked,
   and a result older than `PCM_OUTDATED_MAX_AGE` days (14); warnings only, none for
@@ -806,8 +806,8 @@ machines/sizes.yml             name: {cpus, memory, disk}
 images/<name>/                 an image (a kind of its own, beside machines/): image.yml and everything its build reads (Images, below)
 ```
 
-- **pmm's validate group** (anfs-g2buy): `pmm validate machine` (the default; machine.yml, a
-  pmm.yml), `validate image` (image-validate.sh) and `validate network` (networks.yml: pmm's
+- **pmm's validate group** (anfs-g2buy): `pmm validate` (the default; machine.yml, a
+  pmm.yml), `image validate` (image-validate.sh) and `network validate` (networks.yml: pmm's
   config, no kind of the register: `CLI_VALIDATE_KINDS`). The rules still say a problem with
   `_v_err`/`_v_warn`: validate.sh makes each a row (`_v_begin`/`_v_end` open and close a thing;
   the RULE is the key the message starts with, else the file or kind). A checkout's directory is
@@ -1072,7 +1072,7 @@ networks:
   resource's and a run machine's settings, and checked by `validate_machine`. Its id is
   `@/<project>/<name>` (`mach_is_file`); `mach_yml` is the file, `mach_base` its directory, from
   which a relative volume HOST and the steps are read.
-  `pmm validate machine` with no machine checks the file's shape and its machines; `up`
+  `pmm validate` with no machine checks the file's shape and its machines; `up`
   validates first.
 - **Identity: Compose's rule.** A project is its directory's name, normalized as Compose does, or
   its top-level `name:` (`project_id`). Two directories of one name collide as in Compose: `up`
@@ -1234,7 +1234,7 @@ images/<name>/
 - **Every qemu build ends with `finalize.sh`**: caches, logs, ssh host keys (regenerated at first
   boot by a unit pmm installs), machine-id. An exported image is a new machine wherever it boots.
   A tart build has no finalize step: it ends with a reboot, and `image show` lists none.
-- **`test` is not `validate`.** `validate image` checks a resource without booting anything;
+- **`test` is not `validate`.** `image validate` checks a resource without booting anything;
   `image test` (and `image build --test`) boots a throwaway copy of the build and runs `test.sh`.
   `image export` writes the build, and any `from:` chain under it, as one standalone qcow2.
 - **A build moves between hosts as an export** (`lib/pmm/image-export.sh`, `image-transfer.sh`;
@@ -1466,7 +1466,7 @@ lab:
   `<old>`: a network added gets a new MAC and its reservation, one removed is dropped with its
   reservation, an `ipv4_address` changed keeps the MAC and moves the reservation, and the order is
   the resource's, each MAC kept. An address another machine holds is refused before anything
-  is given back. `up` prints a line per interface changed; `pmm validate machine` warns about each
+  is given back. `up` prints a line per interface changed; `pmm validate` warns about each
   difference ("applies at the next up"; "after pmm down" while it runs). pmm still configures
   nothing in the guest: it runs DHCP on every interface and gets the new reservation from it (a
   guest with a static address of its own does not move). A tart machine has no such interfaces.
@@ -1484,7 +1484,7 @@ lab:
   destroyed and started. A restart deletes and remakes the bridge, and the taps of running qemus
   are not put back on it, so it is never done while a machine on the network runs (any project's:
   `net_machines`): up warns, naming them, and the next up with none running applies it. Nothing
-  when the record agrees (a second up). `pmm validate network` (a project's: `validate machine`)
+  when the record agrees (a second up). `pmm network validate` (a project's: `machine validate`)
   warns while it differs. An external network's DNS is its owner's to set; one made by `network
   create` has no definition to follow.
 - **ssh goes to the first interface whose address pmm knows**, and that machine has no user-mode
@@ -1571,7 +1571,7 @@ seats.
 - **The levels are a setting** (`HRM_LEVELS`, lowest first: `consultant employee trusted`); the
   first is the default for a record without one. No access is granted by hrm yet: a level and a
   seat are recorded, nothing reads them to grant anything.
-- **Validate**: `hrm validate person` (the kind's, `--staged` at pre-commit) and `hrm validate
+- **Validate**: `hrm validate` (the kind's, `--staged` at pre-commit) and `hrm validate
   seat` (the spaces' `people:`), the validate group's rows.
 - Tests: `packages/hrm/tests/{hrm,seats,identity,validate}.bats` on a made-up organisation
   (`tests/fixtures/acme`): core's fixtures and docs never name a real person.
@@ -1599,7 +1599,7 @@ revoke. The plan is anfs/docs anfs-u8krt.
 - **The bus is anfs/nats's**: it renders from `dvm __bus` (plumbing: this host's key and seed
   path, the leaves of its active joins, the hubs it joined), each leaf its own NATS account
   on the hub; "The bus", below.
-- **Validate**: `dvm validate device` (the kind's, `--staged` at pre-commit), the validate group's
+- **Validate**: `dvm validate` (the kind's, `--staged` at pre-commit), the validate group's
   rows; an owner is asked of hrm through `hrm show`.
 - Tests: `packages/dvm/tests/{dvm,bus}.bats` on made-up organisations (`tests/fixtures`): the
   flow between temp-HOME hosts, and on real nats-server processes on loopback (two hubs, a space
@@ -1629,8 +1629,8 @@ front matter.
 - **The narrative is a contract**: `RSM_NARRATIVE` (a command line; the prompt on stdin, the
   body on stdout) with no default. rsm names no model or harness; with none set it writes the
   counted sections itself. A stack package that has an agent provides the command.
-- **Validate**: `rsm validate report` (the kind's: report.md's front matter as rsm reads it,
-  static, `--staged` at pre-commit) and `rsm validate output <file>` (a written report's
+- **Validate**: `rsm validate` (the kind's: report.md's front matter as rsm reads it,
+  static, `--staged` at pre-commit) and `rsm output validate <file>` (a written report's
   narrative against its window's facts, gathered again: the store and its repos' history, no
   network); `rsm run` checks each draft with the same rules (`_rs_output_findings`).
 
@@ -1663,9 +1663,9 @@ remote's address. Its README has the commands and the fields.
 
 - **Stages**: cut (the window: the last release's record in the store, else the parts' tags, to
   each branch now), gate (the validate family on each part's repo at the cut's commit, a fail
-  stopping it: `anfs validate source` on a detached worktree of the commit, removed after, each
+  stopping it: `anfs source validate` on a detached worktree of the commit, removed after, each
   installed tool's `validate <noun> --at <commit> --repo <checkout>` for the kinds it holds
-  (lib/anfs/git.sh's `anfs_git_kinds_at`), the hooks path from `anfs validate installed`; then
+  (lib/anfs/git.sh's `anfs_git_kinds_at`), the hooks path from `anfs installation validate`; then
   rsm's run of the notes' report over the window, a row a finding; `gate.waits` says what
   stops it; the person may go on past its findings, at a terminal or `-y`, and the record names
   the override and the findings), freeze (per part: ci, versions, pins, notes, tag, push,
@@ -1793,11 +1793,11 @@ aligned, on stderr with the counts and `next:` (nothing when all are ok); a `fai
 - **pre-commit is core's** (`lib/anfs/validate.sh`'s `anfs_validate_hook`, no tool code): `<tool>
   git check pre-commit` runs each kind the tool keeps as `validate <noun> --staged` does, in its
   own process, on the records the index changes (a resource whose manifest is deleted alone too:
-  `ppm validate package` fails it, "no package.yml"; one removed whole is not looked at). ppm's
-  are its packages' manifests (`ppm validate package`: a YAML map, categories a list,
-  description one line); wim's its items' and units' own rules (`wim validate item|unit`: front
+  `ppm validate` fails it, "no package.yml"; one removed whole is not looked at). ppm's
+  are its packages' manifests (`ppm validate`: a YAML map, categories a list,
+  description one line); wim's its items' and units' own rules (`wim item|unit validate`: front
   matter, type, id, title, kind, state, objective, fields; the store's, refs and git, are `dsm
-  validate store`'s and `wim validate store`'s, which was `dsm lint`). A tool's rules are its `cli_validate_<noun>`;
+  validate`'s and `wim validate`'s, which was `dsm lint`). A tool's rules are its `cli_validate_<noun>`;
   pre-commit's budget is a second, so they stay static.
 - `dsm git check commit-msg`: in a repo a document store counts (its source or one of its repos, a
   worktree included), a message whose `Dsm-Item:` is in a paragraph above the last is refused
@@ -1811,7 +1811,7 @@ aligned, on stderr with the counts and `next:` (nothing when all are ok); a `fai
   warn|off`, `anfs.ownershipCheck`), and where it has a `.calls-allow`, the calls ratchet
   (`tests/calls.sh`; `anfs.calls warn|off`, `anfs.callsCheck`). Each checker is the repo's own
   `tests/<script>`, else the one in the core checkout the hook's library is in, else the kernel
-  source's. `anfs validate source [dir...]` runs the same checkers, found the same way, on a
+  source's. `anfs source validate [dir...]` runs the same checkers, found the same way, on a
   checkout's work tree, a row a hit (its file and line).
 - No pre-push piece: versions are bumped at a release only (vrm freeze, anfs-0iq1y), so a push
   is a plain `git push`.
@@ -1826,10 +1826,10 @@ moves one naming core's runner elsewhere (missing, or a checkout's) to the fixed
 (`anfs_repo_hooks_repair`); a path of the repo's own is said
 when missing, never changed. Worktrees share the config, so one move covers a source's jobs.
 `agm job` wires a job's worktree only by moving a source on core's runner elsewhere to the
-runner. `anfs validate installed [source|dir...]` says it of each source (or checkout): `hooks`
+runner. `anfs installation validate [source|dir...]` says it of each source (or checkout): `hooks`
 ok (the runner there), fail with none or one not there (fix: `anfs source pull <source>`, or the
 directory's `git config core.hooksPath <runner>`), warn for a path of its own with no `run`.
-`vrm gate` takes its parts' rows from it (`anfs validate installed --json <dir>...`): none or
+`vrm gate` takes its parts' rows from it (`anfs installation validate --json <dir>...`): none or
 one not there fails the release, naming the fix.
 
 ## wsm: spaces
@@ -3309,21 +3309,22 @@ Every tool has a `git` group, from cli.sh as it has `--json` (`cli_standard` dec
 
 ### Is it right: the validate group (lib/anfs/validate.sh)
 
-Every tool has a `validate` group, from cli.sh as it has `git` (`cli_standard` declares it;
-`lib/anfs/validate.sh` is sourced on first use; anfs-g2buy), read-only:
+Every tool has the validate family, from cli.sh as it has `git` (`cli_standard` declares it;
+`lib/anfs/validate.sh` is sourced on first use; anfs-g2buy; the order anfs-gptfs Q23 b: the noun
+first, as every command), read-only:
 
 ```
-<tool> validate <noun> [name...] [--staged|--at REV] [--repo DIR]   # per kind it keeps, the first the default
-<tool> validate config                                     # its settings: core's rules, no code of its
-<tool> validate installed [name...]                        # what it put on this machine, where it does
-anfs validate                                              # every installed tool's config and installed
+<tool> <noun> validate [name...] [--staged|--at REV] [--repo DIR]   # per kind it keeps; the first's: <tool> validate
+<tool> config validate                                     # its settings: core's rules, no code of its
+<tool> installation validate [name...]                        # what it put on this machine, where it does
+anfs validate                                              # every installed tool's config and installation
 ```
 
 - **One output.** `THING RULE STATUS DETAIL`, STATUS `ok`, `warn`, `fail` or `skip`; `--json`
   every row with `file`, `line`, `field`, `fix` and `tool` too (null when none). On a terminal the
   rows not ok (`-a`: every one), then the counts (`anfs_summary`) and the first fix (`next:`);
   piped, every row and nothing else. Exit 0, 1 on a `fail` (`--strict`: a `warn` too); 0 through the
-  toolkit API (`ANFS_RPC`), the rows say it. Never writes; `validate <noun>` is static (no network,
+  toolkit API (`ANFS_RPC`), the rows say it. Never writes; `<noun> validate` is static (no network,
   no secret, no running service).
 - **A tool supplies rules as functions**, as for the git group: `cli_validate_<noun> [name...]`
   (none: every one), `cli_validate_installed [name...]`, `cli_validate_config` (rows after core's),
@@ -3332,9 +3333,13 @@ anfs validate                                              # every installed too
   nouns are the kinds the tool keeps (the kinds register; a kind's noun, its name when it has none)
   and `CLI_VALIDATE_KINDS`'s (anfs tool's `tool`); `installed` where the tool has its function or a
   kind it installs (`installed: true`). `CLI_VALIDATE_HELP`, `CLI_VALIDATE_ARG`,
-  `CLI_VALIDATE_EXAMPLES` (by noun) and `CLI_VALIDATE_DEFAULT` say more. Arguments and flags with
-  no sub-command go to the default (`ppm validate pcm` is `ppm validate package pcm`).
-- **`validate config`** is core's, for every tool with a shipped `<tool>.env`: a name in
+  `CLI_VALIDATE_EXAMPLES` (by noun) say more. The first kind's noun is the tool's `CLI_NOUN`, so its
+  `validate` is typed without it (`ppm validate pcm` is `ppm package validate pcm`, the method
+  `ppm.package.validate`); a tool whose `validate` is its whole domain's (`dsm validate`, `wim
+  validate`, `anfs validate`, `anfs tool validate`: anfs-gptfs Q27, no noun) has its first kind's
+  declared in full (`wim item validate`), and a tool that declares a kind's `validate` itself (wsm's
+  `space validate`) keeps its own.
+- **`config validate`** is core's, for every tool with a shipped `<tool>.env`: a name in
   `<tool>.local.env` the file does not declare (a typo, a setting gone; fix `<tool> config remove`)
   and one of the tool's prefix set in the environment (over its files; fix `unset`) warn. Never a
   value.
@@ -3344,16 +3349,16 @@ anfs validate                                              # every installed too
   `--staged`: one or the other.
 - **`--at REV`** (the release gate's): the records as a commit holds them (`git archive` into a
   temp tree), every one or those named; a commit the repository has not fails.
-- **`anfs validate`** runs anfs's own `validate config` and `validate installed` (in-process),
-  then `validate config` and `validate installed --json` of ppm, stm and every
+- **`anfs validate`** runs anfs's own `config validate` and `installation validate` (in-process),
+  then `config validate` and `installation validate --json` of ppm, stm and every
   installed tool on cli.sh (in parallel, through their commands, never their files), each row its
-  `tool`; a tool with its own `validate` (wsm, until its job: anfs-98gdy first) is a `skip`.
-  anfs's other subjects (`CLI_VALIDATE_KINDS`): `anfs validate events [spec-or-file...]` (the log
-  against the event spec, `anfsd validate` the engine: "Events"), `anfs validate source [dir...]`
+  `tool`; a tool without the family's `config validate` is a `skip`.
+  anfs's other subjects (`CLI_VALIDATE_KINDS`): `anfs event validate [spec-or-file...]` (the log
+  against the event spec, `anfsd validate` the engine: "Events"), `anfs source validate [dir...]`
   (core's repository rules on a checkout: layering, ownership, calls, where the repo declares
-  them: "Git hooks"); `anfs validate installed [source|dir...]`, each source's git hooks path.
-- `ppm validate package` (a package's manifest, layer and no cycle in depends; given a directory,
-  its manifest's rows alone), `ppm validate installed` (every installed package's links: was `ppm
+  them: "Git hooks"); `anfs installation validate [source|dir...]`, each source's git hooks path.
+- `ppm validate` (a package's manifest, layer and no cycle in depends; given a directory,
+  its manifest's rows alone), `ppm installation validate` (every installed package's links: was `ppm
   check`) and `anfs tool validate` (the standard: was `anfs tool check`) are its first.
 
 ### Detail views and --json (lib/anfs/detail.sh)
@@ -3870,7 +3875,7 @@ NOT, each pointing here.
 | Command | Does |
 | --- | --- |
 | `anfs tool new <name> [--source S] [--description TEXT] [--records]` | writes `<source>/packages/<name>/` from `lib/anfs/tool/template/`: `package.yml` (the description quoted), `home/.local/bin/<name>` on bash, paths, log, cli, table and config (a `list` through `anfs_table`, `show`, the config group; with `--records`, `install` and `remove` on `lib/anfs/record.sh`: `--by <claim>` stored and matched as given, default `manual`, an item removed once nobody asks for it, the template's `#{{if records}}` blocks), `home/.config/anfs/tools/<name>/<name>.env`, `home/.config/sh/20-tools/<name>.sh` (`anfs_complete`), `tests/<name>.bats` (a temp HOME, every XDG directory in it) and a README. The source: an alias or a directory; default the person's own (`gitsrc_own_repo`). A package that is there: 73. A name is `[a-z][a-z0-9-]*`, not `anfs-*`; the description one line under 80, no `"`, `\`, `$` or backquote (64). Written beside and moved into place; `--json`: its item, then `{"result":{"package","path"}}` |
-| `anfs tool validate <package>...` | `THING RULE STATUS DETAIL`, the validate group's (its kind `tool`; THING the package, `<org>/<name>` or its directory, or one of its tools). Exit 1 on a `fail`. A package is a name (the highest-priority source's), `<org>/<name>` or its directory; the package's manifest rows are `ppm validate package <dir> --json`'s |
+| `anfs tool validate <package>...` | `THING RULE STATUS DETAIL`, the validate group's (its kind `tool`; THING the package, `<org>/<name>` or its directory, or one of its tools). Exit 1 on a `fail`. A package is a name (the highest-priority source's), `<org>/<name>` or its directory; the package's manifest rows are `ppm validate <dir> --json`'s |
 
 - **What validate tests.** The package: `package.yml` parses and has a version; the description is
   one string under 80 (MUST), quoted (SHOULD: a `warn`); `tests/*.bats`. Each executable in
@@ -3907,9 +3912,8 @@ NOT, each pointing here.
   (`detail`, `detail-json`, `detail-text`: "Detail views and --json"); no escape code in any piped
   output (C1). A command
   whose `-h` exits 69 (what it runs is not there: anfs's tool aliases) is skipped and counted.
-  Its `validate` row: the tool's validate group (cli.sh's), with a `validate <noun>` for each kind
-  it keeps (`fail` without; a tool with its own `validate` command, `warn`, until its job). A
-  group with a default (validate's) is run alone as its default, so only its `-h` is help.
+  Its `validate` row: the tool's validate family (cli.sh's): `config validate`, and a `<noun>
+  validate` for each kind it keeps (the first kind's may be `validate`; `fail` without).
 - **Where it runs**: a temp HOME (`$TMPDIR/anfs-tool-validate.*`, removed after each package), every
   XDG directory and `XDG_RUNTIME_DIR` inside it, the package's `home/` linked in file by file as
   ppm links it, anfs's libraries linked whole (the package's own when it is anfs/core), empty
@@ -4087,7 +4091,7 @@ copying a newer one), and the bats run them.
 | --- | --- |
 | `wsm event ls [SPEC...]` | the space around `.` when no SPEC; a SPEC as wsm resolves it (an id is that space, `x/` the subtree). A space with no id is a warning |
 | `anfs event ls [SPEC...] [--all]` | every scope, the host's included, when no SPEC (or `--all`); SPECs through `wsm __event_spaces` (plumbing) |
-| `anfs validate events [SPEC\|FILE...]` | the same files (both of each month), or FILEs (`-` stdin), checked against the spec by **`anfsd validate`** (the one validator; bash has none): its `FILE:LINE RULE message` lines the validate group's rows (THING the file, RULE anfsd's, `fail`, `noncanonical` a `warn`, `file`, `line`), a file with none an `ok` row; exit 1 on an invalid line; no anfsd: a `fail` row, fix `ppm install anfs/anfsd` |
+| `anfs event validate [SPEC\|FILE...]` | the same files (both of each month), or FILEs (`-` stdin), checked against the spec by **`anfsd validate`** (the one validator; bash has none): its `FILE:LINE RULE message` lines the validate group's rows (THING the file, RULE anfsd's, `fail`, `noncanonical` a `warn`, `file`, `line`), a file with none an `ok` row; exit 1 on an invalid line; no anfsd: a `fail` row, fix `ppm install anfs/anfsd` |
 
 - `--type GLOB` (short or full: `run.*`, `io.anfs.run.*`), `--subject S` (exact), `--since
   30s|10m|2h|7d|YYYY-MM-DD[THH:MM[:SS]]` (UTC), `--by GLOB` (the actor), `--limit N` and `--after CURSOR`
@@ -4189,7 +4193,7 @@ key (Layering).
   part: the person's instructions (`AGM_INSTRUCTIONS`, linked to each harness's
   `instructions.user` when missing; a file of the person's own there is left and reported
   `replaced`, ok when it imports the file), `psm apply`, `wsm skill install`, `wsm mcp apply`, each
-  adapter's `hooks sync`. **`agm validate installed [harness...]`** is the drift, the validate
+  adapter's `hooks sync`. **`agm installation validate [harness...]`** is the drift, the validate
   group's rows: THING `<harness>/<scope>` (`*` every harness), RULE the part (instructions, hooks,
   skills, mcp, guard, host); missing, partial and invalid fail (fix `agm apply`, or the command the
   row names), replaced and unsupported warn, skipped skip; the state starts the detail.
@@ -4226,7 +4230,7 @@ key (Layering).
   decision (deny|note|none), reason, text, actions: [{action, from, status, detail}]}`. `deliver`
   and `notify` are recorded, not run (the adapters', the session host's). `agm hook ls|show`
   (`show` names each value's layer). A harness says the events its adapter runs in
-  `meta.harness.hooks.events`; `agm validate installed` warns of a declared event one cannot run.
+  `meta.harness.hooks.events`; `agm installation validate` warns of a declared event one cannot run.
 - **The guard** (anfs-1cmao): the before-edit hook's `guard` action
   (`agm.hooks.before-edit.guard`: a level, or `{level, except}`), in the hooks' cascade
   (`except` a union, each space naming only its own repositories: another space's id is left out
@@ -4244,7 +4248,7 @@ key (Layering).
   without a terminal and under `AGM_AGENT` or `DSM_AGENT` (77), recorded in
   `$AGM_STATE_HOME/skips.jsonl` with a `skip.created` event. Enforcement is the harnesses'
   adapters' (`adapter guard check`, `agm help harnesses`): their before-edit hook runs `agm hook
-  run before-edit --json`; `agm validate installed` has a `guard` row per governed space and per
+  run before-edit --json`; `agm installation validate` has a `guard` row per governed space and per
   harness.
 
 ## Leases (lib/anfs/lease.sh, `agm coordinator claim|release|show`, `agm __listen`)
@@ -4318,7 +4322,7 @@ herdr, Firstmate. The commands are agm's ("agm: harnesses, sessions, the coordin
 
 **Not in the base** (`anfs/system`): the `bus` stack installs it (the `ui` stack, the
 dashboard running on it). `lib/anfs.d/nats/bus.sh` (anfs/nats's, one link) holds the bus's definitions,
-shared by anfs/nats's and anfs/anfsd's hooks, `anfs bus`, agm's run and message commands and `anfs validate events`
+shared by anfs/nats's and anfs/anfsd's hooks, `anfs bus`, agm's run and message commands and `anfs event validate`
 (which finds anfsd through it, a fail row without it, fix `ppm install anfs/anfsd`: core's code names
 no stack of another source; `system.bats` holds it to that): the service specs, NATS's users and server.conf
 (`anfs_bus_nats_*`), anfsd's binary (`anfs_bus_anfsd_bin`: ANFSD_BIN or the release).
@@ -4459,7 +4463,7 @@ report file; it is not a broker. The plan is anfs-io/docs `units/agents/02-daemo
 
 | Command | Does |
 | --- | --- |
-| `anfs bus status` | `SERVICE STATUS DETAIL`: `nats` (healthz, the version, the ports, the organisations' publisher users), `jetstream` (the stream ANFS: messages, size, first and last; another stream on `anfs.>` is a fail), `anfsd` (the service, its pid, its version, `release` or `from source`), `shipper` (a `lag` row per scope with lines past the cursor), `recorder` (the consumer `anfsd-recorder`: pending and awaiting ack; missing while anfsd runs is a fail: an anfsd before v0.4.0), `dispatch` (the rules loaded, disabled, `off` (`dispatcher: none`, said only when there are some) and invalid, from `anfsd routes --json`; the runs working, queued and held, from their records; an invalid rule is a fail), `harness <name>` (one per harness a rule uses: found on PATH, its `--version`; agy's is never asked: it hangs), `podman` (from `~/.local/state/anfs/tools/anfsd/podman.json`, while anfsd runs: `ok` connected, `away` with podman's error and the next try, `off` for `ANFSD_PODMAN=off`; neither `away` nor `off` fails the exit: on macOS a stopped podman machine is normal), `notify` (from `notify.json`, while anfsd runs: `ok` with the notifier, how many were sent today and the notify rules loaded (`no space turns any on` for none), `off` with why (`ANFS_NOTIFY=off`, a leaf: the hub notifies), `unavailable` with why (no notify-send), neither failing the exit; `failing` with the notifier's error is a fail), `linger` (Linux: `ok`, or `off` with `sudo loginctl enable-linger <user>` and what the install tried: `install tried <when>: loginctl: <why>; sudo -n: <why>`, `install turned it on <when> through <how>; it is off now`, or `install has not tried`; `off` and soft when `ANFS_LINGER=false`), `inbox` (what waits on the person, counted through anfsd's library: `N waiting (A approvals, U unhandled), oldest ...`, a policy change named, `(agm message ls --to person)`; waiting is not a failure), and `post-merge <source>` (one per `~/.local/state/anfs/tools/anfsd/post-merge/<source>/status.json`: `ok` with the last pass's commit and summary line, `failed` with the summary or the detail and the report, `running` with the commit, the last and what is queued; `failed` and `running` do not fail the exit, an unreadable file does); no `session watch` row: the watch is agm's own service (anfs-1e99h Q8: `agm validate installed` has its row). Exit 1 when one is not `ok`. `--json` |
+| `anfs bus status` | `SERVICE STATUS DETAIL`: `nats` (healthz, the version, the ports, the organisations' publisher users), `jetstream` (the stream ANFS: messages, size, first and last; another stream on `anfs.>` is a fail), `anfsd` (the service, its pid, its version, `release` or `from source`), `shipper` (a `lag` row per scope with lines past the cursor), `recorder` (the consumer `anfsd-recorder`: pending and awaiting ack; missing while anfsd runs is a fail: an anfsd before v0.4.0), `dispatch` (the rules loaded, disabled, `off` (`dispatcher: none`, said only when there are some) and invalid, from `anfsd routes --json`; the runs working, queued and held, from their records; an invalid rule is a fail), `harness <name>` (one per harness a rule uses: found on PATH, its `--version`; agy's is never asked: it hangs), `podman` (from `~/.local/state/anfs/tools/anfsd/podman.json`, while anfsd runs: `ok` connected, `away` with podman's error and the next try, `off` for `ANFSD_PODMAN=off`; neither `away` nor `off` fails the exit: on macOS a stopped podman machine is normal), `notify` (from `notify.json`, while anfsd runs: `ok` with the notifier, how many were sent today and the notify rules loaded (`no space turns any on` for none), `off` with why (`ANFS_NOTIFY=off`, a leaf: the hub notifies), `unavailable` with why (no notify-send), neither failing the exit; `failing` with the notifier's error is a fail), `linger` (Linux: `ok`, or `off` with `sudo loginctl enable-linger <user>` and what the install tried: `install tried <when>: loginctl: <why>; sudo -n: <why>`, `install turned it on <when> through <how>; it is off now`, or `install has not tried`; `off` and soft when `ANFS_LINGER=false`), `inbox` (what waits on the person, counted through anfsd's library: `N waiting (A approvals, U unhandled), oldest ...`, a policy change named, `(agm message ls --to person)`; waiting is not a failure), and `post-merge <source>` (one per `~/.local/state/anfs/tools/anfsd/post-merge/<source>/status.json`: `ok` with the last pass's commit and summary line, `failed` with the summary or the detail and the report, `running` with the commit, the last and what is queued; `failed` and `running` do not fail the exit, an unreadable file does); no `session watch` row: the watch is agm's own service (anfs-1e99h Q8: `agm installation validate` has its row). Exit 1 when one is not `ok`. `--json` |
 | `anfs bus up\|stop\|restart [nats\|anfsd]` | load, unload (it starts again at the next login), or write again and load; both when none is named, NATS first up and last down. `restart nats` renders `server.conf` from nats.env first; `restart anfsd` writes `ANFSD_BIN` or the release into the unit |
 | `anfs bus reload` | SIGHUP to anfsd: it reads the dispatch rules again (a `source.updated` does too) |
 | `anfs bus test [--wait S]` | a `notify.test` in the machine scope, through the shipper, the stream and anfsd's notify sink to `anfs notification send`, whatever the rules; waits (30 s) for `notify.json`'s `test`: `sent` exit 0, `dropped` or `failed` with why exit 1, no answer a fail naming the likely cause; on a leaf published, not waited for (the hub tells you); anfsd down 69 |
@@ -4786,7 +4790,7 @@ id or the id's last 8 characters (a host's session is a friendly name or `<space
 | `agm session create --event <event> [--route R] [--again] [--note T] [-n] [-y]` | the event's line found in the log by its id (the UUIDv7's month, `grep -F` in each scope), `anfsd match` on it, then (asked without `-y`; `-n` stops there) a request in agm's KV bucket, `session.create.<host>.<uuid7>` (`event`, `route`, `by`, `again`, `note`: appended to the brief after `Redispatched by <by>, with a note:`; anfs-1e99h Q7); anfsd acts on each once, as its view of the bucket changes or at its start, answers with the same key in its bucket (what it said, the runs), and submits, per matching route (or the one named), a headless session that skips stale, rate and loop (it may wait for the queue: `redispatch_by` in the record, `redispatch` in `run.submitted`). Refused by anfsd, in its log: a disabled route, `dispatcher: none`, one of it not ended, an event it handled unless `--again`. With anfsd down the request waits on the bus for its start; agm's watch removes it once answered |
 | `agm session logs <id> [-f]` | its output through anfsd's own command, `anfsd log <id> [--follow] [--raw]` (its harness's stream rendered as text; `--json` is `--raw`, as written); none yet while it has not started |
 | `agm session remove <id>\|--all [-n] [-y]` | rows in the plan shape, then a request in agm's KV bucket, `session.remove.<host>.<id>` (`by`, `at`; anfs-1e99h Q7): anfsd writes the `cancel` marker (who), SIGTERM to its group or unit, SIGKILL 30 s later, and says `run.canceled`; one not started yet is canceled before it starts, one waiting on an approval lets it expire. anfsd answers with the same key in its bucket, which agm says (it waits `AGM_STOP_WAIT`, 10 s; anfsd down, it acts at its start). Asks after the plan |
-| `agm route apply [-n]` | agm's projection of each installed space's coordinator and routes on the bus (`routes.<host>.<space id>` in agm's bucket): a row each, published, kept or removed; 69 without the bus. `agm validate installed` compares it with the files (a row each, `projection`: ok, fail when not on the bus or not as `space.yml` says, warn for a space no longer installed; anfs-1e99h Q13). Run by `anfs bus up|restart|reload` (`meta.projection`), wsm's `space.installed`/`space.removed` (`agm __routes`), `agm job merge` and anfsd's clock (every 5 min) |
+| `agm route apply [-n]` | agm's projection of each installed space's coordinator and routes on the bus (`routes.<host>.<space id>` in agm's bucket): a row each, published, kept or removed; 69 without the bus. `agm installation validate` compares it with the files (a row each, `projection`: ok, fail when not on the bus or not as `space.yml` says, warn for a space no longer installed; anfs-1e99h Q13). Run by `anfs bus up|restart|reload` (`meta.projection`), wsm's `space.installed`/`space.removed` (`agm __routes`), `agm job merge` and anfsd's clock (every 5 min) |
 | `agm route list` (`--space=`) | `ROUTE STATUS SPACE ON HARNESS TOOLS`, through `anfsd routes --json` (space.yml's `agm.routes`, from agm's projection; `missing`: the space's is not on the bus) |
 | `agm route check [--event FILE\|-] [--type T --subject S --data K=V... --space SPACE] [space.yml...]` | the dry check: what each route would do with that event (no match and why; submit: the job, cwd, environment, the harness's command line; reject and why; `disabled`: what it would do), through `anfsd match`. Starts and writes nothing (a read): anfsd dispatches an event as it arrives, and a headless session for one of the log is `agm session create --event` |
 
@@ -5800,7 +5804,7 @@ source "$_anfs_lib/bash.sh"
   as long as that only happens once the real `ppm` runs. A file joins only when it runs before
   the floor does.
 - **The validates hold it** (`anfs_validate_bash`, lib/anfs/validate.sh), in `ppm validate
-  package` (so `anfs tool validate`) and `pcm validate container`: `bash.shebang` fails a
+  package` (so `anfs tool validate`) and `pcm validate`: `bash.shebang` fails a
   `/bin/bash` shebang, `bash.bootstrap` a file written for 3.2 (its header, "3.2-safe", a test run
   under macOS's `/bin/bash`) that the list does not name. `bash-floor.bats` runs them over
   `distro/` and `install.sh`.

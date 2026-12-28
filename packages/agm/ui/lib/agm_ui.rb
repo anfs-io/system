@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# The Harnesses plugin's reading of agm's JSON (agm harness list|show, validate installed, hook
+# The Harnesses plugin's reading of agm's JSON (agm harness list|show, installation validate, hook
 # list, guard show --json, through the toolkit API): rows as Data, the one status language. No
 # logic of agm's here: what a harness has and what is drift are agm's answers; this only reads them.
 # No I/O here but through the plugin's read (the toolkit API).
@@ -9,7 +9,7 @@ require_relative "paths"
 require_relative "filters"
 
 module AgmUi
-  # A harness (agm harness list), a drift row (agm validate installed: thing <harness>/<scope>,
+  # A harness (agm harness list), a drift row (agm installation validate: thing <harness>/<scope>,
   # * every harness, scope user or a space; rule the part)
   Harness = Data.define(:harness, :status, :package, :version, :title, :command, :adapter)
   Drift = Data.define(:thing, :rule, :status, :detail, :fix) do

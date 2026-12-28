@@ -3,14 +3,14 @@
 # agm's pages in anfs-ui (anfs-1msga): this host's harnesses and their drift, and a space's hooks
 # and guard on its page. Read only through the toolkit API, with the Ruby SDK's typed methods
 # (plugin.read { it.agm.harness.list }; agm's package.yml opens it, meta: {rpc: true}):
-# agm.harness.list, agm.harness.show, agm.validate.installed, agm.hook.list and agm.guard.show (a
+# agm.harness.list, agm.harness.show, agm.installation.validate, agm.hook.list and agm.guard.show (a
 # space's Hooks section), agm.job.list and agm.job.show (Jobs), all --grant read. It writes
 # nothing; what needs a terminal (agm skip) is shown as the command to run, never called.
 #
 # Every path is AgmUi::Paths' (lib/paths.rb), the matcher and named paths below its only users,
 # Admin's only (no organisation has them):
 #   /admin/harnesses[/<name>]           this host's harnesses (agm harness list, show)
-#   /admin/harnesses/drift              agm validate installed's rows
+#   /admin/harnesses/drift              agm installation validate's rows
 #   /admin/jobs[/<job>]                 this host's jobs (agm job list, show: a branch, anfs-61j5z)
 require_relative "lib/agm_ui"
 
@@ -61,8 +61,8 @@ Anfs::Plugin.define("harnesses", label: "Harnesses") do
       plugin_page("Harnesses", Views::Harnesses::List.new(result:, filters:, params: r.GET))
     end
     r.get "drift" do
-      # by its name: the SDK's typed agm.validate.installed comes with its next build (anfs-ts6zw)
-      result = plugin.read { it.call("agm.validate.installed") }
+      # by its name: the SDK's typed agm.installation.validate comes with its next build (anfs-ts6zw)
+      result = plugin.read { it.call("agm.installation.validate") }
       filters = AgmUi::DriftFilters.parse(r.query_string, AgmUi.rows(result, AgmUi::Drift))
       plugin_page("Drift", Views::Harnesses::Drift.new(result:, filters:, params: r.GET))
     end

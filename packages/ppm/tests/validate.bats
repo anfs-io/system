@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# ppm validate package (the validate group's, anfs-g2buy; lib/ppm/validate.sh): each package's
+# ppm validate (the validate group's, anfs-g2buy; lib/ppm/validate.sh): each package's
 # manifest rows (package.yml, description, anfs.min: anfs-y7xwg, what anfs tool validate shows) and,
 # a source's, its layer (meta: {layer: ...}, anfs-k61py task 2) against what it depends on; a
 # directory's manifest rows alone. ppm's libs and anfs's are sourced from this clone, the sources in
@@ -40,14 +40,14 @@ setup() {
   }
   is_repo_name() { _ppm_repos_loaded; anfs_is_source "$1"; }
   # the group's kind sub-command, as cli.sh declares it (no kinds register read here)
-  cli_cmd "validate package" "Packages" --arg "[package...]" --opt "-a --all: Every row" \
+  cli_cmd validate "Packages" --arg "[package...]" --opt "-a --all: Every row" \
     --opt "--strict: A warn fails" --opt "--staged: The index's" --opt "--repo dir: Its repository" \
     --table "$_CLI_VALIDATE_TABLE"
-  cmd_validate_package() { _cli_validate kind:package "$@"; }
+  cmd_validate() { _cli_validate kind:package "$@"; }
   export XDG_CACHE_HOME="$T/cache"
 }
 
-validate() { cli_run "validate package" "$@"; }
+validate() { cli_run validate "$@"; }
 
 # pkg <org> <name> <layer|-> [dep...]: a package in the organisation's source
 pkg() {

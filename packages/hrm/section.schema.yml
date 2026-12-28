@@ -8,7 +8,7 @@
 # type. wsm composes it into space.yml's schema at properties.hrm; `wsm validate` checks the block
 # against it. Anything else in it is for the forms and editors only.
 #
-# Who reads what: hrm (hrm seat list, validate seat; hrm seat create and seat remove write the block, the rest of the file as
+# Who reads what: hrm (hrm seat list, seat validate; hrm seat create and seat remove write the block, the rest of the file as
 # it was).
 $schema: https://json-schema.org/draft/2020-12/schema
 $id: https://raw.githubusercontent.com/anfs-io/system/main/packages/hrm/section.schema.yml
@@ -21,7 +21,7 @@ properties:
     description: >-
       The space's seats: each a role (the space's own word: CEO, EA) and the person in it (a
       handle, whose record is a source's people/<handle>/person.yml), one with owner: true, the
-      seat accountable for the space. hrm's (hrm seat list, hrm seat create, hrm validate seat).
+      seat accountable for the space. hrm's (hrm seat list, hrm seat create, hrm seat validate).
     type: array
     default: []
     examples: [[{role: CEO, person: jdoe, owner: true}, {role: EA, person: asmith}]]

@@ -16,10 +16,10 @@
 #   anfs.sh        how this anfs is installed, and its upgrade when a package needs a newer one
 #   software.sh    software list (what the packages brought in: brew, cask, mise, hooks, system)
 #   upgrade.sh     upgrade (brings what software list says is outdated up to date; --system)
-#   validate.sh    validate package (its manifest; a source's package, its layer: the validate
+#   validate.sh    package validate (its manifest; a source's package, its layer: the validate
 #                  group's rules, lib/anfs/validate.sh)
 #   validate-installed.sh
-#                  validate installed (every installed package's links, read-only: lib/anfs/link.sh)
+#                  installation validate (every installed package's links, read-only: lib/anfs/link.sh)
 #   git.sh         its part of the git group (lib/anfs/git.sh): history's versions, diff (the
 #                  installed packages a source's commit range touches), check pre-commit
 #   by.sh          who asked for each package (by:), the dependents guard on remove, prune
@@ -192,7 +192,7 @@ cli_cmd "package show" "A package: layers, dependencies, what is installed" \
   --arg "package...: A package (<org>/<name>, a name), or a checkout's by its directory (/, ., ~)" \
   --example "ppm show pcm" --example "ppm show --files anfs/pcm" \
   --example "ppm show ./packages/pcm --json  # a checkout's package"
-# validate package's help (the validate group's, cli_standard; the rules are lib/ppm/validate.sh's)
+# package validate's help (the validate group's, cli_standard; the rules are lib/ppm/validate.sh's)
 CLI_VALIDATE_HELP[package]="Packages against their rules: the manifest, the layer, no depends cycle
 
 Each package named (a name, <org>/<name>, <org>/ for an organisation's),
@@ -209,7 +209,7 @@ is a checkout's package, not installed: its package.yml's rows alone.
 --staged: those git's index changes, as staged."
 CLI_VALIDATE_EXAMPLES[package]="ppm validate  # every package of every source
 ppm validate anfs/pcm
-ppm validate package ./packages/pcm --json  # a checkout's package"
+ppm validate ./packages/pcm --json  # a checkout's package"
 cli_group dependency "What packages depend on"
 cli_cmd "dependency list" "A package's dependency tree" --arg "package..." --example "ppm dependency list pcm"
 cli_cmd "package path" "Print a package's directory" --opt "-a --all: Say every layer that has it (stderr)" \

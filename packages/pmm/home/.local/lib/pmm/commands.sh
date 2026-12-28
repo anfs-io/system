@@ -121,9 +121,9 @@ media, disks, volumes, provision steps, user_data, networks. up, run and
 install run it first and refuse on a fail."
 CLI_VALIDATE_ARG[machine]="[machine...]"
 CLI_VALIDATE_EXAMPLES[machine]="pmm validate  # every machine
-pmm validate machine lgat-solana
-pmm validate machine ./machines/web --json  # a checkout's machine"
-CLI_VALIDATE_HELP[image]="Images against their rules: image.yml, from:, the ISO; build runs it first
+pmm validate lgat-solana
+pmm validate ./machines/web --json  # a checkout's machine"
+CLI_VALIDATE_HELP[image]="Images against their rules: image.yml, from:, the ISO (build runs it)
 
 Each image named (a name, <org>/<name>, or a checkout's by its
 directory: /, ., ~), or every one: image.yml, its from: chain, its root
@@ -131,15 +131,15 @@ directory: /, ., ~), or every one: image.yml, its from: chain, its root
 an answer file that renders, an installer), its provision steps and
 build:. image build runs it first and refuses on a fail."
 CLI_VALIDATE_ARG[image]="[image...]"
-CLI_VALIDATE_EXAMPLES[image]="pmm validate image debian-13
-pmm validate image ./images/router --json  # a checkout's image"
+CLI_VALIDATE_EXAMPLES[image]="pmm image validate debian-13
+pmm image validate ./images/router --json  # a checkout's image"
 CLI_VALIDATE_HELP[network]="Networks against their rules: networks.yml's (pmm's config)
 
 Each network named, or every one networks.yml defines: its kind,
 subnet (no other network's), interface, domain and dns. network install
 runs it first and refuses on a fail."
 CLI_VALIDATE_ARG[network]="[network...]"
-CLI_VALIDATE_EXAMPLES[network]="pmm validate network lab"
+CLI_VALIDATE_EXAMPLES[network]="pmm network validate lab"
 cli_cmd init "Write a starter pmm.yml here: one machine, the other keys commented" \
   --opt "--name NAME: The machine's name (default: the image's)" --arg "[image]" \
   --opt "-n --dry-run: Print the file it would write; change nothing" --changes
@@ -173,7 +173,7 @@ Images, a row per built arch: IMAGE STATUS ARCH BUILT HELD. KEY, DISK,
 BACKEND, USER, SSHKEY and TESTED are --columns or --json only." \
   --example "pmm image ls --status=stale" --example "pmm image ls --columns=image,arch,key,disk" \
   --table "IMAGE:image STATUS:status ARCH:arch BUILT:built HELD:held[] :key :disk :backend :user :sshkey :tested"
-cli_cmd "image show" "Resource, its from: chain, every file a build reads, and its builds" --arg "image"
+cli_cmd "image show" "Resource, its from: chain, the files a build reads, its builds" --arg "image"
 cli_cmd "image create" "A new image resource: a child or a copy of one
 
 A new resource, in \$PMM_IMAGES_HOME: a child of an image (--from), or

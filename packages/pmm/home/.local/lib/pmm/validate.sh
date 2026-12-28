@@ -4,11 +4,11 @@
 # image-validate.sh; networks: network.sh's validate_network. Each says what it finds with _v_err
 # and _v_warn, which are rows here.)
 #
-#   pmm validate machine [machine|DIR...]   cli_validate_machine, the default: machine.yml or a
+#   pmm validate [machine|DIR...]   cli_validate_machine, the default: machine.yml or a
 #                                           project's pmm.yml (none named in a project: the file
 #                                           and its machines)
-#   pmm validate image [image|DIR...]       cli_validate_image (image-validate.sh)
-#   pmm validate network [network...]       cli_validate_network: networks.yml's (pmm's config:
+#   pmm image validate [image|DIR...]       cli_validate_image (image-validate.sh)
+#   pmm network validate [network...]       cli_validate_network: networks.yml's (pmm's config:
 #                                           no kind of the register, CLI_VALIDATE_KINDS)
 #
 # A row is THING RULE STATUS DETAIL: the thing the machine's id (<org>/<name>; a project's
@@ -69,7 +69,7 @@ _v_err()  { V_ERRORS=$((V_ERRORS + 1)); _v_row fail "$@"; }
 _v_warn() { V_WARNINGS=$((V_WARNINGS + 1)); _v_row warn "$@"; }
 
 # The rows not ok so far, aligned on stderr with the counts (up's, build's, a test's); none when
-# every one is ok. Usage: _pmm_v_said <what, for the counts: validate machine>
+# every one is ok. Usage: _pmm_v_said <what, for the counts: machine validate>
 _pmm_v_said() {
   (( ${_ANFS_V_N[fail]:-0} + ${_ANFS_V_N[warn]:-0} )) || return 0
   local cmd="${CLI_COMMAND:-}" all="${CLI_OPT[all]:-false}" strict="${CLI_OPT[strict]:-false}"
@@ -309,11 +309,11 @@ validate_quiet() {
   _pmm_v_lib
   _ANFS_V_ROWS=() _ANFS_V_N=()
   _pmm_v_machine "$1"
-  _pmm_v_said "validate machine"
+  _pmm_v_said "machine validate"
   (( ${_ANFS_V_N[fail]:-0} == 0 ))
 }
 
-# `pmm validate machine [machine|DIR...]` (the validate group's default): those named, or every
+# `pmm validate [machine|DIR...]` (the validate group's default): those named, or every
 # resource; in a project, none named is its file and the file's machines
 cli_validate_machine() {
   local spec id
@@ -342,7 +342,7 @@ cli_validate_machine() {
   return 0
 }
 
-# `pmm validate network [network...]`: the config's networks (networks.yml) named, or every one
+# `pmm network validate [network...]`: the config's networks (networks.yml) named, or every one
 cli_validate_network() {
   local spec id
   local -a nets=()

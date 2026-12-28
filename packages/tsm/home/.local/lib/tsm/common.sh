@@ -113,7 +113,7 @@ classify_authkey() {
 }
 
 # The credential, or empty. Environment first — that is what the secrets tool's `exec` provides, and
-# what an operator exporting it by hand expects to win. Non-fatal so `tsm validate installed` can
+# what an operator exporting it by hand expects to win. Non-fatal so `tsm installation validate` can
 # report on it; resolve_authkey() is the fatal wrapper the join path uses.
 try_authkey() {
   if [[ -n "${TS_AUTHKEY:-}" ]]; then printf '%s' "$TS_AUTHKEY"; return 0; fi

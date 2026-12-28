@@ -29,7 +29,7 @@ cli_cmd "container path" "Print the resource directory" --arg "container" --exam
 cli_cmd "container cd" "Change to a container resource (requires the pcm shell function)" --arg "[container]"
 cli_cmd "container install" "Validate and start services
 
-Validate (pcm validate container) and start services; <org>/ is every
+Validate (pcm validate) and start services; <org>/ is every
 service that organisation defines (\`anfs source install\` uses this).
 -n prints up's plan for them and changes nothing; a whole source/ asks
 after it" \
@@ -187,7 +187,7 @@ container, its upgrade_check's steps too" \
   --table "SERVICE:service STATUS:status SUPPORT:support PINNED:pinned TARGET:target NEXT:next SOURCE:source :source_behind? :variable :image :latest :dependents[] :blocked_by[] :product :cycle :eol" \
   --example "pcm upgrade -n" --example "pcm upgrade -n postgres" \
   --example "pcm upgrade postgres --from ~/pgdata-17.old --from-tag 17-alpine" --changes
-# validate container's help (the validate group's, cli_standard; the rules are validate.sh's)
+# container validate's help (the validate group's, cli_standard; the rules are validate.sh's)
 CLI_VALIDATE_HELP[container]="Containers against pcm's rules: the definition alone; up runs it first
 
 Each container named (a name, <org>/<name>, or a checkout's by its
@@ -195,12 +195,12 @@ directory: /, ., ~), or every one pcm resolves (in a project, the
 project): compose.yml and x-pcm (volumes, privileges, mounts, overrides,
 depends_on, ingress), container.yml, .env.schema's shape, the host ports
 and hosts it shares with others (from the schema's plain defaults).
-Static: no varlock, .env or podman (pcm validate installed has those).
+Static: no varlock, .env or podman (pcm installation validate has those).
 up, install, build and run run it first and refuse on a fail."
 CLI_VALIDATE_ARG[container]="[container...]"
 CLI_VALIDATE_EXAMPLES[container]="pcm validate  # every container pcm resolves
-pcm validate container anfs/n8n
-pcm validate container ./containers/postgres --json  # a checkout's container"
+pcm validate anfs/n8n
+pcm validate ./containers/postgres --json  # a checkout's container"
 cli_cmd init "Write a starter compose.yml here: one service, pcm's keys commented
 
 Write a starter compose.yml here (or -f FILE before the command): one

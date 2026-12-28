@@ -98,7 +98,7 @@ setup() {
   [[ "$output" == *$'vocabulary\tok\tresource hub'* ]]
   # on a terminal: the rows not ok (none), the counts; -a every row
   run env ANFS_TABLE=aligned "$DSM" validate
-  [[ "$output" != *"resource hub"* && "$output" == *"dsm validate store: 2 ok"* ]]
+  [[ "$output" != *"resource hub"* && "$output" == *"dsm validate: 2 ok"* ]]
   run env ANFS_TABLE=aligned "$DSM" validate -a
   [[ "$output" == *"resource hub"* ]]
   sed -i.bak 's/vocabulary: info/vocabulary: off/' .anfs/store.yml && rm -f .anfs/store.yml.bak

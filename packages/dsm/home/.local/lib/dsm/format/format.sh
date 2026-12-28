@@ -1362,13 +1362,13 @@ _fmt_findings() {
   return "$bad"
 }
 
-# dsm validate store [dir] (the validate group's default): the store's rules of FORMAT.md over it
+# dsm validate [dir] (the validate group's default): the store's rules of FORMAT.md over it
 # (_fmt_lint: its records' files, ids and references, documents, the register, the glossaries; a
 # record's own rules are its tool's validate), a row per finding; a clean one, an ok row of its
 # format and counts (its records: the index's)
 _fmt_validate_store() {
   local n
-  (( $# <= 1 )) || cli_usage_err "validate store: one store (a directory), or --repo or --space"
+  (( $# <= 1 )) || cli_usage_err "validate: one store (a directory), or --repo or --space"
   _fmt_source "${1:-}"
   _fmt_lint
   _fmt_findings || return 0
