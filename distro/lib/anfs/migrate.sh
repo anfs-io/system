@@ -384,15 +384,20 @@ _anfs_migrate_relink() {
   return "$rc"
 }
 
-# The renames map (lib/anfs/renames) into _ANFS_RN_NEW[old]=new ("-" gone), once
+# The renames maps into _ANFS_RN_NEW[old]=new ("-" gone), once: core's (lib/anfs/renames) and each
+# installed package's own, ~/.local/lib/anfs.d/<package>/renames (core names no package's variable)
 _anfs_migrate_renames_load() {
   [[ -z "${_ANFS_RN_LOADED:-}" ]] || return 0
   declare -gA _ANFS_RN_NEW=()
-  local o n
-  while IFS=$'\t' read -r o n _; do
-    [[ -n "$o" && "$o" != \#* ]] || continue
-    _ANFS_RN_NEW[$o]="$n"
-  done < "${BASH_SOURCE[0]%/*}/renames"
+  local o n f
+  local -a files=("${BASH_SOURCE[0]%/*}/renames")
+  while IFS= read -r f; do [[ -f "$f/renames" ]] && files+=("$f/renames"); done < <(anfs_lib_ext anfs)
+  for f in "${files[@]}"; do
+    while IFS=$'\t' read -r o n _; do
+      [[ -n "$o" && "$o" != \#* ]] || continue
+      _ANFS_RN_NEW[$o]="$n"
+    done < "$f"
+  done
   _ANFS_RN_LOADED=1
 }
 
@@ -466,7 +471,7 @@ _anfs_migrate_names() {
     d="${d%/}" org="${d%/*}" org="${org##*/}"
     [[ "$org" != anfs ]] || continue
     n=$(git -C "$d" grep -lwF -f <(printf '%s\n' "${!_ANFS_RN_NEW[@]}") 2>/dev/null | wc -l | tr -d ' ') || n=0
-    (( n )) && anfs_item "$(anfs_display "$d")" said "$n file$( (( n == 1 )) || echo s) name an old variable (yours to change; the names: ${BASH_SOURCE[0]%/*}/renames)"
+    (( n )) && anfs_item "$(anfs_display "$d")" said "$n file$( (( n == 1 )) || echo s) name an old variable (yours to change: anfs validate names each one set)"
   done
   return "$rc"
 }
