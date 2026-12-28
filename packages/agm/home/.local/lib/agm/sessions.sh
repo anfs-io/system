@@ -356,7 +356,7 @@ _agm_message_deliver() {
   return "$rc"
 }
 
-# agm session send <to> <text...>: a message to a session, recorded on the bus (agent.message, in
+# agm session send <to> <text...>: a message to a session, recorded on the bus (session.input, in
 # the recipient's space), delivered by the host only when it is idle (hc send --if idle); a busy,
 # blocked or stopped recipient's waits in its outbox and goes in at its next idle (agm session
 # watch). <to>: a friendly name (anfs/marketing/2), a raw one, or a space's path: its coordinator
@@ -385,7 +385,7 @@ cmd_session_send() {
     _agm_message_deliver "$host" "$name" "$j" && delivered=true || rc=$?
   fi
   ( [[ -z "$dir" ]] || export ANFS_SPACE="$dir"
-    anfs_event_log agent.message "${friendly##*/}" "id=$id" "from=$from" "to=$friendly" "text=$text" "delivered=$delivered" )
+    anfs_event_log session.input "${friendly##*/}" "id=$id" "from=$from" "to=$friendly" "text=$text" "delivered=$delivered" )
   if $delivered; then
     anfs_item "$friendly" delivered "from $from${name:+ ($name)}"
     return 0
@@ -410,7 +410,7 @@ _agm_outbox_flush() {
       id=$(yq -p json -oy -r '.id' <<< "$line")
       ( sp=$(awk -F'\t' -v n="$name" '$2 == n { print $6 }' <<< "$AGM_SESS")
         if [[ -n "$sp" ]]; then export ANFS_SPACE="$sp"; else unset ANFS_SPACE; fi
-        anfs_event_log agent.delivered "${friendly##*/}" "id=$id" "to=$friendly" ) || true
+        anfs_event_log message.delivered "${friendly##*/}" "id=$id" "to=$friendly" ) || true
       # one a turn: the next goes in at its next idle
       rest=" "
       continue

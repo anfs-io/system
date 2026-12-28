@@ -130,7 +130,7 @@ cli_cmd "job merge" "Fast-forward the job's branch into each repo's main, checke
 Every repo is checked before any is merged: its worktree committed and at the
 branch's tip, the clone it came from on main with a clean tracked tree, and the
 branch a fast-forward of main (else: rebase it on main). Then git merge
---ff-only of each repo with commits; a source that moved is a source.updated
+--ff-only of each repo with commits; a source that moved is a source.pulled
 event (the machine scope, from and to). A repo with nothing to merge is left
 alone. Never pushes: that stays the person's (anfs source push). -n checks
 the same, prints the rows (STATUS would merge) and merges nothing" \
@@ -227,7 +227,7 @@ agm worktree create|list|remove <repo...> [--job <job>] adds, lists and takes ou
 
 agm job merge <job> lands it: every repo checked first (its worktree committed and at the
 branch's tip; the clone on main, its tracked tree clean; the branch a fast-forward of main), then
-git merge --ff-only in each, and source.updated for each source that moved. Push stays the
+git merge --ff-only in each, and source.pulled for each source that moved. Push stays the
 person's (anfs source push); agm job remove <job> then takes the job away.
 
 ANFS_JOB=<job> <tool> ... runs the job's copy of an installed tool, with the job's libraries,
@@ -1525,7 +1525,7 @@ cmd_job_merge() {
     range="$(git -C "$origin" rev-parse --short "${froms[$i]}")..$(git -C "$origin" rev-parse --short "${tips[$i]}")"
     landed+=("$name=$range")
     n=$((n + 1))
-    [[ -z "$src" ]] || anfs_event_log --machine source.updated "$src" "from=${froms[$i]}" "to=${tips[$i]}"
+    [[ -z "$src" ]] || anfs_event_log --machine source.pulled "$src" "from=${froms[$i]}" "to=${tips[$i]}"
     rows+=("$(anfs_row "$name" merged "$commits" "${range%%..*}" "${range##*..}" "${src:--}" "$main" "${froms[$i]}" "${tips[$i]}")")
   done
   # a source that moved may change a space's routes: agm's projection published again (agm route
@@ -1538,7 +1538,7 @@ cmd_job_merge() {
 
 # What merge would do, every repo checked (cmd_job_merge's arrays), nothing merged: its rows,
 # STATUS would merge or nothing to merge; as text between the plan's head and end, with the
-# source.updated each source that moves would get
+# source.pulled each source that moves would get
 _aj_merge_plan() {
   local job="$1" i name origin main src from to commits
   local -a rows=() events=()
@@ -1553,7 +1553,7 @@ _aj_merge_plan() {
     commits=$(git -C "$origin" rev-list --count "${froms[$i]}..${tips[$i]}")
     to=$(git -C "$origin" rev-parse --short "${tips[$i]}")
     rows+=("$(anfs_row "$name" "would merge" "$commits" "$from" "$to" "${src:--}" "$main" "${froms[$i]}" "${tips[$i]}")")
-    [[ -z "$src" ]] || events+=("  event    source.updated $src $from..$to (after git merge --ff-only in $(anfs_display "$origin"))")
+    [[ -z "$src" ]] || events+=("  event    source.pulled $src $from..$to (after git merge --ff-only in $(anfs_display "$origin"))")
   done
   anfs_json_on || _agm_plan_head "job merge $job"
   local r

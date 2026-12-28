@@ -223,7 +223,7 @@ agm sandbox remove [-n] [--job <job>]       delete the sandbox's homes
   <job> <repo> -- git rebase main`). Then `git merge --ff-only` of the commit checked, in each
   repo with commits (one with none is `nothing to merge`); a merge that still fails names the
   repos merged before it (nothing is rolled back). Each source whose main moved is a
-  `source.updated` event in the machine scope (subject the source's id, `from` and `to` the
+  `source.pulled` event in the machine scope (subject the source's id, `from` and `to` the
   commits), as `anfs source pull` writes it; a space's repository is no source and has none. It
   never pushes (the person's: `anfs source push`) and reads no approvals policy yet: who may run
   it is the caller's to know (the policy's move into agm is anfs-iwpr3's later part).

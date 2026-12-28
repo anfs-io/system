@@ -411,7 +411,7 @@ machine_events() {
   yq -p json -o tsv '[.type, .subject, .data.from, .data.to]' "$f"
 }
 
-@test "merge: fast-forwards each repo with commits, leaves the others; source.updated for each source that moved (anfs-591ku)" {
+@test "merge: fast-forwards each repo with commits, leaves the others; source.pulled for each source that moved (anfs-591ku)" {
   export ANFS_EVENT_LOG=on
   job new f kernel extensions >/dev/null
   commit "$(jd f)/kernel"
@@ -428,7 +428,7 @@ machine_events() {
   [ "$(git -C "$CORE_SRC" symbolic-ref --short HEAD)" = main ]
   # a fast-forward: no merge commit
   [ "$(git -C "$CORE_SRC" rev-list --merges --count "$before..main")" = 0 ]
-  [ "$(machine_events)" = "io.anfs.source.updated"$'\t'"anfs/kernel"$'\t'"$before"$'\t'"$tip" ]
+  [ "$(machine_events)" = "io.anfs.source.pulled"$'\t'"anfs/kernel"$'\t'"$before"$'\t'"$tip" ]
   # again: nothing to merge, no event
   run job merge f
   [ "$status" -eq 0 ]
@@ -481,7 +481,7 @@ tree() { (cd "$HOME" && find . -not -path ./.cache -not -path './.cache/*' | LC_
   [[ "$output" == "Plan for agm job merge f; nothing is changed (-n):"* ]]
   [[ "$output" == *"kernel"$'\t'"would merge"$'\t'"1"$'\t'"${main:0:7}"$'\t'"${tip:0:7}"$'\t'"anfs/kernel"* ]]
   [[ "$output" == *"extensions"$'\t'"nothing to merge"* ]]
-  [[ "$output" == *"event    source.updated anfs/kernel"* ]]
+  [[ "$output" == *"event    source.pulled anfs/kernel"* ]]
   [ "$(git -C "$CORE_SRC" rev-parse main)" = "$main" ]
   [ -z "$(machine_events)" ]
   [ "$(tree)" = "$before" ]
@@ -533,7 +533,7 @@ tree() { (cd "$HOME" && find . -not -path ./.cache -not -path './.cache/*' | LC_
   [ "$status" -eq 0 ]
   [[ "$output" == *"docs"$'\t'"merged"$'\t'"1"$'\t'*$'\t'"-"* ]]
   [ "$(git -C "$(spd anfs-dev)/docs" rev-parse main)" = "$(git -C "$(jd s)/docs" rev-parse HEAD)" ]
-  [ -z "$(machine_events | grep source.updated || true)" ]
+  [ -z "$(machine_events | grep source.pulled || true)" ]
 }
 
 @test "merge: a merge that fails after the checks names what was merged before it" {

@@ -103,7 +103,7 @@ approval() {
   mkdir -p "$ST/approvals/$id"
   cat > "$ST/approvals/$id/approval.json" <<JSON
 {"id":"$id","step":"$step","state":"$state","space":"anfs-dev","space_id":"abcde23456","to":"person","policy":"person",
- "terminal":false,"run":"$RUN1","route":"fix-core-report","job":"fix-r-1","trigger":"$EV1","trigger_type":"source.updated",
+ "terminal":false,"run":"$RUN1","route":"fix-core-report","job":"fix-r-1","trigger":"$EV1","trigger_type":"source.pulled",
  "repos":[{"name":"core","origin":"$T/origin","main":"main","base":"$B40","head":"$H40","commits":3,"files":7,"source":"core"}],
  "packages":["anfs/pcm","anfs/anfs"],
  "commands":[["git","-C","$T/origin","merge","--ff-only","$H40"]],"requested":"$req"${more:+,$more}}
@@ -115,11 +115,11 @@ runrec() {
   local id="$1" state="$2" reason="${3:-}" held="${4:-}" sub="${5:-$NOW}" ev="${6:-$EV1}" subj="${7:-r-1}"
   mkdir -p "$ST/runs/$id"
   cat > "$ST/runs/$id/run.json" <<JSON
-{"id":"$id","route":"fix-core-report","space":"anfs-dev","space_id":"abcde23456","event":"$ev","event_type":"source.updated",
+{"id":"$id","route":"fix-core-report","space":"anfs-dev","space_id":"abcde23456","event":"$ev","event_type":"source.pulled",
  "subject":"$subj","actor":"shell:t","harness":"acme-agent","state":"$state",
  "reason":"$reason","held":"$held","held_since":"$sub","detail":"the event is 31h old (stale: 24h0m0s)","submitted":"$sub","ended":"$sub","summary":"Fixed it."}
 JSON
-  printf '{"specversion":"1.0","id":"%s","type":"io.anfs.source.updated","data":{"title":"It broke"}}\n' "$ev" > "$ST/runs/$id/event.json"
+  printf '{"specversion":"1.0","id":"%s","type":"io.anfs.source.pulled","data":{"title":"It broke"}}\n' "$ev" > "$ST/runs/$id/event.json"
 }
 
 # The event a redispatch finds by its id in the space's log (the month its id's time is in)
@@ -127,7 +127,7 @@ logged() {
   local month ms=$(( 16#${1:0:8}${1:9:4} ))
   TZ=UTC printf -v month '%(%Y-%m)T' $(( ms / 1000 ))
   mkdir -p "$EVENTS/abcde23456"
-  printf '{"specversion":"1.0","id":"%s","source":"/anfs/spaces/abcde23456","type":"io.anfs.source.updated","subject":"%s","time":"%s","datacontenttype":"application/json","actor":"shell:t","anfsv":1,"data":{}}\n' \
+  printf '{"specversion":"1.0","id":"%s","source":"/anfs/spaces/abcde23456","type":"io.anfs.source.pulled","subject":"%s","time":"%s","datacontenttype":"application/json","actor":"shell:t","anfsv":1,"data":{}}\n' \
     "$1" "$2" "$NOW" >> "$EVENTS/abcde23456/$month.jsonl"
 }
 
@@ -157,9 +157,9 @@ A4=01a16b00-0000-7000-8000-0000000a0004
   [ "${#lines[@]}" -eq 5 ]
   [[ "${lines[0]}" == "000a0001	approval	anfs-dev	person	merge core +3	"*"	requested" ]]
   [[ "${lines[1]}" == "000a0003	approval	anfs-dev	person	policy anfsd.approvals: merge=auto,install=person,push=person	"*"	requested (at a terminal)" ]]
-  [[ "${lines[2]}" == "000000b1	unhandled	anfs-dev	person	source.updated r-2 for fix-core-report (stale)	"*"	rejected" ]]
-  [[ "${lines[3]}" == "000000b2	unhandled	anfs-dev	person	source.updated r-3 for fix-core-report (loop)	"*"	rejected" ]]
-  [[ "${lines[4]}" == "000000b3	unhandled	anfs-dev	person	source.updated r-4 for fix-core-report (held: rate)	"*"	held" ]]
+  [[ "${lines[2]}" == "000000b1	unhandled	anfs-dev	person	source.pulled r-2 for fix-core-report (stale)	"*"	rejected" ]]
+  [[ "${lines[3]}" == "000000b2	unhandled	anfs-dev	person	source.pulled r-3 for fix-core-report (loop)	"*"	rejected" ]]
+  [[ "${lines[4]}" == "000000b3	unhandled	anfs-dev	person	source.pulled r-4 for fix-core-report (held: rate)	"*"	held" ]]
   # the same from below the space's directory, by SPACE, and as the person's
   cd "$ORGS/anfs-dev/spaces/sub"; am ls; [ "${#lines[@]}" -eq 5 ]
   cd "$HOME"
@@ -176,7 +176,7 @@ A4=01a16b00-0000-7000-8000-0000000a0004
   am ls --all
   [ "${#lines[@]}" -eq 7 ]
   [[ "$output" == *"000a0002	approval	anfs-dev	person	install anfs/pcm, anfs/anfs	"*"	done"* ]]
-  [[ "$output" == *"000000b6	unhandled	anfs-dev	person	source.updated r-6 for fix-core-report (rate)	"*"	dismissed"* ]]
+  [[ "$output" == *"000000b6	unhandled	anfs-dev	person	source.pulled r-6 for fix-core-report (rate)	"*"	dismissed"* ]]
   [[ "$output" != *"000a0004"* ]]   # older than 30 days
   am ls --space='lgat,lgat/*'
   [ -z "$output" ]
@@ -236,7 +236,7 @@ A4=01a16b00-0000-7000-8000-0000000a0004
   [ "${lines[1]}" = "Kind: approval" ]
   [ "${lines[2]}" = "Step: merge (yours: person)" ]
   [[ "$output" == *$'\nFor: person\n'* ]]
-  [[ "$output" == *$'\nTrigger: source.updated r-1 "It broke" ('"$EV1)"* ]]
+  [[ "$output" == *$'\nTrigger: source.pulled r-1 "It broke" ('"$EV1)"* ]]
   [[ "$output" == *$'\nRun: '"$RUN1 (route fix-core-report in anfs-dev (acme-agent), auth-required)"* ]]
   [[ "$output" == *$'\nSummary:\n  Fixed it.'* ]]
   [[ "$output" == *$'\nRepos:\n  - core aaaaaaa..bbbbbbb  3 commits, 7 files  ('*"source core; would expire: gone (no branch fix-r-1))"* ]]
@@ -422,12 +422,12 @@ outrec() {
   local id="$1" state="$2" reason="$3" out="$4" det="$5" ev="$6" subj="$7"
   mkdir -p "$ST/runs/$id"
   cat > "$ST/runs/$id/run.json" <<JSON
-{"id":"$id","route":"fix-core-report","space":"anfs-dev","space_id":"abcde23456","event":"$ev","event_type":"source.updated",
+{"id":"$id","route":"fix-core-report","space":"anfs-dev","space_id":"abcde23456","event":"$ev","event_type":"source.pulled",
  "subject":"$subj","actor":"shell:t","harness":"acme-agent","state":"$state",
  "reason":"$reason","job":"fix-$subj","submitted":"$NOW","ended":"$NOW","summary":"Tried.","verdict":"fixed","verdict_reason":"the flag",
  "redispatch_by":"anfsd","outcome":"$out","outcome_detail":"$det"}
 JSON
-  printf '{"specversion":"1.0","id":"%s","type":"io.anfs.source.updated","data":{"title":"It broke"}}\n' "$ev" > "$ST/runs/$id/event.json"
+  printf '{"specversion":"1.0","id":"%s","type":"io.anfs.source.pulled","data":{"title":"It broke"}}\n' "$ev" > "$ST/runs/$id/event.json"
 }
 
 @test "outcomes: a verify: that failed again and a needs-decision are unhandled (failed, decide); a redispatched one is not; show tails verify.log; dismiss" {
@@ -438,8 +438,8 @@ JSON
   am ls
   [ "$status" -eq 0 ]
   [ "${#lines[@]}" -eq 2 ]
-  [[ "${lines[0]}" == "000000c1	unhandled	anfs-dev	person	source.updated r-7 for fix-core-report (verify failed again: exit 3: the tests broke)	"*"	failed" ]]
-  [[ "${lines[1]}" == "000000c2	unhandled	anfs-dev	person	source.updated r-8 for fix-core-report (needs-decision: keep the flag?)	"*"	decide" ]]
+  [[ "${lines[0]}" == "000000c1	unhandled	anfs-dev	person	source.pulled r-7 for fix-core-report (verify failed again: exit 3: the tests broke)	"*"	failed" ]]
+  [[ "${lines[1]}" == "000000c2	unhandled	anfs-dev	person	source.pulled r-8 for fix-core-report (needs-decision: keep the flag?)	"*"	decide" ]]
   ANFS_TABLE= am show 000000c1
   [ "$status" -eq 0 ]
   [[ "$output" == *$'\nState: failed (verify; yours: verify failed again: exit 3: the tests broke)\n'* ]]

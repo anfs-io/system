@@ -272,7 +272,7 @@ connection ends" \
 cli_cmd "session send" "A message to a session: on the bus, in when it is idle
 
 TO: a friendly name (agm session ls), a raw one, or a space's path: its
-coordinator. The message is recorded (agent.message in the recipient's
+coordinator. The message is recorded (session.input in the recipient's
 space) and goes in only while the recipient is idle; busy, waiting on the
 person or not running, it waits in its outbox and goes in at its next idle
 (agm session watch; a space's, at the idle of whichever session holds its
