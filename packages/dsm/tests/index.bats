@@ -34,10 +34,9 @@ SELECT 'commit_items', * FROM commit_items ORDER BY repo, sha, k;
 SELECT 'commit_trailers', * FROM commit_trailers ORDER BY repo, sha, k;
 SELECT 'branches', * FROM branches ORDER BY repo, name;
 SELECT 'branch_ids', * FROM branch_ids ORDER BY repo, name, k;
-SELECT 'event_files', * FROM event_files ORDER BY file;
-SELECT 'events', * FROM events ORDER BY file, off;
+SELECT 'events', * FROM events ORDER BY id;
 SELECT 'fts', (SELECT count(*) FROM records_fts), (SELECT count(*) FROM docs_fts), (SELECT count(*) FROM questions_fts), (SELECT count(*) FROM commits_fts);
-SELECT 'meta', key, value FROM meta WHERE key NOT IN ('gen', 'built', 'indexed_at', 'build_at', 'build_kind', 'build_ms') ORDER BY key;
+SELECT 'meta', key, CASE key WHEN 'event_cursor' THEN json_remove(value, '$.at') ELSE value END FROM meta WHERE key NOT IN ('gen', 'built', 'indexed_at', 'build_at', 'build_kind', 'build_ms') ORDER BY key;
 SQL
 }
 
@@ -222,14 +221,15 @@ setup() {
   git -C "$HOME/code" merge -q --no-ff -m merge acme-n3w1-try
   git -C "$HOME/code" branch -qD acme-n3w1-try
   dsm ls >/dev/null
-  # the event log: a line, then half of one (a writer mid-line), then its end; another month
+  # the event log (core's cursor, anfs-860hm): a line, then half of one (a writer mid-line), then
+  # its end; a newer month's file, read from its start
   event 2026-12.jsonl '{"id":"e3","type":"io.anfs.run.working","time":"2026-12-03T00:00:00Z"}
 {"id":"e4","type":"io.anfs.run.f'
   dsm ls >/dev/null
   [ "$(DB "SELECT count(*) FROM events")" = 3 ]
   event 2026-12.jsonl 'ailed","time":"2026-12-04T00:00:00Z"}
 '
-  event 2026-11.bus.jsonl '{"id":"e0","type":"io.anfs.bus.x","time":"2026-11-30T00:00:00Z"}
+  event 2027-01.bus.jsonl '{"id":"e0","type":"io.anfs.bus.x","time":"2027-01-01T00:00:00Z"}
 '
   lists "$WANT"
   [ "$(DB "SELECT severity FROM events WHERE id = 'e4'")" = error ]

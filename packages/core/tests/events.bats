@@ -880,6 +880,40 @@ deadline" ]
   [[ "$output" == *r-oct* ]]
 }
 
+@test "--cursor: an offset past 64 KiB is skipped with dd, exactly; anfs_event_cursor_current says whether anything is past it (anfs-860hm)" {
+  cd "$OSP"
+  mkdir -p "$EV/acmeroot22"
+  m=$(TZ=UTC printf '%(%Y-%m)T' -1)
+  f="$EV/acmeroot22/$m.jsonl"
+  # 2 MiB and a bit of lines: the skip spans more than one dd block, and ends mid-file
+  awk 'BEGIN { for (i = 0; i < 9000; i++) printf "{\"id\":\"p%05d\",\"type\":\"io.anfs.x.y\",\"pad\":\"%0200d\"}\n", i, 0 }' > "$f"
+  off=$(head -n 8000 "$f" | wc -c | tr -d ' ')
+  printf '{"v":1,"files":{"acmeroot22/%s.jsonl":%s},"last":"","at":"2026-10-24T00:00:00Z"}\n' "$m" "$off" > "$T/c"
+  cur() { clean bash -c 'source "$ANFS_LIB/paths.sh"; source "$ANFS_LIB_DIR/log.sh"; source "$ANFS_LIB_DIR/files.sh"; source "$ANFS_LIB_DIR/events.sh"
+    ANFS_EVENT_DIRS=("$ANFS_EVENT_HOME/acmeroot22"); '"$1" _ "$T/c"; }
+  run cur 'n=0; f() { n=$((n + 1)); [[ $n -gt 1 ]] || printf "%s\n" "${1:7:6}"; return 1; }; anfs_event_from "$1" f; echo "$n"; anfs_event_cursor_save "$1"'
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = p08000 ]
+  [ "${lines[1]}" = 1000 ]
+  run cur 'anfs_event_cursor_current "$1" && echo current'
+  [ "$output" = current ]
+  # a line appended: not current; a newer month's file: not current; the line read, current again
+  printf '{"id":"q1","type":"io.anfs.x.y"}\n' >> "$f"
+  run cur 'anfs_event_cursor_current "$1" || echo behind'
+  [ "$output" = behind ]
+  run cur 'anfs_event_cursor_current /dev/stdin < "$1" || echo behind'
+  [ "$output" = behind ]
+  run cur 'f() { return 1; }; anfs_event_from "$1" f; anfs_event_cursor_save "$1"; anfs_event_cursor_current "$1" && echo current'
+  [ "$output" = current ]
+  printf '{"id":"q2","type":"io.anfs.x.y"}\n' > "$EV/acmeroot22/2999-01.jsonl"
+  run cur 'anfs_event_cursor_current "$1" || echo behind'
+  [ "$output" = behind ]
+  # no cursor: not current
+  rm "$T/c"
+  run cur 'anfs_event_cursor_current "$1" || echo behind'
+  [ "$output" = behind ]
+}
+
 # --- the host (spec 0.50.0) --------------------------------------------------------------------
 
 @test "emit: host is ANFS_HOST (as a short name), else this host's; after spacepath, in the canonical order" {

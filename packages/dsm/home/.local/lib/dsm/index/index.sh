@@ -2,7 +2,7 @@
 # shellcheck disable=SC2034,SC2153,SC2190 # the globals are format.sh's and dsm's (I_*, U_*, R_*, DOC_*, P_*)
 # dsm's index of a source (anfs-adru2): one SQLite database per source, in dsm's cache
 # ($XDG_CACHE_HOME/anfs/tools/dsm/<store id>.sqlite3), never in the repo. Git stays the single truth: the
-# index holds only what can be read again from git (and the event log's files), so deleting it
+# index holds only what can be read again from git (and the event log, through core's events.sh), so deleting it
 # loses nothing (dsm index --rebuild, or any read, builds it again). Sourced by dsm after
 # format.sh, for dsm index and every reader: the index is the only one (anfs-2qwi5); dsm show
 # reads only the item's own file beside it.
@@ -41,24 +41,28 @@
 #                branch_ids the branch names that name an item (FORMAT.md 7)
 #   links        the references each file makes (refs.sh's _ref_scan, in its order); ref_bad
 #                a refs: entry that is none (lint's [lint: xref], read from here)
-#   events       the event log's lines of the scopes the project lives in (the spaces of its
-#                source and repos; machine for a repo in none), from $ANFS_STATE_HOME/events
+#   events       the event log's events of the scopes the project lives in (the spaces of its
+#                source and repos; machine for a repo in none), one row per event id, read through
+#                core's cursor (lib/anfs/events.sh: anfs_event_from from the positions meta's
+#                event_cursor holds; the log's files are core's, never read here: anfs-860hm)
 #
 # FRESHNESS. Every read checks first that the index is current, cheaply: one git status of the
-# source (its HEAD and what differs from it), one git for-each-ref per repo, one stat of the event
-# log's month files; equal to what the index was built from, the rows are read as they are. Else
+# source (its HEAD and what differs from it), one git for-each-ref per repo, core's
+# anfs_event_cursor_current (one stat: nothing past the cursor); equal to what the index was built
+# from, the rows are read as they are. Else
 # only what changed is read again: the source's paths that changed between the commit indexed and
 # HEAD, and those that differ from HEAD now or did then; a repo's commits since its default branch
 # was indexed (all of them when it moved elsewhere: a rewrite), its other branches again when they
-# changed; each month file from the offset reached. One transaction, guarded: a refresh that
+# changed; the event log from the cursor (from the start when the scopes changed). One transaction, guarded: a refresh that
 # another finished first is thrown away and done again from what that one wrote. A failed refresh
 # fails the read, saying so (dsm index --rebuild).
 
-IDX_SCHEMA=16
+IDX_SCHEMA=17
 # What a row's field may not hold: a newline, a list's separator
 IDX_NLRS=$'\n'$'\x1e'
-# The event log's month files (lib/anfs/events.sh): <scope>/<YYYY-MM>[.bus].jsonl
-IDX_MONTH_RE='^[0-9]{4}-[0-9]{2}(\.bus)?\.jsonl$'
+# A cursor that reads the scopes from their start (lib/anfs/events.sh: no file named, "at" before
+# every month)
+IDX_EV_CURSOR0='{"v":1,"files":{},"last":"","at":"1970-01-01T00:00:00Z"}'
 
 # --- Where, and whether -----------------------------------------------------------------------
 
@@ -147,15 +151,13 @@ CREATE TABLE commit_trailers(repo TEXT, sha TEXT, k INTEGER, key TEXT, value TEX
 CREATE INDEX commit_trailers_key ON commit_trailers(key COLLATE NOCASE, value);
 CREATE TABLE branches(repo TEXT, ord INTEGER, name TEXT, sha TEXT, PRIMARY KEY(repo, name));
 CREATE TABLE branch_ids(repo TEXT, name TEXT, k INTEGER, id TEXT, PRIMARY KEY(repo, name, k));
-CREATE TABLE event_files(file TEXT PRIMARY KEY, scope TEXT, size INTEGER, off INTEGER);
-CREATE TABLE events(file TEXT, off INTEGER, id TEXT, time TEXT, type TEXT, subject TEXT, source TEXT,
-  actor TEXT, spacepath TEXT, severity TEXT, data TEXT, PRIMARY KEY(file, off));
+CREATE TABLE events(id TEXT PRIMARY KEY, time TEXT, type TEXT, subject TEXT, source TEXT,
+  actor TEXT, spacepath TEXT, severity TEXT, data TEXT);
 CREATE TABLE links(path TEXT, line INTEGER, via TEXT, store TEXT, target TEXT);
 CREATE TABLE ref_bad(path TEXT, line INTEGER, text TEXT);
 CREATE INDEX ref_bad_path ON ref_bad(path);
 CREATE INDEX links_target ON links(target);
 CREATE INDEX links_path ON links(path);
-CREATE INDEX events_id ON events(id);
 CREATE INDEX events_time ON events(time);
 CREATE VIRTUAL TABLE docs_fts USING fts5(title, body, content=docs, content_rowid=n);
 CREATE VIRTUAL TABLE questions_fts USING fts5(prompt, note, content=questions, content_rowid=n);
@@ -241,7 +243,7 @@ _idx_types_key() {
 #   the repos: IDX_R (paths, in order), IDX_RLABEL IDX_RCOMMON IDX_RCOUNTS IDX_RDEF (the branch
 #   their merged commits are on, or HEAD) IDX_RDEFSHA IDX_RREFS (for-each-ref's lines); the
 #   source is the last, counts 0
-#   IDX_SCOPES (the event log's scopes) and IDX_EV[file]=size (their month files)
+#   IDX_SCOPES (the event log's scopes)
 _idx_now() {
   local rec path line i ok=false
   local -a dirty=() hash=()
@@ -325,14 +327,10 @@ _idx_now_repos() {
 }
 
 # The event log's scopes the project lives in: the space (its space.yml's id) of the source and
-# of each repo, machine for one in no space; IDX_SCOPES (space-separated). Its month files' sizes
-# into IDX_EV[<scope>/<file>] (one stat)
+# of each repo, machine for one in no space; IDX_SCOPES (space-separated)
 _idx_now_events() {
-  local d id out size f
-  local -a files=()
+  local d id
   local -A seen=()
-  declare -gA IDX_EV=()
-  IDX_EVHOME="${ANFS_STATE_HOME:-${XDG_STATE_HOME:-$HOME/.local/state}/anfs}/events"
   if $IDX_OK && [[ "${IDX_M[repos_key]:-}" == "$IDX_NOW_REPOS_KEY" && -n "${IDX_M[scopes]+x}" ]]; then
     IDX_SCOPES="${IDX_M[scopes]}"
   else
@@ -359,21 +357,26 @@ _idx_now_events() {
       [[ -n "${seen[$id]:-}" ]] || { seen[$id]=1; IDX_SCOPES+="${IDX_SCOPES:+ }$id"; }
     done
   fi
-  for id in $IDX_SCOPES; do
-    for f in "$IDX_EVHOME/$id"/*.jsonl; do
-      [[ -f "$f" && "${f##*/}" =~ $IDX_MONTH_RE ]] && files+=("$f")
-    done
-  done
-  [[ ${#files[@]} -gt 0 ]] || return 0
-  if [[ -z "${_IDX_STAT:-}" ]]; then
-    if stat -c %s / >/dev/null 2>&1; then _IDX_STAT=gnu; else _IDX_STAT=bsd; fi
+  return 0
+}
+
+# Core's event log (lib/anfs/events.sh) read from IDX_SCOPES: its scope directories as
+# ANFS_EVENT_DIRS (core's, its ANFS_EVENT_HOME)
+_idx_ev_scopes() {
+  local id
+  if ! declare -F anfs_event_cursor_current >/dev/null; then
+    # shellcheck source=/dev/null
+    source "$ANFS_LIB_DIR/events.sh" || return 1
   fi
-  if [[ "$_IDX_STAT" == gnu ]]; then out=$(stat -c '%s %n' -- "${files[@]}" 2>/dev/null) || out=""
-  else out=$(stat -f '%z %N' -- "${files[@]}" 2>/dev/null) || out=""
-  fi
-  while IFS=' ' read -r size f; do
-    [[ -n "$f" ]] && IDX_EV[${f#"$IDX_EVHOME"/}]="$size"
-  done <<< "$out"
+  ANFS_EVENT_DIRS=() ANFS_EVENT_EVERY=false
+  for id in $IDX_SCOPES; do ANFS_EVENT_DIRS+=("$ANFS_EVENT_HOME/$id"); done
+}
+
+# 0 when the event log holds nothing past the index's cursor (core's check: one stat)
+_idx_ev_current() {
+  [[ -n "${IDX_M[event_cursor]:-}" && "${IDX_M[scopes]-x}" == "$IDX_SCOPES" ]] || return 1
+  _idx_ev_scopes || return 1
+  anfs_event_cursor_current /dev/stdin <<< "${IDX_M[event_cursor]}"
 }
 
 # 0 when the index is what it would be built from now (after _idx_state and _idx_now)
@@ -388,13 +391,7 @@ _idx_current() {
     [[ -n "${IDX_RSHA[$r]+x}" && "${IDX_RSHA[$r]}" == "${IDX_RDEFSHA[$r]}" && "${IDX_ROREFS[$r]}" == "${IDX_RREFS[$r]}" ]] ||
       { anfs_debug "index: $r's branches moved"; return 1; }
   done
-  [[ "${IDX_M[event_files]:-}" == "$(_idx_ev_list)" ]] || { anfs_debug "index: the event log grew"; return 1; }
-}
-
-# The month files and their sizes, one "<size> <file>" a line, sorted: what meta keeps
-_idx_ev_list() {
-  local f
-  for f in "${!IDX_EV[@]}"; do printf '%s %s\n' "${IDX_EV[$f]}" "$f"; done | LC_ALL=C sort -k2
+  _idx_ev_current || { anfs_debug "index: the event log grew"; return 1; }
 }
 
 # --- Bringing it current ------------------------------------------------------------------------
@@ -454,7 +451,7 @@ _idx_apply() {
     _idx_repos_script
     _idx_events_script
     local k v
-    for k in src_head src_dirty repos_key repo_paths repo_list scopes event_files prefixes map types built indexed_at gen; do
+    for k in src_head src_dirty repos_key repo_paths repo_list scopes event_cursor prefixes map types built indexed_at gen; do
       case "$k" in
         prefixes) _ref_prefixes; v="$REPLY" ;;
         map) _idx_map_key; v="$REPLY" ;;
@@ -465,7 +462,7 @@ _idx_apply() {
         repo_paths) v="${IDX_R[*]}" ;;
         repo_list) v=$(for r in "${IDX_R[@]}"; do [[ "${IDX_RCOUNTS[$r]}" != 1 ]] || printf '%s\t%s\t%s\n' "$r" "${IDX_RLABEL[$r]}" "${IDX_RCOMMON[$r]}"; done) ;;
         scopes) v="$IDX_SCOPES" ;;
-        event_files) v=$(_idx_ev_list) ;;
+        event_cursor) v="$IDX_EV_CURSOR" ;;
         # indexed_at: when the index was brought current (every change of it), what a read's version says
         built|indexed_at) _iso "${EPOCHSECONDS}"; v="$REPLY" ;;
         gen) v="$gen" ;;
@@ -961,63 +958,45 @@ _idx_branches() {
     "$q" "$k" "$q" "$k" "$k" "$k"
 }
 
-# The event log's part: each month file of the scopes from the offset indexed (from its start
-# when it is new or shorter than that: rewritten); a file gone, its events gone. A line not yet
+# The event log's part: core's anfs_event_from from meta's cursor (from the start when there is
+# none, or the scopes changed: the rows read again), each event a row by its id (a line read twice,
+# a file shorter than its cursor, is one row); the cursor reached into IDX_EV_CURSOR. A line not yet
 # whole (a writer mid-line) waits for the next read
 _idx_events_script() {
-  local f size off k=0 n=0 q w sev="" verbs=""
-  local -A old_size=() old_off=()
+  local w sev="" verbs="" cur="$IDX_TMP/events.cursor"
+  _idx_ev_scopes || return 1
   # an event's severity as core's anfs_event_severity gives it: its own when it is one, else error
   # for a type ending in an error verb, else info
-  if [[ -z "${ANFS_EVENT_SEVERITIES:-}" ]]; then
-    # shellcheck source=/dev/null
-    source "$ANFS_LIB_DIR/events.sh"
-  fi
   for w in $ANFS_EVENT_SEVERITIES; do sev+="${sev:+, }'$w'"; done
   for w in $ANFS_EVENT_ERROR_VERBS; do verbs+="${verbs:+, }'$w'"; done
-  if $IDX_OK; then
-    while IFS="$US" read -r f size off; do
-      [[ -n "$f" ]] || continue
-      old_size[$f]="$size" old_off[$f]="$off"
-    done < <(_idx_sql -separator "$US" "SELECT file, size, off FROM event_files;" 2>/dev/null)
+  if $IDX_OK && [[ -n "${IDX_M[event_cursor]:-}" && "${IDX_M[scopes]-x}" == "$IDX_SCOPES" ]]; then
+    printf '%s\n' "${IDX_M[event_cursor]}" > "$cur" || return 1
   else
-    printf 'DELETE FROM events; DELETE FROM event_files;\n'
+    printf 'DELETE FROM events;\n'
+    printf '%s\n' "$IDX_EV_CURSOR0" > "$cur" || return 1
   fi
-  for f in "${!old_off[@]}"; do
-    [[ -z "${IDX_EV[$f]+x}" ]] || continue
-    _idx_q "$f"
-    printf 'DELETE FROM events WHERE file = %s; DELETE FROM event_files WHERE file = %s;\n' "$REPLY" "$REPLY"
-  done
-  for f in "${!IDX_EV[@]}"; do
-    size="${IDX_EV[$f]}" off="${old_off[$f]:-0}"
-    _idx_q "$f"; q="$REPLY"
-    if [[ -n "${old_off[$f]:-}" && "${old_size[$f]:-}" == "$size" ]]; then continue; fi
-    if (( size < off )); then
-      off=0
-      printf 'DELETE FROM events WHERE file = %s;\n' "$q"
-    fi
-    k=$(( k + 1 ))
-    # the bytes from off to size, whole lines only, each with its offset
-    tail -c +"$(( off + 1 ))" -- "$IDX_EVHOME/$f" 2>/dev/null | head -c "$(( size - off ))" |
-      LC_ALL=C awk -v US="$US" -v base="$off" '{ printf "%d%s%s\n", base, US, $0; base += length($0) + 1 }' > "$IDX_TMP/e$k"
-    # a last line with no newline is a writer's, mid-line: left for the next read
-    local end="$size"
-    if (( size > off )) && [[ "$(tail -c +"$size" -- "$IDX_EVHOME/$f" 2>/dev/null | head -c 1 | od -An -c | tr -d ' ')" != '\n' ]]; then
-      end=$(tail -n 1 "$IDX_TMP/e$k" | cut -d"$US" -f1)
-      sed '$d' "$IDX_TMP/e$k" > "$IDX_TMP/e$k.whole" && mv -f "$IDX_TMP/e$k.whole" "$IDX_TMP/e$k"
-    fi
-    printf "CREATE TEMP TABLE e%d(off, line);\n.import --ascii '%s' e%d\n" "$k" "$IDX_TMP/e$k" "$k" | _idx_ascii_rs $'\n'
-    printf "INSERT OR IGNORE INTO events SELECT %s, CAST(off AS INTEGER), line ->> '\$.id', line ->> '\$.time', line ->> '\$.type', line ->> '\$.subject',
+  IDX_EV_N=0
+  exec {_IDX_EV_FD}>"$IDX_TMP/ev" || return 1
+  anfs_event_from "$cur" _idx_ev_line || true
+  exec {_IDX_EV_FD}>&-
+  anfs_event_cursor_save "$cur" || return 1
+  IDX_EV_CURSOR=$(<"$cur")
+  (( IDX_EV_N > 0 )) || return 0
+  printf "CREATE TEMP TABLE ev(line);\n.import --ascii '%s' ev\n" "$IDX_TMP/ev" | _idx_ascii_rs $'\n'
+  printf "INSERT OR IGNORE INTO events SELECT line ->> '\$.id', line ->> '\$.time', line ->> '\$.type', line ->> '\$.subject',
   line ->> '\$.source', line ->> '\$.actor', line ->> '\$.spacepath',
   CASE WHEN line ->> '\$.severity' IN (%s) THEN line ->> '\$.severity'
        WHEN replace(line ->> '\$.type', rtrim(line ->> '\$.type', replace(line ->> '\$.type', '.', '')), '') IN (%s) THEN 'error' ELSE 'info' END,
   line -> '\$.data'
-  FROM e%d WHERE json_valid(line);\nDROP TABLE e%d;\n" "$q" "$sev" "$verbs" "$k" "$k"
-    _idx_q "${f%%/*}"
-    printf 'INSERT OR REPLACE INTO event_files VALUES (%s, %s, %d, %d);\n' "$q" "$REPLY" "$size" "$end"
-    n=$(( n + $(wc -l < "$IDX_TMP/e$k") ))
-  done
-  (( n == 0 )) || IDX_DID+="${IDX_DID:+, }$n event$( (( n == 1 )) || echo s)"
+  FROM ev WHERE json_valid(line);\nDROP TABLE ev;\n" "$sev" "$verbs"
+  IDX_DID+="${IDX_DID:+, }$IDX_EV_N event$( (( IDX_EV_N == 1 )) || echo s)"
+}
+
+# anfs_event_from's <fn>: a line into the import file; never stops
+_idx_ev_line() {
+  printf '%s\n' "$1" >&"$_IDX_EV_FD"
+  IDX_EV_N=$(( IDX_EV_N + 1 ))
+  return 1
 }
 
 # --- A list's filters and page, as SQL (anfs-2osq0) ------------------------------------------

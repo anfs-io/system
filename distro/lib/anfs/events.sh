@@ -75,7 +75,8 @@
 # anfs_event_cursor_init (the ends of the current files), anfs_event_from <cursor> <fn> (the
 # backlog from the positions, file by file, in log order), anfs_event_follow_from <cursor> <fn>
 # (then following), anfs_event_cursor_save <file> [claim] (the positions reached, through
-# files.sh's anfs_write_atomic); `event ls --cursor FILE` is them.
+# files.sh's anfs_write_atomic), anfs_event_cursor_current <file> (whether anything is past it:
+# one stat, a reader's freshness check, dsm's index); `event ls --cursor FILE` is them.
 #
 # Functions only, the bash floor (5.2: EPOCHREALTIME, SRANDOM), no tool's code. Needs paths.sh,
 # log.sh, and for event ls cli.sh and table.sh; for cursors files.sh. actors.sh, beside it, is
@@ -1222,15 +1223,22 @@ anfs_event_from() {
   return 1
 }
 
-# Open <file> on _EV_FD[file] at byte <offset> (read -N: bash has no seek); _EV_POS[file] the
-# offset. An offset past its end: warned about once, and the file is read from 0
+# Open <file> on _EV_FD[file] at byte <offset> (bash has no seek: read -N up to 64 KiB, past that
+# dd on the same descriptor, whose offset it moves, a block of 1 MiB at most a read, so a month's
+# megabytes are skipped in a fork, not read into the shell); _EV_POS[file] the offset. An offset
+# past its end: warned about once, and the file is read from 0
+_ANFS_EV_SKIP_READ=65536
 _anfs_ev_open_at() {
   local f="$1" off="$2" skip
   exec {_EV_FD[$f]}<"$f"
   _EV_PEND[$f]="" _EV_POS[$f]=0
   (( off > 0 )) || return 0
-  LC_ALL=C IFS= read -r -N "$off" -u "${_EV_FD[$f]}" skip || true
-  _anfs_ev_blen "$skip"
+  if (( off <= _ANFS_EV_SKIP_READ )); then
+    LC_ALL=C IFS= read -r -N "$off" -u "${_EV_FD[$f]}" skip || true
+    _anfs_ev_blen "$skip"
+  else
+    _anfs_ev_skip "${_EV_FD[$f]}" "$off"
+  fi
   if (( REPLY < off )); then
     _anfs_ev_warn "$(anfs_display "$f") is shorter ($REPLY bytes) than its cursor ($off): read again from its start"
     exec {_EV_FD[$f]}<&-
@@ -1238,6 +1246,68 @@ _anfs_ev_open_at() {
     return 0
   fi
   _EV_POS[$f]="$off"
+}
+
+# Skip <bytes> of descriptor <fd> with dd (it moves the offset the shell's descriptor shares): the
+# bytes skipped into REPLY, fewer at the file's end. dd says them last on stderr, first word (BSD's
+# "N bytes transferred", GNU's "N bytes (...) copied")
+_anfs_ev_skip() {
+  local fd="$1" left="$2" n bs out
+  REPLY=0
+  while (( left > 0 )); do
+    bs=$(( left > 1048576 ? 1048576 : left ))
+    n=$(( left / bs ))
+    out=$(LC_ALL=C dd bs="$bs" count="$n" of=/dev/null <&"$fd" 2>&1) || return 0
+    out="${out##*$'\n'}" out="${out%% *}"
+    [[ "$out" =~ ^[0-9]+$ ]] || return 0
+    REPLY=$(( REPLY + out )) left=$(( left - out ))
+    (( out == n * bs )) || return 0
+  done
+}
+
+# 0 when the scopes (ANFS_EVENT_DIRS, or every one) hold nothing past the cursor <file> (a path, or
+# /dev/stdin with the cursor's line on it) that anfs_event_from would read: every month file it
+# names at its offset, and no file it would read from its start (a newer month, a new scope's) with
+# anything in it. One stat, nothing read: a reader's check that its copy is current. 1 when there
+# is more, or the cursor is missing or does not parse. A partial last line (a writer mid-line)
+# counts as more
+anfs_event_cursor_current() {
+  local cur="$1" d f k scope base name out size
+  local -a files=()
+  local -A off=()
+  anfs_event_cursor_read "$cur" || return 1
+  _anfs_ev_scopes
+  for d in "${_EV_SCOPES[@]}"; do
+    _anfs_ev_files "$d"
+    [[ -n "$_EV_MONTH" ]] || continue
+    scope="${d##*/}" base=""
+    for k in "${!_EV_CMAP[@]}"; do
+      [[ "$k" == "$scope/"* ]] || continue
+      k="${k#*/}"
+      [[ "${k:0:7}" < "$base" ]] || base="${k:0:7}"
+    done
+    [[ -n "$base" ]] || base="${_EV_CAT:0:7}"
+    for f in "${_EV_FILES[@]}"; do
+      name="${f##*/}" k="$scope/$name"
+      if [[ -n "${_EV_CMAP[$k]:-}" ]]; then off[$f]="${_EV_CMAP[$k]}"
+      elif [[ "${name:0:7}" < "$base" ]]; then continue
+      else off[$f]=0
+      fi
+      files+=("$f")
+    done
+  done
+  (( ${#files[@]} )) || return 0
+  if [[ -z "${_ANFS_EV_STAT:-}" ]]; then
+    if stat -c %s / >/dev/null 2>&1; then _ANFS_EV_STAT=gnu; else _ANFS_EV_STAT=bsd; fi
+  fi
+  if [[ "$_ANFS_EV_STAT" == gnu ]]; then out=$(stat -c '%s %n' -- "${files[@]}" 2>/dev/null) || return 1
+  else out=$(stat -f '%z %N' -- "${files[@]}" 2>/dev/null) || return 1
+  fi
+  while IFS=' ' read -r size f; do
+    [[ -n "$f" ]] || continue
+    (( size == ${off[$f]:-0} )) || return 1
+  done <<< "$out"
+  return 0
 }
 
 # anfs_event_from, then following (anfs_event_follow): the same returns, and 2 from <tick fn>
