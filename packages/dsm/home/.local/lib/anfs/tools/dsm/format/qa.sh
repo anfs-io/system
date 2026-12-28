@@ -79,7 +79,7 @@ _qa_need() {
 # (absolute) and QA_REL (<its directory>/<id>.qa.yml); a failure when it is none
 _qa_open() {
   _qa_need
-  _fmt_source
+  _fmt_source "" "$1"
   _fmt_require_v2
   _qa_record "$1"
   QA_ID="$RF_ID" QA_TYPE="$RF_TYPE" QA_REL="${RF_PATH%/*}/$RF_ID.qa.yml"
@@ -334,7 +334,7 @@ SQL
 _qa_cmd_question() {
   local ref="${1:-}" states="${CLI_OPT[state]:-}" s rows id="" rc=0
   _qa_need
-  _fmt_source
+  _fmt_source "" "$ref"
   _fmt_require_v2
   for s in ${states//,/ }; do _fmt_in "$s" "$QA_STATES" || cli_usage_err "--state: of $QA_STATES (comma-separated)"; done
   _index_lib
@@ -359,7 +359,7 @@ _qa_cmd_question() {
 _qa_cmd_question_show() {
   local ref="$1" q="${2^^}" row k v rc=0
   _qa_need
-  _fmt_source
+  _fmt_source "" "$ref"
   _fmt_require_v2
   _index_lib
   _qa_record "$ref"

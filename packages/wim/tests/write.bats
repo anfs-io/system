@@ -58,7 +58,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
 }
 
 @test "state: a log section added when there is none; the agent named; dropped closes; --no-commit commits nothing" {
-  export DSM_AGENT=agent-a
+  export ANFS_ACTOR=agent-a
   before=$(git rev-parse HEAD)
   run wim update acme-x9z2 state=dropped --no-commit
   [ "$status" -eq 0 ]

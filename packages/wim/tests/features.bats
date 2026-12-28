@@ -178,6 +178,6 @@ setup() {
   [ "$(git log -1 --format=%s)" = "acme-k3q7: verified by human:rob" ]
   run wim validate
   [ "$status" -eq 0 ]
-  DSM_AGENT=agent-a run wim verify acme-k3q7
+  ANFS_ACTOR=agent-a run wim verify acme-k3q7
   [ "$status" -eq 77 ]
 }

@@ -37,7 +37,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
 
 @test "create --body --alias --field --commit: its text, names and fields; one commit with the trailer and the unit's list; an alias another item has is refused" {
   printf 'Filed by a tool.\n\n### What happened\n\nIt broke.\n' > "$BATS_TEST_TMPDIR/body.md"
-  DSM_AGENT=process:anfs-bug _DSM_ALIAS_TRY=falcon run wim create --json --kind bug --state ready --unit alpha --alias r-20261215-2 \
+  ANFS_ACTOR=process:anfs-bug _DSM_ALIAS_TRY=falcon run wim create --json --kind bug --state ready --unit alpha --alias r-20261215-2 \
     --field priority=1 --field tags=a,b --field created=2026-12-14 --body - --commit --trailer "Generated-By: a test" \
     'ppm: it broke, "quoted"' < "$BATS_TEST_TMPDIR/body.md"
   [ "$status" -eq 0 ]
@@ -45,7 +45,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [[ "$id" =~ ^acme-[0-9a-z]{4}$ ]]
   [ -n "$(jf "$output" .result.commit)" ]
   [ "$(yq --front-matter=extract -o json -I0 '[.kind, .state, .unit, .priority, .tags, .alias, .created, .generated.by]' "$f")" = \
-    '["bug","ready","alpha",1,["a","b"],["falcon","r-20261215-2"],"2026-12-14","process:anfs-bug"]' ]
+    '["bug","ready","alpha",1,["a","b"],["falcon","r-20261215-2"],"2026-12-14","process"]' ]
   [ "$(sed -n '/^---$/,/^---$/!p' "$f")" = "$(printf '\n# ppm: it broke, "quoted"\n\nFiled by a tool.\n\n### What happened\n\nIt broke.')" ]
   # one commit: the item and its unit's list, the trailers
   [ "$(last_files)" = "${f#"$HOME/docs/"} units/alpha.md " ]

@@ -455,7 +455,7 @@ _wim_list_rows() {
 _wim_cmd_show() {
   local ref="$1" id json="" t p
   FOUND=""
-  _wim_source "${CLI_OPT[source]:-}"
+  _wim_source "${CLI_OPT[source]:-}" "$ref"
   # an item or unit dsm finds by the ref (its id, alias or path): its record and the store's
   # version at once (the load then wim's cache's, when it holds that version); else (a
   # catalog's row) found among what is loaded

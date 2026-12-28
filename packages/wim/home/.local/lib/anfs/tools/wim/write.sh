@@ -188,7 +188,7 @@ _wim_lines_of() {
 # none, or a unit
 _wim_write_open() {
   local text
-  _wim_source "${CLI_OPT[source]:-}"
+  _wim_source "${CLI_OPT[source]:-}" "$1"
   _wim_load
   _wim_find "$1" && [[ "$FOUND" == item ]] ||
     anfs_fail_next "$EX_NOTFOUND" "wim list" "$1: no item of $(anfs_display "$WM_SRC") has that id or alias"

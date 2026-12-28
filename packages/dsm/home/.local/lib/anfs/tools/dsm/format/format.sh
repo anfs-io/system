@@ -26,9 +26,11 @@ FMT_ID_PAT='[a-z][a-z0-9]{0,11}-[0-9a-z]{4,8}'
 # The source to read into FMT_SRC: the wsm repository --repo or --space names (_wsm_source: the
 # ui, through anfs rpc, runs in $HOME); <dir> when given; else the current directory's project's
 # source (the work tree of the docs the current directory is in, when that is a worktree of the
-# source); else the current directory. FMT_PI: the project whose source it is ("" none)
+# source); else, given <ref>, the store its id's prefix names (anfs-0zvi6 Q9: an id finds its
+# store from anywhere); else the current directory. FMT_PI: the project whose source it is ("" none)
+# Usage: _fmt_source [dir] [ref]
 _fmt_source() {
-  local dir="${1:-}" i
+  local dir="${1:-}" ref="${2:-}" i
   FMT_PI="" FMT_SRC=""
   _stores_load
   if _wsm_source; then
@@ -43,6 +45,8 @@ _fmt_source() {
     # a worktree of the docs: its own files, not the main checkout's
     if [[ -n "$L_COMMON" && "$L_COMMON" == "${P_SCOMMON[$i]}" && -n "$L_TOP" ]]; then FMT_SRC="$L_TOP"; fi
     # a governed code repo: the project's source
+  elif [[ -n "$ref" ]] && _store_of_id "$ref"; then
+    FMT_SRC="${P_SCANON[$REPLY]}"
   else
     FMT_SRC=$(pwd -P)
   fi

@@ -270,7 +270,7 @@ _gr_cmd_graph() {
   local ref="${1:-}" fmt="${CLI_OPT[format]:-text}" id e url store="" root=""
   case "$fmt" in text|mermaid) ;; *) cli_usage_err "--format $fmt: text or mermaid" ;; esac
   [[ -z "$ref" || -z "$unit" ]] || cli_usage_err "give an id or --unit, not both"
-  _wim_source "${CLI_OPT[source]:-}"
+  _wim_source "${CLI_OPT[source]:-}" "$ref"
   _wim_load
   store="${_WM_RSTORE:-}"
   _gr_derive

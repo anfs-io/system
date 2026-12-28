@@ -32,7 +32,7 @@ dsm_setup() {
   XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
   XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
   unset ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_CACHE_HOME ANFS_STATE_HOME ANFS_DEBUG _ANFS_TABLE ANFS_JSON
-  unset ANFS_DSM_CONFIG_HOME ANFS_DSM_DATA_HOME ANFS_DSM_STATE_HOME ANFS_DSM_CACHE_HOME DSM_AGENT DSM_SESSION _DSM_NOW _DSM_ID_TRY _DSM_ALIAS_TRY ANFS_DSM_LIB_HOME ANFS_DSM_UI_URL
+  unset ANFS_DSM_CONFIG_HOME ANFS_DSM_DATA_HOME ANFS_DSM_STATE_HOME ANFS_DSM_CACHE_HOME _DSM_NOW _DSM_ID_TRY _DSM_ALIAS_TRY ANFS_DSM_LIB_HOME ANFS_DSM_UI_URL
   unset ANFS_PPM_STATE_HOME
   unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
   unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR AI_AGENT $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd), nor a harness's
@@ -44,6 +44,7 @@ dsm_setup() {
   export GIT_CONFIG_NOSYSTEM=1
   mkdir -p "$HOME/.local/lib" "$HOME/.local/bin"
   export ANFS_LIB="$(cd "$lib" && pwd)"
+  mkdir -p "$HOME/.local/lib/anfs/tools"
   ln -s "$PKG/home/.local/lib/anfs/tools/dsm" "$HOME/.local/lib/anfs/tools/dsm"
   ln -s "$PKG/home/.local/bin/dsm" "$HOME/.local/bin/dsm"
   DSM="$HOME/.local/bin/dsm"

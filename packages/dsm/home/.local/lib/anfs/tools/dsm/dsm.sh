@@ -276,6 +276,12 @@ _wsm_source() {
   local -a cands=()
   [[ -n "$repo$space" ]] || return 1
   [[ -z "$repo" || -z "$space" ]] || cli_usage_err "give --repo or --space, not both"
+  # a space as every tool takes one (scope.sh's anfs_active_space): a path, a space id, a bare name
+  # from the directory; one it cannot resolve is taken as written (wsm's lists say)
+  if [[ -n "$space" ]]; then
+    _dsm_scope
+    if anfs_active_space --space "$space" --quiet; then space="$_ANFS_ACTIVE_SPACE"; fi
+  fi
   _stores_load
   for i in "${!P_NAME[@]}"; do
     [[ "${P_STATUS[$i]}" == ok && -d "${P_SPATH[$i]}" ]] || continue
@@ -318,6 +324,42 @@ _wsm_source() {
        for d in "${cands[@]}"; do names+="${names:+, }${d%%$'\t'*}"; done
        anfs_fail 2 "space $space has ${#cands[@]} document stores ($names): name one with --repo" ;;
   esac
+}
+
+# scope.sh (the active space: anfs_active_space, anfs_space_at), once
+_dsm_scope() {
+  declare -F anfs_active_space >/dev/null || source "$_ANFS_LIB_DIR/scope.sh"
+}
+
+# The store a space reads (its own, else the nearest up the tree: the cache's #d lines), into REPLY
+# (its index); 1 when it reads none
+_store_of_space() {
+  local k i
+  for k in "${!P_SPNAME[@]}"; do
+    [[ "${P_SPNAME[$k]}" == "$1" && -n "${P_SPSID[$k]}" ]] || continue
+    for i in "${!P_NAME[@]}"; do
+      [[ "${P_STATUS[$i]}" == ok && "${P_SID[$i]}" == "${P_SPSID[$k]}" ]] || continue
+      REPLY="$i"; return 0
+    done
+  done
+  REPLY=""
+  return 1
+}
+
+# The store a record id's prefix names (anfs-0zvi6 Q9: an id finds its store from anywhere), into
+# REPLY (its index): the first of dsm store list's with that prefix; 1 when <ref> is no id or no
+# store has its prefix
+_store_of_id() {
+  local ref="$1" i p
+  REPLY=""
+  [[ "$ref" =~ ^[a-z][a-z0-9]{0,11}-[0-9a-z]{4,8}$ ]] || return 1
+  p="${ref%-*}"
+  _stores_load
+  for i in "${!P_NAME[@]}"; do
+    [[ "${P_STATUS[$i]}" == ok && "${P_PREFIX[$i]:-${P_NAME[$i]}}" == "$p" ]] || continue
+    REPLY="$i"; return 0
+  done
+  return 1
 }
 
 # The project whose source is <dir> (or a worktree of it), into REPLY (its index); 1 when none
@@ -498,15 +540,12 @@ _project_index() {
 # A store by its name (its label, dsm store list's STORE) or by a space (the store it reads: its
 # own, else the nearest up the tree), into REPLY (its index); 1 when neither
 _store_named() {
-  local i k
   _project_index "$1" && return 0
-  for k in "${!P_SPNAME[@]}"; do
-    [[ "${P_SPNAME[$k]}" == "$1" && -n "${P_SPSID[$k]}" ]] || continue
-    for i in "${!P_NAME[@]}"; do
-      [[ "${P_STATUS[$i]}" == ok && "${P_SID[$i]}" == "${P_SPSID[$k]}" ]] || continue
-      REPLY="$i"; return 0
-    done
-  done
+  _store_of_space "$1" && return 0
+  # a space as every tool names one (a space id, a bare name from the directory), then a record id
+  _dsm_scope
+  if anfs_active_space --space "$1" --quiet && _store_of_space "$_ANFS_ACTIVE_SPACE"; then return 0; fi
+  _store_of_id "$1" && return 0
   REPLY=""
   return 1
 }
@@ -611,11 +650,12 @@ _project_of_repo() {
 
 # The project whose source holds <dir> (canonical), or whose source's repo is L_COMMON (a
 # worktree of the docs), into REPLY; WHERE says how: source. Or whose source or a governed repo is
-# directly in <dir> (a space's directory that holds the docs): WHERE=above. Or the store the
-# deepest installed space holding <dir> resolves its docs to (a space with no docs or repos of its
-# own reads its parent's: anfs-kkeka): WHERE=space, WHERE_SPACE the space. 1 when none
+# directly in <dir> (a space's directory that holds the docs): WHERE=above. Or the store the space
+# <dir> is in reads (scope.sh's anfs_space_at, of <logical dir> when given: a space with no docs
+# or repos of its own reads its parent's, anfs-kkeka): WHERE=space, WHERE_SPACE the space. 1 when
+# none. Usage: _project_of_dir <dir> [<logical dir>]
 _project_of_dir() {
-  local dir="$1" i r k best=-1 bl=0
+  local dir="$1" i r
   local -a rs
   REPLY="" WHERE="" WHERE_SPACE=""
   _stores_load
@@ -636,26 +676,33 @@ _project_of_dir() {
       if [[ -n "$r" && "${r%/*}" == "$dir" ]]; then REPLY="$i" WHERE=above; return 0; fi
     done
   done
-  for k in "${!P_SPDIR[@]}"; do
-    [[ "$dir" == "${P_SPDIR[$k]}" || "$dir" == "${P_SPDIR[$k]}"/* ]] || continue
-    (( ${#P_SPDIR[$k]} > bl )) || continue
-    best="$k" bl=${#P_SPDIR[$k]}
-  done
-  (( best >= 0 )) || return 1
-  for i in "${!P_NAME[@]}"; do
-    [[ "${P_STATUS[$i]}" == ok && "${P_SID[$i]}" == "${P_SPSID[$best]}" ]] || continue
-    REPLY="$i" WHERE=space WHERE_SPACE="${P_SPNAME[$best]}"
-    return 0
-  done
-  return 1
+  # the space the directory is in (scope.sh's anfs_space_at: a job's worktree its job's space,
+  # the nearest space.yml, the logical path first) and the store it reads
+  _dsm_scope
+  anfs_space_at "${2:-$dir}" || return 1
+  _store_of_space "$_ANFS_ACTIVE_SPACE" || return 1
+  WHERE=space WHERE_SPACE="$_ANFS_ACTIVE_SPACE"
+  return 0
 }
 
-# The project the current directory is in, into REPLY (its index); 1 when none
+# The project the command acts in, into REPLY (its index); 1 when none. The active space's
+# (anfs-0zvi6): ANFS_SPACE's store, else the directory's (its repository's store: a governed repo
+# or a worktree of one, a store's own tree; else the store the space it is in reads). A command's
+# --space is _wsm_source's, asked before this
 _project_here() {
-  local here
+  local here rc=0
+  if [[ -n "${ANFS_SPACE:-}" ]]; then
+    _dsm_scope
+    _ANFS_SPACE_OPT="" anfs_active_space || rc=$?
+    (( rc != 2 )) || anfs_fail_next "$EX_NOTFOUND" "wsm ls" "$_ANFS_ACTIVE_WHY"
+    if (( rc == 0 )); then
+      _store_of_space "$_ANFS_ACTIVE_SPACE" && { WHERE=space WHERE_SPACE="$_ANFS_ACTIVE_SPACE"; return 0; }
+      anfs_fail_next "$EX_NOTFOUND" "dsm store list" "$_ANFS_ACTIVE_SPACE (from ANFS_SPACE) reads no document store"
+    fi
+  fi
   anfs_canon_reply "$PWD"; here="$REPLY"
   if _locate "$here" && _project_of_repo; then return 0; fi
-  _project_of_dir "$here"
+  _project_of_dir "$here" "$PWD"
 }
 
 # --- Skips --------------------------------------------------------------------------------

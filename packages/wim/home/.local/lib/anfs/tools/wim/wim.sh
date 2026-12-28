@@ -6,8 +6,8 @@
 # what is derived from them (progress, the after: graph, the units' lists and catalogs). Sourced
 # by bin/wim, then items.sh, graph.sh, write.sh and lint.sh as the commands need them.
 #
-#   _wim_source [dir]       the store to read (DIR, --repo, --space, --source; else the current
-#                           directory's): WM_LARGS (dsm record list's), WM_SARGS (the others')
+#   _wim_source [dir] [ref] the store to read (DIR, --repo, --space, --source; else the active
+#                           space's; else <ref>'s prefix's): WM_LARGS (dsm record list's), WM_SARGS
 #   _wim_store              what dsm says of the store (dsm store show): WM_STORE, _WM_PREFIX,
 #                           _WM_SID, WM_SRC, WM_HASPI (it is a space's: it has repos)
 #   _wim_load [text]        its units and items, into U_* and I_* (below), progress into PG_*;
@@ -61,9 +61,11 @@ _wim_dsm() {
   (( rc == 0 )) || exit "$rc"
 }
 
-# The store to read: DIR, else --repo's, --space's or --source's, else the current directory's
+# The store to read: DIR, else --repo's, --space's or --source's, else the active space's (dsm's:
+# ANFS_SPACE, else the current directory's), else, given <ref>, the store its id's prefix names
+# Usage: _wim_source [dir] [ref]
 _wim_source() {
-  local dir="${1:-}"
+  local dir="${1:-}" ref="${2:-}"
   WM_LARGS=() WM_SARGS=()
   [[ -z "${CLI_OPT[repo]:-}" || -z "${CLI_OPT[space]:-}" ]] || cli_usage_err "give --repo or --space, not both"
   [[ -z "${CLI_OPT[repo]:-}${CLI_OPT[space]:-}" || -z "$dir" ]] || cli_usage_err "give a directory, or --repo or --space, not both"
@@ -73,6 +75,10 @@ _wim_source() {
     dir="${dir:-${CLI_OPT[source]}}"
     [[ -d "$dir" ]] || anfs_fail_next 1 "dsm store list" "$dir: no such directory"
     dir=$(cd -P -- "$dir" && pwd -P)
+    WM_LARGS=("$dir") WM_SARGS=(--source "$dir")
+  elif [[ "$ref" =~ $WM_ID_RE ]] && ! dsm store path >/dev/null 2>&1 &&
+       dir=$(dsm store path "$ref" 2>/dev/null) && [[ -n "$dir" ]]; then
+    # no store here: the one the id's prefix names (anfs-0zvi6 Q9: an id finds its store from anywhere)
     WM_LARGS=("$dir") WM_SARGS=(--source "$dir")
   fi
   _wim_kinds

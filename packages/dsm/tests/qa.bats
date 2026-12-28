@@ -31,7 +31,7 @@ ask_three() {
 }
 
 @test "ask: a round in items/<id>.qa.yml, the ids numbered on, one commit of the file with the trailer; validate clean" {
-  export DSM_AGENT=agent-a DSM_SESSION=s-1
+  export ANFS_ACTOR=agent-a:s-1
   run dsm ask acme-k3q7 --question "Ship it?" --type bool
   [ "$status" -eq 0 ]
   [[ "$output" == *"asked Q1 (round 1)"* ]]

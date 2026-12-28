@@ -139,7 +139,7 @@ setup() {
 }
 
 @test "record create: placed by the type, its id and alias given, generated: for an agent; a held alias 73" {
-  _DSM_ID_TRY=n3w1 _DSM_ALIAS_TRY="falcon otter" DSM_AGENT=agent-x run dsm record create --type items --from - --json <<'DOC'
+  _DSM_ID_TRY=n3w1 _DSM_ALIAS_TRY="falcon otter" ANFS_ACTOR=agent-x run dsm record create --type items --from - --json <<'DOC'
 ---
 type: item
 title: "A new: one"

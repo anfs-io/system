@@ -577,7 +577,7 @@ _rec_cmd_update() {
   elif [[ -n "${CLI_OPT[body-from]:-}" ]]; then
     if [[ "${CLI_OPT[body-from]}" == - ]]; then body=$(cat); else body=$(< "${CLI_OPT[body-from]}"); fi
   fi
-  _fmt_source "${CLI_OPT[source]:-}"
+  _fmt_source "${CLI_OPT[source]:-}" "$ref"
   _fmt_require_v2
   _rec_find "$ref" || anfs_fail_next "$EX_NOTFOUND" "dsm list" "$ref: no record of $(anfs_display "$FMT_SRC") has that id, alias or path"
   local t="$RF_TYPE" id="$RF_ID" rel="$RF_PATH" old att=false
@@ -662,7 +662,7 @@ _rec_cmd_commit() {
   local -a rels=()
   [[ $# -gt 0 ]] || cli_usage_err "the records to commit: an id, alias or path each"
   [[ -n "${CLI_OPT[message]:-}" ]] || cli_usage_err "-m: the commit's subject"
-  _fmt_source "${CLI_OPT[source]:-}"
+  _fmt_source "${CLI_OPT[source]:-}" "$1"
   _fmt_require_v2
   for r in "$@"; do
     if _rec_find "$r" 2>/dev/null; then
@@ -942,7 +942,7 @@ _rec_at_db() {
 _rec_cmd_show() {
   local ref="$1" k j c also="" src0 pi0 found=false
   local -a chain=()
-  _fmt_source "${CLI_OPT[source]:-}"
+  _fmt_source "${CLI_OPT[source]:-}" "$ref"
   _fmt_require_v2
   src0="$FMT_SRC" pi0="${FMT_PI:-}"
   # a qualified ref, <store>:<id> (anfs-ivt4w: the store's id, or its wsm repository id), is read

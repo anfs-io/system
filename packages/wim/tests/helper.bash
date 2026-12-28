@@ -17,6 +17,7 @@ wim_setup() {
   # dsm_setup linked dsm from the package the test is in: dsm's own, instead
   local dsm
   dsm=$(cd -P "$_WIM_DSM" && pwd -P)
+  mkdir -p "$HOME/.local/lib/anfs/tools"
   ln -sfn "$dsm/home/.local/lib/anfs/tools/dsm" "$HOME/.local/lib/anfs/tools/dsm"
   ln -sfn "$dsm/home/.local/bin/dsm" "$HOME/.local/bin/dsm"
   DSM="$HOME/.local/bin/dsm"

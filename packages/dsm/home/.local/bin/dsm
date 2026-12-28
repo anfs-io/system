@@ -88,7 +88,7 @@ only), frozen (an accepted ADR), file and url (its page in the anfs ui);
   --opt "--all: Logs and transcripts too" \
   --opt "--front-matter: Each one's front matter whole, in --json's fields" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
-  --opt "--space id: The source: this wsm space's document store" \
+  --space "id: The source: this wsm space's document store" \
   --table "DOCUMENT:path TYPE:type DATE:date STATUS:status UNIT:unit TITLE:title :description :items[] :attached_to :attached_kind :decisions[] :supersedes[] :superseded_by[] :justifies[] :linked_from[] :updated :generated :verified :tags[] :typed? :frozen? :file :url :fields{}"
 cli_group attachment "The files of the records' attachments and the documents' directories"
 cli_cmd "attachment show" "One file of a record or a document: its type, size and bytes
@@ -116,7 +116,7 @@ path), kind (adr), path, line, by, supersedes, superseded_by and justifies
 (the standards it justifies)." \
   --arg "[dir]" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
-  --opt "--space id: The source: this wsm space's document store" \
+  --space "id: The source: this wsm space's document store" \
   --table "DECISION:id DATE:date STATUS:status UNIT:unit TITLE:title :ref :kind :path :line# :by :supersedes[] :superseded_by[] :justifies[]"
 
 # The index and search, Q&A, the register
@@ -148,7 +148,7 @@ nearest store first. For regex, substrings and code tokens (ripgrep, rg)." \
   --opt "--since date: Only what is dated since: 2026-12-01, or an age (7d, 2w)" \
   --opt "--source dir: The source (default: the current directory's project's)" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
-  --opt "--space id: The source: this wsm space's document store" \
+  --space "id: The source: this wsm space's document store" \
   --table "MATCH:ref TYPE:type STORE:store SNIPPET:snippet :title :kind :state :unit :date :path :url :store_id"
 cli_cmd count "What waits on the person in many stores, in one call: STORE QUESTIONS NOTICES
 
@@ -193,7 +193,7 @@ nothing." \
   --opt "--check: Only say whether it is current: exit 1 when it is not" \
   --opt "--path: Print its database's path" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list), from anywhere" \
-  --opt "--space id: The source: this wsm space's document store"
+  --space "id: The source: this wsm space's document store"
 
 cli_cmd "doc create" "A new document at its type's home, its front matter written
 
@@ -222,7 +222,7 @@ write, nothing written (--json: exists too; 73 as the write). --attach <type>
   --opt "--description text: One sentence: what it says, or concluded" \
   --opt "--source dir: The source (default: the current directory's)" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs)" \
-  --opt "--space id: The source: this wsm space's document store" \
+  --space "id: The source: this wsm space's document store" \
   --arg "[title...]" \
   --example "dsm doc create --type adr 'Sessions are leases'" \
   --example "dsm doc create --type report --from - --name weekly.md < r.md" \
@@ -256,7 +256,7 @@ above too, nearest first; --at: as the store's commit rev held them." \
   --opt "--up: The stores above it too, to the top (each row's store)" \
   --opt "--at rev: The records at the store's commit rev (no git)" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list), from anywhere" \
-  --opt "--space id: The source: this wsm space's document store" \
+  --space "id: The source: this wsm space's document store" \
   --table "RECORD:id TYPE:type ALIAS:alias TITLE:title :aliases[] :path :url :store :fields{} :markers{} :tasks_done# :tasks_total# :links{} :commit :blob :file :body :git{} :text :files[]"
 cli_cmd "record show" "One record or document: its fields, files, documents and refs
 
@@ -275,7 +275,7 @@ gives it). --text: its file as it is." --arg "ref" \
   --opt "--up: Look for REF in the stores above too, nearest first" \
   --opt "--source dir: The source (default: the current directory's)" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs)" \
-  --opt "--space id: The source: this wsm space's document store" \
+  --space "id: The source: this wsm space's document store" \
   --detail "id alias kind path url:URL type status title description date updated frozen?:- unit attached_to generated verified decision_makers blob commit aliases[] tags[] branches[] commit_log[sha,repo,subject,merged?]:Commits files[] items[] decisions[] justifies[] supersedes[] superseded_by[] linked_from[] links_to[] documents[path,type,date,status,title,description,relation,attached_to] refs[id,type,store,store_id,repo,path,title,state,via,resolved?,ambiguous?,url]:References backlinks[id,type,store,store_id,repo,path,title,state,via,url] body:- sections{}:- fields{} version:-"
 cli_cmd "record create" "A new record of a type dsm keeps, placed by its declaration
 
@@ -297,7 +297,7 @@ id, type, alias, path, url, commit." \
   --opt "--trailer text...: Another trailer for the commit (--commit)" \
   --opt "--source dir: The source (default: the current directory's)" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs)" \
-  --opt "--space id: The source: this wsm space's document store"
+  --space "id: The source: this wsm space's document store"
 cli_cmd "record update" "Change a record: its front matter keys, its body, or its text whole
 
 KEY=VALUE sets a front matter key (VALUE as YAML: done, \"a: b\", [a, b];
@@ -318,7 +318,7 @@ alias, path, blob, commit, changed." \
   --opt "--trailer text...: Another trailer for the commit (--commit)" \
   --opt "--source dir: The source (default: the current directory's)" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs)" \
-  --opt "--space id: The source: this wsm space's document store"
+  --space "id: The source: this wsm space's document store"
 cli_cmd "record resolve" "Where references are: REF STATUS STORE RECORD TYPE
 
 Each REF (an id, <store>:<id>, an id of another store by its prefix:
@@ -329,7 +329,7 @@ own store), store_id, path and fields (its front matter)." \
   --arg "ref..." \
   --opt "--source dir: The source (default: the current directory's)" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs)" \
-  --opt "--space id: The source: this wsm space's document store" \
+  --space "id: The source: this wsm space's document store" \
   --table "REF:ref STATUS:status STORE:store RECORD:id TYPE:type :own? :store_id :path :fields{}"
 cli_cmd "record commit" "Commit records in one commit, a Dsm-Item: per item
 
@@ -343,12 +343,12 @@ paths." \
   --opt "--trailer text...: Another trailer (give it once per trailer)" \
   --opt "--source dir: The source (default: the current directory's)" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs)" \
-  --opt "--space id: The source: this wsm space's document store"
+  --space "id: The source: this wsm space's document store"
 
 # An item's lifecycle, one commit each (anfs-zr85; ~/.local/lib/anfs/tools/dsm/format/write.sh)
 _DSM_WRITE_OPTS=(
   --opt "--repo id: The source as a wsm repository id (anfs/docs; default: the current directory's)"
-  --opt "--space id: The source: this wsm space's document store"
+  --space "id: The source: this wsm space's document store"
   --opt "--no-commit: Write the file; commit nothing"
   --opt "-m --message text: The commit's subject (default: what changed)"
   --opt "--trailer text...: Another trailer for the commit (give it once per trailer)"
@@ -358,7 +358,7 @@ _DSM_WRITE_OPTS=(
 # ~/.local/lib/anfs/tools/dsm/format/qa.sh): <its directory>/<id>.qa.yml, one commit per ask and per answer
 _DSM_SOURCE_OPTS=(
   --opt "--repo id: The source as a wsm repository id (anfs/docs; default: the current directory's)"
-  --opt "--space id: The source: this wsm space's document store"
+  --space "id: The source: this wsm space's document store"
 )
 cli_cmd "record ask" "Ask the person questions about a record, answered beside it in the ui
 
@@ -434,7 +434,7 @@ anfs ui (the record's page, where the answer panel is). --json: the row." \
 # The register (anfs-zil8n; FORMAT.md 2.12; ~/.local/lib/anfs/tools/dsm/format/notice.sh): notices to the
 # organisation in the register the asking space resolves to, one commit each write
 _DSM_ASKER_OPTS=(
-  --opt "--space id: The space that asks (default: the one the current directory is in)"
+  --space "id: The space that asks (default: the one the current directory is in)"
   --opt "--repo id: A document store's wsm repo id: its space asks"
 )
 cli_group notice "The register: notices to the organisation, and what is in force" --default list
@@ -577,7 +577,7 @@ that repository, or that the space reads; --path: the store a file is in (exit 1
 as dsm list finds it (its files, or a repo whose commits count for it)." --arg "[store]: A store's name, or a space" \
   --opt "--path file: The store this file is in (it need not exist yet)" \
   --opt "--repo id: The store as a wsm repository (anfs/docs: wsm repo list)" \
-  --opt "--space id: The store the wsm space reads (its own, else the nearest up the tree)" \
+  --space "id: The store the wsm space reads (its own, else the nearest up the tree)" \
   --detail "store:Name id space for_space:- docs:- register:- kind file settings prefix source{} source.id:Source_id source.path:Source above[store,space,id,source_id,path]:Above repos[id,path,common] unresolved[id,severity] deprecated[] planned[] priorities{} adr{} adr.dir:ADR_directory adr.pattern:ADR_names"
 cli_cmd "store path" "Print a document store's directory
 
@@ -659,7 +659,7 @@ word they avoid in an open record, a standard, a guide or a consumers'
 page. Exit 1 on a fail (--strict: a warn too)." --arg "[dir]" \
   --opt "-a --all: Every row, the ok ones too" --opt "--strict: A warning fails too (exit 1)" \
   --opt "--repo id: The store as a wsm repository id (anfs/docs: wsm repo list)" \
-  --opt "--space id: The store: this wsm space's document store" \
+  --space "id: The store: this wsm space's document store" \
   --example "dsm validate  # the current directory's store: what is not ok, the counts, next:" \
   --example "dsm validate --space acme --json  # every row, for a program" \
   --table "THING:thing RULE:rule STATUS:status DETAIL:detail :file :line# :field :fix :tool"
@@ -680,7 +680,7 @@ naming it either way." \
   --arg "[id]" \
   --opt "--source dir: The store's source (default: the current directory's project's)" \
   --opt "--repo id: The store's source as a wsm repository id (anfs/docs: wsm repo list)" \
-  --opt "--space id: The store's source: this wsm space's document store" \
+  --space "id: The store's source: this wsm space's document store" \
   --table "REPOSITORY:repository BRANCH:branch COMMIT:commit RECORDS:records[] UNMERGED:unmerged[] :sha"
 
 # The manual is in help topics (help topics); --help only points there (units/cli/06, H4)

@@ -1197,7 +1197,7 @@ _fmt_cmd_new_attach() {
   elif $replace && ! $dry; then
     cli_usage_err "--replace is --from's"
   fi
-  _fmt_source "${CLI_OPT[source]:-}"
+  _fmt_source "${CLI_OPT[source]:-}" "$ref"
   _fmt_require_v2
   _fmt_load
   _fmt_find "$ref" && [[ "$FOUND" == item ]] || anfs_fail_next 1 "dsm list" "$ref: no such item"
