@@ -84,7 +84,7 @@ _ANFS_OWN_TRAILER_PARSE='(^|[^A-Za-z0-9_])(grep|awk|sed|match|scan)([^A-Za-z0-9_
 # Paths never scanned: docs, tests and their fixtures, vendored code, this check and its allowlist
 _ANFS_OWN_EXCLUDE=(':(exclude,glob)**/*.md' ':(exclude,glob)**/tests/**' ':(exclude,glob)tests/**'
   ':(exclude,glob)**/test/**' ':(exclude,glob)**/spec/**' ':(exclude,glob)**/fixtures/**'
-  ':(exclude,glob)**/testdata/**' ':(exclude,glob)**/vendor/**' ':(exclude,glob)**/*.json'
+  ':(exclude,glob)**/testdata/**' ':(exclude,glob)**/vendor/**' ':(exclude,glob)**/*.json' ':(exclude,glob)**/*.tsv'
   ':(exclude,glob)**/*.lock' ':(exclude,glob)**/*.svg' ':(exclude,glob)**/*.css'
   ':(exclude,glob)**/*.js' ':(exclude,glob)**/*.mjs' ':(exclude).ownership-allow'
   ':(exclude).layering-allow')

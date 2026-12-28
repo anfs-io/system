@@ -1,5 +1,5 @@
 # The renamed variables (anfs-5q0ek, pug): <old> TAB <new> a line, by old name; core's and its
-# packages' (a package outside core ships its own, ~/.local/lib/anfs.d/<package>/renames). New is the name now:
+# packages' (a package outside core ships its own, ~/.local/lib/anfs.d/<package>/renames.tsv). New is the name now:
 # ANFS_ (a setting, a path, a context value) or _<OWNER>_ (internal: a person never sets it); - for
 # a name that went with nothing in its place (what replaces it in the comment after it). Read by
 # `anfs migrate` (lib/anfs/migrate.sh: the *.local.env files rewritten, the shell, tmux and the

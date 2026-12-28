@@ -45,7 +45,7 @@
 #            package now ships it at .local/lib/anfs/tools/<tool> goes, and the package's links are
 #            made again (`ppm install -r -c -s -y`: links only, no hook, no software, its claims
 #            kept), so ppm's records name the new place and its remove and implode take it
-#   names    the renamed variables (anfs-5q0ek, pug; lib/anfs/renames): each *.local.env's old names
+#   names    the renamed variables (anfs-5q0ek, pug; lib/anfs/renames.tsv): each *.local.env's old names
 #            rewritten to the new (a name now internal, or gone, said and left); the environment,
 #            the shell's and tmux's files and the person's own sources reported, never edited
 # then `anfs validate` (its layout rows: nothing left at an old place). The map of a run that moved
@@ -384,14 +384,14 @@ _anfs_migrate_relink() {
   return "$rc"
 }
 
-# The renames maps into _ANFS_RN_NEW[old]=new ("-" gone), once: core's (lib/anfs/renames) and each
-# installed package's own, ~/.local/lib/anfs.d/<package>/renames (core names no package's variable)
+# The renames maps into _ANFS_RN_NEW[old]=new ("-" gone), once: core's (lib/anfs/renames.tsv) and each
+# installed package's own, ~/.local/lib/anfs.d/<package>/renames.tsv (core names no package's variable)
 _anfs_migrate_renames_load() {
   [[ -z "${_ANFS_RN_LOADED:-}" ]] || return 0
   declare -gA _ANFS_RN_NEW=()
   local o n f
-  local -a files=("${BASH_SOURCE[0]%/*}/renames")
-  while IFS= read -r f; do [[ -f "$f/renames" ]] && files+=("$f/renames"); done < <(anfs_lib_ext anfs)
+  local -a files=("${BASH_SOURCE[0]%/*}/renames.tsv")
+  while IFS= read -r f; do [[ -f "$f/renames.tsv" ]] && files+=("$f/renames.tsv"); done < <(anfs_lib_ext anfs)
   for f in "${files[@]}"; do
     while IFS=$'\t' read -r o n _; do
       [[ -n "$o" && "$o" != \#* ]] || continue

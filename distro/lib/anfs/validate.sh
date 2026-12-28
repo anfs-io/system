@@ -244,7 +244,7 @@ _anfs_validate_tree() {
 # environment): a name the local file or the environment sets that the tool does not declare
 # (config.declared, warn: a typo, or a setting gone), a setting the environment overrides
 # (config.env, warn), and, anfs's, an old name the environment sets (config.renamed, warn:
-# lib/anfs/renames). Never a value. A tool that ships no <tool>.env: a skip row.
+# lib/anfs/renames.tsv). Never a value. A tool that ships no <tool>.env: a skip row.
 _anfs_validate_config() {
   local t="${CLI_TOOL:-}" dir shipped local_file i name up n=0 bad=0 skip
   local -A seen=() lineof=()
@@ -309,7 +309,7 @@ _anfs_validate_config() {
     anfs_finding "$name" config.declared warn "set by the environment, and no setting of $t (a typo, or a setting gone)" \
       field="$name" fix="unset $name"
   done < <(compgen -e)
-  # an old name in the environment (lib/anfs/renames, anfs-5q0ek): anfs's rows, every tool's names
+  # an old name in the environment (lib/anfs/renames.tsv, anfs-5q0ek): anfs's rows, every tool's names
   if [[ "$t" == anfs ]]; then
     while IFS= read -r name; do
       [[ -n "${_ANFS_RN_NEW[$name]+x}" ]] || continue
