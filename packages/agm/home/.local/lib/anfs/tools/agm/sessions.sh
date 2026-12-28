@@ -485,7 +485,7 @@ _agm_self() {
 }
 
 # The service's program, two watches side by side, each again at once after a run of a minute or
-# more, else after AGM_WATCH_BACKOFF's delays (5 10 30 60 s, the last again and again): agm session
+# more, else after _AGM_WATCH_BACKOFF's delays (5 10 30 60 s, the last again and again): agm session
 # watch (no session host, its core stopped, another watch, 75) and agm __mirror, anfsd's keys kept
 # in agm's state (lib/anfs/tools/agm/anfsd.sh; the bus away). It never ends of itself: launchd or systemd ends
 # it, and its process group with it
@@ -506,7 +506,7 @@ _agm_watch_again() {
   local what="$1" start rc i=0 c=""
   local -a delays
   shift
-  read -ra delays <<< "${AGM_WATCH_BACKOFF:-5 10 30 60}"
+  read -ra delays <<< "${_AGM_WATCH_BACKOFF:-5 10 30 60}"
   (( ${#delays[@]} )) || delays=(60)
   trap '[[ -z "$c" ]] || kill "$c" 2>/dev/null; exit 143' TERM INT HUP
   while :; do

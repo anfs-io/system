@@ -17,7 +17,7 @@
 #   session remove <id>|--all  asks anfsd to stop it (session.remove.<host>.<id> in agm's bucket):
 #                              anfsd cancels it, SIGTERM to its group and SIGKILL 30 s later, and
 #                              says run.canceled; one waiting on an approval: it expires. Waits
-#                              AGM_STOP_WAIT seconds for anfsd's answer (anfsd down: it acts at
+#                              _AGM_STOP_WAIT seconds for anfsd's answer (anfsd down: it acts at
 #                              its start)
 #   session create --event <id> [--route R]
 #                              a headless session for an event after all (stale, rate and loop
@@ -30,7 +30,7 @@
 # by agm after its libraries (log, cli, table, detail, events) and lib/anfs/tools/agm/anfsd.sh.
 
 # How long remove waits for anfsd's answer to its request (a test hook)
-: "${AGM_STOP_WAIT:=10}"
+: "${_AGM_STOP_WAIT:=10}"
 
 # The bus's definitions are anfs/nats's (anfs_bus_anfsd_bin: where anfsd's binary is, its setting
 # ANFS_ANFSD_BIN read where anfsd's settings are not loaded), loaded when a command needs anfsd's
@@ -215,7 +215,7 @@ _agm_headless_logs() {
 }
 
 # Stop one headless session (its id): a request to anfsd (session.remove), then its answer, up to
-# AGM_STOP_WAIT seconds
+# _AGM_STOP_WAIT seconds
 _ag_stop_one() {
   local run="$1" rec by state i said v
   by="${ANFS_ACTOR:-shell:${USER:-$(id -un)}}"
@@ -228,7 +228,7 @@ _ag_stop_one() {
   fi
   v=$(B="$by" T="$(_ag_now_utc)" yq -n -o json -I0 '{"by": strenv(B), "at": strenv(T)}')
   _agm_ad_ask remove "$run" "$v"
-  for (( i = 0; i < AGM_STOP_WAIT * 5; i++ )); do
+  for (( i = 0; i < _AGM_STOP_WAIT * 5; i++ )); do
     if [[ -f "$AGM_ANFSD_DIR/session.remove.$run" ]]; then
       said=$(yq -p json -oy -r '(.said // [])[0] // ""' "$AGM_ANFSD_DIR/session.remove.$run" 2>/dev/null || true)
       _ag_say "$run" "${said:-asked anfsd}"

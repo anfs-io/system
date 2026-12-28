@@ -33,7 +33,7 @@ _co_space() {
   declare -F anfs_active_space >/dev/null || source "$_ANFS_LIB_DIR/scope.sh"
   anfs_active_space || rc=$?
   (( rc != 2 )) || anfs_fail_next 1 "wsm ls" "$_ANFS_ACTIVE_WHY"
-  (( rc == 0 )) && [[ -n "$_ANFS_ACTIVE_DIR" ]] || anfs_fail 1 "not inside a space: run it in one, or give --space${2:+ ($2)}"
+  (( rc == 0 )) && [[ -n "$_ANFS_ACTIVE_DIR" ]] || anfs_fail 1 "not inside a space; run it in one, or give --space${2:+ ($2)}"
   [[ -n "$_ANFS_ACTIVE_SID" ]] || anfs_fail_next 1 "wsm id create ${_ANFS_ACTIVE_SPACE:-<space>}" "${_ANFS_ACTIVE_SPACE:-this space} has no id, so no coordinator"
   _CO_SID="$_ANFS_ACTIVE_SID" _CO_SPATH="$_ANFS_ACTIVE_SPACE" _CO_SDIR="$_ANFS_ACTIVE_DIR" _CO_SFILE="$_ANFS_ACTIVE_DIR/space.yml"
 }

@@ -238,7 +238,7 @@ answers() {
   [ "$(yq -p json -oy -r '.by' "$KV/agm/session.remove.testhost.$ID1")" = shell:person ]
   # anfsd down, no answer: asked, it acts at its start
   rm -f "$KV"/agm/session.remove.* "$HOME/.local/state/anfs/tools/agm/anfsd"/session.remove.*
-  AGM_STOP_WAIT=1 ag stop 0000aaa1 -y
+  _AGM_STOP_WAIT=1 ag stop 0000aaa1 -y
   [ "$status" -eq 0 ]
   [[ "$output" == *"0000aaa1"*"done"*"asked anfsd: it is not running, it stops it at its start"* ]] || { echo "$output"; false; }
   [ -f "$KV/agm/session.remove.testhost.$ID1" ]
@@ -249,7 +249,7 @@ answers() {
   fixture "$ID1" working "" "$NOW" "" 4242 4242
   fixture "$ID2" submitted
   fixture "$ID3" completed "" "$NOW" "$NOW"
-  AGM_STOP_WAIT=0 ag stop --all -y
+  _AGM_STOP_WAIT=0 ag stop --all -y
   [ "$status" -eq 0 ]
   [[ "$output" == *"0000aaa1"*"done"* ]] || { echo "$output"; false; }
   [[ "$output" == *"0000bbb2"*"done"* ]]
@@ -499,7 +499,7 @@ redispatch_log() {
   [[ "$output" == *$'\nApprovals:\n  - 01a16b00-0000-7000-8000-0000000a0001  (agm message show 000a0001)'* ]]
   # stop on a waiting run: anfsd cancels it, its approval expires
   kv_fake
-  AGM_STOP_WAIT=0 ANFS_ACTOR=shell:person ag stop 0000aaa1 -y -n
+  _AGM_STOP_WAIT=0 ANFS_ACTOR=shell:person ag stop 0000aaa1 -y -n
   [[ "$output" == *"0000aaa1"*"plan"*"asks anfsd to cancel it: its approval expires (agm message ls)"* ]] || { echo "$output"; false; }
   answers "canceled: its approval expires (agm message ls); a step being performed finishes first"
   ANFS_ACTOR=shell:person ag stop 0000aaa1 -y

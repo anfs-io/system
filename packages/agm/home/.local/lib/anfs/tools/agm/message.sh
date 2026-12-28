@@ -744,10 +744,12 @@ _am_ask() {
   fi
   us="${EPOCHREALTIME//[!0-9]/}"; ms=$(( 10#$us / 1000 ))
   anfs_uuid7 "$ms"; id="$REPLY"
-  # in the active space (the event's own: ANFS_SPACE, the directory), else this machine's
+  # in the active space (--space, ANFS_SPACE, the directory), else this machine's
   local -a at=(--machine)
   declare -F anfs_active_space >/dev/null || source "$_ANFS_LIB_DIR/scope.sh"
-  if anfs_active_space --quiet && [[ -n "$_ANFS_ACTIVE_SID" ]]; then at=(--at "$_ANFS_ACTIVE_DIR"); fi
+  if anfs_active_space --quiet && [[ -n "$_ANFS_ACTIVE_SID" ]]; then
+    if [[ -n "$_ANFS_ACTIVE_DIR" ]]; then at=(--at "$_ANFS_ACTIVE_DIR"); else at=(); fi
+  fi
   anfs_event_log --strict "${at[@]}" message.sent "$id" kind=approval "step=$step" "job=$job" "job_dir=$dir" ${repos:+"repos=$repos"} ||
     anfs_fail 1 "the ask not written ($ANFS_EVENT_WHY): nothing asked"
   if anfs_json_on; then anfs_result id "$id" step "$step" job "$job" status sent
