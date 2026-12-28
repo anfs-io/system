@@ -19,6 +19,7 @@ setup() {
   export ANFS_LIB="$(cd "$LIB" && pwd)"
   ln -s "$PKGS/../distro/bin/anfs" "$HOME/.local/bin/anfs"
   ln -s "$PKGS/agm/home/.local/bin/agm" "$HOME/.local/bin/agm"
+  mkdir -p "$HOME/.local/lib/anfs/tools"
   ln -s "$PKGS/agm/home/.local/lib/anfs/tools/agm" "$HOME/.local/lib/anfs/tools/agm"
   ln -s "$PKGS/core/home/.config/anfs/anfs.env" "$CFG/anfs/anfs.env"
   ln -s "$PKGS/agm/home/.config/anfs/tools/agm/agm.env" "$CFG/agm/agm.env"

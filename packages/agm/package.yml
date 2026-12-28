@@ -21,6 +21,8 @@ depends:
   - psm
   # wim: the item a job is for (agm job create --item, update item=: wim show --json)
   - wim
+  # dsm: the space of an item's store, which its job pins (agm job create --item: dsm store show)
+  - dsm
 # ~/.local/lib/anfs/tools/agm is one link: its libraries, sourced by agm: the headless sessions (headless.sh),
 # dispatch (dispatch.sh: the pause; the routes, published, listed and checked), the
 # guard (guard.sh), lifecycle hooks (hooks.sh), jobs (job.sh), interaction candidates

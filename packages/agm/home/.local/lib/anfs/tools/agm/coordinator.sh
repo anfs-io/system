@@ -19,19 +19,23 @@ source "$_ANFS_LIB_DIR/files.sh"
 # shellcheck source=/dev/null
 source "$_ANFS_LIB_DIR/lease.sh"
 
-# The space at . (or <spec>, a wsm space): _CO_SID _CO_SPATH _CO_SDIR _CO_SFILE; fails when there
-# is none or it has no id
+# <spec> (a wsm space), else the active space (scope.sh's anfs_active_space: the command's
+# --space, ANFS_SPACE, the directory): _CO_SID _CO_SPATH _CO_SDIR _CO_SFILE; fails when there is
+# none or it has no id
 _co_space() {
-  local spec="${1:-}"
+  local spec="${1:-}" rc=0
   if [[ -n "$spec" ]]; then
     [[ "$spec" != */ ]] || cli_usage_err "give one space, not a prefix"
     _agm_space "$spec"
     _CO_SID="$AGM_SID" _CO_SPATH="$AGM_SPACE" _CO_SDIR="$AGM_SDIR" _CO_SFILE="$AGM_SFILE"
     return 0
   fi
-  anfs_event_space_at "$PWD" || anfs_fail 1 "not inside a space: run it in one${2:+ ($2)}"
-  [[ -n "$_ANFS_EV_SID" ]] || anfs_fail_next 1 "wsm id create ${_ANFS_EV_SPATH:-<space>}" "${_ANFS_EV_SPATH:-this space} has no id, so no coordinator"
-  _CO_SID="$_ANFS_EV_SID" _CO_SPATH="$_ANFS_EV_SPATH" _CO_SDIR="${ANFS_EV_SFILE%/*}" _CO_SFILE="$ANFS_EV_SFILE"
+  declare -F anfs_active_space >/dev/null || source "$_ANFS_LIB_DIR/scope.sh"
+  anfs_active_space || rc=$?
+  (( rc != 2 )) || anfs_fail_next 1 "wsm ls" "$_ANFS_ACTIVE_WHY"
+  (( rc == 0 )) && [[ -n "$_ANFS_ACTIVE_DIR" ]] || anfs_fail 1 "not inside a space: run it in one, or give --space${2:+ ($2)}"
+  [[ -n "$_ANFS_ACTIVE_SID" ]] || anfs_fail_next 1 "wsm id create ${_ANFS_ACTIVE_SPACE:-<space>}" "${_ANFS_ACTIVE_SPACE:-this space} has no id, so no coordinator"
+  _CO_SID="$_ANFS_ACTIVE_SID" _CO_SPATH="$_ANFS_ACTIVE_SPACE" _CO_SDIR="$_ANFS_ACTIVE_DIR" _CO_SFILE="$_ANFS_ACTIVE_DIR/space.yml"
 }
 
 _co_claim_opt() {
@@ -150,7 +154,7 @@ cmd_coordinator_claim() {
   anfs_lease_duration "${CLI_OPT[work-ttl]:-$ANFS_LEASE_WORK_TTL}" && (( REPLY > 0 )) || cli_usage_err "--work-ttl takes a duration: 90s, 10m, 2h"
   wttl="$REPLY"
   anfs_pid_alive "$pid" || anfs_fail 1 "no process $pid"
-  _co_space "" "agm coordinator claim works on the space at ."
+  _co_space "" "agm coordinator claim works on the active space"
   if _agm_dry; then _co_plan claim "$session" "session $session, pid $pid, kind $kind"; return 0; fi
   anfs_lease_claim "$_CO_SID" "$_CO_SPATH" "$_CO_SDIR" "$kind" "$session" "$pid" "$ttl" "$wttl" || rc=$?
   case "$rc" in
@@ -165,7 +169,7 @@ cmd_coordinator_claim() {
 cmd_coordinator_release() {
   local claim reason="${CLI_OPT[reason]:-explicit}" now
   case "$reason" in explicit|session-end|clear) ;; *) cli_usage_err "--reason takes explicit, session-end or clear" ;; esac
-  _co_space "" "agm coordinator release works on the space at ."
+  _co_space "" "agm coordinator release works on the active space"
   if [[ -n "${CLI_OPT[claim]:-}" ]]; then _co_claim_opt; claim="$REPLY"
   else
     anfs_lease_paths "$_CO_SID"

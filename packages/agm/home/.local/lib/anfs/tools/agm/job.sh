@@ -52,7 +52,7 @@ anfs_root data.organizations
 AJ_ROOT="$REPLY"
 # The organisation a job being made goes into (create's, rename's: the job's own), set before its
 # directory is asked for
-AJ_NEW_ORG=""
+AJ_NEW_ORG="" AJ_NEW_SPACE="" AJ_ITEM_SPACE=""
 # Where a job's per-number directories go (the sockets, TMPDIR). /tmp, not $TMPDIR: macOS's is
 # too long for a socket's path. Tests point it elsewhere.
 : "${ANFS_JOB_TMP_DIR:=/tmp}"
@@ -80,6 +80,7 @@ worktree and branch) and makes nothing" \
   --opt "--from REF: Cut the branches from REF" \
   --opt "--item id: The item the job is for (wim show): it names the job, and its commits' Dsm-Item:" \
   --opt "--name word: With --item: the word after the item's alias (venture-workflow)" \
+  --space "space: The space it pins (default: the item's store's, else ANFS_SPACE, else the current directory's)" \
   --arg "[job]: the job's name (none with --item: every argument is a repo)" --arg "[repo...]" --asks \
   --example "agm job create navy kernel extensions" \
   --example "agm job create --item anfs-pfjaa --name workflow kernel docs" --changes
@@ -209,14 +210,17 @@ cli_topic jobs "Jobs: worktrees on one branch, their numbers, and ANFS_JOB"
 topic_jobs() {
   cat <<'EOF'
 A job is organizations/<org>/jobs/<job>/: a git worktree per repo, all on the branch <job>,
-and .job.yml. Its organisation is the space's it was made in (else its first repo's); its name
-and number are host-wide. The organisations' root is the paths register's data.organizations,
-~/.local/share/anfs/organizations (anfs path list). agm job cd <job> goes there. Beside each
-job's worktrees: machines/<name>/ (its test VMs' pmm projects: agm job path <job> vms) and, in
+and .job.yml. Its space (space:) is its item's store's, else the active space it was made
+in (--space, ANFS_SPACE, the directory), and its organisation that space's (else its first
+repo's); its name and number are host-wide. agm job env and agm job run export ANFS_SPACE,
+its space (else its organisation), so every command in it acts there (the sandbox, whose
+data home holds no spaces, unsets it). The organisations' root is the paths register's
+data.organizations, ~/.local/share/anfs/organizations (anfs path list). agm job cd <job>
+goes there. Beside each job's worktrees: machines/<name>/ (its test VMs' pmm projects: agm job path <job> vms) and, in
 the cache, its scratch (agm job path <job> scratch), which agm job remove takes with it.
 The checkouts under ~/.local/share/anfs/sources/ stay on main. Each job has a number,
 and its variables (agm job env) keep its tests apart from other jobs' and from the live
-install: _PMM_SOCK_DIR, ANFS_PMM_SSH_PORT_BASE, TMPDIR, ROUNDTRIP_SRC_ROOT.
+install: _PMM_SOCK_DIR, ANFS_PMM_SSH_PORT_BASE, TMPDIR, ROUNDTRIP_SRC_ROOT, ANFS_SPACE.
 
 agm job create --item <id> [--name <word>] <repo...> names the job for its item: <alias>-<word>
 (venture-workflow), the item in .job.yml, and its Dsm-Item: on each commit in the job's
@@ -276,15 +280,24 @@ _aj_job_files() {
   return 0
 }
 
-# The organisation a job made here goes into, into AJ_NEW_ORG: the space's (or the job's) the
-# current directory is in, else the first repo's (<origin>...: a source's clone, sources/<org>/...,
-# or a space's clone, organizations/<org>/spaces/...), else your own organisation (anfs
-# organization). Dies when none is found.
+# The space a job made here pins (anfs-0zvi6 Q11), into AJ_NEW_SPACE: --space's, else its item's
+# store's space (with --item), else the active space (scope.sh's: --space, ANFS_SPACE, the directory: a job's
+# worktree its job's space); "" when none. The organisation it goes into, into AJ_NEW_ORG: that
+# space's, else the first repo's (<origin>...: a source's clone, sources/<org>/..., or a space's
+# clone, organizations/<org>/spaces/...), else your own organisation (anfs organization). Dies
+# when none is found, or the space named names none.
 _aj_choose_org() {
-  local o
-  AJ_NEW_ORG=""
-  if anfs_space_path "$PWD"; then AJ_NEW_ORG="${REPLY%%/*}"; return 0; fi
-  case "$PWD/" in "$AJ_ROOT"/*/jobs/*) o="${PWD#"$AJ_ROOT"/}"; AJ_NEW_ORG="${o%%/*}"; return 0 ;; esac
+  local o rc=0
+  AJ_NEW_ORG="" AJ_NEW_SPACE="${AJ_ITEM_SPACE:-}"
+  declare -F anfs_active_space >/dev/null || source "$_ANFS_LIB_DIR/scope.sh"
+  # --space wins over the item's store's
+  [[ -z "${_ANFS_SPACE_OPT:-}" ]] || AJ_NEW_SPACE=""
+  if [[ -z "$AJ_NEW_SPACE" ]]; then
+    anfs_active_space || rc=$?
+    (( rc != 2 )) || anfs_die_next "wsm ls" "$_ANFS_ACTIVE_WHY"
+    (( rc != 0 )) || AJ_NEW_SPACE="$_ANFS_ACTIVE_SPACE"
+  fi
+  if [[ -n "$AJ_NEW_SPACE" ]]; then AJ_NEW_ORG="${AJ_NEW_SPACE%%/*}"; return 0; fi
   for o in "$@"; do
     case "$o/" in
       "$_ANFS_SOURCES_DIR"/*/*) o="${o#"$_ANFS_SOURCES_DIR"/}"; AJ_NEW_ORG="${o%%/*}"; return 0 ;;
@@ -574,6 +587,13 @@ _aj_job_state() {
   esac
 }
 
+# The space a job pins (its .job.yml's space:, anfs-0zvi6 Q11; else its organisation), on stdout
+_aj_job_space() {
+  local f
+  f=$(_aj_job_file "$1")
+  yq -r '.space // .org // ""' "$f" 2>/dev/null || true
+}
+
 # The job's isolation variables, one NAME<TAB>value per line (anfs/core README.md, "Jobs: agm job"; AGENTS.md, "Jobs testing at once")
 _aj_job_env() {
   local job="$1" n uid
@@ -583,6 +603,7 @@ _aj_job_env() {
     ANFS_JOB_NAME "$job" \
     ANFS_JOB_NUMBER "$n" \
     ROUNDTRIP_SRC_ROOT "$(_aj_job_dir "$job")" \
+    ANFS_SPACE "$(_aj_job_space "$job")" \
     _PMM_SOCK_DIR "$ANFS_JOB_TMP_DIR/pmm-job-$uid-$n" \
     ANFS_PMM_SSH_PORT_BASE "$((2222 + 100 * n))" \
     TMPDIR "$ANFS_JOB_TMP_DIR/anfs-job-$uid-$n"
@@ -594,7 +615,7 @@ _aj_job_env() {
 # _AJ_ALIAS (empty when it has none); dies when wim cannot say or <ref> is no item
 _aj_item() {
   local wim json err
-  AJ_ITEM="" _AJ_ALIAS=""
+  AJ_ITEM="" _AJ_ALIAS="" AJ_ITEM_SPACE=""
   anfs_tool_bin wim; wim="$REPLY"
   [[ -x "$wim" ]] || wim=$(command -v wim 2>/dev/null) || anfs_fail 69 "an item needs wim (anfs/wim) to read it"
   _aj_require_yq
@@ -606,6 +627,11 @@ _aj_item() {
   rm -f -- "$err"
   IFS=$'\x1f' read -r AJ_ITEM _AJ_ALIAS REPLY < <(US=$'\x1f' yq -p json -r '[.id // "", ((.aliases // [])[0] // .alias // ""), .kind // ""] | join(strenv(US))' <<< "$json" 2>/dev/null) || true
   [[ -n "$AJ_ITEM" && "$REPLY" != unit ]] || anfs_die_next "wim show $1" "$1 is no item (wim show $1)"
+  # the space of the item's store (the job pins it: anfs-0zvi6 Q11)
+  local dsm
+  anfs_tool_bin dsm; dsm="$REPLY"
+  [[ -x "$dsm" ]] || dsm=$(command -v dsm 2>/dev/null) || dsm=""
+  [[ -z "$dsm" ]] || AJ_ITEM_SPACE=$(ANFS_LOG=off "$dsm" store show "$AJ_ITEM" --json </dev/null 2>/dev/null | yq -p json -r '.space // ""' 2>/dev/null) || AJ_ITEM_SPACE=""
 }
 
 # Whether <name> is taken for a job of the repos <origin>...: its directory, or the branch in one
@@ -667,7 +693,7 @@ cmd_job_create() {
   if _agm_dry; then
     local ok=true
     _agm_plan_head "job create $job ${names[*]}"
-    _agm_say "  make     $(anfs_display "$dir") and its .job.yml (branch $job, number $(_aj_free_number), organisation $AJ_NEW_ORG${AJ_ITEM:+, item $AJ_ITEM})"
+    _agm_say "  make     $(anfs_display "$dir") and its .job.yml (branch $job, number $(_aj_free_number), organisation $AJ_NEW_ORG${AJ_NEW_SPACE:+, space $AJ_NEW_SPACE}${AJ_ITEM:+, item $AJ_ITEM})"
     for i in "${!names[@]}"; do _aj_join_plan "$job" "${names[$i]}" "${origins[$i]}" "$from" || ok=false; done
     if ! $ok; then _agm_say "  the run would stop there and take back what it made: nothing is made"; _agm_plan_end; return 1; fi
     _agm_plan_end
@@ -678,9 +704,9 @@ cmd_job_create() {
   _aj_lock_numbers
   [[ ! -e "$dir" ]] || { _aj_unlock_numbers; anfs_fail 73 "job '$job' exists ($(anfs_display "$dir"))"; }
   mkdir -p "$dir"
-  J="$job" NUM="$(_aj_free_number)" C="$(date -u +%Y-%m-%dT%H:%M:%SZ)" I="${AJ_ITEM:-}" O="$AJ_NEW_ORG" \
-    yq -n '.branch = strenv(J) | .number = (strenv(NUM) | tonumber) | .org = strenv(O) | .created = strenv(C) | .item = strenv(I) |
-      .repos = [] | del(.item | select(. == ""))' > "$dir/.job.yml"
+  J="$job" NUM="$(_aj_free_number)" C="$(date -u +%Y-%m-%dT%H:%M:%SZ)" I="${AJ_ITEM:-}" O="$AJ_NEW_ORG" SP="${AJ_NEW_SPACE:-}" \
+    yq -n '.branch = strenv(J) | .number = (strenv(NUM) | tonumber) | .org = strenv(O) | .space = strenv(SP) | .created = strenv(C) | .item = strenv(I) |
+      .repos = [] | del(.item | select(. == "")) | del(.space | select(. == ""))' > "$dir/.job.yml"
   _aj_unlock_numbers
   for i in "${!names[@]}"; do
     if ! _aj_join "$job" "${names[$i]}" "${origins[$i]}" "$from"; then
@@ -989,7 +1015,7 @@ _aj_rename_blocks() {
     else echo "$name is working in it (an edit $REPLY ago): wait for its session to end (agm sandbox show --job $job)"
     fi
   done < <(_aj_sandbox_agents "$job")
-  if [[ "${ANFS_AGM_SANDBOX:-}" == "$job" || "${_ANFS_SANDBOX_IS_ANFS_SANDBOX:-}" == "s$job" ]]; then
+  if [[ "${ANFS_AGM_SANDBOX:-}" == "$job" || "${ANFS_SANDBOX_IS_ANFS_AGM_SANDBOX:-}" == "s$job" ]]; then
     echo "its sandbox is on in this shell: leave the job first (cd)"
   fi
   here=$(pwd -P 2>/dev/null) || here=""
@@ -1287,9 +1313,10 @@ _aj_sandbox_vars() {
   done < <(_aj_job_repos "$job")
   [[ -z "$lib" ]] || printf '%s\t%s\n' ANFS_LIB "$lib"
   [[ -z "$add" ]] || printf '+PATH\t%s\n' "$add"
-  # the job's own (agm job env), and never a job's switch or a run's spool
-  printf -- '-%s\n' ANFS_JOB _ANFS_JOB_SAID ANFS_EVENT_SPOOL_DIR
-  _aj_job_env "$job"
+  # the job's own (agm job env), and never a job's switch or a run's spool; nor an active space
+  # (ANFS_SPACE): the sandbox's data home holds no spaces, so the job's tests name theirs
+  printf -- '-%s\n' ANFS_JOB _ANFS_JOB_SAID ANFS_EVENT_SPOOL_DIR ANFS_SPACE
+  _aj_job_env "$job" | grep -v '^ANFS_SPACE'$'\t' || true
   printf '%s\t%s\n' ANFS_AGM_SANDBOX "$job"
 }
 
@@ -1357,7 +1384,7 @@ cmd_sandbox_show() {
   _aj_require_yq
   _aj_sandbox_job "${CLI_OPT[job]:-}"; job="$REPLY"
   _aj_sandbox_dir "$job"; sb="$REPLY"
-  [[ -n "${ANFS_AGM_SANDBOX_CHANGED:-}" && "${_ANFS_SANDBOX_IS_ANFS_SANDBOX:-s${ANFS_AGM_SANDBOX:-}}" == "s$job" ]] && on=true
+  [[ -n "${ANFS_AGM_SANDBOX_CHANGED:-}" && "${ANFS_SANDBOX_IS_ANFS_AGM_SANDBOX:-s${ANFS_AGM_SANDBOX:-}}" == "s$job" ]] && on=true
   anfs_field job "$job"
   if $on; then anfs_field status on "in this shell"; else anfs_field status off "in this shell"; fi
   if [[ -d "$sb" ]]; then anfs_field dir "$sb"; anfs_field made true
@@ -1395,7 +1422,7 @@ cmd_sandbox_remove() {
   _aj_sandbox_dir "$job"; sb="$REPLY"
   # on in the shell that runs this: its own environment (agm.sh's wrapper: the record's IS), or a
   # sandbox's environment at all, whose homes are not the real ones
-  [[ "${ANFS_AGM_SANDBOX:-}" != "$job" && "${_ANFS_SANDBOX_IS_ANFS_SANDBOX:-}" != "s$job" ]] &&
+  [[ "${ANFS_AGM_SANDBOX:-}" != "$job" && "${ANFS_SANDBOX_IS_ANFS_AGM_SANDBOX:-}" != "s$job" ]] &&
     [[ -z "${ANFS_AGM_SANDBOX_CHANGED:-}" || -n "${_AGM_SANDBOX_REAL:-}" ]] ||
     anfs_die_next "cd && agm sandbox remove --job $job" "the sandbox of job $job is on in this shell, its homes in it: leave the job first"
   if [[ ! -e "$sb" ]]; then

@@ -1023,3 +1023,39 @@ WIM
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   [ "$(git -C "$(jd renamed)/kernel" symbolic-ref --short HEAD)" = renamed ]
 }
+
+@test "a job pins its space (anfs-0zvi6): --space, the item's store's, ANFS_SPACE, the directory, a job's worktree; env exports it" {
+  mkdir -p "$(spd anfs/tech)/notes"
+  printf 'id: techtech01\n' > "$(spd anfs/tech)/space.yml"
+  cd "$(spd anfs/tech)/notes"
+  job new here kernel >/dev/null
+  [ "$(job_key here space)" = anfs/tech ] && [ "$(job_key here org)" = anfs ]
+  run job env here
+  [[ "$output" == *"export ANFS_SPACE=anfs/tech"* ]] || { echo "$output"; false; }
+  # in a job's worktree: the job's space
+  cd "$(jd here)/kernel"
+  job new nested kernel >/dev/null
+  [ "$(job_key nested space)" = anfs/tech ]
+  cd "$HOME"
+  ANFS_SPACE=techtech01 job new byenv kernel >/dev/null
+  [ "$(job_key byenv space)" = anfs/tech ]
+  job new byflag --space anfs/tech kernel >/dev/null
+  [ "$(job_key byflag space)" = anfs/tech ]
+  run job new bad --space anfs/nope kernel
+  [ "$status" -ne 0 ] && [ ! -e "$(jd bad)" ]
+  # none: no space: key, ANFS_SPACE its organisation
+  job new none kernel >/dev/null
+  [ "$(job_key none space)" = null ]
+  run job env none
+  [[ "$output" == *"export ANFS_SPACE=anfs"$'\n'* || "$output" == *"export ANFS_SPACE=anfs" ]] || { echo "$output"; false; }
+  # an item's job: its store's space, from anywhere (dsm store show <id>)
+  fake_wim
+  cat > "$HOME/.local/bin/dsm" <<'DSM'
+#!/bin/sh
+[ "$1 $2 $3" = "store show anfs-pfjaa" ] && { echo '{"store":"tech","space":"anfs/tech"}'; exit 0; }
+exit 1
+DSM
+  chmod +x "$HOME/.local/bin/dsm"
+  job new --item anfs-pfjaa --name pinned kernel >/dev/null
+  [ "$(job_key venture-pinned space)" = anfs/tech ]
+}

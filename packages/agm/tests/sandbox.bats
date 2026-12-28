@@ -7,7 +7,7 @@
 # variables inside it; no network, no git.
 # Run: timeout 300 /opt/homebrew/bin/bats packages/agm/tests/sandbox.bats </dev/null
 
-unset ANFS_JOB _ANFS_JOB_SAID ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR AGM_AGENT ANFS_AGM_SESSION_NAME
+unset ANFS_JOB _ANFS_JOB_SAID ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR ANFS_AGM_SESSION_NAME
 unset $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
 unset ANFS_JOB_NAME ANFS_JOB_NUMBER ROUNDTRIP_SRC_ROOT _PMM_SOCK_DIR ANFS_PMM_SSH_PORT_BASE ZDOTDIR
 unset ANFS_AGM_SANDBOX ANFS_AGM_SANDBOX_CHANGED ANFS_AGM_SANDBOX_DIR $(compgen -v ANFS_SANDBOX_)
@@ -216,7 +216,7 @@ EOF
   run env ZDOTDIR="$HOME" timeout 30 zsh -d -c ". \"$HOME/.zshrc\"; cd \"$JOBS/one\"; echo \"\${ANFS_AGM_SANDBOX-unset}\"" </dev/null
   [ "$status" -eq 0 ]
   [ "$output" = unset ]
-  run env AGM_AGENT=acme-agent ZDOTDIR="$HOME" timeout 30 zsh -d -i -c "cd \"$JOBS/one\"; echo \"\${ANFS_AGM_SANDBOX-unset}\"" </dev/null
+  run env ANFS_ACTOR=acme-agent ZDOTDIR="$HOME" timeout 30 zsh -d -i -c "cd \"$JOBS/one\"; echo \"\${ANFS_AGM_SANDBOX-unset}\"" </dev/null
   [ "$status" -eq 0 ]
   [[ "$output" == *unset ]]
   [ "$(calls)" -eq 0 ]
@@ -241,7 +241,7 @@ EOF
   [ "$status" -eq 0 ]
   local sb="~/.cache/anfs/organizations/anfs/jobs/one/scratch/sandbox"
   [[ "$output" == *"Name: one"* ]]
-  [[ "$output" == *"Status: on (in this shell)"* ]]
+  [[ "$output" == *"Status: on (in this shell)"* ]] || { echo "$output"; false; }
   [[ "$output" == *"  - XDG_DATA_HOME  ~/.local/share  $sb/data"* ]]
   [[ "$output" == *"  - ANFS_STATE_HOME  (unset)  $sb/state/anfs"* ]]
   [[ "$output" == *"  - ROUNDTRIP_SRC_ROOT  (unset)  ~/.local/share/anfs/organizations/anfs/jobs/one"* ]]

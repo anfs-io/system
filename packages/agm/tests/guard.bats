@@ -6,7 +6,7 @@
 #   bats packages/agm/tests/guard.bats </dev/null
 
 unset ANFS_JOB _ANFS_JOB_SAID
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR AGM_AGENT_DIR DSM_AGENT
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR AGM_AGENT_DIR
 
 bats_require_minimum_version 1.5.0
 
@@ -23,6 +23,7 @@ setup() {
   printf '[user]\n  name = t\n  email = t@t\n[init]\n  defaultBranch = main\n' > "$GIT_CONFIG_GLOBAL"
   mkdir -p "$HOME/.local/bin" "$HOME/.local/lib" "$HOME/.config/anfs/tools/agm" "$FX" "$T/bin" "$HOME/spaces"
   ln -s "$PKG/home/.local/bin/agm" "$HOME/.local/bin/agm"
+  mkdir -p "$HOME/.local/lib/anfs/tools"
   ln -s "$PKG/home/.local/lib/anfs/tools/agm" "$HOME/.local/lib/anfs/tools/agm"
   ln -s "$PKG/home/.config/anfs/tools/agm/agm.env" "$HOME/.config/anfs/tools/agm/agm.env"
   cat > "$T/bin/wsm" <<STUB
@@ -441,12 +442,12 @@ cache() { printf '%s' "$XDG_CACHE_HOME/anfs/tools/agm/guard.tsv"; }
   [ "$status" -ne 0 ]
 }
 
-@test "skip: refused to an agent (AGM_AGENT, DSM_AGENT) and without a terminal; its grant is terminal" {
+@test "skip: refused to an agent (ANFS_ACTOR) and without a terminal; its grant is terminal" {
   acme
-  AGM_AGENT=h1 _ANFS_TEST_TERMINAL=1 agm skip --space acme "a release"
+  ANFS_ACTOR=h1 _ANFS_TEST_TERMINAL=1 agm skip --space acme "a release"
   [ "$status" -eq 77 ]
   [[ "$stderr" == *"not an agent's (h1)"* ]]
-  DSM_AGENT=h2 _ANFS_TEST_TERMINAL=1 agm skip --space acme "a release"
+  ANFS_ACTOR=h2:s-1 _ANFS_TEST_TERMINAL=1 agm skip --space acme "a release"
   [ "$status" -eq 77 ]
   agm skip --space acme "a release"
   [ "$status" -eq 77 ]

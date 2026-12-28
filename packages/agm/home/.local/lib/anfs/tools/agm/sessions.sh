@@ -242,7 +242,7 @@ cmd_session_create() {
   fi
   local o
   for o in route again note; do [[ -z "${CLI_OPT[$o]:-}" || "${CLI_OPT[$o]}" == false ]] || cli_usage_err "--$o goes with --event"; done
-  local h="${1:-claude}" dir="${CLI_OPT[dir]:-$PWD}" model="${CLI_OPT[model]:-}" host cmd friendly name f n rest
+  local h="${1:-claude}" dir="${CLI_OPT[dir]:-}" model="${CLI_OPT[model]:-}" host cmd friendly name f n rest rc=0 sp sid sdir
   local -a keep=() margs=()
   [[ -z "$model" ]] || { [[ "$model" =~ ^[A-Za-z0-9][A-Za-z0-9._:/@-]*$ ]] || anfs_fail 64 "--model $model: no model name"; margs=(--model "$model"); }
   # --continue: the harness's own words for its directory's last conversation (meta.harness.start.continue)
@@ -252,22 +252,33 @@ cmd_session_create() {
     margs+=("${REPLY_WORDS[@]}")
   fi
   [[ "${CLI_OPT[keep]:-false}" != true ]] || keep=(--keep)
-  [[ -d "$dir" ]] || anfs_fail 1 "no directory $dir"
-  dir=$(cd -- "$dir" && pwd)
-  if ! anfs_scope_at "$dir" || [[ -z "$_ANFS_SCOPE_SPACE" ]]; then
-    anfs_fail_next 1 "wsm ls" "$dir is in no organisation's space: agm starts sessions only in a space (cd into one)"
+  [[ -z "$dir" || -d "$dir" ]] || anfs_fail 1 "no directory $dir"
+  [[ -z "$dir" ]] || dir=$(cd -- "$dir" && pwd)
+  # its space: the active space (scope.sh's: --space, ANFS_SPACE), else --dir's (the directory's)
+  declare -F anfs_active_space >/dev/null || source "$_ANFS_LIB_DIR/scope.sh"
+  if [[ -n "${_ANFS_SPACE_OPT:-}${ANFS_SPACE:-}" ]]; then anfs_active_space || rc=$?
+  else anfs_space_at "${dir:-$PWD}" || rc=$?
   fi
-  [[ -n "$ANFS_SCOPE_SID" ]] || anfs_fail_next 1 "wsm id create" "space $_ANFS_SCOPE_SPACE has no id: a session's name is the space's id"
+  (( rc != 2 )) || anfs_fail_next 1 "wsm ls" "$_ANFS_ACTIVE_WHY"
+  if (( rc != 0 )) || [[ -z "$_ANFS_ACTIVE_DIR" ]]; then
+    anfs_fail_next 1 "wsm ls" "$(anfs_display "${dir:-$PWD}") is in no organisation's space: agm starts sessions only in a space (--space, or cd into one)"
+  fi
+  sp="$_ANFS_ACTIVE_SPACE" sid="$_ANFS_ACTIVE_SID" sdir="$_ANFS_ACTIVE_DIR"
+  [[ -n "$sid" ]] || anfs_fail_next 1 "wsm id create" "space $sp has no id: a session's name is the space's id"
+  # its directory: --dir, else the current one when it is in that space, else the space's
+  if [[ -z "$dir" ]]; then
+    if anfs_space_at "$PWD" && [[ "$_ANFS_ACTIVE_SPACE" == "$sp" ]]; then dir="$PWD"; else dir="$sdir"; fi
+  fi
   _agm_harnesses false
   cmd="${AGM_HCMD[$h]:-}"
   [[ -n "$cmd" ]] || anfs_fail_next 69 "agm harness ls" "no harness $h is installed"
   # by its path: hc would take a bare name of a template (claude's) for that template
   cmd=$(command -v -- "$cmd" 2>/dev/null) && [[ "$cmd" == /* ]] || anfs_fail 69 "harness $h: ${AGM_HCMD[$h]} is not on PATH"
   _agm_host; host="$REPLY"
-  _agm_find_labels "$_ANFS_SCOPE_SPACE"
+  _agm_find_labels "$sp"
   # the names live anywhere on the host: the new one clashes with none
-  _agm_sessions "$host"; _agm_session_names; _agm_name_new "$ANFS_SCOPE_SID" "$REPLY"; name="$REPLY"
-  _agm_labels "$_ANFS_SCOPE_SPACE" "$h" "$model"
+  _agm_sessions "$host"; _agm_session_names; _agm_name_new "$sid" "$REPLY"; name="$REPLY"
+  _agm_labels "$sp" "$h" "$model"
   local -a run=("$cmd" "${margs[@]}")
   # --shell: through your interactive login shell, so what only it defines applies (a
   # secrets wrapper handing a harness its keys)
@@ -278,7 +289,7 @@ cmd_session_create() {
   fi
   if _agm_dry; then _agm_session_new_plan "$h" "$name" "$dir" "${run[@]}"; return 0; fi
   "$host" start "$name" --cwd "$dir" "${keep[@]}" "${AGM_LABELS[@]}" -- "${run[@]}" </dev/null >/dev/null ||
-    anfs_fail 1 "$AGM_HOST could not start $h in $_ANFS_SCOPE_SPACE"
+    anfs_fail 1 "$AGM_HOST could not start $h in $sp"
   # start, from agm, for a harness whose adapter does not run it: the hook's text goes in as the
   # session's first input once it stops working
   _agm_start_hook "$host" "$name" "$h" "$dir"
@@ -306,7 +317,7 @@ _agm_session_new_plan() {
   local h="$1" name="$2" dir="$3" w labels="" evs
   shift 3
   for w in "${AGM_LABELS[@]}"; do [[ "$w" == --label ]] || labels+="${labels:+, }$w"; done
-  _agm_plan_head "session create $h in $_ANFS_SCOPE_SPACE"
+  _agm_plan_head "session create $h in ${sp:-}"
   _agm_say "  start    session $name on $AGM_HOST (a random suffix: another at the run), in $(anfs_display "$dir")${keep[*]:+, kept after its stop (--keep)}"
   _agm_say "  labels   $labels"
   _agm_say "  command  $*"

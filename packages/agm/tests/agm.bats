@@ -28,6 +28,7 @@ setup() {
   mkdir -p "$HOME/.local/bin" "$HOME/.local/lib" "$HOME/.config/anfs/tools/agm" "$HOME/.config/anfs" "$FX" "$T/bin" \
     "$HOME/.local/share/anfs/sources/mine" "$HOME/mine"
   ln -s "$PKG/home/.local/bin/agm" "$HOME/.local/bin/agm"
+  mkdir -p "$HOME/.local/lib/anfs/tools"
   ln -s "$PKG/home/.local/lib/anfs/tools/agm" "$HOME/.local/lib/anfs/tools/agm"
   ln -s "$PKG/home/.config/anfs/tools/agm/agm.env" "$HOME/.config/anfs/tools/agm/agm.env"
   # the sources: one organisation, mine, its source ~/mine

@@ -42,7 +42,7 @@ set -euo pipefail
 # <prefix>/bin/anfs, its links followed until one has it (core AGENTS.md, "Where the library is")
 _anfs_lib=${ANFS_LIB:-}
 if [ -z "$_anfs_lib" ] && _anfs_lib=$(command -v anfs); then
-  while [ ! -d "${_anfs_lib%/*/*}/lib/anfs" ] && [ -L "$_anfs_lib" ]; do
+  while [ ! -f "${_anfs_lib%/*/*}/lib/anfs/paths.sh" ] && [ -L "$_anfs_lib" ]; do
     _anfs_l=$(readlink "$_anfs_lib"); case $_anfs_l in /*) _anfs_lib=$_anfs_l ;; *) _anfs_lib=${_anfs_lib%/*}/$_anfs_l ;; esac
   done
   _anfs_lib=${_anfs_lib%/*/*}/lib/anfs
@@ -233,6 +233,7 @@ or has a headless session of not ended; refused in a headless session
   --arg "[harness]" \
   --opt "-n --dry-run: Print the plan (with --event: the routes'); start nothing" \
   --opt "--dir dir: The session's directory (default: the current one)" \
+  --space "space: The session's space (default: ANFS_SPACE, else --dir's)" \
   --opt "--model model: Its model: the harness's --model, and its label" \
   --opt "--keep: The host keeps it after its stop (herdr: a shell in its folder)" \
   --opt "--shell: Through your interactive login shell (\$SHELL -lic), so its wrappers apply (a harness's keys)" \
@@ -272,7 +273,7 @@ directory; a session's end ends what it left running. One a machine: agm's
 own service keeps it running (io.anfs.agm-watch, anfs-agm-watch.service:
 agm installation validate); a second is refused (75). Runs until the host's
 connection ends" \
-  --opt "--space space: Only this space's sessions" --example "agm session watch"
+  --space "space: Only this space's sessions" --example "agm session watch"
 cli_cmd "session send" "A message to a session: on the bus, in when it is idle
 
 TO: a friendly name (agm session ls), a raw one, or a space's path: its
@@ -309,6 +310,7 @@ anfs-5biq8's follow-up); refused (77) in a headless session (ANFS_RUN)" \
   --opt "--kind word: The adapter's word (default shell)" \
   --opt "--ttl duration: Its life while it listens (default 90s)" \
   --opt "--work-ttl duration: Its life while it works (default 2h)" \
+  --space "space: The space (default: ANFS_SPACE, else the current directory's)" \
   --opt "-n --dry-run: Print the plan: the lease now and what the claim would do; change nothing" \
   --example "agm coordinator claim" --example "agm coordinator claim -n" --detail text --changes
 cli_cmd "coordinator release" "Give up the coordinator of the space here; the session goes on
@@ -320,6 +322,7 @@ the claim had already lost it or nothing holds it" \
   --opt "--session words: The holder's session (default: as claim's)" \
   --opt "--pid pid: The holder's process, for --session's default" \
   --opt "--reason word: explicit (default), session-end or clear" \
+  --space "space: The space (default: ANFS_SPACE, else the current directory's)" \
   --opt "-n --dry-run: Print the plan: the lease now and what the release would do; change nothing" \
   --example "agm coordinator release" --example "agm coordinator release -n" --changes
 
@@ -389,7 +392,7 @@ and when ANFS_ACTOR names an agent (77). \`agm skip <reason>\` is this.
 It covers the space (default: the current directory's) and the spaces below
 it that inherit its guard" \
   --arg "reason..." --grant terminal \
-  --opt "--space space: The space (default: the current directory's)" \
+  --space \
   --opt "--for duration: How long: 30m, 2h, 1h30m (default 1h, at most 24h)" \
   --example "agm skip --for 30m 'release 0.52: the tag commit'"
 cli_cmd "skip list" "The live skips and the last 20: SPACE STATUS UNTIL REASON BY
@@ -397,7 +400,7 @@ cli_cmd "skip list" "The live skips and the last 20: SPACE STATUS UNTIL REASON B
 STATUS is live, ended (agm skip rm) or expired" \
   --table "SPACE:space STATUS:status UNTIL:until REASON:reason BY:by :at"
 cli_cmd "skip remove" "End a space's live skip now" --grant terminal \
-  --opt "--space space: The space (default: the current directory's)" \
+  --space \
   --opt "-n --dry-run: Print the plan: the live skip that would end; change nothing" --changes
 
 cli_group hook "Lifecycle hooks: what runs at each point of a session" --default list
@@ -425,7 +428,7 @@ truncated, unsupported or off). before-edit takes the path to be changed:
 its guard (agm guard check); exit 1 on block. A directory in no installed
 space: nothing, exit 0" \
   --arg "event" --arg "[path]" --detail text \
-  --opt "--space space: The space (default: --dir's, else the current directory's)" \
+  --space "space: The space (default: ANFS_SPACE, else --dir's, else the current directory's)" \
   --opt "--dir dir: The session's directory (default: the current one)" \
   --example "agm hook run start --dir \"\$(wsm path anfs)\"" --example "agm hook run before-edit -- kernel/README.md  # in wsm cd anfs"
 
@@ -925,16 +928,27 @@ _agm_spaces() {
   yq -p json -o tsv '.[] | select(.id != null and .id != "" and .dir != null) | [.space, .id, .dir, (.file // "")]' <<< "$REPLY" 2>/dev/null || true
 }
 
-# A space from SPACE (a wsm space path, or a bare name the directory resolves), or the one at .,
-# into AGM_SPACE, AGM_SID, AGM_SDIR; dies when it is not installed (or has no id)
+# The active space (lib/anfs/scope.sh's anfs_active_space, anfs-0zvi6): <want> (a SPACE argument)
+# or the command's --space, else ANFS_SPACE, else the directory; its path into REPLY (and the
+# resolver's _ANFS_ACTIVE_*); dies when it names none, or there is none
+_agm_active() {
+  local want="${1:-}" rc=0
+  declare -F anfs_active_space >/dev/null || source "$_ANFS_LIB_DIR/scope.sh"
+  if [[ -n "$want" ]]; then anfs_active_space --space "$want" || rc=$?
+  else anfs_active_space || rc=$?
+  fi
+  case "$rc" in
+    0) return 0 ;;
+    2) anfs_die_next "wsm ls" "$_ANFS_ACTIVE_WHY" ;;
+    *) anfs_die_next "wsm ls" "which space? --space, ANFS_SPACE, or run it in one" ;;
+  esac
+}
+
+# A space from SPACE (a wsm space path, a space id, or a bare name the directory resolves), else
+# the active space, into AGM_SPACE, AGM_SID, AGM_SDIR; dies when it is not installed (or has no id)
 _agm_space() {
   local want="${1:-}" s id dir f
-  if [[ -z "$want" ]]; then
-    anfs_event_space_at "$PWD" || anfs_die_next "wsm ls" "no space at . (give one)"
-    want="$_ANFS_EV_SPATH"
-  elif anfs_scope_name "$want"; then
-    want="$REPLY"
-  fi
+  _agm_active "$want"; want="$REPLY"
   _agm_ls
   while IFS=$'\t' read -r s id dir f; do
     [[ "$s" == "$want" ]] || continue
@@ -1226,20 +1240,31 @@ _agm_guard_said() {
   esac
 }
 
-# The space named, or the current directory's (the deepest installed space whose directory holds
-# it, or the space of the guarded repository it is in), into REPLY; dies when none
+# The space named (a path, a space id, a bare name from the directory), or the active space:
+# ANFS_SPACE, else the space of the guarded repository the current directory is in, else the
+# directory's (scope.sh's anfs_space_at); into REPLY; dies when none is an installed one
 _agm_guard_space() {
-  local want="${1:-}" i best="" d
+  local want="${1:-}" i
   _agm_guard_lib; _ag_load; _agm_guard_said
+  declare -F anfs_active_space >/dev/null || source "$_ANFS_LIB_DIR/scope.sh"
   if [[ -n "$want" ]]; then
+    ! anfs_active_space --space "$want" --quiet || want="$_ANFS_ACTIVE_SPACE"
     [[ -n "${AG_SP_AT[$want]+x}" ]] && { REPLY="$want"; return 0; }
     anfs_die_next "agm guard ls" "no installed space $want"
+  fi
+  if [[ -n "${ANFS_SPACE:-}" ]]; then
+    _agm_active
+    [[ -n "${AG_SP_AT[$REPLY]+x}" ]] && return 0
+    anfs_die_next "agm guard ls" "no installed space $REPLY (from ANFS_SPACE)"
   fi
   if _ag_locate "$PWD"; then
     for i in "${!AG_R_COMMON[@]}"; do
       [[ "${AG_R_COMMON[$i]}" == "$L_COMMON" ]] && { REPLY="${AG_R_SPACE[$i]}"; return 0; }
     done
   fi
+  if anfs_space_at "$PWD" && [[ -n "${AG_SP_AT[$_ANFS_ACTIVE_SPACE]+x}" ]]; then REPLY="$_ANFS_ACTIVE_SPACE"; return 0; fi
+  # else the deepest installed space whose directory (wsm's) holds it
+  local best="" d
   _ag_canon "$PWD"; d="$REPLY"
   for i in "${!AG_SP_NAME[@]}"; do
     case "$d/" in "${AG_SP_DIR[$i]}/"*) [[ ${#AG_SP_DIR[$i]} -le ${#best} ]] || { best="${AG_SP_DIR[$i]}"; REPLY="${AG_SP_NAME[$i]}"; } ;; esac
@@ -1487,19 +1512,34 @@ _agm_hooks_lib() {
   source "$ANFS_AGM_LIB_HOME/hooks.sh"
 }
 
-# The space named, or the one at <dir> (the deepest installed space whose directory holds it), into
-# REPLY; 1 when none
+# The space named (a path, a space id, a bare name from the directory), else the active space:
+# ANFS_SPACE, else <dir>'s (scope.sh's anfs_space_at: a job's worktree its job's space, the nearest
+# space.yml, the logical path first); into REPLY; 1 when none is an installed one
 _agm_hook_space() {
-  local want="$1" dir="$2" s best="" d
+  local want="$1" dir="$2" s=""
   _agm_hooks_lib; _ah_spaces
-  if [[ -n "$want" ]]; then [[ -n "${AH_DIR[$want]+x}${AH_FILE[$want]+x}" ]] && { REPLY="$want"; return 0; }; return 1; fi
+  declare -F anfs_active_space >/dev/null || source "$_ANFS_LIB_DIR/scope.sh"
+  if [[ -n "$want" ]]; then
+    ! anfs_active_space --space "$want" --quiet || want="$_ANFS_ACTIVE_SPACE"
+    [[ -n "${AH_DIR[$want]+x}${AH_FILE[$want]+x}" ]] && { REPLY="$want"; return 0; }
+    return 1
+  fi
+  if [[ -n "${ANFS_SPACE:-}" ]]; then
+    _ANFS_SPACE_OPT="" anfs_active_space || return 1
+    s="$_ANFS_ACTIVE_SPACE"
+    [[ -n "${AH_DIR[$s]+x}${AH_FILE[$s]+x}" ]] || return 1
+    REPLY="$s"; return 0
+  fi
+  # the deepest space whose directory (wsm's) holds <dir>, else the one the resolver finds there
+  local best="" d sd
   d=$(cd "$dir" 2>/dev/null && pwd -P) || d="$dir"
   for s in "${!AH_DIR[@]}"; do
-    local sd
     sd=$(cd "${AH_DIR[$s]}" 2>/dev/null && pwd -P) || sd="${AH_DIR[$s]}"
     case "$d/" in "$sd/"*) [[ ${#sd} -le ${#best} ]] || { best="$sd"; REPLY="$s"; } ;; esac
   done
-  [[ -n "$best" ]]
+  [[ -z "$best" ]] || return 0
+  anfs_space_at "$dir" && [[ -n "${AH_DIR[$_ANFS_ACTIVE_SPACE]+x}${AH_FILE[$_ANFS_ACTIVE_SPACE]+x}" ]] || return 1
+  REPLY="$_ANFS_ACTIVE_SPACE"
 }
 
 # A space's events merged, a line each: event TAB actions (space-joined; off) TAB layer

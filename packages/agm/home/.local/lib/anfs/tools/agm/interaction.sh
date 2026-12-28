@@ -100,12 +100,15 @@ cmd_interaction_create() {
   while IFS= read -r l; do [[ -z "$l" ]] || _ai_text link "$l"; done <<< "$links"
 
   # Where from: as an event's (events.sh)
-  if [[ -n "${ANFS_SPACE:-}" ]]; then
-    if anfs_event_space_named "$ANFS_SPACE"; then sid="$_ANFS_EV_SID" spath="$_ANFS_EV_SPATH"
-    else anfs_warn "ANFS_SPACE=$ANFS_SPACE names no space: created in the machine scope"
-    fi
-  elif anfs_event_space_at "$PWD"; then sid="$_ANFS_EV_SID" spath="$_ANFS_EV_SPATH"
-  fi
+  # the active space (scope.sh's anfs_active_space): ANFS_SPACE, else the directory
+  local arc=0
+  declare -F anfs_active_space >/dev/null || source "$_ANFS_LIB_DIR/scope.sh"
+  _ANFS_SPACE_OPT="" anfs_active_space --quiet || arc=$?
+  case "$arc" in
+    0) sid="$_ANFS_ACTIVE_SID" spath="$_ANFS_ACTIVE_SPACE" ;;
+    2) anfs_warn "ANFS_SPACE=$ANFS_SPACE names no space: created in the machine scope" ;;
+    *) if anfs_event_space_at "$PWD"; then sid="$_ANFS_EV_SID" spath="$_ANFS_EV_SPATH"; fi ;;
+  esac
   if [[ -n "$spath" ]]; then _anfs_ev_text_ok "$spath" spacepath || spath=""; fi
   _anfs_ev_actor; actor="$REPLY"
 

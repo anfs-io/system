@@ -162,17 +162,21 @@ _am_not_in_run() {
 # One JSON field of a JSON text, "" when absent
 _am_f() { yq -p json -oy -r "$1 // \"\"" <<< "$2" 2>/dev/null || true; }
 
-# The space a list is for: SPACE, or the one at .: its id into AM_SID, its path into AM_SPATH
+# The space a list is for: SPACE (a path, a space id, a bare name from the directory), else the
+# active space (scope.sh's: ANFS_SPACE, the directory): its id into AM_SID, its path into AM_SPATH
 _am_space() {
-  local name="${1:-}"
+  local name="${1:-}" rc=0
   AM_SID="" AM_SPATH=""
+  declare -F anfs_active_space >/dev/null || source "$_ANFS_LIB_DIR/scope.sh"
   if [[ -n "$name" ]]; then
-    anfs_event_space_named "$name" || anfs_fail_next 2 "wsm ls" "no space $name"
+    anfs_active_space --space "$name" --quiet || anfs_fail_next 2 "wsm ls" "no space $name"
   else
-    anfs_event_space_at "$PWD" || cli_usage_err "no space at . (give a SPACE, or --to person for the person's)"
+    _ANFS_SPACE_OPT="" anfs_active_space || rc=$?
+    (( rc != 2 )) || anfs_fail_next 2 "wsm ls" "$_ANFS_ACTIVE_WHY"
+    (( rc == 0 )) || cli_usage_err "no space at . (give a SPACE, set ANFS_SPACE, or --to person for the person's)"
   fi
-  [[ -n "$_ANFS_EV_SID" ]] || anfs_fail_next 1 "wsm id create ${_ANFS_EV_SPATH:-<space>}" "the space ${_ANFS_EV_SPATH:-${name:-at .}} has no id: it has no messages"
-  AM_SID="$_ANFS_EV_SID" AM_SPATH="$_ANFS_EV_SPATH"
+  [[ -n "$_ANFS_ACTIVE_SID" ]] || anfs_fail_next 1 "wsm id create ${_ANFS_ACTIVE_SPACE:-<space>}" "the space ${_ANFS_ACTIVE_SPACE:-${name:-at .}} has no id: it has no messages"
+  AM_SID="$_ANFS_ACTIVE_SID" AM_SPATH="$_ANFS_ACTIVE_SPACE"
 }
 
 # Who answers or sends: the actor as the events record them (the session), into AM_ACTOR
@@ -691,7 +695,8 @@ cmd_message_send() {
   [[ -n "$_ANFS_EV_SID" ]] || anfs_fail_next 1 "wsm id create $to" "the space $to has no id: it cannot be sent to"
   local tid="$_ANFS_EV_SID" tpath="$_ANFS_EV_SPATH" fs="" id us ms j first
   _am_who
-  if anfs_event_space_at "$PWD"; then fs="$_ANFS_EV_SPATH"; fi
+  declare -F anfs_active_space >/dev/null || source "$_ANFS_LIB_DIR/scope.sh"
+  if _ANFS_SPACE_OPT="" anfs_active_space --quiet; then fs="$_ANFS_ACTIVE_SPACE"; fi
   us="${EPOCHREALTIME//[!0-9]/}"; ms=$(( 10#$us / 1000 ))
   anfs_uuid7 "$ms"; id="$REPLY"
   _am_now
@@ -738,8 +743,10 @@ _am_ask() {
   fi
   us="${EPOCHREALTIME//[!0-9]/}"; ms=$(( 10#$us / 1000 ))
   anfs_uuid7 "$ms"; id="$REPLY"
+  # in the active space (the event's own: ANFS_SPACE, the directory), else this machine's
   local -a at=(--machine)
-  if anfs_event_space_at "$PWD" && [[ -n "$_ANFS_EV_SID" ]]; then at=(--at "$PWD"); fi
+  declare -F anfs_active_space >/dev/null || source "$_ANFS_LIB_DIR/scope.sh"
+  if _ANFS_SPACE_OPT="" anfs_active_space --quiet && [[ -n "$_ANFS_ACTIVE_SID" ]]; then at=(); fi
   anfs_event_log --strict "${at[@]}" message.sent "$id" kind=approval "step=$step" "job=$job" "job_dir=$dir" ${repos:+"repos=$repos"} ||
     anfs_fail 1 "the ask not written ($ANFS_EVENT_WHY): nothing asked"
   if anfs_json_on; then anfs_result id "$id" step "$step" job "$job" status sent
