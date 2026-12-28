@@ -1188,7 +1188,7 @@ _tc_kinds() {
     [[ -n "$sh" || -z "${cmds[show]:-}" ]] || sh=show
     [[ -n "$l" ]] || miss+=("list (${kn[$k]} list)")
     [[ -n "$sh" ]] || miss+=("show (${kn[$k]} show)")
-    # a state kind that is a part of another kind's records (dsm's item log: created, never
+    # a state kind that is a part of another kind's records (wim's log: created, never
     # listed) has what its commands give: a list and a show are not required of it
     if (( ${#miss[@]} )) && [[ "${kc[$k]}" == state ]]; then ok+=("$k (state${l:+, $l}${sh:+, $sh})")
     elif (( ${#miss[@]} )); then bad+=("$k: no $(_tc_join "${miss[@]}")")

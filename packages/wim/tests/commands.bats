@@ -101,6 +101,9 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ "$status" -eq 64 ]
   run wim validate
   [ "$status" -eq 0 ]
+  # the log is a noun of its own, the item its first argument (anfs-gptfs Q36): wim.log.create
+  [ "$(wim __schema | jq -r '.methods[] | select(.name | test("log")) | .name')" = wim.log.create ]
+  [ "$(wim __schema | jq -c '.methods[] | select(.name == "wim.log.create") | [.params[].name] | map(select(. == "item" or . == "text"))')" = '["item","text"]' ]
 }
 
 @test "list --at, unit list --at: the items and units as a past commit held them, from its files; no progress; each path the store's" {

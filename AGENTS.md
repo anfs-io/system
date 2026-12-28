@@ -3596,8 +3596,10 @@ is its verb's, and its short form (`ls` list, `rm` remove, `new` create, `set` u
 one. A new verb is added to the file, in core, before a command uses it; first look for one that
 means the same (a verb that would mean what one there means is that one). The tool's first kind's
 noun is implicit on the command line: it sets `CLI_NOUN=item` before its declarations, declares
-`cli_cmd "item list"` (and `"item log create"`, a sub-resource), and the command is typed `wim
-list` (or `wim item list`), runs `cmd_list`, and is the method `wim.item.list`, the noun in full.
+`cli_cmd "item list"`, and the command is typed `wim list` (or `wim item list`), runs `cmd_list`,
+and is the method `wim.item.list`, the noun in full. A resource inside another is a noun of its
+own, one deep, its parent the first argument: `cli_cmd "log create"` is `wim log create <item>`,
+the method `wim.log.create`.
 `anfs tool validate`'s `grammar` row holds a tool to it: the last word a verb (not its short form),
 every noun one its package's kinds name, no `--alias`, no `--grant read`, a `-n` verb
 `--changes`, and `CLI_NOUN` its first kind's noun.

@@ -50,7 +50,9 @@ a unit by hand. Every command has `--help`.
   change an item in one commit of their own. `wim promote <id>` makes an idea a plan;
   `wim promote <unit>#<slug>` makes a catalog row an item.
 - `wim log create <id> "<what happened>" [--more <file>]` writes a line in the item's log (its
-  `## Log`, or `<id>-<slug>.log.md` beside it).
+  `## Log`, or `<id>-<slug>.log.md` beside it), one commit with `Dsm-Item: <id>`; an agent adds
+  its own trailers with `--trailer` (once each: `--trailer "Co-Authored-By: ..."`), as on `wim
+  create --commit` and `wim update`.
 - **Aliases**: every active item has one, a plain word given it (`falcon`: list's ALIAS, show's
   Alias), unique among the active items and reused once an item closes. It works wherever an id
   does (`wim show falcon`, `wim update falcon state=done`, `dsm ask falcon`); an alias no active item

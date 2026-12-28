@@ -27,7 +27,7 @@ It depends on dsm (and sqlite3, through it).
 | `wim show <id\|alias\|unit\|unit#slug\|path> [--url]` | One item (by its id or an alias: `falcon`), unit or catalog row: its fields, its progress, its documents, what it names and what names it |
 | `wim create --kind k --unit u "<title>"` | A new item with a fresh id and, when active, an alias: a word of core's list no active item has (`--alias`: its own) |
 | `wim update <id> <field>=<value>... [--note] [--if <version>]` (typed `set`) | An item's fields, one commit with its trailer (`--if`: only if the item is at the `version` its show or list gave, else 75 and nothing written; a refused value names its field, under `--json` `{error, field, code}`): `state=` draft, ready, done or dropped (`closed:`, a log line), `priority=`, `assignee=`, `unit=`, `after=`, `tags=`, `alias=` |
-| `wim log create <id> <text>` | A line in the item's log, under today's entry |
+| `wim log create <item> <text> [--more <file>] [--trailer <text>]...` | A line in the item's log, under today's entry; one commit, `Dsm-Item:` and each `--trailer` (`wim.log.create`) |
 | `wim promote <id\|unit#slug>` | An idea made a plan; a catalog's row made an item |
 | `wim verify <id>` | The person's review of an item (refused for an agent) |
 | `wim list --unblocked` | What can start now: ready and not blocked, the first first |

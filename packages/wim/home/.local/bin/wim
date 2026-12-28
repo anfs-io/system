@@ -245,16 +245,19 @@ value's error names its field (--json: {error, field, code})." \
   --opt "--if version: Only if the item is at this version (75 when not)" \
   --example "wim update anfs-7k3q state=done --note 'merged in stack 0.9.0'" \
   --example "wim set anfs-7k3q priority=1 after=anfs-0ld1,anfs-f1x0"
-cli_group "item log" "An item's log: what happened, newest first"
-cli_cmd "item log create" "Add a line to an item's log: what happened
+# An item's log: a noun of its own, the item its first argument (anfs-gptfs Q28, Q36: wim.log.create)
+cli_group log "An item's log: what happened, newest first"
+cli_cmd "log create" "Add a line to an item's log: what happened
 
-The line goes in its ## Log (FORMAT.md 2.5) under today's entry, newest
+The line goes in ITEM's ## Log (FORMAT.md 2.5) under today's entry, newest
 first (the section and the entry made when missing), --more's text indented
 under it; a line its log has already changes nothing (a retry). One commit,
-as update's. Its prose is yours to write by hand; its state is wim update's." \
-  --arg "id" --arg "text..." "${_WIM_WRITE_OPTS[@]}" \
+as update's: Dsm-Item: ITEM, and each --trailer. Its prose is yours to write
+by hand; its state is wim update's." \
+  --arg "item" --arg "text..." "${_WIM_WRITE_OPTS[@]}" \
   --opt "--more file: More text under the line (- is stdin)" \
-  --example "wim log create anfs-7k3q 'r-20261224-1: fixed in anfs/kernel 1a2b3c4'"
+  --example "wim log create anfs-7k3q 'r-20261224-1: fixed in anfs/kernel 1a2b3c4'" \
+  --example "wim log create anfs-7k3q 'step 2 merged' --trailer 'Co-Authored-By: a <a@b>'"
 cli_cmd "item promote" "Make an item a plan: kind plan, and the plan's sections it lacks
 
 Spec (an acceptance line to write), Plan and Tasks go below its body (before
