@@ -1771,7 +1771,7 @@ gitsrc_stale() {
 # is a link, whatever its line says (`anfs setup --sources`, or a local --repo whose own organization.yml
 # names it by URL): it is a checkout elsewhere, someone's working copy (gitsrc_linked). Sources with uncommitted changes are
 # skipped and stay stale. False if any was skipped or failed. Each source whose HEAD moved (a
-# clone, a pull that brought commits) is a source.updated event in the machine scope (subject the
+# clone, a pull that brought commits) is a source.pulled event in the machine scope (subject the
 # id; from, to: the commits), when the tool has events.sh (anfs does).
 # --auto: skipped sources are reported in one line (via debug with GITSRC_QUIET_SKIPPED=true).
 gitsrc_update() {
@@ -2272,13 +2272,13 @@ _gitsrc_unpushed() {
 # difference, then records the current view: so an edit made by hand or by any tool, or a layer's
 # file changing (an organization.yml pulled, the tool's own list in a new release), is told at the
 # next `source list`, `organization list` or `source pull` (and at a command that edits).
-#   organization.added    subject the label; origin, resolve, priority, ui, layer, rank
+#   organization.created  subject the label; origin, resolve, priority, ui, layer, rank
 #   organization.removed  subject the label; what it had (no rank)
-#   organization.changed  subject the label; changed (the keys, comma-separated), each changed key
+#   organization.updated  subject the label; changed (the keys, comma-separated), each changed key
 #                         as its new value and <key>_was as its old one
-#   source.added          subject <org>/<label>; origin, url, ref, clone, layer, rank
+#   source.created        subject <org>/<label>; origin, url, ref, clone, layer, rank
 #   source.removed        subject <org>/<label>; what it had (no rank)
-#   source.changed        as organization.changed
+#   source.updated        as organization.updated
 # priority is the organisation's number (empty: none); rank the place among those both views
 # have. No record yet (or one in an older shape): it is made, and nothing is logged. Never
 # fails the caller. Call gitsrc_collect first.
@@ -2344,7 +2344,7 @@ _gitsrc_view_events() {
     if [[ -z "${o[$a]:-}" ]]; then
       kv=()
       for k in "${kl[@]}"; do kv+=("$k=${n[$a.$k]}"); done
-      anfs_event_log --machine "$noun.added" "$a" "${kv[@]}" "rank=$p"
+      anfs_event_log --machine "$noun.created" "$a" "${kv[@]}" "rank=$p"
       continue
     fi
     changed="" kv=()
@@ -2353,18 +2353,18 @@ _gitsrc_view_events() {
       changed+=",$k"; kv+=("$k=${n[$a.$k]}" "${k}_was=${o[$a.$k]}")
     done
     if [[ "${orank[$a]}" != "${nrank[$a]}" ]]; then changed+=,rank; kv+=("rank=$p" "rank_was=${orank[$a]}"); fi
-    [[ -z "$changed" ]] || anfs_event_log --machine "$noun.changed" "$a" "changed=${changed#,}" "${kv[@]}"
+    [[ -z "$changed" ]] || anfs_event_log --machine "$noun.updated" "$a" "changed=${changed#,}" "${kv[@]}"
   done
 }
 
-# source.updated for <id> when its HEAD is not <before> any more (events.sh's anfs_event_log, when
+# source.pulled for <id> when its HEAD is not <before> any more (events.sh's anfs_event_log, when
 # the tool sourced it; never fails the update)
 _gitsrc_moved() {
   declare -F anfs_event_log >/dev/null || return 0
   local after
   after=$(git -C "$3" rev-parse -q --verify HEAD 2>/dev/null) || return 0
   [[ "$after" != "$2" ]] || return 0
-  anfs_event_log --machine source.updated "$1" "from=$2" "to=$after"
+  anfs_event_log --machine source.pulled "$1" "from=$2" "to=$after"
 }
 
 # A local-path source lives where it is; without GITSRC_LINK_LOCAL it is linked into the repos

@@ -19,7 +19,7 @@ space, and the host) and who did it (the **actor**: you at a shell, or an agent 
  "data":{"package":"git","version":"0.7.0","from":"0.6.0"}}
 ```
 
-A type is a noun and a verb: `package.installed`, `source.updated`, `space.completed`,
+A type is a noun and a verb: `package.installed`, `source.pulled`, `space.completed`,
 `question.answered`. Its **severity** is `debug`, `info`, `warn` or `error`; a type whose verb is
 `failed`, `refused` or `denied` is an error unless the tool says otherwise.
 

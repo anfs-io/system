@@ -71,7 +71,7 @@ their own as they work, to the log of the space they ran in:
 
 | Event types | Written by |
 | --- | --- |
-| `organization.added`, `organization.removed`, `organization.changed`, `source.added`, `source.removed`, `source.changed`, `source.updated` | `anfs organization`, `anfs source` |
+| `organization.created`, `organization.removed`, `organization.updated`, `source.created`, `source.removed`, `source.updated`, `source.pulled` | `anfs organization`, `anfs source` |
 | `package.installed`, `package.removed`, `package.failed` | `ppm` |
 | `container.*`, `pod.*` | anfsd, from `podman events` |
 | `site.applied`, `site.failed`, `site.blocked` | cim |
@@ -83,13 +83,13 @@ name, or the source's id (`<org>/<label>`):
 
 | Event | When | Data |
 | --- | --- | --- |
-| `organization.added` | an organisation is in the merged view and was not | `origin`, `resolve` (`auto` or `explicit`), `priority` (empty: none), `ui` (`true` or `false`), `layer` (`default`, `org`, `machine`), `rank` (its place, 1 is first) |
+| `organization.created` | an organisation is in the merged view and was not | `origin`, `resolve` (`auto` or `explicit`), `priority` (empty: none), `ui` (`true` or `false`), `layer` (`default`, `org`, `machine`), `rank` (its place, 1 is first) |
 | `organization.removed` | an organisation was in the merged view and is not | what it had (no `rank`) |
-| `organization.changed` | an organisation's settings are not what they were | `changed` (the keys, comma-separated, `rank` among them), then each changed key as its new value and `<key>_was` as its old one |
-| `source.added` | a source is in the merged view and was not | `origin`, `url`, `ref` (empty: none), `clone`, `layer`, `rank` |
+| `organization.updated` | an organisation's settings are not what they were | `changed` (the keys, comma-separated, `rank` among them), then each changed key as its new value and `<key>_was` as its old one |
+| `source.created` | a source is in the merged view and was not | `origin`, `url`, `ref` (empty: none), `clone`, `layer`, `rank` |
 | `source.removed` | a source was in the merged view and is not | what it had (no `rank`) |
-| `source.changed` | as `organization.changed` | |
-| `source.updated` | `anfs source pull` moved a source's HEAD | `from` (the commit before, empty for a new clone), `to` |
+| `source.updated` | as `organization.updated` | |
+| `source.pulled` | `anfs source pull` moved a source's HEAD | `from` (the commit before, empty for a new clone), `to` |
 
 They are compared as the layers are merged: the tool's own list, the organisations'
 `organization.yml` and this machine's `machine.yml`, as `anfs organization list` and `anfs

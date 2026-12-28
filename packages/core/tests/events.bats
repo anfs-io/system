@@ -326,7 +326,7 @@ canonical() {
   emit report.closed r-1 commit=abc $'why=two\nlines'
   emit a.b 'with space'
   cd "$T/out"
-  emit --machine source.updated core from= to=bbb
+  emit --machine source.pulled core from= to=bbb
   emit a.b ''
   run all_lines
   [ "${#lines[@]}" -eq 5 ]
@@ -358,7 +358,7 @@ canonical() {
   cd "$SRC/spaces/tech"
   run emit ANFS_EVENT_SPOOL="$SP" ANFS_ACTOR=acme-agent:89abcdef report.closed r-1 to=file
   [ "$status" -eq 0 ] && [ -z "$output" ]
-  run emit ANFS_EVENT_SPOOL="$SP/" --machine source.updated core
+  run emit ANFS_EVENT_SPOOL="$SP/" --machine source.pulled core
   [ "$status" -eq 0 ] && [ -z "$output" ]
   cd "$T/out"
   run emit ANFS_EVENT_SPOOL="$SP" a.b x

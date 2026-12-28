@@ -222,8 +222,8 @@ workaround, a guess at another layer's intent); `agm interaction ls` lists them.
 
 The tools write what happened to an event log per space (`~/.local/state/anfs/events/`, one
 CloudEvent per line): `anfs organization` and
-`anfs source` (update, add, remove, a change to the settings) `organization.added`, `.removed`,
-`.changed` and `source.updated`, `source.added`, `source.removed`, `source.changed`, `ppm install` and `remove` `package.installed`, `package.removed` and
+`anfs source` (pull, create, remove, a change to the settings) `organization.created`, `.removed`,
+`.updated` and `source.pulled`, `source.created`, `source.removed`, `source.updated`, `ppm install` and `remove` `package.installed`, `package.removed` and
 `package.failed`. `wsm event ls` reads the active space, `anfs event ls` every space; `-f
 --once` waits for one (`wsm event ls -f --once --type run.completed --subject <run id>`). Every event has
 a severity (`debug`, `info`, `warn`, `error`; a failed verb is an error): `anfs event ls

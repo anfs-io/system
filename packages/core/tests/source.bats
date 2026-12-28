@@ -297,17 +297,17 @@ evdata() { cat "$ANFS_STATE_HOME"/events/machine/*.jsonl | yq -p json -r "select
   [[ "$stderr" == *"organisation lgat calls itself 'lgat-io' (its GitHub owner"* ]]
 }
 
-@test "update: source.updated (machine scope) for each source whose HEAD moved, from and to" {
+@test "update: source.pulled (machine scope) for each source whose HEAD moved, from and to" {
   acme
   "$ANFS" source pull </dev/null >/dev/null
   local before n
   before=$(git -C "$SOURCES/acme/tools" rev-parse HEAD)
-  [ "$(evs | grep -c 'source.updated')" = 2 ]
+  [ "$(evs | grep -c 'source.pulled')" = 2 ]
   upstream_commits acme tools 1
   n=$(( $(evs | wc -l) + 1 ))
   run "$ANFS" source pull </dev/null
   [ "$status" -eq 0 ]
-  [ "$(evs | tail -n +"$n")" = "io.anfs.source.updated acme/tools" ]
+  [ "$(evs | tail -n +"$n")" = "io.anfs.source.pulled acme/tools" ]
   [ "$(evdata "$n" from)" = "$before" ]
   [ "$(evdata "$n" to)" = "$(git -C "$SOURCES/acme/tools" rev-parse HEAD)" ]
   [ "$(evdata "$n" to)" != "$before" ]
@@ -645,14 +645,14 @@ declared() {
   [ -z "$(evs)" ]
 }
 
-@test "events: create and remove are source.added and source.removed, with their fields" {
+@test "events: create and remove are source.created and source.removed, with their fields" {
   mkdir -p "$T/dev/a" "$T/dev/b"
   org acme
   src acme/a origin="$T/dev/a"
   "$ANFS" source list >/dev/null </dev/null
   run "$ANFS" source create acme/b "$T/dev/b" </dev/null
   [ "$status" -eq 0 ]
-  [ "$(evs)" = "io.anfs.source.added acme/b" ]
+  [ "$(evs)" = "io.anfs.source.created acme/b" ]
   [ "$(evdata 1 origin)" = "$T/dev/b" ]
   [ "$(evdata 1 url)" = "$T/dev/b" ]
   [ "$(evdata 1 ref)" = "" ]
@@ -672,17 +672,17 @@ declared() {
   org acme
   run "$ANFS" source create acme/a "$T/dev/a" </dev/null
   [ "$status" -eq 0 ]
-  [ "$(evs)" = "io.anfs.source.added acme/a" ]
+  [ "$(evs)" = "io.anfs.source.created acme/a" ]
 }
 
-@test "events: update is source.changed, naming the keys with their new and old values" {
+@test "events: update is source.updated, naming the keys with their new and old values" {
   mkdir -p "$T/dev/a" "$T/dev/b"
   org acme
   src acme/a origin="$T/dev/a"
   "$ANFS" source list >/dev/null </dev/null
   run "$ANFS" source update acme/a "origin=$T/dev/b" </dev/null
   [ "$status" -eq 0 ]
-  [ "$(evs)" = "io.anfs.source.changed acme/a" ]
+  [ "$(evs)" = "io.anfs.source.updated acme/a" ]
   [ "$(evdata 1 changed)" = origin,url ]
   [ "$(evdata 1 origin)" = "$T/dev/b" ]
   [ "$(evdata 1 origin_was)" = "$T/dev/a" ]
@@ -705,9 +705,9 @@ declared() {
   printf 'organizations:\n  acme:\n    sources:\n      b: {origin: %s/dev/b, ref: v9}\n      a: {origin: %s/dev/a}\n      c: {origin: %s/dev/c}\n' "$T" "$T" "$T" > "$LIST"
   run "$ANFS" source list </dev/null
   [ "$status" -eq 0 ]
-  [ "$(evs | sort)" = "$(printf 'io.anfs.source.added acme/c\nio.anfs.source.changed acme/a\nio.anfs.source.changed acme/b')" ]
+  [ "$(evs | sort)" = "$(printf 'io.anfs.source.created acme/c\nio.anfs.source.updated acme/a\nio.anfs.source.updated acme/b')" ]
   local n
-  n=$(evs | grep -n 'changed acme/b' | cut -d: -f1)
+  n=$(evs | grep -n 'updated acme/b' | cut -d: -f1)
   [ "$(evdata "$n" changed)" = "ref,rank" ]
   [ "$(evdata "$n" rank)" = 2 ]
   [ "$(evdata "$n" rank_was)" = 3 ]

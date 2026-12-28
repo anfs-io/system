@@ -73,13 +73,13 @@ API, as the dashboard or a script using the SDK would.
 2. **The tool does its work.** `anfs organization create` writes the organisation into
    `~/.config/anfs/machine.yml`, clones its `.anfs` repository and links its `organization.yml`.
 3. **Events are logged.** Comparing the organisations and sources before and after, anfs logs
-   one event for each change: `organization.added`, and `source.added` for each of its sources.
+   one event for each change: `organization.created`, and `source.created` for each of its sources.
    They are appended to this machine's event log, since an organisation belongs to the machine,
    not to a space.
 4. **anfsd publishes them to the bus.** anfsd watches the event log and publishes each new line
    to the stream `ANFS`, where every subscriber on this host, and on a hub this host joined for
    the space, can read it (below).
-5. **Subscribers react.** The dashboard subscribes to the bus; when `organization.added` arrives
+5. **Subscribers react.** The dashboard subscribes to the bus; when `organization.created` arrives
    it reads the sources again, and the new organisation appears without a refresh. anfsd's own
    rules subscribe too, and an agent waiting on an event (`anfs event ls -f --once`) wakes.
 

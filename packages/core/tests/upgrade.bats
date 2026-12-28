@@ -114,7 +114,7 @@ hook_on() {
   fi
 }
 
-# The upgrade's events, in order (source.updated, the source pull's, left out)
+# The upgrade's events, in order (source.pulled, the source pull's, left out)
 events() { cat "$EVENTS"/*.jsonl 2>/dev/null | jq -r '.type | sub("^io.anfs."; "") | select(startswith("upgrade."))' | paste -sd ' ' -; }
 
 @test "--policy: core's defaults, each value's layer; machine.yml's over them" {

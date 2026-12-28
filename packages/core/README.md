@@ -117,8 +117,8 @@ Commands: `anfs organization create <name> [<origin>] [--resolve auto] [--priori
 `remove`, `list`, `show`, `set <name> origin|resolve|priority|ui <value>`, `migrate`; `anfs source
 add <org>/<label> [<origin>]`, `remove` (a declared one: `clone: false`), `list`, `show`, `set
 <org>/<label> origin|ref|clone <value>`, `update`, `push`, `ssh`, `install`. An empty value takes a
-key off. Each change is an event: `organization.added|removed|changed`,
-`source.added|removed|changed|updated`.
+key off. Each change is an event: `organization.created|removed|updated`,
+`source.created|removed|updated|pulled`.
 
 **Following a tag or a branch.** `anfs source update anfs/kernel ref=v0.50.0`: `anfs source pull`
 then fetches the tags (those the remote deleted pruned) and checks the tag out detached, or a
@@ -134,6 +134,6 @@ core's (`lib/anfs/job.sh`).
 trips are in the anfs-dev source.
 
 **Events** (`lib/anfs/events.sh`): `anfs_event_log` appends one CloudEvent per line to
-`~/.local/state/anfs/events/<space id>/<YYYY-MM>.jsonl` (`host/` outside any space); `anfs organization` and `anfs source` `organization.added|removed|changed` and `source.added|removed|changed|updated` (the merged view, last seen in `$XDG_STATE_HOME/anfs/sources.view`), ppm `package.*`. `anfs event ls [SPEC...] [--all]` reads every space and
+`~/.local/state/anfs/events/<space id>/<YYYY-MM>.jsonl` (`host/` outside any space); `anfs organization` and `anfs source` `organization.created|removed|updated` and `source.created|removed|updated|pulled` (the merged view, last seen in `$XDG_STATE_HOME/anfs/sources.view`), ppm `package.*`. `anfs event ls [SPEC...] [--all]` reads every space and
 the machine scope (SPECs resolved by wsm), with `--type`, `--subject`, `--since`, `--by`, the page
 by id (`--limit`, `--after` a page's `next_cursor`), `--json`, and `-f [--once]` to follow or wait. `ANFS_EVENT_LOG=off` turns it off. AGENTS.md "Events".

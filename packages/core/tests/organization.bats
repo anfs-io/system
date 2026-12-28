@@ -319,22 +319,22 @@ Y
 
 # --- events -------------------------------------------------------------------------------------
 
-@test "events: organization.added, changed (changed=, <k>_was), removed with their fields" {
+@test "events: organization.created, changed (changed=, <k>_was), removed with their fields" {
   # the first run records the view and logs nothing
   A organization list >/dev/null
   [ -f "$ST/anfs/sources.view" ]
   [ -z "$(evs | grep '^organization\.')" ]
   A organization create acme --priority 2 >/dev/null
-  evs | grep -qx 'organization.added acme'
-  [ "$(evdata organization.added acme)" = "$(printf 'origin=acme\nresolve=explicit\npriority=2\nui=false\nlayer=machine\nrank=1')" ]
-  evs | grep -qx 'source.added acme/anfs'
+  evs | grep -qx 'organization.created acme'
+  [ "$(evdata organization.created acme)" = "$(printf 'origin=acme\nresolve=explicit\npriority=2\nui=false\nlayer=machine\nrank=1')" ]
+  evs | grep -qx 'source.created acme/anfs'
   A organization update acme resolve=auto >/dev/null
   A organization update acme ui=true >/dev/null
-  [ "$(evdata organization.changed acme)" = "$(printf 'changed=ui\nui=true\nui_was=false')" ]
+  [ "$(evdata organization.updated acme)" = "$(printf 'changed=ui\nui=true\nui_was=false')" ]
   A organization update acme priority= >/dev/null
-  [ "$(evdata organization.changed acme)" = "$(printf 'changed=priority\npriority=\npriority_was=2')" ]
+  [ "$(evdata organization.updated acme)" = "$(printf 'changed=priority\npriority=\npriority_was=2')" ]
   A organization update anfs priority=1 >/dev/null
-  [ "$(evdata organization.changed anfs)" = "$(printf 'changed=priority,rank\npriority=1\npriority_was=\nrank=1\nrank_was=2')" ]
+  [ "$(evdata organization.updated anfs)" = "$(printf 'changed=priority,rank\npriority=1\npriority_was=\nrank=1\nrank_was=2')" ]
   A organization remove -y acme >/dev/null
   evs | grep -qx 'organization.removed acme'
   [ "$(evdata organization.removed acme)" = "$(printf 'origin=acme\nresolve=auto\npriority=\nui=true\nlayer=machine')" ]
@@ -346,7 +346,7 @@ Y
   A organization list >/dev/null
   yq -i '.organizations.acme.resolve = "auto"' "$LIST"
   A organization list >/dev/null
-  [ "$(evdata organization.changed acme)" = "$(printf 'changed=resolve\nresolve=auto\nresolve_was=explicit')" ]
+  [ "$(evdata organization.updated acme)" = "$(printf 'changed=resolve\nresolve=auto\nresolve_was=explicit')" ]
   n=$(evs | wc -l)
   yq -i '.organizations.acme.resolve = "explicit"' "$LIST"
   ANFS_EVENT_LOG=off A organization list >/dev/null

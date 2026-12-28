@@ -265,7 +265,7 @@ view() {
   grep -q more "$T/repos/a/tools/README"
 }
 
-@test "update logs source.updated (machine scope) for each source whose HEAD moved, and only those" {
+@test "update logs source.pulled (machine scope) for each source whose HEAD moved, and only those" {
   local ev
   remote a .anfs </dev/null >/dev/null; remote b .anfs </dev/null >/dev/null
   org a; org b
@@ -274,17 +274,17 @@ view() {
   source "$BATS_TEST_DIRNAME/../../../distro/lib/anfs/events.sh"
   ANFS_EVENT_HOME="$T/state/events" ANFS_ACTOR=shell:t
   gitsrc_update >/dev/null
-  ev() { cat "$T/state/events/machine/"*.jsonl 2>/dev/null | yq -p json -oy -r 'select(.type == "io.anfs.source.updated") | [.type, .subject, .data.from, .data.to] | join(" ")'; }
+  ev() { cat "$T/state/events/machine/"*.jsonl 2>/dev/null | yq -p json -oy -r 'select(.type == "io.anfs.source.pulled") | [.type, .subject, .data.from, .data.to] | join(" ")'; }
   # the two clones
   [ "$(ev | wc -l | tr -d ' ')" = 2 ]
-  [ "$(ev | sed -n 1p)" = "io.anfs.source.updated a/anfs  $(git -C "$T/repos/a/anfs" rev-parse HEAD)" ]
+  [ "$(ev | sed -n 1p)" = "io.anfs.source.pulled a/anfs  $(git -C "$T/repos/a/anfs" rev-parse HEAD)" ]
   local old
   old=$(git -C "$T/repos/a/anfs" rev-parse HEAD)
   upstream a .anfs
   gitsrc_update >/dev/null
   # a moved, b did not
   [ "$(ev | wc -l | tr -d ' ')" = 3 ]
-  [ "$(ev | tail -1)" = "io.anfs.source.updated a/anfs $old $(git -C "$T/repos/a/anfs" rev-parse HEAD)" ]
+  [ "$(ev | tail -1)" = "io.anfs.source.pulled a/anfs $old $(git -C "$T/repos/a/anfs" rev-parse HEAD)" ]
   ANFS_EVENT_LOG=off
   upstream a .anfs again
   gitsrc_update >/dev/null
