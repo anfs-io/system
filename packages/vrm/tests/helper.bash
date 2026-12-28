@@ -29,6 +29,7 @@ vrm_setup() {
   local rpkg
   rpkg=$(cd -P "$VPKG/../rsm" && pwd -P)
   ln -sfn "$rpkg/home/.local/bin/rsm" "$HOME/.local/bin/rsm"
+  mkdir -p "$HOME/.local/lib/anfs/tools"
   ln -sfn "$rpkg/home/.local/lib/anfs/tools/rsm" "$HOME/.local/lib/anfs/tools/rsm"
   ln -sfn "$rpkg/home/.config/anfs/tools/rsm/rsm.env" "$HOME/.config/anfs/tools/rsm/rsm.env"
   ln -s "$VPKG/home/.local/bin/vrm" "$HOME/.local/bin/vrm"

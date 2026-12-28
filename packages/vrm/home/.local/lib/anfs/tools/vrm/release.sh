@@ -272,8 +272,8 @@ _vr_missing() {
 # --- The docs store (dsm's) ---------------------------------------------------------------------
 
 # The store into VS_JSON (dsm store list --json's entry) and VS_DIR: --store's (its label or its
-# repository id), --space's, --repo's, else the one the current directory is in (its tree or one
-# of its repos), else the only one. 1 with REPLY why when there is none
+# repository id), --repo's, the active space's (--space, ANFS_SPACE), else the one the current
+# directory is in (its tree or one of its repos, else its space's), else the only one. 1 with REPLY why when there is none
 _vr_store() {
   local all want="${CLI_OPT[store]:-}" space="${CLI_OPT[space]:-}" repo="${CLI_OPT[repo]:-}" here n
   VS_JSON="" VS_DIR=""
@@ -282,13 +282,21 @@ _vr_store() {
   all=$(jq -c '[.[] | select((.kind // "docs") == "docs")]' <<< "$all")
   if [[ -n "$want" ]]; then
     VS_JSON=$(jq -c --arg w "$want" 'map(select(.store == $w or .source_id == $w)) | first // empty' <<< "$all")
-  elif [[ -n "$space" ]]; then
-    VS_JSON=$(jq -c --arg w "$space" 'map(select(.space == $w or .id == $w)) | first // empty' <<< "$all")
   elif [[ -n "$repo" ]]; then
     VS_JSON=$(jq -c --arg w "$repo" 'map(select(.source_id == $w)) | first // empty' <<< "$all")
+  elif [[ -n "$space" || -n "${ANFS_SPACE:-}" ]]; then
+    # the active space's (scope.sh's: --space, a path or a space id, else ANFS_SPACE)
+    declare -F anfs_active_space >/dev/null || source "$_ANFS_LIB_DIR/scope.sh"
+    anfs_active_space || { REPLY="${_ANFS_ACTIVE_WHY:-no space ${space:-$ANFS_SPACE}}"; return 1; }
+    VS_JSON=$(jq -c --arg w "$_ANFS_ACTIVE_SPACE" 'map(select(.space == $w)) | first // empty' <<< "$all")
   else
     here=$(cd -P . && pwd -P)
     VS_JSON=$(jq -c --arg h "$here" 'map(select(. as $s | ([$s.source] + ($s.repos // [])) | any(. as $d | $h == $d or ($h | startswith($d + "/"))))) | first // empty' <<< "$all")
+    # else the current directory's space's (a space's subdirectory, a job's worktree)
+    if [[ -z "$VS_JSON" ]]; then
+      declare -F anfs_active_space >/dev/null || source "$_ANFS_LIB_DIR/scope.sh"
+      ! anfs_space_at "$PWD" || VS_JSON=$(jq -c --arg w "$_ANFS_ACTIVE_SPACE" 'map(select(.space == $w)) | first // empty' <<< "$all")
+    fi
     if [[ -z "$VS_JSON" ]]; then
       n=$(jq length <<< "$all")
       [[ "$n" != 1 ]] || VS_JSON=$(jq -c '.[0]' <<< "$all")

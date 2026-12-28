@@ -157,16 +157,25 @@ _cx_space() {
   _cx_space_row "$REPLY"
 }
 
-# The row of _CX_SPACES of space <spec> (as _cx_space takes it; empty: the current
-# directory's) into REPLY; 1 when there is none
+# The row of _CX_SPACES of space <spec> (as _cx_space takes it: a path, a space id, a name; empty:
+# the active space, scope.sh's anfs_active_space: ANFS_SPACE, else the current directory's, or the
+# nearest space above it with a context) into REPLY; 1 when there is none
 _cx_space_find() {
-  local spec="${1:-}" here
+  local spec="${1:-}" sp=""
   _cx_spaces_load
+  declare -F anfs_active_space >/dev/null || source "$_ANFS_LIB_DIR/scope.sh"
   if [[ -n "$spec" ]]; then
-    REPLY=$(jq -c --arg s "$spec" '(map(select(.space == $s)) | first) // (map(select(.space | split("/") | last == $s)) | if length == 1 then first else empty end) // empty' <<< "$_CX_SPACES")
+    ! anfs_active_space --space "$spec" --quiet || sp="$_ANFS_ACTIVE_SPACE"
+    REPLY=$(jq -c --arg s "$spec" --arg p "$sp" '(map(select(.space == $p or .space == $s)) | first) // (map(select(.space | split("/") | last == $s)) | if length == 1 then first else empty end) // empty' <<< "$_CX_SPACES")
   else
-    here=$(pwd -P)
-    REPLY=$(jq -c --arg h "$here/" 'map(select(.dir != null) | select(.dir as $d | $h | startswith(($d | rtrimstr("/")) + "/"))) | sort_by(.dir | length) | last // empty' <<< "$_CX_SPACES")
+    REPLY=""
+    if _ANFS_SPACE_OPT="" anfs_active_space; then
+      REPLY=$(jq -c --arg p "$_ANFS_ACTIVE_SPACE/" 'map(select(.space as $s | $p | startswith($s + "/"))) | sort_by(.space | length) | last // empty' <<< "$_CX_SPACES")
+    elif [[ -n "${ANFS_SPACE:-}" ]]; then
+      return 1
+    fi
+    # else the deepest one whose directory (dsm's) holds the current one
+    [[ -n "$REPLY" ]] || REPLY=$(jq -c --arg h "$(pwd -P)/" 'map(select(.dir != null) | select(.dir as $d | $h | startswith(($d | rtrimstr("/")) + "/"))) | sort_by(.dir | length) | last // empty' <<< "$_CX_SPACES")
   fi
   [[ -n "$REPLY" ]]
 }

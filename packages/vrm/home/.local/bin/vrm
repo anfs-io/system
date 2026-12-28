@@ -38,7 +38,7 @@ set -euo pipefail
 # <prefix>/bin/anfs, its links followed until one has it (core AGENTS.md, "Where the library is")
 _anfs_lib=${ANFS_LIB:-}
 if [ -z "$_anfs_lib" ] && _anfs_lib=$(command -v anfs); then
-  while [ ! -d "${_anfs_lib%/*/*}/lib/anfs" ] && [ -L "$_anfs_lib" ]; do
+  while [ ! -f "${_anfs_lib%/*/*}/lib/anfs/paths.sh" ] && [ -L "$_anfs_lib" ]; do
     _anfs_l=$(readlink "$_anfs_lib"); case $_anfs_l in /*) _anfs_lib=$_anfs_l ;; *) _anfs_lib=${_anfs_lib%/*}/$_anfs_l ;; esac
   done
   _anfs_lib=${_anfs_lib%/*/*}/lib/anfs
@@ -77,7 +77,7 @@ CLI_DESCRIPTION="the release manager: a reconciled state, its parts versioned an
 CLI_COMMON="list status cut gate freeze record perf"
 
 _VR_STORE_OPTS=(--opt "--store name: The document store, by its label (dsm store list)"
-  --opt "--space id: The document store of this space"
+  --space "space: The document store of this space (default: ANFS_SPACE, else the current directory's)"
   --opt "--repo id: The store as a repository id (anfs/docs)")
 
 cli_cmd "release list" "The release resources in the sources: RELEASE VERSION PARTS
@@ -385,7 +385,7 @@ cmd_perf_list() {
 # the gate times it), its rows on stdout and only they: BENCHMARK SIZE MS (piped, TSV; --header a
 # first line of its keys; --json). Each row compared on stderr with the history's last release of
 # this host, the resource's perf thresholds (their defaults without perf:): a warning a row over
-# warn or fail, a note of the counts. Nothing written but the fixtures (BENCH_FIXTURES): the
+# warn or fail, a note of the counts. Nothing written but the fixtures (_BENCH_FIXTURES): the
 # history is appended by its release alone (the freeze, the gate's rows). No package: the
 # packages of the checkout that holds the resource; a directory with packages/ (a source, a
 # worktree of one): each of its packages. Exit 1 when a row fails

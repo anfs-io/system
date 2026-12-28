@@ -35,7 +35,7 @@ bench_start() {
 
 setup() {
   vrm_setup
-  export BENCH_T="$BATS_TEST_TMPDIR" BENCH_FIXTURES="$BATS_TEST_TMPDIR/fixtures" ACME_START=bench_start
+  export BENCH_T="$BATS_TEST_TMPDIR" _BENCH_FIXTURES="$BATS_TEST_TMPDIR/fixtures" ACME_START=bench_start
   acme_release
   P="$HOME/mine/packages/fast"
 }

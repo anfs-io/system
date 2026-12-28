@@ -16,6 +16,7 @@ cxm_setup() {
   local rsm
   rsm=$(cd -P "$_CXM_RSM" && pwd -P)
   rm -f "$HOME/.local/lib/anfs/tools/rsm" "$HOME/.local/bin/rsm" "$HOME/.config/anfs/tools/rsm/rsm.env"
+  mkdir -p "$HOME/.local/lib/anfs/tools"
   ln -s "$rsm/home/.local/lib/anfs/tools/rsm" "$HOME/.local/lib/anfs/tools/rsm"
   ln -s "$rsm/home/.local/bin/rsm" "$HOME/.local/bin/rsm"
   ln -s "$rsm/home/.config/anfs/tools/rsm/rsm.env" "$HOME/.config/anfs/tools/rsm/rsm.env"
