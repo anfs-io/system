@@ -11,7 +11,7 @@ bats_require_minimum_version 1.5.0
 setup() {
   pcm_setup
   unset ANFS_PCM_VOLUMES_DIR
-  export PCM_ORG=acme
+  export ANFS_SPACE=acme
   add_source a
   define "$T/src/a/containers" db 'services:
   db:

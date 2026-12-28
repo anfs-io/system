@@ -711,7 +711,8 @@ _tc_static() {
   done
   for n in $(anfs_tool_internal_settings "$env"); do [[ "$n" == _* ]] || vint+=" $n"; done
   local own="_${up#ANFS_}_"; [[ "$t" != anfs ]] || own="_ANFS_"
-  for n in $(grep -hoE "\\\$\\{${own}[A-Z0-9_]+:?[-=]" "${code[@]}" 2>/dev/null | sed -E 's/^\$\{//; s/:?[-=]$//' | sort -u); do
+  # only a default that is a value marks a hook: ${_T_X:-} is set -u's guard on a per-run variable
+  for n in $(grep -hoE "\\\$\\{${own}[A-Z0-9_]+:?[-=][^}]" "${code[@]}" 2>/dev/null | sed -E 's/^\$\{//; s/:?[-=].$//' | sort -u); do
     [[ "$decl" == *" $n "* ]] || vread+=" $n"
   done
   if [[ -n "$vbad$vint$vread" ]]; then
@@ -1210,7 +1211,7 @@ _tc_space() {
     if [[ -n "${dec[$fn]:-}" ]]; then ok+=("${of[$fn]}"); else bad+=("${of[$fn]}"); fi
   done
   if (( ${#bad[@]} )); then
-    _tc_row "$t" space fail "resolves a space, declares no --space or --organization: $(_tc_some "${bad[@]}")"
+    _tc_row "$t" space fail "resolves a space, declares no --space, --organization or SPACE argument: $(_tc_some "${bad[@]}")"
   elif (( ${#ok[@]} )); then
     _tc_row "$t" space ok "--space or --organization on $(_tc_some "${ok[@]}")"
   else

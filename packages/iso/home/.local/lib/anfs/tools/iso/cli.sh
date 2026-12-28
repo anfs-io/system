@@ -57,7 +57,7 @@ store does not have: iso catalog ls --status=missing" \
 An id, or a glob over the ids. A product shows its find: steps and templates,
 then per architecture the release found; a fixed entry its URLs and sum, and
 the other ids that name the same file." --arg "iso..." \
-    --detail "$ANFS_ISO_SHOW_DETAIL" --detail-json array
+    --detail "$_ISO_SHOW_DETAIL" --detail-json array
   cli_cmd "catalog create" "Add an entry of your own, from a URL or a file
 
 In ~/.config/anfs/isos.yml, first in priority. A URL is recorded, and fetched

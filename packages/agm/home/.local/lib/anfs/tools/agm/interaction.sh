@@ -51,7 +51,8 @@ dispatched run it prints the line instead (a warning, exit 0)" \
   --opt "--why TEXT: Why a structured exchange would pay" \
   --opt "--cost TEXT: What it cost as it happened: person relays, days waiting, tokens, rework" \
   --opt "--rot ROT: Return on tokens of a structured exchange: high, medium or low" \
-  --opt "--link REF...: A path, URL or id it is about; may be repeated"
+  --opt "--link REF...: A path, URL or id it is about; may be repeated" \
+  --space "space: The space it is created in (default: ANFS_SPACE, else the current directory's)"
 cli_cmd "interaction list" "The candidates created, newest last
 
 The candidates created, newest last: INTERACTION (when it was created) SPACE
@@ -100,13 +101,14 @@ cmd_interaction_create() {
   while IFS= read -r l; do [[ -z "$l" ]] || _ai_text link "$l"; done <<< "$links"
 
   # Where from: as an event's (events.sh)
-  # the active space (scope.sh's anfs_active_space): ANFS_SPACE, else the directory
+  # the active space (scope.sh's anfs_active_space): --space, ANFS_SPACE, else the directory
   local arc=0
   declare -F anfs_active_space >/dev/null || source "$_ANFS_LIB_DIR/scope.sh"
-  _ANFS_SPACE_OPT="" anfs_active_space --quiet || arc=$?
+  anfs_active_space --quiet || arc=$?
   case "$arc" in
     0) sid="$_ANFS_ACTIVE_SID" spath="$_ANFS_ACTIVE_SPACE" ;;
-    2) anfs_warn "ANFS_SPACE=$ANFS_SPACE names no space: created in the machine scope" ;;
+    2) [[ -z "${_ANFS_SPACE_OPT:-}" ]] || anfs_fail_next 1 "wsm ls" "$_ANFS_ACTIVE_WHY"
+       anfs_warn "ANFS_SPACE=$ANFS_SPACE names no space: created in the machine scope" ;;
     *) if anfs_event_space_at "$PWD"; then sid="$_ANFS_EV_SID" spath="$_ANFS_EV_SPATH"; fi ;;
   esac
   if [[ -n "$spath" ]]; then _anfs_ev_text_ok "$spath" spacepath || spath=""; fi

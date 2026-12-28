@@ -106,13 +106,13 @@ t() {
   [[ "$output" != *"ANFS_FAKE_CONFIG_HOME"$'\t'* ]]
 }
 
-@test "--json: name value from tool file; file is null for env, the shipped file for default" {
+@test "--json: name value from tool file class default; file is null for env, the shipped file for default" {
   printf 'FAKE_DIR=/srv/x\n' > "$CFG/anfs/tools/fake/fake.local.env"
   t FAKE_ON=2 fake config list --json
   [ "$status" -eq 0 ]
-  [[ "$output" == '[{"name":"FAKE_X","value":"120","from":"default","tool":"fake","file":"'"$CFG/anfs/tools/fake/fake.env"'"},'* ]]
-  [[ "$output" == *'{"name":"FAKE_DIR","value":"/srv/x","from":"local","tool":"fake","file":"'"$CFG/anfs/tools/fake/fake.local.env"'"}'* ]]
-  [[ "$output" == *'{"name":"FAKE_ON","value":"2","from":"env","tool":"fake","file":null}'* ]]
+  [[ "$output" == '[{"name":"FAKE_X","value":"120","from":"default","tool":"fake","file":"'"$CFG/anfs/tools/fake/fake.env"'","class":"setting","default":"120"},'* ]]
+  [[ "$output" == *'{"name":"FAKE_DIR","value":"/srv/x","from":"local","tool":"fake","file":"'"$CFG/anfs/tools/fake/fake.local.env"'","class":"setting",'* ]]
+  [[ "$output" == *'{"name":"FAKE_ON","value":"2","from":"env","tool":"fake","file":null,'* ]]
   [[ "$output" == *'{"name":"FAKE_EMPTY","value":null,"from":"default",'* ]]
 }
 
@@ -289,12 +289,12 @@ t() {
   ln -s "$PKGS/pcm/home/.config/anfs/tools/pcm/pcm.env" "$CFG/anfs/tools/pcm/pcm.env"
   printf 'ANFS_PCM_HEALTH_TIMEOUT=300\n' > "$CFG/anfs/tools/pcm/pcm.local.env"
   t anfs config list --all
-  [[ "$output" == *$'\n'"ANFS_PCM_HEALTH_TIMEOUT"$'\t'"300"$'\t'"local"$'\t'"pcm"$'\n'* ]]
+  [[ "$output" == *$'\n'"ANFS_PCM_HEALTH_TIMEOUT"$'\t'"setting"$'\t'"300"$'\t'"local"$'\t'"pcm"$'\n'* ]]
   [[ "$output" == *$'\n'"FAKE_X"$'\t'*$'\t'"fake"* ]]
   t anfs config list --all --json
   [[ "$output" == *'{"name":"ANFS_PCM_HEALTH_TIMEOUT","value":"300","from":"local","tool":"pcm","file":'* ]]
   t anfs config list --all --tool=pcm --from=local
-  [ "$output" = $'ANFS_PCM_HEALTH_TIMEOUT\t300\tlocal\tpcm' ]
+  [ "$output" = $'ANFS_PCM_HEALTH_TIMEOUT\tsetting\t300\tlocal\tpcm' ]
   # a tool's files moved by its *_CONFIG_HOME
   mv "$CFG/anfs/tools/fake" "$HOME/elsewhere"
   t ANFS_FAKE_CONFIG_HOME="$HOME/elsewhere" anfs config list --all

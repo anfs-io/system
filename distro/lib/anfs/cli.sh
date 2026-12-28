@@ -151,8 +151,9 @@
 #   __commits                each --writes-source command's name, a NUL after each
 #   __changes                each --changes command's name, a NUL after each
 #   __spaces                 each command's name, its function and what it declares of --space
-#                            and --organization (space, organization, both space-separated, or a
-#                            list's space key: filter), tab-separated, a NUL after each
+#                            and --organization (space, organization, both space-separated, a
+#                            list's space key: filter, its SPACE argument: argument),
+#                            tab-separated, a NUL after each
 #   __grammar                each command's name, full words, declared aliases and grant,
 #                            --changes, --passthrough and CLI_NOUN, US-separated, a NUL after
 #                            each (anfs tool validate's grammar row)
@@ -1524,6 +1525,10 @@ cli_dispatch() {
       [[ "${CLI_KIND[$t]}" == cmd ]] || continue
       d="${CLI_SPACE_DECL[$t]:-}"
       [[ " ${CLI_TABLE_KEYS[$t]:-} " != *" space "* ]] || d+="${d:+ }filter"
+      # its SPACE argument (space, [space], space...) names the space as --space would
+      [[ $'\n'"${CLI_ARGSPEC[$t]:-}" != *$'\n'space$'\n'* && $'\n'"${CLI_ARGSPEC[$t]:-}" != *$'\n'"[space]"$'\n'* &&
+         $'\n'"${CLI_ARGSPEC[$t]:-}" != *$'\n'"space..."$'\n'* && $'\n'"${CLI_ARGSPEC[$t]:-}" != *$'\n'"[space...]"$'\n'* ]] ||
+        d+="${d:+ }argument"
       printf '%s\t%s\t%s\0' "$t" "cmd_${t//[ -]/_}" "$d"
     done
     return 0

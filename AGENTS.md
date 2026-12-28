@@ -5573,7 +5573,7 @@ code by path under a temp `HOME`, and `agm job run`/`env` and every test helper 
   ```bash
   _anfs_lib=${ANFS_LIB:-}
   if [ -z "$_anfs_lib" ] && _anfs_lib=$(command -v anfs); then
-    while [ ! -d "${_anfs_lib%/*/*}/lib/anfs" ] && [ -L "$_anfs_lib" ]; do
+    while [ ! -f "${_anfs_lib%/*/*}/lib/anfs/paths.sh" ] && [ -L "$_anfs_lib" ]; do
       _anfs_l=$(readlink "$_anfs_lib"); case $_anfs_l in /*) _anfs_lib=$_anfs_l ;; *) _anfs_lib=${_anfs_lib%/*}/$_anfs_l ;; esac
     done
     _anfs_lib=${_anfs_lib%/*/*}/lib/anfs
@@ -5602,7 +5602,8 @@ code by path under a temp `HOME`, and `agm job run`/`env` and every test helper 
   tool sources `bash.sh` and `paths.sh` from `$_anfs_lib` (the preamble's) and everything else
   from `$_ANFS_LIB_DIR`. Its own library directory is
   `anfs_lib_dir <name>` (pcm, pmm, tsm): the job's copy of the directory link
-  `$ANFS_LIB_ROOT/<name>`, else the installed one. A tool's extensions, `lib/<name>.d/<package>`,
+  `~/.local/lib/anfs/tools/<name>` (the paths register's `tool` activity, its `lib` base), else
+  the installed one. A tool's extensions, `lib/<name>.d/<package>`,
   are `anfs_lib_ext <name>`: each contributor's directory as `anfs_lib_dir` maps it (ppm's).
 - A tool the job does not have runs as installed, with the job's `lib/anfs` when the job has core.
 - **Environment only**: `ANFS_JOB` and `ANFS_JOB_TMP_DIR` in a settings file are
@@ -5715,7 +5716,7 @@ distro/lib/anfs/     what every tool sources
                # <tool>.env; the environment wins; anfs's when sourced), anfs_conf_read <file>,
                # anfs_conf_files <tool>, anfs_conf_expand <value> (a leading ~), anfs_conf_env_only <name>,
                # _ANFS_CONF_LOADED (the names it exported).
-               # ANFS_LIB_ROOT (~/.local/lib, the one place it is written), _ANFS_LIB_DIR (the lib/anfs
+               # _ANFS_LIB_LOCAL (~/.local/lib, the adapters' place), _ANFS_LIB_DIR (the lib/anfs
                # the rest is sourced from), anfs_lib_dir <name>, anfs_lib_ext <name> (lib/<name>.d/*); under
                # ANFS_JOB it hands over to the job's paths.sh first
   config.sh    # the `config` group (Configuration): anfs_config_declare (cmd_config_list/get/set/
@@ -5790,7 +5791,9 @@ core's tree by a path relative to itself (`$_ANFS_LIB_DIR/..`): through `_ANFS_C
   hooks (anfs/claude's, anfs/opencode's, anfs/pi's), the git hook runner and its pieces find `lib/anfs` as
   `ANFS_LIB` when it is set (as Ruby finds a library through `RUBYLIB`: a checkout's
   `distro/lib/anfs`, for live changes), else the installed anfs's: `<prefix>/lib/anfs` beside the
-  `anfs` on PATH (`<prefix>/bin/anfs`), its links followed until a prefix has one. That is
+  `anfs` on PATH (`<prefix>/bin/anfs`), its links followed until a prefix has one (its
+  `lib/anfs/paths.sh`: `~/.local/lib/anfs` is the tools' libraries, never core's, and a package's
+  `home/.local/lib/anfs` holds its own, so a directory alone says nothing). That is
   Homebrew's prefix (`$(brew --prefix)/lib/anfs`, the same path across upgrades) or, on a
   developer's machine, the core checkout's `distro/` (`~/.local/bin/anfs` a link to its
   `distro/bin/anfs`). No prefix is written into a tool: it differs on macOS and Linux, and a

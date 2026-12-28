@@ -101,6 +101,7 @@ space at . (its coordinator hears the outcome)" \
   --opt "--kind KIND: note (the default) or report" \
   --opt "--ask STEP: Ask the person for merge, install or push of --job" \
   --opt "--job JOB: The job (agm job ls)" --opt "--repo REPO...: One of its repos (again for more)" \
+  --space "space: The space it is sent from (default: ANFS_SPACE, else the current directory's)" \
   --arg "[text...]" \
   --example "agm message send --to anfs 'agm apply drops a skill: see lgat-x1y2z'" \
   --example "agm message send --to anfs --kind report - < report.md"
@@ -696,7 +697,7 @@ cmd_message_send() {
   local tid="$_ANFS_EV_SID" tpath="$_ANFS_EV_SPATH" fs="" id us ms j first
   _am_who
   declare -F anfs_active_space >/dev/null || source "$_ANFS_LIB_DIR/scope.sh"
-  if _ANFS_SPACE_OPT="" anfs_active_space --quiet; then fs="$_ANFS_ACTIVE_SPACE"; fi
+  if anfs_active_space --quiet; then fs="$_ANFS_ACTIVE_SPACE"; fi
   us="${EPOCHREALTIME//[!0-9]/}"; ms=$(( 10#$us / 1000 ))
   anfs_uuid7 "$ms"; id="$REPLY"
   _am_now
@@ -746,7 +747,7 @@ _am_ask() {
   # in the active space (the event's own: ANFS_SPACE, the directory), else this machine's
   local -a at=(--machine)
   declare -F anfs_active_space >/dev/null || source "$_ANFS_LIB_DIR/scope.sh"
-  if _ANFS_SPACE_OPT="" anfs_active_space --quiet && [[ -n "$_ANFS_ACTIVE_SID" ]]; then at=(); fi
+  if anfs_active_space --quiet && [[ -n "$_ANFS_ACTIVE_SID" ]]; then at=(--at "$_ANFS_ACTIVE_DIR"); fi
   anfs_event_log --strict "${at[@]}" message.sent "$id" kind=approval "step=$step" "job=$job" "job_dir=$dir" ${repos:+"repos=$repos"} ||
     anfs_fail 1 "the ask not written ($ANFS_EVENT_WHY): nothing asked"
   if anfs_json_on; then anfs_result id "$id" step "$step" job "$job" status sent

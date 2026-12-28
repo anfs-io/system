@@ -73,7 +73,7 @@ set -euo pipefail
 # <prefix>/bin/anfs, its links followed until one has it (core AGENTS.md, "Where the library is")
 _anfs_lib=${ANFS_LIB:-}
 if [ -z "$_anfs_lib" ] && _anfs_lib=$(command -v anfs); then
-  while [ ! -d "${_anfs_lib%/*/*}/lib/anfs" ] && [ -L "$_anfs_lib" ]; do
+  while [ ! -f "${_anfs_lib%/*/*}/lib/anfs/paths.sh" ] && [ -L "$_anfs_lib" ]; do
     _anfs_l=$(readlink "$_anfs_lib"); case $_anfs_l in /*) _anfs_lib=$_anfs_l ;; *) _anfs_lib=${_anfs_lib%/*}/$_anfs_l ;; esac
   done
   _anfs_lib=${_anfs_lib%/*/*}/lib/anfs
@@ -183,7 +183,7 @@ in_paths() {
   [ "${lines[0]}" = "$SRC/anfs/kernel/distro/lib/anfs" ]
   [ "${lines[1]}" = "$HOME/.local/lib/anfs/tools/pcm" ]
   [ "${lines[2]}" = "$HOME/.local/lib/anfs/tools/tsm" ]
-  ANFS_JOB=j in_paths 'echo "$_ANFS_LIB_DIR"; anfs_lib_dir pcm; anfs_lib_dir tsm; echo "$ANFS_LIB_ROOT"'
+  ANFS_JOB=j in_paths 'echo "$_ANFS_LIB_DIR"; anfs_lib_dir pcm; anfs_lib_dir tsm; echo "$_ANFS_LIB_LOCAL"'
   [ "${lines[0]}" = "$JOB/kernel/distro/lib/anfs" ]
   [ "${lines[1]}" = "$JOB/kernel/packages/pcm/home/.local/lib/anfs/tools/pcm" ]
   [ "${lines[2]}" = "$HOME/.local/lib/anfs/tools/tsm" ]

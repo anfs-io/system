@@ -1122,10 +1122,10 @@ _anfs_iso_resolve() {
 # iso catalog show <id|glob>... (lib/anfs/detail.sh): each entry, iso catalog list's keys first
 # (iso: <org>/<id>, status, architecture, version, file, size, name, catalog), then its URLs and
 # sums; a product its find: steps and each architecture's release. --json: always an array
-ANFS_ISO_SHOW_DETAIL="iso:Name status architecture version file size:- name:Description catalog \
+_ISO_SHOW_DETAIL="iso:Name status architecture version file size:- name:Description catalog \
 checksum url[]:URLs checksum_url[]:Checksum_URLs same_file[] sha256 product?:- \
 architectures[architecture,publisher] find[from,match] releases[architecture,version,found,file,state,size,sha256]"
-! declare -F anfs_detail_declare >/dev/null || anfs_detail_declare "catalog show" "$ANFS_ISO_SHOW_DETAIL" array
+! declare -F anfs_detail_declare >/dev/null || anfs_detail_declare "catalog show" "$_ISO_SHOW_DETAIL" array
 
 cmd_iso_show() {
   local id catalog file field value recorded size others
