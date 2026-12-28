@@ -2661,6 +2661,8 @@ _rpc_discover() {
   local methods t json f name version tools="" builtins pkg src
   declare -F cli_methods >/dev/null || source "$_CLI_LIB/methods.sh"
   _rpc_declared
+  # anfs's validate family is declared on first use (cli.sh): its methods are anfs's too
+  [[ -z "${_CLI_VALIDATE_SUBS:-}" ]] || _cli_validate_subs
   _rpc_discover_tool anfs anfs < <(cli_methods)
   methods=$REPLY tools=$RPC_TOOL_ENTRY
   # the API's own methods are anfs's

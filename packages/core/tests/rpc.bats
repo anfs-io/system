@@ -795,6 +795,8 @@ SH
   [ "$(q '[.result.methods[] | select(.["x-anfs-stability"] == "stable") | .name]')" = '["pcm.path"]' ]
   [ "$(q '[.result.methods[] | select(.name | test("^pcm\\.")) | select(.name | test("[.]git[.]|[.]validate$") | not) | [.name, .["x-anfs-grant"]]]')" = '[["pcm.list","read"],["pcm.show","read"],["pcm.up","write"],["pcm.exec","write"],["pcm.down","write"],["pcm.path","read"]]' ]
   [ "$(q '[.result.methods[] | select(.name == "ppm.install" or .name == "ppm.list") | .["x-anfs-grant"]]')" = '["read","write"]' ]
+  # anfs's own validate family (declared on first use) is listed too
+  [ "$(q '[.result.methods[] | select(.name | test("^anfs\\.[a-z.]*validate$")) | .name] | sort')" = '["anfs.config.validate","anfs.event.validate","anfs.installation.validate","anfs.source.validate","anfs.validate"]' ]
   [ "$(q '.result.methods[] | select(.name == "pcm.up") | .params[-1].name')" = '"streaming"' ]
   # what is refused is left out: anfs rpc, implode, anfs's names for the tools
   [ "$(q '[.result.methods[] | select(.name == "anfs.rpc" or .name == "anfs.implode" or .name == "anfs.package" or .name == "anfs.space")] | length')" = 0 ]
