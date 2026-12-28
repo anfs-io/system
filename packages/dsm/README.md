@@ -6,7 +6,7 @@ register, search and the store's rules. The work in it, the items and units with
 progress and graph, is [wim](../wim/README.md)'s (anfs-rp3dk): wim reads and writes them through
 dsm's `record` commands.
 
-A **docs store** is the repository a space's `space.yml` names in `dsm.stores.docs`. It holds
+A **document store** is the repository a space's `space.yml` names in `dsm.stores.docs`. It holds
 **units** (`units/<unit>.md`: a part of the project, its decisions, its feature catalog), **items**
 (`items/<id>-<slug>.md`: one file per piece of work, plan, bug, idea or task) and **documents**
 (ADRs, standards, guides, research, notes), each typed in its front matter. Whether an item is
@@ -90,16 +90,16 @@ when an open item, a unit, a standard, a guide or a consumers' page uses a word 
 ```yaml
 # space.yml
 
-# dsm: the space's docs store, its register, the notices it takes
+# dsm: the space's document store, its register, the notices it takes
 dsm:
   stores:
-    docs: docs        # the space's docs store, a repository of the space by name
+    docs: docs        # the space's document store, a repository of the space by name
     register: docs    # where its notices go (default: the parent space's, else the top's docs)
   notices:
     demand: [acme/marketing]   # optional: the spaces it may name Responsible or Consulted
 ```
 
-A store's items count the commits of every repository of its space (and of subspaces with no
+A store's items count the commits of every repository of its space (and of child spaces with no
 docs of their own), a source the space works on among them: a repositories entry `{source:
 <org>/<label>}` (wsm's), counted from its link in the space and from its own path alike. A space
 with no `dsm.stores.docs` reads its parent's. The block's schema is `section.schema.yml`
@@ -169,8 +169,8 @@ commands only). Core's `tests/calls.sh` fails on a package that loads another's 
 
 ## The records in the ui
 
-`ui/` is a anfs/ui plugin (anfs/ui 0.37 or later): the docs store's pages (Documents, Decisions,
-Search, Questions, the Register, a document's page and the Docs store section of a space's page).
+`ui/` is a anfs/ui plugin (anfs/ui 0.37 or later): the document store's pages (Documents, Decisions,
+Search, Questions, the Register, a document's page and the Document store section of a space's page).
 The work's pages (Items, Board, Waiting on you, an item's and a unit's page) are wim's plugin's
 (`packages/wim/ui`, split from this one: anfs-rp3dk; wim's README, The work in the ui), which
 these pages link to by their paths. package.yml declares it (`meta: {ui: {plugin: ui}}`), so
@@ -196,15 +196,15 @@ it (`/acme/docs`, its stores only; anfs-ky0g6).
 | Document | `/docs/<path>` | `dsm show <path>`: type, status, date, the title and its description, superseded by what, then its text on the left and its relations on the right, both ways (unit, attached to, items, decisions, justifies, supersedes, superseded by, linked from, links to: each a link to its page) |
 | Questions | `/questions` | every project's open questions (`dsm question list`, FORMAT.md 2.10), the oldest asked first, beside the shared filter sidebar (state: open by default, project, unit, item, type, asked by) and sortable by question, item, type, asker and age; each opens its item's page at its form (`#qa-Q1`). Its count is the rail's under Items, and the questions are a section of Home (the plugin's `attention`). It reads the files through dsm now; the index once anfs-adru2 lands |
 | Register | `/register` | the register of the store's space (`dsm notice list --repo`, FORMAT.md 2.12): a row per notice, newest first, its state, poster, the space's role and status, beside the shared filter sidebar (state, posted by, my role) and sortable by each column. A notice's page (`/register/<id>`) is what it says, each addressed space's role and status with its response and the items acting on it, what names it, and the answer panel (the responses, posted as `dsm notice respond`). Its count, what the stores' spaces owe a response or an action, is the rail's under Work, and the notices are a section of Home ("Notices for you") |
-| On a space's page | `/<org>`, `/<org>/<space path>` | anfs/ui 0.33's `space_section`, Docs store (anfs-qen3r): the docs store the space reads (`dsm store show --space`: this space's, or inherited from the space above that has it), its prefix and id, its register, its open items and how many wait on you, the notices in force for the space (`dsm notice list --space <space> --in-force`), and links to Items, Register and Search on that store. None for a space with no docs store, here or above. A workflow above dsm adds its own section beside it |
+| On a space's page | `/<org>`, `/<org>/<space path>` | anfs/ui 0.33's `space_section`, Document store (anfs-qen3r): the document store the space reads (`dsm store show --space`: this space's, or inherited from the space above that has it), its prefix and id, its register, its open items and how many wait on you, the notices in force for the space (`dsm notice list --space <space> --in-force`), and links to Items, Register and Search on that store. None for a space with no document store, here or above. A workflow above dsm adds its own section beside it |
 
 Writes are offered only to a viewer who may act (the ui's `may_act?`: the machine running it,
 unless `ANFS_UI_REMOTE_ACTIONS=1`); elsewhere the pages say "Read-only here". The bar of verbs shows
 once a row is selected, never on a touch screen.
 
-The project is a docs store, dsm's `--repo <wsm repository id>`. **In an organisation it is known
+The project is a document store, dsm's `--repo <wsm repository id>`. **In an organisation it is known
 from the path** (anfs-r569a): the pages are a space's resources, `/<org>/<space path>/items` (the
-root space's at `/<org>/items`, a subspace's at `/anfs/technical/items`, a nested one's at
+root space's at `/<org>/items`, a child space's at `/anfs/technical/items`, a nested one's at
 `/roteoh/clients/acme/items`), reading the store the space reads (`dsm store show --space`: its own,
 or the one above it it uses, as its space.yml says); every link the pages build names no store: a
 record of the page's store at the page's place, one of another store (an item of a store above)
@@ -269,6 +269,6 @@ anfs/ui's, tested there).
 - **0.2.0**, 2026-12-20: the records pages in the ui are dsm's (`ui/`, moved here from the workflow's
   plugin: the same URLs and rail entries; the space page's section is Records, the guard is the
   workflow's); the Documents page's filter box has the shared ×; `dsm migrate --commit --item <id>`.
-- **0.1.0**, 2026-12-20: dsm, the records of a docs store as their own tool: the format (2.5),
+- **0.1.0**, 2026-12-20: dsm, the records of a document store as their own tool: the format (2.5),
   the store finder, the index and search, questions, the register. `.anfs/store.yml`,
   `Dsm-Item:` and the commits' map; `stores.also`; a register-only store; `dsm migrate`.

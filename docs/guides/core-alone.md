@@ -67,7 +67,7 @@ shows what would change first.
 
 Another door is a package, so you never reinstall:
 
-- `ppm install anfs/agents`: the agents door, for spaces, docs stores and AI agents.
+- `ppm install anfs/agents`: the agents door, for spaces, document stores and AI agents.
 - `ppm install anfs/fleet`: the fleet door, to join this machine to a fleet of machines.
 
 ## Take it away

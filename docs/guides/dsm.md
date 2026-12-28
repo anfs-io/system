@@ -1,8 +1,8 @@
-# Keep your work in a docs store
+# Keep your work in a document store
 
 So you and your AI agents work on a project together, and you want what you decide and what is
 left to do written down somewhere you both find it: not in a chat that scrolls away, not in a
-tracker only you can open. A **docs store** is that place. It is a plain git repo of Markdown
+tracker only you can open. A **document store** is that place. It is a plain git repo of Markdown
 files beside your code, and **dsm**, the document store manager, reads and writes it for you and
 your agents alike. The work in it, its items and units, is **wim**'s, the work item manager: it
 keeps their fields and dsm keeps their files.
@@ -27,7 +27,7 @@ prompt.
 ```mermaid
 flowchart LR
   SP["space.yml<br/>repositories, stores"] -->|"stores: docs"| DOCS
-  subgraph DOCS["the docs store (your docs repo)"]
+  subgraph DOCS["the document store (your docs repo)"]
     Y[".anfs/store.yml<br/>prefix"]
     U["units/UNIT.md"]
     I["items/ID-SLUG.md"]
@@ -42,10 +42,10 @@ flowchart LR
   DSM["dsm"] -->|"finds stores<br/>through wsm"| SP
 ```
 
-## 1. A space with a docs store
+## 1. A space with a document store
 
 A space is defined in your source by a `space.yml` and installed into its organisation's spaces (`~/.local/share/anfs/organizations/<org>/spaces`) by wsm. The repo
-its `dsm: {stores: {docs:}}` names is the space's docs store:
+its `dsm: {stores: {docs:}}` names is the space's document store:
 
 ```sh
 wsm create you/myapp           # spaces/myapp/space.yml in your organisation's default source, with a new id
@@ -57,10 +57,10 @@ repositories:
   - {url: git@github.com:me/myapp-docs, path: docs}   # its name: myapp-docs (the URL's last part)
   - {url: git@github.com:me/myapp}
 
-# dsm: the space's docs store, its register, the notices it takes
+# dsm: the space's document store, its register, the notices it takes
 dsm:
   stores:
-    docs: myapp-docs        # the docs store, by name
+    docs: myapp-docs        # the document store, by name
 ```
 
 ```sh
@@ -215,7 +215,7 @@ page. A space's own pages are at its path: `/myorg/mobile/items` is the items of
 `myorg/mobile` reads (its own, or the nearest one above it it uses); the page knows the store from
 the path, so no link names one (there is no `?repo=`). With `DSM_UI_URL` set, dsm's links to the
 dashboard go to the record's space (`/myorg/items/<id>`, `/myorg/mobile/items/<id>`). A space's page
-shows its docs store, its open items and the notices in force. Changes made from a page (a state, a
+shows its document store, its open items and the notices in force. Changes made from a page (a state, a
 priority, an answer, a response) run wim or dsm for you, and only for a viewer on the same machine.
 
 `wim create`, `dsm doc create` and `dsm show <id> --url` print a record's page when the machine

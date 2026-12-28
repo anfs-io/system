@@ -1,12 +1,12 @@
 ---
 name: cxm
-description: Read and keep a space's context with cxm - CONTEXT.md beside its space.yml, the records in its docs store (type context), cxm show --json's facts, and the summary at the top (cxm summary update). Use when starting work in a space that has a CONTEXT.md, when asked what a space is or what is going on in it, when giving a space a context (cxm create, its space.yml's context:), or when woken by context.gathered to write a space's summary; not for the space's rules, which are its AGENTS.md, written by people.
+description: Read and keep a space's context with cxm - CONTEXT.md beside its space.yml, the records in its document store (type context), cxm show --json's facts, and the summary at the top (cxm summary update). Use when starting work in a space that has a CONTEXT.md, when asked what a space is or what is going on in it, when giving a space a context (cxm create, its space.yml's context:), or when woken by context.gathered to write a space's summary; not for the space's rules, which are its AGENTS.md, written by people.
 ---
 
 # A space's context (cxm)
 
 cxm keeps a space's context: what it is, what is active, what was decided lately, what it is
-made of. It gathers the facts with no AI and writes them as a record in the space's docs store,
+made of. It gathers the facts with no AI and writes them as a record in the space's document store,
 `context/<YYYY-MM-DD>THHMM-<space>.md` (a dsm document, type `context`), only when they changed;
 it renders `CONTEXT.md` from the latest record, beside the space's `space.yml` in its source.
 The summary at the top is the one part that needs judgement: an agent's, or a person's.

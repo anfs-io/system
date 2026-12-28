@@ -1,6 +1,6 @@
 # Set up your agents to follow your work
 
-So your space keeps its work in a docs store ([Keep your work in a docs store](dsm.md)), and you
+So your space keeps its work in a document store ([Keep your work in a document store](dsm.md)), and you
 want your AI agents to follow it the way a good team would: nothing changed on your main branch
 without a plan behind it, and every session told where it is and what is going on there. agm does
 that with a space's lifecycle hooks, declared in its `space.yml`.
@@ -16,7 +16,7 @@ Reports of what got done are rsm's: [Get reports of what your space did](reports
 
 **What you need first:**
 
-- A space with a docs store, set up as [Keep your work in a docs store](dsm.md) says.
+- A space with a document store, set up as [Keep your work in a document store](dsm.md) says.
 - A harness agm works with: Claude Code, OpenCode or Pi.
 
 The full reference is `agm help hooks` and `agm help guard`.
@@ -32,7 +32,7 @@ flowchart LR
   AGENT["agent session"] -->|"at start,<br/>at each edit"| AGM["agm hook run"]
   AGM --> CTX
   AGM --> CODE
-  C1 -->|"commits carry<br/>Dsm-Item: ID"| DOCS["the docs store<br/>(dsm)"]
+  C1 -->|"commits carry<br/>Dsm-Item: ID"| DOCS["the document store<br/>(dsm)"]
 ```
 
 ## 1. Install it
@@ -69,7 +69,7 @@ hooks off. `agm hook show <space>` says what is in force and where each part com
 ## 3. The guard
 
 `before-edit: {guard: block}` refuses an agent's edit on the default branch of the space's
-repositories (and every worktree of them), but its docs stores. `warn` lets the edit through and
+repositories (and every worktree of them), but its document stores. `warn` lets the edit through and
 tells the agent; `off` turns it off. To leave a repository out:
 
 ```yaml

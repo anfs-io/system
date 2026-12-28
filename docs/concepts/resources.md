@@ -33,7 +33,7 @@ places each piece belongs in:
   source with its manifest file (the marker above), and any space can use it. Packages,
   containers, images, skills and spaces are resources.
 - **A record** says what happened or what is known: a tool or an agent writes it over time, in one
-  space's docs store, as Markdown with front matter. Today the record types are dsm's documents
+  space's document store, as Markdown with front matter. Today the record types are dsm's documents
   and items.
 - **State** is a tool's working data on one machine, such as caches and run logs: it lives under
   your XDG state directory (`~/.local/state/anfs/tools/<tool>/`), and you can throw it away.

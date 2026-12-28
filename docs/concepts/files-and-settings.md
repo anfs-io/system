@@ -32,7 +32,7 @@ a directory per kind it uses, made as it needs them:
 
 ```
 ~/.local/share/anfs/organizations/<org>/
-  spaces/                 its root space; its subspaces inside (anfs/technical: spaces/technical)
+  spaces/                 its root space; its child spaces inside (anfs/technical: spaces/technical)
   jobs/<job>/             its jobs: each a piece of work in its own git worktrees, its test VMs in machines/
   machines/<name>/        a machine's disks, record and key, its snapshots in snapshots/
   containers/<name>/      a container's data, volumes/<volume>, and the definition it runs (anfs/postgres)

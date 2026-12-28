@@ -14,7 +14,7 @@ repositories:
 psm:
   skills: [acme/brand]
 
-# dsm: the space's docs store, its register, the notices it takes
+# dsm: the space's document store, its register, the notices it takes
 dsm:
   stores: {docs: docs}
 
@@ -49,7 +49,7 @@ wsm section list acme/marketing   # what would be asked, and the defaults, witho
 ```
 
 Without `-i`, each package takes its default, so `wsm create acme/marketing` just works. With `-i`,
-each asks at the terminal: dsm whether the space keeps its own docs store or uses its parent's,
+each asks at the terminal: dsm whether the space keeps its own document store or uses its parent's,
 psm which skills it installs (offering your sources' skills), agm which agents it runs and which
 MCP servers their sessions get. wsm then writes the blocks in their order, each under its
 package's comment, checks the result against the schemas and writes the file once. If a package

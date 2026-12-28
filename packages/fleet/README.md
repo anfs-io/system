@@ -84,7 +84,7 @@ the machine is as before anfs, and the fleet keeps the node's pushed entry.
 
 No `fleet move` (the nodes from one source to another, with their history: core's
 `lib/anfs/move.sh`; until then `fleet leave`, the move by git, `fleet join`), no identities (dvm's), tailnets (tsm's), secrets backend or bootstrap credential's reference, no
-fleet-wide defaults in the machine's cascade, no federation: the design (the docs store's
+fleet-wide defaults in the machine's cascade, no federation: the design (the document store's
 `items/anfs-k61py-*.fleet.md`, its repository replaced by anfs-e1qgw's) has them, in order.
 
 ## Tests

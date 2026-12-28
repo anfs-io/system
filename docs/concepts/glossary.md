@@ -42,11 +42,12 @@ machine image, a skill and so on.
 
 - See: [Resources](resources.md)
 
-### kind
+### resource kind
 
 What sort of resource something is, which is the folder it sits in at the top of a source and
 the tool that looks after it (`containers/`, for pcm).
 
+- Avoid: the bare kind (an item's kind is its item kind)
 - See: [Resources](resources.md)
 
 ### layer
@@ -155,35 +156,36 @@ it inherits.
 
 - See: [Overview](../architecture/overview.md#spaces)
 
-### subspace
+### child space
 
-A space inside another space's directory, with a `space.yml` of its own; subspaces nest. Its
+A space inside another space's directory, with a `space.yml` of its own; child spaces nest. Its
 parent space is the nearest one above it: a directory between them with no `space.yml` (a
 `technical/` holding `frontend/` and `backend/`) is a directory, not a space.
 
-- Avoid: sub-space, child space, nested space
+- Avoid: subspace, sub-space, nested space
 - See: [Overview](../architecture/overview.md#spaces)
 
 ### active space
 
 The space whose context a command acts in: the one you name, else the one the current directory
 is in. With no space named, wsm's lists and its commands on several spaces' things take the
-active space and its subspaces; `--space` names others in its place (`--space all`: every space).
+active space and the spaces below it; `--space` names others in its place (`--space all`: every
+space).
 
 - Avoid: current space, the space you are in, the space around you
 - See: [wsm: the active space](../../packages/wsm/README.md#the-active-space)
 
 ### inherit
 
-What a subspace gets for anything it does not state: its parent space's, and so on up to the
+What a child space gets for anything it does not state: its parent space's, and so on up to the
 root space; this host's own settings come under them all and its overrides over them all.
 
 - See: [Overview](../architecture/overview.md#spaces)
 
 ### delegate
 
-A space governs its own repositories and delegates its subspaces' to them: it never names a
-subspace's repository, which that subspace's `space.yml` governs.
+A space governs its own repositories and delegates its child spaces' to them: it never names a
+child space's repository, which that child space's `space.yml` governs.
 
 - See: [Overview](../architecture/overview.md#spaces)
 
@@ -197,8 +199,9 @@ package reads.
 
 ### setting
 
-A value a space inherits and may change freely by stating its own, such as which harness an agent
-runs in.
+A value a tool reads, stated at a level: its package's default, your own for every space
+(`~/.config/anfs/tools/<tool>`), or a space's block for it and the spaces below, each of which
+may change it freely by stating its own (such as which harness an agent runs in).
 
 - See: [Overview](../architecture/overview.md#spaces)
 
@@ -209,19 +212,40 @@ inherits it and may tighten it, never loosen it.
 
 - See: [Overview](../architecture/overview.md#spaces)
 
-### docs store
+### document store
 
 A git repository of Markdown where a space's plans, tasks, decisions and questions are kept, for
-you and your agents alike.
+you and your agents alike; one inside another is a child document store.
 
-- See: [Keep your work in a docs store](../guides/dsm.md)
+- Avoid: docs store, documents store, sub-store, substore, the bare store (say which store)
+- See: [Keep your work in a document store](../guides/dsm.md)
+
+### document type
+
+What a document store's documents are, declared in its `store.yml`: their fields, the values
+each may take (kinds, states, tags) and their workflow.
+
+- Avoid: schema (JSON Schema's word), data config
+- See: [Keep your work in a document store](../guides/dsm.md)
 
 ### item
 
-One piece of work in a docs store, such as a plan, a bug, an idea or a task, in a file of its
+One piece of work in a document store, such as a plan, a bug, an idea or a task, in a file of its
 own.
 
-- See: [Keep your work in a docs store](../guides/dsm.md)
+- See: [Keep your work in a document store](../guides/dsm.md)
+
+### item kind
+
+What sort of work an item is: a plan, a bug, an idea or a task.
+
+- See: [Keep your work in a document store](../guides/dsm.md)
+
+### workflow state
+
+Where a document is in its workflow, such as an item's draft, ready, done or dropped.
+
+- See: [Keep your work in a document store](../guides/dsm.md)
 
 ### alias
 
@@ -229,14 +253,14 @@ One plain word an open item is called by (`falcon`), easy to say out loud: you c
 wherever you would use the item's id, and it passes to another item once this one is closed.
 
 - Avoid: nickname, aka; a command's other name (that is its short form)
-- See: [Keep your work in a docs store](../guides/dsm.md)
+- See: [Keep your work in a document store](../guides/dsm.md)
 
 ### unit
 
 A lasting part of your project, such as its docs tools or its dashboard: it keeps the decisions
 made about that part and the catalog of its features. Every item belongs to one unit.
 
-- See: [Keep your work in a docs store](../guides/dsm.md)
+- See: [Keep your work in a document store](../guides/dsm.md)
 
 ### epic
 
@@ -244,39 +268,39 @@ An outcome that takes work in several units, such as running a fleet of machines
 its items are. You put your epics in order, and an item is in one epic at most.
 
 - Avoid: milestone, initiative
-- See: [Keep your work in a docs store](../guides/dsm.md)
+- See: [Keep your work in a document store](../guides/dsm.md)
 
-### sub-epic
+### child epic
 
 One part of an epic's outcome, such as a fleet for a single person beside one for a team: its
 own group of items, inside the epic.
 
-- Avoid: child epic
-- See: [Keep your work in a docs store](../guides/dsm.md)
+- Avoid: sub-epic, subepic
+- See: [Keep your work in a document store](../guides/dsm.md)
 
 ### document
 
-Anything in a docs store that is not work: a decision record, a standard, a review, a note.
+Anything in a document store that is not work: a decision record, a standard, a review, a note.
 
-- See: [Keep your work in a docs store](../guides/dsm.md)
+- See: [Keep your work in a document store](../guides/dsm.md)
 
 ### question
 
 Something an agent asks you about an item, answered beside it on the dashboard.
 
-- See: [Keep your work in a docs store](../guides/dsm.md)
+- See: [Keep your work in a document store](../guides/dsm.md)
 
 ### register
 
-The docs store that holds an organisation's notices: what everyone is expected to know.
+The document store that holds an organisation's notices: what everyone is expected to know.
 
-- See: [Keep your work in a docs store](../guides/dsm.md)
+- See: [Keep your work in a document store](../guides/dsm.md)
 
 ### notice
 
 A message a space posts to its register for other spaces, which they answer or act on.
 
-- See: [Keep your work in a docs store](../guides/dsm.md)
+- See: [Keep your work in a document store](../guides/dsm.md)
 
 ## How the parts talk
 
@@ -569,10 +593,10 @@ These pages, on the dashboard: its sections are this documentation's sections.
 These are anfs's words. Your organisation keeps its own the same way, one glossary for each
 audience. The people who use what it makes (your product's users, your tenants) get theirs in
 your product's user documentation, as this page is anfs's. The people who build it get theirs
-in your docs store, as `GLOSSARY.md` at its root, with where each word was decided and what it
-used to be called. Each word lives in one of the two. A space inside another keeps only the words
-that differ from its organisation's. Until you have user documentation, keep one glossary in
-your docs store. `dsm validate` checks both: their shape, and that your open work and your
+in your document store, as `GLOSSARY.md` at its root, with where each word was decided and what it
+used to be called. Each word lives in one of the two. A child space keeps only the words that differ
+from its organisation's. Until you have user documentation, keep one glossary in your document
+store. `dsm validate` checks both: their shape, and that your open work and your
 documentation do not use a word a glossary avoids. The `domain-modeling` skill helps you and
 your agents settle the words as you go: it asks which audience each word is for and writes it
 into the right glossary.

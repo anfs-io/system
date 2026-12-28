@@ -120,7 +120,7 @@ the `space.yml` files wsm names.
 ## Not built yet
 
 Inviting and revoking (a person's GitHub access, tailnet grant and bus account in one step), and
-the tools that will ask hrm: the reports' audience from a space's owner seat, the docs store's
+the tools that will ask hrm: the reports' audience from a space's owner seat, the document store's
 answers recorded by handle, the dashboard's signed-in person.
 
 ## Tests

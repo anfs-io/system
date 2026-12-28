@@ -20,7 +20,7 @@ ancestors to the space. Your harness's adapter calls agm's runner at two points 
 ## The guard
 
 - A space's guard covers its repositories (`wsm repo ls`: its clones, and the sources it works
-  on, from their link and their own path alike), but its docs stores and the guard's `except:`.
+  on, from their link and their own path alike), but its document stores and the guard's `except:`.
   Every worktree of a covered clone is covered too. `agm guard show [space]` lists them, with the
   level (block, warn or off) and the layer that set it.
 - **Work off the default branch**: on a branch, or in a job's worktrees (`agm job create <job>
@@ -63,7 +63,7 @@ store as new items (`wim create`), not only into the conversation.
 ## Never drop a commit when you sync
 
 Never `git reset --hard` or `git reset --keep` a clone onto its upstream (a source, a worktree,
-the docs store, a repository of the space) while its branch has commits the upstream lacks (`git
+the document store, a repository of the space) while its branch has commits the upstream lacks (`git
 log @{u}..HEAD`; `anfs source ls`'s AHEAD): push them, or keep them on a branch (`git branch
 <name> <sha>`) first. When a sync would drop commits, stop and ask the person. `anfs source
 update` keeps them itself (it rebases only when that is clean) and ends with `<source>: N

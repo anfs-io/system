@@ -1,11 +1,11 @@
 ---
 name: dsm
-description: How to read and write a docs store with dsm - finding its stores, reading any record in it, its documents and attachments, the questions asked of the person, the register's notices, the `Dsm-Item:` trailer on commits, its links and `dsm validate`. Its items and units are wim's (the wim skill). Use whenever you read or write a space's findings, decisions or documents, search a store, ask the person a question, answer or post a notice, or put an item on a commit; also when asked where a space's work is written down.
+description: How to read and write a document store with dsm - finding its stores, reading any record in it, its documents and attachments, the questions asked of the person, the register's notices, the `Dsm-Item:` trailer on commits, its links and `dsm validate`. Its items and units are wim's (the wim skill). Use whenever you read or write a space's findings, decisions or documents, search a store, ask the person a question, answer or post a notice, or put an item on a commit; also when asked where a space's work is written down.
 ---
 
-# dsm: the records of a docs store
+# dsm: the records of a document store
 
-A **docs store** is the git repository a space's `space.yml` names in `stores: {docs:}`: its
+A **document store** is the git repository a space's `space.yml` names in `stores: {docs:}`: its
 records (the units and items, wim's; the questions and notices, dsm's) and documents, as Markdown
 with front matter. dsm keeps the store and every record's files; a tool that declares a record
 type kept by dsm (wim: items and units) owns its fields and commands. dsm finds every store
@@ -87,7 +87,7 @@ Every commit for an item, in any repository of the space, carries the trailer `D
 is how its progress is known (wim reads it). A commit that serves two items carries two lines, one
 `Dsm-Item:` per item: naming the second only in the message leaves it unbacked, and the release's
 gate stops on it. Work on a catalog row with no item carries the row's slug, `Dsm-Item:
-<unit>#<slug>`. In the docs store, commit only your paths: `git commit --only -m ... -- <paths>`,
+<unit>#<slug>`. In the document store, commit only your paths: `git commit --only -m ... -- <paths>`,
 never `-a`. In a repo the space governs, a commit with no trailer gets a warning (`dsm git check
 commit-msg`, which the hook runner calls; a `Dsm-Item:` above the last paragraph is refused: put the
 trailers in one block, `git commit --trailer`), and `wim set <id> state=done` warns when no commit

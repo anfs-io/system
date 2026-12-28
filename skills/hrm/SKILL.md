@@ -90,7 +90,7 @@ people:
 - **The person must have a record** first (`hrm create`). A bare handle is the space's own source's
   record when it has one (the organisation's), else the highest-priority one; `source/handle`
   names one exactly.
-- A subspace is separate work with its own seats; a seat is not inherited.
+- A child space is separate work with its own seats; a seat is not inherited.
 - **Agents are not people**: never seat an agent. An agent acts for a seat.
 - `--commit` commits the `space.yml` in its source; without it, commit it there yourself.
 

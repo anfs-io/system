@@ -6,7 +6,7 @@ format: 2.6
 
 # Format 2.6
 
-The one source of the rules for a docs store that dsm reads (its *source*): its units, items,
+The one source of the rules for a document store that dsm reads (its *source*): its units, items,
 documents, questions, notices and the progress derived from git. Version 2, decided 2026-12-15
 (anfs-io/docs `notes/doc-structure-review.md`, recommendation 0 and section 6); 2.1, documents
 (2.9), decided 2026-12-18 (anfs-io/docs `items/anfs-v19zc-*`); 2.2, references across stores
@@ -105,7 +105,7 @@ a document is).
 A unit is a **part of the project**, long-lived: its decisions (`D<n>`, 3) and its feature catalog
 (2.7). Grouping work has a second axis, never a hierarchy over units: an **epic** is an outcome
 that crosses units, ordered against other epics and done when its items are (derived); an item has
-one unit and at most one epic, and the groups inside an epic are **sub-epics** (anfs-pfjaa Q30).
+one unit and at most one epic, and the groups inside an epic are **child epics** (anfs-pfjaa Q30).
 The epic's record is not in this format yet (anfs-e1zqi); until it is, DELIVERABLE.md's milestones
 (5) stand for epics, and then fold into them.
 
@@ -210,7 +210,7 @@ named `repo@sha`. A new log file has no front matter (OKF's `log.md`); a log mig
 
 ### 2.6 The store: a space's `dsm.stores`, `.anfs/store.yml`
 
-A source is a **docs store**: the repository its space's `space.yml` names in `dsm: {stores: {docs:}}`,
+A source is a **document store**: the repository its space's `space.yml` names in `dsm: {stores: {docs:}}`,
 by its name (wsm's: the URL's last part, or the entry's `name:`; `wsm repo list --json`). Every
 host gets the same definition from `git pull`, and dsm *finds* the stores, never registers them:
 through wsm (`wsm ls`, `wsm repo list`). What is the store's own (its prefix, its format, its
@@ -228,10 +228,10 @@ repositories:
   - url: git@github.com:anfs-io/runtime   # in the tree
   - source: anfs/kernel                   # an anfs source, linked into the space (wsm's): in the tree too
 
-# dsm: the space's docs store, its register, the notices it takes
+# dsm: the space's document store, its register, the notices it takes
 dsm:
   stores:
-    docs: docs                  # the space's docs store, by name
+    docs: docs                  # the space's document store, by name
     register: docs              # optional: its register (2.12); default the parent space's, else the top's docs
   notices:
     demand: [lgat/marketing]    # optional: the spaces it may name Responsible or Consulted (2.12)
@@ -262,7 +262,7 @@ glossary:                       # optional: its glossaries (2.13)
 ```
 
 - **The tree.** A store's tree is the repositories of every space whose docs resolve to it: its
-  own space's, and a subspace's with no `dsm.stores.docs` of its own (the nearest up the tree),
+  own space's, and a child space's with no `dsm.stores.docs` of its own (the nearest up the tree),
   but the stores themselves. A source the space works on is one of its repositories, `{source:
   <org>/<label>}` (wsm's, anfs-mtsyn: the source's clone, where anfs keeps it, linked into the space),
   counted from the source's own clone even where the link is not made. Its items count the commits
@@ -533,8 +533,8 @@ the CLI's `_fmt_url`, format.sh: change them together):
 | any other document, by its path in the source | `/<place>/docs/<path>` |
 | notice `<id>` | `/<place>/register/<id>` |
 
-`<place>` is the path of the space whose docs store the project is (anfs-r569a: its id,
-`acme` for the root space's, `acme/technical` for a subspace's: the ui reads
+`<place>` is the path of the space whose document store the project is (anfs-r569a: its id,
+`acme` for the root space's, `acme/technical` for a child space's: the ui reads
 `/<org>/<space path>/<resource>`, and knows the store from the path), with no query: no link
 names a store. A project of no space is at its organisation's, the first segment of its wsm
 repository id (`<space>/<path>`: `acme/docs` is `/acme`); a project whose source is no wsm
@@ -601,7 +601,7 @@ type needs; open has no value, answered has one, and anything not open has `answ
 
 ### 2.11 References across stores (format 2.2)
 
-A reference names a record of any docs store on the machine (2.6: dsm store list), as a
+A reference names a record of any document store on the machine (2.6: dsm store list), as a
 foreign key across databases names a row: a store and an id (anfs-ici0c, "References across
 stores"). There are no wiki-style links or embeds: front matter, ids in prose, and plain Markdown
 links.
@@ -652,7 +652,7 @@ is **in force** is what a newcomer reads first (anfs-ici0c, "Announcements inste
 "The register"; anfs-zil8n).
 
 - **Where.** A space's register is its space.yml's `dsm.stores.register`, found up the tree
-  (none declared anywhere: the top's docs store). The register is a docs store dsm reads
+  (none declared anywhere: the top's document store). The register is a document store dsm reads
   (`dsm store list`); its notices are files of its own, `notices/<id>.yml`, ids with its prefix
   (2.4), written only by `dsm notice`. A store that is no register has no `notices/`.
 - **Who asks.** Every `dsm notice` command acts for an asking space: `--space`, else the space of
@@ -701,7 +701,7 @@ withdrawn: {at: "...", by: human:rj, space: org/marketing, reason: "..."}  # wit
   note), `--discuss`; the ui's answer panel on the notice's page is it. A response is one commit of
   the sidecar with `Dsm-Item: <notice id>`.
 - **Each addressed space's status is computed, never kept**: Responsible `done` (an item naming
-  the notice in its `refs:`, in that space's docs store, is done), `acting` (one is draft or
+  the notice in its `refs:`, in that space's document store, is done), `acting` (one is draft or
   ready), `commented` (a note, or sent to discuss), `acknowledged`, else `pending`; Consulted
   `commented`, `acknowledged`, `pending`; Informed and Accountable none. The items are the index's
   `links` (2.11), every store's ATTACHed: who has not acted is a space with no such row.
@@ -745,7 +745,7 @@ term in one of them only:
   words a person using what the store's space makes meets in its docs, its commands and its ui;
   no history, no item ids (a consumers' page has none).
 - A store with no user docs yet keeps one glossary, `GLOSSARY.md`, and moves its consumers'
-  terms out when it has them. A subspace's store holds only the terms that differ from its
+  terms out when it has them. A child space's store holds only the terms that differ from its
   organisation's, read on top of them (2.6, read up the tree).
 
 The shape, the same in both (upstream: Matt Pocock's `domain-modeling`, MIT):
@@ -841,7 +841,7 @@ tool adds is checked against this table when a project brings it.
 |---|---|---|---|---|---|
 | a source | a `.beads` database (a rig) | a repo's `.specify/` and `specs/` | a project's `backlog/` (a workspace holds several: a store each) | a team | a bundle |
 | unit | a label | | a label | Project | a directory of concepts |
-| epic, sub-epic (2.2: no record yet) | an epic (`parent-child`) | | a milestone (`backlog/milestones/m-<n> - <title>.md`) | initiative | |
+| epic, child epic (2.2: no record yet) | an epic (`parent-child`) | | a milestone (`backlog/milestones/m-<n> - <title>.md`) | initiative | |
 | item, its id `anfs-7k3q` | issue, the same id (`<prefix>-<base36 hash>`) | `specs/NNN-feature/` (a plan item) | `backlog/tasks/` task (`BACK-<n>`, a counter: kept in `alias`, or ours as its id) | Issue (the id as external id) | a concept file; its path is its id |
 | `kind` plan, bug, idea, task | `issue_type` feature, bug, feature + label `idea`, task; theirs `story` a plan, `spike` an idea, `decision` a document, `gate`, `message`, `molecule` skipped | a plan is a feature | `type` | issue type or label | `type: item` |
 | `state` draft, ready, done, dropped | `status` deferred, open, closed, closed + label `dropped`; `in_progress`, `blocked`, `pinned`, `hooked` read as progress or ignored | `**Status**: Draft` in spec.md | `status` To Do (draft: `backlog/drafts/`), To Do, Done (`backlog/completed/`), archived (`backlog/archive/`: dropped) | Backlog, Todo, Done, Canceled | `status` draft, stable, -, deprecated |
@@ -1070,7 +1070,7 @@ units is refused on a fail among them (core's pre-commit); the rest are the stor
   store (its parent spaces' docs) are read with it (`list --up`, `search`, `show` of their ids).
   Nothing in a source changes.
 
-- **2.1**, 2026-12-19 (chorus 0.26.0, anfs-49apq): a source is a docs store, a space's
+- **2.1**, 2026-12-19 (chorus 0.26.0, anfs-49apq): a source is a document store, a space's
   `role: docs` (2.6), found through wsm; what it governs is its space's tree and `policy.governs`,
   its guard `policy.guard`; `chorus.yml` keeps `prefix`, `report`, `planned`, `priorities`,
   `docs`; its id `.anfs/id`. `name`, `level` and `repos` are read for a while, linted; `chorus

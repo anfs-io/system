@@ -8,7 +8,7 @@ A release goes through four stages. vrm writes each one to the release's state a
 (`$XDG_STATE_HOME/anfs/tools/vrm/<release>/current.json`, shown by `vrm status`):
 
 1. **Cut.** Pick the window and the version. The window runs from where the last release ended
-   to each part's branch now. The last release's end is its record in the docs store or, failing
+   to each part's branch now. The last release's end is its record in the document store or, failing
    that, the parts' last release tags.
 2. **Gate.** One table, the validate family's rows (THING RULE STATUS DETAIL; `vrm gate -n
    --json` is it whole). First each part's repo at the cut's commit: `anfs validate source` on
@@ -31,7 +31,7 @@ A release goes through four stages. vrm writes each one to the release's state a
    which. Running `vrm freeze` again resumes there. Nothing that was pushed is ever undone. A
    part's branch that moved since the cut (a fix after its tag) stops it: put the branch back, or
    record its new head with `vrm part update <release> <part> head=<commit>`.
-4. **Record.** vrm writes the release's record, a document in the docs store
+4. **Record.** vrm writes the release's record, a document in the document store
    (`releases/<release>-<version>.md`, type `release`), with the outcome of every step. The next
    release's window starts from it.
 
@@ -44,7 +44,7 @@ vrm publishes `release.frozen` and `release.recorded` on the bus. Both have the 
 ppm install anfs/vrm
 ```
 
-It depends on anfs/core and anfs/rsm, and reads the docs store through dsm.
+It depends on anfs/core and anfs/rsm, and reads the document store through dsm.
 
 ## Commands
 
@@ -59,7 +59,7 @@ It depends on anfs/core and anfs/rsm, and reads the docs store through dsm.
 | `vrm perf list <release> [--last] [--host=H]` | The performance history: `RELEASE DATE HOST BENCHMARK SIZE MS`, `--last` the last release's rows (of `--host`'s host when it names one) |
 | `vrm perf list <release> --now [package...]` | The benchmark set timed here, by hand: its rows on stdout and only they, `BENCHMARK SIZE MS` (piped, TSV to redirect; `--header` a first line of the keys; `--json`); on stderr each row against the history's last release of this host (the resource's `perf.warn`, `perf.fail`, `perf.floor`): over +20% warns, over +100% fails (exit 1). No package: the packages of the checkout that holds the release (minutes; `--sizes 1000` for a quick one); a package or a source's directory: its. Writes nothing but its fixtures (`~/.cache/anfs/bench`) |
 | `vrm part update <release> <part> head=<commit>` | Record a part's new head (default: its branch's now) in the release under way, once its freeze has begun |
-| `vrm record <release> [--no-commit]` | Write the release's record in the docs store, and commit it with the notes report |
+| `vrm record <release> [--no-commit]` | Write the release's record in the document store, and commit it with the notes report |
 | `vrm config list \| set NAME=value` | vrm's settings |
 
 `vrm help releases`, `vrm help releases-to`, `vrm help formula` and `vrm help freeze` are the manual.
@@ -67,7 +67,7 @@ It depends on anfs/core and anfs/rsm, and reads the docs store through dsm.
 `cut -n` changes nothing. It prints the window of each part and every step that freeze would
 take.
 
-The docs store is chosen like rsm's: `--store <label>`, `--space`, `--repo`, else the current
+The document store is chosen like rsm's: `--store <label>`, `--space`, `--repo`, else the current
 directory's store, else the only one.
 
 Exit codes:
@@ -104,7 +104,7 @@ steps: {}                  # plugins by stage: not yet (see below)
 
 | Field | Meaning |
 | --- | --- |
-| `parts[].repo` | `owner/name`. The part's checkout is the one whose remote (`origin`, or the part's `remote:`) has that address. vrm looks among the sources, the docs store's repos and `VRM_CHECKOUTS` |
+| `parts[].repo` | `owner/name`. The part's checkout is the one whose remote (`origin`, or the part's `remote:`) has that address. vrm looks among the sources, the document store's repos and `VRM_CHECKOUTS` |
 | `parts[].branch` | Defaults to the remote's default branch |
 | `parts[].releases_to.sums` | Where the sums of what the part's tag builds appear, as a URL template (below). vrm waits for it after the push |
 | `parts[].pins` | Pin files in this part. Each pin whose `repo:` is an earlier releasing part's gets that part's tag and its released sums |

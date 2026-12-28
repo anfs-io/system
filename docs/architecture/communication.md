@@ -39,7 +39,7 @@ A few words follow from the table:
   (`install`, `apply`, `up`, `validate`, ...). The verb says whether the command is a read or a
   write, so the same words name it on the command line, in the toolkit API (`ppm list` is
   `ppm.package.list`) and in its event (`package.installed`).
-- The records you keep in a docs store have verbs of their own: you *create* an item, a question
+- The records you keep in a document store have verbs of their own: you *create* an item, a question
   or an interaction candidate, you *ask* and *answer* questions, and a space *posts* a notice to
   its register.
 

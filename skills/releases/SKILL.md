@@ -43,7 +43,7 @@ vrm gate <release>          # the family on each part at the cut, then rsm's rec
 vrm gate <release> -n --json  # its rows, one table (THING RULE STATUS DETAIL); writes nothing
 vrm freeze <release>        # per part: versions, pins, notes, tag, push, artifacts
 vrm status <release>        # every step so far and its outcome
-vrm record <release>        # the record in the docs store (releases/<release>-<version>.md)
+vrm record <release>        # the record in the document store (releases/<release>-<version>.md)
 ```
 
 - **A stopped freeze** says the part and the step. Fix the cause, then run `vrm freeze` again,

@@ -132,7 +132,7 @@ skill into its folder; when one is removed, psm takes its links out.
 ## A space's skills
 
 A space's `space.yml` lists the skills its agents get in its `psm:` block; wsm installs them into
-the space's directory, and into each subspace that inherits them:
+the space's directory, and into each child space that inherits them:
 
 ```yaml
 psm:

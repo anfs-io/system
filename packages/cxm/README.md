@@ -1,7 +1,7 @@
 # cxm — the context manager
 
 A space's context: what it is, what is active, what was decided lately and what it is made of,
-gathered from its records and repos with no AI, kept as records in its docs store and rendered as
+gathered from its records and repos with no AI, kept as records in its document store and rendered as
 `CONTEXT.md` beside its `space.yml` (anfs-rcld0). People write `AGENTS.md` (the space's rules)
 and point it at `CONTEXT.md` in one line; cxm writes `CONTEXT.md` and never edits `AGENTS.md`.
 
@@ -15,7 +15,7 @@ harness or model; without one the summary is `AGENTS.md`'s first paragraph.
 ppm install anfs/cxm
 ```
 
-It depends on dsm (the docs stores and their spaces), wim (their items) and rsm (what a space did
+It depends on dsm (the document stores and their spaces), wim (their items) and rsm (what a space did
 in a window: `rsm activity show --json`; its reports: `rsm output list`). cxm calls their
 commands, never their internals; rsm never calls cxm.
 
@@ -68,7 +68,7 @@ can be frequent and plain.
 
 ## The record
 
-`context/<YYYY-MM-DD>THHMM-<space>.md` in the space's docs store (the space's path, `/` made `-`),
+`context/<YYYY-MM-DD>THHMM-<space>.md` in the space's document store (the space's path, `/` made `-`),
 a dsm document of type `context` (FORMAT.md 2.9.1; dsm leaves its fields alone). Its front matter:
 `space`, `space_id`, `store`, `definition`, `window` (from, to and each repo's commit at the end),
 `digest` (`sha256:` of the facts), `summary` (`by`, `at`, `text`) and `facts`:
@@ -89,7 +89,7 @@ git holds the history. Every run is an event either way: `context.gathered` (`ch
 
 Beside the space's `space.yml`, in its source (wsm links it into the space): a first line saying
 where it came from, then the summary, Active, Decided lately, Made of, Reports and How work is
-done here (the docs store, the trailer, the repos, the stores above, the register). Replaced
+done here (the document store, the trailer, the repos, the stores above, the register). Replaced
 whole, at most `max_lines`, written only when it differs; `--commit` (or `ANFS_COMMIT=auto`)
 commits it alone in the source (anfs-cgaui), never pushed.
 

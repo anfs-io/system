@@ -28,7 +28,7 @@ wsm:
 psm:
   skills: [acme/acme-conventions]
 
-# dsm: the space's docs store, its register, the notices it takes
+# dsm: the space's document store, its register, the notices it takes
 dsm:
   stores: {docs: docs}
 ```
@@ -53,7 +53,7 @@ file, and clones the repositories its `space.yml` names into it. `wsm cd acme/we
   space.yml        a link to the source's file
   README.md        a link: the space's own files
   app/             a clone, yours to work in
-  docs/            a clone: the space's docs store
+  docs/            a clone: the space's document store
 ```
 
 The tree you work in mirrors the source. `wsm file adopt <file>` moves a file you made in the space into
@@ -65,29 +65,29 @@ takes away the links, never your clones or files.
 ## Spaces inside spaces
 
 Spaces nest as directories do. The **root space** is the one at the top of an organisation's
-spaces (the space `acme`). A **subspace** is a space inside another space's directory, and its
+spaces (the space `acme`). A **child space** is a space inside another space's directory, and its
 parent is the nearest space above it:
 
 ```text
 acme/               the root space
-  web/              a subspace: its parent is acme
+  web/              a child space: its parent is acme
   clients/          a directory, not a space
-    bigco/          a subspace: its parent is acme too
+    bigco/          a child space: its parent is acme too
 ```
 
-A subspace **inherits** whatever it does not state: its parent's value, and so on up to the root
+A child space **inherits** whatever it does not state: its parent's value, and so on up to the root
 space. Under the spaces' values come your machine's defaults; over them all, your machine's
 overrides. Each value a space inherits is one of two things:
 
 - **A setting**: a space changes it freely by stating its own. What entering a space does, and
   which skills it has, are settings.
-- **A policy**: a value about what is allowed. A subspace may tighten a policy, never loosen it;
+- **A policy**: a value about what is allowed. A child space may tighten a policy, never loosen it;
   a looser value is not applied, and `wsm validate` says which space tried. `wsm policy ls` shows
   every space's policies as they stand.
 
 `wsm show acme/web` has the space's settings merged, each value with the layer it comes from.
 
-A space also governs only its own repositories: it never names a subspace's. What is to be said
+A space also governs only its own repositories: it never names a child space's. What is to be said
 of `bigco`'s repositories is said in `bigco`'s `space.yml`.
 
 ## Entering a space
@@ -109,7 +109,7 @@ Nothing in the way is moved, nothing is pulled, and your own files are never tou
 - **Its repositories**, cloned into it.
 - **Its skills**, linked into its directory for every AI agent's harness, its own and those of
   the spaces above it while `psm.inherit` is true ([psm's README](../../packages/psm/README.md)).
-- **Its docs store**, where its plans, tasks and decisions are kept ([Keep your work in a docs
+- **Its document store**, where its plans, tasks and decisions are kept ([Keep your work in a docs
   store](../guides/dsm.md)).
 - **Its event log**: what the tools did there is filed under the space's id
   ([Events](events.md)).

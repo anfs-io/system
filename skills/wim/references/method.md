@@ -2,7 +2,7 @@
 
 ## Maturity Units
 
-Most (not all) projects follow a three-tier maturity model, where each tier is a **unit** of the docs store:
+Most (not all) projects follow a three-tier maturity model, where each tier is a **unit** of the document store:
 
 | Tier | Objective | Question It Answers |
 |------|-----------|-------------------|

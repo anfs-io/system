@@ -1,6 +1,6 @@
 ---
 name: orient
-description: Learn a space or project you have never seen before you work in it - its docs store and the stores above it, what each unit is for, what is open, what waits on the person, what was decided - with dsm and wim, then search it for what you need instead of reading it whole. Use at the start of work in an unfamiliar space or repo, when asked "what is this project", "where are we", "get up to speed", "what is going on here", or before planning in a space whose items you have not read; not for a directory no space's docs store covers (dsm store show says so there).
+description: Learn a space or project you have never seen before you work in it - its document store and the stores above it, what each unit is for, what is open, what waits on the person, what was decided - with dsm and wim, then search it for what you need instead of reading it whole. Use at the start of work in an unfamiliar space or repo, when asked "what is this project", "where are we", "get up to speed", "what is going on here", or before planning in a space whose items you have not read; not for a directory no space's document store covers (dsm store show says so there).
 ---
 
 # Orienting in a space

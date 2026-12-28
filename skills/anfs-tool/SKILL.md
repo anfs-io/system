@@ -45,7 +45,7 @@ Each thing a tool keeps MUST be one of three classes, by what it is, not by how 
 | Written by | a person, deliberately | a tool or agent, over time | the tool |
 | Scope | any space or organisation | one space | one machine |
 | Lifetime | versioned | accumulates, dated, a lifecycle | disposable, rebuildable |
-| Where, format | a source; a manifest YAML | a docs store; Markdown with front matter (a dsm type) | XDG state |
+| Where, format | a source; a manifest YAML | a document store; Markdown with front matter (a dsm type) | XDG state |
 | Examples | packages, images, spaces, skills | items, report outputs, notices | leases, caches, an index, run logs |
 
 Where its files go is the paths register's (core's `distro/lib/anfs/paths`, anfs-61j5z), never the

@@ -1,18 +1,18 @@
 # Get reports of what your space did
 
-So your space keeps its work in a docs store ([Keep your work in a docs store](dsm.md)), and you
+So your space keeps its work in a document store ([Keep your work in a document store](dsm.md)), and you
 want to be told, every week or so, what actually got done: not what the plans say, but what the
 plans say checked against what the repositories show. **rsm**, the report suite manager, writes
 that report for you, from your records and your repos, and says where the two disagree.
 
-**At the end** your space has reports in its docs store, one per run: what was done, decided,
+**At the end** your space has reports in its document store, one per run: what was done, decided,
 dropped and added in the window, what waits on you, and the findings (an item marked done that
 no commit backs, commits that name no item), with the scores counted, never estimated. A space
 above others can have a report over theirs.
 
 **What you need first:**
 
-- A space with a docs store whose commits carry `Dsm-Item: <id>`, as [Keep your work in a docs
+- A space with a document store whose commits carry `Dsm-Item: <id>`, as [Keep your work in a docs
   store](dsm.md) says.
 - `ppm install anfs/rsm`.
 
@@ -23,7 +23,7 @@ help narrative` say the same at the prompt.
 flowchart LR
   DEF["a report resource<br/>reports/NAME/report.md"] --> RUN
   SP["space.yml<br/>reports:"] --> RUN["rsm run ENTRY"]
-  DOCS["the docs store<br/>(claims)"] --> RUN
+  DOCS["the document store<br/>(claims)"] --> RUN
   CODE["the space's repos<br/>(evidence)"] --> RUN
   RUN -->|"findings, scores,<br/>the narrative"| OUT["the store's reports/<br/>a document"]
 ```

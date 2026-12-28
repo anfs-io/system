@@ -43,7 +43,7 @@ Each line is one step:
 - `move`: its folder moves into the new space's folder in one rename.
 - `repair`: a worktree of it somewhere else (a job's) is pointed at the new place.
 - `job`: a job that records the repository's folder gets the new one.
-- `note`: something else in the old `space.yml` names the repository (the docs store, the
+- `note`: something else in the old `space.yml` names the repository (the document store, the
   guard's exceptions). It is yours to edit if it should follow; it is never edited for you.
 - `commit`: the sources whose `space.yml` changed. Nothing is committed for you, unless you pass
   `--commit`.

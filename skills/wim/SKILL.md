@@ -1,11 +1,11 @@
 ---
 name: wim
-description: How to read and write a docs store's work with wim - its items (kinds, states, after, needs person, aliases), units, their feature catalogs, an item's log, promote, and what git says of an item's progress (the `Dsm-Item:` trailer). Use whenever you read or pick a space's plans, backlog or open work, create or update an item, close one, write its log, render a unit's list of items, or ask what waits on the person; also when asked what is open, blocked or ready to start.
+description: How to read and write a document store's work with wim - its items (kinds, states, after, needs person, aliases), units, their feature catalogs, an item's log, promote, and what git says of an item's progress (the `Dsm-Item:` trailer). Use whenever you read or pick a space's plans, backlog or open work, create or update an item, close one, write its log, render a unit's list of items, or ask what waits on the person; also when asked what is open, blocked or ready to start.
 ---
 
-# wim: the work in a docs store
+# wim: the work in a document store
 
-A docs store's **items** (`items/<id>-<slug>.md`: plans, bugs, ideas, tasks) and **units**
+A document store's **items** (`items/<id>-<slug>.md`: plans, bugs, ideas, tasks) and **units**
 (`units/<unit>.md`: a unit of work's objective, state, decisions and its list of items) are wim's.
 The store itself, its documents, the questions asked of the person, the register and every
 record's files are dsm's: load the `dsm` skill too. wim finds the store as dsm does (run it in the

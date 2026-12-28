@@ -3,7 +3,7 @@
 A space's work: its **items** (`items/<id>-<slug>.md`: one file per piece of work, plan, bug, idea
 or task), its **units** (`units/<unit>.md`: a part of the project, its decisions, its feature catalog),
 the `after:` graph between items and what git says of each (its progress). wim keeps the items'
-and units' fields; their files are kept in a space's docs store by dsm (wim's kinds declare
+and units' fields; their files are kept in a space's document store by dsm (wim's kinds declare
 `store: dsm`), so wim names no path and reads or writes no file of its own: it calls dsm's
 commands (`dsm record list|show|create|update|commit|resolve`, `dsm git branch list`, `dsm store
 show`). Whether an item is being worked on or merged is never written by hand: dsm reads it from

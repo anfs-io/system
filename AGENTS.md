@@ -185,7 +185,7 @@ supported]`: the check whose 69 says this machine cannot run it; `have:` the yq 
 reads `<tool> list --json` as `<resource> TAB <state>` lines), so `lib/anfs/stacks.sh` names none
 of them. Two classes: a **resource kind** (a definition, one folder
 each in a source's `<name>/`, holding its manifest) and a **record type** (a dsm type in a space's
-docs store: dsm's items, units, docs and register). Everything that lists kinds reads it:
+document store: dsm's items, units, docs and register). Everything that lists kinds reads it:
 `anfs_tool_dir <tool>` (one tool, its top-level directories), `anfs_kind_marker` and `anfs_kind`
 (resolve.sh: the manifest and the noun), `anfs source list|show` (`provides`, the counts),
 `anfs catalog list` (every resource kind's resources, from the sources), the reserved names (every
@@ -233,7 +233,7 @@ project's BACKLOG (what you asked, what was missing), then fall back to your own
   tools, each introduced in plain words the first time ("pcm, which runs containers for you")
   before any table of them. An index entry (`docs/README.md`, a section's README) describes the
   goal, never in tool names.
-- **anfs-io/docs** (the anfs space's docs store) is for **developers**, who build or extend anfs: its
+- **anfs-io/docs** (the anfs space's document store) is for **developers**, who build or extend anfs: its
   conventions and standards (how to write a tool, a Roda app, a ui plugin), internals, and how it
   got here: plans, findings, decisions and why, the work in progress.
 - **A change that alters how something works updates `docs/` in the same commit**, or its message
@@ -1641,7 +1641,7 @@ decided lately, what it is made of. Its README has the commands, the record and 
 vrm (packages/vrm, plan anfs-s1gc3; a placeholder name) releases a set of repos together: a
 release is a resource of a source's `releases/` (`<name>/release.yml`, data only, through
 resource.sh: `anfs_res_type releases release.yml vrm release`), its parts in order, each an
-`owner/name` repo found among the sources, the docs store's repos and `VRM_CHECKOUTS` by its
+`owner/name` repo found among the sources, the document store's repos and `VRM_CHECKOUTS` by its
 remote's address. Its README has the commands and the fields.
 
 - **Stages**: cut (the window: the last release's record in the store, else the parts' tags, to
@@ -1782,7 +1782,7 @@ aligned, on stderr with the counts and `next:` (nothing when all are ok); a `fai
   matter, type, id, title, kind, state, objective, fields; the store's, refs and git, are `dsm
   validate store`'s and `wim validate store`'s, which was `dsm lint`). A tool's rules are its `cli_validate_<noun>`;
   pre-commit's budget is a second, so they stay static.
-- `dsm git check commit-msg`: in a repo a docs store counts (its source or one of its repos, a
+- `dsm git check commit-msg`: in a repo a document store counts (its source or one of its repos, a
   worktree included), a message whose `Dsm-Item:` is in a paragraph above the last is refused
   (`trailer.block`: git reads only the last, `git commit --trailer`), one with none gets a warning
   (`trailer.none`); merges and fixups are skipped. dsm has no piece.
@@ -1826,7 +1826,7 @@ help` documents the commands.
   space, `lgat/a/b/c`); hidden directories are content like any other, and a `space.yml` in one
   makes it a space. There are no levels and no other constraint on how `spaces/` is organized.
 - **A file belongs to the nearest enclosing space**: the closest directory above it with a
-  `space.yml`. A subspace's files are its own, not its parent's. A file under no space is not
+  `space.yml`. A child space's files are its own, not its parent's. A file under no space is not
   linked, and is warned about once per run (`not in any space, not linked: <source>/<path> (and N
   more)`).
 - **Specs are ids or prefixes.** `lgat/tech` is that space only; `lgat/` or `lgat/tech/` (a
@@ -1839,7 +1839,7 @@ help` documents the commands.
   never the spaces above it. A spec that names
   nothing fails before anything is touched.
 - **`space.yml`**: `repositories: [{url, path?}]`, cloned into the space's directory (a path left out is git's name for it). A
-  repository's id is `<space id>/<path>`; a path that leaves the space, lies inside a subspace or
+  repository's id is `<space id>/<path>`; a path that leaves the space, lies inside a child space or
   holds one is `invalid` (warned, counted as failed), so the longest prefix of an id that is a
   space is its space (`_repo_split`). Cloned with `anfs_repo_clone` (`lib/anfs/repo.sh`; a failed
   clone leaves nothing). Install never pulls (wsm never calls
@@ -1944,7 +1944,7 @@ help` documents the commands.
   `skills` without `-g`): `owner/repo:<skill>` is one skill, `owner/repo` all. A map's `repo` is what the CLI takes (`owner/repo`, a URL, a path); a relative
   path is from the `space.yml`'s directory in the source, resolved with `cd -P`. `skills` left out
   is every skill: a path's by name (each gets a real status), a remote's as `*`. The agents are the
-  detected ones (ppm packages with `meta.agent`). **Only the declaring space**: a subspace's
+  detected ones (ppm packages with `meta.agent`). **Only the declaring space**: a child space's
   directory is never a scope for its parent's skills (Claude Code itself loads `.claude/skills`
   from parent directories up to the repository root: `packages/psm/AGENTS.md`).
   - Install ends with them (after files, clones, `source:` links): a path's skills are copied again every
@@ -1988,7 +1988,7 @@ help` documents the commands.
     moved.
 - **Each organisation's spaces are its own** (anfs-384f5): `organizations/<org>/spaces/` under the
   paths register's `data.organizations` root (`$XDG_DATA_HOME/anfs/organizations`), the root
-  space's directory, its subspaces below: the space `<org>/<rest>` is
+  space's directory, its child spaces below: the space `<org>/<rest>` is
   `organizations/<org>/spaces/<rest>` (paths.sh's `anfs_space_dir`, `anfs_space_path` the other way,
   `anfs_spaces_dirs` each organisation's; `anfs path show space <org>/<rest>`; the claude hook's
   gate the same paths without a fork; anfs-46eb9, anfs-72pd1). There is no DIR argument. A root
@@ -2032,7 +2032,7 @@ help` documents the commands.
   2m ago` its last renewal, `expired 3h ago` when it lapsed, `dead`, `-` never held or free).
   STATUS (`ok`, `partial`, `invalid`, `not in the source`) and NOTE stay in `--json` as they
   were, for their readers. With no SPEC (`ANFS_SCOPE=directory`, no `--space`) the active
-  space and below (the current directory's), as `ls`: in a space it and its subspaces, in a directory between
+  space and below (the current directory's), as `ls`: in a space it and the spaces below it, in a directory between
   spaces those under it, in an organisation's root space the organisation, in a space's own
   directory with none below (a clone) that space, outside every organisation all; a SPEC that
   is a directory (`.`, `..`, `../x`, `/...`, `~...`) the same way, resolved logically from
@@ -2104,7 +2104,7 @@ help` documents the commands.
   the space's own, not inherited. A space's skills' inheritance is psm's, `psm.inherit` (anfs-49rxo,
   `wsm.inherit_skills` before anfs-98gdy; true by default): a space's skills (`_skill_rows`) are its own and,
   while it inherits, its parent's as that one has them (`_skill_chain`, up to the root space or the
-  first that does not); installed in the subspace's directory at its install or entering, and a
+  first that does not); installed in the child space's directory at its install or entering, and a
   link into a source's `skills/` no space of the chain declares any more is taken then
   (`_skill_undeclared`; `wsm ls`: `N skill links no longer declared`). The shell's `wsm cd`
   runs it once there; every harness's start hook (agm's: anfs/claude's
@@ -2178,7 +2178,7 @@ help` documents the commands.
     two `space.yml` files and commits them only with `--commit` (commit.sh).
 - `remove` takes, per space: its files' links that are still `ok`, its leftovers, then
   `space.yml` last (an interrupted remove leaves it `partial`), then the directories that leaves
-  empty up to `<root>/<source>`; clones, the user's files and a subspace's links keep a
+  empty up to `<root>/<source>`; clones, the user's files and a child space's links keep a
   directory alive. A `not in the source` space is removed by walking its directory for dangling
   links into the source (not into clones or live spaces). `implode` does that for every space,
   then deletes `$WSM_STATE_HOME`, backups included.
@@ -3170,7 +3170,7 @@ The keys, which are the interface:
 | `stm list` | `stack` (`<org>/<name>`), `status` (`installed`; `partial`: a record whose resources are not all there; null: not installed), `version` (the source's stack.yml) |
 | `stm show <stack>` | `kind` (`stacks`, then the resource kinds in install order), `resource`, `declared` (the manifest's `status:`, null when none), `actual` (the tool's word: `installed`, `running`, `stopped`, `partial`; null: not there), `from` (the stack that brought it in) |
 | `anfs catalog list [kind...]` | `kind` (a resource kind of the register), `id` (`<org>/<name>`; a nested kind's its path, the root space `<org>`), `status` (`ok`; `refused`: two of its organisation's sources define it, or its manifest cannot be read), `source`, `description`, `organization`, `name`, `categories`, `provider`, `path`, `error`, `spec` (the manifest as JSON: a Markdown one's front matter, an entries kind's entry), `implementations` (`{<folder>: [<file>...]}`) |
-| `anfs kind list` | `kind` (its name: a source's folder, or a docs store's word), `type` (its class: `resource`, `record`; `class` is a word the SDKs keep), `noun`, `tool`, `manifest` (null for a record type), `package` (`core` for core's, else the declaring package), `flags` (`installed`, `nested`, `entries`) |
+| `anfs kind list` | `kind` (its name: a source's folder, or a document store's word), `type` (its class: `resource`, `record`; `class` is a word the SDKs keep), `noun`, `tool`, `manifest` (null for a record type), `package` (`core` for core's, else the declaring package), `flags` (`installed`, `nested`, `entries`) |
 | `anfs source list` | `source` (its id, `<org>/<label>`), `status` (a clone's state, below; `local`: not a git repo; `missing`), `branch` (null: detached, or not a clone), `ahead`, `behind` (commits HEAD lacks that its upstream has; both as of the last fetch, numbers, as `source show`'s, null: no upstream or not a clone), `fetched_ago` (`3h ago`; null: never known), `resolve`, `priority` (its organisation's), then `--json` only (and `--columns`): `url` (the clone's `origin`; a linked source's target; the list's URL when it is not cloned), `layer` (`default`, `org`, `machine`), `organization`, `origin`, `clone` (a boolean), `ui` (a boolean, its organisation's), `provides` (a list), `upstream` (`origin/main`), `fetched` (ISO 8601 UTC: git's FETCH_HEAD, or `source pull`'s last clone or pull, the later), `path` (the source's directory), `ref` (null: none). The terminal's columns are where each stands, in 80 columns; the long values are `anfs source show`'s. `--fetch` fetches every clone first (linked ones too; with patterns, those they match), all at once, and pulls nothing: a fetch that fails is a warning (`<source>: fetch failed: <git's line>`) and exit 1, the list still printed. It is a flag of the read commands, not a verb: `source pull` pulls (moves the branch, skips a dirty clone, never drops a commit: "Syncing a source"), a fetch moves only the remote-tracking refs, so it is safe on a working copy |
 | `anfs source push`, `wsm repo push` | `source` / `repository` (as the tool's list names it), `status` (`pushed N`, `pushed N (uncommitted changes left)`, `up to date`, `no upstream`, `detached`, `rejected`, `not cloned`; `-n`: `would push N`), `branch`, `upstream` (null: none), `commits` (ahead of the upstream), `error` (git's first error line when rejected) (the last two `--json` only). Exit 1 when one was not pushed (`up to date` is not a failure). `lib/anfs/repo.sh`'s `anfs_repo_push_cli` is both commands: names (resolved before anything is pushed) or `--all` (every one ahead), neither is a usage error that lists the ones ahead. A push a pre-push hook refused is `rejected`, never pushed again |
 | `iso list [pattern...] [--status=…]` (the store; the same columns as `iso catalog list`) | `iso` (`<source>/<id>`, as `ppm list`'s `package`: the id whose entry names the file, its source the catalog whose entry counts, `local` for yours; one row for each that does; else the one it was fetched for, from `<file>.id`, or one whose `file:` template it fits; null: none), `architecture` (the entry's, else what the file name says; null: neither), `version` (null: an entry with none), `status` (`verified`: its sum recorded; `unverified`; `outdated`: a release its entry has moved on from; `unlisted`: no entry names it; `unknown`: a catalog cannot be read; `partial`: a download not finished), `file`, `size` (bytes in JSON) |
@@ -3219,7 +3219,7 @@ added there is colored in every list. Also only on a terminal:
   under `--json` or `-q`). `--all`, or an organisation named on the line, wins: where a list
   takes one, the directory only fills its default. wsm follows the **active space** (anfs-pdmzq;
   the consumers' glossary), not the organisation: its lists and its actions on several spaces'
-  things given no SPEC take the current directory's space and its subspaces (`cnfs/technical and
+  things given no SPEC take the current directory's space and the spaces below it (`cnfs/technical and
   below (from the current directory); --space all for every space`), `--space SPACES` replacing
   it (a comma list of spaces as wsm names them, `all` every space: a reserved name, core's
   `reserved-names` `name` lines; on a list it is the filter flag of its `space` key, taken as the
@@ -3685,7 +3685,7 @@ cannot go stale.
   checkout layout and the explicit organisations live in one place; `anfs_complete_origins`
   (install's `<org>/`) and `anfs_complete_sources` (source ids) beside it. Its view of the source
   lists is kept in `$ANFS_CACHE_HOME/sources-view`, keyed by their text, so a tab press runs no yq.
-  wsm's spaces and subspaces are the exception (above).
+  wsm's spaces and child spaces are the exception (above).
 - One tool may complete another's things by asking it: stack's ovm's `--to` runs
   `wsm __complete install ""`.
 
@@ -4107,7 +4107,7 @@ key (Layering).
   space's one standing position, a field of a session, not a noun. One session holds it at a time
   through the space's lease ("Leases", below); every other session is the person's (interactive)
   or headless work a coordinator or a rule started with a brief. A second standing duty is a
-  subspace with its own coordinator; what a coordinator knows comes from its space (skills,
+  child space with its own coordinator; what a coordinator knows comes from its space (skills,
   instructions, docs). agm ships its instructions, `~/.local/share/anfs/tools/agm/coordinator.md`; a space
   adds its own. `agm coordinator claim` (the space at `.`, for the session it runs in: `--pid`,
   `--session`, `--kind`, `--ttl`, `--work-ttl`; prints the claim id; 75 while another live session
@@ -4201,7 +4201,7 @@ key (Layering).
   (`agm.hooks.before-edit.guard`: a level, or `{level, except}`), in the hooks' cascade
   (`except` a union, each space naming only its own repositories: another space's id is left out
   and said, anfs-r43pk), then `AGM_GUARD_LEVEL` (this machine's). The level is a policy
-  (`lib/anfs/policies`, layers.sh's `tighten`): a subspace inherits it and only tightens it; a
+  (`lib/anfs/policies`, layers.sh's `tighten`): a child space inherits it and only tightens it; a
   looser one is not applied and said (`agm guard show`'s Loosened, `wsm validate`); the
   machine's overrides are the person's escape. A space no layer states a level for
   is not governed. It covers each installed space's repositories (`wsm repo
@@ -5499,7 +5499,7 @@ code by path under a temp `HOME`, and `agm job run`/`env` and every test helper 
 
 ## Development
 
-The work is in the anfs space's docs store, [anfs-io/docs](https://github.com/anfs-io/docs)
+The work is in the anfs space's document store, [anfs-io/docs](https://github.com/anfs-io/docs)
 (cloned as `<spaces>/anfs/docs`): units (`units/<unit>.md`), items (`items/<id>-<slug>.md`)
 and documents, written to dsm's [FORMAT.md](packages/dsm/FORMAT.md) (the `wim` and `dsm` skills are
 the short form): the items and units are wim's, the store and its documents dsm's.

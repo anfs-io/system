@@ -73,7 +73,7 @@ do.
   repository that anyone adds with one command, built on what anfs ships rather than a copy.
 - [Keep your machine up to date](guides/upgrades.md): you want to be told when a new anfs, your
   sources' changes or newer software is ready, and to upgrade only when you say: now, or tonight.
-- [Keep your work in a docs store](guides/dsm.md): you want your project's plans, tasks and
+- [Keep your work in a document store](guides/dsm.md): you want your project's plans, tasks and
   decisions written down where you and your AI agents both find them, with the questions agents
   ask you beside the work, and all of it on the dashboard.
 - [Reorganise your spaces](guides/reorganise-spaces.md): your organisation's work has

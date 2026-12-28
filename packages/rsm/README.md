@@ -1,12 +1,12 @@
 # rsm — report suite manager
 
-A space's reports: what its docs store claims was done, checked against what its repositories
+A space's reports: what its document store claims was done, checked against what its repositories
 show, written for a reader as a document in the store.
 
 Every report runs one process over a window, from where the last report of its entry ended to
 now:
 
-1. **Claim.** What the docs store says happened: items done, dropped and added, decisions,
+1. **Claim.** What the document store says happened: items done, dropped and added, decisions,
    documents, what waits on the owner.
 2. **Evidence.** What the space's repos say: the commits of the window, grouped by their
    `Dsm-Item:` trailer, version bumps, branches not merged, events.
@@ -75,7 +75,7 @@ core ships four, generic (none names a role):
 | Report | Reads | Checks | For |
 | --- | --- | --- | --- |
 | `weekly-summary` | the space | trace, internals | the owner, outcomes in plain words (an entry's `checks: [trace]` lets the internals in) |
-| `rollup` | the subspaces' reports | trace | the owner of a space with spaces below it |
+| `rollup` | the child spaces' reports | trace | the owner of a space with spaces below it |
 | `release-notes` | the space | trace | the people who use what the space ships |
 | `digest` | the space | trace | an agent starting work in the space |
 
@@ -130,7 +130,7 @@ the store itself, never a guard's coverage.
 | `untrailered` | commits of the window with no `Dsm-Item:` (one finding per repo) | attach them, or create the item |
 | `unknown-item` | a trailer with the store's prefix naming no item | correct the trailer, or create the item |
 | `undocumented` | an item done whose commits outside the store change no document (`*.md`, `docs/`, a README) | check the docs that describe it |
-| `silent` | a subspace with no report in the window (a rollup) | run its reports |
+| `silent` | a child space with no report in the window (a rollup) | run its reports |
 | `narrative` | what the checks still found in the narrative after its retries (minor) | write it again |
 
 Evidence is any commit of a repo's branch, up to the window's end, whatever its date: work done
@@ -140,7 +140,7 @@ dsm count too).
 Scores, counted: `claim_accuracy` (items done that commits back, over items done),
 `coverage` (commits with a trailer, over all), `docs_accuracy` (null: the docs-checking step is
 not built), `misses` (the last report's window reconciled again now: the findings it did not
-list). A rollup adds up its subspaces' `counts`.
+list). A rollup adds up its child spaces' `counts`.
 
 ## The report
 

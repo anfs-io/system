@@ -59,7 +59,7 @@ both. Two of anfs's apply to every tool that writes into a source:
 | `pmm` | [packages/pmm](../../packages/pmm/README.md); `pmm help`, and its topics: `machines`, `projects`, `resource`, `networks`, `images`, `provisioners`, `builds`, `user-data` | the machine manager: VMs built from images, run on qemu or tart |
 | `psm` | [packages/psm](../../packages/psm/README.md) | the personal skills manager: agent skills at the user scope, a source's linked live, the rest through the skills CLI |
 | `wsm` | [packages/wsm](../../packages/wsm/README.md) | the work space manager: spaces from sources, linked into each organisation's `~/.local/share/anfs/organizations/<org>/spaces` |
-| `dsm` | [packages/dsm](../../packages/dsm/README.md), [FORMAT.md](../../packages/dsm/FORMAT.md) | the document store manager: a space's docs store, its items, documents, questions and register; their pages in the dashboard |
+| `dsm` | [packages/dsm](../../packages/dsm/README.md), [FORMAT.md](../../packages/dsm/FORMAT.md) | the document store manager: a space's document store, its items, documents, questions and register; their pages in the dashboard |
 | `hrm` | [packages/hrm](../../packages/hrm/README.md) | the human resource manager: people's records, their identities and levels, and the seats they fill in a space |
 | `dvm` | [packages/dvm](../../packages/dvm/README.md) | a host's record, its public keys and its joins to the hubs it shares spaces through, as their leaf (`anfs device`) |
 | `rsm` | [packages/rsm](../../packages/rsm/README.md) | the report suite manager: a space's reports, its records checked against its repos, findings and counted scores |
@@ -82,7 +82,7 @@ both. Two of anfs's apply to every tool that writes into a source:
 | `fedora-44-netinst` | [images/fedora-44-netinst](../../images/fedora-44-netinst/README.md) | Fedora 44 from the netinst ISO |
 
 The tools' own skills are in [skills/](../../skills): `pcm-containers`, `pmm-images`,
-`anfs-interactions`, `anfs-tool`, `dsm` (reading and writing a docs store),
+`anfs-interactions`, `anfs-tool`, `dsm` (reading and writing a document store),
 `hrm` (writing people's records and a space's seats), `dvm` (joining a host to a hub),
 `anfs-ui-page` (a page of the ui), `orient` (learning a space: its store, the stores above it,
 then search), `agm` (the hooks, the guard) and `cxm` (a space's context). The `system` stack links `anfs-interactions` and `dsm`;
@@ -156,4 +156,4 @@ coordinator fixing a bug report through a subagent in a job), `domain-modeling`,
 - [anfs-io/events](https://github.com/anfs-io/events): the event format, types and subjects on
   the bus.
 - [dsm's FORMAT.md](../../packages/dsm/FORMAT.md) (format 2.5): how a space's work is written
-  down in its docs store: units, items, documents, questions, the register's notices.
+  down in its document store: units, items, documents, questions, the register's notices.

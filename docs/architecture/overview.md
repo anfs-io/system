@@ -104,7 +104,7 @@ it, `wsm cd <space>` goes there), clones the repositories each declares, and lin
 for. A space is where people and agents work on a project: its events are filed under its id.
 Its `space.yml` has the space's own keys at the top (`id`, `repositories`), then one block for
 each tool that reads a part of it, keyed by the tool's package and read by that tool alone:
-`psm:` (the skills), `dsm:` (which repository is the docs store), `agm:` (the coordinator, what runs in
+`psm:` (the skills), `dsm:` (which repository is the document store), `agm:` (the coordinator, what runs in
 agents' sessions, the guard among it, and their MCP servers), `anfsd:` (what an event starts or
 tells you of, and who says yes to what a run lands), and so on, each under a one-line comment
 saying what it holds. A `space.yml` written in the older shape (a top-level `skills:`,
@@ -112,41 +112,41 @@ saying what it holds. A `space.yml` written in the older shape (a top-level `ski
 (`-n` shows the change first). See
 [wsm's README](../../packages/wsm/README.md).
 
-### Root space, subspaces and what they inherit
+### Root space, child spaces and what they inherit
 
 Spaces nest as directories do. The **root space** is the one at the top of an organisation's
-spaces. A **subspace** is a space inside another space's directory, with a `space.yml` of its
+spaces. A **child space** is a space inside another space's directory, with a `space.yml` of its
 own; its **parent space** is the nearest space above it. A directory between them with no
 `space.yml` is a directory, not a space. An organisation `acme`, for example:
 
 ```text
 acme/               the root space (its space.yml)
-  marketing/        a subspace (its own space.yml): its parent space is acme
+  marketing/        a child space (its own space.yml): its parent space is acme
   technical/        a directory (no space.yml): not a space
-    frontend/       a subspace: its parent space is acme
-    backend/        a subspace: its parent space is acme
+    frontend/       a child space: its parent space is acme
+    backend/        a child space: its parent space is acme
 ```
 
-A subspace **inherits** whatever it does not state: its parent space's, and so on up to the root
+A child space **inherits** whatever it does not state: its parent space's, and so on up to the root
 space; your machine's own defaults come under them all and its overrides over them all. So
 `frontend` with a `space.yml` that states nothing but its id has the root space's guard, docs
 store and hooks.
 
-A space governs its own repositories and **delegates** its subspaces' to them: it never names a
-subspace's repository. To leave `backend`'s `api` repository out of the guard, `backend`'s
+A space governs its own repositories and **delegates** its child spaces' to them: it never names a
+child space's repository. To leave `backend`'s `api` repository out of the guard, `backend`'s
 `space.yml` says so (`agm.hooks.before-edit.guard: {except: [api]}`), not the root's. A root
 that names `acme/technical/backend/api` is wrong: that name is left out of its guard, `agm guard
 show` and `wsm validate` say so, naming `backend`, and `wsm migrate` moves it there.
 
-What a space inherits is a **setting** or a **policy**. A setting a subspace may change freely by
+What a space inherits is a **setting** or a **policy**. A setting a child space may change freely by
 stating its own: which harness an agent runs in, what a session reads at its start. A policy is a
-value about what is allowed, such as the guard's level or who approves a merge: a subspace may
+value about what is allowed, such as the guard's level or who approves a merge: a child space may
 tighten it, never loosen it. Under a root space whose guard is `block`, `frontend` may not make it
 `warn` or `off`: the looser level is not applied, `block` stands, and `agm guard show` and `wsm
 validate` say that `frontend` tried. Which keys are policies is written in one place,
 `lib/anfs/policies`: the guard's level (`off`, `warn`, `block`, loosest first) and the steps of
-`anfsd.approvals` (`auto`, `person`: anfsd holds a subspace to the stricter step the same way, and a
-subspace that states none inherits its parent's). `wsm policy ls` shows each space's policies as
+`anfsd.approvals` (`auto`, `person`: anfsd holds a child space to the stricter step the same way, and a
+child space that states none inherits its parent's). `wsm policy ls` shows each space's policies as
 the spaces above it merge them. Your machine's overrides (`AGM_GUARD_LEVEL`, `AGM_HOOKS=off`)
 stay your escape over every space's policy, and `agm guard show` says when one is in force.
 
@@ -193,7 +193,7 @@ anfs gives agents the same footing as people:
   arrives for the space, its events and its messages, and is your first point of contact. One agent
   session holds it at a time, through the space's lease (`agm coordinator claim|release|show`), so an
   interactive session and a dispatched run do not both act as it. Every other session is yours, or
-  headless work a coordinator started with a brief. A second standing duty is a subspace with its
+  headless work a coordinator started with a brief. A second standing duty is a child space with its
   own coordinator. agm ships the coordinator's instructions; a space adds its own (`agm help coordinators`).
 - **Dispatch.** A space's `space.yml` declares rules (`anfsd.routes`, each `on:` an event and
   `wake: coordinator`): an event starts a headless run of the coordinator (its harness: claude, opencode, pi, antigravity) with the rule's prompt, in a job of its own, supervised by anfsd; `agm.coordinator` says what its runs get.
@@ -202,9 +202,9 @@ anfs gives agents the same footing as people:
 - **Notifications.** `anfs notify` tells you something on this machine, and pushes it to each
   browser that asked in the ui (Notify me here). Which of the bus's events
   reach you is each space's choice: none until its `anfsd.routes` say `notify: person` for an event.
-- **Docs stores.** `dsm` keeps a space's work as Markdown in a git repo of its own: items, units,
+- **Document stores.** `dsm` keeps a space's work as Markdown in a git repo of its own: items, units,
   documents, the questions agents ask you, and the register's notices. Commits carry `Dsm-Item:
-  <id>`, which is how an item's progress is known. See [Keep your work in a docs store](../guides/dsm.md).
+  <id>`, which is how an item's progress is known. See [Keep your work in a document store](../guides/dsm.md).
 - **Lifecycle hooks.** agm runs what a space's `space.yml` declares at each point of an agent's
   session (`agm.hooks`): the space's context at its start, the guard on the default branches of
   the space's repos before each edit. See [Set up your agents](../guides/agents.md).

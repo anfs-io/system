@@ -37,7 +37,7 @@ agm help coordinators|harnesses|hosts|guard|hooks|jobs
 - The coordinator (`agm help coordinators`, lib/agm/coordinator.sh): a space's one standing
   position, held by one session at a time through the space's lease (core's lib/anfs/lease.sh,
   `$ANFS_STATE_HOME/leases/<space id>/coordinator.json`). Every other session is the person's or
-  headless work a coordinator started with a brief; a second standing duty is a subspace with its
+  headless work a coordinator started with a brief; a second standing duty is a child space with its
   own coordinator. `agm coordinator claim` is refused (75) while another live session holds it, naming
   the holder. A harness's adapter takes it for a session at the space's root and waits with `agm
   __listen --claim ID [--type G]... [--window D] [--max D] [--hook]` (plumbing). agm ships its
@@ -64,12 +64,12 @@ agm help coordinators|harnesses|hosts|guard|hooks|jobs
 - Lifecycle hooks (`agm help hooks`, lib/agm/hooks.sh): space.yml's `agm.hooks` (start, idle,
   waiting, before-edit, stop; actions read, run, deliver, notify, guard), cascading from the
   machine's defaults (`~/.config/anfs/tools/agm/hooks.yml`, shipped) through the organisation and the space
-  to the machine's overrides; one runner, `agm hook run <event>`. A subspace inherits what it
+  to the machine's overrides; one runner, `agm hook run <event>`. A child space inherits what it
   does not state.
 - The guard (`agm help guard`): the before-edit hook's `guard: {level, except}`; the harnesses'
   adapters enforce it (`adapter guard check`). `except` names the space's own repositories only
-  (a subspace states its own; `wsm validate` names one that is not); the level is a policy
-  (`lib/anfs/policies`): a subspace tightens it, never loosens it, and `agm guard show` says a
+  (a child space states its own; `wsm validate` names one that is not); the level is a policy
+  (`lib/anfs/policies`): a child space tightens it, never loosens it, and `agm guard show` says a
   layer that tried. The machine's overrides (`AGM_GUARD_LEVEL`, `AGM_HOOKS=off`) are the person's
   escape.
 - The pause (anfs-1e99h) is the bus's: `agm dispatch pause|resume` write `dispatch.pause` in agm's KV

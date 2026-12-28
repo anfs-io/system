@@ -8,14 +8,14 @@ write once. If a release stops partway, it says exactly where, and running it ag
 from that point.
 
 **At the end** each part is tagged with the release's version and pushed, the pins are set to
-what was published, and the notes are in the docs. The release's record sits in your docs store,
+what was published, and the notes are in the docs. The release's record sits in your document store,
 with the outcome of every step. Between releases, each push gives what changed the next
 pre-release version (`0.51.0-dev.1`, `-dev.2`, and so on).
 
 **What you need first:**
 
-- A space with a docs store whose commits carry `Dsm-Item:`
-  ([Keep your work in a docs store](dsm.md)), and rsm for the notes
+- A space with a document store whose commits carry `Dsm-Item:`
+  ([Keep your work in a document store](dsm.md)), and rsm for the notes
   ([Get reports of what your space did](reports.md)).
 - `ppm install anfs/vrm`.
 
