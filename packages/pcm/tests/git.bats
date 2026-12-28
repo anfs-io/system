@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# pcm git diff (core's git group, lib/anfs/git.sh; pcm's lib/pcm/git.sh): the containers a range
+# pcm git diff (core's git group, lib/anfs/git.sh; pcm's lib/anfs/tools/pcm/git.sh): the containers a range
 # changed that run here, and what each needs (down and up; down for one removed), as ppm git diff
 # says which packages need an install (anfs-cmkek). pcm runs as a command, its kinds its own
 # package.yml's; podman is a stub that says which run.

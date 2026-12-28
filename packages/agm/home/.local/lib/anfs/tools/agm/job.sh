@@ -1129,7 +1129,7 @@ _aj_rename() {
   anfs_change .job.yml update done "branch $new"
   # agm's notes of the agents that worked in it: none live (checked), the old ones go
   # shellcheck source=/dev/null
-  declare -F _agm_presence_remove >/dev/null || source "$AGM_HOME_DIR/lib/agm/presence.sh"
+  declare -F _agm_presence_remove >/dev/null || source "$ANFS_AGM_LIB_HOME/presence.sh"
   _agm_presence_remove "$job"
 }
 
@@ -1227,7 +1227,7 @@ _aj_sandbox_job() {
 _aj_sandbox_agents() {
   local job="$1" actor age path id state j sub now
   # shellcheck source=/dev/null
-  declare -F _agm_presence_rows >/dev/null || source "$AGM_HOME_DIR/lib/agm/presence.sh"
+  declare -F _agm_presence_rows >/dev/null || source "$ANFS_AGM_LIB_HOME/presence.sh"
   while IFS=$'\t' read -r actor age path; do
     [[ -z "$actor" ]] || printf '%s\tedit\t%s\t%s\n' "$actor" "$age" "$path"
   done < <(_agm_presence_rows "$job")
@@ -1254,7 +1254,7 @@ _aj_sandbox_vars() {
   local job="$1" sb dir name origin base main k v rel base_dir wt d lib="" add=""
   _aj_sandbox_dir "$job"; sb="$REPLY"
   dir=$(_aj_job_dir "$job")
-  # the homes: XDG's, anfs's, and every exported <TOOL>_<CLASS>_HOME under XDG's real one
+  # the homes: XDG's, anfs's, and every exported ANFS_<TOOL>_<CLASS>_HOME under XDG's real one
   printf '%s\t%s\n' XDG_CONFIG_HOME "$sb/config" XDG_DATA_HOME "$sb/data" XDG_STATE_HOME "$sb/state" XDG_CACHE_HOME "$sb/cache"
   printf '%s\t%s\n' ANFS_CONFIG_HOME "$sb/config/anfs" ANFS_DATA_HOME "$sb/data/anfs" ANFS_STATE_HOME "$sb/state/anfs" ANFS_CACHE_HOME "$sb/cache/anfs"
   while IFS= read -r k; do
@@ -1422,7 +1422,7 @@ alone:
                        <the job's scratch>/sandbox/{config,data,state,cache},
                        made on the first entry
   ANFS_*_HOME          in them (anfs/config ...), and every exported
-                       <TOOL>_<CLASS>_HOME that was under the real XDG home
+                       ANFS_<TOOL>_<CLASS>_HOME that was under the real XDG home
   MISE_*_DIR           the real ones: mise's tools and trusts stay
   PATH                 the job's worktrees' distro/bin and packages' bins first
   ANFS_LIB             the job's library, when a worktree has one
@@ -1651,9 +1651,9 @@ cmd_job_remove() {
   _aj_job_cache "$job"
   [[ -z "$REPLY" ]] || rm -rf "${REPLY:?}"
   rm -rf "${dir:?}"
-  # agm's notes of the agents that worked in it (lib/agm/presence.sh)
+  # agm's notes of the agents that worked in it (lib/anfs/tools/agm/presence.sh)
   # shellcheck source=/dev/null
-  declare -F _agm_presence_remove >/dev/null || source "$AGM_HOME_DIR/lib/agm/presence.sh"
+  declare -F _agm_presence_remove >/dev/null || source "$ANFS_AGM_LIB_HOME/presence.sh"
   _agm_presence_remove "$job"
   if anfs_json_on; then anfs_result job "$job" removed true; else anfs_info "Removed job $job"; fi
 }

@@ -23,7 +23,7 @@ setup() {
   printf '[user]\n  name = t\n  email = t@t\n[init]\n  defaultBranch = main\n' > "$GIT_CONFIG_GLOBAL"
   mkdir -p "$HOME/.local/bin" "$HOME/.local/lib" "$HOME/.config/anfs/tools/agm" "$FX" "$T/bin" "$HOME/spaces"
   ln -s "$PKG/home/.local/bin/agm" "$HOME/.local/bin/agm"
-  ln -s "$PKG/home/.local/lib/agm" "$HOME/.local/lib/agm"
+  ln -s "$PKG/home/.local/lib/anfs/tools/agm" "$HOME/.local/lib/anfs/tools/agm"
   ln -s "$PKG/home/.config/anfs/tools/agm/agm.env" "$HOME/.config/anfs/tools/agm/agm.env"
   cat > "$T/bin/wsm" <<STUB
 #!/usr/bin/env bash

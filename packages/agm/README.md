@@ -35,7 +35,7 @@ agm message ls|show|answer|send|count  # messages (kind unhandled: what no route
 agm help coordinators|harnesses|hosts|guard|hooks|jobs
 ```
 
-- The coordinator (`agm help coordinators`, lib/agm/coordinator.sh): a space's one standing
+- The coordinator (`agm help coordinators`, lib/anfs/tools/agm/coordinator.sh): a space's one standing
   position, held by one session at a time through the space's lease (core's lib/anfs/lease.sh,
   `$ANFS_STATE_HOME/leases/<space id>/coordinator.json`). Every other session is the person's or
   headless work a coordinator started with a brief; a second standing duty is a child space with its
@@ -56,13 +56,13 @@ agm help coordinators|harnesses|hosts|guard|hooks|jobs
   installation validate` has a row for the session host in use (`ANFS_AGM_SESSION_HOST`, else the
   installed one of the highest `meta.session_host.priority`): its adapter's `check` (herdr on
   Linux: linger).
-- Sessions (`agm help hosts`, lib/agm/sessions.sh): a session's name is for machines, the space's
+- Sessions (`agm help hosts`, lib/anfs/tools/agm/sessions.sh): a session's name is for machines, the space's
   id and a random suffix (`hw276xomqt-k3f9`); its labels (org, space, harness,
   model) carry the meaning, and agm finds sessions through the host's own label filter. People use
   friendly names, `<space>/<n>` (its number in the space by start order); a space's path names
   the session holding its coordinator (the lease's, never a label). agm starts none outside an organisation's spaces. On herdr-core, everything in one core,
   `HC_SESSION=anfs`; anfs/herdr's `claude` template makes `hc run claude` an `agm session create`.
-- Lifecycle hooks (`agm help hooks`, lib/agm/hooks.sh): space.yml's `agm.hooks` (start, idle,
+- Lifecycle hooks (`agm help hooks`, lib/anfs/tools/agm/hooks.sh): space.yml's `agm.hooks` (start, idle,
   waiting, before-edit, stop; actions read, run, deliver, notify, guard), cascading from the
   machine's defaults (`~/.config/anfs/tools/agm/hooks.yml`, shipped) through the organisation and the space
   to the machine's overrides; one runner, `agm hook run <event>`. A child space inherits what it
@@ -78,7 +78,7 @@ agm help coordinators|harnesses|hosts|guard|hooks|jobs
   agm), anfsd's breaker its own bucket's; the newest by `since` holds. anfsd fails closed (the
   bus unread, or no pause key at all: no run starts), and `agm dispatch show` says it as anfsd reads
   it. Without anfs/nats here they are 69 (no bus, no anfsd to pause).
-- An upgrade (core's `anfs upgrade`, lib/agm/upgrade.sh; anfs-c1d9b): install.sh registers `agm
+- An upgrade (core's `anfs upgrade`, lib/anfs/tools/agm/upgrade.sh; anfs-c1d9b): install.sh registers `agm
   __upgrade` for its callbacks. Before the upgrade's steps, dispatch is paused (unless it is
   already) and agm waits for the runs working to end, at most `ANFS_AGM_DRAIN_TIMEOUT` seconds (still
   working: the upgrade stops before it changed anything); after, anfsd is restarted when its
@@ -91,11 +91,11 @@ agm help coordinators|harnesses|hosts|guard|hooks|jobs
   away.
 - Settings: `~/.config/anfs/tools/agm/agm.env` (`ANFS_AGM_INSTRUCTIONS`, `ANFS_AGM_SESSION_HOST`, `ANFS_AGM_HOOKS`, `ANFS_AGM_HOOKS_OFF`, `ANFS_AGM_HOOK_LIMIT`, `ANFS_AGM_HOOK_TIMEOUT`, `ANFS_AGM_GUARD_LEVEL`,
   `ANFS_AGM_DRAIN_TIMEOUT`); this machine's values in `agm.local.env`.
-- Interaction candidates (lib/agm/interaction.sh; core's `anfs interaction` until anfs-x11ls):
+- Interaction candidates (lib/anfs/tools/agm/interaction.sh; core's `anfs interaction` until anfs-x11ls):
   `agm interaction create --kind relay --layers anfs,cnfs --what "..." [--why --cost --rot --link]`
   appends one line to `~/.local/state/anfs/tools/agm/interactions/<YYYY-MM>.jsonl`; `agm interaction ls`
   lists them. The core skill `anfs-interactions` tells an agent when.
-- Messages (lib/agm/message.sh, anfs-iwpr3): one entry is a
+- Messages (lib/anfs/tools/agm/message.sh, anfs-iwpr3): one entry is a
   message, an approval to give, work nobody handled, a report or a note; the space is its address,
   its coordinator or the person its reader. `agm message ls` lists the space at `.` (or `agm
   message ls SPACE`): its coordinator's notes and reports and what of it waits on the person;
@@ -120,7 +120,7 @@ agm help coordinators|harnesses|hosts|guard|hooks|jobs
 
 ## Jobs: agm job
 
-`agm job` (lib/agm/job.sh; `agm job cd` is agm's shell function, `~/.config/sh/20-tools/agm.sh`,
+`agm job` (lib/anfs/tools/agm/job.sh; `agm job cd` is agm's shell function, `~/.config/sh/20-tools/agm.sh`,
 through `_anfs_cd`). It was `anfs work` (anfs/anfs's `anfs-work`) until anfs-x11ls: jobs are
 agents' work. anfsd's dispatch runs a rule's `job:` in a job (`agm job new`, `path`, `env`), on
 any host: anfs/anfsd depends on anfs/agm.
@@ -264,7 +264,7 @@ and `run` derive from it, and core's test helpers and e2e scripts use these when
 The person's interactive shell (zsh's `chpwd`, bash's `PROMPT_COMMAND`; agm's
 `~/.config/sh/20-tools/agm.sh`) turns a job's sandbox on when it goes into the job's directory, or
 below it, or into the job's scratch: the XDG homes, the `ANFS_*` homes and every exported
-`<TOOL>_<CLASS>_HOME` under the real XDG homes point into `<the job's scratch>/sandbox/` (made on
+`ANFS_<TOOL>_<CLASS>_HOME` under the real XDG homes point into `<the job's scratch>/sandbox/` (made on
 the first entry), mise's homes stay the real ones (`MISE_*_DIR`), the job's worktrees' tools
 (`distro/bin`, each `packages/*/home/.local/bin` that holds one) come first on `PATH`, `ANFS_LIB`
 is the job's library when a worktree has it, the job's variables (`agm job env`) are set, and

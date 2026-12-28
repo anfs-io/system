@@ -9,7 +9,7 @@
 # and their harness, whose ~ and /home are a test box's, and anfs-dev's suites (its own repo).
 # On Linux the live socket directory is pmm/ under XDG_RUNTIME_DIR (/run/user/<uid>) instead, and
 # no suite may name that either. What a grep cannot see, a suite that never sets _PMM_SOCK_DIR, pmm
-# refuses itself under bats, both defaults (sock_dir_path in lib/pmm/core.sh).
+# refuses itself under bats, both defaults (sock_dir_path in lib/anfs/tools/pmm/core.sh).
 # Run: bats packages/core/tests/
 
 load not  # not <command>: core/tests/not.bash

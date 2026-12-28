@@ -5,7 +5,7 @@
 #
 # A docs store is the repository a space's space.yml names in dsm.stores: {docs: <name>} (and its
 # register, dsm.stores.register), found through wsm (wsm ls, wsm repo list; the store finder,
-# ~/.local/lib/dsm/stores.sh). Its own settings are its .anfs/store.yml (prefix, docs, planned,
+# ~/.local/lib/anfs/tools/dsm/stores.sh). Its own settings are its .anfs/store.yml (prefix, docs, planned,
 # priorities, format: FORMAT.md 2.6), beside .anfs/id, the repository's id, by which its index
 # ($XDG_CACHE_HOME/anfs/tools/dsm/<id>.sqlite3) is named. Its records count the commits of its space's tree
 # (each repo by the nearest store up the tree; a source as a repositories entry {source: <org>/<label>}),
@@ -17,7 +17,7 @@
 #   dsm:
 #     stores: {docs: docs, register: register}
 #
-# The library (~/.local/lib/dsm: dsm.sh, stores.sh, format/, index/) is dsm's own; its CLI (this,
+# The library (~/.local/lib/anfs/tools/dsm: dsm.sh, stores.sh, format/, index/) is dsm's own; its CLI (this,
 # with --json) is every other tool's API (core's tests/calls.sh).
 #
 # Exit codes: 0 done; 1 not found (no such path, record, document, store), or validate's fail;
@@ -56,10 +56,10 @@ done
 unset _dsm_lib
 # shellcheck source=/dev/null
 [[ ! -f "$_ANFS_LIB_DIR/config.sh" ]] || source "$_ANFS_LIB_DIR/config.sh"
-# The library: beside this script (<home>/.local/bin/dsm and <home>/.local/lib/dsm, installed or
+# The library: beside this script (<home>/.local/bin/dsm and <home>/.local/lib/anfs/tools/dsm, installed or
 # in the package), else the installed one
-ANFS_DSM_LIB_HOME="${BASH_SOURCE[0]%/bin/dsm}/lib/dsm"
-[[ "$ANFS_DSM_LIB_HOME" != "${BASH_SOURCE[0]}/lib/dsm" && -f "$ANFS_DSM_LIB_HOME/dsm.sh" ]] || ANFS_DSM_LIB_HOME="$(anfs_lib_dir dsm)"
+ANFS_DSM_LIB_HOME="${BASH_SOURCE[0]%/bin/dsm}/lib/anfs/tools/dsm"
+[[ "$ANFS_DSM_LIB_HOME" != "${BASH_SOURCE[0]}/lib/anfs/tools/dsm" && -f "$ANFS_DSM_LIB_HOME/dsm.sh" ]] || ANFS_DSM_LIB_HOME="$(anfs_lib_dir dsm)"
 [[ -f "$ANFS_DSM_LIB_HOME/dsm.sh" ]] || { echo "dsm: $ANFS_DSM_LIB_HOME is missing; install anfs/dsm again" >&2; exit 69; }
 # shellcheck source=/dev/null
 source "$ANFS_DSM_LIB_HOME/dsm.sh"
@@ -229,7 +229,7 @@ write, nothing written (--json: exists too; 73 as the write). --attach <type>
   --example "dsm doc create --type standard --unit toolkit-api 'Roda apps'"
 
 # The store layer of the record types dsm keeps (their declarations: a kind's store: dsm; core's
-# lib/anfs/kinds.sh; ~/.local/lib/dsm/format/records.sh): what a tool above writes and reads its
+# lib/anfs/kinds.sh; ~/.local/lib/anfs/tools/dsm/format/records.sh): what a tool above writes and reads its
 # records with (anfs-rp3dk). dsm names no type's path or field: they are the declaration's and
 # the tool's
 cli_cmd "record list" "The records of the types dsm keeps: RECORD TYPE ALIAS TITLE
@@ -345,7 +345,7 @@ paths." \
   --opt "--repo id: The source as a wsm repository id (anfs/docs)" \
   --opt "--space id: The source: this wsm space's document store"
 
-# An item's lifecycle, one commit each (anfs-zr85; ~/.local/lib/dsm/format/write.sh)
+# An item's lifecycle, one commit each (anfs-zr85; ~/.local/lib/anfs/tools/dsm/format/write.sh)
 _DSM_WRITE_OPTS=(
   --opt "--repo id: The source as a wsm repository id (anfs/docs; default: the current directory's)"
   --opt "--space id: The source: this wsm space's document store"
@@ -355,7 +355,7 @@ _DSM_WRITE_OPTS=(
 )
 
 # Questions beside a record, answered in the ui or here (anfs-nvjor; FORMAT.md 2.10;
-# ~/.local/lib/dsm/format/qa.sh): <its directory>/<id>.qa.yml, one commit per ask and per answer
+# ~/.local/lib/anfs/tools/dsm/format/qa.sh): <its directory>/<id>.qa.yml, one commit per ask and per answer
 _DSM_SOURCE_OPTS=(
   --opt "--repo id: The source as a wsm repository id (anfs/docs; default: the current directory's)"
   --opt "--space id: The source: this wsm space's document store"
@@ -431,7 +431,7 @@ anfs ui (the record's page, where the answer panel is). --json: the row." \
   --example "dsm question show anfs-7k3q Q2" \
   --detail "id:Name item title:Item_title item_state:Item_state state type prompt options[] value note round# asked_by asked_at answered_by answered_at session unit url:URL"
 
-# The register (anfs-zil8n; FORMAT.md 2.12; ~/.local/lib/dsm/format/notice.sh): notices to the
+# The register (anfs-zil8n; FORMAT.md 2.12; ~/.local/lib/anfs/tools/dsm/format/notice.sh): notices to the
 # organisation in the register the asking space resolves to, one commit each write
 _DSM_ASKER_OPTS=(
   --opt "--space id: The space that asks (default: the one the current directory is in)"
@@ -804,7 +804,7 @@ sources too, but the store itself).
 TOPIC
 }
 
-# --- Commands: the records (~/.local/lib/dsm/format/, index/) -------------------------------------
+# --- Commands: the records (~/.local/lib/anfs/tools/dsm/format/, index/) -------------------------------------
 
 cmd_list() { _format_lib; _rec_cmd_list "$@"; }
 cmd_count() {

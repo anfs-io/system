@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# container.yml depends: (lib/pcm/packages.sh): the packages a service needs on the host, under the
+# container.yml depends: (lib/anfs/tools/pcm/packages.sh): the packages a service needs on the host, under the
 # dependency rule; ppm installs them (claim container:<id>) before up and run validate and start,
 # and remove and implode let go of them. ppm and podman are stubbed.
 # Run: ANFS_TESTS_PMM_PCM=1 bats packages/pcm/tests/packages.bats

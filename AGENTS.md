@@ -145,7 +145,7 @@ a package calls is then what ppm installs with it, and the `depends:` graph says
   shell code (`home/.local/bin`, `home/.local/lib`; `distro/` is core's) runs a tool in a command's
   place (its line's start, after `|`, `;`, `$(`, `then`, `command -v`, ...; by its path; through
   `anfs_tool_bin`) of a package it does not declare, or names another package's library
-  (`anfs_lib_dir <name>`, `.local/lib/<name>`); comments, strings, heredocs and tests left out.
+  (`anfs_lib_dir <name>`, `.local/lib/anfs/tools/<name>`); comments, strings, heredocs and tests left out.
   Extensions: `tests/calls.sh <extensions checkout>`. A known debt is a line in `.calls-allow`,
   `<path>:<package>:<call|library> <item-id>`, the item the one that removes it; the file only
   shrinks. What it cannot see: a tool in a variable, software a package installs (brew, mise),
@@ -611,7 +611,7 @@ lifecycle: {product: postgresql}            # its endoflife.date product (pcm up
 - **`depends:` is the packages the service needs on the host**, as a package's `depends:` (bare:
   every layer; `<org>/<name>`: that one), under the dependency rule (the service's own source or a
   lower one; a local resource or a project's, anything; `validate` errors on a name no source
-  has or only a higher one has, `lib/pcm/packages.sh`). Every route that starts it (`pcm up`,
+  has or only a higher one has, `lib/anfs/tools/pcm/packages.sh`). Every route that starts it (`pcm up`,
   `install`, `run`, and so `stm install` of a stack) has ppm install them first: `ppm install -y
   --if-missing --by container:<id> <missing>`, once per service of the closure that declares any,
   before validate (so a file a package makes, anfs/nats's reader password, is there to mount); a validate that runs without them (`pcm installation validate`, an upgrade's) takes an allowed mount that is missing while a package of `depends:` is not installed yet as a warning, an error once they all are (anfs-khyn's run 4); one
@@ -623,7 +623,7 @@ lifecycle: {product: postgresql}            # its endoflife.date product (pcm up
   route (the person, 2026-12-15). (pcm 0.13's optional `x-pcm.mounts`
   `source:`, a host path mounted only when it existed, is gone with it: a mount a service needs
   is required; pcm 0.14.)
-- **`plugins:` is the code other packages add to the service** (`lib/pcm/plugins.sh`, anfs-skck):
+- **`plugins:` is the code other packages add to the service** (`lib/anfs/tools/pcm/plugins.sh`, anfs-skck):
   a path under package.yml's `meta:` (`ui.plugin`). At every `up` (the override is written then)
   one `ppm list --meta <path> --json` finds the installed packages that declare it (`meta: {ui:
   {plugin: ui}}`: a directory inside the package, never under `home/`, no `..`), and each one's
@@ -634,7 +634,7 @@ lifecycle: {product: postgresql}            # its endoflife.date product (pcm up
   so compose recreates the container). `pcm show` lists them (`plugins`, with the directory);
   `validate` errors on a declared directory that is missing or not one a package may declare, and
   on a `plugins:` that is not a meta path. anfs/ui takes `ui.plugin` (its README, "Plugins").
-- **`up` is done when its containers are** (`_pcm_compose_up`, lib/pcm/compose.sh, anfs-p81v):
+- **`up` is done when its containers are** (`_pcm_compose_up`, lib/anfs/tools/pcm/compose.sh, anfs-p81v):
   podman compose can exit 0 with the build failed and nothing created, so after compose up each of
   the service's compose services (those behind no profile, or a project's named ones) must have a
   container and one must run; otherwise the service's line is `failed` with the reason (`no
@@ -652,11 +652,11 @@ lifecycle: {product: postgresql}            # its endoflife.date product (pcm up
 - `pcm list` has `VERSION`; `FROM` (`local`, `source/<org>/<label>`, as pmm's) is `--columns`/`--json`
   only, since `CONTAINER` says it (units/cli/06's L3); its `--json` adds `description`,
   `upstream`, `license`, `url`, `memory`, `toolkit`. `pcm ps` is what runs, a row
-  per running container (`lib/pcm/inspect.sh`): `NAME` (the service's) `STATUS` (podman's) `SERVICE`
+  per running container (`lib/anfs/tools/pcm/inspect.sh`): `NAME` (the service's) `STATUS` (podman's) `SERVICE`
   (the compose service; a one-off's own name, what `pcm logs -s` takes) `IMAGE PORTS FROM`; it
   takes the list flags, not podman's (podman's own view: `podman ps --filter label=io.pcm.id`).
   In a project (below) both show only its services, `<project>/<service>`; `-a` everything.
-- **Projects: any Compose file** (`lib/pcm/project.sh`, units/machines/07). `compose.yaml`,
+- **Projects: any Compose file** (`lib/anfs/tools/pcm/project.sh`, units/machines/07). `compose.yaml`,
   `compose.yml`, `docker-compose.yaml` or `docker-compose.yml` in the current directory or the
   nearest parent, short of `$HOME`, or `pcm -f <file>` (before the command) / `_PCM_FILE`; a pcm
   resource's own directory (a `container.yml`, or in `$_PCM_CONTAINERS_DIR` or a source's
@@ -677,7 +677,7 @@ lifecycle: {product: postgresql}            # its endoflife.date product (pcm up
   the catalog (`dep_canon`: it is the highest origin); nothing resolves a dependency to a project.
   Snapshots and reset refuse a project (its data is podman's volumes). `pcm init [image] [--name
   N]` writes a starter. No `depends_on` between pcm and pmm (stacks/04-boxes).
-- **Snapshots are a group**, as pmm's (`lib/pcm/box.sh`): `pcm snapshot list <service>` (`NAME
+- **Snapshots are a group**, as pmm's (`lib/anfs/tools/pcm/box.sh`): `pcm snapshot list <service>` (`NAME
   STATUS`, `active` the one it runs from), `create [-y] <service> [name]` (no name: named for the
   time), `remove [-y] <service> <snapshot>` (its images, data and record; never the active one).
   `pcm reset [-y] <service> [snapshot]` goes back to one. The old `pcm snapshot <service> [name]` is
@@ -708,8 +708,8 @@ lifecycle: {product: postgresql}            # its endoflife.date product (pcm up
   pcm writes. On Linux the grant's socket (`$XDG_RUNTIME_DIR/anfs/rpc.sock` or `rpc-write.sock`)
   is mounted at `/run/anfs/rpc.sock` and `ANFS_RPC_URL=unix:///run/anfs/rpc.sock`. `pcm show` says
   `Toolkit: write`, never the token; validate errors on any other value. The code is
-  `lib/pcm/runtime.sh` (`toolkit_*`).
-- The code is `lib/pcm/manifest.sh`.
+  `lib/anfs/tools/pcm/runtime.sh` (`toolkit_*`).
+- The code is `lib/anfs/tools/pcm/manifest.sh`.
 - **The local source and a container's settings**: `~/.config/anfs/tools/pcm/containers/<name>/`
   (`$_PCM_CONTAINERS_DIR`) is the unversioned, highest-priority source, and a directory there is a
   resource only when it has a `compose.yml`. This machine's settings for a container are
@@ -726,7 +726,7 @@ lifecycle: {product: postgresql}            # its endoflife.date product (pcm up
   bind cannot give), the person agreeing, under `## Not shared` in its README. The
   `pcm-containers` skill has the rule and how.
 - **`x-pcm.depends_on` follows the dependency rule** ("Source Precedence"): a name resolves in the
-  service's own origin or a lower-priority one (`dep_canon`, `lib/pcm/sources.sh`), bare or
+  service's own origin or a lower-priority one (`dep_canon`, `lib/anfs/tools/pcm/sources.sh`), bare or
   `<org>/<name>`; one only a higher origin has is a `validate` error that says so. A local service
   may depend on anything; a source's never on a local one. The proxy and edges pcm adds itself
   (`x-pcm.ingress`) are host settings and resolve as the command line does.
@@ -742,7 +742,7 @@ lifecycle: {product: postgresql}            # its endoflife.date product (pcm up
   environment > `local.env` > `state.env` > `.env.schema` defaults. `pcm show` prints `State:
   <file>` (never a value); `pcm remove` deletes the directory (the next `up` fetches it again);
   `pcm implode` deletes `$ANFS_PCM_STATE_HOME`. `pcm up` writes nothing under `~/.config/anfs/tools/pcm`.
-- **One-offs** (`pcm run <service> [--] <cmd>...`, `lib/pcm/run.sh`): `podman compose run` with
+- **One-offs** (`pcm run <service> [--] <cmd>...`, `lib/anfs/tools/pcm/run.sh`): `podman compose run` with
   what `up` gives the service, through its own override (`<name>.run.override.yml`: labelled
   `io.pcm.oneoff=true`, no ingress labels, no network alias), named `<name>-run-<hex>`, `--rm`
   unless `--keep`, `--no-deps` (run starts the `x-pcm.depends_on` services and the compose
@@ -762,7 +762,7 @@ lifecycle: {product: postgresql}            # its endoflife.date product (pcm up
   reaches them. `remove` deletes what Compose's `down --rmi local` deletes (`built_images`: a
   `build:` service with no `image:`, or podman-compose's rule, an `image:` without a `/`), also
   when the service is already down, and says it keeps an image `image:` names.
-- **pcm's validate group** (`lib/pcm/validate.sh`, anfs-g2buy): `pcm validate
+- **pcm's validate group** (`lib/anfs/tools/pcm/validate.sh`, anfs-g2buy): `pcm validate
   [svc|DIR...]` (`cli_validate_container`, the default) is static, a row a rule (`_pcm_v`: no
   finding is an ok row): no varlock, `.env` or podman; a variable's value is the environment's,
   `local.env`'s or `.env.schema`'s plain default (`schema_env`, under `_pcm_static`), and one
@@ -777,7 +777,7 @@ lifecycle: {product: postgresql}            # its endoflife.date product (pcm up
   Compose's, but podman-compose leaves it half-expanded (a volume is then "not defined in top
   level"); the error names the line. `$$` and comment lines are not read.
 - **Logs** (`pcm logs <service> [-s NAME] [-f] [--tail N] [--since T] [-- opts]`,
-  `lib/pcm/logs.sh`): `compose_run ... logs` with `compose_flags`, as `up` runs compose, so all of
+  `lib/anfs/tools/pcm/logs.sh`): `compose_run ... logs` with `compose_flags`, as `up` runs compose, so all of
   a project's compose services without `-s`; compose logs reads the containers the file defines,
   so one-offs are out unless `-s` names one (then `podman logs`). No containers is 1. The zsh
   `podman compose --pcm logs` goes through `compose_wrapper` to it. Agents use `pcm logs`.
@@ -789,13 +789,13 @@ lifecycle: {product: postgresql}            # its endoflife.date product (pcm up
   fails validate (`check_old_hooks`), and `pcm provision`/`deprovision` exit 64 naming the new
   command (`bind_old_form`); no alias.
 - **Binding a consumer outside pcm** (`pcm bind|unbind <service> [--as NAME] [key=value...]`,
-  `lib/pcm/bind.sh`): the hook through `hook_run` (`lib/pcm/deps.sh`), the one `up` and `remove`
+  `lib/anfs/tools/pcm/bind.sh`): the hook through `hook_run` (`lib/anfs/tools/pcm/deps.sh`), the one `up` and `remove`
   use for a dependent, with `ANFS_PCM_DEPENDENT` the `--as` name (`external`). bind starts the service
   with `compose_command up` when it is not running, then `wait_healthy`; stdout is `hook_pairs`
   (the KEY=VALUE lines), `--json` an object. Values are never logged, only key names. unbind never
   starts the service (exit 1, left in place).
 - **Upgrades** (`pcm upgrade -n [container...]`, `pcm upgrade [-n] [-y] [--to TAG] [--from DIR
-  --from-tag TAG] <service>`, `lib/pcm/upgrade.sh`, anfs-hsf3; the person's design, 2026-12-17):
+  --from-tag TAG] <service>`, `lib/anfs/tools/pcm/upgrade.sh`, anfs-hsf3; the person's design, 2026-12-17):
   container-independent, as binding is. A service's image tag is one schema variable
   (`${X_IMAGE}:${X_TAG}`); `outdated` is a row per such variable from the registry's tags
   (`podman search --list-tags`, cached per run; nothing pulled), compared by the numeric prefix
@@ -1003,10 +1003,10 @@ images/<name>/                 an image (a kind of its own, beside machines/): i
   validates, which is what the round trips use (no KVM in a podman box).
 - **The sockets of running machines** (QMP, the guest agent) are RUNTIME, in `_PMM_SOCK_DIR`, by
   default `$XDG_RUNTIME_DIR/pmm` on Linux when that is a directory, else (and on macOS)
-  `/tmp/pmm-<uid>` (`sock_dir_default`, `lib/pmm/core.sh`); `implode` deletes it. Anything that
+  `/tmp/pmm-<uid>` (`sock_dir_default`, `lib/anfs/tools/pmm/core.sh`); `implode` deletes it. Anything that
   runs pmm beside a real one (the bats helper, the e2e, `agm job`) sets it to a directory of its
   own; under bats both defaults are refused.
-- **Media and blank machines** (`lib/pmm/media.sh`). `media:` lists what a person would plug in:
+- **Media and blank machines** (`lib/anfs/tools/pmm/media.sh`). `media:` lists what a person would plug in:
   an `.iso` is a CD, any other file a USB drive (a Ventoy stick's image), each a path or an id among
   the ISO entries (`isos/isos.yml`: entries, not a kind of resource). `iso` (anfs/iso's tool, its own package that pmm and ventoy depend on; `anfs iso` is it) owns those entries and its store
   (`lib/anfs/iso.sh`, whose functions pmm and ventoy call): `iso pull` fetches ahead of time what a machine's
@@ -1029,7 +1029,7 @@ images/<name>/                 an image (a kind of its own, beside machines/): i
   run` (`_tart_run`, `TART_GUI`), so tart opens its window; `vnc` is `tart run --vnc`, the guest's
   own Screen Sharing in place of the window, at `vnc://<address>`, which `up` and `show` print
   (`run/<name>/screen`). A qemu machine's VNC is `vnc://127.0.0.1:<port>` there too.
-- **Provisioning a machine** (`provision:`, `lib/pmm/provision.sh`'s `mach_provision`): a list of
+- **Provisioning a machine** (`provision:`, `lib/anfs/tools/pmm/provision.sh`'s `mach_provision`): a list of
   `<provisioner>: <path>` steps, the path from the resource's directory (a project's: its
   file's), run in the running machine after its first `up` (state.yml's `provisioned:`, which a
   `reset` onto a build clears), and again by `pmm apply` and `up --provision`. The provisioner
@@ -1037,7 +1037,7 @@ images/<name>/                 an image (a kind of its own, beside machines/): i
   machine's image, arch, backend and user, `ANFS_PMM_IMAGE_DIR` the machine's directory,
   `ANFS_PMM_IMAGE_FILES` empty, and `ANFS_PMM_MACHINE_NAME`. `validate` checks each step's provisioner
   (and its `check`) and file. No fingerprint: nothing is cached.
-- **A machine's first boot is cloud-init's** (`user_data:`, `lib/pmm/cloudinit.sh`,
+- **A machine's first boot is cloud-init's** (`user_data:`, `lib/anfs/tools/pmm/cloudinit.sh`,
   units/machines/09; `pmm help user-data`). A machine on an image whose root is a distro's cloud
   image (`cloud_image:`, below: core's `debian-13`, `fedora-44`) gets a NoCloud seed at create:
   the machine's own directory's `seed/` (`organizations/<org>/machines/<name>/seed/`: meta-data, user-data, network-config, kept to be read)
@@ -1098,7 +1098,7 @@ images/<name>/                 an image (a kind of its own, beside machines/): i
     account tools stubbed; the first-up flow on the tart stub). No real tart VM has run it yet.
 - **Not yet:** networks on macOS; installing a blank machine unattended.
 
-### Projects: a pmm.yml (lib/pmm/project.sh)
+### Projects: a pmm.yml (lib/anfs/tools/pmm/project.sh)
 
 A source's machines are the catalog; a project's are in a `pmm.yml`, found as Vagrant finds a
 Vagrantfile: in the current directory or the nearest parent, short of `$HOME` and `/`, or named by
@@ -1176,7 +1176,7 @@ images/<name>/
   README.md       what the image is for and what a machine gets
 ```
 
-- **A Proxmox VE root** (`distro: proxmox`, `lib/pmm/proxmox.sh`, anfs-6do3; stack's `proxmox`).
+- **A Proxmox VE root** (`distro: proxmox`, `lib/anfs/tools/pmm/proxmox.sh`, anfs-6do3; stack's `proxmox`).
   Proxmox's installer reads no answer from the initrd: pmm renders `answer.toml` and its own
   `defaults/proxmox-first-boot.sh` (the user, its key, passwordless sudo, qemu-guest-agent, vmbr0
   to dhcp, the no-subscription repositories: pmm's login, as a seed is a cloud image's), and
@@ -1188,7 +1188,7 @@ images/<name>/
   `reboot-mode = "power-off"`). The first-boot script is in the build key. `validate`: amd64
   only, `[first-boot] source = "from-iso"` required; an arm64 host and no assistant or container
   runtime are warnings. First built and tested on a real host (amd64 Debian 13, kvm nested) 2026-12-17 (anfs-6do3's log): the assistant runs with `--tmp` in the workspace (it writes beside its input otherwise, and the store is mounted read-only) and its output goes to stderr (`proxmox_iso`'s stdout is the path); pmm's ssh never sends the host's locale (`PMM_SSH_ENV`).
-- **An installer root** (`installer: <kind>`, `lib/pmm/install.sh`, anfs-3oay; stack's
+- **An installer root** (`installer: <kind>`, `lib/anfs/tools/pmm/install.sh`, anfs-3oay; stack's
   `truenas`) is installed from its ISO by an executable of its own, for an installer that reads
   no answer file (TrueNAS's, driven through its own API). pmm boots the ISO as it is, as a CD on
   the empty disk (`-boot order=d -no-reboot`, the user-mode network), and the kind does the
@@ -1199,7 +1199,7 @@ images/<name>/
   (`_test_on_host`), a machine run from it is not waited for (as a blank machine is), `pmm shell`
   refuses it, and `pmm down` goes to ACPI at once (any machine with no key of pmm's).
 - **The directory is complete.** Everything a build reads is in it, as in a pcm service
-  directory, except `lib/pmm/defaults/finalize.sh` (and a proxmox root's first-boot script), which is pmm's so that no image can skip it.
+  directory, except `lib/anfs/tools/pmm/defaults/finalize.sh` (and a proxmox root's first-boot script), which is pmm's so that no image can skip it.
   pmm ships no answer file, no step and no test: a root image has its own answer file or fails
   `validate`, and a new root for a distro that has one starts as a copy of it (`image new
   --copy`). `test.sh` is the image's, else the nearest up its `from:` chain; with none,
@@ -1211,7 +1211,7 @@ images/<name>/
   `validate` and the build. Comments in an answer file are rendered too. A value may have lines
   of its own (`img_vars` carries each in base64); `image show` prints it on one line, `\n` for a
   newline.
-- **An ISO is a catalog id** (`iso.<arch>`, `lib/pmm/iso.sh`), resolved the catalog's own way
+- **An ISO is a catalog id** (`iso.<arch>`, `lib/anfs/tools/pmm/iso.sh`), resolved the catalog's own way
   (`~/.config/anfs/isos.yml`, then the sources in order), so a person's catalog can point an id
   at a mirror. The entry must pin `checksum: sha256:<hex>`: the sum is in the build key, which is
   what keeps a repointed id honest. `validate` refuses an id the catalog lacks, an entry with
@@ -1274,7 +1274,7 @@ images/<name>/
   the records say (the resource moved to another source, or is back at an earlier build), and
   `image build -f` refuses while a machine, a snapshot or another build is on the disk it would
   replace.
-- **A step is run by a provisioner** (`lib/pmm/provision.sh`): see "Provisioners" below. Every
+- **A step is run by a provisioner** (`lib/anfs/tools/pmm/provision.sh`): see "Provisioners" below. Every
   file in `provision/` is a step (a directory there is not, nor a dotfile), and one nothing
   provides fails `validate` and the build: declaring a step and silently not running it is the
   outcome ruled out, as with a `package.yml` key that has no handler.
@@ -1284,7 +1284,7 @@ images/<name>/
 - **`test` is not `validate`.** `image validate` checks a resource without booting anything;
   `image test` (and `image build --test`) boots a throwaway copy of the build and runs `test.sh`.
   `image export` writes the build, and any `from:` chain under it, as one standalone qcow2.
-- **A build moves between hosts as an export** (`lib/pmm/image-export.sh`, `image-transfer.sh`;
+- **A build moves between hosts as an export** (`lib/anfs/tools/pmm/image-export.sh`, `image-transfer.sh`;
   anfs-6733). `export` writes `<out>.qcow2`, `<out>-efivars.fd` (arm64) and
   `<out>.manifest.yml` (0600): `format: pmm-export-v1`, image, id, arch, `key` (the build key),
   `resource_key`, `tested_key`, `sha256` of each file, and the root image's ssh key (an ISO
@@ -1360,7 +1360,7 @@ images/<name>/
 
 The provisioner of `provision/<NN>-<name>.<ext>` is `<ext>`: an executable, the first of
 `$ANFS_PMM_CONFIG_HOME/provisioners/<ext>` (yours, or what another package stows there) and
-`~/.local/lib/pmm/provisioners/<ext>` (pmm's own, one directory link that no other package puts
+`~/.local/lib/anfs/tools/pmm/provisioners/<ext>` (pmm's own, one directory link that no other package puts
 anything in). It is the pattern of pcm's edge providers (`$ANFS_PCM_CONFIG_HOME/edges/<provider>`, then
 pcm's own `edges/`). pmm ships `sh` and `anfs`; anything else is a file another package stows in
 `$ANFS_PMM_CONFIG_HOME/provisioners/`, and pmm does not change to gain it. An ansible one would be a
@@ -1427,15 +1427,15 @@ same provisioner works wherever the guest is:
   `su -l`, not a second ssh login, so it needs nothing but `GUEST_EXEC` and `GUEST_PUSH`.
 - **A provisioner is an entry point**: it sources `lib/anfs/bash.sh` first (`bash.bats` checks
   pmm's own).
-- Provisioners stay in `lib/pmm/provisioners/` until pcm builds images with them; then they move
+- Provisioners stay in `lib/anfs/tools/pmm/provisioners/` until pcm builds images with them; then they move
   to `lib/anfs/provisioners/`.
 
-### Installer kinds (lib/pmm/install.sh)
+### Installer kinds (lib/anfs/tools/pmm/install.sh)
 
 The provisioner pattern one step earlier (anfs-wvhe, decided 2026-12-17; anfs-3oay): `installer:
 <kind>` in a root's `image.yml` names an executable, the first of
 `$ANFS_PMM_CONFIG_HOME/installers/<kind>` (where a package stows one: `anfs/pmm-installers` ships
-`truenas`) and `~/.local/lib/pmm/installers/<kind>` (pmm's own: it ships none). pmm does not change
+`truenas`) and `~/.local/lib/anfs/tools/pmm/installers/<kind>` (pmm's own: it ships none). pmm does not change
 to gain a kind. Verbs, in the image's directory with an empty stdin:
 
 | Verb | Does |
@@ -1791,7 +1791,7 @@ anfs-0ha10's, calls `anfs upgrade` through RPC.
   what stayed is the `next:` lines.
 - **Core names nothing above it**: the hooks are callbacks (`anfs_callback_invoke anfs <callback>
   <run id>`; `_ANFS_CALLBACK_FAILED` counts the handlers that failed). The anfs layer's are
-  anfs/agm's (its install.sh registers `agm __upgrade`, lib/agm/upgrade.sh): before, `agm dispatch pause`
+  anfs/agm's (its install.sh registers `agm __upgrade`, lib/anfs/tools/agm/upgrade.sh): before, `agm dispatch pause`
   unless dispatch is paused already, then a wait for the runs working to end
   (`ANFS_AGM_DRAIN_TIMEOUT`, default 30 minutes; still working: it fails, so nothing changes); after,
   anfsd restarted when its binary changed and nothing restarted it, and `agm dispatch resume` only when
@@ -2583,7 +2583,7 @@ This repo (`anfs/kernel/`) contains:
 The tools don't declare `depends: [anfs]` although they source `lib/anfs`: anfs depends on them,
 and like yq it is base software that is always present.
 
-Every tool, anfs included, keeps to `<dir>/<tool>`: `~/.local/bin/<tool>`, `~/.local/lib/<tool>/`,
+Every tool, anfs included, keeps to `<dir>/<tool>`: `~/.local/bin/<tool>`, `~/.local/lib/anfs/tools/<tool>/`,
 and `$XDG_{CONFIG,DATA,STATE,CACHE}_HOME/<tool>/` for its own files, each kind in its own
 directory ("Where files go", next). Nothing is namespaced under anfs except anfs's own (the
 sources, the lists, `anfs.env`). A tool's settings are `~/.config/anfs/tools/<tool>/<tool>.env`
@@ -2596,7 +2596,7 @@ person declared.
 
 | Kind | Holds | Where | Examples |
 | --- | --- | --- | --- |
-| CONFIG | what the person declares: by hand, or by an explicit `set`/`add` command; **never** as a side effect of another command or an install. Also what a package links there (a declaration in a repo) and the local resource directories | `$XDG_CONFIG_HOME/anfs/tools/<tool>` (`<TOOL>_CONFIG_HOME`) | `<tool>.env` (linked), `<tool>.local.env` (`config set`), `machine.yml` (`anfs organization create`), `isos.yml` (`iso catalog create`), pcm's `containers/` and pmm's `machines/` (the `local` source, like Quadlet's `~/.config/containers/systemd`) |
+| CONFIG | what the person declares: by hand, or by an explicit `set`/`add` command; **never** as a side effect of another command or an install. Also what a package links there (a declaration in a repo) and the local resource directories | `$XDG_CONFIG_HOME/anfs/tools/<tool>` (`ANFS_<TOOL>_CONFIG_HOME`) | `<tool>.env` (linked), `<tool>.local.env` (`config set`), `machine.yml` (`anfs organization create`), `isos.yml` (`iso catalog create`), pcm's `containers/` and pmm's `machines/` (the `local` source, like Quadlet's `~/.config/containers/systemd`) |
 | STATE | what a tool records about what it did | `$XDG_STATE_HOME/anfs/tools/<tool>` | trackers, stack records, backups, a machine's run (`run/<name>/`, its pid with it), pmm's `ssh_config`, pcm's `containers/<name>/state.env` (a fetched tunnel token, the shared postgres's generated role passwords), pmm's `installs/<image>/` (what an installer kind generates: an admin password), the event log, the reports' records and the interaction candidates (`anfs/events/`, `anfs/reports/`, `anfs/interactions/`), the test runs' history (`anfs/tests/<YYYY-MM>.jsonl`, Testing), anfsd's runs (`anfsd/runs/<run id>/`) |
 | DATA | content a tool manages, its own: what a person names is not here (below) | `$XDG_DATA_HOME/anfs/tools/<tool>` | a service's binaries (`anfsd/<version>`), the ui's bundle, a schema, ruby's `default-gems` (a list packages add to) |
 | CACHE | what can be rebuilt | `$XDG_CACHE_HOME/anfs/tools/<tool>` | compose overrides, ISOs, update stamps |
@@ -2634,7 +2634,7 @@ validate` fails a resource left there.
   `cache.images`, `cache.scratch`) is the
   one thing a machine moves: the environment's `ANFS_<BASE>_<WORD>_HOME`, then `machine.yml`'s
   `paths:` (written by `anfs path update`, which moves the content and what names it), then the
-  register. `<TOOL>_*_HOME` stay, as the environment's overrides (a test's).
+  register. `ANFS_<TOOL>_*_HOME` stay, as the environment's overrides (a test's).
 - **A side effect never writes CONFIG.** An install hook makes no empty directory, seeds no
   template and writes no default there; a command that runs (`up`, `install`) records what it
   learned in STATE. A file another command needs is made by the command that writes it
@@ -2671,7 +2671,7 @@ Each tool owns its settings, beside its other config (`lib/anfs/paths.sh`, "Sett
   setting the tool reads, each a comment saying what it does and then `#NAME=default` (the
   documented built-in default), or `NAME=value` where the package sets one
   (`ANFS_UPDATE_CACHE_DURATION`, Homebrew's two, `ANFS_PPM_BREW_UPDATE_CACHE_DURATION`).
-  `packages/core/tests/settings.bats` holds each core tool to it: a `${<TOOL>_X:-…}` the code reads
+  `packages/core/tests/settings.bats` holds each core tool to it: a `${ANFS_<TOOL>_X:-…}` the code reads
   with a default has its line, a line names something the code reads.
 - **`~/.config/anfs/tools/<tool>/<tool>.local.env`** beside it: this machine's values. The person's file:
   nothing writes it as a side effect (install.sh seeds no settings file); `<tool> config set` is
@@ -2729,7 +2729,7 @@ set ...`, through the seam) writes `~/.config/anfs/tools/pcm/pcm.local.env`.
 | `<tool> config show NAME` | the value `list` shows; exit 1, nothing printed, when it has none (an empty default) |
 | `<tool> config update NAME=VALUE...` (typed `set`) | into `<tool>.local.env`: the line replaced in place or appended, the file created with a header line; a value that is not plain is single-quoted; atomic (a temp file beside it, then `mv`; through a link, its target). A warning when the environment sets the name too (it wins) |
 | `<tool> config remove NAME...` (typed `rm`) | the name's lines out of `<tool>.local.env` (never the shipped file); not there: a note, exit 0 |
-| `anfs config list --all` | anfs's, then every installed tool's (each `$XDG_CONFIG_HOME/<d>/<d>.env`, and a tool whose `<TOOL>_CONFIG_HOME` the environment sets), with `TOOL` (shown on every tool's `config list`); read in anfs's process, nothing of the other tool runs |
+| `anfs config list --all` | anfs's, then every installed tool's (each `$XDG_CONFIG_HOME/<d>/<d>.env`, and a tool whose `ANFS_<TOOL>_CONFIG_HOME` the environment sets), with `TOOL` (shown on every tool's `config list`); read in anfs's process, nothing of the other tool runs |
 
 - **FROM**, the first that applies: `env` (exported by the environment the tool started in, not by
   the loader: a tool run by another inherits the parent's settings, and they are `env` there),
@@ -2822,7 +2822,7 @@ relative, unless an entry says otherwise:
 ```yaml
 platforms: [macos]                 # the whole package (unchanged)
 links:
-  - .local/lib/pcm/                # a directory (a trailing /), as one link
+  - .local/lib/anfs/tools/pcm/                # a directory (a trailing /), as one link
   - {path: .ssh/config.d/99-op.conf, platforms: [macos]}     # only on those platforms
   - {path: .config/mise/conf.d/op.toml, platforms: [linux]}
   - {src: ~/Library/Mobile Documents/x/apex, dest: vaults/apex, platforms: [macos]}  # out of the tree
@@ -3626,7 +3626,7 @@ cli_dispatch "$@"
   `cmd_organization___own`). *Only* `cmd_` functions run, so a tool's internals are never reachable from its
   command line, and a command can never shadow a system binary in package hooks (`install`, `file`).
 - A tool whose tests source its libraries directly keeps its declarations in a library file
-  (`lib/pmm/commands.sh`, `lib/pcm/commands.sh`), so the tests have them too.
+  (`lib/anfs/tools/pmm/commands.sh`, `lib/anfs/tools/pcm/commands.sh`), so the tests have them too.
 - `cli_section "<title>"`: the top-level commands declared after it are listed under that heading
   in help, after the others (anfs's "Tools" and "From packages").
 - **A tool with settings calls `anfs_config_declare`** (`lib/anfs/config.sh`) among its
@@ -3920,7 +3920,7 @@ is the state, prints its plan as `info` lines, each step an `item` (`would run`,
   anywhere) (`cli.sh` strips them in
   `cli_dispatch`; a tool that looks at its arguments first calls `cli_globals`). `ppm` also takes
   them after the command, with its other flags. Debugging is `ANFS_DEBUG` (every tool) or
-  `<TOOL>_DEBUG` (one); `-d` exports `ANFS_DEBUG`, so a tool run by a callback debugs too.
+  `ANFS_<TOOL>_DEBUG` (one); `-d` exports `ANFS_DEBUG`, so a tool run by a callback debugs too.
 - **The log is always written**: `~/.local/state/anfs/anfs.log`, one file for every tool, every
   warn/error/debug line plus a `start: <id> <args>` and an `end: <id> <exit>` line per invocation
   (id `<pid>-<epoch>`; the end line is an EXIT trap chained with the tool's own, so a tool that
@@ -3986,13 +3986,18 @@ NOT, each pointing here.
   ppm links it, anfs's libraries linked whole (the package's own when it is anfs/core), empty
   source lists, the caller's `~/.local/bin` off `PATH`, and `env -i`: none of the caller's
   settings, `ANFS_*` or colour reach the tool. Each run has 20 s (`timeout`, when there is one).
-- **The settings rule** (`anfs_tool_read_settings`, shared with `settings.bats`): a
-  `${<TOOL>_X:-…}` (or `-`, `:=`, `=`) in the tool's command and `lib/<tool>/` is a setting, except
-  `*_HOME`, `*_DIR`, `*_LIB`, `*_BIN`, `*_DEBUG`, `*_IN_FNOX`, `*_BASH_REEXEC` and the names under
-  `<tool>.env`'s `# --- Internal ---` heading (`anfs_tool_internal_settings`: one `# NAME: why`
-  line each, internal switches, per-run values and test hooks; `config list` does not show them);
-  each is in `<tool>.env`, each name there (Internal ones too) is read and carries the prefix, and
-  the file ships if and only if the tool calls `anfs_config_declare`.
+- **The settings rule** (`anfs_tool_read_settings`, shared with `settings.bats`; anfs-5q0ek): a
+  `${ANFS_<TOOL>_X:-…}` (or `-`, `:=`, `=`) in the tool's command and `lib/anfs/tools/<tool>/` is a
+  setting, except the names the paths register derives (`ANFS_<TOOL>_<BASE>_HOME`, its library's
+  `ANFS_<TOOL>_LIB_HOME`; anfs's roots, `ANFS_<BASE>_<WORD>_HOME`), log.sh's `ANFS_<TOOL>_DEBUG`, and
+  the names `<tool>.env` declares under its `# --- Context ---` heading (the context values: set for
+  one run by whoever runs the tool, `anfs_tool_context_settings`) and its `# --- Internal ---`
+  heading (`anfs_tool_internal_settings`: internal switches and test hooks, every one `_<OWNER>_`);
+  one `# NAME: why` line each; `config list` shows the settings, `config list --all` the context
+  values and paths too (CLASS). Each setting is in `<tool>.env`, each name there (Internal ones
+  too) is read, a setting or a context value carries the prefix, and the file ships if and only if
+  the tool calls `anfs_config_declare`. The `variables` row: every `ANFS_<TOOL>_` name the code
+  reads is declared or derived, every internal `_`-named, an internal read with a default declared.
 - **The template is kept honest by `packages/core/tests/tool.bats`**: a tool generated into a temp
   source, installed by the real ppm, its own bats file run against this clone's `lib/anfs`
   (`ANFS_TEST_LIB`), and `anfs tool validate` on it, all passing. A change to cli.sh, table.sh or
@@ -4000,7 +4005,7 @@ NOT, each pointing here.
 
 ## Interaction candidates: agm interaction
 
-agm's `lib/agm/interaction.sh` (core's `anfs interaction`, `lib/anfs/interaction.sh`, until
+agm's `lib/anfs/tools/agm/interaction.sh` (core's `anfs interaction`, `lib/anfs/interaction.sh`, until
 anfs-x11ls: agents create them). Agents create a candidate where a structured exchange between agents or layers would
 have paid for its tokens (ROT, return on tokens): a relay through the person, a workaround for what
 another layer should offer, a guess at another layer's intent. A contract between layers (agents/07)
@@ -4202,7 +4207,7 @@ the session host, each space's coordinator and the runs dispatch starts (Dispatc
 never names a harness or a session host: each is a package with an adapter, found by its `meta:`
 key (Layering).
 
-- **The coordinator** (lib/agm/coordinator.sh, `agm help coordinators`; anfs-wro23, anfs-5biq8): a
+- **The coordinator** (lib/anfs/tools/agm/coordinator.sh, `agm help coordinators`; anfs-wro23, anfs-5biq8): a
   space's one standing position, a field of a session, not a noun. One session holds it at a time
   through the space's lease ("Leases", below); every other session is the person's (interactive)
   or headless work a coordinator or a rule started with a brief. A second standing duty is a
@@ -4234,7 +4239,7 @@ key (Layering).
 - **Session hosts** are packages with `meta.session_host: {name, title, priority}` and
   `~/.local/lib/agm.d/<package>/session-host`, keyed by a name agm gives (the space's id and a
   random suffix, `hw276xomqt-k3f9`: for machines) with labels that carry the meaning (`org`,
-  `space`, `harness`, `model`; lib/agm/sessions.sh): `start <name> [--cwd DIR]
+  `space`, `harness`, `model`; lib/anfs/tools/agm/sessions.sh): `start <name> [--cwd DIR]
   [--env-file FILE] [--label K=V]... [--keep] -- argv...` (the file is the whole environment, never
   the login shell's; none: the host's, an ad-hoc session), `list [--label K=V]...` (the host's own
   filter: agm keeps no index), `status <name>` (`running`, `idle`, `blocked`, `exited`, `unknown`;
@@ -4264,7 +4269,7 @@ key (Layering).
   group's rows: THING `<harness>/<scope>` (`*` every harness), RULE the part (instructions, hooks,
   skills, mcp, guard, host); missing, partial and invalid fail (fix `agm apply`, or the command the
   row names), replaced and unsupported warn, skipped skip; the state starts the detail.
-- **Jobs** (lib/agm/job.sh, `agm help jobs`; anfs/anfs's `anfs work` until anfs-x11ls: jobs
+- **Jobs** (lib/anfs/tools/agm/job.sh, `agm help jobs`; anfs/anfs's `anfs work` until anfs-x11ls: jobs
   are agents' work): `agm job create|ls|show|update|path|cd|env|run|merge|rm` (create typed
   `new`), methods `agm.job.*`; its repos `agm worktree create|list|remove <repo...> [--job <job>]`
   (`agm.worktree.*`, the job the current directory's by default; was `agm job add`, anfs-gptfs
@@ -4280,10 +4285,10 @@ key (Layering).
   runs `agm job new|path|env` for a rule's `job:` (anfs/anfsd depends on anfs/agm); `agm job
   cd` is agm's shell function (`20-tools/agm.sh`, through `_anfs_cd`). `ANFS_JOB=<job> <tool>`
   stays core's (`lib/anfs/job.sh`, "Running a job's code: ANFS_JOB").
-- **Interaction candidates** (lib/agm/interaction.sh; core's `anfs interaction` until
+- **Interaction candidates** (lib/anfs/tools/agm/interaction.sh; core's `anfs interaction` until
   anfs-x11ls): `agm interaction create|ls`, methods `agm.interaction.*` ("Interaction candidates: agm
   interaction").
-- **Lifecycle hooks** (anfs-1msga, lib/agm/hooks.sh, `agm help hooks`): space.yml's
+- **Lifecycle hooks** (anfs-1msga, lib/anfs/tools/agm/hooks.sh, `agm help hooks`): space.yml's
   `agm.hooks` (beside `agm.coordinator`; mounted at `.agm.hooks` in
   `lib/anfs/policies`), by event (`start`, `idle`, `waiting`,
   `before-edit`, `stop`), each a map of actions (`read`, `run`, `deliver`, `notify`, `guard`) and
@@ -4466,7 +4471,7 @@ report file; it is not a broker. The plan is anfs-io/docs `units/agents/02-daemo
   release), a sha256 per platform, optionally `platforms:`): `anfs_pin_fetch` downloads once,
   checks the sum (a mismatch fails naming both and deletes the file), unpacks into DATA. A
   package's hook may call it at install (nats, anfsd), or its tool when first needed (ventoy,
-  from `~/.local/lib/ventoy/pins.yml`).
+  from `~/.local/lib/anfs/tools/ventoy/pins.yml`).
   `packages/<pkg>/tests/pins [--print]` fetches the real assets and checks or prints their sums:
   by hand when bumping, never in bats. anfsd's sums come after its release (anfs-io/runtime's
   `release.yml`, a `v*` tag); until then `ANFS_ANFSD_BIN` (anfsd.local.env: a build from source) is
@@ -4806,7 +4811,7 @@ anfsd:
   kind approval, its subject the approval's id. **An `approval.*` line in any spool is a record,
   never an answer.**
 
-**`agm message`** (anfs/agm's `lib/agm/message.sh`, anfs-iwpr3):
+**`agm message`** (anfs/agm's `lib/anfs/tools/agm/message.sh`, anfs-iwpr3):
 the messages for a space's coordinator and for the person. One entry is a **message**: an
 **approval** to give; **unhandled work**, an event a rule matched that no run took (its newest
 record rejected for `stale`, `loop`, `queue` or `rate`, or still held: a delayed one that starts
@@ -4846,7 +4851,7 @@ recipient space's log. An id is the full one or its last 8 characters.
   run writes the marker and wakes anfsd (its approval expires).
 
 **agm's headless sessions** (anfs-wro23 Q14 b: what was a run, folded into session; anfs/agm's
-`lib/agm/headless.sh`) and **dispatch** (`lib/agm/dispatch.sh`; the bus's library is loaded only
+`lib/anfs/tools/agm/headless.sh`) and **dispatch** (`lib/anfs/tools/agm/dispatch.sh`; the bus's library is loaded only
 where a command needs it), from anfsd's records, so anfsd need not be up; a headless session is its
 id or the id's last 8 characters (a host's session is a friendly name or `<space id>-<4>`):
 
@@ -5332,7 +5337,7 @@ directory into another, skipping a set, and says who a link points into.
   `.bashrc`) shows as a conflict.
 - ppm and wsm source lib/anfs's `{platform,link,manifest,files}.sh` from the installed anfs's
   library and nothing else: there is no fallback to the clone.
-- **`~/.local/lib/<tool>/` is the tool's own and is always one directory link** (`links: [.local/lib/<tool>/]` in the tool's package.yml), so a library a pull brings is there at once, with no reinstall: `pcm`, `pmm`, stack's `ovm` (`anfs` and `ppm` are the installed anfs's, not linked). No other package puts anything in it.
+- **`~/.local/lib/anfs/tools/<tool>/` is the tool's own and is always one directory link** (`links: [.local/lib/anfs/tools/<tool>/]` in the tool's package.yml), so a library a pull brings is there at once, with no reinstall: `pcm`, `pmm`, stack's `ovm` (`anfs` and `ppm` are the installed anfs's, not linked). No other package puts anything in it.
 - **`~/.local/lib/<tool>.d/` is where other packages add to that tool**: a real directory holding one entry per contributing package, a directory named after that package and itself one directory link (`links: [.local/lib/<tool>.d/<package>/]` in the contributor's package.yml). Ownership is the path; every entry updates live. Only a tool that has extensions has one, never an empty `.d`: today `ppm.d`, libraries ppm sources after its own (`anfs_lib_ext ppm`: `anfs/ruby`'s `ppm.d/ruby/ruby.sh`, the `install_gem` hook helper), and `wsm.d`, harness adapters: executables that wsm never sources (`anfs/claude`'s Claude Code adapter, `wsm.d/claude/{hook,settings}`: anfs/claude's install.sh runs `settings install`, which writes the hooks through which Claude Code runs `hook`; the adapter implements wsm's contract, spaces, `agm coordinator claim|release`, `agm __listen --hook`, the `coordinator:` and `anfs:` that `wsm install` records; it finds core's libraries at `<lib>/anfs` from `<lib>/wsm.d/claude/`; wsm, one script, has no `lib/wsm` beside it). `anfs.d` is anfs's: anfs/nats's `anfs.d/nats/bus.sh`, and the git hook runner's pieces, `anfs.d/<package>/hooks/<hook>` (anfs/anfs's, anfs/vrm's: "Git hooks"); the runner runs them, never sources them. An extension that sources a sibling of its own looks in its own `<tool>.d/<package>/`, never in the tool's directory.
 - Tests: `packages/core/tests/link.bats` (the library, under `/bin/bash` too; the stow comparison
   skips without stow), `manifest.bats`, `files.bats`, `packages/ppm/tests/backup.bats`,
@@ -5342,7 +5347,7 @@ directory into another, skipping a set, and says who a link points into.
 
 Where `anfs package` (ppm) installs is a setting, `ANFS_PACKAGE_ROOT` (lib/anfs/paths.sh): a
 directory laid out like a home, under which a package's `home/` is placed exactly as it would be
-under `$HOME` (`<root>/.local/bin/pcm`, `<root>/.local/lib/pcm/`, `<root>/.config/anfs/tools/pcm/pcm.env`),
+under `$HOME` (`<root>/.local/bin/pcm`, `<root>/.local/lib/anfs/tools/pcm/`, `<root>/.config/anfs/tools/pcm/pcm.env`),
 with ppm's records the root's (`<root>/.local/state/anfs/tools/ppm/`). The package format is the same either
 way; the root is ppm's parameter.
 
@@ -5440,9 +5445,9 @@ Three levels of ownership for an individual file: ppm owns it (default), *you* o
 - `ppm file adopt <repo/package> <file...>` is `claim` for files no package owns yet (`ppm file claim <file...> --package repo/package`; `--package` accepts that form everywhere). The target is mandatory and the package is created if missing. Directories are refused: pass `dir/*` and let the shell expand it, so exactly the named files move. Directories are always real with a link per file, so files a tool creates there later stay local until added too.
 - **Never put a space in a package**: a space is a directory with a `space.yml` under a source's `spaces/`, and wsm links it into its organisation's spaces (`organizations/<org>/spaces/`; implode unlinks it). A space stowed by ppm would be files no tool can remove. Files in a wsm tree go into the source with `wsm file adopt`, not `ppm file adopt`.
 - Protected files are refused by `claim`/`add` (unprotect first): claim would link them again.
-- A path inside a directory link (`~/.local/lib/pcm/x.sh`) is refused by `claim`, `add` and
+- A path inside a directory link (`~/.local/lib/anfs/tools/pcm/x.sh`) is refused by `claim`, `add` and
   `protect`: it is a file of the source itself ("inside anfs/pcm's directory link
-  ~/.local/lib/pcm").
+  ~/.local/lib/anfs/tools/pcm").
 - `ppm file release <file...>` deletes the claimed copy, restores the owner's link, and removes the claimant package if it becomes empty.
 - `ppm file protect <file...>` turns a package-managed symlink into a plain local copy (preserving its content) and records it in `protected.yml`. ppm then never re-links or force-removes it — including under `-f` — so you can customize it without a repo. The file is also dropped from its package's tracker.
 - `ppm file unprotect <file...>` removes it from `protected.yml`; the next `ppm install -f <package>` re-links it.
@@ -5692,7 +5697,7 @@ distro/lib/anfs/     what every tool sources
                # sources (isos/isos.yml, ~/.config/anfs/isos.yml first): anfs_iso_ids, anfs_iso_fetch_id.
                # pmm (its images pin a sha256; media:) and stack's ventoy use it.
                # The `iso` tool's commands are cmd_iso_* here (and complete_iso), declared by
-               # anfs/iso's lib/iso/cli.sh: list, pull, remove, path, prune (the store); catalog
+               # anfs/iso's lib/anfs/tools/iso/cli.sh: list, pull, remove, path, prune (the store); catalog
                # list|show|create|remove|pull; source list|path|cd. An argument is an id, a file
                # name or a glob.
                # A product entry finds its releases (find:, iso catalog pull; the newest kept in
@@ -5705,7 +5710,7 @@ distro/lib/anfs/     what every tool sources
                # and every file it names would be a stray. A filename with a / is never used
   table.sh     # anfs_row, anfs_table (aligned on a terminal, tab-separated piped, --json),
                # anfs_result, anfs_json_on
-  paths.sh     # ANFS_* paths, anfs_tool_paths <tool> (<TOOL>_{CONFIG,DATA,STATE,CACHE}_HOME, then
+  paths.sh     # ANFS_* paths, anfs_tool_paths <tool> (ANFS_<TOOL>_{CONFIG,DATA,STATE,CACHE}_HOME, then
                # the tool's settings), the settings: anfs_load_conf [tool] (<tool>.local.env, then
                # <tool>.env; the environment wins; anfs's when sourced), anfs_conf_read <file>,
                # anfs_conf_files <tool>, anfs_conf_expand <value> (a leading ~), anfs_conf_env_only <name>,
@@ -6004,7 +6009,7 @@ packages/pmm/tests`); the tests use the variables when they are set:
   suite's bats files, helpers, stubs and e2e scripts for those; the round trips and the harness,
   whose `~` is a box's, are not covered. What no grep sees, a suite that never sets
   `_PMM_SOCK_DIR`, pmm refuses itself: under bats (`BATS_TEST_TMPDIR` set) the live directory, set
-  or defaulted, is exit 69 before any command (`sock_dir_path`, `lib/pmm/core.sh`).
+  or defaulted, is exit 69 before any command (`sock_dir_path`, `lib/anfs/tools/pmm/core.sh`).
 - **A suite that sets `HOME` unsets what a run or a session leaves**: `ANFS_JOB`, and `ANFS_RUN`,
   `ANFS_ACTOR`, `ANFS_SPACE`, `ANFS_EVENT_SPOOL_DIR` and a harness's variables, at the
   top of the file or in the helper it loads. Under anfsd every run has them (`agm

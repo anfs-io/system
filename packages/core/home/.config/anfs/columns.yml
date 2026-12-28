@@ -111,6 +111,7 @@ columns:
   - CATALOG
   - CATEGORIES
   - CHANGE
+  - CLASS
   - COORDINATOR
   - COVERAGE
   - CURRENT
@@ -233,6 +234,7 @@ columns:
   - USB_ID
   - USED_BY
   - VALUE
+  - VARIABLE
   - VERSION
   - WAS
   - WHAT

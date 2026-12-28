@@ -87,10 +87,12 @@ anfs_tool_internal_settings() { anfs_tool_section_names "$1" Internal; }
 # The context values <env> declares. Usage: anfs_tool_context_settings <env>
 anfs_tool_context_settings() { anfs_tool_section_names "$1" Context; }
 
-# 0 for a name of tool <t>'s the paths register or log.sh derive (never declared)
+# 0 for a name of tool <t>'s the paths register or log.sh derive (never declared): its directories
+# and debug switch; anfs's, a root's override too (ANFS_CACHE_ISOS_HOME: lib/anfs/paths)
 anfs_tool_derived_name() {
   anfs_tool_prefix "$1"
-  [[ "$2" =~ ^${REPLY}_((CONFIG|DATA|STATE|CACHE|LIB)_HOME|DEBUG)$ ]]
+  [[ "$2" =~ ^${REPLY}_((CONFIG|DATA|STATE|CACHE|LIB)_HOME|DEBUG)$ ]] && return 0
+  [[ "$1" == anfs && "$2" =~ ^ANFS_(CONFIG|DATA|STATE|CACHE|LIB)_[A-Z0-9_]+_HOME$ ]]
 }
 
 # The settings the code <files...> of tool <t> reads, less the derived names and <env>'s Context and
@@ -671,9 +673,12 @@ _tc_static() {
     for n in $(anfs_tool_read_settings "$t" "$env" "${code[@]}"); do
       anfs_tool_file_settings "$env" | grep -qx "$n" || undoc+=" $n"
     done
-    for n in $(anfs_tool_file_settings "$env") $(anfs_tool_internal_settings "$env"); do
+    for n in $(anfs_tool_file_settings "$env") $(anfs_tool_context_settings "$env"); do
       [[ "$n" == HOMEBREW_* && "$t" == anfs ]] && continue
       [[ "$n" == "${up}_"* ]] || unpref+=" $n"
+    done
+    for n in $(anfs_tool_file_settings "$env") $(anfs_tool_internal_settings "$env"); do
+      [[ "$n" == HOMEBREW_* && "$t" == anfs ]] && continue
       grep -qw -- "$n" "${code[@]}" 2>/dev/null || extra+=" $n"
     done
     if [[ -n "$undoc$extra$unpref" ]]; then
@@ -689,6 +694,26 @@ _tc_static() {
     elif $declares; then _tc_row "$t" settings fail "the config group, and no $t.env"
     else _tc_row "$t" settings ok "none"
     fi
+  fi
+
+  # variables (anfs-5q0ek Q16): every ANFS_<TOOL>_ name the code reads is declared (a setting, a
+  # context value, an internal) or derived (its directories, its debug switch); every internal it
+  # declares is _-named; an internal read with a default (from the environment) is a declared one
+  local vbad="" vint="" vread="" decl
+  decl=" $( { anfs_tool_file_settings "$env" 2>/dev/null; anfs_tool_context_settings "$env"; anfs_tool_internal_settings "$env"; } | tr '\n' ' ') "
+  for n in $(grep -hoE "\\\$\\{?${up}_[A-Z0-9_]*[A-Z0-9]" "${code[@]}" 2>/dev/null | sed -E 's/^\$\{?//' | sort -u); do
+    anfs_tool_derived_name "$t" "$n" && continue
+    [[ "$decl" == *" $n "* ]] || vbad+=" $n"
+  done
+  for n in $(anfs_tool_internal_settings "$env"); do [[ "$n" == _* ]] || vint+=" $n"; done
+  local own="_${up#ANFS_}_"; [[ "$t" != anfs ]] || own="_ANFS_"
+  for n in $(grep -hoE "\\\$\\{${own}[A-Z0-9_]+:?[-=]" "${code[@]}" 2>/dev/null | sed -E 's/^\$\{//; s/:?[-=]$//' | sort -u); do
+    [[ "$decl" == *" $n "* ]] || vread+=" $n"
+  done
+  if [[ -n "$vbad$vint$vread" ]]; then
+    _tc_row "$t" variables fail "$(_tc_join "${vbad:+undeclared:$vbad}" "${vint:+internal not _:$vint}" "${vread:+internal read from the environment, not declared:$vread}")"
+  else
+    _tc_row "$t" variables ok "every ${up}_ name declared or derived; internals _-named"
   fi
 
   # completion: anfs_complete <tool> in the package's shell files (anfs-<name>: through anfs)

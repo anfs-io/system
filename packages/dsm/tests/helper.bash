@@ -1,7 +1,7 @@
 # Shared setup for dsm's tests.
 #
 # Every test runs the package's scripts linked into a HOME in the per-test temp directory, as ppm
-# links them (~/.local/bin/dsm, ~/.local/lib/dsm), with every XDG_* directory inside it, so
+# links them (~/.local/bin/dsm, ~/.local/lib/anfs/tools/dsm), with every XDG_* directory inside it, so
 # nothing reaches the real ~/.config/anfs/tools/dsm or its caches. anfs's libraries are this checkout's
 # (../../distro/lib/anfs), else ANFS_TEST_LIB's, else the installed ones, linked in. PATH is the stubs', bash's, git's, yq's and jq's directories and the system's. Git
 # repositories are made in the test (repo, worktree); none has a remote but the one a test adds.
@@ -44,7 +44,7 @@ dsm_setup() {
   export GIT_CONFIG_NOSYSTEM=1
   mkdir -p "$HOME/.local/lib" "$HOME/.local/bin"
   export ANFS_LIB="$(cd "$lib" && pwd)"
-  ln -s "$PKG/home/.local/lib/dsm" "$HOME/.local/lib/dsm"
+  ln -s "$PKG/home/.local/lib/anfs/tools/dsm" "$HOME/.local/lib/anfs/tools/dsm"
   ln -s "$PKG/home/.local/bin/dsm" "$HOME/.local/bin/dsm"
   DSM="$HOME/.local/bin/dsm"
   stubs

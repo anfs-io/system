@@ -2,8 +2,8 @@
 # agm's headless sessions (anfs-wro23 Q14 b: what was a run): an agent session anfsd started with a
 # brief for an event (its route's), headless, in a job of its own; its brief, job and outcome are
 # fields of the session. They are anfsd's records, read from the bus (anfsd's run keys, as agm's
-# watch keeps them: lib/agm/anfsd.sh) and asked with keys in agm's bucket (anfs-1e99h Q7), so they
-# work with anfsd down. The session commands take them beside the host's (lib/agm/sessions.sh):
+# watch keeps them: lib/anfs/tools/agm/anfsd.sh) and asked with keys in agm's bucket (anfs-1e99h Q7), so they
+# work with anfsd down. The session commands take them beside the host's (lib/anfs/tools/agm/sessions.sh):
 #
 #   session list [--headless] [--all]   a row each (HOST headless): those not ended and those that
 #                              ended in the last day (--all: every one); STATUS its state (held:rate
@@ -27,7 +27,7 @@
 #                              handled it; --note T appended to the brief. Refused with ANFS_RUN set
 #
 # A headless session is named by its id or the id's last 8 characters (ANFS_ACTOR's part). Sourced
-# by agm after its libraries (log, cli, table, detail, events) and lib/agm/anfsd.sh.
+# by agm after its libraries (log, cli, table, detail, events) and lib/anfs/tools/agm/anfsd.sh.
 
 # How long remove waits for anfsd's answer to its request (a test hook)
 : "${AGM_STOP_WAIT:=10}"

@@ -60,6 +60,7 @@ anfs_base_dir() {
     data)   REPLY="${ANFS_DATA_HOME:-}"   x="${XDG_DATA_HOME:-}";   [ -n "$x" ] || x="$HOME/.local/share" ;;
     state)  REPLY="${ANFS_STATE_HOME:-}"  x="${XDG_STATE_HOME:-}";  [ -n "$x" ] || x="$HOME/.local/state" ;;
     cache)  REPLY="${ANFS_CACHE_HOME:-}"  x="${XDG_CACHE_HOME:-}";  [ -n "$x" ] || x="$HOME/.cache" ;;
+    lib)    REPLY="${ANFS_LIB_HOME:-}"    x="$HOME/.local/lib" ;;
     *) REPLY=""; return 1 ;;
   esac
   [ -n "$REPLY" ] || REPLY="$x/anfs"

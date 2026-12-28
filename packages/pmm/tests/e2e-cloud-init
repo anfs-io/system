@@ -25,7 +25,7 @@ mkdir -p "$HOME/.local/share/anfs/sources/core"
 ln -s "$repo" "$HOME/.local/share/anfs/sources/core/anfs"
 printf 'sources:\n  core: {url: "%s"}\n' "$repo" > "$HOME/.config/anfs/sources.yml"
 export ANFS_LOG=off _ANFS_MACHINE_DEFAULT=
-export ANFS_PMM_LIB_HOME="$here/../home/.local/lib/pmm"
+export ANFS_PMM_LIB_HOME="$here/../home/.local/lib/anfs/tools/pmm"
 export ANFS_PMM_CONFIG_HOME="$root/pmm/config" ANFS_PMM_DATA_HOME="$root/pmm/data" ANFS_PMM_STATE_HOME="$root/pmm/state"
 export ANFS_PMM_CACHE_HOME="$root/pmm/cache"
 export _PMM_MACHINES_DIR="$ANFS_PMM_CONFIG_HOME/machines" _PMM_IMAGES_DIR="$ANFS_PMM_CONFIG_HOME/images"

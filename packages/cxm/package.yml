@@ -10,8 +10,8 @@ depends:
   - dsm
   - wim
   - rsm
-# ~/.local/lib/cxm is one link: the gathering and rendering (context.sh), the detectors (data)
-links: [.local/lib/cxm/]
+# ~/.local/lib/anfs/tools/cxm is one link: the gathering and rendering (context.sh), the detectors (data)
+links: [.local/lib/anfs/tools/cxm/]
 # rpc: true lets anfs rpc run cxm; schedule: anfsd's clock (anfs-qn379) asks every 15 minutes, and
 # cxm gathers only the spaces whose cxm.context.schedule is due (none: nothing runs). section: its
 # block of space.yml, cxm: (its schema section.schema.yml; the space-sections contract,

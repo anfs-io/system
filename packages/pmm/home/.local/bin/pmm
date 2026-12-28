@@ -87,7 +87,7 @@ export ANFS_PMM_CONFIG_HOME ANFS_PMM_DATA_HOME ANFS_PMM_STATE_HOME ANFS_PMM_CACH
 # writes there.
 PMM_LOCAL_SOURCE=local
 
-# The command line (lib/anfs/cli.sh): every command is a cmd_<name> function in lib/pmm/; the
+# The command line (lib/anfs/cli.sh): every command is a cmd_<name> function in lib/anfs/tools/pmm/; the
 # registry is the help, in this order, and the completion's command list
 # shellcheck source=/dev/null
 source "$_ANFS_LIB_DIR/cli.sh"
@@ -98,9 +98,9 @@ source "$_ANFS_LIB_DIR/config.sh"
 CLI_TOOL=pmm
 CLI_DESCRIPTION="machines: VMs built from images, run on qemu or tart"
 CLI_COMMON="list up down shell run image"
-# The commands are declared in lib/pmm/commands.sh, which the tests load too
+# The commands are declared in lib/anfs/tools/pmm/commands.sh, which the tests load too
 
-# The manual is in help topics (lib/pmm/topics.sh: pmm help topics); --help only points there
+# The manual is in help topics (lib/anfs/tools/pmm/topics.sh: pmm help topics); --help only points there
 cli_help_epilogue() {
   echo "A <machine> is name or source/name, or a project's own (pmm help machines)."
 }
@@ -112,7 +112,7 @@ cmd_cd() {
 
 # pmm's own libraries: every *.sh in ANFS_PMM_LIB_HOME (defaults/ below it holds the finalize step:
 # data, not sourced; provisioners/ the executables that run a provision step). The installed
-# lib/pmm (one link into anfs/pmm), or the job's under ANFS_JOB (anfs_lib_dir); ANFS_PMM_LIB_HOME set
+# lib/anfs/tools/pmm (one link into anfs/pmm), or the job's under ANFS_JOB (anfs_lib_dir); ANFS_PMM_LIB_HOME set
 # wins (tests).
 ANFS_PMM_LIB_HOME="${ANFS_PMM_LIB_HOME:-$(anfs_lib_dir pmm)}"
 if [[ ! -f "$ANFS_PMM_LIB_HOME/commands.sh" ]]; then

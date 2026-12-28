@@ -9,8 +9,8 @@ categories: [ai]
 depends:
   - core
   - rsm
-# ~/.local/lib/vrm is one link (release.sh, freeze.sh)
-links: [.local/lib/vrm/]
+# ~/.local/lib/anfs/tools/vrm is one link (release.sh, freeze.sh)
+links: [.local/lib/anfs/tools/vrm/]
 # The kind vrm owns (the kinds register, core's lib/anfs/kinds): releases/<name>/release.yml
 meta:
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)

@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # agm: the harnesses and session hosts (packages a stub ppm says are one), sync and check, the MCP
 # servers and agm's block, and the sessions on a stub session host (their names, labels, friendly
-# names, which one holds its space's coordinator: the lease, lib/agm/coordinator.sh; attach, send,
+# names, which one holds its space's coordinator: the lease, lib/anfs/tools/agm/coordinator.sh; attach, send,
 # read, wait, watch, stop), run as a person runs them, in a temp HOME with every XDG directory
 # inside it. ppm, psm and wsm are stubs printing what a test wrote; the harness and the session
 # host are stub adapters: no harness is ever found or run, no token spent. PATH is the stubs'
@@ -28,7 +28,7 @@ setup() {
   mkdir -p "$HOME/.local/bin" "$HOME/.local/lib" "$HOME/.config/anfs/tools/agm" "$HOME/.config/anfs" "$FX" "$T/bin" \
     "$HOME/.local/share/anfs/sources/mine" "$HOME/mine"
   ln -s "$PKG/home/.local/bin/agm" "$HOME/.local/bin/agm"
-  ln -s "$PKG/home/.local/lib/agm" "$HOME/.local/lib/agm"
+  ln -s "$PKG/home/.local/lib/anfs/tools/agm" "$HOME/.local/lib/anfs/tools/agm"
   ln -s "$PKG/home/.config/anfs/tools/agm/agm.env" "$HOME/.config/anfs/tools/agm/agm.env"
   # the sources: one organisation, mine, its source ~/mine
   printf 'organizations: {}\n' > "$HOME/default-machine.yml"
@@ -580,7 +580,7 @@ spike_spaces() {
   [ "$(yq -p json -oy -r '.text' "$XDG_STATE_HOME/anfs/tools/agm/outbox/acme%mkt%1.jsonl")" = two ]
 }
 
-# --- the coordinator, a field of a session (the lease: lib/agm/coordinator.sh) ---------------------
+# --- the coordinator, a field of a session (the lease: lib/anfs/tools/agm/coordinator.sh) ---------------------
 
 # Session <name> of space acme/mkt takes its coordinator, as a harness's hook in it does: in the
 # space's directory, ANFS_AGM_SESSION_NAME its name, a live process its holder (SLEEPER)

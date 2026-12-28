@@ -15,13 +15,13 @@ cxm_setup() {
   # rsm_setup linked rsm from the package the test is in (cxm's): rsm's own, instead
   local rsm
   rsm=$(cd -P "$_CXM_RSM" && pwd -P)
-  rm -f "$HOME/.local/lib/rsm" "$HOME/.local/bin/rsm" "$HOME/.config/anfs/tools/rsm/rsm.env"
-  ln -s "$rsm/home/.local/lib/rsm" "$HOME/.local/lib/rsm"
+  rm -f "$HOME/.local/lib/anfs/tools/rsm" "$HOME/.local/bin/rsm" "$HOME/.config/anfs/tools/rsm/rsm.env"
+  ln -s "$rsm/home/.local/lib/anfs/tools/rsm" "$HOME/.local/lib/anfs/tools/rsm"
   ln -s "$rsm/home/.local/bin/rsm" "$HOME/.local/bin/rsm"
   ln -s "$rsm/home/.config/anfs/tools/rsm/rsm.env" "$HOME/.config/anfs/tools/rsm/rsm.env"
   RSM="$HOME/.local/bin/rsm"
   CPKG="$_CXM_PKG"
-  ln -s "$CPKG/home/.local/lib/cxm" "$HOME/.local/lib/cxm"
+  ln -s "$CPKG/home/.local/lib/anfs/tools/cxm" "$HOME/.local/lib/anfs/tools/cxm"
   ln -s "$CPKG/home/.local/bin/cxm" "$HOME/.local/bin/cxm"
   mkdir -p "$HOME/.config/anfs/tools/cxm"
   ln -s "$CPKG/home/.config/anfs/tools/cxm/cxm.env" "$HOME/.config/anfs/tools/cxm/cxm.env"

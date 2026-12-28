@@ -276,7 +276,7 @@ EOF
 }
 
 @test "0.18.1: the running path is off unless ANFS_PMM_SNAPSHOT_LIVE=1" {
-  grep -qF '[[ "${ANFS_PMM_SNAPSHOT_LIVE:-0}" == 1 ]] || return 1' "$BATS_TEST_DIRNAME/../home/.local/lib/pmm/snapshot.sh"
+  grep -qF '[[ "${ANFS_PMM_SNAPSHOT_LIVE:-0}" == 1 ]] || return 1' "$BATS_TEST_DIRNAME/../home/.local/lib/anfs/tools/pmm/snapshot.sh"
 }
 
 @test "reset --all: every machine to the snapshot, the running ones stopped together and started in depends_on order" {

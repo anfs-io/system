@@ -1,7 +1,7 @@
 # Shared setup for rsm's tests.
 #
 # Every test runs the package's scripts linked into a HOME in the per-test temp directory, as ppm
-# links them (~/.local/bin/rsm, ~/.local/lib/rsm), with every XDG_* directory inside it. anfs's
+# links them (~/.local/bin/rsm, ~/.local/lib/anfs/tools/rsm), with every XDG_* directory inside it. anfs's
 # libraries, dsm and wim (their commands: rsm reads the stores, their items and units through
 # them) are this checkout's (../anfs, ../dsm, ../wim), else ANFS_TEST_LIB's, DSM_TEST_PKG's and
 # WIM_TEST_PKG's. The sources are this checkout (core:
@@ -25,16 +25,16 @@ rsm_setup() {
   # dsm_setup linked dsm from the package the test is in: dsm's own, instead
   local dsm
   dsm=$(cd -P "$_RSM_DSM" && pwd -P)
-  ln -sfn "$dsm/home/.local/lib/dsm" "$HOME/.local/lib/dsm"
+  ln -sfn "$dsm/home/.local/lib/anfs/tools/dsm" "$HOME/.local/lib/anfs/tools/dsm"
   ln -sfn "$dsm/home/.local/bin/dsm" "$HOME/.local/bin/dsm"
   DSM="$HOME/.local/bin/dsm"
   local wim
   wim=$(cd -P "$_RSM_WIM" && pwd -P)
-  ln -sfn "$wim/home/.local/lib/wim" "$HOME/.local/lib/wim"
+  ln -sfn "$wim/home/.local/lib/anfs/tools/wim" "$HOME/.local/lib/anfs/tools/wim"
   ln -sfn "$wim/home/.local/bin/wim" "$HOME/.local/bin/wim"
   # rsm calls dsm and wim by name, as they are installed (~/.local/bin on PATH)
   export PATH="$HOME/.local/bin:$PATH"
-  ln -s "$PKG/home/.local/lib/rsm" "$HOME/.local/lib/rsm"
+  ln -s "$PKG/home/.local/lib/anfs/tools/rsm" "$HOME/.local/lib/anfs/tools/rsm"
   ln -s "$PKG/home/.local/bin/rsm" "$HOME/.local/bin/rsm"
   # ppm and stm, this checkout's (rsm reads the version bumps from their git history list)
   ln -s "$CORE/distro/bin/ppm" "$HOME/.local/bin/ppm"

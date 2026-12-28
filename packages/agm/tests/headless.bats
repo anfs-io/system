@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
-# agm's headless sessions (lib/agm/headless.sh: what was agm run, anfs-wro23 Q14 b) and dispatch
-# (lib/agm/dispatch.sh): session ls --headless, show and logs from fixture run directories as anfsd
+# agm's headless sessions (lib/anfs/tools/agm/headless.sh: what was agm run, anfs-wro23 Q14 b) and dispatch
+# (lib/anfs/tools/agm/dispatch.sh): session ls --headless, show and logs from fixture run directories as anfsd
 # leaves them (run.json, event.json, out.log), published as anfsd's keys and kept by agm's watch
 # (anfsd-state.bash); session rm and create --event as requests in agm's bucket (a fake bus); route
 # ls and check through a stub anfsd; dispatch pause, resume and show on a real NATS.
@@ -26,7 +26,7 @@ setup() {
   mkdir -p "$HOME/.local/lib/anfs.d" && ln -s "$REPO/packages/nats/home/.local/lib/anfs.d/nats" "$HOME/.local/lib/anfs.d/nats"
   ln -s "$REPO/distro/bin/anfs" "$HOME/.local/bin/anfs"
   ln -s "$REPO/packages/agm/home/.local/bin/agm" "$HOME/.local/bin/agm"
-  ln -s "$REPO/packages/agm/home/.local/lib/agm" "$HOME/.local/lib/agm"
+  ln -s "$REPO/packages/agm/home/.local/lib/anfs/tools/agm" "$HOME/.local/lib/anfs/tools/agm"
   ln -s "$REPO/packages/anfsd/home/.config/anfs/tools/anfsd/anfsd.env" "$HOME/.config/anfs/tools/anfsd/anfsd.env"
   printf '# Your anfs organisations\norganizations: {}\n' > "$HOME/.config/anfs/machine.yml"
   # the anfsd anfs bus would run (ANFS_ANFSD_BIN): rules from $STUB/routes.json, match says its args,
@@ -581,7 +581,7 @@ redispatch_log() {
 
 @test "agm names none of anfsd's files: its state from the bus (its keys as agm's watch keeps them), its requests keys in agm's bucket (anfs-1e99h Q7)" {
   run grep -nE 'ANFS_ANFSD_STATE_HOME|state/anfsd|run\.json|event\.json|state\.json|anfsd\.pid|/redispatch/|/paused|lib/anfsd|(^|[^a-z_])_anfsd_|(^|[^a-z_])anfsd_[a-z]' \
-    "$REPO/packages/agm/home/.local/bin/agm" "$REPO/packages/agm/home/.local/lib/agm/"*.sh
+    "$REPO/packages/agm/home/.local/bin/agm" "$REPO/packages/agm/home/.local/lib/anfs/tools/agm/"*.sh
   [ "$status" -eq 1 ] && [ -z "$output" ] || { echo "$output"; false; }
 }
 

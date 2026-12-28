@@ -6,11 +6,11 @@ packages/anfsd/home/.config/anfs/tools/anfsd/anfsd.env:claude anfs-6g8un # code 
 packages/anfsd/home/.local/bin/anfs-bus:antigravity anfs-6g8un # code or its comments
 packages/anfsd/tests/bus.bats:antigravity anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/nats/tests/nats.bats:fnox anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-packages/pcm/home/.local/lib/pcm/edges.sh:fnox anfs-6g8un # code or its comments
-packages/pcm/home/.local/lib/pcm/edges/cloudflare-tunnel:fnox anfs-6g8un # code or its comments
-packages/pcm/home/.local/lib/pcm/run.sh:fnox anfs-6g8un # code or its comments
-packages/pcm/home/.local/lib/pcm/runtime.sh:fnox anfs-6g8un # code or its comments
-packages/pcm/home/.local/lib/pcm/topics.sh:fnox anfs-6g8un # code or its comments
+packages/pcm/home/.local/lib/anfs/tools/pcm/edges.sh:fnox anfs-6g8un # code or its comments
+packages/pcm/home/.local/lib/anfs/tools/pcm/edges/cloudflare-tunnel:fnox anfs-6g8un # code or its comments
+packages/pcm/home/.local/lib/anfs/tools/pcm/run.sh:fnox anfs-6g8un # code or its comments
+packages/pcm/home/.local/lib/anfs/tools/pcm/runtime.sh:fnox anfs-6g8un # code or its comments
+packages/pcm/home/.local/lib/anfs/tools/pcm/topics.sh:fnox anfs-6g8un # code or its comments
 packages/wsm/home/.local/bin/wsm:claude anfs-6g8un # code or its comments
 packages/wsm/home/.local/share/anfs/tools/wsm/space.schema.yml:claude anfs-6g8un # code or its comments
 packages/wsm/tests/coordinator.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
@@ -26,9 +26,9 @@ packages/core/tests/setup.bats:herdr anfs-k61py # tests the agents layer's setup
 containers/ui/test/organizations_test.rb:pim anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/agm/home/.local/bin/agm:claude anfs-6g8un # code or its comments
 packages/agm/home/.local/bin/agm:herdr anfs-6g8un # code or its comments
-packages/agm/home/.local/lib/agm/sessions.sh:claude anfs-6g8un # code or its comments
-packages/agm/home/.local/lib/agm/sessions.sh:herdr anfs-6g8un # code or its comments
-packages/agm/home/.local/lib/agm/job.sh:claude anfs-6g8un # code or its comments
+packages/agm/home/.local/lib/anfs/tools/agm/sessions.sh:claude anfs-6g8un # code or its comments
+packages/agm/home/.local/lib/anfs/tools/agm/sessions.sh:herdr anfs-6g8un # code or its comments
+packages/agm/home/.local/lib/anfs/tools/agm/job.sh:claude anfs-6g8un # code or its comments
 packages/agm/tests/listen.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/agm/tests/interaction.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 packages/agm/tests/interaction.bats:claudecode anfs-6g8un # tests: a harness or stack name as sample data or env isolation

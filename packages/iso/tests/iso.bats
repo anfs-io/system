@@ -31,7 +31,7 @@ setup() {
   source "$lib/table.sh"
   export _ANFS_TABLE=tsv
   unset ANFS_JSON
-  source "$BATS_TEST_DIRNAME/../home/.local/lib/iso/cli.sh"
+  source "$BATS_TEST_DIRNAME/../home/.local/lib/anfs/tools/iso/cli.sh"
   iso_cli
   # the verbs' short forms (ls, rm), as bin/iso's cli_standard registers them
   cli_standard
@@ -48,7 +48,7 @@ setup() {
   mkdir -p "$T/sources/hi/anfs/isos" "$T/sources/lo/anfs/isos"
   ANFS="$BATS_TEST_DIRNAME/../../../distro/bin/anfs"
   PMM="$BATS_TEST_DIRNAME/../../pmm/home/.local/bin/pmm"
-  export ANFS_PMM_LIB_HOME="$BATS_TEST_DIRNAME/../../pmm/home/.local/lib/pmm"
+  export ANFS_PMM_LIB_HOME="$BATS_TEST_DIRNAME/../../pmm/home/.local/lib/anfs/tools/pmm"
   export _PMM_SOCK_DIR="$T/sock"
 
   # curl: -o FILE and the URL are all that matter; https://host/<path> is $WEB/<path>
@@ -651,7 +651,7 @@ EOF
   [ "$both"$'\n'"$output" = "$rows" ]
   mkdir -p "$HOME/.local/bin" "$HOME/.local/lib"
   ln -s "$ISO" "$HOME/.local/bin/iso"
-  ln -s "$BATS_TEST_DIRNAME/../home/.local/lib/iso" "$HOME/.local/lib/iso"
+  ln -s "$BATS_TEST_DIRNAME/../home/.local/lib/anfs/tools/iso" "$HOME/.local/lib/anfs/tools/iso"
   # isos is iso's declared kind (anfs-k61py), as ppm's installed iso gives it
   seed_kinds iso
   run "$ANFS" iso catalog ls

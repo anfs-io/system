@@ -19,7 +19,7 @@ only its sources' containers; -a, every one's. What runs is pcm ps" \
   --opt "-a --all: The catalog too, in a project; every organisation's" \
   --example "pcm ls --status=running" --example "pcm ls --columns=container,status,from" \
   --table "CONTAINER:container STATUS:status VERSION:version :from :description :upstream :license :url :memory :toolkit"
-# show's keys (--detail): PCM_SHOW_DETAIL, declared by lib/pcm/inspect.sh, where cmd_show is
+# show's keys (--detail): PCM_SHOW_DETAIL, declared by lib/anfs/tools/pcm/inspect.sh, where cmd_show is
 cli_cmd "container show" "A service: resource, images, data, containers, ports
 
 Resource (container.yml), images, env names, dependencies, data,

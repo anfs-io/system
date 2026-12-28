@@ -58,7 +58,7 @@ in_paths() { run "$BASH" -c 'set -euo pipefail; source "$1/paths.sh"; eval "$2"'
   [ "${lines[4]}" = "acme" ]
   [ "${lines[5]}" = "none $D/organizations" ]
   [ "${lines[6]}" = "$HOME/.config/anfs/tools/pcm $D/tools/pcm $HOME/.local/state/anfs/tools/pcm $HOME/.cache/anfs/tools/pcm" ]
-  # <TOOL>_*_HOME stay as the environment's overrides
+  # ANFS_<TOOL>_*_HOME stay as the environment's overrides
   ANFS_PCM_DATA_HOME="$T/elsewhere" in_paths 'anfs_tool_paths pcm; echo "$ANFS_PCM_DATA_HOME"'
   [ "$output" = "$T/elsewhere" ]
 }

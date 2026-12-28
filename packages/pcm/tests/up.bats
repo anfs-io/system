@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# pcm up's proof and a rebuild (lib/pcm/compose.sh): up is done only when the service's
+# pcm up's proof and a rebuild (lib/anfs/tools/pcm/compose.sh): up is done only when the service's
 # containers exist and one runs (anfs-p81v: podman compose exits 0 with the build failed); a
 # container on an image its tag no longer names is made again, and down leaves no container that
 # pins the image (anfs-bt32). podman and compose are stubbed.

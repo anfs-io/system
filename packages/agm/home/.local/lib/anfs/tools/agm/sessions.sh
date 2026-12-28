@@ -151,7 +151,7 @@ _agm_since() {
   REPLY=$(TZ=UTC date -r $(( $1 / 1000 )) +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || TZ=UTC date -d "@$(( $1 / 1000 ))" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo -)
 }
 
-# The host's sessions, then the headless ones (lib/agm/headless.sh); --headless: those alone. No
+# The host's sessions, then the headless ones (lib/anfs/tools/agm/headless.sh); --headless: those alone. No
 # session host: the headless ones, said
 cmd_session_list() {
   local host="" f n st cr o p h c m since age now headless="${CLI_OPT[headless]:-false}"
@@ -233,7 +233,7 @@ _agm_start_hook() {
 # agm session create [harness] [--dir D] [--model M] [--keep]: a session of the harness's command in
 # the space at D, named and labelled (what the herdr template runs for `hc run claude`), numbered
 # in the space. Its environment is the host's own (your login shell's), as a terminal you open is.
-# --event ID [--route R]: a headless one for an event of the log (lib/agm/headless.sh)
+# --event ID [--route R]: a headless one for an event of the log (lib/anfs/tools/agm/headless.sh)
 cmd_session_create() {
   if [[ -n "${CLI_OPT[event]:-}" ]]; then
     [[ -z "${1:-}" ]] || cli_usage_err "--event's headless session is its route's harness: no harness with it"
@@ -476,7 +476,7 @@ _agm_self() {
 # The service's program, two watches side by side, each again at once after a run of a minute or
 # more, else after AGM_WATCH_BACKOFF's delays (5 10 30 60 s, the last again and again): agm session
 # watch (no session host, its core stopped, another watch, 75) and agm __mirror, anfsd's keys kept
-# in agm's state (lib/agm/anfsd.sh; the bus away). It never ends of itself: launchd or systemd ends
+# in agm's state (lib/anfs/tools/agm/anfsd.sh; the bus away). It never ends of itself: launchd or systemd ends
 # it, and its process group with it
 cmd___watch() {
   local self m w
@@ -637,7 +637,7 @@ _agm_session_sweep() {
 }
 
 # agm session remove <session>: the host stops it, then what it started is ended too; a headless
-# one (its id), or --all of them: lib/agm/headless.sh
+# one (its id), or --all of them: lib/anfs/tools/agm/headless.sh
 cmd_session_remove() {
   local host name spec="${1:-}" all="${CLI_OPT[all]:-false}"
   if $all; then

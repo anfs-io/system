@@ -5,7 +5,7 @@ depends:
   - core
   - podman
   - varlock
-links: [.local/lib/pcm/]
+links: [.local/lib/anfs/tools/pcm/]
 # The kind pcm owns (the kinds register, core's lib/anfs/kinds; anfs-k61py: core names none of
 # it): containers/<name>/compose.yml. stack: what stm needs to hold containers in a stack.yml
 # (lib/anfs/stacks.sh): the status: values and pcm's verb for each, the check whose 69 says this

@@ -46,7 +46,7 @@ _setup_home() {
   mkdir -p "$TART_STUB"
   export PATH="$BATS_TEST_DIRNAME/stubs:$PATH"
 
-  local lib="$BATS_TEST_DIRNAME/../home/.local/lib/pmm"
+  local lib="$BATS_TEST_DIRNAME/../home/.local/lib/anfs/tools/pmm"
   local anfs="$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
   # a pmm run as a command finds anfs's libraries under $HOME
   export ANFS_LIB="$(cd "$anfs" && pwd)"

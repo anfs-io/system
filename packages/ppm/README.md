@@ -85,7 +85,7 @@ what the shell expanded is moved. `reset` undoes it, leaving plain files behind.
 
 `ppm file release` and `ppm file unprotect` walk each of those back. None of them touch git; the
 commits in your repo are yours to make. A file inside a directory a package links whole
-(`~/.local/lib/pcm/`, below) is the package's own file in its checkout: claim, add and protect
+(`~/.local/lib/anfs/tools/pcm/`, below) is the package's own file in its checkout: claim, add and protect
 refuse it.
 
 ## Moving a Package to Another Source
@@ -106,7 +106,7 @@ said with `platforms:`, not with a `macos/` or `linux/` directory:
 
 ```yaml
 links:
-  - .local/lib/pcm/                                # the directory as one link
+  - .local/lib/anfs/tools/pcm/                                # the directory as one link
   - {path: .ssh/config.d/99-op.conf, platforms: [macos]}   # only on macOS
   - {src: ~/Library/Mobile Documents/x/apex, dest: vaults/apex}   # a link out of the tree
 files:

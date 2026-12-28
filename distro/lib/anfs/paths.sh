@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # anfs: where everything lives, and the tools' settings. The one place that sets ANFS_* and each
-# tool's <TOOL>_{CONFIG,DATA,STATE,CACHE}_HOME, so no tool resolves XDG on its own, and the one
+# tool's ANFS_<TOOL>_{CONFIG,DATA,STATE,CACHE}_HOME, so no tool resolves XDG on its own, and the one
 # reader of the settings files (anfs_load_conf).
 #
 # Like everything in lib/anfs/ (the libraries every tool sources): functions and variables only,
@@ -9,7 +9,8 @@
 #
 # Every tool, anfs included, gets <dir>/<tool> and nothing else:
 #   ~/.local/bin/<tool>                 the commands
-#   ~/.local/lib/<tool>/                their libraries; lib/anfs is this directory
+#   ~/.local/lib/anfs/tools/<tool>/     their libraries (the register's lib base, ANFS_LIB_HOME);
+#                                       lib/anfs is this directory
 #   ~/.config/anfs/machine.yml    this machine's organisations and their sources (anfs
 #                                       organization, anfs source); organizations/<org>.yml each
 #                                       organisation's organization.yml, linked
@@ -32,8 +33,9 @@
 #                                       records; DATA what it manages; CACHE what it can rebuild;
 #                                       sockets in $XDG_RUNTIME_DIR (Linux) or /tmp (macOS)
 
-# The one place the installed library path is written: ~/.local/lib/<name> for each library
-# directory (anfs_lib_dir), lib/anfs this file's own.
+# The one place the installed library paths are found: a tool's library is the paths register's
+# (the tool activity's lib base: ~/.local/lib/anfs/tools/<tool>, ANFS_LIB_HOME the base, anfs-3bcqh;
+# anfs_lib_dir), lib/anfs this file's own.
 #
 # lib/anfs itself, this directory, is found one way by every tool, core's and stack's, its
 # hooks and the services: ANFS_LIB when it is set (as RUBYLIB is: a checkout's distro/lib/anfs,
@@ -42,8 +44,10 @@
 # takes its own. ANFS_LIB comes from the environment: a tool chooses its library before it reads
 # any setting. anfs's settings file may carry it too (anfs.local.env): the services' unit files
 # and `anfs shell init` export it from there, so the daemons and the shell use the same library
-# (core AGENTS.md, "Where the library is"). ~/.local/lib holds the other tools' libraries.
-ANFS_LIB_ROOT="$HOME/.local/lib"
+# (core AGENTS.md, "Where the library is"). ~/.local/lib/anfs holds the other tools' libraries.
+# The tools' adapters (<tool>.d/<package>) and core's git hook runner are still in ~/.local/lib
+# itself, _ANFS_LIB_LOCAL (weasel, anfs-3bcqh: where the adapters go waits on the person).
+_ANFS_LIB_LOCAL="$HOME/.local/lib"
 # The library this run started with, before a job's copy takes over (below): the one a repo's hook
 # runner and `anfs shell init` name, never a job's
 _ANFS_LIB_INSTALLED="${_ANFS_LIB_FROM:-${BASH_SOURCE[0]%/*}}"
@@ -54,7 +58,7 @@ case "$_ANFS_LIB_INSTALLED" in */../*|*/./*) _ANFS_LIB_INSTALLED=$(cd "$_ANFS_LI
 # names core's checkout and cannot go stale when core moves (anfs-3ba3w). Not ~/.local/lib/anfs:
 # that was the library's own directory link before the library was found from the anfs on PATH,
 # and one left on a machine would put this link inside core's checkout
-_ANFS_GIT_HOOKS="$ANFS_LIB_ROOT/anfs-git-hooks"
+_ANFS_GIT_HOOKS="$_ANFS_LIB_LOCAL/anfs-git-hooks"
 
 # ANFS_JOB=<job> (job.sh): the installed paths.sh hands over to the job's, which then is the
 # lib/anfs every tool sources the rest from (_ANFS_LIB_DIR). Not set: nothing here runs.
@@ -258,17 +262,22 @@ anfs_tool_paths() {
 }
 
 # --- Library directories ------------------------------------------------------------------------
-# Installed, each is $ANFS_LIB_ROOT/<name>: one link into a source (ppm's links:). A tool other
-# packages extend has <name>.d beside it, a real directory of one link per contributing package
-# (<name>.d/<package>: ppm.d, wsm.d). Under ANFS_JOB the job's copy is used where the job has
-# that source's worktree (job.sh's anfs_job_map).
+# Installed, a tool's is the register's lib.tools directory, ~/.local/lib/anfs/tools/<tool>: one
+# link into a source (ppm's links:). A tool other packages extend has <tool>.d in ~/.local/lib, a
+# real directory of one link per contributing package (<tool>.d/<package>: ppm.d, wsm.d). Under
+# ANFS_JOB the job's copy is used where the job has that source's worktree (job.sh's anfs_job_map).
 
-# A library directory: the job's copy of $ANFS_LIB_ROOT/<name>, else the installed one; the
-# package root's (<root>/.local/lib/<name>) when the home has none.
+# A library directory: the job's copy of the installed one, else the installed one; the package
+# root's when the home has none. <name> is a tool (its library) or <tool>.d[/<package>] (adapters).
 # Usage: anfs_lib_dir <name>
 anfs_lib_dir() {
-  local d="$ANFS_LIB_ROOT/$1" root="${ANFS_PACKAGE_ROOT:-$HOME}"
-  [[ -e "$d" || "$root" == "$HOME" || ! -e "$root/.local/lib/$1" ]] || d="$root/.local/lib/$1"
+  local d rel root="${ANFS_PACKAGE_ROOT:-$HOME}"
+  case "$1" in
+    *.d|*.d/*) d="$_ANFS_LIB_LOCAL/$1" rel=".local/lib/$1" ;;
+    *) anfs_path_reply tool lib "tool=$1" || return 70
+       d="$REPLY" rel=".local/lib/anfs/tools/$1" ;;
+  esac
+  [[ -e "$d" || "$root" == "$HOME" || ! -e "$root/$rel" ]] || d="$root/$rel"
   if [[ -n "$_ANFS_JOB_DIR" ]] && anfs_job_map "$d" && [[ -d "$REPLY" ]]; then
     printf '%s\n' "$REPLY"
   else
@@ -276,13 +285,13 @@ anfs_lib_dir() {
   fi
 }
 
-# The extensions of a tool: each contributor's directory in $ANFS_LIB_ROOT/<name>.d (and the
-# package root's), by package name, one per line, as anfs_lib_dir gives it (the job's copy where
-# the job has it; the home's where both have a name).
+# The extensions of a tool: each contributor's directory in ~/.local/lib/<name>.d (and the package
+# root's), by package name, one per line, as anfs_lib_dir gives it (the job's copy where the job
+# has it; the home's where both have a name).
 # Usage: anfs_lib_ext <name>   (ppm)
 anfs_lib_ext() {
-  local d root="${ANFS_PACKAGE_ROOT:-$HOME}" seen=" "
-  local -a dirs=("$ANFS_LIB_ROOT/$1.d"/*)
+  local d root="${ANFS_PACKAGE_ROOT:-$HOME}"
+  local -a dirs=("$_ANFS_LIB_LOCAL/$1.d"/*)
   [[ "$root" == "$HOME" ]] || dirs+=("$root/.local/lib/$1.d"/*)
   for d in $(for d in "${dirs[@]}"; do [[ -d "$d" ]] && printf '%s\n' "${d##*/}"; done | sort -u); do
     anfs_lib_dir "$1.d/$d"
@@ -290,7 +299,7 @@ anfs_lib_ext() {
 }
 
 # --- Settings -------------------------------------------------------------------------------------
-# Each tool's settings are two files in its config directory, ${<TOOL>_CONFIG_HOME:-
+# Each tool's settings are two files in its config directory, ${ANFS_<TOOL>_CONFIG_HOME:-
 # $ANFS_CONFIG_HOME/tools/<tool>} (anfs's: $ANFS_CONFIG_HOME):
 #   <tool>.env        shipped by the tool's package (linked): every setting the tool reads, as a
 #                     commented default (#NAME=value) with a line saying what it does; a line the

@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# agm __listen (lib/agm/coordinator.sh on lib/anfs/lease.sh and events.sh's cursors; wsm wait until
+# agm __listen (lib/anfs/tools/agm/coordinator.sh on lib/anfs/lease.sh and events.sh's cursors; wsm wait until
 # anfs-5biq8): the batch, --hook, the window and the 50
 # lines, self-exclusion, the cursor (late lines with older ids, .bus.jsonl, a month's rollover),
 # the pending step, renewal (atomic, backing off when it fails), the exits (holder gone, another

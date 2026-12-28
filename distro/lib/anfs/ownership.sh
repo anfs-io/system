@@ -37,7 +37,7 @@
 #     files: {store: [.anfs/store.yml]}   files that are not a kind's records, by what they are
 #                                  (<what>; a list: files)
 #     trailers: [Dsm-Item]         commit trailers it parses (writing one is everyone's)
-#     library: .local/lib/<name>   its library under home/: the functions defined there whose
+#     library: .local/lib/anfs/tools/<name>   its library under home/: the functions defined there whose
 #                                  names begin with _ are private
 #     tool: anfs                   the keeper, when not the package's name (core's: anfs)
 #   section: {schema: ...}         its block of space.yml, keyed by the package's name (wsm's file,
@@ -260,7 +260,7 @@ anfs_ownership_scan() {
         # its files there): a declaration, not code reading them
         if (path ~ /(^|\/)package[.]yml$/ && text ~ /(files|fields|place):/) next
         # its own manifest: its directory from BASH_SOURCE or pkg_dir, its meta.<name>
-        self = (text ~ ("BASH_SOURCE|pkg_dir|[.]meta[.]" o "[.]|/home/[.]local/lib/" o "[^A-Za-z0-9_-]"))
+        self = (text ~ ("BASH_SOURCE|pkg_dir|[.]meta[.]" o "[.]|/home/[.]local/lib/(anfs/tools/)?" o "[^A-Za-z0-9_-]"))
         for (i = 1; i <= n; i++) {
           if (rp[i] == o || rt[i] == o) continue
           if (!index(text, nd[i]) || text !~ re[i]) continue

@@ -6,7 +6,7 @@
 #
 # An agent is an AI model working in a harness; an agent session one run of it. A space has one
 # standing position, its COORDINATOR (anfs-wro23, the person's 2026-12-25; roles retired in
-# anfs-5biq8): one session holds it at a time through its lease (lib/agm/coordinator.sh, `agm
+# anfs-5biq8): one session holds it at a time through its lease (lib/anfs/tools/agm/coordinator.sh, `agm
 # coordinator claim`; agm help coordinators), its settings the space's space.yml agm.coordinator. Every
 # other session is the person's, or a HEADLESS session started with a brief (anfs-wro23 Q14 b:
 # what was a run; its brief, job and outcome fields of the session). A second standing duty is a
@@ -17,25 +17,25 @@
 # agm names no harness: everything about one comes from its package. The headless sessions'
 # records, the routes and the dispatcher are anfsd's (anfs/anfsd, anfs-io/runtime): agm reads their
 # state from the bus, anfsd's KV bucket as agm's watch keeps a copy of it, and asks with keys in its
-# own bucket (lib/agm/anfsd.sh; anfs-1e99h Q7), so it works with anfsd down and never reads
+# own bucket (lib/anfs/tools/agm/anfsd.sh; anfs-1e99h Q7), so it works with anfsd down and never reads
 # anfsd's files; the pause is the bus's too.
 #
-# lib/agm/sessions.sh: the host's sessions' names and labels, agm session list|show|create|
-# attach|logs|wait|remove|send|watch. lib/agm/headless.sh: the headless sessions in those same
-# commands (anfsd's records), and session create --event. lib/agm/coordinator.sh: each space's
+# lib/anfs/tools/agm/sessions.sh: the host's sessions' names and labels, agm session list|show|create|
+# attach|logs|wait|remove|send|watch. lib/anfs/tools/agm/headless.sh: the headless sessions in those same
+# commands (anfsd's records), and session create --event. lib/anfs/tools/agm/coordinator.sh: each space's
 # coordinator, a noun of its own (anfs-gptfs Q32): agm coordinator claim|release|show, agm
-# __listen (its lease, lib/anfs/lease.sh). lib/agm/dispatch.sh: agm dispatch pause|resume|show,
+# __listen (its lease, lib/anfs/lease.sh). lib/anfs/tools/agm/dispatch.sh: agm dispatch pause|resume|show,
 # agm route list|check (the routes, what they would do with an event).
-# lib/agm/message.sh: the messages for a space's coordinator and the person (message list|show|
+# lib/anfs/tools/agm/message.sh: the messages for a space's coordinator and the person (message list|show|
 # answer|send|count: approvals, unhandled work, reports, notes; anfs-iwpr3).
-# lib/agm/job.sh: jobs (agm job: worktrees on one branch; anfsd's dispatch runs new, path and
+# lib/anfs/tools/agm/job.sh: jobs (agm job: worktrees on one branch; anfsd's dispatch runs new, path and
 # env), their worktrees (agm worktree) and the person's sandbox in one (agm sandbox);
-# lib/agm/interaction.sh: interaction candidates (agm interaction create|list). They were
+# lib/anfs/tools/agm/interaction.sh: interaction candidates (agm interaction create|list). They were
 # `anfs work` (anfs/anfs's anfs-work) and `anfs interaction` (core's) until anfs-x11ls.
-# lib/agm/migrate.sh: anfs migrate's step, the jobs moved to their organisations (agm __migrate).
-# lib/agm/upgrade.sh: the anfs layer's before and after hooks of core's anfs upgrade (agm
+# lib/anfs/tools/agm/migrate.sh: anfs migrate's step, the jobs moved to their organisations (agm __migrate).
+# lib/anfs/tools/agm/upgrade.sh: the anfs layer's before and after hooks of core's anfs upgrade (agm
 # __upgrade, registered by install.sh: dispatch paused and drained, then anfsd and resume).
-# lib/agm/save.sh: its part of anfs service down --save and up --saved (agm __save, package.yml
+# lib/anfs/tools/agm/save.sh: its part of anfs service down --save and up --saved (agm __save, package.yml
 # meta.save): dispatch and the sessions saved, stopped, and brought back as they were.
 set -euo pipefail
 # lib/anfs: ANFS_LIB when set, else the installed anfs's: <prefix>/lib/anfs beside the anfs on PATH,
@@ -60,7 +60,7 @@ source "$_anfs_lib/bash.sh"
 # shellcheck source=/dev/null
 source "$_anfs_lib/paths.sh"
 
-# agm's own library (~/.local/lib/agm, one link): beside this script in the package, its links
+# agm's own library (~/.local/lib/anfs/tools/agm, one link): beside this script in the package, its links
 # followed
 _agm_self="${BASH_SOURCE[0]}"
 while [[ -L "$_agm_self" ]]; do
@@ -68,6 +68,7 @@ while [[ -L "$_agm_self" ]]; do
   if [[ "$_agm_l" == /* ]]; then _agm_self="$_agm_l"; else _agm_self="$(dirname "$_agm_self")/$_agm_l"; fi
 done
 AGM_HOME_DIR=$(cd -P "$(dirname "$_agm_self")/.." && pwd -P)
+ANFS_AGM_LIB_HOME="$AGM_HOME_DIR/lib/anfs/tools/agm"
 unset _agm_self _agm_l
 
 # `agm hook run before-edit <path>` and `agm guard check <path>`, the hot path (every agent's
@@ -98,11 +99,11 @@ _agm_hot() {
   [[ -n "$path" ]] || return 1
   anfs_tool_paths agm
   # shellcheck source=/dev/null
-  source "$AGM_HOME_DIR/lib/agm/guard.sh"
+  source "$ANFS_AGM_LIB_HOME/guard.sh"
   if [[ "$what" == edit ]]; then
     # an edit in a job notes the session there (the person's job sandbox stays off: presence.sh)
     # shellcheck source=/dev/null
-    source "$AGM_HOME_DIR/lib/agm/presence.sh"
+    source "$ANFS_AGM_LIB_HOME/presence.sh"
     _agm_presence_note "$path"
     _ag_before_edit "$path" "$json"
   else _ag_check "$path" "$json"
@@ -111,8 +112,8 @@ _agm_hot() {
 if _agm_hot "$@"; then exit 0; elif [[ -n "${V_VERDICT:-}" ]]; then exit 1; fi
 
 # `agm message count --json`, a harness's prompt hook's read on every prompt: anfsd's summary line
-# as agm's watch keeps it (lib/agm/anfsd.sh: $ANFS_AGM_STATE_HOME/anfsd/summary; anfs-1e99h Q7 b), one
-# file read (lib/agm/message.sh's cmd_message_count, the other forms)
+# as agm's watch keeps it (lib/anfs/tools/agm/anfsd.sh: $ANFS_AGM_STATE_HOME/anfsd/summary; anfs-1e99h Q7 b), one
+# file read (lib/anfs/tools/agm/message.sh's cmd_message_count, the other forms)
 if [[ $# -eq 3 && "$1" == message && "$2" == count && "$3" == --json ]]; then
   # agm's state directory alone (anfs_tool_paths' state, the environment's first), no settings
   _agm_st="${ANFS_AGM_STATE_HOME:-}"
@@ -133,7 +134,7 @@ fi
 # jq programs only, before agm's libraries load (wsm validate pays for it each run).
 cmd___section_check() {
   # shellcheck source=/dev/null
-  [[ -n "${AH_JQ_ERR:-}" ]] || source "$AGM_HOME_DIR/lib/agm/hooks.sh"
+  [[ -n "${AH_JQ_ERR:-}" ]] || source "$ANFS_AGM_LIB_HOME/hooks.sh"
   # shellcheck disable=SC2016 # jq's own $variables
   jq -c '.[]? | select(type == "object" and (.space | type) == "string") | .space as $sp
     | ((.sections // {}).agm | if type == "object" then .hooks else null end) as $h
@@ -470,36 +471,36 @@ anfs_config_declare
 cli_standard
 
 # shellcheck source=/dev/null
-source "$AGM_HOME_DIR/lib/agm/sessions.sh"
+source "$ANFS_AGM_LIB_HOME/sessions.sh"
 # shellcheck source=/dev/null
-source "$AGM_HOME_DIR/lib/agm/coordinator.sh"
+source "$ANFS_AGM_LIB_HOME/coordinator.sh"
 
 # anfsd's state as agm reads it (the bus's, as agm's watch keeps it) and agm's requests of it
 # shellcheck source=/dev/null
-source "$AGM_HOME_DIR/lib/agm/anfsd.sh"
+source "$ANFS_AGM_LIB_HOME/anfsd.sh"
 # shellcheck source=/dev/null
-source "$AGM_HOME_DIR/lib/agm/headless.sh"
+source "$ANFS_AGM_LIB_HOME/headless.sh"
 
 cli_section "Dispatch, messages and jobs (anfsd's dispatch; agents' work)"
 # shellcheck source=/dev/null
-source "$AGM_HOME_DIR/lib/agm/dispatch.sh"
+source "$ANFS_AGM_LIB_HOME/dispatch.sh"
 
 # shellcheck source=/dev/null
-source "$AGM_HOME_DIR/lib/agm/message.sh"
+source "$ANFS_AGM_LIB_HOME/message.sh"
 
 # shellcheck source=/dev/null
-source "$AGM_HOME_DIR/lib/agm/job.sh"
+source "$ANFS_AGM_LIB_HOME/job.sh"
 # anfs migrate's step: the jobs to their organisations (agm __migrate; anfs-384f5)
 # shellcheck source=/dev/null
-source "$AGM_HOME_DIR/lib/agm/migrate.sh"
+source "$ANFS_AGM_LIB_HOME/migrate.sh"
 # the anfs layer's hooks of core's anfs upgrade (agm __upgrade; anfs-c1d9b)
 # shellcheck source=/dev/null
-source "$AGM_HOME_DIR/lib/agm/upgrade.sh"
+source "$ANFS_AGM_LIB_HOME/upgrade.sh"
 # its part of anfs service down --save and up --saved (agm __save; anfs-r161v)
 # shellcheck source=/dev/null
-source "$AGM_HOME_DIR/lib/agm/save.sh"
+source "$ANFS_AGM_LIB_HOME/save.sh"
 # shellcheck source=/dev/null
-source "$AGM_HOME_DIR/lib/agm/interaction.sh"
+source "$ANFS_AGM_LIB_HOME/interaction.sh"
 
 cli_topic coordinators "A space's coordinator: its one standing position, held by a session"
 cli_topic harnesses "What makes a package a harness: meta.harness and its adapter"
@@ -959,7 +960,7 @@ complete_space() { wsm ls --json 2>/dev/null | yq -p json -oy -r '.[] | select(.
 # SESSION HOST. agm names none: a package says it is one
 # (meta.session_host: {name, title}) and ships its adapter, ~/.local/lib/agm.d/<package>/
 # session-host (agm help hosts). A session is known by its NAME, agm's: the space's id and a random
-# suffix (lib/agm/sessions.sh), and carries LABELS (org, space, harness, model) that say what
+# suffix (lib/anfs/tools/agm/sessions.sh), and carries LABELS (org, space, harness, model) that say what
 # it is; people use friendly names resolved through them (agm session ls).
 #   start <name> [--cwd DIR] [--env-file FILE] [--label K=V]... [--keep] -- <argv...>
 #                              a session running argv, with FILE's KEY=value lines as its whole
@@ -1201,19 +1202,19 @@ no-adapter: agm gives it what it reads, and cannot run it.
 EOF
 }
 
-# The agents' notes in the jobs (lib/agm/presence.sh), loaded once
+# The agents' notes in the jobs (lib/anfs/tools/agm/presence.sh), loaded once
 _agm_presence_lib() {
   declare -F _agm_presence_end >/dev/null && return 0
   # shellcheck source=/dev/null
-  source "$AGM_HOME_DIR/lib/agm/presence.sh"
+  source "$ANFS_AGM_LIB_HOME/presence.sh"
 }
 
-# --- the guard and skips (lib/agm/guard.sh) -----------------------------------------------------
+# --- the guard and skips (lib/anfs/tools/agm/guard.sh) -----------------------------------------------------
 
 _agm_guard_lib() {
   declare -F _ag_load >/dev/null && return 0
   # shellcheck source=/dev/null
-  source "$AGM_HOME_DIR/lib/agm/guard.sh"
+  source "$ANFS_AGM_LIB_HOME/guard.sh"
 }
 
 # How the guard's spaces were found, said (anfs-h054w): a warning when it reads the last good
@@ -1478,12 +1479,12 @@ refused until wsm answers); skips $XDG_STATE_HOME/anfs/tools/agm/skips.jsonl (a 
 EOF
 }
 
-# --- lifecycle hooks (lib/agm/hooks.sh) ---------------------------------------------------------
+# --- lifecycle hooks (lib/anfs/tools/agm/hooks.sh) ---------------------------------------------------------
 
 _agm_hooks_lib() {
   declare -F _ah_merge >/dev/null && return 0
   # shellcheck source=/dev/null
-  source "$AGM_HOME_DIR/lib/agm/hooks.sh"
+  source "$ANFS_AGM_LIB_HOME/hooks.sh"
 }
 
 # The space named, or the one at <dir> (the deepest installed space whose directory holds it), into
@@ -1556,7 +1557,7 @@ cmd_hook_run() {
     [[ -n "$path" ]] || cli_usage_err "before-edit takes the path to be changed"
     _agm_guard_lib
     # shellcheck source=/dev/null
-    source "$AGM_HOME_DIR/lib/agm/presence.sh"
+    source "$ANFS_AGM_LIB_HOME/presence.sh"
     _agm_presence_note "$path"
     _ag_before_edit "$path" "$json" || exit 1
     return 0
@@ -1565,7 +1566,7 @@ cmd_hook_run() {
   # a session in a job is noted there, and its stop (the session's end) takes its notes away in
   # every job, wherever it is (the job sandbox: presence.sh)
   # shellcheck source=/dev/null
-  source "$AGM_HOME_DIR/lib/agm/presence.sh"
+  source "$ANFS_AGM_LIB_HOME/presence.sh"
   if [[ "$ev" == stop ]]; then _agm_presence_end; else _agm_presence_note "$dir"; fi
   if ! _agm_hook_space "${CLI_OPT[space]:-}" "$dir"; then
     [[ -z "${CLI_OPT[space]:-}" ]] || anfs_die_next "agm hook ls" "no installed space ${CLI_OPT[space]}"

@@ -19,7 +19,7 @@
 # documents, which items a commit's trailers name, and where a report is written are dsm's, asked
 # through its commands (dsm store show, list --at, unit list --at, doc --front-matter, commits,
 # new doc; anfs-860hm: one tool keeps each kind); rsm never reads wsm's layout or a store's files.
-# The libraries: ~/.local/lib/rsm (facts.sh, report.sh, prompt.md).
+# The libraries: ~/.local/lib/anfs/tools/rsm (facts.sh, report.sh, prompt.md).
 #
 # Exit codes: 0 done; 1 not found (no such report, entry or store), or a report written with
 # findings, or held by its findings (waits:); 64 usage; 69 unavailable; 73 exists.
@@ -57,9 +57,9 @@ anfs_gitsrc_env
 # (~/.config/anfs/tools/rsm/rsm.env, then rsm.local.env, the environment over both)
 anfs_tool_paths rsm
 # The library: beside this script (installed or in the package), else the installed one
-RSM_LIB="${BASH_SOURCE[0]%/bin/rsm}/lib/rsm"
-[[ "$RSM_LIB" != "${BASH_SOURCE[0]}/lib/rsm" && -f "$RSM_LIB/report.sh" ]] || RSM_LIB="$(anfs_lib_dir rsm)"
-[[ -f "$RSM_LIB/report.sh" ]] || { echo "rsm: $RSM_LIB is missing; install anfs/rsm again" >&2; exit 69; }
+ANFS_RSM_LIB_HOME="${BASH_SOURCE[0]%/bin/rsm}/lib/anfs/tools/rsm"
+[[ "$ANFS_RSM_LIB_HOME" != "${BASH_SOURCE[0]}/lib/anfs/tools/rsm" && -f "$ANFS_RSM_LIB_HOME/report.sh" ]] || ANFS_RSM_LIB_HOME="$(anfs_lib_dir rsm)"
+[[ -f "$ANFS_RSM_LIB_HOME/report.sh" ]] || { echo "rsm: $ANFS_RSM_LIB_HOME is missing; install anfs/rsm again" >&2; exit 69; }
 
 EX_NOTFOUND=1
 
@@ -242,9 +242,9 @@ _rs_lib() {
   anfs_require jq "ppm install anfs/core"
   anfs_require yq "ppm install anfs/core"
   # shellcheck source=/dev/null
-  source "$RSM_LIB/facts.sh"
+  source "$ANFS_RSM_LIB_HOME/facts.sh"
   # shellcheck source=/dev/null
-  source "$RSM_LIB/report.sh"
+  source "$ANFS_RSM_LIB_HOME/report.sh"
   _RS_LOADED=1
 }
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# agm job (lib/agm/job.sh; anfs work, anfs/anfs's anfs-work, until anfs-x11ls): jobs made of git worktrees, against sources that are
+# agm job (lib/anfs/tools/agm/job.sh; anfs work, anfs/anfs's anfs-work, until anfs-x11ls): jobs made of git worktrees, against sources that are
 # clones of local bare repos, and a space's repository cloned by the real wsm (this checkout's). No
 # network. In a temp HOME with the XDG variables inside it; ~/.local/lib/anfs is this checkout's.
 # Run: timeout 300 bats packages/agm/tests/job.bats </dev/null

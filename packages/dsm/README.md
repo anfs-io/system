@@ -166,7 +166,7 @@ repo's trailers), each in a temp HOME, the median of `-r` runs.
 A tool above dsm (a workflow: a guard, a session brief, reports) reads the records through dsm's
 commands with `--json`, and writes them through its commands too (`dsm record create|update|commit`,
 `dsm doc create --from -`; wim is one, its items and units): never its files, and never its library.
-`~/.local/lib/dsm` is dsm's own; core's library is the only one tools share (anfs-860hm, Q5:
+`~/.local/lib/anfs/tools/dsm` is dsm's own; core's library is the only one tools share (anfs-860hm, Q5:
 commands only). Core's `tests/calls.sh` fails on a package that loads another's library.
 
 ## The records in the ui

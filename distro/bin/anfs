@@ -230,17 +230,18 @@ an organisation each have a directory; what an organisation runs here
 (its spaces, jobs, machines and containers) is in its own, and a job's
 scratch and test VMs are under the job, so ending it removes them. Each
 starts at a root (a base's first directory: data.organizations,
-cache.images, config.tools), the one thing a machine may move. LAYER says where the root's directory came from:
+cache.images, config.tools), the one thing a machine may move; VARIABLE
+is the root's, the environment's way to move it (anfs-5q0ek). LAYER says where the root's directory came from:
 environment (ANFS_<BASE>_<WORD>_HOME), machine (machine.yml's paths:, set
 by anfs path update) or register. No tool or agent chooses a directory:
 it asks anfs path show" \
   --example "anfs path list" --example "anfs path ls --json" \
-  --table "ACTIVITY:activity BASE:base ROOT:root LAYER:layer PATH:path :template :dir :env :summary"
+  --table "ACTIVITY:activity BASE:base VARIABLE:env LAYER:layer PATH:path :root :template :dir :summary"
 cli_cmd "path show" "Print an activity's directory; -p makes it
 
 The directory of an activity of the paths register (anfs path list): a
-tool's own (--tool, or its name; --config, --data, --state or --cache:
-the base, config by default), a source's (<org>/<label>), an
+tool's own (--tool, or its name; --config, --data, --state, --cache or
+--lib: the base, config by default), a source's (<org>/<label>), an
 organisation's (its name), a space's (its path, <org>/<rest>), a job's
 (--job, or its name: its organisation is the one that has it), a job's
 scratch (--job; a name without one), a test VM's pmm project (--job and
@@ -257,6 +258,7 @@ stderr at a terminal, and in --json" \
   --opt "--data: In the data base (what it manages)" \
   --opt "--state: In the state base (what it records)" \
   --opt "--cache: In the cache base (what it can rebuild)" \
+  --opt "--lib: In the lib base (a tool's library)" \
   --opt "-p --parents: Make the directory, and its parents" --grant-write-if parents \
   --example "anfs path show scratch --job navy -p" --example "anfs path show vm --job navy deb" \
   --example "anfs path show tool pcm --data" --example "anfs path show space anfs/technical" \
@@ -1504,7 +1506,7 @@ cmd_path_list() {
           anfs_root_env "$root"; env="$REPLY"
           anfs_root "$root"
           rest="${t#*/}"; [[ "$rest" != "$t" ]] || rest=""
-          anfs_row "${ANFS_PATH_ACTIVITIES[$i]}" "$b" "$root" "$ANFS_ROOT_LAYER" "$REPLY${rest:+/$rest}" "$t" "$REPLY" "$env" \
+          anfs_row "${ANFS_PATH_ACTIVITIES[$i]}" "$b" "$env" "$ANFS_ROOT_LAYER" "$REPLY${rest:+/$rest}" "$root" "$t" "$REPLY" \
             "${ANFS_PATH_SUMMARIES[$i]}"
         done
       done
@@ -1516,9 +1518,9 @@ cmd_path_list() {
 _path_base_opt() {
   local b
   REPLY=""
-  for b in config data state cache; do
+  for b in config data state cache lib; do
     ${CLI_OPT[$b]:-false} || continue
-    [[ -z "$REPLY" ]] || cli_usage_err "path show: one of --config, --data, --state and --cache, not --$REPLY and --$b"
+    [[ -z "$REPLY" ]] || cli_usage_err "path show: one of --config, --data, --state, --cache and --lib, not --$REPLY and --$b"
     REPLY="$b"
   done
 }

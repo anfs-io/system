@@ -22,7 +22,7 @@ setup() {
   ln -s "$PKGS/core/home/.config/anfs/anfs.env" "$CFG/anfs/anfs.env"
   ln -s "$PKGS/../distro/bin/anfs" "$HOME/.local/bin/anfs"
   ln -s "$PKGS/pcm/home/.local/bin/pcm" "$HOME/.local/bin/pcm"
-  ln -s "$PKGS/pcm/home/.local/lib/pcm" "$HOME/.local/lib/pcm"
+  ln -s "$PKGS/pcm/home/.local/lib/anfs/tools/pcm" "$HOME/.local/lib/anfs/tools/pcm"
 
   # A tool of its own on cli.sh with a shipped fake.env
   cat > "$HOME/.local/bin/fake" <<SH

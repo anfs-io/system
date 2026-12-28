@@ -3,7 +3,7 @@
 # installed tool, with the job's libraries, against the live install. The install here is a temp
 # HOME laid out as a developer's (anfs setup --dev): ~/.local/bin/anfs a link to anfs/kernel's
 # distro/bin/anfs (sources/anfs/kernel), whose distro/lib/anfs is the code under test (found beside the anfs on PATH);
-# tools linked into the sources, lib/pcm one link, lib/ppm.d a link per contributing package) and
+# tools linked into the sources, lib/anfs/tools/pcm one link, lib/ppm.d a link per contributing package) and
 # a job in its organisation's jobs, ~/.local/share/anfs/organizations/anfs/jobs/j (anfs-384f5), with a copy of anfs/kernel only (its worktree
 # kernel/).
 # Run: bats packages/core/tests/job.bats
@@ -22,9 +22,9 @@ setup() {
   SRC="$HOME/.local/share/anfs/sources"
   JOB="$HOME/.local/share/anfs/organizations/anfs/jobs/j"
 
-  # anfs/kernel: lib/anfs (the code under test), two tools, lib/pcm, lib/ppm; ppm's extensions
+  # anfs/kernel: lib/anfs (the code under test), two tools, lib/anfs/tools/pcm, lib/ppm; ppm's extensions
   # from anfs-dev/dev and anfs/ruby (anfs/extensions)
-  mkdir -p "$SRC/anfs/kernel/packages/core/home/.local/lib" "$SRC/anfs/kernel/packages/pcm/home/.local/lib/pcm" \
+  mkdir -p "$SRC/anfs/kernel/packages/core/home/.local/lib" "$SRC/anfs/kernel/packages/pcm/home/.local/lib/anfs/tools/pcm" \
     "$SRC/anfs/kernel/distro/lib/ppm" "$SRC/anfs-dev/anfs/packages/dev/home/.local/lib/ppm.d/dev" \
     "$SRC/anfs/extensions/packages/ruby/home/.local/lib/ppm.d/ruby"
   ln -s "$LIB" "$SRC/anfs/kernel/distro/lib/anfs"
@@ -34,7 +34,7 @@ setup() {
   tool "$SRC/anfs/kernel/packages/pcm/home/.local/bin/pcm"
   tool "$SRC/anfs/kernel/packages/psm/home/.local/bin/psm"
   tool "$SRC/anfs/extensions/packages/widget/home/.local/bin/widget"
-  echo installed > "$SRC/anfs/kernel/packages/pcm/home/.local/lib/pcm/x.sh"
+  echo installed > "$SRC/anfs/kernel/packages/pcm/home/.local/lib/anfs/tools/pcm/x.sh"
   echo installed > "$SRC/anfs/kernel/distro/lib/ppm/core.sh"
   echo installed > "$SRC/anfs/kernel/distro/lib/ppm/sources.sh"
   echo installed > "$SRC/anfs-dev/anfs/packages/dev/home/.local/lib/ppm.d/dev/container.sh"
@@ -47,7 +47,7 @@ setup() {
   done
   ln -s ../../.local/share/anfs/sources/anfs/kernel/distro/bin/anfs "$HOME/.local/bin/anfs"
   export PATH="$HOME/.local/bin:$PATH"
-  ln -s ../../.local/share/anfs/sources/anfs/kernel/packages/pcm/home/.local/lib/pcm "$HOME/.local/lib/pcm"
+  ln -s ../../.local/share/anfs/sources/anfs/kernel/packages/pcm/home/.local/lib/anfs/tools/pcm "$HOME/.local/lib/anfs/tools/pcm"
   ln -s ../../share/anfs/sources/anfs-dev/anfs/packages/dev/home/.local/lib/ppm.d/dev "$HOME/.local/lib/ppm.d/dev"
   ln -s ../../share/anfs/sources/anfs/extensions/packages/ruby/home/.local/lib/ppm.d/ruby "$HOME/.local/lib/ppm.d/ruby"
 
@@ -58,7 +58,7 @@ setup() {
   cp -R "$SRC/anfs/kernel" "$JOB/kernel"
   rm "$JOB/kernel/distro/lib/anfs"
   cp -R "$LIB" "$JOB/kernel/distro/lib/anfs"
-  echo job > "$JOB/kernel/packages/pcm/home/.local/lib/pcm/x.sh"
+  echo job > "$JOB/kernel/packages/pcm/home/.local/lib/anfs/tools/pcm/x.sh"
 }
 
 # tool <path>: a fake tool with the preamble; prints its own path, its arguments and lib/anfs,
@@ -180,18 +180,18 @@ in_paths() {
 @test "paths.sh: _ANFS_LIB_DIR and anfs_lib_dir are the job's under ANFS_JOB, the installed ones without" {
   in_paths 'echo "$_ANFS_LIB_DIR"; anfs_lib_dir pcm; anfs_lib_dir tsm'
   [ "${lines[0]}" = "$SRC/anfs/kernel/distro/lib/anfs" ]
-  [ "${lines[1]}" = "$HOME/.local/lib/pcm" ]
-  [ "${lines[2]}" = "$HOME/.local/lib/tsm" ]
+  [ "${lines[1]}" = "$HOME/.local/lib/anfs/tools/pcm" ]
+  [ "${lines[2]}" = "$HOME/.local/lib/anfs/tools/tsm" ]
   ANFS_JOB=j in_paths 'echo "$_ANFS_LIB_DIR"; anfs_lib_dir pcm; anfs_lib_dir tsm; echo "$ANFS_LIB_ROOT"'
   [ "${lines[0]}" = "$JOB/kernel/distro/lib/anfs" ]
-  [ "${lines[1]}" = "$JOB/kernel/packages/pcm/home/.local/lib/pcm" ]
-  [ "${lines[2]}" = "$HOME/.local/lib/tsm" ]
+  [ "${lines[1]}" = "$JOB/kernel/packages/pcm/home/.local/lib/anfs/tools/pcm" ]
+  [ "${lines[2]}" = "$HOME/.local/lib/anfs/tools/tsm" ]
   [ "${lines[3]}" = "$HOME/.local/lib" ]
   # a job without kernel: the installed ones
   mv "$JOB/kernel" "$JOB/other"
   ANFS_JOB=j in_paths 'echo "$_ANFS_LIB_DIR"; anfs_lib_dir pcm'
   [ "${lines[0]}" = "$SRC/anfs/kernel/distro/lib/anfs" ]
-  [ "${lines[1]}" = "$HOME/.local/lib/pcm" ]
+  [ "${lines[1]}" = "$HOME/.local/lib/anfs/tools/pcm" ]
 }
 
 @test "paths.sh: the job's paths.sh is the one that ran (its own variables)" {

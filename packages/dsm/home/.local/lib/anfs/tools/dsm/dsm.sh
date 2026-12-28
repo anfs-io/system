@@ -225,7 +225,7 @@ _val() {
   REPLY="${v//$GS/$'\n'}"
 }
 
-# --- The libraries (~/.local/lib/dsm/format/, index/), each once ------------------------------
+# --- The libraries (~/.local/lib/anfs/tools/dsm/format/, index/), each once ------------------------------
 
 # The format library, once
 _format_lib() {
@@ -355,7 +355,7 @@ _common_of() {
   anfs_canon_reply "$out"
 }
 
-# The store finder (~/.local/lib/dsm/stores.sh), once
+# The store finder (~/.local/lib/anfs/tools/dsm/stores.sh), once
 _project_lib() {
   [[ -z "${_PJ_LOADED:-}" ]] || return 0
   # shellcheck source=/dev/null

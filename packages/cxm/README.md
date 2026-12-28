@@ -95,7 +95,7 @@ commits it alone in the source (anfs-cgaui), never pushed.
 
 ## The detectors
 
-`~/.local/lib/cxm/detectors.yml`, data: `languages` (an extension and its language) and
+`~/.local/lib/anfs/tools/cxm/detectors.yml`, data: `languages` (an extension and its language) and
 `detectors` (a file name, a glob matched at any depth, an optional ERE it contains, and its
 topics: `Anchor.toml` means solana and anchor). Read from each repo's files at HEAD, no checkout,
 no network. One file in the package for now.

@@ -17,7 +17,7 @@
 # What the before hook did is $ANFS_AGM_STATE_HOME/upgrade (run, paused, anfsd, pid), which the after
 # hook reads and removes. Without anfs/anfsd (no anfsd binary here: no dispatch) both hooks do
 # nothing. The runs working and anfsd's pid are the bus's (anfsd's run and anfsd keys, as agm's
-# watch keeps them: lib/agm/anfsd.sh).
+# watch keeps them: lib/anfs/tools/agm/anfsd.sh).
 # Sourced by agm after anfsd.sh, headless.sh and dispatch.sh (_ag_records, _ag_pause_read,
 # _ag_pause_write: the bus's pause).
 

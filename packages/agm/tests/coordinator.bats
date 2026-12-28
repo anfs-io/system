@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# agm coordinator claim, show and release (lib/agm/coordinator.sh on lib/anfs/lease.sh; wsm lease until
+# agm coordinator claim, show and release (lib/anfs/tools/agm/coordinator.sh on lib/anfs/lease.sh; wsm lease until
 # anfs-5biq8): a space's coordinator held by one session at a time; liveness by pid, start time and
 # TTL; the lease.* events; the lock; and wsm ls's HARNESS and LEASE, which read the lease. Holders
 # are `sleep` processes the test starts; time is the fake clock (_ANFS_TEST=1, _ANFS_LEASE_NOW=@file)

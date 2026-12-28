@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# agm sandbox (anfs-1v8a2, dowel; lib/agm/job.sh, sh/20-tools/agm.sh): the person's interactive
+# agm sandbox (anfs-1v8a2, dowel; lib/anfs/tools/agm/job.sh, sh/20-tools/agm.sh): the person's interactive
 # shell going into a job turns the job's sandbox on, and leaving puts every variable back. Driven
 # through a real interactive zsh (zsh -d -i <script>: no global rc files, the temp HOME's .zshrc
 # sourcing agm.sh), and one bash reading its commands at a prompt. Jobs are .job.yml files and

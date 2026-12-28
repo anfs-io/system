@@ -21,12 +21,12 @@ depends:
   - psm
   # wim: the item a job is for (agm job create --item, update item=: wim show --json)
   - wim
-# ~/.local/lib/agm is one link: its libraries, sourced by agm: the headless sessions (headless.sh),
+# ~/.local/lib/anfs/tools/agm is one link: its libraries, sourced by agm: the headless sessions (headless.sh),
 # dispatch (dispatch.sh: the pause; the routes, published, listed and checked), the
 # guard (guard.sh), lifecycle hooks (hooks.sh), jobs (job.sh), interaction candidates
 # (interaction.sh), messages (message.sh), sessions (sessions.sh) and the coordinator
 # (coordinator.sh). ~/.local/share/anfs/tools/agm/coordinator.md: the coordinator's instructions, agm's
-links: [.local/lib/agm/]
+links: [.local/lib/anfs/tools/agm/]
 # rpc: true lets anfs rpc run agm (the tool this package ships); which commands are reads is agm's
 # verbs' (lib/anfs/verbs). ui/ is its plugin for anfs/ui (the harnesses, a space's hooks)
 # section: its block of space.yml, agm: (coordinator, routes, hooks, mcp), by its schema (section.schema.yml:
@@ -36,10 +36,10 @@ meta:
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
   layer: agents
   # its check at the git hooks (agm git check commit-msg; lib/anfs/git.sh): a commit in a job's
-  # worktree gets the job's item, Dsm-Item: (lib/agm/job.sh); the hook runner calls it
+  # worktree gets the job's item, Dsm-Item: (lib/anfs/tools/agm/job.sh); the hook runner calls it
   git: {checks: [commit-msg]}
   # anfs migrate's step (core's lib/anfs/migrate.sh; anfs-384f5): the jobs to their organisations,
-  # after wsm's spaces (lib/agm/migrate.sh)
+  # after wsm's spaces (lib/anfs/tools/agm/migrate.sh)
   migrate: {order: 20, run: [agm, __migrate]}
   # its part of anfs service down --save and up --saved (core's lib/anfs/service-save.sh;
   # anfs-r161v): dispatch and the sessions saved and stopped before the services go down, brought

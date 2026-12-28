@@ -215,7 +215,7 @@ _ag_discover() {
   for s in "${!file[@]}"; do watch+=("${file[$s]}"); done
   for s in "${spaces[@]}"; do watch+=("${dir[$s]}"); done
   watch+=("$ANFS_AGM_CONFIG_HOME/hooks.yml" "$ANFS_AGM_CONFIG_HOME/hooks.local.yml" "$ANFS_AGM_CONFIG_HOME/hooks.override.yml")
-  declare -F _ah_merge >/dev/null || source "$AGM_HOME_DIR/lib/agm/hooks.sh"
+  declare -F _ah_merge >/dev/null || source "$ANFS_AGM_LIB_HOME/hooks.sh"
   # the raw hooks of a space, from what was read above
   _ag_hooks_of() { [[ -n "${gj[$1]:-}" ]] || return 1; REPLY=$(jq -c '.hooks' <<< "${gj[$1]}" 2>/dev/null) || REPLY=null; }
   for s in "${spaces[@]}"; do

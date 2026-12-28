@@ -2,7 +2,7 @@
 #
 # Installs dsm (~/.local/bin/dsm), the document store manager: the docs stores each space's
 # space.yml names in dsm.stores (found through wsm), their items, units, documents, questions and the
-# register, and its library (~/.local/lib/dsm, one link), which a tool above dsm (a workflow
+# register, and its library (~/.local/lib/anfs/tools/dsm, one link), which a tool above dsm (a workflow
 # layer's guard, brief and reports) sources to read the stores in process.
 #
 # ~/.config/anfs/tools/dsm/dsm.env (the settings) is linked; nothing else is written into ~/.config/anfs/tools/dsm. The

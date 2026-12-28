@@ -9,9 +9,9 @@ depends:
   - core
   - dsm
   - wim
-# ~/.local/lib/rsm is one link: the facts (facts.sh), the reconcile, checks and writing
+# ~/.local/lib/anfs/tools/rsm is one link: the facts (facts.sh), the reconcile, checks and writing
 # (report.sh) and the narrative's rules (prompt.md)
-links: [.local/lib/rsm/]
+links: [.local/lib/anfs/tools/rsm/]
 # anfsd's clock (anfs-qn379): every 15 minutes it asks rsm to run the entries whose schedule: is
 # due, in every store; nothing runs for an entry with no schedule:. kinds: the kind rsm owns (the
 # kinds register, core's lib/anfs/kinds): reports/<name>/report.md, its definition (front matter

@@ -10,7 +10,7 @@ depends:
 # declared here. Linux has no tart: tart images and the machines from them are macOS-only.
 brew:
   macos: [openai/tools/tart]
-links: [.local/lib/pmm/]
+links: [.local/lib/anfs/tools/pmm/]
 # The kinds pmm owns (the kinds register, core's lib/anfs/kinds; anfs-k61py: core names none of
 # them): machines/<name>/machine.yml and images/<name>/image.yml. stack: what stm needs to hold
 # machines in a stack.yml (lib/anfs/stacks.sh): the status: values and pmm's verb for each, and

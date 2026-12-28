@@ -62,7 +62,7 @@ read -ra RUNNER <<< "${ANFS_PCM_COMPOSE:-podman compose}"
 : "${VARLOCK_TELEMETRY_DISABLED:=1}"
 export VARLOCK_TELEMETRY_DISABLED
 
-# The command line (lib/anfs/cli.sh): every command is a cmd_<name> function in lib/pcm/; the
+# The command line (lib/anfs/cli.sh): every command is a cmd_<name> function in lib/anfs/tools/pcm/; the
 # registry below is the help, in this order, and the completion's command list
 # shellcheck source=/dev/null
 source "$_ANFS_LIB_DIR/cli.sh"
@@ -73,9 +73,9 @@ source "$_ANFS_LIB_DIR/config.sh"
 CLI_TOOL=pcm
 CLI_DESCRIPTION="containers: podman compose services, with their config and dependencies"
 CLI_COMMON="list up down logs show"
-# The commands are declared in lib/pcm/commands.sh, which the tests load too
+# The commands are declared in lib/anfs/tools/pcm/commands.sh, which the tests load too
 
-# The manual is in help topics (lib/pcm/topics.sh: pcm help topics); --help only points there
+# The manual is in help topics (lib/anfs/tools/pcm/topics.sh: pcm help topics); --help only points there
 cli_help_epilogue() {
   echo "A <service> is name or source/name (pcm help services)."
 }
@@ -86,7 +86,7 @@ cmd_cd() {
 }
 
 # pcm's own libraries, plus any a package contributes: every *.sh in ANFS_PCM_LIB_HOME. A function
-# named cmd_<name> there is the command `pcm <name>`. The installed lib/pcm (one link into
+# named cmd_<name> there is the command `pcm <name>`. The installed lib/anfs/tools/pcm (one link into
 # anfs/pcm), or the job's under ANFS_JOB (anfs_lib_dir); ANFS_PCM_LIB_HOME set wins (tests).
 ANFS_PCM_LIB_HOME="${ANFS_PCM_LIB_HOME:-$(anfs_lib_dir pcm)}"
 if [[ ! -f "$ANFS_PCM_LIB_HOME/sources.sh" ]]; then

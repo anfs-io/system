@@ -47,7 +47,7 @@
 #
 #   A reference is <id> or <id>@<version>: a product's newest release, or the newest whose
 #   version starts with <version> (@13: 13.x). Its architecture is --arch, else $_ANFS_ISO_ARCH
-#   (a tool's: one sets it from its own <TOOL>_ARCH), else this machine's. The newest release found
+#   (a tool's: one sets it from its own ANFS_<TOOL>_ARCH), else this machine's. The newest release found
 #   per product and architecture is kept in $_ANFS_ISO_RELEASES (iso catalog pull writes it; a release
 #   that is not there is found when it is asked for), so naming a product reads no page.
 #
@@ -69,7 +69,7 @@
 #   anfs_iso_files_of <var> <ref>  the store's files of a reference, the newest release first
 #
 # THE COMMANDS
-#   cmd_iso_*                      the iso tool's commands (anfs/iso's lib/iso/cli.sh declares
+#   cmd_iso_*                      the iso tool's commands (anfs/iso's lib/anfs/tools/iso/cli.sh declares
 #                                  them): bin/iso, the one command for the catalog and the store.
 #                                  Other tools (pmm, a stick writer) call the functions above.
 #   A verb is the store's; the catalog's are the catalog group. An argument is an id, a file
@@ -374,7 +374,7 @@ _anfs_iso_arch_pairs() {
 }
 
 # The architecture of <id> to use, as "ours theirs": <asked> (--arch), else $_ANFS_ISO_ARCH (what
-# the tool is for: its own <TOOL>_ARCH), else this machine's. An entry that comes in one only is
+# the tool is for: its own ANFS_<TOOL>_ARCH), else this machine's. An entry that comes in one only is
 # that one unless --arch asked for another.
 _anfs_iso_pick_arch() {
   local id="$1" asked="${2:-}" want pair first="" n=0
@@ -802,7 +802,7 @@ anfs_iso_adopt() {
 }
 
 # --- the iso command ------------------------------------------------------------------------
-# bin/iso's commands are anfs/iso's (its lib/iso/cli.sh declares them): each is a cmd_iso_*
+# bin/iso's commands are anfs/iso's (its lib/anfs/tools/iso/cli.sh declares them): each is a cmd_iso_*
 # function of this library, mapped onto the tool's own name there.
 
 # The STATUS colors of the two lists (table.sh): green is a file that is there and checked; yellow

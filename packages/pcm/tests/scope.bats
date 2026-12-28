@@ -15,7 +15,7 @@ setup() {
   export XDG_STATE_HOME="$T/home/.local/state" XDG_CACHE_HOME="$T/home/.cache"
   export ANFS_LOG=off ANFS_EVENT_LOG=off
   export ANFS_LIB="$(cd "$BATS_TEST_DIRNAME/../../../distro/lib/anfs" && pwd)"
-  export ANFS_PCM_LIB_HOME="$(cd "$BATS_TEST_DIRNAME/../home/.local/lib/pcm" && pwd)"
+  export ANFS_PCM_LIB_HOME="$(cd "$BATS_TEST_DIRNAME/../home/.local/lib/anfs/tools/pcm" && pwd)"
   PCM="$BATS_TEST_DIRNAME/../home/.local/bin/pcm"
   mkdir -p "$T/bin" "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources"
   printf '#!/bin/sh\nexit 0\n' > "$T/bin/podman"

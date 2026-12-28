@@ -2,7 +2,7 @@
 #
 # Core's upgrade names nothing above it: it invokes its callbacks (lib/anfs/callbacks.sh, tool
 # anfs), upgrade.started before its steps and the outcome's after them. post_install registers
-# `agm __upgrade` for those (lib/agm/upgrade.sh: dispatch paused and the running work waited for
+# `agm __upgrade` for those (lib/anfs/tools/agm/upgrade.sh: dispatch paused and the running work waited for
 # before; anfsd restarted when it changed, and dispatch resumed when the before hook paused it,
 # after). It registers `agm __routes` with wsm too (space.installed, space.removed: agm's
 # projection of the spaces' routes published again, anfs-1e99h Q5). It writes and loads agm's own

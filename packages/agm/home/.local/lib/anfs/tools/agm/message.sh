@@ -35,14 +35,14 @@
 #                              --json: its line as written, the prompt hook's read)
 #
 # TRANSPORT: an approval and unhandled work are anfsd's records, read from the bus (anfsd's
-# approval, run, unhandled and summary keys, as agm's watch keeps them: lib/agm/anfsd.sh);
+# approval, run, unhandled and summary keys, as agm's watch keeps them: lib/anfs/tools/agm/anfsd.sh);
 # an answer and an ask are events on the bus (anfs-1e99h): message.answered (kind approval or
 # unhandled) and message.sent (kind approval), written into the event log (anfs_event_log
 # --strict), which anfsd ships and acts on (only its host's lines that no run wrote). A note is
 # agm's own: $ANFS_AGM_STATE_HOME/messages/<id>.json, its answer <id>.answer.json (made exclusively),
 # and message.sent and message.answered in the recipient space's log.
 #
-# An id is a message's id or its last 8 characters. Sourced by agm after lib/agm/anfsd.sh and
+# An id is a message's id or its last 8 characters. Sourced by agm after lib/anfs/tools/agm/anfsd.sh and
 # headless.sh (_ag_anfsd, _agm_headless_create, _agm_headless_logs).
 
 AGM_MESSAGES_HOME="$ANFS_AGM_STATE_HOME/messages"

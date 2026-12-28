@@ -17,7 +17,7 @@
 # $CALLS_DECLARED (colon-separated; default: the kernel and extensions beside <repo> and in
 # $XDG_DATA_HOME/anfs/sources/anfs), a package's first one found winning. Each package's tools are
 # what it ships in home/.local/bin (anfs-<word> is `anfs <word>` too); its libraries the
-# directories in home/.local/lib (<tool>.d/<name>, a drop-in, its own too). The core layer's
+# directories in home/.local/lib/anfs/tools and home/.local/lib (<tool>.d/<name>, a drop-in, its own too). The core layer's
 # (meta.layer: core; core's distro/: anfs, ppm, stm, lib/anfs) are everyone's.
 #
 # WHAT IS A HIT (<what>), in a package's code (packages/<p>/home/.local/bin and lib; distro/ is
@@ -26,8 +26,8 @@
 #            $( ` then do else if while exec command [-v] env xargs timeout N, VAR=... before it),
 #            or by its path (.local/bin/<tool>, BIN_DIR/<tool>), and <package> is not one the
 #            caller declares in depends: (a name, or <org>/<name>), its own or core's
-#   library  another package's library by its directory (anfs_lib_dir <name>, .local/lib/<name>,
-#            LIB_ROOT/<name>), declared or not: commands only (anfs-860hm Q5)
+#   library  another package's library by its directory (anfs_lib_dir <name>, .local/lib/anfs/tools/<name>,
+#            LIB_LOCAL/<name>.d), declared or not: commands only (anfs-860hm Q5)
 # Never a hit: a comment, a string's text (a message, help: only $( ) inside one is code), a
 # heredoc's or a multi-line string's lines, tests, docs.
 # What it cannot see: a tool in a variable (`"$tool" list`), software a package installs (brew,
@@ -90,6 +90,12 @@ for c in "${declared[@]}"; do
       [ -d "$l" ] || continue
       l=${l%/} l=${l##*/}
       case $l in
+        # a tool's library (anfs-3bcqh): lib/anfs/tools/<tool>
+        anfs) for s in "$d/lib/anfs/tools"/*/; do
+               [ -d "$s" ] || continue
+               s=${s%/} s=${s##*/}
+               printf 'lib\t%s\t%s\n' "$s" "$p" >> "$tmp/ships"
+             done ;;
         *.d) for s in "$d/lib/$l"/*/; do
                [ -d "$s" ] || continue
                s=${s%/} s=${s##*/}
@@ -169,7 +175,7 @@ hits() {
       for (l in lib) {
         w = l; gsub(/[.+]/, "[&]", w)
         anylib = anylib (anylib == "" ? "" : "|") w
-        lre[l] = "(anfs_lib_dir[ \t]+|[.]local/lib/|LIB_ROOT[}]?/)" w "([/\"'"'"' \t)]|$)"
+        lre[l] = "(anfs_lib_dir[ \t]+|[.]local/lib/(anfs/tools/)?|LIB_LOCAL[}]?/)" w "([/\"'"'"' \t)]|$)"
       }
       # a line that names none of them is only read for its state
       anytool = "(^|[^A-Za-z0-9_-])(" anytool ")([^A-Za-z0-9_.-]|$)"

@@ -182,7 +182,7 @@ end, so no commit is counted twice or missed; with none, by time).
 ## The narrative
 
 `ANFS_RSM_NARRATIVE` is a shell command line, run with `sh -c` in an empty temporary directory: the
-prompt on stdin (rsm's rules, `~/.local/lib/rsm/prompt.md`; the resource's body; the entry's
+prompt on stdin (rsm's rules, `~/.local/lib/anfs/tools/rsm/prompt.md`; the resource's body; the entry's
 last report as the example; the facts as JSON), the body (Markdown) on stdout, exit 0. Its
 environment adds `RSM_REPORT`, `RSM_ENTRY`, `RSM_AUDIENCE`. rsm names no model or agent: a package
 that has one sets the command. Unset, rsm writes the counted sections (done, dropped, added, what

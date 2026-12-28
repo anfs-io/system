@@ -167,7 +167,7 @@ calls() { cat "$STUB/calls.log" 2>/dev/null || true; }
 }
 
 @test "pcm: every change refused in a sandbox (podman is the host's); list, ps and up -n go on" {
-  export ANFS_AGM_SANDBOX=sandbox-guard ANFS_PCM_LIB_HOME="$REPO/packages/pcm/home/.local/lib/pcm"
+  export ANFS_AGM_SANDBOX=sandbox-guard ANFS_PCM_LIB_HOME="$REPO/packages/pcm/home/.local/lib/anfs/tools/pcm"
   export PATH="$REPO/packages/pcm/home/.local/bin:$PATH"
   local c
   for c in "up demo" "down demo" "install demo" "remove demo" "reset demo" "upgrade demo" "implode -y"; do
@@ -219,7 +219,7 @@ calls() { cat "$STUB/calls.log" 2>/dev/null || true; }
 }
 
 @test "pmm: tart's changes, the host's networks and implode refused in a sandbox; tart's reads go on" {
-  export ANFS_AGM_SANDBOX=sandbox-guard ANFS_PMM_LIB_HOME="$REPO/packages/pmm/home/.local/lib/pmm" _PMM_SOCK_DIR="$T/pmm-sock"
+  export ANFS_AGM_SANDBOX=sandbox-guard ANFS_PMM_LIB_HOME="$REPO/packages/pmm/home/.local/lib/anfs/tools/pmm" _PMM_SOCK_DIR="$T/pmm-sock"
   export PATH="$REPO/packages/pmm/home/.local/bin:$PATH"
   run bash -c 'source "$1/paths.sh"; source "$2/tart.sh"; tart list --quiet; tart clone a b; echo after' _ "$LIB" "$ANFS_PMM_LIB_HOME"
   [ "$status" -eq 1 ] && [[ "$output" == *"tart clone"*"left alone"*"$SB"* && "$output" != *after* ]]

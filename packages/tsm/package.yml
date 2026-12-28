@@ -14,9 +14,9 @@ categories: [utils]
 cask:
   macos: [tailscale-app]
 
-# ~/.local/lib/tsm is one link: a library added upstream is there after a pull. dvm.d/tsm/
+# ~/.local/lib/anfs/tools/tsm is one link: a library added upstream is there after a pull. dvm.d/tsm/
 # is anfs/dvm's tailnet adapter (tailnet: a node's facts, approval, removal), which dvm finds there
-links: [.local/lib/tsm/, .local/lib/dvm.d/tsm/]
+links: [.local/lib/anfs/tools/tsm/, .local/lib/dvm.d/tsm/]
 
 # No dependencies: the join credential comes from the environment, or from the secrets tool
 # tsm.env's ANFS_TSM_SECRETS_CMD names (a host's own choice); without either the join is manual.

@@ -63,13 +63,13 @@ unset _lib
 anfs_gitsrc_env
 
 anfs_tool_paths vrm
-VRM_LIB="${BASH_SOURCE[0]%/bin/vrm}/lib/vrm"
-[[ "$VRM_LIB" != "${BASH_SOURCE[0]}/lib/vrm" && -f "$VRM_LIB/release.sh" ]] || VRM_LIB="$(anfs_lib_dir vrm)"
-[[ -f "$VRM_LIB/release.sh" ]] || { echo "vrm: $VRM_LIB is missing; install anfs/vrm again" >&2; exit 69; }
+ANFS_VRM_LIB_HOME="${BASH_SOURCE[0]%/bin/vrm}/lib/anfs/tools/vrm"
+[[ "$ANFS_VRM_LIB_HOME" != "${BASH_SOURCE[0]}/lib/anfs/tools/vrm" && -f "$ANFS_VRM_LIB_HOME/release.sh" ]] || ANFS_VRM_LIB_HOME="$(anfs_lib_dir vrm)"
+[[ -f "$ANFS_VRM_LIB_HOME/release.sh" ]] || { echo "vrm: $ANFS_VRM_LIB_HOME is missing; install anfs/vrm again" >&2; exit 69; }
 # shellcheck source=/dev/null
-source "$VRM_LIB/release.sh"
+source "$ANFS_VRM_LIB_HOME/release.sh"
 # shellcheck source=/dev/null
-source "$VRM_LIB/freeze.sh"
+source "$ANFS_VRM_LIB_HOME/freeze.sh"
 
 CLI_TOOL=vrm
 CLI_NOUN=release

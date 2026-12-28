@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# agm's part of an upgrade (lib/agm/upgrade.sh, install.sh; anfs-c1d9b): install.sh registers
+# agm's part of an upgrade (lib/anfs/tools/agm/upgrade.sh, install.sh; anfs-c1d9b): install.sh registers
 # `agm __upgrade` for core's anfs upgrade callbacks (remove takes it away); the before hook pauses
 # dispatch (unless it is paused already), waits for the working runs (ANFS_AGM_DRAIN_TIMEOUT: still
 # working, exit 1); the after hook restarts anfsd when its binary changed (and nothing restarted
@@ -27,7 +27,7 @@ setup() {
   ln -s "$REPO/packages/nats/home/.local/lib/anfs.d/nats" "$HOME/.local/lib/anfs.d/nats"
   ln -s "$REPO/distro/bin/anfs" "$HOME/.local/bin/anfs"
   ln -s "$REPO/packages/agm/home/.local/bin/agm" "$HOME/.local/bin/agm"
-  ln -s "$REPO/packages/agm/home/.local/lib/agm" "$HOME/.local/lib/agm"
+  ln -s "$REPO/packages/agm/home/.local/lib/anfs/tools/agm" "$HOME/.local/lib/anfs/tools/agm"
   printf 'organizations: {}\n' > "$HOME/.config/anfs/machine.yml"
   # anfsd's binary (a file whose mtime is its fingerprint) and anfs bus (what it was asked)
   printf '#!/bin/sh\n' > "$T/anfsd"

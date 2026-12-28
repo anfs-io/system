@@ -77,7 +77,7 @@ tracker() {
 }
 
 @test "bins: each command a package linked into .local/bin, and only those" {
-  tracker anfs/dsm 0.1.0 .local/bin/dsm .local/lib/dsm .local/bin/dsm-x/nested
+  tracker anfs/dsm 0.1.0 .local/bin/dsm .local/lib/anfs/tools/dsm .local/bin/dsm-x/nested
   tracker anfs/git 0.1.0 .config/git/config
   tracker me/tool 0.1.0 .local/bin/tool
   run ppm_installed_bins

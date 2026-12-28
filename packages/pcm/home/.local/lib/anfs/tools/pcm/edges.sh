@@ -44,7 +44,7 @@ edge_options() {
 # Path of edge provider $1
 edge_bin() {
   local dir
-  for dir in "$ANFS_PCM_CONFIG_HOME/edges" "${ANFS_PCM_LIB_HOME:-$HOME/.local/lib/pcm}/edges"; do
+  for dir in "$ANFS_PCM_CONFIG_HOME/edges" "${ANFS_PCM_LIB_HOME:-$HOME/.local/lib/anfs/tools/pcm}/edges"; do
     [[ -x "$dir/$1" ]] && { echo "$dir/$1"; return 0; }
   done
   return 1

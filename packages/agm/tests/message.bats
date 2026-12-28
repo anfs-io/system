@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# agm message (lib/agm/message.sh): ls and show of approvals and
+# agm message (lib/anfs/tools/agm/message.sh): ls and show of approvals and
 # unhandled work from fixture records as anfsd leaves them (approvals/<id>/approval.json and its
 # files; runs/<id>/run.json), read through anfsd's library with anfsd down; the answers and asks
 # as the events on the bus anfsd acts on (message.answered, message.sent: anfs-1e99h; anfsd's
@@ -26,7 +26,7 @@ setup() {
   mkdir -p "$HOME/.local/lib/anfs.d" && ln -s "$REPO/packages/nats/home/.local/lib/anfs.d/nats" "$HOME/.local/lib/anfs.d/nats"
   ln -s "$REPO/distro/bin/anfs" "$HOME/.local/bin/anfs"
   ln -s "$REPO/packages/agm/home/.local/bin/agm" "$HOME/.local/bin/agm"
-  ln -s "$REPO/packages/agm/home/.local/lib/agm" "$HOME/.local/lib/agm"
+  ln -s "$REPO/packages/agm/home/.local/lib/anfs/tools/agm" "$HOME/.local/lib/anfs/tools/agm"
   ln -s "$REPO/packages/agm/home/.config/anfs/tools/agm/agm.env" "$HOME/.config/anfs/tools/agm/agm.env"
   ln -s "$REPO/packages/anfsd/home/.config/anfs/tools/anfsd/anfsd.env" "$HOME/.config/anfs/tools/anfsd/anfsd.env"
   printf '# Your anfs organisations\norganizations: {}\n' > "$HOME/.config/anfs/machine.yml"

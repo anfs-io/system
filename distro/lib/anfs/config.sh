@@ -38,7 +38,7 @@
 #
 # `list --all` is anfs's only: anfs, then each directory of $ANFS_CONFIG_HOME/tools holding
 # <dir>/<dir>.env (a linked shipped file: an installed tool), and a tool whose
-# <TOOL>_CONFIG_HOME the environment sets. It reads their files in this one process, for display:
+# ANFS_<TOOL>_CONFIG_HOME the environment sets. It reads their files in this one process, for display:
 # nothing of the other tool runs.
 #
 # `set` writes the line in place (or appends it; a missing file is created with a header line),
@@ -64,7 +64,7 @@
 anfs_config_declare() {
   local t="${_CLI_SETTINGS:-$CLI_TOOL}" all=() dir
   dir="~/.config/anfs/tools/$t"
-  [[ "$t" != anfs ]] || { all=(--opt "--all: Every installed tool's, with a TOOL column"); dir="~/.config/anfs"; }
+  [[ "$t" != anfs ]] || { all=(--opt "--all: Every public variable of every installed tool's, with CLASS (setting, path, context)"); dir="~/.config/anfs"; }
   cli_group config "Settings in $dir
 
 Settings in $dir: $t.local.env over $t.env (shipped), the environment over both"
@@ -74,7 +74,7 @@ Every setting: its value and where it is from (env, local, shipped,
 default)" \
     --opt "--export: As export lines for eval (what is from the environment left out)" \
     "${all[@]}" \
-    --table "SETTING:name VALUE:value FROM:from TOOL:tool :file"
+    --table "SETTING:name VALUE:value FROM:from TOOL:tool :class :default :file"
   cli_cmd "config show" "Print a setting's value; exit 1 when it has none" --arg "setting" --result text
   cli_cmd "config update" "Set settings in $t.local.env (NAME=VALUE)" --arg "assignment..." --changes \
     --opt "-n --dry-run: Say what would be set, and where; change nothing"
@@ -419,13 +419,41 @@ cmd_config_list() {
     return 0
   fi
   # on a terminal, a long value is what is cut to the width (the last column, TOOL, is short)
-  local _ANFS_TABLE_FLEX="${_ANFS_TABLE_FLEX:-VALUE}"
+  local _ANFS_TABLE_FLEX="${_ANFS_TABLE_FLEX:-VALUE}" shipped n b v from
+  # --all: every public variable (anfs-5q0ek Q15), its class a column
+  ! $all || [[ -n "${CLI_COLUMNS:-}" ]] || local CLI_COLUMNS=name,class,value,from,tool
   for t in "${tools[@]}"; do
     _anfs_config_collect "$t" read
-    _anfs_conf_dir "$t"; _anfs_conf_shipped "$REPLY" "$t"; _anfs_config_lacking "$REPLY"
+    _anfs_conf_dir "$t"; _anfs_conf_shipped "$REPLY" "$t"; shipped="$REPLY"; _anfs_config_lacking "$shipped"
     for i in "${!_CF_NAMES[@]}"; do
-      anfs_row "${_CF_NAMES[$i]}" "${_CF_VALUES[$i]}" "${_CF_FROM[$i]}" "$t" "${_CF_FILES[$i]}"
+      anfs_row "${_CF_NAMES[$i]}" "${_CF_VALUES[$i]}" "${_CF_FROM[$i]}" "$t" setting "${_CF_S_VALUE[${_CF_NAMES[$i]}]:-}" "${_CF_FILES[$i]}"
     done
+    $all || continue
+    # its directories, the paths register's (anfs_tool_paths): the environment's, else the register's
+    anfs_tool_prefix "$t"
+    if [[ "$t" == anfs ]]; then
+      for b in config data state cache lib; do
+        n="ANFS_${b^^}_HOME"
+        if [[ -n "${!n:-}" ]]; then from=env v="${!n}"; else from=register; anfs_base_dir "$b"; v="$REPLY"; fi
+        anfs_row "$n" "$v" "$from" "$t" path "" ""
+      done
+    else
+      for b in config data state cache lib; do
+        n="${REPLY}_${b^^}_HOME"
+        if [[ -n "${!n:-}" ]]; then from=env v="${!n}"
+        else from=register; anfs_path_reply tool "$b" "tool=$t" 2>/dev/null || continue; v="$REPLY"; anfs_tool_prefix "$t"
+        fi
+        anfs_row "$n" "$v" "$from" "$t" path "" ""
+      done
+    fi
+    # its context values: set for one run, by whoever runs it (the environment's, or none)
+    declare -F anfs_tool_context_settings >/dev/null || source "${BASH_SOURCE[0]%/*}/tool.sh"
+    while IFS= read -r n; do
+      [[ -n "$n" ]] || continue
+      if [[ -n "${!n+x}" ]]; then anfs_row "$n" "${!n}" env "$t" context "" ""
+      else anfs_row "$n" "" unset "$t" context "" ""
+      fi
+    done < <(anfs_tool_context_settings "$shipped")
   done | anfs_table
 }
 

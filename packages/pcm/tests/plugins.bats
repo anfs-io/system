@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# container.yml plugins: (lib/pcm/plugins.sh, anfs-skck T005): every installed package whose
+# container.yml plugins: (lib/anfs/tools/pcm/plugins.sh, anfs-skck T005): every installed package whose
 # package.yml meta: declares the path has its directory mounted read-only at
 # /plugins/<source>/<package>, listed in ANFS_<FIRST>_PLUGINS; validate errors on a declared
 # directory that does not exist; show says them. ppm and podman are stubbed.

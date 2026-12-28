@@ -257,9 +257,9 @@ SH
   [ "$(g "$p/tsm/home/.local/bin/tsm" __grant prereqs)" = read ]
   [ "$(g "$d/ppm" __grant dependency list x)" = read ]
   [ "$(g "$p/agm/home/.local/bin/agm" __grant coordinator show anfs)" = read ]
-  [ "$(ANFS_PCM_LIB_HOME="$p/pcm/home/.local/lib/pcm" g "$p/pcm/home/.local/bin/pcm" __grant ps)" = read ]
-  [ "$(ANFS_PCM_LIB_HOME="$p/pcm/home/.local/lib/pcm" g "$p/pcm/home/.local/bin/pcm" __grant machine show)" = read ]
-  [ "$(_PMM_SOCK_DIR="$BATS_TEST_TMPDIR/sock" ANFS_PMM_LIB_HOME="$p/pmm/home/.local/lib/pmm" g "$p/pmm/home/.local/bin/pmm" __grant ps)" = read ]
+  [ "$(ANFS_PCM_LIB_HOME="$p/pcm/home/.local/lib/anfs/tools/pcm" g "$p/pcm/home/.local/bin/pcm" __grant ps)" = read ]
+  [ "$(ANFS_PCM_LIB_HOME="$p/pcm/home/.local/lib/anfs/tools/pcm" g "$p/pcm/home/.local/bin/pcm" __grant machine show)" = read ]
+  [ "$(_PMM_SOCK_DIR="$BATS_TEST_TMPDIR/sock" ANFS_PMM_LIB_HOME="$p/pmm/home/.local/lib/anfs/tools/pmm" g "$p/pmm/home/.local/bin/pmm" __grant ps)" = read ]
   # a read with a flag that writes is a write with it (wsm repo show --new)
   [ "$(g "$p/wsm/home/.local/bin/wsm" __grant show x)" = read ]
   [ "$(g "$p/wsm/home/.local/bin/wsm" __grant id create x)" = write ]

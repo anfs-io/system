@@ -243,7 +243,8 @@ _anfs_validate_tree() {
 # The tool's settings (config.sh's: the shipped <tool>.env, the cascade, <tool>.local.env, the
 # environment): a name the local file or the environment sets that the tool does not declare
 # (config.declared, warn: a typo, or a setting gone), a setting the environment overrides
-# (config.env, warn). Never a value. A tool that ships no <tool>.env: a skip row.
+# (config.env, warn), and, anfs's, an old name the environment sets (config.renamed, warn:
+# lib/anfs/renames). Never a value. A tool that ships no <tool>.env: a skip row.
 _anfs_validate_config() {
   local t="${CLI_TOOL:-}" dir shipped local_file i name up n=0 bad=0 skip
   local -A seen=() lineof=()
@@ -287,6 +288,8 @@ _anfs_validate_config() {
   skip=" $( { anfs_tool_internal_settings "$shipped"; anfs_tool_context_settings "$shipped"; } | tr '\n' ' ') "
   local w others=" "
   if [[ "$t" == anfs ]]; then
+    declare -F _anfs_migrate_renames_load >/dev/null || source "${BASH_SOURCE[0]%/*}/migrate.sh"
+    _anfs_migrate_renames_load
     for w in "$ANFS_CONFIG_HOME"/tools/*/; do
       [[ -d "$w" ]] || continue
       w="${w%/}" w="${w##*/}"; anfs_tool_prefix "$w"; w="${REPLY#ANFS_}"; others+="${w%%_*} "
@@ -297,6 +300,7 @@ _anfs_validate_config() {
     ! anfs_tool_derived_name "$t" "$name" || continue
     [[ " $_ANFS_CONF_LOADED " != *" $name "* ]] || continue
     if [[ "$t" == anfs ]]; then
+      [[ -z "${_ANFS_RN_NEW[$name]+x}" ]] || continue   # an old name: config.renamed's, below
       w="${name#ANFS_}" w="${w%%_*}"
       [[ "$others" != *" $w "* ]] || continue
       [[ ! "$name" =~ ^ANFS_(CONFIG|DATA|STATE|CACHE|LIB)_[A-Z0-9]+_HOME$ ]] || continue   # a register root
@@ -305,6 +309,16 @@ _anfs_validate_config() {
     anfs_finding "$name" config.declared warn "set by the environment, and no setting of $t (a typo, or a setting gone)" \
       field="$name" fix="unset $name"
   done < <(compgen -e)
+  # an old name in the environment (lib/anfs/renames, anfs-5q0ek): anfs's rows, every tool's names
+  if [[ "$t" == anfs ]]; then
+    while IFS= read -r name; do
+      [[ -n "${_ANFS_RN_NEW[$name]+x}" ]] || continue
+      _anfs_migrate_rn_says "$name"
+      bad=$((bad + 1))
+      anfs_finding "$name" config.renamed warn "set by the environment, an old name ($REPLY): unset it, or set the new one where it is exported" \
+        field="$name" fix="unset $name"
+    done < <(compgen -e)
+  fi
   (( bad )) || anfs_finding "$t" config ok "$n setting$( (( n == 1 )) || echo s), each declared; none from the environment"
 }
 

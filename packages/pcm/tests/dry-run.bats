@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# -n, --dry-run on what changes the machine (lib/pcm/plan.sh; core AGENTS.md, "Every change to the
+# -n, --dry-run on what changes the machine (lib/anfs/tools/pcm/plan.sh; core AGENTS.md, "Every change to the
 # machine is shown and reversible"): install, up, build, down, bind, unbind, snapshot create and
 # remove, reset, machine resize print the plan and change nothing; without -y the plan comes
 # before the question. podman, ppm and varlock are fakes on PATH that record every call: under -n

@@ -908,7 +908,7 @@ Read 2026-12-15, again 2026-12-19 (anfs-io/docs `items/anfs-ha6fp-*.research.md`
   them. dsm reads a trailer in any *trailer paragraph*: a paragraph after the subject whose
   every line is `Key: value` (a line starting with a blank continues the one above), so a
   `Dsm-Item:` set apart from `Co-Authored-By:` by a blank line still counts, and one in a
-  sentence or a paragraph of prose never does (`lib/dsm/trailers.awk`). `dsm git check
+  sentence or a paragraph of prose never does (`lib/anfs/tools/dsm/trailers.awk`). `dsm git check
   commit-msg` (the hook runner calls it) refuses a commit whose `Dsm-Item:` is in a paragraph
   above the last, in a repo a store counts, and warns of one with none. The index keeps every
   trailer of each commit (key, value, whether in the last paragraph): `dsm git history ls

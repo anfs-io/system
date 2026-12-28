@@ -136,8 +136,8 @@ brew_prefix() {
            "$REPO"/packages/*/home/.local/bin/anfs-* \
            "$REPO"/distro/lib/anfs/git-hooks/run \
            "$REPO"/packages/core/home/.local/lib/anfs.d/anfs/hooks/* \
-           "$REPO"/packages/pcm/home/.local/lib/pcm/edges/{local,cloudflare-tunnel} \
-           "$REPO"/packages/pmm/home/.local/lib/pmm/provisioners/*; do
+           "$REPO"/packages/pcm/home/.local/lib/anfs/tools/pcm/edges/{local,cloudflare-tunnel} \
+           "$REPO"/packages/pmm/home/.local/lib/anfs/tools/pmm/provisioners/*; do
     [[ -e "$f" ]] || continue
     n=$((n + 1))
     first=$(grep -n 'lib/anfs}\{0,1\}/\|\$ANFS_LIB/\|\$_anfs_lib/' "$f" | grep -v '^[0-9]*:[[:space:]]*#' | grep 'source ' | head -1)

@@ -298,7 +298,7 @@ installer: <kind>
   For an installer that reads no answer file (TrueNAS's, through its own
   API). The kind is an executable, the first of
   $ANFS_PMM_CONFIG_HOME/installers/<kind> (where a package stows one: it
-  says so in meta.pmm.installers, ppm ls --all --meta pmm.installers) and ~/.local/lib/pmm/installers/<kind>
+  says so in meta.pmm.installers, ppm ls --all --meta pmm.installers) and ~/.local/lib/anfs/tools/pmm/installers/<kind>
   (pmm ships none), called in the image's directory like a provisioner:
     check        prints what the host lacks and fails; run by validate
     fingerprint  prints the files the install depends on (the kind's own
@@ -382,7 +382,7 @@ topic_provisioners() {
   cat <<'EOF'
 A provisioner is an executable named for the extension of the steps it runs,
 the first of $ANFS_PMM_CONFIG_HOME/provisioners/<ext> (yours, or what another
-package stows there) and ~/.local/lib/pmm/provisioners/<ext> (pmm's own sh
+package stows there) and ~/.local/lib/anfs/tools/pmm/provisioners/<ext> (pmm's own sh
 and anfs). A step nothing provides fails `image validate`. It is called with
 a verb, in the image's directory:
 

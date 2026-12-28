@@ -41,6 +41,13 @@
 #   files    the text files naming an old place: anfs's settings and records (~/.config/anfs,
 #            ~/.local/state/anfs, but the event log and the logs: history keeps the old names), the
 #            services' units (launchd's io.anfs.*.plist, systemd's anfs units)
+#   relink   the tools' libraries (anfs-3bcqh, weasel): each installed ~/.local/lib/<tool> whose
+#            package now ships it at .local/lib/anfs/tools/<tool> goes, and the package's links are
+#            made again (`ppm install -r -c -s -y`: links only, no hook, no software, its claims
+#            kept), so ppm's records name the new place and its remove and implode take it
+#   names    the renamed variables (anfs-5q0ek, pug; lib/anfs/renames): each *.local.env's old names
+#            rewritten to the new (a name now internal, or gone, said and left); the environment,
+#            the shell's and tmux's files and the person's own sources reported, never edited
 # then `anfs validate` (its layout rows: nothing left at an old place). The map of a run that moved
 # anything is kept, $ANFS_STATE_HOME/migrate/<epoch>.tsv.
 #
@@ -308,6 +315,8 @@ anfs_migrate_run() {
     fi
     (( st == 0 )) || { anfs_warn "$pkg's migrate step failed (exit $st): run anfs migrate again once it is put right"; failed=1; }
   done
+  _anfs_migrate_relink || failed=1
+  _anfs_migrate_names || failed=1
   _anfs_migrate_links || failed=1
   _anfs_migrate_repos || failed=1
   _anfs_migrate_files || failed=1
@@ -326,6 +335,141 @@ anfs_migrate_run() {
 }
 
 # --- Core's passes ------------------------------------------------------------------------------
+
+# The tools' libraries still flat in ~/.local/lib: "<link> TAB <org>/<package> TAB <tool>" a line,
+# each an entry there (a directory link, or a directory of per-file links) into a source's
+# packages/<package>/home/.local/lib/<tool> whose package now ships .local/lib/anfs/tools/<tool>
+_anfs_migrate_flat_libs() {
+  local e t target pkgdir rel org
+  for e in "$_ANFS_LIB_LOCAL"/*; do
+    t="${e##*/}"
+    [[ "$t" != *.d && "$t" != anfs-git-hooks && "$t" != anfs ]] || continue
+    target=""
+    if [[ -L "$e" ]]; then target=$(readlink -- "$e")
+    elif [[ -d "$e" ]]; then
+      local f
+      for f in "$e"/*; do [[ -L "$f" ]] && { target=$(readlink -- "$f"); target="${target%/*}"; break; }; done
+    fi
+    [[ "$target" == */packages/*/home/.local/lib/"$t" ]] || continue
+    pkgdir="${target%/home/.local/lib/$t}"
+    [[ "$pkgdir" == /* ]] || pkgdir="$_ANFS_LIB_LOCAL/$pkgdir"
+    [[ -d "$pkgdir/home/.local/lib/anfs/tools/$t" ]] || continue
+    # packages/<package> in <org>/<label>: the organisation is two above packages/
+    rel=$(cd -P -- "$pkgdir/../../.." 2>/dev/null && pwd -P) || continue
+    org="${rel##*/}"
+    printf '%s\t%s/%s\t%s\n' "$e" "$org" "${pkgdir##*/}" "$t"
+  done
+}
+
+# relink: the tools' libraries to ~/.local/lib/anfs/tools/<tool> (anfs-3bcqh)
+_anfs_migrate_relink() {
+  local e pkg t rc=0
+  local -a pkgs=()
+  # a library link of long ago (~/.local/lib/anfs into core's checkout) would take the new links
+  # into the checkout: it goes first
+  if [[ -L "$_ANFS_LIB_LOCAL/anfs" ]]; then
+    if anfs_migrate_dry; then anfs_item "$(anfs_display "$_ANFS_LIB_LOCAL/anfs")" remove "an old library link: ~/.local/lib/anfs is the libraries' directory now"
+    else rm -f -- "$_ANFS_LIB_LOCAL/anfs" && anfs_item "$(anfs_display "$_ANFS_LIB_LOCAL/anfs")" removed "an old library link" || rc=1
+    fi
+  fi
+  while IFS=$'\t' read -r e pkg t; do
+    [[ -n "$e" ]] || continue
+    anfs_path_reply tool lib "tool=$t" || return 70
+    anfs_item "$(anfs_display "$e")" "$(anfs_migrate_dry && echo relink || echo relinked)" "-> $(anfs_display "$REPLY") ($pkg)"
+    [[ " ${pkgs[*]} " == *" $pkg "* ]] || pkgs+=("$pkg")
+  done < <(_anfs_migrate_flat_libs)
+  (( ${#pkgs[@]} )) || return "$rc"
+  anfs_migrate_dry && { anfs_info "relink: ppm install -r -c -s -y ${pkgs[*]}"; return "$rc"; }
+  ppm install -r -c -s -y "${pkgs[@]}" </dev/null >&2 || { anfs_warn "relink: ppm install -r ${pkgs[*]} failed"; rc=1; }
+  return "$rc"
+}
+
+# The renames map (lib/anfs/renames) into _ANFS_RN_NEW[old]=new ("-" gone), once
+_anfs_migrate_renames_load() {
+  [[ -z "${_ANFS_RN_LOADED:-}" ]] || return 0
+  declare -gA _ANFS_RN_NEW=()
+  local o n
+  while IFS=$'\t' read -r o n _; do
+    [[ -n "$o" && "$o" != \#* ]] || continue
+    _ANFS_RN_NEW[$o]="$n"
+  done < "${BASH_SOURCE[0]%/*}/renames"
+  _ANFS_RN_LOADED=1
+}
+
+# What old name <old> is now, a line's text, into REPLY
+_anfs_migrate_rn_says() {
+  local n="${_ANFS_RN_NEW[$1]}"
+  case "$n" in
+    -) REPLY="$1: gone" ;;
+    _*) REPLY="$1: internal now ($n), never set by hand" ;;
+    *) REPLY="$1 -> $n" ;;
+  esac
+}
+
+# The old names in text file <file>, one a line (a word: not part of a longer name)
+_anfs_migrate_rn_find() {
+  local w
+  [[ -f "$1" ]] || return 0
+  grep -ohE '[A-Za-z_][A-Za-z0-9_]*' -- "$1" 2>/dev/null | sort -u | while IFS= read -r w; do
+    [[ -n "${_ANFS_RN_NEW[$w]+x}" ]] && printf '%s\n' "$w"
+  done
+}
+
+# names: the renamed variables (anfs-5q0ek)
+_anfs_migrate_names() {
+  local f w tmp mode rc=0 n x d org
+  local -a olds=() parts=() files=() sed=() e=()
+  _anfs_migrate_renames_load
+  # the settings files: rewritten (a public name), said (internal or gone: the person's to remove)
+  files=("$ANFS_CONFIG_HOME/anfs.local.env")
+  for f in "$ANFS_CONFIG_HOME"/tools/*/*.local.env; do files+=("$f"); done
+  for f in "${files[@]}"; do
+    [[ -f "$f" && ! -L "$f" ]] || continue
+    mapfile -t olds < <(_anfs_migrate_rn_find "$f")
+    (( ${#olds[@]} )) || continue
+    parts=() sed=()
+    for w in "${olds[@]}"; do
+      _anfs_migrate_rn_says "$w"; parts+=("$REPLY")
+      case "${_ANFS_RN_NEW[$w]}" in -|_*) ;; *) sed+=("s/(^|[^A-Za-z0-9_])$w([^A-Za-z0-9_]|\$)/\\1${_ANFS_RN_NEW[$w]}\\2/g") ;; esac
+    done
+    if anfs_migrate_dry || (( ${#sed[@]} == 0 )); then
+      anfs_item "$(anfs_display "$f")" "$( (( ${#sed[@]} )) && { anfs_migrate_dry && echo rewrite || echo rewritten; } || echo said)" "$(IFS=';'; echo "${parts[*]}" | sed 's/;/; /g')"
+      continue
+    fi
+    tmp="$f.migrate.$$"
+    mode=$(stat -f %Lp -- "$f" 2>/dev/null || stat -c %a -- "$f" 2>/dev/null) || mode=600
+    e=()
+    for x in "${sed[@]}"; do e+=(-e "$x"); done
+    if sed -E "${e[@]}" -- "$f" > "$tmp" && chmod "$mode" -- "$tmp" && mv -f -- "$tmp" "$f"; then
+      anfs_item "$(anfs_display "$f")" rewritten "$(IFS=';'; echo "${parts[*]}" | sed 's/;/; /g')"
+    else
+      rm -f -- "$tmp"; anfs_item "$(anfs_display "$f")" failed "could not rewrite it"; rc=1
+    fi
+  done
+  # the environment, the shell's and tmux's files: said, never edited
+  olds=()
+  while IFS= read -r w; do [[ -n "${_ANFS_RN_NEW[$w]+x}" ]] && olds+=("$w"); done < <(compgen -e)
+  if (( ${#olds[@]} )); then
+    parts=(); for w in "${olds[@]}"; do _anfs_migrate_rn_says "$w"; parts+=("$REPLY"); done
+    anfs_item environment said "${#olds[@]} old name$( (( ${#olds[@]} == 1 )) || echo s) set: $(IFS=';'; echo "${parts[*]}" | sed 's/;/; /g') (where it is exported: change it, then open a new shell)"
+  fi
+  for f in "$HOME"/.zshenv "$HOME"/.zprofile "$HOME"/.zshrc "$HOME"/.bashrc "$HOME"/.bash_profile "$HOME"/.profile \
+    "$HOME"/.tmux.conf "${XDG_CONFIG_HOME:-$HOME/.config}"/tmux/tmux.conf; do
+    [[ -f "$f" ]] || continue
+    mapfile -t olds < <(_anfs_migrate_rn_find "$f")
+    (( ${#olds[@]} )) || continue
+    anfs_item "$(anfs_display "$f")" said "old names: ${olds[*]} (yours to change)"
+  done
+  # the person's own sources (every organisation's but anfs's): the files naming an old name, said
+  for d in "${_ANFS_SOURCES_DIR:-/nonexistent}"/*/*/; do
+    [[ -d "$d" ]] || continue
+    d="${d%/}" org="${d%/*}" org="${org##*/}"
+    [[ "$org" != anfs ]] || continue
+    n=$(git -C "$d" grep -lwF -f <(printf '%s\n' "${!_ANFS_RN_NEW[@]}") 2>/dev/null | wc -l | tr -d ' ') || n=0
+    (( n )) && anfs_item "$(anfs_display "$d")" said "$n file$( (( n == 1 )) || echo s) name an old variable (yours to change; the names: ${BASH_SOURCE[0]%/*}/renames)"
+  done
+  return "$rc"
+}
 
 # The links a move may have to make again, one a line (rename.sh's places: ~/.local without the
 # sources' checkouts, .git and node_modules; ~/.config; the home's other dot directories three deep;
@@ -462,6 +606,7 @@ _anfs_migrate_files() {
 # instance kind (the kinds with a path: spaces, jobs, machines, images, containers) or a part of one
 # (volumes, snapshots, keys): `anfs migrate` moves them. warn: a directory there named as another
 # kind, or a resource no kind keeps (sources, services, apps): legacy, the person's to remove.
+# fail too: a tool's library left flat in ~/.local/lib (anfs-3bcqh).
 # Usage: anfs_migrate_layout_rows
 anfs_migrate_layout_rows() {
   local d k t base bad=0
@@ -501,5 +646,12 @@ anfs_migrate_layout_rows() {
       fi
     done
   done
-  (( bad )) || anfs_finding "layout" layout ok "every resource under its organisation; tools/ a tool's own files"
+  # a tool's library flat in ~/.local/lib (anfs-3bcqh): ~/.local/lib/anfs/tools/<tool> now
+  local e pkg
+  while IFS=$'\t' read -r e pkg t; do
+    [[ -n "$e" ]] || continue
+    anfs_finding "$(anfs_display "$e")" layout fail "$pkg's library flat in ~/.local/lib: it is in ~/.local/lib/anfs/tools/ now" fix="anfs migrate"
+    bad=1
+  done < <(_anfs_migrate_flat_libs)
+  (( bad )) || anfs_finding "layout" layout ok "every resource under its organisation; tools/ a tool's own files; the tools' libraries under ~/.local/lib/anfs"
 }

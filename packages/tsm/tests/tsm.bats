@@ -22,7 +22,7 @@ setup() {
   export XDG_CACHE_HOME="$TMP/cache"
   unset ANFS_TSM_CONFIG_HOME ANFS_TSM_DATA_HOME ANFS_TSM_STATE_HOME ANFS_TSM_CACHE_HOME ANFS_TSM_TAILSCALE_DIR _TSM_CONFIG _TSM_CACHE
   unset ANFS_TSM_AUTHKEY_MODE ANFS_TSM_AUTOJOIN _TSM_IN_SECRETS ANFS_TSM_SECRETS_CMD ANFS_TSM_SECRETS_FILES _TSM_SECRETS_DIR
-  export ANFS_TSM_LIB_HOME="$PKG/home/.local/lib/tsm"
+  export ANFS_TSM_LIB_HOME="$PKG/home/.local/lib/anfs/tools/tsm"
   export ANFS_LOG=off   # no log file from tests (lib/anfs/log.sh)
   mkdir -p "$XDG_CONFIG_HOME/tailscale" "$TMP/bin"
 

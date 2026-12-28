@@ -6,7 +6,7 @@
 # the composition, the reports, the size). cxm gather reads, with no AI: the space's docs store
 # (dsm's commands), what happened in the window (rsm activity show: cxm calls rsm, rsm never calls
 # cxm), the latest reports (rsm output list) and what the repos are made of
-# (their files at HEAD, the detectors in ~/.local/lib/cxm/detectors.yml). It writes a record in
+# (their files at HEAD, the detectors in ~/.local/lib/anfs/tools/cxm/detectors.yml). It writes a record in
 # the store, context/<YYYY-MM-DD>THHMM-<space>.md (a dsm document of type context), only when the
 # facts changed, and renders CONTEXT.md from the latest record beside the space's space.yml, in
 # its source (people's AGENTS.md points to it), only when it differs. Every run is an event
@@ -48,8 +48,8 @@ unset _lib
 # settings (~/.config/anfs/tools/cxm/cxm.env, then cxm.local.env, the environment over both)
 anfs_tool_paths cxm
 # The library: beside this script (installed or in the package), else the installed one
-ANFS_CXM_LIB_HOME="${BASH_SOURCE[0]%/bin/cxm}/lib/cxm"
-[[ "$ANFS_CXM_LIB_HOME" != "${BASH_SOURCE[0]}/lib/cxm" && -f "$ANFS_CXM_LIB_HOME/context.sh" ]] || ANFS_CXM_LIB_HOME="$(anfs_lib_dir cxm)"
+ANFS_CXM_LIB_HOME="${BASH_SOURCE[0]%/bin/cxm}/lib/anfs/tools/cxm"
+[[ "$ANFS_CXM_LIB_HOME" != "${BASH_SOURCE[0]}/lib/anfs/tools/cxm" && -f "$ANFS_CXM_LIB_HOME/context.sh" ]] || ANFS_CXM_LIB_HOME="$(anfs_lib_dir cxm)"
 [[ -f "$ANFS_CXM_LIB_HOME/context.sh" ]] || { echo "cxm: $ANFS_CXM_LIB_HOME is missing; install anfs/cxm again" >&2; exit 69; }
 
 EX_NOTFOUND=1
@@ -167,7 +167,7 @@ agent's (agm's, woken by context.gathered with changed true): it reads
 cxm show --json and writes cxm summary update. With none, it is AGENTS.md's
 first paragraph.
 
-The detectors (~/.local/lib/cxm/detectors.yml) are data: an extension
+The detectors (~/.local/lib/anfs/tools/cxm/detectors.yml) are data: an extension
 is a language; a file name (and a pattern it contains) means topics:
 Anchor.toml means solana and anchor.
 TOPIC

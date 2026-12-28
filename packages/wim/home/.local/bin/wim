@@ -42,25 +42,25 @@ done
 unset _wim_lib
 # shellcheck source=/dev/null
 [[ ! -f "$_ANFS_LIB_DIR/config.sh" ]] || source "$_ANFS_LIB_DIR/config.sh"
-# The library: beside this script (<home>/.local/bin/wim and <home>/.local/lib/wim, installed or
+# The library: beside this script (<home>/.local/bin/wim and <home>/.local/lib/anfs/tools/wim, installed or
 # in the package), else the installed one
-WIM_LIB="${BASH_SOURCE[0]%/bin/wim}/lib/wim"
-[[ "$WIM_LIB" != "${BASH_SOURCE[0]}/lib/wim" && -f "$WIM_LIB/wim.sh" ]] || WIM_LIB="$(anfs_lib_dir wim)"
-[[ -f "$WIM_LIB/wim.sh" ]] || { echo "wim: $WIM_LIB is missing; install anfs/wim again" >&2; exit 69; }
+ANFS_WIM_LIB_HOME="${BASH_SOURCE[0]%/bin/wim}/lib/anfs/tools/wim"
+[[ "$ANFS_WIM_LIB_HOME" != "${BASH_SOURCE[0]}/lib/anfs/tools/wim" && -f "$ANFS_WIM_LIB_HOME/wim.sh" ]] || ANFS_WIM_LIB_HOME="$(anfs_lib_dir wim)"
+[[ -f "$ANFS_WIM_LIB_HOME/wim.sh" ]] || { echo "wim: $ANFS_WIM_LIB_HOME is missing; install anfs/wim again" >&2; exit 69; }
 # shellcheck source=/dev/null
-source "$WIM_LIB/wim.sh"
+source "$ANFS_WIM_LIB_HOME/wim.sh"
 # shellcheck source=/dev/null
-source "$WIM_LIB/items.sh"
+source "$ANFS_WIM_LIB_HOME/items.sh"
 # shellcheck source=/dev/null
-source "$WIM_LIB/graph.sh"
+source "$ANFS_WIM_LIB_HOME/graph.sh"
 # What wim writes and validates, sourced by those commands
 _wim_write_lib() {
   # shellcheck source=/dev/null
-  declare -F _wim_cmd_update >/dev/null || source "$WIM_LIB/write.sh"
+  declare -F _wim_cmd_update >/dev/null || source "$ANFS_WIM_LIB_HOME/write.sh"
 }
 _wim_lint_lib() {
   # shellcheck source=/dev/null
-  declare -F _wim_lint >/dev/null || source "$WIM_LIB/lint.sh"
+  declare -F _wim_lint >/dev/null || source "$ANFS_WIM_LIB_HOME/lint.sh"
 }
 
 CLI_TOOL=wim
@@ -213,7 +213,7 @@ id, a unit's) is refused (73). Its research: dsm doc create --attach <id>." \
   --arg "title..." \
   --example "wim create --kind bug --unit machines 'pmm show misses snapshots'" \
   --example "wim create --kind bug --alias r-20261224-1 --body - --commit 'x' < s.md" \
-# An item's lifecycle, one commit each (anfs-zr85; ~/.local/lib/wim/write.sh)
+# An item's lifecycle, one commit each (anfs-zr85; ~/.local/lib/anfs/tools/wim/write.sh)
 _WIM_WRITE_OPTS=(
   --opt "--repo id: The source as a wsm repository id (anfs/docs; default: the current directory's)"
   --opt "--space id: The source: this wsm space's document store"

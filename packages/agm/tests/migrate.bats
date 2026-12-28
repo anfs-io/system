@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# agm __migrate (lib/agm/migrate.sh; anfs-384f5, planet): anfs migrate's step for the jobs, from the
+# agm __migrate (lib/anfs/tools/agm/migrate.sh; anfs-384f5, planet): anfs migrate's step for the jobs, from the
 # old jobs home (~/.local/share/anfs/jobs/<job>, its scratch ~/.cache/anfs/jobs/<job>) to their
 # organisations (organizations/<org>/jobs/<job>, vms/ as machines/). The step alone, with a map
 # file as anfs migrate gives it (core's passes, the worktrees' .git files among them, are core's

@@ -49,7 +49,7 @@ Each thing a tool keeps MUST be one of three classes, by what it is, not by how 
 | Examples | packages, images, spaces, skills | items, report outputs, notices | leases, caches, an index, run logs |
 
 Where its files go is the paths register's (core's `distro/lib/anfs/paths`, anfs-61j5z), never the
-tool's choice: its own directories are `anfs_tool_paths <tool>`'s `<TOOL>_{CONFIG,DATA,STATE,CACHE}_HOME`
+tool's choice: its own directories are `anfs_tool_paths <tool>`'s `ANFS_<TOOL>_{CONFIG,DATA,STATE,CACHE}_HOME`
 (`<base>/anfs/tools/<tool>`); a job's, a source's, a space's or a scratch directory comes from
 `anfs_path_reply <activity> <base> <key>=<value>...` (or `anfs path show`, `agm job path`). A tool
 MUST NOT build such a path itself (`$ANFS_DATA_HOME/organizations/<org>/jobs/...`, `~/scratch`, `~/work`), and an
@@ -334,7 +334,7 @@ in its prompt, and a listed choice whose label is an id.
   unasked), which is why validate, not a runtime guard, enforces it.
 - SHOULD take `--if-missing` where "make sure it is there" differs from install (what is installed
   is left as it is, and claimed).
-- MUST keep `~/.local/lib/<tool>/` one directory link (`links: [.local/lib/<tool>/]`).
+- MUST keep `~/.local/lib/anfs/tools/<tool>/` one directory link (`links: [.local/lib/anfs/tools/<tool>/]`).
 - MUST NOT write into `~/.ssh`, a source's checkout, or another tool's folders; MUST NOT print a
   secret (mask it, or say where it is); MUST NOT install software by hand: what the tool needs is
   declared in its `package.yml` (brew, cask, mise, depends) and ppm installs it.

@@ -8,8 +8,8 @@ categories: [ai]
 depends:
   - core
   - dsm
-# ~/.local/lib/wim is one link: wim's own library (wim.sh, items.sh, write.sh, graph.sh, lint.sh)
-links: [.local/lib/wim/]
+# ~/.local/lib/anfs/tools/wim is one link: wim's own library (wim.sh, items.sh, write.sh, graph.sh, lint.sh)
+links: [.local/lib/anfs/tools/wim/]
 # rpc: true lets anfs rpc run wim; which commands are reads is their verbs' (lib/anfs/verbs)
 meta:
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)

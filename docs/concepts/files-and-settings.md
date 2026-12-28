@@ -132,7 +132,7 @@ commands are in its README ([Reference](../reference/README.md) lists them), anf
 ## Moving a tool's directories
 
 Every tool on the toolkit's library takes its four directories from the environment:
-`<TOOL>_CONFIG_HOME`, `_DATA_HOME`, `_STATE_HOME` and `_CACHE_HOME` (with `ANFS_PCM_CONFIG_HOME=/tmp/try`,
+`ANFS_<TOOL>_CONFIG_HOME`, `_DATA_HOME`, `_STATE_HOME` and `_CACHE_HOME` (with `ANFS_PCM_CONFIG_HOME=/tmp/try`,
 pcm's `pcm.local.env` is `/tmp/try/pcm.local.env`). The `XDG_*` variables move every tool at
 once. These come from the environment only: a settings file that names one has the line ignored,
 with a warning. The services see the `XDG_*` homes as they were when their packages were

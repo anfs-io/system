@@ -399,7 +399,7 @@ _rs_example() {
 _rs_prompt() {
   local facts="$1" findings="${2:-}" title audience
   title=$(jq -r .title <<< "$RS_EFF") audience=$(jq -r .audience <<< "$RS_EFF")
-  cat "$RSM_LIB/prompt.md"
+  cat "$ANFS_RSM_LIB_HOME/prompt.md"
   printf '\n## This report: %s\n\nIts reader: the space'"'"'s %s.\n\n' "$title" "$audience"
   _rs_body_of "$RD_FILE"
   if _rs_example; then

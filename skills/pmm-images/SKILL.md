@@ -229,7 +229,7 @@ systemctl enable nginx
 A provisioner is an executable named for the extension it runs: `yml` runs `provision/*.yml`.
 pmm looks in `~/.config/anfs/tools/pmm/provisioners/<ext>` (yours, and where a package stows one:
 `packages/<pkg>/home/.config/anfs/tools/pmm/provisioners/yml`, with what it needs declared in `package.yml`,
-e.g. `brew: [ansible]`), then `~/.local/lib/pmm/provisioners/<ext>` (pmm's `sh` and `anfs`). pmm
+e.g. `brew: [ansible]`), then `~/.local/lib/anfs/tools/pmm/provisioners/<ext>` (pmm's `sh` and `anfs`). pmm
 does not change to gain one. Read `sh` (twenty lines) and `anfs` first: `ls "$(dirname "$(command -v pmm)")/../lib/pmm/provisioners"`.
 
 It is called with a verb, in the image's directory, with an empty stdin:

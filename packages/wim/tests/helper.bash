@@ -17,10 +17,10 @@ wim_setup() {
   # dsm_setup linked dsm from the package the test is in: dsm's own, instead
   local dsm
   dsm=$(cd -P "$_WIM_DSM" && pwd -P)
-  ln -sfn "$dsm/home/.local/lib/dsm" "$HOME/.local/lib/dsm"
+  ln -sfn "$dsm/home/.local/lib/anfs/tools/dsm" "$HOME/.local/lib/anfs/tools/dsm"
   ln -sfn "$dsm/home/.local/bin/dsm" "$HOME/.local/bin/dsm"
   DSM="$HOME/.local/bin/dsm"
-  ln -s "$PKG/home/.local/lib/wim" "$HOME/.local/lib/wim"
+  ln -s "$PKG/home/.local/lib/anfs/tools/wim" "$HOME/.local/lib/anfs/tools/wim"
   ln -s "$PKG/home/.local/bin/wim" "$HOME/.local/bin/wim"
   WIM="$HOME/.local/bin/wim"
   # wim calls dsm by name, as it is installed

@@ -30,7 +30,7 @@
 #                              nothing (anfsd match): a read. A headless session for an event of
 #                              the log is agm session create --event <id>
 #
-# Sourced by agm after lib/agm/headless.sh (_ag_anfsd, _ag_v).
+# Sourced by agm after lib/anfs/tools/agm/headless.sh (_ag_anfsd, _ag_v).
 
 cli_group dispatch "anfsd's dispatch: its pause (agm route: its routes)"
 cli_cmd "dispatch pause" "Start no headless session until resume

@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# lib/agm/interaction.sh: agm interaction create and list (anfs interaction until anfs-x11ls). A
+# lib/anfs/tools/agm/interaction.sh: agm interaction create and list (anfs interaction until anfs-x11ls). A
 # candidate is one JSON line appended to $XDG_STATE_HOME/anfs/tools/agm/interactions/<YYYY-MM>.jsonl with where it was run from (the space), the
 # actor and the session; in a dispatched run (ANFS_RUN) it is printed, not written.
 # Run: bats packages/agm/tests/interaction.bats </dev/null
@@ -19,7 +19,7 @@ setup() {
   export ANFS_LIB="$(cd "$LIB" && pwd)"
   ln -s "$PKGS/../distro/bin/anfs" "$HOME/.local/bin/anfs"
   ln -s "$PKGS/agm/home/.local/bin/agm" "$HOME/.local/bin/agm"
-  ln -s "$PKGS/agm/home/.local/lib/agm" "$HOME/.local/lib/agm"
+  ln -s "$PKGS/agm/home/.local/lib/anfs/tools/agm" "$HOME/.local/lib/anfs/tools/agm"
   ln -s "$PKGS/core/home/.config/anfs/anfs.env" "$CFG/anfs/anfs.env"
   ln -s "$PKGS/agm/home/.config/anfs/tools/agm/agm.env" "$CFG/agm/agm.env"
   printf 'organizations: {}\n' > "$CFG/anfs/machine.yml"

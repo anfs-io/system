@@ -249,7 +249,7 @@ _cx_last_run() {
 
 # --- The facts ------------------------------------------------------------------------------------
 
-# The detectors (~/.local/lib/cxm/detectors.yml), a line each: kind (lang|file) and its fields,
+# The detectors (~/.local/lib/anfs/tools/cxm/detectors.yml), a line each: kind (lang|file) and its fields,
 # a unit separator between them (a field may be empty)
 _cx_detectors() {
   yq -o=json -I=0 '.' "$ANFS_CXM_LIB_HOME/detectors.yml" |

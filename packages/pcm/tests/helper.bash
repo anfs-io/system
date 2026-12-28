@@ -22,7 +22,7 @@ pcm_setup() {
   export _PCM_ORGS_DIR="$T/anfs/data/organizations"
   unset _PCM_VOLUMES_OF PCM_ORG _PCM_ORG
   export ANFS_PCM_CACHE_HOME="$T/cache" ANFS_PCM_STATE_HOME="$T/state"
-  export ANFS_PCM_LIB_HOME="$PCM_PKG/home/.local/lib/pcm"
+  export ANFS_PCM_LIB_HOME="$PCM_PKG/home/.local/lib/anfs/tools/pcm"
   unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
   unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
   mkdir -p "$_PCM_CONTAINERS_DIR"
@@ -53,7 +53,7 @@ pcm_setup() {
   export ANFS_PCM_EOL_API=https://eol.invalid/api
 
   local f
-  for f in "$PCM_PKG"/home/.local/lib/pcm/*.sh; do
+  for f in "$PCM_PKG"/home/.local/lib/anfs/tools/pcm/*.sh; do
     # shellcheck source=/dev/null
     source "$f"
   done

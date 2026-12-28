@@ -45,7 +45,7 @@ check_tool() {
   for n in $(read_settings "$t"); do
     file_settings "$env" | grep -qx "$n" || missing="$missing $n"
   done
-  for n in $(file_settings "$env") $(anfs_tool_internal_settings "$env") $(anfs_tool_context_settings "$env"); do
+  for n in $(file_settings "$env") $(anfs_tool_internal_settings "$env"); do
     [[ "$n" == HOMEBREW_* && "$t" == anfs ]] && continue   # brew's, read by brew
     code_files "$t" | xargs grep -qw -- "$n" || extra="$extra $n"
   done

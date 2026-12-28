@@ -46,11 +46,11 @@ CLI_DESCRIPTION="ISOs: the catalog of installers, and the store they are downloa
 CLI_COMMON="list pull path catalog"
 # On a terminal a list too wide is cut in FILE, the long one (lib/anfs/table.sh)
 _ANFS_TABLE_FLEX=FILE
-# its commands: lib/iso/cli.sh, beside this file, or the installed package's
-ISO_LIB="${BASH_SOURCE[0]%/bin/iso}/lib/iso"
-[[ "$ISO_LIB" != "${BASH_SOURCE[0]}/lib/iso" && -f "$ISO_LIB/cli.sh" ]] || ISO_LIB="$(anfs_lib_dir iso)"
+# its commands: lib/anfs/tools/iso/cli.sh, beside this file, or the installed package's
+ANFS_ISO_LIB_HOME="${BASH_SOURCE[0]%/bin/iso}/lib/anfs/tools/iso"
+[[ "$ANFS_ISO_LIB_HOME" != "${BASH_SOURCE[0]}/lib/anfs/tools/iso" && -f "$ANFS_ISO_LIB_HOME/cli.sh" ]] || ANFS_ISO_LIB_HOME="$(anfs_lib_dir iso)"
 # shellcheck source=/dev/null
-source "$ISO_LIB/cli.sh"
+source "$ANFS_ISO_LIB_HOME/cli.sh"
 iso_cli
 ! declare -F anfs_config_declare >/dev/null || anfs_config_declare
 cli_standard
