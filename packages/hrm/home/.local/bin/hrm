@@ -199,7 +199,7 @@ _people_load() {
   local -A off=()
   ANFS_RESOLVE_MARKER=person.yml ANFS_NAME_NEST=false
   anfs_sources people
-  for i in ${ANFS_SRC_NAMES[@]+"${!ANFS_SRC_NAMES[@]}"}; do
+  for i in "${!ANFS_SRC_NAMES[@]}"; do
     [[ "${ANFS_SRC_RESOLVE[$i]:-auto}" == auto ]] || off[${ANFS_SRC_NAMES[$i]}]=1
   done
   mapfile -t P_IDS < <(anfs_list people)
@@ -280,7 +280,7 @@ _ids_load() {
   IDS_LOADED=true
   _people_load
   local id k v
-  for id in ${P_IDS[@]+"${P_IDS[@]}"}; do
+  for id in "${P_IDS[@]}"; do
     [[ "${P_TAG[$id]:-}" == map ]] || continue
     for v in ${P_GIT[$id]:-}; do _id_add "git:${v,,}" "$id"; done
     [[ -z "${P_GITHUB[$id]:-}" ]] || _id_add "github:${P_GITHUB[$id],,}" "$id"
@@ -406,7 +406,7 @@ declare -A SEAT_N=()
 _seat_counts() {
   local row sp i tag role person owner otag file
   _seats_load
-  for row in ${S_ROWS[@]+"${S_ROWS[@]}"}; do
+  for row in "${S_ROWS[@]}"; do
     IFS="$ANFS_US" read -r sp i tag role person owner otag file <<< "$row"
     [[ "$tag" == map ]] || continue
     _seat_record "$sp" "$person" || continue
@@ -427,7 +427,7 @@ cmd_list() {
   _people_load
   _seat_counts
   local id
-  { for id in ${P_IDS[@]+"${P_IDS[@]}"}; do _person_row "$id"; done; } | anfs_table
+  { for id in "${P_IDS[@]}"; do _person_row "$id"; done; } | anfs_table
 }
 
 cmd_show() {
@@ -463,7 +463,7 @@ cmd_show() {
   anfs_field kind "$R_KIND"
   # shellcheck disable=SC2086
   anfs_items git ${P_GIT[$id]:-}
-  for row in ${S_ROWS[@]+"${S_ROWS[@]}"}; do
+  for row in "${S_ROWS[@]}"; do
     IFS="$ANFS_US" read -r sp i tag role person owner otag file <<< "$row"
     [[ "$tag" == map ]] && _seat_record "$sp" "$person" && [[ "$REPLY" == "$id" ]] || continue
     if _owner_true "$owner" "$otag"; then owner=true; else owner=false; fi
@@ -531,7 +531,7 @@ cmd_seat_list() {
   local row sp i tag role person owner otag file rec
   _seats_load
   {
-    for row in ${S_ROWS[@]+"${S_ROWS[@]}"}; do
+    for row in "${S_ROWS[@]}"; do
       IFS="$ANFS_US" read -r sp i tag role person owner otag file <<< "$row"
       [[ "$tag" == map ]] || continue
       rec=""
@@ -544,7 +544,7 @@ cmd_seat_list() {
 
 complete_space() {
   _spaces_load 2>/dev/null || return 0
-  printf '%s\n' ${SP_IDS[@]+"${SP_IDS[@]}"}
+  printf '%s\n' "${SP_IDS[@]}"
 }
 
 # The space.yml of space <spec> into REPLY; refuses a file of two documents (wsm migrate makes one)
@@ -631,7 +631,7 @@ cmd_seat_create() {
     anfs_die_next "hrm create $person" "'$person' has no record: add one first"
   rec="$REPLY"
   _seats_load
-  for row in ${S_ROWS[@]+"${S_ROWS[@]}"}; do
+  for row in "${S_ROWS[@]}"; do
     IFS="$ANFS_US" read -r sp i tag r p owner otag f <<< "$row"
     [[ "$sp" == "$space" && "$tag" == map ]] || continue
     if _owner_true "$owner" "$otag"; then cur_owner="$i"; fi
@@ -670,7 +670,7 @@ cmd_seat_remove() {
   _space_file "$space"
   file="$REPLY"
   _seats_load
-  for row in ${S_ROWS[@]+"${S_ROWS[@]}"}; do
+  for row in "${S_ROWS[@]}"; do
     IFS="$ANFS_US" read -r sp i tag r p owner otag f <<< "$row"
     [[ "$sp" == "$space" && "$tag" == map && "$r" == "$role" ]] || continue
     [[ -z "$person" || "$p" == "$person" ]] || continue
@@ -742,7 +742,7 @@ _person_at() {
   # in validate's tree (--staged, --at): where the repository has it
   [[ -z "${ANFS_VALIDATE_TREE:-}" || "$dir" != "$ANFS_VALIDATE_TREE"/* ]] || real="$ANFS_VALIDATE_REAL${dir#"$ANFS_VALIDATE_TREE"}"
   parent="${real%/*}" id=""
-  for j in ${ANFS_SRC_NAMES[@]+"${!ANFS_SRC_NAMES[@]}"}; do
+  for j in "${!ANFS_SRC_NAMES[@]}"; do
     kd=$(cd -P -- "${ANFS_SRC_KDIRS[$j]}" 2>/dev/null && pwd -P) || continue
     [[ "$kd" == "$parent" ]] || continue
     id="${ANFS_SRC_NAMES[$j]}/${real##*/}"
@@ -767,7 +767,7 @@ cli_validate_person() {
   _levels
   _people_load
   if (( $# == 0 )); then
-    ids=(${P_IDS[@]+"${P_IDS[@]}"})
+    ids=("${P_IDS[@]}")
   else
     for a in "$@"; do
       if _hrm_path_arg "$a"; then _person_at "$a" || continue
@@ -779,8 +779,8 @@ cli_validate_person() {
       want[$REPLY]=1
     done
   fi
-  for id in ${ids[@]+"${ids[@]}"}; do want[$id]=1; done
-  for id in ${ids[@]+"${ids[@]}"}; do
+  for id in "${ids[@]}"; do want[$id]=1; done
+  for id in "${ids[@]}"; do
     f="${P_FILE[$id]}"
     if [[ -n "${P_ERR[$id]:-}" ]]; then _vf "$id" record fail "does not parse: ${P_ERR[$id]}" file="$f"; continue; fi
     case "${P_TAG[$id]:-}" in
@@ -826,7 +826,7 @@ cli_validate_person() {
       done
     done
   done
-  for id in ${ids[@]+"${ids[@]}"}; do
+  for id in "${ids[@]}"; do
     [[ -n "${HRM_V_BAD[$id]:-}" ]] || anfs_finding "$id" record ok "a person's record: handle, level and identities as hrm reads them" file="${P_FILE[$id]}"
   done
 }
@@ -849,7 +849,7 @@ cli_validate_seat() {
     (( ! ${#want[@]} )) || [[ -n "${want[$sp]:-}" ]] || continue
     _vf "$sp" seats fail "hrm.people is not a list of seats (role, person, owner)" file="${SP_FILE[$sp]}" field=hrm.people
   done
-  for row in ${S_ROWS[@]+"${S_ROWS[@]}"}; do
+  for row in "${S_ROWS[@]}"; do
     IFS="$ANFS_US" read -r sp i tag role person owner otag file <<< "$row"
     (( ! ${#want[@]} )) || [[ -n "${want[$sp]:-}" ]] || continue
     count[$sp]=$(( ${count[$sp]:-0} + 1 ))
@@ -876,8 +876,8 @@ cli_validate_seat() {
     [[ "${owners[$sp]}" != *", "* ]] ||
       _vf "$sp" owners fail "two owner seats (${owners[$sp]}): a space has one" file="${SP_FILE[$sp]}" field=hrm.people
   done
-  (( ${#want[@]} )) || for sp in ${SP_IDS[@]+"${SP_IDS[@]}"}; do [[ -z "${count[$sp]:-}" ]] || spaces+=("$sp"); done
-  for sp in ${spaces[@]+"${spaces[@]}"}; do
+  (( ${#want[@]} )) || for sp in "${SP_IDS[@]}"; do [[ -z "${count[$sp]:-}" ]] || spaces+=("$sp"); done
+  for sp in "${spaces[@]}"; do
     [[ -z "${HRM_V_BAD[$sp]:-}" ]] || continue
     n="${count[$sp]:-0}"
     anfs_finding "$sp" seats ok "$n seat$( (( n == 1 )) || echo s)${owners[$sp]:+, the owner ${owners[$sp]}}" file="${SP_FILE[$sp]}"

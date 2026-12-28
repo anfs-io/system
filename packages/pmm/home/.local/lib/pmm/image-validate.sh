@@ -233,6 +233,6 @@ cli_validate_image() {
       ids+=("$id")
     done
   fi
-  for id in ${ids[@]+"${ids[@]}"}; do _pmm_v_image "$id"; done
+  for id in "${ids[@]}"; do _pmm_v_image "$id"; done
   return 0
 }

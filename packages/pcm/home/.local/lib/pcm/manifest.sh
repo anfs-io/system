@@ -179,9 +179,9 @@ check_memory() {
   for id in "$@"; do
     [[ "$running_names" == *" $(svc_name "$id") "* ]] || starting+=("$id")
   done
-  new=$(sum_memory ${starting[@]+"${starting[@]}"})
+  new=$(sum_memory "${starting[@]}")
   (( new > 0 )) || return 0
-  used=$(sum_memory ${running[@]+"${running[@]}"})
+  used=$(sum_memory "${running[@]}")
 
   if [[ "$OSTYPE" != darwin* ]]; then
     have=$(host_available_mib)
@@ -240,7 +240,7 @@ cmd_machine_resize() {
   else
     local -a running=()
     while IFS= read -r id; do [[ -n "$id" ]] && running+=("$id"); done < <(running_ids)
-    mib=$(( $(sum_memory ${running[@]+"${running[@]}"}) + PCM_MACHINE_HEADROOM ))
+    mib=$(( $(sum_memory "${running[@]}") + PCM_MACHINE_HEADROOM ))
   fi
   have=$(machine_memory_mib)
   if [[ "$have" == "$mib" ]]; then

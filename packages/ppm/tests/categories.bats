@@ -35,8 +35,8 @@ setup() {
   # sources.sh sources anfs's libs from $HOME; collect_repos is all of it the tests need
   collect_repos() {
     anfs_sources packages
-    REPO_NAMES=(${ANFS_SRC_NAMES[@]+"${ANFS_SRC_NAMES[@]}"})
-    REPO_URLS=(${ANFS_SRC_DIRS[@]+"${ANFS_SRC_DIRS[@]}"})
+    REPO_NAMES=("${ANFS_SRC_NAMES[@]}")
+    REPO_URLS=("${ANFS_SRC_DIRS[@]}")
   }
   is_repo_name() { _ppm_repos_loaded; anfs_is_source "$1"; }
 

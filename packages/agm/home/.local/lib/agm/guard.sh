@@ -202,7 +202,7 @@ _ag_discover() {
       esac
     done <<< "$AH_ERRS"
     # a layer that tried to loosen the level (a policy: not applied)
-    for e in ${ANFS_LAYERS_LOOSE[@]+"${ANFS_LAYERS_LOOSE[@]}"}; do
+    for e in "${ANFS_LAYERS_LOOSE[@]}"; do
       [[ "${e%%"$AG_US"*}" == .before-edit.guard.level ]] || continue
       e="${e#*"$AG_US"}"
       out+=("#l $s$AG_US${e//\"/}")

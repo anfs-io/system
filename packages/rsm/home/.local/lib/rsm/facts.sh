@@ -131,7 +131,7 @@ _rs_repos() {
     jq -r --arg s "$RS_NAME" --argjson me "$RS_JSON" '(map(select(.store == $s)) | first | .ids // null) //
       (($me.repos // [] | map(.id)) + ($me.unresolved // [] | map(.id))) | .[]' <<< "$RS_STORES")
   [[ -z "$want" ]] || IFS=$'\x1e' read -ra wants <<< "$want"
-  for id in ${ids[@]+"${ids[@]}"}; do
+  for id in "${ids[@]}"; do
     label="${id##*/}" dir="${path[$id]:-}"
     [[ -z "$dir" || ! -d "$dir" ]] || dir=$(cd -P -- "$dir" && pwd -P)
     if [[ ${#wants[@]} -gt 0 ]]; then
@@ -145,7 +145,7 @@ _rs_repos() {
   done
   label="${RS_SID##*/}"
   [[ -n "$label" && "$label" != "$RS_SID" ]] || label=docs
-  for w in ${wants[@]+"${wants[@]}"}; do
+  for w in "${wants[@]}"; do
     [[ -n "${hit[$w]:-}" || "$w" == "$label" || "$w" == "$RS_SID" ]] ||
       cli_usage_err "repos: $w is none of the store's repos (rsm entry list shows them)"
   done
@@ -341,7 +341,7 @@ _rs_docs_facts() {
   : > "$tmp/diff"
   if [[ -n "$head" && "$from" != "$head" ]]; then
     git -C "$dir" diff -U0 --no-color --no-ext-diff --no-renames "$from" "$head" -- \
-      '*.md' ${ex[@]+"${ex[@]}"} 2>/dev/null | awk "$_RS_AWK_DIFF" > "$tmp/diff" || true
+      '*.md' "${ex[@]}" 2>/dev/null | awk "$_RS_AWK_DIFF" > "$tmp/diff" || true
   fi
   local uncommitted=0
   _rs_now

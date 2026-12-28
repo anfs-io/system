@@ -40,7 +40,7 @@ cli_git_repo() {
   local repo="${CLI_OPT[repo]:-}" dir="" i common c
   collect_repos
   if [[ -n "$repo" ]]; then
-    for i in ${ANFS_SRC_SOURCES[@]+"${!ANFS_SRC_SOURCES[@]}"}; do
+    for i in "${!ANFS_SRC_SOURCES[@]}"; do
       if [[ "${ANFS_SRC_SOURCES[$i]}" == "$repo" || "${ANFS_SRC_SOURCES[$i]}" == "$repo/$GITSRC_DEFAULT_DIR" ]]; then
         ANFS_GIT_SOURCE="${ANFS_SRC_SOURCES[$i]}" ANFS_GIT_ORG="${ANFS_SRC_NAMES[$i]}" dir="${ANFS_SRC_DIRS[$i]}"
         break
@@ -53,7 +53,7 @@ cli_git_repo() {
       anfs_die_next "anfs source list" "git: '$repo' is no source that holds packages, nor a directory"
     common=$(_ppm_git_common "$dir") ||
       anfs_die_next "anfs source list" "git: $(anfs_display "$(cd "$dir" && pwd)") is in no git repository"
-    for i in ${ANFS_SRC_DIRS[@]+"${!ANFS_SRC_DIRS[@]}"}; do
+    for i in "${!ANFS_SRC_DIRS[@]}"; do
       [[ -d "${ANFS_SRC_DIRS[$i]}" ]] || continue
       c=$(_ppm_git_common "${ANFS_SRC_DIRS[$i]}") || continue
       if [[ "$c" == "$common" ]]; then

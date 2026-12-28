@@ -368,7 +368,7 @@ _anfs_move_deps() {
   done
   $broken || _anfs_move_line ok dependents "every dependent still resolves it"
 
-  for rdir in ${moved[@]+"${moved[@]}"}; do
+  for rdir in "${moved[@]}"; do
     while IFS= read -r dep; do
       [[ -n "$dep" ]] || continue
       _anfs_move_resolves "$dep" "$_AM_FROM_I" false "$dir" || continue

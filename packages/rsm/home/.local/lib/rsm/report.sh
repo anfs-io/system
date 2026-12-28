@@ -106,7 +106,7 @@ _rs_report_at() {
   real="$dir" RD_FILE="$dir/$RS_MARKER" REPLY="$dir"
   [[ -z "${ANFS_VALIDATE_TREE:-}" || "$dir" != "$ANFS_VALIDATE_TREE"/* ]] || real="$ANFS_VALIDATE_REAL${dir#"$ANFS_VALIDATE_TREE"}"
   _rs_catalog
-  for j in ${ANFS_SRC_NAMES[@]+"${!ANFS_SRC_NAMES[@]}"}; do
+  for j in "${!ANFS_SRC_NAMES[@]}"; do
     kd=$(cd -P -- "${ANFS_SRC_KDIRS[$j]}" 2>/dev/null && pwd -P) || continue
     [[ "$kd" == "${real%/*}" ]] || continue
     REPLY="${ANFS_SRC_NAMES[$j]}/${real##*/}"

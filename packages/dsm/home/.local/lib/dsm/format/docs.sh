@@ -152,7 +152,7 @@ _doc_load() {
   done < <(
     # DOC_LOAD_ONLY: only DOC_LOAD_PATHS (relative), not the tree (dsm show from the index)
     if [[ -n "${DOC_LOAD_ONLY:-}" ]]; then
-      for rel in ${DOC_LOAD_PATHS[@]+"${DOC_LOAD_PATHS[@]}"}; do [[ ! -f "$FMT_SRC/$rel" ]] || printf '%s\0' "$FMT_SRC/$rel"; done
+      for rel in "${DOC_LOAD_PATHS[@]}"; do [[ ! -f "$FMT_SRC/$rel" ]] || printf '%s\0' "$FMT_SRC/$rel"; done
     else
       find "$FMT_SRC" \( -name '.*' -o -name node_modules \) -prune -o -type f -name '*.md' -print0 2>/dev/null
     fi | LC_ALL=C sort -zu)
@@ -282,7 +282,7 @@ _doc_relations() {
       LINKED_FROM[$to]+="${LINKED_FROM[$to]:+ }$from"
     done < <(cd "$FMT_SRC" && awk "$_DOC_AWK_LINKS" "${DOC_ALL[@]}")
   fi
-  for p in ${DOCS[@]+"${DOCS[@]}"}; do
+  for p in "${DOCS[@]}"; do
     for a in ${D_SUPBY[$p]}; do _doc_add D_SUPBYD "$p" "$a"; done
     for a in ${D_SUPERSEDES[$p]}; do _doc_add D_SUPBYD "${a#./}" "$p"; done
     for r in ${D_DECISIONS[$p]}; do _doc_ref_norm "$r"; _doc_add JUSTIFIES "$REPLY" "$p"; done
@@ -370,7 +370,7 @@ _doc_decisions() {
   local -a rows=() files=()
   DECS=()
   declare -gA DEC_KIND=() DEC_DATE=() DEC_STATUS=() DEC_UNIT=() DEC_TITLE=() DEC_PATH=() DEC_BY=() DEC_SUP=() DEC_SUPBY=() DEC_ID=() DEC_LINE=()
-  for p in ${DOCS[@]+"${DOCS[@]}"}; do
+  for p in "${DOCS[@]}"; do
     [[ "${D_TYPE[$p]}" == adr ]] || continue
     DEC_KIND[$p]=adr DEC_DATE[$p]="${D_DATE[$p]}" DEC_STATUS[$p]="${D_STATUS[$p]}" DEC_UNIT[$p]="${D_UNIT[$p]}"
     DEC_TITLE[$p]="${D_TITLE[$p]}" DEC_PATH[$p]="$p" DEC_BY[$p]="${D_MAKERS[$p]}" DEC_SUP[$p]="${D_SUPERSEDES[$p]}"
@@ -465,7 +465,7 @@ _doc_find() {
 # How many documents there are into REPLY, records (logs, transcripts) left out
 _doc_count() {
   local p n=0
-  for p in ${DOCS[@]+"${DOCS[@]}"}; do case "${D_TYPE[$p]}" in log|transcript) ;; *) n=$(( n + 1 )) ;; esac; done
+  for p in "${DOCS[@]}"; do case "${D_TYPE[$p]}" in log|transcript) ;; *) n=$(( n + 1 )) ;; esac; done
   REPLY=$n
 }
 
@@ -507,10 +507,10 @@ _doc_lint() {
   local -a keys=()
   known="$FMT_DOC_TYPES ${CFG_TYPES:-}"
   local -A named_sup=()
-  for p in ${DOCS[@]+"${DOCS[@]}"}; do
+  for p in "${DOCS[@]}"; do
     for a in ${D_SUPERSEDES[$p]}; do named_sup[${a#./}]=1; done
   done
-  for p in ${DOCS[@]+"${DOCS[@]}"}; do
+  for p in "${DOCS[@]}"; do
     t="${D_TYPE[$p]}" typed="${D_TYPED[$p]}" place="${D_PLACE[$p]}" i="${D_DOC[$p]}"
     # a log or a transcript is a record: no front matter needed, and its own when it has some
     [[ "$t" != log && "$t" != transcript ]] || continue
@@ -574,13 +574,13 @@ _doc_lint() {
     # that wrote it (rsm's, vrm's, cxm's: FORMAT.md 2.9.2)
     IFS="$US" read -ra keys <<< "${DOC_KEYS[$i]:-}" || true
     [[ "$t" != report && "$t" != release && "$t" != context ]] || keys=()
-    for key in ${keys[@]+"${keys[@]}"}; do
+    for key in "${keys[@]}"; do
       [[ "$key" != x-* ]] || continue
       _fmt_in "$key" "$FMT_DOC_FIELDS" || _lint "$p" 1 field warning "unknown field: $key"
     done
   done
   # [lint: untyped], a file in a home with no type at all
-  for p in ${DOC_UNTYPED[@]+"${DOC_UNTYPED[@]}"}; do
+  for p in "${DOC_UNTYPED[@]}"; do
     rel="${p%/*}"
     [[ "$p" == */* ]] || continue
     case "$rel" in notes|guides|reports|releases|context|"$DOC_ADR_DIR"|"$DOC_STD_DIR")
@@ -616,7 +616,7 @@ _doc_lint_frozen() {
   base=$(git -C "$FMT_SRC" log --reverse --format=%H -S"$DSM_OLD_TOOL-format: 2.1" -- README.md 2>/dev/null | awk 'NR == 1')
   [[ -n "$base" ]] || base=$(git -C "$FMT_SRC" log --reverse --format=%H -G'^format:[ \t]*["'"'"']?2\.[1-9]' -- "$DSM_STORE_FILE" 2>/dev/null | awk 'NR == 1')
   [[ -n "$base" ]] || base=$(git -C "$FMT_SRC" rev-parse -q --verify HEAD 2>/dev/null) || return 0
-  for p in ${DOCS[@]+"${DOCS[@]}"}; do _doc_frozen "$p" && frozen+=("$p"); done
+  for p in "${DOCS[@]}"; do _doc_frozen "$p" && frozen+=("$p"); done
   [[ ${#frozen[@]} -gt 0 ]] || return 0
   # one log when every path is printed as it is (no quoting) and the history is linear
   batch=1
@@ -726,7 +726,7 @@ _fmt_cmd_doc() {
   _fmt_load
   _doc_ready
   [[ "${CLI_OPT[front-matter]:-false}" != true ]] || fm=true
-  for p in ${DOCS[@]+"${DOCS[@]}"}; do
+  for p in "${DOCS[@]}"; do
     case "${D_TYPE[$p]}" in
       log|transcript) [[ "$all" == true || "$want" == *"${D_TYPE[$p]}"* ]] || continue ;;
     esac
@@ -734,7 +734,7 @@ _fmt_cmd_doc() {
   done
   declare -gA DOC_FM=()
   [[ -z "$fm" || ${#ps[@]} -eq 0 ]] || _doc_front_matters "${ps[@]}"
-  for p in ${ps[@]+"${ps[@]}"}; do rows+=("$(_doc_row "$p")"); done
+  for p in "${ps[@]}"; do rows+=("$(_doc_row "$p")"); done
   if [[ ${#rows[@]} -gt 0 ]]; then printf '%s\n' "${rows[@]}" | anfs_table; else anfs_table < /dev/null; fi
 }
 
@@ -781,7 +781,7 @@ _fmt_cmd_decision() {
   _fmt_load
   _doc_ready
   _doc_decisions
-  for k in ${DECS[@]+"${DECS[@]}"}; do
+  for k in "${DECS[@]}"; do
     [[ "${DEC_KIND[$k]}" == adr ]] || continue
     just="${JUSTIFIES[$k]:-}"
     rows+=("$(anfs_row "${DEC_ID[$k]}" "${DEC_DATE[$k]}" "${DEC_STATUS[$k]}" "${DEC_UNIT[$k]}" "${DEC_TITLE[$k]}" \
@@ -805,7 +805,7 @@ _doc_show_documents() {
       for p in ${DOCS_OF[$it]:-}; do [[ " ${ps[*]} " == *" $p "* ]] || ps+=("$p"); done
     done
   fi
-  for p in ${ps[@]+"${ps[@]}"}; do
+  for p in "${ps[@]}"; do
     case "${D_TYPE[$p]}" in log|transcript) continue ;; esac
     if [[ "${D_ATT[$p]}" == "$id" ]]; then rel=attached
     elif [[ " ${D_ITEMS[$p]} " == *" $id "* ]]; then rel=names

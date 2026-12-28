@@ -285,18 +285,18 @@ gitsrc_collect() {
   # which declarations are read
   _gitsrc_lists_prime organizations "${GITSRC_DEFAULT_LIST:-}" "${GITSRC_LIST:-}"
   gitsrc_read_list "${GITSRC_DEFAULT_LIST:-}"
-  local -a d_orgs=(${GITSRC_E_O_NAMES[@]+"${GITSRC_E_O_NAMES[@]}"})
+  local -a d_orgs=("${GITSRC_E_O_NAMES[@]}")
   gitsrc_read_list "${GITSRC_LIST:-}"
-  local -a m_orgs=(${GITSRC_E_O_NAMES[@]+"${GITSRC_E_O_NAMES[@]}"})
+  local -a m_orgs=("${GITSRC_E_O_NAMES[@]}")
   local -a all_orgs=() decl_orgs=()
   local -A seen=()
-  for o in ${m_orgs[@]+"${m_orgs[@]}"} ${d_orgs[@]+"${d_orgs[@]}"}; do
+  for o in "${m_orgs[@]}" "${d_orgs[@]}"; do
     [[ -z "${seen[$o]:-}" ]] || continue
     seen[$o]=1 all_orgs+=("$o")
   done
   [[ -z "${GITSRC_DEFAULT_LIST:-}" ]] || { files+=("$GITSRC_DEFAULT_LIST") layers+=(default) decl_orgs+=(""); }
   if [[ -n "${GITSRC_ORGS_DIR:-}" && -d "$GITSRC_ORGS_DIR" ]]; then
-    for o in ${all_orgs[@]+"${all_orgs[@]}"}; do
+    for o in "${all_orgs[@]}"; do
       f="$GITSRC_ORGS_DIR/$o.yml"
       [[ -f "$f" ]] || continue
       files+=("$f") layers+=(org) decl_orgs+=("$o")
@@ -305,7 +305,7 @@ gitsrc_collect() {
   files+=("${GITSRC_LIST:-}") layers+=(machine) decl_orgs+=("")
   local li; local -a decls=()
   for li in "${!files[@]}"; do [[ -z "${decl_orgs[$li]}" ]] || decls+=("${files[$li]}"); done
-  _gitsrc_lists_prime sources ${decls[@]+"${decls[@]}"}
+  _gitsrc_lists_prime sources "${decls[@]}"
   for f in "${files[@]}"; do
     t=""
     [[ -z "$f" || ! -f "$f" ]] || { IFS= read -r -d '' t < "$f" || true; }
@@ -323,7 +323,7 @@ gitsrc_collect() {
   local -a ids=() s_org=() s_lab=() s_origin=() s_ref=() s_clone=() s_lay=() s_mine=() s_rank=()
   local li i k id lay rank
   # every organisation's default source, first in it
-  for o in ${all_orgs[@]+"${all_orgs[@]}"}; do
+  for o in "${all_orgs[@]}"; do
     gitsrc_name_ok "$o" || { _gitsrc_warn "'$o' is not an organisation's label (letters, digits, . _ -); ignoring it"; continue; }
     i=${#ids[@]} id="$o/$GITSRC_DEFAULT_DIR"
     s_at[$id]=$i
@@ -380,8 +380,8 @@ gitsrc_collect() {
   # the tool's own (its default list's) last
   local n=0
   local -A in_def=()
-  for o in ${d_orgs[@]+"${d_orgs[@]}"}; do in_def[$o]=1; done
-  for o in ${all_orgs[@]+"${all_orgs[@]}"}; do
+  for o in "${d_orgs[@]}"; do in_def[$o]=1; done
+  for o in "${all_orgs[@]}"; do
     o_pos[$o]=$n; n=$((n + 1))
     [[ -z "${in_def[$o]:-}" ]] || o_pos[$o]=$((100000 + n))
   done
@@ -389,7 +389,7 @@ gitsrc_collect() {
   # every collect; a priority as printf's %d reads it)
   local -a oorder=() order=() k1=() k2=() k3=()
   local f1 f2 f3 j q
-  for o in ${all_orgs[@]+"${all_orgs[@]}"}; do
+  for o in "${all_orgs[@]}"; do
     [[ -n "${s_at[$o/$GITSRC_DEFAULT_DIR]+x}" ]] || continue
     if [[ -n "${o_prio[$o]:-}" ]]; then f1=0; printf -v f2 '%d' "${o_prio[$o]}"; else f1=1 f2=0; fi
     f3="${o_pos[$o]}" j=${#oorder[@]}
@@ -401,7 +401,7 @@ gitsrc_collect() {
   done
   local -A o_rank=()
   n=0
-  for o in ${oorder[@]+"${oorder[@]}"}; do o_rank[$o]=$n; n=$((n + 1)); done
+  for o in "${oorder[@]}"; do o_rank[$o]=$n; n=$((n + 1)); done
   # by organisation, then rank (a tie by the index, as text)
   k1=() k2=()
   for i in "${!ids[@]}"; do
@@ -420,7 +420,7 @@ gitsrc_collect() {
   GITSRC_O_LAYERS=() GITSRC_O_MINE=()
   declare -gA GITSRC_KLAY=()
   for k in "${!klay[@]}"; do GITSRC_KLAY[$k]="${klay[$k]}"; done
-  for o in ${oorder[@]+"${oorder[@]}"}; do
+  for o in "${oorder[@]}"; do
     GITSRC_O_NAMES+=("$o") GITSRC_O_ORIGINS+=("${o_origin[$o]:-$o}") GITSRC_O_RESOLVE+=("${o_res[$o]:-explicit}")
     GITSRC_O_PRIOS+=("${o_prio[$o]:-}") GITSRC_O_UIS+=("${o_ui[$o]:-}") GITSRC_O_LAYERS+=("${o_lay[$o]:-machine}")
     GITSRC_O_MINE+=("${o_mine[$o]:-}")
@@ -428,7 +428,7 @@ gitsrc_collect() {
   GITSRC_NAMES=() GITSRC_URLS=() GITSRC_ORIGINS=() GITSRC_RESOLVE=() GITSRC_REFS=() GITSRC_PRIOS=()
   GITSRC_UIS=() GITSRC_LAYERS=() GITSRC_ORGS=() GITSRC_MINE=() GITSRC_CLONES=()
   local origin
-  for i in ${order[@]+"${order[@]}"}; do
+  for i in "${order[@]}"; do
     o="${s_org[$i]}"
     origin="${s_origin[$i]}"
     [[ -n "$origin" ]] || { if [[ "${s_lab[$i]}" == "$GITSRC_DEFAULT_DIR" ]]; then origin="$GITSRC_DEFAULT_ORIGIN"; else origin="${s_lab[$i]}"; fi; }
@@ -677,7 +677,7 @@ gitsrc_list() {
   gitsrc_list_rows > "$rows"
   anfs_table < "$rows"
   rm -f -- "$rows"
-  for h in ${GITSRC_HOOKS_MISSING[@]+"${GITSRC_HOOKS_MISSING[@]}"}; do
+  for h in "${GITSRC_HOOKS_MISSING[@]}"; do
     IFS=$'\t' read -r -a part <<< "$h"
     _gitsrc_hooks_warn "${part[@]}"
   done
@@ -1780,7 +1780,7 @@ gitsrc_update() {
   local -a ids=()
   local w
   for w in "$@"; do gitsrc_subdir "$w"; ids+=("$REPLY"); done
-  set -- ${ids[@]+"${ids[@]}"}
+  set -- "${ids[@]}"
   local wanted=" $* " all_updated=true i repo_url repo_name dir ref line skipped=() failed=() kept=()
 
   if $GITSRC_DRY; then _gitsrc_update_plan "$auto" "$@"; return; fi
@@ -1947,7 +1947,7 @@ gitsrc_update() {
     gitsrc_view_sync
     local -a again=()
     ! $auto || again+=(--auto)
-    _GITSRC_UPDATE_DEPTH=1 gitsrc_update ${again[@]+"${again[@]}"} "${newer[@]}" || all_updated=false
+    _GITSRC_UPDATE_DEPTH=1 gitsrc_update "${again[@]}" "${newer[@]}" || all_updated=false
   fi
 
   if $auto && [[ ${#kept[@]} -gt 0 ]]; then
@@ -2329,17 +2329,17 @@ _gitsrc_view_events() {
     n[$a]=1 no+=("$a")
   done <<< "$5"
   p=0
-  for a in ${oo[@]+"${oo[@]}"}; do [[ -z "${n[$a]:-}" ]] || orank[$a]=$((++p)); done
+  for a in "${oo[@]}"; do [[ -z "${n[$a]:-}" ]] || orank[$a]=$((++p)); done
   p=0
-  for a in ${no[@]+"${no[@]}"}; do [[ -z "${o[$a]:-}" ]] || nrank[$a]=$((++p)); done
-  for a in ${oo[@]+"${oo[@]}"}; do
+  for a in "${no[@]}"; do [[ -z "${o[$a]:-}" ]] || nrank[$a]=$((++p)); done
+  for a in "${oo[@]}"; do
     [[ -z "${n[$a]:-}" ]] || continue
     kv=()
     for k in "${kl[@]}"; do kv+=("$k=${o[$a.$k]}"); done
     anfs_event_log --machine "$noun.removed" "$a" "${kv[@]}"
   done
   p=0
-  for a in ${no[@]+"${no[@]}"}; do
+  for a in "${no[@]}"; do
     p=$((p + 1))
     if [[ -z "${o[$a]:-}" ]]; then
       kv=()

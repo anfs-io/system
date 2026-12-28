@@ -512,7 +512,7 @@ _upgrade_survey() {
   else
     for svc in "$@"; do ids+=("$(svc_find "$svc")"); done
   fi
-  for id in ${ids[@]+"${ids[@]}"}; do
+  for id in "${ids[@]}"; do
     load_env "$id" || { anfs_warn "$id: its environment does not load (pcm validate installed $(svc_name "$id"))"; continue; }
     n=$(tag_vars "$id" | wc -l | tr -d ' ')
     while IFS='|' read -r var repo; do
@@ -526,14 +526,14 @@ _upgrade_survey() {
       case "$UP_STATUS" in minor|major) [[ -n "$up" ]] || up="$id" ;; esac
     done < <(tag_vars "$id")
   done
-  printf '%s' "$saved" | _outdated_save ${products[@]+"${products[@]}"} ||
+  printf '%s' "$saved" | _outdated_save "${products[@]}" ||
     anfs_warn "could not write $(tilde "$(pcm_outdated_file)"): pcm validate keeps what it had"
   if anfs_json_on || [[ "${ANFS_TABLE:-}" == json ]]; then
     printf '{"services":%s}\n' "$(printf '%s' "$out" | ANFS_TABLE=json anfs_table "${CLI_TABLE_HEADS[upgrade]}" "${CLI_TABLE_KEYS[upgrade]}")"
     return 0
   fi
   printf '%s' "$out" | anfs_table "${CLI_TABLE_HEADS[upgrade]}" "${CLI_TABLE_KEYS[upgrade]}"
-  for line in ${notes[@]+"${notes[@]}"}; do anfs_note "$line"; done
+  for line in "${notes[@]}"; do anfs_note "$line"; done
   [[ -z "$up" ]] || anfs_next "pcm upgrade -n $(svc_name "$up")"
 }
 
@@ -731,7 +731,7 @@ cmd_upgrade() {
 
   # A dependent running would lose its database under it
   local d running_deps=""
-  for d in ${UP_DEPENDENTS[@]+"${UP_DEPENDENTS[@]}"}; do
+  for d in "${UP_DEPENDENTS[@]}"; do
     [[ -z "$(project_containers "$d")" ]] || running_deps+=" $(svc_name "$d")"
   done
   [[ -z "$running_deps" ]] ||

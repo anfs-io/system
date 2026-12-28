@@ -12,7 +12,7 @@
 # lexically (ASCII), a number below a word, and a shorter list below a longer one it begins.
 # A part that is not a number compares as text, so an odd version still has an order.
 #
-# Like everything in lib/anfs/: functions only. Bash 3.2 safe (install.sh sources it there too).
+# Like everything in lib/anfs/: functions only, the bash floor (5.2: lib/anfs/bash.sh).
 
 anfs_version_cmp() {
   local a="${1#v}" b="${2#v}" ar br ap="" bp="" i n x y

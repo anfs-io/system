@@ -339,7 +339,7 @@ stack_have_load() {
     fi
   done
   [[ ${#pids[@]} -eq 0 ]] || wait "${pids[@]}" || true
-  for kind in ${run[@]+"${run[@]}"}; do
+  for kind in "${run[@]}"; do
     if [[ -n "$tmp" ]]; then json=$(< "$tmp/$kind")
     else json=$(_stack_have_list "$kind" "$(stack_bin "$kind")" 2>/dev/null) || json=""
     fi
@@ -693,7 +693,7 @@ stack_install() {
   # failed; anfs says what each resource is now
   local -a names=()
   for line in "${rows[@]}"; do IFS="$_STACK_US" read -r k r s f <<< "$line"; names+=("$r"); done
-  anfs_item_width ${names[@]+"${names[@]}"}
+  anfs_item_width "${names[@]}"
   STACK_DONE=0 STACK_FAILED=() STACK_SAID=() STACK_NEEDS_SUDO=false
 
   # The records: what each one held already (before is never flipped to false), and what was
@@ -733,7 +733,7 @@ stack_install() {
         # failure, not a tool missing
         local t fp=""
         t=$(stack_tool "$k")
-        for r in ${STACK_FAILED[@]+"${STACK_FAILED[@]}"}; do
+        for r in "${STACK_FAILED[@]}"; do
           [[ "$r" == "$t" || "$r" == */"$t" ]] && { fp="$r"; break; }
         done
         [[ -z "$fp" ]] ||
@@ -779,7 +779,7 @@ stack_install() {
         IFS="$_STACK_US" read -r kk r s f <<< "$line"
         [[ "$kk" != "$k" ]] || claimed+=("$r")
       done
-      _stack_report "$k" ${claimed[@]+"${claimed[@]}"}
+      _stack_report "$k" "${claimed[@]}"
     elif [[ ${#items[@]} -gt 0 ]]; then
       if ! _stack_install_kind "$k" "${items[@]}"; then
         rc=1
@@ -939,7 +939,7 @@ _stack_apply_status() {
   done
   local cmd
   local -a items
-  for cmd in ${cmds[@]+"${cmds[@]}"}; do
+  for cmd in "${cmds[@]}"; do
     [[ -n "${by[$cmd]:-}" ]] || continue
     read -ra items <<< "${by[$cmd]}"
     local verb=started one=0
@@ -1037,7 +1037,7 @@ stack_remove() {
     any=true
   done
   $any || echo "  nothing to remove"
-  for line in ${keep[@]+"${keep[@]}"}; do printf '  keep   %s\n' "$line"; done
+  for line in "${keep[@]}"; do printf '  keep   %s\n' "$line"; done
 
   local rc=0 bin
   local -a items
@@ -1173,7 +1173,7 @@ stack_show() {
       st=$(_stack_status "$d")
       anfs_row "$d" stacks "" "$st" "$by"
     done
-    for line in ${rows[@]+"${rows[@]}"}; do
+    for line in "${rows[@]}"; do
       IFS="$_STACK_US" read -r k r s f <<< "$line"
       stack_actual "$k" "$r" || true
       anfs_row "$r" "$k" "$s" "$REPLY" "$f"

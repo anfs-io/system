@@ -138,7 +138,7 @@ _anfs_commit_repo() {
     local tr
     local -a parts=()
     IFS=';' read -ra parts <<< "$ANFS_COMMIT_TRAILERS"
-    for tr in ${parts[@]+"${parts[@]}"}; do
+    for tr in "${parts[@]}"; do
       tr="${tr#"${tr%%[![:space:]]*}"}" tr="${tr%"${tr##*[![:space:]]}"}"
       [[ -z "$tr" ]] || trailers+=(--trailer "$tr")
     done
@@ -147,7 +147,7 @@ _anfs_commit_repo() {
     _anfs_commit_refused "not committed in $shown: git add failed"
     return 1
   fi
-  if ! git -C "$top" commit -q --only -m "$msg" ${trailers[@]+"${trailers[@]}"} -- "${exist[@]}" </dev/null >/dev/null 2>&1; then
+  if ! git -C "$top" commit -q --only -m "$msg" "${trailers[@]}" -- "${exist[@]}" </dev/null >/dev/null 2>&1; then
     # what add staged is taken back, so the repository is as the command left it
     git -C "$top" reset -q -- "${exist[@]}" </dev/null >/dev/null 2>&1 || true
     _anfs_commit_refused "not committed in $shown: git commit failed (its hooks?)"

@@ -117,7 +117,7 @@ while [[ $# -gt 0 ]]; do
   esac
   shift
 done
-set -- ${pre[@]+"${pre[@]}"} "$@"
+set -- "${pre[@]}" "$@"
 
 # Subcommand dispatch; pcm alone is the short overview (cli.sh's bare help)
 [[ $# -gt 0 ]] || { cli_dispatch; exit; }

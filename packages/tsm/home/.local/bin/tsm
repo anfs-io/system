@@ -231,7 +231,7 @@ cmd_render() {
   build_join_flags
   # lib/anfs/detail.sh; the flags as lists in --json, the ownership a word and what it means
   local -a join_flags
-  join_flags=(${TS_FLAGS[@]+"${TS_FLAGS[@]}"})
+  join_flags=("${TS_FLAGS[@]}")
   anfs_field hostname "$CFG_HOSTNAME"
   anfs_field config "$TSM_CONFIG"
   anfs_field join "tailscale up --auth-key=<TS_AUTHKEY> ${TS_FLAGS[*]:-}"
@@ -244,8 +244,8 @@ cmd_render() {
   fi
   # shellcheck disable=SC2086 # the tags, one word each
   anfs_items tags $CFG_TAGS
-  anfs_items join_flags ${join_flags[@]+"${join_flags[@]}"}
-  anfs_items apply_flags ${TS_FLAGS[@]+"${TS_FLAGS[@]}"}
+  anfs_items join_flags "${join_flags[@]}"
+  anfs_items apply_flags "${TS_FLAGS[@]}"
   anfs_detail
 }
 
@@ -412,7 +412,7 @@ cmd_serve_apply() {
     [[ "$(ts_serve_admin_how)" != sudo ]] || how=(sudo)
   fi
   local entry
-  for entry in ${decl[@]+"${decl[@]}"}; do
+  for entry in "${decl[@]}"; do
     IFS=$'\t' read -r port path target <<< "$entry"
     # shellcheck disable=SC2016
     cur=$(P=":$port" H="$path" yq -p json -r '(.Web // {}) | to_entries | .[] |
@@ -445,7 +445,7 @@ cmd_serve_apply() {
   while IFS=$'\t' read -r hp path target; do
     [[ -n "$hp" ]] || continue
     port="${hp##*:}"
-    _serve_declared "$port" "$path" ${decl[@]+"${decl[@]}"} && continue
+    _serve_declared "$port" "$path" "${decl[@]}" && continue
     anfs_item ":$port$path" kept "$target: served, not in $(anfs_display "$file"); left as is"
   done < <(yq -p json -r '(.Web // {}) | to_entries | .[] | .key as $hp | (.value.Handlers // {}) |
     to_entries | .[] | [$hp, .key, (.value.Proxy // .value.Path // .value.Text // "")] | @tsv' <<< "$live" 2>/dev/null || true)
@@ -597,9 +597,9 @@ run_up() {
   if [[ "$mode" == "file" ]]; then
     # An anonymous pipe, not a file: the key is never written to any filesystem and the
     # fd dies with the process, so it reaches neither argv nor disk.
-    ts_relay "$key" "$err" up --auth-key=file:/dev/fd/3 ${TS_FLAGS[@]+"${TS_FLAGS[@]}"} 3< <(printf '%s' "$key") || rc=$?
+    ts_relay "$key" "$err" up --auth-key=file:/dev/fd/3 "${TS_FLAGS[@]}" 3< <(printf '%s' "$key") || rc=$?
   else
-    ts_relay "$key" "$err" up --auth-key="$key" ${TS_FLAGS[@]+"${TS_FLAGS[@]}"} || rc=$?
+    ts_relay "$key" "$err" up --auth-key="$key" "${TS_FLAGS[@]}" || rc=$?
   fi
   if (( rc != 0 )) && is_access_denied "$err"; then
     rm -f "$err"
@@ -643,7 +643,7 @@ cmd_apply() {
     printf 'would run: tailscale set %s\n' "${TS_FLAGS[*]:-}"
     return 0
   fi
-  ts_relay "${TS_AUTHKEY:-}" /dev/null set ${TS_FLAGS[@]+"${TS_FLAGS[@]}"}
+  ts_relay "${TS_AUTHKEY:-}" /dev/null set "${TS_FLAGS[@]}"
 }
 
 # ---------------------------------------------------------------------------

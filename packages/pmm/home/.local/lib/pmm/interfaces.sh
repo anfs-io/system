@@ -205,7 +205,7 @@ ifaces_drift() {
     [[ -z "$addr" || "$addr" == "${oa[$net]}" ]] || echo "$net: $(_iface_addr "${oa[$net]}") -> $addr"
     [[ -z "$mac" || "$mac" == "${om[$net]}" ]] || echo "$net: ${om[$net]} -> $mac"
   done < <(iface_defs "$id")
-  for net in ${oldo[@]+"${oldo[@]}"}; do
+  for net in "${oldo[@]}"; do
     if [[ -n "${dn[$net]:-}" ]]; then ocommon+=("$net")
     else echo "removed $net$([[ "${oa[$net]}" == - ]] || echo " ${oa[$net]}")"
     fi

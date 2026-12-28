@@ -249,14 +249,3 @@ has() { case $'\n'"$1" in *$'\n'"$2"$'\n'*) return 0 ;; esac; return 1; }
   [ "$ANFS_MF_LINKS" = $'.toolrc\ndocs\n' ]
 }
 
-@test "parses and runs under /bin/bash 3.2" {
-  [[ -x /bin/bash ]] || skip "no /bin/bash"
-  yml "links:" "  - .local/lib/x/" "  - {path: .ssh/config.d/99-op.conf, platforms: [linux]}" "  - {src: ~/v, dest: v}" "files: [system.list]"
-  run /bin/bash -c 'set -euo pipefail; source "$1"; source "$2"
-    rows=$(anfs_manifest_read "$3")
-    anfs_manifest_plan "$rows" "$4" macos
-    printf "%s|%s|%s|%s\n" "$ANFS_MF_DIRS" "$ANFS_MF_COPIES" "$ANFS_MF_SRCS" "$ANFS_MF_OFF"' _ \
-    "$LIBDIR/link.sh" "$LIBDIR/manifest.sh" "$YML" "$TREE"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *".local/lib/x"*"system.list"*"v	$HOME/v"*".ssh/config.d/99-op.conf	linux"* ]]
-}

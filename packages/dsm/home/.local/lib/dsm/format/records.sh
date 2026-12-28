@@ -23,7 +23,7 @@
 _rec_in_store() {
   local t
   _rec_types
-  for t in ${REC_TYPES[@]+"${REC_TYPES[@]}"}; do [[ ! -d "$1/${REC_DIR[$t]}" ]] || return 0; done
+  for t in "${REC_TYPES[@]}"; do [[ ! -d "$1/${REC_DIR[$t]}" ]] || return 0; done
   return 1
 }
 
@@ -33,7 +33,7 @@ _rec_noun_sql() {
   local t
   _rec_types
   REPLY="CASE $1"
-  for t in ${REC_TYPES[@]+"${REC_TYPES[@]}"}; do REPLY+=" WHEN '${t//\'/\'\'}' THEN '${REC_NOUN[$t]//\'/\'\'}'"; done
+  for t in "${REC_TYPES[@]}"; do REPLY+=" WHEN '${t//\'/\'\'}' THEN '${REC_NOUN[$t]//\'/\'\'}'"; done
   REPLY+=" END"
 }
 
@@ -87,7 +87,7 @@ _rec_type_of() {
   REPLY=""
   [[ "$p" == */* ]] || return 1
   _rec_types
-  for t in ${REC_TYPES[@]+"${REC_TYPES[@]}"}; do
+  for t in "${REC_TYPES[@]}"; do
     [[ "${p%/*}" == "${REC_DIR[$t]}" ]] || continue
     # shellcheck disable=SC2053 # the glob is the declaration's
     [[ "$base" == ${REC_GLOB[$t]} ]] || continue
@@ -237,10 +237,10 @@ _rec_find() {
   fi
   # whether each type's record holds its word, as SQL over fields
   local hold="CASE type"
-  for t in ${REC_TYPES[@]+"${REC_TYPES[@]}"}; do _idx_q "$t"; hold+=" WHEN $REPLY THEN (${REC_AHOLD_SQL[$t]})"; done
+  for t in "${REC_TYPES[@]}"; do _idx_q "$t"; hold+=" WHEN $REPLY THEN (${REC_AHOLD_SQL[$t]})"; done
   hold+=" ELSE 1 END"
   local latest="CASE type"
-  for t in ${REC_TYPES[@]+"${REC_TYPES[@]}"}; do
+  for t in "${REC_TYPES[@]}"; do
     [[ -n "${REC_ALATEST[$t]}" ]] || continue
     _idx_q "$t"; latest+=" WHEN $REPLY THEN CAST(json_extract(fields, '\$.${REC_ALATEST[$t]}') AS TEXT)"
   done
@@ -253,7 +253,7 @@ _rec_find() {
   # an attachment of a record (<dir>/<id>-<slug>.<part>.md, <dir>/<id>.qa.yml): its record's id
   local att="" ad="${rel%/*}" ab="${rel##*/}"
   if [[ -n "$rel" ]]; then
-    for t in ${REC_TYPES[@]+"${REC_TYPES[@]}"}; do
+    for t in "${REC_TYPES[@]}"; do
       [[ "$ad" == "${REC_DIR[$t]}" ]] || continue
       if [[ "${REC_IDRULE[$t]}" == prefix && "$ab" =~ ^($FMT_ID_PAT)([-.]|$) ]]; then att="${BASH_REMATCH[1]}"
       elif [[ "$ab" == *.* ]]; then att="${ab%%.*}"
@@ -618,7 +618,7 @@ _rec_cmd_update() {
       FL=("${fm[@]}" "" "${bl[@]}")
     fi
   fi
-  for a in ${sets[@]+"${sets[@]}"}; do
+  for a in "${sets[@]}"; do
     k="${a%%=*}" v="${a#*=}"
     [[ "$v" != - ]] || v=""
     [[ -z "$v" || "$v" =~ ^[\[\{\"\'] ]] || v=$(_fmt_yaml_scalar "$v")
@@ -707,7 +707,7 @@ _rec_cmd_list() {
   if [[ "${CLI_OPT[up]:-false}" == true ]]; then
     [[ -z "${CLI_OPT[at]:-}" ]] || cli_usage_err "--at reads one store's past: not with --up"
     _store_chain "${FMT_PI:-}"
-    chain=(${CHAIN[@]+"${CHAIN[@]}"})
+    chain=("${CHAIN[@]}")
     [[ ${#chain[@]} -gt 0 ]] || chain=("")
   fi
   _index_lib
@@ -905,8 +905,8 @@ _rec_at_db() {
   sha=$(git -C "$FMT_SRC" rev-parse -q --verify "$at^{commit}" 2>/dev/null) ||
     anfs_fail_next 1 "git -C $(anfs_display "$FMT_SRC") log" "--at $at: no commit of the store"
   _dsm_tmpdir dsm-at; REC_AT_TMP="$REPLY" REC_AT_REAL="$FMT_SRC" REC_AT_DB0="${IDX_DB:-}"
-  for t in ${REC_TYPES[@]+"${REC_TYPES[@]}"}; do _fmt_in "${REC_DIR[$t]}" "${dirs[*]:-}" || dirs+=("${REC_DIR[$t]}"); done
-  while IFS= read -r t; do paths+=("$t"); done < <(git -C "$FMT_SRC" ls-tree --name-only "$sha" -- ${dirs[@]+"${dirs[@]}"} 2>/dev/null)
+  for t in "${REC_TYPES[@]}"; do _fmt_in "${REC_DIR[$t]}" "${dirs[*]:-}" || dirs+=("${REC_DIR[$t]}"); done
+  while IFS= read -r t; do paths+=("$t"); done < <(git -C "$FMT_SRC" ls-tree --name-only "$sha" -- "${dirs[@]}" 2>/dev/null)
   mkdir -p "$REC_AT_TMP/tree" "$REC_AT_TMP/x"
   if [[ ${#paths[@]} -gt 0 ]]; then
     git -C "$FMT_SRC" archive "$sha" -- "${paths[@]}" | tar -x -C "$REC_AT_TMP/tree" ||
@@ -922,7 +922,7 @@ _rec_at_db() {
     [[ ${#recs[@]} -eq 0 ]] || _idx_records_script "${recs[@]}"
     # every file of the tree (the records' files beside them: --keys files)
     printf 'CREATE TABLE at_files(path TEXT PRIMARY KEY);\n'
-    for t in ${files[@]+"${files[@]}"}; do _idx_q "$t"; printf 'INSERT INTO at_files VALUES (%s);\n' "$REPLY"; done
+    for t in "${files[@]}"; do _idx_q "$t"; printf 'INSERT INTO at_files VALUES (%s);\n' "$REPLY"; done
   } > "$REC_AT_TMP/script.sql"
   (cd "$REC_AT_TMP/x" && _idx_sql < "$REC_AT_TMP/script.sql") >/dev/null 2>"$REC_AT_TMP/err" ||
     { anfs_warn "--at $at: $(head -3 "$REC_AT_TMP/err")"; rm -rf -- "$REC_AT_TMP"; FMT_SRC="$REC_AT_REAL"; return 1; }
@@ -953,12 +953,12 @@ _rec_cmd_show() {
     FMT_SRC="${P_SCANON[$k]}" FMT_PI="$k" ref="$RE_T" src0="$FMT_SRC" pi0="$k"
   elif [[ "${CLI_OPT[up]:-false}" == true ]]; then
     # --up: any ref in the stores above this one too, nearest first
-    if [[ -n "${FMT_PI:-}" ]]; then _store_chain "$FMT_PI"; chain=(${CHAIN[@]+"${CHAIN[@]:1}"}); fi
+    if [[ -n "${FMT_PI:-}" ]]; then _store_chain "$FMT_PI"; chain=("${CHAIN[@]:1}"); fi
   elif _rec_chain "$ref"; then chain=("${CHAIN[@]:1}")
   fi
   if _rec_find "$ref"; then found=true
   else
-    for j in ${chain[@]+"${chain[@]}"}; do
+    for j in "${chain[@]}"; do
       FMT_SRC="${P_SCANON[$j]}" FMT_PI="$j"
       _rec_in_store "$FMT_SRC" || continue
       if _rec_find "$ref"; then found=true; break; fi
@@ -990,7 +990,7 @@ _rec_chain() {
   [[ -n "${REF_PFX[$p]:-}" ]] || return 1
   if [[ -n "${FMT_PI:-}" ]]; then _store_chain "$FMT_PI"; near=("${CHAIN[@]}"); fi
   CHAIN=("${FMT_PI:-}")
-  for c in ${near[@]+"${near[@]:1}"}; do [[ " ${REF_PFX[$p]} " != *" $c "* ]] || CHAIN+=("$c"); done
+  for c in "${near[@]:1}"; do [[ " ${REF_PFX[$p]} " != *" $c "* ]] || CHAIN+=("$c"); done
   for c in ${REF_PFX[$p]}; do
     [[ "$c" == "${FMT_PI:-}" || " ${CHAIN[*]:1} " == *" $c "* ]] || CHAIN+=("$c")
   done
@@ -1034,7 +1034,7 @@ _rec_show_found() {
     _fmt_in "$f" "${att[*]:-}" || att+=("$f")
   done
   shopt -u nullglob
-  anfs_items files ${att[@]+"${att[@]}"}
+  anfs_items files "${att[@]}"
   # the documents attached to it or naming it, read alone (index.sh's)
   declare -p I_UNIT &>/dev/null || declare -gA I_UNIT=()
   _idx_show_docs "$id" records || anfs_fail 1 "$id: its documents could not be read"
@@ -1085,7 +1085,7 @@ _rec_cmd_branches() {
   IFS="$RS" read -ra repos <<< "${P_RCANON[$FMT_PI]}"
   local seen=" ${P_SCOMMON[$FMT_PI]} "
   {
-    for r in ${repos[@]+"${repos[@]}"}; do
+    for r in "${repos[@]}"; do
       [[ -n "$r" && -d "$r" ]] || continue
       _locate "$r" || continue
       [[ "$seen" != *" $L_COMMON "* ]] || continue
@@ -1106,7 +1106,7 @@ _rec_cmd_branches() {
         local -a vl=()
         while IFS="$US" read -r _ vals; do
           IFS="$RS" read -ra vl <<< "$vals" || true
-          for v in ${vl[@]+"${vl[@]}"}; do
+          for v in "${vl[@]}"; do
             v="${v//[[:space:]]/}"
             [[ -n "$v" ]] || continue
             _fmt_in "$v" "$unm" || unm+="${unm:+ }$v"

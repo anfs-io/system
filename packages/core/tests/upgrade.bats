@@ -97,7 +97,7 @@ t() {
     XDG_CONFIG_HOME="$CFG" XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$STATE" \
     XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run" ANFS_EVENT_LOG=off USER=tester STUB="$STUB" \
     ANFS_SERVICE_OS=macos ANFS_NOTIFY_CMD='printf "%s|%s\n" "$ANFS_NOTIFY_TITLE" "$ANFS_NOTIFY_MESSAGE" >> "$STUB/notified"' \
-    ${vars[@]+"${vars[@]}"} "${BIN:-$SRC/distro/bin}/anfs" "$@"
+    "${vars[@]}" "${BIN:-$SRC/distro/bin}/anfs" "$@"
 }
 
 # The timer installed: its unit file where anfs/updates writes it (macOS)

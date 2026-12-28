@@ -140,7 +140,7 @@ _ppm_by_plan() {
   local i j layer name spec d
   for i in "${!RESOLVE_ORDER[@]}"; do
     layer="${RESOLVE_ORDER[$i]}" name="${layer##*/}"
-    for spec in ${EXPANDED_PACKAGES[@]+"${EXPANDED_PACKAGES[@]}"}; do
+    for spec in "${EXPANDED_PACKAGES[@]}"; do
       if [[ "$spec" == "$layer" || ( "$spec" != */* && "$spec" == "$name" ) ]]; then
         _ppm_by_add "$layer" "$PPM_CLAIM"
       fi
@@ -348,7 +348,7 @@ cmd_prune() {
   fi
   anfs_confirm "prune removes ${#PPM_PRUNE[@]} packages nobody asks for" "Remove them?"
   remover "${PPM_PRUNE[@]}"
-  _ppm_callback_invoke package.removed ${PPM_REMOVED[@]+"${PPM_REMOVED[@]}"}
+  _ppm_callback_invoke package.removed "${PPM_REMOVED[@]}"
   _remove_undo_say
   flush_user_messages
   return "${PPM_REMOVE_RC:-0}"

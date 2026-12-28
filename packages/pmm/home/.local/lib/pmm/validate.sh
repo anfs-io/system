@@ -338,7 +338,7 @@ cli_validate_machine() {
       ids+=("$id")
     done
   fi
-  for id in ${ids[@]+"${ids[@]}"}; do _pmm_v_machine "$id"; done
+  for id in "${ids[@]}"; do _pmm_v_machine "$id"; done
   return 0
 }
 
@@ -357,7 +357,7 @@ cli_validate_network() {
       nets+=("$id")
     done
   fi
-  for id in ${nets[@]+"${nets[@]}"}; do
+  for id in "${nets[@]}"; do
     _v_begin "$id" network "$PMM_NETWORKS_FILE"
     validate_network "$id" || true
     _v_end

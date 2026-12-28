@@ -249,7 +249,7 @@ _tart_run() {  # <vm> <log> [tart run args...]
   case "${TART_GUI:-}" in window) ui=() ;; vnc) ui=(--vnc) ;; esac
   # nohup runs tart itself, not the sandbox's tart above
   anfs_host_ok "tart run $vm (its VMs are the host's, in ~/.tart)" || exit 1
-  nohup tart run ${ui[@]+"${ui[@]}"} "$@" "$vm" > "$log" 2>&1 &
+  nohup tart run "${ui[@]}" "$@" "$vm" > "$log" 2>&1 &
   echo $!
 }
 
@@ -381,9 +381,9 @@ tart_test() {
   tart clone "$built" "$vm"
   local -a shares=()
   mapfile -t shares < <(img_list "$id" .shares)
-  _tart_dirs ${shares[@]+"${shares[@]}"}
+  _tart_dirs "${shares[@]}"
   echo "== test $id (tart, $key) with $(tilde "$script")"
-  pid=$(_tart_run "$vm" "$log/test.log" ${TART_DIRS[@]+"${TART_DIRS[@]}"}) || exit 1
+  pid=$(_tart_run "$vm" "$log/test.log" "${TART_DIRS[@]}") || exit 1
   if ip=$(tart ip "$vm" --wait 180 2>/dev/null) && _tart_wait 300 _tart_ssh "$sshkey" "$ip" "$user" true; then
     # test.sh is a shell script: the sh provisioner runs it, as it does a .sh step. The copy is
     # deleted below, and the askpass helper with it

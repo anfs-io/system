@@ -286,7 +286,7 @@ anfs_webpush_send() {
   # the token is no secret of ours (it proves the key, it is not the key) but stays out of argv:
   # curl reads it from a file (-H @file, curl 7.55)
   printf 'Authorization: vapid t=%s, k=%s\n' "$jwt" "$pub" > "$WP_DIR/auth"
-  WP_CODE=$(curl -sS -o "$WP_DIR/response" -w '%{http_code}' --max-time 10 -X POST ${h[@]+"${h[@]}"} \
+  WP_CODE=$(curl -sS -o "$WP_DIR/response" -w '%{http_code}' --max-time 10 -X POST "${h[@]}" \
     -H "@$WP_DIR/auth" --data-binary "@$WP_DIR/body" -- "$endpoint" 2>"$WP_DIR/err" </dev/null) || rc=$?
   case "$WP_CODE" in
     201|202) _wp_done; return 0 ;;

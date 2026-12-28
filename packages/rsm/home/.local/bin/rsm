@@ -293,7 +293,7 @@ cmd_show() {
   local k v
   while IFS=$'\t' read -r k v; do anfs_field "$k" "$v"; done < <(jq -r '.severity | to_entries[] | [.key, .value] | @tsv' <<< "$eff")
   anfs_group_end
-  anfs_items shadows ${RD_SHADOWS[@]+"${RD_SHADOWS[@]}"}
+  anfs_items shadows "${RD_SHADOWS[@]}"
   anfs_detail
 }
 
@@ -563,7 +563,7 @@ _rs_run_due() {
   fi
   anfs_item_width 56
   _rs_now; now="$REPLY"
-  for s in ${stores[@]+"${stores[@]}"}; do
+  for s in "${stores[@]}"; do
     if [[ "$s" != "${RS_NAME:-}" ]]; then
       out=$(dsm store show "$s" --json </dev/null) && _rs_use "$out" || { anfs_warn "$s: dsm store show failed"; bad=1; continue; }
     fi

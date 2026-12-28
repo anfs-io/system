@@ -714,7 +714,7 @@ _anfs_up_failed() {
   if (( ${#UP_ROLLED[@]} )); then
     outcome=upgrade.rolled-back
     _anfs_up_event upgrade.rolled-back run="$UP_RUN" rolled="$(_anfs_up_join "${UP_ROLLED[@]}")" \
-      kept="$(_anfs_up_join ${UP_KEPT[@]+"${UP_KEPT[@]}"})"
+      kept="$(_anfs_up_join "${UP_KEPT[@]}")"
   fi
   _anfs_up_last "${outcome#upgrade.}" "$step" "$err"
   anfs_callback_invoke anfs "$outcome" "$UP_RUN"

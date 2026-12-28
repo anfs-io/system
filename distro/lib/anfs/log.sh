@@ -444,7 +444,7 @@ anfs_run_log() {
   : >> "$ANFS_RUN_LOG" 2>/dev/null || ANFS_RUN_LOG=/dev/null
   # prune: the oldest beyond the newest ANFS_RUNS_KEEP
   mapfile -t old < <(ls -1t "$dir" 2>/dev/null | tail -n +"$(( ${ANFS_RUNS_KEEP:-20} + 1 ))")
-  for f in ${old[@]+"${old[@]}"}; do rm -f "$dir/$f"; done
+  for f in "${old[@]}"; do rm -f "$dir/$f"; done
   export ANFS_RUN_LOG
 }
 
@@ -546,7 +546,7 @@ _anfs_jl() {
 # process with its EXIT trap (anfs_log_start); else at once, its exit 1 when an item failed
 _anfs_jl_summary() {
   local s k counts=""
-  for k in ${_ANFS_JL_ORDER[@]+"${_ANFS_JL_ORDER[@]}"}; do
+  for k in "${_ANFS_JL_ORDER[@]}"; do
     _anfs_jstr "$k"
     counts+=",$REPLY:${_ANFS_JL_N[$k]}"
   done
@@ -680,7 +680,7 @@ anfs_changes_end() {
   ! anfs_dry_run || summary+="; nothing is changed (-n)"
   anfs_summary "$summary"
   if [[ -z "$next" ]] && anfs_dry_run && [[ -n "${CLI_COMMAND:-}" ]]; then
-    for a in ${CLI_LINE[@]+"${CLI_LINE[@]}"}; do
+    for a in "${CLI_LINE[@]}"; do
       [[ "$a" == -n || "$a" == --dry-run || "$a" == --json ]] || line+=("$a")
     done
     next="${CLI_TOOL:-} ${line[*]}"

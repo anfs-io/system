@@ -143,8 +143,8 @@ _gr_derive() {
     done
   fi
   {
-    for e in ${ext[@]+"${ext[@]}"}; do printf 'X%s%s\n' "$US" "$e"; done
-    for e in ${rew[@]+"${!rew[@]}"}; do printf 'R%s%s%s%s\n' "$US" "$e" "$US" "${rew[$e]}"; done
+    for e in "${ext[@]}"; do printf 'X%s%s\n' "$US" "$e"; done
+    for e in "${!rew[@]}"; do printf 'R%s%s%s%s\n' "$US" "$e" "$US" "${rew[$e]}"; done
     # the items (GR_FEED, _wim_load's: I<US>id<US>state<US>after each; or its file, a show's)
     if [[ -n "${WM_FEED_FILE:-}" ]]; then cat -- "$WM_FEED_FILE"; else printf '%s' "$GR_FEED"; fi
   } > "${TMPDIR:-/tmp}/wim-graph.$$"
@@ -153,9 +153,9 @@ _gr_derive() {
   rm -f "${TMPDIR:-/tmp}/wim-graph.$$"
   # GR_WHY's own entries are the awk's; another store's (_gr_ext's) are kept
   local -A whyx=()
-  for e in ${GR_WHY[@]+"${!GR_WHY[@]}"}; do whyx[$e]="${GR_WHY[$e]}"; done
+  for e in "${!GR_WHY[@]}"; do whyx[$e]="${GR_WHY[$e]}"; done
   eval "$script"
-  for e in ${whyx[@]+"${!whyx[@]}"}; do GR_WHY[$e]="${whyx[$e]}"; done
+  for e in "${!whyx[@]}"; do GR_WHY[$e]="${whyx[$e]}"; done
 }
 
 # After: entries <e>... (none of the store's ids) as dsm resolves them (dsm record resolve: an id of
@@ -169,7 +169,7 @@ _gr_resolve() {
     [[ -n "$e" ]] || continue
     GRR_STATUS[$e]="$st" GRR_STORE[$e]="$store" GRR_ID[$e]="$id" GRR_TYPE[$e]="$type" GRR_OWN[$e]="$own"
     GRR_SID[$e]="$sid" GRR_STATE[$e]="$state"
-  done < <(dsm record resolve "$@" ${WM_SARGS[@]+"${WM_SARGS[@]}"} --json 2>/dev/null | jq -r --arg us "$US" \
+  done < <(dsm record resolve "$@" "${WM_SARGS[@]}" --json 2>/dev/null | jq -r --arg us "$US" \
     '.[] | [.ref, .status, (.store // ""), (.id // ""), (.type // ""), (.own | tostring), (.store_id // ""), ((.fields.state // "") | tostring)] | join($us)')
 }
 
@@ -209,12 +209,12 @@ _gr_why() {
 _gr_lint() {
   local id c e rel
   local -a ids=()
-  for c in ${GR_CYCLES[@]+"${GR_CYCLES[@]}"}; do
+  for c in "${GR_CYCLES[@]}"; do
     read -ra ids <<< "$c"
     rel="${I_FILE[${ids[0]}]:-$WM_IDIR/${ids[0]}.md}"
     _lint "$rel" 1 cycle error "after: a cycle: ${c// / → } → ${ids[0]} (each after the next): no order can finish it"
   done
-  for id in ${ITEMS[@]+"${ITEMS[@]}"}; do
+  for id in "${ITEMS[@]}"; do
     [[ "${I_STATE[$id]}" == done && -n "${DV_BY[$id]:-}" ]] || continue
     for e in ${DV_BY[$id]}; do
       _gr_why "$e"

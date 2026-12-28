@@ -310,7 +310,7 @@ cmd_section_show() {
       choices=()
       mapfile -t choices < <(I=$i yq -p json -r '.[env(I)].choices // [] | .[] |
         if (.label // "") == "" then .value else .value + "\t" + .label end' <<< "$questions")
-      anfs_prompt "$type" "$prompt${help:+$'\n'$help}" "$def" ${choices[@]+"${choices[@]}"}
+      anfs_prompt "$type" "$prompt${help:+$'\n'$help}" "$def" "${choices[@]}"
       _anfs_section_answer_json "$type" "$REPLY"
       answers=$(I="$id" V="$REPLY" yq -p json -o json -I=0 '.[strenv(I)] = (strenv(V) | from_json)' <<< "$answers")
     done

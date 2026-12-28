@@ -30,7 +30,7 @@ _sr_types_init() {
   _SR_INIT=1
   local t n out=""
   _rec_types
-  for t in ${REC_TYPES[@]+"${REC_TYPES[@]}"}; do
+  for t in "${REC_TYPES[@]}"; do
     n="${REC_NOUN[$t]}"
     SR_REC[$n]="$t" SR_TCOL[$n]=title SR_BCOL[$n]=body
     out+="$n "
@@ -273,7 +273,7 @@ _sr_cmd() {
   _fmt_source "${CLI_OPT[source]:-}"
   _fmt_require_v2
   if [[ "${CLI_OPT[here]:-false}" == true ]]; then CHAIN=(); else _store_chain "${FMT_PI:-}"; fi
-  chain=(${CHAIN[@]+"${CHAIN[@]}"})
+  chain=("${CHAIN[@]}")
   [[ ${#chain[@]} -gt 0 ]] || chain=("${FMT_PI:-}")
   # each store's index, brought current; its part of the query
   for k in "${!chain[@]}"; do
@@ -556,7 +556,7 @@ _sr_grep_cmd() {
   _fmt_source "${CLI_OPT[source]:-}"
   _fmt_require_v2
   if [[ "${CLI_OPT[here]:-false}" == true ]]; then CHAIN=(); else _store_chain "${FMT_PI:-}"; fi
-  chain=(${CHAIN[@]+"${CHAIN[@]}"})
+  chain=("${CHAIN[@]}")
   [[ ${#chain[@]} -gt 0 ]] || chain=("${FMT_PI:-}")
   _dsm_tmp dsm-grep; err="$REPLY"
   out=$(

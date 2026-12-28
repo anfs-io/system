@@ -74,7 +74,7 @@ cmd_run() {
   if [[ -z "$csvc" ]]; then
     (( ${#csvcs[@]} == 1 )) || cli_usage_err "$id has several compose services; pick one with -s: ${csvcs[*]}"
     csvc="${csvcs[0]}"
-  elif ! in_list "$csvc" ${csvcs[@]+"${csvcs[@]}"}; then
+  elif ! in_list "$csvc" "${csvcs[@]}"; then
     cli_usage_err "$id has no compose service '$csvc' (it has: ${csvcs[*]})"
   fi
 

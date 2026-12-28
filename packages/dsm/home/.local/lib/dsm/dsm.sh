@@ -305,7 +305,7 @@ _wsm_source() {
     return 0
   fi
   # the one repository of the space that is a store
-  for id in ${PJ_WSM[@]+"${PJ_WSM[@]}"}; do
+  for id in "${PJ_WSM[@]}"; do
     [[ "${PJ_SPACE[$id]:-}" == "$space" ]] || continue
     d="${PJ_DIR[$id]:-}"
     [[ -n "$d" && -d "$d" ]] || continue

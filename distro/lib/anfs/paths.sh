@@ -190,7 +190,7 @@ anfs_service_path() {
     IFS=: read -ra dirs <<< "$base"
   fi
   _anfs_service_path_declared
-  dirs+=(${ANFS_SERVICE_PATH_DECLARED[@]+"${ANFS_SERVICE_PATH_DECLARED[@]}"})
+  dirs+=("${ANFS_SERVICE_PATH_DECLARED[@]}")
   for d in "${dirs[@]}"; do
     [[ -n "$d" && ":$out:" != *":$d:"* ]] || continue
     out+="${out:+:}$d"

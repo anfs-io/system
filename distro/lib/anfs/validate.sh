@@ -186,7 +186,7 @@ anfs_validate_end() {
     term=true
     ! ${CLI_OPT[all]:-false} && ! anfs_list_filtering 2>/dev/null && terse=true
   fi
-  for row in ${_ANFS_V_ROWS[@]+"${_ANFS_V_ROWS[@]}"}; do
+  for row in "${_ANFS_V_ROWS[@]}"; do
     st="${row%%"$ANFS_US"*}"
     fix="${row##*"$ANFS_US"}"            # the tool
     fix="${row%"$ANFS_US$fix"}" fix="${fix##*"$ANFS_US"}"
@@ -198,7 +198,7 @@ anfs_validate_end() {
     shown+=("${row#*"$ANFS_US"}")
   done
   if ! $terse || (( ${#shown[@]} )); then
-    for row in ${shown[@]+"${shown[@]}"}; do printf '%s\n' "$row"; done | ANFS_TABLE_NOCACHE=1 anfs_table
+    for row in "${shown[@]}"; do printf '%s\n' "$row"; done | ANFS_TABLE_NOCACHE=1 anfs_table
   fi
   if $term; then
     anfs_validate_counts

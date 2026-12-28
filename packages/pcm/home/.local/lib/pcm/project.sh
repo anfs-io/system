@@ -43,7 +43,7 @@ pcm_project_id() {
 _pcm_def_dir() {
   local k
   [[ -f "$1/container.yml" ]] && return 0
-  for k in "$PCM_CONTAINERS_HOME" ${ANFS_SRC_KDIRS[@]+"${ANFS_SRC_KDIRS[@]}"}; do
+  for k in "$PCM_CONTAINERS_HOME" "${ANFS_SRC_KDIRS[@]}"; do
     [[ -n "$k" ]] || continue
     under "$1" "$(anfs_canon "$k" || echo "$k")" && return 0
   done

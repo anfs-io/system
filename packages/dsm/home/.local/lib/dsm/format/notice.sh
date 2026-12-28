@@ -536,12 +536,12 @@ _nt_cmd_show() {
   anfs_field posted "${f[4]}" "${f[5]}"
   anfs_field register "${f[6]}" "${f[7]}"
   mapfile -t l < <(_nt_q '.audience[]?')
-  anfs_items --header audience ${l[@]+"${l[@]}"}
+  anfs_items --header audience "${l[@]}"
   anfs_field comment_by "${f[8]}" "${f[9]}"
   anfs_field expires "${f[10]}"
   anfs_field supersedes "${f[11]}"
   mapfile -t l < <(_nt_q '.superseded_by[]?')
-  anfs_items --header superseded_by ${l[@]+"${l[@]}"}
+  anfs_items --header superseded_by "${l[@]}"
   anfs_field document "${f[12]}"
   anfs_field withdrawn "${f[13]}" "${f[14]}"
   anfs_field url "${f[15]}"

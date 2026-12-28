@@ -331,7 +331,7 @@ _anfs_ev_actor() {
   fi
   if declare -F anfs_actors_load >/dev/null || source "${BASH_SOURCE[0]%/*}/actors.sh" 2>/dev/null; then
     anfs_actors_load
-    for k in ${ANFS_ACTOR_KINDS[@]+"${ANFS_ACTOR_KINDS[@]}"}; do
+    for k in "${ANFS_ACTOR_KINDS[@]}"; do
       anfs_actor_of "$k" && _anfs_ev_actor_ok "$REPLY" && return 0
     done
   fi
@@ -656,9 +656,9 @@ anfs_event_show() {
   local -a files=()
   [[ "$id" =~ ^[A-Za-z0-9._:-]+$ ]] || return 1
   _anfs_ev_scopes
-  for d in ${_EV_SCOPES[@]+"${_EV_SCOPES[@]}"}; do
+  for d in "${_EV_SCOPES[@]}"; do
     _anfs_ev_files "$d"
-    files+=(${_EV_FILES[@]+"${_EV_FILES[@]}"})
+    files+=("${_EV_FILES[@]}")
   done
   (( ${#files[@]} )) || return 1
   line=$(grep -h -m1 -F "\"id\":\"$id\"" "${files[@]}" 2>/dev/null | head -n 1) || true
@@ -674,7 +674,7 @@ _anfs_ev_scopes() {
   if $ANFS_EVENT_EVERY; then
     for d in "$ANFS_EVENT_HOME"/*/; do [[ -d "$d" ]] && _EV_SCOPES+=("${d%/}"); done
   else
-    _EV_SCOPES=(${ANFS_EVENT_DIRS[@]+"${ANFS_EVENT_DIRS[@]}"})
+    _EV_SCOPES=("${ANFS_EVENT_DIRS[@]}")
   fi
   return 0
 }
@@ -787,7 +787,7 @@ anfs_event_ls() {
   # through descriptors kept open, so following carries on where this ends.
   declare -gA _EV_CUR=() _EV_FD=() _EV_PEND=()
   _anfs_ev_scopes
-  for d in ${_EV_SCOPES[@]+"${_EV_SCOPES[@]}"}; do
+  for d in "${_EV_SCOPES[@]}"; do
     _anfs_ev_files "$d"
     (( ${#_EV_FILES[@]} )) || continue
     ! $follow || _EV_CUR[$d]="$_EV_MONTH"
@@ -802,7 +802,7 @@ anfs_event_ls() {
         mapfile -t lines < "$f"
       fi
       nfiles=$(( nfiles + 1 ))
-      for line in ${lines[@]+"${lines[@]}"}; do
+      for line in "${lines[@]}"; do
         _anfs_ev_match "$line" || continue
         matched+=("$EV_ID$ANFS_US$line")
         _EV_HOSTS[${EV_HOST:-.}]=1
@@ -818,11 +818,11 @@ anfs_event_ls() {
     total=${#matched[@]}
     skip="${CLI_OFFSET:-0}"
     if [[ -n "$after" ]]; then
-      skip=$(printf '%s\n' ${matched[@]+"${matched[@]}"} | LC_ALL=C awk -v FS="$ANFS_US" -v A="$after" '$1 > A { print NR - 1; f = 1; exit } END { if (!f) print NR }')
+      skip=$(printf '%s\n' "${matched[@]}" | LC_ALL=C awk -v FS="$ANFS_US" -v A="$after" '$1 > A { print NR - 1; f = 1; exit } END { if (!f) print NR }')
     fi
-    matched=(${matched[@]+"${matched[@]:skip}"})
+    matched=("${matched[@]:skip}")
   fi
-  matched=(${matched[@]+"${matched[@]#*"$ANFS_US"}"})
+  matched=("${matched[@]#*"$ANFS_US"}")
   if $page; then
     if [[ -n "${CLI_LIMIT:-}" ]] && (( ${#matched[@]} > CLI_LIMIT )); then
       matched=("${matched[@]:0:CLI_LIMIT}")
@@ -838,7 +838,7 @@ anfs_event_ls() {
     _anfs_ev_print "$(_anfs_ev_out "${matched[0]}")"$'\n'
     return 0
   fi
-  for line in ${matched[@]+"${matched[@]}"}; do
+  for line in "${matched[@]}"; do
     _anfs_ev_parse "$line"
     out+="$(_anfs_ev_out "$line")"$'\n'
   done
@@ -911,9 +911,9 @@ anfs_event_validate() {
   local -a files=()
   local -A said=()
   _anfs_ev_scopes
-  for d in ${_EV_SCOPES[@]+"${_EV_SCOPES[@]}"}; do
+  for d in "${_EV_SCOPES[@]}"; do
     _anfs_ev_files "$d"
-    files+=(${_EV_FILES[@]+"${_EV_FILES[@]}"})
+    files+=("${_EV_FILES[@]}")
   done
   files+=("$@")
   if (( ${#files[@]} == 0 )); then
@@ -984,7 +984,7 @@ anfs_event_follow_init() {
   local -a files got
   declare -gA _EV_CUR=() _EV_FD=() _EV_PEND=()
   _anfs_ev_scopes
-  for d in ${_EV_SCOPES[@]+"${_EV_SCOPES[@]}"}; do
+  for d in "${_EV_SCOPES[@]}"; do
     _anfs_ev_files "$d"
     [[ -n "$_EV_MONTH" ]] || continue
     _EV_CUR[$d]="$_EV_MONTH"
@@ -1013,7 +1013,7 @@ anfs_event_follow() {
     [[ -z "$deadline" ]] || (( EPOCHSECONDS < deadline )) || return 1
     _anfs_ev_tick
     _anfs_ev_scopes
-    for d in ${_EV_SCOPES[@]+"${_EV_SCOPES[@]}"}; do
+    for d in "${_EV_SCOPES[@]}"; do
       _anfs_ev_files "$d"
       [[ -n "$_EV_MONTH" ]] || continue
       if [[ "${_EV_CUR[$d]:-}" != "$_EV_MONTH" ]]; then
@@ -1051,7 +1051,7 @@ _anfs_ev_drain() {
   local f="$1" fn="$2" el line
   local -a got=()
   mapfile -u "${_EV_FD[$f]}" got
-  for el in ${got[@]+"${got[@]}"}; do
+  for el in "${got[@]}"; do
     if [[ "$el" != *$'\n' ]]; then _EV_PEND[$f]+="$el"; continue; fi
     line="${_EV_PEND[$f]:-}${el%$'\n'}"
     _EV_PEND[$f]=""
@@ -1136,7 +1136,7 @@ anfs_event_cursor_init() {
   declare -gA _EV_POS=()
   _EV_LAST=""
   _anfs_ev_scopes
-  for d in ${_EV_SCOPES[@]+"${_EV_SCOPES[@]}"}; do
+  for d in "${_EV_SCOPES[@]}"; do
     _anfs_ev_files "$d"
     [[ -n "$_EV_MONTH" ]] || continue
     for f in "$d/$_EV_MONTH.jsonl" "$d/$_EV_MONTH.bus.jsonl"; do
@@ -1154,7 +1154,7 @@ anfs_event_cursor_init() {
 anfs_event_cursor_save() {
   local f="$1" claim="${2:-}" k files="" t
   for k in "${!_EV_POS[@]}"; do files+="${files:+,}\"${k#"$ANFS_EVENT_HOME"/}\":${_EV_POS[$k]}"; done
-  for k in ${_EV_CKEEP[@]+"${!_EV_CKEEP[@]}"}; do files+="${files:+,}\"$k\":${_EV_CKEEP[$k]}"; done
+  for k in "${!_EV_CKEEP[@]}"; do files+="${files:+,}\"$k\":${_EV_CKEEP[$k]}"; done
   TZ=UTC printf -v t '%(%Y-%m-%dT%H:%M:%SZ)T' -1
   anfs_write_atomic "$f" "{\"v\":1${claim:+,\"claim\":\"$claim\"},\"files\":{$files},\"last\":\"${_EV_LAST:-}\",\"at\":\"$t\"}"$'\n' 600
 }
@@ -1174,7 +1174,7 @@ anfs_event_from() {
   _anfs_ev_scopes
   if (( rc == 1 )); then
     anfs_event_cursor_init "$cur" || _anfs_ev_warn "cannot write $(anfs_display "$cur")"
-    for d in ${_EV_SCOPES[@]+"${_EV_SCOPES[@]}"}; do
+    for d in "${_EV_SCOPES[@]}"; do
       _anfs_ev_files "$d"
       [[ -n "$_EV_MONTH" ]] || continue
       _EV_CUR[$d]="$_EV_MONTH"
@@ -1187,9 +1187,9 @@ anfs_event_from() {
   fi
   # the entries of scopes not read here are kept as they are
   local -A ours=()
-  for d in ${_EV_SCOPES[@]+"${_EV_SCOPES[@]}"}; do ours[${d##*/}]=1; done
+  for d in "${_EV_SCOPES[@]}"; do ours[${d##*/}]=1; done
   for k in "${!_EV_CMAP[@]}"; do [[ -n "${ours[${k%%/*}]:-}" ]] || _EV_CKEEP[$k]="${_EV_CMAP[$k]}"; done
-  for d in ${_EV_SCOPES[@]+"${_EV_SCOPES[@]}"}; do
+  for d in "${_EV_SCOPES[@]}"; do
     _anfs_ev_files "$d"
     [[ -n "$_EV_MONTH" ]] || continue
     scope="${d##*/}" base=""

@@ -1,10 +1,8 @@
 #!/usr/bin/env bash
 # anfs: links:, files: and platforms: of a package.yml or a space.yml, read into one plan input
 #
-# BOOTSTRAP SET: install.sh sources this under whatever bash started it, which on a vanilla Mac is
-# 3.2 (anfs/core declares a directory link, and the bootstrap links anfs/core). Keep it parseable
-# and runnable there: no bash 4+ syntax (see bash.sh). Functions only. Needs yq, and link.sh
-# (sourced first: _anfs_link_norm).
+# Functions only, the bash floor (5.2: lib/anfs/bash.sh). Needs yq, and link.sh (sourced first:
+# _anfs_link_norm).
 #
 # The vocabulary is one for both manifests. Everything under the tree (a package's home/, a space's
 # own files) is linked file by file unless an entry says otherwise:

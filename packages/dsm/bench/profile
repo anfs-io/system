@@ -228,7 +228,7 @@ if [[ -n "$only" ]]; then
 fi
 
 PHASES=(startup source index load derive query format)
-for x in ${extra[@]+"${extra[@]}"}; do PHASES+=("${x%%=*}"); done
+for x in "${extra[@]}"; do PHASES+=("${x%%=*}"); done
 PHASES+=(rest)
 export _PROF_EXTRA="${extra[*]}"
 COLS=(total rpc "${PHASES[@]}")
@@ -297,7 +297,7 @@ for r in "${READS[@]}"; do
     for c in "${COLS[@]}"; do printf '%s\n' "${V[$c]}" >> "$tmp/$r.$c"; done
     for c in "${TSV[@]}"; do line+=$'\t'"${V[$c]}"; done
     x=""
-    for c in ${extra[@]+"${extra[@]}"}; do x+="${x:+,}${c%%=*}=${V[${c%%=*}]}"; done
+    for c in "${extra[@]}"; do x+="${x:+,}${c%%=*}=${V[${c%%=*}]}"; done
     line+=$'\t'"${x:--}"
     printf '%s\n' "$line" >> "$results"
     unset V

@@ -185,7 +185,7 @@ cmd_show() {
   anfs_field provides "$(service_role "$id")"
   [[ -z "$winner" || "$winner" == "$id" ]] || anfs_field shadowed_by "$winner"
 
-  anfs_items also_in ${others[@]+"${others[@]}"}
+  anfs_items also_in "${others[@]}"
   load_env "$id" 2>/dev/null || true
   local images ikey img several=false
   images=$(service_images "$id")
@@ -195,14 +195,14 @@ cmd_show() {
     anfs_entry images "$img" "$($several && echo "$ikey")" "service=$ikey"
   done <<< "$images"
   local st
-  for other in ${deps[@]+"${deps[@]}"}; do
+  for other in "${deps[@]}"; do
     st=$(name_state "$(svc_name "$other")" "$containers")
     anfs_entry depends_on "$other" "$st" "state=$st"
   done
   # container.yml depends: as written (pcm up has ppm install them)
   local -a pkgdeps=()
   mapfile -t pkgdeps < <(manifest_depends "$id")
-  anfs_items packages ${pkgdeps[@]+"${pkgdeps[@]}"}
+  anfs_items packages "${pkgdeps[@]}"
   # container.yml plugins: the installed packages that declare it, and the directory pcm mounts
   local ppath psrc ppkg prel pdir
   ppath=$(manifest_plugins "$id")
@@ -212,7 +212,7 @@ cmd_show() {
       anfs_entry plugins "$psrc/$ppkg" "${pdir:-missing: $prel}" "dir=${pdir:-}"
     done < <(plugin_list "$ppath")
   fi
-  for other in ${users[@]+"${users[@]}"}; do
+  for other in "${users[@]}"; do
     st=$(name_state "$(svc_name "$other")" "$containers")
     anfs_entry used_by "$other" "$st" "state=$st"
   done
@@ -221,8 +221,8 @@ cmd_show() {
   names=$(schema_names "$id")
   mapfile -t vars < <(sed -n 's/^env|//p' <<< "$names")
   mapfile -t secrets < <(sed -n 's/^secret|//p' <<< "$names")
-  anfs_items env ${vars[@]+"${vars[@]}"}
-  anfs_items secrets ${secrets[@]+"${secrets[@]}"}
+  anfs_items env "${vars[@]}"
+  anfs_items secrets "${secrets[@]}"
   if has_ingress "$id"; then
     local icsvc iport proxy
     local -a hosts=()
@@ -230,7 +230,7 @@ cmd_show() {
     proxy=$(active_proxy) || proxy=""
     IFS=, read -ra hosts <<< "$(ingress_hosts "$id" | tr -d ' ')"
     anfs_group ingress
-    anfs_items hosts ${hosts[@]+"${hosts[@]}"}
+    anfs_items hosts "${hosts[@]}"
     anfs_field service "$icsvc"
     anfs_field port "$iport"
     anfs_field --text "${proxy:-no proxy}" proxy "$proxy"
@@ -253,7 +253,7 @@ cmd_show() {
   done < <(svc_snapshots "$id")
   local -a oneoffs=()
   mapfile -t oneoffs < <(oneoff_containers "$id")
-  anfs_items oneoffs ${oneoffs[@]+"${oneoffs[@]}"}
+  anfs_items oneoffs "${oneoffs[@]}"
 
   if [[ -n "$state" ]]; then
     # podman ps: name, state, exited-at, status, ports. An exited container podman never gave a

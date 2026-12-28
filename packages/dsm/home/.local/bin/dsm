@@ -873,8 +873,8 @@ _store_repos() {
   IFS="$RS" read -ra ps <<< "${P_REPOS[$i]}"
   IFS="$RS" read -ra cs <<< "${P_RCOMMON[$i]}"
   IFS="$RS" read -ra us <<< "${P_UNRES[$i]}"
-  for u in ${us[@]+"${us[@]}"}; do u="${u#* }"; bad[${u%% *}]=1; done
-  for id in ${ids[@]+"${ids[@]}"}; do
+  for u in "${us[@]}"; do u="${u#* }"; bad[${u%% *}]=1; done
+  for id in "${ids[@]}"; do
     [[ -z "${bad[$id]:-}" ]] || continue
     SR_IDS+=("$id") SR_PATHS+=("${ps[$k]:-}") SR_COMMONS+=("${cs[$k]:-}")
     k=$(( k + 1 ))
@@ -894,7 +894,7 @@ cmd_store_list() {
       [[ -z "$only" || "$i" == "$only" ]] || continue
       _store_repos "$i"
       out=""
-      for r in ${SR_PATHS[@]+"${SR_PATHS[@]}"}; do
+      for r in "${SR_PATHS[@]}"; do
         if anfs_json_on || [[ "${ANFS_TABLE:-}" == json ]]; then out+="${out:+ }$r"; else anfs_display_reply "$r"; out+="${out:+ }$REPLY"; fi
       done
       up="" above=""
@@ -970,7 +970,7 @@ cmd_store_show() {
     fi
   done
   IFS="$RS" read -ra us <<< "${P_UNRES[$i]}"
-  for u in ${us[@]+"${us[@]}"}; do
+  for u in "${us[@]}"; do
     sev="${u%% *}" u="${u#* }"
     anfs_entry unresolved "${u%% *}" "${u#* }" "severity=$sev"
   done

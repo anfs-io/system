@@ -62,7 +62,7 @@ t() {
   local -a vars=()
   while [[ "${1:-}" == *=* ]]; do vars+=("$1"); shift; done
   run env -i HOME="$HOME" PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" \
-    TMPDIR="$BATS_TEST_TMPDIR" ANFS_LOG=off ${vars[@]+"${vars[@]}"} "$@"
+    TMPDIR="$BATS_TEST_TMPDIR" ANFS_LOG=off "${vars[@]}" "$@"
 }
 
 @test "list: one row per declared setting; FROM default, shipped, local, env" {

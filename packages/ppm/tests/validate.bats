@@ -35,8 +35,8 @@ setup() {
   source "$lib/validate.sh"
   collect_repos() {
     anfs_sources packages
-    REPO_NAMES=(${ANFS_SRC_NAMES[@]+"${ANFS_SRC_NAMES[@]}"})
-    REPO_URLS=(${ANFS_SRC_DIRS[@]+"${ANFS_SRC_DIRS[@]}"})
+    REPO_NAMES=("${ANFS_SRC_NAMES[@]}")
+    REPO_URLS=("${ANFS_SRC_DIRS[@]}")
   }
   is_repo_name() { _ppm_repos_loaded; anfs_is_source "$1"; }
   # the group's kind sub-command, as cli.sh declares it (no kinds register read here)

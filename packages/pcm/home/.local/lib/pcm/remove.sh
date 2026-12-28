@@ -152,7 +152,7 @@ cmd_remove() {
       # ID must be specified")
       rmi=()
       if built_images "$id" | grep -q "|local$"; then rmi=(--rmi local); fi
-      compose_run "$id" "${FLAGS[@]}" down --volumes --remove-orphans ${rmi[@]+"${rmi[@]}"} || {
+      compose_run "$id" "${FLAGS[@]}" down --volumes --remove-orphans "${rmi[@]}" || {
         anfs_warn "failed to remove $id's containers; its data is kept"
         rc=1
         continue

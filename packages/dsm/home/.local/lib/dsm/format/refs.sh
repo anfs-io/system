@@ -529,7 +529,7 @@ _ref_backlinks() {
   while IFS="$US" read -r d target path vias rid rtype; do
     [[ -z "$path" || "$rtype" == notice ]] || fm+=("${P_SCANON[$d]}/$path")
   done <<< "$out"
-  _ref_fm_read ${fm[@]+"${fm[@]}"}
+  _ref_fm_read "${fm[@]}"
   while IFS="$US" read -r d target path vias rid rtype; do
     [[ -n "$path" ]] || continue
     if [[ "$rtype" == doc ]]; then rid="$path"; fi

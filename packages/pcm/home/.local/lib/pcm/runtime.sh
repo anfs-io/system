@@ -58,7 +58,7 @@ project_name() {
 project_containers() {
   local all=()
   [[ "${2:-}" == "-a" ]] && all=(-a)
-  podman ps ${all[@]+"${all[@]}"} --filter "label=$PCM_LABEL_NAME=$(svc_name "$1")" \
+  podman ps "${all[@]}" --filter "label=$PCM_LABEL_NAME=$(svc_name "$1")" \
     --filter "label!=$PCM_LABEL_ONEOFF" --format '{{.Names}}'
 }
 
@@ -235,7 +235,7 @@ mount_set_anfs_sources() {
   local target="${1%/}" ro="$2" i name dir suffix=""
   [[ "$ro" == true ]] && suffix=":ro"
   gitsrc_collect
-  for i in ${GITSRC_NAMES[@]+"${!GITSRC_NAMES[@]}"}; do
+  for i in "${!GITSRC_NAMES[@]}"; do
     name="${GITSRC_NAMES[$i]}"
     dir=$(cd -P "$(gitsrc_dir "$name")" 2>/dev/null && pwd) || continue
     gitsrc_subdir "$name"
@@ -391,7 +391,7 @@ service_run() {
   [[ "${1:-}" == "--" ]] && shift
 
   if [[ -f "$(svc_dir "$service")/.env.schema" ]]; then
-    in_service_dir "$service" varlock run --inject vars ${opts[@]+"${opts[@]}"} -- "$@"
+    in_service_dir "$service" varlock run --inject vars "${opts[@]}" -- "$@"
   else
     in_service_dir "$service" "$@"
   fi

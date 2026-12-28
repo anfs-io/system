@@ -292,5 +292,5 @@ _ppm_anfs_reexec() {
   flush_user_messages 2>/dev/null || true
   rm -f "${PPM_MSG_FILE:-}" ${PPM_SKIP_FILE:+"$PPM_SKIP_FILE"} ${PPM_SKIP_BY:+"$PPM_SKIP_BY"}
   [[ -z "${PPM_RUN_LOCK:-}" ]] || anfs_record_unlock "$PPM_RUN_LOCK"
-  PPM_ANFS_UPGRADED="$1" exec "$ppm" ${PPM_ARGV[@]+"${PPM_ARGV[@]}"}
+  PPM_ANFS_UPGRADED="$1" exec "$ppm" "${PPM_ARGV[@]}"
 }

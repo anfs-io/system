@@ -397,9 +397,9 @@ _am_show_approval() {
   anfs_block approve_runs "$x"
   local -a items=()
   mapfile -t items < <(yq -p json -oy -r '(.by_hand // [])[]' <<< "$a")
-  anfs_items --label "By hand (anfsd does not)" by_hand ${items[@]+"${items[@]}"}
+  anfs_items --label "By hand (anfsd does not)" by_hand "${items[@]}"
   mapfile -t items < <(yq -p json -oy -r '(.then // [])[]' <<< "$a")
-  anfs_items --label "Then (each its own approval)" then ${items[@]+"${items[@]}"}
+  anfs_items --label "Then (each its own approval)" then "${items[@]}"
   if ${CLI_OPT[diff]:-false}; then
     x=$(yq -p json -o tsv '(.repos // [])[] | select(.base != null) | [.origin, .base, .head]' <<< "$a" |
       while IFS=$'\t' read -r origin base head; do
@@ -511,7 +511,7 @@ _am_answer() {
   local -a at=()
   local ANFS_SPACE="$spath"
   [[ -n "$sid" && "$sid" != machine && -n "$spath" ]] || at=(--machine)
-  anfs_event_log --strict ${at[@]+"${at[@]}"} message.answered "$id" "${d[@]}" ||
+  anfs_event_log --strict "${at[@]}" message.answered "$id" "${d[@]}" ||
     anfs_fail 1 "${id: -8}: the answer not written ($ANFS_EVENT_WHY): nothing done"
   [[ "$verb" == dismiss ]] && { _am_said "$id" "$verb" sent; return; }
   _am_wait "$id" "$verb"
@@ -555,11 +555,11 @@ _am_wait() {
     lines=("still running after ${wait}s: $(_am_f .step "$rec") ${id: -8} (agm message show ${id: -8}; anfs bus logs anfsd; its log: $REPLY/step.log)")
   fi
   if anfs_json_on; then
-    L=$(printf '%s\n' ${lines[@]+"${lines[@]}"}) I="$id" V="$verb" S="$status" F="$failed" yq -n -o json -I0 \
+    L=$(printf '%s\n' "${lines[@]}") I="$id" V="$verb" S="$status" F="$failed" yq -n -o json -I0 \
       '{"id": strenv(I), "answer": strenv(V), "status": strenv(S), "failed": (strenv(F) == "true"),
         "lines": (strenv(L) | split("\n") | map(select(. != "")))}'
   else
-    for l in ${lines[@]+"${lines[@]}"}; do printf '%s\n' "$l"; done
+    for l in "${lines[@]}"; do printf '%s\n' "$l"; done
   fi
   ! $failed || return 1
 }

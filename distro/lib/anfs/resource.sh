@@ -108,13 +108,13 @@ _anfs_res_record_lib() {
 _anfs_res_keep_sources() {
   local f="$1" rc=0 kind="$ANFS_SRC_KIND"
   shift
-  local -a names=(${ANFS_SRC_NAMES[@]+"${ANFS_SRC_NAMES[@]}"}) dirs=(${ANFS_SRC_DIRS[@]+"${ANFS_SRC_DIRS[@]}"})
-  local -a kdirs=(${ANFS_SRC_KDIRS[@]+"${ANFS_SRC_KDIRS[@]}"}) resolve=(${ANFS_SRC_RESOLVE[@]+"${ANFS_SRC_RESOLVE[@]}"})
-  local -a srcs=(${ANFS_SRC_SOURCES[@]+"${ANFS_SRC_SOURCES[@]}"}) mounts=(${ANFS_SRC_MOUNTS[@]+"${ANFS_SRC_MOUNTS[@]}"})
+  local -a names=("${ANFS_SRC_NAMES[@]}") dirs=("${ANFS_SRC_DIRS[@]}")
+  local -a kdirs=("${ANFS_SRC_KDIRS[@]}") resolve=("${ANFS_SRC_RESOLVE[@]}")
+  local -a srcs=("${ANFS_SRC_SOURCES[@]}") mounts=("${ANFS_SRC_MOUNTS[@]}")
   "$f" "$@" || rc=$?
-  ANFS_SRC_SOURCES=(${srcs[@]+"${srcs[@]}"}) ANFS_SRC_MOUNTS=(${mounts[@]+"${mounts[@]}"})
-  ANFS_SRC_NAMES=(${names[@]+"${names[@]}"}) ANFS_SRC_DIRS=(${dirs[@]+"${dirs[@]}"})
-  ANFS_SRC_KDIRS=(${kdirs[@]+"${kdirs[@]}"}) ANFS_SRC_RESOLVE=(${resolve[@]+"${resolve[@]}"})
+  ANFS_SRC_SOURCES=("${srcs[@]}") ANFS_SRC_MOUNTS=("${mounts[@]}")
+  ANFS_SRC_NAMES=("${names[@]}") ANFS_SRC_DIRS=("${dirs[@]}")
+  ANFS_SRC_KDIRS=("${kdirs[@]}") ANFS_SRC_RESOLVE=("${resolve[@]}")
   ANFS_SRC_KIND="$kind"
   return $rc
 }
@@ -158,7 +158,7 @@ _anfs_res_by_name() {
   local i src d line ANFS_FOUND
   ANFS_RES_SRC="" ANFS_RES_DIR="" ANFS_RES_SHADOWED=""
   _anfs_res_find_into "$1" "$2" || true
-  for line in ${ANFS_FOUND[@]+"${ANFS_FOUND[@]}"}; do
+  for line in "${ANFS_FOUND[@]}"; do
     IFS=$'\t' read -r i src d <<< "$line"
     if [[ -z "$ANFS_RES_SRC" ]]; then
       ANFS_RES_SRC="$src"
@@ -191,7 +191,7 @@ _anfs_res_repo_source() {
   local key i
   _anfs_res_repo_key "$1"; key="$REPLY"
   # anfs_sources (the parse ran it) collected the source lists
-  for i in ${GITSRC_NAMES[@]+"${!GITSRC_NAMES[@]}"}; do
+  for i in "${!GITSRC_NAMES[@]}"; do
     _anfs_res_repo_key "${GITSRC_URLS[$i]}"
     [[ "$REPLY" == "$key" ]] || continue
     anfs_is_source "${GITSRC_ORGS[$i]}" || return 1
@@ -240,7 +240,7 @@ _anfs_res_parse() {
     local _s
     read -ra _sh <<< "$ANFS_RES_SHADOWED"
     ANFS_RES_SHADOWED=""
-    for _s in ${_sh[@]+"${_sh[@]}"}; do [[ "$_s" == "$first" ]] || ANFS_RES_SHADOWED+="${ANFS_RES_SHADOWED:+ }$_s"; done
+    for _s in "${_sh[@]}"; do [[ "$_s" == "$first" ]] || ANFS_RES_SHADOWED+="${ANFS_RES_SHADOWED:+ }$_s"; done
     return 0
   fi
   # Outside any source: <repo>[:<name>], the name after the last : when it holds no /
@@ -281,7 +281,7 @@ _anfs_res_list() {
   _anfs_res_known "$kind" || return 1
   want=" $* "
   anfs_sources "$kind"
-  for i in ${ANFS_SRC_NAMES[@]+"${!ANFS_SRC_NAMES[@]}"}; do
+  for i in "${!ANFS_SRC_NAMES[@]}"; do
     [[ $# -eq 0 || "$want" == *" ${ANFS_SRC_NAMES[$i]} "* ]] || continue
     # Not -type f: a marker may be a link (ppm and wsm link SKILL.md)
     while IFS= read -r f; do

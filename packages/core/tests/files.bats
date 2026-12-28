@@ -101,15 +101,6 @@ mode() { stat -f %Lp "$1" 2>/dev/null || stat -c %a "$1"; }
   [ "$status" -eq 2 ]
 }
 
-@test "under macOS's bash 3.2: plan and apply" {
-  [[ -x /bin/bash ]] || skip "no /bin/bash"
-  run /bin/bash -c 'set -euo pipefail; source "$1"; source "$2"
-    anfs_files_apply "$3" "$4" "$5" >/dev/null
-    anfs_files_plan "$3" "$4" "$5"' _ "$LIBDIR/link.sh" "$LIBDIR/files.sh" "$FROM" "$T" "$LIST"
-  [ "$status" -eq 0 ]
-  [ "$(state_of .toprc)" = present ]
-}
-
 # --- the lock and atomic writes (agents/06a) -------------------------------------------------------
 
 @test "anfs_lock: taken with the pid inside, held, released; a dead pid's broken; an unwritable directory fails at once" {

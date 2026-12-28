@@ -371,7 +371,7 @@ _qa_cmd_question_show() {
   local -a opts=()
   while IFS="$GS" read -r k v; do
     case "$k" in
-      options) IFS="$US" read -ra opts <<< "$v" || true; anfs_items options ${opts[@]+"${opts[@]}"} ;;
+      options) IFS="$US" read -ra opts <<< "$v" || true; anfs_items options "${opts[@]}" ;;
       *) anfs_field "$k" "$v" ;;
     esac
   done < <(jq -r --arg us "$US" --arg gs "$GS" 'def s: if . == null then "" elif type == "array" then join(", ") else tostring end | gsub("\n"; " ");

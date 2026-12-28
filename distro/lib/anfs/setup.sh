@@ -204,7 +204,7 @@ _setup_layers() {
 _setup_toolkit() {
   local rc=0 pkg stack
   _setup_layers
-  for stack in ${SETUP_STACKS[@]+"${SETUP_STACKS[@]}"}; do
+  for stack in "${SETUP_STACKS[@]}"; do
     "$ANFS_DISTRO_BIN/stm" install "$stack" -y </dev/null || rc=$?
     if (( rc == 77 )); then
       anfs_warn "the toolkit needs sudo for a step (said above): once an admin has done it, or in a terminal, run anfs setup again"
@@ -213,7 +213,7 @@ _setup_toolkit() {
     (( rc == 0 )) || exit "$rc"
   done
   "$ANFS_DISTRO_BIN/ppm" __tidy </dev/null || anfs_warn "clearing what an old install left failed: run ppm upgrade"
-  for pkg in ${SETUP_PACKAGES[@]+"${SETUP_PACKAGES[@]}"} "$@"; do
+  for pkg in "${SETUP_PACKAGES[@]}" "$@"; do
     "$ANFS_DISTRO_BIN/ppm" install -y "$pkg" </dev/null || rc=1
   done
   return "$rc"

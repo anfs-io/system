@@ -192,14 +192,14 @@ _wim_write_open() {
     anfs_fail_next "$EX_NOTFOUND" "wim list" "$1: no item of $(anfs_display "$WM_SRC") has that id or alias"
   W_ID="$REPLY" W_REL="${I_FILE[$REPLY]}" W_FILE="${I_PATH[$REPLY]}" W_BLOB="${I_BLOB[$REPLY]}"
   W_UNITS=() W_EXTRA=() W_COMMIT=""
-  text=$(_wim_dsm record show "$W_ID" ${WM_SARGS[@]+"${WM_SARGS[@]}"} --text)
+  text=$(_wim_dsm record show "$W_ID" "${WM_SARGS[@]}" --text)
   _wim_lines_of "$text" || anfs_fail 1 "$(anfs_display "$W_FILE"): its front matter does not close"
 }
 
 # FL handed to dsm as the item's text (--if W_BLOB): W_ALIAS the word dsm says it by after
 _wim_write_item() {
   local json
-  json=$(printf '%s\n' "${FL[@]}" | _wim_dsm record update "$W_ID" ${WM_SARGS[@]+"${WM_SARGS[@]}"} --from - ${W_BLOB:+--if "$W_BLOB"} --json)
+  json=$(printf '%s\n' "${FL[@]}" | _wim_dsm record update "$W_ID" "${WM_SARGS[@]}" --from - ${W_BLOB:+--if "$W_BLOB"} --json)
   IFS="$US" read -r W_BLOB W_ALIAS < <(jq -r --arg us "$US" '.result // . | [(.blob // ""), (.alias // "")] | join($us)' <<< "$json")
 }
 
@@ -211,7 +211,7 @@ _wim_write_close() {
   shift
   _wim_write_item
   _wim_units_render "$@"
-  _wim_commit "$msg" "$W_ID" "$W_REL" ${W_UNITS[@]+"${W_UNITS[@]}"} ${W_EXTRA[@]+"${W_EXTRA[@]}"}
+  _wim_commit "$msg" "$W_ID" "$W_REL" "${W_UNITS[@]}" "${W_EXTRA[@]}"
 }
 
 # The lists of units <unit>... rewritten where they changed, read again from what was written
@@ -229,7 +229,7 @@ _wim_units_render() {
     file="$WM_TREE/${U_FILE[$u]}"
     _wim_unit_block "$u"; lines="$REPLY"
     if _wim_unit_current "$file" && [[ "$REPLY" == "$lines" ]]; then continue; fi
-    _wim_unit_rewrite "$file" "$lines" | _wim_dsm record update "$u" ${WM_SARGS[@]+"${WM_SARGS[@]}"} --from - ${U_BLOB[$u]:+--if "${U_BLOB[$u]}"} >/dev/null
+    _wim_unit_rewrite "$file" "$lines" | _wim_dsm record update "$u" "${WM_SARGS[@]}" --from - ${U_BLOB[$u]:+--if "${U_BLOB[$u]}"} >/dev/null
     W_UNITS+=("${U_FILE[$u]}")
   done
 }
@@ -246,14 +246,14 @@ _wim_commit() {
   if [[ -n "${CLI_OPT[trailer]:-}" ]]; then
     while IFS= read -r t; do [[ -z "$t" ]] || tr+=(--trailer "$t"); done <<< "${CLI_OPT[trailer]}"
   fi
-  json=$(_wim_dsm record commit "${rels[@]}" ${WM_SARGS[@]+"${WM_SARGS[@]}"} -m "${CLI_OPT[message]:-$msg}" --items "$id" ${tr[@]+"${tr[@]}"} --json)
+  json=$(_wim_dsm record commit "${rels[@]}" "${WM_SARGS[@]}" -m "${CLI_OPT[message]:-$msg}" --items "$id" "${tr[@]}" --json)
   W_COMMIT=$(jq -r '.result // . | .commit // ""' <<< "$json")
 }
 
 # What was done: the text (a line, the commit) or the result object
 _wim_write_said() {
   local what="$1" field="$2" from="$3" to="$4" u units=""
-  for u in ${W_UNITS[@]+"${W_UNITS[@]}"}; do units+="$WM_SRC/$u"$'\n'; done
+  for u in "${W_UNITS[@]}"; do units+="$WM_SRC/$u"$'\n'; done
   if anfs_json_on; then
     anfs_result id "$W_ID" path "$W_FILE" field "$field" from "$from" to "$to" commit "$W_COMMIT" "units[]" "$units"
     return 0
@@ -265,7 +265,7 @@ _wim_write_said() {
 # The branches holding item <id>'s commits not merged ("repo:branch", comma-separated) into REPLY
 # (dsm git branch list <id>: its UNMERGED)
 _wim_unmerged_branches() {
-  REPLY=$(dsm git branch list "$1" ${WM_SARGS[@]+"${WM_SARGS[@]}"} --json 2>/dev/null |
+  REPLY=$(dsm git branch list "$1" "${WM_SARGS[@]}" --json 2>/dev/null |
     jq -r --arg id "$1" '[.[] | select((.unmerged // []) | index($id)) | "\(.repository):\(.branch)"] | join(", ")' 2>/dev/null) || REPLY=""
 }
 
@@ -322,13 +322,13 @@ _wim_cmd_update() {
   done
   # the unit's list: the item's unit (and both, when unit changed)
   [[ " ${W_CHANGED[*]} " == *" state "* || " ${W_CHANGED[*]} " == *" unit "* ]] || units=()
-  _wim_write_close "$W_ID: $msg${note:+: $note}" ${units[@]+"${units[@]}"}
+  _wim_write_close "$W_ID: $msg${note:+: $note}" "${units[@]}"
   a=""
   for n in "${!W_CHANGED[@]}"; do a+="${a:+, }${W_CHANGED[$n]} ${W_FROM[$n]:-unset} → ${W_TO[$n]:-unset}"; done
   first="${W_CHANGED[0]}"
   if anfs_json_on; then
     local u us="" fs=""
-    for u in ${W_UNITS[@]+"${W_UNITS[@]}"}; do us+="$WM_SRC/$u"$'\n'; done
+    for u in "${W_UNITS[@]}"; do us+="$WM_SRC/$u"$'\n'; done
     for f in "${W_CHANGED[@]}"; do fs+="$f"$'\n'; done
     anfs_result id "$W_ID" path "$W_FILE" field "$first" from "${W_FROM[0]}" to "${W_TO[0]}" commit "$W_COMMIT" "units[]" "$us" "fields[]" "$fs"
     return 0
@@ -403,7 +403,7 @@ _wim_alias_reopen_word() {
   IFS="$US" read -r from kept lost <<< "$W_REOPEN"
   _wim_write_item
   local text
-  text=$(_wim_dsm record show "$W_ID" ${WM_SARGS[@]+"${WM_SARGS[@]}"} --text)
+  text=$(_wim_dsm record show "$W_ID" "${WM_SARGS[@]}" --text)
   _wim_lines_of "$text" || true
   kept="$W_ALIAS${kept:+ $kept}"
   _wim_log_add "- alias: ${from:-none} → $kept${lost:+ ($lost: an active item has it)}"
@@ -577,16 +577,16 @@ _wim_promote_row() {
   _wim_actor
   _wim_log_add "- promoted from the catalog's row $ref ($REPLY)"
   # the item, its id and word dsm's
-  json=$(printf '%s\n' "${FL[@]}" | _wim_dsm record create ${WM_SARGS[@]+"${WM_SARGS[@]}"} --type items --from - --json)
+  json=$(printf '%s\n' "${FL[@]}" | _wim_dsm record create "${WM_SARGS[@]}" --type items --from - --json)
   IFS="$US" read -r id rel < <(jq -r --arg us "$US" '.result // . | [.id, .path] | join($us)' <<< "$json")
   # the row's Item cell
   cat="$WM_TREE/${R_FILE[$r]}"
   line=$(_wim_row_with_item "$cat" "${R_LINE[$r]}" "${R_ITEMCOL[$r]}" "[$id](../$WM_IDIR/${rel##*/})") ||
     anfs_fail 1 "${R_FILE[$r]}:${R_LINE[$r]}: the row could not be read again"
-  printf '%s\n' "$line" | _wim_dsm record update "${R_FILE[$r]}" ${WM_SARGS[@]+"${WM_SARGS[@]}"} --from - >/dev/null
+  printf '%s\n' "$line" | _wim_dsm record update "${R_FILE[$r]}" "${WM_SARGS[@]}" --from - >/dev/null
   W_ID="$id" W_FILE="$rel" W_REL="$WM_IDIR/${rel##*/}" W_UNITS=() W_EXTRA=("${R_FILE[$r]}") W_COMMIT=""
   _wim_units_render "$u"
-  _wim_commit "$id: promoted from $ref" "$id" "$W_REL" ${W_UNITS[@]+"${W_UNITS[@]}"} "${W_EXTRA[@]}"
+  _wim_commit "$id: promoted from $ref" "$id" "$W_REL" "${W_UNITS[@]}" "${W_EXTRA[@]}"
   _wim_write_said "promoted from $ref" kind "" plan
 }
 
@@ -675,13 +675,13 @@ _wim_cmd_create() {
   body+="---"$'\n\n'"# $title"$'\n'
   [[ -z "$needs" || "$text" == *"**Needs the person:**"* ]] || body+=$'\n'"**Needs the person:** "$'\n'
   [[ -z "$text" ]] || body+=$'\n'"$text"$'\n'
-  json=$(printf '%s' "$body" | _wim_dsm record create ${WM_SARGS[@]+"${WM_SARGS[@]}"} --type items --from - --json)
+  json=$(printf '%s' "$body" | _wim_dsm record create "${WM_SARGS[@]}" --type items --from - --json)
   IFS="$US" read -r id file url < <(jq -r --arg us "$US" '.result // . | [.id, .path, (.url // "")] | join($us)' <<< "$json")
   W_COMMIT=""
   if $commit; then
     W_ID="$id" W_FILE="$file" W_REL="$WM_IDIR/${file##*/}" W_UNITS=() W_EXTRA=()
     _wim_units_render "$unit"
-    _wim_commit "$id: new $kind: $title" "$id" "$W_REL" ${W_UNITS[@]+"${W_UNITS[@]}"}
+    _wim_commit "$id: new $kind: $title" "$id" "$W_REL" "${W_UNITS[@]}"
   fi
   if anfs_json_on; then
     if $commit; then anfs_result id "$id" path "$file" url "$url" commit "$W_COMMIT"; else anfs_result id "$id" path "$file" url "$url"; fi
@@ -707,7 +707,7 @@ _wim_new_item_input() {
   while [[ "$text" == $'\n'* ]]; do text="${text#$'\n'}"; done
   while IFS= read -r line; do
     IFS=', ' read -ra ws <<< "$line"
-    for w in ${ws[@]+"${ws[@]}"}; do
+    for w in "${ws[@]}"; do
       [[ "$w" =~ $WM_ALIAS_RE ]] || cli_field_err alias invalid "--alias $w: a name with no spaces, quotes, brackets or braces"
       _wim_in "$w" "$aliases" || aliases+="${aliases:+ }$w"
     done

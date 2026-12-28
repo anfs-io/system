@@ -62,7 +62,7 @@ cmd_upgrade() {
 
   _upgrade_plan
   local rows=${#PPM_UP_KIND[@]} i
-  anfs_item_width ${PPM_UP_NAME[@]+"${PPM_UP_NAME[@]}"} ${PPM_UP_PINNED_NAMES[@]+"${PPM_UP_PINNED_NAMES[@]}"}
+  anfs_item_width "${PPM_UP_NAME[@]}" "${PPM_UP_PINNED_NAMES[@]}"
   if $dry && { (( rows + ${#PPM_UP_PINNED[@]} > 0 )) || anfs_json_on || [[ "${ANFS_TABLE:-}" == json ]]; }; then
     _upgrade_dry "$n" "$word" "$rows" "$@"
     return 0
@@ -123,7 +123,7 @@ _upgrade_add() {
 # The pinned formulas' lines: left as brew's pin says
 _upgrade_pinned() {
   local p name from to q
-  for p in ${PPM_UP_PINNED[@]+"${PPM_UP_PINNED[@]}"}; do
+  for p in "${PPM_UP_PINNED[@]}"; do
     IFS=$'\t' read -r name from to q <<< "$p"
     anfs_item "$name" pinned "$from, $to waits (brew pin, ${q%% *})"
   done

@@ -217,7 +217,7 @@ anfs_list() {
       ids+=("$name/$pre$base")
     done
   done
-  for entry in ${ids[@]+"${ids[@]}"}; do
+  for entry in "${ids[@]}"; do
     [[ -n "${dup[$entry]:-}" ]] || echo "$entry"
   done
   return 0
@@ -513,7 +513,7 @@ anfs_complete_kind() { anfs_complete_load "$@" 2>/dev/null; anfs_complete_ids; }
 anfs_complete_ids() {
   local id org name i
   local -A off=() mine=() seen=()
-  for i in ${ANFS_SRC_NAMES[@]+"${!ANFS_SRC_NAMES[@]}"}; do
+  for i in "${!ANFS_SRC_NAMES[@]}"; do
     if [[ -z "${ANFS_SRC_DIRS[$i]}" ]]; then mine[${ANFS_SRC_NAMES[$i]}]=1
     elif [[ "${ANFS_SRC_RESOLVE[$i]:-auto}" != auto ]]; then off[${ANFS_SRC_NAMES[$i]}]=1
     fi
@@ -531,7 +531,7 @@ anfs_complete_ids() {
 anfs_complete_origins() {
   local i
   local -A seen=()
-  for i in ${ANFS_SRC_NAMES[@]+"${!ANFS_SRC_NAMES[@]}"}; do
+  for i in "${!ANFS_SRC_NAMES[@]}"; do
     [[ -n "${ANFS_SRC_DIRS[$i]}" && -z "${seen[${ANFS_SRC_NAMES[$i]}]:-}" ]] || continue
     seen[${ANFS_SRC_NAMES[$i]}]=1
     printf '%s/\n' "${ANFS_SRC_NAMES[$i]}"
@@ -543,7 +543,7 @@ anfs_complete_sources() {
   _anfs_complete_view
   GITSRC_VIEW_FILE="$REPLY"
   gitsrc_collect 2>/dev/null
-  for n in ${GITSRC_NAMES[@]+"${GITSRC_NAMES[@]}"}; do
+  for n in "${GITSRC_NAMES[@]}"; do
     gitsrc_dir_reply "$n"
     [[ -d "$REPLY" ]] || continue
     if [[ "${n#*/}" == "$GITSRC_DEFAULT_DIR" ]]; then printf '%s\n' "${n%%/*}"; else printf '%s\n' "$n"; fi

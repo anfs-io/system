@@ -101,3 +101,12 @@ bash.bootstrap ok " ]
     grep -qx "distro/lib/ppm/$f" "$REAL_LIB/bootstrap.list" || { echo "lib/ppm/$f"; return 1; }
   done
 }
+
+@test "the kernel holds the floor: no fail in install.sh, distro/ and packages/, against the real list" {
+  LIBD="$REAL_LIB"
+  rows kernel "$REPO/install.sh" "$REPO/distro" "$REPO/packages"
+  echo "$output"
+  [ "$status" -eq 0 ]
+  ! grep ' fail ' <<< "$output" || { echo "$output" | grep ' fail '; return 1; }
+  [[ "$output" == *"bash.shebang ok"* && "$output" == *"bash.bootstrap ok"* ]]
+}

@@ -123,8 +123,8 @@ bats_of() {
   done
 }
 # The test files (followed to .bats) that match an ERE / a fixed string
-tests_matching() { seen=(); grep -lE -- "$1" "${TESTTEXT[@]}" 2>/dev/null | { mapfile -t m; bats_of ${m[@]+"${m[@]}"}; } || true; }
-tests_naming()   { seen=(); grep -lF -- "$1" "${TESTTEXT[@]}" 2>/dev/null | { mapfile -t m; bats_of ${m[@]+"${m[@]}"}; } || true; }
+tests_matching() { seen=(); grep -lE -- "$1" "${TESTTEXT[@]}" 2>/dev/null | { mapfile -t m; bats_of "${m[@]}"; } || true; }
+tests_naming()   { seen=(); grep -lF -- "$1" "${TESTTEXT[@]}" 2>/dev/null | { mapfile -t m; bats_of "${m[@]}"; } || true; }
 
 # A command in a command position: at a line's start, after ; & | ( { ! or $(, after run (and
 # its options), then, do, else, exec, command, time, env, or a VAR=value; bare or as a path
@@ -184,11 +184,11 @@ choose() {
   while IFS= read -r f; do
     [[ -z "$f" || ! -f "$f" || "$sm" == *" $f "* ]] || list+=("$f")
   done < <(printf '%s\n' "$@" | LC_ALL=C sort -u)
-  for f in ${list[@]+"${list[@]}"} "${SMOKE[@]}"; do CHOSEN[$f]=1; done
+  for f in "${list[@]}" "${SMOKE[@]}"; do CHOSEN[$f]=1; done
   n=${#list[@]}
   if (( n )); then say "  $why: $n file$( (( n == 1 )) || echo s), and the smoke set"
   else say "  $why: the smoke set"; fi
-  (( ! explain )) || for f in ${list[@]+"${list[@]}"}; do printf '      %s\n' "$f"; done
+  (( ! explain )) || for f in "${list[@]}"; do printf '      %s\n' "$f"; done
 }
 
 if ! mb=$(git merge-base "$base" HEAD 2>/dev/null); then
@@ -202,7 +202,7 @@ else
   (( ${#changed[@]} )) || choose "nothing changed"
 fi
 
-for p in ${changed[@]+"${changed[@]}"}; do
+for p in "${changed[@]}"; do
   (( ! EVERYTHING )) || break
   case "$p" in
     *.md)
@@ -214,7 +214,7 @@ for p in ${changed[@]+"${changed[@]}"}; do
     packages/*/tests/*.bash)
       seen=()
       mapfile -t got < <(bats_of "$p")
-      choose "$p: a helper: the files that load it" ${got[@]+"${got[@]}"} ;;
+      choose "$p: a helper: the files that load it" "${got[@]}" ;;
     packages/*/tests/*)
       pk="${p#packages/}"; pk="${pk%%/*}"
       mapfile -t got < <(printf '%s\n' "${ALL[@]}" | grep "^packages/$pk/tests/"; tests_naming "$pk/tests/")
@@ -250,11 +250,11 @@ for p in ${changed[@]+"${changed[@]}"}; do
           esac
         done
       done
-      mapfile -t tools < <(printf '%s\n' ${tools[@]+"${tools[@]}"} | LC_ALL=C sort -u | grep . || true)
-      for pk in ${tools[@]+"${tools[@]}"}; do mapfile -t -O "${#got[@]}" got < <(tool_tests "$pk"); done
+      mapfile -t tools < <(printf '%s\n' "${tools[@]}" | LC_ALL=C sort -u | grep . || true)
+      for pk in "${tools[@]}"; do mapfile -t -O "${#got[@]}" got < <(tool_tests "$pk"); done
       ls=$(printf '%s ' "${libs[@]}")
       choose "$p: the library ${ls% } (loaded by: ${tools[*]:-no tool})" \
-        ${got[@]+"${got[@]}"} ;;
+        "${got[@]}" ;;
     distro/bin/*|distro/lib/*/*)
       pk="${p#distro/*/}"; pk="${pk%%/*}"
       mapfile -t got < <(tool_tests "$pk"; tests_naming "$p")
@@ -275,13 +275,13 @@ done
 # slow-when line names (read, not globbed against the tree)
 declare -A SLOW=()
 mapfile -t slowfiles < <(grep -lE '^# bats (test|file)_tags=(.*,)?slow(,|$)' "${ALL[@]}" 2>/dev/null || true)
-for f in ${slowfiles[@]+"${slowfiles[@]}"}; do
+for f in "${slowfiles[@]}"; do
   when=()
   read -r -a when < <(sed -n 's/^# slow-when:[[:space:]]*//p' "$f" | head -n 1) || true
-  for p in ${changed[@]+"${changed[@]}"}; do
+  for p in "${changed[@]}"; do
     hit=0
     [[ "$p" != "$f" ]] || hit=1
-    for w in ${when[@]+"${when[@]}"}; do (( hit )) || [[ "$p" != $w ]] || hit=1; done
+    for w in "${when[@]}"; do (( hit )) || [[ "$p" != $w ]] || hit=1; done
     if (( hit )); then
       SLOW[$f]=1 CHOSEN[$f]=1
       say "  slow tests in $f ($p)"
@@ -303,6 +303,6 @@ if (( EVERYTHING )); then
 else
   mapfile -t out < <(printf '%s\n' "${!CHOSEN[@]}" | LC_ALL=C sort | grep . || true)
   say "files: ${#out[@]}"
-  if (( explain )); then printf '  %s\n' ${out[@]+"${out[@]}"}
-  else put ${out[@]+"${out[@]}"}; fi
+  if (( explain )); then printf '  %s\n' "${out[@]}"
+  else put "${out[@]}"; fi
 fi

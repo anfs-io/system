@@ -117,7 +117,7 @@ _vr_ci_get() {
     auth=(-H "@$hdr")
   fi
   code=$(curl -sS -L --connect-timeout 10 --max-time 30 -H 'Accept: application/vnd.github+json' \
-    -H 'X-GitHub-Api-Version: 2022-11-28' ${auth[@]+"${auth[@]}"} -o "$out" -w '%{http_code}' -- "$url" 2>/dev/null) || code="${code:-000}"
+    -H 'X-GitHub-Api-Version: 2022-11-28' "${auth[@]}" -o "$out" -w '%{http_code}' -- "$url" 2>/dev/null) || code="${code:-000}"
   body=$(< "$out"); rm -f -- "$out" ${hdr:+"$hdr"}
   if [[ "$code" == 200 ]] && jq -e . >/dev/null 2>&1 <<< "$body"; then REPLY="$body"; return 0; fi
   case "$code" in

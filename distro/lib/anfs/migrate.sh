@@ -241,7 +241,7 @@ _anfs_migrate_check_core() {
     if declare -F anfs_service_units >/dev/null; then
       local -A _mspec=()
       anfs_service_units
-      for s in ${ANFS_SVCS[@]+"${ANFS_SVCS[@]}"}; do
+      for s in "${ANFS_SVCS[@]}"; do
         _mspec=()
         anfs_service_spec "$s" _mspec || continue
         [[ "${_mspec[kind]}" != timer ]] || continue
@@ -254,7 +254,7 @@ _anfs_migrate_check_core() {
       done
     fi
   fi
-  for s in ${up[@]+"${up[@]}"}; do
+  for s in "${up[@]}"; do
     echo "stop: the service $s (${hows[0]}; anfs service restart $s after)" >&2
     hows=("${hows[@]:1}")
     rc=75
@@ -281,7 +281,7 @@ anfs_migrate_run() {
   $dry && echo "Plan for anfs migrate; nothing is changed (-n):"
   # every check first: one refusal stops the run before anything moves
   _anfs_migrate_check_core || refused=1
-  for line in ${steps[@]+"${steps[@]}"}; do
+  for line in "${steps[@]}"; do
     IFS=$'\t' read -r order pkg argv <<< "$line"
     if ! _anfs_migrate_argv "$argv"; then
       anfs_warn "$pkg's migrate step ($argv) is not here: skipped"
@@ -299,7 +299,7 @@ anfs_migrate_run() {
     rm -rf -- "$tmpd"
     anfs_fail 75 "anfs migrate refused: stop what runs (above), then run it again; nothing was moved"
   fi
-  for line in ${steps[@]+"${steps[@]}"}; do
+  for line in "${steps[@]}"; do
     IFS=$'\t' read -r order pkg argv <<< "$line"
     _anfs_migrate_argv "$argv" || continue
     st=0
@@ -361,7 +361,7 @@ _anfs_migrate_norm() {
       *) keep+=("$part") ;;
     esac
   done
-  for part in ${keep[@]+"${keep[@]}"}; do out+="/$part"; done
+  for part in "${keep[@]}"; do out+="/$part"; done
   REPLY="${out:-/}"
 }
 
@@ -450,7 +450,7 @@ _anfs_migrate_files() {
       find -P "${places[@]}" \( -name events -o -name logs -o -name '*.log' -o -name '*.jsonl' -o -name .env \
         -o -name '*.migrate.*' \) -prune -o -type f -size -2M -print 2>/dev/null
     fi
-    printf '%s\n' ${units[@]+"${units[@]}"})
+    printf '%s\n' "${units[@]}")
   return 0
 }
 
@@ -469,7 +469,7 @@ anfs_migrate_layout_rows() {
   anfs_kinds_load 2>/dev/null || true
   # an instance kind's name, its tool: the tool whose own directory may not keep it (a directory of
   # that name under another tool's is that tool's own: a flasher's downloaded OS images)
-  for k in ${ANFS_KINDS[@]+"${ANFS_KINDS[@]}"}; do
+  for k in "${ANFS_KINDS[@]}"; do
     if [[ -n "${ANFS_KIND_PATH[$k]:-}" && "${ANFS_KIND_PATH[$k]}" != organization ]]; then inst[$k]="${ANFS_KIND_TOOL[$k]:-}"
     elif [[ "${ANFS_KIND_CLASS[$k]:-}" == resource ]]; then other[$k]=1
     fi

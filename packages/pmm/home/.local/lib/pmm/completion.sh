@@ -53,7 +53,7 @@ complete_source() { anfs_complete_sources; }
 complete_size() {
   local d f line
   anfs_complete_load machines machine.yml "$PMM_LOCAL_SOURCE" "$PMM_MACHINES_HOME" 2>/dev/null
-  for d in ${ANFS_SRC_KDIRS[@]+"${ANFS_SRC_KDIRS[@]}"}; do
+  for d in "${ANFS_SRC_KDIRS[@]}"; do
     f="$d/sizes.yml"
     [[ -f "$f" ]] || continue
     while IFS= read -r line; do

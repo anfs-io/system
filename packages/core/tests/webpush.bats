@@ -58,7 +58,7 @@ t() {
     XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$STATE" \
     XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run" ANFS_EVENT_LOG=off USER=tester \
     ANFS_NOTIFY_OS=none ANFS_NOTIFY_PUSH_HOSTS="$HOSTS" \
-    ${vars[@]+"${vars[@]}"} anfs "$@"
+    "${vars[@]}" anfs "$@"
 }
 
 # A P-256 key pair made here: its scalar and point as base64url, into KEY_PRIV and KEY_PUB

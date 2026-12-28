@@ -937,7 +937,7 @@ complete_source() {
   local i
   echo local
   anfs_complete_load isos 2>/dev/null
-  for i in ${ANFS_SRC_SOURCES[@]+"${!ANFS_SRC_SOURCES[@]}"}; do
+  for i in "${!ANFS_SRC_SOURCES[@]}"; do
     [[ -f "${ANFS_SRC_KDIRS[$i]}/isos.yml" ]] && printf '%s\n' "${ANFS_SRC_SOURCES[$i]}"
   done
   return 0
@@ -1156,12 +1156,12 @@ cmd_iso_show() {
     anfs_field --text "${recorded:-not recorded}" sha256 "$recorded"
     for field in url checksum_url; do
       mapfile -t items < <(anfs_iso_get "$id" "$field")
-      anfs_items "$field" ${items[@]+"${items[@]}"}
+      anfs_items "$field" "${items[@]}"
     done
     others=" ${named[${file##*/}]:-} "
     others="${others// ${id%%@*} / }"
     read -ra items <<< "$others"
-    anfs_items same_file ${items[@]+"${items[@]}"}
+    anfs_items same_file "${items[@]}"
     anfs_detail
   done
   anfs_detail_end
@@ -1180,16 +1180,16 @@ _anfs_iso_show_product() {
   done
   # the list's status for a product none of whose releases is found yet
   $found || anfs_field status unresolved
-  for pair in ${ps[@]+"${ps[@]}"}; do
+  for pair in "${ps[@]}"; do
     anfs_entry --text "$pair" architectures "${pair%%=*}" "" "publisher=${pair#*=}"
   done
   while IFS="$ANFS_US" read -r f value; do
     anfs_entry find "$f" "${value:+match $value}" "match=$value"
   done < <(ID="${id%%@*}" SEP="$ANFS_US" yq -r '.[] | select(.id == strenv(ID)) | .find[] | [.from // "", .match // ""] | join(strenv(SEP))' "$catalog" 2>/dev/null)
   mapfile -t items < <(anfs_iso_get "$id" url)
-  anfs_items url ${items[@]+"${items[@]}"}
+  anfs_items url "${items[@]}"
   mapfile -t items < <(anfs_iso_get "$id" checksum_url)
-  anfs_items checksum_url ${items[@]+"${items[@]}"}
+  anfs_items checksum_url "${items[@]}"
   for pair in "${ps[@]}"; do
     if IFS=$'\t' read -r version file sha names date < <(_anfs_iso_cached "${id%%@*}" "${pair%%=*}"); then
       f="$ANFS_ISO_HOME/$file"
@@ -1632,7 +1632,7 @@ complete_iso() {
   local -a files=("$ANFS_ISO_LOCAL_CATALOG")
   org[$ANFS_ISO_LOCAL_CATALOG]=local
   anfs_complete_load isos 2>/dev/null
-  for i in ${ANFS_SRC_NAMES[@]+"${!ANFS_SRC_NAMES[@]}"}; do
+  for i in "${!ANFS_SRC_NAMES[@]}"; do
     files+=("${ANFS_SRC_KDIRS[$i]}/isos.yml") org[${ANFS_SRC_KDIRS[$i]}/isos.yml]="${ANFS_SRC_NAMES[$i]}"
   done
   for f in "${files[@]}"; do

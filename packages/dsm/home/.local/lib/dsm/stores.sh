@@ -118,7 +118,7 @@ _pj_lists() {
         _pj_wsm_row "$id" "$dir" "$space" "$path" "$name"
       done < <(jq -r '.[] | [.repository // "", .dir // "", .space // "", .path // "", .name // "", .source // ""] | map(tostring) | join("\u001f")' <<< "$out" 2>/dev/null)
       [[ -z "$last" || -n "${seen_sp[$last]:-}" ]] || { _pj_srcs_of "$last"; seen_sp[$last]=1; }
-      for sp in ${spaces[@]+"${spaces[@]}"}; do [[ -n "${seen_sp[$sp]:-}" ]] || { _pj_srcs_of "$sp"; seen_sp[$sp]=1; }; done
+      for sp in "${spaces[@]}"; do [[ -n "${seen_sp[$sp]:-}" ]] || { _pj_srcs_of "$sp"; seen_sp[$sp]=1; }; done
     else
       $_DSM_HOT || anfs_warn "wsm repo list failed: the spaces' repos are not found"
     fi
@@ -132,7 +132,7 @@ _pj_srcs_of() {
   local e id dir space path name src
   local -a es=()
   IFS="$RS" read -ra es <<< "${srcs[$1]:-}" || true
-  for e in ${es[@]+"${es[@]}"}; do
+  for e in "${es[@]}"; do
     IFS="$US" read -r id dir space path name src <<< "$e"
     [[ -n "$id" ]] || continue
     if [[ "$dir" == -* ]]; then
@@ -211,7 +211,7 @@ _pj_roles() {
     [.space // "", .file // "", .parent // "", ($x | has("stores")),
      (if ($st | type) == "object" then ($st.docs // "" | if type == "string" then . else "" end) else "" end),
      (if ($st | type) == "object" then ($st.register // "" | if type == "string" then . else "" end) else "" end)] | map(tostring) | join("\u001f")' <<< "$out" 2>/dev/null)
-  for r in ${own_docs[@]+"${own_docs[@]}"}; do PJ_STORE_OF[$r]=1; done
+  for r in "${own_docs[@]}"; do PJ_STORE_OF[$r]=1; done
   _pj_cascade
 }
 
@@ -300,7 +300,7 @@ _pj_tree_ids() {
   local -A regs=()
   _pj_roles
   for r in "${PJ_REG_OF[@]}"; do regs[$r]=1; done
-  for r in ${PJ_WSM[@]+"${PJ_WSM[@]}"}; do
+  for r in "${PJ_WSM[@]}"; do
     [[ -z "${PJ_STORE_OF[$r]:-}" && -z "${regs[$r]:-}" ]] || continue
     [[ "${PJ_DOCS_OF[${PJ_SPACE[$r]:-}]:-}" == "$sid" ]] || continue
     out+="${out:+$RS}$r"
@@ -318,7 +318,7 @@ _pj_resolve() {
   if [[ -z "${PJ_KNOWN[$id]:-}" && -n "${PJ_BYNAME[$id]:-}" ]]; then id="${PJ_BYNAME[$id]}"; fi
   if [[ -z "${PJ_KNOWN[$id]:-}" ]]; then
     local s org=false
-    for s in ${PJ_SRC[@]+"${PJ_SRC[@]}"}; do [[ "${s%%/*}" != "${id%%/*}" ]] || { org=true; break; }; done
+    for s in "${PJ_SRC[@]}"; do [[ "${s%%/*}" != "${id%%/*}" ]] || { org=true; break; }; done
     if [[ "$id" != */* ]]; then PJ_WHY="no such source (anfs source ls)"
     elif [[ "$id" != */*/* ]] && $org; then PJ_WHY="no such source or wsm repository (anfs source ls, wsm repo list)"
     else PJ_WHY="no such wsm repository (wsm repo list)"; fi
@@ -386,7 +386,7 @@ _pj_line() {
     _pj_tree_ids "$sid"
     [[ -z "$REPLY" ]] || IFS="$RS" read -ra ids <<< "$REPLY"
     # a repo of the tree not cloned here is this machine's: left out, not said (one named is said)
-    for id in ${ids[@]+"${ids[@]}"}; do intree[$id]=1; done
+    for id in "${ids[@]}"; do intree[$id]=1; done
   fi
   if [[ -z "$status" ]]; then
     if [[ "$name" == "!" ]] || [[ -n "$name" ]] && ! _name_ok "$name"; then status="name: not a plain name (letters, digits, . _ -)"
@@ -400,7 +400,7 @@ _pj_line() {
   fi
   # the store's id: the repository's (lib/anfs/repo.sh), "" when it has none (dsm validate says so)
   if declare -F anfs_repo_id >/dev/null && anfs_repo_id "$sdir"; then store="$REPLY"; fi
-  for id in ${ids[@]+"${ids[@]}"}; do
+  for id in "${ids[@]}"; do
     if [[ -n "${intree[$id]:-}" && -z "${PJ_DIR[$id]:-}" ]]; then
       [[ "${PJ_KNOWN[$id]:-}" != wsm ]] || away+=("${PJ_SPACE[$id]}/${PJ_NAME[$id]}")
       continue
@@ -439,7 +439,7 @@ _pj_discover() {
   local -A seen_dir=() names=()
   _pj_lists
   _pj_roles
-  for id in ${PJ_WSM[@]+"${PJ_WSM[@]}"}; do
+  for id in "${PJ_WSM[@]}"; do
     [[ -n "${PJ_STORE_OF[$id]:-}" && -n "${PJ_DIR[$id]}" ]] && cands+=("store$US$id")
   done
   local -A regs=()
@@ -450,7 +450,7 @@ _pj_discover() {
     PJ_WATCH+=("$dir/$PJ_FILE" "$dir/notices")
     [[ -f "$dir/.anfs/id" && -f "$dir/$PJ_FILE" && -d "$dir/notices" ]] && cands+=("register$US$id")
   done
-  for w in ${cands[@]+"${cands[@]}"}; do
+  for w in "${cands[@]}"; do
     mode="${w%%"$US"*}" id="${w#*"$US"}"
     dir="${PJ_DIR[$id]}"
     [[ -n "$dir" ]] || continue
@@ -483,7 +483,7 @@ _pj_discover() {
   done
   _pj_space_dirs
   printf '%s\n' "$STORES_HEAD"
-  for w in ${PJ_WATCH[@]+"${PJ_WATCH[@]}"}; do
+  for w in "${PJ_WATCH[@]}"; do
     [[ -n "$w" ]] || continue
     if [[ -e "$w" ]]; then printf '#w %s\n' "$w"; else printf '#a %s\n' "$w"; fi
   done
@@ -529,7 +529,7 @@ _pj_space_dirs() {
     fi
     PJ_SPACE_LINES+=("#t $s$US${PJ_PARENT[$s]:-}$US${PJ_DOCS_OF[$s]:-}$US${PJ_REG_OF[$s]:-}$US${PJ_REG_FROM[$s]:-}$US${dirs[$s]:-}")
   done
-  for id in ${PJ_DOCS_OF[@]+"${PJ_DOCS_OF[@]}"} ${PJ_REG_OF[@]+"${PJ_REG_OF[@]}"}; do want[$id]=1; done
+  for id in "${PJ_DOCS_OF[@]}" "${PJ_REG_OF[@]}"; do want[$id]=1; done
   for id in "${!want[@]}"; do
     [[ -z "${PJ_DIR[$id]:-}" && "${PJ_KNOWN[$id]:-}" == wsm && -n "${PJ_PATH[$id]:-}" ]] || continue
     s="${PJ_SPACE[$id]:-}"

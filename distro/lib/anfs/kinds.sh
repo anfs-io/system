@@ -122,7 +122,7 @@ _anfs_kinds_sort() {
     done
     rest=("${sorted[@]}")
   fi
-  ANFS_KINDS=(${core[@]+"${core[@]}"} ${rest[@]+"${rest[@]}"})
+  ANFS_KINDS=("${core[@]}" "${rest[@]}")
   local tools=" " t
   for n in "${ANFS_KINDS[@]}"; do
     t="${ANFS_KIND_TOOL[$n]}"

@@ -91,7 +91,7 @@ _wim_store() {
     --source) a=(--path "${WM_SARGS[1]}/") ;;
   esac
   WM_STORE="" WM_PREFIX="" WM_SID="" WM_HASPI=false WM_ABOVE=""
-  json=$(dsm store show ${a[@]+"${a[@]}"} --json 2>/dev/null) || json=""
+  json=$(dsm store show "${a[@]}" --json 2>/dev/null) || json=""
   [[ -n "$json" ]] || return 0
   WM_HASPI=true
   IFS="$US" read -r WM_STORE WM_PREFIX WM_SID WM_SRC WM_ABOVE < <(jq -r --arg us "$US" \
@@ -116,7 +116,7 @@ _wim_records() {
   f="$WM_TMP/records.$RANDOM$RANDOM.json"
   local -a at=()
   [[ -z "${CLI_OPT[at]:-}" ]] || at=(--at "${CLI_OPT[at]}")
-  _wim_dsm record list ${WM_LARGS[@]+"${WM_LARGS[@]}"} --type "$types" ${keys:+--keys "$keys"} ${at[@]+"${at[@]}"} --json > "$f"
+  _wim_dsm record list "${WM_LARGS[@]}" --type "$types" ${keys:+--keys "$keys"} "${at[@]}" --json > "$f"
   REPLY="$f"
 }
 
@@ -244,8 +244,8 @@ _wim_load() {
   # the store's directory: a record's path less its file
   WM_SRC=""
   local id
-  for id in ${ITEMS[@]+"${ITEMS[@]}"}; do WM_SRC="${I_PATH[$id]%/"${I_FILE[$id]}"}"; break; done
-  if [[ -z "$WM_SRC" ]]; then for id in ${UNITS[@]+"${UNITS[@]}"}; do WM_SRC="${U_PATH[$id]%/"${U_FILE[$id]}"}"; break; done; fi
+  for id in "${ITEMS[@]}"; do WM_SRC="${I_PATH[$id]%/"${I_FILE[$id]}"}"; break; done
+  if [[ -z "$WM_SRC" ]]; then for id in "${UNITS[@]}"; do WM_SRC="${U_PATH[$id]%/"${U_FILE[$id]}"}"; break; done; fi
   if [[ -z "$WM_SRC" ]]; then _wim_store; fi
   ! $git || _wim_progress
   [[ -z "${WM_CPUT_ONE:-}" ]] || _wim_cache_put_one
@@ -265,7 +265,7 @@ _wim_cache_put_one() {
   rm -f -- "$WM_CNAME.one.version"
   {
     # the items the catalogs' rows counted commits for (_wim_progress), first: what they are now
-    for id in ${WM_PG_TOUCHED[@]+"${!WM_PG_TOUCHED[@]}"}; do
+    for id in "${!WM_PG_TOUCHED[@]}"; do
       line=""
       for a in $WM_ONE_ARRAYS; do
         local -n _v="$a"
@@ -323,7 +323,7 @@ _wim_cached() {
   # the store's version: dsm's (a record show's, WM_KNOWN_*, else dsm index --json)
   if [[ -n "${WM_KNOWN_VER:-}" && -n "${WM_KNOWN_SRC:-}" ]]; then src="$WM_KNOWN_SRC" ver="$WM_KNOWN_VER"
   else
-    json=$(dsm index ${WM_LARGS[@]+"${WM_LARGS[@]}"} --json 2>/dev/null </dev/null) || return 1
+    json=$(dsm index "${WM_LARGS[@]}" --json 2>/dev/null </dev/null) || return 1
     IFS="$US" read -r src ver < <(jq -r --arg us "$US" '.result // . | [.source // "", .version // ""] | join($us)' <<< "$json" 2>/dev/null) || return 1
     # asked once a run
     WM_KNOWN_VER="$ver" WM_KNOWN_SRC="$src"
@@ -459,7 +459,7 @@ _wim_find() {
     return 0
   fi
   # a path (an item's, an attachment's): dsm's
-  json=$(dsm record show "$ref" ${WM_SARGS[@]+"${WM_SARGS[@]}"} --json 2>/dev/null) || return 1
+  json=$(dsm record show "$ref" "${WM_SARGS[@]}" --json 2>/dev/null) || return 1
   IFS="$US" read -r t id < <(jq -r --arg us "$US" '[.type, .id] | join($us)' <<< "$json")
   if [[ "$t" == items && -n "${I_FILE[$id]:-}" ]]; then REPLY="$id" FOUND=item; return 0; fi
   if [[ "$t" == units && -n "${U_FILE[$id]:-}" ]]; then REPLY="$id" FOUND=unit; return 0; fi

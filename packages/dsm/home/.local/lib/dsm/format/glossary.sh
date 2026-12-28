@@ -109,7 +109,7 @@ _gl_words() {
   local w
   local -a ws=()
   IFS=, read -ra ws <<< "$1"
-  for w in ${ws[@]+"${ws[@]}"}; do
+  for w in "${ws[@]}"; do
     w="${w//\`/}" w="${w//\*\*/}" w="${w//\"/}"
     w="${w#"${w%%[![:space:]_]*}"}" w="${w%"${w##*[![:space:]_]}"}"
     [[ -n "$w" ]] && printf '%s\n' "${w,,}"
@@ -123,7 +123,7 @@ _gl_lint() {
   [[ ${#GL_FILES[@]} -gt 0 ]] || return 0
   _gl_load
   local -A seen=() where=() termof=() avoid=()
-  for i in ${GL_T[@]+"${GL_T[@]}"}; do
+  for i in "${GL_T[@]}"; do
     key="${GL_T_TERM[$i],,}"
     if [[ -n "${seen["${GL_T_FILE[$i]}$US$key"]:-}" ]]; then
       _lint "${GL_SHOW[${GL_T_FILE[$i]}]}" "${GL_T_LINE[$i]}" glossary error "${GL_T_TERM[$i]} again (line ${seen["${GL_T_FILE[$i]}$US$key"]}): a term is defined once"
@@ -136,7 +136,7 @@ _gl_lint() {
       where[$key]="${GL_T_FILE[$i]}" termof[$key]="$i"
     fi
   done
-  for i in ${GL_T[@]+"${GL_T[@]}"}; do
+  for i in "${GL_T[@]}"; do
     t="${GL_T_TERM[$i]}" show="${GL_SHOW[${GL_T_FILE[$i]}]}" aud="${GL_AUD[${GL_T_FILE[$i]}]}"
     if [[ -z "${GL_T_SENT[$i]}" ]]; then
       _lint "$show" "${GL_T_LINE[$i]}" glossary error "$t: no definition (one or two sentences under its heading)"
@@ -160,7 +160,7 @@ _gl_lint() {
     # the store's prefix; another store's id is [lint: xref]'s)
     local -a parts=()
     IFS=, read -ra parts <<< "${GL_T_DECIDED[$i]}"
-    for e in ${parts[@]+"${parts[@]}"}; do
+    for e in "${parts[@]}"; do
       e="${e#"${e%%[![:space:]]*}"}" e="${e%"${e##*[![:space:]]}"}"
       [[ -n "$e" ]] || continue
       target=""
@@ -210,7 +210,7 @@ _gl_lint_vocabulary() {
   done
   for f in "${UNITS[@]}"; do files+=("$FMT_SRC/${U_FILE[$f]}"); done
   if $FMT_V21; then
-    for f in ${DOCS[@]+"${DOCS[@]}"}; do
+    for f in "${DOCS[@]}"; do
       case "${D_TYPE[$f]}" in standard|guide) files+=("$FMT_SRC/$f") ;; esac
     done
   fi

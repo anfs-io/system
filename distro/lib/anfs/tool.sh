@@ -325,8 +325,8 @@ _tc_run() {
     TMPDIR="$_TC_T/tmp" LANG="${LANG:-en_US.UTF-8}" ${LC_ALL:+LC_ALL="$LC_ALL"} TERM=dumb COLUMNS=80 \
     XDG_CONFIG_HOME="$_TC_H/.config" XDG_DATA_HOME="$_TC_H/.local/share" \
     XDG_STATE_HOME="$_TC_H/.local/state" XDG_CACHE_HOME="$_TC_H/.cache" XDG_RUNTIME_DIR="$_TC_T/run" \
-    ANFS_LIB="$_TC_LIB" ANFS_MACHINE_DEFAULT= ANFS_LOG=off ANFS_EVENT_LOG=off ${_TC_ENV[@]+"${_TC_ENV[@]}"} \
-    ${to[@]+"${to[@]}"} "$@" </dev/null >"$_TC_T/out" 2>"$_TC_T/err" || _TC_RC=$?
+    ANFS_LIB="$_TC_LIB" ANFS_MACHINE_DEFAULT= ANFS_LOG=off ANFS_EVENT_LOG=off "${_TC_ENV[@]}" \
+    "${to[@]}" "$@" </dev/null >"$_TC_T/out" 2>"$_TC_T/err" || _TC_RC=$?
 }
 
 # What ppm says of package <dir>, a checkout's (`ppm show <dir> --json`'s object: its title,
@@ -440,7 +440,7 @@ _tc_package() {
   done < <(jq -j '.[] | [.thing, .rule, .status, .detail, .file, .field, .fix, .tool] | map(. // "" | tostring)
     | join("\u001f") + "\u001e"' <<< "$json")
   _tc_onboard "$pkg" "$id"
-  for json in ${later[@]+"${later[@]}"}; do
+  for json in "${later[@]}"; do
     IFS=$'\x1f' read -r rule status detail file field fix tool <<< "$json"
     anfs_finding "$id" "$rule" "$status" "$detail" ${file:+file="$file"} ${field:+field="$field"} ${fix:+fix="$fix"} tool="${tool:-ppm}"
   done
@@ -796,7 +796,7 @@ _tc_dynamic() {
   _tc_run "$bin" __complete ""
   mapfile -t cmds < <(cut -f1 "$_TC_T/out" | grep -vxE 'help|completion|-.*' || true)
   local skipped=0 n=0
-  for name in ${cmds[@]+"${cmds[@]}"}; do
+  for name in "${cmds[@]}"; do
     _tc_run "$bin" "$name" -h
     if (( _TC_RC == 69 )); then skipped=$((skipped + 1)); continue; fi
     kind=cmd
@@ -855,7 +855,7 @@ _tc_dynamic() {
   # --json (valid, every list), L1 (in 80 columns on a terminal), C1 (no colour piped)
   local -a bad=() ran=() empty=() wide=() failed=()
   local l words
-  for l in ${lists[@]+"${lists[@]}"}; do
+  for l in "${lists[@]}"; do
     read -ra words <<< "$l"
     _tc_run "$bin" "${words[@]}" --json
     if (( _TC_RC != 0 )); then failed+=("$l: exit $_TC_RC"); continue; fi
@@ -876,7 +876,7 @@ _tc_dynamic() {
   # brew, podman, op, gh, nor /usr/sbin). One that needs an argument (64) is not counted
   local -a pran=() pneed=()
   _tc_safe_path
-  for l in ${previews[@]+"${previews[@]}"}; do
+  for l in "${previews[@]}"; do
     read -ra words <<< "$l"
     _tc_run_safe "$bin" "${words[@]}" -n --json
     if (( _TC_RC == 64 )); then pneed+=("$l"); continue; fi
@@ -1020,7 +1020,7 @@ _tc_commit() {
   local -a decl=() nocommit=()
   _tc_run "$bin" __commits
   while IFS= read -r -d '' name; do [[ -z "$name" ]] || decl+=("$name"); done < "$_TC_T/out"
-  for name in ${decl[@]+"${decl[@]}"}; do
+  for name in "${decl[@]}"; do
     # shellcheck disable=SC2086
     _tc_run "$bin" $name --help
     grep -qE -- '^[[:space:]]+--commit([[:space:]]|$)' "$_TC_T/out" &&
@@ -1055,7 +1055,7 @@ _tc_dry_run() {
   local -A declared=()
   _tc_run "$bin" __changes
   while IFS= read -r -d '' name; do [[ -z "$name" ]] || { decl+=("$name"); declared[$name]=1; }; done < "$_TC_T/out"
-  for name in ${decl[@]+"${decl[@]}"}; do
+  for name in "${decl[@]}"; do
     # shellcheck disable=SC2086
     _tc_run "$bin" $name -h
     _tc_previews || non+=("$name")
@@ -1147,7 +1147,7 @@ _tc_kinds() {
   # the validate group's kinds are those with rules of their own: definitions and records; a
   # state kind (a machine's working data: sources, sessions) is named by the grammar only
   local -a nouns=() ruled=()
-  for k in ${kinds[@]+"${kinds[@]}"}; do
+  for k in "${kinds[@]}"; do
     nouns+=("${kn[$k]}")
     [[ "${kc[$k]}" == state ]] || ruled+=("${kn[$k]}")
   done
@@ -1155,11 +1155,11 @@ _tc_kinds() {
   # commands name theirs (anfs source list), CLI_NOUN unset
   _TC_GRAMMAR_STATE=""
   [[ ${#kinds[@]} -eq 0 || "${kc[${kinds[0]}]}" != state ]] || _TC_GRAMMAR_STATE=1
-  _tc_grammar "$t" "$bin" ${nouns[@]+"${nouns[@]}"}
+  _tc_grammar "$t" "$bin" "${nouns[@]}"
   _TC_GRAMMAR_STATE=""
   # what it runs is not here (exit 69, as command-help skips it): its commands cannot be read
   if (( _TC_RC == 69 )); then _tc_row "$t" validate skip "its commands: exit 69 (what it runs is not here)"
-  else _tc_validate "$t" "$id" cmds ${ruled[@]+"${ruled[@]}"}
+  else _tc_validate "$t" "$id" cmds "${ruled[@]}"
   fi
   if (( ${#kinds[@]} == 0 )); then
     _tc_row "$t" kinds skip "owns no kind (the kinds register; package.yml meta: kinds)"

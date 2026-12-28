@@ -109,7 +109,7 @@ t() {
     TMPDIR="$T/tmp" LANG=en_US.UTF-8 TERM=dumb ANFS_LIB="$LIB" ANFS_MACHINE_DEFAULT= \
     XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" \
     XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache" \
-    ANFS_LOG=off ANFS_EVENT_LOG=off ${vars[@]+"${vars[@]}"} "$@" </dev/null
+    ANFS_LOG=off ANFS_EVENT_LOG=off "${vars[@]}" "$@" </dev/null
 }
 
 @test "the group: a validate <noun> per kind it keeps, config, installed; the first kind the default" {

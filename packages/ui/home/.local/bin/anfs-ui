@@ -329,7 +329,7 @@ cmd_plugin_list() {
   local pkg
   _ui_plugin_rows
   ANFS_TABLE_EMPTY="no ui plugins installed" ANFS_TABLE_EMPTY_NEXT="ppm list --all --meta ui.plugin" \
-    anfs_table < <(for pkg in ${UI_PLUGINS[@]+"${UI_PLUGINS[@]}"}; do
+    anfs_table < <(for pkg in "${UI_PLUGINS[@]}"; do
       anfs_row "$pkg" "${UI_PLUGIN_LAYER[$pkg]}" "${UI_PLUGIN_DIR[$pkg]}" "${UI_PLUGIN_COL[$pkg]}"
     done)
 }
@@ -362,7 +362,7 @@ cmd_collection_list() {
   local key
   _ui_collection_rows
   ANFS_TABLE_EMPTY="no collections installed (a layer's door package declares one: anfs/core, anfs/agents, anfs/fleet)" \
-    anfs_table < <(for key in ${UI_COLLECTIONS[@]+"${UI_COLLECTIONS[@]}"}; do
+    anfs_table < <(for key in "${UI_COLLECTIONS[@]}"; do
       anfs_row "$key" "${UI_COL_LABEL[$key]}" "${UI_COL_DOOR[$key]}" "${UI_COL_LAYERS[$key]}" \
         "${UI_COL_ORDER[$key]}" "${UI_COL_ICON[$key]}" "${UI_COL_DASHBOARD[$key]}"
     done)
@@ -374,14 +374,14 @@ cmd_collection_list() {
 # for the menu). After _ui_plugin_rows.
 _ui_json_env() {
   local key pkg col rows="" plugins="" members=""
-  for key in ${UI_COLLECTIONS[@]+"${UI_COLLECTIONS[@]}"}; do
+  for key in "${UI_COLLECTIONS[@]}"; do
     rows+="${rows:+,}$(K="$key" L="${UI_COL_LABEL[$key]}" D="${UI_COL_DOOR[$key]}" Y="${UI_COL_LAYERS[$key]}" \
       O="${UI_COL_ORDER[$key]}" I="${UI_COL_ICON[$key]}" B="${UI_COL_DASHBOARD[$key]}" yq -n -o json -I0 \
       '{"collection": strenv(K), "label": strenv(L), "door": strenv(D),
         "layers": (strenv(Y) | split(" ") | map(select(. != ""))), "order": (strenv(O) | to_number),
         "icon": strenv(I), "dashboard": (strenv(B) | from_json)}' 2>/dev/null)"
   done
-  for pkg in ${UI_PLUGINS[@]+"${UI_PLUGINS[@]}"}; do
+  for pkg in "${UI_PLUGINS[@]}"; do
     plugins+="${plugins:+,}$(P="$pkg" C="${UI_PLUGIN_COL[$pkg]}" L="${UI_PLUGIN_LAYER[$pkg]}" \
       D="${UI_PLUGIN_DIR[$pkg]}" yq -n -o json -I0 \
       '{"package": strenv(P), "collection": strenv(C), "layer": strenv(L), "dir": strenv(D)}' 2>/dev/null)"
@@ -424,7 +424,7 @@ cmd___serve() {
   ruby="$REPLY"
   _ui_bundle "$app" "$ruby" || anfs_fail 1 "its bundle could not be installed ($(anfs_display "$BUNDLE_PATH"))"
   _ui_plugin_rows
-  for pkg in ${UI_PLUGINS[@]+"${UI_PLUGINS[@]}"}; do
+  for pkg in "${UI_PLUGINS[@]}"; do
     [[ -z "${UI_PLUGIN_DIR[$pkg]}" ]] || dirs+="${dirs:+:}${UI_PLUGIN_DIR[$pkg]}"
   done
   _ui_json_env

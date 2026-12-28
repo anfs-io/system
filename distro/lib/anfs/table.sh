@@ -299,7 +299,7 @@ anfs_table() {
     fi
     [[ ${#rows[@]} -gt 0 ]] || { printf '%s[]%s\n' "$pre" "$post"; return 0; }
     for j in "${!keys[@]}"; do ks+="${keys[$j]%\[\]}"$'\n' ts+="${jt[$j]}"$'\n'; done
-    printf '%s\n' ${rows[@]+"${rows[@]}"} | ANFS_TABLE_KEYS_="$ks" ANFS_TABLE_TYPES_="$ts" \
+    printf '%s\n' "${rows[@]}" | ANFS_TABLE_KEYS_="$ks" ANFS_TABLE_TYPES_="$ts" \
       ANFS_TABLE_PRE_="$pre" ANFS_TABLE_POST_="$post" \
       ANFS_TABLE_TOOL_="${CLI_TOOL:-${0##*/}}" LC_ALL=C awk -v FS="$ANFS_US" "$_ANFS_TABLE_AWK_JSON" || exit 70
     return 0
@@ -501,7 +501,7 @@ _anfs_list_order_keys() {
   if [[ -n "${CLI_SORT:-}" ]]; then IFS=, read -ra want <<< "$CLI_SORT"
   elif [[ -n "${ANFS_LIST_ORDER:-}" ]]; then want=("$ANFS_LIST_ORDER")
   fi
-  for k in ${want[@]+"${want[@]}"}; do
+  for k in "${want[@]}"; do
     d=""
     [[ "$k" != -* ]] || { d=r; k="${k#-}"; }
     for n in "${!keys[@]}"; do
@@ -531,29 +531,29 @@ _anfs_list_page() {
         p[0]="${ANFS_CURSOR[-1]}"
         for (( i = 0; i < ${#keys[@]}; i++ )); do p[i]="${p[i]:-}"; done
         r=$(IFS="$ANFS_US"; printf '%s' "${p[*]}")
-        start=$( { printf "0$ANFS_US%s\n" ${rows[@]+"${rows[@]}"}; printf "1$ANFS_US%s\n" "$r"; } |
+        start=$( { printf "0$ANFS_US%s\n" "${rows[@]}"; printf "1$ANFS_US%s\n" "$r"; } |
           LC_ALL=C sort -s -t"$ANFS_US" "${_AL_SARGS[@]}" -k2,2fV -k1,1n | LC_ALL=C awk -v FS="$ANFS_US" '$1 == 1 { print NR - 1; exit }') ;;
       o:*)
         # the rows are in the key's order: the first after the cursor's key and id
         cur="${ANFS_CURSOR[0]}$ANFS_US${ANFS_CURSOR[1]}"
-        start=$(printf '%s\n' ${rows[@]+"${rows[@]}"} | LC_ALL=C awk -v FS="$ANFS_US" -v K="$(( _AL_OIDX[0] + 1 ))" -v C="$cur" \
+        start=$(printf '%s\n' "${rows[@]}" | LC_ALL=C awk -v FS="$ANFS_US" -v K="$(( _AL_OIDX[0] + 1 ))" -v C="$cur" \
           '(($K "") FS $1) > C { print NR - 1; f = 1; exit } END { if (!f) print NR }') ;;
       *)
         # the command's order: after the row of the cursor's first column
-        start=$(printf '%s\n' ${rows[@]+"${rows[@]}"} | LC_ALL=C awk -v FS="$ANFS_US" -v C="${ANFS_CURSOR[0]}" '$1 == C { print NR; exit }')
+        start=$(printf '%s\n' "${rows[@]}" | LC_ALL=C awk -v FS="$ANFS_US" -v C="${ANFS_CURSOR[0]}" '$1 == C { print NR; exit }')
         [[ -n "$start" ]] || cli_usage_err "--after: the cursor's row (${ANFS_CURSOR[0]}) is no longer in the list: page again from the start"
         ;;
     esac
     [[ ${#rows[@]} -gt 0 ]] || start=0
   fi
-  rows=(${rows[@]+"${rows[@]:start}"})
+  rows=("${rows[@]:start}")
   _AL_NEXT=""
   [[ -n "$n" && ${#rows[@]} -gt $n ]] || return 0
   rows=("${rows[@]:0:n}")
   IFS="$ANFS_US" read -ra f <<< "${rows[-1]}$ANFS_US" || true
   p=()
   for i in "${_AL_OIDX[@]}"; do p+=("${f[$((i))]:-}"); done
-  anfs_list_cursor ${p[@]+"${p[@]}"} "${f[0]:-}"
+  anfs_list_cursor "${p[@]}" "${f[0]:-}"
   _AL_NEXT="$REPLY"
 }
 
@@ -574,10 +574,10 @@ _anfs_list_rows() {
   elif [[ -z "${_AL_FILTERED:-}" ]]; then
     local -a kept=()
     _anfs_list_prep
-    for r in ${rows[@]+"${rows[@]}"}; do
+    for r in "${rows[@]}"; do
       ! _anfs_list_keep "$r" || kept+=("$r")
     done
-    rows=(${kept[@]+"${kept[@]}"})
+    rows=("${kept[@]}")
   fi
   [[ -z "${CLI_SORT:-}" || ${#rows[@]} -lt 2 ]] || _anfs_list_sort
   [[ -n "${_AL_PAGED:-}" ]] || ! anfs_list_paging || _anfs_list_page
@@ -610,7 +610,7 @@ _anfs_list_prep() {
   local cmd="${CLI_COMMAND:-}" k v n line
   local -a ks=()
   _AL_PATS="" _AL_IDX=() _AL_LIST=() _AL_GLOBS=() _AL_FIRST_LIST=false
-  for v in ${CLI_PATTERNS[@]+"${CLI_PATTERNS[@]}"}; do _AL_PATS+="${_AL_PATS:+$ANFS_US}$v"; done
+  for v in "${CLI_PATTERNS[@]}"; do _AL_PATS+="${_AL_PATS:+$ANFS_US}$v"; done
   read -ra ks <<< "${CLI_TABLE_KEYS[$cmd]:-}"
   [[ "${ks[0]:-}" != *"[]" ]] || _AL_FIRST_LIST=true
   for k in "${!CLI_FILTER[@]}"; do
@@ -634,7 +634,7 @@ _anfs_list_field() {
   [[ ${#items[@]} -gt 0 ]] || items=("")
   for it in "${items[@]}"; do
     _anfs_cell "$it"
-    for g in ${globs[@]+"${globs[@]}"}; do
+    for g in "${globs[@]}"; do
       # shellcheck disable=SC2053 # the globs are globs
       [[ "$it" == $g || "$REPLY" == $g ]] && return 0
       # shellcheck disable=SC2053 # <org>/<name>: a glob with no / is the name's too
@@ -674,7 +674,7 @@ _anfs_list_sort() {
   local -a tie=()
   _anfs_list_order_keys 0
   ! anfs_list_paging || tie=(-k1,1fV)
-  mapfile -t rows < <(printf '%s\n' "${rows[@]}" | LC_ALL=C sort -s -t"$ANFS_US" "${_AL_SARGS[@]}" ${tie[@]+"${tie[@]}"})
+  mapfile -t rows < <(printf '%s\n' "${rows[@]}" | LC_ALL=C sort -s -t"$ANFS_US" "${_AL_SARGS[@]}" "${tie[@]}")
 }
 
 # --columns: anfs_table's heads, keys and rows cut to CLI_COLUMNS's keys, in that order; a key
@@ -691,7 +691,7 @@ _anfs_list_columns() {
       break
     done
   done
-  for r in ${rows[@]+"${rows[@]}"}; do
+  for r in "${rows[@]}"; do
     IFS="$ANFS_US" read -ra f <<< "$r" || true
     out=""
     for n in "${!idx[@]}"; do
@@ -700,7 +700,7 @@ _anfs_list_columns() {
     done
     nr+=("$out")
   done
-  heads=("${nh[@]}") keys=("${nk[@]}") rows=(${nr[@]+"${nr[@]}"})
+  heads=("${nh[@]}") keys=("${nk[@]}") rows=("${nr[@]}")
 }
 
 anfs_sorted() {

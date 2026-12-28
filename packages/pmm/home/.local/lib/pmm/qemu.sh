@@ -104,7 +104,7 @@ qemu_argv() {
     for f in "$@"; do fwd+=",hostfwd=tcp:127.0.0.1:${f%%:*}-:${f#*:}"; done
     QEMU_ARGV+=(-netdev "user,id=net0,$fwd" -device "virtio-net-pci,netdev=net0${QEMU_MAC:+,mac=$QEMU_MAC}")
   fi
-  QEMU_ARGV+=(${QEMU_NICS[@]+"${QEMU_NICS[@]}"} -display none)
+  QEMU_ARGV+=("${QEMU_NICS[@]}" -display none)
 }
 
 # --- nested virtualization ----------------------------------------------------------------------

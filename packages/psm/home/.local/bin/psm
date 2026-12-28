@@ -406,7 +406,7 @@ _link_skill() {
     done
     return 1
   fi
-  for b in ${ANFS_SKILL_MADE[@]+"${ANFS_SKILL_MADE[@]}"}; do
+  for b in "${ANFS_SKILL_MADE[@]}"; do
     echo "link   $(_abbreviate "$b") -> $ANFS_SKILL_ADDR"
   done
   [[ ${#ANFS_SKILL_MADE[@]} -gt 0 ]] || echo "ok     $ANFS_SKILL_ADDR"
@@ -664,10 +664,10 @@ cmd_show() {
   anfs_field how "$how"
   IFS=, read -ra bys <<< "$by"
   IFS=, read -ra asks <<< "$asked"
-  anfs_items --header by ${bys[@]+"${bys[@]}"}
+  anfs_items --header by "${bys[@]}"
   anfs_field name "$name"
   anfs_field path "$where"
-  anfs_items asked ${asks[@]+"${asks[@]}"}
+  anfs_items asked "${asks[@]}"
   anfs_field ref "$ref"
   if [[ "$name" != '*' ]]; then
     anfs_skill_places "$HOME" user
@@ -709,7 +709,7 @@ _sync_plan() {
     if [[ "$RES_DIR" != "$where" ]]; then
       echo "moved  $addr -> $RES_ADDR ($(_abbreviate "$RES_DIR"))"
       ANFS_RES_DRY=true anfs_skill_unlink_dir "$HOME" user "$name" "$where"
-      for n in ${ANFS_SKILL_GONE[@]+"${ANFS_SKILL_GONE[@]}"}; do
+      for n in "${ANFS_SKILL_GONE[@]}"; do
         echo "unlink $(_abbreviate "$n") (into $(_abbreviate "$where"))"
         PLAN_GONE[$n]=1
       done
@@ -791,7 +791,7 @@ _uninstall() {
   local -a names=()
   if [[ "$how" == link ]]; then
     anfs_skill_unlink_dir "$HOME" user "$name" "$where"
-    for n in ${ANFS_SKILL_GONE[@]+"${ANFS_SKILL_GONE[@]}"}; do echo "unlink $(_abbreviate "$n")"; done
+    for n in "${ANFS_SKILL_GONE[@]}"; do echo "unlink $(_abbreviate "$n")"; done
     return 0
   fi
   require_cli
@@ -833,7 +833,7 @@ _remove_plan() {
     if [[ -n "$left" ]]; then echo "keep   $addr: still asked for by $left"; continue; fi
     if [[ "$how" == link ]]; then
       ANFS_RES_DRY=true anfs_skill_unlink_dir "$HOME" user "$name" "$where"
-      for n in ${ANFS_SKILL_GONE[@]+"${ANFS_SKILL_GONE[@]}"}; do echo "unlink $(_abbreviate "$n")"; done
+      for n in "${ANFS_SKILL_GONE[@]}"; do echo "unlink $(_abbreviate "$n")"; done
     else
       names=()
       if [[ "$name" == '*' ]]; then
@@ -907,15 +907,15 @@ cmd_prune() {
     anfs_info "Nothing to prune"
     return 0
   fi
-  for n in ${dead[@]+"${dead[@]}"}; do
+  for n in "${dead[@]}"; do
     IFS='|' read -r addr name where by <<< "$n"
     anfs_info "$(printf 'dead        %s: no source has %s (asked for by %s)' "$addr" "$name" "${by:-nobody}")"
   done
-  for n in ${orphans[@]+"${orphans[@]}"}; do anfs_info "unrecorded  $n"; done
+  for n in "${orphans[@]}"; do anfs_info "unrecorded  $n"; done
   $dry && return 0
   anfs_confirm "prune removes $(( ${#dead[@]} + ${#orphans[@]} )) skills nobody has or asks for" "Remove them?"
   # A dead entry goes whole, with every claim on it; its links are the ones into its directory
-  for n in ${dead[@]+"${dead[@]}"}; do
+  for n in "${dead[@]}"; do
     IFS='|' read -r addr name where by <<< "$n"
     _uninstall "$addr" "$name" link "$where"
     _rec_del "$addr" || rc=1
@@ -1052,7 +1052,7 @@ cmd___adopt() {
       fi
     done
   done
-  for name in ${order[@]+"${order[@]}"}; do
+  for name in "${order[@]}"; do
     addr="${skill[$name]%%|*}"
     if [[ -n "${differs[$name]:-}" ]]; then
       while IFS= read -r l; do
@@ -1214,10 +1214,10 @@ cmd_implode() {
 
   # the plan: each link, npx skill and directory that goes (the rows its run acts on)
   local l dir n=0
-  for l in ${links[@]+"${links[@]}"}; do
+  for l in "${links[@]}"; do
     anfs_change "${l%%|*}" remove plan "its links in ~/.agents/skills and each harness's folder"; n=$(( n + 1 ))
   done
-  for name in ${names[@]+"${names[@]}"}; do
+  for name in "${names[@]}"; do
     anfs_change "$name" remove plan "an npx skill: the skills CLI removes it"; n=$(( n + 1 ))
   done
   $have_cli || anfs_change "npx skills" skip plan "the skills CLI is not installed: any are left"
@@ -1228,7 +1228,7 @@ cmd_implode() {
   anfs_changes_plan "$n to remove" "implode removes every skill" "Implode psm?"
 
   local rc=0
-  for l in ${links[@]+"${links[@]}"}; do
+  for l in "${links[@]}"; do
     anfs_skill_unlink_dir "$HOME" user "${l%%|*}" "${l#*|}"
     anfs_change "${l%%|*}" remove - "unlinked"
   done

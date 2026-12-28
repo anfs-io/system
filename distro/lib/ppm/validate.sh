@@ -170,7 +170,7 @@ cli_validate_package() {
     (( ${#want[@]} )) || return 0
   fi
   collect_packages
-  for q in ${PACKAGES[@]+"${PACKAGES[@]}"}; do
+  for q in "${PACKAGES[@]}"; do
     ppm_pkg_dir_reply "$q" || continue
     [[ -f "$REPLY/package.yml" ]] || continue
     HAS[$q]=1
@@ -200,9 +200,9 @@ cli_validate_package() {
     layer="${layer#=}"
     [[ -z "$layer" || -z "${PPM_LAYER_RENAMED[$layer]:-}" ]] || { OLD[$q]="$layer"; layer="${PPM_LAYER_RENAMED[$layer]}"; }
     L[$q]="$layer" DEPS[$q]="${deps#=}"
-  done < <(_ppm_v_fields ${all[@]+"${all[@]}"})
+  done < <(_ppm_v_fields "${all[@]}")
 
-  for w in ${want[@]+"${want[@]}"}; do
+  for w in "${want[@]}"; do
     [[ -n "${HIT[$w]:-}" ]] ||
       anfs_finding "$w" package.yml fail "no source has a package $w" fix="ppm list --all '$w'"
   done

@@ -450,7 +450,7 @@ _co_harness_host() {
   fi
   CO_HFROM="the installed harnesses (meta.harness.contracts: coordinate)"
   _agm_harnesses false
-  for n in ${AGM_HN[@]+"${AGM_HN[@]}"}; do
+  for n in "${AGM_HN[@]}"; do
     IFS="$ANFS_US" read -r name st pkg ver title cmd adapter sk ins mcp hooks con pri <<< "${AGM_H[$n]}"
     [[ " $con " == *" coordinate "* ]] || continue
     [[ "$pri" =~ ^-?[0-9]+$ ]] || pri=0
@@ -474,14 +474,14 @@ _co_harness_of() {
   local -A said=()
   if [[ -z "$json" ]]; then _agm_ls; json="$REPLY"; fi
   IFS=/ read -ra parts <<< "$path"
-  for part in "${parts[@]}"; do acc="${acc:+$acc/}$part"; chain=("$acc" ${chain[@]+"${chain[@]}"}); done
+  for part in "${parts[@]}"; do acc="${acc:+$acc/}$part"; chain=("$acc" "${chain[@]}"); done
   while IFS=$'\t' read -r s h; do
     [[ -n "$s" && -n "$h" ]] && said[$s]="$h"
   done < <(yq -p json -o tsv '.[] | select(.space != null) | [.space,
       ((((.sections // {}).agm | select(tag == "!!map") | .coordinator) // null) |
        (if tag == "!!str" then . elif tag == "!!map" then ((.harness // "") | tostring) else "" end))]' <<< "$json" 2>/dev/null)
   CO_HWARN=""
-  for n in ${chain[@]+"${chain[@]}"}; do
+  for n in "${chain[@]}"; do
     h="${said[$n]:-}"
     [[ -n "$h" ]] || continue
     CO_HFROM="$n"

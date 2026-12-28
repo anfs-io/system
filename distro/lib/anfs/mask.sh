@@ -176,7 +176,7 @@ _anfs_mask_cmdline() {
   [[ "${1:-}" == anfs_run_masked ]] || return 0
   shift
   _anfs_mask_args "$@" 2>/dev/null || return 0
-  _anfs_mask_prepare ${_ANFS_MASK_OPTS[@]+"${_ANFS_MASK_OPTS[@]}"} ${_ANFS_MASK_VARS[@]+"${_ANFS_MASK_VARS[@]}"} 2>/dev/null || return 0
+  _anfs_mask_prepare "${_ANFS_MASK_OPTS[@]}" "${_ANFS_MASK_VARS[@]}" 2>/dev/null || return 0
   _anfs_mask_apply "anfs_run_masked $*"
 }
 
@@ -186,22 +186,22 @@ anfs_run_masked() {
   local -a _anfs_mask_o _anfs_mask_vars _anfs_mask_ps
   _anfs_mask_args "$@" || return 2
   shift "$_ANFS_MASK_SHIFT"
-  _anfs_mask_o=(${_ANFS_MASK_OPTS[@]+"${_ANFS_MASK_OPTS[@]}"})
-  _anfs_mask_vars=(${_ANFS_MASK_VARS[@]+"${_ANFS_MASK_VARS[@]}"})
+  _anfs_mask_o=("${_ANFS_MASK_OPTS[@]}")
+  _anfs_mask_vars=("${_ANFS_MASK_VARS[@]}")
   _anfs_mask_copy="$_ANFS_MASK_COPY"
   # the names checked before anything runs
-  _anfs_mask_prepare ${_anfs_mask_o[@]+"${_anfs_mask_o[@]}"} ${_anfs_mask_vars[@]+"${_anfs_mask_vars[@]}"} || return 2
+  _anfs_mask_prepare "${_anfs_mask_o[@]}" "${_anfs_mask_vars[@]}" || return 2
   # <cmd>'s stderr into the inner pipe (masked, to stderr), its stdout to a free descriptor that
   # is the outer pipe (masked, to stdout). The inner group exits with <cmd>'s status, so the outer
   # pipeline's first status is <cmd>'s, pipefail and errexit or not.
   {
     "$@" 2>&1 1>&"$_anfs_mask_fd" {_anfs_mask_fd}>&- |
       if [[ -n "$_anfs_mask_copy" ]]; then
-        anfs_mask ${_anfs_mask_o[@]+"${_anfs_mask_o[@]}"} "${_anfs_mask_vars[@]}" | tee -a "$_anfs_mask_copy" >&2
+        anfs_mask "${_anfs_mask_o[@]}" "${_anfs_mask_vars[@]}" | tee -a "$_anfs_mask_copy" >&2
       else
-        anfs_mask ${_anfs_mask_o[@]+"${_anfs_mask_o[@]}"} "${_anfs_mask_vars[@]}" >&2
+        anfs_mask "${_anfs_mask_o[@]}" "${_anfs_mask_vars[@]}" >&2
       fi {_anfs_mask_fd}>&- && exit "${PIPESTATUS[0]}" || exit "${PIPESTATUS[0]}"
-  } {_anfs_mask_fd}>&1 | anfs_mask ${_anfs_mask_o[@]+"${_anfs_mask_o[@]}"} "${_anfs_mask_vars[@]}" &&
+  } {_anfs_mask_fd}>&1 | anfs_mask "${_anfs_mask_o[@]}" "${_anfs_mask_vars[@]}" &&
     _anfs_mask_ps=("${PIPESTATUS[@]}") || _anfs_mask_ps=("${PIPESTATUS[@]}")
   return "${_anfs_mask_ps[0]}"
 }

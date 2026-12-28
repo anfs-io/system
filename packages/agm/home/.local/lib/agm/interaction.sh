@@ -90,7 +90,7 @@ cmd_interaction_create() {
   _ai_text why "$why"
   _ai_text cost "$cost"
   IFS=, read -ra ls <<< "$layers"
-  for l in ${ls[@]+"${ls[@]}"}; do
+  for l in "${ls[@]}"; do
     l="${l#"${l%%[![:space:]]*}"}" l="${l%"${l##*[![:space:]]}"}"
     [[ -n "$l" ]] || continue
     [[ "$l" =~ ^[a-z0-9][a-z0-9._-]*$ ]] || cli_usage_err "--layers: '$l' is not a layer name (a-z0-9._-)"
@@ -172,7 +172,7 @@ cmd_interaction_list() {
     [[ -f "$f" ]] || continue
     [[ -z "$since" || ! "${f##*/}" < "${since:0:7}" ]] || continue
     mapfile -t lines < "$f"
-    for line in ${lines[@]+"${lines[@]}"}; do
+    for line in "${lines[@]}"; do
       [[ "$line" == "{"*"}" ]] || continue
       _anfs_ev_attr at "$line"; at="$REPLY"
       [[ -n "$at" ]] || continue

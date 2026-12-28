@@ -13,7 +13,7 @@
 _logs_containers() {
   local filter=()
   [[ -z "${2:-}" ]] || filter=(--filter "label=com.docker.compose.service=$2")
-  podman ps -a --filter "label=$PCM_LABEL_NAME=$(svc_name "$1")" ${filter[@]+"${filter[@]}"} \
+  podman ps -a --filter "label=$PCM_LABEL_NAME=$(svc_name "$1")" "${filter[@]}" \
     --filter "label!=$PCM_LABEL_ONEOFF" --format '{{.Names}}'
 }
 
@@ -31,12 +31,12 @@ cmd_logs() {
 
   if [[ -n "$csvc" ]]; then
     mapfile -t oneoffs < <(oneoff_containers "$id")
-    if in_list "$csvc" ${oneoffs[@]+"${oneoffs[@]}"}; then
-      podman logs ${opts[@]+"${opts[@]}"} "$csvc"
+    if in_list "$csvc" "${oneoffs[@]}"; then
+      podman logs "${opts[@]}" "$csvc"
       return
     fi
     mapfile -t csvcs < <(_run_compose_services "$id")
-    in_list "$csvc" ${csvcs[@]+"${csvcs[@]}"} ||
+    in_list "$csvc" "${csvcs[@]}" ||
       cli_usage_err "$id has no compose service '$csvc' (it has: ${csvcs[*]})"
   fi
 
@@ -50,5 +50,5 @@ cmd_logs() {
   if [[ -n "$running" && "$running" != "$id" ]] && running=$(canon "$running"); then id="$running"; fi
 
   compose_flags "$id" || return 1
-  compose_run "$id" "${FLAGS[@]}" logs ${opts[@]+"${opts[@]}"} ${csvc:+"$csvc"}
+  compose_run "$id" "${FLAGS[@]}" logs "${opts[@]}" ${csvc:+"$csvc"}
 }

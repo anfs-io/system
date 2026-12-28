@@ -52,7 +52,7 @@ t() {
   run --separate-stderr env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:$HOME/.local/bin:$SYS" TMPDIR="$T" \
     XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$STATE" \
     XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run" ANFS_EVENT_LOG=off USER=tester \
-    ${vars[@]+"${vars[@]}"} anfs "$@"
+    "${vars[@]}" anfs "$@"
 }
 
 @test "macOS: terminal-notifier before osascript, the text as arguments, the group; a log line" {

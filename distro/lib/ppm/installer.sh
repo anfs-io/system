@@ -2,8 +2,7 @@
 # Installing and removing packages: the install/remove commands, the hook lifecycle, and linking
 # a package's files into $HOME (lib/anfs/link.sh)
 #
-# BOOTSTRAP SET: install.sh sources this under whatever bash started it, which on a vanilla Mac is
-# 3.2. Keep it parseable and runnable there: no bash 4+ syntax (see lib/anfs/bash.sh)
+# The bash floor (5.2: lib/anfs/bash.sh).
 
 # The root packages are placed under (bin/ppm: ANFS_PACKAGE_ROOT), $HOME when none is given; how a
 # message shows it (~ for $HOME); and the root relative to $HOME with a trailing / ("" for $HOME;
@@ -227,7 +226,7 @@ cmd_install() {
 
   ! declare -F _ppm_by_apply_kept >/dev/null || _ppm_by_apply_kept
   ${config:-false} || _mise_install_declared
-  _ppm_callback_invoke package.installed ${RESOLVE_ORDER[@]+"${RESOLVE_ORDER[@]}"}
+  _ppm_callback_invoke package.installed "${RESOLVE_ORDER[@]}"
   local n=${#RESOLVE_ORDER[@]} word=packages
   (( n != 1 )) || word=package
   if [[ ${#PPM_FAILED[@]} -gt 0 ]]; then
@@ -304,8 +303,8 @@ _drop_satisfied_deps() {
     fi
     i=$j
   done
-  RESOLVE_ORDER=(${order[@]+"${order[@]}"})
-  RESOLVE_DIRS=(${dirs[@]+"${dirs[@]}"})
+  RESOLVE_ORDER=("${order[@]}")
+  RESOLVE_DIRS=("${dirs[@]}")
   [[ -z "$kept" ]] || ppm_say "Installed and current, left as is (-r installs them again):$kept"
   [[ -z "$claimed" ]] || ppm_say "Installed, left as is, now asked for by ${PPM_CLAIM:-manual} too:$claimed"
 }
@@ -352,23 +351,23 @@ cmd_remove() {
     done
     if [[ ${#named[@]} -gt 0 ]]; then
       _ppm_cascade_plan "${named[@]}"
-      also=(${PPM_CASCADE[@]+"${PPM_CASCADE[@]}"})
+      also=("${PPM_CASCADE[@]}")
       [[ ${#also[@]} -eq 0 ]] || ppm_say "And what only they brought: ${also[*]}"
       while IFS= read -r line; do
         [[ -z "$line" ]] || ppm_say "  software: $line"
-      done < <(_ppm_software_going "${named[@]}" ${also[@]+"${also[@]}"})
+      done < <(_ppm_software_going "${named[@]}" "${also[@]}")
     fi
   fi
   if ${dry_run:-false} || ! ${yes:-false}; then
-    _remove_plan "${EXPANDED_PACKAGES[@]}" ${also[@]+"${also[@]}"}
+    _remove_plan "${EXPANDED_PACKAGES[@]}" "${also[@]}"
     if ${dry_run:-false}; then
       echo "Nothing is changed (-n)"
       return "${PPM_REMOVE_RC:-0}"
     fi
   fi
   anfs_confirm "remove takes away ${EXPANDED_PACKAGES[*]} and the software ppm installed for them" "Remove?"
-  remover "${EXPANDED_PACKAGES[@]}" ${also[@]+"${also[@]}"}
-  _ppm_callback_invoke package.removed ${PPM_REMOVED[@]+"${PPM_REMOVED[@]}"}
+  remover "${EXPANDED_PACKAGES[@]}" "${also[@]}"
+  _ppm_callback_invoke package.removed "${PPM_REMOVED[@]}"
   _remove_undo_say
   flush_user_messages
   return "${PPM_REMOVE_RC:-0}"
@@ -747,7 +746,7 @@ _remove_layer() {
   if [[ -z "$pkg_dir" ]]; then
     ppm_say "Remove $repo_name/$pkg_name (no source has it any more: undone from its tracker)"
     _remove_gone_links "$repo_name" "$pkg_name"
-    for rel in ${PPM_GONE_LEFT[@]+"${PPM_GONE_LEFT[@]}"}; do
+    for rel in "${PPM_GONE_LEFT[@]}"; do
       ppm_say "  left $PPM_ROOT_DISP/$rel: not a link into where $repo_name/$pkg_name was"
     done
   else
@@ -810,7 +809,7 @@ _remove_gone_links() {
   PPM_GONE_LEFT=() PPM_GONE_REMOVED=0
   # where it was: packages/<pkg> of each of the organisation's sources
   declare -F gitsrc_collect >/dev/null && gitsrc_collect
-  for i in ${GITSRC_NAMES[@]+"${!GITSRC_NAMES[@]}"}; do
+  for i in "${!GITSRC_NAMES[@]}"; do
     [[ "${GITSRC_ORGS[$i]:-${GITSRC_NAMES[$i]%%/*}}" == "$1" ]] || continue
     gitsrc_dir_reply "${GITSRC_NAMES[$i]}"
     _anfs_link_canon "$REPLY/packages/$2"; olds+=("$_ANFS_P")
@@ -828,7 +827,7 @@ _remove_gone_links() {
     [[ -e "$PPM_ROOT/$rel" || -L "$PPM_ROOT/$rel" ]] || continue
     into=false
     if [[ -L "$PPM_ROOT/$rel" ]] && _anfs_link_resolve "$PPM_ROOT/$rel"; then
-      for old in ${olds[@]+"${olds[@]}"}; do [[ "$_ANFS_P" != "$old"/* ]] || { into=true; break; }; done
+      for old in "${olds[@]}"; do [[ "$_ANFS_P" != "$old"/* ]] || { into=true; break; }; done
     fi
     if $into; then
       rm -f -- "$PPM_ROOT/$rel" && PPM_GONE_REMOVED=$((PPM_GONE_REMOVED + 1))
@@ -1631,7 +1630,7 @@ package_links() {
 }
 
 # Move ~/<rel> into $PPM_STATE_HOME/backup/files, recorded in the manifest ("repo/pkg<TAB>rel")
-# against the package being installed. Bootstrap set (bash 3.2), like the rest of this file.
+# against the package being installed.
 _backup_file() {
   local rel="$1" dir="$PPM_STATE_HOME/backup" dest n=1
   dest="$dir/files/$rel"
@@ -1667,7 +1666,7 @@ _backup_link_target() {
     *) to="$PPM_ROOT/$2"; to="${to%/*}/$(readlink "$1")" ;;
   esac
   IFS=/ read -r -a parts <<< "$to"
-  for part in ${parts[@]+"${parts[@]}"}; do
+  for part in "${parts[@]}"; do
     case "$part" in
       ""|.) ;;
       ..) out="${out%/*}" ;;

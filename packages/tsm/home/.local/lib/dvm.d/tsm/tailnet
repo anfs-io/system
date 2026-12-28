@@ -62,7 +62,7 @@ call() {
   local -a data=()
   [[ -z "$body" ]] || data=(-H 'Content-Type: application/json' --data "$body")
   out=$(printf 'header = "Authorization: Bearer %s"\n' "$KEY" \
-    | curl -sS -m 30 -K - -X "$method" ${data[@]+"${data[@]}"} -w '\n%{http_code}' "$API/$path" 2>/dev/null) \
+    | curl -sS -m 30 -K - -X "$method" "${data[@]}" -w '\n%{http_code}' "$API/$path" 2>/dev/null) \
     || { say "could not reach the Tailscale API ($API)"; exit 69; }
   unset KEY
   CODE="${out##*$'\n'}" BODY="${out%$'\n'*}"

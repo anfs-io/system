@@ -138,7 +138,7 @@ vol_host() {
 vol_expand() {
   local id="$1" base="$2" host guest ro d v
   {
-    for v in ${VOL_EXTRA[@]+"${VOL_EXTRA[@]}"}; do
+    for v in "${VOL_EXTRA[@]}"; do
       vol_split "$v" && printf '%s\t%s\t%s\n' "$V_HOST" "$V_GUEST" "$V_RO"
     done
     [[ -z "$id" ]] || mach_volumes "$id"

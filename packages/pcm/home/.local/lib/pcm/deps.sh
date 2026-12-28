@@ -74,7 +74,7 @@ hook_run() {
   case "$hook_name" in bind|labels|upgrade_check) redact=(--no-redact-stdout) ;; esac
   (
     export PCM_SERVICE="$(svc_name "$dep")" PCM_PROJECT="$(project_name "$dep")" PCM_DEPENDENT="$dependent"
-    service_run "$dep" ${redact[@]+"${redact[@]}"} -- "$hook" "$@"
+    service_run "$dep" "${redact[@]}" -- "$hook" "$@"
   )
 }
 
@@ -85,7 +85,7 @@ run_hook() {
   while IFS= read -r line; do
     [[ -n "$line" ]] && settings+=("$line")
   done < <(dep_settings "$service" "$spec")
-  hook_run "$hook_name" "$dep" "$(svc_name "$service")" ${settings[@]+"${settings[@]}"}
+  hook_run "$hook_name" "$dep" "$(svc_name "$service")" "${settings[@]}"
 }
 
 # The KEY=VALUE lines of a bind hook's output (stdin); anything else it printed is dropped
@@ -144,7 +144,7 @@ start_deps() {
     [[ -n "$spec" ]] && specs+=("$spec")
   done < <("$lister" "$service")
 
-  for spec in ${specs[@]+"${specs[@]}"}; do
+  for spec in "${specs[@]}"; do
     if ! dep=$(dep_canon "$service" "$spec"); then
       anfs_warn "$service: $(dep_unknown "$service" "$spec")"
       return 1
@@ -187,10 +187,10 @@ start_deps() {
       _pcm_item "$dep" "$verb"
       _pcm_privileges "$dep"
     fi
-    collected+=(${PROVISIONED[@]+"${PROVISIONED[@]}"})
+    collected+=("${PROVISIONED[@]}")
   done
 
-  PROVISIONED=(${collected[@]+"${collected[@]}"})
+  PROVISIONED=("${collected[@]}")
 }
 
 # Append $1 and its x-pcm dependencies (recursively) to CLOSURE
@@ -202,7 +202,7 @@ dep_closure() {
   while IFS= read -r dep; do
     [[ -n "$dep" ]] && deps+=("$dep")
   done < <(dep_ids "$1")
-  for dep in ${deps[@]+"${deps[@]}"}; do
+  for dep in "${deps[@]}"; do
     dep_closure "$dep"
   done
   return 0
@@ -251,7 +251,7 @@ shutdown_order() {
     [[ -n "$dep" ]] && dependents+=("$dep")
   done < <(service_dependents "$service")
 
-  for dep in ${dependents[@]+"${dependents[@]}"}; do
+  for dep in "${dependents[@]}"; do
     shutdown_order "$dep" "$chain $service" || return 1
   done
 

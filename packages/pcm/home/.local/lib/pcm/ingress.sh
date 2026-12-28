@@ -114,7 +114,7 @@ ingress_hosts() (
   IFS="|" read -r _ _ _ raw < <(service_ingress "$1") || true
   raw=$(expand_vars "$1" "$raw")
   IFS=',' read -ra list <<< "$raw"
-  for h in ${list[@]+"${list[@]}"}; do
+  for h in "${list[@]}"; do
     h="${h//[[:space:]]/}"
     [[ -n "$h" ]] && out+="${out:+,}$h"
   done
@@ -203,7 +203,7 @@ check_ingress() {
 
   hosts=$(ingress_hosts "$svc")
   IFS=',' read -ra list <<< "$hosts"
-  for h in ${list[@]+"${list[@]}"}; do
+  for h in "${list[@]}"; do
     valid_hostname "$h" || v_error "$svc" "x-pcm.ingress.hosts: '$h' is not a hostname"
   done
 
@@ -227,7 +227,7 @@ check_ingress() {
       fi
     fi
     [[ -n "${_pcm_v_hosts[$other]}" ]] || continue
-    for h in ${list[@]+"${list[@]}"}; do
+    for h in "${list[@]}"; do
       [[ "${_pcm_v_hosts[$other]}" != *",$h,"* ]] || v_warn "$svc" "host $h is also routed to $other"
     done
   done < <(effective_ids)

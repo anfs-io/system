@@ -33,7 +33,7 @@ declare -gA PPM_RENAMED=() PPM_RENAMED_NAME=() PPM_RENAMED_RANK=()
 # highest) into REPLY; false when no source here is its
 _ppm_org_rank() {
   local i
-  for i in ${ANFS_SRC_NAMES[@]+"${!ANFS_SRC_NAMES[@]}"}; do
+  for i in "${!ANFS_SRC_NAMES[@]}"; do
     if [[ "${ANFS_SRC_NAMES[$i]%%/*}" == "$1" ]]; then REPLY=$i; return 0; fi
   done
   return 1
@@ -43,7 +43,7 @@ ppm_renames_load() {
   local -a metas=()
   PPM_RENAMED=() PPM_RENAMED_NAME=() PPM_RENAMED_RANK=()
   _ppm_repos_loaded
-  for i in ${ANFS_SRC_NAMES[@]+"${!ANFS_SRC_NAMES[@]}"}; do
+  for i in "${!ANFS_SRC_NAMES[@]}"; do
     for f in "${ANFS_SRC_KDIRS[$i]}"/*/package.yml; do
       if [[ -f "$f" ]]; then metas+=("$f"); fi
     done

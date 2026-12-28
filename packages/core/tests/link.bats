@@ -396,20 +396,6 @@ state_of() { awk -F'\t' -v p="$1" '$2 == p { print $1 }' <<< "$output"; }
   [[ "$(readlink "$T/many/f 2")" == ../* ]]
 }
 
-@test "under macOS's bash 3.2: plan, apply, keep, unlink" {
-  [[ -x /bin/bash ]] || skip "no /bin/bash"
-  list
-  run /bin/bash -c 'set -euo pipefail; source "$1"
-    anfs_link_apply "$2" "$3" "$4" >/dev/null
-    anfs_link_plan "$2" "$3" "$4"
-    anfs_link_check "$2" "$3" "$4"
-    anfs_unlink "$2" "$3" "$4"' _ "$LIB" "$FROM" "$T" "$LIST"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *$'keep\t.config/tool/rc'* && "$output" == *$'ok\t.config/tool/rc'* ]]
-  [ "$(awk -F'\t' '$1 == "ok" { n++ } END { print n }' <<< "$output")" -eq 2 ]
-  [ -z "$(find "$T" -type l)" ]
-}
-
 # --- linker 02: directory entries, the on-the-way rule, absolute across /, links out of a tree ---
 
 @test "a directory entry: link, keep, replace (dangling), conflict (a real directory); unlink takes it" {

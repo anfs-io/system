@@ -76,7 +76,7 @@ ag() {
     redispatch) local e="$1"; shift; if [[ -n "${1:-}" && "$1" != -* ]]; then set -- session create --event "$e" --route "$@"; else set -- session create --event "$e" "$@"; fi ;;
     *) set -- "$c" "$@" ;;
   esac
-  set -- ${pre[@]+"${pre[@]}"} "$@"
+  set -- "${pre[@]}" "$@"
   run --separate-stderr "$HOME/.local/bin/agm" "$@" </dev/null
 }
 

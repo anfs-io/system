@@ -114,7 +114,7 @@ case "\$1" in
   watch) printf '%s\n' "\$*" >> "$FX/watches"; cat "$FX/watch" 2>/dev/null; exit 1 ;;
   list) printf '%s\n' "\$*" >> "$FX/lists"; shift; want=(); while (( \$# )); do want+=("\$2"); shift 2; done
         for f in "$FX"/sessions/*.labels; do [[ -f "\$f" ]] || continue; n="\${f##*/}"; n="\${n%.labels}"; [[ -f "$FX/sessions/\$n" ]] || continue
-          ok=1; for w in \${want[@]+"\${want[@]}"}; do grep -qxF -- "\$w" "\$f" || ok=0; done; (( ok )) || continue
+          ok=1; for w in "\${want[@]}"; do grep -qxF -- "\$w" "\$f" || ok=0; done; (( ok )) || continue
           printf '%s\tidle\t%s' "\$n" "\$(cat "$FX/sessions/\$n.created" 2>/dev/null || echo 0)"; while IFS= read -r l; do printf '\t%s' "\$l"; done < "\$f"; echo; done ;;
   *) exit 69 ;;
 esac

@@ -79,7 +79,7 @@ _ob_propose() {
 _ob_all_ymls() {
   local name file
   gitsrc_collect
-  for name in ${GITSRC_NAMES[@]+"${GITSRC_NAMES[@]}"}; do
+  for name in "${GITSRC_NAMES[@]}"; do
     gitsrc_auto "$name" || continue
     gitsrc_dir_reply "$name"
     for file in "$REPLY"/packages/*/package.yml; do
@@ -96,7 +96,7 @@ _ob_org_yml() {
   REPLY=""
   [[ "$1" == */* && "${1#*/}" != */* ]] || return 1
   gitsrc_collect
-  for i in ${GITSRC_NAMES[@]+"${!GITSRC_NAMES[@]}"}; do
+  for i in "${!GITSRC_NAMES[@]}"; do
     [[ "${GITSRC_ORGS[$i]:-${GITSRC_NAMES[$i]%%/*}}" == "${1%%/*}" ]] || continue
     gitsrc_dir_reply "${GITSRC_NAMES[$i]}"
     [[ -f "$REPLY/packages/${1#*/}/package.yml" ]] || continue
@@ -239,7 +239,7 @@ _ob_q_choices() {
   path=".onboard.steps[${OQ_SI[$i]}].questions[${OQ_QI[$i]}].choices"
   if [[ "$(yq -N -r "$path | kind" "${OQ_FILE[$i]}" 2>/dev/null)" == map ]]; then
     mapfile -t argv < <(yq -N -r "$path.run[]" "${OQ_FILE[$i]}" 2>/dev/null)
-    _ob_run ${argv[@]+"${argv[@]}"} |
+    _ob_run "${argv[@]}" |
       awk -F'\t' 'NF && $1 != "" { if (NF == 1) print $1 "\t" $1 "\t"; else if (NF == 2) print $1 "\t" $2 "\t"; else print $1 "\t" $2 "\t" $3 }'
   else
     # yq has no if: maps and strings are two streams, each line led by its index, put back in order
@@ -292,8 +292,8 @@ _ob_q_default() {
         return 0
       fi
       mapfile -t argv < <(yq -N -r "$path.run[]?" "${OQ_FILE[$i]}" 2>/dev/null)
-      if [[ "${OQ_TYPE[$i]}" == multi ]]; then _ob_run ${argv[@]+"${argv[@]}"} | awk 'NF { print $1 }'
-      else _ob_run ${argv[@]+"${argv[@]}"} | head -n 1
+      if [[ "${OQ_TYPE[$i]}" == multi ]]; then _ob_run "${argv[@]}" | awk 'NF { print $1 }'
+      else _ob_run "${argv[@]}" | head -n 1
       fi
       ;;
     seq) yq -N -r "$path[]" "${OQ_FILE[$i]}" 2>/dev/null ;;
@@ -403,7 +403,7 @@ _ob_q_ask() {
   local type="${OQ_TYPE[$i]}"
   [[ "${OQ_SECRET[$i]}" != true ]] || type=secret
   while :; do
-    anfs_prompt "$type" "${OQ_PROMPT[$i]:-${OQ_NAME[$i]}}${OQ_HELP[$i]:+$'\n'${OQ_HELP[$i]}}" "${default//$'\n'/ }" ${choices[@]+"${choices[@]}"}
+    anfs_prompt "$type" "${OQ_PROMPT[$i]:-${OQ_NAME[$i]}}${OQ_HELP[$i]:+$'\n'${OQ_HELP[$i]}}" "${default//$'\n'/ }" "${choices[@]}"
     bad=""
     while IFS= read -r w; do
       [[ -z "$w" ]] || _ob_q_valid "$i" "$w" || bad="$w"
@@ -519,7 +519,7 @@ _ob_step_files() {
   own=$(_ob_own_yml)
   [[ -z "$own" ]] || printf '%s\n' "$own"
   mapfile -t cands < <(_ob_installed_ymls)
-  for file in ${OB_EXTRA_YMLS[@]+"${OB_EXTRA_YMLS[@]}"}; do roots+=("$(_ob_qualified "$file")"); done
+  for file in "${OB_EXTRA_YMLS[@]}"; do roots+=("$(_ob_qualified "$file")"); done
   if [[ ${#roots[@]} -gt 0 ]]; then
     while IFS=$'\t' read -r q file; do [[ -z "$file" ]] || cands+=("$file"); done < <(_ob_resolve "${roots[@]}")
     cands+=("${OB_EXTRA_YMLS[@]}")
@@ -555,7 +555,7 @@ _ob_pkg_yml() {
     return 0
   fi
   gitsrc_collect
-  for name in ${GITSRC_NAMES[@]+"${GITSRC_NAMES[@]}"}; do
+  for name in "${GITSRC_NAMES[@]}"; do
     gitsrc_auto "$name" || continue
     _ob_org_yml "${GITSRC_ORGS[$(gitsrc_index "$name")]:-${name%%/*}}/$1" || continue
     printf '%s\n' "$REPLY"
@@ -582,7 +582,7 @@ _ob_discover() {
       afters+=("$after") befores+=("$before")
     done < <(yq -N -r '.onboard.steps[]? | [filename, .name, ((.after // []) | join(" ")), ((.before // []) | join(" ")), ((.topic // "") | sub("[|]", "/")), (.summary // "")] | join("|")' "${files[@]}" 2>/dev/null)
   fi
-  _ob_questions_load ${files[@]+"${files[@]}"}
+  _ob_questions_load "${files[@]}"
 
   # before: [x] on a step is after: [it] on x
   n=${#names[@]}
@@ -646,7 +646,7 @@ _ob_profile_ymls() {
   local i dir
   local -A seen=()
   gitsrc_collect
-  for i in ${GITSRC_NAMES[@]+"${!GITSRC_NAMES[@]}"}; do
+  for i in "${!GITSRC_NAMES[@]}"; do
     gitsrc_auto "${GITSRC_NAMES[$i]}" || continue
     gitsrc_dir_reply "${GITSRC_NAMES[$i]}"
     for dir in "$REPLY"/stacks/onboard-*/; do
@@ -1092,7 +1092,7 @@ _ob_collect_picks() {
         names+=("$p")
       fi
     done <<< "${CLI_OPT[${OQ_NAME[$i]}]:-}"
-    for p in ${names[@]+"${names[@]}"}; do
+    for p in "${names[@]}"; do
       _ob_pkg_installed "$p" && continue
       yml=$(_ob_pkg_yml "$p")
       [[ -n "$yml" && " ${OB_EXTRA_YMLS[*]-} " != *" $yml "* ]] || continue
@@ -1155,7 +1155,7 @@ _ob_answers_write() {
     printf '# Apply them: anfs setup --answers %s (-y: unattended; -i: asked what is missing)\n' "$(anfs_display "$file")"
     printf 'answers: {}\n'
   } > "$tmp"
-  for name in ${OB_ASKED[@]+"${OB_ASKED[@]}"}; do
+  for name in "${OB_ASKED[@]}"; do
     [[ -n "${CLI_OPT[$name]:-}" && -z "${done_names[$name]:-}" ]] || continue
     done_names[$name]=1
     if [[ "$(_ob_q_type "$name")" == multi ]]; then
@@ -1235,7 +1235,7 @@ _ob_collect() {
   while $again; do
     again=false
     mapfile -t order < <(_ob_topic_order)
-    for i in ${order[@]+"${order[@]}"}; do
+    for i in "${order[@]}"; do
       name="${OB_NAMES[$i]}" pkg="${OB_PKGS[$i]}"
       [[ "$seen" != *" $name "* ]] || continue
       seen+="$name "
@@ -1304,7 +1304,7 @@ _ob_topic_order() {
       [[ " ${topics[*]-} " == *" ${t// /_} "* ]] || topics+=("${t// /_}")
     done
   done
-  for t in ${topics[@]+"${topics[@]}"}; do
+  for t in "${topics[@]}"; do
     for i in "${!OB_NAMES[@]}"; do
       [[ "${OB_TOPICS[$i]:-$ONBOARD_TOPIC_OTHER}" != "${t//_/ }" ]] || printf '%s\n' "$i"
     done
@@ -1360,7 +1360,7 @@ _ob_collect_intro() {
   local t list=""
   OB_TOPIC_LIST=$(_ob_topics_seen)
   [[ -z "$OB_TOPIC_LIST" ]] || mapfile -t topics <<< "$OB_TOPIC_LIST"
-  for t in ${topics[@]+"${topics[@]}"}; do list+="${list:+, }$t"; done
+  for t in "${topics[@]}"; do list+="${list:+, }$t"; done
   anfs_paint 1 head "Let's set up this computer for you."
   _ob_line "$REPLY"
   _ob_line "$(_ob_profile_said)"
@@ -1378,11 +1378,11 @@ _ob_collect_intro() {
 _ob_collect_summary() {
   local file="$1" name i n=0 shown_any=false v out w
   local -A said=()
-  for name in ${OB_ASKED[@]+"${OB_ASKED[@]}"}; do [[ -z "${CLI_OPT[$name]:-}" ]] || n=$((n + 1)); done
+  for name in "${OB_ASKED[@]}"; do [[ -z "${CLI_OPT[$name]:-}" ]] || n=$((n + 1)); done
   _ob_line ""
   anfs_paint 1 head "Your answers"
   _ob_line "$REPLY"
-  for name in ${OB_SAID[@]+"${OB_SAID[@]}"}; do
+  for name in "${OB_SAID[@]}"; do
     [[ -z "${said[$name]:-}" ]] || continue
     said[$name]=1
     for i in "${!OQ_NAME[@]}"; do
@@ -1692,7 +1692,7 @@ _ob_dry() {
 
 complete_step() {
   _ob_discover 2>/dev/null || true
-  printf '%s\n' packages ${OB_NAMES[@]+"${OB_NAMES[@]}"}
+  printf '%s\n' packages "${OB_NAMES[@]}"
 }
 
 anfs_onboard() {

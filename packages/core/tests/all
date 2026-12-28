@@ -61,7 +61,7 @@ if [[ -n "$changed" ]]; then
   if (( explain )); then exec "$here/affected" --explain "$base"; fi
   sel=$("$here/affected" --slow "$base") || { echo "all: tests/affected failed" >&2; exit 70; }
   mapfile -t rel < <(printf '%s' "$sel" | grep . || true)
-  for f in ${rel[@]+"${rel[@]}"}; do
+  for f in "${rel[@]}"; do
     if [[ "$f" == *" slow" ]]; then f="${f% slow}"; slowin[$repo/$f]=1; fi
     files+=("$repo/$f")
   done
@@ -152,7 +152,7 @@ filter_of() {
   (( timing )) || tags+=('!timing')
   [[ -z "${hasslow[$1]:-}" ]] || (( slow )) || [[ -n "${slowin[$1]:-}" ]] || tags+=('!slow')
   filter=()
-  (( ! ${#tags[@]} )) || filter=(--filter-tags "$(IFS=,; printf '%s' "${tags[*]}")" ${empty[@]+"${empty[@]}"})
+  (( ! ${#tags[@]} )) || filter=(--filter-tags "$(IFS=,; printf '%s' "${tags[*]}")" "${empty[@]}")
 }
 
 # One file's TAP to <tap>; its counts into pass and fail (a file that died before its plan line
@@ -160,7 +160,7 @@ filter_of() {
 bats_file() {
   local filter
   filter_of "$1"
-  "$bats" --tap --timing ${filter[@]+"${filter[@]}"} "$1" </dev/null >"$2" 2>&1 || true
+  "$bats" --tap --timing "${filter[@]}" "$1" </dev/null >"$2" 2>&1 || true
   pass=$(grep -c '^ok ' "$2" || true)
   fail=$(grep -c '^not ok ' "$2" || true)
   grep -q '^1\.\.' "$2" || fail=$(( fail + 1 ))
@@ -224,13 +224,13 @@ if (( fail )); then
 fi
 echo
 # a flaky file's first run: what failed, so it can be looked into
-for n in ${flaky[@]+"${flaky[@]}"}; do
+for n in "${flaky[@]}"; do
   echo "== ${files[$n]#"$repo"/} (flaky: its first run)"
   awk '/^not ok /{p=1} /^ok /{p=0} p' "$out/$n.first.tap"
   grep -q '^1\.\.' "$out/$n.first.tap" || tail -n 20 "$out/$n.first.tap"
 done
 (( ! ${#flaky[@]} )) || echo
-for n in ${flaky[@]+"${flaky[@]}"}; do echo "flaky: ${files[$n]#"$repo"/} (failed, then passed alone)"; done
+for n in "${flaky[@]}"; do echo "flaky: ${files[$n]#"$repo"/} (failed, then passed alone)"; done
 if [[ -n "$changed" ]]; then
   of=0
   for f in "${every[@]}"; do
@@ -303,7 +303,7 @@ history() {
     printf '{"kind":"file","run":"%s","file":%s,"secs":%d,"passed":%d,"failed":%d,"timed_out":%d}\n' \
       "$id" "$(js "$rel")" "$f" "$tp" "$tf" "$to" >&9
   done
-  for n in ${flaky[@]+"${flaky[@]}"}; do
+  for n in "${flaky[@]}"; do
     (( k++ < 20 )) || break
     fl+="${fl:+,}$(js "${files[$n]#"$repo"/}")"
   done

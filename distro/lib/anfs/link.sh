@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # anfs: linking files from one directory into another (what GNU stow did for ppm and wsm)
 #
-# BOOTSTRAP SET: install.sh sources this under whatever bash started it, which on a vanilla Mac is
-# 3.2. Keep it parseable and runnable there: no bash 4+ syntax (see bash.sh). Functions only.
+# Functions only, the bash floor (5.2: lib/anfs/bash.sh).
 #
 # The library knows nothing about packages or spaces: it links a list of files from one directory
 # (<from>) into another (<to>), skipping a set, and says who a link points into. Layers, trackers,

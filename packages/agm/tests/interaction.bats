@@ -45,14 +45,14 @@ t() {
   run --separate-stderr env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:$HOME/.local/bin:$SYSPATH" TMPDIR="$T" \
     XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$STATE" \
     XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run" \
-    ANFS_LOG=off ANFS_EVENT_LOG=off USER=tester ${vars[@]+"${vars[@]}"} agm "$@"
+    ANFS_LOG=off ANFS_EVENT_LOG=off USER=tester "${vars[@]}" agm "$@"
 }
 
 # A relay note: NAME=value first (to t), then what, then more options
 note() {
   local -a vars=()
   while [[ "${1:-}" == *=* ]]; do vars+=("$1"); shift; done
-  t ${vars[@]+"${vars[@]}"} interaction create --kind relay --layers anfs,acme-desktop --what "${1:-the bus design}" "${@:2}"
+  t "${vars[@]}" interaction create --kind relay --layers anfs,acme-desktop --what "${1:-the bus design}" "${@:2}"
 }
 
 @test "agm interaction alone is the group's help" {

@@ -156,7 +156,7 @@ _fleet_org_arg() {
 _fleet_org_known() {
   local o
   gitsrc_collect
-  for o in ${GITSRC_O_NAMES[@]+"${GITSRC_O_NAMES[@]}"}; do [[ "$o" != "$1" ]] || return 0; done
+  for o in "${GITSRC_O_NAMES[@]}"; do [[ "$o" != "$1" ]] || return 0; done
   anfs_die_next "anfs organization create $1" "the organisation '$1' is not on this machine"
 }
 
@@ -223,7 +223,7 @@ _fleet_dup_die() {
 # Say, on stderr, what a partial view cannot see
 _fleet_unseen_say() {
   local org="$1" s
-  for s in ${FN_UNSEEN[@]+"${FN_UNSEEN[@]}"}; do
+  for s in "${FN_UNSEEN[@]}"; do
     anfs_note "$s is not on this machine: the nodes in it are not seen (anfs source list)"
   done
   (( ${#FN_SOURCES[@]} )) || (( ${#FN_UNSEEN[@]} )) ||
@@ -469,7 +469,7 @@ cmd_path() {
 _fleet_node_rows() {
   local this="${1:-}" f node os arch host joined
   local -a files=()
-  for node in ${FN_IDS[@]+"${FN_IDS[@]}"}; do files+=("${FN_DIR[$node]}/node.yml"); done
+  for node in "${FN_IDS[@]}"; do files+=("${FN_DIR[$node]}/node.yml"); done
   (( ${#files[@]} )) || return 0
   while IFS=$'\t' read -r f host os arch joined; do
     node="${f%/node.yml}" node="${node##*/}"
@@ -518,7 +518,7 @@ cmd_node_show() {
   # reader of it
   if [[ -f "$path/machine.yml" ]]; then
     gitsrc_read_list "$path/machine.yml" 2>/dev/null
-    orgs=(${GITSRC_E_O_NAMES[@]+"${GITSRC_E_O_NAMES[@]}"})
+    orgs=("${GITSRC_E_O_NAMES[@]}")
   fi
   anfs_field node "$node"
   anfs_field host "$host"
@@ -527,7 +527,7 @@ cmd_node_show() {
   anfs_field joined "$joined"
   anfs_field source "$src"
   anfs_field this "$this"
-  anfs_items organizations ${orgs[@]+"${orgs[@]}"}
+  anfs_items organizations "${orgs[@]}"
   anfs_field path "$path"
   anfs_detail
 }
@@ -535,12 +535,12 @@ cmd_node_show() {
 # Completion: the organisations on this machine; this fleet's nodes (their folders)
 complete_organization() {
   gitsrc_collect 2>/dev/null || return 0
-  printf '%s\n' ${GITSRC_O_NAMES[@]+"${GITSRC_O_NAMES[@]}"}
+  printf '%s\n' "${GITSRC_O_NAMES[@]}"
 }
 complete_node() {
   _fleet_joined || return 0
   _fleet_scan "$FLEET_ORG" 2>/dev/null || return 0
-  printf '%s\n' ${FN_IDS[@]+"${FN_IDS[@]}"}
+  printf '%s\n' "${FN_IDS[@]}"
 }
 
 cli_dispatch "$@"

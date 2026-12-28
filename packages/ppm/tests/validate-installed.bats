@@ -43,8 +43,8 @@ setup() {
   source "$lib/validate-installed.sh"
   collect_repos() {
     anfs_sources packages
-    REPO_NAMES=(${ANFS_SRC_NAMES[@]+"${ANFS_SRC_NAMES[@]}"})
-    REPO_URLS=(${ANFS_SRC_DIRS[@]+"${ANFS_SRC_DIRS[@]}"})
+    REPO_NAMES=("${ANFS_SRC_NAMES[@]}")
+    REPO_URLS=("${ANFS_SRC_DIRS[@]}")
   }
   PPM_INSTALLED_DIR="$HOME/.local/state/anfs/tools/ppm/installed"
   mkdir -p "$PPM_INSTALLED_DIR"

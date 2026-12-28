@@ -79,7 +79,7 @@ service_edge_hosts() {
   local -a list=()
   has_ingress "$1" || return 0
   IFS=',' read -ra list <<< "$(ingress_hosts "$1")"
-  for h in ${list[@]+"${list[@]}"}; do
+  for h in "${list[@]}"; do
     e=$(host_edge "$h")
     [[ -n "$e" && "${e#*|}" != local ]] && echo "$h|$e"
   done
@@ -131,7 +131,7 @@ edges_apply() {
     if $PCM_PLAN; then pcm_plan "$verb" "$host on the edge $provider (edges.yml: $domain)"; continue; fi
     anfs_warn "$provider: $verb $host"
     PCM_SERVICE="$(svc_name "$svc")" edge_run "$provider" "$verb" "$host" ${origin:+"origin=$origin"} \
-      ${opts[@]+"${opts[@]}"} >&2 || { anfs_warn "$provider could not $verb $host"; rc=1; }
+      "${opts[@]}" >&2 || { anfs_warn "$provider could not $verb $host"; rc=1; }
   done < <(service_edge_hosts "$svc")
   return $rc
 }
@@ -168,7 +168,7 @@ check_edges() {
   done < <(service_edge_hosts "$svc")
 
   IFS=',' read -ra list <<< "$(ingress_hosts "$svc")"
-  for h in ${list[@]+"${list[@]}"}; do
+  for h in "${list[@]}"; do
     [[ "$h" == localhost || "$h" == *.localhost ]] && continue
     e=$(host_edge "$h")
     [[ -n "$e" ]] || v_warn "$svc" "host $h is under no domain in edges.yml: routed by the proxy, but nothing publishes it"

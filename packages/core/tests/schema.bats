@@ -54,7 +54,7 @@ check() {
     source "$1/schema.sh"
     rc=0; anfs_schema_check "$2" "$3" "$4" thing || rc=$?
     echo "rc=$rc"
-    for i in ${ANFS_SCHEMA_F_PATH[@]+"${!ANFS_SCHEMA_F_PATH[@]}"}; do
+    for i in "${!ANFS_SCHEMA_F_PATH[@]}"; do
       echo "${ANFS_SCHEMA_F_PATH[$i]} ${ANFS_SCHEMA_F_LEVEL[$i]} ${ANFS_SCHEMA_F_MSG[$i]}"
     done' _ "$LIB" "$SCHEMA" "$F" "${2:-.}" </dev/null
   [ "$status" -eq 0 ]

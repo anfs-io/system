@@ -108,8 +108,8 @@ pre_remove() {
     [[ -n "$name" ]] || continue
     _agents_there "$kind" "$name" || continue
     case "$kind" in
-      stack) "$ANFS_DISTRO_BIN/stm" remove "$name" ${yes[@]+"${yes[@]}"} || rc=1 ;;
-      package) "$ANFS_DISTRO_BIN/ppm" remove ${yes[@]+"${yes[@]}"} "$name" || rc=1 ;;
+      stack) "$ANFS_DISTRO_BIN/stm" remove "$name" "${yes[@]}" || rc=1 ;;
+      package) "$ANFS_DISTRO_BIN/ppm" remove "${yes[@]}" "$name" || rc=1 ;;
     esac
   done < <(awk '{ l[NR] = $0 } END { for (i = NR; i > 0; i--) print l[i] }' "$AGENTS_RECORD")
   if (( rc != 0 )); then

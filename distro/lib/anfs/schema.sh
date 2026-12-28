@@ -234,7 +234,7 @@ anfs_schema_check() {
         for k in ${_SCH_REQ[$p]:-}; do
           [[ $'\x1e'"$keys"$'\x1e' == *$'\x1e'"$k"$'\x1e'* ]] || { _anfs_schema_brief "$pre$k"; _anfs_schema_add "$at.$k" error "is required$REPLY"; }
         done
-        for k in ${ks[@]+"${ks[@]}"}; do
+        for k in "${ks[@]}"; do
           if [[ "$k" == *[.*\[\][:space:]]* || -z "$k" ]]; then
             _anfs_schema_add "$at.$k" error "'$k' is not a key here: a key holds no ., *, [, ] or space"
             continue

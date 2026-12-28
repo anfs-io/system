@@ -257,7 +257,7 @@ _rn_step_keeper() {
   anfs_tool_bin "$tool"; bin="$REPLY"
   [[ -x "$bin" ]] || return 0
   ! $RN_DRY || dry=(-n)
-  out=$("$bin" __relocate ${dry[@]+"${dry[@]}"} "$RN_OLD" "$RN_NEW" "$RN_DOLD" "$RN_DNEW" </dev/null) || rc=$?
+  out=$("$bin" __relocate "${dry[@]}" "$RN_OLD" "$RN_NEW" "$RN_DOLD" "$RN_DNEW" </dev/null) || rc=$?
   while IFS=$'\t' read -r thing verb detail; do
     [[ -n "$thing" && -n "$verb" ]] || continue
     RN_CHANGES=$((RN_CHANGES + 1))
@@ -336,7 +336,7 @@ _rn_candidates() {
   # a skill place of a tool outside those (anfs_skill_places)
   if declare -F anfs_skill_places >/dev/null; then
     anfs_skill_places "$HOME" user 2>/dev/null || true
-    for p in ${ANFS_SKILL_PLACES[@]+"${ANFS_SKILL_PLACES[@]}"}; do
+    for p in "${ANFS_SKILL_PLACES[@]}"; do
       [[ -d "$p" ]] || continue
       find -P "$p" -mindepth 1 -maxdepth 1 -type l -print 2>/dev/null
     done

@@ -616,7 +616,7 @@ _agm_harnesses() {
 cmd_harness_list() {
   local n
   _agm_harnesses "${CLI_OPT[all]:-false}"
-  for n in ${AGM_HN[@]+"${AGM_HN[@]}"}; do printf '%s\n' "${AGM_H[$n]}"; done | anfs_table
+  for n in "${AGM_HN[@]}"; do printf '%s\n' "${AGM_H[$n]}"; done | anfs_table
 }
 
 cmd_harness_show() {
@@ -637,7 +637,7 @@ cmd_harness_show() {
   _agm_json_field instructions "$ins"
   _agm_json_field mcp "$mcp"
   _agm_json_field hooks "$hooks"
-  anfs_items contracts ${cons[@]+"${cons[@]}"}
+  anfs_items contracts "${cons[@]}"
   anfs_field priority "${pri:-0}"
   anfs_detail
 }
@@ -689,7 +689,7 @@ _agm_drift_rows() {
   local apply="$1" n name st pkg ver title cmd adapter sk ins mcp hooks place file rel s sid dir out
   _agm_harnesses false
   _agm_instructions; file="$REPLY"
-  for n in ${AGM_HN[@]+"${AGM_HN[@]}"}; do
+  for n in "${AGM_HN[@]}"; do
     IFS="$ANFS_US" read -r name st pkg ver title cmd adapter sk ins mcp hooks _ <<< "${AGM_H[$n]}"
     # instructions: the person's file, where this harness reads a user's
     rel=$(yq -p json -oy -r '.user // ""' <<< "${ins:-null}" 2>/dev/null) || rel=""
@@ -780,7 +780,7 @@ _agm_guard_rows() {
     fi
   done
   (( n > 0 )) || return 0
-  for i in ${AGM_HN[@]+"${AGM_HN[@]}"}; do
+  for i in "${AGM_HN[@]}"; do
     IFS="$ANFS_US" read -r name st pkg ver title cmd adapter rest <<< "${AGM_H[$i]}"
     if [[ -z "$adapter" ]]; then anfs_row "$name" guard user skipped "no adapter: its agents are not guarded"; continue; fi
     if out=$("$adapter" guard check </dev/null 2>/dev/null); then
@@ -863,7 +863,7 @@ _agm_mcp_rows() {
   [[ -n "$json" && "$json" != '[]' ]] || return 0
   while IFS=$'\t' read -r s dir names; do
     [[ -n "$s" ]] || continue
-    for n in ${AGM_HN[@]+"${AGM_HN[@]}"}; do
+    for n in "${AGM_HN[@]}"; do
       IFS="$ANFS_US" read -r name st pkg ver title cmd adapter rest <<< "${AGM_H[$n]}"
       if [[ -z "$adapter" ]]; then anfs_row "$name" mcp "$s" skipped "no adapter" "$s"; continue; fi
       if ! have=$("$adapter" mcp list "$dir" </dev/null 2>/dev/null); then
@@ -1320,24 +1320,24 @@ cmd_guard_show() {
   if [[ "$from" != default ]]; then
     for r in "${!AG_R_ID[@]}"; do [[ "${AG_R_SPACE[$r]}" != "$s" ]] || rs+=("${AG_R_ID[$r]}"); done
   fi
-  anfs_items --none "none here" repos ${rs[@]+"${rs[@]}"}
+  anfs_items --none "none here" repos "${rs[@]}"
   local -a us=() es=()
   [[ -z "${AG_UNRES[$s]:-}" ]] || read -ra us <<< "${AG_UNRES[$s]}"
-  anfs_items unresolved ${us[@]+"${us[@]}"}
+  anfs_items unresolved "${us[@]}"
   [[ -z "${AG_ERR[$s]:-}" ]] || IFS=$'\x1e' read -ra es <<< "${AG_ERR[$s]}"
   # an except naming another space's repository: left out, the rest of the guard kept
   local -a ds=() ls=() lo=()
   [[ -z "${AG_DELEG[$s]:-}" ]] || IFS=$'\x1e' read -ra ds <<< "${AG_DELEG[$s]}"
-  for n in ${ds[@]+"${ds[@]}"}; do es+=("$n (left out; the rest of the guard stands)"); done
-  anfs_items errors ${es[@]+"${es[@]}"}
+  for n in "${ds[@]}"; do es+=("$n (left out; the rest of the guard stands)"); done
+  anfs_items errors "${es[@]}"
   # a layer that tried to loosen the level: not applied (a policy is tightened only)
   [[ -z "${AG_LOOSE[$s]:-}" ]] || IFS=$'\x1e' read -ra lo <<< "${AG_LOOSE[$s]}"
-  for n in ${lo[@]+"${lo[@]}"}; do
+  for n in "${lo[@]}"; do
     local ly lv st sf
     IFS="$AG_US" read -r ly lv st sf <<< "$n"
     ls+=("$ly states $lv, looser than $sf's $st: not applied, $st stands (a policy is tightened only)")
   done
-  anfs_items loosened ${ls[@]+"${ls[@]}"}
+  anfs_items loosened "${ls[@]}"
   if [[ "$from" != default ]] && _ag_skip_live "$s" "$from"; then
     n="$REPLY"
     anfs_field skip.space "${S_SPACE[$n]}"
@@ -1607,7 +1607,7 @@ _agm_hook_rows() {
     [[ -z "$AH_ERRS" ]] || anfs_row "*" hooks "$s" invalid "${AH_ERRS//$'\n'/; } (left out; agm hook show $s)" "$s"
     while IFS=$'\t' read -r ev acts from; do
       [[ -n "$ev" && "$acts" != off ]] || continue
-      for n in ${AGM_HN[@]+"${AGM_HN[@]}"}; do
+      for n in "${AGM_HN[@]}"; do
         IFS="$ANFS_US" read -r name st pkg ver title cmd adapter sk ins mcp hooks _ <<< "${AGM_H[$n]}"
         [[ -n "$adapter" ]] || continue
         evs=$(jq -r '(.events // []) | join(" ")' <<< "${hooks:-{\}}" 2>/dev/null) || evs=""
@@ -1683,4 +1683,4 @@ _agm_skip_shorthand() {
 
 AGM_ARGS=()
 _agm_skip_shorthand "$@"
-cli_dispatch ${AGM_ARGS[@]+"${AGM_ARGS[@]}"}
+cli_dispatch "${AGM_ARGS[@]}"

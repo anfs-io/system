@@ -255,7 +255,7 @@ anfsd_unhandled() {
   done < <(yq -p json -o tsv '[.id, .state, (.reason // ""), .route, .space, (.space_id // ""), (.event // ""), (.event_type // ""),
     (.subject // ""), (.held // ""), .submitted, (.ended // ""), (.outcome // ""), (.outcome_detail // "")] |
     map(. // "" | tostring | sub("[\t\n]"; " ") | sub("^$"; "-"))' "${files[@]}" | LC_ALL=C sort)
-  for k in ${keys[@]+"${keys[@]}"}; do
+  for k in "${keys[@]}"; do
     IFS="$ANFS_US" read -r id state reason rule space sid etype subj held sub out odet <<< "${row[$k]}"
     case "$state/$reason" in
       rejected/stale|rejected/loop|rejected/queue|rejected/rate) ;;

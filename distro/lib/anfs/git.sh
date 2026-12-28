@@ -290,7 +290,7 @@ _anfs_git_history_rows() {
   _anfs_git_rev "$rev"
   rows=$(git -C "$ANFS_GIT_DIR" -c core.quotePath=false log --no-merges --no-color --no-renames \
     --format='%x1e%H%x1f%h%x1f%ct%x1f%cs%x1f%an%x1f%s%x1f%(trailers:only,unfold,separator=%x1d)' \
-    --name-only ${args[@]+"${args[@]}"} "$rev" -- "${_ANFS_GIT_SPECS[@]}" 2>/dev/null |
+    --name-only "${args[@]}" "$rev" -- "${_ANFS_GIT_SPECS[@]}" 2>/dev/null |
     ANFS_GIT_RULES_="$_ANFS_GIT_RULES" ANFS_GIT_NAME_="$name" ANFS_GIT_TRAILERS_="${CLI_OPT[trailer]:-}" \
       LC_ALL=C awk "$_ANFS_GIT_AWK_RECORD$_ANFS_GIT_AWK_HISTORY")
   if [[ -n "$rows" ]] && declare -F cli_git_history_cells >/dev/null; then
@@ -344,7 +344,7 @@ _anfs_git_history_show() {
   anfs_block body "$body"
   local -a tl=()
   IFS=$'\x1d' read -ra tl <<< "$trailers"
-  for line in ${tl[@]+"${tl[@]}"}; do
+  for line in "${tl[@]}"; do
     [[ "$line" == ?*:* ]] || continue
     r="${line%%:*}" st="${line#*:}" st="${st# }"
     anfs_items "trailers.$r" "$st"
@@ -372,7 +372,7 @@ _anfs_git_history_show() {
     read -ra fl <<< "$path"
     rn[$r]=${#fl[@]} files+=("${fl[@]}")
   done <<< "$recs"
-  for r in ${order[@]+"${order[@]}"}; do
+  for r in "${order[@]}"; do
     [[ -z "${own[$r]:-}" ]] || continue
     status="${rst[$r]}" REPLY=""
     if declare -F cli_git_show_summary >/dev/null; then cli_git_show_summary "$r" "$status" "$sha" || return; fi
@@ -381,7 +381,7 @@ _anfs_git_history_show() {
     [[ -n "$REPLY" || "$n" -eq 1 ]] || summary+=s
     anfs_entry records "$r" "$status: $summary" status="$status" summary="$summary"
   done
-  anfs_items files ${files[@]+"${files[@]}"}
+  anfs_items files "${files[@]}"
   anfs_detail
 }
 

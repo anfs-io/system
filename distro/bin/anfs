@@ -466,7 +466,7 @@ first, so a rerun does only what is missing. --steps, a step named,
   --opt "-o --output FILE: Where --collect writes (~/.config/anfs/answers.yml)" \
   --opt "--fresh: With --collect: ask every step, as if new" \
   --opt "--answers FILE: Answers to apply (the line's options win)" \
-  ${_onboard_opts[@]+"${_onboard_opts[@]}"} \
+  "${_onboard_opts[@]}" \
   --arg "[step...]" --asks \
   --table "STEP:step PACKAGE:package STATUS:status DETAIL:detail" \
   --example "anfs setup  # after brew install anfs-io/tap/anfs-agents: the install, then your steps" \
@@ -700,7 +700,7 @@ cli_validate_installed() {
         continue
       fi
       name=""
-      for i in ${GITSRC_NAMES[@]+"${!GITSRC_NAMES[@]}"}; do
+      for i in "${!GITSRC_NAMES[@]}"; do
         [[ "${GITSRC_NAMES[$i]}" != "$a" ]] || name="$a"
       done
       [[ -n "$name" ]] || anfs_die_next "anfs source list" "validate installed: no source '$a' (a source id, or a checkout's directory)"
@@ -708,13 +708,13 @@ cli_validate_installed() {
       names+=("$name") dirs+=("$REPLY")
     done
   else
-    for i in ${GITSRC_NAMES[@]+"${!GITSRC_NAMES[@]}"}; do
+    for i in "${!GITSRC_NAMES[@]}"; do
       gitsrc_dir_reply "${GITSRC_NAMES[$i]}"
       [[ -e "$REPLY/.git" ]] || continue
       names+=("${GITSRC_NAMES[$i]}") dirs+=("$REPLY")
     done
   fi
-  for i in ${dirs[@]+"${!dirs[@]}"}; do
+  for i in "${!dirs[@]}"; do
     _anfs_hooks_row "${names[$i]}" "${dirs[$i]}"
   done
   # the host's layout (anfs-384f5): nothing left at an old place, tools/ a tool's own files
@@ -831,14 +831,14 @@ _anfs_forward() {
       ;;
   esac
   cli_globals "$@"
-  set -- ${CLI_ARGS[@]+"${CLI_ARGS[@]}"}
+  set -- "${CLI_ARGS[@]}"
   [[ "${ANFS_JSON:-}" != true ]] || pre+=(--json)
   if [[ "${1:-}" == help && $# -ge 2 ]]; then
     _anfs_target "$2" || return 0
-    exec "$REPLY" ${pre[@]+"${pre[@]}"} help "${@:3}"
+    exec "$REPLY" "${pre[@]}" help "${@:3}"
   fi
   [[ $# -ge 1 ]] && _anfs_target "$1" || return 0
-  exec "$REPLY" ${pre[@]+"${pre[@]}"} "${@:2}"
+  exec "$REPLY" "${pre[@]}" "${@:2}"
 }
 
 cli_help_epilogue() {
@@ -916,7 +916,7 @@ cli_validate_events() {
   else
     (( ${#specs[@]} == 0 )) || _events_specs "${specs[@]}"
   fi
-  anfs_event_validate ${files[@]+"${files[@]}"}
+  anfs_event_validate "${files[@]}"
 }
 
 # A spec, as wsm completes one
@@ -981,7 +981,7 @@ cmd_service_list() {
   local n id file by desc kind
   _need_lib anfs_table table.sh
   _svc_lib
-  for n in ${ANFS_SVCS[@]+"${ANFS_SVCS[@]}"}; do
+  for n in "${ANFS_SVCS[@]}"; do
     local -A spec=()
     anfs_service_spec "$n" spec
     IFS=$'\t' read -r id file by desc kind <<< "${ANFS_SVC_OF[$n]}"
@@ -1076,7 +1076,7 @@ cmd_setup() {
     case "${CLI_OPT[install]:-}" in ""|all|ask) ;; *) read -ra pkgs <<< "${CLI_OPT[install]//,/ }" ;; esac
     ANFS_SETUP_SOURCES="${CLI_OPT[sources]:-${ANFS_SETUP_SOURCES:-}}" ANFS_SETUP_REPO="$repo" \
       ANFS_SETUP_AS="${CLI_OPT[as]:-}" ANFS_SETUP_BASE="${CLI_OPT[base]:-false}" ANFS_SETUP_DEV="${CLI_OPT[dev]:-false}" \
-      anfs_setup ${pkgs[@]+"${pkgs[@]}"}
+      anfs_setup "${pkgs[@]}"
     ! ${CLI_OPT[base]:-false} || return 0
     if ! ${CLI_OPT[yes]:-false} && ! _cli_terminal; then
       anfs_next "anfs setup --steps at a terminal: your steps (your name, an ssh key, GitHub, your repo); --check: their state"
@@ -1186,8 +1186,8 @@ cmd_organization_create() {
   [[ -z "${CLI_OPT[resolve]:-}" ]] || o+=(--resolve "${CLI_OPT[resolve]}")
   [[ -z "${CLI_OPT[priority]:-}" ]] || o+=(--priority "${CLI_OPT[priority]}")
   _rename_libs
-  if _src_dry; then _src_plan "organization create $*" gitsrc_org_add "$@" ${o[@]+"${o[@]}"}; return; fi
-  _src_edit gitsrc_org_add "$@" ${o[@]+"${o[@]}"}
+  if _src_dry; then _src_plan "organization create $*" gitsrc_org_add "$@" "${o[@]}"; return; fi
+  _src_edit gitsrc_org_add "$@" "${o[@]}"
 }
 cmd_organization_remove() {
   if _src_dry; then _src_plan "organization remove $*" gitsrc_org_remove "$@"; return; fi
@@ -1323,7 +1323,7 @@ cmd_path_show() {
       done
     fi
   fi
-  anfs_path_reply "$act" "$base" ${vals[@]+"${vals[@]}"} || rc=$?
+  anfs_path_reply "$act" "$base" "${vals[@]}" || rc=$?
   (( rc == 0 )) || anfs_fail_next 64 "anfs path list" "$ANFS_PATH_ERROR"
   local path="$REPLY"
   if ${CLI_OPT[parents]:-false}; then
@@ -1359,7 +1359,7 @@ _path_root_id() {
     all+=("$id")
     [[ "$id" == "$want" || "$w" == "$want" ]] && hits+=("$id")
   done < <(anfs_roots)
-  for id in ${hits[@]+"${hits[@]}"}; do [[ "$id" != "$want" ]] || { REPLY="$id"; return 0; }; done
+  for id in "${hits[@]}"; do [[ "$id" != "$want" ]] || { REPLY="$id"; return 0; }; done
   (( ${#hits[@]} != 1 )) || { REPLY="${hits[0]}"; return 0; }
   (( ${#hits[@]} == 0 )) || cli_usage_err "path update: '$want' is ${#hits[@]} roots' word: ${hits[*]}"
   anfs_fail_next 64 "anfs path list" "no root '$want' in the paths register (${all[*]})"
@@ -1458,7 +1458,7 @@ cmd_source_list() {
   local rc=0
   _need_lib anfs_table table.sh
   if ${CLI_OPT[fetch]:-false}; then
-    gitsrc_fetch --match ${CLI_PATTERNS[@]+"${CLI_PATTERNS[@]}"} || rc=1
+    gitsrc_fetch --match "${CLI_PATTERNS[@]}" || rc=1
   fi
   gitsrc_list
   # the table a person reads (a terminal, or the aligned form asked for): where the rest is
@@ -1621,7 +1621,7 @@ cmd_source_install() {
   # the plan: each tool's own install -n where it has one; -n's, and before the question
   if $dry || ! $yes; then
     local -a items=()
-    for t in ${tools[@]+"${tools[@]}"}; do
+    for t in "${tools[@]}"; do
       read -ra items <<< "${tspecs[$t]}"
       anfs_tool_bin "$t"
       if [[ ! -x "$REPLY" ]]; then
@@ -1640,7 +1640,7 @@ cmd_source_install() {
   # Each tool runs quietly (-q: only what failed), and anfs says a line for each (units/cli/06's A)
   local rc=0 n=0 failed=""
   anfs_item_width ${ANFS_TOOLS% stm}
-  for t in ${tools[@]+"${tools[@]}"}; do
+  for t in "${tools[@]}"; do
     local -a specs=()
     read -ra specs <<< "${tspecs[$t]}"
     tld="${ttld[$t]}"
@@ -1721,7 +1721,7 @@ cmd_implode() {
   fi
   # the plan: each step's own -n; -n's, and at a terminal before the question
   if $dry || { ! $yes && [[ -t 0 ]]; }; then
-    _implode_plan "$system" "$tools" ${others[@]+"${others[@]}"}
+    _implode_plan "$system" "$tools" "${others[@]}"
     if $dry; then echo "Nothing is changed (-n)"; return 0; fi
   fi
   $all && { _login_shell_guard || return 1; }
@@ -1735,7 +1735,7 @@ cmd_implode() {
     rm -rf "${ANFS_RPC_HOME:?}"
   fi
   # A stack's remove exits on failure: each in a subshell, so the rest still runs
-  for q in ${others[@]+"${others[@]}"}; do
+  for q in "${others[@]}"; do
     echo "== stm remove $q"
     ( stack_remove true "" "$q" ) || { echo "anfs: remove $q failed; continuing" >&2; rc=1; }
   done
@@ -1761,10 +1761,10 @@ cmd_implode() {
   local dir e k keep
   # the homes read at the start that still hold something (wsm's implode took its links out)
   local -a held=()
-  for k in ${kept[@]+"${kept[@]}"}; do
+  for k in "${kept[@]}"; do
     [[ -z "$(find "$k" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ]] || held+=("$k")
   done
-  kept=(${held[@]+"${held[@]}"})
+  kept=("${held[@]}")
   for dir in "$ANFS_DATA_HOME" "$ANFS_CONFIG_HOME" "$ANFS_CACHE_HOME"; do
     [[ -e "$dir" ]] || continue
     if [[ "$dir" == "$ANFS_DATA_HOME" && ${#kept[@]} -gt 0 ]]; then
@@ -2177,11 +2177,11 @@ _rpc_grant_of() {
       bin="${ANFS_FROM_PACKAGE[$w]}" args=("${args[@]:i}")
     else
       declare -F cli_grant >/dev/null || source "$_CLI_LIB/methods.sh"
-      mapfile -d '' -t h < <(cli_grant ${args[@]+"${args[@]}"})
+      mapfile -d '' -t h < <(cli_grant "${args[@]}")
       bin=""
     fi
   fi
-  [[ -z "$bin" ]] || { [[ -x "$bin" ]] && mapfile -d '' -t h < <(ANFS_LOG=off "$bin" __grant ${args[@]+"${args[@]}"} </dev/null 2>/dev/null); }
+  [[ -z "$bin" ]] || { [[ -x "$bin" ]] && mapfile -d '' -t h < <(ANFS_LOG=off "$bin" __grant "${args[@]}" </dev/null 2>/dev/null); }
   case "${h[0]:-}" in read|write|terminal|unknown|plumbing) RPC_RUN_GRANT=${h[0]} RPC_RUN_CMD=${h[1]:-} ;; *) RPC_RUN_GRANT="" RPC_RUN_CMD="" ;; esac
 }
 
@@ -2200,7 +2200,7 @@ _rpc_check() {
     grant=$RPC_MAPPED_GRANT cmd=$RPC_MAPPED_CMD
     RPC_MAPPED_GRANT="" RPC_MAPPED_CMD=""
   else
-    _rpc_grant_of "$tool" "$bin" ${args[@]+"${args[@]}"}
+    _rpc_grant_of "$tool" "$bin" "${args[@]}"
     grant=$RPC_RUN_GRANT cmd=$RPC_RUN_CMD
   fi
   [[ "${cmd##* }" != implode ]] || { _rpc_error $RPC_E_REFUSED "refused: implode"; return 1; }
@@ -2223,10 +2223,10 @@ _rpc_check() {
   fi
   if $yes; then
     for (( i = 0; i < ${#args[@]}; i++ )); do [[ "${args[i]}" != -- ]] || break; done
-    args=(${args[@]+"${args[@]:0:i}"} -y ${args[@]+"${args[@]:i}"})
+    args=("${args[@]:0:i}" -y "${args[@]:i}")
   fi
   RPC_BIN=$bin RPC_IS_READ=$read
-  RPC_ARGS=(${args[@]+"${args[@]}"})
+  RPC_ARGS=("${args[@]}")
 }
 
 # A run's failure: the error code is its exit status. Usage: _rpc_exit <rc> <command json> <message>
@@ -2242,16 +2242,16 @@ _rpc_run() {
   local streaming="$1" yes="$2" tool="${RPC_ARGV[0]:-}" bin read rc=0
   _rpc_check "$yes" || return 0
   bin=$RPC_BIN read=$RPC_IS_READ
-  local -a args=(${RPC_ARGS[@]+"${RPC_ARGS[@]}"})
-  _rpc_arr "$tool" ${args[@]+"${args[@]}"}
+  local -a args=("${RPC_ARGS[@]}")
+  _rpc_arr "$tool" "${args[@]}"
   local cmd="$REPLY" dir="$RPC_TMP/run" obj
   # --json: a read's list or view; an action's JSON Lines (units/cli/09), streamed or not
-  if ! $read || ! $streaming; then args=(--json ${args[@]+"${args[@]}"}); fi
+  if ! $read || ! $streaming; then args=(--json "${args[@]}"); fi
   rm -rf "$dir"; mkdir -p "$dir"
 
   if $streaming; then
     set +e
-    ( ! $read || export ANFS_LOG=off; exec "$bin" ${args[@]+"${args[@]}"} </dev/null 2>&1 ) |
+    ( ! $read || export ANFS_LOG=off; exec "$bin" "${args[@]}" </dev/null 2>&1 ) |
       while IFS= read -r line || [[ -n "$line" ]]; do
         # an action's object, as one line (stderr's text never starts with {)
         if ! $read && [[ "$line" == '{'*'}' ]] &&
@@ -2267,7 +2267,7 @@ _rpc_run() {
     # The run in its own process group (set -m), so the timeout reaches everything under it: a
     # tool's $(yq ...) blocked on a file (a hung iCloud or network mount) outlives the tool itself
     set -m
-    ( ! $read || export ANFS_LOG=off; exec "$bin" ${args[@]+"${args[@]}"} </dev/null >"$dir/out" 2>"$dir/err" ) &
+    ( ! $read || export ANFS_LOG=off; exec "$bin" "${args[@]}" </dev/null >"$dir/out" 2>"$dir/err" ) &
     local pid=$! wpid
     set +m
     mkfifo "$dir/tick"
@@ -2449,7 +2449,7 @@ _rpc_detach() {
     _rpc_map "${h[0]}" "${h[1]}" </dev/null || return 0
     _rpc_check "$RPC_YES" || return 0
     n=$(( n + 1 ))
-    printf '%s\0' "${RPC_ARGV[0]}" ${RPC_ARGS[@]+"${RPC_ARGS[@]}"} > "$RPC_TMP/detach.$n"
+    printf '%s\0' "${RPC_ARGV[0]}" "${RPC_ARGS[@]}" > "$RPC_TMP/detach.$n"
   done < "$RPC_TMP/detach"
   dir="$RPC_DETACHED_HOME/$name"
   if _rpc_detached_running "$dir"; then _rpc_error $RPC_E_BUSY "$name is running already"; return 0; fi
@@ -2611,7 +2611,7 @@ _rpc_pkg_source() {
   REPLY=""
   [[ "$1" == */* ]] || return 0
   gitsrc_collect
-  for i in ${GITSRC_NAMES[@]+"${!GITSRC_NAMES[@]}"}; do
+  for i in "${!GITSRC_NAMES[@]}"; do
     [[ "${GITSRC_ORGS[$i]:-${GITSRC_NAMES[$i]%%/*}}" == "${1%%/*}" ]] || continue
     gitsrc_dir_reply "${GITSRC_NAMES[$i]}"
     [[ -d "$REPLY/packages/${1#*/}" ]] || continue

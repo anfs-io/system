@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # pmm's login on a Proxmox VE image (distro: proxmox): the script answer.toml's [first-boot] runs
 # once, as root, on the installed system's first boot (source = "from-iso", ordering =
 # "network-online"; `proxmox-auto-install-assistant prepare-iso --on-first-boot` puts it on the
@@ -59,7 +59,7 @@ chmod 440 /etc/sudoers.d/90-pmm
 # dhcp (a pmm network's reservation keeps each address fixed). The installer's pinned names
 # (.link files by MAC) would name NICs a machine does not have: removed.
 cat > /usr/local/sbin/pmm-proxmox-net <<'NET'
-#!/bin/bash
+#!/usr/bin/env bash
 # pmm: vmbr0 on dhcp over the first ethernet NIC, dhcp on the others (pmm-proxmox-net.service)
 set -euo pipefail
 f=/etc/network/interfaces

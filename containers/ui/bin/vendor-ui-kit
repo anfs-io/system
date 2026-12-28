@@ -32,7 +32,7 @@ else
   committed=$(git -C "$sdk" show -s --format=%cI "$commit")
   git -C "$sdk" archive "$commit" "${parts[@]}" | tar -x -C "$tmp"
 fi
-for path in ${without[@]+"${without[@]}"}; do rm -rf "${tmp:?}/ui-kit/$path"; done
+for path in "${without[@]}"; do rm -rf "${tmp:?}/ui-kit/$path"; done
 version=$(sed -n 's/^ *VERSION = "\(.*\)"$/\1/p' "$tmp/ui-kit/lib/anfs/ui_kit/version.rb")
 rm -rf "$out"
 mkdir -p "$out"

@@ -211,6 +211,6 @@ cmd_route_check() {
   local -a args=("$@")
   [[ "${args[0]:-}" != -- ]] || args=("${args[@]:1}")
   _ag_anfsd
-  ! anfs_json_on || args=(--json ${args[@]+"${args[@]}"})
-  exec "$REPLY" match ${args[@]+"${args[@]}"}
+  ! anfs_json_on || args=(--json "${args[@]}")
+  exec "$REPLY" match "${args[@]}"
 }

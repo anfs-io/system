@@ -240,7 +240,7 @@ _mg21_cmd() {
     [[ -z "$(git -C "$FMT_SRC" status --porcelain 2>/dev/null)" ]] ||
       anfs_fail 1 "the source has changes not committed: commit or put them aside first (--commit commits only what it changes)"
   fi
-  for p in ${DOCS[@]+"${DOCS[@]}"}; do
+  for p in "${DOCS[@]}"; do
     t="${D_TYPE[$p]}" i="${D_DOC[$p]}"
     case "$t" in log|transcript) continue ;; esac
     add="" drop="" rename=0
@@ -313,7 +313,7 @@ _mg21_cmd() {
     declare -gA MG_MOVED=() MG_DIRS=() MG_ORIGIN=()
     MG_MOVES=() MG_LINKED=() MG_EXISTS=() MG_DRY=$dry
     mapfile -t MG_EXISTS < <(cd "$FMT_SRC" && find . \( -name .git -o -path ./reports \) -prune -o -print | sed 's|^\./||' | grep -v '^\.$')
-    for p in ${DOCS[@]+"${DOCS[@]}"}; do
+    for p in "${DOCS[@]}"; do
       case "${D_TYPE[$p]}" in adr) home="$DOC_ADR_DIR" ;; standard) home="$DOC_STD_DIR" ;; *) continue ;; esac
       [[ "${p%/*}" != "$home" && -z "${D_ATTKIND[$p]}" ]] || continue
       [[ ! -e "$FMT_SRC/$home/${p##*/}" ]] || { anfs_warn "$p: $home/${p##*/} exists: not moved"; continue; }
@@ -324,12 +324,12 @@ _mg21_cmd() {
     if (( moved > 0 )); then
       _mg_links
       local l
-      $dry || for l in ${MG_LINKED[@]+"${MG_LINKED[@]}"}; do anfs_item "$l" "links rewritten"; done
+      $dry || for l in "${MG_LINKED[@]}"; do anfs_item "$l" "links rewritten"; done
       if $commit && ! $dry; then
         local -a paths=()
         local row
         for row in "${MG_MOVES[@]}"; do paths+=("${row%%"$US"*}" "${row#*"$US"}"); done
-        _mg21_commit "format 2.1: documents moved to their type's home, links rewritten" "${paths[@]}" ${MG_LINKED[@]+"${MG_LINKED[@]}"}
+        _mg21_commit "format 2.1: documents moved to their type's home, links rewritten" "${paths[@]}" "${MG_LINKED[@]}"
       fi
     fi
   fi

@@ -50,13 +50,13 @@ clean() {
   local -a vars=()
   while [[ "${1:-}" == *=* ]]; do vars+=("$1"); shift; done
   env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$HOME/.local/bin:$SYSPATH" USER=tester TMPDIR="$T" ANFS_LOG=off \
-    ${vars[@]+"${vars[@]}"} "$@"
+    "${vars[@]}" "$@"
 }
 # anfs_event_log through the library, in the current directory
 emit() {
   local -a vars=()
   while [[ "${1:-}" == *=* ]]; do vars+=("$1"); shift; done
-  clean ${vars[@]+"${vars[@]}"} bash -c 'set -euo pipefail
+  clean "${vars[@]}" bash -c 'set -euo pipefail
     source "$ANFS_LIB/paths.sh"; source "$ANFS_LIB_DIR/log.sh"; source "$ANFS_LIB_DIR/events.sh"
     anfs_event_log "$@"' _ "$@"
 }
@@ -76,7 +76,7 @@ attr() { tail -n 1 "$EV/$1"/*.jsonl | yq -p json -oy -r "$2"; }
 ev() {
   local -a vars=()
   while [[ "${1:-}" == *=* ]]; do vars+=("$1"); shift; done
-  clean ${vars[@]+"${vars[@]}"} anfs event "$@"
+  clean "${vars[@]}" anfs event "$@"
 }
 
 # --- ids ------------------------------------------------------------------------------------
@@ -249,7 +249,7 @@ ev() {
   strict() {
     local -a v=()
     while [[ "${1:-}" == *=* ]]; do v+=("$1"); shift; done
-    clean ${v[@]+"${v[@]}"} bash -c 'source "$ANFS_LIB/paths.sh"; source "$ANFS_LIB_DIR/log.sh"; source "$ANFS_LIB_DIR/events.sh"
+    clean "${v[@]}" bash -c 'source "$ANFS_LIB/paths.sh"; source "$ANFS_LIB_DIR/log.sh"; source "$ANFS_LIB_DIR/events.sh"
       if anfs_event_log --strict "$@"; then echo written; else echo "why: $ANFS_EVENT_WHY"; fi' _ "$@"
   }
   run strict a.b x "data=$(printf '%04000d' 0)"
@@ -581,7 +581,7 @@ exit ${STUB_RC:-0}
 va() {
   local -a vars=()
   while [[ "${1:-}" == *=* ]]; do vars+=("$1"); shift; done
-  clean ${vars[@]+"${vars[@]}"} anfs validate events "$@"
+  clean "${vars[@]}" anfs validate events "$@"
 }
 
 @test "anfs validate events: every scope's month files (both of a month), specs, files and - through anfsd validate; its lines the group's rows" {

@@ -289,7 +289,7 @@ cli_validate_context() {
     else anfs_finding . context fail "the current directory is in no installed space" fix="dsm store list"
     fi
   done
-  for row in ${rows[@]+"${rows[@]}"}; do
+  for row in "${rows[@]}"; do
     # what _cx_space_row refuses (no docs store), a row: it exits, so first in a subshell
     if ! err=$( (_cx_space_row "$row") 2>&1 >/dev/null ); then
       spec=$(jq -r .space <<< "$row")
@@ -424,7 +424,7 @@ cmd_gather() {
   fi
   anfs_item_width 40
   _cx_now; now="$REPLY"
-  for row in ${rows[@]+"${rows[@]}"}; do
+  for row in "${rows[@]}"; do
     _cx_space_row "$row"
     if ! _cx_def; then anfs_warn "$CX_SPACE: cxm.context is wrong: ${CX_PROBLEMS%%$'\n'*} (cxm validate context $CX_SPACE)"; rc=1; continue; fi
     if $due; then

@@ -109,7 +109,7 @@ mode() {
 host_sources() {
   local i dir
   gitsrc_collect
-  for i in ${GITSRC_NAMES[@]+"${!GITSRC_NAMES[@]}"}; do
+  for i in "${!GITSRC_NAMES[@]}"; do
     dir=$(gitsrc_dir "${GITSRC_NAMES[$i]}")
     [[ -d "$dir" ]] && echo "${GITSRC_NAMES[$i]} ${GITSRC_URLS[$i]} $(cd "$dir" && pwd -P)"
   done
@@ -121,7 +121,7 @@ host_sources() {
 system_ids() {
   local i
   gitsrc_collect
-  for i in ${GITSRC_NAMES[@]+"${!GITSRC_NAMES[@]}"}; do
+  for i in "${!GITSRC_NAMES[@]}"; do
     [[ "${GITSRC_LAYERS[$i]}" != default ]] || printf '%s\n' "${GITSRC_NAMES[$i]}"
   done
 }
@@ -130,7 +130,7 @@ system_ids() {
 system_org() {
   local i
   gitsrc_collect
-  for i in ${GITSRC_NAMES[@]+"${!GITSRC_NAMES[@]}"}; do
+  for i in "${!GITSRC_NAMES[@]}"; do
     [[ "${GITSRC_LAYERS[$i]}" != default ]] || { echo "${GITSRC_ORGS[$i]}"; return 0; }
   done
   echo anfs
@@ -146,7 +146,7 @@ own_org() {
 # True when the host has a source of organisation <org>
 host_org() {
   local i
-  for i in ${GITSRC_NAMES[@]+"${!GITSRC_NAMES[@]}"}; do
+  for i in "${!GITSRC_NAMES[@]}"; do
     [[ "${GITSRC_ORGS[$i]}" != "$1" ]] || return 0
   done
   return 1
@@ -181,8 +181,8 @@ guest_sources() {
 # The ids of the sources the guest's list gets: every host source of each GUEST organisation
 guest_ids() {
   local a i
-  for a in ${GUEST[@]+"${GUEST[@]}"}; do
-    for i in ${GITSRC_NAMES[@]+"${!GITSRC_NAMES[@]}"}; do
+  for a in "${GUEST[@]}"; do
+    for i in "${!GITSRC_NAMES[@]}"; do
       [[ "${GITSRC_ORGS[$i]}" != "$a" ]] || printf '%s\n' "${GITSRC_NAMES[$i]}"
     done
   done

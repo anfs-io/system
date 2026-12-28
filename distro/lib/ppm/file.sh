@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # File ownership — take individual files out of ppm's management
 #
-# BOOTSTRAP SET: install.sh sources this under whatever bash started it, which on a vanilla Mac is
-# 3.2. Keep it parseable and runnable there: no bash 4+ syntax (see lib/anfs/bash.sh)
+# The bash floor (5.2: lib/anfs/bash.sh).
 #
 # `ppm file claim` copies a linked file into a package of your own organisation (<org>/<package>,
 # in whichever of its sources has the package; a new one in your own repo) and links it from there.
@@ -36,8 +35,8 @@ _file_usage() {
 }
 
 # Entry point for `ppm file` (dispatched from main)
-# What a claim, an add or a reset wrote into a source, for --commit (lib/anfs/commit.sh; not
-# loaded under install.sh's bash 3.2, where nothing commits). Usage: _file_wrote <path>...
+# What a claim, an add or a reset wrote into a source, for --commit (lib/anfs/commit.sh, when it
+# is loaded). Usage: _file_wrote <path>...
 _file_wrote() { ! declare -F anfs_wrote >/dev/null || anfs_wrote "$@"; }
 
 cmd_file() {
@@ -65,7 +64,7 @@ cmd_file() {
   done
 
   local subcommand="${args[0]:-}"
-  local files=(${args[@]+"${args[@]:1}"})
+  local files=("${args[@]:1}")
 
   # add: the first argument is the target, and it must name both repo and package
   if [[ "$subcommand" == "add" ]]; then
@@ -78,7 +77,7 @@ cmd_file() {
       _file_usage
       exit 1
     fi
-    files=(${files[@]+"${files[@]:1}"})
+    files=("${files[@]:1}")
   fi
 
   # --package org/pkg is shorthand for --repo org --package pkg
@@ -259,7 +258,7 @@ _file_claim() {
 _file_pkg_dir() {
   local i hit=""
   REPLY=""
-  for i in ${ANFS_SRC_NAMES[@]+"${!ANFS_SRC_NAMES[@]}"}; do
+  for i in "${!ANFS_SRC_NAMES[@]}"; do
     [[ "${ANFS_SRC_NAMES[$i]}" == "$1" && -d "${ANFS_SRC_KDIRS[$i]}/$2" ]] || continue
     if [[ -n "$hit" ]]; then
       ppm_fail "$1/$2 is defined by two of $1's sources, ${ANFS_SRC_SOURCES[$hit]} and ${ANFS_SRC_SOURCES[$i]}: refused until one of them drops it"
@@ -273,7 +272,7 @@ _file_pkg_dir() {
     REPLY="$REPLY/packages/$2"
     return 0
   fi
-  for i in ${ANFS_SRC_NAMES[@]+"${!ANFS_SRC_NAMES[@]}"}; do
+  for i in "${!ANFS_SRC_NAMES[@]}"; do
     [[ "${ANFS_SRC_NAMES[$i]}" == "$1" ]] || continue
     REPLY="${ANFS_SRC_KDIRS[$i]}/$2"
     return 0

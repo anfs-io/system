@@ -362,7 +362,7 @@ check_volumes() {
     fi
 
     # x-pcm.allow_mounts: whether it is there is this host's (check_allowed_mounts)
-    if in_list "$path" ${allowed[@]+"${allowed[@]}"}; then
+    if in_list "$path" "${allowed[@]}"; then
       continue
     fi
 
@@ -466,7 +466,7 @@ check_image_volumes() {
     while IFS= read -r vol; do
       [[ -n "$vol" ]] || continue
       covered=false
-      for target in ${targets[@]+"${targets[@]}"}; do
+      for target in "${targets[@]}"; do
         if under "$vol" "$target"; then covered=true; break; fi
       done
       if [[ "$covered" != true ]]; then
@@ -484,7 +484,7 @@ find_cycle() {
   while IFS= read -r dep; do
     [[ -n "$dep" ]] && deps+=("$dep")
   done < <(dep_ids "$cur")
-  for dep in ${deps[@]+"${deps[@]}"}; do
+  for dep in "${deps[@]}"; do
     if [[ "$dep" == "$start" ]]; then
       echo "$chain $dep"
       return 0
@@ -713,7 +713,7 @@ _pcm_v_host() {
 _pcm_v_names() {
   local svc row out=""
   for svc in "$@"; do
-    for row in ${_ANFS_V_ROWS[@]+"${_ANFS_V_ROWS[@]}"}; do
+    for row in "${_ANFS_V_ROWS[@]}"; do
       [[ "$row" == "fail$ANFS_US$(pcm_v_thing "$svc")$ANFS_US"* ]] || continue
       out+="${out:+ }$svc"
       break
@@ -834,7 +834,7 @@ cli_validate_installed() {
   else
     for svc in "$@"; do services+=("$(svc_find "$svc")") || return 1; done
   fi
-  export_podman_socket ${services[@]+"${services[@]}"}
-  for svc in ${services[@]+"${services[@]}"}; do _pcm_v_host "$svc"; done
+  export_podman_socket "${services[@]}"
+  for svc in "${services[@]}"; do _pcm_v_host "$svc"; done
   return 0
 }

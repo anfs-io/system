@@ -664,7 +664,7 @@ _bus_want() {
   local -a names=()
   _BUS_WANT=()
   anfs_list_filtering || all=true
-  for p in ${CLI_PATTERNS[@]+"${CLI_PATTERNS[@]}"}; do [[ "$p" != *[][*?]* ]] || all=true; done
+  for p in "${CLI_PATTERNS[@]}"; do [[ "$p" != *[][*?]* ]] || all=true; done
   for n in "${!CLI_FILTER[@]}"; do all=true; done
   for g in "${_BUS_GROUPS[@]}"; do
     if $all; then _BUS_WANT+=("${g%%:*}"); continue; fi
@@ -677,7 +677,7 @@ _bus_want() {
       done
     done
   done
-  for g in ${_BUS_WANT[@]+"${_BUS_WANT[@]}"}; do
+  for g in "${_BUS_WANT[@]}"; do
     case "$g" in jetstream|store|link|recorder) need=true ;; esac
   done
   $need && _BUS_WANT=(nats jetstream "${_BUS_WANT[@]}")
@@ -689,14 +689,14 @@ cmd_status() {
   local -A done=()
   _BUS_ROWS=() _BUS_BAD=()
   _bus_want
-  for g in ${_BUS_WANT[@]+"${_BUS_WANT[@]}"}; do
+  for g in "${_BUS_WANT[@]}"; do
     [[ -z "${done[$g]:-}" ]] || continue
     done[$g]=1
     "_bus_status_$g"
   done
-  printf '%s\n' ${_BUS_ROWS[@]+"${_BUS_ROWS[@]}"} | anfs_table
+  printf '%s\n' "${_BUS_ROWS[@]}" | anfs_table
   # a row not ok fails the status when it is shown (the list flags: anfs bus status nats)
-  for r in ${_BUS_BAD[@]+"${_BUS_BAD[@]}"}; do ! anfs_list_match "$r" || return 1; done
+  for r in "${_BUS_BAD[@]}"; do ! anfs_list_match "$r" || return 1; done
 }
 
 # --- start, stop, restart, reload -------------------------------------------------------------

@@ -321,7 +321,7 @@ anfs_bus_nats_users() {
   mkdir -p -- "$NATS_STATE_HOME/users"
   chmod 700 "$NATS_STATE_HOME" "$NATS_STATE_HOME/users"
   anfs_bus_layers
-  for u in $ANFS_BUS_NATS_USERS $ANFS_BUS_KV_OWNERS ${ANFS_BUS_LAYER_USERS[@]+"${ANFS_BUS_LAYER_USERS[@]}"}; do
+  for u in $ANFS_BUS_NATS_USERS $ANFS_BUS_KV_OWNERS "${ANFS_BUS_LAYER_USERS[@]}"; do
     f="$NATS_STATE_HOME/users/$u"
     [[ -s "$f" ]] || ( umask 077; od -An -N32 -tx1 /dev/urandom | tr -d ' \n' > "$f" )
     chmod 600 "$f"
@@ -369,7 +369,7 @@ anfs_bus_nats_conf() {
     # leaf connections only); the local users STANDARD only, so a hub without devices takes no
     # leaf at all. Only what the accounts export and import crosses between them
     ANFS_BUS_HOST_EXPORTS=() ANFS_BUS_HOST_IMPORTS=()
-    for j in ${ANFS_BUS_DEVICES[@]+"${ANFS_BUS_DEVICES[@]}"}; do
+    for j in "${ANFS_BUS_DEVICES[@]}"; do
       _anfs_bus_device_account "$j"; devices+="$REPLY"
       l="${j%%|*}" ids="${j##*|}"
       sources+="${sources:+ }$l"
@@ -428,7 +428,7 @@ leafnodes {
   [[ "$ANFS_NATS_MAX_FILE" =~ ^[0-9]+([KMGT]i?B?)?$ && "$ANFS_NATS_MAX_MEM" =~ ^[0-9]+([KMGT]i?B?)?$ ]] ||
     { echo "anfs: ANFS_NATS_MAX_FILE and ANFS_NATS_MAX_MEM are sizes (2GiB, 64MiB): $ANFS_NATS_MAX_FILE, $ANFS_NATS_MAX_MEM" >&2; return 1; }
   anfs_bus_layers warn
-  for u in $ANFS_BUS_NATS_USERS $ANFS_BUS_KV_OWNERS ${ANFS_BUS_LAYER_USERS[@]+"${ANFS_BUS_LAYER_USERS[@]}"}; do
+  for u in $ANFS_BUS_NATS_USERS $ANFS_BUS_KV_OWNERS "${ANFS_BUS_LAYER_USERS[@]}"; do
     pw[$u]=$(< "$NATS_STATE_HOME/users/$u") || return 1
   done
   # a bucket's owner: its own bucket made and written ($KV.<owner>.>: put, delete), every bucket read
@@ -446,7 +446,7 @@ leafnodes {
       }
     }"
   done
-  for u in ${ANFS_BUS_LAYER_USERS[@]+"${ANFS_BUS_LAYER_USERS[@]}"}; do
+  for u in "${ANFS_BUS_LAYER_USERS[@]}"; do
     layers+="
     {
       user: \"$u\", password: \"${pw[$u]}\"$std

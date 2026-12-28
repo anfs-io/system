@@ -159,7 +159,7 @@ _anfs_nf_send() {
     terminal-notifier)
       [[ -z "$group" ]] || g=(-group "$group")
       # -message - would read stdin: the text never starts the argument with a dash alone
-      err=$("$NF_BIN" -title "$title" -message "${msg:- }" ${g[@]+"${g[@]}"} </dev/null 2>&1 >/dev/null) || rc=$? ;;
+      err=$("$NF_BIN" -title "$title" -message "${msg:- }" "${g[@]}" </dev/null 2>&1 >/dev/null) || rc=$? ;;
     osascript)
       err=$("$NF_BIN" -e 'on run argv' -e 'display notification (item 2 of argv) with title (item 1 of argv)' -e 'end run' \
         "$title" "$msg" </dev/null 2>&1 >/dev/null) || rc=$? ;;
@@ -387,7 +387,7 @@ cmd_notify_show() {
 cmd_notify_subscription_list() {
   local f l
   _anfs_nf_subs
-  for f in ${NF_SUBS[@]+"${NF_SUBS[@]}"}; do
+  for f in "${NF_SUBS[@]}"; do
     _anfs_nf_sub_read "$f" || continue
     _anfs_nf_host "${NF_S[endpoint]}" && l="$REPLY" || l=""
     anfs_row "${NF_S[id]}" "$l" "${NF_S[label]}" "${NF_S[created]}"
@@ -405,7 +405,7 @@ cmd_notify_subscription_create() {
   fi
   host="$REPLY"
   read -ra pat <<< "${ANFS_NOTIFY_PUSH_HOSTS:-$_ANFS_NF_PUSH_HOSTS}"
-  for g in ${pat[@]+"${pat[@]}"}; do
+  for g in "${pat[@]}"; do
     # shellcheck disable=SC2053 # a glob, as written
     [[ "$host" != $g ]] || { ok=true; break; }
   done

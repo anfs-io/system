@@ -230,7 +230,7 @@ _idx_types_key() {
   local t
   _rec_types
   REPLY=""
-  for t in ${REC_TYPES[@]+"${REC_TYPES[@]}"}; do
+  for t in "${REC_TYPES[@]}"; do
     REPLY+="$t ${REC_DIR[$t]} ${REC_GLOB[$t]} ${REC_PLACE[$t]} ${REC_IDRULE[$t]} ${REC_LINKS[$t]} ${REC_ARULE[$t]}"$'\n'
   done
 }
@@ -499,7 +499,7 @@ _idx_kind() {
   # a record's questions (any type dsm keeps): <its directory>/<id>.qa.yml
   if [[ "$base" == *.qa.yml && "$p" == */* ]]; then
     _rec_types
-    for t in ${REC_TYPES[@]+"${REC_TYPES[@]}"}; do [[ "${p%/*}" != "${REC_DIR[$t]}" ]] || { REPLY=qa; return 0; }; done
+    for t in "${REC_TYPES[@]}"; do [[ "${p%/*}" != "${REC_DIR[$t]}" ]] || { REPLY=qa; return 0; }; done
   fi
   case "$p" in
     items/*/*) REPLY=attachment ;;
@@ -581,7 +581,7 @@ _idx_src_script() {
   [[ ${#qas[@]} -eq 0 ]] || _idx_qa_script "${qas[@]}"
   [[ ${#notices[@]} -eq 0 ]] || _idx_notices_script "${notices[@]}"
   [[ ${#nqas[@]} -eq 0 ]] || _idx_notice_qa_script "${nqas[@]}"
-  _idx_links_script -- ${recs[@]+"${recs[@]}"} ${docs[@]+"${docs[@]}"}
+  _idx_links_script -- "${recs[@]}" "${docs[@]}"
 }
 
 # The references the files make (refs.sh's _ref_scan: front matter refs:, ids in prose, links to
@@ -1156,14 +1156,14 @@ SQL
   )
   for a in "${!nameof[@]}"; do [[ "${nameof[$a]}" != "$id" && "$a" != "$id" ]] || names+=("$a"); done
   local cond="d.item = $q OR d.fm_unit = $q"
-  for a in ${names[@]+"${names[@]}"}; do _idx_q " $a "; cond+=" OR instr(' ' || d.fm_items || ' ', $REPLY) > 0"; done
+  for a in "${names[@]}"; do _idx_q " $a "; cond+=" OR instr(' ' || d.fm_items || ' ', $REPLY) > 0"; done
   while IFS="$US" read -r p sha; do
     # what _doc_load's find reads: no dot directory, no node_modules
     [[ -n "$p" && -f "$FMT_SRC/$p" && "/$p" != */.* && "/$p/" != */node_modules/* ]] || continue
     cand+=("$p") com[$p]="$sha"
   done < <(_idx_sql -noheader -list -separator "$US" -nullvalue '' "SELECT d.path, d.\"commit\" FROM docs d WHERE $cond;" 2>/dev/null)
   _fmt_config
-  DOC_LOAD_ONLY=1 DOC_LOAD_PATHS=(${cand[@]+"${cand[@]}"})
+  DOC_LOAD_ONLY=1 DOC_LOAD_PATHS=("${cand[@]}")
   _doc_load
   DOC_LOAD_ONLY="" DOC_LOAD_PATHS=()
   _DOC_READY=1
@@ -1243,7 +1243,7 @@ _idx_show_state() {
   local k j db cur bytes built ms kind at age json=false
   ! anfs_json_on || json=true
   if [[ "${CLI_OPT[here]:-false}" == true ]]; then CHAIN=(); else _store_chain "${FMT_PI:-}"; fi
-  chain=(${CHAIN[@]+"${CHAIN[@]}"})
+  chain=("${CHAIN[@]}")
   [[ ${#chain[@]} -gt 0 ]] || chain=("${FMT_PI:-}")
   for k in "${!chain[@]}"; do
     j="${chain[$k]}"

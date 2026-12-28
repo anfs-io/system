@@ -4,9 +4,8 @@
 # nothing is there and never again, so once made it is the user's. This is also where the shared
 # file operations of the `file` command group go (linker plan 03).
 #
-# BOOTSTRAP SET: install.sh sources this under whatever bash started it, which on a vanilla Mac is
-# 3.2. Keep it parseable and runnable there: no bash 4+ syntax (see bash.sh). Functions only, no
-# yq. Needs link.sh (sourced first): what is on the way to a target is judged as it judges it.
+# Functions only, the bash floor (5.2: lib/anfs/bash.sh), no yq. Needs link.sh (sourced first):
+# what is on the way to a target is judged as it judges it.
 #
 # The plan prints one line per file, "<state><TAB><path>", plus "<TAB><detail>" for in the way:
 #   missing     nothing there: apply copies it (with its mode; the directories made)

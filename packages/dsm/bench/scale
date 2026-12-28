@@ -118,7 +118,7 @@ run_read() {
   t0=$EPOCHREALTIME
   (cd "$dir/$n/home/syn/docs" && source "$dir/$n/env.sh" && { [[ -z "$cache" ]] || export DSM_CACHE_HOME="$cache/$n"; } &&
     { [[ -z "$lib" ]] || export ANFS_LIB="$lib"; } &&
-    "$dsm_bin" ${tm[@]+"${tm[@]}"} "${argv[@]}" >/dev/null 2>"$dir/err") || rc=$?
+    "$dsm_bin" "${tm[@]}" "${argv[@]}" >/dev/null 2>"$dir/err") || rc=$?
   t1=$EPOCHREALTIME
   (( rc == 0 || ( rc == 1 && "${argv[0]}" == validate ) )) || { echo "scale: dsm ${argv[*]} at $n items failed ($rc): $(head -3 "$dir/err")" >&2; return 1; }
   if $ms; then

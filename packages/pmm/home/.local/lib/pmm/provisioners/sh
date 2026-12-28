@@ -40,6 +40,6 @@ case "${1:-}" in
       [[ -z "${!v+x}" ]] || env+=("$v=${!v}")
     done
     # shellcheck disable=SC2086
-    exec ${ANFS_IMAGE_GUEST_EXEC:?} env ${env[@]+"${env[@]}"} bash -s < "$step" ;;
+    exec ${ANFS_IMAGE_GUEST_EXEC:?} env "${env[@]}" bash -s < "$step" ;;
   *) echo "sh: unknown verb '${1:-}' (check fingerprint run)" >&2; exit 1 ;;
 esac

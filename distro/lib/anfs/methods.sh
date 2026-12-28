@@ -270,7 +270,7 @@ _am_method() {
     while [[ "$desc" == $'\n'* ]]; do desc="${desc#$'\n'}"; done
   fi
   _am_params "$name"
-  for p in ${_AM_P[@]+"${_AM_P[@]}"}; do
+  for p in "${_AM_P[@]}"; do
     IFS="$_CLI_US" read -r kind d1 d2 <<< "${_AM_PK[$p]}"
     req=false
     case "$kind" in
@@ -324,7 +324,7 @@ cli_methods() {
   [[ -n "$CLI_VERSION" ]] || cli_package_version 2>/dev/null || true
   for i in "${!CLI_NAMES[@]}"; do summary[${CLI_NAMES[$i]}]="${CLI_SUMMARIES[$i]}"; done
   _am_commands
-  for n in ${_AM_CMDS[@]+"${_AM_CMDS[@]}"}; do
+  for n in "${_AM_CMDS[@]}"; do
     _am_method "$n" "${summary[$n]:-}"
     out+="${out:+,}$REPLY"
   done
@@ -378,7 +378,7 @@ cli_method_argv() {
   local -a opts=() pos=() pass=() vals=()
   local -A given=() at=()
   _am_commands
-  for p in ${_AM_CMDS[@]+"${_AM_CMDS[@]}"}; do
+  for p in "${_AM_CMDS[@]}"; do
     f="${CLI_FULL[$p]:-}"
     [[ "${p//-/_}" == "${name//-/_}" || ( -n "$f" && "${f//-/_}" == "${name//-/_}" ) ]] || continue
     found=true name=$p
@@ -448,7 +448,7 @@ cli_method_argv() {
   done
   # The arguments in the order declared; none after one left out
   local gap=""
-  for p in ${_AM_P[@]+"${_AM_P[@]}"}; do
+  for p in "${_AM_P[@]}"; do
     IFS="$_CLI_US" read -r kind d1 d2 <<< "${_AM_PK[$p]}"
     [[ "$kind" == arg ]] || continue
     if [[ -z "${given[$p]:-}" ]]; then

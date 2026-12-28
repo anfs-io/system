@@ -450,7 +450,7 @@ cmd_snapshot_list() {
         has[$snap]="${has[$snap]:+${has[$snap]} }${SNAP_SPECS[$i]}"
       done <<< "$snaps"
     done
-    for snap in ${order[@]+"${order[@]}"}; do
+    for snap in "${order[@]}"; do
       local missing=""
       for i in "${!SNAP_SPECS[@]}"; do
         [[ " ${has[$snap]} " == *" ${SNAP_SPECS[$i]} "* ]] || missing+="${missing:+ }${SNAP_SPECS[$i]}"
@@ -535,8 +535,8 @@ snap_create_all() {
     snap_live_ok "$n" || live=false
   done
   if $live; then
-    trap 'for n in ${paused[@]+"${paused[@]}"}; do snap_resume "$n"; done' INT TERM
-    for i in ${running[@]+"${running[@]}"}; do
+    trap 'for n in "${paused[@]}"; do snap_resume "$n"; done' INT TERM
+    for i in "${running[@]}"; do
       snap_pause "${SNAP_NAMES[$i]}" || { ok=false; break; }
       paused+=("${SNAP_NAMES[$i]}")
     done
@@ -550,11 +550,11 @@ snap_create_all() {
         taken+=("$n")
       done
     fi
-    for n in ${paused[@]+"${paused[@]}"}; do snap_resume "$n"; done
+    for n in "${paused[@]}"; do snap_resume "$n"; done
     trap - INT TERM
     if ! $ok; then
       # a checkpoint is every machine's or none: the ones taken go (their disks stay where they are)
-      for n in ${taken[@]+"${taken[@]}"}; do
+      for n in "${taken[@]}"; do
         if [[ "$(state_get "$n" .backend)" == tart ]]; then tart delete "$(tart_vm "$n")-snap-$snap" >/dev/null 2>&1 || true
         else rm -rf "$(snap_dir "$n")/$snap"; snap_gc "$n"
         fi
@@ -563,7 +563,7 @@ snap_create_all() {
     fi
   else
     local -a stopping=()
-    for i in ${running[@]+"${running[@]}"}; do stopping+=("${SNAP_NAMES[$i]}") restart+=("${SNAP_SPECS[$i]}"); done
+    for i in "${running[@]}"; do stopping+=("${SNAP_NAMES[$i]}") restart+=("${SNAP_SPECS[$i]}"); done
     [[ ${#stopping[@]} -eq 0 ]] || mach_stop_all "${stopping[@]}"
     for i in "${!SNAP_NAMES[@]}"; do
       n=${SNAP_NAMES[$i]}
@@ -578,10 +578,10 @@ snap_create_all() {
     for n in "${SNAP_SPECS[@]}"; do echo "Saved snapshot $snap of $n"; done
     echo "Saved snapshot $snap of $PMM_PROJECT's ${#SNAP_SPECS[@]} machines$($live || [[ ${#restart[@]} -eq 0 ]] || echo ", stopped for it") (pmm reset --all $snap)"
   fi
-  snap_restart ${restart[@]+"${restart[@]}"}
+  snap_restart "${restart[@]}"
   anfs_result project "$PMM_PROJECT" snapshot "$snap" "machines[]" "$(printf '%s\n' "${SNAP_SPECS[@]}")" \
     "running?" "$([[ ${#running[@]} -gt 0 ]] && $live && echo true || echo false)" \
-    "restarted[]" "$(printf '%s\n' ${restart[@]+"${restart[@]}"})"
+    "restarted[]" "$(printf '%s\n' "${restart[@]}")"
 }
 
 # snapshot create --all's plan: -n's, and before the question (a snapshot of that name is
@@ -754,7 +754,7 @@ reset_all() {
     snap_reset "${SNAP_NAMES[$i]}" "$M_ID" "$snap"
     anfs_json_on || echo "Reset ${SNAP_SPECS[$i]} to $snap"
   done
-  snap_restart ${restart[@]+"${restart[@]}"}
+  snap_restart "${restart[@]}"
   anfs_result project "$PMM_PROJECT" snapshot "$snap" "machines[]" "$(printf '%s\n' "${SNAP_SPECS[@]}")" \
-    "restarted[]" "$(printf '%s\n' ${restart[@]+"${restart[@]}"})"
+    "restarted[]" "$(printf '%s\n' "${restart[@]}")"
 }

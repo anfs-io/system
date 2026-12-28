@@ -249,7 +249,7 @@ complete_job() {
 }
 complete_repo() {
   gitsrc_collect 2>/dev/null || return 0
-  printf '%s\n' ${GITSRC_NAMES[@]+"${GITSRC_NAMES[@]}"}
+  printf '%s\n' "${GITSRC_NAMES[@]}"
   return 0
 }
 
@@ -877,8 +877,8 @@ _aj_job_place() {
   # a job not made yet (create's, rename's new name): the organisation it goes into
   anfs_job_org "$1" || [[ -z "$AJ_NEW_ORG" ]] || org=("org=$AJ_NEW_ORG")
   case "$2" in
-    scratch) anfs_path_reply scratch "" "job=$1" ${org[@]+"${org[@]}"} ;;
-    vms)     anfs_path_reply vm "" "job=$1" ${org[@]+"${org[@]}"} ;;
+    scratch) anfs_path_reply scratch "" "job=$1" "${org[@]}" ;;
+    vms)     anfs_path_reply vm "" "job=$1" "${org[@]}" ;;
   esac || anfs_die "the paths register: $ANFS_PATH_ERROR (anfs path list)"
 }
 
@@ -1137,7 +1137,7 @@ _aj_rename() {
 _aj_rename_undo() {
   local job="$1" new="$2" i dir newdir
   dir=$(_aj_job_dir "$job") newdir=$(_aj_job_dir "$new")
-  for i in ${done_repos[@]+"${done_repos[@]}"}; do
+  for i in "${done_repos[@]}"; do
     [[ ! -e "$newdir/${names[$i]}" ]] || git -C "${origins[$i]}" worktree move "$newdir/${names[$i]}" "$dir/${names[$i]}" 2>/dev/null || true
     ! git -C "${origins[$i]}" show-ref --verify -q "refs/heads/$new" || git -C "${origins[$i]}" branch -m "$new" "$job" 2>/dev/null || true
   done
@@ -1529,7 +1529,7 @@ cmd_job_merge() {
     rows+=("$(anfs_row "$name" merged "$commits" "${range%%..*}" "${range##*..}" "${src:--}" "$main" "${froms[$i]}" "${tips[$i]}")")
   done
   local r
-  for r in ${rows[@]+"${rows[@]}"}; do printf '%s\n' "$r"; done | anfs_table
+  for r in "${rows[@]}"; do printf '%s\n' "$r"; done | anfs_table
   anfs_json_on || (( n == 0 )) || anfs_info "Merged job $job into main: not pushed (anfs source push), agm job remove $job when done"
 }
 
@@ -1554,9 +1554,9 @@ _aj_merge_plan() {
   done
   anfs_json_on || _agm_plan_head "job merge $job"
   local r
-  for r in ${rows[@]+"${rows[@]}"}; do printf '%s\n' "$r"; done | anfs_table
+  for r in "${rows[@]}"; do printf '%s\n' "$r"; done | anfs_table
   anfs_json_on && return 0
-  for r in ${events[@]+"${events[@]}"}; do printf '%s\n' "$r"; done
+  for r in "${events[@]}"; do printf '%s\n' "$r"; done
   _agm_plan_end
 }
 

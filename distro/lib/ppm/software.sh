@@ -102,7 +102,7 @@ _software_collect() {
   while IFS=$'\t' read -r f kind name; do
     [[ -n "$name" ]] && byppm[$kind:${name##*/}]=true
   done < <(_yq_metas '.installed_deps // {} | to_entries | .[] | .key as $k | .value[]? | filename + "\t" + $k + "\t" + (. | tostring)' \
-    ${trackers[@]+"${trackers[@]}"})
+    "${trackers[@]}")
 
   # brew outdated, once for formulas and casks
   local brew_out="" brew_ok=false

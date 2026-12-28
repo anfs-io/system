@@ -182,7 +182,7 @@ mach_rename() {
     local list
     list=$(tart_machine_vms "$old") || exit 1
     mapfile -t vms <<< "$list"
-    for vm in ${vms[@]+"${vms[@]}"}; do
+    for vm in "${vms[@]}"; do
       [[ -n "$vm" ]] || continue
       if ! tart rename "$vm" "$(tart_vm "$new")${vm#"$(tart_vm "$old")"}" >/dev/null; then
         for (( i = ${#moved[@]} - 1; i >= 0; i-- )); do

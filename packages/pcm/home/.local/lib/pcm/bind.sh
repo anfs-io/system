@@ -55,7 +55,7 @@ cmd_bind() {
   wait_healthy "$HOOK_ID" || return 1
 
   PROVISIONED=()
-  output=$(hook_run bind "$HOOK_ID" "$HOOK_AS" ${HOOK_SETTINGS[@]+"${HOOK_SETTINGS[@]}"}) || {
+  output=$(hook_run bind "$HOOK_ID" "$HOOK_AS" "${HOOK_SETTINGS[@]}") || {
     anfs_warn "binding $HOOK_ID for $HOOK_AS failed"
     return 1
   }
@@ -71,7 +71,7 @@ cmd_bind() {
     while IFS= read -r line; do
       [[ -n "$line" ]] && kv+=("${line%%=*}" "${line#*=}")
     done <<< "$pairs"
-    anfs_result ${kv[@]+"${kv[@]}"}
+    anfs_result "${kv[@]}"
   elif [[ -n "$pairs" ]]; then
     printf '%s\n' "$pairs"
   fi
@@ -92,7 +92,7 @@ cmd_unbind() {
   fi
 
   PROVISIONED=()
-  hook_run unbind "$HOOK_ID" "$HOOK_AS" ${HOOK_SETTINGS[@]+"${HOOK_SETTINGS[@]}"} >&2 || {
+  hook_run unbind "$HOOK_ID" "$HOOK_AS" "${HOOK_SETTINGS[@]}" >&2 || {
     anfs_warn "unbinding $HOOK_ID for $HOOK_AS failed"
     return 1
   }

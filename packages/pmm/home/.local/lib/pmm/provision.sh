@@ -165,7 +165,7 @@ provision_steps() {
   fi
   PROV_ENV+=("ANFS_IMAGE_FILES=$files")
   mapfile -t steps < <(img_steps "$id")
-  for s in ${steps[@]+"${steps[@]}"}; do
+  for s in "${steps[@]}"; do
     _provision "$log" "$(basename "$s")" prov_run "$s"
   done
 }

@@ -175,7 +175,7 @@ anfs_policies_read() {
 anfs_layers_policies() {
   local pre="${1:-}" e p v
   anfs_policies_read
-  for e in ${ANFS_POLICIES[@]+"${ANFS_POLICIES[@]}"}; do
+  for e in "${ANFS_POLICIES[@]}"; do
     p="${e%%"$_ALY_US"*}" v="${e#*"$_ALY_US"}" v="${v%%"$_ALY_US"*}"
     if [[ -n "$pre" ]]; then
       [[ "$p" == "$pre."* || "$p" == "$pre["* ]] || continue
@@ -451,7 +451,7 @@ anfs_layers_merge() {
     atarr="[]"
     if [[ -n "$at" ]]; then _aly_arr "$at" || { ANFS_LAYERS_ERR="$name: --at '$at' is not a path"; bad=true; continue; }; atarr="$REPLY"; fi
     skip=""
-    for r in ${_ALY_ROWS[@]+"${!_ALY_ROWS[@]}"}; do
+    for r in "${!_ALY_ROWS[@]}"; do
       # split by expansion, not read <<<: no here-document a row
       json="${_ALY_ROWS[$r]}"
       kind="${json%%"$_ALY_US"*}" json="${json#*"$_ALY_US"}"

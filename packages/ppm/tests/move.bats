@@ -51,8 +51,8 @@ setup() {
   source "$lib/move.sh"
   collect_repos() {
     anfs_sources packages
-    REPO_NAMES=(${ANFS_SRC_NAMES[@]+"${ANFS_SRC_NAMES[@]}"})
-    REPO_URLS=(${ANFS_SRC_DIRS[@]+"${ANFS_SRC_DIRS[@]}"})
+    REPO_NAMES=("${ANFS_SRC_NAMES[@]}")
+    REPO_URLS=("${ANFS_SRC_DIRS[@]}")
   }
   force=false dry_run=false
   S="$ANFS_SOURCES_HOME"

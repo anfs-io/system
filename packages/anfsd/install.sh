@@ -79,7 +79,7 @@ _anfsd_handlers_publish() {
   local rc=0
   anfs_kv_keys ppm ppm || rc=$?
   (( rc != 2 )) || { anfs_warn "anfsd: the handlers on the bus not read back: $ANFS_KV_ERR"; return 0; }
-  for k in ${ANFS_KV_KEYS[@]+"${ANFS_KV_KEYS[@]}"}; do
+  for k in "${ANFS_KV_KEYS[@]}"; do
     [[ "$k" == handler.* && -z "${want[$k]:-}" ]] || continue
     anfs_kv_del ppm "$k" || anfs_warn "anfsd: $k not deleted from the bus: $ANFS_KV_ERR"
   done

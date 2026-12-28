@@ -601,7 +601,7 @@ cli_standard() {
 _cli_git_declare() {
   local o
   local -a opts=(--opt "--repo ${CLI_GIT_REPO_KIND:-dir}: ${CLI_GIT_REPO_HELP:-The repository (default: the current directory)}")
-  for o in ${CLI_GIT_OPTS[@]+"${CLI_GIT_OPTS[@]}"}; do opts+=(--opt "$o"); done
+  for o in "${CLI_GIT_OPTS[@]}"; do opts+=(--opt "$o"); done
   # a tool's own history table (CLI_GIT_HISTORY_TABLE), else the generic one and its columns
   local table="${CLI_GIT_HISTORY_TABLE:-}"
   [[ -n "$table" ]] || table="COMMIT:commit DATE:date BY:author SUBJECT:subject RECORDS:records[]${CLI_GIT_COLUMNS:+ $CLI_GIT_COLUMNS} :sha :time# :trailers{} :files[]"
@@ -721,7 +721,7 @@ _cli_validate_subs() {
   fi
   local help ex
   local -a exs=()
-  for noun in ${nouns[@]+"${nouns[@]}"}; do
+  for noun in "${nouns[@]}"; do
     [[ "$noun" =~ ^[a-z][a-z0-9-]*$ && "$noun" != config && "$noun" != installed && -z "${CLI_KIND[validate $noun]:-}" ]] || continue
     help="${CLI_VALIDATE_HELP[$noun]:-Its ${plural[$noun]:-${noun}s} against their rules: those named, or every one
 
@@ -1076,7 +1076,7 @@ _cli_table_keylist() {
   local name="$1" flag="$2" k d want out="" found
   local -a ks=()
   IFS=, read -ra ks <<< "$3"
-  for want in ${ks[@]+"${ks[@]}"}; do
+  for want in "${ks[@]}"; do
     d=""
     [[ "$flag" != sort || "$want" != -* ]] || { d=-; want="${want#-}"; }
     found=""
@@ -1225,7 +1225,7 @@ _cli_parse() {
   $many || (( ${#CLI_POS[@]} <= max )) || cli_usage_err "too many arguments"
   # A list's patterns are the library's (anfs_table applies them): the command gets no "$@"
   if [[ -n "${CLI_TABLE_PATTERNS[$name]:-}" ]]; then
-    CLI_PATTERNS=(${CLI_POS[@]+"${CLI_POS[@]}"}) CLI_POS=()
+    CLI_PATTERNS=("${CLI_POS[@]}") CLI_POS=()
   fi
 }
 
@@ -1263,7 +1263,7 @@ _cli_ask_line() {
     fi
     return 0
   fi
-  for line in ${cands[@]+"${cands[@]}"}; do
+  for line in "${cands[@]}"; do
     if (( ++i > 20 )); then
       echo "  ..." >&2
       break
@@ -1296,7 +1296,7 @@ _cli_ask_missing() {
     word="${spec#[}" word="${word%]}" word="${word%...}"
     q="$spec"
     [[ "$spec" == "["* ]] || { q="<$word>"; [[ "$spec" != *... ]] || q+="..."; }
-    CLI_COMPLETE_ARGS=(${CLI_POS[@]+"${CLI_POS[@]}"})
+    CLI_COMPLETE_ARGS=("${CLI_POS[@]}")
     local how=""
     [[ "$spec" != *... ]] || how=multi
     [[ "$spec" != "["* ]] || how=optional
@@ -1312,7 +1312,7 @@ _cli_ask_missing() {
   while IFS= read -r spec; do
     [[ -z "$spec" ]] || opts+=("$spec")
   done <<< "${CLI_OPTSPEC[$name]:-}"
-  for spec in ${opts[@]+"${opts[@]}"}; do
+  for spec in "${opts[@]}"; do
     IFS="$_CLI_US" read -r short long kind help <<< "$spec"
     [[ -n "$kind" ]] || continue
     key="${long#--}"
@@ -1330,7 +1330,7 @@ cli_run() {
   [[ "$1" != validate* ]] || _cli_validate_subs
   local name="${CLI_ALIAS_TO[$1]:-$1}" saved savedf rc caller="${CLI_COMMAND:-}"
   local sort="$CLI_SORT" columns="$CLI_COLUMNS" limit="$CLI_LIMIT" after="$CLI_AFTER" offset="$CLI_OFFSET"
-  local -a pos=("${CLI_POS[@]}") pats=(${CLI_PATTERNS[@]+"${CLI_PATTERNS[@]}"})
+  local -a pos=("${CLI_POS[@]}") pats=("${CLI_PATTERNS[@]}")
   shift
   saved=$(declare -p CLI_OPT) savedf=$(declare -p CLI_FILTER)
   # the running command, while it runs: its own usage line is what cli_usage_err prints
@@ -1346,7 +1346,7 @@ cli_run() {
   CLI_COMMAND="$caller"
   eval "${saved/#declare -A/declare -gA}"
   eval "${savedf/#declare -A/declare -gA}"
-  CLI_POS=("${pos[@]}") CLI_PATTERNS=(${pats[@]+"${pats[@]}"}) CLI_SORT="$sort" CLI_COLUMNS="$columns"
+  CLI_POS=("${pos[@]}") CLI_PATTERNS=("${pats[@]}") CLI_SORT="$sort" CLI_COLUMNS="$columns"
   CLI_LIMIT="$limit" CLI_AFTER="$after" CLI_OFFSET="$offset"
   return "$rc"
 }
@@ -2127,12 +2127,12 @@ _cli_s_commands() {
 _cli_s_scope() {
   local scope="$1" s
   _cli_sections_of "$scope"
-  local -a secs=("" ${_CLI_SECS[@]+"${_CLI_SECS[@]}"})
+  local -a secs=("" "${_CLI_SECS[@]}")
   for s in "${secs[@]}"; do
     _cli_s_commands "$scope" "$s"
-    _CS_ALL+=(${_CS_ROWS[@]+"${_CS_ROWS[@]}"})
+    _CS_ALL+=("${_CS_ROWS[@]}")
   done
-  _cli_s_width_of ${_CS_ALL[@]+"${_CS_ALL[@]}"}; _CS_WIDTH="$REPLY"
+  _cli_s_width_of "${_CS_ALL[@]}"; _CS_WIDTH="$REPLY"
   for s in "${secs[@]}"; do
     _cli_s_commands "$scope" "$s"
     [[ ${#_CS_ROWS[@]} -eq 0 ]] || { _cli_s_head "${s:-Commands}"; _cli_s_rows "${_CS_ROWS[@]}"; }
@@ -2323,8 +2323,8 @@ _cli_s_command() {
   local -a grows=()
   ! $_CLI_HELP_LONG || grows=("${_CS_GROWS[@]}")
   local -a lw=()
-  ! $_CLI_HELP_LONG || lw=(${lrows[@]+"${lrows[@]}"})
-  _cli_s_width_of ${arows[@]+"${arows[@]}"} ${rows[@]+"${rows[@]}"} ${lw[@]+"${lw[@]}"} ${grows[@]+"${grows[@]}"}
+  ! $_CLI_HELP_LONG || lw=("${lrows[@]}")
+  _cli_s_width_of "${arows[@]}" "${rows[@]}" "${lw[@]}" "${grows[@]}"
   _CS_WIDTH="$REPLY"
   [[ ${#arows[@]} -eq 0 ]] || { _cli_s_head "Arguments"; _cli_s_rows "${arows[@]}"; }
   [[ ${#rows[@]} -eq 0 ]] || { _cli_s_head "Flags"; _cli_s_rows "${rows[@]}"; }
@@ -2580,11 +2580,11 @@ _cli_list_values() {
   fi
   (( i >= 0 )) || return 0
   mapfile -t rows < "$f"
-  for row in ${rows[@]+"${rows[@]}"}; do
+  for row in "${rows[@]}"; do
     IFS="$_CLI_US" read -ra fields <<< "$row" || true
     v="${fields[$i]:-}"
     if [[ "${ks[$i]}" == *"[]" ]]; then read -ra items <<< "$v"; else items=("$v"); fi
-    for v in ${items[@]+"${items[@]}"}; do
+    for v in "${items[@]}"; do
       [[ -n "$v" ]] || continue
       # once each, whatever its case: a filter does not tell them apart
       [[ -n "${seen[${v,,}]:-}" ]] || { seen[${v,,}]=1; printf '%s\n' "$v"; }

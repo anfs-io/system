@@ -42,7 +42,7 @@ compose_command() {
         s=$(project_svc "$arg")
         [[ -z "$s" ]] || picked+=("$s")
       fi
-      in_list "$id" ${services[@]+"${services[@]}"} || services+=("$id")
+      in_list "$id" "${services[@]}" || services+=("$id")
     else
       args+=("$arg")
     fi
@@ -52,7 +52,7 @@ compose_command() {
 
   if [[ ${#services[@]} -eq 0 ]]; then
     local w
-    for w in ${args[@]+"${args[@]}"}; do [[ "$w" == -* ]] || anfs_warn "service '$w' not found$(anfs_explicit_hint "$w")"; done
+    for w in "${args[@]}"; do [[ "$w" == -* ]] || anfs_warn "service '$w' not found$(anfs_explicit_hint "$w")"; done
     anfs_next --err "pcm list"
     return 1
   fi
@@ -107,10 +107,10 @@ compose_command() {
   if [[ "$subcmd" == "down" ]]; then
     local force=false
     local -a kept=()
-    for arg in ${args[@]+"${args[@]}"}; do
+    for arg in "${args[@]}"; do
       if [[ "$arg" == "--force" ]]; then force=true; else kept+=("$arg"); fi
     done
-    args=(${kept[@]+"${kept[@]}"})
+    args=("${kept[@]}")
 
     NAMED=" ${services[*]} "
     ORDER=()
@@ -158,8 +158,8 @@ compose_command() {
   local service rc=0 v
   local -a service_args
   for service in "${services[@]}"; do
-    service_args=(${args[@]+"${args[@]}"})
-    ! is_project "$service" || service_args+=(${picked[@]+"${picked[@]}"})
+    service_args=("${args[@]}")
+    ! is_project "$service" || service_args+=("${picked[@]}")
     PROVISIONED=()
     if [[ "$subcmd" == "up" ]]; then
       check_not_running_elsewhere "$service" || { rc=1; ! $PCM_ITEMS || _pcm_item "$service" failed "another resource runs"; continue; }
@@ -193,14 +193,14 @@ compose_command() {
     fi
     # -n: what compose would do to it, said, not done
     if $PCM_PLAN; then
-      _pcm_plan_compose "$subcmd" "$service" ${service_args[@]+"${service_args[@]}"}
+      _pcm_plan_compose "$subcmd" "$service" "${service_args[@]}"
       continue
     fi
     if $PCM_ITEMS; then
       local crc=0 runner=compose_run
       [[ "$subcmd" != up ]] || runner=_pcm_compose_up
       [[ "$subcmd" != down ]] || runner=_pcm_compose_down
-      anfs_run "$subcmd $service" -- "$runner" "$service" ${PRE[@]+"${PRE[@]}"} "${FLAGS[@]}" "$subcmd" ${service_args[@]+"${service_args[@]}"} || crc=$?
+      anfs_run "$subcmd $service" -- "$runner" "$service" "${PRE[@]}" "${FLAGS[@]}" "$subcmd" "${service_args[@]}" || crc=$?
       if (( crc == 0 )); then
         if [[ "$subcmd" == up ]]; then
           _pcm_item "$service" started $(_pcm_up_fact)
@@ -227,7 +227,7 @@ compose_command() {
     local runner=compose_run
     [[ "$subcmd" != up ]] || runner=_pcm_compose_up
     [[ "$subcmd" != down ]] || runner=_pcm_compose_down
-    "$runner" "$service" ${PRE[@]+"${PRE[@]}"} "${FLAGS[@]}" "$subcmd" ${service_args[@]+"${service_args[@]}"} || {
+    "$runner" "$service" "${PRE[@]}" "${FLAGS[@]}" "$subcmd" "${service_args[@]}" || {
       rc=$?
       # An orderly shutdown stops at the first failure
       if [[ "$subcmd" == "down" ]]; then
@@ -367,7 +367,7 @@ _pcm_image_stale() {
 # The fact on an up's line: the URL its ingress was given (PROVISIONED)
 _pcm_up_fact() {
   local p
-  for p in ${PROVISIONED[@]+"${PROVISIONED[@]}"}; do
+  for p in "${PROVISIONED[@]}"; do
     [[ "$p" != PCM_INGRESS_URL=* ]] || { echo "${p#*=}"; return 0; }
   done
 }
@@ -402,7 +402,7 @@ compose_wrapper() {
 
   if [[ $# -eq 0 || "$named" == false ]]; then
     anfs_warn "--pcm given but no pcm service named; running plain ${RUNNER[*]}"
-    exec "${RUNNER[@]}" ${PRE[@]+"${PRE[@]}"} "$@"
+    exec "${RUNNER[@]}" "${PRE[@]}" "$@"
   fi
 
   # logs is `pcm logs` (logs.sh): one service, the rest its options
@@ -414,7 +414,7 @@ compose_wrapper() {
     done
     (( ${#svcs[@]} == 1 )) || { anfs_warn "logs: one service at a time (pcm logs <service>)"; return 64; }
     [[ ${#PRE[@]} -eq 0 ]] || anfs_warn "logs: ignoring ${PRE[*]}"
-    cli_run logs "${svcs[0]}" ${rest[@]+"${rest[@]}"}
+    cli_run logs "${svcs[0]}" "${rest[@]}"
     return
   fi
 

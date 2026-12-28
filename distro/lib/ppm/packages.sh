@@ -32,7 +32,7 @@ ppm_pkg_dir_reply() {
   REPLY=""
   [[ "$1" == */* && -n "$pkg" && "$pkg" != */* ]] || return 1
   _ppm_repos_loaded
-  for i in ${ANFS_SRC_NAMES[@]+"${!ANFS_SRC_NAMES[@]}"}; do
+  for i in "${!ANFS_SRC_NAMES[@]}"; do
     [[ "${ANFS_SRC_NAMES[$i]}" == "$org" && -d "${ANFS_SRC_KDIRS[$i]}/$pkg" ]] || continue
     if [[ -n "$hit" ]]; then
       _anfs_dup "$1" "$hit" "$i"
@@ -59,7 +59,7 @@ ppm_pkg_gone() {
   local org="${1%%/*}" pkg="${1#*/}" i
   _ppm_repos_loaded
   anfs_is_source "$org" || return 1
-  for i in ${ANFS_SRC_NAMES[@]+"${!ANFS_SRC_NAMES[@]}"}; do
+  for i in "${!ANFS_SRC_NAMES[@]}"; do
     [[ "${ANFS_SRC_NAMES[$i]}" == "$org" && -f "${ANFS_SRC_KDIRS[$i]}/$pkg/package.yml" ]] && return 1
   done
   return 0
@@ -72,7 +72,7 @@ ppm_pkg_id_reply() {
   local i k rest
   REPLY=""
   _ppm_repos_loaded
-  for i in ${ANFS_SRC_NAMES[@]+"${!ANFS_SRC_NAMES[@]}"}; do
+  for i in "${!ANFS_SRC_NAMES[@]}"; do
     k="${ANFS_SRC_KDIRS[$i]}"
     [[ "$1" == "$k"/?* ]] || continue
     rest="${1#"$k"/}"
@@ -106,7 +106,7 @@ collect_packages() {
 _package_metas() {
   collect_packages
   local p meta
-  for p in ${PACKAGES[@]+"${PACKAGES[@]}"}; do
+  for p in "${PACKAGES[@]}"; do
     ppm_pkg_dir_reply "$p" || continue
     meta="$REPLY/package.yml"
     [[ -f "$meta" ]] && echo "$meta"
@@ -136,7 +136,7 @@ category_members() {
   while IFS= read -r meta; do metas+=("$meta"); done < <(_package_metas)
   # flatten also accepts `categories: ai`
   C="$1" _yq_metas 'select([.categories // []] | flatten | any_c(. == strenv(C))) | filename' \
-    ${metas[@]+"${metas[@]}"} | while IFS= read -r meta; do
+    "${metas[@]}" | while IFS= read -r meta; do
     ppm_pkg_id_reply "$meta" && printf '%s\n' "$REPLY"
   done
 }
@@ -148,7 +148,7 @@ categories_list() {
   while IFS= read -r meta; do metas+=("$meta"); done < <(_package_metas)
   # One count per name, however many layers declare it
   _yq_metas 'filename as $f | [.categories // []] | flatten | .[] | . + " " + ($f | sub(".*/packages/", "") | sub("/package.yml$", ""))' \
-    ${metas[@]+"${metas[@]}"} | sort -u | awk '{ n[$1]++ } END { for (c in n) printf "%s %d\n", c, n[c] }' | sort
+    "${metas[@]}" | sort -u | awk '{ n[$1]++ } END { for (c in n) printf "%s %d\n", c, n[c] }' | sort
 }
 
 # --- Expansion ---
@@ -238,8 +238,8 @@ find_package_dir() {
 # Usage: resolve_deps pkg1 [pkg2 ...]
 resolve_deps() {
   anfs_resolve packages meta_depends "$@"
-  RESOLVE_ORDER=(${ANFS_ORDER[@]+"${ANFS_ORDER[@]}"})
-  RESOLVE_DIRS=(${ANFS_ORDER_DIRS[@]+"${ANFS_ORDER_DIRS[@]}"})
+  RESOLVE_ORDER=("${ANFS_ORDER[@]}")
+  RESOLVE_DIRS=("${ANFS_ORDER_DIRS[@]}")
 }
 
 # --- package.yml ---
@@ -627,7 +627,7 @@ cmd_list() {
     have=1 ANFS_TABLE_EMPTY="no packages installed" ANFS_TABLE_EMPTY_NEXT="ppm list --all"
   fi
   {
-    for pkg in ${PACKAGES[@]+"${PACKAGES[@]}"}; do
+    for pkg in "${PACKAGES[@]}"; do
       seen[$pkg]=1
       [[ -z "$org" || "${pkg%%/*}" == "$org" ]] || continue
       if [[ -n "$have" && ! -f "$PPM_INSTALLED_DIR/$pkg.yml" ]]; then continue; fi
@@ -668,7 +668,7 @@ _list_meta() {
     ppm_pkg_id_reply "$meta" || continue
     PPM_LIST_META["$REPLY"]="${value#=}"
   done < <(_yq_metas "select(.meta$path != null) | .meta$path as \$v | filename + \"\\t=\" + ((\$v | select(kind == \"scalar\") | tostring) // (\$v | select(kind == \"seq\" and (map(kind == \"scalar\") | all)) | map(tostring) | join(\" \")) // (\$v | @json) | sub(\"[\\t\\n]+\", \" \"))" \
-    ${metas[@]+"${metas[@]}"})
+    "${metas[@]}")
 }
 
 # ppm category list: each category the loaded sources declare, with its number of names
@@ -691,7 +691,7 @@ _list_about() {
     PPM_LIST_ABOUT["$REPLY"]="${description#=}$ANFS_US${categories#=}"
     [[ "$title" == "=" || -z "$title" ]] || PPM_LIST_TITLE["$REPLY"]="${title#=}"
   done < <(_yq_metas 'filename + "\t=" + ((.description // "") | tostring | sub("[\t\n]+", " ")) + "\t=" + ([.categories // []] | flatten | join(" ")) + "\t=" + ((.title // "") | tostring | sub("[\t\n]+", " "))' \
-    ${metas[@]+"${metas[@]}"})
+    "${metas[@]}")
 }
 
 # The state of "<org>/<pkg>" as ppm list says it, into PPM_LS_STATUS, PPM_LS_HAVE (the installed
@@ -857,12 +857,12 @@ cmd_show() {
     fi
 
     mapfile -t items < <(meta_categories "$package_dir")
-    anfs_items --header categories ${items[@]+"${items[@]}"}
+    anfs_items --header categories "${items[@]}"
 
     mapfile -t items < <(meta_depends "$package_dir")
-    anfs_items dependencies ${items[@]+"${items[@]}"}
+    anfs_items dependencies "${items[@]}"
     mapfile -t items < <(meta_platforms "$package_dir")
-    anfs_items platforms ${items[@]+"${items[@]}"}
+    anfs_items platforms "${items[@]}"
     _show_manifest "$package_dir"
 
     local manager names label by_ppm=""
@@ -876,7 +876,7 @@ cmd_show() {
         anfs_items --label "$label" --none "none declared for $(platform)" "$manager"
       elif [[ "$manager" == system ]]; then
         mapfile -t items <<< "$names"
-        anfs_items --label "$label" system ${items[@]+"${items[@]}"}
+        anfs_items --label "$label" system "${items[@]}"
       else
         ! $installed || by_ppm=$(meta_installed_deps "$repo_name" "$package_name" "$manager")
         _show_ppm_marked "$manager" "$label" "$names" "$by_ppm" "$installed"
@@ -895,19 +895,19 @@ cmd_show() {
 
       if $files; then
         mapfile -t items < <(meta_installed_files "$repo_name" "$package_name" | sed "/./s|^|$PPM_ROOT/|")
-        anfs_items stowed ${items[@]+"${items[@]}"}
+        anfs_items stowed "${items[@]}"
       fi
 
       if declare -F _ppm_by >/dev/null; then
         mapfile -t items < <(_ppm_by "$repo_name" "$package_name")
-        anfs_items by ${items[@]+"${items[@]}"}
+        anfs_items by "${items[@]}"
       fi
     fi
 
     # --files: the package's own files, under its directory
     if $files && [[ -d "$package_dir/home" ]]; then
       mapfile -t items < <(cd "$package_dir" && find home -type f | LC_ALL=C sort)
-      anfs_items files ${items[@]+"${items[@]}"}
+      anfs_items files "${items[@]}"
     fi
     anfs_detail
   done 3<<< "$matches"
@@ -925,7 +925,7 @@ _show_manifest() {
   local -a items=()
   [[ -f "$meta" ]] || return 0
   mapfile -t items < <(yq -r '(.meta.scripts // [])[]' "$meta" 2>/dev/null)
-  anfs_items scripts ${items[@]+"${items[@]}"}
+  anfs_items scripts "${items[@]}"
   while IFS=$'\t' read -r name class noun tool manifest; do
     [[ -n "$name" ]] || continue
     anfs_entry kinds "$name" "$class$([[ "$manifest" == - ]] || echo ", $manifest")" "type=$class" "noun=$noun" "tool=$tool" \
@@ -954,7 +954,7 @@ _show_placement() {
   if (( plan_rc != 0 )); then
     local -a errs=()
     while IFS= read -r line; do [[ -z "$line" ]] || errs+=("$line"); done <<< "$ANFS_MF_ERR"
-    anfs_items manifest_errors ${errs[@]+"${errs[@]}"}
+    anfs_items manifest_errors "${errs[@]}"
     return 0
   fi
   local tab=$'\t'

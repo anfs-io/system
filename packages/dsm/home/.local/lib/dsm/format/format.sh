@@ -309,9 +309,9 @@ _fmt_git_history() {
         while [[ "$files" == *"$GS" ]]; do files="${files%"$GS"}"; done
         printf -v REPLY '%(%Y-%m-%dT%H:%M)T' "$ct"
         anfs_row "$label" "$short" "$REPLY" "$items" "$subj" "$sha" "$ct" "$an" "$isstore" "${files//$GS/ }"
-      done < <(git -C "$r" log "$def" --no-merges --no-color ${only[@]+"${only[@]}"} \
+      done < <(git -C "$r" log "$def" --no-merges --no-color "${only[@]}" \
         --format="%x1e%H%x1f%h%x1f%ct%x1f%an%x1f%s%x1f%B%x1f" --name-only 2>/dev/null |
-        _fmt_commits_keep -v mode=commits -v lo="$lo" -v hi="$hi" ${tsel[@]+"${tsel[@]}"}; printf '%s' "$RS")
+        _fmt_commits_keep -v mode=commits -v lo="$lo" -v hi="$hi" "${tsel[@]}"; printf '%s' "$RS")
     done
   } | anfs_table
 }
@@ -341,7 +341,7 @@ _fmt_git_repo() {
   [[ "$sub" == history_show && -n "$commit" ]] || return 0
   git -C "$top" rev-parse -q --verify "$commit^{commit}" >/dev/null 2>&1 && return 0
   IFS="$RS" read -ra repos <<< "${P_RCANON[$FMT_PI]}"
-  for r in ${repos[@]+"${repos[@]}"}; do
+  for r in "${repos[@]}"; do
     [[ -n "$r" && -d "$r" ]] || continue
     git -C "$r" rev-parse -q --verify "$commit^{commit}" >/dev/null 2>&1 || continue
     c=$(git -C "$r" rev-parse --show-toplevel 2>/dev/null) || continue
@@ -399,7 +399,7 @@ _fmt_git_check_commit_msg() {
     [[ "${P_STATUS[$i]}" == ok && "${P_STYPE[$i]:-docs}" != register ]] || continue
     if [[ "${P_SCOMMON[$i]}" == "$here" ]]; then store="${P_NAME[$i]}"; break; fi
     IFS="$RS" read -ra cs <<< "${P_RCOMMON[$i]}"
-    for c in ${cs[@]+"${cs[@]}"}; do
+    for c in "${cs[@]}"; do
       [[ "$c" != "$here" ]] || { store="${P_NAME[$i]}"; break 2; }
     done
   done
@@ -895,7 +895,7 @@ _fmt_lint_ids() {
   local -A fid=() nofm=()
   _rec_types
   shopt -s nullglob
-  for t in ${REC_TYPES[@]+"${REC_TYPES[@]}"}; do
+  for t in "${REC_TYPES[@]}"; do
     for f in "$FMT_SRC/${REC_DIR[$t]}"/${REC_GLOB[$t]}; do
       stem="${f##*/}"; stem="${stem%.md}"
       [[ -f "$f" && "$stem" != *.* ]] && files+=("$t$US$f")
@@ -938,7 +938,7 @@ _fmt_lint() {
   _fmt_lint_project
   # what the caller adds (a tool above dsm: its own findings of the store)
   local hook
-  for hook in ${FMT_LINT_HOOKS[@]+"${FMT_LINT_HOOKS[@]}"}; do "$hook"; done
+  for hook in "${FMT_LINT_HOOKS[@]}"; do "$hook"; done
 
   # a register only (anfs-4ysxi): what a register holds, its notices, and nothing else
   if _fmt_register_only; then
@@ -1045,7 +1045,7 @@ _fmt_lint() {
 _fmt_lint_aliases() {
   local id rel a
   local -A seen=()
-  for id in ${ITEMS[@]+"${ITEMS[@]}"}; do
+  for id in "${ITEMS[@]}"; do
     rel="${I_FILE[$id]}"
     for a in ${I_ALIAS[$id]}; do
       [[ "$a" =~ $FMT_ALIAS_RE ]] || _lint "$rel" 1 alias error "alias $a: a name with no spaces, quotes, brackets, braces or commas"

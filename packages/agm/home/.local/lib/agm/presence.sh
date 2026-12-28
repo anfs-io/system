@@ -46,7 +46,7 @@ _agm_presence_actor() {
   if [[ -n "${AGM_SESSION_NAME:-}" ]]; then REPLY="agm:$AGM_SESSION_NAME"; return 0; fi
   if declare -F anfs_actors_load >/dev/null || source "$ANFS_LIB_DIR/actors.sh" 2>/dev/null; then
     anfs_actors_load 2>/dev/null || true
-    for k in ${ANFS_ACTOR_KINDS[@]+"${ANFS_ACTOR_KINDS[@]}"}; do
+    for k in "${ANFS_ACTOR_KINDS[@]}"; do
       anfs_actor_of "$k" && return 0
     done
   fi

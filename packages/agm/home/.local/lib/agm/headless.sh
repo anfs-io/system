@@ -191,7 +191,7 @@ _agm_headless_show() {
     done < <(yq -p json -oy -r '(.approvals // [])[]' <<< "$rec")
     local -a landed=()
     mapfile -t landed < <(yq -p json -oy -r '(.landed // [])[]' <<< "$rec")
-    anfs_items landed ${landed[@]+"${landed[@]}"}
+    anfs_items landed "${landed[@]}"
   fi
   anfs_block summary "$(yq -p json -oy -r '.summary // ""' <<< "$rec")"
   anfs_block command "$(yq -p json -oy -r '(.argv // [])[] | sub("\n"; " ")' <<< "$rec" |

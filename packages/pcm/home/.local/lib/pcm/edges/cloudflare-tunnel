@@ -54,7 +54,7 @@ api() {
   [[ -z "$body" ]] || data=(--data "$body")
   out=$(curl -sS -X "$method" "$API$path" \
     -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" \
-    ${data[@]+"${data[@]}"}) || die "$method $path: request failed"
+    "${data[@]}") || die "$method $path: request failed"
   [[ "$(yq -p json -o yaml '.success' <<< "$out")" == true ]] ||
     die "$method $path: $(yq -p json -o json -I0 '.errors // .' <<< "$out")"
   echo "$out"

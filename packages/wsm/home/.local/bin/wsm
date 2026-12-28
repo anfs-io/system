@@ -736,14 +736,14 @@ _src_full() { gitsrc_subdir "$1"; }
 _is_registered() {
   [[ -n "${GITSRC_NAMES[*]+x}" ]] || gitsrc_collect
   _src_full "$1"
-  _in_list "$REPLY" ${GITSRC_NAMES[@]+"${GITSRC_NAMES[@]}"}
+  _in_list "$REPLY" "${GITSRC_NAMES[@]}"
 }
 
 # The source whose checkout holds canonical <path> (its id as wsm keeps it), or return 1
 _source_holding() {
   local n d
   [[ -n "${GITSRC_NAMES[*]+x}" ]] || gitsrc_collect
-  for n in ${GITSRC_NAMES[@]+"${GITSRC_NAMES[@]}"}; do
+  for n in "${GITSRC_NAMES[@]}"; do
     d=$(_canon "$(gitsrc_dir "$n")") || continue
     [[ "$1" == "$d" || "$1" == "$d"/* ]] && { _src_short "$n"; printf '%s\n' "$REPLY"; return 0; }
   done
@@ -791,7 +791,7 @@ _spaces_load() {
   local i src sd rel d p id f found nown=0 first="" dir org seg
   local -a files=() starts=() rels=() paths=()
   local -A here=() src_of=() src_idx=()
-  for i in ${ANFS_SRC_SOURCES[@]+"${!ANFS_SRC_SOURCES[@]}"}; do
+  for i in "${!ANFS_SRC_SOURCES[@]}"; do
     _src_short "${ANFS_SRC_SOURCES[$i]}"
     src="$REPLY" sd="${ANFS_SRC_DIRS[$i]}/spaces" org="${ANFS_SRC_NAMES[$i]}"
     SRC_SD[$src]="$sd" SRC_DIRSET["$src|"]=1 SRC_DIRS[$src]=$'\n' SRC_ORG[$src]="$org"
@@ -809,7 +809,7 @@ _spaces_load() {
   local -a found_files=()
   # mapfile, not a read loop: read takes a pipe a byte at a time
   mapfile -t found_files < <(find "${starts[@]}" \( -type f -o -type l \) ! -name .DS_Store -print 2>/dev/null | LC_ALL=C sort)
-  for f in ${found_files[@]+"${found_files[@]}"}; do
+  for f in "${found_files[@]}"; do
     if [[ -z "$cur" || "$f" != "$cur"/* ]]; then
       cur=""
       for dir in "${!src_of[@]}"; do
@@ -836,7 +836,7 @@ _spaces_load() {
   done
 
   # The spaces: every directory holding a space.yml, in the sources' order, then by path
-  for f in ${files[@]+"${files[@]}"}; do
+  for f in "${files[@]}"; do
     src="${f%%$'\t'*}" rel="${f#*$'\t'}" p=""
     [[ "${rel##*/}" == space.yml ]] || continue
     [[ "$rel" != */* ]] || p="${rel%/*}"
@@ -853,7 +853,7 @@ _spaces_load() {
     done < <(printf '%s\n' "${paths[@]}" | LC_ALL=C sort -t$'\t' -k1,1n -k3,3)
   fi
 
-  SPACES_ALL=(${files[@]+"${files[@]}"})
+  SPACES_ALL=("${files[@]}")
 }
 
 # A default source <src>'s spaces under <name>, where another source of its organisation
@@ -886,9 +886,9 @@ _files_load() {
   FILES_LOADED=true
   local src rel d p id f found nown=0 first="" lastd=$'\n' lastp=""
   local -A here=()
-  for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do here["${SPACE_SRC[$id]}|${SPACE_PATH[$id]}"]=1; done
+  for id in "${SPACE_IDS[@]}"; do here["${SPACE_SRC[$id]}|${SPACE_PATH[$id]}"]=1; done
   # Sorted, a directory's files are together: its space is looked up once
-  for f in ${SPACES_ALL[@]+"${SPACES_ALL[@]}"}; do
+  for f in "${SPACES_ALL[@]}"; do
     src="${f%%$'\t'*}" rel="${f#*$'\t'}" d=""
     [[ "$rel" != */* ]] || d="${rel%/*}"
     if [[ "$src|$d" != "$lastd" ]]; then
@@ -973,13 +973,13 @@ _spec_parse() {
     return 0
   fi
   IFS=, read -ra parts <<< "$1"
-  for part in ${parts[@]+"${parts[@]}"}; do
+  for part in "${parts[@]}"; do
     [[ -n "$part" ]] || continue
     _spec_parse_one "$part"
     [[ -n "$SP_SRC" ]] || continue
     SP_ANY+=("$SP_SRC$_WSM_US$SP_PATH$_WSM_US$SP_PREFIX")
     [[ -n "$src" ]] || src="$SP_SRC"
-    _in_list "$SP_SRC" ${SP_SRCS[@]+"${SP_SRCS[@]}"} || SP_SRCS+=("$SP_SRC")
+    _in_list "$SP_SRC" "${SP_SRCS[@]}" || SP_SRCS+=("$SP_SRC")
   done
   SP_SRC="$src" SP_PATH="" SP_PREFIX=true
 }
@@ -998,7 +998,7 @@ _spec_parse_one() {
   fi
   SP_SRC="" SP_PATH="$spec"
   [[ -n "${GITSRC_NAMES[*]+x}" ]] || gitsrc_collect
-  for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do
+  for id in "${SPACE_IDS[@]}"; do
     # a bare path reaches no explicit source's space (sources.sh, resolve: explicit): its full id does
     gitsrc_auto "${SPACE_SRC[$id]}" || continue
     p="${SPACE_REL[$id]}"
@@ -1041,7 +1041,7 @@ _specs_expand() {
   for spec in "$@"; do
     _spec_parse "$spec"
     any=false
-    for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do
+    for id in "${SPACE_IDS[@]}"; do
       _spec_match "$id" || continue
       any=true
       [[ -z "${seen[$id]:-}" ]] || continue
@@ -1078,16 +1078,16 @@ _state_load() {
   shift
   [[ "$full" != true ]] || _files_load
   local -a srcs=("$@") args=() done_srcs=() counts=() names=() files=()
-  [[ ${#srcs[@]} -gt 0 ]] || srcs=(${SRC_IDS[@]+"${SRC_IDS[@]}"})
+  [[ ${#srcs[@]} -gt 0 ]] || srcs=("${SRC_IDS[@]}")
   if [[ "$full" == true ]]; then
     # what each space links is its manifest's: every space of these sources read in one yq
     local -a sids=()
-    for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do
+    for id in "${SPACE_IDS[@]}"; do
       _in_list "${SPACE_SRC[$id]}" "${srcs[@]}" && sids+=("$id")
     done
-    _meta_load ${sids[@]+"${sids[@]}"}
+    _meta_load "${sids[@]}"
   fi
-  for src in ${srcs[@]+"${srcs[@]}"}; do
+  for src in "${srcs[@]}"; do
     [[ -n "${SRC_SD[$src]:-}" ]] || continue
     [[ "${STATE_DONE[$src]:-}" != full ]] || continue
     ! [[ "$full" == false && -n "${STATE_DONE[$src]:-}" ]] || continue
@@ -1100,7 +1100,7 @@ _state_load() {
       p="${SPACE_PATH[$id]}"
       if [[ "$full" == true ]]; then
         _files_of "$id"
-        for f in ${FILES[@]+"${FILES[@]}"}; do
+        for f in "${FILES[@]}"; do
           list+="${p:+$p/}$f"$'\n' i=$((i + 1))
           names+=("$src|${p:+$p/}$f")
         done
@@ -1119,21 +1119,21 @@ _state_load() {
   # The states come in the order of the lists (_ANFS_ST), triplet by triplet
   if anfs_link_check "${args[@]}" >/dev/null 2>&1; then
     for i in "${!names[@]}"; do FSTATE["${names[$i]}"]="${_ANFS_ST[$i]}"; done
-    for i in ${_ANFS_REDO[@]+"${!_ANFS_REDO[@]}"}; do FREDO["${names[$i]}"]=1; done
+    for i in "${!_ANFS_REDO[@]}"; do FREDO["${names[$i]}"]=1; done
   else
     # One at a time, to keep what can be read
     k=0
     for i in "${!done_srcs[@]}"; do
       if anfs_link_check "${args[@]:$((i * 3)):3}" >/dev/null; then
         for f in "${!_ANFS_ST[@]}"; do FSTATE["${names[$((k + f))]}"]="${_ANFS_ST[$f]}"; done
-        for f in ${_ANFS_REDO[@]+"${!_ANFS_REDO[@]}"}; do FREDO["${names[$((k + f))]}"]=1; done
+        for f in "${!_ANFS_REDO[@]}"; do FREDO["${names[$((k + f))]}"]=1; done
       else
         warn "cannot read what is installed of ${done_srcs[$i]}"
       fi
       k=$((k + counts[i]))
     done
   fi
-  for src in ${done_srcs[@]+"${done_srcs[@]}"}; do
+  for src in "${done_srcs[@]}"; do
     for id in "${SPACE_IDS[@]}"; do
       [[ "${SPACE_SRC[$id]}" == "$src" ]] || continue
       p="${SPACE_PATH[$id]}"
@@ -1188,7 +1188,7 @@ _leftovers_scan() {
       [[ "$rel" != */* ]] || vp="${rel%/*}"
       id="$src${vp:+/$vp}"
       if [[ -z "${SPACE_DIR[$id]:-}" ]]; then
-        _in_list "$id" ${VANISHED_IDS[@]+"${VANISHED_IDS[@]}"} || VANISHED_IDS+=("$id")
+        _in_list "$id" "${VANISHED_IDS[@]}" || VANISHED_IDS+=("$id")
         VANISHED_SRC[$id]="$src" VANISHED_PATH[$id]="$vp"
         continue
       fi
@@ -1283,7 +1283,7 @@ _space_counts() {
   local id="$1" src="${SPACE_SRC[$1]}" p="${SPACE_PATH[$1]}" f note=""
   C_MISSING=0 C_WRONG=0 C_WAY=0 C_LEFT=0
   _files_of "$id"
-  for f in ${FILES[@]+"${FILES[@]}"}; do
+  for f in "${FILES[@]}"; do
     case "${FSTATE["$src|${p:+$p/}$f"]:-missing}" in
       missing) C_MISSING=$((C_MISSING + 1)) ;;
       wrong) C_WRONG=$((C_WRONG + 1)) ;;
@@ -1293,7 +1293,7 @@ _space_counts() {
   # links: count like files; a missing src does not (it is not wsm's to make)
   local i line
   _links_eval "$id"
-  for i in ${LK_STATE[@]+"${!LK_STATE[@]}"}; do
+  for i in "${!LK_STATE[@]}"; do
     case "${LK_STATE[$i]}" in
       missing) C_MISSING=$((C_MISSING + 1)) ;;
       wrong) C_WRONG=$((C_WRONG + 1)) ;;
@@ -1364,9 +1364,9 @@ _install_space() {
   done
   if $fresh && ! $force; then
     _leftovers_of "$id"
-    left=(${LEFT[@]+"${LEFT[@]}"})
+    left=("${LEFT[@]}")
     if ! $dry; then
-      for f in ${left[@]+"${left[@]}"}; do
+      for f in "${left[@]}"; do
         rm -f -- "$r/$f"
         [[ "$f" != */* ]] || _rmdir_empty_up "$r/${f%/*}" "$r"
       done
@@ -1416,20 +1416,20 @@ _install_space() {
     return 1
   fi
   _leftovers_of "$id"
-  left=(${LEFT[@]+"${LEFT[@]}"})
+  left=("${LEFT[@]}")
 
   if ! $dry; then
-    for f in ${aside[@]+"${aside[@]}"}; do _backup "$src" "$f"; done
+    for f in "${aside[@]}"; do _backup "$src" "$f"; done
     if ! $applied && [[ $made -gt 0 ]] && ! anfs_link_apply "$sd" "$r" "$WSM_TMP/install.list" >/dev/null; then
       warn "linking failed for $(_display "$dir")"
       return 1
     fi
-    for f in ${left[@]+"${left[@]}"}; do
+    for f in "${left[@]}"; do
       rm -f -- "$r/$f"
       [[ "$f" != */* ]] || _rmdir_empty_up "$r/${f%/*}" "$r"
     done
   else
-    for f in ${aside[@]+"${aside[@]}"}; do echo "  would move aside $(_display "$r/$f")"; done
+    for f in "${aside[@]}"; do echo "  would move aside $(_display "$r/$f")"; done
   fi
 
   printf '  %s %d of %d file(s)' "$($dry && echo "would link" || echo linked)" "$made" "$total"
@@ -1449,14 +1449,14 @@ _remove_space() {
   _remove_skills "$id" || true
   _remove_links "$id"
   _files_of "$id"
-  for f in ${FILES[@]+"${FILES[@]}"}; do
+  for f in "${FILES[@]}"; do
     [[ "$f" != space.yml ]] || continue
     [[ "${FSTATE["$src|${p:+$p/}$f"]:-}" == ok ]] || continue
     rm -f -- "$dir/$f"
     [[ "$f" != */* ]] || dirs+=("$dir/${f%/*}")
   done
   _leftovers_of "$id"
-  for f in ${LEFT[@]+"${LEFT[@]}"}; do
+  for f in "${LEFT[@]}"; do
     rm -f -- "$r/$f"
     if [[ "$f" == */* ]]; then dirs+=("$r/${f%/*}"); else dirs+=("$r"); fi
   done
@@ -1466,7 +1466,7 @@ _remove_space() {
   _coord_unset "$id"
   rm -f -- "$dir/space.yml"
   unset "INSTALLED[$id]"
-  for f in ${dirs[@]+"${dirs[@]}"}; do _rmdir_empty_up "$f" "$ROOT"; done
+  for f in "${dirs[@]}"; do _rmdir_empty_up "$f" "$ROOT"; done
   _rmdir_empty_up "$dir" "$ROOT"
 }
 
@@ -1485,10 +1485,10 @@ _remove_plan() {
   src="${SPACE_SRC[$id]}"; _at "$src"; r="$REPLY"
   _skill_names "$id"
   _home_of "$id"; home="$REPLY"
-  for row in ${SK_LINKS[@]+"${SK_LINKS[@]}"}; do
+  for row in "${SK_LINKS[@]}"; do
     IFS='|' read -r name sdir addr <<< "$row"
     ANFS_RES_DRY=true anfs_skill_unlink_dir "$home" project "$name" "$sdir"
-    for f in ${ANFS_SKILL_GONE[@]+"${ANFS_SKILL_GONE[@]}"}; do echo "  unlink   $(_display "$f") (the skill $addr)"; done
+    for f in "${ANFS_SKILL_GONE[@]}"; do echo "  unlink   $(_display "$f") (the skill $addr)"; done
   done
   [[ ${#SK_NAMES[@]} -eq 0 ]] || echo "  remove   skills ${SK_NAMES[*]} (the skills CLI's, in the space)"
   _links_eval "$id"
@@ -1497,13 +1497,13 @@ _remove_plan() {
     echo "  unlink   $(_display "$home/${LK_DEST[$i]}") -> $(_display "${LK_SRC[$i]}")"
   done
   _files_of "$id"
-  for f in ${FILES[@]+"${FILES[@]}"}; do
+  for f in "${FILES[@]}"; do
     [[ "$f" != space.yml ]] || continue
     [[ "${FSTATE["$src|${SPACE_PATH[$id]:+${SPACE_PATH[$id]}/}$f"]:-}" == ok ]] || continue
     echo "  unlink   $(_display "$dir/$f")"
   done
   _leftovers_of "$id"
-  for f in ${LEFT[@]+"${LEFT[@]}"}; do echo "  unlink   $(_display "$r/$f") (a leftover: the source no longer has it)"; done
+  for f in "${LEFT[@]}"; do echo "  unlink   $(_display "$r/$f") (a leftover: the source no longer has it)"; done
   _mcp_list "$id"
   [[ "$(yq -p json -o json 'length' <<< "$REPLY" 2>/dev/null || echo 0)" == 0 ]] ||
     echo "  remove   its MCP servers from its harnesses' files"
@@ -1626,7 +1626,7 @@ _src_of() {
   local id="$REPLY"
   gitsrc_dir_reply "$id"
   SRC_URL=""
-  for i in ${GITSRC_NAMES[@]+"${!GITSRC_NAMES[@]}"}; do
+  for i in "${!GITSRC_NAMES[@]}"; do
     [[ "${GITSRC_NAMES[$i]}" == "$id" ]] || continue
     SRC_URL="${GITSRC_URLS[$i]}"
     return 0
@@ -1767,7 +1767,7 @@ _roles_load() {
   _spaces_load
   local id i url path role rid name rsrc
   local -a files=() ids=()
-  for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do
+  for id in "${SPACE_IDS[@]}"; do
     [[ -f "${SPACE_DIR[$id]}/space.yml" ]] || continue
     files+=("${SPACE_DIR[$id]}/space.yml") ids+=("$id")
   done
@@ -2141,7 +2141,7 @@ _skill_rows() {
   local id="$1" repo names tag d st own have=$'\n' w
   if [[ -n "$SKR_KEPT" && "$SKR_KEPT" == "$id" ]]; then
     SKR_KEPT=""
-    for w in ${SKR_WARN[@]+"${SKR_WARN[@]}"}; do warn "$w"; done
+    for w in "${SKR_WARN[@]}"; do warn "$w"; done
     return 0
   fi
   SKR_KEPT=""
@@ -2220,7 +2220,7 @@ _skill_undeclared() {
   [[ -d "$home/.agents/skills" ]] || return 0
   _home_ok "$home" || return 0
   anfs_skill_places "$home" project
-  for row in ${SK_LINKS[@]+"${SK_LINKS[@]}"}; do want+="${row%%|*}"$'\n'; done
+  for row in "${SK_LINKS[@]}"; do want+="${row%%|*}"$'\n'; done
   for p in "${ANFS_SKILL_PLACES[@]}"; do
     [[ -d "$p" ]] || continue
     links=()
@@ -2245,7 +2245,7 @@ _skill_undeclared() {
 # Unlink them (SK_UNDECL, after _skill_undeclared) and their exclude lines; with <dry>, say so
 _skill_unlink_undeclared() {
   local id="$1" home="$2" dry="$3" l
-  for l in ${SK_UNDECL[@]+"${SK_UNDECL[@]}"}; do
+  for l in "${SK_UNDECL[@]}"; do
     if $dry; then echo "  would unlink skill ${l##*/} (no longer declared)"; continue; fi
     rm -f -- "$l"
     _skill_exclude - "$home" "$l"
@@ -2270,7 +2270,7 @@ _skill_names() {
   local -a list=()
   SK_NAMES=()
   _skill_rows "$id" 2>/dev/null
-  for row in ${SK_ROWS[@]+"${SK_ROWS[@]}"}; do
+  for row in "${SK_ROWS[@]}"; do
     repo="${row#*|}" repo="${repo%%|*}" names="${row#*|*|}" names="${names%|}"
     if [[ "$names" == '*' ]]; then
       if [[ -z "$lock" ]]; then _home_of "$id"; lock=$(_skill_lock "$REPLY")$'\n'; fi
@@ -2280,7 +2280,7 @@ _skill_names() {
       continue
     fi
     IFS=',' read -r -a list <<< "$names"
-    SK_NAMES+=(${list[@]+"${list[@]}"})
+    SK_NAMES+=("${list[@]}")
   done
   return 0
 }
@@ -2314,10 +2314,10 @@ _space_skills() {
   _skill_unlink_undeclared "$id" "$home" "$dry"
   [[ ${#SK_ROWS[@]} -gt 0 || ${#SK_LINKS[@]} -gt 0 || $SK_BAD -gt 0 ]] || return 0
   if $dry; then
-    for row in ${SK_LINKS[@]+"${SK_LINKS[@]}"}; do
+    for row in "${SK_LINKS[@]}"; do
       echo "  would link skill ${row##*|}"
     done
-    for row in ${SK_ROWS[@]+"${SK_ROWS[@]}"}; do
+    for row in "${SK_ROWS[@]}"; do
       row="${row#*|}"
       echo "  would install skills ${row#*|}"
     done
@@ -2414,7 +2414,7 @@ _space_skill_links() {
 _space_skill_unlinks() {
   local id="$1" home="$2" row name dir addr
   shift 2
-  for row in ${SK_LINKS[@]+"${SK_LINKS[@]}"}; do
+  for row in "${SK_LINKS[@]}"; do
     IFS='|' read -r name dir addr <<< "$row"
     [[ $# -eq 0 ]] || _in_list "$name" "$@" || continue
     anfs_skill_unlink_dir "$home" project "$name" "$dir"
@@ -2498,12 +2498,12 @@ _remove_skills() {
   home="$REPLY"
   [[ ${#SK_NAMES[@]} -gt 0 || ${#SK_LINKS[@]} -gt 0 ]] || { _skill_unlink_stale "$home"; return 0; }
   _home_ok "$home" || return 0
-  _space_skill_unlinks "$id" "$home" ${want[@]+"${want[@]}"}
+  _space_skill_unlinks "$id" "$home" "${want[@]}"
   [[ ${#SK_NAMES[@]} -gt 0 ]] || { _skills_tidy "$home"; return 0; }
   _skills_cli_ok || return 0
   for n in "${SK_NAMES[@]}"; do
     [[ ${#want[@]} -eq 0 ]] || _in_list "$n" "${want[@]}" || continue
-    _in_list "$n" ${names[@]+"${names[@]}"} || names+=("$n")
+    _in_list "$n" "${names[@]}" || names+=("$n")
   done
   if [[ ${#names[@]} -gt 0 ]]; then
     if ! anfs_skill_remove "$home" "${names[@]}" >/dev/null; then
@@ -2967,7 +2967,7 @@ cmd_install() {
   ANFS_ORDER=("${EXPANDED[@]}")
   for id in "${ANFS_ORDER[@]}"; do
     [[ -n "${SPACE_DIR[$id]:-}" ]] || fail "$EX_NOTFOUND" "no space $id (wsm ls)"
-    _in_list "${SPACE_SRC[$id]}" ${srcs[@]+"${srcs[@]}"} || srcs+=("${SPACE_SRC[$id]}")
+    _in_list "${SPACE_SRC[$id]}" "${srcs[@]}" || srcs+=("${SPACE_SRC[$id]}")
   done
 
   _target_check || exit "$EX_NOTFOUND"
@@ -3003,10 +3003,10 @@ _match_installed() {
   local id
   MATCHES=()
   _spec_parse "$1"
-  for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do
+  for id in "${SPACE_IDS[@]}"; do
     [[ -n "${INSTALLED[$id]:-}" ]] && _spec_match "$id" && MATCHES+=("$id")
   done
-  for id in ${VANISHED_IDS[@]+"${VANISHED_IDS[@]}"}; do
+  for id in "${VANISHED_IDS[@]}"; do
     _spec_match_path "${VANISHED_SRC[$id]}" "${VANISHED_PATH[$id]}" && MATCHES+=("$id")
   done
   [[ ${#MATCHES[@]} -gt 0 ]]
@@ -3028,7 +3028,7 @@ cmd_remove() {
       continue
     fi
     for id in "${MATCHES[@]}"; do
-      _in_list "$id" ${drop[@]+"${drop[@]}"} || drop+=("$id")
+      _in_list "$id" "${drop[@]}" || drop+=("$id")
     done
   done
   [[ ${#drop[@]} -gt 0 ]] || return "$rc"
@@ -3180,7 +3180,7 @@ cmd_move() {
         rl+="${rl:+; }$x: ${#FILES[@]} links"
       done
       printf '%-8s %s\n' relink "$rl"
-      for c in ${clones[@]+"${clones[@]}"}; do
+      for c in "${clones[@]}"; do
         n=$(_move_worktrees "$c")
         (( n > 1 )) && printf '%-8s %s (%d worktrees)\n' "worktree repair" "${c#"$home"/}" "$((n - 1))"
       done
@@ -3205,7 +3205,7 @@ cmd_move() {
   if [[ ${#sl_from} -ne ${#sl_to} ]]; then
     for x in "${was[@]}"; do
       _files_of "$x"
-      for f in ${FILES[@]+"${FILES[@]}"}; do
+      for f in "${FILES[@]}"; do
         [[ "${FSTATE["$from|${SPACE_PATH[$x]:+${SPACE_PATH[$x]}/}$f"]:-}" == ok ]] || continue
         rm -f -- "$(_space_home "$x")/$f"
       done
@@ -3238,7 +3238,7 @@ cmd_move() {
   done
 
   # Worktrees elsewhere (anfs work) name the clone's old path in their .git file
-  for c in ${clones[@]+"${clones[@]}"}; do
+  for c in "${clones[@]}"; do
     c="$dest${c#"$home"}"
     n=$(_move_worktrees "$c")
     (( n > 1 )) || continue
@@ -3343,7 +3343,7 @@ _ids_load() {
   IDS_LOADED=true
   _spaces_load
   local id rc
-  for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do
+  for id in "${SPACE_IDS[@]}"; do
     rc=0
     anfs_space_id_read "${SPACE_DIR[$id]}/space.yml" || rc=$?
     SID_RC[$id]=$rc
@@ -3465,7 +3465,7 @@ _schema_compose() {
   SCH_BLOCK=()
   # (anfs_sections_load sets REPLY on its way: the expression is built apart)
   anfs_sections_load 2>/dev/null || warn "$ANFS_SECTIONS_ERR: its block is not checked"
-  for k in ${ANFS_SECTION_KEYS[@]+"${ANFS_SECTION_KEYS[@]}"}; do
+  for k in "${ANFS_SECTION_KEYS[@]}"; do
     [[ " $WSM_SECTIONS_OWN " != *" $k "* && -f "${ANFS_SECTION_SCHEMA[$k]:-}" ]] || continue
     SCH_BLOCK[$k]="${ANFS_SECTION_SCHEMA[$k]}"
     export "WSM_SCH_$n=${ANFS_SECTION_SCHEMA[$k]}"
@@ -3635,7 +3635,7 @@ _mg_sources() {
   [[ -n "${GITSRC_NAMES[*]+x}" ]] || gitsrc_collect
   _anfs_link_canon "$GITSRC_REPOS_DIR"; srcs="$_ANFS_P"
   # each source by its directory, canonical (a local one's is a link to where it is)
-  for e in ${GITSRC_NAMES[@]+"${GITSRC_NAMES[@]}"}; do
+  for e in "${GITSRC_NAMES[@]}"; do
     gitsrc_dir_reply "$e"; _anfs_link_canon "$REPLY"; _src_short "$e"; bydir[$_ANFS_P]="$REPLY"
   done
   mapfile -t ids < <(yq -r '[((.stores | select(tag == "!!map") | .also // []), (.guard | select(tag == "!!map") | .also // [])) | .[] | select(tag == "!!str")] | unique | .[]' "$out" 2>/dev/null)
@@ -3644,7 +3644,7 @@ _mg_sources() {
     [[ -n "$src" ]] || continue
     lsrc+=("$src") ldest+=("$dest")
   done < <(yq -r '.links[]? | select(tag == "!!map") | [(.src // "" | tostring), (.dest // "" | tostring)] | @tsv' "$out" 2>/dev/null)
-  for n in ${lsrc[@]+"${!lsrc[@]}"}; do
+  for n in "${!lsrc[@]}"; do
     src="${lsrc[$n]}"
     [[ "$src" != "~"* ]] || src="$HOME${src:1}"
     _anfs_link_canon "$src"; c="$_ANFS_P"
@@ -3658,16 +3658,16 @@ _mg_sources() {
     fi
   done
   # a link's first: it says where the source goes in the space
-  ids=(${lids[@]+"${lids[@]}"} ${ids[@]+"${ids[@]}"})
-  for e in ${ids[@]+"${ids[@]}"}; do
+  ids=("${lids[@]}" "${ids[@]}")
+  for e in "${ids[@]}"; do
     path=""
     [[ "$e" != *$'\t'* ]] || { path="${e#*$'\t'}"; e="${e%%$'\t'*}"; }
     if ! _is_registered "$e"; then
-      _in_list "$e" ${dropped[@]+"${dropped[@]}"} || dropped+=("$e")
+      _in_list "$e" "${dropped[@]}" || dropped+=("$e")
       continue
     fi
     if A="$e" yq -e '[.repositories[]? | select(tag == "!!map" and .source == strenv(A))] | length > 0' "$out" >/dev/null 2>&1; then
-      _in_list "$e" ${kept[@]+"${kept[@]}"} ${anames[@]+"${anames[@]}"} || kept+=("$e")
+      _in_list "$e" "${kept[@]}" "${anames[@]}" || kept+=("$e")
       continue
     fi
     [[ "$path" != "$e" ]] || path=""
@@ -3792,7 +3792,7 @@ _mg_parse() {
   local -a lines=()
   MGP_KEY=() MGP_HEAD=() MGP_BODY=() MGP_COMM=() MGP_FOOT=""
   [[ -n "$text" ]] && mapfile -t lines <<< "$text"
-  for line in ${lines[@]+"${lines[@]}"}; do
+  for line in "${lines[@]}"; do
     lead="${line%%[! ]*}" n=${#lead} rest="${line:${#lead}}"
     if [[ -z "${rest//[[:space:]]/}" ]]; then pend+="$line"$'\n'; continue; fi
     if (( n == ind )) && [[ "$rest" =~ ^([A-Za-z_][A-Za-z0-9_-]*):([[:space:]]|$) ]]; then
@@ -3930,9 +3930,9 @@ _mg_blocks() {
   MG_ADDRS=()
   mapfile -t MG_ADDRS < <(yq -r '.skills[]? | select(tag == "!!str")' "$out" 2>/dev/null)
   _mg_parse "$text" 0
-  tk=(${MGP_KEY[@]+"${MGP_KEY[@]}"}) th=(${MGP_HEAD[@]+"${MGP_HEAD[@]}"}) tb=(${MGP_BODY[@]+"${MGP_BODY[@]}"}) tc=(${MGP_COMM[@]+"${MGP_COMM[@]}"})
+  tk=("${MGP_KEY[@]}") th=("${MGP_HEAD[@]}") tb=("${MGP_BODY[@]}") tc=("${MGP_COMM[@]}")
   local foot="$MGP_FOOT"
-  for k in ${tk[@]+"${tk[@]}"}; do
+  for k in "${tk[@]}"; do
     [[ -z "${moved[$k]:-}" && "$k" != agents && "$k" != guard ]] || old=true
   done
   yq -e '(.wsm | select(tag == "!!map") | has("inherit_skills")) // false' "$out" >/dev/null 2>&1 && old=true
@@ -3946,7 +3946,7 @@ _mg_blocks() {
     return 0
   fi
   G_KEY=() G_HEAD=() G_BODY=() G_COMM=() G_IND=() G_DEST=()
-  for j in ${tk[@]+"${!tk[@]}"}; do
+  for j in "${!tk[@]}"; do
     k="${tk[$j]}" c="${tc[$j]}" b="${tb[$j]}" h="${th[$j]}"
     case "$k" in
       id|repositories|sections) _mg_put "$k" "$h" "$b" "$c" 0 top; continue ;;
@@ -3975,7 +3975,7 @@ _mg_blocks() {
     case "$k" in
       agents)
         _mg_descend "$b" 0 "$h"
-        for i in ${MGP_KEY[@]+"${!MGP_KEY[@]}"}; do
+        for i in "${!MGP_KEY[@]}"; do
           case "${MGP_KEY[$i]}" in
             hooks|coordinator) _mg_put "${MGP_KEY[$i]}" "${MGP_HEAD[$i]}" "${MGP_BODY[$i]}" "${MGP_COMM[$i]}" "$MGP_IND" agm ;;
             *) ${MGP_COMM[$i]} || MG_DID+="agents.${MGP_KEY[$i]}: dropped: roles are retired (a second standing duty is a child space with its own coordinator; anfs-5biq8)"$'\n' ;;
@@ -3984,7 +3984,7 @@ _mg_blocks() {
         MG_DID+="agents: its coordinator into agm.coordinator, its hooks agm.hooks"$'\n' ;;
       wsm)
         _mg_descend "$b" 0 "$h"
-        for i in ${MGP_KEY[@]+"${!MGP_KEY[@]}"}; do
+        for i in "${!MGP_KEY[@]}"; do
           if [[ "${MGP_KEY[$i]}" == inherit_skills ]]; then
             _mg_put inherit_skills "${MGP_HEAD[$i]}" "${MGP_BODY[$i]}" "${MGP_COMM[$i]}" "$MGP_IND" psm inherit
             MG_DID+="wsm.inherit_skills: into psm.inherit"$'\n'
@@ -4010,13 +4010,13 @@ _mg_blocks() {
           h=$(printf '%s' "$h" | grep -v -E "^# $k(: .*)?\$" || true)
           [[ -z "$h" ]] || h+=$'\n'
           _mg_descend "$b" 0 "$h"
-          local -a ck=(${MGP_KEY[@]+"${MGP_KEY[@]}"}) ch=(${MGP_HEAD[@]+"${MGP_HEAD[@]}"}) cb=(${MGP_BODY[@]+"${MGP_BODY[@]}"}) cc=(${MGP_COMM[@]+"${MGP_COMM[@]}"})
+          local -a ck=("${MGP_KEY[@]}") ch=("${MGP_HEAD[@]}") cb=("${MGP_BODY[@]}") cc=("${MGP_COMM[@]}")
           ind="${MGP_IND:-2}"
-          for i in ${ck[@]+"${!ck[@]}"}; do
+          for i in "${!ck[@]}"; do
             if [[ "$k" == agm && "${ck[$i]}" == agents && "${cc[$i]}" == false ]]; then
               # agm.agents: its coordinator is agm.coordinator; its other entries, roles, dropped
               _mg_descend "${cb[$i]}" "$ind" "${ch[$i]}"
-              for o in ${MGP_KEY[@]+"${!MGP_KEY[@]}"}; do
+              for o in "${!MGP_KEY[@]}"; do
                 if [[ "${MGP_KEY[$o]}" == coordinator ]]; then
                   _mg_put coordinator "${MGP_HEAD[$o]}" "${MGP_BODY[$o]}" "${MGP_COMM[$o]}" "$MGP_IND" agm
                 elif ! ${MGP_COMM[$o]}; then
@@ -4036,7 +4036,7 @@ _mg_blocks() {
   # a key both in a block and moved into it (an old key beside the block's own) would be written
   # twice, and the data check reads one of them only: left as it was (as below), and said
   local -A seen=()
-  for i in ${G_KEY[@]+"${!G_KEY[@]}"}; do
+  for i in "${!G_KEY[@]}"; do
     [[ "${G_COMM[$i]}" == false && "${G_DEST[$i]}" != top && "${G_DEST[$i]}" != rest ]] || continue
     if [[ -n "${seen["${G_DEST[$i]}.${G_KEY[$i]}"]:-}" ]]; then
       warn "$id: its blocks could not be written with its comments kept (${G_DEST[$i]}.${G_KEY[$i]} is in its block and in the old shape too): its old keys are left for you (wsm help spaces)"
@@ -4089,7 +4089,7 @@ _mg_blocks() {
       [[ "${G_DEST[$i]}" == "$blk" && " ${keys[*]-} " != *" ${G_KEY[$i]} "* ]] && keys+=("${G_KEY[$i]}")
     done
     local -A done_k=()
-    for k in ${keys[@]+"${keys[@]}"}; do
+    for k in "${keys[@]}"; do
       [[ -z "${done_k[$k]:-}" ]] || continue
       done_k[$k]=1
       for i in "${!G_KEY[@]}"; do
@@ -4129,7 +4129,7 @@ _mg_blocks() {
 _mg_skills_drop() {
   local id="$1" out="$2" a before after
   local -a gone=()
-  for a in ${MG_ADDRS[@]+"${MG_ADDRS[@]}"}; do
+  for a in "${MG_ADDRS[@]}"; do
     [[ "$a" =~ ^[a-z0-9][a-z0-9_.-]*/[A-Za-z0-9_.-]+$ ]] || continue
     gitsrc_dir "${a%%/*}" >/dev/null 2>&1 || continue
     anfs_skill_parse "$a" >/dev/null 2>&1 && continue
@@ -4270,7 +4270,7 @@ _policies_merged() {
 _policy_by() {
   local m us=$'\x1f'
   REPLY=-
-  for m in ${ANFS_POLICIES[@]+"${ANFS_POLICIES[@]}"}; do [[ "${m%%"$us"*}" != "$1" ]] || REPLY="${m##*"$us"}"; done
+  for m in "${ANFS_POLICIES[@]}"; do [[ "${m%%"$us"*}" != "$1" ]] || REPLY="${m##*"$us"}"; done
 }
 
 # A value of this space's looser than one a space above states: a warning where its reader holds
@@ -4279,7 +4279,7 @@ _policy_by() {
 _val_policies() {
   local id="$1" e path ly v st sf hint us=$'\x1f'
   _policies_merged "$id" || { anfs_layers_reset; return 0; }
-  for e in ${ANFS_LAYERS_LOOSE[@]+"${ANFS_LAYERS_LOOSE[@]}"}; do
+  for e in "${ANFS_LAYERS_LOOSE[@]}"; do
     IFS="$us" read -r path ly v st sf <<< "$e"
     # each space says its own try (one below it inherits the stricter value)
     [[ "$ly" == "$id" ]] || continue
@@ -4315,12 +4315,12 @@ cmd_policy_list() {
   [[ -z "$spec" ]] || _spec_parse "$spec"
   _ids_load
   local -a want=()
-  for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do
+  for id in "${SPACE_IDS[@]}"; do
     [[ -z "$spec" ]] || _spec_match "$id" || continue
     want+=("$id")
   done
-  _pol_load ${want[@]+"${want[@]}"}
-  for id in ${want[@]+"${want[@]}"}; do
+  _pol_load "${want[@]}"
+  for id in "${want[@]}"; do
     _policies_merged "$id" || break
     for p in "${ANFS_POLICIES[@]}"; do
       path="${p%%"$us"*}" v="" from="" own=""
@@ -4329,7 +4329,7 @@ cmd_policy_list() {
         [[ "$v" != \"*\" ]] || v="${v:1:${#v}-2}"
         [[ "$v" != null ]] || { v=""; from=""; }
       fi
-      for e in ${ANFS_LAYERS_LOOSE[@]+"${ANFS_LAYERS_LOOSE[@]}"}; do
+      for e in "${ANFS_LAYERS_LOOSE[@]}"; do
         IFS="$us" read -r lp ly lv st sf <<< "$e"
         [[ "$lp" == "$path" && "$ly" == "$id" ]] || continue
         own="${lv//\"/}"
@@ -4415,12 +4415,12 @@ _settings_merged() {
     acc="${acc:+$acc/}$part"
     [[ -z "${SPACE_DIR[$acc]:-}" ]] || chain+=("$acc")
   done
-  _meta_load ${chain[@]+"${chain[@]}"}
+  _meta_load "${chain[@]}"
   anfs_layers_reset
   for k in $WSM_SETTINGS; do _setting_value default "$k" "${WSM_SET_DEFAULT[$k]}" && pairs+=("$k" "$REPLY"); done
   anfs_layers_add default --label "wsm's default" --default --at .wsm --pairs pairs
   _settings_machine machine --default WSM_SET_MACHINE
-  for acc in ${chain[@]+"${chain[@]}"}; do
+  for acc in "${chain[@]}"; do
     pairs=()
     while IFS="$ANFS_US" read -r k v; do
       [[ -n "$k" ]] || continue
@@ -4459,7 +4459,7 @@ _setting_get() {
 _space_here_installed() {
   local here id d best=""
   here=$(_canon "$PWD") || here="$PWD"
-  for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do
+  for id in "${SPACE_IDS[@]}"; do
     [[ -n "${INSTALLED[$id]:-}" ]] || continue
     _home_of "$id"
     d="$REPLY"
@@ -4509,7 +4509,7 @@ _enter_plan() {
   [[ "$LS_ST" == incomplete || "$LS_ST" == stale ]] || return 1
   # its files (missing, wrong) and leftovers: all or none (in the way fails the space's links)
   _files_of "$id"
-  for f in ${FILES[@]+"${FILES[@]}"}; do
+  for f in "${FILES[@]}"; do
     case "${FSTATE["$src|${p:+$p/}$f"]:-missing}" in
       missing|wrong) n=$((n + 1)) ;;
       "in the way") way=$((way + 1)) ;;
@@ -4523,7 +4523,7 @@ _enter_plan() {
     (( C_LEFT == 0 )) || EN_LINK+=("unlink $C_LEFT leftover$( (( C_LEFT == 1 )) || echo s)")
   fi
   # its source: entries (after _space_counts' _links_eval)
-  for i in ${LK_STATE[@]+"${!LK_STATE[@]}"}; do
+  for i in "${!LK_STATE[@]}"; do
     case "${LK_STATE[$i]}" in
       missing) EN_SRCLINK+=("${LK_DEST[$i]}"); EN_LINK+=("the source ${LK_SOURCE[$i]} at ${LK_DEST[$i]}") ;;
       "missing src") EN_SRCCLONE+=("${LK_DEST[$i]}"); EN_REST+=("clone the source ${LK_SOURCE[$i]}") ;;
@@ -4532,7 +4532,7 @@ _enter_plan() {
   done
   # its repositories not cloned (_ls_disk's)
   _home_of "$id"; home="$REPLY"
-  for i in ${LK_CLONES[@]+"${!LK_CLONES[@]}"}; do
+  for i in "${!LK_CLONES[@]}"; do
     [[ ! -e "$home/${LK_CLONES[$i]}" && ! -L "$home/${LK_CLONES[$i]}" ]] || continue
     EN_CLONES+=("${LK_CLONES[$i]}")
     EN_REST+=("clone ${LK_CLONES[$i]}")
@@ -4540,10 +4540,10 @@ _enter_plan() {
   # its source skills' links (_ls_disk's: a skill whose directory is there, a place without it)
   if (( R_SKILLS > 0 )); then
     anfs_skill_places "$home" project
-    for row in ${SK_LINKS[@]+"${SK_LINKS[@]}"}; do
+    for row in "${SK_LINKS[@]}"; do
       IFS='|' read -r lname ldir laddr <<< "$row"
       [[ -d "$ldir" ]] || continue
-      for pl in ${ANFS_SKILL_PLACES[@]+"${ANFS_SKILL_PLACES[@]}"}; do
+      for pl in "${ANFS_SKILL_PLACES[@]}"; do
         [[ -L "$pl/$lname" || -e "$pl/$lname" ]] || { miss=$((miss + 1)); break; }
       done
     done
@@ -4592,7 +4592,7 @@ _enter_out() {
     j+=",\"dry_run\":$EO_DRY"
     for k in EO_LINK:link EO_REST:rest EO_DID:did EO_LEFT:left EO_BAD:failed EO_NEVER:never; do
       local -n _a="${k%%:*}"
-      _enter_jarr ${_a[@]+"${_a[@]}"}; j+=",\"${k#*:}\":$REPLY"
+      _enter_jarr "${_a[@]}"; j+=",\"${k#*:}\":$REPLY"
       unset -n _a
     done
     printf '%s}\n' "$j"
@@ -4684,9 +4684,9 @@ _space_complete() {
     ! $EO_DRY && ! anfs_json_on || _enter_out
     return 0
   fi
-  EO_ST="$LS_ST" EO_NEVER=(${EN_LEFT[@]+"${EN_LEFT[@]}"})
+  EO_ST="$LS_ST" EO_NEVER=("${EN_LEFT[@]}")
   if $EO_DRY; then
-    EO_LINK=(${EN_LINK[@]+"${EN_LINK[@]}"}) EO_REST=(${EN_REST[@]+"${EN_REST[@]}"})
+    EO_LINK=("${EN_LINK[@]}") EO_REST=("${EN_REST[@]}")
     _enter_out
     return 0
   fi
@@ -4705,7 +4705,7 @@ _space_complete() {
       rc=1 EO_BAD+=("its files' links")
     fi
   fi
-  for d in ${EN_SRCLINK[@]+"${EN_SRCLINK[@]}"}; do
+  for d in "${EN_SRCLINK[@]}"; do
     if _space_links "$id" false "$d" >/dev/null; then EO_DID+=("linked the source at $d"); else rc=1 EO_BAD+=("the source's link at $d"); fi
   done
   if $EN_SKILLS; then
@@ -4735,7 +4735,7 @@ _space_complete() {
         for d in "${EN_CLONES[@]}"; do EO_DID+=("cloned $d"); done
       else rc=1 EO_BAD+=("a clone"); fi
     fi
-    for d in ${EN_SRCCLONE[@]+"${EN_SRCCLONE[@]}"}; do
+    for d in "${EN_SRCCLONE[@]}"; do
       if _space_links "$id" false "$d" >/dev/null; then EO_DID+=("cloned and linked the source at $d"); else rc=1 EO_BAD+=("the source at $d"); fi
     done
     if $EN_COORD; then
@@ -4765,13 +4765,13 @@ cmd_validate() {
   # a default source's space under another source's label (anfs-t0r8s: two sources may not
   # serve one path): an error, which no other check sees (the space is not served)
   pre="${spec%/}"
-  for id in ${MASKED_IDS[@]+"${MASKED_IDS[@]}"}; do
+  for id in "${MASKED_IDS[@]}"; do
     [[ "$id" == "$pre" ]] || { [[ "$spec" == */ ]] && [[ "$id" == "$pre"/* ]]; } || continue
     rows+=$(anfs_row "$id" error space "the source ${MASKED_BY[$id]} is mounted there, so ${id%%/*}'s space ${id#*/} (spaces/${id#*/}) is not served: another source's label may not be a space of the default source's" "")$'\n'
     failed=true
   done
   _spec_parse "$spec"
-  for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do _spec_match "$id" && { any=true; break; }; done
+  for id in "${SPACE_IDS[@]}"; do _spec_match "$id" && { any=true; break; }; done
   if ! $any && [[ -n "$rows" ]]; then
     printf '%s' "$rows" | anfs_table
     return 1
@@ -4800,7 +4800,7 @@ cmd_validate() {
     done <<< "${MF_ERR[$id]:-}"
     # its source: entries, as install says them
     _links_eval "$id"
-    for e in ${LK_STATE[@]+"${!LK_STATE[@]}"}; do
+    for e in "${!LK_STATE[@]}"; do
       [[ "${LK_STATE[$e]}" == invalid ]] || continue
       _val_add "$id" error repositories "invalid repository $id/${LK_DEST[$e]} (source: ${LK_SOURCE[$e]}): ${LK_WHY[$e]}" "${SCH_DESC[repositories]:-}"
     done
@@ -4917,12 +4917,12 @@ _ls_invalid() {
     return 0
   done <<< "${VAL_ROWS[$id]:-}"
   _links_eval "$id"
-  for i in ${LK_STATE[@]+"${!LK_STATE[@]}"}; do
+  for i in "${!LK_STATE[@]}"; do
     [[ "${LK_STATE[$i]}" == invalid ]] || continue
     INV_REASON="repository ${LK_DEST[$i]}: ${LK_WHY[$i]}"
     return 0
   done
-  for i in ${LK_CLONES[@]+"${!LK_CLONES[@]}"}; do
+  for i in "${!LK_CLONES[@]}"; do
     _repo_invalid "$id" "${LK_CLONES[$i]}"
     [[ -z "$REPLY" ]] || { INV_REASON="repository ${LK_CLONES[$i]}: $REPLY"; return 0; }
   done
@@ -4936,12 +4936,12 @@ _ls_disk() {
   local id="$1" home i p row lname ldir laddr
   R_CLONES=0 R_SRCS=0 R_LINKED=0 R_SKILLS=0 R_SKLEFT=0
   _home_of "$id"; home="$REPLY"
-  for i in ${LK_CLONES[@]+"${!LK_CLONES[@]}"}; do
+  for i in "${!LK_CLONES[@]}"; do
     [[ -e "$home/${LK_CLONES[$i]}" || -L "$home/${LK_CLONES[$i]}" ]] || R_CLONES=$((R_CLONES + 1))
   done
   # a source's link not there (missing; missing src: the source not cloned here either) is a
   # repository missing, not a file (_space_counts counts the first in C_MISSING)
-  for i in ${LK_STATE[@]+"${!LK_STATE[@]}"}; do
+  for i in "${!LK_STATE[@]}"; do
     case "${LK_STATE[$i]}" in
       missing) R_SRCS=$((R_SRCS + 1)) R_LINKED=$((R_LINKED + 1)) ;;
       "missing src") R_SRCS=$((R_SRCS + 1)) ;;
@@ -4958,7 +4958,7 @@ _ls_disk() {
   for row in "${SK_LINKS[@]}"; do
     IFS='|' read -r lname ldir laddr <<< "$row"
     if [[ ! -d "$ldir" ]]; then R_SKILLS=$((R_SKILLS + 1)); continue; fi
-    for p in ${ANFS_SKILL_PLACES[@]+"${ANFS_SKILL_PLACES[@]}"}; do
+    for p in "${ANFS_SKILL_PLACES[@]}"; do
       [[ -L "$p/$lname" || -e "$p/$lname" ]] || { R_SKILLS=$((R_SKILLS + 1)); break; }
     done
   done
@@ -5115,7 +5115,7 @@ _ls_sources() {
   REPLY="{}"
   $json || return 0
   [[ "$LK_FOR" == "$id" ]] || _links_eval "$id"
-  for i in ${LK_DEST[@]+"${!LK_DEST[@]}"}; do
+  for i in "${!LK_DEST[@]}"; do
     d="${LK_DEST[$i]}"
     name="${REPO_NAME["$id/$d"]:-${d##*/}}"
     _json "$d"; out+="$sep$REPLY:{"
@@ -5169,7 +5169,7 @@ _active_space() {
   # an organisation with no spaces: none (said, as any other)
   if ! anfs_is_source "$org"; then p="$org" SCOPE_EMPTY=true
   elif [[ "$p" != "$org" ]]; then
-    for c in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do
+    for c in "${SPACE_IDS[@]}"; do
       [[ "$c" == "$p" || "$c" == "$p"/* ]] && break
       c=""
     done
@@ -5205,12 +5205,12 @@ _space_flag() {
   [[ -n "${want//,/}" ]] || cli_usage_err "--space takes spaces, a comma list (all: every space)"
   _spaces_load
   IFS=, read -ra vs <<< "$want"
-  for v in ${vs[@]+"${vs[@]}"}; do
+  for v in "${vs[@]}"; do
     [[ -n "$v" ]] || continue
     if [[ "${v,,}" == all ]]; then REPLY=""; return 0; fi
     if [[ "$v" == *[*?[]* ]]; then
       any=false
-      for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do
+      for id in "${SPACE_IDS[@]}"; do
         # shellcheck disable=SC2053
         n="${id,,}"
         [[ "$n" == ${v,,} ]] || { [[ "$v" != */* && "$n" == */* && "${n#*/}" == ${v,,} ]]; } || continue
@@ -5223,7 +5223,7 @@ _space_flag() {
     _valid_spec "$n" || cli_usage_err "--space: '$v' is not a space"
     _spec_parse "$n/"
     any=false
-    for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do _spec_match "$id" && { any=true; break; }; done
+    for id in "${SPACE_IDS[@]}"; do _spec_match "$id" && { any=true; break; }; done
     $any || anfs_fail_next "$EX_NOTFOUND" "wsm ls --space all" "--space: no space '$v'"
     out+="$n/,"
   done
@@ -5239,7 +5239,7 @@ _ls_dir() {
   [[ "$d" != "~/"* ]] || d="$HOME/${d#"~/"}"
   [[ "$d" == /* ]] || d="$PWD/$d"
   IFS=/ read -ra parts <<< "$d"
-  for part in ${parts[@]+"${parts[@]}"}; do
+  for part in "${parts[@]}"; do
     case "$part" in
       ""|.) ;;
       ..) out="${out%/*}" ;;
@@ -5264,29 +5264,29 @@ cmd_list() {
   local -a srcs=()
   if [[ -n "$spec" ]]; then
     _spec_parse "$spec"
-    srcs=(${SP_SRCS[@]+"${SP_SRCS[@]}"})
+    srcs=("${SP_SRCS[@]}")
   fi
   [[ -z "$spec" || ${#srcs[@]} -gt 0 ]] || fail "$EX_NOTFOUND" "nothing defined under $spec"
-  _state_load true ${srcs[@]+"${srcs[@]}"}
+  _state_load true "${srcs[@]}"
   # Every listed space's links, coordinator: and anfs:, in one yq each; their space.yml against
   # the schema in one more (STATE invalid)
   local -a inst=() sel=()
-  for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do
+  for id in "${SPACE_IDS[@]}"; do
     [[ -z "$spec" ]] || _spec_match "$id" || continue
     sel+=("$id")
     [[ -z "${INSTALLED[$id]:-}" ]] || inst+=("$id")
   done
   # parent, the sections other tools read and the stamp: --json only (no column shows them), read
   # while the rest is
-  ! $json || _ls_extra_start ${sel[@]+"${sel[@]}"}
-  _meta_load ${sel[@]+"${sel[@]}"}
-  _coord_load ${inst[@]+"${inst[@]}"}
+  ! $json || _ls_extra_start "${sel[@]}"
+  _meta_load "${sel[@]}"
+  _coord_load "${inst[@]}"
   VAL_ROWS=() LK_CACHE=true
-  _repo_entries_load ${sel[@]+"${sel[@]}"}
+  _repo_entries_load "${sel[@]}"
   # the source: entries' names, for --json's sources
   ! $json || _roles_load
   [[ ${#sel[@]} -eq 0 ]] || _schema_check "${sel[@]}" 2>/dev/null || true
-  ! $json || _ls_extra_load ${sel[@]+"${sel[@]}"}
+  ! $json || _ls_extra_load "${sel[@]}"
 
   _ids_load
   # each space's version (anfs-sbfx0): its space.yml's blob, --json only (no column shows it), in
@@ -5305,7 +5305,7 @@ cmd_list() {
   fi
   local idnote coord dir now skills=false
   _anfs_lease_now; now="$REPLY"
-  for id in ${sel[@]+"${sel[@]}"}; do
+  for id in "${sel[@]}"; do
     [[ -z "$spec" ]] || $SP_PREFIX || detail="$id"
     # the space's id: missing, malformed or another space's too is a problem, in NOTE (not STATUS)
     _id_note "$id"; idnote="$REPLY"
@@ -5339,7 +5339,7 @@ cmd_list() {
     $skills || { _anfs_skill_folders project; skills=true; }
     _ls_row "$id" "$status" "$note${note:+${idnote:+, }}$idnote" "$dir" "$C_MISSING" "$C_WRONG" "$C_WAY" "$C_LEFT" "$coord"
   done
-  for id in ${VANISHED_IDS[@]+"${VANISHED_IDS[@]}"}; do
+  for id in "${VANISHED_IDS[@]}"; do
     [[ -z "$spec" ]] || _spec_match_path "${VANISHED_SRC[$id]}" "${VANISHED_PATH[$id]}" || continue
     _home_of "$id"; dir="$REPLY"
     _space_parent "$id" || true
@@ -5362,13 +5362,13 @@ cmd_list() {
   # One space by its id: its files and their states, relative to it
   local p="${SPACE_PATH[$detail]}" src="${SPACE_SRC[$detail]}" files="" sep=""
   _files_of "$detail"
-  for f in ${FILES[@]+"${FILES[@]}"}; do
+  for f in "${FILES[@]}"; do
     _json "$f"; files+="$sep{\"file\":$REPLY"
     _json "${FSTATE["$src|${p:+$p/}$f"]:-missing}"; files+=",\"status\":$REPLY}"
     sep=,
   done
   _leftovers_of "$detail"
-  for f in ${LEFT[@]+"${LEFT[@]}"}; do
+  for f in "${LEFT[@]}"; do
     _json "${f#"${p:+$p/}"}"; files+="$sep{\"file\":$REPLY,\"status\":\"leftover\"}"
     sep=,
   done
@@ -5377,7 +5377,7 @@ cmd_list() {
   sep=""
   if [[ -n "${INSTALLED[$detail]:-}" ]]; then
     _links_eval "$detail"
-    for i in ${LK_DEST[@]+"${!LK_DEST[@]}"}; do
+    for i in "${!LK_DEST[@]}"; do
       _json "${LK_DEST[$i]}"; links+="$sep{\"dest\":$REPLY"
       _json "${LK_SRC[$i]}"; links+=",\"src\":$REPLY"
       _json "${LK_STATE[$i]}"; links+=",\"status\":$REPLY}"
@@ -5493,7 +5493,7 @@ _show_reads() {
     while IFS= read -r url && IFS= read -r path && IFS= read -r ref && IFS= read -r rsrc; do
       [[ -z "$path" ]] || dirs+=("$home/$path")
     done <<< "${REPO_ENTRIES[${SPACE_DIR[$id]}/space.yml]:-}"
-    anfs_repo_state_prefetch ${dirs[@]+"${dirs[@]}"}
+    anfs_repo_state_prefetch "${dirs[@]}"
   fi
   ROWS=""
   _roles_load
@@ -5635,7 +5635,7 @@ cmd_repo_list() {
   [[ -z "$spec" ]] || _spec_parse "$spec"
   _state_load false
   _roles_load
-  for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do
+  for id in "${SPACE_IDS[@]}"; do
     [[ -z "$spec" ]] || _spec_match "$id" || continue
     _repo_rows "$id"
   done
@@ -5661,9 +5661,9 @@ cmd_repo_show() {
   local any=false
   if [[ -n "$arg" ]]; then
     _spec_parse "$arg"
-    for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do _spec_match "$id" && { any=true; break; }; done
+    for id in "${SPACE_IDS[@]}"; do _spec_match "$id" && { any=true; break; }; done
   fi
-  for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do
+  for id in "${SPACE_IDS[@]}"; do
     while IFS= read -r url && IFS= read -r path && IFS= read -r ref && IFS= read -r rsrc; do
       [[ -n "$path" ]] || continue
       rid="$id/$path"
@@ -5736,7 +5736,7 @@ cmd_repo_show() {
   done
   printf '%s' "$rows" | anfs_table
   if ! anfs_json_on; then
-    for i in ${notes[@]+"${!notes[@]}"}; do printf '%s\n' "${notes[$i]}"; done
+    for i in "${!notes[@]}"; do printf '%s\n' "${notes[$i]}"; done
   fi
   ! $failed
 }
@@ -5789,7 +5789,7 @@ cmd_repo_install() {
   [[ -z "$arg" ]] || _spec_ok "$arg"
   if [[ -n "$arg" ]]; then
     _spec_parse "$arg"
-    for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do _spec_match "$id" && { any=true; break; }; done
+    for id in "${SPACE_IDS[@]}"; do _spec_match "$id" && { any=true; break; }; done
   fi
   # A repository: the longest prefix that is a space, and the rest a path it declares
   if [[ -n "$arg" ]] && ! $any && _repo_split "$arg"; then
@@ -5805,7 +5805,7 @@ cmd_repo_install() {
     return "$rc"
   fi
   [[ -z "$arg" ]] || $any || fail "$EX_NOTFOUND" "no space or repository '$arg' (wsm ls, wsm repo ls)"
-  for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do
+  for id in "${SPACE_IDS[@]}"; do
     [[ -n "${INSTALLED[$id]:-}" ]] || continue
     [[ -z "$arg" ]] || _spec_match "$id" || continue
     echo "$id"
@@ -5836,7 +5836,7 @@ cmd_repo_push() {
   _state_load false
   [[ -z "$scope" || "$scope" == - ]] || _spec_parse "$scope"
   ANFS_PUSH_IDS=() ANFS_PUSH_DIRS=()
-  for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do
+  for id in "${SPACE_IDS[@]}"; do
     # none named: the active space's alone (an organisation with no spaces: none)
     [[ "$scope" != - ]] || break
     [[ -z "$scope" ]] || _spec_match "$id" || continue
@@ -5875,7 +5875,7 @@ cmd_repo_push() {
     fi
     _spec_parse "$arg"
     hit=()
-    for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do _spec_match "$id" && hit+=("$id"); done
+    for id in "${SPACE_IDS[@]}"; do _spec_match "$id" && hit+=("$id"); done
     if [[ ${#hit[@]} -eq 0 ]]; then
       # Not a space, but a prefix of spaces with repositories (cnfs for cnfs/apps): the prefix was meant
       if ! $SP_PREFIX; then
@@ -5912,14 +5912,14 @@ cmd_repo_push() {
     return 0
   fi
   # names that reach one clone (a source by two spaces' ids): the first pushes it, the rest go
-  for arg in ${names[@]+"${names[@]}"}; do
+  for arg in "${names[@]}"; do
     d="${key_of[$arg]:-}"
     if [[ -n "$d" ]]; then [[ -z "${clone[$d]:-}" ]] || continue; clone[$d]=1; fi
     once+=("$arg")
   done
-  names=(${once[@]+"${once[@]}"})
-  _push_sources_say "$#" ${names[@]+"${names[@]}"}
-  anfs_repo_push_cli repository "wsm repo ls" ${names[@]+"${names[@]}"}
+  names=("${once[@]}")
+  _push_sources_say "$#" "${names[@]}"
+  anfs_repo_push_cli repository "wsm repo ls" "${names[@]}"
 }
 
 # What a push of a source: entry runs, on stderr before it (not with --json or -q): the source's
@@ -6093,7 +6093,7 @@ cmd_repo_move() {
   _state_load false
 
   # Every repository, as repo ls names it (<space>/<path>), and by <space>/<name>
-  for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do
+  for id in "${SPACE_IDS[@]}"; do
     _rm_entries "${SPACE_DIR[$id]}/space.yml" || continue
     while IFS="$ANFS_US" read -r n url path src name line; do
       [[ -n "$n" ]] || continue
@@ -6279,14 +6279,14 @@ cmd_repo_move() {
     esac
   }
   _rm_notes() {
-    for x in ${notes[@]+"${notes[@]}"}; do
+    for x in "${notes[@]}"; do
       _rm_step note left '%s names %s at %s: not wsm'"'"'s, left as it is' "$(_display "$ffrom")" "$path" "$x"
     done
   }
   if $dry; then
     _rm_moves
-    for x in ${wts[@]+"${wts[@]}"}; do _rm_step repair repaired '%s (a worktree of it: git worktree repair)' "$(_display "$x")"; done
-    for x in ${jobs[@]+"${jobs[@]}"}; do _rm_step job edited '%s: origin -> %s' "$(_display "${x%%"$ANFS_US"*}")" "$(_display "$new")"; done
+    for x in "${wts[@]}"; do _rm_step repair repaired '%s (a worktree of it: git worktree repair)' "$(_display "$x")"; done
+    for x in "${jobs[@]}"; do _rm_step job edited '%s: origin -> %s' "$(_display "${x%%"$ANFS_US"*}")" "$(_display "$new")"; done
     _rm_notes
     # Committed after the command returns (commit.sh says so then): the plan says where
     for x in "${RM_SRCS[@]}"; do
@@ -6337,7 +6337,7 @@ cmd_repo_move() {
   local failed=0
   if [[ "$kind" == clone ]] && { [[ ${#wts[@]} -gt 0 ]] || [[ -f "$new/.git" ]]; }; then
     if git -C "$new" worktree repair >/dev/null 2>&1; then
-      for x in ${wts[@]+"${wts[@]}"}; do
+      for x in "${wts[@]}"; do
         if [[ ! -e "$x" ]] || git -C "$x" rev-parse --git-dir >/dev/null 2>&1; then
           _rm_step repair repaired '%s (a worktree of it)' "$(_display "$x")"
         else warn "worktree $(_display "$x") not repaired: git -C $(_display "$new") worktree repair $(_display "$x")"; failed=1; fi
@@ -6347,7 +6347,7 @@ cmd_repo_move() {
       failed=1
     fi
   fi
-  for x in ${jobs[@]+"${jobs[@]}"}; do
+  for x in "${jobs[@]}"; do
     local jf="${x%%"$ANFS_US"*}" jo="${x#*"$ANFS_US"}" jn="$new"
     [[ "$jo" == "$old" ]] || jn="$nc"
     if O="$jo" N="$jn" yq -i '(.repos[] | select(.origin == strenv(O)) | .origin) = strenv(N)' "$jf" 2>/dev/null; then
@@ -6410,7 +6410,7 @@ _sections_prepare() {
   local id="$1" src="$2" path="$3" org="${1%%/*}" k f acc="" part n=0
   local -a anc=() parts=()
   anfs_sections_load || fail 1 "$ANFS_SECTIONS_ERR; nothing done"
-  for k in ${ANFS_SECTION_KEYS[@]+"${ANFS_SECTION_KEYS[@]}"}; do
+  for k in "${ANFS_SECTION_KEYS[@]}"; do
     [[ " $WSM_SECTIONS_OWN " != *" $k "* ]] ||
       fail 1 "${ANFS_SECTION_PKG[$k]} declares the block $k:, which is wsm's own; nothing done"
   done
@@ -6425,15 +6425,15 @@ _sections_prepare() {
     [[ ! -f "$f" ]] || anc+=("$f")
     IFS=/ read -r -a parts <<< "$path"
     unset 'parts[-1]'
-    for part in ${parts[@]+"${parts[@]}"}; do
+    for part in "${parts[@]}"; do
       acc="${acc:+$acc/}$part"
       f="$NEW_SRCDIR/spaces/$acc/space.yml"
       [[ ! -f "$f" ]] || anc+=("$f")
     done
   fi
   SEC_LABEL=([machine]="machine.yml" [organization]="the organisation $org")
-  for f in ${anc[@]+"${anc[@]}"}; do n=$((n + 1)); SEC_LABEL[ancestor$n]="$(_display "$f")"; done
-  anfs_sections_cascade "$org" ${anc[@]+"${anc[@]}"}
+  for f in "${anc[@]}"; do n=$((n + 1)); SEC_LABEL[ancestor$n]="$(_display "$f")"; done
+  anfs_sections_cascade "$org" "${anc[@]}"
 }
 
 # Each block's value for the new space <id>, asked (-i), answered (<answers>: a JSON object by
@@ -6453,7 +6453,7 @@ _sections_collect() {
         usage_err "--answers: no package here gives the block $k: (wsm section list $id)"
     done < <(yq -p json -r 'keys | .[]' <<< "$answers")
   fi
-  for k in ${ANFS_SECTION_KEYS[@]+"${ANFS_SECTION_KEYS[@]}"}; do
+  for k in "${ANFS_SECTION_KEYS[@]}"; do
     tool="${ANFS_SECTION_TOOL[$k]}"
     # a package with no command: its schema alone (nothing to ask it)
     [[ -n "$tool" ]] || continue
@@ -6496,8 +6496,8 @@ _blocks_yaml() {
   for k in $SCH_ORDER; do
     [[ " ${rest[*]-} " != *" $k "* ]] || keys+=("$k")
   done
-  for k in ${rest[@]+"${rest[@]}"}; do [[ " $SCH_ORDER " == *" $k "* ]] || keys+=("$k"); done
-  for k in ${keys[@]+"${keys[@]}"}; do
+  for k in "${rest[@]}"; do [[ " $SCH_ORDER " == *" $k "* ]] || keys+=("$k"); done
+  for k in "${keys[@]}"; do
     anfs_section_comment "$k"
     y=$(K="$k" yq -p json -o yaml -P '{strenv(K): .[strenv(K)]}' <<< "$json")
     out+=$'\n'"# $k${REPLY:+: $REPLY}"$'\n'"$y"$'\n'
@@ -6531,7 +6531,7 @@ cmd_section_list() {
   _new_resolve "wsm section list [ORG/]PATH" "$1"
   id="$NEW_ID"
   _sections_prepare "$id" "$NEW_SRC" "$NEW_PATH"
-  for k in ${ANFS_SECTION_KEYS[@]+"${ANFS_SECTION_KEYS[@]}"}; do
+  for k in "${ANFS_SECTION_KEYS[@]}"; do
     tool="${ANFS_SECTION_TOOL[$k]}"
     [[ -n "$tool" ]] || continue
     anfs_sections_default "$k"; def="$REPLY" from="$ANFS_LAYERS_FROM"
@@ -6825,7 +6825,7 @@ _skill_select() {
   local spec="${1:-}" id
   SEL=()
   [[ -z "$spec" ]] || _spec_parse "$spec"
-  for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do
+  for id in "${SPACE_IDS[@]}"; do
     [[ -z "$spec" ]] || _spec_match "$id" || continue
     SEL+=("$id")
   done
@@ -6846,12 +6846,12 @@ cmd_skill_list() {
   _root_load
   _state_load false
   _skill_select "$spec"
-  _meta_load ${SEL[@]+"${SEL[@]}"}
+  _meta_load "${SEL[@]}"
   # the harnesses' folders read here once, for every link's state; and the spaces' `skills list`
   # side by side (anfs-jk1v0)
   _anfs_skill_folders project
   _skill_list_prefetch
-  for id in ${SEL[@]+"${SEL[@]}"}; do _skill_list_rows "$id"; done
+  for id in "${SEL[@]}"; do _skill_list_rows "$id"; done
   printf '%s' "$ROWS" | anfs_table
 }
 
@@ -6861,7 +6861,7 @@ cmd_skill_list() {
 _skill_list_prefetch() {
   local id
   local -a homes=()
-  for id in ${SEL[@]+"${SEL[@]}"}; do
+  for id in "${SEL[@]}"; do
     [[ -n "${INSTALLED[$id]:-}" ]] || continue
     _skill_rows "$id" 2>/dev/null
     [[ ${#SK_ROWS[@]} -gt 0 ]] || continue
@@ -6932,14 +6932,14 @@ cmd_skill_show() {
   id="${SEL[0]}"
   _meta_load "$id"
   _skill_rows "$id" 2>/dev/null
-  for row in ${SK_LINKS[@]+"${SK_LINKS[@]}"}; do
+  for row in "${SK_LINKS[@]}"; do
     IFS='|' read -r lname ldir laddr <<< "$row"
     [[ "$lname" == "$name" ]] || continue
     how=link dir="$ldir" repo="$laddr"
     break
   done
   if [[ -z "$how" ]]; then
-    for row in ${SK_ROWS[@]+"${SK_ROWS[@]}"}; do
+    for row in "${SK_ROWS[@]}"; do
       p="${row#*|}" p="${p%%|*}" names="${row#*|*|}" names="${names%|}"
       IFS=',' read -r -a list <<< "$names"
       for n in "${list[@]}"; do
@@ -7003,8 +7003,8 @@ cmd_skill_install() {
   _root_load
   _state_load false
   _skill_select "$spec"
-  _meta_load ${SEL[@]+"${SEL[@]}"}
-  for id in ${SEL[@]+"${SEL[@]}"}; do
+  _meta_load "${SEL[@]}"
+  for id in "${SEL[@]}"; do
     [[ -n "${INSTALLED[$id]:-}" && -n "${META_SKILLS[$id]:-}" ]] || continue
     echo "$id"
     _space_skills "$id" "$dry" || failed=$((failed + 1))
@@ -7023,7 +7023,7 @@ cmd_mcp_apply() {
   _root_load
   _state_load false
   _skill_select "$spec"
-  for id in ${SEL[@]+"${SEL[@]}"}; do
+  for id in "${SEL[@]}"; do
     [[ -n "${INSTALLED[$id]:-}" ]] || continue
     _space_mcp "$id" "$dry" || failed=$((failed + 1))
   done
@@ -7044,17 +7044,17 @@ cmd_skill_remove() {
     _spec_ok "$arg"
     _spec_parse "$arg"
     any=false
-    for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do
+    for id in "${SPACE_IDS[@]}"; do
       _spec_match "$id" || continue
       any=true
       [[ -n "${INSTALLED[$id]:-}" ]] || continue
-      _in_list "$id" ${ids[@]+"${ids[@]}"} || ids+=("$id")
+      _in_list "$id" "${ids[@]}" || ids+=("$id")
       only[$id]="*"
     done
     $any && continue
     if _repo_split "${arg%/}" && [[ "$REPO_PATH" != */* ]]; then
       _skill_names "$REPO_SPACE"
-      if ! _in_list "$REPO_PATH" ${SK_NAMES[@]+"${SK_NAMES[@]}"} ${SK_LINKS[@]+"${SK_LINKS[@]%%|*}"}; then
+      if ! _in_list "$REPO_PATH" "${SK_NAMES[@]}" "${SK_LINKS[@]%%|*}"; then
         warn "$REPO_SPACE declares no skill $REPO_PATH (wsm skill ls $REPO_SPACE)"
         rc=$EX_NOTFOUND
         continue
@@ -7064,7 +7064,7 @@ cmd_skill_remove() {
         rc=$EX_NOTFOUND
         continue
       fi
-      _in_list "$REPO_SPACE" ${ids[@]+"${ids[@]}"} || ids+=("$REPO_SPACE")
+      _in_list "$REPO_SPACE" "${ids[@]}" || ids+=("$REPO_SPACE")
       [[ "${only[$REPO_SPACE]:-}" == "*" ]] || only[$REPO_SPACE]+="$REPO_PATH"$'\n'
       continue
     fi
@@ -7101,9 +7101,9 @@ cmd___agents_rm() {
   _root_load
   _state_load false
   local -a inst=()
-  for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do [[ -z "${INSTALLED[$id]:-}" ]] || inst+=("$id"); done
-  _meta_load ${inst[@]+"${inst[@]}"}
-  for id in ${inst[@]+"${inst[@]}"}; do
+  for id in "${SPACE_IDS[@]}"; do [[ -z "${INSTALLED[$id]:-}" ]] || inst+=("$id"); done
+  _meta_load "${inst[@]}"
+  for id in "${inst[@]}"; do
     [[ -n "${META_SKILLS[$id]:-}" ]] || continue
     _skill_names "$id"
     if [[ ${#SK_LINKS[@]} -gt 0 ]]; then _home_of "$id"; _skill_agents_unlink "$id" "$REPLY" "$@"; fi
@@ -7139,7 +7139,7 @@ _complete_defined() {
   local f i sd src p
   local -A seen=()
   anfs_sources spaces 2>/dev/null
-  for i in ${ANFS_SRC_SOURCES[@]+"${!ANFS_SRC_SOURCES[@]}"}; do
+  for i in "${!ANFS_SRC_SOURCES[@]}"; do
     _src_short "${ANFS_SRC_SOURCES[$i]}"
     src="$REPLY" sd="${ANFS_SRC_DIRS[$i]}/spaces"
     while IFS= read -r f; do
@@ -7202,7 +7202,7 @@ complete_spec_or_repository() {
   done < <(_complete_installed) | awk '!seen[$0]++'
 }
 # The sources (move's destination)
-complete_source() { gitsrc_collect 2>/dev/null; printf '%s\n' ${GITSRC_NAMES[@]+"${GITSRC_NAMES[@]}"}; }
+complete_source() { gitsrc_collect 2>/dev/null; printf '%s\n' "${GITSRC_NAMES[@]}"; }
 # What cd and path take: an installed space by id, by the bare name of a child of where you are
 # (anfs_complete_scoped), or by its last segment
 complete_query() {
@@ -7222,11 +7222,11 @@ cmd_implode() {
   _spaces_load
   _root_load
   _state_load true
-  for id in ${SPACE_IDS[@]+"${SPACE_IDS[@]}"}; do [[ -z "${INSTALLED[$id]:-}" ]] || all+=("$id"); done
-  all+=(${VANISHED_IDS[@]+"${VANISHED_IDS[@]}"})
+  for id in "${SPACE_IDS[@]}"; do [[ -z "${INSTALLED[$id]:-}" ]] || all+=("$id"); done
+  all+=("${VANISHED_IDS[@]}")
   {
     echo "wsm implode removes:"
-    for id in ${all[@]+"${all[@]}"}; do
+    for id in "${all[@]}"; do
       echo "  links        $id in $(_display "$(_space_home "$id")")"
     done
     echo "  state        $(_display "$WSM_STATE_HOME") (the backups install -f made included)"
@@ -7236,8 +7236,8 @@ cmd_implode() {
 
   $yes || anfs_confirm "implode unlinks every space" "Implode wsm?"
 
-  mapfile -t order < <(for id in ${all[@]+"${all[@]}"}; do printf '%s\t%s\n' "${#id}" "$id"; done | sort -rn | cut -f2-)
-  for id in ${order[@]+"${order[@]}"}; do
+  mapfile -t order < <(for id in "${all[@]}"; do printf '%s\t%s\n' "${#id}" "$id"; done | sort -rn | cut -f2-)
+  for id in "${order[@]}"; do
     [[ -n "$id" ]] || continue
     if [[ -n "${VANISHED_SRC[$id]:-}" ]]; then _remove_vanished "$id"; else _remove_space "$id"; fi
     WSM_EV_REMOVED+=("$id")

@@ -36,7 +36,7 @@ snapshot_active_image() {
 _box_container() {
   local filter=()
   [[ -n "${2:-}" ]] && filter=(--filter "label=com.docker.compose.service=$2")
-  podman ps --filter "label=$PCM_LABEL_NAME=$(svc_name "$1")" ${filter[@]+"${filter[@]}"} \
+  podman ps --filter "label=$PCM_LABEL_NAME=$(svc_name "$1")" "${filter[@]}" \
     --filter "label!=$PCM_LABEL_ONEOFF" --format '{{.Names}}' | head -n1
 }
 
@@ -65,7 +65,7 @@ cmd_exec() {
   local tty=() as=()
   [[ -t 0 && -t 1 ]] && tty=(-t)
   [[ -n "$user" ]] && as=(-u "$user" -w "$(_box_home "$ctr" "$user")")
-  podman exec -i ${tty[@]+"${tty[@]}"} -e TERM="${TERM:-xterm-256color}" ${as[@]+"${as[@]}"} "$ctr" "$@"
+  podman exec -i "${tty[@]}" -e TERM="${TERM:-xterm-256color}" "${as[@]}" "$ctr" "$@"
 }
 
 _box_home() {
@@ -85,13 +85,13 @@ cmd_shell() {
   [[ -n "$user" ]] && args+=(-u "$user")
   [[ -n "$csvc" ]] && args+=(-s "$csvc")
   if [[ $# -gt 0 ]]; then
-    cli_run exec "$id" ${args[@]+"${args[@]}"} -- "$@"
+    cli_run exec "$id" "${args[@]}" -- "$@"
     return
   fi
   ctr=$(_box_container "$id" "$csvc")
   [[ -n "$ctr" ]] || { anfs_warn "$id is not running"; anfs_next --err "pcm up $(svc_name "$id")"; return 1; }
   shell=$(podman exec "$ctr" getent passwd "${user:-root}" 2>/dev/null | cut -d: -f7)
-  cli_run exec "$id" ${args[@]+"${args[@]}"} -- "${shell:-/bin/sh}" -l
+  cli_run exec "$id" "${args[@]}" -- "${shell:-/bin/sh}" -l
 }
 
 # The snapshots of service $1, one per line (not the active marker, nor one being written)

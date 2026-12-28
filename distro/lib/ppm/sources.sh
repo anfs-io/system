@@ -21,8 +21,8 @@ _ppm_gitsrc_env() {
 collect_repos() {
   _ppm_gitsrc_env
   anfs_sources packages
-  REPO_NAMES=(${ANFS_SRC_NAMES[@]+"${ANFS_SRC_NAMES[@]}"})
-  REPO_URLS=(${ANFS_SRC_DIRS[@]+"${ANFS_SRC_DIRS[@]}"})
+  REPO_NAMES=("${ANFS_SRC_NAMES[@]}")
+  REPO_URLS=("${ANFS_SRC_DIRS[@]}")
 }
 
 # True when <org> is an organisation one of whose sources holds packages/
@@ -39,7 +39,7 @@ is_git_url() {
 # Position of a repo among the package sources (lower is higher priority)
 _repo_index() {
   local i
-  for i in ${REPO_NAMES[@]+"${!REPO_NAMES[@]}"}; do
+  for i in "${!REPO_NAMES[@]}"; do
     [[ "${REPO_NAMES[$i]}" == "$1" ]] && { echo "$i"; return; }
   done
   echo 9999

@@ -73,7 +73,7 @@ Settings in $dir: $t.local.env over $t.env (shipped), the environment over both"
 Every setting: its value and where it is from (env, local, shipped,
 default)" \
     --opt "--export: As export lines for eval (what is from the environment left out)" \
-    ${all[@]+"${all[@]}"} \
+    "${all[@]}" \
     --table "SETTING:name VALUE:value FROM:from TOOL:tool :file"
   cli_cmd "config show" "Print a setting's value; exit 1 when it has none" --arg "setting" --result text
   cli_cmd "config update" "Set settings in $t.local.env (NAME=VALUE)" --arg "assignment..." --changes \
@@ -159,7 +159,7 @@ _anfs_config_norm() {
   local part
   local -a parts out=()
   IFS=/ read -ra parts <<< "$1"
-  for part in ${parts[@]+"${parts[@]}"}; do
+  for part in "${parts[@]}"; do
     case "$part" in
       "" | .) ;;
       ..) (( ${#out[@]} == 0 )) || unset 'out[-1]' ;;
@@ -210,7 +210,7 @@ _anfs_config_layers() {
     if [[ "$org" == "$own" ]]; then core="$org"; else lower+=("$org"); fi
   done
   [[ -z "$core" ]] || lower+=("$core")
-  for org in ${lower[@]+"${lower[@]}"}; do
+  for org in "${lower[@]}"; do
     _anfs_config_shipped "${file_of[$org]}" "$org/$pkg"
   done
   _CF_S_LINKED="$linked/$pkg"
@@ -222,7 +222,7 @@ _anfs_config_lacking() {
   local name shipped="$1" layer
   local -A by=()
   local -a order=()
-  for name in ${_CF_S_NAMES[@]+"${_CF_S_NAMES[@]}"}; do
+  for name in "${_CF_S_NAMES[@]}"; do
     layer="${_CF_S_LAYER[$name]:-}"
     [[ -n "$layer" ]] && ! anfs_conf_env_only "$name" || continue
     [[ -n "${by[$layer]+x}" ]] || order+=("$layer")
@@ -259,7 +259,7 @@ _anfs_config_collect() {
     eval "${_CF_SAVED[$tool]}"
   else
     _anfs_config_layers "$shipped"
-    names=(${_CF_S_NAMES[@]+"${_CF_S_NAMES[@]}"})
+    names=("${_CF_S_NAMES[@]}")
     _anfs_conf_parse "$local_file"
     for i in "${!_ANFS_CONF_NAMES[@]}"; do
       name="${_ANFS_CONF_NAMES[$i]}"
@@ -293,7 +293,7 @@ _anfs_config_collect() {
       fi
     done
     pl=()
-    for name in ${names[@]+"${names[@]}"}; do
+    for name in "${names[@]}"; do
       anfs_conf_env_only "$name" && continue   # the loader ignores such a line
       if [[ -n "${lv[$name]+x}" ]]; then _anfs_config_json "${lv[$name]}"; pl+=("$name" "$REPLY"); fi
       if _anfs_config_from_env "$name"; then _anfs_config_json "${!name}"; pe+=("$name" "$REPLY"); fi
@@ -303,7 +303,7 @@ _anfs_config_collect() {
     [[ "$mode" != add ]] || return 0
     anfs_layers_merge || anfs_die "$tool's settings: $ANFS_LAYERS_ERR"
   fi
-  for name in ${names[@]+"${names[@]}"}; do
+  for name in "${names[@]}"; do
     anfs_conf_env_only "$name" && continue
     _CF_NAMES+=("$name")
     if [[ -n "${_CF_S_KIND[$name]:-}" ]]; then _CF_DECLARED+=(1); else _CF_DECLARED+=(""); fi
@@ -359,7 +359,7 @@ _anfs_config_tools() {
     [[ -z "${seen[$t]:-}" ]] || continue
     seen[$t]=1 more+=("$t")
   done < <(compgen -e)
-  for t in ${more[@]+"${more[@]}"}; do
+  for t in "${more[@]}"; do
     _anfs_conf_dir "$t"
     _anfs_conf_shipped "$REPLY" "$t"
     [[ -f "$REPLY" ]] && echo "$t"
@@ -506,7 +506,7 @@ _anfs_config_write() {
   else
     out+=("$header")
   fi
-  for name in ${_CF_ORDER[@]+"${_CF_ORDER[@]}"}; do
+  for name in "${_CF_ORDER[@]}"; do
     [[ -n "${_CF_FOUND[$name]:-}" || -z "${_CF_SET[$name]}" ]] || out+=("${_CF_SET[$name]}")
   done
   tmp=$(mktemp "$dir/.${file##*/}.XXXXXX") || anfs_die "cannot write in $(anfs_display "$dir")"
@@ -515,7 +515,7 @@ _anfs_config_write() {
   else
     chmod "$(printf '%o' $(( 0666 & ~0$(umask) )))" "$tmp"
   fi
-  if ! { printf '%s\n' ${out[@]+"${out[@]}"} > "$tmp" && mv -f -- "$tmp" "$file"; }; then
+  if ! { printf '%s\n' "${out[@]}" > "$tmp" && mv -f -- "$tmp" "$file"; }; then
     rm -f -- "$tmp"
     anfs_die "could not write $(anfs_display "$file")"
   fi
@@ -616,7 +616,7 @@ _anfs_config_complete() {
   _anfs_conf_dir "${CLI_SETTINGS:-$CLI_TOOL}"
   _anfs_conf_shipped "$REPLY" "${CLI_SETTINGS:-$CLI_TOOL}"
   _anfs_config_layers "$REPLY"
-  for name in ${_CF_S_NAMES[@]+"${_CF_S_NAMES[@]}"}; do
+  for name in "${_CF_S_NAMES[@]}"; do
     anfs_conf_env_only "$name" || printf '%s%s\n' "$name" "$1"
   done
 }

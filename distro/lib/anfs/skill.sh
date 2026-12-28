@@ -91,7 +91,7 @@ anfs_skill_cli() {
   anfs_skill_require || return 1
   if [[ "$scope" == -g ]]; then
     for (( i = 0; i < ${#args[@]}; i++ )); do [[ "${args[i]}" != -* ]] || break; done
-    args=("${args[@]:0:i}" -g ${args[@]+"${args[@]:i}"})
+    args=("${args[@]:0:i}" -g "${args[@]:i}")
     "$ANFS_SKILL_BIN" "${args[@]}" </dev/null
   else
     # A project scope is an existing absolute directory: `cd ""` would leave the CLI in the cwd
@@ -99,7 +99,7 @@ anfs_skill_cli() {
       anfs_warn "not a directory to install skills in: '$scope'"
       return 1
     fi
-    ( cd -- "$scope" && exec "$ANFS_SKILL_BIN" ${args[@]+"${args[@]}"} </dev/null )
+    ( cd -- "$scope" && exec "$ANFS_SKILL_BIN" "${args[@]}" </dev/null )
   fi
 }
 
@@ -110,7 +110,7 @@ anfs_skill_cli_line() {
   local -a args=("$@")
   if [[ "$scope" == -g ]]; then
     for (( i = 0; i < ${#args[@]}; i++ )); do [[ "${args[i]}" != -* ]] || break; done
-    args=("${args[@]:0:i}" -g ${args[@]+"${args[@]:i}"})
+    args=("${args[@]:0:i}" -g "${args[@]:i}")
   fi
   REPLY="skills ${args[*]}"
 }
@@ -209,7 +209,7 @@ _anfs_skill_table() {
     [[ -n "$id" ]] || continue
     _anfs_skill_table_add "$id" "$d" "$u"
     ids+="$id"$'\n'
-  done < <(_anfs_skill_yq_each "select(.meta.agent != null) | .meta.agent as \$a | .meta.skills.project as \$p | $_ANFS_SKILL_ROWS" ${PPM_META_FILES[@]+"${PPM_META_FILES[@]}"})
+  done < <(_anfs_skill_yq_each "select(.meta.agent != null) | .meta.agent as \$a | .meta.skills.project as \$p | $_ANFS_SKILL_ROWS" "${PPM_META_FILES[@]}")
   _ANFS_SKILL_AGENT_IDS=$(sort -u <<< "$ids" | sed '/^$/d' | paste -sd, -)
 }
 
@@ -230,7 +230,7 @@ _anfs_skill_table_scan() {
   _anfs_skill_source_packages
   while IFS=$'\t' read -r u id d; do
     [[ -z "$id" ]] || _anfs_skill_table_add "$id" "$d" "$u"
-  done < <(_anfs_skill_yq_each "select(.meta.agent != null) | .meta.agent as \$a | .meta.skills.project as \$p | $_ANFS_SKILL_ROWS" ${_ANFS_SKILL_FILES[@]+"${_ANFS_SKILL_FILES[@]}"})
+  done < <(_anfs_skill_yq_each "select(.meta.agent != null) | .meta.agent as \$a | .meta.skills.project as \$p | $_ANFS_SKILL_ROWS" "${_ANFS_SKILL_FILES[@]}")
 }
 
 # Every source's packages/*/package.yml, into _ANFS_SKILL_FILES (none without sources.sh)
@@ -458,7 +458,7 @@ anfs_skill_sync_rows() {
     args=(add "$repo" -y)
     n=${#args[@]}
     IFS=',' read -r -a list <<< "$skills"
-    for item in ${list[@]+"${list[@]}"}; do
+    for item in "${list[@]}"; do
       if [[ "$item" == '*' ]] || { $force_local && anfs_skill_is_local "$repo"; } || ! anfs_skill_has "$item" "$agents"; then
         args+=(-s "$item")
       fi
@@ -609,14 +609,14 @@ _anfs_skill_folders() {
   ppm_installed_meta_files
   out=$(ANFS_SKILL_SCOPE="$1" _anfs_skill_yq_each \
       'select(.meta.skills | tag == "!!map") | [.meta.skills[strenv(ANFS_SKILL_SCOPE)]] | flatten | .[] | select(. != null)' \
-      ${PPM_META_FILES[@]+"${PPM_META_FILES[@]}"} | awk 'NF && !seen[$0]++')
+      "${PPM_META_FILES[@]}" | awk 'NF && !seen[$0]++')
   _ANFS_SKILL_FOLDERS[$key]="$out"
   REPLY="$out"
 }
 
 anfs_skill_agent_folders() {
   _anfs_skill_source_packages
-  ANFS_SKILL_ID="$1" ANFS_SKILL_SCOPE="$2" _anfs_skill_yq_each "select($_ANFS_SKILL_IDS | any_c(. == strenv(ANFS_SKILL_ID))) | [.meta.skills[strenv(ANFS_SKILL_SCOPE)]] | flatten | .[] | select(. != null)" ${_ANFS_SKILL_FILES[@]+"${_ANFS_SKILL_FILES[@]}"} \
+  ANFS_SKILL_ID="$1" ANFS_SKILL_SCOPE="$2" _anfs_skill_yq_each "select($_ANFS_SKILL_IDS | any_c(. == strenv(ANFS_SKILL_ID))) | [.meta.skills[strenv(ANFS_SKILL_SCOPE)]] | flatten | .[] | select(. != null)" "${_ANFS_SKILL_FILES[@]}" \
     | awk 'NF && !seen[$0]++'
 }
 
@@ -663,7 +663,7 @@ anfs_skill_link() {
   [[ -n "$name" && "$name" != */* && "$name" != . && "$name" != .. && -d "$dir" ]] || return 1
   anfs_skill_places "$base" "$scope"
   anfs_res_link "$name" "$dir" "${ANFS_SKILL_PLACES[@]}" || rc=$?
-  ANFS_SKILL_MADE=(${ANFS_RES_MADE[@]+"${ANFS_RES_MADE[@]}"}) ANFS_SKILL_BLOCKED=(${ANFS_RES_BLOCKED[@]+"${ANFS_RES_BLOCKED[@]}"})
+  ANFS_SKILL_MADE=("${ANFS_RES_MADE[@]}") ANFS_SKILL_BLOCKED=("${ANFS_RES_BLOCKED[@]}")
   return $rc
 }
 
@@ -687,7 +687,7 @@ anfs_skill_unlink_dir() {
   ANFS_SKILL_GONE=()
   [[ -n "$name" && "$name" != */* && "$name" != . && "$name" != .. ]] || return 1
   anfs_skill_places "$base" "$scope"
-  anfs_res_unlink skills "$name" "$dir" "${ANFS_SKILL_PLACES[@]}" ${ANFS_SKILL_EXTRA_PLACES[@]+"${ANFS_SKILL_EXTRA_PLACES[@]}"}
-  ANFS_SKILL_GONE=(${ANFS_RES_GONE[@]+"${ANFS_RES_GONE[@]}"})
+  anfs_res_unlink skills "$name" "$dir" "${ANFS_SKILL_PLACES[@]}" "${ANFS_SKILL_EXTRA_PLACES[@]}"
+  ANFS_SKILL_GONE=("${ANFS_RES_GONE[@]}")
   return 0
 }

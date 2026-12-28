@@ -297,7 +297,7 @@ cmd_run() {
     local -a up=()
     ! ${CLI_OPT[gui]:-false} || up+=(--gui)
     ! ${CLI_OPT[vnc]:-false} || up+=(--vnc)
-    cli_run up ${up[@]+"${up[@]}"} "$name"
+    cli_run up "${up[@]}" "$name"
   fi
   anfs_result name "$name" image "$(state_get "$name" .image)" key "$(state_get "$name" .key)"
 }
@@ -382,7 +382,7 @@ cmd_up() {
             case "$gui" in gui) gui=window ;; none) gui="" ;; esac
             macos_limit "$M_NAME"; TART_GUI="$gui" _up_tart "$M_NAME" "$M_ID" ;;
       *) case "$gui" in gui) UP_GUI=$(display_kind) ;; none) UP_GUI="" ;; *) UP_GUI="$gui" ;; esac
-         _up_qemu "$M_NAME" "$M_ID" "$console" ${ports[@]+"${ports[@]}"} ;;
+         _up_qemu "$M_NAME" "$M_ID" "$console" "${ports[@]}" ;;
     esac
     # a first up's provisioning, once it is up and pmm can log in
     mach_running "$M_NAME" && [[ -n "$(cat "$(run_dir "$M_NAME")/key" 2>/dev/null)" ]] || continue
@@ -435,14 +435,14 @@ _up_qemu() {
     printf '%s\n' "$host" > "$r/host"
   else
     port=$(free_port)
-    QEMU_MAC=$(state_get "$name" .mac) qemu_argv "$arch" "$cpus" "$mem" "$d/disk.qcow2" "$vars" "$port" ${ports[@]+"${ports[@]}"}
+    QEMU_MAC=$(state_get "$name" .mac) qemu_argv "$arch" "$cpus" "$mem" "$d/disk.qcow2" "$vars" "$port" "${ports[@]}"
   fi
   QEMU_NICS=()
   SHARE_TAGS=() SHARE_GUESTS=()
   [[ -n "$(state_get "$name" .image)" ]] || blank=true
   # an installer image's machine has no login of pmm's either (install.sh): nothing to wait for
   [[ -n "$sshkey" ]] || blank=true
-  for m in ${UP_MEDIA[@]+"${UP_MEDIA[@]}"}; do first+=("$(media_file "$m")"); done
+  for m in "${UP_MEDIA[@]}"; do first+=("$(media_file "$m")"); done
   while IFS= read -r m; do [[ -z "$m" ]] || later+=("$(media_file "$m")"); done < <(mach_list "$id" .media)
   qemu_argv_media "$d/disk.qcow2" "${#first[@]}" "${first[@]}" "${later[@]}"
   # a cloud image's machine boots with its NoCloud seed every time (cloudinit.sh)
@@ -510,7 +510,7 @@ _up_qemu() {
   echo "Started $name ($arch, $(qemu_accel "$arch")); waiting for ssh${host:+ at $host}"
   PMM_SSH_HOST="${host:-127.0.0.1}" wait_ssh "$sshkey" "$port" "$user" "$PMM_SSH_TIMEOUT" "$(cat "$r/pid")" ||
     die "no ssh; see $(tilde "$slog") (pmm logs $name)"
-  for p in ${SHARE_TAGS[@]+"${!SHARE_TAGS[@]}"}; do
+  for p in "${!SHARE_TAGS[@]}"; do
     tag="${SHARE_TAGS[$p]}" guest="${SHARE_GUESTS[$p]}"
     PMM_SSH_HOST="${host:-127.0.0.1}" pmm_ssh "$sshkey" "$port" "$user" "sudo -n mkdir -p $(shq "$guest") && sudo -n mount -t 9p -o trans=virtio,version=9p2000.L,msize=512000 $tag $(shq "$guest")" ||
       warn "could not mount the volume $tag at $guest"
@@ -540,7 +540,7 @@ _up_tart() {
   local tlog
   tlog="$(mach_log_dir "$name")/tart.log"
   mkdir -p "$(dirname "$tlog")"
-  pid=$(_tart_run "$vm" "$tlog" ${TART_DIRS[@]+"${TART_DIRS[@]}"}) || exit 1
+  pid=$(_tart_run "$vm" "$tlog" "${TART_DIRS[@]}") || exit 1
   printf '%s\n' "$pid" > "$r/pid"
   printf '%s\n' tart > "$r/backend"
   printf '%s\n' arm64 > "$r/arch"
@@ -747,9 +747,9 @@ cmd_show() {
   fi
   if [[ -n "$id" ]]; then
     mapfile -t items < <(mach_volumes "$id" | awk -F'\t' '{ print $1 ":" $2 ($3 == "true" ? ":ro" : "") }')
-    anfs_items volumes ${items[@]+"${items[@]}"}
-    mapfile -t items < <(mach_list "$id" .ports); anfs_items ports ${items[@]+"${items[@]}"}
-    mapfile -t items < <(mach_list "$id" .media); anfs_items media ${items[@]+"${items[@]}"}
+    anfs_items volumes "${items[@]}"
+    mapfile -t items < <(mach_list "$id" .ports); anfs_items ports "${items[@]}"
+    mapfile -t items < <(mach_list "$id" .media); anfs_items media "${items[@]}"
     local dn ds df dfile
     while IFS=$'\t' read -r dn ds df; do
       [[ -n "$dn" ]] || continue
@@ -765,7 +765,7 @@ cmd_show() {
     done < <(mach_steps "$id")
     if ! mach_exists "$name"; then
       mapfile -t items < <(mach_nets "$id" | cut -d'|' -f1 | while IFS= read -r v; do net_real "$id" "$v"; done)
-      anfs_items networks ${items[@]+"${items[@]}"}
+      anfs_items networks "${items[@]}"
     fi
   fi
   if mach_exists "$name"; then
@@ -778,7 +778,7 @@ cmd_show() {
     local snaps
     snaps=$(mach_snapshots "$name") || exit 1
     mapfile -t items < <([[ -z "$snaps" ]] || printf '%s\n' "$snaps")
-    anfs_items snapshots ${items[@]+"${items[@]}"}
+    anfs_items snapshots "${items[@]}"
   fi
   anfs_detail
 }

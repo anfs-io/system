@@ -73,10 +73,10 @@ _wim_lint_catalogs() {
   local r id u rel st slug area
   local -A by=() slugs=()
   _wim_rows_load
-  for u in ${WM_CAT_BOTH[@]+"${WM_CAT_BOTH[@]}"}; do
+  for u in "${WM_CAT_BOTH[@]}"; do
     _lint "$WM_UDIR/$u.features.md" 0 features warning "$WM_UDIR/$u.md has a ## Features section too: only the section is read"
   done
-  for r in ${ROWS[@]+"${ROWS[@]}"}; do
+  for r in "${ROWS[@]}"; do
     rel="${R_FILE[$r]}" u="${R_UNIT[$r]}" id="${R_ITEM[$r]}" slug="${R_SLUG[$r]#*#}"
     if [[ -n "${slugs[$u#$slug]:-}" ]]; then
       _lint "$rel" "${R_LINE[$r]}" features error "$u#$slug again (line ${slugs[$u#$slug]}): a row's slug is unique in its unit (a Slug column sets one)"
@@ -180,8 +180,8 @@ _wim_lint_bodies() {
   local id rel t file ln rest a u
   local -a files=()
   local -A open=() needs=() marked=() after=()
-  for u in ${UNITS[@]+"${UNITS[@]}"}; do [[ ! -f "$WM_TREE/${U_FILE[$u]}" ]] || files+=("$WM_TREE/${U_FILE[$u]}"); done
-  for id in ${ITEMS[@]+"${ITEMS[@]}"}; do
+  for u in "${UNITS[@]}"; do [[ ! -f "$WM_TREE/${U_FILE[$u]}" ]] || files+=("$WM_TREE/${U_FILE[$u]}"); done
+  for id in "${ITEMS[@]}"; do
     case "${I_STATE[$id]}" in done|dropped) ;; *) open["${I_FILE[$id]}"]=1 ;; esac
     [[ " ${I_NEEDS[$id]} " != *" person "* ]] || needs["${I_FILE[$id]}"]=1
     after["${I_FILE[$id]}"]=" ${I_AFTER[$id]} "
@@ -248,7 +248,7 @@ _wim_lint_git() {
   local id
   _wim_store
   $WM_HASPI || return 0
-  for id in ${ITEMS[@]+"${ITEMS[@]}"}; do
+  for id in "${ITEMS[@]}"; do
     [[ "${I_STATE[$id]}" == done ]] && (( ${PG_OPEN[$id]:-0} > 0 )) || continue
     _lint "${I_FILE[$id]}" 1 unmerged error "state: done, but ${PG_OPEN[$id]} of its commits ($DSM_TRAILER: $id) are on a branch not merged"
   done
@@ -262,9 +262,9 @@ _wim_lint() {
   _wim_store
   # units: their own rules, the generated list
   local -a ufiles=()
-  for u in ${UNITS[@]+"${UNITS[@]}"}; do [[ ! -r "$WM_TREE/${U_FILE[$u]}" ]] || ufiles+=("$WM_TREE/${U_FILE[$u]}"); done
-  _wim_unit_currents ${ufiles[@]+"${ufiles[@]}"}
-  for u in ${UNITS[@]+"${UNITS[@]}"}; do
+  for u in "${UNITS[@]}"; do [[ ! -r "$WM_TREE/${U_FILE[$u]}" ]] || ufiles+=("$WM_TREE/${U_FILE[$u]}"); done
+  _wim_unit_currents "${ufiles[@]}"
+  for u in "${UNITS[@]}"; do
     rel="${U_FILE[$u]}"
     _wim_lint_unit "$u"
     if [[ -n "${WM_UCUR["$WM_TREE/$rel"]+x}" ]]; then
@@ -277,7 +277,7 @@ _wim_lint() {
     fi
   done
   # items: their own rules, the unit and needs they name
-  for id in ${ITEMS[@]+"${ITEMS[@]}"}; do
+  for id in "${ITEMS[@]}"; do
     rel="${I_FILE[$id]}"
     _wim_lint_item "$id"
     u="${I_UNIT[$id]}"
@@ -289,7 +289,7 @@ _wim_lint() {
   # the graph of after: (graph.sh): the entries of other stores resolved at once, [lint: ref],
   # [lint: cycle], [lint: after]
   _gr_derive
-  for id in ${ITEMS[@]+"${ITEMS[@]}"}; do
+  for id in "${ITEMS[@]}"; do
     for a in ${I_AFTER[$id]}; do
       [[ -n "${I_FILE[$a]:-}" ]] || _wim_lint_after_ref "${I_FILE[$id]}" "$a"
     done
@@ -408,7 +408,7 @@ _wim_validate_records() {
     files[$root]+="$f$US"
   done
   local -a these
-  for root in ${roots[@]+"${roots[@]}"}; do
+  for root in "${roots[@]}"; do
     IFS="$US" read -ra these <<< "${files[$root]}"
     (( ${#these[@]} )) || continue
     _wim_files_json "$root" "${these[@]}"
@@ -424,21 +424,21 @@ _wim_lint_records() {
   local noun="$1" what="$2" root="$3" ref rel
   shift 3
   LINT=() WM_PREFIX=""
-  for rel in ${WM_NODOC[@]+"${WM_NODOC[@]}"}; do
+  for rel in "${WM_NODOC[@]}"; do
     _lint "$rel" 1 frontmatter error "no front matter: the file opens with --- and its fields"
   done
-  for rel in ${WM_OPEN[@]+"${WM_OPEN[@]}"}; do
+  for rel in "${WM_OPEN[@]}"; do
     _lint "$rel" 1 frontmatter error "the front matter never closes (no second ---)"
   done
   local -a rels=()
   if [[ "$noun" == item ]]; then
-    for ref in ${ITEMS[@]+"${ITEMS[@]}"}; do _wim_lint_item "$ref"; rels+=("${I_FILE[$ref]}"); done
+    for ref in "${ITEMS[@]}"; do _wim_lint_item "$ref"; rels+=("${I_FILE[$ref]}"); done
   else
-    for ref in ${UNITS[@]+"${UNITS[@]}"}; do _wim_lint_unit "$ref"; rels+=("${U_FILE[$ref]}"); done
+    for ref in "${UNITS[@]}"; do _wim_lint_unit "$ref"; rels+=("${U_FILE[$ref]}"); done
   fi
-  rels+=(${WM_NODOC[@]+"${WM_NODOC[@]}"} ${WM_OPEN[@]+"${WM_OPEN[@]}"})
+  rels+=("${WM_NODOC[@]}" "${WM_OPEN[@]}")
   _wim_findings || true
-  for rel in ${rels[@]+"${rels[@]}"}; do
+  for rel in "${rels[@]}"; do
     [[ " ${LINT[*]} " == *"$rel$US"* ]] || anfs_finding "$rel" "$noun" ok "$what" file="$rel"
   done
   WM_NODOC=() WM_OPEN=()

@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # pmm's finalize step, run as root at the end of every build: make the disk a clean image that a
 # VM, a cloud or a hypervisor can boot as a new machine.
 set -euo pipefail

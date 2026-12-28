@@ -42,7 +42,7 @@ listen_setup() {
 listen_teardown() {
   local p f
   for f in "$T"/l*.pid; do [[ -f "$f" ]] && PIDS+=("$(cat "$f")"); done
-  for p in ${PIDS[@]+"${PIDS[@]}"}; do kill "$p" 2>/dev/null || true; done
+  for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done
   chmod -R u+w "$XDG_STATE_HOME" 2>/dev/null || true
 }
 

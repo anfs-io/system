@@ -262,16 +262,16 @@ cmd_session_create() {
   # the names live anywhere on the host: the new one clashes with none
   _agm_sessions "$host"; _agm_session_names; _agm_name_new "$ANFS_SCOPE_SID" "$REPLY"; name="$REPLY"
   _agm_labels "$ANFS_SCOPE_SPACE" "$h" "$model"
-  local -a run=("$cmd" ${margs[@]+"${margs[@]}"})
+  local -a run=("$cmd" "${margs[@]}")
   # --shell: through your interactive login shell, so what only it defines applies (a
   # secrets wrapper handing a harness its keys)
   if [[ "${CLI_OPT[shell]:-false}" == true ]]; then
     local line="" w q="'" b='\'
-    for w in "${AGM_HCMD[$h]}" ${margs[@]+"${margs[@]}"}; do line+="${line:+ }'${w//$q/$q$b$q$q}'"; done
+    for w in "${AGM_HCMD[$h]}" "${margs[@]}"; do line+="${line:+ }'${w//$q/$q$b$q$q}'"; done
     run=("${SHELL:-/bin/zsh}" -lic "$line")
   fi
   if _agm_dry; then _agm_session_new_plan "$h" "$name" "$dir" "${run[@]}"; return 0; fi
-  "$host" start "$name" --cwd "$dir" ${keep[@]+"${keep[@]}"} "${AGM_LABELS[@]}" -- "${run[@]}" </dev/null >/dev/null ||
+  "$host" start "$name" --cwd "$dir" "${keep[@]}" "${AGM_LABELS[@]}" -- "${run[@]}" </dev/null >/dev/null ||
     anfs_fail 1 "$AGM_HOST could not start $h in $ANFS_SCOPE_SPACE"
   # start, from agm, for a harness whose adapter does not run it: the hook's text goes in as the
   # session's first input once it stops working
@@ -462,7 +462,7 @@ cmd_session_watch() {
     PREV[$name]="$word"
     [[ -n "$ev" ]] || continue
     friendly="" coord=""
-    _agm_sessions "$host" ${find[@]+"${find[@]}"}
+    _agm_sessions "$host" "${find[@]}"
     while IFS=$'\t' read -r f n st cr o p h c m; do [[ "$n" != "$name" ]] || { friendly="$f"; [[ "$c" != yes ]] || coord="$p"; }; done <<< "$AGM_SESS"
     anfs_item "${friendly:-$name}" "$ev" "$word${dir:+ in $dir}"
     [[ -z "$dir" || ! -d "$dir" ]] || ( cd -- "$dir" && "$0" hook run "$ev" --dir "$dir" </dev/null >/dev/null 2>&1 ) || true
@@ -476,7 +476,7 @@ cmd_session_watch() {
     fi
     # ended (the program quit, hc kill): what it left running goes with it
     if [[ "$ev" == stop ]]; then _agm_session_sweep "$name"; [[ -z "$REPLY" ]] || anfs_item "${friendly:-$name}" swept "ended what it left running: $REPLY"; fi
-  done < <("$host" watch ${find[@]+"${find[@]}"})
+  done < <("$host" watch "${find[@]}")
   return 1
 }
 

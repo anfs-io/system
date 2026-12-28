@@ -221,7 +221,7 @@ _dev_load() {
   DEV_LOADED=true
   local row alias name dir id i
   ANFS_RESOLVE_MARKER=device.yml ANFS_NAME_NEST=false anfs_sources devices
-  for i in ${ANFS_SRC_NAMES[@]+"${!ANFS_SRC_NAMES[@]}"}; do
+  for i in "${!ANFS_SRC_NAMES[@]}"; do
     [[ "${ANFS_SRC_RESOLVE[$i]:-auto}" == auto ]] || D_OFF[${ANFS_SRC_NAMES[$i]}]=1
   done
   while IFS='|' read -r alias name dir; do
@@ -432,7 +432,7 @@ cmd_list() {
   _dev_load
   local id
   {
-    for id in ${D_IDS[@]+"${D_IDS[@]}"}; do
+    for id in "${D_IDS[@]}"; do
       _joins_text "$id"
       anfs_row "$id" "${D_STATUS[$id]}" "${D_OWNER[$id]:-}" "${D_OS[$id]:-}" "$REPLY" "${D_NAME[$id]}" \
         "${D_SRC[$id]}" "${D_TS[$id]:-}" "${D_SSH[$id]:-}" "${D_BUS[$id]:-}" "${D_FILE[$id]}"
@@ -670,7 +670,7 @@ _find_join() {
   local spec="$1" hub="$2" states="$3" id i
   local -a hits=()
   _dev_load
-  for id in ${D_IDS[@]+"${D_IDS[@]}"}; do
+  for id in "${D_IDS[@]}"; do
     [[ "$id" == "$spec" || "${D_NAME[$id]}" == "$spec" ]] || continue
     _joins "$id"
     for i in "${!J_HUB[@]}"; do
@@ -766,7 +766,7 @@ cmd_revoke() {
   anfs_item "$id" revoked "$($all && echo "every join" || echo "$hub")${sha:+ ($sha)}"
   # the node leaves the tailnet when no record here has a join of this device still active
   _dev_reload
-  for i in ${D_IDS[@]+"${D_IDS[@]}"}; do
+  for i in "${D_IDS[@]}"; do
     [[ "${D_NAME[$i]}" == "${D_NAME[$id]}" ]] || continue
     _joins "$i"
     for at in "${!J_STATE[@]}"; do [[ "${J_STATE[$at]}" != active ]] || left=$((left + 1)); done
@@ -805,7 +805,7 @@ cmd___bus() {
   _this_host; host="$REPLY"
   _dev_load
   _bus_pub && pub="$REPLY"
-  for id in ${D_IDS[@]+"${D_IDS[@]}"}; do
+  for id in "${D_IDS[@]}"; do
     [[ "${D_STATUS[$id]}" != explicit && "${D_TAG[$id]:-}" == map ]] || continue
     _joins "$id"
     for i in "${!J_HUB[@]}"; do
@@ -831,7 +831,7 @@ cmd___bus() {
     printf '{"host": "%s", "key": %s, "seed": %s, "leaves": [' "$host" \
       "$([[ -n "$pub" ]] && printf '"%s"' "$pub" || echo null)" "$([[ -s "$seed" ]] && _json_str "$seed" || echo null)"
     local sep=""
-    for d in ${l_order[@]+"${l_order[@]}"}; do
+    for d in "${l_order[@]}"; do
       printf '%s{"device": "%s", "key": "%s", "spaces": %s, "names": %s, "records": %s}' "$sep" "$d" "${l_key[$d]}" \
         "$(_json_csv "$(_uniq_csv "${l_ids[$d]}")")" "$(_json_csv "${l_names[$d]}")" "$(_json_csv "${l_recs[$d]}")"
       sep=", "
@@ -839,7 +839,7 @@ cmd___bus() {
     printf '], "hubs": ['
     sep=""
     local h
-    for h in ${hubs[@]+"${hubs[@]}"}; do
+    for h in "${hubs[@]}"; do
       IFS='|' read -r d ids i id <<< "$h"
       printf '%s{"hub": "%s", "spaces": %s, "names": %s, "record": "%s"}' "$sep" "$d" "$(_json_csv "$ids")" "$(_json_csv "$i")" "$id"
       sep=", "
@@ -853,7 +853,7 @@ _json_csv() {
   local -a a=()
   local out="" x
   IFS=',' read -ra a <<< "$1"
-  for x in ${a[@]+"${a[@]}"}; do [[ -z "$x" ]] || out+="${out:+, }$(_json_str "$x")"; done
+  for x in "${a[@]}"; do [[ -z "$x" ]] || out+="${out:+, }$(_json_str "$x")"; done
   printf '[%s]' "$out"
 }
 _uniq_csv() { tr ',' '\n' <<< "$1" | awk 'NF && !seen[$0]++' | paste -sd, -; }
@@ -888,7 +888,7 @@ _dev_at() {
   real="$dir"
   [[ -z "${ANFS_VALIDATE_TREE:-}" || "$dir" != "$ANFS_VALIDATE_TREE"/* ]] || real="$ANFS_VALIDATE_REAL${dir#"$ANFS_VALIDATE_TREE"}"
   parent="${real%/*}"
-  for j in ${ANFS_SRC_NAMES[@]+"${!ANFS_SRC_NAMES[@]}"}; do
+  for j in "${!ANFS_SRC_NAMES[@]}"; do
     kd=$(cd -P -- "${ANFS_SRC_KDIRS[$j]}" 2>/dev/null && pwd -P) || continue
     [[ "$kd" == "$parent" ]] || continue
     id="${ANFS_SRC_NAMES[$j]}/${real##*/}"
@@ -914,7 +914,7 @@ cli_validate_device() {
   local -A by_key=() want=()
   _dev_load
   if (( $# == 0 )); then
-    ids=(${D_IDS[@]+"${D_IDS[@]}"})
+    ids=("${D_IDS[@]}")
   else
     for a in "$@"; do
       if _dvm_path_arg "$a"; then _dev_at "$a" || continue
@@ -926,7 +926,7 @@ cli_validate_device() {
       want[$REPLY]=1
     done
   fi
-  for id in ${ids[@]+"${ids[@]}"}; do
+  for id in "${ids[@]}"; do
     f="${D_FILE[$id]}" src="${D_SRC[$id]}"
     if [[ -n "${D_ERR[$id]:-}" ]]; then _vf "$id" record fail "does not parse: ${D_ERR[$id]}" file="$f"; continue; fi
     case "${D_TAG[$id]:-}" in
@@ -975,18 +975,18 @@ cli_validate_device() {
     done
   done
   # a bus key two hosts claim (every record's, a path's in place of its source's)
-  for id in ${D_IDS[@]+"${D_IDS[@]}"}; do
+  for id in "${D_IDS[@]}"; do
     [[ -z "${D_BUS[$id]:-}" ]] || by_key[${D_BUS[$id]}]+="${by_key[${D_BUS[$id]}]:+ }${D_NAME[$id]}"
   done
   for k in "${!by_key[@]}"; do
     local -a who=()
     read -ra who <<< "${by_key[$k]}"
     [[ "$(printf '%s\n' "${who[@]}" | sort -u | wc -l | tr -d ' ')" -le 1 ]] && continue
-    for id in ${ids[@]+"${ids[@]}"}; do
+    for id in "${ids[@]}"; do
       [[ "${D_BUS[$id]:-}" == "$k" ]] && _vf "$id" bus fail "its bus key is claimed by more than one device: ${by_key[$k]}" file="${D_FILE[$id]}" field=identities.bus
     done
   done
-  for id in ${ids[@]+"${ids[@]}"}; do
+  for id in "${ids[@]}"; do
     [[ -n "${DVM_V_BAD[$id]:-}" ]] || anfs_finding "$id" record ok "a host's record: owner, identities and joins as dvm reads them" file="${D_FILE[$id]}"
   done
 }

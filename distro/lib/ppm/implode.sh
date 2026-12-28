@@ -38,7 +38,7 @@ cmd_implode() {
 
   local -a order=()
   collect_repos
-  _implode_order ${installed[@]+"${installed[@]}"}
+  _implode_order "${installed[@]}"
 
   if $dry_run || ! $yes; then
     _implode_plan
@@ -53,12 +53,12 @@ cmd_implode() {
   local qualified rel tracked_dirs=""
   # Every directory a tracked file sits in: linking made them real, and unlinking leaves them
   # behind empty
-  for qualified in ${order[@]+"${order[@]}"}; do
+  for qualified in "${order[@]}"; do
     while IFS= read -r rel; do
       [[ "$rel" == */* ]] && tracked_dirs="$tracked_dirs${rel%/*}"$'\n'
     done < <(meta_installed_files "${qualified%%/*}" "${qualified#*/}")
   done
-  for qualified in ${order[@]+"${order[@]}"}; do
+  for qualified in "${order[@]}"; do
     repo="${qualified%%/*}" pkg="${qualified#*/}"
     if find_package_dir "$qualified" >/dev/null 2>&1; then
       remover "$qualified"
@@ -107,7 +107,7 @@ cmd_implode() {
 _implode_plan() {
   local qualified repo pkg rel link
   local -a present=()
-  for qualified in ${order[@]+"${order[@]}"}; do
+  for qualified in "${order[@]}"; do
     if find_package_dir "$qualified" >/dev/null 2>&1; then
       present+=("$qualified")
     else
@@ -159,7 +159,7 @@ _implode_order() {
     done
     # A dependency cycle among what is left: remove the rest in any order
     $progress || { order+=("${next[@]}"); break; }
-    pending=(${next[@]+"${next[@]}"})
+    pending=("${next[@]}")
   done
 }
 

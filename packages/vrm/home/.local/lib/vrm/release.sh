@@ -208,7 +208,7 @@ _vr_key() {
 _vr_candidates() {
   local i d
   gitsrc_collect
-  for i in ${GITSRC_NAMES[@]+"${!GITSRC_NAMES[@]}"}; do
+  for i in "${!GITSRC_NAMES[@]}"; do
     d=$(gitsrc_dir "${GITSRC_NAMES[$i]}" 2>/dev/null) || continue
     [[ -d "$d" ]] && printf '%s\n' "$d"
   done

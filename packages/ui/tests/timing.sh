@@ -52,7 +52,7 @@ request() {
   local trace span out
   trace=$(hex 16) span=$(hex 8)
   out=$(curl -sS -o /dev/null --max-time 120 -w '%{time_total} %{http_code}' \
-    -H "traceparent: 00-$trace-$span-01" ${headers[@]+"${headers[@]}"} "$1" 2>/dev/null) || out="${out:-0} 000"
+    -H "traceparent: 00-$trace-$span-01" "${headers[@]}" "$1" 2>/dev/null) || out="${out:-0} 000"
   awk -v o="$out" -v t="$trace" 'BEGIN { split(o, f, " "); printf "%d %s %s\n", f[1] * 1000 + 0.5, f[2], t }'
 }
 

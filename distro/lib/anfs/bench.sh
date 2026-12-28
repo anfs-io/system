@@ -97,7 +97,7 @@ anfs_bench_run() {
     mkdir -p -- "$fx/$name"
     err=$(mktemp "${TMPDIR:-/tmp}/anfs-bench.XXXXXX")
     rc=0
-    rows=$(ANFS_LIB="$lib" ${to[@]+"${to[@]}"} "$pkg/bench/run" -r "$runs" -d "$fx/$name" ${sz[@]+"${sz[@]}"} </dev/null 2>"$err") || rc=$?
+    rows=$(ANFS_LIB="$lib" "${to[@]}" "$pkg/bench/run" -r "$runs" -d "$fx/$name" "${sz[@]}" </dev/null 2>"$err") || rc=$?
     if (( rc != 0 )); then
       anfs_warn "bench: $name's bench/run exits $rc: $(tail -1 "$err")"
     fi

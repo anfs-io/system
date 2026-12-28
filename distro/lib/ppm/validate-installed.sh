@@ -33,7 +33,7 @@ cli_validate_installed() {
   local -A order=() held=() lists=() total=() home_of=()
 
   collect_repos 2>/dev/null || true
-  for n in ${REPO_NAMES[@]+"${!REPO_NAMES[@]}"}; do order[${REPO_NAMES[$n]}]=$n; done
+  for n in "${!REPO_NAMES[@]}"; do order[${REPO_NAMES[$n]}]=$n; done
   for tr in "$PPM_INSTALLED_DIR"/*/*.yml; do
     [[ -f "$tr" ]] || continue
     if (( $# )); then

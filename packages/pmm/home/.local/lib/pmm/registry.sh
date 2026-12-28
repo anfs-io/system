@@ -286,7 +286,7 @@ cmd_image_list() {
       "$B_KEY" "$B_DISK" "$B_BACKEND" "$B_USER" "$B_SSHKEY" "$B_TESTED"
   }
   {
-    for id in ${ids[@]+"${ids[@]}"}; do
+    for id in "${ids[@]}"; do
       name=$(img_name "$id")
       if [[ "$(canon "$name")" != "$id" ]]; then
         anfs_row "$name" "$id" shadowed "" "" "" "" "" "$(img_backend "$id")" "" "" ""
@@ -401,9 +401,9 @@ cmd_image_show() {
     esac
   done <<< "$plan"
   mapfile -t items < <(img_chain "$id" 2>/dev/null | tail -n +2)
-  anfs_items from ${items[@]+"${items[@]}"}
+  anfs_items from "${items[@]}"
   mapfile -t items < <(img_arches "$id")
-  anfs_items arch ${items[@]+"${items[@]}"}
+  anfs_items arch "${items[@]}"
   # the steps' paths line up after the longest name
   while IFS="$ANFS_US" read -r kind a b; do
     [[ "$kind" != step || ${#a} -le $w ]] || w=${#a}
@@ -443,7 +443,7 @@ cmd_image_show() {
     a=$(meta_get "$bname" "$arch" .parent.id)
     [[ -z "$a" ]] || anfs_field parent "$a" "$(meta_get "$bname" "$arch" .parent.cache_key)"
     mapfile -t items < <(holders_of "$name" "$arch")
-    anfs_items held ${items[@]+"${items[@]}"}
+    anfs_items held "${items[@]}"
     a=$(meta_get "$bname" "$arch" .imported.at)
     [[ -z "$a" ]] || anfs_field imported "$a" "$(meta_get "$bname" "$arch" .imported.from)"
     if ! build_is_current "$id" "$arch" "$key"; then
@@ -578,30 +578,30 @@ cmd_image_prune() {
   # the plan: -n's, and before the question (asked when disks go)
   if plan_dry || { [[ ${#disks[@]} -gt 0 ]] && ! ${CLI_OPT[yes]:-false}; }; then
     plan_head "$(plan_cmd)"
-    for d in ${disks[@]+"${disks[@]}"}; do
+    for d in "${disks[@]}"; do
       plan_line delete "$(tilde "$d") (superseded: no build's current disk, and nothing is on it), and its UEFI vars"
     done
-    for f in ${records[@]+"${records[@]}"}; do
+    for f in "${records[@]}"; do
       plan_line delete "$(tilde "$f") (the record of a shadowed resource that is gone)"
     done
-    for f in ${gone[@]+"${gone[@]}"}; do
+    for f in "${gone[@]}"; do
       plan_line delete "$(tilde "$f") (the record of a resource that is gone; the name's builds are another organisation's)"
     done
-    for d in ${works[@]+"${works[@]}"}; do
+    for d in "${works[@]}"; do
       plan_line delete "$(tilde "${d%/}") (a build workspace no build is running in)"
     done
     [[ ${#disks[@]} -gt 0 || ${#records[@]} -gt 0 || ${#gone[@]} -gt 0 || ${#works[@]} -gt 0 ]] || plan_line keep "everything: nothing is superseded"
     if plan_dry; then plan_tail; return 0; fi
   fi
   [[ ${#disks[@]} -eq 0 ]] || confirm "prune deletes ${#disks[@]} superseded build disks" "Delete them?"
-  for f in ${records[@]+"${records[@]}"}; do rm -f "$f"; done
-  for d in ${disks[@]+"${disks[@]}"}; do
+  for f in "${records[@]}"; do rm -f "$f"; done
+  for d in "${disks[@]}"; do
     echo "Deleting $(tilde "$d")"
     rm -f "$d" "${d%.qcow2}-efivars.fd"
   done
-  for d in ${works[@]+"${works[@]}"}; do rm -rf "$d"; done
+  for d in "${works[@]}"; do rm -rf "$d"; done
   # a gone build's record once nothing is on its disks, then its directories left empty
-  for f in ${gone[@]+"${gone[@]}"}; do
+  for f in "${gone[@]}"; do
     compgen -G "${f%/*}/*.qcow2" >/dev/null && continue
     rm -f "$f" "${f%/*}"/*-efivars.fd
     rmdir "${f%/*}" "${f%/*/*}" "${f%/*/*/*}" 2>/dev/null || true
