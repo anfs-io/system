@@ -49,7 +49,7 @@ cmd___migrate() {
       anfs_item "$(anfs_display "$new")" kept "no source defines $name: its definition is not recorded (pcm up records it)"
     fi
   done
-  anfs_migrate_dry || rmdir -- "$old" 2>/dev/null || true
+  anfs_migrate_dry || anfs_migrate_rmdir "$old" || true
   # the records naming the old place (the snapshots' and upgrades' manifests)
   local f n=0
   if [[ -s "${ANFS_MIGRATE_MAP:-/nonexistent}" ]]; then

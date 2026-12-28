@@ -47,6 +47,17 @@ setup() {
   [ ! -s "$ANFS_MIGRATE_MAP" ]
 }
 
+@test "the old root holding only Finder's .DS_Store: it goes with it (anfs-384f5); a person's file there stays" {
+  : > "$OLD/.DS_Store"
+  run wsm __migrate
+  [ "$status" -eq 0 ]
+  [ ! -e "$OLD" ] || { ls -A "$OLD"; false; }
+  mkdir -p "$OLD/again" && : > "$OLD/.DS_Store" && echo n > "$OLD/notes.txt"
+  run wsm __migrate
+  [ -f "$OLD/notes.txt" ] && [ -f "$OLD/.DS_Store" ]
+  [[ "$output" == *"still holds something"* ]] || { echo "$output"; false; }
+}
+
 @test "an organisation's spaces/ there already, not empty: refused, nothing of it moved" {
   mkdir -p "$ORGS/acme/spaces/x"
   run wsm __migrate

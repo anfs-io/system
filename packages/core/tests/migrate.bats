@@ -190,3 +190,41 @@ old_host() {
   run --separate-stderr "$ANFS" migrate -y </dev/null
   [ "$status" -eq 0 ] || { echo "$output"; echo "$stderr"; false; }
 }
+
+@test "migrate: an old place holding only Finder's litter goes with it; validate counts it empty (anfs-384f5)" {
+  old_host
+  : > "$D/spaces/.DS_Store"; : > "$D/jobs/.DS_Store"
+  [[ "$(uname -s)" != Darwin ]] || : > "$D/spaces/._o1"
+  # a target holding only litter is empty: used
+  mkdir -p "$O/o2/spaces" && : > "$O/o2/spaces/.DS_Store"
+  run --separate-stderr "$ANFS" migrate -y </dev/null
+  [ "$status" -eq 0 ] || { echo "$output"; echo "$stderr"; false; }
+  [ ! -e "$D/spaces" ] && [ ! -e "$D/jobs" ] && [ -f "$O/o2/spaces/web/space.yml" ]
+  # left at an old place but litter: no layout fail, no jobs cache warning
+  mkdir -p "$D/spaces" "$HOME/.cache/anfs/jobs"
+  : > "$D/spaces/.DS_Store"; : > "$HOME/.cache/anfs/jobs/.DS_Store"
+  ANFS_TABLE= run --separate-stderr "$ANFS" validate installed --json </dev/null
+  [ "$(jq -r '[.[] | select(.rule == "layout") | "\(.status) \(.thing)"] | join(",")' <<< "$output")" = "ok layout" ] || { echo "$output"; false; }
+  # anything else there still fails (a ._ file is a file but on macOS)
+  : > "$D/spaces/notes.txt"
+  ANFS_TABLE= run --separate-stderr "$ANFS" validate installed --json </dev/null
+  [ "$(jq -r '[.[] | select(.rule == "layout" and .status == "fail") | .thing] | join(" ")' <<< "$output")" = "~/.local/share/anfs/spaces" ]
+}
+
+@test "anfs_migrate_empty: .DS_Store anywhere, ._ files on macOS only, a directory or link never litter" {
+  source "$LIB/bash.sh"; source "$LIB/paths.sh"; source "$LIB/log.sh"; source "$LIB/migrate.sh"
+  mkdir -p "$T/e"
+  anfs_migrate_empty "$T/e"
+  : > "$T/e/.DS_Store"
+  anfs_migrate_empty "$T/e"
+  : > "$T/e/._x"
+  _ANFS_MIGRATE_OS=Darwin anfs_migrate_empty "$T/e"
+  ! _ANFS_MIGRATE_OS=Linux anfs_migrate_empty "$T/e"
+  rm "$T/e/._x"; mkdir "$T/e/.DS_Store.d"
+  ! anfs_migrate_empty "$T/e"
+  rmdir "$T/e/.DS_Store.d"; ln -s /nonexistent "$T/e/._y"
+  ! _ANFS_MIGRATE_OS=Darwin anfs_migrate_empty "$T/e"
+  rm "$T/e/._y"
+  anfs_migrate_rmdir "$T/e"
+  [ ! -e "$T/e" ]
+}

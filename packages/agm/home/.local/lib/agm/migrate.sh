@@ -79,9 +79,9 @@ cmd___migrate() {
     [[ -d "$d" ]] || continue
     d="${d%/}" job="${d##*/}"
     [[ "$job" != .numbers.lock ]] || { anfs_migrate_dry || rm -rf -- "$d"; continue; }
-    if [[ ! -f "$d/.job.yml" && -z "$(ls -A -- "$d" 2>/dev/null)" ]]; then
+    if [[ ! -f "$d/.job.yml" ]] && anfs_migrate_empty "$d"; then
       if anfs_migrate_dry; then anfs_item "$(anfs_display "$d")" remove "empty, no job: it goes"
-      else rmdir -- "$d" && anfs_item "$(anfs_display "$d")" removed "empty, no job"; fi
+      else anfs_migrate_rmdir "$d" && anfs_item "$(anfs_display "$d")" removed "empty, no job"; fi
       continue
     fi
     if ! _agm_mig_org "$d"; then
@@ -130,6 +130,6 @@ cmd___migrate() {
     [[ -d "$old/$job" ]] && continue
     anfs_item "$(anfs_display "$d")" kept "no job has it: a cache, remove it when it is not wanted"
   done
-  anfs_migrate_dry || rmdir -- "$old" "$oldc" 2>/dev/null || true
+  anfs_migrate_dry || anfs_migrate_rmdir "$old" "$oldc" || true
   return "$rc"
 }

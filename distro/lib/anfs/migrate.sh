@@ -51,6 +51,39 @@ declare -F _anfs_link_text >/dev/null || source "${BASH_SOURCE[0]%/*}/link.sh"
 
 # --- For a step -----------------------------------------------------------------------------------
 
+# 0 when directory <dir> holds nothing but a file manager's litter, or nothing: Finder's .DS_Store
+# (the one name the library skips anywhere), and on macOS its AppleDouble ._<name> files (elsewhere
+# a ._ file is a file). An old place holding only that is empty: moved from, it goes with its litter.
+# Usage: anfs_migrate_empty <dir>
+anfs_migrate_empty() {
+  local e b
+  [[ -d "$1" && ! -L "$1" ]] || return 1
+  [[ -n "${_ANFS_MIGRATE_OS:-}" ]] || _ANFS_MIGRATE_OS=$(uname -s 2>/dev/null || echo unknown)
+  for e in "$1"/* "$1"/.[!.]* "$1"/..?*; do
+    [[ -e "$e" || -L "$e" ]] || continue
+    [[ -f "$e" && ! -L "$e" ]] || return 1
+    b="${e##*/}"
+    [[ "$b" == .DS_Store ]] && continue
+    [[ "$b" == ._?* && "$_ANFS_MIGRATE_OS" == Darwin ]] && continue
+    return 1
+  done
+  return 0
+}
+
+# Remove directory <dir> when it is empty but for litter (anfs_migrate_empty), the litter with it;
+# 1 when anything else is there (it stays). Each <dir> in turn.
+# Usage: anfs_migrate_rmdir <dir>...
+anfs_migrate_rmdir() {
+  local rc=0
+  while (( $# > 1 )); do anfs_migrate_rmdir "$1" || rc=1; shift; done
+  (( $# )) || return "$rc"
+  local e
+  anfs_migrate_empty "$1" || return 1
+  for e in "$1"/.DS_Store "$1"/._?*; do [[ -f "$e" && ! -L "$e" ]] && rm -f -- "$e"; done
+  rmdir -- "$1" 2>/dev/null && return "$rc"
+  return 1
+}
+
 # 0 under -n (ANFS_MIGRATE_DRY, or CLI_OPT[dry-run])
 anfs_migrate_dry() { [[ "${ANFS_MIGRATE_DRY:-${CLI_OPT[dry-run]:-false}}" == true ]]; }
 
@@ -63,8 +96,8 @@ anfs_migrate_move() {
   [[ -e "$old" || -L "$old" ]] || return 0
   [[ "$old" != "$new" ]] || return 0
   if [[ -e "$new" || -L "$new" ]]; then
-    if [[ -d "$new" && ! -L "$new" && -z "$(ls -A -- "$new" 2>/dev/null)" ]]; then
-      anfs_migrate_dry || rmdir -- "$new" || { anfs_item "$(anfs_display "$old")" failed "could not use $(anfs_display "$new")"; return 1; }
+    if anfs_migrate_empty "$new"; then
+      anfs_migrate_dry || anfs_migrate_rmdir "$new" || { anfs_item "$(anfs_display "$old")" failed "could not use $(anfs_display "$new")"; return 1; }
     else
       anfs_item "$(anfs_display "$old")" refused "$(anfs_display "$new") is there already: move one into the other first"
       return 1
@@ -76,8 +109,8 @@ anfs_migrate_move() {
     mkdir -p -- "${new%/*}" && mv -- "$old" "$new" ||
       { anfs_item "$(anfs_display "$old")" failed "could not move it to $(anfs_display "$new")"; return 1; }
     anfs_item "$(anfs_display "$old")" moved "-> $(anfs_display "$new")${what:+ ($what)}"
-    # the parent left empty (spaces/<org> moved: spaces/) goes
-    rmdir -- "${old%/*}" 2>/dev/null || true
+    # the parent left empty, or holding only litter (spaces/<org> moved: spaces/), goes
+    anfs_migrate_rmdir "${old%/*}" || true
   fi
   _anfs_migrate_map_add "$old" "$new"
 }
@@ -447,12 +480,12 @@ anfs_migrate_layout_rows() {
   done
   for k in sources services apps; do [[ -n "${inst[$k]:-}" ]] || other[$k]=1; done
   for d in "$ANFS_DATA_HOME/spaces" "$ANFS_DATA_HOME/jobs"; do
-    [[ -d "$d" && -n "$(ls -A -- "$d" 2>/dev/null)" ]] || continue
+    [[ -d "$d" ]] && ! anfs_migrate_empty "$d" || continue
     anfs_finding "$(anfs_display "$d")" layout fail "an old place, not empty: what an organisation runs is under organizations/<org>/" fix="anfs migrate"
     bad=1
   done
-  if [[ -d "$ANFS_CACHE_HOME/jobs" && -n "$(ls -A -- "$ANFS_CACHE_HOME/jobs" 2>/dev/null)" ]]; then
-    n=$(ls -A -- "$ANFS_CACHE_HOME/jobs" | wc -l | tr -d ' ')
+  if [[ -d "$ANFS_CACHE_HOME/jobs" ]] && ! anfs_migrate_empty "$ANFS_CACHE_HOME/jobs"; then
+    n=$(ls -A -- "$ANFS_CACHE_HOME/jobs" | grep -v -x -e '\.DS_Store' -e '\._.*' | wc -l | tr -d ' ')
     anfs_finding "$(anfs_display "$ANFS_CACHE_HOME/jobs")" layout warn "an old place: $n job scratch director$( ((n == 1)) && echo y || echo ies) no job has (a cache: remove them)"
   fi
   for base in "$ANFS_DATA_HOME" "$ANFS_CACHE_HOME"; do

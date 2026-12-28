@@ -7275,9 +7275,10 @@ cmd___migrate() {
     anfs_space_dir "$org"
     anfs_migrate_move "$d" "$REPLY" "$org's spaces, clones and files" || rc=1
   done
-  # the old root, left empty (a file there is the person's: said, never removed)
+  # the old root, left empty or holding only litter (.DS_Store; a file there is the person's: said,
+  # never removed)
   if [[ -d "$old" ]] && ! anfs_migrate_dry; then
-    rmdir -- "$old" 2>/dev/null || anfs_warn "$(_display "$old") still holds something no organisation's: look at it"
+    anfs_migrate_rmdir "$old" || anfs_warn "$(_display "$old") still holds something no organisation's: look at it"
   fi
   return "$rc"
 }
