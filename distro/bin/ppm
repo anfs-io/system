@@ -358,7 +358,7 @@ main() {
   fi
 
   # The options a command was given, as the variables the commands' helpers read by name
-  # through bash's dynamic scoping (install.sh, which sources the same helpers under bash 3.2,
+  # through bash's dynamic scoping (install.sh, which sources the same helpers before the floor,
   # sets them the same way). cli_before_command fills them in once the line is read.
   local config=false force=false reinstall=false skip_deps=false yes=false dry_run=false
 

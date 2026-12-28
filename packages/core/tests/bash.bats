@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # lib/anfs/bash.sh: the bash floor. An entry point started under an older bash re-execs under one
-# that meets the floor, or stops with exit 69. Also checks that the bootstrap set (what runs on a
-# vanilla Mac before Homebrew's bash exists) still parses under that older bash.
+# that meets the floor, or stops with exit 69, and puts the floor's bash first on PATH for its
+# children. The bootstrap set (lib/anfs/bootstrap.list) is bash-floor.bats's.
 # Run: bats packages/core/tests/
 #
 # The re-exec cases need a bash below the floor, which is macOS's /bin/bash; elsewhere they skip.
@@ -147,14 +147,8 @@ brew_prefix() {
   (( n >= 7 ))
 }
 
-@test "the bootstrap set parses under the older bash" {
-  need_old_bash
-  local f
-  for f in install.sh distro/lib/anfs/{bash,job,platform,link,manifest,files}.sh \
-           distro/lib/ppm/{core,platform,file,installer}.sh; do
-    "$OLD" -n "$REPO/$f" || { echo "$f does not parse under $("$OLD" -c 'echo $BASH_VERSION')"; return 1; }
-  done
-}
+# The bootstrap set's own checks (each in lib/anfs/bootstrap.list parses under the older bash):
+# bash-floor.bats
 
 @test "every lib/anfs file parses under the floor" {
   local f n=0

@@ -812,7 +812,12 @@ cli_validate_container() {
       services+=("$id")
     done
   fi
-  for svc in ${services[@]+"${services[@]}"}; do _pcm_v_container "$svc"; done
+  for svc in "${services[@]}"; do
+    _pcm_v_container "$svc"
+    # the bash floor's rules over its hooks and tests (core's validate.sh, anfs-s6ld2); a
+    # project's directory is the person's code, never looked at
+    is_project "$svc" || anfs_validate_bash "$(pcm_v_thing "$svc")" "${_pcm_v_dir[$svc]:-$(svc_dir "$svc")}"
+  done
   return 0
 }
 

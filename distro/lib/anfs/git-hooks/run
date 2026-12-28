@@ -36,7 +36,7 @@ if [ -z "$_anfs_lib" ] && _anfs_lib=$(command -v anfs); then
   done
   _anfs_lib=${_anfs_lib%/*/*}/lib/anfs
 fi
-# The bash floor: git starts this with whatever bash PATH finds (lib/anfs/bash.sh)
+# The bash floor: git starts this with the bash PATH finds, macOS's 3.2 too (lib/anfs/bash.sh)
 # shellcheck source=/dev/null
 if [[ -f "$_anfs_lib/bash.sh" ]]; then source "$_anfs_lib/bash.sh"; fi
 

@@ -355,3 +355,48 @@ anfs_validate_tools() {
   done
   rm -rf -- "$dir"
 }
+
+# The bash floor's rules (anfs-s6ld2), over the files of each <dir> or <file>, as rows for <thing>:
+#   bash.shebang    a /bin/bash shebang in a file that runs on the host (on a Mac that bash is 3.2),
+#                   a test's fake written with one too: a script names `#!/usr/bin/env bash`,
+#                   which the floor makes 5.2 (lib/anfs/bash.sh puts Homebrew's bash first on
+#                   PATH). A machine image's files (images/) run in its guest: never looked at
+#   bash.bootstrap  a file that says it keeps to the older bash (the bootstrap set's header, safe
+#                   or compatible with 3.2, a test that runs it under macOS's /bin/bash:
+#                   ANFS_BASH_CLAIM) and is not in the bootstrap set, the one list of what runs
+#                   before the floor (lib/anfs/bootstrap.list, paths in anfs/kernel)
+# Markdown is prose (the docs say what 3.2 is): never looked at. One grep for them all.
+# Usage: anfs_validate_bash <thing> <dir|file>...
+ANFS_BASH_CLAIM='BOOTSTRAP[ ]SET|3\.2[- ](safe|compatible)|[Bb]ash 3\.2 and 5|(under|with) whatever bash|keeps? to (bash )?3\.2|under (macOS.s )?(/bin/)?bash 3\.2|in bash 3\.2|macOS.s bash 3\.2|bash 3\.2"|use_bash[ ]3'
+anfs_validate_bash() {
+  local thing="$1" list="${ANFS_LIB_DIR:-${BASH_SOURCE[0]%/*}}/bootstrap.list" e hit f rest n text rule
+  shift
+  (( $# )) || return 0
+  local -a set=()
+  local -A said=()
+  if [[ -f "$list" ]]; then
+    while IFS= read -r e; do [[ -z "$e" || "$e" == "#"* ]] || set+=("$e"); done < "$list"
+  fi
+  while IFS= read -r hit; do
+    f="${hit%%:*}" rest="${hit#*:}"
+    n="${rest%%:*}" text="${rest#*:}"
+    for e in "${set[@]}"; do [[ "$f" != "$e" && "$f" != */"$e" ]] || continue 2; done
+    if [[ "$text" =~ \#!/bin/bas[h]([^a-zA-Z0-9_-]|$) ]]; then
+      [[ "$f" != */images/* ]] || continue
+      rule=bash.shebang
+    else
+      rule=bash.bootstrap
+    fi
+    [[ -z "${said[$rule$f]:-}" ]] || continue
+    said[$rule$f]=1
+    if [[ "$rule" == bash.shebang ]]; then
+      anfs_finding "$thing" "$rule" fail "${f##*/}:$n: a /bin/bash shebang is 3.2 on a Mac: #!/usr/bin/env bash (the floor, lib/anfs/bash.sh)" file="$f" line="$n"
+    else
+      anfs_finding "$thing" "$rule" fail "${f##*/}:$n: written for the older bash (3.2), and not in the bootstrap set (lib/anfs/bootstrap.list): write it for the floor, 5.2" file="$f" line="$n"
+    fi
+    said[$rule]=1
+  done < <(grep -rIHn -E "#!/bin/bas[h]([^a-zA-Z0-9_-]|\$)|$ANFS_BASH_CLAIM" --exclude='*.md' --exclude-dir=.git \
+             --exclude-dir=node_modules --exclude-dir=vendor -- "$@" 2>/dev/null)
+  [[ -n "${said[bash.shebang]:-}" ]] || anfs_finding "$thing" bash.shebang ok "no /bin/bash shebang: the floor's bash"
+  [[ -n "${said[bash.bootstrap]:-}" ]] || anfs_finding "$thing" bash.bootstrap ok "nothing written for the older bash outside the bootstrap set"
+}

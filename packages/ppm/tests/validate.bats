@@ -73,7 +73,7 @@ layers() { awk -F'\t' '$2 == "layer"' <<< "$output"; }
   pkg me mine person harness node1 comm
   run validate
   [ "$status" -eq 0 ]
-  [ "$(cut -f2 <<< "$output" | sort -u | tr '\n' ' ')" = "depends description layer package.yml " ]
+  [ "$(cut -f2 <<< "$output" | sort -u | tr '\n' ' ')" = "bash.bootstrap bash.shebang depends description layer package.yml " ]
   [ "$(layers | cut -f1,3,4 | sort)" = "$(printf '%s\n' "anfs/agentsy	ok	agents" "anfs/comm	ok	common" \
     "anfs/core1	ok	core" "anfs/fleety	ok	fleet" "anfs/harness	ok	agents-extensions" \
     "anfs/node1	ok	fleet-extensions" "me/mine	ok	person" | sort)" ]
@@ -231,7 +231,9 @@ co() {
   [ "$status" -eq 0 ]
   [ "$output" = "$(printf '%s\n' "$T/co/packages/good	package.yml	ok	parses, version 0.1.0" \
     "$T/co/packages/good	description	ok	quoted, 14 characters" \
-    "$T/co/packages/good	anfs.min	ok	min 0.4.0, at or below anfs 0.5.0")" ]
+    "$T/co/packages/good	anfs.min	ok	min 0.4.0, at or below anfs 0.5.0" \
+    "$T/co/packages/good	bash.shebang	ok	no /bin/bash shebang: the floor's bash" \
+    "$T/co/packages/good	bash.bootstrap	ok	nothing written for the older bash outside the bootstrap set")" ]
   # its --json: the group's keys
   ANFS_TABLE=json run validate "$T/co/packages/good"
   [ "$(jq -c '.[1]' <<< "$output")" = "{\"thing\":\"$T/co/packages/good\",\"rule\":\"description\",\"status\":\"ok\",\"detail\":\"quoted, 14 characters\",\"file\":\"$T/co/packages/good/package.yml\",\"line\":null,\"field\":\"description\",\"fix\":null,\"tool\":\"ppm\"}" ]
@@ -239,7 +241,7 @@ co() {
   cd "$T/co/packages"
   run validate ./good
   [ "$status" -eq 0 ]
-  [ "$(wc -l <<< "$output" | tr -d ' ')" = 3 ]
+  [ "$(wc -l <<< "$output" | tr -d ' ')" = 5 ]
 }
 
 @test "a directory: no version (ok: the freeze's), no description, one too long, not quoted, not one line; anfs.min above warns" {

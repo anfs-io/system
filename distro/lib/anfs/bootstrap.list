@@ -1,0 +1,22 @@
+# The bootstrap set (anfs-s6ld2): the one place that names what runs before Homebrew's bash exists
+# on a fresh Mac, where /bin/bash is 3.2, and so keeps to that bash. Paths in the anfs/kernel source.
+# Read by lib/anfs/validate.sh (anfs_validate_bash: a 3.2 claim anywhere else fails) and by
+# packages/core/tests/bash.bats (each parses under /bin/bash and says so in its header). A file
+# joins only when it runs before the floor (lib/anfs/bash.sh) does: install.sh and what it sources
+# (its ANFS_BOOTSTRAP_LIBS and PPM_BOOTSTRAP_LIBS), the floor itself, and the ANFS_JOB hand-over
+# every entry point's preamble runs before the floor (job.sh and its roots.sh). Everything else is
+# written for the floor, 5.2.
+
+install.sh
+distro/lib/anfs/bash.sh
+distro/lib/anfs/job.sh
+distro/lib/anfs/roots.sh
+distro/lib/anfs/platform.sh
+distro/lib/ppm/core.sh
+distro/lib/ppm/platform.sh
+
+# Their tests: they run the set on /bin/bash
+packages/core/tests/bash.bats
+packages/core/tests/bash-floor.bats
+packages/core/tests/install-brew.bats
+packages/core/tests/path.bats

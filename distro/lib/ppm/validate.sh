@@ -164,7 +164,8 @@ cli_validate_package() {
     while IFS=$'\t' read -r f meta; do FIELDS[$f]="$meta"; done < <(_ppm_v_fields "${dfiles[@]}")
     for f in "${dfiles[@]}"; do
       if ppm_pkg_id_reply "${f%/package.yml}" 2>/dev/null; then q="$REPLY"; else q="${f%/package.yml}"; fi
-      _ppm_v_manifest "$q" "$f" "${FIELDS[$f]:-!no answer from yq}" || true
+      # the bash floor's rules over its files, once its manifest parses (core's validate.sh)
+      if _ppm_v_manifest "$q" "$f" "${FIELDS[$f]:-!no answer from yq}"; then anfs_validate_bash "$q" "${f%/package.yml}"; fi
     done
     (( ${#want[@]} )) || return 0
   fi
@@ -208,6 +209,7 @@ cli_validate_package() {
   for n in "${!ids[@]}"; do
     q="${ids[$n]}" f="${files[$n]}"
     _ppm_v_manifest "$q" "$f" "${FIELDS[$f]:-!no answer from yq}" || continue
+    anfs_validate_bash "$q" "${f%/package.yml}"
     layer="${L[$q]:-}" status=ok why="" warn=""
     if [[ -z "$layer" && "${q%%/*}" != anfs ]]; then
       status=warn why="no layer: unchecked (package.yml meta: {layer: ...}; one of: $PPM_LAYERS)"
