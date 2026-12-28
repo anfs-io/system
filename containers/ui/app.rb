@@ -98,6 +98,17 @@ class App < Roda
   # The plugins' matchers and paths, Roda's from here on (and a plugin's again when it reloads)
   opts[:plugins].mount(self)
 
+  # Every kind's path, from one loop over the kinds register (anfs-54g1f; Anfs::RecordPaths):
+  # <noun>_path(param) and path(record), placed where the request is; a name a plugin declares is
+  # its own. At boot (config.ru), before the app is frozen; the tests give the fake register's
+  def self.record_paths!(kinds = nil)
+    unless kinds
+      kinds, error = Anfs::Register.read(opts[:rpc])
+      warn "anfs-ui: the kinds register could not be read (#{error}): no kind's path" if error
+    end
+    Anfs::RecordPaths.mount(self, kinds)
+  end
+
   route do |r|
     check_host_authorization!
     # Development: a plugin whose plugin.rb or lib/ changed is loaded again

@@ -11,8 +11,9 @@ require_relative "lib/fleet_ui"
 Anfs::Plugin.define("nodes", label: "Nodes") do
   nav "Nodes", "/nodes", section: :fleet, icon: :hosts
 
+  # A node's page is the kinds register's path (node_path: the ui's one loop over the kinds,
+  # anfs-54g1f)
   matcher :fleet_node, /(#{FleetUi::NAME})/
-  path(:fleet_node) { |node| "/nodes/#{node}" }
 
   routes do |r|
     r.get(true) do

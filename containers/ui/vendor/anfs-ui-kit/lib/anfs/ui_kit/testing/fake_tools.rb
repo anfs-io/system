@@ -35,7 +35,8 @@ class FakeTools < Anfs::RPC
   end
 
   # What `anfs kind list --json` answers (the kinds register: core's, then the installed
-  # packages'), as on a machine with hrm, rsm, vrm, dvm, agm, pim, dsm and wim
+  # packages'), as on a machine with hrm, rsm, vrm, dvm, agm, pim, dsm and wim (a few of their state
+  # kinds)
   CATALOG_KINDS = [
     *[%w[packages package ppm package.yml installed], %w[containers container pcm compose.yml installed],
       %w[machines machine pmm machine.yml installed], %w[images image pmm image.yml installed],
@@ -50,9 +51,14 @@ class FakeTools < Anfs::RPC
       { "kind" => kind, "type" => "resource", "noun" => noun, "tool" => tool, "manifest" => manifest,
         "package" => tool, "flags" => [] }
     end,
-    *[%w[items item wim], %w[units unit wim], %w[docs document dsm], %w[register notice dsm],
+    *[%w[items item wim], %w[units unit wim], %w[docs doc dsm], %w[register notice dsm],
       %w[questions question dsm]].map do |kind, noun, tool|
       { "kind" => kind, "type" => "record", "noun" => noun, "tool" => tool, "manifest" => nil, "package" => tool,
+        "flags" => [] }
+    end,
+    # state kinds with a page of their own (agm's: Admin's /harnesses/<name>, /jobs/<name>)
+    *[%w[harnesses harness agm], %w[jobs job agm]].map do |kind, noun, tool|
+      { "kind" => kind, "type" => "state", "noun" => noun, "tool" => tool, "manifest" => nil, "package" => tool,
         "flags" => [] }
     end
   ].freeze

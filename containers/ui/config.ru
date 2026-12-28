@@ -45,4 +45,7 @@ App.opts[:jobs] = Anfs::Jobs.new(hub: App.opts[:hub], on_finish: lambda { |owner
   owner.is_a?(Anfs::Plugin) ? owner.changed! : poller.nudge(owner.tool)
 })
 
+# Every kind's path (<noun>_path, path(record)), from the kinds register, before the app is frozen
+App.record_paths!
+
 run defined?(Unreloader) ? Unreloader : App.freeze.app

@@ -33,13 +33,13 @@ Anfs::Plugin.define("harnesses", label: "Harnesses") do
     end
   end
 
+  # A harness's and a job's page are the kinds register's paths (harness_path, job_path: the ui's
+  # one loop over the kinds, anfs-54g1f), its lists and the drift its own
   matcher :harness_name, /(#{AgmUi::Paths::HARNESS_PATTERN})/
   path(:harnesses) { |**query| AgmUi::Paths.harnesses(**query) }
-  path(:harness) { |name| AgmUi::Paths.harness(name) }
   path(:harness_drift) { |**query| AgmUi::Paths.drift(**query) }
   matcher :job_name, /(#{AgmUi::Paths::JOB_PATTERN})/
   path(:jobs) { |**query| AgmUi::Paths.jobs(**query) }
-  path(:job) { |name| AgmUi::Paths.job(name) }
 
   # This host's jobs (agm job list; one: agm job show)
   branch("jobs") do |r|

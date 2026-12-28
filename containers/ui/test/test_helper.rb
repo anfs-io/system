@@ -21,6 +21,9 @@ Anfs::ReservedNames.instance_variable_set(
   Anfs::ReservedNames.space_resources(FakeTools.new({ "anfs.kind.list" => FakeTools::CATALOG_KINDS }))
                      .merge("hello" => "hello").freeze
 )
+# Every kind's path (App.record_paths!, which config.ru runs at boot over the real register), over
+# the fake register's kinds; a plugin's test app inherits them
+App.record_paths!(Anfs::Register.read(FakeTools.new({ "anfs.kind.list" => FakeTools::CATALOG_KINDS })).first)
 
 # Rows shaped like the tools' real output.
 ROWS = {

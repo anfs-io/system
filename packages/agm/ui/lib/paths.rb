@@ -20,10 +20,8 @@ module AgmUi
     module_function
 
     def harnesses(**query) = with_query(HARNESSES, query)
-    def harness(name) = "#{HARNESSES}/#{name}"
     def drift(**query) = with_query(DRIFT, query)
     def jobs(**query) = with_query(JOBS, query)
-    def job(name) = "#{JOBS}/#{name}"
 
     def with_query(path, query)
       query = query.compact.reject { |_, value| value.to_s.empty? }
