@@ -1803,14 +1803,32 @@ anfs-0ha10's, calls `anfs upgrade` through RPC.
   machine asleep, moves to the next night); else the check when the policy's `check` is due (the
   download, and the person told of a new set). Its remove takes the timer away and drops a
   scheduled upgrade; `--tonight` is refused without it (69, `next: ppm install anfs/updates`).
+- **The updater** is the package anfs/updater (layer core, anfs-zv09d): `anfs upgrade --now` and
+  the window's tick run the check and the before hooks, then hand the rest to it
+  (`_anfs_up_handover`): a plan of `anfs __upgrade_step brew|sources|packages|health` ([apply]),
+  `rollback` and `after`, the run's state between the steps in `run.env` (declare -p of
+  `_ANFS_UP_STATE`). Its runner is `~/anfs-updater` (`ANFS_UPDATER`; the package's
+  `anfs-updater`, copied, never linked): one bash file for 3.2 and 5 that sources nothing of
+  anfs, so no step changes the program running them. It brings every service down first (`anfs
+  service down --all --save`: the packages' save hooks, agm's sessions and dispatch), runs the
+  steps, brings back what ran (`anfs service up --saved`), the way back with the services down on
+  a failure, and the plan's [after] (the outcome's event and callbacks) with them up again. A
+  reboot mid-run is put back at its service's next start (the way back, then up). Its service is
+  its own (a launchd agent `io.anfs-updater`, systemd `anfs-updater.service` and `.path`), never
+  service.sh's, so `anfs service down --all` never stops it. Without it `--now` and `--tonight`
+  are refused (69, `next: ppm install anfs/updater`); a run with it refuses a second (75) and the
+  tick waits. `--now` follows its log (`anfs-updater follow`); under `--json` it gives the run's
+  id.
 - **State**, `$ANFS_STATE_HOME/upgrade/`: `checked`, `ready.tsv`, `available` (the set last
   said), `scheduled` (at, until, by), `before.tsv` (the run's snapshot), `last.json`, `lock`
-  (one upgrade at a time; a tick during one does nothing).
+  (one upgrade at a time; a tick during one does nothing), `run.env` and `plan` while the updater
+  has a run.
 - **No locale** (a unit's environment, `env -i`): the command exports `LANG=C`, what an unset one
   means: Homebrew's bash 5.3 on macOS segfaults, now and then, in a subshell whose function
   unwinds a `local LC_ALL=C` with neither set (an empty `$(anfs_version_cmp ...)`).
-- Tests: `packages/core/tests/upgrade.bats` (the command), `packages/updates/tests/updates.bats`
-  (the timer), `packages/agm/tests/upgrade.bats` (the hooks).
+- Tests: `packages/core/tests/upgrade.bats` (the command, the steps through the real runner),
+  `packages/updates/tests/updates.bats` (the timer), `packages/updater/tests/updater.bats` (the
+  updater's install, and the runner's self-test), `packages/agm/tests/upgrade.bats` (the hooks).
 
 ## Git hooks
 

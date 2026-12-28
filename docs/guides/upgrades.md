@@ -33,6 +33,19 @@ dispatch is paused and the work they are doing is allowed to finish), anfs itsel
 installed it, your sources, your packages, then a check that the tools still run. Afterwards
 what was paused for the upgrade starts again; a pause you made yourself stays.
 
+The steps are run by the updater, a small program in your home directory (`~/anfs-updater`) that
+anfs itself never changes, so an upgrade cannot pull the floor from under its own feet. Before
+the steps it stops everything anfs runs here, saving what was running (and, if you run agents,
+their sessions); afterwards it starts exactly that again. If the machine restarts in the middle,
+the updater puts things back when you log in again. `--now` and `--tonight` need it:
+
+```sh
+ppm install anfs/updater
+```
+
+`~/anfs-updater status` says how the last run went, and its log is in
+`~/.local/state/anfs-updater/runs/`.
+
 If a step fails, anfs puts back what it can: your sources go back to where they were and the
 packages that changed are installed again. Homebrew cannot go back to an older version, so anfs
 itself stays upgraded; anfs says so, and says the commands for anything it could not put back.

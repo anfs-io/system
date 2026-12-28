@@ -1,0 +1,741 @@
+#!/bin/bash
+# anfs-updater: runs an anfs upgrade from outside anfs, so no move or merge of anfs changes the
+# runner while it runs. It sources nothing of anfs and calls anfs only as commands. Written for
+# macOS's /bin/bash 3.2 and Linux's bash 5. Its place is ~/anfs-updater (the person's choice): no
+# anfs migration ever moves it; the package anfs/updater puts a copy there, never a link.
+# (anfs-r161v: the runner; anfs-zv09d: the service.) BOOTSTRAP SET (core's
+# lib/anfs/bootstrap.list): it keeps to the system's bash, as the upgrade it runs may replace
+# Homebrew's.
+#
+# USAGE
+#   anfs-updater run <plan-file> [-n]    run a plan here and now (-n: the plan and its order)
+#   anfs-updater submit <plan-file>      queue a plan for the service, start it: prints its id
+#   anfs-updater follow [<id>]           a queued run's log as it goes (default: the newest),
+#                                        to its end; exits with the run's exit
+#   anfs-updater resume                  put back a run a crash or a reboot stopped
+#   anfs-updater status                  the run going on or stopped, the last run's log
+#   anfs-updater service install|remove|status|run
+#                                        its own user service (a launchd agent, io.anfs-updater;
+#                                        systemd user units, anfs-updater.service and .path):
+#                                        run at login (resume) and when the queue has a plan
+#   anfs-updater self-test               its tests, fake anfs, git, launchctl and systemctl in a
+#                                        temp HOME, under the bash running it (/bin/bash: 3.2)
+#   anfs-updater help
+#
+# A PLAN is plain text, five sections, one shell command a line (blank lines and # comments are
+# skipped). Each command runs in bash, stdin /dev/null, in the plan file's directory:
+#
+#   [record]    what the way back needs: `NAME=command` keeps its output (trimmed) as $NAME for
+#               every later command (apply, verify, rollback), kept for a resume too; a bare
+#               command is only logged (a check: its failure stops the run before apply)
+#   [apply]     the upgrade's steps, in order; the first that fails stops them
+#   [verify]    checks, every one run, with the services up again; one failing fails the run
+#   [rollback]  the way back, every one run (best effort), with the services down
+#   [after]     every one run at the end, whatever happened, with the services up again, for what
+#               records or tells how it ended
+# [rollback] and [after] have ANFS_UPDATER_RUN, the run's id, and ANFS_UPDATER_FAILED, where it
+# failed (empty in [after]: it did not)
+#
+# THE RUN
+#   1. anfs service down --all --save       services down, each package's state saved (agents'
+#                                            sessions, dispatch); fails: nothing is applied
+#   2. [record]                              fails: nothing is applied
+#   3. [apply]                               step by step, to the first failure
+#   4. anfs service up --saved               everything that ran, back up
+#   5. [verify]
+#   on a failure in 3-5: anfs service down --all --save (while the first save is not brought back:
+#   down --all), then [rollback]; then always
+#   6. anfs service up --saved               whatever happened above
+#   7. [after]
+#   8. anfs service list                     the final status
+# Exit 0: done and verified. 1: failed, rolled back. 2: the rollback, the last up or an [after]
+# step failed: read the log. 64: usage or a bad plan. 69: no anfs, or no service. 75: another run holds the lock.
+#
+# A RESUME (resume, and the service's start): a run whose process is gone (a reboot, a crash) is
+# put back by its phase: stopped before apply, `anfs service up --saved`; in apply, up, verify or
+# rollback, the services down, [rollback] (with what [record] kept), `anfs service up --saved`;
+# after that, `anfs service up --saved`; then [after]. Its log says so; its exit is 1 (2 as above).
+#
+# FILES (the runner's own, outside anfs's paths register on purpose):
+#   ${XDG_STATE_HOME:-~/.local/state}/anfs-updater/
+#     lock/              held while a run runs (its pid inside); a dead holder's is taken over
+#     queue/<id>.plan    a submitted plan, and <id>.dir (the directory it was submitted from)
+#     runs/<id>.log      every step, its exit code and its output; named in the output
+#     runs/<id>.plan     the plan as it was run (a copy: the file may change meanwhile)
+#     runs/<id>.vars     what [record] kept, for a resume
+#     runs/<id>.exit     the run's exit, once it ended
+#     current            the run going on: id, plan, log, phase, pid (left by a crash: resume)
+#     service.log        the service's own output
+# Settings (the environment): ANFS_UPDATER_ANFS the anfs to run (default: anfs on PATH);
+# ANFS_UPDATER_OS macos or linux (default: uname's); ANFS_UPDATER_FOLLOW_WAIT seconds follow waits
+# for the service to start a run (60).
+set -o pipefail
+
+PROG="anfs-updater"
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/anfs-updater"
+ANFS="${ANFS_UPDATER_ANFS:-anfs}"
+LABEL="io.anfs-updater"
+UNIT="anfs-updater"
+
+say() { printf '%s\n' "$*"; }
+die() { rc="$1"; shift; printf '%s: %s\n' "$PROG" "$*" >&2; exit "$rc"; }
+usage() { sed -n '/^# USAGE/,/^# A PLAN/p' "$0" | sed '$d; s/^# \{0,1\}//'; }
+self_path() { REPLY="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"; }
+os() {
+  case "${ANFS_UPDATER_OS:-$(uname -s)}" in Darwin|darwin|macos) echo macos ;; *) echo linux ;; esac
+}
+new_id() { printf '%s-%s' "$(date -u +%Y%m%dT%H%M%SZ)" "$$"; }
+alive() { [ -n "$1" ] && kill -0 "$1" 2>/dev/null; }
+
+# --- the plan ----------------------------------------------------------------------------------
+# Parsed into five arrays: REC APPLY VERIFY ROLL AFTER (bash 3.2: no associative arrays, no mapfile)
+parse_plan() {
+  local f="$1" line sec="" n=0 t
+  REC=() APPLY=() VERIFY=() ROLL=() AFTER=()
+  [ -f "$f" ] || die 64 "no plan file $f"
+  while IFS= read -r line || [ -n "$line" ]; do
+    n=$((n + 1))
+    t="${line#"${line%%[![:space:]]*}"}"
+    t="${t%"${t##*[![:space:]]}"}"
+    case "$t" in
+      ""|"#"*) continue ;;
+      "[record]"|"[apply]"|"[verify]"|"[rollback]"|"[after]") sec="$t"; continue ;;
+      "["*"]") die 64 "$f:$n: no section $t (record, apply, verify, rollback, after)" ;;
+    esac
+    case "$sec" in
+      "[record]") REC[${#REC[@]}]="$t" ;;
+      "[apply]") APPLY[${#APPLY[@]}]="$t" ;;
+      "[verify]") VERIFY[${#VERIFY[@]}]="$t" ;;
+      "[rollback]") ROLL[${#ROLL[@]}]="$t" ;;
+      "[after]") AFTER[${#AFTER[@]}]="$t" ;;
+      *) die 64 "$f:$n: a command before any section: $t" ;;
+    esac
+  done < "$f"
+  [ "${#APPLY[@]}" -gt 0 ] || die 64 "$f: no [apply] step"
+}
+
+# A record line's name (NAME=command), into RNAME and RCMD; RNAME empty for a bare command
+split_record() {
+  RNAME="" RCMD="$1"
+  case "$1" in
+    *=*)
+      local n="${1%%=*}"
+      case "$n" in
+        ""|[0-9]*|*[!A-Za-z0-9_]*) ;;
+        *) RNAME="$n" RCMD="${1#*=}" ;;
+      esac ;;
+  esac
+}
+
+# --- the lock and a run's files ----------------------------------------------------------------
+LOCK="$STATE_DIR/lock"
+take_lock() {
+  mkdir -p "$STATE_DIR" || die 1 "cannot make $STATE_DIR"
+  if mkdir "$LOCK" 2>/dev/null; then echo $$ > "$LOCK/pid"; return 0; fi
+  local pid
+  pid=$(cat "$LOCK/pid" 2>/dev/null)
+  if alive "$pid" && [ "$pid" != $$ ]; then
+    die 75 "a run is running (pid $pid): wait for it, or $PROG status"
+  fi
+  say "$PROG: the lock of a run that is gone (pid ${pid:-?}) taken over"
+  rm -rf "$LOCK"
+  mkdir "$LOCK" 2>/dev/null || die 75 "another run took the lock just now"
+  echo $$ > "$LOCK/pid"
+}
+# Whether a run is going on in another process (the lock's holder alive)
+run_alive() { local p; p=$(cat "$LOCK/pid" 2>/dev/null); [ -n "$p" ] && [ "$p" != $$ ] && alive "$p"; }
+drop_lock() { [ "$(cat "$LOCK/pid" 2>/dev/null)" != $$ ] || rm -rf "$LOCK"; }
+
+RUN_ID="" LOG="" PLAN_COPY="" PHASE="" PLAN_DIR="" RUN_FAILED=""
+set_phase() {
+  PHASE="$1"
+  printf 'id=%s\nplan=%s\nlog=%s\nphase=%s\npid=%s\ndir=%s\nfailed=%s\n' "$RUN_ID" "$PLAN_COPY" "$LOG" "$PHASE" "$$" "$PLAN_DIR" "$RUN_FAILED" \
+    > "$STATE_DIR/current.$$" && mv "$STATE_DIR/current.$$" "$STATE_DIR/current"
+}
+# A key of the current file, into REPLY
+current_key() { REPLY=$(sed -n "s/^$1=//p" "$STATE_DIR/current" 2>/dev/null | head -n 1); }
+
+# Run <label> <command>: logged (the command, its output, its exit), one line said; its exit.
+# OUT holds its output (for a record)
+step() {
+  local label="$1" cmd="$2" rc
+  printf '\n== %s  %s\n$ %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$label" "$cmd" >> "$LOG"
+  OUT=$(cd "$PLAN_DIR" && "${BASH:-/bin/bash}" -c "$cmd" </dev/null 2>&1)
+  rc=$?
+  [ -z "$OUT" ] || printf '%s\n' "$OUT" >> "$LOG"
+  printf -- '-> exit %s\n' "$rc" >> "$LOG"
+  if [ "$rc" -eq 0 ]; then say "  ok      $label: $cmd"
+  else say "  FAILED  $label: $cmd (exit $rc)"
+  fi
+  return "$rc"
+}
+
+# The end of a run: the last up, the status, the exit said and kept. <failed> <rollback failures>.
+# Its exit: 0, 1 or 2
+finish() {
+  local failed="$1" rbad="$2" upbad=0 abad=0 rc i=0
+  RUN_FAILED="$failed"
+  set_phase up-last
+  say "6 services up (always)"
+  step "up" "$ANFS service up --saved -y" || upbad=1
+  set_phase after
+  if [ "${#AFTER[@]}" -gt 0 ]; then
+    say "7 after"
+    export ANFS_UPDATER_RUN="$RUN_ID" ANFS_UPDATER_FAILED="$failed"
+    while [ "$i" -lt "${#AFTER[@]}" ]; do
+      step "after $((i + 1))/${#AFTER[@]}" "${AFTER[$i]}" || abad=$((abad + 1))
+      i=$((i + 1))
+    done
+  fi
+  set_phase status
+  say "8 status"
+  step "status" "$ANFS service list" || true
+  [ -z "$OUT" ] || printf '%s\n' "$OUT" | sed 's/^/    /'
+  if [ -z "$failed" ] && [ "$upbad" -eq 0 ] && [ "$abad" -eq 0 ]; then
+    rc=0; say "$PROG: done and verified; its log: $LOG"
+  elif [ "$rbad" -gt 0 ] || [ "$upbad" -ne 0 ] || [ "$abad" -gt 0 ]; then
+    rc=2; say "$PROG: FAILED at ${failed:-the end}; $rbad rollback step(s) failed, the last up $( [ "$upbad" -eq 0 ] && echo ok || echo failed), $abad after step(s) failed: read $LOG"
+  else
+    rc=1; say "$PROG: FAILED at $failed, rolled back; its log: $LOG"
+  fi
+  printf '\nend: exit %s, failed=%s rollback_failures=%s up_failed=%s after_failures=%s\n' "$rc" "${failed:-none}" "$rbad" "$upbad" "$abad" >> "$LOG"
+  echo "$rc" > "$STATE_DIR/runs/$RUN_ID.exit"
+  rm -f "$STATE_DIR/current"
+  return "$rc"
+}
+
+# [rollback], every step; the failures into RBAD
+rollback() {
+  local i=0
+  RBAD=0
+  set_phase rollback
+  export ANFS_UPDATER_RUN="$RUN_ID" ANFS_UPDATER_FAILED="$1"
+  say "rollback (failed at $1)"
+  while [ "$i" -lt "${#ROLL[@]}" ]; do
+    step "rollback $((i + 1))/${#ROLL[@]}" "${ROLL[$i]}" || RBAD=$((RBAD + 1))
+    i=$((i + 1))
+  done
+}
+
+services_down_again() {
+  step "down" "$ANFS service down --all --save -y" || step "down" "$ANFS service down --all -y" || true
+}
+
+# --- run ---------------------------------------------------------------------------------------
+print_plan() {
+  local i
+  say "Plan $PLAN_FILE, in order (nothing is changed: -n):"
+  say "  1  $ANFS service down --all --save -y"
+  i=0; while [ "$i" -lt "${#REC[@]}" ]; do say "  2  record $((i + 1))/${#REC[@]}: ${REC[$i]}"; i=$((i + 1)); done
+  i=0; while [ "$i" -lt "${#APPLY[@]}" ]; do say "  3  apply $((i + 1))/${#APPLY[@]}: ${APPLY[$i]}"; i=$((i + 1)); done
+  say "  4  $ANFS service up --saved -y"
+  i=0; while [ "$i" -lt "${#VERIFY[@]}" ]; do say "  5  verify $((i + 1))/${#VERIFY[@]}: ${VERIFY[$i]}"; i=$((i + 1)); done
+  say "  on a failure: $ANFS service down --all --save -y, then:"
+  i=0; while [ "$i" -lt "${#ROLL[@]}" ]; do say "     rollback $((i + 1))/${#ROLL[@]}: ${ROLL[$i]}"; i=$((i + 1)); done
+  say "  6  $ANFS service up --saved -y (always)"
+  i=0; while [ "$i" -lt "${#AFTER[@]}" ]; do say "  7  after $((i + 1))/${#AFTER[@]}: ${AFTER[$i]}"; i=$((i + 1)); done
+  say "  8  $ANFS service list"
+  if [ -d "$LOCK" ] && alive "$(cat "$LOCK/pid" 2>/dev/null)"; then
+    say "Now: a run holds the lock (pid $(cat "$LOCK/pid" 2>/dev/null)): this one would be refused"
+  fi
+  say "Its log would be under $STATE_DIR/runs/"
+}
+
+# Run the plan <file> from directory <dir> as run <id> (the lock held). Its exit
+run_plan() {
+  local i failed="" rbad=0
+  RUN_ID="$3" PLAN_DIR="$2" RUN_FAILED=""
+  parse_plan "$1"
+  mkdir -p "$STATE_DIR/runs"
+  LOG="$STATE_DIR/runs/$RUN_ID.log" PLAN_COPY="$STATE_DIR/runs/$RUN_ID.plan"
+  [ "$1" = "$PLAN_COPY" ] || cp "$1" "$PLAN_COPY"
+  : > "$LOG"; : > "$STATE_DIR/runs/$RUN_ID.vars"
+  rm -f "$STATE_DIR/runs/$RUN_ID.exit"
+  say "$PROG: run $RUN_ID of $1; its log: $LOG"
+  printf 'run %s of %s (copy %s, from %s), pid %s\n' "$RUN_ID" "$1" "$PLAN_COPY" "$PLAN_DIR" "$$" >> "$LOG"
+
+  set_phase down
+  say "1 services down, saved"
+  step "down" "$ANFS service down --all --save -y" || failed="down"
+
+  if [ -z "$failed" ]; then
+    set_phase record
+    say "2 record"
+    i=0
+    while [ "$i" -lt "${#REC[@]}" ]; do
+      split_record "${REC[$i]}"
+      if step "record $((i + 1))/${#REC[@]}" "$RCMD"; then
+        if [ -n "$RNAME" ]; then
+          OUT="${OUT%"${OUT##*[![:space:]]}"}"
+          export "$RNAME=$OUT"
+          printf '%s=%q\n' "$RNAME" "$OUT" >> "$STATE_DIR/runs/$RUN_ID.vars"
+          printf 'recorded %s\n' "$RNAME" >> "$LOG"
+        fi
+      else failed="record"; break
+      fi
+      i=$((i + 1))
+    done
+  fi
+
+  if [ -z "$failed" ]; then
+    set_phase apply
+    say "3 apply"
+    i=0
+    while [ "$i" -lt "${#APPLY[@]}" ]; do
+      step "apply $((i + 1))/${#APPLY[@]}" "${APPLY[$i]}" || { failed="apply $((i + 1))"; break; }
+      i=$((i + 1))
+    done
+    if [ -z "$failed" ]; then
+      set_phase up
+      say "4 services up"
+      step "up" "$ANFS service up --saved -y" || failed="up"
+      if [ -z "$failed" ]; then
+        set_phase verify
+        say "5 verify"
+        i=0
+        while [ "$i" -lt "${#VERIFY[@]}" ]; do
+          step "verify $((i + 1))/${#VERIFY[@]}" "${VERIFY[$i]}" || failed="${failed:-verify $((i + 1))}"
+          i=$((i + 1))
+        done
+      fi
+      if [ -n "$failed" ]; then
+        set_phase rollback-down
+        say "  failed at $failed: services down again for the way back"
+        services_down_again
+      fi
+    fi
+    if [ -n "$failed" ]; then rollback "$failed"; rbad=$RBAD; fi
+  fi
+  finish "$failed" "$rbad"
+}
+
+cmd_run() {
+  local dry=false a dir
+  PLAN_FILE=""
+  for a in "$@"; do
+    case "$a" in
+      -n|--dry-run) dry=true ;;
+      -*) die 64 "run: no option $a (usage: $PROG run <plan-file> [-n])" ;;
+      *) [ -z "$PLAN_FILE" ] || die 64 "run: one plan file"; PLAN_FILE="$a" ;;
+    esac
+  done
+  [ -n "$PLAN_FILE" ] || die 64 "usage: $PROG run <plan-file> [-n]"
+  parse_plan "$PLAN_FILE"
+  dir=$(cd "$(dirname "$PLAN_FILE")" && pwd) || die 64 "no directory for $PLAN_FILE"
+  if $dry; then print_plan; return 0; fi
+  command -v "$ANFS" >/dev/null 2>&1 || die 69 "no anfs on PATH ($ANFS)"
+  take_lock
+  trap 'drop_lock' EXIT
+  resume_if_stopped
+  run_plan "$PLAN_FILE" "$dir" "$(new_id)"
+}
+
+# --- resume ------------------------------------------------------------------------------------
+# A run whose process is gone, put back (the lock held): 0 when there was none or it is back
+resume_if_stopped() {
+  local pid phase failed rc=0 plan_ok
+  [ -f "$STATE_DIR/current" ] || return 0
+  current_key pid; pid="$REPLY"
+  if alive "$pid" && [ "$pid" != $$ ]; then return 0; fi
+  current_key id; RUN_ID="$REPLY"
+  current_key plan; PLAN_COPY="$REPLY"
+  current_key log; LOG="$REPLY"
+  current_key dir; PLAN_DIR="$REPLY"
+  current_key phase; phase="$REPLY"
+  current_key failed; RUN_FAILED="$REPLY"
+  [ -d "$PLAN_DIR" ] || PLAN_DIR="$STATE_DIR"
+  [ -n "$RUN_ID" ] || RUN_ID="unknown"
+  [ -n "$LOG" ] || LOG="$STATE_DIR/runs/$RUN_ID.log"
+  mkdir -p "$STATE_DIR/runs"
+  say "$PROG: run $RUN_ID stopped in its $phase (pid ${pid:-?} is gone): putting it back; its log: $LOG"
+  printf '\n== %s  resumed: the run stopped in its %s (pid %s gone)\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$phase" "${pid:-?}" >> "$LOG"
+  REC=() APPLY=() VERIFY=() ROLL=() AFTER=()
+  plan_ok=false
+  if [ -f "$PLAN_COPY" ] && ( parse_plan "$PLAN_COPY" ) >/dev/null 2>&1; then parse_plan "$PLAN_COPY"; plan_ok=true; fi
+  # shellcheck disable=SC1090 # the run's own record, written by this runner (printf %q)
+  [ ! -f "$STATE_DIR/runs/$RUN_ID.vars" ] || { set -a; . "$STATE_DIR/runs/$RUN_ID.vars"; set +a; }
+  RBAD=0
+  case "$phase" in
+    down|record) failed="$phase (stopped: nothing was applied)" ;;
+    apply|up|verify|rollback-down|rollback)
+      failed="$phase (stopped)"
+      $plan_ok || { RBAD=1; say "  its plan cannot be read ($PLAN_COPY): no rollback"; }
+      say "  services down for the way back"
+      services_down_again
+      if $plan_ok; then rollback "$failed"; fi ;;
+    up-last|after|status) failed="$RUN_FAILED" ;;
+    *) failed="$phase (stopped)" ;;
+  esac
+  finish "$failed" "$RBAD" || rc=$?
+  return "$rc"
+}
+
+cmd_resume() {
+  [ -f "$STATE_DIR/current" ] || { say "No run to put back"; return 0; }
+  take_lock
+  trap 'drop_lock' EXIT
+  resume_if_stopped
+}
+
+# --- the queue, the service ------------------------------------------------------------------
+PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
+UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+xml() { local s="${1//&/&amp;}"; s="${s//</&lt;}"; printf '%s' "${s//>/&gt;}"; }
+
+service_on() {
+  if [ "$(os)" = macos ]; then [ -f "$PLIST" ] && launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1
+  else [ -f "$UNIT_DIR/$UNIT.path" ] && systemctl --user is-enabled "$UNIT.path" >/dev/null 2>&1
+  fi
+}
+
+service_install() {
+  local self="$1" q="$STATE_DIR/queue"
+  mkdir -p "$q" || die 1 "cannot make $q"
+  if [ "$(os)" = macos ]; then
+    mkdir -p "${PLIST%/*}"
+    cat > "$PLIST" <<XML
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- anfs-updater's own agent ($(xml "$self") service install; removed by service remove): never edit -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>$LABEL</string>
+  <key>ProgramArguments</key>
+  <array><string>$(xml "$self")</string><string>service</string><string>run</string></array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key><string>$(xml "$PATH")</string>
+    <key>HOME</key><string>$(xml "$HOME")</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>WatchPaths</key><array><string>$(xml "$q")</string></array>
+  <key>StandardOutPath</key><string>$(xml "$STATE_DIR/service.log")</string>
+  <key>StandardErrorPath</key><string>$(xml "$STATE_DIR/service.log")</string>
+</dict>
+</plist>
+XML
+    if launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1; then
+      # loaded: reloading it stops what it runs, so never during a run (its next login reloads it)
+      if run_alive; then say "$PROG: its agent written ($PLIST); a run is going on, so it is reloaded at the next login"; return 0; fi
+      launchctl bootout "gui/$(id -u)/$LABEL" >/dev/null 2>&1 || true
+    fi
+    launchctl bootstrap "gui/$(id -u)" "$PLIST" || die 1 "launchctl bootstrap gui/$(id -u) $PLIST failed"
+    say "$PROG: its service is on: $PLIST (at login, and when a plan is queued)"
+    return 0
+  fi
+  mkdir -p "$UNIT_DIR"
+  printf '# anfs-updater'"'"'s own unit (%s service install; removed by service remove): never edit\n[Unit]\nDescription=anfs-updater: runs a queued anfs upgrade plan, and puts back one a reboot stopped\n\n[Service]\nType=oneshot\nExecStart=%s service run\nEnvironment="PATH=%s"\nStandardOutput=append:%s\nStandardError=append:%s\n\n[Install]\nWantedBy=default.target\n' \
+    "$self" "$self" "$PATH" "$STATE_DIR/service.log" "$STATE_DIR/service.log" > "$UNIT_DIR/$UNIT.service"
+  printf '# anfs-updater'"'"'s own unit (%s service install; removed by service remove): never edit\n[Unit]\nDescription=anfs-updater: a plan in its queue\n\n[Path]\nDirectoryNotEmpty=%s\nUnit=%s.service\n\n[Install]\nWantedBy=default.target\n' \
+    "$self" "$q" "$UNIT" > "$UNIT_DIR/$UNIT.path"
+  systemctl --user daemon-reload || die 1 "systemctl --user daemon-reload failed (no user manager?)"
+  systemctl --user enable "$UNIT.service" >/dev/null 2>&1 || die 1 "systemctl --user enable $UNIT.service failed"
+  systemctl --user enable --now "$UNIT.path" >/dev/null 2>&1 || die 1 "systemctl --user enable --now $UNIT.path failed"
+  say "$PROG: its service is on: $UNIT_DIR/$UNIT.service and .path (at login, and when a plan is queued)"
+}
+
+service_remove() {
+  ! run_alive || die 75 "a run is going on (pid $(cat "$LOCK/pid" 2>/dev/null)): its service stays until it ends ($PROG status)"
+  if [ "$(os)" = macos ]; then
+    launchctl bootout "gui/$(id -u)/$LABEL" >/dev/null 2>&1 || true
+    rm -f "$PLIST"
+  else
+    systemctl --user disable --now "$UNIT.path" >/dev/null 2>&1 || true
+    systemctl --user disable "$UNIT.service" >/dev/null 2>&1 || true
+    rm -f "$UNIT_DIR/$UNIT.path" "$UNIT_DIR/$UNIT.service"
+    systemctl --user daemon-reload >/dev/null 2>&1 || true
+  fi
+  say "$PROG: its service is off (its state and logs stay in $STATE_DIR)"
+}
+
+# The unit's program: a stopped run put back, then each queued plan, oldest first
+service_run() {
+  local f id dir rc=0 q="$STATE_DIR/queue"
+  take_lock
+  trap 'drop_lock' EXIT
+  resume_if_stopped || rc=$?
+  for f in "$q"/*.plan; do
+    [ -f "$f" ] || continue
+    id=$(basename "$f" .plan)
+    dir=$(cat "$q/$id.dir" 2>/dev/null); [ -d "$dir" ] || dir="$STATE_DIR"
+    mkdir -p "$STATE_DIR/runs"
+    mv "$f" "$STATE_DIR/runs/$id.plan" && rm -f "$q/$id.dir"
+    PLAN_FILE="$STATE_DIR/runs/$id.plan"
+    run_plan "$PLAN_FILE" "$dir" "$id" || rc=$?
+  done
+  return "$rc"
+}
+
+cmd_service() {
+  local self
+  self_path; self="$REPLY"
+  case "${1:-}" in
+    install) service_install "$self" ;;
+    remove) service_remove ;;
+    status) if service_on; then say on; return 0; fi; say off; return 1 ;;
+    run) service_run ;;
+    *) die 64 "usage: $PROG service install|remove|status|run" ;;
+  esac
+}
+
+cmd_submit() {
+  local f="${1:-}" id q="$STATE_DIR/queue"
+  [ -n "$f" ] || die 64 "usage: $PROG submit <plan-file>"
+  parse_plan "$f"
+  service_on || die 69 "its service is not on ($PROG service install; ppm install anfs/updater)"
+  mkdir -p "$q"
+  id=$(new_id)
+  (cd "$(dirname "$f")" && pwd) > "$q/$id.dir"
+  { cp "$f" "$q/$id.plan.tmp" && mv "$q/$id.plan.tmp" "$q/$id.plan"; } || die 1 "cannot queue $f"
+  if [ "$(os)" = macos ]; then launchctl kickstart "gui/$(id -u)/$LABEL" >/dev/null 2>&1 || true
+  else systemctl --user start --no-block "$UNIT.service" >/dev/null 2>&1 || true
+  fi
+  say "$id"
+}
+
+# The newest run's id (queued or run: ids sort by time), into REPLY; empty when there is none
+newest_run() {
+  local f b
+  REPLY=""
+  for f in "$STATE_DIR/runs/"*.log "$STATE_DIR/queue/"*.plan; do
+    [ -e "$f" ] || continue
+    b="${f##*/}"; b="${b%.*}"
+    if [[ "$b" > "$REPLY" ]]; then REPLY="$b"; fi
+  done
+}
+
+cmd_follow() {
+  local id="${1:-}" log n shown=0 lines wait="${ANFS_UPDATER_FOLLOW_WAIT:-60}" t=0
+  if [ -z "$id" ]; then
+    newest_run; id="$REPLY"
+    [ -n "$id" ] || die 69 "no run to follow"
+  fi
+  log="$STATE_DIR/runs/$id.log"
+  while [ ! -f "$log" ]; do
+    [ "$t" -lt "$wait" ] || die 69 "run $id has not started after ${wait}s: $PROG service status; $STATE_DIR/service.log"
+    sleep 1; t=$((t + 1))
+  done
+  say "$PROG: run $id; its log: $log"
+  while :; do
+    lines=$(wc -l < "$log" | tr -d ' ')
+    if [ "$lines" -gt "$shown" ]; then sed -n "$((shown + 1)),${lines}p" "$log"; shown="$lines"; fi
+    if [ -f "$STATE_DIR/runs/$id.exit" ]; then
+      lines=$(wc -l < "$log" | tr -d ' ')
+      [ "$lines" -le "$shown" ] || sed -n "$((shown + 1)),${lines}p" "$log"
+      n=$(cat "$STATE_DIR/runs/$id.exit")
+      return "${n:-1}"
+    fi
+    sleep 1
+  done
+}
+
+cmd_status() {
+  local last pid
+  if [ -f "$STATE_DIR/current" ]; then
+    current_key pid; pid="$REPLY"
+    if alive "$pid"; then say "A run is going on (pid $pid):"
+    else say "A run stopped mid-way (pid ${pid:-?} is gone): $PROG resume puts it back (the service does at its start)"
+    fi
+    sed 's/^/  /' "$STATE_DIR/current"
+  fi
+  for last in "$STATE_DIR/queue/"*.plan; do [ -f "$last" ] && say "Queued: $(basename "$last" .plan)"; done
+  newest_run; last="$STATE_DIR/runs/$REPLY.log"
+  [ -f "$last" ] || { say "No run yet ($STATE_DIR/runs/)"; return 0; }
+  say "Last run's log: $last"
+  tail -n 1 "$last" | sed 's/^/  /'
+}
+
+# --- self-test ---------------------------------------------------------------------------------
+# Every case in a temp HOME with fake anfs, git, launchctl and systemctl first on PATH (each logs
+# what it was asked); never the real ones.
+cmd_self_test() {
+  local T pass=0 fail=0 self S id log
+  self_path; self="$REPLY"
+  T=$(mktemp -d "${TMPDIR:-/tmp}/anfs-updater-test.XXXXXX") || die 1 "no temp directory"
+  trap 'rm -rf "$T"' EXIT
+  mkdir -p "$T/bin" "$T/home" "$T/repo"
+  cat > "$T/bin/anfs" <<'FAKE'
+#!/bin/sh
+echo "anfs $*" >> "$T/calls"
+case " $* " in *" $FAIL_ANFS "*) [ -n "$FAIL_ANFS" ] && { echo "fake anfs: $FAIL_ANFS failed" >&2; exit 1; } ;; esac
+case "$*" in "service list"*) echo "ui running";; esac
+exit 0
+FAKE
+  cat > "$T/bin/git" <<'FAKE'
+#!/bin/sh
+echo "git $*" >> "$T/calls"
+case "$*" in *rev-parse*) echo "abc1234" ;; esac
+exit 0
+FAKE
+  # launchctl: print answers while $T/loaded is there
+  cat > "$T/bin/launchctl" <<'FAKE'
+#!/bin/sh
+echo "launchctl $*" >> "$T/svc"
+case "$1" in print) [ -f "$T/loaded" ] ;; bootstrap) touch "$T/loaded" ;; bootout) rm -f "$T/loaded" ;; esac
+FAKE
+  cat > "$T/bin/systemctl" <<'FAKE'
+#!/bin/sh
+echo "systemctl $*" >> "$T/svc"
+case "$*" in *is-enabled*) [ -f "$T/enabled" ] ;; *"enable --now"*) touch "$T/enabled" ;; *"disable --now"*) rm -f "$T/enabled" ;; esac
+FAKE
+  chmod +x "$T/bin/"*
+  [ "$(PATH="$T/bin:$PATH" command -v anfs)" = "$T/bin/anfs" ] || die 1 "self-test: the fake anfs is not the one found"
+  [ "$(PATH="$T/bin:$PATH" command -v launchctl)" = "$T/bin/launchctl" ] || die 1 "self-test: the fake launchctl is not the one found"
+  [ "$(PATH="$T/bin:$PATH" command -v systemctl)" = "$T/bin/systemctl" ] || die 1 "self-test: the fake systemctl is not the one found"
+  cat > "$T/repo/ok.plan" <<'PLAN'
+# a plan
+[record]
+MAIN=git -C repo rev-parse main
+echo recorded-bare
+
+[apply]
+echo applying >> "$T/calls"
+echo "main was $MAIN" >> "$T/calls"
+
+[verify]
+true
+
+[rollback]
+echo "rollback to $MAIN" >> "$T/calls"
+
+[after]
+echo "after $ANFS_UPDATER_RUN failed=$ANFS_UPDATER_FAILED main=$MAIN" >> "$T/calls"
+PLAN
+  sed 's/^echo applying.*/false/' "$T/repo/ok.plan" > "$T/repo/apply-fails.plan"
+  sed 's/^true$/false/' "$T/repo/ok.plan" > "$T/repo/verify-fails.plan"
+  printf 'echo nope\n[apply]\ntrue\n' > "$T/repo/before.plan"
+  printf '[apply]\ntrue\n[other]\ntrue\n' > "$T/repo/unknown.plan"
+  S="$T/home/.local/state/anfs-updater"
+
+  t_cmd() { # <args...>: the runner in the temp HOME; RC and OUTPUT
+    : > "$T/calls"
+    OUTPUT=$(cd "$T" && env HOME="$T/home" XDG_STATE_HOME="$T/home/.local/state" XDG_CONFIG_HOME="$T/home/.config" \
+      PATH="$T/bin:$PATH" T="$T" FAIL_ANFS="${FAIL_ANFS:-}" ANFS_UPDATER_OS="${OS:-macos}" ANFS_UPDATER_FOLLOW_WAIT=2 \
+      "$BASH" "$self" "$@" </dev/null 2>&1)
+    RC=$?
+  }
+  t_run() { t_cmd run "$@"; }
+  calls() { tr '\n' '|' < "$T/calls" | sed 's/after [^ |]* failed=/after ID failed=/g'; }
+  check() { # <name> <condition>
+    local name="$1"; shift
+    if eval "$1"; then pass=$((pass + 1)); say "ok   $name"
+    else fail=$((fail + 1)); say "FAIL $name"; say "     rc=$RC"; printf '%s\n' "$OUTPUT" | sed 's/^/     | /'; say "     calls: $(calls)"
+    fi
+  }
+  has() { case "$1" in *"$2"*) return 0 ;; esac; return 1; }
+
+  t_run "$T/repo/ok.plan" -n
+  check "-n: the plan in order, nothing run, nothing written" \
+    '[ "$RC" -eq 0 ] && [ ! -s "$T/calls" ] && [ ! -d "$S" ] && has "$OUTPUT" "1  anfs service down --all --save" && has "$OUTPUT" "3  apply 2/2" && has "$OUTPUT" "6  anfs service up --saved -y (always)" && has "$OUTPUT" "7  after 1/1"'
+
+  t_run "$T/repo/ok.plan"
+  check "a run: down, record, apply, up, verify, up, list, in that order; 0" \
+    '[ "$RC" -eq 0 ] && [ "$(calls)" = "anfs service down --all --save -y|git -C repo rev-parse main|applying|main was abc1234|anfs service up --saved -y|anfs service up --saved -y|after ID failed= main=abc1234|anfs service list|" ]'
+  log=$(ls "$S/runs/"*.log 2>/dev/null | tail -n 1)
+  check "its log: named in the output, every step with its exit and output; its exit kept" \
+    '[ -n "$log" ] && has "$OUTPUT" "$log" && grep -q "^\$ git -C repo rev-parse main" "$log" && grep -q "^abc1234" "$log" && grep -q "^-> exit 0" "$log" && [ "$(cat "${log%.log}.exit")" = 0 ]'
+  check "the lock and the current run are gone after it" '[ ! -d "$S/lock" ] && [ ! -f "$S/current" ]'
+
+  t_run "$T/repo/apply-fails.plan"
+  check "apply fails: the rest of apply skipped, rollback with the record, up; 1" \
+    '[ "$RC" -eq 1 ] && [ "$(calls)" = "anfs service down --all --save -y|git -C repo rev-parse main|rollback to abc1234|anfs service up --saved -y|after ID failed=apply 1 main=abc1234|anfs service list|" ]'
+
+  t_run "$T/repo/verify-fails.plan"
+  check "verify fails: the services down again, rollback, up; 1" \
+    '[ "$RC" -eq 1 ] && [ "$(calls)" = "anfs service down --all --save -y|git -C repo rev-parse main|applying|main was abc1234|anfs service up --saved -y|anfs service down --all --save -y|rollback to abc1234|anfs service up --saved -y|after ID failed=verify 1 main=abc1234|anfs service list|" ]'
+
+  FAIL_ANFS="down" t_run "$T/repo/ok.plan"
+  check "down fails: nothing recorded or applied, no rollback, up --saved still; 1" \
+    '[ "$RC" -eq 1 ] && [ "$(calls)" = "anfs service down --all --save -y|anfs service up --saved -y|after ID failed=down main=|anfs service list|" ]'
+
+  FAIL_ANFS="--saved" t_run "$T/repo/ok.plan"
+  check "the last up fails: 2, and the log is named" '[ "$RC" -eq 2 ] && has "$OUTPUT" "read "'
+
+  mkdir -p "$S/lock"; echo $$ > "$S/lock/pid"
+  t_run "$T/repo/ok.plan"
+  check "a second run while one runs: refused (75), nothing run" '[ "$RC" -eq 75 ] && [ ! -s "$T/calls" ]'
+  echo 999999 > "$S/lock/pid"
+  t_run "$T/repo/ok.plan"
+  check "a dead run's lock: taken over" '[ "$RC" -eq 0 ] && has "$OUTPUT" "taken over"'
+
+  t_run "$T/repo/before.plan"
+  check "a command before any section: 64" '[ "$RC" -eq 64 ] && [ ! -s "$T/calls" ]'
+  t_run "$T/repo/unknown.plan"
+  check "an unknown section: 64" '[ "$RC" -eq 64 ]'
+  t_run "$T/repo/missing.plan"
+  check "no plan file: 64" '[ "$RC" -eq 64 ]'
+
+  # a reboot mid-apply: the current run's process gone, its record kept
+  mkdir -p "$S/runs"; cp "$T/repo/ok.plan" "$S/runs/r1.plan"; printf 'MAIN=%q\n' "def5678" > "$S/runs/r1.vars"; : > "$S/runs/r1.log"
+  printf 'id=r1\nplan=%s\nlog=%s\nphase=apply\npid=999999\ndir=%s\n' "$S/runs/r1.plan" "$S/runs/r1.log" "$T/repo" > "$S/current"
+  t_cmd resume
+  check "resume mid-apply: services down, rollback with what was recorded, up; 1" \
+    '[ "$RC" -eq 1 ] && [ "$(calls)" = "anfs service down --all --save -y|rollback to def5678|anfs service up --saved -y|after ID failed=apply (stopped) main=def5678|anfs service list|" ] && [ ! -f "$S/current" ] && [ "$(cat "$S/runs/r1.exit")" = 1 ] && grep -q "resumed: the run stopped in its apply" "$S/runs/r1.log"'
+  printf 'id=r2\nplan=%s\nlog=%s\nphase=record\npid=999999\ndir=%s\n' "$S/runs/r1.plan" "$S/runs/r2.log" "$T/repo" > "$S/current"
+  t_cmd resume
+  check "resume before apply: up --saved alone, no rollback" \
+    '[ "$RC" -eq 1 ] && [ "$(calls)" = "anfs service up --saved -y|after ID failed=record (stopped: nothing was applied) main=|anfs service list|" ]'
+  cp "$S/runs/r1.vars" "$S/runs/r4.vars"
+  printf 'id=r4\nplan=%s\nlog=%s\nphase=after\npid=999999\ndir=%s\nfailed=verify 1\n' "$S/runs/r1.plan" "$S/runs/r4.log" "$T/repo" > "$S/current"
+  t_cmd resume
+  check "resume in [after]: up and [after] again, with where it had failed; 1" \
+    '[ "$RC" -eq 1 ] && [ "$(calls)" = "anfs service up --saved -y|after ID failed=verify 1 main=def5678|anfs service list|" ]'
+  cp "$S/runs/r1.vars" "$S/runs/r3.vars"
+  printf 'id=r3\nplan=%s\nlog=%s\nphase=verify\npid=999999\ndir=%s\n' "$S/runs/r1.plan" "$S/runs/r3.log" "$T/repo" > "$S/current"
+  : > "$T/svc"; OS=macos t_cmd service install
+  OS=macos t_cmd service run
+  check "the service's start puts a stopped run back first" \
+    '[ "$RC" -eq 1 ] && has "$(calls)" "rollback to def5678" && [ ! -f "$S/current" ]'
+
+  # the service: install, submit, run, follow, remove (macOS, then Linux)
+  check "service install (macOS): its own agent, io.anfs-updater, loaded" \
+    '[ -f "$T/home/Library/LaunchAgents/io.anfs-updater.plist" ] && grep -q "<string>service</string><string>run</string>" "$T/home/Library/LaunchAgents/io.anfs-updater.plist" && grep -q "WatchPaths" "$T/home/Library/LaunchAgents/io.anfs-updater.plist" && grep -q "launchctl bootstrap gui/" "$T/svc" && ! grep -q "lib/anfs/service.sh" "$T/home/Library/LaunchAgents/io.anfs-updater.plist"'
+  OS=macos t_cmd service status
+  check "service status: on" '[ "$RC" -eq 0 ] && [ "$OUTPUT" = on ]'
+  OS=macos t_cmd submit "$T/repo/ok.plan"
+  id="$OUTPUT"
+  check "submit: queued with its directory, the service kicked" \
+    '[ "$RC" -eq 0 ] && [ -f "$S/queue/$id.plan" ] && [ "$(cat "$S/queue/$id.dir")" = "$T/repo" ] && grep -q "launchctl kickstart gui/.*/io.anfs-updater" "$T/svc"'
+  OS=macos t_cmd service run
+  check "service run: the queued plan run as its id, the queue empty" \
+    '[ "$RC" -eq 0 ] && [ -f "$S/runs/$id.log" ] && [ "$(cat "$S/runs/$id.exit")" = 0 ] && [ -z "$(ls "$S/queue")" ] && has "$(calls)" "main was abc1234"'
+  OS=macos t_cmd follow "$id"
+  check "follow: the run's log, its exit" '[ "$RC" -eq 0 ] && has "$OUTPUT" "end: exit 0"'
+  OS=macos t_cmd follow nosuch
+  check "follow a run that never starts: 69" '[ "$RC" -eq 69 ]'
+  mkdir -p "$S/lock"; echo $$ > "$S/lock/pid"; : > "$T/svc"
+  OS=macos t_cmd service install
+  check "service install during a run: written, not reloaded (that would stop the run)" \
+    '[ "$RC" -eq 0 ] && ! grep -q "launchctl bootout" "$T/svc" && has "$OUTPUT" "a run is going on"'
+  OS=macos t_cmd service remove
+  check "service remove during a run: refused (75), still loaded" '[ "$RC" -eq 75 ] && [ -f "$T/loaded" ]'
+  rm -rf "$S/lock"
+  OS=macos t_cmd service remove
+  check "service remove: unloaded, its file gone" '[ "$RC" -eq 0 ] && [ ! -f "$T/home/Library/LaunchAgents/io.anfs-updater.plist" ] && grep -q "launchctl bootout gui/.*/io.anfs-updater" "$T/svc"'
+  OS=macos t_cmd submit "$T/repo/ok.plan"
+  check "submit with the service off: 69, nothing queued" '[ "$RC" -eq 69 ] && [ -z "$(ls "$S/queue")" ]'
+  : > "$T/svc"; OS=linux t_cmd service install
+  check "service install (Linux): its .service and .path, enabled" \
+    '[ "$RC" -eq 0 ] && grep -q "^ExecStart=.* service run$" "$T/home/.config/systemd/user/anfs-updater.service" && grep -q "^DirectoryNotEmpty=$S/queue$" "$T/home/.config/systemd/user/anfs-updater.path" && grep -q "systemctl --user enable --now anfs-updater.path" "$T/svc" && ! grep -q "lib/anfs/service.sh" "$T/home/.config/systemd/user/anfs-updater.service"'
+  OS=linux t_cmd submit "$T/repo/ok.plan"
+  check "submit (Linux): the service started, not waited for" '[ "$RC" -eq 0 ] && grep -q "systemctl --user start --no-block anfs-updater.service" "$T/svc"'
+  OS=linux t_cmd service remove
+  check "service remove (Linux): disabled, its units gone" '[ "$RC" -eq 0 ] && [ ! -f "$T/home/.config/systemd/user/anfs-updater.path" ] && [ ! -f "$T/home/.config/systemd/user/anfs-updater.service" ]'
+
+  check "it sources nothing of anfs" '! grep -nE "^[[:space:]]*(source|\\.)[[:space:]].*(lib/anfs|anfs\\.d)" "$self" >/dev/null'
+
+  say "$pass passed, $fail failed (bash $BASH_VERSION)"
+  [ "$fail" -eq 0 ]
+}
+
+case "${1:-}" in
+  run) shift; cmd_run "$@" ;;
+  submit) shift; cmd_submit "$@" ;;
+  follow) shift; cmd_follow "$@" ;;
+  resume) cmd_resume ;;
+  status) cmd_status ;;
+  service) shift; cmd_service "$@" ;;
+  self-test) cmd_self_test ;;
+  ""|help|-h|--help) usage ;;
+  *) die 64 "no command $1 (run, submit, follow, resume, status, service, self-test, help)" ;;
+esac

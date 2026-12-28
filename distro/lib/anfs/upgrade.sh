@@ -39,6 +39,14 @@
 #   before   upgrade.started: the event, then the callback (the layers' before hooks: anfs/agm's
 #            pauses dispatch and waits for the running work). A hook that fails stops the upgrade
 #            before anything changed (upgrade.failed, step before)
+#   updater  the rest is handed to the updater (anfs/updater, anfs-zv09d: ~/anfs-updater, outside
+#            anfs, so no step changes the program that runs them): a plan of the steps below, each
+#            `anfs __upgrade_step <step> <run>`, the run's state between them in run.env. It brings
+#            every service down first (anfs service down --all --save: agents' sessions saved and
+#            stopped), runs the steps, brings back what ran (anfs service up --saved), and after
+#            a failure the way back, the services down meanwhile; a reboot in the middle is put
+#            back at its next start. --now follows its log to the end; the timer's tick hands it
+#            over and is done. Without the updater --now and --tonight are refused (69)
 #   brew     where this anfs is Homebrew's: brew upgrade of anfs's formulas (anfs-core and the
 #            doors on it that are installed; lib/ppm/anfs.sh), the old kegs kept
 #            (HOMEBREW_NO_INSTALL_CLEANUP), then the source core is moved to the new release's
@@ -47,7 +55,8 @@
 #   packages ppm upgrade
 #   health   anfs, ppm and stm answer --version, and anfs is not older than it was
 #   after    upgrade.completed, upgrade.failed or upgrade.rolled-back: the event, then the
-#            callback of the same name (the after hooks: anfs/agm's resumes what it paused)
+#            callback of the same name (the after hooks: anfs/agm's resumes what it paused), with
+#            the services up again (the plan's [after])
 # On a failure (a step, or the health check) the way back: each source that moved goes back to
 # the commit it was at (its ref set back, or `git reset --keep` to it when it is clean: every
 # commit it had is still in it), then each package whose version changed is installed again
@@ -73,7 +82,9 @@
 #
 # State: $ANFS_STATE_HOME/upgrade/: checked (epoch of the last check), ready.tsv (kind, name,
 # from, to, detail), available (the last set an event and a notification said), scheduled (at,
-# until, by: epochs), before.tsv (the run's snapshot), last.json (the last upgrade), lock.
+# until, by: epochs), before.tsv (the run's snapshot), last.json (the last upgrade), lock; while
+# the updater has the run: run.env (its state: declare -p of _ANFS_UP_STATE) and plan (the plan
+# handed), both gone at its end.
 #
 # Functions only, the bash floor. Needs paths.sh, log.sh, cli.sh, sources.sh (anfs sources them);
 # loads layers.sh, schedule.sh, repo.sh, version.sh and ppm's anfs.sh when a command needs them.
@@ -86,6 +97,11 @@ declare -gA ANFS_UPGRADE_TIMER=(
 )
 _ANFS_UP_KEYS="check download window notify"
 _ANFS_UP_DEFAULTS=(check '"daily"' download false window '"03:00"' notify true)
+# The updater (anfs/updater): its runner, the person's place for it (core's anfs.env: ANFS_UPDATER)
+: "${ANFS_UPDATER:=$HOME/anfs-updater}"
+# What a run handed to the updater keeps between its steps (run.env)
+_ANFS_UP_STATE=(UP_RUN UP_BY UP_START UP_HOW UP_HAVE UP_AVAIL UP_BIN UP_FORMULAS UP_R_KIND
+  UP_REF_MOVED UP_KEEP_CORE _UP_CORE_SRC UP_FAILED_STEP UP_ERR UP_ROLLED UP_KEPT UP_WAY UP_ROLLED_BACK)
 _ANFS_UP_WINDOW_RE='^([01][0-9]|2[0-3]):([0-5][0-9])(-([01][0-9]|2[0-3]):([0-5][0-9]))?$'
 
 anfs_upgrade_cli() {
@@ -95,10 +111,11 @@ What is ready to upgrade on this machine and what each brings, after a
 fetch: anfs itself (Homebrew's tap, or a checkout's upstream; the
 release's notes), the sources behind their upstream, the packages and
 software ppm upgrade would bring. Nothing is installed unless you say:
---now upgrades (before hooks, brew where anfs is Homebrew's, anfs source
-update, ppm upgrade, a health check, after hooks; on a failure the way
-back, said and recorded), --tonight once in the policy's window (the
-timer, anfs/updates, runs it). -n says what --now would do. The policy
+--now upgrades (before hooks, then the updater, anfs/updater, with every
+service down: brew where anfs is Homebrew's, anfs source pull, ppm
+upgrade, a health check; on a failure the way back; the services up
+again, after hooks), --tonight once in the policy's window (the timer,
+anfs/updates, runs it). -n says what --now would do. The policy
 is machine.yml's updates: (check, download, window, notify): --policy
 shows it with each value's layer, --set writes it" \
     --opt "--now: Upgrade now" \
@@ -246,7 +263,7 @@ _anfs_up_paths() {
   UP_DIR="$ANFS_STATE_HOME/upgrade"
   UP_READY="$UP_DIR/ready.tsv" UP_CHECKED="$UP_DIR/checked" UP_AVAILABLE="$UP_DIR/available"
   UP_SCHEDULED="$UP_DIR/scheduled" UP_BEFORE="$UP_DIR/before.tsv" UP_LAST="$UP_DIR/last.json"
-  UP_LOCK="$UP_DIR/lock"
+  UP_LOCK="$UP_DIR/lock" UP_RUN_ENV="$UP_DIR/run.env" UP_PLAN="$UP_DIR/plan"
   ANFS_UPGRADE_TIMER[log]="$UP_DIR/timer.log"
   _anfs_up_libs
 }
@@ -296,6 +313,25 @@ _anfs_up_timer_on() {
   declare -F anfs_timer_file >/dev/null || source "$ANFS_LIB_DIR/service.sh"
   anfs_timer_file ANFS_UPGRADE_TIMER
   [[ -f "$REPLY" ]]
+}
+
+# Whether the updater is installed and its service on (anfs/updater: ~/anfs-updater service status)
+_anfs_up_updater_on() {
+  [[ -x "$ANFS_UPDATER" ]] && "$ANFS_UPDATER" service status </dev/null >/dev/null 2>&1
+}
+
+# Whether a run is with the updater (run.env there): its id in REPLY
+_anfs_up_handed() {
+  REPLY=""
+  [[ -f "$UP_RUN_ENV" ]] || return 1
+  REPLY=$(sed -n 's/^declare -g[a-zA-Z]* UP_RUN="\(.*\)"$/\1/p' "$UP_RUN_ENV" | head -n 1)
+  [[ -n "$REPLY" ]] || REPLY="?"
+}
+
+# The run's state into run.env, as globals for a later step (declare -p, made global)
+_anfs_up_state_save() {
+  declare -p "${_ANFS_UP_STATE[@]}" 2>/dev/null | sed -e 's/^declare -- /declare -g /' -e 's/^declare -\([a-zA-Z]*\) /declare -g\1 /' \
+    > "$UP_RUN_ENV.tmp" && mv -f -- "$UP_RUN_ENV.tmp" "$UP_RUN_ENV"
 }
 
 # --- the check ----------------------------------------------------------------------------------
@@ -558,9 +594,14 @@ _anfs_up_plan() {
   if (( n == 0 )); then anfs_info "Nothing to upgrade: this machine is up to date, as last fetched (anfs upgrade fetches)"; return 0; fi
   _anfs_up_summary
   anfs_info "The upgrade (-n: nothing is changed): $REPLY"
-  anfs_item_width before packages sources health after
+  anfs_item_width before updater packages sources health after
   h=$(anfs_callback_list anfs 2>/dev/null | awk -F'\t' '$5 == "" || (","$5",") ~ /,upgrade\.started,/ { print $2 ": " $4 }' | paste -sd ';' - | sed 's/;/; /g')
   anfs_item before "would run" "upgrade.started: ${h:-no hooks}"
+  if _anfs_up_updater_on; then
+    anfs_item updater "would run" "the steps below, every service down meanwhile (anfs service down --all --save; up --saved after)"
+  else
+    anfs_item updater missing "nothing would run the steps: ppm install anfs/updater"
+  fi
   if [[ "$UP_HOW" == brew ]]; then
     local any=false i
     for i in "${!UP_R_KIND[@]}"; do [[ "${UP_R_KIND[$i]}" != anfs ]] || any=true; done
@@ -603,25 +644,62 @@ _anfs_up_run() {
   anfs_callback_invoke anfs upgrade.started "$run"
   if (( ANFS_CALLBACK_FAILED > 0 )); then
     anfs_item before failed "a before hook failed (anfs logs anfs): nothing was changed"
-    _anfs_up_failed before "a before hook failed" "$start"
+    _anfs_up_failed before "a before hook failed" "$((SECONDS - start))"
     return 1
   fi
   anfs_item before ran "upgrade.started"
-  if ! _anfs_up_step_brew; then _anfs_up_failed brew "$UP_ERR" "$start"; return 1; fi
-  if ! _anfs_up_step_sources; then _anfs_up_failed sources "$UP_ERR" "$start"; return 1; fi
-  if ! _anfs_up_step_packages; then _anfs_up_failed packages "$UP_ERR" "$start"; return 1; fi
-  if ! _anfs_up_step_health; then _anfs_up_failed health "$UP_ERR" "$start"; return 1; fi
+  _anfs_up_handover "$start"
+}
+
+# The steps handed to the updater: the run's state (run.env) and its plan, submitted. 0 handed
+# (its run's id in UP_UPDATER_RUN), 1 refused (nothing was changed: upgrade.failed, step updater)
+_anfs_up_handover() {
+  local start="$1" a s out
+  UP_ROLLED_BACK="" UP_UPDATER_RUN=""
+  _anfs_up_now; UP_START="$REPLY"
+  printf -v a '%q' "$UP_BIN/anfs"
+  {
+    printf '# anfs upgrade %s (by %s): written by anfs upgrade (lib/anfs/upgrade.sh), run by anfs-updater\n' "$UP_RUN" "$UP_BY"
+    printf '[apply]\n'
+    for s in brew sources packages health; do printf '%s __upgrade_step %s %s\n' "$a" "$s" "$UP_RUN"; done
+    printf '\n[rollback]\n%s __upgrade_step rollback %s\n' "$a" "$UP_RUN"
+    printf '\n[after]\n%s __upgrade_step after %s\n' "$a" "$UP_RUN"
+  } > "$UP_PLAN"
+  _anfs_up_state_save
+  if ! out=$("$ANFS_UPDATER" submit "$UP_PLAN" </dev/null 2>&1); then
+    UP_ERR="the updater did not take the plan: ${out##*$'\n'}"
+    rm -f -- "$UP_RUN_ENV" "$UP_PLAN"
+    anfs_item updater failed "$UP_ERR"
+    _anfs_up_failed updater "$UP_ERR" "$((SECONDS - start))"
+    return 1
+  fi
+  # never saved again here: the run may have ended already (its after step removes run.env)
+  UP_UPDATER_RUN="${out##*$'\n'}"
+  anfs_item updater "handed" "run $UP_UPDATER_RUN (anfs-updater follow $UP_UPDATER_RUN; anfs-updater status)"
+}
+
+# How the run handed to the updater ended (its [after], the services up again): completed, or
+# failed (its way back done by the plan's rollback step); then run.env and the plan go
+_anfs_up_after() {
+  local failed="${UP_FAILED_STEP:-${ANFS_UPDATER_FAILED:-}}" secs to
+  _anfs_up_now; secs=$(( REPLY - ${UP_START:-$REPLY} ))
+  if [[ -n "$failed" ]]; then
+    case "$failed" in down*|record*) UP_ROLLED_BACK=nothing ;; esac
+    _anfs_up_failed "$failed" "${UP_ERR:-the updater stopped at $failed (anfs-updater status)}" "$secs"
+    rm -f -- "$UP_RUN_ENV" "$UP_PLAN"
+    return 0
+  fi
   anfs_installed_version "${UP_BIN%/bin}"
-  local to="${REPLY:-$UP_HAVE}" secs=$((SECONDS - start))
+  to="${REPLY:-$UP_HAVE}"
   rm -f -- "$UP_SCHEDULED" "$UP_DIR/downloaded" "$UP_AVAILABLE"
   : > "$UP_READY"
   _anfs_up_last completed "" "" "" ""
-  _anfs_up_event upgrade.completed run="$run" from="$UP_HAVE" to="$to" seconds="$secs"
-  anfs_callback_invoke anfs upgrade.completed "$run"
+  _anfs_up_event upgrade.completed run="$UP_RUN" from="$UP_HAVE" to="$to" seconds="$secs"
+  anfs_callback_invoke anfs upgrade.completed "$UP_RUN"
   anfs_item after ran "upgrade.completed"
   anfs_summary "Upgraded: anfs ${to}"
-  [[ "$by" != window || "${UP_POL[notify]}" != true ]] || _anfs_up_notify "Updates installed" "anfs $to: the upgrade in the window completed"
-  return 0
+  [[ "$UP_BY" != window || "${UP_POL[notify]}" != true ]] || _anfs_up_notify "Updates installed" "anfs $to: the upgrade in the window completed"
+  rm -f -- "$UP_RUN_ENV" "$UP_PLAN"
 }
 
 _anfs_up_step_brew() {
@@ -704,13 +782,16 @@ _anfs_up_step_health() {
   anfs_item health ok "anfs ${v:-?}, ppm and stm run"
 }
 
-# A step failed: upgrade.failed, the way back (nothing to undo before the first step), recorded,
-# the after hooks. Usage: _anfs_up_failed <step> <error> <start>
+# A step failed: upgrade.failed, the way back (nothing to undo before the first step or the
+# hand-over; done already when the updater's rollback ran it: UP_ROLLED_BACK), recorded, the
+# after hooks. Usage: _anfs_up_failed <step> <error> <seconds>
 _anfs_up_failed() {
-  local step="$1" err="$2" secs=$((SECONDS - $3)) outcome=upgrade.failed
-  UP_ROLLED=() UP_KEPT=() UP_WAY=()
+  local step="$1" err="$2" secs="$3" outcome=upgrade.failed
   _anfs_up_event upgrade.failed run="$UP_RUN" step="$step" error="$err" seconds="$secs"
-  [[ "$step" == before ]] || _anfs_up_rollback
+  if [[ "$step" != before && "$step" != updater && -z "${UP_ROLLED_BACK:-}" ]]; then
+    UP_ROLLED=() UP_KEPT=() UP_WAY=()
+    _anfs_up_rollback
+  fi
   if (( ${#UP_ROLLED[@]} )); then
     outcome=upgrade.rolled-back
     _anfs_up_event upgrade.rolled-back run="$UP_RUN" rolled="$(_anfs_up_join "${UP_ROLLED[@]}")" \
@@ -825,6 +906,10 @@ cmd_upgrade() {
     return 0
   fi
   mkdir -p -- "$UP_DIR"
+  if $now || $tonight; then
+    ! _anfs_up_handed || anfs_fail_next 75 "anfs-updater status" "an upgrade is with the updater (run $REPLY): it ends first"
+    _anfs_up_updater_on || anfs_fail_next 69 "ppm install anfs/updater" "nothing would run it: the updater (anfs/updater) is not installed"
+  fi
   if $tonight; then
     _anfs_up_timer_on || anfs_fail_next 69 "ppm install anfs/updates" "nothing would run it: the timer (anfs/updates) is not installed"
     _anfs_up_now; _anfs_up_window "$REPLY"
@@ -835,6 +920,7 @@ cmd_upgrade() {
     return 0
   fi
   anfs_record_lock "$UP_LOCK" 1 || anfs_fail 75 "an upgrade is running (${ANFS_LOCK_WHY:-its lock: $(anfs_display "$UP_LOCK")})"
+  UP_UPDATER_RUN=""
   if $now; then
     _anfs_up_run person || rc=$?
   else
@@ -845,6 +931,43 @@ cmd_upgrade() {
     _anfs_up_show
   fi
   anfs_record_unlock "$UP_LOCK"
+  # the run with the updater: its log to its end, its exit (under --json: its id, to follow)
+  if [[ -n "$UP_UPDATER_RUN" ]]; then
+    if anfs_json_on; then anfs_result run "$UP_RUN" updater_run "$UP_UPDATER_RUN"
+    else "$ANFS_UPDATER" follow "$UP_UPDATER_RUN" </dev/null || rc=$?
+    fi
+  fi
+  return "$rc"
+}
+
+# A step of a run handed to the updater (its plan's lines): brew, sources, packages, health (0
+# done, 1 failed: the updater stops there), rollback (the way back), after (how it ended: the
+# events, last.json, the after hooks). The run's state from run.env, kept again after the step.
+# Usage: anfs __upgrade_step <step> <run>
+cmd___upgrade_step() {
+  local step="${1:-}" run="${2:-}" rc=0
+  [[ -n "$step" && -n "$run" ]] || cli_usage_err "usage: anfs __upgrade_step <step> <run>"
+  _anfs_up_paths
+  anfs_upgrade_policy || true
+  [[ -f "$UP_RUN_ENV" ]] || anfs_fail 69 "no upgrade is with the updater ($(anfs_display "$UP_RUN_ENV") is not there)"
+  declare -gA UP_REF_MOVED=()
+  # shellcheck source=/dev/null # the run's own state, written by _anfs_up_state_save
+  source "$UP_RUN_ENV"
+  [[ "$UP_RUN" == "$run" ]] || anfs_fail 65 "the upgrade with the updater is $UP_RUN, not $run"
+  ppm_anfs_how
+  anfs_item_width before brew sources packages health after
+  case "$step" in
+    brew|sources|packages|health)
+      "_anfs_up_step_$step" || { rc=1; UP_FAILED_STEP="$step"; } ;;
+    rollback)
+      [[ -n "$UP_FAILED_STEP" ]] || UP_FAILED_STEP="${ANFS_UPDATER_FAILED:-updater}"
+      UP_ROLLED=() UP_KEPT=() UP_WAY=()
+      _anfs_up_rollback
+      UP_ROLLED_BACK=yes ;;
+    after) _anfs_up_after; return 0 ;;
+    *) cli_usage_err "no step $step (brew, sources, packages, health, rollback, after)" ;;
+  esac
+  _anfs_up_state_save
   return "$rc"
 }
 
@@ -857,8 +980,20 @@ cmd___upgrade_tick() {
   anfs_upgrade_policy || true
   mkdir -p -- "$UP_DIR"
   anfs_record_lock "$UP_LOCK" 1 || { anfs_debug "upgrade tick: an upgrade is running"; return 0; }
+  if _anfs_up_handed; then
+    anfs_debug "upgrade tick: upgrade $REPLY is with the updater"
+    anfs_record_unlock "$UP_LOCK"
+    return 0
+  fi
   _anfs_up_now; now="$REPLY"
   if _anfs_up_scheduled && (( now >= UP_S_AT )); then
+    if (( now < UP_S_UNTIL )) && ! _anfs_up_updater_on; then
+      _anfs_log upgrade "the window has come, and no updater to run it (anfs/updater): the upgrade scheduled dropped"
+      rm -f -- "$UP_SCHEDULED"
+      [[ "${UP_POL[notify]}" != true ]] || _anfs_up_notify "Upgrade not run" "nothing ran it: ppm install anfs/updater, then anfs upgrade --tonight"
+      anfs_record_unlock "$UP_LOCK"
+      return 0
+    fi
     if (( now < UP_S_UNTIL )); then
       _anfs_log upgrade "the window has come: upgrading (scheduled by $UP_S_BY)"
       _anfs_up_run window || rc=$?

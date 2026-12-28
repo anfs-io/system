@@ -1,0 +1,20 @@
+# anfs/updater
+
+The runner of anfs's upgrades (anfs-zv09d): `anfs upgrade --now`, and `--tonight` through the
+timer (anfs/updates), hand it their steps instead of running them themselves.
+
+- **Install** copies `anfs-updater` (one bash file, for macOS's `/bin/bash` 3.2 and Linux's bash 5,
+  that sources nothing of anfs) to `~/anfs-updater`: a copy, never a link, so no move or merge of a
+  source changes the program running an upgrade. A different file there is kept aside and put
+  back by its remove. Then its own user service: a launchd agent (`io.anfs-updater`, macOS) or
+  systemd user units (`anfs-updater.service` and `.path`, Linux), which run it at login and when a
+  plan is queued.
+- **A run**: every service down, each package's state saved (`anfs service down --all --save`:
+  agents' sessions, dispatch), the plan's steps, what ran brought back (`anfs service up
+  --saved`); on a failure the way back with the services down, then up again. A reboot in the
+  middle is put back at the next start: the way back, then the services up.
+- **Remove** (`ppm remove anfs/updater`) takes its service away and deletes the copy (unless you
+  changed it); refused while a run is going on.
+
+`~/anfs-updater help` says the rest: a plan's sections, `run`, `submit`, `follow`, `status`,
+`resume`, `service`, and `self-test`. Its logs are `~/.local/state/anfs-updater/runs/`.

@@ -4,12 +4,15 @@
 # upstream's release.yml and notes; a source behind; ppm's plan) and from Homebrew (brew update, the
 # tap's formula); -n; --tonight and --cancel (the timer needed); --now: the steps in order, the
 # events, the callbacks (a before hook that fails stops it), a failure's way back (the source back
-# at its commit, the packages installed again, Homebrew's formulas kept); the timer's tick (the
-# window, a window missed, a check due and the person told once).
+# at its commit, the packages installed again, Homebrew's formulas kept); the steps handed to the
+# updater (anfs/updater: refused without it, one run at a time); the timer's tick (the window, a
+# window missed, the updater gone, a check due and the person told once).
 #
 # A temp HOME with its XDG homes inside. The core source is a clone of a local upstream whose
 # distro/ links this checkout's bin/anfs and lib/, so anfs runs "from a checkout" of it; ppm and
-# stm in it, brew, launchctl and the notifier are stubs. Never the real machine.
+# stm in it, brew, launchctl and the notifier are stubs; the updater is a stub whose submit runs the
+# plan at once with this checkout's runner (packages/updater/anfs-updater; no services here, so its
+# down and up have nothing to do). Never the real machine.
 #   bats packages/core/tests/upgrade.bats </dev/null
 
 load not
@@ -54,6 +57,18 @@ setup() {
   printf '#!/bin/sh\necho "launchctl $*" >> "$STUB/calls"\n' > "$T/bin/launchctl"
   # a callback handler: its arguments into calls, exit $STUB/hook-rc
   printf '#!/bin/sh\necho "hook $*" >> "$STUB/calls"\nexit "$(cat "$STUB/hook-rc" 2>/dev/null || echo 0)"\n' > "$T/bin/uphook"
+  # the updater (anfs/updater): its service on while $STUB/updater-on is there; submit runs the
+  # plan at once with this checkout's runner, follow is the runner's (the newest run's log, its exit)
+  cat > "$T/bin/anfs-updater" <<S
+#!/usr/bin/env bash
+echo "updater \$*" >> "\$STUB/calls"
+case "\$1" in
+  service) [ "\$2" = status ] && [ -f "\$STUB/updater-on" ] ;;
+  submit) cp "\$2" "\$STUB/plan"; bash "$KERNEL/packages/updater/anfs-updater" run "\$2" > "\$STUB/updater.out" 2>&1; echo \$? > "\$STUB/updater.rc"; echo r1 ;;
+  follow) bash "$KERNEL/packages/updater/anfs-updater" follow ;;
+esac
+S
+  touch "$STUB/updater-on"
   chmod +x "$T/bin/"*
   EVENTS="$STATE/anfs/events/machine"
   UPS="$STATE/anfs/upgrade"
@@ -96,7 +111,7 @@ t() {
     PATH="$T/bin:$T/sys" TMPDIR="$T" ANFS_GITHUB="file://$T/none" \
     XDG_CONFIG_HOME="$CFG" XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$STATE" \
     XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run" ANFS_EVENT_LOG=off USER=tester STUB="$STUB" \
-    ANFS_SERVICE_OS=macos ANFS_NOTIFY_CMD='printf "%s|%s\n" "$ANFS_NOTIFY_TITLE" "$ANFS_NOTIFY_MESSAGE" >> "$STUB/notified"' \
+    ANFS_SERVICE_OS=macos ANFS_UPDATER="$T/bin/anfs-updater" ANFS_UPDATER_ANFS="${BIN:-$SRC/distro/bin}/anfs" ANFS_NOTIFY_CMD='printf "%s|%s\n" "$ANFS_NOTIFY_TITLE" "$ANFS_NOTIFY_MESSAGE" >> "$STUB/notified"' \
     "${vars[@]}" "${BIN:-$SRC/distro/bin}/anfs" "$@"
 }
 
@@ -199,6 +214,7 @@ events() { cat "$EVENTS"/*.jsonl 2>/dev/null | jq -r '.type | sub("^io.anfs."; "
   [ "$status" -eq 0 ]
   [[ "$output" == *"before"*"would run"*"upgrade.started: test/hook: uphook"* ]] || { echo "$output"; false; }
   [[ "$output" == *"brew"*"skipped"*"anfs runs from acme/anfs's checkout, not Homebrew's"* ]]
+  [[ "$output" == *"updater"*"would run"*"every service down meanwhile"* ]]
   [[ "$output" == *"sources"*"would run"*"anfs source pull"* ]]
   [[ "$output" == *"packages"*"would run"*"ppm upgrade"* ]]
   [[ "$output" == *"after"*"would run"*"test/hook: uphook"* ]]
@@ -245,7 +261,7 @@ events() { cat "$EVENTS"/*.jsonl 2>/dev/null | jq -r '.type | sub("^io.anfs."; "
   [ "$(jq -r .status "$UPS/last.json")" = completed ]
   [ ! -s "$UPS/ready.tsv" ]
   t upgrade --now
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 0 ] || { echo "$output"; echo "$stderr"; ls "$UPS"; false; }
   [[ "$output" == "Nothing to upgrade: this machine is up to date" ]]
 }
 
@@ -294,6 +310,60 @@ events() { cat "$EVENTS"/*.jsonl 2>/dev/null | jq -r '.type | sub("^io.anfs."; "
   [[ "$output" == *"next: git -C ~/.local/share/anfs/sources/acme/anfs reset --keep ${old:0:12}"* ]]
   [ "$(jq -r '.way_back[0]' "$UPS/last.json")" = "git -C ~/.local/share/anfs/sources/acme/anfs reset --keep ${old:0:12}" ]
   [ "$(jq -r '.kept | join(",")' "$UPS/last.json")" = "acme/anfs" ]
+}
+
+@test "the updater runs the steps: every service down round them, each a step of the plan; its state gone after" {
+  release
+  t upgrade --now
+  [ "$status" -eq 0 ] || { echo "$output"; echo "$stderr"; false; }
+  [[ "$output" == *"updater"*"handed"*"run r1"* ]] || { echo "$output"; false; }
+  [ "$(grep -c '__upgrade_step' "$STUB/plan")" = 6 ]
+  [ "$(sed -n '/^\[apply\]/,/^$/p' "$STUB/plan" | grep -o '__upgrade_step [a-z]*' | paste -sd ' ' -)" = "__upgrade_step brew __upgrade_step sources __upgrade_step packages __upgrade_step health" ]
+  grep -q '^\[rollback\]' "$STUB/plan" && grep -q '^\[after\]' "$STUB/plan"
+  # the log the runner kept, followed to its end: services down first, up after
+  [[ "$output" == *"anfs service down --all --save -y"*"__upgrade_step brew"*"__upgrade_step health"*"anfs service up --saved -y"*"__upgrade_step after"* ]] || { echo "$output"; false; }
+  [ ! -e "$UPS/run.env" ] && [ ! -e "$UPS/plan" ]
+}
+
+@test "--now and --tonight are refused without the updater; one run with it at a time" {
+  release
+  rm "$STUB/updater-on"
+  t upgrade --now
+  [ "$status" -eq 69 ]
+  [[ "$stderr" == *"nothing would run it: the updater (anfs/updater) is not installed"* ]] || { echo "$stderr"; false; }
+  [[ "$stderr" == *"next: ppm install anfs/updater"* ]]
+  not grep -qx 'ppm upgrade' "$STUB/calls"
+  timer_on
+  t upgrade --tonight
+  [ "$status" -eq 69 ]
+  [ ! -e "$UPS/scheduled" ]
+  t upgrade
+  t upgrade -n
+  [[ "$output" == *"updater"*"missing"*"nothing would run the steps: ppm install anfs/updater"* ]] || { echo "$output"; false; }
+  # a run with the updater: a second refused, the tick does nothing meanwhile
+  touch "$STUB/updater-on"
+  printf 'declare -g UP_RUN="u-1"\n' > "$UPS/run.env"
+  t upgrade --now
+  [ "$status" -eq 75 ]
+  [[ "$stderr" == *"an upgrade is with the updater (run u-1): it ends first"* ]] || { echo "$stderr"; false; }
+  : > "$STUB/calls"
+  t __upgrade_tick
+  [ "$status" -eq 0 ]
+  not grep -q 'ppm upgrade -n' "$STUB/calls"
+}
+
+@test "the tick: the window come with the updater gone: dropped, the person told" {
+  release
+  timer_on
+  rm "$STUB/updater-on"
+  now=$(date +%s)
+  mkdir -p "$UPS"
+  printf '%s\t%s\tshell:t\n' "$((now - 60))" "$((now + 3600))" > "$UPS/scheduled"
+  t __upgrade_tick
+  [ "$status" -eq 0 ]
+  [ ! -e "$UPS/scheduled" ]
+  not grep -qx 'ppm upgrade' "$STUB/calls"
+  [ "$(tail -n 1 "$STUB/notified")" = "Upgrade not run|nothing ran it: ppm install anfs/updater, then anfs upgrade --tonight" ]
 }
 
 # Homebrew's anfs: a keg of this checkout's library (VERSION 0.51.0) at <brew>/Cellar/anfs-core;

@@ -1,0 +1,18 @@
+version: 0.1.0-dev.1
+author: rjayroach
+description: "anfs's updater: runs an upgrade from outside anfs, services down round it"
+# anfs/updater (anfs-zv09d): the runner of an upgrade's steps, a package of its own so it is shown
+# (ppm install -n, ppm list) and its remove takes it away (core AGENTS.md, "Every change to the
+# machine is shown and reversible"). Its install copies anfs-updater (this package's, one bash
+# file that sources nothing of anfs) to ~/anfs-updater, a copy and never a link, so no move or
+# merge of a source changes the program running an upgrade; a different file there is kept aside
+# and put back by its remove. Then `~/anfs-updater service install`: its own user service (a
+# launchd agent, io.anfs-updater; systemd user units, anfs-updater.service and .path), which runs
+# at login (a run a reboot stopped is put back) and when a plan is queued. `anfs upgrade --now`
+# and `--tonight` (anfs/updates's timer) hand it their plan (lib/anfs/upgrade.sh). Its units are
+# its own, never lib/anfs/service.sh's, so `anfs service down --all` never stops the runner that
+# called it. Needs anfs/core (upgrade.sh's ANFS_UPDATER).
+depends: [anfs/core]
+meta:
+  # its layer (anfs-k61py; ppm validate checks it against what it depends on)
+  layer: core

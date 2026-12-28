@@ -4,7 +4,9 @@
 # packages/core/tests/bash.bats (each parses under /bin/bash and says so in its header). A file
 # joins only when it runs before the floor (lib/anfs/bash.sh) does: install.sh and what it sources
 # (its ANFS_BOOTSTRAP_LIBS and PPM_BOOTSTRAP_LIBS), the floor itself, and the ANFS_JOB hand-over
-# every entry point's preamble runs before the floor (job.sh and its roots.sh). Everything else is
+# every entry point's preamble runs before the floor (job.sh and its roots.sh); and the updater's
+# runner (anfs/updater's anfs-updater, anfs-zv09d), which runs outside anfs the upgrade of
+# everything, Homebrew's bash too, so keeps to the bash the system has. Everything else is
 # written for the floor, 5.2.
 
 install.sh
@@ -14,6 +16,7 @@ distro/lib/anfs/roots.sh
 distro/lib/anfs/platform.sh
 distro/lib/ppm/core.sh
 distro/lib/ppm/platform.sh
+packages/updater/anfs-updater
 
 # Their tests: they run the set on /bin/bash
 packages/core/tests/bash.bats
