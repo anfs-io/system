@@ -561,8 +561,8 @@ your approval.
 
 ### route
 
-What a space says an event does (`anfsd.routes` in its `space.yml`): wake its coordinator, or
-tell you of it. `agm route ls` lists them.
+What a space says an event does, in its `space.yml`: wake its coordinator (`agm.routes`: `agm
+route list` lists them), or tell you of it (`anfsd.routes`: `anfs bus route list`).
 
 - Avoid: rule (a rule is what a `validate` checks), dispatch rule
 - See: [Overview](../architecture/overview.md#agents)

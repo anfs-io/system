@@ -18,12 +18,12 @@ psm:
 dsm:
   stores: {docs: docs}
 
-# agm: the space's coordinator, what its agents' sessions get, the hooks around them
+# agm: the space's coordinator, the routes that wake it, what its agents' sessions get, the hooks around them
 agm:
   coordinator: {harness: claude}
   mcp: [{name: crm, url: "https://crm.example/mcp"}]
 
-# anfsd: what an event starts, who approves landing it, what a dispatched run may reach
+# anfsd: what the person is told of, who approves landing a run, what a dispatched run may reach
 anfsd:
   approvals: {merge: person, install: person, push: person}
 ```

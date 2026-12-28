@@ -2066,21 +2066,23 @@ help` documents the commands.
   install's helper: `<space>: coordinator: claude hooks`), before the first line that is not a comment. `wsm ls` says `no id`, `invalid id`
   or `duplicate id (also <space>)` in NOTE, after the counts, and leaves STATUS alone. `wsm event
   ls [SPEC...]` is the event log of the space around `.` or of the spaces SPEC names.
-- **`space.yml`'s `anfsd:` block** (`anfsd.{approvals,access,rules,post_merge,dispatcher}`;
+- **`space.yml`'s `anfsd:` block** (`anfsd.{approvals,access,routes,post_merge,dispatcher}`;
   anfsd's `section.schema.yml`, a block with no command: anfs-98gdy) is anfsd's ("Dispatch"
   below): who answers each step that lands a run's work (`approvals: {merge, install, push}:
   person|auto`; in force only once the person accepts it at a terminal: no agent changes its own
   space's approvals), what the space's dispatched agents may reach beyond their job (`access`),
-  which events wake the coordinator and which you are told of (`rules`, each `on:` and `wake:
-  coordinator`, or `- {on: TYPE, notify: person}`, none by default;
-  "Notifications" under "The bus"; `dispatch:` and `notify:` are refused), which source's suite
+  which events you are told of (`routes`, each `- {on: TYPE, notify: person}`, none by default;
+  "Notifications" under "The bus"; `dispatch:` and `notify:` are refused, and a route that wakes the
+  coordinator is agm's, `agm.routes`: anfs-gptfs Q25 with Q33 b), which source's suite
   anfsd runs on its main after main moves (`post_merge: {core: [packages/core/tests/all, ...]}`;
   "Dispatch"), and whether anfsd dispatches the space at all (`dispatcher: anfsd`, the default, or
   `none`, for a space another tool dispatches). What a run of the coordinator gets is
-  `agm.coordinator`'s (model, budget_usd, tools, concurrency, queue), which anfsd reads through
-  `wsm ls --json`'s `sections.agm` (anfs-860hm Q5). wsm links the file (and a
+  `agm.coordinator`'s (model, budget_usd, tools, concurrency, queue), which anfsd reads, with
+  `agm.routes`, from agm's projection on the bus (`routes.<host>.<space id>` in agm's bucket, `agm
+  route apply`; a block is read only by its package: anfs-1e99h Q5, Q13; a space without it
+  dispatches nothing). wsm links the file (and a
   rule's `prompt_file:`, as any file) and neither reads nor checks the block but against
-  anfsd's schema (`wsm validate`): `agm route ls` does, through anfsd.
+  anfsd's schema (`wsm validate`): `agm route list` does, through anfsd.
 - **`space.yml`'s `agm.coordinator`** (agents/06b, 06b2; anfs-98gdy Q8: the key and its
   schema agm's; `agm.agents` before anfs-5biq8) is `{harness: claude|none, wake: [TYPE...],
   window: 5s, arm: hooks|task}` and, for its headless runs, `model`, `concurrency`, `queue`,
@@ -4465,20 +4467,11 @@ stamp, the environment, what a harness loads, backpressure, `anfsd.dispatcher`) 
 `units/agents/04-inbox/plan.md` (landing, approvals; answered with `agm message`, anfs-iwpr3).
 
 ```yaml
-# agm: the space's coordinator, what its agents' sessions get, the hooks around them
+# agm: the space's coordinator, the routes that wake it, what its agents' sessions get, the hooks around them
 agm:
   coordinator:                     # what its headless runs get (concurrency and queue: per space)
     {harness: claude, model: opus, concurrency: 1, queue: 10, budget_usd: 10}
-
-# anfsd: what an event starts, who approves landing it, what a dispatched run may reach
-anfsd:
-  approvals:                       # who answers each land: step: person (the default) or auto (anfsd)
-    merge: person                  # in force only once the person accepts it (below)
-    install: person
-    push: person
-  access:                          # beyond the job, what this space's dispatched agents may reach
-    - {path: ~/.local/share/anfs/sources, mode: read}   # ~ and $VAR expanded; relative: from the space
-  rules:
+  routes:                          # which events wake it (agm publishes them on the bus: agm route apply)
     - name: fix-core-report        # [a-z0-9-], unique in the space
       enabled: false               # optional (default true): valid, shown, never run
       on: {type: report.created, subject: "r-*", data: {to: file, package: "anfs/*"}, space: anfs}
@@ -4496,14 +4489,29 @@ anfsd:
       hold: 20                     # most runs of this rule held at once (default 20, 0 to 200)
       land: [merge, install]       # optional: the steps after a run with commits (merge first; install, push)
       verify: [anfs, work, run, "{{job}}", core, --, packages/core/tests/all, --changed, main, --rerun]   # required with land:
+
+# anfsd: what the person is told of, who approves landing a run, what a dispatched run may reach
+anfsd:
+  approvals:                       # who answers each land: step: person (the default) or auto (anfsd)
+    merge: person                  # in force only once the person accepts it (below)
+    install: person
+    push: person
+  access:                          # beyond the job, what this space's dispatched agents may reach
+    - {path: ~/.local/share/anfs/sources, mode: read}   # ~ and $VAR expanded; relative: from the space
+  routes:                          # which events you are told of (anfsd's own: anfs bus route list)
+    - {on: approval.requested, notify: person}
   post_merge:                      # optional: a source's suite, run on its main each time main moves
     core: [packages/core/tests/all, --slow, --rerun, --no-timing]   # a path in the checkout, or a program on anfsd's PATH
   dispatcher: anfsd                # optional: anfsd (default) | none (another tool dispatches this space)
 ```
 
-- **One parser, anfsd's**: `anfsd routes [--json] [space.yml...]`, read by `agm route ls`. The
-  rules come from every installed space with an id (`wsm ls --json`), at anfsd's start, on `anfs
-  bus reload` (SIGHUP) and on a `source.updated`. A rule that fails is `invalid` (the reason in
+- **One parser, anfsd's**: `anfsd routes [--json] [--notify] [space.yml...]`, read by `agm route
+  list` (the routes that wake the coordinator, `agm.routes`) and `anfs bus route list` (`--notify`:
+  the notify routes, `anfsd.routes`; anfs-gptfs Q25 with Q33 b). The routes come from every
+  installed space with an id (`wsm ls --json`), `agm.routes` from agm's projection on the bus
+  (`agm route apply`), at anfsd's start, on `anfs bus reload` (the projections published again,
+  then SIGHUP), when a projection changes and on a `source.updated`; a wake route in
+  `anfsd.routes`, or a notify route in `agm.routes`, is invalid (the reason says where it goes). A rule that fails is `invalid` (the reason in
   `--json`) and not loaded; the space's others load. Refused: an unknown key, an unknown template
   name, `on.type` matching `run.*` (a run would start runs), `anfsd.access` at `/` or `$HOME` itself, and in `args:` anything
   that skips permissions or overrides what anfsd hands the harness (`--dangerously-skip-permissions`,
@@ -4765,7 +4773,8 @@ id or the id's last 8 characters (a host's session is a friendly name or `<space
 | `agm session create --event <event> [--route R] [--again] [--note T] [-n] [-y]` | the event's line found in the log by its id (the UUIDv7's month, `grep -F` in each scope), `anfsd match` on it, then (asked without `-y`; `-n` stops there) a request `~/.local/state/anfs/tools/anfsd/redispatch/<uuid>.json` (`event`, `rule`, `by`, `again`, `note`: appended to the brief after `Redispatched by <by>, with a note:`) and SIGHUP to anfsd's pid; anfsd reads the directory at start and on SIGHUP and submits, per matching route (or the one named), a headless session that skips stale, rate and loop (it may wait for the queue: `redispatch_by` in the record, `redispatch` in `run.submitted`). Refused by anfsd, in its log: a disabled route, `dispatcher: none`, one of it not ended, an event it handled unless `--again`. With anfsd down the request waits for its start |
 | `agm session logs <id> [-f]` | `out.log` through `anfsd render <harness>` (claude's stream as text); `--json` as written |
 | `agm session remove <id>\|--all [-n] [-y]` | rows in the plan shape, then: the `cancel` marker (who), SIGTERM to its group (the recorded process only: its start time is checked), SIGKILL 30 s later; anfsd says `run.canceled`. One not started yet is canceled before it starts. Asks after the plan |
-| `agm route ls` (`--space=`) | `ROUTE STATUS SPACE ON HARNESS TOOLS`, through `anfsd routes --json` (space.yml's `anfsd.routes`) |
+| `agm route apply [-n]` | agm's projection of each installed space's coordinator and routes on the bus (`routes.<host>.<space id>` in agm's bucket): a row each, published, kept or removed; 69 without the bus. Run by `anfs bus up|restart|reload` (`meta.projection`), wsm's `space.installed`/`space.removed` (`agm __routes`), `agm job merge` and anfsd's clock (every 5 min) |
+| `agm route list` (`--space=`) | `ROUTE STATUS SPACE ON HARNESS TOOLS`, through `anfsd routes --json` (space.yml's `agm.routes`, from agm's projection; `missing`: the space's is not on the bus) |
 | `agm route check [--event FILE\|-] [--type T --subject S --data K=V... --space SPACE] [space.yml...]` | the dry check: what each route would do with that event (no match and why; submit: the job, cwd, environment, the harness's command line; reject and why; `disabled`: what it would do), through `anfsd match`. Starts and writes nothing (a read): anfsd dispatches an event as it arrives, and a headless session for one of the log is `agm session create --event` |
 
 - Under the toolkit API every grant is its verb's (lib/anfs/verbs): `session list`, `show`,

@@ -163,6 +163,6 @@ only trace of it is a burst of 404s on one path. That is why a web app needs tel
 rules, and why the decision "this is a bug" stays with an agent reading the signals, not with
 the rule.
 
-Dispatch can close the loop: a space's `anfsd.routes` entry wakes an agent on an event type (for
-example `{on: site.failed, wake: fixer}`), in a job of its own, and anfsd lands what it commits once the person
+Dispatch can close the loop: a space's `agm.routes` entry wakes its coordinator on an event type
+(for example `{on: site.failed, wake: coordinator}`), in a job of its own, and anfsd lands what it commits once the person
 approves (`agm message answer`).

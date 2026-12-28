@@ -343,7 +343,7 @@ agm:
       url: http://localhost:8000/mcp
       headers: [bash, -c, 'exec "$(pcm path glitchtip)/mcp-headers" project=app']
 
-# anfsd: what an event starts, who approves landing it, what a dispatched run may reach
+# anfsd: what the person is told of, who approves landing a run, what a dispatched run may reach
 anfsd:
   approvals: {merge: person, install: person, push: person}
 ```

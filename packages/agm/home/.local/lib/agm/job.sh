@@ -1528,6 +1528,9 @@ cmd_job_merge() {
     [[ -z "$src" ]] || anfs_event_log --machine source.updated "$src" "from=${froms[$i]}" "to=${tips[$i]}"
     rows+=("$(anfs_row "$name" merged "$commits" "${range%%..*}" "${range##*..}" "${src:--}" "$main" "${froms[$i]}" "${tips[$i]}")")
   done
+  # a source that moved may change a space's routes: agm's projection published again (agm route
+  # apply, quietly; anfs-1e99h Q5)
+  (( n == 0 )) || cmd___routes
   local r
   for r in "${rows[@]}"; do printf '%s\n' "$r"; done | anfs_table
   anfs_json_on || (( n == 0 )) || anfs_info "Merged job $job into main: not pushed (anfs source push), agm job remove $job when done"

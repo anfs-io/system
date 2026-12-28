@@ -240,12 +240,13 @@ yours. `anfs bus status` says how each part is; `anfs bus up|stop|restart|logs`;
 -- stream info ANFS` runs the nats CLI as the admin user.
 
 anfsd also runs **dispatch routes**: a space's `space.yml` says which events wake its coordinator
-(`anfsd.routes`, each `on:` and `wake: coordinator`), what its headless sessions get
+(`agm.routes`, each `on:` and `wake: coordinator`, which agm publishes on the bus for anfsd: `agm
+route apply`), what its headless sessions get
 (`agm.coordinator`: model, budget, tools) and what they may reach beyond their job
 (`anfsd.access`), and anfsd starts a headless session of the coordinator's harness with the
 route's brief in an `agm job` job, supervised, with nobody watching; its life is `run.*` events.
 `agm session ls --headless` lists them (`show`, `logs` and `rm` take one's id), `agm session
-create --event <id>` asks for one, `agm route ls|check` and `agm dispatch pause|resume|show`
+create --event <id>` asks for one, `agm route list|check` and `agm dispatch pause|resume|show`
 (the dry check). What one commits lands (merge, install, push) as the space's `anfsd.approvals`
 say, the person answering with `agm message answer`. A route `{on: <type>, notify: person}` tells
 you of an event through `anfs notify`; none does until a space writes one (`ANFS_NOTIFY=off`

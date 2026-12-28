@@ -1,5 +1,5 @@
-# agm's block of space.yml (agm:): the space's coordinator, the lifecycle hooks around its agents'
-# sessions and the MCP servers they get (the space-sections contract, lib/anfs/sections.sh;
+# agm's block of space.yml (agm:): the space's coordinator, the routes that wake it (anfs-gptfs
+# Q25, Q33 b), the lifecycle hooks around its agents' sessions and the MCP servers they get (the space-sections contract, lib/anfs/sections.sh;
 # anfs-98gdy). Its title is the comment wsm writes above the block (`# agm: <title>`); its
 # properties are in the order the block's keys are written.
 #
@@ -9,14 +9,16 @@
 # type. wsm composes it into space.yml's schema at properties.agm; `wsm validate` checks the block
 # against it. Anything else in it is for the forms and editors only.
 #
-# Who reads what: agm the coordinator's wake and window (agm __listen), the hooks (agm hook, the
-# guard: its own checks, agm hook show and wsm validate's agm __section_check) and the MCP servers
-# (agm mcp list, which wsm install and wsm mcp apply hand to the harnesses' adapters); wsm the
-# coordinator's harness and arm (its policy, recorded at install); anfsd the coordinator's keys for
-# the runs its rules start (wake, window and arm it accepts and ignores).
+# Who reads what: a block is read only by its package (anfs-1e99h Q6). agm reads all of it: the
+# coordinator's wake and window (agm __listen), the hooks (agm hook, the guard: its own checks, agm
+# hook show and wsm validate's agm __section_check), the MCP servers (agm mcp list, which wsm
+# install and wsm mcp apply hand to the harnesses' adapters), and the coordinator and routes, which
+# it publishes on the bus as its projection (agm route apply: routes.<host>.<space id> in agm's
+# bucket), from which anfsd reads them (wake, window and arm it accepts and ignores); wsm the
+# coordinator's harness and arm (its policy, recorded at install).
 $schema: https://json-schema.org/draft/2020-12/schema
 $id: https://raw.githubusercontent.com/anfs-io/system/main/packages/agm/section.schema.yml
-title: the space's coordinator, what its agents' sessions get, the hooks around them
+title: the space's coordinator, the routes that wake it, what its agents' sessions get, the hooks around them
 type: object
 additionalProperties: false
 properties:
@@ -26,7 +28,7 @@ properties:
       The space's coordinator, its one standing position (agm help coordinators): whether a coding
       agent's session takes it (holds its lease and listens for its events) and how (harness: a
       harness's name, by the cascade; none: no session does; takes effect at the next wsm install), and what its headless runs get when
-      anfsd's rules wake it (model, budget_usd, concurrency, queue, tools).
+      its routes wake it (model, budget_usd, concurrency, queue, tools).
     type: object
     additionalProperties: false
     properties:
@@ -85,6 +87,17 @@ properties:
         description: Its harness's permission rules, what its runs may not use.
         type: array
         items: {type: string}
+  routes:
+    title: Routes
+    description: >-
+      Which events wake the coordinator: on: <event> (a type, or a map of type, subject, data and
+      space globs), wake: coordinator, then the run's prompt or prompt_file, job:, land:, verify:,
+      model:, budget_usd:, tools: (a headless run of the coordinator, anfsd's; agm.coordinator's
+      model, budget_usd, tools, concurrency and queue, a route's over them). agm route list lists
+      them and why one is invalid (anfsd's one parser), agm route check tries an event on them;
+      agm publishes them on the bus (agm route apply), where anfsd reads them. A notify route is
+      anfsd's (anfsd.routes).
+    type: array
   hooks:
     title: Lifecycle hooks
     description: >-

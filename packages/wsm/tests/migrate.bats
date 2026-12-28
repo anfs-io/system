@@ -78,7 +78,7 @@ dsm:
   stores:
     docs: docs # the docs store
 
-# agm: the space's coordinator, what its agents' sessions get, the hooks around them
+# agm: the space's coordinator, the routes that wake it, what its agents' sessions get, the hooks around them
 agm:
   # the coordinator
   coordinator: {harness: none}
@@ -91,7 +91,7 @@ agm:
     - name: grafana
       command: [mcp-grafana]
 
-# anfsd: what an event starts, who approves landing it, what a dispatched run may reach
+# anfsd: what the person is told of, who approves landing a run, what a dispatched run may reach
 anfsd:
   approvals: {merge: person}
   #post_merge:
@@ -193,7 +193,7 @@ repositories:
 #pcm:
 #  containers: [postgres]    # pcm's
 
-# agm: the space's coordinator, what its agents' sessions get, the hooks around them
+# agm: the space's coordinator, the routes that wake it, what its agents' sessions get, the hooks around them
 agm:
   # The guard: its own comment
   hooks:

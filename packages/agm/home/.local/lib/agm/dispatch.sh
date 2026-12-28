@@ -1,15 +1,29 @@
 #!/usr/bin/env bash
 # agm dispatch and agm route: anfsd's dispatch, which agm pauses, resumes and shows (anfs-gptfs
-# (B)), and its routes, which agm lists and checks an event against (anfs-gptfs Q25: a noun of
-# their own, `agm route`). The routes are space.yml's anfsd.routes (anfs-gptfs (A): a route says
-# which events wake the coordinator, or run a handler; their home moves to agm.routes with Q33),
-# read through `anfsd routes --json` and `anfsd match` (one parser: anfsd's).
+# (B)), and the routes, which agm publishes, lists and checks an event against (anfs-gptfs Q25: a
+# noun of their own, `agm route`). The routes are space.yml's agm.routes (anfs-gptfs Q25 with Q33
+# b: a route says which events wake the coordinator; the notify routes stay anfsd's, anfsd.routes,
+# anfs bus route list), read through `anfsd routes --json` and `anfsd match` (one parser: anfsd's).
+#
+# A block is read only by its package (anfs-1e99h Q5, Q13): anfsd reads agm's coordinator and
+# routes from agm's projection on the bus, never from the file. agm publishes it (agm route apply),
+# a key a space in agm's KV bucket, built host-ready (Q14):
+#
+#   routes.<host>.<space id>   {"space","id","host","published","agm":{"coordinator","routes"}}
+#                              (agm: null when the space has neither)
+#
+# in full, on a change (wsm's space.installed and space.removed: agm __routes; agm job merge, a
+# source moved), when the bus is installed or anfsd started (meta.projection: anfs bus up, restart
+# and reload run it), and on request. A space with no key dispatches nothing (anfsd fails closed).
 #
 #   dispatch pause [--reason TEXT]   no headless session starts until resume (the bus's
 #                              dispatch.pause in agm's bucket; anfsd's breaker writes anfsd's, after
 #                              ANFSD_BREAKER failing in a row: anfs-1e99h)
 #   dispatch resume            a newer dispatch.pause, not paused: what waits starts
 #   dispatch show              paused or not, and why, as anfsd reads the bus (fail closed)
+#   route apply [-n]           agm's projection of each installed space's coordinator and routes
+#                              onto the bus: a key published, kept (unchanged) or removed (a space
+#                              gone), a row each; 69 without the bus
 #   route list                 ROUTE STATUS SPACE ON HARNESS TOOLS, through anfsd routes --json
 #   route check [event options] [space.yml...]
 #                              what the routes would do with an event, starting and writing
@@ -33,15 +47,29 @@ read it)" \
 cli_cmd "dispatch resume" "Start headless sessions again after a pause (or the breaker)" \
   --opt "-n --dry-run: Print the plan: the resume it would write; change nothing" --changes
 cli_cmd "dispatch show" "Whether dispatch is paused, and why, as anfsd reads the bus" --detail "status paused?:- since by reason from"
-cli_group route "The routes of the installed spaces: which events wake a coordinator or run a handler"
-cli_cmd "route list" "The routes of the installed spaces (space.yml's anfsd.routes)
+cli_group route "The routes of the installed spaces: which events wake a coordinator"
+cli_cmd "route apply" "Publish each installed space's coordinator and routes on the bus
 
-The routes of the installed spaces: ROUTE STATUS SPACE ON HARNESS TOOLS (ok,
-invalid, disabled, unavailable: valid, but this machine lacks its harness or
-agm, or its harness cannot be held to a tool set; off: the space's dispatcher
-is none; the reason, overflow and hold in --json). TOOLS is what a headless
-session may use: the route's or the coordinator's tools:, or the read-only
-default" \
+Make the bus hold what the installed spaces' files declare: agm's projection
+of each space's coordinator and routes (space.yml's agm.coordinator and
+agm.routes), the key routes.<host>.<space id> in agm's KV bucket, where
+anfsd reads them. A row each: published (new or changed), kept (as it is) or
+removed (the space is no longer installed). A space with no key dispatches
+nothing. Run by anfs bus up, restart and reload, and when wsm installs or
+removes a space; 69 without the bus. -n prints the plan" \
+  --opt "-n --dry-run: Print the plan: each key it would publish or remove; change nothing" --changes \
+  --example "agm route apply -n"
+cli_cmd "route list" "The routes of the installed spaces (space.yml's agm.routes)
+
+The routes of the installed spaces, as anfsd reads them from agm's
+projection on the bus (agm route apply): ROUTE STATUS SPACE ON HARNESS
+TOOLS (ok, invalid, disabled, unavailable: valid, but this machine lacks its
+harness or agm, or its harness cannot be held to a tool set; off: the space's
+dispatcher is none; missing: the space's projection is not on the bus, so
+none of its routes dispatches; the reason, overflow and hold in --json).
+TOOLS is what a headless session may use: the route's or the coordinator's
+tools:, or the read-only default. The notify routes are anfsd's (anfs bus
+route list)" \
   --example "agm route ls" \
   --table "ROUTE:route STATUS:status SPACE:space ON:on HARNESS:harness TOOLS:tools :reason :job :space_id :tools_from"
 cli_cmd "route check" "What each route would do with an event, starting and writing nothing
@@ -205,6 +233,106 @@ cmd_dispatch_show() {
   esac
   [[ -z "$AG_PAUSE_FROM" || "$AG_PAUSE" != paused ]] || anfs_field from "$AG_PAUSE_FROM"
   anfs_detail
+}
+
+# --- the projection: agm's coordinator and routes on the bus (anfs-1e99h Q5) -------------------
+
+AGM_ROUTES_PREFIX=routes.
+
+# The value of <space> <id> <host> <agm block JSON> into REPLY, published now; AG_ROUTES_SAME the
+# value without its time, to compare with the key on the bus
+_ag_routes_value() {
+  local now
+  now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  REPLY=$(S="$1" I="$2" H="$3" T="$now" yq -p json -o json -I0 \
+    '{"space": strenv(S), "id": strenv(I), "host": strenv(H), "published": strenv(T),
+      "agm": ((.coordinator // null) as $c | (.routes // null) as $r
+        | with(select($c == null and $r == null); . = null)
+        | with(select(. != null); . = ({"coordinator": $c, "routes": $r} | with_entries(select(.value != null)))))}' <<< "${4:-null}")
+  _ag_routes_same "$REPLY"
+}
+_ag_routes_same() {
+  AG_ROUTES_SAME=$(yq -p json -o json -I0 '{"space": .space, "id": .id, "host": .host, "agm": .agm}' <<< "$1" 2>/dev/null) || AG_ROUTES_SAME=""
+}
+
+cmd_route_apply() {
+  local host json sp id st agm key rc n=0 kept=0 gone=0 k
+  local -A want=()
+  _ag_kv
+  declare -F anfs_event_host >/dev/null || source "$ANFS_LIB_DIR/events.sh"
+  anfs_event_host; host="$REPLY"
+  [[ -n "$host" ]] || anfs_fail 69 "no host name to key the projection by (ANFS_HOST)"
+  # the bus asked once before anything is planned: 69 when it cannot be (nothing written)
+  rc=0
+  anfs_kv_keys agm agm || rc=$?
+  (( rc != 2 )) || anfs_fail_next 69 "anfs bus status" "the bus cannot be asked: $ANFS_KV_ERR"
+  local -a have=("${ANFS_KV_KEYS[@]}")
+  json=$(ANFS_LOG=off wsm ls --json --space all </dev/null) || anfs_fail_next 69 "wsm ls" "the installed spaces cannot be listed (wsm ls --json failed)"
+  local -a pub=()
+  while IFS=$'\t' read -r sp id st agm; do
+    [[ -n "$id" && "$id" != null ]] || continue
+    # what anfsd does not load has no projection (wsm ls: invalid, not in the source)
+    [[ "$st" != invalid && "$st" != "not in the source" ]] || continue
+    key="$AGM_ROUTES_PREFIX$host.$id"
+    want[$key]=1
+    _ag_routes_value "$sp" "$id" "$host" "$agm"
+    local value="$REPLY" same="$AG_ROUTES_SAME" old=""
+    rc=0
+    anfs_kv_get agm agm "$key" || rc=$?
+    (( rc != 2 )) || anfs_fail_next 69 "anfs bus status" "the bus cannot be asked: $ANFS_KV_ERR"
+    if (( rc == 0 )); then _ag_routes_same "$REPLY"; old="$AG_ROUTES_SAME"; fi
+    if [[ -n "$old" && "$old" == "$same" ]]; then
+      anfs_change "$sp" keep done "as it is ($key)"
+      kept=$((kept + 1))
+      continue
+    fi
+    local change=create
+    (( rc != 0 )) || change=update
+    anfs_change "$sp" "$change" plan "$key"
+    pub+=("$sp" "$key" "$value" "$change")
+  done < <(TAB=$'\t' yq -p json -oy -r '.[] | (.space // "") + strenv(TAB) + (.id // "" | tostring) + strenv(TAB) + (.status // "")
+      + strenv(TAB) + ((.sections.agm // null) | to_json(0))' <<< "$json")
+  local -a del=()
+  for k in "${have[@]}"; do
+    [[ "$k" == "$AGM_ROUTES_PREFIX$host".* && -z "${want[$k]:-}" ]] || continue
+    anfs_change "${k#"$AGM_ROUTES_PREFIX$host".}" remove plan "$k (the space is not installed)"
+    del+=("$k")
+  done
+  anfs_changes_plan "Would publish $(( ${#pub[@]} / 4 )) and remove ${#del[@]} of agm's projections ($kept as they are)"
+  local i
+  for (( i = 0; i < ${#pub[@]}; i += 4 )); do
+    if anfs_kv_put agm "${pub[i+1]}" "${pub[i+2]}"; then
+      anfs_change "${pub[i]}" "${pub[i+3]}" done "published (${pub[i+1]})"
+      n=$((n + 1))
+    else
+      anfs_change "${pub[i]}" "${pub[i+3]}" failed "${pub[i+1]}: $ANFS_KV_ERR"
+    fi
+  done
+  for k in "${del[@]}"; do
+    if anfs_kv_del agm "$k"; then
+      anfs_change "${k#"$AGM_ROUTES_PREFIX$host".}" remove done "$k"
+      gone=$((gone + 1))
+    else
+      anfs_change "${k#"$AGM_ROUTES_PREFIX$host".}" remove failed "$k: $ANFS_KV_ERR"
+    fi
+  done
+  anfs_changes_end "Published $n, removed $gone of agm's projections ($kept as they are)" "agm route list"
+}
+
+# wsm's callback (space.installed, space.removed) and agm job merge's: the projection published
+# again, quietly; a warning, never a failure, when the bus cannot take it (the next anfs bus reload
+# publishes it)
+cmd___routes() {
+  local out rc=0
+  # in a subshell of this agm (no agm on PATH needed): its rows and failures captured, said only
+  # when it fails for another reason than the bus missing (69)
+  out=$(export ANFS_LOG=off ANFS_DRY_RUN=false; cmd_route_apply </dev/null 2>&1) || rc=$?
+  case "$rc" in
+    0) ;;
+    69) ;;
+    *) anfs_warn "agm: the routes not published to the bus (agm route apply: $rc): ${out##*$'\n'}" ;;
+  esac
+  return 0
 }
 
 cmd_route_check() {

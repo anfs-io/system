@@ -40,6 +40,13 @@ post_install() {
   anfs_bus_nats_conf || { ppm_fail "server.conf not written: fix the settings in ~/.config/anfs/tools/nats/nats.local.env"; return; }
   anfs_bus_nats_unit
   anfs_bus_nats_load || { ppm_fail "the bus's service anfs-nats.service is not running (above): the install is not done; ppm install anfs/nats tries again"; return; }
+  # the packages' projections on the bus (anfs-1e99h Q13; meta.projection): a warning when one
+  # cannot be published, never a failure (anfs bus reload publishes them again)
+  local p
+  anfs_bus_projections_publish || for p in "${ANFS_BUS_PROJECTIONS[@]}"; do
+    [[ "$p" != *$'\t'0$'\t'* ]] || continue
+    user_message "${p%%$'\t'*}'s projection not published: ${p##*$'\t'} (anfs bus reload)"
+  done
   user_message "NATS listens on 127.0.0.1:$ANFS_NATS_PORT (monitoring $ANFS_NATS_HTTP_PORT); anfs bus status, anfs bus nats -- <args>"
 }
 

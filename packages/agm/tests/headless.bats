@@ -285,6 +285,60 @@ JSON
   [[ "$output" == *'"reason":"on: is required"'* && "$output" != *'"as":'* ]]
 }
 
+@test "route apply: each installed space's coordinator and agm.routes onto the bus as routes.<host>.<id>; kept when unchanged, removed when gone; -n writes nothing; 69 without the bus (anfs-1e99h Q5)" {
+  # wsm ls --json's rows: a space with routes, one with neither (null), one invalid (none), one gone later
+  cat > "$T/bin/wsm" <<'SH'
+#!/bin/sh
+cat "$STUB/wsm.json"
+SH
+  chmod +x "$T/bin/wsm"
+  cat > "$STUB/wsm.json" <<'JSON'
+[{"space":"anfs-dev","status":"ok","dir":"/s","id":"abcde23456","sections":{"agm":{"coordinator":{"harness":"acme-agent"},"routes":[{"name":"fix","on":"report.created","wake":"coordinator"}],"hooks":{"start":"off"}},"anfsd":{"routes":[{"on":"run.failed","notify":"person"}]}}},
+ {"space":"plain","status":"ok","dir":"/p","id":"bbbbb23456","sections":{}},
+ {"space":"broken","status":"invalid","dir":"/b","id":"ccccc23456","sections":{}}]
+JSON
+  # without the bus installed here: 69, nothing asked
+  ag route apply
+  [ "$status" -eq 69 ] || { echo "$output $stderr"; false; }
+  nats_real_up
+  export ANFS_HOST=hosta
+  ag route apply -n
+  [ "$status" -eq 0 ] || { echo "$output $stderr"; false; }
+  [[ "$output" == *"anfs-dev"*create*plan*"routes.hosta.abcde23456"* && "$output" == *"plain"*create*plan* && "$output" != *broken* ]] || { echo "$output"; false; }
+  run nats_real_as reader kv ls agm
+  [[ "$output" != *routes.* ]] || { echo "$output"; false; }
+  ag route apply
+  [ "$status" -eq 0 ] || { echo "$output $stderr"; false; }
+  [ "$(nats_real_as reader kv get agm routes.hosta.abcde23456 --raw | yq -p json -o json -I0 '[.space, .id, .host, .agm]')" = \
+    '["anfs-dev","abcde23456","hosta",{"coordinator":{"harness":"acme-agent"},"routes":[{"name":"fix","on":"report.created","wake":"coordinator"}]}]' ]
+  [ "$(nats_real_as reader kv get agm routes.hosta.bbbbb23456 --raw | yq -p json -o json -I0 '.agm')" = null ]
+  run nats_real_as reader kv get agm routes.hosta.ccccc23456 --raw
+  [ "$status" -ne 0 ]
+  # again: kept, nothing written (the revision stays)
+  local rev
+  rev=$(nats_real_as reader kv get agm routes.hosta.abcde23456 | grep -o 'revision: [0-9]*')
+  ag route apply
+  [ "$status" -eq 0 ] && [[ "$output" == *"anfs-dev"*keep* ]] || { echo "$output"; false; }
+  [ -n "$rev" ] && [ "$(nats_real_as reader kv get agm routes.hosta.abcde23456 | grep -o 'revision: [0-9]*')" = "$rev" ]
+  # a space changed and one gone: published and removed; another host's key is left alone
+  nats_real_as agm kv put agm routes.hostb.zzzzz23456 '{"id":"zzzzz23456"}' >/dev/null
+  yq -i -p json -o json 'del(.[1]) | .[0].sections.agm.routes[0].name = "fix-it"' "$STUB/wsm.json"
+  ag route apply
+  [ "$status" -eq 0 ] && [[ "$output" == *"anfs-dev"*update*done* && "$output" == *"bbbbb23456"*remove*done* ]] || { echo "$output"; false; }
+  [ "$(nats_real_as reader kv get agm routes.hosta.abcde23456 --raw | yq -p json -oy -r '.agm.routes[0].name')" = fix-it ]
+  run nats_real_as reader kv get agm routes.hosta.bbbbb23456 --raw
+  [ "$status" -ne 0 ]
+  nats_real_as reader kv get agm routes.hostb.zzzzz23456 --raw >/dev/null
+  # __routes (wsm's callback): quiet, 0 even when the bus is away
+  run --separate-stderr "$HOME/.local/bin/agm" __routes space.installed anfs-dev </dev/null
+  [ "$status" -eq 0 ] && [ -z "$output" ]
+  nats_real_down
+  ag route apply
+  [ "$status" -eq 69 ] && [[ "$stderr" == *"the bus cannot be asked"* ]] || { echo "$stderr"; false; }
+  run --separate-stderr "$HOME/.local/bin/agm" __routes space.removed x </dev/null
+  [ "$status" -eq 0 ]
+}
+
 @test "route check: anfsd match with the line as given (--json passed on), a read; agm dispatch -n is gone; no anfsd is 69" {
   ag match --type report.created --space anfs-dev --data to=file
   [ "$status" -eq 0 ]

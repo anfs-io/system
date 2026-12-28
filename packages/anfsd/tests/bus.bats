@@ -60,6 +60,21 @@ if [[ "$2" == restart && -f "$f.running" ]]; then mv "$f.running" "$f"; fi
 exit 0
 STUB
   printf '#!/bin/sh\necho "journalctl $*"\n' > "$T/bin/journalctl"
+  # the nats CLI kv.sh runs (anfs-1e99h Q5): kv ls agm answers $STUB/kv-agm (one projection of
+  # this host's, testhost, by default), no file is no bucket; never this machine's NATS
+  export ANFS_HOST=testhost
+  printf 'routes.testhost.abcde23456\nrouts.other\nroutes.hostb.zzzzz23456\n' > "$STUB/kv-agm"
+  cat > "$T/bin/nats" <<'STUB'
+#!/usr/bin/env bash
+echo "nats $*" >> "$STUB/nats.log"
+args=" $* "
+if [[ "$args" == *" kv ls agm "* ]]; then
+  [[ -f "$STUB/kv-agm" ]] || { echo "nats: error: unable to load bucket: nats: bucket not found" >&2; exit 1; }
+  cat "$STUB/kv-agm"; exit 0
+fi
+echo "nats: error: not stubbed: $*" >&2
+exit 1
+STUB
   # loginctl show-user: $STUB/linger (no); enable-linger refused, as is sudo -n: never this machine's
   printf '#!/bin/sh\ncase "$*" in *show-user*) cat "$STUB/linger" 2>/dev/null || echo no ;; *) echo "Access denied" >&2; exit 1 ;; esac\n' > "$T/bin/loginctl"
   printf '#!/bin/sh\necho "sudo: a password is required" >&2\nexit 1\n' > "$T/bin/sudo"
@@ -145,7 +160,7 @@ spool() {
   [ "${lines[2]}" = "anfsd	ok	pid $p, v0.1.0 (release)" ]
   [ "${lines[3]}" = "shipper	ok	nothing to ship" ]
   [ "${lines[4]}" = "recorder	ok	consumer anfsd-recorder: 3 pending, 1 awaiting ack (direct publishes into <scope>/<YYYY-MM>.bus.jsonl)" ]
-  [ "${lines[5]}" = "dispatch	ok	0 rules loaded, 0 disabled, 0 invalid; 0 working, 0 queued, 0 held" ]
+  [ "${lines[5]}" = "dispatch	ok	0 routes loaded, 0 disabled, 0 invalid; 0 working, 0 queued, 0 held; 1 space's routes on the bus (agm's projection)" ]
   [ "${lines[6]}" = "podman	ok	connected since 2026-10-23T18:00:00Z: container.* and pod.* into the machine scope" ]
   [ "${lines[7]}" = "notify	ok	terminal-notifier, 3 sent today" ]
   [ "${lines[8]}" = "inbox	ok	0 waiting" ]
@@ -177,7 +192,7 @@ JSON
   chmod +x "$T/bin/acme-agent" "$T/bin/agy"
   ANFS_SERVICE_OS=macos bus status
   [ "$status" -eq 1 ]
-  [ "${lines[5]}" = "dispatch	fail	2 rules loaded, 1 disabled, 1 off (anfsd.dispatcher: none), 1 invalid (agm route ls); 1 working, 2 queued, 2 held" ]
+  [ "${lines[5]}" = "dispatch	fail	2 routes loaded, 1 disabled, 1 off (anfsd.dispatcher: none), 1 invalid (agm route list); 1 working, 2 queued, 2 held; 1 space's routes on the bus (agm's projection)" ]
   [ "${lines[6]}" = "harness acme-agent	ok	$T/bin/acme-agent, 2.1.296 (Acme Agent)" ]
   [ "${lines[7]}" = "harness widget-agent	fail	widget-agent is not on PATH (a rule uses it)" ]
   [ "${lines[8]}" = "harness antigravity	ok	$T/bin/agy, version not asked: agy --version hangs" ]
@@ -199,7 +214,7 @@ JSON
   printf '{"day_usd":0,"reserved_usd":0,"ceiling_usd":0,"paused":"since 2026-12-17T01:00:00Z by anfsd: breaker: 3 runs failed in a row","at":"2026-12-17T01:00:00Z"}\n' > "$AS/dispatch.json"
   ANFS_SERVICE_OS=macos bus status
   [ "$status" -eq 1 ]
-  [ "${lines[5]}" = "dispatch	unavailable	0 rules loaded, 0 disabled, 2 unavailable here (job: needs agm job (ppm install anfs/agm)), 0 invalid (agm route ls); 0 working, 0 queued, 0 held; 0.00 USD spent in 24 h (no ceiling)" ]
+  [ "${lines[5]}" = "dispatch	unavailable	0 routes loaded, 0 disabled, 2 unavailable here (job: needs agm job (ppm install anfs/agm)), 0 invalid (agm route list); 0 working, 0 queued, 0 held; 0.00 USD spent in 24 h (no ceiling); 1 space's routes on the bus (agm's projection)" ]
   [ "${lines[6]}" = "pause	paused	since 2026-12-17T01:00:00Z by anfsd: breaker: 3 runs failed in a row (agm dispatch resume)" ]
   [ "${lines[7]}" = "harness acme-agent	ok	$T/bin/acme-agent, 2.1.296 (Acme Agent)" ]
 }
@@ -220,17 +235,17 @@ JSON
   printf '{"state":"working","started":"%s"}\n' "$now" > "$AS/runs/r-4/run.json"
   # no dispatch.json (an anfsd before v0.8.0): the spend alone, said so
   ANFS_SERVICE_OS=macos bus status
-  [ "${lines[5]}" = "dispatch	ok	1 rules loaded, 0 disabled, 0 invalid; 1 working, 0 queued, 0 held; 0.59 USD spent in 24 h (no dispatch.json: an anfsd before v0.8.0)" ]
+  [ "${lines[5]}" = "dispatch	ok	1 routes loaded, 0 disabled, 0 invalid; 1 working, 0 queued, 0 held; 0.59 USD spent in 24 h (no dispatch.json: an anfsd before v0.8.0); 1 space's routes on the bus (agm's projection)" ]
   printf '{"day_usd":0.593,"reserved_usd":2,"ceiling_usd":20,"at":"%s"}\n' "$now" > "$AS/dispatch.json"
   ANFS_SERVICE_OS=macos bus status
-  [ "${lines[5]}" = "dispatch	ok	1 rules loaded, 0 disabled, 0 invalid; 1 working, 0 queued, 0 held; 0.59 of 20.00 USD spent in 24 h, 2.00 held by working runs" ]
+  [ "${lines[5]}" = "dispatch	ok	1 routes loaded, 0 disabled, 0 invalid; 1 working, 0 queued, 0 held; 0.59 of 20.00 USD spent in 24 h, 2.00 held by working runs; 1 space's routes on the bus (agm's projection)" ]
   printf '{"day_usd":0,"reserved_usd":0,"ceiling_usd":0,"at":"%s"}\n' "$now" > "$AS/dispatch.json"
   ANFS_SERVICE_OS=macos bus status
-  [ "${lines[5]}" = "dispatch	ok	1 rules loaded, 0 disabled, 0 invalid; 1 working, 0 queued, 0 held; 0.59 USD spent in 24 h (no ceiling)" ]
+  [ "${lines[5]}" = "dispatch	ok	1 routes loaded, 0 disabled, 0 invalid; 1 working, 0 queued, 0 held; 0.59 USD spent in 24 h (no ceiling); 1 space's routes on the bus (agm's projection)" ]
   # nothing spent and no file: the row as before
   rm -rf "$AS/runs" "$AS/dispatch.json"
   ANFS_SERVICE_OS=macos bus status
-  [ "${lines[5]}" = "dispatch	ok	1 rules loaded, 0 disabled, 0 invalid; 0 working, 0 queued, 0 held" ]
+  [ "${lines[5]}" = "dispatch	ok	1 routes loaded, 0 disabled, 0 invalid; 0 working, 0 queued, 0 held; 1 space's routes on the bus (agm's projection)" ]
 }
 
 @test "status: NATS down and anfsd stopped: each says so, exit 1; nothing installed says how" {
@@ -489,7 +504,9 @@ systemctl --user stop anfs-nats.service" ]
   ANFS_SERVICE_OS=linux bus reload
   [ "$status" -eq 0 ]
   row anfsd run done reloaded
-  [ "$(cat "$STUB/svc.log")" = "systemctl --user kill -s HUP anfsd.service" ]
+  # the projections first, while NATS runs (it does not here: none published), then the signal
+  [ "$(cat "$STUB/svc.log")" = "systemctl --user show -p ActiveState -p MainPID anfs-nats.service
+systemctl --user kill -s HUP anfsd.service" ] || { cat "$STUB/svc.log"; false; }
   ANFS_SERVICE_OS=macos bus reload
   [ "$status" -eq 69 ]
 }
@@ -861,4 +878,39 @@ DVM
   row; [[ "$ROW" == "session watch	fail	anfsd has written no session-watch.json"* ]]
   kill "$p"; wait "$p" 2>/dev/null || true
   row; [ "$ROW" = "session watch	stopped	anfsd is not running" ]
+}
+
+@test "reload: the packages' projections published first (meta.projection: ppm list --meta projection), a row each, then SIGHUP; route list: the notify routes (anfs-1e99h Q5, Q13)" {
+  installed
+  nats_up
+  running io.anfs.nats 111
+  running io.anfs.anfsd 222
+  # ppm: agm declares its projection; the command it names says what it did (a stub on PATH)
+  cat > "$T/bin/ppm" <<'STUB'
+#!/bin/sh
+[ "$*" = "list --meta projection --json" ] || exit 1
+echo '[{"package":"anfs/agm","status":"installed","value":"{\"run\":[\"agm\",\"route\",\"apply\"]}"},{"package":"anfs/x","status":"installed","value":"null"}]'
+STUB
+  printf '#!/bin/sh\necho "agm $*" >> "$STUB/agm.log"\necho "Published 2, removed 0 of agm'"'"'s projections (11 as they are)"\n' > "$T/bin/agm"
+  chmod +x "$T/bin/ppm" "$T/bin/agm"
+  ANFS_SERVICE_OS=macos bus reload -n
+  [ "$status" -eq 0 ] && [ ! -e "$STUB/agm.log" ]
+  ANFS_SERVICE_OS=macos bus reload
+  [ "$status" -eq 0 ] || { echo "$output $stderr"; false; }
+  [ "$(cat "$STUB/agm.log")" = "agm route apply" ]
+  [[ "$output" == *"anfs/agm"*run*done*"projection published: Published 2, removed 0 of agm's projections (11 as they are)"* ]] || { echo "$output"; false; }
+  [[ "$output" == *anfsd*run*done*reloaded* ]]
+  grep -q "launchctl kill .*io.anfs.anfsd" "$STUB/svc.log" || { cat "$STUB/svc.log"; false; }
+  # one that fails is a failed row
+  printf '#!/bin/sh\necho "agm: the bus cannot be asked" >&2\nexit 69\n' > "$T/bin/agm"
+  ANFS_SERVICE_OS=macos bus reload
+  [ "$status" -ne 0 ] && [[ "$output" == *"anfs/agm"*run*failed*"projection not published (69): agm: the bus cannot be asked"* ]] || { echo "$output"; false; }
+  # route list: anfsd routes --notify --json as ROUTE STATUS SPACE ON
+  printf '#!/bin/sh\n[ "$*" = "routes --notify --json" ] || exit 9\necho '"'"'[{"route":"tell","status":"ok","space":"anfs","space_id":"abcde23456","on":"run.failed","notify":"person","reason":""},{"route":"bad","status":"invalid","space":"anfs","space_id":"abcde23456","on":"","notify":"person","reason":"on: is \\"required\\""}]'"'"'\n' > "$HOME/.local/share/anfs/tools/anfsd/v0.1.0/anfsd"
+  bus route list
+  [ "$status" -eq 0 ] || { echo "$output $stderr"; false; }
+  [ "${lines[0]}" = "tell	ok	anfs	run.failed" ]
+  [ "${lines[1]}" = "bad	invalid	anfs	-" ]
+  ANFS_TABLE= run --separate-stderr "$HOME/.local/bin/anfs-bus" route list --json </dev/null
+  [[ "$output" == *'"reason":"on: is \"required\""'* && "$output" == *'"reason":null'* ]] || { echo "$output"; false; }
 }

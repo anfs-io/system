@@ -60,7 +60,8 @@ _anfs_kv() {
   ANFS_KV_ERR="${ANFS_KV_ERR#nats: error: }"
   ANFS_KV_ERR="${ANFS_KV_ERR#nats: }"
   case "$ANFS_KV_ERR" in
-    "key not found"|"bucket not found"|*"stream not found"*) return 1 ;;
+    # nats kv ls says "unable to load bucket: nats: bucket not found"
+    "key not found"|*"bucket not found"|*"stream not found"*) return 1 ;;
   esac
   [[ -n "$ANFS_KV_ERR" ]] || ANFS_KV_ERR="nats kv $1 failed ($rc)"
   return 2

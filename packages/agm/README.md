@@ -24,7 +24,8 @@ agm skip <reason>|ls|rm      # the person's way past it, at a terminal (never an
 agm session ls --headless    # dispatch's headless sessions (were agm run: show, logs, rm take their id)
 agm session create --event <id>   # one for an event of the log (was agm redispatch)
 agm dispatch pause|resume|show    # the bus's pause
-agm route ls                 # space.yml's anfsd.routes, as anfsd reads them
+agm route apply [-n]         # each space's coordinator and agm.routes onto the bus, where anfsd reads them
+agm route ls                 # space.yml's agm.routes, as anfsd reads them (missing: not on the bus)
 agm route check <event...>   # what each route would do with an event, starting nothing (anfsd match)
 agm job create|ls|show|update|path|cd|env|run|rm  # jobs: worktrees on one branch, for an item
 agm worktree create|ls|rm <repo...> [--job <job>] # a job's repos (default: the job here)

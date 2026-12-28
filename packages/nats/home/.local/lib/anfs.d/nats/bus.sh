@@ -629,3 +629,36 @@ anfs_bus_anfsd_unit() {
   fi
   anfs_service_write ANFS_BUS_SVC_ANFSD "$REPLY" run
 }
+
+# The projections (anfs-1e99h Q5, Q13): what a tool keeps on the bus of a file that stays the
+# truth (agm's of the spaces' routes, routes.<host>.<id>), published in full by its owner. Every
+# installed package's meta.projection, {run: [<tool>, <args>...]} (agm's: agm route apply), run
+# now: when the bus is installed (anfs/nats's post_install) and anfsd started or told to read again
+# (anfs bus up, restart, reload). Into ANFS_BUS_PROJECTIONS a line each, "<package>\t<exit>\t<its
+# last line>"; 0 when every one ran, 1 when one failed (69 included: its tool lacks something),
+# 2 when the packages could not be listed. The command's own output is not shown. Names no tool.
+anfs_bus_projections_publish() {
+  local json pkg run out rc bad=0
+  local -a argv
+  ANFS_BUS_PROJECTIONS=()
+  command -v ppm >/dev/null 2>&1 || return 2
+  json=$(ANFS_LOG=off ppm list --meta projection --json </dev/null 2>/dev/null) || return 2
+  while IFS=$'\t' read -r pkg run; do
+    [[ -n "$pkg" && -n "$run" ]] || continue
+    mapfile -t argv < <(yq -p json -oy -r '.[]' <<< "$run" 2>/dev/null)
+    # a tool's bare name, found on PATH, never a path (as anfsd's schedule runs a package's command)
+    if [[ ${#argv[@]} -eq 0 || "${argv[0]}" == */* ]] || ! command -v "${argv[0]}" >/dev/null 2>&1; then
+      ANFS_BUS_PROJECTIONS+=("$pkg"$'\t'127$'\t'"meta.projection.run: no tool ${argv[0]:-} on PATH")
+      bad=1
+      continue
+    fi
+    rc=0
+    out=$(ANFS_LOG=off "${argv[@]}" </dev/null 2>&1) || rc=$?
+    out="${out%$'\n'}"
+    ANFS_BUS_PROJECTIONS+=("$pkg"$'\t'"$rc"$'\t'"${out##*$'\n'}")
+    (( rc == 0 )) || bad=1
+  done < <(TAB=$'\t' yq -p json -oy -r '.[] | select(.status == "installed" or .status == "outdated")
+    | select(.value != "" and .value != "null" and .value != "false")
+    | .package + strenv(TAB) + (.value | from_json | .run | to_json(0))' <<< "$json" 2>/dev/null)
+  return "$bad"
+}

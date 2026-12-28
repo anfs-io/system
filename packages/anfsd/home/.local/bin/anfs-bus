@@ -139,6 +139,14 @@ sink to anfs notify, whatever the spaces' rules turn on. It waits for
 what came of it: sent (exit 0), or dropped or failed and why (exit 1).
 On a leaf the hub tells you: it is published, not waited for" \
   --opt "--wait SECONDS: How long to wait for anfsd (default 30)"
+cli_group route "anfsd's own routes: the notify routes (agm route: the ones that wake a coordinator)"
+cli_cmd "route list" "The notify routes of the installed spaces (space.yml's anfsd.routes)
+
+The notify routes of the installed spaces, anfsd's own (space.yml's
+anfsd.routes: - {on: <event>, notify: person}): which events the person is
+told of. ROUTE STATUS SPACE ON (ok, disabled, invalid; the reason in --json). The routes that wake a coordinator are agm's: agm route list" \
+  --example "anfs bus route list" \
+  --table "ROUTE:route STATUS:status SPACE:space ON:on :notify :reason :space_id"
 cli_cmd nats "The nats CLI as the admin user: anfs bus nats -- stream info ANFS" \
   --passthrough --arg "args..."
 cli_standard
@@ -422,12 +430,15 @@ _bus_spend() {
 # dispatch: the rules anfsd would load (anfsd routes --json, its one parser) and the runs, from
 # their records; then one row per harness the rules use: found on PATH, and its version
 _bus_status_dispatch() {
-  local json loaded disabled off invalid unavail why working=0 queued=0 held=0 st f h bin v
-  if ! anfs_bus_anfsd_bin; then _bus_row dispatch fail "no anfsd to read the rules"; return; fi
-  if ! json=$("$REPLY" routes --json 2>/dev/null); then _bus_row dispatch fail "anfsd routes failed (agm route ls)"; return; fi
-  read -r loaded disabled off invalid unavail < <(yq -p json -oy -r '[([.[] | select(.status == "ok" or .status == "unenforced" or .status == "partial")] | length),
+  local json loaded disabled off invalid unavail missing why working=0 queued=0 held=0 st f h bin v
+  if ! anfs_bus_anfsd_bin; then _bus_row dispatch fail "no anfsd to read the routes"; return; fi
+  if ! json=$("$REPLY" routes --json 2>/dev/null); then _bus_row dispatch fail "anfsd routes failed (agm route list)"; return; fi
+  # missing (anfs-1e99h Q13): a space whose projection (agm's: routes.<host>.<id>) is not on the
+  # bus, none of its routes loaded
+  read -r loaded disabled off invalid unavail missing < <(yq -p json -oy -r '[([.[] | select(.status == "ok" or .status == "unenforced" or .status == "partial")] | length),
     ([.[] | select(.status == "disabled")] | length), ([.[] | select(.status == "off")] | length),
-    ([.[] | select(.status == "invalid")] | length), ([.[] | select(.status == "unavailable")] | length)] | join(" ")' <<< "$json")
+    ([.[] | select(.status == "invalid")] | length), ([.[] | select(.status == "unavailable")] | length),
+    ([.[] | select(.status == "missing")] | length)] | join(" ")' <<< "$json")
   # unavailable (anfs-f03d): a valid rule this machine lacks a program for (its harness, anfs work);
   # the first one's reason says what to install
   why=$(yq -p json -oy -r '[.[] | select(.status == "unavailable") | .reason] | .[0] // ""' <<< "$json")
@@ -443,9 +454,10 @@ _bus_status_dispatch() {
   done
   st=ok
   (( unavail == 0 )) || st=unavailable
-  (( invalid == 0 )) || st=fail
+  (( invalid + missing == 0 )) || st=fail
+  _bus_projections_said; local proj="$REPLY"
   _bus_spend
-  _bus_row dispatch "$st" "$loaded rules loaded, $disabled disabled, $( (( off == 0 )) || echo "$off off (anfsd.dispatcher: none), ")$( (( unavail == 0 )) || echo "$unavail unavailable here ($why), ")$invalid invalid$( (( invalid + unavail == 0 )) || echo ' (agm route ls)'); $working working, $queued queued, $held held${REPLY:+; $REPLY}"
+  _bus_row dispatch "$st" "$loaded routes loaded, $disabled disabled, $( (( off == 0 )) || echo "$off off (anfsd.dispatcher: none), ")$( (( unavail == 0 )) || echo "$unavail unavailable here ($why), ")$( (( missing == 0 )) || echo "$missing spaces' projections missing (agm route apply), ")$invalid invalid$( (( invalid + unavail + missing == 0 )) || echo ' (agm route list)'); $working working, $queued queued, $held held${REPLY:+; $REPLY}${proj:+; $proj}"
   # the pause, as anfsd last read the bus (anfs-1e99h: dispatch.pause in the owners' buckets; it
   # fails closed): dispatch.json's paused, why no run may start
   local p=""
@@ -528,6 +540,29 @@ _bus_status_notify() {
     failing)     _bus_row notify fail "$err ($sent sent today)" ;;
     *)           _bus_row notify fail "notify.json unreadable: $(anfs_display "$f")" ;;
   esac
+}
+
+# The projections on the bus (anfs-1e99h Q5, Q13) into REPLY, for the dispatch row: how many of
+# agm's (routes.<host>.<space id> in agm's bucket, agm route apply) this host has. Said, never a
+# failure: anfsd's routes say which space's is missing (failing closed)
+_bus_projections_said() {
+  local host n=0 k rc=0
+  REPLY=""
+  [[ -f "$(anfs_lib_dir anfs.d/nats)/kv.sh" ]] || return 0
+  declare -F anfs_kv_keys >/dev/null || source "$(anfs_lib_dir anfs.d/nats)/kv.sh"
+  declare -F anfs_event_host >/dev/null || source "$ANFS_LIB_DIR/events.sh"
+  anfs_event_host; host="$REPLY"
+  anfs_kv_keys anfsd agm || rc=$?
+  case "$rc" in
+    0) ;;
+    1) REPLY="no projections on the bus (agm route apply)"; return 0 ;;
+    *) REPLY="the projections not read: $ANFS_KV_ERR"; return 0 ;;
+  esac
+  for k in "${ANFS_KV_KEYS[@]}"; do [[ "$k" != "routes.$host".* ]] || n=$((n + 1)); done
+  if (( n == 0 )); then REPLY="no projections on the bus for $host (agm route apply)"
+  elif (( n == 1 )); then REPLY="1 space's routes on the bus (agm's projection)"
+  else REPLY="$n spaces' routes on the bus (agm's projections)"
+  fi
 }
 
 # What waits on the person (agm message ls --to person), counted from anfsd's records through its
@@ -744,6 +779,7 @@ cmd_up() {
     if [[ "$REPLY" == running\ * ]]; then _bus_say "$s" "already running" keep; continue; fi
     if _bus_load "$s"; then _bus_say "$s" started; n=$((n + 1)); else _bus_say "$s" "did not start" failed; fi
   done
+  _bus_projections
   anfs_changes_end "Started $(_bus_n "$n")" "anfs bus status"
 }
 
@@ -779,6 +815,7 @@ cmd_restart() {
     fi
     if _bus_load "$s"; then _bus_say "$s" restarted; n=$((n + 1)); else _bus_say "$s" "did not start" failed; fi
   done
+  _bus_projections
   anfs_changes_end "Restarted $(_bus_n "$n")" "anfs bus status"
 }
 
@@ -794,10 +831,36 @@ cmd_reload() {
     *) cli_usage_err "reload: anfsd or nats, not '$1'" ;;
   esac
   _bus_need anfsd
-  _bus_plan "Would reload anfsd" anfsd run "SIGHUP: it reads the dispatch rules again"
+  _bus_plan "Would reload anfsd" projections run "the packages' projections published again (meta.projection: agm route apply)" \
+    anfsd run "SIGHUP: it reads the routes again"
+  _bus_projections
   anfs_service_kill ANFS_BUS_SVC_ANFSD HUP || anfs_die "anfsd is not running (anfs bus up anfsd)"
   _bus_say anfsd reloaded
   anfs_changes_end "Reloaded anfsd"
+}
+
+# The packages' projections published on the bus (bus.sh's anfs_bus_projections_publish: each
+# installed package's meta.projection, agm's routes among them; anfs-1e99h Q5, Q13), a row each,
+# while NATS runs: up, restart and reload run it, so anfsd starts or reads again with them there.
+# One that fails is a failed row (anfsd dispatches nothing of what is missing), never the command's end
+_bus_projections() {
+  local p pkg rc said
+  anfs_service_state ANFS_BUS_SVC_NATS
+  [[ "$REPLY" == running\ * ]] || return 0
+  rc=0
+  anfs_bus_projections_publish || rc=$?
+  if (( rc == 2 )); then
+    anfs_change projections run failed "the packages could not be listed (ppm list --meta projection)" kind=projection
+    return 0
+  fi
+  for p in "${ANFS_BUS_PROJECTIONS[@]}"; do
+    pkg="${p%%$'\t'*}" said="${p##*$'\t'}" p="${p#*$'\t'}" rc="${p%%$'\t'*}"
+    if [[ "$rc" == 0 ]]; then
+      anfs_change "$pkg" run done "projection published${said:+: $said}" kind=projection
+    else
+      anfs_change "$pkg" run failed "projection not published ($rc): $said" kind=projection
+    fi
+  done
 }
 
 # server.conf and link.env rendered again, NATS told (SIGHUP: its connections stay), anfsd
@@ -901,6 +964,21 @@ cmd_nats() {
   anfs_bus_nats_admin || anfs_fail 69 "NATS is not set up here (no port or admin user rendered): ppm install anfs/nats"
   [[ -x "$bin" ]] || bin=$(command -v nats 2>/dev/null) || anfs_fail 69 "no nats CLI (ppm install anfs/nats)"
   NATS_URL="$NATS_URL_FOR" NATS_USER=admin NATS_PASSWORD="$NATS_ADMIN_PW" exec "$bin" "$@"
+}
+
+# --- route: the notify routes (anfsd routes --notify) ---------------------------------------------
+
+cmd_route_list() {
+  local json route st space on notify reason sid
+  anfs_bus_anfsd_bin || anfs_fail 69 "no anfsd to read the routes (ppm install anfs/anfsd)"
+  json=$("$REPLY" routes --notify --json </dev/null) || anfs_die "anfsd routes --notify failed"
+  while IFS=$'\t' read -r route st space on notify reason sid; do
+    [[ -n "$route" ]] || continue
+    # - holds an empty field's place (read joins two tabs); the JSON says it empty
+    ! anfs_json_on || { [[ "$on" != - ]] || on=""; [[ "$reason" != - ]] || reason=""; }
+    anfs_row "$route" "$st" "$space" "$on" "$notify" "$reason" "$sid"
+  done < <(TAB=$'\t' yq -p json -oy -r '.[] | [.route, .status, .space, .on, .notify, .reason, .space_id]
+      | map(. // "" | tostring | sub("^$"; "-") | sub("[\t\n]"; " ")) | join(strenv(TAB))' <<< "$json") | anfs_table
 }
 
 # up, down, restart and reload are the host's services: never from a job's sandbox (anfs-xdfw1)

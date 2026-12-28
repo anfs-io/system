@@ -104,9 +104,9 @@ it, `wsm cd <space>` goes there), clones the repositories each declares, and lin
 for. A space is where people and agents work on a project: its events are filed under its id.
 Its `space.yml` has the space's own keys at the top (`id`, `repositories`), then one block for
 each tool that reads a part of it, keyed by the tool's package and read by that tool alone:
-`psm:` (the skills), `dsm:` (which repository is the document store), `agm:` (the coordinator, what runs in
-agents' sessions, the guard among it, and their MCP servers), `anfsd:` (what an event starts or
-tells you of, and who says yes to what a run lands), and so on, each under a one-line comment
+`psm:` (the skills), `dsm:` (which repository is the document store), `agm:` (the coordinator, the
+routes that wake it, what runs in agents' sessions, the guard among it, and their MCP servers), `anfsd:`
+(which events you are told of, and who says yes to what a run lands), and so on, each under a one-line comment
 saying what it holds. A `space.yml` written in the older shape (a top-level `skills:`,
 `agents:`, `approvals:`, ...) is refused, naming each key's block; `wsm migrate` rewrites it
 (`-n` shows the change first). See
@@ -195,8 +195,8 @@ anfs gives agents the same footing as people:
   interactive session and a dispatched run do not both act as it. Every other session is yours, or
   headless work a coordinator started with a brief. A second standing duty is a child space with its
   own coordinator. agm ships the coordinator's instructions; a space adds its own (`agm help coordinators`).
-- **Dispatch.** A space's `space.yml` declares rules (`anfsd.routes`, each `on:` an event and
-  `wake: coordinator`): an event starts a headless run of the coordinator (its harness: claude, opencode, pi, antigravity) with the rule's prompt, in a job of its own, supervised by anfsd; `agm.coordinator` says what its runs get.
+- **Dispatch.** A space's `space.yml` declares routes (`agm.routes`, each `on:` an event and
+  `wake: coordinator`; agm publishes them on the bus, where anfsd reads them): an event starts a headless run of the coordinator (its harness: claude, opencode, pi, antigravity) with the route's prompt, in a job of its own, supervised by anfsd; `agm.coordinator` says what its runs get.
   What it commits lands (merge, install, push) once the person approves it (`agm message answer`), or by
   itself where the space's `anfsd.approvals` say `auto`.
 - **Notifications.** `anfs notify` tells you something on this machine, and pushes it to each
