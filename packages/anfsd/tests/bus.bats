@@ -891,7 +891,7 @@ DVM
 [ "$*" = "list --meta projection --json" ] || exit 1
 echo '[{"package":"anfs/agm","status":"installed","value":"{\"run\":[\"agm\",\"route\",\"apply\"]}"},{"package":"anfs/x","status":"installed","value":"null"}]'
 STUB
-  printf '#!/bin/sh\necho "agm $*" >> "$STUB/agm.log"\necho "Published 2, removed 0 of agm'"'"'s projections (11 as they are)"\n' > "$T/bin/agm"
+  printf '#!/bin/sh\necho "agm $*" >> "$STUB/agm.log"\necho "Published 2, removed 0 of agm'"'"'s projections (11 as they are)"\necho "next: agm route list"\n' > "$T/bin/agm"
   chmod +x "$T/bin/ppm" "$T/bin/agm"
   ANFS_SERVICE_OS=macos bus reload -n
   [ "$status" -eq 0 ] && [ ! -e "$STUB/agm.log" ]

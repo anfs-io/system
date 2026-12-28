@@ -654,8 +654,9 @@ anfs_bus_projections_publish() {
     fi
     rc=0
     out=$(ANFS_LOG=off "${argv[@]}" </dev/null 2>&1) || rc=$?
-    out="${out%$'\n'}"
-    ANFS_BUS_PROJECTIONS+=("$pkg"$'\t'"$rc"$'\t'"${out##*$'\n'}")
+    # its last line that says something (a tool's summary, not its next:)
+    out=$(grep -v -E '^(next: |$)' <<< "$out" | tail -n 1) || out=""
+    ANFS_BUS_PROJECTIONS+=("$pkg"$'\t'"$rc"$'\t'"$out")
     (( rc == 0 )) || bad=1
   done < <(TAB=$'\t' yq -p json -oy -r '.[] | select(.status == "installed" or .status == "outdated")
     | select(.value != "" and .value != "null" and .value != "false")
