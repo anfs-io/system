@@ -90,6 +90,23 @@ only), frozen (an accepted ADR), file and url (its page in the anfs ui);
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
   --opt "--space id: The source: this wsm space's document store" \
   --table "DOCUMENT:path TYPE:type DATE:date STATUS:status UNIT:unit TITLE:title :description :items[] :attached_to :attached_kind :decisions[] :supersedes[] :superseded_by[] :justifies[] :linked_from[] :updated :generated :verified :tags[] :typed? :frozen? :file :url :fields{}"
+cli_group attachment "The files of the records' attachments and the documents' directories"
+cli_cmd "attachment show" "One file of a record or a document: its type, size and bytes
+
+PATH is a file inside the store (relative to it, or absolute in it) that a
+record or a document has (FORMAT.md 1, 2.9): in items/ or units/, named for
+its record, or in the directory beside a document of the same name (notes/x/
+beside notes/x.md); never one outside it, in a dot-directory, or through a
+link that leaves it (1). Its type is its extension's: png, jpg, jpeg, gif,
+webp, svg (else 64). Over DSM_ATTACHMENT_MAX bytes it is refused (1). --json:
+path, type (its media type), size, and content, its bytes in base64, which
+the ui serves a document's images from." \
+  --arg "path" \
+  --opt "--source dir: The source (default: the current directory's)" \
+  --opt "--repo id: The source as a wsm repository id (anfs/docs)" \
+  --opt "--space id: The source: this wsm space's document store" \
+  --example "dsm attachment show items/anfs-m8uj0-ui-lifts.research/bl-01-flow.png --json" \
+  --detail "path type size# content:-"
 cli_group decision "The store's decisions: its ADRs" --default list
 cli_cmd "decision list" "The ADRs, newest first: DECISION DATE STATUS UNIT TITLE
 
@@ -829,6 +846,7 @@ cmd_doc_create() {
   if [[ -n "${CLI_OPT[attach]:-}" ]]; then _fmt_cmd_new_attach "$@"; else _fmt_cmd_new_doc "$@"; fi
 }
 cmd_doc_list() { _format_lib; _fmt_cmd_doc "$@"; }
+cmd_attachment_show() { _format_lib; _fmt_cmd_attachment_show "$@"; }
 cmd_decision_list() { _format_lib; _fmt_cmd_decision "$@"; }
 cmd_validate() {
   _format_lib

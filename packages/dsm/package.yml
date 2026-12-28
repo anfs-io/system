@@ -57,6 +57,9 @@ meta:
         "releases/*.md", "context/*.md", GLOSSARY.md]
     - {name: register, class: record, noun: notice, files: ["notices/*.md"]}
     - {name: decisions, class: state, noun: decision}
+    # the files of a record's attachment or a document's directory (dsm attachment show: an
+    # image a document links, which the ui serves; anfs-7hf2x): a part of other kinds' records
+    - {name: attachments, class: state, noun: attachment}
     - {name: stores, class: state, noun: store}
   keeps:
     state: [dsm]

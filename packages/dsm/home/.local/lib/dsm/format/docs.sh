@@ -881,6 +881,86 @@ _fmt_cmd_show_doc() {
   _doc_show "$dp" "$REPLY"
 }
 
+# --- dsm attachment show ---------------------------------------------------------------------
+
+# The media types an attachment's file is read as, by its extension (anfs-7hf2x): the images a
+# document links
+declare -gA DOC_MEDIA=([png]=image/png [jpg]=image/jpeg [jpeg]=image/jpeg [gif]=image/gif
+  [webp]=image/webp [svg]=image/svg+xml)
+
+# Whether <rel> (a path relative to the store, no .. or dot segment in it) is a file of a record's
+# or a document's (FORMAT.md 1, 2.9): in items/ or units/, named for its record (an item's
+# <id>-..., a unit's <unit>....); elsewhere in the directory beside a document of the same name,
+# at any depth (notes/x/a.png beside notes/x.md)
+_doc_attachment_place() {
+  local rel="$1" d
+  case "$rel" in
+    items/*) [[ "${rel#items/}" =~ ^($FMT_ID_PAT)[-.] ]]; return ;;
+    units/*) [[ "${rel#units/}" == [!.]*.* ]]; return ;;
+  esac
+  d="${rel%/*}"
+  [[ "$d" != "$rel" ]] || return 1
+  while :; do
+    [[ ! -f "$FMT_SRC/$d.md" ]] || return 0
+    [[ "$d" == */* ]] || return 1
+    d="${d%/*}"
+  done
+}
+
+# dsm attachment show <path>: one file of a record's attachment or of a document's directory,
+# inside the store only (its path canonical, and in it): its path, media type (by its extension)
+# and size, and in --json its bytes, base64 (content). 1: outside the store, in no record's or
+# document's place, a dot-directory's, not a file, or over DSM_ATTACHMENT_MAX bytes; 64: a type
+# it does not read
+_fmt_cmd_attachment_show() {
+  local ref="${1:-}" rel ext type real size max seg
+  [[ -n "$ref" ]] || cli_usage_err "give an attachment's path (dsm attachment show <path>)"
+  _fmt_source "${CLI_OPT[source]:-}"
+  _fmt_require_v2
+  ext="${ref##*/}"
+  [[ "$ext" == *.* ]] && ext="${ext##*.}" || ext=""
+  type="${DOC_MEDIA[${ext,,}]:-}"
+  [[ -n "$type" ]] || cli_usage_err "$ref: not a type dsm reads (png, jpg, jpeg, gif, webp, svg)"
+  rel="$ref"
+  if [[ "$rel" == /* ]]; then
+    anfs_canon_reply "${rel%/*}"
+    rel="$REPLY/${rel##*/}"
+    [[ "$rel" != "$FMT_SRC"/* ]] || rel="${rel#"$FMT_SRC"/}"
+  fi
+  rel="${rel#./}"
+  # relative to the store, with no segment that climbs out or hides (.., ., .git, .anfs)
+  local -a segs=()
+  IFS=/ read -ra segs <<< "$rel"
+  for seg in "${segs[@]}"; do
+    [[ -n "$seg" && "$seg" != .* ]] || anfs_fail 1 "$ref: no attachment in $(anfs_display "$FMT_SRC")"
+  done
+  [[ "$rel" != /* ]] && _doc_attachment_place "$rel" ||
+    anfs_fail 1 "$ref: no attachment in $(anfs_display "$FMT_SRC")"
+  # the file itself, its directories' and its own links followed: still in the store, and a file
+  local hops=0 link
+  real="$FMT_SRC/$rel"
+  while [[ -e "$real" ]]; do
+    anfs_canon_reply "${real%/*}"
+    real="$REPLY/${real##*/}"
+    [[ -L "$real" ]] && (( hops++ < 8 )) || break
+    link=$(readlink "$real")
+    [[ "$link" == /* ]] || link="$REPLY/$link"
+    real="$link"
+  done
+  [[ "$real" == "$FMT_SRC"/* && -f "$real" && ! -L "$real" ]] ||
+    anfs_fail 1 "$ref: no attachment in $(anfs_display "$FMT_SRC")"
+  size=$(wc -c < "$real")
+  size="${size//[[:space:]]/}"
+  max="${DSM_ATTACHMENT_MAX:-5242880}"
+  [[ "$max" =~ ^[0-9]+$ ]] || cli_usage_err "DSM_ATTACHMENT_MAX=$max: a number of bytes"
+  (( size <= max )) || anfs_fail 1 "$ref: $size bytes, over DSM_ATTACHMENT_MAX ($max)"
+  anfs_field path "$rel"
+  anfs_field type "$type"
+  anfs_field size "$size"
+  if anfs_json_on; then anfs_field content "$(base64 < "$real" | tr -d '\n')"; fi
+  anfs_detail
+}
+
 # --- dsm doc create, doc create --attach -----------------------------------------------------
 
 # The next ADR's file name for <slug> into REPLY: the project's pattern's numbering (docs.adr's
