@@ -797,6 +797,9 @@ SH
   [ "$(q '[.result.methods[] | select(.name == "ppm.install" or .name == "ppm.list") | .["x-anfs-grant"]]')" = '["read","write"]' ]
   # anfs's own validate family (declared on first use) is listed too
   [ "$(q '[.result.methods[] | select(.name | test("^anfs\\.[a-z.]*validate$")) | .name] | sort')" = '["anfs.config.validate","anfs.event.validate","anfs.installation.validate","anfs.source.validate","anfs.validate"]' ]
+  # and called: its methods run in anfs's own process
+  run rpc <<<"$(req anfs.config.validate)"
+  [ "$status" -eq 0 ] && [[ "$output" == *'"result":'* && "$output" != *'"error":'* ]] || { echo "$output"; false; }
   [ "$(q '.result.methods[] | select(.name == "pcm.up") | .params[-1].name')" = '"streaming"' ]
   # what is refused is left out: anfs rpc, implode, anfs's names for the tools
   [ "$(q '[.result.methods[] | select(.name == "anfs.rpc" or .name == "anfs.implode" or .name == "anfs.package" or .name == "anfs.space")] | length')" = 0 ]

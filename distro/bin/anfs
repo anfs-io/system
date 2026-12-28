@@ -2337,6 +2337,9 @@ _rpc_map() {
     _rpc_error $RPC_E_METHOD "no method $method (rpc.discover lists them)"; return 1
   fi
   w1=${rest%%.*}
+  # anfs's validate family is declared on first use (cli.sh): anfs.event.validate,
+  # anfs.installation.validate are its commands, in this process
+  [[ "$tool" != anfs || -z "${_CLI_VALIDATE_SUBS:-}" ]] || _cli_validate_subs
   if [[ "$tool" == anfs && -n "${CLI_KIND[$w1]:-}" && -z "${ANFS_FROM_PACKAGE[$w1]:-}" ]]; then
     if [[ -n "${ANFS_TOOL_OF[$w1]:-}" ]]; then
       _rpc_error $RPC_E_METHOD "no method $method: anfs $w1 is ${ANFS_TOOL_OF[$w1]}'s (${ANFS_TOOL_OF[$w1]}.<command>)"; return 1
