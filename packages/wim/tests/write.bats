@@ -202,6 +202,25 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ "$status" -eq 0 ]
 }
 
+@test "set: needs=person puts the person's step on, needs= takes it off; another value is refused" {
+  run wim update acme-x9z2 needs=person
+  [ "$status" -eq 0 ]
+  grep -q '^needs: person$' items/acme-x9z2-two.md
+  [[ "$(last_msg)" == "acme-x9z2: needs person"*"Dsm-Item: acme-x9z2"* ]]
+  run wim ls --needs person --json
+  [ "$(jf "$output" '[.[] | .id] | join(",")')" = "acme-x9z2" ]
+  run wim update acme-x9z2 needs=agent
+  [ "$status" -eq 64 ]
+  [[ "$output" == *"needs: person, or empty"* ]]
+  run wim update acme-x9z2 needs=
+  [ "$status" -eq 0 ]
+  not grep -q '^needs:' items/acme-x9z2-two.md
+  [[ "$(last_msg)" == "acme-x9z2: needs unset"* ]]
+  run wim update acme-x9z2 needs=
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"already: nothing changed"* ]]
+}
+
 @test "--repo: state, promote and set from anywhere (a stub wsm); --trailer and --message on the commit" {
   cat > "$BATS_TEST_TMPDIR/bin/wsm" <<STUB
 #!/usr/bin/env bash

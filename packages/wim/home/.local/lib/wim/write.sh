@@ -16,7 +16,7 @@
 WM_KEY_ORDER="type id title kind state unit priority assignee after needs repos tags alias created closed"
 # An item of a list set (after, tags): no space, quote, bracket, brace or #
 WM_WORD_RE='^[^][:space:]"'"'"'[{}#,]+$'
-WM_UPDATE_FIELDS="state priority assignee unit after tags alias"
+WM_UPDATE_FIELDS="state priority assignee unit after needs tags alias"
 WM_NEW_FIELDS="priority assignee repos tags report issue objective created"
 WM_WORD_RE_NEW='^[^][:space:]"'"'"'[{}#,]+$'
 
@@ -126,6 +126,8 @@ _wim_set_value() {
     priority) [[ -z "$value" || "$value" =~ ^[0-4]$ ]] || cli_field_err priority invalid "priority: 0 (highest) to 4" ;;
     assignee) [[ "$value" != *$'\n'* ]] || cli_field_err assignee invalid "assignee: one line" ;;
     unit) [[ -z "$value" || "$value" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]] || cli_field_err unit invalid "unit: a unit's id" ;;
+    # FORMAT.md 2.6: needs is person, or nothing (the step taken)
+    needs) [[ -z "$value" || "$value" == person ]] || cli_field_err needs invalid "needs: person, or empty to take it off" ;;
     after|tags|alias)
       IFS=',' read -ra list <<< "$value" || true
       value=""
@@ -434,6 +436,7 @@ _wim_set_apply() {
       ! _gr_would_cycle "$W_ID" "$value" ||
         cli_field_err --exit 1 after invalid "after: a cycle: $W_ID after $REPLY: no order could finish them" ;;
     tags) from="${I_TAGS[$W_ID]}" ;;
+    needs) from="${I_NEEDS[$W_ID]}" ;;
     alias) from="${I_ALIAS[$W_ID]}"
       # FORMAT.md 2.4: an active item's are no other active item's, nor an id or a unit's
       for a in $value; do
@@ -448,7 +451,7 @@ _wim_set_apply() {
   line=""
   if [[ -n "$value" ]]; then
     case "$field" in
-      priority|unit) line="$field: $value" ;;
+      priority|unit|needs) line="$field: $value" ;;
       assignee) line="assignee: $(_wim_yaml_scalar "$value")" ;;
       after|tags) line="$field: [${value// /, }]" ;;
       # shellcheck disable=SC2086 # a list of words

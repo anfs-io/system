@@ -221,7 +221,7 @@ _WIM_WRITE_OPTS=(
   --opt "-m --message text: The commit's subject (default: what changed)"
   --opt "--trailer text...: Another trailer for the commit (give it once per trailer)"
 )
-cli_cmd "item update" "Change an item's fields: state, priority, unit, after, tags, alias
+cli_cmd "item update" "Change an item's state, priority, unit, after, needs, tags or alias
 
 Each FIELD=VALUE in one write and one commit (git commit --only) with
 Dsm-Item: <id>. state is draft, ready, done or dropped: it writes closed:
@@ -229,8 +229,9 @@ Dsm-Item: <id>. state is draft, ready, done or dropped: it writes closed:
 who, --note); done is refused while the item's commits are on a branch not
 merged (it names the branch), and warned of when no commit in the space's
 repos names it yet. priority 0 (highest) to 4; assignee an actor; unit a
-unit's id; after item ids, comma-separated (each must be an item); tags
-comma-separated words; alias its names, comma-separated (FORMAT.md 2.4:
+unit's id; after item ids, comma-separated (each must be an item); needs
+person (a step only the person can take; its **Needs the person:** marker
+is the body's), empty when it is taken; tags comma-separated words; alias its names, comma-separated (FORMAT.md 2.4:
 none another active item has; the word it is said by first). An empty
 value, or -, takes the field out. A closed item made active again keeps its
 alias unless an active item has it now: then it is given a new one. Its
@@ -244,7 +245,8 @@ value's error names its field (--json: {error, field, code})." \
   --opt "--note text: Why, in one line (into the log and the commit's subject)" \
   --opt "--if version: Only if the item is at this version (75 when not)" \
   --example "wim update anfs-7k3q state=done --note 'merged in stack 0.9.0'" \
-  --example "wim set anfs-7k3q priority=1 after=anfs-0ld1,anfs-f1x0"
+  --example "wim set anfs-7k3q priority=1 after=anfs-0ld1,anfs-f1x0" \
+  --example "wim set anfs-7k3q needs=  # the person's step taken"
 # An item's log: a noun of its own, the item its first argument (anfs-gptfs Q28, Q36: wim.log.create)
 cli_group log "An item's log: what happened, newest first"
 cli_cmd "log create" "Add a line to an item's log: what happened
