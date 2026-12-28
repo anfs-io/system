@@ -268,3 +268,24 @@ STUB
   run --separate-stderr wim update acme-x9z2 state=started
   [[ "$stderr" == *"wim: a state is one of: draft ready done dropped"* && "$stderr" == *"usage: wim"* ]]
 }
+
+@test "log create on an item larger than a pipe's buffer (anfs-livyz): the line written, one commit, --trailer on it" {
+  f=items/acme-k3q7-build-the-one.md
+  # 200 KiB of body: more than a pipe holds (64 KiB), so a reader that stops early would break it
+  { cat "$f"; for i in $(seq 1 2000); do printf 'A line of the plan, number %d, long enough to fill the buffer up.\n' "$i"; done; } > "$f.big"
+  mv "$f.big" "$f"
+  git commit -qam big
+  [ "$(wc -c < "$f")" -gt 131072 ]
+  run --separate-stderr wim log create acme-k3q7 'a line on a large item' \
+    --trailer "Co-Authored-By: a <a@example.com>" --trailer "Session: https://example.com/s"
+  [ "$status" -eq 0 ]
+  grep -qx -- '- a line on a large item' "$f"
+  [ "$(last_files)" = "$f " ]
+  msg=$(last_msg)
+  [[ "$msg" == *"Dsm-Item: acme-k3q7"*"Co-Authored-By: a <a@example.com>"*"Session: https://example.com/s"* ]]
+  [ -z "$(git status --porcelain -- items)" ]
+  # update and promote read the same way
+  run wim update acme-k3q7 priority=1
+  [ "$status" -eq 0 ]
+  grep -qx 'priority: 1' "$f"
+}

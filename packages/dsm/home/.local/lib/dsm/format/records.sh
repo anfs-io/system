@@ -329,12 +329,14 @@ _rec_new_alias() {
 # --- Writing a record's text --------------------------------------------------------------------
 
 # A record's text <text> checked as its type's (front matter that opens and closes, as YAML): its
-# front matter as JSON into REC_FM; 1 when it is not
+# front matter as JSON into REC_FM; 1 when it is not. The text goes to yq as a here-string, never
+# through a pipe: yq stops reading at the front matter's end, and a writer into a pipe would take
+# SIGPIPE on a text larger than the pipe's buffer (anfs-livyz)
 _rec_fm_of() {
   local text="$1"
   REC_FM=""
   [[ "$text" == "---"$'\n'* ]] || return 1
-  REC_FM=$(printf '%s' "$text" | yq --front-matter=extract -o=json -I=0 '. // {}' 2>/dev/null) || return 1
+  REC_FM=$(yq --front-matter=extract -o=json -I=0 '. // {}' 2>/dev/null <<< "$text") || return 1
   [[ "$REC_FM" == "{"* ]]
 }
 

@@ -201,6 +201,16 @@ DOC
   [ -z "$(git status --porcelain -- items units)" ]
 }
 
+@test "record update --from: a text larger than a pipe's buffer is read whole (anfs-livyz)" {
+  f=items/acme-k3q7-build-the-one.md
+  { sed 's/^state: ready$/state: done/' "$f"; for i in $(seq 1 2000); do printf 'A line of the plan, number %d, long enough to fill the buffer up.\n' "$i"; done; } > "$BATS_TEST_TMPDIR/big.md"
+  [ "$(wc -c < "$BATS_TEST_TMPDIR/big.md")" -gt 131072 ]
+  run dsm record update acme-k3q7 --from - < "$BATS_TEST_TMPDIR/big.md"
+  [ "$status" -eq 0 ]
+  grep -q '^state: done$' "$f"
+  [ "$(tail -1 "$f")" = "A line of the plan, number 2000, long enough to fill the buffer up." ]
+}
+
 @test "git branch list: the repos' branches and the ids their names and unmerged commits name" {
   repo code
   git -C "$HOME/code" checkout -q -b acme-k3q7-work
