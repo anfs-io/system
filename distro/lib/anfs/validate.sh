@@ -240,6 +240,14 @@ _anfs_validate_tree() {
 
 # --- config: core's rules ------------------------------------------------------------------------
 
+# 0 when tool <t>'s files (its local file, else its shipped one's active line: anfs_conf_value)
+# give <name> the value the environment has: the files' own value, exported, is no override
+_anfs_validate_files_say() {
+  local want="${!2}"
+  local "$2"   # hidden here, so anfs_conf_value reads the files
+  anfs_conf_value "$1" "$2" && [[ "$REPLY" == "$want" ]]
+}
+
 # The tool's settings (config.sh's: the shipped <tool>.env, the cascade, <tool>.local.env, the
 # environment): a name the local file or the environment sets that the tool does not declare
 # (config.declared, warn: a typo, or a setting gone), a setting the environment overrides
@@ -276,16 +284,20 @@ _anfs_validate_config() {
       anfs_finding "$name" config.declared warn "in $t.local.env, and no setting of $t (a typo, or a setting gone)" \
         file="$local_file" ${lineof[$name]:+line=${lineof[$name]}} field="$name" fix="$t config remove $name"
     elif [[ "${_CF_FROM[$i]}" == env ]]; then
+      # the files' own value, exported (anfs shell init's ANFS_LIB, from anfs.local.env): no override
+      ! _anfs_validate_files_say "$t" "$name" || continue
       bad=$((bad + 1))
       anfs_finding "$name" config.env warn "set by the environment, over $t's files" field="$name" fix="unset $name"
     fi
   done
   # the environment's names under the tool's prefix that it does not declare: none of its settings,
-  # its Context or Internal names, nor a path the register derives (anfs-5q0ek). anfs's prefix is
-  # every tool's too: a name of another tool's (ANFS_<TOOL>_, a tool with a directory here) is its.
+  # its Context or Internal names (every layer's file's: a person's copy may lack core's blocks),
+  # an environment-only name (anfs_conf_env_only), nor a path the register derives (anfs-5q0ek).
+  # anfs's prefix is every tool's too: a name of another tool's (ANFS_<TOOL>_, a tool with a
+  # directory here) is its.
   declare -F anfs_tool_section_names >/dev/null || source "${BASH_SOURCE[0]%/*}/tool.sh"
   anfs_tool_prefix "$t"; up="${REPLY}_"
-  skip=" $( { anfs_tool_internal_settings "$shipped"; anfs_tool_context_settings "$shipped"; } | tr '\n' ' ') "
+  skip=" $(for w in "${_CF_LF[@]:-$shipped}"; do anfs_tool_internal_settings "$w"; anfs_tool_context_settings "$w"; done | tr '\n' ' ') "
   local w others=" "
   if [[ "$t" == anfs ]]; then
     declare -F _anfs_migrate_renames_load >/dev/null || source "${BASH_SOURCE[0]%/*}/migrate.sh"
@@ -297,6 +309,7 @@ _anfs_validate_config() {
   fi
   while IFS= read -r name; do
     [[ "$name" == "$up"* && -z "${seen[$name]:-}" && "$skip" != *" $name "* ]] || continue
+    ! anfs_conf_env_only "$name" || continue
     ! anfs_tool_derived_name "$t" "$name" || continue
     [[ " $_ANFS_CONF_LOADED " != *" $name "* ]] || continue
     if [[ "$t" == anfs ]]; then
@@ -319,7 +332,7 @@ _anfs_validate_config() {
         field="$name" fix="unset $name"
     done < <(compgen -e)
   fi
-  (( bad )) || anfs_finding "$t" config ok "$n setting$( (( n == 1 )) || echo s), each declared; none from the environment"
+  (( bad )) || anfs_finding "$t" config ok "$n setting$( (( n == 1 )) || echo s), each declared; none the environment overrides"
 }
 
 # --- anfs validate: the machine ------------------------------------------------------------------

@@ -421,6 +421,25 @@ EOF2
   [[ "$output" == *"anfs.env (me/core) lacks settings anfs/core declares:"*ANFS_SERVICE_PATH* ]]
 }
 
+@test "layers: config validate when the person's anfs.env lacks core's Context: a run's own names and the shell's ANFS_LIB never warn (anfs-363i6)" {
+  layer anfs core anfs yes < "$PKGS/core/home/.config/anfs/anfs.env"
+  layer me core anfs yes <<'EOF2'
+ANFS_QUIET_SKIPPED_REPOS=true
+EOF2
+  link_layer me core anfs
+  # anfs shell init exports anfs.local.env's ANFS_LIB: the same value is no override
+  printf 'ANFS_LIB=%s\n' "$LIB" > "$CFG/anfs/anfs.local.env"
+  xdg ANFS_LIB="$LIB" ANFS_ACTOR=agent:abcd1234 ANFS_SCOPE_RUN=1 ANFS_TYPOED_NAME=1 anfs config validate --json
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [ "$(jq -r '[.[] | select(.status != "ok") | .thing + " " + .rule] | join(",")' <<< "$output")" = \
+    "ANFS_TYPOED_NAME config.declared" ] || { echo "$output"; false; }
+  # another library than the file's is an override
+  printf 'ANFS_LIB=%s\n' "$HOME/elsewhere" > "$CFG/anfs/anfs.local.env"
+  xdg ANFS_LIB="$LIB" anfs config validate --json
+  [ "$(jq -r '[.[] | select(.status != "ok") | .thing + " " + .rule] | join(",")' <<< "$output")" = \
+    "ANFS_LIB config.env" ] || { echo "$output"; false; }
+}
+
 @test "layers: a linked copy that lacks nothing says nothing" {
   layer anfs fake fake yes <<'EOF2'
 #FAKE_X=120
