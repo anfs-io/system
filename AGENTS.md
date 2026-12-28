@@ -2702,6 +2702,11 @@ said in `package.yml` (`links:`, below). `PPM_GROUP_ID` is gone.
 
 ### package.yml
 
+package.yml is for the package's operations and configuration: what it is, what it needs, what it
+installs and provides, and its settings' defaults. Never runtime behaviour: a command's scope (the
+space or organisation it acts on) is declared on the command, by the shared `--space` or
+`--organization` option it takes, not here (anfs-0zvi6 Q13).
+
 ```yaml
 version: 0.1.0
 author: rjayroach
