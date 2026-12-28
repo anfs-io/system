@@ -91,10 +91,10 @@ properties:
       What runs at each point of an agent's session, by event (start, idle, waiting,
       before-edit, stop), each a map of actions (read, run, deliver, notify, guard) and a
       limit, or off. The guard is before-edit's: {guard: block} or {guard: {level, except}},
-      except naming this space's own repositories only, by name (a subspace's are its own
+      except naming this space's own repositories only, by name (a child space's are its own
       space.yml's: wsm validate names an id of one). Cascades: the machine's defaults, the
       organisation, each ancestor, the space, the machine's overrides (agm hook show names
-      each value's layer); a subspace inherits what it does not state, and the guard's level is
+      each value's layer); a child space inherits what it does not state, and the guard's level is
       a policy (lib/anfs/policies): it tightens it, never loosens it.
     type: object
   mcp:

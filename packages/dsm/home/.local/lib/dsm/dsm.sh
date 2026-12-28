@@ -312,11 +312,11 @@ _wsm_source() {
     if [[ -d "$d/items" || -f "$d/.anfs/store.yml" ]]; then cands+=("$id"$'\t'"$d"); fi
   done
   case ${#cands[@]} in
-    0) anfs_fail_next 1 "wsm repo list $space" "space $space: none of its repositories here is a docs store (dsm store list)" ;;
+    0) anfs_fail_next 1 "wsm repo list $space" "space $space: none of its repositories here is a document store (dsm store list)" ;;
     1) REPLY="${cands[0]#*$'\t'}" ;;
     *) local names=""
        for d in "${cands[@]}"; do names+="${names:+, }${d%%$'\t'*}"; done
-       anfs_fail 2 "space $space has ${#cands[@]} docs stores ($names): name one with --repo" ;;
+       anfs_fail 2 "space $space has ${#cands[@]} document stores ($names): name one with --repo" ;;
   esac
 }
 

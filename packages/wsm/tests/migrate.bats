@@ -73,7 +73,7 @@ psm:
     - repo: owner/skills
       skills: [one]
 
-# dsm: the space's docs store, its register, the notices it takes
+# dsm: the space's document store, its register, the notices it takes
 dsm:
   stores:
     docs: docs # the docs store
@@ -119,7 +119,7 @@ agents:
 YML
   run --separate-stderr wsm migrate acme
   [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
-  [[ "$output" == *"agents.writer: dropped: roles are retired (a second standing duty is a subspace with its own coordinator; anfs-5biq8)"* ]] || { echo "$output"; return 1; }
+  [[ "$output" == *"agents.writer: dropped: roles are retired (a second standing duty is a child space with its own coordinator; anfs-5biq8)"* ]] || { echo "$output"; return 1; }
   [ "$(yq -o json -I0 '[.agm, has("agents")]' "$SRC/space.yml")" = '[{"coordinator":{"harness":"claude","wake":["report.created"],"budget_usd":2}},false]' ]
   grep -qx "  # the space's coordinator" "$SRC/space.yml"
   run wsm validate acme

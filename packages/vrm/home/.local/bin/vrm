@@ -76,8 +76,8 @@ CLI_NOUN=release
 CLI_DESCRIPTION="the release manager: a reconciled state, its parts versioned and tagged together"
 CLI_COMMON="list status cut gate freeze record perf"
 
-_VR_STORE_OPTS=(--opt "--store name: The docs store, by its label (dsm store list)"
-  --opt "--space id: The docs store of this space"
+_VR_STORE_OPTS=(--opt "--store name: The document store, by its label (dsm store list)"
+  --opt "--space id: The document store of this space"
   --opt "--repo id: The store as a repository id (anfs/docs)")
 
 cli_cmd "release list" "The release resources in the sources: RELEASE VERSION PARTS
@@ -138,7 +138,7 @@ commands." \
   --arg "release" \
   --opt "-n --dry-run: Say the steps left; do none" --changes \
   "${_VR_STORE_OPTS[@]}"
-cli_cmd "release record" "Write the release's record in the docs store, and commit it
+cli_cmd "release record" "Write the release's record in the document store, and commit it
 
 releases/<release>-<version>.md: the window, the gate, every step's
 outcome; the next release starts where it ends." \
@@ -211,7 +211,7 @@ A release is a source resource: releases/<name>/release.yml, data only.
   steps: {}                  plugins by stage: the next slice
 
 A part's repo is owner/name: its checkout is the one whose remote (origin,
-or remote:) has that address, among the sources, the docs store's repos
+or remote:) has that address, among the sources, the document store's repos
 and VRM_CHECKOUTS. branch: defaults to the remote's default.
 releases_to.sums: where its tag's build puts its sums (vrm help
 releases-to); a later part's pins: files have the pins whose repo: is this
@@ -865,7 +865,7 @@ cmd_record() {
   _vr_plugin_seam act
   _vr_plugin_seam record
   if ${CLI_OPT[dry-run]:-false}; then
-    anfs_item "$VR_NAME $VR_VERSION" "would record" "its record in the docs store$($commit && echo ", committed")"
+    anfs_item "$VR_NAME $VR_VERSION" "would record" "its record in the document store$($commit && echo ", committed")"
     return 0
   fi
   _vr_tag "$VR_VERSION"; tag="$REPLY"

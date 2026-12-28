@@ -190,7 +190,7 @@ agm: {hooks: {before-edit: {guard: {level: block, except: [lib]}}}}
 YML
   run wsm validate acme/
   [ "$status" -eq 1 ]
-  [[ "$output" == *$'acme\terror\tagm.hooks.before-edit.guard.except\tacme/team/sub is the subspace acme/team\'s repository, not acme\'s: a space names only its own repositories (a bare name) and acme/team governs its own; it goes in acme/team\'s space.yml'* ]] || { echo "$output"; return 1; }
+  [[ "$output" == *$'acme\terror\tagm.hooks.before-edit.guard.except\tacme/team/sub is the child space acme/team\'s repository, not acme\'s: a space names only its own repositories (a bare name) and acme/team governs its own; it goes in acme/team\'s space.yml'* ]] || { echo "$output"; return 1; }
   # an id of its own is its own
   [[ "$output" != *"acme/x is"* ]]
   # whatever else agm finds wrong in its block

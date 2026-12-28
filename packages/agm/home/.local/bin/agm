@@ -398,7 +398,7 @@ action: agm.hooks.before-edit.guard, in the hooks' cascade, then
 AGM_GUARD_LEVEL): LEVEL block, warn or off (- when no layer states one: not
 governed), FROM the layer that says it (a space, the machine's, an
 environment variable), REPOS the repositories it covers (the space's own, but
-its docs stores and the guard's except). agm help guard" \
+its document stores and the guard's except). agm help guard" \
   --example "agm guard ls" --example "agm guard ls --json" \
   --table "SPACE:space LEVEL:level FROM:from REPOS:repos[] :dir :errors :unresolved[]"
 cli_cmd "guard show" "One space's guard: its level, its layers, the repos, a live skip
@@ -1066,7 +1066,7 @@ space: $ANFS_STATE_HOME/leases/<space id>/coordinator.json). Every other
 session is yours (interactive: another harness beside it, a second one) or
 a headless session a coordinator started with a brief (agm session ls
 --headless). A second
-standing duty is a subspace with its own coordinator; what a coordinator
+standing duty is a child space with its own coordinator; what a coordinator
 knows comes from its space (its skills, instructions, docs).
 
   agm session ls --coordinator=yes   the sessions that hold one
@@ -1456,15 +1456,15 @@ stated in space.yml:
 
 It cascades as every hook does: the machine's defaults, the organisation
 (its root space's space.yml), each ancestor, the space, the machine's
-overrides. A subspace inherits its parent space's guard (and so on up to the
+overrides. A child space inherits its parent space's guard (and so on up to the
 root space) and states only what it changes; except is a union down the tree.
-The level is a policy (lib/anfs/policies): a subspace may tighten it (off <
+The level is a policy (lib/anfs/policies): a child space may tighten it (off <
 warn < block), never loosen it. A looser level is not applied: the stricter
 one stands, and agm guard show (Loosened) and wsm validate say which space
 tried. The machine's defaults bind no space. A space no layer states a level
 for is not governed.
 
-A space governs its own repositories and delegates its subspaces' to them:
+A space governs its own repositories and delegates its child spaces' to them:
 except names only the space's own (a bare name). An id of another space's
 repository (<space>/<name>) is wrong: it is left out (the rest of the guard
 stands, so that repository is guarded by its own space's cascade), and agm
@@ -1478,7 +1478,7 @@ agm guard show says when one is in force (Override).
 
 It covers each installed space's repositories (wsm repo ls) and the sources
 linked into it (wsm ls --json's sources: from the link and the source's own
-path alike) but its docs stores (dsm.stores) and except, each matched by its git common directory, so every worktree of
+path alike) but its document stores (dsm.stores) and except, each matched by its git common directory, so every worktree of
 a clone is covered too. On a covered repository's default branch (origin/HEAD,
 else main, else master) agm guard check says block (exit 1) or warn, unless
 the person's skip is live (agm skip: at a terminal, never an agent's).
@@ -1648,7 +1648,7 @@ agm's: start reads the space's context, CONTEXT.md and cxm show; then
 hooks.local.yml, yours; the events' map), the organisation (its root space's space.yml), each
 ancestor, the space, the machine's overrides (~/.config/anfs/tools/agm/hooks.override.yml;
 AGM_HOOKS=off every event, AGM_HOOKS_OFF="start idle" some, AGM_GUARD_LEVEL
-the guard's level). A subspace inherits what it does not state. A list
+the guard's level). A child space inherits what it does not state. A list
 overrides the one below; the guard's except is a union, of each space's own
 repositories. A setting a space changes freely; a policy (lib/anfs/policies:
 the guard's level) it only tightens (agm help guard); the machine's overrides

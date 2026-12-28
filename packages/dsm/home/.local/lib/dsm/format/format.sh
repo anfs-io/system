@@ -66,7 +66,7 @@ _fmt_require_v2() {
   [[ -d "$FMT_SRC/items" ]] && return 0
   _fmt_register_only && return 0
   [[ -d "$FMT_SRC/units" ]] ||
-    anfs_fail_next 1 "dsm store list" "$(anfs_display "$FMT_SRC") is not a docs store (no items/ or units/)"
+    anfs_fail_next 1 "dsm store list" "$(anfs_display "$FMT_SRC") is not a document store (no items/ or units/)"
 }
 
 # --- Units and items --------------------------------------------------------------------------
@@ -848,7 +848,7 @@ _fmt_lint_project() {
   done
   if [[ -z "$pidx" ]]; then
     [[ -f "$FMT_SRC/$f" ]] || return 0
-    _lint "$f" 0 project warning "this repo is not one anfs knows here (anfs source ls, wsm repo list): no docs store is found from it"
+    _lint "$f" 0 project warning "this repo is not one anfs knows here (anfs source ls, wsm repo list): no document store is found from it"
     return 0
   fi
   # where an old key is, its line

@@ -22,7 +22,7 @@ properties:
     title: Approvals
     description: >-
       Who answers each step that lands a run's work: person, or auto (anfsd). In force only once
-      the person accepts it at a terminal. A policy (lib/anfs/policies): a subspace inherits each
+      the person accepts it at a terminal. A policy (lib/anfs/policies): a child space inherits each
       step a space above states and may tighten it (auto to person), never loosen it (a looser
       one is not applied: wsm policy ls, wsm validate).
     type: object

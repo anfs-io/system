@@ -122,11 +122,11 @@ CLI_EX_USAGE=64
 # current directory's with ANFS_SCOPE=directory (_active_space); --space SPACES replaces it (all:
 # every space). A list's is its filter flag (its space key, the REST grammar's --<key> VALUES);
 # an action declares it
-WSM_SPACE_OPT="--space SPACES: These spaces and their subspaces, in place of the active space: a comma list of ids or names (an organisation's: its spaces; all: every space)"
+WSM_SPACE_OPT="--space SPACES: These spaces and the spaces below them, in place of the active space: a comma list of ids or names (an organisation's: its spaces; all: every space)"
 cli_cmd "space list" "The spaces at and below here: each one's state, and what fixes it
 
 The spaces the sources define, at and below the active space (the current
-directory's, as ls: in a space, it and its subspaces; outside every
+directory's, as ls: in a space, it and the spaces below it; outside every
 organisation, all). --space SPACES lists those in its place (a comma list:
 ids, names, an organisation's; all: every space). --json's sources are the
 sources each space works on (its source: entries, linked in), by path:
@@ -232,7 +232,7 @@ cli_cmd implode "Unlink every installed space and delete wsm's state" --opt "-y 
 cli_group repo "The repositories the spaces' space.yml files declare"
 cli_cmd "repo list" "Each repository under SPEC, and its git state
 
-Each repository under SPEC, none: the active space's and its subspaces'
+Each repository under SPEC, none: the active space's and those of the spaces below it
 (the current directory's; outside every space, every one); --space SPACES
 those spaces' in its place (a comma list; all: every space). Its URL is
 --json only (or --columns=repository,url)." --arg "[spec]" --example "wsm repo ls lgat/" \
@@ -241,7 +241,7 @@ those spaces' in its place (a comma list; all: every space). Its URL is
 cli_cmd "repo install" "Clone the repositories installed spaces declare
 
 Clone what the installed spaces under SPEC declare and is missing (none:
-the active space and its subspaces), or the one REPOSITORY (as repo list
+the active space and the spaces below it), or the one REPOSITORY (as repo list
 names it); nothing is pulled. A source: entry's source is cloned where
 anfs keeps it, and linked" \
   --opt "-n --dry-run: Say what would be done" --opt "$WSM_SPACE_OPT" --arg "[spec-or-repository]" --changes
@@ -251,7 +251,7 @@ Push the current branch of each clone to its upstream (plain git
 push: never forced, no --set-upstream); one with uncommitted changes
 still pushes its commits. Name repositories (as repo list does), or specs
 (an id: that space's; a prefix like cnfs/: every space under it), or --all:
-the active space's and its subspaces' (the current directory's), or the
+the active space's and those of the spaces below it (the current directory's), or the
 --space SPACES' (all: every space's). A source: entry (a source linked into the space)
 is the source's clone, pushed as anfs source push pushes it." \
   --opt "-a --all: Every repository ahead of its upstream, in the active space" \
@@ -280,7 +280,7 @@ cli_cmd "repo show" "A repository's id: .anfs/id on its default branch
 
 Each repository under SPEC (none: the active space's), or the one
 REPOSITORY (as repo list names it), and its id: the file .anfs/id on its default branch, one line of 10 of
-a-z0-9, never changed (a docs store's index is named by it). STATUS ok, no
+a-z0-9, never changed (a document store's index is named by it). STATUS ok, no
 id, uncommitted (in the working tree, not on the default branch yet),
 invalid id, duplicate id, not cloned" \
   --opt "--new: Write an id into each clone named that has none (never changes one), to commit there" \
@@ -292,8 +292,8 @@ cli_group skill "The agent skills the spaces declare
 The agent skills the spaces' space.yml files declare, installed into each space"
 cli_cmd "skill list" "Each skill an installed space has, and its state there
 
-Each skill a space under SPEC has (none: the active space and its
-subspaces), its own and those of the spaces above it while it inherits them (psm.inherit: true unless a space says false), and its
+Each skill a space under SPEC has (none: the active space and the
+spaces below it), its own and those of the spaces above it while it inherits them (psm.inherit: true unless a space says false), and its
 state there (--space SPACES: those spaces' in place of the active space;
 all: every space); --json from names the space that states it" --arg "[spec]" \
   --table "SKILL:skill STATUS:status REPO:repo :space :name :from"
@@ -307,14 +307,14 @@ to with that one's state, and its SKILL.md as written" --arg "skill" \
 cli_cmd "skill install" "Install the skills of the installed spaces
 
 Install the skills of the installed spaces under SPEC (none: the active
-space and its subspaces) into their directories, for every detected agent
+space and the spaces below it) into their directories, for every detected agent
 (wsm install does this too)" \
   --opt "-n --dry-run: Say what would be done" --opt "$WSM_SPACE_OPT" --arg "[spec]" --changes
 cli_group mcp "The spaces' MCP servers (agm.mcp: agm mcp list), handed to their harnesses"
 cli_cmd "mcp apply" "Hand the spaces' MCP servers to every harness's adapter
 
 Hand each installed space's MCP servers under SPEC (none: the active space
-and its subspaces; agm.mcp, as agm mcp list gives them) to every harness adapter (~/.local/lib/wsm.d/<package>/mcp), which
+and the spaces below it; agm.mcp, as agm mcp list gives them) to every harness adapter (~/.local/lib/wsm.d/<package>/mcp), which
 writes them where its harness reads a project's (wsm install does this too)" \
   --opt "-n --dry-run: Say what would be done" --opt "$WSM_SPACE_OPT" --arg "[spec]" --example "wsm mcp apply" --changes
 cli_cmd "skill remove" "Remove a space's declared skills
@@ -369,7 +369,7 @@ here is a warning, kept; the old shape is an error (wsm migrate). Two checks
 down the tree (anfs-r43pk): the guard's except names only the space's own
 repositories (another space's is an error: its own space.yml states it, wsm
 migrate moves it), and a policy (lib/anfs/policies: the guard's level,
-anfsd.approvals) a subspace tightens only: a looser value than a space above
+anfsd.approvals) a child space tightens only: a looser value than a space above
 states is a warning (not applied: the stricter stands, wsm policy ls), an
 error where its reader takes each space's own yet. Exit 1 on an error" --arg "[spec]" --example "wsm validate lgat/" \
   --table "SPACE:space LEVEL:level FIELD:field MESSAGE:message :description"
@@ -382,7 +382,7 @@ what is allowed: a space inherits it from the spaces above it, up to the root
 space, and may tighten it, never loosen it (anfs-r43pk)" --default list
 cli_cmd "policy list" "Each space's policies, as the spaces above it merge them
 
-Each policy of each space under SPEC (none: the active space and its subspaces),
+Each policy of each space under SPEC (none: the active space and the spaces below it),
 merged down the spaces from the root space: FIELD its path in space.yml, VALUE
 the one in force (none: no space states it, its reader's default), FROM the
 space that states it, DECLARED the space's own (one that differs from VALUE is
@@ -460,7 +460,7 @@ under no space is not linked.
 The space's own keys are at the top (id, repositories, sections: wsm's);
 then one block per package that reads a part, keyed by the package's name,
 each under its package's one-line comment, in one order: wsm; what the
-space has (psm, dsm: its docs store and notices, pcm: containers, pmm:
+space has (psm, dsm: its document store and notices, pcm: containers, pmm:
 machines); who works in it (agm: the agents, their hooks and MCP servers,
 anfsd: approvals, access, rules); what watches and reports (telemetry,
 rsm, cxm, hrm). A block's keys are its package's own words; each package
@@ -550,7 +550,7 @@ pushes its clone as anfs source push does, repo show reads its id. repo push
 pushes the ones you name, those under a spec (repo push cnfs/) that are
 ahead, or every one ahead of its upstream (-a, --all). With no spec every
 repo command takes the active space (the current directory's,
-ANFS_SCOPE=directory) and its subspaces; --space SPACES takes those (a comma
+ANFS_SCOPE=directory) and the spaces below it; --space SPACES takes those (a comma
 list: --space anfs,cnfs/technical), --space all every space.
 repo list shows each one's state; its url is in --json (or
 --columns=repository,url).
@@ -3978,7 +3978,7 @@ _mg_blocks() {
         for i in ${MGP_KEY[@]+"${!MGP_KEY[@]}"}; do
           case "${MGP_KEY[$i]}" in
             hooks|coordinator) _mg_put "${MGP_KEY[$i]}" "${MGP_HEAD[$i]}" "${MGP_BODY[$i]}" "${MGP_COMM[$i]}" "$MGP_IND" agm ;;
-            *) ${MGP_COMM[$i]} || MG_DID+="agents.${MGP_KEY[$i]}: dropped: roles are retired (a second standing duty is a subspace with its own coordinator; anfs-5biq8)"$'\n' ;;
+            *) ${MGP_COMM[$i]} || MG_DID+="agents.${MGP_KEY[$i]}: dropped: roles are retired (a second standing duty is a child space with its own coordinator; anfs-5biq8)"$'\n' ;;
           esac
         done
         MG_DID+="agents: its coordinator into agm.coordinator, its hooks agm.hooks"$'\n' ;;
@@ -4020,7 +4020,7 @@ _mg_blocks() {
                 if [[ "${MGP_KEY[$o]}" == coordinator ]]; then
                   _mg_put coordinator "${MGP_HEAD[$o]}" "${MGP_BODY[$o]}" "${MGP_COMM[$o]}" "$MGP_IND" agm
                 elif ! ${MGP_COMM[$o]}; then
-                  MG_DID+="agm.agents.${MGP_KEY[$o]}: dropped: roles are retired (a second standing duty is a subspace with its own coordinator; anfs-5biq8)"$'\n'
+                  MG_DID+="agm.agents.${MGP_KEY[$o]}: dropped: roles are retired (a second standing duty is a child space with its own coordinator; anfs-5biq8)"$'\n'
                 fi
               done
               MG_DID+="agm.agents: its coordinator into agm.coordinator"$'\n'

@@ -198,7 +198,7 @@ _rs_store() {
     _rs_stores
     n=$(jq '[.[] | select(.kind != "register")] | length' <<< "$RS_STORES")
     [[ $n -eq 1 ]] || {
-      [[ $n -eq 0 ]] && anfs_fail_next 69 "dsm store list" "no docs store here: a report is of a space's docs store"
+      [[ $n -eq 0 ]] && anfs_fail_next 69 "dsm store list" "no document store here: a report is of a space's document store"
       cli_usage_err "which store? --store NAME, --space or --repo (dsm store list)"
     }
     out=$(dsm store show "$(jq -r '.[] | select(.kind != "register") | .store' <<< "$RS_STORES")" --json </dev/null) ||
@@ -545,7 +545,7 @@ _rs_validate_output() {
   local thing
   thing=$(anfs_display "$file")
   if ! out=$(dsm store show --path "$file" --json </dev/null 2>/dev/null); then
-    anfs_finding "$thing" output fail "in no docs store dsm finds" file="$file" fix="dsm store list"; return 0
+    anfs_finding "$thing" output fail "in no document store dsm finds" file="$file" fix="dsm store list"; return 0
   fi
   _rs_use "$out"
   if ! fm=$(dsm show "${file#"$RS_DIR"/}" --front-matter --source "$RS_DIR" </dev/null 2>/dev/null); then

@@ -84,7 +84,7 @@ The store's space.yml's rsm.reports entries, each a resource with its
 settings given again; LAST is where its last report ended (-: none yet).
 The store: --store's, --space's or --repo's, else the current directory's." \
   --opt "--store name: The store, by its label (dsm store list)" \
-  --opt "--space id: The docs store of this space" \
+  --opt "--space id: The document store of this space" \
   --opt "--repo id: The store as a repository id (anfs/docs)" \
   --table "ENTRY:entry REPORT:report AUDIENCE:audience READS:reads[] LAST:last :file :repos[] :subspaces[] :schedule"
 cli_group fact "The facts of an entry's window: what its report would state"
@@ -97,7 +97,7 @@ findings and scores. The window starts where the entry's last report ended
   --opt "--since when: The start: 2026-12-15, '2026-12-15 13:05 +08', 2d" \
   --opt "--until when: The end (default now)" \
   --opt "--store name: The store, by its label (dsm store list)" \
-  --opt "--space id: The docs store of this space" \
+  --opt "--space id: The document store of this space" \
   --opt "--repo id: The store as a repository id (anfs/docs)" \
   --detail text \
   --example "rsm fact list weekly --json"
@@ -113,7 +113,7 @@ The window: --since (default 7d) to --until (default now)." \
   --opt "--until when: The end (default now)" \
   --opt "--repos names: Of the space's repos, comma-separated (default all)" \
   --opt "--store name: The store, by its label (dsm store list)" \
-  --opt "--space id: The docs store of this space" \
+  --opt "--space id: The document store of this space" \
   --opt "--repo id: The store as a repository id (anfs/docs)" \
   --detail text \
   --example "rsm activity show --since 14d --json"
@@ -132,14 +132,14 @@ or is held by them (waits:). --due: the entries whose schedule: says so
   --opt "--since when: The start (default: where the last report ended)" \
   --opt "--until when: The end (default now)" \
   --opt "--store name: The store, by its label (dsm store list)" \
-  --opt "--space id: The docs store of this space" \
+  --opt "--space id: The document store of this space" \
   --opt "--repo id: The store as a repository id (anfs/docs)" \
   --opt "-n --dry-run: Say the window, the file and the counts; write nothing" \
   --opt "-f --force: Replace a report with the same end" \
   --opt "--commit: Commit the report in the store (its file only)" \
   --opt "--notify: Also tell the person (anfs notify)" \
   --example "rsm run weekly --since 2026-12-14  # the first one"
-cli_group output "The reports written in the store: records of its docs store, reports/<file>"
+cli_group output "The reports written in the store: records of its document store, reports/<file>"
 cli_cmd "output list" "The reports written in the store: DOCUMENT ENTRY END FINDINGS COVERAGE
 
 Oldest first: DOCUMENT is the written report (its file in reports/), ENTRY
@@ -147,7 +147,7 @@ the space.yml entry it ran for, which narrows them. FINDINGS: blocking/minor.
 --json has each one's window, counts and scores." \
   --arg "[entry]" \
   --opt "--store name: The store, by its label (dsm store list)" \
-  --opt "--space id: The docs store of this space" \
+  --opt "--space id: The document store of this space" \
   --opt "--repo id: The store as a repository id (anfs/docs)" \
   --table "DOCUMENT:report ENTRY:entry END:end FINDINGS:findings COVERAGE:coverage :file :start :claim_accuracy :docs_accuracy :misses# :audience :resource"
 # validate report, validate output: the validate group's (cli_standard). report is the kind
@@ -168,7 +168,7 @@ CLI_VALIDATE_EXAMPLES[report]="rsm validate  # every report resource
 rsm validate report weekly-summary --json"
 CLI_VALIDATE_HELP[output]="Written reports' narratives against their window's facts
 
-Each report file (one rsm wrote, in a docs store: its front matter's entry
+Each report file (one rsm wrote, in a document store: its front matter's entry
 and window): the facts gathered again for its window, from the store and
 its repos' history (no network), and the narrative checked as its
 settings say (checks: trace, internals, percent). A finding is a fail.
@@ -198,7 +198,7 @@ A space runs the ones its space.yml names, in its rsm: block:
       - name: weekly            the entry (its reports' file names end so)
         report: weekly-summary  the resource (default: name)
         repos: [core, runtime]  narrowed from the space's (default all)
-      - name: rollup            a parent's: its subspaces' reports
+      - name: rollup            a parent's: its child spaces' reports
         subspaces: [marketing]  by space name (default every one below)
 
 A name no entry has, but a resource has, runs that resource as it is.
@@ -214,7 +214,7 @@ Settings, in the resource or again in an entry (the entry's win):
 The reconcile's findings: claim (done, and no commit names the item),
 untrailered (commits with no Dsm-Item:), unknown-item (a trailer naming no
 item of the store), undocumented (shipped with no document changed),
-silent (a subspace with no report). Scores, counted: claim_accuracy,
+silent (a child space with no report). Scores, counted: claim_accuracy,
 coverage, docs_accuracy (null until docs are checked), misses (the last
 report's window, reconciled again, found what it did not).
 TOPIC

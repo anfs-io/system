@@ -21,7 +21,7 @@ properties:
   skills:
     title: Skills
     description: >-
-      Agent skills installed into the space's directory (wsm skill install), and into each subspace's
+      Agent skills installed into the space's directory (wsm skill install), and into each child space's
       that inherits them (psm.inherit).
     type: array
     default: []

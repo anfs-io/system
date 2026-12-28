@@ -177,9 +177,9 @@ _cx_space_row() {
   CX_SPACE=$(jq -r .space <<< "$row") CX_DIR=$(jq -r .dir <<< "$row") CX_DOCS=$(jq -r '.docs // ""' <<< "$row")
   CX_REGISTER=$(jq -r '.register // ""' <<< "$row")
   CX_SLUG="${CX_SPACE//\//-}"
-  [[ -n "$CX_DOCS" ]] || anfs_fail_next 1 "dsm store list" "$CX_SPACE: no docs store, its own or above it: a context is kept in one"
+  [[ -n "$CX_DOCS" ]] || anfs_fail_next 1 "dsm store list" "$CX_SPACE: no document store, its own or above it: a context is kept in one"
   store=$(jq -c --arg d "$CX_DOCS" 'map(select(.store == $d or .source_id == $d)) | first // empty' <<< "$_CX_STORES")
-  [[ -n "$store" ]] || anfs_fail_next 1 "dsm store list" "$CX_SPACE: its docs store $CX_DOCS is not one dsm finds"
+  [[ -n "$store" ]] || anfs_fail_next 1 "dsm store list" "$CX_SPACE: its document store $CX_DOCS is not one dsm finds"
   CX_STORE_DIR=$(jq -r .source <<< "$store") CX_STORE_ID=$(jq -r '.source_id // ""' <<< "$store")
   CX_STORE_LABEL=$(jq -r .store <<< "$store")
   CX_REPOS=$(jq -c '.repos // []' <<< "$store") CX_ABOVE=$(jq -c '.above // []' <<< "$store")
@@ -421,7 +421,7 @@ def list(xs; f): xs | map(f) | .[];
 (if ($F.reports | length) > 0 then "## Reports", "", list($F.reports; "- \(.entry): \(.file)\(if .findings then " (" + (.findings | tostring) + " findings)" else "" end)"), "" else empty end),
 "## How work is done here",
 "",
-"- Work is written down in the docs store \($R.store) (wim list, wim show <id>); a commit for an item carries the trailer Dsm-Item: <id>.",
+"- Work is written down in the document store \($R.store) (wim list, wim show <id>); a commit for an item carries the trailer Dsm-Item: <id>.",
 (if ($R.x_repos | length) > 0 then "- Its repos: " + ($R.x_repos | join(", ")) + "." else empty end),
 (if ($R.x_above | length) > 0 then "- Above it, read with it: " + ($R.x_above | join(", ")) + " (wim list --up)." else empty end),
 (if ($R.x_register // "") != "" then "- What is in force: dsm notice list --in-force (the register, \($R.x_register))." else empty end)

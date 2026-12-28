@@ -14,23 +14,23 @@
 # and questions.
 $schema: https://json-schema.org/draft/2020-12/schema
 $id: https://raw.githubusercontent.com/anfs-io/system/main/packages/dsm/section.schema.yml
-title: the space's docs store, its register, the notices it takes
+title: the space's document store, its register, the notices it takes
 type: object
 additionalProperties: false
 properties:
   stores:
     title: Stores
     description: >-
-      The space's docs stores, each a repository by its name: docs (its items and documents),
+      The space's document stores, each a repository by its name: docs (its items and documents),
       register (where it publishes notices and reads them). Left out, the parent's, up the tree;
       the register at the top is its docs. Its repositories (source: entries too) are the ones
-      whose commits count for its docs store's items (dsm help stores).
+      whose commits count for its document store's items (dsm help stores).
     type: object
     additionalProperties: false
     properties:
       docs:
-        title: Docs store
-        description: The repository (by its name in repositories:) that is the space's docs store.
+        title: Document store
+        description: The repository (by its name in repositories:) that is the space's document store.
         type: string
         minLength: 1
         examples: [docs]
@@ -38,7 +38,7 @@ properties:
         title: Register
         description: >-
           The repository (by its name) the space posts notices to and reads them from; left out,
-          the parent's, else the top's docs store.
+          the parent's, else the top's document store.
         type: string
         minLength: 1
         examples: [register]

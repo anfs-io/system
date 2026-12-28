@@ -266,7 +266,7 @@ _vr_missing() {
     [[ -n "${VP_DIR[$i]}" ]] || out+="${out:+, }${VP_NAME[$i]} (${VP_REPO[$i]})"
     [[ -z "${VP_FREPO[$i]}" || -n "${VP_FDIR[$i]}" ]] || out+="${out:+, }${VP_NAME[$i]}'s formula (${VP_FREPO[$i]})"
   done
-  REPLY="no checkout of $out here: a source, a repo of the docs store, or one VRM_CHECKOUTS names, whose ${VP_REMOTE[0]} is it"
+  REPLY="no checkout of $out here: a source, a repo of the document store, or one VRM_CHECKOUTS names, whose ${VP_REMOTE[0]} is it"
 }
 
 # --- The docs store (dsm's) ---------------------------------------------------------------------
@@ -277,7 +277,7 @@ _vr_missing() {
 _vr_store() {
   local all want="${CLI_OPT[store]:-}" space="${CLI_OPT[space]:-}" repo="${CLI_OPT[repo]:-}" here n
   VS_JSON="" VS_DIR=""
-  command -v dsm >/dev/null 2>&1 || { REPLY="dsm is not installed (ppm install anfs/dsm): the release's record is a document of the docs store"; return 1; }
+  command -v dsm >/dev/null 2>&1 || { REPLY="dsm is not installed (ppm install anfs/dsm): the release's record is a document of the document store"; return 1; }
   all=$(dsm store list --json 2>/dev/null) || { REPLY="dsm store list failed"; return 1; }
   all=$(jq -c '[.[] | select((.kind // "docs") == "docs")]' <<< "$all")
   if [[ -n "$want" ]]; then
@@ -294,7 +294,7 @@ _vr_store() {
       [[ "$n" != 1 ]] || VS_JSON=$(jq -c '.[0]' <<< "$all")
     fi
   fi
-  [[ -n "$VS_JSON" ]] || { REPLY="which docs store? --store NAME, --space, --repo, or run it in the store (dsm store list)"; return 1; }
+  [[ -n "$VS_JSON" ]] || { REPLY="which document store? --store NAME, --space, --repo, or run it in the store (dsm store list)"; return 1; }
   VS_DIR=$(jq -r .source <<< "$VS_JSON")
   [[ -d "$VS_DIR" ]] || { REPLY="the store $(jq -r .store <<< "$VS_JSON") is not checked out here"; return 1; }
 }

@@ -91,7 +91,7 @@ properties:
           description: >-
             Where it is cloned (a source's link), relative to the space's directory; left out, git's
             name for it (a source's: the last segment of its id, kernel for anfs/kernel).
-            It stays inside the space, and neither lies in nor holds a subspace.
+            It stays inside the space, and neither lies in nor holds a child space.
           type: string
           examples: [repos/thing]
         role:

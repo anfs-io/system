@@ -369,5 +369,5 @@ _mgd_set_format() {
   V="$1" yq -i '.format = strenv(V)' "$f" || anfs_fail 1 "cannot write $(anfs_display "$f")"
 }
 
-MGD_HEAD="# The docs store's own settings (dsm, FORMAT.md 2.6), beside its .anfs/id: its items' id
+MGD_HEAD="# The document store's own settings (dsm, FORMAT.md 2.6), beside its .anfs/id: its items' id
 # prefix, its documents' homes and types, its planned repos, what each priority means, its format."

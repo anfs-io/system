@@ -196,7 +196,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   cd "$HOME"
   run --separate-stderr dsm store path </dev/null
   [ "$status" -eq 1 ] && [ -z "$output" ]
-  [[ "$stderr" == *"no docs store here"* ]]
+  [[ "$stderr" == *"no document store here"* ]]
   run --separate-stderr dsm store path nope </dev/null
   [ "$status" -eq 1 ] && [ -z "$output" ]
   [[ "$stderr" == *"nope: no such store or space"* ]]
@@ -310,7 +310,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
 @test "section: the whole dsm: block, keyless; its own store keeps the default's register, the default's notices kept; the parent's, null" {
   # declared: package.yml's meta.section, a schema whose title is the block's comment
   [ "$(yq -r '.meta.section.schema' "$BATS_TEST_DIRNAME/../package.yml")" = section.schema.yml ]
-  [ "$(yq -r '.title' "$BATS_TEST_DIRNAME/../section.schema.yml")" = "the space's docs store, its register, the notices it takes" ]
+  [ "$(yq -r '.title' "$BATS_TEST_DIRNAME/../section.schema.yml")" = "the space's document store, its register, the notices it takes" ]
   [ "$(yq -r '.properties | keys | join(",")' "$BATS_TEST_DIRNAME/../section.schema.yml")" = "stores,notices" ]
   run dsm section show --questions
   [ "$status" -eq 0 ]

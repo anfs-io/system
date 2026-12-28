@@ -26,7 +26,7 @@ setup() {
   SRC="$BATS_TEST_TMPDIR/srcs/acme/spaces"
   # docsy: its own docs store or the parent's; taggy: a multi, its own default {tags: [base]}
   contributor docsy null \
-    '[{"id":"store","type":"select","prompt":"Its docs store","default":"parent","choices":[{"value":"parent"},{"value":"own"}]},{"id":"docs","prompt":"Its repository","default":"docs","when":{"store":"own"}}]' \
+    '[{"id":"store","type":"select","prompt":"Its document store","default":"parent","choices":[{"value":"parent"},{"value":"own"}]},{"id":"docs","prompt":"Its repository","default":"docs","when":{"store":"own"}}]' \
     'if $a.store == "own" then {"docs": $a.docs} else $d end'
   contributor taggy '{"tags":["base"]}' '[]' \
     'if ($a.tags | length) == 0 then null else {"tags": $a.tags} end'
@@ -93,7 +93,7 @@ yml() { cat "$SRC/$1/space.yml"; }
   export ANFS_TEST_TERMINAL=1
   run --separate-stderr wsm create -i acme/marketing <<< $'2\nmktg\n2 3'
   [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
-  [[ "$stderr" == *"Its docs store"*"Its repository [docs]"*"Tags"* ]]
+  [[ "$stderr" == *"Its document store"*"Its repository [docs]"*"Tags"* ]]
   [ "$(yq -o json -I=0 '.docsy' "$SRC/marketing/space.yml")" = '{"docs":"mktg"}' ]
   [ "$(yq -o json -I=0 '.taggy' "$SRC/marketing/space.yml")" = '{"tags":["web","ops"]}' ]
   # no terminal: 77, nothing made
@@ -203,7 +203,7 @@ yml() { cat "$SRC/$1/space.yml"; }
   [ "$status" -eq 0 ]
   [ "$output" = $'docsy\tdocsy\tthe organisation acme\t{"docs":"notes"}\t2\ntaggy\ttaggy\ttaggy\'s own\t{"tags":["base"]}\t1' ] || { echo "$output"; false; }
   run --separate-stderr wsm section list acme/marketing --json
-  [ "$(yq -p json -r '.[0].section.questions[0].prompt + "|" + .[0].package + "|" + .[1].section.questions[0].type' <<< "$output")" = "Its docs store|acme/docsy|multi" ]
+  [ "$(yq -p json -r '.[0].section.questions[0].prompt + "|" + .[0].package + "|" + .[1].section.questions[0].type' <<< "$output")" = "Its document store|acme/docsy|multi" ]
   [ ! -e "$SRC/marketing" ]
   [ "$(printf '%s' "$(wsm __grant section list acme/x | tr '\0' ' ')")" = "read section list " ]
 }
@@ -255,7 +255,7 @@ kernel_contributors() {
   # agm: servers Enter (the organisation's crm); dsm: own, docs; psm: acme/brand
   run --separate-stderr wsm create -i acme/marketing2 <<< $'\n2\n\nacme/brand\n'
   [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
-  [[ "$stderr" != *"agm.agents"* && "$stderr" == *"MCP servers for its agent sessions (agm.mcp)"*"Its docs store (dsm.stores)"*"Its docs store's repository"*"Skills installed into it (psm.skills)"* ]] || { echo "$stderr"; false; }
+  [[ "$stderr" != *"agm.agents"* && "$stderr" == *"MCP servers for its agent sessions (agm.mcp)"*"Its document store (dsm.stores)"*"Its document store's repository"*"Skills installed into it (psm.skills)"* ]] || { echo "$stderr"; false; }
   local f="$SRC/marketing2/space.yml"
   [ "$(yq -o json -I=0 '{"a": .agm, "s": .psm, "d": .dsm}' "$f")" = '{"a":{"mcp":[{"name":"crm","url":"https://crm.example/mcp"}]},"s":{"skills":["acme/brand"]},"d":{"stores":{"docs":"docs"}}}' ] || { cat "$f"; false; }
   # wsm's order (psm, dsm, agm), each under its package's comment

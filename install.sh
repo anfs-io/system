@@ -319,7 +319,7 @@ Usage: install.sh [--fleet | --core] [--tap <path>] [--repo <url> [--as <name>]]
 
 Installs Homebrew (when missing), a front door's formula, then runs `anfs setup`.
 
-  (default)       the agents door: anfs-io/tap/anfs-agents (spaces, docs stores, agents)
+  (default)       the agents door: anfs-io/tap/anfs-agents (spaces, document stores, agents)
   --fleet         the fleet door: anfs-io/tap/anfs-fleet (a fleet's machines; or ANFS_INSTALL_FLEET=1)
   --core          core alone: anfs-io/tap/anfs-core, just the package manager, for your own
                   machines (or ANFS_INSTALL_CORE=1)

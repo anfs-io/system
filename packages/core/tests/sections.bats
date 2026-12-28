@@ -25,7 +25,7 @@ setup() {
   export PATH="$SEC_BIN:$PATH"
   # stores: own or the parent's (a select, then an input only when own); tags: a multi
   contributor docsy null \
-    '[{"id":"store","type":"select","prompt":"Its docs store","default":"parent","choices":[{"value":"parent","label":"up the tree"},{"value":"own"}]},{"id":"docs","prompt":"Its repository","default":"docs","when":{"store":"own"}}]' \
+    '[{"id":"store","type":"select","prompt":"Its document store","default":"parent","choices":[{"value":"parent","label":"up the tree"},{"value":"own"}]},{"id":"docs","prompt":"Its repository","default":"docs","when":{"store":"own"}}]' \
     'if $a.store == "own" then {"docs": $a.docs} else $d end'
   contributor taggy '["base"]' \
     '[{"id":"tags","type":"multi","prompt":"Tags","default":__DEFAULT__,"choices":[{"value":"base"},{"value":"web"},{"value":"ops"}]}]' \
@@ -77,7 +77,7 @@ caller() { bash -c 'set -euo pipefail; source "$ANFS_LIB/bash.sh"; source "$ANFS
   run --separate-stderr docsy section show -i <<< $'2\nnotes'
   [ "$status" -eq 0 ]
   [ "$output" = '{"key":"docsy","value":{"docs":"notes"}}' ]
-  [[ "$stderr" == *"Its docs store"*"1) parent"*"up the tree"*"Its repository [docs]"* ]]
+  [[ "$stderr" == *"Its document store"*"1) parent"*"up the tree"*"Its repository [docs]"* ]]
   # parent: the repository is not asked
   run --separate-stderr docsy section show -i <<< $'\n'
   [ "$output" = '{"key":"docsy","value":null}' ]

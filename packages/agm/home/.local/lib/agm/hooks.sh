@@ -113,7 +113,7 @@ AH_JQ_ERR='def where: "agm.hooks.\(.)";
            ((if $x.level == null or ($x.level | IN("block", "warn", "off")) then empty else "\($e | where).guard.level: \($x.level | tostring) is not block, warn or off" end),
             (if $x.except == null or ($x.except | type) == "array" then empty else "\($e | where).guard.except: not a list of names" end),
             (if ($x.except | type) == "array" and $sp != "" then ($x.except[] | select(type == "string" and test("/") and (own | not)) |
-              "\($e | where).guard.except: \(.) is the \(if startswith($sp + "/") then "subspace" else "space" end) \(whose)\u0027s repository, not \($sp)\u0027s: a space names only its own repositories (a bare name) and \(whose) governs its own; it goes in \(whose)\u0027s space.yml") else empty end))
+              "\($e | where).guard.except: \(.) is the \(if startswith($sp + "/") then "child space" else "space" end) \(whose)\u0027s repository, not \($sp)\u0027s: a space names only its own repositories (a bare name) and \(whose) governs its own; it goes in \(whose)\u0027s space.yml") else empty end))
          else "\($e | where).guard: block, warn, off or {level, except}" end)
       elif $a == "limit" then (if ($x | tostring | test("^[0-9]+[kKmM]?$")) then empty else "\($e | where).limit: \($x | tostring) is not a size (8000, 8k, 1m)" end)
       elif $a == "run" then
