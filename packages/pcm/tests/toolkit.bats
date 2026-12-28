@@ -2,7 +2,7 @@
 # container.yml's toolkit: read|write (units/toolkit-api/02-socket): what pcm gives a service that
 # asks for the toolkit's API. macOS: ANFS_RPC_URL and the grant's token in compose's environment,
 # never on disk; Linux: the grant's socket mounted. Absent: nothing. podman is stubbed; the
-# platform is PCM_TOOLKIT_OS.
+# platform is _PCM_TOOLKIT_OS.
 # Run: bats packages/pcm/tests/toolkit.bats
 
 load helper
@@ -19,7 +19,7 @@ setup() {
   define "$T/src/a/containers" plain
   printf 'version: 0.1.0\ntoolkit: write\n' > "$T/src/a/containers/ui/container.yml"
   printf 'version: 0.1.0\n' > "$T/src/a/containers/plain/container.yml"
-  PCM_ATTACHED_SERVICES=""
+  ANFS_PCM_ATTACHED_SERVICES=""
   setup_showenv
 }
 
@@ -44,17 +44,17 @@ setup_showenv() {
 }
 
 @test "macOS: the address in the override, the token only as \${ANFS_RPC_TOKEN}" {
-  PCM_TOOLKIT_OS=macos
+  _PCM_TOOLKIT_OS=macos
   load_sources
   compose_flags a/ui
   [ "$(override '.services.app.environment.ANFS_RPC_URL' ui)" = "tcp://host.containers.internal:47100" ]
   [ "$(override '.services.app.environment.ANFS_RPC_TOKEN' ui)" = '${ANFS_RPC_TOKEN:-}' ]
   [ "$(override '.services.app.volumes' ui)" = null ]
-  not grep -rq secret "$PCM_CACHE_HOME" "$PCM_STATE_HOME" "$PCM_DATA_HOME" 2>/dev/null
+  not grep -rq secret "$ANFS_PCM_CACHE_HOME" "$ANFS_PCM_STATE_HOME" "$ANFS_PCM_DATA_HOME" 2>/dev/null
 }
 
 @test "macOS: compose runs with the grant's token in its environment" {
-  PCM_TOOLKIT_OS=macos
+  _PCM_TOOLKIT_OS=macos
   load_sources
   RUNNER=(showenv)
   run compose_run a/ui
@@ -67,7 +67,7 @@ setup_showenv() {
 }
 
 @test "macOS: no token on disk: a warning, and nothing handed over" {
-  PCM_TOOLKIT_OS=macos
+  _PCM_TOOLKIT_OS=macos
   rm "$ANFS_STATE_HOME/rpc/token.write"
   load_sources
   RUNNER=(showenv)
@@ -77,7 +77,7 @@ setup_showenv() {
 }
 
 @test "Linux: the grant's socket mounted at /run/anfs/rpc.sock, no token" {
-  PCM_TOOLKIT_OS=linux
+  _PCM_TOOLKIT_OS=linux
   load_sources
   compose_flags a/ui
   [ "$(override '.services.app.environment.ANFS_RPC_URL' ui)" = "unix:///run/anfs/rpc.sock" ]
@@ -92,7 +92,7 @@ setup_showenv() {
 }
 
 @test "absent: no environment, no mount" {
-  for PCM_TOOLKIT_OS in macos linux; do
+  for _PCM_TOOLKIT_OS in macos linux; do
     load_sources
     compose_flags a/plain
     [ "$(override '.services.app.environment' plain)" = null ]
@@ -101,12 +101,12 @@ setup_showenv() {
 }
 
 @test "show: toolkit write, never the token; list --json has it" {
-  PCM_TOOLKIT_OS=macos
+  _PCM_TOOLKIT_OS=macos
   load_sources
   run cmd_show ui
   [[ "$output" == *$'\nToolkit: write\n'* ]]
   [[ "$output" != *secret* ]]
-  ANFS_TABLE=json run cli_run list
+  _ANFS_TABLE=json run cli_run list
   [[ "$output" == *'"memory":null,"toolkit":"write"'* ]]
   [[ "$output" != *secret* ]]
 }

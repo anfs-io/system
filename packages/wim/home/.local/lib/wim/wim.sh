@@ -8,8 +8,8 @@
 #
 #   _wim_source [dir]       the store to read (DIR, --repo, --space, --source; else the current
 #                           directory's): WM_LARGS (dsm record list's), WM_SARGS (the others')
-#   _wim_store              what dsm says of the store (dsm store show): WM_STORE, WM_PREFIX,
-#                           WM_SID, WM_SRC, WM_HASPI (it is a space's: it has repos)
+#   _wim_store              what dsm says of the store (dsm store show): WM_STORE, _WM_PREFIX,
+#                           _WM_SID, WM_SRC, WM_HASPI (it is a space's: it has repos)
 #   _wim_load [text]        its units and items, into U_* and I_* (below), progress into PG_*;
 #                           with text, the items' files too (WM_TREE: the units' and, then, the
 #                           items' files as dsm read them, where the parsers read them)
@@ -78,7 +78,7 @@ _wim_source() {
   _wim_kinds
 }
 
-# What dsm says of the store (once): WM_STORE (its name), WM_PREFIX, WM_SID (its wsm repository
+# What dsm says of the store (once): WM_STORE (its name), _WM_PREFIX, _WM_SID (its wsm repository
 # id), WM_SRC (its directory), WM_HASPI (true: a space's store, with repos), WM_ABOVE (the
 # stores above it, nearest first)
 _wim_store() {
@@ -90,11 +90,11 @@ _wim_store() {
     --space) a=(--space "${WM_SARGS[1]}") ;;
     --source) a=(--path "${WM_SARGS[1]}/") ;;
   esac
-  WM_STORE="" WM_PREFIX="" WM_SID="" WM_HASPI=false WM_ABOVE=""
+  WM_STORE="" _WM_PREFIX="" _WM_SID="" WM_HASPI=false WM_ABOVE=""
   json=$(dsm store show "${a[@]}" --json 2>/dev/null) || json=""
   [[ -n "$json" ]] || return 0
   WM_HASPI=true
-  IFS="$US" read -r WM_STORE WM_PREFIX WM_SID WM_SRC WM_ABOVE < <(jq -r --arg us "$US" \
+  IFS="$US" read -r WM_STORE _WM_PREFIX _WM_SID WM_SRC WM_ABOVE < <(jq -r --arg us "$US" \
     '[.store // "", .prefix // "", (.source.id // ""), (.source.path // ""), ((.above // []) | map(.store) | join(" "))] | join($us)' <<< "$json")
 }
 
@@ -170,7 +170,7 @@ def icols: [["I_FILE", (.file)], ["I_PATH", (.path)], ["I_URL", (.url // "")], [
    | group_by(.a) | map(max_by(.k)) | map({key: .a, value: .id}) | from_entries) as $alias
 | ($u | map(.id | @sh) | "UNITS=(" + join(" ") + ")"),
   ($i | map(.id | @sh) | "ITEMS=(" + join(" ") + ")"),
-  ("WM_RSTORE=" + (($all[0].store // "") | @sh)),
+  ("_WM_RSTORE=" + (($all[0].store // "") | @sh)),
   (($U.dup + $I.dup) | map((.file + " " + .id) | @sh) | "WM_DUP=(" + join(" ") + ")"),
   ($u | assoc("U_FILE"; .file), assoc("U_PATH"; .path), assoc("U_URL"; .url // ""), assoc("U_BLOB"; .blob // ""),
     assoc("U_COMMIT"; .commit // ""), assoc("U_STATE"; .fields.state | s), assoc("U_OBJ"; .fields.objective | one),
@@ -256,7 +256,7 @@ _wim_load() {
 WM_ONE_ARRAYS="I_FILE I_PATH I_URL I_BLOB I_COMMIT I_TITLE I_KIND I_STATE I_UNIT I_AFTER I_NEEDS I_ALIAS I_WORD I_CREATED I_CLOSED I_PRIORITY I_ASSIGNEE I_TAGS I_REPOS I_KEYS B_DONE B_TOTAL B_NEEDS B_NEEDS_AT I_FTYPE I_FID PG_MERGED PG_OPEN PG_COMMITS PG_WORDS PG_BRANCH"
 
 # What _wim_load read, for a show of one item: <name>.items (an item a line: its id, a tab, its
-# arrays' assignments), <name>.feed (GR_FEED), <name>.one (WM_RSTORE, GR_UNK) and
+# arrays' assignments), <name>.feed (GR_FEED), <name>.one (_WM_RSTORE, GR_UNK) and
 # <name>.one.version, written last
 _wim_cache_put_one() {
   WM_CPUT_ONE=""
@@ -277,7 +277,7 @@ _wim_cache_put_one() {
     cat -- "$WM_ONE_FILE"
   } > "$t" 2>/dev/null && mv -- "$t" "$WM_CNAME.items" 2>/dev/null || { rm -f -- "$t"; return 0; }
   printf '%s' "$GR_FEED" > "$WM_CNAME.feed" 2>/dev/null || return 0
-  { printf 'WM_RSTORE=%q\nGR_UNK=(' "${WM_RSTORE:-}"; [[ ${#GR_UNK[@]} -eq 0 ]] || printf ' %q' "${GR_UNK[@]}"; printf ' )\n'; } > "$WM_CNAME.one" 2>/dev/null || return 0
+  { printf '_WM_RSTORE=%q\nGR_UNK=(' "${_WM_RSTORE:-}"; [[ ${#GR_UNK[@]} -eq 0 ]] || printf ' %q' "${GR_UNK[@]}"; printf ' )\n'; } > "$WM_CNAME.one" 2>/dev/null || return 0
   printf '%s\n' "$WM_CVER" > "$WM_CNAME.one.version" 2>/dev/null
 }
 
@@ -304,7 +304,7 @@ _wim_load_one() {
 }
 
 # WIM'S CACHE. What _wim_load read of a store (the arrays, as _WIM_JQ_LOAD's script, and the
-# records' files), kept in $XDG_CACHE_HOME/anfs/tools/wim (WIM_CACHE_HOME) under the store's version, as
+# records' files), kept in $XDG_CACHE_HOME/anfs/tools/wim (ANFS_WIM_CACHE_HOME) under the store's version, as
 # dsm index --json gives it (it moves whenever the store's records or its repos' branches may
 # have): <the source's hash>.<the keys'>.sh, its first line the version it holds, and its tree
 # beside it, <name>.<the version's hash>.tree (the newest two kept: a reader of the one before
@@ -329,7 +329,7 @@ _wim_cached() {
     WM_KNOWN_VER="$ver" WM_KNOWN_SRC="$src"
   fi
   [[ -n "$src" && -n "$ver" ]] || return 1
-  local dir="${WIM_CACHE_HOME:-${XDG_CACHE_HOME:-$HOME/.cache}/anfs/tools/wim}"
+  local dir="${ANFS_WIM_CACHE_HOME:-${XDG_CACHE_HOME:-$HOME/.cache}/anfs/tools/wim}"
   h=$(printf '%s\n%s' "$src" "$keys" | git hash-object --stdin) || return 1
   # the version it holds: the store's, the keys and what makes the script (its jq: a wim of
   # another load reads it again)
@@ -498,19 +498,18 @@ _wim_slug() {
   REPLY="${s:-item}"
 }
 
-# The actor: the agent (DSM_AGENT), else the person
+# The actor: the agent (ANFS_ACTOR's kind: core's anfs_actor_agent), else the person
 _wim_actor() {
-  if [[ -n "${DSM_AGENT:-}" ]]; then
-    [[ "$DSM_AGENT" =~ ^[A-Za-z0-9_][A-Za-z0-9_.:@/+-]*$ ]] ||
-      anfs_fail 64 "DSM_AGENT=$DSM_AGENT: not an actor's name (letters, digits and _.:@/+-, a harness's name)"
-    REPLY="$DSM_AGENT"
+  if anfs_actor_agent; then
+    [[ "$ANFS_ACTOR" =~ ^[A-Za-z0-9_][A-Za-z0-9_.:@/+-]*$ ]] ||
+      anfs_fail 64 "ANFS_ACTOR=$ANFS_ACTOR: not an actor (<kind>[:<name>]: letters, digits and _.:@/+-)"
   else
     REPLY="human:${USER:-$(id -un)}"
   fi
 }
 
-# Now, epoch seconds (DSM_NOW when set: the tests'), into REPLY
-_wim_now() { REPLY="${DSM_NOW:-$EPOCHSECONDS}"; }
+# Now, epoch seconds (_DSM_NOW when set: the tests'), into REPLY
+_wim_now() { REPLY="${_DSM_NOW:-$EPOCHSECONDS}"; }
 
 # <epoch> as ISO 8601 with the local offset into REPLY
 _wim_iso() {

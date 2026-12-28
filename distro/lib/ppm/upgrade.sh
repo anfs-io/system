@@ -52,7 +52,7 @@ cmd_upgrade() {
   local n=${#PPM_UP_LAYERS[@]} word=packages
   (( n != 1 )) || word=package
   if (( n == 0 )); then
-    if $dry && { anfs_json_on || [[ "${ANFS_TABLE:-}" == json ]]; }; then
+    if $dry && { anfs_json_on || [[ "${_ANFS_TABLE:-}" == json ]]; }; then
       printf '{"packages":[],"software":[]}\n'
       return 0
     fi
@@ -63,7 +63,7 @@ cmd_upgrade() {
   _upgrade_plan
   local rows=${#PPM_UP_KIND[@]} i
   anfs_item_width "${PPM_UP_NAME[@]}" "${PPM_UP_PINNED_NAMES[@]}"
-  if $dry && { (( rows + ${#PPM_UP_PINNED[@]} > 0 )) || anfs_json_on || [[ "${ANFS_TABLE:-}" == json ]]; }; then
+  if $dry && { (( rows + ${#PPM_UP_PINNED[@]} > 0 )) || anfs_json_on || [[ "${_ANFS_TABLE:-}" == json ]]; }; then
     _upgrade_dry "$n" "$word" "$rows" "$@"
     return 0
   fi
@@ -75,7 +75,7 @@ cmd_upgrade() {
   fi
 
   anfs_info "$n $word checked: upgrading $rows"
-  local ANFS_RUN_DEFER=true
+  local _ANFS_RUN_DEFER=true
   PPM_UP_STATUS=() PPM_UP_WHY=()
   _upgrade_packages
   _upgrade_brew brew
@@ -138,9 +138,9 @@ _upgrade_layers() {
   local t q dir spec i
   local -A seen=()
   if (( $# == 0 )); then
-    for t in "$PPM_INSTALLED_DIR"/*/*.yml; do
+    for t in "$_PPM_INSTALLED_DIR"/*/*.yml; do
       [[ -f "$t" ]] || continue
-      q="${t#"$PPM_INSTALLED_DIR"/}" q="${q%.yml}"
+      q="${t#"$_PPM_INSTALLED_DIR"/}" q="${q%.yml}"
       ppm_pkg_dir_reply "$q" 2>/dev/null || continue
       dir="$REPLY"
       # gone (no source has it): nothing to upgrade from; ppm remove takes it away
@@ -152,14 +152,14 @@ _upgrade_layers() {
   for spec in "$@"; do
     [[ "$spec" =~ ^([A-Za-z0-9._-]+/)?[A-Za-z0-9._-]+$ ]] ||
       cli_usage_err "upgrade takes installed packages (pcm, anfs/pcm), not '$spec'"
-    if [[ "$spec" == */* ]]; then t="$PPM_INSTALLED_DIR/$spec.yml"
-    else t=$(compgen -G "$PPM_INSTALLED_DIR/*/$spec.yml" | head -n1) || t=""; fi
+    if [[ "$spec" == */* ]]; then t="$_PPM_INSTALLED_DIR/$spec.yml"
+    else t=$(compgen -G "$_PPM_INSTALLED_DIR/*/$spec.yml" | head -n1) || t=""; fi
     [[ -n "$t" && -f "$t" ]] || anfs_die_next "ppm install $spec" "'$spec' is not installed"
   done
   resolve_deps "$@"
   for i in "${!RESOLVE_ORDER[@]}"; do
     q="${RESOLVE_ORDER[$i]}"
-    [[ -f "$PPM_INSTALLED_DIR/$q.yml" && -z "${seen[$q]:-}" ]] || continue
+    [[ -f "$_PPM_INSTALLED_DIR/$q.yml" && -z "${seen[$q]:-}" ]] || continue
     seen[$q]=1
     PPM_UP_LAYERS+=("$q") PPM_UP_DIRS+=("${RESOLVE_DIRS[$i]}")
   done
@@ -198,7 +198,7 @@ _upgrade_plan() {
 # A hook that runs every time and --system's whole host are notes (they are not a list's rows).
 # Usage: _upgrade_dry <layers checked> <word> <waiting> [names...]
 _upgrade_dry() {
-  local n=$1 word=$2 rows=$3 i pk="" sw="" form="${ANFS_TABLE:-}"
+  local n=$1 word=$2 rows=$3 i pk="" sw="" form="${_ANFS_TABLE:-}"
   shift 3
   local -A PPM_LIST_ABOUT=() PPM_LIST_BY=() PPM_LIST_META=() PPM_LIST_TITLE=()
   for i in "${!PPM_UP_KIND[@]}"; do
@@ -215,8 +215,8 @@ _upgrade_dry() {
   [[ -n "$form" ]] || { anfs_json_on && form=json; } || { [[ -t 1 ]] && form=aligned; } || form=tsv
   if [[ "$form" == json ]]; then
     printf '{"packages":%s,"software":%s}\n' \
-      "$(printf '%s' "$pk" | ANFS_TABLE=json _upgrade_table list)" \
-      "$(printf '%s' "$sw" | ANFS_TABLE=json _upgrade_table "software list")"
+      "$(printf '%s' "$pk" | _ANFS_TABLE=json _upgrade_table list)" \
+      "$(printf '%s' "$sw" | _ANFS_TABLE=json _upgrade_table "software list")"
     return 0
   fi
   if (( rows == 0 )); then anfs_info "Nothing to upgrade: $n $word checked"
@@ -224,11 +224,11 @@ _upgrade_dry() {
   fi
   if [[ -n "$pk" ]]; then
     [[ "$form" != aligned ]] || anfs_info ""
-    printf '%s' "$pk" | ANFS_TABLE=$form _upgrade_table list
+    printf '%s' "$pk" | _ANFS_TABLE=$form _upgrade_table list
   fi
   if [[ -n "$sw" ]]; then
     [[ "$form" != aligned && -z "$pk" ]] || anfs_info ""
-    printf '%s' "$sw" | ANFS_TABLE=$form _upgrade_table "software list"
+    printf '%s' "$sw" | _ANFS_TABLE=$form _upgrade_table "software list"
   fi
   for i in "${!PPM_UP_KIND[@]}"; do
     [[ "${PPM_UP_KIND[$i]}" == hook && -z "${PPM_UP_TO[$i]}" ]] || continue
@@ -356,7 +356,7 @@ _upgrade_hooks() {
     fn=upgrade
     _upgrade_hook_has "$hook" "upgrade_$(os)" | grep -q . && fn="upgrade_$(os)"
     rc=0
-    PPM_CURRENT_PACKAGE="$q"
+    _PPM_CURRENT_PACKAGE="$q"
     anfs_run "$fn $q" -- _ppm_hooks "$hook" "$fn" </dev/null || rc=$?
     out=""
     if [[ -n "${PPM_UP_TO[$i]}" ]]; then out=$(_upgrade_check "$hook" "$q") || out=$'\x01'; fi
@@ -382,7 +382,7 @@ _upgrade_hooks() {
     done
     anfs_run_report
   done
-  PPM_CURRENT_PACKAGE=""
+  _PPM_CURRENT_PACKAGE=""
 }
 
 # --- Packages whose source is newer ---------------------------------------------------------------
@@ -392,7 +392,7 @@ _upgrade_hooks() {
 # Its hooks' notes stay queued for the upgrade's own flush, after its summary: flushed inside,
 # they went into the run's log with the rest (bp1: linger turned on, nothing said, anfs-bfq9)
 _upgrade_install() {
-  ( PPM_CLAIM="" config=false force=false reinstall=false skip_deps=false dry_run=false if_missing=false
+  ( _PPM_CLAIM="" config=false force=false reinstall=false skip_deps=false dry_run=false if_missing=false
     flush_user_messages() { :; }
     cmd_install "$@" )
 }
@@ -411,7 +411,7 @@ _upgrade_packages() {
     anfs_run "ppm install ${specs[*]}" -- _upgrade_install "${specs[@]}" </dev/null || rc=$?
   fi
   for i in "${idx[@]}"; do
-    now=$(_installed_version "$PPM_INSTALLED_DIR/${PPM_UP_NAME[$i]}.yml")
+    now=$(_installed_version "$_PPM_INSTALLED_DIR/${PPM_UP_NAME[$i]}.yml")
     if [[ "$now" == "${PPM_UP_TO[$i]}" ]]; then
       PPM_UP_STATUS[$i]=updated
       anfs_item "${PPM_UP_NAME[$i]}" updated "$(_upgrade_fact "$i")"
@@ -525,7 +525,7 @@ ppm_tidy() {
 # A stack core renamed, installed by its old name (anfs-mku3m: anfs/agents is anfs/bus): stm's
 # tidy (lib/anfs/stacks.sh, stack_tidy_renamed) moves its record and the claims on what it
 # installed, these trackers' among them, under this run's lock. The stm beside this ppm
-ppm_tidy_stacks_bin() { REPLY="$ANFS_DISTRO_BIN/stm"; }
+ppm_tidy_stacks_bin() { REPLY="$_ANFS_DISTRO_BIN/stm"; }
 _tidy_stacks() {
   [[ -d "${ANFS_STATE_HOME:-}/stacks" ]] || return 0
   ppm_tidy_stacks_bin
@@ -550,7 +550,7 @@ _tidy_formulas() {
   local -a trackers=()
   local t names name tap root f old new i n
   local -A map=()
-  for t in "$PPM_INSTALLED_DIR"/*/*.yml; do [[ -f "$t" ]] && trackers+=("$t"); done
+  for t in "$_PPM_INSTALLED_DIR"/*/*.yml; do [[ -f "$t" ]] && trackers+=("$t"); done
   (( ${#trackers[@]} )) || return 0
   names=$(yq -N -r '.installed_deps.brew[]? // ""' "${trackers[@]}" 2>/dev/null | grep -E '^[^/ ]+/[^/ ]+/[^/ ]+$' | sort -u) || names=""
   [[ -n "$names" ]] || return 0
@@ -582,11 +582,11 @@ _tidy_formulas() {
 
 _tidy_gone() {
   local t q repo pkg fact rel
-  for t in "$PPM_INSTALLED_DIR"/*/*.yml; do
+  for t in "$_PPM_INSTALLED_DIR"/*/*.yml; do
     [[ -f "$t" ]] || continue
-    q="${t#"$PPM_INSTALLED_DIR"/}" q="${q%.yml}" repo="${q%%/*}" pkg="${q#*/}"
+    q="${t#"$_PPM_INSTALLED_DIR"/}" q="${q%.yml}" repo="${q%%/*}" pkg="${q#*/}"
     ppm_pkg_gone "$q" || continue
-    PPM_CURRENT_PACKAGE="$q"
+    _PPM_CURRENT_PACKAGE="$q"
     _remove_gone_links "$repo" "$pkg"
     _ppm_prune_layer_dirs "$repo" "$pkg"
     _ppm_event_log_removed "$repo" "$pkg" meta_mark_removed "$repo" "$pkg"
@@ -599,7 +599,7 @@ _tidy_gone() {
     fi
     anfs_item "$q" cleared "$fact"
   done
-  PPM_CURRENT_PACKAGE=""
+  _PPM_CURRENT_PACKAGE=""
 }
 
 # psm's lines (psm __adopt: "<thing>\t<verb>\t<fact>"), when psm is installed here (its link in

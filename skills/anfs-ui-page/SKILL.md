@@ -97,7 +97,7 @@ child (any depth), `children: -> { [...] }` a tree read when the page is drawn. 
   `write(path, params)` for a write). Cover the route's HTML (count, Clear, a facet's counts, a sort
   link, a show page), not only the model.
 - Run them in the dev image, as the README's "Test" says: `podman run --rm -v "$PWD":/app:ro -v
-  "$PWD/../..":/core:ro -e ANFS_UI_DOCS_DIR=/core/docs localhost/anfs-ui:dev bundle exec rake` in
+  "$PWD/../..":/core:ro -e _ANFS_UI_DOCS_DIR=/core/docs localhost/anfs-ui:dev bundle exec rake` in
   `containers/ui` (the tests, then RuboCop); a plugin's with `containers/ui/bin/plugin-test <plugin
   dir>`. RuboCop clean.
 
@@ -107,7 +107,7 @@ Tests do not see layout. Before calling it done, load the page in Playwright's o
 (from npx, `chromium.launch()` with no `channel`: its chromium-headless-shell; never `channel:
 "chrome"`, whose every killed launch leaves a ~2 GB `code_sign_clone` of Google Chrome on macOS,
 anfs-g00vb) against a ui running your code (a trial beside the live
-one, `ANFS_UI_APP=<worktree>/containers/ui` the app it runs, or the live ui after `anfs ui
+one, `_ANFS_UI_APP=<worktree>/containers/ui` the app it runs, or the live ui after `anfs ui
 restart`; `anfs ui status` says which app it runs), at 1440x900 and 390x844, light and dark:
 tick a box (the count and Clear change, the sidebar keeps its scroll), sort by a header, page,
 fold the filters, open the phone's Filters sheet, scroll each pane on its own; no page errors in

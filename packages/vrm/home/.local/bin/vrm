@@ -4,7 +4,7 @@
 #
 # A release is a source resource, releases/<name>/release.yml (data only): its parts in order,
 # each a repo, where one releases to and what one pins, its notes and its gate. A release runs in
-# stages, each recorded in its state ($VRM_STATE_HOME/<release>/current.json) as it happens:
+# stages, each recorded in its state ($ANFS_VRM_STATE_HOME/<release>/current.json) as it happens:
 #
 #   cut      the window: from where the last release ended (its record in the docs store, else
 #            the parts' last release tags) to each part's branch now; the version
@@ -57,7 +57,7 @@ source "$_anfs_lib/bash.sh"
 source "$_anfs_lib/paths.sh"
 for _lib in log.sh cli.sh table.sh detail.sh files.sh config.sh sources.sh resolve.sh resource.sh meta.sh version.sh events.sh pins.sh; do
   # shellcheck source=/dev/null
-  source "$ANFS_LIB_DIR/$_lib"
+  source "$_ANFS_LIB_DIR/$_lib"
 done
 unset _lib
 anfs_gitsrc_env
@@ -212,7 +212,7 @@ A release is a source resource: releases/<name>/release.yml, data only.
 
 A part's repo is owner/name: its checkout is the one whose remote (origin,
 or remote:) has that address, among the sources, the document store's repos
-and VRM_CHECKOUTS. branch: defaults to the remote's default.
+and ANFS_VRM_CHECKOUTS. branch: defaults to the remote's default.
 releases_to.sums: where its tag's build puts its sums (vrm help
 releases-to); a later part's pins: files have the pins whose repo: is this
 part's set to the tag and the released sums. version_file: a file in the
@@ -238,8 +238,8 @@ Its resource says where the build's sums appear, as a URL template:
 vrm fills in {web} (the part's web address, from its checkout's remote:
 git@host:owner/name.git and https://host/owner/name.git are both
 https://host/owner/name), {tag} and {version}. Once the tag is pushed, it
-asks for the URL over plain HTTP every VRM_WAIT_INTERVAL seconds (30)
-until it appears or VRM_WAIT_TIMEOUT (3600) runs out. The file is
+asks for the URL over plain HTTP every ANFS_VRM_WAIT_INTERVAL seconds (30)
+until it appears or ANFS_VRM_WAIT_TIMEOUT (3600) runs out. The file is
 sha256sum's form, "<sha256>  <file>" a line; a later part's pins whose
 repo: is this part's get the tag and those sums. A timeout, or a file
 with no sums, stops the freeze at that part; freeze again waits again.
@@ -266,9 +266,9 @@ in one commit.
 The tap's checkout is found as a part's is (its origin, or formula.remote:,
 is formula.repo), on its remote's default branch (or formula.branch:).
 After the part's tag is pushed, freeze's formula step fetches url ({web}
-{tag} {version} as releases_to.sums fills them) every VRM_WAIT_INTERVAL
+{tag} {version} as releases_to.sums fills them) every ANFS_VRM_WAIT_INTERVAL
 seconds until two fetches in a row give the same sha256, or
-VRM_WAIT_TIMEOUT runs out; then sets each formula's top-level url, sha256
+ANFS_VRM_WAIT_TIMEOUT runs out; then sets each formula's top-level url, sha256
 and (when it has that line) version, commits those files alone in the tap
 and pushes the tap's branch (no tag). A release only: a pre-release
 (X.Y.Z-dev.N) is never set. freeze -n prints the formula as it would be
@@ -299,7 +299,7 @@ Part by part, in the resource's order, the steps each needs:
   artifacts  a part with releases_to: the run its tag started, watched
              until it ends (a failure stops at once: its job, step and
              link); then its sums file, once it appears (vrm help
-             releases-to). No run in VRM_RUN_APPEAR (120) seconds: the
+             releases-to). No run in ANFS_VRM_RUN_APPEAR (120) seconds: the
              sums are waited for alone
   formula    a part with a formula: its tag's tarball's url and sum in
              the tap's formula, committed and pushed (vrm help formula)
@@ -392,12 +392,12 @@ cmd_perf_list() {
 _vr_perf_now() {
   local spec f t host last hist n nw nf nn line warn fail floor root
   local -a pkgs=()
-  [[ -f "$ANFS_LIB_DIR/bench.sh" && -f "$ANFS_LIB_DIR/tool.sh" ]] ||
-    anfs_fail_next 69 "anfs upgrade" "$VR_NAME: perf: $(anfs_display "$ANFS_LIB_DIR") has no bench.sh: upgrade anfs"
+  [[ -f "$_ANFS_LIB_DIR/bench.sh" && -f "$_ANFS_LIB_DIR/tool.sh" ]] ||
+    anfs_fail_next 69 "anfs upgrade" "$VR_NAME: perf: $(anfs_display "$_ANFS_LIB_DIR") has no bench.sh: upgrade anfs"
   # shellcheck source=/dev/null
-  source "$ANFS_LIB_DIR/tool.sh"
+  source "$_ANFS_LIB_DIR/tool.sh"
   # shellcheck source=/dev/null
-  source "$ANFS_LIB_DIR/bench.sh"
+  source "$_ANFS_LIB_DIR/bench.sh"
   anfs_require yq
   for spec in "$@"; do
     if [[ -d "$spec/packages" && ! -f "$spec/package.yml" ]]; then
@@ -413,11 +413,11 @@ _vr_perf_now() {
   fi
   [[ ${#pkgs[@]} -gt 0 ]] || anfs_die "$VR_NAME: no packages to time"
   t=$(mktemp -d "${TMPDIR:-/tmp}/vrm-perf.XXXXXX")
-  BENCH_RUNS="${CLI_OPT[runs]:-${BENCH_RUNS:-3}}" BENCH_SIZES="${CLI_OPT[sizes]:-${BENCH_SIZES:-}}" \
+  BENCH_RUNS="${CLI_OPT[runs]:-${BENCH_RUNS:-3}}" _BENCH_SIZES="${CLI_OPT[sizes]:-${_BENCH_SIZES:-}}" \
     anfs_bench_run "${pkgs[@]}" > "$t/now" || { rm -rf -- "$t"; return 1; }
   # the rows, the command's stdout: nothing else goes there
   if [[ "${CLI_OPT[header]:-false}" == true ]] && ! anfs_json_on; then
-    case "${ANFS_TABLE:-}" in
+    case "${_ANFS_TABLE:-}" in
       tsv) printf 'benchmark\tsize\tms\n' ;;
       "") [[ -t 1 ]] || printf 'benchmark\tsize\tms\n' ;;
     esac
@@ -442,15 +442,15 @@ _vr_perf_now() {
 
 # --- Cut ----------------------------------------------------------------------------------------
 
-# The last release, into VC_FROM_ISO (when it ended), VC_FROM_V (its version) and VC_FROM (the commits,
+# The last release, into VC_FROM_ISO (when it ended), _VC_FROM_V (its version) and VC_FROM (the commits,
 # {part: sha}): the store's record, else each part's newest release tag (vX.Y.Z of the tags' form)
 _vr_last_release() {
   local rec i t sha at newest=0 v best=""
-  VC_FROM='{}' VC_FROM_V="" VC_FROM_ISO="" VC_FROM_HOW=""
+  VC_FROM='{}' _VC_FROM_V="" VC_FROM_ISO="" VC_FROM_HOW=""
   if [[ -n "${VS_DIR:-}" ]]; then
     rec=$(_vr_last_record)
     if [[ -n "$rec" ]]; then
-      VC_FROM=$(jq -c '.window.to.commits // {}' <<< "$rec") VC_FROM_V=$(jq -r .version <<< "$rec")
+      VC_FROM=$(jq -c '.window.to.commits // {}' <<< "$rec") _VC_FROM_V=$(jq -r .version <<< "$rec")
       VC_FROM_ISO=$(jq -r '.window.to.at' <<< "$rec")
       VC_FROM_HOW="the record $(jq -r '.file | sub(".*/"; "")' <<< "$rec")"
       return 0
@@ -465,10 +465,10 @@ _vr_last_release() {
       if [[ -z "$best" ]] || anfs_version_newer "$v" "$best"; then best="$v"; fi
     done < <(git -C "${VP_DIR[$i]}" tag -l "$pat" 2>/dev/null)
     [[ -n "$best" ]] || continue
-    if [[ -z "$VC_FROM_V" ]] || anfs_version_newer "$best" "$VC_FROM_V"; then VC_FROM_V="$best"; fi
+    if [[ -z "$_VC_FROM_V" ]] || anfs_version_newer "$best" "$_VC_FROM_V"; then _VC_FROM_V="$best"; fi
   done
-  [[ -n "$VC_FROM_V" ]] || return 0
-  _vr_tag "$VC_FROM_V"; t="$REPLY"
+  [[ -n "$_VC_FROM_V" ]] || return 0
+  _vr_tag "$_VC_FROM_V"; t="$REPLY"
   for i in "${!VP_NAME[@]}"; do
     sha=$(git -C "${VP_DIR[$i]}" rev-parse -q --verify "refs/tags/$t^{commit}" 2>/dev/null) || continue
     VC_FROM=$(jq -c --arg p "${VP_NAME[$i]}" --arg s "$sha" '.[$p] = $s' <<< "$VC_FROM")
@@ -489,13 +489,13 @@ _vr_version() {
   else
     d=$(jq -r '.version // "" | tostring' <<< "$VR_JSON")
     v="${d%%-*}"
-    [[ -n "$v" ]] || v="${VC_FROM_V:-0.0.0}"
-    if [[ -n "$VC_FROM_V" ]] && ! anfs_version_newer "$v" "$VC_FROM_V"; then
-      v=$(anfs_meta_next_dev "$VC_FROM_V") v="${v%%-*}"
+    [[ -n "$v" ]] || v="${_VC_FROM_V:-0.0.0}"
+    if [[ -n "$_VC_FROM_V" ]] && ! anfs_version_newer "$v" "$_VC_FROM_V"; then
+      v=$(anfs_meta_next_dev "$_VC_FROM_V") v="${v%%-*}"
     fi
   fi
-  [[ -z "$VC_FROM_V" ]] || anfs_version_newer "$v" "$VC_FROM_V" ||
-    cli_usage_err "version $v is not above the last release's, $VC_FROM_V"
+  [[ -z "$_VC_FROM_V" ]] || anfs_version_newer "$v" "$_VC_FROM_V" ||
+    cli_usage_err "version $v is not above the last release's, $_VC_FROM_V"
   VC_VERSION="$v"
 }
 
@@ -554,7 +554,7 @@ cmd_cut() {
   _vr_iso "$now"; sto="$REPLY"
   sfrom="$VC_FROM_ISO"
   anfs_item_width 56
-  anfs_info "$VR_NAME $VC_VERSION: ${VC_FROM_V:+$VC_FROM_V..}now (${sfrom:-the beginning} → $sto; from ${VC_FROM_HOW:-no release yet})"
+  anfs_info "$VR_NAME $VC_VERSION: ${_VC_FROM_V:+$_VC_FROM_V..}now (${sfrom:-the beginning} → $sto; from ${VC_FROM_HOW:-no release yet})"
   local bad=""
   for i in "${!VP_NAME[@]}"; do
     head=$(git -C "${VP_DIR[$i]}" rev-parse -q --verify "refs/heads/${VP_BRANCH[$i]}" 2>/dev/null) ||
@@ -594,7 +594,7 @@ cmd_cut() {
   fi
   _vr_iso "$EPOCHSECONDS"
   VST=$(jq -cn --arg r "$VR_NAME" --arg v "$VC_VERSION" --arg file "$VR_FILE" --arg src "$VR_SRC" --arg at "$REPLY" \
-    --arg fa "$sfrom" --arg fv "$VC_FROM_V" --argjson fc "$VC_FROM" --arg ta "$sto" --argjson tc "$to" --argjson parts "$parts" \
+    --arg fa "$sfrom" --arg fv "$_VC_FROM_V" --argjson fc "$VC_FROM" --arg ta "$sto" --argjson tc "$to" --argjson parts "$parts" \
     --arg store "${VS_DIR:-}" --arg sid "$(jq -r '.source_id // ""' <<< "${VS_JSON:-{\}}")" \
     '{release:$r, version:$v, resource:$file, source:$src, store:$store, store_id:$sid,
       cut:{at:$at, from:{at:$fa, version:$fv, commits:$fc}, to:{at:$ta, commits:$tc}}, parts:$parts, steps:[]}')
@@ -626,7 +626,7 @@ cmd_gate() {
     anfs_fail_next 1 "vrm freeze $VR_NAME" "$VR_NAME $VR_VERSION: its freeze has begun; the gate is behind it"
   _vr_unmoved
   _vr_plugin_seam gate
-  declare -F anfs_finding >/dev/null || source "$ANFS_LIB_DIR/validate.sh"
+  declare -F anfs_finding >/dev/null || source "$_ANFS_LIB_DIR/validate.sh"
   _ANFS_V_ROWS=() _ANFS_V_N=()
   # the family on each part's repo at the cut: a fail stops the release, past no -y
   _vr_gate_family
@@ -737,12 +737,12 @@ _vr_perf_gate() {
   done
   [[ -n "$p" ]] || anfs_fail 1 "$VR_NAME: perf: no part holds the release resource, whose packages are the benchmark set"
   dir="${VP_DIR[$p]}" hist="${VP_DIR[$p]}/${rel%/*}/perf.tsv"
-  [[ -f "$ANFS_LIB_DIR/bench.sh" && -f "$ANFS_LIB_DIR/tool.sh" ]] ||
-    anfs_fail_next 69 "anfs upgrade" "$VR_NAME: perf: $(anfs_display "$ANFS_LIB_DIR") has no bench.sh: upgrade anfs"
+  [[ -f "$_ANFS_LIB_DIR/bench.sh" && -f "$_ANFS_LIB_DIR/tool.sh" ]] ||
+    anfs_fail_next 69 "anfs upgrade" "$VR_NAME: perf: $(anfs_display "$_ANFS_LIB_DIR") has no bench.sh: upgrade anfs"
   # shellcheck source=/dev/null
-  source "$ANFS_LIB_DIR/tool.sh"
+  source "$_ANFS_LIB_DIR/tool.sh"
   # shellcheck source=/dev/null
-  source "$ANFS_LIB_DIR/bench.sh"
+  source "$_ANFS_LIB_DIR/bench.sh"
   anfs_bench_host; host="$REPLY"
   t=$(mktemp -d "${TMPDIR:-/tmp}/vrm-perf.XXXXXX")
   if [[ "${CLI_OPT[perf-again]:-false}" != true ]] && jq -e --arg h "$host" '.perf.host == $h and (.perf.rows // "") != ""' <<< "$VST" >/dev/null; then
@@ -932,7 +932,7 @@ Gone on past by %s at %s, past these findings:
   fi
   local -a dargs=(--type release --name "$VR_NAME-$VR_VERSION.md" --replace --from - --json)
   ! $commit || dargs+=(--commit -m "release: $title")
-  out=$(cd "$VS_DIR" && DSM_AGENT=process:vrm dsm doc create "${dargs[@]}" -- "$title" <<< "$doc") ||
+  out=$(cd "$VS_DIR" && ANFS_ACTOR=process:vrm dsm doc create "${dargs[@]}" -- "$title" <<< "$doc") ||
     anfs_fail 1 "the record of $title: dsm doc create failed"
   file=$(jq -r '.result.path // .path // ""' <<< "$out")
   [[ -n "$file" ]] || anfs_fail 1 "the record of $title: dsm doc create named no file"

@@ -48,7 +48,7 @@ module Anfs
     TIMEOUT = 90
 
     # The SDK's client: the socket (ANFS_RPC_URL) in the container; on the host the installed
-    # anfs (ANFS_BIN's) through a pipe, under the write grant as the person's own ui
+    # anfs (ANFS_BIN_DIR's) through a pipe, under the write grant as the person's own ui
     def self.client(env = ENV)
       return SDK::Client.new(env:, timeout: TIMEOUT) unless env["ANFS_RPC_URL"].to_s.empty?
 

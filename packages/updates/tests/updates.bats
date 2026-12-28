@@ -6,8 +6,8 @@
 # launchctl and systemctl are stubs (never this machine's launchd or user manager).
 #   bats packages/updates/tests/updates.bats </dev/null
 
-unset ANFS_JOB ANFS_JOB_SAID
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
+unset ANFS_JOB _ANFS_JOB_SAID
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
 
 load ../../core/tests/not
 
@@ -21,7 +21,7 @@ setup() {
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" \
     XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run"
   unset ANFS_STATE_HOME ANFS_CONFIG_HOME ANFS_LIB
-  export ANFS_LOG=off ANFS_EVENT_LOG=off STUB="$T/stub" ANFS_LIB_DIR="$KERNEL/distro/lib/anfs"
+  export ANFS_LOG=off ANFS_EVENT_LOG=off STUB="$T/stub" _ANFS_LIB_DIR="$KERNEL/distro/lib/anfs"
   mkdir -p "$HOME/.config/anfs" "$HOME/.local/bin" "$STUB" "$T/bin" "$T/run"
   printf '#!/bin/sh\necho "launchctl $*" >> "$STUB/svc.log"\n' > "$T/bin/launchctl"
   printf '#!/bin/sh\necho "systemctl $*" >> "$STUB/svc.log"\ncase "$*" in *is-active*) echo active ;; esac\n' > "$T/bin/systemctl"
@@ -44,7 +44,7 @@ hook() {
 }
 
 @test "macOS: -n says it; install writes the agent (anfs __upgrade_tick every 15m) and loads it; remove takes it away" {
-  export ANFS_SERVICE_OS=macos
+  export _ANFS_SERVICE_OS=macos
   run hook install_check </dev/null
   [ "$status" -eq 0 ]
   [ "$output" = "a launchd agent every 15m (~/Library/LaunchAgents/io.anfs.updates.plist): anfs __upgrade_tick looks for upgrades per machine.yml's updates: and tells you; it installs only what you scheduled (ppm remove anfs/updates takes it away)" ]
@@ -71,7 +71,7 @@ hook() {
 }
 
 @test "Linux: a oneshot service and its timer, enabled; remove disables and deletes both" {
-  export ANFS_SERVICE_OS=linux
+  export _ANFS_SERVICE_OS=linux
   run hook install_check </dev/null
   [[ "$output" == "a systemd user timer every 15m (~/.config/systemd/user/anfs-updates.timer): "* ]] || { echo "$output"; false; }
   run hook post_install </dev/null
@@ -91,7 +91,7 @@ hook() {
 }
 
 @test "a reinstall leaves the timer; remove with none is quiet" {
-  export ANFS_SERVICE_OS=macos
+  export _ANFS_SERVICE_OS=macos
   hook post_install </dev/null >/dev/null
   run hook post_remove keep_tracker=true </dev/null
   [ "$status" -eq 0 ]
@@ -104,8 +104,8 @@ hook() {
 }
 
 @test "anfs upgrade --tonight sees the timer installed (the same unit file)" {
-  export ANFS_SERVICE_OS=macos
+  export _ANFS_SERVICE_OS=macos
   hook post_install </dev/null >/dev/null
-  run bash -c 'source "$1/paths.sh"; source "$1/log.sh"; source "$1/service.sh"; source "$1/upgrade.sh"; _anfs_up_timer_on && echo on' _ "$ANFS_LIB_DIR"
+  run bash -c 'source "$1/paths.sh"; source "$1/log.sh"; source "$1/service.sh"; source "$1/upgrade.sh"; _anfs_up_timer_on && echo on' _ "$_ANFS_LIB_DIR"
   [ "$output" = on ]
 }

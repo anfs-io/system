@@ -49,7 +49,7 @@ vrm record <release>        # the record in the document store (releases/<releas
 - **A stopped freeze** says the part and the step. Fix the cause, then run `vrm freeze` again,
   and it resumes there. Never retag or force-push by hand: what was pushed stays.
 - **A part with `releases_to`** waits for its `releases_to.sums` URL to appear (`vrm help
-  releases-to`). If it does not appear in `VRM_WAIT_TIMEOUT`, the freeze stops at that part and
+  releases-to`). If it does not appear in `ANFS_VRM_WAIT_TIMEOUT`, the freeze stops at that part and
   says so; freeze again waits again.
 - **perf** (`perf:` in the resource): the gate times the benchmark set of the part holding the
   resource (lib/anfs/bench.sh; minutes) against the last release's rows of this host

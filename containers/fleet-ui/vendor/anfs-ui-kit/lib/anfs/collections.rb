@@ -7,7 +7,7 @@ module Anfs
   # collection in its package.yml (meta: {ui: {collection: {key, label, icon, order, layers,
   # dashboard}}}: anfs/core, anfs/agents, anfs/fleet), its members the packages whose layer mark is
   # one of its layers. The app is told them when it starts, as `anfs ui` lists them (anfs-ui
-  # __serve: ANFS_UI_COLLECTIONS, `anfs ui collections --json`; ANFS_UI_PLUGIN_ROWS, `anfs ui
+  # __serve: _ANFS_UI_COLLECTIONS, `anfs ui collections --json`; _ANFS_UI_PLUGIN_ROWS, `anfs ui
   # plugins --json`, each plugin's directory and collection): installed, a collection has its
   # section; its door not installed, none. Nothing here names a layer: the declarations do.
   #
@@ -79,11 +79,11 @@ module Anfs
     # From the app's environment (anfs-ui __serve's); none when it has none (the container, a test)
     def self.from_env(env = ENV)
       members = begin
-        JSON.parse(env["ANFS_UI_MEMBERS"].to_s.empty? ? "{}" : env["ANFS_UI_MEMBERS"])
+        JSON.parse(env["_ANFS_UI_MEMBERS"].to_s.empty? ? "{}" : env["_ANFS_UI_MEMBERS"])
       rescue JSON::ParserError
         {}
       end
-      new(parse(env["ANFS_UI_COLLECTIONS"]), parse(env["ANFS_UI_PLUGIN_ROWS"]), members.is_a?(Hash) ? members : {})
+      new(parse(env["_ANFS_UI_COLLECTIONS"]), parse(env["_ANFS_UI_PLUGIN_ROWS"]), members.is_a?(Hash) ? members : {})
     end
 
     def self.parse(json)

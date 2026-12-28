@@ -2,7 +2,7 @@
 # pmm library: provisioners — what runs a provision step. Sourced by ~/.local/bin/pmm; functions only.
 #
 # The provisioner of provision/<NN>-<name>.<ext> is <ext>: an executable,
-# $PMM_CONFIG_HOME/provisioners/<ext> (yours, or one another package stows there) or pmm's own
+# $ANFS_PMM_CONFIG_HOME/provisioners/<ext> (yours, or one another package stows there) or pmm's own
 # provisioners/<ext>, called with a verb:
 #   check                prints what is missing on the host (a binary, a version) and fails;
 #                        nothing printed is ready. Run by validate
@@ -15,18 +15,18 @@
 #   run <step>           runs the step against the guest. Its output is the step's log; a
 #                        non-zero exit fails the build
 # pmm ships sh and anfs. Every verb runs in the image's directory with what is being built:
-#   ANFS_IMAGE_NAME, _ARCH, _BACKEND, _DISTRO, _USER (the image's user), _DIR (the resource)
-#   ANFS_IMAGE_WORK         an empty directory for the call's own files; deleted after it
+#   ANFS_PMM_IMAGE_NAME, _ARCH, _BACKEND, _DISTRO, _USER (the image's user), _DIR (the resource)
+#   ANFS_PMM_IMAGE_WORK_DIR         an empty directory for the call's own files; deleted after it
 # and run with the guest, as a way to run something in it rather than an ssh session, so the same
 # provisioner works wherever the guest is:
-#   ANFS_IMAGE_GUEST_EXEC   a command line that runs its arguments as root in the guest, stdin
-#                           passed through (unquoted: $ANFS_IMAGE_GUEST_EXEC id -u)
-#   ANFS_IMAGE_GUEST_PUSH   a command line that copies a local path to an absolute guest path, as
+#   ANFS_PMM_IMAGE_GUEST_EXEC   a command line that runs its arguments as root in the guest, stdin
+#                           passed through (unquoted: $ANFS_PMM_IMAGE_GUEST_EXEC id -u)
+#   ANFS_PMM_IMAGE_GUEST_PUSH   a command line that copies a local path to an absolute guest path, as
 #                           root: a file, or a directory's contents into that directory
-#   ANFS_IMAGE_GUEST_TRANSPORT   ssh, and with it ANFS_IMAGE_GUEST_HOST, _PORT, _USER and _KEY,
+#   ANFS_PMM_IMAGE_GUEST_TRANSPORT   ssh, and with it ANFS_PMM_IMAGE_GUEST_HOST, _PORT, _USER and _KEY,
 #                           for a provisioner that brings its own connection
-#   ANFS_IMAGE_FILES        where files/ is in the guest; empty when the image has none
-#   ANFS_IMAGE_SSH_PUBKEY   the image's public key
+#   ANFS_PMM_IMAGE_FILES        where files/ is in the guest; empty when the image has none
+#   ANFS_PMM_IMAGE_SSH_PUBKEY   the image's public key
 # The two command lines are scripts pmm writes for the build (guest_ssh, ssh.sh). They hide what
 # differs between backends: a qemu guest's user has passwordless sudo, a tart guest's stock
 # account needs its password (tart.sh), and a provisioner sees neither.
@@ -43,7 +43,7 @@ prov_ext() {
 # Path of provisioner $1
 prov_bin() {
   local dir
-  for dir in "$PMM_CONFIG_HOME/provisioners" "$PMM_LIB_DIR/provisioners"; do
+  for dir in "$ANFS_PMM_CONFIG_HOME/provisioners" "$ANFS_PMM_LIB_HOME/provisioners"; do
     [[ -f "$dir/$1" && -x "$dir/$1" ]] && { echo "$dir/$1"; return 0; }
   done
   return 1
@@ -64,8 +64,8 @@ prov_image_env() {
   distro=$(img_distro "$id" 2>/dev/null) || distro=""
   user=$(img_user "$id" 2>/dev/null) || user=""
   PROV_DIR=$(img_dir "$id")
-  PROV_ENV=("ANFS_IMAGE_NAME=$(img_name "$id")" "ANFS_IMAGE_ARCH=$arch" "ANFS_IMAGE_BACKEND=$(img_backend "$id")"
-            "ANFS_IMAGE_DISTRO=$distro" "ANFS_IMAGE_USER=$user" "ANFS_IMAGE_DIR=$PROV_DIR")
+  PROV_ENV=("ANFS_PMM_IMAGE_NAME=$(img_name "$id")" "ANFS_PMM_IMAGE_ARCH=$arch" "ANFS_PMM_IMAGE_BACKEND=$(img_backend "$id")"
+            "ANFS_PMM_IMAGE_DISTRO=$distro" "ANFS_PMM_IMAGE_USER=$user" "ANFS_PMM_IMAGE_DIR=$PROV_DIR")
 }
 
 # Call <step>'s provisioner with <verb> (PROV_BIN, when set, is the provisioner: a machine's step
@@ -77,7 +77,7 @@ prov_call() {
   [[ -n "$bin" ]] || bin=$(prov_for "$step") || return 1
   work=$(mktemp -d "${TMPDIR:-/tmp}/pmm-step.XXXXXX")
   ( cd "$PROV_DIR" &&
-    env "${PROV_ENV[@]}" ANFS_IMAGE_WORK="$work" "$bin" "$verb" "$step" < /dev/null ) || rc=$?
+    env "${PROV_ENV[@]}" ANFS_PMM_IMAGE_WORK_DIR="$work" "$bin" "$verb" "$step" < /dev/null ) || rc=$?
   rm -rf "$work"
   return $rc
 }
@@ -101,7 +101,7 @@ prov_run() {
 key_step() {
   local bin="$1" s="$2" work out p f first=true rc=0
   work=$(mktemp -d "${TMPDIR:-/tmp}/pmm-step.XXXXXX")
-  if out=$(cd "$PROV_DIR" && env "${PROV_ENV[@]}" ANFS_IMAGE_WORK="$work" "$bin" fingerprint "$s" < /dev/null); then
+  if out=$(cd "$PROV_DIR" && env "${PROV_ENV[@]}" ANFS_PMM_IMAGE_WORK_DIR="$work" "$bin" fingerprint "$s" < /dev/null); then
     while IFS= read -r p; do
       [[ -n "$p" ]] || continue
       [[ "$p" == /* ]] || p="$PROV_DIR/$p"
@@ -163,7 +163,7 @@ provision_steps() {
     files=/tmp/pmm-files
     "$GUEST_DIR/push" "$(img_dir "$id")/files" "$files" || die "copying files/ into the guest failed"
   fi
-  PROV_ENV+=("ANFS_IMAGE_FILES=$files")
+  PROV_ENV+=("ANFS_PMM_IMAGE_FILES=$files")
   mapfile -t steps < <(img_steps "$id")
   for s in "${steps[@]}"; do
     _provision "$log" "$(basename "$s")" prov_run "$s"
@@ -175,8 +175,8 @@ provision_steps() {
 # path from its file's directory (a project's) or its resource's. They run once, after the
 # machine's first up (state.yml's provisioned: says when), and again with `pmm apply` or
 # `up --provision`: in the running machine, through the same provisioners and contract as an
-# image's steps. A provisioner is told what the machine is on (ANFS_IMAGE_*, ANFS_IMAGE_DIR being
-# the machine's directory), ANFS_MACHINE_NAME, and ANFS_MACHINE_SOURCE: the source that defines
+# image's steps. A provisioner is told what the machine is on (ANFS_PMM_IMAGE_*, ANFS_PMM_IMAGE_DIR being
+# the machine's directory), ANFS_PMM_MACHINE_NAME, and ANFS_PMM_MACHINE_SOURCE: the source that defines
 # it (lgat for lgat/solana; empty for a local, a project's or a run machine). The anfs provisioner
 # installs that source in the guest by default (anfs-j9p7).
 
@@ -206,7 +206,7 @@ mach_steps_problems() {
   esac
   while IFS=$'\t' read -r prov path full; do
     if [[ "$prov" == "<error>" ]]; then echo "provision: $path is not a step (<provisioner>: <path>)"; continue; fi
-    if ! bin=$(prov_bin "$prov"); then echo "provision: nothing provides $prov steps (a provisioner: \$PMM_CONFIG_HOME/provisioners/$prov)"; continue; fi
+    if ! bin=$(prov_bin "$prov"); then echo "provision: nothing provides $prov steps (a provisioner: \$ANFS_PMM_CONFIG_HOME/provisioners/$prov)"; continue; fi
     [[ -f "$full" ]] || echo "provision: $path is not a file here ($full)"
     [[ -z "${checked[$prov]:-}" ]] || continue
     checked[$prov]=1
@@ -234,13 +234,13 @@ mach_provision() {
     ip=$(cat "$r/ip")
     _tart_guest "$dir" "$key" "$ip" || die "could not install the askpass helper in $name"
   else
-    PMM_SSH_HOST=$(mach_ssh_host "$name") guest_ssh_qemu "$dir" "$key" "$(cat "$r/port")" "$(state_get "$name" .user)"
+    _PMM_SSH_HOST=$(mach_ssh_host "$name") guest_ssh_qemu "$dir" "$key" "$(cat "$r/port")" "$(state_get "$name" .user)"
   fi
   distro=$( (load_images; i=$(canon "$image") && img_distro "$i") 2>/dev/null) || distro=""
   PROV_DIR=$(mach_base "$id")
-  PROV_ENV=("ANFS_IMAGE_NAME=${image#*/}" "ANFS_IMAGE_ARCH=$(state_get "$name" .arch)" "ANFS_IMAGE_BACKEND=$backend"
-            "ANFS_IMAGE_DISTRO=$distro" "ANFS_IMAGE_USER=$(state_get "$name" .user)" "ANFS_IMAGE_DIR=$PROV_DIR"
-            "ANFS_IMAGE_FILES=" "ANFS_MACHINE_NAME=${name##*/}" "ANFS_MACHINE_SOURCE=$(mach_source_of "$id")"
+  PROV_ENV=("ANFS_PMM_IMAGE_NAME=${image#*/}" "ANFS_PMM_IMAGE_ARCH=$(state_get "$name" .arch)" "ANFS_PMM_IMAGE_BACKEND=$backend"
+            "ANFS_PMM_IMAGE_DISTRO=$distro" "ANFS_PMM_IMAGE_USER=$(state_get "$name" .user)" "ANFS_PMM_IMAGE_DIR=$PROV_DIR"
+            "ANFS_PMM_IMAGE_FILES=" "ANFS_PMM_MACHINE_NAME=${name##*/}" "ANFS_PMM_MACHINE_SOURCE=$(mach_source_of "$id")"
             "${GUEST_ENV[@]}")
   # the machine's environment: (Compose's), after pmm's own so it cannot hide them
   local e
@@ -251,7 +251,7 @@ mach_provision() {
   # (sh): it cannot tell them from the host's environment otherwise
   local envnames=""
   while IFS= read -r e; do [[ -z "$e" ]] || envnames+="${envnames:+ }${e%%=*}"; done < <(mach_env "$id")
-  PROV_ENV+=("ANFS_MACHINE_ENV=$envnames")
+  PROV_ENV+=("ANFS_PMM_MACHINE_ENV=$envnames")
   log=$(mach_log_dir "$name")
   mkdir -p "$log"
   log="$log/provision.log"

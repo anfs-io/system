@@ -5,8 +5,8 @@
 # the repositories are real git repos in the temp dir. Nothing of this machine's is read.
 #   bats packages/agm/tests/guard.bats </dev/null
 
-unset ANFS_JOB ANFS_JOB_SAID
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL AGM_AGENT_DIR DSM_AGENT
+unset ANFS_JOB _ANFS_JOB_SAID
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR AGM_AGENT_DIR DSM_AGENT
 
 bats_require_minimum_version 1.5.0
 
@@ -14,11 +14,11 @@ setup() {
   REPO="$(cd -P "$BATS_TEST_DIRNAME/../../.." && pwd -P)"
   PKG="$REPO/packages/agm"
   T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
-  unset $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done) "${!AGM_@}" "${!ANFSD_@}" NO_COLOR CLICOLOR CLICOLOR_FORCE FORCE_COLOR ANFS_SCOPE
+  unset $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done) "${!ANFS_AGM_@}" "${!ANFS_ANFSD_@}" NO_COLOR CLICOLOR CLICOLOR_FORCE FORCE_COLOR ANFS_SCOPE
   export HOME="$T/home"
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run"
-  export ANFS_LIB="$REPO/distro/lib/anfs" ANFS_LOG=off ANFS_EVENT_LOG=off COLUMNS=80 ANFS_TABLE=tsv FX="$T/fx"
+  export ANFS_LIB="$REPO/distro/lib/anfs" ANFS_LOG=off ANFS_EVENT_LOG=off COLUMNS=80 _ANFS_TABLE=tsv FX="$T/fx"
   export GIT_CONFIG_GLOBAL="$T/gitconfig" GIT_CONFIG_NOSYSTEM=1
   printf '[user]\n  name = t\n  email = t@t\n[init]\n  defaultBranch = main\n' > "$GIT_CONFIG_GLOBAL"
   mkdir -p "$HOME/.local/bin" "$HOME/.local/lib" "$HOME/.config/anfs/tools/agm" "$FX" "$T/bin" "$HOME/spaces"
@@ -204,9 +204,9 @@ acme() {
   agm --json guard check "$S/other/code/x"
   [ "$(jr "$output" '[.level, .verdict] | join(" ")')" = "warn warn" ]
   # the machine's overrides are the person's escape, said as such
-  AGM_GUARD_LEVEL=off agm --json guard show acme/web
-  [ "$(jr "$output" '[.level, .from] | join(" ")')" = "off AGM_GUARD_LEVEL" ]
-  [[ "$(jr "$output" .override)" == "AGM_GUARD_LEVEL: this machine's override, the person's escape"* ]]
+  ANFS_AGM_GUARD_LEVEL=off agm --json guard show acme/web
+  [ "$(jr "$output" '[.level, .from] | join(" ")')" = "off ANFS_AGM_GUARD_LEVEL" ]
+  [[ "$(jr "$output" .override)" == "ANFS_AGM_GUARD_LEVEL: this machine's override, the person's escape"* ]]
   printf 'before-edit: {guard: off}\n' > "$HOME/.config/anfs/tools/agm/hooks.override.yml"
   agm --json guard check "$S/acme/web/site/x"
   [ "$(jr "$output" '[.level, .verdict] | join(" ")')" = "off allowed" ]
@@ -279,22 +279,22 @@ acme() {
   [ "$status" -eq 1 ]
 }
 
-@test "level off, and AGM_GUARD_LEVEL: a bare level for every governed space, <space>=<level> for one" {
+@test "level off, and ANFS_AGM_GUARD_LEVEL: a bare level for every governed space, <space>=<level> for one" {
   acme
   space other ''
   repository other code
   fixtures
-  AGM_GUARD_LEVEL=warn agm --json guard check "$S/acme/app/x"
+  ANFS_AGM_GUARD_LEVEL=warn agm --json guard check "$S/acme/app/x"
   [ "$(jr "$output" .verdict)" = warn ]
   # a bare level governs nothing new
-  AGM_GUARD_LEVEL=warn agm --json guard check "$S/other/code/x"
+  ANFS_AGM_GUARD_LEVEL=warn agm --json guard check "$S/other/code/x"
   [ "$(jr "$output" .verdict)" = "not governed" ]
-  AGM_GUARD_LEVEL='acme/web=off, other=block' agm --json guard check "$S/other/code/x"
+  ANFS_AGM_GUARD_LEVEL='acme/web=off, other=block' agm --json guard check "$S/other/code/x"
   [ "$(jr "$output" .verdict)" = block ]
-  AGM_GUARD_LEVEL='acme/web=off' agm --json guard check "$S/acme/web/site/x"
+  ANFS_AGM_GUARD_LEVEL='acme/web=off' agm --json guard check "$S/acme/web/site/x"
   [ "$(jr "$output" '[.level, .verdict] | join(" ")')" = "off allowed" ]
   [[ "$(jr "$output" .reason)" == *"guard is off here"* ]]
-  printf 'agm config: the machine file\nAGM_GUARD_LEVEL=off\n' > "$HOME/.config/anfs/tools/agm/agm.local.env"
+  printf 'agm config: the machine file\nANFS_AGM_GUARD_LEVEL=off\n' > "$HOME/.config/anfs/tools/agm/agm.local.env"
   agm --json guard check "$S/acme/app/x"
   [ "$(jr "$output" .verdict)" = allowed ]
 }
@@ -396,9 +396,9 @@ cache() { printf '%s' "$XDG_CACHE_HOME/anfs/tools/agm/guard.tsv"; }
   [ "$status" -eq 1 ]
   [[ "$output" == "agm guard: this change is blocked: "* ]]
   # the machine's override still the person's escape
-  AGM_GUARD_LEVEL=off agm guard check "$T/other/x"
+  ANFS_AGM_GUARD_LEVEL=off agm guard check "$T/other/x"
   [ "$status" -eq 0 ]
-  [[ "$output" == "allowed: "*"AGM_GUARD_LEVEL turns it off here" ]] || { echo "$output"; return 1; }
+  [[ "$output" == "allowed: "*"ANFS_AGM_GUARD_LEVEL turns it off here" ]] || { echo "$output"; return 1; }
   git -C "$S/acme/app" switch -q -c work
   agm guard check "$S/acme/app/x"
   [ "$status" -eq 0 ]
@@ -443,10 +443,10 @@ cache() { printf '%s' "$XDG_CACHE_HOME/anfs/tools/agm/guard.tsv"; }
 
 @test "skip: refused to an agent (AGM_AGENT, DSM_AGENT) and without a terminal; its grant is terminal" {
   acme
-  AGM_AGENT=h1 ANFS_TEST_TERMINAL=1 agm skip --space acme "a release"
+  AGM_AGENT=h1 _ANFS_TEST_TERMINAL=1 agm skip --space acme "a release"
   [ "$status" -eq 77 ]
   [[ "$stderr" == *"not an agent's (h1)"* ]]
-  DSM_AGENT=h2 ANFS_TEST_TERMINAL=1 agm skip --space acme "a release"
+  DSM_AGENT=h2 _ANFS_TEST_TERMINAL=1 agm skip --space acme "a release"
   [ "$status" -eq 77 ]
   agm skip --space acme "a release"
   [ "$status" -eq 77 ]
@@ -461,7 +461,7 @@ cache() { printf '%s' "$XDG_CACHE_HOME/anfs/tools/agm/guard.tsv"; }
   space acme/own 'agm: {hooks: {before-edit: {guard: {level: block}}}}\n'
   repository acme/own lib
   fixtures
-  export ANFS_TEST_TERMINAL=1 AGM_NOW=2000000000
+  export _ANFS_TEST_TERMINAL=1 _AGM_NOW=2000000000
   agm skip --space acme --for 30m "the release tag"
   [ "$status" -eq 0 ]
   [[ "$output" == *"until 2033-05-18T03:63"* || "$output" == *"until 2033-05-18T04:03:20Z"* ]]
@@ -476,7 +476,7 @@ cache() { printf '%s' "$XDG_CACHE_HOME/anfs/tools/agm/guard.tsv"; }
   agm skip ls
   [[ "$output" == *$'acme\tlive\t2033-05-18T04:03:20Z\tthe release tag'* ]]
   # expired
-  AGM_NOW=2000003600 agm guard check "$S/acme/app/x"
+  _AGM_NOW=2000003600 agm guard check "$S/acme/app/x"
   [ "$status" -eq 1 ]
   # ended
   agm skip remove --space acme
@@ -493,7 +493,7 @@ cache() { printf '%s' "$XDG_CACHE_HOME/anfs/tools/agm/guard.tsv"; }
   acme
   space other ''
   fixtures
-  export ANFS_TEST_TERMINAL=1
+  export _ANFS_TEST_TERMINAL=1
   agm skip --space acme
   [ "$status" -eq 64 ]
   agm skip --space acme --for 25h why
@@ -537,6 +537,6 @@ STUB
   [[ "$output" == *$'*/acme/sub\tguard\tfail\tinvalid: agm.hooks.before-edit.guard.except: acme/web/site is the space acme/web\'s repository, not acme/sub\'s'*"(left out; the rest of the guard stands)"* ]] || { echo "$output"; return 1; }
   [[ "$output" == *$'h1/user\tguard\tok\tpre-edit hook in place'* ]] || { echo "$output"; return 1; }
   [[ "$output" == *$'h2/user\tguard\tfail\tmissing'* ]]
-  ANFS_TABLE= agm --json installation validate
+  _ANFS_TABLE= agm --json installation validate
   [ "$(jr "$output" '.[] | select(.thing == "*/acme/sub" and .rule == "guard") | .fix')" = "agm guard show acme/sub" ] || { echo "$output"; return 1; }
 }

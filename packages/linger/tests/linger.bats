@@ -6,8 +6,8 @@
 # loginctl, sudo and systemctl are stubs (never this machine's linger, sudo or user manager).
 #   bats packages/linger/tests/linger.bats </dev/null
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
 
 load ../../core/tests/not
 
@@ -21,7 +21,7 @@ setup() {
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" \
     XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run"
   unset ANFS_STATE_HOME ANFS_CONFIG_HOME ANFS_LINGER
-  export ANFS_LOG=off ANFS_EVENT_LOG=off ANFS_SERVICE_OS=linux STUB="$T/stub" ANFS_LIB_DIR="$KERNEL/distro/lib/anfs"
+  export ANFS_LOG=off ANFS_EVENT_LOG=off _ANFS_SERVICE_OS=linux STUB="$T/stub" _ANFS_LIB_DIR="$KERNEL/distro/lib/anfs"
   mkdir -p "$HOME/.config/anfs" "$STUB" "$T/bin" "$T/run"
   # loginctl: show-user answers $STUB/linger (no); enable- and disable-linger work when
   # $STUB/polkit is allow
@@ -187,7 +187,7 @@ called() { [ -f "$STUB/svc.log" ] && grep -q -- "$1" "$STUB/svc.log"; }
 @test "macOS: -n, install and remove do nothing (no loginctl, no record)" {
   echo allow > "$STUB/polkit"
   for h in install_check post_install post_remove; do
-    ANFS_SERVICE_OS=macos run hook "$h" </dev/null
+    _ANFS_SERVICE_OS=macos run hook "$h" </dev/null
     [ "$status" -eq 0 ]
     [ "$output" = "" ]
   done

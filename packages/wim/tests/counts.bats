@@ -10,7 +10,7 @@ bats_require_minimum_version 1.5.0
 setup() {
   wim_setup
   command -v sqlite3 >/dev/null || skip "no sqlite3"
-  export DSM_NOW=1799150400
+  export _DSM_NOW=1799150400
 }
 
 store() {

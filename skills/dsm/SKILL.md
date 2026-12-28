@@ -98,7 +98,7 @@ repos; `dsm git history show <commit>` the records one names.
 
 `dsm doc create` and `wim create` print the record's ui link; `dsm show <id|path> --url` prints it
 alone (`url` in `--json`). Give the person that link, never one built by hand. None printed: the
-machine has no `DSM_UI_URL` (`dsm config list`); give the path, and say so.
+machine has no `ANFS_DSM_UI_URL` (`dsm config list`); give the path, and say so.
 
 ## Reports
 

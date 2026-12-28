@@ -6,13 +6,13 @@ load helper
 
 setup() {
   setup_images
-  mkdir -p "$ANFS_ISO_HOME"
+  mkdir -p "$ANFS_CACHE_ISOS_HOME"
   # the cloud image, already in the store and verified (its recorded sum newer than the file)
-  echo cloud > "$ANFS_ISO_HOME/c.qcow2"
-  sleep 1; echo "$SHA" > "$ANFS_ISO_HOME/c.qcow2.sha256"
+  echo cloud > "$ANFS_CACHE_ISOS_HOME/c.qcow2"
+  sleep 1; echo "$SHA" > "$ANFS_CACHE_ISOS_HOME/c.qcow2.sha256"
   printf -- '- {id: t-cloud, url: https://x/c.qcow2, checksum: "sha256:%s"}\n' "$SHA" >> "$HOME/.config/anfs/isos.yml"
-  mkdir -p "$PMM_IMAGES_HOME/c"
-  cloud_yml > "$PMM_IMAGES_HOME/c/image.yml"
+  mkdir -p "$_PMM_IMAGES_DIR/c"
+  cloud_yml > "$_PMM_IMAGES_DIR/c/image.yml"
   wait_ssh() { return 0; }
 }
 
@@ -27,12 +27,12 @@ cloud_yml() { printf 'distro: debian\narch: [arm64]\ncloud_image: {arm64: t-clou
   [ -z "$(img_answer_file local/c || true)" ]
   img_cloud local/c
   [ "$(img_cloud_id local/c arm64)" = t-cloud ]
-  cloud_yml 'iso: {arm64: t-arm64}' > "$PMM_IMAGES_HOME/c/image.yml"
+  cloud_yml 'iso: {arm64: t-arm64}' > "$_PMM_IMAGES_DIR/c/image.yml"
   run pmm_validate image c
   [ "$status" -ne 0 ]
   [[ "$output" == *"iso: and cloud_image: are two kinds of root: one of them"* ]]
-  printf 'distro: debian\narch: [arm64, amd64]\ncloud_image: {arm64: t-cloud, amd64: nosuch}\nvars: {X: 1}\n' > "$PMM_IMAGES_HOME/c/image.yml"
-  echo x > "$PMM_IMAGES_HOME/c/preseed.cfg"
+  printf 'distro: debian\narch: [arm64, amd64]\ncloud_image: {arm64: t-cloud, amd64: nosuch}\nvars: {X: 1}\n' > "$_PMM_IMAGES_DIR/c/image.yml"
+  echo x > "$_PMM_IMAGES_DIR/c/preseed.cfg"
   run pmm_validate image c
   echo "$output"
   [ "$status" -ne 0 ]
@@ -40,14 +40,14 @@ cloud_yml() { printf 'distro: debian\narch: [arm64]\ncloud_image: {arm64: t-clou
   [[ "$output" == *$'\twarn\t'"preseed.cfg is ignored: a cloud image is not installed"* ]]
   [[ "$output" == *$'\twarn\t'"vars: are an answer file's"* ]]
   printf -- '- {id: t-unpinned, url: https://x/u.qcow2}\n' >> "$HOME/.config/anfs/isos.yml"
-  cloud_yml | sed 's/t-cloud/t-unpinned/' > "$PMM_IMAGES_HOME/c/image.yml"
-  rm "$PMM_IMAGES_HOME/c/preseed.cfg"
+  cloud_yml | sed 's/t-cloud/t-unpinned/' > "$_PMM_IMAGES_DIR/c/image.yml"
+  rm "$_PMM_IMAGES_DIR/c/preseed.cfg"
   run pmm_validate image c
   [ "$status" -ne 0 ]
   [[ "$output" == *"cloud_image.arm64: the catalog pins no sha256 for 't-unpinned'"* ]]
   # a child of a cloud image is one too: its builds and machines get a seed
-  image "$PMM_IMAGES_HOME/k" "from: c"
-  cloud_yml > "$PMM_IMAGES_HOME/c/image.yml"
+  image "$_PMM_IMAGES_DIR/k" "from: c"
+  cloud_yml > "$_PMM_IMAGES_DIR/c/image.yml"
   load_images
   img_cloud local/k
 }
@@ -56,12 +56,12 @@ cloud_yml() { printf 'distro: debian\narch: [arm64]\ncloud_image: {arm64: t-clou
   load_images
   k1=$(build_key local/c arm64)
   printf -- '- {id: t-same, url: https://x/c.qcow2, checksum: "sha256:%s"}\n' "$SHA" >> "$HOME/.config/anfs/isos.yml"
-  cloud_yml | sed 's/t-cloud/t-same/' > "$PMM_IMAGES_HOME/c/image.yml"
+  cloud_yml | sed 's/t-cloud/t-same/' > "$_PMM_IMAGES_DIR/c/image.yml"
   [ "$(build_key local/c arm64)" = "$k1" ]
   printf -- '- {id: t-other, url: https://x/o.qcow2, checksum: "sha256:%s"}\n' "${SHA/6e93/0000}" >> "$HOME/.config/anfs/isos.yml"
-  cloud_yml | sed 's/t-cloud/t-other/' > "$PMM_IMAGES_HOME/c/image.yml"
+  cloud_yml | sed 's/t-cloud/t-other/' > "$_PMM_IMAGES_DIR/c/image.yml"
   [ "$(build_key local/c arm64)" != "$k1" ]
-  cloud_yml > "$PMM_IMAGES_HOME/c/image.yml"
+  cloud_yml > "$_PMM_IMAGES_DIR/c/image.yml"
   run cli_run "image show" c
   echo "$output"
   [[ "$output" == *"Cloud images:"*"arm64: t-cloud"*"c.qcow2, present"* ]]
@@ -77,17 +77,17 @@ cloud_yml() { printf 'distro: debian\narch: [arm64]\ncloud_image: {arm64: t-clou
   real=$(type -ap bsdtar | grep -v /stubs/ | head -n1)
   [ -n "$real" ] || skip "no bsdtar"
   _build_cleanup() { :; }   # keep the workspace to inspect it
-  mkdir -p "$PMM_IMAGES_HOME/c/provision"; echo 'echo base' > "$PMM_IMAGES_HOME/c/provision/10-base.sh"
-  printf 'user: {authorized_keys: ["ssh-ed25519 AAAAextra extra"]}\n' >> "$PMM_IMAGES_HOME/c/image.yml"
+  mkdir -p "$_PMM_IMAGES_DIR/c/provision"; echo 'echo base' > "$_PMM_IMAGES_DIR/c/provision/10-base.sh"
+  printf 'user: {authorized_keys: ["ssh-ed25519 AAAAextra extra"]}\n' >> "$_PMM_IMAGES_DIR/c/image.yml"
   run cmd_image_build c
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"From c.qcow2"*"  10-base.sh"*"  finalize"* ]]
   key=$(meta_get c arm64 .cache_key)
-  grep -q "qemu-img convert -q -O qcow2 $ANFS_ISO_HOME/c.qcow2 $BUILDS/c/arm64/$key.qcow2.part" "$PMM_CALLS"
+  grep -q "qemu-img convert -q -O qcow2 $ANFS_CACHE_ISOS_HOME/c.qcow2 $BUILDS/c/arm64/$key.qcow2.part" "$PMM_CALLS"
   grep -q "qemu-img resize -q .*/$key.qcow2.part 20G" "$PMM_CALLS"
   not grep -q -- '-kernel' "$PMM_CALLS"
-  w="$PMM_STATE_HOME/build/c-arm64"
+  w="$ANFS_PMM_STATE_HOME/build/c-arm64"
   grep -q -- "-drive file=$w/seed.iso,format=raw,if=virtio,readonly=on" "$PMM_CALLS"
   [ "$(yq -r '.["instance-id"]' "$w/seed/meta-data")" = "pmm-build-c-arm64-$key" ]
   [ "$(yq -r '.users[0].name' "$w/seed/user-data")" = pmm ]
@@ -105,14 +105,14 @@ cloud_yml() { printf 'distro: debian\narch: [arm64]\ncloud_image: {arm64: t-clou
 @test "build: a child of a cloud image boots its parent's disk with a seed; image test boots with one" {
   load_images
   cmd_image_build c >/dev/null
-  image "$PMM_IMAGES_HOME/k" "from: c"
-  mkdir -p "$PMM_IMAGES_HOME/k/provision"; echo 'echo k' > "$PMM_IMAGES_HOME/k/provision/50-k.sh"
+  image "$_PMM_IMAGES_DIR/k" "from: c"
+  mkdir -p "$_PMM_IMAGES_DIR/k/provision"; echo 'echo k' > "$_PMM_IMAGES_DIR/k/provision/50-k.sh"
   load_images
   : > "$PMM_CALLS"
   run cmd_image_build k
   [ "$status" -eq 0 ]
   grep "^qemu-system" "$PMM_CALLS" | grep -q "build/k-arm64/seed.iso"
-  printf '#!/usr/bin/env bash\ntrue\n' > "$PMM_IMAGES_HOME/c/test.sh"
+  printf '#!/usr/bin/env bash\ntrue\n' > "$_PMM_IMAGES_DIR/c/test.sh"
   : > "$PMM_CALLS"
   # test_one stops the guest through QMP; the stub's VM is a sleep
   qmp() { kill "$(cat "$BATS_TEST_TMPDIR/qemu.pid")" 2>/dev/null; }

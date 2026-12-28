@@ -6,8 +6,8 @@
 # temporary bare repo under the test's directory (file://), so nothing reaches the network.
 # Run: bats packages/core/tests/source-pull.bats
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
 
 bats_require_minimum_version 1.5.0
 
@@ -28,11 +28,11 @@ setup() {
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$HOME/.local/state"
   export XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run"
   export ANFS_CONFIG_HOME="$XDG_CONFIG_HOME/anfs" ANFS_DATA_HOME="$XDG_DATA_HOME/anfs"
-  export ANFS_CACHE_HOME="$XDG_CACHE_HOME/anfs" ANFS_STATE_HOME="$XDG_STATE_HOME/anfs" ANFS_SOURCES_HOME="$SOURCES"
-  export WSM_CONFIG_HOME="$XDG_CONFIG_HOME/anfs/tools/wsm" WSM_DATA_HOME="$XDG_DATA_HOME/anfs/tools/wsm" WSM_CACHE_HOME="$XDG_CACHE_HOME/anfs/tools/wsm"
-  export WSM_STATE_HOME="$XDG_STATE_HOME/anfs/tools/wsm" ANFSD_STATE_HOME="$XDG_STATE_HOME/anfs/tools/anfsd"
+  export ANFS_CACHE_HOME="$XDG_CACHE_HOME/anfs" ANFS_STATE_HOME="$XDG_STATE_HOME/anfs" _ANFS_SOURCES_DIR="$SOURCES"
+  export ANFS_WSM_CONFIG_HOME="$XDG_CONFIG_HOME/anfs/tools/wsm" ANFS_WSM_DATA_HOME="$XDG_DATA_HOME/anfs/tools/wsm" ANFS_WSM_CACHE_HOME="$XDG_CACHE_HOME/anfs/tools/wsm"
+  export ANFS_WSM_STATE_HOME="$XDG_STATE_HOME/anfs/tools/wsm" ANFS_ANFSD_STATE_HOME="$XDG_STATE_HOME/anfs/tools/anfsd"
   mkdir -p -m 700 "$XDG_RUNTIME_DIR"
-  export ANFS_LOG=off ANFS_TABLE=tsv GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+  export ANFS_LOG=off _ANFS_TABLE=tsv GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
   export ANFS_GITHUB="file://$T/remotes"
 }
@@ -216,9 +216,9 @@ subjects() { git -C "$SOURCES/$1/anfs" log --reverse --format=%s | paste -sd, -;
   [ "$status" -eq 0 ]
   [[ "$output" == *"a/anfs: core.hooksPath ~/.local/share/anfs/sources/core/distro/lib/anfs/git-hooks does not exist: no git hook runs there (anfs source pull a/anfs repairs it)"* ]] || { echo "$output"; false; }
   [[ "$output" == *"b/anfs: core.hooksPath $T/gone-hooks does not exist"*"config core.hooksPath <dir>)"* ]] || { echo "$output"; false; }
-  ANFS_TABLE= run --separate-stderr "$ANFS" source list --json </dev/null
+  _ANFS_TABLE= run --separate-stderr "$ANFS" source list --json </dev/null
   [ "$(yq -p json -r '[.[] | .source + "=" + .hooks] | join(" ")' <<< "$output")" = "a/anfs=missing b/anfs=missing" ]
-  ANFS_TABLE= run --separate-stderr "$ANFS" source show a/anfs --json </dev/null
+  _ANFS_TABLE= run --separate-stderr "$ANFS" source show a/anfs --json </dev/null
   [ "$(yq -p json -r .hooks <<< "$output")" = "$SOURCES/core/distro/lib/anfs/git-hooks" ]
   run "$ANFS" source pull a/anfs b/anfs </dev/null
   [ "$status" -eq 0 ]
@@ -251,7 +251,7 @@ subjects() { git -C "$SOURCES/$1/anfs" log --reverse --format=%s | paste -sd, -;
   source_of b
   mkdir "$SOURCES/b/anfs/.husky"; git -C "$SOURCES/b/anfs" config core.hooksPath .husky
   mkdir -p "$HOME/.local/lib"; ln -s "$ANFS_LIB/git-hooks" "$HOME/.local/lib/anfs-git-hooks"
-  ANFS_TABLE= run --separate-stderr "$ANFS" source list --json </dev/null
+  _ANFS_TABLE= run --separate-stderr "$ANFS" source list --json </dev/null
   [ "$(yq -p json -r '[.[] | .source + "=" + .hooks] | join(" ")' <<< "$output")" = "a/anfs=none b/anfs=ok" ] || { echo "$output"; false; }
   run "$ANFS" source pull a/anfs b/anfs </dev/null
   [ "$status" -eq 0 ]
@@ -270,6 +270,6 @@ subjects() { git -C "$SOURCES/$1/anfs" log --reverse --format=%s | paste -sd, -;
   mkdir -p "$HOME/.local/lib/anfs.d/zz/hooks"
   printf '#!/bin/sh\necho zz >> "%s/ran"\n' "$T" > "$HOME/.local/lib/anfs.d/zz/hooks/pre-commit"
   chmod +x "$HOME/.local/lib/anfs.d/zz/hooks/pre-commit"
-  ANFS_GIT_CHECKERS= git -C "$SOURCES/a/anfs" commit -q --allow-empty -m x
+  _ANFS_GIT_CHECKERS= git -C "$SOURCES/a/anfs" commit -q --allow-empty -m x
   [ "$(cat "$T/ran")" = zz ]
 }

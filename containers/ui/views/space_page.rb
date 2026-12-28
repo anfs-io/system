@@ -273,7 +273,7 @@ module Views
       value = entry.public_send(key).to_s
       return value unless value.empty?
 
-      entry.what == "anfs" ? "unset (the machine's WSM_ANFS)" : "nothing"
+      entry.what == "anfs" ? "unset (the machine's ANFS_WSM_ANFS)" : "nothing"
     end
 
     def terminal(command)

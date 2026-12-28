@@ -138,13 +138,13 @@ services:
 
 @test "snapshot: the active snapshot's image is pinned in the override" {
   define "$T/src/a/containers" db
-  mkdir -p "$PCM_STATE_HOME/snapshots/db"
-  echo "app localhost/pcm-snapshot/db-app:before" > "$PCM_STATE_HOME/snapshots/db/before"
+  mkdir -p "$ANFS_PCM_STATE_HOME/snapshots/db"
+  echo "app localhost/pcm-snapshot/db-app:before" > "$ANFS_PCM_STATE_HOME/snapshots/db/before"
   load_sources
   compose_flags a/db
   not grep -q 'image:' "$(override_file a/db)"
 
-  echo before > "$PCM_STATE_HOME/snapshots/db/active"
+  echo before > "$ANFS_PCM_STATE_HOME/snapshots/db/active"
   compose_flags a/db
   grep -q 'image: "localhost/pcm-snapshot/db-app:before"' "$(override_file a/db)"
 }

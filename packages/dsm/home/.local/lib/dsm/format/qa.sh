@@ -11,8 +11,8 @@
 #   item: <id>
 #   rounds:                              one per dsm ask, oldest first
 #     - round: 1
-#       asked_by: {harness: <name>, session: <id>}     DSM_AGENT (else human:<user>),
-#       asked_at: "2026-12-19T14:00:00+08:00"                DSM_SESSION (none: no session)
+#       asked_by: {harness: <name>, session: <id>}     ANFS_ACTOR (else human:<user>),
+#       asked_at: "2026-12-19T14:00:00+08:00"                ANFS_ACTOR's name (none: no session)
 #       questions:
 #         - id: Q1                       Q<n>, unique in the file, numbered on across rounds
 #           prompt: Ship it?
@@ -118,9 +118,9 @@ _qa_write() {
 
 # The sidecar's lock (an ask and an answer, the ui's and an agent's, one at a time)
 _qa_lock() {
-  QA_LOCK="$DSM_STATE_HOME/locks/qa-$QA_ID"
+  QA_LOCK="$ANFS_DSM_STATE_HOME/locks/qa-$QA_ID"
   mkdir -p -- "${QA_LOCK%/*}"
-  anfs_lock "$QA_LOCK" 100 || anfs_fail 1 "$QA_ID's questions are being written (${ANFS_LOCK_WHY:-locked}): try again"
+  anfs_lock "$QA_LOCK" 100 || anfs_fail 1 "$QA_ID's questions are being written (${_ANFS_LOCK_WHY:-locked}): try again"
 }
 _qa_unlock() { [[ -z "${QA_LOCK:-}" ]] || anfs_unlock "$QA_LOCK"; QA_LOCK=""; }
 
@@ -131,7 +131,7 @@ _qa_commit() {
   QA_COMMIT="$REPLY"
 }
 
-# Who: the agent (DSM_AGENT), else the person; --by's when given
+# Who: the agent (ANFS_ACTOR), else the person; --by's when given
 _qa_by() {
   if [[ -z "${CLI_OPT[by]:-}" ]]; then _dsm_actor; return 0; fi
   REPLY="${CLI_OPT[by]}"
@@ -175,7 +175,7 @@ _qa_cmd_ask() {
   [[ -z "$errs" ]] || cli_usage_err "${errs//$'\n'/; }"
   _qa_open "$ref"
   _qa_by; by="$REPLY"
-  session="${DSM_SESSION:-}"
+  anfs_actor_agent || true; session="$_ANFS_ACTOR_NAME"
   _qa_now; at="$REPLY"
   _qa_lock
   _qa_read "$QA_FILE" "$QA_ID" || { _qa_unlock; anfs_fail 1 "$QA_REL: $QA_WHY: fix it (dsm validate) before asking more"; }
@@ -313,7 +313,7 @@ _qa_rows() {
     for s in $states; do _idx_q "$s"; in+="${in:+, }$REPLY"; done
     where+=" AND q.state IN ($in)"
   fi
-  if [[ -n "${DSM_UI_URL:-}" ]]; then _fmt_ui_base "${FMT_PI:-}"; _idx_q "$REPLY/"; base="$REPLY"; fi
+  if [[ -n "${ANFS_DSM_UI_URL:-}" ]]; then _fmt_ui_base "${FMT_PI:-}"; _idx_q "$REPLY/"; base="$REPLY"; fi
   REPLY=$(_idx_sql -noheader -list <<SQL
 SELECT COALESCE(json_group_array(json(r)), '[]') FROM (
   SELECT json_object('item', q.item, 'record_type', i.type, 'title', NULLIF(i.title, ''),
@@ -393,14 +393,14 @@ _qa_follow() {
   _QF_SUBJECT="$1" _QF_TYPES=" $2 " _QF_FILE="$3" _QF_CHECK="$4"
   local deadline="$5" rc=0
   if ! declare -F anfs_event_follow >/dev/null; then
-    [[ -f "$ANFS_LIB_DIR/events.sh" ]] || anfs_fail 69 "$ANFS_LIB_DIR/events.sh is missing: install anfs/core again"
+    [[ -f "$_ANFS_LIB_DIR/events.sh" ]] || anfs_fail 69 "$_ANFS_LIB_DIR/events.sh is missing: install anfs/core again"
     # shellcheck source=/dev/null
-    source "$ANFS_LIB_DIR/events.sh"
+    source "$_ANFS_LIB_DIR/events.sh"
   fi
   # shellcheck disable=SC2034  # events.sh's
   ANFS_EVENT_DIRS=("$ANFS_EVENT_HOME/machine") ANFS_EVENT_EVERY=false
-  if anfs_event_space_at "$FMT_SRC" 2>/dev/null && [[ -n "${ANFS_EV_SID:-}" ]]; then
-    ANFS_EVENT_DIRS+=("$ANFS_EVENT_HOME/$ANFS_EV_SID")
+  if anfs_event_space_at "$FMT_SRC" 2>/dev/null && [[ -n "${_ANFS_EV_SID:-}" ]]; then
+    ANFS_EVENT_DIRS+=("$ANFS_EVENT_HOME/$_ANFS_EV_SID")
   fi
   _QF_MARK=$(mktemp "${TMPDIR:-/tmp}/dsm-wait.XXXXXX") || anfs_fail 1 "no temporary file for the wait"
   anfs_event_follow_init

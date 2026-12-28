@@ -11,8 +11,8 @@
 
 load not
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
 
 setup() {
   local core
@@ -65,13 +65,13 @@ cli_validate_widget() {
   done
 }
 cli_validate_installed() { anfs_finding "fake/one" link ok "~/.fakerc"; }
-WIDGETS="${FAKE_WIDGETS:-$HOME/widgets}"
+WIDGETS="${ANFS_FAKE_WIDGETS:-$HOME/widgets}"
 cli_standard
 cli_dispatch "$@"
 SH
   chmod +x "$PKG/home/.local/bin/fake"
   ln -s "$PKG/home/.local/bin/fake" "$HOME/.local/bin/fake"
-  printf '# fake settings\n# Where the widgets are\n#FAKE_WIDGETS=~/widgets\n# A token\n#FAKE_TOKEN=\n' > "$PKG/home/.config/anfs/tools/fake/fake.env"
+  printf '# fake settings\n# Where the widgets are\n#ANFS_FAKE_WIDGETS=~/widgets\n# A token\n#ANFS_FAKE_TOKEN=\n' > "$PKG/home/.config/anfs/tools/fake/fake.env"
   ln -s "$PKG/home/.config/anfs/tools/fake/fake.env" "$HOME/.config/anfs/tools/fake/fake.env"
   # bare: a tool with a kind and no rules, and no settings
   BARE="$T/src/packages/bare"
@@ -106,7 +106,7 @@ t() {
   local -a vars=()
   while [[ "${1:-}" == *=* ]]; do vars+=("$1"); shift; done
   run env -i HOME="$HOME" PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" USER=tester \
-    TMPDIR="$T/tmp" LANG=en_US.UTF-8 TERM=dumb ANFS_LIB="$LIB" ANFS_MACHINE_DEFAULT= \
+    TMPDIR="$T/tmp" LANG=en_US.UTF-8 TERM=dumb ANFS_LIB="$LIB" _ANFS_MACHINE_DEFAULT= \
     XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" \
     XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache" \
     ANFS_LOG=off ANFS_EVENT_LOG=off "${vars[@]}" "$@" </dev/null
@@ -133,12 +133,12 @@ t() {
   [ "$(jq -c '[.methods[].name | select(endswith(".validate"))]' <<< "$output")" = \
     '["fake.widget.validate","fake.config.validate","fake.installation.validate"]' ]
   # its names, or none at all: every one; the noun typed, the same command
-  t ANFS_TABLE=tsv fake validate w1
+  t _ANFS_TABLE=tsv fake validate w1
   [ "$status" -eq 0 ]
   [ "$output" = $'w1\tcolor\tok\tgreen' ]
-  t ANFS_TABLE=tsv fake widget validate w1
+  t _ANFS_TABLE=tsv fake widget validate w1
   [ "$output" = $'w1\tcolor\tok\tgreen' ]
-  t ANFS_TABLE=tsv fake validate
+  t _ANFS_TABLE=tsv fake validate
   [ "${#lines[@]}" -eq 3 ]
   # the old order is gone
   t fake validate config
@@ -181,56 +181,56 @@ t() {
 
 @test "a terminal: the rows not ok, the counts and the first fix as next:; -a every row; piped every row" {
   echo 'color: red' > "$HOME/widgets/w3/widget.yml"
-  t ANFS_TABLE=aligned fake validate
+  t _ANFS_TABLE=aligned fake validate
   [ "$status" -eq 1 ]
   [[ "${lines[0]}" == THING*RULE*STATUS*DETAIL ]]
   [ "${#lines[@]}" -eq 5 ]
   [[ "${lines[1]}" == w2*color*warn*"blue: SHOULD be green" ]]
   [[ "${lines[2]}" == w3*color*fail*"red is not allowed" ]]
-  [ "${lines[3]}" = "fake validate: 1 ok, 1 warn, 1 fail" ]
+  [ "${lines[3]}" = "fake validate: 1 ok, 1 warn, 1 fail" ] || { printf "%s\n" "${lines[@]}"; false; }
   [ "${lines[4]}" = "next: fake paint w3" ]
-  t ANFS_TABLE=aligned fake validate -a
+  t _ANFS_TABLE=aligned fake validate -a
   [ "${#lines[@]}" -eq 6 ]
   [[ "${lines[1]}" == w1*ok* ]]
   [ "${lines[5]}" = "next: fake paint w3" ]
   # all ok: no list, the counts
-  t ANFS_TABLE=aligned fake validate w1
+  t _ANFS_TABLE=aligned fake validate w1
   [ "$status" -eq 0 ]
   [ "$output" = "fake validate: 1 ok" ]
   # piped: every row, nothing else; the list flags apply
-  t ANFS_TABLE=tsv fake validate
+  t _ANFS_TABLE=tsv fake validate
   [ "${#lines[@]}" -eq 3 ]
-  t ANFS_TABLE=tsv fake validate --status=fail --columns=thing,fix
+  t _ANFS_TABLE=tsv fake validate --status=fail --columns=thing,fix
   [ "$output" = $'w3\tfake paint w3' ]
 }
 
 @test "skip: a subject the tool has no rules for, and one with nothing to look at" {
-  t ANFS_TABLE=tsv bare validate
+  t _ANFS_TABLE=tsv bare validate
   [ "$status" -eq 0 ]
   [ "$output" = $'bare\tgadget\tskip\tno rules for a gadget yet (cli_validate_gadget)' ]
-  t ANFS_TABLE=tsv bare config validate
+  t _ANFS_TABLE=tsv bare config validate
   [ "$status" -eq 0 ]
   [[ "$output" == $'bare\tconfig\tskip\tships no settings ('*'bare.env)' ]]
   # --staged where the index changes none
   mkdir -p "$T/repo" && git -C "$T/repo" init -q
   cd "$T/repo"
-  t ANFS_TABLE=tsv fake validate --staged
+  t _ANFS_TABLE=tsv fake validate --staged
   [ "$status" -eq 0 ]
   [ "$output" = $'fake\twidget\tskip\tthe index changes no widget' ]
 }
 
 @test "config: a name the tool does not declare, and one the environment overrides, warn; never a value" {
-  t ANFS_TABLE=tsv fake config validate
+  t _ANFS_TABLE=tsv fake config validate
   [ "$status" -eq 0 ]
   [[ "$output" == $'fake\tconfig\tok\t'* ]]
-  printf 'FAKE_WIDGETS=/srv/w\nFAKE_WIDGTES=/srv/typo\n' > "$HOME/.config/anfs/tools/fake/fake.local.env"
-  t FAKE_TOKEN=s3cr3t-value-123 FAKE_COLOUR=red fake config validate --json
+  printf 'ANFS_FAKE_WIDGETS=/srv/w\nFAKE_WIDGTES=/srv/typo\n' > "$HOME/.config/anfs/tools/fake/fake.local.env"
+  t ANFS_FAKE_TOKEN=s3cr3t-value-123 ANFS_FAKE_COLOUR=red fake config validate --json
   [ "$status" -eq 0 ]
   not grep -q 's3cr3t' <<< "$output"
   not grep -q '/srv/' <<< "$output"
   [ "$(jq -c '[.[] | [.thing, .rule, .status, .line, .fix]]' <<< "$output")" = \
-    '[["FAKE_TOKEN","config.env","warn",null,"unset FAKE_TOKEN"],["FAKE_WIDGTES","config.declared","warn",2,"fake config remove FAKE_WIDGTES"],["FAKE_COLOUR","config.declared","warn",null,"unset FAKE_COLOUR"]]' ]
-  t FAKE_TOKEN=x fake config validate --strict
+    '[["ANFS_FAKE_TOKEN","config.env","warn",null,"unset ANFS_FAKE_TOKEN"],["ANFS_FAKE_WIDGTES","config.declared","warn",2,"fake config remove ANFS_FAKE_WIDGTES"],["ANFS_FAKE_COLOUR","config.declared","warn",null,"unset ANFS_FAKE_COLOUR"]]' ]
+  t ANFS_FAKE_TOKEN=x fake config validate --strict
   [ "$status" -eq 1 ]
 }
 
@@ -247,7 +247,7 @@ t() {
   touch "$T/marker"
   sleep 1
   t fake validate
-  t ANFS_TABLE=aligned fake validate -a
+  t _ANFS_TABLE=aligned fake validate -a
   t fake config validate --json
   t fake installation validate
   t bare validate
@@ -370,9 +370,9 @@ t() {
   [ "$(jq -r '[.[] | select(.tool == "anfs")] | length' <<< "$output")" -ge 1 ]
   [ "$(jq -r '[.[] | select(.tool == "ppm")] | length' <<< "$output")" -ge 1 ]
   # a tool's warn is the machine's
-  t FAKE_TOKEN=x ANFS_TABLE=aligned "$ANFS" validate --strict
+  t ANFS_FAKE_TOKEN=x _ANFS_TABLE=aligned "$ANFS" validate --strict
   [ "$status" -eq 1 ]
-  [[ "$output" == *FAKE_TOKEN*config.env*warn* ]]
+  [[ "$output" == *ANFS_FAKE_TOKEN*config.env*warn* ]]
   [[ "$output" == *"anfs validate: "* ]]
 }
 
@@ -411,7 +411,7 @@ gitrepo() {
   [ "$(jq -r '.[] | "\(.rule) \(.status)"' <<< "$output" | sort | tr '\n' ',')" = "layering ok,ownership skip," ] || { echo "$output"; false; }
   # a repo that declares none: one skip row; no checkout: refused
   gitrepo "$T/plain" README.md 'hi\n'
-  t LAYERING_STACK="$T/stack" ANFS_TABLE=tsv "$ANFS" source validate "$T/plain"
+  t LAYERING_STACK="$T/stack" _ANFS_TABLE=tsv "$ANFS" source validate "$T/plain"
   [ "$status" -eq 0 ]
   [[ "$output" == *"source"*"skip"*"declares none of core's repository rules"* ]]
   mkdir -p "$T/nogit"

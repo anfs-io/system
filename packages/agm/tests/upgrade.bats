@@ -1,15 +1,15 @@
 #!/usr/bin/env bats
 # agm's part of an upgrade (lib/agm/upgrade.sh, install.sh; anfs-c1d9b): install.sh registers
 # `agm __upgrade` for core's anfs upgrade callbacks (remove takes it away); the before hook pauses
-# dispatch (unless it is paused already), waits for the working runs (AGM_DRAIN_TIMEOUT: still
+# dispatch (unless it is paused already), waits for the working runs (ANFS_AGM_DRAIN_TIMEOUT: still
 # working, exit 1); the after hook restarts anfsd when its binary changed (and nothing restarted
 # it), and resumes only a pause it made: one the person made stays. A temp HOME; anfsd's run
 # records are fixtures, its binary and `anfs bus` are stubs; the pause is on a real NATS of the
 # temp HOME's (anfs/nats's real.bash: the pinned binaries, never this machine's NATS or dispatch).
 #   bats packages/agm/tests/upgrade.bats </dev/null
 
-unset ANFS_JOB ANFS_JOB_SAID
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
+unset ANFS_JOB _ANFS_JOB_SAID
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
 
 load ../../core/tests/not
 load ../../nats/tests/real
@@ -20,8 +20,8 @@ setup() {
   REPO="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
   T="$BATS_TEST_TMPDIR"
   export HOME="$T/home"
-  unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ANFS_STATE_HOME ANFSD_BIN ANFS_ACTOR AGM_DRAIN_TIMEOUT
-  export ANFS_LOG=off ANFS_EVENT_LOG=off STUB="$T/stub" AGM_DRAIN_POLL=1 LANG=C
+  unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ANFS_STATE_HOME ANFS_ANFSD_BIN ANFS_ACTOR ANFS_AGM_DRAIN_TIMEOUT
+  export ANFS_LOG=off ANFS_EVENT_LOG=off STUB="$T/stub" _AGM_DRAIN_POLL=1 LANG=C
   mkdir -p "$HOME/.local/bin" "$HOME/.local/lib/anfs.d" "$HOME/.config/anfs" "$HOME/.config/anfs/tools/anfsd" "$STUB" "$T/bin"
   export ANFS_LIB="$(cd "$REPO/distro/lib/anfs" && pwd)"
   ln -s "$REPO/packages/nats/home/.local/lib/anfs.d/nats" "$HOME/.local/lib/anfs.d/nats"
@@ -33,7 +33,7 @@ setup() {
   printf '#!/bin/sh\n' > "$T/anfsd"
   printf '#!/bin/sh\necho "anfs bus $*" >> "$STUB/calls"\n' > "$HOME/.local/bin/anfs-bus"
   chmod +x "$T/anfsd" "$HOME/.local/bin/anfs-bus"
-  printf 'ANFSD_BIN=%s\n' "$T/anfsd" > "$HOME/.config/anfs/tools/anfsd/anfsd.local.env"
+  printf 'ANFS_ANFSD_BIN=%s\n' "$T/anfsd" > "$HOME/.config/anfs/tools/anfsd/anfsd.local.env"
   # nothing of this machine's: bash and yq linked in, then the system's directories
   mkdir -p "$T/sys"; ln -s "$(command -v bash)" "$T/sys/bash"; ln -s "$(command -v yq)" "$T/sys/yq"
   export PATH="$HOME/.local/bin:$T/sys:/usr/bin:/bin:/usr/sbin:/sbin"
@@ -70,9 +70,9 @@ up() { published; run --separate-stderr agm __upgrade "$@" </dev/null; }
   # launchctl a stub (never this machine's): what it was asked
   printf '#!/bin/sh\necho "launchctl $*" >> "%s/svc.log"\n' "$STUB" > "$T/sys/launchctl"
   chmod +x "$T/sys/launchctl"
-  export ANFS_SERVICE_OS=macos
+  export _ANFS_SERVICE_OS=macos
   local plist="$HOME/Library/LaunchAgents/io.anfs.agm-watch.plist"
-  hook() { bash -c 'source "$1/paths.sh"; source "$1/log.sh"; source "$1/callbacks.sh"; PPM_CURRENT_PACKAGE=anfs/agm
+  hook() { bash -c 'source "$1/paths.sh"; source "$1/log.sh"; source "$1/callbacks.sh"; _PPM_CURRENT_PACKAGE=anfs/agm
                source "$2/install.sh"; '"$1"'; anfs_callback_list anfs' _ "$ANFS_LIB" "$REPO/packages/agm"; }
   run hook install_check
   [ "$status" -eq 0 ]
@@ -87,7 +87,7 @@ up() { published; run --separate-stderr agm __upgrade "$@" </dev/null; }
   grep -q "<string>$HOME/.local/state/anfs/tools/agm/watch.log</string>" "$plist"
   grep -q "launchctl bootstrap gui/$(id -u) $plist" "$STUB/svc.log"
   # a reinstall's remove leaves it
-  run bash -c 'source "$1/paths.sh"; source "$1/log.sh"; source "$1/callbacks.sh"; PPM_CURRENT_PACKAGE=anfs/agm keep_tracker=true
+  run bash -c 'source "$1/paths.sh"; source "$1/log.sh"; source "$1/callbacks.sh"; _PPM_CURRENT_PACKAGE=anfs/agm keep_tracker=true
                source "$2/install.sh"; post_remove' _ "$ANFS_LIB" "$REPO/packages/agm"
   [ -f "$plist" ]
   run hook post_remove
@@ -124,7 +124,7 @@ up() { published; run --separate-stderr agm __upgrade "$@" </dev/null; }
 
 @test "a run still working at the timeout: exit 1, so the upgrade stops; the after hook still resumes" {
   fixture 01a16a00-0000-7000-8000-00000000aaa1 working
-  AGM_DRAIN_TIMEOUT=2 up upgrade.started u-3
+  ANFS_AGM_DRAIN_TIMEOUT=2 up upgrade.started u-3
   [ "$status" -eq 1 ]
   [[ "$stderr" == *"agm: 1 run still working after 2s: the upgrade waits for none (agm session ls --headless; agm session rm)"* ]] || { echo "$stderr"; false; }
   paused
@@ -138,7 +138,7 @@ up() { published; run --separate-stderr agm __upgrade "$@" </dev/null; }
   # it ends: anfsd publishes it, agm's watch keeps it
   ( sleep 2; sed -i.bak 's/"working"/"completed"/' "$RUNS/01a16a00-0000-7000-8000-00000000aaa1/run.json"; published ) &
   local ender=$!
-  AGM_DRAIN_TIMEOUT=30 up upgrade.started u-4
+  ANFS_AGM_DRAIN_TIMEOUT=30 up upgrade.started u-4
   wait "$ender"
   [ "$status" -eq 0 ]
   [[ "$output" == *"no run working"* ]]

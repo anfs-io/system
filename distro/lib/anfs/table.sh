@@ -54,7 +54,7 @@
 #                                          anfs_table neither filters nor pages, and says the next
 #                                          cursor and the total given (the rows the filters match)
 #   anfs_list_cursor <value>...            a cursor into REPLY: the row's values of the list's
-#                                          order (--sort's keys, else ANFS_LIST_ORDER's), then its
+#                                          order (--sort's keys, else _ANFS_LIST_ORDER's), then its
 #                                          first column's
 #   anfs_list_cursor_read                  --after's cursor into ANFS_CURSOR (those values); a
 #                                          usage error (64) when it is no cursor of this list and
@@ -78,7 +78,7 @@
 # calls anfs_table bare. The rows are then, in this order:
 #   kept in the cache completion reads, when no pattern and no filter was given: as received, one
 #     per line, in ${XDG_CACHE_HOME:-~/.cache}/anfs/lists/<tool>/<command, spaces as _>.tsv (600;
-#     never under bats outside the test's directories; ANFS_TABLE_NOCACHE=1: not at all, as a
+#     never under bats outside the test's directories; _ANFS_TABLE_NOCACHE=1: not at all, as a
 #     follow that prints a few rows at a time)
 #   filtered: the patterns (CLI_PATTERNS) against the first column, any of them; then each
 #     --<key> filter (CLI_FILTER), all of them. Globs, case-insensitive, against a field's value or
@@ -100,7 +100,7 @@
 # the uis'; agents and scripts keep the cursor; not both). A cursor is opaque to the client (hex): the tool, the command,
 # the list's order and the row's values of it, then its first column's (its id), so a page is
 # stable while rows come and go before it. The order is --sort's keys (paged, a tie is broken by
-# the first column), else ANFS_LIST_ORDER, the key the command gives its rows in (ascending, byte
+# the first column), else _ANFS_LIST_ORDER, the key the command gives its rows in (ascending, byte
 # order: an index's ORDER BY), else the command's own (the cursor's row is found by its first
 # column; a usage error when it is gone). A cursor of another list or order is a usage error.
 # Paged, --json is an object: {"rows": [...], "total": N, "offset": N, "next_cursor": "..."}: total
@@ -116,13 +116,13 @@
 # colored (_anfs_tone, the one map of 06-ux-review's C2): red for what failed (failed, invalid,
 # missing, rejected, dirty), yellow for what needs attention (outdated, stale, partial,
 # unpushed, pending, blocked, no upstream, detached, gone, orphan, warn); what is fine is not coloured.
-# On a terminal a list fits its width: the flexible column (the last, or ANFS_TABLE_FLEX) is cut
-# with …; and an empty list says so on stderr ("ppm: no packages"; ANFS_TABLE_EMPTY,
-# ANFS_TABLE_EMPTY_NEXT). Piped and --json: neither.
-# A list may give its own, ANFS_TABLE_TONES (iso ls: green verified, dim missing).
+# On a terminal a list fits its width: the flexible column (the last, or _ANFS_TABLE_FLEX) is cut
+# with …; and an empty list says so on stderr ("ppm: no packages"; _ANFS_TABLE_EMPTY,
+# _ANFS_TABLE_EMPTY_NEXT). Piped and --json: neither.
+# A list may give its own, _ANFS_TABLE_TONES (iso ls: green verified, dim missing).
 # Piped and --json are never colored.
 #
-# ANFS_TABLE=aligned|tsv|json forces a form; colour in the aligned form is log.sh's anfs_color_on
+# _ANFS_TABLE=aligned|tsv|json forces a form; colour in the aligned form is log.sh's anfs_color_on
 # (a terminal; NO_COLOR, CLICOLOR=0 off; CLICOLOR_FORCE=1 on: tests).
 #
 # Like everything in lib/anfs/ but bash.sh: functions only, no tool's code, the bash floor (5.2).
@@ -158,11 +158,11 @@ _anfs_json_q() {
   REPLY="\"$s\""
 }
 
-# The SGR color of a status cell, or nothing. ANFS_TABLE_TONES, "status=SGR ...", is a list's
+# The SGR color of a status cell, or nothing. _ANFS_TABLE_TONES, "status=SGR ...", is a list's
 # own (lib/anfs/iso.sh's), looked at first; a _ in a status there is a space ("on_disk=32").
 _anfs_tone() {
   local t
-  for t in ${ANFS_TABLE_TONES:-}; do
+  for t in ${_ANFS_TABLE_TONES:-}; do
     [[ "${t%=*}" != "${1// /_}" ]] || { REPLY="${t##*=}"; return 0; }
   done
   # the one map (06-ux-review, C2): red fails, yellow needs attention; what is fine is not
@@ -174,17 +174,17 @@ _anfs_tone() {
   esac
 }
 
-# The terminal's width for a list, in REPLY: ANFS_TABLE_WIDTH (tests), COLUMNS, tput's; 0 when
+# The terminal's width for a list, in REPLY: _ANFS_TABLE_WIDTH (tests), COLUMNS, tput's; 0 when
 # none is known (nothing is cut)
 _anfs_table_width() {
-  local w="${ANFS_TABLE_WIDTH:-${COLUMNS:-}}"
+  local w="${_ANFS_TABLE_WIDTH:-${COLUMNS:-}}"
   [[ "$w" =~ ^[0-9]+$ ]] || { [[ -t 1 ]] && w=$(tput cols 2>/dev/null); } || w=""
   [[ "$w" =~ ^[0-9]+$ ]] || w=0
   REPLY="$w"
 }
 
 # What an empty list says on a terminal (L4), on stderr: "<tool>: no <kind>s" (or "... match"),
-# the kind the first header's; ANFS_TABLE_EMPTY says it instead, ANFS_TABLE_EMPTY_NEXT adds the
+# the kind the first header's; _ANFS_TABLE_EMPTY says it instead, _ANFS_TABLE_EMPTY_NEXT adds the
 # next: line
 _anfs_table_empty() {
   local kind="${1,,}" msg
@@ -193,12 +193,12 @@ _anfs_table_empty() {
     *s) ;;
     *) kind+=s ;;
   esac
-  msg="${ANFS_TABLE_EMPTY:-no $kind}"
-  [[ -n "${ANFS_TABLE_EMPTY:-}" ]] || ! anfs_list_filtering 2>/dev/null || msg+=" match"
+  msg="${_ANFS_TABLE_EMPTY:-no $kind}"
+  [[ -n "${_ANFS_TABLE_EMPTY:-}" ]] || ! anfs_list_filtering 2>/dev/null || msg+=" match"
   printf '%s: %s\n' "${CLI_TOOL:-anfs}" "$msg" >&2
-  if [[ -n "${ANFS_TABLE_EMPTY_NEXT:-}" ]]; then
-    if declare -F anfs_next >/dev/null; then anfs_next --err "$ANFS_TABLE_EMPTY_NEXT"
-    else printf 'next: %s\n' "$ANFS_TABLE_EMPTY_NEXT" >&2
+  if [[ -n "${_ANFS_TABLE_EMPTY_NEXT:-}" ]]; then
+    if declare -F anfs_next >/dev/null; then anfs_next --err "$_ANFS_TABLE_EMPTY_NEXT"
+    else printf 'next: %s\n' "$_ANFS_TABLE_EMPTY_NEXT" >&2
     fi
   fi
 }
@@ -251,7 +251,7 @@ END { if (!err) print "]" ENVIRON["ANFS_TABLE_POST_"] }
 
 anfs_table() {
   local -a heads keys rows f widths items
-  local form="${ANFS_TABLE:-}" i j k row line n cell pad color="" status=-1 paged=false
+  local form="${_ANFS_TABLE:-}" i j k row line n cell pad color="" status=-1 paged=false
   if [[ $# -eq 0 ]]; then
     _anfs_list_rows || return
     ! anfs_list_paging || paged=true
@@ -345,7 +345,7 @@ anfs_table() {
       (( ${#REPLY} <= widths[j] )) || widths[j]=${#REPLY}
     done
   done
-  # Fit the terminal (L2): when the rows are wider, the flexible column (ANFS_TABLE_FLEX, a
+  # Fit the terminal (L2): when the rows are wider, the flexible column (_ANFS_TABLE_FLEX, a
   # header; else the last, unless it is the first or STATUS) is cut, with …. Only aligned, only
   # with a width known
   local flex=-1 total=0 avail
@@ -353,7 +353,7 @@ anfs_table() {
   if (( REPLY > 0 && n > 1 )); then
     for (( j = 0; j < n; j++ )); do total=$(( total + widths[j] + (j < n - 1 ? 2 : 0) )); done
     if (( total > REPLY )); then
-      for (( j = 0; j < n; j++ )); do [[ "${heads[$j]}" != "${ANFS_TABLE_FLEX:-}" ]] || flex=$j; done
+      for (( j = 0; j < n; j++ )); do [[ "${heads[$j]}" != "${_ANFS_TABLE_FLEX:-}" ]] || flex=$j; done
       (( flex >= 0 )) || [[ "${heads[n-1]}" == STATUS ]] || flex=$((n - 1))
       if (( flex > 0 )); then
         avail=$(( widths[flex] - (total - REPLY) ))
@@ -387,7 +387,7 @@ anfs_table() {
 # --- Lists (cli_cmd --table) -------------------------------------------------------------------
 
 anfs_list_completing() {
-  [[ "${ANFS_LIST_COMPLETING:-}" == 1 ]]
+  [[ "${_ANFS_LIST_COMPLETING:-}" == 1 ]]
 }
 
 anfs_list_filtering() {
@@ -420,10 +420,10 @@ _anfs_list_page_post() {
 }
 
 # The running list's order, as a cursor names it, into REPLY: s:<--sort's keys>, o:<the key the
-# command gives its rows in> (ANFS_LIST_ORDER), or - (the command's own)
+# command gives its rows in> (_ANFS_LIST_ORDER), or - (the command's own)
 _anfs_list_spec() {
   if [[ -n "${CLI_SORT:-}" ]]; then REPLY="s:$CLI_SORT"
-  elif [[ -n "${ANFS_LIST_ORDER:-}" ]]; then REPLY="o:$ANFS_LIST_ORDER"
+  elif [[ -n "${_ANFS_LIST_ORDER:-}" ]]; then REPLY="o:$_ANFS_LIST_ORDER"
   else REPLY=-
   fi
 }
@@ -499,7 +499,7 @@ _anfs_list_order_keys() {
   local -a want=()
   _AL_OIDX=() _AL_SARGS=()
   if [[ -n "${CLI_SORT:-}" ]]; then IFS=, read -ra want <<< "$CLI_SORT"
-  elif [[ -n "${ANFS_LIST_ORDER:-}" ]]; then want=("$ANFS_LIST_ORDER")
+  elif [[ -n "${_ANFS_LIST_ORDER:-}" ]]; then want=("$_ANFS_LIST_ORDER")
   fi
   for k in "${want[@]}"; do
     d=""
@@ -570,7 +570,7 @@ _anfs_list_rows() {
   mapfile -t rows
   if ! anfs_list_filtering; then
     # the whole list, for completion: not a page of it
-    [[ "${ANFS_TABLE_NOCACHE:-}" == 1 ]] || anfs_list_paging || _anfs_list_cache_write
+    [[ "${_ANFS_TABLE_NOCACHE:-}" == 1 ]] || anfs_list_paging || _anfs_list_cache_write
   elif [[ -z "${_AL_FILTERED:-}" ]]; then
     local -a kept=()
     _anfs_list_prep

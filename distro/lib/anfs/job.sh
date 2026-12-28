@@ -16,7 +16,7 @@
 #   - The job is organizations/<org>/jobs/$ANFS_JOB (anfs_job_dir: the one organisation that has
 #     it), and has a .job.yml. A missing job, or a name with a / or starting with a dot: `anfs: no
 #     job <job> in <dir> (agm job list)`, exit 64.
-#   - `anfs: running job <job>` on stderr, once per run: ANFS_JOB_SAID is exported, so the tools
+#   - `anfs: running job <job>` on stderr, once per run: _ANFS_JOB_SAID is exported, so the tools
 #     this one runs stay quiet. Said whether or not this tool has a copy: its libraries may still
 #     be the job's (paths.sh).
 #   - The job's copy (anfs_job_map): the link at ~/.local/bin/<tool> reads
@@ -25,7 +25,7 @@
 #     label, kernel for anfs/kernel; the organisation's name for its default source), when the
 #     job has that worktree and the file. Then exec, arguments intact. No copy: the installed
 #     tool goes on.
-# ANFS_JOB and ANFS_JOB_TMP come from the environment only (paths.sh's
+# ANFS_JOB and ANFS_JOB_TMP_DIR come from the environment only (paths.sh's
 # anfs_conf_env_only): this runs before any settings file is read.
 #
 # paths.sh sources this file for the functions alone (_ANFS_JOB_LOAD_ONLY=1), to map the library
@@ -59,7 +59,7 @@ anfs_jobs_dirs() {
   return 0
 }
 
-# The job's directory into REPLY, and ANFS_JOB_DIR when it is a job. Returns 1 when ANFS_JOB is
+# The job's directory into REPLY, and _ANFS_JOB_DIR when it is a job. Returns 1 when ANFS_JOB is
 # not a job's name or there is no such job; REPLY is then the directory jobs are in.
 anfs_job_find() {
   case "${ANFS_JOB:-}" in
@@ -67,18 +67,18 @@ anfs_job_find() {
   esac
   anfs_job_dir "$ANFS_JOB" || return 1
   [ -f "$REPLY/.job.yml" ] || { anfs_root data.organizations; return 1; }
-  ANFS_JOB_DIR="$REPLY"
+  _ANFS_JOB_DIR="$REPLY"
   return 0
 }
 
 # Where the job's copy of an installed link would be, into REPLY: the link's text holds
 # .../sources/<org>/<dir>/<rest> (relative or absolute; read once, never resolved further), and the
-# copy is $ANFS_JOB_DIR/<wt>/<rest> when the job has the worktree <wt> (<dir>; <org> for anfs). Returns 1 when the
+# copy is $_ANFS_JOB_DIR/<wt>/<rest> when the job has the worktree <wt> (<dir>; <org> for anfs). Returns 1 when the
 # path is no link into the sources, or the job lacks that repo; the copy itself may not exist.
 anfs_job_where() {
   local text rest wt
   REPLY=""
-  [ -n "${ANFS_JOB_DIR:-}" ] && [ -L "$1" ] || return 1
+  [ -n "${_ANFS_JOB_DIR:-}" ] && [ -L "$1" ] || return 1
   text=$(readlink "$1") || return 1
   case "$text" in
     sources/*)   rest="${text#sources/}" ;;
@@ -92,8 +92,8 @@ anfs_job_where() {
   rest="${rest#*/}"
   rest="${rest#*/}"
   [ -n "$wt" ] && [ -n "$rest" ] && [ "$rest" != "$wt" ] || return 1
-  [ -d "$ANFS_JOB_DIR/$wt" ] || return 1
-  REPLY="$ANFS_JOB_DIR/$wt/$rest"
+  [ -d "$_ANFS_JOB_DIR/$wt" ] || return 1
+  REPLY="$_ANFS_JOB_DIR/$wt/$rest"
   return 0
 }
 
@@ -109,12 +109,12 @@ anfs_job_map() {
 
 # The job's copy of a library directory, by its path (the lib/anfs a tool loaded: ANFS_LIB, or
 # the one beside the anfs on PATH), into REPLY: a path in the sources, .../sources/<org>/<dir>/<rest>,
-# is $ANFS_JOB_DIR/<wt>/<rest> (<wt>: <dir>, <org> for anfs) when the job has that directory. Returns 1 otherwise (a
+# is $_ANFS_JOB_DIR/<wt>/<rest> (<wt>: <dir>, <org> for anfs) when the job has that directory. Returns 1 otherwise (a
 # library outside the sources, Homebrew's, never hands over).
 _anfs_job_lib() {
   local rest wt
   REPLY=""
-  [ -n "${ANFS_JOB_DIR:-}" ] || return 1
+  [ -n "${_ANFS_JOB_DIR:-}" ] || return 1
   case "$1" in
     */sources/*) rest="${1#*/sources/}" ;;
     *) return 1 ;;
@@ -126,8 +126,8 @@ _anfs_job_lib() {
   rest="${rest#*/}"
   rest="${rest#*/}"
   [ -n "$wt" ] && [ -n "$rest" ] && [ "$rest" != "$wt" ] || return 1
-  [ -d "$ANFS_JOB_DIR/$wt/$rest" ] || return 1
-  REPLY="$ANFS_JOB_DIR/$wt/$rest"
+  [ -d "$_ANFS_JOB_DIR/$wt/$rest" ] || return 1
+  REPLY="$_ANFS_JOB_DIR/$wt/$rest"
   return 0
 }
 
@@ -147,10 +147,10 @@ anfs_job_handover() {
     echo "anfs: no job $ANFS_JOB in $home (agm job list)" >&2
     exit 64
   fi
-  if [ "${ANFS_JOB_SAID:-}" != "$ANFS_JOB" ]; then
+  if [ "${_ANFS_JOB_SAID:-}" != "$ANFS_JOB" ]; then
     echo "anfs: running job $ANFS_JOB" >&2
-    ANFS_JOB_SAID="$ANFS_JOB"
-    export ANFS_JOB_SAID
+    _ANFS_JOB_SAID="$ANFS_JOB"
+    export _ANFS_JOB_SAID
   fi
   anfs_job_map "$0" || return 0
   exec "$REPLY" "$@"

@@ -1,19 +1,13 @@
-# pcm.sh — pcm's shell integration (anfs/pcm), in either shell: exports, completion, cconf, the
-# `pcm cd` wrapper and the podman compose --pcm wrapper.
-
-export PCM_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}/anfs/tools/pcm"
-export PCM_CONTAINERS_HOME="$PCM_CONFIG_HOME/containers"
-
-export PCM_DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}/anfs/tools/pcm"
-# No PCM_VOLUMES_HOME: set, it is one tree of the person's own for every container's volumes, which
-# pcm never moves; unset, each container's are in the organisation that runs it (anfs-384f5)
-
-export PCM_CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}/anfs/tools/pcm"
+# pcm.sh — pcm's shell integration (anfs/pcm), in either shell: completion, cconf, the `pcm cd`
+# wrapper and the podman compose --pcm wrapper. It exports nothing: pcm's directories are the paths
+# register's (anfs_tool_paths, ANFS_PCM_<BASE>_HOME), and a container's volumes' directory
+# (ANFS_PCM_VOLUMES_DIR) is a context value pcm sets fresh for each container's run, never the
+# shell's (anfs-5q0ek Q10; the planet case, anfs-384f5)
 
 anfs_complete pcm
 
 cconf() {
-  local dir=$PCM_CONTAINERS_HOME file="../pcm.local.env" ext="compose.yml"
+  local dir="${ANFS_PCM_CONFIG_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}/anfs/tools/pcm}/containers" file="../pcm.local.env" ext="compose.yml"
   load_conf "$@"
 }
 
@@ -41,7 +35,7 @@ podman() {
     done
     if [ "${1:-}" = "compose" ]; then
       shift
-      PCM_COMPOSE="podman compose" command pcm __compose "$@"
+      ANFS_PCM_COMPOSE="podman compose" command pcm __compose "$@"
       return $?
     fi
     echo "pcm: --pcm only applies to 'podman compose'; ignoring it" >&2
@@ -64,7 +58,7 @@ podman-compose() {
       [ "$_pcm_a" = --pcm ] || set -- "$@" "$_pcm_a"
       _pcm_n=$((_pcm_n - 1))
     done
-    PCM_COMPOSE="podman-compose" command pcm __compose "$@"
+    ANFS_PCM_COMPOSE="podman-compose" command pcm __compose "$@"
     return $?
   fi
 
@@ -77,7 +71,7 @@ command -v pcm >/dev/null 2>&1 || return 0
 pcm() {
   if [ "${1:-}" = "cd" ]; then
     shift
-    _anfs_cd pcm "${PCM_CONTAINERS_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}/anfs/tools/pcm/containers}" "$@"
+    _anfs_cd pcm "${_PCM_CONTAINERS_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/anfs/tools/pcm/containers}" "$@"
   else
     command pcm "$@"
   fi

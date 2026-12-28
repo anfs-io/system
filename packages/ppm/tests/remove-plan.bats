@@ -7,9 +7,9 @@
 # stub that logs, and whose autoremove (when it is not turned off) would take libgit2 and libiconv.
 # Run: bats packages/ppm/tests/remove-plan.bats
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL ANFS_RECORD_HELD $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
-unset BIN_DIR ANFS_PACKAGE_ROOT "${!PPM_@}" "${!PCM_@}" "${!PSM_@}" "${!WSM_@}" "${!HOMEBREW_@}"
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR _ANFS_RECORD_HELD $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
+unset BIN_DIR ANFS_PACKAGE_ROOT "${!ANFS_PPM_@}" "${!ANFS_PCM_@}" "${!ANFS_PSM_@}" "${!ANFS_WSM_@}" "${!HOMEBREW_@}"
 
 load ../../core/tests/not
 
@@ -59,9 +59,9 @@ put() { mkdir -p "$(dirname "$SRC/packages/$1/home/$2")"; printf '%s\n' "$3" > "
 
 # ppm in a clean environment: HOME and its XDG dirs the temp ones, brew the stub
 ppm() {
-  env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="$ANFS_LIB" HOME="$HOME" PATH="$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER="$(id -un)" TMPDIR="$T" \
+  env -i _ANFS_MACHINE_DEFAULT= ANFS_LIB="$ANFS_LIB" HOME="$HOME" PATH="$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER="$(id -un)" TMPDIR="$T" \
     XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache" \
-    ANFS_LOG=off ANFS_EVENT_LOG=off PPM_PULL=off ${AUTOREMOVE:+PPM_BREW_AUTOREMOVE=$AUTOREMOVE} "$PPM" "$@" </dev/null
+    ANFS_LOG=off ANFS_EVENT_LOG=off _PPM_PULL=off ${AUTOREMOVE:+ANFS_PPM_BREW_AUTOREMOVE=$AUTOREMOVE} "$PPM" "$@" </dev/null
 }
 
 # ppm uninstalls formulae only as Homebrew's owner: a prefix this user owns
@@ -168,11 +168,11 @@ depends: [t/lib]'
   grep -q '^brew install --yes anfs-test-bats-zz.* autoremove=off$' "$LOG"
 }
 
-@test "PPM_BREW_AUTOREMOVE=true leaves it to brew, and the plan says it takes them" {
+@test "ANFS_PPM_BREW_AUTOREMOVE=true leaves it to brew, and the plan says it takes them" {
   brew_owned || skip "no Homebrew prefix this user owns"
   installed
   AUTOREMOVE=true run ppm remove -n t/dev
-  [[ "$output" == *"brew's autoremove then takes: libgit2, libiconv (no longer needed; PPM_BREW_AUTOREMOVE=true)"* ]]
+  [[ "$output" == *"brew's autoremove then takes: libgit2, libiconv (no longer needed; ANFS_PPM_BREW_AUTOREMOVE=true)"* ]]
   AUTOREMOVE=true run ppm remove -y t/dev
   [ "$status" -eq 0 ]
   grep -q AUTOREMOVED "$LOG"

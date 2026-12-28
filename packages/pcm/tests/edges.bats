@@ -8,8 +8,8 @@ load helper
 setup() {
   pcm_setup
   add_source a
-  unset PCM_PROXY CLOUDFLARE_API_TOKEN PCM_TUNNEL_NAME
-  mkdir -p "$PCM_CONFIG_HOME/edges" "$PCM_CONTAINERS_HOME/app"
+  unset ANFS_PCM_PROXY CLOUDFLARE_API_TOKEN ANFS_PCM_TUNNEL_NAME
+  mkdir -p "$ANFS_PCM_CONFIG_HOME/edges" "$_PCM_CONTAINERS_DIR/app"
   define "$T/src/a/containers" traefik 'services:
   traefik:
     image: docker.io/library/alpine:3
@@ -34,11 +34,11 @@ proxy_hook() {
 }
 
 edge() {
-  printf '#!/usr/bin/env bash\n%s\n' "$2" > "$PCM_CONFIG_HOME/edges/$1"
-  chmod +x "$PCM_CONFIG_HOME/edges/$1"
+  printf '#!/usr/bin/env bash\n%s\n' "$2" > "$ANFS_PCM_CONFIG_HOME/edges/$1"
+  chmod +x "$ANFS_PCM_CONFIG_HOME/edges/$1"
 }
 
-edges_yml() { printf '%s\n' "$1" > "$PCM_CONFIG_HOME/edges.yml"; }
+edges_yml() { printf '%s\n' "$1" > "$ANFS_PCM_CONFIG_HOME/edges.yml"; }
 
 define_app() {
   define "$T/src/a/containers" app "services:
@@ -60,9 +60,9 @@ int.example.com: { provider: local }'
   [ -z "$(host_edge badexample.com)" ]
 }
 
-@test "hosts come from \$PCM_CONTAINERS_HOME/<name>/local.env, without varlock" {
+@test "hosts come from \$_PCM_CONTAINERS_DIR/<name>/local.env, without varlock" {
   define_app
-  echo 'APP_HOSTS=crm.example.com, app.localhost' > "$PCM_CONTAINERS_HOME/app/local.env"
+  echo 'APP_HOSTS=crm.example.com, app.localhost' > "$_PCM_CONTAINERS_DIR/app/local.env"
   load_sources
   [ "$(ingress_hosts a/app)" = "crm.example.com,app.localhost" ]
   # and nothing leaks into the caller
@@ -75,9 +75,9 @@ int.example.com: { provider: local }'
   define_app
   load_sources
   [ "$(dep_ids a/app)" = "a/traefik" ]
-  echo 'APP_HOSTS=n8n.int.example.com' > "$PCM_CONTAINERS_HOME/app/local.env"
+  echo 'APP_HOSTS=n8n.int.example.com' > "$_PCM_CONTAINERS_DIR/app/local.env"
   [ "$(dep_ids a/app)" = "a/traefik" ]
-  echo 'APP_HOSTS=crm.example.com,app.localhost' > "$PCM_CONTAINERS_HOME/app/local.env"
+  echo 'APP_HOSTS=crm.example.com,app.localhost' > "$_PCM_CONTAINERS_DIR/app/local.env"
   [ "$(dep_ids a/app | paste -sd ' ' -)" = "a/traefik a/tun" ]
 }
 
@@ -89,7 +89,7 @@ int.example.com: { provider: local }'
   bind_dep a/app a/traefik a/traefik
   [ "${PROVISIONED[0]}" = "PCM_INGRESS_URL=http://app.localhost:8088" ]
 
-  echo 'APP_HOSTS=crm.example.com,app.localhost' > "$PCM_CONTAINERS_HOME/app/local.env"
+  echo 'APP_HOSTS=crm.example.com,app.localhost' > "$_PCM_CONTAINERS_DIR/app/local.env"
   PROVISIONED=()
   bind_dep a/app a/traefik a/traefik
   [ "${PROVISIONED[0]}" = "PCM_INGRESS_URL=https://crm.example.com" ]
@@ -98,7 +98,7 @@ int.example.com: { provider: local }'
 @test "edges_add/edges_remove: add/remove each published host with the origin and options" {
   edges_yml 'example.com: { provider: fake, tunnel: home }'
   define_app
-  echo 'APP_HOSTS=crm.example.com,app.localhost,www.example.com' > "$PCM_CONTAINERS_HOME/app/local.env"
+  echo 'APP_HOSTS=crm.example.com,app.localhost,www.example.com' > "$_PCM_CONTAINERS_DIR/app/local.env"
   load_sources
   edges_add a/app 2>/dev/null
   edges_remove a/app 2>/dev/null
@@ -112,7 +112,7 @@ remove www.example.com origin=http://traefik:80 tunnel=home" ]
   edges_yml 'example.com: { provider: fake }
 example.org: { provider: nope }'
   define_app
-  echo 'APP_HOSTS=crm.example.com,www.example.org,app.example.net' > "$PCM_CONTAINERS_HOME/app/local.env"
+  echo 'APP_HOSTS=crm.example.com,www.example.org,app.example.net' > "$_PCM_CONTAINERS_DIR/app/local.env"
   load_sources
   FAIL_CHECK=1 run validate_services a/app
   [ "$status" -eq 1 ]
@@ -179,12 +179,12 @@ case "$method $path" in
 esac
 EOF
   chmod +x "$T/bin/curl"
-  export CF PATH="$T/bin:$PATH" CLOUDFLARE_API_TOKEN=test PCM_TUNNEL_NAME=pcm-test
+  export CF PATH="$T/bin:$PATH" CLOUDFLARE_API_TOKEN=test ANFS_PCM_TUNNEL_NAME=pcm-test
 }
 
 # The provider is its own process and sources ANFS_LIB's bash.sh: this checkout's lib
 cft() {
-  HOME="$T/home" "$PCM_LIB_DIR/edges/cloudflare-tunnel" "$@"
+  HOME="$T/home" "$ANFS_PCM_LIB_HOME/edges/cloudflare-tunnel" "$@"
 }
 
 @test "cloudflare-tunnel: deps, scheme, and check needs a token" {
@@ -197,7 +197,7 @@ cft() {
 
 @test "cloudflare-tunnel add: creates the tunnel, points it at the origin, writes the token, adds the CNAME" {
   fake_cloudflare
-  local f="$PCM_STATE_HOME/containers/cloudflared/state.env"
+  local f="$ANFS_PCM_STATE_HOME/containers/cloudflared/state.env"
   mkdir -p "${f%/*}"
   echo 'OTHER=kept' > "$f"
   cft add crm.example.com origin=http://traefik:80 2>/dev/null
@@ -206,7 +206,7 @@ cft() {
   grep -qx 'TUNNEL_TOKEN=tok-123' "$f"
   grep -qx 'OTHER=kept' "$f"
   [ "$(stat -f %Lp "$f" 2>/dev/null || stat -c %a "$f")" = 600 ]
-  [ ! -e "$PCM_CONTAINERS_HOME/cloudflared" ]
+  [ ! -e "$_PCM_CONTAINERS_DIR/cloudflared" ]
   grep -q '|CNAME|crm.example.com|T1.cfargotunnel.com$' "$CF/records"
   grep -qF '"proxied":true' "$CF/log"
 }
@@ -217,7 +217,7 @@ cft() {
   cft add crm.example.com origin=http://traefik:80 2>/dev/null
   [ "$(grep -c 'POST /accounts/A1/cfd_tunnel ' "$CF/log")" -eq 1 ]
   [ "$(grep -c 'POST /zones/Z1/dns_records' "$CF/log")" -eq 1 ]
-  [ "$(grep -c 'TUNNEL_TOKEN=' "$PCM_STATE_HOME/containers/cloudflared/state.env")" -eq 1 ]
+  [ "$(grep -c 'TUNNEL_TOKEN=' "$ANFS_PCM_STATE_HOME/containers/cloudflared/state.env")" -eq 1 ]
 }
 
 @test "cloudflare-tunnel add: never replaces someone else's record; an unknown zone fails" {

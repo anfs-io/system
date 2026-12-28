@@ -33,7 +33,7 @@ cli_git_diff_needs() {
 cli_git_diff_end() {
   local name status _
   local -a cmds=()
-  anfs_json_on || [[ "${ANFS_TABLE:-}" == json || ! -t 1 ]] && return 0
+  anfs_json_on || [[ "${_ANFS_TABLE:-}" == json || ! -t 1 ]] && return 0
   while IFS="$ANFS_US" read -r name status _; do
     [[ -n "$name" ]] || continue
     if [[ "$status" == down ]]; then cmds+=("pcm down $name")

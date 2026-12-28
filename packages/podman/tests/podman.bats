@@ -8,8 +8,8 @@
 
 load ../../core/tests/not
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
 
 setup() {
   T="$BATS_TEST_TMPDIR"
@@ -96,7 +96,7 @@ hook() {
 
 # A hook as ppm runs it, with ppm's helpers (lib/ppm/core.sh) and its state in the temp dir
 ppm_hook() {
-  PPM_STATE_HOME="$HOME/.local/state/anfs/tools/ppm" bash -c 'source "$2/../../distro/lib/anfs/paths.sh"
+  ANFS_PPM_STATE_HOME="$HOME/.local/state/anfs/tools/ppm" bash -c 'source "$2/../../distro/lib/anfs/paths.sh"
     source "$2/../../distro/lib/ppm/core.sh"
     user_message() { printf "msg: %b\n" "$*"; }; ppm_fail() { printf "FAIL: %s\n" "$*"; return 1; }
     source "$2/install.sh"; _podman_subids() { :; }; "$1"' _ "$1" "$BATS_TEST_DIRNAME/.."

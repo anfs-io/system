@@ -50,9 +50,9 @@
 # its transport, anfs-1e99h): no warning; 1 when it is not written (ANFS_EVENT_LOG=off too), the
 # why in ANFS_EVENT_WHY.
 #
-# A RUN'S SPOOL: inside a run anfsd started (agents/02d), ANFS_EVENT_SPOOL is the run's own
+# A RUN'S SPOOL: inside a run anfsd started (agents/02d), ANFS_EVENT_SPOOL_DIR is the run's own
 # directory (~/.local/state/anfs/tools/anfsd/runs/<run id>/events): events go to
-# $ANFS_EVENT_SPOOL/<space id>|machine/<YYYY-MM>.jsonl instead of the log, and anfsd moves them into
+# $ANFS_EVENT_SPOOL_DIR/<space id>|machine/<YYYY-MM>.jsonl instead of the log, and anfsd moves them into
 # the log under the run's identity (it stamps actor, actorspace, actorrun, and keeps a
 # differing claim in actorclaimed). The line may then be at most 4096 - 512 bytes, the room the
 # stamp needs. Reading (event ls, report wait) still reads the log: a run sees its own events
@@ -84,27 +84,27 @@
 
 ANFS_EVENT_HOME="$ANFS_STATE_HOME/events"
 ANFS_EVENT_MAX=4096
-# What a line written into a run's spool (ANFS_EVENT_SPOOL) leaves for anfsd's stamp
+# What a line written into a run's spool (ANFS_EVENT_SPOOL_DIR) leaves for anfsd's stamp
 ANFS_EVENT_STAMP_RESERVE=512
 # The namespaces other layers own (the spec's REGISTRY.md): io.<ns>.* is theirs, its short type
 # <ns>.<rest>; anfs's own types never start with one
 ANFS_EVENT_NAMESPACES="cnfs lgat rws roteoh"
 # The severity extension's levels (spec 0.50.0), lowest first; the verbs an event with none is an
 # error by
-ANFS_EVENT_SEVERITIES="debug info warn error"
+_ANFS_EVENT_SEVERITIES="debug info warn error"
 ANFS_EVENT_ERROR_VERBS="failed refused denied"
 
 # The severity of an event of <type> (any form: its last segment is the verb) with severity
 # attribute <given> ("" for none), into REPLY: given when it is a level, else from the verb
 anfs_event_severity() {
-  if [[ -n "${2:-}" && " $ANFS_EVENT_SEVERITIES " == *" $2 "* ]]; then REPLY="$2"; return 0; fi
+  if [[ -n "${2:-}" && " $_ANFS_EVENT_SEVERITIES " == *" $2 "* ]]; then REPLY="$2"; return 0; fi
   if [[ " $ANFS_EVENT_ERROR_VERBS " == *" ${1##*.} "* ]]; then REPLY=error; else REPLY=info; fi
 }
 
 # The levels at or above <level> as a comma list into REPLY (warn: warn,error); 1 when it is none
 anfs_event_at_or_above() {
   local l on=false out=""
-  for l in $ANFS_EVENT_SEVERITIES; do
+  for l in $_ANFS_EVENT_SEVERITIES; do
     [[ "$l" != "$1" ]] || on=true
     ! $on || out+="${out:+,}$l"
   done
@@ -189,8 +189,8 @@ _anfs_ev_path_try() {
   local d="$1" r
   REPLY=""
   anfs_space_path "$d" && return 0
-  if [[ "$d" == "$ANFS_SOURCES_HOME"/*/*/spaces || "$d" == "$ANFS_SOURCES_HOME"/*/*/spaces/* ]]; then
-    r="${d#"$ANFS_SOURCES_HOME"/}"
+  if [[ "$d" == "$_ANFS_SOURCES_DIR"/*/*/spaces || "$d" == "$_ANFS_SOURCES_DIR"/*/*/spaces/* ]]; then
+    r="${d#"$_ANFS_SOURCES_DIR"/}"
     _anfs_ev_mount "${r%%/spaces*}"
     r="${r#*/spaces}"
     REPLY+="${r}"
@@ -221,12 +221,12 @@ _anfs_ev_path_of() {
   _anfs_ev_path_try "$c" && return 0
   # A local source: <sources>/<org>/<dir> is a link to it
   local s sc
-  for s in "$ANFS_SOURCES_HOME"/*/*; do
+  for s in "$_ANFS_SOURCES_DIR"/*/*; do
     [[ -L "$s" && -d "$s/spaces" ]] || continue
     _anfs_ev_canon "$s/spaces" || continue
     sc="$REPLY"
     if [[ "$c" == "$sc" || "$c" == "$sc"/* ]]; then
-      _anfs_ev_mount "${s#"$ANFS_SOURCES_HOME"/}"
+      _anfs_ev_mount "${s#"$_ANFS_SOURCES_DIR"/}"
       REPLY+="${c#"$sc"}"
       return 0
     fi
@@ -235,17 +235,17 @@ _anfs_ev_path_of() {
   return 0
 }
 
-# The space at or above <dir>: ANFS_EV_SPATH, ANFS_EV_SID ("" when none or invalid; ANFS_EV_SIDRC is
+# The space at or above <dir>: _ANFS_EV_SPATH, _ANFS_EV_SID ("" when none or invalid; ANFS_EV_SIDRC is
 # anfs_space_id_read's status), ANFS_EV_SFILE. 1 when no space.yml is at or above it.
 anfs_event_space_at() {
   local d="$1"
-  ANFS_EV_SPATH="" ANFS_EV_SID="" ANFS_EV_SFILE="" ANFS_EV_SIDRC=1
+  _ANFS_EV_SPATH="" _ANFS_EV_SID="" ANFS_EV_SFILE="" ANFS_EV_SIDRC=1
   [[ "$d" == /* ]] || d="$PWD/$d"
   while :; do
     if [[ -f "$d/space.yml" ]]; then
       ANFS_EV_SFILE="$d/space.yml"
-      _anfs_ev_path_of "${d:-/}"; ANFS_EV_SPATH="$REPLY"
-      anfs_space_id_read "$ANFS_EV_SFILE" && ANFS_EV_SID="$REPLY" ANFS_EV_SIDRC=0 || ANFS_EV_SIDRC=$?
+      _anfs_ev_path_of "${d:-/}"; _ANFS_EV_SPATH="$REPLY"
+      anfs_space_id_read "$ANFS_EV_SFILE" && _ANFS_EV_SID="$REPLY" ANFS_EV_SIDRC=0 || ANFS_EV_SIDRC=$?
       return 0
     fi
     [[ -n "$d" && "$d" != / ]] || return 1
@@ -258,19 +258,19 @@ anfs_event_space_at() {
 # variables; 1 when none
 anfs_event_space_named() {
   local p="${1%/}" f org rest m src
-  ANFS_EV_SPATH="" ANFS_EV_SID="" ANFS_EV_SFILE="" ANFS_EV_SIDRC=1
+  _ANFS_EV_SPATH="" _ANFS_EV_SID="" ANFS_EV_SFILE="" ANFS_EV_SIDRC=1
   [[ -n "$p" && "$p" != /* && "$p" != *..* ]] || return 1
   anfs_space_dir "$p"; local inst="$REPLY"
   org="${p%%/*}" rest="${p#"$org"}" rest="${rest#/}" m="${rest%%/*}"
-  if [[ -n "$m" && "$m" != "${GITSRC_DEFAULT_DIR:-anfs}" && -d "$ANFS_SOURCES_HOME/$org/$m/spaces" ]]; then
-    rest="${rest#"$m"}" src="$ANFS_SOURCES_HOME/$org/$m/spaces${rest}/space.yml"
+  if [[ -n "$m" && "$m" != "${GITSRC_DEFAULT_DIR:-anfs}" && -d "$_ANFS_SOURCES_DIR/$org/$m/spaces" ]]; then
+    rest="${rest#"$m"}" src="$_ANFS_SOURCES_DIR/$org/$m/spaces${rest}/space.yml"
   else
-    src="$ANFS_SOURCES_HOME/$org/${GITSRC_DEFAULT_DIR:-anfs}/spaces${rest:+/$rest}/space.yml"
+    src="$_ANFS_SOURCES_DIR/$org/${GITSRC_DEFAULT_DIR:-anfs}/spaces${rest:+/$rest}/space.yml"
   fi
   for f in "$inst/space.yml" "$src"; do
     [[ -f "$f" ]] || continue
-    ANFS_EV_SFILE="$f" ANFS_EV_SPATH="$p"
-    anfs_space_id_read "$f" && ANFS_EV_SID="$REPLY" ANFS_EV_SIDRC=0 || ANFS_EV_SIDRC=$?
+    ANFS_EV_SFILE="$f" _ANFS_EV_SPATH="$p"
+    anfs_space_id_read "$f" && _ANFS_EV_SID="$REPLY" ANFS_EV_SIDRC=0 || ANFS_EV_SIDRC=$?
     return 0
   done
   return 1
@@ -429,7 +429,7 @@ _anfs_event_log() {
       --at) at="${2:-}"; shift 2 || return 1 ;;
       --severity)
         sev="${2:-}"; shift 2 || return 1
-        [[ " $ANFS_EVENT_SEVERITIES " == *" $sev "* ]] || { _ANFS_EV_WHY="severity '$sev' is not one of $ANFS_EVENT_SEVERITIES"; return 1; }
+        [[ " $_ANFS_EVENT_SEVERITIES " == *" $sev "* ]] || { _ANFS_EV_WHY="severity '$sev' is not one of $_ANFS_EVENT_SEVERITIES"; return 1; }
         ;;
       *) _ANFS_EV_WHY="unknown option $1"; return 1 ;;
     esac
@@ -454,7 +454,7 @@ _anfs_event_log() {
     else anfs_event_space_at "$PWD" && found=true
     fi
     if $found; then
-      spath="$ANFS_EV_SPATH" sid="$ANFS_EV_SID"
+      spath="$_ANFS_EV_SPATH" sid="$_ANFS_EV_SID"
       if [[ -n "$spath" ]]; then _anfs_ev_text_ok "$spath" spacepath || return 1; fi
       [[ -n "$sid" ]] || _anfs_ev_warn "the space ${spath:-at $(anfs_display "${ANFS_EV_SFILE%/*}")} has no id (wsm id create ${spath:-<space>}): the event goes to the machine scope"
     fi
@@ -473,7 +473,7 @@ _anfs_event_log() {
   done
 
   # When: milliseconds (a test may fix them)
-  if [[ -n "${ANFS_EVENT_TEST_MS:-}" ]]; then ms="$ANFS_EVENT_TEST_MS"
+  if [[ -n "${_ANFS_EVENT_TEST_MS:-}" ]]; then ms="$_ANFS_EVENT_TEST_MS"
   else us="${EPOCHREALTIME//[!0-9]/}"; ms=$(( 10#$us / 1000 ))
   fi
   anfs_uuid7 "$ms"; local id="$REPLY"
@@ -486,8 +486,8 @@ _anfs_event_log() {
   line="$REPLY"
 
   local max=$ANFS_EVENT_MAX root="$ANFS_EVENT_HOME"
-  if [[ -n "${ANFS_EVENT_SPOOL:-}" ]]; then
-    root="${ANFS_EVENT_SPOOL%/}" max=$(( ANFS_EVENT_MAX - ANFS_EVENT_STAMP_RESERVE ))
+  if [[ -n "${ANFS_EVENT_SPOOL_DIR:-}" ]]; then
+    root="${ANFS_EVENT_SPOOL_DIR%/}" max=$(( ANFS_EVENT_MAX - ANFS_EVENT_STAMP_RESERVE ))
   fi
   n=$(LC_ALL=C; printf '%s' "${#line}")
   if (( n + 1 > max )); then
@@ -633,7 +633,7 @@ _anfs_ev_out() {
 # rows at a time are no list to complete from: not cached)
 _anfs_ev_print() {
   if $_EVF_JSON; then printf '%s' "$1"; return; fi
-  printf '%s' "$1" | ANFS_TABLE="${_EVF_FORM:-${ANFS_TABLE:-}}" ANFS_TABLE_NOCACHE="$_EVF_NOCACHE" anfs_table
+  printf '%s' "$1" | _ANFS_TABLE="${_EVF_FORM:-${_ANFS_TABLE:-}}" _ANFS_TABLE_NOCACHE="$_EVF_NOCACHE" anfs_table
 }
 
 # A scope directory's month files, oldest month first, into _EV_FILES (<YYYY-MM>.jsonl and the
@@ -681,19 +681,19 @@ _anfs_ev_scopes() {
 }
 
 # A sleep of a second with no process: read -t on a FIFO only we hold. A read that returns early
-# (no FIFO) falls back to sleep 1, so the loop can never spin. For tests (ANFS_TEST=1):
-# ANFS_EVENT_TICK is the tick's length (0.01 to 0.99 s), and ANFS_EVENT_TICKS a file each tick
+# (no FIFO) falls back to sleep 1, so the loop can never spin. For tests (_ANFS_TEST=1):
+# _ANFS_EVENT_TICK is the tick's length (0.01 to 0.99 s), and _ANFS_EVENT_TICKS a file each tick
 # writes its count to before it sleeps (N there: the follow's first N-1 rounds are done), so a test
 # waits for a round instead of sleeping.
 _EV_SLEEP_FD="" _EV_TICKS=0
 _anfs_ev_tick() {
   local t0="${EPOCHREALTIME//[!0-9]/}" t1 d s=1 us=900000 cs
-  if [[ "${ANFS_TEST:-}" == 1 ]]; then
-    if [[ "${ANFS_EVENT_TICK:-}" =~ ^0?\.([0-9]{1,2})$ ]] && cs="${BASH_REMATCH[1]}0" && (( 10#${cs:0:2} > 0 )); then
-      s="$ANFS_EVENT_TICK" us=$(( 10#${cs:0:2} * 9000 ))
+  if [[ "${_ANFS_TEST:-}" == 1 ]]; then
+    if [[ "${_ANFS_EVENT_TICK:-}" =~ ^0?\.([0-9]{1,2})$ ]] && cs="${BASH_REMATCH[1]}0" && (( 10#${cs:0:2} > 0 )); then
+      s="$_ANFS_EVENT_TICK" us=$(( 10#${cs:0:2} * 9000 ))
     fi
     _EV_TICKS=$(( _EV_TICKS + 1 ))
-    [[ -z "${ANFS_EVENT_TICKS:-}" ]] || printf '%d\n' "$_EV_TICKS" > "$ANFS_EVENT_TICKS" 2>/dev/null || true
+    [[ -z "${_ANFS_EVENT_TICKS:-}" ]] || printf '%d\n' "$_EV_TICKS" > "$_ANFS_EVENT_TICKS" 2>/dev/null || true
   fi
   if [[ -z "$_EV_SLEEP_FD" ]]; then
     if d=$(mktemp -d "${TMPDIR:-/tmp}/anfs-events.XXXXXX") && mkfifo "$d/tick" && exec {_EV_SLEEP_FD}<>"$d/tick"; then :
@@ -742,7 +742,7 @@ _anfs_ev_severity_filter() {
 # --after it lists the events after it, by id; into REPLY. 1 when the line is no event of ours
 anfs_event_ls_cursor() {
   _anfs_ev_parse "$1" || return 1
-  local CLI_COMMAND="event list" CLI_SORT="" ANFS_LIST_ORDER=id
+  local CLI_COMMAND="event list" CLI_SORT="" _ANFS_LIST_ORDER=id
   anfs_list_cursor "$EV_ID" "${EV_TIME:0:19}Z $EV_TYPE"
 }
 
@@ -762,7 +762,7 @@ anfs_event_ls() {
   # row's id and EVENT): event ls pages itself, the lines merged by id; with --sort (and no
   # --json, the lines as stored) anfs_table does. -f takes --after (from there, then follows) but
   # no --limit; --cursor FILE resumes from its own positions, and takes neither
-  ANFS_LIST_ORDER=id
+  _ANFS_LIST_ORDER=id
   if anfs_list_paging; then
     [[ -z "${CLI_OPT[cursor]:-}" ]] || cli_usage_err "--cursor FILE takes no --limit, --after or --offset: it resumes from the positions it holds"
     ! $follow || [[ -z "${CLI_LIMIT:-}${CLI_OFFSET:-}" ]] || cli_usage_err "-f takes no --limit or --offset: a follow is no page (--after resumes it from a page's next_cursor)"
@@ -865,7 +865,7 @@ _anfs_ev_ls_cursor() {
   [[ "$cur" != */ && ! -d "$cur" ]] || cli_usage_err "--cursor takes a file"
   if ! declare -F anfs_write_atomic >/dev/null; then
     # shellcheck source=/dev/null
-    source "$ANFS_LIB_DIR/files.sh"
+    source "$_ANFS_LIB_DIR/files.sh"
   fi
   _EVF_CUR_FILE="$cur" _EVF_OUT="" _EVF_SAVE=false
   anfs_event_from "$cur" _anfs_ev_cur_line && rc=10
@@ -935,7 +935,7 @@ anfs_event_validate() {
     ! anfs_bus_anfsd_bin || bin="$REPLY"
   fi
   if [[ -z "$bin" ]]; then
-    anfs_finding events events.validator fail "no anfsd${ANFSD_BIN:+ at ANFSD_BIN=$ANFSD_BIN}: anfsd validate is the validator, anfs/anfsd ships it" \
+    anfs_finding events events.validator fail "no anfsd${ANFS_ANFSD_BIN:+ at ANFS_ANFSD_BIN=$ANFS_ANFSD_BIN}: anfsd validate is the validator, anfs/anfsd ships it" \
       fix="ppm install anfs/anfsd"
     return 0
   fi

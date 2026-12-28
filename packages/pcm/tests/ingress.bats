@@ -8,7 +8,7 @@ load helper
 setup() {
   pcm_setup
   add_source a
-  unset PCM_PROXY
+  unset ANFS_PCM_PROXY
 }
 
 # A proxy resource <name> in source a whose labels hook echoes its args back as test.<arg>
@@ -77,7 +77,7 @@ x-pcm:
   [ -z "$(service_deps a/traefik)" ]
 }
 
-@test "PCM_PROXY picks between providers; without it, several are an error" {
+@test "ANFS_PCM_PROXY picks between providers; without it, several are an error" {
   define_proxy traefik
   define_proxy caddy
   define_web app '    port: 3000'
@@ -85,20 +85,20 @@ x-pcm:
   [ "$status" -eq 1 ]
   [[ "$output" == *"several services provide proxy (a/caddy a/traefik)"* ]]
 
-  PCM_PROXY=caddy
+  ANFS_PCM_PROXY=caddy
   validate a/app
   [ "$status" -eq 0 ]
   [ "$(dep_ids a/app)" = "a/caddy" ]
 }
 
-@test "PCM_PROXY must name a proxy" {
+@test "ANFS_PCM_PROXY must name a proxy" {
   define_proxy traefik
   define_web app '    port: 3000'
   define "$T/src/a/containers" other
-  PCM_PROXY=other
+  ANFS_PCM_PROXY=other
   validate a/app
   [ "$status" -eq 1 ]
-  [[ "$output" == *"PCM_PROXY=other does not provide proxy"* ]]
+  [[ "$output" == *"ANFS_PCM_PROXY=other does not provide proxy"* ]]
 }
 
 @test "ingress without any proxy is an error" {
@@ -168,14 +168,14 @@ x-pcm:
   [[ "$output" == *"warn"*"host shared.localhost is also routed to a/two"* ]]
 }
 
-@test "hosts default to <name>.localhost, follow PCM_INGRESS_DOMAIN, and expand variables" {
+@test "hosts default to <name>.localhost, follow ANFS_PCM_INGRESS_DOMAIN, and expand variables" {
   define_proxy traefik
   define_web app '    port: 3000'
   define_web env '    port: 3000
     hosts: ${APP_HOSTS:-}'
   load_sources
   [ "$(ingress_hosts a/app)" = "app.localhost" ]
-  [ "$(PCM_INGRESS_DOMAIN=lan.example.com ingress_hosts a/app)" = "app.lan.example.com" ]
+  [ "$(ANFS_PCM_INGRESS_DOMAIN=lan.example.com ingress_hosts a/app)" = "app.lan.example.com" ]
   [ "$(ingress_hosts a/env)" = "env.localhost" ]
   [ "$(APP_HOSTS=' crm.example.com, crm.example.org ' ingress_hosts a/env)" = "crm.example.com,crm.example.org" ]
 }

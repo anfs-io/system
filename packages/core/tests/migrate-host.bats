@@ -8,8 +8,8 @@
 # real VM is reached.
 # Run: bats packages/core/tests/migrate-host.bats
 
-unset ANFS_JOB ANFS_JOB_SAID ANFS_MIGRATE_MAP ANFS_MIGRATE_DRY
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL AI_AGENT $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
+unset ANFS_JOB _ANFS_JOB_SAID _ANFS_MIGRATE_MAP _ANFS_MIGRATE_DRY
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR AI_AGENT $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
 
 bats_require_minimum_version 1.5.0
 
@@ -47,19 +47,19 @@ EOF
   chmod +x "$T/sys/podman" "$T/sys/qemu-img" "$T/sys/tart"
   export PATH="$HOME/.local/bin:$T/sys:/usr/bin:/bin:/usr/sbin:/sbin"
   [ "$(command -v podman)" = "$T/sys/podman" ] && [ "$(command -v qemu-img)" = "$T/sys/qemu-img" ]
-  unset ANFS_JSON COLUMNS ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_STATE_HOME ANFS_CACHE_HOME ANFS_SOURCES_HOME
+  unset ANFS_JSON COLUMNS ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_STATE_HOME ANFS_CACHE_HOME _ANFS_SOURCES_DIR
   unset $(compgen -v | grep -E '^(ANFS_[A-Z]+_[A-Z]+_HOME|PCM_[A-Z_]+|PMM_[A-Z_]+)$')
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$HOME/.local/state"
   export XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run"
   mkdir -p -m 700 "$XDG_RUNTIME_DIR"
-  export ANFS_LOG=off ANFS_EVENT_LOG=off ANFS_TABLE=tsv ANFS_MACHINE_DEFAULT= GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+  export ANFS_LOG=off ANFS_EVENT_LOG=off _ANFS_TABLE=tsv _ANFS_MACHINE_DEFAULT= GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
-  export ANFS_MIGRATE_SERVICES="" PCM_ORG=me PMM_ORG=me PMM_SOCK_DIR="$T/pmm-sock"
+  export _ANFS_MIGRATE_SERVICES="" PCM_ORG=me PMM_ORG=me _PMM_SOCK_DIR="$T/pmm-sock"
   # the steps as the packages declare them
-  ANFS_MIGRATE_DECLARED=$(for p in wsm agm pmm pcm; do
+  _ANFS_MIGRATE_DECLARED=$(for p in wsm agm pmm pcm; do
       yq -o json -I0 "{\"package\": \"anfs/$p\", \"status\": \"installed\", \"value\": .meta.migrate}" "$K/packages/$p/package.yml"
     done | jq -sc .)
-  export ANFS_MIGRATE_DECLARED
+  export _ANFS_MIGRATE_DECLARED
   D="$HOME/.local/share/anfs" C="$HOME/.cache/anfs" O="$HOME/.local/share/anfs/organizations"
 }
 

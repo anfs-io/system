@@ -7,26 +7,26 @@
 # The root packages are placed under (bin/ppm: ANFS_PACKAGE_ROOT), $HOME when none is given; how a
 # message shows it (~ for $HOME); and the root relative to $HOME with a trailing / ("" for $HOME;
 # unset for a root outside the home: the directories linking makes there are not recorded)
-: "${PPM_ROOT:=$HOME}"
-PPM_ROOT_DISP="${PPM_ROOT_DISP:-"~"}"
-if [[ "$PPM_ROOT" == "$HOME" ]]; then PPM_ROOT_REL=""
-elif [[ "$PPM_ROOT" == "$HOME"/* ]]; then PPM_ROOT_REL="${PPM_ROOT#"$HOME"/}/"
-else unset PPM_ROOT_REL; fi
+: "${_PPM_ROOT:=$HOME}"
+_PPM_ROOT_DISP="${_PPM_ROOT_DISP:-"~"}"
+if [[ "$_PPM_ROOT" == "$HOME" ]]; then _PPM_ROOT_REL=""
+elif [[ "$_PPM_ROOT" == "$HOME"/* ]]; then _PPM_ROOT_REL="${_PPM_ROOT#"$HOME"/}/"
+else unset _PPM_ROOT_REL; fi
 
 # Whether this run installs extensions: a root that is not $HOME (anfs's, ANFS_PACKAGE_ROOT). Then
 # the software a package declares is shown and asked for before it is installed (-y: not asked),
 # the system packages it installed are recorded and removed with it, and a remove takes the
 # packages only it brought (the dependencies nobody else asks for) with it
-ppm_extensions() { [[ "$PPM_ROOT" != "$HOME" ]]; }
+ppm_extensions() { [[ "$_PPM_ROOT" != "$HOME" ]]; }
 
 # Under a root, the places in the home another program reads (podman its containers.conf.d, ssh
 # its config.d, mise its conf.d, systemd its user units, macOS its Library): a package's file there
 # is placed in the root, then linked from the home to it, so that program finds it (recorded as
 # the tracker's home:, unlinked by the remove). Nothing else of a package reaches the home.
-PPM_HOME_PLACES="${PPM_HOME_PLACES:-.ssh/ .config/containers/ .config/mise/ .config/systemd/ .config/environment.d/ Library/}"
+ANFS_PPM_HOME_PLACES="${ANFS_PPM_HOME_PLACES:-.ssh/ .config/containers/ .config/mise/ .config/systemd/ .config/environment.d/ Library/}"
 STOWED_HOME=""
 
-# The home's links to the root's files in PPM_HOME_PLACES, for <files> a layer placed: made (one in
+# The home's links to the root's files in ANFS_PPM_HOME_PLACES, for <files> a layer placed: made (one in
 # the way is said and left), and the ones an earlier install made that are gone removed
 # Usage: _ppm_home_places <repo> <pkg> <files>
 _ppm_home_places() {
@@ -36,13 +36,13 @@ _ppm_home_places() {
   old=$(meta_installed_home "$repo" "$pkg")
   while IFS= read -r rel; do
     [[ -n "$rel" ]] || continue
-    for place in $PPM_HOME_PLACES; do
+    for place in $ANFS_PPM_HOME_PLACES; do
       [[ "$rel" == "$place"* ]] || continue
       mkdir -p "$(dirname "$HOME/$rel")"
       _ppm_home_text "$rel"; text="$REPLY"
       if [[ -L "$HOME/$rel" && "$(readlink "$HOME/$rel")" == "$text" ]]; then :
       elif [[ -e "$HOME/$rel" || -L "$HOME/$rel" ]]; then
-        user_message "Not linked: ~/$rel is in the way ($repo/$pkg's is $PPM_ROOT_DISP/$rel)"
+        user_message "Not linked: ~/$rel is in the way ($repo/$pkg's is $_PPM_ROOT_DISP/$rel)"
         break
       else
         ln -s "$text" "$HOME/$rel"
@@ -62,7 +62,7 @@ _ppm_home_places() {
 _ppm_home_text() {
   local from to
   from=$(cd -P "$(dirname "$HOME/$1")" 2>/dev/null && pwd -P) || return 1
-  to=$(cd -P "$(dirname "$PPM_ROOT/$1")" 2>/dev/null && pwd -P) || return 1
+  to=$(cd -P "$(dirname "$_PPM_ROOT/$1")" 2>/dev/null && pwd -P) || return 1
   _anfs_link_text "$from" "$to/${1##*/}"
   REPLY="$_ANFS_P"
 }
@@ -85,12 +85,12 @@ _ppm_home_unlink() {
 # The files to skip, one per line (a temp file, for lib/anfs/link.sh). Layers of the same package
 # name (e.g. user/git, anfs/git) add to one list so lower-priority layers skip files linked by
 # higher ones. cmd_install starts it again when moving on to a different package name.
-PPM_SKIP_FILE=""
-# Who each layer-made entry of PPM_SKIP_FILE is for, "<rel><TAB><source>" per line (a temp file
+_PPM_SKIP_FILE=""
+# Who each layer-made entry of _PPM_SKIP_FILE is for, "<rel><TAB><source>" per line (a temp file
 # next to it): the layer that placed it, or the higher or installed layer whose link a lower one
 # left. A layer of the name installed later in the same run takes back its own and a lower one's
 # (_skip_release): the run's order is not always highest first (anfs-ymo3)
-PPM_SKIP_BY=""
+_PPM_SKIP_BY=""
 
 # The mise tomls the current run linked (absolute, newline-separated): _mise_install_declared
 # installs what they name, and nothing a layer left unlinked (another platform's, a lower layer's)
@@ -202,7 +202,7 @@ cmd_install() {
   fi
   anfs_item_width "${RESOLVE_ORDER[@]}"
   PPM_DONE=0 PPM_FAILED=()
-  local ANFS_RUN_DEFER=true
+  local _ANFS_RUN_DEFER=true
 
   # Declared dependencies first, so hooks can rely on them
   if ! ${config:-false}; then
@@ -283,12 +283,12 @@ _drop_satisfied_deps() {
     layer=$i
     while $satisfied && [[ $layer -lt $j ]]; do
       dir="${RESOLVE_DIRS[$layer]}"
-      have=$(_installed_version "$PPM_INSTALLED_DIR/${RESOLVE_ORDER[$layer]}.yml")
+      have=$(_installed_version "$_PPM_INSTALLED_DIR/${RESOLVE_ORDER[$layer]}.yml")
       want=$(_installed_version "$dir/package.yml")
       if $named; then [[ -n "$have" ]] || satisfied=false
       else [[ -n "$have" && "$have" == "$want" ]] || satisfied=false; fi
       # a layer whose hooks failed is not there yet (anfs-2y2l): installed again
-      ! _tracker_failed "$PPM_INSTALLED_DIR/${RESOLVE_ORDER[$layer]}.yml" || satisfied=false
+      ! _tracker_failed "$_PPM_INSTALLED_DIR/${RESOLVE_ORDER[$layer]}.yml" || satisfied=false
       layer=$((layer + 1))
     done
     if $satisfied && $named; then
@@ -306,7 +306,7 @@ _drop_satisfied_deps() {
   RESOLVE_ORDER=("${order[@]}")
   RESOLVE_DIRS=("${dirs[@]}")
   [[ -z "$kept" ]] || ppm_say "Installed and current, left as is (-r installs them again):$kept"
-  [[ -z "$claimed" ]] || ppm_say "Installed, left as is, now asked for by ${PPM_CLAIM:-manual} too:$claimed"
+  [[ -z "$claimed" ]] || ppm_say "Installed, left as is, now asked for by ${_PPM_CLAIM:-manual} too:$claimed"
 }
 
 # `ppm install -n`: each resolved layer's plan, as an install would carry it out (lib/anfs/link.sh),
@@ -321,7 +321,7 @@ _install_plan() {
       prev_name="$package_name"
     fi
     echo "Install $qualified"
-    PPM_CURRENT_PACKAGE="$qualified"
+    _PPM_CURRENT_PACKAGE="$qualified"
     plan_package "${RESOLVE_DIRS[$idx]}" || failed=true
     idx=$((idx + 1))
   done
@@ -362,7 +362,7 @@ cmd_remove() {
     _remove_plan "${EXPANDED_PACKAGES[@]}" "${also[@]}"
     if ${dry_run:-false}; then
       echo "Nothing is changed (-n)"
-      return "${PPM_REMOVE_RC:-0}"
+      return "${_PPM_REMOVE_RC:-0}"
     fi
   fi
   anfs_confirm "remove takes away ${EXPANDED_PACKAGES[*]} and the software ppm installed for them" "Remove?"
@@ -370,7 +370,7 @@ cmd_remove() {
   _ppm_callback_invoke package.removed "${PPM_REMOVED[@]}"
   _remove_undo_say
   flush_user_messages
-  return "${PPM_REMOVE_RC:-0}"
+  return "${_PPM_REMOVE_RC:-0}"
 }
 
 # A remove's plan (cmd_remove, cmd_prune): remover with dry_run, under a heading, changing nothing
@@ -381,10 +381,10 @@ _remove_plan() {
   else echo "ppm remove $* will:"; fi
   dry_run=true
   remover "$@"
-  rc="${PPM_REMOVE_RC:-0}"
+  rc="${_PPM_REMOVE_RC:-0}"
   dry_run=$was
   PPM_REMOVED=()
-  $was || [[ $rc -eq 0 ]] || PPM_REMOVE_RC=0
+  $was || [[ $rc -eq 0 ]] || _PPM_REMOVE_RC=0
   return 0
 }
 
@@ -394,7 +394,7 @@ _remove_plan() {
 _remove_undo_say() {
   [[ ${#PPM_REMOVED[@]} -gt 0 ]] || return 0
   local by=""
-  [[ "${PPM_CLAIM:-manual}" == manual ]] || by=" --by $PPM_CLAIM"
+  [[ "${_PPM_CLAIM:-manual}" == manual ]] || by=" --by $_PPM_CLAIM"
   ppm_say "To put it back: ppm install$by ${PPM_REMOVED[*]}"
 }
 
@@ -409,7 +409,7 @@ install_single_package() {
   local hook="$pkg_dir/install.sh" run_hooks=true
   [[ -f "$hook" ]] && ! ${config:-false} || run_hooks=false
 
-  PPM_CURRENT_PACKAGE="$repo_name/$pkg_name"
+  _PPM_CURRENT_PACKAGE="$repo_name/$pkg_name"
   debug "Install $repo_name/$pkg_name from $pkg_dir"
   local was hook_rc=0 why=""
   was=$(meta_installed_version "$repo_name" "$pkg_name" 2>/dev/null) || was=""
@@ -497,18 +497,18 @@ install_single_package() {
 # Remove packages by name: "pkg" every layer of it that is installed, "repo/pkg" that one (its
 # hooks run even when it is not installed, as they always have); a layer installed whose package no
 # source has any more is undone from its tracker. Who asks decides (by.sh): the run's claim
-# (PPM_CLAIM) is dropped, and a layer goes only when nobody else asks for it; one refused because
+# (_PPM_CLAIM) is dropped, and a layer goes only when nobody else asks for it; one refused because
 # other packages depend on it is tried again once the rest are gone (`ppm remove app base`, in any
-# order). PPM_REMOVE_RC is 1 when one was refused. A reinstall (keep_tracker) only re-links;
+# order). _PPM_REMOVE_RC is 1 when one was refused. A reinstall (keep_tracker) only re-links;
 # implode (ignore_by) removes whoever asked. With dry_run (-n) each layer that would go is planned
 # instead (_remove_layer_plan), the same decisions taken in the same order, nothing changed; the
-# layers planned so far count as gone (PPM_PLAN_GONE). After a brew uninstall, what brew's
+# layers planned so far count as gone (_PPM_PLAN_GONE). After a brew uninstall, what brew's
 # autoremove would take now is said (it is off: platform.sh).
 # Arguments: package_spec [package_spec ...]
 remover() {
   collect_repos
   local pkg found layers="" pending next progress repo_name pkg_name pkg_dir
-  PPM_REMOVE_RC=0 PPM_BREW_UNINSTALLED=false PPM_PLAN_GONE=" " PPM_PLAN_BREW="" PPM_PLAN_CASK=""
+  _PPM_REMOVE_RC=0 _PPM_BREW_UNINSTALLED=false _PPM_PLAN_GONE=" " _PPM_PLAN_BREW="" _PPM_PLAN_CASK=""
 
   for pkg in "$@"; do
     found=$(_remove_layers "$pkg")
@@ -536,7 +536,7 @@ remover() {
       fi
       if ${dry_run:-false}; then
         _remove_layer_plan "$repo_name" "$pkg_name" "$pkg_dir"
-        PPM_PLAN_GONE+="$repo_name/$pkg_name "
+        _PPM_PLAN_GONE+="$repo_name/$pkg_name "
       else
         _remove_layer "$repo_name" "$pkg_name" "$pkg_dir"
       fi
@@ -549,13 +549,13 @@ remover() {
         _ppm_remove_decide "$repo_name" "$pkg_name"
         echo "$PPM_DECIDE_MSG" >&2
       done <<< "$next"
-      PPM_REMOVE_RC=1
+      _PPM_REMOVE_RC=1
       break
     fi
     pending="$next"
   done
   if ${dry_run:-false}; then _remove_brew_plan
-  elif $PPM_BREW_UNINSTALLED; then _ppm_brew_autoremove_note
+  elif $_PPM_BREW_UNINSTALLED; then _ppm_brew_autoremove_note
   fi
   return 0
 }
@@ -563,12 +563,12 @@ remover() {
 # What brew's autoremove would take now that ppm uninstalled formulae with it off (platform.sh):
 # said, as a notice, and left to the person (brew autoremove)
 _ppm_brew_autoremove_note() {
-  [[ "${PPM_BREW_AUTOREMOVE:-false}" != true ]] || return 0
+  [[ "${ANFS_PPM_BREW_AUTOREMOVE:-false}" != true ]] || return 0
   local names
   brew_autoremovable
-  names="$PPM_BREW_AUTOREMOVABLE"
+  names="$_PPM_BREW_AUTOREMOVABLE"
   [[ -n "$names" ]] || return 0
-  PPM_CURRENT_PACKAGE="" user_notice "brew autoremove would take: ${names// /, } (nothing installed needs them now; ppm leaves them: brew autoremove takes them)"
+  _PPM_CURRENT_PACKAGE="" user_notice "brew autoremove would take: ${names// /, } (nothing installed needs them now; ppm leaves them: brew autoremove takes them)"
 }
 
 # --- ppm remove -n: the plan --------------------------------------------------------------------
@@ -576,7 +576,7 @@ _ppm_brew_autoremove_note() {
 # One layer's part of a remove's plan (remover with dry_run): what _remove_layer would do, changing
 # nothing. Its links, its hooks, the software ppm installed for it and what of it goes or stays
 # (and why), the mise tools its config names, the backups it restores. The brew formulas and casks
-# that go are added to PPM_PLAN_BREW / PPM_PLAN_CASK for _remove_brew_plan.
+# that go are added to _PPM_PLAN_BREW / _PPM_PLAN_CASK for _remove_brew_plan.
 # Usage: _remove_layer_plan <repo> <pkg> [package_dir]
 _remove_layer_plan() {
   local repo="$1" pkg="$2" dir="${3:-}" q="$1/$2" rel dest hooks="" f m name kept uninstall tools
@@ -587,8 +587,8 @@ _remove_layer_plan() {
   fi
   while IFS= read -r rel; do
     [[ -n "$rel" ]] || continue
-    if [[ -L "$PPM_ROOT/$rel" ]]; then echo "  unlink   $PPM_ROOT_DISP/$rel"
-    elif [[ -e "$PPM_ROOT/$rel" ]]; then echo "  keep     $PPM_ROOT_DISP/$rel: not ppm's link any more"
+    if [[ -L "$_PPM_ROOT/$rel" ]]; then echo "  unlink   $_PPM_ROOT_DISP/$rel"
+    elif [[ -e "$_PPM_ROOT/$rel" ]]; then echo "  keep     $_PPM_ROOT_DISP/$rel: not ppm's link any more"
     fi
   done < <(meta_installed_files "$repo" "$pkg"; meta_installed_links "$repo" "$pkg" | cut -f1)
   if ppm_extensions; then
@@ -609,7 +609,7 @@ _remove_layer_plan() {
   for m in "${managers[@]}"; do
     uninstall="" kept=""
     for name in $(meta_installed_deps "$repo" "$pkg" "$m"); do
-      if _dep_needed_elsewhere "$m" "$name" "$q" "$PPM_PLAN_GONE$q "; then
+      if _dep_needed_elsewhere "$m" "$name" "$q" "$_PPM_PLAN_GONE$q "; then
         echo "  keep     $(_remove_plan_kind "$m") $name: $REPLY asks for it too"
       elif [[ "$m" == brew || "$m" == cask ]] && ! brew_is_owner; then
         echo "  keep     $(_remove_plan_kind "$m") $name: Homebrew is owned by $(brew_owner 2>/dev/null || echo nobody), who removes it"
@@ -620,8 +620,8 @@ _remove_layer_plan() {
     if [[ -n "$uninstall" ]]; then
       echo "  remove   $(_remove_plan_kind "$m")$uninstall: ppm installed it for $q, and no other installed package asks for it"
       case "$m" in
-        brew) PPM_PLAN_BREW+="$uninstall" ;;
-        cask) PPM_PLAN_CASK+="$uninstall" ;;
+        brew) _PPM_PLAN_BREW+="$uninstall" ;;
+        cask) _PPM_PLAN_CASK+="$uninstall" ;;
       esac
     fi
     # what the package declares that ppm did not install: it was here before, and stays
@@ -652,14 +652,14 @@ _remove_layer_plan() {
   done <<< "$PPM_MISE_TOMLS"
   [[ -z "$tools" ]] || echo "  keep     mise $(echo $tools): installed by mise, which ppm does not uninstall (mise prune takes them once no config names them)"
   # the person's originals ppm moved aside, put back
-  local manifest="$PPM_STATE_HOME/backup/manifest" owner
+  local manifest="$ANFS_PPM_STATE_HOME/backup/manifest" owner
   if [[ -f "$manifest" ]]; then
     while IFS=$'\t' read -r owner rel; do
       [[ "$owner" == "$q" && -n "$rel" ]] || continue
-      if [[ -e "$PPM_ROOT/$rel" && ! -L "$PPM_ROOT/$rel" ]]; then
-        echo "  keep     the backup of $PPM_ROOT_DISP/$rel: something is there"
+      if [[ -e "$_PPM_ROOT/$rel" && ! -L "$_PPM_ROOT/$rel" ]]; then
+        echo "  keep     the backup of $_PPM_ROOT_DISP/$rel: something is there"
       else
-        echo "  restore  $PPM_ROOT_DISP/$rel: your original, from ppm's backup"
+        echo "  restore  $_PPM_ROOT_DISP/$rel: your original, from ppm's backup"
       fi
     done < "$manifest"
   fi
@@ -677,20 +677,20 @@ _remove_plan_kind() {
 
 # The end of a remove's plan: what brew would refuse of what goes, and what its autoremove would
 # take after it: brew's own dry run (brew uninstall --dry-run). It is off for ppm's brew
-# (platform.sh), so those stay, said; PPM_BREW_AUTOREMOVE=true: brew takes them.
+# (platform.sh), so those stay, said; ANFS_PPM_BREW_AUTOREMOVE=true: brew takes them.
 _remove_brew_plan() {
   local names=" " line
-  [[ -n "$PPM_PLAN_BREW$PPM_PLAN_CASK" ]] || return 0
-  if [[ -n "$PPM_PLAN_BREW" ]]; then
-    _remove_brew_plan_add $PPM_PLAN_BREW
+  [[ -n "$_PPM_PLAN_BREW$_PPM_PLAN_CASK" ]] || return 0
+  if [[ -n "$_PPM_PLAN_BREW" ]]; then
+    _remove_brew_plan_add $_PPM_PLAN_BREW
   fi
-  if [[ -n "$PPM_PLAN_CASK" ]]; then
-    _remove_brew_plan_add --cask $PPM_PLAN_CASK
+  if [[ -n "$_PPM_PLAN_CASK" ]]; then
+    _remove_brew_plan_add --cask $_PPM_PLAN_CASK
   fi
   names="${names# }" names="${names% }"
   [[ -n "$names" ]] || return 0
-  if [[ "${PPM_BREW_AUTOREMOVE:-false}" == true ]]; then
-    echo "brew's autoremove then takes: ${names// /, } (no longer needed; PPM_BREW_AUTOREMOVE=true)"
+  if [[ "${ANFS_PPM_BREW_AUTOREMOVE:-false}" == true ]]; then
+    echo "brew's autoremove then takes: ${names// /, } (no longer needed; ANFS_PPM_BREW_AUTOREMOVE=true)"
   else
     echo "brew autoremove would then take: ${names// /, } (no longer needed); ppm leaves them installed: brew autoremove takes them"
   fi
@@ -701,12 +701,12 @@ _remove_brew_plan() {
 _remove_brew_plan_add() {
   local line
   brew_autoremovable "$@"
-  for line in $PPM_BREW_AUTOREMOVABLE; do
+  for line in $_PPM_BREW_AUTOREMOVABLE; do
     [[ "$names" == *" $line "* ]] || names+="$line "
   done
   while IFS= read -r line; do
     [[ -z "$line" ]] || echo "  brew says: $line"
-  done <<< "$PPM_BREW_REFUSED"
+  done <<< "$_PPM_BREW_REFUSED"
 }
 
 # The layers a remove of <spec> touches, "repo<TAB>pkg<TAB>dir" each (dir empty: the source has no
@@ -721,7 +721,7 @@ _remove_layers() {
     if [[ "$spec" != */* ]] && ! meta_is_installed "$repo" "$name"; then continue; fi
     printf '%s\t%s\t%s\n' "$repo" "$name" "$dir"
   done <<< "$matches"
-  for t in "$PPM_INSTALLED_DIR"/*/"$name".yml; do
+  for t in "$_PPM_INSTALLED_DIR"/*/"$name".yml; do
     [[ -f "$t" ]] || continue
     repo="${t%/*}"
     repo="${repo##*/}"
@@ -741,13 +741,13 @@ _remove_layers() {
 # Usage: _remove_layer <repo> <pkg> [package_dir]
 _remove_layer() {
   local repo_name="$1" pkg_name="$2" pkg_dir="${3:-}" has_hook=false rel
-  PPM_CURRENT_PACKAGE="$repo_name/$pkg_name"
+  _PPM_CURRENT_PACKAGE="$repo_name/$pkg_name"
 
   if [[ -z "$pkg_dir" ]]; then
     ppm_say "Remove $repo_name/$pkg_name (no source has it any more: undone from its tracker)"
     _remove_gone_links "$repo_name" "$pkg_name"
     for rel in "${PPM_GONE_LEFT[@]}"; do
-      ppm_say "  left $PPM_ROOT_DISP/$rel: not a link into where $repo_name/$pkg_name was"
+      ppm_say "  left $_PPM_ROOT_DISP/$rel: not a link into where $repo_name/$pkg_name was"
     done
   else
     ppm_say "Remove $repo_name/$pkg_name"
@@ -814,9 +814,9 @@ _remove_gone_links() {
     gitsrc_dir_reply "${GITSRC_NAMES[$i]}"
     _anfs_link_canon "$REPLY/packages/$2"; olds+=("$_ANFS_P")
   done
-  for t in "$PPM_INSTALLED_DIR"/*/*.yml; do
+  for t in "$_PPM_INSTALLED_DIR"/*/*.yml; do
     [[ -f "$t" ]] || continue
-    other="${t#"$PPM_INSTALLED_DIR"/}"
+    other="${t#"$_PPM_INSTALLED_DIR"/}"
     [[ "${other%.yml}" != "$q" ]] || continue
     while IFS= read -r rel; do
       [[ -z "$rel" ]] || claimed[$rel]=1
@@ -824,13 +824,13 @@ _remove_gone_links() {
   done
   while IFS= read -r rel; do
     [[ -n "$rel" && -z "${claimed[$rel]:-}" ]] || continue
-    [[ -e "$PPM_ROOT/$rel" || -L "$PPM_ROOT/$rel" ]] || continue
+    [[ -e "$_PPM_ROOT/$rel" || -L "$_PPM_ROOT/$rel" ]] || continue
     into=false
-    if [[ -L "$PPM_ROOT/$rel" ]] && _anfs_link_resolve "$PPM_ROOT/$rel"; then
+    if [[ -L "$_PPM_ROOT/$rel" ]] && _anfs_link_resolve "$_PPM_ROOT/$rel"; then
       for old in "${olds[@]}"; do [[ "$_ANFS_P" != "$old"/* ]] || { into=true; break; }; done
     fi
     if $into; then
-      rm -f -- "$PPM_ROOT/$rel" && PPM_GONE_REMOVED=$((PPM_GONE_REMOVED + 1))
+      rm -f -- "$_PPM_ROOT/$rel" && PPM_GONE_REMOVED=$((PPM_GONE_REMOVED + 1))
     else
       PPM_GONE_LEFT+=("$rel")
     fi
@@ -840,11 +840,11 @@ _remove_gone_links() {
 # The directories ppm made that a removed layer's links sat in, now empty: gone (ppm_prune_dirs,
 # lib/ppm/core.sh; anfs-ii85). Read from its tracker, before it is dropped.
 _ppm_prune_layer_dirs() {
-  declare -F ppm_prune_dirs >/dev/null && [[ -n "${PPM_ROOT_REL+x}" ]] || return 0
+  declare -F ppm_prune_dirs >/dev/null && [[ -n "${_PPM_ROOT_REL+x}" ]] || return 0
   local rel
   local -a dirs=()
   while IFS= read -r rel; do
-    [[ "$rel" != */* ]] || dirs+=("$PPM_ROOT_REL${rel%/*}")
+    [[ "$rel" != */* ]] || dirs+=("$_PPM_ROOT_REL${rel%/*}")
   done < <(meta_installed_files "$1" "$2"; meta_installed_links "$1" "$2" | cut -f1)
   [[ ${#dirs[@]} -eq 0 ]] || ppm_prune_dirs "${dirs[@]}"
 }
@@ -908,7 +908,7 @@ _ppm_callback_invoke() {
 }
 
 # How ppm runs a handler (anfs_callback_invoke calls this in a subshell): the handler is a function
-# of the registering package's install.sh, sourced like a hook with PPM_CURRENT_PACKAGE set to
+# of the registering package's install.sh, sourced like a hook with _PPM_CURRENT_PACKAGE set to
 # that package. A package that is not installed any more is skipped.
 # Usage: ppm_callback_run <repo/pkg> <function> <event> <repo/pkg>...
 ppm_callback_run() {
@@ -920,7 +920,7 @@ ppm_callback_run() {
     debug "Skipping $qualified's callback $fn: not installed, or no install.sh"
     return 0
   fi
-  PPM_CURRENT_PACKAGE="$qualified"
+  _PPM_CURRENT_PACKAGE="$qualified"
   debug "Calling $qualified's $fn $1 ($(( $# - 1 )) package(s))"
   source "$dir/install.sh"
   if ! declare -f "$fn" >/dev/null; then
@@ -943,14 +943,14 @@ _reload_stowed_libs() {
   [[ -n "$1" ]] || return 0
   while IFS= read -r rel; do
     case "$rel" in
-      .local/lib/ppm.d/*/*.sh) libs=("$PPM_ROOT/$rel") ;;
+      .local/lib/ppm.d/*/*.sh) libs=("$_PPM_ROOT/$rel") ;;
       .local/lib/ppm.d/*/*) continue ;;
-      .local/lib/ppm.d/?*) libs=("$PPM_ROOT/$rel"/*.sh) ;;
+      .local/lib/ppm.d/?*) libs=("$_PPM_ROOT/$rel"/*.sh) ;;
       *) continue ;;
     esac
     for lib in "${libs[@]}"; do
       [[ -f "$lib" ]] || continue
-      debug "Sourcing newly linked library: ${lib#"$PPM_ROOT"/}"
+      debug "Sourcing newly linked library: ${lib#"$_PPM_ROOT"/}"
       source "$lib"
     done
   done <<< "$1"
@@ -985,7 +985,7 @@ _install_declared_deps() {
     ppm_anfs_brew_own $brew_all
     brew_all="$REPLY"
     [[ -z "$PPM_ANFS_LEFT" ]] ||
-      user_message "Not brewed: $PPM_ANFS_LEFT. This anfs runs from $(anfs_display "${ANFS_DISTRO_BIN%/bin}"), not Homebrew: its setup files are there already"
+      user_message "Not brewed: $PPM_ANFS_LEFT. This anfs runs from $(anfs_display "${_ANFS_DISTRO_BIN%/bin}"), not Homebrew: its setup files are there already"
   fi
 
   sys_missing=$(system_pkg_missing $system_all)
@@ -1062,7 +1062,7 @@ _mise_install_declared() {
 # package also installed or declares them. System packages are never removed.
 _remove_installed_deps() {
   local repo="$1" pkg="$2" pkg_dir="$3" manager name uninstall system_names
-  PPM_CURRENT_PACKAGE="$repo/$pkg"
+  _PPM_CURRENT_PACKAGE="$repo/$pkg"
 
   # An extension's own system packages (recorded when it installed them) go with it once no other
   # installed package declares them; the rest, and every package in the home's, are left
@@ -1106,7 +1106,7 @@ _remove_installed_deps() {
       continue
     fi
     ppm_say "Uninstalling $manager:$uninstall"
-    PPM_BREW_UNINSTALLED=true
+    _PPM_BREW_UNINSTALLED=true
     if [[ "$manager" == "cask" ]]; then
       brew uninstall --cask $uninstall </dev/null || user_message "Could not uninstall cask:$uninstall"
     else
@@ -1119,9 +1119,9 @@ _remove_installed_deps() {
 # Usage: _dep_recorded_by_ppm <brew|cask> <name>
 _dep_recorded_by_ppm() {
   local manager="$1" name="$2" tracker qualified
-  for tracker in "$PPM_INSTALLED_DIR"/*/*.yml; do
+  for tracker in "$_PPM_INSTALLED_DIR"/*/*.yml; do
     [[ -f "$tracker" ]] || continue
-    qualified="${tracker#$PPM_INSTALLED_DIR/}"
+    qualified="${tracker#$_PPM_INSTALLED_DIR/}"
     qualified="${qualified%.yml}"
     grep -qxF -- "$name" <<< "$(meta_installed_deps "${qualified%%/*}" "${qualified#*/}" "$manager")" && return 0
   done
@@ -1133,9 +1133,9 @@ _dep_recorded_by_ppm() {
 # Usage: _dep_needed_elsewhere <brew|cask> <name> <repo/pkg to ignore> [gone]
 _dep_needed_elsewhere() {
   local manager="$1" name="$2" self="$3" gone="${4:- }" tracker qualified repo pkg dir
-  for tracker in "$PPM_INSTALLED_DIR"/*/*.yml; do
+  for tracker in "$_PPM_INSTALLED_DIR"/*/*.yml; do
     [[ -f "$tracker" ]] || continue
-    qualified="${tracker#$PPM_INSTALLED_DIR/}"
+    qualified="${tracker#$_PPM_INSTALLED_DIR/}"
     qualified="${qualified%.yml}"
     [[ "$qualified" == "$self" || "$gone" == *" $qualified "* ]] && continue
     repo="${qualified%%/*}"
@@ -1157,13 +1157,13 @@ meta_cleanup_stale() {
   local repo_name="$1" pkg_name="$2" pkg_dir="$3" new_files="$4" new_srcs="${5:-}" old_files old_srcs dest src
   old_files=$(meta_installed_files "$repo_name" "$pkg_name")
   if [[ -n "$old_files" ]]; then
-    anfs_unlink "$pkg_dir" "$PPM_ROOT" <(printf '%s\n' "$old_files" | grep -vxF -f <(printf '%s\n' "$new_files") || true)
+    anfs_unlink "$pkg_dir" "$_PPM_ROOT" <(printf '%s\n' "$old_files" | grep -vxF -f <(printf '%s\n' "$new_files") || true)
   fi
   old_srcs=$(meta_installed_links "$repo_name" "$pkg_name")
   new_srcs=$'\n'$(printf '%s' "$new_srcs" | cut -f1)$'\n'
   while IFS=$'\t' read -r dest src; do
     [[ -n "$dest" ]] || continue
-    case "$new_srcs" in *$'\n'"$dest"$'\n'*) ;; *) anfs_unlink_src "$PPM_ROOT/$dest" "$src" ;; esac
+    case "$new_srcs" in *$'\n'"$dest"$'\n'*) ;; *) anfs_unlink_src "$_PPM_ROOT/$dest" "$src" ;; esac
   done <<< "$old_srcs"
 }
 
@@ -1200,7 +1200,7 @@ _pkg_links() {
   if _pkg_manifest "$1"; then printf '%s' "$ANFS_MF_LINKS"; else package_links "$1/home"; fi
 }
 
-# The whole plan of the current manifest (ANFS_MF_*) of <package_dir>, against PPM_SKIP_FILE: the
+# The whole plan of the current manifest (ANFS_MF_*) of <package_dir>, against _PPM_SKIP_FILE: the
 # links (anfs_link_plan), the copies (anfs_files_plan) and the links out of the tree
 # (anfs_link_src_state), as "<kind><TAB><class><TAB><path>[<TAB><detail>]" lines in _PPM_PLAN, kind
 # link, copy or src (a src line's detail is its src). Returns 2 when the link plan refuses.
@@ -1208,22 +1208,22 @@ _pkg_plan() {
   local home="$1/home" out rc=0 dest src st
   _PPM_PLAN=""
   if [[ -n "$ANFS_MF_LINKS" && -d "$home" ]]; then
-    out=$(anfs_link_plan "$home" "$PPM_ROOT" <(printf '%s' "$ANFS_MF_LINKS") "$PPM_SKIP_FILE") || rc=$?
+    out=$(anfs_link_plan "$home" "$_PPM_ROOT" <(printf '%s' "$ANFS_MF_LINKS") "$_PPM_SKIP_FILE") || rc=$?
     [[ $rc -ne 2 ]] || return 2
     [[ -z "$out" ]] || _PPM_PLAN+=$(printf '%s\n' "$out" | sed 's/^/link	/')$'\n'
   fi
   if [[ -n "$ANFS_MF_COPIES" ]]; then
     rc=0
-    out=$(anfs_files_plan "$home" "$PPM_ROOT" <(printf '%s' "$ANFS_MF_COPIES") "$PPM_SKIP_FILE") || rc=$?
+    out=$(anfs_files_plan "$home" "$_PPM_ROOT" <(printf '%s' "$ANFS_MF_COPIES") "$_PPM_SKIP_FILE") || rc=$?
     [[ $rc -ne 2 ]] || return 2
     [[ -z "$out" ]] || _PPM_PLAN+=$(printf '%s\n' "$out" | sed 's/^/copy	/')$'\n'
   fi
   while IFS=$'\t' read -r dest src; do
     [[ -n "$dest" ]] || continue
-    if grep -qxF -- "$dest" "$PPM_SKIP_FILE"; then
+    if grep -qxF -- "$dest" "$_PPM_SKIP_FILE"; then
       st=skip
     else
-      st=$(anfs_link_src_state "$PPM_ROOT/$dest" "$src")
+      st=$(anfs_link_src_state "$_PPM_ROOT/$dest" "$src")
     fi
     _PPM_PLAN+="src"$'\t'"$st"$'\t'"$dest"$'\t'"$src"$'\n'
   done <<< "$ANFS_MF_SRCS"
@@ -1245,7 +1245,7 @@ _pkg_blocked() {
 }
 
 # Whether <why>, the owner of a link in the way (link.sh's other: "<org>/<path in its source>"), is the
-# same path <rel> of another layer of the package being installed (PPM_CURRENT_PACKAGE): REPLY is
+# same path <rel> of another layer of the package being installed (_PPM_CURRENT_PACKAGE): REPLY is
 # lower (this layer replaces it: a higher layer replaces a file whole), higher (this layer leaves
 # it) or installed (left too). The order is the sources listed in this run (find_package_dirs);
 # when they do not place that layer (its source not listed now: a list being converted, an
@@ -1260,8 +1260,8 @@ _pkg_blocked() {
 _pkg_layer_link() {
   local why="$1" rel="$2" src cur_repo cur_pkg r seen_cur=false seen_src=false tracker
   REPLY=""
-  [[ -n "${PPM_CURRENT_PACKAGE:-}" ]] || return 1
-  cur_repo="${PPM_CURRENT_PACKAGE%%/*}" cur_pkg="${PPM_CURRENT_PACKAGE#*/}"
+  [[ -n "${_PPM_CURRENT_PACKAGE:-}" ]] || return 1
+  cur_repo="${_PPM_CURRENT_PACKAGE%%/*}" cur_pkg="${_PPM_CURRENT_PACKAGE#*/}"
   src="${why%%/*}"
   [[ "$src" != "$cur_repo" && "$why" == "$src/packages/$cur_pkg/home/$rel" ]] || return 1
   if declare -F find_package_dirs >/dev/null; then
@@ -1275,8 +1275,8 @@ _pkg_layer_link() {
       fi
     done < <(find_package_dirs "$cur_pkg" 2>/dev/null)
   fi
-  tracker="${PPM_INSTALLED_DIR:-}/$src/$cur_pkg.yml"
-  [[ -n "${PPM_INSTALLED_DIR:-}" && -f "$tracker" ]] || return 1
+  tracker="${_PPM_INSTALLED_DIR:-}/$src/$cur_pkg.yml"
+  [[ -n "${_PPM_INSTALLED_DIR:-}" && -f "$tracker" ]] || return 1
   # <why> is where the live link points: that layer's own file of <rel>
   REPLY=installed
   _pkg_layer_keep "$src" "$cur_pkg" "$rel"
@@ -1286,8 +1286,8 @@ _pkg_layer_link() {
 # it (anfs-ymo3), so its remove takes the link and nothing else's install drops it.
 # Usage: _pkg_layer_keep <repo> <pkg> <rel>
 _pkg_layer_keep() {
-  local tracker="${PPM_INSTALLED_DIR:-}/$1/$2.yml"
-  [[ -n "${PPM_INSTALLED_DIR:-}" && -f "$tracker" ]] || return 0
+  local tracker="${_PPM_INSTALLED_DIR:-}/$1/$2.yml"
+  [[ -n "${_PPM_INSTALLED_DIR:-}" && -f "$tracker" ]] || return 0
   ! R="$3" yq -e '.files[]? | select(. == strenv(R))' "$tracker" >/dev/null 2>&1 || return 0
   ! ${dry_run:-false} || return 0
   declare -F _tracker_add_file >/dev/null || return 0
@@ -1310,7 +1310,7 @@ _pkg_replaces() {
   name="${why#"$src"/packages/}"
   name="${name%%/home/"$rel"}"
   [[ "$name" != */* ]] || return 1
-  [[ "$src/$name" != "${PPM_CURRENT_PACKAGE:-}" ]] || return 1
+  [[ "$src/$name" != "${_PPM_CURRENT_PACKAGE:-}" ]] || return 1
   while IFS= read -r e; do
     [[ -n "$e" ]] || continue
     if [[ "$e" == "$name" || "$e" == "$src/$name" ]]; then
@@ -1329,8 +1329,8 @@ _pkg_tracker_drop() {
     _tracker_remove_file "$1" "$2" "$3"
     return
   fi
-  local tracker="${PPM_INSTALLED_DIR:-}/$1/$2.yml"
-  [[ -n "${PPM_INSTALLED_DIR:-}" && -f "$tracker" ]] || return 0
+  local tracker="${_PPM_INSTALLED_DIR:-}/$1/$2.yml"
+  [[ -n "${_PPM_INSTALLED_DIR:-}" && -f "$tracker" ]] || return 0
   F="$3" yq -i 'del(.files[] | select(. == strenv(F)))' "$tracker"
 }
 
@@ -1338,19 +1338,19 @@ _pkg_tracker_drop() {
 # home/'s files and directory links, its links out of the tree (links: {src}) and its copies
 # (files:). Everything in the way is listed in one block and nothing is touched unless nothing is
 # in the way, or -f cleared it: a link into the sources deleted, anything else moved to the backup
-# dir (_backup_file). A copy that differs is the user's and never cleared. Files in PPM_SKIP_FILE
+# dir (_backup_file). A copy that differs is the user's and never cleared. Files in _PPM_SKIP_FILE
 # (a higher layer's, or protected) are skipped. A link of a lower layer of the same package (an
 # earlier run's) is replaced, and dropped from that layer's tracker; a higher layer's, or an
 # installed layer's whose source is not listed now, is left (_pkg_layer_link).
 # Sets STOWED_FILES (the links, a directory link as one path) and STOWED_SRCS ("<dest>\t<src>"),
-# globals for the tracker (stow_package must add to PPM_SKIP_FILE in this shell), and adds the mise
+# globals for the tracker (stow_package must add to _PPM_SKIP_FILE in this shell), and adds the mise
 # tomls it linked to PPM_MISE_TOMLS. Returns 1 when something is in the way, 2 when the manifest is
 # invalid (said with ppm_fail). <read>: the manifest is read already (install_single_package).
 # Usage: stow_package <package_dir> [read]
 stow_package() {
   local pkg_dir="$1" home="$1/home" kind class rel why bad="" made="" over=""
   STOWED_FILES="" STOWED_SRCS="" STOWED_HOME=""
-  [[ -n "${PPM_SKIP_FILE:-}" ]] || _reset_skip_file
+  [[ -n "${_PPM_SKIP_FILE:-}" ]] || _reset_skip_file
   if [[ "${2:-}" != read ]] && ! _pkg_manifest "$pkg_dir"; then
     ppm_fail "invalid package.yml, not installed:$(_pkg_manifest_errors)" || true
     return 2
@@ -1365,10 +1365,10 @@ stow_package() {
       link:other)
         if _pkg_blocked "$why"; then bad+="  * $why: $rel"$'\n'
         elif _pkg_layer_link "$why" "$rel"; then
-          if [[ "$REPLY" == lower ]]; then over+="$rel"$'\t'"${why%%/*}"$'\t'"${PPM_CURRENT_PACKAGE#*/}"$'\n'
+          if [[ "$REPLY" == lower ]]; then over+="$rel"$'\t'"${why%%/*}"$'\t'"${_PPM_CURRENT_PACKAGE#*/}"$'\n'
           else _skip_add "${why%%/*}" "$rel"; fi
         elif _pkg_replaces "$pkg_dir" "$why" "$rel"; then over+="$rel"$'\t'"$REPLY"$'\n'
-        elif ${force:-false}; then rm -f -- "$PPM_ROOT/$rel"
+        elif ${force:-false}; then rm -f -- "$_PPM_ROOT/$rel"
         else bad+="  * existing target is stowed to a different package: $rel => $why"$'\n'; fi
         ;;
       link:conflict|"copy:in the way")
@@ -1384,7 +1384,7 @@ stow_package() {
   done <<< "$_PPM_PLAN"
   if [[ -n "$bad" ]]; then
     printf 'WARNING! stowing %s would cause conflicts:\n%sAll operations aborted. (ppm install -f moves them aside)\n' \
-      "${PPM_CURRENT_PACKAGE:-$pkg_dir}" "$bad" >&2
+      "${_PPM_CURRENT_PACKAGE:-$pkg_dir}" "$bad" >&2
     return 1
   fi
   # The directories placing these will make, recorded as ppm's once made (ppm_dirs_made)
@@ -1393,36 +1393,36 @@ stow_package() {
     [[ "$rel" == */* && "$class" != skip ]] || continue
     parents="$parents${rel%/*}"$'\n'
   done <<< "$_PPM_PLAN"
-  if [[ -n "$parents" && -n "${PPM_ROOT_REL+x}" ]] && declare -F ppm_dirs_missing >/dev/null; then
+  if [[ -n "$parents" && -n "${_PPM_ROOT_REL+x}" ]] && declare -F ppm_dirs_missing >/dev/null; then
     while IFS= read -r rel; do
-      [[ -z "$rel" ]] || made="$made$(ppm_dirs_missing "$PPM_ROOT_REL$rel")"$'\n'
+      [[ -z "$rel" ]] || made="$made$(ppm_dirs_missing "$_PPM_ROOT_REL$rel")"$'\n'
     done < <(printf '%s' "$parents" | sort -u)
   fi
   # A lower layer's links this one replaces, and a package's that replaces: names: no longer theirs
   local name
   while IFS=$'\t' read -r rel why name; do
     [[ -n "$rel" ]] || continue
-    rm -f -- "$PPM_ROOT/$rel"
+    rm -f -- "$_PPM_ROOT/$rel"
     _pkg_tracker_drop "$why" "$name" "$rel"
   done <<< "$over"
 
   if [[ -n "$ANFS_MF_LINKS" && -d "$home" ]]; then
-    anfs_link_apply "$home" "$PPM_ROOT" <(printf '%s' "$ANFS_MF_LINKS") "$PPM_SKIP_FILE" >/dev/null || return 1
+    anfs_link_apply "$home" "$_PPM_ROOT" <(printf '%s' "$ANFS_MF_LINKS") "$_PPM_SKIP_FILE" >/dev/null || return 1
   fi
   if [[ -n "$ANFS_MF_COPIES" ]]; then
-    anfs_files_apply "$home" "$PPM_ROOT" <(printf '%s' "$ANFS_MF_COPIES") "$PPM_SKIP_FILE" >/dev/null || return 1
+    anfs_files_apply "$home" "$_PPM_ROOT" <(printf '%s' "$ANFS_MF_COPIES") "$_PPM_SKIP_FILE" >/dev/null || return 1
   fi
   while IFS=$'\t' read -r kind class rel why; do
     [[ "$kind" == src && "$class" != skip ]] || continue
     if [[ "$class" == invalid ]]; then
-      ppm_fail "invalid link $PPM_ROOT_DISP/$rel, skipped: $why" || true
+      ppm_fail "invalid link $_PPM_ROOT_DISP/$rel, skipped: $why" || true
       continue
     fi
     STOWED_SRCS+="$rel"$'\t'"$why"$'\n'
     case "$class" in
       ok) ;;
-      "missing src") echo "  missing src $PPM_ROOT_DISP/$rel -> $why (not linked)" ;;
-      *) anfs_link_one "$why" "$PPM_ROOT/$rel" || return 1 ;;
+      "missing src") echo "  missing src $_PPM_ROOT_DISP/$rel -> $why (not linked)" ;;
+      *) anfs_link_one "$why" "$_PPM_ROOT/$rel" || return 1 ;;
     esac
   done <<< "$_PPM_PLAN"
 
@@ -1431,7 +1431,7 @@ stow_package() {
   fi
 
   # What this layer placed, for the tracker and for the layers below it
-  STOWED_FILES=$(printf '%s' "$ANFS_MF_LINKS" | grep -vxF -f "$PPM_SKIP_FILE" || true)
+  STOWED_FILES=$(printf '%s' "$ANFS_MF_LINKS" | grep -vxF -f "$_PPM_SKIP_FILE" || true)
   _skip_add_placed
   _collect_mise_tomls "$home" "$STOWED_FILES"
 }
@@ -1471,15 +1471,15 @@ unstow_package() {
   elif _pkg_manifest "$pkg_dir"; then
     files="$ANFS_MF_LINKS" srcs="$ANFS_MF_SRCS"
   elif [[ -d "$pkg_dir/home" ]]; then
-    anfs_unlink_tree "$pkg_dir/home" "$PPM_ROOT"
+    anfs_unlink_tree "$pkg_dir/home" "$_PPM_ROOT"
   fi
   # the tracker's files even when the package ships no home/ any more (a version emptied to its
   # install.sh): its links into where home/ was still go, dangling as they are
   if [[ -n "$files" ]]; then
-    anfs_unlink "$pkg_dir/home" "$PPM_ROOT" <(printf '%s\n' "$files")
+    anfs_unlink "$pkg_dir/home" "$_PPM_ROOT" <(printf '%s\n' "$files")
   fi
   while IFS=$'\t' read -r dest src; do
-    [[ -z "$dest" ]] || anfs_unlink_src "$PPM_ROOT/$dest" "$src"
+    [[ -z "$dest" ]] || anfs_unlink_src "$_PPM_ROOT/$dest" "$src"
   done <<< "$srcs"
   # the home's links to the root's files (_ppm_home_places)
   if ppm_extensions; then
@@ -1490,42 +1490,42 @@ unstow_package() {
   return 0
 }
 
-# Start PPM_SKIP_FILE again from the user-protected baseline (files `ppm file protect` detached).
+# Start _PPM_SKIP_FILE again from the user-protected baseline (files `ppm file protect` detached).
 # stow_package skips what it lists, under -f too, so protected files are never touched. Each layer
 # adds what it placed, so a lower layer of the same name skips what a higher one linked.
 _reset_skip_file() {
-  if [[ -z "${PPM_SKIP_FILE:-}" ]]; then
-    PPM_SKIP_FILE=$(mktemp "${TMPDIR:-/tmp}/ppm-skip.XXXXXX")
+  if [[ -z "${_PPM_SKIP_FILE:-}" ]]; then
+    _PPM_SKIP_FILE=$(mktemp "${TMPDIR:-/tmp}/ppm-skip.XXXXXX")
   fi
-  _protected_list > "$PPM_SKIP_FILE"
-  if [[ -z "${PPM_SKIP_BY:-}" ]]; then
-    PPM_SKIP_BY=$(mktemp "${TMPDIR:-/tmp}/ppm-skip-by.XXXXXX")
+  _protected_list > "$_PPM_SKIP_FILE"
+  if [[ -z "${_PPM_SKIP_BY:-}" ]]; then
+    _PPM_SKIP_BY=$(mktemp "${TMPDIR:-/tmp}/ppm-skip-by.XXXXXX")
   fi
-  : > "$PPM_SKIP_BY"
+  : > "$_PPM_SKIP_BY"
 }
 
 # Skip <rel> for the rest of the name's layers, as <source>'s (a higher or installed layer's link
 # the current one leaves). Usage: _skip_add <source> <rel>
 _skip_add() {
-  printf '%s\n' "$2" >> "$PPM_SKIP_FILE"
-  [[ -z "${PPM_SKIP_BY:-}" ]] || printf '%s\t%s\n' "$2" "$1" >> "$PPM_SKIP_BY"
+  printf '%s\n' "$2" >> "$_PPM_SKIP_FILE"
+  [[ -z "${_PPM_SKIP_BY:-}" ]] || printf '%s\t%s\n' "$2" "$1" >> "$_PPM_SKIP_BY"
 }
 
 # What the current manifest (ANFS_MF_*) placed, not skipped: skipped by the layers after it, as the
-# current layer's (PPM_CURRENT_PACKAGE)
+# current layer's (_PPM_CURRENT_PACKAGE)
 _skip_add_placed() {
-  local placed rel src="${PPM_CURRENT_PACKAGE%%/*}"
+  local placed rel src="${_PPM_CURRENT_PACKAGE%%/*}"
   placed=$({ printf '%s' "$ANFS_MF_LINKS$ANFS_MF_COPIES"; printf '%s' "$ANFS_MF_SRCS" | cut -f1; } |
-    grep -vxF -f "$PPM_SKIP_FILE" || true)
+    grep -vxF -f "$_PPM_SKIP_FILE" || true)
   [[ -n "$placed" ]] || return 0
-  printf '%s\n' "$placed" >> "$PPM_SKIP_FILE"
-  [[ -n "${PPM_SKIP_BY:-}" && -n "$src" ]] || return 0
+  printf '%s\n' "$placed" >> "$_PPM_SKIP_FILE"
+  [[ -n "${_PPM_SKIP_BY:-}" && -n "$src" ]] || return 0
   while IFS= read -r rel; do
-    [[ -z "$rel" ]] || printf '%s\t%s\n' "$rel" "$src" >> "$PPM_SKIP_BY"
+    [[ -z "$rel" ]] || printf '%s\t%s\n' "$rel" "$src" >> "$_PPM_SKIP_BY"
   done <<< "$placed"
 }
 
-# Before the current layer (PPM_CURRENT_PACKAGE) plans: the skip list's entries that are its own
+# Before the current layer (_PPM_CURRENT_PACKAGE) plans: the skip list's entries that are its own
 # (a lower layer installed before it in this run left its link) or a lower layer's (one placed
 # before it: the lists place that layer below) come off, so the plan keeps its own link and
 # replaces a lower one's (_pkg_layer_link). Resolve puts the layers of a name highest first, but
@@ -1533,8 +1533,8 @@ _skip_add_placed() {
 # `anfs`: lcuser/anfs): the lower layer's skip then hid the higher's own link, its tracker lost it
 # and the stale-link cleanup removed it (anfs-ymo3, anfs-khyn's run 4). Protected paths stay.
 _skip_release() {
-  [[ -n "${PPM_SKIP_BY:-}" && -s "$PPM_SKIP_BY" && -n "${PPM_CURRENT_PACKAGE:-}" ]] || return 0
-  local cur="${PPM_CURRENT_PACKAGE%%/*}" pkg="${PPM_CURRENT_PACKAGE#*/}" rel src r seen=false
+  [[ -n "${_PPM_SKIP_BY:-}" && -s "$_PPM_SKIP_BY" && -n "${_PPM_CURRENT_PACKAGE:-}" ]] || return 0
+  local cur="${_PPM_CURRENT_PACKAGE%%/*}" pkg="${_PPM_CURRENT_PACKAGE#*/}" rel src r seen=false
   local lower=" " drop="" keep=""
   # the sources below the current one, in the lists' order (none placed: only its own come off)
   if declare -F find_package_dirs >/dev/null; then
@@ -1548,24 +1548,24 @@ _skip_release() {
     [[ -n "$rel" ]] || continue
     if [[ "$src" == "$cur" || "$lower" == *" $src "* ]]; then drop="$drop$rel"$'\n'
     else keep="$keep$rel"$'\t'"$src"$'\n'; fi
-  done < "$PPM_SKIP_BY"
+  done < "$_PPM_SKIP_BY"
   [[ -n "$drop" ]] || return 0
   # what is protected, or another layer still holds, stays skipped
   drop=$(printf '%s' "$drop" | grep -vxF -f <(_protected_list; printf '%s' "$keep" | cut -f1) || true)
   [[ -n "$drop" ]] || return 0
   local tmp
-  tmp=$(grep -vxF -f <(printf '%s\n' "$drop") "$PPM_SKIP_FILE" || true)
-  printf '%s\n' "$tmp" | sed '/^$/d' > "$PPM_SKIP_FILE"
-  printf '%s' "$keep" > "$PPM_SKIP_BY"
+  tmp=$(grep -vxF -f <(printf '%s\n' "$drop") "$_PPM_SKIP_FILE" || true)
+  printf '%s\n' "$tmp" | sed '/^$/d' > "$_PPM_SKIP_FILE"
+  printf '%s' "$keep" > "$_PPM_SKIP_BY"
 }
 
 # The plan stow_package would carry out, for `ppm install -n`: one line per path (links, copies,
 # links out of the tree, and what this platform leaves out), and what -f would do with what is in
-# the way. Adds to PPM_SKIP_FILE as an install would. Returns 1 when the install would stop, or
+# the way. Adds to _PPM_SKIP_FILE as an install would. Returns 1 when the install would stop, or
 # the manifest is invalid.
 plan_package() {
   local pkg_dir="$1" kind class rel why word stop=false p plats
-  [[ -n "${PPM_SKIP_FILE:-}" ]] || _reset_skip_file
+  [[ -n "${_PPM_SKIP_FILE:-}" ]] || _reset_skip_file
   if ! _pkg_manifest "$pkg_dir"; then
     printf '  invalid package.yml: not installed%s\n' "$(_pkg_manifest_errors)"
     return 1
@@ -1601,10 +1601,10 @@ plan_package() {
       src:skip) why="" ;;
       src:invalid) why="$why; skipped" ;;
     esac
-    printf '  %-9s %s%s\n' "$word" "$PPM_ROOT_DISP/$rel" "${why:+  ($why)}"
+    printf '  %-9s %s%s\n' "$word" "$_PPM_ROOT_DISP/$rel" "${why:+  ($why)}"
   done <<< "$_PPM_PLAN"
   while IFS=$'\t' read -r p plats; do
-    [[ -z "$p" ]] || printf '  %-9s %s  (%s)\n' off "$PPM_ROOT_DISP/$p" "$plats"
+    [[ -z "$p" ]] || printf '  %-9s %s  (%s)\n' off "$_PPM_ROOT_DISP/$p" "$plats"
   done <<< "$ANFS_MF_OFF"
   _plan_install_check "$pkg_dir"
   _skip_add_placed
@@ -1629,10 +1629,10 @@ package_links() {
   (cd "$path" && find . \( -type f -o -type l \) ! -name .DS_Store | sed 's|^\./||')
 }
 
-# Move ~/<rel> into $PPM_STATE_HOME/backup/files, recorded in the manifest ("repo/pkg<TAB>rel")
+# Move ~/<rel> into $ANFS_PPM_STATE_HOME/backup/files, recorded in the manifest ("repo/pkg<TAB>rel")
 # against the package being installed.
 _backup_file() {
-  local rel="$1" dir="$PPM_STATE_HOME/backup" dest n=1
+  local rel="$1" dir="$ANFS_PPM_STATE_HOME/backup" dest n=1
   dest="$dir/files/$rel"
   # The first backup of a path is the file that was there before ppm, and the one a restore
   # puts back: a later one is kept beside it, never over it
@@ -1641,10 +1641,10 @@ _backup_file() {
     n=$((n + 1))
   done
   mkdir -p "${dest%/*}"
-  mv "$PPM_ROOT/$rel" "$dest"
+  mv "$_PPM_ROOT/$rel" "$dest"
   [[ "$dest" != "$dir/files/$rel" ]] ||
-    printf '%s\t%s\n' "${PPM_CURRENT_PACKAGE:-}" "$rel" >> "$dir/manifest"
-  user_message "Moved your existing $PPM_ROOT_DISP/$rel aside (-f) to $(_backup_disp "$dest"); removing the package puts it back"
+    printf '%s\t%s\n' "${_PPM_CURRENT_PACKAGE:-}" "$rel" >> "$dir/manifest"
+  user_message "Moved your existing $_PPM_ROOT_DISP/$rel aside (-f) to $(_backup_disp "$dest"); removing the package puts it back"
 }
 
 # <path> with $HOME as ~ (a literal ~: ${p/#$HOME/~} expands it again in bash 5)
@@ -1663,7 +1663,7 @@ _backup_link_target() {
   to=$(readlink "$1")
   case "$to" in
     /*) ;;
-    *) to="$PPM_ROOT/$2"; to="${to%/*}/$(readlink "$1")" ;;
+    *) to="$_PPM_ROOT/$2"; to="${to%/*}/$(readlink "$1")" ;;
   esac
   IFS=/ read -r -a parts <<< "$to"
   for part in "${parts[@]}"; do
@@ -1684,7 +1684,7 @@ _backup_stale() {
   [[ -L "$1" ]] || return 1
   _backup_link_target "$1" "$2"
   local to="$REPLY"
-  if [[ -n "${ANFS_SOURCES_HOME:-}" && "$to" == "$ANFS_SOURCES_HOME"/* ]]; then
+  if [[ -n "${_ANFS_SOURCES_DIR:-}" && "$to" == "$_ANFS_SOURCES_DIR"/* ]]; then
     REPLY="a link into the sources ($(_backup_disp "$to")), ppm's own"
   elif [[ ! -e "$to" ]]; then
     REPLY="a link to $(_backup_disp "$to"), which is not there"
@@ -1699,7 +1699,7 @@ _backup_stale() {
 # <path><suffix> instead, so nothing of the user's is ever dropped.
 # Usage: _backup_restore [repo/pkg] [suffix]
 _backup_restore() {
-  local owner="${1:-}" suffix="${2:-}" dir="$PPM_STATE_HOME/backup"
+  local owner="${1:-}" suffix="${2:-}" dir="$ANFS_PPM_STATE_HOME/backup"
   local manifest="$dir/manifest" kept="" pkg rel src target n
   [[ -f "$manifest" ]] || return 0
 
@@ -1713,18 +1713,18 @@ _backup_restore() {
     [[ -e "$src" || -L "$src" ]] || continue
     if _backup_stale "$src" "$rel"; then
       rm -f "$src"
-      user_message "Dropped the backup of $PPM_ROOT_DISP/$rel, not restored: $REPLY"
+      user_message "Dropped the backup of $_PPM_ROOT_DISP/$rel, not restored: $REPLY"
       continue
     fi
-    target="$PPM_ROOT/$rel"
+    target="$_PPM_ROOT/$rel"
     if [[ -e "$target" || -L "$target" ]]; then
       if [[ -z "$suffix" ]]; then
         kept="$kept$pkg"$'\t'"$rel"$'\n'
         continue
       fi
-      target="$PPM_ROOT/$rel$suffix" n=1
+      target="$_PPM_ROOT/$rel$suffix" n=1
       while [[ -e "$target" || -L "$target" ]]; do
-        target="$PPM_ROOT/$rel$suffix.$n"
+        target="$_PPM_ROOT/$rel$suffix.$n"
         n=$((n + 1))
       done
     fi

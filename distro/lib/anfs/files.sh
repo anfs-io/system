@@ -32,7 +32,7 @@
 #                                    (pid). One held by a dead pid is broken (under <lock>.break,
 #                                    so two breakers never remove a lock just taken). Tries every
 #                                    0.1 s, 100 times by default; 1 when it is held all that time
-#                                    (ANFS_LOCK_WHY "held by pid N"), or at once when it cannot be
+#                                    (_ANFS_LOCK_WHY "held by pid N"), or at once when it cannot be
 #                                    made at all ("in a directory that is not writable")
 #   anfs_unlock <lock dir>           removes it
 #   anfs_write_atomic <file> <text> [mode]
@@ -135,7 +135,7 @@ EOF
 # Usage: anfs_lock <lock dir> [tries]
 anfs_lock() {
   local lock="$1" tries="${2:-100}" i=0 pid me="${BASHPID:-$$}"
-  ANFS_LOCK_WHY=""
+  _ANFS_LOCK_WHY=""
   while [ "$i" -lt "$tries" ]; do
     if mkdir -- "$lock" 2>/dev/null; then
       printf '%s\n' "$me" > "$lock/pid"
@@ -144,7 +144,7 @@ anfs_lock() {
     if [ ! -d "$lock" ]; then
       # not EEXIST: the parent is missing or cannot be written (it may have just been removed:
       # one more try)
-      [ ! -d "${lock%/*}" ] || [ -w "${lock%/*}" ] || { ANFS_LOCK_WHY="in a directory that is not writable"; return 1; }
+      [ ! -d "${lock%/*}" ] || [ -w "${lock%/*}" ] || { _ANFS_LOCK_WHY="in a directory that is not writable"; return 1; }
     else
       pid=$(cat "$lock/pid" 2>/dev/null) || pid=""
       case "$pid" in
@@ -170,7 +170,7 @@ anfs_lock() {
     i=$((i + 1))
     sleep 0.1
   done
-  ANFS_LOCK_WHY="held${pid:+ by pid $pid}"
+  _ANFS_LOCK_WHY="held${pid:+ by pid $pid}"
   return 1
 }
 

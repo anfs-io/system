@@ -59,8 +59,8 @@ ROWS = {
 }.freeze
 
 # core's checkout: beside the ui (containers/ui), or where the test command mounts it (/core, the
-# docs at ANFS_UI_DOCS_DIR=/core/docs); nil when neither has it
-docs = ENV.fetch("ANFS_UI_DOCS_DIR", nil)
+# docs at _ANFS_UI_DOCS_DIR=/core/docs); nil when neither has it
+docs = ENV.fetch("_ANFS_UI_DOCS_DIR", nil)
 CORE = [docs && File.dirname(docs), File.expand_path("../../..", __dir__)].compact.find do |dir|
   File.file?(File.join(dir, "AGENTS.md"))
 end

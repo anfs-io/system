@@ -51,9 +51,9 @@ source "$lib/sections.sh"
 CLI_TOOL=$tool CLI_VERSION=1.0.0
 anfs_section_declare
 section_default() { printf '%s\n' '$def'; }
-section_questions() { local q='$qs'; printf '%s\n' "\${q//__DEFAULT__/\${ANFS_SECTION_DEFAULT:-null}}"; }
+section_questions() { local q='$qs'; printf '%s\n' "\${q//__DEFAULT__/\${_ANFS_SECTION_DEFAULT:-null}}"; }
 section_value() {
-  A="\$1" D="\${ANFS_SECTION_DEFAULT:-null}" yq -n -o json -I=0 '(strenv(A) | from_json) as \$a | (strenv(D) | from_json) as \$d | $expr'
+  A="\$1" D="\${_ANFS_SECTION_DEFAULT:-null}" yq -n -o json -I=0 '(strenv(A) | from_json) as \$a | (strenv(D) | from_json) as \$d | $expr'
 }
 cli_standard
 cli_dispatch "\$@"

@@ -38,10 +38,10 @@ GRAFANA_ANONYMOUS=false
 GRAFANA_ROOT_URL=https://<host>.<tailnet>.ts.net/grafana/
 GRAFANA_SERVE_FROM_SUB_PATH=true
 GRAFANA_AUTH_PROXY=true
-ANFS_UI_OPERATORS=you@example.com        # tailnet logins, comma-separated: Grafana Admins
+_ANFS_UI_OPERATORS=you@example.com        # tailnet logins, comma-separated: Grafana Admins
 ```
 
-`tsm serve ls` shows your host's name. `ANFS_UI_OPERATORS` is the same list the ui uses for its
+`tsm serve ls` shows your host's name. `_ANFS_UI_OPERATORS` is the same list the ui uses for its
 operators: keep the ui's `local.env` the same. Then:
 
 ```sh

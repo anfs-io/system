@@ -3,8 +3,8 @@
 # then runs CMD in the space's directory, ANFS_SPACE its id, with CMD's exit status. auto does what
 # wsm ls calls incomplete or stale, said; ask links silently, asks at a terminal before a clone or
 # the coordinator's setup, names them with none; off does nothing. on_enter is a setting: wsm's
-# default (ask), the machine's default (WSM_ON_ENTER), the root space, each space down, the
-# machine's override (WSM_ON_ENTER_OVERRIDE). wsm cd runs it once there; each completion that did
+# default (ask), the machine's default (ANFS_WSM_ON_ENTER), the root space, each space down, the
+# machine's override (ANFS_WSM_ON_ENTER_OVERRIDE). wsm cd runs it once there; each completion that did
 # something is an event, space.completed.
 # Run: bats packages/wsm/tests/run.bats
 
@@ -13,7 +13,7 @@ bats_require_minimum_version 1.5.0
 
 setup() {
   wsm_setup
-  unset WSM_ON_ENTER WSM_ON_ENTER_OVERRIDE ANFS_TEST_TERMINAL ANFS_TEST_GUM
+  unset ANFS_WSM_ON_ENTER ANFS_WSM_ON_ENTER_OVERRIDE _ANFS_TEST_TERMINAL _ANFS_TEST_GUM
   mksource acme >/dev/null
   BARE=$(mkbare app)
   SP="$ORGS/acme/spaces"
@@ -70,12 +70,12 @@ completed() { cat "$EVF"/*.jsonl 2>/dev/null | grep '"type":"io.anfs.space.compl
 @test "ask at a terminal: shows the clone and asks; yes clones, no leaves it" {
   incomplete ask
   cd "$SP"
-  run --separate-stderr env ANFS_TEST_TERMINAL=1 "$WSM" exec <<< n
+  run --separate-stderr env _ANFS_TEST_TERMINAL=1 "$WSM" exec <<< n
   [ "$status" -eq 0 ]
   [[ "$stderr" == *"acme is incomplete (wsm ls): clone app"* && "$stderr" == *"Complete acme? [y/N]"* ]] || { echo "$stderr"; false; }
   [ "${lines[0]}" = "wsm: acme: linked 1 file" ] || { echo "$output"; false; }
   [ ! -e "$SP/app" ]
-  run --separate-stderr env ANFS_TEST_TERMINAL=1 "$WSM" exec <<< y
+  run --separate-stderr env _ANFS_TEST_TERMINAL=1 "$WSM" exec <<< y
   [ "$status" -eq 0 ]
   [ "$output" = "wsm: acme: cloned app" ] || { echo "$output"; false; }
   [ -d "$SP/app/.git" ]
@@ -91,7 +91,7 @@ completed() { cat "$EVF"/*.jsonl 2>/dev/null | grep '"type":"io.anfs.space.compl
   run wsm exec </dev/null
   [ "$output" = "wsm: acme: not done (on_enter ask, no terminal): record the coordinator's setup (none); wsm install acme does it" ] || { echo "$output"; false; }
   [ "$(ls_field acme state)" = stale ]
-  WSM_ON_ENTER=auto run wsm exec </dev/null
+  ANFS_WSM_ON_ENTER=auto run wsm exec </dev/null
   [ "$output" = "wsm: acme: recorded the coordinator's setup" ] || { echo "$output"; false; }
   [ "$(ls_field acme state)" = ok ]
 }
@@ -149,22 +149,22 @@ completed() { cat "$EVF"/*.jsonl 2>/dev/null | grep '"type":"io.anfs.space.compl
   [[ "$output" == *"on_enter: auto  # acme"* ]] || { echo "$output"; false; }
 }
 
-@test "the machine: WSM_ON_ENTER under every space, WSM_ON_ENTER_OVERRIDE over them" {
+@test "the machine: ANFS_WSM_ON_ENTER under every space, ANFS_WSM_ON_ENTER_OVERRIDE over them" {
   incomplete
   cd "$SP"
-  WSM_ON_ENTER=auto run wsm exec -n
+  ANFS_WSM_ON_ENTER=auto run wsm exec -n
   [ "${lines[0]}" = "acme: on_enter auto (machine)" ] || { echo "$output"; false; }
   echo 'wsm: {on_enter: ask}' >> "$BATS_TEST_TMPDIR/srcs/acme/spaces/space.yml"
-  WSM_ON_ENTER=auto run wsm exec -n
+  ANFS_WSM_ON_ENTER=auto run wsm exec -n
   [ "${lines[0]}" = "acme: on_enter ask (acme)" ] || { echo "$output"; false; }
-  WSM_ON_ENTER_OVERRIDE=off run wsm exec </dev/null
+  ANFS_WSM_ON_ENTER_OVERRIDE=off run wsm exec </dev/null
   [ -z "$output" ] && [ ! -e "$SP/a.md" ]
   run wsm show acme
   [[ "$output" == *"on_enter: ask  # acme"* ]] || { echo "$output"; false; }
-  WSM_ON_ENTER_OVERRIDE=off run wsm show acme
-  [[ "$output" == *"on_enter: \"off\"  # WSM_ON_ENTER_OVERRIDE (the environment)"* ]] || { echo "$output"; false; }
+  ANFS_WSM_ON_ENTER_OVERRIDE=off run wsm show acme
+  [[ "$output" == *"on_enter: \"off\"  # ANFS_WSM_ON_ENTER_OVERRIDE (the environment)"* ]] || { echo "$output"; false; }
   # a value that is no choice: warned about, left out (the layer below stands)
-  WSM_ON_ENTER_OVERRIDE=sometimes run wsm exec -n
+  ANFS_WSM_ON_ENTER_OVERRIDE=sometimes run wsm exec -n
   [[ "$output" == *"wsm.on_enter: sometimes is not one of auto, ask, off"* && "$output" == *"acme: on_enter ask (acme)"* ]] || { echo "$output"; false; }
 }
 

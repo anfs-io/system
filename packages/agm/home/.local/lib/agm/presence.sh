@@ -6,13 +6,13 @@
 # What agm knows of an agent in a job:
 #   - its lifecycle hooks (agm hook run, every harness's adapter): before-edit's path, and start's
 #     directory, in a job (organizations/<org>/jobs/<job>, core's anfs_job_dir) note the session there, a file
-#     each: $AGM_STATE_HOME/presence/<job>/<actor>, one line `<actor> TAB <epoch> TAB <path>`,
+#     each: $ANFS_AGM_STATE_HOME/presence/<job>/<actor>, one line `<actor> TAB <epoch> TAB <path>`,
 #     written again at each; stop (the session's end) takes its files away, in every job, wherever
 #     its directory is; agm session remove those of the session it stops. The actor is who acts
-#     (ANFS_ACTOR, agm:<AGM_SESSION_NAME> in a session agm started, else the harnesses'
+#     (ANFS_ACTOR, agm:<ANFS_AGM_SESSION_NAME> in a session agm started, else the harnesses'
 #     declarations: lib/anfs/actors.sh, <kind>:<8 of its session id>)
 #   - the headless sessions anfsd started for the job (their records' job, not ended): job.sh
-# A noted session counts as working for AGM_JOB_AGENT_IDLE seconds after its last note: the window
+# A noted session counts as working for ANFS_AGM_JOB_AGENT_IDLE seconds after its last note: the window
 # is only for a session that died without its stop; older files are taken away when the job's are
 # read. agm job remove takes the job's; agm job update's rename finds none (it refuses while one is).
 #
@@ -43,8 +43,8 @@ _agm_presence_job() {
 _agm_presence_actor() {
   local k
   if [[ -n "${ANFS_ACTOR:-}" ]]; then REPLY="$ANFS_ACTOR"; return 0; fi
-  if [[ -n "${AGM_SESSION_NAME:-}" ]]; then REPLY="agm:$AGM_SESSION_NAME"; return 0; fi
-  if declare -F anfs_actors_load >/dev/null || source "$ANFS_LIB_DIR/actors.sh" 2>/dev/null; then
+  if [[ -n "${ANFS_AGM_SESSION_NAME:-}" ]]; then REPLY="agm:$ANFS_AGM_SESSION_NAME"; return 0; fi
+  if declare -F anfs_actors_load >/dev/null || source "$_ANFS_LIB_DIR/actors.sh" 2>/dev/null; then
     anfs_actors_load 2>/dev/null || true
     for k in "${ANFS_ACTOR_KINDS[@]}"; do
       anfs_actor_of "$k" && return 0
@@ -56,7 +56,7 @@ _agm_presence_actor() {
 # The file of <actor> in <job>'s notes, into REPLY
 _agm_presence_file() {
   local key="${2//[^A-Za-z0-9._-]/_}"
-  REPLY="$AGM_STATE_HOME/presence/$1/$key"
+  REPLY="$ANFS_AGM_STATE_HOME/presence/$1/$key"
 }
 
 _agm_presence_note() {
@@ -76,7 +76,7 @@ _agm_presence_end() {
   local actor="${1:-}" f
   if [[ -z "$actor" ]]; then _agm_presence_actor; actor="$REPLY"; fi
   _agm_presence_file x "$actor"
-  for f in "$AGM_STATE_HOME/presence"/*/"${REPLY##*/}"; do
+  for f in "$ANFS_AGM_STATE_HOME/presence"/*/"${REPLY##*/}"; do
     [[ -f "$f" ]] || continue
     rm -f -- "$f" 2>/dev/null || true
     rmdir -- "${f%/*}" 2>/dev/null || true
@@ -85,9 +85,9 @@ _agm_presence_end() {
 }
 
 _agm_presence_rows() {
-  local job="$1" f actor at path idle="${AGM_JOB_AGENT_IDLE:-1800}" now="${AGM_NOW:-$EPOCHSECONDS}"
+  local job="$1" f actor at path idle="${ANFS_AGM_JOB_AGENT_IDLE:-1800}" now="${_AGM_NOW:-$EPOCHSECONDS}"
   [[ "$idle" =~ ^[0-9]+$ ]] || idle=1800
-  for f in "$AGM_STATE_HOME/presence/$job"/*; do
+  for f in "$ANFS_AGM_STATE_HOME/presence/$job"/*; do
     [[ -f "$f" ]] || continue
     IFS=$'\t' read -r actor at path < "$f" 2>/dev/null || true
     if [[ ! "$at" =~ ^[0-9]+$ ]] || (( now - at >= idle )); then
@@ -96,10 +96,10 @@ _agm_presence_rows() {
     fi
     printf '%s\t%s\t%s\n' "$actor" "$(( now - at ))" "$path"
   done
-  rmdir -- "$AGM_STATE_HOME/presence/$job" 2>/dev/null || true
+  rmdir -- "$ANFS_AGM_STATE_HOME/presence/$job" 2>/dev/null || true
 }
 
 _agm_presence_remove() {
   [[ -n "$1" && "$1" != */* && "$1" != .* ]] || return 0
-  rm -rf -- "${AGM_STATE_HOME:?}/presence/$1"
+  rm -rf -- "${ANFS_AGM_STATE_HOME:?}/presence/$1"
 }

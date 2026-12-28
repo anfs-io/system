@@ -1,7 +1,7 @@
 # What coordinator.bats, listen.bats and listen-idle.bats share: agm and wsm from this checkout, a
 # space acme (wsm's, installed from a test source: wsm's helper.bash) with a lease, holders (`sleep`
 # processes), listeners (agm __listen) in the background with their output, exit status and pid in
-# files, events emitted into acme, the fake clock (lease.sh's ANFS_LEASE_NOW) and waits on a
+# files, events emitted into acme, the fake clock (lease.sh's _ANFS_LEASE_NOW) and waits on a
 # condition. PATH is a bin of links (bash, yq, and wsm: agm calls wsm ls --json) first, then the
 # system's directories, nothing else: no ppm, no session host, no harness.
 
@@ -10,7 +10,7 @@ load ../../wsm/tests/helper
 # agm and wsm from this checkout (wsm_setup's WSM is the calling package's: set again), the bin
 agm_setup() {
   wsm_setup
-  unset "${!AGM_@}"
+  unset "${!ANFS_AGM_@}"
   WSM="$(cd "$BATS_TEST_DIRNAME/../../wsm/home/.local/bin" && pwd)/wsm"
   AGM="$(cd "$BATS_TEST_DIRNAME/../home/.local/bin" && pwd)/agm"
   local b="$BATS_TEST_TMPDIR/bin"
@@ -50,7 +50,7 @@ holder() { sleep 1000 3>&- & HP=$!; PIDS+=("$HP"); }
 # clock <epoch>: the fake clock, written whole (a reader never sees it empty)
 clock() {
   printf '%s\n' "$1" > "$CLOCK.new" && mv -f "$CLOCK.new" "$CLOCK"
-  export ANFS_TEST=1 ANFS_LEASE_NOW="@$CLOCK"
+  export _ANFS_TEST=1 _ANFS_LEASE_NOW="@$CLOCK"
 }
 now() { cat "$CLOCK"; }
 # claim [args]: a holder and its claim (C)
@@ -74,7 +74,7 @@ until_() {
 ended() { [[ -s "$T/l$1.rc" ]]; }
 listening() { grep -q "\"listener\":{\"pid\":$(cat "$T/l$1.pid" 2>/dev/null)," "$L/coordinator.json" 2>/dev/null; }
 rc() { cat "$T/l$1.rc"; }
-# The listener's rounds (events.sh's ANFS_EVENT_TICKS: the count its tick writes; one listener at
+# The listener's rounds (events.sh's _ANFS_EVENT_TICKS: the count its tick writes; one listener at
 # a time). a_round [n]: until a round that started after now is done (its lines read, its tick
 # run), or listener n (1) has ended
 ticks() { local n; n=$(cat "$T/ticks" 2>/dev/null) || true; echo "${n:-0}"; }
@@ -84,7 +84,7 @@ a_round() { local n; n=$(ticks); until_ 5 _round_done $(( n + 2 )) "${1:-1}"; }
 emit() {
   local -a vars=(ANFS_ACTOR=acme-agent:91be03aa)
   while [[ "${1:-}" == *=* ]]; do vars+=("$1"); shift; done
-  env "${vars[@]}" bash -c 'source "$ANFS_LIB/paths.sh"; source "$ANFS_LIB_DIR/log.sh"
-    source "$ANFS_LIB_DIR/events.sh"; anfs_event_log --at "$1" "${@:2}"' _ "$SP" "$@"
+  env "${vars[@]}" bash -c 'source "$ANFS_LIB/paths.sh"; source "$_ANFS_LIB_DIR/log.sh"
+    source "$_ANFS_LIB_DIR/events.sh"; anfs_event_log --at "$1" "${@:2}"' _ "$SP" "$@"
 }
 month() { TZ=UTC printf '%(%Y-%m)T' -1; }

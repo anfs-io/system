@@ -14,7 +14,7 @@
 #   by: ["dep:anfs/app"]                anfs/app is installed and depends on it (depends:, a bare
 #                                       name holding every layer of the name)
 #
-# - install adds the run's claim (PPM_CLAIM: manual, or --by's label) to each package it
+# - install adds the run's claim (_PPM_CLAIM: manual, or --by's label) to each package it
 #   was asked for, and dep:<layer> to each dependency of a layer it resolved, the ones already
 #   installed and left as they are included.
 # - remove drops the run's claim and removes a layer only when nobody else asks for it. A manual
@@ -26,13 +26,13 @@
 # Not the bootstrap set: bash 5 (ppm re-execs under it). Needs lib/anfs/record.sh and packages.sh.
 
 # The claim this run makes on what it is asked to install or remove (bin/ppm: --by)
-PPM_CLAIM="${PPM_CLAIM:-manual}"
-[[ "$PPM_CLAIM" != hand ]] || PPM_CLAIM=manual
+_PPM_CLAIM="${_PPM_CLAIM:-manual}"
+[[ "$_PPM_CLAIM" != hand ]] || _PPM_CLAIM=manual
 
 # What a tracker with no by: reads as when this run adds a claim to it: manual, or nobody when
-# PPM_MISSING_BY=none: such a tracker is then the run's claim's alone (anfs's one-time migration of
+# _PPM_MISSING_BY=none: such a tracker is then the run's claim's alone (anfs's one-time migration of
 # its stack records sets it, so what a stack installed itself is still removed with it).
-_ppm_by_missing() { [[ "${PPM_MISSING_BY:-manual}" == none ]] || echo manual; }
+_ppm_by_missing() { [[ "${_PPM_MISSING_BY:-manual}" == none ]] || echo manual; }
 
 # --- Reading --------------------------------------------------------------------------------------
 
@@ -43,19 +43,19 @@ _ppm_by_load() {
   declare -gA PPM_BY_OF=()
   local -a trackers=()
   local t file by
-  for t in "$PPM_INSTALLED_DIR"/*/*.yml; do
-    [[ -f "$t" && "${t%/*}" != "$PPM_INSTALLED_DIR" ]] && trackers+=("$t")
+  for t in "$_PPM_INSTALLED_DIR"/*/*.yml; do
+    [[ -f "$t" && "${t%/*}" != "$_PPM_INSTALLED_DIR" ]] && trackers+=("$t")
   done
   [[ ${#trackers[@]} -gt 0 ]] || return 0
   while IFS=$'\t' read -r file by; do
     [[ -n "$file" ]] || continue
-    file="${file#"$PPM_INSTALLED_DIR"/}"
+    file="${file#"$_PPM_INSTALLED_DIR"/}"
     PPM_BY_OF[${file%.yml}]="${by#=}"
   done < <(yq -N -r 'filename + "\t=" + ((.by // (select(has("version")) | ["manual"]) // []) | map(sub("^hand$"; "manual")) | unique | join(" "))' \
     "${trackers[@]}" 2>/dev/null)
   # A tracker yq could not read: as before by:, manual
   for t in "${trackers[@]}"; do
-    file="${t#"$PPM_INSTALLED_DIR"/}" file="${file%.yml}"
+    file="${t#"$_PPM_INSTALLED_DIR"/}" file="${file%.yml}"
     [[ -n "${PPM_BY_OF[$file]+x}" ]] || PPM_BY_OF[$file]=manual
   done
 }
@@ -132,17 +132,17 @@ _ppm_by_left() {
 # --- Installing -----------------------------------------------------------------------------------
 
 # The claims this install makes, after resolve_deps and before _drop_satisfied_deps:
-# PPM_BY_FOR[repo/pkg]=" claim ... ": PPM_CLAIM on each layer of what was asked for
+# PPM_BY_FOR[repo/pkg]=" claim ... ": _PPM_CLAIM on each layer of what was asked for
 # (EXPANDED_PACKAGES), dep:<layer> on each layer a resolved layer depends on.
 _ppm_by_plan() {
   declare -gA PPM_BY_FOR=()
-  PPM_BY_WRITTEN=" "
+  _PPM_BY_WRITTEN=" "
   local i j layer name spec d
   for i in "${!RESOLVE_ORDER[@]}"; do
     layer="${RESOLVE_ORDER[$i]}" name="${layer##*/}"
     for spec in "${EXPANDED_PACKAGES[@]}"; do
       if [[ "$spec" == "$layer" || ( "$spec" != */* && "$spec" == "$name" ) ]]; then
-        _ppm_by_add "$layer" "$PPM_CLAIM"
+        _ppm_by_add "$layer" "$_PPM_CLAIM"
       fi
     done
     while IFS= read -r d; do
@@ -164,7 +164,7 @@ _ppm_by_add() {
 # The claims this run adds to <org>/<pkg> (meta_mark_installed), one per line
 _ppm_by_new() {
   [[ -n "${PPM_BY_FOR[$1]+x}" ]] || return 0
-  PPM_BY_WRITTEN+="$1 "
+  _PPM_BY_WRITTEN+="$1 "
   printf '%s\n' ${PPM_BY_FOR[$1]}
 }
 
@@ -173,7 +173,7 @@ _ppm_by_apply_kept() {
   local q t c
   [[ -n "${PPM_BY_FOR[*]+x}" ]] || return 0
   for q in "${!PPM_BY_FOR[@]}"; do
-    [[ "${PPM_BY_WRITTEN:- }" != *" $q "* ]] || continue
+    [[ "${_PPM_BY_WRITTEN:- }" != *" $q "* ]] || continue
     t=$(_tracker_path "${q%%/*}" "${q#*/}")
     [[ -f "$t" ]] || continue
     for c in ${PPM_BY_FOR[$q]}; do
@@ -184,12 +184,12 @@ _ppm_by_apply_kept() {
 
 # --- Removing -------------------------------------------------------------------------------------
 
-# Whether <org>/<pkg> may go now, for a remove with PPM_CLAIM. REPLY:
+# Whether <org>/<pkg> may go now, for a remove with _PPM_CLAIM. REPLY:
 #   remove  nobody else asks (or -f: PPM_DECIDE_MSG says who still asked and what it breaks)
 #   keep    others still ask: the claim is dropped and the tracker says who is left; PPM_DECIDE_MSG
 #   refuse  a manual remove of what installed packages depend on, nothing else asking: nothing
 #           changed; PPM_DECIDE_MSG names them
-# A plan (-n: dry_run) decides the same, the layers it has planned so far (PPM_PLAN_GONE, remover's)
+# A plan (-n: dry_run) decides the same, the layers it has planned so far (_PPM_PLAN_GONE, remover's)
 # counted as gone, and writes nothing.
 # Usage: _ppm_remove_decide <repo> <pkg>
 _ppm_remove_decide() {
@@ -197,7 +197,7 @@ _ppm_remove_decide() {
   PPM_DECIDE_MSG=""
   _ppm_by_load
   _ppm_deps_load
-  _ppm_by_left "$q" "$PPM_CLAIM" "${PPM_PLAN_GONE:- }"
+  _ppm_by_left "$q" "$_PPM_CLAIM" "${_PPM_PLAN_GONE:- }"
   if [[ ${#PPM_LEFT[@]} -eq 0 ]]; then REPLY=remove; return 0; fi
   for c in "${PPM_LEFT[@]}"; do
     if [[ "$c" == dep:* ]]; then deps+=" ${c#dep:}"; else others=true; fi
@@ -208,7 +208,7 @@ _ppm_remove_decide() {
     [[ -z "$deps" ]] || PPM_DECIDE_MSG+=$'\n'"  it breaks what depends on it:$deps"
     return 0
   fi
-  if ! $others && [[ "$PPM_CLAIM" == manual ]]; then
+  if ! $others && [[ "$_PPM_CLAIM" == manual ]]; then
     REPLY=refuse
     PPM_DECIDE_MSG="Not removed: $q is needed by$deps (ppm remove -f $q removes it anyway)"
     return 0
@@ -225,7 +225,7 @@ _ppm_by_csv() { local IFS=,; echo "$*"; }
 # Usage: _ppm_by_drop_dep <org>/<pkg>
 _ppm_by_drop_dep() {
   local t
-  for t in "$PPM_INSTALLED_DIR"/*/*.yml; do
+  for t in "$_PPM_INSTALLED_DIR"/*/*.yml; do
     [[ -f "$t" ]] || continue
     grep -qF -- "dep:$1" "$t" 2>/dev/null || continue
     anfs_record_unclaim "$t" "dep:$1" . manual >/dev/null || ppm_fail "could not drop dep:$1 from $t" || true
@@ -236,7 +236,7 @@ _ppm_by_drop_dep() {
 # Usage: _ppm_by_rename_dep <old repo/pkg> <new repo/pkg>
 _ppm_by_rename_dep() {
   local t
-  for t in "$PPM_INSTALLED_DIR"/*/*.yml; do
+  for t in "$_PPM_INSTALLED_DIR"/*/*.yml; do
     [[ -f "$t" ]] || continue
     grep -qF -- "dep:$1" "$t" 2>/dev/null || continue
     anfs_record_claim "$t" "dep:$2" . manual && anfs_record_unclaim "$t" "dep:$1" . manual >/dev/null ||
@@ -286,9 +286,9 @@ _ppm_software_going() {
       for name in $(meta_installed_deps "${q%%/*}" "${q#*/}" "$m"); do
         [[ " $names " == *" $name "* ]] && continue
         keep=false
-        for t in "$PPM_INSTALLED_DIR"/*/*.yml; do
+        for t in "$_PPM_INSTALLED_DIR"/*/*.yml; do
           [[ -f "$t" ]] || continue
-          other="${t#"$PPM_INSTALLED_DIR"/}" other="${other%.yml}"
+          other="${t#"$_PPM_INSTALLED_DIR"/}" other="${other%.yml}"
           [[ "$gone" != *" $other "* ]] || continue
           if grep -qxF -- "$name" <<< "$(meta_installed_deps "${other%%/*}" "${other#*/}" "$m")"; then keep=true; break; fi
           dir=""
@@ -351,5 +351,5 @@ cmd_prune() {
   _ppm_callback_invoke package.removed "${PPM_REMOVED[@]}"
   _remove_undo_say
   flush_user_messages
-  return "${PPM_REMOVE_RC:-0}"
+  return "${_PPM_REMOVE_RC:-0}"
 }

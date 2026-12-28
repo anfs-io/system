@@ -119,8 +119,8 @@ The organisation is named for the repo's GitHub owner (`you` here); `--as <name>
 yourself. The same can be said with environment variables, easier to paste into a fresh shell:
 
 ```bash
-export ANFS_INSTALL_REPO=git@github.com:you/.anfs
-export ANFS_INSTALL_PACKAGES="anfs/zsh anfs/nvim"
+export _ANFS_INSTALL_REPO=git@github.com:you/.anfs
+export _ANFS_INSTALL_PACKAGES="anfs/zsh anfs/nvim"
 curl -fsSL https://raw.githubusercontent.com/anfs-io/system/refs/heads/main/install.sh | bash
 ```
 

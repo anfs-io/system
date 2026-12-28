@@ -68,9 +68,9 @@ ppm_tidy_renamed() {
   local t q org pkg new dir rank
   ppm_renames_load
   (( ${#PPM_RENAMED_NAME[@]} )) || return 0
-  for t in "$PPM_INSTALLED_DIR"/*/*.yml; do
+  for t in "$_PPM_INSTALLED_DIR"/*/*.yml; do
     [[ -f "$t" ]] || continue
-    q="${t#"$PPM_INSTALLED_DIR"/}" q="${q%.yml}" org="${q%%/*}" pkg="${q#*/}"
+    q="${t#"$_PPM_INSTALLED_DIR"/}" q="${q%.yml}" org="${q%%/*}" pkg="${q#*/}"
     new="${PPM_RENAMED[$q]:-}"
     if [[ -z "$new" ]]; then
       [[ -n "${PPM_RENAMED_NAME[$pkg]:-}" ]] || continue
@@ -89,7 +89,7 @@ ppm_tidy_renamed() {
     fi
     ppm_pkg_fold "$q" "$new"
   done
-  PPM_CURRENT_PACKAGE=""
+  _PPM_CURRENT_PACKAGE=""
 }
 
 # Fold the installed <old> into <new> (the file's header). Usage: ppm_pkg_fold <org>/<old> <org>/<new>
@@ -100,7 +100,7 @@ ppm_pkg_fold() {
   ot=$(_tracker_path "${old%%/*}" "${old#*/}") nt=$(_tracker_path "${new%%/*}" "${new#*/}")
   [[ -f "$ot" ]] || return 0
   [[ ! -f "$nt" ]] || had=true
-  PPM_CURRENT_PACKAGE="$new"
+  _PPM_CURRENT_PACKAGE="$new"
   files=$(meta_installed_files "${old%%/*}" "${old#*/}")
   # its links into where it was (the old package's directories, the stub's now): gone, as a gone
   # package's (a path another installed package records, or anything else there, is left)
@@ -135,12 +135,12 @@ ppm_pkg_fold() {
   # the links: the old one's files the new one has, made again from its home/
   while IFS= read -r rel; do
     [[ -n "$rel" ]] || continue
-    [[ ! -e "$PPM_ROOT/$rel" && ! -L "$PPM_ROOT/$rel" ]] || continue
+    [[ ! -e "$_PPM_ROOT/$rel" && ! -L "$_PPM_ROOT/$rel" ]] || continue
     [[ -e "$ndir/home/$rel" ]] || continue
     relinked+="$rel"$'\n'
   done <<< "$files"
   if [[ -n "$relinked" ]]; then
-    if anfs_link_apply "$ndir/home" "$PPM_ROOT" <(printf '%s' "$relinked") >/dev/null; then
+    if anfs_link_apply "$ndir/home" "$_PPM_ROOT" <(printf '%s' "$relinked") >/dev/null; then
       n=$(grep -c . <<< "$relinked")
     else
       ppm_fail "$old is $new, but its links are not all made again: ppm install -f $new" || true

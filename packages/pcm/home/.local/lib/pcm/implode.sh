@@ -8,8 +8,8 @@
 # run: whatever they would undo lives in a dependency that is being deleted as well.
 #   - every container labelled io.pcm.name, and the pods, compose networks and volumes of those projects
 #   - the shared network
-#   - each container's directory in its organisation (its volumes and state.yml), $PCM_DATA_HOME,
-#     $PCM_STATE_HOME, $PCM_CACHE_HOME, $PCM_CONFIG_HOME
+#   - each container's directory in its organisation (its volumes and state.yml), $ANFS_PCM_DATA_HOME,
+#     $ANFS_PCM_STATE_HOME, $ANFS_PCM_CACHE_HOME, $ANFS_PCM_CONFIG_HOME
 #   - on macOS, the podman machine, when pcm created it (a machine that predates pcm is kept)
 #   - every container's claim on a package (container.yml depends:, packages.sh): ppm removes each
 #     package nobody else asks for
@@ -17,8 +17,8 @@
 cmd_implode() {
   local yes=${CLI_OPT[yes]:-false}
 
-  local have_podman=false projects="" claims="" network="${PCM_SHARED_NETWORK:-dev-net}" machine=false
-  [[ "$OSTYPE" == darwin* && -f "$PCM_STATE_HOME/machine-created" ]] && command -v podman >/dev/null 2>&1 && machine=true
+  local have_podman=false projects="" claims="" network="${ANFS_PCM_SHARED_NETWORK:-dev-net}" machine=false
+  [[ "$OSTYPE" == darwin* && -f "$ANFS_PCM_STATE_HOME/machine-created" ]] && command -v podman >/dev/null 2>&1 && machine=true
   if command -v podman >/dev/null 2>&1 && podman info >/dev/null 2>&1; then
     have_podman=true
     projects=$(podman ps -a --filter "label=$PCM_LABEL_NAME" \
@@ -37,11 +37,10 @@ cmd_implode() {
     $machine && echo "  machine      the podman machine pcm created"
     claims=$(pkg_container_claims)
     [[ -z "$claims" ]] || echo "  packages     $(cut -f2 <<< "$claims" | sort -u | paste -sd ' ' -)  (let go of: each removed once nobody else asks for it)"
-    for dir in "$PCM_DATA_HOME" "$PCM_STATE_HOME" "$PCM_CACHE_HOME" "$PCM_CONFIG_HOME"; do
+    for dir in "$ANFS_PCM_DATA_HOME" "$ANFS_PCM_STATE_HOME" "$ANFS_PCM_CACHE_HOME" "$ANFS_PCM_CONFIG_HOME"; do
       [[ -e "$dir" ]] && echo "  directory    $(tilde "$dir")"
     done
-    [[ -n "${PCM_VOLUMES_HOME:-}" ]] ||
-      for dir in "$PCM_ORGS_HOME"/*/containers/*/; do
+    for dir in "$_PCM_ORGS_DIR"/*/containers/*/; do
         [[ -d "$dir" ]] && echo "  directory    $(tilde "${dir%/}")"
       done
     echo "Kept: pulled images, podman$($machine || echo ' and its machine')"
@@ -77,23 +76,20 @@ cmd_implode() {
   done < <([[ -z "$claims" ]] || cut -f1 <<< "$claims" | sort -u)
 
   # Service data first: rootless podman leaves subuid-owned files only `podman unshare` removes
-  if [[ -n "${PCM_VOLUMES_HOME:-}" ]]; then remove_data_dir "$PCM_VOLUMES_HOME" || rc=1
-  else
-    # each container's directory, in the organisation that runs it, and its containers/ when that
-    # is left empty
-    local c
-    for c in "$PCM_ORGS_HOME"/*/containers/*/; do
-      [[ -d "$c" ]] || continue
-      remove_data_dir "${c%/}" || rc=1
-      rmdir "${c%/*/}" 2>/dev/null || true
-    done
-  fi
+  # each container's directory, in the organisation that runs it, and its containers/ when that
+  # is left empty
+  local c
+  for c in "$_PCM_ORGS_DIR"/*/containers/*/; do
+    [[ -d "$c" ]] || continue
+    remove_data_dir "${c%/}" || rc=1
+    rmdir "${c%/*/}" 2>/dev/null || true
+  done
   if $machine; then
     anfs_note "removing the podman machine"
     podman machine rm -f >/dev/null 2>&1 || true
     if [[ -n "$(podman machine list --format '{{.Name}}' 2>/dev/null)" ]]; then
       anfs_warn "podman machine rm failed"; rc=1
-    elif [[ "$(cat "$PCM_STATE_HOME/machine-created" 2>/dev/null)" == clean ]]; then
+    elif [[ "$(cat "$ANFS_PCM_STATE_HOME/machine-created" 2>/dev/null)" == clean ]]; then
       # podman keeps the machine image cache and connection files after rm; they were not there
       # before pcm created the machine
       local c="${XDG_CONFIG_HOME:-$HOME/.config}/containers" d="${XDG_DATA_HOME:-$HOME/.local/share}/containers"
@@ -102,7 +98,7 @@ cmd_implode() {
       rmdir "$c/podman" "$c" "$d/podman" "$d" 2>/dev/null || true
     fi
   fi
-  for dir in "$PCM_DATA_HOME" "$PCM_STATE_HOME" "$PCM_CACHE_HOME" "$PCM_CONFIG_HOME"; do
+  for dir in "$ANFS_PCM_DATA_HOME" "$ANFS_PCM_STATE_HOME" "$ANFS_PCM_CACHE_HOME" "$ANFS_PCM_CONFIG_HOME"; do
     [[ -e "$dir" ]] || continue
     anfs_warn "deleting $(tilde "$dir")"
     rm -rf "${dir:?}" || rc=1

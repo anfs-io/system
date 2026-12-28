@@ -5,8 +5,8 @@
 # moving, and no argument goes to the tool's default.
 # Run: bats packages/core/tests/cd.bats
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
 
 setup() {
   PKGS="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
@@ -37,7 +37,7 @@ STUB
   SCRIPT="$T/probe"
   cat > "$SCRIPT" <<PROBE
 PATH="$T/bin:/usr/bin:/bin"; HOME="$T/home"; XDG_CONFIG_HOME="$T/cfg"; XDG_DATA_HOME="$T/data"
-unset PCM_CONTAINERS_HOME PMM_CONFIG_HOME CDPATH
+unset _PCM_CONTAINERS_DIR ANFS_PMM_CONFIG_HOME CDPATH
 # anfs-shell.sh first, as the rc's 10-lib/ band: the 20-tools/ files call anfs_complete as they load
 . "$PKGS"/core/home/.config/sh/10-lib/anfs-shell.sh
 for f in "$PKGS"/ppm/home/.config/sh/20-tools/ppm.sh "$PKGS"/pcm/home/.config/sh/20-tools/pcm.sh \

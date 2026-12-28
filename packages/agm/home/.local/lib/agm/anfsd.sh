@@ -2,7 +2,7 @@
 # anfsd's state as agm reads it (anfs-1e99h Q7). anfsd publishes its records' state in its own KV
 # bucket (runtime's internal/land: summary, unhandled, run, approval and anfsd keys, each this
 # host's; events REGISTRY.md), and agm's watch (agm's service, agm __watch) keeps a copy of this
-# host's keys in agm's state as they change (agm __mirror): $AGM_STATE_HOME/anfsd/<key>, the key
+# host's keys in agm's state as they change (agm __mirror): $ANFS_AGM_STATE_HOME/anfsd/<key>, the key
 # without its host token (summary, unhandled, run.<id>, approval.<id>, anfsd). agm's commands read
 # the copy: the last-known state, with anfsd down or the bus away, never anfsd's files (core
 # AGENTS.md, "One tool keeps each kind"). What agm asks of anfsd (a headless session for an event,
@@ -35,7 +35,7 @@
 #   cmd___mirror               the copy: the bucket's keys now, then each change, until the watch
 #                              ends (1)
 
-AGM_ANFSD_DIR="$AGM_STATE_HOME/anfsd"
+AGM_ANFSD_DIR="$ANFS_AGM_STATE_HOME/anfsd"
 
 # --- the copy (agm __mirror, run by agm __watch beside the session watch) -----------------------
 
@@ -53,7 +53,7 @@ _agm_ad_file() {
 cmd___mirror() {
   local host dir rc key f
   _ag_kv
-  declare -F anfs_event_host >/dev/null || source "$ANFS_LIB_DIR/events.sh"
+  declare -F anfs_event_host >/dev/null || source "$_ANFS_LIB_DIR/events.sh"
   anfs_event_host; host="$REPLY"
   [[ -n "$host" ]] || anfs_fail 69 "no host name to read anfsd's keys by (ANFS_HOST)"
   dir="$AGM_ANFSD_DIR"
@@ -193,7 +193,7 @@ _agm_ad_running() {
 _agm_ad_ask() {
   local kind="$1" id="$2" value="$3" host rc=0
   _ag_kv
-  declare -F anfs_event_host >/dev/null || source "$ANFS_LIB_DIR/events.sh"
+  declare -F anfs_event_host >/dev/null || source "$_ANFS_LIB_DIR/events.sh"
   anfs_event_host; host="$REPLY"
   [[ -n "$host" ]] || anfs_fail 69 "no host name to key the request by (ANFS_HOST)"
   anfs_kv_put agm "session.$kind.$host.$id" "$value" || rc=$?

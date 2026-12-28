@@ -8,7 +8,7 @@ updates and pushes as every other kind (`anfs source pull`, `anfs source push`).
 ```bash
 anfs organization create acme                  # first: the organisation and its sources on this machine
 fleet join acme                             # this machine, by its host name, into acme's default source
-fleet join acme --source private            # into acme's source private (or FLEET_SOURCE=private)
+fleet join acme --source private            # into acme's source private (or ANFS_FLEET_SOURCE=private)
 fleet join acme/roberts-mbp --commit        # named, and the entry committed in the source (never pushed)
 fleet show [acme]                           # the fleet: its organisation, this node's source, how many nodes
 fleet node ls [acme]                        # NODE OS ARCH HOST SINCE SOURCE
@@ -40,7 +40,7 @@ nodes/<node>/machine.yml     its machine.yml, anfs's format, adopted at join
 ```
 
 In any source of the organisation (`anfs source list`): its default source (`.anfs`) unless
-`fleet join --source` or `FLEET_SOURCE` names another, such as a private one. References only,
+`fleet join --source` or `ANFS_FLEET_SOURCE` names another, such as a private one. References only,
 never a secret. The node's id is its folder's name (`a-z0-9-`). A node in two of the
 organisation's sources is an error (`fleet node list` and `join` name both): one physical machine,
 one entry. `anfs catalog list nodes` counts them with every other kind.
@@ -58,7 +58,7 @@ files and agm's `hooks.override.yml` are this machine's overrides and stay local
 
 A source whose repository is public is said, and asked first (`-y`): a node's entry names its
 host, its OS and every organisation and source this machine has. fleet asks GitHub's API,
-unauthenticated (`FLEET_GITHUB_API`): a public repository answers `private: false`, a private one
+unauthenticated (`ANFS_FLEET_GITHUB_API`): a public repository answers `private: false`, a private one
 is not found. A local directory is not public; a repository GitHub does not answer for (another
 host, no network, the rate limit) is asked about too. When `machine.yml` names a private source
 whose name must stay private, join into that source, not the public one.
@@ -77,7 +77,7 @@ the machine is as before anfs, and the fleet keeps the node's pushed entry.
 
 ## Settings
 
-`FLEET_SOURCE` (the source a new entry goes to), `FLEET_GITHUB_API` and `FLEET_GITHUB_TIMEOUT`
+`ANFS_FLEET_SOURCE` (the source a new entry goes to), `ANFS_FLEET_GITHUB_API` and `ANFS_FLEET_GITHUB_TIMEOUT`
 (whether a source is public): `fleet config list`.
 
 ## Not yet

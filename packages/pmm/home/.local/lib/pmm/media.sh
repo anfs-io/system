@@ -91,9 +91,9 @@ qemu_argv_media() {
 }
 
 # How a display is shown here: window (the host has a screen: macOS, or X/Wayland) or vnc.
-# PMM_DISPLAY says otherwise.
+# ANFS_PMM_DISPLAY says otherwise.
 display_kind() {
-  if [[ -n "${PMM_DISPLAY:-}" ]]; then echo "$PMM_DISPLAY"
+  if [[ -n "${ANFS_PMM_DISPLAY:-}" ]]; then echo "$ANFS_PMM_DISPLAY"
   elif [[ "$(host_os)" == darwin || -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]]; then echo window
   else echo vnc
   fi

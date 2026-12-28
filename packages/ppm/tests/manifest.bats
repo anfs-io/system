@@ -5,10 +5,10 @@
 # dir; platform, brew and mise are stubs.
 # Run: bats packages/ppm/tests/manifest.bats
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
 
-teardown() { rm -f "${PPM_MSG_FILE:-}" "${PPM_SKIP_FILE:-}"; }
+teardown() { rm -f "${_PPM_MSG_FILE:-}" "${_PPM_SKIP_FILE:-}"; }
 
 setup() {
   local lib="$BATS_TEST_DIRNAME/../../../distro/lib/ppm"
@@ -16,16 +16,16 @@ setup() {
 
   mkdir -p "$BATS_TEST_TMPDIR/home"
   export HOME=$(cd -P "$BATS_TEST_TMPDIR/home" && pwd -P)
-  ANFS_SOURCES_HOME="$HOME/.local/share/anfs/sources"
+  _ANFS_SOURCES_DIR="$HOME/.local/share/anfs/sources"
   GITSRC_LIST="$BATS_TEST_TMPDIR/machine.yml"
   GITSRC_DEFAULT_LIST="$BATS_TEST_TMPDIR/default.yml"
-  GITSRC_REPOS_DIR="$ANFS_SOURCES_HOME"
+  GITSRC_REPOS_DIR="$_ANFS_SOURCES_DIR"
   GITSRC_LINK_LOCAL=false
   printf 'organizations:\n  user: {resolve: auto, sources: {anfs: {origin: "file:///x/user.git"}}}\n  stack: {resolve: auto, sources: {anfs: {origin: "file:///x/stack.git"}}}\n' > "$GITSRC_LIST"
-  PPM_STATE_HOME="$HOME/.local/state/anfs/tools/ppm"
-  PPM_INSTALLED_DIR="$PPM_STATE_HOME/installed"
+  ANFS_PPM_STATE_HOME="$HOME/.local/state/anfs/tools/ppm"
+  _PPM_INSTALLED_DIR="$ANFS_PPM_STATE_HOME/installed"
   export ANFS_STATE_HOME="$HOME/.local/state/anfs"
-  mkdir -p "$PPM_INSTALLED_DIR"
+  mkdir -p "$_PPM_INSTALLED_DIR"
   export ANFS_LOG=off
   CLI_TOOL=ppm
 
@@ -66,15 +66,15 @@ setup() {
 }
 
 pkg() {
-  local d="$ANFS_SOURCES_HOME/$1/anfs/packages/$2"
+  local d="$_ANFS_SOURCES_DIR/$1/anfs/packages/$2"
   mkdir -p "$d"
   shift 2
   { echo "version: 0.1.0"; printf '%s\n' "$@"; } > "$d/package.yml"
 }
-file() { mkdir -p "$(dirname "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/home/$3")"; printf '%s\n' "$4" > "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/home/$3"; }
-tracker() { cat "$PPM_INSTALLED_DIR/$1.yml"; }
-tracker_files() { yq -r '.files[]' "$PPM_INSTALLED_DIR/$1.yml"; }
-src_of() { echo "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/home/$3"; }
+file() { mkdir -p "$(dirname "$_ANFS_SOURCES_DIR/$1/anfs/packages/$2/home/$3")"; printf '%s\n' "$4" > "$_ANFS_SOURCES_DIR/$1/anfs/packages/$2/home/$3"; }
+tracker() { cat "$_PPM_INSTALLED_DIR/$1.yml"; }
+tracker_files() { yq -r '.files[]' "$_PPM_INSTALLED_DIR/$1.yml"; }
+src_of() { echo "$_ANFS_SOURCES_DIR/$1/anfs/packages/$2/home/$3"; }
 
 # --- directory links -------------------------------------------------------------------------
 
@@ -120,7 +120,7 @@ src_of() { echo "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/home/$3"; }
   [[ "$output" == *"a directory, with links into another package: stack/packages/other/home/.local/lib/x/y.sh"* ]]
   force=true run cmd_install stack/lib
   [ "$status" -eq 1 ]
-  [ -L "$HOME/.local/lib/x/y.sh" ] && [ ! -e "$PPM_STATE_HOME/backup" ]
+  [ -L "$HOME/.local/lib/x/y.sh" ] && [ ! -e "$ANFS_PPM_STATE_HOME/backup" ]
 }
 
 @test "the per-file directory of an older install: -f moves it aside, then one link" {
@@ -134,7 +134,7 @@ src_of() { echo "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/home/$3"; }
   force=true run cmd_install stack/lib
   [ "$status" -eq 0 ]
   [ -L "$HOME/.local/lib/x" ]
-  [ -L "$PPM_STATE_HOME/backup/files/.local/lib/x/a.sh" ]
+  [ -L "$ANFS_PPM_STATE_HOME/backup/files/.local/lib/x/a.sh" ]
 }
 
 @test "ppm file protect and claim refuse a path inside a directory link" {
@@ -158,8 +158,8 @@ src_of() { echo "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/home/$3"; }
   [ ! -e "$HOME/.local/lib/x" ] && [ ! -L "$HOME/.local/lib/x" ]
   [ -f "$(src_of stack lib .local/lib/x/a.sh)" ]
   cmd_install stack/lib >/dev/null
-  rm "$PPM_INSTALLED_DIR/stack/lib.yml"
-  unstow_package "$ANFS_SOURCES_HOME/stack/anfs/packages/lib"
+  rm "$_PPM_INSTALLED_DIR/stack/lib.yml"
+  unstow_package "$_ANFS_SOURCES_DIR/stack/anfs/packages/lib"
   [ ! -L "$HOME/.local/lib/x" ]
 }
 
@@ -236,8 +236,8 @@ op_pkg() {
 @test "a macos/ directory beside home/ is never linked, and PPM_GROUP_ID changes nothing; no warning" {
   pkg stack host
   file stack host .hostrc h
-  mkdir -p "$ANFS_SOURCES_HOME/stack/anfs/packages/host/macos/.config"
-  echo old > "$ANFS_SOURCES_HOME/stack/anfs/packages/host/macos/.config/old"
+  mkdir -p "$_ANFS_SOURCES_DIR/stack/anfs/packages/host/macos/.config"
+  echo old > "$_ANFS_SOURCES_DIR/stack/anfs/packages/host/macos/.config/old"
   PPM_GROUP_ID=macos run cmd_install stack/host
   [ "$status" -eq 0 ]
   [[ "$output" != *"macos/"* && "$output" != *arning* ]]
@@ -255,7 +255,7 @@ op_pkg() {
   [ "$status" -eq 0 ]
   [ -L "$HOME/vaults/apex" ] && [[ "$(readlink "$HOME/vaults/apex")" == ../* ]]
   [ "$(cd -P "$HOME/vaults/apex" && pwd -P)" = "$(cd -P "$vault" && pwd -P)" ]
-  [ "$(yq -r '.links[0].dest + " " + .links[0].src' "$PPM_INSTALLED_DIR/user/gadget.yml")" = "vaults/apex $vault" ]
+  [ "$(yq -r '.links[0].dest + " " + .links[0].src' "$_PPM_INSTALLED_DIR/user/gadget.yml")" = "vaults/apex $vault" ]
   dry_run=true run cmd_install user/gadget
   [[ "$output" == *"keep      ~/vaults/apex  (-> $vault)"* ]]
   remover user/gadget >/dev/null
@@ -268,19 +268,19 @@ op_pkg() {
   [ -L "$HOME/vaults/apex" ]
 }
 
-@test "src: anfs/core's link to the git hook runner's fixed place (paths.sh's ANFS_GIT_HOOKS), from its own package.yml" {
+@test "src: anfs/core's link to the git hook runner's fixed place (paths.sh's _ANFS_GIT_HOOKS), from its own package.yml" {
   local core="$BATS_TEST_DIRNAME/../../core/package.yml" entry
-  export ANFS_LIB_INSTALLED
-  ANFS_LIB_INSTALLED=$(cd -P "$BATS_TEST_DIRNAME/../../../distro/lib/anfs" && pwd -P)
+  export _ANFS_LIB_INSTALLED
+  _ANFS_LIB_INSTALLED=$(cd -P "$BATS_TEST_DIRNAME/../../../distro/lib/anfs" && pwd -P)
   entry=$(yq -o json -I0 '[.links[] | select(has("src"))]' "$core")
   pkg user coreish "links: $entry"
   run cmd_install user/coreish
   [ "$status" -eq 0 ]
   [ -L "$HOME/.local/lib/anfs-git-hooks" ]
-  [ "$(cd -P "$HOME/.local/lib/anfs-git-hooks" && pwd -P)" = "$ANFS_LIB_INSTALLED/git-hooks" ]
+  [ "$(cd -P "$HOME/.local/lib/anfs-git-hooks" && pwd -P)" = "$_ANFS_LIB_INSTALLED/git-hooks" ]
   [ -x "$HOME/.local/lib/anfs-git-hooks/run" ]
   # the path a repo's core.hooksPath names is that link (paths.sh)
-  [ "$(HOME="$HOME" bash -c 'source "$1/paths.sh" >/dev/null 2>&1; echo "$ANFS_GIT_HOOKS"' _ "$ANFS_LIB_INSTALLED")" = "$HOME/.local/lib/anfs-git-hooks" ]
+  [ "$(HOME="$HOME" bash -c 'source "$1/paths.sh" >/dev/null 2>&1; echo "$_ANFS_GIT_HOOKS"' _ "$_ANFS_LIB_INSTALLED")" = "$HOME/.local/lib/anfs-git-hooks" ]
 }
 
 @test "src: a missing src is said and not made; on another platform it is off" {
@@ -309,7 +309,7 @@ op_pkg() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"[user/gadget] ERROR: invalid link ~/bad, skipped: \$PPM_T_UNSET is not set"* ]]
   [ -L "$HOME/good" ] && [ -L "$HOME/.obsrc" ] && [ ! -e "$HOME/bad" ] && [ ! -L "$HOME/bad" ]
-  [ "$(yq -r '.links[].dest' "$PPM_INSTALLED_DIR/user/gadget.yml")" = good ]
+  [ "$(yq -r '.links[].dest' "$_PPM_INSTALLED_DIR/user/gadget.yml")" = good ]
   run cmd_show user/gadget
   [[ "$output" == *"  - ~/bad: invalid, skipped"* ]]
 }
@@ -350,7 +350,7 @@ op_pkg() {
   force=true run cmd_install stack/conf
   [ "$status" -eq 0 ]
   [ "$(cat "$HOME/.config/conf/defaults.conf")" = defaults ]
-  [ -d "$PPM_STATE_HOME/backup/files/.config/conf/defaults.conf" ]
+  [ -d "$ANFS_PPM_STATE_HOME/backup/files/.config/conf/defaults.conf" ]
 }
 
 @test "files: a protected path is skipped" {
@@ -378,7 +378,7 @@ op_pkg() {
   [[ "$output" == *"note stack/bad: ERROR: invalid package.yml, not installed:"* ]]
   [[ "$output" == *"says nothing the default does not: .badrc"* ]]
   [[ "$output" == *"unknown platform (beos)"* ]]
-  [ ! -e "$HOME/.badrc" ] && [ ! -e "$PPM_INSTALLED_DIR/stack/bad.yml" ]
+  [ ! -e "$HOME/.badrc" ] && [ ! -e "$_PPM_INSTALLED_DIR/stack/bad.yml" ]
   [ -L "$HOME/.goodrc" ]
   dry_run=true run cmd_install stack/bad
   [ "$status" -eq 1 ]

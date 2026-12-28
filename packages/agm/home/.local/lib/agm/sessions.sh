@@ -21,7 +21,7 @@
 # Whether a session is its space's COORDINATOR is the lease's (lib/anfs/lease.sh, agm coordinator claim;
 # never a label: it changes hands): the space's live lease names it when its holder's session is
 # agm:<name>, or agm:<name>/<the harness's own id> (a harness's hook in a session agm started:
-# anfs/claude's), <name> the session host's (AGM_SESSION_NAME in the session).
+# anfs/claude's), <name> the session host's (ANFS_AGM_SESSION_NAME in the session).
 
 # A new name for a session of the space whose id is <sid>, into REPLY: none of the live <names>
 # (one a line)
@@ -254,20 +254,20 @@ cmd_session_create() {
   [[ "${CLI_OPT[keep]:-false}" != true ]] || keep=(--keep)
   [[ -d "$dir" ]] || anfs_fail 1 "no directory $dir"
   dir=$(cd -- "$dir" && pwd)
-  if ! anfs_scope_at "$dir" || [[ -z "$ANFS_SCOPE_SPACE" ]]; then
+  if ! anfs_scope_at "$dir" || [[ -z "$_ANFS_SCOPE_SPACE" ]]; then
     anfs_fail_next 1 "wsm ls" "$dir is in no organisation's space: agm starts sessions only in a space (cd into one)"
   fi
-  [[ -n "$ANFS_SCOPE_SID" ]] || anfs_fail_next 1 "wsm id create" "space $ANFS_SCOPE_SPACE has no id: a session's name is the space's id"
+  [[ -n "$ANFS_SCOPE_SID" ]] || anfs_fail_next 1 "wsm id create" "space $_ANFS_SCOPE_SPACE has no id: a session's name is the space's id"
   _agm_harnesses false
   cmd="${AGM_HCMD[$h]:-}"
   [[ -n "$cmd" ]] || anfs_fail_next 69 "agm harness ls" "no harness $h is installed"
   # by its path: hc would take a bare name of a template (claude's) for that template
   cmd=$(command -v -- "$cmd" 2>/dev/null) && [[ "$cmd" == /* ]] || anfs_fail 69 "harness $h: ${AGM_HCMD[$h]} is not on PATH"
   _agm_host; host="$REPLY"
-  _agm_find_labels "$ANFS_SCOPE_SPACE"
+  _agm_find_labels "$_ANFS_SCOPE_SPACE"
   # the names live anywhere on the host: the new one clashes with none
   _agm_sessions "$host"; _agm_session_names; _agm_name_new "$ANFS_SCOPE_SID" "$REPLY"; name="$REPLY"
-  _agm_labels "$ANFS_SCOPE_SPACE" "$h" "$model"
+  _agm_labels "$_ANFS_SCOPE_SPACE" "$h" "$model"
   local -a run=("$cmd" "${margs[@]}")
   # --shell: through your interactive login shell, so what only it defines applies (a
   # secrets wrapper handing a harness its keys)
@@ -278,7 +278,7 @@ cmd_session_create() {
   fi
   if _agm_dry; then _agm_session_new_plan "$h" "$name" "$dir" "${run[@]}"; return 0; fi
   "$host" start "$name" --cwd "$dir" "${keep[@]}" "${AGM_LABELS[@]}" -- "${run[@]}" </dev/null >/dev/null ||
-    anfs_fail 1 "$AGM_HOST could not start $h in $ANFS_SCOPE_SPACE"
+    anfs_fail 1 "$AGM_HOST could not start $h in $_ANFS_SCOPE_SPACE"
   # start, from agm, for a harness whose adapter does not run it: the hook's text goes in as the
   # session's first input once it stops working
   _agm_start_hook "$host" "$name" "$h" "$dir"
@@ -306,7 +306,7 @@ _agm_session_new_plan() {
   local h="$1" name="$2" dir="$3" w labels="" evs
   shift 3
   for w in "${AGM_LABELS[@]}"; do [[ "$w" == --label ]] || labels+="${labels:+, }$w"; done
-  _agm_plan_head "session create $h in $ANFS_SCOPE_SPACE"
+  _agm_plan_head "session create $h in $_ANFS_SCOPE_SPACE"
   _agm_say "  start    session $name on $AGM_HOST (a random suffix: another at the run), in $(anfs_display "$dir")${keep[*]:+, kept after its stop (--keep)}"
   _agm_say "  labels   $labels"
   _agm_say "  command  $*"
@@ -337,8 +337,8 @@ cmd_session_wait() {
 }
 
 # A message's outbox: what waits for a session that could not take it, a JSON line a message, in
-# AGM_STATE_HOME/outbox/<the recipient's friendly name, / as %>.jsonl
-_agm_outbox() { REPLY="$AGM_STATE_HOME/outbox/${1//\//%}.jsonl"; }
+# ANFS_AGM_STATE_HOME/outbox/<the recipient's friendly name, / as %>.jsonl
+_agm_outbox() { REPLY="$ANFS_AGM_STATE_HOME/outbox/${1//\//%}.jsonl"; }
 
 # Who sends: a dispatched run's actor (ANFS_RUN: <harness>:<run8>, no session to reply to), else
 # the friendly name of the hc terminal it is sent from (HC_TERMINAL_ID: a session agm started),
@@ -346,9 +346,9 @@ _agm_outbox() { REPLY="$AGM_STATE_HOME/outbox/${1//\//%}.jsonl"; }
 _agm_sender() {
   local host="${1:-}" f n rest
   if [[ -n "${ANFS_RUN:-}" ]]; then _anfs_ev_actor; return 0; fi
-  if [[ -n "${AGM_SESSION_NAME:-}" && -n "$host" ]]; then
+  if [[ -n "${ANFS_AGM_SESSION_NAME:-}" && -n "$host" ]]; then
     _agm_sessions "$host"
-    while IFS=$'\t' read -r f n rest; do [[ "$n" != "$AGM_SESSION_NAME" ]] || { REPLY="$f"; return 0; }; done <<< "$AGM_SESS"
+    while IFS=$'\t' read -r f n rest; do [[ "$n" != "$ANFS_AGM_SESSION_NAME" ]] || { REPLY="$f"; return 0; }; done <<< "$AGM_SESS"
   fi
   REPLY="shell:${USER:-$(id -un)}"
 }
@@ -438,12 +438,12 @@ _agm_outbox_flush() {
 }
 
 # One watch a machine (agm's service keeps it: io.anfs.agm-watch): two would each deliver at the
-# same idle. AGM_STATE_HOME/watch.pid holds the watcher's pid; a live one is a refusal (75: the
+# same idle. ANFS_AGM_STATE_HOME/watch.pid holds the watcher's pid; a live one is a refusal (75: the
 # service tries again later), a dead one is taken over. mkdir is the atomic step, on macOS and Linux
 # alike
 _agm_watch_lock() {
-  local f="$AGM_STATE_HOME/watch.pid" d="$AGM_STATE_HOME/watch.lock" pid="" i
-  mkdir -p "$AGM_STATE_HOME"
+  local f="$ANFS_AGM_STATE_HOME/watch.pid" d="$ANFS_AGM_STATE_HOME/watch.lock" pid="" i
+  mkdir -p "$ANFS_AGM_STATE_HOME"
   for (( i = 0; i < 50; i++ )); do mkdir "$d" 2>/dev/null && break; sleep 0.1; done
   (( i < 50 )) || rmdir "$d" 2>/dev/null || true
   [[ ! -f "$f" ]] || pid=$(< "$f")
@@ -463,9 +463,9 @@ _agm_watch_lock() {
 declare -gA AGM_WATCH_SVC=(
   [label]=io.anfs.agm-watch [unit]=anfs-agm-watch.service [by]=anfs/agm
   [desc]="agm session watch: agm's sessions' lifecycle (the outbox, the idle, waiting and stop hooks) and anfsd's state kept in agm's"
-  [log]="$AGM_STATE_HOME/watch.log"
+  [log]="$ANFS_AGM_STATE_HOME/watch.log"
 )
-_agm_svc_lib() { declare -F anfs_service_write >/dev/null || source "$ANFS_LIB_DIR/service.sh"; }
+_agm_svc_lib() { declare -F anfs_service_write >/dev/null || source "$_ANFS_LIB_DIR/service.sh"; }
 
 # This tool's path for the unit (launchd expands nothing): agm on PATH, else this file's
 _agm_self() {
@@ -518,7 +518,7 @@ _agm_watch_again() {
 cmd___watch_install() {
   _agm_svc_lib
   _agm_self
-  mkdir -p -- "$AGM_STATE_HOME"
+  mkdir -p -- "$ANFS_AGM_STATE_HOME"
   anfs_service_write AGM_WATCH_SVC "$REPLY" __watch || anfs_fail 1 "its unit could not be written"
   anfs_service_load AGM_WATCH_SVC || anfs_fail 1 "its service could not be loaded"
 }
@@ -589,11 +589,11 @@ cmd_session_watch() {
 #
 # A program's own daemons escape its terminal: a harness's background service and its pty
 # daemon are re-parented to launchd and outlive `hc kill`. Every program a session host starts has
-# AGM_SESSION_NAME=<name> in its environment, and what it starts inherits it, so the processes of
+# ANFS_AGM_SESSION_NAME=<name> in its environment, and what it starts inherits it, so the processes of
 # a session are found by that variable, whatever their parent: harness-neutral, nothing to
 # declare. A harness whose daemon clears its environment would need its adapter to say more.
 
-# The pids whose environment has AGM_SESSION_NAME=<name>, one a line; never this process or its
+# The pids whose environment has ANFS_AGM_SESSION_NAME=<name>, one a line; never this process or its
 # ancestors (a command run from inside the session)
 _agm_session_pids() {
   local name="$1" p f self=" $$ " q
@@ -607,17 +607,17 @@ _agm_session_pids() {
       # another user's (0400) is unreadable, one that ended meanwhile is gone: said by nothing
       # (the input's redirection fails before a later 2> applies, so it comes first)
       [[ -r "$f" ]] || continue
-      tr '\0' '\n' 2>/dev/null < "$f" | grep -qxF "AGM_SESSION_NAME=$name" && printf '%s\n' "$p"
+      tr '\0' '\n' 2>/dev/null < "$f" | grep -qxF "ANFS_AGM_SESSION_NAME=$name" && printf '%s\n' "$p"
     done
   else
     # macOS: ps -E shows each of your own processes' environment after its command
-    ps -A -E -ww -o pid= -o command= 2>/dev/null | awk -v n="AGM_SESSION_NAME=$name" -v self="$self" '
+    ps -A -E -ww -o pid= -o command= 2>/dev/null | awk -v n="ANFS_AGM_SESSION_NAME=$name" -v self="$self" '
       { for (i = 2; i <= NF; i++) if ($i == n) { if (index(self, " " $1 " ") == 0) print $1; break } }'
   fi
   return 0
 }
 
-# End what session <name> left running: TERM, then KILL after AGM_SWEEP_GRACE seconds (default 5);
+# End what session <name> left running: TERM, then KILL after _AGM_SWEEP_GRACE seconds (default 5);
 # the pids it ended, into REPLY
 _agm_session_sweep() {
   local name="$1" i left pids
@@ -627,7 +627,7 @@ _agm_session_sweep() {
   REPLY=$(tr '\n' ' ' <<< "$pids"); REPLY="${REPLY% }"
   # shellcheck disable=SC2086
   kill -TERM $pids 2>/dev/null || true
-  for (( i = 0; i < ${AGM_SWEEP_GRACE:-5} * 5; i++ )); do
+  for (( i = 0; i < ${_AGM_SWEEP_GRACE:-5} * 5; i++ )); do
     left=$(for p in $pids; do ! kill -0 "$p" 2>/dev/null || echo "$p"; done)
     [[ -n "$left" ]] || return 0
     sleep 0.2
@@ -655,7 +655,7 @@ cmd_session_remove() {
   anfs_change "$spec" remove plan "$name on $AGM_HOST (the host's stop)"
   while IFS= read -r p; do
     [[ -n "$p" ]] || continue
-    anfs_change "pid $p" remove plan "$(ps -o command= -p "$p" 2>/dev/null | cut -c1-50): it carries AGM_SESSION_NAME=$name; TERM, then KILL, if it outlives the stop" parent="$spec"
+    anfs_change "pid $p" remove plan "$(ps -o command= -p "$p" 2>/dev/null | cut -c1-50): it carries ANFS_AGM_SESSION_NAME=$name; TERM, then KILL, if it outlives the stop" parent="$spec"
   done < <(_agm_session_pids "$name")
   anfs_changes_plan "Would stop session $spec" "remove stops session $spec ($name) and every process it started" "Stop it?"
   "$host" stop "$name" </dev/null || anfs_fail 1 "$AGM_HOST could not stop $name"

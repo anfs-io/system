@@ -4,7 +4,7 @@
 # from ~/.local/bin (lib/anfs/pins.sh).
 #
 # The sums come after the release exists: tests/pins --print fetches the assets and prints them.
-# Until then no platform is pinned, and the install needs ANFSD_BIN (a build from source; README).
+# Until then no platform is pinned, and the install needs ANFS_ANFSD_BIN (a build from source; README).
 anfsd:
   repo: anfs-io/runtime
   version: v0.51.0

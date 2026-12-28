@@ -662,7 +662,7 @@ module Anfs
           # (docs.types, at docs.<type>.dir). --from: the document whole, as a tool writes
           # it (also report, release, context: reports/, releases/, context/), checked;
           # --name its file (default: the title's slug). Prints its path, then its ui link
-          # when DSM_UI_URL is set (--json: path, type, url, commit). -n: where it would
+          # when ANFS_DSM_UI_URL is set (--json: path, type, url, commit). -n: where it would
           # write, nothing written (--json: exists too; 73 as the write). --attach <type>
           # <id> [description]: the record's attachment beside it, a document as above (-n,
           # --from: its front matter merged, --replace, --commit: Dsm-Item: <id>).
@@ -1295,7 +1295,7 @@ module Anfs
           # Experimental: it may change or go in any release.
           #
           # @param text [Boolean] Print its file as it is
-          # @param url [Boolean] Print only its link in the anfs ui (DSM_UI_URL)
+          # @param url [Boolean] Print only its link in the anfs ui (ANFS_DSM_UI_URL)
           # @param front_matter [Boolean] Print only a document's front matter, as JSON
           # @param up [Boolean] Look for REF in the stores above too, nearest first
           # @param source [String, Numeric] The source (default: the current directory's) (dir)
@@ -1339,7 +1339,7 @@ module Anfs
           # (the store's prefix and a hash; a named type's: --name, else its front
           # matter's id) and its alias by the type's alias: rule (a record that holds a
           # word and has none is given one: a word of core's list none holds), and
-          # writes generated: for an agent (DSM_AGENT). 73: its file is there, or a
+          # writes generated: for an agent (ANFS_ACTOR). 73: its file is there, or a
           # given alias is held. Prints its path, then its link in the anfs ui; --json:
           # id, type, alias, path, url, commit.
           #
@@ -1598,7 +1598,7 @@ module Anfs
           # a,b,c for select and multi), or every one of --from FILE (- is stdin; YAML: a
           # list of {prompt, type, options}, or {questions: [...]}). One commit of the
           # file with Dsm-Item: <id>, then a question.asked event. Prints the ids and
-          # the record's link in the anfs ui (DSM_UI_URL), where the answer panel is;
+          # the record's link in the anfs ui (ANFS_DSM_UI_URL), where the answer panel is;
           # then run dsm wait <id> in the background. --json: {id, path, round,
           # questions, commit, url}.
           #
@@ -1616,7 +1616,7 @@ module Anfs
           # @param type [String, Numeric] bool, select, multi or text (the default) (type)
           # @param options [String, Numeric] select's and multi's choices, comma-separated (list)
           # @param from [String, Numeric] The questions as YAML (- is stdin) (file)
-          # @param by [String, Numeric] Who asks (default DSM_AGENT, else human:<user>) (actor)
+          # @param by [String, Numeric] Who asks (default ANFS_ACTOR, else human:<user>) (actor)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param id [String, Numeric] (required; the argument id)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
@@ -1678,7 +1678,7 @@ module Anfs
           # @param note [String, Numeric] A note with it (free text) (text)
           # @param discuss [Boolean] Send it back to a conversation: state discuss
           # @param withdraw [Boolean] Take the question back: state withdrawn
-          # @param by [String, Numeric] Who answers (default DSM_AGENT, else human:<user>) (actor)
+          # @param by [String, Numeric] Who answers (default ANFS_ACTOR, else human:<user>) (actor)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param id [String, Numeric] (required; the argument id)
           # @param question [String, Numeric] (required; the argument question)
@@ -2276,7 +2276,7 @@ module Anfs
           # @param space [String, Numeric] The space that asks (default: the one the current directory is in)
           #   (id)
           # @param repo [String, Numeric] A document store's wsm repo id: its space asks (id)
-          # @param url [Boolean] Print only its link in the anfs ui (DSM_UI_URL)
+          # @param url [Boolean] Print only its link in the anfs ui (ANFS_DSM_UI_URL)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param id [String, Numeric] (required; the argument id)
           # @return [Hash] as the JSON has it (no result declared)

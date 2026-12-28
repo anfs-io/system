@@ -22,7 +22,7 @@ hrm ls                      # PERSON STATUS NAME LEVEL SEATS (--json: identities
 hrm show jdoe               # the record and every seat the person fills
 hrm seat list 'acme/*'          # SPACE ROLE PERSON OWNER (--json: the record each resolves to)
 hrm show --identity jane@example.com          # an identity to a handle (git:, github:, tailscale:)
-hrm show                  # who you are: HRM_ME, else your git user.email
+hrm show                  # who you are: ANFS_HRM_ME, else your git user.email
 hrm validate                # what is wrong with the records (seat validate: the seats); exit 1 on a fail
 ```
 
@@ -46,7 +46,7 @@ identities:
   git: [jane@example.com]        # the emails they commit with: a list (one string is read too)
   github: janedoe                # their GitHub login
   tailscale: jane@example.com    # their Tailscale login
-level: employee                  # one of HRM_LEVELS; left out, the lowest (consultant)
+level: employee                  # one of ANFS_HRM_LEVELS; left out, the lowest (consultant)
 timezone: Asia/Singapore
 ```
 
@@ -54,7 +54,7 @@ timezone: Asia/Singapore
   handle given, `hrm create` takes the GitHub login, lowered. Never rename one: seats and other
   records name it.
 - **The level** is the person's, for the whole organisation (`consultant`, `employee`,
-  `trusted` by default; the setting `HRM_LEVELS` lists them, lowest first). Never raise someone's
+  `trusted` by default; the setting `ANFS_HRM_LEVELS` lists them, lowest first). Never raise someone's
   level unasked: a level is what they may reach, and the lowest is the default on purpose.
 - **Never a secret**: no password, token or key, in any field. `hrm validate` fails a key
   named like one. A secret goes in the person's own vault.

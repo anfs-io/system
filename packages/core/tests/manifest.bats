@@ -4,8 +4,8 @@
 
 load not
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
 
 setup() {
   LIBDIR="$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
@@ -120,12 +120,12 @@ has() { case $'\n'"$1" in *$'\n'"$2"$'\n'*) return 0 ;; esac; return 1; }
   [ -z "$ANFS_MF_INVALID" ] && has "$ANFS_MF_OFF" $'x\tlinux'
 }
 
-@test "a relative src is from ANFS_MF_SRC_BASE, an invalid entry without it" {
+@test "a relative src is from _ANFS_MF_SRC_BASE, an invalid entry without it" {
   yml "links: [{src: ../shared, dest: shared}]"
   plan
   [ -z "$ANFS_MF_ERR$ANFS_MF_SRCS" ]
   [[ "$ANFS_MF_INVALID" == *"a src: here is absolute, or starts with ~ or a variable"* ]]
-  ANFS_MF_SRC_BASE="$T/spaces/acme/team"
+  _ANFS_MF_SRC_BASE="$T/spaces/acme/team"
   plan
   [ "$ANFS_MF_SRCS" = "shared	$T/spaces/acme/shared"$'\n' ]
 }
@@ -200,7 +200,7 @@ has() { case $'\n'"$1" in *$'\n'"$2"$'\n'*) return 0 ;; esac; return 1; }
   plan || true
   [[ "$ANFS_MF_ERR" == *"files: a directory is not a file: docs"* ]]
   yml "links: [{src: /opt/x}, .local/lib/x/]"
-  ANFS_MF_KINDS="path dir file"
+  _ANFS_MF_KINDS="path dir file"
   run plan
   [ "$status" -eq 2 ]
   plan || true
@@ -237,7 +237,7 @@ has() { case $'\n'"$1" in *$'\n'"$2"$'\n'*) return 0 ;; esac; return 1; }
 
 @test "an extra expression rides along in the same yq" {
   printf 'links: [x/]\nskills: [{repo: a}]\n' > "$YML"
-  ANFS_MF_YQ_EXTRA='(.skills[]? | [fileIndex, "X", .repo] | join(strenv(ANFS_MF_SEP)))'
+  _ANFS_MF_YQ_EXTRA='(.skills[]? | [fileIndex, "X", .repo] | join(strenv(ANFS_MF_SEP)))'
   run anfs_manifest_read "$YML"
   [ "${lines[1]}" = $'0\textra\ta' ]
 }

@@ -24,7 +24,7 @@ resource).
 A machine's name is its disk, its snapshots, what `up` and `shell` act on.
 A source's resource makes the machine <source>-<name> (lgat/solana is
 lgat-solana; a directory already named lgat-... is not prefixed again), a
-local one ($PMM_MACHINES_HOME) its plain name, and machine.yml's name: any
+local one ($_PMM_MACHINES_DIR) its plain name, and machine.yml's name: any
 name. A <machine> is that name, `source/name`, or a plain resource name,
 which resolves to the highest-priority source that defines it: local, then
 the anfs sources in order. A name is one machine: of two resources that
@@ -40,12 +40,12 @@ Files: a machine in the organisation that runs it,
 organizations/<org>/machines/<name>/ (anfs path show machine; this host's own
 organisation for a catalog machine): its disk, its key (ssh/), state.yml (the
 build it is on, and for one that was run from an image its settings) and its
-snapshots (snapshots/); runtime state in $PMM_STATE_HOME/run/<name>/. macOS guests (tart) are in tart's own store as
+snapshots (snapshots/); runtime state in $ANFS_PMM_STATE_HOME/run/<name>/. macOS guests (tart) are in tart's own store as
 pmm-<name>.
 
 `ssh <machine>` works for running machines where ~/.ssh/config includes
 ~/.ssh/config.d/*.conf: anfs/pmm's 05-pmm.conf there includes
-$PMM_STATE_HOME/ssh_config, which up and down rewrite.
+$ANFS_PMM_STATE_HOME/ssh_config, which up and down rewrite.
 EOF
 }
 
@@ -53,7 +53,7 @@ topic_projects() {
   cat <<'EOF'
 A project is a directory with a pmm.yml: pmm finds it in the current
 directory or the nearest parent (short of $HOME and /), or `-f FILE` before
-the command (or PMM_FILE) names it. `pmm init [image]` writes a starter. It
+the command (or _PMM_FILE) names it. `pmm init [image]` writes a starter. It
 is Compose's shape: machines: as Compose's services:, each with the keys of
 a machine.yml (pmm help resource), the project's own networks:, and x-
 keys pmm ignores:
@@ -94,7 +94,7 @@ EOF
 
 topic_resource() {
   cat <<'EOF'
-machines/<name>/machine.yml in a source, or in $PMM_MACHINES_HOME:
+machines/<name>/machine.yml in a source, or in $_PMM_MACHINES_DIR:
 
   image: debian-13     an image, name or source/name; required unless media:
                        is given
@@ -122,7 +122,7 @@ machines/<name>/machine.yml in a source, or in $PMM_MACHINES_HOME:
                        what they were when it was made
   volumes:            HOST:GUEST[:ro] (Compose's short syntax; or {source,
     - ~/src:/src:ro    target, read_only}): mounted at GUEST. HOST may be ~,
-                       ${ANFS_SOURCES_HOME}, or end in /* (each directory in
+                       ${ANFS_DATA_SOURCES_HOME}, or end in /* (each directory in
                        it, at GUEST/<name>); in a pmm.yml a relative HOST is
                        from its directory. tart: under "/Volumes/My Shared
                        Files/<tag>", linked at GUEST after boot (a new
@@ -170,9 +170,9 @@ machines/<name>/machine.yml in a source, or in $PMM_MACHINES_HOME:
                        the path from the resource's directory (a
                        project's: its file's). A provisioner as an image's
                        step has it (pmm help provisioners), told
-                       ANFS_MACHINE_NAME and ANFS_MACHINE_SOURCE (the
+                       ANFS_PMM_MACHINE_NAME and ANFS_PMM_MACHINE_SOURCE (the
                        organisation that defines it, empty for a local or
-                       a project's machine) too, ANFS_IMAGE_DIR being that
+                       a project's machine) too, ANFS_PMM_IMAGE_DIR being that
                        directory. An anfs step installs the machine's
                        organisation's sources in the guest, with the
                        tool's own (anfs/kernel, anfs/extensions)
@@ -188,7 +188,7 @@ EOF
 topic_networks() {
   cat <<'EOF'
 Networks are not in sources: no network is portable. A host's are pmm's
-config, ~/.config/anfs/tools/pmm/networks.yml ($PMM_NETWORKS_FILE), a name each with
+config, ~/.config/anfs/tools/pmm/networks.yml ($_PMM_NETWORKS_FILE), a name each with
 these settings, or made with `pmm network create` (`pmm network show`
 prints its settings):
 
@@ -223,7 +223,7 @@ made with its machines and named <project>_<name>; `external: true` (and
 name:) names a host network instead (pmm help projects).
 
 A machine's networks: can change after it is made: its next `pmm up` (or
-`pmm install` with PMM_INSTALL=create) adds and removes interfaces, moves an
+`pmm install` with ANFS_PMM_INSTALL=create) adds and removes interfaces, moves an
 address's reservation, and takes the resource's order, keeping each MAC it
 had; it says what it changed, a line per interface. `pmm validate`
 warns until then. Nothing is configured in the guest: it runs DHCP on every
@@ -238,9 +238,9 @@ EOF
 topic_images() {
   cat <<'EOF'
 An <image> is `name` or `source/name`, resolved like a machine: local
-($PMM_IMAGES_HOME), then the anfs sources in order.
+($_PMM_IMAGES_DIR), then the anfs sources in order.
 
-images/<name>/ in a source, or in $PMM_IMAGES_HOME (~/.config/anfs/tools/pmm/images).
+images/<name>/ in a source, or in $_PMM_IMAGES_DIR (~/.config/anfs/tools/pmm/images).
 A source's machines/images/ (where images were before pmm 0.15) is still read
 for one release, with a warning: move it (git mv machines/images images). The directory
 holds everything a build reads except pmm's finalize step (qemu); `pmm image
@@ -291,13 +291,13 @@ distro: proxmox (amd64 only)
   vmbr0 to dhcp, the no-subscription repositories) are embedded in a derived
   ISO by proxmox-auto-install-assistant prepare-iso --fetch-from iso (natively
   when installed, else in a throwaway podman or docker container), cached in
-  $PMM_CACHE_HOME/proxmox/ by their hash, and booted as a CD (-no-reboot).
+  $ANFS_PMM_CACHE_HOME/proxmox/ by their hash, and booted as a CD (-no-reboot).
   answer.toml must have [first-boot] source = "from-iso". anfs/proxmox is one
 
 installer: <kind>
   For an installer that reads no answer file (TrueNAS's, through its own
   API). The kind is an executable, the first of
-  $PMM_CONFIG_HOME/installers/<kind> (where a package stows one: it
+  $ANFS_PMM_CONFIG_HOME/installers/<kind> (where a package stows one: it
   says so in meta.pmm.installers, ppm ls --all --meta pmm.installers) and ~/.local/lib/pmm/installers/<kind>
   (pmm ships none), called in the image's directory like a provisioner:
     check        prints what the host lacks and fails; run by validate
@@ -308,11 +308,11 @@ installer: <kind>
                  (-no-reboot, qemu's user-mode network); the kind ends the
                  VM (the guest's reboot or poweroff). Its output is
                  installer.log; the console's is install.log
-  It is told ANFS_IMAGE_NAME _ARCH _BACKEND _DISTRO _DIR, and
+  It is told ANFS_PMM_IMAGE_NAME _ARCH _BACKEND _DISTRO _DIR, and
     ANFS_INSTALL_KIND _DIR _ARCH   what is being installed
     ANFS_INSTALL_WORK              an empty directory for the call
     ANFS_INSTALL_VARS              image.yml's vars:, as a JSON file
-    ANFS_INSTALL_STATE             $PMM_STATE_HOME/installs/<image>/ (0700):
+    ANFS_INSTALL_STATE             $ANFS_PMM_STATE_HOME/installs/<image>/ (0700):
                                    what the install keeps (an admin
                                    password, 0600, never printed)
   and run also
@@ -328,7 +328,7 @@ installer: <kind>
   provision steps, which validate refuses, no finalize, user: ignored),
   nothing can be from: it, a machine run from it is not waited for and
   `pmm shell` has nothing to log in with, and its test.sh runs on the host
-  with ANFS_TEST_FORWARD, _QMP, _SERIAL, _SERIAL_LOG, _TIMEOUT
+  with _ANFS_TEST_FORWARD, _QMP, _SERIAL, _SERIAL_LOG, _TIMEOUT
   (timeouts.ssh) and ANFS_INSTALL_STATE, against a throwaway boot
 
 provision/*
@@ -336,7 +336,7 @@ provision/*
   extension names (pmm help provisioners). A from: image runs its own only:
   its parent's are in the build it starts from
   10-base.sh           a script, run as root in the guest. It sees
-                       ANFS_IMAGE_NAME, _ARCH, _BACKEND, _DISTRO, _USER,
+                       ANFS_PMM_IMAGE_NAME, _ARCH, _BACKEND, _DISTRO, _USER,
                        _FILES and _SSH_PUBKEY
   50-toolkit.anfs      installs the anfs toolkit as the image's user. YAML:
                        sources: pushed (the guest clones them; the default) |
@@ -347,11 +347,11 @@ provision/*
                        repo: <url> (host: or a host source's id),
                        packages: [...], installer: <url>. The guest gets
                        anfs/kernel and anfs/extensions, and a machine's step the
-                       organisation that defines it (ANFS_MACHINE_SOURCE)
+                       organisation that defines it (ANFS_PMM_MACHINE_SOURCE)
                        unless sources: lists others; never the person's
                        own organisation
 
-files/      copied to the guest for the steps ($ANFS_IMAGE_FILES)
+files/      copied to the guest for the steps ($ANFS_PMM_IMAGE_FILES)
 test.sh     what `pmm image test` runs: the image's, else the nearest up its
             from: chain. As root in the guest; an installer image's on the
             host (installer: above)
@@ -363,10 +363,10 @@ the user's password is locked unless user.password_hash is set. An image from
 an ISO has the key in it; a cloud image's is given by the seed at every boot
 and taken out at the end of its build, so the image is generic.
 
-Files: ISOs in $ANFS_ISO_HOME (~/.cache/anfs/isos, shared with other tools: `pmm
+Files: ISOs in $ANFS_CACHE_ISOS_HOME (~/.cache/anfs/isos, shared with other tools: `pmm
 iso`), builds by their definition in the cache,
 ~/.cache/anfs/images/<org>/<name>/<arch>/ (anfs path show image), exports in
-$PMM_DATA_HOME/exports/.
+$ANFS_PMM_DATA_HOME/exports/.
 
 Between hosts: `image export` writes the qcow2 (its from: chain in it), its
 UEFI vars and a manifest (the build key, the resource key, checksums, the
@@ -381,7 +381,7 @@ EOF
 topic_provisioners() {
   cat <<'EOF'
 A provisioner is an executable named for the extension of the steps it runs,
-the first of $PMM_CONFIG_HOME/provisioners/<ext> (yours, or what another
+the first of $ANFS_PMM_CONFIG_HOME/provisioners/<ext> (yours, or what another
 package stows there) and ~/.local/lib/pmm/provisioners/<ext> (pmm's own sh
 and anfs). A step nothing provides fails `image validate`. It is called with
 a verb, in the image's directory:
@@ -398,20 +398,20 @@ a verb, in the image's directory:
 Every verb gets what is being built; run also gets the guest, as a way to run
 something in it rather than an ssh session:
 
-  ANFS_IMAGE_NAME _ARCH _BACKEND _DISTRO   what is being built
-  ANFS_IMAGE_USER             the image's user
-  ANFS_IMAGE_DIR              the resource directory
-  ANFS_IMAGE_WORK             an empty directory for the call, deleted after
-  ANFS_IMAGE_GUEST_EXEC       a command line that runs its arguments as root
+  ANFS_PMM_IMAGE_NAME _ARCH _BACKEND _DISTRO   what is being built
+  ANFS_PMM_IMAGE_USER             the image's user
+  ANFS_PMM_IMAGE_DIR              the resource directory
+  ANFS_PMM_IMAGE_WORK_DIR             an empty directory for the call, deleted after
+  ANFS_PMM_IMAGE_GUEST_EXEC       a command line that runs its arguments as root
                               in the guest, stdin passed through
-  ANFS_IMAGE_GUEST_PUSH       a command line that copies a local path to an
+  ANFS_PMM_IMAGE_GUEST_PUSH       a command line that copies a local path to an
                               absolute guest path, as root (a directory: its
                               contents)
-  ANFS_IMAGE_GUEST_TRANSPORT  ssh, and with it ANFS_IMAGE_GUEST_HOST, _PORT,
+  ANFS_PMM_IMAGE_GUEST_TRANSPORT  ssh, and with it ANFS_PMM_IMAGE_GUEST_HOST, _PORT,
                               _USER and _KEY, for one that brings its own
                               connection
-  ANFS_IMAGE_FILES            where files/ is in the guest; empty with none
-  ANFS_IMAGE_SSH_PUBKEY       the image's public key
+  ANFS_PMM_IMAGE_FILES            where files/ is in the guest; empty with none
+  ANFS_PMM_IMAGE_SSH_PUBKEY       the image's public key
 
 pmm keeps the order, files/, the log and finalize.
 EOF

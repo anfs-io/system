@@ -42,7 +42,7 @@ says what a plugin may declare.
 pcm up fleet-ui           # then http://localhost:9393
 ```
 
-`.env.schema` holds every setting and its default (`ANFS_FLEET_UI_BIND`, `_PORT`, `_HOSTS`,
+`.env.schema` holds every setting and its default (`_ANFS_FLEET_UI_BIND`, `_PORT`, `_HOSTS`,
 `_REMOTE_ACTIONS`, the telemetry ones). Inside the container they are the toolkit's `ANFS_UI_*`.
 
 ## Test

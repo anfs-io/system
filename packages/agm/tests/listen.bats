@@ -4,9 +4,9 @@
 # lines, self-exclusion, the cursor (late lines with older ids, .bus.jsonl, a month's rollover),
 # the pending step, renewal (atomic, backing off when it fails), the exits (holder gone, another
 # listener, the claim taken, --max). The idle CPU is listen-idle.bats. The tick is 0.05 s here
-# (events.sh's ANFS_EVENT_TICK; the holder test keeps the real second) and a test waits for the
-# listener's rounds (ANFS_EVENT_TICKS), not for a fixed time; the window, --max and the renewals
-# follow the fake clock (ANFS_LEASE_NOW) where a test is about them or has several events, and
+# (events.sh's _ANFS_EVENT_TICK; the holder test keeps the real second) and a test waits for the
+# listener's rounds (_ANFS_EVENT_TICKS), not for a fixed time; the window, --max and the renewals
+# follow the fake clock (_ANFS_LEASE_NOW) where a test is about them or has several events, and
 # --window 0s (the round that reads the event ends it) where a test has one; the space's own
 # wake set and window (agm.coordinator, through wsm ls --json). listen.bash: the space, holders,
 # listeners.
@@ -16,7 +16,7 @@ load listen
 
 setup() {
   listen_setup
-  export ANFS_TEST=1 ANFS_EVENT_TICK=0.05 ANFS_EVENT_TICKS="$T/ticks"
+  export _ANFS_TEST=1 _ANFS_EVENT_TICK=0.05 _ANFS_EVENT_TICKS="$T/ticks"
 }
 
 teardown() { listen_teardown; }
@@ -118,8 +118,8 @@ teardown() { listen_teardown; }
   emit run.failed r-1 title=first
   a_round
   clock 1792000002
-  env ANFS_ACTOR=acme-agent:91be03aa bash -c 'source "$ANFS_LIB/paths.sh"; source "$ANFS_LIB_DIR/log.sh"
-    source "$ANFS_LIB_DIR/events.sh"; for i in $(seq 2 60); do anfs_event_log --at "$1" run.failed "r-$i" title=t; done' _ "$SP"
+  env ANFS_ACTOR=acme-agent:91be03aa bash -c 'source "$ANFS_LIB/paths.sh"; source "$_ANFS_LIB_DIR/log.sh"
+    source "$_ANFS_LIB_DIR/events.sh"; for i in $(seq 2 60); do anfs_event_log --at "$1" run.failed "r-$i" title=t; done' _ "$SP"
   a_round
   # 2 s into the window: still gathering
   not ended 1
@@ -158,11 +158,11 @@ teardown() { listen_teardown; }
   listen 1 --claim "$C" --window 0s
   until_ 5 listening 1
   now=$(( EPOCHSECONDS * 1000 ))
-  emit ANFS_EVENT_TEST_MS=$now run.failed r-new title=new
+  emit _ANFS_EVENT_TEST_MS=$now run.failed r-new title=new
   until_ 10 ended 1
   grep -q r-new "$T/l1.out"
   # a run's event ingested late: created a minute before, appended now
-  emit ANFS_EVENT_TEST_MS=$(( now - 60000 )) run.failed r-late title=late
+  emit _ANFS_EVENT_TEST_MS=$(( now - 60000 )) run.failed r-late title=late
   listen 2 --claim "$C" --window 0s
   until_ 10 ended 2
   [ "$(rc 2)" -eq 0 ]
@@ -186,7 +186,7 @@ teardown() { listen_teardown; }
   until_ 5 listening 1
   # next month: an event time in it
   ms=$(( (EPOCHSECONDS + 40 * 86400) * 1000 ))
-  emit ANFS_EVENT_TEST_MS=$ms run.failed r-next title=next
+  emit _ANFS_EVENT_TEST_MS=$ms run.failed r-next title=next
   [ "$(ls "$EVF"/*.jsonl | wc -l | tr -d ' ')" -ge 1 ]
   until_ 10 ended 1
   [ "$(rc 1)" -eq 0 ]
@@ -270,7 +270,7 @@ teardown() { listen_teardown; }
 }
 
 @test "the holder's process ends: exit 1 within 2 s, nothing printed" {
-  unset ANFS_EVENT_TICK   # the real tick: the 2 s are its
+  unset _ANFS_EVENT_TICK   # the real tick: the 2 s are its
   claim
   listen 1 --claim "$C"
   until_ 5 listening 1

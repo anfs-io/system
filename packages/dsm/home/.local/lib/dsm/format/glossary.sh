@@ -23,7 +23,7 @@ GL_CONSUMERS_DEFAULT="docs/concepts/glossary.md"
 # The glossaries of the source (after _fmt_load, _fmt_config): its own GLOSSARY.md, and each
 # repository of its tree (FMT_PI's, P_RCANON) that has the consumers' glossary
 _gl_files() {
-  local r rel="${CFG_GLOSS_CONSUMERS:-$GL_CONSUMERS_DEFAULT}"
+  local r rel="${_CFG_GLOSS_CONSUMERS:-$GL_CONSUMERS_DEFAULT}"
   local -a rs=()
   GL_FILES=()
   declare -gA GL_AUD=() GL_SHOW=()
@@ -218,7 +218,7 @@ _gl_lint_vocabulary() {
   for g in "${GL_FILES[@]}"; do
     [[ "${GL_AUD[$g]}" == consumers ]] || continue
     d="${g%/*}"
-    [[ "${CFG_GLOSS_CONSUMERS:-$GL_CONSUMERS_DEFAULT}" != */*/* ]] || d="${d%/*}"
+    [[ "${_CFG_GLOSS_CONSUMERS:-$GL_CONSUMERS_DEFAULT}" != */*/* ]] || d="${d%/*}"
     while IFS= read -r -d '' f; do
       [[ -z "${skip[$f]:-}" ]] || continue
       files+=("$f")

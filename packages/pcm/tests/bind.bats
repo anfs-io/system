@@ -14,8 +14,8 @@ setup() {
   pcm_setup
   add_source a
   OSTYPE=linux-gnu
-  PCM_ATTACHED_SERVICES=""
-  PCM_HEALTH_TIMEOUT=5
+  ANFS_PCM_ATTACHED_SERVICES=""
+  ANFS_PCM_HEALTH_TIMEOUT=5
   CALLS="$T/podman.calls" COMPOSE_LOG="$T/compose.log" VARLOCK_LOG="$T/varlock.log"
   HOOK_LOG="$T/hook.log" RUNNING_FILE="$T/running"
   export COMPOSE_LOG VARLOCK_LOG HOOK_LOG RUNNING_FILE
@@ -45,19 +45,19 @@ EOF
   # The resource: one compose service, a schema, and hooks that record what they got
   define "$T/src/a/containers" db
   printf '# @type=string\nDB_SCHEMA_VAR=from-schema\n' > "$T/src/a/containers/db/.env.schema"
-  hook bind 'echo "bind: working for $PCM_DEPENDENT" >&2
+  hook bind 'echo "bind: working for $ANFS_PCM_DEPENDENT" >&2
 echo "not a pair"
 echo "URL=postgres://u:s3cret-value@db:5432/x"
 echo "PASSWORD=s3cret-value"
 echo "lower=ignored"'
-  hook unbind 'echo "unbind: dropping for $PCM_DEPENDENT"
+  hook unbind 'echo "unbind: dropping for $ANFS_PCM_DEPENDENT"
 echo "dropped" >&2'
   load_sources
 }
 
 # hook <name> <body>: an executable hook in db's directory that logs its env and args first
 hook() {
-  printf '#!/usr/bin/env bash\nprintf "%%s|%%s|%%s|%%s|%%s\\n" "%s" "$PCM_SERVICE" "$PCM_PROJECT" "$PCM_DEPENDENT" "$DB_SCHEMA_VAR $*" >> "$HOOK_LOG"\n%s\n' \
+  printf '#!/usr/bin/env bash\nprintf "%%s|%%s|%%s|%%s|%%s\\n" "%s" "$ANFS_PCM_SERVICE" "$ANFS_PCM_PROJECT" "$ANFS_PCM_DEPENDENT" "$DB_SCHEMA_VAR $*" >> "$HOOK_LOG"\n%s\n' \
     "$1" "$2" > "$T/src/a/containers/db/$1"
   chmod +x "$T/src/a/containers/db/$1"
 }
@@ -204,7 +204,7 @@ services:
 @test "completion: bind and unbind are commands, and take a service" {
   run cli_dispatch __complete "" </dev/null
   [[ "$output" == *$'\n'bind* && "$output" == *$'\n'unbind* ]]
-  define "$PCM_CONTAINERS_HOME" mine   # completion reads file names: the local source's here
+  define "$_PCM_CONTAINERS_DIR" mine   # completion reads file names: the local source's here
   run cli_dispatch __complete bind "" </dev/null
   [[ "$output" == *mine* ]]
   run cli_dispatch __complete unbind "" </dev/null

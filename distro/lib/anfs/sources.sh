@@ -630,7 +630,7 @@ gitsrc_list_rows() {
     name="${GITSRC_NAMES[$i]}"
     gitsrc_facts "$name" "${GITSRC_URLS[$i]}" "$now"
     _gitsrc_iso "$GITSRC_S_FETCHED"
-    anfs_row "$name" "$GITSRC_S_STATE" "$ANFS_REPO_BRANCH" "$ANFS_REPO_AHEAD" "$ANFS_REPO_BEHIND" \
+    anfs_row "$name" "$GITSRC_S_STATE" "$ANFS_REPO_BRANCH" "$_ANFS_REPO_AHEAD" "$ANFS_REPO_BEHIND" \
       "$GITSRC_S_FETCHED_AGO" "${GITSRC_RESOLVE[$i]}" "${GITSRC_PRIOS[$i]}" "$GITSRC_S_URL" "${GITSRC_LAYERS[$i]}" \
       "${GITSRC_ORGS[$i]}" "${GITSRC_ORIGINS[$i]}" "${GITSRC_CLONES[$i]}" "${GITSRC_UIS[$i]:-false}" "$(gitsrc_provides "$name")" \
       "$ANFS_REPO_UPSTREAM" "$REPLY" "$GITSRC_S_PATH" "$GITSRC_S_REF" "$GITSRC_S_HOOKS_STATE"
@@ -900,7 +900,7 @@ gitsrc_show() {
     shown=none
     [[ -z "$ANFS_REPO_UPSTREAM" ]] || shown="$ANFS_REPO_UPSTREAM"
     anfs_field --text "$shown" upstream "$ANFS_REPO_UPSTREAM"
-    anfs_field ahead "$ANFS_REPO_AHEAD"
+    anfs_field ahead "$_ANFS_REPO_AHEAD"
     anfs_field behind "$ANFS_REPO_BEHIND"
     _gitsrc_iso "$GITSRC_S_FETCHED"
     anfs_field --text "${REPLY:-never}" fetched "$REPLY" "$GITSRC_S_FETCHED_AGO"
@@ -2050,19 +2050,19 @@ _gitsrc_update_plan() {
       gitsrc_plan fetch "$name: its tags (--prune-tags), then check out $ref (a tag detached at it, a branch tracking origin's and brought up to it)"
       continue
     fi
-    st="" ANFS_REPO_BRANCH="" ANFS_REPO_UPSTREAM="" ANFS_REPO_AHEAD="" ANFS_REPO_BEHIND=""
+    st="" ANFS_REPO_BRANCH="" ANFS_REPO_UPSTREAM="" _ANFS_REPO_AHEAD="" ANFS_REPO_BEHIND=""
     if anfs_repo_state "$dir"; then
       if [[ -z "$ANFS_REPO_BRANCH" ]]; then st="its detached HEAD back to its default branch, then "
       elif [[ -z "$ANFS_REPO_UPSTREAM" ]]; then gitsrc_plan fail "$name: branch $ANFS_REPO_BRANCH tracks no upstream (nothing to pull)"; continue
       fi
     fi
     if [[ -n "$ANFS_REPO_UPSTREAM" && -n "$ANFS_REPO_BEHIND" ]]; then
-      if (( ${ANFS_REPO_AHEAD:-0} > 0 )); then
-        st+="fetch $ANFS_REPO_UPSTREAM; its ${ANFS_REPO_AHEAD} commit$( ((ANFS_REPO_AHEAD == 1)) || echo s) of its own rebased onto it only if that applies cleanly$($auto && echo " (--auto: a fast-forward only)")"
+      if (( ${_ANFS_REPO_AHEAD:-0} > 0 )); then
+        st+="fetch $ANFS_REPO_UPSTREAM; its ${_ANFS_REPO_AHEAD} commit$( ((_ANFS_REPO_AHEAD == 1)) || echo s) of its own rebased onto it only if that applies cleanly$($auto && echo " (--auto: a fast-forward only)")"
       else
         st+="fetch $ANFS_REPO_UPSTREAM and fast-forward"
       fi
-      st+=" (as of the last fetch: $ANFS_REPO_BEHIND behind, ${ANFS_REPO_AHEAD:-0} ahead; -n fetches nothing)"
+      st+=" (as of the last fetch: $ANFS_REPO_BEHIND behind, ${_ANFS_REPO_AHEAD:-0} ahead; -n fetches nothing)"
     else
       st+="fetch its upstream and fast-forward"
     fi
@@ -2101,7 +2101,7 @@ _gitsrc_hooks_plan() {
     if [[ "$ANFS_REPO_HOOKS" == none ]]; then
       gitsrc_plan git "$name: core.hooksPath set to $(_gitsrc_disp "$runner") (core's git hook runner)"
     elif [[ -n "$old" && "${old%/}" != "$runner" ]] && anfs_repo_hooks_core "$old" &&
-      [[ "$ANFS_REPO_HOOKS" == missing || ( -n "${ANFS_GIT_HOOKS:-}" && "$runner" == "${ANFS_GIT_HOOKS%/}" ) ]]; then
+      [[ "$ANFS_REPO_HOOKS" == missing || ( -n "${_ANFS_GIT_HOOKS:-}" && "$runner" == "${_ANFS_GIT_HOOKS%/}" ) ]]; then
       gitsrc_plan git "$name: core.hooksPath moved to $(_gitsrc_disp "$runner") (from $(_gitsrc_disp "$old"))"
     fi
   done
@@ -2256,8 +2256,8 @@ _gitsrc_unpushed() {
     anfs_repo_state "$dir" || continue
     if [[ -z "$ANFS_REPO_BRANCH" ]]; then continue
     elif [[ -z "$ANFS_REPO_UPSTREAM" ]]; then echo "$name: branch $ANFS_REPO_BRANCH tracks no upstream (unpushed)"
-    elif [[ -n "$ANFS_REPO_AHEAD" ]] && (( ANFS_REPO_AHEAD > 0 )); then
-      echo "$name: $ANFS_REPO_AHEAD unpushed"
+    elif [[ -n "$_ANFS_REPO_AHEAD" ]] && (( _ANFS_REPO_AHEAD > 0 )); then
+      echo "$name: $_ANFS_REPO_AHEAD unpushed"
       names+=("$name")
     fi
   done
@@ -2423,13 +2423,13 @@ anfs_gitsrc_env() {
   GITSRC_TOOL=anfs
   GITSRC_UPDATE_TTL="${ANFS_UPDATE_CACHE_DURATION:-86400}"
   GITSRC_QUIET_SKIPPED="${ANFS_QUIET_SKIPPED_REPOS:-false}"
-  GITSRC_LIST="$ANFS_MACHINE_FILE"
+  GITSRC_LIST="$_ANFS_MACHINE_FILE"
   GITSRC_ORGS_DIR="$ANFS_ORGS_DIR"
-  GITSRC_DEFAULT_LIST="$ANFS_MACHINE_DEFAULT"
+  GITSRC_DEFAULT_LIST="$_ANFS_MACHINE_DEFAULT"
   GITSRC_DECL=organization.yml
   GITSRC_GITHUB="${ANFS_GITHUB:-https://github.com}"
   GITSRC_SSH="${ANFS_GITHUB_SSH:-false}"
-  GITSRC_REPOS_DIR="$ANFS_SOURCES_HOME"
+  GITSRC_REPOS_DIR="$_ANFS_SOURCES_DIR"
   GITSRC_CACHE_DIR="$ANFS_CACHE_HOME"
   GITSRC_STATE_DIR="$ANFS_STATE_HOME"
   GITSRC_LINK_LOCAL=false

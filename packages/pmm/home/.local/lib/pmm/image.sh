@@ -73,7 +73,7 @@ img_pick_arch() {
 }
 
 # pmm's own part of a build: the finalize step, which no image can replace or skip
-img_finalize() { echo "$PMM_LIB_DIR/defaults/finalize.sh"; }
+img_finalize() { echo "$ANFS_PMM_LIB_HOME/defaults/finalize.sh"; }
 
 # The file name of a distro's answer file; fails for a distro with no installer
 answer_name() {

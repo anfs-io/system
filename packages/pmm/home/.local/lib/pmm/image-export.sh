@@ -35,7 +35,7 @@ cmd_image_export() {
     compressed? "$compress" reused? "$EXP_REUSED"
 }
 
-# Export <id>'s <arch> build to <out> (empty: $PMM_DATA_HOME/exports/<name>-<arch>-<key>.qcow2).
+# Export <id>'s <arch> build to <out> (empty: $ANFS_PMM_DATA_HOME/exports/<name>-<arch>-<key>.qcow2).
 # An export already there for the same build and compression is kept (EXP_REUSED=true): push and
 # pull ask for one each time. Sets EXP_FILE, EXP_MANIFEST, EXP_KEY, EXP_REUSED.
 # Usage: export_build <id> <arch> <out|""> <compress true|false>
@@ -45,7 +45,7 @@ export_build() {
   [[ "$(img_backend "$id")" == qemu ]] || die "export writes qcow2; $id is a $(img_backend "$id") image"
   disk=$(build_disk "$bname" "$arch") || anfs_die_next "pmm image build $id" "$id has no $arch build"
   key=$(meta_get "$bname" "$arch" .cache_key)
-  [[ -n "$out" ]] || out="$PMM_DATA_HOME/exports/$name-$arch-$key.qcow2"
+  [[ -n "$out" ]] || out="$ANFS_PMM_DATA_HOME/exports/$name-$arch-$key.qcow2"
   man=$(export_manifest "$out")
   EXP_FILE="$out" EXP_MANIFEST="$man" EXP_KEY="$key" EXP_REUSED=false
   if [[ -f "$out" && -f "$man" && "$(yq -r '.key // ""' "$man" 2>/dev/null)" == "$key" &&

@@ -72,7 +72,7 @@ EOF
   chmod +x "$T/bin/"*
   PATH="$T/bin:$PATH"
   OSTYPE=linux-gnu
-  PCM_ATTACHED_SERVICES=""
+  ANFS_PCM_ATTACHED_SERVICES=""
 
   add_source a
   # db: data in a bind mount under its volumes, a bind hook
@@ -80,7 +80,7 @@ EOF
   db:
     image: docker.io/library/postgres:17
     volumes:
-      - ${PCM_VOLUMES_HOME}/db/data:/var/lib/postgresql/data'
+      - ${ANFS_PCM_VOLUMES_DIR}/db/data:/var/lib/postgresql/data'
   printf '#!/usr/bin/env bash\necho URL=postgres://db\n' > "$T/src/a/containers/db/bind"
   printf '#!/usr/bin/env bash\ntrue\n' > "$T/src/a/containers/db/unbind"
   chmod +x "$T/src/a/containers/db/bind" "$T/src/a/containers/db/unbind"
@@ -114,7 +114,7 @@ only_reads() {
 
 @test "up -n: the podman machine, the package (ppm's own plan), the network, the directory, each start and bind hook; nothing changed" {
   OSTYPE=darwin24
-  PCM_ATTACHED_SERVICES=db
+  ANFS_PCM_ATTACHED_SERVICES=db
   local before
   before=$(tree)
   run cli_run up -n app
@@ -212,11 +212,11 @@ only_reads() {
 
 @test "snapshot create -n, snapshot remove -n, reset -n: the plan, nothing changed; without -y the plan before the question" {
   echo "db db_db_1 db running" > "$FAKE_PS"
-  mkdir -p "$PCM_VOLUMES_HOME/db/data"
-  echo rows > "$PCM_VOLUMES_HOME/db/data/table"
+  mkdir -p "$ANFS_PCM_VOLUMES_DIR/db/data"
+  echo rows > "$ANFS_PCM_VOLUMES_DIR/db/data/table"
   local dir before
   dir=$(_snapshot_dir a/db)
-  mkdir -p "$dir" "$PCM_DATA_HOME/snapshots/db/s1"
+  mkdir -p "$dir" "$ANFS_PCM_DATA_HOME/snapshots/db/s1"
   echo "db localhost/pcm-snapshot/db-db:s1" > "$dir/s1"
   before=$(tree)
 

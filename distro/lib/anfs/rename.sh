@@ -8,7 +8,7 @@
 # brew/cask/mise software, no file), and no hook runs: the content did not change, only where it
 # is kept and what it is called.
 #
-# A move is: the ids (RN_OLD -> RN_NEW, organisations' labels; the same when only a delegated
+# A move is: the ids (_RN_OLD -> _RN_NEW, organisations' labels; the same when only a delegated
 # source's name changes), the checkout (RN_DOLD -> RN_DNEW) and its place in the spaces root
 # (RN_WOLD -> RN_WNEW). What follows, in this order:
 #   clone      RN_DOLD to RN_DNEW, and a link at RN_DOLD to it while the rest runs (every path
@@ -55,14 +55,14 @@ declare -F ppm_relocate >/dev/null || source "${BASH_SOURCE[0]%/*}/../ppm/reloca
 
 # The two rewrites, for this file's steps and for a keeper's `__relocate` (anfs_relocate_args, below)
 # yq: <old>/... as <new>/..., bare (core/x) or after a label's prefix (dep:, stack:, container:)
-ANFS_RN_ID='sub("^([A-Za-z0-9_.@+-]*:)?" + strenv(RN_ORE) + "/"; "${1}" + strenv(RN_NEW) + "/")'
+ANFS_RN_ID='sub("^([A-Za-z0-9_.@+-]*:)?" + strenv(_RN_ORE) + "/"; "${1}" + strenv(_RN_NEW) + "/")'
 # yq: every string that is a path into the old clone (as given, and canonical) made one into the new
 # (one pass: a path rewritten into the new clone is not rewritten again when the new place is
 # inside the old one, sources/lgat to sources/lgat/anfs)
-ANFS_RN_PATHS='(.. | select(tag == "!!str" and (. == strenv(RN_P1) or .[0:((strenv(RN_P1)|length)+1)] == strenv(RN_P1) + "/"
-    or . == strenv(RN_P2) or .[0:((strenv(RN_P2)|length)+1)] == strenv(RN_P2) + "/")))
-  |= (if . == strenv(RN_P1) or .[0:((strenv(RN_P1)|length)+1)] == strenv(RN_P1) + "/"
-      then strenv(RN_Q1) + .[(strenv(RN_P1)|length):] else strenv(RN_Q2) + .[(strenv(RN_P2)|length):] end)'
+ANFS_RN_PATHS='(.. | select(tag == "!!str" and (. == strenv(_RN_P1) or .[0:((strenv(_RN_P1)|length)+1)] == strenv(_RN_P1) + "/"
+    or . == strenv(_RN_P2) or .[0:((strenv(_RN_P2)|length)+1)] == strenv(_RN_P2) + "/")))
+  |= (if . == strenv(_RN_P1) or .[0:((strenv(_RN_P1)|length)+1)] == strenv(_RN_P1) + "/"
+      then strenv(_RN_Q1) + .[(strenv(_RN_P1)|length):] else strenv(_RN_Q2) + .[(strenv(_RN_P2)|length):] end)'
 
 _rn_disp() { anfs_display "$1"; }
 
@@ -93,11 +93,11 @@ anfs_relocate_edit() {
 # Where everything is, into RN_*: the tools' state, the clone in both forms, the spaces root
 _rn_env() {
   local old="$1" new="$2" d
-  RN_KOLD="$old" RN_KNEW="$new"
-  RN_OLD="${old%%/*}" RN_NEW="${new%%/*}" RN_ORE="${RN_OLD//./\\.}"
+  _RN_KOLD="$old" _RN_KNEW="$new"
+  _RN_OLD="${old%%/*}" _RN_NEW="${new%%/*}" _RN_ORE="${_RN_OLD//./\\.}"
   RN_IDS=false
-  [[ "$RN_OLD" == "$RN_NEW" ]] || RN_IDS=true
-  RN_S="$ANFS_SOURCES_HOME"
+  [[ "$_RN_OLD" == "$_RN_NEW" ]] || RN_IDS=true
+  RN_S="$_ANFS_SOURCES_DIR"
   _anfs_link_canon "$RN_S"; RN_SC="$_ANFS_P"
   # the organisations' root (each one's spaces, jobs, machines, containers: their links)
   anfs_root data.organizations
@@ -106,10 +106,10 @@ _rn_env() {
   RN_DOLD="$3" RN_DNEW="$4" RN_WOLD="$5" RN_WNEW="$6"
   RN_NESTED=false
   [[ "$RN_DNEW" != "$RN_DOLD"/* ]] || RN_NESTED=true
-  RN_P1="$RN_DOLD" RN_Q1="$RN_DNEW"
-  _anfs_link_canon "$RN_DOLD"; RN_P2="$_ANFS_P"
-  _anfs_link_canon "$RN_DNEW"; RN_Q2="$_ANFS_P"
-  export RN_OLD RN_NEW RN_ORE RN_P1 RN_Q1 RN_P2 RN_Q2 RN_KOLD RN_KNEW
+  _RN_P1="$RN_DOLD" _RN_Q1="$RN_DNEW"
+  _anfs_link_canon "$RN_DOLD"; _RN_P2="$_ANFS_P"
+  _anfs_link_canon "$RN_DNEW"; _RN_Q2="$_ANFS_P"
+  export _RN_OLD _RN_NEW _RN_ORE _RN_P1 _RN_Q1 _RN_P2 _RN_Q2 _RN_KOLD _RN_KNEW
   RN_STACKS="$ANFS_STATE_HOME/stacks"
   RN_CB="$ANFS_STATE_HOME/callbacks"
 }
@@ -142,9 +142,9 @@ _rn_check_places() {
   fi
   $RN_IDS || { _rn_check_spaces; return 0; }
   # Names both have that cannot be merged
-  for f in "$RN_STACKS/$RN_OLD"/*.yml; do
-    [[ -f "$f" && -e "$RN_STACKS/$RN_NEW/${f##*/}" ]] || continue
-    RN_REFUSE+=("both $RN_OLD/${f##*/} and $RN_NEW/${f##*/} are installed stacks ($(_rn_disp "$RN_STACKS")): stm remove one first")
+  for f in "$RN_STACKS/$_RN_OLD"/*.yml; do
+    [[ -f "$f" && -e "$RN_STACKS/$_RN_NEW/${f##*/}" ]] || continue
+    RN_REFUSE+=("both $_RN_OLD/${f##*/} and $_RN_NEW/${f##*/} are installed stacks ($(_rn_disp "$RN_STACKS")): stm remove one first")
   done
   _rn_check_spaces
 }
@@ -209,15 +209,15 @@ _rn_step_callbacks() {
       [[ -n "$k" ]] || continue
       n=$((n + 1))
       # a registration <new> has already is the newer one
-      if K="$RN_NEW/${k#"$RN_OLD"/}" yq -e 'has(strenv(K))' "$f" >/dev/null 2>&1; then
+      if K="$_RN_NEW/${k#"$_RN_OLD"/}" yq -e 'has(strenv(K))' "$f" >/dev/null 2>&1; then
         expr+=" | del(.[\"$k\"])"
       else
-        expr+=" | with_entries(select(.key == \"$k\").key = \"$RN_NEW/${k#"$RN_OLD"/}\")"
+        expr+=" | with_entries(select(.key == \"$k\").key = \"$_RN_NEW/${k#"$_RN_OLD"/}\")"
       fi
-    done < <(yq -r 'keys | .[]' "$f" 2>/dev/null | grep -F -- "$RN_OLD/" | awk -v o="$RN_OLD/" 'index($0, o) == 1')
+    done < <(yq -r 'keys | .[]' "$f" 2>/dev/null | grep -F -- "$_RN_OLD/" | awk -v o="$_RN_OLD/" 'index($0, o) == 1')
     (( n > 0 )) || continue
     anfs_relocate_edit "$f" "$expr | $ANFS_RN_PATHS" || continue
-    _rn_item "$(_rn_disp "$f")" rewrite rewritten "$n registration$( ((n == 1)) || echo s) $RN_OLD/... -> $RN_NEW/..."
+    _rn_item "$(_rn_disp "$f")" rewrite rewritten "$n registration$( ((n == 1)) || echo s) $_RN_OLD/... -> $_RN_NEW/..."
   done
 }
 
@@ -231,13 +231,13 @@ _rn_step_stacks() {
     (( n == 0 )) || _rn_item "$(_rn_disp "$RN_STACKS")/*/*.yml" rewrite rewritten "$n record$( ((n == 1)) || echo s): paths into the checkout"
     return 0
   fi
-  for f in "$RN_STACKS/$RN_OLD"/*.yml; do
+  for f in "$RN_STACKS/$_RN_OLD"/*.yml; do
     [[ -f "$f" ]] || continue
-    $RN_DRY || { mkdir -p -- "$RN_STACKS/$RN_NEW" && mv -- "$f" "$RN_STACKS/$RN_NEW/${f##*/}"; } || { RN_FAILED+=("$(_rn_disp "$f")"); continue; }
+    $RN_DRY || { mkdir -p -- "$RN_STACKS/$_RN_NEW" && mv -- "$f" "$RN_STACKS/$_RN_NEW/${f##*/}"; } || { RN_FAILED+=("$(_rn_disp "$f")"); continue; }
     moved=$((moved + 1))
   done
-  $RN_DRY || rmdir -- "$RN_STACKS/$RN_OLD" 2>/dev/null || true
-  (( moved == 0 )) || _rn_item "$(_rn_disp "$RN_STACKS/$RN_OLD")/" move moved "$moved record$( ((moved == 1)) || echo s) -> stacks/$RN_NEW/"
+  $RN_DRY || rmdir -- "$RN_STACKS/$_RN_OLD" 2>/dev/null || true
+  (( moved == 0 )) || _rn_item "$(_rn_disp "$RN_STACKS/$_RN_OLD")/" move moved "$moved record$( ((moved == 1)) || echo s) -> stacks/$_RN_NEW/"
   for f in "$RN_STACKS"/*/*.yml; do
     [[ -f "$f" ]] || continue
     anfs_relocate_edit "$f" "(select(has(\"stack\")) | .stack) |= $ANFS_RN_ID
@@ -245,7 +245,7 @@ _rn_step_stacks() {
       | (select(has(\"resources\")) | .resources[] | select(has(\"from\")) | .from) |= $ANFS_RN_ID
       | $ANFS_RN_PATHS" && n=$((n + 1))
   done
-  (( n == 0 )) || _rn_item "$(_rn_disp "$RN_STACKS")/*/*.yml" rewrite rewritten "$n record$( ((n == 1)) || echo s): stack, resources and from $RN_OLD/... -> $RN_NEW/..."
+  (( n == 0 )) || _rn_item "$(_rn_disp "$RN_STACKS")/*/*.yml" rewrite rewritten "$n record$( ((n == 1)) || echo s): stack, resources and from $_RN_OLD/... -> $_RN_NEW/..."
 }
 
 # A keeper's records (psm's skills, pmm's machines): rewritten by the tool, `<tool> __relocate [-n]
@@ -257,7 +257,7 @@ _rn_step_keeper() {
   anfs_tool_bin "$tool"; bin="$REPLY"
   [[ -x "$bin" ]] || return 0
   ! $RN_DRY || dry=(-n)
-  out=$("$bin" __relocate "${dry[@]}" "$RN_OLD" "$RN_NEW" "$RN_DOLD" "$RN_DNEW" </dev/null) || rc=$?
+  out=$("$bin" __relocate "${dry[@]}" "$_RN_OLD" "$_RN_NEW" "$RN_DOLD" "$RN_DNEW" </dev/null) || rc=$?
   while IFS=$'\t' read -r thing verb detail; do
     [[ -n "$thing" && -n "$verb" ]] || continue
     RN_CHANGES=$((RN_CHANGES + 1))
@@ -303,13 +303,13 @@ anfs_relocate_args() {
     echo "${CLI_TOOL:-anfs}: usage: ${CLI_TOOL:-anfs} __relocate [-n] <old org> <new org> <old checkout> <new checkout>" >&2
     return 64
   fi
-  RN_OLD="$1" RN_NEW="$2" RN_ORE="${1//./\\.}" RN_DOLD="$3" RN_DNEW="$4"
+  _RN_OLD="$1" _RN_NEW="$2" _RN_ORE="${1//./\\.}" RN_DOLD="$3" RN_DNEW="$4"
   RN_IDS=false
-  [[ "$RN_OLD" == "$RN_NEW" ]] || RN_IDS=true
-  RN_P1="$RN_DOLD" RN_Q1="$RN_DNEW"
-  _anfs_link_canon "$RN_DOLD"; RN_P2="$_ANFS_P"
-  _anfs_link_canon "$RN_DNEW"; RN_Q2="$_ANFS_P"
-  export RN_OLD RN_NEW RN_ORE RN_P1 RN_Q1 RN_P2 RN_Q2
+  [[ "$_RN_OLD" == "$_RN_NEW" ]] || RN_IDS=true
+  _RN_P1="$RN_DOLD" _RN_Q1="$RN_DNEW"
+  _anfs_link_canon "$RN_DOLD"; _RN_P2="$_ANFS_P"
+  _anfs_link_canon "$RN_DNEW"; _RN_Q2="$_ANFS_P"
+  export _RN_OLD _RN_NEW _RN_ORE _RN_P1 _RN_Q1 _RN_P2 _RN_Q2
 }
 
 # --- Links --------------------------------------------------------------------------------------
@@ -366,13 +366,13 @@ _rn_old_links() {
     [[ -L "$l" && "$l" != "$RN_DOLD" ]] || continue
     _rn_target "$l" || continue
     if $RN_NESTED; then
-      case "$_ANFS_P" in "$RN_Q2"|"$RN_Q2"/*|"$RN_Q1"|"$RN_Q1"/*) continue ;; esac
+      case "$_ANFS_P" in "$_RN_Q2"|"$_RN_Q2"/*|"$_RN_Q1"|"$_RN_Q1"/*) continue ;; esac
     fi
     case "$_ANFS_P" in
-      "$RN_P2") printf '%s\t\n' "$l" ;;
-      "$RN_P1") printf '%s\t\n' "$l" ;;
-      "$RN_P2"/*) printf '%s\t%s\n' "$l" "${_ANFS_P#"$RN_P2"/}" ;;
-      "$RN_P1"/*) printf '%s\t%s\n' "$l" "${_ANFS_P#"$RN_P1"/}" ;;
+      "$_RN_P2") printf '%s\t\n' "$l" ;;
+      "$_RN_P1") printf '%s\t\n' "$l" ;;
+      "$_RN_P2"/*) printf '%s\t%s\n' "$l" "${_ANFS_P#"$_RN_P2"/}" ;;
+      "$_RN_P1"/*) printf '%s\t%s\n' "$l" "${_ANFS_P#"$_RN_P1"/}" ;;
     esac
   done
 }
@@ -386,9 +386,9 @@ _rn_step_links() {
     dir=$(cd -P -- "${l%/*}" && pwd -P) || { bad=$((bad + 1)); RN_FAILED+=("$(_rn_disp "$l")"); continue; }
     # absolute stays absolute (the new place as the old one was written), relative relative
     if [[ "$(readlink -- "$l")" == /* ]]; then
-      _ANFS_P="$RN_Q1${rest:+/$rest}"
+      _ANFS_P="$_RN_Q1${rest:+/$rest}"
     else
-      _anfs_link_text "$dir" "$RN_Q2${rest:+/$rest}"
+      _anfs_link_text "$dir" "$_RN_Q2${rest:+/$rest}"
     fi
     ln -sfn -- "$_ANFS_P" "$l" || { bad=$((bad + 1)); RN_FAILED+=("$(_rn_disp "$l")"); }
   done < <(_rn_old_links)
@@ -470,7 +470,7 @@ anfs_dir_relocate() {
     _rn_step_links; _rn_step_alias; _rn_step_repos
     return 0
   fi
-  ppm_lock || { _gitsrc_err "ppm is running (${ANFS_LOCK_WHY:-its lock is held}): try again when it is done"; return 1; }
+  ppm_lock || { _gitsrc_err "ppm is running (${_ANFS_LOCK_WHY:-its lock is held}): try again when it is done"; return 1; }
   if ! _rn_step_clone; then
     ppm_unlock
     _gitsrc_err "could not move $(_rn_disp "$old"): nothing else changed"
@@ -521,16 +521,16 @@ anfs_src_relocate() {
   local old="$1" new="$2" r sub
   RN_DRY=${RN_DRY_SET:-${CLI_OPT[dry-run]:-false}} RN_CHANGES=0 RN_FAILED=() RN_LIST=""
   gitsrc_subdir "$new"; sub="$REPLY"
-  _rn_env "$old" "$new" "$ANFS_SOURCES_HOME/$old" "$ANFS_SOURCES_HOME/$sub" "" ""
+  _rn_env "$old" "$new" "$_ANFS_SOURCES_DIR/$old" "$_ANFS_SOURCES_DIR/$sub" "" ""
   # its place in the spaces root: an organisation's default source is the organisation's
   # directory, any other source mounts at its label in it
   anfs_space_dir "$old"; RN_WOLD="$REPLY"
   anfs_space_dir "${sub%/"$GITSRC_DEFAULT_DIR"}"; RN_WNEW="$REPLY"
   # the ids: the label to the organisation's
-  RN_OLD="$old" RN_NEW="${new%%/*}" RN_ORE="${old//./\\.}"
+  _RN_OLD="$old" _RN_NEW="${new%%/*}" _RN_ORE="${old//./\\.}"
   RN_IDS=false
-  [[ "$RN_OLD" == "$RN_NEW" ]] || RN_IDS=true
-  export RN_OLD RN_NEW RN_ORE
+  [[ "$_RN_OLD" == "$_RN_NEW" ]] || RN_IDS=true
+  export _RN_OLD _RN_NEW _RN_ORE
   [[ "$RN_DOLD" != "$RN_DNEW" ]] || return 0
   _rn_clone_kind
   [[ "$RN_CLONE" != none ]] || return 0
@@ -542,7 +542,7 @@ anfs_src_relocate() {
     return 1
   fi
   if ! $RN_DRY; then
-    ppm_lock || { _gitsrc_err "ppm is running (${ANFS_LOCK_WHY:-its lock is held}): try again when it is done"; return 1; }
+    ppm_lock || { _gitsrc_err "ppm is running (${_ANFS_LOCK_WHY:-its lock is held}): try again when it is done"; return 1; }
   fi
   if $RN_DRY; then
     _rn_step_clone; _rn_step_ppm; _rn_step_callbacks; _rn_step_stacks; _rn_step_keeper psm; _rn_step_keeper pmm

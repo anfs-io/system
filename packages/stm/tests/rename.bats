@@ -8,8 +8,8 @@
 
 load ../../core/tests/not
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL ANFS_RECORD_HELD $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR _ANFS_RECORD_HELD $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
 
 setup() {
   local packages="$BATS_TEST_DIRNAME/../.." tools="$BATS_TEST_TMPDIR/tools" t
@@ -25,8 +25,8 @@ setup() {
   for t in bash yq git; do ln -s "$(command -v "$t")" "$tools/$t"; done
   export PATH="$tools:/usr/bin:/bin:/usr/sbin:/sbin"
   unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ANFS_JSON
-  unset PPM_STATE_HOME PCM_STATE_HOME PMM_STATE_HOME PSM_STATE_HOME WSM_STATE_HOME ANFS_STATE_HOME
-  export ANFS_LOG=off ANFS_EVENT_LOG=off ANFS_TABLE=tsv GIT_CONFIG_NOSYSTEM=1 PPM_PULL=off
+  unset ANFS_PPM_STATE_HOME ANFS_PCM_STATE_HOME ANFS_PMM_STATE_HOME ANFS_PSM_STATE_HOME ANFS_WSM_STATE_HOME ANFS_STATE_HOME
+  export ANFS_LOG=off ANFS_EVENT_LOG=off _ANFS_TABLE=tsv GIT_CONFIG_NOSYSTEM=1 _PPM_PULL=off
   printf 'organizations: {}\n' > "$HOME/.config/anfs/machine.yml"
 
   # an installed agents stack (and ui on it), as stm left them before anfs-mku3m

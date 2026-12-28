@@ -45,24 +45,24 @@ fi
 source "$_anfs_lib/bash.sh"
 # shellcheck source=/dev/null
 source "$_anfs_lib/paths.sh"
-if [[ ! -f "$ANFS_LIB_DIR/table.sh" ]]; then
-  echo "dsm: $ANFS_LIB_DIR is out of date: upgrade anfs, or set ANFS_LIB" >&2
+if [[ ! -f "$_ANFS_LIB_DIR/table.sh" ]]; then
+  echo "dsm: $_ANFS_LIB_DIR is out of date: upgrade anfs, or set ANFS_LIB" >&2
   exit 69
 fi
 for _dsm_lib in log cli table files; do
   # shellcheck source=/dev/null
-  source "$ANFS_LIB_DIR/$_dsm_lib.sh"
+  source "$_ANFS_LIB_DIR/$_dsm_lib.sh"
 done
 unset _dsm_lib
 # shellcheck source=/dev/null
-[[ ! -f "$ANFS_LIB_DIR/config.sh" ]] || source "$ANFS_LIB_DIR/config.sh"
+[[ ! -f "$_ANFS_LIB_DIR/config.sh" ]] || source "$_ANFS_LIB_DIR/config.sh"
 # The library: beside this script (<home>/.local/bin/dsm and <home>/.local/lib/dsm, installed or
 # in the package), else the installed one
-DSM_LIB="${BASH_SOURCE[0]%/bin/dsm}/lib/dsm"
-[[ "$DSM_LIB" != "${BASH_SOURCE[0]}/lib/dsm" && -f "$DSM_LIB/dsm.sh" ]] || DSM_LIB="$(anfs_lib_dir dsm)"
-[[ -f "$DSM_LIB/dsm.sh" ]] || { echo "dsm: $DSM_LIB is missing; install anfs/dsm again" >&2; exit 69; }
+ANFS_DSM_LIB_HOME="${BASH_SOURCE[0]%/bin/dsm}/lib/dsm"
+[[ "$ANFS_DSM_LIB_HOME" != "${BASH_SOURCE[0]}/lib/dsm" && -f "$ANFS_DSM_LIB_HOME/dsm.sh" ]] || ANFS_DSM_LIB_HOME="$(anfs_lib_dir dsm)"
+[[ -f "$ANFS_DSM_LIB_HOME/dsm.sh" ]] || { echo "dsm: $ANFS_DSM_LIB_HOME is missing; install anfs/dsm again" >&2; exit 69; }
 # shellcheck source=/dev/null
-source "$DSM_LIB/dsm.sh"
+source "$ANFS_DSM_LIB_HOME/dsm.sh"
 
 CLI_TOOL=dsm
 CLI_DESCRIPTION="the document store manager: a space's document stores, records, documents, questions and register"
@@ -204,7 +204,7 @@ sections), standard (standards/, status draft), guide (guides/), glossary
 (docs.types, at docs.<type>.dir). --from: the document whole, as a tool writes
 it (also report, release, context: reports/, releases/, context/), checked;
 --name its file (default: the title's slug). Prints its path, then its ui link
-when DSM_UI_URL is set (--json: path, type, url, commit). -n: where it would
+when ANFS_DSM_UI_URL is set (--json: path, type, url, commit). -n: where it would
 write, nothing written (--json: exists too; 73 as the write). --attach <type>
 <id> [description]: the record's attachment beside it, a document as above (-n,
 --from: its front matter merged, --replace, --commit: Dsm-Item: <id>)." \
@@ -270,7 +270,7 @@ documents, refs, backlinks, body, sections (its ## sections by heading),
 fields (its front matter) and version (the store's, as dsm index --json
 gives it). --text: its file as it is." --arg "ref" \
   --opt "--text: Print its file as it is" \
-  --opt "--url: Print only its link in the anfs ui (DSM_UI_URL)" \
+  --opt "--url: Print only its link in the anfs ui (ANFS_DSM_UI_URL)" \
   --opt "--front-matter: Print only a document's front matter, as JSON" \
   --opt "--up: Look for REF in the stores above too, nearest first" \
   --opt "--source dir: The source (default: the current directory's)" \
@@ -284,7 +284,7 @@ type's noun when given. dsm places it (the type's place:), gives its id
 (the store's prefix and a hash; a named type's: --name, else its front
 matter's id) and its alias by the type's alias: rule (a record that holds a
 word and has none is given one: a word of core's list none holds), and
-writes generated: for an agent (DSM_AGENT). 73: its file is there, or a
+writes generated: for an agent (ANFS_ACTOR). 73: its file is there, or a
 given alias is held. Prints its path, then its link in the anfs ui; --json:
 id, type, alias, path, url, commit." \
   --opt "--type type: The record's type (dsm record list --type)" \
@@ -369,7 +369,7 @@ from --question (--type bool, select, multi or text, the default; --options
 a,b,c for select and multi), or every one of --from FILE (- is stdin; YAML: a
 list of {prompt, type, options}, or {questions: [...]}). One commit of the
 file with Dsm-Item: <id>, then a question.asked event. Prints the ids and
-the record's link in the anfs ui (DSM_UI_URL), where the answer panel is;
+the record's link in the anfs ui (ANFS_DSM_UI_URL), where the answer panel is;
 then run dsm wait <id> in the background. --json: {id, path, round,
 questions, commit, url}." \
   --arg "id" "${_DSM_WRITE_OPTS[@]}" \
@@ -377,7 +377,7 @@ questions, commit, url}." \
   --opt "--type type: bool, select, multi or text (the default)" \
   --opt "--options list: select's and multi's choices, comma-separated" \
   --opt "--from file: The questions as YAML (- is stdin)" \
-  --opt "--by actor: Who asks (default DSM_AGENT, else human:<user>)" \
+  --opt "--by actor: Who asks (default ANFS_ACTOR, else human:<user>)" \
   --example "dsm ask anfs-7k3q --question 'Ship it behind a flag?' --type bool" \
   --example "dsm ask anfs-7k3q --from questions.yml"
 cli_cmd "record answer" "Answer a record's question: the one write path, the ui's and yours
@@ -394,7 +394,7 @@ event (data: question, state, round), which wakes dsm wait. --json:
   --opt "--note text: A note with it (free text)" \
   --opt "--discuss: Send it back to a conversation: state discuss" \
   --opt "--withdraw: Take the question back: state withdrawn" \
-  --opt "--by actor: Who answers (default DSM_AGENT, else human:<user>)" \
+  --opt "--by actor: Who answers (default ANFS_ACTOR, else human:<user>)" \
   --example "dsm answer anfs-7k3q Q1 yes --note 'behind ANFS_X'" \
   --example "dsm answer anfs-7k3q Q2 --discuss --note 'neither: talk first'"
 cli_cmd "record wait" "Wait until a record's questions are answered
@@ -494,7 +494,7 @@ from the responses (notices/<id>.qa.yml) and the items whose refs: name it
 it. --json: list's keys, plus statuses (space, role, status, question,
 response, items), questions, uptake, file, register, register_repo." \
   --arg "id" "${_DSM_ASKER_OPTS[@]}" \
-  --opt "--url: Print only its link in the anfs ui (DSM_UI_URL)" --detail-json records \
+  --opt "--url: Print only its link in the anfs ui (ANFS_DSM_UI_URL)" --detail-json records \
   --detail "id:Name title state posted register audience[] comment_by expires supersedes superseded_by[] document withdrawn url:URL you summary raci[]:RACI named_by[]:Named_by"
 cli_cmd "notice respond" "Respond to a notice as a Responsible or Consulted space
 
@@ -598,11 +598,11 @@ the current directory's store" --arg "[store]: A store's name, or a space" \
 # (left out: read up the tree). The default in force is the block ({stores, notices}, or null):
 # its notices are kept, its stores.register kept with a store of its own
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/sections.sh"
+source "$_ANFS_LIB_DIR/sections.sh"
 anfs_section_declare
 section_default() { echo null; }
 section_questions() {
-  D="${ANFS_SECTION_DEFAULT:-null}" yq -n -o json -I=0 '((strenv(D) | from_json) // {} | .stores // {}) as $d |
+  D="${_ANFS_SECTION_DEFAULT:-null}" yq -n -o json -I=0 '((strenv(D) | from_json) // {} | .stores // {}) as $d |
     [{"id": "store", "type": "select", "prompt": "Its document store (dsm.stores)",
       "help": "Its own: its items and documents in a repository of its own; the parent: it reads and writes the nearest store up the tree",
       "default": (if ($d.docs // "") != "" then "own" else "parent" end),
@@ -611,7 +611,7 @@ section_questions() {
       "default": ($d.docs // "docs"), "when": {"store": "own"}}]'
 }
 section_value() {
-  A="$1" D="${ANFS_SECTION_DEFAULT:-null}" yq -n -o json -I=0 '(strenv(A) | from_json) as $a | ((strenv(D) | from_json) // {}) as $b |
+  A="$1" D="${_ANFS_SECTION_DEFAULT:-null}" yq -n -o json -I=0 '(strenv(A) | from_json) as $a | ((strenv(D) | from_json) // {}) as $b |
     ($b.stores // {}) as $d |
     (if $a.store == "own" then {"stores": ({"docs": ($a.docs // "docs")} +
       (if ($d.register // "") != "" then {"register": $d.register} else {} end))} else {} end) + ($b | del(.stores)) |
@@ -812,7 +812,7 @@ cmd_count() {
   _notice_lib
   _index_lib
   # shellcheck source=/dev/null
-  source "$DSM_LIB/index/counts.sh"
+  source "$ANFS_DSM_LIB_HOME/index/counts.sh"
   _cn_cmd
 }
 cmd_index() {
@@ -828,7 +828,7 @@ cmd_index() {
 cmd_search() {
   _format_lib
   # shellcheck source=/dev/null
-  source "$DSM_LIB/index/search.sh"
+  source "$ANFS_DSM_LIB_HOME/index/search.sh"
   if [[ "${CLI_OPT[grep]:-false}" == true ]]; then _sr_grep_cmd "$@"; return; fi
   _index_lib
   _sr_cmd "$@"
@@ -850,7 +850,7 @@ cmd_attachment_show() { _format_lib; _fmt_cmd_attachment_show "$@"; }
 cmd_decision_list() { _format_lib; _fmt_cmd_decision "$@"; }
 cmd_validate() {
   _format_lib
-  declare -F anfs_validate_run >/dev/null || source "$ANFS_LIB_DIR/validate.sh"
+  declare -F anfs_validate_run >/dev/null || source "$_ANFS_LIB_DIR/validate.sh"
   anfs_validate_run kind:store "$@"
 }
 cli_validate_store() { _fmt_validate_store "$@"; }
@@ -874,7 +874,7 @@ cmd_migrate() {
   _format_lib
   anfs_require jq "ppm install anfs/core"
   # shellcheck source=/dev/null
-  source "$DSM_LIB/format/migrate.sh"
+  source "$ANFS_DSM_LIB_HOME/format/migrate.sh"
   _mg_cmd "$@"
 }
 
@@ -913,7 +913,7 @@ cmd_store_list() {
       _store_repos "$i"
       out=""
       for r in "${SR_PATHS[@]}"; do
-        if anfs_json_on || [[ "${ANFS_TABLE:-}" == json ]]; then out+="${out:+ }$r"; else anfs_display_reply "$r"; out+="${out:+ }$REPLY"; fi
+        if anfs_json_on || [[ "${_ANFS_TABLE:-}" == json ]]; then out+="${out:+ }$r"; else anfs_display_reply "$r"; out+="${out:+ }$REPLY"; fi
       done
       up="" above=""
       _store_chain "$i"
@@ -922,7 +922,7 @@ cmd_store_list() {
       # the installed spaces that read it as their docs store (their own, or the nearest up the
       # tree): each one's directory and the register it resolves to
       sp='{}'
-      if anfs_json_on || [[ "${ANFS_TABLE:-}" == json ]]; then
+      if anfs_json_on || [[ "${_ANFS_TABLE:-}" == json ]]; then
         for k in "${!P_SPNAME[@]}"; do
           [[ -n "${P_SID[$i]}" && "${P_SPSID[$k]}" == "${P_SID[$i]}" ]] || continue
           sp=$(jq -c --arg s "${P_SPNAME[$k]}" --arg d "${P_SPDIR[$k]}" --arg r "${P_SPREG[$k]:-}" \
@@ -1005,8 +1005,8 @@ cmd_store_show() {
     for n in 0 1 2 3 4; do [[ -z "${CFG_PRIO[$n]:-}" ]] || anfs_field --label "P$n" "priorities.$n" "${CFG_PRIO[$n]}"; done
     anfs_group_end
   fi
-  anfs_field adr.dir "${CFG_ADR_DIR:+${P_SPATH[$i]}/$CFG_ADR_DIR}"
-  anfs_field adr.pattern "$CFG_ADR_PATTERN"
+  anfs_field adr.dir "${_CFG_ADR_DIR:+${P_SPATH[$i]}/$_CFG_ADR_DIR}"
+  anfs_field adr.pattern "$_CFG_ADR_PATTERN"
   anfs_detail
 }
 

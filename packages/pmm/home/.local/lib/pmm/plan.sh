@@ -51,7 +51,7 @@ plan_build_state() {
 # The file of an ISO or cloud image reference in the store, there or not; nothing when the catalog
 # cannot say offline
 _plan_store_file() {
-  ANFS_ISO_OFFLINE=true anfs_iso_file --offline --arch "$2" "$1" 2>/dev/null || true
+  _ANFS_ISO_OFFLINE=true anfs_iso_file --offline --arch "$2" "$1" 2>/dev/null || true
 }
 
 # What `pmm image build <id>` does for <arch>, as build_one decides it: each parent first, then
@@ -128,7 +128,7 @@ _plan_adopt() {
       plan_line record "$name is $(tilde "$PMM_PROJECT_FILE")'s from now (it was made from $(tilde "$f"))"
     return 0
   fi
-  old="$(project_id_old "$PMM_PROJECT_DIR")/${name#*/}"
+  old="$(project_id_old "$_PMM_PROJECT_DIR")/${name#*/}"
   [[ "$old" != "$name" ]] && mach_exists "$old" || return 0
   [[ "$(state_get "$old" .file)" == "$PMM_PROJECT_FILE" ]] || return 0
   mach_running "$old" && anfs_die_next "pmm down $old" "$old is $name under the project's old name: stop it, and pmm up adopts it"
@@ -173,7 +173,7 @@ plan_create() {
     while IFS='|' read -r net addr _; do
       [[ -n "$net" ]] || continue
       if ! net_installed "$net"; then
-        if net_canon "$net" >/dev/null; then plan_line make "network $net, from $(tilde "$PMM_NETWORKS_FILE")"
+        if net_canon "$net" >/dev/null; then plan_line make "network $net, from $(tilde "$_PMM_NETWORKS_FILE")"
         else plan_line make "network $net, the project's own"
         fi
       fi
@@ -243,7 +243,7 @@ plan_up() {
   if [[ -n "$(mach_steps "$id")" ]] && { ${CLI_OPT[provision]:-false} || [[ -z "$(state_get "$name" .provisioned)" ]]; }; then
     plan_provision "$name" "$id" "$(${CLI_OPT[provision]:-false} && echo --provision || echo "its first up")"
   fi
-  plan_line write "$(tilde "$PMM_SSH_CONFIG") (the running machines' Host entries)"
+  plan_line write "$(tilde "$_PMM_SSH_CONFIG") (the running machines' Host entries)"
 }
 
 # What `pmm down` does to the machine <spec>
@@ -257,7 +257,7 @@ plan_down() {
     else
       plan_line stop "$M_NAME (running, pid $(cat "$r/pid")): guest poweroff, then QMP, then kill"
     fi
-    plan_line delete "$(tilde "$r") (its run state), and its Host entry in $(tilde "$PMM_SSH_CONFIG")"
+    plan_line delete "$(tilde "$r") (its run state), and its Host entry in $(tilde "$_PMM_SSH_CONFIG")"
   else
     plan_line keep "$M_NAME: not running"
   fi
@@ -299,7 +299,7 @@ plan_net_make() {
     plan_line define "libvirt network $(net_lv "$name") ($kind, $subnet${domain:+, names under $domain}${dns:+, DNS $(net_dns_text "$dns")})"
     plan_line start "it, and set it to start with the host"
   fi
-  grep -qx "allow $bridge" "$PMM_BRIDGE_CONF" 2>/dev/null ||
-    plan_line allow "$bridge in $(tilde "$PMM_BRIDGE_CONF") (qemu's bridge helper)"
+  grep -qx "allow $bridge" "$_PMM_BRIDGE_CONF" 2>/dev/null ||
+    plan_line allow "$bridge in $(tilde "$_PMM_BRIDGE_CONF") (qemu's bridge helper)"
   plan_line record "$(tilde "$(net_state_file "$name")")"
 }

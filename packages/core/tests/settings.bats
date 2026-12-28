@@ -45,11 +45,11 @@ check_tool() {
   for n in $(read_settings "$t"); do
     file_settings "$env" | grep -qx "$n" || missing="$missing $n"
   done
-  for n in $(file_settings "$env") $(anfs_tool_internal_settings "$env"); do
+  for n in $(file_settings "$env") $(anfs_tool_internal_settings "$env") $(anfs_tool_context_settings "$env"); do
     [[ "$n" == HOMEBREW_* && "$t" == anfs ]] && continue   # brew's, read by brew
     code_files "$t" | xargs grep -qw -- "$n" || extra="$extra $n"
   done
-  # an Internal name may be core's shell's instead (PPM_FPATH: anfs/zsh exports it, anfs_complete writes it)
+  # an Internal name may be core's shell's instead (_PPM_FPATH: anfs/zsh exports it, anfs_complete writes it)
   local x=""
   for n in $extra; do
     anfs_tool_internal_settings "$env" | grep -qx "$n" &&
@@ -96,20 +96,21 @@ check_tool() {
 }
 
 @test "the rule finds what it is for" {
-  # a new setting with a default and no line is caught
+  # a new setting with a default and no line is caught; a register path and the Context and Internal
+  # names are not settings
   mkdir -p "$BATS_TEST_TMPDIR/p/demo/home/.local/bin" "$BATS_TEST_TMPDIR/p/demo/home/.config/anfs/tools/demo"
-  printf ': "${DEMO_A:=1}"\nb="${DEMO_B:-x}"\nc="${DEMO_DATA_HOME:-y}"\nd="${DEMO_X_DIR:-z}"\ne="${DEMO_HOOK:-}"\n' \
+  printf ': "${ANFS_DEMO_A:=1}"\nb="${ANFS_DEMO_B:-x}"\nc="${ANFS_DEMO_DATA_HOME:-y}"\nd="${ANFS_DEMO_RUN:-z}"\ne="${_DEMO_HOOK:-}"\n' \
     > "$BATS_TEST_TMPDIR/p/demo/home/.local/bin/demo"
-  printf '#DEMO_A=1\n#DEMO_GONE=1\n\n# --- Internal ---\n# DEMO_HOOK: a test hook\n# DEMO_OLD: gone\n' \
+  printf '#ANFS_DEMO_A=1\n#ANFS_DEMO_GONE=1\n\n# --- Context ---\n# ANFS_DEMO_RUN: a run\x27s own\n\n# --- Internal ---\n# _DEMO_HOOK: a test hook\n# _DEMO_OLD: gone\n' \
     > "$BATS_TEST_TMPDIR/p/demo/home/.config/anfs/tools/demo/demo.env"
   PKGS="$BATS_TEST_TMPDIR/p"
   run check_tool demo
   [ "$status" -eq 1 ]
-  [[ "$output" == *"does not document: DEMO_B"* ]]
-  [[ "$output" == *"does not read: DEMO_GONE DEMO_OLD"* ]]
-  # under the heading: accounted for, and no setting
+  [[ "$output" == *"does not document: ANFS_DEMO_B"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"does not read: ANFS_DEMO_GONE _DEMO_OLD"* ]]
+  # under the headings: accounted for, and no setting
   run file_settings "$BATS_TEST_TMPDIR/p/demo/home/.config/anfs/tools/demo/demo.env"
-  [ "$output" = $'DEMO_A\nDEMO_GONE' ]
+  [ "$output" = $'ANFS_DEMO_A\nANFS_DEMO_GONE' ]
 }
 
 @test "every shipped setting is named for its tool, and nothing ships anfs.conf" {
@@ -117,7 +118,7 @@ check_tool() {
   for t in ppm pcm pmm wsm; do
     f="$PKGS/$t/home/.config/anfs/tools/$t/$t.env"
     for n in $(file_settings "$f"); do
-      [[ "$n" == "$(printf '%s' "$t" | tr '[:lower:]' '[:upper:]')_"* ]] || bad="$bad $t:$n"
+      [[ "$n" == "ANFS_$(printf '%s' "$t" | tr '[:lower:]' '[:upper:]')_"* ]] || bad="$bad $t:$n"
     done
   done
   for n in $(file_settings "$PKGS/core/home/.config/anfs/anfs.env"); do

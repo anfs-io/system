@@ -14,7 +14,7 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PMM="$here/../home/.local/bin/pmm"
 root=$(mktemp -d "${TMPDIR:-/tmp}/pmm-e2e.XXXXXX")
 # the store is anfs's and shared (lib/anfs/iso.sh): pmm's implode leaves it alone
-export ANFS_ISO_HOME="${ANFS_ISO_HOME:-${XDG_CACHE_HOME:-$HOME/.cache}/anfs/isos}"
+export ANFS_CACHE_ISOS_HOME="${ANFS_CACHE_ISOS_HOME:-${XDG_CACHE_HOME:-$HOME/.cache}/anfs/isos}"
 export HOME="$root/home"
 export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
 export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
@@ -26,22 +26,22 @@ repo="$(cd "$here/../../.." && pwd)"
 mkdir -p "$HOME/.local/share/anfs/sources/core"
 ln -s "$repo" "$HOME/.local/share/anfs/sources/core/anfs"
 printf 'sources:\n  core: {url: "%s"}\n' "$repo" > "$HOME/.config/anfs/sources.yml"
-export ANFS_LOG=off ANFS_MACHINE_DEFAULT=
-export PMM_LIB_DIR="$here/../home/.local/lib/pmm"
-export PMM_CONFIG_HOME="$root/pmm/config" PMM_DATA_HOME="$root/pmm/data" PMM_STATE_HOME="$root/pmm/state"
-export PMM_CACHE_HOME="$root/pmm/cache"
-export PMM_MACHINES_HOME="$PMM_CONFIG_HOME/machines"
-export PMM_IMAGES_HOME="$PMM_CONFIG_HOME/images"
+export ANFS_LOG=off _ANFS_MACHINE_DEFAULT=
+export ANFS_PMM_LIB_HOME="$here/../home/.local/lib/pmm"
+export ANFS_PMM_CONFIG_HOME="$root/pmm/config" ANFS_PMM_DATA_HOME="$root/pmm/data" ANFS_PMM_STATE_HOME="$root/pmm/state"
+export ANFS_PMM_CACHE_HOME="$root/pmm/cache"
+export _PMM_MACHINES_DIR="$ANFS_PMM_CONFIG_HOME/machines"
+export _PMM_IMAGES_DIR="$ANFS_PMM_CONFIG_HOME/images"
 # A run's own ports and sockets: from the environment when it sets them (`agm job run` gives
 # each job its own), else 2342 and a fresh /tmp/pmm-e2e.*. Never the socket default: a pmm really
 # running machines on this host has their sockets there, and the implode below deletes the
 # directory. So under a job too the run takes a fresh directory inside the job's.
-export PMM_SSH_PORT_BASE="${PMM_SSH_PORT_BASE:-2342}"
-if [[ -n "${PMM_SOCK_DIR:-}" ]]; then
-  mkdir -p "$PMM_SOCK_DIR"
-  export PMM_SOCK_DIR=$(mktemp -d "${PMM_SOCK_DIR%/}/e2e.XXXXXX")
+export ANFS_PMM_SSH_PORT_BASE="${ANFS_PMM_SSH_PORT_BASE:-2342}"
+if [[ -n "${_PMM_SOCK_DIR:-}" ]]; then
+  mkdir -p "$_PMM_SOCK_DIR"
+  export _PMM_SOCK_DIR=$(mktemp -d "${_PMM_SOCK_DIR%/}/e2e.XXXXXX")
 else
-  export PMM_SOCK_DIR=$(mktemp -d /tmp/pmm-e2e.XXXXXX)
+  export _PMM_SOCK_DIR=$(mktemp -d /tmp/pmm-e2e.XXXXXX)
 fi
 # tart's store is not this run's to touch: implode deletes every pmm- VM in it
 export TART_HOME="$root/no-tart"
@@ -67,8 +67,8 @@ pmm() { "$PMM" "$@"; }
 # A provisioner of the run's own, for .probe steps: it fails unless it was given everything the
 # contract names and is root in the guest through the command line it was handed, then leaves
 # two files there, one written through GUEST_EXEC and one copied by GUEST_PUSH
-mkdir -p "$PMM_CONFIG_HOME/provisioners"
-cat > "$PMM_CONFIG_HOME/provisioners/probe" <<'PROBE'
+mkdir -p "$ANFS_PMM_CONFIG_HOME/provisioners"
+cat > "$ANFS_PMM_CONFIG_HOME/provisioners/probe" <<'PROBE'
 #!/usr/bin/env bash
 set -euo pipefail
 case "$1" in
@@ -77,18 +77,18 @@ case "$1" in
   run)
     for v in NAME ARCH BACKEND DISTRO USER DIR WORK FILES SSH_PUBKEY GUEST_EXEC GUEST_PUSH GUEST_TRANSPORT \
              GUEST_HOST GUEST_PORT GUEST_USER GUEST_KEY; do
-      n="ANFS_IMAGE_$v"; [[ -n "${!n:-}" ]] || { echo "$n is not set"; exit 1; }
+      n="ANFS_PMM_IMAGE_$v"; [[ -n "${!n:-}" ]] || { echo "$n is not set"; exit 1; }
     done
-    uid=$($ANFS_IMAGE_GUEST_EXEC id -u)
+    uid=$($ANFS_PMM_IMAGE_GUEST_EXEC id -u)
     [[ "$uid" == 0 ]] || { echo "GUEST_EXEC id -u: $uid"; exit 1; }
-    echo "probe: $ANFS_IMAGE_NAME is root in the guest over $ANFS_IMAGE_GUEST_TRANSPORT"
-    $ANFS_IMAGE_GUEST_EXEC sh -c 'cat > "$1"' sh "/etc/probe by exec" < "$2"
-    $ANFS_IMAGE_GUEST_PUSH "$2" /etc/probe-pushed ;;
+    echo "probe: $ANFS_PMM_IMAGE_NAME is root in the guest over $ANFS_PMM_IMAGE_GUEST_TRANSPORT"
+    $ANFS_PMM_IMAGE_GUEST_EXEC sh -c 'cat > "$1"' sh "/etc/probe by exec" < "$2"
+    $ANFS_PMM_IMAGE_GUEST_PUSH "$2" /etc/probe-pushed ;;
 esac
 PROBE
-chmod +x "$PMM_CONFIG_HOME/provisioners/probe"
-mkdir -p "$root/share" "$PMM_MACHINES_HOME" && echo shared > "$root/share/f"
-printf 'small: {cpus: 1, memory: 1G}\n' > "$PMM_MACHINES_HOME/sizes.yml"
+chmod +x "$ANFS_PMM_CONFIG_HOME/provisioners/probe"
+mkdir -p "$root/share" "$_PMM_MACHINES_DIR" && echo shared > "$root/share/f"
+printf 'small: {cpus: 1, memory: 1G}\n' > "$_PMM_MACHINES_DIR/sizes.yml"
 
 echo "== $img: the image"
 step "image validate"                 pmm image validate "$img"
@@ -98,18 +98,18 @@ step "image build --test"             pmm image build --test "$img"
 step "rebuild is a cache hit"         bash -c "'$PMM' image build $img | grep -q 'is up to date'"
 step "image list: built and tested"   bash -c "[ \"\$('$PMM' image list --json $img | yq -p json -r '.[0] | .status + \" \" + .tested')\" = 'built true' ]"
 step "image export -c, a standalone qcow2" bash -c "'$PMM' image export -c -o '$root/out.qcow2' $img && qemu-img check -q '$root/out.qcow2' && ! qemu-img info '$root/out.qcow2' | grep -q 'backing file'"
-step "image create --from: a child, in the local source" bash -c "'$PMM' image create web --from $img && mkdir '$PMM_IMAGES_HOME/web/files' && echo from-files > '$PMM_IMAGES_HOME/web/files/hello' && printf '#!/usr/bin/env bash\nset -e\necho \"\$ANFS_IMAGE_NAME \$ANFS_IMAGE_ARCH \$ANFS_IMAGE_USER\" > /etc/web-image\ncp \"\$ANFS_IMAGE_FILES/hello\" /etc/web-file\n' > '$PMM_IMAGES_HOME/web/provision/50-web.sh' && echo probed > '$PMM_IMAGES_HOME/web/provision/60-root.probe' && '$PMM' image validate web"
-step "a step nothing provides fails validate" bash -c "echo x > '$PMM_IMAGES_HOME/web/provision/70-site.yml'; '$PMM' image validate web > '$root/v.log' 2>&1; rc=\$?; rm '$PMM_IMAGES_HOME/web/provision/70-site.yml'; cat '$root/v.log'; [ \$rc -ne 0 ] && grep -q 'nothing provides .yml steps' '$root/v.log'"
-step "the child builds on $img's build: a .sh step, then the run's own provisioner, in name order; it passes $img's test.sh" bash -c "'$PMM' image build --test web | tee '$root/web.log' && grep -q '$img (.*) is up to date' '$root/web.log' && [ \"\$(grep -E '^  [^ ]+ \\([0-9]+s\\)\$' '$root/web.log' | awk '{print \$1}' | paste -sd' ' -)\" = '50-web.sh 60-root.probe finalize' ] && grep -q '^== test local/web' '$root/web.log' && ! grep -q '10-base.sh' '$root/web.log' && grep -q 'probe: web is root in the guest over ssh' '$PMM_STATE_HOME/logs/web-$arch/provision.log'"
+step "image create --from: a child, in the local source" bash -c "'$PMM' image create web --from $img && mkdir '$_PMM_IMAGES_DIR/web/files' && echo from-files > '$_PMM_IMAGES_DIR/web/files/hello' && printf '#!/usr/bin/env bash\nset -e\necho \"\$ANFS_PMM_IMAGE_NAME \$ANFS_PMM_IMAGE_ARCH \$ANFS_PMM_IMAGE_USER\" > /etc/web-image\ncp \"\$ANFS_PMM_IMAGE_FILES/hello\" /etc/web-file\n' > '$_PMM_IMAGES_DIR/web/provision/50-web.sh' && echo probed > '$_PMM_IMAGES_DIR/web/provision/60-root.probe' && '$PMM' image validate web"
+step "a step nothing provides fails validate" bash -c "echo x > '$_PMM_IMAGES_DIR/web/provision/70-site.yml'; '$PMM' image validate web > '$root/v.log' 2>&1; rc=\$?; rm '$_PMM_IMAGES_DIR/web/provision/70-site.yml'; cat '$root/v.log'; [ \$rc -ne 0 ] && grep -q 'nothing provides .yml steps' '$root/v.log'"
+step "the child builds on $img's build: a .sh step, then the run's own provisioner, in name order; it passes $img's test.sh" bash -c "'$PMM' image build --test web | tee '$root/web.log' && grep -q '$img (.*) is up to date' '$root/web.log' && [ \"\$(grep -E '^  [^ ]+ \\([0-9]+s\\)\$' '$root/web.log' | awk '{print \$1}' | paste -sd' ' -)\" = '50-web.sh 60-root.probe finalize' ] && grep -q '^== test local/web' '$root/web.log' && ! grep -q '10-base.sh' '$root/web.log' && grep -q 'probe: web is root in the guest over ssh' '$ANFS_PMM_STATE_HOME/logs/web-$arch/provision.log'"
 step "image show web: both images' steps and what runs each; built and tested" bash -c "[ \"\$('$PMM' image show --json web | yq -p json -r '[.provision[] | .step + \":\" + .provisioner] | join(\",\")')\" = 10-base.sh:sh,50-web.sh:sh,60-root.probe:probe,finalize:sh ] && [ \"\$('$PMM' image list --json web | yq -p json -r '.[0] | .status + \" \" + .tested')\" = 'built true' ]"
 step "a machine from the child has both steps' work, and nothing of the build's" bash -c "'$PMM' run web --rm >/dev/null && '$PMM' shell web -- 'cat /etc/web-image /etc/web-file \"/etc/probe by exec\" /etc/probe-pushed; ls /tmp/pmm-files 2>/dev/null | wc -l' | paste -sd, - | tee /dev/stderr | grep -qx 'web $arch pmm,from-files,probed,probed,0' && '$PMM' down web >/dev/null"
-step "a file the step's fingerprint names changes the build key" bash -c "echo again >> '$PMM_IMAGES_HOME/web/provision/60-root.probe' && [ \"\$('$PMM' image list --json web | yq -p json -r '.[0].status')\" = stale ]"
+step "a file the step's fingerprint names changes the build key" bash -c "echo again >> '$_PMM_IMAGES_DIR/web/provision/60-root.probe' && [ \"\$('$PMM' image list --json web | yq -p json -r '.[0].status')\" = stale ]"
 step "image remove is refused while the child is built on it" bash -c "! '$PMM' image remove -y $img"
 step "image remove web"               pmm image remove -y web
 
 echo "== $img: machines"
 step "run --no-start: a, with a read-only volume at /mnt/sh" pmm run "$img" --name a --no-start --size small --volume "$root/share:/mnt/sh:ro"
-step "no resource was written"      bash -c "[ ! -e '$PMM_MACHINES_HOME/a' ] && [ \"\$('$PMM' list --json | yq -p json -r '.[] | select(.machine == \"a\") | .status')\" = stopped ]"
+step "no resource was written"      bash -c "[ ! -e '$_PMM_MACHINES_DIR/a' ] && [ \"\$('$PMM' list --json | yq -p json -r '.[] | select(.machine == \"a\") | .status')\" = stopped ]"
 step "the build is held by a"         bash -c "'$PMM' image list --json $img | yq -p json -e '.[0].held | contains([\"a\"])'"
 step "up a"                           pmm up a
 step "shell -- runs a command line"   bash -c "'$PMM' shell a -- 'cat /mnt/sh/f; echo kept > kept' | grep -qx shared"

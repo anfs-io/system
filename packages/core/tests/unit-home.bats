@@ -10,8 +10,8 @@
 
 load not
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
 
 bats_require_minimum_version 1.5.0
 
@@ -36,13 +36,13 @@ setup() {
   # the stubs are the system's tools (the guard's view); every one of them only logs
   export PATH="$T/tools:$SYS:/usr/bin:/bin:/usr/sbin:/sbin" _ANFS_UNIT_SYSTEM_DIRS="$SYS"
   : > "$T/ps"
-  export ANFS_RPC_PS="cat $T/ps"
+  export _ANFS_RPC_PS="cat $T/ps"
   PLIST="$HOME/Library/LaunchAgents/io.anfs.test.plist"
 }
 
 # A service of service.sh's, as a hook uses it: <os> <function...>
 svc() {
-  ANFS_SERVICE_OS="$1" bash -c 'source "$1/paths.sh"; source "$1/service.sh"; shift
+  _ANFS_SERVICE_OS="$1" bash -c 'source "$1/paths.sh"; source "$1/service.sh"; shift
     declare -A S=([label]=io.anfs.test [unit]=anfs-test.service [desc]="a test" [by]=core/test [log]=/dev/null)
     anfs_service_write S /bin/true
     for f in "$@"; do $f S HUP || exit; done' _ "$LIB" "${@:2}"
@@ -50,7 +50,7 @@ svc() {
 
 # anfs/core's hook (the toolkit API's socket), as ppm runs it: <os> <hook>
 hook() {
-  ANFS_RPC_OS="$1" ANFS_LIB_DIR="$LIB" bash -c 'user_message() { :; }; source "$1/install.sh"; "$2"' _ \
+  _ANFS_RPC_OS="$1" _ANFS_LIB_DIR="$LIB" bash -c 'user_message() { :; }; source "$1/install.sh"; "$2"' _ \
     "$REPO/packages/core" "$2"
 }
 

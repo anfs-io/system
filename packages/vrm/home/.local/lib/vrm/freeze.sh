@@ -89,9 +89,9 @@ _vr_def_in() {
 
 # --- CI: the runs a part's forge reports ----------------------------------------------------------
 #
-# GitHub Actions' runs, read from its REST API (VRM_GITHUB_API, https://api.github.com): no login
+# GitHub Actions' runs, read from its REST API (ANFS_VRM_GITHUB_API, https://api.github.com): no login
 # for a public repo; GH_TOKEN (else GITHUB_TOKEN), when set, is sent, for a private one and a
-# higher rate limit. A part is read when its remote's web address is on VRM_GITHUB_HOST
+# higher rate limit. A part is read when its remote's web address is on ANFS_VRM_GITHUB_HOST
 # (github.com); any other forge's runs are unknown to vrm, and said so.
 
 # Part <i>'s repo on GitHub into VR_CI_REPO (owner/name) and VR_CI_WEB; 1 when it is not there
@@ -100,14 +100,14 @@ _vr_ci_repo() {
   VR_CI_REPO="" VR_CI_WEB=""
   u=$(git -C "${VP_DIR[$i]}" remote get-url "${VP_REMOTE[$i]}" 2>/dev/null) || return 1
   _vr_web_of "$u" || return 1
-  [[ "$REPLY" == "https://${VRM_GITHUB_HOST:-github.com}/"*/* ]] || return 1
+  [[ "$REPLY" == "https://${ANFS_VRM_GITHUB_HOST:-github.com}/"*/* ]] || return 1
   VR_CI_WEB="$REPLY" VR_CI_REPO="${REPLY#https://*/}"
 }
 
 # GET <path> (and query) of the API into REPLY (its JSON); 1 with REPLY why (the HTTP status, a
 # rate limit named)
 _vr_ci_get() {
-  local url="${VRM_GITHUB_API:-https://api.github.com}/$1" out hdr="" code tok="${GH_TOKEN:-${GITHUB_TOKEN:-}}" body
+  local url="${ANFS_VRM_GITHUB_API:-https://api.github.com}/$1" out hdr="" code tok="${GH_TOKEN:-${GITHUB_TOKEN:-}}" body
   local -a auth=()
   out=$(mktemp "${TMPDIR:-/tmp}/vrm-ci.XXXXXX")
   # the token from a file only this user reads (mktemp's), never in curl's arguments (ps shows those)
@@ -150,10 +150,10 @@ _vr_ci_failure() {
 }
 
 # Watch part <i>'s runs at <sha> for <ref> until they end: 0 all passed, 1 one failed, 2 none seen
-# in <appear> seconds or the API not read (unknown), 3 still running at VRM_WAIT_TIMEOUT. Each
-# says itself in VR_CI_WHY. Polled every VRM_WAIT_INTERVAL seconds
+# in <appear> seconds or the API not read (unknown), 3 still running at ANFS_VRM_WAIT_TIMEOUT. Each
+# says itself in VR_CI_WHY. Polled every ANFS_VRM_WAIT_INTERVAL seconds
 _vr_ci_watch() {
-  local i="$1" ref="$2" sha="$3" appear="$4" limit="${VRM_WAIT_TIMEOUT:-3600}" every="${VRM_WAIT_INTERVAL:-30}" start runs bad run
+  local i="$1" ref="$2" sha="$3" appear="$4" limit="${ANFS_VRM_WAIT_TIMEOUT:-3600}" every="${ANFS_VRM_WAIT_INTERVAL:-30}" start runs bad run
   [[ "$limit" =~ ^[0-9]+$ ]] || limit=3600
   [[ "$every" =~ ^[0-9]+$ && "$every" -gt 0 ]] || every=30
   start=$EPOCHSECONDS VR_CI_WHY=""
@@ -171,7 +171,7 @@ _vr_ci_watch() {
       fi
       run=$(jq -r 'map(select(.status != "completed")) | first | "\(.name) (\(.html_url // ""))"' <<< "$runs")
       if (( EPOCHSECONDS - start + every > limit )); then
-        VR_CI_WHY="$run still running after ${limit}s (VRM_WAIT_TIMEOUT): freeze again to wait again"; return 3
+        VR_CI_WHY="$run still running after ${limit}s (ANFS_VRM_WAIT_TIMEOUT): freeze again to wait again"; return 3
       fi
     elif (( EPOCHSECONDS - start + every > appear )); then
       VR_CI_WHY="no run at ${sha:0:12} for $ref on GitHub: unknown"; return 2
@@ -204,7 +204,7 @@ _vr_do_ci() {
   if _vr_step_done freeze "$part" tag; then VR_DETAIL="no check: tagged already"; return 0; fi
   sha=$(jq -r --arg n "$part" '.parts[] | select(.name == $n) | .cut // .head' <<< "$VST")
   if ! _vr_ci_repo "$i"; then
-    VR_DETAIL="no CI read: ${VP_REMOTE[$i]} is not on ${VRM_GITHUB_HOST:-github.com} (vrm reads GitHub Actions' runs only): unknown"
+    VR_DETAIL="no CI read: ${VP_REMOTE[$i]} is not on ${ANFS_VRM_GITHUB_HOST:-github.com} (vrm reads GitHub Actions' runs only): unknown"
     return 0
   fi
   _vr_ci_watch "$i" "${VP_BRANCH[$i]}" "$sha" 0; rc=$?
@@ -365,21 +365,21 @@ _vr_do_push() {
 }
 
 # The artifacts of part <i>: its sums file (releases_to.sums, filled in), asked for over plain HTTP
-# every VRM_WAIT_INTERVAL seconds until it appears or VRM_WAIT_TIMEOUT runs out; its
+# every ANFS_VRM_WAIT_INTERVAL seconds until it appears or ANFS_VRM_WAIT_TIMEOUT runs out; its
 # "<sha256>  <file>" lines into the state, for a later part's pins. Public files only
 _vr_do_artifacts() {
-  local i="$1" limit="${VRM_WAIT_TIMEOUT:-3600}" every="${VRM_WAIT_INTERVAL:-30}" url out start left code last="" sums n tag sha rc run=""
+  local i="$1" limit="${ANFS_VRM_WAIT_TIMEOUT:-3600}" every="${ANFS_VRM_WAIT_INTERVAL:-30}" url out start left code last="" sums n tag sha rc run=""
   [[ "$limit" =~ ^[0-9]+$ ]] || limit=3600
   [[ "$every" =~ ^[0-9]+$ && "$every" -gt 0 ]] || every=30
   _vr_sums_url "$i" "$VR_VERSION" || { VR_DETAIL="$REPLY"; return 1; }
   url="$REPLY"
   start=$EPOCHSECONDS
   # The run the tag started, on a forge vrm reads (anfs-ov2uo): its failure stops the freeze at
-  # once; the sums are waited for once it passed, or when no run is known (VRM_RUN_APPEAR)
+  # once; the sums are waited for once it passed, or when no run is known (ANFS_VRM_RUN_APPEAR)
   _vr_tag "$VR_VERSION"; tag="$REPLY"
   if _vr_ci_repo "$i"; then
     sha=$(git -C "${VP_DIR[$i]}" rev-parse -q --verify "refs/tags/$tag^{commit}" 2>/dev/null) || sha=""
-    local appear="${VRM_RUN_APPEAR:-120}"
+    local appear="${ANFS_VRM_RUN_APPEAR:-120}"
     [[ "$appear" =~ ^[0-9]+$ ]] || appear=120
     if [[ -n "$sha" ]]; then
       _vr_ci_watch "$i" "$tag" "$sha" "$appear"; rc=$?
@@ -400,7 +400,7 @@ _vr_do_artifacts() {
     [[ "$code" == 000 ]] && last="no answer" || last="HTTP $code"
     if (( EPOCHSECONDS - start + every > limit )); then
       rm -f -- "$out"
-      VR_DETAIL="$url did not appear in ${limit}s (last: $last; VRM_WAIT_TIMEOUT): freeze again to wait again"
+      VR_DETAIL="$url did not appear in ${limit}s (last: $last; ANFS_VRM_WAIT_TIMEOUT): freeze again to wait again"
       return 1
     fi
     sleep "$every"
@@ -440,11 +440,11 @@ _vr_fetch() {
   return 1
 }
 
-# Part <i>'s tag tarball for the release: fetched every VRM_WAIT_INTERVAL seconds until two fetches
-# in a row give the same sum (a forge makes a tag's tarball on the first ask), or VRM_WAIT_TIMEOUT
+# Part <i>'s tag tarball for the release: fetched every ANFS_VRM_WAIT_INTERVAL seconds until two fetches
+# in a row give the same sum (a forge makes a tag's tarball on the first ask), or ANFS_VRM_WAIT_TIMEOUT
 # runs out; its sha256 into REPLY, its URL into VR_TARBALL. With <once> (dry run): one try, no wait
 _vr_tarball_sum() {
-  local i="$1" once="${2:-}" limit="${VRM_WAIT_TIMEOUT:-3600}" every="${VRM_WAIT_INTERVAL:-30}" dir start last="" prev="" sum
+  local i="$1" once="${2:-}" limit="${ANFS_VRM_WAIT_TIMEOUT:-3600}" every="${ANFS_VRM_WAIT_INTERVAL:-30}" dir start last="" prev="" sum
   [[ "$limit" =~ ^[0-9]+$ ]] || limit=3600
   [[ "$every" =~ ^[0-9]+$ && "$every" -gt 0 ]] || every=30
   _vr_tarball_url "$i" "$VR_VERSION" || return 1
@@ -464,7 +464,7 @@ _vr_tarball_sum() {
     if [[ -n "$once" ]] || (( EPOCHSECONDS - start + every > limit )); then
       rm -rf -- "$dir"
       REPLY="$VR_TARBALL: $last"
-      [[ -n "$once" ]] || REPLY+=" (for ${limit}s; VRM_WAIT_TIMEOUT): freeze again to try again"
+      [[ -n "$once" ]] || REPLY+=" (for ${limit}s; ANFS_VRM_WAIT_TIMEOUT): freeze again to try again"
       return 1
     fi
     sleep "$every"

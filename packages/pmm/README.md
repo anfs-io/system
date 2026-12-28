@@ -70,7 +70,7 @@ reset does not (`pmm help user-data`).
 `pmm snapshot create <machine> [name]` saves the disk as a layer (qcow2's copy-on-write, or a
 tart clone: nothing is copied), `pmm reset <machine> <snapshot>` goes back to it, `pmm snapshot
 list` and `remove` keep them; no chain of layers is ever broken. A running machine is stopped for
-it and started again (`PMM_SNAPSHOT_LIVE=1` snapshots a qemu one running). `--all` takes every
+it and started again (`ANFS_PMM_SNAPSHOT_LIVE=1` snapshots a qemu one running). `--all` takes every
 machine of a project at once.
 
 ## Networks

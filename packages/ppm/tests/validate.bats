@@ -12,10 +12,10 @@ setup() {
   local lib="$BATS_TEST_DIRNAME/../../../distro/lib/ppm"
   local anfs="$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
   T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
-  ANFS_SOURCES_HOME="$T/sources"
+  _ANFS_SOURCES_DIR="$T/sources"
   GITSRC_LIST="$T/machine.yml"
   GITSRC_DEFAULT_LIST="$T/default.yml"
-  GITSRC_REPOS_DIR="$ANFS_SOURCES_HOME"
+  GITSRC_REPOS_DIR="$_ANFS_SOURCES_DIR"
   GITSRC_LINK_LOCAL=false
   printf 'organizations:\n  me: {resolve: auto, sources: {anfs: {origin: "file:///x/me.git"}}}\n  anfs: {resolve: auto, sources: {anfs: {origin: "file:///x/anfs.git"}}}\n' > "$GITSRC_LIST"
   # shellcheck source=/dev/null
@@ -26,7 +26,7 @@ setup() {
   source "$anfs/table.sh"
   source "$anfs/version.sh"
   declare -F anfs_canon >/dev/null || anfs_canon() { (cd -P -- "$1" 2>/dev/null && pwd -P); }
-  export ANFS_LOG=off ANFS_TABLE=tsv
+  export ANFS_LOG=off _ANFS_TABLE=tsv
   CLI_TOOL=ppm
   source "$lib/core.sh"
   source "$anfs/platform.sh"
@@ -51,7 +51,7 @@ validate() { cli_run validate "$@"; }
 
 # pkg <org> <name> <layer|-> [dep...]: a package in the organisation's source
 pkg() {
-  local d="$ANFS_SOURCES_HOME/$1/anfs/packages/$2" l="$3" dep
+  local d="$_ANFS_SOURCES_DIR/$1/anfs/packages/$2" l="$3" dep
   shift 3
   mkdir -p "$d"
   { echo "version: 0.1.0"
@@ -171,7 +171,7 @@ deps_row() { awk -F'\t' -v p="$1" '$1 == p && $2 == "depends" { print $3 "\t" $4
   [ "$(deps_row me/lay)" = $'ok\t0 dependencies, no cycle' ]
   [[ "$(deps_row anfs/x1)" == $'fail\ta cycle: anfs/x1 -> me/y1 -> anfs/z1 -> anfs/x1 '* ]]
   [[ "$(deps_row anfs/self)" == $'fail\ta cycle: anfs/self -> anfs/self '* ]]
-  ANFS_TABLE=json run validate x1
+  _ANFS_TABLE=json run validate x1
   [ "$(jq -r '.[] | select(.rule == "depends") | .field + " " + (.file | sub(".*/packages/"; ""))' <<< "$output")" = "depends x1/package.yml" ]
 }
 
@@ -192,7 +192,7 @@ deps_row() { awk -F'\t' -v p="$1" '$1 == p && $2 == "depends" { print $3 "\t" $4
   [ "$status" -eq 1 ]
   [ "$(awk -F'\t' '$1 == "nowhere" { print $2 "\t" $3 "\t" $4 }' <<< "$output")" = $'package.yml\tfail\tno source has a package nowhere' ]
   [ "$(cut -f1 <<< "$output" | sort -u | tr '\n' ' ')" = "me/mine nowhere " ]
-  ANFS_TABLE=json run validate nowhere
+  _ANFS_TABLE=json run validate nowhere
   [ "$(jq -r '.[0].fix' <<< "$output")" = "ppm list --all 'nowhere'" ]
 }
 
@@ -200,13 +200,13 @@ deps_row() { awk -F'\t' -v p="$1" '$1 == p && $2 == "depends" { print $3 "\t" $4
   local repo ext="${ANFS_TEST_EXTENSIONS:-}" top="${ANFS_TEST_ANFS:-}"
   repo="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
   [[ -n "$ext" && -d "$ext/packages" ]] || skip "ANFS_TEST_EXTENSIONS: an extensions checkout"
-  mkdir -p "$ANFS_SOURCES_HOME/anfs"
-  ln -s "$repo" "$ANFS_SOURCES_HOME/anfs/kernel"
-  ln -s "$ext" "$ANFS_SOURCES_HOME/anfs/extensions"
-  [[ -z "$top" ]] || ln -s "$top" "$ANFS_SOURCES_HOME/anfs/anfs"
+  mkdir -p "$_ANFS_SOURCES_DIR/anfs"
+  ln -s "$repo" "$_ANFS_SOURCES_DIR/anfs/kernel"
+  ln -s "$ext" "$_ANFS_SOURCES_DIR/anfs/extensions"
+  [[ -z "$top" ]] || ln -s "$top" "$_ANFS_SOURCES_DIR/anfs/anfs"
   printf 'organizations:\n  anfs: {resolve: auto, sources: {anfs: {origin: "file:///x/a.git"}, kernel: {origin: "file:///x/k.git"}, extensions: {origin: "file:///x/e.git"}}}\n' > "$GITSRC_LIST"
   run validate
-  printf "%s\n" "$output" > "${ANFS_TEST_VALIDATE_OUT:-/dev/null}"
+  printf "%s\n" "$output" > "${_ANFS_TEST_VALIDATE_OUT:-/dev/null}"
   # no package unmarked
   [[ "$output" != *"no layer"* ]] || { grep 'no layer' <<< "$output"; false; }
   # no layer fails (anfs-k61py: git and ssh are common, the person's git helpers apart); the
@@ -235,7 +235,7 @@ co() {
     "$T/co/packages/good	bash.shebang	ok	no /bin/bash shebang: the floor's bash" \
     "$T/co/packages/good	bash.bootstrap	ok	nothing written for the older bash outside the bootstrap set")" ]
   # its --json: the group's keys
-  ANFS_TABLE=json run validate "$T/co/packages/good"
+  _ANFS_TABLE=json run validate "$T/co/packages/good"
   [ "$(jq -c '.[1]' <<< "$output")" = "{\"thing\":\"$T/co/packages/good\",\"rule\":\"description\",\"status\":\"ok\",\"detail\":\"quoted, 14 characters\",\"file\":\"$T/co/packages/good/package.yml\",\"line\":null,\"field\":\"description\",\"fix\":null,\"tool\":\"ppm\"}" ]
   # relative (./) is a directory too; a bare word is a name
   cd "$T/co/packages"
@@ -303,10 +303,10 @@ co() {
   [[ "$output" == "$T/co/packages/broken"$'\tpackage.yml\tfail\tdoes not parse: '?* ]]
   [ "$(wc -l <<< "$output" | tr -d ' ')" = 1 ]
   pkg anfs comm common
-  run validate "$ANFS_SOURCES_HOME/anfs/anfs/packages/comm"
+  run validate "$_ANFS_SOURCES_DIR/anfs/anfs/packages/comm"
   [[ "${lines[0]}" == $'anfs/comm\tpackage.yml\tok\tparses, version 0.1.0' ]]
   # a name that does not parse, among others: its row, the others' rows still
-  co2() { local d="$ANFS_SOURCES_HOME/anfs/anfs/packages/$1"; mkdir -p "$d"; printf '%s\n' "${@:2}" > "$d/package.yml"; }
+  co2() { local d="$_ANFS_SOURCES_DIR/anfs/anfs/packages/$1"; mkdir -p "$d"; printf '%s\n' "${@:2}" > "$d/package.yml"; }
   co2 broke 'version: [1'
   run validate broke comm
   [ "$status" -eq 1 ]

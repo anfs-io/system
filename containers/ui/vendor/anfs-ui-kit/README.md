@@ -92,7 +92,7 @@ closed.
 ## Plugins
 
 A package's ui plugin is a directory pcm mounts at `/plugins/<source>/<package>` and lists in the
-app's variable (`ANFS_UI_PLUGINS` for `plugins: ui.plugin` in container.yml, `ANFS_FLEET_PLUGINS`
+app's variable (`_ANFS_UI_PLUGINS` for `plugins: ui.plugin` in container.yml, `ANFS_FLEET_PLUGINS`
 for `fleet.plugin`), from the package's `meta: {ui: {plugin: ui}, fleet: {plugin: ui}}`. Installed:
 shown; absent: hidden. A plugin may declare kinds, which the app then lists as its own:
 

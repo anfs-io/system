@@ -42,7 +42,7 @@ on every call (anfs-etut4).
 | A space | `space.yml` `psm.skills` | wsm's, in the space's directory; not in psm's record |
 | A package | (plan step 5, not built) | |
 
-**The record** is `$PSM_STATE_HOME/skills.yml` (plan resources/05-records): one entry per
+**The record** is `$ANFS_PSM_STATE_HOME/skills.yml` (plan resources/05-records): one entry per
 canonical address, `{address, asked: [the addresses it was asked for by], name, how: link|npx,
 scope: user, dir (link: where it was last linked from) or repo (npx), ref (link: the source's
 short commit) or version (npx: its folder hash in npx's `~/.agents/.skill-lock.json`, when
@@ -53,7 +53,7 @@ is dropped by anfs's one-time migration, `psm remove --by stack`). `remove` drop
 (`--by <claim>`, else `manual`) and takes
 the skill away only once nobody asks (`keep   <addr>: still asked for by stack:anfs/system`); it
 finds an entry by its address, any address in `asked`, or its name.
-Writes are whole and atomic, under a run lock (`$PSM_STATE_HOME/run.lock`: install, remove, sync,
+Writes are whole and atomic, under a run lock (`$ANFS_PSM_STATE_HOME/run.lock`: install, remove, sync,
 update, prune, implode, agents remove; 75 when another run holds it). npx's lock file knows
 nothing of the links, and `npx skills update` leaves them alone, as intended.
 
@@ -70,7 +70,7 @@ nothing of the links, and `npx skills update` leaves them alone, as intended.
   name in the shared place or a harness folder (`~/.claude/skills/<name>`, from before psm) that is
   a copy of the source's skill (a SKILL.md, and every file byte for byte one of the versions of
   that path in the source's git history or as it is now) is moved to
-  `$PSM_STATE_HOME/backup/<time>/<its path under ~>`, said (`backup ...`). Anything else in the way
+  `$ANFS_PSM_STATE_HOME/backup/<time>/<its path under ~>`, said (`backup ...`). Anything else in the way
   stays and fails (`in the way of <addr>: ...`, with the file that is not the source's). A dangling
   link there is replaced.
 - `psm apply` puts every recorded skill in place for what is installed now (ppm's callback runs it
@@ -227,7 +227,7 @@ decision 16): a space's skills are its own.
 ## Reacting to agent packages
 
 `post_install` registers `psm_ppm_changed` with ppm
-(`anfs_callback_register ppm "$PPM_CURRENT_PACKAGE" psm_ppm_changed`), which ppm
+(`anfs_callback_register ppm "$_PPM_CURRENT_PACKAGE" psm_ppm_changed`), which ppm
 calls after every install/remove run with the event and the packages involved:
 
 - `package.installed`: `psm apply` when psm itself or any `meta.agent` package is
@@ -235,7 +235,7 @@ calls after every install/remove run with the event and the packages involved:
 - `package.removed`: `psm agent rm <id>` for each removed package's `meta.agent` ids,
   unless another installed package still declares the id. A removed package whose `package.yml`
   is gone (its source dropped it) declares nothing readable: the callback compares the ids it
-  recorded last (`$PSM_STATE_HOME/agents`, the installed packages' ids, written by each callback
+  recorded last (`$ANFS_PSM_STATE_HOME/agents`, the installed packages' ids, written by each callback
   that reads them: an install run with an agent package, every remove run) with those declared
   now, and says (a note, no unlink) only an agent left without a package. A gone package that
   never declared an agent says nothing.

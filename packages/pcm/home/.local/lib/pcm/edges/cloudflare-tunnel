@@ -3,7 +3,7 @@
 #
 #   edges.yml:  roteoh.com: { provider: cloudflare-tunnel }      # optional: tunnel: <name>
 #
-# One tunnel per machine (named pcm-<hostname> unless tunnel= or PCM_TUNNEL_NAME says otherwise),
+# One tunnel per machine (named pcm-<hostname> unless tunnel= or ANFS_PCM_TUNNEL_NAME says otherwise),
 # run by the pcm service `cloudflared`. Its single ingress rule sends every hostname to the proxy
 # (origin=, e.g. http://traefik:80), which routes by Host; so publishing a host is one proxied
 # CNAME, <host> -> <tunnel id>.cfargotunnel.com, and the tunnel's config never changes per host.
@@ -14,14 +14,14 @@
 #   scheme               https
 #   check                CLOUDFLARE_API_TOKEN must be set
 #   add <host> [k=v...]  find the zone; create the tunnel if missing; point its ingress at origin=;
-#                        write its token to $PCM_STATE_HOME/containers/cloudflared/state.env
+#                        write its token to $ANFS_PCM_STATE_HOME/containers/cloudflared/state.env
 #                        (TUNNEL_TOKEN, which cloudflared runs with; pcm's pcm_state_env, mode
 #                        0600); create the CNAME. Refuses to replace a record that isn't this
 #                        tunnel's.
 #   remove <host>        delete the CNAME if it points at this tunnel; the tunnel is kept
 #
 # CLOUDFLARE_API_TOKEN needs Zone:Read and DNS:Edit on the zones, and Account: Cloudflare Tunnel:
-# Edit. pcm runs this under fnox when $PCM_CONFIG_HOME has a fnox config, so it can come from
+# Edit. pcm runs this under fnox when $ANFS_PCM_CONFIG_HOME has a fnox config, so it can come from
 # a password manager. The account is the zone's, so no account id is needed.
 set -euo pipefail
 # lib/anfs: ANFS_LIB when set, else the installed anfs's: <prefix>/lib/anfs beside the anfs on PATH,
@@ -44,7 +44,7 @@ die() { echo "cloudflare-tunnel: $*" >&2; exit 1; }
 
 need_token() {
   [[ -n "${CLOUDFLARE_API_TOKEN:-}" ]] ||
-    die "CLOUDFLARE_API_TOKEN is not set: a token with Zone:Read, DNS:Edit and Cloudflare Tunnel:Edit (from fnox in \$PCM_CONFIG_HOME, or the environment)"
+    die "CLOUDFLARE_API_TOKEN is not set: a token with Zone:Read, DNS:Edit and Cloudflare Tunnel:Edit (from fnox in \$ANFS_PCM_CONFIG_HOME, or the environment)"
 }
 
 # api METHOD PATH [JSON]: the response body when Cloudflare reports success
@@ -78,7 +78,7 @@ zone_of() {
 }
 
 tunnel_name() {
-  local name="${opt_tunnel:-${PCM_TUNNEL_NAME:-}}"
+  local name="${opt_tunnel:-${ANFS_PCM_TUNNEL_NAME:-}}"
   [[ -n "$name" ]] || name="pcm-$(hostname -s | tr '[:upper:]' '[:lower:]')"
   echo "$name"
 }
@@ -109,7 +109,7 @@ ensure_tunnel() {
 # fetched, and fetched again, so STATE, never the person's local.env), other lines kept. The
 # directory 0700, the file 0600 from the start (a temp file beside it, then mv)
 write_token() {
-  local token out dir="${PCM_STATE_HOME:?}/containers/$SERVICE" file tmp
+  local token out dir="${ANFS_PCM_STATE_HOME:?}/containers/$SERVICE" file tmp
   file="$dir/state.env"
   out=$(api GET "/accounts/$1/cfd_tunnel/$2/token") || exit 1
   token=$(json '.result' "$out")
@@ -129,7 +129,7 @@ dns_add() {
   n=$(json '.result | length' "$out")
   if [[ "$n" == 0 ]]; then
     api POST "/zones/$zone/dns_records" \
-      "{\"type\":\"CNAME\",\"name\":\"$host\",\"content\":\"$target\",\"proxied\":true,\"comment\":\"pcm: ${PCM_SERVICE:-service} via tunnel $(tunnel_name)\"}" >/dev/null
+      "{\"type\":\"CNAME\",\"name\":\"$host\",\"content\":\"$target\",\"proxied\":true,\"comment\":\"pcm: ${ANFS_PCM_SERVICE:-service} via tunnel $(tunnel_name)\"}" >/dev/null
     echo "cloudflare-tunnel: $host -> tunnel $(tunnel_name)" >&2
     return 0
   fi

@@ -9,8 +9,8 @@
 
 load not
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
 
 bats_require_minimum_version 1.5.0
 
@@ -21,7 +21,7 @@ setup() {
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" \
     XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run"
   unset ANFS_STATE_HOME ANFS_CONFIG_HOME ANFS_LINGER
-  export ANFS_LOG=off ANFS_EVENT_LOG=off ANFS_SERVICE_OS=linux STUB="$T/stub"
+  export ANFS_LOG=off ANFS_EVENT_LOG=off _ANFS_SERVICE_OS=linux STUB="$T/stub"
   mkdir -p "$HOME/.config/anfs" "$STUB" "$T/bin" "$T/run"
   # loginctl: show-user answers $STUB/linger (no); enable-linger works when $STUB/polkit is allow
   cat > "$T/bin/loginctl" <<'STUB'
@@ -150,7 +150,7 @@ load_unit() {
 @test "macOS: linger never asked" {
   printf '#!/bin/sh\nexit 0\n' > "$T/bin/launchctl"   # a stub: this HOME is not the user's own (anfs_unit_home_ok)
   chmod +x "$T/bin/launchctl"
-  ANFS_SERVICE_OS=macos run bash -c 'source "$1/paths.sh"; source "$1/service.sh"
+  _ANFS_SERVICE_OS=macos run bash -c 'source "$1/paths.sh"; source "$1/service.sh"
     _anfs_svc_launchctl() { :; }
     declare -A S=([label]=io.anfs.test [desc]="a test" [by]=core/test [log]=/dev/null)
     anfs_service_write S /bin/true; anfs_service_load S' _ "$REPO/distro/lib/anfs" </dev/null
@@ -181,7 +181,7 @@ STUB
 }
 # anfs_service_load (or, with timer, anfs_timer_load) of io.anfs.test on macOS
 load_mac() {
-  ANFS_SERVICE_OS=macos bash -c 'source "$1/paths.sh"; source "$1/service.sh"
+  _ANFS_SERVICE_OS=macos bash -c 'source "$1/paths.sh"; source "$1/service.sh"
     declare -A S=([label]=io.anfs.test [unit]=anfs-test.service [desc]="a test" [by]=core/test [log]=/dev/null [every]=60)
     if [[ "$2" == timer ]]; then anfs_timer_write S /bin/true; anfs_timer_load S
     else anfs_service_write S /bin/true; anfs_service_load S; fi' _ "$REPO/distro/lib/anfs" "${1:-}"
@@ -207,7 +207,7 @@ load_mac() {
 @test "macOS: a loaded agent launchd will not load again: 1, launchctl's reason, the command that loads it" {
   mac_stub
   touch "$STUB/loaded" "$STUB/refuse"
-  STUB_EXIT=0 ANFS_SVC_UNLOAD_WAIT=1 run load_mac </dev/null
+  STUB_EXIT=0 _ANFS_SVC_UNLOAD_WAIT=1 run load_mac </dev/null
   [ "$status" -eq 1 ]
   [[ "$output" == *"could not load io.anfs.test again after unloading it (launchctl: Bootstrap failed: 5: Input/output error); launchctl bootstrap gui/$(id -u) "*"io.anfs.test.plist loads it"* ]]
 }
@@ -283,13 +283,13 @@ write_unit() {
 
 @test "anfs service restart (macOS): a loaded agent is kickstarted, one not loaded bootstrapped" {
   mac_stub
-  ANFS_SERVICE_OS=macos write_unit
+  _ANFS_SERVICE_OS=macos write_unit
   touch "$STUB/loaded"
-  ANFS_SERVICE_OS=macos run "$REPO/distro/bin/anfs" service restart test </dev/null
+  _ANFS_SERVICE_OS=macos run "$REPO/distro/bin/anfs" service restart test </dev/null
   [ "$status" -eq 0 ]
   grep -qx "launchctl kickstart -k gui/$(id -u)/io.anfs.test" "$STUB/svc.log"
   rm -f "$STUB/loaded"
-  ANFS_SERVICE_OS=macos run "$REPO/distro/bin/anfs" service restart test </dev/null
+  _ANFS_SERVICE_OS=macos run "$REPO/distro/bin/anfs" service restart test </dev/null
   [ "$status" -eq 0 ]
   grep -qx "launchctl bootstrap gui/$(id -u) $HOME/Library/LaunchAgents/io.anfs.test.plist" "$STUB/svc.log"
 }

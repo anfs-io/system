@@ -34,7 +34,7 @@ fm() { yq --front-matter=extract -o=json -I=0 '.' "$1"; }
 
 @test "the next report starts where the last ended, from the commits it read up to; misses counted" {
   rsm run weekly-summary --since "$SINCE" || true
-  export RSM_NOW=$(( T0 + 9 * 3600 ))
+  export _RSM_NOW=$(( T0 + 9 * 3600 ))
   commit_at spaces/acme/app $(( 8 * 3600 )) "$(printf 'later\n\nDsm-Item: acme-0pen')" src/later.rb 'l\n'
   run rsm run weekly-summary
   f=reports/2026-12-15T0900-weekly-summary.md
@@ -44,7 +44,7 @@ fm() { yq --front-matter=extract -o=json -I=0 '.' "$1"; }
   [ "$(fm "$f" | jq -r '"\(.counts.commits) \(.scores.misses) \(.findings.missed | length)"')" = "1 0 0" ]
   # a finding the last report did not list, found now for its window, is a miss
   yq --front-matter=process -i '.findings.list |= map(select(.check != "untrailered"))' "$F"
-  export RSM_NOW=$(( T0 + 10 * 3600 ))
+  export _RSM_NOW=$(( T0 + 10 * 3600 ))
   commit_at spaces/acme/app $(( 9 * 3600 + 600 )) "$(printf 'more\n\nDsm-Item: acme-0pen')" src/more.rb 'm\n'
   run rsm run weekly-summary
   f=reports/2026-12-15T1000-weekly-summary.md
@@ -58,7 +58,7 @@ fm() { yq --front-matter=extract -o=json -I=0 '.' "$1"; }
   rsm run weekly-summary --since "$SINCE" || true
   # its list edited down: what it should have caught
   yq --front-matter=process -i '.findings.list |= map(select(.check != "untrailered"))' "$F"
-  export RSM_NOW=$(( T0 + 9 * 3600 ))
+  export _RSM_NOW=$(( T0 + 9 * 3600 ))
   commit_at spaces/acme/app $(( 8 * 3600 )) "$(printf 'later\n\nDsm-Item: acme-0pen')" src/later.rb 'l\n'
   run rsm run weekly-summary
   f=reports/2026-12-15T0900-weekly-summary.md
@@ -79,7 +79,7 @@ fm() { yq --front-matter=extract -o=json -I=0 '.' "$1"; }
   [ "$(cat "$BATS_TEST_TMPDIR/narrate-env")" = "$(printf 'RSM_AUDIENCE=owner\nRSM_ENTRY=weekly-summary\nRSM_REPORT=weekly-summary')" ]
   grep -qx -- '- \*\*The interface is in.\*\*' "$F"
   # the next one has the last as its example
-  export RSM_NOW=$(( T0 + 9 * 3600 ))
+  export _RSM_NOW=$(( T0 + 9 * 3600 ))
   commit_at spaces/acme/app $(( 8 * 3600 )) "$(printf 'later\n\nDsm-Item: acme-0pen')" src/later.rb 'l\n'
   rsm run weekly-summary || true
   [[ "$(cat "$BATS_TEST_TMPDIR/prompt-2")" == *"<example>"*"The interface is in."*"</example>"* ]]
@@ -87,7 +87,7 @@ fm() { yq --front-matter=extract -o=json -I=0 '.' "$1"; }
 
 @test "the checks: internals and trace refused, asked again with the findings; what is left is a finding" {
   narrator
-  export RSM_RETRIES=1
+  export ANFS_RSM_RETRIES=1
   narrative '## Highlights\n\n- The `app` tool shipped (acme-zz99, abc1234).\n'
   run rsm run weekly-summary --since "$SINCE"
   [ "$status" -eq 1 ]
@@ -106,12 +106,12 @@ fm() { yq --front-matter=extract -o=json -I=0 '.' "$1"; }
 }
 
 @test "a failing or silent narrative command writes nothing; -n says what it would do; an existing end is 73" {
-  export RSM_NARRATIVE=false
+  export ANFS_RSM_NARRATIVE=false
   run rsm run weekly-summary --since "$SINCE"
   [ "$status" -eq 1 ]
   [[ "$output" == *"the narrative command exited 1"* ]]
   [ ! -e "$F" ]
-  unset RSM_NARRATIVE
+  unset ANFS_RSM_NARRATIVE
   run rsm run weekly-summary --since "$SINCE" -n
   [ "$status" -eq 0 ]
   [[ "$output" == *"would write"*"findings: 1 blocking, 1 minor"*"narrative: none"* ]]
@@ -154,7 +154,7 @@ fm() { yq --front-matter=extract -o=json -I=0 '.' "$1"; }
   [[ "$output" != *"never"* ]]
   run rsm run --due -a
   [[ "$output" == *"nothing is due"* ]]
-  export RSM_NOW=$(( RSM_NOW + 86400 ))
+  export _RSM_NOW=$(( _RSM_NOW + 86400 ))
   run rsm run --due -a -n
   [[ "$output" == *"reports/2026-12-16T0600-weekly.md"*"nothing done"* ]]   # due; its window empty
   run rsm run

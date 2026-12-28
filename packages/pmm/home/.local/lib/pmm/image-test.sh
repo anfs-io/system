@@ -9,7 +9,7 @@ cmd_image_test() {
 }
 
 # Boot <id>'s <arch> build with -snapshot (nothing it does is kept), wait for ssh, run its
-# test.sh as root (with the ANFS_IMAGE_* a step sees, but no files/); records the build as tested
+# test.sh as root (with the ANFS_PMM_IMAGE_* a step sees, but no files/); records the build as tested
 # when it passes
 test_one() {
   local id="$1" arch="$2" name disk key script user sshkey port sock w pid rc=0
@@ -23,7 +23,7 @@ test_one() {
   [[ -z "$(img_installer "$id")" ]] || { _test_on_host "$id" "$arch" "$disk" "$key" "$script"; return; }
   user=$(img_user "$id")
   sshkey=$(img_key "$id")
-  w="$PMM_STATE_HOME/build/test-$name-$arch"
+  w="$ANFS_PMM_STATE_HOME/build/test-$name-$arch"
   rm -rf "$w"; mkdir -p "$w"
   port=$(free_port)
   echo "$port" > "$w/port"
@@ -39,11 +39,11 @@ test_one() {
   echo "== test $id ($arch, $key) with $(tilde "$script")"
   "${QEMU_ARGV[@]}" &
   pid=$!
-  if wait_ssh "$sshkey" "$port" "$user" "$(img_get "$id" .timeouts.ssh "$PMM_IMAGE_SSH_TIMEOUT")" "$pid"; then
+  if wait_ssh "$sshkey" "$port" "$user" "$(img_get "$id" .timeouts.ssh "$ANFS_PMM_IMAGE_SSH_TIMEOUT")" "$pid"; then
     # test.sh is a shell script: the sh provisioner runs it, as it does a .sh step
     guest_ssh_qemu "$w/guest" "$sshkey" "$port" "$user"
     prov_image_env "$id" "$arch"
-    PROV_ENV+=("${GUEST_ENV[@]}" ANFS_IMAGE_FILES=)
+    PROV_ENV+=("${GUEST_ENV[@]}" ANFS_PMM_IMAGE_FILES=)
     prov_run "$script" || rc=$?
   else
     rc=1
@@ -69,19 +69,19 @@ _test_record() {
 
 # An installer image's test (install.sh): pmm has no login in it, so test.sh runs on the host, in
 # the image's directory, while a throwaway boot of the build (-snapshot) runs. It reaches the guest
-# through what it is given: ANFS_IMAGE_* (what was built; no GUEST ones, no FILES), and
-#   ANFS_TEST_FORWARD   `$ANFS_TEST_FORWARD <guest port>` forwards a free 127.0.0.1 port to that
+# through what it is given: ANFS_PMM_IMAGE_* (what was built; no GUEST ones, no FILES), and
+#   _ANFS_TEST_FORWARD   `$_ANFS_TEST_FORWARD <guest port>` forwards a free 127.0.0.1 port to that
 #                       port of the guest and prints it (install.sh's forward)
-#   ANFS_TEST_QMP       the boot's QMP socket
-#   ANFS_TEST_SERIAL    its serial console's socket; ANFS_TEST_SERIAL_LOG the console's log
-#   ANFS_TEST_TIMEOUT   seconds the guest may take to come up (timeouts.ssh): the script waits
+#   _ANFS_TEST_QMP       the boot's QMP socket
+#   _ANFS_TEST_SERIAL    its serial console's socket; _ANFS_TEST_SERIAL_LOG the console's log
+#   _ANFS_TEST_TIMEOUT   seconds the guest may take to come up (timeouts.ssh): the script waits
 #                       for what it tests, pmm cannot tell when the guest is up
 #   ANFS_INSTALL_STATE  what the install kept (an admin password), to read, never to print
 # Its output is the test's, prefixed as a step's is; a non-zero exit fails the test.
 _test_on_host() {
   local id="$1" arch="$2" disk="$3" key="$4" script="$5" name w port sock pid rc=0
   name=$(img_bname "$id")
-  w="$PMM_STATE_HOME/build/test-$name-$arch"
+  w="$ANFS_PMM_STATE_HOME/build/test-$name-$arch"
   rm -rf "$w"; mkdir -p "$w"
   port=$(free_port)
   echo "$port" > "$w/port"
@@ -97,9 +97,9 @@ _test_on_host() {
   pid=$!
   # the QMP socket is there once qemu is: the script's first forward needs it
   for _ in 1 2 3 4 5 6 7 8 9 10; do [[ -S "$sock" ]] || ! pid_alive "$pid" || sleep 1; done
-  PROV_ENV+=(ANFS_IMAGE_FILES= "ANFS_TEST_FORWARD=$w/forward" "ANFS_TEST_QMP=$sock"
-            "ANFS_TEST_SERIAL=$(qemu_serial_sock "$sock")" "ANFS_TEST_SERIAL_LOG=$w/serial.log"
-            "ANFS_TEST_TIMEOUT=$(img_get "$id" .timeouts.ssh "$PMM_IMAGE_SSH_TIMEOUT")"
+  PROV_ENV+=(ANFS_PMM_IMAGE_FILES= "_ANFS_TEST_FORWARD=$w/forward" "_ANFS_TEST_QMP=$sock"
+            "_ANFS_TEST_SERIAL=$(qemu_serial_sock "$sock")" "_ANFS_TEST_SERIAL_LOG=$w/serial.log"
+            "_ANFS_TEST_TIMEOUT=$(img_get "$id" .timeouts.ssh "$ANFS_PMM_IMAGE_SSH_TIMEOUT")"
             "ANFS_INSTALL_STATE=$(inst_state "$id")")
   _test_host_script "$script" || rc=$?
   qmp "$sock" quit >/dev/null || true

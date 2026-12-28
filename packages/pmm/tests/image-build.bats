@@ -4,29 +4,29 @@ load helper
 
 setup() {
   setup_images
-  image "$PMM_IMAGES_HOME/d" "$(deb_yml 'description: one')"
+  image "$_PMM_IMAGES_DIR/d" "$(deb_yml 'description: one')"
   # the ISO, already cached and verified
-  mkdir -p "$ANFS_ISO_HOME"
-  echo iso > "$ANFS_ISO_HOME/a.iso"
-  sleep 1; echo "$SHA" > "$ANFS_ISO_HOME/a.iso.sha256"
+  mkdir -p "$ANFS_CACHE_ISOS_HOME"
+  echo iso > "$ANFS_CACHE_ISOS_HOME/a.iso"
+  sleep 1; echo "$SHA" > "$ANFS_CACHE_ISOS_HOME/a.iso.sha256"
   wait_ssh() { return 0; }
 }
 
 @test "cache key: stable under key order, description, machine: and README.md" {
   load_images
   k1=$(build_key local/d arm64)
-  image "$PMM_IMAGES_HOME/d" "$(printf 'description: two\nmachine: {size: large}\n%s' "$(deb_yml | awk 'NR>1' ; deb_yml | head -n1)")"
-  echo "# d" > "$PMM_IMAGES_HOME/d/README.md"
+  image "$_PMM_IMAGES_DIR/d" "$(printf 'description: two\nmachine: {size: large}\n%s' "$(deb_yml | awk 'NR>1' ; deb_yml | head -n1)")"
+  echo "# d" > "$_PMM_IMAGES_DIR/d/README.md"
   [ "$(build_key local/d arm64)" = "$k1" ]
   [ "$(build_key local/d amd64)" != "$k1" ]
   # nor what another arch installs from, the arch list, a timeout, an ISO id of the same sum
   printf -- '- {id: t-other, url: https://x/a.iso, checksum: "sha256:%s"}\n' "$SHA" >> "$HOME/.config/anfs/isos.yml"
-  image "$PMM_IMAGES_HOME/d" "$(printf 'distro: debian\narch: [arm64]\niso: {arm64: t-other, amd64: nosuch}\ntimeouts: {ssh: 9}')"
+  image "$_PMM_IMAGES_DIR/d" "$(printf 'distro: debian\narch: [arm64]\niso: {arm64: t-other, amd64: nosuch}\ntimeouts: {ssh: 9}')"
   [ "$(build_key local/d arm64)" = "$k1" ]
   # what the build runs with is in it
-  echo 'build: {cpus: 8}' >> "$PMM_IMAGES_HOME/d/image.yml"
+  echo 'build: {cpus: 8}' >> "$_PMM_IMAGES_DIR/d/image.yml"
   [ "$(build_key local/d arm64)" != "$k1" ]
-  image "$PMM_IMAGES_HOME/c" "from: d"
+  image "$_PMM_IMAGES_DIR/c" "from: d"
   load_images
   run build_key local/c arm64
   [ "$status" -ne 0 ]   # the parent is not built yet
@@ -34,7 +34,7 @@ setup() {
 
 @test "cache key: changes with the answer file, a vars: value, a step, a file, the ISO's pinned sum" {
   local -a keys=()
-  d="$PMM_IMAGES_HOME/d"
+  d="$_PMM_IMAGES_DIR/d"
   image "$d" "$(deb_yml 'vars: {TIMEZONE: UTC}')"
   load_images
   k() { keys+=("$(build_key local/d arm64)"); }
@@ -56,8 +56,8 @@ setup() {
 
 @test "build: install, boot, its own steps in order, finalize, poweroff; registered; then a cache hit" {
   load_images
-  mkdir -p "$PMM_IMAGES_HOME/d/provision"
-  echo 'echo app' > "$PMM_IMAGES_HOME/d/provision/50-app.sh"; echo 'echo base' > "$PMM_IMAGES_HOME/d/provision/10-base.sh"
+  mkdir -p "$_PMM_IMAGES_DIR/d/provision"
+  echo 'echo app' > "$_PMM_IMAGES_DIR/d/provision/50-app.sh"; echo 'echo base' > "$_PMM_IMAGES_DIR/d/provision/10-base.sh"
   run cmd_image_build d
   echo "$output"
   [ "$status" -eq 0 ]
@@ -69,7 +69,7 @@ setup() {
   [ -f "$BUILDS/d/arm64/$key-efivars.fd" ]
   [ "$(meta_get d arm64 .id)" = local/d ]
   [ "$(meta_get d arm64 .iso)" = t-arm64 ]
-  [ ! -d "$PMM_STATE_HOME/build/d-arm64" ]
+  [ ! -d "$ANFS_PMM_STATE_HOME/build/d-arm64" ]
   : > "$PMM_CALLS"
   run cmd_image_build d
   [[ "$output" == *"is up to date ($key)"* ]]
@@ -82,7 +82,7 @@ setup() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"  finalize"* ]]
   [[ "$output" != *"10-base.sh"* ]]
-  [ "$(cd "$PMM_LIB_DIR/defaults" && find . -type f | sort | paste -sd' ' -)" = "./finalize.sh ./proxmox-first-boot.sh" ]
+  [ "$(cd "$ANFS_PMM_LIB_HOME/defaults" && find . -type f | sort | paste -sd' ' -)" = "./finalize.sh ./proxmox-first-boot.sh" ]
 }
 
 @test "build: the answer file and the key are injected into the initrd" {
@@ -92,7 +92,7 @@ setup() {
   # keep the workspace to inspect it
   _build_cleanup() { :; }
   cmd_image_build d >/dev/null
-  w="$PMM_STATE_HOME/build/d-arm64"
+  w="$ANFS_PMM_STATE_HOME/build/d-arm64"
   gzip -dc "$w/inject.cpio.gz" | "$real" -tf - | sort > "$T/members"
   grep -qx './preseed.cfg' "$T/members"
   grep -qx './pmm/authorized_keys' "$T/members"
@@ -102,9 +102,9 @@ setup() {
 # A Proxmox VE root (proxmox.sh): the answer and pmm's first-boot script rendered, a derived ISO
 # made by the assistant (a stub here) and cached by their hash, booted as a CD with -no-reboot
 pve_image() {
-  image "$PMM_IMAGES_HOME/pve" "$(printf 'distro: proxmox\narch: [amd64]\niso: {amd64: t-amd64}\nvars: {FQDN: pve.lab}')"
+  image "$_PMM_IMAGES_DIR/pve" "$(printf 'distro: proxmox\narch: [amd64]\niso: {amd64: t-amd64}\nvars: {FQDN: pve.lab}')"
   printf '[global]\nfqdn = "${FQDN}"\nroot-ssh-keys = ["${SSH_PUBKEY}"]\n\n[first-boot]\nsource = "from-iso"\nordering = "network-online"\n' \
-    > "$PMM_IMAGES_HOME/pve/answer.toml"
+    > "$_PMM_IMAGES_DIR/pve/answer.toml"
   mkdir -p "$T/pbin"
   cat > "$T/pbin/proxmox-auto-install-assistant" <<'STUB'
 #!/usr/bin/env bash
@@ -115,8 +115,8 @@ for a; do [[ "$prev" == --output ]] && out="$a"; prev="$a"; done
 STUB
   chmod +x "$T/pbin/proxmox-auto-install-assistant"
   PATH="$T/pbin:$PATH"
-  PMM_HOST_ARCH=amd64
-  echo iso > "$ANFS_ISO_HOME/b.iso"; sleep 1; echo "$SHA" > "$ANFS_ISO_HOME/b.iso.sha256"
+  _PMM_HOST_ARCH=amd64
+  echo iso > "$ANFS_CACHE_ISOS_HOME/b.iso"; sleep 1; echo "$SHA" > "$ANFS_CACHE_ISOS_HOME/b.iso.sha256"
 }
 
 @test "proxmox: a derived ISO (answer and first-boot script embedded), cached by their hash, booted as a CD with -no-reboot" {
@@ -127,18 +127,18 @@ STUB
   echo "$output"
   [ "$status" -eq 0 ]
   grep -q "assistant validate-answer .*/answer.toml" "$PMM_CALLS"
-  grep -q "assistant prepare-iso .*b.iso --fetch-from iso --answer-file .*/answer.toml --on-first-boot .*/first-boot.sh --tmp .* --output $PMM_CACHE_HOME/proxmox/[0-9a-f]*.iso.part" "$PMM_CALLS"
-  iso=$(ls "$PMM_CACHE_HOME"/proxmox/*.iso)
+  grep -q "assistant prepare-iso .*b.iso --fetch-from iso --answer-file .*/answer.toml --on-first-boot .*/first-boot.sh --tmp .* --output $ANFS_PMM_CACHE_HOME/proxmox/[0-9a-f]*.iso.part" "$PMM_CALLS"
+  iso=$(ls "$ANFS_PMM_CACHE_HOME"/proxmox/*.iso)
   grep -q -- "-drive file=$iso,media=cdrom,readonly=on -boot order=d -no-reboot" "$PMM_CALLS"
   not grep -q -- '-kernel' "$PMM_CALLS"
   # rendered: the answer's variables, the script's user and key
-  w="$PMM_STATE_HOME/build/pve-amd64"
+  w="$ANFS_PMM_STATE_HOME/build/pve-amd64"
   grep -qx 'fqdn = "pve.lab"' "$w/answer.toml"
   grep -q "useradd -m -s /bin/bash 'pmm'" "$w/first-boot.sh"
   grep -q "ssh-ed25519 AAAAstub pmm" "$w/first-boot.sh"
   # the next build of another key reuses the ISO: the answer and script are the same
   : > "$PMM_CALLS"
-  echo 'build: {cpus: 8}' >> "$PMM_IMAGES_HOME/pve/image.yml"
+  echo 'build: {cpus: 8}' >> "$_PMM_IMAGES_DIR/pve/image.yml"
   run cmd_image_build pve
   [ "$status" -eq 0 ]
   [[ "$output" == *"(cached)"* ]]
@@ -149,16 +149,16 @@ STUB
   pve_image
   load_images
   k1=$(build_key local/pve amd64)
-  echo '# changed' >> "$PMM_IMAGES_HOME/pve/answer.toml"
+  echo '# changed' >> "$_PMM_IMAGES_DIR/pve/answer.toml"
   [ "$(build_key local/pve amd64)" != "$k1" ]
-  grep -q '_sha256 < "$(proxmox_first_boot)"' "$PMM_LIB_DIR/build.sh"
+  grep -q '_sha256 < "$(proxmox_first_boot)"' "$ANFS_PMM_LIB_HOME/build.sh"
 }
 
 @test "build: a failing installer keeps the previous build and leaves no partial disk" {
   load_images
   cmd_image_build d >/dev/null
   key=$(meta_get d arm64 .cache_key)
-  mkdir -p "$PMM_IMAGES_HOME/d/provision"; echo 'echo new' > "$PMM_IMAGES_HOME/d/provision/50-new.sh"
+  mkdir -p "$_PMM_IMAGES_DIR/d/provision"; echo 'echo new' > "$_PMM_IMAGES_DIR/d/provision/50-new.sh"
   PMM_STUB_INSTALL_RC=3 run cmd_image_build d
   [ "$status" -ne 0 ]
   [[ "$output" == *"the installer failed (exit 3)"* ]]
@@ -168,8 +168,8 @@ STUB
 }
 
 @test "from: a child is an overlay on its parent's build, built after it" {
-  image "$PMM_IMAGES_HOME/c" "from: d"
-  mkdir -p "$PMM_IMAGES_HOME/c/provision"; echo 'echo c' > "$PMM_IMAGES_HOME/c/provision/10-c.sh"
+  image "$_PMM_IMAGES_DIR/c" "from: d"
+  mkdir -p "$_PMM_IMAGES_DIR/c/provision"; echo 'echo c' > "$_PMM_IMAGES_DIR/c/provision/10-c.sh"
   load_images
   run cmd_image_build c
   [ "$status" -eq 0 ]
@@ -197,11 +197,11 @@ STUB
   k1=$(meta_get d arm64 .cache_key)
   at=$(meta_get d arm64 .built_at)
   echo MARK > "$BUILDS/d/arm64/$k1.qcow2"
-  cp "$PMM_IMAGES_HOME/d/image.yml" "$T/was.yml"
-  echo 'vars: {TIMEZONE: UTC}' >> "$PMM_IMAGES_HOME/d/image.yml"
+  cp "$_PMM_IMAGES_DIR/d/image.yml" "$T/was.yml"
+  echo 'vars: {TIMEZONE: UTC}' >> "$_PMM_IMAGES_DIR/d/image.yml"
   cmd_image_build d >/dev/null
   [ "$(meta_get d arm64 .cache_key)" != "$k1" ]
-  cp "$T/was.yml" "$PMM_IMAGES_HOME/d/image.yml"
+  cp "$T/was.yml" "$_PMM_IMAGES_DIR/d/image.yml"
   : > "$PMM_CALLS"
   run cmd_image_build d
   echo "$output"
@@ -212,8 +212,8 @@ STUB
 }
 
 @test "from: a child's own build.disk grows its overlay; none leaves the parent's size (anfs-bc22)" {
-  image "$PMM_IMAGES_HOME/c" "$(printf 'from: d\nbuild: {disk: 80G}')"
-  image "$PMM_IMAGES_HOME/e" "from: d"
+  image "$_PMM_IMAGES_DIR/c" "$(printf 'from: d\nbuild: {disk: 80G}')"
+  image "$_PMM_IMAGES_DIR/e" "from: d"
   load_images
   run cmd_image_build c
   echo "$output"
@@ -236,7 +236,7 @@ STUB
   # under run: a build in the test's own shell ends bats' run of the test, unreported
   run cmd_image_build debian-13
   [ "$status" -eq 0 ]
-  d="$PMM_IMAGE_BUILDS/core/debian-13/arm64"
+  d="$_PMM_IMAGE_BUILDS/core/debian-13/arm64"
   pkey=$(meta_get debian-13 arm64 .cache_key)
   at=$(meta_get debian-13 arm64 .built_at)
   meta_set debian-13 arm64 '.tested_key = strenv(v)' "$pkey"
@@ -287,7 +287,7 @@ STUB
   run cli_run "image prune" -y
   [[ "$output" == *"Pruned (1 superseded disks)"* ]]
   # it was the user organisation's, which has no builds of it now
-  [ ! -e "$PMM_IMAGE_BUILDS/user" ] && [ -f "$d/$pkey.qcow2" ]
+  [ ! -e "$_PMM_IMAGE_BUILDS/user" ] && [ -f "$d/$pkey.qcow2" ]
 }
 
 @test "prune: the record of a shadowed resource that is gone goes" {
@@ -298,7 +298,7 @@ STUB
   load_images
   run cmd_image_build debian-13
   [ "$status" -eq 0 ]
-  d="$PMM_IMAGE_BUILDS/core/debian-13/arm64"
+  d="$_PMM_IMAGE_BUILDS/core/debian-13/arm64"
   [ -f "$d/meta@core.yml" ]
   run cmd_image_prune
   [ -f "$d/meta@core.yml" ]
@@ -307,7 +307,7 @@ STUB
   run cmd_image_prune
   [ ! -e "$d/meta@core.yml" ]
   # its disk stays: the other build, user's, is an overlay on it
-  [ "$(ls "$d"/*.qcow2 | wc -l)" -eq 1 ] && [ "$(ls "$PMM_IMAGE_BUILDS"/user/debian-13/arm64/*.qcow2 | wc -l)" -eq 1 ]
+  [ "$(ls "$d"/*.qcow2 | wc -l)" -eq 1 ] && [ "$(ls "$_PMM_IMAGE_BUILDS"/user/debian-13/arm64/*.qcow2 | wc -l)" -eq 1 ]
 }
 
 @test "from: its own name: a user source's debian-13 with one step builds on core's, and both builds stay" {
@@ -323,7 +323,7 @@ STUB
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"Building core/debian-13"*"  10-base.sh"*"Building user/debian-13"*"  50-mine.sh"* ]]
-  d="$PMM_IMAGE_BUILDS/core/debian-13/arm64"
+  d="$_PMM_IMAGE_BUILDS/core/debian-13/arm64"
   key=$(meta_get debian-13 arm64 .cache_key)
   pkey=$(meta_get debian-13@core arm64 .cache_key)
   [ -n "$pkey" ] && [ "$pkey" != "$key" ]
@@ -340,7 +340,7 @@ STUB
   run cmd_image_prune
   [[ "$output" == *"Pruned (0 superseded disks)"* ]]
   # each by its definition's organisation
-  [ -f "$d/$pkey.qcow2" ] && [ -f "$PMM_IMAGE_BUILDS/user/debian-13/arm64/$key.qcow2" ]
+  [ -f "$d/$pkey.qcow2" ] && [ -f "$_PMM_IMAGE_BUILDS/user/debian-13/arm64/$key.qcow2" ]
   ANFS_JSON=true run cli_run "image list" debian-13
   [ "$(yq -p json -r '[.[] | (.image | sub("/.*"; "")) + ":" + .status] | join(" ")' <<< "$output")" = "user:built core:shadowed" ]
 }

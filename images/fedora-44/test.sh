@@ -10,4 +10,4 @@ test -s /etc/ssh/ssh_host_ed25519_key && echo "ok  host keys were generated on t
 test -s /etc/machine-id && echo "ok  machine-id was generated on this boot"
 rpm -q qemu-guest-agent >/dev/null && echo "ok  qemu-guest-agent installed"
 [ "$(getenforce)" = Enforcing ] && echo "ok  SELinux is enforcing"
-sudo -n -u "${ANFS_IMAGE_USER:-pmm}" sudo -n true && echo "ok  ${ANFS_IMAGE_USER:-pmm} has passwordless sudo"
+sudo -n -u "${ANFS_PMM_IMAGE_USER:-pmm}" sudo -n true && echo "ok  ${ANFS_PMM_IMAGE_USER:-pmm} has passwordless sudo"

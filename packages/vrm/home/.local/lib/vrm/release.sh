@@ -6,9 +6,9 @@
 # A release is a source's releases/<name>/release.yml (data only: the resource standard, core
 # AGENTS.md): its version, its parts in order, its notes, its gate, its steps. A part is a repo,
 # found here by its remote's address (the last two segments of its URL: owner/name), among the
-# sources' checkouts, the docs store's repos and VRM_CHECKOUTS's.
+# sources' checkouts, the docs store's repos and ANFS_VRM_CHECKOUTS's.
 #
-# The state of the release under way is one JSON file, $VRM_STATE_HOME/<release>/current.json:
+# The state of the release under way is one JSON file, $ANFS_VRM_STATE_HOME/<release>/current.json:
 # what cut found (the window, each part's checkout and commits), the gate's outcome and every
 # step's (stage, part, step, outcome, detail, at), so a stopped freeze resumes where it stopped.
 # record moves it to <version>.json beside it.
@@ -19,8 +19,8 @@ anfs_res_type "$VR_KIND" "$VR_MARKER" vrm release
 
 # --- The clock --------------------------------------------------------------------------------
 
-# Now as epoch seconds into REPLY (VRM_NOW in tests)
-_vr_now() { REPLY="${VRM_NOW:-$EPOCHSECONDS}"; }
+# Now as epoch seconds into REPLY (_VRM_NOW in tests)
+_vr_now() { REPLY="${_VRM_NOW:-$EPOCHSECONDS}"; }
 
 # <epoch> as ISO 8601 with the local offset into REPLY
 _vr_iso() {
@@ -35,10 +35,10 @@ _vr_iso() {
 # Release <name> (or <source>/<name>) into VR_NAME, VR_SRC, VR_DIR, VR_FILE, VR_JSON (the file as
 # JSON); fails with the reason when no source has it, or it is not a valid resource
 _vr_def() {
-  anfs_res_parse "$VR_KIND" "$1" || anfs_fail_next 1 "vrm list" "${ANFS_RES_ERR:-no release '$1'}"
+  anfs_res_parse "$VR_KIND" "$1" || anfs_fail_next 1 "vrm list" "${_ANFS_RES_ERR:-no release '$1'}"
   [[ "$ANFS_RES_HOW" == link ]] || anfs_fail_next 1 "vrm list" "$1: a release is a source's (releases/<name>/release.yml), not an address"
   VR_NAME="$ANFS_RES_NAME" VR_SRC="$ANFS_RES_SRC" VR_DIR="$ANFS_RES_DIR" VR_FILE="$ANFS_RES_DIR/$VR_MARKER"
-  VR_SHADOWED="$ANFS_RES_SHADOWED"
+  VR_SHADOWED="$_ANFS_RES_SHADOWED"
   VR_JSON=$(yq -o=json -I=0 '. // {}' "$VR_FILE" 2>/dev/null) || anfs_fail 1 "$(anfs_display "$VR_FILE"): not YAML"
   _vr_check "$VR_JSON" || anfs_fail 1 "$(anfs_display "$VR_FILE"): $REPLY (vrm help releases)"
 }
@@ -204,7 +204,7 @@ _vr_key() {
 }
 
 # The directories a part may be checked out in, one a line: the sources' (anfs's lists), the docs
-# store's tree and repos (dsm), VRM_CHECKOUTS's
+# store's tree and repos (dsm), ANFS_VRM_CHECKOUTS's
 _vr_candidates() {
   local i d
   gitsrc_collect
@@ -214,7 +214,7 @@ _vr_candidates() {
   done
   if [[ -n "${VS_JSON:-}" ]]; then jq -r '.source, (.repos // [])[]' <<< "$VS_JSON"; fi
   local IFS=:
-  for d in ${VRM_CHECKOUTS:-}; do
+  for d in ${ANFS_VRM_CHECKOUTS:-}; do
     [[ "$d" != "~/"* ]] || d="$HOME/${d#\~/}"
     [[ -d "$d" ]] && printf '%s\n' "$d"
   done
@@ -266,7 +266,7 @@ _vr_missing() {
     [[ -n "${VP_DIR[$i]}" ]] || out+="${out:+, }${VP_NAME[$i]} (${VP_REPO[$i]})"
     [[ -z "${VP_FREPO[$i]}" || -n "${VP_FDIR[$i]}" ]] || out+="${out:+, }${VP_NAME[$i]}'s formula (${VP_FREPO[$i]})"
   done
-  REPLY="no checkout of $out here: a source, a repo of the document store, or one VRM_CHECKOUTS names, whose ${VP_REMOTE[0]} is it"
+  REPLY="no checkout of $out here: a source, a repo of the document store, or one ANFS_VRM_CHECKOUTS names, whose ${VP_REMOTE[0]} is it"
 }
 
 # --- The docs store (dsm's) ---------------------------------------------------------------------
@@ -317,7 +317,7 @@ _vr_last_record() {
 
 # --- The state ----------------------------------------------------------------------------------
 
-_vr_state_file() { REPLY="$VRM_STATE_HOME/$VR_NAME/current.json"; }
+_vr_state_file() { REPLY="$ANFS_VRM_STATE_HOME/$VR_NAME/current.json"; }
 
 # The release under way into VST (its JSON); 1 with none
 _vr_state() {
@@ -384,7 +384,7 @@ _vr_head() { REPLY=$(jq -r --arg n "$1" '.parts[] | select(.name == $n) | .head'
 _vr_gate_family() {
   local i dir head t noun tool bin
   local -a dirs=()
-  declare -F anfs_git_kinds_at >/dev/null || source "$ANFS_LIB_DIR/git.sh"
+  declare -F anfs_git_kinds_at >/dev/null || source "$_ANFS_LIB_DIR/git.sh"
   anfs_tool_bin anfs; bin="$REPLY"
   for i in "${!VP_NAME[@]}"; do
     dir="${VP_DIR[$i]}"
@@ -437,7 +437,7 @@ _vr_relay() {
     [[ "$tree" == - ]] || { alias[$tree]="$part"; alias[$(anfs_display "$tree")]="$part"; }
   fi
   err=$(mktemp "${TMPDIR:-/tmp}/vrm-relay.XXXXXX")
-  out=$(ANFS_LOG=off ANFS_TABLE=json "$bin" "$@" --json </dev/null 2>"$err") || rc=$?
+  out=$(ANFS_LOG=off _ANFS_TABLE=json "$bin" "$@" --json </dev/null 2>"$err") || rc=$?
   if ! jq -e 'type == "array"' <<< "$out" >/dev/null 2>&1; then
     IFS= read -r de < "$err" || de=""
     rm -f -- "$err"

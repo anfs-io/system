@@ -3,7 +3,7 @@
 #
 # A root image names its ISO for each arch by reference (iso.<arch>: debian-netinst@13.7.0): a
 # release in the ISO catalog, which is anfs's with the store and the downloader
-# (lib/anfs/iso.sh, $ANFS_ISO_HOME; a stick writer and a machine's media use the same files). The
+# (lib/anfs/iso.sh, $ANFS_CACHE_ISOS_HOME; a stick writer and a machine's media use the same files). The
 # catalog resolves it its own way ($ANFS_CONFIG_HOME/isos.yml, then the sources in order), so a
 # person's catalog can point an id at a mirror. The release's sha256 must be pinned (a fixed
 # entry's checksum:, a product's releases:), with no network: it is part of the build's cache
@@ -19,7 +19,7 @@ img_iso_id() {
 # pins none. Never the network: a product's release is pinned, or this is nothing.
 iso_sha256() {
   local sum
-  ANFS_ISO_OFFLINE=true anfs_iso_release --offline ${2:+--arch "$2"} "$1" 2>/dev/null || return 0
+  _ANFS_ISO_OFFLINE=true anfs_iso_release --offline ${2:+--arch "$2"} "$1" 2>/dev/null || return 0
   # a pinned sum only: a product's newest, found by iso catalog pull, may change under the same name
   if _anfs_iso_is_product "$1"; then
     _anfs_iso_pinned "${1%%@*}" "${ANFS_ISO_R[version]}" "${ANFS_ISO_R[arch]}" >/dev/null 2>&1 || return 0

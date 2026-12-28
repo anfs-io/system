@@ -14,7 +14,7 @@ agm() {
   if [ "${1:-}" = job ] && [ "${2:-}" = cd ]; then
     shift 2
     _anfs_cd -s job agm "" "$@"
-  elif [ "${1:-}" = sandbox ] && [ -n "${ANFS_SANDBOX_CHANGED:-}" ]; then
+  elif [ "${1:-}" = sandbox ] && [ -n "${ANFS_AGM_SANDBOX_CHANGED:-}" ]; then
     (_agm_sb_restore is && export _AGM_SANDBOX_REAL=1 && command agm "$@")
   else
     command agm "$@"
@@ -25,12 +25,12 @@ agm() {
 # An interactive shell that goes into a job (organizations/<org>/jobs/<job>/..., or its scratch) turns the job's
 # sandbox on: `agm sandbox __env <job>` makes it and prints its variables, a line each (NAME
 # TAB value: set; -NAME: unset; +PATH TAB dirs: put first), which are set here and recorded in this
-# shell's own environment (ANFS_SANDBOX_CHANGED: the names; ANFS_SANDBOX_WAS_<NAME>: s<value>, or u
-# when it was unset; ANFS_SANDBOX_PATH: the entries put first), so leaving the job puts each back
+# shell's own environment (ANFS_AGM_SANDBOX_CHANGED: the names; ANFS_SANDBOX_WAS_<NAME>: s<value>, or u
+# when it was unset; ANFS_AGM_SANDBOX_DIR: the entries put first), so leaving the job puts each back
 # and `agm sandbox show` can say what changed. Nothing is written but the sandbox (in the
 # job's scratch). An agent working in the job: agm says so, in one line, and it stays off until
 # the shell leaves the job. Never in a shell that is not interactive, nor in an agent's
-# (AGM_AGENT). The roots (the organisations', the cache's: <root>/<org>/jobs/<job>/ and
+# (ANFS_ACTOR). The roots (the organisations', the cache's: <root>/<org>/jobs/<job>/ and
 # <root>/<org>/jobs/<job>/scratch/) are agm's, asked once a shell, when the
 # shell first leaves its home directory, or starts elsewhere. zsh: chpwd (add-zsh-hook); bash:
 # PROMPT_COMMAND, when the directory changed. Portable sh between bash 5 and zsh (no arrays).
@@ -53,7 +53,7 @@ _agm_sb_put() {
 # sandbox (ANFS_SANDBOX_IS_<NAME>) and keep the record (the wrapper's subshell, for show); else drop it
 _agm_sb_restore() {
   local _agm_sb_rest _agm_sb_n _agm_sb_v _agm_sb_p _agm_sb_e _agm_sb_add
-  _agm_sb_rest="${ANFS_SANDBOX_CHANGED:-} "
+  _agm_sb_rest="${ANFS_AGM_SANDBOX_CHANGED:-} "
   while [ -n "${_agm_sb_rest# }" ]; do
     _agm_sb_rest="${_agm_sb_rest# }"
     _agm_sb_n="${_agm_sb_rest%% *}"
@@ -69,25 +69,25 @@ _agm_sb_restore() {
   done
   # PATH: the entries the sandbox put first taken out, wherever they are now (mise's own changes
   # since are kept)
-  _agm_sb_add=":${ANFS_SANDBOX_PATH:-}:" _agm_sb_rest="$PATH:" _agm_sb_p=""
+  _agm_sb_add=":${ANFS_AGM_SANDBOX_DIR:-}:" _agm_sb_rest="$PATH:" _agm_sb_p=""
   while [ -n "$_agm_sb_rest" ]; do
     _agm_sb_e="${_agm_sb_rest%%:*}"
     _agm_sb_rest="${_agm_sb_rest#*:}"
-    case "$_agm_sb_add" in *":$_agm_sb_e:"*) [ -n "${ANFS_SANDBOX_PATH:-}" ] && continue ;; esac
+    case "$_agm_sb_add" in *":$_agm_sb_e:"*) [ -n "${ANFS_AGM_SANDBOX_DIR:-}" ] && continue ;; esac
     _agm_sb_p="${_agm_sb_p:+$_agm_sb_p:}$_agm_sb_e"
   done
   export PATH="$_agm_sb_p"
-  [ "${1:-}" = is ] || unset ANFS_SANDBOX_CHANGED ANFS_SANDBOX_PATH
+  [ "${1:-}" = is ] || unset ANFS_AGM_SANDBOX_CHANGED ANFS_AGM_SANDBOX_DIR
 }
 
-# Record <name>'s value before the sandbox changes it, once (PATH: its entries, ANFS_SANDBOX_PATH)
+# Record <name>'s value before the sandbox changes it, once (PATH: its entries, ANFS_AGM_SANDBOX_DIR)
 _agm_sb_keep() {
-  case " ${ANFS_SANDBOX_CHANGED:-} " in *" $1 "*) return 0 ;; esac
+  case " ${ANFS_AGM_SANDBOX_CHANGED:-} " in *" $1 "*) return 0 ;; esac
   if [ "$1" != PATH ]; then
     _agm_sb_get "$1"
     export "ANFS_SANDBOX_WAS_$1=$_agm_sb_v"
   fi
-  export ANFS_SANDBOX_CHANGED="${ANFS_SANDBOX_CHANGED:+$ANFS_SANDBOX_CHANGED }$1"
+  export ANFS_AGM_SANDBOX_CHANGED="${ANFS_AGM_SANDBOX_CHANGED:+$ANFS_AGM_SANDBOX_CHANGED }$1"
 }
 
 # Turn <job>'s sandbox on, from what `agm sandbox __env` prints; 1 (and _AGM_SB_OFF=<job>, so
@@ -105,7 +105,7 @@ _agm_sb_on() {
         _agm_sb_val="${_agm_sb_l#*	}"
         [ -n "$_agm_sb_val" ] || continue
         _agm_sb_keep PATH
-        export ANFS_SANDBOX_PATH="${ANFS_SANDBOX_PATH:+$ANFS_SANDBOX_PATH:}$_agm_sb_val"
+        export ANFS_AGM_SANDBOX_DIR="${ANFS_AGM_SANDBOX_DIR:+$ANFS_AGM_SANDBOX_DIR:}$_agm_sb_val"
         export PATH="$_agm_sb_val:$PATH"
         ;;
       -*)
@@ -134,10 +134,10 @@ EOF
 _agm_sb_chpwd() {
   local _agm_sb_job="" _agm_sb_rest _agm_sb_r
   case $- in *i*) ;; *) return 0 ;; esac
-  [ -z "${AGM_AGENT:-}" ] || return 0
+  case "${ANFS_ACTOR:-}" in ""|shell|shell:*|human|human:*) ;; *) return 0 ;; esac
   if [ -z "${_AGM_SB_ROOTS+x}" ]; then
     # nothing to ask yet in the home directory (a new shell's): no job is there
-    [ "$PWD" != "$HOME" ] || [ -n "${ANFS_SANDBOX:-}" ] || return 0
+    [ "$PWD" != "$HOME" ] || [ -n "${ANFS_AGM_SANDBOX:-}" ] || return 0
     _AGM_SB_ROOTS=$(command agm sandbox __roots 2>/dev/null </dev/null) || _AGM_SB_ROOTS=""
     _AGM_SB_JOBS="" _AGM_SB_SCRATCH=""
     case "$_AGM_SB_ROOTS" in
@@ -166,10 +166,10 @@ _agm_sb_chpwd() {
     esac
   fi
   case "$_agm_sb_job" in .*) _agm_sb_job="" ;; esac
-  [ "$_agm_sb_job" = "${ANFS_SANDBOX:-}" ] && [ -n "${ANFS_SANDBOX_CHANGED:-}" ] && return 0
+  [ "$_agm_sb_job" = "${ANFS_AGM_SANDBOX:-}" ] && [ -n "${ANFS_AGM_SANDBOX_CHANGED:-}" ] && return 0
   [ -z "$_agm_sb_job" ] || [ "$_agm_sb_job" != "${_AGM_SB_OFF:-}" ] || return 0
   _AGM_SB_OFF=""
-  [ -z "${ANFS_SANDBOX_CHANGED:-}" ] || _agm_sb_restore
+  [ -z "${ANFS_AGM_SANDBOX_CHANGED:-}" ] || _agm_sb_restore
   [ -z "$_agm_sb_job" ] || _agm_sb_on "$_agm_sb_job" || :
   return 0
 }

@@ -11,7 +11,7 @@ setup() {
   pcm_setup
   add_source a
   OSTYPE=linux-gnu
-  PCM_ATTACHED_SERVICES=""
+  ANFS_PCM_ATTACHED_SERVICES=""
   CALLS="$T/podman.calls" COMPOSE_LOG="$T/compose.log"
   export COMPOSE_LOG
   : > "$CALLS"
@@ -66,7 +66,7 @@ podman() {
 
 # The compose line of the one-off (the last one)
 run_line() { tail -n1 "$COMPOSE_LOG"; }
-run_override() { yq "$1" "$PCM_CACHE_HOME/$2.run.override.yml"; }
+run_override() { yq "$1" "$ANFS_PCM_CACHE_HOME/$2.run.override.yml"; }
 
 @test "usage: a service is needed and must exist" {
   define "$T/src/a/containers" app
@@ -191,7 +191,7 @@ run_override() { yq "$1" "$PCM_CACHE_HOME/$2.run.override.yml"; }
   [ "$(run_override '.services.app.labels["io.pcm.oneoff"]' app)" = true ]
   [ "$(run_override '.services.app.labels["io.pcm.id"]' app)" = a/app ]
   [ "$(run_override '.services.app.labels["io.pcm.name"]' app)" = app ]
-  [ ! -e "$PCM_CACHE_HOME/app.override.yml" ]
+  [ ! -e "$ANFS_PCM_CACHE_HOME/app.override.yml" ]
 }
 
 @test "an ingress service: no ingress labels on the one-off, and its proxy is not started" {
@@ -264,14 +264,14 @@ x-pcm:
   define "$T/src/a/containers" app
   load_sources
   ONEOFFS="app-run-abc123 app-run-def456"
-  mkdir -p "$PCM_CACHE_HOME"
-  touch "$PCM_CACHE_HOME/app.run.override.yml"
+  mkdir -p "$ANFS_PCM_CACHE_HOME"
+  touch "$ANFS_PCM_CACHE_HOME/app.run.override.yml"
   run cli_run remove -y app </dev/null
   [ "$status" -eq 0 ]
   # remove's summary (remove_summary), not show's detail view
   [[ "$output" == *$'\n  one-offs     app-run-abc123 app-run-def456\n'* ]]
   grep -qxF "rm -f app-run-abc123 app-run-def456" "$CALLS"
-  [ ! -e "$PCM_CACHE_HOME/app.run.override.yml" ]
+  [ ! -e "$ANFS_PCM_CACHE_HOME/app.run.override.yml" ]
 }
 
 @test "show: the kept one-offs are named" {
@@ -388,7 +388,7 @@ down_runner() {
   down_runner
   UP="" POD=1 VOLUMES="app_data" NETWORKS="app_default"
   export UP
-  mkdir -p "$PCM_VOLUMES_HOME/app"
+  mkdir -p "$ANFS_PCM_VOLUMES_DIR/app"
   run cli_run remove -y app </dev/null
   [ "$status" -eq 0 ]
   [[ "$output" != *"Error:"* ]]
@@ -396,7 +396,7 @@ down_runner() {
   grep -qxF "pod rm -f pod_app" "$CALLS"
   grep -qxF "network rm -f app_default" "$CALLS"
   grep -qxF "volume rm -f app_data" "$CALLS"
-  [ ! -d "$PCM_VOLUMES_HOME/app" ]
+  [ ! -d "$ANFS_PCM_VOLUMES_DIR/app" ]
 }
 
 @test "remove: already down with nothing left, podman is asked for nothing it does not have" {
@@ -426,11 +426,11 @@ down_runner() {
   define "$T/src/a/containers" app
   load_sources
   POD_RC=125
-  mkdir -p "$PCM_VOLUMES_HOME/app"
+  mkdir -p "$ANFS_PCM_VOLUMES_DIR/app"
   run cli_run remove -y app </dev/null
   [ "$status" -ne 0 ]
   [[ "$output" == *"its data is kept"* ]]
-  [ -d "$PCM_VOLUMES_HOME/app" ]
+  [ -d "$ANFS_PCM_VOLUMES_DIR/app" ]
 }
 
 @test "down: already down, no compose down and no Error:; the pod goes, volumes only with -v" {

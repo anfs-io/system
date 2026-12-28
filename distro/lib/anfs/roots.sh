@@ -34,7 +34,7 @@
 #                                the i-th activity's bases (comma-separated), templates
 #                                (|-separated) and summary
 
-ANFS_PATHS_FILE="${BASH_SOURCE[0]%/*}/paths"
+_ANFS_PATHS_FILE="${BASH_SOURCE[0]%/*}/paths"
 ANFS_PATH_ACTIVITIES=()
 ANFS_PATH_BASES=()
 ANFS_PATH_TEMPLATES=()
@@ -72,7 +72,7 @@ _anfs_paths_machine() {
   local f line id v in="" re='^[[:space:]]+([a-z]+\.[a-z][a-z0-9-]*):[[:space:]]*(.*)$'
   # paths.sh's machine.yml when it has said (a test's), else the config base's
   f=""
-  [ -z "${ANFS_MACHINE_FILE+x}" ] || f="$ANFS_MACHINE_FILE"
+  [ -z "${_ANFS_MACHINE_FILE+x}" ] || f="$_ANFS_MACHINE_FILE"
   if [ -z "$f" ]; then anfs_base_dir config; f="$REPLY/machine.yml"; fi
   [ -f "$f" ] || return 0
   while IFS= read -r line || [ -n "$line" ]; do
@@ -101,13 +101,13 @@ anfs_paths_load() {
   [ -z "$_ANFS_PATHS_LOADED" ] || return 0
   _ANFS_PATHS_LOADED=1
   local a b t rest
-  if [ -f "$ANFS_PATHS_FILE" ]; then
+  if [ -f "$_ANFS_PATHS_FILE" ]; then
     while read -r a b t rest; do
       case "$a" in ""|"#"*) continue ;; esac
       [ -n "$b" ] && [ -n "$t" ] || continue
       rest="${rest#--}" rest="${rest# }"
       ANFS_PATH_ACTIVITIES+=("$a") ANFS_PATH_BASES+=("$b") ANFS_PATH_TEMPLATES+=("$t") ANFS_PATH_SUMMARIES+=("$rest")
-    done < "$ANFS_PATHS_FILE"
+    done < "$_ANFS_PATHS_FILE"
   fi
   _anfs_paths_machine
 }

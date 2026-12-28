@@ -2,11 +2,12 @@
 # anfs: install ISOs — one store, one downloader, one catalog
 #
 # pmm builds images from ISOs and boots machines from them, a stick writer puts them on a USB stick. They
-# are the same files, so they are kept once ($ANFS_ISO_HOME), fetched one way, and named in one
+# are the same files, so they are kept once ($ANFS_CACHE_ISOS_HOME), fetched one way, and named in one
 # catalog that the sources layer like everything else.
 #
 # THE STORE
-#   $ANFS_ISO_HOME (default $ANFS_CACHE_HOME/isos: everything in it can be downloaded again).
+#   $ANFS_CACHE_ISOS_HOME (the register's cache.isos, $ANFS_CACHE_HOME/isos: everything in it can be
+#   downloaded again).
 #   A file is named by its URL's last part unless a name is given. A file whose sum was checked
 #   has it recorded beside it (<file>.sha256), so it is hashed once; the release it was fetched
 #   for is recorded too (<file>.id: <id>[@<version>]:<arch>), so a file whose entry has moved on
@@ -45,9 +46,9 @@
 #   at all) is refused wherever it would be read or written.
 #
 #   A reference is <id> or <id>@<version>: a product's newest release, or the newest whose
-#   version starts with <version> (@13: 13.x). Its architecture is --arch, else $ANFS_ISO_ARCH
+#   version starts with <version> (@13: 13.x). Its architecture is --arch, else $_ANFS_ISO_ARCH
 #   (a tool's: one sets it from its own <TOOL>_ARCH), else this machine's. The newest release found
-#   per product and architecture is kept in $ANFS_ISO_RELEASES (iso catalog pull writes it; a release
+#   per product and architecture is kept in $_ANFS_ISO_RELEASES (iso catalog pull writes it; a release
 #   that is not there is found when it is asked for), so naming a product reads no page.
 #
 #   anfs_iso_catalogs              the files that exist, in priority order
@@ -96,7 +97,11 @@
 # catalog needs yq, the commands cli.sh.
 # Functions only; written for the bash floor (5.2, see bash.sh).
 
-: "${ANFS_ISO_HOME:=$ANFS_CACHE_HOME/isos}"
+# the store: the paths register's root cache.isos (ANFS_CACHE_ISOS_HOME moves it, anfs-5q0ek Q8)
+if [[ -z "${ANFS_CACHE_ISOS_HOME:-}" ]]; then
+  declare -F anfs_root >/dev/null || source "${BASH_SOURCE[0]%/*}/roots.sh"
+  anfs_root cache.isos && ANFS_CACHE_ISOS_HOME="$REPLY"
+fi
 ANFS_ISO_LOCAL_CATALOG="$ANFS_CONFIG_HOME/isos.yml"
 
 anfs_iso_sha256() {
@@ -169,13 +174,13 @@ anfs_iso_fetch() {
   done
   [[ $# -gt 0 ]] || { anfs_warn "anfs_iso_fetch: no url"; return 1; }
   [[ -z "$name" ]] || _anfs_iso_name_ok "$name" || { anfs_warn "'$name' is not a file name in the store"; return 1; }
-  mkdir -p "$ANFS_ISO_HOME"
+  mkdir -p "$ANFS_CACHE_ISOS_HOME"
 
   for url in "$@"; do
     [[ -n "$url" ]] || continue
     file="${name:-$(basename "${url%%\?*}")}"
     _anfs_iso_name_ok "$file" || { anfs_warn "$url names no file"; continue; }
-    file="$ANFS_ISO_HOME/$file"
+    file="$ANFS_CACHE_ISOS_HOME/$file"
     part="$file.part"
     if [[ -f "$file" ]] && ! $force; then
       # What is there is taken as it is unless a pinned sum says otherwise
@@ -368,12 +373,12 @@ _anfs_iso_arch_pairs() {
   ID="${1%%@*}" yq -r ".[] | select(.id == strenv(ID)) | $_ANFS_ISO_ARCH_EXPR" "$f" 2>/dev/null
 }
 
-# The architecture of <id> to use, as "ours theirs": <asked> (--arch), else $ANFS_ISO_ARCH (what
+# The architecture of <id> to use, as "ours theirs": <asked> (--arch), else $_ANFS_ISO_ARCH (what
 # the tool is for: its own <TOOL>_ARCH), else this machine's. An entry that comes in one only is
 # that one unless --arch asked for another.
 _anfs_iso_pick_arch() {
   local id="$1" asked="${2:-}" want pair first="" n=0
-  want="${asked:-${ANFS_ISO_ARCH:-$(_anfs_iso_host_arch)}}"
+  want="${asked:-${_ANFS_ISO_ARCH:-$(_anfs_iso_host_arch)}}"
   local -a pairs=()
   IFS=, read -r -a pairs <<< "$(_anfs_iso_arch_pairs "$id")"
   for pair in "${pairs[@]}"; do
@@ -402,11 +407,11 @@ _anfs_iso_pick_arch() {
 #   releases:           pinned, found with no network and checked against these sums:
 #     13.7.0: {sha256: {amd64: <hex>, arm64: <hex>}}    (other values a template needs beside)
 # A release is <id>@<version>; a version given is a prefix (@13: the newest 13.x; 13 then the end,
-# a . or a -). The newest found is kept in $ANFS_ISO_RELEASES (one line per id and architecture:
+# a . or a -). The newest found is kept in $_ANFS_ISO_RELEASES (one line per id and architecture:
 # id, arch, version, file, sha256, the other values found, the date), so naming a product reads
 # no page until iso catalog pull asks again.
 
-: "${ANFS_ISO_RELEASES:=$ANFS_CACHE_HOME/iso-releases.tsv}"
+: "${_ANFS_ISO_RELEASES:=$ANFS_CACHE_HOME/iso-releases.tsv}"
 
 # What anfs_iso_release found: ANFS_ISO_R[id arch version file sha sum_url ref] and
 # ANFS_ISO_R_URLS; _ANFS_ISO_V holds the values a template is filled from
@@ -428,19 +433,19 @@ _anfs_iso_version_ok() {
 
 # The cache's line for <id> <arch>, as fields: version file sha names date (1: none)
 _anfs_iso_cached() {
-  [[ -f "$ANFS_ISO_RELEASES" ]] || return 1
+  [[ -f "$_ANFS_ISO_RELEASES" ]] || return 1
   awk -F'\t' -v id="$1" -v arch="$2" '$1 == id && $2 == arch { print $3 "\t" $4 "\t" $5 "\t" $6 "\t" $7; found = 1; exit }
-    END { exit !found }' "$ANFS_ISO_RELEASES"
+    END { exit !found }' "$_ANFS_ISO_RELEASES"
 }
 
 # Record the newest release of <id> <arch>: version file sha names
 _anfs_iso_cache_put() {
   local tmp
-  mkdir -p "$(dirname "$ANFS_ISO_RELEASES")"
-  tmp="$ANFS_ISO_RELEASES.tmp.$$"
-  { [[ ! -f "$ANFS_ISO_RELEASES" ]] || awk -F'\t' -v id="$1" -v arch="$2" '!($1 == id && $2 == arch)' "$ANFS_ISO_RELEASES"
+  mkdir -p "$(dirname "$_ANFS_ISO_RELEASES")"
+  tmp="$_ANFS_ISO_RELEASES.tmp.$$"
+  { [[ ! -f "$_ANFS_ISO_RELEASES" ]] || awk -F'\t' -v id="$1" -v arch="$2" '!($1 == id && $2 == arch)' "$_ANFS_ISO_RELEASES"
     printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "$4" "$5" "$6" "$(date +%Y-%m-%d)"
-  } > "$tmp" && mv -f "$tmp" "$ANFS_ISO_RELEASES"
+  } > "$tmp" && mv -f "$tmp" "$_ANFS_ISO_RELEASES"
 }
 
 # _ANFS_ISO_V's values but arch, as "k=v;k=v" (the cache's names column), and back
@@ -533,12 +538,12 @@ _anfs_iso_product_sum() {
 # anfs_iso_release [--offline] [--arch ARCH] <id>[@<version>]
 #   The release a reference names, into ANFS_ISO_R and ANFS_ISO_R_URLS. A fixed entry is its one
 #   release. A product's is the cache's when it is the one asked for; else (not --offline, nor
-#   ANFS_ISO_OFFLINE=true) its find: steps are run, and the newest is cached when no version was
+#   _ANFS_ISO_OFFLINE=true) its find: steps are run, and the newest is cached when no version was
 #   asked for. A version find: cannot see (Debian's current/ has the newest only) is taken as it
 #   is: its URLs are made from the templates (an archive), and pull checks what they give.
 #   Returns 1 when there is no such release, 2 when --offline and it is not known yet.
 anfs_iso_release() {
-  local offline="${ANFS_ISO_OFFLINE:-false}" asked="" ref id want="" picked version file sha names date sum
+  local offline="${_ANFS_ISO_OFFLINE:-false}" asked="" ref id want="" picked version file sha names date sum
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --offline) offline=true; shift ;;
@@ -630,7 +635,7 @@ anfs_iso_file() {
     anfs_warn "$1: its entry names no file in the store (filename: '${ANFS_ISO_R[file]}'; a name, with no /)"
     return 1
   fi
-  echo "$ANFS_ISO_HOME/${ANFS_ISO_R[file]}"
+  echo "$ANFS_CACHE_ISOS_HOME/${ANFS_ISO_R[file]}"
 }
 
 # Record beside a file in the store the release it is there for (<file>.id: <ref>:<arch>), so it
@@ -658,7 +663,7 @@ anfs_iso_fetch_id() {
   if [[ ${#ANFS_ISO_R_URLS[@]} -eq 0 ]]; then
     # An entry `iso catalog create` made from a file: there is nowhere to download it from
     _anfs_iso_name_ok "${ANFS_ISO_R[file]}" || { anfs_warn "$1: its entry names no file in the store"; return 1; }
-    file="$ANFS_ISO_HOME/${ANFS_ISO_R[file]}"
+    file="$ANFS_CACHE_ISOS_HOME/${ANFS_ISO_R[file]}"
     if [[ -f "$file" ]] && { [[ -z "${ANFS_ISO_R[sha]}" ]] || _anfs_iso_verified "$file" "${ANFS_ISO_R[sha]}"; }; then
       _anfs_iso_record_id "${ANFS_ISO_R[ref]}:${ANFS_ISO_R[arch]}" "$file"
       echo "$file"
@@ -764,7 +769,7 @@ anfs_iso_adopt() {
   src="$2"
   anfs_iso_release "${opts[@]}" "$1" || return 1
   _anfs_iso_name_ok "${ANFS_ISO_R[file]}" || { anfs_warn "$1: its entry names no file in the store"; return 1; }
-  file="$ANFS_ISO_HOME/${ANFS_ISO_R[file]}"
+  file="$ANFS_CACHE_ISOS_HOME/${ANFS_ISO_R[file]}"
   if [[ -z "${ANFS_ISO_R[sha]}" ]]; then
     if [[ ${#ANFS_ISO_R_SUM_URLS[@]} -gt 0 ]]; then _anfs_iso_product_sum || true
     elif [[ -n "${ANFS_ISO_R[sum_url]}" ]]; then
@@ -772,7 +777,7 @@ anfs_iso_adopt() {
     fi
   fi
   want="${ANFS_ISO_R[sha]}"
-  mkdir -p "$ANFS_ISO_HOME"
+  mkdir -p "$ANFS_CACHE_ISOS_HOME"
   # chmod: a copy from exFAT is executable
   if ! { cp "$src" "$file.part" && chmod 644 "$file.part"; }; then
     rm -f "${file:?}.part"
@@ -803,7 +808,7 @@ anfs_iso_adopt() {
 # The STATUS colors of the two lists (table.sh): green is a file that is there and checked; yellow
 # one there to look at (not checked, superseded, half downloaded) or an entry with no release yet;
 # red what cannot be trusted (a bad name, a catalog unread); dim what is not there, or no entry's
-ANFS_ISO_TONES="verified=32 present=32 unverified=33 outdated=33 partial=33 unresolved=33 invalid=31 unknown=31 unreadable=31 missing=2 unlisted=2"
+_ANFS_ISO_TONES="verified=32 present=32 unverified=33 outdated=33 partial=33 unresolved=33 invalid=31 unknown=31 unreadable=31 missing=2 unlisted=2"
 
 
 _anfs_iso_need() {
@@ -836,10 +841,10 @@ _anfs_iso_bytes() {
 _anfs_iso_entries() {
   local f id name pairs fname url version tmpl kind pinned pair cid carch cver cfile rest pv pn kv
   local -A seen=() cver_of=() cfile_of=()
-  if [[ -f "$ANFS_ISO_RELEASES" ]]; then
+  if [[ -f "$_ANFS_ISO_RELEASES" ]]; then
     while IFS=$'\t' read -r cid carch cver cfile rest; do
       cver_of["$cid $carch"]="$cver" cfile_of["$cid $carch"]="$cfile"
-    done < "$ANFS_ISO_RELEASES"
+    done < "$_ANFS_ISO_RELEASES"
   fi
   while IFS= read -r f; do
     while IFS="$ANFS_US" read -r id name pairs fname url version kind pinned tmpl; do
@@ -905,7 +910,7 @@ _anfs_iso_strays() {
   while IFS="$ANFS_US" read -r id name arch version fname rest; do
     [[ -z "$fname" ]] || named[$fname]=1
   done < <(_anfs_iso_entries)
-  for f in "$ANFS_ISO_HOME"/*; do
+  for f in "$ANFS_CACHE_ISOS_HOME"/*; do
     [[ -f "$f" ]] || continue
     base="${f##*/}"
     base="${base%.sha256}"
@@ -983,7 +988,7 @@ _anfs_iso_list_catalog() {
   ! anfs_json_on || size=_anfs_iso_bytes
   while IFS="$ANFS_US" read -r id name arch version fname kind catalog; do
     src="${ANFS_ISO_ORG_OF[$catalog]:-}"
-    f="$ANFS_ISO_HOME/$fname"
+    f="$ANFS_CACHE_ISOS_HOME/$fname"
     id="${src:+$src/}$id"
     if [[ "$kind" == product && -z "$fname" ]]; then
       anfs_row "$id" unresolved "$arch" "" "" "" "$name" "$catalog"
@@ -993,7 +998,7 @@ _anfs_iso_list_catalog() {
       # an entry with no file name, or one that is not a name in the store, has no file
       anfs_row "$id" invalid "$arch" "$version" "$fname" "" "$name" "$catalog"
     fi
-  done < <(_anfs_iso_entries) | ANFS_TABLE_TONES="$ANFS_ISO_TONES" anfs_table
+  done < <(_anfs_iso_entries) | _ANFS_TABLE_TONES="$_ANFS_ISO_TONES" anfs_table
   [[ -n "$(anfs_iso_catalogs)" ]] || anfs_json_on ||
     anfs_warn "no ISO catalog: isos/isos.yml in a source, or $(anfs_display "$ANFS_ISO_LOCAL_CATALOG") (iso catalog create)"
   ! $bad
@@ -1029,7 +1034,7 @@ _anfs_iso_list_store() {
   # a file no entry names now and nothing recorded: an older release, if a template fits it
   local -a loose=()
   local -A fits=()
-  for f in "$ANFS_ISO_HOME"/*; do
+  for f in "$ANFS_CACHE_ISOS_HOME"/*; do
     base="${f##*/}"
     [[ -f "$f" && ! -f "$f.id" && -z "${named[$base]:-}" ]] || continue
     case "$base" in *.sha256|*.id|*.part) continue ;; esac
@@ -1039,14 +1044,14 @@ _anfs_iso_list_store() {
     while IFS=$'\t' read -r base rec arch; do fits[$base]="$rec:$arch"; done < <(anfs_iso_names_of "${loose[@]}")
   fi
 
-  for f in "$ANFS_ISO_HOME"/*; do
+  for f in "$ANFS_CACHE_ISOS_HOME"/*; do
     [[ -f "$f" ]] || continue
     base="${f##*/}"
     case "$base" in *.sha256|*.id) continue ;; esac
     if [[ "$base" == *.part ]]; then
       base="${base%.part}"
       # a download again beside a whole file: the file's row is the one
-      [[ ! -f "$ANFS_ISO_HOME/$base" ]] || continue
+      [[ ! -f "$ANFS_CACHE_ISOS_HOME/$base" ]] || continue
       ids="${named[$base]:-}" state=partial
     else
       ids="${named[$base]:-}"
@@ -1078,9 +1083,9 @@ _anfs_iso_list_store() {
       rows+="$(anfs_row "$(anfs_iso_qualified "${rid%%@*}")" "$state" "$arch" "$plain" "$base" "$($size "$f")")"$'\n'
     done
   done
-  printf '%s' "$rows" | ANFS_TABLE_TONES="$ANFS_ISO_TONES" anfs_table
+  printf '%s' "$rows" | _ANFS_TABLE_TONES="$_ANFS_ISO_TONES" anfs_table
   if [[ -z "$rows" ]] && ! anfs_json_on; then
-    anfs_warn "nothing in the store ($(anfs_display "$ANFS_ISO_HOME")): iso pull <id> (the catalog: iso catalog ls)"
+    anfs_warn "nothing in the store ($(anfs_display "$ANFS_CACHE_ISOS_HOME")): iso pull <id> (the catalog: iso catalog ls)"
   fi
   ! $bad
 }
@@ -1192,7 +1197,7 @@ _anfs_iso_show_product() {
   anfs_items checksum_url "${items[@]}"
   for pair in "${ps[@]}"; do
     if IFS=$'\t' read -r version file sha names date < <(_anfs_iso_cached "${id%%@*}" "${pair%%=*}"); then
-      f="$ANFS_ISO_HOME/$file"
+      f="$ANFS_CACHE_ISOS_HOME/$file"
       size=$(_anfs_iso_size "$f")
       anfs_entry --text "${pair%%=*}: $version, found $date" releases "${pair%%=*}" \
         "$(anfs_display "$f") ($(_anfs_iso_state "$f")${size:+, $size}); sha256 ${sha:-none found}" \
@@ -1228,7 +1233,7 @@ cmd_iso_update() {
       was=""
       IFS=$'\t' read -r was file sha names date < <(_anfs_iso_cached "$id" "${pair%%=*}") || was=""
       # what is cached is what a release without a version reads: set it aside to ask again
-      if ANFS_ISO_OFFLINE=false _anfs_iso_update_one "$id" "${pair%%=*}"; then
+      if _ANFS_ISO_OFFLINE=false _anfs_iso_update_one "$id" "${pair%%=*}"; then
         version="${ANFS_ISO_R[version]}"
         if [[ -z "$was" ]]; then status=new
         elif [[ "$was" == "$version" ]]; then status=same was=""
@@ -1249,15 +1254,15 @@ cmd_iso_update() {
 # Find <id>'s newest for <arch> now, the cache's line set aside (and kept when the lookup fails)
 _anfs_iso_update_one() {
   local id="$1" arch="$2" saved="" tmp
-  if [[ -f "$ANFS_ISO_RELEASES" ]]; then
-    saved=$(awk -F'\t' -v id="$id" -v arch="$arch" '$1 == id && $2 == arch' "$ANFS_ISO_RELEASES")
-    tmp="$ANFS_ISO_RELEASES.tmp.$$"
-    awk -F'\t' -v id="$id" -v arch="$arch" '!($1 == id && $2 == arch)' "$ANFS_ISO_RELEASES" > "$tmp" && mv -f "$tmp" "$ANFS_ISO_RELEASES"
+  if [[ -f "$_ANFS_ISO_RELEASES" ]]; then
+    saved=$(awk -F'\t' -v id="$id" -v arch="$arch" '$1 == id && $2 == arch' "$_ANFS_ISO_RELEASES")
+    tmp="$_ANFS_ISO_RELEASES.tmp.$$"
+    awk -F'\t' -v id="$id" -v arch="$arch" '!($1 == id && $2 == arch)' "$_ANFS_ISO_RELEASES" > "$tmp" && mv -f "$tmp" "$_ANFS_ISO_RELEASES"
   fi
   if anfs_iso_release --arch "$arch" "$id"; then
     return 0
   fi
-  [[ -z "$saved" ]] || printf '%s\n' "$saved" >> "$ANFS_ISO_RELEASES"
+  [[ -z "$saved" ]] || printf '%s\n' "$saved" >> "$_ANFS_ISO_RELEASES"
   return 1
 }
 
@@ -1280,7 +1285,7 @@ cmd_iso_pull() {
       # the release as the cache knows it: no page read (iso catalog pull asks)
       local -a fa=()
       [[ "${these[*]}" != *--arch* ]] || fa=(--arch "${these[-1]}")
-      if file=$(ANFS_ISO_OFFLINE=true anfs_iso_file "${fa[@]}" "$ref" 2>/dev/null); then
+      if file=$(_ANFS_ISO_OFFLINE=true anfs_iso_file "${fa[@]}" "$ref" 2>/dev/null); then
         if [[ -f "$file" ]] && ! ${CLI_OPT[force]:-false}; then anfs_item "$ref" there "$(anfs_display "$file")"
         else anfs_item "$ref" "would pull" "$(anfs_display "$file")"
         fi
@@ -1330,7 +1335,7 @@ cmd_iso_add() {
     [[ -f "$src" ]] || anfs_die "$src is not a URL or a file"
     [[ -z "$sum_url" ]] || cli_usage_err "--checksum-url is for a URL; a file is hashed"
     fname="${src##*/}"
-    file="$ANFS_ISO_HOME/$fname"
+    file="$ANFS_CACHE_ISOS_HOME/$fname"
   fi
   [[ -n "$id" ]] || id="${fname%.*}"
   [[ "$id" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || cli_usage_err "'$id' is not an id (letters, digits, . _ -); give one with --id"
@@ -1345,7 +1350,7 @@ cmd_iso_add() {
       if [[ -f "$file" ]] && ! $force && [[ "$(anfs_iso_sha256 "$file")" != "$got" ]]; then
         anfs_fail 73 "the store has another $fname already; -f replaces it"
       fi
-      mkdir -p "$ANFS_ISO_HOME"
+      mkdir -p "$ANFS_CACHE_ISOS_HOME"
       cp "$src" "$file"
     fi
     echo "$got" > "$file.sha256"
@@ -1387,13 +1392,13 @@ anfs_iso_files_of() {
     [[ "$eid" == "$id" && -n "$efname" ]] && _anfs_iso_name_ok "$efname" || continue
     [[ -z "$only" || "$earch" == "$only" ]] || continue
     _anfs_iso_version_ok "$ever" "$want" || [[ -z "$ever" && -z "$want" ]] || continue
-    f="$ANFS_ISO_HOME/$efname"
+    f="$ANFS_CACHE_ISOS_HOME/$efname"
     [[ -e "$f" || -e "$f.part" ]] || continue
     [[ -z "${seen[$f]:-}" ]] || continue
     seen[$f]=1
     if [[ -n "$ever" ]]; then later+=("$ever"$'\t'"$f"); else _files_of+=("$f"); fi
   done < <(_anfs_iso_entries)
-  for f in "$ANFS_ISO_HOME"/*; do
+  for f in "$ANFS_CACHE_ISOS_HOME"/*; do
     [[ -f "$f" ]] || continue
     case "$f" in *.sha256|*.id|*.part) continue ;; esac
     if [[ -f "$f.id" ]]; then
@@ -1406,7 +1411,7 @@ anfs_iso_files_of() {
   done
   if [[ ${#loose[@]} -gt 0 ]]; then
     while IFS=$'\t' read -r base rref earch; do
-      _anfs_iso_files_of_take "$rref:$earch" "$ANFS_ISO_HOME/$base"
+      _anfs_iso_files_of_take "$rref:$earch" "$ANFS_CACHE_ISOS_HOME/$base"
     done < <(anfs_iso_names_of "${loose[@]}")
   fi
   # the newest first: the entry's own file, then the others by version, highest first
@@ -1451,9 +1456,9 @@ _anfs_iso_remove_files() {
       if [[ ${#of[@]} -eq 0 ]]; then
         # nothing of it here: said so below. A name that is not one in the store is an error
         local frc=0
-        path=$(ANFS_ISO_OFFLINE=true anfs_iso_file "$arg") || frc=$?
+        path=$(_ANFS_ISO_OFFLINE=true anfs_iso_file "$arg") || frc=$?
         [[ $frc -ne 1 ]] || return 1
-        [[ $frc -eq 0 ]] || path="$ANFS_ISO_HOME/${arg%%@*}"
+        [[ $frc -eq 0 ]] || path="$ANFS_CACHE_ISOS_HOME/${arg%%@*}"
         of=("$path")
       fi
       for path in "${of[@]}"; do
@@ -1463,12 +1468,12 @@ _anfs_iso_remove_files() {
     fi
     # a file name, or a glob over the store's files and the ids that name them
     matched=false
-    for f in "$ANFS_ISO_HOME"/*; do
+    for f in "$ANFS_CACHE_ISOS_HOME"/*; do
       [[ -f "$f" ]] || continue
       base="${f##*/}"
       case "$base" in *.sha256|*.id) continue ;; esac
       base="${base%.part}"
-      path="$ANFS_ISO_HOME/$base"
+      path="$ANFS_CACHE_ISOS_HOME/$base"
       # shellcheck disable=SC2053 # the pattern is a glob
       if [[ "$base" != $arg ]]; then
         hit=false
@@ -1507,9 +1512,9 @@ _anfs_iso_remove_files() {
   fi
   if [[ ${#names[@]} -gt 0 ]]; then
     if [[ ${#lost[@]} -gt 0 ]]; then
-      anfs_confirm "this deletes ${names[*]} from $(anfs_display "$ANFS_ISO_HOME"); nothing can pull ${lost[*]} again (no url in the catalog)" "Delete?"
+      anfs_confirm "this deletes ${names[*]} from $(anfs_display "$ANFS_CACHE_ISOS_HOME"); nothing can pull ${lost[*]} again (no url in the catalog)" "Delete?"
     else
-      anfs_confirm "this deletes ${names[*]} from $(anfs_display "$ANFS_ISO_HOME")" "Delete?"
+      anfs_confirm "this deletes ${names[*]} from $(anfs_display "$ANFS_CACHE_ISOS_HOME")" "Delete?"
     fi
   fi
   for i in "${!files[@]}"; do
@@ -1588,10 +1593,10 @@ cmd_iso_prune() {
   # neither is a reason to empty the store
   ! _anfs_iso_warn_bad || anfs_die "not pruning: the files that catalog names cannot be told from the strays"
   [[ -n "$(_anfs_iso_entries)" ]] ||
-    anfs_die "not pruning: the catalog has no entries, so every file in $(anfs_display "$ANFS_ISO_HOME") would go"
+    anfs_die "not pruning: the catalog has no entries, so every file in $(anfs_display "$ANFS_CACHE_ISOS_HOME") would go"
   mapfile -t strays < <(_anfs_iso_strays)
   if [[ ${#strays[@]} -eq 0 ]]; then
-    anfs_json_on || anfs_info "Nothing to prune in $(anfs_display "$ANFS_ISO_HOME")"
+    anfs_json_on || anfs_info "Nothing to prune in $(anfs_display "$ANFS_CACHE_ISOS_HOME")"
     anfs_result deleted# 0
     return 0
   fi
@@ -1602,7 +1607,7 @@ cmd_iso_prune() {
   for f in "${strays[@]}"; do
     printf '  %-6s %s\n' "$(_anfs_iso_size "$f")" "${f##*/}"
   done >&2
-  anfs_confirm "this deletes ${#strays[@]} files no catalog entry names from $(anfs_display "$ANFS_ISO_HOME")" "Delete them?"
+  anfs_confirm "this deletes ${#strays[@]} files no catalog entry names from $(anfs_display "$ANFS_CACHE_ISOS_HOME")" "Delete them?"
   rm -f "${strays[@]}"
   anfs_json_on || anfs_info "Deleted ${#strays[@]} files"
   anfs_result deleted# "${#strays[@]}"
@@ -1612,7 +1617,7 @@ cmd_iso_prune() {
 complete_stored() {
   local f name
   shopt -s nullglob
-  for f in "$ANFS_ISO_HOME"/*; do
+  for f in "$ANFS_CACHE_ISOS_HOME"/*; do
     name="${f##*/}"
     [[ -f "$f" ]] || continue
     case "$name" in *.sha256|*.id|*.part|*.tmp) continue ;; esac
@@ -1654,7 +1659,7 @@ complete_iso() {
       if [[ "${cur:-}" == */* ]]; then printf '%s\n' "$src/$line"; else printf '%s\n' "$line"; fi
     done < "$f"
   done
-  [[ -f "$ANFS_ISO_RELEASES" && "${cur:-}" != */* ]] || return 0
+  [[ -f "$_ANFS_ISO_RELEASES" && "${cur:-}" != */* ]] || return 0
   while IFS=$'\t' read -r id arch version file rest; do
     [[ -n "${seen[$id]:-}" ]] || continue
     if [[ "${cur:-}" == *@* ]]; then
@@ -1662,5 +1667,5 @@ complete_iso() {
     else
       [[ -z "$file" || -n "${seen[$file]:-}" ]] || { seen[$file]=1; printf '%s\n' "$file"; }
     fi
-  done < "$ANFS_ISO_RELEASES"
+  done < "$_ANFS_ISO_RELEASES"
 }

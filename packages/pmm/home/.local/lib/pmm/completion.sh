@@ -24,7 +24,7 @@ complete_machine() {
       if [[ "${line#*/}" == "${line%%/*}"-* ]]; then printf '%s\n' "${line#*/}"
       else printf '%s-%s\n' "${line%%/*}" "${line#*/}"
       fi
-    done < <(anfs_complete_kind machines machine.yml "$PMM_LOCAL_SOURCE" "$PMM_MACHINES_HOME")
+    done < <(anfs_complete_kind machines machine.yml "$PMM_LOCAL_SOURCE" "$_PMM_MACHINES_DIR")
     mach_made
   } | awk '!seen[$0]++'
 }
@@ -45,14 +45,14 @@ complete_snapshot() {
 # What install takes: a machine, or <org>/ for everything an organisation defines
 complete_machine_spec() { complete_machine; anfs_complete_origins; }
 # Every image: <org>/<name>, and the name a bare one reaches (resolve.sh); the local ones by name
-complete_image() { anfs_complete_kind images image.yml "$PMM_LOCAL_SOURCE" "$PMM_IMAGES_HOME" machines/images; }
+complete_image() { anfs_complete_kind images image.yml "$PMM_LOCAL_SOURCE" "$_PMM_IMAGES_DIR" machines/images; }
 # Every source there is a checkout of, by its id (image new --source): <org> for an
 # organisation's default source, <org>/<label> for any other
 complete_source() { anfs_complete_sources; }
 # The names at the top level of each sizes.yml beside the machines (resolve.sh's kind dirs)
 complete_size() {
   local d f line
-  anfs_complete_load machines machine.yml "$PMM_LOCAL_SOURCE" "$PMM_MACHINES_HOME" 2>/dev/null
+  anfs_complete_load machines machine.yml "$PMM_LOCAL_SOURCE" "$_PMM_MACHINES_DIR" 2>/dev/null
   for d in "${ANFS_SRC_KDIRS[@]}"; do
     f="$d/sizes.yml"
     [[ -f "$f" ]] || continue
@@ -66,13 +66,13 @@ complete_arch() { printf '%s\n' arm64 amd64; }
 complete_network() {
   local f line
   {
-    f="${PMM_NETWORKS_FILE:-$PMM_CONFIG_HOME/networks.yml}"
+    f="${_PMM_NETWORKS_FILE:-$ANFS_PMM_CONFIG_HOME/networks.yml}"
     if [[ -f "$f" ]]; then
       while IFS= read -r line; do
         [[ "$line" =~ ^([A-Za-z0-9][A-Za-z0-9_.-]*): ]] && printf '%s\n' "${BASH_REMATCH[1]}"
       done < "$f"
     fi
-    for f in "$PMM_DATA_HOME"/networks/*/state.yml; do
+    for f in "$ANFS_PMM_DATA_HOME"/networks/*/state.yml; do
       [[ -f "$f" ]] || continue
       f="${f%/state.yml}"
       printf '%s\n' "${f##*/}"

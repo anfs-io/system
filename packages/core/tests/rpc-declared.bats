@@ -9,8 +9,8 @@
 load not
 load distro
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
 
 bats_require_minimum_version 1.5.0
 
@@ -27,7 +27,7 @@ setup() {
   ln -s "$REPO/distro/bin/anfs" "$ANFS"
   for t in bash yq; do ln -s "$(command -v "$t")" "$tools/$t"; done
   export PATH="$tools:/usr/bin:/bin:/usr/sbin:/sbin"
-  unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ANFS_JSON ANFS_STATE_HOME PPM_STATE_HOME
+  unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ANFS_JSON ANFS_STATE_HOME ANFS_PPM_STATE_HOME
   unset ANFS_RPC ANFS_RPC_TIMEOUT SUDO_ASKPASS
   export ANFS_LOG=off GIT_CONFIG_NOSYSTEM=1
   printf 'organizations: {}\n' > "$HOME/.config/anfs/machine.yml"
@@ -257,9 +257,9 @@ SH
   [ "$(g "$p/tsm/home/.local/bin/tsm" __grant prereqs)" = read ]
   [ "$(g "$d/ppm" __grant dependency list x)" = read ]
   [ "$(g "$p/agm/home/.local/bin/agm" __grant coordinator show anfs)" = read ]
-  [ "$(PCM_LIB_DIR="$p/pcm/home/.local/lib/pcm" g "$p/pcm/home/.local/bin/pcm" __grant ps)" = read ]
-  [ "$(PCM_LIB_DIR="$p/pcm/home/.local/lib/pcm" g "$p/pcm/home/.local/bin/pcm" __grant machine show)" = read ]
-  [ "$(PMM_SOCK_DIR="$BATS_TEST_TMPDIR/sock" PMM_LIB_DIR="$p/pmm/home/.local/lib/pmm" g "$p/pmm/home/.local/bin/pmm" __grant ps)" = read ]
+  [ "$(ANFS_PCM_LIB_HOME="$p/pcm/home/.local/lib/pcm" g "$p/pcm/home/.local/bin/pcm" __grant ps)" = read ]
+  [ "$(ANFS_PCM_LIB_HOME="$p/pcm/home/.local/lib/pcm" g "$p/pcm/home/.local/bin/pcm" __grant machine show)" = read ]
+  [ "$(_PMM_SOCK_DIR="$BATS_TEST_TMPDIR/sock" ANFS_PMM_LIB_HOME="$p/pmm/home/.local/lib/pmm" g "$p/pmm/home/.local/bin/pmm" __grant ps)" = read ]
   # a read with a flag that writes is a write with it (wsm repo show --new)
   [ "$(g "$p/wsm/home/.local/bin/wsm" __grant show x)" = read ]
   [ "$(g "$p/wsm/home/.local/bin/wsm" __grant id create x)" = write ]

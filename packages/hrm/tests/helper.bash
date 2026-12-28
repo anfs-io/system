@@ -19,9 +19,9 @@ hrm_setup() {
   HOME="$T/home"
   [[ "$HOME" != "$_HRM_REAL_HOME" && "$HOME" != "$_HRM_REAL_HOME"/* ]] || { echo "HOME is not a temp dir" >&2; return 1; }
   # nothing of the caller's: its settings, its directories, its colour, its containers' settings
-  unset "${!HRM_@}" "${!ANFS_@}" "${!WSM_@}" "${!PCM_@}" "${!DSM_@}" NO_COLOR CLICOLOR CLICOLOR_FORCE FORCE_COLOR
+  unset "${!ANFS_HRM_@}" "${!ANFS_@}" "${!ANFS_WSM_@}" "${!ANFS_PCM_@}" "${!ANFS_DSM_@}" NO_COLOR CLICOLOR CLICOLOR_FORCE FORCE_COLOR
   unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE
-  unset AI_AGENT $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a harness's
+  unset AI_AGENT $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a harness's
   export HOME XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run"
   export ANFS_LOG=off ANFS_EVENT_LOG=off COLUMNS=80 GIT_CONFIG_NOSYSTEM=1

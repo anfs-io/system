@@ -278,7 +278,7 @@ _ref_scan() {
       B) printf '%s\n' "$file$US$ln${US}prose$US$US$t" ;;
       Q) printf '%s\n' "$file$US$ln${US}prose$US$s$US$t" ;;
       L)
-        [[ -z "${REF_SCAN_NOLINKS:-}" ]] || continue
+        [[ -z "${_REF_SCAN_NOLINKS:-}" ]] || continue
         if [[ "$s" == b ]]; then dir="$src"; else dir="${file%/*}"; fi
         _ref_norm "$t" "$dir"
         # an item's own file: <a store>/items/<id>[-<slug>].md
@@ -354,7 +354,7 @@ _ref_lint_records() {
   local home="$1" t amb="" f rel out
   local -a files=() rest=()
   local -A held=()
-  local REF_SCAN_PFX="" REF_SCAN_NOLINKS=1
+  local REF_SCAN_PFX="" _REF_SCAN_NOLINKS=1
   for t in "${!REF_PFX[@]}"; do [[ "${REF_PFX[$t]}" != *" "* ]] || REF_SCAN_PFX+="${REF_SCAN_PFX:+ }$t"; done
   while IFS= read -r -d '' f; do files+=("$f"); done < <(
     find "$FMT_SRC" \( -name '.*' -o -name node_modules -o -path "$FMT_SRC/reports" \) -prune -o \
@@ -488,8 +488,8 @@ _ref_backlinks() {
     FMT_SRC="${P_SCANON[$d]}" FMT_PI="$d"
     _rec_in_store "$FMT_SRC" || continue
     _idx_usable || continue
-    # the index dsm show read its item from was brought current a moment ago (IDX_SHOW_DB)
-    [[ "$IDX_DB" == "${IDX_SHOW_DB:-}" ]] || _idx_refresh 2>/dev/null || continue
+    # the index dsm show read its item from was brought current a moment ago (_IDX_SHOW_DB)
+    [[ "$IDX_DB" == "${_IDX_SHOW_DB:-}" ]] || _idx_refresh 2>/dev/null || continue
     dp="${P_PREFIX[$d]:-${P_NAME[$d]}}"
     # each target: written with <home>'s id, or its own store's way (".", bare) in <home>, or bare
     # elsewhere when its prefix is <home>'s and not the reading store's

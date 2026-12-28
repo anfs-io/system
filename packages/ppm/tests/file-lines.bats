@@ -4,10 +4,10 @@
 # such as `Include config.d/*.conf` was never removed on Linux). $HOME in the temp dir.
 # Run: bats packages/ppm/tests/file-lines.bats
 
-unset ANFS_JOB ANFS_JOB_SAID
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
+unset ANFS_JOB _ANFS_JOB_SAID
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
 
-teardown() { rm -f "${PPM_MSG_FILE:-}"; }
+teardown() { rm -f "${_PPM_MSG_FILE:-}"; }
 
 setup() {
   export HOME="$BATS_TEST_TMPDIR/home"

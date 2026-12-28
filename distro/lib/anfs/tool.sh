@@ -55,40 +55,63 @@ _ANFS_TOOL_TEMPLATE="${BASH_SOURCE[0]%/*}/tool/template"
 
 # --- the settings rule --------------------------------------------------------------------------
 
-# A setting is a variable of the tool's prefix that its code reads with a default; it has a line in
-# the tool's <tool>.env (`#NAME=default`, or `NAME=value`), which anfs config list shows. Not
-# settings: the generic paths and switches every tool has (core's AGENTS.md, "Configuration":
-# *_HOME, *_DIR, *_LIB, *_BIN, *_DEBUG, *_IN_FNOX, *_BASH_REEXEC), and what the file lists under its
-# "Internal" heading (`# --- Internal ---`), one `# NAME: why` line each: internal switches,
-# per-run values, test hooks. packages/core/tests/settings.bats holds core's tools to the same rule.
-
-# The names <env> lists under its Internal heading (none without one, or without the file)
-# Usage: anfs_tool_internal_settings <env>
-anfs_tool_internal_settings() {
-  [[ -f "$1" ]] || return 0
-  awk 'in_ && /^#[[:space:]]+[A-Z][A-Z0-9_]*:/ { n = $2; sub(/:.*/, "", n); print n; next }
-       /^#[[:space:]#-]*Internal([[:space:]:-]|$)/ { in_ = 1 }' "$1" | sort -u
+# paths.sh's, for a caller that sourced this file alone (a test of the rules)
+declare -F anfs_tool_prefix >/dev/null || anfs_tool_prefix() {
+  if [[ "$1" == anfs ]]; then REPLY=ANFS; return 0; fi
+  REPLY="${1^^}"; REPLY="${REPLY//-/_}"; REPLY="ANFS_${REPLY#ANFS_}"
 }
 
-# The settings the code <files...> of tool <t> reads, less the generic names and <env>'s Internal
-# ones (- for no file). Usage: anfs_tool_read_settings <tool> <env|-> <file>...
+# A setting is a variable of the tool's prefix (anfs_tool_prefix: ANFS_<TOOL>_) that its code reads
+# with a default; it has a line in the tool's <tool>.env (`#NAME=default`, or `NAME=value`), which
+# anfs config list shows (anfs-5q0ek). Not settings, and declared in the same file below its
+# settings, one `# NAME: why` line each:
+#   # --- Context ---    the context values: a per-process value a command, an adapter or the tool
+#                        sets for one run (ANFS_PCM_VOLUMES_DIR for a container's compose file)
+#   # --- Internal ---   internal switches and test hooks (_PCM_TOOLKIT_OS): never ANFS_
+# The paths are the register's, derived and never declared: the tool's directories
+# ANFS_<TOOL>_<BASE>_HOME and its library ANFS_<TOOL>_LIB_HOME; ANFS_<TOOL>_DEBUG is log.sh's.
+# packages/core/tests/settings.bats holds core's tools to the same rule.
+
+# The names <env> lists under its <heading> (Internal or Context; none without one, or without the
+# file). Usage: anfs_tool_section_names <env> <heading>
+anfs_tool_section_names() {
+  [[ -f "$1" ]] || return 0
+  awk -v want="$2" '
+    /^#[[:space:]#-]*(Internal|Context)([[:space:]:-]|$)/ { in_ = (index($0, want) > 0); next }
+    in_ && /^#[[:space:]]+_?[A-Z][A-Z0-9_]*:/ { n = $2; sub(/:.*/, "", n); print n }' "$1" | sort -u
+}
+
+# The names <env> lists under its Internal heading. Usage: anfs_tool_internal_settings <env>
+anfs_tool_internal_settings() { anfs_tool_section_names "$1" Internal; }
+
+# The context values <env> declares. Usage: anfs_tool_context_settings <env>
+anfs_tool_context_settings() { anfs_tool_section_names "$1" Context; }
+
+# 0 for a name of tool <t>'s the paths register or log.sh derive (never declared)
+anfs_tool_derived_name() {
+  anfs_tool_prefix "$1"
+  [[ "$2" =~ ^${REPLY}_((CONFIG|DATA|STATE|CACHE|LIB)_HOME|DEBUG)$ ]]
+}
+
+# The settings the code <files...> of tool <t> reads, less the derived names and <env>'s Context and
+# Internal ones (- for no file). Usage: anfs_tool_read_settings <tool> <env|-> <file>...
 anfs_tool_read_settings() {
   local t="$1" env="$2" up skip n
   shift 2
   [[ $# -gt 0 ]] || return 0
-  up="${t^^}"; up="${up//-/_}"
-  skip=" $(anfs_tool_internal_settings "$env" | tr -s ' \n' '  ') "
+  anfs_tool_prefix "$t"; up="$REPLY"
+  skip=" $( { anfs_tool_internal_settings "$env"; anfs_tool_context_settings "$env"; } | tr -s ' \n' '  ') "
   grep -hoE "\\\$\\{${up}_[A-Z0-9_]+:?[-=]" "$@" 2>/dev/null | sed -E 's/^\$\{//; s/:?[-=]$//' |
-    grep -vE '_HOME$|_DIR$|_LIB$|_BIN$|_DEBUG$|_IN_FNOX$|_BASH_REEXEC$' |
     sort -u | while read -r n; do
+      anfs_tool_derived_name "$t" "$n" && continue
       [[ "$skip" == *" $n "* ]] || echo "$n"
     done
 }
 
-# The settings <env> has a line for (active or commented), above its Internal heading
+# The settings <env> has a line for (active or commented), above its Context and Internal headings
 # Usage: anfs_tool_file_settings <env>
 anfs_tool_file_settings() {
-  awk '/^#[[:space:]#-]*Internal([[:space:]:-]|$)/ { exit }
+  awk '/^#[[:space:]#-]*(Internal|Context)([[:space:]:-]|$)/ { exit }
        { if (match($0, /^#?[A-Za-z_][A-Za-z0-9_]*=/)) { n = substr($0, RSTART, RLENGTH - 1); sub(/^#/, "", n); print n } }' "$1" | sort -u
 }
 
@@ -101,11 +124,11 @@ anfs_tool_file_settings() {
 # registry.bats holds core's tools to it, and anfs tool validate any package's (its columns row).
 
 # The vocabulary's file, in REPLY: ~/.config/anfs/columns.yml when there is one (anfs/core links
-# it there), else the one anfs/core ships, in core's directory (ANFS_CORE_DIR, paths.sh): never a
+# it there), else the one anfs/core ships, in core's directory (_ANFS_CORE_DIR, paths.sh): never a
 # path relative to this library
 anfs_tool_columns_file() {
   REPLY="${XDG_CONFIG_HOME:-$HOME/.config}/anfs/columns.yml"
-  [[ -f "$REPLY" ]] || REPLY="$ANFS_CORE_DIR/packages/core/home/.config/anfs/columns.yml"
+  [[ -f "$REPLY" ]] || REPLY="$_ANFS_CORE_DIR/packages/core/home/.config/anfs/columns.yml"
 }
 
 # A line for each list under <dir>s' home/ whose headers break the rule, nothing when none does:
@@ -157,6 +180,24 @@ anfs_tool_columns() {
 }
 
 # --- new ----------------------------------------------------------------------------------------
+
+# The words a tool may not be named (anfs-5q0ek Q4): a tool's variables are ANFS_<TOOL>_*, so its
+# name is never a base (CONFIG DATA STATE CACHE LIB: ANFS_<BASE>_HOME) nor the first word of one of
+# core's own (anfs.env's settings and context values: ANFS_JOB_*, ANFS_EVENT_*), one per line
+_anfs_tool_reserved_words() {
+  local env="$_ANFS_CORE_DIR/packages/core/home/.config/anfs/anfs.env"
+  {
+    printf '%s\n' CONFIG DATA STATE CACHE LIB
+    [[ ! -f "$env" ]] || sed -nE 's/^#?[[:space:]]*ANFS_([A-Z0-9]+)(_[A-Z0-9_]*)?[=:].*/\1/p' "$env"
+  } | LC_ALL=C sort -u
+}
+
+# 0 when <name> is free; 1 with its upper-case word in REPLY when it is reserved
+_anfs_tool_reserved() {
+  REPLY="${1^^}"; REPLY="${REPLY//-/_}"
+  [[ "$REPLY" == *_* ]] && return 0
+  ! _anfs_tool_reserved_words | grep -qx -- "$REPLY"
+}
 
 # The directory of source <S> (a source id, <org>/<label>, or a directory) into REPLY, and its id
 # into _TOOL_SRC_ID (empty for a directory no source has)
@@ -228,7 +269,9 @@ anfs_tool_new() {
   [[ "$name" != anfs-* ]] ||
     cli_usage_err "anfs-<name> is a command of anfs's (anfs <name>); the generator does not write one yet"
   _TOOL_NAME="$name"
-  _TOOL_UP="${name^^}"; _TOOL_UP="${_TOOL_UP//-/_}"
+  # its variables are ANFS_<TOOL>_* (anfs-5q0ek): never a base's or core's own first word
+  _anfs_tool_reserved "$name" || cli_usage_err "$name is reserved: ANFS_${REPLY}_* is core's ($(_anfs_tool_reserved_words | tr '\n' ' ' | sed 's/ $//'))"
+  anfs_tool_prefix "$name"; _TOOL_UP="$REPLY"
   _TOOL_DESC="${CLI_OPT[description]:-$name, an anfs tool}"
   [[ "$_TOOL_DESC" != *$'\n'* && ${#_TOOL_DESC} -lt 80 ]] ||
     cli_usage_err "the description is one line, under 80 characters"
@@ -236,7 +279,7 @@ anfs_tool_new() {
     cli_usage_err "the description has no \", \\, \$ or backquote"
   _TOOL_AUTHOR="${USER:-$(id -un 2>/dev/null || echo anfs)}"
   _TOOL_RECORDS="${CLI_OPT[records]:-false}"
-  [[ -d "$_ANFS_TOOL_TEMPLATE" ]] || anfs_fail 69 "$ANFS_LIB_DIR is out of date (no tool/template); install anfs/core again"
+  [[ -d "$_ANFS_TOOL_TEMPLATE" ]] || anfs_fail 69 "$_ANFS_LIB_DIR is out of date (no tool/template); install anfs/core again"
 
   _anfs_tool_source "${CLI_OPT[source]:-}"
   src="$REPLY"
@@ -295,7 +338,7 @@ _anfs_tool_package() {
   local spec="$1" m
   if [[ -f "$spec/package.yml" ]]; then REPLY=$(anfs_canon "$spec"); return 0; fi
   gitsrc_collect
-  m=$(ANFS_NAME_NEST=false ANFS_RESOLVE_MARKER=package.yml; anfs_sources packages && anfs_find packages "$spec") || return 1
+  m=$(_ANFS_NAME_NEST=false _ANFS_RESOLVE_MARKER=package.yml; anfs_sources packages && anfs_find packages "$spec") || return 1
   m="${m%%$'\n'*}"
   REPLY="${m##*$'\t'}"
   [[ -f "$REPLY/package.yml" ]]
@@ -325,7 +368,7 @@ _tc_run() {
     TMPDIR="$_TC_T/tmp" LANG="${LANG:-en_US.UTF-8}" ${LC_ALL:+LC_ALL="$LC_ALL"} TERM=dumb COLUMNS=80 \
     XDG_CONFIG_HOME="$_TC_H/.config" XDG_DATA_HOME="$_TC_H/.local/share" \
     XDG_STATE_HOME="$_TC_H/.local/state" XDG_CACHE_HOME="$_TC_H/.cache" XDG_RUNTIME_DIR="$_TC_T/run" \
-    ANFS_LIB="$_TC_LIB" ANFS_MACHINE_DEFAULT= ANFS_LOG=off ANFS_EVENT_LOG=off "${_TC_ENV[@]}" \
+    ANFS_LIB="$_TC_LIB" _ANFS_MACHINE_DEFAULT= ANFS_LOG=off ANFS_EVENT_LOG=off "${_TC_ENV[@]}" \
     "${to[@]}" "$@" </dev/null >"$_TC_T/out" 2>"$_TC_T/err" || _TC_RC=$?
 }
 
@@ -336,7 +379,7 @@ _tc_show() {
   [[ "${_TC_SHOW_FOR:-}" != "$1" || -z "${_TC_SHOW:-}" ]] || return 0
   _TC_SHOW_FOR="$1"
   anfs_tool_bin ppm
-  _TC_SHOW=$(ANFS_LIB="$ANFS_LIB_DIR" "$REPLY" show "$1" --json 2>/dev/null </dev/null | jq -c '.[0] // {}' 2>/dev/null) || _TC_SHOW=""
+  _TC_SHOW=$(ANFS_LIB="$_ANFS_LIB_DIR" "$REPLY" show "$1" --json 2>/dev/null </dev/null | jq -c '.[0] // {}' 2>/dev/null) || _TC_SHOW=""
   [[ -n "$_TC_SHOW" ]] || _TC_SHOW='{}'
 }
 
@@ -403,16 +446,16 @@ _tc_home() {
     done < <(cd "$pkg/home" && find . \( -type f -o -type l \) ! -name .DS_Store)
   fi
   # the library is this run's (ANFS_LIB in the tool's environment: core AGENTS.md, "Where the library is")
-  _TC_LIB=$(anfs_canon "$ANFS_LIB_DIR")
+  _TC_LIB=$(anfs_canon "$_ANFS_LIB_DIR")
   # no sources: a tool finds none to read, and none to pull (the tool's own list too: the
-  # environment's ANFS_MACHINE_DEFAULT, empty, in _tc_run)
+  # environment's _ANFS_MACHINE_DEFAULT, empty, in _tc_run)
   mkdir -p "$_TC_H/.config/anfs"
   rm -f "$_TC_H/.config/anfs/machine.yml"
   # the caller's own bin is not on the path: what runs is what the temp HOME has, and the system's
   local p out=""
   local IFS=:
   for p in $PATH; do
-    [[ "$p" != "$HOME/.local/bin" && "$p" != "$ANFS_HOME_REAL/.local/bin" ]] || continue
+    [[ "$p" != "$HOME/.local/bin" && "$p" != "$_ANFS_HOME_REAL/.local/bin" ]] || continue
     out+="${out:+:}$p"
   done
   _TC_PATH="$_TC_H/.local/bin:$out"
@@ -426,7 +469,7 @@ _tc_package() {
   local -a later=()
   anfs_tool_bin ppm
   err=$(mktemp "${TMPDIR:-/tmp}/anfs-tool-validate.XXXXXX")
-  json=$(ANFS_LIB="$ANFS_LIB_DIR" ANFS_TABLE=json "$REPLY" package validate "$pkg" --json 2>"$err" </dev/null) || true
+  json=$(ANFS_LIB="$_ANFS_LIB_DIR" _ANFS_TABLE=json "$REPLY" package validate "$pkg" --json 2>"$err" </dev/null) || true
   IFS= read -r why < "$err" || true
   rm -f "$err"
   if ! jq -e 'type == "array"' <<< "$json" >/dev/null 2>&1; then
@@ -488,10 +531,10 @@ _tc_keeps() {
   repo=$(anfs_canon "$repo") rel=$(anfs_canon "$pkg")
   rel="${rel#"$repo"/}"
   # shellcheck source=ownership.sh
-  source "$ANFS_LIB_DIR/ownership.sh"
-  d=$(anfs_canon "$ANFS_LIB_DIR")
+  source "$_ANFS_LIB_DIR/ownership.sh"
+  d=$(anfs_canon "$_ANFS_LIB_DIR")
   decl=("$repo" "${d%/distro/lib/anfs}")
-  for d in "$ANFS_SOURCES_HOME"/*/*/; do [[ ! -d "${d}packages" ]] || decl+=("${d%/}"); done
+  for d in "$_ANFS_SOURCES_DIR"/*/*/; do [[ ! -d "${d}packages" ]] || decl+=("${d%/}"); done
   tmp=$(mktemp -d "${TMPDIR:-/tmp}/anfs-keeps.XXXXXX")
   anfs_ownership_rules "${decl[@]}" > "$tmp/rules"
   anfs_ownership_scan "$repo" "$tmp/rules" "$rel" > "$tmp/hits"
@@ -541,7 +584,7 @@ _tc_onboard() {
   for f in "${pkg%/*}"/*/; do [[ ! -f "${f}package.yml" ]] || sibs+=("${f%/}"); done
   if (( ${#sibs[@]} )); then
     anfs_tool_bin ppm
-    titles=$(ANFS_LIB="$ANFS_LIB_DIR" "$REPLY" show "${sibs[@]}" --json 2>/dev/null </dev/null |
+    titles=$(ANFS_LIB="$_ANFS_LIB_DIR" "$REPLY" show "${sibs[@]}" --json 2>/dev/null </dev/null |
       jq -j '.[] | (.title // "") + "\u001f"' 2>/dev/null) || titles=""
   fi
   bad=$(jq -r '.[] | [.name, (.prompt // ""), (.help // "")] | @tsv' <<< "$q" 2>/dev/null |
@@ -591,8 +634,8 @@ _tc_code() {
   local l
   [[ ! -f "$1/home/.local/bin/$2" ]] ||
     while IFS= read -r l; do
-      [[ ! -f "$ANFS_LIB_DIR/$l" ]] || printf '%s\n' "$ANFS_LIB_DIR/$l"
-    done < <(sed -n 's|^[[:space:]]*source "\$ANFS_LIB_DIR/\([a-z0-9_-]*\.sh\)".*|\1|p' "$1/home/.local/bin/$2" | sort -u)
+      [[ ! -f "$_ANFS_LIB_DIR/$l" ]] || printf '%s\n' "$_ANFS_LIB_DIR/$l"
+    done < <(sed -n 's|^[[:space:]]*source "\$_ANFS_LIB_DIR/\([a-z0-9_-]*\.sh\)".*|\1|p' "$1/home/.local/bin/$2" | sort -u)
 }
 
 # The static checks of tool <t>; true when it is a cli.sh tool (the run checks follow)
@@ -620,7 +663,7 @@ _tc_static() {
   # settings: every one read is documented, every one documented is read, each named for the tool;
   # the file if and only if the config group
   env="$pkg/home/.config/anfs/tools/$t/$t.env"
-  up="${t^^}"; up="${up//-/_}"
+  anfs_tool_prefix "$t"; up="$REPLY"
   local declares=false
   # a call, not a mention (a comment, a message: this file's own)
   grep -Eq '^[^#]*(^|[;|&! ]|\|\|)[[:space:]]*anfs_config_declare([[:space:]]*$|[[:space:];])' "${code[@]}" 2>/dev/null && declares=true
@@ -845,7 +888,7 @@ _tc_dynamic() {
     yq -p json -o yaml '.' "$_TC_T/out" >/dev/null 2>&1 || { bad+=("$l"); continue; }
     ran+=("$l")
     _tc_run "$bin" "${words[@]}"; _tc_measure "$l" 0
-    _TC_ENV=(ANFS_TABLE=aligned ANFS_TABLE_WIDTH=80)
+    _TC_ENV=(_ANFS_TABLE=aligned _ANFS_TABLE_WIDTH=80)
     _tc_run "$bin" "${words[@]}"
     _TC_ENV=()
     _tc_size "$_TC_T/out"
@@ -1156,7 +1199,7 @@ _tc_kinds() {
   while read -r name class noun tool manifest flags; do
     [[ -n "$name" && "$name" != \#* && "$tool" == "$t" ]] || continue
     kinds+=("$name") km[$name]="$manifest" kc[$name]="$class" kn[$name]="$noun"
-  done < "$ANFS_KINDS_FILE"
+  done < "$_ANFS_KINDS_FILE"
   if [[ -n "${_TC_PKG:-}" ]]; then
     # its package's declared, as ppm hands them out (ppm show <dir> --json: kinds, the defaults in;
     # a kind's class is its type there)
@@ -1358,7 +1401,7 @@ anfs_tool_validate() {
     pkgs+=("$REPLY")
     case "$REPLY" in
       # sources/<org>/<source dir>/packages/<name>: the package <org>/<name>
-      "$ANFS_SOURCES_HOME"/*/*/packages/*) id="${REPLY#"$ANFS_SOURCES_HOME"/}"; id="${id%%/*}/${REPLY##*/}" ;;
+      "$_ANFS_SOURCES_DIR"/*/*/packages/*) id="${REPLY#"$_ANFS_SOURCES_DIR"/}"; id="${id%%/*}/${REPLY##*/}" ;;
       *) id="$REPLY" ;;
     esac
     ids+=("$id")

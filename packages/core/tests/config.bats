@@ -7,8 +7,8 @@
 
 load kinds
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
 
 setup() {
   PKGS="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
@@ -82,7 +82,7 @@ t() {
 
 @test "list on a terminal: a long VALUE is cut to the width, not TOOL (anfs tool validate's list-width)" {
   printf 'FAKE_DIR=%s\n' "$(printf 'x%.0s' {1..90})" > "$CFG/anfs/tools/fake/fake.local.env"
-  t ANFS_TABLE=aligned ANFS_TABLE_WIDTH=80 fake config list
+  t _ANFS_TABLE=aligned _ANFS_TABLE_WIDTH=80 fake config list
   [ "$status" -eq 0 ]
   local l
   for l in "${lines[@]}"; do (( ${#l} <= 80 )) || { echo "$l"; return 1; }; done
@@ -92,17 +92,17 @@ t() {
 @test "list: a default's leading ~ is expanded, as the tool gets it; prose comments are not settings" {
   t fake config list
   [[ "$output" != *NOT_A* ]]
-  t ANFS_TABLE=json fake config list
+  t _ANFS_TABLE=json fake config list
   [[ "$output" == *"{\"name\":\"FAKE_DIR\",\"value\":\"$HOME/fake\",\"from\":\"default\""* ]]
 }
 
 @test "list: a name only in the local file is listed, FROM local; an environment-only line is not" {
-  printf 'FAKE_STRAY=1\nFAKE_CONFIG_HOME=/x\n' > "$CFG/anfs/tools/fake/fake.local.env"
+  printf 'FAKE_STRAY=1\nANFS_FAKE_CONFIG_HOME=/x\n' > "$CFG/anfs/tools/fake/fake.local.env"
   t fake config list
   [[ "$output" == *$'\n'"FAKE_STRAY"$'\t'"1"$'\t'"local"* ]]
   # the loader warns about the line; no row
-  [[ "$output" == *"FAKE_CONFIG_HOME is read from the environment only"* ]]
-  [[ "$output" != *"FAKE_CONFIG_HOME"$'\t'* ]]
+  [[ "$output" == *"ANFS_FAKE_CONFIG_HOME is read from the environment only"* ]]
+  [[ "$output" != *"ANFS_FAKE_CONFIG_HOME"$'\t'* ]]
 }
 
 @test "--json: name value from tool file; file is null for env, the shipped file for default" {
@@ -159,9 +159,9 @@ t() {
   [ "$output" = "fake config: OTHER_X is not a fake setting (fake config list)" ]
   t fake config set ANFS_JOB=x
   [ "$status" -eq 64 ]
-  t fake config set FAKE_CONFIG_HOME=/x
+  t fake config set ANFS_FAKE_CONFIG_HOME=/x
   [ "$status" -eq 64 ]
-  [[ "$output" == *"FAKE_CONFIG_HOME is read from the environment only"* ]]
+  [[ "$output" == *"ANFS_FAKE_CONFIG_HOME is read from the environment only"* ]]
   t fake config set "FAKE_X=it's"
   [ "$status" -eq 64 ]
   t fake config set FAKE_X
@@ -266,7 +266,7 @@ t() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"ANFS_UPDATE_CACHE_DURATION"$'\t'"86400"$'\t'"shipped"* ]]
   [[ "$output" == *"HOMEBREW_NO_AUTO_UPDATE"$'\t'"1"$'\t'"shipped"* ]]
-  [[ "$output" == *"HOMEBREW_NO_ENV_HINTS"* && "$output" != *PCM_* && "$output" != *ANFS_JOB* ]]
+  [[ "$output" == *"HOMEBREW_NO_ENV_HINTS"* && "$output" != *ANFS_PCM_* && "$output" != *ANFS_JOB* ]]
   # j must be a job (lib/anfs/job.sh: the installed anfs stops on one that is not); it has no
   # copy of anfs, so the installed one runs and says so on stderr
   mkdir -p "$HOME/work/j" && echo 'branch: j' > "$HOME/work/j/.job.yml"
@@ -283,43 +283,43 @@ t() {
 @test "anfs config list --all: every tool's, by TOOL; pcm's rows when pcm.env is there, none when not" {
   t anfs config list --all
   [ "$status" -eq 0 ]
-  [[ "$output" == "ANFS_"*$'\n'"ANFS_UPDATE_CACHE_DURATION"$'\t'*$'\t'"anfs"$'\n'* && "$output" != *PCM_* ]]
+  [[ "$output" == "ANFS_"*$'\n'"ANFS_UPDATE_CACHE_DURATION"$'\t'*$'\t'"anfs"$'\n'* && "$output" != *ANFS_PCM_* ]]
   mkdir -p "$CFG/anfs/tools/pcm"
   ln -s "$PKGS/pcm/home/.config/anfs/tools/pcm/pcm.env" "$CFG/anfs/tools/pcm/pcm.env"
-  printf 'PCM_HEALTH_TIMEOUT=300\n' > "$CFG/anfs/tools/pcm/pcm.local.env"
+  printf 'ANFS_PCM_HEALTH_TIMEOUT=300\n' > "$CFG/anfs/tools/pcm/pcm.local.env"
   t anfs config list --all
-  [[ "$output" == *$'\n'"PCM_HEALTH_TIMEOUT"$'\t'"300"$'\t'"local"$'\t'"pcm"$'\n'* ]]
+  [[ "$output" == *$'\n'"ANFS_PCM_HEALTH_TIMEOUT"$'\t'"300"$'\t'"local"$'\t'"pcm"$'\n'* ]]
   [[ "$output" == *$'\n'"FAKE_X"$'\t'*$'\t'"fake"* ]]
   t anfs config list --all --json
-  [[ "$output" == *'{"name":"PCM_HEALTH_TIMEOUT","value":"300","from":"local","tool":"pcm","file":'* ]]
+  [[ "$output" == *'{"name":"ANFS_PCM_HEALTH_TIMEOUT","value":"300","from":"local","tool":"pcm","file":'* ]]
   t anfs config list --all --tool=pcm --from=local
-  [ "$output" = $'PCM_HEALTH_TIMEOUT\t300\tlocal\tpcm' ]
+  [ "$output" = $'ANFS_PCM_HEALTH_TIMEOUT\t300\tlocal\tpcm' ]
   # a tool's files moved by its *_CONFIG_HOME
   mv "$CFG/anfs/tools/fake" "$HOME/elsewhere"
-  t FAKE_CONFIG_HOME="$HOME/elsewhere" anfs config list --all
+  t ANFS_FAKE_CONFIG_HOME="$HOME/elsewhere" anfs config list --all
   [[ "$output" == *$'\n'"FAKE_X"$'\t'*$'\t'"fake"* ]]
   # --export takes --all too; other tools have no --all
   t anfs config list --all --export
-  [[ "$output" == *"export PCM_HEALTH_TIMEOUT='300'"* && "$output" == *"export ANFS_UPDATE_CACHE_DURATION='86400'"* ]]
+  [[ "$output" == *"export ANFS_PCM_HEALTH_TIMEOUT='300'"* && "$output" == *"export ANFS_UPDATE_CACHE_DURATION='86400'"* ]]
   t fake config list --all
   [ "$status" -eq 64 ]
 }
 
-@test "pcm: its own settings; PMM_INSTALL is refused; anfs container config list is pcm config list" {
+@test "pcm: its own settings; ANFS_PMM_INSTALL is refused; anfs container config list is pcm config list" {
   mkdir -p "$CFG/anfs/tools/pcm"
   ln -s "$PKGS/pcm/home/.config/anfs/tools/pcm/pcm.env" "$CFG/anfs/tools/pcm/pcm.env"
   # containers is pcm's declared kind (anfs-k61py), as ppm's installed pcm gives it
   seed_kinds pcm
-  t pcm config set PCM_HEALTH_TIMEOUT=300
+  t pcm config set ANFS_PCM_HEALTH_TIMEOUT=300
   [ "$status" -eq 0 ]
-  grep -qx PCM_HEALTH_TIMEOUT=300 "$CFG/anfs/tools/pcm/pcm.local.env"
-  t pcm config set PMM_INSTALL=x
+  grep -qx ANFS_PCM_HEALTH_TIMEOUT=300 "$CFG/anfs/tools/pcm/pcm.local.env"
+  t pcm config set ANFS_PMM_INSTALL=x
   [ "$status" -eq 64 ]
-  [ "$output" = "pcm config: PMM_INSTALL is not a pcm setting (pcm config list)" ]
+  [ "$output" = "pcm config: ANFS_PMM_INSTALL is not a pcm setting (pcm config list)" ]
   t pcm config list
   [ "$status" -eq 0 ]
   pcm_out="$output"
-  [[ "$pcm_out" == "PCM_COMPOSE"* && "$pcm_out" == *"PCM_HEALTH_TIMEOUT"$'\t'"300"$'\t'"local"* ]]
+  [[ "$pcm_out" == "ANFS_PCM_COMPOSE"* && "$pcm_out" == *"ANFS_PCM_HEALTH_TIMEOUT"$'\t'"300"$'\t'"local"* ]]
   t anfs container config list
   [ "$status" -eq 0 ]
   [ "$output" = "$pcm_out" ]
@@ -331,7 +331,7 @@ t() {
 # the sources: what the linked copy lacks is still a setting; list shows it and says so.
 
 # The checkout of organisation <org>'s package source, relative to the sources: core's is the tool's
-# own organisation's (anfs) delegated source core, sources/anfs/kernel (ANFS_CORE_DIR); any other
+# own organisation's (anfs) delegated source core, sources/anfs/kernel (_ANFS_CORE_DIR); any other
 # organisation's its default source, sources/<org>/anfs
 srcdir() { if [[ "$1" == anfs ]]; then echo anfs/kernel; else echo "$1/anfs"; fi; }
 

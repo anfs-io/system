@@ -24,7 +24,7 @@ module Anfs
     Config = Data.define(:name, :brand, :service, :top, :root, :plugins_env, :native, :restart_with,
                          :restart_says, :logs_says, :version_at, :settings_at) do
       def initialize(name: "anfs-ui", brand: "anfs", service: "ui", top: "/admin", root: Dir.pwd, # rubocop:disable Metrics/ParameterLists
-                     plugins_env: "ANFS_UI_PLUGINS", native: false, restart_with: nil, restart_says: nil,
+                     plugins_env: "_ANFS_UI_PLUGINS", native: false, restart_with: nil, restart_says: nil,
                      logs_says: nil, version_at: nil, settings_at: nil)
         super
       end

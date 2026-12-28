@@ -5,10 +5,10 @@
 # temp dir.
 # Run: bats packages/ppm/tests/
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
 
-teardown() { rm -f "${PPM_MSG_FILE:-}" "${PPM_SKIP_FILE:-}"; }
+teardown() { rm -f "${_PPM_MSG_FILE:-}" "${_PPM_SKIP_FILE:-}"; }
 
 setup() {
   local lib="$BATS_TEST_DIRNAME/../../../distro/lib/ppm"
@@ -17,11 +17,11 @@ setup() {
   # canonical, as the paths the linker compares are (macOS: /var is /private/var)
   mkdir -p "$BATS_TEST_TMPDIR/home"
   export HOME=$(cd -P "$BATS_TEST_TMPDIR/home" && pwd -P)
-  ANFS_SOURCES_HOME="$HOME/.local/share/anfs/sources"
-  PPM_STATE_HOME="$HOME/.local/state/anfs/tools/ppm"
-  PPM_INSTALLED_DIR="$PPM_STATE_HOME/installed"
+  _ANFS_SOURCES_DIR="$HOME/.local/share/anfs/sources"
+  ANFS_PPM_STATE_HOME="$HOME/.local/state/anfs/tools/ppm"
+  _PPM_INSTALLED_DIR="$ANFS_PPM_STATE_HOME/installed"
   export ANFS_STATE_HOME="$HOME/.local/state/anfs"
-  mkdir -p "$PPM_INSTALLED_DIR"
+  mkdir -p "$_PPM_INSTALLED_DIR"
   export ANFS_LOG=off
   CLI_TOOL=ppm
 
@@ -37,16 +37,16 @@ setup() {
   source "$lib/file.sh"
   source "$lib/installer.sh"
 
-  BACKUP="$PPM_STATE_HOME/backup"
-  PKG="$ANFS_SOURCES_HOME/stack/anfs/packages/tool"
+  BACKUP="$ANFS_PPM_STATE_HOME/backup"
+  PKG="$_ANFS_SOURCES_DIR/stack/anfs/packages/tool"
   mkdir -p "$PKG/home/.config/tool"
   echo "from the package" > "$PKG/home/.config/tool/rc"
-  PPM_SKIP_FILE=""
+  _PPM_SKIP_FILE=""
   _reset_skip_file
-  PPM_CURRENT_PACKAGE=stack/tool
+  _PPM_CURRENT_PACKAGE=stack/tool
 }
 
-messages() { cat "$PPM_MSG_FILE" 2>/dev/null; }
+messages() { cat "$_PPM_MSG_FILE" 2>/dev/null; }
 
 # Link the package's home/ the way `ppm install -f` does
 force_stow() { force=true stow_package "$PKG"; }
@@ -103,7 +103,7 @@ mine() {
 }
 
 @test "a link into the sources is ppm's own: deleted, not backed up" {
-  local other="$ANFS_SOURCES_HOME/stack/anfs/packages/old/home/.config/tool"
+  local other="$_ANFS_SOURCES_DIR/stack/anfs/packages/old/home/.config/tool"
   mkdir -p "$other" "$HOME/.config/tool"
   echo old > "$other/rc"
   ln -s "$other/rc" "$HOME/.config/tool/rc"
@@ -125,7 +125,7 @@ mine() {
 
 @test "a protected (ignored) file is neither backed up nor replaced" {
   mine
-  echo .config/tool/rc > "$PPM_SKIP_FILE"
+  echo .config/tool/rc > "$_PPM_SKIP_FILE"
   force_stow
 
   [ "$(cat "$HOME/.config/tool/rc")" = "mine" ]
@@ -172,7 +172,7 @@ mine() {
 }
 
 @test "a backup that is a link into the sources is ppm's own: dropped, even when it resolves" {
-  local old="$ANFS_SOURCES_HOME/stack/anfs/packages/old/home/.config/tool"
+  local old="$_ANFS_SOURCES_DIR/stack/anfs/packages/old/home/.config/tool"
   mkdir -p "$old" "$BACKUP/files/.config/tool"
   echo old > "$old/rc"
   ln -s "$old/rc" "$BACKUP/files/.config/tool/rc"
@@ -224,11 +224,11 @@ mine() {
 
 # Another package's live link at .config/tool/rc, installed: <org>/<name>, its tracker holding it
 other_pkg() {
-  local p="$ANFS_SOURCES_HOME/$1/anfs/packages/$2"
-  mkdir -p "$p/home/.config/tool" "$HOME/.config/tool" "$PPM_INSTALLED_DIR/$1"
+  local p="$_ANFS_SOURCES_DIR/$1/anfs/packages/$2"
+  mkdir -p "$p/home/.config/tool" "$HOME/.config/tool" "$_PPM_INSTALLED_DIR/$1"
   echo "from $1/$2" > "$p/home/.config/tool/rc"
   ln -s "../../.local/share/anfs/sources/$1/anfs/packages/$2/home/.config/tool/rc" "$HOME/.config/tool/rc"
-  printf 'version: 1\nfiles:\n  - .config/tool/rc\n  - .config/tool/other\n' > "$PPM_INSTALLED_DIR/$1/$2.yml"
+  printf 'version: 1\nfiles:\n  - .config/tool/rc\n  - .config/tool/other\n' > "$_PPM_INSTALLED_DIR/$1/$2.yml"
 }
 
 @test "replaces: a live link of a package it names is taken over without -f, and off that package's tracker (anfs-7834)" {
@@ -269,15 +269,15 @@ other_pkg() {
 }
 
 @test "layers: the higher layer's files are skipped by exact name, + and . included" {
-  local user="$ANFS_SOURCES_HOME/user/anfs/packages/tool"
+  local user="$_ANFS_SOURCES_DIR/user/anfs/packages/tool"
   mkdir -p "$user/home/.config/tool"
   echo user > "$user/home/.config/tool/rc"
   echo user > "$user/home/.config/tool/a+b.c"
   echo stack > "$PKG/home/.config/tool/a+b.c"
   echo stack > "$PKG/home/.config/tool/aab.c"
   echo stack > "$PKG/home/.config/tool/a+bxc"
-  # each layer as install_single_package stows it: PPM_CURRENT_PACKAGE its own
-  PPM_CURRENT_PACKAGE=user/tool force=false stow_package "$user"
+  # each layer as install_single_package stows it: _PPM_CURRENT_PACKAGE its own
+  _PPM_CURRENT_PACKAGE=user/tool force=false stow_package "$user"
   [ "$(sort <<< "$STOWED_FILES")" = "$(printf '%s\n' .config/tool/a+b.c .config/tool/rc)" ]
   force=false stow_package "$PKG"
   [ "$(sort <<< "$STOWED_FILES")" = "$(printf '%s\n' .config/tool/a+bxc .config/tool/aab.c)" ]
@@ -313,11 +313,11 @@ other_pkg() {
   echo x > "$PKG/home/.config/tool/extra"
   force=false stow_package "$PKG"
   # a tracker that lists rc only: extra stays
-  mkdir -p "$PPM_INSTALLED_DIR/stack"
-  printf 'version: 1\nfiles:\n  - .config/tool/rc\n' > "$PPM_INSTALLED_DIR/stack/tool.yml"
+  mkdir -p "$_PPM_INSTALLED_DIR/stack"
+  printf 'version: 1\nfiles:\n  - .config/tool/rc\n' > "$_PPM_INSTALLED_DIR/stack/tool.yml"
   unstow_package "$PKG"
   [ ! -e "$HOME/.config/tool/rc" ] && [ -L "$HOME/.config/tool/extra" ]
-  rm "$PPM_INSTALLED_DIR/stack/tool.yml"
+  rm "$_PPM_INSTALLED_DIR/stack/tool.yml"
   unstow_package "$PKG"
   [ ! -L "$HOME/.config/tool/extra" ]
 }
@@ -325,8 +325,8 @@ other_pkg() {
 @test "meta_cleanup_stale unlinks what the tracker had and the package no longer ships" {
   echo x > "$PKG/home/.config/tool/old"
   force=false stow_package "$PKG"
-  mkdir -p "$PPM_INSTALLED_DIR/stack"
-  printf 'version: 1\nfiles:\n  - .config/tool/rc\n  - .config/tool/old\n' > "$PPM_INSTALLED_DIR/stack/tool.yml"
+  mkdir -p "$_PPM_INSTALLED_DIR/stack"
+  printf 'version: 1\nfiles:\n  - .config/tool/rc\n  - .config/tool/old\n' > "$_PPM_INSTALLED_DIR/stack/tool.yml"
   rm "$PKG/home/.config/tool/old"
   meta_cleanup_stale stack tool "$PKG" ".config/tool/rc"
   [ ! -L "$HOME/.config/tool/old" ] && [ -L "$HOME/.config/tool/rc" ]
@@ -340,7 +340,7 @@ other_pkg() {
 }
 
 @test "a tracker written unquoted (before) still reads" {
-  mkdir -p "$PPM_INSTALLED_DIR/stack"
-  printf 'version: 1\nfiles:\n  - .config/tool/rc\n  - .toolrc\n' > "$PPM_INSTALLED_DIR/stack/tool.yml"
+  mkdir -p "$_PPM_INSTALLED_DIR/stack"
+  printf 'version: 1\nfiles:\n  - .config/tool/rc\n  - .toolrc\n' > "$_PPM_INSTALLED_DIR/stack/tool.yml"
   [ "$(meta_installed_files stack tool)" = "$(printf '%s\n' .config/tool/rc .toolrc)" ]
 }

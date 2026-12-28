@@ -10,7 +10,7 @@
 _ui_tool() {
   local bin
   bin="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/home/.local/bin/anfs-ui"
-  ANFS_LIB="${ANFS_LIB_DIR:-${ANFS_LIB:-}}" "$bin" "$@"
+  ANFS_LIB="${_ANFS_LIB_DIR:-${ANFS_LIB:-}}" "$bin" "$@"
 }
 
 # For `ppm install -n` (read-only): what post_install would put on the machine

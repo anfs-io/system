@@ -7,8 +7,8 @@
 # (gitsrc_*) and lib/anfs/resolve.sh (anfs_sources), which every anfs tool uses. A package's id is
 # <org>/<pkg>: its origin is its organisation, whichever of the organisation's sources holds it.
 
-source "$ANFS_LIB_DIR/sources.sh"
-source "$ANFS_LIB_DIR/resolve.sh"
+source "$_ANFS_LIB_DIR/sources.sh"
+source "$_ANFS_LIB_DIR/resolve.sh"
 
 # Point gitsrc at anfs's lists and directories
 _ppm_gitsrc_env() {
@@ -46,10 +46,10 @@ _repo_index() {
 }
 
 # Auto-update (run by install): pull only the repos that are stale — never updated, or not within
-# ANFS_UPDATE_CACHE_DURATION seconds. Fresh repos aren't touched. PPM_PULL=off (the environment's
+# ANFS_UPDATE_CACHE_DURATION seconds. Fresh repos aren't touched. _PPM_PULL=off (the environment's
 # only) pulls none: anfs setup's base install, before your repo is placed and the sources updated
 update_ppm_if_needed() {
-  [[ "${PPM_PULL:-}" != off ]] || return 0
+  [[ "${_PPM_PULL:-}" != off ]] || return 0
   _ppm_gitsrc_env
   gitsrc_update_stale
 }

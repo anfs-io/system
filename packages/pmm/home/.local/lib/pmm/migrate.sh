@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # pmm library: `pmm __migrate`, pmm's step of `anfs migrate` (lib/anfs/migrate.sh; anfs-384f5,
-# planet): what pmm kept under $PMM_DATA_HOME (tools/pmm) moves to where the paths register puts
+# planet): what pmm kept under $ANFS_PMM_DATA_HOME (tools/pmm) moves to where the paths register puts
 # it. Sourced by ~/.local/bin/pmm; functions only.
 #
-#   images/<name>/<arch>/     -> $PMM_IMAGE_BUILDS/<org>/<name>/<arch>/ (the cache), <org> its
+#   images/<name>/<arch>/     -> $_PMM_IMAGE_BUILDS/<org>/<name>/<arch>/ (the cache), <org> its
 #                                definition's (meta.yml's id; a local one's: this host's own, pmm_org)
 #   keys/<image>/             -> beside that image's builds, <org>/<image>/.key/; each machine made
 #                                from it gets a copy in its own directory (ssh/), its state.yml's
@@ -20,7 +20,7 @@
 # machine runs: a running qemu holds its disk by its path.
 
 # The old places (tools/pmm's)
-_pmm_mig_old() { REPLY="$PMM_DATA_HOME/$1"; }
+_pmm_mig_old() { REPLY="$ANFS_PMM_DATA_HOME/$1"; }
 
 # The old machines' names, one a line (a project's <project>/<name>)
 _pmm_mig_old_names() {
@@ -38,13 +38,13 @@ cmd___migrate() {
   local check=false a
   for a in "$@"; do
     case "$a" in
-      -n|--dry-run) ANFS_MIGRATE_DRY=true ;;
+      -n|--dry-run) _ANFS_MIGRATE_DRY=true ;;
       --check) check=true ;;
       *) echo "pmm: usage: pmm __migrate [-n] [--check]" >&2; return 64 ;;
     esac
   done
-  export ANFS_MIGRATE_DRY="${ANFS_MIGRATE_DRY:-false}"
-  declare -F anfs_migrate_move >/dev/null || source "$ANFS_LIB_DIR/migrate.sh"
+  export _ANFS_MIGRATE_DRY="${_ANFS_MIGRATE_DRY:-false}"
+  declare -F anfs_migrate_move >/dev/null || source "$_ANFS_LIB_DIR/migrate.sh"
   if $check; then _pmm_mig_check; return; fi
   local rc=0
   _pmm_mig_images || rc=1
@@ -100,7 +100,7 @@ _pmm_mig_images() {
       o="${f##*/meta@}" o="${o%.yml}"
       [[ "$o" == "$org" ]] || anfs_item "$(anfs_display "$f")" kept "a shadowed record of $o's: it moves with $org/$name's builds (pmm image build $o/$name makes it again in its own place)"
     done
-    anfs_migrate_move "$d" "$PMM_IMAGE_BUILDS/$org/$name" "the builds of $org/$name" || rc=1
+    anfs_migrate_move "$d" "$_PMM_IMAGE_BUILDS/$org/$name" "the builds of $org/$name" || rc=1
   done
   return "$rc"
 }
@@ -117,10 +117,10 @@ _pmm_mig_keys() {
     _pmm_mig_old images
     if [[ -d "$REPLY/$name" ]]; then _pmm_mig_image_org "$REPLY/$name"; org="$REPLY"
     else
-      for b in "$PMM_IMAGE_BUILDS"/*/"$name"; do [[ -d "$b" ]] && { org="${b%/*}" org="${org##*/}"; break; }; done
+      for b in "$_PMM_IMAGE_BUILDS"/*/"$name"; do [[ -d "$b" ]] && { org="${b%/*}" org="${org##*/}"; break; }; done
     fi
     [[ -n "$org" ]] || { pmm_org; org="$REPLY"; }
-    anfs_migrate_move "$d" "$PMM_IMAGE_BUILDS/$org/$name/.key" "the ssh key of $org/$name" || rc=1
+    anfs_migrate_move "$d" "$_PMM_IMAGE_BUILDS/$org/$name/.key" "the ssh key of $org/$name" || rc=1
   done
   return "$rc"
 }
@@ -132,10 +132,10 @@ _pmm_mig_place() {
   if [[ "$name" == */* && -n "$file" ]]; then
     anfs_migrate_mapped "$file"; file="$REPLY"
     d="${file%/*}"
-    PMM_PROJECT_DIR="$d" mach_place "$name"
+    _PMM_PROJECT_DIR="$d" mach_place "$name"
     return
   fi
-  PMM_PROJECT_DIR="" mach_place "$name"
+  _PMM_PROJECT_DIR="" mach_place "$name"
 }
 
 _pmm_mig_machines() {
@@ -183,7 +183,7 @@ _pmm_mig_disks() {
     _pmm_mig_old snapshots; roots+=("$REPLY")
     _pmm_mig_old images; roots+=("$REPLY")
   else
-    roots+=("$PMM_ORGS_HOME" "$PMM_IMAGE_BUILDS")
+    roots+=("$_PMM_ORGS_DIR" "$_PMM_IMAGE_BUILDS")
   fi
   local r
   for r in "${roots[@]}"; do
@@ -195,7 +195,7 @@ _pmm_mig_disks() {
 # A disk whose backing file the map moved: rebase -u onto its new place (the header only)
 _pmm_mig_rebase() {
   local f b n=0 rc=0
-  [[ -s "${ANFS_MIGRATE_MAP:-/nonexistent}" ]] || return 0
+  [[ -s "${_ANFS_MIGRATE_MAP:-/nonexistent}" ]] || return 0
   command -v qemu-img >/dev/null 2>&1 || return 0
   while IFS= read -r f; do
     b=$(disk_backing "$f")
@@ -218,7 +218,7 @@ _pmm_mig_rebase() {
 # project's file), each snapshot's, each build's meta.yml (a parent's disk)
 _pmm_mig_records() {
   local f n=0
-  [[ -s "${ANFS_MIGRATE_MAP:-/nonexistent}" ]] || return 0
+  [[ -s "${_ANFS_MIGRATE_MAP:-/nonexistent}" ]] || return 0
   while IFS= read -r f; do
     anfs_migrate_rewrite "$f" && n=$((n + 1))
   done < <(
@@ -229,7 +229,7 @@ _pmm_mig_records() {
       done
     else
       mach_state_files; snap_state_files
-      [[ -d "$PMM_IMAGE_BUILDS" ]] && find -P "$PMM_IMAGE_BUILDS" -name 'meta*.yml' -type f 2>/dev/null
+      [[ -d "$_PMM_IMAGE_BUILDS" ]] && find -P "$_PMM_IMAGE_BUILDS" -name 'meta*.yml' -type f 2>/dev/null
     fi
     true)
   if (( n )); then

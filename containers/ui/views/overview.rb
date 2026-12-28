@@ -15,7 +15,7 @@ module Views
 
     # plugin_failures: the plugins that did not load (Anfs::Plugins#failures); needs: the plugins'
     # attention ([[Anfs::Plugin::Attention, [Anfs::Plugin::Line]]]); jobs: the commands run from here
-    # fleet: the fleet ui's address (ANFS_UI_FLEET_URL), its link after the counts, or nil; hub:
+    # fleet: the fleet ui's address (_ANFS_UI_FLEET_URL), its link after the counts, or nil; hub:
     # Help's sections (a phone's Help, below); banners: the plugins' (Anfs::Plugin#banners), after
     # the ui's own; dismissed: the banner ids this browser dismissed (Views::Banner)
     def initialize(store:, bus:, plugin_failures: [], needs: [], jobs: [], fleet: nil, hub: [], banners: [], # rubocop:disable Metrics/ParameterLists

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ppm: what is installed, for code that asks in its own process. ppm's records (its trackers,
-# $PPM_STATE_HOME/installed/<org>/<pkg>.yml, and its run lock) are ppm's: every other tool reads
+# $ANFS_PPM_STATE_HOME/installed/<org>/<pkg>.yml, and its run lock) are ppm's: every other tool reads
 # them through `ppm list --json` (and --meta), or, where a process is too dear (core's libraries:
 # the kinds register's, the sections' and the rpc declarations' caches, which every tool's start
 # may ask after; anfs onboard, the skills' folders), through these functions, never as
@@ -8,7 +8,7 @@
 # (lib/anfs/bash.sh), grep and yq; sourced by bin/ppm and by core's libraries
 # (`declare -F ppm_installed >/dev/null || source <lib>/ppm/installed.sh`, lib/ppm beside lib/anfs).
 #
-#   ppm_homes                  set PPM_STATE_HOME and PPM_CACHE_HOME under the package root
+#   ppm_homes                  set ANFS_PPM_STATE_HOME and ANFS_PPM_CACHE_HOME under the package root
 #                              (ANFS_PACKAGE_ROOT, lib/anfs/paths.sh) when it is not the home and
 #                              they are not set: the root's packages, the root's records (bin/ppm,
 #                              before anfs_tool_paths)
@@ -59,14 +59,14 @@ _PPM_INSTALLED_SH=1
 ppm_homes() {
   local root="${ANFS_PACKAGE_ROOT:-$HOME}"
   [[ "$root" != "$HOME" ]] || return 0
-  : "${PPM_STATE_HOME:=$root/.local/state/anfs/tools/ppm}"
-  : "${PPM_CACHE_HOME:=$root/.cache/anfs/tools/ppm}"
+  : "${ANFS_PPM_STATE_HOME:=$root/.local/state/anfs/tools/ppm}"
+  : "${ANFS_PPM_CACHE_HOME:=$root/.cache/anfs/tools/ppm}"
 }
 
-# ppm's state directory into REPLY: PPM_STATE_HOME, else the package root's (ppm_homes), else XDG's
+# ppm's state directory into REPLY: ANFS_PPM_STATE_HOME, else the package root's (ppm_homes), else XDG's
 _ppm_state_reply() {
   local root="${ANFS_PACKAGE_ROOT:-$HOME}"
-  if [[ -n "${PPM_STATE_HOME:-}" ]]; then REPLY="$PPM_STATE_HOME"
+  if [[ -n "${ANFS_PPM_STATE_HOME:-}" ]]; then REPLY="$ANFS_PPM_STATE_HOME"
   elif [[ "$root" != "$HOME" ]]; then REPLY="$root/.local/state/anfs/tools/ppm"
   else REPLY="${ANFS_STATE_HOME:-${XDG_STATE_HOME:-$HOME/.local/state}/anfs}/tools/ppm"
   fi
@@ -193,7 +193,7 @@ ppm_installed_meta_files() {
   local -a qs=()
   _ppm_state_reply; dir="$REPLY/installed"
   ppm_installed_names
-  key="$dir|${ANFS_SOURCES_HOME:-}|$REPLY"
+  key="$dir|${_ANFS_SOURCES_DIR:-}|$REPLY"
   [[ "$key" != "$_PPM_META_KEY" ]] || return 0
   PPM_META_FILES=() PPM_META_PKG=() _PPM_META_KEY="$key"
   read -r -a qs <<< "$REPLY"
@@ -203,11 +203,11 @@ ppm_installed_meta_files() {
   while IFS=$'\t' read -r q f; do
     [[ ! -f "$f" ]] || { PPM_META_FILES+=("$f"); PPM_META_PKG["$f"]="$q"; }
   done < <(
-    ANFS_RESOLVE_MARKER="" ANFS_NAME_NEST=false
+    _ANFS_RESOLVE_MARKER="" _ANFS_NAME_NEST=false
     declare -F anfs_sources >/dev/null && anfs_sources packages 2>/dev/null || exit 0
     for q in "${qs[@]}"; do
       printf '#%s\n' "$q"
-      anfs_find "$ANFS_SRC_KIND" "$q" 0 -2 2>/dev/null
+      anfs_find "$_ANFS_SRC_KIND" "$q" 0 -2 2>/dev/null
       echo
     done | awk -F '\t' '/^#/ { q = substr($0, 2); first = 1; next } !NF { first = 1; next }
       first == 0 { next } { first = 0; if ($3 != "") print q "\t" $3 "/package.yml" }'

@@ -5,8 +5,8 @@
 # launchd or user manager), and so are ppm (its --json), the Ruby and its bundle.
 #   bats packages/ui/tests/ui.bats </dev/null
 
-unset ANFS_JOB ANFS_JOB_SAID
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
+unset ANFS_JOB _ANFS_JOB_SAID
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
 
 load ../../core/tests/not
 
@@ -20,9 +20,9 @@ setup() {
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" \
     XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run"
   unset ANFS_STATE_HOME ANFS_CONFIG_HOME ANFS_UI_CONFIG_HOME ANFS_UI_DATA_HOME ANFS_UI_STATE_HOME \
-    ANFS_UI_BIND ANFS_UI_PORT ANFS_UI_PLUGINS ANFS_UI_WRITERS ANFS_UI_RUBY ANFS_UI_APP
+    ANFS_UI_BIND ANFS_UI_PORT _ANFS_UI_PLUGINS ANFS_UI_WRITERS ANFS_UI_RUBY _ANFS_UI_APP
   export ANFS_LOG=off ANFS_EVENT_LOG=off STUB="$T/stub" ANFS_LIB="$KERNEL/distro/lib/anfs"
-  export ANFS_LIB_DIR="$ANFS_LIB" ANFS_UI_UP_TIMEOUT=1 ANFS_UI_PORT=1
+  export _ANFS_LIB_DIR="$ANFS_LIB" _ANFS_UI_UP_TIMEOUT=1 ANFS_UI_PORT=1
   mkdir -p "$HOME/.config/anfs" "$STUB" "$T/bin" "$T/run" "$T/ruby/bin"
   printf '#!/bin/sh\necho "launchctl $*" >> "$STUB/svc.log"\n' > "$T/bin/launchctl"
   printf '#!/bin/sh\necho "systemctl $*" >> "$STUB/svc.log"\n' > "$T/bin/systemctl"
@@ -45,7 +45,7 @@ f="$STUB/ppm-$3.json"
 [ -f "$f" ] && cat "$f" || echo '[]'
 SH
   chmod +x "$T/bin/"* "$T/ruby/bin/"*
-  export ANFS_UI_BREW_PREFIXES="$T/brew"
+  export _ANFS_UI_BREW_PREFIXES="$T/brew"
   mkdir -p "$T/brew/opt"
   ln -s "$T/ruby" "$T/brew/opt/ruby"
   export PATH="$T/bin:$PKG/home/.local/bin:$PATH"
@@ -89,7 +89,7 @@ JSON
 }
 
 @test "macOS: -n says it; install bundles on Homebrew's Ruby, writes the agent (anfs-ui __serve) and loads it; remove takes it all away" {
-  export ANFS_SERVICE_OS=macos
+  export _ANFS_SERVICE_OS=macos
   run hook install_check </dev/null
   [ "$status" -eq 0 ]
   [ "$output" = "a launchd agent (~/Library/LaunchAgents/io.anfs.ui.plist) running the dashboard on $T/brew/opt/ruby/bin/ruby at http://127.0.0.1:1, its gems in ~/.local/share/anfs/tools/anfs-ui/bundle (ppm remove anfs/ui takes both away)" ] || { echo "$output"; false; }
@@ -114,7 +114,7 @@ JSON
 }
 
 @test "Linux: the user service runs anfs-ui __serve, enabled and started; a reinstall's remove leaves it" {
-  export ANFS_SERVICE_OS=linux
+  export _ANFS_SERVICE_OS=linux
   run hook post_install </dev/null
   [ "$status" -eq 0 ]
   grep -q "^ExecStart=$PKG/home/.local/bin/anfs-ui __serve$" "$UNITS/anfs-ui.service"
@@ -127,7 +127,7 @@ JSON
 }
 
 @test "install without Homebrew's Ruby fails, saying so; nothing is written" {
-  export ANFS_SERVICE_OS=macos ANFS_UI_BREW_PREFIXES="$T/none"
+  export _ANFS_SERVICE_OS=macos _ANFS_UI_BREW_PREFIXES="$T/none"
   run hook post_install </dev/null
   [[ "$output" == *"failed: anfs/ui: the dashboard could not be installed"* ]] || { echo "$output"; false; }
   [ ! -e "$PLIST" ]
@@ -136,7 +136,7 @@ JSON
 @test "plugin list: the installed packages' ui plugins, each one's directory inside it, its layer and collection" {
   fixtures
   mkdir -p "$HOME/.config/anfs/tools/anfs-ui"
-  ANFS_TABLE=json run anfs-ui plugin list </dev/null
+  _ANFS_TABLE=json run anfs-ui plugin list </dev/null
   [ "$status" -eq 0 ]
   [ "$(yq -p json -r '.[] | [.package, .collection, .layer] | join(" ")' <<< "$output" | paste -sd, -)" = "anfs/dsm agents agents,anfs/pcm core common,anfs/odd core person" ] || { echo "$output"; false; }
   [ "$(yq -p json -r '.[0].dir' <<< "$output")" = "$(cd -P "$T/src/packages/dsm/ui" && pwd)" ]
@@ -146,19 +146,19 @@ JSON
 
 @test "plugin list: a plugin whose collection's door is installed is in it; collection list lists them by order" {
   fixtures installed
-  ANFS_TABLE=json run anfs-ui plugin list </dev/null
+  _ANFS_TABLE=json run anfs-ui plugin list </dev/null
   [ "$(yq -p json -r '.[] | select(.package == "anfs/fleet") | .collection' <<< "$output")" = fleet ]
-  ANFS_TABLE=tsv run anfs-ui collection list </dev/null
+  _ANFS_TABLE=tsv run anfs-ui collection list </dev/null
   [ "$status" -eq 0 ]
   [ "$(cut -f1 <<< "$output" | paste -sd, -)" = "agents,fleet,core" ] || { echo "$output"; false; }
-  ANFS_TABLE=json run anfs-ui collection list </dev/null
+  _ANFS_TABLE=json run anfs-ui collection list </dev/null
   [ "$(yq -p json -r '.[] | select(.collection == "core") | .dashboard' <<< "$output")" = '[{"label":"Packages","read":"ppm.list"}]' ] || { echo "$output"; false; }
   [ "$(yq -p json -r '.[] | select(.collection == "core") | .layers | join(" ")' <<< "$output")" = "core common" ]
 }
 
 @test "collection list: a door not installed has no collection" {
   fixtures
-  ANFS_TABLE=tsv run anfs-ui collection list </dev/null
+  _ANFS_TABLE=tsv run anfs-ui collection list </dev/null
   [ "$(cut -f1 <<< "$output" | paste -sd, -)" = "agents,core" ] || { echo "$output"; false; }
 }
 
@@ -176,7 +176,7 @@ JSON
 }
 
 @test "status: not installed, not answering: says so, exit 1" {
-  export ANFS_SERVICE_OS=macos
+  export _ANFS_SERVICE_OS=macos
   run anfs-ui status </dev/null
   [ "$status" -eq 1 ]
   [[ "$output" == *"Status: not installed"* ]] || { echo "$output"; false; }
@@ -197,16 +197,16 @@ JSON
   grep -q "^ruby bin/tailwind" "$STUB/ruby.log"
   grep -qx "HOST=127.0.0.1" "$STUB/serve.env"
   grep -qx "RACK_ENV=production" "$STUB/serve.env"
-  grep -qx "ANFS_UI_NATIVE=1" "$STUB/serve.env"
-  grep -qx "ANFS_UI_PLUGINS=$(cd -P "$T/src/packages/dsm/ui" && pwd):$(cd -P "$T/src/packages/pcm/ui" && pwd)" "$STUB/serve.env"
+  grep -qx "_ANFS_UI_NATIVE=1" "$STUB/serve.env"
+  grep -qx "_ANFS_UI_PLUGINS=$(cd -P "$T/src/packages/dsm/ui" && pwd):$(cd -P "$T/src/packages/pcm/ui" && pwd)" "$STUB/serve.env"
   # the collections, the plugins' rows and the packages' collections, as JSON (Anfs::Collections)
-  cols=$(sed -n 's/^ANFS_UI_COLLECTIONS=//p' "$STUB/serve.env")
+  cols=$(sed -n 's/^_ANFS_UI_COLLECTIONS=//p' "$STUB/serve.env")
   [ "$(yq -p json -r '[.[].collection] | join(" ")' <<< "$cols")" = "agents core" ] || { echo "$cols"; false; }
   [ "$(yq -p json -r '.[1].dashboard[0].read' <<< "$cols")" = "ppm.list" ]
   [ "$(yq -p json -r '.[0].layers | join(" ")' <<< "$cols")" = "agents agents-extensions" ]
-  rows=$(sed -n 's/^ANFS_UI_PLUGIN_ROWS=//p' "$STUB/serve.env")
+  rows=$(sed -n 's/^_ANFS_UI_PLUGIN_ROWS=//p' "$STUB/serve.env")
   [ "$(yq -p json -r '.[] | select(.package == "anfs/dsm") | .collection' <<< "$rows")" = "agents" ] || { echo "$rows"; false; }
-  members=$(sed -n 's/^ANFS_UI_MEMBERS=//p' "$STUB/serve.env")
+  members=$(sed -n 's/^_ANFS_UI_MEMBERS=//p' "$STUB/serve.env")
   [ "$(yq -p json -r '."anfs/pcm"' <<< "$members")" = "core" ] || { echo "$members"; false; }
 }
 
@@ -216,8 +216,8 @@ JSON
   touch "$T/job-app/config.ru"
   # what agm's sandbox sets (agm sandbox __env): its homes; HOME stays, the user's own
   export XDG_CONFIG_HOME="$sb/config" XDG_DATA_HOME="$sb/data" XDG_STATE_HOME="$sb/state" XDG_CACHE_HOME="$sb/cache"
-  export ANFS_SANDBOX=demo _ANFS_UNIT_USER_HOME="$HOME"
-  ANFS_UI_APP="$T/job-app" ANFS_UI_PORT=9311 run anfs-ui __serve </dev/null
+  export ANFS_AGM_SANDBOX=demo _ANFS_UNIT_USER_HOME="$HOME"
+  _ANFS_UI_APP="$T/job-app" ANFS_UI_PORT=9311 run anfs-ui __serve </dev/null
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   grep -q "^bundle install --quiet BUNDLE_PATH=$sb/data/anfs/tools/anfs-ui/bundle " "$STUB/bundle.log"
   grep -q "^bundle exec puma --pidfile $sb/state/anfs/tools/anfs-ui/puma.pid" "$STUB/bundle.log"
@@ -233,7 +233,7 @@ JSON
 @test "the settings: anfs-ui config lists the shipped file's" {
   mkdir -p "$HOME/.config/anfs/tools/anfs-ui"
   ln -s "$PKG/home/.config/anfs/tools/anfs-ui/anfs-ui.env" "$HOME/.config/anfs/tools/anfs-ui/anfs-ui.env"
-  ANFS_TABLE=tsv run anfs-ui config list </dev/null
+  _ANFS_TABLE=tsv run anfs-ui config list </dev/null
   [ "$status" -eq 0 ]
   [[ "$output" == *"ANFS_UI_BIND"$'\t'"127.0.0.1"$'\t'"default"* ]] || { echo "$output"; false; }
   [[ "$output" == *"ANFS_UI_WRITERS"* ]]

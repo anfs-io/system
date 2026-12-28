@@ -6,10 +6,10 @@
 # (<tool> git check <hook>) are dsm's hooks.bats and ppm's git.bats. Was anfs/dev's (anfs-fzo46).
 # Run: timeout 300 bats packages/core/tests/hooks.bats </dev/null
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
 # nor a run's (anfsd), nor a harness's: AI_AGENT, and every variable under the prefixes
-# ANFS_TEST_UNSET names (space-separated: configuration, which the harness's package exports)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL AI_AGENT $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
+# _ANFS_TEST_UNSET names (space-separated: configuration, which the harness's package exports)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR AI_AGENT $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
 
 setup() {
   CORE=$(cd "$BATS_TEST_DIRNAME/../../.." && pwd -P)
@@ -17,11 +17,11 @@ setup() {
   export HOME="$T/home"
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
-  unset ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_CACHE_HOME ANFS_STATE_HOME ANFS_JSON ANFS_HOOKS_PIECES
-  export ANFS_LOG=off ANFS_EVENT_LOG=off ANFS_TABLE=tsv GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+  unset ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_CACHE_HOME ANFS_STATE_HOME ANFS_JSON _ANFS_HOOKS_PIECES
+  export ANFS_LOG=off ANFS_EVENT_LOG=off _ANFS_TABLE=tsv GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
   export GIT_AUTHOR_NAME=tester GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=tester GIT_COMMITTER_EMAIL=t@t
   # no tool checks any hook here (lib/anfs/git.sh's anfs_git_checkers): the pieces alone
-  export ANFS_GIT_CHECKERS=
+  export _ANFS_GIT_CHECKERS=
   [[ "$HOME" == "$T"/* ]] || return 1
   SOURCES="$HOME/.local/share/anfs/sources"
   mkdir -p "$HOME/.local/lib/anfs.d" "$HOME/.local/bin" "$HOME/.config/anfs" "$SOURCES"
@@ -137,11 +137,11 @@ commit() {
 }
 
 @test "the runner at pre-commit: each tool whose kinds' files the index changes, its git check pre-commit; none for a commit of no kind's" {
-  unset ANFS_GIT_CHECKERS
+  unset _ANFS_GIT_CHECKERS
   git config core.hooksPath "$RUNNER"
-  # a kind of wtool's (the register: ANFS_KINDS_FILE) and wtool on PATH, saying what it was asked
+  # a kind of wtool's (the register: _ANFS_KINDS_FILE) and wtool on PATH, saying what it was asked
   printf 'widgets resource widget wtool widget.yml -- Widgets\n' > "$T/kinds"
-  export ANFS_KINDS_FILE="$T/kinds"
+  export _ANFS_KINDS_FILE="$T/kinds"
   printf '#!/bin/sh\necho "$*" >> "%s/asked"\n[ ! -e "%s/fail" ]\n' "$T" "$T" > "$HOME/.local/bin/wtool"
   chmod +x "$HOME/.local/bin/wtool"
   export PATH="$HOME/.local/bin:$PATH"

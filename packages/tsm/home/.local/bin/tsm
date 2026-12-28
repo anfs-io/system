@@ -10,8 +10,8 @@
 # join requires; it is alpha0; it configures the daemon rather than the CLI, so it needs
 # the vendor-owned systemd unit edited; and its authKey would put the secret on disk.
 #
-# Secrets come from the environment, or from the secrets tool the settings name (TSM_SECRETS_CMD,
-# tsm.env): a file of TSM_SECRETS_FILES beside the config makes tsm run itself under it.
+# Secrets come from the environment, or from the secrets tool the settings name (ANFS_TSM_SECRETS_CMD,
+# tsm.env): a file of ANFS_TSM_SECRETS_FILES beside the config makes tsm run itself under it.
 
 set -euo pipefail
 # lib/anfs: ANFS_LIB when set, else the installed anfs's: <prefix>/lib/anfs beside the anfs on PATH,
@@ -39,28 +39,28 @@ fi
 source "$_anfs_lib/bash.sh"
 # shellcheck source=/dev/null
 source "$_anfs_lib/paths.sh"
-if [[ ! -f "$ANFS_LIB_DIR/table.sh" ]]; then
-  echo "tsm: $ANFS_LIB_DIR is out of date: upgrade anfs, or set ANFS_LIB" >&2
+if [[ ! -f "$_ANFS_LIB_DIR/table.sh" ]]; then
+  echo "tsm: $_ANFS_LIB_DIR is out of date: upgrade anfs, or set ANFS_LIB" >&2
   exit 69
 fi
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/log.sh"
+source "$_ANFS_LIB_DIR/log.sh"
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/cli.sh"
+source "$_ANFS_LIB_DIR/cli.sh"
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/table.sh"
+source "$_ANFS_LIB_DIR/table.sh"
 # The config group (lib/anfs/config.sh), when core has it
 # shellcheck source=/dev/null
-if [[ -f "$ANFS_LIB_DIR/config.sh" ]]; then source "$ANFS_LIB_DIR/config.sh"; fi
+if [[ -f "$_ANFS_LIB_DIR/config.sh" ]]; then source "$_ANFS_LIB_DIR/config.sh"; fi
 
 # tsm's own directories and settings (~/.config/anfs/tools/tsm/tsm.env, tsm.local.env)
 anfs_tool_paths tsm
 # The config is tailscale's, not tsm's own: it lives in tailscale's directory
-TSM_TAILSCALE_HOME="${TSM_TAILSCALE_HOME:-$XDG_CONFIG_HOME/tailscale}"
-TSM_CONFIG="${TSM_CONFIG:-$TSM_TAILSCALE_HOME/config.yml}"
-TSM_CACHE="${TSM_CACHE:-$TSM_CACHE_HOME}"
+ANFS_TSM_TAILSCALE_DIR="${ANFS_TSM_TAILSCALE_DIR:-$XDG_CONFIG_HOME/tailscale}"
+_TSM_CONFIG="${_TSM_CONFIG:-$ANFS_TSM_TAILSCALE_DIR/config.yml}"
+_TSM_CACHE="${_TSM_CACHE:-$ANFS_TSM_CACHE_HOME}"
 # What this machine serves on the tailnet (tsm serve apply): this machine's own, never the user repo's
-TSM_SERVE="${TSM_SERVE:-$TSM_TAILSCALE_HOME/serve.yml}"
+_TSM_SERVE="${_TSM_SERVE:-$ANFS_TSM_TAILSCALE_DIR/serve.yml}"
 
 # What the libraries read; cli_before_command fills them from the command's options
 DRY_RUN=false
@@ -119,13 +119,13 @@ TOPIC
 
 topic_environment() {
   cat <<'TOPIC'
-  TSM_TAILSCALE_HOME  tailscale's config directory (default ~/.config/tailscale)
-  TSM_CONFIG          Config file (default $TSM_TAILSCALE_HOME/config.yml)
-  TSM_CACHE           Cache dir (default ~/.cache/anfs/tools/tsm)
-  TSM_SERVE           What this machine serves (default $TSM_TAILSCALE_HOME/serve.yml)
+  ANFS_TSM_TAILSCALE_DIR  tailscale's config directory (default ~/.config/tailscale)
+  _TSM_CONFIG          Config file (default $ANFS_TSM_TAILSCALE_DIR/config.yml)
+  _TSM_CACHE           Cache dir (default ~/.cache/anfs/tools/tsm)
+  _TSM_SERVE           What this machine serves (default $ANFS_TSM_TAILSCALE_DIR/serve.yml)
   TAILSCALE_BIN       Path to the tailscale CLI
 
-The settings (TSM_AUTHKEY_MODE, TSM_AUTOJOIN, TSM_SECRETS_CMD, TSM_SECRETS_FILES) are ~/.config/anfs/tools/tsm/tsm.env's: tsm
+The settings (ANFS_TSM_AUTHKEY_MODE, ANFS_TSM_AUTOJOIN, ANFS_TSM_SECRETS_CMD, ANFS_TSM_SECRETS_FILES) are ~/.config/anfs/tools/tsm/tsm.env's: tsm
 config ls shows them.
 TOPIC
 }
@@ -167,10 +167,10 @@ resolve_link() {
 # fallback, so tsm runs from the package directory during development.
 load_libs() {
   local os here candidate dir="" lib
-  # TSM_PLATFORM (linux, darwin): the platform lib to load, for the tests; uname's otherwise
-  os="${TSM_PLATFORM:-$(uname -s | tr '[:upper:]' '[:lower:]')}"
+  # _TSM_PLATFORM (linux, darwin): the platform lib to load, for the tests; uname's otherwise
+  os="${_TSM_PLATFORM:-$(uname -s | tr '[:upper:]' '[:lower:]')}"
   here="$(cd "$(dirname "$(resolve_link "$0")")" && pwd)"
-  for candidate in "${TSM_LIB:-}" \
+  for candidate in "${ANFS_TSM_LIB_HOME:-}" \
                    "$(anfs_lib_dir tsm)" \
                    "$here/../lib/tsm" \
                    "$here/../../lib/tsm"; do
@@ -190,18 +190,18 @@ load_libs() {
 }
 
 # ---------------------------------------------------------------------------
-# The secrets tool (TSM_SECRETS_CMD): secrets for every later step
+# The secrets tool (ANFS_TSM_SECRETS_CMD): secrets for every later step
 # ---------------------------------------------------------------------------
 
-# True when a secrets tool is set and installed, and one of TSM_SECRETS_FILES (file names, in the
+# True when a secrets tool is set and installed, and one of ANFS_TSM_SECRETS_FILES (file names, in the
 # config's directory or the current one) says it holds this machine's secrets; the directory into
-# TSM_SECRETS_DIR. The tool takes `get NAME` and `exec -- COMMAND...` (tsm.env).
+# _TSM_SECRETS_DIR. The tool takes `get NAME` and `exec -- COMMAND...` (tsm.env).
 uses_secrets() {
   local d n
-  [[ -n "${TSM_SECRETS_CMD:-}" ]] && command -v "$TSM_SECRETS_CMD" >/dev/null 2>&1 || return 1
-  for d in "$TSM_TAILSCALE_HOME" "$PWD"; do
-    for n in ${TSM_SECRETS_FILES:-}; do
-      [[ -f "$d/$n" ]] && { TSM_SECRETS_DIR="$d"; return 0; }
+  [[ -n "${ANFS_TSM_SECRETS_CMD:-}" ]] && command -v "$ANFS_TSM_SECRETS_CMD" >/dev/null 2>&1 || return 1
+  for d in "$ANFS_TSM_TAILSCALE_DIR" "$PWD"; do
+    for n in ${ANFS_TSM_SECRETS_FILES:-}; do
+      [[ -f "$d/$n" ]] && { _TSM_SECRETS_DIR="$d"; return 0; }
     done
   done
   return 1
@@ -211,12 +211,12 @@ uses_secrets() {
 # Wholesale rather than per-step because the credential is needed by join, and by the
 # checks in prereqs, and because relative paths in the config should resolve there.
 enter_secrets() {
-  [[ -z "${TSM_IN_SECRETS:-}" ]] || return 0
-  export TSM_IN_SECRETS=1
+  [[ -z "${_TSM_IN_SECRETS:-}" ]] || return 0
+  export _TSM_IN_SECRETS=1
   if uses_secrets; then
-    export TSM_SECRETS_DIR
-    cd "$TSM_SECRETS_DIR"
-    exec "$TSM_SECRETS_CMD" exec -- "$(resolve_link "$0")" "${ARGV[@]}"
+    export _TSM_SECRETS_DIR
+    cd "$_TSM_SECRETS_DIR"
+    exec "$ANFS_TSM_SECRETS_CMD" exec -- "$(resolve_link "$0")" "${ARGV[@]}"
   fi
 }
 
@@ -233,7 +233,7 @@ cmd_render() {
   local -a join_flags
   join_flags=("${TS_FLAGS[@]}")
   anfs_field hostname "$CFG_HOSTNAME"
-  anfs_field config "$TSM_CONFIG"
+  anfs_field config "$_TSM_CONFIG"
   anfs_field join "tailscale up --auth-key=<TS_AUTHKEY> ${TS_FLAGS[*]:-}"
   build_flags
   anfs_field apply "tailscale set ${TS_FLAGS[*]:-}"
@@ -257,40 +257,40 @@ cmd_status() {
 
 cmd_show() {
   # lib/anfs/detail.sh
-  anfs_field config "$TSM_CONFIG" "$([[ -f "$TSM_CONFIG" ]] || echo missing)"
-  anfs_field cache "$TSM_CACHE"
+  anfs_field config "$_TSM_CONFIG" "$([[ -f "$_TSM_CONFIG" ]] || echo missing)"
+  anfs_field cache "$_TSM_CACHE"
   anfs_field --text "${TAILSCALE_BIN:-not found}" tailscale "${TAILSCALE_BIN:-}"
   if [[ -n "${TAILSCALE_BIN:-}" ]]; then
     anfs_field version "$("$TAILSCALE_BIN" version 2>/dev/null | head -1)"
     anfs_field daemon "$(daemon_ready && echo 'responding' || echo 'not responding')"
     local who
-    [[ ! -f "$TSM_CONFIG" ]] || load_config 2>/dev/null || true
+    [[ ! -f "$_TSM_CONFIG" ]] || load_config 2>/dev/null || true
     who="$(ts_operator)"
     case "$who" in
       none) anfs_field operator none "neither root nor tailscale's operator: tsm join is refused; sudo tailscale set --operator=$(id -un) once, and operator: $(id -un) in config.yml" ;;
       *)    anfs_field operator "$who" ;;
     esac
-    if [[ -n "${TSM_AUTHKEY_MODE:-}" ]]; then
-      anfs_field key_handoff "$(authkey_mode)" "forced by TSM_AUTHKEY_MODE"
+    if [[ -n "${ANFS_TSM_AUTHKEY_MODE:-}" ]]; then
+      anfs_field key_handoff "$(authkey_mode)" "forced by ANFS_TSM_AUTHKEY_MODE"
       anfs_field key_handoff_forced true
     else
       anfs_field key_handoff "$(authkey_mode)" "probed"
       anfs_field key_handoff_forced false
     fi
   fi
-  if [[ -n "${TSM_SECRETS_CMD:-}" ]] && command -v "$TSM_SECRETS_CMD" >/dev/null 2>&1; then
+  if [[ -n "${ANFS_TSM_SECRETS_CMD:-}" ]] && command -v "$ANFS_TSM_SECRETS_CMD" >/dev/null 2>&1; then
     if uses_secrets; then
-      anfs_field secrets "$TSM_SECRETS_CMD" "config in $(anfs_display "$TSM_SECRETS_DIR")"
-      anfs_field secrets_config "$TSM_SECRETS_DIR"
+      anfs_field secrets "$ANFS_TSM_SECRETS_CMD" "config in $(anfs_display "$_TSM_SECRETS_DIR")"
+      anfs_field secrets_config "$_TSM_SECRETS_DIR"
     else
-      anfs_field secrets "$TSM_SECRETS_CMD"
+      anfs_field secrets "$ANFS_TSM_SECRETS_CMD"
     fi
-  elif [[ -n "${TSM_SECRETS_CMD:-}" ]]; then
-    anfs_field --text "not installed" secrets "" "$TSM_SECRETS_CMD is not installed: export TS_AUTHKEY by hand"
+  elif [[ -n "${ANFS_TSM_SECRETS_CMD:-}" ]]; then
+    anfs_field --text "not installed" secrets "" "$ANFS_TSM_SECRETS_CMD is not installed: export TS_AUTHKEY by hand"
   else
-    anfs_field --text "none set" secrets "" "TSM_SECRETS_CMD names one; or export TS_AUTHKEY by hand"
+    anfs_field --text "none set" secrets "" "ANFS_TSM_SECRETS_CMD names one; or export TS_AUTHKEY by hand"
   fi
-  if [[ -f "$TSM_CONFIG" ]] && load_config 2>/dev/null; then
+  if [[ -f "$_TSM_CONFIG" ]] && load_config 2>/dev/null; then
     if ack_is_current; then
       anfs_field prereq_ack "$(awk -F= '$1=="acknowledged_at"{print $2}' "$(ack_file)" 2>/dev/null)"
     else
@@ -316,8 +316,8 @@ cmd_serve_list() {
     dns="$(yq -p json -oy -r '.Self.DNSName // ""' <<< "$status" 2>/dev/null || true)"
     dns="${dns%.}"
   fi
-  ANFS_TABLE_EMPTY="nothing served on the tailnet" \
-  ANFS_TABLE_EMPTY_NEXT="declare it in ~/.config/tailscale/serve.yml, then: tsm serve apply" \
+  _ANFS_TABLE_EMPTY="nothing served on the tailnet" \
+  _ANFS_TABLE_EMPTY_NEXT="declare it in ~/.config/tailscale/serve.yml, then: tsm serve apply" \
     _serve_rows "$serve" "$dns" "$online" | anfs_table
 }
 
@@ -363,7 +363,7 @@ _serve_rows() {
   done
 }
 
-# Serve what $TSM_SERVE declares: an HTTPS port, a path on it, the local target (README.md,
+# Serve what $_TSM_SERVE declares: an HTTPS port, a path on it, the local target (README.md,
 # "Declaring what this machine serves"). A declared entry missing or different from what is served is
 # set with `tailscale serve --bg`; one that matches is left alone; a served entry the file does not
 # declare is reported and left as is (another tool's, or a person's). Tailnet only: tsm never
@@ -371,7 +371,7 @@ _serve_rows() {
 # localhost or [::1]), or a unix: socket here (Linux, as root: _serve_unix_ok, ts_serve_admin):
 # serve's identity headers are worth something only to a target nothing else reaches.
 cmd_serve_apply() {
-  local file="$TSM_SERVE" live="" port path target cur n_ok=0 n_set=0 bad=0 hp unix=false
+  local file="$_TSM_SERVE" live="" port path target cur n_ok=0 n_set=0 bad=0 hp unix=false
   local -a decl=()
   if [[ ! -f "$file" ]]; then
     anfs_info "nothing declared: no $(anfs_display "$file")"
@@ -565,7 +565,7 @@ cmd_join() {
 
   [[ "$kind" != "unknown" ]] || die "TS_AUTHKEY is not a Tailscale key (expected tskey-client-... or tskey-auth-...)"
   if [[ "$kind" == "oauth" && -z "$CFG_TAGS" ]]; then
-    die "TS_AUTHKEY is an OAuth client secret, which can only create a tagged node,\n  but no tags are set in %s\n  add a tag (and declare it in tagOwners), or use a plain auth key" "$TSM_CONFIG"
+    die "TS_AUTHKEY is an OAuth client secret, which can only create a tagged node,\n  but no tags are set in %s\n  add a tag (and declare it in tagOwners), or use a plain auth key" "$_TSM_CONFIG"
   fi
   [[ "$kind" != "authkey" ]] || warn "TS_AUTHKEY is a plain auth key — Tailscale caps these at 90 days.\n     An OAuth client secret does not expire; see tsm help prereqs."
 
@@ -608,7 +608,7 @@ run_up() {
   rm -f "$err"
   (( rc != 0 )) || return 0
   if [[ "$mode" == "file" ]]; then
-    warn "tailscale up failed (exit %s); tsm does not retry it with the key in argv\n  only a CLI that does not read --auth-key=file: needs: TSM_AUTHKEY_MODE=argv tsm join" "$rc"
+    warn "tailscale up failed (exit %s); tsm does not retry it with the key in argv\n  only a CLI that does not read --auth-key=file: needs: ANFS_TSM_AUTHKEY_MODE=argv tsm join" "$rc"
   fi
   return "$rc"
 }
@@ -616,8 +616,8 @@ run_up() {
 resolve_authkey() {
   local key
   key="$(try_authkey || true)"
-  [[ -n "$key" ]] || die "TS_AUTHKEY is not set and the secrets tool could not resolve it%s\n  check:  tsm config get TSM_SECRETS_CMD, and the tool's own list of secrets\n  see:    tsm help prereqs" \
-    "$(uses_secrets && printf ' (%s, with a file in %s)' "$TSM_SECRETS_CMD" "$TSM_SECRETS_DIR" || true)"
+  [[ -n "$key" ]] || die "TS_AUTHKEY is not set and the secrets tool could not resolve it%s\n  check:  tsm config get ANFS_TSM_SECRETS_CMD, and the tool's own list of secrets\n  see:    tsm help prereqs" \
+    "$(uses_secrets && printf ' (%s, with a file in %s)' "$ANFS_TSM_SECRETS_CMD" "$_TSM_SECRETS_DIR" || true)"
   printf '%s' "$key"
 }
 

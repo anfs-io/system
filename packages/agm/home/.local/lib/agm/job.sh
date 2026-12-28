@@ -44,7 +44,7 @@
 # Sourced by agm after its libraries (log, cli, table, sources: anfs_gitsrc_env).
 
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/files.sh"   # anfs_lock: the job numbers' lock
+source "$_ANFS_LIB_DIR/files.sh"   # anfs_lock: the job numbers' lock
 
 # The organisations' root (the paths register's data.organizations): every organisation's jobs/ is
 # in it, a job at <root>/<org>/jobs/<job> (core's anfs_job_dir finds it)
@@ -55,7 +55,7 @@ AJ_ROOT="$REPLY"
 AJ_NEW_ORG=""
 # Where a job's per-number directories go (the sockets, TMPDIR). /tmp, not $TMPDIR: macOS's is
 # too long for a socket's path. Tests point it elsewhere.
-: "${ANFS_JOB_TMP:=/tmp}"
+: "${ANFS_JOB_TMP_DIR:=/tmp}"
 
 cli_group job "Jobs: one piece of work in its own git worktrees, on one branch
 
@@ -119,7 +119,7 @@ cli_cmd "job cd" "Go to the job's directory, or a repo's worktree
 It needs agm's shell function (~/.config/sh/20-tools/agm.sh)." --arg "job" --arg "[repo]"
 cli_cmd "job env" "The job's isolation variables as export lines
 
-After unset ANFS_JOB ANFS_JOB_SAID ANFS_EVENT_SPOOL:
+After unset ANFS_JOB _ANFS_JOB_SAID ANFS_EVENT_SPOOL_DIR:
 eval \"\$(agm job env <job>)\"" --arg "job"
 cli_cmd "job run" "Run a command with the job's variables set
 
@@ -181,10 +181,10 @@ cli_group sandbox "The person's sandbox in a job: its own homes, the job's tools
 An interactive shell (zsh, bash) that goes into a job's directory or its
 scratch turns the job's sandbox on: its XDG and ANFS homes in the sandbox (in
 the job's scratch, made on the first entry), the job's worktrees' tools first
-on PATH, the job's variables (agm job env) set, ANFS_SANDBOX=<job>; HOME
+on PATH, the job's variables (agm job env) set, ANFS_AGM_SANDBOX=<job>; HOME
 stays. Leaving the job restores every variable as it was; another job
 switches. An agent working in the job (an edit in it, until its session's
-stop, or AGM_JOB_AGENT_IDLE seconds for one that died; or a headless session
+stop, or ANFS_AGM_JOB_AGENT_IDLE seconds for one that died; or a headless session
 of the job's) keeps it off, said in one line. Nothing is written in the job's directory, and no other
 shell, nor any agent's, sees it (agm help sandboxes)"
 cli_cmd "sandbox show" "Whether a job's sandbox is on in this shell, and what it changed
@@ -216,7 +216,7 @@ job's worktrees: machines/<name>/ (its test VMs' pmm projects: agm job path <job
 the cache, its scratch (agm job path <job> scratch), which agm job remove takes with it.
 The checkouts under ~/.local/share/anfs/sources/ stay on main. Each job has a number,
 and its variables (agm job env) keep its tests apart from other jobs' and from the live
-install: PMM_SOCK_DIR, PMM_SSH_PORT_BASE, TMPDIR, ROUNDTRIP_SRC_ROOT.
+install: _PMM_SOCK_DIR, ANFS_PMM_SSH_PORT_BASE, TMPDIR, ROUNDTRIP_SRC_ROOT.
 
 agm job create --item <id> [--name <word>] <repo...> names the job for its item: <alias>-<word>
 (venture-workflow), the item in .job.yml, and its Dsm-Item: on each commit in the job's
@@ -232,7 +232,7 @@ person's (anfs source push); agm job remove <job> then takes the job away.
 
 ANFS_JOB=<job> <tool> ... runs the job's copy of an installed tool, with the job's libraries,
 on live data (lib/anfs/job.sh); env and run unset it, so a job's tests never see it. They
-unset ANFS_EVENT_SPOOL too: in a run anfsd dispatched, the tests' own events go to the log (or
+unset ANFS_EVENT_SPOOL_DIR too: in a run anfsd dispatched, the tests' own events go to the log (or
 nowhere: the test helpers set ANFS_EVENT_LOG=off), never into the run's spool as the run's.
 EOF
 }
@@ -287,7 +287,7 @@ _aj_choose_org() {
   case "$PWD/" in "$AJ_ROOT"/*/jobs/*) o="${PWD#"$AJ_ROOT"/}"; AJ_NEW_ORG="${o%%/*}"; return 0 ;; esac
   for o in "$@"; do
     case "$o/" in
-      "$ANFS_SOURCES_HOME"/*/*) o="${o#"$ANFS_SOURCES_HOME"/}"; AJ_NEW_ORG="${o%%/*}"; return 0 ;;
+      "$_ANFS_SOURCES_DIR"/*/*) o="${o#"$_ANFS_SOURCES_DIR"/}"; AJ_NEW_ORG="${o%%/*}"; return 0 ;;
     esac
     if anfs_space_path "$o"; then AJ_NEW_ORG="${REPLY%%/*}"; return 0; fi
   done
@@ -338,7 +338,7 @@ _aj_lock_numbers() {
   local lock="$AJ_ROOT/.numbers.lock"
   mkdir -p "$AJ_ROOT"
   anfs_lock "$lock" 100 ||
-    anfs_fail 75 "another agm job create holds $(anfs_display "$lock") ($ANFS_LOCK_WHY)"
+    anfs_fail 75 "another agm job create holds $(anfs_display "$lock") ($_ANFS_LOCK_WHY)"
   _AW_NUMBERS_LOCK="$lock"
   trap _aj_unlock_numbers EXIT
 }
@@ -392,7 +392,7 @@ _aj_repo_origin() {
 
 # A repository some installed space's space.yml clones, by the name of its directory, into REPLY.
 # Read from `wsm repo list --json` (never by column): each row has the clone's path, `dir`, null
-# while its space is not installed. ANFS_TABLE=json: a reader gets JSON whatever this process was
+# while its space is not installed. _ANFS_TABLE=json: a reader gets JSON whatever this process was
 # told.
 _aj_space_repo() {
   local name="$1" wsm path dir
@@ -402,7 +402,7 @@ _aj_space_repo() {
   _aj_require_yq
   while IFS=$'\t' read -r path dir; do
     [[ -n "$path" && "${path##*/}" == "$name" && -n "$dir" && -e "$dir/.git" ]] && found+=("$dir")
-  done < <(ANFS_TABLE=json "$wsm" repo list --json 2>/dev/null |
+  done < <(_ANFS_TABLE=json "$wsm" repo list --json 2>/dev/null |
     yq -p json -r '.[] | select(.dir != null) | [.path, .dir] | @tsv' 2>/dev/null || true)
   case ${#found[@]} in
     0) return 1 ;;
@@ -491,7 +491,7 @@ _aj_join_plan() {
     anfs_repo_hooks_runner; runner="${REPLY%/}"
     anfs_repo_hooks "$origin"
     if [[ -n "$REPLY" && "${REPLY%/}" != "$runner" && -x "$runner/run" ]] && anfs_repo_hooks_core "$REPLY" &&
-      [[ "$ANFS_REPO_HOOKS" == missing || ( -n "${ANFS_GIT_HOOKS:-}" && "$runner" == "${ANFS_GIT_HOOKS%/}" ) ]]; then
+      [[ "$ANFS_REPO_HOOKS" == missing || ( -n "${_ANFS_GIT_HOOKS:-}" && "$runner" == "${_ANFS_GIT_HOOKS%/}" ) ]]; then
       _agm_say "  hooks    $name: core.hooksPath moved to $(anfs_display "$runner") (from $(anfs_display "$REPLY"))"
     fi
   fi
@@ -518,7 +518,7 @@ _aj_remove_plan() {
     fi
   done < <(_aj_job_repos "$job")
   while IFS=$'\t' read -r k v; do
-    case "$k" in TMPDIR|PMM_SOCK_DIR) [[ -z "$v" || ! -e "$v" ]] || _agm_say "  delete   $(anfs_display "$v") (the job's $k)" ;; esac
+    case "$k" in TMPDIR|_PMM_SOCK_DIR) [[ -z "$v" || ! -e "$v" ]] || _agm_say "  delete   $(anfs_display "$v") (the job's $k)" ;; esac
   done < <(_aj_job_env "$job")
   _aj_job_cache "$job"
   [[ -z "$REPLY" || ! -e "$REPLY" ]] || _agm_say "  delete   $(anfs_display "$REPLY") (the job's scratch)"
@@ -583,28 +583,28 @@ _aj_job_env() {
     ANFS_JOB_NAME "$job" \
     ANFS_JOB_NUMBER "$n" \
     ROUNDTRIP_SRC_ROOT "$(_aj_job_dir "$job")" \
-    PMM_SOCK_DIR "$ANFS_JOB_TMP/pmm-job-$uid-$n" \
-    PMM_SSH_PORT_BASE "$((2222 + 100 * n))" \
-    TMPDIR "$ANFS_JOB_TMP/anfs-job-$uid-$n"
+    _PMM_SOCK_DIR "$ANFS_JOB_TMP_DIR/pmm-job-$uid-$n" \
+    ANFS_PMM_SSH_PORT_BASE "$((2222 + 100 * n))" \
+    TMPDIR "$ANFS_JOB_TMP_DIR/anfs-job-$uid-$n"
 }
 
 # --- the commands -------------------------------------------------------------------------------
 
 # The item <ref> names (wim show: an id or an alias), its id into AJ_ITEM and its first alias into
-# AJ_ALIAS (empty when it has none); dies when wim cannot say or <ref> is no item
+# _AJ_ALIAS (empty when it has none); dies when wim cannot say or <ref> is no item
 _aj_item() {
   local wim json err
-  AJ_ITEM="" AJ_ALIAS=""
+  AJ_ITEM="" _AJ_ALIAS=""
   anfs_tool_bin wim; wim="$REPLY"
   [[ -x "$wim" ]] || wim=$(command -v wim 2>/dev/null) || anfs_fail 69 "an item needs wim (anfs/wim) to read it"
   _aj_require_yq
   err=$(mktemp "${TMPDIR:-/tmp}/agm-item.XXXXXX")
-  if ! json=$(ANFS_TABLE=json ANFS_LOG=off "$wim" show "$1" --json </dev/null 2>"$err"); then
+  if ! json=$(_ANFS_TABLE=json ANFS_LOG=off "$wim" show "$1" --json </dev/null 2>"$err"); then
     REPLY=$(grep -v '^next:' "$err" | head -n 1); rm -f -- "$err"
     anfs_die_next "wim show $1" "no item $1 here: ${REPLY#wim: }"
   fi
   rm -f -- "$err"
-  IFS=$'\x1f' read -r AJ_ITEM AJ_ALIAS REPLY < <(US=$'\x1f' yq -p json -r '[.id // "", ((.aliases // [])[0] // .alias // ""), .kind // ""] | join(strenv(US))' <<< "$json" 2>/dev/null) || true
+  IFS=$'\x1f' read -r AJ_ITEM _AJ_ALIAS REPLY < <(US=$'\x1f' yq -p json -r '[.id // "", ((.aliases // [])[0] // .alias // ""), .kind // ""] | join(strenv(US))' <<< "$json" 2>/dev/null) || true
   [[ -n "$AJ_ITEM" && "$REPLY" != unit ]] || anfs_die_next "wim show $1" "$1 is no item (wim show $1)"
 }
 
@@ -617,13 +617,13 @@ _aj_name_taken() {
   return 1
 }
 
-# The name of a job for the item (AJ_ITEM, AJ_ALIAS) with <word> (may be empty), of the repos
+# The name of a job for the item (AJ_ITEM, _AJ_ALIAS) with <word> (may be empty), of the repos
 # <origin>..., into REPLY: <alias>-<word>; with no word the alias, then <alias>-2 and on, the first
 # not taken. The id stands in for an item with no alias.
 _aj_item_job() {
   local word="$1" base n=2
   shift
-  base="${AJ_ALIAS:-$AJ_ITEM}"
+  base="${_AJ_ALIAS:-$AJ_ITEM}"
   if [[ -n "$word" ]]; then REPLY="$base-$word"; return 0; fi
   REPLY="$base"
   while _aj_name_taken "$REPLY" "$@"; do REPLY="$base-$n" n=$((n + 1)); done
@@ -651,7 +651,7 @@ cmd_job_create() {
   if [[ -n "$item" ]]; then
     _aj_item "$item"
     if [[ -z "$word" ]] && ${CLI_OPT[interactive]:-false}; then
-      anfs_ask "--name" "A word for the job after ${AJ_ALIAS:-$AJ_ITEM}- (empty: ${AJ_ALIAS:-$AJ_ITEM} alone)" ""
+      anfs_ask "--name" "A word for the job after ${_AJ_ALIAS:-$AJ_ITEM}- (empty: ${_AJ_ALIAS:-$AJ_ITEM} alone)" ""
       word="$REPLY"
     fi
     [[ -z "$word" ]] || [[ "$word" =~ ^[a-z0-9][a-z0-9._-]*$ ]] || cli_usage_err "--name '$word': one word (a-z, 0-9, . _ -)"
@@ -724,7 +724,7 @@ _aj_new_report() {
 _aj_job_opt() {
   if [[ -n "${CLI_OPT[job]:-}" ]]; then _aj_job_exists "${CLI_OPT[job]}"; REPLY="${CLI_OPT[job]}"; return 0; fi
   _aj_job_at "$PWD" && return 0
-  if [[ -n "${ANFS_SANDBOX:-}" && -f "$(_aj_job_file "$ANFS_SANDBOX")" ]]; then REPLY="$ANFS_SANDBOX"; return 0; fi
+  if [[ -n "${ANFS_AGM_SANDBOX:-}" && -f "$(_aj_job_file "$ANFS_AGM_SANDBOX")" ]]; then REPLY="$ANFS_AGM_SANDBOX"; return 0; fi
   cli_usage_err "not in a job: --job <job> (agm job list)"
 }
 
@@ -920,7 +920,7 @@ cmd_job_env() {
   _aj_job_exists "$1"
   # A job's tests run its code by path, never through the switch (lib/anfs/job.sh), and never
   # log into a dispatched run's spool (anfsd reads only the export lines)
-  echo "unset ANFS_JOB ANFS_JOB_SAID ANFS_EVENT_SPOOL"
+  echo "unset ANFS_JOB _ANFS_JOB_SAID ANFS_EVENT_SPOOL_DIR"
   while IFS=$'\t' read -r k v; do
     printf 'export %s=%q\n' "$k" "$v"
   done < <(_aj_job_env "$1")
@@ -941,7 +941,7 @@ cmd_job_run() {
   while IFS=$'\t' read -r k v; do export "$k=$v"; done < <(_aj_job_env "$job")
   # A job's tests run its code by path, never through the switch (lib/anfs/job.sh), and never
   # log into a dispatched run's spool (lib/anfs/events.sh)
-  unset ANFS_JOB ANFS_JOB_SAID ANFS_EVENT_SPOOL
+  unset ANFS_JOB _ANFS_JOB_SAID ANFS_EVENT_SPOOL_DIR
   mkdir -p "$TMPDIR"
   chmod 700 "$TMPDIR"
   cd "$dir"
@@ -989,7 +989,7 @@ _aj_rename_blocks() {
     else echo "$name is working in it (an edit $REPLY ago): wait for its session to end (agm sandbox show --job $job)"
     fi
   done < <(_aj_sandbox_agents "$job")
-  if [[ "${ANFS_SANDBOX:-}" == "$job" || "${ANFS_SANDBOX_IS_ANFS_SANDBOX:-}" == "s$job" ]]; then
+  if [[ "${ANFS_AGM_SANDBOX:-}" == "$job" || "${_ANFS_SANDBOX_IS_ANFS_SANDBOX:-}" == "s$job" ]]; then
     echo "its sandbox is on in this shell: leave the job first (cd)"
   fi
   here=$(pwd -P 2>/dev/null) || here=""
@@ -1169,10 +1169,10 @@ cli_git_check_commit_msg() {
 # agm's shell snippet (~/.config/sh/20-tools/agm.sh) turns it on in an interactive shell that goes
 # into a job (its directory or its scratch): it asks `agm sandbox __env <job>` (plumbing) for
 # the variables, sets them and keeps what it changed in the shell's own environment, the record:
-#   ANFS_SANDBOX=<job>                  the marker (a prompt may show it)
-#   ANFS_SANDBOX_CHANGED="<NAME> ..."   every variable it changed, ANFS_SANDBOX among them
+#   ANFS_AGM_SANDBOX=<job>                  the marker (a prompt may show it)
+#   ANFS_AGM_SANDBOX_CHANGED="<NAME> ..."   every variable it changed, ANFS_AGM_SANDBOX among them
 #   ANFS_SANDBOX_WAS_<NAME>             each one's value before: s<value>, or u (it was unset)
-#   ANFS_SANDBOX_PATH                   the entries it put first on PATH (PATH's record)
+#   ANFS_AGM_SANDBOX_DIR                   the entries it put first on PATH (PATH's record)
 # Leaving the job puts each back from the record (PATH: those entries taken out again), and
 # drops the record. Nothing is on disk but the sandbox itself, <the job's scratch>/sandbox/
 # (config data state cache: the homes). `show` reads the record from its environment, and runs
@@ -1218,7 +1218,7 @@ _aj_job_at() {
 _aj_sandbox_job() {
   if [[ -n "${1:-}" ]]; then _aj_job_exists "$1"; REPLY="$1"; return 0; fi
   _aj_job_at "$PWD" && return 0
-  if [[ -n "${ANFS_SANDBOX:-}" && -f "$(_aj_job_file "$ANFS_SANDBOX")" ]]; then REPLY="$ANFS_SANDBOX"; return 0; fi
+  if [[ -n "${ANFS_AGM_SANDBOX:-}" && -f "$(_aj_job_file "$ANFS_AGM_SANDBOX")" ]]; then REPLY="$ANFS_AGM_SANDBOX"; return 0; fi
   cli_usage_err "not in a job: --job <job> (agm job list)"
 }
 
@@ -1288,9 +1288,9 @@ _aj_sandbox_vars() {
   [[ -z "$lib" ]] || printf '%s\t%s\n' ANFS_LIB "$lib"
   [[ -z "$add" ]] || printf '+PATH\t%s\n' "$add"
   # the job's own (agm job env), and never a job's switch or a run's spool
-  printf -- '-%s\n' ANFS_JOB ANFS_JOB_SAID ANFS_EVENT_SPOOL
+  printf -- '-%s\n' ANFS_JOB _ANFS_JOB_SAID ANFS_EVENT_SPOOL_DIR
   _aj_job_env "$job"
-  printf '%s\t%s\n' ANFS_SANDBOX "$job"
+  printf '%s\t%s\n' ANFS_AGM_SANDBOX "$job"
 }
 
 # `agm sandbox __env <job>` (plumbing, agm.sh's hook): the sandbox made (its homes, the job's
@@ -1334,13 +1334,13 @@ _aj_sandbox_rec() {
 _aj_sandbox_reexec() {
   local n rest p="" e add
   local -a argv=(sandbox show)
-  [[ -n "${ANFS_SANDBOX_CHANGED:-}" && -z "${_AGM_SANDBOX_REAL:-}" ]] || return 0
-  for n in $ANFS_SANDBOX_CHANGED; do
+  [[ -n "${ANFS_AGM_SANDBOX_CHANGED:-}" && -z "${_AGM_SANDBOX_REAL:-}" ]] || return 0
+  for n in $ANFS_AGM_SANDBOX_CHANGED; do
     [[ "$n" =~ ^[A-Za-z_][A-Za-z0-9_]*$ && "$n" != PATH ]] || continue
     if [[ -n "${!n+x}" ]]; then export "ANFS_SANDBOX_IS_$n=s${!n}"; else export "ANFS_SANDBOX_IS_$n=u"; fi
     if _aj_sandbox_rec WAS "$n"; then export "$n=$REPLY"; else unset "$n"; fi
   done
-  add=":${ANFS_SANDBOX_PATH:-}:" rest="$PATH:"
+  add=":${ANFS_AGM_SANDBOX_DIR:-}:" rest="$PATH:"
   while [[ -n "$rest" ]]; do
     e="${rest%%:*}" rest="${rest#*:}"
     [[ "$add" == *":$e:"* ]] || p+="${p:+:}$e"
@@ -1357,7 +1357,7 @@ cmd_sandbox_show() {
   _aj_require_yq
   _aj_sandbox_job "${CLI_OPT[job]:-}"; job="$REPLY"
   _aj_sandbox_dir "$job"; sb="$REPLY"
-  [[ -n "${ANFS_SANDBOX_CHANGED:-}" && "${ANFS_SANDBOX_IS_ANFS_SANDBOX:-s${ANFS_SANDBOX:-}}" == "s$job" ]] && on=true
+  [[ -n "${ANFS_AGM_SANDBOX_CHANGED:-}" && "${_ANFS_SANDBOX_IS_ANFS_SANDBOX:-s${ANFS_AGM_SANDBOX:-}}" == "s$job" ]] && on=true
   anfs_field job "$job"
   if $on; then anfs_field status on "in this shell"; else anfs_field status off "in this shell"; fi
   if [[ -d "$sb" ]]; then anfs_field dir "$sb"; anfs_field made true
@@ -1369,10 +1369,10 @@ cmd_sandbox_show() {
     anfs_entry agents "$name" "$kind, $REPLY ago: $(anfs_display "$where")" kind="$kind" idle="$idle" path="$where"
   done < <(_aj_sandbox_agents "$job")
   $on || { anfs_detail; return 0; }
-  for n in $ANFS_SANDBOX_CHANGED; do
+  for n in $ANFS_AGM_SANDBOX_CHANGED; do
     [[ "$n" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || continue
     if [[ "$n" == PATH ]]; then
-      after="${ANFS_SANDBOX_PATH:-}" at="" rest="$after:"
+      after="${ANFS_AGM_SANDBOX_DIR:-}" at="" rest="$after:"
       while [[ -n "$rest" ]]; do at+="${at:+:}$(anfs_display "${rest%%:*}")" rest="${rest#*:}"; done
       anfs_entry --text "PATH  (added first)  $at" changes PATH "" before="" after="$after"
       continue
@@ -1395,8 +1395,8 @@ cmd_sandbox_remove() {
   _aj_sandbox_dir "$job"; sb="$REPLY"
   # on in the shell that runs this: its own environment (agm.sh's wrapper: the record's IS), or a
   # sandbox's environment at all, whose homes are not the real ones
-  [[ "${ANFS_SANDBOX:-}" != "$job" && "${ANFS_SANDBOX_IS_ANFS_SANDBOX:-}" != "s$job" ]] &&
-    [[ -z "${ANFS_SANDBOX_CHANGED:-}" || -n "${_AGM_SANDBOX_REAL:-}" ]] ||
+  [[ "${ANFS_AGM_SANDBOX:-}" != "$job" && "${_ANFS_SANDBOX_IS_ANFS_SANDBOX:-}" != "s$job" ]] &&
+    [[ -z "${ANFS_AGM_SANDBOX_CHANGED:-}" || -n "${_AGM_SANDBOX_REAL:-}" ]] ||
     anfs_die_next "cd && agm sandbox remove --job $job" "the sandbox of job $job is on in this shell, its homes in it: leave the job first"
   if [[ ! -e "$sb" ]]; then
     anfs_change "$job" keep plan "no sandbox: $(anfs_display "$sb") is not there"
@@ -1427,16 +1427,16 @@ alone:
   PATH                 the job's worktrees' distro/bin and packages' bins first
   ANFS_LIB             the job's library, when a worktree has one
   agm job env          the job's variables; ANFS_JOB unset
-  ANFS_SANDBOX=<job>   the marker (a prompt may show it)
+  ANFS_AGM_SANDBOX=<job>   the marker (a prompt may show it)
 
 HOME stays. Leaving the job puts every variable back as it was (one that was
 unset, unset); going into another job switches. An agent working in the job
 (an edit there, noted by agm's lifecycle hooks until its session's stop, or
-for AGM_JOB_AGENT_IDLE seconds when it died without one; or a headless
+for ANFS_AGM_JOB_AGENT_IDLE seconds when it died without one; or a headless
 session of the job's) keeps it off, said in one line.
 Agents' shells and scripts never run it (non-interactive), and nothing is
 written in the job's directory: the record of what changed is the shell's own
-environment (ANFS_SANDBOX_CHANGED, ANFS_SANDBOX_WAS_<NAME>).
+environment (ANFS_AGM_SANDBOX_CHANGED, ANFS_SANDBOX_WAS_<NAME>).
 
   agm sandbox show [--job J]    on in this shell?, where, the agents, and
                                 each variable changed: NAME BEFORE AFTER
@@ -1645,7 +1645,7 @@ cmd_job_remove() {
   # The job's per-number directories go with it, so the next job of that number starts empty
   local k v
   while IFS=$'\t' read -r k v; do
-    case "$k" in TMPDIR|PMM_SOCK_DIR) [[ -z "$v" ]] || rm -rf "${v:?}" ;; esac
+    case "$k" in TMPDIR|_PMM_SOCK_DIR) [[ -z "$v" ]] || rm -rf "${v:?}" ;; esac
   done < <(_aj_job_env "$job")
   # and its directory in the cache (its scratch): what it threw away
   _aj_job_cache "$job"

@@ -57,14 +57,14 @@ anfs_repo_dirty() {
 # no index refresh written, --no-optional-locks). False when <dir> is not a clone. Sets:
 #   ANFS_REPO_BRANCH     the branch checked out (empty: a detached HEAD)
 #   ANFS_REPO_UPSTREAM   the branch it tracks (origin/main; empty: none)
-#   ANFS_REPO_AHEAD      commits the upstream lacks, as of the last fetch (empty: no upstream,
+#   _ANFS_REPO_AHEAD      commits the upstream lacks, as of the last fetch (empty: no upstream,
 #   ANFS_REPO_BEHIND     or its ref is gone); commits the upstream has that HEAD lacks
 #   ANFS_REPO_CHANGED    tracked files changed, staged or not (unmerged ones too)
 #   ANFS_REPO_UNTRACKED  untracked files (not ignored ones)
 #   ANFS_REPO_STATE      anfs_repo_status's word
 anfs_repo_state() {
   local dir="$1" out line push="" dirty=""
-  ANFS_REPO_BRANCH="" ANFS_REPO_UPSTREAM="" ANFS_REPO_AHEAD="" ANFS_REPO_BEHIND=""
+  ANFS_REPO_BRANCH="" ANFS_REPO_UPSTREAM="" _ANFS_REPO_AHEAD="" ANFS_REPO_BEHIND=""
   ANFS_REPO_CHANGED=0 ANFS_REPO_UNTRACKED=0 ANFS_REPO_STATE=""
   [[ -d "$dir/.git" || -f "$dir/.git" ]] || return 1
   if [[ -n "${_ANFS_REPO_PENDING[$dir]:-}" ]]; then _anfs_repo_state_take "$dir"; out="$REPLY"
@@ -77,14 +77,14 @@ anfs_repo_state() {
       "# branch.upstream "*) ANFS_REPO_UPSTREAM="${line#"# branch.upstream "}" ;;
       "# branch.ab "*)
         line="${line#"# branch.ab +"}"
-        ANFS_REPO_AHEAD="${line%% *}" ANFS_REPO_BEHIND="${line##*-}" ;;
+        _ANFS_REPO_AHEAD="${line%% *}" ANFS_REPO_BEHIND="${line##*-}" ;;
       "? "*) ANFS_REPO_UNTRACKED=$(( ANFS_REPO_UNTRACKED + 1 )) ;;
       [12u]" "*) ANFS_REPO_CHANGED=$(( ANFS_REPO_CHANGED + 1 )) ;;
     esac
   done <<< "$out"
   (( ANFS_REPO_CHANGED + ANFS_REPO_UNTRACKED == 0 )) || dirty=dirty
-  if [[ -z "$ANFS_REPO_AHEAD" ]]; then push="no upstream"
-  elif (( ANFS_REPO_AHEAD > 0 )); then push=unpushed
+  if [[ -z "$_ANFS_REPO_AHEAD" ]]; then push="no upstream"
+  elif (( _ANFS_REPO_AHEAD > 0 )); then push=unpushed
   fi
   if [[ -n "$dirty" && -n "$push" ]]; then ANFS_REPO_STATE="$dirty, $push"
   elif [[ -n "$dirty$push" ]]; then ANFS_REPO_STATE="$dirty$push"
@@ -216,19 +216,19 @@ anfs_repo_hooks() {
 }
 
 # True when <path> names core's git hook runner, wherever it is or was: its fixed place
-# (ANFS_GIT_HOOKS, ~/.local/lib/anfs-git-hooks) or a library's git-hooks/ (a checkout's
+# (_ANFS_GIT_HOOKS, ~/.local/lib/anfs-git-hooks) or a library's git-hooks/ (a checkout's
 # distro/lib/anfs, Homebrew's <prefix>/lib/anfs)
 anfs_repo_hooks_core() {
   local p="${1%/}"
-  [[ "$p" == */lib/anfs/git-hooks || ( -n "${ANFS_GIT_HOOKS:-}" && "$p" == "${ANFS_GIT_HOOKS%/}" ) ]]
+  [[ "$p" == */lib/anfs/git-hooks || ( -n "${_ANFS_GIT_HOOKS:-}" && "$p" == "${_ANFS_GIT_HOOKS%/}" ) ]]
 }
 
-# The runner a repo's core.hooksPath should name, into REPLY: its fixed place (ANFS_GIT_HOOKS,
+# The runner a repo's core.hooksPath should name, into REPLY: its fixed place (_ANFS_GIT_HOOKS,
 # anfs/core's link) when that leads to a runner, else the installed library's own git-hooks/ (no
 # anfs/core installed yet: a path that goes stale when core moves, repaired once the link is there)
 anfs_repo_hooks_runner() {
-  if [[ -n "${ANFS_GIT_HOOKS:-}" && -x "$ANFS_GIT_HOOKS/run" ]]; then REPLY="$ANFS_GIT_HOOKS"
-  else REPLY="${ANFS_LIB_INSTALLED:+$ANFS_LIB_INSTALLED/git-hooks}"
+  if [[ -n "${_ANFS_GIT_HOOKS:-}" && -x "$_ANFS_GIT_HOOKS/run" ]]; then REPLY="$_ANFS_GIT_HOOKS"
+  else REPLY="${_ANFS_LIB_INSTALLED:+$_ANFS_LIB_INSTALLED/git-hooks}"
   fi
 }
 
@@ -244,7 +244,7 @@ anfs_repo_hooks_repair() {
   anfs_repo_hooks "$dir"
   old="$REPLY"
   [[ -n "$old" && "${old%/}" != "$runner" && -x "$runner/run" ]] && anfs_repo_hooks_core "$old" || return 1
-  [[ "$ANFS_REPO_HOOKS" == missing || ( -n "${ANFS_GIT_HOOKS:-}" && "$runner" == "${ANFS_GIT_HOOKS%/}" ) ]] || return 1
+  [[ "$ANFS_REPO_HOOKS" == missing || ( -n "${_ANFS_GIT_HOOKS:-}" && "$runner" == "${_ANFS_GIT_HOOKS%/}" ) ]] || return 1
   git -C "$dir" config --local core.hooksPath "$runner" 2>/dev/null || return 1
   REPLY="$old"
 }
@@ -320,7 +320,7 @@ anfs_repo_update() {
 
 # Push the current branch of the clone at <dir> to its upstream: plain `git push` (quiet), never
 # forced, never --set-upstream, tags only as the repo's config says. With -n, only find out.
-# ANFS_REPO_BRANCH, ANFS_REPO_UPSTREAM and ANFS_REPO_AHEAD hold what was found (empty when not).
+# ANFS_REPO_BRANCH, ANFS_REPO_UPSTREAM and _ANFS_REPO_AHEAD hold what was found (empty when not).
 # 0 pushed (with -n: would be); 1 git failed (non-fast-forward, auth, unreachable), with git's first
 # error line in REPLY; 2 nothing ahead (as of the last fetch: nothing is fetched); 3 no upstream;
 # 4 a detached HEAD; 5 not a clone. A push a pre-push hook refused is a failure like any other
@@ -328,13 +328,13 @@ anfs_repo_update() {
 anfs_repo_push() {
   local dir="$1" dry=false err
   [[ "${2:-}" != -n ]] || dry=true
-  ANFS_REPO_BRANCH="" ANFS_REPO_UPSTREAM="" ANFS_REPO_AHEAD="" REPLY=""
+  ANFS_REPO_BRANCH="" ANFS_REPO_UPSTREAM="" _ANFS_REPO_AHEAD="" REPLY=""
   [[ -n "$dir" && ( -d "$dir/.git" || -f "$dir/.git" ) ]] || return 5
   ANFS_REPO_BRANCH=$(git -C "$dir" symbolic-ref -q --short HEAD) || return 4
   ANFS_REPO_UPSTREAM=$(git -C "$dir" rev-parse -q --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null) ||
     { ANFS_REPO_UPSTREAM=""; return 3; }
-  ANFS_REPO_AHEAD=$(anfs_repo_ahead "$dir")
-  (( ANFS_REPO_AHEAD > 0 )) || return 2
+  _ANFS_REPO_AHEAD=$(anfs_repo_ahead "$dir")
+  (( _ANFS_REPO_AHEAD > 0 )) || return 2
   ! $dry || return 0
   err=$(git -C "$dir" push -q 2>&1 >/dev/null) && return 0
   _anfs_repo_push_err "$err"
@@ -492,7 +492,7 @@ anfs_repo_push_cli() {
     fi
     err="$REPLY"
     case $rc in
-      0) if $dry; then status="would push $ANFS_REPO_AHEAD"; else status="pushed $ANFS_REPO_AHEAD"; fi
+      0) if $dry; then status="would push $_ANFS_REPO_AHEAD"; else status="pushed $_ANFS_REPO_AHEAD"; fi
          ! anfs_repo_dirty "${ANFS_PUSH_DIRS[$i]}" || status+=" (uncommitted changes left)" ;;
       1) status=rejected
          anfs_warn "${ANFS_PUSH_IDS[$i]}: rejected: $err" ;;
@@ -503,7 +503,7 @@ anfs_repo_push_cli() {
     esac
     [[ $rc -eq 0 || $rc -eq 2 ]] || failed=true
     rows+=$(anfs_row "${ANFS_PUSH_IDS[$i]}" "$status" "$ANFS_REPO_BRANCH" "$ANFS_REPO_UPSTREAM" \
-      "$ANFS_REPO_AHEAD" "$([[ $rc -ne 1 ]] || printf '%s' "$err")")$'\n'
+      "$_ANFS_REPO_AHEAD" "$([[ $rc -ne 1 ]] || printf '%s' "$err")")$'\n'
   done
   printf '%s' "$rows" | anfs_table
   ! $failed

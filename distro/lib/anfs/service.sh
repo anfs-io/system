@@ -29,9 +29,9 @@
 # launchctl or systemctl (paths.sh's anfs_unit_home_ok: a load refused is a failure, an unload a
 # warning; the unit file is still written or deleted).
 # launchctl and systemctl are called through _anfs_svc_launchctl/_systemctl, and the platform is
-# ANFS_SERVICE_OS (macos, linux) when set, so tests stub them.
+# _ANFS_SERVICE_OS (macos, linux) when set, so tests stub them.
 #
-# In a job's sandbox (ANFS_SANDBOX, agm's dowel: its own XDG homes, HOME the person's) nothing is
+# In a job's sandbox (ANFS_AGM_SANDBOX, agm's dowel: its own XDG homes, HOME the person's) nothing is
 # written, loaded, stopped, removed, restarted or signalled (paths.sh's anfs_host_ok, anfs-xdfw1):
 # the label and the unit are the host's, so it would be the live service, given the sandbox's
 # environment and the job's code. Refused: its message, and 1 (anfs_service_restart: 2). The state
@@ -49,7 +49,7 @@
 # Functions only, the bash floor. Needs paths.sh.
 
 # macos or linux
-anfs_service_os() { case "${ANFS_SERVICE_OS:-$OSTYPE}" in darwin*|macos) echo macos ;; *) echo linux ;; esac; }
+anfs_service_os() { case "${_ANFS_SERVICE_OS:-$OSTYPE}" in darwin*|macos) echo macos ;; *) echo linux ;; esac; }
 _anfs_svc_launchctl() { launchctl "$@"; }
 _anfs_svc_systemctl() { systemctl --user "$@"; }
 ANFS_SVC_UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
@@ -60,7 +60,7 @@ _anfs_svc_xml() { local s="${1//&/&amp;}"; s="${s//</&lt;}"; printf '%s' "${s//>
 # Whether this process may change <spec>: not from a job's sandbox (anfs_host_ok), its label or
 # unit named. REPLY is left as it was (the callers' unit file)
 _anfs_svc_host_ok() {
-  [[ -n "${ANFS_SANDBOX:-}" ]] || return 0
+  [[ -n "${ANFS_AGM_SANDBOX:-}" ]] || return 0
   local -n _sn="$1"
   if [[ "$(anfs_service_os)" == macos ]]; then anfs_host_ok "${_sn[label]}"; else anfs_host_ok "${_sn[unit]}"; fi
 }
@@ -253,7 +253,7 @@ _anfs_svc_loaded() {
 # plist it was loaded with). bootout returns before the job has exited (the ui finishing its
 # requests: up to launchd's ExitTimeOut, then KILL), and bootstrap is refused until it has, so a
 # refused bootstrap is tried again while the old job is still there (print answers), for
-# ANFS_SVC_UNLOAD_WAIT seconds (30); then 3 tries, a second apart (anfs-68da4: `anfs ui restart`
+# _ANFS_SVC_UNLOAD_WAIT seconds (30); then 3 tries, a second apart (anfs-68da4: `anfs ui restart`
 # gave up after 2s and left the ui unloaded, saying "no GUI session?"). Not loaded before and
 # refused: a warning and 0 (no GUI session: launchd loads it at the next login). Loaded before
 # and refused: 1, launchctl's reason and the command that loads it, since this unloaded a running
@@ -265,7 +265,7 @@ _anfs_svc_reload() {
     had=true
     _anfs_svc_launchctl bootout "$dom/${_sr2[label]}" >/dev/null 2>&1 || true
   fi
-  deadline=$((SECONDS + ${ANFS_SVC_UNLOAD_WAIT:-30}))
+  deadline=$((SECONDS + ${_ANFS_SVC_UNLOAD_WAIT:-30}))
   while :; do
     err=$(_anfs_svc_launchctl bootstrap "$dom" "$f" 2>&1 >/dev/null) && return 0
     if $had && (( SECONDS < deadline )) && _anfs_svc_loaded "$1"; then sleep 0.5; continue; fi

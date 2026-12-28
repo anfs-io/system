@@ -5,10 +5,10 @@
 # every XDG dir, the sources and the state in the temp dir.
 # Run: bats packages/ppm/tests/records.bats
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL ANFS_RECORD_HELD $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR _ANFS_RECORD_HELD $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
 
-teardown() { rm -f "${PPM_MSG_FILE:-}" "${PPM_SKIP_FILE:-}"; }
+teardown() { rm -f "${_PPM_MSG_FILE:-}" "${_PPM_SKIP_FILE:-}"; }
 
 setup() {
   local lib="$BATS_TEST_DIRNAME/../../../distro/lib/ppm"
@@ -19,16 +19,16 @@ setup() {
   export HOME=$(cd -P "$BATS_TEST_TMPDIR/home" && pwd -P)
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
-  export ANFS_SOURCES_HOME="$XDG_DATA_HOME/anfs/sources"
+  export _ANFS_SOURCES_DIR="$XDG_DATA_HOME/anfs/sources"
   GITSRC_LIST="$BATS_TEST_TMPDIR/machine.yml"
   GITSRC_DEFAULT_LIST="$BATS_TEST_TMPDIR/default.yml"
-  GITSRC_REPOS_DIR="$ANFS_SOURCES_HOME"
+  GITSRC_REPOS_DIR="$_ANFS_SOURCES_DIR"
   GITSRC_LINK_LOCAL=false
   printf 'organizations:\n  user: {resolve: auto, sources: {anfs: {origin: "file:///x/user.git"}}}\n  core: {resolve: auto, sources: {anfs: {origin: "file:///x/core.git"}}}\n' > "$GITSRC_LIST"
-  PPM_STATE_HOME="$XDG_STATE_HOME/anfs/tools/ppm"
-  PPM_INSTALLED_DIR="$PPM_STATE_HOME/installed"
+  ANFS_PPM_STATE_HOME="$XDG_STATE_HOME/anfs/tools/ppm"
+  _PPM_INSTALLED_DIR="$ANFS_PPM_STATE_HOME/installed"
   export ANFS_STATE_HOME="$XDG_STATE_HOME/anfs"
-  mkdir -p "$PPM_INSTALLED_DIR"
+  mkdir -p "$_PPM_INSTALLED_DIR"
   export ANFS_LOG=off ANFS_EVENT_LOG=off
   CLI_TOOL=ppm
 
@@ -64,7 +64,7 @@ setup() {
   system_pkg_missing() { :; }
 
   config=false force=false reinstall=false skip_deps=false yes=true dry_run=false
-  PPM_CLAIM=manual
+  _PPM_CLAIM=manual
   CLI_OPT[yes]=true
   MARK="$BATS_TEST_TMPDIR/hooks"
   cli_cmd list "Packages" --alias ls \
@@ -78,14 +78,14 @@ setup() {
   pkg core tool; file core tool .config/tool/rc tool; hooks core tool
 }
 
-meta() { echo "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/package.yml"; }
-pkg() { mkdir -p "$ANFS_SOURCES_HOME/$1/anfs/packages/$2"; echo "version: 0.1.0" > "$(meta "$1" "$2")"; }
-file() { mkdir -p "$(dirname "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/home/$3")"; echo "$4" > "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/home/$3"; }
+meta() { echo "$_ANFS_SOURCES_DIR/$1/anfs/packages/$2/package.yml"; }
+pkg() { mkdir -p "$_ANFS_SOURCES_DIR/$1/anfs/packages/$2"; echo "version: 0.1.0" > "$(meta "$1" "$2")"; }
+file() { mkdir -p "$(dirname "$_ANFS_SOURCES_DIR/$1/anfs/packages/$2/home/$3")"; echo "$4" > "$_ANFS_SOURCES_DIR/$1/anfs/packages/$2/home/$3"; }
 hooks() {
   printf 'post_install() { echo "install %s/%s" >> "%s"; }\npost_remove() { echo "remove %s/%s" >> "%s"; }\n' \
-    "$1" "$2" "$MARK" "$1" "$2" "$MARK" > "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/install.sh"
+    "$1" "$2" "$MARK" "$1" "$2" "$MARK" > "$_ANFS_SOURCES_DIR/$1/anfs/packages/$2/install.sh"
 }
-tracker() { echo "$PPM_INSTALLED_DIR/$1.yml"; }
+tracker() { echo "$_PPM_INSTALLED_DIR/$1.yml"; }
 by() { yq -r '(.by // ["(none)"]) | join(" ")' "$(tracker "$1")"; }
 
 # --- Step 2: remove from the record ---------------------------------------------------------------
@@ -93,8 +93,8 @@ by() { yq -r '(.by // ["(none)"]) | join(" ")' "$(tracker "$1")"; }
 @test "remove: a package no source has any more is undone from its tracker, and list says gone" {
   cmd_install core/tool >/dev/null
   [ -L "$HOME/.config/tool/rc" ]
-  rm -rf "$ANFS_SOURCES_HOME/core/anfs/packages/tool"
-  ANFS_TABLE=tsv run cli_run list
+  rm -rf "$_ANFS_SOURCES_DIR/core/anfs/packages/tool"
+  _ANFS_TABLE=tsv run cli_run list
   [[ "$output" == *"core/tool	gone	0.1.0"* ]]
   run cmd_remove core/tool
   [ "$status" -eq 0 ]
@@ -105,7 +105,7 @@ by() { yq -r '(.by // ["(none)"]) | join(" ")' "$(tracker "$1")"; }
 
 @test "remove: a gone package's link the person repointed elsewhere stays" {
   cmd_install core/tool >/dev/null
-  rm -rf "$ANFS_SOURCES_HOME/core/anfs/packages/tool"
+  rm -rf "$_ANFS_SOURCES_DIR/core/anfs/packages/tool"
   rm "$HOME/.config/tool/rc"; echo mine > "$BATS_TEST_TMPDIR/mine"; ln -s "$BATS_TEST_TMPDIR/mine" "$HOME/.config/tool/rc"
   run cmd_remove tool
   [ "$status" -eq 0 ]
@@ -117,7 +117,7 @@ by() { yq -r '(.by // ["(none)"]) | join(" ")' "$(tracker "$1")"; }
   # a version emptied to its install.sh (anfs-ov2uo): the older version's links dangle
   cmd_install core/tool >/dev/null
   [ -L "$HOME/.config/tool/rc" ]
-  rm -rf "$ANFS_SOURCES_HOME/core/anfs/packages/tool/home"
+  rm -rf "$_ANFS_SOURCES_DIR/core/anfs/packages/tool/home"
   rm -f "$MARK"
   run cmd_remove core/tool
   [ "$status" -eq 0 ]
@@ -152,11 +152,11 @@ by() { yq -r '(.by // ["(none)"]) | join(" ")' "$(tracker "$1")"; }
 @test "trackers are written whole, with no temp file left beside them" {
   cmd_install core/app >/dev/null
   [ "$(yq -r '.version' "$(tracker core/app)")" = 0.1.0 ]
-  [ -z "$(find "$PPM_INSTALLED_DIR" -name '.*tmp*')" ]
+  [ -z "$(find "$_PPM_INSTALLED_DIR" -name '.*tmp*')" ]
 }
 
 @test "a seed an older ppm left (a tracker with no version) is no install of its own: the install's claims are its by" {
-  mkdir -p "$PPM_INSTALLED_DIR/core"
+  mkdir -p "$_PPM_INSTALLED_DIR/core"
   printf 'resources:\n  things: [/x/y]\n' > "$(tracker core/base)"
   cmd_install core/app >/dev/null
   [ "$(by core/base)" = "dep:core/app" ]
@@ -164,13 +164,13 @@ by() { yq -r '(.by // ["(none)"]) | join(" ")' "$(tracker "$1")"; }
 }
 
 @test "the run lock: another run's is 75, the holder's children pass, a dead holder's is broken" {
-  local lock="$PPM_STATE_HOME/run.lock"
+  local lock="$ANFS_PPM_STATE_HOME/run.lock"
   sleep 30 & local holder=$!
   mkdir -p "$lock"; echo "$holder" > "$lock/pid"
   run anfs_record_lock "$lock" 3
   [ "$status" -eq 75 ]
-  # a child of the holder (ANFS_RECORD_HELD names it): passes, and its unlock leaves the lock
-  ANFS_RECORD_HELD="$lock=$holder" run bash -c "source '$ANFS_LIB/files.sh'; source '$ANFS_LIB/record.sh'; anfs_record_lock '$lock' 3 && anfs_record_unlock '$lock'"
+  # a child of the holder (_ANFS_RECORD_HELD names it): passes, and its unlock leaves the lock
+  _ANFS_RECORD_HELD="$lock=$holder" run bash -c "source '$ANFS_LIB/files.sh'; source '$ANFS_LIB/record.sh'; anfs_record_lock '$lock' 3 && anfs_record_unlock '$lock'"
   [ "$status" -eq 0 ]
   [ -d "$lock" ]
   kill "$holder"; wait "$holder" 2>/dev/null || true
@@ -190,7 +190,7 @@ by() { yq -r '(.by // ["(none)"]) | join(" ")' "$(tracker "$1")"; }
 @test "by: --by's label is recorded; --if-missing leaves an installed one it names as is and claims it" {
   cmd_install core/tool >/dev/null
   rm -f "$MARK"
-  if_missing=true PPM_CLAIM=stack:core/system run cmd_install core/tool core/app
+  if_missing=true _PPM_CLAIM=stack:core/system run cmd_install core/tool core/app
   [ "$status" -eq 0 ]
   [[ "$output" == *"now asked for by stack:core/system too: tool"* ]]
   [ "$(grep -c 'install core/tool' "$MARK")" -eq 0 ]
@@ -201,13 +201,13 @@ by() { yq -r '(.by // ["(none)"]) | join(" ")' "$(tracker "$1")"; }
 @test "by: a claim is opaque: an arbitrary label (space:x/y) is stored and let go of as a stack's is" {
   cmd_install core/tool >/dev/null
   rm -f "$MARK"
-  if_missing=true PPM_CLAIM=space:x/y run cmd_install core/tool core/app
+  if_missing=true _PPM_CLAIM=space:x/y run cmd_install core/tool core/app
   [ "$status" -eq 0 ]
   [[ "$output" == *"now asked for by space:x/y too: tool"* ]]
   [ "$(grep -c 'install core/tool' "$MARK")" -eq 0 ]
   [ "$(by core/tool)" = "manual space:x/y" ]
   [ "$(by core/app)" = "space:x/y" ]
-  PPM_CLAIM=space:x/y run cmd_remove core/tool core/app
+  _PPM_CLAIM=space:x/y run cmd_remove core/tool core/app
   [ "$status" -eq 0 ]
   [[ "$output" == *"keep   core/tool: still asked for by manual"* ]]
   [ "$(by core/tool)" = manual ]
@@ -217,14 +217,14 @@ by() { yq -r '(.by // ["(none)"]) | join(" ")' "$(tracker "$1")"; }
 @test "--if-missing is the flag's, not the claim's: a stack: label without it installs again" {
   cmd_install core/tool >/dev/null
   rm -f "$MARK"
-  PPM_CLAIM=stack:core/system run cmd_install core/tool
+  _PPM_CLAIM=stack:core/system run cmd_install core/tool
   [ "$status" -eq 0 ]
   [ "$(grep -c 'install core/tool' "$MARK")" -eq 1 ]
   [ "$(by core/tool)" = "manual stack:core/system" ]
 }
 
 @test "--if-missing with the manual claim: what is installed is left as is, what is missing installed" {
-  PPM_CLAIM=onboard cmd_install core/tool >/dev/null
+  _PPM_CLAIM=onboard cmd_install core/tool >/dev/null
   rm -f "$MARK"
   if_missing=true run cmd_install core/tool core/app
   [ "$status" -eq 0 ]
@@ -247,7 +247,7 @@ by() { yq -r '(.by // ["(none)"]) | join(" ")' "$(tracker "$1")"; }
   cmd_install core/tool >/dev/null
   yq -i 'del(.by)' "$(tracker core/tool)"
   [ "$(_ppm_by core tool)" = manual ]
-  PPM_CLAIM=stack:core/system cmd_install core/tool >/dev/null
+  _PPM_CLAIM=stack:core/system cmd_install core/tool >/dev/null
   [ "$(by core/tool)" = "manual stack:core/system" ]
   # nothing old is ever pruned unasked
   yq -i 'del(.by)' "$(tracker core/tool)"
@@ -259,9 +259,9 @@ by() { yq -r '(.by // ["(none)"]) | join(" ")' "$(tracker "$1")"; }
   cmd_install core/tool >/dev/null
   yq -i '.by = ["hand"]' "$(tracker core/tool)"
   [ "$(_ppm_by core tool)" = manual ]
-  ANFS_TABLE=json run cli_run list
+  _ANFS_TABLE=json run cli_run list
   [ "$(yq -p json -r '.[] | select(.package == "core/tool") | .by | join(" ")' <<< "$output")" = manual ]
-  PPM_CLAIM=stack:core/system cmd_install core/tool >/dev/null
+  _PPM_CLAIM=stack:core/system cmd_install core/tool >/dev/null
   [ "$(by core/tool)" = "manual stack:core/system" ]
   # a person's remove lets go of the legacy claim
   yq -i '.by = ["hand", "stack:core/system"]' "$(tracker core/tool)"
@@ -273,8 +273,8 @@ by() { yq -r '(.by // ["(none)"]) | join(" ")' "$(tracker "$1")"; }
 
 @test "remove: a --by label lets go; what the person also asked for stays, saying who asks" {
   cmd_install core/tool >/dev/null
-  PPM_CLAIM=stack:core/system cmd_install core/tool >/dev/null
-  PPM_CLAIM=stack:core/system run cmd_remove core/tool
+  _PPM_CLAIM=stack:core/system cmd_install core/tool >/dev/null
+  _PPM_CLAIM=stack:core/system run cmd_remove core/tool
   [ "$status" -eq 0 ]
   [[ "$output" == *"keep   core/tool: still asked for by manual"* ]]
   [ "$(by core/tool)" = manual ]
@@ -285,7 +285,7 @@ by() { yq -r '(.by // ["(none)"]) | join(" ")' "$(tracker "$1")"; }
 }
 
 @test "remove: by hand, what another claim also asks for stays" {
-  PPM_CLAIM=stack:core/system cmd_install core/tool >/dev/null
+  _PPM_CLAIM=stack:core/system cmd_install core/tool >/dev/null
   cmd_install core/tool >/dev/null
   run cmd_remove tool
   [ "$status" -eq 0 ]
@@ -366,7 +366,7 @@ by() { yq -r '(.by // ["(none)"]) | join(" ")' "$(tracker "$1")"; }
 
 @test "list --json: by, and gone" {
   cmd_install core/app >/dev/null
-  ANFS_TABLE=json run cli_run list
+  _ANFS_TABLE=json run cli_run list
   [ "$status" -eq 0 ]
   [ "$(yq -p json -r '.[] | select(.package == "core/base") | .by | join(" ")' <<< "$output")" = "dep:core/app" ]
   [ "$(yq -p json -r '.[] | select(.package == "core/app") | .by | join(" ")' <<< "$output")" = manual ]
@@ -386,16 +386,16 @@ by() { yq -r '(.by // ["(none)"]) | join(" ")' "$(tracker "$1")"; }
 }
 
 @test "reinstall (-r) keeps the tracker's by" {
-  PPM_CLAIM=stack:core/system cmd_install core/tool >/dev/null
+  _PPM_CLAIM=stack:core/system cmd_install core/tool >/dev/null
   reinstall=true run cmd_install core/tool
   [ "$status" -eq 0 ]
   [ "$(by core/tool)" = "stack:core/system manual" ]
 }
 
-@test "PPM_MISSING_BY=none (anfs's migration): a tracker with no by: gets the run's claim alone" {
+@test "_PPM_MISSING_BY=none (anfs's migration): a tracker with no by: gets the run's claim alone" {
   cmd_install core/tool >/dev/null
   yq -i 'del(.by)' "$(tracker core/tool)"
-  PPM_MISSING_BY=none PPM_CLAIM=stack:core/system cmd_install core/tool >/dev/null
+  _PPM_MISSING_BY=none _PPM_CLAIM=stack:core/system cmd_install core/tool >/dev/null
   [ "$(by core/tool)" = "stack:core/system" ]
 }
 
@@ -406,8 +406,8 @@ by() { yq -r '(.by // ["(none)"]) | join(" ")' "$(tracker "$1")"; }
   ln -s "$(cd "$W/../distro/lib/ppm" && pwd)" "$HOME/.local/lib/ppm"
   printf 'organizations:\n  user: {resolve: auto, sources: {anfs: {origin: "file:///x/user.git"}}}\n  core: {resolve: auto, sources: {anfs: {origin: "file:///x/core.git"}}}\n' > "$HOME/.config/anfs/machine.yml"
   touch "$HOME/.cache/anfs/updated/user" "$HOME/.cache/anfs/updated/core"
-  rm -f "$ANFS_SOURCES_HOME"/*/*/packages/*/install.sh
-  P() { env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$PATH" ANFS_LOG=off ANFS_EVENT_LOG=off bash "$W/../distro/bin/ppm" "$@"; }
+  rm -f "$_ANFS_SOURCES_DIR"/*/*/packages/*/install.sh
+  P() { env -i _ANFS_MACHINE_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$PATH" ANFS_LOG=off ANFS_EVENT_LOG=off bash "$W/../distro/bin/ppm" "$@"; }
   run P install core/app
   [ "$status" -eq 0 ]
   run P remove -y base
@@ -432,5 +432,5 @@ by() { yq -r '(.by // ["(none)"]) | join(" ")' "$(tracker "$1")"; }
   run P list --json
   [ "$status" -eq 0 ]
   [ "$(yq -p json -r '.[] | select(.package == "core/tool") | .by | join(" ")' <<< "$output")" = stack:core/system ]
-  [ ! -e "$PPM_STATE_HOME/run.lock" ]
+  [ ! -e "$ANFS_PPM_STATE_HOME/run.lock" ]
 }

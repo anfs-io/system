@@ -5,10 +5,10 @@
 # XDG dir, the sources and the state in the temp dir; sudo is a stub that refuses.
 # Run: bats packages/ppm/tests/sudo-exit.bats
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
 
-teardown() { rm -f "${PPM_MSG_FILE:-}" "${PPM_SKIP_FILE:-}"; }
+teardown() { rm -f "${_PPM_MSG_FILE:-}" "${_PPM_SKIP_FILE:-}"; }
 
 setup() {
   local lib="$BATS_TEST_DIRNAME/../../../distro/lib/ppm"
@@ -18,18 +18,18 @@ setup() {
   export HOME=$(cd -P "$BATS_TEST_TMPDIR/home" && pwd -P)
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
-  export ANFS_SOURCES_HOME="$XDG_DATA_HOME/anfs/sources"
+  export _ANFS_SOURCES_DIR="$XDG_DATA_HOME/anfs/sources"
   GITSRC_LIST="$BATS_TEST_TMPDIR/machine.yml"
   GITSRC_DEFAULT_LIST=""
-  GITSRC_REPOS_DIR="$ANFS_SOURCES_HOME"
+  GITSRC_REPOS_DIR="$_ANFS_SOURCES_DIR"
   GITSRC_LINK_LOCAL=false
   # user (the person's) first, then core: user layers over core
   printf 'organizations:\n  user: {resolve: auto, sources: {anfs: {origin: "file:///x/user.git"}}}\n' > "$GITSRC_LIST"
   printf '  core: {resolve: auto, sources: {anfs: {origin: "file:///x/core.git"}}}\n' >> "$GITSRC_LIST"
-  PPM_STATE_HOME="$XDG_STATE_HOME/anfs/tools/ppm"
-  PPM_INSTALLED_DIR="$PPM_STATE_HOME/installed"
+  ANFS_PPM_STATE_HOME="$XDG_STATE_HOME/anfs/tools/ppm"
+  _PPM_INSTALLED_DIR="$ANFS_PPM_STATE_HOME/installed"
   export ANFS_STATE_HOME="$XDG_STATE_HOME/anfs"
-  mkdir -p "$PPM_INSTALLED_DIR"
+  mkdir -p "$_PPM_INSTALLED_DIR"
   export ANFS_LOG=off
   CLI_TOOL=ppm
 
@@ -70,9 +70,9 @@ setup() {
   chmod +x "$BATS_TEST_TMPDIR/bin/sudo"
   export PATH="$BATS_TEST_TMPDIR/bin:$PATH" ANFS_RPC=1
   unset SUDO_ASKPASS
-  mkdir -p "$ANFS_SOURCES_HOME/core/anfs/packages/pod/home/.config/pod"
-  printf 'version: 0.1.0\nsystem:\n  debian: [podman, uidmap]\n' > "$ANFS_SOURCES_HOME/core/anfs/packages/pod/package.yml"
-  echo x > "$ANFS_SOURCES_HOME/core/anfs/packages/pod/home/.config/pod/pod.env"
+  mkdir -p "$_ANFS_SOURCES_DIR/core/anfs/packages/pod/home/.config/pod"
+  printf 'version: 0.1.0\nsystem:\n  debian: [podman, uidmap]\n' > "$_ANFS_SOURCES_DIR/core/anfs/packages/pod/package.yml"
+  echo x > "$_ANFS_SOURCES_DIR/core/anfs/packages/pod/home/.config/pod/pod.env"
 }
 
 @test "install: system packages need sudo nobody can give: 77, the ask said, nothing linked or tracked" {
@@ -80,7 +80,7 @@ setup() {
   [ "$status" -eq 77 ] || { echo "$status: $output"; return 1; }
   [[ "$output" == *"Installing system packages needs sudo; ask an admin to install: podman uidmap"* ]]
   [ ! -e "$HOME/.config/pod/pod.env" ] && [ ! -L "$HOME/.config/pod/pod.env" ]
-  [ ! -f "$PPM_INSTALLED_DIR/core/pod.yml" ]
+  [ ! -f "$_PPM_INSTALLED_DIR/core/pod.yml" ]
   [ "$(cat "$BATS_TEST_TMPDIR/sudo.log")" = "sudo -n true" ]
 }
 

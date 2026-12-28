@@ -46,19 +46,19 @@
 ANFS_LIB_ROOT="$HOME/.local/lib"
 # The library this run started with, before a job's copy takes over (below): the one a repo's hook
 # runner and `anfs shell init` name, never a job's
-ANFS_LIB_INSTALLED="${_ANFS_LIB_FROM:-${BASH_SOURCE[0]%/*}}"
-case "$ANFS_LIB_INSTALLED" in */../*|*/./*) ANFS_LIB_INSTALLED=$(cd "$ANFS_LIB_INSTALLED" && pwd) ;; esac
+_ANFS_LIB_INSTALLED="${_ANFS_LIB_FROM:-${BASH_SOURCE[0]%/*}}"
+case "$_ANFS_LIB_INSTALLED" in */../*|*/./*) _ANFS_LIB_INSTALLED=$(cd "$_ANFS_LIB_INSTALLED" && pwd) ;; esac
 # core's git hook runner at one fixed place, the path a repo's core.hooksPath names (core AGENTS.md,
 # "Git hooks"): anfs/core's link to the installed library's git-hooks/, which ppm makes and a move
 # of core makes again (lib/anfs/rename.sh moves every link into a checkout), so a hooks path never
 # names core's checkout and cannot go stale when core moves (anfs-3ba3w). Not ~/.local/lib/anfs:
 # that was the library's own directory link before the library was found from the anfs on PATH,
 # and one left on a machine would put this link inside core's checkout
-ANFS_GIT_HOOKS="$ANFS_LIB_ROOT/anfs-git-hooks"
+_ANFS_GIT_HOOKS="$ANFS_LIB_ROOT/anfs-git-hooks"
 
 # ANFS_JOB=<job> (job.sh): the installed paths.sh hands over to the job's, which then is the
-# lib/anfs every tool sources the rest from (ANFS_LIB_DIR). Not set: nothing here runs.
-ANFS_JOB_DIR=""
+# lib/anfs every tool sources the rest from (_ANFS_LIB_DIR). Not set: nothing here runs.
+_ANFS_JOB_DIR=""
 if [[ -n "${ANFS_JOB:-}" ]]; then
   _ANFS_JOB_LOAD_ONLY=1
   # shellcheck source=/dev/null
@@ -68,7 +68,7 @@ if [[ -n "${ANFS_JOB:-}" ]]; then
   # the same path in its worktree of that source
   if anfs_job_find && _anfs_job_lib "${BASH_SOURCE[0]%/*}" && [[ -f "$REPLY/paths.sh" ]]; then
     # shellcheck source=/dev/null
-    _ANFS_LIB_FROM="$ANFS_LIB_INSTALLED" source "$REPLY/paths.sh"
+    _ANFS_LIB_FROM="$_ANFS_LIB_INSTALLED" source "$REPLY/paths.sh"
     return
   fi
 fi
@@ -100,44 +100,44 @@ fi
 # The paths register (lib/anfs/paths, read by roots.sh; anfs-61j5z): where every activity's files
 # go, and the roots this machine moved (machine.yml's paths:). This file's own reader: a job's
 # paths.sh reads the job's register, not the installed one job.sh found first
-[[ "${ANFS_PATHS_FILE+$ANFS_PATHS_FILE}" == "${BASH_SOURCE[0]%/*}/paths" ]] && declare -F anfs_root >/dev/null ||
+[[ "${_ANFS_PATHS_FILE+$_ANFS_PATHS_FILE}" == "${BASH_SOURCE[0]%/*}/paths" ]] && declare -F anfs_root >/dev/null ||
   source "${BASH_SOURCE[0]%/*}/roots.sh"
 anfs_root data.sources
-ANFS_SOURCES_HOME="$REPLY"
+_ANFS_SOURCES_DIR="$REPLY"
 # The machine's organisations and roots (machine.yml, written by anfs organization, anfs source
 # and anfs path update only) and the organisations' declarations (organizations/<org>.yml, links to each one's
 # organization.yml): lib/anfs/sources.sh
-ANFS_MACHINE_FILE="$ANFS_CONFIG_HOME/machine.yml"
+_ANFS_MACHINE_FILE="$ANFS_CONFIG_HOME/machine.yml"
 ANFS_ORGS_DIR="$ANFS_CONFIG_HOME/organizations"
 # The lib/anfs the rest is sourced from: this file's directory (the job's, after a hand-over);
 # a path found through links (bin/../..) said plainly
-ANFS_LIB_DIR="${BASH_SOURCE[0]%/*}"
-case "$ANFS_LIB_DIR" in */../*|*/./*) ANFS_LIB_DIR=$(cd "$ANFS_LIB_DIR" && pwd) ;; esac
+_ANFS_LIB_DIR="${BASH_SOURCE[0]%/*}"
+case "$_ANFS_LIB_DIR" in */../*|*/./*) _ANFS_LIB_DIR=$(cd "$_ANFS_LIB_DIR" && pwd) ;; esac
 # The tool's own organisations (anfs-io's), read-only, inside the installed tool: the lowest
 # layer (lib/anfs/sources.sh). The environment may name another, or none (empty: a test, a host
 # that reads only its own lists)
-ANFS_MACHINE_DEFAULT="${ANFS_MACHINE_DEFAULT-$ANFS_LIB_DIR/machine.yml}"
+_ANFS_MACHINE_DEFAULT="${_ANFS_MACHINE_DEFAULT-$_ANFS_LIB_DIR/machine.yml}"
 # The kernel's directory, the one way the library reaches the rest of the kernel's tree (its
 # packages' shipped files, the vocabulary, anfs's own package.yml), never by a path relative to
 # itself: the tool's own organisation's source kernel, sources/<org>/kernel (<org> the first key
 # under organizations: in the tool's own list, read without yq), or a job's worktree of it under
-# ANFS_JOB. The environment's ANFS_CORE_DIR wins (a test, a tree run in place)
-if [[ -z "${ANFS_CORE_DIR:-}" ]]; then
+# ANFS_JOB. The environment's _ANFS_CORE_DIR wins (a test, a tree run in place)
+if [[ -z "${_ANFS_CORE_DIR:-}" ]]; then
   _anfs_def_org=anfs
-  if [[ -n "$ANFS_MACHINE_DEFAULT" && -f "$ANFS_MACHINE_DEFAULT" ]]; then
+  if [[ -n "$_ANFS_MACHINE_DEFAULT" && -f "$_ANFS_MACHINE_DEFAULT" ]]; then
     _anfs_in=false
     while IFS= read -r _anfs_l; do
       if [[ "$_anfs_l" == organizations:* ]]; then _anfs_in=true; continue; fi
       $_anfs_in && [[ "$_anfs_l" =~ ^\ \ ([A-Za-z0-9_][A-Za-z0-9._-]*): ]] || continue
       _anfs_def_org="${BASH_REMATCH[1]}"
       break
-    done < "$ANFS_MACHINE_DEFAULT"
+    done < "$_ANFS_MACHINE_DEFAULT"
   fi
-  ANFS_CORE_DIR="$ANFS_SOURCES_HOME/$_anfs_def_org/kernel"
+  _ANFS_CORE_DIR="$_ANFS_SOURCES_DIR/$_anfs_def_org/kernel"
   unset _anfs_def_org _anfs_l _anfs_in
-  if [[ -n "$ANFS_JOB_DIR" && -d "$ANFS_JOB_DIR/kernel/packages/core" ]]; then ANFS_CORE_DIR="$ANFS_JOB_DIR/kernel"; fi
+  if [[ -n "$_ANFS_JOB_DIR" && -d "$_ANFS_JOB_DIR/kernel/packages/core" ]]; then _ANFS_CORE_DIR="$_ANFS_JOB_DIR/kernel"; fi
 fi
-ANFS_BIN_DIR="$HOME/.local/bin"
+_ANFS_BIN_DIR="$HOME/.local/bin"
 # The package root (ANFS_PACKAGE_ROOT, a setting: the environment or anfs.local.env; `anfs setup`
 # writes it on a new machine): where `anfs package` (ppm) installs, a directory laid out like a
 # home (<root>/.local/bin, .local/lib, .config, .local/state/anfs/tools/ppm for its records), so a package's
@@ -147,20 +147,20 @@ ANFS_BIN_DIR="$HOME/.local/bin"
 # lookups below read the root after the home (a tool's executable, its library, its shipped
 # settings), so both layouts work; set after the settings are read (the end of this file).
 # The installed anfs's own commands (anfs, ppm): bin/ beside this lib/anfs (Homebrew's prefix, or a
-# checkout's distro/); the other tools are packages', linked into ANFS_BIN_DIR
-ANFS_DISTRO_BIN="${ANFS_LIB_DIR%/lib/anfs}/bin"
+# checkout's distro/); the other tools are packages', linked into _ANFS_BIN_DIR
+_ANFS_DISTRO_BIN="${_ANFS_LIB_DIR%/lib/anfs}/bin"
 # What install.sh found and what it added (Homebrew, base formulas, ...), for anfs implode --all
 ANFS_BOOTSTRAP_RECORD="$ANFS_STATE_HOME/bootstrap"
 
-# A tool's executable into REPLY: anfs's own commands from ANFS_DISTRO_BIN, the rest from ANFS_BIN_DIR
-# (~/.local/bin's, else the package root's: ANFS_PACKAGE_BIN), the home's path when neither has it
+# A tool's executable into REPLY: anfs's own commands from _ANFS_DISTRO_BIN, the rest from _ANFS_BIN_DIR
+# (~/.local/bin's, else the package root's: _ANFS_PACKAGE_BIN), the home's path when neither has it
 anfs_tool_bin() {
   case "$1" in
-    anfs|ppm|stm) REPLY="$ANFS_DISTRO_BIN/$1" ;;
+    anfs|ppm|stm) REPLY="$_ANFS_DISTRO_BIN/$1" ;;
     *)
-      REPLY="$ANFS_BIN_DIR/$1"
-      [[ -x "$REPLY" || "${ANFS_PACKAGE_BIN:-$ANFS_BIN_DIR}" == "$ANFS_BIN_DIR" || ! -x "$ANFS_PACKAGE_BIN/$1" ]] ||
-        REPLY="$ANFS_PACKAGE_BIN/$1"
+      REPLY="$_ANFS_BIN_DIR/$1"
+      [[ -x "$REPLY" || "${_ANFS_PACKAGE_BIN:-$_ANFS_BIN_DIR}" == "$_ANFS_BIN_DIR" || ! -x "$_ANFS_PACKAGE_BIN/$1" ]] ||
+        REPLY="$_ANFS_PACKAGE_BIN/$1"
       ;;
   esac
 }
@@ -182,15 +182,15 @@ anfs_service_path() {
         [[ ! -x "$d/bin/brew" ]] || { brew="$d"; break; }
       done
     fi
-    [[ "${ANFS_PACKAGE_BIN:-$ANFS_BIN_DIR}" == "$ANFS_BIN_DIR" ]] || dirs+=("$ANFS_PACKAGE_BIN")
-    dirs+=("$ANFS_BIN_DIR" "$ANFS_DISTRO_BIN")
+    [[ "${_ANFS_PACKAGE_BIN:-$_ANFS_BIN_DIR}" == "$_ANFS_BIN_DIR" ]] || dirs+=("$_ANFS_PACKAGE_BIN")
+    dirs+=("$_ANFS_BIN_DIR" "$_ANFS_DISTRO_BIN")
     [[ -z "$brew" ]] || dirs+=("$brew/bin" "$brew/sbin")
     dirs+=(/usr/local/bin /usr/bin /bin /usr/sbin /sbin)
   else
     IFS=: read -ra dirs <<< "$base"
   fi
   _anfs_service_path_declared
-  dirs+=("${ANFS_SERVICE_PATH_DECLARED[@]}")
+  dirs+=("${_ANFS_SERVICE_PATH_DECLARED[@]}")
   for d in "${dirs[@]}"; do
     [[ -n "$d" && ":$out:" != *":$d:"* ]] || continue
     out+="${out:+:}$d"
@@ -199,19 +199,19 @@ anfs_service_path() {
 }
 
 # The directories installed packages declare for the services' PATH (meta: service_path), into
-# ANFS_SERVICE_PATH_DECLARED; asked of ppm once a process (a unit is written at install, not on
-# every start). ANFS_SERVICE_PATH_DECLARED set already (a test, a caller that knows): kept
+# _ANFS_SERVICE_PATH_DECLARED; asked of ppm once a process (a unit is written at install, not on
+# every start). _ANFS_SERVICE_PATH_DECLARED set already (a test, a caller that knows): kept
 _anfs_service_path_declared() {
-  [[ -z "${ANFS_SERVICE_PATH_DECLARED+x}" ]] || return 0
-  ANFS_SERVICE_PATH_DECLARED=()
+  [[ -z "${_ANFS_SERVICE_PATH_DECLARED+x}" ]] || return 0
+  _ANFS_SERVICE_PATH_DECLARED=()
   local json d
-  [[ -x "${ANFS_DISTRO_BIN:-}/ppm" ]] || return 0
-  json=$(ANFS_LOG=off ANFS_JSON= "$ANFS_DISTRO_BIN/ppm" list --meta service_path --json </dev/null 2>/dev/null) || return 0
+  [[ -x "${_ANFS_DISTRO_BIN:-}/ppm" ]] || return 0
+  json=$(ANFS_LOG=off ANFS_JSON= "$_ANFS_DISTRO_BIN/ppm" list --meta service_path --json </dev/null 2>/dev/null) || return 0
   [[ "$json" == *[![:space:]]* && "$json" != "[]" ]] || return 0
   while IFS= read -r d; do
     [[ -n "$d" ]] || continue
     case "$d" in "~") d="$HOME" ;; "~/"*) d="$HOME/${d#\~/}" ;; esac
-    [[ "$d" == /* ]] && ANFS_SERVICE_PATH_DECLARED+=("$d")
+    [[ "$d" == /* ]] && _ANFS_SERVICE_PATH_DECLARED+=("$d")
   done < <(printf '%s' "$json" | yq -p json -r '.[] | select(.status == "installed" or .status == "outdated")
     | (.value | from_json) as $v | ([$v] | flatten | .[]) | select(tag == "!!str")' 2>/dev/null)
 }
@@ -227,10 +227,16 @@ ANFS_TOOLS="ppm stm"
 # shellcheck source=/dev/null
 source "${BASH_SOURCE[0]%/*}/kinds.sh"
 
-# The prefix of a tool's variables, into REPLY: pcm is PCM, acme-tool ACME_TOOL
-_anfs_tool_upper() { REPLY="${1^^}"; REPLY="${REPLY//-/_}"; }
+# The prefix of a tool's public variables, into REPLY (anfs-5q0ek): ANFS_ and the tool's settings
+# name upper-cased, - as _, a leading anfs- dropped: pcm is ANFS_PCM, acme-tool ANFS_ACME_TOOL,
+# anfs-ui ANFS_UI, anfsd ANFS_ANFSD; anfs's own is ANFS. Its settings are <prefix>_<NAME>, its
+# directories <prefix>_<BASE>_HOME, its library <prefix>_LIB_HOME.
+anfs_tool_prefix() {
+  if [[ "$1" == anfs ]]; then REPLY=ANFS; return 0; fi
+  REPLY="${1^^}"; REPLY="${REPLY//-/_}"; REPLY="ANFS_${REPLY#ANFS_}"
+}
 
-# Set <TOOL>_CONFIG_HOME, _DATA_HOME, _STATE_HOME and _CACHE_HOME, keeping values already set (the
+# Set ANFS_<TOOL>_CONFIG_HOME, _DATA_HOME, _STATE_HOME and _CACHE_HOME (anfs_tool_prefix), keeping values already set (the
 # environment's: a test's override, never a settings file's), then load the tool's settings
 # (anfs_load_conf <tool>). A tool calls it once, after paths.sh. Each is the paths register's
 # tool activity in that base (lib/anfs/paths: tools/<tool> under the base's tools root,
@@ -238,12 +244,12 @@ _anfs_tool_upper() { REPLY="${1^^}"; REPLY="${REPLY//-/_}"; }
 # Usage: anfs_tool_paths <tool>
 anfs_tool_paths() {
   local tool="$1" upper var kind
-  _anfs_tool_upper "$tool"; upper="$REPLY"
+  anfs_tool_prefix "$tool"; upper="$REPLY"
   for kind in CONFIG DATA STATE CACHE; do
     var="${upper}_${kind}_HOME"
     [[ -n "${!var:-}" ]] && continue
     if ! anfs_path_reply tool "${kind,,}" "tool=$tool"; then
-      echo "anfs: $tool: $ANFS_PATH_ERROR (the paths register, $ANFS_PATHS_FILE)" >&2
+      echo "anfs: $tool: $ANFS_PATH_ERROR (the paths register, $_ANFS_PATHS_FILE)" >&2
       return 70
     fi
     printf -v "$var" '%s' "$REPLY"
@@ -263,7 +269,7 @@ anfs_tool_paths() {
 anfs_lib_dir() {
   local d="$ANFS_LIB_ROOT/$1" root="${ANFS_PACKAGE_ROOT:-$HOME}"
   [[ -e "$d" || "$root" == "$HOME" || ! -e "$root/.local/lib/$1" ]] || d="$root/.local/lib/$1"
-  if [[ -n "$ANFS_JOB_DIR" ]] && anfs_job_map "$d" && [[ -d "$REPLY" ]]; then
+  if [[ -n "$_ANFS_JOB_DIR" ]] && anfs_job_map "$d" && [[ -d "$REPLY" ]]; then
     printf '%s\n' "$REPLY"
   else
     printf '%s\n' "$d"
@@ -307,13 +313,13 @@ anfs_lib_ext() {
 #   anfs_load_conf [tool]      export the tool's settings (no tool, or anfs: anfs's own)
 #   anfs_conf_value <tool> <name>  one setting of a tool not loaded here, as the tool would have it,
 #                              into REPLY (no fork, nothing exported)
-#   ANFS_CONF_LOADED           the names anfs_load_conf exported in this process, space-separated
+#   _ANFS_CONF_LOADED           the names anfs_load_conf exported in this process, space-separated
 #                              (not exported): config.sh tells the environment's from the files'
 
 # Into REPLY: the config directory of a tool's settings
 _anfs_conf_dir() {
   local var
-  _anfs_tool_upper "$1"; var="${REPLY}_CONFIG_HOME"
+  anfs_tool_prefix "$1"; var="${REPLY}_CONFIG_HOME"
   REPLY="${!var:-$ANFS_CONFIG_HOME/tools/$1}"
 }
 
@@ -340,10 +346,10 @@ anfs_conf_files() {
 
 # Names a settings file never sets: what locates the files and the trees (every *_HOME of the
 # XDG kinds, which paths.sh and anfs_tool_paths set) and the job switch with its two paths
-# (ANFS_JOB, ANFS_JOB_TMP: read before any file is)
+# (ANFS_JOB, ANFS_JOB_TMP_DIR: read before any file is)
 anfs_conf_env_only() {
   case "$1" in
-    ANFS_JOB|ANFS_JOB_TMP|ANFS_SCOPE_RUN) return 0 ;;
+    ANFS_JOB|ANFS_JOB_TMP_DIR|ANFS_SCOPE_RUN) return 0 ;;
     *_CONFIG_HOME|*_DATA_HOME|*_STATE_HOME|*_CACHE_HOME) return 0 ;;
   esac
   return 1
@@ -394,7 +400,7 @@ anfs_conf_read() {
 # paths.sh runs it for anfs when sourced; anfs_tool_paths <tool> for the tool. A second call loads
 # nothing new. A line naming an environment-only variable is skipped with one warning.
 # A package hook that needs its tool's setting calls it itself: hooks run inside ppm, which has
-# loaded only anfs's and ppm's (anfs/tsm's TSM_AUTOJOIN: anfs_load_conf tsm).
+# loaded only anfs's and ppm's (anfs/tsm's ANFS_TSM_AUTOJOIN: anfs_load_conf tsm).
 # Usage: anfs_load_conf [tool]
 anfs_load_conf() {
   local tool="${1:-anfs}" file name i dir
@@ -416,13 +422,13 @@ anfs_load_conf() {
       [[ -n "${!name+x}" ]] && continue
       anfs_conf_expand "${_ANFS_CONF_VALUES[$i]}"
       export "$name=$REPLY"
-      ANFS_CONF_LOADED+=" $name"
+      _ANFS_CONF_LOADED+=" $name"
     done
   done
 }
 
 # One setting of another tool, read where that tool's settings are not loaded (a library on the
-# tool's behalf: lease.sh's anfs_space_enabled reads wsm's WSM_ANFS): the environment when it is set and not empty, else <tool>.local.env's line,
+# tool's behalf: lease.sh's anfs_space_enabled reads wsm's ANFS_WSM_ANFS): the environment when it is set and not empty, else <tool>.local.env's line,
 # else <tool>.env's active line, its leading ~ expanded (anfs_conf_expand), into REPLY. 1 and ""
 # when none sets it (a commented default is the caller's to apply). No fork, nothing exported.
 # Usage: anfs_conf_value <tool> <name>
@@ -494,15 +500,15 @@ anfs_spaces_dirs() {
 # A path as a person reads it: the home directory is ~, whether the path spells it as $HOME or
 # as what $HOME resolves to (the tools store canonical paths, and on some machines the two
 # differ). For display only; what is stored is always whole.
-ANFS_HOME_REAL=$(cd -P -- "$HOME" 2>/dev/null && pwd -P) || ANFS_HOME_REAL="$HOME"
+_ANFS_HOME_REAL=$(cd -P -- "$HOME" 2>/dev/null && pwd -P) || _ANFS_HOME_REAL="$HOME"
 anfs_display() { local REPLY; anfs_display_reply "$1"; printf '%s\n' "$REPLY"; }
 
 # anfs_display's, into REPLY (no fork: for a hot path)
 anfs_display_reply() {
   case "$1" in
-    "$HOME"|"$ANFS_HOME_REAL") REPLY="~" ;;
+    "$HOME"|"$_ANFS_HOME_REAL") REPLY="~" ;;
     "$HOME"/*)           REPLY="~/${1#"$HOME"/}" ;;
-    "$ANFS_HOME_REAL"/*) REPLY="~/${1#"$ANFS_HOME_REAL"/}" ;;
+    "$_ANFS_HOME_REAL"/*) REPLY="~/${1#"$_ANFS_HOME_REAL"/}" ;;
     *)                   REPLY="$1" ;;
   esac
 }
@@ -558,7 +564,7 @@ anfs_unit_home_ok() {
 
 # Whether this process may change <what>, a host service or a host-wide resource (a launchd agent
 # or systemd unit, podman's containers, tart's VMs, the tailnet node, HOME's links): yes, unless
-# it runs in a job's sandbox (ANFS_SANDBOX=<job>, agm's dowel, anfs-1v8a2) in the user's own HOME.
+# it runs in a job's sandbox (ANFS_AGM_SANDBOX=<job>, agm's dowel, anfs-1v8a2) in the user's own HOME.
 # The sandbox moves the XDG and ANFS homes into the job, not HOME nor the host, so a change there
 # would replace the live one with the sandbox's environment and the job's code (anfs-xdfw1). A
 # HOME of its own (a test's, under a harness a sandboxed shell started) is no sandbox's: its
@@ -566,9 +572,9 @@ anfs_unit_home_ok() {
 # the one message on stderr, 1. Reads (status, show, logs, lists) and -n never ask. No override:
 # a job's own instances are tailor's (anfs-f0rz0). Usage: anfs_host_ok <what>
 anfs_host_ok() {
-  [[ -n "${ANFS_SANDBOX:-}" ]] || return 0
+  [[ -n "${ANFS_AGM_SANDBOX:-}" ]] || return 0
   _anfs_home_own || return 0
-  echo "anfs: $1 left alone: this shell is in job $ANFS_SANDBOX's sandbox, and that would change the live one, the host's, not the job's. A job's own instances come with tailor (anfs-f0rz0: a job's environment by contribution, ports by the job's number); to change the live one, leave the job first (cd)" >&2
+  echo "anfs: $1 left alone: this shell is in job $ANFS_AGM_SANDBOX's sandbox, and that would change the live one, the host's, not the job's. A job's own instances come with tailor (anfs-f0rz0: a job's environment by contribution, ports by the job's number); to change the live one, leave the job first (cd)" >&2
   return 1
 }
 
@@ -578,9 +584,9 @@ anfs_host_ok() {
 # said in one line, in a job's sandbox in the user's own HOME; 0 anywhere else.
 # Usage: anfs_bus_ok <what> || exit 1
 anfs_bus_ok() {
-  [[ -n "${ANFS_SANDBOX:-}" ]] || return 0
+  [[ -n "${ANFS_AGM_SANDBOX:-}" ]] || return 0
   _anfs_home_own || return 0
-  echo "anfs: $1 refused: this shell is in job $ANFS_SANDBOX's sandbox, whose event log and bus are the job's, so the host's anfsd would never see it; leave the job first (cd)" >&2
+  echo "anfs: $1 refused: this shell is in job $ANFS_AGM_SANDBOX's sandbox, whose event log and bus are the job's, so the host's anfsd would never see it; leave the job first (cd)" >&2
   return 1
 }
 
@@ -590,7 +596,7 @@ anfs_bus_ok() {
 # the line: CLI_TOOL, CLI_COMMAND, CLI_CHANGES, CLI_OPT.
 # Usage: anfs_host_command_ok || exit 1
 anfs_host_command_ok() {
-  [[ -n "${ANFS_SANDBOX:-}" && -n "${CLI_COMMAND:-}" && -n "${CLI_CHANGES[$CLI_COMMAND]:-}" ]] || return 0
+  [[ -n "${ANFS_AGM_SANDBOX:-}" && -n "${CLI_COMMAND:-}" && -n "${CLI_CHANGES[$CLI_COMMAND]:-}" ]] || return 0
   ! ${CLI_OPT[dry-run]:-false} || return 0
   anfs_host_ok "${CLI_TOOL:-anfs} $CLI_COMMAND"
 }
@@ -621,15 +627,15 @@ anfs_unit_dir_prune() {
 }
 
 # anfs's own settings, for every tool (ANFS_*, HOMEBREW_*); the tool's own come with anfs_tool_paths
-[[ -v ANFS_CONF_LOADED ]] || ANFS_CONF_LOADED=""
-export -n ANFS_CONF_LOADED
+[[ -v _ANFS_CONF_LOADED ]] || _ANFS_CONF_LOADED=""
+export -n _ANFS_CONF_LOADED
 anfs_load_conf
 
-# The package root, now that anfs's settings are read (above, at ANFS_BIN_DIR): $HOME when none is
+# The package root, now that anfs's settings are read (above, at _ANFS_BIN_DIR): $HOME when none is
 # set. Under another root the packages' records are the root's: ppm's to say (lib/ppm/installed.sh,
-# ppm_homes). (ANFS_PACKAGE_ROOT_GIVEN: 1 when the environment or a settings file named one, $HOME
+# ppm_homes). (_ANFS_PACKAGE_ROOT_GIVEN: 1 when the environment or a settings file named one, $HOME
 # included: the old layout chosen, which anfs setup keeps)
-ANFS_PACKAGE_ROOT_GIVEN="${ANFS_PACKAGE_ROOT:+1}"
+_ANFS_PACKAGE_ROOT_GIVEN="${ANFS_PACKAGE_ROOT:+1}"
 ANFS_PACKAGE_ROOT="${ANFS_PACKAGE_ROOT:-$HOME}"
 [[ "$ANFS_PACKAGE_ROOT" == / ]] || ANFS_PACKAGE_ROOT="${ANFS_PACKAGE_ROOT%/}"
-ANFS_PACKAGE_BIN="$ANFS_PACKAGE_ROOT/.local/bin"
+_ANFS_PACKAGE_BIN="$ANFS_PACKAGE_ROOT/.local/bin"

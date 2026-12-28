@@ -24,7 +24,7 @@
 #
 # What goes inside (anfs-j9p7): the tool's own sources (the default list's: anfs/anfs, anfs/kernel,
 # anfs/extensions)
-# and, for a machine an organisation defines (pmm says ANFS_MACHINE_SOURCE=lgat: the machine's
+# and, for a machine an organisation defines (pmm says ANFS_PMM_MACHINE_SOURCE=lgat: the machine's
 # organisation), that organisation's sources, by convention; a sources: list replaces the
 # convention. Never another organisation of the host's machine list, and never the person's own
 # (gitsrc_own_repo: the highest-priority organisation of the host's machine.yml a bare name
@@ -61,9 +61,9 @@ source "$_anfs_lib/bash.sh"
 # shellcheck source=/dev/null
 source "$_anfs_lib/paths.sh"
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/log.sh"
+source "$_ANFS_LIB_DIR/log.sh"
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/sources.sh"
+source "$_ANFS_LIB_DIR/sources.sh"
 anfs_gitsrc_env
 
 INSTALLER=https://raw.githubusercontent.com/anfs-io/system/refs/heads/main/install.sh
@@ -168,11 +168,11 @@ guest_sources() {
       host_org "$a" || die "$(basename "$step"): $a is not one of this host's organisations (anfs source ls)"
       GUEST+=("$a")
     done <<< "$USE"
-  elif [[ -n "${ANFS_MACHINE_SOURCE:-}" && "$ANFS_MACHINE_SOURCE" != "$sys" ]]; then
-    if [[ "$ANFS_MACHINE_SOURCE" == "$own" ]]; then
-      echo "anfs: $ANFS_MACHINE_SOURCE is your own organisation: it goes in no VM, so the guest gets the tool's sources only" >&2
+  elif [[ -n "${ANFS_PMM_MACHINE_SOURCE:-}" && "$ANFS_PMM_MACHINE_SOURCE" != "$sys" ]]; then
+    if [[ "$ANFS_PMM_MACHINE_SOURCE" == "$own" ]]; then
+      echo "anfs: $ANFS_PMM_MACHINE_SOURCE is your own organisation: it goes in no VM, so the guest gets the tool's sources only" >&2
     else
-      GUEST+=("$ANFS_MACHINE_SOURCE")
+      GUEST+=("$ANFS_PMM_MACHINE_SOURCE")
     fi
   fi
   return 0
@@ -213,7 +213,7 @@ copied_sources() {
 guest_list() {
   local a o i url last=""
   [[ ${#GUEST[@]} -gt 0 ]] || return 0
-  echo "# written by pmm's anfs provisioner for ${ANFS_MACHINE_NAME:-the image ${ANFS_IMAGE_NAME:-}}: the organisations this guest gets (anfs-j9p7)"
+  echo "# written by pmm's anfs provisioner for ${ANFS_PMM_MACHINE_NAME:-the image ${ANFS_PMM_IMAGE_NAME:-}}: the organisations this guest gets (anfs-j9p7)"
   echo "organizations:"
   while IFS= read -r a; do
     [[ -n "$a" ]] || continue
@@ -265,8 +265,8 @@ case "$verb" in
       while read -r name _ dir; do
         printf '%s %s %s\n' "$name" "$(git -C "$dir" rev-parse HEAD 2>/dev/null || echo -)" \
           "$(git -C "$dir" status --porcelain 2>/dev/null | sha | cut -c1-12)"
-      done < <(copied_sources) > "${ANFS_IMAGE_WORK:?}/sources"
-      echo "$ANFS_IMAGE_WORK/sources"
+      done < <(copied_sources) > "${ANFS_PMM_IMAGE_WORK_DIR:?}/sources"
+      echo "$ANFS_PMM_IMAGE_WORK_DIR/sources"
     fi ;;
   run)
     [[ -f "$step" ]] || die "run <step>"
@@ -274,13 +274,13 @@ case "$verb" in
     m="$MODE"
     gitsrc_collect
     guest_sources
-    user="${ANFS_IMAGE_USER:?}"
+    user="${ANFS_PMM_IMAGE_USER:?}"
     repo=$(repo_id)
     pkgs="" args=""
     while IFS= read -r p; do
       [[ -z "$p" ]] || { pkgs+="${pkgs:+ }$p"; args+=" $(shq "$p")"; }
     done < <(yq -p yaml -o yaml -r '[.packages] | flatten | .[] | select(. != null)' "$step" 2>/dev/null)
-    script="${ANFS_IMAGE_WORK:?}/install.sh"
+    script="${ANFS_PMM_IMAGE_WORK_DIR:?}/install.sh"
     # What starts every install. su -l from a session that is already one gets no new login
     # session, and so no XDG_RUNTIME_DIR: without it a hook finds no systemd user session
     # (anfs/podman's socket), though the user's is running
@@ -290,19 +290,19 @@ case "$verb" in
     case "$m" in
       host)
         # shellcheck disable=SC2086
-        home=$(${ANFS_IMAGE_GUEST_EXEC:?} sh -c "echo ~$user")
+        home=$(${ANFS_PMM_IMAGE_GUEST_EXEC:?} sh -c "echo ~$user")
         [[ "$home" == /* ]] || die "the guest has no user '$user'"
         stage="$home/.local/share/anfs/host-sources"
         while read -r name _ dir; do
           echo "copying source $name"
           gitsrc_subdir "$name"
           # shellcheck disable=SC2086
-          ${ANFS_IMAGE_GUEST_PUSH:?} "$dir" "$stage/$REPLY" || die "copying source $name into the guest failed"
+          ${ANFS_PMM_IMAGE_GUEST_PUSH:?} "$dir" "$stage/$REPLY" || die "copying source $name into the guest failed"
           [[ "$repo" != "$name" ]] || repo="$stage/$REPLY"
         done < <(copied_sources)
         # pushed as root: the copies, and the directories made on the way to them, are the user's
         # shellcheck disable=SC2086
-        $ANFS_IMAGE_GUEST_EXEC chown -R "$user:" "$home/.local"
+        $ANFS_PMM_IMAGE_GUEST_EXEC chown -R "$user:" "$home/.local"
         args=" --sources $(shq "$stage")${repo:+ --repo $(shq "$repo")}$args"
         gl=$(guest_list host "$stage") || exit 1
         {
@@ -324,6 +324,6 @@ case "$verb" in
     srcs+="${gs:+${srcs:+ }$gs}"
     echo "anfs install ($m; sources: ${srcs:-none named}${pkgs:+; $pkgs})"
     # shellcheck disable=SC2086
-    exec ${ANFS_IMAGE_GUEST_EXEC:?} su -l "$user" -c 'bash -l -s' < "$script" ;;
+    exec ${ANFS_PMM_IMAGE_GUEST_EXEC:?} su -l "$user" -c 'bash -l -s' < "$script" ;;
   *) echo "anfs: unknown verb '$verb' (check fingerprint run)" >&2; exit 1 ;;
 esac

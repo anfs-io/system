@@ -4,8 +4,8 @@
 # cloned from a temporary bare repo under the test's directory, so nothing is pushed anywhere else.
 # Run: bats packages/core/tests/push.bats
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
 
 bats_require_minimum_version 1.5.0
 
@@ -26,11 +26,11 @@ setup() {
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$HOME/.local/state"
   export XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run"
   export ANFS_CONFIG_HOME="$XDG_CONFIG_HOME/anfs" ANFS_DATA_HOME="$XDG_DATA_HOME/anfs"
-  export ANFS_CACHE_HOME="$XDG_CACHE_HOME/anfs" ANFS_STATE_HOME="$XDG_STATE_HOME/anfs" ANFS_SOURCES_HOME="$SOURCES"
-  export WSM_CONFIG_HOME="$XDG_CONFIG_HOME/anfs/tools/wsm" WSM_DATA_HOME="$XDG_DATA_HOME/anfs/tools/wsm" WSM_CACHE_HOME="$XDG_CACHE_HOME/anfs/tools/wsm"
-  export WSM_STATE_HOME="$XDG_STATE_HOME/anfs/tools/wsm" ANFSD_STATE_HOME="$XDG_STATE_HOME/anfs/tools/anfsd"
+  export ANFS_CACHE_HOME="$XDG_CACHE_HOME/anfs" ANFS_STATE_HOME="$XDG_STATE_HOME/anfs" _ANFS_SOURCES_DIR="$SOURCES"
+  export ANFS_WSM_CONFIG_HOME="$XDG_CONFIG_HOME/anfs/tools/wsm" ANFS_WSM_DATA_HOME="$XDG_DATA_HOME/anfs/tools/wsm" ANFS_WSM_CACHE_HOME="$XDG_CACHE_HOME/anfs/tools/wsm"
+  export ANFS_WSM_STATE_HOME="$XDG_STATE_HOME/anfs/tools/wsm" ANFS_ANFSD_STATE_HOME="$XDG_STATE_HOME/anfs/tools/anfsd"
   mkdir -p -m 700 "$XDG_RUNTIME_DIR"
-  export ANFS_LOG=off ANFS_TABLE=tsv GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+  export ANFS_LOG=off _ANFS_TABLE=tsv GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
   export ANFS_GITHUB="file://$T/remotes"
 }
@@ -175,7 +175,7 @@ calls() { wc -l < "$T/$1.calls" | tr -d ' '; }
   commits moved 1
   git -C "$T/work/moved" commit -q --allow-empty -m theirs
   git -C "$T/work/moved" push -q "$T/remotes/moved/.anfs" main
-  ANFS_TABLE= run --separate-stderr "$ANFS" source push a/anfs moved/anfs --json </dev/null
+  _ANFS_TABLE= run --separate-stderr "$ANFS" source push a/anfs moved/anfs --json </dev/null
   [ "$status" -eq 1 ]
   [ "$output" = '[{"source":"a/anfs","status":"pushed 1","branch":"main","upstream":"origin/main","commits":"1","error":null},{"source":"moved/anfs","status":"rejected","branch":"main","upstream":"origin/main","commits":"1","error":"! [rejected] main -> main (fetch first)"}]' ]
 }
@@ -194,7 +194,7 @@ calls() { wc -l < "$T/$1.calls" | tr -d ' '; }
   source_of a
   commits a 1
   pre_push_refuses a
-  ANFS_TABLE= run --separate-stderr "$ANFS" source push a/anfs --json </dev/null
+  _ANFS_TABLE= run --separate-stderr "$ANFS" source push a/anfs --json </dev/null
   [ "$status" -eq 1 ]
   [ "$output" = '[{"source":"a/anfs","status":"rejected","branch":"main","upstream":"origin/main","commits":"1","error":"error: refused by the hook"}]' ] || { echo "$output"; false; }
   [ "$(calls a)" = 1 ]

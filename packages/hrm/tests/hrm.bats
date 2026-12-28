@@ -35,7 +35,7 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
   [ "${lines[2]}" = $'acme/kwells\tok\tKim Wells\tconsultant\t0' ]
   run hrm ls --level=consultant
   [ "$output" = $'acme/kwells\tok\tKim Wells\tconsultant\t0' ]
-  ANFS_TABLE=aligned run hrm ls
+  _ANFS_TABLE=aligned run hrm ls
   [[ "${lines[0]}" == PERSON*STATUS*NAME*LEVEL*SEATS ]]
   (( $(widest) <= 80 ))
 }
@@ -149,15 +149,15 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
   [ ! -e "$ACME/people/lee" ]
 }
 
-@test "HRM_LEVELS: the levels are a setting, the first the default" {
-  echo 'HRM_LEVELS="guest staff"' > "$HOME/.config/anfs/tools/hrm/hrm.local.env"
+@test "ANFS_HRM_LEVELS: the levels are a setting, the first the default" {
+  echo 'ANFS_HRM_LEVELS="guest staff"' > "$HOME/.config/anfs/tools/hrm/hrm.local.env"
   run hrm create lee
   [ "$status" -eq 0 ]
   [ "$(yq -r '.level' "$ACME/people/lee/person.yml")" = guest ]
   run hrm ls --json
   [ "$(jq_ '.[] | select(.handle == "kwells") | .level')" = guest ]
   run hrm config list
-  [[ "$output" == *HRM_LEVELS*"guest staff"* ]]
+  [[ "$output" == *ANFS_HRM_LEVELS*"guest staff"* ]]
 }
 
 @test "another of the organisation's sources (acme/hr): its records are the organisation's (acme/<handle>); add --source writes there" {

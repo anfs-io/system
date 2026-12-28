@@ -7,10 +7,10 @@
 # shows on the next request (views/; for the rest: pcm down ui && pcm up ui). It reaches the tools
 # through the toolkit API: container.yml's toolkit: write has pcm add ANFS_RPC_URL (and on macOS
 # ANFS_RPC_TOKEN, or on Linux the socket's mount). It hears what changes from the bus (anfs/nats,
-# anfs/anfsd) as its reader user: the address is ANFS_UI_BUS_URL, the password anfs/nats's own file,
+# anfs/anfsd) as its reader user: the address is _ANFS_UI_BUS_URL, the password anfs/nats's own file,
 # mounted read-only (never in the environment, the image or a log); Events reads the event log's
 # files, mounted read-only, at start. Help (/help) reads core's docs/ from the
-# installed core, mounted read-only at ANFS_UI_DOCS_DIR (pcm's rules: no `..` from this directory,
+# installed core, mounted read-only at _ANFS_UI_DOCS_DIR (pcm's rules: no `..` from this directory,
 # so the source's path under the anfs data home, as the bus's and the event log's are), and beside
 # them the kernel's reserved-names (the words no organisation may be called). The bus is
 # a dependency:
@@ -40,12 +40,12 @@ services:
       ANFS_UI_PORT: "${ANFS_UI_PORT}"
       ANFS_UI_HOSTS: "${ANFS_UI_HOSTS}"
       ANFS_UI_REMOTE_ACTIONS: "${ANFS_UI_REMOTE_ACTIONS}"
-      ANFS_BUS_URL: "${ANFS_UI_BUS_URL}"
+      ANFS_BUS_URL: "${_ANFS_UI_BUS_URL}"
       ANFS_BUS_PASSWORD_FILE: /run/secrets/anfs-bus-reader
       # The event log (Events reads it at start, then follows the bus): the host's, read-only
-      ANFS_UI_EVENTS_DIR: /events
+      _ANFS_UI_EVENTS_DIR: /events
       # core's docs (Help): the installed core's, read-only
-      ANFS_UI_DOCS_DIR: /core/docs
+      _ANFS_UI_DOCS_DIR: /core/docs
       # Traces and the request log to the telemetry stack (an OTLP collector), off while
       # empty; errors to GlitchTip (anfs/glitchtip), off while empty. Neither an x-pcm.depends_on:
       # that would start them with the ui. README: Telemetry.
@@ -59,7 +59,7 @@ services:
       ANFS_UI_GLITCHTIP_URL: "${ANFS_UI_GLITCHTIP_URL}"
       # The fleet's ui (anfs-k61py: System's content), as the browser reaches it: Home's link and
       # /admin/system go there; empty, neither
-      ANFS_UI_FLEET_URL: "${ANFS_UI_FLEET_URL}"
+      _ANFS_UI_FLEET_URL: "${_ANFS_UI_FLEET_URL}"
     ports:
       - "${ANFS_UI_BIND}:${ANFS_UI_PORT}:9292"
     volumes:

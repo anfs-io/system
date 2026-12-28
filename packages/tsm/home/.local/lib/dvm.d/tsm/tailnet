@@ -11,14 +11,14 @@
 # refused (its status and message said). It never runs tailscale up, set or serve.
 #
 # The credential is a Tailscale API access token (tskey-api-...): TS_API_KEY in the environment,
-# else `$TSM_SECRETS_CMD get TS_API_KEY` run in ~/.config/tailscale (tsm.env's setting, from the
+# else `$ANFS_TSM_SECRETS_CMD get TS_API_KEY` run in ~/.config/tailscale (tsm.env's setting, from the
 # environment, else `tsm config get`). It is given to
-# curl on stdin (a config, never argv) and never printed. TSM_API_URL (tests) overrides the API.
+# curl on stdin (a config, never argv) and never printed. _TSM_API_URL (tests) overrides the API.
 
 set -uo pipefail
 
-TSM_TAILSCALE_HOME="${TSM_TAILSCALE_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}/tailscale}"
-API="${TSM_API_URL:-https://api.tailscale.com/api/v2}"
+ANFS_TSM_TAILSCALE_DIR="${ANFS_TSM_TAILSCALE_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/tailscale}"
+API="${_TSM_API_URL:-https://api.tailscale.com/api/v2}"
 
 say() { printf 'tailnet: %s\n' "$*" >&2; }
 
@@ -44,13 +44,13 @@ facts() {
 api_key() {
   KEY="${TS_API_KEY:-}"
   if [[ -z "$KEY" ]]; then
-    local sc="${TSM_SECRETS_CMD:-}"
-    [[ -n "$sc" ]] || sc=$(tsm config get TSM_SECRETS_CMD 2>/dev/null) || sc=""
+    local sc="${ANFS_TSM_SECRETS_CMD:-}"
+    [[ -n "$sc" ]] || sc=$(tsm config get ANFS_TSM_SECRETS_CMD 2>/dev/null) || sc=""
     if [[ -n "$sc" ]] && command -v "$sc" >/dev/null 2>&1; then
-      KEY=$(cd "$TSM_TAILSCALE_HOME" 2>/dev/null && "$sc" get TS_API_KEY 2>/dev/null) || KEY=""
+      KEY=$(cd "$ANFS_TSM_TAILSCALE_DIR" 2>/dev/null && "$sc" get TS_API_KEY 2>/dev/null) || KEY=""
     fi
   fi
-  [[ -n "$KEY" ]] || { say "no Tailscale API key: export TS_API_KEY, or keep it in the secrets tool as TS_API_KEY (TSM_SECRETS_CMD; tsm help prereqs)"; exit 69; }
+  [[ -n "$KEY" ]] || { say "no Tailscale API key: export TS_API_KEY, or keep it in the secrets tool as TS_API_KEY (ANFS_TSM_SECRETS_CMD; tsm help prereqs)"; exit 69; }
   [[ "$KEY" == tskey-api-* ]] || { say "TS_API_KEY is not an API access token (tskey-api-...)"; exit 69; }
 }
 

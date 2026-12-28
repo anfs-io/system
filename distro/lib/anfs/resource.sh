@@ -25,7 +25,7 @@
 #   anfs_res_parse <kind> <address>
 #       into ANFS_RES_HOW (link: a source's | address: outside), _NAME, _ADDR (canonical:
 #       <source>/<name> for a link), _SRC and _DIR (link), _REPO (address), _SHADOWED (the lower
-#       sources with that name, space-separated); 1 with ANFS_RES_ERR when it names nothing
+#       sources with that name, space-separated); 1 with _ANFS_RES_ERR when it names nothing
 #   anfs_res_list <kind> [org...]
 #       every source's resource, "<org>|<name>|<dir>" in priority order (a name a higher
 #       source has too is listed again: shadowed)
@@ -33,12 +33,12 @@
 #   Both keep the caller's anfs_sources (ANFS_SRC_*): a tool with its own kind loaded may ask.
 #
 # Live links. A source's resource is linked as its whole directory, one relative link (absolute
-# with ANFS_LINK_ABSOLUTE, link.sh), at <place>/<name> in each place the tool says; never copied. Editing it in the source changes every
+# with _ANFS_LINK_ABSOLUTE, link.sh), at <place>/<name> in each place the tool says; never copied. Editing it in the source changes every
 # install at once.
 #
 #   anfs_res_link <name> <dir> <place>...
 #       link <dir> at each <place>/<name>; a dangling link there is replaced, and with
-#       ANFS_LINK_ABSOLUTE a relative one to <dir> (rewritten absolute). ANFS_RES_MADE (the
+#       _ANFS_LINK_ABSOLUTE a relative one to <dir> (rewritten absolute). ANFS_RES_MADE (the
 #       links made), ANFS_RES_BLOCKED ("<link>\t<state>"); 1 when something is in the way
 #   anfs_res_link_state <name> <dir> <place>...
 #       ok, partial (a later place lacks it), missing, replaced (something else at the first
@@ -56,7 +56,7 @@
 #
 #   anfs_res_claim
 #       the caller's --by (cli.sh's CLI_OPT[by]) into ANFS_RES_CLAIM, manual when not given; 2
-#       with ANFS_RES_ERR, a usage message, when it is not one claim word
+#       with _ANFS_RES_ERR, a usage message, when it is not one claim word
 #   anfs_res_rec_rows <file> <key> [full]
 #       "<address>|<name>|<how>|<dir or repo>|<by csv>", with full also "|<asked csv>|<ref>"
 #   anfs_res_rec_get <file> <key> <address>      its row; 1 when there is none
@@ -98,15 +98,15 @@ _anfs_res_known() {
 }
 
 _anfs_res_link_lib() {
-  declare -F anfs_link_one >/dev/null || . "$ANFS_LIB_DIR/link.sh"
+  declare -F anfs_link_one >/dev/null || . "$_ANFS_LIB_DIR/link.sh"
 }
 _anfs_res_record_lib() {
-  declare -F anfs_record_write >/dev/null || . "$ANFS_LIB_DIR/record.sh"
+  declare -F anfs_record_write >/dev/null || . "$_ANFS_LIB_DIR/record.sh"
 }
 
 # The caller's ANFS_SRC_* (its own kind loaded) survive a call that loads <kind>'s
 _anfs_res_keep_sources() {
-  local f="$1" rc=0 kind="$ANFS_SRC_KIND"
+  local f="$1" rc=0 kind="$_ANFS_SRC_KIND"
   shift
   local -a names=("${ANFS_SRC_NAMES[@]}") dirs=("${ANFS_SRC_DIRS[@]}")
   local -a kdirs=("${ANFS_SRC_KDIRS[@]}") resolve=("${ANFS_SRC_RESOLVE[@]}")
@@ -115,7 +115,7 @@ _anfs_res_keep_sources() {
   ANFS_SRC_SOURCES=("${srcs[@]}") ANFS_SRC_MOUNTS=("${mounts[@]}")
   ANFS_SRC_NAMES=("${names[@]}") ANFS_SRC_DIRS=("${dirs[@]}")
   ANFS_SRC_KDIRS=("${kdirs[@]}") ANFS_SRC_RESOLVE=("${resolve[@]}")
-  ANFS_SRC_KIND="$kind"
+  _ANFS_SRC_KIND="$kind"
   return $rc
 }
 
@@ -124,12 +124,12 @@ _anfs_res_keep_sources() {
 # A resource's matches (resolve.sh's anfs_find, the type's marker, one-segment names):
 # "index<TAB>source<TAB>dir" per source that has <spec>, highest first
 _anfs_res_find() {
-  ANFS_RESOLVE_MARKER="${_ANFS_RES_MARKER[$1]}" ANFS_NAME_NEST=false anfs_find "$1" "$2"
+  _ANFS_RESOLVE_MARKER="${_ANFS_RES_MARKER[$1]}" _ANFS_NAME_NEST=false anfs_find "$1" "$2"
 }
 
 # The same into ANFS_FOUND (anfs_find_into: no subshell)
 _anfs_res_find_into() {
-  ANFS_RESOLVE_MARKER="${_ANFS_RES_MARKER[$1]}" ANFS_NAME_NEST=false anfs_find_into "$1" "$2"
+  _ANFS_RESOLVE_MARKER="${_ANFS_RES_MARKER[$1]}" _ANFS_NAME_NEST=false anfs_find_into "$1" "$2"
 }
 
 # Existing directory <dir>'s physical path into REPLY, in this shell and back (no subshell); 1
@@ -153,10 +153,10 @@ _anfs_res_in_source() {
 }
 
 # The highest-priority source with <name>, into ANFS_RES_SRC and _DIR; the lower ones into
-# ANFS_RES_SHADOWED
+# _ANFS_RES_SHADOWED
 _anfs_res_by_name() {
   local i src d line ANFS_FOUND
-  ANFS_RES_SRC="" ANFS_RES_DIR="" ANFS_RES_SHADOWED=""
+  ANFS_RES_SRC="" ANFS_RES_DIR="" _ANFS_RES_SHADOWED=""
   _anfs_res_find_into "$1" "$2" || true
   for line in "${ANFS_FOUND[@]}"; do
     IFS=$'\t' read -r i src d <<< "$line"
@@ -165,7 +165,7 @@ _anfs_res_by_name() {
       _anfs_res_physical "$d" || return 1
       ANFS_RES_DIR="$REPLY"
     else
-      ANFS_RES_SHADOWED+="${ANFS_RES_SHADOWED:+ }$src"
+      _ANFS_RES_SHADOWED+="${_ANFS_RES_SHADOWED:+ }$src"
     fi
   done
   [[ -n "$ANFS_RES_SRC" ]]
@@ -207,18 +207,18 @@ anfs_res_list() { _anfs_res_keep_sources _anfs_res_list "$@"; }
 _anfs_res_parse() {
   local kind="$1" a="$2" first rest name="" word tool _ANFS_RES_M
   ANFS_RES_HOW="" ANFS_RES_NAME="" ANFS_RES_ADDR="" ANFS_RES_SRC="" ANFS_RES_DIR=""
-  ANFS_RES_REPO="" ANFS_RES_SHADOWED="" ANFS_RES_ERR=""
-  _anfs_res_known "$kind" || { ANFS_RES_ERR="not a declared resource type: '$kind'"; return 1; }
+  ANFS_RES_REPO="" _ANFS_RES_SHADOWED="" _ANFS_RES_ERR=""
+  _anfs_res_known "$kind" || { _ANFS_RES_ERR="not a declared resource type: '$kind'"; return 1; }
   word="${_ANFS_RES_WORD[$kind]}" tool="${_ANFS_RES_TOOL[$kind]}"
   if [[ -z "$a" || "$a" == *[[:space:]]* ]]; then
-    ANFS_RES_ERR="not a $word address: '$a'"
+    _ANFS_RES_ERR="not a $word address: '$a'"
     return 1
   fi
   anfs_sources "$kind"
   # A bare name: the highest-priority source's
   if [[ "$a" != */* && "$a" != *:* ]]; then
     if [[ "$a" == . || "$a" == .. ]] || ! _anfs_res_by_name "$kind" "$a"; then
-      ANFS_RES_ERR="no source has a $word '$a' (anfs source list)"
+      _ANFS_RES_ERR="no source has a $word '$a' (anfs source list)"
       return 1
     fi
     ANFS_RES_HOW=link ANFS_RES_NAME="$a" ANFS_RES_ADDR="$ANFS_RES_SRC/$a"
@@ -228,7 +228,7 @@ _anfs_res_parse() {
   first="${a%%/*}" rest="${a#*/}"
   if [[ "$a" != *:* && "$rest" != */* && -n "$rest" ]] && anfs_is_source "$first"; then
     if ! _anfs_res_in_source "$kind" "$first" "$rest"; then
-      ANFS_RES_ERR="no $word '$rest' in $first"
+      _ANFS_RES_ERR="no $word '$rest' in $first"
       return 1
     fi
     ANFS_RES_HOW=link ANFS_RES_NAME="$rest" ANFS_RES_SRC="$first" ANFS_RES_ADDR="$a"
@@ -238,9 +238,9 @@ _anfs_res_parse() {
     # the others, in bash (no fork: wsm ls parses every space's skills)
     local -a _sh=()
     local _s
-    read -ra _sh <<< "$ANFS_RES_SHADOWED"
-    ANFS_RES_SHADOWED=""
-    for _s in "${_sh[@]}"; do [[ "$_s" == "$first" ]] || ANFS_RES_SHADOWED+="${ANFS_RES_SHADOWED:+ }$_s"; done
+    read -ra _sh <<< "$_ANFS_RES_SHADOWED"
+    _ANFS_RES_SHADOWED=""
+    for _s in "${_sh[@]}"; do [[ "$_s" == "$first" ]] || _ANFS_RES_SHADOWED+="${_ANFS_RES_SHADOWED:+ }$_s"; done
     return 0
   fi
   # Outside any source: <repo>[:<name>], the name after the last : when it holds no /
@@ -249,18 +249,18 @@ _anfs_res_parse() {
     name="${a##*:}" ANFS_RES_REPO="${a%:*}"
   fi
   if [[ -z "$ANFS_RES_REPO" || "$ANFS_RES_REPO" == */ ]]; then
-    ANFS_RES_ERR="not a $word address: '$a'"
+    _ANFS_RES_ERR="not a $word address: '$a'"
     return 1
   fi
   # The interception: the repo is a source's, or the name is one a source has
   if _anfs_res_repo_source "$ANFS_RES_REPO"; then
     local src="$ANFS_RES_SRC"
     if [[ -z "$name" ]]; then
-      ANFS_RES_ERR="$a is the source $src: name its $kind ($src/<name>, or $tool install $src/)"
+      _ANFS_RES_ERR="$a is the source $src: name its $kind ($src/<name>, or $tool install $src/)"
       return 1
     fi
     if ! _anfs_res_in_source "$kind" "$src" "$name"; then
-      ANFS_RES_ERR="no $word '$name' in $src (the source $a names)"
+      _ANFS_RES_ERR="no $word '$name' in $src (the source $a names)"
       return 1
     fi
     ANFS_RES_HOW=link ANFS_RES_NAME="$name" ANFS_RES_SRC="$src" ANFS_RES_ADDR="$src/$name" ANFS_RES_REPO=""
@@ -270,7 +270,7 @@ _anfs_res_parse() {
     ANFS_RES_HOW=link ANFS_RES_NAME="$name" ANFS_RES_ADDR="$ANFS_RES_SRC/$name" ANFS_RES_REPO=""
     return 0
   fi
-  ANFS_RES_SRC="" ANFS_RES_DIR="" ANFS_RES_SHADOWED=""
+  ANFS_RES_SRC="" ANFS_RES_DIR="" _ANFS_RES_SHADOWED=""
   ANFS_RES_HOW=address ANFS_RES_NAME="${name:-*}" ANFS_RES_ADDR="$a"
 }
 
@@ -315,7 +315,7 @@ anfs_res_link() {
     # A dangling link (the resource moved or gone) is replaced
     if [[ "$st" == wrong && ! -e "$l" ]]; then rm -f -- "$l"; st=missing; fi
     # The right one, relative, where links are absolute: written again
-    if [[ "$st" == ok && "${ANFS_LINK_ABSOLUTE:-}" == true && "$(readlink -- "$l")" != /* ]]; then
+    if [[ "$st" == ok && "${_ANFS_LINK_ABSOLUTE:-}" == true && "$(readlink -- "$l")" != /* ]]; then
       rm -f -- "$l"; st=missing
     fi
     case "$st" in
@@ -371,8 +371,8 @@ anfs_res_unlink() {
       own=$(anfs_link_owner "$l") || continue
       [[ "$own" == */"$kind"/"$name" ]] || continue
     fi
-    # ANFS_RES_DRY=true: the links it would take, none taken (a remove's -n)
-    if [[ "${ANFS_RES_DRY:-false}" == true ]]; then ANFS_RES_GONE+=("$l")
+    # _ANFS_RES_DRY=true: the links it would take, none taken (a remove's -n)
+    if [[ "${_ANFS_RES_DRY:-false}" == true ]]; then ANFS_RES_GONE+=("$l")
     else rm -f -- "$l" && ANFS_RES_GONE+=("$l"); fi
   done
   return 0
@@ -385,15 +385,15 @@ ANFS_RES_BY_CANON='map(sub("^hand$"; "manual")) | unique'
 
 ANFS_RES_CLAIM=manual
 anfs_res_claim() {
-  ANFS_RES_CLAIM=manual ANFS_RES_ERR=""
+  ANFS_RES_CLAIM=manual _ANFS_RES_ERR=""
   [[ -n "${CLI_OPT[by]+x}" ]] || return 0
   if [[ -z "${CLI_OPT[by]}" ]]; then
-    ANFS_RES_ERR="--by takes a claim, a non-empty label"
+    _ANFS_RES_ERR="--by takes a claim, a non-empty label"
     return 2
   fi
   _anfs_res_record_lib
   if ! _anfs_record_word "${CLI_OPT[by]}" 2>/dev/null; then
-    ANFS_RES_ERR="--by takes one word (letters, digits, : / . _ @ + -), not '${CLI_OPT[by]}'"
+    _ANFS_RES_ERR="--by takes one word (letters, digits, : / . _ @ + -), not '${CLI_OPT[by]}'"
     return 2
   fi
   ANFS_RES_CLAIM="${CLI_OPT[by]}"

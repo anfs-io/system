@@ -7,7 +7,7 @@
 bats_require_minimum_version 1.5.0
 
 setup() {
-  unset ANFS_SCOPE ANFS_SCOPE_RUN ANFS_SOURCES_HOME ANFS_JOB ANFS_JOB_SAID
+  unset ANFS_SCOPE ANFS_SCOPE_RUN _ANFS_SOURCES_DIR ANFS_JOB _ANFS_JOB_SAID
   unset ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_CACHE_HOME ANFS_STATE_HOME ANFS_JSON ANFS_QUIET
   T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
   export HOME="$T/home" XDG_CONFIG_HOME="$T/home/.config" XDG_DATA_HOME="$T/home/.local/share"
@@ -27,7 +27,7 @@ setup() {
   source "$LIB/scope.sh"
 }
 
-at() { anfs_scope_at "$1" && echo "$ANFS_SCOPE_ORG|$ANFS_SCOPE_SPACE"; }
+at() { anfs_scope_at "$1" && echo "$ANFS_SCOPE_ORG|$_ANFS_SCOPE_SPACE"; }
 
 @test "scope_at: the tree, a sub-space, a job, a source checkout (through its link); none outside" {
   [ "$(at "$SPACES")" = "acme|acme" ]
@@ -79,7 +79,7 @@ at() { anfs_scope_at "$1" && echo "$ANFS_SCOPE_ORG|$ANFS_SCOPE_SPACE"; }
   anfs_scope_name ops known && [ "$REPLY" = acme/ops ]
   anfs_scope_name acme known && [ "$REPLY" = acme ]
   run anfs_scope_name nope known; [ "$status" -eq 3 ]
-  anfs_scope_name nope known || [ "$ANFS_SCOPE_TRIED" = "acme/tech/nope, acme/nope" ]
+  anfs_scope_name nope known || [ "$_ANFS_SCOPE_TRIED" = "acme/tech/nope, acme/nope" ]
   anfs_scope_levels; [ "${ANFS_SCOPE_LEVELS[*]}" = "acme/tech acme" ]
 }
 

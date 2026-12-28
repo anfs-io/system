@@ -27,13 +27,13 @@
 # not a directory; a files: entry that is a directory; a directory link inside another, a platform
 # entry or a files: entry inside a directory link; the same path twice; an unknown platform or
 # platforms: []; a map with both path and src or neither, or another key; a kind the tool does not
-# take (ANFS_MF_KINDS, default "dir path src file": each tool says which it accepts).
+# take (_ANFS_MF_KINDS, default "dir path src file": each tool says which it accepts).
 #
 #   anfs_manifest_read  <yml>...       one yq over all of them (one at a time only if that fails);
 #                                      rows "<i>\t<kind>\t<path>\t<dest>\t<platforms csv>", <i> the
 #                                      yml's index, <kind> dir|path|src|file (src: <path> is the src
 #                                      as written), or "<i>\terror\t<message>"; with
-#                                      ANFS_MF_YQ_EXTRA, that expression's lines too, which must
+#                                      _ANFS_MF_YQ_EXTRA, that expression's lines too, which must
 #                                      start "<fileIndex>\x1fX\x1f", as "<i>\textra\t<the rest>"
 #   anfs_manifest_plan  <rows> <tree> <platform> [files-file]
 #                                      the plan input for one manifest's rows (the <i> column is not
@@ -74,7 +74,7 @@ _anfs_mf_expr_reply() {
   e="$e, (select(.links | tag == \"!!seq\") | .links[] | $REPLY)"
   _anfs_mf_entry_reply F
   e="$e, (select(.files | tag == \"!!seq\") | .files[] | $REPLY)"
-  [ -z "${ANFS_MF_YQ_EXTRA:-}" ] || e="$e, $ANFS_MF_YQ_EXTRA"
+  [ -z "${_ANFS_MF_YQ_EXTRA:-}" ] || e="$e, $_ANFS_MF_YQ_EXTRA"
   REPLY="$e"
 }
 
@@ -215,7 +215,7 @@ anfs_manifest_plan() {
 ' tab='	'
   local line kind p dest pcsv i c x seen="$nl" dirs="" inside="" offp="" excl="$nl" kinds what
   ANFS_MF_LINKS="" ANFS_MF_SRCS="" ANFS_MF_COPIES="" ANFS_MF_OFF="" ANFS_MF_DIRS="" ANFS_MF_ERR="" ANFS_MF_INVALID=""
-  kinds=" ${ANFS_MF_KINDS:-dir path src file} "
+  kinds=" ${_ANFS_MF_KINDS:-dir path src file} "
 
   while IFS= read -r line; do
     [ -n "$line" ] || continue
@@ -365,11 +365,11 @@ _anfs_mf_src() {
   case "$src" in
     /*) ;;
     *)
-      if [ -z "${ANFS_MF_SRC_BASE:-}" ]; then
+      if [ -z "${_ANFS_MF_SRC_BASE:-}" ]; then
         _anfs_mf_bad "$d" "$raw" "a src: here is absolute, or starts with ~ or a variable"
         return 1
       fi
-      src="$ANFS_MF_SRC_BASE/$src"
+      src="$_ANFS_MF_SRC_BASE/$src"
       ;;
   esac
   _anfs_link_norm "$src"

@@ -12,7 +12,7 @@
 #
 # Exit codes: 0 done; 1 not found (no such item, unit), a refusal, or validate's fail; 64 usage;
 # 69 unavailable; 73 exists; 75 the item changed since it was read; 77 refused (verify under
-# DSM_AGENT); dsm's code when dsm fails.
+# ANFS_ACTOR); dsm's code when dsm fails.
 set -euo pipefail
 # lib/anfs: ANFS_LIB when set, else the installed anfs's: <prefix>/lib/anfs beside the anfs on PATH,
 # <prefix>/bin/anfs, its links followed until one has it (core AGENTS.md, "Where the library is")
@@ -37,11 +37,11 @@ source "$_anfs_lib/bash.sh"
 source "$_anfs_lib/paths.sh"
 for _wim_lib in log cli table files kinds; do
   # shellcheck source=/dev/null
-  source "$ANFS_LIB_DIR/$_wim_lib.sh"
+  source "$_ANFS_LIB_DIR/$_wim_lib.sh"
 done
 unset _wim_lib
 # shellcheck source=/dev/null
-[[ ! -f "$ANFS_LIB_DIR/config.sh" ]] || source "$ANFS_LIB_DIR/config.sh"
+[[ ! -f "$_ANFS_LIB_DIR/config.sh" ]] || source "$_ANFS_LIB_DIR/config.sh"
 # The library: beside this script (<home>/.local/bin/wim and <home>/.local/lib/wim, installed or
 # in the package), else the installed one
 WIM_LIB="${BASH_SOURCE[0]%/bin/wim}/lib/wim"
@@ -101,12 +101,12 @@ documents naming it: path, type, date, status, title, description,
 relation), body and sections (the body's ## sections as text, by heading:
 spec, plan, tasks, log, ...), fields (the front matter); a unit's catalog,
 features (its rows: wim feature list has every column), items, documents
-and body. url: its page in the anfs ui (DSM_UI_URL; a catalog's row: its
+and body. url: its page in the anfs ui (ANFS_DSM_UI_URL; a catalog's row: its
 unit's page); --url prints only that. An id of another store on the machine
 (by its prefix, or <store id>:<id>) is read from that store. refs: what it
 names, backlinks: what names it (dsm record show's, FORMAT.md 2.11).
 version: an item's file's blob, what update --if takes." --arg "ref" \
-  --opt "--url: Print only its link in the anfs ui (DSM_UI_URL)" \
+  --opt "--url: Print only its link in the anfs ui (ANFS_DSM_UI_URL)" \
   --opt "--source dir: The source (default: the current directory's project's)" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
   --opt "--space id: The source: this wsm space's document store" \
@@ -191,7 +191,7 @@ cli_cmd "unit render" "Rewrite each unit's generated list of its items (## Items
 
 cli_cmd "item create" "A new item with a fresh id: items/<id>-<slug>.md
 
-Prints its path, then its link in the anfs ui when DSM_UI_URL is set
+Prints its path, then its link in the anfs ui when ANFS_DSM_UI_URL is set
 (--json: id, path, url). Commit it with your paths (Dsm-Item: <id>), or --commit.
 An active item is given an alias (FORMAT.md 2.4): a word of dsm's list no
 active item has, unless --alias gives one; one another active item has (or an
@@ -272,7 +272,7 @@ names it." \
   --example "wim promote 'crm#deal-outcome'"
 cli_cmd "item verify" "Record the person's review of an item: verified: {by, at}
 
-The person's, never an agent's (refused under DSM_AGENT, 77): a report
+The person's, never an agent's (refused under ANFS_ACTOR, 77): a report
 marks a claim resting on a document an agent generated and nobody verified
 since (FORMAT.md 2.1). One commit, as update's." \
   --arg "id" "${_WIM_WRITE_OPTS[@]}" \
@@ -337,7 +337,7 @@ cmd_graph_show() {
   _gr_cmd_graph "$@"
 }
 cmd_validate() {
-  declare -F anfs_validate_run >/dev/null || source "$ANFS_LIB_DIR/validate.sh"
+  declare -F anfs_validate_run >/dev/null || source "$_ANFS_LIB_DIR/validate.sh"
   anfs_validate_run kind:store "$@"
 }
 cli_validate_store() { _wim_lint_lib; _wim_validate_store "$@"; }

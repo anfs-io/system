@@ -64,11 +64,11 @@ machine() {
   [ "$(jf "$output" '[.refs[] | .id + "@" + .store] | join(",")')" = "alp-a1a1@alp" ]
   [ "$(jf "$output" '[.backlinks[] | .id + "@" + .store] | join(",")')" = "alp-a1a1@alp" ]
   # the text, and each link to the ui names its store
-  DSM_UI_URL=http://ui.test run dsm show alp-a1a1 --repo alpha/docs
+  ANFS_DSM_UI_URL=http://ui.test run dsm show alp-a1a1 --repo alpha/docs
   [[ "$output" == *$'References:\n  - bet-b1b1  (bet, refs: Beta plan)'* ]]
   [[ "$output" == *"  - dup-0001  (dup, prose, ambiguous prefix: Gamma one)"* ]]
   [[ "$output" == *$'Backlinks:\n  - alp-a2a2  (alp, link: Alpha follow-up)'* ]]
-  DSM_UI_URL=http://ui.test run dsm show alp-a1a1 --repo alpha/docs --json
+  ANFS_DSM_UI_URL=http://ui.test run dsm show alp-a1a1 --repo alpha/docs --json
   [ "$(jf "$output" '[.refs[0].url, .backlinks[1].url] | join(",")')" = "http://ui.test/beta/items/bet-b1b1,http://ui.test/beta/items/bet-b1b1" ]
 }
 

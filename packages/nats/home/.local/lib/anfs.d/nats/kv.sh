@@ -23,9 +23,9 @@
 #                                        exits (anfs_on_exit)
 #
 # The connection: NATS's port and <owner>'s password from ~/.local/state/anfs/tools/nats (port, users/<owner>,
-# anfs/nats's), the nats CLI anfs/nats links (ANFS_KV_NATS names another: tests), never a context
+# anfs/nats's), the nats CLI anfs/nats links (_ANFS_NATS_KV names another: tests), never a context
 # of the person's (--no-context), the password in the environment only, a timeout of
-# ANFS_KV_TIMEOUT (3s). Functions and variables only, the bash floor; needs paths.sh.
+# ANFS_NATS_KV_TIMEOUT (3s). Functions and variables only, the bash floor; needs paths.sh.
 
 [[ -z "${_ANFS_KV_SH:-}" ]] || return 0
 _ANFS_KV_SH=1
@@ -39,17 +39,17 @@ ANFS_KV_BUCKET_ARGS=(--history=1 --storage=file --max-bucket-size=8MiB --max-val
 _anfs_kv_conn() {
   local owner="$1" port pw
   ANFS_KV_ERR="" ANFS_KV_ENV=() ANFS_KV_BIN=""
-  [[ -n "${NATS_STATE_HOME:-}" ]] || anfs_tool_paths nats
+  [[ -n "${ANFS_NATS_STATE_HOME:-}" ]] || anfs_tool_paths nats
   port=""
-  [[ ! -r "$NATS_STATE_HOME/port" ]] || port=$(tr -dc '0-9' < "$NATS_STATE_HOME/port")
+  [[ ! -r "$ANFS_NATS_STATE_HOME/port" ]] || port=$(tr -dc '0-9' < "$ANFS_NATS_STATE_HOME/port")
   if [[ -z "$port" ]]; then
-    ANFS_KV_ERR="NATS is not set up here (no $NATS_STATE_HOME/port: ppm install anfs/nats)"; return 2
+    ANFS_KV_ERR="NATS is not set up here (no $ANFS_NATS_STATE_HOME/port: ppm install anfs/nats)"; return 2
   fi
-  [[ -r "$NATS_STATE_HOME/users/$owner" ]] && pw=$(< "$NATS_STATE_HOME/users/$owner") || pw=""
+  [[ -r "$ANFS_NATS_STATE_HOME/users/$owner" ]] && pw=$(< "$ANFS_NATS_STATE_HOME/users/$owner") || pw=""
   if [[ -z "$pw" ]]; then
     ANFS_KV_ERR="NATS has no user $owner (ppm install anfs/nats renders it)"; return 2
   fi
-  ANFS_KV_BIN="${ANFS_KV_NATS:-${ANFS_BIN_DIR:-$HOME/.local/bin}/nats}"
+  ANFS_KV_BIN="${_ANFS_NATS_KV:-${_ANFS_BIN_DIR:-$HOME/.local/bin}/nats}"
   [[ -x "$ANFS_KV_BIN" ]] || ANFS_KV_BIN=$(command -v nats 2>/dev/null) || { ANFS_KV_ERR="no nats CLI (ppm install anfs/nats)"; return 2; }
   ANFS_KV_ENV=("NATS_URL=nats://127.0.0.1:$port" "NATS_USER=$owner" "NATS_PASSWORD=$pw" "NATS_CONTEXT=")
 }
@@ -63,7 +63,7 @@ _anfs_kv() {
   _anfs_kv_conn "$owner" || return 2
   err=$(mktemp "${TMPDIR:-/tmp}/anfs-kv.XXXXXX") || { ANFS_KV_ERR="no temporary file"; return 2; }
   rc=0
-  out=$(export "${ANFS_KV_ENV[@]}"; "$ANFS_KV_BIN" --no-context --timeout="${ANFS_KV_TIMEOUT:-3s}" kv "$@" </dev/null 2>"$err") || rc=$?
+  out=$(export "${ANFS_KV_ENV[@]}"; "$ANFS_KV_BIN" --no-context --timeout="${ANFS_NATS_KV_TIMEOUT:-3s}" kv "$@" </dev/null 2>"$err") || rc=$?
   if (( rc == 0 )); then
     REPLY="$out"
     rm -f -- "$err"
@@ -87,7 +87,7 @@ anfs_kv_watch() {
   err=$(mktemp "${TMPDIR:-/tmp}/anfs-kv.XXXXXX") || { ANFS_KV_ERR="no temporary file"; return 2; }
   # the CLI's own process (exec), stopped when the caller's shell exits; the password in its
   # environment only, never an argument (ps shows those)
-  exec {fd}< <(export "${ANFS_KV_ENV[@]}"; exec "$ANFS_KV_BIN" --no-context --timeout="${ANFS_KV_TIMEOUT:-3s}" kv watch "$bucket" </dev/null 2>"$err")
+  exec {fd}< <(export "${ANFS_KV_ENV[@]}"; exec "$ANFS_KV_BIN" --no-context --timeout="${ANFS_NATS_KV_TIMEOUT:-3s}" kv watch "$bucket" </dev/null 2>"$err")
   pid=$!
   ! declare -F anfs_on_exit >/dev/null || anfs_on_exit "kill $pid 2>/dev/null || true; rm -f -- '$err'"
   # [<date> <time>] PUT <bucket> > <key>: <value>, [<date> <time>] DELETE <bucket> > <key>

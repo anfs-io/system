@@ -5,8 +5,8 @@
 # A temp HOME; nothing runs a suite.
 # Run: bats packages/core/tests/affected.bats </dev/null
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
 
 bats_require_minimum_version 1.5.0
 
@@ -32,16 +32,16 @@ setup() {
   cp "$SRC/packages/core/tests/affected" "$SRC/packages/core/tests/all" "$R/packages/core/tests/"
   cp "$SRC/distro/lib/anfs/bash.sh" "$lib/bash.sh"
   # libraries: log (one every tool loads), nar (narrow), sub (loaded by nar only), uni (loaded by log)
-  printf '%s\n' '# log' 'source "$ANFS_LIB_DIR/uni.sh"' > "$lib/log.sh"
+  printf '%s\n' '# log' 'source "$_ANFS_LIB_DIR/uni.sh"' > "$lib/log.sh"
   printf '%s\n' '# uni' > "$lib/uni.sh"
-  printf '%s\n' '# nar: needs sub.sh' 'source "$ANFS_LIB_DIR/sub.sh"' > "$lib/nar.sh"
+  printf '%s\n' '# nar: needs sub.sh' 'source "$_ANFS_LIB_DIR/sub.sh"' > "$lib/nar.sh"
   printf '%s\n' '# sub' > "$lib/sub.sh"
   printf '%s\n' '# lone: nothing loads it (the comment names nar.sh, which does not count)' > "$lib/lone.sh"
-  printf '%s\n' '#!/bin/sh' 'source "$ANFS_LIB_DIR/log.sh"' > "$R/distro/bin/anfs"
+  printf '%s\n' '#!/bin/sh' 'source "$_ANFS_LIB_DIR/log.sh"' > "$R/distro/bin/anfs"
   # tool loads nar through a list; svc's anfs-svc is run as anfs svc
-  printf '%s\n' '#!/bin/sh' 'for _l in log nar; do' '  source "$ANFS_LIB_DIR/$_l.sh"' 'done' > "$R/packages/tool/home/.local/bin/tool"
+  printf '%s\n' '#!/bin/sh' 'for _l in log nar; do' '  source "$_ANFS_LIB_DIR/$_l.sh"' 'done' > "$R/packages/tool/home/.local/bin/tool"
   printf '%s\n' '# part of tool' > "$R/packages/tool/home/.local/lib/tool/part.sh"
-  printf '%s\n' '#!/bin/sh' 'source "$ANFS_LIB_DIR/log.sh"' > "$R/packages/svc/home/.local/bin/anfs-svc"
+  printf '%s\n' '#!/bin/sh' 'source "$_ANFS_LIB_DIR/log.sh"' > "$R/packages/svc/home/.local/bin/anfs-svc"
   printf '%s\n' 'version: 0.1.0' 'depends: []' > "$R/packages/tool/package.yml"
   printf '%s\n' 'version: 0.1.0' > "$R/packages/bare/package.yml"
   local f

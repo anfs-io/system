@@ -10,10 +10,10 @@ setup() {
   local anfs="$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
 
   T="$BATS_TEST_TMPDIR"
-  ANFS_SOURCES_HOME="$T/sources"
+  _ANFS_SOURCES_DIR="$T/sources"
   GITSRC_LIST="$T/machine.yml"
   GITSRC_DEFAULT_LIST="$T/default.yml"
-  GITSRC_REPOS_DIR="$ANFS_SOURCES_HOME"
+  GITSRC_REPOS_DIR="$_ANFS_SOURCES_DIR"
   GITSRC_LINK_LOCAL=false
   # Priority order: user, stack
   printf 'organizations:\n  user: {resolve: auto, sources: {anfs: {origin: "file:///x/user.git"}}}\n  stack: {resolve: auto, sources: {anfs: {origin: "file:///x/stack.git"}}}\n' > "$GITSRC_LIST"
@@ -43,11 +43,11 @@ setup() {
   # @category asks (anfs_confirm); -y is what the tests give
   force=false
   CLI_OPT[yes]=true
-  PPM_INSTALLED_DIR="$T/state/installed"
+  _PPM_INSTALLED_DIR="$T/state/installed"
   cli_cmd list "Packages" --alias ls \
     --table "PACKAGE:package STATUS:status VERSION:version LATEST:latest :description :categories[] :by[]"
   cli_cmd "category list" "Categories" --table "CATEGORY:category PACKAGES:packages"
-  export XDG_CACHE_HOME="$T/cache" ANFS_TABLE=tsv
+  export XDG_CACHE_HOME="$T/cache" _ANFS_TABLE=tsv
 }
 
 # The rows' first column, one line
@@ -55,7 +55,7 @@ firsts() { cut -f1 <<< "$output" | paste -sd' ' -; }
 
 # pkg <repo> <name> [package.yml lines...]
 pkg() {
-  local dir="$ANFS_SOURCES_HOME/$1/anfs/packages/$2"
+  local dir="$_ANFS_SOURCES_DIR/$1/anfs/packages/$2"
   mkdir -p "$dir"
   shift 2
   { echo "version: 0.1.0"; printf '%s\n' "$@"; } > "$dir/package.yml"
@@ -130,7 +130,7 @@ pkg() {
 
 @test "categories is a key ppm owns, not an unknown one" {
   pkg stack acme 'categories: [ai]'
-  run meta_extra_keys "$ANFS_SOURCES_HOME/stack/anfs/packages/acme"
+  run meta_extra_keys "$_ANFS_SOURCES_DIR/stack/anfs/packages/acme"
   [ -z "$output" ]
 }
 

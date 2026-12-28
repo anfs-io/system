@@ -25,8 +25,8 @@
 #
 #   anfs_record_lock <lock dir> [tries]   take the tool's run lock (files.sh's anfs_lock: a mkdir
 #                                          lock, a dead holder's broken). 0; 75 when another run
-#                                          holds it all the tries (ANFS_LOCK_WHY says who). A process
-#                                          whose ancestor holds it (ANFS_RECORD_HELD, exported)
+#                                          holds it all the tries (_ANFS_LOCK_WHY says who). A process
+#                                          whose ancestor holds it (_ANFS_RECORD_HELD, exported)
 #                                          gets 0 at once and holds nothing
 #   anfs_record_unlock <lock dir>          release it, when this process took it
 #   anfs_record_write <file> <text>        <text> as the file, atomically (its directory made)
@@ -55,7 +55,7 @@ _ANFS_RECORD_MINE=" "
 anfs_record_lock() {
   local lock="$1" tries="${2:-100}" entry pid
   # Held by an ancestor of this process: its children run under it
-  for entry in ${ANFS_RECORD_HELD:-}; do
+  for entry in ${_ANFS_RECORD_HELD:-}; do
     [[ "${entry%=*}" == "$lock" ]] || continue
     pid=$(cat "$lock/pid" 2>/dev/null) || pid=""
     if [[ -n "$pid" && "$pid" == "${entry##*=}" ]] && kill -0 "$pid" 2>/dev/null; then
@@ -65,7 +65,7 @@ anfs_record_lock() {
   mkdir -p -- "${lock%/*}" 2>/dev/null || true
   anfs_lock "$lock" "$tries" || return 75
   _ANFS_RECORD_MINE+="$lock "
-  export ANFS_RECORD_HELD="${ANFS_RECORD_HELD:+$ANFS_RECORD_HELD }$lock=${BASHPID:-$$}"
+  export _ANFS_RECORD_HELD="${_ANFS_RECORD_HELD:+$_ANFS_RECORD_HELD }$lock=${BASHPID:-$$}"
 }
 
 # Usage: anfs_record_unlock <lock dir>

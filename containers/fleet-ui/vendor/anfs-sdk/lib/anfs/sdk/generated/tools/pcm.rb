@@ -598,7 +598,7 @@ module Anfs
           # Method pcm.container.bind (pcm bind). Grant: write. Package: anfs/pcm.
           # Experimental: it may change or go in any release.
           #
-          # @param as [String, Numeric] PCM_DEPENDENT, who it is for (default: external) (NAME)
+          # @param as [String, Numeric] ANFS_PCM_DEPENDENT, who it is for (default: external) (NAME)
           # @param dry_run [Boolean] Print the plan: its start, if needed, and the hook; change nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param container [String, Numeric] (required; the argument container)
@@ -633,7 +633,7 @@ module Anfs
           # Method pcm.container.unbind (pcm unbind). Grant: write. Package: anfs/pcm.
           # Experimental: it may change or go in any release.
           #
-          # @param as [String, Numeric] PCM_DEPENDENT, who it was for (default: external) (NAME)
+          # @param as [String, Numeric] ANFS_PCM_DEPENDENT, who it was for (default: external) (NAME)
           # @param dry_run [Boolean] Print the hook it would run; change nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param container [String, Numeric] (required; the argument container)
@@ -928,14 +928,14 @@ module Anfs
           #
           # Upgrade a container to a newer image tag: the newest its dependents'
           # container.yml requires: allows (--to: that one). Pulls it, stops the
-          # service, backs up its volume ($PCM_DATA_HOME/upgrades/<name>/), pins the
+          # service, backs up its volume ($ANFS_PCM_DATA_HOME/upgrades/<name>/), pins the
           # tag in its local.env, runs its upgrade hook (the data migration; a new
           # major needs one), starts it and waits healthy; on a failure, restores the
           # backup and the old pin. Refused while a dependent runs. One container.
           # -n changes nothing: a row per image tag of each named (none: every one),
           # from its registry: STATUS current, minor, major, blocked or unknown;
           # SUPPORT its release line's at endoflife.date (supported, ended, unknown),
-          # kept in $PCM_STATE_HOME/outdated.json for pcm validate; with one
+          # kept in $ANFS_PCM_STATE_HOME/outdated.json for pcm validate; with one
           # container, its upgrade_check's steps too
           #
           # Method pcm.container.upgrade (pcm upgrade). Grant: write. Package: anfs/pcm.

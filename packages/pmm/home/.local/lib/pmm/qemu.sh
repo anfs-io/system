@@ -15,7 +15,7 @@ qemu_accel() {
   if [[ "$arch" == "$(host_arch)" ]]; then
     case "$(host_os)" in
       darwin) echo hvf; return ;;
-      linux) [[ -w "${PMM_KVM_DEV:-/dev/kvm}" ]] && { echo kvm; return; } ;;
+      linux) [[ -w "${_PMM_KVM_DEV:-/dev/kvm}" ]] && { echo kvm; return; } ;;
     esac
   fi
   echo tcg
@@ -27,7 +27,7 @@ qemu_accel() {
 # A guest of another arch is TCG by design and is not mentioned.
 QEMU_ACCEL_WARNED=false
 qemu_accel_warn() {
-  local arch="$1" dev="${PMM_KVM_DEV:-/dev/kvm}"
+  local arch="$1" dev="${_PMM_KVM_DEV:-/dev/kvm}"
   [[ "$arch" == "$(host_arch)" && "$(qemu_accel "$arch")" == tcg ]] || return 0
   ! $QEMU_ACCEL_WARNED || return 0
   QEMU_ACCEL_WARNED=true
@@ -45,7 +45,7 @@ qemu_firmware() {
   share="$(cd "$(dirname "$(command -v qemu-system-aarch64 2>/dev/null || echo /usr/bin/x)")/.." 2>/dev/null && pwd)/share/qemu"
   local pair
   for pair in \
-      "${PMM_FW_CODE:-}|${PMM_FW_VARS:-}" \
+      "${_PMM_FW_CODE:-}|${_PMM_FW_VARS:-}" \
       "$share/edk2-aarch64-code.fd|$share/edk2-aarch64-vars.fd" \
       "$share/edk2-aarch64-code.fd|$share/edk2-arm-vars.fd" \
       "/usr/share/AAVMF/AAVMF_CODE.fd|/usr/share/AAVMF/AAVMF_VARS.fd" \
@@ -118,12 +118,12 @@ qemu_argv() {
 #     2026-08), macOS 15 (Apple's EL2 API) and an M3 or later; virtualization=on. An Intel Mac's
 #     hvf has none
 #   tcg (an emulated guest): refused; nested guests under emulation are of no use
-# PMM_SYS_MODULE, PMM_PROC_CMDLINE, PMM_HOST_CPU and PMM_MACOS_VERSION stand in for the host's
+# _PMM_SYS_MODULE, _PMM_PROC_CMDLINE, _PMM_HOST_CPU and _PMM_MACOS_VERSION stand in for the host's
 # own (tests).
 
 # The host's CPU, as the OS names it (Apple M3 Max)
 host_cpu() {
-  if [[ -n "${PMM_HOST_CPU:-}" ]]; then echo "$PMM_HOST_CPU"; return; fi
+  if [[ -n "${_PMM_HOST_CPU:-}" ]]; then echo "$_PMM_HOST_CPU"; return; fi
   case "$(host_os)" in
     darwin) sysctl -n machdep.cpu.brand_string 2>/dev/null || echo unknown ;;
     *) sed -n 's/^model name[[:space:]]*:[[:space:]]*//p' /proc/cpuinfo 2>/dev/null | head -n 1 ;;
@@ -132,7 +132,7 @@ host_cpu() {
 
 # macOS's version (15.5)
 macos_version() {
-  if [[ -n "${PMM_MACOS_VERSION:-}" ]]; then echo "$PMM_MACOS_VERSION"; return; fi
+  if [[ -n "${_PMM_MACOS_VERSION:-}" ]]; then echo "$_PMM_MACOS_VERSION"; return; fi
   sw_vers -productVersion 2>/dev/null || echo 0
 }
 
@@ -153,7 +153,7 @@ ver_ge() {
 # Whether this host can give an <arch> guest nested virtualization. Prints why not (and the fix)
 # and fails; prints nothing when it can.
 nested_check() {
-  local arch="$1" dev="${PMM_KVM_DEV:-/dev/kvm}" sys="${PMM_SYS_MODULE:-/sys/module}" m f v chip n
+  local arch="$1" dev="${_PMM_KVM_DEV:-/dev/kvm}" sys="${_PMM_SYS_MODULE:-/sys/module}" m f v chip n
   case "$(qemu_accel "$arch")" in
     tcg)
       if [[ "$arch" != "$(host_arch)" ]]; then
@@ -164,7 +164,7 @@ nested_check() {
       return 1 ;;
     kvm)
       if [[ "$arch" == arm64 ]]; then
-        grep -qw 'kvm-arm.mode=nested' "${PMM_PROC_CMDLINE:-/proc/cmdline}" 2>/dev/null && return 0
+        grep -qw 'kvm-arm.mode=nested' "${_PMM_PROC_CMDLINE:-/proc/cmdline}" 2>/dev/null && return 0
         echo "the host's kernel was not booted with kvm-arm.mode=nested: add it to the kernel's command line (GRUB_CMDLINE_LINUX in /etc/default/grub, then sudo update-grub) and reboot. It needs Linux 6.16 or later and a CPU with FEAT_NV2 (Armv8.4+; an RPi 5's Cortex-A76 has none)"
         return 1
       fi

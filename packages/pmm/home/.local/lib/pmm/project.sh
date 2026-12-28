@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # pmm library: a project's machines — a pmm.yml in the current directory or the nearest parent
-# (or named by -f / PMM_FILE), in Compose's terms: machines: as Compose's services:, each with the
+# (or named by -f / _PMM_FILE), in Compose's terms: machines: as Compose's services:, each with the
 # keys a source's machine.yml has, and the project's own networks:. Sourced by ~/.local/bin/pmm;
 # functions only.
 #
@@ -25,7 +25,7 @@
 # name is `renamed` in `pmm list -a`, and the project's next `pmm up` adopts it (project_adopt).
 
 PMM_FILE_SOURCE=@
-PMM_PROJECT="" PMM_PROJECT_FILE="" PMM_PROJECT_DIR=""
+PMM_PROJECT="" PMM_PROJECT_FILE="" _PMM_PROJECT_DIR=""
 
 # True for the id of a file's machine
 mach_is_file() { [[ "$1" == "$PMM_FILE_SOURCE/"* ]]; }
@@ -73,20 +73,20 @@ project_find() {
   return 1
 }
 
-# The project, if there is one: PMM_FILE (-f) names its file (or its directory), else the
-# nearest pmm.yml. Sets PMM_PROJECT, PMM_PROJECT_FILE, PMM_PROJECT_DIR; none found leaves them
+# The project, if there is one: _PMM_FILE (-f) names its file (or its directory), else the
+# nearest pmm.yml. Sets PMM_PROJECT, PMM_PROJECT_FILE, _PMM_PROJECT_DIR; none found leaves them
 # empty and pmm is what it is without one.
 project_load() {
-  local f="${PMM_FILE:-}" d
-  PMM_PROJECT="" PMM_PROJECT_FILE="" PMM_PROJECT_DIR=""
+  local f="${_PMM_FILE:-}" d
+  PMM_PROJECT="" PMM_PROJECT_FILE="" _PMM_PROJECT_DIR=""
   if [[ -n "$f" ]]; then
     [[ ! -d "$f" ]] || f="${f%/}/pmm.yml"
-    [[ -f "$f" ]] || anfs_fail 1 "$f: no such file (-f, PMM_FILE)"
+    [[ -f "$f" ]] || anfs_fail 1 "$f: no such file (-f, _PMM_FILE)"
   else
     f=$(project_find "$(pwd -P)") || return 0
   fi
   d=$(anfs_canon "$(dirname "$f")")
-  PMM_PROJECT_DIR="$d" PMM_PROJECT_FILE="$d/$(basename "$f")"
+  _PMM_PROJECT_DIR="$d" PMM_PROJECT_FILE="$d/$(basename "$f")"
   PMM_PROJECT=$(project_id "$d" "$PMM_PROJECT_FILE")
   anfs_debug "project $PMM_PROJECT: $PMM_PROJECT_FILE"
 }
@@ -161,7 +161,7 @@ project_adopt() {
     fi
     return 0
   fi
-  old="$(project_id_old "$PMM_PROJECT_DIR")/${name#*/}"
+  old="$(project_id_old "$_PMM_PROJECT_DIR")/${name#*/}"
   [[ "$old" != "$name" ]] && mach_exists "$old" || return 0
   [[ "$(state_get "$old" .file)" == "$PMM_PROJECT_FILE" ]] || return 0
   mach_running "$old" && anfs_die_next "pmm down $old" "$old is $name under the project's old name: stop it, and pmm up adopts it"
@@ -205,7 +205,7 @@ mach_rename() {
   mkdir -p "$(dirname "$nd")"
   mv "$od" "$nd"
   [[ "$old" != */* ]] || rmdir "${od%/*}" 2>/dev/null || true
-  name_dir_rm "$PMM_STATE_HOME/run" "$old"
+  name_dir_rm "$ANFS_PMM_STATE_HOME/run" "$old"
   # A disk and the layers under it name them by their paths, which moved with the snapshots
   [[ "$(state_get "$new" .backend)" == tart ]] || snap_repath "$new"
   P="${new%%/*}" yq -i '.project = strenv(P)' "$(state_file "$new")"
@@ -281,7 +281,7 @@ project_net_dns() {
 # Take away a project's own networks no made machine is on any more (after a pmm rm)
 project_nets_gc() {
   local d name
-  for d in "$PMM_DATA_HOME"/networks/*/; do
+  for d in "$ANFS_PMM_DATA_HOME"/networks/*/; do
     [[ -f "${d}state.yml" ]] || continue
     name=$(basename "$d")
     [[ -n "$(net_state_get "$name" .project)" && -z "$(net_machines "$name")" ]] || continue
@@ -380,7 +380,7 @@ validate_project_file() {
 # `pmm init [image] [--name NAME]`: a starter pmm.yml here (or at -f), one machine, every other
 # key there commented. It only creates: a file there already is 73.
 cmd_init() {
-  local image="${1:-debian-13}" name="${CLI_OPT[name]:-}" f="${PMM_FILE:-pmm.yml}"
+  local image="${1:-debian-13}" name="${CLI_OPT[name]:-}" f="${_PMM_FILE:-pmm.yml}"
   [[ ! -d "$f" ]] || f="${f%/}/pmm.yml"
   [[ -n "$name" ]] || name="${image##*/}"
   mach_name_ok "$name" || cli_usage_err "machine names are $PMM_NAME_RULE (--name)"

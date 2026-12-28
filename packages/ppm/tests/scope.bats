@@ -10,7 +10,7 @@ bats_require_minimum_version 1.5.0
 setup() {
   local lib="$BATS_TEST_DIRNAME/../../../distro/lib/ppm"
   local anfs="$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
-  unset ANFS_JOB ANFS_JOB_SAID ANFS_SCOPE ANFS_SCOPE_RUN ANFS_SOURCES_HOME
+  unset ANFS_JOB _ANFS_JOB_SAID ANFS_SCOPE ANFS_SCOPE_RUN _ANFS_SOURCES_DIR
   unset ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_CACHE_HOME ANFS_STATE_HOME
   T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
   export HOME="$T/home" XDG_CONFIG_HOME="$T/home/.config" XDG_DATA_HOME="$T/home/.local/share"
@@ -19,10 +19,10 @@ setup() {
   mkdir -p "$HOME/.config/anfs"
   # shellcheck source=/dev/null
   source "$anfs/paths.sh"
-  [[ "$ANFS_SOURCES_HOME" == "$T"/* ]] || return 1
+  [[ "$_ANFS_SOURCES_DIR" == "$T"/* ]] || return 1
   GITSRC_LIST="$T/machine.yml"
   GITSRC_DEFAULT_LIST="$T/default.yml"
-  GITSRC_REPOS_DIR="$ANFS_SOURCES_HOME"
+  GITSRC_REPOS_DIR="$_ANFS_SOURCES_DIR"
   GITSRC_LINK_LOCAL=false
   printf 'organizations:\n  acme: {resolve: auto, sources: {anfs: {origin: "file:///x/acme.git"}}}\n  beta: {resolve: auto, sources: {anfs: {origin: "file:///x/beta.git"}}}\n' > "$GITSRC_LIST"
   source "$anfs/sources.sh"
@@ -41,8 +41,8 @@ setup() {
     REPO_URLS=("${ANFS_SRC_DIRS[@]}")
   }
   is_repo_name() { _ppm_repos_loaded; anfs_is_source "$1"; }
-  PPM_INSTALLED_DIR="$T/state/installed"
-  mkdir -p "$PPM_INSTALLED_DIR"
+  _PPM_INSTALLED_DIR="$T/state/installed"
+  mkdir -p "$_PPM_INSTALLED_DIR"
   force=false yes=true
   cli_cmd list "Packages" --alias ls --opt "-a --all: Every package" --opt "--meta KEY: meta.KEY" \
     --table "PACKAGE:package STATUS:status VERSION:version LATEST:latest :description :categories[] :by[] :value :title"
@@ -54,12 +54,12 @@ setup() {
 
 list() { cli_run list "$@"; }
 pkg() {
-  mkdir -p "$ANFS_SOURCES_HOME/$1/anfs/packages/$2"
-  echo "version: $3" > "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/package.yml"
+  mkdir -p "$_ANFS_SOURCES_DIR/$1/anfs/packages/$2"
+  echo "version: $3" > "$_ANFS_SOURCES_DIR/$1/anfs/packages/$2/package.yml"
 }
 installed() {
-  mkdir -p "$PPM_INSTALLED_DIR/$1"
-  echo "version: \"$3\"" > "$PPM_INSTALLED_DIR/$1/$2.yml"
+  mkdir -p "$_PPM_INSTALLED_DIR/$1"
+  echo "version: \"$3\"" > "$_PPM_INSTALLED_DIR/$1/$2.yml"
 }
 ids() { cut -f1 <<< "$output" | sort | xargs; }
 
@@ -67,22 +67,22 @@ ids() { cut -f1 <<< "$output" | sort | xargs; }
   export ANFS_SCOPE=directory
   mkdir -p "$HOME/.local/share/anfs/organizations/beta/spaces/x"
   cd "$HOME/.local/share/anfs/organizations/beta/spaces/x"
-  ANFS_TABLE=tsv run --separate-stderr list
+  _ANFS_TABLE=tsv run --separate-stderr list
   [ "$status" -eq 0 ]
   [ "$(ids)" = "beta/old beta/zsh" ]
   [ "$stderr" = "beta (from the current directory); --all for every organisation" ]
-  ANFS_JSON=true ANFS_TABLE=json run --separate-stderr list
+  ANFS_JSON=true _ANFS_TABLE=json run --separate-stderr list
   [ "$(yq -p json -r '.[].package' <<< "$output" | sort | xargs)" = "beta/old beta/zsh" ]
   [ -z "$stderr" ]
-  ANFS_TABLE=tsv run --separate-stderr list --all
+  _ANFS_TABLE=tsv run --separate-stderr list --all
   [ "$(ids)" = "acme/git acme/web beta/old beta/zsh" ]
   [ -z "$stderr" ]
   # a pattern within the organisation: what it has, installed or not
-  cd "$ANFS_SOURCES_HOME/acme/anfs/packages"
-  ANFS_TABLE=tsv run --separate-stderr list 'acme/*'
+  cd "$_ANFS_SOURCES_DIR/acme/anfs/packages"
+  _ANFS_TABLE=tsv run --separate-stderr list 'acme/*'
   [ "$(ids)" = "acme/git acme/web" ]
   cd "$HOME"
-  ANFS_TABLE=tsv run --separate-stderr list
+  _ANFS_TABLE=tsv run --separate-stderr list
   [ "$(ids)" = "acme/git beta/old beta/zsh" ]
   [ -z "$stderr" ]
 }
@@ -90,9 +90,9 @@ ids() { cut -f1 <<< "$output" | sort | xargs; }
 @test "list: ANFS_SCOPE=all (the default) and a ppm another tool runs list every one" {
   mkdir -p "$HOME/.local/share/anfs/organizations/beta/spaces"
   cd "$HOME/.local/share/anfs/organizations/beta/spaces"
-  ANFS_TABLE=tsv run --separate-stderr list
+  _ANFS_TABLE=tsv run --separate-stderr list
   [ "$(ids)" = "acme/git beta/old beta/zsh" ]
-  ANFS_SCOPE=directory ANFS_SCOPE_RUN=1 ANFS_TABLE=tsv run --separate-stderr list
+  ANFS_SCOPE=directory ANFS_SCOPE_RUN=1 _ANFS_TABLE=tsv run --separate-stderr list
   [ "$(ids)" = "acme/git beta/old beta/zsh" ]
   [ -z "$stderr" ]
 }

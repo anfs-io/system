@@ -2,13 +2,13 @@
 # pcm library: edges, which get internet traffic to the proxy for a service's ingress hosts
 # Sourced by ~/.local/bin/pcm; defines functions only.
 #
-# $PCM_CONFIG_HOME/edges.yml maps domains to edge providers; a host uses the longest domain it is
+# $ANFS_PCM_CONFIG_HOME/edges.yml maps domains to edge providers; a host uses the longest domain it is
 # under, and a host under none (like <name>.localhost) is only routed by the proxy:
 #
 #   roteoh.com:     { provider: cloudflare-tunnel }
 #   int.roteoh.com: { provider: tailnet }
 #
-# A provider is an executable, $PCM_CONFIG_HOME/edges/<provider> (yours, or one another package
+# A provider is an executable, $ANFS_PCM_CONFIG_HOME/edges/<provider> (yours, or one another package
 # stows there) or pcm's own edges/<provider>, called with a verb:
 #   deps                    pcm services the edge needs running (printed one per line); the
 #                           service implicitly depends on them, like on the proxy
@@ -18,10 +18,10 @@
 #   remove <host> [k=v...]  undo add; idempotent. Run on `pcm remove`
 # add and remove also get origin=<the proxy's HTTP address on the shared network>, and the
 # domain's other edges.yml keys as k=v. check, add and remove run under fnox when a fnox config
-# applies in $PCM_CONFIG_HOME, so credentials come from a password manager rather than the environment.
+# applies in $ANFS_PCM_CONFIG_HOME, so credentials come from a password manager rather than the environment.
 
 edges_file() {
-  echo "$PCM_CONFIG_HOME/edges.yml"
+  echo "$ANFS_PCM_CONFIG_HOME/edges.yml"
 }
 
 # The edges.yml entry host $1 falls under, "domain|provider"; nothing when none does
@@ -44,7 +44,7 @@ edge_options() {
 # Path of edge provider $1
 edge_bin() {
   local dir
-  for dir in "$PCM_CONFIG_HOME/edges" "${PCM_LIB_DIR:-$HOME/.local/lib/pcm}/edges"; do
+  for dir in "$ANFS_PCM_CONFIG_HOME/edges" "${ANFS_PCM_LIB_HOME:-$HOME/.local/lib/pcm}/edges"; do
     [[ -x "$dir/$1" ]] && { echo "$dir/$1"; return 0; }
   done
   return 1
@@ -62,12 +62,12 @@ edge_call() {
 edge_run() {
   local bin
   if ! bin=$(edge_bin "$1"); then
-    anfs_warn "no edge provider '$1' (in $PCM_CONFIG_HOME/edges or pcm's edges/)"
+    anfs_warn "no edge provider '$1' (in $ANFS_PCM_CONFIG_HOME/edges or pcm's edges/)"
     return 1
   fi
   shift
-  if command -v fnox >/dev/null 2>&1 && uses_fnox "$PCM_CONFIG_HOME"; then
-    (cd "$PCM_CONFIG_HOME" && exec fnox exec -- "$bin" "$@")
+  if command -v fnox >/dev/null 2>&1 && uses_fnox "$ANFS_PCM_CONFIG_HOME"; then
+    (cd "$ANFS_PCM_CONFIG_HOME" && exec fnox exec -- "$bin" "$@")
   else
     "$bin" "$@"
   fi
@@ -130,7 +130,7 @@ edges_apply() {
     while IFS= read -r line; do [[ -n "$line" ]] && opts+=("$line"); done < <(edge_options "$domain")
     if $PCM_PLAN; then pcm_plan "$verb" "$host on the edge $provider (edges.yml: $domain)"; continue; fi
     anfs_warn "$provider: $verb $host"
-    PCM_SERVICE="$(svc_name "$svc")" edge_run "$provider" "$verb" "$host" ${origin:+"origin=$origin"} \
+    ANFS_PCM_SERVICE="$(svc_name "$svc")" edge_run "$provider" "$verb" "$host" ${origin:+"origin=$origin"} \
       "${opts[@]}" >&2 || { anfs_warn "$provider could not $verb $host"; rc=1; }
   done < <(service_edge_hosts "$svc")
   return $rc

@@ -9,9 +9,9 @@
 #       service: server        # compose service to route to (default: the only one)
 #       port: 3000             # its container port
 #       healthcheck: /healthz  # default /up
-#       hosts: ${APP_HOSTS}    # comma-separated or a list; default <name>.$PCM_INGRESS_DOMAIN
+#       hosts: ${APP_HOSTS}    # comma-separated or a list; default <name>.$ANFS_PCM_INGRESS_DOMAIN
 #
-# A proxy is an ordinary resource with `x-pcm.provides: proxy`; PCM_PROXY picks one when more
+# A proxy is an ordinary resource with `x-pcm.provides: proxy`; ANFS_PCM_PROXY picks one when more
 # than one does. A service with ingress implicitly depends on the active proxy (service_deps), so
 # the proxy starts first and the service joins the shared network. The proxy plugs in through
 # hooks in its resource directory, run like bind (run_hook) with the ingress as key=value
@@ -52,11 +52,11 @@ role_providers() {
 resolve_proxy() {
   local id
   local -a providers=()
-  if [[ -n "${PCM_PROXY:-}" ]]; then
-    if ! id=$(canon "$PCM_PROXY"); then
-      echo "err|PCM_PROXY=$PCM_PROXY is not a service"
+  if [[ -n "${ANFS_PCM_PROXY:-}" ]]; then
+    if ! id=$(canon "$ANFS_PCM_PROXY"); then
+      echo "err|ANFS_PCM_PROXY=$ANFS_PCM_PROXY is not a service"
     elif [[ "$(service_role "$id")" != proxy ]]; then
-      echo "err|PCM_PROXY=$PCM_PROXY does not provide proxy (x-pcm.provides: proxy)"
+      echo "err|ANFS_PCM_PROXY=$ANFS_PCM_PROXY does not provide proxy (x-pcm.provides: proxy)"
     else
       echo "ok|$id"
     fi
@@ -68,7 +68,7 @@ resolve_proxy() {
   case ${#providers[@]} in
     0) echo "err|no service provides proxy (x-pcm.provides: proxy)" ;;
     1) echo "ok|${providers[0]}" ;;
-    *) echo "err|several services provide proxy (${providers[*]}); pick one with PCM_PROXY in pcm.local.env" ;;
+    *) echo "err|several services provide proxy (${providers[*]}); pick one with ANFS_PCM_PROXY in pcm.local.env" ;;
   esac
 }
 
@@ -103,8 +103,8 @@ service_ingress() {
   echo "$csvc|$port|$hc|$hosts"
 }
 
-# Service $1's hosts, expanded with its env and comma-separated; <name>.$PCM_INGRESS_DOMAIN when
-# none are set. The env is the environment, then $PCM_CONTAINERS_HOME/<name>/local.env (this
+# Service $1's hosts, expanded with its env and comma-separated; <name>.$ANFS_PCM_INGRESS_DOMAIN when
+# none are set. The env is the environment, then $_PCM_CONTAINERS_DIR/<name>/local.env (this
 # machine's settings, pcm_local_env), then what load_env resolved; a subshell, so nothing leaks
 # into the caller.
 ingress_hosts() (
@@ -118,7 +118,7 @@ ingress_hosts() (
     h="${h//[[:space:]]/}"
     [[ -n "$h" ]] && out+="${out:+,}$h"
   done
-  echo "${out:-$(svc_name "$1").${PCM_INGRESS_DOMAIN:-localhost}}"
+  echo "${out:-$(svc_name "$1").${ANFS_PCM_INGRESS_DOMAIN:-localhost}}"
 )
 
 # The key=value args proxy hooks get for service $1's ingress
@@ -126,7 +126,7 @@ ingress_args() {
   local csvc port hc
   IFS="|" read -r csvc port hc _ < <(service_ingress "$1") || true
   printf '%s\n' "name=$(svc_name "$1")" "service=$csvc" "port=$port" "healthcheck=$hc" \
-    "hosts=$(ingress_hosts "$1")" "network=${PCM_SHARED_NETWORK:-dev-net}"
+    "hosts=$(ingress_hosts "$1")" "network=${ANFS_PCM_SHARED_NETWORK:-dev-net}"
 }
 
 # The proxy service $1 implicitly depends on: the active one, unless it is the proxy itself or

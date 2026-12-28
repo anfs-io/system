@@ -48,16 +48,16 @@
 #                      Fedora (and derivatives that declare ID_LIKE=fedora)
 #
 # OPTIONS (the rest go to anfs setup):
-#   --fleet         the fleet door: anfs-fleet instead of anfs-agents (or set ANFS_INSTALL_FLEET=1)
-#   --core          core alone: anfs-core, the package manager, no door (or set ANFS_INSTALL_CORE=1)
-#   --tap <path>    tap anfs-io/tap from a local checkout (or set ANFS_INSTALL_TAP)
-#   --repo <url>    your customization repo (anfs setup --repo; or set ANFS_INSTALL_REPO)
+#   --fleet         the fleet door: anfs-fleet instead of anfs-agents (or set _ANFS_INSTALL_FLEET=1)
+#   --core          core alone: anfs-core, the package manager, no door (or set _ANFS_INSTALL_CORE=1)
+#   --tap <path>    tap anfs-io/tap from a local checkout (or set _ANFS_INSTALL_TAP)
+#   --repo <url>    your customization repo (anfs setup --repo; or set _ANFS_INSTALL_REPO)
 #   --as <name>     --repo's organisation name, when not its GitHub owner (anfs setup --as; or set ANFS_INSTALL_AS)
 #   --sources DIR   local checkouts for the sources, laid out as ~/.local/share/anfs/sources is:
 #                   DIR/<org>/anfs, DIR/<org>/<name> (anfs setup --sources; or set
-#                   ANFS_INSTALL_SOURCES)
+#                   _ANFS_INSTALL_SOURCES)
 #   --skip-deps     skip prerequisites and Homebrew's setup (you manage them)
-#   <package...>    packages to install too (or set ANFS_INSTALL_PACKAGES; none by default)
+#   <package...>    packages to install too (or set _ANFS_INSTALL_PACKAGES; none by default)
 #
 # Everything runs from main() on the last line, so a partially downloaded script does nothing.
 #
@@ -170,18 +170,18 @@ setup_prereqs() {
 
 # macOS: Homebrew's installer installs the Command Line Tools, and on a disk too full for them
 # it shows only "xcode-select: error: invalid developer directory"; PackageKit's reason is in the
-# install log (ANFS_CLT_LOG). clt_log_lines is where the log ends before the installer runs;
+# install log (_ANFS_CLT_LOG). clt_log_lines is where the log ends before the installer runs;
 # clt_space_check <that> dies naming the disk space when a line written since says so.
-ANFS_CLT_LOG=${ANFS_CLT_LOG:-/var/log/install.log}
+_ANFS_CLT_LOG=${_ANFS_CLT_LOG:-/var/log/install.log}
 clt_log_lines() {
-  [[ "$(platform)" == macos && -r "$ANFS_CLT_LOG" ]] || { echo 0; return 0; }
-  wc -l < "$ANFS_CLT_LOG" | tr -d ' '
+  [[ "$(platform)" == macos && -r "$_ANFS_CLT_LOG" ]] || { echo 0; return 0; }
+  wc -l < "$_ANFS_CLT_LOG" | tr -d ' '
 }
 
 clt_space_check() {
-  [[ "$(platform)" == macos && -r "$ANFS_CLT_LOG" ]] || return 0
+  [[ "$(platform)" == macos && -r "$_ANFS_CLT_LOG" ]] || return 0
   ! xcode-select -p >/dev/null 2>&1 || return 0
-  tail -n +"$(( ${1:-0} + 1 ))" "$ANFS_CLT_LOG" | grep -q 'not enough space' || return 0
+  tail -n +"$(( ${1:-0} + 1 ))" "$_ANFS_CLT_LOG" | grep -q 'not enough space' || return 0
   local free
   free=$(df -g / 2>/dev/null | awk 'NR == 2 { print $4 }')
   die "not enough disk space for the Xcode Command Line Tools (${free:-?} GB free on /; Homebrew installs them): free some, or give the machine a bigger disk, then run this again"
@@ -320,30 +320,30 @@ Usage: install.sh [--fleet | --core] [--tap <path>] [--repo <url> [--as <name>]]
 Installs Homebrew (when missing), a front door's formula, then runs `anfs setup`.
 
   (default)       the agents door: anfs-io/tap/anfs-agents (spaces, document stores, agents)
-  --fleet         the fleet door: anfs-io/tap/anfs-fleet (a fleet's machines; or ANFS_INSTALL_FLEET=1)
+  --fleet         the fleet door: anfs-io/tap/anfs-fleet (a fleet's machines; or _ANFS_INSTALL_FLEET=1)
   --core          core alone: anfs-io/tap/anfs-core, just the package manager, for your own
-                  machines (or ANFS_INSTALL_CORE=1)
+                  machines (or _ANFS_INSTALL_CORE=1)
                   Another door later is a package: ppm install anfs/fleet,
                   ppm install anfs/agents
-  --tap <path>    tap anfs-io/tap from a local checkout (or ANFS_INSTALL_TAP)
-  --repo <url>    your customization repo (anfs setup --repo; or ANFS_INSTALL_REPO)
+  --tap <path>    tap anfs-io/tap from a local checkout (or _ANFS_INSTALL_TAP)
+  --repo <url>    your customization repo (anfs setup --repo; or _ANFS_INSTALL_REPO)
   --as <name>     --repo's organisation name, when not its GitHub owner (or ANFS_INSTALL_AS)
-  --sources DIR   local checkouts for the sources (anfs setup --sources; or ANFS_INSTALL_SOURCES)
+  --sources DIR   local checkouts for the sources (anfs setup --sources; or _ANFS_INSTALL_SOURCES)
   --skip-deps     skip prerequisites and Homebrew's setup (you manage them)
-  <package...>    packages to install too (or ANFS_INSTALL_PACKAGES)
+  <package...>    packages to install too (or _ANFS_INSTALL_PACKAGES)
   -h, --help      this help
 USAGE
 }
 
 
 main() {
-  local skip_deps=false tap="${ANFS_INSTALL_TAP:-}" anfs formula="$ANFS_FORMULA"
-  [[ -z "${ANFS_INSTALL_FLEET:-}" || "${ANFS_INSTALL_FLEET}" == 0 ]] || formula="$ANFS_FLEET_FORMULA"
-  [[ -z "${ANFS_INSTALL_CORE:-}" || "${ANFS_INSTALL_CORE}" == 0 ]] || formula="$ANFS_CORE_FORMULA"
+  local skip_deps=false tap="${_ANFS_INSTALL_TAP:-}" anfs formula="$ANFS_FORMULA"
+  [[ -z "${_ANFS_INSTALL_FLEET:-}" || "${_ANFS_INSTALL_FLEET}" == 0 ]] || formula="$ANFS_FLEET_FORMULA"
+  [[ -z "${_ANFS_INSTALL_CORE:-}" || "${_ANFS_INSTALL_CORE}" == 0 ]] || formula="$ANFS_CORE_FORMULA"
   local -a setup=() packages=()
-  [[ -z "${ANFS_INSTALL_REPO:-}" ]] || setup+=(--repo "$ANFS_INSTALL_REPO")
+  [[ -z "${_ANFS_INSTALL_REPO:-}" ]] || setup+=(--repo "$_ANFS_INSTALL_REPO")
   [[ -z "${ANFS_INSTALL_AS:-}" ]] || setup+=(--as "$ANFS_INSTALL_AS")
-  [[ -z "${ANFS_INSTALL_SOURCES:-}" ]] || setup+=(--sources "$ANFS_INSTALL_SOURCES")
+  [[ -z "${_ANFS_INSTALL_SOURCES:-}" ]] || setup+=(--sources "$_ANFS_INSTALL_SOURCES")
 
   while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -366,8 +366,8 @@ main() {
     esac
     shift
   done
-  if [[ ${#packages[@]} -eq 0 && -n "${ANFS_INSTALL_PACKAGES:-}" ]]; then
-    read -ra packages <<< "$ANFS_INSTALL_PACKAGES"
+  if [[ ${#packages[@]} -eq 0 && -n "${_ANFS_INSTALL_PACKAGES:-}" ]]; then
+    read -ra packages <<< "$_ANFS_INSTALL_PACKAGES"
   fi
 
   echo -e "${CYAN}"

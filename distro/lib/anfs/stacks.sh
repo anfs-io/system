@@ -127,10 +127,10 @@ _stack_kinds_pending() {
         dir="${dir%%$'\n'*}" dir="${dir##*$'\t'}"
         dir=$(cd -P -- "$dir" 2>/dev/null && pwd) && printf '%s\t%s\n' "$r" "$dir"
       done <<< "$pkgs")
-    if [[ -n "$found" && -x "${ANFS_DISTRO_BIN:-}/ppm" ]]; then
+    if [[ -n "$found" && -x "${_ANFS_DISTRO_BIN:-}/ppm" ]]; then
       local json v
       local -A kinds_of=()
-      json=$(ANFS_LOG=off ANFS_JSON= "$ANFS_DISTRO_BIN/ppm" list --all --meta kinds --json </dev/null 2>/dev/null) || json="[]"
+      json=$(ANFS_LOG=off ANFS_JSON= "$_ANFS_DISTRO_BIN/ppm" list --all --meta kinds --json </dev/null 2>/dev/null) || json="[]"
       while IFS=$'\t' read -r dir v; do
         [[ -z "$dir" ]] || kinds_of[$dir]="$v"
       done < <(printf '%s' "$json" | yq -p json -r '.[] | select(.dir != null and .value != null) | .dir + "\t" + .value' 2>/dev/null)
@@ -422,13 +422,13 @@ stack_tidy_renamed() {
         continue
       fi
     fi
-    export STACK_RN_OLD="$old" STACK_RN_NEW="$new"
+    export _STACK_RN_OLD="$old" _STACK_RN_NEW="$new"
     # its record, then every record's from:
-    out=$(yq '.stack = strenv(STACK_RN_NEW)' "$of") && anfs_record_write "$nf" "$out" && rm -f -- "$of"
+    out=$(yq '.stack = strenv(_STACK_RN_NEW)' "$of") && anfs_record_write "$nf" "$out" && rm -f -- "$of"
     rmdir -- "${of%/*}" 2>/dev/null || true
     for f in "$ANFS_STACKS_STATE"/*/*.yml; do
       [[ -f "$f" ]] && grep -qF "\"$old\"" "$f" || continue
-      out=$(yq '(.resources[]? | select(.from == strenv(STACK_RN_OLD)) | .from) = strenv(STACK_RN_NEW)' "$f") &&
+      out=$(yq '(.resources[]? | select(.from == strenv(_STACK_RN_OLD)) | .from) = strenv(_STACK_RN_NEW)' "$f") &&
         anfs_record_write "$f" "$out"
     done
     # the claims: ppm's records'
@@ -498,7 +498,7 @@ _stack_record_write() {
 # each package and skill still there is claimed by the stack in its tool's record (--by). One
 # that was there before the stack (before: true) keeps the person's claim (ppm: a tracker with no
 # by: is manual; psm: manual added). One the stack installed itself (before: false) is the stack's
-# alone (ppm: PPM_MISSING_BY=none), so stm remove still removes it. Then the record is written
+# alone (ppm: _PPM_MISSING_BY=none), so stm remove still removes it. Then the record is written
 # again without before: for them. A claimed package no source has any more (ppm's gone: renamed,
 # dropped) cannot be installed to claim it: it is skipped with a warning and the rest migrates
 # (anfs-9q1t; its tracker stays as it is: `ppm list --status=gone`). A tool that fails leaves the
@@ -531,7 +531,7 @@ _stack_migrate() {
       case "$k" in
         packages)
           if [[ ${#mine[@]} -gt 0 ]]; then
-            PPM_MISSING_BY=none "$bin" install -y --by "stack:$q" --if-missing "${mine[@]}" </dev/null >&2 || ok=false
+            _PPM_MISSING_BY=none "$bin" install -y --by "stack:$q" --if-missing "${mine[@]}" </dev/null >&2 || ok=false
           fi
           if [[ ${#theirs[@]} -gt 0 ]]; then "$bin" install -y --by "stack:$q" --if-missing "${theirs[@]}" </dev/null >&2 || ok=false; fi
           ;;

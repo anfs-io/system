@@ -12,7 +12,7 @@ bats_require_minimum_version 1.5.0
 setup() {
   dsm_setup
   # 2027-01-05 12:00 UTC
-  export DSM_NOW=1799150400
+  export _DSM_NOW=1799150400
 }
 
 # <space> <prefix> <store id> <files: path content ...>: a docs store of <space>, committed
@@ -55,18 +55,18 @@ acts() {
 @test "ids: a store that is a docs store and the register both gives an item no notice's id, a notice no item's (anfs-2qwi5)" {
   tree
   cd spaces/org/docs
-  DSM_ID_TRY=aaaa run dsm notice post --json 'A notice' --summary 'Its summary.' --responsible org/tech
+  _DSM_ID_TRY=aaaa run dsm notice post --json 'A notice' --summary 'Its summary.' --responsible org/tech
   [ "$status" -eq 0 ]
   [ "$(jf "$output" .result.id)" = org-aaaa ]
   [ -f notices/org-aaaa.yml ]
   # the item's id skips the notice's
   printf -- '---\ntype: item\ntitle: An item\nkind: task\nstate: draft\n---\n\n# An item\n' > "$BATS_TEST_TMPDIR/item.md"
-  DSM_ID_TRY="aaaa bbbb" run dsm create --type items --from "$BATS_TEST_TMPDIR/item.md" --json
+  _DSM_ID_TRY="aaaa bbbb" run dsm create --type items --from "$BATS_TEST_TMPDIR/item.md" --json
   [ "$status" -eq 0 ]
   [ "$(jf "$output" .result.id)" = org-bbbb ]
   git add -A && git commit -qm item
   # and the notice's the item's
-  DSM_ID_TRY="bbbb cccc" run dsm notice post --json 'Another' --summary 'Its summary.' --responsible org/tech
+  _DSM_ID_TRY="bbbb cccc" run dsm notice post --json 'Another' --summary 'Its summary.' --responsible org/tech
   [ "$status" -eq 0 ]
   [ "$(jf "$output" .result.id)" = org-cccc ]
 }
@@ -167,11 +167,11 @@ acts() {
   tree
   local v1 v2 old tech
   # posted in this order, a minute apart (the register's order is publication's)
-  old=$(DSM_NOW=1798675200 dsm notice post --json 'Holiday logo' --summary 'For December.' --space org/marketing --expires 2027-01-01 | jq -r .result.id)
-  v1=$(DSM_NOW=$(( DSM_NOW - 180 )) dsm notice post --json 'Brand guideline' --summary 'v1' --space org/marketing | jq -r .result.id)
-  tech=$(DSM_NOW=$(( DSM_NOW - 120 )) dsm notice post --json 'Deploy freeze' --summary 'Tech only.' --space org --audience org/tech | jq -r .result.id)
+  old=$(_DSM_NOW=1798675200 dsm notice post --json 'Holiday logo' --summary 'For December.' --space org/marketing --expires 2027-01-01 | jq -r .result.id)
+  v1=$(_DSM_NOW=$(( _DSM_NOW - 180 )) dsm notice post --json 'Brand guideline' --summary 'v1' --space org/marketing | jq -r .result.id)
+  tech=$(_DSM_NOW=$(( _DSM_NOW - 120 )) dsm notice post --json 'Deploy freeze' --summary 'Tech only.' --space org --audience org/tech | jq -r .result.id)
   # a proposal supersedes v1 only once it is final
-  v2=$(DSM_NOW=$(( DSM_NOW - 60 )) dsm notice post --json 'Brand guideline v2' --summary 'v2' --space org/marketing --supersedes "$v1" --comment-by 2027-01-20 --consulted org/product | jq -r .result.id)
+  v2=$(_DSM_NOW=$(( _DSM_NOW - 60 )) dsm notice post --json 'Brand guideline v2' --summary 'v2' --space org/marketing --supersedes "$v1" --comment-by 2027-01-20 --consulted org/product | jq -r .result.id)
   run dsm notice list --space org/product --json
   [ "$(jf "$output" '[.[] | .id + ":" + .state] | join(",")')" = "$old:expired,$v1:final,$tech:final,$v2:proposed" ]
   [ "$(jf "$output" '[.[] | select(.in_force) | .id] | join(",")')" = "$v1" ]
@@ -192,7 +192,7 @@ acts() {
   [ "$(jf "$output" '[.[] | select(.in_force) | .id] | join(",")')" = "$v2" ]
   [ "$(jf "$output" ".[1].superseded_by | join(\",\")")" = "$v2" ]
   # before its expiry the old one was in force
-  [ "$(DSM_NOW=1798675200 dsm notice list --space org/product --json | jq -r --arg o "$old" '.[] | select(.id == $o) | .state')" = final ]
+  [ "$(_DSM_NOW=1798675200 dsm notice list --space org/product --json | jq -r --arg o "$old" '.[] | select(.id == $o) | .state')" = final ]
   # a withdrawal: the poster's, kept in the register, out of force
   run dsm notice withdraw "$v2" --space org/tech
   [ "$status" -eq 1 ]
@@ -220,7 +220,7 @@ acts() {
   run dsm search typeface --repo org/tech/docs --json
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '[.[] | .type + ":" + .ref + ":" + .store] | join(",")')" = "notice:$id:org" ]
-  DSM_UI_URL=http://ui.test run dsm notice show "$id" --space org/tech --url
+  ANFS_DSM_UI_URL=http://ui.test run dsm notice show "$id" --space org/tech --url
   [ "$output" = "http://ui.test/org/register/$id" ]
   # an empty register says so; its list is []
   run dsm notice list --space org/tech --in-force --state proposed --json
@@ -230,9 +230,9 @@ acts() {
 @test "the register's reads come from its index (each refreshed first)" {
   tree
   local v1 v2 tech db="$HOME/.cache/anfs/tools/dsm/a1b2c3d4e5.sqlite3"
-  v1=$(DSM_NOW=$(( DSM_NOW - 180 )) dsm notice post --json 'Brand guideline' --summary $'v1\nwith a second line' --space org/marketing | jq -r .result.id)
-  tech=$(DSM_NOW=$(( DSM_NOW - 120 )) dsm notice post --json 'Deploy freeze' --summary 'Tech only.' --space org --audience org/tech --responsible org/tech | jq -r .result.id)
-  v2=$(DSM_NOW=$(( DSM_NOW - 60 )) dsm notice post --json 'Brand guideline v2' --summary 'v2' --space org/marketing --supersedes "$v1" --comment-by 2027-01-20 --consulted org/product | jq -r .result.id)
+  v1=$(_DSM_NOW=$(( _DSM_NOW - 180 )) dsm notice post --json 'Brand guideline' --summary $'v1\nwith a second line' --space org/marketing | jq -r .result.id)
+  tech=$(_DSM_NOW=$(( _DSM_NOW - 120 )) dsm notice post --json 'Deploy freeze' --summary 'Tech only.' --space org --audience org/tech --responsible org/tech | jq -r .result.id)
+  v2=$(_DSM_NOW=$(( _DSM_NOW - 60 )) dsm notice post --json 'Brand guideline v2' --summary 'v2' --space org/marketing --supersedes "$v1" --comment-by 2027-01-20 --consulted org/product | jq -r .result.id)
   dsm notice respond "$v2" --space org/product --comment 'Fine.' >/dev/null
   # the spaces' tree is the store finder's cache's (#t lines), not wsm's each read
   grep -q $'^#t org/product\x1forg\x1forg/docs\x1f' .cache/anfs/tools/dsm/stores.tsv

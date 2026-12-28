@@ -1,11 +1,11 @@
 #!/usr/bin/env bats
 # ppm_login_shell (lib/ppm/platform.sh): a shell package makes its shell the login shell only when
-# PPM_LOGIN_SHELL (ppm.env; default zsh) names it. chsh, dscl, getent, sudo and id are stubs that
+# ANFS_PPM_LOGIN_SHELL (ppm.env; default zsh) names it. chsh, dscl, getent, sudo and id are stubs that
 # log; the real chsh is never run, and /etc/shells is a temp file (PPM_ETC_SHELLS).
 # Run: bats packages/ppm/tests/login-shell.bats
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
 load ../../core/tests/not  # not <command>: tests/not.bash
 
 setup() {
@@ -15,7 +15,7 @@ setup() {
   mkdir -p "$BATS_TEST_TMPDIR/home" "$bin" "$BATS_TEST_TMPDIR/shells"
   export HOME=$(cd -P "$BATS_TEST_TMPDIR/home" && pwd -P)
   export ANFS_LOG=off
-  unset PPM_LOGIN_SHELL SUDO_ASKPASS
+  unset ANFS_PPM_LOGIN_SHELL SUDO_ASKPASS
   export LOG="$BATS_TEST_TMPDIR/calls.log"
   # The shells: real executables, so the helper's -x check and readlink -f see them
   SH="$(cd -P "$BATS_TEST_TMPDIR/shells" && pwd -P)"
@@ -49,7 +49,7 @@ EOF
   printf '%s\n' "$SH/zsh" "$SH/bash" > "$PPM_ETC_SHELLS"
 }
 
-teardown() { rm -f "${PPM_MSG_FILE:-}"; }
+teardown() { rm -f "${_PPM_MSG_FILE:-}"; }
 
 chsh_calls() { grep -c '^chsh' "$LOG" 2>/dev/null || true; }
 
@@ -58,29 +58,29 @@ chsh_calls() { grep -c '^chsh' "$LOG" 2>/dev/null || true; }
   [ ! -e "$LOG" ]
   ppm_login_shell zsh "$SH/zsh"
   grep -qx "chsh -s $SH/zsh" "$LOG"
-  grep -q "Login shell set to $SH/zsh" "$PPM_MSG_FILE"
+  grep -q "Login shell set to $SH/zsh" "$_PPM_MSG_FILE"
 }
 
 @test "zsh: only the zsh package changes the shell" {
-  PPM_LOGIN_SHELL=zsh ppm_login_shell bash "$SH/bash"
+  ANFS_PPM_LOGIN_SHELL=zsh ppm_login_shell bash "$SH/bash"
   [ ! -e "$LOG" ]
-  PPM_LOGIN_SHELL=zsh ppm_login_shell zsh "$SH/zsh"
+  ANFS_PPM_LOGIN_SHELL=zsh ppm_login_shell zsh "$SH/zsh"
   [ "$(chsh_calls)" = 1 ]
 }
 
 @test "bash: only the bash package changes the shell" {
   CURRENT="$SH/zsh"
-  PPM_LOGIN_SHELL=bash ppm_login_shell zsh "$SH/zsh"
+  ANFS_PPM_LOGIN_SHELL=bash ppm_login_shell zsh "$SH/zsh"
   [ ! -e "$LOG" ]
-  PPM_LOGIN_SHELL=bash ppm_login_shell bash "$SH/bash"
+  ANFS_PPM_LOGIN_SHELL=bash ppm_login_shell bash "$SH/bash"
   grep -qx "chsh -s $SH/bash" "$LOG"
 }
 
 @test "none: neither package touches anything" {
-  PPM_LOGIN_SHELL=none ppm_login_shell zsh "$SH/zsh"
-  PPM_LOGIN_SHELL=none ppm_login_shell bash "$SH/bash"
+  ANFS_PPM_LOGIN_SHELL=none ppm_login_shell zsh "$SH/zsh"
+  ANFS_PPM_LOGIN_SHELL=none ppm_login_shell bash "$SH/bash"
   [ ! -e "$LOG" ]
-  [ ! -s "$PPM_MSG_FILE" ]
+  [ ! -s "$_PPM_MSG_FILE" ]
 }
 
 @test "already the login shell: the account is read, chsh never runs, nothing is said" {
@@ -88,7 +88,7 @@ chsh_calls() { grep -c '^chsh' "$LOG" 2>/dev/null || true; }
   ppm_login_shell zsh "$SH/zsh"
   grep -q '^dscl' "$LOG"
   [ "$(chsh_calls)" = 0 ]
-  [ ! -s "$PPM_MSG_FILE" ]
+  [ ! -s "$_PPM_MSG_FILE" ]
 }
 
 @test "already the login shell by another path to the same file: a no-op" {
@@ -114,14 +114,14 @@ chsh_calls() { grep -c '^chsh' "$LOG" 2>/dev/null || true; }
 @test "chsh fails without sudo: it says the command to run" {
   CHSH_RC=1
   ppm_login_shell zsh "$SH/zsh"
-  grep -q "Login shell unchanged (chsh needs your password). Run: chsh -s $SH/zsh" "$PPM_MSG_FILE"
+  grep -q "Login shell unchanged (chsh needs your password). Run: chsh -s $SH/zsh" "$_PPM_MSG_FILE"
 }
 
 @test "chsh fails with a warm sudo cache: sudo chsh <user> sets it" {
   CHSH_RC=1 SUDO_OK=1
   ppm_login_shell zsh "$SH/zsh"
   grep -qx "sudo -n chsh -s $SH/zsh me" "$LOG"
-  grep -q "Login shell set to $SH/zsh" "$PPM_MSG_FILE"
+  grep -q "Login shell set to $SH/zsh" "$_PPM_MSG_FILE"
 }
 
 @test "not in /etc/shells: added with sudo, then chsh" {
@@ -136,6 +136,6 @@ chsh_calls() { grep -c '^chsh' "$LOG" 2>/dev/null || true; }
   printf '/bin/sh\n' > "$PPM_ETC_SHELLS"
   SUDO_ASKPASS=/bin/false run ppm_login_shell zsh "$SH/zsh"
   [ "$(chsh_calls)" = 0 ]
-  grep -q "zsh is not your login shell yet" "$PPM_MSG_FILE"
+  grep -q "zsh is not your login shell yet" "$_PPM_MSG_FILE"
   not grep -qx "$SH/zsh" "$PPM_ETC_SHELLS"
 }

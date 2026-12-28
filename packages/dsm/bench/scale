@@ -16,7 +16,7 @@
 #   --reads R   the reads, of: show show.json list list.json list.page search search.common
 #               validate validate.again (default all; validate.again: validate again with nothing
 #               changed)
-#   --cache DIR the index's cache (DSM_CACHE_HOME), one per N below it (default the store's HOME's):
+#   --cache DIR the index's cache (ANFS_DSM_CACHE_HOME), one per N below it (default the store's HOME's):
 #               two dsms of different index schemas timed on the same stores each keep their own
 #   --keep      keep the temp dir
 #   -o FILE     the results also appended as TSV (n, read, median s, runs, dsm commit)
@@ -88,10 +88,10 @@ make_store() {
     {
       local v
       for v in HOME XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ANFS_LIB PATH STUB USER \
-        ANFS_LOG ANFS_EVENT_LOG GIT_CONFIG_NOSYSTEM ANFS_MACHINE_DEFAULT; do
+        ANFS_LOG ANFS_EVENT_LOG GIT_CONFIG_NOSYSTEM _ANFS_MACHINE_DEFAULT; do
         printf 'export %s=%q\n' "$v" "${!v:-}"
       done
-      printf 'unset DSM_CACHE_HOME DSM_INDEX DSM_UI_URL ANFS_JOB\n'
+      printf 'unset ANFS_DSM_CACHE_HOME DSM_INDEX ANFS_DSM_UI_URL ANFS_JOB\n'
     } > "$t/env.sh"
     awk -v a="$t0" -v b="$EPOCHREALTIME" -v n="$n" 'BEGIN { printf "scale: made the store of %d items in %.0f s\n", n, b - a }' >&2
   )
@@ -116,7 +116,7 @@ run_read() {
     validate|validate.again) argv=(validate) ;;
   esac
   t0=$EPOCHREALTIME
-  (cd "$dir/$n/home/syn/docs" && source "$dir/$n/env.sh" && { [[ -z "$cache" ]] || export DSM_CACHE_HOME="$cache/$n"; } &&
+  (cd "$dir/$n/home/syn/docs" && source "$dir/$n/env.sh" && { [[ -z "$cache" ]] || export ANFS_DSM_CACHE_HOME="$cache/$n"; } &&
     { [[ -z "$lib" ]] || export ANFS_LIB="$lib"; } &&
     "$dsm_bin" "${tm[@]}" "${argv[@]}" >/dev/null 2>"$dir/err") || rc=$?
   t1=$EPOCHREALTIME
@@ -136,12 +136,12 @@ for n in $sizes; do
   SHOW_ID=$(git -C "$dir/$n/home/syn/code" for-each-ref refs/heads --format='%(refname:short)' | grep -- '-wip$' | tail -1)
   SHOW_ID="${SHOW_ID%-wip}"
   # the index current before any timed run
-  (cd "$dir/$n/home/syn/docs" && source "$dir/$n/env.sh" && { [[ -z "$cache" ]] || export DSM_CACHE_HOME="$cache/$n"; } &&
+  (cd "$dir/$n/home/syn/docs" && source "$dir/$n/env.sh" && { [[ -z "$cache" ]] || export ANFS_DSM_CACHE_HOME="$cache/$n"; } &&
     "$dsm_bin" index -q >/dev/null 2>&1) || true
   # search.common's word: the items' bodies' most common of four letters or more
   COMMON=""
   if [[ " $reads " == *" search.common "* ]]; then
-    COMMON=$(cd "$dir/$n/home/syn/docs" && source "$dir/$n/env.sh" && { [[ -z "$cache" ]] || export DSM_CACHE_HOME="$cache/$n"; } &&
+    COMMON=$(cd "$dir/$n/home/syn/docs" && source "$dir/$n/env.sh" && { [[ -z "$cache" ]] || export ANFS_DSM_CACHE_HOME="$cache/$n"; } &&
       sqlite3 "$("$dsm_bin" index --path 2>/dev/null)" "CREATE VIRTUAL TABLE temp.v USING fts5vocab(main, items_fts, col); SELECT term FROM temp.v WHERE col = 'body' AND length(term) >= 4 AND term NOT GLOB '*[^a-z]*' ORDER BY doc DESC, term LIMIT 1;" 2>/dev/null) || COMMON=""
     [[ -n "$COMMON" ]] || { echo "scale: $n items: no common word for search.common" >&2; exit 1; }
   fi

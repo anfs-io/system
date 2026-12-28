@@ -77,7 +77,7 @@ records() { ls "$HOME/spaces/acme/docs/context" 2>/dev/null | tr '\n' ' '; }
   cxm gather acme
   local before
   before=$(git -C "$HOME/spaces/acme/docs" rev-parse HEAD)
-  export CXM_NOW=$(( CXM_NOW + 600 ))
+  export _CXM_NOW=$(( _CXM_NOW + 600 ))
   run cxm gather acme
   [ "$status" -eq 0 ]
   [[ "$output" == *"unchanged"* ]]
@@ -123,12 +123,12 @@ records() { ls "$HOME/spaces/acme/docs/context" 2>/dev/null | tr '\n' ' '; }
   run cxm gather --due -a
   [ "$status" -eq 0 ]
   [[ "$output" == *"written"* ]]
-  export CXM_NOW=$(( CXM_NOW + 3600 ))
+  export _CXM_NOW=$(( _CXM_NOW + 3600 ))
   run cxm gather --due -a
   [[ "$output" == *"nothing is due"* ]]
   run cxm list --json
   [ "$(jf "$output" '.[0].due')" = false ]
-  export CXM_NOW=$(( CXM_NOW + 86400 ))
+  export _CXM_NOW=$(( _CXM_NOW + 86400 ))
   run cxm list --json
   [ "$(jf "$output" '.[0].due')" = true ]
   yq -i '.cxm.context.schedule = "none"' "$HOME/src/spaces/acme/space.yml"
@@ -195,7 +195,7 @@ records() { ls "$HOME/spaces/acme/docs/context" 2>/dev/null | tr '\n' ' '; }
 @test "events: every run is context.gathered (changed true, then false); a render context.rendered" {
   export ANFS_EVENT_LOG=on
   cxm gather acme
-  export CXM_NOW=$(( CXM_NOW + 60 ))
+  export _CXM_NOW=$(( _CXM_NOW + 60 ))
   cxm gather acme
   local log
   log=$(find "$HOME" -name '*.jsonl' -path '*acmeid0001*' | head -n 1)
@@ -234,7 +234,7 @@ records() { ls "$HOME/spaces/acme/docs/context" 2>/dev/null | tr '\n' ' '; }
   [ "$status" -eq 0 ]
   [[ "$output" == *"nothing is due"* ]]
   yq -i '.cxm.context.schedule = "none"' "$HOME/src/spaces/acme/space.yml"
-  export CXM_NOW=$(( CXM_NOW + 7 * 86400 ))
+  export _CXM_NOW=$(( _CXM_NOW + 7 * 86400 ))
   run cxm gather --due -a --commit
   [ "$status" -eq 0 ]
   [[ "$output" == *"nothing is due"* ]]

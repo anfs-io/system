@@ -42,9 +42,9 @@ OAuth secret can only ever create a *tagged* node, so the config must declare `t
 `tsm` refuses the combination rather than letting Tailscale return an opaque error.
 
 The secret lives in your secrets tool (a vault's CLI or anything with the same two verbs), named
-by `TSM_SECRETS_CMD` in `~/.config/anfs/tools/tsm/tsm.env` (`tsm config set TSM_SECRETS_CMD=<command>`). The
+by `ANFS_TSM_SECRETS_CMD` in `~/.config/anfs/tools/tsm/tsm.env` (`tsm config set ANFS_TSM_SECRETS_CMD=<command>`). The
 tool takes `get NAME`, which prints a secret's value, and `exec -- COMMAND...`, which runs a
-command with the secrets in its environment. `TSM_SECRETS_FILES` lists the file names, beside the
+command with the secrets in its environment. `ANFS_TSM_SECRETS_FILES` lists the file names, beside the
 config, that say the tool holds this machine's secrets: when one is there, `tsm` re-execs itself
 under `<tool> exec --`, so the key is present without ever being exported into your shell. With
 neither setting, `TS_AUTHKEY` comes from the environment. On a remote host, what the tool needs to
@@ -54,7 +54,7 @@ reach its vault must be forwarded over the SSH connection (see the tool's own RE
 
 Where the CLI reads `--auth-key=file:` (its `up --help` says so; `tsm show` shows the result as
 *Key handoff*), the key goes over an anonymous pipe and never enters argv; otherwise, or with
-`TSM_AUTHKEY_MODE=argv`, it is passed directly. The choice is made once: a failed `tailscale up`
+`ANFS_TSM_AUTHKEY_MODE=argv`, it is passed directly. The choice is made once: a failed `tailscale up`
 is never retried another way. Whatever `tailscale` prints is relayed with the key masked as
 `<TS_AUTHKEY>`, stdout and stderr, since its hints quote the command line it was given (core's
 `anfs_run_masked`, anfs 0.45.0 or newer: package.yml's `meta.anfs.min`).
@@ -125,11 +125,11 @@ rather than blocking on a prompt nobody can answer.
 ## Joining automatically on install
 
 Opt in per machine, in `~/.config/anfs/tools/tsm/tsm.local.env` (yours, machine-local; `~/.config/anfs/tools/tsm/tsm.env`,
-shipped by this package, documents tsm's settings: `TSM_AUTOJOIN`, `TSM_AUTHKEY_MODE`; `tsm config
+shipped by this package, documents tsm's settings: `ANFS_TSM_AUTOJOIN`, `ANFS_TSM_AUTHKEY_MODE`; `tsm config
 list` shows them, `tsm config set` writes the local file):
 
 ```sh
-TSM_AUTOJOIN=true
+ANFS_TSM_AUTOJOIN=true
 ```
 
 `post_install` then runs `tsm join --yes` whenever a `config.yml` exists. It is idempotent:
@@ -157,7 +157,7 @@ the row whose `port` is the one it listens on, and shows it with a QR code to op
 
 ### Declaring what this machine serves
 
-What a host serves is declared in `~/.config/tailscale/serve.yml` (`TSM_SERVE`) and applied by
+What a host serves is declared in `~/.config/tailscale/serve.yml` (`_TSM_SERVE`) and applied by
 `tsm serve apply`, never by a hand-run `tailscale serve`. The file is this machine's own: not the user
 repo's `config.yml`, which every host shares, because what one host serves is not another's.
 
@@ -245,7 +245,7 @@ adapter a package puts at `~/.local/lib/dvm.d/<package>/tailnet`. This package's
 
 The API needs a Tailscale API access token (`tskey-api-...`, made in the admin console's Keys
 page by someone who may manage devices): `TS_API_KEY` in the environment, else the secrets tool's
-`get TS_API_KEY` (`TSM_SECRETS_CMD`), run in `~/.config/tailscale`. It goes to curl on stdin,
+`get TS_API_KEY` (`ANFS_TSM_SECRETS_CMD`), run in `~/.config/tailscale`. It goes to curl on stdin,
 never on its command line, and is never printed. Without it (or the CLI, or curl) the adapter
 exits 69: dvm warns and goes on, and the person approves the node in the admin console. The
 adapter never runs `tailscale up`, `set` or `serve`.
@@ -299,6 +299,6 @@ bats packages/tsm/tests/tsm.bats
 bats packages/tsm/tests/tailnet.bats   # anfs/dvm's adapter: stub tailscale, curl, a secrets tool
 ```
 
-47 tests, offline and sub-second: `tailscale`, the secrets tool and `sudo` are stubs (`TSM_PLATFORM=linux`
+47 tests, offline and sub-second: `tailscale`, the secrets tool and `sudo` are stubs (`_TSM_PLATFORM=linux`
 loads the Linux lib on a Mac) and every run is
 sandboxed to a temp HOME. Nothing touches a tailnet, a vault or the network.

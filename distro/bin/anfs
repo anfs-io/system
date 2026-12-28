@@ -88,38 +88,38 @@ source "$_anfs_lib/paths.sh"
 # Messages, the log and callbacks. Optional for the same reason as bash.sh
 for _lib in log.sh callbacks.sh table.sh; do
   # shellcheck source=/dev/null
-  if [[ -f "$ANFS_LIB_DIR/$_lib" ]]; then source "$ANFS_LIB_DIR/$_lib"; fi
+  if [[ -f "$_ANFS_LIB_DIR/$_lib" ]]; then source "$_ANFS_LIB_DIR/$_lib"; fi
 done
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/sources.sh"
+source "$_ANFS_LIB_DIR/sources.sh"
 anfs_gitsrc_env
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/resolve.sh"
+source "$_ANFS_LIB_DIR/resolve.sh"
 # shellcheck source=/dev/null
-if [[ -f "$ANFS_LIB_DIR/stacks.sh" ]]; then source "$ANFS_LIB_DIR/stacks.sh"; fi
+if [[ -f "$_ANFS_LIB_DIR/stacks.sh" ]]; then source "$_ANFS_LIB_DIR/stacks.sh"; fi
 # shellcheck source=/dev/null
-if [[ -f "$ANFS_LIB_DIR/rpc.sh" ]]; then source "$ANFS_LIB_DIR/rpc.sh"; fi
+if [[ -f "$_ANFS_LIB_DIR/rpc.sh" ]]; then source "$_ANFS_LIB_DIR/rpc.sh"; fi
 
 # The command line (lib/anfs/cli.sh): every command is a cmd_<name> function below
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/cli.sh"
+source "$_ANFS_LIB_DIR/cli.sh"
 CLI_TOOL=anfs
 CLI_DESCRIPTION="the toolkit: stacks of packages, containers, VMs, skills and spaces"
 CLI_COMMON="setup source organization stack package"
 # The config group (lib/anfs/config.sh): anfs's own settings, and --all for every tool's
 # shellcheck source=/dev/null
-if [[ -f "$ANFS_LIB_DIR/config.sh" ]]; then source "$ANFS_LIB_DIR/config.sh"; fi
+if [[ -f "$_ANFS_LIB_DIR/config.sh" ]]; then source "$_ANFS_LIB_DIR/config.sh"; fi
 # shellcheck source=/dev/null
-if [[ -f "$ANFS_LIB_DIR/onboard.sh" ]]; then source "$ANFS_LIB_DIR/onboard.sh"; fi
+if [[ -f "$_ANFS_LIB_DIR/onboard.sh" ]]; then source "$_ANFS_LIB_DIR/onboard.sh"; fi
 # The event log (lib/anfs/events.sh): anfs_event_log, and anfs event ls
 # shellcheck source=/dev/null
-if [[ -f "$ANFS_LIB_DIR/events.sh" ]]; then source "$ANFS_LIB_DIR/events.sh"; fi
+if [[ -f "$_ANFS_LIB_DIR/events.sh" ]]; then source "$_ANFS_LIB_DIR/events.sh"; fi
 # anfs notification send (lib/anfs/notify.sh): the one notifier
 # shellcheck source=/dev/null
-if [[ -f "$ANFS_LIB_DIR/notify.sh" ]]; then source "$ANFS_LIB_DIR/notify.sh"; fi
+if [[ -f "$_ANFS_LIB_DIR/notify.sh" ]]; then source "$_ANFS_LIB_DIR/notify.sh"; fi
 # anfs upgrade (lib/anfs/upgrade.sh): the care of the machine, and its timer's tick
 # shellcheck source=/dev/null
-if [[ -f "$ANFS_LIB_DIR/upgrade.sh" ]]; then source "$ANFS_LIB_DIR/upgrade.sh"; fi
+if [[ -f "$_ANFS_LIB_DIR/upgrade.sh" ]]; then source "$_ANFS_LIB_DIR/upgrade.sh"; fi
 cli_group organization "The organisations: the namespaces every address names"
 cli_cmd "organization list" "The organisations in priority order
 
@@ -612,7 +612,7 @@ cmd_validate() {
       cli_usage_err "anfs validate is the machine's: a subject's is anfs event|source|config|installation validate" ;;
     esac
   done
-  declare -F anfs_validate_run >/dev/null || source "$ANFS_LIB_DIR/validate.sh"
+  declare -F anfs_validate_run >/dev/null || source "$_ANFS_LIB_DIR/validate.sh"
   _ANFS_V_ROWS=() _ANFS_V_N=()
   _anfs_validate_config
   cli_validate_installed
@@ -671,7 +671,7 @@ _anfs_source_rule() {
   esac
   check=$(git -C "$top" config --get "anfs.${name}Check" 2>/dev/null) || check=""
   if [[ -z "$check" ]]; then
-    for f in "$top/tests/$script" "${ANFS_LIB_DIR%/distro/lib/anfs}/tests/$script" "$ANFS_SOURCES_HOME/anfs/kernel/tests/$script"; do
+    for f in "$top/tests/$script" "${_ANFS_LIB_DIR%/distro/lib/anfs}/tests/$script" "$_ANFS_SOURCES_DIR/anfs/kernel/tests/$script"; do
       [[ -f "$f" ]] || continue
       check="$f"; break
     done
@@ -755,7 +755,7 @@ cli_validate_installed() {
   done
   # the host's layout (anfs-384f5): nothing left at an old place, tools/ a tool's own files
   if (( $# == 0 )); then
-    declare -F anfs_migrate_layout_rows >/dev/null || source "$ANFS_LIB_DIR/migrate.sh"
+    declare -F anfs_migrate_layout_rows >/dev/null || source "$_ANFS_LIB_DIR/migrate.sh"
     anfs_migrate_layout_rows
   fi
 }
@@ -814,8 +814,8 @@ unset _noun _tool _sum
 declare -A ANFS_FROM_PACKAGE=()
 cli_section "From packages"
 # (the package root's too: ~/.local/bin's wins a name both have)
-_bins=("$ANFS_BIN_DIR"/anfs-*)
-[[ "$ANFS_PACKAGE_BIN" == "$ANFS_BIN_DIR" ]] || _bins+=("$ANFS_PACKAGE_BIN"/anfs-*)
+_bins=("$_ANFS_BIN_DIR"/anfs-*)
+[[ "$_ANFS_PACKAGE_BIN" == "$_ANFS_BIN_DIR" ]] || _bins+=("$_ANFS_PACKAGE_BIN"/anfs-*)
 for _bin in "${_bins[@]}"; do
   [[ -x "$_bin" && ! -d "$_bin" ]] || continue
   _name="${_bin##*/anfs-}"
@@ -965,7 +965,7 @@ complete_spec() {
 # --- log (log.sh) ---------------------------------------------------------------------------------
 
 _need_lib() {
-  declare -F "$1" >/dev/null || die "$ANFS_LIB_DIR is out of date (no ${2}): upgrade anfs, or set ANFS_LIB"
+  declare -F "$1" >/dev/null || die "$_ANFS_LIB_DIR is out of date (no ${2}): upgrade anfs, or set ANFS_LIB"
 }
 
 # --- migrate (lib/anfs/migrate.sh; anfs-384f5) ---------------------------------------------------
@@ -973,7 +973,7 @@ _need_lib() {
 # anfs migrate [-n]: every step's check, the steps, core's passes, then validate
 cmd_migrate() {
   local rc=0
-  declare -F anfs_migrate_run >/dev/null || source "$ANFS_LIB_DIR/migrate.sh"
+  declare -F anfs_migrate_run >/dev/null || source "$_ANFS_LIB_DIR/migrate.sh"
   _need_lib anfs_migrate_run migrate.sh
   if ! ${CLI_OPT[dry-run]:-false}; then
     anfs_confirm "migrate moves this host's data to where the paths register puts it" "Move it?"
@@ -985,7 +985,7 @@ cmd_migrate() {
   # place), the rest (a source's hooks path) is said there and is not migrate's to fail on
   "$0" installation validate </dev/null || true
   local rows
-  rows=$(ANFS_TABLE= ANFS_JSON= "$0" installation validate --json </dev/null 2>/dev/null) || true
+  rows=$(_ANFS_TABLE= ANFS_JSON= "$0" installation validate --json </dev/null 2>/dev/null) || true
   if ! jq -e 'any(.[]; .rule == "layout" and .status == "fail") | not' <<< "${rows:-[]}" >/dev/null 2>&1; then
     anfs_fail_next 1 "anfs installation validate" "anfs migrate moved the data, but something is left at an old place (layout, above): put it right"
   fi
@@ -994,7 +994,7 @@ cmd_migrate() {
 # --- service (lib/anfs/service.sh) ---------------------------------------------------------------
 
 _svc_lib() {
-  declare -F anfs_service_units >/dev/null || source "$ANFS_LIB_DIR/service.sh"
+  declare -F anfs_service_units >/dev/null || source "$_ANFS_LIB_DIR/service.sh"
   _need_lib anfs_service_units service.sh
   anfs_service_units
 }
@@ -1306,15 +1306,15 @@ cmd_setup() {
     done
   else
     for l in version setup; do
-      if [[ -f "$ANFS_LIB_DIR/$l.sh" ]]; then source "$ANFS_LIB_DIR/$l.sh"; fi
+      if [[ -f "$_ANFS_LIB_DIR/$l.sh" ]]; then source "$_ANFS_LIB_DIR/$l.sh"; fi
     done
     _need_lib anfs_setup setup.sh
     # --repo local|new|url|skip is the repo step's answer, not a repo to register
     case "$repo" in local|new|url|skip) repo="" ;; esac
     # --install's packages, named (all, ask: the packages step's)
     case "${CLI_OPT[install]:-}" in ""|all|ask) ;; *) read -ra pkgs <<< "${CLI_OPT[install]//,/ }" ;; esac
-    ANFS_SETUP_SOURCES="${CLI_OPT[sources]:-${ANFS_SETUP_SOURCES:-}}" ANFS_SETUP_REPO="$repo" \
-      ANFS_SETUP_AS="${CLI_OPT[as]:-}" ANFS_SETUP_BASE="${CLI_OPT[base]:-false}" ANFS_SETUP_DEV="${CLI_OPT[dev]:-false}" \
+    _ANFS_SETUP_SOURCES="${CLI_OPT[sources]:-${_ANFS_SETUP_SOURCES:-}}" _ANFS_SETUP_REPO="$repo" \
+      _ANFS_SETUP_AS="${CLI_OPT[as]:-}" _ANFS_SETUP_BASE="${CLI_OPT[base]:-false}" _ANFS_SETUP_DEV="${CLI_OPT[dev]:-false}" \
       anfs_setup "${pkgs[@]}"
     ! ${CLI_OPT[base]:-false} || return 0
     if ! ${CLI_OPT[yes]:-false} && ! _cli_terminal; then
@@ -1334,8 +1334,8 @@ cmd_shell_init() {
   local shell="$1" brew="" p
   case "$shell" in zsh|bash) ;; *) anfs_fail 64 "shell init: zsh or bash, not '$shell'" ;; esac
   printf '# anfs shell init %s (anfs/core: lib/anfs/shell.sh)\n' "$shell"
-  printf 'ANFS_SHELL=%s\n' "$shell"
-  if [[ "$shell" == zsh ]]; then printf 'typeset +x ANFS_SHELL\n'; else printf 'export -n ANFS_SHELL\n'; fi
+  printf 'ANFS_CLI_SHELL=%s\n' "$shell"
+  if [[ "$shell" == zsh ]]; then printf 'typeset +x ANFS_CLI_SHELL\n'; else printf 'export -n ANFS_CLI_SHELL\n'; fi
   for p in "${HOMEBREW_PREFIX:-}" /opt/homebrew /usr/local /home/linuxbrew/.linuxbrew; do
     [[ -n "$p" && -x "$p/bin/brew" ]] || continue
     brew="$p/bin/brew"
@@ -1356,7 +1356,7 @@ cmd_shell_init() {
   fi
   # the shell's own expression: ANFS_LIB, expanded there, else the library this anfs started with
   # (_ANFS_SHELL_LIB: the snippets' own reference to it, such as completion's)
-  printf '_ANFS_SHELL_LIB="${ANFS_LIB:-%s}"\n' "$ANFS_LIB_INSTALLED"
+  printf '_ANFS_SHELL_LIB="${ANFS_LIB:-%s}"\n' "$_ANFS_LIB_INSTALLED"
   printf 'if [ -f "$_ANFS_SHELL_LIB/shell.sh" ]; then . "$_ANFS_SHELL_LIB/shell.sh" && anfs_shell_load "%s" %s; fi\n' \
     "$cfg" "$shell"
 }
@@ -1584,7 +1584,7 @@ cmd_path_show() {
 _path_layer_said() {
   case "$2" in
     environment) anfs_root_env "$1"; printf 'the environment (%s)' "$REPLY" ;;
-    machine) printf "this machine's %s (paths:)" "$(anfs_display "$ANFS_MACHINE_FILE")" ;;
+    machine) printf "this machine's %s (paths:)" "$(anfs_display "$_ANFS_MACHINE_FILE")" ;;
     *) printf 'the paths register (lib/anfs/paths)' ;;
   esac
 }
@@ -1626,7 +1626,7 @@ cmd_path_update() {
   if [[ "$new" == "$old" ]]; then
     # machine.yml naming the register's own place: only its line goes
     if [[ -z "$dir" && "$cur" == machine ]]; then
-      _path_machine_write "$id" "" "$dry" || anfs_fail 1 "could not write $(anfs_display "$ANFS_MACHINE_FILE")"
+      _path_machine_write "$id" "" "$dry" || anfs_fail 1 "could not write $(anfs_display "$_ANFS_MACHINE_FILE")"
       return 0
     fi
     anfs_info "$id is at $(anfs_display "$old") already"
@@ -1650,7 +1650,7 @@ cmd_path_update() {
   fi
   RN_DRY_SET=$dry anfs_dir_relocate "$old" "$new" || rc=$?
   (( rc == 0 )) || anfs_fail 1 "$id was not moved whole: run anfs path update $a again"
-  _path_machine_write "$id" "${dir:+$new}" "$dry" || anfs_fail 1 "could not write $(anfs_display "$ANFS_MACHINE_FILE")"
+  _path_machine_write "$id" "${dir:+$new}" "$dry" || anfs_fail 1 "could not write $(anfs_display "$_ANFS_MACHINE_FILE")"
   # each space installed again (its links, as wsm makes them, into the new place)
   anfs_tool_bin wsm
   if [[ -x "$REPLY" ]]; then
@@ -1672,7 +1672,7 @@ cmd_path_update() {
 # machine.yml's paths:<root> set to <dir> (empty: taken off, the register's place), written whole;
 # -n says it. Usage: _path_machine_write <root> <dir> <dry>
 _path_machine_write() {
-  local id="$1" dir="$2" dry="$3" f="$ANFS_MACHINE_FILE" out
+  local id="$1" dir="$2" dry="$3" f="$_ANFS_MACHINE_FILE" out
   if [[ -n "$dir" ]]; then
     out=$( { [[ -s "$f" ]] && cat -- "$f" || printf '{}\n'; } | K="$id" V="$dir" yq '.paths[strenv(K)] = strenv(V)') || return 1
   else
@@ -1701,7 +1701,7 @@ cmd_source_list() {
   fi
   gitsrc_list
   # the table a person reads (a terminal, or the aligned form asked for): where the rest is
-  if [[ -t 1 || "${ANFS_TABLE:-}" == aligned ]] && ! anfs_json_on; then anfs_next --err "anfs source show <source>"; fi
+  if [[ -t 1 || "${_ANFS_TABLE:-}" == aligned ]] && ! anfs_json_on; then anfs_next --err "anfs source show <source>"; fi
   return "$rc"
 }
 cmd_source_show() {
@@ -1750,7 +1750,7 @@ _rename_libs() {
   local l
   for l in link files record skill rename; do
     # shellcheck source=/dev/null
-    if [[ -f "$ANFS_LIB_DIR/$l.sh" ]]; then source "$ANFS_LIB_DIR/$l.sh"; fi
+    if [[ -f "$_ANFS_LIB_DIR/$l.sh" ]]; then source "$_ANFS_LIB_DIR/$l.sh"; fi
   done
   _need_lib anfs_src_relocate rename.sh
 }
@@ -1971,7 +1971,7 @@ cmd_implode() {
   if declare -F anfs_rpc_socket_remove >/dev/null; then
     echo "== the toolkit API's socket"
     anfs_rpc_socket_remove
-    rm -rf "${ANFS_RPC_HOME:?}"
+    rm -rf "${_ANFS_RPC_DIR:?}"
   fi
   # A stack's remove exits on failure: each in a subshell, so the rest still runs
   for q in "${others[@]}"; do
@@ -2021,7 +2021,7 @@ cmd_implode() {
     rm -rf "${dir:?}"
   done
   for t in anfs $ANFS_TOOLS; do
-    [[ -L "$ANFS_BIN_DIR/$t" ]] && rm -f "$ANFS_BIN_DIR/$t"
+    [[ -L "$_ANFS_BIN_DIR/$t" ]] && rm -f "$_ANFS_BIN_DIR/$t"
   done
 
   if $all; then
@@ -2053,8 +2053,8 @@ _implode_kept_homes() {
 # 0 when $ANFS_STATE_HOME/linger says anfs turned systemd's linger on (lib/anfs/service.sh, loaded
 # here: core's); Linux only
 _implode_linger_said() {
-  [[ -f "$ANFS_LIB_DIR/service.sh" && -f "$ANFS_STATE_HOME/linger" ]] || return 1
-  declare -F anfs_service_linger_off >/dev/null || source "$ANFS_LIB_DIR/service.sh"
+  [[ -f "$_ANFS_LIB_DIR/service.sh" && -f "$ANFS_STATE_HOME/linger" ]] || return 1
+  declare -F anfs_service_linger_off >/dev/null || source "$_ANFS_LIB_DIR/service.sh"
   [[ "$(anfs_service_os)" == linux ]] || return 1
   local res=""
   IFS=$'\t' read -r res _ < "$ANFS_STATE_HOME/linger" || true
@@ -2103,14 +2103,14 @@ _implode_tool() {
 
 # --- the bootstrap record ($ANFS_BOOTSTRAP_RECORD, written by install.sh) -------------------------
 
-REC_HOMEBREW="" REC_PREFIX="" REC_FORMULAS="" REC_KNOWN_HOSTS="" REC_EXISTING="" REC_CHECKED=""
+REC_HOMEBREW="" _REC_PREFIX="" REC_FORMULAS="" REC_KNOWN_HOSTS="" REC_EXISTING="" REC_CHECKED=""
 _record_load() {
   [[ -f "$ANFS_BOOTSTRAP_RECORD" ]] || return 0
   local key value
   while IFS='=' read -r key value; do
     case "$key" in
       homebrew)        REC_HOMEBREW="$value" ;;
-      homebrew_prefix) REC_PREFIX="$value" ;;
+      homebrew_prefix) _REC_PREFIX="$value" ;;
       formulas)        REC_FORMULAS="$value" ;;
       known_hosts)     REC_KNOWN_HOSTS="$value" ;;
       existing_homes)  REC_EXISTING="$value" ;;
@@ -2141,7 +2141,7 @@ _bootstrap_summary() {
   [[ -z "$homes" ]] || echo "${indent}tool homes   $homes (mise and the tools it installed, podman storage, brew caches)"
   [[ -z "$REC_FORMULAS" ]] || echo "${indent}formulas     $REC_FORMULAS (from Homebrew)"
   [[ "$REC_KNOWN_HOSTS" != added ]] || echo "${indent}known_hosts  GitHub's host keys in ~/.ssh/known_hosts"
-  [[ "$REC_HOMEBREW" != installed ]] || echo "${indent}Homebrew     ${REC_PREFIX:-its prefix}, installed by anfs"
+  [[ "$REC_HOMEBREW" != installed ]] || echo "${indent}Homebrew     ${_REC_PREFIX:-its prefix}, installed by anfs"
   return 0
 }
 
@@ -2150,7 +2150,7 @@ _bootstrap_summary() {
 # Usage: _login_shell_guard [brew_bin]
 _login_shell_guard() {
   local brew_bin="${1:-}" login_shell
-  [[ -n "$brew_bin" ]] || { [[ -n "$REC_PREFIX" && -x "$REC_PREFIX/bin/brew" ]] && brew_bin="$REC_PREFIX/bin/brew"; }
+  [[ -n "$brew_bin" ]] || { [[ -n "$_REC_PREFIX" && -x "$_REC_PREFIX/bin/brew" ]] && brew_bin="$_REC_PREFIX/bin/brew"; }
   [[ -n "$brew_bin" ]] || brew_bin=$(command -v brew 2>/dev/null) || return 0
   login_shell=$(_login_shell)
   if [[ "$login_shell" == "$(dirname "$(dirname "$brew_bin")")"/* ]] &&
@@ -2165,7 +2165,7 @@ _login_shell_guard() {
 _implode_bootstrap() {
   [[ -f "$ANFS_BOOTSTRAP_RECORD" ]] || { echo "No bootstrap record ($(_tilde "$ANFS_BOOTSTRAP_RECORD")): nothing more to remove"; return 0; }
   local rc=0 rel brew_bin=""
-  [[ -n "$REC_PREFIX" && -x "$REC_PREFIX/bin/brew" ]] && brew_bin="$REC_PREFIX/bin/brew"
+  [[ -n "$_REC_PREFIX" && -x "$_REC_PREFIX/bin/brew" ]] && brew_bin="$_REC_PREFIX/bin/brew"
   [[ -z "$brew_bin" ]] && command -v brew >/dev/null 2>&1 && brew_bin=$(command -v brew)
 
   _login_shell_guard "$brew_bin" || return 1
@@ -2282,7 +2282,7 @@ _tilde() { anfs_display "$1"; }
 # JSON, -32600 not a request, -32601 no such method, -32602 wrong params) and anfs's -32001
 # unauthorized, -32002 refused, -32003 busy, -32004 no such detached call.
 #
-# A call's tool is anfs or one of ANFS_TOOLS, from $ANFS_BIN_DIR, never PATH; the rest is an argv,
+# A call's tool is anfs or one of ANFS_TOOLS, from $_ANFS_BIN_DIR, never PATH; the rest is an argv,
 # never a shell. Its grant is its command's declaration (cli_cmd --grant read: a read; anything else a
 # write; --grant-write-if <option>: a write with that option, logs --follow), asked of the tool
 # (<tool> __grant, methods.sh; anfs's own here): the read grant runs reads only. A command
@@ -2340,7 +2340,7 @@ _rpc_error() {
 _rpc_output() { printf '{"jsonrpc":"2.0","method":"call.output","params":{"id":%s,%s}}\n' "$RPC_ID" "$1"; }
 
 # What is installed, from ppm (lib/ppm/installed.sh, in this process: its records are its own)
-_rpc_ppm() { declare -F ppm_installed >/dev/null || source "${ANFS_LIB_DIR%/*}/ppm/installed.sh"; }
+_rpc_ppm() { declare -F ppm_installed >/dev/null || source "${_ANFS_LIB_DIR%/*}/ppm/installed.sh"; }
 
 # The declared tools (meta: {rpc: true}), into RPC_DECL: tool => its package. From the cache, made
 # again when something was installed, upgraded or removed since (ppm_installed_newer).
@@ -2367,8 +2367,8 @@ _rpc_declared() {
 _rpc_declared_build() {
   local cache="$1" json pkg tool
   local -A bins=()
-  [[ -x "$ANFS_DISTRO_BIN/ppm" ]] || return 1
-  json=$(ANFS_LOG=off "$ANFS_DISTRO_BIN/ppm" list --meta rpc --json </dev/null 2>/dev/null) || return 1
+  [[ -x "$_ANFS_DISTRO_BIN/ppm" ]] || return 1
+  json=$(ANFS_LOG=off "$_ANFS_DISTRO_BIN/ppm" list --meta rpc --json </dev/null 2>/dev/null) || return 1
   _rpc_ppm
   while IFS=$'\t' read -r tool pkg; do
     [[ -z "$tool" ]] || bins[$pkg]+="$tool "
@@ -2584,7 +2584,7 @@ _rpc_map() {
     mapfile -d '' -t out < <(cli_method_argv ${rest//./ } <<< "$params")
   else
     if [[ "$tool" == anfs ]]; then
-      bin="${ANFS_FROM_PACKAGE[$w1]:-$ANFS_BIN_DIR/anfs-$w1}" prefix=(anfs "$w1") rest=${rest#"$w1"} rest=${rest#.}
+      bin="${ANFS_FROM_PACKAGE[$w1]:-$_ANFS_BIN_DIR/anfs-$w1}" prefix=(anfs "$w1") rest=${rest#"$w1"} rest=${rest#.}
       [[ "$w1" =~ ^[a-z][a-z0-9-]*$ && -x "$bin" && -n "$rest" ]] ||
         { _rpc_error $RPC_E_METHOD "no method $method (rpc.discover lists them)"; return 1; }
     else
@@ -2702,11 +2702,11 @@ _rpc_detach() {
   if [[ -n "${INVOCATION_ID:-}" ]] && command -v systemd-run >/dev/null 2>&1; then
     systemd-run --user --collect --quiet --unit "anfs-detached-$name-$(date +%s)" \
       -E PATH -E HOME ${XDG_STATE_HOME:+-E XDG_STATE_HOME} ${ANFS_STATE_HOME:+-E ANFS_STATE_HOME} \
-      "$ANFS_DISTRO_BIN/anfs" __detached "$dir" >/dev/null 2>&1 ||
+      "$_ANFS_DISTRO_BIN/anfs" __detached "$dir" >/dev/null 2>&1 ||
       { rm -rf "$dir"; _rpc_error $RPC_E_BUSY "could not start $name (systemd-run)"; return 0; }
   else
     set -m
-    nohup "$ANFS_DISTRO_BIN/anfs" __detached "$dir" </dev/null >/dev/null 2>&1 &
+    nohup "$_ANFS_DISTRO_BIN/anfs" __detached "$dir" </dev/null >/dev/null 2>&1 &
     set +m
     disown 2>/dev/null || true
   fi
@@ -2788,7 +2788,7 @@ _rpc_versions() {
   fi
   # anfs's release (core's distro/lib/anfs/VERSION, which vrm sets with its release resource:
   # anfs-lje1i, anfs-3l4nz): 0.50.0, or 0.51.0-dev.N on main
-  local rel="$ANFS_CORE_DIR/distro/lib/anfs/VERSION"
+  local rel="$_ANFS_CORE_DIR/distro/lib/anfs/VERSION"
   if [[ -f "$rel" ]] && IFS= read -r line < "$rel" && [[ -n "$line" ]]; then
     _rpc_str "$line"
     release="$REPLY"
@@ -2942,7 +2942,7 @@ _rpc_discover() {
 # anfs-rgori): one JSON object, {"discover": rpc.discover's document, "bins": {<executable>: its
 # path}, "aliases": {<noun>: <tool>}, "watch": [paths]}. aliases are the Tools section's forwarders
 # (anfs package: ppm; anfsd denies a write in both forms). bins are what a method's x-anfs-tool's first word runs (anfs_tool_bin:
-# anfs's own from the distro, the rest from ANFS_BIN_DIR or the package root); watch the files
+# anfs's own from the distro, the rest from _ANFS_BIN_DIR or the package root); watch the files
 # whose change makes the table stale (each executable, anfs's commands from packages, ppm's
 # tracker, the libraries that build __schema). The server runs only what anfs rpc would; anything
 # else it hands to anfs rpc.

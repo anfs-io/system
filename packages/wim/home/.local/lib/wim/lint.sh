@@ -47,7 +47,7 @@ _wim_lint_item() {
     if [[ -z "$REPLY" ]]; then _lint "$rel" 1 required error "no id: the id its file starts with"
     else
       [[ "$REPLY" =~ $WM_ID_RE ]] || _lint "$rel" 1 id error "id $REPLY is not <prefix>-<4 to 8 of 0-9a-z>"
-      [[ -z "${WM_PREFIX:-}" || "${REPLY%-*}" == "$WM_PREFIX" ]] || _lint "$rel" 1 id warning "id $REPLY: the project's prefix is $WM_PREFIX"
+      [[ -z "${_WM_PREFIX:-}" || "${REPLY%-*}" == "$_WM_PREFIX" ]] || _lint "$rel" 1 id warning "id $REPLY: the project's prefix is $_WM_PREFIX"
       [[ "$stem" == "$REPLY" || "$stem" == "$REPLY"-* ]] || _lint "$rel" 1 id error "id $REPLY: the file does not start with it"
     fi
   fi
@@ -423,7 +423,7 @@ _wim_validate_records() {
 _wim_lint_records() {
   local noun="$1" what="$2" root="$3" ref rel
   shift 3
-  LINT=() WM_PREFIX=""
+  LINT=() _WM_PREFIX=""
   for rel in "${WM_NODOC[@]}"; do
     _lint "$rel" 1 frontmatter error "no front matter: the file opens with --- and its fields"
   done

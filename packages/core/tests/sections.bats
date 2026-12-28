@@ -8,8 +8,8 @@
 load not
 load sections
 
-unset ANFS_JOB ANFS_JOB_SAID
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
+unset ANFS_JOB _ANFS_JOB_SAID
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
 
 bats_require_minimum_version 1.5.0
 
@@ -17,7 +17,7 @@ setup() {
   export HOME="$BATS_TEST_TMPDIR/home"
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
-  unset ANFS_JSON ANFS_STATE_HOME ANFS_CONFIG_HOME PPM_STATE_HOME ANFS_TEST_TERMINAL ANFS_TEST_GUM
+  unset ANFS_JSON ANFS_STATE_HOME ANFS_CONFIG_HOME ANFS_PPM_STATE_HOME _ANFS_TEST_TERMINAL _ANFS_TEST_GUM
   export ANFS_LOG=off
   mkdir -p "$HOME/.config/anfs/organizations"
   export ANFS_LIB="$(cd "$BATS_TEST_DIRNAME/../../../distro/lib/anfs" && pwd)"
@@ -73,7 +73,7 @@ caller() { bash -c 'set -euo pipefail; source "$ANFS_LIB/bash.sh"; source "$ANFS
 }
 
 @test "-i asks at the terminal, on stderr: a question whose when is not met is not asked" {
-  export ANFS_TEST_TERMINAL=1
+  export _ANFS_TEST_TERMINAL=1
   run --separate-stderr docsy section show -i <<< $'2\nnotes'
   [ "$status" -eq 0 ]
   [ "$output" = '{"key":"docsy","value":{"docs":"notes"}}' ]
@@ -178,7 +178,7 @@ caller() { bash -c 'set -euo pipefail; source "$ANFS_LIB/bash.sh"; source "$ANFS
   printf 'id: aaaaaaaaaa\nsections:\n  colour: blue\n' > "$BATS_TEST_TMPDIR/a/space.yml"
   printf 'id: bbbbbbbbbb\nsections:\n  taggy: [ancestor]\n' > "$BATS_TEST_TMPDIR/a/b/space.yml"
   run caller 'anfs_sections_cascade acme "'"$BATS_TEST_TMPDIR"'/a/space.yml" "'"$BATS_TEST_TMPDIR"'/a/b/space.yml"
-    for k in taggy docsy colour hats; do anfs_sections_default "$k"; echo "$k $REPLY ${ANFS_LAYERS_FROM:--}"; done'
+    for k in taggy docsy colour hats; do anfs_sections_default "$k"; echo "$k $REPLY ${_ANFS_LAYERS_FROM:--}"; done'
   [ "$status" -eq 0 ]
   [ "$output" = $'taggy ["ancestor"] ancestor2\ndocsy {"docs":"m"} machine\ncolour "blue" ancestor1\nhats null -' ]
 }

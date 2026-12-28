@@ -31,9 +31,9 @@ setup() { setup_images; }
 }
 
 @test "tpl_load: vars:, then what pmm sets, which vars: cannot override; nothing else has a default" {
-  image "$PMM_IMAGES_HOME/d" "$(deb_yml 'vars: {HOSTNAME: box, TIMEZONE: Asia/Singapore, USER: evil, HTTP_PROXY: "", N: 3, EMPTY:}
+  image "$_PMM_IMAGES_DIR/d" "$(deb_yml 'vars: {HOSTNAME: box, TIMEZONE: Asia/Singapore, USER: evil, HTTP_PROXY: "", N: 3, EMPTY:}
 user: {name: dev}')"
-  image "$PMM_IMAGES_HOME/e" "$(deb_yml)"
+  image "$_PMM_IMAGES_DIR/e" "$(deb_yml)"
   load_images
   echo "ssh-ed25519 AAAA k" > "$T/k.pub"
   tpl_load local/d arm64 "$T/k.pub"
@@ -49,7 +49,7 @@ user: {name: dev}')"
   [ "$(tpl_get SSH_PUBKEY)" = "ssh-ed25519 AAAA k" ]
   [ "$(tpl_get IMAGE)" = d ] && [ "$(tpl_get ARCH)" = arm64 ]
   # a value with lines of its own is one variable, whatever its lines look like
-  printf 'vars:\n  RECIPE: |\n    one\n    X=two\n' >> "$PMM_IMAGES_HOME/e/image.yml"
+  printf 'vars:\n  RECIPE: |\n    one\n    X=two\n' >> "$_PMM_IMAGES_DIR/e/image.yml"
   tpl_load local/e arm64 "$T/k.pub"
   [ "$(tpl_get RECIPE)" = "one"$'\n'"X=two" ]
   not tpl_get X

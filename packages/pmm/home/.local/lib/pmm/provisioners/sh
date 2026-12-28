@@ -4,12 +4,12 @@
 # Verbs (see pmm's provision.sh):
 #   check                nothing: bash is in every guest pmm builds
 #   fingerprint <step>   the step
-#   run <step>           the script is piped to bash in the guest. It sees every ANFS_IMAGE_*
+#   run <step>           the script is piped to bash in the guest. It sees every ANFS_PMM_IMAGE_*
 #                        this was called with that means something there: NAME, ARCH, BACKEND,
 #                        DISTRO, USER, FILES, SSH_PUBKEY. Not the GUEST ones (how the host
 #                        reaches it), nor DIR and WORK (paths on the host). A machine's step
-#                        also sees ANFS_MACHINE_NAME and ANFS_MACHINE_SOURCE, and the machine's
-#                        environment: (the names ANFS_MACHINE_ENV lists)
+#                        also sees ANFS_PMM_MACHINE_NAME and ANFS_PMM_MACHINE_SOURCE, and the machine's
+#                        environment: (the names ANFS_PMM_MACHINE_ENV lists)
 set -euo pipefail
 # lib/anfs: ANFS_LIB when set, else the installed anfs's: <prefix>/lib/anfs beside the anfs on PATH,
 # <prefix>/bin/anfs, its links followed until one has it (core AGENTS.md, "Where the library is")
@@ -30,16 +30,16 @@ case "${1:-}" in
   run)
     step="${2:?run <step>}"
     env=()
-    for v in $(compgen -v ANFS_IMAGE_); do
-      case "$v" in ANFS_IMAGE_GUEST_*|ANFS_IMAGE_DIR|ANFS_IMAGE_WORK) ;; *) env+=("$v=${!v}") ;; esac
+    for v in $(compgen -v ANFS_PMM_IMAGE_); do
+      case "$v" in ANFS_PMM_IMAGE_GUEST_*|ANFS_PMM_IMAGE_DIR|ANFS_PMM_IMAGE_WORK_DIR) ;; *) env+=("$v=${!v}") ;; esac
     done
     for v in $(compgen -v ANFS_MACHINE_); do
-      [[ "$v" == ANFS_MACHINE_ENV ]] || env+=("$v=${!v}")
+      [[ "$v" == ANFS_PMM_MACHINE_ENV ]] || env+=("$v=${!v}")
     done
-    for v in ${ANFS_MACHINE_ENV:-}; do
+    for v in ${ANFS_PMM_MACHINE_ENV:-}; do
       [[ -z "${!v+x}" ]] || env+=("$v=${!v}")
     done
     # shellcheck disable=SC2086
-    exec ${ANFS_IMAGE_GUEST_EXEC:?} env "${env[@]}" bash -s < "$step" ;;
+    exec ${ANFS_PMM_IMAGE_GUEST_EXEC:?} env "${env[@]}" bash -s < "$step" ;;
   *) echo "sh: unknown verb '${1:-}' (check fingerprint run)" >&2; exit 1 ;;
 esac

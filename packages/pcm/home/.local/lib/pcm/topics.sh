@@ -14,14 +14,14 @@ cli_topic validation "What pcm validate and installed (and so pcm up) check"
 topic_services() {
   cat <<'EOF'
 A <service> is `name` or `<org>/name`. A plain name resolves to the
-highest-priority origin that defines it: local ($PCM_CONTAINERS_HOME), then
+highest-priority origin that defines it: local ($_PCM_CONTAINERS_DIR), then
 the organisations of the anfs sources in order (all of an organisation's
 sources are one namespace). Only one service of a name runs at a time;
 `<org>/name` picks which resource. A name in x-pcm.depends_on resolves
 in the service's own source or a lower-priority one (local's: anywhere).
 
 Sources:
-  local  $PCM_CONTAINERS_HOME/<name>/compose.yml (a directory there without
+  local  $_PCM_CONTAINERS_DIR/<name>/compose.yml (a directory there without
          compose.yml is only settings, local.env, for a <name> defined
          elsewhere)
   anfs   ~/.local/share/anfs/sources/<org>/<source>/containers/<name>/compose.yml
@@ -35,10 +35,9 @@ them by those.
 
 Data: a service's is in the organisation that runs it, this host's own:
 ~/.local/share/anfs/organizations/<org>/containers/<name>/, its volumes/
-(what its ${PCM_VOLUMES_HOME} is) and state.yml (definition: the address
+(what its ${ANFS_PCM_VOLUMES_DIR} is) and state.yml (definition: the address
 it runs, anfs/postgres). One organisation runs a shared service; the
-others name it by its address. PCM_VOLUMES_HOME set puts every service's
-in that one tree, <name>/ in it.
+others name it by its address.
 
 Logs: `pcm logs <service> [-s NAME] [-f] [--tail N]`, from any shell. Other
 compose subcommands work in zsh and bash through the podman wrapper in pcm.sh
@@ -56,7 +55,7 @@ topic_projects() {
 Any Compose file is a pcm project: compose.yaml, compose.yml,
 docker-compose.yaml or docker-compose.yml in the current directory or the
 nearest parent (short of $HOME), or the one -f FILE names before the command
-(PCM_FILE). A pcm resource's own directory (container.yml, or in the
+(_PCM_FILE). A pcm resource's own directory (container.yml, or in the
 catalog) is not a project. pcm init writes a starter.
 
   name: myapp                     # optional: else the directory's name
@@ -107,14 +106,14 @@ pcm remove lets go of them (each removed once nobody else asks for it).
 plugins: is a path under package.yml's meta: (ui.plugin); every installed
 package that declares it (meta: {ui: {plugin: ui}}, a directory inside the
 package, not home/) has it mounted read-only at /plugins/<source>/<package>,
-listed in ANFS_<FIRST>_PLUGINS (ANFS_UI_PLUGINS); pcm show lists them, and
+listed in ANFS_<FIRST>_PLUGINS (_ANFS_UI_PLUGINS); pcm show lists them, and
 validate errors on one whose directory is missing. A package installed or
 removed takes pcm up again.
 memory: is each of its containers' limit whatever compose says (a different
 mem_limit is an error), and `pcm up` checks there is room for it: on Linux in
 the host's available memory, on macOS in the podman machine beside what
 already runs. A machine with nothing running is resized to fit (plus
-PCM_MACHINE_HEADROOM MiB, default 1024); with something running pcm refuses,
+ANFS_PCM_MACHINE_HEADROOM MiB, default 1024); with something running pcm refuses,
 naming what a resize would stop: `pcm machine resize [size]` does it. Nothing
 shrinks the machine.
 EOF
@@ -133,7 +132,7 @@ A service's compose.yml may declare other pcm services it needs:
 attaches the service to the shared network and runs the dependency's
 `bind` hook (if present) with the settings as key=value args. Each
 KEY=VALUE line the hook prints is exported to the service's compose as
-PCM_<DEP>_<KEY>, e.g. PCM_POSTGRES_URL. A value already set in the
+PCM_<DEP>_<KEY>, e.g. _PCM_POSTGRES_URL. A value already set in the
 environment wins. `pcm remove` runs the dependency's `unbind` hook (if
 present) with the same settings; `pcm down` does not: a stopped service
 keeps its data and its credentials.
@@ -150,7 +149,7 @@ Binding a consumer outside pcm (an app run on the host):
 
 bind starts the service if it is not running (as `pcm up` does), waits
 for it to be healthy and runs its bind hook as up does for a dependent:
-under varlock, with PCM_DEPENDENT set to the --as name (default: external)
+under varlock, with ANFS_PCM_DEPENDENT set to the --as name (default: external)
 and the key=value args as its settings. stdout is only the hook's KEY=VALUE
 lines (--json: one object); they are secrets, so only their names are
 logged. The args are the command line, which the log records: settings, not
@@ -183,10 +182,10 @@ port:
       service: server        # compose service (default: the only one)
       port: 3000             # its container port
       healthcheck: /healthz  # default /up
-      hosts: ${APP_HOSTS}    # default <name>.$PCM_INGRESS_DOMAIN (localhost)
+      hosts: ${APP_HOSTS}    # default <name>.$ANFS_PCM_INGRESS_DOMAIN (localhost)
 
 It is routed by the active proxy: the resource with `x-pcm.provides:
-proxy`, or the one PCM_PROXY names when several do. The service implicitly
+proxy`, or the one ANFS_PCM_PROXY names when several do. The service implicitly
 depends on it, so `pcm up` starts the proxy first. The proxy's `labels` hook
 gets the ingress as key=value args and prints the labels pcm sets on the
 container; its `bind` hook prints the URL, exported as PCM_INGRESS_URL.
@@ -212,15 +211,15 @@ types and defaults. pcm runs compose and the bind hooks through `varlock
 run` from the service directory, so values resolve as environment > .env >
 .env.schema defaults, and invalid values stop the command.
 
-Put this machine's overrides in $PCM_CONTAINERS_HOME/<name>/local.env
+Put this machine's overrides in $_PCM_CONTAINERS_DIR/<name>/local.env
 (KEY=VALUE lines), not next to the schema in a clone: they apply to whichever
 source's resource of <name> runs. They are exported before varlock runs,
 below anything already in the environment. What pcm records for a service
 (the tunnel token, postgres's role passwords) is
-$PCM_STATE_HOME/containers/<name>/state.env, read below local.env.
+$ANFS_PCM_STATE_HOME/containers/<name>/state.env, read below local.env.
 
 If fnox is installed and a fnox.toml is in the service directory or
-$PCM_CONFIG_HOME, the call is wrapped in `fnox exec` so its secrets are in
+$ANFS_PCM_CONFIG_HOME, the call is wrapped in `fnox exec` so its secrets are in
 the environment first.
 
 A setting that changes what compose runs, not only a value (a published
@@ -247,7 +246,7 @@ a checkout's container (/, ., ~). Rules:
 
 fail      no .env.schema when compose.yml uses variables, or a schema line
           that is not NAME=value
-          volumes that aren't bind mounts under ${PCM_VOLUMES_HOME}/<service>/
+          volumes that aren't bind mounts under ${ANFS_PCM_VOLUMES_DIR}/<service>/
           (read-only :ro mounts from the service directory are allowed);
           unknown or cyclic x-pcm.depends_on; an unknown x-pcm.provides
           role; x-pcm.ingress with a bad service, port, healthcheck or host,
@@ -268,9 +267,9 @@ Other host paths must be listed in the service's compose.yml, and must exist:
 
   x-pcm:
     allow_mounts:
-      - ${PCM_PODMAN_SOCKET}
+      - ${ANFS_PCM_PODMAN_SOCKET}
 
-PCM_PODMAN_SOCKET is set to the podman API socket (inside the podman machine
+ANFS_PCM_PODMAN_SOCKET is set to the podman API socket (inside the podman machine
 VM on macOS) for services that reference it.
 EOF
 }

@@ -50,10 +50,10 @@ declare -ga PJ_SRC=() PJ_WSM=() PJ_WATCH=() PJ_SPACE_LINES=()
 _PJ_LISTED=false _PJ_ROLES=false PJ_SH=""
 # The repository id of a docs store (lib/anfs/repo.sh, anfs 0.46.0): an older core has none
 # Each space's stores up the tree: lib/anfs/layers.sh (_pj_cascade)
-declare -F anfs_layers_reset >/dev/null || source "$ANFS_LIB_DIR/layers.sh"
-if ! declare -F anfs_repo_id >/dev/null && [[ -f "$ANFS_LIB_DIR/repo.sh" ]]; then
+declare -F anfs_layers_reset >/dev/null || source "$_ANFS_LIB_DIR/layers.sh"
+if ! declare -F anfs_repo_id >/dev/null && [[ -f "$_ANFS_LIB_DIR/repo.sh" ]]; then
   # shellcheck source=/dev/null
-  source "$ANFS_LIB_DIR/repo.sh"
+  source "$_ANFS_LIB_DIR/repo.sh"
 fi
 
 # The repositories anfs knows here (see the header). Each list's failure is a warning (outside
@@ -69,7 +69,7 @@ _pj_lists() {
   if declare -F anfs_root >/dev/null; then anfs_root data.organizations; sh="$REPLY"
   else sh="${ANFS_DATA_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/anfs}/organizations"; fi
   PJ_SH="$sh"
-  PJ_WATCH+=("$ANFS_MACHINE_FILE" "$ANFS_ORGS_DIR" ${ANFS_MACHINE_DEFAULT:+"$ANFS_MACHINE_DEFAULT"} "$ANFS_SOURCES_HOME" "$sh")
+  PJ_WATCH+=("$_ANFS_MACHINE_FILE" "$ANFS_ORGS_DIR" ${_ANFS_MACHINE_DEFAULT:+"$_ANFS_MACHINE_DEFAULT"} "$_ANFS_SOURCES_DIR" "$sh")
   if command -v anfs >/dev/null 2>&1; then
     if out=$(anfs source ls --json </dev/null 2>/dev/null); then
       while IFS=$'\t' read -r id dir; do
@@ -256,11 +256,11 @@ _pj_cascade() {
   for space in "${!_PJ_SPACES[@]}"; do
     anfs_layers_key "$space"; key="$REPLY"
     if anfs_layers_get "$key.docs"; then
-      k="${ANFS_LAYERS_FROM#up.}"
+      k="${_ANFS_LAYERS_FROM#up.}"
       PJ_DOCS_OF[$space]="${own_docs[${chain[$space.$k]}]}"
     fi
     anfs_layers_get "$key.register" || continue
-    from="$ANFS_LAYERS_FROM"
+    from="$_ANFS_LAYERS_FROM"
     if [[ "$from" == default ]]; then
       PJ_REG_OF[$space]="${own_docs[${chain[$space.$((len[$space] - 1))]}]}" PJ_REG_FROM[$space]=default
     else

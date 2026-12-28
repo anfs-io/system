@@ -6,8 +6,8 @@
 
 load not  # not <command>: core/tests/not.bash
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL ANFS_LIB $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR ANFS_LIB $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
 
 setup() {
   PKG="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
@@ -117,9 +117,9 @@ bands_fixture() {
 @test "anfs shell init: the lines an rc evals load the snippets, in either shell" {
   bands_fixture
   for sh in zsh bash; do
-    run insh "$sh" -i "PATH='$HOME/.local/bin:/usr/bin:/bin'; HOMEBREW_PREFIX=/nonexistent; eval \"\$(anfs shell init $sh)\"; echo ANFS_SHELL=\$ANFS_SHELL"
+    run insh "$sh" -i "PATH='$HOME/.local/bin:/usr/bin:/bin'; HOMEBREW_PREFIX=/nonexistent; eval \"\$(anfs shell init $sh)\"; echo ANFS_CLI_SHELL=\$ANFS_CLI_SHELL"
     [ "$status" -eq 0 ]
-    [ "$output" = "$(printf 'sh/00-env\n%s/00-env\nsh/10-lib\n%s/10-lib\nsh/30-ui\nsh/90-local\nANFS_SHELL=%s' "$sh" "$sh" "$sh")" ] ||
+    [ "$output" = "$(printf 'sh/00-env\n%s/00-env\nsh/10-lib\n%s/10-lib\nsh/30-ui\nsh/90-local\nANFS_CLI_SHELL=%s' "$sh" "$sh" "$sh")" ] ||
       { echo "$sh: $output"; false; }
   done
 }
@@ -135,7 +135,7 @@ bands_fixture() {
   run "$HOME/.local/bin/anfs" shell init bash
   [ "$status" -eq 0 ]
   [[ "$output" == *"export ANFS_LIB=$HOME/lib/anfs"* ]]
-  [[ "$output" == *"export -n ANFS_SHELL"* ]]
+  [[ "$output" == *"export -n ANFS_CLI_SHELL"* ]]
   # a tool never exports the file's ANFS_LIB into its own run
   run env -u ANFS_LIB "$BASH5" -c "source '$LIB/paths.sh'; echo \"\${ANFS_LIB-unset}\""
   [ "$output" = unset ]

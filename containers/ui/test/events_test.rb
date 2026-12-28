@@ -238,7 +238,7 @@ class EventsPageTest < EventsTest
     events.load(nil)
     get "/admin/events"
 
-    assert_has html, "the event log is not mounted (ANFS_UI_EVENTS_DIR)"
+    assert_has html, "the event log is not mounted (_ANFS_UI_EVENTS_DIR)"
     assert_equal 5, rows.size
   end
 end

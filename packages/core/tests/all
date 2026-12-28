@@ -120,11 +120,11 @@ if (( full )); then
   mkdir -p "${lock%/*}" 2>/dev/null || true
   said=0
   until anfs_lock "$lock" 10; do
-    if [[ "$ANFS_LOCK_WHY" != held* ]]; then
-      echo "all: no lock ($lock: $ANFS_LOCK_WHY); running without it" >&2
+    if [[ "$_ANFS_LOCK_WHY" != held* ]]; then
+      echo "all: no lock ($lock: $_ANFS_LOCK_WHY); running without it" >&2
       break
     fi
-    (( said )) || echo "all: waiting for another full run ($ANFS_LOCK_WHY, $lock)" >&2
+    (( said )) || echo "all: waiting for another full run ($_ANFS_LOCK_WHY, $lock)" >&2
     said=1
   done
   [[ "$(cat "$lock/pid" 2>/dev/null)" != "${BASHPID:-$$}" ]] || locked=1

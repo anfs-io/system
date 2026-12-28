@@ -29,8 +29,8 @@
 #
 # THE REPOSITORY: --repo's directory, else the current directory's; cli_git_repo, when the tool
 # defines it, resolves --repo instead (ppm: a source's name too) and sets ANFS_GIT_DIR (the
-# repository's top) and may set ANFS_GIT_PREFIX (where the kinds' folders are in it, "" or
-# "<dir>/"), ANFS_GIT_LABEL (its name in messages), ANFS_GIT_ORG and ANFS_GIT_SOURCE (a source's).
+# repository's top) and may set _ANFS_GIT_PREFIX (where the kinds' folders are in it, "" or
+# "<dir>/"), ANFS_GIT_LABEL (its name in messages), ANFS_GIT_ORG and _ANFS_GIT_SOURCE (a source's).
 #
 # THE TOOL'S HOOKS (functions it may define; each optional):
 #   cli_git_repo                 above; the command (history_list, history_show, diff, status)
@@ -49,7 +49,7 @@
 #                                first (a record of the files' with the same name is not again)
 #   cli_git_show_summary         history show's record-level summary: <record> <status> <sha>,
 #                                its summary in REPLY (default: how many files); and its own keys
-#                                (CLI_GIT_SHOW_DETAIL) added with detail.sh's field functions
+#                                (_CLI_GIT_SHOW_DETAIL) added with detail.sh's field functions
 #   cli_git_diff_needs           what each changed record needs: rows of record, status (added,
 #                                changed, removed), files on stdin; the rows of its diff table
 #                                (CLI_GIT_DIFF_TABLE) on stdout (ppm: install, by hand, gone).
@@ -73,7 +73,7 @@
 _ANFS_GIT_SH=1
 declare -F anfs_kinds_load >/dev/null || source "${BASH_SOURCE[0]%/*}/kinds.sh"
 
-ANFS_GIT_DIR="" ANFS_GIT_PREFIX="" ANFS_GIT_LABEL="" ANFS_GIT_ORG="" ANFS_GIT_SOURCE=""
+ANFS_GIT_DIR="" _ANFS_GIT_PREFIX="" ANFS_GIT_LABEL="" ANFS_GIT_ORG="" _ANFS_GIT_SOURCE=""
 ANFS_GIT_BASE="" ANFS_GIT_HEAD="" ANFS_GIT_ROWS=""
 # kind -> an ERE whose first match in a file's name is its record (CLI_GIT_RECORD_MATCH)
 declare -p CLI_GIT_RECORD_MATCH &>/dev/null || declare -gA CLI_GIT_RECORD_MATCH=()
@@ -105,7 +105,7 @@ anfs_git_run() {
 # _ANFS_GIT_SPECS; 1 when its kinds have no files. [name]: one record's, where its files can be
 # told from its name (a resource's folder)
 anfs_git_scope() {
-  local tool="${1:-${CLI_TOOL:-}}" name="${2:-}" n g mode strip p="${ANFS_GIT_PREFIX:-}"
+  local tool="${1:-${CLI_TOOL:-}}" name="${2:-}" n g mode strip p="${_ANFS_GIT_PREFIX:-}"
   _ANFS_GIT_RULES="" _ANFS_GIT_SPECS=()
   [[ -n "$tool" ]] || return 1
   anfs_kinds_load
@@ -165,7 +165,7 @@ _anfs_git_repo() {
   fi
   [[ -n "$ANFS_GIT_LABEL" ]] || ANFS_GIT_LABEL=$(anfs_display "$ANFS_GIT_DIR")
   # the rules again, with the tool's prefix
-  [[ -z "$ANFS_GIT_PREFIX" ]] || anfs_git_scope
+  [[ -z "$_ANFS_GIT_PREFIX" ]] || anfs_git_scope
 }
 
 # The records of the paths on stdin, by the scope's rules: <record> TAB <path> a line (a path no
@@ -308,7 +308,7 @@ _anfs_git_paste() {
 
 # A list's table, said in no words on a terminal when it is empty: <what> for the line
 _anfs_git_table() {
-  ANFS_TABLE_EMPTY="${ANFS_TABLE_EMPTY:-no $1 in $ANFS_GIT_LABEL}" anfs_table
+  _ANFS_TABLE_EMPTY="${_ANFS_TABLE_EMPTY:-no $1 in $ANFS_GIT_LABEL}" anfs_table
 }
 
 # A revision the repository has: <rev> (a range's ends too), else 1 with what is wrong
@@ -431,7 +431,7 @@ _anfs_git_diff() {
   fi
   ANFS_GIT_ROWS="$rows"
   { [[ -z "$rows" ]] || printf '%s\n' "$rows"; } |
-    ANFS_TABLE_EMPTY="$ANFS_GIT_LABEL $ANFS_GIT_BASE..$ANFS_GIT_HEAD changes no ${ANFS_GIT_NONE:-record}" anfs_table
+    _ANFS_TABLE_EMPTY="$ANFS_GIT_LABEL $ANFS_GIT_BASE..$ANFS_GIT_HEAD changes no ${_ANFS_GIT_NONE:-record}" anfs_table
   ! declare -F cli_git_diff_end >/dev/null || cli_git_diff_end
 }
 
@@ -506,7 +506,7 @@ anfs_git_tree() {
     [[ "${ANFS_KIND_NOUN[$n]}" == "$noun" && "${ANFS_KIND_TOOL[$n]}" == "${CLI_TOOL:-}" && "${ANFS_KIND_CLASS[$n]}" != state ]] && kind="$n"
   done
   [[ -n "$kind" ]] || return 0
-  ANFS_GIT_PREFIX=""
+  _ANFS_GIT_PREFIX=""
   anfs_git_scope || return 0
   while IFS= read -r line; do
     [[ -n "$line" ]] || continue
@@ -580,7 +580,7 @@ anfs_git_validators() {
     t="${ANFS_KIND_TOOL[$n]}"
     [[ -n "$t" && -z "${tools[$t]:-}" ]] || continue
     tools[$t]=1
-    ANFS_GIT_PREFIX=""
+    _ANFS_GIT_PREFIX=""
     anfs_git_scope "$t" || continue
     rules+="$_ANFS_GIT_RULES"
   done
@@ -606,7 +606,7 @@ anfs_git_kinds_at() {
     t="${ANFS_KIND_TOOL[$n]}"
     [[ -n "$t" && -z "${tools[$t]:-}" ]] || continue
     tools[$t]=1
-    ANFS_GIT_PREFIX=""
+    _ANFS_GIT_PREFIX=""
     anfs_git_scope "$t" || continue
     rules+="$_ANFS_GIT_RULES"
   done
@@ -681,12 +681,12 @@ anfs_git_version_summary() {
 # The installed tools that check at <hook> (their package.yml's meta: {git: {checks: [...]}}),
 # one a line, by name: from ppm list --meta git.checks, cached in $ANFS_STATE_HOME/git/checks and
 # read again as the kinds register's cache is (kinds.sh: an install, an upgrade, a removal, a
-# package.yml changed). ANFS_GIT_CHECKERS (tests): "<tool>:<hook>,<hook> ..." in its place.
+# package.yml changed). _ANFS_GIT_CHECKERS (tests): "<tool>:<hook>,<hook> ..." in its place.
 # Usage: anfs_git_checkers <hook>
 anfs_git_checkers() {
   local hook="$1" cache t hooks line
-  if [[ -n "${ANFS_GIT_CHECKERS+x}" ]]; then
-    for t in $ANFS_GIT_CHECKERS; do
+  if [[ -n "${_ANFS_GIT_CHECKERS+x}" ]]; then
+    for t in $_ANFS_GIT_CHECKERS; do
       [[ ",${t#*:}," != *",$hook,"* ]] || printf '%s\n' "${t%%:*}"
     done
     return 0
@@ -704,8 +704,8 @@ _anfs_git_checkers_build() {
   local cache="$1" json f
   mkdir -p "${cache%/*}" 2>/dev/null || return 1
   _anfs_kinds_ppm || return 1
-  [[ -x "${ANFS_DISTRO_BIN:-}/ppm" ]] || return 1
-  json=$(ANFS_LOG=off ANFS_JSON= "$ANFS_DISTRO_BIN/ppm" list --meta git.checks --json </dev/null 2>/dev/null) || return 1
+  [[ -x "${_ANFS_DISTRO_BIN:-}/ppm" ]] || return 1
+  json=$(ANFS_LOG=off ANFS_JSON= "$_ANFS_DISTRO_BIN/ppm" list --meta git.checks --json </dev/null 2>/dev/null) || return 1
   {
     while IFS= read -r f; do
       [[ -z "$f" ]] || printf '#watch %s\n' "$f"

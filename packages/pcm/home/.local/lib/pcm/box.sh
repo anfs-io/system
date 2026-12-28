@@ -4,23 +4,23 @@
 # Sourced by ~/.local/bin/pcm; defines functions only.
 #
 # A snapshot is what a service is right now: every compose service's container committed to an
-# image, and a copy of its data (${PCM_VOLUMES_HOME}/<name>/), saved by `pcm snapshot create`.
+# image, and a copy of its data (${ANFS_PCM_VOLUMES_DIR}/<name>/), saved by `pcm snapshot create`.
 # `pcm reset <service> <snapshot>` brings it back — the data copied in again, the containers
 # recreated from the snapshot's images — and the service keeps running from that snapshot until a
 # plain `pcm reset <service>`, which recreates it from its resource with fresh data. A dev
 # database before a risky migration, or a test box with Homebrew already installed, are both the
 # same thing:
 #
-#   $PCM_STATE_HOME/snapshots/<name>/<snapshot>   "<compose-service> <image>" lines
-#   $PCM_STATE_HOME/snapshots/<name>/active       the snapshot it runs from, if any
-#   $PCM_DATA_HOME/snapshots/<name>/<snapshot>/   the data, as it was
+#   $ANFS_PCM_STATE_HOME/snapshots/<name>/<snapshot>   "<compose-service> <image>" lines
+#   $ANFS_PCM_STATE_HOME/snapshots/<name>/active       the snapshot it runs from, if any
+#   $ANFS_PCM_DATA_HOME/snapshots/<name>/<snapshot>/   the data, as it was
 # Snapshot images are localhost/pcm-snapshot/<name>-<compose-service>:<snapshot>, labelled
 # io.pcm.snapshot=<name>/<snapshot> so remove and implode find them.
 
 PCM_LABEL_SNAPSHOT=io.pcm.snapshot
 
-_snapshot_dir() { echo "$PCM_STATE_HOME/snapshots/$(svc_name "$1")"; }
-_snapshot_data() { echo "$PCM_DATA_HOME/snapshots/$(svc_name "$1")/$2"; }
+_snapshot_dir() { echo "$ANFS_PCM_STATE_HOME/snapshots/$(svc_name "$1")"; }
+_snapshot_data() { echo "$ANFS_PCM_DATA_HOME/snapshots/$(svc_name "$1")/$2"; }
 
 # The image the active snapshot saved for compose service $2 of service $1; false when none
 snapshot_active_image() {
@@ -319,6 +319,6 @@ snapshot_forget() {
   images=$(podman images --filter "label=$PCM_LABEL_SNAPSHOT" --format '{{.Repository}}:{{.Tag}} {{.Labels}}' 2>/dev/null |
     awk -v n="$PCM_LABEL_SNAPSHOT:$name/" 'index($0, n) { print $1 }') || true
   [[ -z "$images" ]] || podman rmi -f $images >/dev/null 2>&1 || true
-  remove_data_dir "$PCM_DATA_HOME/snapshots/$name"
-  rm -rf "${PCM_STATE_HOME:?}/snapshots/$name"
+  remove_data_dir "$ANFS_PCM_DATA_HOME/snapshots/$name"
+  rm -rf "${ANFS_PCM_STATE_HOME:?}/snapshots/$name"
 }

@@ -111,8 +111,8 @@ check_not_running_elsewhere() {
 override_file() {
   local kind=override
   [[ "${ONEOFF:-}" == true ]] && kind=run.override
-  if is_project "$1"; then echo "$PCM_CACHE_HOME/projects/$(svc_name "$1").$kind.yml"
-  else echo "$PCM_CACHE_HOME/$(svc_name "$1").$kind.yml"
+  if is_project "$1"; then echo "$ANFS_PCM_CACHE_HOME/projects/$(svc_name "$1").$kind.yml"
+  else echo "$ANFS_PCM_CACHE_HOME/$(svc_name "$1").$kind.yml"
   fi
 }
 
@@ -143,9 +143,9 @@ compose_flags() {
   # so a dependent reaches its dependencies' containers by name whichever started first
   # (anfs-38x8q): one a resource names in x-pcm.depends_on (service_is_dependency), or one
   # start_deps starts for a dependent (AS_DEPENDENCY: a project's, which no resource names).
-  # PCM_ATTACHED_SERVICES (by name or source/name) attaches any other.
+  # ANFS_PCM_ATTACHED_SERVICES (by name or source/name) attaches any other.
   local attached=false network="" s
-  for s in ${PCM_ATTACHED_SERVICES-postgres valkey}; do
+  for s in ${ANFS_PCM_ATTACHED_SERVICES-postgres valkey}; do
     [[ "$s" == "$name" || "$s" == "$service" ]] && attached=true
   done
   [[ "${AS_DEPENDENCY:-}" == true ]] && attached=true
@@ -154,7 +154,7 @@ compose_flags() {
   # A role provider (the proxy) reaches the services that use it over the shared network
   [[ -n "$(service_role "$service")" ]] && attached=true
   if [[ "$attached" == true ]]; then
-    network="${PCM_SHARED_NETWORK:-dev-net}"
+    network="${ANFS_PCM_SHARED_NETWORK:-dev-net}"
     if $PCM_PLAN; then
       # -n: said once, whichever service would make it
       podman network exists "$network" 2>/dev/null || ! pcm_plan_once "network:$network" ||
@@ -252,7 +252,7 @@ mount_set_anfs_sources() {
 # read, write, or empty
 toolkit_grant() { manifest_get "$1" toolkit; }
 
-_toolkit_macos() { [[ "${PCM_TOOLKIT_OS:-$OSTYPE}" == darwin* || "${PCM_TOOLKIT_OS:-}" == macos ]]; }
+_toolkit_macos() { [[ "${_PCM_TOOLKIT_OS:-$OSTYPE}" == darwin* || "${_PCM_TOOLKIT_OS:-}" == macos ]]; }
 
 # The socket's port, as anfs/core wrote it
 toolkit_port() {
@@ -312,7 +312,7 @@ _override_snapshot_image() {
 # True if a fnox config applies to service directory $1
 uses_fnox() {
   local dir name
-  for dir in "$1" "$PCM_CONFIG_HOME" "$PCM_CONTAINERS_HOME"; do
+  for dir in "$1" "$ANFS_PCM_CONFIG_HOME" "$_PCM_CONTAINERS_DIR"; do
     for name in fnox.toml .fnox.toml fnox.local.toml; do
       [[ -f "$dir/$name" ]] && return 0
     done
@@ -320,27 +320,27 @@ uses_fnox() {
   return 1
 }
 
-# Service $1's settings on this machine: $PCM_CONTAINERS_HOME/<name>/local.env. Keyed by the
+# Service $1's settings on this machine: $_PCM_CONTAINERS_DIR/<name>/local.env. Keyed by the
 # name, so it applies to whichever source's resource of the name wins; beside a local
 # resource's compose.yml it is the same file
 pcm_local_env() {
-  if is_project "$1"; then echo "$PCM_CONFIG_HOME/projects/$(svc_name "$1")/local.env"
-  else echo "$PCM_CONTAINERS_HOME/$(svc_name "$1")/local.env"
+  if is_project "$1"; then echo "$ANFS_PCM_CONFIG_HOME/projects/$(svc_name "$1")/local.env"
+  else echo "$_PCM_CONTAINERS_DIR/$(svc_name "$1")/local.env"
   fi
 }
 
-# What pcm itself recorded for service $1 on this machine: $PCM_STATE_HOME/containers/<name>/
+# What pcm itself recorded for service $1 on this machine: $ANFS_PCM_STATE_HOME/containers/<name>/
 # state.env (mode 0600: the cloudflare-tunnel edge's TUNNEL_TOKEN, fetched and fetched again, and
 # anfs/postgres's bind's ROLE_PASSWORD_<role>, generated once: STATE, not the person's
 # local.env). Keyed by the name, like local.env
 pcm_state_env() {
   echo "$(pcm_state_dir "$1")/state.env"
 }
-# What pcm records for service $1: $PCM_STATE_HOME/containers/<name>, a project's
-# $PCM_STATE_HOME/projects/<project>
+# What pcm records for service $1: $ANFS_PCM_STATE_HOME/containers/<name>, a project's
+# $ANFS_PCM_STATE_HOME/projects/<project>
 pcm_state_dir() {
-  if is_project "$1"; then echo "$PCM_STATE_HOME/projects/$(svc_name "$1")"
-  else echo "$PCM_STATE_HOME/containers/$(svc_name "$1")"
+  if is_project "$1"; then echo "$ANFS_PCM_STATE_HOME/projects/$(svc_name "$1")"
+  else echo "$ANFS_PCM_STATE_HOME/containers/$(svc_name "$1")"
   fi
 }
 
@@ -367,10 +367,10 @@ in_service_dir() {
     cd "$dir"
     [[ ${#PROVISIONED[@]} -eq 0 ]] || export "${PROVISIONED[@]}"
     export_env_overrides "$id"
-    # its own volumes' directory, what its definition's ${PCM_VOLUMES_HOME} names (sources.sh)
-    if [[ -z "${PCM_VOLUMES_HOME:-}" ]] && ! is_project "$id"; then
-      PCM_VOLUMES_HOME="$(svc_volumes_home "$id")"
-      export PCM_VOLUMES_HOME PCM_VOLUMES_OF="$id"
+    # its own volumes' directory, what its definition's ${ANFS_PCM_VOLUMES_DIR} names (sources.sh)
+    if ! is_project "$id"; then
+      ANFS_PCM_VOLUMES_DIR="$(svc_volumes_home "$id")"
+      export ANFS_PCM_VOLUMES_DIR _PCM_VOLUMES_OF="$id"
     fi
     if command -v fnox >/dev/null 2>&1 && uses_fnox "$dir"; then
       exec fnox exec -- "$@"
@@ -411,7 +411,7 @@ compose_run() {
 
 # Wait until every container in a service's project that has a healthcheck is healthy
 wait_healthy() {
-  local service="$1" deadline=$((SECONDS + PCM_HEALTH_TIMEOUT))
+  local service="$1" deadline=$((SECONDS + ANFS_PCM_HEALTH_TIMEOUT))
   local name status waiting
   while true; do
     waiting=""
@@ -427,7 +427,7 @@ wait_healthy() {
 
     [[ -z "$waiting" ]] && return 0
     if (( SECONDS >= deadline )); then
-      anfs_warn "timed out after ${PCM_HEALTH_TIMEOUT}s waiting for${waiting} to become healthy"
+      anfs_warn "timed out after ${ANFS_PCM_HEALTH_TIMEOUT}s waiting for${waiting} to become healthy"
       return 1
     fi
     sleep 2
@@ -456,34 +456,34 @@ cmd_machine_show() {
 
 # Make sure podman can run containers. On macOS that needs the podman machine VM, which nothing
 # creates at install time: the first `pcm up` initializes it and every later one starts it if it
-# is stopped, after sizing it to PCM_MACHINE_MEMORY. On Linux podman runs natively and there is
+# is stopped, after sizing it to ANFS_PCM_MACHINE_MEMORY. On Linux podman runs natively and there is
 # nothing to do.
 pcm_podman_ready() {
   command -v podman >/dev/null 2>&1 || { anfs_warn "podman is not installed (it ships with anfs: ppm install anfs/podman)"; return 1; }
   [[ "$OSTYPE" == darwin* ]] || return 0
   pcm_machine_supported || anfs_fail "$PCM_EX_NO_MACHINE" "$PCM_NO_MACHINE_MSG"
-  if [[ -n "${PCM_MACHINE_MEMORY:-}" && ! "$PCM_MACHINE_MEMORY" =~ ^[0-9]+$ ]]; then
-    anfs_warn "PCM_MACHINE_MEMORY is the podman machine's memory in MiB (e.g. 4096), not '$PCM_MACHINE_MEMORY'"
+  if [[ -n "${ANFS_PCM_MACHINE_MEMORY:-}" && ! "$ANFS_PCM_MACHINE_MEMORY" =~ ^[0-9]+$ ]]; then
+    anfs_warn "ANFS_PCM_MACHINE_MEMORY is the podman machine's memory in MiB (e.g. 4096), not '$ANFS_PCM_MACHINE_MEMORY'"
     return 1
   fi
   if [[ -n "$(podman machine list --format '{{.Name}}' 2>/dev/null)" ]]; then
     pcm_machine_memory || return 1
     podman info >/dev/null 2>&1 && return 0
   elif $PCM_PLAN; then
-    pcm_plan create "the podman machine (none yet: podman machine init${PCM_MACHINE_MEMORY:+ --memory $PCM_MACHINE_MEMORY}, once; pcm implode removes it)"
+    pcm_plan create "the podman machine (none yet: podman machine init${ANFS_PCM_MACHINE_MEMORY:+ --memory $ANFS_PCM_MACHINE_MEMORY}, once; pcm implode removes it)"
   else
     anfs_note "creating the podman machine (once)"
     # Ours to remove on implode (a machine that was already there is not), recorded before init so
     # a machine that fails to init or start is still removed. "clean": podman had no machine state
     # before this, so implode may delete what podman wrote for it too.
-    mkdir -p "$PCM_STATE_HOME"
+    mkdir -p "$ANFS_PCM_STATE_HOME"
     # A machine's config is a json file; `podman machine list` (above) creates the empty dirs itself
     if ls "${XDG_CONFIG_HOME:-$HOME/.config}"/containers/podman/machine/*/*.json >/dev/null 2>&1; then
-      echo existing > "$PCM_STATE_HOME/machine-created"
+      echo existing > "$ANFS_PCM_STATE_HOME/machine-created"
     else
-      echo clean > "$PCM_STATE_HOME/machine-created"
+      echo clean > "$ANFS_PCM_STATE_HOME/machine-created"
     fi
-    anfs_run "podman machine init" -- podman machine init ${PCM_MACHINE_MEMORY:+--memory "$PCM_MACHINE_MEMORY"} ||
+    anfs_run "podman machine init" -- podman machine init ${ANFS_PCM_MACHINE_MEMORY:+--memory "$ANFS_PCM_MACHINE_MEMORY"} ||
       { anfs_warn "podman machine init failed"; return 1; }
   fi
   if $PCM_PLAN; then pcm_plan start "the podman machine (not running)"; return 0; fi
@@ -491,11 +491,11 @@ pcm_podman_ready() {
   anfs_run "podman machine start" -- podman machine start || { anfs_warn "podman machine start failed"; return 1; }
 }
 
-# Give the podman machine PCM_MACHINE_MEMORY MiB when it has another amount. Memory can only be
+# Give the podman machine ANFS_PCM_MACHINE_MEMORY MiB when it has another amount. Memory can only be
 # set on a stopped machine, so a running one is stopped first, which stops every container in it;
 # pcm_podman_ready starts it again. Unset means leave the machine as it is.
 pcm_machine_memory() {
-  local want="${PCM_MACHINE_MEMORY:-}" have running
+  local want="${ANFS_PCM_MACHINE_MEMORY:-}" have running
   [[ -n "$want" ]] || return 0
   have=$(podman machine inspect --format '{{.Resources.Memory}}' 2>/dev/null) || return 0
   [[ "$have" == "$want" ]] && return 0
@@ -504,14 +504,14 @@ pcm_machine_memory() {
     if [[ "$(podman machine inspect --format '{{.State}}' 2>/dev/null)" == running ]]; then
       running=$(podman ps --format '{{.Names}}' 2>/dev/null | paste -sd ' ' -)
       pcm_plan stop "the podman machine (memory is set on a stopped one)${running:+: these containers stop with it: $running}"
-      pcm_plan set "the podman machine's memory: $have to $want MiB (PCM_MACHINE_MEMORY)"
+      pcm_plan set "the podman machine's memory: $have to $want MiB (ANFS_PCM_MACHINE_MEMORY)"
       pcm_plan start "the podman machine"
     else
-      pcm_plan set "the podman machine's memory: $have to $want MiB (PCM_MACHINE_MEMORY)"
+      pcm_plan set "the podman machine's memory: $have to $want MiB (ANFS_PCM_MACHINE_MEMORY)"
     fi
     return 0
   fi
-  anfs_warn "the podman machine has $have MiB; PCM_MACHINE_MEMORY is $want: resizing it"
+  anfs_warn "the podman machine has $have MiB; ANFS_PCM_MACHINE_MEMORY is $want: resizing it"
   if [[ "$(podman machine inspect --format '{{.State}}' 2>/dev/null)" == running ]]; then
     running=$(podman ps --format '{{.Names}}' 2>/dev/null | paste -sd ' ' -)
     [[ -z "$running" ]] || anfs_warn "restarting the machine stops these containers: $running"
@@ -520,17 +520,17 @@ pcm_machine_memory() {
   anfs_run "podman machine set" -- podman machine set --memory "$want" || { anfs_warn "podman machine set --memory $want failed"; return 1; }
 }
 
-# Export PCM_PODMAN_SOCKET if any of the given services use it: the podman API
+# Export ANFS_PCM_PODMAN_SOCKET if any of the given services use it: the podman API
 # socket as seen by the engine running containers (local on Linux, inside the
 # podman machine VM on macOS)
 export_podman_socket() {
-  [[ -z "${PCM_PODMAN_SOCKET:-}" ]] || return 0
+  [[ -z "${ANFS_PCM_PODMAN_SOCKET:-}" ]] || return 0
   local svc
   for svc in "$@"; do
-    if grep -q 'PCM_PODMAN_SOCKET' "$(compose_file "$svc")"; then
-      PCM_PODMAN_SOCKET=$(podman info --format '{{.Host.RemoteSocket.Path}}' 2>/dev/null) || true
-      PCM_PODMAN_SOCKET="${PCM_PODMAN_SOCKET#unix://}"
-      export PCM_PODMAN_SOCKET
+    if grep -q 'ANFS_PCM_PODMAN_SOCKET' "$(compose_file "$svc")"; then
+      ANFS_PCM_PODMAN_SOCKET=$(podman info --format '{{.Host.RemoteSocket.Path}}' 2>/dev/null) || true
+      ANFS_PCM_PODMAN_SOCKET="${ANFS_PCM_PODMAN_SOCKET#unix://}"
+      export ANFS_PCM_PODMAN_SOCKET
       return 0
     fi
   done

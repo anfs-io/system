@@ -59,10 +59,10 @@ make_store() {
     {
       local v
       for v in HOME XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ANFS_LIB PATH STUB USER \
-        ANFS_LOG ANFS_EVENT_LOG GIT_CONFIG_NOSYSTEM ANFS_MACHINE_DEFAULT; do
+        ANFS_LOG ANFS_EVENT_LOG GIT_CONFIG_NOSYSTEM _ANFS_MACHINE_DEFAULT; do
         printf 'export %s=%q\n' "$v" "${!v:-}"
       done
-      printf 'unset DSM_CACHE_HOME DSM_INDEX DSM_UI_URL WIM_CACHE_HOME ANFS_JOB\n'
+      printf 'unset ANFS_DSM_CACHE_HOME DSM_INDEX ANFS_DSM_UI_URL ANFS_WIM_CACHE_HOME ANFS_JOB\n'
     } > "$t/env.sh"
   )
 }

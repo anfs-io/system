@@ -2,7 +2,7 @@
 # agm coordinator claim, show and release (lib/agm/coordinator.sh on lib/anfs/lease.sh; wsm lease until
 # anfs-5biq8): a space's coordinator held by one session at a time; liveness by pid, start time and
 # TTL; the lease.* events; the lock; and wsm ls's HARNESS and LEASE, which read the lease. Holders
-# are `sleep` processes the test starts; time is the fake clock (ANFS_TEST=1, ANFS_LEASE_NOW=@file)
+# are `sleep` processes the test starts; time is the fake clock (_ANFS_TEST=1, _ANFS_LEASE_NOW=@file)
 # where a TTL matters. The spaces are wsm's (the worktree's wsm, installed from a test source: its
 # helper.bash); agm and wsm run from this checkout (listen.bash's agm_setup). PATH is a bin of links
 # (bash, yq, wsm) and the system's directories, nothing else: no ppm, no session host, no harness.
@@ -58,9 +58,9 @@ mode() { stat -f %Lp "$1" 2>/dev/null || stat -c %a "$1"; }
   grep -q '"files":{"acmeroot22/' "$L/coordinator.cursor" || grep -q '"files":{}' "$L/coordinator.cursor"
 }
 
-@test "the session's default: agm:<AGM_SESSION_NAME> in an agm session, else pid:<pid>" {
+@test "the session's default: agm:<ANFS_AGM_SESSION_NAME> in an agm session, else pid:<pid>" {
   holder
-  AGM_SESSION_NAME=acmeroot22-k3f9 agm coordinator claim --pid "$HP" >/dev/null
+  ANFS_AGM_SESSION_NAME=acmeroot22-k3f9 agm coordinator claim --pid "$HP" >/dev/null
   grep -q '"session":"agm:acmeroot22-k3f9"' "$L/coordinator.json"
   agm coordinator release --claim "$(yq -p json -r .claim "$L/coordinator.json")" >/dev/null
   agm coordinator claim --pid "$HP" >/dev/null
@@ -118,7 +118,7 @@ mode() { stat -f %Lp "$1" 2>/dev/null || stat -c %a "$1"; }
   run wsm ls acme
   [ "$status" -eq 0 ] && [ "$output" = $'acme\tok\t-\t-\t-' ] || { echo "$output"; false; }
   [ "$(wsm ls acme --json | yq -p json -r '.[0] | [.harness, .lease, .coordinator_kind, .coordinator_holder] | map(tag) | join(" ")')" = '!!null !!null !!null !!null' ]
-  ANFS_TABLE=aligned run wsm ls acme
+  _ANFS_TABLE=aligned run wsm ls acme
   [[ "${lines[0]}" == "SPACE"*"STATE"*"HARNESS"*"LEASE"*"NEXT" ]] || { echo "$output"; false; }
   # live: its kind, and its last renewal
   clock 1792000000
@@ -241,12 +241,12 @@ mode() { stat -f %Lp "$1" 2>/dev/null || stat -c %a "$1"; }
 
 @test "release without --claim: this session's lease released; another session's refused, naming the holder; none held is 0" {
   holder
-  AGM_SESSION_NAME=acmeroot22-k3f9 agm coordinator claim --pid "$HP" >/dev/null
+  ANFS_AGM_SESSION_NAME=acmeroot22-k3f9 agm coordinator claim --pid "$HP" >/dev/null
   run agm coordinator release --session s2
   [ "$status" -eq 1 ]
   [[ "$output" == *"acme's coordinator is shell:tester (session agm:acmeroot22-k3f9, pid $HP), not this session (s2)"* ]] || { echo "$output"; false; }
   grep -q '"state":"working"' "$L/coordinator.json"
-  AGM_SESSION_NAME=acmeroot22-k3f9 run agm coordinator release
+  ANFS_AGM_SESSION_NAME=acmeroot22-k3f9 run agm coordinator release
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   grep -q '"state":"free"' "$L/coordinator.json"
   lease_events | grep -q '^lease.released .*"reason":"explicit"'

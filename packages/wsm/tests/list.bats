@@ -22,7 +22,7 @@ field() { wsm ls "$1" --json 2>/dev/null | yq -p json -r ".[0].$2"; }
 @test "the table is SPACE STATE HARNESS LEASE NEXT; --json keeps every old key and adds the new" {
   space_def acme <<<'id: acmeroot22'
   wsm install acme >/dev/null
-  ANFS_TABLE=aligned run wsm ls acme
+  _ANFS_TABLE=aligned run wsm ls acme
   [ "$status" -eq 0 ]
   [[ "${lines[0]}" =~ ^SPACE\ +STATE\ +HARNESS\ +LEASE\ +NEXT$ ]] || { echo "$output"; false; }
   run wsm ls --json

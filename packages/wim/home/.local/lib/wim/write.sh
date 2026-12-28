@@ -183,7 +183,7 @@ _wim_lines_of() {
   return 1
 }
 
-# The item <ref> names, into W_ID, W_REL (its file, the store's), W_FILE (absolute) and W_BLOB
+# The item <ref> names, into W_ID, W_REL (its file, the store's), W_FILE (absolute) and _W_BLOB
 # (the blob it was read at), its lines into FL (dsm record show --text); a failure when it is
 # none, or a unit
 _wim_write_open() {
@@ -192,17 +192,17 @@ _wim_write_open() {
   _wim_load
   _wim_find "$1" && [[ "$FOUND" == item ]] ||
     anfs_fail_next "$EX_NOTFOUND" "wim list" "$1: no item of $(anfs_display "$WM_SRC") has that id or alias"
-  W_ID="$REPLY" W_REL="${I_FILE[$REPLY]}" W_FILE="${I_PATH[$REPLY]}" W_BLOB="${I_BLOB[$REPLY]}"
+  W_ID="$REPLY" W_REL="${I_FILE[$REPLY]}" W_FILE="${I_PATH[$REPLY]}" _W_BLOB="${I_BLOB[$REPLY]}"
   W_UNITS=() W_EXTRA=() W_COMMIT=""
   text=$(_wim_dsm record show "$W_ID" "${WM_SARGS[@]}" --text)
   _wim_lines_of "$text" || anfs_fail 1 "$(anfs_display "$W_FILE"): its front matter does not close"
 }
 
-# FL handed to dsm as the item's text (--if W_BLOB): W_ALIAS the word dsm says it by after
+# FL handed to dsm as the item's text (--if _W_BLOB): W_ALIAS the word dsm says it by after
 _wim_write_item() {
   local json
-  json=$(printf '%s\n' "${FL[@]}" | _wim_dsm record update "$W_ID" "${WM_SARGS[@]}" --from - ${W_BLOB:+--if "$W_BLOB"} --json)
-  IFS="$US" read -r W_BLOB W_ALIAS < <(jq -r --arg us "$US" '.result // . | [(.blob // ""), (.alias // "")] | join($us)' <<< "$json")
+  json=$(printf '%s\n' "${FL[@]}" | _wim_dsm record update "$W_ID" "${WM_SARGS[@]}" --from - ${_W_BLOB:+--if "$_W_BLOB"} --json)
+  IFS="$US" read -r _W_BLOB W_ALIAS < <(jq -r --arg us "$US" '.result // . | [(.blob // ""), (.alias // "")] | join($us)' <<< "$json")
 }
 
 # Write FL as the item's text, rewrite the lists of units <unit>... whose list changed (W_UNITS:
@@ -296,8 +296,8 @@ _wim_cmd_update() {
   _wim_write_open "$ref"
   # --if <version>: only if the item is at the version its reader had (core AGENTS.md, "The
   # toolkit API": a stale edit is 75, nothing written)
-  [[ -z "${CLI_OPT[if]:-}" || "${CLI_OPT[if]}" == "$W_BLOB" ]] ||
-    anfs_fail_next 75 "wim show $W_ID" "$W_ID changed since it was read (--if ${CLI_OPT[if]}; it is at ${W_BLOB:-none}): read it again"
+  [[ -z "${CLI_OPT[if]:-}" || "${CLI_OPT[if]}" == "$_W_BLOB" ]] ||
+    anfs_fail_next 75 "wim show $W_ID" "$W_ID changed since it was read (--if ${CLI_OPT[if]}; it is at ${_W_BLOB:-none}): read it again"
   W_CHANGED=() W_FROM=() W_TO=() W_REOPEN=""
   local -a units=()
   for n in "${!fields[@]}"; do
@@ -595,11 +595,11 @@ _wim_promote_row() {
 
 # wim verify <id> [--note text]: the person's review of an item (FORMAT.md 2.1's verified): a
 # {by, at} entry added to its verified: list (a block list; one is begun when it has none). The
-# person's, never an agent's: refused under DSM_AGENT (77), as a guard's skip is. One commit
+# person's, never an agent's: refused to an agent (ANFS_ACTOR, 77), as a guard's skip is. One commit
 _wim_cmd_verify() {
   local ref="$1" by at j start=-1 stop=-1 entry
-  if [[ -n "${DSM_AGENT:-}" ]]; then
-    anfs_fail 77 "verify is the person's review of what an agent wrote: an agent ($DSM_AGENT) does not verify; ask the person to run it"
+  if anfs_actor_agent; then
+    anfs_fail 77 "verify is the person's review of what an agent wrote: an agent ($ANFS_ACTOR) does not verify; ask the person to run it"
   fi
   _wim_write_open "$ref"
   by="${CLI_OPT[by]:-human:${USER:-$(id -un)}}"

@@ -2,7 +2,7 @@
 # iso — the ISO catalog and the store every tool shares (lib/anfs/iso.sh)
 #
 # The catalog is each source's isos/isos.yml and your ~/.config/anfs/isos.yml; the store is
-# ~/.cache/anfs/isos (ANFS_ISO_HOME). pmm boots machines from it (media:), a stick writer copies it
+# ~/.cache/anfs/isos (ANFS_CACHE_ISOS_HOME). pmm boots machines from it (media:), a stick writer copies it
 # to a disk; both call the library, so this is the one command for it.
 #
 #   iso ls | pull | rm | path | prune                            the store, and what fills it
@@ -27,25 +27,25 @@ source "$_anfs_lib/bash.sh"
 source "$_anfs_lib/paths.sh"
 for _lib in log.sh sources.sh resolve.sh iso.sh cli.sh table.sh; do
   # shellcheck source=/dev/null
-  source "$ANFS_LIB_DIR/$_lib"
+  source "$_ANFS_LIB_DIR/$_lib"
 done
 # shellcheck source=/dev/null
-if [[ -f "$ANFS_LIB_DIR/config.sh" ]]; then source "$ANFS_LIB_DIR/config.sh"; fi
+if [[ -f "$_ANFS_LIB_DIR/config.sh" ]]; then source "$_ANFS_LIB_DIR/config.sh"; fi
 unset _lib
 
 anfs_tool_paths iso
 anfs_gitsrc_env
-# The architecture an id means (lib/anfs/iso.sh's ANFS_ISO_ARCH): amd64, whatever this machine
+# The architecture an id means (lib/anfs/iso.sh's _ANFS_ISO_ARCH): amd64, whatever this machine
 # is, since most ISOs go on a PC; pmm asks for its own machine's
-: "${ISO_ARCH:=amd64}"
-export ANFS_ISO_ARCH="${ANFS_ISO_ARCH:-$ISO_ARCH}"
+: "${ANFS_ISO_ARCH:=amd64}"
+export _ANFS_ISO_ARCH="${_ANFS_ISO_ARCH:-$ANFS_ISO_ARCH}"
 
 CLI_TOOL=iso
 CLI_NOUN=iso
 CLI_DESCRIPTION="ISOs: the catalog of installers, and the store they are downloaded into"
 CLI_COMMON="list pull path catalog"
 # On a terminal a list too wide is cut in FILE, the long one (lib/anfs/table.sh)
-ANFS_TABLE_FLEX=FILE
+_ANFS_TABLE_FLEX=FILE
 # its commands: lib/iso/cli.sh, beside this file, or the installed package's
 ISO_LIB="${BASH_SOURCE[0]%/bin/iso}/lib/iso"
 [[ "$ISO_LIB" != "${BASH_SOURCE[0]}/lib/iso" && -f "$ISO_LIB/cli.sh" ]] || ISO_LIB="$(anfs_lib_dir iso)"

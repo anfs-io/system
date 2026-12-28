@@ -11,8 +11,8 @@ setup() {
   T="$BATS_TEST_TMPDIR"
   export HOME="$T/home" XDG_CONFIG_HOME="$T/home/.config"
   mkdir -p "$HOME/.config/tailscale" "$T/bin"
-  unset TS_API_KEY TSM_TAILSCALE_HOME
-  export TAILSCALE_BIN="$T/bin/tailscale" TSM_API_URL="https://api.example.com/api/v2"
+  unset TS_API_KEY ANFS_TSM_TAILSCALE_DIR
+  export TAILSCALE_BIN="$T/bin/tailscale" _TSM_API_URL="https://api.example.com/api/v2"
   printf '#!/bin/sh\necho "$*" >> "%s/ts.log"\n[ "$1 $2" = "status --json" ] && cat "%s/status.json"\n' "$T" "$T" > "$T/bin/tailscale"
   printf '{"BackendState":"Running","Self":{"ID":"nAbC123CNTRL","HostName":"third","OS":"macOS","TailscaleIPs":["100.64.0.3"]}}\n' > "$T/status.json"
   # curl: what it was asked (the key masked), and $T/code for the status (200 by default)
@@ -63,10 +63,10 @@ STUB
   [[ "$output" == *"HTTP 403 (nope)"* && "$output" != *SECRETVALUE* ]]
 }
 
-@test "the key from the secrets tool (TSM_SECRETS_CMD) in ~/.config/tailscale; none, or not an API token, is 69; a bad node or verb is 64" {
+@test "the key from the secrets tool (ANFS_TSM_SECRETS_CMD) in ~/.config/tailscale; none, or not an API token, is 69; a bad node or verb is 64" {
   printf '#!/bin/sh\n[ "$1 $2" = "get TS_API_KEY" ] && [ "$PWD" = "%s" ] && echo tskey-api-kVAULT-SECRET\n' "$HOME/.config/tailscale" > "$T/bin/vault"
   chmod +x "$T/bin/vault"
-  export TSM_SECRETS_CMD=vault
+  export ANFS_TSM_SECRETS_CMD=vault
   run "$AD" approve nX1CNTRL
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   grep -q 'device/nX1CNTRL/authorized' "$T/curl.log"

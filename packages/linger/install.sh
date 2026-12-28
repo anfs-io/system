@@ -12,7 +12,7 @@ _linger_pkg() {
   local f
   for f in paths service; do
     # shellcheck source=/dev/null
-    source "$ANFS_LIB_DIR/$f.sh"
+    source "$_ANFS_LIB_DIR/$f.sh"
   done
 }
 

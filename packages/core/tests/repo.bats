@@ -185,24 +185,24 @@ push_more() {
   [ "$ANFS_REPO_HOOKS" = missing ] && [ "$(git -C "$T/r" config core.hooksPath)" = "$T/gone" ]
 }
 
-@test "hooks: the runner's fixed place (ANFS_GIT_HOOKS) when it leads to a runner; a checkout's working runner is moved there, not to another checkout's" {
+@test "hooks: the runner's fixed place (_ANFS_GIT_HOOKS) when it leads to a runner; a checkout's working runner is moved there, not to another checkout's" {
   git init -q "$T/r"
   mkdir -p "$T/core/lib/anfs/git-hooks" "$T/other/lib/anfs/git-hooks"
   printf '#!/bin/sh\n' > "$T/core/lib/anfs/git-hooks/run"; cp "$T/core/lib/anfs/git-hooks/run" "$T/other/lib/anfs/git-hooks/run"
   chmod +x "$T/core/lib/anfs/git-hooks/run" "$T/other/lib/anfs/git-hooks/run"
-  ANFS_LIB_INSTALLED="$T/core/lib/anfs" ANFS_GIT_HOOKS="$T/lib/anfs-git-hooks"
+  _ANFS_LIB_INSTALLED="$T/core/lib/anfs" _ANFS_GIT_HOOKS="$T/lib/anfs-git-hooks"
   # no link yet: the installed library's own
   anfs_repo_hooks_runner
   [ "$REPLY" = "$T/core/lib/anfs/git-hooks" ]
   git -C "$T/r" config core.hooksPath "$T/other/lib/anfs/git-hooks"
   not anfs_repo_hooks_repair "$T/r" "$REPLY"
-  mkdir -p "$T/lib"; ln -s "$T/core/lib/anfs/git-hooks" "$ANFS_GIT_HOOKS"
+  mkdir -p "$T/lib"; ln -s "$T/core/lib/anfs/git-hooks" "$_ANFS_GIT_HOOKS"
   anfs_repo_hooks_runner
-  [ "$REPLY" = "$ANFS_GIT_HOOKS" ]
+  [ "$REPLY" = "$_ANFS_GIT_HOOKS" ]
   anfs_repo_hooks_repair "$T/r" "$REPLY"
   [ "$REPLY" = "$T/other/lib/anfs/git-hooks" ]
-  [ "$(git -C "$T/r" config core.hooksPath)" = "$ANFS_GIT_HOOKS" ]
-  anfs_repo_hooks_core "$ANFS_GIT_HOOKS"
+  [ "$(git -C "$T/r" config core.hooksPath)" = "$_ANFS_GIT_HOOKS" ]
+  anfs_repo_hooks_core "$_ANFS_GIT_HOOKS"
   not anfs_repo_hooks_core "$T/r/.husky"
 }
 
@@ -215,14 +215,14 @@ remote_rev() { git -C "$T/remotes/$1.git" rev-parse "$2"; }
   anfs_repo_clone "$url" "$d"
   anfs_repo_push "$d" || rc=$?
   [ "$rc" -eq 2 ]
-  [ "$ANFS_REPO_BRANCH $ANFS_REPO_UPSTREAM $ANFS_REPO_AHEAD" = "main origin/main 0" ]
+  [ "$ANFS_REPO_BRANCH $ANFS_REPO_UPSTREAM $_ANFS_REPO_AHEAD" = "main origin/main 0" ]
   git -C "$d" commit -q --allow-empty -m a
   git -C "$d" commit -q --allow-empty -m b
   git -C "$d" tag local-tag
   rc=0
   anfs_repo_push "$d" || rc=$?
   [ "$rc" -eq 0 ]
-  [ "$ANFS_REPO_BRANCH $ANFS_REPO_UPSTREAM $ANFS_REPO_AHEAD" = "main origin/main 2" ]
+  [ "$ANFS_REPO_BRANCH $ANFS_REPO_UPSTREAM $_ANFS_REPO_AHEAD" = "main origin/main 2" ]
   [ "$(remote_rev r main)" = "$(git -C "$d" rev-parse HEAD)" ]
   # tags only as the repo's config says
   [ "$(git -C "$T/remotes/r.git" tag)" = v1 ]
@@ -239,7 +239,7 @@ remote_rev() { git -C "$T/remotes/$1.git" rev-parse "$2"; }
   before=$(remote_rev r main)
   anfs_repo_push "$d" -n || rc=$?
   [ "$rc" -eq 0 ]
-  [ "$ANFS_REPO_AHEAD" = 1 ]
+  [ "$_ANFS_REPO_AHEAD" = 1 ]
   [ "$(remote_rev r main)" = "$before" ]
   echo mine >> "$d/README"
   run anfs_repo_push "$d"

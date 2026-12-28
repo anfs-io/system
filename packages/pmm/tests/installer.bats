@@ -7,16 +7,16 @@ load helper
 
 setup() {
   setup_images
-  mkdir -p "$ANFS_ISO_HOME"
-  echo iso > "$ANFS_ISO_HOME/b.iso"
-  sleep 1; echo "$SHA" > "$ANFS_ISO_HOME/b.iso.sha256"
-  PMM_HOST_ARCH=amd64
+  mkdir -p "$ANFS_CACHE_ISOS_HOME"
+  echo iso > "$ANFS_CACHE_ISOS_HOME/b.iso"
+  sleep 1; echo "$SHA" > "$ANFS_CACHE_ISOS_HOME/b.iso.sha256"
+  _PMM_HOST_ARCH=amd64
   wait_ssh() { echo "wait_ssh $*" >> "$PMM_CALLS"; return 0; }
   # A fixture kind, fix, in the person's own directory. $FIX holds what a test tells it (missing:
   # what check prints; extra: more paths for fingerprint; rc: run's exit) and what it saw
   export FIX="$T/fix"
-  mkdir -p "$FIX" "$PMM_CONFIG_HOME/installers"
-  cat > "$PMM_CONFIG_HOME/installers/fix" <<'FIX'
+  mkdir -p "$FIX" "$ANFS_PMM_CONFIG_HOME/installers"
+  cat > "$ANFS_PMM_CONFIG_HOME/installers/fix" <<'FIX'
 #!/usr/bin/env bash
 case "$1" in
   check) [[ ! -f "$FIX/missing" ]] || { cat "$FIX/missing"; exit 1; } ;;
@@ -31,28 +31,28 @@ case "$1" in
   *) exit 1 ;;
 esac
 FIX
-  chmod +x "$PMM_CONFIG_HOME/installers/fix"
+  chmod +x "$ANFS_PMM_CONFIG_HOME/installers/fix"
 }
 
 # nas: an installer root on t-amd64. [yaml] is added to image.yml
 nas() {
-  image "$PMM_IMAGES_HOME/nas" "$(printf 'distro: truenas\narch: [amd64]\niso: {amd64: t-amd64}\ninstaller: fix\nvars: {POOL: tank}\n%s' "${1:-}")"
+  image "$_PMM_IMAGES_DIR/nas" "$(printf 'distro: truenas\narch: [amd64]\niso: {amd64: t-amd64}\ninstaller: fix\nvars: {POOL: tank}\n%s' "${1:-}")"
 }
 
 v() { load_images; run pmm_validate image "$@"; }
 
 @test "a kind is found by its name: the person's own first, then pmm's, which ships none" {
-  [ "$(inst_bin fix)" = "$PMM_CONFIG_HOME/installers/fix" ]
+  [ "$(inst_bin fix)" = "$ANFS_PMM_CONFIG_HOME/installers/fix" ]
   run inst_bin truenas
   [ "$status" -ne 0 ]
-  [ ! -e "$PMM_LIB_DIR/installers" ] || [ -z "$(ls -A "$PMM_LIB_DIR/installers")" ]
+  [ ! -e "$ANFS_PMM_LIB_HOME/installers" ] || [ -z "$(ls -A "$ANFS_PMM_LIB_HOME/installers")" ]
   mkdir -p "$T/lib/installers"
   printf '#!/bin/sh\n' > "$T/lib/installers/own"; chmod +x "$T/lib/installers/own"
-  PMM_LIB_DIR="$T/lib" inst_bin own
+  ANFS_PMM_LIB_HOME="$T/lib" inst_bin own
   # a name that is not one, and one that cannot be run, are none
   run inst_bin ../fix
   [ "$status" -ne 0 ]
-  chmod -x "$PMM_CONFIG_HOME/installers/fix"
+  chmod -x "$ANFS_PMM_CONFIG_HOME/installers/fix"
   run inst_bin fix
   [ "$status" -ne 0 ]
 }
@@ -69,9 +69,9 @@ v() { load_images; run pmm_validate image "$@"; }
   [[ "$output" == *"installer fix: websocat is not installed"* ]]
   rm "$FIX/missing"
   # steps cannot run (no login), user: is ignored, an answer file is ignored
-  mkdir -p "$PMM_IMAGES_HOME/nas/provision"; echo 'echo x' > "$PMM_IMAGES_HOME/nas/provision/10-x.sh"
-  echo 'user: {name: admin}' >> "$PMM_IMAGES_HOME/nas/image.yml"
-  echo 'x' > "$PMM_IMAGES_HOME/nas/preseed.cfg"
+  mkdir -p "$_PMM_IMAGES_DIR/nas/provision"; echo 'echo x' > "$_PMM_IMAGES_DIR/nas/provision/10-x.sh"
+  echo 'user: {name: admin}' >> "$_PMM_IMAGES_DIR/nas/image.yml"
+  echo 'x' > "$_PMM_IMAGES_DIR/nas/preseed.cfg"
   v nas
   echo "$output"
   [ "$status" -ne 0 ]
@@ -79,25 +79,25 @@ v() { load_images; run pmm_validate image "$@"; }
   [[ "$output" == *"user: is ignored: an installer image has no pmm login"* ]]
   [[ "$output" == *"preseed.cfg is ignored"* ]]
   # nothing provides it
-  nas 'x: 1'; sed -i.bak 's/installer: fix/installer: truenas/' "$PMM_IMAGES_HOME/nas/image.yml"
-  rm -rf "$PMM_IMAGES_HOME/nas/provision" "$PMM_IMAGES_HOME/nas/preseed.cfg"
+  nas 'x: 1'; sed -i.bak 's/installer: fix/installer: truenas/' "$_PMM_IMAGES_DIR/nas/image.yml"
+  rm -rf "$_PMM_IMAGES_DIR/nas/provision" "$_PMM_IMAGES_DIR/nas/preseed.cfg"
   v nas
   [ "$status" -ne 0 ]
   [[ "$output" == *"nothing provides the 'truenas' installer"* ]]
 }
 
 @test "validate: two installers, a cloud image, a bad name, a child of one, a missing fingerprint file" {
-  image "$PMM_IMAGES_HOME/a" "$(printf 'distro: debian\narch: [amd64]\niso: {amd64: t-amd64}\ninstaller: fix')"
+  image "$_PMM_IMAGES_DIR/a" "$(printf 'distro: debian\narch: [amd64]\niso: {amd64: t-amd64}\ninstaller: fix')"
   v a
   [[ "$output" == *"installer: and distro: debian are two installers"* ]]
-  image "$PMM_IMAGES_HOME/b" "$(printf 'arch: [amd64]\ncloud_image: {amd64: t-amd64}\ninstaller: fix')"
+  image "$_PMM_IMAGES_DIR/b" "$(printf 'arch: [amd64]\ncloud_image: {amd64: t-amd64}\ninstaller: fix')"
   v b
   [[ "$output" == *"installer: and cloud_image: are two kinds of root"* ]]
-  image "$PMM_IMAGES_HOME/c" "$(printf 'arch: [amd64]\niso: {amd64: t-amd64}\ninstaller: [fix]')"
+  image "$_PMM_IMAGES_DIR/c" "$(printf 'arch: [amd64]\niso: {amd64: t-amd64}\ninstaller: [fix]')"
   v c
   [[ "$output" == *"installer: is the name of an installer kind"* ]]
   nas
-  image "$PMM_IMAGES_HOME/kid" 'from: nas'
+  image "$_PMM_IMAGES_DIR/kid" 'from: nas'
   v kid
   [ "$status" -ne 0 ]
   [[ "$output" == *"from: local/nas is installed by the fix installer and has no pmm login: nothing can be built on it"* ]]
@@ -118,7 +118,7 @@ v() { load_images; run pmm_validate image "$@"; }
   k2=$(build_key local/nas amd64)
   [ "$k2" != "$k1" ]
   # the kind's own file, which it names
-  echo '# v2' >> "$PMM_CONFIG_HOME/installers/fix"
+  echo '# v2' >> "$ANFS_PMM_CONFIG_HOME/installers/fix"
   [ "$(build_key local/nas amd64)" != "$k2" ]
   # finalize.sh is not in it
   k3=$(build_key local/nas amd64)
@@ -139,36 +139,36 @@ v() { load_images; run pmm_validate image "$@"; }
   not grep -q '^ssh ' "$PMM_CALLS"
   # one qemu: the CD, -no-reboot, the serial socket with the log
   [ "$(grep -c '^qemu-system-x86_64' "$PMM_CALLS")" -eq 1 ]
-  grep -q -- "-drive file=$ANFS_ISO_HOME/b.iso,media=cdrom,readonly=on -boot order=d -no-reboot" "$PMM_CALLS"
-  logs="$PMM_STATE_HOME/logs/nas-amd64"
-  grep -q -- "-chardev socket,id=ser0,path=$PMM_SOCK_DIR/.build-nas-amd64.serial,server=on,wait=off,logfile=$logs/install.log -serial chardev:ser0" "$PMM_CALLS"
+  grep -q -- "-drive file=$ANFS_CACHE_ISOS_HOME/b.iso,media=cdrom,readonly=on -boot order=d -no-reboot" "$PMM_CALLS"
+  logs="$ANFS_PMM_STATE_HOME/logs/nas-amd64"
+  grep -q -- "-chardev socket,id=ser0,path=$_PMM_SOCK_DIR/.build-nas-amd64.serial,server=on,wait=off,logfile=$logs/install.log -serial chardev:ser0" "$PMM_CALLS"
   # what the kind was told
   e="$FIX/env"
   cat "$e"
   grep -qx 'ANFS_INSTALL_KIND=fix' "$e"
-  grep -qx "ANFS_INSTALL_DIR=$PMM_IMAGES_HOME/nas" "$e"
+  grep -qx "ANFS_INSTALL_DIR=$_PMM_IMAGES_DIR/nas" "$e"
   grep -qx 'ANFS_INSTALL_ARCH=amd64' "$e"
-  grep -qx "ANFS_INSTALL_STATE=$PMM_STATE_HOME/installs/nas" "$e"
-  grep -qx "ANFS_INSTALL_QMP=$PMM_SOCK_DIR/.build-nas-amd64.qmp" "$e"
-  grep -qx "ANFS_INSTALL_SERIAL=$PMM_SOCK_DIR/.build-nas-amd64.serial" "$e"
+  grep -qx "ANFS_INSTALL_STATE=$ANFS_PMM_STATE_HOME/installs/nas" "$e"
+  grep -qx "ANFS_INSTALL_QMP=$_PMM_SOCK_DIR/.build-nas-amd64.qmp" "$e"
+  grep -qx "ANFS_INSTALL_SERIAL=$_PMM_SOCK_DIR/.build-nas-amd64.serial" "$e"
   grep -qx "ANFS_INSTALL_SERIAL_LOG=$logs/install.log" "$e"
-  grep -qx "ANFS_INSTALL_FORWARD=$PMM_STATE_HOME/build/nas-amd64/forward" "$e"
+  grep -qx "ANFS_INSTALL_FORWARD=$ANFS_PMM_STATE_HOME/build/nas-amd64/forward" "$e"
   grep -qx 'ANFS_INSTALL_FIRMWARE=bios' "$e"
-  grep -qx "ANFS_INSTALL_TIMEOUT=$PMM_IMAGE_INSTALL_TIMEOUT" "$e"
+  grep -qx "ANFS_INSTALL_TIMEOUT=$ANFS_PMM_IMAGE_INSTALL_TIMEOUT" "$e"
   grep -q '^ANFS_INSTALL_WORK=/' "$e"
   grep -q '^ANFS_INSTALL_VARS=/' "$e"
-  grep -qx 'ANFS_IMAGE_NAME=nas' "$e"
-  grep -qx 'ANFS_IMAGE_DISTRO=truenas' "$e"
-  grep -qx 'ANFS_IMAGE_USER=' "$e"
-  not grep -q 'ANFS_IMAGE_GUEST_' "$e"
+  grep -qx 'ANFS_PMM_IMAGE_NAME=nas' "$e"
+  grep -qx 'ANFS_PMM_IMAGE_DISTRO=truenas' "$e"
+  grep -qx 'ANFS_PMM_IMAGE_USER=' "$e"
+  not grep -q 'ANFS_PMM_IMAGE_GUEST_' "$e"
   # in the image's directory, with a work directory and the vars as JSON
-  [ "$(sed -n 1,2p "$FIX/seen")" = "$(cd "$PMM_IMAGES_HOME/nas" && pwd -P)"$'\n'work-is-there ]
+  [ "$(sed -n 1,2p "$FIX/seen")" = "$(cd "$_PMM_IMAGES_DIR/nas" && pwd -P)"$'\n'work-is-there ]
   [ "$(sed -n 3p "$FIX/seen" | yq -p json -r .POOL)" = tank ]
   # its output is the installer's log; the state is kept, 0700, and no ssh key was made
   grep -qx 'fix installed' "$logs/installer.log"
   grep -qx 'on stderr' "$logs/installer.log"
-  [ -f "$PMM_STATE_HOME/installs/nas/admin-password" ]
-  [ "$(stat -f %Lp "$PMM_STATE_HOME/installs/nas" 2>/dev/null || stat -c %a "$PMM_STATE_HOME/installs/nas")" = 700 ]
+  [ -f "$ANFS_PMM_STATE_HOME/installs/nas/admin-password" ]
+  [ "$(stat -f %Lp "$ANFS_PMM_STATE_HOME/installs/nas" 2>/dev/null || stat -c %a "$ANFS_PMM_STATE_HOME/installs/nas")" = 700 ]
   [ ! -e "$BUILDS/nas/.key" ]
   # registered with no user; a machine made from it has no key
   key=$(meta_get nas amd64 .cache_key)
@@ -178,7 +178,7 @@ v() { load_images; run pmm_validate image "$@"; }
   [ -z "$B_SSHKEY" ]
   [ -z "$B_USER" ]
   # the forward command is the build's, gone with its workspace
-  [ ! -e "$PMM_STATE_HOME/build/nas-amd64" ]
+  [ ! -e "$ANFS_PMM_STATE_HOME/build/nas-amd64" ]
   # a cache hit after
   run cmd_image_build nas
   [[ "$output" == *"is up to date"* ]]
@@ -202,15 +202,15 @@ v() { load_images; run pmm_validate image "$@"; }
   load_images
   run cmd_image_show nas
   echo "$output"
-  [[ "$output" == *"fix"*"$PMM_CONFIG_HOME/installers/fix"* || "$output" == *"fix"*"~/.config/anfs/tools/pmm/installers/fix"* ]]
+  [[ "$output" == *"fix"*"$ANFS_PMM_CONFIG_HOME/installers/fix"* || "$output" == *"fix"*"~/.config/anfs/tools/pmm/installers/fix"* ]]
   [[ "$output" != *finalize* ]]
   ANFS_JSON=1 run cmd_image_show nas
   [ "$(yq -p json -r .installer.kind <<< "$output")" = fix ]
 }
 
 @test "forward: hostfwd_add on net0 through QMP; prints the port; a taken one is skipped" {
-  mkdir -p "$PMM_SOCK_DIR" "$T/sbin"
-  python3 -c 'import socket,sys; s=socket.socket(socket.AF_UNIX); s.bind(sys.argv[1])' "$PMM_SOCK_DIR/f.qmp"
+  mkdir -p "$_PMM_SOCK_DIR" "$T/sbin"
+  python3 -c 'import socket,sys; s=socket.socket(socket.AF_UNIX); s.bind(sys.argv[1])' "$_PMM_SOCK_DIR/f.qmp"
   # a QMP that refuses the first port and takes the second
   cat > "$T/sbin/socat" <<'STUB'
 #!/usr/bin/env bash
@@ -220,7 +220,7 @@ if [[ ! -f "$BATS_TEST_TMPDIR/once" ]]; then : > "$BATS_TEST_TMPDIR/once"; echo 
 else echo '{"return": ""}'; fi
 STUB
   chmod +x "$T/sbin/socat"
-  inst_forward_script "$T/forward" "$PMM_SOCK_DIR/f.qmp"
+  inst_forward_script "$T/forward" "$_PMM_SOCK_DIR/f.qmp"
   base=$(inst_port_base)
   run env PATH="$T/sbin:$PATH" "$T/forward" 8080
   echo "$output"
@@ -229,12 +229,12 @@ STUB
   grep -q "hostfwd_add net0 tcp:127.0.0.1:$((base + 1))-:8080" "$PMM_CALLS"
   run "$T/forward" x
   [ "$status" -eq 64 ]
-  rm -f "$PMM_SOCK_DIR/f.qmp"
+  rm -f "$_PMM_SOCK_DIR/f.qmp"
 }
 
 @test "test: an installer image's test.sh runs on the host, with the boot's forward, sockets and the install's state" {
   nas
-  cat > "$PMM_IMAGES_HOME/nas/test.sh" <<'EOF'
+  cat > "$_PMM_IMAGES_DIR/nas/test.sh" <<'EOF'
 env | grep -E '^ANFS_(IMAGE|TEST|INSTALL)_' | LC_ALL=C sort > "$FIX/test-env"
 pwd -P > "$FIX/test-pwd"
 echo "ok  on the host"
@@ -248,13 +248,13 @@ EOF
   [[ "$output" == *"  | ok  on the host"* ]]
   [[ "$output" == *"Tested local/nas (amd64)"* ]]
   e="$FIX/test-env"
-  grep -q "^ANFS_TEST_FORWARD=$PMM_STATE_HOME/build/test-nas-amd64/forward" "$e"
-  grep -qx "ANFS_TEST_QMP=$PMM_SOCK_DIR/.test-nas-amd64.qmp" "$e"
-  grep -qx "ANFS_TEST_SERIAL=$PMM_SOCK_DIR/.test-nas-amd64.serial" "$e"
-  grep -qx "ANFS_TEST_TIMEOUT=$PMM_IMAGE_SSH_TIMEOUT" "$e"
-  grep -qx "ANFS_INSTALL_STATE=$PMM_STATE_HOME/installs/nas" "$e"
-  not grep -q 'ANFS_IMAGE_GUEST_' "$e"
-  [ "$(cat "$FIX/test-pwd")" = "$(cd "$PMM_IMAGES_HOME/nas" && pwd -P)" ]
+  grep -q "^_ANFS_TEST_FORWARD=$ANFS_PMM_STATE_HOME/build/test-nas-amd64/forward" "$e"
+  grep -qx "_ANFS_TEST_QMP=$_PMM_SOCK_DIR/.test-nas-amd64.qmp" "$e"
+  grep -qx "_ANFS_TEST_SERIAL=$_PMM_SOCK_DIR/.test-nas-amd64.serial" "$e"
+  grep -qx "_ANFS_TEST_TIMEOUT=$ANFS_PMM_IMAGE_SSH_TIMEOUT" "$e"
+  grep -qx "ANFS_INSTALL_STATE=$ANFS_PMM_STATE_HOME/installs/nas" "$e"
+  not grep -q 'ANFS_PMM_IMAGE_GUEST_' "$e"
+  [ "$(cat "$FIX/test-pwd")" = "$(cd "$_PMM_IMAGES_DIR/nas" && pwd -P)" ]
   not grep -q '^wait_ssh' "$PMM_CALLS"
   grep -q -- '-snapshot' "$PMM_CALLS"
   [ "$(meta_get nas amd64 .tested_key)" = "$(meta_get nas amd64 .cache_key)" ]

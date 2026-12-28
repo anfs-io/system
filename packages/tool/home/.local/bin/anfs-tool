@@ -29,17 +29,17 @@ source "$_anfs_lib/bash.sh"
 # shellcheck source=/dev/null
 source "$_anfs_lib/paths.sh"
 for _lib in log.sh callbacks.sh cli.sh table.sh sources.sh resolve.sh; do
-  [[ -f "$ANFS_LIB_DIR/$_lib" ]] || { echo "anfs tool: $ANFS_LIB_DIR is out of date: upgrade anfs, or set ANFS_LIB" >&2; exit 69; }
+  [[ -f "$_ANFS_LIB_DIR/$_lib" ]] || { echo "anfs tool: $_ANFS_LIB_DIR is out of date: upgrade anfs, or set ANFS_LIB" >&2; exit 69; }
   # shellcheck source=/dev/null
-  source "$ANFS_LIB_DIR/$_lib"
+  source "$_ANFS_LIB_DIR/$_lib"
 done
 unset _lib
 anfs_gitsrc_env
 # The work is core's library, lib/anfs/tool.sh (beside it tool/template and tool/calls.awk); an
 # older core has none
-[[ -f "$ANFS_LIB_DIR/tool.sh" ]] || { echo "anfs tool: $ANFS_LIB_DIR has no tool.sh: upgrade anfs" >&2; exit 69; }
+[[ -f "$_ANFS_LIB_DIR/tool.sh" ]] || { echo "anfs tool: $_ANFS_LIB_DIR has no tool.sh: upgrade anfs" >&2; exit 69; }
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/tool.sh"
+source "$_ANFS_LIB_DIR/tool.sh"
 
 CLI_TOOL="anfs tool"
 CLI_DESCRIPTION="tools: write a new one to the standard, and validate them"
@@ -78,7 +78,7 @@ cli_standard
 
 cmd_create() { anfs_tool_new "$@"; }
 cmd_validate() {
-  declare -F anfs_validate_run >/dev/null || source "$ANFS_LIB_DIR/validate.sh"
+  declare -F anfs_validate_run >/dev/null || source "$_ANFS_LIB_DIR/validate.sh"
   anfs_validate_run kind:tool "$@"
 }
 cli_validate_tool() { anfs_tool_validate "$@"; }

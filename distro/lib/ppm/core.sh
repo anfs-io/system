@@ -6,8 +6,8 @@
 
 # The root packages are placed under (bin/ppm sets it: ANFS_PACKAGE_ROOT), $HOME when none is
 # given, and how a message shows it (installer.sh has the rest)
-: "${PPM_ROOT:=$HOME}"
-PPM_ROOT_DISP="${PPM_ROOT_DISP:-"~"}"
+: "${_PPM_ROOT:=$HOME}"
+_PPM_ROOT_DISP="${_PPM_ROOT_DISP:-"~"}"
 
 # Your customization repo: started by `anfs setup` or registered by `anfs setup --repo <url>`,
 # under its name (lib/anfs/sources.sh, gitsrc_add_own; there is no `user` organisation: anfs-xyil).
@@ -69,7 +69,7 @@ remove_from_file() {
 
 # --- The directories ppm made (anfs-ii85) ---
 #
-# $PPM_STATE_HOME/dirs lists them, relative to $HOME, one per line: what linking a package had to
+# $ANFS_PPM_STATE_HOME/dirs lists them, relative to $HOME, one per line: what linking a package had to
 # make (stow_package), and what a hook made and said so (ppm_dirs_made). A remove takes away those
 # that are empty then (ppm_prune_dirs): never one that was there before, one that holds anything,
 # or an XDG base directory. Hooks may call all three (anfs/podman's systemd wants directory).
@@ -90,13 +90,13 @@ ppm_dirs_missing() {
 
 # Record <rel dir>... as ppm's, each one that is a directory now (not a link). Usage: ppm_dirs_made $made
 ppm_dirs_made() {
-  [[ -n "${PPM_STATE_HOME:-}" ]] || return 0
-  local d f="$PPM_STATE_HOME/dirs"
+  [[ -n "${ANFS_PPM_STATE_HOME:-}" ]] || return 0
+  local d f="$ANFS_PPM_STATE_HOME/dirs"
   for d in "$@"; do
     [[ -n "$d" && -d "$HOME/$d" && ! -L "$HOME/$d" ]] || continue
     [[ "$PPM_BASE_DIRS" != *" $d "* ]] || continue
     if [[ -f "$f" ]] && grep -qxF -- "$d" "$f"; then continue; fi
-    mkdir -p "$PPM_STATE_HOME"
+    mkdir -p "$ANFS_PPM_STATE_HOME"
     printf '%s\n' "$d" >> "$f"
   done
 }
@@ -104,8 +104,8 @@ ppm_dirs_made() {
 # Remove each of <rel dir>... and then its parents, while each is ppm's (recorded), empty and no
 # base directory; the removed ones leave the record. Usage: ppm_prune_dirs <rel dir>...
 ppm_prune_dirs() {
-  local f="${PPM_STATE_HOME:-}/dirs" d gone="" tmp
-  [[ -n "${PPM_STATE_HOME:-}" && -f "$f" ]] || return 0
+  local f="${ANFS_PPM_STATE_HOME:-}/dirs" d gone="" tmp
+  [[ -n "${ANFS_PPM_STATE_HOME:-}" && -f "$f" ]] || return 0
   for d in "$@"; do
     while [[ -n "$d" && "$d" != . && "$PPM_BASE_DIRS" != *" $d "* ]]; do
       grep -qxF -- "$d" "$f" || break
@@ -148,26 +148,26 @@ _sed_inplace() {
 }
 
 # Install dependencies using the OS specific package manager (apt or homebrew)
-# Debug output: on with -d/--debug (or ANFS_DEBUG, PPM_DEBUG). It is anfs's (lib/anfs/log.sh), which
+# Debug output: on with -d/--debug (or ANFS_DEBUG, _PPM_DEBUG). It is anfs's (lib/anfs/log.sh), which
 # also writes it to the log; the fallback is for install.sh, which sources this file without it
-PPM_DEBUG=${PPM_DEBUG:-false}
+_PPM_DEBUG=${_PPM_DEBUG:-false}
 
 debug() {
   if declare -F anfs_debug >/dev/null; then anfs_debug "$@"; return 0; fi
-  $PPM_DEBUG && echo -e "[DEBUG] $*" >&2 || true
+  $_PPM_DEBUG && echo -e "[DEBUG] $*" >&2 || true
 }
 
 # User message aggregation — packages call user_message() during install. In $TMPDIR (a job's own
 # under agm job run), /tmp when it is unset
-PPM_MSG_FILE=$(mktemp "${TMPDIR:-/tmp}/ppm-messages.XXXXXX")
+_PPM_MSG_FILE=$(mktemp "${TMPDIR:-/tmp}/ppm-messages.XXXXXX")
 # (and the installer's skip list, installer.sh, and the run lock bin/ppm takes: lib/anfs/record.sh).
 # Chained with the EXIT trap already set (bats's, when a suite sources this file: replacing it
 # loses the suite's failures), which runs after, with the exit status kept. Sourced twice, it
 # does not chain itself.
 _ppm_on_exit() {
   local rc=$?
-  rm -f "$PPM_MSG_FILE" ${PPM_SKIP_FILE:+"$PPM_SKIP_FILE"} ${PPM_SKIP_BY:+"$PPM_SKIP_BY"}
-  [ -z "${PPM_RUN_LOCK:-}" ] || anfs_record_unlock "$PPM_RUN_LOCK"
+  rm -f "$_PPM_MSG_FILE" ${_PPM_SKIP_FILE:+"$_PPM_SKIP_FILE"} ${_PPM_SKIP_BY:+"$_PPM_SKIP_BY"}
+  [ -z "${_PPM_RUN_LOCK:-}" ] || anfs_record_unlock "$_PPM_RUN_LOCK"
   # the chained trap sees the status in $? (bats reads it); a bare `(exit 1)` would end the
   # shell here under set -e
   if [ -n "${_PPM_EXIT_PREV:-}" ]; then
@@ -186,17 +186,17 @@ unset _ppm_prev_trap
 trap '_ppm_on_exit' EXIT
 
 # Set by installer() before sourcing each package's install.sh
-PPM_CURRENT_PACKAGE=""
+_PPM_CURRENT_PACKAGE=""
 
 user_message() {
   local prefix=""
-  [[ -n "$PPM_CURRENT_PACKAGE" ]] && prefix="[$PPM_CURRENT_PACKAGE] "
+  [[ -n "$_PPM_CURRENT_PACKAGE" ]] && prefix="[$_PPM_CURRENT_PACKAGE] "
   # Join args, stripping leading whitespace from each so backslash continuations work
   local msg=""
   for arg in "$@"; do
     msg="${msg}${arg#"${arg%%[![:space:]]*}"}"
   done
-  echo "${prefix}${msg}" >> "$PPM_MSG_FILE"
+  echo "${prefix}${msg}" >> "$_PPM_MSG_FILE"
 }
 
 # user_message for what changed on this machine outside the package (a system setting: systemd's
@@ -219,13 +219,13 @@ flush_user_messages() {
   # ..."} each (units/cli/09)
   local quiet=false
   ! { declare -F anfs_quiet >/dev/null && anfs_quiet; } || quiet=true
-  if [[ -s "$PPM_MSG_FILE" ]] && declare -F anfs_json_lines >/dev/null && anfs_json_lines; then
+  if [[ -s "$_PPM_MSG_FILE" ]] && declare -F anfs_json_lines >/dev/null && anfs_json_lines; then
     while IFS= read -r line; do
       line="${line/$PPM_NOTICE_MARK/}"
       [[ ! "$line" =~ ^\[([^]]*)\]\ (.*)$ ]] || line="${BASH_REMATCH[1]}: ${BASH_REMATCH[2]}"
       anfs_note "$(printf '%b' "$line")"
-    done < "$PPM_MSG_FILE"
-  elif [[ -s "$PPM_MSG_FILE" ]]; then
+    done < "$_PPM_MSG_FILE"
+  elif [[ -s "$_PPM_MSG_FILE" ]]; then
     while IFS= read -r line; do
       if [[ "$line" == *"$PPM_NOTICE_MARK"* ]]; then line="${line/$PPM_NOTICE_MARK/}"
       elif $quiet; then continue; fi
@@ -244,9 +244,9 @@ flush_user_messages() {
           echo "${padding}${subline}"
         fi
       done <<< "$expanded"
-    done < "$PPM_MSG_FILE"
+    done < "$_PPM_MSG_FILE"
   fi
-  rm -f "$PPM_MSG_FILE"
+  rm -f "$_PPM_MSG_FILE"
 }
 
 # Called by packages to signal a non-fatal install failure.
@@ -256,7 +256,7 @@ flush_user_messages() {
 #   return
 ppm_fail() {
   local prefix=""
-  [[ -n "$PPM_CURRENT_PACKAGE" ]] && prefix="[$PPM_CURRENT_PACKAGE] "
+  [[ -n "$_PPM_CURRENT_PACKAGE" ]] && prefix="[$_PPM_CURRENT_PACKAGE] "
   echo -e "${prefix}ERROR: $*" >&2
   user_message "ERROR: $*"
   return 1
@@ -267,7 +267,7 @@ ppm_fail() {
 # A package hears about every later `ppm install` and `ppm remove` by registering a function of
 # its install.sh with ppm, from post_install:
 #
-#   post_install() { anfs_callback_register ppm "$PPM_CURRENT_PACKAGE" my_pkg_changed; }
+#   post_install() { anfs_callback_register ppm "$_PPM_CURRENT_PACKAGE" my_pkg_changed; }
 #   my_pkg_changed() { local event="$1"; shift; ... "$@" are repo/pkg names ...; }
 #
 # Once the whole run is done, ppm invokes the package.installed or package.removed callbacks with every package

@@ -2,7 +2,7 @@
 # lib/anfs/record.sh: the run lock, atomic writes and by: claims. Temp dirs only.
 # Run: bats packages/core/tests/record.bats
 
-unset ANFS_RECORD_HELD
+unset _ANFS_RECORD_HELD
 
 setup() {
   LIBDIR="$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
@@ -99,7 +99,7 @@ by() { anfs_record_by "$@" | paste -sd' ' -; }
   local lock="$T/state/run.lock"
   anfs_record_lock "$lock"
   [ -d "$lock" ]
-  run bash -c "unset ANFS_RECORD_HELD; source '$LIBDIR/files.sh'; source '$LIBDIR/record.sh'; anfs_record_lock '$lock' 2 || { rc=\$?; echo \"\$ANFS_LOCK_WHY\"; exit \$rc; }"
+  run bash -c "unset _ANFS_RECORD_HELD; source '$LIBDIR/files.sh'; source '$LIBDIR/record.sh'; anfs_record_lock '$lock' 2 || { rc=\$?; echo \"\$_ANFS_LOCK_WHY\"; exit \$rc; }"
   [ "$status" -eq 75 ]
   [[ "$output" == *"held by pid"* ]]
   anfs_record_unlock "$lock"
@@ -120,7 +120,7 @@ by() { anfs_record_by "$@" | paste -sd' ' -; }
 
 @test "record.sh alone: it sources files.sh for the lock and the writes (a tool may source only it)" {
   lock="$T/alone.lock"
-  run env -u ANFS_RECORD_HELD bash -c "source '$LIBDIR/record.sh'; anfs_record_lock '$lock' 2 && anfs_record_write '$T/alone.yml' 'a: 1' && anfs_record_unlock '$lock' && cat '$T/alone.yml'"
+  run env -u _ANFS_RECORD_HELD bash -c "source '$LIBDIR/record.sh'; anfs_record_lock '$lock' 2 && anfs_record_write '$T/alone.yml' 'a: 1' && anfs_record_unlock '$lock' && cat '$T/alone.yml'"
   echo "$output"
   [ "$status" -eq 0 ]
   [ "$output" = "a: 1" ]

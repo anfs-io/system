@@ -12,11 +12,11 @@
 
 load ../../core/tests/not
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL ANFS_RECORD_HELD $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
-unset ANFS_VERBOSE ANFS_QUIET ANFS_RUN_LOG HOMEBREW_NO_AUTO_UPDATE
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR _ANFS_RECORD_HELD $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
+unset ANFS_VERBOSE ANFS_QUIET _ANFS_RUN_LOG HOMEBREW_NO_AUTO_UPDATE
 
-teardown() { rm -f "${PPM_MSG_FILE:-}" "${PPM_SKIP_FILE:-}"; }
+teardown() { rm -f "${_PPM_MSG_FILE:-}" "${_PPM_SKIP_FILE:-}"; }
 
 setup() {
   local lib="$BATS_TEST_DIRNAME/../../../distro/lib/ppm"
@@ -26,19 +26,19 @@ setup() {
   export HOME=$(cd -P "$BATS_TEST_TMPDIR/home" && pwd -P)
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
-  export ANFS_SOURCES_HOME="$XDG_DATA_HOME/anfs/sources"
+  export _ANFS_SOURCES_DIR="$XDG_DATA_HOME/anfs/sources"
   GITSRC_LIST="$BATS_TEST_TMPDIR/machine.yml"
   GITSRC_DEFAULT_LIST="$BATS_TEST_TMPDIR/default.yml"
-  GITSRC_REPOS_DIR="$ANFS_SOURCES_HOME"
+  GITSRC_REPOS_DIR="$_ANFS_SOURCES_DIR"
   GITSRC_LINK_LOCAL=false
   printf 'organizations:\n  me: {resolve: auto, sources: {anfs: {origin: "file:///x/me.git"}}}\n  core: {resolve: auto, sources: {anfs: {origin: "file:///x/core.git"}}}\n' > "$GITSRC_LIST"
-  PPM_STATE_HOME="$XDG_STATE_HOME/anfs/tools/ppm"
-  PPM_INSTALLED_DIR="$PPM_STATE_HOME/installed"
+  ANFS_PPM_STATE_HOME="$XDG_STATE_HOME/anfs/tools/ppm"
+  _PPM_INSTALLED_DIR="$ANFS_PPM_STATE_HOME/installed"
   export ANFS_STATE_HOME="$XDG_STATE_HOME/anfs"
-  mkdir -p "$PPM_INSTALLED_DIR"
+  mkdir -p "$_PPM_INSTALLED_DIR"
   export ANFS_LOG=off ANFS_EVENT_LOG=off
   CLI_TOOL=ppm
-  PPM_ROOT="$HOME"
+  _PPM_ROOT="$HOME"
 
   # brew: a stub that logs; --repository is a fake Homebrew whose tap anfs-io/tap renamed anfs
   STUBS="$BATS_TEST_TMPDIR/bin" LOG="$BATS_TEST_TMPDIR/calls.log" BREW_REPO="$BATS_TEST_TMPDIR/brew"
@@ -99,7 +99,7 @@ STUB
     --table "SOFTWARE:software STATUS:status KIND:kind VERSION:version LATEST:latest PACKAGES:packages[] :by_ppm"
 
   config=false force=false reinstall=false skip_deps=false yes=true dry_run=false
-  PPM_CLAIM=manual
+  _PPM_CLAIM=manual
   declare -gA CLI_OPT=()
   MARK="$BATS_TEST_TMPDIR/hooks"
 
@@ -115,7 +115,7 @@ STUB
   : > "$MARK"
 }
 
-src() { echo "$ANFS_SOURCES_HOME/$1/anfs/packages"; }
+src() { echo "$_ANFS_SOURCES_DIR/$1/anfs/packages"; }
 # pkg <org> <name> <version> [package.yml lines]
 pkg() { mkdir -p "$(src "$1")/$2"; printf 'version: %s\n%s\n' "$3" "${4:-}" > "$(src "$1")/$2/package.yml"; }
 file() { mkdir -p "$(dirname "$(src "$1")/$2/home/$3")"; printf '%s\n' "$4" > "$(src "$1")/$2/home/$3"; }
@@ -123,7 +123,7 @@ hooks() {
   printf 'post_install() { echo "install %s/%s" >> "%s"; }\npost_remove() { echo "remove %s/%s" >> "%s"; }\n' \
     "$1" "$2" "$MARK" "$1" "$2" "$MARK" > "$(src "$1")/$2/install.sh"
 }
-tracker() { echo "$PPM_INSTALLED_DIR/$1.yml"; }
+tracker() { echo "$_PPM_INSTALLED_DIR/$1.yml"; }
 by() { yq -r '(.by // []) | sort | join(" ")' "$(tracker "$1")"; }
 # The source renames core/<old> to core/<new>: the directory moves (a newer version), and the old
 # name is a stub that names the new one and depends on it
@@ -139,10 +139,10 @@ points() { readlink "$HOME/$1"; }
 
 @test "an installed old name, as an older ppm left it: folded into the new one, every record follows; then upgraded as any newer version" {
   # what else names core/old: a claim, a callback registration, a backup, a stack's record
-  printf -- '- {path: .config/x, claimant: me/x, owner: core/old}\n' > "$PPM_INSTALLED_DIR/claims.yml"
-  mkdir -p "$ANFS_STATE_HOME/callbacks" "$ANFS_STATE_HOME/stacks/core" "$PPM_STATE_HOME/backup"
+  printf -- '- {path: .config/x, claimant: me/x, owner: core/old}\n' > "$_PPM_INSTALLED_DIR/claims.yml"
+  mkdir -p "$ANFS_STATE_HOME/callbacks" "$ANFS_STATE_HOME/stacks/core" "$ANFS_PPM_STATE_HOME/backup"
   printf 'core/old: old_ppm_changed\ncore/app: app_ppm_changed\n' > "$ANFS_STATE_HOME/callbacks/ppm.yml"
-  printf 'core/old\t.config/old/orig\n' > "$PPM_STATE_HOME/backup/manifest"
+  printf 'core/old\t.config/old/orig\n' > "$ANFS_PPM_STATE_HOME/backup/manifest"
   printf 'stack: core/sys\nresources:\n  - { kind: packages, resource: "core/old", from: "core/sys" }\n  - { kind: skills, resource: "core/old", from: "core/sys" }\n  - { kind: packages, resource: "core/base", from: "core/sys" }\n' \
     > "$ANFS_STATE_HOME/stacks/core/sys.yml"
   anfs_record_claim "$(tracker core/old)" stack:core/sys . manual
@@ -159,10 +159,10 @@ points() { readlink "$HOME/$1"; }
   [ "$(by core/base)" = "dep:core/new" ]
   [ "$(yq -r '.version' "$(tracker core/new)")" = 0.1.0 ]
   # claims, callback, backup, stack record
-  [ "$(yq -r '.[0].owner' "$PPM_INSTALLED_DIR/claims.yml")" = core/new ]
+  [ "$(yq -r '.[0].owner' "$_PPM_INSTALLED_DIR/claims.yml")" = core/new ]
   [ "$(yq -r 'keys | join(" ")' "$ANFS_STATE_HOME/callbacks/ppm.yml")" = "core/new core/app" ] ||
     [ "$(yq -r 'keys | sort | join(" ")' "$ANFS_STATE_HOME/callbacks/ppm.yml")" = "core/app core/new" ]
-  [ "$(cut -f1 "$PPM_STATE_HOME/backup/manifest")" = core/new ]
+  [ "$(cut -f1 "$ANFS_PPM_STATE_HOME/backup/manifest")" = core/new ]
   [ "$(yq -r '[.resources[] | .kind + ":" + .resource] | join(" ")' "$ANFS_STATE_HOME/stacks/core/sys.yml")" = "packages:core/new skills:core/old packages:core/base" ]
   # the links, into the new package now; no hook ran
   [[ "$(points .config/old/rc)" == *"/core/anfs/packages/new/home/.config/old/rc" ]]

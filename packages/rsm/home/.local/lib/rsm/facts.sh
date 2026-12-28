@@ -21,8 +21,8 @@
 
 # --- Time -------------------------------------------------------------------------------------
 
-# Now, as epoch seconds (RSM_NOW: tests) into REPLY
-_rs_now() { REPLY="${RSM_NOW:-$EPOCHSECONDS}"; }
+# Now, as epoch seconds (_RSM_NOW: tests) into REPLY
+_rs_now() { REPLY="${_RSM_NOW:-$EPOCHSECONDS}"; }
 
 # Days from 1970-01-01 to <y> <m> <d> (proleptic Gregorian) into REPLY
 _rs_days() {
@@ -128,7 +128,7 @@ _rs_repos() {
   # the ids in the order written (dsm store list's ids), each one's clone (store show's repos)
   while IFS=$'\t' read -r id dir; do [[ -z "$id" ]] || path[$id]="$dir"; done < <(jq -r '.repos // [] | .[] | [.id, .path] | @tsv' <<< "$RS_JSON")
   while IFS= read -r id; do [[ -z "$id" ]] || ids+=("$id"); done < <(
-    jq -r --arg s "$RS_NAME" --argjson me "$RS_JSON" '(map(select(.store == $s)) | first | .ids // null) //
+    jq -r --arg s "$_RS_NAME" --argjson me "$RS_JSON" '(map(select(.store == $s)) | first | .ids // null) //
       (($me.repos // [] | map(.id)) + ($me.unresolved // [] | map(.id))) | .[]' <<< "$RS_STORES")
   [[ -z "$want" ]] || IFS=$'\x1e' read -ra wants <<< "$want"
   for id in "${ids[@]}"; do
@@ -534,11 +534,11 @@ _rs_space_facts() {
       del(.lo, .hi)' "$f" > "$f.full"
   done
   _rs_events "$start" "$end" > "$tmp/events.json"
-  host="${RSM_HOST:-$(hostname -s 2>/dev/null || hostname 2>/dev/null || echo "")}"
+  host="${_RSM_HOST:-$(hostname -s 2>/dev/null || hostname 2>/dev/null || echo "")}"
   _rs_iso "$start"; local s_iso="$REPLY"
   _rs_iso "$end"; local e_iso="$REPLY"
   _rs_tz "$end"; local tz="$REPLY"
-  jq -n --arg space "$RS_SPACE" --arg store "$RS_SID" --arg prefix "$RS_PREFIX" --arg docsrepo "$RS_DOCS_LABEL" \
+  jq -n --arg space "$_RS_SPACE" --arg store "$RS_SID" --arg prefix "$RS_PREFIX" --arg docsrepo "$RS_DOCS_LABEL" \
     --arg s "$s_iso" --arg e "$e_iso" --arg tz "$tz" \
     --argjson se "$start" --argjson ee "$end" --arg host "$host" --slurpfile units "$tmp/units.json" \
     --slurpfile repos <(cat "$tmp"/repo-*.json.full) --slurpfile docs "$tmp/docs.json" \

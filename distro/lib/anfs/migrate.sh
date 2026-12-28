@@ -14,14 +14,14 @@
 # order its place (core's own passes run after every step); run its argv: the first word a tool on
 # PATH, or a path from ~/ (an extension's script: ~/.local/lib/agm.d/<package>/migrate). The packages'
 # declarations are ppm's (`ppm list --meta migrate --json`, read live from each package.yml);
-# ANFS_MIGRATE_DECLARED (that JSON) stands in for them (a test).
+# _ANFS_MIGRATE_DECLARED (that JSON) stands in for them (a test).
 #
 # A step is called `<run> [-n] [--check]`, stdin /dev/null, with
-#   ANFS_MIGRATE_MAP   a file of the directories moved, "<old> TAB <new>" a line: a step appends
+#   _ANFS_MIGRATE_MAP   a file of the directories moved, "<old> TAB <new>" a line: a step appends
 #                      each one it moves (anfs_migrate_move does), -n too (the plan's file, so a
 #                      later step's plan sees an earlier one's moves); a later step reads it to
 #                      rewrite its records (anfs_migrate_rewrite) and core's passes read it all
-#   ANFS_MIGRATE_DRY   true under -n
+#   _ANFS_MIGRATE_DRY   true under -n
 # --check changes nothing: exit 75 when something of its own runs that the move would break, each
 # on stderr as "stop: <what> (<command>)"; 0 when nothing does. Otherwise it moves its data (-n: says
 # what it would), rewrites its own records, and prints a line per change (anfs_item: <thing> <verb>
@@ -84,8 +84,8 @@ anfs_migrate_rmdir() {
   return 1
 }
 
-# 0 under -n (ANFS_MIGRATE_DRY, or CLI_OPT[dry-run])
-anfs_migrate_dry() { [[ "${ANFS_MIGRATE_DRY:-${CLI_OPT[dry-run]:-false}}" == true ]]; }
+# 0 under -n (_ANFS_MIGRATE_DRY, or CLI_OPT[dry-run])
+anfs_migrate_dry() { [[ "${_ANFS_MIGRATE_DRY:-${CLI_OPT[dry-run]:-false}}" == true ]]; }
 
 # Move directory <old> to <new> (its parents made), and append it to the map. Nothing at <old>: 0,
 # nothing said (done before). <new> there and not empty: refused, 1. -n: said, the map appended,
@@ -119,13 +119,13 @@ anfs_migrate_move() {
 # above the home: /tmp and /private/tmp)
 _anfs_migrate_map_add() {
   local old="$1" new="$2" co cn
-  [[ -n "${ANFS_MIGRATE_MAP:-}" ]] || return 0
-  printf '%s\t%s\n' "$old" "$new" >> "$ANFS_MIGRATE_MAP"
+  [[ -n "${_ANFS_MIGRATE_MAP:-}" ]] || return 0
+  printf '%s\t%s\n' "$old" "$new" >> "$_ANFS_MIGRATE_MAP"
   co=$(cd -P -- "${old%/*}" 2>/dev/null && pwd -P) || co=""
   [[ -n "$co" ]] || co=$(cd -P -- "${new%/*}" 2>/dev/null && pwd -P) || co=""
   cn=$(cd -P -- "${new%/*}" 2>/dev/null && pwd -P) || cn=""
   if [[ -n "$co" && -n "$cn" && "$co/${old##*/}" != "$old" ]]; then
-    printf '%s\t%s\n' "$co/${old##*/}" "$cn/${new##*/}" >> "$ANFS_MIGRATE_MAP"
+    printf '%s\t%s\n' "$co/${old##*/}" "$cn/${new##*/}" >> "$_ANFS_MIGRATE_MAP"
   fi
 }
 
@@ -135,11 +135,11 @@ _anfs_migrate_map_add() {
 anfs_migrate_mapped() {
   local p="$1" o n best="" bn=""
   REPLY="$p"
-  [[ -n "${ANFS_MIGRATE_MAP:-}" && -f "$ANFS_MIGRATE_MAP" ]] || return 1
+  [[ -n "${_ANFS_MIGRATE_MAP:-}" && -f "$_ANFS_MIGRATE_MAP" ]] || return 1
   while IFS=$'\t' read -r o n; do
     [[ -n "$o" ]] || continue
     if [[ "$p" == "$o" || "$p" == "$o"/* ]] && (( ${#o} > ${#best} )); then best="$o" bn="$n"; fi
-  done < "$ANFS_MIGRATE_MAP"
+  done < "$_ANFS_MIGRATE_MAP"
   [[ -n "$best" ]] || return 1
   REPLY="$bn${p#"$best"}"
 }
@@ -148,11 +148,11 @@ anfs_migrate_mapped() {
 _anfs_migrate_unmapped() {
   local p="$1" o n best="" bo=""
   REPLY="$p"
-  [[ -n "${ANFS_MIGRATE_MAP:-}" && -f "$ANFS_MIGRATE_MAP" ]] || return 1
+  [[ -n "${_ANFS_MIGRATE_MAP:-}" && -f "$_ANFS_MIGRATE_MAP" ]] || return 1
   while IFS=$'\t' read -r o n; do
     [[ -n "$n" ]] || continue
     if [[ "$p" == "$n" || "$p" == "$n"/* ]] && (( ${#n} > ${#best} )); then best="$n" bo="$o"; fi
-  done < "$ANFS_MIGRATE_MAP"
+  done < "$_ANFS_MIGRATE_MAP"
   [[ -n "$best" ]] || return 1
   REPLY="$bo${p#"$best"}"
 }
@@ -164,14 +164,14 @@ _anfs_migrate_unmapped() {
 # Usage: anfs_migrate_rewrite <file>
 anfs_migrate_rewrite() {
   local f="$1" tmp mode
-  [[ -f "$f" && -n "${ANFS_MIGRATE_MAP:-}" && -s "$ANFS_MIGRATE_MAP" ]] || return 1
+  [[ -f "$f" && -n "${_ANFS_MIGRATE_MAP:-}" && -s "$_ANFS_MIGRATE_MAP" ]] || return 1
   grep -qI '' "$f" 2>/dev/null || return 1
   _anfs_migrate_hit "$f" || return 1
   anfs_migrate_dry && return 0
   tmp="$f.migrate.$$"
   mode=$(stat -c %a -- "$f" 2>/dev/null || stat -f %Lp -- "$f" 2>/dev/null || echo 644)
-  ANFS_MIGRATE_MAP="$ANFS_MIGRATE_MAP" perl -e '
-    open(my $m, "<", $ENV{ANFS_MIGRATE_MAP}) or die;
+  _ANFS_MIGRATE_MAP="$_ANFS_MIGRATE_MAP" perl -e '
+    open(my $m, "<", $ENV{_ANFS_MIGRATE_MAP}) or die;
     my @p; while (<$m>) { chomp; my ($o, $n) = split /\t/; push @p, [$o, $n] if length $o; }
     @p = sort { length($b->[0]) <=> length($a->[0]) } @p;
     local $/; my $t = <STDIN>;
@@ -188,7 +188,7 @@ _anfs_migrate_hit() {
   while IFS=$'\t' read -r o n; do
     [[ -n "$o" ]] || continue
     grep -qF -- "$o" "$1" 2>/dev/null && return 0
-  done < "$ANFS_MIGRATE_MAP"
+  done < "$_ANFS_MIGRATE_MAP"
   return 1
 }
 
@@ -197,7 +197,7 @@ _anfs_migrate_hit() {
 # The declared steps, in order, "<order> TAB <package> TAB <argv as JSON>" a line
 _anfs_migrate_steps() {
   local json
-  if [[ -n "${ANFS_MIGRATE_DECLARED+x}" ]]; then json="$ANFS_MIGRATE_DECLARED"
+  if [[ -n "${_ANFS_MIGRATE_DECLARED+x}" ]]; then json="$_ANFS_MIGRATE_DECLARED"
   else
     anfs_tool_bin ppm
     [[ -x "$REPLY" ]] || return 0
@@ -229,15 +229,15 @@ _anfs_migrate_argv() {
 }
 
 # anfs's own check: no service of anfs's runs (they read the spaces and the jobs; anfs service
-# list's running ones), each said as a stop. ANFS_MIGRATE_SERVICES (names, space-separated) stands in
+# list's running ones), each said as a stop. _ANFS_MIGRATE_SERVICES (names, space-separated) stands in
 # for the service list (a test)
 _anfs_migrate_check_core() {
   local s rc=0 how
   local -a up=() hows=()
-  if [[ -n "${ANFS_MIGRATE_SERVICES+x}" ]]; then
-    for s in $ANFS_MIGRATE_SERVICES; do up+=("$s") hows+=("launchctl bootout gui/\$(id -u)/io.anfs.$s"); done
+  if [[ -n "${_ANFS_MIGRATE_SERVICES+x}" ]]; then
+    for s in $_ANFS_MIGRATE_SERVICES; do up+=("$s") hows+=("launchctl bootout gui/\$(id -u)/io.anfs.$s"); done
   else
-    declare -F anfs_service_units >/dev/null || source "$ANFS_LIB_DIR/service.sh" 2>/dev/null || true
+    declare -F anfs_service_units >/dev/null || source "$_ANFS_LIB_DIR/service.sh" 2>/dev/null || true
     if declare -F anfs_service_units >/dev/null; then
       local -A _mspec=()
       anfs_service_units
@@ -261,7 +261,7 @@ _anfs_migrate_check_core() {
   done
   # a root the register has no more, moved by this machine (machine.yml's paths:): its content is
   # not where the steps look
-  local f="${ANFS_MACHINE_FILE:-$ANFS_CONFIG_HOME/machine.yml}"
+  local f="${_ANFS_MACHINE_FILE:-$ANFS_CONFIG_HOME/machine.yml}"
   if [[ -f "$f" ]] && grep -Eq '^[[:space:]]+(data\.spaces|data\.jobs|cache\.jobs):' "$f"; then
     echo "stop: $(anfs_display "$f")'s paths: moves a root there is no more (data.spaces, data.jobs, cache.jobs): move it back first (anfs path update <root>= with the anfs before planet)" >&2
     rc=75
@@ -277,7 +277,7 @@ anfs_migrate_run() {
   tmpd=$(mktemp -d "${TMPDIR:-/tmp}/anfs-migrate.XXXXXX") || anfs_fail 73 "could not make a temp directory"
   map="$tmpd/map.tsv"
   : > "$map"
-  export ANFS_MIGRATE_MAP="$map" ANFS_MIGRATE_DRY="$dry"
+  export _ANFS_MIGRATE_MAP="$map" _ANFS_MIGRATE_DRY="$dry"
   $dry && echo "Plan for anfs migrate; nothing is changed (-n):"
   # every check first: one refusal stops the run before anything moves
   _anfs_migrate_check_core || refused=1
@@ -332,7 +332,7 @@ anfs_migrate_run() {
 # its own links)
 _anfs_migrate_candidates() {
   local -a places=() shallow=() p
-  local src="${ANFS_SOURCES_HOME:-}" csrc=""
+  local src="${_ANFS_SOURCES_DIR:-}" csrc=""
   [[ -z "$src" ]] || csrc=$(cd -P -- "$src" 2>/dev/null && pwd -P) || csrc="$src"
   for p in "$HOME/.local" "$HOME/.config"; do [[ -d "$p" ]] && places+=("$p"); done
   if (( ${#places[@]} )); then
@@ -368,7 +368,7 @@ _anfs_migrate_norm() {
 _anfs_migrate_links() {
   local l t dir odir ndir tgt new n=0 bad=0 dry=false
   anfs_migrate_dry && dry=true
-  [[ -s "$ANFS_MIGRATE_MAP" ]] || return 0
+  [[ -s "$_ANFS_MIGRATE_MAP" ]] || return 0
   while IFS= read -r l; do
     [[ -L "$l" ]] || continue
     t=$(readlink -- "$l") || continue
@@ -408,7 +408,7 @@ _anfs_migrate_links() {
 # Each git worktree's .git file and each clone's worktrees' gitdir files that name an old place
 _anfs_migrate_repos() {
   local f n=0 bad=0 root
-  [[ -s "$ANFS_MIGRATE_MAP" ]] || return 0
+  [[ -s "$_ANFS_MIGRATE_MAP" ]] || return 0
   local -a roots=()
   for root in "$ANFS_DATA_HOME" "$ANFS_CACHE_HOME"; do [[ -d "$root" ]] && roots+=("$root"); done
   (( ${#roots[@]} )) || return 0
@@ -431,7 +431,7 @@ _anfs_migrate_repos() {
 _anfs_migrate_files() {
   local f n=0
   local -a places=() units=()
-  [[ -s "$ANFS_MIGRATE_MAP" ]] || return 0
+  [[ -s "$_ANFS_MIGRATE_MAP" ]] || return 0
   for f in "$ANFS_CONFIG_HOME" "$ANFS_STATE_HOME"; do [[ -d "$f" ]] && places+=("$f"); done
   for f in "$HOME"/Library/LaunchAgents/io.anfs.*.plist "$XDG_CONFIG_HOME"/systemd/user/anfs*.service \
       "$XDG_CONFIG_HOME"/systemd/user/io.anfs.*.service; do

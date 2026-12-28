@@ -7,13 +7,13 @@
 # its public identities: the tailnet node, the SSH host key's fingerprint, the bus's public key)
 # and its joins: each names a hub (the host that invited it) and the spaces shared through it,
 # with its state (invited, joined, active, revoked). Never a secret: the bus key's private half
-# stays on the device ($DVM_STATE_HOME/bus.nk).
+# stays on the device ($ANFS_DVM_STATE_HOME/bus.nk).
 #
 # Git is the channel: invite (on the hub), join (on the device) and approve and revoke (on the
 # hub) are each a commit to the organisation's source, pushed. What follows from an active join
 # is anfs/nats's: the hub's NATS gets the device's key in an account of its own, given the join's
 # spaces' recorder consumers only, the device's NATS a remote to the hub signed with its key; dvm __bus is
-# what anfs/nats reads for it, and DVM_BUS_RELOAD what applies it. The tailnet's steps (the
+# what anfs/nats reads for it, and ANFS_DVM_BUS_RELOAD what applies it. The tailnet's steps (the
 # node's facts, approval, removal) go through a provider's adapter, ~/.local/lib/dvm.d/*/tailnet (dvm help
 # tailnet); dvm names no provider.
 #
@@ -45,11 +45,11 @@ source "$_anfs_lib/bash.sh"
 source "$_anfs_lib/paths.sh"
 for _lib in log.sh cli.sh table.sh detail.sh config.sh sources.sh resolve.sh files.sh record.sh resource.sh events.sh; do
   # shellcheck source=/dev/null
-  source "$ANFS_LIB_DIR/$_lib"
+  source "$_ANFS_LIB_DIR/$_lib"
 done
 unset _lib
 
-# dvm's directories (DVM_CONFIG_HOME, _DATA_HOME, _STATE_HOME, _CACHE_HOME) and its settings
+# dvm's directories (ANFS_DVM_CONFIG_HOME, _DATA_HOME, _STATE_HOME, _CACHE_HOME) and its settings
 # (~/.config/anfs/tools/dvm/dvm.env, then dvm.local.env, the environment over both)
 anfs_gitsrc_env
 anfs_tool_paths dvm
@@ -117,7 +117,7 @@ cli_cmd "device approve" "Approve a joined leaf (on the hub)
 Check the record (its bus key, its owner, its spaces) and show its
 posture (which gates nothing yet), set the join active, commit and push,
 approve its node on the tailnet (dvm help tailnet) and apply the bus
-(DVM_BUS_RELOAD: this host's NATS takes the leaf's key in an
+(ANFS_DVM_BUS_RELOAD: this host's NATS takes the leaf's key in an
 account of its own, given the join's spaces only). Each step is an event." --arg "device" \
   --opt "--hub NAME: The join's hub, when it is not this host (the record only)" \
   --opt "--no-push: Commit, do not push" \
@@ -128,7 +128,7 @@ cli_cmd "device revoke" "Revoke a leaf's join (on the hub), or every join of its
 
 Set the join revoked, commit and push, and apply the bus: its key and its
 permissions leave this host's NATS. Its node leaves the tailnet when no
-join of the host is active any more in any record here (DVM_NODE_REMOVE;
+join of the host is active any more in any record here (ANFS_DVM_NODE_REMOVE;
 --keep-node keeps it). --all revokes every join of the record; a join
 whose hub is another host is applied there when it reads the source." --arg "device" \
   --opt "--hub NAME: The join's hub, when it is not this host" \
@@ -160,7 +160,7 @@ topic_tailnet() {
   cat <<'TOPIC'
 The tailnet's steps for dvm are an adapter's: an executable a provider's
 package puts at ~/.local/lib/dvm.d/<package>/tailnet, which dvm finds (one;
-two is a warning, and none is taken). dvm names no provider. DVM_TAILNET, a
+two is a warning, and none is taken). dvm names no provider. ANFS_DVM_TAILNET, a
 command line run by sh, overrides it; off takes none. None: no tailnet step
 is taken, and join records no node.
 
@@ -220,7 +220,7 @@ _dev_load() {
   $DEV_LOADED && return 0
   DEV_LOADED=true
   local row alias name dir id i
-  ANFS_RESOLVE_MARKER=device.yml ANFS_NAME_NEST=false anfs_sources devices
+  _ANFS_RESOLVE_MARKER=device.yml _ANFS_NAME_NEST=false anfs_sources devices
   for i in "${!ANFS_SRC_NAMES[@]}"; do
     [[ "${ANFS_SRC_RESOLVE[$i]:-auto}" == auto ]] || D_OFF[${ANFS_SRC_NAMES[$i]}]=1
   done
@@ -280,8 +280,8 @@ _spaces_load() {
   $SPACES_LOADED && return 0
   SPACES_LOADED=true
   local json sp id
-  [[ -x "$ANFS_BIN_DIR/wsm" ]] || command -v wsm >/dev/null 2>&1 || { anfs_warn "wsm is not installed: no spaces (ppm install anfs/wsm)"; return 0; }
-  json=$(ANFS_TABLE="" wsm ls --json </dev/null 2>/dev/null) || { anfs_warn "wsm ls failed: no spaces"; return 0; }
+  [[ -x "$_ANFS_BIN_DIR/wsm" ]] || command -v wsm >/dev/null 2>&1 || { anfs_warn "wsm is not installed: no spaces (ppm install anfs/wsm)"; return 0; }
+  json=$(_ANFS_TABLE="" wsm ls --json </dev/null 2>/dev/null) || { anfs_warn "wsm ls failed: no spaces"; return 0; }
   while IFS=$'\t' read -r sp id; do
     [[ -n "$sp" ]] || continue
     [[ "$id" != null ]] || id=""
@@ -312,8 +312,8 @@ _space_ids() {
 _owner_known() {
   local owner="$1" src="$2"
   [[ "$owner" == "$src" ]] && return 0
-  if [[ ! -x "$ANFS_BIN_DIR/hrm" ]] && ! command -v hrm >/dev/null 2>&1; then return 2; fi
-  ANFS_TABLE="" hrm show "$owner" --json </dev/null >/dev/null 2>&1
+  if [[ ! -x "$_ANFS_BIN_DIR/hrm" ]] && ! command -v hrm >/dev/null 2>&1; then return 2; fi
+  _ANFS_TABLE="" hrm show "$owner" --json </dev/null >/dev/null 2>&1
 }
 
 # --- Writing a record ---------------------------------------------------------------------------
@@ -329,13 +329,13 @@ _dev_write() {
   local file="$1" expr="$2" text head
   if [[ -f "$file" ]]; then text=$(yq "$expr" "$file") || anfs_die "cannot change $(anfs_display "$file")"
   else
-    head="# ${DVM_W_NAME:-device}: a device's record (dvm). Public facts only: never a secret."
+    head="# ${_DVM_W_NAME:-device}: a device's record (dvm). Public facts only: never a secret."
     text="$head"$'\n'$(yq -n "$expr") || anfs_die "cannot write $(anfs_display "$file")"
   fi
-  anfs_record_lock "$DVM_STATE_HOME/run.lock" || anfs_fail 75 "another dvm run is writing: try again"
+  anfs_record_lock "$ANFS_DVM_STATE_HOME/run.lock" || anfs_fail 75 "another dvm run is writing: try again"
   mkdir -p -- "${file%/*}"
   anfs_record_write "$file" "$text"$'\n' || anfs_die "cannot write $(anfs_display "$file")"
-  anfs_record_unlock "$DVM_STATE_HOME/run.lock"
+  anfs_record_unlock "$ANFS_DVM_STATE_HOME/run.lock"
 }
 
 # The checkout of device <id>'s record into REPLY: the one of its organisation's sources it is in
@@ -364,9 +364,9 @@ _src_pull() {
     anfs_warn "could not pull $(anfs_display "$1") (fast-forward only): reading what is here"
 }
 
-# Commit <dir>'s <path> with <message>, then push it (DVM_PUSH, unless --no-push); REPLY: the commit
+# Commit <dir>'s <path> with <message>, then push it (ANFS_DVM_PUSH, unless --no-push); REPLY: the commit
 _src_commit() {
-  local dir="$1" path="$2" msg="$3" push="${DVM_PUSH:-true}"
+  local dir="$1" path="$2" msg="$3" push="${ANFS_DVM_PUSH:-true}"
   [[ "${CLI_OPT[no-push]:-false}" != true ]] || push=false
   git -C "$dir" add -- "$path" || anfs_die "git add failed in $(anfs_display "$dir")"
   if git -C "$dir" diff --cached --quiet -- "$path"; then REPLY=""; return 0; fi
@@ -384,17 +384,17 @@ _src_commit() {
 # An event in the machine scope: device.<verb>, subject source/name
 _event() { local verb="$1" id="$2"; shift 2; anfs_event_log --machine "device.$verb" "$id" device="${id#*/}" source="${id%%/*}" "$@" || true; }
 
-# Run the tailnet adapter (DVM_TAILNET: dvm help tailnet); 2 when none is set
+# Run the tailnet adapter (ANFS_DVM_TAILNET: dvm help tailnet); 2 when none is set
 _tailnet() {
-  local cmd="${DVM_TAILNET:-}" found=()
+  local cmd="${ANFS_DVM_TAILNET:-}" found=()
   if [[ -z "$cmd" ]]; then
     # discovered: the one package that put a tailnet under ~/.local/lib/dvm.d/<package>/
     shopt -s nullglob
-    found=("${DVM_LIB_D:-$HOME/.local/lib/dvm.d}"/*/tailnet)
+    found=("${_DVM_LIB_D:-$HOME/.local/lib/dvm.d}"/*/tailnet)
     shopt -u nullglob
     [[ ${#found[@]} -gt 0 ]] || return 2
     if [[ ${#found[@]} -gt 1 ]]; then
-      anfs_warn "two tailnet adapters (${found[*]}): set DVM_TAILNET to one (dvm help tailnet)"
+      anfs_warn "two tailnet adapters (${found[*]}): set ANFS_DVM_TAILNET to one (dvm help tailnet)"
       return 2
     fi
     cmd="${found[0]}"
@@ -404,9 +404,9 @@ _tailnet() {
   sh -c "$cmd \"\$@\"" dvm-tailnet "$@" </dev/null
 }
 
-# Apply the bus (DVM_BUS_RELOAD), unless --no-reload
+# Apply the bus (ANFS_DVM_BUS_RELOAD), unless --no-reload
 _bus_apply() {
-  local cmd="${DVM_BUS_RELOAD-anfs bus reload nats}" id="$1"
+  local cmd="${ANFS_DVM_BUS_RELOAD-anfs bus reload nats}" id="$1"
   if [[ "${CLI_OPT[no-reload]:-false}" == true || -z "$cmd" ]]; then
     anfs_next "apply it to the bus: anfs bus reload nats"; return 0
   fi
@@ -526,7 +526,7 @@ cmd_invite() {
     expr+=' | .joins = ((.joins // []) + [{"hub": strenv(DV_HUB), "spaces": (strenv(DV_SPACES) | split("\n")), "state": "invited", "invite": strenv(DV_INVITE)}])'
   fi
   expr+=' | .joins[].spaces style="flow"'
-  DVM_W_NAME="$name" DV_OWNER="$owner" DV_HUB="$hub" DV_SPACES="${raw%$'\n'}" DV_INVITE="sha256:$(_sha256 "$nonce")" \
+  _DVM_W_NAME="$name" DV_OWNER="$owner" DV_HUB="$hub" DV_SPACES="${raw%$'\n'}" DV_INVITE="sha256:$(_sha256 "$nonce")" \
     _dev_write "$file" "$expr"
   _src_commit "$dir" "devices/$name/device.yml" "dvm: invite $name to $hub for ${clean[*]}"
   local sha="$REPLY"
@@ -542,16 +542,16 @@ cmd_invite() {
 
 # --- join -------------------------------------------------------------------------------------
 
-# This device's bus key pair: the private half at $DVM_STATE_HOME/bus.nk (0600, made once), the
+# This device's bus key pair: the private half at $ANFS_DVM_STATE_HOME/bus.nk (0600, made once), the
 # public key into REPLY. 69 without the nats CLI (anfs/nats)
 _bus_key() {
-  local seed="$DVM_STATE_HOME/bus.nk" pub nats="${DVM_NATS:-}"
+  local seed="$ANFS_DVM_STATE_HOME/bus.nk" pub nats="${_DVM_NATS:-}"
   if [[ -z "$nats" ]]; then
-    if [[ -x "$ANFS_BIN_DIR/nats" ]]; then nats="$ANFS_BIN_DIR/nats"; else nats=$(command -v nats 2>/dev/null) || nats=""; fi
+    if [[ -x "$_ANFS_BIN_DIR/nats" ]]; then nats="$_ANFS_BIN_DIR/nats"; else nats=$(command -v nats 2>/dev/null) || nats=""; fi
   fi
   [[ -n "$nats" ]] || anfs_fail_next 69 "ppm install anfs/nats" "no nats CLI to make the bus key pair with"
   if [[ ! -s "$seed" ]]; then
-    mkdir -p -- "$DVM_STATE_HOME"; chmod 700 "$DVM_STATE_HOME"
+    mkdir -p -- "$ANFS_DVM_STATE_HOME"; chmod 700 "$ANFS_DVM_STATE_HOME"
     ( umask 077; "$nats" auth nkey gen user --output "$seed" </dev/null >/dev/null 2>&1 ) ||
       anfs_die "could not make the bus key pair ($nats auth nkey gen user)"
     anfs_note "made this device's bus key pair (the private half: $(anfs_display "$seed"), 0600, never leaves it)"
@@ -565,11 +565,11 @@ _bus_key() {
 
 # This device's public bus key, if it has one (no key made), into REPLY
 _bus_pub() {
-  local seed="$DVM_STATE_HOME/bus.nk" nats="${DVM_NATS:-}"
+  local seed="$ANFS_DVM_STATE_HOME/bus.nk" nats="${_DVM_NATS:-}"
   REPLY=""
   [[ -s "$seed" ]] || return 1
   if [[ -z "$nats" ]]; then
-    if [[ -x "$ANFS_BIN_DIR/nats" ]]; then nats="$ANFS_BIN_DIR/nats"; else nats=$(command -v nats 2>/dev/null) || return 1; fi
+    if [[ -x "$_ANFS_BIN_DIR/nats" ]]; then nats="$_ANFS_BIN_DIR/nats"; else nats=$(command -v nats 2>/dev/null) || return 1; fi
   fi
   REPLY=$("$nats" auth nkey show "$seed" </dev/null 2>/dev/null) || { REPLY=""; return 1; }
   REPLY="${REPLY%%$'\n'*}"
@@ -577,7 +577,7 @@ _bus_pub() {
 }
 
 _os() {
-  local s="${DVM_UNAME:-$(uname -s)}"
+  local s="${_DVM_UNAME:-$(uname -s)}"
   case "$s" in Darwin) REPLY=macos ;; Linux) REPLY=linux ;; *) REPLY="${s,,}" ;; esac
 }
 
@@ -598,8 +598,8 @@ _posture() {
         P_DISK=false
         while IFS= read -r t; do [[ "$t" != crypt ]] || P_DISK=true; done < <(lsblk -sno TYPE "$src" 2>/dev/null)
       fi
-      if [[ -r "${DVM_OS_RELEASE:-/etc/os-release}" ]]; then
-        P_OSV=$(. "${DVM_OS_RELEASE:-/etc/os-release}" 2>/dev/null; printf '%s' "${ID:-}${VERSION_ID:+ $VERSION_ID}") || P_OSV=""
+      if [[ -r "${_DVM_OS_RELEASE:-/etc/os-release}" ]]; then
+        P_OSV=$(. "${_DVM_OS_RELEASE:-/etc/os-release}" 2>/dev/null; printf '%s' "${ID:-}${VERSION_ID:+ $VERSION_ID}") || P_OSV=""
       fi
       ;;
   esac
@@ -638,21 +638,21 @@ cmd_join() {
   elif (( rc != 2 )); then
     anfs_warn "the tailnet adapter could not say this device's node (exit $rc): none recorded"
   fi
-  if [[ -r "${DVM_SSH_HOST_KEY:-/etc/ssh/ssh_host_ed25519_key.pub}" ]]; then
-    ssh=$(ssh-keygen -lf "${DVM_SSH_HOST_KEY:-/etc/ssh/ssh_host_ed25519_key.pub}" 2>/dev/null | awk '{print $2}') || ssh=""
+  if [[ -r "${ANFS_DVM_SSH_HOST_KEY:-/etc/ssh/ssh_host_ed25519_key.pub}" ]]; then
+    ssh=$(ssh-keygen -lf "${ANFS_DVM_SSH_HOST_KEY:-/etc/ssh/ssh_host_ed25519_key.pub}" 2>/dev/null | awk '{print $2}') || ssh=""
   fi
   P_DISK="" P_OSV=""
-  [[ "${DVM_POSTURE:-on}" == off ]] || _posture "$os"
+  [[ "${ANFS_DVM_POSTURE:-on}" == off ]] || _posture "$os"
   expr='.os = strenv(DV_OS_) | .identities.bus = strenv(DV_BUS)'
   [[ -z "$ts" ]] || expr+=' | .identities.tailscale = strenv(DV_TS)'
   [[ -z "$ssh" ]] || expr+=' | .identities.ssh = strenv(DV_SSH)'
   expr+=" | .joins[$at].state = \"joined\" | del(.joins[$at].invite)"
-  if [[ "${DVM_POSTURE:-on}" != off ]]; then
+  if [[ "${ANFS_DVM_POSTURE:-on}" != off ]]; then
     expr+=' | .posture = {"checked": strenv(DV_AT), "disk_encrypted": strenv(DV_DISK)}'
     expr+=' | (.posture.disk_encrypted |= (select(. == "true") | true) // (select(. == "false") | false) // .)'
     [[ -z "$P_OSV" ]] || expr+=' | .posture.os_version = strenv(DV_OSV)'
   fi
-  DVM_W_NAME="$name" DV_OS_="$os" DV_BUS="$pub" DV_TS="$ts" DV_SSH="$ssh" DV_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+  _DVM_W_NAME="$name" DV_OS_="$os" DV_BUS="$pub" DV_TS="$ts" DV_SSH="$ssh" DV_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
     DV_DISK="$P_DISK" DV_OSV="$P_OSV" _dev_write "$file" "$expr"
   _src_commit "$dir" "devices/$name/device.yml" "dvm: $name joins ${J_HUB[$at]} for ${J_SPACES[$at]//,/ }"
   local sha="$REPLY"
@@ -771,7 +771,7 @@ cmd_revoke() {
     for at in "${!J_STATE[@]}"; do [[ "${J_STATE[$at]}" != active ]] || left=$((left + 1)); done
   done
   node="${D_TS[$id]:-}"
-  if [[ -n "$node" && "${CLI_OPT[keep-node]:-false}" != true && "${DVM_NODE_REMOVE:-last}" == last ]]; then
+  if [[ -n "$node" && "${CLI_OPT[keep-node]:-false}" != true && "${ANFS_DVM_NODE_REMOVE:-last}" == last ]]; then
     if (( left > 0 )); then
       anfs_note "${D_NAME[$id]} keeps its node on the tailnet: $left join(s) still active"
     else
@@ -798,7 +798,7 @@ cmd_revoke() {
 # A space with no id here is left out (a warning); a join left with none, wholly.
 
 cmd___bus() {
-  local host id i ids pub="" seed="$DVM_STATE_HOME/bus.nk" d key
+  local host id i ids pub="" seed="$ANFS_DVM_STATE_HOME/bus.nk" d key
   local -A l_key=() l_ids=() l_names=() l_recs=()
   local -a l_order=() hubs=()
   _this_host; host="$REPLY"
@@ -885,7 +885,7 @@ _dev_at() {
   fi
   dir=$(cd -P -- "$dir" && pwd -P)
   real="$dir"
-  [[ -z "${ANFS_VALIDATE_TREE:-}" || "$dir" != "$ANFS_VALIDATE_TREE"/* ]] || real="$ANFS_VALIDATE_REAL${dir#"$ANFS_VALIDATE_TREE"}"
+  [[ -z "${_ANFS_VALIDATE_TREE:-}" || "$dir" != "$_ANFS_VALIDATE_TREE"/* ]] || real="$ANFS_VALIDATE_REAL${dir#"$_ANFS_VALIDATE_TREE"}"
   parent="${real%/*}"
   for j in "${!ANFS_SRC_NAMES[@]}"; do
     kd=$(cd -P -- "${ANFS_SRC_KDIRS[$j]}" 2>/dev/null && pwd -P) || continue

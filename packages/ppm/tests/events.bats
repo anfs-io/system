@@ -5,8 +5,8 @@
 # machine scope's log under the temp $HOME.
 # Run: bats packages/ppm/tests/events.bats
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
 
 setup() {
   local pkgs
@@ -38,9 +38,9 @@ pkg() {
   echo "$1" > "$SRC/packages/$1/home/.config/$1/conf"
 }
 
-# ppm in a clean environment (no ANFS_JOB, ANFS_EVENT_SPOOL or ANFS_EVENT_LOG from the caller)
+# ppm in a clean environment (no ANFS_JOB, ANFS_EVENT_SPOOL_DIR or ANFS_EVENT_LOG from the caller)
 ppm() {
-  env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER=tester TMPDIR="$T" \
+  env -i _ANFS_MACHINE_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER=tester TMPDIR="$T" \
     ANFS_LOG=off ANFS_ACTOR=shell:t "$PPM" "$@" </dev/null
 }
 
@@ -126,7 +126,7 @@ io.anfs.package.installed t/hello package=hello source=t version=2.0.0 from=" ]
 }
 
 @test "ANFS_EVENT_LOG=off, or events.sh not there: installs and removes, and emits nothing" {
-  run env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:/usr/bin:/bin" USER=tester TMPDIR="$T" ANFS_LOG=off ANFS_EVENT_LOG=off \
+  run env -i _ANFS_MACHINE_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:/usr/bin:/bin" USER=tester TMPDIR="$T" ANFS_LOG=off ANFS_EVENT_LOG=off \
     "$PPM" install t/hello </dev/null
   [ "$status" -eq 0 ]
   [ ! -e "$LOG" ]

@@ -15,7 +15,7 @@
 #                                  anfsd-recorder: what was published to NATS directly, into
 #                                  <scope>/<YYYY-MM>.bus.jsonl), dispatch (the rules loaded, the
 #                                  runs working and queued, the 24 h spend against
-#                                  ANFSD_DAILY_USD), a harness row per harness a rule
+#                                  ANFS_ANFSD_DAILY_USD), a harness row per harness a rule
 #                                  uses (found, its version), podman with pcm installed (anfsd
 #                                  following podman events: connected, or away with the error and
 #                                  the next try; off); notify (anfsd's OS notifications: the notifier and how
@@ -80,7 +80,7 @@ if [[ ! -f "$ANFS_BUS_LIB" ]]; then
 fi
 for _lib in log cli table service; do
   # shellcheck source=/dev/null
-  source "$ANFS_LIB_DIR/$_lib.sh"
+  source "$_ANFS_LIB_DIR/$_lib.sh"
 done
 # shellcheck source=/dev/null
 source "$ANFS_BUS_LIB"
@@ -90,7 +90,7 @@ CLI_TOOL="anfs bus"
 CLI_DESCRIPTION="the bus: NATS with JetStream and anfsd, as services of yours"
 anfs_bus_paths
 # anfsd's log is in its own state (nats's bus.sh gives the unit's shape, not anfsd's files)
-ANFS_BUS_SVC_ANFSD[log]="$ANFSD_STATE_HOME/anfsd.log"
+ANFS_BUS_SVC_ANFSD[log]="$ANFS_ANFSD_STATE_HOME/anfsd.log"
 
 cli_cmd status "Each part of the bus and whether it is ok
 
@@ -117,7 +117,7 @@ login): a row each. -n prints the plan and changes nothing" --arg "[service]" \
 cli_cmd restart "Write the service again and restart it
 
 Write the service again and restart it (nats: server.conf from nats.env
-first; anfsd: ANFSD_BIN or the release), both when none is named. -n
+first; anfsd: ANFS_ANFSD_BIN or the release), both when none is named. -n
 prints the plan and changes nothing" --arg "[service]" \
   --opt "-n --dry-run: Print the plan: each service it writes and restarts; change nothing" --changes
 cli_cmd reload "Ask anfsd to read the dispatch rules again; nats: settings and joins
@@ -166,8 +166,8 @@ _bus_spec() { case "$1" in nats) REPLY=ANFS_BUS_SVC_NATS ;; anfsd) REPLY=ANFS_BU
 
 # anfsd's unit written (bus.sh's anfs_bus_anfsd_unit) after its state directory is made (0700)
 _bus_anfsd_unit() {
-  mkdir -p -- "$ANFSD_STATE_HOME"
-  chmod 700 "$ANFSD_STATE_HOME"
+  mkdir -p -- "$ANFS_ANFSD_STATE_HOME"
+  chmod 700 "$ANFS_ANFSD_STATE_HOME"
   anfs_bus_anfsd_unit
 }
 
@@ -249,7 +249,7 @@ _bus_status_jetstream() {
 
 # JetStream's store (/jsz): what the streams reserve of its cap (anfs/nats's ANFS_NATS_MAX_FILE).
 # JetStream reserves a stream's max_bytes when it is made, so a hub's ANFS and its devices'
-# staging streams (ANFS_SRC_<device>, ANFSD_STAGING_MAX_BYTES each) must fit in it together:
+# staging streams (ANFS_SRC_<device>, ANFS_ANFSD_STAGING_MAX_BYTES each) must fit in it together:
 # anfsd cannot make a stream past it, and its shipper then ships nothing (anfs-ytxbm).
 # _bus_store_read <jsz>: _BUS_STORE (reserved, cap, the percent, room for more devices or -1 when
 # no staging stream says their size, the staging size, how many) and _BUS_STORE_DETAIL ("; store:
@@ -279,7 +279,7 @@ _bus_status_store() {
   (( pct >= 80 || room == 0 )) || return 0
   _bus_size "${_BUS_STORE[0]}"; local r="$REPLY"; _bus_size "${_BUS_STORE[1]}"; local c="$REPLY"
   _bus_size "$staging"
-  _bus_row "jetstream store" near "$r of $c reserved ($pct%)$( (( room < 0 )) || echo ", room for $room more device(s) at $REPLY each")$( (( room != 0 )) || echo ": the next join's staging stream will be refused, and anfsd then ships nothing"); raise ANFS_NATS_MAX_FILE ($ANFS_BUS_NATS_SETTINGS, then anfs bus restart nats), or lower ANFSD_STREAM_MAX_BYTES or ANFSD_STAGING_MAX_BYTES (anfsd.local.env)" soft
+  _bus_row "jetstream store" near "$r of $c reserved ($pct%)$( (( room < 0 )) || echo ", room for $room more device(s) at $REPLY each")$( (( room != 0 )) || echo ": the next join's staging stream will be refused, and anfsd then ships nothing"); raise ANFS_NATS_MAX_FILE ($ANFS_BUS_NATS_SETTINGS, then anfs bus restart nats), or lower ANFS_ANFSD_STREAM_MAX_BYTES or ANFS_ANFSD_STAGING_MAX_BYTES (anfsd.local.env)" soft
 }
 
 # The recorder (anfsd's durable consumer anfsd-recorder on ANFS): the events published to NATS
@@ -295,7 +295,7 @@ _bus_status_recorder() {
     _bus_row recorder ok "consumer anfsd-recorder: ${pending} pending, ${ack:-0} awaiting ack (direct publishes into <scope>/<YYYY-MM>.bus.jsonl)"
     return
   fi
-  [[ ! -f "$ANFSD_STATE_HOME/anfsd.pid" ]] || pid=$(< "$ANFSD_STATE_HOME/anfsd.pid")
+  [[ ! -f "$ANFS_ANFSD_STATE_HOME/anfsd.pid" ]] || pid=$(< "$ANFS_ANFSD_STATE_HOME/anfsd.pid")
   if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
     _bus_row recorder fail "no consumer anfsd-recorder on ANFS (an anfsd before v0.4.0: anfs bus restart anfsd)"
   else
@@ -366,12 +366,12 @@ _bus_status_anfsd() {
   anfs_service_state ANFS_BUS_SVC_ANFSD; state="$REPLY"
   if anfs_bus_anfsd_bin; then
     version=$("$REPLY" version 2>/dev/null) || version="?"
-    if [[ "$ANFS_BUS_ANFSD_FROM" == source ]]; then from="from source: $(anfs_display "$REPLY")"; else from=release; fi
+    if [[ "$_ANFS_NATS_ANFSD_FROM" == source ]]; then from="from source: $(anfs_display "$REPLY")"; else from=release; fi
     detail="$version ($from)"
   else
-    detail="no anfsd binary${ANFSD_BIN:+ at ANFSD_BIN=$ANFSD_BIN} (ppm install anfs/anfsd)"
+    detail="no anfsd binary${ANFS_ANFSD_BIN:+ at ANFS_ANFSD_BIN=$ANFS_ANFSD_BIN} (ppm install anfs/anfsd)"
   fi
-  [[ ! -f "$ANFSD_STATE_HOME/anfsd.pid" ]] || pid=$(< "$ANFSD_STATE_HOME/anfsd.pid")
+  [[ ! -f "$ANFS_ANFSD_STATE_HOME/anfsd.pid" ]] || pid=$(< "$ANFS_ANFSD_STATE_HOME/anfsd.pid")
   [[ "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null || pid=""
   case "$state" in
     "not installed") _bus_row anfsd "not installed" "ppm install anfs/anfsd" ;;
@@ -389,9 +389,9 @@ _bus_status_anfsd() {
 # What is past each cursor, per scope: rows "shipper lag <scope>: N lines, size" (the log is
 # anfs's: anfs_event_backlog reads it against anfsd's cursors.json)
 _bus_status_shipper() {
-  local cur="$ANFSD_STATE_HOME/cursors.json" scope n b lagged=false
+  local cur="$ANFS_ANFSD_STATE_HOME/cursors.json" scope n b lagged=false
   # shellcheck source=/dev/null
-  declare -F anfs_event_backlog >/dev/null || source "$ANFS_LIB_DIR/events.sh"
+  declare -F anfs_event_backlog >/dev/null || source "$_ANFS_LIB_DIR/events.sh"
   while IFS=$'\t' read -r scope n b; do
     [[ -n "$scope" ]] || continue
     lagged=true
@@ -404,11 +404,11 @@ _bus_status_shipper() {
 # The spend against the daily ceiling (anfs-f03d), into REPLY ("" when no run cost anything and
 # anfsd wrote no dispatch.json): the runs' cost_usd that ended in the last 24 h, from their records
 # (current with anfsd down); the ceiling and what working runs hold from anfsd's dispatch.json
-# (ANFSD_DAILY_USD as anfsd read it; an anfsd before v0.8.0 writes none). yq compares the times as
+# (ANFS_ANFSD_DAILY_USD as anfsd read it; an anfsd before v0.8.0 writes none). yq compares the times as
 # times: the cut is RFC 3339, as the records are
 _bus_spend() {
-  local cut day f="$ANFSD_STATE_HOME/dispatch.json" ceiling="" held=0
-  local -a recs=("$ANFSD_STATE_HOME"/runs/*/run.json)
+  local cut day f="$ANFS_ANFSD_STATE_HOME/dispatch.json" ceiling="" held=0
+  local -a recs=("$ANFS_ANFSD_STATE_HOME"/runs/*/run.json)
   cut=$(date -u -v-1d +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ)
   day=0.00
   if [[ -f "${recs[0]}" ]]; then
@@ -452,7 +452,7 @@ _bus_status_dispatch() {
   # the first one's reason says what to install
   why=$(yq -p json -oy -r '[.[] | select(.status == "unavailable") | .reason] | .[0] // ""' <<< "$json")
   # a submitted run is queued, or held (02d: waiting for its rule's rate or its space's queue)
-  for f in "$ANFSD_STATE_HOME"/runs/*/run.json; do
+  for f in "$ANFS_ANFSD_STATE_HOME"/runs/*/run.json; do
     [[ -f "$f" ]] || continue
     st=$(yq -p json -oy -r '.state + "/" + (.held // "")' "$f" 2>/dev/null) || continue
     case "$st" in
@@ -470,7 +470,7 @@ _bus_status_dispatch() {
   # the pause, as anfsd last read the bus (anfs-1e99h: dispatch.pause in the owners' buckets; it
   # fails closed): dispatch.json's paused, why no run may start
   local p=""
-  [[ ! -f "$ANFSD_STATE_HOME/dispatch.json" ]] || p=$(yq -p json -oy -r '.paused // ""' "$ANFSD_STATE_HOME/dispatch.json" 2>/dev/null) || p=""
+  [[ ! -f "$ANFS_ANFSD_STATE_HOME/dispatch.json" ]] || p=$(yq -p json -oy -r '.paused // ""' "$ANFS_ANFSD_STATE_HOME/dispatch.json" 2>/dev/null) || p=""
   [[ -z "$p" ]] || _bus_row pause paused "$p (agm dispatch resume)"
   while IFS= read -r h; do
     [[ -n "$h" ]] || continue
@@ -492,11 +492,11 @@ _bus_status_dispatch() {
 # podman: what anfsd last wrote in podman.json (state connected, away, off, starting; since, error,
 # next). Only while anfsd runs: else the file is stale
 _bus_status_podman() {
-  local f="$ANFSD_STATE_HOME/podman.json" pid="" state since err next
+  local f="$ANFS_ANFSD_STATE_HOME/podman.json" pid="" state since err next
   # only with pcm installed: without it there are no containers whose events anfsd would follow
   anfs_tool_bin pcm
   [[ -x "$REPLY" ]] || return 0
-  [[ ! -f "$ANFSD_STATE_HOME/anfsd.pid" ]] || pid=$(< "$ANFSD_STATE_HOME/anfsd.pid")
+  [[ ! -f "$ANFS_ANFSD_STATE_HOME/anfsd.pid" ]] || pid=$(< "$ANFS_ANFSD_STATE_HOME/anfsd.pid")
   if [[ -z "$pid" ]] || ! kill -0 "$pid" 2>/dev/null; then
     _bus_row podman stopped "anfsd is not running"
     return
@@ -509,7 +509,7 @@ _bus_status_podman() {
   case "$state" in
     connected) _bus_row podman ok "connected since $since: container.* and pod.* into the machine scope" ;;
     starting)  _bus_row podman ok "starting (since $since)" ;;
-    off)       _bus_row podman off "ANFSD_PODMAN=off (anfsd.local.env)" soft ;;
+    off)       _bus_row podman off "ANFS_ANFSD_PODMAN=off (anfsd.local.env)" soft ;;
     # away is soft: on macOS a stopped podman machine is normal, not a fault of the bus
     away)      _bus_row podman away "$err; next try $next (on macOS: podman machine start)" soft ;;
     *)         _bus_row podman fail "podman.json unreadable: $(anfs_display "$f")" ;;
@@ -520,8 +520,8 @@ _bus_status_podman() {
 # day and sent: how many that day; rules: the notify: rules loaded). Only while anfsd runs, as
 # podman's
 _bus_status_notify() {
-  local f="$ANFSD_STATE_HOME/notify.json" pid="" state via err day sent rules on
-  [[ ! -f "$ANFSD_STATE_HOME/anfsd.pid" ]] || pid=$(< "$ANFSD_STATE_HOME/anfsd.pid")
+  local f="$ANFS_ANFSD_STATE_HOME/notify.json" pid="" state via err day sent rules on
+  [[ ! -f "$ANFS_ANFSD_STATE_HOME/anfsd.pid" ]] || pid=$(< "$ANFS_ANFSD_STATE_HOME/anfsd.pid")
   if [[ -z "$pid" ]] || ! kill -0 "$pid" 2>/dev/null; then
     _bus_row notify stopped "anfsd is not running"
     return
@@ -560,7 +560,7 @@ _bus_projections_said() {
   REPLY=""
   [[ -f "$(anfs_lib_dir anfs.d/nats)/kv.sh" ]] || return 0
   declare -F anfs_kv_keys >/dev/null || source "$(anfs_lib_dir anfs.d/nats)/kv.sh"
-  declare -F anfs_event_host >/dev/null || source "$ANFS_LIB_DIR/events.sh"
+  declare -F anfs_event_host >/dev/null || source "$_ANFS_LIB_DIR/events.sh"
   anfs_event_host; host="$REPLY"
   local said="" w
   # wsm's (anfs-1e99h Q6): the list of this host's spaces
@@ -593,7 +593,7 @@ _bus_status_inbox() {
   local host rc=0 sum ap un old pol s now=$EPOCHSECONDS max=-1 t
   [[ -f "$(anfs_lib_dir anfs.d/nats)/kv.sh" ]] || { _bus_row inbox fail "the bus (anfs/nats) is not installed here"; return; }
   declare -F anfs_kv_get >/dev/null || source "$(anfs_lib_dir anfs.d/nats)/kv.sh"
-  declare -F anfs_event_host >/dev/null || source "$ANFS_LIB_DIR/events.sh"
+  declare -F anfs_event_host >/dev/null || source "$_ANFS_LIB_DIR/events.sh"
   anfs_event_host; host="$REPLY"
   anfs_kv_get anfsd anfsd "summary.$host" || rc=$?
   case "$rc" in
@@ -631,9 +631,9 @@ _bus_epoch() {
 # a suite's failure is not the bus's (tests.failed says it)
 _bus_status_postmerge() {
   local f src run started queued res commit ended what detail d
-  for f in "$ANFSD_STATE_HOME"/post-merge/*/status.json "$ANFSD_STATE_HOME"/post-merge/*/*/status.json; do
+  for f in "$ANFS_ANFSD_STATE_HOME"/post-merge/*/status.json "$ANFS_ANFSD_STATE_HOME"/post-merge/*/*/status.json; do
     [[ -f "$f" ]] || continue
-    src="${f%/status.json}" src="${src#"$ANFSD_STATE_HOME"/post-merge/}"
+    src="${f%/status.json}" src="${src#"$ANFS_ANFSD_STATE_HOME"/post-merge/}"
     # never an empty field: read would join two tabs into one
     if ! IFS=$'\t' read -r run started queued res commit ended what detail < <(yq -p json -oy -r '[.running.commit,
         .running.started, .queued, .last.result, .last.commit, .last.ended, .last.summary,
@@ -799,7 +799,7 @@ cmd_restart() {
       anfs_bus_nats_conf || anfs_die "server.conf not written: fix the settings in $ANFS_BUS_NATS_SETTINGS"
       anfs_bus_nats_unit
     else
-      _bus_anfsd_unit || anfs_die "no anfsd to run${ANFSD_BIN:+: ANFSD_BIN=$ANFSD_BIN is not an executable file} (ppm install anfs/anfsd)"
+      _bus_anfsd_unit || anfs_die "no anfsd to run${ANFS_ANFSD_BIN:+: ANFS_ANFSD_BIN=$ANFS_ANFSD_BIN is not an executable file} (ppm install anfs/anfsd)"
     fi
     if _bus_load "$s"; then _bus_say "$s" restarted; n=$((n + 1)); else _bus_say "$s" "did not start" failed; fi
   done
@@ -889,13 +889,13 @@ _bus_reload_nats() {
 # A bus.tested event in the machine scope (events.sh's anfs_event_log: the shipper takes it to the
 # stream), then notify.json's test, until it names this one's subject
 cmd_test() {
-  local wait="${CLI_OPT[wait]:-30}" pid="" subject f="$ANFSD_STATE_HOME/notify.json" i got st detail role="alone" hub
+  local wait="${CLI_OPT[wait]:-30}" pid="" subject f="$ANFS_ANFSD_STATE_HOME/notify.json" i got st detail role="alone" hub
   [[ "$wait" =~ ^[0-9]+$ ]] || cli_usage_err "--wait is seconds: $wait"
-  [[ ! -f "$ANFSD_STATE_HOME/anfsd.pid" ]] || pid=$(< "$ANFSD_STATE_HOME/anfsd.pid")
+  [[ ! -f "$ANFS_ANFSD_STATE_HOME/anfsd.pid" ]] || pid=$(< "$ANFS_ANFSD_STATE_HOME/anfsd.pid")
   [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null || anfs_fail_next 69 "anfs bus up anfsd" "anfsd is not running"
   [[ "${ANFS_EVENT_LOG:-on}" != off ]] || anfs_fail 69 "ANFS_EVENT_LOG=off: no event is written, so none reaches anfsd"
   # shellcheck source=/dev/null
-  source "$ANFS_LIB_DIR/events.sh"
+  source "$_ANFS_LIB_DIR/events.sh"
   if anfs_bus_link_read; then role="${ANFS_BUS_LINK_IN[ANFS_NATS_ROLE]:-alone}" hub="${ANFS_BUS_LINK_IN[ANFS_NATS_HUB_DOMAIN]:-the hub}"; fi
   printf -v subject 't-%(%Y%m%dT%H%M%S)T-%04x' -1 $(( SRANDOM % 65536 ))
   _ANFS_EV_WHY=""

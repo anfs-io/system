@@ -21,25 +21,25 @@ _setup_home() {
   export ANFS_LOG=off ANFS_EVENT_LOG=off   # no log file, no event log from tests (lib/anfs/log.sh, events.sh)
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
-  unset ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_CACHE_HOME ANFS_STATE_HOME ANFS_JSON ANFS_ISO_HOME PMM_DISPLAY DISPLAY WAYLAND_DISPLAY
-  unset PMM_CONFIG_HOME PMM_DATA_HOME PMM_STATE_HOME PMM_CACHE_HOME PMM_MACHINES_HOME PMM_NETWORKS_FILE PMM_IMAGES_HOME PMM_FILE PMM_ORGS_HOME PMM_IMAGE_BUILDS
-  unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-  unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
-  unset PMM_KVM_DEV
+  unset ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_CACHE_HOME ANFS_STATE_HOME ANFS_JSON ANFS_CACHE_ISOS_HOME ANFS_PMM_DISPLAY DISPLAY WAYLAND_DISPLAY
+  unset ANFS_PMM_CONFIG_HOME ANFS_PMM_DATA_HOME ANFS_PMM_STATE_HOME ANFS_PMM_CACHE_HOME _PMM_MACHINES_DIR _PMM_NETWORKS_FILE _PMM_IMAGES_DIR _PMM_FILE _PMM_ORGS_DIR _PMM_IMAGE_BUILDS
+  unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+  unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
+  unset _PMM_KVM_DEV
   mkdir -p "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources" "$HOME/.local/lib"
-  export PMM_HOST_OS=darwin PMM_HOST_ARCH=arm64
+  export _PMM_HOST_OS=darwin _PMM_HOST_ARCH=arm64
   # never the default: a pmm really running machines on this host has their sockets there, and
   # implode deletes the directory. Short, for macOS's limit on a socket's path. Under `agm job
   # run` the job has a directory of its own, and the suites use one inside it.
-  if [[ -n "${PMM_SOCK_DIR:-}" ]]; then
-    export PMM_SOCK_DIR="${PMM_SOCK_DIR%/}/bats"
+  if [[ -n "${_PMM_SOCK_DIR:-}" ]]; then
+    export _PMM_SOCK_DIR="${_PMM_SOCK_DIR%/}/bats"
   else
-    export PMM_SOCK_DIR="/tmp/pmm-bats-$(id -u)"
+    export _PMM_SOCK_DIR="/tmp/pmm-bats-$(id -u)"
   fi
-  # The ports: from the run's PMM_SSH_PORT_BASE when it has one (a job's own range), else 42300.
+  # The ports: from the run's ANFS_PMM_SSH_PORT_BASE when it has one (a job's own range), else 42300.
   # A machine suite's start there, an image suite's 50 above (setup_images): never below, which
   # under a job would be the range of the job before it or the live default, 2222.
-  PORT_BASE="${PMM_SSH_PORT_BASE:-42300}"
+  PORT_BASE="${ANFS_PMM_SSH_PORT_BASE:-42300}"
   export PMM_CALLS="$T/calls"
   : > "$PMM_CALLS"
   export TART_STUB="$T/tart"
@@ -57,29 +57,29 @@ _setup_home() {
   anfs_tool_paths pmm
   anfs_gitsrc_env
   # where an instance's data is (the paths register, anfs-384f5): the organisations', the cache's
-  anfs_root data.organizations; export PMM_ORGS_HOME="$REPLY"
-  anfs_root cache.images; export PMM_IMAGE_BUILDS="$REPLY"
+  anfs_root data.organizations; export _PMM_ORGS_DIR="$REPLY"
+  anfs_root cache.images; export _PMM_IMAGE_BUILDS="$REPLY"
   unset _PMM_ORG
   # this host's own organisation, t: a machine's directory is $MACHINES/<name> (its snapshots in
   # it), a local image's build $BUILDS/<name> (its key in .key/)
-  export PMM_ORG=t MACHINES="$PMM_ORGS_HOME/t/machines" BUILDS="$PMM_IMAGE_BUILDS/t"
-  PMM_MACHINES_HOME="$PMM_CONFIG_HOME/machines" PMM_LOCAL_SOURCE=local
-  export PMM_LIB_DIR="$lib"
-  export PMM_SSH_PORT_BASE="$PORT_BASE"
-  PMM_SSH_TIMEOUT=5 PMM_INSTALL=up PMM_MACOS_LIMIT=2
-  PMM_IMAGES_HOME="$PMM_CONFIG_HOME/images" PMM_IMAGE_INSTALL_TIMEOUT=60 PMM_IMAGE_SSH_TIMEOUT=5
+  export PMM_ORG=t MACHINES="$_PMM_ORGS_DIR/t/machines" BUILDS="$_PMM_IMAGE_BUILDS/t"
+  _PMM_MACHINES_DIR="$ANFS_PMM_CONFIG_HOME/machines" PMM_LOCAL_SOURCE=local
+  export ANFS_PMM_LIB_HOME="$lib"
+  export ANFS_PMM_SSH_PORT_BASE="$PORT_BASE"
+  ANFS_PMM_SSH_TIMEOUT=5 ANFS_PMM_INSTALL=up _PMM_MACOS_LIMIT=2
+  _PMM_IMAGES_DIR="$ANFS_PMM_CONFIG_HOME/images" ANFS_PMM_IMAGE_INSTALL_TIMEOUT=60 ANFS_PMM_IMAGE_SSH_TIMEOUT=5
   # Networks: no backend, as on macOS, until a suite asks for libvirt (setup_net)
-  PMM_NETWORKS_FILE="$PMM_CONFIG_HOME/networks.yml" PMM_NET_BACKEND=none PMM_NET_CHECK=true
-  PMM_LIBVIRT_URI=qemu:///system PMM_BRIDGE_CONF="$T/etc/pmm-bridge.conf" PMM_BRIDGE_HELPER="$T/etc/helper"
-  PMM_SYS_NET="$T/sys" PMM_SSH_CONFIG="$PMM_STATE_HOME/ssh_config"
+  _PMM_NETWORKS_FILE="$ANFS_PMM_CONFIG_HOME/networks.yml" _PMM_NET_BACKEND=none _PMM_NET_CHECK=true
+  ANFS_PMM_LIBVIRT_URI=qemu:///system _PMM_BRIDGE_CONF="$T/etc/pmm-bridge.conf" _PMM_BRIDGE_HELPER="$T/etc/helper"
+  _PMM_SYS_NET="$T/sys" _PMM_SSH_CONFIG="$ANFS_PMM_STATE_HOME/ssh_config"
   export VIRSH_STUB="$T/virsh"
   mkdir -p "$T/etc" "$T/sys" "$VIRSH_STUB"
   local f
   for f in "$lib"/*.sh; do source "$f"; done
-  mkdir -p "$PMM_MACHINES_HOME" "$PMM_IMAGES_HOME" "$T/fw"
+  mkdir -p "$_PMM_MACHINES_DIR" "$_PMM_IMAGES_DIR" "$T/fw"
   iso_catalog
   : > "$T/fw/code.fd"; : > "$T/fw/vars.fd"
-  export PMM_FW_CODE="$T/fw/code.fd" PMM_FW_VARS="$T/fw/vars.fd"
+  export _PMM_FW_CODE="$T/fw/code.fd" _PMM_FW_VARS="$T/fw/vars.fd"
 }
 
 # A machine suite: the machines' catalog, and no VM boots. ssh answers at once, a stop is a
@@ -115,25 +115,25 @@ setup_pmm() {
 # stubs. Call load_images again after adding a source.
 setup_images() {
   _setup_home
-  export PMM_SSH_PORT_BASE=$((PORT_BASE + 50))
+  export ANFS_PMM_SSH_PORT_BASE=$((PORT_BASE + 50))
   load_images
 }
 
 # A Linux host set up for networks (what pmm-network does): libvirt (the virsh stub), a setuid
 # bridge helper and a writable allow list. host_bridge <name> is a bridge the host has.
 setup_net() {
-  PMM_NET_BACKEND=libvirt
-  : > "$PMM_BRIDGE_CONF"
-  : > "$PMM_BRIDGE_HELPER"
-  chmod u+s "$PMM_BRIDGE_HELPER"
+  _PMM_NET_BACKEND=libvirt
+  : > "$_PMM_BRIDGE_CONF"
+  : > "$_PMM_BRIDGE_HELPER"
+  chmod u+s "$_PMM_BRIDGE_HELPER"
 }
-host_bridge() { mkdir -p "$PMM_SYS_NET/$1/bridge"; }
+host_bridge() { mkdir -p "$_PMM_SYS_NET/$1/bridge"; }
 
-# network <name> <yaml>: the host network <name> in pmm's config ($PMM_NETWORKS_FILE)
+# network <name> <yaml>: the host network <name> in pmm's config ($_PMM_NETWORKS_FILE)
 network() {
-  mkdir -p "$(dirname "$PMM_NETWORKS_FILE")"
-  [[ -f "$PMM_NETWORKS_FILE" ]] || : > "$PMM_NETWORKS_FILE"
-  N="$1" V="$2" yq -i '.[strenv(N)] = (strenv(V) | from_yaml)' "$PMM_NETWORKS_FILE"
+  mkdir -p "$(dirname "$_PMM_NETWORKS_FILE")"
+  [[ -f "$_PMM_NETWORKS_FILE" ]] || : > "$_PMM_NETWORKS_FILE"
+  N="$1" V="$2" yq -i '.[strenv(N)] = (strenv(V) | from_yaml)' "$_PMM_NETWORKS_FILE"
 }
 
 # Organisation <org> in machine.yml, resolve: auto, its default source at
@@ -153,14 +153,14 @@ add_source() {
   list_org "$1" "$T/srcs/$1"
 }
 
-# machine <dir> <yaml>: write machines/<name>/machine.yml under a source dir (or $PMM_MACHINES_HOME)
+# machine <dir> <yaml>: write machines/<name>/machine.yml under a source dir (or $_PMM_MACHINES_DIR)
 machine() {
   mkdir -p "$1"
   printf '%s\n' "$2" > "$1/machine.yml"
 }
 
 # image <dir> <yaml>: write images/<name>/image.yml under a source dir (or
-# $PMM_IMAGES_HOME). A Debian root image gets the answer file it has to have, a one-line one
+# $_PMM_IMAGES_DIR). A Debian root image gets the answer file it has to have, a one-line one
 image() {
   mkdir -p "$1"
   printf '%s\n' "$2" > "$1/image.yml"
@@ -191,8 +191,8 @@ core_source() {
 # image.yml.
 fake_build() {
   local name="$1" key="${2:-aaaaaaaaaaaaaaaa}" d="$BUILDS/$1/arm64"
-  mkdir -p "$PMM_IMAGES_HOME/$name" "$d" "$BUILDS/$name/.key"
-  image "$PMM_IMAGES_HOME/$name" "$(printf 'distro: debian\narch: [arm64]\niso: {arm64: t-arm64}\n%s' "${3:-}")"
+  mkdir -p "$_PMM_IMAGES_DIR/$name" "$d" "$BUILDS/$name/.key"
+  image "$_PMM_IMAGES_DIR/$name" "$(printf 'distro: debian\narch: [arm64]\niso: {arm64: t-arm64}\n%s' "${3:-}")"
   : > "$d/$key.qcow2"; : > "$d/$key-efivars.fd"
   echo key > "$BUILDS/$name/.key/id_ed25519"
   printf 'id: local/%s\nname: %s\narch: arm64\nbackend: qemu\ncache_key: %s\ndisk: %s.qcow2\nuser: pmm\n' \
@@ -202,8 +202,8 @@ fake_build() {
 # The same for a tart image: its build is a VM in tart's store (the stub's)
 fake_tart_build() {
   local name="$1" key="${2:-bbbbbbbbbbbbbbbb}" d="$BUILDS/$1/arm64"
-  mkdir -p "$PMM_IMAGES_HOME/$name" "$d" "$BUILDS/$name/.key"
-  printf 'backend: tart\ndistro: macos\narch: [arm64]\nbase: ghcr.io/x/macos:latest\nuser: {name: owner, bootstrap: {name: admin, password: admin}}\n' > "$PMM_IMAGES_HOME/$name/image.yml"
+  mkdir -p "$_PMM_IMAGES_DIR/$name" "$d" "$BUILDS/$name/.key"
+  printf 'backend: tart\ndistro: macos\narch: [arm64]\nbase: ghcr.io/x/macos:latest\nuser: {name: owner, bootstrap: {name: admin, password: admin}}\n' > "$_PMM_IMAGES_DIR/$name/image.yml"
   echo key > "$BUILDS/$name/.key/id_ed25519"
   printf 'id: local/%s\nname: %s\narch: arm64\nbackend: tart\ncache_key: %s\ndisk: pmm-image-%s-%s\nuser: owner\n' \
     "$name" "$name" "$key" "$name" "$key" > "$d/meta.yml"

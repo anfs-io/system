@@ -4,7 +4,7 @@
 # anfs/claude's), the default a coordinator; wsm ls notes an outdated one; remove deletes it. wsm
 # writes no Claude Code settings, the person's ~/.claude/settings.json or a space's. sh/20-tools/wsm.sh
 # exports no spaces' home (the adapter derives it from XDG), in bash and zsh. Each space's wsm.anfs
-# (enabled|none) is recorded beside it (anfs.policy), and lease.sh's anfs_space_enabled answers for every adapter, wsm's WSM_ANFS the
+# (enabled|none) is recorded beside it (anfs.policy), and lease.sh's anfs_space_enabled answers for every adapter, wsm's ANFS_WSM_ANFS the
 # machine's default (agents/06's anfs-key, wsm-d).
 # Run: bats packages/wsm/tests/coordinator.bats
 
@@ -74,25 +74,25 @@ EOF
   [ ! -e "$HOME/.claude" ]
 }
 
-@test "show: the policy merged, each value's layer named (wsm's default, WSM_ANFS, space.yml); the record against it apart" {
+@test "show: the policy merged, each value's layer named (wsm's default, ANFS_WSM_ANFS, space.yml); the record against it apart" {
   space_def acme <<<$'id: acmeroot22\nrepositories: []'
   wsm install acme >/dev/null
   run wsm show acme
   [ "$status" -eq 0 ]
   [[ "$output" == *$'Policy:\n  coordinator: claude  # wsm\'s default\n  anfs: enabled  # wsm\'s default\n'* ]]
-  [[ "$output" == *$'Recorded at install, against the policy now:\n  - coordinator: claude hooks (the policy: claude hooks)\n  - anfs: unset (space.yml\'s wsm.anfs: unset, the adapter takes WSM_ANFS)'* ]]
+  [[ "$output" == *$'Recorded at install, against the policy now:\n  - coordinator: claude hooks (the policy: claude hooks)\n  - anfs: unset (space.yml\'s wsm.anfs: unset, the adapter takes ANFS_WSM_ANFS)'* ]]
   run wsm show acme --json
   [ "$(yq -p json -o json -I0 '[.merged.values, .merged.provenance]' <<< "$output")" = '[{"coordinator":"claude","anfs":"enabled"},{".coordinator":"default",".anfs":"default"}]' ]
   [ "$(yq -p json -r '[.merged.layers[] | .label] | join(",")' <<< "$output")" = "wsm's default,space.yml" ]
   [ "$(yq -p json -o json -I0 '.recorded[0]' <<< "$output")" = '{"what":"coordinator","recorded":"claude hooks","wanted":"claude hooks"}' ]
-  # the machine's WSM_ANFS: from wsm.local.env, then the environment
-  mkdir -p "$WSM_CONFIG_HOME"
-  echo 'WSM_ANFS=none' > "$WSM_CONFIG_HOME/wsm.local.env"
+  # the machine's ANFS_WSM_ANFS: from wsm.local.env, then the environment
+  mkdir -p "$ANFS_WSM_CONFIG_HOME"
+  echo 'ANFS_WSM_ANFS=none' > "$ANFS_WSM_CONFIG_HOME/wsm.local.env"
   run wsm show acme
-  [[ "$output" == *$'  anfs: none  # WSM_ANFS (wsm.local.env)\n'* ]]
-  WSM_ANFS=enabled run wsm show acme
-  [[ "$output" == *$'  anfs: enabled  # WSM_ANFS (the environment)\n'* ]]
-  rm "$WSM_CONFIG_HOME/wsm.local.env"
+  [[ "$output" == *$'  anfs: none  # ANFS_WSM_ANFS (wsm.local.env)\n'* ]]
+  ANFS_WSM_ANFS=enabled run wsm show acme
+  [[ "$output" == *$'  anfs: enabled  # ANFS_WSM_ANFS (the environment)\n'* ]]
+  rm "$ANFS_WSM_CONFIG_HOME/wsm.local.env"
   # the space's own, whole: a map replaces the default; the record is outdated until install
   space_def acme <<<$'id: acmeroot22\nwsm: {anfs: none}\nagm: {coordinator: {harness: claude, arm: task}}'
   run wsm show acme
@@ -218,7 +218,7 @@ EOF
   space_def acme <<<$'id: acmeroot22'
   [ "$(ls_field acme coordinator)" = outdated ]
   run wsm install acme
-  [[ "$output" == *"anfs: unset (the machine's WSM_ANFS)"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"anfs: unset (the machine's ANFS_WSM_ANFS)"* ]] || { echo "$output"; false; }
   [ ! -e "$A" ] && [ "$(ls_field acme coordinator)" = ok ]
   space_def acme <<<$'id: acmeroot22\nwsm: {anfs: none}'
   wsm install acme >/dev/null
@@ -261,46 +261,46 @@ enabled() {
     anfs_space_enabled "$1"; echo "$?:$REPLY"' _ "$@"
 }
 
-@test "anfs_space_enabled: the space's recorded anfs: wins both ways; absent, WSM_ANFS (environment, wsm.local.env, wsm.env), else enabled" {
+@test "anfs_space_enabled: the space's recorded anfs: wins both ways; absent, ANFS_WSM_ANFS (environment, wsm.local.env, wsm.env), else enabled" {
   local d="$ANFS_STATE_HOME/leases/acmeroot22"
   [ "$(enabled acmeroot22)" = 0:enabled ]
   [ "$(enabled "")" = 0:enabled ]
-  [ "$(WSM_ANFS=none enabled acmeroot22)" = 1:none ]
-  [ "$(WSM_ANFS=enabled enabled acmeroot22)" = 0:enabled ]
+  [ "$(ANFS_WSM_ANFS=none enabled acmeroot22)" = 1:none ]
+  [ "$(ANFS_WSM_ANFS=enabled enabled acmeroot22)" = 0:enabled ]
   # the shipped file (its default commented), then the person's file, then the environment
-  mkdir -p "$WSM_CONFIG_HOME"
-  ln -s "$BATS_TEST_DIRNAME/../home/.config/anfs/tools/wsm/wsm.env" "$WSM_CONFIG_HOME/wsm.env"
-  grep -qx '#WSM_ANFS=enabled' "$WSM_CONFIG_HOME/wsm.env"
+  mkdir -p "$ANFS_WSM_CONFIG_HOME"
+  ln -s "$BATS_TEST_DIRNAME/../home/.config/anfs/tools/wsm/wsm.env" "$ANFS_WSM_CONFIG_HOME/wsm.env"
+  grep -qx '#ANFS_WSM_ANFS=enabled' "$ANFS_WSM_CONFIG_HOME/wsm.env"
   [ "$(enabled acmeroot22)" = 0:enabled ]
-  echo 'WSM_ANFS=none' > "$WSM_CONFIG_HOME/wsm.local.env"
+  echo 'ANFS_WSM_ANFS=none' > "$ANFS_WSM_CONFIG_HOME/wsm.local.env"
   [ "$(enabled acmeroot22)" = 1:none ]
   [ "$(enabled "")" = 1:none ]
-  [ "$(WSM_ANFS=enabled enabled acmeroot22)" = 0:enabled ]
+  [ "$(ANFS_WSM_ANFS=enabled enabled acmeroot22)" = 0:enabled ]
   # an empty value in the environment is no value: the files'
-  [ "$(WSM_ANFS= enabled acmeroot22)" = 1:none ]
+  [ "$(ANFS_WSM_ANFS= enabled acmeroot22)" = 1:none ]
   # the space's record beats the machine's value, both ways
   mkdir -p "$d"
   echo enabled > "$d/anfs.policy"
   [ "$(enabled acmeroot22)" = 0:enabled ]
   echo none > "$d/anfs.policy"
-  [ "$(WSM_ANFS=enabled enabled acmeroot22)" = 1:none ]
-  rm "$WSM_CONFIG_HOME/wsm.local.env"
+  [ "$(ANFS_WSM_ANFS=enabled enabled acmeroot22)" = 1:none ]
+  rm "$ANFS_WSM_CONFIG_HOME/wsm.local.env"
   [ "$(enabled acmeroot22)" = 1:none ]
   # anything but enabled is none
-  [ "$(WSM_ANFS=yes enabled other00000)" = 1:none ]
+  [ "$(ANFS_WSM_ANFS=yes enabled other00000)" = 1:none ]
 }
 
-@test "WSM_ANFS is wsm's setting: wsm config show, set and unset; anfs's ANFS_ENABLED is not read" {
-  mkdir -p "$WSM_CONFIG_HOME" "$ANFS_CONFIG_HOME"
-  ln -s "$BATS_TEST_DIRNAME/../home/.config/anfs/tools/wsm/wsm.env" "$WSM_CONFIG_HOME/wsm.env"
-  run wsm config show WSM_ANFS
+@test "ANFS_WSM_ANFS is wsm's setting: wsm config show, set and unset; anfs's ANFS_ENABLED is not read" {
+  mkdir -p "$ANFS_WSM_CONFIG_HOME" "$ANFS_CONFIG_HOME"
+  ln -s "$BATS_TEST_DIRNAME/../home/.config/anfs/tools/wsm/wsm.env" "$ANFS_WSM_CONFIG_HOME/wsm.env"
+  run wsm config show ANFS_WSM_ANFS
   [ "$status" -eq 0 ] && [ "$output" = enabled ]
-  run wsm config set WSM_ANFS=none
+  run wsm config set ANFS_WSM_ANFS=none
   [ "$status" -eq 0 ]
-  grep -qx 'WSM_ANFS=none' "$WSM_CONFIG_HOME/wsm.local.env"
-  [ "$(wsm config show WSM_ANFS)" = none ]
+  grep -qx 'ANFS_WSM_ANFS=none' "$ANFS_WSM_CONFIG_HOME/wsm.local.env"
+  [ "$(wsm config show ANFS_WSM_ANFS)" = none ]
   [ "$(enabled other00000)" = 1:none ]
-  wsm config remove WSM_ANFS >/dev/null
+  wsm config remove ANFS_WSM_ANFS >/dev/null
   [ "$(enabled other00000)" = 0:enabled ]
   # the old name, in anfs's files or the environment, is nothing
   echo 'ANFS_ENABLED=none' > "$ANFS_CONFIG_HOME/anfs.local.env"

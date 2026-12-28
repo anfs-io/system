@@ -48,7 +48,7 @@ for _lib in log.sh cli.sh table.sh config.sh files.sh record.sh; do
 for _lib in log.sh cli.sh table.sh config.sh; do
 #{{end}}
   # shellcheck source=/dev/null
-  source "$ANFS_LIB_DIR/$_lib"
+  source "$_ANFS_LIB_DIR/$_lib"
 done
 unset _lib
 
@@ -190,7 +190,7 @@ _item_name() {
 # One install or remove at a time (75 when another holds the lock)
 _lock() {
   anfs_record_lock "${{TOOL}}_LOCK" ||
-    anfs_fail 75 "another {{tool}} run is changing items${ANFS_LOCK_WHY:+ ($ANFS_LOCK_WHY)}"
+    anfs_fail 75 "another {{tool}} run is changing items${_ANFS_LOCK_WHY:+ ($_ANFS_LOCK_WHY)}"
 }
 
 cmd_install() {

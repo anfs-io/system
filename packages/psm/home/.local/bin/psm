@@ -28,40 +28,40 @@ source "$_anfs_lib/bash.sh"
 # shellcheck source=/dev/null
 source "$_anfs_lib/paths.sh"
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/log.sh"
+source "$_ANFS_LIB_DIR/log.sh"
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/callbacks.sh"
+source "$_ANFS_LIB_DIR/callbacks.sh"
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/sources.sh"
+source "$_ANFS_LIB_DIR/sources.sh"
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/resolve.sh"
+source "$_ANFS_LIB_DIR/resolve.sh"
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/link.sh"
+source "$_ANFS_LIB_DIR/link.sh"
 # The record's run lock, atomic writes and by: (plan resources/05-records)
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/files.sh"
+source "$_ANFS_LIB_DIR/files.sh"
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/record.sh"
+source "$_ANFS_LIB_DIR/record.sh"
 # The engine: addresses, links, the record (resource.sh), agents, the skills CLI (the global
 # scope, -g, here)
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/resource.sh"
+source "$_ANFS_LIB_DIR/resource.sh"
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/skill.sh"
+source "$_ANFS_LIB_DIR/skill.sh"
 # The organisation a list follows (ANFS_SCOPE=directory)
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/scope.sh"
+source "$_ANFS_LIB_DIR/scope.sh"
 anfs_gitsrc_env
 anfs_tool_paths psm
-export PSM_CONFIG_HOME
+export ANFS_PSM_CONFIG_HOME
 
 # The command line (lib/anfs/cli.sh): every command is a cmd_<name> function below; the registry
 # is the help, in this order, and the completion's command list. `path` is plumbing for the
 # `psm cd` shell function and stays out of both.
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/cli.sh"
+source "$_ANFS_LIB_DIR/cli.sh"
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/table.sh"
+source "$_ANFS_LIB_DIR/table.sh"
 CLI_TOOL=psm
 # its first kind's noun (skills): `cli_cmd "skill list"` is typed `psm list`, the method psm.skill.list
 CLI_NOUN=skill
@@ -142,7 +142,7 @@ changes nothing; without -y the plan comes before the question." \
 # package.yml meta: section:, its schema section.schema.yml): which skills the space installs,
 # offered from the sources' skills
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/sections.sh"
+source "$_ANFS_LIB_DIR/sections.sh"
 anfs_section_declare
 cli_standard
 
@@ -151,7 +151,7 @@ cli_standard
 # another psm run holds it
 PSM_CLAIM=manual PSM_RUN_LOCK=""
 cli_before_command() {
-  anfs_res_claim || cli_usage_err "$ANFS_RES_ERR"
+  anfs_res_claim || cli_usage_err "$_ANFS_RES_ERR"
   PSM_CLAIM="$ANFS_RES_CLAIM"
   case "$CLI_COMMAND" in
     install|remove|apply|upgrade|prune|implode|"agent remove") ;;
@@ -159,10 +159,10 @@ cli_before_command() {
   esac
   # -n changes nothing: no lock to take
   ! ${CLI_OPT[dry-run]:-false} || return 0
-  PSM_RUN_LOCK="$PSM_STATE_HOME/run.lock"
+  PSM_RUN_LOCK="$ANFS_PSM_STATE_HOME/run.lock"
   if ! anfs_record_lock "$PSM_RUN_LOCK"; then
     PSM_RUN_LOCK=""
-    echo "psm: another psm run is changing the skills ($ANFS_LOCK_WHY); run this again once it is done" >&2
+    echo "psm: another psm run is changing the skills ($_ANFS_LOCK_WHY); run this again once it is done" >&2
     exit 75
   fi
 }
@@ -193,7 +193,7 @@ topic_records() {
   cat <<'TOPIC'
 Who asks sets the scope. The person's list is a stack's skills: (stack.yml in
 their user source; stm install <stack>); psm install is this machine's, by hand.
-psm records each install in $PSM_STATE_HOME/skills.yml: the address (and the
+psm records each install in $ANFS_PSM_STATE_HOME/skills.yml: the address (and the
 ones it was asked for by), how (link or npx), the source's commit or npx's
 version, and who asked: manual, or the label a caller passed with --by
 (stm install passes stack:<source>/<stack>). remove --by drops that label,
@@ -237,7 +237,7 @@ _abbreviate() { anfs_display "$1"; }
 
 # --- The record -----------------------------------------------------------------------------
 #
-# $PSM_STATE_HOME/skills.yml, one entry per address (canonical: a source's skill is <source>/<name>
+# $ANFS_PSM_STATE_HOME/skills.yml, one entry per address (canonical: a source's skill is <source>/<name>
 # however it was asked for):
 #   skills:
 #     - {address: anfs/pmm-images, asked: [anfs/pmm-images, anfs-io/system:pmm-images],
@@ -251,7 +251,7 @@ _abbreviate() { anfs_display "$1"; }
 # and atomically, under the run lock (bin: cli_before_command).
 
 REC=""
-_rec_file() { REC="$PSM_STATE_HOME/skills.yml"; }
+_rec_file() { REC="$ANFS_PSM_STATE_HOME/skills.yml"; }
 
 # Every entry as "<address>|<name>|<how>|<dir or repo>|<by csv>"; with full, also "|<asked csv>|<ref>"
 _rec_rows() { _rec_file; anfs_res_rec_rows "$REC" skills "$@"; }
@@ -277,7 +277,7 @@ _rec_put() {
   local val="$ANFS_SKILL_DIR"
   [[ "$ANFS_SKILL_HOW" == link ]] || val="$ANFS_SKILL_REPO"
   _rec_file
-  mkdir -p "$PSM_STATE_HOME"
+  mkdir -p "$ANFS_PSM_STATE_HOME"
   anfs_res_rec_put "$REC" skills "$ANFS_SKILL_ADDR" "$ANFS_SKILL_NAME" "$ANFS_SKILL_HOW" "$val" \
     "$1" "${2:-$ANFS_SKILL_ADDR}" "$(_rec_ref)" user
 }
@@ -310,7 +310,7 @@ _skill_resolve() {
 # Configs from before the record: no longer read, said once per run
 _old_configs() {
   local f
-  for f in "$PSM_CONFIG_HOME"/*.yml "$PSM_CONFIG_HOME"/*.yaml; do
+  for f in "$ANFS_PSM_CONFIG_HOME"/*.yml "$ANFS_PSM_CONFIG_HOME"/*.yaml; do
     [[ -f "$f" && "${f##*/}" != example.yml ]] || continue
     warn "$(_abbreviate "$f") is no longer read: put its repos in a stack's skills: (owner/repo, owner/repo:<skill>) or psm install them (example.yml)"
   done
@@ -363,7 +363,7 @@ _skill_precopy() {
 
 # A plain directory of the skill's name where its link goes (a harness folder, or the shared place
 # npx does not know of): one from before psm, a copy of the source's (_skill_precopy), is moved into
-# $PSM_STATE_HOME/backup/<time>/ (its path under $HOME kept), said; anything else is left, and why
+# $ANFS_PSM_STATE_HOME/backup/<time>/ (its path under $HOME kept), said; anything else is left, and why
 # goes into PRECOPY_WHY[<path>] for the in-the-way message.
 declare -A PRECOPY_WHY=()
 _move_precopies() {
@@ -378,7 +378,7 @@ _move_precopies() {
       continue
     fi
     printf -v stamp '%(%Y%m%dT%H%M%S)T' -1
-    bak="$PSM_STATE_HOME/backup/$stamp/${l#"$HOME"/}"
+    bak="$ANFS_PSM_STATE_HOME/backup/$stamp/${l#"$HOME"/}"
     mkdir -p "$(dirname "$bak")"
     [[ ! -e "$bak" ]] || bak="$bak.$$"
     mv -- "$l" "$bak" || { PRECOPY_WHY[$l]="could not be moved to $(_abbreviate "$bak")"; continue; }
@@ -473,7 +473,7 @@ _link_plan() {
       *)
         REPLY=""
         if [[ -d "$l" && ! -L "$l" ]] && _skill_precopy "$l" "$ANFS_SKILL_DIR"; then
-          echo "backup $(_abbreviate "$l"): a copy of $ANFS_SKILL_ADDR from before psm, moved to $(_abbreviate "$PSM_STATE_HOME/backup")/<time>/"
+          echo "backup $(_abbreviate "$l"): a copy of $ANFS_SKILL_ADDR from before psm, moved to $(_abbreviate "$ANFS_PSM_STATE_HOME/backup")/<time>/"
           echo "link   $(_abbreviate "$l") -> $ANFS_SKILL_ADDR"
         else
           echo "fail   in the way of $ANFS_SKILL_ADDR: $(_abbreviate "$l") ($st${REPLY:+; not a copy of it: $REPLY}): left, so nothing is linked"
@@ -498,7 +498,7 @@ _npx_plan() {
     return 0
   fi
   _load_installed
-  ANFS_SKILL_DRY=true anfs_skill_sync_rows -g false "$agents" <<< "$1|$2|$3|" || true
+  _ANFS_SKILL_DRY=true anfs_skill_sync_rows -g false "$agents" <<< "$1|$2|$3|" || true
 }
 
 # The record line of the parsed skill asked for by <by>: a new entry, or a claim added
@@ -609,8 +609,8 @@ cmd_list() {
   local -A seen=()
   ! anfs_scope_org "$all" || org="$REPLY"
   # empty: what is installed, and where the rest is (units/cli/06's L4)
-  local ANFS_TABLE_EMPTY="" ANFS_TABLE_EMPTY_NEXT=""
-  $all || ANFS_TABLE_EMPTY="no skills installed" ANFS_TABLE_EMPTY_NEXT="psm ls --all"
+  local _ANFS_TABLE_EMPTY="" _ANFS_TABLE_EMPTY_NEXT=""
+  $all || _ANFS_TABLE_EMPTY="no skills installed" _ANFS_TABLE_EMPTY_NEXT="psm ls --all"
   _old_configs
   if _rec_rows | awk -F'|' '$3 == "npx" { f = 1 } END { exit !f }'; then
     npx=true
@@ -708,7 +708,7 @@ _sync_plan() {
     PLAN_GONE=()
     if [[ "$RES_DIR" != "$where" ]]; then
       echo "moved  $addr -> $RES_ADDR ($(_abbreviate "$RES_DIR"))"
-      ANFS_RES_DRY=true anfs_skill_unlink_dir "$HOME" user "$name" "$where"
+      _ANFS_RES_DRY=true anfs_skill_unlink_dir "$HOME" user "$name" "$where"
       for n in "${ANFS_SKILL_GONE[@]}"; do
         echo "unlink $(_abbreviate "$n") (into $(_abbreviate "$where"))"
         PLAN_GONE[$n]=1
@@ -832,7 +832,7 @@ _remove_plan() {
     left=$(tr ',' '\n' <<< "$who" | grep -vxF -e "$by" -e '' | paste -sd, - || true)
     if [[ -n "$left" ]]; then echo "keep   $addr: still asked for by $left"; continue; fi
     if [[ "$how" == link ]]; then
-      ANFS_RES_DRY=true anfs_skill_unlink_dir "$HOME" user "$name" "$where"
+      _ANFS_RES_DRY=true anfs_skill_unlink_dir "$HOME" user "$name" "$where"
       for n in "${ANFS_SKILL_GONE[@]}"; do echo "unlink $(_abbreviate "$n")"; done
     else
       names=()
@@ -1026,7 +1026,7 @@ cmd_agent_remove() {
 # one a bare name is: the highest-priority source's) is from before psm. A copy of that skill
 # (_skill_precopy, the rule psm install itself moves one by: every file the skill's as it is now or as
 # its source's history has it; old psm copied an older version) is `psm install`ed: moved into
-# $PSM_STATE_HOME/backup/<time>/ and linked (_link_skill), recorded by hand. Anything else (a file
+# $ANFS_PSM_STATE_HOME/backup/<time>/ and linked (_link_skill), recorded by hand. Anything else (a file
 # of the person's, a change) is left, every run, until the person moves it; nothing is ever
 # deleted. A name with one copy that is not is not added at all. One line each,
 # "<path>\t<verb>\t<fact>" (linked, kept, failed), for ppm to print; nothing when none.
@@ -1108,7 +1108,7 @@ cmd___reclaim() {
 cmd___relocate() {
   local a dups="" expr
   # shellcheck source=/dev/null
-  source "$ANFS_LIB_DIR/rename.sh"
+  source "$_ANFS_LIB_DIR/rename.sh"
   anfs_relocate_args "$@" || return
   _rec_file
   [[ -s "$REC" ]] || return 0
@@ -1149,17 +1149,17 @@ _psm_relocated_failed() { (( ${#RN_FAILED[@]} == 0 )); }
 # when another psm run holds it; released at exit
 _psm_lock() {
   [[ -z "$PSM_RUN_LOCK" ]] || return 0
-  PSM_RUN_LOCK="$PSM_STATE_HOME/run.lock"
-  mkdir -p "$PSM_STATE_HOME"
+  PSM_RUN_LOCK="$ANFS_PSM_STATE_HOME/run.lock"
+  mkdir -p "$ANFS_PSM_STATE_HOME"
   if ! anfs_record_lock "$PSM_RUN_LOCK"; then
     PSM_RUN_LOCK=""
-    echo "psm: another psm run is changing the skills ($ANFS_LOCK_WHY); run this again once it is done" >&2
+    echo "psm: another psm run is changing the skills ($_ANFS_LOCK_WHY); run this again once it is done" >&2
     exit 75
   fi
 }
 
 cmd_path() {
-  echo "$PSM_CONFIG_HOME"
+  echo "$ANFS_PSM_CONFIG_HOME"
 }
 
 # What cli.sh asks for on a tab press (complete_<kind>): one candidate per line, quickly. File
@@ -1167,8 +1167,8 @@ cmd_path() {
 # and what the record names.
 complete_address() { anfs_complete_kind skills SKILL.md; }
 complete_skill() {
-  [[ -f "$PSM_STATE_HOME/skills.yml" ]] || return 0
-  sed -n 's/^ *- *{*address: *\([^,}]*\).*/\1/p; s/^ *address: *//p' "$PSM_STATE_HOME/skills.yml" | tr -d '"'
+  [[ -f "$ANFS_PSM_STATE_HOME/skills.yml" ]] || return 0
+  sed -n 's/^ *- *{*address: *\([^,}]*\).*/\1/p; s/^ *address: *//p' "$ANFS_PSM_STATE_HOME/skills.yml" | tr -d '"'
 }
 complete_agent() { _installed_agents | tr ',' '\n'; }
 
@@ -1182,14 +1182,14 @@ section_questions() {
   while IFS='|' read -r org name dir; do
     [[ -n "$name" ]] && list+="$org/$name"$'\n'
   done < <(anfs_skill_source_skills 2>/dev/null)
-  L="$list" D="${ANFS_SECTION_DEFAULT:-null}" yq -n -o json -I=0 '((strenv(D) | from_json) // {} | .skills // []) as $d |
+  L="$list" D="${_ANFS_SECTION_DEFAULT:-null}" yq -n -o json -I=0 '((strenv(D) | from_json) // {} | .skills // []) as $d |
     [{"id": "skills", "type": "multi", "prompt": "Skills installed into it (psm.skills)",
       "help": "A source'"'"'s skill by its address (<org>/<name>), linked live; any other address goes to the skills CLI. None: only the skills of the user scope",
       "default": [$d[] | select(tag == "!!str")],
       "choices": [strenv(L) | split("\n") | .[] | select(. != "") | {"value": .}] }]'
 }
 section_value() {
-  A="$1" D="${ANFS_SECTION_DEFAULT:-null}" yq -n -o json -I=0 '((strenv(D) | from_json) // {}) as $b | ($b.skills // []) as $d |
+  A="$1" D="${_ANFS_SECTION_DEFAULT:-null}" yq -n -o json -I=0 '((strenv(D) | from_json) // {}) as $b | ($b.skills // []) as $d |
     ((strenv(A) | from_json | .skills // []) + [$d[] | select(tag != "!!str")]) as $s |
     (if ($s | length) == 0 then {} else {"skills": $s} end) + ($b | del(.skills)) |
     if length == 0 then null else . end'
@@ -1221,7 +1221,7 @@ cmd_implode() {
     anfs_change "$name" remove plan "an npx skill: the skills CLI removes it"; n=$(( n + 1 ))
   done
   $have_cli || anfs_change "npx skills" skip plan "the skills CLI is not installed: any are left"
-  for dir in "$PSM_CONFIG_HOME" "$PSM_DATA_HOME" "$PSM_STATE_HOME"; do
+  for dir in "$ANFS_PSM_CONFIG_HOME" "$ANFS_PSM_DATA_HOME" "$ANFS_PSM_STATE_HOME"; do
     [[ -e "$dir" ]] || continue
     anfs_change "$(_abbreviate "$dir")" remove plan "psm's directory, deleted"; n=$(( n + 1 ))
   done
@@ -1240,7 +1240,7 @@ cmd_implode() {
       rc=1
     fi
   fi
-  for dir in "$PSM_CONFIG_HOME" "$PSM_DATA_HOME" "$PSM_STATE_HOME"; do
+  for dir in "$ANFS_PSM_CONFIG_HOME" "$ANFS_PSM_DATA_HOME" "$ANFS_PSM_STATE_HOME"; do
     [[ -e "$dir" ]] || continue
     if rm -rf "${dir:?}"; then anfs_change "$(_abbreviate "$dir")" remove - "deleted"
     else anfs_change "$(_abbreviate "$dir")" remove failed "could not delete it"; rc=1; fi

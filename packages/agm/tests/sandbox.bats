@@ -7,10 +7,10 @@
 # variables inside it; no network, no git.
 # Run: timeout 300 /opt/homebrew/bin/bats packages/agm/tests/sandbox.bats </dev/null
 
-unset ANFS_JOB ANFS_JOB_SAID ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL AGM_AGENT AGM_SESSION_NAME
-unset $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
-unset ANFS_JOB_NAME ANFS_JOB_NUMBER ROUNDTRIP_SRC_ROOT PMM_SOCK_DIR PMM_SSH_PORT_BASE ZDOTDIR
-unset ANFS_SANDBOX ANFS_SANDBOX_CHANGED ANFS_SANDBOX_PATH $(compgen -v ANFS_SANDBOX_)
+unset ANFS_JOB _ANFS_JOB_SAID ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR AGM_AGENT ANFS_AGM_SESSION_NAME
+unset $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
+unset ANFS_JOB_NAME ANFS_JOB_NUMBER ROUNDTRIP_SRC_ROOT _PMM_SOCK_DIR ANFS_PMM_SSH_PORT_BASE ZDOTDIR
+unset ANFS_AGM_SANDBOX ANFS_AGM_SANDBOX_CHANGED ANFS_AGM_SANDBOX_DIR $(compgen -v ANFS_SANDBOX_)
 
 setup() {
   command -v zsh >/dev/null || skip "no zsh"
@@ -20,14 +20,14 @@ setup() {
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
   unset ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_CACHE_HOME ANFS_STATE_HOME ANFS_JSON MISE_CONFIG_DIR MISE_DATA_DIR MISE_STATE_DIR MISE_CACHE_DIR
-  unset AGM_CONFIG_HOME AGM_DATA_HOME AGM_STATE_HOME AGM_CACHE_HOME
-  export ANFS_LOG=off ANFS_EVENT_LOG=off ANFS_TABLE=tsv NO_COLOR=1
-  export ANFS_JOB_TMP="$T/tmp"
+  unset ANFS_AGM_CONFIG_HOME ANFS_AGM_DATA_HOME ANFS_AGM_STATE_HOME ANFS_AGM_CACHE_HOME
+  export ANFS_LOG=off ANFS_EVENT_LOG=off _ANFS_TABLE=tsv NO_COLOR=1
+  export ANFS_JOB_TMP_DIR="$T/tmp"
   [[ "$HOME" == "$T"/* ]] || return 1
   mkdir -p "$HOME" "$T/sys" "$T/bin" "$T/tmp"
   export ANFS_LIB="$CORE/distro/lib/anfs"
   # a tool's home of its own, exported under the real XDG home: the sandbox moves it too
-  export WSM_STATE_HOME="$XDG_STATE_HOME/anfs/tools/wsm"
+  export ANFS_WSM_STATE_HOME="$XDG_STATE_HOME/anfs/tools/wsm"
   # nothing of this machine's: bash, yq and zsh linked in, the system's directories, and agm
   # through a logging wrapper (how many times the hook asked it)
   ln -s "$(command -v bash)" "$T/sys/bash"; ln -s "$(command -v yq)" "$T/sys/yq"; ln -s "$(command -v zsh)" "$T/sys/zsh"; ln -s "$(command -v timeout)" "$T/sys/timeout"
@@ -72,12 +72,12 @@ cd "$JOBS/one"
 echo "HOME=\$HOME"
 echo "XDG=\$XDG_CONFIG_HOME \$XDG_DATA_HOME \$XDG_STATE_HOME \$XDG_CACHE_HOME"
 echo "ANFS=\$ANFS_CONFIG_HOME \$ANFS_STATE_HOME"
-echo "WSM=\$WSM_STATE_HOME"
+echo "WSM=\$ANFS_WSM_STATE_HOME"
 echo "MISE=\$MISE_DATA_DIR"
 echo "PATH=\$PATH"
 echo "LIB=\$ANFS_LIB"
 echo "JOB=\$ANFS_JOB_NAME \$ANFS_JOB_NUMBER \$TMPDIR"
-echo "SANDBOX=\$ANFS_SANDBOX"
+echo "SANDBOX=\$ANFS_AGM_SANDBOX"
 echo "foo=\$(foo)"
 EOF
   [ "$status" -eq 0 ]
@@ -103,9 +103,9 @@ EOF
   zi <<EOF
 $ENVDUMP > "$T/before"
 cd "$JOBS/one/kernel"
-echo "in: \${ANFS_SANDBOX-unset} \${ANFS_STATE_HOME-unset} \${ROUNDTRIP_SRC_ROOT-unset}"
+echo "in: \${ANFS_AGM_SANDBOX-unset} \${ANFS_STATE_HOME-unset} \${ROUNDTRIP_SRC_ROOT-unset}"
 cd "$T"
-echo "out: \${ANFS_SANDBOX-unset} \${ANFS_STATE_HOME-unset} \${ROUNDTRIP_SRC_ROOT-unset}"
+echo "out: \${ANFS_AGM_SANDBOX-unset} \${ANFS_STATE_HOME-unset} \${ROUNDTRIP_SRC_ROOT-unset}"
 $ENVDUMP > "$T/after"
 EOF
   [ "$status" -eq 0 ]
@@ -118,9 +118,9 @@ EOF
   zi <<EOF
 $ENVDUMP > "$T/before"
 cd "$JOBS/one"; cd kernel; cd packages/foo; cd "$JOBS/one"
-echo "one: \$ANFS_SANDBOX \$XDG_DATA_HOME"
+echo "one: \$ANFS_AGM_SANDBOX \$XDG_DATA_HOME"
 cd "$JOBS/two/kernel"
-echo "two: \$ANFS_SANDBOX \$XDG_DATA_HOME \$ANFS_JOB_NUMBER"
+echo "two: \$ANFS_AGM_SANDBOX \$XDG_DATA_HOME \$ANFS_JOB_NUMBER"
 echo "was: \$ANFS_SANDBOX_WAS_XDG_DATA_HOME"
 echo "path: \$PATH"
 cd "$HOME"
@@ -141,11 +141,11 @@ EOF
   mkdir -p "$scratch/sub"
   zi <<EOF
 cd "$scratch/sub"
-echo "scratch: \${ANFS_SANDBOX-unset}"
+echo "scratch: \${ANFS_AGM_SANDBOX-unset}"
 cd "$JOBS/one"
-echo "job: \${ANFS_SANDBOX-unset}"
+echo "job: \${ANFS_AGM_SANDBOX-unset}"
 cd "$XDG_CACHE_HOME/anfs/organizations/anfs/jobs"
-echo "above: \${ANFS_SANDBOX-unset}"
+echo "above: \${ANFS_AGM_SANDBOX-unset}"
 EOF
   [ "$status" -eq 0 ]
   [[ "$output" == *"scratch: one"* ]]
@@ -161,10 +161,10 @@ EOF
   [ -f "$XDG_STATE_HOME/anfs/tools/agm/presence/one/acme_abcd1234" ]
   zi <<EOF
 cd "$JOBS/one"; cd kernel; cd packages
-echo "on? \${ANFS_SANDBOX-unset} \${XDG_DATA_HOME}"
+echo "on? \${ANFS_AGM_SANDBOX-unset} \${XDG_DATA_HOME}"
 cd "$HOME"; cd "$JOBS/one"
 cd "$JOBS/two"
-echo "two? \${ANFS_SANDBOX-unset}"
+echo "two? \${ANFS_AGM_SANDBOX-unset}"
 EOF
   [ "$status" -eq 0 ]
   [[ "$output" == *"on? unset $XDG_DATA_HOME"* ]]
@@ -176,10 +176,10 @@ EOF
   [ "$status" -eq 0 ]
   [[ "$output" == *"Status: off (in this shell)"* ]]
   [[ "$output" == *"acme:abcd1234  (edit, "*" ago: ~/.local/share/anfs/organizations/anfs/jobs/one/kernel/README.md)"* ]]
-  # older than AGM_JOB_AGENT_IDLE: no longer working there, and its note goes
-  AGM_JOB_AGENT_IDLE=60 AGM_NOW=$(( EPOCHSECONDS + 61 )) run "$AGM" sandbox __env one
+  # older than ANFS_AGM_JOB_AGENT_IDLE: no longer working there, and its note goes
+  ANFS_AGM_JOB_AGENT_IDLE=60 _AGM_NOW=$(( EPOCHSECONDS + 61 )) run "$AGM" sandbox __env one
   [ "$status" -eq 0 ]
-  [[ "$output" == *"ANFS_SANDBOX	one"* ]]
+  [[ "$output" == *"ANFS_AGM_SANDBOX	one"* ]]
   [ ! -e "$XDG_STATE_HOME/anfs/tools/agm/presence/one/acme_abcd1234" ]
 }
 
@@ -205,28 +205,28 @@ EOF
   run "$AGM" sandbox __env one
   [ "$status" -eq 75 ] && [[ "$output" == *"acme:dead0000 is working in it"* ]]
   run "$AGM" sandbox __env two
-  [ "$status" -eq 0 ] && [[ "$output" == *"ANFS_SANDBOX	two"* ]]
-  # past AGM_JOB_AGENT_IDLE it is gone
-  AGM_NOW=$(( EPOCHSECONDS + 1801 )) run "$AGM" sandbox __env one
+  [ "$status" -eq 0 ] && [[ "$output" == *"ANFS_AGM_SANDBOX	two"* ]]
+  # past ANFS_AGM_JOB_AGENT_IDLE it is gone
+  _AGM_NOW=$(( EPOCHSECONDS + 1801 )) run "$AGM" sandbox __env one
   [ "$status" -eq 0 ]
   [ ! -e "$P/one" ]
 }
 
 @test "never in a shell that is not interactive, nor in an agent's" {
-  run env ZDOTDIR="$HOME" timeout 30 zsh -d -c ". \"$HOME/.zshrc\"; cd \"$JOBS/one\"; echo \"\${ANFS_SANDBOX-unset}\"" </dev/null
+  run env ZDOTDIR="$HOME" timeout 30 zsh -d -c ". \"$HOME/.zshrc\"; cd \"$JOBS/one\"; echo \"\${ANFS_AGM_SANDBOX-unset}\"" </dev/null
   [ "$status" -eq 0 ]
   [ "$output" = unset ]
-  run env AGM_AGENT=acme-agent ZDOTDIR="$HOME" timeout 30 zsh -d -i -c "cd \"$JOBS/one\"; echo \"\${ANFS_SANDBOX-unset}\"" </dev/null
+  run env AGM_AGENT=acme-agent ZDOTDIR="$HOME" timeout 30 zsh -d -i -c "cd \"$JOBS/one\"; echo \"\${ANFS_AGM_SANDBOX-unset}\"" </dev/null
   [ "$status" -eq 0 ]
   [[ "$output" == *unset ]]
   [ "$(calls)" -eq 0 ]
 }
 
 @test "a shell that starts in a job turns it on at its first prompt" {
-  run env ZDOTDIR="$HOME" timeout 30 zsh -d -i -c 'echo "${ANFS_SANDBOX-unset}"' </dev/null
+  run env ZDOTDIR="$HOME" timeout 30 zsh -d -i -c 'echo "${ANFS_AGM_SANDBOX-unset}"' </dev/null
   [[ "$output" == *unset ]]
   cd "$JOBS/one/kernel"
-  printf 'echo "first: ${ANFS_SANDBOX-unset}"\nexit\n' | env ZDOTDIR="$HOME" timeout 30 zsh -d -i > "$T/out" 2>&1 || true
+  printf 'echo "first: ${ANFS_AGM_SANDBOX-unset}"\nexit\n' | env ZDOTDIR="$HOME" timeout 30 zsh -d -i > "$T/out" 2>&1 || true
   grep -q 'first: one' "$T/out"
 }
 
@@ -245,7 +245,7 @@ EOF
   [[ "$output" == *"  - XDG_DATA_HOME  ~/.local/share  $sb/data"* ]]
   [[ "$output" == *"  - ANFS_STATE_HOME  (unset)  $sb/state/anfs"* ]]
   [[ "$output" == *"  - ROUNDTRIP_SRC_ROOT  (unset)  ~/.local/share/anfs/organizations/anfs/jobs/one"* ]]
-  [[ "$output" == *"  - ANFS_SANDBOX  (unset)  one"* ]]
+  [[ "$output" == *"  - ANFS_AGM_SANDBOX  (unset)  one"* ]]
   [[ "$output" == *"  - PATH  (added first)  ~/.local/share/anfs/organizations/anfs/jobs/one/kernel/distro/bin:~/.local/share/anfs/organizations/anfs/jobs/one/kernel/packages/foo/home/.local/bin"* ]]
   [[ "$output" == *"Status: off (in this shell)"* ]]
   yq -p json -e '.status == "on" and .made == true' "$T/show.json" >/dev/null
@@ -284,7 +284,7 @@ EOF
 }
 
 @test "bash: PROMPT_COMMAND turns it on and off" {
-  printf '%s\n' "cd \"$JOBS/one\"" 'echo "in: ${ANFS_SANDBOX-unset}"' "cd \"$HOME\"" 'echo "out: ${ANFS_SANDBOX-unset} ${XDG_DATA_HOME}"' exit |
+  printf '%s\n' "cd \"$JOBS/one\"" 'echo "in: ${ANFS_AGM_SANDBOX-unset}"' "cd \"$HOME\"" 'echo "out: ${ANFS_AGM_SANDBOX-unset} ${XDG_DATA_HOME}"' exit |
     env -u PROMPT_COMMAND timeout 30 bash --rcfile "$HOME/.bashrc" -i > "$T/out" 2>&1 || true
   grep -q 'in: one' "$T/out"
   grep -q "out: unset $XDG_DATA_HOME\$" "$T/out"

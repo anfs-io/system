@@ -20,22 +20,22 @@ services:
       RACK_ENV: development
       HOST: 0.0.0.0
       PORT: "9292"
-      ANFS_UI_BIND: "${ANFS_FLEET_UI_BIND}"
+      ANFS_UI_BIND: "${_ANFS_FLEET_UI_BIND}"
       # The host port it is published on: its tailnet address is the Serve entry that reaches it
-      ANFS_UI_PORT: "${ANFS_FLEET_UI_PORT}"
-      ANFS_UI_HOSTS: "${ANFS_FLEET_UI_HOSTS}"
-      ANFS_UI_REMOTE_ACTIONS: "${ANFS_FLEET_UI_REMOTE_ACTIONS}"
+      ANFS_UI_PORT: "${_ANFS_FLEET_UI_PORT}"
+      ANFS_UI_HOSTS: "${_ANFS_FLEET_UI_HOSTS}"
+      ANFS_UI_REMOTE_ACTIONS: "${_ANFS_FLEET_UI_REMOTE_ACTIONS}"
       # Traces and the request log (an OTLP collector), errors (anfs/glitchtip): off while
       # empty, and neither an x-pcm.depends_on
-      OTEL_EXPORTER_OTLP_ENDPOINT: "${ANFS_FLEET_UI_OTLP_ENDPOINT}"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "${_ANFS_FLEET_UI_OTLP_ENDPOINT}"
       OTEL_SERVICE_NAME: fleet-ui
-      OTEL_RESOURCE_ATTRIBUTES: "deployment.environment.name=${ANFS_FLEET_UI_ENVIRONMENT}"
-      SENTRY_DSN: "${ANFS_FLEET_UI_SENTRY_DSN}"
-      SENTRY_ENVIRONMENT: "${ANFS_FLEET_UI_ENVIRONMENT}"
+      OTEL_RESOURCE_ATTRIBUTES: "deployment.environment.name=${_ANFS_FLEET_UI_ENVIRONMENT}"
+      SENTRY_DSN: "${_ANFS_FLEET_UI_SENTRY_DSN}"
+      SENTRY_ENVIRONMENT: "${_ANFS_FLEET_UI_ENVIRONMENT}"
       # Where Home's tiles and Telemetry link to: the browser's addresses of Grafana and GlitchTip
-      ANFS_UI_GRAFANA_URL: "${ANFS_FLEET_UI_GRAFANA_URL}"
-      ANFS_UI_GLITCHTIP_URL: "${ANFS_FLEET_UI_GLITCHTIP_URL}"
+      ANFS_UI_GRAFANA_URL: "${_ANFS_FLEET_UI_GRAFANA_URL}"
+      ANFS_UI_GLITCHTIP_URL: "${_ANFS_FLEET_UI_GLITCHTIP_URL}"
     ports:
-      - "${ANFS_FLEET_UI_BIND}:${ANFS_FLEET_UI_PORT}:9292"
+      - "${_ANFS_FLEET_UI_BIND}:${_ANFS_FLEET_UI_PORT}:9292"
     volumes:
       - .:/app:ro

@@ -3,8 +3,8 @@
 # Also `anfs logs`, the command over log.sh (anfs callback list is anfs/tool's).
 # Run: bats packages/core/tests/
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
 
 setup() {
   LIB="$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
@@ -38,7 +38,7 @@ SH
 }
 
 @test "registrations are anfs's, not the tool's: the tool's state home is not where they go" {
-  TOOLA_STATE_HOME="$BATS_TEST_TMPDIR/elsewhere"
+  ANFS_TOOLA_STATE_HOME="$BATS_TEST_TMPDIR/elsewhere"
   anfs_callback_register toola one "listener a"
   [ -f "$FILE" ]
   [ ! -e "$BATS_TEST_TMPDIR/elsewhere" ]
@@ -103,15 +103,15 @@ SH
   [ "$output" = "ok thing.removed x" ]
 }
 
-@test "ANFS_CALLBACK_FAILED counts the handlers that failed (a gone one is not a failure)" {
+@test "_ANFS_CALLBACK_FAILED counts the handlers that failed (a gone one is not a failure)" {
   anfs_callback_register toola bad "false"
   anfs_callback_register toola gone "no-such-command x"
   anfs_callback_register toola good "listener ok"
   anfs_callback_invoke toola thing.removed x 2>/dev/null
-  [ "$ANFS_CALLBACK_FAILED" = 1 ]
+  [ "$_ANFS_CALLBACK_FAILED" = 1 ]
   anfs_callback_unregister toola bad
   anfs_callback_invoke toola thing.removed x
-  [ "$ANFS_CALLBACK_FAILED" = 0 ]
+  [ "$_ANFS_CALLBACK_FAILED" = 0 ]
 }
 
 @test "a listener whose command is gone is skipped quietly, and reads as stale" {

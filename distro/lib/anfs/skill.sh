@@ -60,7 +60,7 @@
 #                                               the next anfs_skill_load of each (once)
 #   anfs_skill_prefetch_start <dir>...          the same, not waited for: the next load waits
 #   anfs_skill_hold                             the installed packages' names read once for the
-#                                               rest of the process (ANFS_SKILL_HELD), not once
+#                                               rest of the process (_ANFS_SKILL_HELD), not once
 #                                               for each skill: a read of many skills that installs
 #                                               none (wsm show's, in a fork of its own)
 #   anfs_skill_places     <base> <scope>        ANFS_SKILL_PLACES: <base>/.agents/skills, then each
@@ -134,7 +134,7 @@ anfs_skill_require() {
 # sources holds it (resolve.sh, in a subshell: the caller's anfs_sources stays); empty for none
 _anfs_skill_package_meta() {
   # (the caller's kind settings, wsm's space.yml and nesting, are not packages')
-  REPLY=$(ANFS_RESOLVE_MARKER="" ANFS_NAME_NEST=false; anfs_sources packages && anfs_dir "$1" 2>/dev/null) || REPLY=""
+  REPLY=$(_ANFS_RESOLVE_MARKER="" _ANFS_NAME_NEST=false; anfs_sources packages && anfs_dir "$1" 2>/dev/null) || REPLY=""
   [[ -z "$REPLY" ]] || REPLY="$REPLY/package.yml"
 }
 
@@ -163,13 +163,13 @@ _anfs_skill_ppm() { declare -F ppm_installed >/dev/null || source "${BASH_SOURCE
 # The installed packages' names (ppm_installed_names: the tables' key) into REPLY; held ones when
 # anfs_skill_hold read them
 _anfs_skill_names() {
-  if [[ -n "${ANFS_SKILL_HELD+x}" ]]; then REPLY="$ANFS_SKILL_HELD"; else ppm_installed_names; fi
+  if [[ -n "${_ANFS_SKILL_HELD+x}" ]]; then REPLY="$_ANFS_SKILL_HELD"; else ppm_installed_names; fi
 }
 
 anfs_skill_hold() {
   _anfs_skill_ppm
   ppm_installed_names
-  ANFS_SKILL_HELD="$REPLY"
+  _ANFS_SKILL_HELD="$REPLY"
 }
 
 # yq <expr> over <files> in one run; when one of them does not parse (the whole run fails), each
@@ -469,8 +469,8 @@ anfs_skill_sync_rows() {
       continue
     fi
     for item in ${agents//,/ }; do args+=(-a "$item"); done
-    # ANFS_SKILL_DRY=true: the call it would make, none made (a -n's plan)
-    if [[ "${ANFS_SKILL_DRY:-false}" == true ]]; then
+    # _ANFS_SKILL_DRY=true: the call it would make, none made (a -n's plan)
+    if [[ "${_ANFS_SKILL_DRY:-false}" == true ]]; then
       anfs_skill_cli_line "$scope" "${args[@]}"
       echo "npx    $REPLY"
       ANFS_SKILL_SYNCED=$((ANFS_SKILL_SYNCED + 1))
@@ -566,7 +566,7 @@ declare -F anfs_res_parse >/dev/null || . "${BASH_SOURCE[0]%/*}/resource.sh"
 anfs_res_type skills SKILL.md psm skill
 
 _anfs_skill_link_lib() {
-  declare -F anfs_link_one >/dev/null || . "$ANFS_LIB_DIR/link.sh"
+  declare -F anfs_link_one >/dev/null || . "$_ANFS_LIB_DIR/link.sh"
 }
 
 # resource.sh's parse, as ANFS_SKILL_*: an outside address is npx's
@@ -575,7 +575,7 @@ anfs_skill_parse() {
   anfs_res_parse skills "$1" || rc=$?
   ANFS_SKILL_HOW="$ANFS_RES_HOW" ANFS_SKILL_NAME="$ANFS_RES_NAME" ANFS_SKILL_ADDR="$ANFS_RES_ADDR"
   ANFS_SKILL_SRC="$ANFS_RES_SRC" ANFS_SKILL_DIR="$ANFS_RES_DIR" ANFS_SKILL_REPO="$ANFS_RES_REPO"
-  ANFS_SKILL_SHADOWED="$ANFS_RES_SHADOWED" ANFS_SKILL_ERR="$ANFS_RES_ERR"
+  ANFS_SKILL_SHADOWED="$_ANFS_RES_SHADOWED" ANFS_SKILL_ERR="$_ANFS_RES_ERR"
   [[ "$ANFS_SKILL_HOW" != address ]] || ANFS_SKILL_HOW=npx
   return $rc
 }

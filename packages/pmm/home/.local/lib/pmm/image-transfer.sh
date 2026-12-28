@@ -4,7 +4,7 @@
 #
 # import is the primitive. An export (image-export.sh: the qcow2, its UEFI vars, its manifest)
 # becomes this host's current build of the image: the disk as <key>.qcow2 in
-# $PMM_IMAGE_BUILDS/<org>/<name>/<arch>/, the root image's ssh key in <org>/<root>/.key/ when
+# $_PMM_IMAGE_BUILDS/<org>/<name>/<arch>/, the root image's ssh key in <org>/<root>/.key/ when
 # this host has none, and a meta.yml whose imported: says where it came from. It is verified
 # first: the checksums, and the resource key, which must be the one this host's resource of
 # the image has (the whole from: chain alike), else it is refused; -f imports it anyway, stale
@@ -30,17 +30,17 @@
 #   xfer_<t>_get <place> <image> <arch> <dir>   the place's export of <image> for <arch> copied
 #                                            into <dir>; prints the manifest's path
 #
-# PMM_SSH and PMM_RSYNC are the commands (default ssh, rsync), for a ProxyJump-free test or
-# wrapper. On the far side pmm is run as $PMM_REMOTE_PMM in a non-interactive shell, whose PATH
-# has no rc's additions: PMM_REMOTE_PATH is put in front of it.
+# ANFS_PMM_SSH and ANFS_PMM_RSYNC are the commands (default ssh, rsync), for a ProxyJump-free test or
+# wrapper. On the far side pmm is run as $ANFS_PMM_REMOTE_PMM in a non-interactive shell, whose PATH
+# has no rc's additions: ANFS_PMM_REMOTE_PATH is put in front of it.
 
-: "${PMM_SSH:=ssh}"
-: "${PMM_RSYNC:=rsync}"
-: "${PMM_REMOTE_PMM:=pmm}"
-: "${PMM_REMOTE_PATH:=\$HOME/.local/bin:/opt/homebrew/bin:/home/linuxbrew/.linuxbrew/bin:/usr/local/bin}"
+: "${ANFS_PMM_SSH:=ssh}"
+: "${ANFS_PMM_RSYNC:=rsync}"
+: "${ANFS_PMM_REMOTE_PMM:=pmm}"
+: "${ANFS_PMM_REMOTE_PATH:=\$HOME/.local/bin:/opt/homebrew/bin:/home/linuxbrew/.linuxbrew/bin:/usr/local/bin}"
 
 # Where pushed and pulled files wait for their import (`image import --inbox` prints it)
-xfer_inbox() { echo "$PMM_CACHE_HOME/inbox"; }
+xfer_inbox() { echo "$ANFS_PMM_CACHE_HOME/inbox"; }
 
 # The transport for a place: ssh | s3 | oci; 64 for a scheme there is none for
 xfer_kind() {
@@ -193,7 +193,7 @@ cmd_image_push() {
   build_disk "$bname" "$arch" >/dev/null || anfs_die_next "pmm image build $id" "$id has no $arch build"
   key=$(meta_get "$bname" "$arch" .cache_key)
   if $dry; then
-    anfs_info "Would export $id ($arch) $key, compressed, to $(tilde "$PMM_DATA_HOME/exports/")"
+    anfs_info "Would export $id ($arch) $key, compressed, to $(tilde "$ANFS_PMM_DATA_HOME/exports/")"
     anfs_info "Would copy it to $place ($t) and import it there"
     anfs_result image "$id" arch "$arch" key "$key" to "$place" transport "$t" dry_run? true
     return 0
@@ -227,17 +227,17 @@ cmd_image_pull() {
 
 # Run pmm on <host>: xfer_ssh_pmm <host> <arg>... (each argument quoted for the far shell)
 xfer_ssh_pmm() {
-  local host="$1" a line="PATH=\"$PMM_REMOTE_PATH:\$PATH\" $PMM_REMOTE_PMM"
+  local host="$1" a line="PATH=\"$ANFS_PMM_REMOTE_PATH:\$PATH\" $ANFS_PMM_REMOTE_PMM"
   shift
   for a in "$@"; do line+=" $(shq "$a")"; done
-  "$PMM_SSH" -o BatchMode=yes "$host" "$line"
+  "$ANFS_PMM_SSH" -o BatchMode=yes "$host" "$line"
 }
 
-# rsync over $PMM_SSH: resumable (a partial file is kept and continued), compressed on the wire
+# rsync over $ANFS_PMM_SSH: resumable (a partial file is kept and continued), compressed on the wire
 xfer_rsync() {
   local -a opts=(-t --partial --compress)
   [[ -t 1 ]] && ! anfs_json_on && opts+=(--progress)
-  "$PMM_RSYNC" "${opts[@]}" -e "$PMM_SSH -o BatchMode=yes" "$@"
+  "$ANFS_PMM_RSYNC" "${opts[@]}" -e "$ANFS_PMM_SSH -o BatchMode=yes" "$@"
 }
 
 # The files of the export whose manifest is <man>, one per line

@@ -36,11 +36,11 @@ source "$_anfs_lib/paths.sh"
 # the run lock and atomic writes
 for _lib in log.sh cli.sh table.sh config.sh sources.sh resolve.sh files.sh record.sh; do
   # shellcheck source=/dev/null
-  source "$ANFS_LIB_DIR/$_lib"
+  source "$_ANFS_LIB_DIR/$_lib"
 done
 unset _lib
 
-# hrm's directories (HRM_CONFIG_HOME, _DATA_HOME, _STATE_HOME, _CACHE_HOME) and its
+# hrm's directories (ANFS_HRM_CONFIG_HOME, _DATA_HOME, _STATE_HOME, _CACHE_HOME) and its
 # settings (~/.config/anfs/tools/hrm/hrm.env, then hrm.local.env, the environment over both)
 anfs_gitsrc_env
 anfs_tool_paths hrm
@@ -69,7 +69,7 @@ and path too." \
   --table "PERSON:person STATUS:status NAME:name LEVEL:level SEATS:seat_count# :handle :source :timezone :git[] :github :tailscale :path"
 cli_cmd "person show" "One person: their record and the seats they fill
 
-PERSON by handle (or source/handle). No PERSON: you, HRM_ME when it is set
+PERSON by handle (or source/handle). No PERSON: you, ANFS_HRM_ME when it is set
 (a handle or an identity), else your git email (git config user.email,
 where you are). --identity: the person an identity is, <kind>:<value>
 (git:jane@example.com, github:janedoe, tailscale:jane@example.com) or a
@@ -84,14 +84,14 @@ cli_cmd "person create" "Write a person's record (people/<handle>/person.yml)
 
 Write <source>/people/<handle>/person.yml: the name, the identities, the
 level and the timezone; never a secret. The handle defaults to the GitHub
-login, lowered. The level is one of HRM_LEVELS (default its first, the
+login, lowered. The level is one of ANFS_HRM_LEVELS (default its first, the
 lowest). The source is the person's own unless --source names one.
 --commit commits it in the source." --arg "[handle]" --writes-source \
   --opt "--name TEXT: The person's full name" \
   --opt "--git EMAIL...: An email they commit with (repeatable)" \
   --opt "--github LOGIN: Their GitHub login" \
   --opt "--tailscale LOGIN: Their Tailscale login" \
-  --opt "--level LEVEL: Their level (one of HRM_LEVELS)" \
+  --opt "--level LEVEL: Their level (one of ANFS_HRM_LEVELS)" \
   --opt "--timezone ZONE: Their timezone (Asia/Singapore)" \
   --opt "--source SOURCE: The source to write into (default: your own)" \
   --example "hrm create --github janedoe --name 'Jane Doe' --git jane@example.com" \
@@ -133,7 +133,7 @@ CLI_VALIDATE_HELP[person]="People's records against their rules: those named, or
 
 Each person named (a handle, <source>/<handle>, or a record's directory:
 a path), or every record in the sources. Fails: a record that does not
-parse or is no map, a bad handle, a level HRM_LEVELS does not name, a key
+parse or is no map, a bad handle, a level ANFS_HRM_LEVELS does not name, a key
 that names a secret (never its value), identities: no map, an identity
 two people claim. Warns: no name, a key hrm does not read, an unknown
 timezone. --staged, --at: as git's index or a commit holds them. Static."
@@ -155,13 +155,13 @@ cli_standard
 
 # --- Levels -----------------------------------------------------------------------------------
 
-# The levels, lowest first, into HRM_LEVEL_LIST (a setting: HRM_LEVELS)
+# The levels, lowest first, into HRM_LEVEL_LIST (a setting: ANFS_HRM_LEVELS)
 _levels() {
   local l
-  read -ra HRM_LEVEL_LIST <<< "${HRM_LEVELS:-consultant employee trusted}"
-  [[ ${#HRM_LEVEL_LIST[@]} -gt 0 ]] || anfs_die "HRM_LEVELS names no level"
+  read -ra HRM_LEVEL_LIST <<< "${ANFS_HRM_LEVELS:-consultant employee trusted}"
+  [[ ${#HRM_LEVEL_LIST[@]} -gt 0 ]] || anfs_die "ANFS_HRM_LEVELS names no level"
   for l in "${HRM_LEVEL_LIST[@]}"; do
-    [[ "$l" =~ ^[a-z][a-z0-9_-]*$ ]] || anfs_die "HRM_LEVELS: '$l' is not a level's name (a-z, 0-9, _ and -)"
+    [[ "$l" =~ ^[a-z][a-z0-9_-]*$ ]] || anfs_die "ANFS_HRM_LEVELS: '$l' is not a level's name (a-z, 0-9, _ and -)"
   done
 }
 _level_known() { local l; for l in "${HRM_LEVEL_LIST[@]}"; do [[ "$l" != "$1" ]] || return 0; done; return 1; }
@@ -197,7 +197,7 @@ _people_load() {
   PEOPLE_LOADED=true
   local id i j src
   local -A off=()
-  ANFS_RESOLVE_MARKER=person.yml ANFS_NAME_NEST=false
+  _ANFS_RESOLVE_MARKER=person.yml _ANFS_NAME_NEST=false
   anfs_sources people
   for i in "${!ANFS_SRC_NAMES[@]}"; do
     [[ "${ANFS_SRC_RESOLVE[$i]:-auto}" == auto ]] || off[${ANFS_SRC_NAMES[$i]}]=1
@@ -354,7 +354,7 @@ _spaces_load() {
   [[ ${#SP_IDS[@]} -eq 0 ]] || return 0
   local json sp f
   command -v wsm >/dev/null 2>&1 || { anfs_warn "wsm is not installed: no spaces, so no seats (ppm install anfs/wsm)"; return 0; }
-  json=$(ANFS_TABLE="" wsm ls --json </dev/null 2>/dev/null) || { anfs_warn "wsm ls failed: no spaces, so no seats"; return 0; }
+  json=$(_ANFS_TABLE="" wsm ls --json </dev/null 2>/dev/null) || { anfs_warn "wsm ls failed: no spaces, so no seats"; return 0; }
   SP_JSON="$json"
   while IFS=$'\t' read -r sp f; do
     [[ -n "$sp" && -n "$f" && -f "$f" ]] || continue
@@ -488,7 +488,7 @@ cmd_create() {
   [[ "$handle" =~ $HRM_HANDLE_RE ]] ||
     cli_usage_err "'$handle' is not a handle: lower case letters, digits and inner hyphens (a GitHub login, lowered)"
   [[ -n "$level" ]] || level="${HRM_LEVEL_LIST[0]}"
-  _level_known "$level" || cli_usage_err "level '$level' is not one of HRM_LEVELS (${HRM_LEVEL_LIST[*]})"
+  _level_known "$level" || cli_usage_err "level '$level' is not one of ANFS_HRM_LEVELS (${HRM_LEVEL_LIST[*]})"
   for e in "${git[@]}"; do [[ "$e" == ?*@?* && "$e" != *[[:space:]]* ]] || cli_usage_err "--git '$e' is not an email"; done
   [[ -z "$tz" || ! -d /usr/share/zoneinfo || -f "/usr/share/zoneinfo/$tz" ]] ||
     anfs_warn "timezone '$tz' is not in /usr/share/zoneinfo: kept as written"
@@ -513,11 +513,11 @@ cmd_create() {
   local gits=""
   [[ ${#git[@]} -eq 0 ]] || printf -v gits '%s\n' "${git[@]}"
   text=$(HRM_NAME="$name" HRM_GITHUB="$github" HRM_TS="$ts" HRM_LEVEL="$level" HRM_TZ="$tz" HRM_GIT="${gits%$'\n'}" yq -n "$expr")
-  anfs_record_lock "$HRM_STATE_HOME/run.lock" || anfs_fail 75 "another hrm run is writing: try again"
+  anfs_record_lock "$ANFS_HRM_STATE_HOME/run.lock" || anfs_fail 75 "another hrm run is writing: try again"
   anfs_record_write "$file" "# $handle: a person's record (hrm). Never a secret.
 $text
 " || anfs_die "cannot write $(anfs_display "$file")"
-  anfs_record_unlock "$HRM_STATE_HOME/run.lock"
+  anfs_record_unlock "$ANFS_HRM_STATE_HOME/run.lock"
   anfs_item "$pid" added "$(anfs_display "$file")"
   anfs_wrote "$file"
   anfs_commit_message "hrm create $pid"
@@ -614,9 +614,9 @@ _hrm_block() {
 _space_write() {
   local file="$1" expr="$2"
   _hrm_block "$file" hrm "$HRM_BLOCK_TITLE" "$expr" || anfs_die "cannot change $(anfs_display "$file")"
-  anfs_record_lock "$HRM_STATE_HOME/run.lock" || anfs_fail 75 "another hrm run is writing: try again"
+  anfs_record_lock "$ANFS_HRM_STATE_HOME/run.lock" || anfs_fail 75 "another hrm run is writing: try again"
   anfs_record_write "$file" "$REPLY" || anfs_die "cannot write $(anfs_display "$file")"
-  anfs_record_unlock "$HRM_STATE_HOME/run.lock"
+  anfs_record_unlock "$ANFS_HRM_STATE_HOME/run.lock"
 }
 
 cmd_seat_create() {
@@ -698,14 +698,14 @@ _resolve_or_die() {
   esac
 }
 
-# You, into R_ID: HRM_ME (a handle or an identity), else your git user.email
+# You, into R_ID: ANFS_HRM_ME (a handle or an identity), else your git user.email
 _resolve_me() {
-  local me="${HRM_ME:-}" email
+  local me="${ANFS_HRM_ME:-}" email
   if [[ -n "$me" ]]; then
-    _resolve_or_die "$me" " (HRM_ME)"
+    _resolve_or_die "$me" " (ANFS_HRM_ME)"
   else
     email=$(git config user.email 2>/dev/null) || email=""
-    [[ -n "$email" ]] || anfs_die_next "hrm config update HRM_ME=<handle>" "no identity to go by: set git's user.email, or HRM_ME"
+    [[ -n "$email" ]] || anfs_die_next "hrm config update ANFS_HRM_ME=<handle>" "no identity to go by: set git's user.email, or ANFS_HRM_ME"
     _resolve_or_die "git:$email" " (your git user.email)"
   fi
 }
@@ -739,7 +739,7 @@ _person_at() {
   dir=$(cd -P -- "$dir" && pwd -P)
   real="$dir"
   # in validate's tree (--staged, --at): where the repository has it
-  [[ -z "${ANFS_VALIDATE_TREE:-}" || "$dir" != "$ANFS_VALIDATE_TREE"/* ]] || real="$ANFS_VALIDATE_REAL${dir#"$ANFS_VALIDATE_TREE"}"
+  [[ -z "${_ANFS_VALIDATE_TREE:-}" || "$dir" != "$_ANFS_VALIDATE_TREE"/* ]] || real="$ANFS_VALIDATE_REAL${dir#"$_ANFS_VALIDATE_TREE"}"
   parent="${real%/*}" id=""
   for j in "${!ANFS_SRC_NAMES[@]}"; do
     kd=$(cd -P -- "${ANFS_SRC_KDIRS[$j]}" 2>/dev/null && pwd -P) || continue
@@ -791,7 +791,7 @@ cli_validate_person() {
       _vf "$id" handle fail "'${P_HANDLE[$id]}' is not a handle: lower case letters, digits and inner hyphens" file="$f"
     [[ -n "${P_NAME[$id]:-}" ]] || _vf "$id" name warn "has no name" file="$f" field=name
     if [[ -n "${P_LEVEL[$id]:-}" ]] && ! _level_known "${P_LEVEL[$id]}"; then
-      _vf "$id" level fail "level '${P_LEVEL[$id]}' is not one of HRM_LEVELS (${HRM_LEVEL_LIST[*]})" file="$f" field=level
+      _vf "$id" level fail "level '${P_LEVEL[$id]}' is not one of ANFS_HRM_LEVELS (${HRM_LEVEL_LIST[*]})" file="$f" field=level
     fi
     if [[ -n "${P_TZ[$id]:-}" && -d /usr/share/zoneinfo && ! -f "/usr/share/zoneinfo/${P_TZ[$id]}" ]]; then
       _vf "$id" timezone warn "timezone '${P_TZ[$id]}' is not a known zone (Asia/Singapore, UTC)" file="$f" field=timezone

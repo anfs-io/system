@@ -6,7 +6,7 @@ require "test_helper"
 # reaches it, a write refused, a streaming call to a job's page. Skipped when there is none, and with
 # ANFS_UI_LIVE=0. Which anfs: ANFS_UI_LIVE_URL (the socket, e.g. from the dev image
 # tcp://host.containers.internal:47100) with ANFS_UI_LIVE_TOKEN_FILE (the read token, mounted),
-# else the installed anfs (ANFS_BIN's, or ~/.local/bin's: `anfs rpc --grant read`, on the host).
+# else the installed anfs (ANFS_BIN_DIR's, or ~/.local/bin's: `anfs rpc --grant read`, on the host).
 # README: Test.
 class LiveTest < AppTest
   def self.client

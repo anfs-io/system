@@ -10,7 +10,7 @@ setup() {
   add_source a
   define "$T/src/a/containers" app
   load_sources
-  SNAPS="$PCM_STATE_HOME/snapshots/app"
+  SNAPS="$ANFS_PCM_STATE_HOME/snapshots/app"
 }
 
 # Snapshot records as `pcm snapshot create` leaves them; the first name given is active when $ACTIVE
@@ -55,7 +55,7 @@ records() {
   [ "${#lines[@]}" -eq 2 ]
   ANFS_JSON=true run cli_run "snapshot list" app
   [ "$output" = '[{"name":"s1","status":null},{"name":"s2","status":"active"}]' ]
-  ANFS_TABLE=aligned run cli_run "snapshot list" app
+  _ANFS_TABLE=aligned run cli_run "snapshot list" app
   [ "${lines[0]}" = "NAME  STATUS" ]
 }
 
@@ -98,7 +98,7 @@ records() {
 
 @test "snapshot remove: asks; with -y its record, data and images go" {
   records s1 s2
-  mkdir -p "$PCM_DATA_HOME/snapshots/app/s1"
+  mkdir -p "$ANFS_PCM_DATA_HOME/snapshots/app/s1"
   podman() { echo "podman $*" >> "$T/calls"; [[ "$1" != images ]] || echo localhost/pcm-snapshot/app-app:s1; }
   run cli_run "snapshot remove" app s1 </dev/null
   [ "$status" -eq 77 ]
@@ -108,7 +108,7 @@ records() {
   [ "$output" = "Removed snapshot s1 of a/app" ]
   [ ! -e "$SNAPS/s1" ]
   [ -f "$SNAPS/s2" ]
-  [ ! -e "$PCM_DATA_HOME/snapshots/app/s1" ]
+  [ ! -e "$ANFS_PCM_DATA_HOME/snapshots/app/s1" ]
   grep -q "podman images --filter label=io.pcm.snapshot=app/s1" "$T/calls"
   grep -q "podman rmi -f localhost/pcm-snapshot/app-app:s1" "$T/calls"
 }

@@ -4,7 +4,7 @@
 # Never this machine's NATS: the port, the store and the passwords are the temp HOME's.
 #
 #   load "$REPO/packages/nats/tests/real.bash"   (before HOME moves: it finds the binaries)
-#   nats_real_up       after HOME is the temp one: NATS up; NS, TEST_NATS_PORT; ANFS_KV_NATS set
+#   nats_real_up       after HOME is the temp one: NATS up; NS, TEST_NATS_PORT; _ANFS_NATS_KV set
 #   nats_real_down     NATS stopped (teardown; a test may stop it to see the bus away)
 #   nats_real_as <user> <nats args...>   the CLI as a user of this server, by hand
 
@@ -31,7 +31,7 @@ nats_real_up() {
   mkdir -p "$HOME/.config/anfs/tools/nats"
   [[ -e "$HOME/.config/anfs/tools/nats/nats.env" ]] || ln -s "$repo/packages/nats/home/.config/anfs/tools/nats/nats.env" "$HOME/.config/anfs/tools/nats/nats.env"
   printf 'ANFS_NATS_PORT=%s\nANFS_NATS_HTTP_PORT=%s\n' "$TEST_NATS_PORT" "$(_nats_real_port)" > "$HOME/.config/anfs/tools/nats/nats.local.env"
-  out=$(env -u NATS_STATE_HOME -u NATS_CONFIG_HOME bash -c "source '$repo/distro/lib/anfs/paths.sh'; source '$lib/bus.sh'; anfs_bus_paths; anfs_bus_nats_users && anfs_bus_nats_conf" 2>&1) ||
+  out=$(env -u ANFS_NATS_STATE_HOME -u ANFS_NATS_CONFIG_HOME bash -c "source '$repo/distro/lib/anfs/paths.sh'; source '$lib/bus.sh'; anfs_bus_paths; anfs_bus_nats_users && anfs_bus_nats_conf" 2>&1) ||
     { echo "$out"; return 1; }
   NS="${XDG_STATE_HOME:-$HOME/.local/state}/anfs/tools/nats"
   "$TEST_NATS_SERVER" -c "$NS/server.conf" 2>"$BATS_TEST_TMPDIR/nats-real.log" &
@@ -40,7 +40,7 @@ nats_real_up() {
     (exec 3<>"/dev/tcp/127.0.0.1/$TEST_NATS_PORT") 2>/dev/null && break
     sleep 0.05
   done
-  export ANFS_KV_NATS="$TEST_NATS_CLI"
+  export _ANFS_NATS_KV="$TEST_NATS_CLI"
 }
 
 nats_real_down() {

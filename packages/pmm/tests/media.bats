@@ -11,17 +11,17 @@ setup() {
 
 teardown() {
   local f
-  for f in "$PMM_STATE_HOME"/run/*/pid; do [[ -f "$f" ]] && kill "$(cat "$f")" 2>/dev/null; done
+  for f in "$ANFS_PMM_STATE_HOME"/run/*/pid; do [[ -f "$f" ]] && kill "$(cat "$f")" 2>/dev/null; done
   return 0
 }
 
 argv() { grep "^qemu-system" "$PMM_CALLS" | tail -n1; }
 
 @test "validate: image or media; a media entry is a file or a catalog id" {
-  machine "$PMM_MACHINES_HOME/none" "cpus: 2"
-  machine "$PMM_MACHINES_HOME/blank" "media: [$T/pve.iso]"
-  machine "$PMM_MACHINES_HOME/gone" "media: [$T/nope.iso]"
-  machine "$PMM_MACHINES_HOME/unknown" "media: [nope]"
+  machine "$_PMM_MACHINES_DIR/none" "cpus: 2"
+  machine "$_PMM_MACHINES_DIR/blank" "media: [$T/pve.iso]"
+  machine "$_PMM_MACHINES_DIR/gone" "media: [$T/nope.iso]"
+  machine "$_PMM_MACHINES_DIR/unknown" "media: [nope]"
   load_machines
   run pmm_validate machine none
   [ "$status" -ne 0 ]
@@ -41,7 +41,7 @@ argv() { grep "^qemu-system" "$PMM_CALLS" | tail -n1; }
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"Created nas, blank (32G disk)"* ]]
-  [ ! -e "$PMM_MACHINES_HOME/nas" ]
+  [ ! -e "$_PMM_MACHINES_DIR/nas" ]
   [ "$(state_get nas '.settings.media[0]')" = "$T/pve.iso" ]
   [ -z "$(state_get nas .settings.image)" ]
   [ -f "$MACHINES/nas/disk.qcow2" ]
@@ -73,8 +73,8 @@ argv() { grep "^qemu-system" "$PMM_CALLS" | tail -n1; }
   run cli_run shell nas
   [ "$status" -ne 0 ]
   [[ "$output" == *"pmm has no login in nas"* ]]
-  not grep -q IdentityFile "$PMM_SSH_CONFIG"
-  grep -q "^Host nas" "$PMM_SSH_CONFIG"
+  not grep -q IdentityFile "$_PMM_SSH_CONFIG"
+  grep -q "^Host nas" "$_PMM_SSH_CONFIG"
   cli_run down nas
 }
 
@@ -96,19 +96,19 @@ argv() { grep "^qemu-system" "$PMM_CALLS" | tail -n1; }
 }
 
 @test "media: an id in the ISO catalog is the file in the store" {
-  mkdir -p "$HOME/.config/anfs" "$ANFS_ISO_HOME"
+  mkdir -p "$HOME/.config/anfs" "$ANFS_CACHE_ISOS_HOME"
   printf -- '- id: pve\n  url: https://x/proxmox.iso\n' > "$HOME/.config/anfs/isos.yml"
-  : > "$ANFS_ISO_HOME/proxmox.iso"
+  : > "$ANFS_CACHE_ISOS_HOME/proxmox.iso"
   cli_run run --name pve1 --no-start --media pve
   run cli_run up pve1
   echo "$output"
   [ "$status" -eq 0 ]
-  [[ "$(argv)" == *"file=$ANFS_ISO_HOME/proxmox.iso,media=cdrom"* ]]
+  [[ "$(argv)" == *"file=$ANFS_CACHE_ISOS_HOME/proxmox.iso,media=cdrom"* ]]
 }
 
 @test "up --gui: VNC where the host has no screen; a screen and input devices for arm64" {
   cli_run run --name nas --no-start --media "$T/pve.iso"
-  PMM_DISPLAY=vnc run cli_run up nas --gui
+  ANFS_PMM_DISPLAY=vnc run cli_run up nas --gui
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"nas's screen: VNC at 127.0.0.1:5900"* ]]

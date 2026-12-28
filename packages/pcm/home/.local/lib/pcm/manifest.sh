@@ -31,7 +31,7 @@
 PCM_MANIFEST_KEYS="version description upstream license url memory toolkit depends plugins requires lifecycle"
 
 # MiB the podman machine gets on top of what its containers need: its own OS
-: "${PCM_MACHINE_HEADROOM:=1024}"
+: "${ANFS_PCM_MACHINE_HEADROOM:=1024}"
 
 manifest_file() { echo "$(svc_dir "$1")/container.yml"; }
 
@@ -194,7 +194,7 @@ check_memory() {
   have=$(machine_memory_mib)
   [[ "$have" =~ ^[0-9]+$ ]] || return 0
   (( used + new <= have )) && return 0
-  want=$((used + new + PCM_MACHINE_HEADROOM))
+  want=$((used + new + ANFS_PCM_MACHINE_HEADROOM))
 
   local others
   others=$(podman ps --format '{{.Names}}' 2>/dev/null | paste -sd ' ' -)
@@ -240,7 +240,7 @@ cmd_machine_resize() {
   else
     local -a running=()
     while IFS= read -r id; do [[ -n "$id" ]] && running+=("$id"); done < <(running_ids)
-    mib=$(( $(sum_memory "${running[@]}") + PCM_MACHINE_HEADROOM ))
+    mib=$(( $(sum_memory "${running[@]}") + ANFS_PCM_MACHINE_HEADROOM ))
   fi
   have=$(machine_memory_mib)
   if [[ "$have" == "$mib" ]]; then

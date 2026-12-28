@@ -5,7 +5,7 @@
 # a row of the validate group's (anfs-g2buy), on stderr. (At pre-commit, core's, the items and
 # units the index changes are held to their own rules by their tool: wim's hooks.bats.) The
 # repos use the runner (distro/lib/anfs/git-hooks) through core.hooksPath, its checker dsm alone
-# (ANFS_GIT_CHECKERS); dsm has no piece (the check took its place).
+# (_ANFS_GIT_CHECKERS); dsm has no piece (the check took its place).
 # Run: bats packages/dsm/tests/hooks.bats </dev/null
 
 load helper
@@ -15,7 +15,7 @@ setup() {
   governed
   RUNNER=$(cd -P "$PKG/../../distro/lib/anfs/git-hooks" && pwd -P)
   mkdir -p "$BATS_TEST_TMPDIR/pieces"
-  export ANFS_HOOKS_PIECES="$BATS_TEST_TMPDIR/pieces" ANFS_GIT_CHECKERS="dsm:commit-msg"
+  export _ANFS_HOOKS_PIECES="$BATS_TEST_TMPDIR/pieces" _ANFS_GIT_CHECKERS="dsm:commit-msg"
   ln -s "$DSM" "$BATS_TEST_TMPDIR/bin/dsm"
   git -C "$HOME/repo" config core.hooksPath "$RUNNER"
   git -C "$HOME/docs" config core.hooksPath "$RUNNER"
@@ -118,16 +118,16 @@ commit() { run git -C "$HOME/$1" commit -q --allow-empty -m "$2"; }
   printf '#!/usr/bin/env bash\necho "dsm piece ran" >&2\n' > "$BATS_TEST_TMPDIR/pieces2/dsm/hooks/commit-msg"
   printf '#!/usr/bin/env bash\necho "other piece ran" >&2\n' > "$BATS_TEST_TMPDIR/pieces2/other/hooks/commit-msg"
   chmod +x "$BATS_TEST_TMPDIR"/pieces2/*/hooks/commit-msg
-  export ANFS_HOOKS_PIECES="$BATS_TEST_TMPDIR/pieces2"
+  export _ANFS_HOOKS_PIECES="$BATS_TEST_TMPDIR/pieces2"
   commit repo "$(printf 'block\n\nDsm-Item: anfs-k3q7')"
   [ "$status" -eq 0 ]
   [[ "$output" != *"dsm piece ran"* && "$output" == *"other piece ran"* ]]
   # dsm checks no commit-msg: its piece runs
-  ANFS_GIT_CHECKERS="dsm:pre-push" commit repo "$(printf 'block\n\nDsm-Item: anfs-k3q7')"
+  _ANFS_GIT_CHECKERS="dsm:pre-push" commit repo "$(printf 'block\n\nDsm-Item: anfs-k3q7')"
   [[ "$output" == *"dsm piece ran"* ]]
   # the installed packages' checks, from ppm list --meta git.checks (no override): this
   # checkout's dsm says commit-msg; with none installed, none
-  unset ANFS_GIT_CHECKERS
+  unset _ANFS_GIT_CHECKERS
   run bash -c 'source "$1/paths.sh"; source "$1/git.sh"; anfs_git_checkers commit-msg' _ "$PKG/../../distro/lib/anfs"
   [ "$status" -eq 0 ]
 }

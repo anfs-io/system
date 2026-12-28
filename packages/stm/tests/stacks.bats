@@ -8,8 +8,8 @@ load ../../core/tests/not
 load ../../core/tests/distro
 load ../../core/tests/kinds
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
 
 bats_require_minimum_version 1.5.0
 
@@ -27,8 +27,8 @@ setup() {
   for t in bash yq; do ln -s "$(command -v "$t")" "$tools/$t"; done
   export PATH="$tools:/usr/bin:/bin:/usr/sbin:/sbin"
   unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ANFS_JSON
-  unset PPM_STATE_HOME PCM_STATE_HOME PMM_STATE_HOME PSM_STATE_HOME WSM_STATE_HOME ANFS_STATE_HOME
-  export ANFS_LOG=off ANFS_TABLE=tsv GIT_CONFIG_NOSYSTEM=1 ST LOG
+  unset ANFS_PPM_STATE_HOME ANFS_PCM_STATE_HOME ANFS_PMM_STATE_HOME ANFS_PSM_STATE_HOME ANFS_WSM_STATE_HOME ANFS_STATE_HOME
+  export ANFS_LOG=off _ANFS_TABLE=tsv GIT_CONFIG_NOSYSTEM=1 ST LOG
   : > "$LOG"
 
   # the organisations lgat and acme, their default sources checked out at sources/<org>/anfs; lgat
@@ -75,7 +75,7 @@ stub() {
 #!/usr/bin/env bash
 t="${0##*/}" have="$ST/${0##*/}.have"
 touch "$have"
-case "$*" in *--json*|"machine show") ;; *) echo "${PPM_MISSING_BY:+PPM_MISSING_BY=$PPM_MISSING_BY }$t $*" >> "$LOG" ;; esac
+case "$*" in *--json*|"machine show") ;; *) echo "${_PPM_MISSING_BY:+_PPM_MISSING_BY=$_PPM_MISSING_BY }$t $*" >> "$LOG" ;; esac
 # -q: anfs runs each tool quietly (a global flag, before the command)
 [ "${1:-}" != -q ] || shift
 cmd="$1"; shift
@@ -709,7 +709,7 @@ YML
   run "$STM" remove -y lgat/old </dev/null
   [ "$status" -eq 0 ]
   run cat "$LOG"
-  [ "${lines[0]}" = "PPM_MISSING_BY=none ppm install -y --by stack:lgat/old --if-missing anfs/ruby" ]
+  [ "${lines[0]}" = "_PPM_MISSING_BY=none ppm install -y --by stack:lgat/old --if-missing anfs/ruby" ]
   [ "${lines[1]}" = "ppm install -y --by stack:lgat/old --if-missing anfs/git" ]
   [ "${lines[2]}" = "psm install -y acme/s1" ]
   [ "${lines[3]}" = "psm install -y --by stack:lgat/old acme/s1" ]
@@ -760,7 +760,7 @@ resources:
   [ "$(yq -r '.resources[] | select(.resource == "anfs/git") | has("before")' "$RECORDS/acme/base.yml")" = false ]
   : > "$LOG"
   run "$STM" install -y acme/base </dev/null
-  not grep -q "migrated\|PPM_MISSING_BY" "$LOG"
+  not grep -q "migrated\|_PPM_MISSING_BY" "$LOG"
 }
 
 @test "remove: a stack that is not installed is 1" {
@@ -780,7 +780,7 @@ resources:
   run "$STM" ls
   [ "${lines[1]}" = $'acme/base\tinstalled\t0.1.0' ]
   "$HOME/.local/bin/ppm" remove anfs/git
-  ANFS_TABLE= run "$STM" list --json
+  _ANFS_TABLE= run "$STM" list --json
   [ "$status" -eq 0 ]
   [ "$(yq -p json -r '.[] | select(.stack == "acme/base") | .status' <<< "$output")" = partial ]
   [ "$(yq -p json -r '.[] | select(.stack == "lgat/app") | .status' <<< "$output")" = null ]
@@ -788,7 +788,7 @@ resources:
 }
 
 @test "list on a terminal: the header" {
-  ANFS_TABLE=aligned run "$STM" list
+  _ANFS_TABLE=aligned run "$STM" list
   [[ "${lines[0]}" == "STACK"*"STATUS"*"VERSION" ]]
 }
 
@@ -799,7 +799,7 @@ resources:
   [ "${lines[0]}" = "lgat/app 0.2.0: the app" ]
   [[ "$output" == *$'acme/ui\tcontainers\trunning\tstopped\tlgat/app'* ]]
   [[ "$output" == *$'acme/s1\tskills\t-\t-\tacme/base'* ]]
-  ANFS_TABLE= run "$STM" show --json lgat/app
+  _ANFS_TABLE= run "$STM" show --json lgat/app
   [ "$status" -eq 0 ]
   [ "$(yq -p json -r '.[0] | keys | join(" ")' <<< "$output")" = "resource kind declared actual from" ]
   [ "$(yq -p json -r '.[] | select(.resource == "acme/ui") | .actual' <<< "$output")" = stopped ]
@@ -812,7 +812,7 @@ resources:
 }
 
 @test "source list shows stacks in PROVIDES" {
-  ANFS_TABLE= run "$ANFS" source list --json
+  _ANFS_TABLE= run "$ANFS" source list --json
   [ "$status" -eq 0 ]
   [[ "$(yq -p json -r '.[] | select(.source == "acme/anfs") | .provides | join(" ")' <<< "$output")" == *stacks* ]]
 }
@@ -820,7 +820,7 @@ resources:
 @test "source list shows isos in PROVIDES: a source's isos/ is anfs's, no tool's" {
   mkdir -p "$SOURCES/acme/anfs/isos"
   : > "$SOURCES/acme/anfs/isos/isos.yml"
-  ANFS_TABLE= run "$ANFS" source list --json
+  _ANFS_TABLE= run "$ANFS" source list --json
   [ "$status" -eq 0 ]
   [[ " $(yq -p json -r '.[] | select(.source == "acme/anfs") | .provides | join(" ")' <<< "$output") " == *" isos "* ]]
   [[ " $(yq -p json -r '.[] | select(.source == "lgat/anfs") | .provides | join(" ")' <<< "$output") " != *" isos "* ]]

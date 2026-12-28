@@ -28,7 +28,7 @@ directory. Read it before changing an image and again after.
 pmm reads resources from **sources**, in priority order. A plain name is the first source that
 has it; `<org>/<name>` picks one (`pmm image list` shows the shadowed ones):
 
-1. `local`: `~/.config/anfs/tools/pmm/images/<name>/` (`$PMM_IMAGES_HOME`), not in git
+1. `local`: `~/.config/anfs/tools/pmm/images/<name>/` (`$_PMM_IMAGES_DIR`), not in git
 2. every anfs source with an `images/` directory (a kind of its own; `machines/images/` before
    pmm 0.15 is still read for one release, with a warning: `git mv machines/images images`), in anfs's priority order (`anfs source list`: this machine's `~/.config/anfs/machine.yml`, the
    organisations' declarations, then the tool's own list; `anfs/kernel` ships `debian-13` and `fedora-44`, and their ISO installs `-netinst`; `anfs/extensions` ships images by capability, `solana-dev` and `rails-dev`, for the machines an organization's source defines; the anfs/anfs source adds `anfs-dev` and
@@ -168,9 +168,9 @@ Every file in `provision/` is a step, run in name order (`10-base.sh`, `50-app.s
 install (a root) or on the parent's disk (a child). A step's **extension names the provisioner**
 that runs it. pmm ships two:
 
-- **`.sh`**: a script, run as root in the guest. It sees `ANFS_IMAGE_NAME`, `ANFS_IMAGE_ARCH`,
-  `ANFS_IMAGE_BACKEND`, `ANFS_IMAGE_DISTRO`, `ANFS_IMAGE_USER`, `ANFS_IMAGE_SSH_PUBKEY` and
-  `ANFS_IMAGE_FILES`: where `files/` was copied in the guest, empty when the image has none.
+- **`.sh`**: a script, run as root in the guest. It sees `ANFS_PMM_IMAGE_NAME`, `ANFS_PMM_IMAGE_ARCH`,
+  `ANFS_PMM_IMAGE_BACKEND`, `ANFS_PMM_IMAGE_DISTRO`, `ANFS_PMM_IMAGE_USER`, `ANFS_PMM_IMAGE_SSH_PUBKEY` and
+  `ANFS_PMM_IMAGE_FILES`: where `files/` was copied in the guest, empty when the image has none.
 - **`.anfs`**: installs the anfs toolkit as the image's user. A YAML file, not a script (see
   anfs/anfs's `anfs-dev` image):
 
@@ -208,7 +208,7 @@ set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q
 apt-get install -y -q nginx
-install -m 644 "$ANFS_IMAGE_FILES/site.conf" /etc/nginx/conf.d/site.conf
+install -m 644 "$ANFS_PMM_IMAGE_FILES/site.conf" /etc/nginx/conf.d/site.conf
 systemctl enable nginx
 ```
 
@@ -244,15 +244,15 @@ What it is told, in its environment:
 
 | Variable | |
 | --- | --- |
-| `ANFS_IMAGE_NAME`, `ANFS_IMAGE_ARCH`, `ANFS_IMAGE_BACKEND`, `ANFS_IMAGE_DISTRO` | what is being built |
-| `ANFS_IMAGE_USER` | the image's user |
-| `ANFS_IMAGE_DIR` | the resource directory |
-| `ANFS_IMAGE_WORK` | an empty directory for this call, deleted after it. A `fingerprint` whose inputs are not files writes one here and prints its path |
-| `ANFS_IMAGE_GUEST_EXEC` | `run` only, like the rest: a command line that runs its arguments as root in the guest, stdin passed through |
-| `ANFS_IMAGE_GUEST_PUSH` | a command line: `<local path> <absolute guest path>`, copied as root (a directory: its contents into that directory) |
-| `ANFS_IMAGE_GUEST_TRANSPORT` | `ssh`, and then `ANFS_IMAGE_GUEST_HOST`, `_PORT`, `_USER`, `_KEY` |
-| `ANFS_IMAGE_FILES` | where `files/` is in the guest; empty when the image has none |
-| `ANFS_IMAGE_SSH_PUBKEY` | the image's public key |
+| `ANFS_PMM_IMAGE_NAME`, `ANFS_PMM_IMAGE_ARCH`, `ANFS_PMM_IMAGE_BACKEND`, `ANFS_PMM_IMAGE_DISTRO` | what is being built |
+| `ANFS_PMM_IMAGE_USER` | the image's user |
+| `ANFS_PMM_IMAGE_DIR` | the resource directory |
+| `ANFS_PMM_IMAGE_WORK_DIR` | an empty directory for this call, deleted after it. A `fingerprint` whose inputs are not files writes one here and prints its path |
+| `ANFS_PMM_IMAGE_GUEST_EXEC` | `run` only, like the rest: a command line that runs its arguments as root in the guest, stdin passed through |
+| `ANFS_PMM_IMAGE_GUEST_PUSH` | a command line: `<local path> <absolute guest path>`, copied as root (a directory: its contents into that directory) |
+| `ANFS_PMM_IMAGE_GUEST_TRANSPORT` | `ssh`, and then `ANFS_PMM_IMAGE_GUEST_HOST`, `_PORT`, `_USER`, `_KEY` |
+| `ANFS_PMM_IMAGE_FILES` | where `files/` is in the guest; empty when the image has none |
+| `ANFS_PMM_IMAGE_SSH_PUBKEY` | the image's public key |
 
 ```bash
 #!/usr/bin/env bash
@@ -262,16 +262,16 @@ source "$HOME/.local/lib/anfs/bash.sh"     # every anfs entry point: the bash fl
 case "${1:-}" in
   check)       command -v tar >/dev/null || { echo "tar is not installed"; exit 1; } ;;
   fingerprint) echo "$2" ;;
-  run)         $ANFS_IMAGE_GUEST_EXEC tar -C / --no-same-owner -xzf - < "$2" ;;
+  run)         $ANFS_PMM_IMAGE_GUEST_EXEC tar -C / --no-same-owner -xzf - < "$2" ;;
   *)           echo "tgz: unknown verb '${1:-}'" >&2; exit 1 ;;
 esac
 ```
 
-- **Use `ANFS_IMAGE_GUEST_EXEC` and `ANFS_IMAGE_GUEST_PUSH`, unquoted, and nothing else to reach
+- **Use `ANFS_PMM_IMAGE_GUEST_EXEC` and `ANFS_PMM_IMAGE_GUEST_PUSH`, unquoted, and nothing else to reach
   the guest** unless the tool brings its own connection. They are the same on every backend (a
   tart guest's sudo needs a password; pmm deals with it), and pass arguments as given: no
   quoting for the far shell. Use the `GUEST_HOST`, `_PORT`, `_USER` and `_KEY` only after
-  checking `ANFS_IMAGE_GUEST_TRANSPORT` is `ssh`; that user is not root, and on a tart guest is
+  checking `ANFS_PMM_IMAGE_GUEST_TRANSPORT` is `ssh`; that user is not root, and on a tart guest is
   the stock account, not the image's user.
 - **A provisioner that runs on the host** (ansible against the guest) lists its whole input tree
   in `fingerprint`: the playbook, `roles/`, the vars files.
@@ -284,7 +284,7 @@ esac
 ## test.sh
 
 Runs as root in a throwaway boot of the build (`-snapshot`: nothing it does is kept), with the
-`ANFS_IMAGE_*` a `.sh` step sees (`ANFS_IMAGE_FILES` is empty: `files/` is not copied). Print
+`ANFS_PMM_IMAGE_*` a `.sh` step sees (`ANFS_PMM_IMAGE_FILES` is empty: `files/` is not copied). Print
 `ok  <what>` lines; a non-zero exit fails the test. An image without one uses the nearest one up
 its `from:` chain, so a child's own `test.sh` should repeat what still matters from its parent's
 and add its own. With none anywhere, `image test` says so and succeeds.

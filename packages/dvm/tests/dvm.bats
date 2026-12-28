@@ -132,7 +132,7 @@ invite_and_join() {
   printf '#!/bin/sh\necho "FileVault is On."\n' > "$HOME/.local/bin/fdesetup"
   printf '#!/bin/sh\necho 15.2\n' > "$HOME/.local/bin/sw_vers"
   chmod +x "$HOME/.local/bin/"{fdesetup,sw_vers}
-  DVM_POSTURE=on DVM_UNAME=Darwin run dvm join "$CODE"
+  ANFS_DVM_POSTURE=on _DVM_UNAME=Darwin run dvm join "$CODE"
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   f="$HOME/srcs/acme/devices/third/device.yml"
   [ "$(yq -r '.posture.disk_encrypted' "$f")" = true ]
@@ -146,7 +146,7 @@ invite_and_join() {
   printf '#!/bin/sh\nprintf "lvm\\ncrypt\\npart\\n"\n' > "$HOME/.local/bin/lsblk"
   printf 'ID=debian\nVERSION_ID="13"\n' > "$HOME/os-release"
   chmod +x "$HOME/.local/bin/"{findmnt,lsblk}
-  DVM_POSTURE=on DVM_UNAME=Linux DVM_OS_RELEASE="$HOME/os-release" run dvm join "$CODE"
+  ANFS_DVM_POSTURE=on _DVM_UNAME=Linux _DVM_OS_RELEASE="$HOME/os-release" run dvm join "$CODE"
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   f="$HOME/srcs/acme/devices/fifth/device.yml"
   [ "$(yq -r '.os + " " + (.posture.disk_encrypted | tostring) + " " + .posture.os_version' "$f")" = "linux true debian 13" ]
@@ -308,29 +308,29 @@ invite_and_join() {
   [ "$(jq_ '.[0].device')" = acme/third ]
 }
 
-@test "the tailnet adapter: found under dvm.d (one), DVM_TAILNET overrides, off and two take none" {
+@test "the tailnet adapter: found under dvm.d (one), ANFS_DVM_TAILNET overrides, off and two take none" {
   host mini
   run dvm invite third --owner jdoe --spaces acme/ops
   CODE=$(code_of "$output")
   host third
-  export DVM_LIB_D="$T/lib.d"
-  mkdir -p "$DVM_LIB_D/prov"
-  printf '#!/bin/sh\necho "found $*" >> "%s/tailnet.log"\n[ "$1" = facts ] && echo "{\\"node\\":\\"nFOUND\\"}"\nexit 0\n' "$T/log" > "$DVM_LIB_D/prov/tailnet"
-  chmod +x "$DVM_LIB_D/prov/tailnet"
-  DVM_TAILNET= run dvm join "$CODE"
+  export _DVM_LIB_D="$T/lib.d"
+  mkdir -p "$_DVM_LIB_D/prov"
+  printf '#!/bin/sh\necho "found $*" >> "%s/tailnet.log"\n[ "$1" = facts ] && echo "{\\"node\\":\\"nFOUND\\"}"\nexit 0\n' "$T/log" > "$_DVM_LIB_D/prov/tailnet"
+  chmod +x "$_DVM_LIB_D/prov/tailnet"
+  ANFS_DVM_TAILNET= run dvm join "$CODE"
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   [ "$(rec acme third '.identities.tailscale')" = nFOUND ]
   grep -qx 'found facts' "$T/log/tailnet.log"
   # two: a warning, none taken
-  mkdir -p "$DVM_LIB_D/other"; cp "$DVM_LIB_D/prov/tailnet" "$DVM_LIB_D/other/tailnet"
+  mkdir -p "$_DVM_LIB_D/other"; cp "$_DVM_LIB_D/prov/tailnet" "$_DVM_LIB_D/other/tailnet"
   host mini
-  export DVM_LIB_D="$T/lib.d"
-  DVM_TAILNET= run dvm approve third
+  export _DVM_LIB_D="$T/lib.d"
+  ANFS_DVM_TAILNET= run dvm approve third
   [ "$status" -eq 0 ]
   [[ "$output" == *"two tailnet adapters"* ]]
   [ "$(grep -c found "$T/log/tailnet.log")" = 1 ]
   # off: none, silently
-  DVM_TAILNET=off run dvm revoke third
+  ANFS_DVM_TAILNET=off run dvm revoke third
   [ "$status" -eq 0 ]
   [[ "$output" != *"tailnet adapters"* ]]
   [ "$(grep -c found "$T/log/tailnet.log")" = 1 ]

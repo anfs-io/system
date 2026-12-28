@@ -32,7 +32,7 @@ CLI_GIT_COLUMNS="VERSION:versions[] :was[]"
 CLI_GIT_DIFF_TABLE="PACKAGE:package STATUS:status NOTE:note :source :files#"
 CLI_GIT_REPO_KIND=repo
 CLI_GIT_REPO_HELP="A source (anfs/kernel; anfs: its default source) or a directory in its clone or a worktree"
-ANFS_GIT_NONE="installed package"
+_ANFS_GIT_NONE="installed package"
 
 # --repo: a source by its name, an organisation's default source, or a directory (the source
 # whose clone shares its git directory, when one does)
@@ -42,7 +42,7 @@ cli_git_repo() {
   if [[ -n "$repo" ]]; then
     for i in "${!ANFS_SRC_SOURCES[@]}"; do
       if [[ "${ANFS_SRC_SOURCES[$i]}" == "$repo" || "${ANFS_SRC_SOURCES[$i]}" == "$repo/$GITSRC_DEFAULT_DIR" ]]; then
-        ANFS_GIT_SOURCE="${ANFS_SRC_SOURCES[$i]}" ANFS_GIT_ORG="${ANFS_SRC_NAMES[$i]}" dir="${ANFS_SRC_DIRS[$i]}"
+        _ANFS_GIT_SOURCE="${ANFS_SRC_SOURCES[$i]}" ANFS_GIT_ORG="${ANFS_SRC_NAMES[$i]}" dir="${ANFS_SRC_DIRS[$i]}"
         break
       fi
     done
@@ -57,16 +57,16 @@ cli_git_repo() {
       [[ -d "${ANFS_SRC_DIRS[$i]}" ]] || continue
       c=$(_ppm_git_common "${ANFS_SRC_DIRS[$i]}") || continue
       if [[ "$c" == "$common" ]]; then
-        ANFS_GIT_SOURCE="${ANFS_SRC_SOURCES[$i]}" ANFS_GIT_ORG="${ANFS_SRC_NAMES[$i]}"
+        _ANFS_GIT_SOURCE="${ANFS_SRC_SOURCES[$i]}" ANFS_GIT_ORG="${ANFS_SRC_NAMES[$i]}"
         break
       fi
     done
   fi
   ANFS_GIT_DIR=$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null) ||
-    anfs_die "git: $ANFS_GIT_SOURCE has no clone at $(anfs_display "$dir")"
-  ANFS_GIT_LABEL="${ANFS_GIT_SOURCE:-$(anfs_display "$ANFS_GIT_DIR")}"
+    anfs_die "git: $_ANFS_GIT_SOURCE has no clone at $(anfs_display "$dir")"
+  ANFS_GIT_LABEL="${_ANFS_GIT_SOURCE:-$(anfs_display "$ANFS_GIT_DIR")}"
   # diff's packages are <org>/<name>: a source's
-  [[ "${CLI_COMMAND:-}" != "git diff" || -n "$ANFS_GIT_SOURCE" ]] ||
+  [[ "${CLI_COMMAND:-}" != "git diff" || -n "$_ANFS_GIT_SOURCE" ]] ||
     anfs_die_next "anfs source list" "git diff: $ANFS_GIT_LABEL is no clone of a source that holds packages"
 }
 
@@ -87,7 +87,7 @@ cli_git_show_summary() { anfs_git_version_summary 'packages/%s/package.yml' "$1"
 # diff: the installed packages of the records the range changes, and what each needs
 cli_git_diff_needs() {
   local -a recs=() mf=() kept=()
-  local r name status files note why i=0 org="$ANFS_GIT_ORG" src="$ANFS_GIT_SOURCE"
+  local r name status files note why i=0 org="$ANFS_GIT_ORG" src="$_ANFS_GIT_SOURCE"
   while IFS="$ANFS_US" read -r name status files; do
     [[ -n "$name" ]] || continue
     _ppm_git_installed "$org/$name" || continue
@@ -121,7 +121,7 @@ cli_git_diff_needs() {
 cli_git_diff_end() {
   local row key status
   local -a ins=()
-  anfs_json_on || [[ "${ANFS_TABLE:-}" == json || ! -t 1 ]] && return 0
+  anfs_json_on || [[ "${_ANFS_TABLE:-}" == json || ! -t 1 ]] && return 0
   while IFS="$ANFS_US" read -r key status _; do
     [[ "$status" != install ]] || ins+=("$key")
   done <<< "$ANFS_GIT_ROWS"
@@ -130,6 +130,6 @@ cli_git_diff_end() {
 
 # True when <org>/<name> is installed: its tracker holds a version (one without is a seed)
 _ppm_git_installed() {
-  local t="$PPM_INSTALLED_DIR/$1.yml"
+  local t="$_PPM_INSTALLED_DIR/$1.yml"
   [[ -f "$t" ]] && grep -q '^version:' "$t"
 }

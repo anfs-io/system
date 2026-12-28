@@ -6,13 +6,13 @@ $LOAD_PATH.unshift(File.expand_path("../../vendor/anfs-sdk/lib", __dir__),
                    File.expand_path("../../vendor/anfs-ui-kit/lib", __dir__))
 require "anfs/ui_kit"
 
-# Native (anfs-0ha10: the package anfs/ui, its user service, `anfs ui` runs it with ANFS_UI_NATIVE=1):
+# Native (anfs-0ha10: the package anfs/ui, its user service, `anfs ui` runs it with _ANFS_UI_NATIVE=1):
 # restarted by its own command, its version the package's, its settings its own; else the
 # container's (pcm down ui, pcm up ui; container.yml; pcm's local.env), on hold
 root = File.expand_path("../..", __dir__)
-native = ENV["ANFS_UI_NATIVE"] == "1"
+native = ENV["_ANFS_UI_NATIVE"] == "1"
 Anfs::UIKit.configure(
-  name: "anfs-ui", brand: "anfs", service: "ui", top: Anfs::ADMIN, root:, plugins_env: "ANFS_UI_PLUGINS",
+  name: "anfs-ui", brand: "anfs", service: "ui", top: Anfs::ADMIN, root:, plugins_env: "_ANFS_UI_PLUGINS",
   **(if native
        { native: true, restart_with: [{ method: "anfs.ui.restart", params: {} }], restart_says: "anfs ui restart",
          logs_says: "anfs ui logs",

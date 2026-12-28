@@ -24,11 +24,11 @@ setup() {
 }
 
 @test "remove: without a terminal it needs -y, and deletes nothing" {
-  mkdir -p "$PCM_VOLUMES_HOME/app"
+  mkdir -p "$ANFS_PCM_VOLUMES_DIR/app"
   run cmd_remove app < /dev/null
   [ "$status" -eq 77 ]
   [[ "$output" == *"pass -y"* ]]
-  [ -d "$PCM_VOLUMES_HOME/app" ]
+  [ -d "$ANFS_PCM_VOLUMES_DIR/app" ]
 }
 
 @test "snapshot: one of that name is replaced only when asked, or with -y" {

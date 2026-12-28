@@ -10,7 +10,7 @@ item() { file "docs/items/$1.md" "---\ntype: item\n$2---\n\n${3:-}"; }
 
 setup() {
   wim_setup
-  export TZ=UTC DSM_NOW=1797292800   # 2026-12-15 08:00 UTC
+  export TZ=UTC _DSM_NOW=1797292800   # 2026-12-15 08:00 UTC
   repo code
   git init -q -b main "$HOME/docs"
   # format 2.6, as every store is now (an active item is given a word: FORMAT.md 2.4)
@@ -47,7 +47,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   run wim validate
   [ "$status" -eq 0 ]
   # the same day again: under today's entry
-  DSM_ALIAS_TRY=emblem run wim update acme-k3q7 state=ready
+  _DSM_ALIAS_TRY=emblem run wim update acme-k3q7 state=ready
   [ "$(sed -n '/^## Log/,/^### 2026-12-01/p' "$f" | grep -c '^- state')" -eq 2 ]
   # made active again with no word (alpha/01 is none): given one, logged first
   [ "$(sed -n '/^### 2026-12-15/{n;n;p;}' "$f")" = "- alias: alpha/01 → emblem alpha/01" ]

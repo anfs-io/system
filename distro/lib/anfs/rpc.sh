@@ -26,21 +26,21 @@
 # stubs them; from a HOME other than the user's own with the system's ones nothing is loaded or
 # unloaded (paths.sh's anfs_unit_home_ok: the label is the user's, not a HOME's; an install is
 # refused, exit 1, its files written; a remove deletes its files). From a job's sandbox
-# (ANFS_SANDBOX: HOME is the person's, the label and the sockets the host's) nothing is written,
+# (ANFS_AGM_SANDBOX: HOME is the person's, the label and the sockets the host's) nothing is written,
 # loaded, unloaded or deleted: 1, paths.sh's anfs_host_ok saying why (anfs-xdfw1).
 
 : "${ANFS_RPC_PORT:=47100}"
-ANFS_RPC_HOME="$ANFS_STATE_HOME/rpc"
+_ANFS_RPC_DIR="$ANFS_STATE_HOME/rpc"
 ANFS_RPC_LABEL=io.anfs.rpc
 ANFS_RPC_PLIST="$HOME/Library/LaunchAgents/$ANFS_RPC_LABEL.plist"
 ANFS_RPC_UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 ANFS_RPC_UNITS="anfs-rpc.socket anfs-rpc@.service anfs-rpc-write.socket anfs-rpc-write@.service"
 
 # Whether anfsd serves the API (anfs/anfsd installed: its marker)
-anfs_rpc_resident() { [[ -f "$ANFS_RPC_HOME/resident" ]]; }
+anfs_rpc_resident() { [[ -f "$_ANFS_RPC_DIR/resident" ]]; }
 
-# macos or linux; ANFS_RPC_OS overrides (tests)
-_anfs_rpc_os() { case "${ANFS_RPC_OS:-$OSTYPE}" in darwin*|macos) echo macos ;; *) echo linux ;; esac; }
+# macos or linux; _ANFS_RPC_OS overrides (tests)
+_anfs_rpc_os() { case "${_ANFS_RPC_OS:-$OSTYPE}" in darwin*|macos) echo macos ;; *) echo linux ;; esac; }
 _anfs_rpc_launchctl() { launchctl "$@"; }
 _anfs_rpc_systemctl() { systemctl --user "$@"; }
 
@@ -54,10 +54,10 @@ _anfs_rpc_home_ok() {
 # token.read and token.write, 0600, each made once
 anfs_rpc_tokens() {
   local g f
-  mkdir -p "$ANFS_RPC_HOME"
-  chmod 700 "$ANFS_RPC_HOME"
+  mkdir -p "$_ANFS_RPC_DIR"
+  chmod 700 "$_ANFS_RPC_DIR"
   for g in read write; do
-    f="$ANFS_RPC_HOME/token.$g"
+    f="$_ANFS_RPC_DIR/token.$g"
     [[ -s "$f" ]] || ( umask 077; od -An -N32 -tx1 /dev/urandom | tr -d ' \n' > "$f" )
     chmod 600 "$f"
   done
@@ -68,7 +68,7 @@ anfs_rpc_token_grant() {
   local g f
   [[ -n "$1" ]] || return 1
   for g in read write; do
-    f="$ANFS_RPC_HOME/token.$g"
+    f="$_ANFS_RPC_DIR/token.$g"
     [[ -s "$f" && "$(cat "$f")" == "$1" ]] && { echo "$g"; return 0; }
   done
   return 1
@@ -86,7 +86,7 @@ _anfs_rpc_plist() {
   <key>Label</key><string>$ANFS_RPC_LABEL</string>
   <key>ProgramArguments</key>
   <array>
-    <string>$(_anfs_rpc_xml "${ANFS_LIB_INSTALLED%/lib/anfs}/bin/anfs")</string>
+    <string>$(_anfs_rpc_xml "${_ANFS_LIB_INSTALLED%/lib/anfs}/bin/anfs")</string>
     <string>rpc</string>
     <string>--token</string>
   </array>
@@ -108,7 +108,7 @@ _anfs_rpc_plist() {
   <dict>
     <key>Wait</key><false/>
   </dict>
-  <key>StandardErrorPath</key><string>$(_anfs_rpc_xml "$ANFS_RPC_HOME/rpc.err")</string>
+  <key>StandardErrorPath</key><string>$(_anfs_rpc_xml "$_ANFS_RPC_DIR/rpc.err")</string>
 </dict>
 </plist>
 XML
@@ -154,7 +154,7 @@ Description=anfs toolkit API connection ($1)
 CollectMode=inactive-or-failed
 
 [Service]
-ExecStart=${ANFS_LIB_INSTALLED%/lib/anfs}/bin/anfs rpc --grant $1
+ExecStart=${_ANFS_LIB_INSTALLED%/lib/anfs}/bin/anfs rpc --grant $1
 Environment="PATH=$(anfs_service_path; printf %s "$REPLY")"$(_anfs_rpc_lib unit)
 StandardInput=socket
 StandardOutput=socket
@@ -164,7 +164,7 @@ UNIT
 
 # Not from a job's sandbox (anfs_host_ok)
 _anfs_rpc_host_ok() {
-  [[ -n "${ANFS_SANDBOX:-}" ]] || return 0
+  [[ -n "${ANFS_AGM_SANDBOX:-}" ]] || return 0
   if [[ "$(_anfs_rpc_os)" == macos ]]; then anfs_host_ok "$ANFS_RPC_LABEL"; else anfs_host_ok anfs-rpc.socket; fi
 }
 
@@ -172,7 +172,7 @@ _anfs_rpc_host_ok() {
 anfs_rpc_units_write() {
   _anfs_rpc_host_ok || return 1
   anfs_rpc_tokens
-  printf '%s\n' "$ANFS_RPC_PORT" > "$ANFS_RPC_HOME/port"
+  printf '%s\n' "$ANFS_RPC_PORT" > "$_ANFS_RPC_DIR/port"
   if [[ "$(_anfs_rpc_os)" == macos ]]; then
     if anfs_rpc_resident; then rm -f "$ANFS_RPC_PLIST"; return 0; fi
     mkdir -p "$(dirname "$ANFS_RPC_PLIST")"
@@ -193,15 +193,15 @@ anfs_rpc_units_write() {
 # The per-connection instances anfs rpc's own socket started on macOS that still run (a client's
 # kept connection: the ui's through gvproxy): `<this install's anfs> rpc --token` (only launchd's
 # agent runs --token; anfsd's fallback is --grant), with every process under them; this install's
-# only, and only when this HOME's agent was there (the caller checks). ANFS_RPC_PS lists the
+# only, and only when this HOME's agent was there (the caller checks). _ANFS_RPC_PS lists the
 # processes (pid, ppid, command; tests: a stub, so a test never reaches a real one). The pids in
 # REPLY_PIDS.
 _anfs_rpc_instances() {
   REPLY_PIDS=()
-  local bin="${ANFS_LIB_INSTALLED%/lib/anfs}/bin/anfs" pid ppid cmd p more=true
+  local bin="${_ANFS_LIB_INSTALLED%/lib/anfs}/bin/anfs" pid ppid cmd p more=true
   local -A mine=()
   local -a table=()
-  mapfile -t table < <(${ANFS_RPC_PS:-ps -axo pid=,ppid=,command=} 2>/dev/null)
+  mapfile -t table < <(${_ANFS_RPC_PS:-ps -axo pid=,ppid=,command=} 2>/dev/null)
   for p in "${table[@]}"; do
     read -r pid ppid cmd <<<"$p"
     [[ "$cmd" == "$bin rpc --token" || "$cmd" == *" $bin rpc --token" ]] && mine[$pid]=1
@@ -218,7 +218,7 @@ _anfs_rpc_instances() {
 }
 
 # End them, the cutover to a resident server: the old service's listener keeps its port (macOS)
-# while its instances run. macOS: TERM, then KILL what is left after ANFS_RPC_END_WAIT seconds
+# while its instances run. macOS: TERM, then KILL what is left after _ANFS_RPC_END_WAIT seconds
 # (5); Linux: the instance units stopped (anfs-rpc@*, anfs-rpc-write@*: their whole cgroups).
 # Their clients see the connection close and connect again, to anfsd.
 anfs_rpc_instances_end() {
@@ -233,7 +233,7 @@ anfs_rpc_instances_end() {
   local pids=("${REPLY_PIDS[@]}") n=0 p left=()
   echo "anfs: ending ${#pids[@]} process(es) of anfs rpc's own socket (their clients connect again, to anfsd)" >&2
   kill -TERM "${pids[@]}" 2>/dev/null || true
-  while ((n < ${ANFS_RPC_END_WAIT:-5} * 10)); do
+  while ((n < ${_ANFS_RPC_END_WAIT:-5} * 10)); do
     left=()
     for p in "${pids[@]}"; do kill -0 "$p" 2>/dev/null && left+=("$p"); done
     ((${#left[@]})) || return 0
@@ -260,9 +260,9 @@ anfs_rpc_socket_install() {
     # resident: anfsd listens (it takes the port once this agent is out)
     ! anfs_rpc_resident || return 0
     # the old agent's bootout returns before launchd is done with it, and bootstrap is refused
-    # until it is: tried again while it is still there, for ANFS_SVC_UNLOAD_WAIT seconds (30;
+    # until it is: tried again while it is still there, for _ANFS_SVC_UNLOAD_WAIT seconds (30;
     # anfs-68da4, lib/anfs/service.sh's _anfs_svc_reload)
-    local err="" deadline=$((SECONDS + ${ANFS_SVC_UNLOAD_WAIT:-30}))
+    local err="" deadline=$((SECONDS + ${_ANFS_SVC_UNLOAD_WAIT:-30}))
     until err=$(_anfs_rpc_launchctl bootstrap "gui/$(id -u)" "$ANFS_RPC_PLIST" 2>&1 >/dev/null); do
       if $had && (( SECONDS < deadline )) &&
          _anfs_rpc_launchctl print "gui/$(id -u)/$ANFS_RPC_LABEL" >/dev/null 2>&1; then sleep 0.5; continue; fi
@@ -292,7 +292,7 @@ anfs_rpc_socket_unload() {
 }
 
 # Unload and delete the unit files (the tokens stay: a reinstall keeps them; implode deletes
-# $ANFS_RPC_HOME with the rest of anfs's state)
+# $_ANFS_RPC_DIR with the rest of anfs's state)
 anfs_rpc_socket_remove() {
   _anfs_rpc_host_ok || return 1
   anfs_rpc_socket_unload

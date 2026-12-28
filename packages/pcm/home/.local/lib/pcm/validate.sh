@@ -47,7 +47,7 @@ schema_env() {
 }
 
 # Static (_pcm_static): true when <string> names a variable only up knows the value of: one
-# pcm sets (PCM_*, not in the environment: PCM_PODMAN_SOCKET, a binding's) or one .env.schema
+# pcm sets (ANFS_PCM_*, not in the environment: ANFS_PCM_PODMAN_SOCKET, a binding's) or one .env.schema
 # gives by a function (exec(), fallback()). A rule leaves such a value alone: up checks it
 # Usage: env_unknown <svc> <string>
 env_unknown() {
@@ -58,7 +58,7 @@ env_unknown() {
   while [[ "$s" =~ $re ]]; do
     name="${BASH_REMATCH[1]}" s="${s#*"${BASH_REMATCH[0]}"}"
     [[ -z "${!name+x}" ]] || continue
-    [[ "$name" != PCM_* && "${!var-}" != *" $name "* ]] || return 0
+    [[ "$name" != ANFS_PCM_* && "${!var-}" != *" $name "* ]] || return 0
   done
   return 1
 }
@@ -68,7 +68,7 @@ env_unknown() {
 env_value() {
   local name="$2" var="RESOLVED_ENV_${1//[^A-Za-z0-9_]/_}" line static=false
   # its own volumes' directory, as its run has it (runtime.sh's in_service_dir)
-  if [[ "$name" == PCM_VOLUMES_HOME && -z "${PCM_VOLUMES_HOME:-}" ]] && ! is_project "$1"; then
+  if [[ "$name" == ANFS_PCM_VOLUMES_DIR ]] && ! is_project "$1"; then
     svc_volumes_home "$1"
     return 0
   fi
@@ -84,7 +84,7 @@ env_value() {
   line="${line#*=}"
   line="${line%\"}"; line="${line#\"}"
   line="${line%\'}"; line="${line#\'}"
-  # a default naming another (${PCM_VOLUMES_HOME}/x): as varlock expands it, a few levels deep
+  # a default naming another (${ANFS_PCM_VOLUMES_DIR}/x): as varlock expands it, a few levels deep
   if $static && [[ "$line" == *'${'* ]] && (( ${_pcm_v_depth:-0} < 4 )); then
     _pcm_v_depth=$(( ${_pcm_v_depth:-0} + 1 )) expand_vars "$1" "$line"
     return 0
@@ -162,7 +162,7 @@ declare -gA _pcm_v_ports=() _pcm_v_hosts=()
 
 # core's validate.sh, for anfs_finding outside the group's commands (up, build, run, a test)
 _pcm_v_lib() {
-  declare -F anfs_finding >/dev/null || source "$ANFS_LIB_DIR/validate.sh"
+  declare -F anfs_finding >/dev/null || source "$_ANFS_LIB_DIR/validate.sh"
 }
 
 # What a row about service $1 is of: a checkout's directory, a project's file, else its id
@@ -203,7 +203,7 @@ _pcm_v_said() {
   local cmd="${CLI_COMMAND:-}" all="${CLI_OPT[all]:-false}" strict="${CLI_OPT[strict]:-false}"
   CLI_OPT[all]=false CLI_OPT[strict]=false CLI_COMMAND="$1"
   [[ -n "${CLI_TABLE[$CLI_COMMAND]:-}" ]] || _cli_table_declare "$CLI_COMMAND" "$_CLI_VALIDATE_TABLE"
-  ANFS_TABLE=aligned anfs_validate_end "pcm $1" >&2 || true
+  _ANFS_TABLE=aligned anfs_validate_end "pcm $1" >&2 || true
   CLI_OPT[all]="$all" CLI_OPT[strict]="$strict" CLI_COMMAND="$cmd"
 }
 
@@ -222,7 +222,7 @@ check_parses() {
 
 # Static: an .env.schema when compose.yml uses variables (a project's are Compose's: its .env, the
 # environment); each of its lines a comment or NAME=value; a variable compose.yml uses with no
-# default that it does not declare (but pcm's own, PCM_*, and the environment's, HOME) a warning
+# default that it does not declare (but pcm's own, ANFS_PCM_*, and the environment's, HOME) a warning
 check_env_schema() {
   local svc="$1" schema file n line name
   local -A declared=() said=()
@@ -245,7 +245,7 @@ check_env_schema() {
   done < "$schema"
   while IFS= read -r file; do
     while IFS= read -r name; do
-      [[ -n "$name" && "$name" != PCM_* && -z "${!name+x}" && -z "${declared[$name]:-}" && -z "${said[$name]:-}" ]] || continue
+      [[ -n "$name" && "$name" != ANFS_PCM_* && -z "${!name+x}" && -z "${declared[$name]:-}" && -z "${said[$name]:-}" ]] || continue
       said[$name]=1
       v_warn "$svc" "$(basename "$file") uses \${$name} with no default, and .env.schema does not declare it"
     done < <(sed 's/\$\$//g; s/^[[:space:]]*#.*//' "$file" | grep -oE '\$\{[A-Za-z_][A-Za-z0-9_]*\}' | sed 's/^..//; s/.$//' | sort -u)
@@ -325,7 +325,7 @@ check_overrides() {
   return 0
 }
 
-# Volumes must be bind mounts under ${PCM_VOLUMES_HOME}/<service>/,
+# Volumes must be bind mounts under ${ANFS_PCM_VOLUMES_DIR}/<service>/,
 # or read-only mounts from the service directory
 check_volumes() {
   local svc="$1" key type src target ro path where name line dir vols
@@ -345,7 +345,7 @@ check_volumes() {
     case "$type" in
       tmpfs) continue ;;
       invalid) v_error "$svc" "services.$key.volumes: can't parse '$src'"; continue ;;
-      anonymous) v_error "$svc" "$where: anonymous volume; bind mount it from \${PCM_VOLUMES_HOME}/$name/"; continue ;;
+      anonymous) v_error "$svc" "$where: anonymous volume; bind mount it from \${ANFS_PCM_VOLUMES_DIR}/$name/"; continue ;;
     esac
 
     # a path only up knows (a socket pcm finds, a function's default): up checks it
@@ -367,7 +367,7 @@ check_volumes() {
     fi
 
     if [[ "$path" != /* ]]; then
-      v_error "$svc" "$where: named volume '$src'; bind mount it from \${PCM_VOLUMES_HOME}/$name/"
+      v_error "$svc" "$where: named volume '$src'; bind mount it from \${ANFS_PCM_VOLUMES_DIR}/$name/"
     elif [[ "$path" == */../* || "$path" == */.. ]]; then
       v_error "$svc" "$where: '$src' must not contain '..'"
     elif under "$path" "$vols"; then
@@ -377,7 +377,7 @@ check_volumes() {
     elif [[ "$ro" == "true" ]]; then
       v_error "$svc" "$where: read-only mount '$src' must come from the service directory"
     else
-      v_error "$svc" "$where: '$src' is outside \${PCM_VOLUMES_HOME}/$name/ (read-only mounts may use the service directory)"
+      v_error "$svc" "$where: '$src' is outside \${ANFS_PCM_VOLUMES_DIR}/$name/ (read-only mounts may use the service directory)"
     fi
   done < <(service_mounts "$svc")
 
@@ -744,11 +744,11 @@ validate_host_services() {
   [[ $VALIDATE_ERRORS -eq 0 ]]
 }
 
-# Directories in $PCM_CONTAINERS_HOME that are no resource (no compose.yml): local.env for a name
+# Directories in $_PCM_CONTAINERS_DIR that are no resource (no compose.yml): local.env for a name
 # no source defines, or nothing pcm reads at all. Warnings only
 check_local_dirs() {
   local d name
-  for d in "$PCM_CONTAINERS_HOME"/*/; do
+  for d in "$_PCM_CONTAINERS_DIR"/*/; do
     [[ -d "$d" && ! -f "${d}compose.yml" ]] || continue
     name=$(basename "$d")
     if [[ -f "${d}local.env" ]]; then
@@ -792,9 +792,9 @@ pcm_v_dirs() {
 cli_validate_container() {
   local svc id
   local -a services=() dirs=()
-  [[ $# -gt 0 || -z "$PCM_PROJECT" ]] || set -- "$PCM_FILE_SOURCE/$PCM_PROJECT"
+  [[ $# -gt 0 || -z "$ANFS_PCM_PROJECT" ]] || set -- "$PCM_FILE_SOURCE/$ANFS_PCM_PROJECT"
   # the local directories that are no resource, a warning each (not at --staged, --at: a tree's)
-  [[ -n "$ANFS_VALIDATE_TREE" ]] || { _pcm_v_rule=local.dir; check_local_dirs; _pcm_v_rule=""; }
+  [[ -n "$_ANFS_VALIDATE_TREE" ]] || { _pcm_v_rule=local.dir; check_local_dirs; _pcm_v_rule=""; }
   if [[ $# -eq 0 ]]; then
     while IFS= read -r svc; do
       [[ -n "$svc" ]] && services+=("$svc")

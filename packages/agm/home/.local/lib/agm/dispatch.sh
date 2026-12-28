@@ -18,7 +18,7 @@
 #
 #   dispatch pause [--reason TEXT]   no headless session starts until resume (the bus's
 #                              dispatch.pause in agm's bucket; anfsd's breaker writes anfsd's, after
-#                              ANFSD_BREAKER failing in a row: anfs-1e99h)
+#                              ANFS_ANFSD_BREAKER failing in a row: anfs-1e99h)
 #   dispatch resume            a newer dispatch.pause, not paused: what waits starts
 #   dispatch show              paused or not, and why, as anfsd reads the bus (fail closed)
 #   route apply [-n]           agm's projection of each installed space's coordinator and routes
@@ -38,7 +38,7 @@ cli_cmd "dispatch pause" "Start no headless session until resume
 Pause dispatch: anfsd starts no headless session until agm dispatch resume;
 what is queued waits, nothing is dropped, working sessions go on (agm session
 rm for them). The pause is on the bus (dispatch.pause in agm's bucket), so it
-holds with anfsd down; anfsd's breaker pauses too, after ANFSD_BREAKER failing
+holds with anfsd down; anfsd's breaker pauses too, after ANFS_ANFSD_BREAKER failing
 in a row. Without the bus nothing is written (anfsd starts none while it cannot
 read it)" \
   --opt "--reason TEXT: Why (said by anfs bus status and anfsd's log)" \
@@ -125,11 +125,11 @@ _agm_bus_ok() { ${CLI_OPT[dry-run]:-false} || anfs_bus_ok "agm $1" || exit 1; }
 
 # The pause as the bus says it, into AG_PAUSE: paused, running, none (no pause key: anfsd holds
 # dispatch until agm dispatch resume), bad (a key that cannot be read: anfsd holds it) or unknown (the bus
-# could not be asked: AG_PAUSE_WHY); and of the newest key AG_PAUSE_{SINCE,BY,REASON,FROM} (its
+# could not be asked: _AG_PAUSE_WHY); and of the newest key AG_PAUSE_{SINCE,BY,REASON,FROM} (its
 # bucket) and AG_PAUSE_T (its since, epoch seconds; -1 with none)
 _ag_pause_read() {
   local b rc p since by reason
-  AG_PAUSE=none AG_PAUSE_WHY="" AG_PAUSE_SINCE="" AG_PAUSE_BY="" AG_PAUSE_REASON="" AG_PAUSE_FROM="" AG_PAUSE_T=-1
+  AG_PAUSE=none _AG_PAUSE_WHY="" AG_PAUSE_SINCE="" AG_PAUSE_BY="" _AG_PAUSE_REASON="" AG_PAUSE_FROM="" AG_PAUSE_T=-1
   _ag_kv
   for b in $AGM_PAUSE_BUCKETS; do
     rc=0
@@ -137,23 +137,23 @@ _ag_pause_read() {
     case "$rc" in
       0) ;;
       1) continue ;;
-      *) AG_PAUSE=unknown AG_PAUSE_WHY="$ANFS_KV_ERR"; return 0 ;;
+      *) AG_PAUSE=unknown _AG_PAUSE_WHY="$ANFS_KV_ERR"; return 0 ;;
     esac
     IFS=$'\t' read -r p since by reason < <(yq -p json -o tsv '[.paused, .since, .by, (.reason // "")]' <<< "$REPLY" 2>/dev/null) || p=""
     if [[ "$p" != true && "$p" != false || ! "$since" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ || -z "$by" ]]; then
-      AG_PAUSE=bad AG_PAUSE_WHY="$b's $AGM_PAUSE_KEY cannot be read" AG_PAUSE_FROM="$b"
+      AG_PAUSE=bad _AG_PAUSE_WHY="$b's $AGM_PAUSE_KEY cannot be read" AG_PAUSE_FROM="$b"
       return 0
     fi
     _am_epoch "$since"
     if (( REPLY > AG_PAUSE_T )) || { (( REPLY == AG_PAUSE_T )) && [[ "$p" == true ]]; }; then
-      AG_PAUSE_T="$REPLY" AG_PAUSE_SINCE="$since" AG_PAUSE_BY="$by" AG_PAUSE_REASON="$reason" AG_PAUSE_FROM="$b"
+      AG_PAUSE_T="$REPLY" AG_PAUSE_SINCE="$since" AG_PAUSE_BY="$by" _AG_PAUSE_REASON="$reason" AG_PAUSE_FROM="$b"
       if [[ "$p" == true ]]; then AG_PAUSE=paused; else AG_PAUSE=running; fi
     fi
   done
 }
 
 # The pause's line: since <time> by <who>: <why> (anfsd's log and dispatch.json say it so)
-_ag_pause_line() { REPLY="since $AG_PAUSE_SINCE by $AG_PAUSE_BY: ${AG_PAUSE_REASON:-paused}"; }
+_ag_pause_line() { REPLY="since $AG_PAUSE_SINCE by $AG_PAUSE_BY: ${_AG_PAUSE_REASON:-paused}"; }
 
 # Write agm's pause key (<paused> <by> <reason>), its since now or, when the newest key is not
 # older, a second after it (so it is the newest); 69 when it was not written
@@ -166,7 +166,7 @@ _ag_pause_write() {
     '.paused = (strenv(P) == "true") | .since = strenv(S) | .by = strenv(B) | .reason = strenv(R) | with(select(.reason == ""); del(.reason))')
   anfs_kv_put agm "$AGM_PAUSE_KEY" "$json" ||
     anfs_fail_next 69 "anfs bus status" "the pause not written to the bus: $ANFS_KV_ERR"
-  AG_PAUSE_SINCE="$t" AG_PAUSE_BY="$by" AG_PAUSE_REASON="$reason" AG_PAUSE_FROM=agm
+  AG_PAUSE_SINCE="$t" AG_PAUSE_BY="$by" _AG_PAUSE_REASON="$reason" AG_PAUSE_FROM=agm
 }
 
 cmd_dispatch_pause() {
@@ -183,7 +183,7 @@ cmd_dispatch_pause() {
     return
   fi
   [[ "$AG_PAUSE" != unknown ]] ||
-    anfs_fail_next 69 "anfs bus status" "the bus cannot be asked ($AG_PAUSE_WHY): nothing written (anfsd starts no headless session while it cannot read the bus)"
+    anfs_fail_next 69 "anfs bus status" "the bus cannot be asked ($_AG_PAUSE_WHY): nothing written (anfsd starts no headless session while it cannot read the bus)"
   anfs_change dispatch.pause update plan "paused, by $by: $reason (agm's bucket)"
   anfs_changes_plan "Would pause dispatch"
   _ag_pause_write true "$by" "$reason"
@@ -202,14 +202,14 @@ cmd_dispatch_resume() {
     return
   fi
   [[ "$AG_PAUSE" != unknown ]] ||
-    anfs_fail_next 69 "anfs bus status" "the bus cannot be asked ($AG_PAUSE_WHY): nothing written"
+    anfs_fail_next 69 "anfs bus status" "the bus cannot be asked ($_AG_PAUSE_WHY): nothing written"
   anfs_change dispatch.pause update plan "resumed, by $by (agm's bucket, newer than every pause)"
   anfs_changes_plan "Would resume dispatch"
   # newer than every pause key, so it holds (anfsd's watch wakes its scheduler: what waits starts,
   # the breaker's count reset); a key of anfsd's that cannot be read still holds dispatch
   _ag_pause_write false "$by" ""
   if [[ "$AG_PAUSE" == bad && "$AG_PAUSE_FROM" != agm ]]; then
-    anfs_warn "resumed in agm's bucket; $AG_PAUSE_WHY, so anfsd still starts no headless session (anfs bus nats -- kv get $AG_PAUSE_FROM $AGM_PAUSE_KEY)"
+    anfs_warn "resumed in agm's bucket; $_AG_PAUSE_WHY, so anfsd still starts no headless session (anfs bus nats -- kv get $AG_PAUSE_FROM $AGM_PAUSE_KEY)"
   fi
   anfs_change dispatch.pause update done resumed
   anfs_changes_end "Resumed dispatch" "agm dispatch pause"
@@ -227,7 +227,7 @@ cmd_dispatch_show() {
       anfs_field paused true
       anfs_field since "$AG_PAUSE_SINCE"
       anfs_field by "$AG_PAUSE_BY"
-      anfs_field reason "$AG_PAUSE_REASON" ;;
+      anfs_field reason "$_AG_PAUSE_REASON" ;;
     none)
       anfs_field status paused
       anfs_field paused true
@@ -235,7 +235,7 @@ cmd_dispatch_show() {
     *)
       anfs_field status paused
       anfs_field paused true
-      anfs_field reason "$AG_PAUSE_WHY: anfsd starts no headless session while it cannot read it (anfs bus status)" ;;
+      anfs_field reason "$_AG_PAUSE_WHY: anfsd starts no headless session while it cannot read it (anfs bus status)" ;;
   esac
   [[ -z "$AG_PAUSE_FROM" || "$AG_PAUSE" != paused ]] || anfs_field from "$AG_PAUSE_FROM"
   anfs_detail
@@ -273,7 +273,7 @@ _ag_routes_plan() {
     # shellcheck source=/dev/null
     source "$(anfs_lib_dir anfs.d/nats)/kv.sh"
   fi
-  declare -F anfs_event_host >/dev/null || source "$ANFS_LIB_DIR/events.sh"
+  declare -F anfs_event_host >/dev/null || source "$_ANFS_LIB_DIR/events.sh"
   anfs_event_host; AG_HOST="$REPLY"
   [[ -n "$AG_HOST" ]] || { AG_PLAN_WHY="no host name to key the projection by (ANFS_HOST)"; return 69; }
   # the bus asked once before anything is planned
@@ -372,7 +372,7 @@ cmd___routes() {
   local out rc=0
   # in a subshell of this agm (no agm on PATH needed): its rows and failures captured, said only
   # when it fails for another reason than the bus missing (69)
-  out=$(export ANFS_LOG=off ANFS_DRY_RUN=false; cmd_route_apply </dev/null 2>&1) || rc=$?
+  out=$(export ANFS_LOG=off _ANFS_DRY_RUN=false; cmd_route_apply </dev/null 2>&1) || rc=$?
   case "$rc" in
     0) ;;
     69) ;;

@@ -7,14 +7,14 @@ load not
 
 bats_require_minimum_version 1.5.0
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
 
 setup() {
   LIB="$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
   export HOME="$BATS_TEST_TMPDIR/home"
   mkdir -p "$HOME"
-  unset ANFS_JSON ANFS_TABLE NO_COLOR CLICOLOR CLICOLOR_FORCE FORCE_COLOR ANFS_QUIET
+  unset ANFS_JSON _ANFS_TABLE NO_COLOR CLICOLOR CLICOLOR_FORCE FORCE_COLOR ANFS_QUIET
   export ANFS_LOG=off
   # shellcheck source=/dev/null
   source "$LIB/log.sh"   # anfs_color_on: every tool sources it before table.sh
@@ -49,7 +49,7 @@ rows() {
 }
 
 @test "on a terminal: headers, then rows, columns aligned, the last one unpadded" {
-  ANFS_TABLE=aligned run anfs_table "NAME DIR NOTE" "name dir note" < <(rows)
+  _ANFS_TABLE=aligned run anfs_table "NAME DIR NOTE" "name dir note" < <(rows)
   [ "${lines[0]}" = "NAME           DIR         NOTE" ]
   [ "${lines[1]}" = "alpha          ~/spaces/a  -" ]
   [ "${lines[2]}" = 'a longer name  -           say "hi"' ]
@@ -59,21 +59,21 @@ rows() {
 @test "color: a STATUS cell needing attention, on a terminal only, the columns still aligned" {
   status_rows() { anfs_row a dirty x; anfs_row "a longer" unpushed y; anfs_row b "no upstream" z; anfs_row c clean w; }
   local red=$'\033[31m' yellow=$'\033[33m' off=$'\033[0m'
-  CLICOLOR_FORCE=1 ANFS_TABLE=aligned run anfs_table "NAME STATUS NOTE" "name status note" < <(status_rows)
+  CLICOLOR_FORCE=1 _ANFS_TABLE=aligned run anfs_table "NAME STATUS NOTE" "name status note" < <(status_rows)
   [ "${lines[0]}" = "NAME      STATUS       NOTE" ]
   [ "${lines[1]}" = "a         ${red}dirty${off}        x" ]
   [ "${lines[2]}" = "a longer  ${yellow}unpushed${off}     y" ]
   [ "${lines[3]}" = "b         ${yellow}no upstream${off}  z" ]
   [ "${lines[4]}" = "c         clean        w" ]
-  CLICOLOR_FORCE=1 ANFS_TABLE=aligned run anfs_table "NAME STATUS" "name status" < <(anfs_row a "dirty, unpushed")
+  CLICOLOR_FORCE=1 _ANFS_TABLE=aligned run anfs_table "NAME STATUS" "name status" < <(anfs_row a "dirty, unpushed")
   [ "${lines[1]}" = "a     ${red}dirty, unpushed${off}" ]
-  NO_COLOR=1 CLICOLOR_FORCE=1 ANFS_TABLE=aligned run anfs_table "NAME STATUS" "name status" < <(status_rows)
+  NO_COLOR=1 CLICOLOR_FORCE=1 _ANFS_TABLE=aligned run anfs_table "NAME STATUS" "name status" < <(status_rows)
   [[ "$output" != *$'\033'* ]]
   CLICOLOR_FORCE=1 run anfs_table "NAME STATUS" "name status" < <(status_rows)
   [[ "$output" != *$'\033'* ]]
   CLICOLOR_FORCE=1 ANFS_JSON=true run anfs_table "NAME STATUS" "name status" < <(status_rows)
   [[ "$output" != *$'\033'* ]]
-  CLICOLOR_FORCE=1 ANFS_TABLE=aligned run anfs_table "NAME STATE" "name state" < <(status_rows)
+  CLICOLOR_FORCE=1 _ANFS_TABLE=aligned run anfs_table "NAME STATE" "name state" < <(status_rows)
   [[ "$output" != *$'\033'* ]]
 }
 
@@ -111,7 +111,7 @@ rows() {
 @test "no rows: nothing as a table, [] as json" {
   run anfs_table "A" "a" < /dev/null
   [ -z "$output" ]
-  ANFS_TABLE=aligned run anfs_table "A" "a" < /dev/null
+  _ANFS_TABLE=aligned run anfs_table "A" "a" < /dev/null
   [ -z "$output" ]
   ANFS_JSON=true run anfs_table "A" "a" < /dev/null
   [ "$output" = "[]" ]
@@ -203,10 +203,10 @@ drows() {
 
 @test "a bare anfs_table: the running command's declaration; none is an error" {
   declared
-  ANFS_TABLE=aligned run anfs_table < <(drows)
+  _ANFS_TABLE=aligned run anfs_table < <(drows)
   [ "${lines[0]}" = "NAME        STATUS   PATHS" ]
   [ "${lines[1]}" = "core/web9   running  ~/a /b" ]
-  ANFS_TABLE=json run anfs_table < <(drows)
+  _ANFS_TABLE=json run anfs_table < <(drows)
   [[ "$output" == '[{"name":"core/web9","status":"running","paths":["'"$HOME"'/a","/b"],"id":"i9"},'* ]]
   CLI_COMMAND=other run anfs_table < <(drows)
   [ "$status" -eq 70 ]
@@ -218,29 +218,29 @@ drows() {
   cli_cmd tl "Typed" --table "NAME:name AHEAD:ahead# OK:ok? :n#"
   CLI_COMMAND=tl
   trows() { anfs_row a 2 yes 1.5; anfs_row b "" no ""; anfs_row c 10 "" 0; }
-  ANFS_TABLE=json run anfs_table < <(trows)
+  _ANFS_TABLE=json run anfs_table < <(trows)
   [ "$status" -eq 0 ]
   [ "$output" = '[{"name":"a","ahead":2,"ok":true,"n":1.5},{"name":"b","ahead":null,"ok":false,"n":null},{"name":"c","ahead":10,"ok":null,"n":0}]' ]
   # the text as given
-  ANFS_TABLE=tsv run anfs_table < <(trows)
+  _ANFS_TABLE=tsv run anfs_table < <(trows)
   [ "${lines[0]}" = $'a\t2\tyes' ]
   # the key's name in filters, --sort (numeric) and --columns
   [ "${CLI_TABLE_KEYS[tl]}" = "name ahead ok n" ]
   CLI_SORT=-ahead
-  ANFS_TABLE=tsv run anfs_table < <(trows)
+  _ANFS_TABLE=tsv run anfs_table < <(trows)
   [ "$(cut -f1 <<< "$output" | paste -sd' ' -)" = "c a b" ]
   CLI_SORT="" CLI_COLUMNS=ahead,name CLI_FILTER[ok]=yes
-  ANFS_TABLE=json run anfs_table < <(trows)
+  _ANFS_TABLE=json run anfs_table < <(trows)
   [ "$output" = '[{"ahead":2,"name":"a"}]' ]
   # a value that is not its type: the tool's bug, 70
   CLI_COLUMNS="" CLI_FILTER=()
-  ANFS_TABLE=json run anfs_table < <(anfs_row x two yes 1)
+  _ANFS_TABLE=json run anfs_table < <(anfs_row x two yes 1)
   [ "$status" -eq 70 ]
   [[ "$output" == *"ahead# is a number, not 'two'"* ]]
-  ANFS_TABLE=json run anfs_table < <(anfs_row x 1 maybe 1)
+  _ANFS_TABLE=json run anfs_table < <(anfs_row x 1 maybe 1)
   [ "$status" -eq 70 ]
   # named columns take the marks too
-  ANFS_TABLE=json run anfs_table "A B" "a# b?" < <(anfs_row 3 1)
+  _ANFS_TABLE=json run anfs_table "A B" "a# b?" < <(anfs_row 3 1)
   [ "$output" = '[{"a":3,"b":true}]' ]
   # a mark that is no type is refused at load
   run cli_cmd bad "Bad" --table "A:a!"
@@ -279,7 +279,7 @@ drows() {
   CLI_SORT=-status,name CLI_COLUMNS=id,name
   run anfs_table < <(drows)
   [ "$output" = $'i10\tcore/web10\ni9\tcore/web9\ni1\tdb' ]
-  ANFS_TABLE=json run anfs_table < <(drows)
+  _ANFS_TABLE=json run anfs_table < <(drows)
   [ "$output" = '[{"id":"i10","name":"core/web10"},{"id":"i9","name":"core/web9"},{"id":"i1","name":"db"}]' ]
 }
 
@@ -296,13 +296,13 @@ prows() {
 @test "pages (anfs-2osq0): all rows unless --limit; --after a page's next_cursor; {rows, next_cursor} in --json" {
   declared
   CLI_LIMIT="" CLI_AFTER=""
-  ANFS_TABLE=json run anfs_table < <(prows)
+  _ANFS_TABLE=json run anfs_table < <(prows)
   [[ "$output" == '[{"name":"n1",'* ]] && [ "$(jq length <<< "$output")" = 7 ]
   # page by page in the command's order (no key: the cursor's row found by its first column)
   local got="" cur="" n=0 out
   while :; do
     CLI_LIMIT=3 CLI_AFTER="$cur"
-    out=$(ANFS_TABLE=json anfs_table < <(prows))
+    out=$(_ANFS_TABLE=json anfs_table < <(prows))
     got+="$(jq -r '[.rows[].name] | join(",")' <<< "$out"),"
     cur=$(jq -r '.next_cursor // empty' <<< "$out")
     n=$(( n + 1 ))
@@ -311,28 +311,28 @@ prows() {
   [ "$n" = 3 ] && [ "${got%,}" = "n1,n2,n3,n4,n5,n6,n7" ]
   # the filters first, then the page
   CLI_FILTER[status]=stopped CLI_LIMIT=2 CLI_AFTER=""
-  out=$(ANFS_TABLE=json anfs_table < <(prows))
+  out=$(_ANFS_TABLE=json anfs_table < <(prows))
   [ "$(jq -c '[.rows[].name]' <<< "$out")" = '["n2","n4"]' ]
   CLI_AFTER=$(jq -r .next_cursor <<< "$out") CLI_LIMIT=""
-  [ "$(ANFS_TABLE=json anfs_table < <(prows) | jq -c '[.rows[].name]')" = '["n6"]' ]
+  [ "$(_ANFS_TABLE=json anfs_table < <(prows) | jq -c '[.rows[].name]')" = '["n6"]' ]
   # --sort: its order, a tie broken by the first column; its cursor refused in another order
   CLI_FILTER=() CLI_SORT=-status CLI_LIMIT=4 CLI_AFTER=""
-  out=$(ANFS_TABLE=json anfs_table < <(prows))
+  out=$(_ANFS_TABLE=json anfs_table < <(prows))
   [ "$(jq -c '[.rows[].name]' <<< "$out")" = '["n2","n4","n6","n1"]' ]
   CLI_AFTER=$(jq -r .next_cursor <<< "$out")
-  [ "$(ANFS_TABLE=json anfs_table < <(prows) | jq -c '[.rows[].name]')" = '["n3","n5","n7"]' ]
+  [ "$(_ANFS_TABLE=json anfs_table < <(prows) | jq -c '[.rows[].name]')" = '["n3","n5","n7"]' ]
   CLI_SORT=""
   run anfs_table < <(prows)
   [ "$status" -eq 64 ] && [[ "$output" == *"not a cursor of this list in this order"* ]]
-  # ANFS_LIST_ORDER: the rows in a key's order (an index's ORDER BY): after the cursor's key and id,
+  # _ANFS_LIST_ORDER: the rows in a key's order (an index's ORDER BY): after the cursor's key and id,
   # so a row gone before it or after it moves nothing
-  ANFS_LIST_ORDER=paths CLI_LIMIT=3 CLI_AFTER=""
-  out=$(ANFS_TABLE=json anfs_table < <(prows))
+  _ANFS_LIST_ORDER=paths CLI_LIMIT=3 CLI_AFTER=""
+  out=$(_ANFS_TABLE=json anfs_table < <(prows))
   CLI_AFTER=$(jq -r .next_cursor <<< "$out")
-  [ "$(ANFS_TABLE=json anfs_table < <(prows | grep -v -e '^n2' -e '^n4') | jq -c '[.rows[].name]')" = '["n5","n6","n7"]' ]
+  [ "$(_ANFS_TABLE=json anfs_table < <(prows | grep -v -e '^n2' -e '^n4') | jq -c '[.rows[].name]')" = '["n5","n6","n7"]' ]
   # the cursor's row gone, in the command's order: a usage error
-  ANFS_LIST_ORDER="" CLI_AFTER=""
-  out=$(ANFS_TABLE=json anfs_table < <(prows))
+  _ANFS_LIST_ORDER="" CLI_AFTER=""
+  out=$(_ANFS_TABLE=json anfs_table < <(prows))
   CLI_AFTER=$(jq -r .next_cursor <<< "$out")
   run anfs_table < <(prows | grep -v '^n3')
   [ "$status" -eq 64 ] && [[ "$output" == *"no longer in the list"* ]]
@@ -341,31 +341,31 @@ prows() {
   run --separate-stderr anfs_table < <(prows)
   [ "${#lines[@]}" -eq 3 ] && [[ "$stderr" == "next: t ls … --after "* ]]
   CLI_FILTER[status]=none
-  [ "$(ANFS_TABLE=json anfs_table < <(prows))" = '{"rows":[],"total":0,"offset":0}' ]
+  [ "$(_ANFS_TABLE=json anfs_table < <(prows))" = '{"rows":[],"total":0,"offset":0}' ]
 }
 
 @test "pages by --offset (anfs-gptfs Q18): the rows after the first N, the total the filters match, the offset in --json" {
   declared
   CLI_LIMIT=3 CLI_AFTER="" CLI_OFFSET=""
-  out=$(ANFS_TABLE=json anfs_table < <(prows))
+  out=$(_ANFS_TABLE=json anfs_table < <(prows))
   [ "$(jq -c '[[.rows[].name], .total, .offset, (.next_cursor | length > 0)]' <<< "$out")" = '[["n1","n2","n3"],7,0,true]' ]
   CLI_OFFSET=3
-  out=$(ANFS_TABLE=json anfs_table < <(prows))
+  out=$(_ANFS_TABLE=json anfs_table < <(prows))
   [ "$(jq -c '[[.rows[].name], .total, .offset]' <<< "$out")" = '[["n4","n5","n6"],7,3]' ]
   # the next_cursor of an offset page is the one --after takes
   local cur
   cur=$(jq -r .next_cursor <<< "$out")
   CLI_OFFSET="" CLI_AFTER="$cur"
-  out=$(ANFS_TABLE=json anfs_table < <(prows))
+  out=$(_ANFS_TABLE=json anfs_table < <(prows))
   [ "$(jq -c '[[.rows[].name], .total, has("offset")]' <<< "$out")" = '[["n7"],7,false]' ]
   # the last page has no next_cursor; past the end, no rows (the total still says how many)
   CLI_AFTER="" CLI_OFFSET=6
-  [ "$(ANFS_TABLE=json anfs_table < <(prows) | jq -c '[[.rows[].name], .total, has("next_cursor")]')" = '[["n7"],7,false]' ]
+  [ "$(_ANFS_TABLE=json anfs_table < <(prows) | jq -c '[[.rows[].name], .total, has("next_cursor")]')" = '[["n7"],7,false]' ]
   CLI_OFFSET=40
-  [ "$(ANFS_TABLE=json anfs_table < <(prows))" = '{"rows":[],"total":7,"offset":40}' ]
+  [ "$(_ANFS_TABLE=json anfs_table < <(prows))" = '{"rows":[],"total":7,"offset":40}' ]
   # after the filters and the sort; --offset alone: every row after the first N
   CLI_FILTER[status]=stopped CLI_SORT=-name CLI_OFFSET=1 CLI_LIMIT=""
-  [ "$(ANFS_TABLE=json anfs_table < <(prows) | jq -c '[[.rows[].name], .total]')" = '[["n4","n2"],3]' ]
+  [ "$(_ANFS_TABLE=json anfs_table < <(prows) | jq -c '[[.rows[].name], .total]')" = '[["n4","n2"],3]' ]
   # piped: the next page's flag is the next offset
   CLI_FILTER=() CLI_SORT="" CLI_OFFSET=2 CLI_LIMIT=2
   run --separate-stderr anfs_table < <(prows)
@@ -380,10 +380,10 @@ prows() {
   CLI_FILTER[status]=stopped CLI_LIMIT=2 CLI_AFTER=""
   # filtered by the command: anfs_table pages what it was given
   anfs_list_filtered
-  [ "$(ANFS_TABLE=json anfs_table < <(prows) | jq -c '[.rows[].name]')" = '["n1","n2"]' ]
+  [ "$(_ANFS_TABLE=json anfs_table < <(prows) | jq -c '[.rows[].name]')" = '["n1","n2"]' ]
   # paged by the command: printed as given, with its next cursor
   anfs_list_paged abcd
-  [ "$(ANFS_TABLE=json anfs_table < <(prows) | jq -c '[(.rows | length), .next_cursor]')" = '[7,"abcd"]' ]
+  [ "$(_ANFS_TABLE=json anfs_table < <(prows) | jq -c '[(.rows | length), .next_cursor]')" = '[7,"abcd"]' ]
   [ "$(anfs_list_page_json '[1,2]')" = '{"rows":[1,2],"offset":0,"next_cursor":"abcd"}' ]
   CLI_LIMIT=""
   [ "$(anfs_list_page_json '[1,2]')" = '[1,2]' ]
@@ -474,10 +474,10 @@ SH
 @test "anfs_list_completing: true only while completion runs the list" {
   declared
   not anfs_list_completing
-  ANFS_LIST_COMPLETING=1 anfs_list_completing
+  _ANFS_LIST_COMPLETING=1 anfs_list_completing
 }
 
-@test "the cache: written by a bare table with no pattern and no filter, never with ANFS_TABLE_NOCACHE" {
+@test "the cache: written by a bare table with no pattern and no filter, never with _ANFS_TABLE_NOCACHE" {
   declared
   local f="$XDG_CACHE_HOME/anfs/lists/t/ls.tsv"
   anfs_table < <(drows) > /dev/null
@@ -487,7 +487,7 @@ SH
   anfs_table < <(drows) > /dev/null
   [ ! -e "$f" ]
   CLI_PATTERNS=()
-  ANFS_TABLE_NOCACHE=1 anfs_table < <(drows) > /dev/null
+  _ANFS_TABLE_NOCACHE=1 anfs_table < <(drows) > /dev/null
   [ ! -e "$f" ]
   anfs_table "A B" "a b" < <(drows) > /dev/null
   [ ! -e "$f" ]
@@ -507,16 +507,16 @@ SH
 @test "fit: on a terminal, rows wider than it cut the last column with …; piped and --json never" {
   long="a description that runs on and on, far past the width of any terminal a person has"
   rows() { anfs_row one ok "$long"; anfs_row two outdated short; }
-  run bash -c "source '$LIB/table.sh'; $(declare -f rows); long='$long'; rows | ANFS_TABLE=aligned ANFS_TABLE_WIDTH=40 anfs_table 'NAME STATUS DESCRIPTION' 'name status description'"
+  run bash -c "source '$LIB/table.sh'; $(declare -f rows); long='$long'; rows | _ANFS_TABLE=aligned _ANFS_TABLE_WIDTH=40 anfs_table 'NAME STATUS DESCRIPTION' 'name status description'"
   [ "${lines[0]}" = "NAME  STATUS    DESCRIPTION" ]
   [ "${lines[1]}" = "one   ok        a description that runs…" ]
   [ "${lines[2]}" = "two   outdated  short" ]
   local l
   for l in "${lines[@]}"; do [ "${#l}" -le 40 ]; done
-  run bash -c "source '$LIB/table.sh'; $(declare -f rows); long='$long'; rows | ANFS_TABLE=tsv ANFS_TABLE_WIDTH=40 anfs_table 'NAME STATUS DESCRIPTION' 'name status description'"
+  run bash -c "source '$LIB/table.sh'; $(declare -f rows); long='$long'; rows | _ANFS_TABLE=tsv _ANFS_TABLE_WIDTH=40 anfs_table 'NAME STATUS DESCRIPTION' 'name status description'"
   [[ "${lines[0]}" == *"any terminal a person has" ]]
-  # ANFS_TABLE_FLEX names the column to cut
-  run bash -c "source '$LIB/table.sh'; anfs_row '$long' one | ANFS_TABLE=aligned ANFS_TABLE_WIDTH=40 ANFS_TABLE_FLEX=NAME anfs_table 'DESCRIPTION NAME' 'description name'"
+  # _ANFS_TABLE_FLEX names the column to cut
+  run bash -c "source '$LIB/table.sh'; anfs_row '$long' one | _ANFS_TABLE=aligned _ANFS_TABLE_WIDTH=40 _ANFS_TABLE_FLEX=NAME anfs_table 'DESCRIPTION NAME' 'description name'"
   [[ "${lines[1]}" == *"any terminal a person has  one" ]]
 }
 
@@ -534,13 +534,13 @@ cli_standard
 cli_dispatch "\$@"
 SH
   chmod +x "$BATS_TEST_TMPDIR/e"
-  ANFS_TABLE=aligned run --separate-stderr "$BATS_TEST_TMPDIR/e" list
+  _ANFS_TABLE=aligned run --separate-stderr "$BATS_TEST_TMPDIR/e" list
   [ "$status" -eq 0 ]
   [ -z "$output" ]
   [ "$stderr" = "demo: no packages" ]
-  ANFS_TABLE=aligned run --separate-stderr "$BATS_TEST_TMPDIR/e" list 'x*'
+  _ANFS_TABLE=aligned run --separate-stderr "$BATS_TEST_TMPDIR/e" list 'x*'
   [ "$stderr" = "demo: no packages match" ]
-  ANFS_TABLE=aligned ANFS_TABLE_EMPTY="no packages installed" ANFS_TABLE_EMPTY_NEXT="demo list --all" \
+  _ANFS_TABLE=aligned _ANFS_TABLE_EMPTY="no packages installed" _ANFS_TABLE_EMPTY_NEXT="demo list --all" \
     run --separate-stderr "$BATS_TEST_TMPDIR/e" list
   [ "$stderr" = $'demo: no packages installed\nnext: demo list --all' ]
   run "$BATS_TEST_TMPDIR/e" list

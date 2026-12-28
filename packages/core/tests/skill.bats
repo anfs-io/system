@@ -4,8 +4,8 @@
 # npx is one that fails, so a call through npx is a failure (anfs-etut4).
 # Run: bats packages/core/tests/skill.bats
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
 load not  # not <command>: tests/not.bash
 
 setup() {
@@ -13,7 +13,7 @@ setup() {
   T="$BATS_TEST_TMPDIR"
   export HOME="$T/home"
   export XDG_STATE_HOME="$HOME/.local/state" ANFS_LOG=off
-  unset PPM_STATE_HOME ANFS_DATA_HOME XDG_DATA_HOME XDG_CONFIG_HOME
+  unset ANFS_PPM_STATE_HOME ANFS_DATA_HOME XDG_DATA_HOME XDG_CONFIG_HOME
   mkdir -p "$HOME" "$T/bin"
   cat > "$T/bin/skills" <<'STUB'
 #!/usr/bin/env bash
@@ -218,7 +218,7 @@ src() {
 sk() { mkdir -p "$T/srcs/$1/skills/$2"; echo s > "$T/srcs/$1/skills/$2/SKILL.md"; }
 addr_lib() {
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
-  unset ANFS_CONFIG_HOME ANFS_SOURCES_HOME
+  unset ANFS_CONFIG_HOME _ANFS_SOURCES_DIR
   source "$LIB/paths.sh"
   source "$LIB/sources.sh"
   source "$LIB/resolve.sh"

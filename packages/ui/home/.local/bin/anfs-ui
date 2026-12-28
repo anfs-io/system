@@ -51,15 +51,15 @@ source "$_anfs_lib/bash.sh"
 source "$_anfs_lib/paths.sh"
 for _lib in log cli table detail config service; do
   # shellcheck source=/dev/null
-  source "$ANFS_LIB_DIR/$_lib.sh"
+  source "$_ANFS_LIB_DIR/$_lib.sh"
 done
 unset _lib
 
 anfs_tool_paths anfs-ui
 
 # The tool is anfs ui, a door's sub-tool (anfs-gptfs: methods anfs.ui.*, as anfs.bus.*); its
-# settings' name is anfs-ui (~/.config/anfs/tools/anfs-ui: CLI_SETTINGS)
-CLI_TOOL="anfs ui" CLI_SETTINGS=anfs-ui
+# settings' name is anfs-ui (~/.config/anfs/tools/anfs-ui: _CLI_SETTINGS)
+CLI_TOOL="anfs ui" _CLI_SETTINGS=anfs-ui
 CLI_DESCRIPTION="anfs's dashboard: core's app, its plugins and collections, as a service of yours"
 CLI_COMMON="status restart logs plugin collection"
 
@@ -135,11 +135,11 @@ _ui_bin() {
   [[ -n "$REPLY" ]] || { _ui_self; }
 }
 
-# The app's directory into REPLY: ANFS_UI_APP (a checkout's, a job's), else the package's source's
+# The app's directory into REPLY: _ANFS_UI_APP (a checkout's, a job's), else the package's source's
 # containers/ui (the Roda app stays there while the container way is on hold, one copy that both
 # ways run: anfs-0ha10, the agent's choice); 1 when there is none
 _ui_app() {
-  local d="${ANFS_UI_APP:-}"
+  local d="${_ANFS_UI_APP:-}"
   if [[ -z "$d" ]]; then
     _ui_self
     d="${REPLY%/home/.local/bin/anfs-ui}/../../containers/ui"
@@ -153,7 +153,7 @@ _ui_app() {
 _ui_ruby() {
   local p
   if [[ -n "${ANFS_UI_RUBY:-}" ]]; then REPLY="$ANFS_UI_RUBY"; [[ -x "$REPLY" ]]; return; fi
-  for p in ${ANFS_UI_BREW_PREFIXES:-/opt/homebrew /home/linuxbrew/.linuxbrew}; do
+  for p in ${_ANFS_UI_BREW_PREFIXES:-/opt/homebrew /home/linuxbrew/.linuxbrew}; do
     REPLY="$p/opt/ruby/bin/ruby"
     [[ -x "$REPLY" ]] && return 0
   done
@@ -176,7 +176,7 @@ _ui_url() { REPLY="http://${ANFS_UI_BIND:-127.0.0.1}:${ANFS_UI_PORT:-9292}"; }
 # Whether the app answers its heartbeat (/up)
 _ui_answers() {
   _ui_url
-  curl -fsS -m "${ANFS_UI_UP_TIMEOUT:-2}" -o /dev/null "$REPLY/up" 2>/dev/null
+  curl -fsS -m "${_ANFS_UI_UP_TIMEOUT:-2}" -o /dev/null "$REPLY/up" 2>/dev/null
 }
 
 _ui_need() {
@@ -328,7 +328,7 @@ _ui_plugin_rows() {
 cmd_plugin_list() {
   local pkg
   _ui_plugin_rows
-  ANFS_TABLE_EMPTY="no ui plugins installed" ANFS_TABLE_EMPTY_NEXT="ppm list --all --meta ui.plugin" \
+  _ANFS_TABLE_EMPTY="no ui plugins installed" _ANFS_TABLE_EMPTY_NEXT="ppm list --all --meta ui.plugin" \
     anfs_table < <(for pkg in "${UI_PLUGINS[@]}"; do
       anfs_row "$pkg" "${UI_PLUGIN_LAYER[$pkg]}" "${UI_PLUGIN_DIR[$pkg]}" "${UI_PLUGIN_COL[$pkg]}"
     done)
@@ -361,7 +361,7 @@ cmd_collection_show() {
 cmd_collection_list() {
   local key
   _ui_collection_rows
-  ANFS_TABLE_EMPTY="no collections installed (a layer's door package declares one: anfs/core, anfs/agents, anfs/fleet)" \
+  _ANFS_TABLE_EMPTY="no collections installed (a layer's door package declares one: anfs/core, anfs/agents, anfs/fleet)" \
     anfs_table < <(for key in "${UI_COLLECTIONS[@]}"; do
       anfs_row "$key" "${UI_COL_LABEL[$key]}" "${UI_COL_DOOR[$key]}" "${UI_COL_LAYERS[$key]}" \
         "${UI_COL_ORDER[$key]}" "${UI_COL_ICON[$key]}" "${UI_COL_DASHBOARD[$key]}"
@@ -369,8 +369,8 @@ cmd_collection_list() {
 }
 
 # What the app is told of the collections, as JSON in its environment (Anfs::Collections.from_env):
-# ANFS_UI_COLLECTIONS, `collection list --json`'s rows; ANFS_UI_PLUGIN_ROWS, `plugin list --json`'s;
-# ANFS_UI_MEMBERS, every installed package's collection ({"anfs/wsm": "agents"}: a kind's tool's,
+# _ANFS_UI_COLLECTIONS, `collection list --json`'s rows; _ANFS_UI_PLUGIN_ROWS, `plugin list --json`'s;
+# _ANFS_UI_MEMBERS, every installed package's collection ({"anfs/wsm": "agents"}: a kind's tool's,
 # for the menu). After _ui_plugin_rows.
 _ui_json_env() {
   local key pkg col rows="" plugins="" members=""
@@ -391,7 +391,7 @@ _ui_json_env() {
     [[ -n "$col" && "$pkg" =~ ^[A-Za-z0-9._/-]+$ ]] || continue
     members+="${members:+,}\"$pkg\":\"$col\""
   done
-  export ANFS_UI_COLLECTIONS="[$rows]" ANFS_UI_PLUGIN_ROWS="[$plugins]" ANFS_UI_MEMBERS="{$members}"
+  export _ANFS_UI_COLLECTIONS="[$rows]" _ANFS_UI_PLUGIN_ROWS="[$plugins]" _ANFS_UI_MEMBERS="{$members}"
 }
 
 # --- the service's program, and the package's hooks ---------------------------------------------
@@ -413,12 +413,12 @@ _ui_bundle() {
 }
 
 # The service's program: the app in the foreground, on its Ruby and bundle, with its settings and
-# its plugins (the installed packages', as `anfs ui plugin list` lists them, in ANFS_UI_PLUGINS)
+# its plugins (the installed packages', as `anfs ui plugin list` lists them, in _ANFS_UI_PLUGINS)
 cmd___serve() {
   # launchd and systemd start it with no LANG: Ruby would read text as ASCII (anfs-0ha10)
   export LANG="${LANG:-en_US.UTF-8}" LC_ALL="${LC_ALL:-${LANG:-en_US.UTF-8}}"
   local app ruby pkg dirs=""
-  _ui_app || anfs_fail 69 "no app at $(anfs_display "$REPLY") (ANFS_UI_APP, or the source's containers/ui)"
+  _ui_app || anfs_fail 69 "no app at $(anfs_display "$REPLY") (_ANFS_UI_APP, or the source's containers/ui)"
   app="$REPLY"
   _ui_ruby || anfs_fail 69 "no Ruby for the dashboard: brew install ruby (ppm install -r anfs/ui), or set ANFS_UI_RUBY"
   ruby="$REPLY"
@@ -428,7 +428,7 @@ cmd___serve() {
     [[ -z "${UI_PLUGIN_DIR[$pkg]}" ]] || dirs+="${dirs:+:}${UI_PLUGIN_DIR[$pkg]}"
   done
   _ui_json_env
-  export ANFS_UI_PLUGINS="$dirs" ANFS_UI_NATIVE=1 RACK_ENV="${ANFS_UI_RACK_ENV:-production}" \
+  export _ANFS_UI_PLUGINS="$dirs" _ANFS_UI_NATIVE=1 RACK_ENV="${_ANFS_UI_RACK_ENV:-production}" \
     HOST="${ANFS_UI_BIND:-127.0.0.1}" PORT="${ANFS_UI_PORT:-9292}" \
     ANFS_UI_BIND="${ANFS_UI_BIND:-127.0.0.1}" ANFS_UI_PORT="${ANFS_UI_PORT:-9292}" \
     ANFS_UI_HOSTS="${ANFS_UI_HOSTS:-}" ANFS_UI_WRITERS="${ANFS_UI_WRITERS:-}" \

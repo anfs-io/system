@@ -14,11 +14,11 @@ setup() {
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
   unset ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_STATE_HOME ANFS_CACHE_HOME
-  unset PCM_CONFIG_HOME PCM_DATA_HOME PCM_STATE_HOME PCM_CACHE_HOME
-  unset ANFS_JOB ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
+  unset ANFS_PCM_CONFIG_HOME ANFS_PCM_DATA_HOME ANFS_PCM_STATE_HOME ANFS_PCM_CACHE_HOME
+  unset ANFS_JOB ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
   unset ANFS_UPDATE_CACHE_DURATION ANFS_QUIET_SKIPPED_REPOS ANFS_SKILLS_CLI_VERSION
   unset HOMEBREW_NO_AUTO_UPDATE HOMEBREW_NO_ENV_HINTS
-  unset PCM_HEALTH_TIMEOUT PCM_SHARED_NETWORK PCM_COMPOSE PCM_MACHINE_MEMORY PCM_ATTACHED_SERVICES
+  unset ANFS_PCM_HEALTH_TIMEOUT ANFS_PCM_SHARED_NETWORK ANFS_PCM_COMPOSE ANFS_PCM_MACHINE_MEMORY ANFS_PCM_ATTACHED_SERVICES
   mkdir -p "$XDG_CONFIG_HOME/anfs" "$XDG_CONFIG_HOME/anfs/tools/pcm"
 }
 
@@ -65,7 +65,7 @@ EOF
 }
 
 @test "anfs_conf_files: local first, under the tool's config directory, which an env var moves" {
-  in_paths 'anfs_conf_files; anfs_conf_files pcm; PCM_CONFIG_HOME=/elsewhere anfs_conf_files pcm; anfs_conf_files acme-tool'
+  in_paths 'anfs_conf_files; anfs_conf_files pcm; ANFS_PCM_CONFIG_HOME=/elsewhere anfs_conf_files pcm; anfs_conf_files acme-tool'
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "$HOME/.config/anfs/anfs.local.env" ]
   [ "${lines[1]}" = "$HOME/.config/anfs/anfs.env" ]
@@ -77,18 +77,18 @@ EOF
 }
 
 @test "anfs_conf_env_only: the XDG kinds' homes and the job switch" {
-  in_paths 'for n in ANFS_JOB ANFS_JOB_TMP PCM_CONFIG_HOME ANFS_DATA_HOME TSM_STATE_HOME X_CACHE_HOME \
-    PCM_VOLUMES_HOME ANFS_JOB_NAME PCM_HEALTH_TIMEOUT; do anfs_conf_env_only "$n" && echo "$n yes" || echo "$n no"; done'
+  in_paths 'for n in ANFS_JOB ANFS_JOB_TMP_DIR ANFS_PCM_CONFIG_HOME ANFS_DATA_HOME ANFS_TSM_STATE_HOME ANFS_X_CACHE_HOME \
+    ANFS_PCM_VOLUMES_DIR ANFS_JOB_NAME ANFS_PCM_HEALTH_TIMEOUT; do anfs_conf_env_only "$n" && echo "$n yes" || echo "$n no"; done'
   [ "$status" -eq 0 ]
   [ "$output" = "ANFS_JOB yes
-ANFS_JOB_TMP yes
-PCM_CONFIG_HOME yes
+ANFS_JOB_TMP_DIR yes
+ANFS_PCM_CONFIG_HOME yes
 ANFS_DATA_HOME yes
-TSM_STATE_HOME yes
-X_CACHE_HOME yes
-PCM_VOLUMES_HOME no
+ANFS_TSM_STATE_HOME yes
+ANFS_X_CACHE_HOME yes
+ANFS_PCM_VOLUMES_DIR no
 ANFS_JOB_NAME no
-PCM_HEALTH_TIMEOUT no" ]
+ANFS_PCM_HEALTH_TIMEOUT no" ]
 }
 
 @test "sourcing paths.sh loads anfs.local.env over anfs.env, and exports them" {
@@ -115,52 +115,52 @@ PCM_HEALTH_TIMEOUT no" ]
 }
 
 @test "anfs_tool_paths pcm loads pcm.local.env over pcm.env; the environment beats both" {
-  printf 'PCM_HEALTH_TIMEOUT=200\n' > "$XDG_CONFIG_HOME/anfs/tools/pcm/pcm.local.env"
-  printf 'PCM_HEALTH_TIMEOUT=120\nPCM_SHARED_NETWORK=net\n#PCM_COMPOSE="podman compose"\n' > "$XDG_CONFIG_HOME/anfs/tools/pcm/pcm.env"
-  in_paths 'anfs_tool_paths pcm; echo "$PCM_CONFIG_HOME $PCM_HEALTH_TIMEOUT $PCM_SHARED_NETWORK ${PCM_COMPOSE-unset}"'
+  printf 'ANFS_PCM_HEALTH_TIMEOUT=200\n' > "$XDG_CONFIG_HOME/anfs/tools/pcm/pcm.local.env"
+  printf 'ANFS_PCM_HEALTH_TIMEOUT=120\nANFS_PCM_SHARED_NETWORK=net\n#ANFS_PCM_COMPOSE="podman compose"\n' > "$XDG_CONFIG_HOME/anfs/tools/pcm/pcm.env"
+  in_paths 'anfs_tool_paths pcm; echo "$ANFS_PCM_CONFIG_HOME $ANFS_PCM_HEALTH_TIMEOUT $ANFS_PCM_SHARED_NETWORK ${ANFS_PCM_COMPOSE-unset}"'
   [ "$status" -eq 0 ]
   [ "$output" = "$HOME/.config/anfs/tools/pcm 200 net unset" ]
-  PCM_HEALTH_TIMEOUT=300 in_paths 'anfs_tool_paths pcm; echo "$PCM_HEALTH_TIMEOUT"'
+  ANFS_PCM_HEALTH_TIMEOUT=300 in_paths 'anfs_tool_paths pcm; echo "$ANFS_PCM_HEALTH_TIMEOUT"'
   [ "$output" = "300" ]
 }
 
-@test "a PCM_CONFIG_HOME set in the environment moves pcm's files" {
+@test "a ANFS_PCM_CONFIG_HOME set in the environment moves pcm's files" {
   mkdir -p "$BATS_TEST_TMPDIR/other"
-  printf 'PCM_HEALTH_TIMEOUT=200\n' > "$XDG_CONFIG_HOME/anfs/tools/pcm/pcm.local.env"
-  printf 'PCM_HEALTH_TIMEOUT=7\n' > "$BATS_TEST_TMPDIR/other/pcm.env"
-  PCM_CONFIG_HOME="$BATS_TEST_TMPDIR/other" in_paths 'anfs_tool_paths pcm; echo "$PCM_HEALTH_TIMEOUT"'
+  printf 'ANFS_PCM_HEALTH_TIMEOUT=200\n' > "$XDG_CONFIG_HOME/anfs/tools/pcm/pcm.local.env"
+  printf 'ANFS_PCM_HEALTH_TIMEOUT=7\n' > "$BATS_TEST_TMPDIR/other/pcm.env"
+  ANFS_PCM_CONFIG_HOME="$BATS_TEST_TMPDIR/other" in_paths 'anfs_tool_paths pcm; echo "$ANFS_PCM_HEALTH_TIMEOUT"'
   [ "$output" = "7" ]
 }
 
 @test "a tool whose directory does not exist loads nothing and fails nothing" {
-  in_paths 'anfs_tool_paths nothere; echo "ok $NOTHERE_CONFIG_HOME"'
+  in_paths 'anfs_tool_paths nothere; echo "ok $ANFS_NOTHERE_CONFIG_HOME"'
   [ "$status" -eq 0 ]
   [ "$output" = "ok $HOME/.config/anfs/tools/nothere" ]
 }
 
 @test "a second call loads nothing new" {
-  printf 'PCM_HEALTH_TIMEOUT=200\n' > "$XDG_CONFIG_HOME/anfs/tools/pcm/pcm.env"
-  in_paths 'anfs_tool_paths pcm; printf "PCM_HEALTH_TIMEOUT=9\n" > "$PCM_CONFIG_HOME/pcm.local.env"; anfs_load_conf pcm; echo "$PCM_HEALTH_TIMEOUT"'
+  printf 'ANFS_PCM_HEALTH_TIMEOUT=200\n' > "$XDG_CONFIG_HOME/anfs/tools/pcm/pcm.env"
+  in_paths 'anfs_tool_paths pcm; printf "ANFS_PCM_HEALTH_TIMEOUT=9\n" > "$ANFS_PCM_CONFIG_HOME/pcm.local.env"; anfs_load_conf pcm; echo "$ANFS_PCM_HEALTH_TIMEOUT"'
   [ "$output" = "200" ]
 }
 
 @test "ANFS_JOB and a *_HOME in a file are not exported, and each warns once" {
-  printf 'ANFS_JOB=job\nANFS_JOB_TMP=/w\nANFS_UPDATE_CACHE_DURATION=1\n' > "$XDG_CONFIG_HOME/anfs/anfs.env"
-  printf 'PCM_CONFIG_HOME=/x\nPCM_DATA_HOME=/y\nPCM_HEALTH_TIMEOUT=3\n' > "$XDG_CONFIG_HOME/anfs/tools/pcm/pcm.env"
-  in_paths 'anfs_tool_paths pcm; echo "${ANFS_JOB-unset} ${ANFS_JOB_TMP-unset} $ANFS_UPDATE_CACHE_DURATION $PCM_CONFIG_HOME $PCM_DATA_HOME $PCM_HEALTH_TIMEOUT"'
+  printf 'ANFS_JOB=job\nANFS_JOB_TMP_DIR=/w\nANFS_UPDATE_CACHE_DURATION=1\n' > "$XDG_CONFIG_HOME/anfs/anfs.env"
+  printf 'ANFS_PCM_CONFIG_HOME=/x\nANFS_PCM_DATA_HOME=/y\nANFS_PCM_HEALTH_TIMEOUT=3\n' > "$XDG_CONFIG_HOME/anfs/tools/pcm/pcm.env"
+  in_paths 'anfs_tool_paths pcm; echo "${ANFS_JOB-unset} ${ANFS_JOB_TMP_DIR-unset} $ANFS_UPDATE_CACHE_DURATION $ANFS_PCM_CONFIG_HOME $ANFS_PCM_DATA_HOME $ANFS_PCM_HEALTH_TIMEOUT"'
   [ "$status" -eq 0 ]
   [ "${lines[-1]}" = "unset unset 1 $HOME/.config/anfs/tools/pcm $HOME/.local/share/anfs/tools/pcm 3" ]
   [ "$(grep -c 'anfs: ~/.config/anfs/anfs.env: ANFS_JOB is read from the environment only' <<< "$output")" -eq 1 ]
-  [ "$(grep -c 'ANFS_JOB_TMP is read from the environment only' <<< "$output")" -eq 1 ]
-  [ "$(grep -c 'anfs: ~/.config/anfs/tools/pcm/pcm.env: PCM_CONFIG_HOME is read from the environment only' <<< "$output")" -eq 1 ]
-  [ "$(grep -c 'PCM_DATA_HOME is read from the environment only' <<< "$output")" -eq 1 ]
+  [ "$(grep -c 'ANFS_JOB_TMP_DIR is read from the environment only' <<< "$output")" -eq 1 ]
+  [ "$(grep -c 'anfs: ~/.config/anfs/tools/pcm/pcm.env: ANFS_PCM_CONFIG_HOME is read from the environment only' <<< "$output")" -eq 1 ]
+  [ "$(grep -c 'ANFS_PCM_DATA_HOME is read from the environment only' <<< "$output")" -eq 1 ]
 }
 
-@test "the encapsulation: with only anfs's files, anfs_tool_paths pcm sets no PCM_* setting" {
+@test "the encapsulation: with only anfs's files, anfs_tool_paths pcm sets no ANFS_PCM_* setting" {
   # what core/anfs ships, as installed; core/pcm is not, so ~/.config/anfs/tools/pcm has nothing
   cp "$LIB/../../../packages/core/home/.config/anfs/anfs.env" "$XDG_CONFIG_HOME/anfs/anfs.env"
   rmdir "$XDG_CONFIG_HOME/anfs/tools/pcm"
-  # a clean environment: a job's run exports PMM_SOCK_DIR and PMM_SSH_PORT_BASE
+  # a clean environment: a job's run exports _PMM_SOCK_DIR and ANFS_PMM_SSH_PORT_BASE
   run env -i ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$PATH" "$BASH" -c 'set -euo pipefail; source "$1/paths.sh"; eval "$2"' _ "$LIB" \
     'anfs_tool_paths pcm; anfs_tool_paths pmm; compgen -e | grep -E "^(PCM|PMM)_" | grep -vE "_(CONFIG|DATA|STATE|CACHE)_HOME$" || echo none; echo "$ANFS_UPDATE_CACHE_DURATION"'
   [ "$status" -eq 0 ]
@@ -203,13 +203,13 @@ x~/" ]
 }
 
 @test "anfs_conf_value: one setting of a tool not loaded, the environment then local then shipped; no fork, nothing exported" {
-  printf 'PCM_HEALTH_TIMEOUT=200\n' > "$XDG_CONFIG_HOME/anfs/tools/pcm/pcm.local.env"
-  printf 'PCM_HEALTH_TIMEOUT=120\nPCM_SHARED_NETWORK="~/net"\n#PCM_COMPOSE="podman compose"\n' > "$XDG_CONFIG_HOME/anfs/tools/pcm/pcm.env"
-  in_paths 'anfs_conf_value pcm PCM_HEALTH_TIMEOUT; echo "$?:$REPLY"
-    anfs_conf_value pcm PCM_SHARED_NETWORK; echo "$?:$REPLY"
-    anfs_conf_value pcm PCM_COMPOSE || echo "1:$REPLY"
+  printf 'ANFS_PCM_HEALTH_TIMEOUT=200\n' > "$XDG_CONFIG_HOME/anfs/tools/pcm/pcm.local.env"
+  printf 'ANFS_PCM_HEALTH_TIMEOUT=120\nANFS_PCM_SHARED_NETWORK="~/net"\n#ANFS_PCM_COMPOSE="podman compose"\n' > "$XDG_CONFIG_HOME/anfs/tools/pcm/pcm.env"
+  in_paths 'anfs_conf_value pcm ANFS_PCM_HEALTH_TIMEOUT; echo "$?:$REPLY"
+    anfs_conf_value pcm ANFS_PCM_SHARED_NETWORK; echo "$?:$REPLY"
+    anfs_conf_value pcm ANFS_PCM_COMPOSE || echo "1:$REPLY"
     anfs_conf_value nosuch NOSUCH_X || echo "1:$REPLY"
-    echo "${PCM_HEALTH_TIMEOUT-unexported}"'
+    echo "${ANFS_PCM_HEALTH_TIMEOUT-unexported}"'
   [ "$status" -eq 0 ]
   [ "$output" = "0:200
 0:$HOME/net
@@ -217,27 +217,27 @@ x~/" ]
 1:
 unexported" ]
   # the environment wins; empty, it is no value
-  PCM_HEALTH_TIMEOUT=300 in_paths 'anfs_conf_value pcm PCM_HEALTH_TIMEOUT; echo "$REPLY"'
+  ANFS_PCM_HEALTH_TIMEOUT=300 in_paths 'anfs_conf_value pcm ANFS_PCM_HEALTH_TIMEOUT; echo "$REPLY"'
   [ "$output" = 300 ]
-  PCM_HEALTH_TIMEOUT= in_paths 'anfs_conf_value pcm PCM_HEALTH_TIMEOUT; echo "$REPLY"'
+  ANFS_PCM_HEALTH_TIMEOUT= in_paths 'anfs_conf_value pcm ANFS_PCM_HEALTH_TIMEOUT; echo "$REPLY"'
   [ "$output" = 200 ]
   # a tool's config directory the environment moves
   mkdir -p "$BATS_TEST_TMPDIR/other"
-  printf 'PCM_HEALTH_TIMEOUT=7\n' > "$BATS_TEST_TMPDIR/other/pcm.env"
-  PCM_CONFIG_HOME="$BATS_TEST_TMPDIR/other" in_paths 'anfs_conf_value pcm PCM_HEALTH_TIMEOUT; echo "$REPLY"'
+  printf 'ANFS_PCM_HEALTH_TIMEOUT=7\n' > "$BATS_TEST_TMPDIR/other/pcm.env"
+  ANFS_PCM_CONFIG_HOME="$BATS_TEST_TMPDIR/other" in_paths 'anfs_conf_value pcm ANFS_PCM_HEALTH_TIMEOUT; echo "$REPLY"'
   [ "$output" = 7 ]
   # no fork: no subshell, no command
   grep -A16 '^anfs_conf_value()' "$LIB/paths.sh" > "$BATS_TEST_TMPDIR/f"
   not grep -qE '\$\(|`' "$BATS_TEST_TMPDIR/f"
 }
 
-@test "ANFS_CONF_LOADED: the names the loader exported, not those the environment had; not exported" {
+@test "_ANFS_CONF_LOADED: the names the loader exported, not those the environment had; not exported" {
   printf 'ANFS_UPDATE_CACHE_DURATION=5\nANFS_QUIET_SKIPPED_REPOS=true\n' > "$XDG_CONFIG_HOME/anfs/anfs.env"
-  printf 'PCM_HEALTH_TIMEOUT=7\n' > "$XDG_CONFIG_HOME/anfs/tools/pcm/pcm.env"
+  printf 'ANFS_PCM_HEALTH_TIMEOUT=7\n' > "$XDG_CONFIG_HOME/anfs/tools/pcm/pcm.env"
   export ANFS_QUIET_SKIPPED_REPOS=false
-  in_paths 'anfs_tool_paths pcm; echo "[$ANFS_CONF_LOADED]"; bash -c "echo \"[\${ANFS_CONF_LOADED-unset}]\""'
+  in_paths 'anfs_tool_paths pcm; echo "[$_ANFS_CONF_LOADED]"; bash -c "echo \"[\${_ANFS_CONF_LOADED-unset}]\""'
   [ "$status" -eq 0 ]
-  [ "${lines[0]}" = "[ ANFS_UPDATE_CACHE_DURATION PCM_HEALTH_TIMEOUT]" ]
+  [ "${lines[0]}" = "[ ANFS_UPDATE_CACHE_DURATION ANFS_PCM_HEALTH_TIMEOUT]" ]
   [ "${lines[1]}" = "[unset]" ]
 }
 

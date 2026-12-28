@@ -8,8 +8,8 @@
 # kernel/).
 # Run: bats packages/core/tests/job.bats
 
-unset ANFS_JOB ANFS_JOB_SAID ANFS_JOB_TMP
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_JOB _ANFS_JOB_SAID ANFS_JOB_TMP_DIR
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
 
 setup() {
   LIB="$(cd "$BATS_TEST_DIRNAME/../../../distro/lib/anfs" && pwd -P)"
@@ -18,7 +18,7 @@ setup() {
   export HOME=$(cd -P "$BATS_TEST_TMPDIR/home" && pwd -P)
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
-  unset ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_STATE_HOME ANFS_CACHE_HOME ANFS_BASH_CANDIDATES
+  unset ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_STATE_HOME ANFS_CACHE_HOME _ANFS_BASH_CANDIDATES
   SRC="$HOME/.local/share/anfs/sources"
   JOB="$HOME/.local/share/anfs/organizations/anfs/jobs/j"
 
@@ -81,7 +81,7 @@ fi
 [ -z "${ANFS_JOB:-}" ] || [ ! -f "$_anfs_lib/job.sh" ] || . "$_anfs_lib/job.sh"
 source "$_anfs_lib/bash.sh"
 source "$_anfs_lib/paths.sh"
-printf 'ran %s' "$0"; [ $# -eq 0 ] || printf ' <%s>' "$@"; printf ' lib=%s\n' "$ANFS_LIB_DIR"
+printf 'ran %s' "$0"; [ $# -eq 0 ] || printf ' <%s>' "$@"; printf ' lib=%s\n' "$_ANFS_LIB_DIR"
 [ -z "${NEXT:-}" ] || NEXT= "$HOME/.local/bin/$NEXT"
 SH
   chmod +x "$1"
@@ -157,9 +157,9 @@ said() { grep -c '^anfs: running job j$' <<< "$output" || true; }
   [[ "${lines[2]}" == "ran $JOB/kernel/packages/psm/"* ]]
   [ "${#lines[@]}" -eq 3 ]
   # a new run from the shell says it again; one for another job too
-  ANFS_JOB=j ANFS_JOB_SAID=j run "$HOME/.local/bin/pcm"
+  ANFS_JOB=j _ANFS_JOB_SAID=j run "$HOME/.local/bin/pcm"
   [ "$(said)" -eq 0 ]
-  ANFS_JOB=j ANFS_JOB_SAID=other run "$HOME/.local/bin/pcm"
+  ANFS_JOB=j _ANFS_JOB_SAID=other run "$HOME/.local/bin/pcm"
   [ "$(said)" -eq 1 ]
 }
 
@@ -177,19 +177,19 @@ in_paths() {
   run "$NEW" -c 'set -euo pipefail; source "$2/paths.sh"; eval "$1"' _ "$1" "$SRC/anfs/kernel/distro/lib/anfs"
 }
 
-@test "paths.sh: ANFS_LIB_DIR and anfs_lib_dir are the job's under ANFS_JOB, the installed ones without" {
-  in_paths 'echo "$ANFS_LIB_DIR"; anfs_lib_dir pcm; anfs_lib_dir tsm'
+@test "paths.sh: _ANFS_LIB_DIR and anfs_lib_dir are the job's under ANFS_JOB, the installed ones without" {
+  in_paths 'echo "$_ANFS_LIB_DIR"; anfs_lib_dir pcm; anfs_lib_dir tsm'
   [ "${lines[0]}" = "$SRC/anfs/kernel/distro/lib/anfs" ]
   [ "${lines[1]}" = "$HOME/.local/lib/pcm" ]
   [ "${lines[2]}" = "$HOME/.local/lib/tsm" ]
-  ANFS_JOB=j in_paths 'echo "$ANFS_LIB_DIR"; anfs_lib_dir pcm; anfs_lib_dir tsm; echo "$ANFS_LIB_ROOT"'
+  ANFS_JOB=j in_paths 'echo "$_ANFS_LIB_DIR"; anfs_lib_dir pcm; anfs_lib_dir tsm; echo "$ANFS_LIB_ROOT"'
   [ "${lines[0]}" = "$JOB/kernel/distro/lib/anfs" ]
   [ "${lines[1]}" = "$JOB/kernel/packages/pcm/home/.local/lib/pcm" ]
   [ "${lines[2]}" = "$HOME/.local/lib/tsm" ]
   [ "${lines[3]}" = "$HOME/.local/lib" ]
   # a job without kernel: the installed ones
   mv "$JOB/kernel" "$JOB/other"
-  ANFS_JOB=j in_paths 'echo "$ANFS_LIB_DIR"; anfs_lib_dir pcm'
+  ANFS_JOB=j in_paths 'echo "$_ANFS_LIB_DIR"; anfs_lib_dir pcm'
   [ "${lines[0]}" = "$SRC/anfs/kernel/distro/lib/anfs" ]
   [ "${lines[1]}" = "$HOME/.local/lib/pcm" ]
 }
@@ -223,11 +223,11 @@ $HOME/.local/lib/ppm.d/ruby" ]
   /bin/bash -c '[ "${BASH_VERSINFO[0]}" -lt 5 ]' || skip "/bin/bash meets the floor"
   # bash.sh would stop this run (no newer bash to re-exec under) if it came first; the job's
   # copy starts under the bash on PATH
-  ANFS_BASH_CANDIDATES=/nonexistent PATH="$HOME/.local/bin:${NEW%/*}:/usr/bin:/bin" ANFS_JOB=j run /bin/bash "$HOME/.local/bin/pcm" a
+  _ANFS_BASH_CANDIDATES=/nonexistent PATH="$HOME/.local/bin:${NEW%/*}:/usr/bin:/bin" ANFS_JOB=j run /bin/bash "$HOME/.local/bin/pcm" a
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "anfs: running job j" ]
   [[ "${lines[1]}" == "ran $JOB/kernel/packages/pcm/home/.local/bin/pcm <a> "* ]]
-  ANFS_BASH_CANDIDATES=/nonexistent ANFS_JOB=nosuch run /bin/bash "$HOME/.local/bin/pcm"
+  _ANFS_BASH_CANDIDATES=/nonexistent ANFS_JOB=nosuch run /bin/bash "$HOME/.local/bin/pcm"
   [ "$status" -eq 64 ]
 }
 
@@ -254,7 +254,7 @@ has_preamble() {
   cp -R "$LIB" "$copy"
   echo 'ANFS_FROM_COPY=yes' >> "$copy/paths.sh"
   tool "$BATS_TEST_TMPDIR/t"
-  echo 'echo "$ANFS_LIB_DIR ${ANFS_FROM_COPY:-no}"' >> "$BATS_TEST_TMPDIR/t"
+  echo 'echo "$_ANFS_LIB_DIR ${ANFS_FROM_COPY:-no}"' >> "$BATS_TEST_TMPDIR/t"
   run "$BATS_TEST_TMPDIR/t"
   [ "${lines[1]}" = "$SRC/anfs/kernel/distro/lib/anfs no" ]
   # Homebrew's layout: <prefix>/bin/anfs a link into the Cellar, <prefix>/lib/anfs beside it

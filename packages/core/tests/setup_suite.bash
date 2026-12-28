@@ -1,8 +1,8 @@
 # The guard every suite runs under (anfs-ycgo). bats loads setup_suite.bash from the directory of
 # the first file it is given; each packages/<tool>/tests/setup_suite.bash is a link to this file
 # (isolation.bats checks). A test moves HOME and the XDG dirs into its temp dir, but what this machine's
-# shell exported still names the real home: BIN_DIR (the zsh and bash packages' rc), PSM_CONFIG_HOME,
-# PPM_FPATH... A library a test sources reads them as its own, and dirs.bats's
+# shell exported still names the real home: BIN_DIR (the zsh and bash packages' rc), ANFS_PSM_CONFIG_HOME,
+# _PPM_FPATH... A library a test sources reads them as its own, and dirs.bats's
 # implode removed the real ~/.local/bin/ppm through BIN_DIR, twice, while agents ran it.
 #
 # setup_suite, before any test:
@@ -12,7 +12,7 @@
 #   - the real ~/.local/bin leaves PATH: a test runs this checkout's tools, never the installed
 #     ones (an installed ppm in a temp HOME is the live source's code, not this checkout's)
 #   - one it cannot unset (readonly) refuses the run, naming it
-#   - ANFS_MACHINE_DEFAULT is exported empty: no test reads the tool's own list of organisations
+#   - _ANFS_MACHINE_DEFAULT is exported empty: no test reads the tool's own list of organisations
 #     (anfs-io's kernel and extensions, from GitHub: a source pull would clone them), unless it
 #     names one itself
 # teardown_suite, after the last test: an entry of the real ~/.local/bin gone or changed since
@@ -68,7 +68,7 @@ setup_suite() {
   done
   unset IFS
   export PATH="$path"
-  export ANFS_MACHINE_DEFAULT=
+  export _ANFS_MACHINE_DEFAULT=
   _ANFS_SUITE_BIN_BEFORE=$(_anfs_suite_bin)
 }
 

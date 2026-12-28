@@ -114,12 +114,12 @@ vol_split() {
   [[ "$mode" != ro ]] || V_RO=true
 }
 
-# Where a volume's HOST is: ~ and ${ANFS_SOURCES_HOME} expanded; with a <base> (the directory of
+# Where a volume's HOST is: ~ and ${ANFS_DATA_SOURCES_HOME} expanded; with a <base> (the directory of
 # the file it is from), a relative path is from there (`.` is the directory itself). A HOST that
 # ends in /* is kept so: each directory in it is a volume of its own (vol_expand).
 # Usage: vol_host <host> [base]
 vol_host() {
-  local s="${1/\$\{ANFS_SOURCES_HOME\}/$ANFS_SOURCES_HOME}" base="${2:-}"
+  local s="${1/\$\{ANFS_DATA_SOURCES_HOME\}/$_ANFS_SOURCES_DIR}" base="${2:-}"
   [[ "$s" != "~"* ]] || s="$HOME${s#\~}"
   if [[ -n "$base" && "$s" != /* ]]; then
     case "$s" in
@@ -249,7 +249,7 @@ size_mb() {
 }
 
 # --- sizes --------------------------------------------------------------------------------------
-# machines/sizes.yml in each source (and in $PMM_MACHINES_HOME): a map of name to
+# machines/sizes.yml in each source (and in $_PMM_MACHINES_DIR): a map of name to
 # {cpus, memory, disk}. The first source in priority order that has the name is the size.
 # (profiles.yml, its name before pmm 0.7, is not read: size_old_file finds one, for the message.)
 
@@ -361,19 +361,19 @@ mach_setting() {
 
 # A name is a catalog machine's `web1` or a project's `<project>/<name>` (project.sh), host-wide.
 # Its directory is in the organisation that runs it (the paths register's machine, anfs-384f5):
-# $PMM_ORGS_HOME/<org>/machines/<name>/, a project's one level deeper; a job's test VM's in the
-# job, $PMM_ORGS_HOME/<org>/jobs/<job>/machines/<project>/<name>/ (its project's pmm.yml beside
+# $_PMM_ORGS_DIR/<org>/machines/<name>/, a project's one level deeper; a job's test VM's in the
+# job, $_PMM_ORGS_DIR/<org>/jobs/<job>/machines/<project>/<name>/ (its project's pmm.yml beside
 # it, so the job's removal takes it). Its snapshots are inside it (snapshots/). A tart VM's name is
 # one word (mach_flat).
 mdir() {
   local d
-  for d in "$PMM_ORGS_HOME"/*/machines/"$1" "$PMM_ORGS_HOME"/*/jobs/*/machines/"$1"; do
+  for d in "$_PMM_ORGS_DIR"/*/machines/"$1" "$_PMM_ORGS_DIR"/*/jobs/*/machines/"$1"; do
     [[ -f "$d/state.yml" ]] && { echo "$d"; return 0; }
   done
   mach_place "$1"
 }
 state_file() { echo "$(mdir "$1")/state.yml"; }
-run_dir()    { echo "$PMM_STATE_HOME/run/$1"; }
+run_dir()    { echo "$ANFS_PMM_STATE_HOME/run/$1"; }
 snap_dir()   { echo "$(mdir "$1")/snapshots"; }
 tart_vm()    { echo "pmm-$(mach_flat "$1")"; }
 
@@ -384,27 +384,27 @@ mach_exists() { [[ -f "$(state_file "$1")" ]]; }
 # every other in this host's own (pmm_org)
 # Usage: mach_place <name>
 mach_place() {
-  local name="$1" d="${PMM_PROJECT_DIR:-}" rest org r
+  local name="$1" d="${_PMM_PROJECT_DIR:-}" rest org r
   if [[ "$name" == */* && -n "$d" ]]; then
-    d=$(anfs_canon "$d" 2>/dev/null) || d="$PMM_PROJECT_DIR"
+    d=$(anfs_canon "$d" 2>/dev/null) || d="$_PMM_PROJECT_DIR"
     local root
-    root=$(anfs_canon "$PMM_ORGS_HOME" 2>/dev/null) || root="$PMM_ORGS_HOME"
-    for r in "$root" "$PMM_ORGS_HOME"; do
+    root=$(anfs_canon "$_PMM_ORGS_DIR" 2>/dev/null) || root="$_PMM_ORGS_DIR"
+    for r in "$root" "$_PMM_ORGS_DIR"; do
       case "$d" in
         "$r"/*/jobs/*/machines/*)
           rest="${d#"$r"/}"
           rest="${rest%%/machines/*}"
-          echo "$PMM_ORGS_HOME/$rest/machines/$name"
+          echo "$_PMM_ORGS_DIR/$rest/machines/$name"
           return 0 ;;
       esac
     done
     if anfs_space_path "$d"; then
-      echo "$PMM_ORGS_HOME/${REPLY%%/*}/machines/$name"
+      echo "$_PMM_ORGS_DIR/${REPLY%%/*}/machines/$name"
       return 0
     fi
   fi
   pmm_org; org="$REPLY"
-  echo "$PMM_ORGS_HOME/$org/machines/$name"
+  echo "$_PMM_ORGS_DIR/$org/machines/$name"
 }
 
 # This host's own organisation, into REPLY: PMM_ORG when set, else the person's own (the
@@ -425,8 +425,8 @@ pmm_org() {
 # and its jobs' test VMs. Its snapshots' are not (they are deeper still)
 mach_state_files() {
   local f
-  for f in "$PMM_ORGS_HOME"/*/machines/*/state.yml "$PMM_ORGS_HOME"/*/machines/*/*/state.yml \
-           "$PMM_ORGS_HOME"/*/jobs/*/machines/*/*/state.yml; do
+  for f in "$_PMM_ORGS_DIR"/*/machines/*/state.yml "$_PMM_ORGS_DIR"/*/machines/*/*/state.yml \
+           "$_PMM_ORGS_DIR"/*/jobs/*/machines/*/*/state.yml; do
     [[ -f "$f" ]] && printf '%s\n' "$f"
   done
   return 0
@@ -435,9 +435,9 @@ mach_state_files() {
 # Every snapshot's state.yml, one a line: <machine dir>/snapshots/<snapshot>/state.yml
 snap_state_files() {
   local f
-  for f in "$PMM_ORGS_HOME"/*/machines/*/snapshots/*/state.yml \
-           "$PMM_ORGS_HOME"/*/machines/*/*/snapshots/*/state.yml \
-           "$PMM_ORGS_HOME"/*/jobs/*/machines/*/*/snapshots/*/state.yml; do
+  for f in "$_PMM_ORGS_DIR"/*/machines/*/snapshots/*/state.yml \
+           "$_PMM_ORGS_DIR"/*/machines/*/*/snapshots/*/state.yml \
+           "$_PMM_ORGS_DIR"/*/jobs/*/machines/*/*/snapshots/*/state.yml; do
     [[ -f "$f" ]] && printf '%s\n' "$f"
   done
   return 0
@@ -447,7 +447,7 @@ snap_state_files() {
 # Usage: mach_dir_name <dir>
 mach_dir_name() {
   local d="${1%/}"
-  d="${d#"$PMM_ORGS_HOME"/*/}"
+  d="${d#"$_PMM_ORGS_DIR"/*/}"
   case "$d" in
     machines/*) echo "${d#machines/}" ;;
     jobs/*/machines/*) d="${d#jobs/*/machines/}"; echo "$d" ;;
@@ -494,10 +494,10 @@ mach_made() {
 # Every machine with a runtime record (running, or a record not pruned yet), by name
 mach_run_names() {
   local f
-  for f in "$PMM_STATE_HOME"/run/*/pid "$PMM_STATE_HOME"/run/*/*/pid; do
+  for f in "$ANFS_PMM_STATE_HOME"/run/*/pid "$ANFS_PMM_STATE_HOME"/run/*/*/pid; do
     [[ -f "$f" ]] || continue
     f="${f%/pid}"
-    echo "${f#"$PMM_STATE_HOME/run/"}"
+    echo "${f#"$ANFS_PMM_STATE_HOME/run/"}"
   done
 }
 

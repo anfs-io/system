@@ -141,7 +141,7 @@ psm:
     - repo: owner/repo
 EOF
   space_def acme other <<<'psm: {skills: [{repo: o/r, skills: [x]}]}'
-  ANFS_TABLE=aligned run wsm skill ls
+  _ANFS_TABLE=aligned run wsm skill ls
   [[ "${lines[0]}" == "SKILL"*"STATUS"*"REPO" ]]
   wsm install acme/tech >/dev/null
   export SKILLS_LIST='[{"name":"hello","agents":["Widget Agent"]}]'

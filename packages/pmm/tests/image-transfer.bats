@@ -20,10 +20,10 @@ setup() {
   image "$T/srcs/s/images/app" "from: deb"
   load_images
   # the source's builds: by their definition's organisation, s
-  BUILDS="$PMM_IMAGE_BUILDS/s"
+  BUILDS="$_PMM_IMAGE_BUILDS/s"
   build deb
   build app
-  export PMM_SSH="$BATS_TEST_DIRNAME/stubs/fake-remote-ssh" PMM_REMOTE_PMM="$PMM"
+  export ANFS_PMM_SSH="$BATS_TEST_DIRNAME/stubs/fake-remote-ssh" ANFS_PMM_REMOTE_PMM="$PMM"
   far_home
 }
 
@@ -53,12 +53,12 @@ far_home() {
   cp "$HOME/.config/anfs/machine.yml" "$HOME/.config/anfs/isos.yml" "$FAR_HOME/.config/anfs/"
 }
 # far <pmm args>: pmm on the far host
-far() { "$PMM_SSH" far "$(printf '%q ' "$PMM" "$@")"; }
+far() { "$ANFS_PMM_SSH" far "$(printf '%q ' "$PMM" "$@")"; }
 
 @test "export: a manifest beside the qcow2, with the keys, checksums and the root's ssh key" {
   run cli_run "image export" app
   [ "$status" -eq 0 ]
-  f="$PMM_DATA_HOME/exports/app-arm64-$(build_key s/app arm64).qcow2"
+  f="$ANFS_PMM_DATA_HOME/exports/app-arm64-$(build_key s/app arm64).qcow2"
   m="${f%.qcow2}.manifest.yml"
   [ -f "$f" ] && [ -f "$m" ] && [ -f "${f%.qcow2}-efivars.fd" ]
   [ "$(yq -r .format "$m")" = pmm-export-v1 ]
@@ -79,7 +79,7 @@ far() { "$PMM_SSH" far "$(printf '%q ' "$PMM" "$@")"; }
 
 @test "import: a round trip makes the build current with no parent built; the same again is a no-op" {
   cli_run "image export" app >/dev/null
-  m="$PMM_DATA_HOME/exports/app-arm64-$(build_key s/app arm64).manifest.yml"
+  m="$ANFS_PMM_DATA_HOME/exports/app-arm64-$(build_key s/app arm64).manifest.yml"
   key=$(build_key s/app arm64)
   cp "${m%.manifest.yml}"* "$T/"
   run far image import "$T/app-arm64-$key.qcow2"
@@ -105,7 +105,7 @@ far() { "$PMM_SSH" far "$(printf '%q ' "$PMM" "$@")"; }
 @test "import: a changed resource is refused, -f imports it stale; a bad checksum is refused" {
   cli_run "image export" deb >/dev/null
   key=$(build_key s/deb arm64)
-  cp "$PMM_DATA_HOME/exports/deb-arm64-$key"* "$T/"
+  cp "$ANFS_PMM_DATA_HOME/exports/deb-arm64-$key"* "$T/"
   f="$T/deb-arm64-$key.qcow2"
   run far image import -n "$f"
   [ "$status" -eq 0 ]
@@ -130,7 +130,7 @@ far() { "$PMM_SSH" far "$(printf '%q ' "$PMM" "$@")"; }
   rm "$T/deb-arm64-$key.manifest.yml"
   run far image import "$f"
   [ "$status" -eq 65 ]
-  cp "$PMM_DATA_HOME/exports/deb-arm64-$key"* "$T/"
+  cp "$ANFS_PMM_DATA_HOME/exports/deb-arm64-$key"* "$T/"
   run far image import --arch amd64 "$f"
   [ "$status" -eq 65 ]
   # an ISO image's key is in its disk: a different key there refuses it
@@ -144,7 +144,7 @@ far() { "$PMM_SSH" far "$(printf '%q ' "$PMM" "$@")"; }
   key=$(build_key s/app arm64)
   run "$PMM" image push -n app far
   [ "$status" -eq 0 ]
-  [ ! -d "$PMM_DATA_HOME/exports" ]
+  [ ! -d "$ANFS_PMM_DATA_HOME/exports" ]
   run "$PMM" image push app far
   echo "$output"
   [ "$status" -eq 0 ]
@@ -163,13 +163,13 @@ far() { "$PMM_SSH" far "$(printf '%q ' "$PMM" "$@")"; }
   key=$(build_key s/app arm64)
   run "$PMM" image push app far
   [ "$status" -eq 0 ]
-  rm -rf "$BUILDS" "$PMM_DATA_HOME/exports"
+  rm -rf "$BUILDS" "$ANFS_PMM_DATA_HOME/exports"
   run "$PMM" image pull app far
   echo "$output"
   [ "$status" -eq 0 ]
   [ -f "$BUILDS/app/arm64/$key.qcow2" ]
   [ "$(yq -r .imported.from "$BUILDS/app/arm64/meta.yml")" = far ]
-  [ -z "$(ls "$PMM_CACHE_HOME/inbox")" ]
+  [ -z "$(ls "$ANFS_PMM_CACHE_HOME/inbox")" ]
   run "$PMM" image push app s3://bucket/images
   [ "$status" -eq 69 ]
   run "$PMM" image pull app oci://registry.example/images

@@ -8,9 +8,9 @@
 
 load not
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
-unset ANFS_LIB ANFS_SETUP_SOURCES ANFS_SETUP_CORE_URL
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
+unset ANFS_LIB _ANFS_SETUP_SOURCES ANFS_SETUP_CORE_URL
 
 setup() {
   REPO="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
@@ -28,8 +28,8 @@ setup() {
   ln -s "$REPO" "$DIR/anfs/kernel"
   # the tool's own list: the organisation anfs (anfs-io), its source kernel (repo system), at
   # sources/anfs/kernel; its default source anfs/anfs is nowhere (ANFS_GITHUB: a clone fails)
-  export ANFS_MACHINE_DEFAULT="$BATS_TEST_TMPDIR/machine.yml" ANFS_GITHUB="file:///nowhere"
-  printf 'organizations:\n  anfs:\n    origin: anfs-io\n    resolve: auto\n    sources:\n      kernel: {origin: system}\n' > "$ANFS_MACHINE_DEFAULT"
+  export _ANFS_MACHINE_DEFAULT="$BATS_TEST_TMPDIR/machine.yml" ANFS_GITHUB="file:///nowhere"
+  printf 'organizations:\n  anfs:\n    origin: anfs-io\n    resolve: auto\n    sources:\n      kernel: {origin: system}\n' > "$_ANFS_MACHINE_DEFAULT"
   local t real_git
   real_git=$(command -v git)
   printf '#!/bin/sh\nif [ "$1" = clone ]; then echo "git $*" >> "%s/calls"; exit 1; fi\nexec "%s" "$@"\n' \
@@ -97,9 +97,9 @@ setup() {
   [ "$(cat "$HOME/.config/anfs/anfs.env")" = "# rws" ]
 }
 
-@test "--sources: ANFS_SETUP_SOURCES, a relative DIR made absolute" {
+@test "--sources: _ANFS_SETUP_SOURCES, a relative DIR made absolute" {
   cd "$BATS_TEST_TMPDIR"
-  ANFS_SETUP_SOURCES=src run "$ANFS" setup --base
+  _ANFS_SETUP_SOURCES=src run "$ANFS" setup --base
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ "$(readlink "$SOURCES/anfs/kernel")" = "$DIR/anfs/kernel" ]
 }
@@ -178,16 +178,16 @@ setup_fns() {
   source "$REPO/distro/lib/anfs/sources.sh"
   anfs_gitsrc_env
   source "$REPO/distro/lib/anfs/setup.sh"
-  ANFS_DISTRO_BIN="$BATS_TEST_TMPDIR/stubs/bin"
-  mkdir -p "$ANFS_DISTRO_BIN"
+  _ANFS_DISTRO_BIN="$BATS_TEST_TMPDIR/stubs/bin"
+  mkdir -p "$_ANFS_DISTRO_BIN"
   # the stubs' prefix as a checkout's distro/ (every layer's setup file); a test of anfs-core
   # alone removes it
   mkdir -p "$BATS_TEST_TMPDIR/stubs/share/anfs/setup.d"
   cp "$REPO/distro/share/anfs/setup.d/"*.yml "$BATS_TEST_TMPDIR/stubs/share/anfs/setup.d/"
 }
 stub() {  # stub <cmd> <body>
-  printf '#!/usr/bin/env bash\n%s\n' "$2" > "$ANFS_DISTRO_BIN/$1"
-  chmod +x "$ANFS_DISTRO_BIN/$1"
+  printf '#!/usr/bin/env bash\n%s\n' "$2" > "$_ANFS_DISTRO_BIN/$1"
+  chmod +x "$_ANFS_DISTRO_BIN/$1"
 }
 
 @test "_setup_link_sources: every source the lists name that DIR has; others, and DIR's unlisted, are not" {
@@ -195,7 +195,7 @@ stub() {  # stub <cmd> <body>
   mkdir -p "$DIR/acme/anfs" "$DIR/anfs/extensions" "$DIR/rjayroach/anfs"
   setup_fns
   stub anfs '[ "$*" = "source list --json" ] || exit 9; echo "[{\"source\":\"acme/anfs\"},{\"source\":\"anfs/extensions\"},{\"source\":\"lgat/anfs\"},{\"source\":\"anfs/kernel\"}]"'
-  ANFS_SETUP_SOURCES="$DIR"
+  _ANFS_SETUP_SOURCES="$DIR"
   _setup_link_sources
   [ "$(readlink "$SOURCES/acme/anfs")" = "$DIR/acme/anfs" ]
   [ "$(readlink "$SOURCES/anfs/extensions")" = "$DIR/anfs/extensions" ]
@@ -204,7 +204,7 @@ stub() {  # stub <cmd> <body>
   # without --sources it does nothing, and asks nothing
   rm -f "$SOURCES/acme/anfs"
   stub anfs 'exit 9'
-  ANFS_SETUP_SOURCES=""
+  _ANFS_SETUP_SOURCES=""
   _setup_link_sources
   [ ! -e "$SOURCES/acme/anfs" ]
 }
@@ -215,7 +215,7 @@ stub() {  # stub <cmd> <body>
   echo 0.52.0 > "$BATS_TEST_TMPDIR/stubs/lib/anfs/VERSION"
   _setup_core_ref
   [ "$REPLY" = v0.52.0 ]
-  ANFS_SETUP_DEV=true _setup_core_ref
+  _ANFS_SETUP_DEV=true _setup_core_ref
   [ -z "$REPLY" ]
   echo 0.52.0-dev.3 > "$BATS_TEST_TMPDIR/stubs/lib/anfs/VERSION"
   _setup_core_ref
@@ -320,17 +320,17 @@ layers_only() {
   [ "$(cat "$BATS_TEST_TMPDIR/calls")" = "$(printf '%s\n' 'ppm __tidy' 'ppm install -y acme/extra')" ]
 }
 
-@test "_setup_layers: the files in name order, ANFS_SETUP_LAYERS another directory; one that is not YAML stops, naming it" {
+@test "_setup_layers: the files in name order, _ANFS_SETUP_LAYERS another directory; one that is not YAML stops, naming it" {
   setup_fns
   local d="$BATS_TEST_TMPDIR/layers"
   mkdir -p "$d"
   printf 'stacks: [anfs/system]\npackages: [anfs/herdr]\n' > "$d/agents.yml"
   printf 'stacks: [acme/nodes]\n' > "$d/fleet.yml"
-  ANFS_SETUP_LAYERS="$d" _setup_layers
+  _ANFS_SETUP_LAYERS="$d" _setup_layers
   [ "${SETUP_STACKS[*]}" = "anfs/system acme/nodes" ]
   [ "${SETUP_PACKAGES[*]}" = "anfs/herdr" ]
   printf 'stacks: [\n' > "$d/zz.yml"
-  ANFS_SETUP_LAYERS="$d" run _setup_layers
+  _ANFS_SETUP_LAYERS="$d" run _setup_layers
   [ "$status" -ne 0 ]
   [[ "$output" == *"zz.yml: not a layer's setup file"* ]]
 }

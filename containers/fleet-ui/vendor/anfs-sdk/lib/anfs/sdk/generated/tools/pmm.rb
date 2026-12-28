@@ -737,7 +737,7 @@ module Anfs
           #
           # Create and start machines; source/ is everything that source defines:
           # its images are built, then its machines (`anfs
-          # install` uses this). PMM_INSTALL=create starts nothing, PMM_INSTALL=validate
+          # install` uses this). ANFS_PMM_INSTALL=create starts nothing, ANFS_PMM_INSTALL=validate
           # only validates
           #
           # Method pmm.machine.install (pmm install). Grant: write. Package: anfs/pmm.
@@ -1120,7 +1120,7 @@ module Anfs
 
           # A new image resource: a child or a copy of one
           #
-          # A new resource, in $PMM_IMAGES_HOME: a child of an image (--from), or
+          # A new resource, in $_PMM_IMAGES_DIR: a child of an image (--from), or
           # a copy of one to change, which is how a root image is started (--copy).
           # With --source, --commit commits it there
           #
@@ -1230,7 +1230,7 @@ module Anfs
           # Experimental: it may change or go in any release.
           #
           # @param compress [Boolean] Compressed
-          # @param output [String, Numeric] There (default: $PMM_DATA_HOME/exports/<image>-<arch>-<key>.qcow2)
+          # @param output [String, Numeric] There (default: $ANFS_PMM_DATA_HOME/exports/<image>-<arch>-<key>.qcow2)
           #   (FILE)
           # @param arch [String, Numeric] Of that architecture (ARCH)
           # @param yes [Boolean] Do not ask before overwriting an -o file that exists

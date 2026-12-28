@@ -6,13 +6,13 @@
 # (rpc.sh, resident). post_remove unloads and deletes it; the
 # tokens stay in $ANFS_STATE_HOME/rpc for a reinstall (anfs implode deletes them).
 #
-# The lib is the one ppm runs on (ANFS_LIB_DIR: the installed anfs's).
+# The lib is the one ppm runs on (_ANFS_LIB_DIR: the installed anfs's).
 
 _anfs_pkg_rpc() {
   # shellcheck source=/dev/null
-  source "$ANFS_LIB_DIR/paths.sh"
+  source "$_ANFS_LIB_DIR/paths.sh"
   # shellcheck source=/dev/null
-  source "$ANFS_LIB_DIR/rpc.sh"
+  source "$_ANFS_LIB_DIR/rpc.sh"
 }
 
 post_install() {

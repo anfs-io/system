@@ -20,13 +20,13 @@
 # this platform, fails saying what to do. A program already in DATA from an asset in the cache with the pinned sum is not fetched again. Bumping a pin: change the
 # version and every sum (the package's tests/pins --print fetches the assets and prints them).
 #
-# Functions only, the bash floor. Needs paths.sh. ANFS_PIN_PLATFORM overrides the platform
+# Functions only, the bash floor. Needs paths.sh. _ANFS_PIN_PLATFORM overrides the platform
 # (<os>-<arch>: darwin-arm64, linux-amd64) for tests.
 
 # This machine as a release names it, into REPLY: darwin-arm64, linux-amd64, ...
 anfs_pin_platform() {
   local os arch
-  if [[ -n "${ANFS_PIN_PLATFORM:-}" ]]; then REPLY="$ANFS_PIN_PLATFORM"; return 0; fi
+  if [[ -n "${_ANFS_PIN_PLATFORM:-}" ]]; then REPLY="$_ANFS_PIN_PLATFORM"; return 0; fi
   case "$(uname -s)" in
     Darwin) os=darwin ;;
     Linux)  os=linux ;;
@@ -142,10 +142,10 @@ anfs_pin_fetch() {
 }
 
 # Link <bin>/<name> to <program>, <bin> the package root's .local/bin (~/.local/bin in the home's
-# layout: ANFS_PACKAGE_BIN, paths.sh) (a link already there is replaced; anything else is left,
+# layout: _ANFS_PACKAGE_BIN, paths.sh) (a link already there is replaced; anything else is left,
 # 1). Usage: anfs_pin_link <program> [name]
 anfs_pin_link() {
-  local bin="${ANFS_PACKAGE_BIN:-$ANFS_BIN_DIR}"
+  local bin="${_ANFS_PACKAGE_BIN:-$_ANFS_BIN_DIR}"
   local prog="$1" link="$bin/${2:-${1##*/}}"
   mkdir -p -- "$bin"
   if [[ -e "$link" && ! -L "$link" ]]; then
@@ -158,6 +158,6 @@ anfs_pin_link() {
 # Remove <bin>/<name> (anfs_pin_link's) when it is a link (a file is not ours).
 # Usage: anfs_pin_unlink <name>
 anfs_pin_unlink() {
-  local bin="${ANFS_PACKAGE_BIN:-$ANFS_BIN_DIR}"
+  local bin="${_ANFS_PACKAGE_BIN:-$_ANFS_BIN_DIR}"
   [[ ! -L "$bin/$1" ]] || rm -f -- "$bin/$1"
 }

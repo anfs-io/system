@@ -57,33 +57,33 @@ source "$_anfs_lib/bash.sh"
 # shellcheck source=/dev/null
 source "$_anfs_lib/paths.sh"
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/log.sh"
+source "$_ANFS_LIB_DIR/log.sh"
 # The platform, the linker, the manifests (links:), the lock and atomic writes (files.sh),
 # agent skills, the event log (space ids, events ls), leases and space sections. lib/anfs is
 # one link into anfs/core, so a library a pull brings is there at once
 for _wsm_lib in platform link manifest files skill events lease scope sections; do
   # shellcheck source=/dev/null
-  source "$ANFS_LIB_DIR/$_wsm_lib.sh"
+  source "$_ANFS_LIB_DIR/$_wsm_lib.sh"
 done
 # Every link wsm makes is absolute, to the source's canonical file: a space moved to another depth
 # (rws -> rws/technical) keeps its links; install rewrites a relative one (link.sh)
-ANFS_LINK_ABSOLUTE=true
+_ANFS_LINK_ABSOLUTE=true
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/callbacks.sh"
+source "$_ANFS_LIB_DIR/callbacks.sh"
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/sources.sh"
+source "$_ANFS_LIB_DIR/sources.sh"
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/resolve.sh"
+source "$_ANFS_LIB_DIR/resolve.sh"
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/cli.sh"
+source "$_ANFS_LIB_DIR/cli.sh"
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/table.sh"
+source "$_ANFS_LIB_DIR/table.sh"
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/config.sh"
+source "$_ANFS_LIB_DIR/config.sh"
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/repo.sh"
+source "$_ANFS_LIB_DIR/repo.sh"
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/move.sh"
+source "$_ANFS_LIB_DIR/move.sh"
 anfs_gitsrc_env
 anfs_tool_paths wsm
 
@@ -112,8 +112,8 @@ trap '_wsm_callback_invoke; [[ -z "$WSM_TMP" ]] || rm -rf -- "$WSM_TMP"' EXIT
 
 # Names are paths of any depth (lib/anfs resolve.sh): the first segment is the source when it is
 # one, and a resource is a directory holding a space.yml
-ANFS_NAME_NEST=true
-ANFS_RESOLVE_MARKER=space.yml
+_ANFS_NAME_NEST=true
+_ANFS_RESOLVE_MARKER=space.yml
 # A space is one directory, the highest-priority one: spaces do not layer (resolve.sh's rule)
 
 CLI_TOOL=wsm
@@ -158,7 +158,7 @@ One space by its id (as wsm ls names it, not a prefix): wsm ls's keys and
 its files and links, then each skill and repository it declares (as skill ls
 and repo ls list them, a repository by its name), its policy
 (agm.coordinator and wsm.anfs, each value's layer named: space.yml,
-WSM_ANFS or wsm's default; --json merged: values, provenance, layers), its
+ANFS_WSM_ANFS or wsm's default; --json merged: values, provenance, layers), its
 settings (wsm:, inherited down the spaces, each value's layer named; --json
 settings), the policy wsm install recorded beside that policy, and its
 space.yml as written, and its version (--json: space.yml's blob). The other
@@ -172,7 +172,7 @@ space <org>/<rest>; its root space's: spaces/) and clone their repositories,
 dependencies first. SPEC is an id (org, org/path, or a path) or a
 prefix ending in / (org/, org/path/); none is the space at ." \
   --opt "-n --dry-run: Say what would be done" \
-  --opt "-f --force: Move what is in the way aside (\$WSM_STATE_HOME/backup) and link" \
+  --opt "-f --force: Move what is in the way aside (\$ANFS_WSM_STATE_HOME/backup) and link" \
   --opt "-y --yes: Do not ask before installing a prefix" --arg "[spec...]" --changes
 cli_cmd "space remove" "Unlink installed spaces; clones and your files stay
 
@@ -471,7 +471,7 @@ under no space is not linked.
                              # space changes it (wsm show says where it is
                              # from): what entering it does (wsm help
                              # entering)
-    anfs: enabled            # or none (left out: the machine's WSM_ANFS)
+    anfs: enabled            # or none (left out: the machine's ANFS_WSM_ANFS)
 
   # psm: the agent skills installed in the space
   psm:
@@ -635,9 +635,9 @@ an event, space.completed (its data: on_enter, did, left).
 
 on_enter is a setting: a space inherits it from the spaces above it, up to
 the root space, and any space changes it by stating its own. The cascade,
-lowest first: wsm's default (ask), the machine's default (WSM_ON_ENTER, wsm
+lowest first: wsm's default (ask), the machine's default (ANFS_WSM_ON_ENTER, wsm
 config), the root space, each space down to this one, the machine's override
-(WSM_ON_ENTER_OVERRIDE: off turns it off on this machine). wsm show SPACE
+(ANFS_WSM_ON_ENTER_OVERRIDE: off turns it off on this machine). wsm show SPACE
 says each value and the layer it is from (settings).
 TOPIC
 }
@@ -985,12 +985,12 @@ _space_of() {
 # label of one with spaces/ (the rest a path in its tree: _src_serving says which of its sources
 # serves it); otherwise it is a path, in the highest-priority organisation that has a space at it
 # (a prefix: at or under it). _spec_parse sets SP_SRC (empty: no source has it),
-# SP_PATH and SP_PREFIX; _spec_match <id> says whether a space is one the spec names. A spec with
+# _SP_PATH and SP_PREFIX; _spec_match <id> says whether a space is one the spec names. A spec with
 # a comma is a list of them (_active_space's for --space: always with a comma, so one space is a
-# list too), a space matching any: SP_ANY holds each one's SP_SRC SP_PATH SP_PREFIX, SP_SRCS
+# list too), a space matching any: SP_ANY holds each one's SP_SRC _SP_PATH SP_PREFIX, SP_SRCS
 # their sources, SP_PREFIX true (a list is never one space's detail).
 
-SP_SRC="" SP_PATH="" SP_PREFIX=false
+SP_SRC="" _SP_PATH="" SP_PREFIX=false
 SP_ANY=() SP_SRCS=()
 _spec_parse() {
   local part src=""
@@ -1006,11 +1006,11 @@ _spec_parse() {
     [[ -n "$part" ]] || continue
     _spec_parse_one "$part"
     [[ -n "$SP_SRC" ]] || continue
-    SP_ANY+=("$SP_SRC$_WSM_US$SP_PATH$_WSM_US$SP_PREFIX")
+    SP_ANY+=("$SP_SRC$_WSM_US$_SP_PATH$_WSM_US$SP_PREFIX")
     [[ -n "$src" ]] || src="$SP_SRC"
     _in_list "$SP_SRC" "${SP_SRCS[@]}" || SP_SRCS+=("$SP_SRC")
   done
-  SP_SRC="$src" SP_PATH="" SP_PREFIX=true
+  SP_SRC="$src" _SP_PATH="" SP_PREFIX=true
 }
 _WSM_US=$'\x1f'
 _spec_parse_one() {
@@ -1022,10 +1022,10 @@ _spec_parse_one() {
     p=""
     [[ "$spec" != */* ]] || p="${spec#*/}"
     _src_serving "$first" "$p"
-    SP_SRC="$REPLY" SP_PATH="$SRC_REST"
+    SP_SRC="$REPLY" _SP_PATH="$SRC_REST"
     return 0
   fi
-  SP_SRC="" SP_PATH="$spec"
+  SP_SRC="" _SP_PATH="$spec"
   [[ -n "${GITSRC_NAMES[*]+x}" ]] || gitsrc_collect
   for id in "${SPACE_IDS[@]}"; do
     # a bare path reaches no explicit source's space (sources.sh, resolve: explicit): its full id does
@@ -1033,7 +1033,7 @@ _spec_parse_one() {
     p="${SPACE_REL[$id]}"
     if [[ "$p" == "$spec" ]] || { $SP_PREFIX && [[ "$p" == "$spec"/* ]]; }; then
       _src_serving "${SPACE_ORG[$id]}" "$spec"
-      SP_SRC="$REPLY" SP_PATH="$SRC_REST"
+      SP_SRC="$REPLY" _SP_PATH="$SRC_REST"
       return 0
     fi
   done
@@ -1045,7 +1045,7 @@ _spec_match_path() {
   [[ -n "$SP_SRC" ]] || return 1
   local have="$1${2:+/$2}" want e s p x
   if [[ ${#SP_ANY[@]} -eq 0 ]]; then
-    want="$SP_SRC${SP_PATH:+/$SP_PATH}"
+    want="$SP_SRC${_SP_PATH:+/$_SP_PATH}"
     [[ "$have" == "$want" ]] && return 0
     $SP_PREFIX && [[ "$have" == "$want"/* ]]
     return
@@ -1341,12 +1341,12 @@ _space_counts() {
 # --- Linking ------------------------------------------------------------------------------
 
 # Move what is in the way at <root>/<src>/<rel> aside, as ppm does: to
-# $WSM_STATE_HOME/backup/<src>/<rel>, or .1, .2 when that is taken. Nothing restores it.
+# $ANFS_WSM_STATE_HOME/backup/<src>/<rel>, or .1, .2 when that is taken. Nothing restores it.
 _backup() {
   local src="$1" rel="$2" dest n=1
-  dest="$WSM_STATE_HOME/backup/$src/$rel"
+  dest="$ANFS_WSM_STATE_HOME/backup/$src/$rel"
   while [[ -e "$dest" || -L "$dest" ]]; do
-    dest="$WSM_STATE_HOME/backup/$src/$rel.$n"
+    dest="$ANFS_WSM_STATE_HOME/backup/$src/$rel.$n"
     n=$((n + 1))
   done
   mkdir -p -- "${dest%/*}"
@@ -1516,7 +1516,7 @@ _remove_plan() {
   _home_of "$id"; home="$REPLY"
   for row in "${SK_LINKS[@]}"; do
     IFS='|' read -r name sdir addr <<< "$row"
-    ANFS_RES_DRY=true anfs_skill_unlink_dir "$home" project "$name" "$sdir"
+    _ANFS_RES_DRY=true anfs_skill_unlink_dir "$home" project "$name" "$sdir"
     for f in "${ANFS_SKILL_GONE[@]}"; do echo "  unlink   $(_display "$f") (the skill $addr)"; done
   done
   [[ ${#SK_NAMES[@]} -eq 0 ]] || echo "  remove   skills ${SK_NAMES[*]} (the skills CLI's, in the space)"
@@ -1896,7 +1896,7 @@ _meta_load() {
   done
   [[ ${#files[@]} -gt 0 ]] || return 0
   local out
-  out=$(ANFS_MF_YQ_EXTRA="$WSM_MF_EXTRA" anfs_manifest_read "${files[@]}")
+  out=$(_ANFS_MF_YQ_EXTRA="$WSM_MF_EXTRA" anfs_manifest_read "${files[@]}")
   while IFS= read -r line; do
     [[ -n "$line" ]] || continue
     i="${line%%$'\t'*}" rest="${line#*$'\t'}"
@@ -1930,7 +1930,7 @@ _mf_plan() {
   _wsm_tmp
   printf '%s' "${SPACE_FILES[$id]}" > "$WSM_TMP/mf.files"
   _home_of "$id"
-  ANFS_MF_SRC_BASE="$REPLY" anfs_manifest_plan "${MF_ROWS[$id]}" "${SPACE_DIR[$id]}" "$WSM_PLATFORM" "$WSM_TMP/mf.files" || true
+  _ANFS_MF_SRC_BASE="$REPLY" anfs_manifest_plan "${MF_ROWS[$id]}" "${SPACE_DIR[$id]}" "$WSM_PLATFORM" "$WSM_TMP/mf.files" || true
   err="$ANFS_MF_ERR"
   # What only wsm knows
   while IFS= read -r line; do
@@ -2643,13 +2643,13 @@ _space_mcp() {
 # is armed), and the adapter reads that line (no yq): the harness's own adapter coordinates when
 # the line names its harness. The harness: the space's agm.coordinator.harness, else its parent
 # space's and so on up to its root space, else the machine's (agm __coordinator_harness: agm's
-# AGM_COORDINATOR_HARNESS, else the installed harness that meets the coordinate contract; agm help
+# ANFS_AGM_COORDINATOR_HARNESS, else the installed harness that meets the coordinate contract; agm help
 # coordinator), else, with no agm here, WSM_CO_FALLBACK. No file: the adapter's own default. wsm
 # remove deletes it. A space with no id has no coordinator (the lease's key).
 #
 # Beside it, anfs.policy records the space's anfs: (agents/06's anfs-key): enabled or none (any
 # other value is warned about and recorded as none), whether anfs acts for agent sessions there at
-# all; no anfs: no file, and the adapter takes the machine's WSM_ANFS (wsm.env; core's lease.sh,
+# all; no anfs: no file, and the adapter takes the machine's ANFS_WSM_ANFS (wsm.env; core's lease.sh,
 # anfs_space_enabled). It is part of the policy: wsm ls's coordinator outdated covers it too.
 
 # policy: coordinator: <harness>|none, or {harness, wake, window, arm}; absent: the cascade's
@@ -2781,7 +2781,7 @@ WSM_CO_EXPR='((.agm | select(tag == "!!map") | .coordinator) // null) as $c
   | {"c": $c, "t": ($an | tag), "a": (($an | select(tag == "!!str")) // "")}'
 
 # Space <id>'s wsm.anfs (after _coord_load) into AN_VAL: enabled, none, or "" (absent: the machine's
-# WSM_ANFS); AN_WARN says why it is treated as none
+# ANFS_WSM_ANFS); AN_WARN says why it is treated as none
 _anfs_parse() {
   local t="${AN_TAG[$1]:-}" v="${AN_STR[$1]:-}"
   AN_VAL="" AN_WARN=""
@@ -2809,12 +2809,12 @@ _coord_policy() {
 
 # The state of space <id>'s recorded policy (coordinator: and anfs:), into REPLY: ok, outdated
 # (wsm install writes it), "" (no id: no coordinator)
-# CS_WANT and CS_CUR are the coordinator line space.yml asks for and the one recorded ("" none),
-# CS_AN_WANT and CS_AN_CUR anfs:'s (wsm show's recorded, anfs-qen3r)
-CS_WANT="" CS_CUR="" CS_AN_WANT="" CS_AN_CUR=""
+# CS_WANT and _CS_CUR are the coordinator line space.yml asks for and the one recorded ("" none),
+# _CS_AN_WANT and _CS_AN_CUR anfs:'s (wsm show's recorded, anfs-qen3r)
+CS_WANT="" _CS_CUR="" _CS_AN_WANT="" _CS_AN_CUR=""
 _coord_state() {
   local want cur="" an=""
-  CS_WANT="" CS_CUR="" CS_AN_WANT="" CS_AN_CUR=""
+  CS_WANT="" _CS_CUR="" _CS_AN_WANT="" _CS_AN_CUR=""
   _coord_load "$1"
   # the recorded line's harness stands for the machine's (_coord_harness_up)
   CO_RECORDED=""
@@ -2829,7 +2829,7 @@ _coord_state() {
   _anfs_parse "$1"
   { IFS= read -r cur < "$CL_POLICY_FILE"; } 2>/dev/null || true
   { IFS= read -r an < "$CL_ANFS_FILE"; } 2>/dev/null || true
-  CS_WANT="$want" CS_CUR="$cur" CS_AN_WANT="$AN_VAL" CS_AN_CUR="$an"
+  CS_WANT="$want" _CS_CUR="$cur" _CS_AN_WANT="$AN_VAL" _CS_AN_CUR="$an"
   if [[ "$cur" == "$want" && "$an" == "$AN_VAL" ]]; then REPLY=ok; else REPLY=outdated; fi
 }
 
@@ -2841,9 +2841,9 @@ _coord_record() {
   { IFS= read -r cur < "$f"; } 2>/dev/null || true
   if [[ -z "$v" ]]; then
     [[ -e "$f" ]] || return 0
-    if $dry; then echo "  would unset $what (the machine's WSM_ANFS)"; return 0; fi
+    if $dry; then echo "  would unset $what (the machine's ANFS_WSM_ANFS)"; return 0; fi
     rm -f -- "$f"
-    echo "  $what: unset (the machine's WSM_ANFS)"
+    echo "  $what: unset (the machine's ANFS_WSM_ANFS)"
     return 0
   fi
   [[ "$cur" != "$v" ]] || { echo "  $what: $v (up to date)"; return 0; }
@@ -2872,7 +2872,7 @@ _space_coordinator() {
 
 # Space <id>'s policy, coordinator: and anfs:, merged by lib/anfs/layers.sh with each value's
 # layer, for wsm show: wsm's default (anfs: enabled; the coordinator's harness: the nearest ancestor
-# space's that states one, else agm's, else WSM_CO_FALLBACK, each its layer), the machine's WSM_ANFS
+# space's that states one, else agm's, else WSM_CO_FALLBACK, each its layer), the machine's ANFS_WSM_ANFS
 # (the environment, wsm.local.env or an active line of wsm.env) and the space's space.yml, lowest
 # first. A space's coordinator: is one value (_coord_parse reads it whole): replace. The
 # coordinator cascade (the organisation's policy, the ancestors' spaces: anfs-1msga) is layers
@@ -2880,7 +2880,7 @@ _space_coordinator() {
 POL_YAML="" POL_JSON=""
 _policy_merged() {
   local id="$1" f="${SPACE_DIR[$1]}/space.yml" sj from="" label h
-  declare -F anfs_layers_reset >/dev/null || source "$ANFS_LIB_DIR/layers.sh"
+  declare -F anfs_layers_reset >/dev/null || source "$_ANFS_LIB_DIR/layers.sh"
   anfs_layers_reset
   # the coordinator's harness below the space's own: an ancestor space's, else the machine's
   CO_RECORDED=""
@@ -2894,17 +2894,17 @@ _policy_merged() {
   else
     anfs_layers_add default --label "wsm's default" --json "{\"coordinator\":$(_anfs_json_str "$h"),\"anfs\":\"enabled\"}"
   fi
-  # WSM_ANFS: where the value the adapter takes comes from (paths.sh's anfs_conf_value's order)
-  if [[ -n "${WSM_ANFS:-}" && " $ANFS_CONF_LOADED " != *" WSM_ANFS "* ]]; then from="the environment"
-  elif [[ -n "${WSM_ANFS:-}" ]]; then
+  # ANFS_WSM_ANFS: where the value the adapter takes comes from (paths.sh's anfs_conf_value's order)
+  if [[ -n "${ANFS_WSM_ANFS:-}" && " $_ANFS_CONF_LOADED " != *" ANFS_WSM_ANFS "* ]]; then from="the environment"
+  elif [[ -n "${ANFS_WSM_ANFS:-}" ]]; then
     _anfs_conf_dir wsm
     _anfs_conf_parse "$REPLY/wsm.local.env"
     from="wsm.env"
-    [[ " ${_ANFS_CONF_NAMES[*]-} " != *" WSM_ANFS "* ]] || from="wsm.local.env"
+    [[ " ${_ANFS_CONF_NAMES[*]-} " != *" ANFS_WSM_ANFS "* ]] || from="wsm.local.env"
   fi
   if [[ -n "$from" ]]; then
-    label="WSM_ANFS ($from)"
-    anfs_layers_add machine --label "$label" --json "{\"anfs\":$(_anfs_json_str "$WSM_ANFS")}"
+    label="ANFS_WSM_ANFS ($from)"
+    anfs_layers_add machine --label "$label" --json "{\"anfs\":$(_anfs_json_str "$ANFS_WSM_ANFS")}"
   fi
   sj=$(yq ea -o=json -I=0 '. as $d ireduce ({}; . * ($d // {})) | '"$WSM_CO_EXPR"' | {"coordinator": .c, "anfs": ((.a | select(. != "")) // null)} | with_entries(select(.value != null))' "$f" 2>/dev/null) || sj='{}'
   anfs_layers_add space --label space.yml --file "$f" --json "$sj"
@@ -3462,11 +3462,11 @@ cmd_id_create() {
 # manifest, coordinator, anfs, id), x-anfs-owner (anfsd's) or deprecated is not checked here, nor
 # anything below it: the reader that owns it says it, in its own words.
 
-# The schema's path: WSM_SCHEMA, else beside this script (its links followed: ppm links it into
+# The schema's path: _WSM_SCHEMA, else beside this script (its links followed: ppm links it into
 # ~/.local/bin, the schema into ~/.local/share/anfs/tools/wsm)
 _schema_file() {
   local f="${BASH_SOURCE[0]}" d l
-  if [[ -n "${WSM_SCHEMA:-}" ]]; then REPLY="$WSM_SCHEMA"; return 0; fi
+  if [[ -n "${_WSM_SCHEMA:-}" ]]; then REPLY="$_WSM_SCHEMA"; return 0; fi
   while [[ -L "$f" ]]; do
     l=$(readlink "$f")
     if [[ "$l" == /* ]]; then f="$l"; else f="$(dirname "$f")/$l"; fi
@@ -4281,7 +4281,7 @@ _pol_load() {
 _policies_merged() {
   local id="$1" part acc=""
   local -a parts=()
-  declare -F anfs_layers_reset >/dev/null || source "$ANFS_LIB_DIR/layers.sh"
+  declare -F anfs_layers_reset >/dev/null || source "$_ANFS_LIB_DIR/layers.sh"
   anfs_layers_reset
   anfs_layers_policies || return 1
   (( ${#ANFS_POLICIES[@]} > 0 )) || return 1
@@ -4354,7 +4354,7 @@ cmd_policy_list() {
     for p in "${ANFS_POLICIES[@]}"; do
       path="${p%%"$us"*}" v="" from="" own=""
       if anfs_layers_get "$path"; then
-        v="$REPLY" from="$ANFS_LAYERS_FROM"
+        v="$REPLY" from="$_ANFS_LAYERS_FROM"
         [[ "$v" != \"*\" ]] || v="${v:1:${#v}-2}"
         [[ "$v" != null ]] || { v=""; from=""; }
       fi
@@ -4378,16 +4378,16 @@ cmd_policy_list() {
 # changes it by stating its own: unlike a policy, never held to a direction. wsm's are scalars
 # under space.yml's wsm: (WSM_SETTINGS: each one's choices, wsm's default, the machine's default
 # and override settings): on_enter (anfs-7lsa5, below). _settings_merged <id> merges them by lib/anfs/layers.sh, lowest first:
-# wsm's default, the machine's default (WSM_ON_ENTER), each space from the root space down to <id>
-# (a directory between with no space.yml is none), the machine's override (WSM_ON_ENTER_OVERRIDE),
+# wsm's default, the machine's default (ANFS_WSM_ON_ENTER), each space from the root space down to <id>
+# (a directory between with no space.yml is none), the machine's override (ANFS_WSM_ON_ENTER_OVERRIDE),
 # each value with its layer, at .wsm.<name> (anfs_layers_get after it; the caller resets). A value
 # not among its choices is warned about and left out: the layer below it stands. No yq of its
 # own: each space's wsm: comes with its manifest (_meta_load: META_WSM).
 WSM_SETTINGS="on_enter"
 declare -A WSM_SET_CHOICES=([on_enter]="auto ask off")
 declare -A WSM_SET_DEFAULT=([on_enter]=ask)
-declare -A WSM_SET_MACHINE=([on_enter]=WSM_ON_ENTER)
-declare -A WSM_SET_OVERRIDE=([on_enter]=WSM_ON_ENTER_OVERRIDE)
+declare -A WSM_SET_MACHINE=([on_enter]=ANFS_WSM_ON_ENTER)
+declare -A WSM_SET_OVERRIDE=([on_enter]=ANFS_WSM_ON_ENTER_OVERRIDE)
 
 # Where setting <NAME>'s value comes from (paths.sh's order), into REPLY: the environment,
 # wsm.local.env or wsm.env; "" when it is not set
@@ -4395,7 +4395,7 @@ _conf_from() {
   local n="$1"
   REPLY=""
   [[ -n "${!n:-}" ]] || return 0
-  if [[ " $ANFS_CONF_LOADED " != *" $n "* ]]; then REPLY="the environment"; return 0; fi
+  if [[ " $_ANFS_CONF_LOADED " != *" $n "* ]]; then REPLY="the environment"; return 0; fi
   _anfs_conf_dir wsm
   _anfs_conf_parse "$REPLY/wsm.local.env"
   REPLY=wsm.env
@@ -4438,7 +4438,7 @@ _settings_machine() {
 _settings_merged() {
   local id="$1" part acc="" k v
   local -a parts=() chain=() pairs=()
-  declare -F anfs_layers_reset >/dev/null || source "$ANFS_LIB_DIR/layers.sh"
+  declare -F anfs_layers_reset >/dev/null || source "$_ANFS_LIB_DIR/layers.sh"
   IFS=/ read -ra parts <<< "$id"
   for part in "${parts[@]}"; do
     acc="${acc:+$acc/}$part"
@@ -4469,7 +4469,7 @@ SET_FROM=""
 _setting_get() {
   SET_FROM=""
   anfs_layers_get ".wsm.$1" || { REPLY=""; return 1; }
-  REPLY="${REPLY//\"/}" SET_FROM="$ANFS_LAYERS_FROM"
+  REPLY="${REPLY//\"/}" SET_FROM="$_ANFS_LAYERS_FROM"
 }
 
 # --- Entering a space: on_enter (anfs-7lsa5) -------------------------------------------------
@@ -4585,7 +4585,7 @@ _enter_plan() {
   fi
   if [[ "$coord" == outdated ]]; then
     EN_COORD=true
-    EN_REST+=("record the coordinator's setup (${CS_WANT:-none}${CS_AN_WANT:+, anfs: $CS_AN_WANT})")
+    EN_REST+=("record the coordinator's setup (${CS_WANT:-none}${_CS_AN_WANT:+, anfs: $_CS_AN_WANT})")
   fi
   (( ${#EN_LINK[@]} + ${#EN_REST[@]} + ${#EN_LEFT[@]} > 0 ))
 }
@@ -4722,7 +4722,7 @@ _space_complete() {
   _home_of "$id"; home="$REPLY"
   # one run per space at a time: another holding it does it
   sid="${SID[$id]:-${id//\//%}}"
-  lock="$WSM_STATE_HOME/run/$sid.lock"
+  lock="$ANFS_WSM_STATE_HOME/run/$sid.lock"
   mkdir -p -- "${lock%/*}" 2>/dev/null || true
   anfs_lock "$lock" 1 || return 0
   # the links: silently, in every mode but off
@@ -4891,8 +4891,8 @@ cmd_event_list() {
   ANFS_EVENT_DIRS=() ANFS_EVENT_EVERY=false
   if [[ $# -eq 0 ]]; then
     anfs_event_space_at "$PWD" || fail "$EX_NOTFOUND" "not inside a space: wsm event ls <spec>"
-    [[ -n "$ANFS_EV_SID" ]] || anfs_fail_next 1 "wsm id create ${ANFS_EV_SPATH:-<space>}" "${ANFS_EV_SPATH:-this space} has no id, so no events"
-    ANFS_EVENT_DIRS=("$ANFS_EVENT_HOME/$ANFS_EV_SID")
+    [[ -n "$_ANFS_EV_SID" ]] || anfs_fail_next 1 "wsm id create ${_ANFS_EV_SPATH:-<space>}" "${_ANFS_EV_SPATH:-this space} has no id, so no events"
+    ANFS_EVENT_DIRS=("$ANFS_EVENT_HOME/$_ANFS_EV_SID")
   else
     local out
     out=$(_event_sids "$@") || exit $?
@@ -5002,18 +5002,18 @@ _ls_count() {
   _to+="${5:+ $5}"
 }
 
-# Space <id>'s STATE, NEXT and why (LS_ST, LS_NEXT, LS_WHY; LS_NEXT_SAID the cell: each command
+# Space <id>'s STATE, NEXT and why (LS_ST, LS_NEXT, _LS_WHY; LS_NEXT_SAID the cell: each command
 # and its reason in parentheses, "; "-joined), from its old <status> (after _ls_invalid and, for
 # an installed one, _space_counts and _coord_state)
 _ls_state() {
   local id="$1" status="$2" coord="$3" fix="" why="" idwhy="" o other=""
-  LS_ST="" LS_NEXT="" LS_WHY="" LS_NEXT_SAID=""
+  LS_ST="" LS_NEXT="" _LS_WHY="" LS_NEXT_SAID=""
   if [[ -n "$INV_REASON" ]]; then
-    LS_ST=invalid LS_NEXT="wsm validate $id" LS_WHY="$INV_REASON"
+    LS_ST=invalid LS_NEXT="wsm validate $id" _LS_WHY="$INV_REASON"
     # the old shape (anfs-98gdy): wsm migrate rewrites it
     [[ "$INV_REASON" != *"(wsm migrate)"* ]] || LS_NEXT="wsm migrate $id"
   elif [[ "$status" == "not installed" ]]; then
-    LS_ST="not installed" LS_NEXT="wsm install $id" LS_WHY="to use it here"
+    LS_ST="not installed" LS_NEXT="wsm install $id" _LS_WHY="to use it here"
   else
     _ls_disk "$id"
     _ls_count why "$(( C_MISSING - R_LINKED ))" missing
@@ -5036,8 +5036,8 @@ _ls_state() {
     else LS_ST=ok
     fi
     if [[ "$coord" == outdated ]]; then
-      if [[ "$CS_CUR" != "$CS_WANT" && "$CS_AN_CUR" != "$CS_AN_WANT" ]]; then o="coordinator setup and wsm.anfs changed"
-      elif [[ "$CS_CUR" != "$CS_WANT" ]]; then o="coordinator setup changed"
+      if [[ "$_CS_CUR" != "$CS_WANT" && "$_CS_AN_CUR" != "$_CS_AN_WANT" ]]; then o="coordinator setup and wsm.anfs changed"
+      elif [[ "$_CS_CUR" != "$CS_WANT" ]]; then o="coordinator setup changed"
       else o="wsm.anfs changed"
       fi
       why+="${why:+, }$o"
@@ -5045,15 +5045,15 @@ _ls_state() {
     if [[ -n "$why" ]]; then
       fix="wsm install $id"
       (( C_WAY == 0 )) || fix="wsm install -f $id"
-      LS_NEXT="$fix" LS_WHY="$why" LS_NEXT_SAID="$fix ($why)"
+      LS_NEXT="$fix" _LS_WHY="$why" LS_NEXT_SAID="$fix ($why)"
     fi
     if [[ -n "$idwhy" ]]; then
-      LS_NEXT+="${LS_NEXT:+; }wsm id create $id" LS_WHY+="${LS_WHY:+; }$idwhy"
+      LS_NEXT+="${LS_NEXT:+; }wsm id create $id" _LS_WHY+="${_LS_WHY:+; }$idwhy"
       LS_NEXT_SAID+="${LS_NEXT_SAID:+; }wsm id create $id ($idwhy)"
     fi
     return 0
   fi
-  LS_NEXT_SAID="$LS_NEXT ($LS_WHY)"
+  LS_NEXT_SAID="$LS_NEXT ($_LS_WHY)"
 }
 
 # The sections of space.yml other tools read (anfs-860hm, anfs-98gdy): wsm ls --json gives each
@@ -5130,7 +5130,7 @@ _ls_row() {
   _ls_sources "$id"; lsrc="$REPLY"
   _ls_state "$id" "$2" "$9"
   _row "$id" "$LS_ST" "$LS_KIND" "$LS_SAID" "$LS_NEXT_SAID" "$2" "$CH_KIND" "$3" "$4" "$5" "$6" "$7" "$8" \
-    "${SID[$id]:-}" "$9" "$CH_OBJ" "${SPACE_DIR[$id]}/space.yml" "$LS_OBJ" "$LS_NEXT" "$LS_WHY" \
+    "${SID[$id]:-}" "$9" "$CH_OBJ" "${SPACE_DIR[$id]}/space.yml" "$LS_OBJ" "$LS_NEXT" "$_LS_WHY" \
     "${LS_PARENT[$id]:-}" "${LS_STAMP[$id]:-}" "${LS_SECT[$id]:-$WSM_NO_SECT}" "$lsrc" "${LS_VER[$id]:-}"
 }
 
@@ -5202,7 +5202,7 @@ _active_space() {
       [[ "$c" == "$p" || "$c" == "$p"/* ]] && break
       c=""
     done
-    [[ -n "${c:-}" ]] || p="${ANFS_SCOPE_SPACE:-$org}"
+    [[ -n "${c:-}" ]] || p="${_ANFS_SCOPE_SPACE:-$org}"
   fi
   ACTIVE_SPACE="$p"
   line="$p and below (from $from); --space all for every space"
@@ -5481,12 +5481,12 @@ cmd_show() {
     if [[ -n "${INSTALLED[$id]:-}" ]]; then
       if [[ -n "$SHOW_CS" ]]; then
         local rl="Recorded at install, against the policy now"
-        anfs_entry --label "$rl" --text "coordinator: ${CS_CUR:-nothing recorded} (the policy: $CS_WANT)" recorded coordinator "" \
-          recorded="$CS_CUR" wanted="$CS_WANT"
-        local an="space.yml's wsm.anfs: ${CS_AN_WANT:-unset}"
-        [[ -n "$CS_AN_WANT" ]] || an+=", the adapter takes WSM_ANFS"
-        anfs_entry --label "$rl" --text "anfs: ${CS_AN_CUR:-unset} ($an)" recorded anfs "" \
-          recorded="$CS_AN_CUR" wanted="$CS_AN_WANT"
+        anfs_entry --label "$rl" --text "coordinator: ${_CS_CUR:-nothing recorded} (the policy: $CS_WANT)" recorded coordinator "" \
+          recorded="$_CS_CUR" wanted="$CS_WANT"
+        local an="space.yml's wsm.anfs: ${_CS_AN_WANT:-unset}"
+        [[ -n "$_CS_AN_WANT" ]] || an+=", the adapter takes ANFS_WSM_ANFS"
+        anfs_entry --label "$rl" --text "anfs: ${_CS_AN_CUR:-unset} ($an)" recorded anfs "" \
+          recorded="$_CS_AN_CUR" wanted="$_CS_AN_WANT"
       fi
     fi
     # its version (anfs-sbfx0): its space.yml's blob, what a command that rewrites it takes as --if
@@ -5617,7 +5617,7 @@ _show_list_start() {
   exec {_SHOW_LFD}< <(
     WSM_TMP="$WSM_TMP/list"
     mkdir -p -- "$WSM_TMP"
-    out=$(ANFS_JSON=1 ANFS_TABLE= CLI_COMMAND=list cmd_list "$1") || { printf '\x1f%s' "$?"; exit 0; }
+    out=$(ANFS_JSON=1 _ANFS_TABLE= CLI_COMMAND=list cmd_list "$1") || { printf '\x1f%s' "$?"; exit 0; }
     WSM_SEP="$ANFS_US" WSM_RS=$'\x1e' yq -p json -o yaml -r '.[0] | ((["h", .space, .status, .dir, .note, .id, .coordinator, .state, .next, .reason, .parent, .stamp] | map(. // "") | join(strenv(WSM_SEP))),
       ("s" + strenv(WSM_SEP) + ((.sections // {}) | to_json(0))),
       (.files[]? | ["f", .file, .status] | map(. // "") | join(strenv(WSM_SEP))),
@@ -5795,7 +5795,7 @@ _repo_rows() {
         state="not linked" d=""
       elif anfs_repo_state "$d"; then
         # one git status: its branch.ab is what rev-list @{upstream}..HEAD counts
-        state="$ANFS_REPO_STATE" ahead="$ANFS_REPO_AHEAD"
+        state="$ANFS_REPO_STATE" ahead="$_ANFS_REPO_AHEAD"
       else
         if [[ -d "$d" ]]; then state="not a repo"; else state=missing; fi
         ahead=$(anfs_repo_ahead "$d")
@@ -6194,8 +6194,8 @@ cmd_repo_move() {
     RM_L[RM_KEY]="${RM_L[$RM_KEY]%%repositories:*}repositories: []$rest"
   fi
   _rm_join "$a" "$b" ""; new_from="$REPLY"
-  RM_E=$(yq -o json -I0 ".repositories[$n]" "$ffrom")
-  export RM_E
+  _RM_E=$(yq -o json -I0 ".repositories[$n]" "$ffrom")
+  export _RM_E
   _rm_same "$old_from" "del(.repositories[$n])" "$new_from" ||
     fail 1 "$(_display "$ffrom"): the entry cannot be taken out as text without changing more (nothing done)"
 
@@ -6224,7 +6224,7 @@ cmd_repo_move() {
     _rm_shift "$text" $((RM_DASH - dash))
     _rm_join $((RM_TO + 1)) "$RM_TO" "$REPLY"; new_to="$REPLY"
   fi
-  _rm_same "$old_to" '.repositories = ((.repositories // []) + [env(RM_E)])' "$new_to" ||
+  _rm_same "$old_to" '.repositories = ((.repositories // []) + [env(_RM_E)])' "$new_to" ||
     fail 1 "$(_display "$fto"): the entry cannot be put in as text without changing more (nothing done)"
 
   # What is on disk: a clone, the link of a source: entry, or nothing (not cloned here)
@@ -6486,7 +6486,7 @@ _sections_collect() {
     tool="${ANFS_SECTION_TOOL[$k]}"
     # a package with no command: its schema alone (nothing to ask it)
     [[ -n "$tool" ]] || continue
-    anfs_sections_default "$k"; def="$REPLY" from="$ANFS_LAYERS_FROM"
+    anfs_sections_default "$k"; def="$REPLY" from="$_ANFS_LAYERS_FROM"
     args=(--space "$id" --defaults "$def")
     a=""
     [[ -z "$answers" ]] || a=$(K="$k" yq -p json -o json -I=0 '.[strenv(K)] // ""' <<< "$answers")
@@ -6563,7 +6563,7 @@ cmd_section_list() {
   for k in "${ANFS_SECTION_KEYS[@]}"; do
     tool="${ANFS_SECTION_TOOL[$k]}"
     [[ -n "$tool" ]] || continue
-    anfs_sections_default "$k"; def="$REPLY" from="$ANFS_LAYERS_FROM"
+    anfs_sections_default "$k"; def="$REPLY" from="$_ANFS_LAYERS_FROM"
     anfs_section_call "$k" --space "$id" --defaults "$def" --questions </dev/null || fail 1 "$ANFS_SECTIONS_ERR"
     out="$REPLY"
     if [[ -n "$from" ]]; then how="${SEC_LABEL[$from]:-$from}"; else how="$tool's own"; fi
@@ -6845,7 +6845,7 @@ _spec_named() {
   case "$rc" in
     0) anfs_scope_note "$REPLY (from the current directory)"; return 0 ;;
     3) _spec_named_exists "$name" || anfs_is_source "$name" ||
-         anfs_fail_next "$EX_NOTFOUND" "wsm ls" "no space $name from the current directory (tried $ANFS_SCOPE_TRIED${ANFS_SCOPE_TRIED:+, }$name)" ;;
+         anfs_fail_next "$EX_NOTFOUND" "wsm ls" "no space $name from the current directory (tried $_ANFS_SCOPE_TRIED${_ANFS_SCOPE_TRIED:+, }$name)" ;;
   esac
   REPLY="$name"
 }
@@ -7258,7 +7258,7 @@ cmd_implode() {
     for id in "${all[@]}"; do
       echo "  links        $id in $(_display "$(_space_home "$id")")"
     done
-    echo "  state        $(_display "$WSM_STATE_HOME") (the backups install -f made included)"
+    echo "  state        $(_display "$ANFS_WSM_STATE_HOME") (the backups install -f made included)"
     echo "Kept: everything else in the spaces (cloned repos, your files)"
   } >&2
   ! ${CLI_OPT[dry-run]:-false} || return 0
@@ -7271,7 +7271,7 @@ cmd_implode() {
     if [[ -n "${VANISHED_SRC[$id]:-}" ]]; then _remove_vanished "$id"; else _remove_space "$id"; fi
     WSM_EV_REMOVED+=("$id")
   done
-  rm -rf -- "${WSM_STATE_HOME:?}"
+  rm -rf -- "${ANFS_WSM_STATE_HOME:?}"
   echo "wsm imploded" >&2
 }
 
@@ -7286,15 +7286,15 @@ cmd_implode() {
 # Usage: wsm __migrate [-n] [--check]
 cmd___migrate() {
   local a old d org rc=0
-  ANFS_MIGRATE_DRY="${ANFS_MIGRATE_DRY:-false}"
+  _ANFS_MIGRATE_DRY="${_ANFS_MIGRATE_DRY:-false}"
   for a in "$@"; do
     case "$a" in
-      -n|--dry-run) ANFS_MIGRATE_DRY=true ;;
+      -n|--dry-run) _ANFS_MIGRATE_DRY=true ;;
       --check) return 0 ;;
       *) echo "wsm: usage: wsm __migrate [-n] [--check]" >&2; return 64 ;;
     esac
   done
-  declare -F anfs_migrate_move >/dev/null || source "$ANFS_LIB_DIR/migrate.sh"
+  declare -F anfs_migrate_move >/dev/null || source "$_ANFS_LIB_DIR/migrate.sh"
   old="$ANFS_DATA_HOME/spaces"
   [[ -d "$old" && ! -L "$old" ]] || return 0
   for d in "$old"/*/; do
@@ -7450,7 +7450,7 @@ cmd_projection_apply() {
 
 cmd_projection_validate() {
   local rc=0 row label change key value
-  declare -F anfs_validate_run >/dev/null || source "$ANFS_LIB_DIR/validate.sh"
+  declare -F anfs_validate_run >/dev/null || source "$_ANFS_LIB_DIR/validate.sh"
   _ANFS_V_ROWS=() _ANFS_V_N=()
   _wsm_proj_plan || rc=$?
   if (( rc != 0 )); then
@@ -7474,7 +7474,7 @@ cmd_projection_validate() {
 # or anfsd's clock publishes it); nothing without the bus (69)
 _wsm_projection_changed() {
   local out rc=0
-  out=$(export ANFS_LOG=off ANFS_DRY_RUN=false; cmd_projection_apply </dev/null 2>&1) || rc=$?
+  out=$(export ANFS_LOG=off _ANFS_DRY_RUN=false; cmd_projection_apply </dev/null 2>&1) || rc=$?
   case "$rc" in
     0|69) ;;
     *) anfs_warn "wsm: the spaces not published to the bus (wsm projection apply: $rc): ${out##*$'\n'}" ;;

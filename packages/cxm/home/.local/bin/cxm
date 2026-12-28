@@ -40,17 +40,17 @@ source "$_anfs_lib/paths.sh"
 # Messages and the log, the command line, lists, the config group, writing a file, events
 for _lib in log.sh cli.sh table.sh detail.sh files.sh config.sh events.sh schedule.sh; do
   # shellcheck source=/dev/null
-  source "$ANFS_LIB_DIR/$_lib"
+  source "$_ANFS_LIB_DIR/$_lib"
 done
 unset _lib
 
-# cxm's directories (CXM_CONFIG_HOME, _DATA_HOME, _STATE_HOME, _CACHE_HOME) and its
+# cxm's directories (ANFS_CXM_CONFIG_HOME, _DATA_HOME, _STATE_HOME, _CACHE_HOME) and its
 # settings (~/.config/anfs/tools/cxm/cxm.env, then cxm.local.env, the environment over both)
 anfs_tool_paths cxm
 # The library: beside this script (installed or in the package), else the installed one
-CXM_LIB="${BASH_SOURCE[0]%/bin/cxm}/lib/cxm"
-[[ "$CXM_LIB" != "${BASH_SOURCE[0]}/lib/cxm" && -f "$CXM_LIB/context.sh" ]] || CXM_LIB="$(anfs_lib_dir cxm)"
-[[ -f "$CXM_LIB/context.sh" ]] || { echo "cxm: $CXM_LIB is missing; install anfs/cxm again" >&2; exit 69; }
+ANFS_CXM_LIB_HOME="${BASH_SOURCE[0]%/bin/cxm}/lib/cxm"
+[[ "$ANFS_CXM_LIB_HOME" != "${BASH_SOURCE[0]}/lib/cxm" && -f "$ANFS_CXM_LIB_HOME/context.sh" ]] || ANFS_CXM_LIB_HOME="$(anfs_lib_dir cxm)"
+[[ -f "$ANFS_CXM_LIB_HOME/context.sh" ]] || { echo "cxm: $ANFS_CXM_LIB_HOME is missing; install anfs/cxm again" >&2; exit 69; }
 
 EX_NOTFOUND=1
 
@@ -183,7 +183,7 @@ _cx_lib() {
   command -v dsm >/dev/null 2>&1 || anfs_fail_next 69 "ppm install anfs/dsm" "dsm is not installed: cxm reads the document stores through it"
   command -v rsm >/dev/null 2>&1 || anfs_fail_next 69 "ppm install anfs/rsm" "rsm is not installed: cxm reads a space's activity through it"
   # shellcheck source=/dev/null
-  source "$CXM_LIB/context.sh"
+  source "$ANFS_CXM_LIB_HOME/context.sh"
   _CX_LOADED=1
 }
 
@@ -355,9 +355,9 @@ _cx_gather_one() {
   _cx_now; now=$(( REPLY - REPLY % 60 ))
   _cx_secs "$(jq -r .since <<< "$CX_DEF")"; start=$(( now - REPLY ))
   CX_WROTE=""
-  mkdir -p -- "$CXM_STATE_HOME/runs" "$CXM_STATE_HOME/locks"
-  lock="$CXM_STATE_HOME/locks/$CX_SLUG"
-  $dry || anfs_lock "$lock" 50 || anfs_fail 1 "$CX_SPACE: another cxm gather holds it (${ANFS_LOCK_WHY:-$lock})"
+  mkdir -p -- "$ANFS_CXM_STATE_HOME/runs" "$ANFS_CXM_STATE_HOME/locks"
+  lock="$ANFS_CXM_STATE_HOME/locks/$CX_SLUG"
+  $dry || anfs_lock "$lock" 50 || anfs_fail 1 "$CX_SPACE: another cxm gather holds it (${_ANFS_LOCK_WHY:-$lock})"
   wf=$(_cx_facts "$start" "$now") || { $dry || anfs_unlock "$lock"; return 1; }
   facts=$(jq -c .facts <<< "$wf")
   _cx_digest "$facts"; digest="$REPLY"
@@ -382,7 +382,7 @@ _cx_gather_one() {
   else
     anfs_item "$CX_SPACE" unchanged "$CX_LAST"
   fi
-  printf '%s\n' "$now" > "$CXM_STATE_HOME/runs/$CX_SLUG"
+  printf '%s\n' "$now" > "$ANFS_CXM_STATE_HOME/runs/$CX_SLUG"
   anfs_unlock "$lock"
   anfs_event_log --at "$CX_DIR" context.gathered "$CX_SPACE" changed="$changed" record="${CX_WROTE:-$CX_LAST}" digest="$digest"
   if $changed; then _cx_render_one false; fi

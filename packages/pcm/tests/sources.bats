@@ -8,7 +8,7 @@ setup() {
   pcm_setup
   add_source a
   add_source b
-  define "$PCM_CONTAINERS_HOME" mine
+  define "$_PCM_CONTAINERS_DIR" mine
   define "$T/src/a/containers" postgres
   define "$T/src/a/containers" only-a
   define "$T/src/b/containers" postgres
@@ -34,7 +34,7 @@ setup() {
 }
 
 @test "a local resource shadows every source" {
-  define "$PCM_CONTAINERS_HOME" postgres
+  define "$_PCM_CONTAINERS_DIR" postgres
   [ "$(canon postgres)" = "local/postgres" ]
 }
 
@@ -53,8 +53,8 @@ setup() {
 
 @test "an organisation named local is ignored with a warning" {
   mkdir -p "$T/src/x/containers"
-  [[ -s "$ANFS_MACHINE_FILE" ]] || echo organizations: > "$ANFS_MACHINE_FILE"
-  printf '  local: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n' "$T/src/x" >> "$ANFS_MACHINE_FILE"
+  [[ -s "$_ANFS_MACHINE_FILE" ]] || echo organizations: > "$_ANFS_MACHINE_FILE"
+  printf '  local: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n' "$T/src/x" >> "$_ANFS_MACHINE_FILE"
   run load_sources
   [[ "$output" == *"ignoring the organisation 'local': its label is reserved"* ]]
 }
@@ -70,7 +70,7 @@ setup() {
 @test "list: CONTAINER STATUS VERSION, sorted by name then priority, shadowed marked; FROM on --columns" {
   # On a terminal (lib/anfs/table.sh): headers and aligned columns; FROM repeats CONTAINER's
   # source, so it is not a default column (units/cli/06's L3)
-  ANFS_TABLE=aligned run cli_run list
+  _ANFS_TABLE=aligned run cli_run list
   [ "${lines[0]}" = "CONTAINER   STATUS    VERSION" ]
   [ "${lines[1]}" = "local/mine  -         -" ]
   [ "${lines[2]}" = "a/only-a    -         -" ]
@@ -131,8 +131,8 @@ setup() {
   define "$T/src/c/containers" fresh
   define "$T/src/c/containers" made
   printf 'organizations:\n  a: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n  b: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n  c: {sources: {anfs: {origin: "%s"}}}\n' \
-    "$T/src/a" "$T/src/b" "$T/src/c" > "$ANFS_MACHINE_FILE"
-  mkdir -p "$PCM_VOLUMES_HOME/twenty" "$PCM_VOLUMES_HOME/gone"
+    "$T/src/a" "$T/src/b" "$T/src/c" > "$_ANFS_MACHINE_FILE"
+  mkdir -p "$ANFS_PCM_VOLUMES_DIR/twenty" "$ANFS_PCM_VOLUMES_DIR/gone"
   # c/made has containers; x/old's containers and gone's data have no resource anywhere
   podman() {
     [[ "$1" == ps ]] || return 1
@@ -161,7 +161,7 @@ setup() {
   [[ "$output" == *"service 'fresh' not found (c/fresh: in an explicit source (resolve: explicit), reached only by its full name)"* ]]
   [ "$(canon c/fresh)" = c/fresh ]
   # a resource of the name in an auto source still wins
-  mkdir -p "$PCM_VOLUMES_HOME/postgres"
+  mkdir -p "$ANFS_PCM_VOLUMES_DIR/postgres"
   define "$T/src/c/containers" postgres
   [ "$(canon postgres)" = a/postgres ]
 }
@@ -192,7 +192,7 @@ JSON
 
 @test "ps: CONTAINER STATUS SERVICE IMAGE PORTS FROM, a row per running container; a one-off by its name" {
   podman() { [[ "$1" == ps && "$*" == *"--filter label=io.pcm.id"* && "$*" != *" -a"* ]] && ps_json; }
-  ANFS_TABLE=aligned run cli_run ps
+  _ANFS_TABLE=aligned run cli_run ps
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "CONTAINER  STATUS                SERVICE        IMAGE                          PORTS                     FROM" ]
   [ "${lines[1]}" = "mine       Up 1 second           mine-run-ab12  localhost/mine:latest          -                         local" ]
@@ -224,8 +224,8 @@ JSON
 
 @test "completion: <org>/<name> from sources/<org>/<source>/containers, and the name; never the source's label" {
   GITSRC_LINK_LOCAL=false
-  define "$ANFS_SOURCES_HOME/c/extra/containers" redis
-  printf '  c: {resolve: auto, sources: {extra: {origin: "/nowhere"}}}\n' >> "$ANFS_MACHINE_FILE"
+  define "$_ANFS_SOURCES_DIR/c/extra/containers" redis
+  printf '  c: {resolve: auto, sources: {extra: {origin: "/nowhere"}}}\n' >> "$_ANFS_MACHINE_FILE"
   run complete_service
   [ "$status" -eq 0 ]
   [[ $'\n'"$output"$'\n' == *$'\n'redis$'\n'c/redis$'\n'* ]]

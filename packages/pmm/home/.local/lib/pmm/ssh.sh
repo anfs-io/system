@@ -3,7 +3,7 @@
 #
 # Every guest is reached on 127.0.0.1:<port> with the root image's key, as the image's user, who
 # has passwordless sudo. Host keys are not recorded: a VM's key changes with every fresh build,
-# and known_hosts is not pmm's to write. PMM_SSH_HOST, when set, is the address instead of
+# and known_hosts is not pmm's to write. _PMM_SSH_HOST, when set, is the address instead of
 # 127.0.0.1 (a machine on a network).
 
 PMM_SSH_OPTS=(-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR
@@ -20,7 +20,7 @@ PMM_SSH_ENV=(env -u LANG -u LANGUAGE -u LC_ALL -u LC_CTYPE -u LC_MESSAGES -u LC_
 pmm_ssh() {
   local key="$1" port="$2" user="$3"
   shift 3
-  "${PMM_SSH_ENV[@]}" ssh "${PMM_SSH_OPTS[@]}" -i "$key" -p "$port" "$user@${PMM_SSH_HOST:-127.0.0.1}" "$@"
+  "${PMM_SSH_ENV[@]}" ssh "${PMM_SSH_OPTS[@]}" -i "$key" -p "$port" "$user@${_PMM_SSH_HOST:-127.0.0.1}" "$@"
 }
 
 # Wait until sshd answers with its banner (a TCP connect alone is not enough: user-mode
@@ -34,7 +34,7 @@ wait_ssh() {
     [[ -z "$pid" ]] || pid_alive "$pid" || { warn "the VM exited while waiting for ssh"; return 1; }
     (( $(date +%s) - start < timeout )) || { warn "no ssh on port $port after ${timeout}s"; return 1; }
     banner=""
-    if { exec 3<>"/dev/tcp/${PMM_SSH_HOST:-127.0.0.1}/$port"; } 2>/dev/null; then
+    if { exec 3<>"/dev/tcp/${_PMM_SSH_HOST:-127.0.0.1}/$port"; } 2>/dev/null; then
       IFS= read -r -t 5 banner <&3 || true
       exec 3<&- 3>&-
     fi
@@ -46,7 +46,7 @@ wait_ssh() {
 }
 
 # How a provisioner reaches a guest over ssh (provision.sh): two scripts in <dir>, and GUEST_ENV,
-# the ANFS_IMAGE_GUEST_* it is told them by. exec runs its arguments as root in the guest, each
+# the ANFS_PMM_IMAGE_GUEST_* it is told them by. exec runs its arguments as root in the guest, each
 # quoted for the shell at the other end of ssh, which parses the command line again; push copies
 # a file, or a directory's contents, to a guest path through it. <sudo> is how the user becomes
 # root there, and the rest is the ssh command line up to the remote command.
@@ -82,15 +82,15 @@ PUSH
   } > "$dir/push"
   chmod 700 "$dir/exec" "$dir/push"
   GUEST_DIR="$dir"
-  GUEST_ENV=("ANFS_IMAGE_GUEST_EXEC=$dir/exec" "ANFS_IMAGE_GUEST_PUSH=$dir/push" ANFS_IMAGE_GUEST_TRANSPORT=ssh
-             "ANFS_IMAGE_GUEST_HOST=$host" "ANFS_IMAGE_GUEST_PORT=$port" "ANFS_IMAGE_GUEST_USER=$user"
-             "ANFS_IMAGE_GUEST_KEY=$key" "ANFS_IMAGE_SSH_PUBKEY=$(cat "$key.pub" 2>/dev/null || true)")
+  GUEST_ENV=("ANFS_PMM_IMAGE_GUEST_EXEC=$dir/exec" "ANFS_PMM_IMAGE_GUEST_PUSH=$dir/push" ANFS_PMM_IMAGE_GUEST_TRANSPORT=ssh
+             "ANFS_PMM_IMAGE_GUEST_HOST=$host" "ANFS_PMM_IMAGE_GUEST_PORT=$port" "ANFS_PMM_IMAGE_GUEST_USER=$user"
+             "ANFS_PMM_IMAGE_GUEST_KEY=$key" "ANFS_PMM_IMAGE_SSH_PUBKEY=$(cat "$key.pub" 2>/dev/null || true)")
 }
 
 # A qemu guest: the image's user on the forwarded port, who has passwordless sudo
 # Usage: guest_ssh_qemu <dir> <key> <port> <user>
 guest_ssh_qemu() {
-  local host="${PMM_SSH_HOST:-127.0.0.1}"
+  local host="${_PMM_SSH_HOST:-127.0.0.1}"
   guest_ssh "$1" "sudo -n" "$host" "$3" "$4" "$2" "${PMM_SSH_ENV[@]}" ssh "${PMM_SSH_OPTS[@]}" -i "$2" -p "$3" "$4@$host"
 }
 

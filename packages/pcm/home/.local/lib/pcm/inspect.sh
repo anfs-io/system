@@ -40,7 +40,7 @@ cmd_ps() {
       [[ -n "$ctr" ]] || continue
       if [[ "$src" == "$PCM_FILE_SOURCE" ]]; then
         [[ "$oneoff" == true ]] || name="$name/$csvc"
-        if [[ "${name%%/*}" == "$PCM_PROJECT" ]]; then src=$(tilde "$PCM_PROJECT_FILE"); else src=project; fi
+        if [[ "${name%%/*}" == "$ANFS_PCM_PROJECT" ]]; then src=$(tilde "$PCM_PROJECT_FILE"); else src=project; fi
       elif [[ -n "$src" ]]; then
         src=$([[ "$src" == "$PCM_LOCAL_SOURCE" ]] && echo "$src" || echo "source/$src")
       fi

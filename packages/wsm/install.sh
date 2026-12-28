@@ -6,7 +6,7 @@
 # wsm keeps no record: what is installed is read off the links.
 
 post_install() {
-  anfs_callback_register ppm "$PPM_CURRENT_PACKAGE" wsm_ppm_changed
+  anfs_callback_register ppm "$_PPM_CURRENT_PACKAGE" wsm_ppm_changed
   user_message "List the spaces your sources define: wsm ls\n" \
                "Install them: wsm install <source>/, then jump around with: wsm cd <space>"
 }
@@ -28,7 +28,7 @@ wsm_ppm_changed() {
   local event="$1" qualified any=false ids="" id kept
   shift
   # shellcheck source=/dev/null
-  declare -F anfs_skill_package_agents >/dev/null || source "$ANFS_LIB_DIR/skill.sh"
+  declare -F anfs_skill_package_agents >/dev/null || source "$_ANFS_LIB_DIR/skill.sh"
   case "$event" in
     package.installed)
       for qualified in "$@"; do

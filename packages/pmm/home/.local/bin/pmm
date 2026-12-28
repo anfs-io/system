@@ -26,75 +26,75 @@ source "$_anfs_lib/bash.sh"
 # shellcheck source=/dev/null
 source "$_anfs_lib/paths.sh"
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/log.sh"
+source "$_ANFS_LIB_DIR/log.sh"
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/callbacks.sh"
+source "$_ANFS_LIB_DIR/callbacks.sh"
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/sources.sh"
+source "$_ANFS_LIB_DIR/sources.sh"
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/resolve.sh"
+source "$_ANFS_LIB_DIR/resolve.sh"
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/iso.sh"
+source "$_ANFS_LIB_DIR/iso.sh"
 anfs_tool_paths pmm
 anfs_gitsrc_env
 # What pmm keeps of an instance is in the organisation that runs it (the paths register, anfs-384f5):
-# a machine's directory under $PMM_ORGS_HOME/<org>/machines/ (settings.sh's mdir), a built image's
-# under $PMM_IMAGE_BUILDS/<org>/<name>/<arch>/ (the cache: rebuildable, by its definition), the
-# image's ssh key beside its builds (.key/). $PMM_DATA_HOME keeps pmm's own: networks, exports
-if [[ -z "${PMM_ORGS_HOME:-}" ]]; then anfs_root data.organizations; PMM_ORGS_HOME="$REPLY"; fi
-if [[ -z "${PMM_IMAGE_BUILDS:-}" ]]; then anfs_root cache.images; PMM_IMAGE_BUILDS="$REPLY"; fi
-export PMM_ORGS_HOME PMM_IMAGE_BUILDS
-: "${PMM_MACHINES_HOME:=$PMM_CONFIG_HOME/machines}"
-: "${PMM_SSH_PORT_BASE:=2222}"
-: "${PMM_SSH_TIMEOUT:=600}"
-: "${PMM_INSTALL:=up}"
-: "${PMM_MACOS_LIMIT:=2}"
+# a machine's directory under $_PMM_ORGS_DIR/<org>/machines/ (settings.sh's mdir), a built image's
+# under $_PMM_IMAGE_BUILDS/<org>/<name>/<arch>/ (the cache: rebuildable, by its definition), the
+# image's ssh key beside its builds (.key/). $ANFS_PMM_DATA_HOME keeps pmm's own: networks, exports
+if [[ -z "${_PMM_ORGS_DIR:-}" ]]; then anfs_root data.organizations; _PMM_ORGS_DIR="$REPLY"; fi
+if [[ -z "${_PMM_IMAGE_BUILDS:-}" ]]; then anfs_root cache.images; _PMM_IMAGE_BUILDS="$REPLY"; fi
+export _PMM_ORGS_DIR _PMM_IMAGE_BUILDS
+: "${_PMM_MACHINES_DIR:=$ANFS_PMM_CONFIG_HOME/machines}"
+: "${ANFS_PMM_SSH_PORT_BASE:=2222}"
+: "${ANFS_PMM_SSH_TIMEOUT:=600}"
+: "${ANFS_PMM_INSTALL:=up}"
+: "${_PMM_MACOS_LIMIT:=2}"
 # Images: local resources, and how long a build waits for the installer and then for ssh
 # ~/.config/anfs/tools/pmm/images (a kind of its own, as in a source); ~/.config/anfs/tools/pmm/machines/images before
 # 0.15, still read for one release when it holds an image and the new one is not there
-if [[ -z "${PMM_IMAGES_HOME:-}" ]]; then
-  PMM_IMAGES_HOME="$PMM_CONFIG_HOME/images"
-  if [[ ! -d "$PMM_IMAGES_HOME" ]] && compgen -G "$PMM_MACHINES_HOME/images/*/image.yml" >/dev/null; then
-    PMM_IMAGES_HOME="$PMM_MACHINES_HOME/images"
+if [[ -z "${_PMM_IMAGES_DIR:-}" ]]; then
+  _PMM_IMAGES_DIR="$ANFS_PMM_CONFIG_HOME/images"
+  if [[ ! -d "$_PMM_IMAGES_DIR" ]] && compgen -G "$_PMM_MACHINES_DIR/images/*/image.yml" >/dev/null; then
+    _PMM_IMAGES_DIR="$_PMM_MACHINES_DIR/images"
     [[ "${ANFS_SRC_OLD_QUIET:-}" == 1 ]] ||
-      anfs_warn "local: ~/.config/anfs/tools/pmm/machines/images is deprecated, read for one release: mv ${PMM_MACHINES_HOME/#"$HOME"/\~}/images ${PMM_CONFIG_HOME/#"$HOME"/\~}/images"
+      anfs_warn "local: ~/.config/anfs/tools/pmm/machines/images is deprecated, read for one release: mv ${_PMM_MACHINES_DIR/#"$HOME"/\~}/images ${ANFS_PMM_CONFIG_HOME/#"$HOME"/\~}/images"
   fi
 fi
-: "${PMM_IMAGE_INSTALL_TIMEOUT:=3600}"
-: "${PMM_IMAGE_SSH_TIMEOUT:=600}"
+: "${ANFS_PMM_IMAGE_INSTALL_TIMEOUT:=3600}"
+: "${ANFS_PMM_IMAGE_SSH_TIMEOUT:=600}"
 # Networks: the host's (networks.yml, pmm's config: not in sources), libvirt, and what qemu's
 # bridge helper needs (pmm-network sets the last two up). The backend is libvirt on Linux; there
 # is none elsewhere yet
-: "${PMM_NETWORKS_FILE:=$PMM_CONFIG_HOME/networks.yml}"
-: "${PMM_LIBVIRT_URI:=qemu:///system}"
-: "${PMM_BRIDGE_CONF:=/etc/qemu/pmm-bridge.conf}"
-if [[ -z "${PMM_BRIDGE_HELPER:-}" ]]; then
-  PMM_BRIDGE_HELPER=/usr/lib/qemu/qemu-bridge-helper
-  [[ -e "$PMM_BRIDGE_HELPER" || ! -e /usr/libexec/qemu-bridge-helper ]] || PMM_BRIDGE_HELPER=/usr/libexec/qemu-bridge-helper
+: "${_PMM_NETWORKS_FILE:=$ANFS_PMM_CONFIG_HOME/networks.yml}"
+: "${ANFS_PMM_LIBVIRT_URI:=qemu:///system}"
+: "${_PMM_BRIDGE_CONF:=/etc/qemu/pmm-bridge.conf}"
+if [[ -z "${_PMM_BRIDGE_HELPER:-}" ]]; then
+  _PMM_BRIDGE_HELPER=/usr/lib/qemu/qemu-bridge-helper
+  [[ -e "$_PMM_BRIDGE_HELPER" || ! -e /usr/libexec/qemu-bridge-helper ]] || _PMM_BRIDGE_HELPER=/usr/libexec/qemu-bridge-helper
 fi
-: "${PMM_SYS_NET:=/sys/class/net}"
-: "${PMM_NET_CHECK:=true}"
+: "${_PMM_SYS_NET:=/sys/class/net}"
+: "${_PMM_NET_CHECK:=true}"
 # The Host entries of running machines: STATE (rewritten by up and down); anfs/pmm ships
 # ~/.ssh/config.d/05-pmm.conf, one Include of this file
-: "${PMM_SSH_CONFIG=$PMM_STATE_HOME/ssh_config}"
-if [[ -z "${PMM_NET_BACKEND:-}" ]]; then
-  [[ "$(uname -s)" == Linux ]] && PMM_NET_BACKEND=libvirt || PMM_NET_BACKEND=none
+: "${_PMM_SSH_CONFIG=$ANFS_PMM_STATE_HOME/ssh_config}"
+if [[ -z "${_PMM_NET_BACKEND:-}" ]]; then
+  [[ "$(uname -s)" == Linux ]] && _PMM_NET_BACKEND=libvirt || _PMM_NET_BACKEND=none
 fi
-export PMM_CONFIG_HOME PMM_DATA_HOME PMM_STATE_HOME PMM_CACHE_HOME PMM_MACHINES_HOME PMM_NETWORKS_FILE PMM_IMAGES_HOME
+export ANFS_PMM_CONFIG_HOME ANFS_PMM_DATA_HOME ANFS_PMM_STATE_HOME ANFS_PMM_CACHE_HOME _PMM_MACHINES_DIR _PMM_NETWORKS_FILE _PMM_IMAGES_DIR
 
 # The implicit, highest-priority source: a person's own resources on this host, machines in
-# $PMM_MACHINES_HOME and images in $PMM_IMAGES_HOME. `pmm image create` is the one command that
+# $_PMM_MACHINES_DIR and images in $_PMM_IMAGES_DIR. `pmm image create` is the one command that
 # writes there.
 PMM_LOCAL_SOURCE=local
 
 # The command line (lib/anfs/cli.sh): every command is a cmd_<name> function in lib/pmm/; the
 # registry is the help, in this order, and the completion's command list
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/cli.sh"
+source "$_ANFS_LIB_DIR/cli.sh"
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/table.sh"
+source "$_ANFS_LIB_DIR/table.sh"
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/config.sh"
+source "$_ANFS_LIB_DIR/config.sh"
 CLI_TOOL=pmm
 CLI_DESCRIPTION="machines: VMs built from images, run on qemu or tart"
 CLI_COMMON="list up down shell run image"
@@ -110,28 +110,28 @@ cmd_cd() {
   return 1
 }
 
-# pmm's own libraries: every *.sh in PMM_LIB_DIR (defaults/ below it holds the finalize step:
+# pmm's own libraries: every *.sh in ANFS_PMM_LIB_HOME (defaults/ below it holds the finalize step:
 # data, not sourced; provisioners/ the executables that run a provision step). The installed
-# lib/pmm (one link into anfs/pmm), or the job's under ANFS_JOB (anfs_lib_dir); PMM_LIB_DIR set
+# lib/pmm (one link into anfs/pmm), or the job's under ANFS_JOB (anfs_lib_dir); ANFS_PMM_LIB_HOME set
 # wins (tests).
-PMM_LIB_DIR="${PMM_LIB_DIR:-$(anfs_lib_dir pmm)}"
-if [[ ! -f "$PMM_LIB_DIR/commands.sh" ]]; then
-  echo "pmm: libraries not found in $PMM_LIB_DIR; run: ppm install -f anfs/pmm" >&2
+ANFS_PMM_LIB_HOME="${ANFS_PMM_LIB_HOME:-$(anfs_lib_dir pmm)}"
+if [[ ! -f "$ANFS_PMM_LIB_HOME/commands.sh" ]]; then
+  echo "pmm: libraries not found in $ANFS_PMM_LIB_HOME; run: ppm install -f anfs/pmm" >&2
   exit 1
 fi
-for lib_file in "$PMM_LIB_DIR"/*.sh; do
+for lib_file in "$ANFS_PMM_LIB_HOME"/*.sh; do
   # shellcheck source=/dev/null
   [[ -f "$lib_file" ]] && source "$lib_file"
 done
 
-# -f FILE (--file) before the command names a project's pmm.yml, as PMM_FILE does (project.sh);
+# -f FILE (--file) before the command names a project's pmm.yml, as _PMM_FILE does (project.sh);
 # it is taken out here, among the other options that may come first
 pre=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     -f|--file) [[ $# -ge 2 ]] || { echo "pmm: $1 takes a file" >&2; exit 64; }
-               export PMM_FILE="$2"; shift 2; continue ;;
-    --file=*) export PMM_FILE="${1#--file=}" ;;
+               export _PMM_FILE="$2"; shift 2; continue ;;
+    --file=*) export _PMM_FILE="${1#--file=}" ;;
     -d|--debug|-v|--verbose|--trace|--time|--json) pre+=("$1") ;;
     *) break ;;
   esac
@@ -166,7 +166,7 @@ cli_before_command() {
   case "$CLI_COMMAND" in "network create"|"network install"|"network remove"|implode) anfs_host_command_ok || exit 1 ;; esac
 }
 
-# A test that forgot PMM_SOCK_DIR is stopped here, before any command (core.sh, sock_dir_path)
+# A test that forgot _PMM_SOCK_DIR is stopped here, before any command (core.sh, sock_dir_path)
 [[ -z "${BATS_TEST_TMPDIR:-}" ]] || sock_dir_path >/dev/null || exit 69
 
 cli_dispatch "$cmd" "$@"

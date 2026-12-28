@@ -25,37 +25,38 @@ source "$_anfs_lib/bash.sh"
 # shellcheck source=/dev/null
 source "$_anfs_lib/paths.sh"
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/log.sh"
+source "$_ANFS_LIB_DIR/log.sh"
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/callbacks.sh"
+source "$_ANFS_LIB_DIR/callbacks.sh"
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/sources.sh"
+source "$_ANFS_LIB_DIR/sources.sh"
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/resolve.sh"
-# a service's run hands its own volumes' directory to what it runs (runtime.sh's in_service_dir:
-# PCM_VOLUMES_OF says so); a pcm a hook runs finds each container's again, never that one
-[[ -z "${PCM_VOLUMES_OF:-}" ]] || unset PCM_VOLUMES_HOME PCM_VOLUMES_OF
+source "$_ANFS_LIB_DIR/resolve.sh"
+# a service's run hands its own volumes' directory to what it runs (runtime.sh's in_service_dir), a
+# context value set fresh for each child and never read back (anfs-5q0ek Q10): a pcm a hook runs
+# finds each container's again, never the one it inherited
+unset ANFS_PCM_VOLUMES_DIR _PCM_VOLUMES_OF
 anfs_tool_paths pcm
 anfs_gitsrc_env
-: "${PCM_CONTAINERS_HOME:=$PCM_CONFIG_HOME/containers}"
+: "${_PCM_CONTAINERS_DIR:=$ANFS_PCM_CONFIG_HOME/containers}"
 # A container's data is in the organisation that runs it (the paths register's container,
-# anfs-384f5): $PCM_ORGS_HOME/<org>/containers/<name>/volumes/<name>, its definition's address in
-# state.yml beside volumes/ (sources.sh's svc_volumes_home). PCM_VOLUMES_HOME, when set, is one
+# anfs-384f5): $_PCM_ORGS_DIR/<org>/containers/<name>/volumes/<name>, its definition's address in
+# state.yml beside volumes/ (sources.sh's svc_volumes_home). ANFS_PCM_VOLUMES_DIR, when set, is one
 # tree of this host's own for every container's (<name>/ in it); unset, each service's run sets it
-# to its own volumes/ (runtime.sh's in_service_dir), so a definition's ${PCM_VOLUMES_HOME}/<name> is
+# to its own volumes/ (runtime.sh's in_service_dir), so a definition's ${ANFS_PCM_VOLUMES_DIR}/<name> is
 # its volume either way
-: "${PCM_VOLUMES_HOME:=}"
-if [[ -z "${PCM_ORGS_HOME:-}" ]]; then anfs_root data.organizations; PCM_ORGS_HOME="$REPLY"; fi
-: "${PCM_HEALTH_TIMEOUT:=120}"
-: "${PCM_INGRESS_DOMAIN:=localhost}"
-# exported for what pcm runs: the edges write where pcm reads (the tunnel token into PCM_STATE_HOME)
-export PCM_CONFIG_HOME PCM_CONTAINERS_HOME PCM_DATA_HOME PCM_VOLUMES_HOME PCM_STATE_HOME PCM_ORGS_HOME
+: "${ANFS_PCM_VOLUMES_DIR:=}"
+if [[ -z "${_PCM_ORGS_DIR:-}" ]]; then anfs_root data.organizations; _PCM_ORGS_DIR="$REPLY"; fi
+: "${ANFS_PCM_HEALTH_TIMEOUT:=120}"
+: "${ANFS_PCM_INGRESS_DOMAIN:=localhost}"
+# exported for what pcm runs: the edges write where pcm reads (the tunnel token into ANFS_PCM_STATE_HOME)
+export ANFS_PCM_CONFIG_HOME _PCM_CONTAINERS_DIR ANFS_PCM_DATA_HOME ANFS_PCM_VOLUMES_DIR ANFS_PCM_STATE_HOME _PCM_ORGS_DIR
 
-# The implicit, highest-priority source: hand-made resources in $PCM_CONTAINERS_HOME
+# The implicit, highest-priority source: hand-made resources in $_PCM_CONTAINERS_DIR
 PCM_LOCAL_SOURCE=local
 
 # Compose runner: "podman compose" (default) or "podman-compose"
-read -ra RUNNER <<< "${PCM_COMPOSE:-podman compose}"
+read -ra RUNNER <<< "${ANFS_PCM_COMPOSE:-podman compose}"
 
 # varlock resolves each service's env; don't send usage analytics from pcm runs
 : "${VARLOCK_TELEMETRY_DISABLED:=1}"
@@ -64,11 +65,11 @@ export VARLOCK_TELEMETRY_DISABLED
 # The command line (lib/anfs/cli.sh): every command is a cmd_<name> function in lib/pcm/; the
 # registry below is the help, in this order, and the completion's command list
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/cli.sh"
+source "$_ANFS_LIB_DIR/cli.sh"
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/table.sh"
+source "$_ANFS_LIB_DIR/table.sh"
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/config.sh"
+source "$_ANFS_LIB_DIR/config.sh"
 CLI_TOOL=pcm
 CLI_DESCRIPTION="containers: podman compose services, with their config and dependencies"
 CLI_COMMON="list up down logs show"
@@ -84,15 +85,15 @@ cmd_cd() {
   return 1
 }
 
-# pcm's own libraries, plus any a package contributes: every *.sh in PCM_LIB_DIR. A function
+# pcm's own libraries, plus any a package contributes: every *.sh in ANFS_PCM_LIB_HOME. A function
 # named cmd_<name> there is the command `pcm <name>`. The installed lib/pcm (one link into
-# anfs/pcm), or the job's under ANFS_JOB (anfs_lib_dir); PCM_LIB_DIR set wins (tests).
-PCM_LIB_DIR="${PCM_LIB_DIR:-$(anfs_lib_dir pcm)}"
-if [[ ! -f "$PCM_LIB_DIR/sources.sh" ]]; then
-  anfs_warn "libraries not found in $PCM_LIB_DIR; run: ppm install -f anfs/pcm"
+# anfs/pcm), or the job's under ANFS_JOB (anfs_lib_dir); ANFS_PCM_LIB_HOME set wins (tests).
+ANFS_PCM_LIB_HOME="${ANFS_PCM_LIB_HOME:-$(anfs_lib_dir pcm)}"
+if [[ ! -f "$ANFS_PCM_LIB_HOME/sources.sh" ]]; then
+  anfs_warn "libraries not found in $ANFS_PCM_LIB_HOME; run: ppm install -f anfs/pcm"
   exit 1
 fi
-for lib_file in "$PCM_LIB_DIR"/*.sh; do
+for lib_file in "$ANFS_PCM_LIB_HOME"/*.sh; do
   # shellcheck source=/dev/null
   [[ -f "$lib_file" ]] && source "$lib_file"
 done
@@ -104,14 +105,14 @@ ORDER=()
 CLOSURE=()
 VALIDATE_ERRORS=0
 
-# -f FILE (--file) before the command names a project's Compose file, as PCM_FILE does
+# -f FILE (--file) before the command names a project's Compose file, as _PCM_FILE does
 # (project.sh); it is taken out here, among the other options that may come first
 pre=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     -f|--file) [[ $# -ge 2 ]] || { echo "pcm: $1 takes a file" >&2; exit 64; }
-               export PCM_FILE="$2"; shift 2; continue ;;
-    --file=*) export PCM_FILE="${1#--file=}" ;;
+               export _PCM_FILE="$2"; shift 2; continue ;;
+    --file=*) export _PCM_FILE="${1#--file=}" ;;
     -d|--debug|-v|--verbose|--trace|--time|--json) pre+=("$1") ;;
     *) break ;;
   esac

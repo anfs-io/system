@@ -11,7 +11,7 @@ load ../../core/tests/not  # not <command>: core/tests/not.bash
 load helper
 
 setup() {
-  export PMM_SNAPSHOT_LIVE=1   # the running path is opt-in since 0.18.1 (anfs-zi1pp); these test it
+  export ANFS_PMM_SNAPSHOT_LIVE=1   # the running path is opt-in since 0.18.1 (anfs-zi1pp); these test it
   setup_pmm
   local q io
   q=$(type -ap qemu-img | grep -v "/tests/stubs/" | head -n 1 || true)
@@ -43,7 +43,7 @@ setup() {
 
 teardown() {
   local f
-  for f in "$PMM_STATE_HOME"/run/*/pid "$PMM_STATE_HOME"/run/*/*/pid; do [[ -f "$f" ]] && kill "$(cat "$f")" 2>/dev/null; done
+  for f in "$ANFS_PMM_STATE_HOME"/run/*/pid "$ANFS_PMM_STATE_HOME"/run/*/*/pid; do [[ -f "$f" ]] && kill "$(cat "$f")" 2>/dev/null; done
   return 0
 }
 
@@ -275,8 +275,8 @@ EOF
   has "$(disk web)" 0xbb 0
 }
 
-@test "0.18.1: the running path is off unless PMM_SNAPSHOT_LIVE=1" {
-  grep -qF '[[ "${PMM_SNAPSHOT_LIVE:-0}" == 1 ]] || return 1' "$BATS_TEST_DIRNAME/../home/.local/lib/pmm/snapshot.sh"
+@test "0.18.1: the running path is off unless ANFS_PMM_SNAPSHOT_LIVE=1" {
+  grep -qF '[[ "${ANFS_PMM_SNAPSHOT_LIVE:-0}" == 1 ]] || return 1' "$BATS_TEST_DIRNAME/../home/.local/lib/pmm/snapshot.sh"
 }
 
 @test "reset --all: every machine to the snapshot, the running ones stopped together and started in depends_on order" {

@@ -17,8 +17,8 @@
 
 # --- Time -------------------------------------------------------------------------------------
 
-# Now, as epoch seconds (CXM_NOW: tests) into REPLY
-_cx_now() { REPLY="${CXM_NOW:-$EPOCHSECONDS}"; }
+# Now, as epoch seconds (_CXM_NOW: tests) into REPLY
+_cx_now() { REPLY="${_CXM_NOW:-$EPOCHSECONDS}"; }
 
 # <epoch> as ISO 8601 with the local zone (2026-12-23T09:00:00+08:00) into REPLY
 _cx_iso() {
@@ -239,7 +239,7 @@ _cx_fm() { (cd "$CX_STORE_DIR" && dsm show "$1" --front-matter 2>/dev/null); }
 # The last run of CX_SPACE on this machine (epoch; 0: never) into REPLY: its state file, else the
 # latest record's time
 _cx_last_run() {
-  local f="$CXM_STATE_HOME/runs/$CX_SLUG"
+  local f="$ANFS_CXM_STATE_HOME/runs/$CX_SLUG"
   REPLY=0
   if [[ -f "$f" ]]; then IFS= read -r REPLY < "$f" || REPLY=0; fi
   [[ "$REPLY" =~ ^[0-9]+$ ]] || REPLY=0
@@ -252,7 +252,7 @@ _cx_last_run() {
 # The detectors (~/.local/lib/cxm/detectors.yml), a line each: kind (lang|file) and its fields,
 # a unit separator between them (a field may be empty)
 _cx_detectors() {
-  yq -o=json -I=0 '.' "$CXM_LIB/detectors.yml" |
+  yq -o=json -I=0 '.' "$ANFS_CXM_LIB_HOME/detectors.yml" |
     jq -r '(.languages // {} | to_entries[] | ["lang", .key, .value] | join("\u001f")),
            (.detectors // [] | .[] | ["file", .file, (.contains // ""), (.topics | join(","))] | join("\u001f"))'
 }
@@ -329,7 +329,7 @@ _cx_facts() {
   repos=$(jq -r '.repos | if type == "array" then join(",") else "" end' <<< "$CX_DEF")
   local -a ra=(activity show --json --store "$CX_STORE_LABEL" --since "$s" --until "$e")
   [[ -z "$repos" ]] || ra+=(--repos "$repos")
-  if ! RSM_NOW="${CXM_NOW:-}" rsm "${ra[@]}" > "$tmp/activity.json" 2> "$tmp/err" </dev/null; then
+  if ! _RSM_NOW="${_CXM_NOW:-}" rsm "${ra[@]}" > "$tmp/activity.json" 2> "$tmp/err" </dev/null; then
     local why
     why=$(tail -n 1 "$tmp/err")
     rm -rf -- "$tmp"
@@ -480,7 +480,7 @@ _cx_context_md() {
 # when the commit is refused (the file left as written), 1 when dsm wrote nothing
 _cx_store_write() {
   local name="$1" doc="$2" msg="$3" out rc=0 f
-  out=$(cd "$CX_STORE_DIR" && DSM_AGENT=process:cxm dsm doc create --type context --name "$name" --replace \
+  out=$(cd "$CX_STORE_DIR" && ANFS_ACTOR=process:cxm dsm doc create --type context --name "$name" --replace \
     --from - --commit -m "$msg" --json <<< "$doc" 2>&1) || rc=$?
   f=$(jq -r '.result.path // empty' <<< "${out##*$'\n'}" 2>/dev/null) || f=""
   if [[ -z "$f" ]]; then

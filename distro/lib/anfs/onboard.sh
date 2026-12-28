@@ -122,7 +122,7 @@ _ob_installed_ymls() {
 
 # <org>/<pkg> of a package.yml path (sources/<org>/<source dir>/packages/<pkg>/package.yml)
 _ob_qualified() {
-  local rel="${1#"$ANFS_SOURCES_HOME"/}" pkg
+  local rel="${1#"$_ANFS_SOURCES_DIR"/}" pkg
   rel="${rel%/package.yml}"
   if [[ "$rel" != "$1" && "$rel" == */*/packages/* ]]; then
     pkg="${rel##*/}"
@@ -138,9 +138,9 @@ _ob_pkg_installed() {
 }
 
 # anfs/core's package.yml, where anfs's own steps (packages, repo) are declared: in core's
-# directory (ANFS_CORE_DIR, paths.sh), never a path relative to this library
+# directory (_ANFS_CORE_DIR, paths.sh), never a path relative to this library
 _ob_own_yml() {
-  local f="$ANFS_CORE_DIR/packages/core/package.yml"
+  local f="$_ANFS_CORE_DIR/packages/core/package.yml"
   [[ ! -f "$f" ]] || printf '%s\n' "$f"
 }
 
@@ -496,7 +496,7 @@ _ob_resolve() {
   (
     local i q file
     # packages layer, as ppm resolves them (resolve.sh)
-    ANFS_RESOLVE_LAYERS=true ANFS_RESOLVE_MARKER="" ANFS_NAME_NEST=false
+    _ANFS_RESOLVE_LAYERS=true _ANFS_RESOLVE_MARKER="" _ANFS_NAME_NEST=false
     anfs_sources packages
     anfs_resolve packages _ob_deps "$@" >/dev/null 2>&1
     for i in "${!ANFS_ORDER[@]}"; do
@@ -636,7 +636,7 @@ _ob_discover() {
 # The stack id (<org>/<name>) of a stack.yml in the sources (sources/<org>/<source dir>/stacks/
 # <name>/stack.yml), into REPLY
 _ob_stack_id() {
-  local rel="${1#"$ANFS_SOURCES_HOME"/}" name="${1%/stack.yml}"
+  local rel="${1#"$_ANFS_SOURCES_DIR"/}" name="${1%/stack.yml}"
   REPLY="${rel%%/*}/${name##*/}"
 }
 
@@ -763,7 +763,7 @@ _onboard_profile_detect() {
 
 # The profile, installed as the stack it is (stm install -y: the plan is the walk's)
 _onboard_profile() {
-  local yml rel bin="$ANFS_DISTRO_BIN/stm"
+  local yml rel bin="$_ANFS_DISTRO_BIN/stm"
   ! _onboard_profile_detect || return 0
   [[ -n "${CLI_OPT[profile]:-}" ]] || return 1
   yml=$(_ob_profile_yml)
@@ -973,7 +973,7 @@ _ob_step() {
   else
     fn="onboard_${name//-/_}"
     [[ "$mode" != detect ]] || fn="${fn}_detect"
-    ANFS_ONBOARD_FACTS="$OB_FACTS" ANFS_ONBOARD_YES="${CLI_OPT[yes]:-false}" \
+    _ANFS_ONBOARD_FACTS="$OB_FACTS" _ANFS_ONBOARD_YES="${CLI_OPT[yes]:-false}" \
       tool ppm __onboard "$pkg" "$fn" || rc=$?
   fi
   [[ $rc -le 1 ]] || exit "$rc"

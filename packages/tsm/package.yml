@@ -19,7 +19,7 @@ cask:
 links: [.local/lib/tsm/, .local/lib/dvm.d/tsm/]
 
 # No dependencies: the join credential comes from the environment, or from the secrets tool
-# tsm.env's TSM_SECRETS_CMD names (a host's own choice); without either the join is manual.
+# tsm.env's ANFS_TSM_SECRETS_CMD names (a host's own choice); without either the join is manual.
 # Optional, never in the base install: `anfs package install anfs/tsm`.
 
 # The oldest anfs tsm runs on: 0.45.0 has anfs_run_masked (lib/anfs/mask.sh), which keeps

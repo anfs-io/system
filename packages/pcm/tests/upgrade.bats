@@ -14,8 +14,8 @@ setup() {
   pcm_setup
   add_source a
   OSTYPE=linux-gnu
-  PCM_ATTACHED_SERVICES=""
-  PCM_HEALTH_TIMEOUT=5
+  ANFS_PCM_ATTACHED_SERVICES=""
+  ANFS_PCM_HEALTH_TIMEOUT=5
   COMPOSE_LOG="$T/compose.log" HOOK_LOG="$T/hook.log" RUNNING_FILE="$T/running" APP_RUNNING="$T/app.running"
   TAGS_FILE="$T/tags" PODMAN_LOG="$T/podman.log"
   export COMPOSE_LOG HOOK_LOG RUNNING_FILE
@@ -48,8 +48,8 @@ EOF
   db:
     image: ${DB_IMAGE}:${DB_TAG}
     volumes:
-      - ${PCM_VOLUMES_HOME}/db:/data'
-  printf '# @type=string\nDB_IMAGE=docker.io/library/postgres\n# @type=string\nDB_TAG=18-alpine\n# @required @type=string\nPCM_VOLUMES_HOME=\n' \
+      - ${ANFS_PCM_VOLUMES_DIR}/db:/data'
+  printf '# @type=string\nDB_IMAGE=docker.io/library/postgres\n# @type=string\nDB_TAG=18-alpine\n# @required @type=string\nANFS_PCM_VOLUMES_DIR=\n' \
     > "$T/src/a/containers/db/.env.schema"
   printf 'version: 0.1.0\n' > "$T/src/a/containers/db/container.yml"
   define "$T/src/a/containers" app 'x-pcm:
@@ -59,8 +59,8 @@ services:
   app:
     image: docker.io/library/alpine:3'
   printf 'version: 0.1.0\nrequires: {db: "17-18"}\n' > "$T/src/a/containers/app/container.yml"
-  mkdir -p "$PCM_VOLUMES_HOME/db"
-  echo old > "$PCM_VOLUMES_HOME/db/data.txt"
+  mkdir -p "$ANFS_PCM_VOLUMES_DIR/db"
+  echo old > "$ANFS_PCM_VOLUMES_DIR/db/data.txt"
   tags 17-alpine 18-alpine 18.4-alpine 18.7-alpine 19-alpine 19.0-alpine 19beta1-alpine latest
   load_sources
 }
@@ -69,7 +69,7 @@ tags() { printf '%s\n' "$@" > "$TAGS_FILE"; }
 
 # hook <name> <body>: an executable hook in db's directory that logs what it got first
 hook() {
-  printf '#!/usr/bin/env bash\necho "%s|$*|$DB_TAG|$PCM_SERVICE|$PCM_UPGRADE_DATA|$PCM_UPGRADE_SOURCE|$PCM_UPGRADE_FROM_IMAGE|$PCM_UPGRADE_TO_IMAGE|${PCM_UPGRADE_BACKUP:+backup}" >> "$HOOK_LOG"\n%s\n' \
+  printf '#!/usr/bin/env bash\necho "%s|$*|$DB_TAG|$ANFS_PCM_SERVICE|$ANFS_PCM_UPGRADE_DATA|$ANFS_PCM_UPGRADE_SOURCE|$ANFS_PCM_UPGRADE_FROM_IMAGE|$ANFS_PCM_UPGRADE_TO_IMAGE|${ANFS_PCM_UPGRADE_BACKUP:+backup}" >> "$HOOK_LOG"\n%s\n' \
     "$1" "$2" > "$T/src/a/containers/db/$1"
   chmod +x "$T/src/a/containers/db/$1"
 }
@@ -152,8 +152,8 @@ podman() {
   printf 'version: 0.1.0\n' > "$T/src/a/containers/app/container.yml"
   ANFS_JSON=true run --separate-stderr cli_run upgrade -n db </dev/null
   [ "$(jq -r '.services[0] | [.status, .target] | join(" ")' <<< "$output")" == "major 19-alpine" ]
-  mkdir -p "$PCM_CONTAINERS_HOME/db"
-  echo "DB_TAG=18.4-alpine" > "$PCM_CONTAINERS_HOME/db/local.env"
+  mkdir -p "$_PCM_CONTAINERS_DIR/db"
+  echo "DB_TAG=18.4-alpine" > "$_PCM_CONTAINERS_DIR/db/local.env"
   printf 'version: 0.1.0\nrequires: {db: "17-18"}\n' > "$T/src/a/containers/app/container.yml"
   ANFS_JSON=true run --separate-stderr cli_run upgrade -n db </dev/null
   [ "$(jq -r '.services[0] | [.status, .pinned, .target, .latest, .next] | join(" ")' <<< "$output")" == \
@@ -194,7 +194,7 @@ podman() {
   [[ "$output" == *"major"*"19-alpine"* ]]
   [[ "$output" == *"dump the 18 cluster"* && "$output" == *"restore into 19"* ]]
   [[ "$output" == *"next: pcm upgrade db"* ]]
-  [ ! -e "$PCM_CONTAINERS_HOME/db/local.env" ]
+  [ ! -e "$_PCM_CONTAINERS_DIR/db/local.env" ]
   [ ! -s "$COMPOSE_LOG" ]
   grep -q '^upgrade_check|18-alpine 19-alpine|' "$HOOK_LOG"
   not grep -q '^upgrade|' "$HOOK_LOG"
@@ -208,7 +208,7 @@ podman() {
   run --separate-stderr cli_run upgrade -y --to 19-alpine db </dev/null
   [ "$status" -eq 1 ]
   [[ "$stderr" == *"a/app requires db 17-18"* ]]
-  [ ! -e "$PCM_CONTAINERS_HOME/db/local.env" ]
+  [ ! -e "$_PCM_CONTAINERS_DIR/db/local.env" ]
   [ ! -s "$COMPOSE_LOG" ]
   [ ! -s "$HOOK_LOG" ]
 }
@@ -229,16 +229,16 @@ podman() {
 }
 
 @test "upgrade: refused while a dependent runs" {
-  echo "DB_TAG=18.4-alpine" > "$T/pin"; mkdir -p "$PCM_CONTAINERS_HOME/db"; mv "$T/pin" "$PCM_CONTAINERS_HOME/db/local.env"
+  echo "DB_TAG=18.4-alpine" > "$T/pin"; mkdir -p "$_PCM_CONTAINERS_DIR/db"; mv "$T/pin" "$_PCM_CONTAINERS_DIR/db/local.env"
   touch "$APP_RUNNING"
   run --separate-stderr cli_run upgrade -y db </dev/null
   [ "$status" -eq 1 ]
   [[ "$stderr" == *"app"*"pcm down"* ]]
-  [ "$(cat "$PCM_CONTAINERS_HOME/db/local.env")" == "DB_TAG=18.4-alpine" ]
+  [ "$(cat "$_PCM_CONTAINERS_DIR/db/local.env")" == "DB_TAG=18.4-alpine" ]
 }
 
 @test "upgrade: without -y and no terminal, it asks for -y (exit 77)" {
-  echo "DB_TAG=18.4-alpine" > "$T/pin"; mkdir -p "$PCM_CONTAINERS_HOME/db"; mv "$T/pin" "$PCM_CONTAINERS_HOME/db/local.env"
+  echo "DB_TAG=18.4-alpine" > "$T/pin"; mkdir -p "$_PCM_CONTAINERS_DIR/db"; mv "$T/pin" "$_PCM_CONTAINERS_DIR/db/local.env"
   run --separate-stderr cli_run upgrade db </dev/null
   [ "$status" -eq 77 ]
   [ ! -s "$COMPOSE_LOG" ]
@@ -255,18 +255,18 @@ podman() {
 # --- the flow -----------------------------------------------------------------------------------
 
 @test "upgrade, a minor without a hook: pulled, stopped, backed up, pinned in local.env, started" {
-  mkdir -p "$PCM_CONTAINERS_HOME/db"
-  printf 'OTHER=1\nDB_TAG=18.4-alpine\n' > "$PCM_CONTAINERS_HOME/db/local.env"
+  mkdir -p "$_PCM_CONTAINERS_DIR/db"
+  printf 'OTHER=1\nDB_TAG=18.4-alpine\n' > "$_PCM_CONTAINERS_DIR/db/local.env"
   touch "$RUNNING_FILE"
   run --separate-stderr cli_run upgrade -y db </dev/null
   [ "$status" -eq 0 ]
-  [ "$(cat "$PCM_CONTAINERS_HOME/db/local.env")" == $'OTHER=1\nDB_TAG=18.7-alpine' ]
+  [ "$(cat "$_PCM_CONTAINERS_DIR/db/local.env")" == $'OTHER=1\nDB_TAG=18.7-alpine' ]
   grep -q '^pull docker.io/library/postgres:18.7-alpine' "$PODMAN_LOG"
   grep -q ' down' "$COMPOSE_LOG"
   grep -q ' up -d' "$COMPOSE_LOG"
   [ -f "$RUNNING_FILE" ]
   local bk
-  bk=$(ls -d "$PCM_DATA_HOME"/upgrades/db/18.4-alpine-*)
+  bk=$(ls -d "$ANFS_PCM_DATA_HOME"/upgrades/db/18.4-alpine-*)
   [ "$(cat "$bk/data/data.txt")" == old ]
   [[ "$output" == *"Upgraded db 18.4-alpine → 18.7-alpine"* ]]
   [[ "$output" == *"next: pcm up app"* ]]
@@ -274,26 +274,26 @@ podman() {
 
 @test "upgrade, a major with a hook: the hook runs stopped, with the new pin, the tags and pcm's env" {
   printf 'version: 0.1.0\n' > "$T/src/a/containers/app/container.yml"
-  hook upgrade 'echo new > "$PCM_UPGRADE_DATA/data.txt"'
+  hook upgrade 'echo new > "$ANFS_PCM_UPGRADE_DATA/data.txt"'
   [ ! -f "$RUNNING_FILE" ]
   run --separate-stderr cli_run upgrade -y db </dev/null
   [ "$status" -eq 0 ]
-  [ "$(cat "$HOOK_LOG")" == "upgrade|18-alpine 19-alpine|19-alpine|db|$PCM_VOLUMES_HOME/db||docker.io/library/postgres:18-alpine|docker.io/library/postgres:19-alpine|backup" ]
-  [ "$(cat "$PCM_CONTAINERS_HOME/db/local.env")" == "DB_TAG=19-alpine" ]
-  [ "$(cat "$PCM_VOLUMES_HOME/db/data.txt")" == new ]
+  [ "$(cat "$HOOK_LOG")" == "upgrade|18-alpine 19-alpine|19-alpine|db|$ANFS_PCM_VOLUMES_DIR/db||docker.io/library/postgres:18-alpine|docker.io/library/postgres:19-alpine|backup" ]
+  [ "$(cat "$_PCM_CONTAINERS_DIR/db/local.env")" == "DB_TAG=19-alpine" ]
+  [ "$(cat "$ANFS_PCM_VOLUMES_DIR/db/data.txt")" == new ]
   [ -f "$RUNNING_FILE" ]
 }
 
 @test "upgrade: a hook that fails is rolled back: the data, the pin and the old version started" {
   printf 'version: 0.1.0\n' > "$T/src/a/containers/app/container.yml"
-  hook upgrade 'echo broken > "$PCM_UPGRADE_DATA/data.txt"; echo "it went wrong" >&2; exit 3'
+  hook upgrade 'echo broken > "$ANFS_PCM_UPGRADE_DATA/data.txt"; echo "it went wrong" >&2; exit 3'
   touch "$RUNNING_FILE"
   run --separate-stderr cli_run upgrade -y db </dev/null
   [ "$status" -eq 1 ]
-  [ "$(cat "$PCM_VOLUMES_HOME/db/data.txt")" == old ]
-  [ ! -e "$PCM_CONTAINERS_HOME/db/local.env" ]
+  [ "$(cat "$ANFS_PCM_VOLUMES_DIR/db/data.txt")" == old ]
+  [ ! -e "$_PCM_CONTAINERS_DIR/db/local.env" ]
   local bk
-  bk=$(ls -d "$PCM_DATA_HOME"/upgrades/db/18-alpine-*)
+  bk=$(ls -d "$ANFS_PCM_DATA_HOME"/upgrades/db/18-alpine-*)
   [ "$(cat "$bk/failed-data/data.txt")" == broken ]
   [ -f "$RUNNING_FILE" ]
   [ "$(grep -c ' up -d' "$COMPOSE_LOG")" -eq 1 ]
@@ -304,12 +304,12 @@ podman() {
 
 @test "upgrade: rollback restores a pin local.env had" {
   printf 'version: 0.1.0\n' > "$T/src/a/containers/app/container.yml"
-  mkdir -p "$PCM_CONTAINERS_HOME/db"
-  printf 'DB_TAG=18-alpine\nOTHER=1\n' > "$PCM_CONTAINERS_HOME/db/local.env"
+  mkdir -p "$_PCM_CONTAINERS_DIR/db"
+  printf 'DB_TAG=18-alpine\nOTHER=1\n' > "$_PCM_CONTAINERS_DIR/db/local.env"
   hook upgrade 'exit 1'
   run --separate-stderr cli_run upgrade -y db </dev/null
   [ "$status" -eq 1 ]
-  [ "$(cat "$PCM_CONTAINERS_HOME/db/local.env")" == $'DB_TAG=18-alpine\nOTHER=1' ]
+  [ "$(cat "$_PCM_CONTAINERS_DIR/db/local.env")" == $'DB_TAG=18-alpine\nOTHER=1' ]
 }
 
 @test "upgrade --from DIR --from-tag: the hook gets the dir and the old tag; the target is the pin" {
@@ -317,8 +317,8 @@ podman() {
   mkdir -p "$T/old17"
   run --separate-stderr cli_run upgrade -y --from "$T/old17" --from-tag 17-alpine db </dev/null
   [ "$status" -eq 0 ]
-  [ "$(cat "$HOOK_LOG")" == "upgrade|17-alpine 18-alpine|18-alpine|db|$PCM_VOLUMES_HOME/db|$(cd "$T/old17" && pwd -P)|docker.io/library/postgres:17-alpine|docker.io/library/postgres:18-alpine|backup" ]
-  [ ! -e "$PCM_CONTAINERS_HOME/db/local.env" ]
+  [ "$(cat "$HOOK_LOG")" == "upgrade|17-alpine 18-alpine|18-alpine|db|$ANFS_PCM_VOLUMES_DIR/db|$(cd "$T/old17" && pwd -P)|docker.io/library/postgres:17-alpine|docker.io/library/postgres:18-alpine|backup" ]
+  [ ! -e "$_PCM_CONTAINERS_DIR/db/local.env" ]
   [ -d "$T/old17" ]
 }
 
@@ -363,8 +363,8 @@ eol() {
   [ "$status" -eq 0 ]
   [ "$(jq -r '.services[0] | [.support, .product, .cycle, .eol] | join(" ")' <<< "$output")" == "supported db 18 2030-11-01" ]
   grep -qx "https://eol.invalid/api/db.json" "$T/curl.log"
-  mkdir -p "$PCM_CONTAINERS_HOME/db"
-  echo "DB_TAG=17-alpine" > "$PCM_CONTAINERS_HOME/db/local.env"
+  mkdir -p "$_PCM_CONTAINERS_DIR/db"
+  echo "DB_TAG=17-alpine" > "$_PCM_CONTAINERS_DIR/db/local.env"
   run --separate-stderr cli_run upgrade -n db </dev/null
   [ "$status" -eq 0 ]
   [[ "$output" == *"db"*"major"*"ended"*"17-alpine"* ]]
@@ -376,8 +376,8 @@ eol() {
   eol postgresql 2026.5:2026-11-01 2026:2099-01-01 18:2030-11-01
   ANFS_JSON=true run --separate-stderr cli_run upgrade -n db </dev/null
   [ "$(jq -r '.services[0] | [.product, .cycle, .support] | join(" ")' <<< "$output")" == "postgresql 18 supported" ]
-  mkdir -p "$PCM_CONTAINERS_HOME/db"
-  echo "DB_TAG=2026.5.3" > "$PCM_CONTAINERS_HOME/db/local.env"
+  mkdir -p "$_PCM_CONTAINERS_DIR/db"
+  echo "DB_TAG=2026.5.3" > "$_PCM_CONTAINERS_DIR/db/local.env"
   ANFS_JSON=true run --separate-stderr cli_run upgrade -n db </dev/null
   [ "$(jq -r '.services[0] | [.cycle, .support] | join(" ")' <<< "$output")" == "2026.5 ended" ]
   touch "$T/eol/down"
@@ -409,11 +409,11 @@ eol() {
 @test "upgrade -n: what it learned goes to STATE, dated, merged over what was there" {
   printf 'version: 0.1.0\n' > "$T/src/a/containers/app/container.yml"
   eol db 18:2030-11-01 17:2001-11-08
-  mkdir -p "$PCM_STATE_HOME"
-  echo '{"services":{"a/other":{"checked":"x","at":1,"rows":[]}}}' > "$PCM_STATE_HOME/outdated.json"
+  mkdir -p "$ANFS_PCM_STATE_HOME"
+  echo '{"services":{"a/other":{"checked":"x","at":1,"rows":[]}}}' > "$ANFS_PCM_STATE_HOME/outdated.json"
   run --separate-stderr cli_run upgrade -n db </dev/null
   [ "$status" -eq 0 ]
-  local f="$PCM_STATE_HOME/outdated.json"
+  local f="$ANFS_PCM_STATE_HOME/outdated.json"
   [ "$(jq -r '.services["a/db"].rows[0] | [.variable, .pinned, .status, .target, .support, .cycle] | join(" ")' "$f")" == "DB_TAG 18-alpine major 19-alpine supported 18" ]
   [ "$(jq -r '.products.db.cycles | map(.cycle + "=" + .eol) | join(" ")' "$f")" == "18=2030-11-01 17=2001-11-08" ]
   [[ "$(jq -r '.services["a/db"].checked' "$f")" == 20[0-9][0-9]-*Z ]]
@@ -423,8 +423,8 @@ eol() {
 @test "validate: out of support and out of date from STATE, never asking; a held pin and a tree's say nothing" {
   printf 'version: 0.1.0\n' > "$T/src/a/containers/app/container.yml"
   eol db 18:2030-11-01 17:2001-11-08
-  mkdir -p "$PCM_CONTAINERS_HOME/db"
-  echo "DB_TAG=17-alpine" > "$PCM_CONTAINERS_HOME/db/local.env"
+  mkdir -p "$_PCM_CONTAINERS_DIR/db"
+  echo "DB_TAG=17-alpine" > "$_PCM_CONTAINERS_DIR/db/local.env"
   # nothing learned yet: an ok row
   run pcm_validate container db </dev/null
   [ "$status" -eq 0 ]
@@ -437,27 +437,27 @@ eol() {
   [[ "$output" == *"support"$'\t'"warn"$'\t'"db: 17-alpine is out of date (19-alpine)"* ]]
   [ ! -s "$T/curl.log" ]
   # the pin changed since: support from the cycles still; out of date waits for the next check
-  echo "DB_TAG=18-alpine" > "$PCM_CONTAINERS_HOME/db/local.env"
+  echo "DB_TAG=18-alpine" > "$_PCM_CONTAINERS_DIR/db/local.env"
   run pcm_validate container db </dev/null
   [[ "$output" == *"support"$'\t'"ok"* ]]
-  echo "DB_TAG=17-alpine" > "$PCM_CONTAINERS_HOME/db/local.env"
+  echo "DB_TAG=17-alpine" > "$_PCM_CONTAINERS_DIR/db/local.env"
   printf 'version: 0.1.0\nlifecycle: {hold: "the data is not migrated yet"}\n' > "$T/src/a/containers/db/container.yml"
   run pcm_validate container db </dev/null
   [[ "$output" == *"support"$'\t'"ok"* ]]
   printf 'version: 0.1.0\n' > "$T/src/a/containers/db/container.yml"
   load_sources
   _pcm_static=1 _pcm_v_n=0
-  ANFS_VALIDATE_TREE=x check_support a/db
+  _ANFS_VALIDATE_TREE=x check_support a/db
   [ "$_pcm_v_n" -eq 0 ]
   check_support a/db >/dev/null 2>&1
   [ "$_pcm_v_n" -gt 0 ]
 }
 
-@test "validate: a result older than PCM_OUTDATED_MAX_AGE days is said, not fetched" {
+@test "validate: a result older than ANFS_PCM_OUTDATED_MAX_AGE days is said, not fetched" {
   printf 'version: 0.1.0\n' > "$T/src/a/containers/app/container.yml"
   eol db 18:2030-11-01
   run cli_run upgrade -n db </dev/null
-  local f="$PCM_STATE_HOME/outdated.json"
+  local f="$ANFS_PCM_STATE_HOME/outdated.json"
   jq '.services["a/db"].at = 1 | .products.db.at = 1' "$f" > "$f.t" && mv "$f.t" "$f"
   : > "$T/curl.log"
   run pcm_validate container db </dev/null

@@ -36,7 +36,7 @@ class App < Roda
   # What the bus delivered lately (the poller's, from config.ru), and whether it is reachable.
   opts[:events] = Anfs::EventLog.new
   opts[:bus_status] = Anfs::BusStatus.new(hub: opts[:hub])
-  # Other packages' pages (ANFS_UI_PLUGINS, pcm's plugins: ui.plugin), their views reloaded in
+  # Other packages' pages (_ANFS_UI_PLUGINS, pcm's plugins: ui.plugin), their views reloaded in
   # development as the ui's are
   opts[:plugins] = Anfs::Plugins.new(reloader: defined?(Unreloader) ? Unreloader : nil)
   # The collections (anfs-0ha10): Admin's menu by the layers' door packages, each with its
@@ -155,7 +155,7 @@ class App < Roda
     r.on "admin" do
       r.is { r.get { page("Admin", "overview") } }
       # System was the machine's page (the node, Tailscale, packages): the fleet ui's now
-      # (anfs-k61py), at ANFS_UI_FLEET_URL when it is set, else Admin; its Telemetry is Admin's
+      # (anfs-k61py), at _ANFS_UI_FLEET_URL when it is set, else Admin; its Telemetry is Admin's
       # again (/admin/telemetry: a page 301, a trial's post 308, still a post)
       r.on "system" do
         r.get(true) { r.redirect(fleet_url || Anfs::ADMIN) }
@@ -217,8 +217,8 @@ class App < Roda
   private
 
   # The fleet ui's address (its System page), when this machine has one
-  # The fleet's ui (ANFS_UI_FLEET_URL), an http(s) URL only; else nil
-  def fleet_url = ENV.fetch("ANFS_UI_FLEET_URL", "").then { it.match?(%r{\Ahttps?://\S+\z}) ? it : nil }
+  # The fleet's ui (_ANFS_UI_FLEET_URL), an http(s) URL only; else nil
+  def fleet_url = ENV.fetch("_ANFS_UI_FLEET_URL", "").then { it.match?(%r{\Ahttps?://\S+\z}) ? it : nil }
 
   def help = opts[:help]
   def collections = opts[:collections]

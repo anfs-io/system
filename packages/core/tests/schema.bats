@@ -3,14 +3,14 @@
 # (the subset its header names), findings in the reader's words; and failing closed on input that
 # is not one plain YAML value (anfs-io/docs anfs-m1y4f, the audits' D): two documents, a key
 # twice, anchors and aliases, control characters, tags, an empty or shapeless schema.
-# Run: ANFS_TEST_UNSET=<a harness's variable prefix> timeout 120 bats packages/core/tests/schema.bats </dev/null
+# Run: _ANFS_TEST_UNSET=<a harness's variable prefix> timeout 120 bats packages/core/tests/schema.bats </dev/null
 
 load not
 
 bats_require_minimum_version 1.5.0
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
 
 setup() {
   LIB="$(cd "$BATS_TEST_DIRNAME/../../../distro/lib/anfs" && pwd -P)"

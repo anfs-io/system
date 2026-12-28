@@ -54,13 +54,13 @@ class AppHomeAndPlacesTest < AppPagesTest
     get "/admin/system"
     assert_equal [302, "/admin"], [last_response.status, last_response.location]
 
-    with_env("ANFS_UI_FLEET_URL" => "http://localhost:9393") do
+    with_env("_ANFS_UI_FLEET_URL" => "http://localhost:9393") do
       get "/admin/system"
       assert_equal "http://localhost:9393", last_response.location
       get "/admin"
       assert_match %r{<a href="http://localhost:9393" class="[^"]*">Fleet ›</a>}, last_response.body
     end
-    with_env("ANFS_UI_FLEET_URL" => "javascript:alert(1)") do
+    with_env("_ANFS_UI_FLEET_URL" => "javascript:alert(1)") do
       get "/admin/system"
       assert_equal "/admin", last_response.location
     end

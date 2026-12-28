@@ -4,10 +4,10 @@
 # the state in the temp dir.
 # Run: bats packages/ppm/tests/plan.bats
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
 
-teardown() { rm -f "${PPM_MSG_FILE:-}" "${PPM_SKIP_FILE:-}"; }
+teardown() { rm -f "${_PPM_MSG_FILE:-}" "${_PPM_SKIP_FILE:-}"; }
 
 setup() {
   local lib="$BATS_TEST_DIRNAME/../../../distro/lib/ppm"
@@ -15,16 +15,16 @@ setup() {
 
   mkdir -p "$BATS_TEST_TMPDIR/home"
   export HOME=$(cd -P "$BATS_TEST_TMPDIR/home" && pwd -P)
-  ANFS_SOURCES_HOME="$HOME/.local/share/anfs/sources"
+  _ANFS_SOURCES_DIR="$HOME/.local/share/anfs/sources"
   GITSRC_LIST="$BATS_TEST_TMPDIR/machine.yml"
   GITSRC_DEFAULT_LIST=""
-  GITSRC_REPOS_DIR="$ANFS_SOURCES_HOME"
+  GITSRC_REPOS_DIR="$_ANFS_SOURCES_DIR"
   GITSRC_LINK_LOCAL=false
   printf 'organizations:\n  user: {resolve: auto, sources: {anfs: {origin: "file:///x/user.git"}}}\n  stack: {resolve: auto, sources: {anfs: {origin: "file:///x/stack.git"}}}\n' > "$GITSRC_LIST"
-  PPM_STATE_HOME="$HOME/.local/state/anfs/tools/ppm"
-  PPM_INSTALLED_DIR="$PPM_STATE_HOME/installed"
+  ANFS_PPM_STATE_HOME="$HOME/.local/state/anfs/tools/ppm"
+  _PPM_INSTALLED_DIR="$ANFS_PPM_STATE_HOME/installed"
   export ANFS_STATE_HOME="$HOME/.local/state/anfs"
-  mkdir -p "$PPM_INSTALLED_DIR"
+  mkdir -p "$_PPM_INSTALLED_DIR"
   export ANFS_LOG=off
   CLI_TOOL=ppm
 
@@ -64,14 +64,14 @@ setup() {
   pkg stack tool
   file stack tool .config/tool/rc stack
   file stack tool .toolrc stack
-  cat > "$ANFS_SOURCES_HOME/stack/anfs/packages/tool/install.sh" <<HOOK
+  cat > "$_ANFS_SOURCES_DIR/stack/anfs/packages/tool/install.sh" <<HOOK
 pre_install() { echo pre >> "$MARK"; }
 post_install() { echo post >> "$MARK"; }
 HOOK
 }
 
-pkg() { mkdir -p "$ANFS_SOURCES_HOME/$1/anfs/packages/$2"; echo "version: 0.1.0" > "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/package.yml"; }
-file() { mkdir -p "$(dirname "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/home/$3")"; echo "$4" > "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/home/$3"; }
+pkg() { mkdir -p "$_ANFS_SOURCES_DIR/$1/anfs/packages/$2"; echo "version: 0.1.0" > "$_ANFS_SOURCES_DIR/$1/anfs/packages/$2/package.yml"; }
+file() { mkdir -p "$(dirname "$_ANFS_SOURCES_DIR/$1/anfs/packages/$2/home/$3")"; echo "$4" > "$_ANFS_SOURCES_DIR/$1/anfs/packages/$2/home/$3"; }
 
 # Everything under $HOME but the sources, with what each link says: the tree the plan must not change
 tree() { (cd "$HOME" && find . -path ./.local/share/anfs -prune -o -print | LC_ALL=C sort | while IFS= read -r p; do printf '%s %s\n' "$p" "$(readlink "$p" 2>/dev/null)"; done); }
@@ -87,7 +87,7 @@ tree() { (cd "$HOME" && find . -path ./.local/share/anfs -prune -o -print | LC_A
   [[ "$output" == *"link      ~/.toolrc"* ]]
   [ "$(tree)" = "$before" ]
   [ ! -e "$MARK" ]
-  [ -z "$(ls -A "$PPM_INSTALLED_DIR")" ]
+  [ -z "$(ls -A "$_PPM_INSTALLED_DIR")" ]
 }
 
 @test "an installed package plans only keep, and the tracker is untouched" {
@@ -98,14 +98,14 @@ tree() { (cd "$HOME" && find . -path ./.local/share/anfs -prune -o -print | LC_A
   dry_run=true
   local before tracker
   before=$(tree)
-  tracker=$(cat "$PPM_INSTALLED_DIR/stack/tool.yml")
+  tracker=$(cat "$_PPM_INSTALLED_DIR/stack/tool.yml")
   run cmd_install stack/tool
   [ "$status" -eq 0 ]
   [[ "$output" == *"keep      ~/.config/tool/rc"* ]]
   [[ "$output" == *"keep      ~/.toolrc"* ]]
   [[ "$output" != *"link "* ]]
   [ "$(tree)" = "$before" ]
-  [ "$(cat "$PPM_INSTALLED_DIR/stack/tool.yml")" = "$tracker" ]
+  [ "$(cat "$_PPM_INSTALLED_DIR/stack/tool.yml")" = "$tracker" ]
   [ ! -e "$MARK" ]
 }
 
@@ -130,10 +130,10 @@ tree() { (cd "$HOME" && find . -path ./.local/share/anfs -prune -o -print | LC_A
   [[ "$output" == *"The install would stop"* ]]
   [ "$(tree)" = "$before" ]
   [ ! -e "$MARK" ]
-  [ ! -e "$PPM_STATE_HOME/backup" ]
+  [ ! -e "$ANFS_PPM_STATE_HOME/backup" ]
 
   force=true run cmd_install stack/tool
   [ "$status" -eq 0 ]
   [ "$(tree)" = "$before" ]
-  [ ! -e "$PPM_STATE_HOME/backup" ]
+  [ ! -e "$ANFS_PPM_STATE_HOME/backup" ]
 }

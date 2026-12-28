@@ -140,7 +140,7 @@ module Views
         p(class: "muted events-state m-0 w-full") { "Reading the event log…" }
       when :unmounted
         p(class: "muted events-state m-0 w-full") do
-          "Only the events since the ui started: the event log is not mounted (ANFS_UI_EVENTS_DIR). " \
+          "Only the events since the ui started: the event log is not mounted (_ANFS_UI_EVENTS_DIR). " \
             "Every one: anfs event ls --all"
         end
       else

@@ -38,7 +38,7 @@
 #   anfs_section_declare             cli_cmd "section show", with the contract's options (before
 #                                    cli_standard)
 #   section_default                  print its built-in default, JSON (null: the block is left out)
-#   section_questions                print its questions, a JSON array; ANFS_SECTION_DEFAULT is the
+#   section_questions                print its questions, a JSON array; _ANFS_SECTION_DEFAULT is the
 #                                    default in force (the cascade's, else the built-in one: the
 #                                    block, a map, or null) and ANFS_SECTION_SPACE the new space's id
 #   section_value <answers>          print the block from the answers (a JSON object, a question's
@@ -72,7 +72,7 @@
 #                                   the machine (machine.yml), the organisation (organization.yml),
 #                                   then each ancestor's space.yml, root first (layers.sh, anfs-5pzvj)
 #   anfs_sections_default <block>   the cascade's value into REPLY (null when none states it) and
-#                                   its layer into ANFS_LAYERS_FROM
+#                                   its layer into _ANFS_LAYERS_FROM
 #   anfs_section_call <block> <arg>...  run the block's tool: <tool> section <arg>...; its JSON
 #                                   into REPLY, its "key" checked to be the block. 1 and
 #                                   ANFS_SECTIONS_ERR when it failed
@@ -97,8 +97,8 @@ _ANFS_SECTIONS_DECL='(.value // "" | from_json) as $s | select($s | tag == "!!ma
 _anfs_sections_build() {
   local cache="$1" json bins lines want pkg val dir cmd name tool schema tmp
   local -A owner=()
-  [[ -x "$ANFS_DISTRO_BIN/ppm" ]] || return 1
-  json=$(ANFS_LOG=off "$ANFS_DISTRO_BIN/ppm" list --meta section --json </dev/null 2>/dev/null) || return 1
+  [[ -x "$_ANFS_DISTRO_BIN/ppm" ]] || return 1
+  json=$(ANFS_LOG=off "$_ANFS_DISTRO_BIN/ppm" list --meta section --json </dev/null 2>/dev/null) || return 1
   # who ships each command (ppm_installed_bins: the package that linked .local/bin/<tool>)
   bins=$(ppm_installed_bins) || return 1
   while IFS=$'\t' read -r tool pkg; do
@@ -135,7 +135,7 @@ _anfs_sections_build() {
 # a declaration changes with a pull and no install (ppm's tracker unchanged)
 _anfs_sections_meta_newer() {
   local d
-  for d in "$ANFS_SOURCES_HOME"/*/*/packages; do
+  for d in "$_ANFS_SOURCES_DIR"/*/*/packages; do
     [[ -d "$d" ]] || continue
     [[ -z "$(find -L "$d" -mindepth 2 -maxdepth 2 -name package.yml -newer "$1" -print -quit 2>/dev/null)" ]] || return 0
   done
@@ -167,12 +167,12 @@ anfs_sections_load() {
 anfs_sections_known() {
   local pkg val dir
   ANFS_SECTION_KNOWN=()
-  [[ -x "$ANFS_DISTRO_BIN/ppm" ]] || return 0
+  [[ -x "$_ANFS_DISTRO_BIN/ppm" ]] || return 0
   while IFS=$'\t' read -r pkg val dir; do
     [[ "$pkg" == */* && -n "$val" && -n "$dir" && "$val" != /* && "$val" != *..* ]] || continue
     # the first is the highest-priority source's (ppm list's order)
     [[ -n "${ANFS_SECTION_KNOWN[${pkg#*/}]:-}" ]] || ANFS_SECTION_KNOWN[${pkg#*/}]="$dir/$val"
-  done < <(ANFS_LOG=off "$ANFS_DISTRO_BIN/ppm" list --meta section --all --json </dev/null 2>/dev/null |
+  done < <(ANFS_LOG=off "$_ANFS_DISTRO_BIN/ppm" list --meta section --all --json </dev/null 2>/dev/null |
     yq -p json -r '.[] | '"$_ANFS_SECTIONS_DECL"' | .package + "\t" + $s.schema + "\t" + (.dir // "")' 2>/dev/null)
   return 0
 }
@@ -187,7 +187,7 @@ anfs_section_comment() {
 anfs_sections_cascade() {
   local org="$1" f n=0
   shift
-  declare -F anfs_layers_reset >/dev/null || source "$ANFS_LIB_DIR/layers.sh"
+  declare -F anfs_layers_reset >/dev/null || source "$_ANFS_LIB_DIR/layers.sh"
   anfs_layers_reset
   _anfs_sections_layer machine machine.yml "$ANFS_CONFIG_HOME/machine.yml"
   _anfs_sections_layer organization "organisation $org" "$ANFS_CONFIG_HOME/organizations/$org.yml"
@@ -211,7 +211,7 @@ anfs_sections_default() {
   local k
   anfs_layers_key "$1"; k="$REPLY"
   if anfs_layers_get "$k"; then return 0; fi
-  REPLY=null ANFS_LAYERS_FROM=""
+  REPLY=null _ANFS_LAYERS_FROM=""
 }
 
 anfs_section_call() {
@@ -278,7 +278,7 @@ cmd_section_show() {
   given="${CLI_OPT[answers]:-}"
   [[ -n "$given" ]] || given='{}'
   [[ "$(yq -p json -r 'tag' <<< "$given" 2>/dev/null)" == '!!map' ]] || cli_usage_err "--answers is not a JSON object: $given"
-  questions=$(ANFS_SECTION_DEFAULT="$defaults" ANFS_SECTION_SPACE="${CLI_OPT[space]:-}" section_questions </dev/null)
+  questions=$(_ANFS_SECTION_DEFAULT="$defaults" ANFS_SECTION_SPACE="${CLI_OPT[space]:-}" section_questions </dev/null)
   [[ -n "$questions" ]] || questions='[]'
   # an answer to a question it does not ask is a caller's mistake
   while IFS= read -r id; do
@@ -291,7 +291,7 @@ cmd_section_show() {
   [[ "$answers" != null ]] || answers='{}'
   answers=$(G="$given" yq -p json -o json -I=0 '. * (strenv(G) | from_json)' <<< "$answers")
   if ${CLI_OPT[questions]:-false}; then
-    q=$(ANFS_SECTION_DEFAULT="$defaults" ANFS_SECTION_SPACE="${CLI_OPT[space]:-}" section_value "$answers" </dev/null)
+    q=$(_ANFS_SECTION_DEFAULT="$defaults" ANFS_SECTION_SPACE="${CLI_OPT[space]:-}" section_value "$answers" </dev/null)
     K="$key" T="$CLI_TOOL" Q="$questions" V="${q:-null}" yq -n -o json -I=0 \
       '{"key": strenv(K), "tool": strenv(T), "questions": (strenv(Q) | from_json), "default": (strenv(V) | from_json)}'
     return 0
@@ -315,6 +315,6 @@ cmd_section_show() {
       answers=$(I="$id" V="$REPLY" yq -p json -o json -I=0 '.[strenv(I)] = (strenv(V) | from_json)' <<< "$answers")
     done
   fi
-  q=$(ANFS_SECTION_DEFAULT="$defaults" ANFS_SECTION_SPACE="${CLI_OPT[space]:-}" section_value "$answers" </dev/null)
+  q=$(_ANFS_SECTION_DEFAULT="$defaults" ANFS_SECTION_SPACE="${CLI_OPT[space]:-}" section_value "$answers" </dev/null)
   K="$key" V="${q:-null}" yq -n -o json -I=0 '{"key": strenv(K), "value": (strenv(V) | from_json)}'
 }

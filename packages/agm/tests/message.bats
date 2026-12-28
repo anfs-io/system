@@ -9,8 +9,8 @@
 # API's grants. A temp HOME; PATH is the stubs, yq, bash, git and the system's.
 # Run: bats packages/agm/tests/message.bats </dev/null
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
 
 bats_require_minimum_version 1.5.0
 
@@ -19,8 +19,8 @@ setup() {
   T="$BATS_TEST_TMPDIR"
   mkdir -p "$T/home"
   export HOME=$(cd -P "$T/home" && pwd -P)
-  unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ANFS_STATE_HOME ANFSD_BIN ANFS_ACTOR ANFS_RUN ANFS_RPC AI_AGENT $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
-  export ANFS_LOG=off ANFS_EVENT_LOG=off ANFS_TABLE=tsv USER=t STUB="$T/stub"
+  unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ANFS_STATE_HOME ANFS_ANFSD_BIN ANFS_ACTOR ANFS_RUN ANFS_RPC AI_AGENT $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
+  export ANFS_LOG=off ANFS_EVENT_LOG=off _ANFS_TABLE=tsv USER=t STUB="$T/stub"
   mkdir -p "$HOME/.local/bin" "$HOME/.local/lib" "$HOME/.config/anfs" "$HOME/.config/anfs/tools/anfsd" "$HOME/.config/anfs/tools/agm" "$STUB" "$T/sys"
   export ANFS_LIB="$(cd "$REPO/distro/lib/anfs" && pwd)"
   mkdir -p "$HOME/.local/lib/anfs.d" && ln -s "$REPO/packages/nats/home/.local/lib/anfs.d/nats" "$HOME/.local/lib/anfs.d/nats"
@@ -41,7 +41,7 @@ printf '%s\n' "$*" >> "$STUB/anfsd.calls"
 echo '{"status":"sent"}'
 SH
   chmod +x "$T/anfsd"
-  printf 'ANFSD_BIN=%s\n' "$T/anfsd" > "$HOME/.config/anfs/tools/anfsd/anfsd.local.env"
+  printf 'ANFS_ANFSD_BIN=%s\n' "$T/anfsd" > "$HOME/.config/anfs/tools/anfsd/anfsd.local.env"
   for t in yq bash git; do ln -s "$(command -v "$t")" "$T/sys/$t"; done
   export PATH="$T/sys:/usr/bin:/bin:/usr/sbin:/sbin"
   ST="$HOME/.local/state/anfs/tools/anfsd"
@@ -183,7 +183,7 @@ A4=01a16b00-0000-7000-8000-0000000a0004
   am ls --kind=unhandled --status=rejected
   [ "${#lines[@]}" -eq 2 ]
   [[ "${lines[0]}" == "000000b1	"* && "${lines[1]}" == "000000b2	"* ]]
-  ANFS_TABLE= am ls --json
+  _ANFS_TABLE= am ls --json
   run yq -p json -o json -I0 '[.[] | [.message, .id, .kind, .step, .for, .state]] | (.[0], .[4])' <<< "$output"
   [ "${lines[0]}" = '["000a0001","'"$A1"'","approval","merge","person","requested"]' ]
   [ "${lines[1]}" = '["000000b3","01a16a00-0000-7000-8000-0000000000b3","unhandled","dispatch","person","held"]' ]
@@ -201,24 +201,24 @@ A4=01a16b00-0000-7000-8000-0000000a0004
   approval "$A1" merge requested
   approval "$A2" install done
   runrec 01a16a00-0000-7000-8000-0000000000b1 rejected stale "" "$NOW" 01a169de-e9bb-7000-8000-0000000000e1 r-2
-  ANFS_TABLE=aligned am ls
+  _ANFS_TABLE=aligned am ls
   [ "$status" -eq 0 ]
   [ "${#lines[@]}" -eq 4 ]
   [[ "${lines[0]}" == "MESSAGE "*"STATUS" ]]
   [ "${lines[3]}" = "2 waiting" ]
-  ANFS_TABLE=aligned am ls --all
+  _ANFS_TABLE=aligned am ls --all
   [ "${lines[4]}" = "3 in the last 30 days" ]
-  ANFS_TABLE=aligned am ls --space='lgat,lgat/*'
+  _ANFS_TABLE=aligned am ls --space='lgat,lgat/*'
   [ "$output" = "0 waiting" ]
-  ANFS_TABLE=aligned am ls --step=merge
+  _ANFS_TABLE=aligned am ls --step=merge
   [ "${#lines[@]}" -eq 3 ]
   [ "${lines[2]}" = "1 waiting" ]
-  ANFS_TABLE= am ls
+  _ANFS_TABLE= am ls
   [ "${#lines[@]}" -eq 2 ] && [[ "$output" != *waiting* ]]
-  ANFS_TABLE= am ls --json
+  _ANFS_TABLE= am ls --json
   [[ "$output" == "["*"]" && "$output" != *waiting* ]]
   rm -rf "$ST"
-  ANFS_TABLE=aligned am ls
+  _ANFS_TABLE=aligned am ls
   [ "$output" = "0 waiting" ]
 }
 
@@ -440,7 +440,7 @@ JSON
   [ "${#lines[@]}" -eq 2 ]
   [[ "${lines[0]}" == "000000c1	unhandled	anfs-dev	person	source.pulled r-7 for fix-core-report (verify failed again: exit 3: the tests broke)	"*"	failed" ]]
   [[ "${lines[1]}" == "000000c2	unhandled	anfs-dev	person	source.pulled r-8 for fix-core-report (needs-decision: keep the flag?)	"*"	decide" ]]
-  ANFS_TABLE= am show 000000c1
+  _ANFS_TABLE= am show 000000c1
   [ "$status" -eq 0 ]
   [[ "$output" == *$'\nState: failed (verify; yours: verify failed again: exit 3: the tests broke)\n'* ]]
   [[ "$output" == *$'\nVerdict: fixed (the flag)\n'* ]]
@@ -482,7 +482,7 @@ JSON
 }
 
 @test "in a job's sandbox: answer and send --ask refused in one line, nothing in the sandbox's event log; reads go on (anfs-1e99h Q11)" {
-  export ANFS_EVENT_LOG=on ANFS_SANDBOX=sb-1 _ANFS_UNIT_USER_HOME="$HOME"
+  export ANFS_EVENT_LOG=on ANFS_AGM_SANDBOX=sb-1 _ANFS_UNIT_USER_HOME="$HOME"
   approval "$A1" merge requested
   runrec 01a16a00-0000-7000-8000-0000000000b1 rejected stale "" "$NOW" 01a169de-e9bb-7000-8000-0000000000e1 r-2
   local c
@@ -566,7 +566,7 @@ JSON
 }
 
 @test "the toolkit API: list, show and count are reads; answer and send refused under --grant read, run under --grant write" {
-  unset ANFS_TABLE
+  unset _ANFS_TABLE
   approval "$A1" merge requested
   cd "$HOME"
   # anfs rpc runs agm as a package's tool (meta: {rpc: true}): its cache of them (no ppm tracker

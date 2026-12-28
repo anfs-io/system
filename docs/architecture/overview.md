@@ -147,7 +147,7 @@ validate` say that `frontend` tried. Which keys are policies is written in one p
 `lib/anfs/policies`: the guard's level (`off`, `warn`, `block`, loosest first) and the steps of
 `anfsd.approvals` (`auto`, `person`: anfsd holds a child space to the stricter step the same way, and a
 child space that states none inherits its parent's). `wsm policy ls` shows each space's policies as
-the spaces above it merge them. Your machine's overrides (`AGM_GUARD_LEVEL`, `AGM_HOOKS=off`)
+the spaces above it merge them. Your machine's overrides (`ANFS_AGM_GUARD_LEVEL`, `ANFS_AGM_HOOKS=off`)
 stay your escape over every space's policy, and `agm guard show` says when one is in force.
 
 ## The event log and the bus

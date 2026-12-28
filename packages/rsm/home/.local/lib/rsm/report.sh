@@ -60,7 +60,7 @@ _rs_defs() {
     d=$(anfs_source_kdir "$src")/"$name"
     if [[ -n "${seen[$name]:-}" ]]; then printf '%s\t%s\t%s\ttrue\n' "$name" "$src" "$d"
     else seen[$name]=1; printf '%s\t%s\t%s\tfalse\n' "$name" "$src" "$d"; fi
-  done < <(ANFS_RESOLVE_MARKER="$RS_MARKER" anfs_list "$RS_KIND")
+  done < <(_ANFS_RESOLVE_MARKER="$RS_MARKER" anfs_list "$RS_KIND")
 }
 
 # Resource <name> (or <source>/<name>) into RD_NAME, RD_SOURCE, RD_DIR, RD_FILE, RD_JSON (its
@@ -70,7 +70,7 @@ _rs_def() {
   RD_NAME="" RD_SOURCE="" RD_DIR="" RD_FILE="" RD_JSON="{}" RD_SHADOWS=()
   [[ "$1" =~ ^([a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*$ ]] || return 1
   _rs_catalog
-  m=$(ANFS_RESOLVE_MARKER="$RS_MARKER" ANFS_NAME_NEST=false anfs_find "$RS_KIND" "$1") || return 1
+  m=$(_ANFS_RESOLVE_MARKER="$RS_MARKER" _ANFS_NAME_NEST=false anfs_find "$RS_KIND" "$1") || return 1
   line="${m%%$'\n'*}"
   RD_SOURCE=$(cut -f2 <<< "$line") RD_DIR=$(cut -f3 <<< "$line")
   RD_NAME="${1#*/}" RD_FILE="$RD_DIR/$RS_MARKER"
@@ -86,7 +86,7 @@ _rs_def_file() {
   local m line
   [[ "$1" =~ ^([a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*$ ]] || return 1
   _rs_catalog
-  m=$(ANFS_RESOLVE_MARKER="$RS_MARKER" ANFS_NAME_NEST=false anfs_find "$RS_KIND" "$1") || return 1
+  m=$(_ANFS_RESOLVE_MARKER="$RS_MARKER" _ANFS_NAME_NEST=false anfs_find "$RS_KIND" "$1") || return 1
   line="${m%%$'\n'*}"
   RD_FILE="$(cut -f3 <<< "$line")/$RS_MARKER"
   REPLY="$(cut -f2 <<< "$line")/${1#*/}"
@@ -104,7 +104,7 @@ _rs_report_at() {
   fi
   dir=$(cd -P -- "$dir" && pwd -P)
   real="$dir" RD_FILE="$dir/$RS_MARKER" REPLY="$dir"
-  [[ -z "${ANFS_VALIDATE_TREE:-}" || "$dir" != "$ANFS_VALIDATE_TREE"/* ]] || real="$ANFS_VALIDATE_REAL${dir#"$ANFS_VALIDATE_TREE"}"
+  [[ -z "${_ANFS_VALIDATE_TREE:-}" || "$dir" != "$_ANFS_VALIDATE_TREE"/* ]] || real="$ANFS_VALIDATE_REAL${dir#"$_ANFS_VALIDATE_TREE"}"
   _rs_catalog
   for j in "${!ANFS_SRC_NAMES[@]}"; do
     kd=$(cd -P -- "${ANFS_SRC_KDIRS[$j]}" 2>/dev/null && pwd -P) || continue
@@ -216,15 +216,15 @@ _rs_store() {
   _rs_use "$out"
 }
 
-# The store <json> (dsm store show --json's) in use: RS_JSON, RS_NAME (its label), RS_SPACE,
+# The store <json> (dsm store show --json's) in use: RS_JSON, _RS_NAME (its label), _RS_SPACE,
 # RS_SID (its repository's id), RS_PREFIX, RS_FILE (its space's space.yml), RS_DIR (its directory,
 # canonical)
 _rs_use() {
   local d
   RS_JSON="$1"
-  { IFS= read -r RS_NAME; IFS= read -r RS_SPACE; IFS= read -r RS_SID; IFS= read -r RS_PREFIX; IFS= read -r RS_FILE; IFS= read -r d; } < <(
+  { IFS= read -r _RS_NAME; IFS= read -r _RS_SPACE; IFS= read -r RS_SID; IFS= read -r RS_PREFIX; IFS= read -r RS_FILE; IFS= read -r d; } < <(
     jq -r '.store, (.space // ""), (.source.id // ""), (.prefix // ""), (.file // ""), (.source.path // "")' <<< "$1")
-  [[ -n "$d" && -d "$d" ]] || anfs_fail 1 "store ${RS_NAME:-?}: its directory is not here"
+  [[ -n "$d" && -d "$d" ]] || anfs_fail 1 "store ${_RS_NAME:-?}: its directory is not here"
   RS_DIR=$(cd -P -- "$d" && pwd -P)
 }
 
@@ -310,7 +310,7 @@ _rs_subspaces() {
                counts:($r.fm.counts // null), scores:($r.fm.scores // null), findings:($r.fm.findings // null), body:$b}]' <<< "$reps")
     done < <(_rs_written "$dir" "")
     out+=$(jq -cn --arg s "$sp" --arg st "$st" --argjson r "$reps" '{space:$s, store:$st, reports:$r}')$'\n'
-  done < <(jq -r --arg me "$RS_NAME" '.[] | select(.up == $me and .store != $me) |
+  done < <(jq -r --arg me "$_RS_NAME" '.[] | select(.up == $me and .store != $me) |
     [(if .space == "-" then "" else .space end), .source_id, .source] | @tsv' <<< "$RS_STORES")
   jq -cs '.' <<< "$out"
 }
@@ -324,7 +324,7 @@ _rs_facts() {
     space=$(_rs_space_facts "$start" "$end" "$from")
   else
     _rs_iso "$start"; local s="$REPLY"; _rs_iso "$end"; local e="$REPLY"; _rs_tz "$end"
-    space=$(jq -cn --arg sp "$RS_SPACE" --arg st "$RS_SID" --arg pf "$RS_PREFIX" --arg s "$s" --arg e "$e" --arg tz "$REPLY" \
+    space=$(jq -cn --arg sp "$_RS_SPACE" --arg st "$RS_SID" --arg pf "$RS_PREFIX" --arg s "$s" --arg e "$e" --arg tz "$REPLY" \
       --argjson se "$start" --argjson ee "$end" \
       '{space:$sp, store:$st, prefix:$pf, window:{start:$s, end:$e, tz:$tz, start_epoch:$se, end_epoch:$ee}, sources:[], commits:[], groups:[], versions:[], branches:[], docs:{}, waits:[], events:{items:[]}, items:{}, evidence:{}}')
   fi
@@ -416,12 +416,12 @@ _rs_prompt() {
   printf '\n</facts>\n'
 }
 
-# Run the narrative command (RSM_NARRATIVE, a shell command line): the prompt on stdin (<prompt
-# file>), its stdout into <out file>, in an empty directory, RSM_NARRATIVE_TIMEOUT seconds at
+# Run the narrative command (ANFS_RSM_NARRATIVE, a shell command line): the prompt on stdin (<prompt
+# file>), its stdout into <out file>, in an empty directory, ANFS_RSM_NARRATIVE_TIMEOUT seconds at
 # most; its stderr into <err file>. Returns its status (124: timed out)
 _rs_narrate() {
-  local prompt="$1" out="$2" err="$3" cmd="${RSM_NARRATIVE:-}"
-  local limit="${RSM_NARRATIVE_TIMEOUT:-900}" pid w rc=0 dir
+  local prompt="$1" out="$2" err="$3" cmd="${ANFS_RSM_NARRATIVE:-}"
+  local limit="${ANFS_RSM_NARRATIVE_TIMEOUT:-900}" pid w rc=0 dir
   [[ "$limit" =~ ^[0-9]+$ ]] || limit=900
   dir=$(mktemp -d "${TMPDIR:-/tmp}/rsm-narrative.XXXXXX")
   ( cd "$dir" && RSM_REPORT="$RD_NAME" RSM_ENTRY="$RE_NAME" RSM_AUDIENCE="$(jq -r .audience <<< "$RS_EFF")" exec sh -c "$cmd" ) < "$prompt" > "$out" 2> "$err" &
@@ -609,7 +609,7 @@ _rs_validate_output() {
 # detail per line (none: it passed). Only the narrative's part is read: the title, the Period
 # line and rsm's own findings below it are not. rsm run's redraft and output validate's rows
 _rs_output_findings() {
-  local file="$1" facts="$2" plain="${RSM_PLAIN_WORDS-core stack system docs dev events setup ui base}"
+  local file="$1" facts="$2" plain="${ANFS_RSM_PLAIN_WORDS-core stack system docs dev events setup ui base}"
   jq -rn --rawfile text "$file" --slurpfile f "$facts" --argjson checks "$(jq -c .checks <<< "$RS_EFF")" --arg plain "$plain" "$_RS_JQ_CHECK"
 }
 

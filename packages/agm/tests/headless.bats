@@ -7,8 +7,8 @@
 # A temp HOME; PATH is the stubs, yq, bash and the system's, so no harness is ever found or run.
 # Run: bats packages/agm/tests/headless.bats </dev/null
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
 
 bats_require_minimum_version 1.5.0
 
@@ -19,8 +19,8 @@ setup() {
   REPO="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
   T="$BATS_TEST_TMPDIR"
   export HOME="$T/home"
-  unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ANFS_STATE_HOME ANFSD_BIN ANFS_ACTOR
-  export ANFS_LOG=off ANFS_EVENT_LOG=off ANFS_TABLE=tsv STUB="$T/stub"
+  unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ANFS_STATE_HOME ANFS_ANFSD_BIN ANFS_ACTOR
+  export ANFS_LOG=off ANFS_EVENT_LOG=off _ANFS_TABLE=tsv STUB="$T/stub"
   mkdir -p "$HOME/.local/bin" "$HOME/.local/lib" "$HOME/.config/anfs" "$HOME/.config/anfs/tools/anfsd" "$STUB" "$T/bin" "$T/sys"
   export ANFS_LIB="$(cd "$REPO/distro/lib/anfs" && pwd)"
   mkdir -p "$HOME/.local/lib/anfs.d" && ln -s "$REPO/packages/nats/home/.local/lib/anfs.d/nats" "$HOME/.local/lib/anfs.d/nats"
@@ -29,7 +29,7 @@ setup() {
   ln -s "$REPO/packages/agm/home/.local/lib/agm" "$HOME/.local/lib/agm"
   ln -s "$REPO/packages/anfsd/home/.config/anfs/tools/anfsd/anfsd.env" "$HOME/.config/anfs/tools/anfsd/anfsd.env"
   printf '# Your anfs organisations\norganizations: {}\n' > "$HOME/.config/anfs/machine.yml"
-  # the anfsd anfs bus would run (ANFSD_BIN): rules from $STUB/routes.json, match says its args,
+  # the anfsd anfs bus would run (ANFS_ANFSD_BIN): rules from $STUB/routes.json, match says its args,
   # render marks each line
   cat > "$T/anfsd" <<'STUB'
 #!/bin/sh
@@ -43,7 +43,7 @@ case "$1" in
 esac
 STUB
   chmod +x "$T/anfsd"
-  printf 'ANFSD_BIN=%s\n' "$T/anfsd" > "$HOME/.config/anfs/tools/anfsd/anfsd.local.env"
+  printf 'ANFS_ANFSD_BIN=%s\n' "$T/anfsd" > "$HOME/.config/anfs/tools/anfsd/anfsd.local.env"
   ln -s "$(command -v yq)" "$T/sys/yq"
   ln -s "$(command -v bash)" "$T/sys/bash"
   ln -s "$(command -v perl)" "$T/sys/perl"
@@ -125,7 +125,7 @@ ID4=01a16a00-0000-7000-8000-00000000ddd4
   ag ls '*bbb2'
   [ "${#lines[@]}" -eq 1 ]
   [[ "${lines[0]}" == "0000bbb2	"* ]]
-  ANFS_TABLE= ag --json ls
+  _ANFS_TABLE= ag --json ls
   run yq -p json -o json -I0 '.[1] | [.session, .status, .name, .state, .reason, .route, .job]' <<< "$output"
   [ "$output" = "[\"0000bbb2\",\"failed (timeout)\",\"$ID2\",\"failed\",\"timeout\",\"fix-core-report\",\"fix-r-1\"]" ]
   # no runs at all
@@ -143,7 +143,7 @@ ID4=01a16a00-0000-7000-8000-00000000ddd4
   ag ls --columns=session,spent
   [ "$status" -eq 0 ]
   [ "$output" = $'0000aaa1\t0.09\n0000bbb2\t~0.25\n0000ccc3\t<0.01\n0000ddd4\t-' ] || { echo "$output"; false; }
-  ANFS_TABLE= ag --json ls
+  _ANFS_TABLE= ag --json ls
   run yq -p json -o json -I0 '[.[] | [.spent, .spent_usd]]' <<< "$output"
   [ "$output" = '[["0.09","0.093"],["~0.25","0.25"],["<0.01","0.001"],["-",""]]' ] || [ "$output" = '[["0.09","0.093"],["~0.25","0.25"],["<0.01","0.001"],["-",null]]' ]
   ag show 0000aaa1
@@ -274,10 +274,10 @@ JSON
   [ "${lines[1]}" = "bad	invalid	lgat/web	-	-	-" ]
   ag routes --space='lgat/*'
   [ "${#lines[@]}" -eq 1 ]
-  ANFS_TABLE= ag --json routes --space=anfs-dev
+  _ANFS_TABLE= ag --json routes --space=anfs-dev
   run yq -p json -o json -I0 '.' <<< "$output"
   [ "$output" = '[{"route":"fix-core-report","status":"disabled","space":"anfs-dev","on":"report.created package=core/* to=file","harness":"acme-agent","tools":null,"reason":null,"job":"fix-{{subject}}","space_id":"abcde23456","tools_from":null}]' ]
-  ANFS_TABLE= ag --json routes --space=lgat/web
+  _ANFS_TABLE= ag --json routes --space=lgat/web
   [[ "$output" == *'"reason":"on: is required"'* && "$output" != *'"as":'* ]]
 }
 
@@ -296,7 +296,7 @@ JSON
   # without the bus installed here: 69, nothing asked
   ag route apply
   [ "$status" -eq 69 ] || { echo "$output $stderr"; false; }
-  ANFS_TABLE= ag --json installation validate
+  _ANFS_TABLE= ag --json installation validate
   [[ "$output" == *'"thing":"projection","rule":"routes","status":"skip","detail":"the bus cannot be asked: NATS is not set up here'* ]] || { echo "$output"; false; }
   nats_real_up
   export ANFS_HOST=hosta
@@ -321,10 +321,10 @@ JSON
   # a space changed and one gone: published and removed; another host's key is left alone
   nats_real_as agm kv put agm routes.hostb.zzzzz23456 '{"id":"zzzzz23456"}' >/dev/null
   # installation validate compares the projection with the files (anfs-1e99h Q13): in step, then not
-  ANFS_TABLE= ag --json installation validate
+  _ANFS_TABLE= ag --json installation validate
   [[ "$output" == *'"thing":"anfs-dev","rule":"projection","status":"ok"'* ]] || { echo "$output"; false; }
   yq -i -p json -o json 'del(.[1]) | .[0].sections.agm.routes[0].name = "fix-it"' "$STUB/wsm.json"
-  ANFS_TABLE= ag --json installation validate
+  _ANFS_TABLE= ag --json installation validate
   [ "$status" -eq 1 ] && [[ "$output" == *'"thing":"anfs-dev","rule":"projection","status":"fail"'*"is not as its space.yml says"* &&
     "$output" == *'"thing":"bbbbb23456","rule":"projection","status":"warn"'* ]] || { echo "$output"; false; }
   ag route apply
@@ -354,7 +354,7 @@ JSON
   [ "$status" -eq 64 ]
   run --separate-stderr "$HOME/.local/bin/agm" dispatch route list </dev/null
   [ "$status" -eq 64 ]
-  printf 'ANFSD_BIN=%s\n' "$T/none" > "$HOME/.config/anfs/tools/anfsd/anfsd.local.env"
+  printf 'ANFS_ANFSD_BIN=%s\n' "$T/none" > "$HOME/.config/anfs/tools/anfsd/anfsd.local.env"
   ag match --type x.y
   [ "$status" -eq 69 ]
 }
@@ -425,7 +425,7 @@ JSON
   ag routes
   [ "$status" -eq 0 ]
   [ "$(cut -f1,6 <<< "$output")" = $'fix\tRead Edit Bash(agm job run:*)\nlook\tRead Grep Glob (default)\noc\tRead Grep Glob (default)' ]
-  ANFS_TABLE= ag --json routes
+  _ANFS_TABLE= ag --json routes
   run yq -p json -r '.[0].tools_from + " " + .[2].reason' <<< "$output"
   [ "$output" = "coordinator tools: widget-agent cannot be held to a tool set" ]
 }
@@ -580,7 +580,7 @@ redispatch_log() {
 }
 
 @test "agm names none of anfsd's files: its state from the bus (its keys as agm's watch keeps them), its requests keys in agm's bucket (anfs-1e99h Q7)" {
-  run grep -nE 'ANFSD_STATE_HOME|state/anfsd|run\.json|event\.json|state\.json|anfsd\.pid|/redispatch/|/paused|lib/anfsd|(^|[^a-z_])_anfsd_|(^|[^a-z_])anfsd_[a-z]' \
+  run grep -nE 'ANFS_ANFSD_STATE_HOME|state/anfsd|run\.json|event\.json|state\.json|anfsd\.pid|/redispatch/|/paused|lib/anfsd|(^|[^a-z_])_anfsd_|(^|[^a-z_])anfsd_[a-z]' \
     "$REPO/packages/agm/home/.local/bin/agm" "$REPO/packages/agm/home/.local/lib/agm/"*.sh
   [ "$status" -eq 1 ] && [ -z "$output" ] || { echo "$output"; false; }
 }
@@ -638,7 +638,7 @@ within() {
   kv_fake
   redispatch_log
   fixture "$ID1" working
-  export ANFS_SANDBOX=sb-1 _ANFS_UNIT_USER_HOME="$HOME"
+  export ANFS_AGM_SANDBOX=sb-1 _ANFS_UNIT_USER_HOME="$HOME"
   local c
   for c in "pause" "resume" "route apply" "redispatch 01a169de-e9bb-7000-8000-000000000003 -y" "stop 0000aaa1 -y"; do
     ag $c

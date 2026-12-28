@@ -57,7 +57,7 @@
 #       a comment on a key, not a layer (an organisation refused: `acme:  # refused: ...`)
 #   anfs_layers_get <path>
 #       the merged value at the path, as JSON, into REPLY, and its layer's name into
-#       ANFS_LAYERS_FROM (a map's: its values' layer when they share one, else ""); 1 when none
+#       _ANFS_LAYERS_FROM (a map's: its values' layer when they share one, else ""); 1 when none
 #   anfs_layers_key <key>
 #       the path segment of one key, into REPLY: .name, or ["a key.with dots"]
 #   anfs_layers_values    print the merged values, compact JSON
@@ -94,14 +94,14 @@ declare -gA _ALY_AT=() _ALY_LABEL=() _ALY_NOTE=()
 # How many values are set under each path (the whole document's not kept): _aly_clear and _aly_has
 # look only when there is something to find
 declare -gA _ALY_UNDER=()
-ANFS_LAYERS_ERR="" ANFS_LAYERS_FROM="" _ALY_ORDER=""
+ANFS_LAYERS_ERR="" _ANFS_LAYERS_FROM="" _ALY_ORDER=""
 
 anfs_layers_reset() {
   _ALY_L_NAME=() _ALY_L_LABEL=() _ALY_L_FILE=() _ALY_L_JSON=() _ALY_L_AT=() _ALY_L_PAIRS=() _ALY_PROWS=()
   _ALY_R_PAT=() _ALY_R_RULE=() _ALY_R_ORDER=() _ALY_DEFAULT=() _ALY_OVERRIDE=() ANFS_LAYERS_LOOSE=()
   _ALY_V_PATH=() _ALY_V_ARR=() _ALY_V_JSON=() _ALY_V_LAYER=()
   _ALY_AT=() _ALY_LABEL=() _ALY_NOTE=() _ALY_UNDER=()
-  ANFS_LAYERS_ERR="" ANFS_LAYERS_FROM=""
+  ANFS_LAYERS_ERR="" _ANFS_LAYERS_FROM=""
 }
 
 anfs_layers_add() {
@@ -563,10 +563,10 @@ _ALY_VALUES_IN="" _ALY_VALUES_OUT=""
 
 anfs_layers_get() {
   local p="$1" i lay="" one=true
-  ANFS_LAYERS_FROM=""
+  _ANFS_LAYERS_FROM=""
   if [[ -n "${_ALY_AT[$p]+x}" ]]; then
     i="${_ALY_AT[$p]}"
-    REPLY="${_ALY_V_JSON[$i]}" ANFS_LAYERS_FROM="${_ALY_V_LAYER[$i]}"
+    REPLY="${_ALY_V_JSON[$i]}" _ANFS_LAYERS_FROM="${_ALY_V_LAYER[$i]}"
     return 0
   fi
   _aly_has "$p" || return 1
@@ -574,7 +574,7 @@ anfs_layers_get() {
     [[ "${_ALY_V_PATH[$i]}" != - ]] && _aly_under "${_ALY_V_PATH[$i]}" "$p" || continue
     if [[ -z "$lay" ]]; then lay="${_ALY_V_LAYER[$i]}"; elif [[ "$lay" != "${_ALY_V_LAYER[$i]}" ]]; then one=false; fi
   done
-  ! $one || ANFS_LAYERS_FROM="$lay"
+  ! $one || _ANFS_LAYERS_FROM="$lay"
   # a path _aly_arr reads is a yq expression of paths only
   _aly_arr "$p" || return 1
   REPLY=$(anfs_layers_values | yq -p json -o json -I0 "$p")

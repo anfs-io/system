@@ -34,7 +34,7 @@ class PhoneServedTest < PhoneTest
     assert_has section, "Open on your phone", '<a href="https://box.tail.ts.net/"', 'data-controller="copy"',
                'data-action="copy#copy"', "Add to Home Screen", "Add to Home screen"
     assert_has section, 'role="img"', 'aria-label="QR code for https://box.tail.ts.net/"', "<path d=\"M4 4h7"
-    refute_has section, "ANFS_FLEET_UI_HOSTS", "Funnel"
+    refute_has section, "_ANFS_FLEET_UI_HOSTS", "Funnel"
   end
 
   test "lists what else this machine serves (a VM's ui) apart, never as this ui's address" do
@@ -44,11 +44,11 @@ class PhoneServedTest < PhoneTest
     refute_has section, 'aria-label="QR code for https://box.tail.ts.net:8443/"'
   end
 
-  test "says the name must be added to ANFS_FLEET_UI_HOSTS when the ui would refuse it" do
+  test "says the name must be added to _ANFS_FLEET_UI_HOSTS when the ui would refuse it" do
     @hosts.pop
     get "/"
 
-    assert_has section, "does not answer to box.tail.ts.net", "ANFS_FLEET_UI_HOSTS=box.tail.ts.net",
+    assert_has section, "does not answer to box.tail.ts.net", "_ANFS_FLEET_UI_HOSTS=box.tail.ts.net",
                "pcm down fleet-ui &amp;&amp; pcm up fleet-ui"
   end
 end

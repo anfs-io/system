@@ -8,8 +8,8 @@
 # update` or editing command is one host-scope event, a hand edit of a list too.
 # Run: bats packages/core/tests/source.bats
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL AI_AGENT $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd), nor a harness's
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR AI_AGENT $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd), nor a harness's
 
 bats_require_minimum_version 1.5.0
 
@@ -32,13 +32,13 @@ setup() {
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$HOME/.local/state"
   export XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run"
   export ANFS_CONFIG_HOME="$XDG_CONFIG_HOME/anfs" ANFS_DATA_HOME="$XDG_DATA_HOME/anfs"
-  export ANFS_CACHE_HOME="$XDG_CACHE_HOME/anfs" ANFS_STATE_HOME="$XDG_STATE_HOME/anfs" ANFS_SOURCES_HOME="$SOURCES"
-  export WSM_CONFIG_HOME="$XDG_CONFIG_HOME/anfs/tools/wsm" WSM_DATA_HOME="$XDG_DATA_HOME/anfs/tools/wsm" WSM_CACHE_HOME="$XDG_CACHE_HOME/anfs/tools/wsm"
-  export WSM_STATE_HOME="$XDG_STATE_HOME/anfs/tools/wsm" ANFSD_STATE_HOME="$XDG_STATE_HOME/anfs/tools/anfsd"
+  export ANFS_CACHE_HOME="$XDG_CACHE_HOME/anfs" ANFS_STATE_HOME="$XDG_STATE_HOME/anfs" _ANFS_SOURCES_DIR="$SOURCES"
+  export ANFS_WSM_CONFIG_HOME="$XDG_CONFIG_HOME/anfs/tools/wsm" ANFS_WSM_DATA_HOME="$XDG_DATA_HOME/anfs/tools/wsm" ANFS_WSM_CACHE_HOME="$XDG_CACHE_HOME/anfs/tools/wsm"
+  export ANFS_WSM_STATE_HOME="$XDG_STATE_HOME/anfs/tools/wsm" ANFS_ANFSD_STATE_HOME="$XDG_STATE_HOME/anfs/tools/anfsd"
   mkdir -p -m 700 "$XDG_RUNTIME_DIR"
-  export ANFS_LOG=off ANFS_TABLE=tsv GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+  export ANFS_LOG=off _ANFS_TABLE=tsv GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
-  export ORGS_REMOTES="$T/remotes" ANFS_MACHINE_DEFAULT=
+  export ORGS_REMOTES="$T/remotes" _ANFS_MACHINE_DEFAULT=
   orgs_github
   # the kinds pcm, pmm, psm, wsm and iso declare, as if installed (anfs-k61py: core names none)
   seed_kinds pcm pmm psm wsm iso
@@ -58,7 +58,7 @@ acme_cloned() { acme; "$ANFS" source pull acme/anfs </dev/null >/dev/null; }
 # The tool's own list as the tool ships it: anfs (anfs-io), resolve: auto, kernel (system)
 tool_list() {
   printf 'organizations:\n  anfs:\n    origin: anfs-io\n    resolve: auto\n    sources:\n      kernel: {origin: system}\n' > "$T/default.yml"
-  export ANFS_MACHINE_DEFAULT="$T/default.yml"
+  export _ANFS_MACHINE_DEFAULT="$T/default.yml"
 }
 
 # Organisation <org> on the machine's list with its .anfs cloned (two packages, two spaces)
@@ -77,7 +77,7 @@ upstream_commits() {
 }
 
 # anfs ... --json (the form --json asks for: not the tests' tsv)
-json() { ANFS_TABLE= "$ANFS" "$@" --json; }
+json() { _ANFS_TABLE= "$ANFS" "$@" --json; }
 # One key of `source list --json`'s row for <id>
 lkey() { yq -p json -r ".[] | select(.source == \"$1\") | .$2" <<< "$output"; }
 # The machine's entry at <yq path>, as JSON on one line
@@ -393,7 +393,7 @@ evdata() { cat "$ANFS_STATE_HOME"/events/machine/*.jsonl | yq -p json -r "select
   git -C "$SOURCES/anfs/kernel" checkout -q -b a-feature-branch
   echo x > "$SOURCES/anfs/kernel/x"
   org admin priority=10
-  ANFS_TABLE=aligned ANFS_TABLE_WIDTH=0 run --separate-stderr "$ANFS" source list </dev/null
+  _ANFS_TABLE=aligned _ANFS_TABLE_WIDTH=0 run --separate-stderr "$ANFS" source list </dev/null
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "SOURCE       STATUS              BRANCH            AHEAD  BEHIND  FETCHED  RESOLVE   PRIO" ]
   local l

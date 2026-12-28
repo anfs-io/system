@@ -9,18 +9,18 @@
 # `ppm file release` removes the copy and restores the original package's link.
 # `ppm file protect` turns a file into a plain local copy that ppm will never link or touch
 #   again (no repo needed; machine-specific). `ppm file unprotect` hands it back to ppm.
-# Claims are recorded in $PPM_INSTALLED_DIR/claims.yml:
+# Claims are recorded in $_PPM_INSTALLED_DIR/claims.yml:
 #   .config/git/ignore:
 #     claimant: user/git
 #     owner: anfs/git       # empty if the file was not managed by ppm
-# Protected paths (relative to $HOME) are recorded in $PPM_INSTALLED_DIR/protected.yml as a
+# Protected paths (relative to $HOME) are recorded in $_PPM_INSTALLED_DIR/protected.yml as a
 # plain list; the installer seeds its skip list with them so they are left alone.
 # -n (--dry-run; _FILE_DRY=true): every check as for the run, then the plan, nothing changed:
 # each package created, file copied, linked, unlinked or deleted, and each record (claims.yml,
 # protected.yml, the packages' trackers) it would write, one "<verb> <what>" line each.
 
-PPM_CLAIMS_FILE="$PPM_INSTALLED_DIR/claims.yml"
-PPM_PROTECTED_FILE="$PPM_INSTALLED_DIR/protected.yml"
+PPM_CLAIMS_FILE="$_PPM_INSTALLED_DIR/claims.yml"
+PPM_PROTECTED_FILE="$_PPM_INSTALLED_DIR/protected.yml"
 
 _file_usage() {
   echo "Usage: ppm file <add|claim|reset|protect|unprotect> <file...>"
@@ -41,12 +41,12 @@ _file_wrote() { ! declare -F anfs_wrote >/dev/null || anfs_wrote "$@"; }
 
 cmd_file() {
   # your own files are your home's: an extension root's (anfs's, ANFS_PACKAGE_ROOT) are the packages'
-  if [[ "${PPM_ROOT:-$HOME}" != "$HOME" ]]; then
-    echo "ppm: file is for the packages in your home; these are installed under $PPM_ROOT_DISP (ANFS_PACKAGE_ROOT), whose files are the packages' own" >&2
+  if [[ "${_PPM_ROOT:-$HOME}" != "$HOME" ]]; then
+    echo "ppm: file is for the packages in your home; these are installed under $_PPM_ROOT_DISP (ANFS_PACKAGE_ROOT), whose files are the packages' own" >&2
     return 64
   fi
   # your own repo: a source id (<org>, or <org>/<name>); a claim goes to its organisation
-  PPM_DEFAULT_REPO="${PPM_DEFAULT_REPO:-$(ppm_user_repo || true)}"
+  ANFS_PPM_DEFAULT_REPO="${ANFS_PPM_DEFAULT_REPO:-$(ppm_user_repo || true)}"
 
   local repo="" package="" args=()
   _FILE_DRY=false
@@ -115,7 +115,7 @@ cmd_file() {
       # the commit's message (--commit): the files as ~ paths, not the line's absolute ones
       [[ -z "$_FILE_DONE" ]] || ! declare -F anfs_commit_message >/dev/null ||
         anfs_commit_message "ppm file $(_file_verb "$subcommand")${package:+ ${repo:+$repo/}$package}$_FILE_DONE"
-      PPM_CURRENT_PACKAGE=""
+      _PPM_CURRENT_PACKAGE=""
       flush_user_messages
       return $status
       ;;
@@ -136,7 +136,7 @@ cmd_file() {
           _file_unprotect "$f" || status=1
         fi
       done
-      PPM_CURRENT_PACKAGE=""
+      _PPM_CURRENT_PACKAGE=""
       flush_user_messages
       return $status
       ;;
@@ -174,7 +174,7 @@ _file_claim() {
     owner_pkg="${owner#*/}"
   fi
 
-  local target_repo="${repo:-${PPM_DEFAULT_REPO%%/*}}" target_pkg="${package:-$owner_pkg}"
+  local target_repo="${repo:-${ANFS_PPM_DEFAULT_REPO%%/*}}" target_pkg="${package:-$owner_pkg}"
   [[ -n "$target_pkg" ]] || { ppm_fail "~/$rel is not managed by ppm; use --package NAME"; return 1; }
   [[ -n "$target_repo" ]] || { ppm_fail "no repo of your own to claim ~/$rel into (anfs setup repo), and no --repo"; return 1; }
   is_repo_name "$target_repo" || { ppm_fail "Unknown organisation '$target_repo' (none of its sources holds packages/)"; return 1; }
@@ -188,7 +188,7 @@ _file_claim() {
     return 1
   fi
 
-  PPM_CURRENT_PACKAGE="$target_repo/$target_pkg"
+  _PPM_CURRENT_PACKAGE="$target_repo/$target_pkg"
 
   if [[ "$_FILE_DRY" == true ]]; then
     if [[ ! -d "$pkg_dir" ]]; then
@@ -252,7 +252,7 @@ _file_claim() {
 
 # Where package <org>/<pkg> is, or goes when it is new, for a claim, into REPLY: the one of the
 # organisation's sources that has it; a new one in your own repo when it is of that organisation
-# (PPM_DEFAULT_REPO, a source id), else in the first of its sources holding packages/. False, said,
+# (ANFS_PPM_DEFAULT_REPO, a source id), else in the first of its sources holding packages/. False, said,
 # when two of its sources have it (refused, as every lookup refuses it).
 # Usage: _file_pkg_dir <org> <pkg>
 _file_pkg_dir() {
@@ -267,8 +267,8 @@ _file_pkg_dir() {
     hit="$i"
   done
   if [[ -n "$hit" ]]; then REPLY="${ANFS_SRC_KDIRS[$hit]}/$2"; return 0; fi
-  if [[ -n "${PPM_DEFAULT_REPO:-}" && "${PPM_DEFAULT_REPO%%/*}" == "$1" ]]; then
-    gitsrc_dir_reply "$PPM_DEFAULT_REPO"
+  if [[ -n "${ANFS_PPM_DEFAULT_REPO:-}" && "${ANFS_PPM_DEFAULT_REPO%%/*}" == "$1" ]]; then
+    gitsrc_dir_reply "$ANFS_PPM_DEFAULT_REPO"
     REPLY="$REPLY/packages/$2"
     return 0
   fi
@@ -296,7 +296,7 @@ _file_reset() {
   ! ppm_pkg_dir_reply "$claimant" || c_dir="$REPLY"
   [[ -n "$c_dir" ]] || { ppm_fail "$claimant is in none of $c_repo's sources (or in two)"; return 1; }
   local repo_file="$c_dir/home/$rel" link="$HOME/$rel"
-  PPM_CURRENT_PACKAGE="$claimant"
+  _PPM_CURRENT_PACKAGE="$claimant"
 
   [[ -f "$repo_file" ]] || { ppm_fail "Claimed file is missing: $repo_file"; return 1; }
 
@@ -369,7 +369,7 @@ _file_protect() {
   local arg="$1" rel
   rel=$(_file_rel_path "$arg") || { ppm_fail "Not a path under \$HOME: $arg"; return 1; }
   local src="$HOME/$rel"
-  PPM_CURRENT_PACKAGE=""
+  _PPM_CURRENT_PACKAGE=""
 
   [[ -e "$src" || -L "$src" ]] || { ppm_fail "File not found: ~/$rel"; return 1; }
   [[ -d "$src" ]] && { ppm_fail "Directories are not supported: ~/$rel"; return 1; }
@@ -420,7 +420,7 @@ _file_protect() {
 _file_unprotect() {
   local arg="$1" rel
   rel=$(_file_rel_path "$arg") || { ppm_fail "Not a path under \$HOME: $arg"; return 1; }
-  PPM_CURRENT_PACKAGE=""
+  _PPM_CURRENT_PACKAGE=""
 
   _protected_has "$rel" || { ppm_fail "~/$rel is not protected"; return 1; }
   if [[ "$_FILE_DRY" == true ]]; then
@@ -482,7 +482,7 @@ _file_owner() {
   target=$(readlink "$link")
   [[ "$target" != /* ]] && target="$(dirname "$link")/$target"
   target=$(cd "$(dirname "$target")" 2>/dev/null && pwd -P) || return 0
-  data_real=$(cd "$ANFS_SOURCES_HOME" 2>/dev/null && pwd -P) || return 0
+  data_real=$(cd "$_ANFS_SOURCES_DIR" 2>/dev/null && pwd -P) || return 0
 
   # target dir is <data>/<org>/<source dir>/packages/<pkg>/<subdir>/...
   rest="${target#$data_real/}"

@@ -13,7 +13,7 @@ require_relative "concurrent"
 module Anfs
   # A ui plugin: pages another package adds to the ui (core AGENTS.md "pcm: containers",
   # container.yml plugins:). A package declares `meta: {ui: {plugin: <dir>}}`; pcm mounts each
-  # installed one read-only at /plugins/<source>/<package> and lists them in ANFS_UI_PLUGINS. The
+  # installed one read-only at /plugins/<source>/<package> and lists them in _ANFS_UI_PLUGINS. The
   # directory holds plugin.rb, which calls Anfs::Plugin.define once:
   #
   #   Anfs::Plugin.define("items", label: "Items") do
@@ -196,7 +196,7 @@ module Anfs
     def cached(key, ttl, keep: ReadCache::ALWAYS, &) = @cache.cached(key, ttl, keep:, &)
   end
 
-  # The plugins ANFS_UI_PLUGINS lists (colon-separated directories), loaded once at start. One that
+  # The plugins _ANFS_UI_PLUGINS lists (colon-separated directories), loaded once at start. One that
   # fails to load is skipped and kept with its error, for the Overview; the ui runs on. In
   # development (a reloader given: config.ru's Unreloader) a plugin's views/ and lib/ reload as the
   # ui's views do, and its plugin.rb is loaded again when it changes (refresh, on every request), so

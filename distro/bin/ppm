@@ -49,14 +49,14 @@ fi
 if [[ -f "$_anfs_lib/bash.sh" ]]; then source "$_anfs_lib/bash.sh"; fi
 source "$_anfs_lib/paths.sh"
 # ppm's own libraries: lib/ppm beside lib/anfs (a job's, when its lib/anfs is: paths.sh)
-PPM_LIB_DIR="${ANFS_LIB_DIR%/*}/ppm"
+PPM_LIB_DIR="${_ANFS_LIB_DIR%/*}/ppm"
 # Where other packages extend ppm: lib/ppm.d/<package>/, one link per contributing package
 PPM_EXT_DIR="$ANFS_PACKAGE_ROOT/.local/lib/ppm.d"
 # Messages, the log and callbacks (debug and _ppm_callback_invoke are over these), and the event
 # log (events.sh: package.installed, package.removed, package.failed). Optional for the same reason
 # as bash.sh; core.sh and installer.sh cope without them, as they do in install.sh
 for lib_file in log.sh callbacks.sh table.sh events.sh; do
-  if [[ -f "$ANFS_LIB_DIR/$lib_file" ]]; then source "$ANFS_LIB_DIR/$lib_file"; fi
+  if [[ -f "$_ANFS_LIB_DIR/$lib_file" ]]; then source "$_ANFS_LIB_DIR/$lib_file"; fi
 done
 # What is installed, asked in this process (core's libraries and the hooks call it too); under
 # another package root, the root's records (ppm_homes), before the home's XDG ones
@@ -65,36 +65,36 @@ ppm_homes
 anfs_tool_paths ppm
 # The root ppm places packages under (lib/anfs/paths.sh: ANFS_PACKAGE_ROOT, the parameter; $HOME
 # when none is set, the old layout). A package's home/ is linked into it as into a home, its
-# records are the root's (PPM_STATE_HOME: <root>/.local/state/anfs/tools/ppm under another root), and a
+# records are the root's (ANFS_PPM_STATE_HOME: <root>/.local/state/anfs/tools/ppm under another root), and a
 # hook's BIN_DIR is the root's bin. Under another root ppm installs extensions: the software a
 # package brings is shown and asked for first (-y), a remove takes what only it brought with it,
 # and nothing is linked into the rest of the home (installer.sh: ppm_extensions)
-PPM_ROOT="$ANFS_PACKAGE_ROOT"
-[[ "$PPM_ROOT" == "$HOME" ]] || PPM_ROOT_DISP=$(anfs_display "$PPM_ROOT")
+_PPM_ROOT="$ANFS_PACKAGE_ROOT"
+[[ "$_PPM_ROOT" == "$HOME" ]] || _PPM_ROOT_DISP=$(anfs_display "$_PPM_ROOT")
 # Installed state: per-package trackers, claims, protections
-PPM_INSTALLED_DIR="$PPM_STATE_HOME/installed"
-BIN_DIR="$ANFS_PACKAGE_BIN"
+_PPM_INSTALLED_DIR="$ANFS_PPM_STATE_HOME/installed"
+BIN_DIR="$_ANFS_PACKAGE_BIN"
 # what a run installs runs from its hooks (psm's sync, a tool's own setup): its bin on PATH
-case ":$PATH:" in *":$ANFS_PACKAGE_BIN:"*) ;; *) [[ "$PPM_ROOT" == "$HOME" ]] || export PATH="$ANFS_PACKAGE_BIN:$PATH" ;; esac
+case ":$PATH:" in *":$_ANFS_PACKAGE_BIN:"*) ;; *) [[ "$_PPM_ROOT" == "$HOME" ]] || export PATH="$_ANFS_PACKAGE_BIN:$PATH" ;; esac
 # The anfs repo's clone; ppm itself is its anfs/ppm package
-PPM_REPO_DIR="$ANFS_CORE_DIR"
+PPM_REPO_DIR="$_ANFS_CORE_DIR"
 # The platform, the linker, the manifests (links:, files:, platforms:) and copies. lib/anfs is one
 # link into anfs/core (its links:), so a library a pull brings is there at once
 # record.sh: the run lock, atomic tracker writes and by: (plan resources/05-records)
 for lib_file in platform.sh link.sh manifest.sh files.sh record.sh version.sh; do
-  source "$ANFS_LIB_DIR/$lib_file"
+  source "$_ANFS_LIB_DIR/$lib_file"
 done
 
 # The command line: commands are cmd_<name> functions, registered here (and by extensions as they
 # are sourced) so help and completion are generated from what exists
-source "$ANFS_LIB_DIR/cli.sh"
+source "$_ANFS_LIB_DIR/cli.sh"
 CLI_TOOL=ppm
 # its first kind's noun (packages): `cli_cmd "package list"` is typed `ppm list`, the method ppm.package.list
 CLI_NOUN=package
 CLI_DESCRIPTION="packages: your tools and their config, from the anfs sources"
 CLI_COMMON="list install upgrade remove show"
 # The config group (lib/anfs/config.sh); optional for the same reason as bash.sh
-if [[ -f "$ANFS_LIB_DIR/config.sh" ]]; then source "$ANFS_LIB_DIR/config.sh"; fi
+if [[ -f "$_ANFS_LIB_DIR/config.sh" ]]; then source "$_ANFS_LIB_DIR/config.sh"; fi
 cli_cmd "package list" "Available packages, and the version installed
 
 Available packages, and the version installed; an installed package no
@@ -173,7 +173,7 @@ depend on is refused, naming them. -f removes it anyway. The plan comes
 first, and -n prints only it: each package, the links it takes away, its
 hooks, each brew formula and cask that goes or stays (and why), the mise
 tools that stay, and what brew's autoremove would take after it. ppm's
-brew never autoremoves (PPM_BREW_AUTOREMOVE): what it would take is
+brew never autoremoves (ANFS_PPM_BREW_AUTOREMOVE): what it would take is
 named, and left. What a remove took comes back with ppm install (the
 run ends saying the command): the links, and the software the packages
 declare." \
@@ -258,8 +258,8 @@ the plan comes before the question." --changes \
   --opt "-n --dry-run: Print the plan: every package, link and directory that goes; change nothing" \
   --opt "-y --yes: Do not ask before imploding"
 # move: a package to another source with its history (lib/anfs/move.sh; cmd_move is lib/ppm/move.sh's)
-source "$ANFS_LIB_DIR/repo.sh"
-source "$ANFS_LIB_DIR/move.sh"
+source "$_ANFS_LIB_DIR/repo.sh"
+source "$_ANFS_LIB_DIR/move.sh"
 anfs_move_cli package package
 
 cmd_cd() {
@@ -353,7 +353,7 @@ main() {
   # (the lists as gitsrc reads them: the tool's own, the organisations', the machine's)
   # (show and validate of checkouts' packages by directory need none: they read only those)
   if ! cli_wants_help "$@" && ! _ppm_dirs_only "$@" && _ppm_gitsrc_env && ! gitsrc_any_list; then
-    echo "ppm: no sources configured (expected $ANFS_MACHINE_FILE, or the tool's own list)" >&2
+    echo "ppm: no sources configured (expected $_ANFS_MACHINE_FILE, or the tool's own list)" >&2
     exit 1
   fi
 
@@ -376,12 +376,12 @@ cli_before_command() {
   if_missing=${CLI_OPT[if-missing]:-false}
   # Who asks (--by): an opaque label, recorded in by: and matched on remove, never interpreted
   # (by.sh). One word of the record's characters (lib/anfs/record.sh), so it can be stored.
-  PPM_CLAIM=manual
+  _PPM_CLAIM=manual
   if [[ -n "${CLI_OPT[by]+x}" ]]; then
     [[ -n "${CLI_OPT[by]}" ]] || cli_usage_err "--by takes a claim, a non-empty label"
     _anfs_record_word "${CLI_OPT[by]}" 2>/dev/null ||
       cli_usage_err "--by takes one word (letters, digits, : / . _ @ + -), not '${CLI_OPT[by]}'"
-    PPM_CLAIM="${CLI_OPT[by]}"
+    _PPM_CLAIM="${CLI_OPT[by]}"
   fi
   # One run at a time changes what is installed (lib/anfs/record.sh): 75 when another holds it
   case "$CLI_COMMAND" in
@@ -389,23 +389,23 @@ cli_before_command() {
     remove|implode|move|"file "*) ;;
     *) return 0 ;;
   esac
-  PPM_RUN_LOCK="$PPM_STATE_HOME/run.lock"
-  if ! anfs_record_lock "$PPM_RUN_LOCK"; then
-    PPM_RUN_LOCK=""
-    echo "ppm: another ppm run is changing what is installed ($ANFS_LOCK_WHY); run this again once it is done" >&2
+  _PPM_RUN_LOCK="$ANFS_PPM_STATE_HOME/run.lock"
+  if ! anfs_record_lock "$_PPM_RUN_LOCK"; then
+    _PPM_RUN_LOCK=""
+    echo "ppm: another ppm run is changing what is installed ($_ANFS_LOCK_WHY); run this again once it is done" >&2
     exit 75
   fi
 }
 
 # This run's arguments, as given: a run an anfs upgrade ends runs the new ppm with them
-# (lib/ppm/anfs.sh), once: PPM_ANFS_UPGRADED says it is that run, and goes no further
+# (lib/ppm/anfs.sh), once: _PPM_ANFS_UPGRADE_RUN says it is that run, and goes no further
 PPM_ARGV=("$@")
-_PPM_ANFS_UPGRADED="${PPM_ANFS_UPGRADED:-}"
-unset PPM_ANFS_UPGRADED
+_PPM_ANFS_UPGRADED="${_PPM_ANFS_UPGRADE_RUN:-}"
+unset _PPM_ANFS_UPGRADE_RUN
 # The options every tool takes before its command (-d/--debug, --trace: lib/anfs/cli.sh)
 cli_globals "$@"
 set -- "${CLI_ARGS[@]}"
-case "${ANFS_DEBUG:-}" in ""|0|false|no|off) ;; *) PPM_DEBUG=true ;; esac
+case "${ANFS_DEBUG:-}" in ""|0|false|no|off) ;; *) _PPM_DEBUG=true ;; esac
 
 # No source list is needed for help, a tab press, the version, the settings or git (a source's
 # name for --repo is looked for in the lists there are)

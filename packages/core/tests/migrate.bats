@@ -4,12 +4,12 @@
 # links to the sources, a clone in a space, a job with worktrees of a source's clone and of a
 # space's clone, a library's absolute link into a space (a local gem's), a relative link into a job,
 # a service's unit and a settings file naming the old places, the event log. The steps are the
-# fixture's (fixtures/migrate/step), declared through ANFS_MIGRATE_DECLARED; no service, ppm, podman
+# fixture's (fixtures/migrate/step), declared through _ANFS_MIGRATE_DECLARED; no service, ppm, podman
 # or network is reached.
 # Run: bats packages/core/tests/migrate.bats
 
-unset ANFS_JOB ANFS_JOB_SAID
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL AI_AGENT $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
+unset ANFS_JOB _ANFS_JOB_SAID
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR AI_AGENT $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
 
 bats_require_minimum_version 1.5.0
 
@@ -25,15 +25,15 @@ setup() {
   mkdir -p "$HOME/.config/anfs" "$HOME/.local/bin" "$tools"
   for t in bash git yq jq perl; do ln -s "$(command -v "$t")" "$tools/$t"; done
   export PATH="$tools:/usr/bin:/bin:/usr/sbin:/sbin"
-  unset ANFS_JSON COLUMNS ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_STATE_HOME ANFS_CACHE_HOME ANFS_SOURCES_HOME
-  unset $(compgen -v | grep -E '^ANFS_[A-Z]+_[A-Z]+_HOME$') PCM_CONFIG_HOME PCM_DATA_HOME PCM_STATE_HOME PCM_CACHE_HOME
+  unset ANFS_JSON COLUMNS ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_STATE_HOME ANFS_CACHE_HOME _ANFS_SOURCES_DIR
+  unset $(compgen -v | grep -E '^ANFS_[A-Z]+_[A-Z]+_HOME$') ANFS_PCM_CONFIG_HOME ANFS_PCM_DATA_HOME ANFS_PCM_STATE_HOME ANFS_PCM_CACHE_HOME
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$HOME/.local/state"
   export XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run"
   mkdir -p -m 700 "$XDG_RUNTIME_DIR"
-  export ANFS_LOG=off ANFS_EVENT_LOG=off ANFS_TABLE=tsv ANFS_MACHINE_DEFAULT= GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+  export ANFS_LOG=off ANFS_EVENT_LOG=off _ANFS_TABLE=tsv _ANFS_MACHINE_DEFAULT= GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
-  export ANFS_MIGRATE_SERVICES=""
-  export ANFS_MIGRATE_DECLARED="[{\"package\":\"t/jobs\",\"status\":\"installed\",\"value\":{\"order\":20,\"run\":[\"$STEP\",\"jobs\"]}},
+  export _ANFS_MIGRATE_SERVICES=""
+  export _ANFS_MIGRATE_DECLARED="[{\"package\":\"t/jobs\",\"status\":\"installed\",\"value\":{\"order\":20,\"run\":[\"$STEP\",\"jobs\"]}},
     {\"package\":\"t/spaces\",\"status\":\"installed\",\"value\":{\"order\":10,\"run\":[\"$STEP\",\"spaces\"]}},
     {\"package\":\"t/other\",\"status\":null,\"value\":{\"order\":5}}]"
   D="$HOME/.local/share/anfs"
@@ -134,7 +134,7 @@ old_host() {
 @test "migrate refuses while something runs: every stop said, nothing moved (75)" {
   old_host
   echo jobs > "$HOME/up"
-  run --separate-stderr env ANFS_MIGRATE_SERVICES="ui anfsd" "$ANFS" migrate -y </dev/null
+  run --separate-stderr env _ANFS_MIGRATE_SERVICES="ui anfsd" "$ANFS" migrate -y </dev/null
   [ "$status" -eq 75 ]
   [[ "$stderr" == *'stop: the service ui (launchctl bootout gui/$(id -u)/io.anfs.ui; anfs service restart ui after)'* ]]
   [[ "$stderr" == *"stop: the service anfsd"* ]]
@@ -161,13 +161,13 @@ old_host() {
   mkdir -p "$D/spaces/o1" "$D/tools/pmm/machines/m" "$D/tools/pcm/volumes/postgres" "$D/tools/psm/services/x" \
     "$D/tools/nats/v2" "$HOME/.cache/anfs/jobs/old/scratch"
   : > "$D/spaces/o1/space.yml"
-  ANFS_TABLE= run --separate-stderr "$ANFS" installation validate --json </dev/null
+  _ANFS_TABLE= run --separate-stderr "$ANFS" installation validate --json </dev/null
   [ "$(jq -r '[.[] | select(.rule == "layout" and .status == "fail") | .thing] | sort | join(" ")' <<< "$output")" = \
     "~/.local/share/anfs/spaces ~/.local/share/anfs/tools/pcm/volumes ~/.local/share/anfs/tools/pmm/machines" ]
   [ "$(jq -r '[.[] | select(.rule == "layout" and .status == "warn") | .thing] | sort | join(" ")' <<< "$output")" = \
     "~/.cache/anfs/jobs ~/.local/share/anfs/tools/psm/services" ]
   rm -rf "$D/spaces" "$D/tools/pmm/machines" "$D/tools/pcm/volumes"
-  ANFS_TABLE= run --separate-stderr "$ANFS" installation validate --json </dev/null
+  _ANFS_TABLE= run --separate-stderr "$ANFS" installation validate --json </dev/null
   [ "$(jq -r '[.[] | select(.rule == "layout") | .status] | unique | join(" ")' <<< "$output")" = "ok warn" ]
 }
 
@@ -203,11 +203,11 @@ old_host() {
   # left at an old place but litter: no layout fail, no jobs cache warning
   mkdir -p "$D/spaces" "$HOME/.cache/anfs/jobs"
   : > "$D/spaces/.DS_Store"; : > "$HOME/.cache/anfs/jobs/.DS_Store"
-  ANFS_TABLE= run --separate-stderr "$ANFS" installation validate --json </dev/null
+  _ANFS_TABLE= run --separate-stderr "$ANFS" installation validate --json </dev/null
   [ "$(jq -r '[.[] | select(.rule == "layout") | "\(.status) \(.thing)"] | join(",")' <<< "$output")" = "ok layout" ] || { echo "$output"; false; }
   # anything else there still fails (a ._ file is a file but on macOS)
   : > "$D/spaces/notes.txt"
-  ANFS_TABLE= run --separate-stderr "$ANFS" installation validate --json </dev/null
+  _ANFS_TABLE= run --separate-stderr "$ANFS" installation validate --json </dev/null
   [ "$(jq -r '[.[] | select(.rule == "layout" and .status == "fail") | .thing] | join(" ")' <<< "$output")" = "~/.local/share/anfs/spaces" ]
 }
 

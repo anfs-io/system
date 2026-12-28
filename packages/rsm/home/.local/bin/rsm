@@ -11,7 +11,7 @@
 #   evidence   what its repos say: the commits, grouped by their Dsm-Item: trailer
 #   reconcile  each difference a finding with one fix, weighted blocking or minor, and the
 #              counted scores (claim accuracy, docs accuracy, coverage, misses)
-#   write      the narrative, by the command RSM_NARRATIVE names (the prompt on stdin, the body
+#   write      the narrative, by the command ANFS_RSM_NARRATIVE names (the prompt on stdin, the body
 #              on stdout; none: rsm writes the counted sections), checked, then the document in
 #              the store's reports/, its front matter the counts, for agents and the next report
 #
@@ -47,13 +47,13 @@ source "$_anfs_lib/bash.sh"
 source "$_anfs_lib/paths.sh"
 for _lib in log.sh cli.sh table.sh files.sh config.sh sources.sh resolve.sh schedule.sh; do
   # shellcheck source=/dev/null
-  source "$ANFS_LIB_DIR/$_lib"
+  source "$_ANFS_LIB_DIR/$_lib"
 done
 unset _lib
 # The sources (lib/anfs/sources.sh), where the resources are found: anfs's lists
 anfs_gitsrc_env
 
-# rsm's directories (RSM_CONFIG_HOME, _DATA_HOME, _STATE_HOME, _CACHE_HOME) and its settings
+# rsm's directories (ANFS_RSM_CONFIG_HOME, _DATA_HOME, _STATE_HOME, _CACHE_HOME) and its settings
 # (~/.config/anfs/tools/rsm/rsm.env, then rsm.local.env, the environment over both)
 anfs_tool_paths rsm
 # The library: beside this script (installed or in the package), else the installed one
@@ -120,7 +120,7 @@ The window: --since (default 7d) to --until (default now)." \
 cli_cmd "report run" "Write the reports of entries: facts, reconcile, narrative, checks
 
 Each since the last of its entry (rsm fact list). The narrative is the command
-RSM_NARRATIVE names (rsm help narrative); with none, rsm writes the counted
+ANFS_RSM_NARRATIVE names (rsm help narrative); with none, rsm writes the counted
 sections only. Written to the store's reports/<YYYY-MM-DD>THHMM-<entry>.md,
 its front matter the window, the counts, the findings and the scores.
 Nothing done in the window: nothing written. Exit 1 when it has findings,
@@ -183,7 +183,7 @@ cli_help_epilogue() {
 }
 
 cli_topic reports "Report resources, a space's rsm.reports entries, their settings"
-cli_topic narrative "The narrative command's contract (RSM_NARRATIVE)"
+cli_topic narrative "The narrative command's contract (ANFS_RSM_NARRATIVE)"
 
 topic_reports() {
   cat <<'TOPIC'
@@ -222,13 +222,13 @@ TOPIC
 
 topic_narrative() {
   cat <<'TOPIC'
-RSM_NARRATIVE is a shell command line (rsm config set RSM_NARRATIVE=...).
+ANFS_RSM_NARRATIVE is a shell command line (rsm config set ANFS_RSM_NARRATIVE=...).
 rsm runs it with sh -c in an empty temporary directory, the prompt on
 stdin: rsm's rules, the resource's body, the entry's last report as the
 example, and the facts as JSON. It writes the report's body, Markdown, on
 stdout, and exits 0. Its environment adds RSM_REPORT (the resource),
-RSM_ENTRY and RSM_AUDIENCE. RSM_NARRATIVE_TIMEOUT seconds at most (900).
-The body is checked (rsm output validate); RSM_RETRIES more tries (1) get the
+RSM_ENTRY and RSM_AUDIENCE. ANFS_RSM_NARRATIVE_TIMEOUT seconds at most (900).
+The body is checked (rsm output validate); ANFS_RSM_RETRIES more tries (1) get the
 findings. rsm names no model or agent: a package that has one sets the
 command. Unset, rsm writes the counted sections itself.
 TOPIC
@@ -254,8 +254,8 @@ _rs_store_lib() {
   [[ -z "${_RS_DSM:-}" ]] || return 0
   anfs_require git
   anfs_require dsm "ppm install anfs/dsm"
-  # dsm's clock is rsm's in tests (RSM_NOW)
-  [[ -z "${RSM_NOW:-}" ]] || export DSM_NOW="$RSM_NOW"
+  # dsm's clock is rsm's in tests (_RSM_NOW)
+  [[ -z "${_RSM_NOW:-}" ]] || export _DSM_NOW="$_RSM_NOW"
   _RS_DSM=1
 }
 
@@ -335,7 +335,7 @@ complete_entry() {
 # The entry <name> of the store in use (_rs_entry), or a usage error naming what there is
 _rs_entry_or_fail() {
   _rs_entry "$1" ||
-    anfs_fail_next "$EX_NOTFOUND" "rsm entry list" "$1: no entry of ${RS_SPACE:-the space}'s rsm.reports, and no report of that name (rsm list)"
+    anfs_fail_next "$EX_NOTFOUND" "rsm entry list" "$1: no entry of ${_RS_SPACE:-the space}'s rsm.reports, and no report of that name (rsm list)"
 }
 
 # The facts of RE_NAME's window [RS_START, RS_END) into <file>, with the misses: the last
@@ -432,7 +432,7 @@ cmd_run() {
     _rs_run_one || rc=$?
     case "$rc" in 0) ;; 1) failed=$(( failed + 1 )) rc=0 ;; *) return "$rc" ;; esac
   done
-  [[ $# -le 1 ]] || anfs_summary "${RS_SPACE:-$RS_NAME}: $# reports"
+  [[ $# -le 1 ]] || anfs_summary "${_RS_SPACE:-$_RS_NAME}: $# reports"
   if ! $dry && [[ $written -gt 0 ]]; then anfs_next "rsm output list"; fi
   [[ $failed -eq 0 ]]
 }
@@ -468,7 +468,7 @@ _rs_run_one() {
     anfs_item "$(anfs_display "$file")" "would write" "$shown"
     anfs_info "  facts: $(jq -r "$_RS_JQ_COUNTS"' | "\(.commits) commits, \(.versions) versions, \(.documents) documents, \(.waits) waiting, \(.events) events"' "$facts")"
     anfs_info "  findings: $nb blocking, $(( nf - nb )) minor"
-    anfs_info "  narrative: ${RSM_NARRATIVE:-none (rsm writes the counted sections)}"
+    anfs_info "  narrative: ${ANFS_RSM_NARRATIVE:-none (rsm writes the counted sections)}"
     rm -rf -- "$tmp"; return 0
   fi
   waits=$(jq -r .waits <<< "$RS_EFF")
@@ -479,8 +479,8 @@ _rs_run_one() {
     rm -rf -- "$tmp"; return 1
   fi
   local found=""
-  if [[ -n "${RSM_NARRATIVE:-}" ]]; then
-    retries="${RSM_RETRIES:-1}"
+  if [[ -n "${ANFS_RSM_NARRATIVE:-}" ]]; then
+    retries="${ANFS_RSM_RETRIES:-1}"
     [[ "$retries" =~ ^[0-9]+$ ]] || retries=1
     while :; do
       _rs_prompt "$facts" "$found" > "$tmp/prompt"
@@ -538,18 +538,18 @@ _rs_run_one() {
   rm -rf -- "$tmp"
   if [[ $nf -gt 0 ]]; then
     anfs_item "$(anfs_display "$file")" written "$nf findings"
-    ! $notify || _rs_notify "rsm: ${RS_SPACE:-$RS_NAME}" "The $RE_NAME report is written, with $nf findings"
+    ! $notify || _rs_notify "rsm: ${_RS_SPACE:-$_RS_NAME}" "The $RE_NAME report is written, with $nf findings"
     anfs_result file "$file" entry "$RE_NAME" findings# "$nf"
     return 1
   fi
   anfs_item "$(anfs_display "$file")" written "$shown"
-  ! $notify || _rs_notify "rsm: ${RS_SPACE:-$RS_NAME}" "The $RE_NAME report is written"
+  ! $notify || _rs_notify "rsm: ${_RS_SPACE:-$_RS_NAME}" "The $RE_NAME report is written"
   anfs_result file "$file" entry "$RE_NAME" findings# 0
   return 0
 }
 
 # rsm run --due [-a] [entry...]: each entry of the store (or every store) whose schedule: is due,
-# its last run this machine's (RSM_STATE_HOME/runs/<store>/<entry>) or its last report's end
+# its last run this machine's (ANFS_RSM_STATE_HOME/runs/<store>/<entry>) or its last report's end
 _rs_run_due() {
   local -a stores=()
   local s e name sched last f now n=0 bad=0 out
@@ -559,12 +559,12 @@ _rs_run_due() {
     while IFS= read -r s; do [[ -z "$s" ]] || stores+=("$s"); done < <(jq -r '.[] | select(.kind != "register") | .store' <<< "$RS_STORES")
   else
     _rs_store
-    stores=("$RS_NAME")
+    stores=("$_RS_NAME")
   fi
   anfs_item_width 56
   _rs_now; now="$REPLY"
   for s in "${stores[@]}"; do
-    if [[ "$s" != "${RS_NAME:-}" ]]; then
+    if [[ "$s" != "${_RS_NAME:-}" ]]; then
       out=$(dsm store show "$s" --json </dev/null) && _rs_use "$out" || { anfs_warn "$s: dsm store show failed"; bad=1; continue; }
     fi
     _rs_docs "$RS_DIR"
@@ -574,9 +574,9 @@ _rs_run_due() {
       [[ $# -eq 0 ]] || [[ " $* " == *" $name "* ]] || continue
       [[ -n "$sched" && "$sched" != none ]] || continue
       if ! anfs_schedule_valid "$sched"; then
-        anfs_warn "${RS_SPACE:-$RS_NAME}: $name: schedule: $sched: $ANFS_SCHEDULE_HELP"; bad=1; continue
+        anfs_warn "${_RS_SPACE:-$_RS_NAME}: $name: schedule: $sched: $ANFS_SCHEDULE_HELP"; bad=1; continue
       fi
-      f="$RSM_STATE_HOME/runs/${RS_SID//\//-}/$name"
+      f="$ANFS_RSM_STATE_HOME/runs/${RS_SID//\//-}/$name"
       last=0
       [[ ! -f "$f" ]] || IFS= read -r last < "$f" || true
       [[ "$last" =~ ^[0-9]+$ ]] || last=0

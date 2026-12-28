@@ -132,7 +132,7 @@ properties:
           What entering the space does (wsm exec, wsm cd, an agent session's start): what wsm ls calls
           incomplete or stale is completed by wsm install's own steps. auto: all of it, said; ask:
           the links silently, a clone or the coordinator's setup asked at a terminal and named
-          without one; off: nothing. Left out, the space above's, else the machine's WSM_ON_ENTER.
+          without one; off: nothing. Left out, the space above's, else the machine's ANFS_WSM_ON_ENTER.
         type: string
         enum: [auto, ask, "off"]
         default: ask
@@ -140,7 +140,7 @@ properties:
         title: anfs for agent sessions
         description: >-
           Whether anfs acts for coding-agent sessions in the space (claims, listening, the status and
-          inbox lines); left out, the machine's WSM_ANFS. Takes effect at the next wsm install.
+          inbox lines); left out, the machine's ANFS_WSM_ANFS. Takes effect at the next wsm install.
         type: string
         enum: [enabled, none]
         x-wsm-check: anfs

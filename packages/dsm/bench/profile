@@ -8,7 +8,7 @@
 #
 #   -n N        runs of each read (default 5); the table shows each column's median
 #   -l LABEL    free text kept with each run in the results (default: the dsm's branch)
-#   -o FILE     the results, one TSV line per run, appended (default $DSM_PROFILE_RESULTS, else
+#   -o FILE     the results, one TSV line per run, appended (default $_DSM_PROFILE_RESULTS, else
 #               ${XDG_STATE_HOME:-~/.local/state}/anfs/tools/dsm/profile.tsv: this machine's, never the repo's)
 #   --dsm PATH  the dsm to profile (default: the dsm on PATH); a checkout's
 #               packages/dsm/home/.local/bin/dsm runs that checkout's library
@@ -16,7 +16,7 @@
 #   --item ID   the item dsm show reads (default: the store's first item)
 #   --word W    the word dsm search looks for (default: index)
 #   --only R,.. only these reads (the names below)
-#   --cold      each run with a fresh, empty DSM_CACHE_HOME (a temp dir): the index built from
+#   --cold      each run with a fresh, empty ANFS_DSM_CACHE_HOME (a temp dir): the index built from
 #               nothing, every run (the docs store itself is only read)
 #   --no-rpc    leave out the RPC round trip
 #   --wrap P=F,..  one more phase, P, the time in these functions (repeatable): a column of its
@@ -69,20 +69,20 @@ if [[ "${1:-}" == __run ]]; then
   _PROF_COPY=$(mktemp "${TMPDIR:-/tmp}/dsm-profile.XXXXXX")
   # the bin, its library dir explicit (it finds it from its own path, which a copy has not) and
   # its dispatch left out
-  sed -e 's#^DSM_LIB="\${BASH_SOURCE\[0\]%/bin/dsm}/lib/dsm"$#DSM_LIB="'"$_PROF_LIB"'"#' \
+  sed -e 's#^ANFS_DSM_LIB_HOME="\${BASH_SOURCE\[0\]%/bin/dsm}/lib/dsm"$#ANFS_DSM_LIB_HOME="'"$_PROF_LIB"'"#' \
     -e '/^cli_dispatch "\$@"$/d' "$_PROF_BIN" > "$_PROF_COPY"
-  if ! grep -qF "DSM_LIB=\"$_PROF_LIB\"" "$_PROF_COPY" || grep -q '^cli_dispatch' "$_PROF_COPY"; then
-    echo "profile: $_PROF_BIN: its DSM_LIB line or its last line (cli_dispatch) is not what this expects: update bench/profile" >&2
+  if ! grep -qF "ANFS_DSM_LIB_HOME=\"$_PROF_LIB\"" "$_PROF_COPY" || grep -q '^cli_dispatch' "$_PROF_COPY"; then
+    echo "profile: $_PROF_BIN: its ANFS_DSM_LIB_HOME line or its last line (cli_dispatch) is not what this expects: update bench/profile" >&2
     rm -f "$_PROF_COPY"; exit 70
   fi
   # shellcheck source=/dev/null
   source "$_PROF_COPY"
   rm -f "$_PROF_COPY"
-  [[ "$DSM_LIB" == "$_PROF_LIB" ]] || { echo "profile: dsm's library is $DSM_LIB, not $_PROF_LIB" >&2; exit 70; }
+  [[ "$ANFS_DSM_LIB_HOME" == "$_PROF_LIB" ]] || { echo "profile: dsm's library is $ANFS_DSM_LIB_HOME, not $_PROF_LIB" >&2; exit 70; }
   # every library now, so none is sourced again after its functions are wrapped
   _format_lib; _index_lib || true; _qa_lib; _notice_lib; _project_lib
   # shellcheck source=/dev/null
-  source "$DSM_LIB/index/search.sh"
+  source "$ANFS_DSM_LIB_HOME/index/search.sh"
   # yq and jq as functions, so they can be timed
   jq() { command jq "$@"; }
   yq() { command yq "$@"; }
@@ -141,7 +141,7 @@ fi
 
 die() { echo "profile: $*" >&2; exit "${2:-1}"; }
 
-n=5 label="" results="${DSM_PROFILE_RESULTS:-${XDG_STATE_HOME:-$HOME/.local/state}/anfs/tools/dsm/profile.tsv}"
+n=5 label="" results="${_DSM_PROFILE_RESULTS:-${XDG_STATE_HOME:-$HOME/.local/state}/anfs/tools/dsm/profile.tsv}"
 dsm_bin="" repo="" item="" word=index only="" cold=false rpc=true
 extra=()
 while [[ $# -gt 0 ]]; do
@@ -250,7 +250,7 @@ median() { sort -g | awk '{ a[NR] = $1 } END { if (!NR) { print "-"; exit } m = 
 cache_env() {
   if $cold; then
     local c; c=$(mktemp -d "$tmp/cache.XXXXXX"); printf '%s' "$c"
-  else printf '%s' "${DSM_CACHE_HOME:-${XDG_CACHE_HOME:-$HOME/.cache}/anfs/tools/dsm}"
+  else printf '%s' "${ANFS_DSM_CACHE_HOME:-${XDG_CACHE_HOME:-$HOME/.cache}/anfs/tools/dsm}"
   fi
 }
 
@@ -268,7 +268,7 @@ for r in "${READS[@]}"; do
     # total
     cache=$(cache_env)
     t0=$(_prof_us)
-    (cd "$store_dir" && DSM_CACHE_HOME="$cache" "$dsm_bin" "${argv[@]}" >/dev/null 2>"$tmp/err") ||
+    (cd "$store_dir" && ANFS_DSM_CACHE_HOME="$cache" "$dsm_bin" "${argv[@]}" >/dev/null 2>"$tmp/err") ||
       die "dsm ${argv[*]} failed: $(head -3 "$tmp/err")"
     V[total]=$(ms $(( $(_prof_us) - t0 )))
     # rpc
@@ -276,14 +276,14 @@ for r in "${READS[@]}"; do
     if $rpc && [[ -n "${RPC[$r]:-}" ]]; then
       $cold && cache=$(cache_env)
       t0=$(_prof_us)
-      (cd "$store_dir" && DSM_CACHE_HOME="$cache" anfs rpc <<< "${RPC[$r]}" > "$tmp/rpc") || die "anfs rpc ${RPC[$r]} failed"
+      (cd "$store_dir" && ANFS_DSM_CACHE_HOME="$cache" anfs rpc <<< "${RPC[$r]}" > "$tmp/rpc") || die "anfs rpc ${RPC[$r]} failed"
       V[rpc]=$(ms $(( $(_prof_us) - t0 )))
       jq -e 'has("result")' "$tmp/rpc" >/dev/null || die "anfs rpc ${RPC[$r]}: $(head -c 300 "$tmp/rpc")"
     fi
     # the phases
     $cold && cache=$(cache_env)
     : > "$tmp/rec"
-    (cd "$store_dir" && DSM_CACHE_HOME="$cache" bash "$0" __run "$dsm_bin" "$tmp/rec" "${argv[@]}" >/dev/null 2>"$tmp/err") ||
+    (cd "$store_dir" && ANFS_DSM_CACHE_HOME="$cache" bash "$0" __run "$dsm_bin" "$tmp/rec" "${argv[@]}" >/dev/null 2>"$tmp/err") ||
       die "the instrumented dsm ${argv[*]} failed: $(head -3 "$tmp/err")"
     while IFS=$'\t' read -r p v; do
       [[ "$p" != missing ]] || { [[ " $missing " == *" $v "* ]] || missing+=" $v"; }

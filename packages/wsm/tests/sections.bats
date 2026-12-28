@@ -2,7 +2,7 @@
 # wsm create and the space-sections contract (lib/anfs/sections.sh, anfs-01amm, anfs-98gdy): every
 # package that declares a block of space.yml (meta: section:, keyed by its name) and a command that
 # gives it (command: true) gives its block; -i asks (a terminal: the answers piped in with
-# ANFS_TEST_TERMINAL=1), without it each takes the cascade's default or its own; wsm writes the
+# _ANFS_TEST_TERMINAL=1), without it each takes the cascade's default or its own; wsm writes the
 # blocks in their order, each after a blank line under its package's one-line comment, validates
 # and writes once, silent but for what comes next (-v: which package wrote what); conflicts are
 # refused with nothing written. wsm sections is the read the ui's wizard calls. Fixture
@@ -18,7 +18,7 @@ bats_require_minimum_version 1.5.0
 
 setup() {
   wsm_setup
-  unset ANFS_TEST_TERMINAL ANFS_TEST_GUM ANFS_JSON ANFS_COMMIT
+  unset _ANFS_TEST_TERMINAL _ANFS_TEST_GUM ANFS_JSON ANFS_COMMIT
   sections_setup
   mksource acme >/dev/null
   space_def acme <<<'repositories: []'
@@ -33,7 +33,7 @@ setup() {
   # its question's default: the tags of the default in force (the block, a map)
   cat > "$BATS_TEST_TMPDIR/taggy.q" <<'SH'
 section_questions() {
-  D="${ANFS_SECTION_DEFAULT:-null}" yq -n -o json -I=0 '[{"id":"tags","type":"multi","prompt":"Tags","default":((strenv(D) | from_json | .tags) // []),"choices":[{"value":"base"},{"value":"web"},{"value":"ops"}]}]'
+  D="${_ANFS_SECTION_DEFAULT:-null}" yq -n -o json -I=0 '[{"id":"tags","type":"multi","prompt":"Tags","default":((strenv(D) | from_json | .tags) // []),"choices":[{"value":"base"},{"value":"web"},{"value":"ops"}]}]'
 }
 SH
   awk -v f="$BATS_TEST_TMPDIR/taggy.q" 'BEGIN { while ((getline l < f) > 0) o = o l "\n" } /^cli_standard$/ { printf "%s", o } { print }' "$SEC_BIN/taggy" > "$SEC_BIN/taggy.new"
@@ -90,14 +90,14 @@ yml() { cat "$SRC/$1/space.yml"; }
 }
 
 @test "-i: each package asks its own questions, in turn, at the terminal" {
-  export ANFS_TEST_TERMINAL=1
+  export _ANFS_TEST_TERMINAL=1
   run --separate-stderr wsm create -i acme/marketing <<< $'2\nmktg\n2 3'
   [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
   [[ "$stderr" == *"Its document store"*"Its repository [docs]"*"Tags"* ]]
   [ "$(yq -o json -I=0 '.docsy' "$SRC/marketing/space.yml")" = '{"docs":"mktg"}' ]
   [ "$(yq -o json -I=0 '.taggy' "$SRC/marketing/space.yml")" = '{"tags":["web","ops"]}' ]
   # no terminal: 77, nothing made
-  unset ANFS_TEST_TERMINAL
+  unset _ANFS_TEST_TERMINAL
   run --separate-stderr wsm create -i acme/sales </dev/null
   [ "$status" -eq 77 ]
   [ ! -e "$SRC/sales" ]
@@ -251,7 +251,7 @@ kernel_contributors() {
   mkdir -p "$BATS_TEST_TMPDIR/srcs/acme/skills/brand"
   printf -- '---\nname: brand\ndescription: The brand voice\n---\n' > "$BATS_TEST_TMPDIR/srcs/acme/skills/brand/SKILL.md"
   printf 'name: acme\nsections:\n  agm: {mcp: [{name: crm, url: "https://crm.example/mcp"}]}\n' > "$HOME/.config/anfs/organizations/acme.yml"
-  export ANFS_TEST_TERMINAL=1
+  export _ANFS_TEST_TERMINAL=1
   # agm: servers Enter (the organisation's crm); dsm: own, docs; psm: acme/brand
   run --separate-stderr wsm create -i acme/marketing2 <<< $'\n2\n\nacme/brand\n'
   [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }

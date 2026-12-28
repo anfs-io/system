@@ -5,7 +5,7 @@
 # skills/ was installed for every agent without being asked for.
 #
 # Now: whoever asks for a skill sets its scope, and psm records every install
-# ($PSM_STATE_HOME/skills.yml):
+# ($ANFS_PSM_STATE_HOME/skills.yml):
 #
 #   - The person, everywhere: a stack in your user source lists them, and `stm install <stack>`
 #     installs them on every host that applies it.

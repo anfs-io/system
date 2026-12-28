@@ -10,13 +10,13 @@ setup() {
 
 teardown() {
   local f
-  for f in "$PMM_STATE_HOME"/run/*/pid; do [[ -f "$f" ]] && kill "$(cat "$f")" 2>/dev/null; done
+  for f in "$ANFS_PMM_STATE_HOME"/run/*/pid; do [[ -f "$f" ]] && kill "$(cat "$f")" 2>/dev/null; done
   return 0
 }
 
 @test "up: a clone of the build named pmm-<machine>, with the resource's volumes; no hold" {
   mkdir -p "$T/share"
-  machine "$PMM_MACHINES_HOME/m1" "$(printf 'image: mac\ncpus: 6\nmemory: 8G\nvolumes: ["%s:/usr/local/src:ro"]' "$T/share")"
+  machine "$_PMM_MACHINES_DIR/m1" "$(printf 'image: mac\ncpus: 6\nmemory: 8G\nvolumes: ["%s:/usr/local/src:ro"]' "$T/share")"
   load_machines
   run cli_run up m1
   echo "$output"
@@ -29,8 +29,8 @@ teardown() {
   [ -z "$(held mac)" ]
   [ "$(mach_address m1)" = 192.168.64.9 ]
   # logs: tart has no serial console; pmm's own log of the run, kept after down
-  [ -f "$PMM_STATE_HOME/logs/machine-m1/tart.log" ]
-  echo "tart ran" > "$PMM_STATE_HOME/logs/machine-m1/tart.log"
+  [ -f "$ANFS_PMM_STATE_HOME/logs/machine-m1/tart.log" ]
+  echo "tart ran" > "$ANFS_PMM_STATE_HOME/logs/machine-m1/tart.log"
   run cli_run down m1
   [ "$(mach_state m1)" = stopped ]
   run cli_run logs m1
@@ -41,7 +41,7 @@ teardown() {
   echo running > "$TART_STUB/pmm-one"
   echo running > "$TART_STUB/someone-elses"
   echo stopped > "$TART_STUB/pmm-idle"
-  machine "$PMM_MACHINES_HOME/m3" "image: mac"
+  machine "$_PMM_MACHINES_DIR/m3" "image: mac"
   load_machines
   run cli_run up m3
   echo "$output"
@@ -107,7 +107,7 @@ teardown() {
   [ "$status" -eq 0 ]
   [[ "$output" == *s1* ]]
   grep -qx "tart list --source local --quiet" "$PMM_CALLS"
-  machine "$PMM_MACHINES_HOME/m2" "image: mac"
+  machine "$_PMM_MACHINES_DIR/m2" "image: mac"
   load_machines
   run cli_run up m2
   echo "$output"

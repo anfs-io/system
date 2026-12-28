@@ -87,7 +87,7 @@ writes into no shell rc file: you add the line `anfs shell init` prints yourself
 Each tool's settings are `NAME=value` lines in two files in its config directory:
 
 - **`<tool>.env`**, shipped by the tool's package: every setting the tool reads, each with a
-  comment saying what it does. A commented line, `#PCM_HEALTH_TIMEOUT=120`, is the built-in
+  comment saying what it does. A commented line, `#ANFS_PCM_HEALTH_TIMEOUT=120`, is the built-in
   default; an active one is a value the package sets. It is linked from the package, so never
   edit it; with the packages' directory it is at
   `~/.local/share/anfs/extensions/.config/anfs/tools/<tool>/<tool>.env`.
@@ -97,7 +97,7 @@ Each tool's settings are `NAME=value` lines in two files in its config directory
 anfs's own, shared by every tool (`ANFS_*`, and the Homebrew switches every tool runs brew with),
 are `~/.config/anfs/anfs.env` and `anfs.local.env`. The first that sets a name wins: the
 environment, then `<tool>.local.env`, then `<tool>.env`, then the default. So
-`PCM_HEALTH_TIMEOUT=300 pcm up grafana` does what it says, for that run only.
+`ANFS_PCM_HEALTH_TIMEOUT=300 pcm up grafana` does what it says, for that run only.
 
 The files are read, never run as shell: a value is taken as written, one pair of quotes
 stripped. The one expansion is a leading `~`: `~/mnt` becomes your home's `mnt`; `$HOME/mnt`
@@ -117,9 +117,9 @@ Every tool that ships a `<tool>.env` has the same `config` commands, for its own
 | --- | --- |
 | `pcm config list` | every setting, its value, and FROM: `env`, `local`, `shipped` or `default` |
 | `anfs config list --all` | anfs's and every installed tool's, with a TOOL column |
-| `pcm config show PCM_HEALTH_TIMEOUT` | the value alone; exit 1 when it has none |
-| `pcm config set PCM_HEALTH_TIMEOUT=300` | writes `pcm.local.env`, and warns when the environment sets the name too (it wins) |
-| `pcm config remove PCM_HEALTH_TIMEOUT` | takes the line out of `pcm.local.env`, never the shipped file |
+| `pcm config show ANFS_PCM_HEALTH_TIMEOUT` | the value alone; exit 1 when it has none |
+| `pcm config set ANFS_PCM_HEALTH_TIMEOUT=300` | writes `pcm.local.env`, and warns when the environment sets the name too (it wins) |
+| `pcm config remove ANFS_PCM_HEALTH_TIMEOUT` | takes the line out of `pcm.local.env`, never the shipped file |
 
 `set` and `show` refuse a name the tool does not declare. `anfs config validate` (and each
 tool's `<tool> config validate`) warns about a name in the local file or the environment that
@@ -132,7 +132,7 @@ commands are in its README ([Reference](../reference/README.md) lists them), anf
 ## Moving a tool's directories
 
 Every tool on the toolkit's library takes its four directories from the environment:
-`<TOOL>_CONFIG_HOME`, `_DATA_HOME`, `_STATE_HOME` and `_CACHE_HOME` (with `PCM_CONFIG_HOME=/tmp/try`,
+`<TOOL>_CONFIG_HOME`, `_DATA_HOME`, `_STATE_HOME` and `_CACHE_HOME` (with `ANFS_PCM_CONFIG_HOME=/tmp/try`,
 pcm's `pcm.local.env` is `/tmp/try/pcm.local.env`). The `XDG_*` variables move every tool at
 once. These come from the environment only: a settings file that names one has the line ignored,
 with a warning. The services see the `XDG_*` homes as they were when their packages were

@@ -181,7 +181,7 @@ end, so no commit is counted twice or missed; with none, by time).
 
 ## The narrative
 
-`RSM_NARRATIVE` is a shell command line, run with `sh -c` in an empty temporary directory: the
+`ANFS_RSM_NARRATIVE` is a shell command line, run with `sh -c` in an empty temporary directory: the
 prompt on stdin (rsm's rules, `~/.local/lib/rsm/prompt.md`; the resource's body; the entry's
 last report as the example; the facts as JSON), the body (Markdown) on stdout, exit 0. Its
 environment adds `RSM_REPORT`, `RSM_ENTRY`, `RSM_AUDIENCE`. rsm names no model or agent: a package
@@ -194,10 +194,10 @@ waits on the owner).
 
 | Setting | Default | What |
 | --- | --- | --- |
-| `RSM_NARRATIVE` | empty | the narrative command (above) |
-| `RSM_NARRATIVE_TIMEOUT` | 900 | seconds it may run |
-| `RSM_RETRIES` | 1 | more tries, with the checks' findings |
-| `RSM_PLAIN_WORDS` | `core stack system docs dev events setup ui base` | words the internals check lets a plain report use |
+| `ANFS_RSM_NARRATIVE` | empty | the narrative command (above) |
+| `ANFS_RSM_NARRATIVE_TIMEOUT` | 900 | seconds it may run |
+| `ANFS_RSM_RETRIES` | 1 | more tries, with the checks' findings |
+| `ANFS_RSM_PLAIN_WORDS` | `core stack system docs dev events setup ui base` | words the internals check lets a plain report use |
 
 How a report is written, checked and held is its resource's and its entry's, never this
 machine's.

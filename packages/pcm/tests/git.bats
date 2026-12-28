@@ -9,7 +9,7 @@ load helper
 
 setup() {
   pcm_setup
-  export ANFS_LIB PCM_LIB_DIR
+  export ANFS_LIB ANFS_PCM_LIB_HOME
   # its real path: the kinds register reads <package>/package.yml beside it (kinds.sh)
   PCM="$(cd "$PCM_PKG" && pwd -P)/home/.local/bin/pcm"
   mkdir -p "$T/bin"

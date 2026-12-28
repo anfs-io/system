@@ -272,7 +272,7 @@ _gr_cmd_graph() {
   [[ -z "$ref" || -z "$unit" ]] || cli_usage_err "give an id or --unit, not both"
   _wim_source "${CLI_OPT[source]:-}"
   _wim_load
-  store="${WM_RSTORE:-}"
+  store="${_WM_RSTORE:-}"
   _gr_derive
   local -A sel=() has=()
   for id in "${ITEMS[@]}"; do

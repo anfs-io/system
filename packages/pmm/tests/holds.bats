@@ -21,13 +21,13 @@ on_build() {
 
 setup() {
   setup_images
-  image "$PMM_IMAGES_HOME/d" "$(deb_yml)"
+  image "$_PMM_IMAGES_DIR/d" "$(deb_yml)"
   load_images
   fake_build
 }
 
 @test "list: a row per built arch with every key; unbuilt is one row with no arch" {
-  image "$PMM_IMAGES_HOME/e" "$(deb_yml)"
+  image "$_PMM_IMAGES_DIR/e" "$(deb_yml)"
   ANFS_JSON=true run cli_run "image list"
   echo "$output"
   [ "$status" -eq 0 ]
@@ -59,7 +59,7 @@ setup() {
   meta_set d arm64 '.tested_key = strenv(v)' "$KEY"
   ANFS_JSON=true run cli_run "image list" d
   [ "$(yq -p json -r '[.[] | .arch + ":" + .status + ":" + .tested] | join(" ")' <<< "$output")" = "arm64:built:true amd64:built:false" ]
-  mkdir -p "$PMM_IMAGES_HOME/d/provision"; echo 'echo new' > "$PMM_IMAGES_HOME/d/provision/50-new.sh"
+  mkdir -p "$_PMM_IMAGES_DIR/d/provision"; echo 'echo new' > "$_PMM_IMAGES_DIR/d/provision/50-new.sh"
   ANFS_JSON=true run cli_run "image list" d
   [ "$(yq -p json -r '[.[] | .status + ":" + .tested] | join(" ")' <<< "$output")" = "stale:true stale:false" ]
   run cli_run "image show" d
@@ -67,7 +67,7 @@ setup() {
 }
 
 @test "list: a build whose resource is gone lists by its plain name" {
-  rm -rf "$PMM_IMAGES_HOME/d"
+  rm -rf "$_PMM_IMAGES_DIR/d"
   load_images
   ANFS_JSON=true run cli_run "image list"
   [ "$(yq -p json -r '.[0] | .image + " " + .status + " " + .key' <<< "$output")" = "d stale $KEY" ]
@@ -111,7 +111,7 @@ setup() {
 @test "prune: a superseded build stays while a machine is on it, and goes once the machine has" {
   on_build web1 "$KEY"
   old="$KEY"
-  mkdir -p "$PMM_IMAGES_HOME/d/provision"; echo 'echo new' > "$PMM_IMAGES_HOME/d/provision/50-new.sh"
+  mkdir -p "$_PMM_IMAGES_DIR/d/provision"; echo 'echo new' > "$_PMM_IMAGES_DIR/d/provision/50-new.sh"
   fake_build
   [ "$KEY" != "$old" ]
   run cli_run "image prune"
@@ -136,6 +136,6 @@ setup() {
 }
 
 @test "the cache key ignores machine:, which a build never reads" {
-  image "$PMM_IMAGES_HOME/d" "$(deb_yml 'machine: {size: large}')"
+  image "$_PMM_IMAGES_DIR/d" "$(deb_yml 'machine: {size: large}')"
   [ "$(build_key local/d arm64)" = "$KEY" ]
 }

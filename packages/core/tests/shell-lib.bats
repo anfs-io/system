@@ -2,11 +2,11 @@
 # sh/10-lib/anfs-shell.sh: anfs_complete, os and load_conf, the helpers every package's snippet may
 # call as it loads (shell-frameworks/02-portable). Each case runs a script under bash 5.2+
 # (Homebrew's when present) and under `zsh -f`, in a temp HOME with every XDG_* inside it, with
-# ANFS_SHELL set as the rc sets it.
+# ANFS_CLI_SHELL set as the rc sets it.
 # Run: bats packages/core/tests/shell-lib.bats </dev/null
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
 
 setup() {
   LIB="$(cd "$BATS_TEST_DIRNAME/.." && pwd)/home/.config/sh/10-lib/anfs-shell.sh"
@@ -46,9 +46,9 @@ sh_in() {
   { printf '. %q\n' "$LIB"; printf '%s\n' "$2"; } > "$s"
   local -a run=("$BASH5" --norc --noprofile)
   [ "$sh" = bash ] || run=(zsh -f)
-  env -i HOME="$H" PATH="$BIN:$H/.local/bin:/usr/bin:/bin" ANFS_SHELL="$sh" _ANFS_SHELL_LIB="$H/.local/lib/anfs" \
+  env -i HOME="$H" PATH="$BIN:$H/.local/bin:/usr/bin:/bin" ANFS_CLI_SHELL="$sh" _ANFS_SHELL_LIB="$H/.local/lib/anfs" \
     XDG_CONFIG_HOME="$H/.config" XDG_DATA_HOME="$H/.local/share" XDG_STATE_HOME="$H/.local/state" \
-    XDG_CACHE_HOME="$H/.cache" PPM_FPATH="$H/.local/share/zsh/completions" \
+    XDG_CACHE_HOME="$H/.cache" _PPM_FPATH="$H/.local/share/zsh/completions" \
     "${run[@]}" "$s" 2>&1
 }
 
@@ -125,10 +125,10 @@ cache() { # <shell> <cmd>: where anfs_complete keeps it
   done
 }
 
-@test "anfs_complete in zsh: _mytool in \$PPM_FPATH, and completable after compinit" {
+@test "anfs_complete in zsh: _mytool in \$_PPM_FPATH, and completable after compinit" {
   stub "$BIN" mytool
   run sh_in zsh 'anfs_complete mytool
-fpath=($PPM_FPATH $fpath)
+fpath=($_PPM_FPATH $fpath)
 autoload -Uz compinit && compinit -D -d $XDG_CACHE_HOME/zcompdump
 print -r -- "comp=$_comps[mytool]"'
   [ "$status" -eq 0 ]
@@ -155,7 +155,7 @@ echo end'
   [ ! -e "$H/.local/share/zsh" ]
 }
 
-@test "anfs_complete: an absent tool, a function of the name, or no ANFS_SHELL do nothing, silently" {
+@test "anfs_complete: an absent tool, a function of the name, or no ANFS_CLI_SHELL do nothing, silently" {
   for sh in zsh bash; do
     run sh_in $sh 'anfs_complete nosuchtool; echo "rc=$?"'
     [ "$output" = "rc=0" ] || { echo "$sh: $output"; false; }
@@ -167,7 +167,7 @@ echo end'
   [ ! -e "$H/.cache/bash" ]
   [ ! -e "$H/.local/share/zsh" ]
   stub "$BIN" mytool
-  run sh_in zsh 'unset ANFS_SHELL; anfs_complete mytool; echo "rc=$?"'
+  run sh_in zsh 'unset ANFS_CLI_SHELL; anfs_complete mytool; echo "rc=$?"'
   [ "$output" = "rc=0" ]
   [ ! -s "$LOG" ]
   # a tool that fails, or prints nothing, leaves no file behind

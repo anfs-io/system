@@ -104,7 +104,7 @@ steps: {}                  # plugins by stage: not yet (see below)
 
 | Field | Meaning |
 | --- | --- |
-| `parts[].repo` | `owner/name`. The part's checkout is the one whose remote (`origin`, or the part's `remote:`) has that address. vrm looks among the sources, the document store's repos and `VRM_CHECKOUTS` |
+| `parts[].repo` | `owner/name`. The part's checkout is the one whose remote (`origin`, or the part's `remote:`) has that address. vrm looks among the sources, the document store's repos and `ANFS_VRM_CHECKOUTS` |
 | `parts[].branch` | Defaults to the remote's default branch |
 | `parts[].releases_to.sums` | Where the sums of what the part's tag builds appear, as a URL template (below). vrm waits for it after the push |
 | `parts[].pins` | Pin files in this part. Each pin whose `repo:` is an earlier releasing part's gets that part's tag and its released sums |
@@ -146,8 +146,8 @@ vrm fills in:
 - `{tag}`: the release's tag, `v0.51.0`.
 - `{version}`: the release's version, `0.51.0`.
 
-Once the tag is pushed, vrm asks for the URL over plain HTTP (curl) every `VRM_WAIT_INTERVAL`
-seconds, until the file appears or `VRM_WAIT_TIMEOUT` runs out. The file is in `sha256sum`'s form,
+Once the tag is pushed, vrm asks for the URL over plain HTTP (curl) every `ANFS_VRM_WAIT_INTERVAL`
+seconds, until the file appears or `ANFS_VRM_WAIT_TIMEOUT` runs out. The file is in `sha256sum`'s form,
 one `<sha256>  <file>` per line. Its sums go into the later parts' pins. A timeout, or a file with
 no sums, stops the freeze at that part, and running freeze again waits again.
 
@@ -175,8 +175,8 @@ The tap's checkout is found the way a part's is: the one whose `origin` (or `for
 of its own to the formula. After the part's tag is pushed, the freeze's `formula` step:
 
 1. Fetches `url` (`{web}`, `{tag}` and `{version}` filled in as for `releases_to.sums`) every
-   `VRM_WAIT_INTERVAL` seconds. It stops when two fetches in a row give the same sha256, because
-   a forge makes a tag's tarball on the first ask. If `VRM_WAIT_TIMEOUT` runs out first, the step
+   `ANFS_VRM_WAIT_INTERVAL` seconds. It stops when two fetches in a row give the same sha256, because
+   a forge makes a tag's tarball on the first ask. If `ANFS_VRM_WAIT_TIMEOUT` runs out first, the step
    stops and says what it got (an HTTP error, a file that is no gzipped tar, a sum that changed).
    Running `vrm freeze` again tries again.
 2. Sets the formula's top-level `url "..."` and `sha256 "..."` lines, and its `version "..."`
@@ -192,12 +192,12 @@ it can be fetched already, and a placeholder before the tag is pushed.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `VRM_WAIT_TIMEOUT` | 3600 | Seconds a freeze waits for a part's sums, or its formula's tarball, to appear before it stops there |
-| `VRM_WAIT_INTERVAL` | 30 | Seconds between asks for them, and between reads of a part's CI runs |
-| `VRM_RUN_APPEAR` | 120 | Seconds the artifacts step waits for the run a tag started to show, before it waits for the sums alone |
-| `VRM_GITHUB_HOST` | github.com | A part whose remote is on this host has its CI runs read |
-| `VRM_GITHUB_API` | https://api.github.com | Where they are read; no login for a public repo, `GH_TOKEN` (else `GITHUB_TOKEN`) sent when set |
-| `VRM_CHECKOUTS` | (none) | More directories, colon-separated, where a part's checkout may be |
+| `ANFS_VRM_WAIT_TIMEOUT` | 3600 | Seconds a freeze waits for a part's sums, or its formula's tarball, to appear before it stops there |
+| `ANFS_VRM_WAIT_INTERVAL` | 30 | Seconds between asks for them, and between reads of a part's CI runs |
+| `ANFS_VRM_RUN_APPEAR` | 120 | Seconds the artifacts step waits for the run a tag started to show, before it waits for the sums alone |
+| `ANFS_VRM_GITHUB_HOST` | github.com | A part whose remote is on this host has its CI runs read |
+| `ANFS_VRM_GITHUB_API` | https://api.github.com | Where they are read; no login for a public repo, `GH_TOKEN` (else `GITHUB_TOKEN`) sent when set |
+| `ANFS_VRM_CHECKOUTS` | (none) | More directories, colon-separated, where a part's checkout may be |
 
 ## Versions: at the release only
 

@@ -19,13 +19,13 @@ _sha256() {
 # Quote a string for a POSIX shell (the remote end of ssh re-parses the command line)
 shq() { printf "'%s'" "${1//\'/\'\\\'\'}"; }
 
-# The host: darwin|linux, and arm64|amd64 (PMM_HOST_OS/PMM_HOST_ARCH override, for tests)
+# The host: darwin|linux, and arm64|amd64 (_PMM_HOST_OS/_PMM_HOST_ARCH override, for tests)
 host_os() {
-  if [[ -n "${PMM_HOST_OS:-}" ]]; then echo "$PMM_HOST_OS"; return; fi
+  if [[ -n "${_PMM_HOST_OS:-}" ]]; then echo "$_PMM_HOST_OS"; return; fi
   case "$(uname -s)" in Darwin) echo darwin ;; *) echo linux ;; esac
 }
 host_arch() {
-  if [[ -n "${PMM_HOST_ARCH:-}" ]]; then echo "$PMM_HOST_ARCH"; return; fi
+  if [[ -n "${_PMM_HOST_ARCH:-}" ]]; then echo "$_PMM_HOST_ARCH"; return; fi
   arch_norm "$(uname -m)"
 }
 
@@ -46,9 +46,9 @@ arch_qemu() {
 now_iso() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 
 # A short directory for UNIX sockets (RUNTIME: they die with the machines): macOS caps socket
-# paths at 104 bytes, and $PMM_STATE_HOME (or a test's tmp dir) can be longer than that. A
+# paths at 104 bytes, and $ANFS_PMM_STATE_HOME (or a test's tmp dir) can be longer than that. A
 # machine's sockets are <name>.qmp and <name>.ga (a project's <name>.<project>: mach_flat); a build's start with a dot, which no machine's
-# name does. PMM_SOCK_DIR is somewhere else: the tests and the e2e set it, because the default is
+# name does. _PMM_SOCK_DIR is somewhere else: the tests and the e2e set it, because the default is
 # where a real pmm on the same host keeps the sockets of its running machines, and implode deletes
 # the directory.
 sock_dir() {
@@ -69,17 +69,17 @@ sock_dir_default() {
   fi
 }
 
-# PMM_SOCK_DIR, else the default. Under bats (BATS_TEST_TMPDIR) a live directory is refused, set
+# _PMM_SOCK_DIR, else the default. Under bats (BATS_TEST_TMPDIR) a live directory is refused, set
 # or defaulted, /tmp/pmm-<uid> and $XDG_RUNTIME_DIR/pmm alike: a suite that forgot to set
-# PMM_SOCK_DIR would otherwise reach the sockets of the machines running on the host, which no
+# _PMM_SOCK_DIR would otherwise reach the sockets of the machines running on the host, which no
 # grep of the tests can see.
 sock_dir_path() {
-  local d="${PMM_SOCK_DIR:-}" live
+  local d="${_PMM_SOCK_DIR:-}" live
   d="${d:-$(sock_dir_default)}"
   if [[ -n "${BATS_TEST_TMPDIR:-}" ]]; then
     for live in "/tmp/pmm-$(id -u)" ${XDG_RUNTIME_DIR:+"${XDG_RUNTIME_DIR%/}/pmm"}; do
       [[ "${d%/}" != "$live" ]] && continue
-      anfs_warn "refusing $live under a test: set PMM_SOCK_DIR to a directory of the test's"
+      anfs_warn "refusing $live under a test: set _PMM_SOCK_DIR to a directory of the test's"
       return 1
     done
   fi
@@ -93,18 +93,18 @@ port_open() {
   return 0
 }
 
-# A free localhost port from PMM_SSH_PORT_BASE up, skipping ports recorded for builds in progress
+# A free localhost port from ANFS_PMM_SSH_PORT_BASE up, skipping ports recorded for builds in progress
 # and for running machines (<dir>/*/port, a project's <dir>/*/*/port)
 free_port() {
-  local p="$PMM_SSH_PORT_BASE" taken=" " f d
-  for d in "$PMM_STATE_HOME/build" "$PMM_STATE_HOME/run"; do
+  local p="$ANFS_PMM_SSH_PORT_BASE" taken=" " f d
+  for d in "$ANFS_PMM_STATE_HOME/build" "$ANFS_PMM_STATE_HOME/run"; do
     for f in "$d"/*/port "$d"/*/*/port; do
       [[ -f "$f" ]] && taken+="$(cat "$f") "
     done
   done
   while [[ "$taken" == *" $p "* ]] || port_open "$p"; do
     p=$((p + 1))
-    [[ $p -lt $((PMM_SSH_PORT_BASE + 1000)) ]] || die "no free port from $PMM_SSH_PORT_BASE"
+    [[ $p -lt $((ANFS_PMM_SSH_PORT_BASE + 1000)) ]] || die "no free port from $ANFS_PMM_SSH_PORT_BASE"
   done
   echo "$p"
 }

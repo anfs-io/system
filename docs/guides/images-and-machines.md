@@ -70,7 +70,7 @@ image for you without copying it.
 Every file in `provision/` is a step, run in name order during the build. Its extension says what
 runs it: a `.sh` step is a script run as root in the machine being built (an `.anfs` step
 installs the anfs toolkit in it; `pmm help images`). Files the steps need go in `files/`, which is
-copied in first, at `$ANFS_IMAGE_FILES`:
+copied in first, at `$ANFS_PMM_IMAGE_FILES`:
 
 ```bash
 #!/bin/bash
@@ -79,7 +79,7 @@ set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q
 apt-get install -y -q nginx
-install -m 644 "$ANFS_IMAGE_FILES/site.conf" /etc/nginx/conf.d/site.conf
+install -m 644 "$ANFS_PMM_IMAGE_FILES/site.conf" /etc/nginx/conf.d/site.conf
 systemctl enable nginx
 ```
 

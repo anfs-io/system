@@ -268,7 +268,7 @@ E
   [[ "$output" == *$'acme/e\terror\tspace.yml\tis a list: it takes a map'* ]]
 }
 
-@test "validate: the reader's enum, pattern and minLength (a schema of its own, WSM_SCHEMA)" {
+@test "validate: the reader's enum, pattern and minLength (a schema of its own, _WSM_SCHEMA)" {
   cat > "$BATS_TEST_TMPDIR/s.yml" <<'E'
 type: object
 properties:
@@ -287,7 +287,7 @@ mode: medium
 name: Bad1
 tags: ["", 3, true]
 E
-  WSM_SCHEMA="$BATS_TEST_TMPDIR/s.yml" run wsm validate acme/tech </dev/null
+  _WSM_SCHEMA="$BATS_TEST_TMPDIR/s.yml" run wsm validate acme/tech </dev/null
   [ "$status" -eq 1 ]
   [[ "$output" == *$'acme/tech\terror\tmode\tmedium is not one of fast, slow (How it runs)'* ]]
   [[ "$output" == *$'acme/tech\terror\tname\t\'Bad1\' is not valid (Its name)'* ]]

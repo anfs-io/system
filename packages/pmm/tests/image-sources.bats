@@ -8,7 +8,7 @@ setup() { setup_images; }
   add_source acme
   image "$T/srcs/acme/images/web" "$(deb_yml)"
   image "$T/srcs/acme/images/db" "$(deb_yml)"
-  image "$PMM_IMAGES_HOME/web" "$(deb_yml)"
+  image "$_PMM_IMAGES_DIR/web" "$(deb_yml)"
   load_images
   [ "$(canon web)" = local/web ]
   [ "$(canon acme/web)" = acme/web ]
@@ -16,7 +16,7 @@ setup() { setup_images; }
   run cli_run "image list"
   [[ "$output" == *"local/web"$'\t'"unbuilt"$'\t'"-"* ]]
   [[ "$output" == *"acme/web"$'\t'"shadowed"$'\t'"-"* ]]
-  ANFS_TABLE=aligned run cli_run "image list"
+  _ANFS_TABLE=aligned run cli_run "image list"
   # KEY, DISK, BACKEND, USER, SSHKEY, TESTED are --columns/--json only (units/cli/06's L1)
   [[ "${lines[0]}" =~ ^IMAGE\ +STATUS\ +ARCH\ +BUILT\ +HELD$ ]]
   run cli_run "image list" --columns=image,key
@@ -85,27 +85,27 @@ setup() { setup_images; }
 }
 
 @test "steps: every file in an image's own provision/, in name order; a child does not rerun its parent's" {
-  image "$PMM_IMAGES_HOME/d" "$(deb_yml)"
-  mkdir -p "$PMM_IMAGES_HOME/d/provision"
-  echo 'echo app' > "$PMM_IMAGES_HOME/d/provision/50-app.sh"
-  echo 'echo base' > "$PMM_IMAGES_HOME/d/provision/10-base.sh"
-  echo 'sources: pushed' > "$PMM_IMAGES_HOME/d/provision/30-kit.anfs"
+  image "$_PMM_IMAGES_DIR/d" "$(deb_yml)"
+  mkdir -p "$_PMM_IMAGES_DIR/d/provision"
+  echo 'echo app' > "$_PMM_IMAGES_DIR/d/provision/50-app.sh"
+  echo 'echo base' > "$_PMM_IMAGES_DIR/d/provision/10-base.sh"
+  echo 'sources: pushed' > "$_PMM_IMAGES_DIR/d/provision/30-kit.anfs"
   # a directory is not a step, nor is what is in it
-  mkdir -p "$PMM_IMAGES_HOME/d/provision/tree"; echo 'echo no' > "$PMM_IMAGES_HOME/d/provision/tree/00-no.sh"
-  image "$PMM_IMAGES_HOME/c" "from: d"
-  mkdir -p "$PMM_IMAGES_HOME/c/provision"
-  echo 'echo c' > "$PMM_IMAGES_HOME/c/provision/01-c.sh"
-  image "$PMM_IMAGES_HOME/e" "$(deb_yml)"
+  mkdir -p "$_PMM_IMAGES_DIR/d/provision/tree"; echo 'echo no' > "$_PMM_IMAGES_DIR/d/provision/tree/00-no.sh"
+  image "$_PMM_IMAGES_DIR/c" "from: d"
+  mkdir -p "$_PMM_IMAGES_DIR/c/provision"
+  echo 'echo c' > "$_PMM_IMAGES_DIR/c/provision/01-c.sh"
+  image "$_PMM_IMAGES_DIR/e" "$(deb_yml)"
   load_images
-  [ "$(img_steps local/d | paste -sd' ' -)" = "$PMM_IMAGES_HOME/d/provision/10-base.sh $PMM_IMAGES_HOME/d/provision/30-kit.anfs $PMM_IMAGES_HOME/d/provision/50-app.sh" ]
-  [ "$(img_steps local/c)" = "$PMM_IMAGES_HOME/c/provision/01-c.sh" ]
+  [ "$(img_steps local/d | paste -sd' ' -)" = "$_PMM_IMAGES_DIR/d/provision/10-base.sh $_PMM_IMAGES_DIR/d/provision/30-kit.anfs $_PMM_IMAGES_DIR/d/provision/50-app.sh" ]
+  [ "$(img_steps local/c)" = "$_PMM_IMAGES_DIR/c/provision/01-c.sh" ]
   [ -z "$(img_steps local/e)" ]
 }
 
 @test "test.sh: the image's own, else the nearest up its chain; with none, image test says so and succeeds" {
-  image "$PMM_IMAGES_HOME/d" "$(deb_yml)"
-  image "$PMM_IMAGES_HOME/c" "from: d"
-  image "$PMM_IMAGES_HOME/g" "from: c"
+  image "$_PMM_IMAGES_DIR/d" "$(deb_yml)"
+  image "$_PMM_IMAGES_DIR/c" "from: d"
+  image "$_PMM_IMAGES_DIR/g" "from: c"
   load_images
   [ -z "$(img_test_script local/g)" ]
   wait_ssh() { return 0; }
@@ -115,24 +115,24 @@ setup() { setup_images; }
   run cli_run "image test" g
   [ "$status" -eq 0 ]
   [[ "$output" == *"local/g has no test.sh; nothing to test"* ]]
-  echo 'true' > "$PMM_IMAGES_HOME/d/test.sh"
-  [ "$(img_test_script local/g)" = "$PMM_IMAGES_HOME/d/test.sh" ]
-  echo 'true' > "$PMM_IMAGES_HOME/c/test.sh"
-  [ "$(img_test_script local/g)" = "$PMM_IMAGES_HOME/c/test.sh" ]
-  [ "$(img_test_script local/d)" = "$PMM_IMAGES_HOME/d/test.sh" ]
+  echo 'true' > "$_PMM_IMAGES_DIR/d/test.sh"
+  [ "$(img_test_script local/g)" = "$_PMM_IMAGES_DIR/d/test.sh" ]
+  echo 'true' > "$_PMM_IMAGES_DIR/c/test.sh"
+  [ "$(img_test_script local/g)" = "$_PMM_IMAGES_DIR/c/test.sh" ]
+  [ "$(img_test_script local/d)" = "$_PMM_IMAGES_DIR/d/test.sh" ]
 }
 
 @test "show: the answer file, vars, each ISO, each step and the test with paths; a child lists both images' steps" {
-  image "$PMM_IMAGES_HOME/d" "$(deb_yml 'vars: {TIMEZONE: UTC, TASKSEL: "standard, ssh-server"}')"
-  mkdir -p "$PMM_IMAGES_HOME/d/provision" "$ANFS_ISO_HOME"
-  echo 'echo base' > "$PMM_IMAGES_HOME/d/provision/10-base.sh"
-  echo 'true' > "$PMM_IMAGES_HOME/d/test.sh"
-  : > "$ANFS_ISO_HOME/a.iso"
-  image "$PMM_IMAGES_HOME/c" "from: d"
-  mkdir -p "$PMM_IMAGES_HOME/c/provision"
-  echo 'echo c' > "$PMM_IMAGES_HOME/c/provision/20-c.sh"
-  echo 'sources: host' > "$PMM_IMAGES_HOME/c/provision/30-kit.anfs"
-  echo 'x' > "$PMM_IMAGES_HOME/c/provision/40-site.yml"
+  image "$_PMM_IMAGES_DIR/d" "$(deb_yml 'vars: {TIMEZONE: UTC, TASKSEL: "standard, ssh-server"}')"
+  mkdir -p "$_PMM_IMAGES_DIR/d/provision" "$ANFS_CACHE_ISOS_HOME"
+  echo 'echo base' > "$_PMM_IMAGES_DIR/d/provision/10-base.sh"
+  echo 'true' > "$_PMM_IMAGES_DIR/d/test.sh"
+  : > "$ANFS_CACHE_ISOS_HOME/a.iso"
+  image "$_PMM_IMAGES_DIR/c" "from: d"
+  mkdir -p "$_PMM_IMAGES_DIR/c/provision"
+  echo 'echo c' > "$_PMM_IMAGES_DIR/c/provision/20-c.sh"
+  echo 'sources: host' > "$_PMM_IMAGES_DIR/c/provision/30-kit.anfs"
+  echo 'x' > "$_PMM_IMAGES_DIR/c/provision/40-site.yml"
   load_images
   run cli_run "image show" d
   echo "$output"
@@ -160,16 +160,16 @@ setup() { setup_images; }
   q() { yq -p json -r "$1" <<< "$j"; }
   [ "$(q .id)" = local/c ]
   [ "$(q '.from | join(",")')" = local/d ]
-  [ "$(q .answer)" = "$PMM_IMAGES_HOME/d/preseed.cfg" ]
+  [ "$(q .answer)" = "$_PMM_IMAGES_DIR/d/preseed.cfg" ]
   [ "$(q .vars.TASKSEL)" = "standard, ssh-server" ]
   [ "$(q '.iso.arm64 | .id + " " + .state')" = "t-arm64 present" ]
   [ "$(q '[.provision[] | .step + ":" + .provisioner] | join("|")')" = "10-base.sh:sh|20-c.sh:sh|30-kit.anfs:anfs|40-site.yml:yml|finalize:sh" ]
-  [ "$(q '.provision[0] | .image + " " + .file')" = "local/d $PMM_IMAGES_HOME/d/provision/10-base.sh" ]
+  [ "$(q '.provision[0] | .image + " " + .file')" = "local/d $_PMM_IMAGES_DIR/d/provision/10-base.sh" ]
   [ "$(q '.provision[4].image')" = null ]
-  [ "$(q .test)" = "$PMM_IMAGES_HOME/d/test.sh" ]
+  [ "$(q .test)" = "$_PMM_IMAGES_DIR/d/test.sh" ]
   [ "$(q '.builds | length')" = 0 ]
   # an image with no test says so; a tart image has a base and no answer file
-  image "$PMM_IMAGES_HOME/m" "backend: tart
+  image "$_PMM_IMAGES_DIR/m" "backend: tart
 distro: macos
 base: ghcr.io/x/macos:latest"
   load_images
@@ -181,8 +181,8 @@ base: ghcr.io/x/macos:latest"
 }
 
 @test "show: a vars: value with lines of its own is one variable, shown on one line" {
-  image "$PMM_IMAGES_HOME/d" "$(deb_yml)"
-  printf 'vars:\n  RECIPE: |\n    one\n    X=two\n  BS: a\\nb\n' >> "$PMM_IMAGES_HOME/d/image.yml"
+  image "$_PMM_IMAGES_DIR/d" "$(deb_yml)"
+  printf 'vars:\n  RECIPE: |\n    one\n    X=two\n  BS: a\\nb\n' >> "$_PMM_IMAGES_DIR/d/image.yml"
   load_images
   run cli_run "image show" d
   echo "$output"
@@ -195,16 +195,16 @@ base: ghcr.io/x/macos:latest"
 }
 
 @test "new --from: a child with an empty provision/ and a README, in the local source; it validates" {
-  image "$PMM_IMAGES_HOME/d" "$(deb_yml)"
+  image "$_PMM_IMAGES_DIR/d" "$(deb_yml)"
   load_images
   run cli_run "image new" web --from d
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"Created local/web: ~/.config/anfs/tools/pmm/images/web"* ]]
-  [ "$(yq -r .from "$PMM_IMAGES_HOME/web/image.yml")" = d ]
-  [ -d "$PMM_IMAGES_HOME/web/provision" ] && [ -z "$(ls "$PMM_IMAGES_HOME/web/provision")" ]
-  [ -f "$PMM_IMAGES_HOME/web/README.md" ]
-  [ ! -e "$PMM_IMAGES_HOME/web/preseed.cfg" ]
+  [ "$(yq -r .from "$_PMM_IMAGES_DIR/web/image.yml")" = d ]
+  [ -d "$_PMM_IMAGES_DIR/web/provision" ] && [ -z "$(ls "$_PMM_IMAGES_DIR/web/provision")" ]
+  [ -f "$_PMM_IMAGES_DIR/web/README.md" ]
+  [ ! -e "$_PMM_IMAGES_DIR/web/preseed.cfg" ]
   run pmm_validate image web
   [ "$status" -eq 0 ]
   [[ "$output" == *"local/web"$'\timage\tok\t'* ]]
@@ -218,11 +218,11 @@ base: ghcr.io/x/macos:latest"
   # what it is built on has to be there
   run cli_run "image new" x --from nosuch
   [ "$status" -eq 1 ]
-  [ ! -e "$PMM_IMAGES_HOME/x" ]
+  [ ! -e "$_PMM_IMAGES_DIR/x" ]
   # --json: JSON Lines and nothing else, its result last
   ANFS_JSON=true run cli_run "image new" web2 --from d
   [ "$status" -eq 0 ]
-  [ "$(yq -p json -r 'select(has("result")) | .result.id + " " + .result.dir' <<< "$output")" = "local/web2 $PMM_IMAGES_HOME/web2" ]
+  [ "$(yq -p json -r 'select(has("result")) | .result.id + " " + .result.dir' <<< "$output")" = "local/web2 $_PMM_IMAGES_DIR/web2" ]
 }
 
 @test "new --from: with its source it is that image; a plain name that is another image from there is said" {
@@ -235,7 +235,7 @@ base: ghcr.io/x/macos:latest"
   run cli_run "image new" web --from core/deb
   echo "$output"
   [ "$status" -eq 0 ]
-  [ "$(yq -r .from "$PMM_IMAGES_HOME/web/image.yml")" = core/deb ]
+  [ "$(yq -r .from "$_PMM_IMAGES_DIR/web/image.yml")" = core/deb ]
   [ "$(img_chain local/web | paste -sd' ' -)" = "local/web core/deb" ]
   [[ "$output" != *"is built on"* ]]
   run cli_run "image new" web3 --from deb
@@ -255,17 +255,17 @@ base: ghcr.io/x/macos:latest"
 
 @test "new --copy: a root, the whole directory under the new name; --source puts it in a source" {
   add_source acme
-  image "$PMM_IMAGES_HOME/d" "$(deb_yml 'vars: {TIMEZONE: UTC}')"
-  mkdir -p "$PMM_IMAGES_HOME/d/provision" "$PMM_IMAGES_HOME/d/files"
-  echo 'echo base' > "$PMM_IMAGES_HOME/d/provision/10-base.sh"
-  echo 'true' > "$PMM_IMAGES_HOME/d/test.sh"; echo f > "$PMM_IMAGES_HOME/d/files/f"
+  image "$_PMM_IMAGES_DIR/d" "$(deb_yml 'vars: {TIMEZONE: UTC}')"
+  mkdir -p "$_PMM_IMAGES_DIR/d/provision" "$_PMM_IMAGES_DIR/d/files"
+  echo 'echo base' > "$_PMM_IMAGES_DIR/d/provision/10-base.sh"
+  echo 'true' > "$_PMM_IMAGES_DIR/d/test.sh"; echo f > "$_PMM_IMAGES_DIR/d/files/f"
   load_images
   run cli_run "image new" d2 --copy d --source acme
   echo "$output"
   [ "$status" -eq 0 ]
   n="$T/srcs/acme/images/d2"
-  [ ! -e "$PMM_IMAGES_HOME/d2" ]
-  diff -r "$PMM_IMAGES_HOME/d" "$n"
+  [ ! -e "$_PMM_IMAGES_DIR/d2" ]
+  diff -r "$_PMM_IMAGES_DIR/d" "$n"
   [ "$(canon d2)" = acme/d2 ]
   [ -z "$(img_get acme/d2 .from)" ]
   [[ "$output" == *"Its README.md and description: are local/d's"* ]]
@@ -288,7 +288,7 @@ base: ghcr.io/x/macos:latest"
   git -C "$T/srcs/acme" init -q -b main
   echo x > "$T/srcs/acme/README" && git -C "$T/srcs/acme" add README && git -C "$T/srcs/acme" commit -q -m seed
   echo y > "$T/srcs/acme/other"
-  image "$PMM_IMAGES_HOME/d" "$(deb_yml)"
+  image "$_PMM_IMAGES_DIR/d" "$(deb_yml)"
   load_images
   run cli_run "image new" web --from d --source acme --commit
   echo "$output"
@@ -309,7 +309,7 @@ base: ghcr.io/x/macos:latest"
 }
 
 @test "new: neither --from nor --copy and no terminal is a usage error; so are both, and a bad name" {
-  image "$PMM_IMAGES_HOME/d" "$(deb_yml)"
+  image "$_PMM_IMAGES_DIR/d" "$(deb_yml)"
   load_images
   run cli_run "image new" web </dev/null
   echo "$output"
@@ -320,39 +320,39 @@ base: ghcr.io/x/macos:latest"
   [ "$status" -eq 64 ]
   run cli_run "image new" a/b --from d
   [ "$status" -eq 64 ]
-  [ ! -e "$PMM_IMAGES_HOME/web" ]
+  [ ! -e "$_PMM_IMAGES_DIR/web" ]
 }
 
-@test "install source/: its images first; validate-only with PMM_INSTALL=validate, built otherwise" {
+@test "install source/: its images first; validate-only with ANFS_PMM_INSTALL=validate, built otherwise" {
   add_source acme
   image "$T/srcs/acme/images/web" "$(deb_yml)"
   image "$T/srcs/acme/images/bad" "distro: plan9"
   machine "$T/srcs/acme/machines/m1" "image: web"
   load_machines     # install is a machine command: it loads the images' catalog itself
-  PMM_INSTALL=validate run cli_run install acme/
+  ANFS_PMM_INSTALL=validate run cli_run install acme/
   [ "$status" -ne 0 ]
   [[ "$output" == *"acme/web"$'\timage\tok\t'* ]]
   [[ "$output" == *"distro 'plan9' has no installer"* ]]
   [[ "$output" != *"acme/m1"* ]]     # the images did not validate: it stops there
   rm -rf "$T/srcs/acme/images/bad"
   cmd_image_build() { echo "build $*"; }
-  PMM_INSTALL=validate run cli_run install acme/
+  ANFS_PMM_INSTALL=validate run cli_run install acme/
   [ "$status" -eq 0 ]
   [[ "$output" == *"acme/web"$'\timage\tok\t'*"acme/m1"$'\tmachine\tok\t'* ]]
-  PMM_INSTALL=bogus run cli_run install acme/
+  ANFS_PMM_INSTALL=bogus run cli_run install acme/
   [ "$status" -ne 0 ]
   # a whole source: asked about, so no terminal and no -y is 77 and nothing is built
-  PMM_INSTALL=create run cli_run install acme/ </dev/null
+  ANFS_PMM_INSTALL=create run cli_run install acme/ </dev/null
   [ "$status" -eq 77 ]
   [[ "$output" != *"build acme/web"* ]]
-  PMM_INSTALL=create run cli_run install -y acme/
+  ANFS_PMM_INSTALL=create run cli_run install -y acme/
   [[ "$output" == "build acme/web"* ]]
 }
 
 @test "completion: the image group's sub-commands, and images by file name" {
   add_source acme
   image "$T/srcs/acme/images/web" "$(deb_yml)"
-  image "$PMM_IMAGES_HOME/mine" "$(deb_yml)"
+  image "$_PMM_IMAGES_DIR/mine" "$(deb_yml)"
   run "$PMM" __complete image ""
   [[ "$output" == *"new"$'\t'*"build"$'\t'*"test"$'\t'*"export"$'\t'*"prune"$'\t'* ]]
   run "$PMM" __complete image create web --from ""
@@ -371,7 +371,7 @@ base: ghcr.io/x/macos:latest"
   [[ -n "${EPOCHREALTIME:-}" ]] || skip "no microsecond clock in this bash"
   add_source acme
   image "$T/srcs/acme/images/web" "$(deb_yml)"
-  image "$PMM_IMAGES_HOME/mine" "$(deb_yml)"
+  image "$_PMM_IMAGES_DIR/mine" "$(deb_yml)"
   local start end best=999999 i
   # The best of three, as registry.bats measures the library: the first run pays for a cold file cache
   for i in 1 2 3; do

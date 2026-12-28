@@ -11,7 +11,7 @@ source "$ANFS_LIB/migrate.sh"
 what="$1"; shift
 for a in "$@"; do
   case "$a" in
-    -n) export ANFS_MIGRATE_DRY=true ;;
+    -n) export _ANFS_MIGRATE_DRY=true ;;
     --check)
       if [[ -f "$HOME/up" ]] && grep -qx "$what" "$HOME/up"; then echo "stop: the $what step's thing ($what stop)" >&2; exit 75; fi
       exit 0 ;;

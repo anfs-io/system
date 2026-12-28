@@ -29,9 +29,9 @@
 # for it yet: `new` prints the line it would append, warns, and exits 0.
 #
 # Sourced by agm after its libraries (paths, log, cli, table, events) and anfs_tool_paths agm
-# (AGM_STATE_HOME).
+# (ANFS_AGM_STATE_HOME).
 
-AGM_INTERACTIONS_HOME="$AGM_STATE_HOME/interactions"
+AGM_INTERACTIONS_HOME="$ANFS_AGM_STATE_HOME/interactions"
 AGM_INTERACTION_KINDS="ask dialogue relay workaround other"
 AGM_INTERACTION_ROTS="high medium low"
 
@@ -101,15 +101,15 @@ cmd_interaction_create() {
 
   # Where from: as an event's (events.sh)
   if [[ -n "${ANFS_SPACE:-}" ]]; then
-    if anfs_event_space_named "$ANFS_SPACE"; then sid="$ANFS_EV_SID" spath="$ANFS_EV_SPATH"
+    if anfs_event_space_named "$ANFS_SPACE"; then sid="$_ANFS_EV_SID" spath="$_ANFS_EV_SPATH"
     else anfs_warn "ANFS_SPACE=$ANFS_SPACE names no space: created in the machine scope"
     fi
-  elif anfs_event_space_at "$PWD"; then sid="$ANFS_EV_SID" spath="$ANFS_EV_SPATH"
+  elif anfs_event_space_at "$PWD"; then sid="$_ANFS_EV_SID" spath="$_ANFS_EV_SPATH"
   fi
   if [[ -n "$spath" ]]; then _anfs_ev_text_ok "$spath" spacepath || spath=""; fi
   _anfs_ev_actor; actor="$REPLY"
 
-  if [[ -n "${ANFS_EVENT_TEST_MS:-}" ]]; then ms="$ANFS_EVENT_TEST_MS"
+  if [[ -n "${_ANFS_EVENT_TEST_MS:-}" ]]; then ms="$_ANFS_EVENT_TEST_MS"
   else us="${EPOCHREALTIME//[!0-9]/}"; ms=$(( 10#$us / 1000 ))
   fi
   anfs_uuid7 "$ms"; id="$REPLY"
@@ -198,6 +198,6 @@ cmd_interaction_list() {
     return 0
   fi
   if (( ${#rows[@]} )); then printf '%s\n' "${rows[@]}"; fi | anfs_table
-  [[ "${ANFS_TABLE:-}" == aligned || ( -z "${ANFS_TABLE:-}" && -t 1 ) ]] || return 0
+  [[ "${_ANFS_TABLE:-}" == aligned || ( -z "${_ANFS_TABLE:-}" && -t 1 ) ]] || return 0
   if (( ${#rows[@]} == 1 )); then echo "1 candidate"; else printf '%d candidates\n' "${#rows[@]}"; fi
 }

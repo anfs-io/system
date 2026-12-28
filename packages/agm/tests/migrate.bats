@@ -9,8 +9,8 @@
 load ../../core/tests/not
 load ../../core/tests/orgs
 
-unset ANFS_JOB ANFS_JOB_SAID ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
-unset ANFS_MIGRATE_MAP ANFS_MIGRATE_DRY
+unset ANFS_JOB _ANFS_JOB_SAID ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
+unset _ANFS_MIGRATE_MAP _ANFS_MIGRATE_DRY
 
 setup() {
   CORE="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd -P)"
@@ -19,7 +19,7 @@ setup() {
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
   unset ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_CACHE_HOME ANFS_STATE_HOME ANFS_JSON
-  export ANFS_LOG=off ANFS_EVENT_LOG=off ANFS_TABLE=tsv GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+  export ANFS_LOG=off ANFS_EVENT_LOG=off _ANFS_TABLE=tsv GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
   export GIT_AUTHOR_NAME=tester GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=tester GIT_COMMITTER_EMAIL=t@t
   [[ "$HOME" == "$T"/* ]] || return 1
   D="$XDG_DATA_HOME/anfs" C="$XDG_CACHE_HOME/anfs" ORGS="$XDG_DATA_HOME/anfs/organizations"
@@ -47,8 +47,8 @@ setup() {
   mkdir -p "$C/jobs/one/scratch" && echo s > "$C/jobs/one/scratch/log"
   git -C "$DOCS" worktree add -q -b leg "$D/jobs/leg/docs"
   mkdir -p "$D/jobs/empty" "$C/jobs/gone/scratch"
-  export ANFS_MIGRATE_MAP="$T/map.tsv"
-  : > "$ANFS_MIGRATE_MAP"
+  export _ANFS_MIGRATE_MAP="$T/map.tsv"
+  : > "$_ANFS_MIGRATE_MAP"
 }
 
 agm() { "$AGM" "$@"; }
@@ -57,7 +57,7 @@ agm() { "$AGM" "$@"; }
 wsm_moved() {
   mkdir -p "$ORGS/acme"
   mv "$D/spaces/acme" "$ORGS/acme/spaces"
-  printf '%s\t%s\n' "$D/spaces/acme" "$ORGS/acme/spaces" >> "$ANFS_MIGRATE_MAP"
+  printf '%s\t%s\n' "$D/spaces/acme" "$ORGS/acme/spaces" >> "$_ANFS_MIGRATE_MAP"
 }
 
 @test "-n: every move said, nothing moved; the map has the moves for the later steps" {
@@ -70,7 +70,7 @@ wsm_moved() {
   [[ "$output" == *"~/.local/share/anfs/jobs/empty"*"remove"* ]]
   [[ "$output" == *"~/.cache/anfs/jobs/gone"*"kept"*"no job has it"* ]]
   [ -d "$D/jobs/one/vms" ] && [ -d "$D/jobs/empty" ] && [ ! -e "$ORGS" ]
-  grep -qF "$D/jobs/one	$ORGS/anfs/jobs/one" "$ANFS_MIGRATE_MAP"
+  grep -qF "$D/jobs/one	$ORGS/anfs/jobs/one" "$_ANFS_MIGRATE_MAP"
 }
 
 @test "the run: each job to its organisation, vms/ as machines/, its scratch, org: in .job.yml and its origins rewritten; a second run does nothing" {
@@ -90,17 +90,17 @@ wsm_moved() {
   [ ! -e "$D/jobs/empty" ]
   # the scratch no job has stays, and the old cache place with it
   [ -d "$C/jobs/gone/scratch" ]
-  grep -qF "$D/jobs/one	$one" "$ANFS_MIGRATE_MAP"
-  grep -qF "$one/vms	$one/machines" "$ANFS_MIGRATE_MAP"
+  grep -qF "$D/jobs/one	$one" "$_ANFS_MIGRATE_MAP"
+  grep -qF "$one/vms	$one/machines" "$_ANFS_MIGRATE_MAP"
   # agm finds it where it is now
   [ "$(agm job path one)" = "$one" ]
   [ "$(agm job path one vms)" = "$one/machines" ]
   [ "$(agm job path one scratch)" = "$C/organizations/anfs/jobs/one/scratch" ]
-  : > "$ANFS_MIGRATE_MAP"
+  : > "$_ANFS_MIGRATE_MAP"
   run agm __migrate
   [ "$status" -eq 0 ]
   [[ "$output" != *moved* && "$output" != *removed* && "$output" != *renamed* ]] || { echo "$output"; false; }
-  [ ! -s "$ANFS_MIGRATE_MAP" ]
+  [ ! -s "$_ANFS_MIGRATE_MAP" ]
 }
 
 @test "a directory whose organisation is not found is refused and left; the others move" {

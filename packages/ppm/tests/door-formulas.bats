@@ -7,9 +7,9 @@
 # nothing is installed for real. The real ppm in a temp HOME, one local source (t).
 # Run: bats packages/ppm/tests/door-formulas.bats
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL ANFS_RECORD_HELD $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
-unset ANFS_LIB BIN_DIR ANFS_PACKAGE_ROOT "${!PPM_@}" "${!PCM_@}" "${!PSM_@}" "${!WSM_@}"
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR _ANFS_RECORD_HELD $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
+unset ANFS_LIB BIN_DIR ANFS_PACKAGE_ROOT "${!ANFS_PPM_@}" "${!ANFS_PCM_@}" "${!ANFS_PSM_@}" "${!ANFS_WSM_@}"
 
 load ../../core/tests/not
 
@@ -42,8 +42,8 @@ setup() {
 run_ppm() {
   local ppm="$1"
   shift
-  run timeout 120 env -i ANFS_MACHINE_DEFAULT= HOME="$HOME" PATH="$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER="$(id -un)" \
-    TMPDIR="$T" LC_ALL=C ANFS_LOG=off ANFS_EVENT_LOG=off PPM_PULL=off HOMEBREW_NO_AUTO_UPDATE=1 "$ppm" "$@" </dev/null
+  run timeout 120 env -i _ANFS_MACHINE_DEFAULT= HOME="$HOME" PATH="$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER="$(id -un)" \
+    TMPDIR="$T" LC_ALL=C ANFS_LOG=off ANFS_EVENT_LOG=off _PPM_PULL=off HOMEBREW_NO_AUTO_UPDATE=1 "$ppm" "$@" </dev/null
 }
 
 # A Homebrew keg of anfs-core whose ppm is this checkout's (anfs-upgrade.bats's mkkeg, at one version)
@@ -72,7 +72,7 @@ owns_brew() {
 @test "ppm_anfs_brew_own: anfs's formulas left out unless this anfs is Homebrew's; the rest kept; how asked only for them" {
   source "$DISTRO/lib/ppm/anfs.sh"
   local asked=0
-  ppm_anfs_how() { asked=$((asked + 1)); PPM_ANFS_HOW="$HOW"; }
+  ppm_anfs_how() { asked=$((asked + 1)); _PPM_ANFS_HOW="$HOW"; }
   HOW=checkout ppm_anfs_brew_own gum acme/tap/x anfs-io/tap/anfs-fleet anfs-io/tap/anfs-agents anfs-io/tap/anfs-core
   [ "$REPLY" = "$(printf '%s\n' gum acme/tap/x)" ]
   [ "$PPM_ANFS_LEFT" = "anfs-io/tap/anfs-fleet anfs-io/tap/anfs-agents anfs-io/tap/anfs-core" ]

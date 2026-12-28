@@ -18,8 +18,8 @@
 load not
 
 bats_require_minimum_version 1.5.0
-unset ANFS_JOB ANFS_JOB_SAID
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL "${!ANFS_NOTIFY@}" "${!ANFS_UPGRADE@}" AI_AGENT $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
+unset ANFS_JOB _ANFS_JOB_SAID
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR "${!ANFS_NOTIFY@}" "${!ANFS_UPGRADE@}" AI_AGENT $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
 
 setup() {
   KERNEL="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
@@ -107,11 +107,11 @@ t() {
   local -a vars=()
   while [[ "${1:-}" == *=* ]]; do vars+=("$1"); shift; done
   cd "$HOME"
-  run --separate-stderr env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="${LIBDIR:-$SRC/distro/lib/anfs}" HOME="$HOME" \
+  run --separate-stderr env -i _ANFS_MACHINE_DEFAULT= ANFS_LIB="${LIBDIR:-$SRC/distro/lib/anfs}" HOME="$HOME" \
     PATH="$T/bin:$T/sys" TMPDIR="$T" ANFS_GITHUB="file://$T/none" \
     XDG_CONFIG_HOME="$CFG" XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$STATE" \
     XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run" ANFS_EVENT_LOG=off USER=tester STUB="$STUB" \
-    ANFS_SERVICE_OS=macos ANFS_UPDATER="$T/bin/anfs-updater" ANFS_UPDATER_ANFS="${BIN:-$SRC/distro/bin}/anfs" ANFS_NOTIFY_CMD='printf "%s|%s\n" "$ANFS_NOTIFY_TITLE" "$ANFS_NOTIFY_MESSAGE" >> "$STUB/notified"' \
+    _ANFS_SERVICE_OS=macos ANFS_UPDATER="$T/bin/anfs-updater" ANFS_UPDATER_ANFS="${BIN:-$SRC/distro/bin}/anfs" ANFS_NOTIFY_CMD='printf "%s|%s\n" "$ANFS_NOTIFY_TITLE" "$ANFS_NOTIFY_MESSAGE" >> "$STUB/notified"' \
     "${vars[@]}" "${BIN:-$SRC/distro/bin}/anfs" "$@"
 }
 
@@ -231,7 +231,7 @@ events() { cat "$EVENTS"/*.jsonl 2>/dev/null | jq -r '.type | sub("^io.anfs."; "
   # 2026-12-23 10:00 local: the window is 03:00 tomorrow
   now=$(date -j -f '%Y-%m-%d %H:%M:%S' '2026-12-23 10:00:00' +%s 2>/dev/null || date -d '2026-12-23 10:00:00' +%s)
   at=$(date -j -f '%Y-%m-%d %H:%M:%S' '2026-12-24 03:00:00' +%s 2>/dev/null || date -d '2026-12-24 03:00:00' +%s)
-  t ANFS_UPGRADE_NOW="$now" upgrade --tonight
+  t _ANFS_UPGRADE_NOW="$now" upgrade --tonight
   [ "$status" -eq 0 ]
   [[ "$output" == *"upgrade"*"scheduled"*"Thu 03:00, once (the window 03:00; anfs upgrade --cancel)"* ]] || { echo "$output"; false; }
   [ "$(cut -f1,2 "$UPS/scheduled")" = "$at	$((at + 7200))" ]
@@ -440,13 +440,13 @@ STUB
   not grep -q 'ppm upgrade -n' "$STUB/calls"
   [ "$(grep -c '' "$STUB/notified")" = 1 ]
   # due again (a day on): checked, the same set is not told again
-  t ANFS_UPGRADE_NOW=$(( $(date +%s) + 90000 )) __upgrade_tick
+  t _ANFS_UPGRADE_NOW=$(( $(date +%s) + 90000 )) __upgrade_tick
   grep -q 'ppm upgrade -n' "$STUB/calls"
   [ "$(grep -c '' "$STUB/notified")" = 1 ]
   # notify: false tells nothing
   yq -i '.updates.notify = false' "$CFG/anfs/machine.yml"
   rm "$UPS/available"
-  t ANFS_UPGRADE_NOW=$(( $(date +%s) + 200000 )) __upgrade_tick
+  t _ANFS_UPGRADE_NOW=$(( $(date +%s) + 200000 )) __upgrade_tick
   [ "$(grep -c '' "$STUB/notified")" = 1 ]
 }
 

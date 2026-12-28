@@ -48,7 +48,7 @@ EOF
 # psm_ppm_changed syncs at the end of this same run (psm is in its package list): every recorded
 # skill put in place for the agents and harness folders installed by then
 post_install() {
-  anfs_callback_register ppm "$PPM_CURRENT_PACKAGE" psm_ppm_changed
+  anfs_callback_register ppm "$_PPM_CURRENT_PACKAGE" psm_ppm_changed
 }
 
 post_remove() {
@@ -56,7 +56,7 @@ post_remove() {
 }
 
 # ppm calls this after every install/remove run (lib/anfs/callbacks.sh). It records the agent ids
-# the installed packages declare ($PSM_STATE_HOME/agents), so that when a removed package's
+# the installed packages declare ($ANFS_PSM_STATE_HOME/agents), so that when a removed package's
 # package.yml is gone (its source dropped it) the agent it took away is still known: one recorded
 # that no installed package declares now.
 # Usage: psm_ppm_changed <package.installed|package.removed> <repo/pkg>...
@@ -67,7 +67,7 @@ psm_ppm_changed() {
   case "$event" in
     package.installed)
       for qualified in "$@"; do
-        if [[ "$qualified" == "$PPM_CURRENT_PACKAGE" ]] || [[ -n "$(_psm_package_agents "$qualified")" ]]; then
+        if [[ "$qualified" == "$_PPM_CURRENT_PACKAGE" ]] || [[ -n "$(_psm_package_agents "$qualified")" ]]; then
           sync=true
         fi
       done
@@ -109,7 +109,7 @@ _psm_installed_agents() {
   anfs_skill_agents | tr ',' '\n' | sed '/^$/d'
 }
 
-_psm_agents_file() { echo "${PSM_STATE_HOME:-${XDG_STATE_HOME:-$HOME/.local/state}/anfs/tools/psm}/agents"; }
+_psm_agents_file() { echo "${ANFS_PSM_STATE_HOME:-${XDG_STATE_HOME:-$HOME/.local/state}/anfs/tools/psm}/agents"; }
 
 # What the last callback recorded, one id per line (nothing before the first)
 _psm_agents_recorded() {
@@ -142,5 +142,5 @@ _psm_package_agents() {
 
 _psm_skill_lib() {
   # shellcheck source=/dev/null
-  declare -F anfs_skill_package_agents >/dev/null || source "$ANFS_LIB_DIR/skill.sh"
+  declare -F anfs_skill_package_agents >/dev/null || source "$_ANFS_LIB_DIR/skill.sh"
 }

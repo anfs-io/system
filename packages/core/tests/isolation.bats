@@ -8,7 +8,7 @@
 # Checked: every suite's bats files, helpers, stubs and e2e scripts. Not checked: the round trips
 # and their harness, whose ~ and /home are a test box's, and anfs-dev's suites (its own repo).
 # On Linux the live socket directory is pmm/ under XDG_RUNTIME_DIR (/run/user/<uid>) instead, and
-# no suite may name that either. What a grep cannot see, a suite that never sets PMM_SOCK_DIR, pmm
+# no suite may name that either. What a grep cannot see, a suite that never sets _PMM_SOCK_DIR, pmm
 # refuses itself under bats, both defaults (sock_dir_path in lib/pmm/core.sh).
 # Run: bats packages/core/tests/
 
@@ -91,14 +91,14 @@ matches() {
 
 # The variables a run or a session leaves in the environment, which a test must not inherit:
 # ANFS_JOB runs a job's copy on live data (lib/anfs/job.sh); under anfsd every run has ANFS_RUN
-# (agm session create --event refuses with it), ANFS_ACTOR, ANFS_SPACE and ANFS_EVENT_SPOOL;
-# a harness leaves its own, under the prefixes ANFS_TEST_UNSET names (its stack package
+# (agm session create --event refuses with it), ANFS_ACTOR, ANFS_SPACE and ANFS_EVENT_SPOOL_DIR;
+# a harness leaves its own, under the prefixes _ANFS_TEST_UNSET names (its stack package
 # exports them)
-RUN_VARS="ANFS_JOB ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL"
+RUN_VARS="ANFS_JOB ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR"
 
 # What <file> unsets (continued lines joined, comments dropped), one name per line (<P>* for
 # "${!<P>@}", every variable under the prefix: ANFS_* covers each ANFS_ one; HARNESS* for the
-# standard form, every variable under the prefixes ANFS_TEST_UNSET names); with the helpers it
+# standard form, every variable under the prefixes _ANFS_TEST_UNSET names); with the helpers it
 # loads
 unsets() {
   local f="$1" l
@@ -106,9 +106,9 @@ unsets() {
   sed -e :a -e '/\\$/N; s/\\\n//; ta' "$f" | sed 's/#.*//' | while IFS= read -r l; do
     if [[ "$l" =~ ^[[:space:]]*unset[[:space:]] ]]; then
       # shellcheck disable=SC2016 # the standard form, as written
-      if [[ "$l" == *'$(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)'* ]]; then
+      if [[ "$l" == *'$(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)'* ]]; then
         echo 'HARNESS*'
-        l="${l/'$(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)'/}"
+        l="${l/'$(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)'/}"
       fi
       for w in ${l#*unset}; do
         [[ "$w" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] && echo "$w"
@@ -135,7 +135,7 @@ covers() {
   mkdir -p "$D"
   printf '%s\n' 'unset A B \\' '  C  # D' 'load helper' > "$D/x.bats"
   # shellcheck disable=SC2016
-  printf '%s\n' '  unset E $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)' > "$D/helper.bash"
+  printf '%s\n' '  unset E $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)' > "$D/helper.bash"
   run unsets "$D/x.bats"
   [ "${lines[*]}" = 'A B C HARNESS* E' ] || { echo "$output"; return 1; }
   # shellcheck disable=SC2016
@@ -146,7 +146,7 @@ covers() {
   not covers "ANFS_* G" HARNESS_X && not covers "ANFS_RUN" ANFS_JOB
 }
 
-@test "a suite that sets HOME unsets ANFS_JOB, a run's variables and a harness's (ANFS_TEST_UNSET), or the helper it loads does" {
+@test "a suite that sets HOME unsets ANFS_JOB, a run's variables and a harness's (_ANFS_TEST_UNSET), or the helper it loads does" {
   local f v have bad=""
   while IFS= read -r f; do
     [[ "$f" == *.bats || "$f" == *.bash ]] || continue
@@ -178,13 +178,13 @@ guarded() {
   ln -s "$REPO/packages/core/tests/setup_suite.bash" "$P/setup_suite.bash"
   ln -s ../../tool "$R/.local/bin/ppm"
   printf '@test probe {\n%s\n}\n' "$1" > "$P/probe.bats"
-  run env HOME="$R" BIN_DIR="$R/.local/bin" PSM_CONFIG_HOME="$R/.config/anfs/tools/psm" ELSEWHERE_HOME="$BATS_TEST_TMPDIR/elsewhere" \
-    PPM_FPATH="/opt/x:$R/.local/share/zsh" BATS_LIB_PATH="$R/lib" PATH="$R/.local/bin:$PATH" bats "$P/probe.bats" </dev/null
+  run env HOME="$R" BIN_DIR="$R/.local/bin" ANFS_PSM_CONFIG_HOME="$R/.config/anfs/tools/psm" ELSEWHERE_HOME="$BATS_TEST_TMPDIR/elsewhere" \
+    _PPM_FPATH="/opt/x:$R/.local/share/zsh" BATS_LIB_PATH="$R/lib" PATH="$R/.local/bin:$PATH" bats "$P/probe.bats" </dev/null
 }
 
 @test "the guard unsets what names the real home, keeps the rest, takes the real ~/.local/bin off PATH" {
   # shellcheck disable=SC2016
-  guarded '[ -z "${BIN_DIR+x}${PSM_CONFIG_HOME+x}${PPM_FPATH+x}" ] && [ -n "$ELSEWHERE_HOME" ] && [ -n "$BATS_LIB_PATH" ] && [[ ":$PATH:" != *":$HOME/.local/bin:"* ]]'
+  guarded '[ -z "${BIN_DIR+x}${ANFS_PSM_CONFIG_HOME+x}${_PPM_FPATH+x}" ] && [ -n "$ELSEWHERE_HOME" ] && [ -n "$BATS_LIB_PATH" ] && [[ ":$PATH:" != *":$HOME/.local/bin:"* ]]'
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
 }
 

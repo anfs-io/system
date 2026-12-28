@@ -14,8 +14,8 @@ setup() {
   echo mine > "$OLD/acme/tech/mine.txt"
   echo root > "$OLD/acme/space.yml"
   echo x > "$OLD/other/space.yml"
-  export ANFS_MIGRATE_MAP="$BATS_TEST_TMPDIR/map.tsv"
-  : > "$ANFS_MIGRATE_MAP"
+  export _ANFS_MIGRATE_MAP="$BATS_TEST_TMPDIR/map.tsv"
+  : > "$_ANFS_MIGRATE_MAP"
 }
 
 @test "--check: 0, nothing moved" {
@@ -30,7 +30,7 @@ setup() {
   [[ "$output" == *"~/.local/share/anfs/spaces/acme"*"-> ~/.local/share/anfs/organizations/acme/spaces"* ]] || { echo "$output"; false; }
   [[ "$output" == *"~/.local/share/anfs/spaces/other"*"-> ~/.local/share/anfs/organizations/other/spaces"* ]]
   [ -f "$OLD/acme/tech/mine.txt" ] && [ ! -e "$ORGS" ]
-  grep -qxF "$OLD/acme"$'\t'"$ORGS/acme/spaces" "$ANFS_MIGRATE_MAP"
+  grep -qxF "$OLD/acme"$'\t'"$ORGS/acme/spaces" "$_ANFS_MIGRATE_MAP"
 }
 
 @test "the run: each organisation's spaces in its own spaces/, the old root gone; a second run does nothing" {
@@ -40,11 +40,11 @@ setup() {
   [ -d "$ORGS/acme/spaces/tech/repos/app" ] && [ -f "$ORGS/acme/spaces/space.yml" ]
   [ -f "$ORGS/other/spaces/space.yml" ]
   [ ! -e "$OLD" ]
-  grep -qxF "$OLD/other"$'\t'"$ORGS/other/spaces" "$ANFS_MIGRATE_MAP"
-  : > "$ANFS_MIGRATE_MAP"
+  grep -qxF "$OLD/other"$'\t'"$ORGS/other/spaces" "$_ANFS_MIGRATE_MAP"
+  : > "$_ANFS_MIGRATE_MAP"
   run wsm __migrate
   [ "$status" -eq 0 ] && [ -z "$output" ]
-  [ ! -s "$ANFS_MIGRATE_MAP" ]
+  [ ! -s "$_ANFS_MIGRATE_MAP" ]
 }
 
 @test "the old root holding only Finder's .DS_Store: it goes with it (anfs-384f5); a person's file there stays" {

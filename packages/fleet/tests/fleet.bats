@@ -4,11 +4,11 @@
 # sources: acme's default source (.anfs, public) and acme/private (.anfs-private), bare repos
 # under a directory that stands for GitHub (ANFS_GITHUB, file://), cloned by the real anfs
 # (anfs organization create); whether a repository is public is GitHub's API, a directory of
-# answers here (FLEET_GITHUB_API, file://). Nothing reaches the network. anfs's libraries: this
+# answers here (ANFS_FLEET_GITHUB_API, file://). Nothing reaches the network. anfs's libraries: this
 # checkout's distro/lib/anfs (ANFS_TEST_LIB's when set), given to the tool as ANFS_LIB.
 #   bats tests/fleet.bats </dev/null
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
 
 setup() {
   PKG="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
@@ -21,12 +21,12 @@ setup() {
   lib=$(cd -P "$lib" && pwd -P)
   T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
   # nothing of the caller's: its settings, its directories, its colour, a harness's
-  unset $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done) "${!FLEET_@}" "${!ANFS_@}" "${!GIT_@}" NO_COLOR CLICOLOR CLICOLOR_FORCE FORCE_COLOR
+  unset $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done) "${!ANFS_FLEET_@}" "${!ANFS_@}" "${!GIT_@}" NO_COLOR CLICOLOR CLICOLOR_FORCE FORCE_COLOR
   export ANFS_LIB="$lib" ANFS_LOG=off ANFS_EVENT_LOG=off COLUMNS=80
   ANFS="${lib%/lib/anfs}/bin/anfs"
   [ -x "$ANFS" ] || { echo "no anfs beside the library ($ANFS)" >&2; return 1; }
   # no tool's own list of organisations (anfs-io's, from GitHub); GitHub a directory of bare repos
-  export ANFS_MACHINE_DEFAULT= ANFS_GITHUB="file://$T/gh" FLEET_GITHUB_API="file://$T/api"
+  export _ANFS_MACHINE_DEFAULT= ANFS_GITHUB="file://$T/gh" ANFS_FLEET_GITHUB_API="file://$T/api"
   export GIT_AUTHOR_NAME=Test GIT_AUTHOR_EMAIL=test@example.com GIT_COMMITTER_NAME=Test GIT_COMMITTER_EMAIL=test@example.com
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
   # acme: its .anfs public, declaring its private source; .anfs-private private
@@ -161,7 +161,7 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
   [[ "$output" == *acme* ]]
 }
 
-@test "join --source private (or FLEET_SOURCE): a private repository, nothing asked" {
+@test "join --source private (or ANFS_FLEET_SOURCE): a private repository, nothing asked" {
   acme
   run "$TOOL" join acme/n1 --source private
   [ "$status" -eq 0 ]
@@ -170,7 +170,7 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
   [ ! -e "$PUB/nodes" ]
   "$TOOL" leave
   rm -rf "$PRIV/nodes"
-  FLEET_SOURCE=private run "$TOOL" join acme/n1
+  ANFS_FLEET_SOURCE=private run "$TOOL" join acme/n1
   [ "$status" -eq 0 ]
   [ "$(readlink "$MF")" = "$PRIV/nodes/n1/machine.yml" ]
   run "$TOOL" show --json
@@ -432,6 +432,6 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
 @test "settings: config list has fleet's own" {
   run "$TOOL" config list
   [ "$status" -eq 0 ]
-  [[ "$output" == *FLEET_SOURCE* ]]
-  [[ "$output" == *FLEET_GITHUB_API* ]]
+  [[ "$output" == *ANFS_FLEET_SOURCE* ]]
+  [[ "$output" == *ANFS_FLEET_GITHUB_API* ]]
 }

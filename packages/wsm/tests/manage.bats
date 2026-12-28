@@ -21,7 +21,7 @@ setup() {
   run wsm ls
   [ "$status" -eq 0 ]
   [ "$(cut -f1,2 <<< "$output")" = $'acme/main/finance\tnot installed\nacme/main/tech\tnot installed\nacme/spikes/tech\tnot installed' ]
-  ANFS_TABLE=aligned run wsm ls
+  _ANFS_TABLE=aligned run wsm ls
   [[ "${lines[0]}" == "SPACE"*"STATE"*"HARNESS"*"LEASE"*"NEXT" && "${lines[0]}" != *DIR* ]]
   wsm install acme/main/tech >/dev/null
   run wsm ls
@@ -189,7 +189,7 @@ YML
   [[ "$output" == *$'acme/spikes/tech/beta\tnot installed'* ]]
   run wsm repo ls --columns=repository,url
   [[ "$output" == *$'acme/main/tech/repos/alpha\t'"$a"* && "$output" == *$'acme/spikes/tech/beta\t'"$b"* ]]
-  ANFS_TABLE=aligned run wsm repo ls
+  _ANFS_TABLE=aligned run wsm repo ls
   [[ "${lines[0]}" == "REPOSITORY"*"STATUS"* && "${lines[0]}" != *URL* ]]
   run wsm repo ls --json
   local json="$output"

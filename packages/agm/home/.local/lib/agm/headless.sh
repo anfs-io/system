@@ -33,7 +33,7 @@
 : "${AGM_STOP_WAIT:=10}"
 
 # The bus's definitions are anfs/nats's (anfs_bus_anfsd_bin: where anfsd's binary is, its setting
-# ANFSD_BIN read where anfsd's settings are not loaded), loaded when a command needs anfsd's
+# ANFS_ANFSD_BIN read where anfsd's settings are not loaded), loaded when a command needs anfsd's
 # binary; 69 when they are not here
 _ag_bus() {
   declare -F anfs_bus_anfsd_bin >/dev/null && return 0
@@ -42,14 +42,14 @@ _ag_bus() {
   [[ -f "$lib" ]] || anfs_fail_next 69 "ppm install anfs/anfsd" "no ${lib/#$HOME/\~}: anfsd is not installed (or anfs/nats is broken)"
   # shellcheck source=/dev/null
   source "$lib"
-  ! anfs_conf_value anfsd ANFSD_BIN || ANFSD_BIN="$REPLY"
+  ! anfs_conf_value anfsd ANFS_ANFSD_BIN || ANFS_ANFSD_BIN="$REPLY"
 }
 
-# The anfsd binary (anfs bus's: ANFSD_BIN or the release), into REPLY; 69 when there is none
+# The anfsd binary (anfs bus's: ANFS_ANFSD_BIN or the release), into REPLY; 69 when there is none
 _ag_anfsd() {
   _ag_bus
   anfs_bus_anfsd_bin && return 0
-  anfs_fail 69 "no anfsd${ANFSD_BIN:+ at ANFSD_BIN=$ANFSD_BIN} (ppm install anfs/anfsd)"
+  anfs_fail 69 "no anfsd${ANFS_ANFSD_BIN:+ at ANFS_ANFSD_BIN=$ANFS_ANFSD_BIN} (ppm install anfs/anfsd)"
 }
 
 # Whether <spec> is a headless session's id: its id (a UUID) or the id's last 8 characters (a

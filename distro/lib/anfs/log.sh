@@ -55,7 +55,7 @@
 #
 # The tool's name is $CLI_TOOL (what cli.sh already needs), else the script's name.
 #
-# Debugging is on when ANFS_DEBUG is set (every tool) or <TOOL>_DEBUG is (that tool); empty, 0,
+# Debugging is on when ANFS_DEBUG is set (every tool) or ANFS_<TOOL>_DEBUG is (that tool); empty, 0,
 # false, no and off count as unset. cli.sh turns ANFS_DEBUG on for -d/--debug and exports it, so a
 # tool run by another (a callback) debugs too. ANFS_TRACE (--trace) is `set -x` with a PS4 that
 # says where each command is.
@@ -151,6 +151,19 @@ _anfs_time_total() {
   printf '%s: time: %s%s ms\n' "$ANFS_LOG_TOOL" "${cmd:+$cmd }" "$ms" >&2 2>/dev/null || true
 }
 
+# Who acts, from ANFS_ACTOR (<kind>[:<name>], the developers' glossary's actor: set once by a
+# harness's adapter in what it runs, by anfsd for its runs; anfs-5q0ek Q9): 0 when it is an agent
+# (any kind but shell and human), its kind in REPLY and its name (the session; "" for none) in
+# _ANFS_ACTOR_NAME; 1, both "", when it is unset or the person's
+anfs_actor_agent() {
+  REPLY="" _ANFS_ACTOR_NAME=""
+  [[ -n "${ANFS_ACTOR:-}" ]] || return 1
+  case "${ANFS_ACTOR%%:*}" in shell|human) return 1 ;; esac
+  REPLY="${ANFS_ACTOR%%:*}"
+  [[ "$ANFS_ACTOR" != *:* ]] || _ANFS_ACTOR_NAME="${ANFS_ACTOR#*:}"
+  return 0
+}
+
 anfs_log_tool() {
   ANFS_LOG_TOOL="${CLI_TOOL:-${0##*/}}"
 }
@@ -159,8 +172,8 @@ anfs_debug_on() {
   _anfs_truthy "${ANFS_DEBUG:-}" && return 0
   local var
   anfs_log_tool
-  var="${ANFS_LOG_TOOL^^}_DEBUG"
-  var="${var//[^A-Z0-9_]/_}"
+  var="${ANFS_LOG_TOOL^^}" var="${var//[^A-Z0-9_]/_}"
+  var="ANFS_${var#ANFS_}_DEBUG"
   _anfs_truthy "${!var:-}"
 }
 
@@ -193,8 +206,8 @@ anfs_log_start() {
       mv -f "$ANFS_LOG_FILE" "$ANFS_LOG_FILE.1" 2>/dev/null || true
     fi
   fi
-  ANFS_LOG_ID="$$-$EPOCHSECONDS"
-  _anfs_log start "$ANFS_LOG_ID $*"
+  _ANFS_LOG_ID="$$-$EPOCHSECONDS"
+  _anfs_log start "$_ANFS_LOG_ID $*"
   # The end line, chained with whatever EXIT trap the tool already had (trap -p prints it quoted:
   # read back through _anfs_trap_grab rather than parsed)
   local prev
@@ -224,7 +237,7 @@ anfs_on_exit() {
 _anfs_log_end() {
   local rc=$?
   [[ "$BASHPID" != "$$" ]] || _anfs_jl_flush "$rc"
-  [[ "$BASHPID" != "$$" ]] || _anfs_log end "$ANFS_LOG_ID $rc"
+  [[ "$BASHPID" != "$$" ]] || _anfs_log end "$_ANFS_LOG_ID $rc"
   [[ "$BASHPID" != "$$" ]] || _anfs_time_total
   if [[ -n "$_ANFS_EXIT_PREV" ]]; then eval "$_ANFS_EXIT_PREV"; fi
   return "$rc"
@@ -395,7 +408,7 @@ anfs_item() {
   fi
   # -q: only what failed (06's A; the run's tail and log still follow it)
   if anfs_quiet && [[ "$tone" != error ]]; then
-    ANFS_RUN_TAIL=""
+    _ANFS_RUN_TAIL=""
     ! anfs_time_on || _anfs_time_step line "$thing $verb"
     return 0
   fi
@@ -415,11 +428,11 @@ anfs_item() {
 
 # A failed anfs_run's last lines and log path, indented under its thing's line, once
 anfs_run_report() {
-  [[ -n "${ANFS_RUN_TAIL:-}" ]] || return 0
+  [[ -n "${_ANFS_RUN_TAIL:-}" ]] || return 0
   local ind
   printf -v ind '%*s' "$ANFS_ITEM_INDENT" ""
-  printf '%s\n' "$ANFS_RUN_TAIL" | sed "s|^|$ind|" >&2
-  ANFS_RUN_TAIL=""
+  printf '%s\n' "$_ANFS_RUN_TAIL" | sed "s|^|$ind|" >&2
+  _ANFS_RUN_TAIL=""
 }
 
 # The closing line of an action: what it did, with the time since the tool started when it is
@@ -433,25 +446,25 @@ anfs_summary() {
 
 # The run's log: children's output, one file per invocation of the tool that has any
 # ($ANFS_STATE_HOME/runs/<tool>-<id>.log), the newest ANFS_RUNS_KEEP (20) kept. Path in
-# ANFS_RUN_LOG; created on first use.
+# _ANFS_RUN_LOG; created on first use.
 anfs_run_log() {
-  [[ -z "${ANFS_RUN_LOG:-}" ]] || return 0
+  [[ -z "${_ANFS_RUN_LOG:-}" ]] || return 0
   local dir="${ANFS_STATE_HOME:-${XDG_STATE_HOME:-$HOME/.local/state}/anfs}/runs" f
   local -a old=()
   anfs_log_tool
   mkdir -p "$dir" 2>/dev/null || true
-  ANFS_RUN_LOG="$dir/${ANFS_LOG_TOOL// /-}-${ANFS_LOG_ID:-$$-$EPOCHSECONDS}.log"
-  : >> "$ANFS_RUN_LOG" 2>/dev/null || ANFS_RUN_LOG=/dev/null
+  _ANFS_RUN_LOG="$dir/${ANFS_LOG_TOOL// /-}-${_ANFS_LOG_ID:-$$-$EPOCHSECONDS}.log"
+  : >> "$_ANFS_RUN_LOG" 2>/dev/null || _ANFS_RUN_LOG=/dev/null
   # prune: the oldest beyond the newest ANFS_RUNS_KEEP
   mapfile -t old < <(ls -1t "$dir" 2>/dev/null | tail -n +"$(( ${ANFS_RUNS_KEEP:-20} + 1 ))")
   for f in "${old[@]}"; do rm -f "$dir/$f"; done
-  export ANFS_RUN_LOG
+  export _ANFS_RUN_LOG
 }
 
 # Run a child with its output in the run's log (A2): nothing on the terminal at default
 # verbosity; with -v (ANFS_VERBOSE) shown too, indented ANFS_ITEM_INDENT. On failure, its last
 # 10 lines and the log's path, on stderr, indented the same; the child's exit status is returned.
-# stdin stays the tool's. With ANFS_RUN_DEFER=true the failure's lines wait for the next
+# stdin stays the tool's. With _ANFS_RUN_DEFER=true the failure's lines wait for the next
 # anfs_item (or anfs_run_report), so they print under the thing's line.
 # Usage: anfs_run <label> -- <cmd>...
 anfs_run() {
@@ -466,32 +479,32 @@ anfs_run() {
     _anfs_mask_cmdline "$@"
     line="$REPLY"
   fi
-  printf '== %s: %s\n' "$label" "$line" >> "$ANFS_RUN_LOG" 2>/dev/null || true
+  printf '== %s: %s\n' "$label" "$line" >> "$_ANFS_RUN_LOG" 2>/dev/null || true
   if anfs_verbose && anfs_json_lines; then
     # --json's stdout is the action's objects: the children's lines go to stderr
-    "$@" > >(tee -a "$ANFS_RUN_LOG" | sed "s/^/$ind/" >&2) 2>&1 || rc=$?
+    "$@" > >(tee -a "$_ANFS_RUN_LOG" | sed "s/^/$ind/" >&2) 2>&1 || rc=$?
     wait $! 2>/dev/null || true
   elif anfs_verbose; then
-    "$@" > >(tee -a "$ANFS_RUN_LOG" | sed "s/^/$ind/") 2>&1 || rc=$?
+    "$@" > >(tee -a "$_ANFS_RUN_LOG" | sed "s/^/$ind/") 2>&1 || rc=$?
     # the indenting process substitution has finished writing before the next line prints
     wait $! 2>/dev/null || true
   else
-    "$@" >> "$ANFS_RUN_LOG" 2>&1 || rc=$?
+    "$@" >> "$_ANFS_RUN_LOG" 2>&1 || rc=$?
   fi
-  printf '== %s: exit %s\n' "$label" "$rc" >> "$ANFS_RUN_LOG" 2>/dev/null || true
+  printf '== %s: exit %s\n' "$label" "$rc" >> "$_ANFS_RUN_LOG" 2>/dev/null || true
   if (( rc != 0 )); then
-    _anfs_log error "$label: $line exited $rc (log: $ANFS_RUN_LOG)"
-    ANFS_RUN_TAIL=""
-    if ! anfs_verbose && [[ "$ANFS_RUN_LOG" != /dev/null ]]; then
+    _anfs_log error "$label: $line exited $rc (log: $_ANFS_RUN_LOG)"
+    _ANFS_RUN_TAIL=""
+    if ! anfs_verbose && [[ "$_ANFS_RUN_LOG" != /dev/null ]]; then
       # the child's last lines: between this run's header and its exit line
-      ANFS_RUN_TAIL=$(awk -v h="== $label: $line" '$0 == h { n = 0; next } /^== / { next }
+      _ANFS_RUN_TAIL=$(awk -v h="== $label: $line" '$0 == h { n = 0; next } /^== / { next }
         { l[n++ % 10] = $0; c = n } END { s = c > 10 ? c - 10 : 0; for (i = s; i < c; i++) print l[i % 10] }' \
-        "$ANFS_RUN_LOG")
+        "$_ANFS_RUN_LOG")
     fi
-    local shown="$ANFS_RUN_LOG"
+    local shown="$_ANFS_RUN_LOG"
     [[ "$shown" != "$HOME"/* ]] || shown="~/${shown#"$HOME"/}"
-    ANFS_RUN_TAIL+="${ANFS_RUN_TAIL:+$'\n'}log: $shown"
-    ${ANFS_RUN_DEFER:-false} || anfs_run_report
+    _ANFS_RUN_TAIL+="${_ANFS_RUN_TAIL:+$'\n'}log: $shown"
+    ${_ANFS_RUN_DEFER:-false} || anfs_run_report
   fi
   return "$rc"
 }
@@ -608,7 +621,7 @@ ANFS_ROW_CHANGES=" create update remove keep skip run "
 ANFS_ROW_STATUSES=" plan done failed refused "
 _ANFS_ROWS_HEAD="" _ANFS_ROWS_N=0 _ANFS_ROWS_BAD=0 _ANFS_ROWS_RUN=""
 
-anfs_dry_run() { [[ "${ANFS_DRY_RUN:-false}" == true ]]; }
+anfs_dry_run() { [[ "${_ANFS_DRY_RUN:-false}" == true ]]; }
 
 anfs_change() {
   local thing="${1:-}" change="${2:-}" status="${3:-}" detail="${4:-}" a tool="${CLI_TOOL:-}" kind="" parent="" undo=""
@@ -652,7 +665,7 @@ anfs_change() {
   fi
   _ANFS_ROWS_N=$(( _ANFS_ROWS_N + 1 ))
   ! $bad || _ANFS_ROWS_BAD=$(( _ANFS_ROWS_BAD + 1 ))
-  if anfs_quiet && ! $bad; then ANFS_RUN_TAIL=""; return 0; fi
+  if anfs_quiet && ! $bad; then _ANFS_RUN_TAIL=""; return 0; fi
   local shown="$thing" pc ps
   [[ -z "$parent" ]] || shown="  $thing"
   # one header a table: the plan's, then the run's (a blank line between). A refused row is the

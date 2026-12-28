@@ -17,9 +17,9 @@ wsm_guard() {
   local tmp out d
   tmp=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
   out=$(bash -c 'source "$ANFS_LIB/paths.sh"; anfs_tool_paths() { :; }
-    printf "%s\n" "$ANFS_STATE_HOME" "$ANFS_CONFIG_HOME" "$ANFS_DATA_HOME" "$ANFS_CACHE_HOME" "$ANFS_SOURCES_HOME" \
-      "${WSM_STATE_HOME:-$XDG_STATE_HOME/anfs/tools/wsm}" "$XDG_STATE_HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" \
-      "${XDG_RUNTIME_DIR:-}" "${ANFSD_STATE_HOME:-$XDG_STATE_HOME/anfs/tools/anfsd}"') || { echo "wsm_guard: paths.sh failed" >&2; return 1; }
+    printf "%s\n" "$ANFS_STATE_HOME" "$ANFS_CONFIG_HOME" "$ANFS_DATA_HOME" "$ANFS_CACHE_HOME" "$_ANFS_SOURCES_DIR" \
+      "${ANFS_WSM_STATE_HOME:-$XDG_STATE_HOME/anfs/tools/wsm}" "$XDG_STATE_HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" \
+      "${XDG_RUNTIME_DIR:-}" "${ANFS_ANFSD_STATE_HOME:-$XDG_STATE_HOME/anfs/tools/anfsd}"') || { echo "wsm_guard: paths.sh failed" >&2; return 1; }
   while IFS= read -r d; do
     [[ -n "$d" ]] || continue
     if [[ ( "$d" != "$tmp"/* && "$d" != "$BATS_TEST_TMPDIR"/* ) || "$d" == "$_WSM_REAL_HOME"/* ]]; then
@@ -42,14 +42,14 @@ wsm_setup() {
   mkdir -p -m 700 "$XDG_RUNTIME_DIR"
   ANFS_CONFIG_HOME="$XDG_CONFIG_HOME/anfs" ANFS_DATA_HOME="$XDG_DATA_HOME/anfs"
   ANFS_CACHE_HOME="$XDG_CACHE_HOME/anfs" ANFS_STATE_HOME="$XDG_STATE_HOME/anfs"
-  WSM_CONFIG_HOME="$XDG_CONFIG_HOME/anfs/tools/wsm" WSM_DATA_HOME="$XDG_DATA_HOME/anfs/tools/wsm"
-  WSM_CACHE_HOME="$XDG_CACHE_HOME/anfs/tools/wsm" WSM_STATE_HOME="$XDG_STATE_HOME/anfs/tools/wsm"
+  ANFS_WSM_CONFIG_HOME="$XDG_CONFIG_HOME/anfs/tools/wsm" ANFS_WSM_DATA_HOME="$XDG_DATA_HOME/anfs/tools/wsm"
+  ANFS_WSM_CACHE_HOME="$XDG_CACHE_HOME/anfs/tools/wsm" ANFS_WSM_STATE_HOME="$XDG_STATE_HOME/anfs/tools/wsm"
   # anfsd's STATE (its inbox summary)
-  ANFSD_STATE_HOME="$XDG_STATE_HOME/anfs/tools/anfsd" ANFSD_CONFIG_HOME="$XDG_CONFIG_HOME/anfs/tools/anfsd"
-  unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+  ANFS_ANFSD_STATE_HOME="$XDG_STATE_HOME/anfs/tools/anfsd" ANFS_ANFSD_CONFIG_HOME="$XDG_CONFIG_HOME/anfs/tools/anfsd"
+  unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
   # Nothing of the session running the tests: no run's spool, no run, no claimed actor or role,
-  # no harness's variables (ANFS_TEST_UNSET), no machine default for agent sessions (WSM_ANFS)
-  unset ANFS_EVENT_SPOOL ANFS_RUN ANFS_ACTOR ANFS_SPACE AI_AGENT ANFS_TEST ANFS_LEASE_NOW WSM_ANFS $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
+  # no harness's variables (_ANFS_TEST_UNSET), no machine default for agent sessions (ANFS_WSM_ANFS)
+  unset ANFS_EVENT_SPOOL_DIR ANFS_RUN ANFS_ACTOR ANFS_SPACE AI_AGENT _ANFS_TEST _ANFS_LEASE_NOW ANFS_WSM_ANFS $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
   # where the spaces are, as wsm finds them (anfs-384f5: paths.sh's anfs_space_dir): the
   # organisations' root, each one's spaces/ in it (the space <org>/<rest> at
   # $ORGS/<org>/spaces/<rest>; sp <id> says it). SPACES is the root wsm installs under
@@ -57,7 +57,7 @@ wsm_setup() {
   export SPACES="$ORGS"
   export HOME XDG_STATE_HOME XDG_CONFIG_HOME XDG_DATA_HOME XDG_CACHE_HOME XDG_RUNTIME_DIR
   export ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_CACHE_HOME ANFS_STATE_HOME
-  export WSM_CONFIG_HOME WSM_DATA_HOME WSM_CACHE_HOME WSM_STATE_HOME ANFSD_STATE_HOME ANFSD_CONFIG_HOME
+  export ANFS_WSM_CONFIG_HOME ANFS_WSM_DATA_HOME ANFS_WSM_CACHE_HOME ANFS_WSM_STATE_HOME ANFS_ANFSD_STATE_HOME ANFS_ANFSD_CONFIG_HOME
   export ANFS_LOG=off   # no log file from tests (lib/anfs/log.sh)
   export ANFS_EVENT_LOG=off   # no event log either (lib/anfs/events.sh); a test about events turns it on
   WSM_STATE="$XDG_STATE_HOME/anfs/tools/wsm"

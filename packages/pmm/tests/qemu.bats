@@ -23,7 +23,7 @@ argv() { qemu_argv "$@"; echo "${QEMU_ARGV[*]}"; }
 }
 
 @test "Linux: kvm when /dev/kvm is writable, tcg when it is not" {
-  PMM_HOST_OS=linux PMM_HOST_ARCH=amd64 PMM_KVM_DEV="$T/kvm"
+  _PMM_HOST_OS=linux _PMM_HOST_ARCH=amd64 _PMM_KVM_DEV="$T/kvm"
   : > "$T/kvm"
   [ "$(qemu_accel amd64)" = kvm ]
   [ "$(qemu_accel arm64)" = tcg ]
@@ -52,15 +52,15 @@ argv() { qemu_argv "$@"; echo "${QEMU_ARGV[*]}"; }
 }
 
 @test "free_port skips ports recorded for builds, for running machines, and ports in use" {
-  mkdir -p "$PMM_STATE_HOME/build/x" "$PMM_STATE_HOME/run/m"
-  echo "$PMM_SSH_PORT_BASE" > "$PMM_STATE_HOME/build/x/port"
-  [ "$(free_port)" = $((PMM_SSH_PORT_BASE + 1)) ]
-  echo $((PMM_SSH_PORT_BASE + 1)) > "$PMM_STATE_HOME/run/m/port"
-  [ "$(free_port)" = $((PMM_SSH_PORT_BASE + 2)) ]
+  mkdir -p "$ANFS_PMM_STATE_HOME/build/x" "$ANFS_PMM_STATE_HOME/run/m"
+  echo "$ANFS_PMM_SSH_PORT_BASE" > "$ANFS_PMM_STATE_HOME/build/x/port"
+  [ "$(free_port)" = $((ANFS_PMM_SSH_PORT_BASE + 1)) ]
+  echo $((ANFS_PMM_SSH_PORT_BASE + 1)) > "$ANFS_PMM_STATE_HOME/run/m/port"
+  [ "$(free_port)" = $((ANFS_PMM_SSH_PORT_BASE + 2)) ]
 }
 
 @test "tcg for a guest of the host's arch is said once, with what is missing; a foreign arch is not" {
-  PMM_HOST_OS=linux PMM_HOST_ARCH=amd64 PMM_KVM_DEV="$T/kvm"
+  _PMM_HOST_OS=linux _PMM_HOST_ARCH=amd64 _PMM_KVM_DEV="$T/kvm"
   : > "$T/kvm"
   run qemu_accel_warn amd64
   [ -z "$output" ]
@@ -78,14 +78,14 @@ argv() { qemu_argv "$@"; echo "${QEMU_ARGV[*]}"; }
 }
 
 @test "image build on Linux without a writable /dev/kvm warns once, parents included" {
-  PMM_HOST_OS=linux PMM_HOST_ARCH=amd64 PMM_KVM_DEV="$T/kvm"
+  _PMM_HOST_OS=linux _PMM_HOST_ARCH=amd64 _PMM_KVM_DEV="$T/kvm"
   : > "$T/kvm"; chmod 000 "$T/kvm"
-  image "$PMM_IMAGES_HOME/d" "$(deb_yml)"
-  image "$PMM_IMAGES_HOME/c" "from: d"
+  image "$_PMM_IMAGES_DIR/d" "$(deb_yml)"
+  image "$_PMM_IMAGES_DIR/c" "from: d"
   load_images
-  mkdir -p "$ANFS_ISO_HOME"
-  echo iso > "$ANFS_ISO_HOME/b.iso"
-  sleep 1; echo "$SHA" > "$ANFS_ISO_HOME/b.iso.sha256"
+  mkdir -p "$ANFS_CACHE_ISOS_HOME"
+  echo iso > "$ANFS_CACHE_ISOS_HOME/b.iso"
+  sleep 1; echo "$SHA" > "$ANFS_CACHE_ISOS_HOME/b.iso.sha256"
   wait_ssh() { return 0; }
   run cmd_image_build c
   echo "$output"

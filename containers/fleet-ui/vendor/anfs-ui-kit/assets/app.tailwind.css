@@ -1,7 +1,7 @@
 /* The toolkit's Tailwind (anfs-ui-kit): what an app's bin/tailwind builds (into Anfs::Styles.built, served at /tailwind.css;
    public/styles.css puts it above app.css in the cascade). bin/tailwind's entry imports this and
    adds the @source lines only known when it runs: ruby_ui's components in the installed gem, and
-   every mounted plugin (ANFS_UI_PLUGINS), so a plugin's classes exist.
+   every mounted plugin (_ANFS_UI_PLUGINS), so a plugin's classes exist.
 
    Theme and utilities only, no preflight: Tailwind's reset would restyle every page app.css
    styles. Pages move to utilities and ruby_ui gradually. */

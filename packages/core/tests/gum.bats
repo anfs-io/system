@@ -1,21 +1,21 @@
 #!/usr/bin/env bats
 # lib/anfs/cli.sh with gum: anfs_prompt and -i ask through Charm's gum when it is on PATH and a
 # person is at a terminal, the plain prompts otherwise. gum is stubbed: it logs what it was asked
-# and answers from a queue. The answers to plain prompts are piped in (ANFS_TEST_TERMINAL=1);
-# ANFS_TEST_GUM=1 lets the stub stand in for gum at that terminal. Nothing is installed.
+# and answers from a queue. The answers to plain prompts are piped in (_ANFS_TEST_TERMINAL=1);
+# _ANFS_TEST_GUM=1 lets the stub stand in for gum at that terminal. Nothing is installed.
 # Run: bats packages/core/tests/gum.bats
 
 load not
 
-unset ANFS_JOB ANFS_JOB_SAID
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
+unset ANFS_JOB _ANFS_JOB_SAID
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
 
 setup() {
   LIB="$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
   export HOME="$BATS_TEST_TMPDIR/home"
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
-  export ANFS_LOG=off ANFS_TEST_TERMINAL=1 ANFS_TEST_GUM=1
+  export ANFS_LOG=off _ANFS_TEST_TERMINAL=1 _ANFS_TEST_GUM=1
   unset ANFS_JSON
   mkdir -p "$HOME" "$BATS_TEST_TMPDIR/bin"
   STUBS="$BATS_TEST_TMPDIR/bin"
@@ -146,10 +146,10 @@ asked() { sed -n "${1}p" "$GUMLOG"; }
   [[ "$output" == *"  1) local"* ]]
   queue x
   printf '#!/bin/sh\necho "$*" >> "$GUMLOG"\n' > "$STUBS/gum"; chmod +x "$STUBS/gum"
-  ANFS_TEST_GUM= run "$TOOL" ask input d <<< 'plain'
+  _ANFS_TEST_GUM= run "$TOOL" ask input d <<< 'plain'
   [[ "$output" == *"REPLY=plain" ]]
   [ ! -s "$GUMLOG" ]
-  ANFS_TEST_TERMINAL= run "$TOOL" up -i < /dev/null
+  _ANFS_TEST_TERMINAL= run "$TOOL" up -i < /dev/null
   [ "$status" -eq 77 ]
 }
 
@@ -173,7 +173,7 @@ anfs_prompt select \$'Which pet?\nSo we know who to feed.' cat \$'cat\tA cat\tth
 echo "REPLY=\$REPLY"
 SH
   chmod +x "$BATS_TEST_TMPDIR/help"
-  ANFS_TEST_GUM= run "$BATS_TEST_TMPDIR/help" <<< '2'
+  _ANFS_TEST_GUM= run "$BATS_TEST_TMPDIR/help" <<< '2'
   [ "${lines[0]}" = "Which pet?" ]
   [ "${lines[1]}" = "  So we know who to feed." ]
   [ "${lines[2]}" = "  1) A cat — the usual" ]
@@ -190,7 +190,7 @@ SH
 }
 
 @test "anfs_choose without gum: a number, a value or the start of one; Enter the first; -y the first unasked" {
-  export ANFS_TEST_GUM=0
+  export _ANFS_TEST_GUM=0
   run "$TOOL" pick <<< "2"
   [[ "${lines[-1]}" == *"REPLY=zzvault" ]]
   [[ "$output" == *"  1) personal: acme, my.acme.example"* && "$output" == *"Choice [1]: "* ]]
@@ -207,7 +207,7 @@ SH
   [[ "${lines[-1]}" == *"REPLY=personal" ]]
   [ ! -s "$GUMLOG" ]
   # nobody at a terminal: refused, naming the option
-  ANFS_TEST_TERMINAL=0 run "$TOOL" pick </dev/null
+  _ANFS_TEST_TERMINAL=0 run "$TOOL" pick </dev/null
   [ "$status" -eq 64 ]
   [[ "$output" == *"pass --which"* ]]
 }

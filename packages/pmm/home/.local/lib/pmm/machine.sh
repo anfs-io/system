@@ -3,10 +3,10 @@
 # Sourced by ~/.local/bin/pmm; functions only.
 #
 # A qemu machine's disk is a qcow2 overlay on the build it was created from
-# (its directory, mdir: $PMM_ORGS_HOME/<org>/machines/<name>/), so the build is never booted read-write and any number of
+# (its directory, mdir: $_PMM_ORGS_DIR/<org>/machines/<name>/), so the build is never booted read-write and any number of
 # machines share it. That keeps the build: `pmm image prune` and `image remove` read every
 # machine's record for the build it is on (holders_of, registry.sh). A tart machine is a clone of
-# the build in tart's own store, pmm-<name>. Runtime state is in $PMM_STATE_HOME/run/<name>/
+# the build in tart's own store, pmm-<name>. Runtime state is in $ANFS_PMM_STATE_HOME/run/<name>/
 # (pid, port, arch, backend, user, key); the QMP socket is in a short /tmp dir.
 
 mach_sock() { echo "$(sock_dir)/$(mach_flat "$1").qmp"; }
@@ -18,7 +18,7 @@ mach_running() {
   r=$(run_dir "$1")
   [[ -f "$r/pid" ]] || return 1
   pid_alive "$(cat "$r/pid")" && return 0
-  name_dir_rm "$PMM_STATE_HOME/run" "$1"
+  name_dir_rm "$ANFS_PMM_STATE_HOME/run" "$1"
   return 1
 }
 
@@ -53,13 +53,13 @@ mach_stop() {
     _tart_shutdown "$(tart_vm "$name")" "$(cat "$r/pid")" "$(cat "$r/key")" "$ip"
   else
     if [[ -n "$(cat "$r/key" 2>/dev/null)" ]]; then
-      PMM_SSH_HOST=$(mach_ssh_host "$name") qemu_stop "$(cat "$r/pid")" "$(mach_sock "$name")" ssh_poweroff "$(cat "$r/key")" "$(cat "$r/port")" "$(cat "$r/user")"
+      _PMM_SSH_HOST=$(mach_ssh_host "$name") qemu_stop "$(cat "$r/pid")" "$(mach_sock "$name")" ssh_poweroff "$(cat "$r/key")" "$(cat "$r/port")" "$(cat "$r/user")"
     else
       # no login of pmm's (a blank machine, an installer image's): ACPI at once, not after ssh's wait
       qemu_stop "$(cat "$r/pid")" "$(mach_sock "$name")"
     fi
   fi
-  name_dir_rm "$PMM_STATE_HOME/run" "$name"
+  name_dir_rm "$ANFS_PMM_STATE_HOME/run" "$name"
   rm -f "$(mach_sock "$name")" "$(mach_ga "$name")" "$(qemu_serial_sock "$(mach_sock "$name")")"
   ssh_config_write
   # a snapshot taken running left its disks under live/: theirs again now qemu is gone
@@ -68,7 +68,7 @@ mach_stop() {
 
 # --- create -------------------------------------------------------------------------------------
 
-# Apple allows PMM_MACOS_LIMIT (2) macOS guests running at once, whoever started them. Refuse
+# Apple allows _PMM_MACOS_LIMIT (2) macOS guests running at once, whoever started them. Refuse
 # before anything is cloned or booted, naming what is up.
 # Which are up needs tart's full listing, which fails while a guest has its disk open (_tart_names):
 # then pmm cannot count them, says so, and goes on (tart run itself refuses one too many).
@@ -79,7 +79,7 @@ macos_limit() {
   if ! list=$(tart list --source local --format json 2>"$err"); then
     msg=$(grep -m1 . "$err" || true)
     rm -f "$err"
-    warn "could not count the macOS guests that are up (tart list failed${msg:+: $msg}); going on: Apple allows $PMM_MACOS_LIMIT at once"
+    warn "could not count the macOS guests that are up (tart list failed${msg:+: $msg}); going on: Apple allows $_PMM_MACOS_LIMIT at once"
     return 0
   fi
   rm -f "$err"
@@ -88,8 +88,8 @@ macos_limit() {
     [[ "$(tart get "$vm" --format json 2>/dev/null | yq -p json -o yaml -r '.OS // "darwin"' 2>/dev/null || echo darwin)" == darwin ]] || continue
     up+=("${vm#pmm-}")
   done < <(yq -p json -o yaml -r '.[] | select(.Source == "local" and .Running == true) | .Name' <<< "$list" 2>/dev/null)
-  (( ${#up[@]} < PMM_MACOS_LIMIT )) ||
-    die "macOS runs $PMM_MACOS_LIMIT macOS guests at once and ${#up[@]} are up (${up[*]}); pmm down one first"
+  (( ${#up[@]} < _PMM_MACOS_LIMIT )) ||
+    die "macOS runs $_PMM_MACOS_LIMIT macOS guests at once and ${#up[@]} are up (${up[*]}); pmm down one first"
 }
 
 # What the image asks of its machines (image.yml machine.min), against this resource's settings
@@ -207,7 +207,7 @@ machine_create() {
 }
 
 # Make <name> from its settings <id> without starting it, and say so. What `pmm install` does
-# with PMM_INSTALL=create, and the first half of `pmm run`.
+# with ANFS_PMM_INSTALL=create, and the first half of `pmm run`.
 machine_make() {
   local name="$1" id="$2"
   validate_quiet "$id" || anfs_die_next "pmm validate $name" "$name does not validate"
@@ -257,7 +257,7 @@ cmd_run() {
     plan_tmp=$(mktemp -d "${TMPDIR:-/tmp}/pmm-plan.XXXXXX")
     MACH_DRAFT="$plan_tmp/$name.yml"
   else
-    MACH_DRAFT="$PMM_STATE_HOME/draft/$name.yml"
+    MACH_DRAFT="$ANFS_PMM_STATE_HOME/draft/$name.yml"
   fi
   settings_write "$MACH_DRAFT" "${args[@]}"
   yq -i '{"settings": .}' "$MACH_DRAFT"
@@ -306,7 +306,7 @@ cmd_run() {
 # is nothing a run should leave behind
 _draft_drop() {
   rm -f "$MACH_DRAFT"
-  rmdir "$PMM_STATE_HOME/draft" 2>/dev/null || true
+  rmdir "$ANFS_PMM_STATE_HOME/draft" 2>/dev/null || true
   MACH_DRAFT=""
 }
 
@@ -329,7 +329,7 @@ cmd_up() {
   local -a specs=("$@") ports=()
   VOL_EXTRA=()
   # what _up_qemu reads for this run: the media to boot first, and the screen to show
-  UP_MEDIA=() UP_GUI=""
+  UP_MEDIA=() _UP_GUI=""
   ! ${CLI_OPT[gui]:-false} || flag=gui
   ! ${CLI_OPT[vnc]:-false} || { [[ -z "$flag" ]] || cli_usage_err "--gui or --vnc, not both"; flag=vnc; }
   [[ -z "${CLI_OPT[media]:-}" ]] || mapfile -t UP_MEDIA <<< "${CLI_OPT[media]}"
@@ -381,7 +381,7 @@ cmd_up() {
       tart) [[ ${#UP_MEDIA[@]} -eq 0 ]] || die "$M_NAME is a tart machine: it takes no media"
             case "$gui" in gui) gui=window ;; none) gui="" ;; esac
             macos_limit "$M_NAME"; TART_GUI="$gui" _up_tart "$M_NAME" "$M_ID" ;;
-      *) case "$gui" in gui) UP_GUI=$(display_kind) ;; none) UP_GUI="" ;; *) UP_GUI="$gui" ;; esac
+      *) case "$gui" in gui) _UP_GUI=$(display_kind) ;; none) _UP_GUI="" ;; *) _UP_GUI="$gui" ;; esac
          _up_qemu "$M_NAME" "$M_ID" "$console" "${ports[@]}" ;;
     esac
     # a first up's provisioning, once it is up and pmm can log in
@@ -451,7 +451,7 @@ _up_qemu() {
   # its extra disks: made if added since, attached after its own (disks:)
   mach_disks_ensure "$name" "$id"
   qemu_argv_disks "$name" "$id"
-  kind="${UP_GUI:-}"
+  kind="${_UP_GUI:-}"
   [[ -z "$kind" ]] || qemu_argv_display "$arch" "$kind"
   # the volumes: the command line's (from where it ran), the resource's (from its file's
   # directory); each mounted at its guest path once the guest is up
@@ -477,7 +477,7 @@ _up_qemu() {
     "${QEMU_ARGV[@]}" &
     echo $! > "$r/pid"
     wait "$(cat "$r/pid")" || true
-    name_dir_rm "$PMM_STATE_HOME/run" "$name"
+    name_dir_rm "$ANFS_PMM_STATE_HOME/run" "$name"
     mach_gone_if_rm "$name"
     return 0
   fi
@@ -491,11 +491,11 @@ _up_qemu() {
     "${QEMU_ARGV[@]}" &
     echo $! > "$r/pid"
     wait "$(cat "$r/pid")" || true
-    name_dir_rm "$PMM_STATE_HOME/run" "$name"
+    name_dir_rm "$ANFS_PMM_STATE_HOME/run" "$name"
     mach_gone_if_rm "$name"
     return 0
   fi
-  "${QEMU_ARGV[@]}" -daemonize -pidfile "$r/pid" || { name_dir_rm "$PMM_STATE_HOME/run" "$name"; die "qemu failed to start"; }
+  "${QEMU_ARGV[@]}" -daemonize -pidfile "$r/pid" || { name_dir_rm "$ANFS_PMM_STATE_HOME/run" "$name"; die "qemu failed to start"; }
   if [[ "$kind" == vnc ]]; then
     vnc=$(vnc_port "$sock")
     printf 'vnc://127.0.0.1:%s\n' "${vnc:-5900}" > "$r/screen"
@@ -508,15 +508,15 @@ _up_qemu() {
     return 0
   fi
   echo "Started $name ($arch, $(qemu_accel "$arch")); waiting for ssh${host:+ at $host}"
-  PMM_SSH_HOST="${host:-127.0.0.1}" wait_ssh "$sshkey" "$port" "$user" "$PMM_SSH_TIMEOUT" "$(cat "$r/pid")" ||
+  _PMM_SSH_HOST="${host:-127.0.0.1}" wait_ssh "$sshkey" "$port" "$user" "$ANFS_PMM_SSH_TIMEOUT" "$(cat "$r/pid")" ||
     die "no ssh; see $(tilde "$slog") (pmm logs $name)"
   for p in "${!SHARE_TAGS[@]}"; do
     tag="${SHARE_TAGS[$p]}" guest="${SHARE_GUESTS[$p]}"
-    PMM_SSH_HOST="${host:-127.0.0.1}" pmm_ssh "$sshkey" "$port" "$user" "sudo -n mkdir -p $(shq "$guest") && sudo -n mount -t 9p -o trans=virtio,version=9p2000.L,msize=512000 $tag $(shq "$guest")" ||
+    _PMM_SSH_HOST="${host:-127.0.0.1}" pmm_ssh "$sshkey" "$port" "$user" "sudo -n mkdir -p $(shq "$guest") && sudo -n mount -t 9p -o trans=virtio,version=9p2000.L,msize=512000 $tag $(shq "$guest")" ||
       warn "could not mount the volume $tag at $guest"
   done
   # a seeded first boot is done when up returns: user_data has run (or failed, said here)
-  [[ -z "$seed" ]] || PMM_SSH_HOST="${host:-127.0.0.1}" seed_wait "$name" "$sshkey" "$port" "$user"
+  [[ -z "$seed" ]] || _PMM_SSH_HOST="${host:-127.0.0.1}" seed_wait "$name" "$sshkey" "$port" "$user"
   ssh_config_write
   if [[ -n "$host" ]]; then echo "$name is up: pmm shell $name  (ssh $user@$host -i $(tilde "$sshkey"))"
   else echo "$name is up: pmm shell $name  (ssh -p $port $user@127.0.0.1 -i $(tilde "$sshkey"))"
@@ -553,7 +553,7 @@ _up_tart() {
     window) echo window > "$r/screen" ;;
     vnc) printf 'vnc://%s\n' "$ip" > "$r/screen" ;;
   esac
-  _tart_wait "$PMM_SSH_TIMEOUT" _tart_ssh "$sshkey" "$ip" "$user" true || die "no ssh to $user@$ip"
+  _tart_wait "$ANFS_PMM_SSH_TIMEOUT" _tart_ssh "$sshkey" "$ip" "$user" true || die "no ssh to $user@$ip"
   # its first boot (user_data, cloudinit.sh) before the volumes: a path it makes (a synthetic
   # /src) is where they link
   TART_LOGIN=""
@@ -600,8 +600,8 @@ _mach_ssh() {
     fi
     return
   fi
-  local -x PMM_SSH_HOST
-  PMM_SSH_HOST=$(mach_ssh_host "$name")
+  local -x _PMM_SSH_HOST
+  _PMM_SSH_HOST=$(mach_ssh_host "$name")
   if [[ -n "$cmd" ]]; then
     pmm_ssh "$(cat "$r/key")" "$(cat "$r/port")" "$user" "$cmd"
   elif [[ -t 0 ]]; then
@@ -798,7 +798,7 @@ mach_delete() {
     ifaces_release "$name"
   fi
   mach_dir_rm "$name"
-  name_dir_rm "$PMM_STATE_HOME/run" "$name"
+  name_dir_rm "$ANFS_PMM_STATE_HOME/run" "$name"
   rm -rf "$(mach_log_dir "$name")"
 }
 
@@ -806,7 +806,7 @@ mach_delete() {
 
 # A machine's logs, kept after it stops (its run dir is not): what its last up wrote, and its
 # provision steps' (provision.sh)
-mach_log_dir() { echo "$PMM_STATE_HOME/logs/machine-$(mach_flat "$1")"; }
+mach_log_dir() { echo "$ANFS_PMM_STATE_HOME/logs/machine-$(mach_flat "$1")"; }
 
 # `pmm logs <machine> [-f] [-n N]`: what the machine's last up logged. qemu: the guest's serial
 # console (the boot, the kernel, getty: what the guest itself writes there). tart has no serial
@@ -894,11 +894,11 @@ _remove_plan() {
         echo "  release  $addr on $net (its reservation)"
       done < <(mach_ifaces "$name")
     fi
-    for d in "$(mdir "$name")" "$PMM_STATE_HOME/run/$name" "$(mach_log_dir "$name")"; do
+    for d in "$(mdir "$name")" "$ANFS_PMM_STATE_HOME/run/$name" "$(mach_log_dir "$name")"; do
       [[ ! -e "$d" ]] || echo "  delete   $(tilde "$d")"
     done
   done
-  for d in "$PMM_DATA_HOME"/networks/*/; do
+  for d in "$ANFS_PMM_DATA_HOME"/networks/*/; do
     [[ -f "${d}state.yml" ]] || continue
     net=$(basename "$d")
     [[ -n "$(net_state_get "$net" .project)" ]] || continue
@@ -920,11 +920,11 @@ _remove_plan() {
 cmd___relocate() {
   local f n=0 e
   # shellcheck source=/dev/null
-  source "$ANFS_LIB_DIR/files.sh"
+  source "$_ANFS_LIB_DIR/files.sh"
   # shellcheck source=/dev/null
-  source "$ANFS_LIB_DIR/link.sh"
+  source "$_ANFS_LIB_DIR/link.sh"
   # shellcheck source=/dev/null
-  source "$ANFS_LIB_DIR/rename.sh"
+  source "$_ANFS_LIB_DIR/rename.sh"
   anfs_relocate_args "$@" || return
   e="$ANFS_RN_PATHS"
   $RN_IDS && e="(select(has(\"image\")) | .image | select(tag == \"!!str\")) |= $ANFS_RN_ID | $ANFS_RN_PATHS"
@@ -932,7 +932,7 @@ cmd___relocate() {
     anfs_relocate_edit "$f" "$e" && n=$((n + 1))
   done < <(mach_state_files)
   if (( n > 0 )); then
-    printf '%s\t%s\t%s\n' "$(anfs_display "$PMM_ORGS_HOME")/*/machines/*/state.yml" "$($RN_DRY && echo rewrite || echo rewritten)" \
+    printf '%s\t%s\t%s\n' "$(anfs_display "$_PMM_ORGS_DIR")/*/machines/*/state.yml" "$($RN_DRY && echo rewrite || echo rewritten)" \
       "$n machine$( ((n == 1)) || echo s): image $RN_OLD/... -> $RN_NEW/... (machine names stay)"
   fi
   (( ${#RN_FAILED[@]} == 0 ))

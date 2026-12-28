@@ -63,9 +63,9 @@ _doc_part_type() {
   esac
 }
 
-# The project's homes: CFG_ADR_DIR (adr/ by default), CFG_STD_DIR (standards/ by default)
+# The project's homes: _CFG_ADR_DIR (adr/ by default), _CFG_STD_DIR (standards/ by default)
 _doc_homes() {
-  DOC_ADR_DIR="${CFG_ADR_DIR:-adr}" DOC_STD_DIR="${CFG_STD_DIR:-standards}"
+  DOC_ADR_DIR="${_CFG_ADR_DIR:-adr}" DOC_STD_DIR="${_CFG_STD_DIR:-standards}"
 }
 
 # What a path's place says of it: REPLY its type ("" none), DC_ATT the item or unit it is attached
@@ -474,7 +474,7 @@ _doc_frozen() { [[ "${D_TYPE[$1]}" == adr && "${D_STATUS[$1]}" == accepted ]]; }
 
 # --- The 2.1 rules ----------------------------------------------------------------------------
 
-# The project's types and status words: CFG_TYPES (space-separated), CFG_STATUS[type]
+# The project's types and status words: _CFG_TYPES (space-separated), CFG_STATUS[type]
 # The status words of <type> into REPLY ("" none checked)
 _doc_status_words() {
   local t="$1"
@@ -505,7 +505,7 @@ _doc_ref_ok() {
 _doc_lint() {
   local p t i key a typed place known rel wt
   local -a keys=()
-  known="$FMT_DOC_TYPES ${CFG_TYPES:-}"
+  known="$FMT_DOC_TYPES ${_CFG_TYPES:-}"
   local -A named_sup=()
   for p in "${DOCS[@]}"; do
     for a in ${D_SUPERSEDES[$p]}; do named_sup[${a#./}]=1; done
@@ -968,7 +968,7 @@ _fmt_cmd_attachment_show() {
 _doc_adr_name() {
   local slug="$1" dir="$2" f base n max=0 width=3 pre=""
   _fmt_prefix
-  if [[ -n "${CFG_ADR_PATTERN:-}" && "$CFG_ADR_PATTERN" =~ ^((\[0-9\])+) ]]; then
+  if [[ -n "${_CFG_ADR_PATTERN:-}" && "$_CFG_ADR_PATTERN" =~ ^((\[0-9\])+) ]]; then
     width=$(( ${#BASH_REMATCH[1]} / 5 ))
   else
     pre="$FMT_PREFIX-"
@@ -1016,9 +1016,9 @@ _fmt_cmd_new_doc() {
   _fmt_config
   _doc_homes
   if [[ -n "$from" ]] || $dry; then
-    _fmt_in "$type" "$FMT_DOC_NEW $FMT_DOC_TOOLS ${CFG_TYPES:-}" || cli_usage_err "--type: one of $FMT_DOC_NEW $FMT_DOC_TOOLS${CFG_TYPES:+ (or of the project: $CFG_TYPES)}"
+    _fmt_in "$type" "$FMT_DOC_NEW $FMT_DOC_TOOLS ${_CFG_TYPES:-}" || cli_usage_err "--type: one of $FMT_DOC_NEW $FMT_DOC_TOOLS${_CFG_TYPES:+ (or of the project: $_CFG_TYPES)}"
   else
-    _fmt_in "$type" "$FMT_DOC_NEW ${CFG_TYPES:-}" || cli_usage_err "--type: one of $FMT_DOC_NEW${CFG_TYPES:+ (or of the project: $CFG_TYPES)} ($FMT_DOC_TOOLS: --from)"
+    _fmt_in "$type" "$FMT_DOC_NEW ${_CFG_TYPES:-}" || cli_usage_err "--type: one of $FMT_DOC_NEW${_CFG_TYPES:+ (or of the project: $_CFG_TYPES)} ($FMT_DOC_TOOLS: --from)"
   fi
   [[ -z "$unit" || -n "${U_FILE[$unit]:-}" ]] || anfs_fail_next 1 "dsm unit list" "$unit: no such unit"
   ids="${ids//,/ }"

@@ -8,8 +8,8 @@
 load not  # not <command>: core/tests/not.bash
 
 bats_require_minimum_version 1.5.0
-unset ANFS_JOB ANFS_JOB_SAID
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL "${!ANFS_NOTIFY@}" ANFS_SECRETS_CMD AI_AGENT $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # every run is env -i besides
+unset ANFS_JOB _ANFS_JOB_SAID
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR "${!ANFS_NOTIFY@}" ANFS_SECRETS_CMD AI_AGENT $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # every run is env -i besides
 
 # RFC 8291 section 5 and appendix A
 RFC_UA_PUBLIC=BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4
@@ -44,7 +44,7 @@ setup() {
   HOSTS="push.example.test"
   # shellcheck source=/dev/null
   source "$LIB/webpush.sh"
-  ANFS_WEBPUSH_OPENSSL=$(command -v openssl)
+  _ANFS_WEBPUSH_OPENSSL=$(command -v openssl)
   _wp_begin
 }
 
@@ -54,10 +54,10 @@ t() {
   local -a vars=()
   while [[ "${1:-}" == *=* ]]; do vars+=("$1"); shift; done
   cd "$HOME"
-  run --separate-stderr env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:$HOME/.local/bin:$SYS" TMPDIR="$T" \
+  run --separate-stderr env -i _ANFS_MACHINE_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:$HOME/.local/bin:$SYS" TMPDIR="$T" \
     XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$STATE" \
     XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run" ANFS_EVENT_LOG=off USER=tester \
-    ANFS_NOTIFY_OS=none ANFS_NOTIFY_PUSH_HOSTS="$HOSTS" \
+    _ANFS_NOTIFY_OS=none ANFS_NOTIFY_PUSH_HOSTS="$HOSTS" \
     "${vars[@]}" anfs "$@"
 }
 

@@ -18,10 +18,10 @@ post_install() {
   local c
   local -a on=()
   for c in "${_AGM_UPGRADE_CALLBACKS[@]}"; do on+=(--on "$c"); done
-  anfs_callback_register anfs "$PPM_CURRENT_PACKAGE" "agm __upgrade" "${on[@]}"
+  anfs_callback_register anfs "$_PPM_CURRENT_PACKAGE" "agm __upgrade" "${on[@]}"
   # agm's projection of the spaces' coordinators and routes (anfs-1e99h Q5): published again
   # when wsm installs or removes a space, and now (quietly: nothing without the bus)
-  anfs_callback_register wsm "$PPM_CURRENT_PACKAGE" "agm __routes" --on space.installed --on space.removed
+  anfs_callback_register wsm "$_PPM_CURRENT_PACKAGE" "agm __routes" --on space.installed --on space.removed
   agm __routes
   agm __watch_install || ppm_fail "anfs/agm: its session watch service could not be loaded"
 }
@@ -29,6 +29,6 @@ post_install() {
 post_remove() {
   # a reinstall only re-links: post_install writes it again
   ${keep_tracker:-false} || agm __watch_uninstall
-  anfs_callback_unregister anfs "$PPM_CURRENT_PACKAGE"
-  anfs_callback_unregister wsm "$PPM_CURRENT_PACKAGE"
+  anfs_callback_unregister anfs "$_PPM_CURRENT_PACKAGE"
+  anfs_callback_unregister wsm "$_PPM_CURRENT_PACKAGE"
 }

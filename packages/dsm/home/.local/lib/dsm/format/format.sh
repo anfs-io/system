@@ -336,8 +336,8 @@ _fmt_git_repo() {
   top=$(git -C "$FMT_SRC" rev-parse --show-toplevel 2>/dev/null) ||
     anfs_fail_next 1 "dsm store show" "$(anfs_display "$FMT_SRC"): the store is in no git repository"
   top=$(cd -P "$top" && pwd -P)
-  ANFS_GIT_DIR="$top" ANFS_GIT_LABEL="${P_SID[$FMT_PI]}" ANFS_GIT_PREFIX=""
-  [[ "$FMT_SRC" == "$top" ]] || ANFS_GIT_PREFIX="${FMT_SRC#"$top"/}/"
+  ANFS_GIT_DIR="$top" ANFS_GIT_LABEL="${P_SID[$FMT_PI]}" _ANFS_GIT_PREFIX=""
+  [[ "$FMT_SRC" == "$top" ]] || _ANFS_GIT_PREFIX="${FMT_SRC#"$top"/}/"
   [[ "$sub" == history_show && -n "$commit" ]] || return 0
   git -C "$top" rev-parse -q --verify "$commit^{commit}" >/dev/null 2>&1 && return 0
   IFS="$RS" read -ra repos <<< "${P_RCANON[$FMT_PI]}"
@@ -345,7 +345,7 @@ _fmt_git_repo() {
     [[ -n "$r" && -d "$r" ]] || continue
     git -C "$r" rev-parse -q --verify "$commit^{commit}" >/dev/null 2>&1 || continue
     c=$(git -C "$r" rev-parse --show-toplevel 2>/dev/null) || continue
-    ANFS_GIT_DIR="$c" ANFS_GIT_LABEL="${r##*/}" ANFS_GIT_PREFIX=".dsm-no-store/"  # not the store: no file of its is an item
+    ANFS_GIT_DIR="$c" ANFS_GIT_LABEL="${r##*/}" _ANFS_GIT_PREFIX=".dsm-no-store/"  # not the store: no file of its is an item
     return 0
   done
   return 0
@@ -469,7 +469,7 @@ _fmt_prefix() {
 # for a notice) and random characters of FMT_ALPHABET (4; 5 past 500 records, 6 past 1500: items
 # and notices together), none an item's (a file in items/ starting with it), a notice's
 # (notices/<id>.*: a store can be a docs store and the register both) nor an old name in
-# MIGRATION.md. DSM_ID_TRY (tests): the random parts to try first, space-separated
+# MIGRATION.md. _DSM_ID_TRY (tests): the random parts to try first, space-separated
 # <names...> as a YAML flow list into REPLY ([falcon, machines/09]; a name with a # quoted)
 _fmt_alias_flow() {
   local a out=""
@@ -504,7 +504,7 @@ _fmt_new_id() {
   count=$(( items + ${#files[@]} + ${FMT_NEW_COUNT:-0} ))
   (( count <= 500 )) || len=5
   (( count <= 1500 )) || len=6
-  read -ra tried <<< "${DSM_ID_TRY:-}"
+  read -ra tried <<< "${_DSM_ID_TRY:-}"
   while :; do
     if (( tries < ${#tried[@]} )); then
       id="$p-${tried[$tries]}"
@@ -689,14 +689,14 @@ _fmt_trailer_key() {
 
 # The store's settings beyond its prefix (FORMAT.md 2.6), from its settings file (_fmt_store_file):
 # CFG_PLANNED (the repos to come, space-separated), CFG_PRIO[0-4] (what each priority means),
-# CFG_ADR_DIR CFG_ADR_PATTERN (the decision records' directory and file-name glob; "" the
-# default: docs.adr, else its alias adr), CFG_STD_DIR (docs.standard.dir), CFG_TYPES (docs.types:
+# _CFG_ADR_DIR _CFG_ADR_PATTERN (the decision records' directory and file-name glob; "" the
+# default: docs.adr, else its alias adr), _CFG_STD_DIR (docs.standard.dir), _CFG_TYPES (docs.types:
 # the project's own document types), CFG_STATUS[type] (docs.status: its words for a type),
-# CFG_HOME[type] (docs.<type>.dir: a home for a project's own type), CFG_ERR (what is wrong in them: RS-joined lines "<key> <why>")
+# CFG_HOME[type] (docs.<type>.dir: a home for a project's own type), _CFG_ERR (what is wrong in them: RS-joined lines "<key> <why>")
 _fmt_config() {
   local kind a b json
-  CFG_PLANNED="" CFG_ADR_DIR="" CFG_ADR_PATTERN="" CFG_STD_DIR="" CFG_TYPES="" CFG_ERR=""
-  CFG_GLOSS_VOCAB="" CFG_GLOSS_CONSUMERS=""
+  CFG_PLANNED="" _CFG_ADR_DIR="" _CFG_ADR_PATTERN="" _CFG_STD_DIR="" _CFG_TYPES="" _CFG_ERR=""
+  CFG_GLOSS_VOCAB="" _CFG_GLOSS_CONSUMERS=""
   declare -gA CFG_PRIO=() CFG_STATUS=() CFG_HOME=()
   _fmt_store_file || return 0
   json=$(yq -o=json -I=0 '.' "$FMT_SRC/$REPLY" 2>/dev/null) || return 0
@@ -705,15 +705,15 @@ _fmt_config() {
     case "$kind" in
       Q) CFG_PLANNED+="${CFG_PLANNED:+ }$a" ;;
       P) CFG_PRIO[$a]="$b" ;;
-      D) CFG_ADR_DIR="$a" ;;
-      G) CFG_ADR_PATTERN="$a" ;;
-      S) CFG_STD_DIR="$a" ;;
-      T) CFG_TYPES+="${CFG_TYPES:+ }$a" ;;
+      D) _CFG_ADR_DIR="$a" ;;
+      G) _CFG_ADR_PATTERN="$a" ;;
+      S) _CFG_STD_DIR="$a" ;;
+      T) _CFG_TYPES+="${_CFG_TYPES:+ }$a" ;;
       W) CFG_STATUS[$a]="$b" ;;
       H) CFG_HOME[$a]="$b" ;;
       V) CFG_GLOSS_VOCAB="$a" ;;
-      C) CFG_GLOSS_CONSUMERS="$a" ;;
-      E) CFG_ERR+="${CFG_ERR:+$RS}$a $b" ;;
+      C) _CFG_GLOSS_CONSUMERS="$a" ;;
+      E) _CFG_ERR+="${_CFG_ERR:+$RS}$a $b" ;;
     esac
   done < <(jq -r '
     if type != "object" then empty else
@@ -780,13 +780,13 @@ _fmt_in() { [[ " $2 " == *" $1 "* ]]; }
 
 # A record's page in the anfs ui into REPLY: item <id>, notice <id> (FORMAT.md 2.12), unit <unit>, or doc <path> (relative to
 # the source; an item's own file is its item's page, a unit's file its unit's). Empty when
-# DSM_UI_URL is. The routes are the ui plugin's (ui/plugin.rb's path declarations), the mapping
+# ANFS_DSM_UI_URL is. The routes are the ui plugin's (ui/plugin.rb's path declarations), the mapping
 # FORMAT.md 2.9.7's: change them together. The page is at the store's space's path (_fmt_ui_base):
 # the path names the store, no link names it (no query)
 _fmt_url() {
   local kind="$1" ref="$2" base q=""
   REPLY=""
-  [[ -n "${DSM_UI_URL:-}" ]] || return 0
+  [[ -n "${ANFS_DSM_UI_URL:-}" ]] || return 0
   _fmt_ui_base "${FMT_PI:-}"; base="$REPLY"
   REPLY=""
   if [[ "$kind" == doc ]]; then
@@ -802,7 +802,7 @@ _fmt_url() {
   esac
 }
 
-# Where a project's pages are in the anfs ui, into REPLY: DSM_UI_URL, then its space's path
+# Where a project's pages are in the anfs ui, into REPLY: ANFS_DSM_UI_URL, then its space's path
 # (anfs-r569a: /<org>/<space path>, the space whose docs store it is, P_SPACE; the ui knows the
 # store from the path, so no link names one), else its organisation's (/<org>: the first segment of
 # its wsm repository id <space>/<path>), else Admin's (/admin: anfs-ky0g6). One store a space: a
@@ -810,7 +810,7 @@ _fmt_url() {
 # Usage: _fmt_ui_base <the project's index, or empty>
 _fmt_ui_base() {
   local i="$1" sid="" space=""
-  REPLY="${DSM_UI_URL%/}"
+  REPLY="${ANFS_DSM_UI_URL%/}"
   if [[ -n "$i" ]]; then sid="${P_SID[$i]:-}" space="${P_SPACE[$i]:-}"; fi
   [[ "$space" != "-" ]] || space=""
   if [[ "$sid" == */* && -n "$space" ]]; then
@@ -824,8 +824,8 @@ _fmt_ui_base() {
 
 # dsm show --url: the link alone, or why there is none
 _fmt_url_only() {
-  [[ -n "${DSM_UI_URL:-}" ]] ||
-    anfs_fail_next 69 "dsm config set DSM_UI_URL=<the ui's address>" "no ui address here: DSM_UI_URL is empty"
+  [[ -n "${ANFS_DSM_UI_URL:-}" ]] ||
+    anfs_fail_next 69 "dsm config set ANFS_DSM_UI_URL=<the ui's address>" "no ui address here: ANFS_DSM_UI_URL is empty"
   printf '%s\n' "$1"
 }
 
@@ -943,9 +943,9 @@ _fmt_lint() {
   # a register only (anfs-4ysxi): what a register holds, its notices, and nothing else
   if _fmt_register_only; then
     # shellcheck source=/dev/null
-    declare -F _fmt_lint_qa >/dev/null || source "$DSM_LIB/format/qa.sh"
+    declare -F _fmt_lint_qa >/dev/null || source "$ANFS_DSM_LIB_HOME/format/qa.sh"
     # shellcheck source=/dev/null
-    declare -F _fmt_lint_notices >/dev/null || source "$DSM_LIB/format/notice.sh"
+    declare -F _fmt_lint_notices >/dev/null || source "$ANFS_DSM_LIB_HOME/format/notice.sh"
     _fmt_lint_notices
     return 0
   fi
@@ -1002,16 +1002,16 @@ _fmt_lint() {
   # the items' questions (FORMAT.md 2.10: items/<id>.qa.yml; format/qa.sh)
   if compgen -G "$FMT_SRC/items/*.qa.yml" >/dev/null; then
     # shellcheck source=/dev/null
-    declare -F _fmt_lint_qa >/dev/null || source "$DSM_LIB/format/qa.sh"
+    declare -F _fmt_lint_qa >/dev/null || source "$ANFS_DSM_LIB_HOME/format/qa.sh"
     _fmt_lint_qa
   fi
 
   # the register's notices and their responses (FORMAT.md 2.12: notices/; format/notice.sh)
   if [[ -d "$FMT_SRC/notices" ]]; then
     # shellcheck source=/dev/null
-    declare -F _fmt_lint_qa >/dev/null || source "$DSM_LIB/format/qa.sh"
+    declare -F _fmt_lint_qa >/dev/null || source "$ANFS_DSM_LIB_HOME/format/qa.sh"
     # shellcheck source=/dev/null
-    declare -F _fmt_lint_notices >/dev/null || source "$DSM_LIB/format/notice.sh"
+    declare -F _fmt_lint_notices >/dev/null || source "$ANFS_DSM_LIB_HOME/format/notice.sh"
     _fmt_lint_notices
   fi
 
@@ -1023,7 +1023,7 @@ _fmt_lint() {
 
   # the glossaries (FORMAT.md 2.13; glossary.sh): their shape, and the words they avoid
   # shellcheck source=/dev/null
-  declare -F _gl_lint >/dev/null || source "$DSM_LIB/format/glossary.sh"
+  declare -F _gl_lint >/dev/null || source "$ANFS_DSM_LIB_HOME/format/glossary.sh"
 
   # git: ids never change, and done is merged
   _fmt_lint_git
@@ -1071,9 +1071,9 @@ _fmt_lint_config() {
   _fmt_store_file || return 0
   cf="$REPLY"
   _fmt_config
-  if [[ -n "$CFG_ERR" ]]; then
+  if [[ -n "$_CFG_ERR" ]]; then
     local -a es
-    IFS="$RS" read -ra es <<< "$CFG_ERR"
+    IFS="$RS" read -ra es <<< "$_CFG_ERR"
     for e in "${es[@]}"; do
       n=$(grep -n -m1 -E "^${e%% *}:" "$FMT_SRC/$cf" 2>/dev/null) && n="${n%%:*}" || n=0
       _lint "$cf" "$n" project error "${e%% *}: ${e#* }"
@@ -1088,18 +1088,18 @@ _fmt_lint_config() {
       _lint "$cf" "$n" project warning "planned: $e is a repo anfs knows now: move it to its space (a source as {source: <org>/<label>})"
     done
   fi
-  [[ -n "$CFG_ADR_DIR" ]] || return 0
-  if [[ ! -d "$FMT_SRC/$CFG_ADR_DIR" ]]; then
-    _lint "$cf" 0 adr error "adr.dir: $CFG_ADR_DIR is no directory of the source"
+  [[ -n "$_CFG_ADR_DIR" ]] || return 0
+  if [[ ! -d "$FMT_SRC/$_CFG_ADR_DIR" ]]; then
+    _lint "$cf" 0 adr error "adr.dir: $_CFG_ADR_DIR is no directory of the source"
     return 0
   fi
-  [[ -n "$CFG_ADR_PATTERN" ]] || return 0
+  [[ -n "$_CFG_ADR_PATTERN" ]] || return 0
   shopt -s nullglob
-  for f in "$FMT_SRC/$CFG_ADR_DIR"/*.md; do
+  for f in "$FMT_SRC/$_CFG_ADR_DIR"/*.md; do
     base="${f##*/}"
     # shellcheck disable=SC2053 # the pattern is a glob
-    [[ "$base" == $CFG_ADR_PATTERN || "${base,,}" == readme.md || "${base,,}" == index.md ]] ||
-      _lint "$CFG_ADR_DIR/$base" 0 adr warning "not named as adr.pattern says ($CFG_ADR_PATTERN)"
+    [[ "$base" == $_CFG_ADR_PATTERN || "${base,,}" == readme.md || "${base,,}" == index.md ]] ||
+      _lint "$_CFG_ADR_DIR/$base" 0 adr warning "not named as adr.pattern says ($_CFG_ADR_PATTERN)"
   done
   shopt -u nullglob
 }

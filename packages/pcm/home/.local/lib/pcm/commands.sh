@@ -87,7 +87,7 @@ resource (a host-run app), as up runs it for a dependent: starts the service
 if it is not running, waits for it to be healthy; settings are key=value args.
 Prints the hook's KEY=VALUE lines (secrets: never logged); --json, an object.
 -n prints the plan (up's, when it is not running) and runs no hook" \
-  --opt "--as NAME: PCM_DEPENDENT, who it is for (default: external)" \
+  --opt "--as NAME: ANFS_PCM_DEPENDENT, who it is for (default: external)" \
   --opt "-n --dry-run: Print the plan: its start, if needed, and the hook; change nothing" \
   --arg "container" --arg "[setting...]" --changes
 cli_cmd "container unbind" "Run a service's unbind hook for that consumer
@@ -95,7 +95,7 @@ cli_cmd "container unbind" "Run a service's unbind hook for that consumer
 Run the service's unbind hook for that consumer, with the
 same settings; a service that is not running is not started (what
 it bound is left in place, exit 1). -n prints the hook it would run" \
-  --opt "--as NAME: PCM_DEPENDENT, who it was for (default: external)" \
+  --opt "--as NAME: ANFS_PCM_DEPENDENT, who it was for (default: external)" \
   --opt "-n --dry-run: Print the hook it would run; change nothing" \
   --arg "container" --arg "[setting...]" --changes
 cli_cmd "container ps" "Running containers: CONTAINER STATUS SERVICE IMAGE PORTS FROM
@@ -169,14 +169,14 @@ cli_cmd "container upgrade" "Upgrade a container's image, carrying its data over
 
 Upgrade a container to a newer image tag: the newest its dependents'
 container.yml requires: allows (--to: that one). Pulls it, stops the
-service, backs up its volume (\$PCM_DATA_HOME/upgrades/<name>/), pins the
+service, backs up its volume (\$ANFS_PCM_DATA_HOME/upgrades/<name>/), pins the
 tag in its local.env, runs its upgrade hook (the data migration; a new
 major needs one), starts it and waits healthy; on a failure, restores the
 backup and the old pin. Refused while a dependent runs. One container.
 -n changes nothing: a row per image tag of each named (none: every one),
 from its registry: STATUS current, minor, major, blocked or unknown;
 SUPPORT its release line's at endoflife.date (supported, ended, unknown),
-kept in \$PCM_STATE_HOME/outdated.json for pcm validate; with one
+kept in \$ANFS_PCM_STATE_HOME/outdated.json for pcm validate; with one
 container, its upgrade_check's steps too" \
   --opt "-n --dry-run: Print the plan: each image tag's row (and one container's steps); change nothing" \
   --opt "-y --yes: Do not ask before stopping and upgrading it" \
@@ -231,5 +231,5 @@ nothing" --opt "-n --dry-run: Print what goes; change nothing" \
 anfs_config_declare
 # core's git group: git diff's rows are what each container needs here (git.sh)
 CLI_GIT_DIFF_TABLE="CONTAINER:container STATUS:status NOTE:note :files#"
-ANFS_GIT_NONE="running container"
+_ANFS_GIT_NONE="running container"
 cli_standard

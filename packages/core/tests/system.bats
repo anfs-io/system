@@ -8,8 +8,8 @@ load not
 load distro
 load kinds
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
 
 bats_require_minimum_version 1.5.0
 
@@ -29,8 +29,8 @@ setup() {
   for t in launchctl systemctl; do printf '#!/bin/sh\necho "%s $*" >> "%s/svc.calls"\n' "$t" "$BATS_TEST_TMPDIR" > "$tools/$t"; chmod +x "$tools/$t"; done
   export PATH="$tools:/usr/bin:/bin:/usr/sbin:/sbin"
   unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ANFS_JSON
-  unset PPM_STATE_HOME PCM_STATE_HOME PMM_STATE_HOME PSM_STATE_HOME WSM_STATE_HOME ANFS_STATE_HOME
-  export ANFS_LOG=off ANFS_TABLE=tsv GIT_CONFIG_NOSYSTEM=1 ST LOG
+  unset ANFS_PPM_STATE_HOME ANFS_PCM_STATE_HOME ANFS_PMM_STATE_HOME ANFS_PSM_STATE_HOME ANFS_WSM_STATE_HOME ANFS_STATE_HOME
+  export ANFS_LOG=off _ANFS_TABLE=tsv GIT_CONFIG_NOSYSTEM=1 ST LOG
   : > "$LOG"
 
   # the organisation lgat (sources/lgat/anfs) in this machine's list; the tool's own list's
@@ -38,7 +38,7 @@ setup() {
   # source's origin is its own directory: used where it is, never cloned or pulled
   printf 'organizations:\n  lgat:\n    resolve: auto\n    sources:\n      anfs: {origin: "%s"}\n' "$SOURCES/lgat/anfs" > "$HOME/.config/anfs/machine.yml"
   printf 'organizations:\n  anfs:\n    resolve: auto\n    sources:\n      anfs: {origin: "%s"}\n      kernel: {origin: "%s"}\n' "$SOURCES/anfs/anfs" "$SOURCES/anfs/kernel" > "$BATS_TEST_TMPDIR/default.yml"
-  export ANFS_MACHINE_DEFAULT="$BATS_TEST_TMPDIR/default.yml"
+  export _ANFS_MACHINE_DEFAULT="$BATS_TEST_TMPDIR/default.yml"
   mkdir -p "$SOURCES/lgat/anfs/packages" "$SOURCES/anfs/anfs" "$SOURCES/anfs/kernel/packages" "$SOURCES/anfs/kernel/stacks/system"
   # the real manifest
   cp "$REPO/stacks/system/stack.yml" "$SOURCES/anfs/kernel/stacks/system/stack.yml"
@@ -160,8 +160,8 @@ at() { grep -n -m1 -- "$1" "$LOG" | cut -d: -f1; }
   local stub="$BATS_TEST_TMPDIR/distro-bin"
   mkdir -p "$stub"
   for t in anfs ppm stm; do printf '#!/bin/sh\necho "%s $*" >> "%s"\n' "$t" "$LOG" > "$stub/$t"; chmod +x "$stub/$t"; done
-  run bash -c 'source "$1/distro/lib/anfs/paths.sh"; source "$ANFS_LIB_DIR/log.sh"; source "$ANFS_LIB_DIR/setup.sh"
-    ANFS_DISTRO_BIN="$2"; _setup_toolkit anfs/ruby anfs/git' _ "$REPO" "$stub"
+  run bash -c 'source "$1/distro/lib/anfs/paths.sh"; source "$_ANFS_LIB_DIR/log.sh"; source "$_ANFS_LIB_DIR/setup.sh"
+    _ANFS_DISTRO_BIN="$2"; _setup_toolkit anfs/ruby anfs/git' _ "$REPO" "$stub"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   run cat "$LOG"
   [ "${lines[0]}" = "stm install system -y" ]
@@ -298,7 +298,7 @@ exit 1
   linger_stubs
   echo yes > "$ST/linger"; echo allow > "$ST/polkit"
   printf 'enabled\t1766000000\tloginctl\n' > "$HOME/.local/state/anfs/linger"
-  ANFS_SERVICE_OS=linux run "$ANFS" implode -y </dev/null
+  _ANFS_SERVICE_OS=linux run "$ANFS" implode -y </dev/null
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   [[ "$output" == *"systemd's linger: off, as anfs turned it on"* ]] || { echo "$output"; false; }
   [[ "$output" == *"linger disabled: anfs had turned it on"* ]] || { echo "$output"; false; }
@@ -310,13 +310,13 @@ exit 1
 @test "implode: linger on before anfs (no record, or not anfs's) is left on; macOS never asks" {
   linger_stubs
   echo yes > "$ST/linger"; echo allow > "$ST/polkit"
-  ANFS_SERVICE_OS=linux run "$ANFS" implode -y </dev/null
+  _ANFS_SERVICE_OS=linux run "$ANFS" implode -y </dev/null
   [ "$status" -eq 0 ]
   [[ "$output" != *"linger"* ]] || { echo "$output"; false; }
   [ ! -e "$ST/linger.log" ]
   mkdir -p "$HOME/.local/state/anfs"
   printf 'enabled\t1766000000\tloginctl\n' > "$HOME/.local/state/anfs/linger"
-  ANFS_SERVICE_OS=macos run "$ANFS" implode -y </dev/null
+  _ANFS_SERVICE_OS=macos run "$ANFS" implode -y </dev/null
   [ "$status" -eq 0 ]
   [[ "$output" != *"linger"* ]] || { echo "$output"; false; }
   [ ! -e "$ST/linger.log" ]

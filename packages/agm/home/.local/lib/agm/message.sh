@@ -39,13 +39,13 @@
 # an answer and an ask are events on the bus (anfs-1e99h): message.answered (kind approval or
 # unhandled) and message.sent (kind approval), written into the event log (anfs_event_log
 # --strict), which anfsd ships and acts on (only its host's lines that no run wrote). A note is
-# agm's own: $AGM_STATE_HOME/messages/<id>.json, its answer <id>.answer.json (made exclusively),
+# agm's own: $ANFS_AGM_STATE_HOME/messages/<id>.json, its answer <id>.answer.json (made exclusively),
 # and message.sent and message.answered in the recipient space's log.
 #
 # An id is a message's id or its last 8 characters. Sourced by agm after lib/agm/anfsd.sh and
 # headless.sh (_ag_anfsd, _agm_headless_create, _agm_headless_logs).
 
-AGM_MESSAGES_HOME="$AGM_STATE_HOME/messages"
+AGM_MESSAGES_HOME="$ANFS_AGM_STATE_HOME/messages"
 # A note's text: at most this many bytes (its record is agm's; the event carries its first line)
 AGM_MESSAGE_MAX=65536
 
@@ -171,8 +171,8 @@ _am_space() {
   else
     anfs_event_space_at "$PWD" || cli_usage_err "no space at . (give a SPACE, or --to person for the person's)"
   fi
-  [[ -n "$ANFS_EV_SID" ]] || anfs_fail_next 1 "wsm id create ${ANFS_EV_SPATH:-<space>}" "the space ${ANFS_EV_SPATH:-${name:-at .}} has no id: it has no messages"
-  AM_SID="$ANFS_EV_SID" AM_SPATH="$ANFS_EV_SPATH"
+  [[ -n "$_ANFS_EV_SID" ]] || anfs_fail_next 1 "wsm id create ${_ANFS_EV_SPATH:-<space>}" "the space ${_ANFS_EV_SPATH:-${name:-at .}} has no id: it has no messages"
+  AM_SID="$_ANFS_EV_SID" AM_SPATH="$_ANFS_EV_SPATH"
 }
 
 # Who answers or sends: the actor as the events record them (the session), into AM_ACTOR
@@ -230,11 +230,11 @@ _am_find() {
 # the rows alone
 _am_table() {
   local out n=0
-  if anfs_json_on || ! [[ "${ANFS_TABLE:-}" == aligned || ( -z "${ANFS_TABLE:-}" && -t 1 ) ]]; then
+  if anfs_json_on || ! [[ "${_ANFS_TABLE:-}" == aligned || ( -z "${_ANFS_TABLE:-}" && -t 1 ) ]]; then
     anfs_table
     return
   fi
-  out=$(ANFS_TABLE=aligned anfs_table) || return
+  out=$(_ANFS_TABLE=aligned anfs_table) || return
   if [[ -n "$out" ]]; then
     printf '%s\n' "$out"
     n=$(( $(wc -l <<< "$out") - 1 ))
@@ -688,10 +688,10 @@ cmd_message_send() {
   [[ -n "${text//[[:space:]]/}" ]] || cli_usage_err "no text: agm message send --to SPACE <text...> (- reads stdin)"
   (( $(LC_ALL=C; printf '%s' "${#text}") <= AGM_MESSAGE_MAX )) || anfs_fail 64 "the text is over $AGM_MESSAGE_MAX bytes"
   anfs_event_space_named "$to" || anfs_fail_next 2 "wsm ls" "no space $to"
-  [[ -n "$ANFS_EV_SID" ]] || anfs_fail_next 1 "wsm id create $to" "the space $to has no id: it cannot be sent to"
-  local tid="$ANFS_EV_SID" tpath="$ANFS_EV_SPATH" fs="" id us ms j first
+  [[ -n "$_ANFS_EV_SID" ]] || anfs_fail_next 1 "wsm id create $to" "the space $to has no id: it cannot be sent to"
+  local tid="$_ANFS_EV_SID" tpath="$_ANFS_EV_SPATH" fs="" id us ms j first
   _am_who
-  if anfs_event_space_at "$PWD"; then fs="$ANFS_EV_SPATH"; fi
+  if anfs_event_space_at "$PWD"; then fs="$_ANFS_EV_SPATH"; fi
   us="${EPOCHREALTIME//[!0-9]/}"; ms=$(( 10#$us / 1000 ))
   anfs_uuid7 "$ms"; id="$REPLY"
   _am_now
@@ -739,7 +739,7 @@ _am_ask() {
   us="${EPOCHREALTIME//[!0-9]/}"; ms=$(( 10#$us / 1000 ))
   anfs_uuid7 "$ms"; id="$REPLY"
   local -a at=(--machine)
-  if anfs_event_space_at "$PWD" && [[ -n "$ANFS_EV_SID" ]]; then at=(--at "$PWD"); fi
+  if anfs_event_space_at "$PWD" && [[ -n "$_ANFS_EV_SID" ]]; then at=(--at "$PWD"); fi
   anfs_event_log --strict "${at[@]}" message.sent "$id" kind=approval "step=$step" "job=$job" "job_dir=$dir" ${repos:+"repos=$repos"} ||
     anfs_fail 1 "the ask not written ($ANFS_EVENT_WHY): nothing asked"
   if anfs_json_on; then anfs_result id "$id" step "$step" job "$job" status sent

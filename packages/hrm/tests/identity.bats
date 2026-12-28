@@ -46,7 +46,7 @@ setup() { hrm_setup; }
   [ "$status" -eq 0 ]
 }
 
-@test "whoami: HRM_ME, else git's user.email" {
+@test "whoami: ANFS_HRM_ME, else git's user.email" {
   run hrm show
   [ "$status" -eq 1 ]
   [[ "$output" == *"no identity to go by"* ]]
@@ -55,9 +55,9 @@ setup() { hrm_setup; }
   [ "$status" -eq 0 ]
   [ "$(jq_ '.handle')" = asmith ]
   [ "$(jq_ '.identity')" = alex@example.com ]
-  HRM_ME=github:janedoe run hrm show --json
+  ANFS_HRM_ME=github:janedoe run hrm show --json
   [ "$(jq_ '.handle')" = jdoe ]
-  HRM_ME=nobody run hrm show
+  ANFS_HRM_ME=nobody run hrm show
   [ "$status" -eq 1 ]
-  [[ "$output" == *"(HRM_ME)"* ]]
+  [[ "$output" == *"(ANFS_HRM_ME)"* ]]
 }

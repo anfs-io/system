@@ -20,7 +20,7 @@
 # (ppm_installed_newer), a watched path changes (a pull: a changed declaration, a new package), or
 # this library is newer than the cache. No hook: any process that logs an event has it, the runs
 # anfsd starts too. Sourced by events.sh on its first detection; nothing but functions and
-# variables. Needs ANFS_STATE_HOME, ANFS_SOURCES_HOME and ANFS_DISTRO_BIN (paths.sh), else XDG's
+# variables. Needs ANFS_STATE_HOME, _ANFS_SOURCES_DIR and _ANFS_DISTRO_BIN (paths.sh), else XDG's
 # defaults and no declarations.
 #
 #   anfs_actors_load       once a process: ANFS_ACTOR_KINDS (ppm's order: by organisation, then
@@ -105,9 +105,9 @@ _ANFS_ACTORS_EXPR='([.[] | select((.dir // "") != "") | .dir | (. + "/package.ym
     | select((.[0] | test("^[a-z][a-z0-9-]*$")) and (.[1] | test("^[A-Za-z_][A-Za-z0-9_]*$"))
         and (.[2] | test("^(-|[A-Za-z_][A-Za-z0-9_]*)$"))) | join(" "))'
 _anfs_actors_build() {
-  local cache="$1" json="[]" d home="${ANFS_SOURCES_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/anfs/sources}"
+  local cache="$1" json="[]" d home="${_ANFS_SOURCES_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/anfs/sources}"
   local -a watch=()
-  [[ -x "${ANFS_DISTRO_BIN:-}/ppm" ]] || return 1
+  [[ -x "${_ANFS_DISTRO_BIN:-}/ppm" ]] || return 1
   # every checkout's packages/, the checkout when it has none (a package a pull adds: a harness
   # new to that source). No checkout: no package to list (ppm's run is never needed), the sources'
   # folder watched; no folder either: no cache, asked again on the next event (no process)
@@ -121,7 +121,7 @@ _anfs_actors_build() {
     watch=("$home")
   else
     json=$(_ANFS_ACTORS_BUILDING=1 ANFS_LOG=off ANFS_EVENT_LOG=off ANFS_JSON= ANFS_SCOPE=all \
-      "$ANFS_DISTRO_BIN/ppm" list --all --meta actor --json </dev/null 2>/dev/null) || json=""
+      "$_ANFS_DISTRO_BIN/ppm" list --all --meta actor --json </dev/null 2>/dev/null) || json=""
     [[ "$json" == *[![:space:]]* ]] || json="[]"
   fi
   mkdir -p "${cache%/*}" 2>/dev/null || return 1

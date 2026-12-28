@@ -25,8 +25,8 @@ cxm_setup() {
   ln -s "$CPKG/home/.local/bin/cxm" "$HOME/.local/bin/cxm"
   mkdir -p "$HOME/.config/anfs/tools/cxm"
   ln -s "$CPKG/home/.config/anfs/tools/cxm/cxm.env" "$HOME/.config/anfs/tools/cxm/cxm.env"
-  unset "${!CXM_@}"
-  export CXM_NOW="$RSM_NOW"
+  unset "${!ANFS_CXM_@}"
+  export _CXM_NOW="$_RSM_NOW"
   CXM="$HOME/.local/bin/cxm"
   case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) export PATH="$HOME/.local/bin:$PATH" ;; esac
 }

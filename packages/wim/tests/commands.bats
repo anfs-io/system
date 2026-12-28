@@ -20,7 +20,7 @@ item() { file "docs/items/$1.md" "---\ntype: item\n$2---\n\n${3:-}"; }
 
 setup() {
   wim_setup
-  export TZ=UTC DSM_NOW=1797292800   # 2026-12-15 08:00 UTC
+  export TZ=UTC _DSM_NOW=1797292800   # 2026-12-15 08:00 UTC
   repo code
   git init -q -b main "$HOME/docs"
   file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
@@ -37,7 +37,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
 
 @test "create --body --alias --field --commit: its text, names and fields; one commit with the trailer and the unit's list; an alias another item has is refused" {
   printf 'Filed by a tool.\n\n### What happened\n\nIt broke.\n' > "$BATS_TEST_TMPDIR/body.md"
-  DSM_AGENT=process:anfs-bug DSM_ALIAS_TRY=falcon run wim create --json --kind bug --state ready --unit alpha --alias r-20261215-2 \
+  DSM_AGENT=process:anfs-bug _DSM_ALIAS_TRY=falcon run wim create --json --kind bug --state ready --unit alpha --alias r-20261215-2 \
     --field priority=1 --field tags=a,b --field created=2026-12-14 --body - --commit --trailer "Generated-By: a test" \
     'ppm: it broke, "quoted"' < "$BATS_TEST_TMPDIR/body.md"
   [ "$status" -eq 0 ]

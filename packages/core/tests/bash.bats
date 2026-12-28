@@ -6,8 +6,8 @@
 #
 # The re-exec cases need a bash below the floor, which is macOS's /bin/bash; elsewhere they skip.
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
 
 setup() {
   REPO="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
@@ -19,7 +19,7 @@ setup() {
 #!/bin/bash
 source "$LIB/bash.sh"
 declare -A floor=([met]=yes)
-printf 'bash=%s marker=%s args=' "\${BASH_VERSINFO[0]}.\${BASH_VERSINFO[1]}" "\${ANFS_BASH_REEXEC:-unset}"
+printf 'bash=%s marker=%s args=' "\${BASH_VERSINFO[0]}.\${BASH_VERSINFO[1]}" "\${_ANFS_BASH_REEXEC:-unset}"
 printf '<%s>' "\$@"
 echo
 PROBE
@@ -34,14 +34,14 @@ need_old_bash() {
 }
 
 @test "floor met: the script runs where it started, and the marker is cleared for children" {
-  ANFS_BASH_REEXEC=/stale run "$NEW" "$SCRIPT" a
+  _ANFS_BASH_REEXEC=/stale run "$NEW" "$SCRIPT" a
   [ "$status" -eq 0 ]
   [[ "$output" == *"marker=unset args=<a>"* ]]
 }
 
 @test "older bash: re-execs under one that meets the floor, arguments intact" {
   need_old_bash
-  ANFS_BASH_CANDIDATES="/nonexistent/bash:$NEW" run "$OLD" "$SCRIPT" one "two words" ""
+  _ANFS_BASH_CANDIDATES="/nonexistent/bash:$NEW" run "$OLD" "$SCRIPT" one "two words" ""
   [ "$status" -eq 0 ]
   [[ "$output" == *"marker=unset args=<one><two words><>"* ]]
   [[ "$output" != bash=3.* ]]
@@ -49,14 +49,14 @@ need_old_bash() {
 
 @test "older bash: a candidate below the floor is passed over" {
   need_old_bash
-  ANFS_BASH_CANDIDATES="$OLD:$NEW" run "$OLD" "$SCRIPT"
+  _ANFS_BASH_CANDIDATES="$OLD:$NEW" run "$OLD" "$SCRIPT"
   [ "$status" -eq 0 ]
   [[ "$output" != bash=3.* ]]
 }
 
 @test "older bash, nothing newer: exit 69 and how to get one" {
   need_old_bash
-  ANFS_BASH_CANDIDATES="$OLD" run "$OLD" "$SCRIPT"
+  _ANFS_BASH_CANDIDATES="$OLD" run "$OLD" "$SCRIPT"
   [ "$status" -eq 69 ]
   [[ "$output" == *"probe: needs bash 5.2 or newer"* ]]
   [[ "$output" == *"install"* ]]
@@ -64,7 +64,7 @@ need_old_bash() {
 
 @test "older bash after a re-exec: stops instead of looping" {
   need_old_bash
-  ANFS_BASH_REEXEC="$NEW" ANFS_BASH_CANDIDATES="$NEW" run "$OLD" "$SCRIPT"
+  _ANFS_BASH_REEXEC="$NEW" _ANFS_BASH_CANDIDATES="$NEW" run "$OLD" "$SCRIPT"
   [ "$status" -eq 69 ]
   [[ "$output" == *"still runs bash"* ]]
 }
@@ -86,7 +86,7 @@ brew_prefix() {
 @test "older bash: the re-exec puts the formula's directory first on PATH, so children meet the floor" {
   need_old_bash
   brew_prefix
-  ANFS_BASH_CANDIDATES="$BREW/bin/bash" run env PATH=/usr/bin:/bin "$OLD" "$PARENT"
+  _ANFS_BASH_CANDIDATES="$BREW/bin/bash" run env PATH=/usr/bin:/bin "$OLD" "$PARENT"
   [ "$status" -eq 0 ]
   [[ "${lines[0]}" == "path=$BREW/opt/bash/bin:/usr/bin:/bin" ]]
   [[ "${lines[1]}" != child=3.* && "${lines[1]}" == child=* ]]
@@ -123,7 +123,7 @@ brew_prefix() {
   need_old_bash
   mkdir -p "$BATS_TEST_TMPDIR/home/.local/lib"
   export ANFS_LIB="$(cd "$LIB" && pwd)"
-  HOME="$BATS_TEST_TMPDIR/home" ANFS_BASH_CANDIDATES="$NEW" run "$OLD" "$REPO/packages/wsm/home/.local/bin/wsm" --version
+  HOME="$BATS_TEST_TMPDIR/home" _ANFS_BASH_CANDIDATES="$NEW" run "$OLD" "$REPO/packages/wsm/home/.local/bin/wsm" --version
   [ "$status" -eq 0 ]
   [[ "$output" == wsm\ * ]]
 }

@@ -36,7 +36,7 @@ properties:
         title: Harness
         description: >-
           The harness whose sessions take it (agm harness ls), or none. Absent: its parent space's,
-          up to the root space's, then the machine's (AGM_COORDINATOR_HARNESS, else the installed
+          up to the root space's, then the machine's (ANFS_AGM_COORDINATOR_HARNESS, else the installed
           harness that meets the coordinate contract at the highest priority).
         type: string
         pattern: "^[a-z0-9][a-z0-9-]{0,31}$"

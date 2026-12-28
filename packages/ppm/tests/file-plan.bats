@@ -7,8 +7,8 @@
 # git's file linked into HOME, as ppm install links it).
 # Run: bats packages/ppm/tests/file-plan.bats </dev/null
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL ANFS_COMMIT ANFS_COMMIT_TRAILERS $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR ANFS_COMMIT ANFS_COMMIT_TRAILERS $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
 
 setup() {
   local pkgs
@@ -16,7 +16,7 @@ setup() {
   PPM="$pkgs/../distro/bin/ppm"
   T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
   export HOME="$T/home"
-  unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ANFS_SOURCES_HOME PPM_STATE_HOME
+  unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME _ANFS_SOURCES_DIR ANFS_PPM_STATE_HOME
   mkdir -p "$HOME/.local/lib" "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources/mine" "$HOME/.local/state/anfs/tools/ppm/installed"
   export ANFS_LIB="$(cd "$pkgs/../distro/lib/anfs" && pwd)"
   ln -s "$pkgs/../distro/lib/ppm" "$HOME/.local/lib/ppm"

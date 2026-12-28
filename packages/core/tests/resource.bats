@@ -4,8 +4,8 @@
 # Temp HOME, sources in the test's temp directory; no network.
 # Run: timeout 300 bats packages/core/tests/resource.bats </dev/null
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL AI_AGENT $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd), nor a harness's
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR AI_AGENT $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd), nor a harness's
 load not  # not <command>: tests/not.bash
 
 setup() {
@@ -13,7 +13,7 @@ setup() {
   T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
   export HOME="$T/home" ANFS_LOG=off
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$HOME/.local/state"
-  unset ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_STATE_HOME ANFS_SOURCES_HOME
+  unset ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_STATE_HOME _ANFS_SOURCES_DIR
   mkdir -p "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources"
   source "$LIB/paths.sh"
   source "$LIB/log.sh"
@@ -42,7 +42,7 @@ w() { mkdir -p "$T/srcs/$1/widgets/$2"; echo "name: $2" > "$T/srcs/$1/widgets/$2
   anfs_res_type people person.yml hrm person
   [ "${_ANFS_RES_WORD[people]} ${_ANFS_RES_TOOL[people]} ${_ANFS_RES_MARKER[people]}" = "person hrm person.yml" ]
   not anfs_res_parse gadgets top/a
-  [ "$ANFS_RES_ERR" = "not a declared resource type: 'gadgets'" ]
+  [ "$_ANFS_RES_ERR" = "not a declared resource type: 'gadgets'" ]
   run anfs_res_type "" x y
   [ "$status" -eq 64 ]
   # sourced again, the table stays
@@ -58,12 +58,12 @@ w() { mkdir -p "$T/srcs/$1/widgets/$2"; echo "name: $2" > "$T/srcs/$1/widgets/$2
   w low b
   mkdir -p "$T/srcs/low/widgets/nomarker"
   anfs_res_parse widgets top/a
-  [ "$ANFS_RES_HOW $ANFS_RES_NAME $ANFS_RES_SRC $ANFS_RES_ADDR $ANFS_RES_SHADOWED" = "link a top top/a low" ]
+  [ "$ANFS_RES_HOW $ANFS_RES_NAME $ANFS_RES_SRC $ANFS_RES_ADDR $_ANFS_RES_SHADOWED" = "link a top top/a low" ]
   [ "$ANFS_RES_DIR" = "$T/srcs/top/widgets/a" ]
   anfs_res_parse widgets a
-  [ "$ANFS_RES_ADDR $ANFS_RES_SHADOWED" = "top/a low" ]
+  [ "$ANFS_RES_ADDR $_ANFS_RES_SHADOWED" = "top/a low" ]
   anfs_res_parse widgets low/a
-  [ "$ANFS_RES_ADDR|$ANFS_RES_SHADOWED" = "low/a|" ]
+  [ "$ANFS_RES_ADDR|$_ANFS_RES_SHADOWED" = "low/a|" ]
   anfs_res_parse widgets b
   [ "$ANFS_RES_HOW $ANFS_RES_ADDR" = "link low/b" ]
   anfs_res_parse widgets owner/repo
@@ -77,15 +77,15 @@ w() { mkdir -p "$T/srcs/$1/widgets/$2"; echo "name: $2" > "$T/srcs/$1/widgets/$2
   [ "$ANFS_RES_HOW $ANFS_RES_ADDR" = "link low/b" ]
   # what names nothing, in the type's words
   not anfs_res_parse widgets org/top
-  [ "$ANFS_RES_ERR" = "org/top is the source top: name its widgets (top/<name>, or wgm install top/)" ]
+  [ "$_ANFS_RES_ERR" = "org/top is the source top: name its widgets (top/<name>, or wgm install top/)" ]
   not anfs_res_parse widgets org/top:zz
-  [ "$ANFS_RES_ERR" = "no widget 'zz' in top (the source org/top:zz names)" ]
+  [ "$_ANFS_RES_ERR" = "no widget 'zz' in top (the source org/top:zz names)" ]
   not anfs_res_parse widgets top/nope
-  [ "$ANFS_RES_ERR" = "no widget 'nope' in top" ]
+  [ "$_ANFS_RES_ERR" = "no widget 'nope' in top" ]
   not anfs_res_parse widgets nomarker
-  [ "$ANFS_RES_ERR" = "no source has a widget 'nomarker' (anfs source list)" ]
+  [ "$_ANFS_RES_ERR" = "no source has a widget 'nomarker' (anfs source list)" ]
   not anfs_res_parse widgets "a b"
-  [ "$ANFS_RES_ERR" = "not a widget address: 'a b'" ]
+  [ "$_ANFS_RES_ERR" = "not a widget address: 'a b'" ]
   not anfs_res_parse widgets ""
 }
 
@@ -94,10 +94,10 @@ w() { mkdir -p "$T/srcs/$1/widgets/$2"; echo "name: $2" > "$T/srcs/$1/widgets/$2
   w top a
   mkdir -p "$T/srcs/top/gadgets/g"
   anfs_sources gadgets
-  local before="${ANFS_SRC_KIND} ${ANFS_SRC_KDIRS[*]}"
+  local before="${_ANFS_SRC_KIND} ${ANFS_SRC_KDIRS[*]}"
   anfs_res_parse widgets a
   anfs_res_list widgets >/dev/null
-  [ "${ANFS_SRC_KIND} ${ANFS_SRC_KDIRS[*]}" = "$before" ]
+  [ "${_ANFS_SRC_KIND} ${ANFS_SRC_KDIRS[*]}" = "$before" ]
 }
 
 @test "list: every source's resources in priority order, the shadowed listed again; by source" {
@@ -173,7 +173,7 @@ w() { mkdir -p "$T/srcs/$1/widgets/$2"; echo "name: $2" > "$T/srcs/$1/widgets/$2
   [ "$status" -eq 2 ]
   CLI_OPT[by]="two words"
   not anfs_res_claim
-  [ "$ANFS_RES_ERR" = "--by takes one word (letters, digits, : / . _ @ + -), not 'two words'" ]
+  [ "$_ANFS_RES_ERR" = "--by takes one word (letters, digits, : / . _ @ + -), not 'two words'" ]
 }
 
 @test "record: put, who asks, asked addresses; unclaim keeps it while someone asks; del" {

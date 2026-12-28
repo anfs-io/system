@@ -3,7 +3,7 @@
 # own rules (wim item|unit validate --staged, the runner's for the tools whose kinds the index
 # changes), each a row of the validate group's, on stderr; a fail refuses the commit. The repos
 # use the runner (distro/lib/anfs/git-hooks) through core.hooksPath, its checkers wim's pre-commit
-# and dsm's commit-msg (ANFS_GIT_CHECKERS).
+# and dsm's commit-msg (_ANFS_GIT_CHECKERS).
 # Run: bats packages/wim/tests/hooks.bats </dev/null
 
 load helper
@@ -13,7 +13,7 @@ setup() {
   governed
   RUNNER=$(cd -P "$PKG/../../distro/lib/anfs/git-hooks" && pwd -P)
   mkdir -p "$BATS_TEST_TMPDIR/pieces"
-  export ANFS_HOOKS_PIECES="$BATS_TEST_TMPDIR/pieces" ANFS_GIT_CHECKERS="wim:pre-commit dsm:commit-msg"
+  export _ANFS_HOOKS_PIECES="$BATS_TEST_TMPDIR/pieces" _ANFS_GIT_CHECKERS="wim:pre-commit dsm:commit-msg"
   ln -s "$WIM" "$BATS_TEST_TMPDIR/bin/wim"
   ln -sfn "$DSM" "$BATS_TEST_TMPDIR/bin/dsm"
   git -C "$HOME/repo" config core.hooksPath "$RUNNER"

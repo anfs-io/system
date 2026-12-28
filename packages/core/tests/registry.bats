@@ -6,8 +6,8 @@
 load not
 load kinds
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
 
 setup() {
   LIB="$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
@@ -207,43 +207,43 @@ SH
 }
 
 # --- asking: -i -----------------------------------------------------------------------------
-# The answers are piped in; ANFS_TEST_TERMINAL=1 makes that stdin count as a terminal.
+# The answers are piped in; _ANFS_TEST_TERMINAL=1 makes that stdin count as a terminal.
 
 @test "-i asks for the arguments, then the value options, in order; answers land as if typed" {
-  ANFS_TEST_TERMINAL=1 run "$TOOL" up -i <<< $'beta\nsnap\n/a\n8080'
+  _ANFS_TEST_TERMINAL=1 run "$TOOL" up -i <<< $'beta\nsnap\n/a\n8080'
   [ "$status" -eq 0 ]
   [[ "$output" == *"<thing>: [snapshot]: Share a directory (PATH): Publish a port (PORT): args: <beta> <snap>"* ]]
   [[ "$output" != *"--fresh"* ]]
   [ "${lines[-3]}" = "interactive=true" ]
   [ "${lines[-2]}" = "p=8080" ]
   [ "${lines[-1]}" = "share=/a" ]
-  ANFS_TEST_TERMINAL=1 run "$TOOL" up -i <<< $'beta\n\n\n'
+  _ANFS_TEST_TERMINAL=1 run "$TOOL" up -i <<< $'beta\n\n\n'
   [ "$status" -eq 0 ]
   [[ "$output" == *"args: <beta>"$'\n'"interactive=true" ]]
 }
 
 @test "-i: a required argument answered empty is asked again; a ... one is split on spaces" {
-  ANFS_TEST_TERMINAL=1 run "$TOOL" up -i <<< $'\n\nbeta\n\n\n'
+  _ANFS_TEST_TERMINAL=1 run "$TOOL" up -i <<< $'\n\nbeta\n\n\n'
   [ "$status" -eq 0 ]
   [[ "$output" == *"<thing>: "*"<thing>: "*"<thing>: "*"[snapshot]: "*"args: <beta>"* ]]
-  ANFS_TEST_TERMINAL=1 run "$TOOL" remove -i <<< 'one two  three'
+  _ANFS_TEST_TERMINAL=1 run "$TOOL" remove -i <<< 'one two  three'
   [[ "$output" == *"<thing>...: args: <one> <two> <three>"* ]]
-  ANFS_TEST_TERMINAL=1 run "$TOOL" up -i < /dev/null
+  _ANFS_TEST_TERMINAL=1 run "$TOOL" up -i < /dev/null
   [ "$status" -eq 1 ]
   [[ "$output" == *"demo: nothing done" ]]
 }
 
 @test "-i shows a kind's candidates; a lone one is the default; dir and file show none" {
-  ANFS_TEST_TERMINAL=1 run "$TOOL" up -i <<< $'alpha\n\n\n'
+  _ANFS_TEST_TERMINAL=1 run "$TOOL" up -i <<< $'alpha\n\n\n'
   [[ "$output" == "  alpha  the first"$'\n'"  beta"$'\n'"<thing>: "* ]]
-  ANFS_TEST_TERMINAL=1 run "$TOOL" link add -i <<< $'\n\nprod'
+  _ANFS_TEST_TERMINAL=1 run "$TOOL" link add -i <<< $'\n\nprod'
   [ "$status" -eq 0 ]
   [[ "$output" == "[dir]:   src/ws"$'\n'"Where (SPEC) [src/ws]: Its name (NAME): args:"* ]]
   [[ "$output" == *"as=prod"*"to=src/ws"* ]]
 }
 
 @test "-i given some values asks only for the rest; --interactive is -i" {
-  ANFS_TEST_TERMINAL=1 run "$TOOL" up t -p 80 --interactive <<< $'\n/s'
+  _ANFS_TEST_TERMINAL=1 run "$TOOL" up t -p 80 --interactive <<< $'\n/s'
   [ "$status" -eq 0 ]
   [[ "$output" == "[snapshot]: Share a directory (PATH): args: <t>"$'\n'* ]]
   [[ "$output" == *"p=80"*"share=/s"* ]]
@@ -253,10 +253,10 @@ SH
   run "$TOOL" up -i < /dev/null
   [ "$status" -eq 77 ]
   [ "$output" = "demo: -i needs a terminal" ]
-  ANFS_TEST_TERMINAL=1 run "$TOOL" up -i -y t < /dev/null
+  _ANFS_TEST_TERMINAL=1 run "$TOOL" up -i -y t < /dev/null
   [ "$status" -eq 64 ]
   [ "${lines[0]}" = "demo: -i and -y: one asks, the other does not" ]
-  ANFS_TEST_TERMINAL=1 run "$TOOL" ps --format json -i < /dev/null
+  _ANFS_TEST_TERMINAL=1 run "$TOOL" ps --format json -i < /dev/null
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "args: <--format> <json>" ]
   [ "${lines[1]}" = "interactive=true" ]
@@ -658,7 +658,7 @@ summaries_ok() {
 @test "every core tool's summaries are a line that stands alone, the details after a blank line" {
   anfs_home
   local root="$BATS_TEST_DIRNAME/../.." f l bad=""
-  export PMM_SOCK_DIR="$BATS_TEST_TMPDIR/pmm-sock"
+  export _PMM_SOCK_DIR="$BATS_TEST_TMPDIR/pmm-sock"
   printf 'organizations:\n  anfs:\n    sources:\n      kernel: {origin: "%s"}\n' "$(cd "$root/.." && pwd)" > "$HOME/.config/anfs/machine.yml"
   core_libs "$root"
   for f in "$root"/*/home/.local/bin/*; do
@@ -673,7 +673,7 @@ summaries_ok() {
 @test "every core tool's __schema is one JSON object: its summary, its methods, each name once, each mapped by __argv, identifiers, a result, repeats declared" {
   anfs_home
   local root="$BATS_TEST_DIRNAME/../.." f l bad="" json m
-  export PMM_SOCK_DIR="$BATS_TEST_TMPDIR/pmm-sock"
+  export _PMM_SOCK_DIR="$BATS_TEST_TMPDIR/pmm-sock"
   printf 'organizations:\n  anfs:\n    sources:\n      kernel: {origin: "%s"}\n' "$(cd "$root/.." && pwd)" > "$HOME/.config/anfs/machine.yml"
   core_libs "$root"
   for f in "$root"/*/home/.local/bin/*; do
@@ -1010,7 +1010,7 @@ firsts() { cut -f1 <<< "$output" | paste -sd' ' -; }
 
 @test "lists: one declaration is the columns: anfs_table with no arguments prints them" {
   lister
-  ANFS_TABLE=aligned run "$LISTER" device list
+  _ANFS_TABLE=aligned run "$LISTER" device list
   [ "${lines[0]}" = "DEVICE       STATUS   NEXT    TAGS" ]
   [ "${lines[1]}" = "core/node10  adopted  reboot  rack1 gpu" ]
   [ "${lines[4]}" = "core/node2   pending  ~/x     rack2" ]
@@ -1138,12 +1138,12 @@ firsts() { cut -f1 <<< "$output" | paste -sd' ' -; }
 
 @test "lists: --columns: only those, in that order, in every form; a key with no header is headed" {
   lister
-  ANFS_TABLE=aligned run "$LISTER" device list --columns=status,device --sort=device
+  _ANFS_TABLE=aligned run "$LISTER" device list --columns=status,device --sort=device
   [ "${lines[0]}" = "STATUS   DEVICE" ]
   [ "${lines[1]}" = "pending  core/node2" ]
   run "$LISTER" device list --columns=SERIAL,device 'nas*'
   [ "$output" = $'S1\tnas1' ]
-  ANFS_TABLE=aligned run "$LISTER" device list --columns=serial 'nas*'
+  _ANFS_TABLE=aligned run "$LISTER" device list --columns=serial 'nas*'
   [ "${lines[0]}" = "SERIAL" ]
   run "$LISTER" device list --columns=tags,device --json --tags=gpu
   [ "$output" = '[{"tags":["rack1","gpu"],"device":"core/node10"}]' ]
@@ -1326,7 +1326,7 @@ firsts() { cut -f1 <<< "$output" | paste -sd' ' -; }
   "$TOOL" completion zsh > "$fp/_demo"
   printf '#!/bin/sh\n' > "$bin/anfs"
   chmod +x "$bin/anfs"
-  run env PATH="$bin:$PATH" PPM_FPATH="$fp" zsh -f -c "source '$BATS_TEST_DIRNAME/../home/.config/zsh/20-tools/anfs.zsh'; _anfs_noglob; alias fleet; alias demo || echo 'no demo'; print -r -- \${#precmd_functions}"
+  run env PATH="$bin:$PATH" _PPM_FPATH="$fp" zsh -f -c "source '$BATS_TEST_DIRNAME/../home/.config/zsh/20-tools/anfs.zsh'; _anfs_noglob; alias fleet; alias demo || echo 'no demo'; print -r -- \${#precmd_functions}"
   [ "${lines[0]}" = "fleet='noglob fleet'" ]
   [ "${lines[1]}" = "no demo" ]
   [ "${lines[2]}" = 0 ]
@@ -1372,7 +1372,7 @@ firsts() { cut -f1 <<< "$output" | paste -sd' ' -; }
 @test "every core tool's list command declares --table" {
   anfs_home
   local root="$BATS_TEST_DIRNAME/../.." f l name bad=""
-  export PMM_SOCK_DIR="$BATS_TEST_TMPDIR/pmm-sock"
+  export _PMM_SOCK_DIR="$BATS_TEST_TMPDIR/pmm-sock"
   printf 'organizations:\n  anfs:\n    sources:\n      kernel: {origin: "%s"}\n' "$(cd "$root/.." && pwd)" > "$HOME/.config/anfs/machine.yml"
   core_libs "$root"
   for f in "$root"/*/home/.local/bin/*; do
@@ -1394,7 +1394,7 @@ firsts() { cut -f1 <<< "$output" | paste -sd' ' -; }
 @test "every core tool's show, info and one-object status declares --detail" {
   anfs_home
   local root="$BATS_TEST_DIRNAME/../.." f l name bad="" key
-  export PMM_SOCK_DIR="$BATS_TEST_TMPDIR/pmm-sock"
+  export _PMM_SOCK_DIR="$BATS_TEST_TMPDIR/pmm-sock"
   printf 'organizations:\n  anfs:\n    sources:\n      kernel: {origin: "%s"}\n' "$(cd "$root/.." && pwd)" > "$HOME/.config/anfs/machine.yml"
   core_libs "$root"
   for f in "$root"/*/home/.local/bin/*; do

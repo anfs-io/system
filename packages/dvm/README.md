@@ -73,7 +73,7 @@ and reached by `<org>/<name>`.
    pushes.
 3. **approve** (on the hub): pulls, checks the record (the key, the owner, the spaces' ids),
    shows the posture, sets `active`, commits and pushes, approves the node on the tailnet, and
-   applies the bus (`DVM_BUS_RELOAD`, `anfs bus reload nats`: the leaf's account added; the
+   applies the bus (`ANFS_DVM_BUS_RELOAD`, `anfs bus reload nats`: the leaf's account added; the
    hub's NATS restarts). The
    leaf then pulls and runs `anfs bus reload nats`: its remote moves to its key.
 4. **revoke** (on the hub): sets `revoked`, commits and pushes, applies the bus (its account gone; the hub's
@@ -99,7 +99,7 @@ dvm names no provider. A provider's package puts an executable at
 `~/.local/lib/dvm.d/<package>/tailnet` (`links:` in its package.yml), which dvm finds; `dvm help
 tailnet` is the contract: `facts` (this host's node as JSON), `approve <node>`, `remove
 <node>`; 69 when it cannot reach the tailnet (dvm warns and goes on; the record is written).
-`DVM_TAILNET` overrides it; `off` takes none.
+`ANFS_DVM_TAILNET` overrides it; `off` takes none.
 
 ## Validate
 
@@ -120,19 +120,19 @@ a join past invited, a key dvm does not read. An ok row for each record with not
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `DVM_TAILNET` | (empty: discovered) | the tailnet adapter's command line; `off`: none |
-| `DVM_PUSH` | `true` | push each commit; `false` commits only (`--no-push` once) |
-| `DVM_BUS_RELOAD` | `anfs bus reload nats` | what approve and revoke run to apply the bus; empty: nothing |
-| `DVM_SSH_HOST_KEY` | `/etc/ssh/ssh_host_ed25519_key.pub` | the host key whose fingerprint join records |
-| `DVM_POSTURE` | `on` | gather the first posture facts at join (they gate nothing) |
-| `DVM_NODE_REMOVE` | `last` | revoke removes the node when the last active join goes; `never` |
+| `ANFS_DVM_TAILNET` | (empty: discovered) | the tailnet adapter's command line; `off`: none |
+| `ANFS_DVM_PUSH` | `true` | push each commit; `false` commits only (`--no-push` once) |
+| `ANFS_DVM_BUS_RELOAD` | `anfs bus reload nats` | what approve and revoke run to apply the bus; empty: nothing |
+| `ANFS_DVM_SSH_HOST_KEY` | `/etc/ssh/ssh_host_ed25519_key.pub` | the host key whose fingerprint join records |
+| `ANFS_DVM_POSTURE` | `on` | gather the first posture facts at join (they gate nothing) |
+| `ANFS_DVM_NODE_REMOVE` | `last` | revoke removes the node when the last active join goes; `never` |
 
 ## Never
 
 dvm never writes a private key, a password or a token into a record or a commit, never prints
 the bus seed, never runs the tailnet's own up/set/serve (the adapter only reads facts and calls
 the tailnet's API to approve or remove), and never restarts a service itself: applying the bus
-is `DVM_BUS_RELOAD`'s.
+is `ANFS_DVM_BUS_RELOAD`'s.
 
 ## Not built yet
 
@@ -141,7 +141,7 @@ offboarding a person across hrm and dvm.
 
 ## Tests
 
-`timeout 600 bats tests/<file>.bats </dev/null` with `PCM_*` unset: `dvm` (the flow between
+`timeout 600 bats tests/<file>.bats </dev/null` with `ANFS_PCM_*` unset: `dvm` (the flow between
 made-up hosts in temp HOMEs, the fixture organisations in `tests/fixtures` as bare remotes; stub
 nats, tailnet and reload) and `bus` (the same flow on real nats-server processes on loopback ports
 in the test's temp directory: two hubs, a space not shared does not pass; a leaf's key on a

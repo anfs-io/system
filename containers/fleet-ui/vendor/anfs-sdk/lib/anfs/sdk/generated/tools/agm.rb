@@ -105,7 +105,7 @@ module Anfs
         # Give each harness its instructions, skills and MCP servers
         #
         # Give every installed harness what is declared for it: your instructions file
-        # (AGM_INSTRUCTIONS, linked where each harness reads its user instructions; a
+        # (ANFS_AGM_INSTRUCTIONS, linked where each harness reads its user instructions; a
         # file of yours there is left, said), the skills (psm apply: the user scope;
         # wsm skill install: each installed space's), the spaces' MCP servers (wsm mcp
         # sync, to each harness's adapter) and each adapter's hooks. -n says what it
@@ -595,7 +595,7 @@ module Anfs
           # Stop a session, and every process it started
           #
           # A session of the host: the host stops it; then each process still carrying
-          # its name in its environment (AGM_SESSION_NAME: a harness's own daemons, as a
+          # its name in its environment (ANFS_AGM_SESSION_NAME: a harness's own daemons, as a
           # background service, which outlive the terminal) is ended: TERM, then KILL. A
           # headless one (its id's last 8; --all: every one not ended): the cancel marker,
           # TERM to its process group (a systemd unit: every process of the unit), KILL
@@ -805,7 +805,7 @@ module Anfs
           #
           # The session it runs in claims the space's coordinator (its lease, keyed by the
           # space): --pid the holder's process (default agm's caller), --session its
-          # words (default agm:<AGM_SESSION_NAME> in a session agm started, else
+          # words (default agm:<ANFS_AGM_SESSION_NAME> in a session agm started, else
           # pid:<pid>), --kind its adapter's word (default shell). Prints the claim id.
           # Refused (75) while another live session holds it, naming the holder: release
           # it there, or wait for its lease to end (a headless holder's handover is
@@ -1017,7 +1017,7 @@ module Anfs
           #
           # The guard in effect on each installed space (the before-edit hook's guard
           # action: agm.hooks.before-edit.guard, in the hooks' cascade, then
-          # AGM_GUARD_LEVEL): LEVEL block, warn or off (- when no layer states one: not
+          # ANFS_AGM_GUARD_LEVEL): LEVEL block, warn or off (- when no layer states one: not
           # governed), FROM the layer that says it (a space, the machine's, an
           # environment variable), REPOS the repositories it covers (the space's own, but
           # its document stores and the guard's except). agm help guard
@@ -1159,7 +1159,7 @@ module Anfs
           # Let changes through for a while (default 1h, at most 24h), recorded
           #
           # The person's to run, at a terminal, never an agent's: refused over the API,
-          # and when AGM_AGENT or DSM_AGENT is set (77). `agm skip <reason>` is this.
+          # and when ANFS_ACTOR is set (77). `agm skip <reason>` is this.
           # It covers the space (default: the current directory's) and the spaces below
           # it that inherit its guard
           #
@@ -2048,7 +2048,7 @@ module Anfs
           # Pause dispatch: anfsd starts no headless session until agm dispatch resume;
           # what is queued waits, nothing is dropped, working sessions go on (agm session
           # rm for them). The pause is on the bus (dispatch.pause in agm's bucket), so it
-          # holds with anfsd down; anfsd's breaker pauses too, after ANFSD_BREAKER failing
+          # holds with anfsd down; anfsd's breaker pauses too, after ANFS_ANFSD_BREAKER failing
           # in a row. Without the bus nothing is written (anfsd starts none while it cannot
           # read it)
           #
@@ -2847,7 +2847,7 @@ module Anfs
 
           # The job's isolation variables as export lines
           #
-          # After unset ANFS_JOB ANFS_JOB_SAID ANFS_EVENT_SPOOL:
+          # After unset ANFS_JOB _ANFS_JOB_SAID ANFS_EVENT_SPOOL_DIR:
           # eval "$(agm job env <job>)"
           #
           # Method agm.job.env (agm job env). Grant: write. Package: anfs/agm.

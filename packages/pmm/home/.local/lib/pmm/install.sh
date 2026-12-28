@@ -4,7 +4,7 @@
 # first: its package declares meta.pmm.installers). Sourced by ~/.local/bin/pmm; functions only.
 #
 # `installer: <kind>` in a root's image.yml (with iso:, without an answer file) names an
-# executable, the first of $PMM_CONFIG_HOME/installers/<kind> (where a package stows one) and
+# executable, the first of $ANFS_PMM_CONFIG_HOME/installers/<kind> (where a package stows one) and
 # pmm's own installers/<kind> (pmm ships none). It is the provisioner pattern (provision.sh) one
 # step earlier, called with a verb in the image's directory with an empty stdin:
 #   check         prints what is missing on the host and fails; nothing printed is ready.
@@ -18,14 +18,14 @@
 #                 user-mode network; the kind does the rest, and ends the VM (the guest's reboot or
 #                 poweroff: -no-reboot makes either end qemu). Its output is the install's log; a
 #                 non-zero exit, or the VM still running at the install timeout, fails the build
-# Every verb gets what a provisioner gets of what is being built (ANFS_IMAGE_NAME, _ARCH,
+# Every verb gets what a provisioner gets of what is being built (ANFS_PMM_IMAGE_NAME, _ARCH,
 # _BACKEND, _DISTRO, _DIR; _USER is empty) and:
 #   ANFS_INSTALL_KIND       the kind
 #   ANFS_INSTALL_DIR        the image's directory
 #   ANFS_INSTALL_ARCH       the arch being built
 #   ANFS_INSTALL_WORK       an empty directory for the call, deleted after it
 #   ANFS_INSTALL_VARS       a JSON file: image.yml's vars: (an object; {} with none)
-#   ANFS_INSTALL_STATE      $PMM_STATE_HOME/installs/<image>/ (0700): what the install generates and
+#   ANFS_INSTALL_STATE      $ANFS_PMM_STATE_HOME/installs/<image>/ (0700): what the install generates and
 #                           must be kept (an admin password, 0600), like the image's ssh key; kept
 #                           across builds, so a kind reuses what it finds there
 # and run also:
@@ -58,7 +58,7 @@ img_installer() {
 inst_bin() {
   local dir
   [[ "$1" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || return 1
-  for dir in "$PMM_CONFIG_HOME/installers" "$PMM_LIB_DIR/installers"; do
+  for dir in "$ANFS_PMM_CONFIG_HOME/installers" "$ANFS_PMM_LIB_HOME/installers"; do
     [[ -f "$dir/$1" && -x "$dir/$1" ]] && { echo "$dir/$1"; return 0; }
   done
   return 1
@@ -67,7 +67,7 @@ inst_bin() {
 # Where <id>'s install keeps what it generates; made (0700) when it is not there
 inst_state() {
   local d
-  d="$PMM_STATE_HOME/installs/$(img_name "$(img_root "$1")")"
+  d="$ANFS_PMM_STATE_HOME/installs/$(img_name "$(img_root "$1")")"
   mkdir -p "$d" && chmod 700 "$d"
   echo "$d"
 }
@@ -107,7 +107,7 @@ key_installer() {
   local id="$1" arch="$2" kind out p f
   kind=$(img_installer "$id")
   inst_env "$id" "$arch"
-  [[ -n "$INST_BIN" ]] || { echo "installer: nothing provides the '$kind' installer (\$PMM_CONFIG_HOME/installers/$kind): install the package that does" >&2; return 2; }
+  [[ -n "$INST_BIN" ]] || { echo "installer: nothing provides the '$kind' installer (\$ANFS_PMM_CONFIG_HOME/installers/$kind): install the package that does" >&2; return 2; }
   out=$(inst_call fingerprint) || { echo "installer: the $kind installer's fingerprint failed" >&2; return 2; }
   echo "installer $kind"
   while IFS= read -r p; do
@@ -126,9 +126,9 @@ key_installer() {
   done <<< "$out"
 }
 
-# The base of the ports ANFS_INSTALL_FORWARD (and an installer image's test, ANFS_TEST_FORWARD)
+# The base of the ports ANFS_INSTALL_FORWARD (and an installer image's test, _ANFS_TEST_FORWARD)
 # hand out: above those free_port gives ssh. A port taken is skipped (qemu cannot bind it)
-inst_port_base() { echo $(( PMM_SSH_PORT_BASE + 600 )); }
+inst_port_base() { echo $(( ANFS_PMM_SSH_PORT_BASE + 600 )); }
 
 # Write <file>: the forward command of the VM whose QMP socket is <qmp socket>. qemu's
 # hostfwd_add (HMP, through QMP's human-monitor-command) on the user-mode netdev, net0
@@ -177,14 +177,14 @@ inst_run() {
       wait "$pid" 2>/dev/null || true
       return 124
     fi
-    if [[ "${PMM_IMAGE_VERBOSE:-false}" == true ]]; then
+    if [[ "${ANFS_PMM_IMAGE_VERBOSE:-false}" == true ]]; then
       n=$(wc -l < "$log")
       (( n <= shown )) || { sed -n "$((shown + 1)),${n}p" "$log" | sed 's/^/  | /'; shown=$n; }
     fi
     sleep 2
   done
   wait "$pid" || rc=$?
-  [[ "${PMM_IMAGE_VERBOSE:-false}" != true ]] || sed -n "$((shown + 1)),\$p" "$log" | sed 's/^/  | /'
+  [[ "${ANFS_PMM_IMAGE_VERBOSE:-false}" != true ]] || sed -n "$((shown + 1)),\$p" "$log" | sed 's/^/  | /'
   return $rc
 }
 
@@ -196,7 +196,7 @@ inst_build() {
   local kind iso timeout start rc=0 ser="" fw=bios left
   kind=$(img_installer "$id")
   inst_env "$id" "$arch"
-  [[ -n "$INST_BIN" ]] || anfs_die_next "pmm image validate $id" "$id: nothing provides the '$kind' installer (\$PMM_CONFIG_HOME/installers/$kind)"
+  [[ -n "$INST_BIN" ]] || anfs_die_next "pmm image validate $id" "$id: nothing provides the '$kind' installer (\$ANFS_PMM_CONFIG_HOME/installers/$kind)"
   iso=$(iso_fetch "$id" "$arch")
   disk_create "$BUILD_PART" "$size"
   efivars_new "$arch" "$vars"
@@ -205,7 +205,7 @@ inst_build() {
   qemu_argv_io "$console" "$logs/install.log" "$sock"
   [[ "$console" == true ]] || ser=$(qemu_serial_sock "$sock")
   [[ "$arch" != arm64 ]] || fw=uefi
-  timeout=$(img_get "$id" .timeouts.install "$PMM_IMAGE_INSTALL_TIMEOUT")
+  timeout=$(img_get "$id" .timeouts.install "$ANFS_PMM_IMAGE_INSTALL_TIMEOUT")
   inst_forward_script "$BUILD_W/forward" "$sock"
   PROV_ENV+=("ANFS_INSTALL_QMP=$sock" "ANFS_INSTALL_SERIAL=$ser" "ANFS_INSTALL_SERIAL_LOG=$logs/install.log"
              "ANFS_INSTALL_FORWARD=$BUILD_W/forward" "ANFS_INSTALL_FIRMWARE=$fw" "ANFS_INSTALL_TIMEOUT=$timeout")
@@ -217,7 +217,7 @@ inst_build() {
   echo "$BUILD_PID" > "$BUILD_W/pid"
   inst_run "$logs/installer.log" "$timeout" || rc=$?
   if [[ $rc -ne 0 ]]; then
-    [[ "${PMM_IMAGE_VERBOSE:-false}" == true ]] || tail -n 10 "$logs/installer.log" | sed 's/^/    /' >&2
+    [[ "${ANFS_PMM_IMAGE_VERBOSE:-false}" == true ]] || tail -n 10 "$logs/installer.log" | sed 's/^/    /' >&2
     die "the $kind installer failed (exit $rc); the whole output is in $(tilde "$logs/installer.log")"
   fi
   # the kind ended the VM, or is ending it (a guest's reboot or shutdown takes a while)
@@ -260,7 +260,7 @@ _validate_installer() {
   [[ ! -d "$dir/files" ]] || _v_warn "files/ is never copied: an installer image runs no steps"
   inst_env "$id" "$(img_arches "$id" | head -n1)"
   if [[ -z "$INST_BIN" ]]; then
-    _v_err "installer: nothing provides the '$kind' installer (\$PMM_CONFIG_HOME/installers/$kind): install the package that does (ppm ls --all --meta pmm.installers)"
+    _v_err "installer: nothing provides the '$kind' installer (\$ANFS_PMM_CONFIG_HOME/installers/$kind): install the package that does (ppm ls --all --meta pmm.installers)"
     return 0
   fi
   out=$(inst_call check 2>&1) && [[ -z "$out" ]] || { _v_err "installer $kind: ${out:-its check failed}"; return 0; }

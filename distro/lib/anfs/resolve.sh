@@ -4,11 +4,11 @@
 #
 # A resource is a directory <origin>/<name>/: a source's <dir>/ (packages, containers,
 # machines, images, skills, spaces, stacks: a kind, a top-level directory) or the tool's own local
-# directory (pcm's $PCM_CONTAINERS_HOME, pmm's machines and images), which comes first. Every tool
+# directory (pcm's $_PCM_CONTAINERS_DIR, pmm's machines and images), which comes first. Every tool
 # names them the same three ways:
 #
 #   name           the highest-priority origin that has it; the others are shadowed
-#                  (ppm alone, ANFS_RESOLVE_LAYERS=true: every origin that has it, each a layer).
+#                  (ppm alone, _ANFS_RESOLVE_LAYERS=true: every origin that has it, each a layer).
 #                  resolve: auto sources only: an explicit one (resolve: explicit in the source
 #                  lists, sources.sh) is passed over, so nothing of it is reached, nor layered, by
 #                  a bare name; but a bare dependency of one of its own resources is found in it too
@@ -26,7 +26,7 @@
 # namespace of a full name (anfs/pcm), and it has one entry per source of it (its default source anfs,
 # then the others, sources.sh's order). A source never appears in an address: <org>/<name>
 # is looked up across all the organisation's sources, and a name two of them define is refused,
-# with a warning naming both. For a kind whose names are paths (spaces, ANFS_NAME_NEST), a source
+# with a warning naming both. For a kind whose names are paths (spaces, _ANFS_NAME_NEST), a source
 # other than the default mounts at its label: lgat's marketing source serves lgat/marketing/...;
 # a path of the default source's under another source's label is not served (warned).
 #
@@ -40,7 +40,7 @@
 #       ANFS_SRC_KDIRS  each origin's directory of the kind, holding <name>/
 #       ANFS_SRC_RESOLVE auto or explicit: whether a bare name reaches it (the local origin: auto)
 #   anfs_catalog <dir> <marker> <local name> <local dir> [<old dir>]
-#       anfs_sources with a local origin, and the file a resource holds (ANFS_RESOLVE_MARKER):
+#       anfs_sources with a local origin, and the file a resource holds (_ANFS_RESOLVE_MARKER):
 #       pcm (containers, compose.yml), pmm (machines, machine.yml; images, image.yml). <old dir>:
 #       where a source kept the kind before (pmm's machines/images), read for one release when
 #       the source has no <dir>/, with a warning (ANFS_SRC_OLD_DIR; once per source and process)
@@ -81,9 +81,9 @@
 # One kind per process at a time: anfs_sources sets what the others read. A tool with two kinds
 # (pmm) loads one, uses it, then loads the other.
 #
-# ANFS_RESOLVE_MARKER names a file a resource must hold (compose.yml, image.yml, space.yml), so
+# _ANFS_RESOLVE_MARKER names a file a resource must hold (compose.yml, image.yml, space.yml), so
 # a plain directory (a directory on the way to a subspace, an old machines/images beside the
-# machines) is not one. ANFS_NAME_NEST=true is for a kind whose names nest to any depth (wsm's
+# machines) is not one. _ANFS_NAME_NEST=true is for a kind whose names nest to any depth (wsm's
 # spaces); otherwise a name is one path segment.
 #
 # Requires sources.sh (and log.sh for anfs_warn). Functions only; written for the bash floor
@@ -94,7 +94,7 @@
 declare -F anfs_kinds_load >/dev/null || source "${BASH_SOURCE[0]%/*}/kinds.sh"
 
 # What anfs_sources filled last (see the header)
-ANFS_SRC_NAMES=() ANFS_SRC_SOURCES=() ANFS_SRC_MOUNTS=() ANFS_SRC_DIRS=() ANFS_SRC_KDIRS=() ANFS_SRC_RESOLVE=() ANFS_SRC_KIND=""
+ANFS_SRC_NAMES=() ANFS_SRC_SOURCES=() ANFS_SRC_MOUNTS=() ANFS_SRC_DIRS=() ANFS_SRC_KDIRS=() ANFS_SRC_RESOLVE=() _ANFS_SRC_KIND=""
 declare -gA _ANFS_DUP_SAID=()
 # anfs_catalog's <old dir> (empty: none), and the sources already warned about it
 ANFS_SRC_OLD_DIR=""
@@ -131,7 +131,7 @@ anfs_kinds_said() {
 # Usage: anfs_sources <dir> [<local name> <local dir>]
 anfs_sources() {
   local tld="$1" local_name="${2:-}" local_dir="${3:-}" i name dir kdir org
-  ANFS_SRC_NAMES=() ANFS_SRC_SOURCES=() ANFS_SRC_MOUNTS=() ANFS_SRC_DIRS=() ANFS_SRC_KDIRS=() ANFS_SRC_RESOLVE=() ANFS_SRC_KIND="$tld"
+  ANFS_SRC_NAMES=() ANFS_SRC_SOURCES=() ANFS_SRC_MOUNTS=() ANFS_SRC_DIRS=() ANFS_SRC_KDIRS=() ANFS_SRC_RESOLVE=() _ANFS_SRC_KIND="$tld"
   if [[ -n "$local_name" ]]; then
     ANFS_SRC_NAMES+=("$local_name") ANFS_SRC_SOURCES+=("$local_name") ANFS_SRC_MOUNTS+=("")
     ANFS_SRC_DIRS+=("") ANFS_SRC_KDIRS+=("$local_dir") ANFS_SRC_RESOLVE+=(auto)
@@ -165,7 +165,7 @@ anfs_sources() {
 # a source kept them before, read when it has no <dir>/ (deprecated: a warning, once)
 # Usage: anfs_catalog <dir> <marker> <local name> <local dir> [<old dir>]
 anfs_catalog() {
-  ANFS_RESOLVE_MARKER="$2" ANFS_SRC_OLD_DIR="${5:-}"
+  _ANFS_RESOLVE_MARKER="$2" ANFS_SRC_OLD_DIR="${5:-}"
   anfs_sources "$1" "$3" "$4"
   ANFS_SRC_OLD_DIR=""
 }
@@ -193,7 +193,7 @@ anfs_is_source() {
 # under one of its other sources' names too.
 # Usage: anfs_list <dir> [origin...]
 anfs_list() {
-  local i name want entry base pre marker="${ANFS_RESOLVE_MARKER:-}" nest="${ANFS_NAME_NEST:-false}"
+  local i name want entry base pre marker="${_ANFS_RESOLVE_MARKER:-}" nest="${_ANFS_NAME_NEST:-false}"
   local -A first=() dup=()
   local -a ids=()
   shift
@@ -231,7 +231,7 @@ _anfs_mounted() {
     [[ "$j" != "$3" && "${ANFS_SRC_NAMES[$j]}" == "$1" && "${ANFS_SRC_MOUNTS[$j]:-}" == "$2" ]] || continue
     if [[ -z "${_ANFS_DUP_SAID[mount:$1/$2]:-}" ]]; then
       _ANFS_DUP_SAID[mount:$1/$2]=1
-      anfs_warn "$1/$2: the source ${ANFS_SRC_SOURCES[$j]} is mounted there, so ${ANFS_SRC_SOURCES[$3]}'s $(anfs_kind "$ANFS_SRC_KIND") $2 is not served (another source's label may not be a $(anfs_kind "$ANFS_SRC_KIND") of the default source's)"
+      anfs_warn "$1/$2: the source ${ANFS_SRC_SOURCES[$j]} is mounted there, so ${ANFS_SRC_SOURCES[$3]}'s $(anfs_kind "$_ANFS_SRC_KIND") $2 is not served (another source's label may not be a $(anfs_kind "$_ANFS_SRC_KIND") of the default source's)"
     fi
     return 0
   done
@@ -243,12 +243,12 @@ _anfs_mounted() {
 _anfs_dup() {
   [[ -z "${_ANFS_DUP_SAID[$1]:-}" ]] || return 0
   _ANFS_DUP_SAID[$1]=1
-  anfs_warn "$(anfs_kind "$ANFS_SRC_KIND") $1 is defined by two of ${1%%/*}'s sources, ${ANFS_SRC_SOURCES[$2]} and ${ANFS_SRC_SOURCES[$3]}: refused until one of them drops it"
+  anfs_warn "$(anfs_kind "$_ANFS_SRC_KIND") $1 is defined by two of ${1%%/*}'s sources, ${ANFS_SRC_SOURCES[$2]} and ${ANFS_SRC_SOURCES[$3]}: refused until one of them drops it"
 }
 
 # Every id, then the one each bare name resolves to (the first in priority order, of the auto
 # origins)
-anfs_ids() { anfs_list "$ANFS_SRC_KIND"; }
+anfs_ids() { anfs_list "$_ANFS_SRC_KIND"; }
 anfs_effective_ids() {
   local id i
   local -A seen=() off=()
@@ -260,7 +260,7 @@ anfs_effective_ids() {
     [[ -z "${seen[${id#*/}]:-}" ]] || continue
     seen[${id#*/}]=1
     echo "$id"
-  done < <(anfs_list "$ANFS_SRC_KIND")
+  done < <(anfs_list "$_ANFS_SRC_KIND")
 }
 
 # An origin's priority index (0 is the highest), or 9999 for none
@@ -285,17 +285,17 @@ anfs_source_kdir() {
 # has it; 1 for none
 anfs_dir() {
   local ANFS_FOUND
-  anfs_find_into "$ANFS_SRC_KIND" "$1" 0 -2 2>/dev/null || return 1
+  anfs_find_into "$_ANFS_SRC_KIND" "$1" 0 -2 2>/dev/null || return 1
   echo "${ANFS_FOUND[0]##*$'\t'}"
 }
 
 # Split a spec into _ANFS_SRC (empty when unqualified) and _ANFS_NAME. A name is one path segment,
-# so a spec with a / is source-qualified. ANFS_NAME_NEST=true is for a kind whose names nest to
+# so a spec with a / is source-qualified. _ANFS_NAME_NEST=true is for a kind whose names nest to
 # any depth (spaces: lgat/tech/web): the first segment is the source when it is one
 # (anfs_is_source), and the rest, possibly empty, is the name; otherwise the whole spec is a name.
 _anfs_split() {
   local spec="$1"
-  if [[ "${ANFS_NAME_NEST:-false}" == true ]]; then
+  if [[ "${_ANFS_NAME_NEST:-false}" == true ]]; then
     if anfs_is_source "${spec%%/*}"; then
       _ANFS_SRC="${spec%%/*}" _ANFS_NAME=""
       [[ "$spec" != */* ]] || _ANFS_NAME="${spec#*/}"
@@ -312,9 +312,9 @@ _anfs_split() {
 # Every match for a spec: one "index<TAB>origin<TAB>dir" line per origin that has it, in priority
 # order; false if none. min_index skips higher-priority origins (the dependency rule). A bare spec
 # passes over the explicit origins but <own> (an index: the dependent's origin, whose own bare
-# dependencies are found in it). Call anfs_sources first. With ANFS_RESOLVE_MARKER the directory must hold that file; with it and
-# ANFS_NAME_NEST, a source and an empty name (the spec is the source alone) is <source>/<dir>/.
-# Without ANFS_NAME_NEST a name is one segment: source/a/b names nothing.
+# dependencies are found in it). Call anfs_sources first. With _ANFS_RESOLVE_MARKER the directory must hold that file; with it and
+# _ANFS_NAME_NEST, a source and an empty name (the spec is the source alone) is <source>/<dir>/.
+# Without _ANFS_NAME_NEST a name is one segment: source/a/b names nothing.
 # Usage: anfs_find <dir> <spec> [min_index [own_index]]
 anfs_find() {
   local ANFS_FOUND
@@ -326,7 +326,7 @@ anfs_find() {
 ANFS_FOUND=()
 anfs_find_into() {
   ANFS_FOUND=()
-  local spec="$2" min="${3:-0}" own="${4:--1}" src name i d sub mnt marker="${ANFS_RESOLVE_MARKER:-}" nest="${ANFS_NAME_NEST:-false}"
+  local spec="$2" min="${3:-0}" own="${4:--1}" src name i d sub mnt marker="${_ANFS_RESOLVE_MARKER:-}" nest="${_ANFS_NAME_NEST:-false}"
   _anfs_split "$spec"
   src="$_ANFS_SRC" name="$_ANFS_NAME"
   if [[ "$nest" == true ]]; then
@@ -381,7 +381,7 @@ anfs_find_into() {
 # that name (pcm's service with data or containers) reaches its resource here, where a new one
 # is never looked for. Call anfs_sources first.
 anfs_explicit_ids() {
-  local i d marker="${ANFS_RESOLVE_MARKER:-}"
+  local i d marker="${_ANFS_RESOLVE_MARKER:-}"
   [[ -n "$1" && "$1" != */* ]] || return 0
   for i in "${!ANFS_SRC_NAMES[@]}"; do
     [[ "${ANFS_SRC_RESOLVE[$i]:-auto}" != auto ]] || continue
@@ -404,7 +404,7 @@ anfs_explicit_hint() {
 anfs_id() {
   local m src
   [[ -n "${1:-}" ]] || return 1
-  m=$(anfs_find "$ANFS_SRC_KIND" "$1" "${2:-0}") || return 1
+  m=$(anfs_find "$_ANFS_SRC_KIND" "$1" "${2:-0}") || return 1
   m="${m%%$'\n'*}" m="${m#*$'\t'}" src="${m%%$'\t'*}"
   _anfs_split "$1"
   echo "$src${_ANFS_NAME:+/$_ANFS_NAME}"
@@ -420,14 +420,14 @@ anfs_id() {
 # lower-priority one; source/name is that origin only, and refused above the dependent.
 # Unknown names and cycles are fatal: a half-ordered install is worse than none.
 #
-# ANFS_RESOLVE_LAYERS=true (ppm's alone) takes every match of a name instead: each is a layer,
+# _ANFS_RESOLVE_LAYERS=true (ppm's alone) takes every match of a name instead: each is a layer,
 # resolved together and landing next to each other, highest priority first, so a tool installing
 # them in order can let higher layers win (ppm's shared skip list). A dependency on a sibling layer
 # (user/git depends on anfs/git) is satisfied by the group itself; a bare dependency found at or
 # below the dependent is then every layer of the name, the higher ones included (anfs/pmm's
 # `core` is user/core and anfs/core), as the name alone resolves.
 #
-# ANFS_NAME_NEST=true and ANFS_RESOLVE_MARKER (see _anfs_split, anfs_find) are for wsm, whose
+# _ANFS_NAME_NEST=true and _ANFS_RESOLVE_MARKER (see _anfs_split, anfs_find) are for wsm, whose
 # names are paths of any depth: a resource is then source/path, or the source alone (its root).
 
 anfs_resolve() {
@@ -452,7 +452,7 @@ _anfs_resolve_one() {
     _gitsrc_fail 1 "$(anfs_kind "$tld") '$spec' not found$(anfs_explicit_hint "$spec")"
   }
 
-  if [[ "${ANFS_RESOLVE_LAYERS:-false}" != true ]]; then
+  if [[ "${_ANFS_RESOLVE_LAYERS:-false}" != true ]]; then
     matches="${matches%%$'\n'*}"
   elif [[ "$min" -gt 0 && -z "$_ANFS_SRC" ]]; then
     # A bare dependency found at or below the dependent is that name with every layer, as the
@@ -502,7 +502,7 @@ anfs_complete_load() {
   local ANFS_SRC_OLD_QUIET=1 GITSRC_VIEW_FILE
   _anfs_complete_view
   GITSRC_VIEW_FILE="$REPLY"
-  ANFS_RESOLVE_MARKER="${2:-}" ANFS_NAME_NEST=false
+  _ANFS_RESOLVE_MARKER="${2:-}" _ANFS_NAME_NEST=false
   if [[ -n "${3:-}" ]]; then anfs_catalog "$1" "$2" "$3" "${4:-}" "${5:-}"
   else anfs_sources "$1"
   fi
@@ -525,7 +525,7 @@ anfs_complete_ids() {
       printf '%s\n' "$name"
     fi
     [[ -n "${mine[$org]:-}" ]] || printf '%s\n' "$id"
-  done < <(anfs_list "$ANFS_SRC_KIND" 2>/dev/null)
+  done < <(anfs_list "$_ANFS_SRC_KIND" 2>/dev/null)
 }
 
 anfs_complete_origins() {
@@ -555,7 +555,7 @@ anfs_complete_scoped() {
   local -A seen=() level=()
   if ! declare -F anfs_scope_name >/dev/null; then
     # shellcheck source=/dev/null
-    source "${ANFS_LIB_DIR:-${BASH_SOURCE[0]%/*}}/scope.sh" 2>/dev/null || true
+    source "${_ANFS_LIB_DIR:-${BASH_SOURCE[0]%/*}}/scope.sh" 2>/dev/null || true
   fi
   if declare -F anfs_scope_name >/dev/null && anfs_scope_name _ 2>/dev/null; then
     for l in "${ANFS_SCOPE_LEVELS[@]}"; do level[$l]=1; done

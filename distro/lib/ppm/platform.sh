@@ -68,7 +68,7 @@ brew_require_owner() {
   return 1
 }
 
-# Refresh Homebrew's formula index at most every PPM_BREW_UPDATE_CACHE_DURATION seconds (owner only)
+# Refresh Homebrew's formula index at most every ANFS_PPM_BREW_UPDATE_CACHE_DURATION seconds (owner only)
 update_brew_if_needed() {
   if ! command -v brew >/dev/null 2>&1; then
     debug "Homebrew not found; skipping brew update"
@@ -79,11 +79,11 @@ update_brew_if_needed() {
     return 0
   fi
 
-  local cache_duration="${PPM_BREW_UPDATE_CACHE_DURATION:-86400}" # default is 24 hours in seconds
-  local cache_file="$PPM_CACHE_HOME/brew_last_update"
+  local cache_duration="${ANFS_PPM_BREW_UPDATE_CACHE_DURATION:-86400}" # default is 24 hours in seconds
+  local cache_file="$ANFS_PPM_CACHE_HOME/brew_last_update"
 
   if [[ ! -f "$cache_file" ]] || [[ $(($(date +%s) - $(cat "$cache_file"))) -gt $cache_duration ]]; then
-    [[ ! -d $PPM_CACHE_HOME ]] && mkdir -p $PPM_CACHE_HOME
+    [[ ! -d $ANFS_PPM_CACHE_HOME ]] && mkdir -p $ANFS_PPM_CACHE_HOME
     # its output is the run's log's (06's A2); on failure its last lines and the log
     anfs_run "brew update" -- brew update || true
     date +%s > "$cache_file"
@@ -94,26 +94,26 @@ update_brew_if_needed() {
 # uninstall, and in the cleanup a brew install or upgrade runs now and then. ppm never planned or
 # showed those (anfs-zcfzt: a remove of anfs/dev took libgit2 and libiconv with bats-core), so every
 # brew ppm runs, its hooks' included, runs with it off; what it would take is said instead
-# (brew_autoremovable). PPM_BREW_AUTOREMOVE=true leaves it to brew.
-[[ "${PPM_BREW_AUTOREMOVE:-false}" == true ]] || export HOMEBREW_NO_AUTOREMOVE=1
+# (brew_autoremovable). ANFS_PPM_BREW_AUTOREMOVE=true leaves it to brew.
+[[ "${ANFS_PPM_BREW_AUTOREMOVE:-false}" == true ]] || export HOMEBREW_NO_AUTOREMOVE=1
 
-# The formulae brew's autoremove would take, into PPM_BREW_AUTOREMOVABLE (space separated): now,
+# The formulae brew's autoremove would take, into _PPM_BREW_AUTOREMOVABLE (space separated): now,
 # or (with names) once those formulae (--cask: casks) are uninstalled; brew's own dry runs, so
-# nothing changes. What brew refuses of them (a formula another needs) is into PPM_BREW_REFUSED,
+# nothing changes. What brew refuses of them (a formula another needs) is into _PPM_BREW_REFUSED,
 # one per line.
 # Usage: brew_autoremovable [--cask] [name...]
 brew_autoremovable() {
   local out
-  PPM_BREW_AUTOREMOVABLE="" PPM_BREW_REFUSED=""
+  _PPM_BREW_AUTOREMOVABLE="" _PPM_BREW_REFUSED=""
   command -v brew >/dev/null 2>&1 || return 0
   if [[ $# -eq 0 ]]; then
     out=$(HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_ENV_HINTS=1 brew autoremove --dry-run 2>/dev/null </dev/null) || true
   else
     out=$(env -u HOMEBREW_NO_AUTOREMOVE HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_ENV_HINTS=1 \
       brew uninstall --dry-run "$@" 2>&1 </dev/null) || true
-    PPM_BREW_REFUSED=$(printf '%s\n' "$out" | sed -n 's/^Error: //p')
+    _PPM_BREW_REFUSED=$(printf '%s\n' "$out" | sed -n 's/^Error: //p')
   fi
-  PPM_BREW_AUTOREMOVABLE=$(printf '%s\n' "$out" |
+  _PPM_BREW_AUTOREMOVABLE=$(printf '%s\n' "$out" |
     awk '/^==> /{on = ($0 ~ /Would autoremove/); next} on && NF {print $1}' | paste -sd ' ' -)
 }
 
@@ -140,11 +140,11 @@ system_pkg_missing() {
   esac
 }
 
-# apt-get's options for every run of it: wait up to PPM_APT_LOCK_WAIT seconds (default 600) for
+# apt-get's options for every run of it: wait up to ANFS_PPM_APT_LOCK_WAIT seconds (default 600) for
 # the dpkg lock a fresh Debian host's unattended-upgrades holds for minutes after its first boot,
 # rather than exit 100 at once (anfs-khyn run 8: anfs/system's batched podman install failed, so
 # the whole ppm run did). Usage: sudo apt-get "${PPM_APT_OPTS[@]}" <command> ...
-PPM_APT_OPTS=(-o "DPkg::Lock::Timeout=${PPM_APT_LOCK_WAIT:-600}")
+PPM_APT_OPTS=(-o "DPkg::Lock::Timeout=${ANFS_PPM_APT_LOCK_WAIT:-600}")
 
 # Install system packages with the distro package manager (prompts for sudo at most once)
 system_pkg_install() {
@@ -276,7 +276,7 @@ _system_terminal() {
 PPM_ETC_SHELLS="/etc/shells"
 
 # Make <path> the login shell, for the shell package <name> (bash, zsh). Does nothing unless <name>
-# is PPM_LOGIN_SHELL (ppm.env; default zsh, `none`: no package changes it), so installing both
+# is ANFS_PPM_LOGIN_SHELL (ppm.env; default zsh, `none`: no package changes it), so installing both
 # shell packages never has them fight over it. Every step is a no-op once settled, so a rerun
 # costs one grep and one account read and never prompts. Reruns matter: a macOS update rewrites
 # /etc/shells, and this is what puts the entry back.
@@ -287,7 +287,7 @@ PPM_ETC_SHELLS="/etc/shells"
 # formula is upgraded (brew repoints the prefix symlink on every upgrade).
 ppm_login_shell() {
   local name="$1" path="$2" user current current_real path_real prefix
-  [[ "$name" == "${PPM_LOGIN_SHELL:-zsh}" ]] || return 0
+  [[ "$name" == "${ANFS_PPM_LOGIN_SHELL:-zsh}" ]] || return 0
   [[ -n "$path" && -x "$path" ]] || return 0
 
   # chpass and chsh reject a shell not listed in /etc/shells (Homebrew prints no caveat about it).

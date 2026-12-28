@@ -8,9 +8,9 @@
 # local source (t); brew is a stub that logs (the software tests need a Homebrew prefix to own).
 # Run: bats packages/ppm/tests/root.bats
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL ANFS_RECORD_HELD $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
-unset BIN_DIR ANFS_PACKAGE_ROOT "${!PPM_@}" "${!PCM_@}" "${!PSM_@}" "${!WSM_@}"
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR _ANFS_RECORD_HELD $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
+unset BIN_DIR ANFS_PACKAGE_ROOT "${!ANFS_PPM_@}" "${!ANFS_PCM_@}" "${!ANFS_PSM_@}" "${!ANFS_WSM_@}"
 
 load ../../core/tests/not
 
@@ -50,11 +50,11 @@ put() { mkdir -p "$(dirname "$SRC/packages/$1/home/$2")"; printf '%s\n' "$3" > "
 # ppm in a clean environment: HOME the temp one, no XDG_* or *_HOME from the caller; the root
 # when ROOTED is set (the environment's ANFS_PACKAGE_ROOT, as `anfs setup` writes it in anfs.local.env)
 ppm() {
-  env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="$ANFS_LIB" HOME="$HOME" PATH="$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER="$(id -un)" TMPDIR="$T" \
+  env -i _ANFS_MACHINE_DEFAULT= ANFS_LIB="$ANFS_LIB" HOME="$HOME" PATH="$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER="$(id -un)" TMPDIR="$T" \
     ANFS_LOG=off ANFS_EVENT_LOG=off ${ROOTED:+ANFS_PACKAGE_ROOT="$ROOT"} "$PPM" "$@" </dev/null
 }
 anfs() {
-  env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="$ANFS_LIB" HOME="$HOME" PATH="$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER="$(id -un)" TMPDIR="$T" \
+  env -i _ANFS_MACHINE_DEFAULT= ANFS_LIB="$ANFS_LIB" HOME="$HOME" PATH="$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER="$(id -un)" TMPDIR="$T" \
     ANFS_LOG=off ANFS_EVENT_LOG=off ${ROOTED:+ANFS_PACKAGE_ROOT="$ROOT"} "$ANFS" "$@" </dev/null
 }
 
@@ -106,7 +106,7 @@ has_brew() { [ -x /opt/homebrew/bin/brew ] || [ -x /home/linuxbrew/.linuxbrew/bi
     echo "lib $(anfs_lib_dir tool)"
     anfs_tool_paths tool; echo "greeting ${TOOL_GREETING:-}"
     source "'"$ANFS_LIB"'/../ppm/installed.sh"; ppm_installed t/tool && echo "installed in the root"
-    ppm_homes; echo "state $PPM_STATE_HOME"'
+    ppm_homes; echo "state $ANFS_PPM_STATE_HOME"'
   [ "$status" -eq 0 ]
   [[ "$output" == *"bin $ROOT/.local/bin/tool"* ]]
   [[ "$output" == *"lib $ROOT/.local/lib/tool"* ]]

@@ -13,14 +13,14 @@
 
 # macos, or the supported distro family from os-release (ID first, then ID_LIKE): debian (Debian
 # and derivatives such as Ubuntu) or fedora (Fedora, and RHEL-family distros that declare
-# ID_LIKE=fedora). PPM_OS_RELEASE points at another os-release (tests).
+# ID_LIKE=fedora). _PPM_OS_RELEASE points at another os-release (tests).
 platform() {
   if [[ "$OSTYPE" == darwin* ]]; then
     echo "macos"
     return
   fi
 
-  local os_release="${PPM_OS_RELEASE:-/etc/os-release}" candidates="" candidate
+  local os_release="${_PPM_OS_RELEASE:-/etc/os-release}" candidates="" candidate
   [[ -r "$os_release" ]] && candidates=$(. "$os_release" && echo "${ID:-} ${ID_LIKE:-}")
   for candidate in $candidates; do
     case "$candidate" in

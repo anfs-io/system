@@ -30,7 +30,7 @@ PMM_V_RULES="$PMM_KEYS $PMM_NET_KEYS backend from distro iso cloud_image base in
 
 # core's validate.sh, for anfs_finding outside the group's commands (up, build, a test)
 _pmm_v_lib() {
-  declare -F anfs_finding >/dev/null || source "$ANFS_LIB_DIR/validate.sh"
+  declare -F anfs_finding >/dev/null || source "$_ANFS_LIB_DIR/validate.sh"
 }
 
 # Open a thing's rows: what _v_err and _v_warn say is of it. Usage: _v_begin <thing> <kind> [file]
@@ -75,7 +75,7 @@ _pmm_v_said() {
   local cmd="${CLI_COMMAND:-}" all="${CLI_OPT[all]:-false}" strict="${CLI_OPT[strict]:-false}"
   CLI_OPT[all]=false CLI_OPT[strict]=false CLI_COMMAND="$1"
   [[ -n "${CLI_TABLE[$CLI_COMMAND]:-}" ]] || _cli_table_declare "$CLI_COMMAND" "$_CLI_VALIDATE_TABLE"
-  ANFS_TABLE=aligned anfs_validate_end "pmm $1" >&2 || true
+  _ANFS_TABLE=aligned anfs_validate_end "pmm $1" >&2 || true
   CLI_OPT[all]="$all" CLI_OPT[strict]="$strict" CLI_COMMAND="$cmd"
 }
 
@@ -214,7 +214,7 @@ validate_volumes() {
     if [[ -z "$guest" ]]; then _v_err "volumes: '$host' is not HOST:GUEST[:ro] (the guest path where it is mounted: ./:/work)"; continue; fi
     [[ "$guest" == /* ]] || _v_err "volumes: the guest path '$guest' is not absolute"
     case "$host" in
-      .*|/*|~*|'${ANFS_SOURCES_HOME}'*) ;;
+      .*|/*|~*|'${ANFS_DATA_SOURCES_HOME}'*) ;;
       *) _v_err "volumes: '$host' is a named volume, which a machine has not: a host path (./, /, ~)"; continue ;;
     esac
     path=$(vol_host "$host" "$base"); path="${path%/\*}"
@@ -318,7 +318,7 @@ validate_quiet() {
 cli_validate_machine() {
   local spec id
   local -a ids=() dirs=()
-  [[ "${ANFS_SRC_KIND:-}" == machines ]] || load_machines
+  [[ "${_ANFS_SRC_KIND:-}" == machines ]] || load_machines
   for spec in "$@"; do ! pmm_v_is_path "$spec" || dirs+=("${spec/#\~/$HOME}"); done
   (( ${#dirs[@]} == 0 )) || pmm_v_dirs machine.yml "${dirs[@]}"
   if [[ $# -eq 0 && -n "$PMM_PROJECT" ]]; then
@@ -353,12 +353,12 @@ cli_validate_network() {
   else
     for spec in "$@"; do
       id=$(net_canon "$spec") ||
-        anfs_die_next "pmm network list" "network '$spec' is not in $(tilde "$PMM_NETWORKS_FILE")"
+        anfs_die_next "pmm network list" "network '$spec' is not in $(tilde "$_PMM_NETWORKS_FILE")"
       nets+=("$id")
     done
   fi
   for id in "${nets[@]}"; do
-    _v_begin "$id" network "$PMM_NETWORKS_FILE"
+    _v_begin "$id" network "$_PMM_NETWORKS_FILE"
     validate_network "$id" || true
     _v_end
   done

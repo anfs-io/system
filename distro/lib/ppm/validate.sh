@@ -9,7 +9,7 @@
 # quoted, a SHOULD), anfs.min (when given: warn when it is above the anfs the package is developed against,
 # which ppm install then refuses; skip when that is not known). That anfs: the package's own
 # source's when it is core (distro/lib/anfs/VERSION beside its packages/), else core's
-# (ANFS_CORE_DIR), else this ppm's. anfs tool validate shows these rows (anfs-y7xwg), from
+# (_ANFS_CORE_DIR), else this ppm's. anfs tool validate shows these rows (anfs-y7xwg), from
 # `ppm validate <dir> --json`.
 #
 # THE LAYER (anfs-k61py, task 2), a package's by name (a source's: the layer is a mark, the rule
@@ -135,7 +135,7 @@ _ppm_v_manifest() {
   [[ -n "$min" && "$min" != null ]] || return 0
   dir="${meta%/package.yml}" REPLY=""
   [[ "$dir" != */packages/* ]] || anfs_installed_version "${dir%/packages/*}/distro"
-  [[ -n "$REPLY" || -z "${ANFS_CORE_DIR:-}" ]] || anfs_installed_version "$ANFS_CORE_DIR/distro"
+  [[ -n "$REPLY" || -z "${_ANFS_CORE_DIR:-}" ]] || anfs_installed_version "$_ANFS_CORE_DIR/distro"
   [[ -n "$REPLY" ]] || anfs_installed_version
   have="$REPLY"
   if [[ -z "$have" ]]; then

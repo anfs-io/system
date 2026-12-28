@@ -5,7 +5,7 @@
 # Run: bats packages/vrm/tests/freeze.bats </dev/null
 
 load helper
-setup() { vrm_setup; sums_server; acme_release; export ANFS_EVENT_LOG=on VRM_WAIT_TIMEOUT=2 VRM_WAIT_INTERVAL=1; }
+setup() { vrm_setup; sums_server; acme_release; export ANFS_EVENT_LOG=on ANFS_VRM_WAIT_TIMEOUT=2 ANFS_VRM_WAIT_INTERVAL=1; }
 teardown() { sums_server_stop; }
 
 events_of() { cat "$XDG_STATE_HOME"/anfs/events/acmespace1/*.jsonl 2>/dev/null | jq -r 'select(.type | startswith("io.anfs.release.")) | "\(.type | sub("io.anfs."; "")) \(.subject) \(.data.version)"'; }
@@ -17,7 +17,7 @@ events_of() { cat "$XDG_STATE_HOME"/anfs/events/acmespace1/*.jsonl 2>/dev/null |
   run vrm freeze acme
   [ "$status" -eq 1 ]
   url="${SUMS_URL/\{tag\}/v0.2.0}"
-  [[ "$output" == *"runtime"*"failed"*"artifacts: $url did not appear in 2s (last: HTTP 404; VRM_WAIT_TIMEOUT)"* ]]
+  [[ "$output" == *"runtime"*"failed"*"artifacts: $url did not appear in 2s (last: HTTP 404; ANFS_VRM_WAIT_TIMEOUT)"* ]]
   [[ "$output" == *"stopped at runtime's artifacts (part 2 of 3); freeze again resumes there"* ]]
   # events and runtime are tagged and pushed; core is not touched
   [ "$(git --git-dir="$REMOTES/acme/events.git" rev-parse v0.2.0^{commit})" = "$(git -C $HOME/spaces/acme/events rev-parse main)" ]
@@ -29,7 +29,7 @@ events_of() { cat "$XDG_STATE_HOME"/anfs/events/acmespace1/*.jsonl 2>/dev/null |
   [ "$(jq -r 'map(select(.outcome == "failed")) | .[] | "\(.part) \(.step)"' <<< "$output")" = "runtime artifacts" ]
   # resumed: what was done is not done again; the sums appear after a delay, while it waits
   publish_sums v0.2.0 2
-  VRM_WAIT_TIMEOUT=30 run vrm freeze acme
+  ANFS_VRM_WAIT_TIMEOUT=30 run vrm freeze acme
   [ "$status" -eq 0 ]
   [[ "$output" == *"events"*"done"*"push"* ]]
   [[ "$output" == *"runtime"*"artifacts"*"4 artifacts of v0.2.0"* ]]
@@ -139,7 +139,7 @@ events_of() { cat "$XDG_STATE_HOME"/anfs/events/acmespace1/*.jsonl 2>/dev/null |
 @test "gate -y goes on past blocking findings: overridden, the notes written; the record names the override and its findings (anfs-ov2uo)" {
   publish_sums v0.2.0
   commit_at spaces/acme/docs 9000 "done too" items/acme-n0ev-the-cli.md "$(item acme-n0ev 'The CLI' plan done 'unit: core\n')"
-  export RSM_NOW=$(( T0 + 7 * 3600 )) VRM_NOW=$(( T0 + 7 * 3600 ))
+  export _RSM_NOW=$(( T0 + 7 * 3600 )) _VRM_NOW=$(( T0 + 7 * 3600 ))
   vrm cut acme
   run vrm gate acme -y
   [ "$status" -eq 0 ]
@@ -161,7 +161,7 @@ events_of() { cat "$XDG_STATE_HOME"/anfs/events/acmespace1/*.jsonl 2>/dev/null |
 @test "freeze -y on a gate that stopped: gated again and gone on past, then frozen" {
   publish_sums v0.2.0
   commit_at spaces/acme/docs 9000 "done too" items/acme-n0ev-the-cli.md "$(item acme-n0ev 'The CLI' plan done 'unit: core\n')"
-  export RSM_NOW=$(( T0 + 7 * 3600 )) VRM_NOW=$(( T0 + 7 * 3600 ))
+  export _RSM_NOW=$(( T0 + 7 * 3600 )) _VRM_NOW=$(( T0 + 7 * 3600 ))
   vrm cut acme
   run vrm gate acme
   [ "$status" -eq 1 ]

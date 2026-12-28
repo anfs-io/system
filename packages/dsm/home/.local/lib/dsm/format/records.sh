@@ -307,12 +307,12 @@ _rec_new_alias() {
   local t="$1" taken=" ${2:-} " w tries=0 n
   local -a tried=()
   if [[ -z "${FMT_WORDS_READ:-}" ]]; then
-    [[ -f "$ANFS_LIB_DIR/words" ]] || anfs_fail 1 "$ANFS_LIB_DIR/words: core's word list is missing: upgrade anfs"
-    mapfile -t FMT_WORDS < <(grep -v '^#' "$ANFS_LIB_DIR/words")
+    [[ -f "$_ANFS_LIB_DIR/words" ]] || anfs_fail 1 "$_ANFS_LIB_DIR/words: core's word list is missing: upgrade anfs"
+    mapfile -t FMT_WORDS < <(grep -v '^#' "$_ANFS_LIB_DIR/words")
     FMT_WORDS_READ=1
   fi
   n=${#FMT_WORDS[@]}
-  read -ra tried <<< "${DSM_ALIAS_TRY:-}"
+  read -ra tried <<< "${_DSM_ALIAS_TRY:-}"
   while (( tries < ${#tried[@]} + 100 )); do
     if (( tries < ${#tried[@]} )); then w="${tried[$tries]}"; else w="${FMT_WORDS[SRANDOM % n]}"; fi
     tries=$(( tries + 1 ))
@@ -513,7 +513,7 @@ _rec_new_id() {
   count=$(( count + ${#nf[@]} ))
   (( count <= 500 )) || len=5
   (( count <= 1500 )) || len=6
-  read -ra tried <<< "${DSM_ID_TRY:-}"
+  read -ra tried <<< "${_DSM_ID_TRY:-}"
   while :; do
     if (( tries < ${#tried[@]} )); then id="$p-${tried[$tries]}"
     else id="$p-"; for (( n = 0; n < len; n++ )); do c=$(( SRANDOM % 36 )); id+="${FMT_ALPHABET:$c:1}"; done
@@ -531,10 +531,10 @@ _rec_new_id() {
 }
 
 # A record's page in the anfs ui into REPLY (its type's word in the path: /<space>/<type>/<id>);
-# "" when DSM_UI_URL is
+# "" when ANFS_DSM_UI_URL is
 _rec_url() {
   REPLY=""
-  [[ -n "${DSM_UI_URL:-}" ]] || return 0
+  [[ -n "${ANFS_DSM_UI_URL:-}" ]] || return 0
   _fmt_ui_base "${FMT_PI:-}"
   REPLY+="/$1/$2"
 }
@@ -715,7 +715,7 @@ _rec_cmd_list() {
   _index_lib
   _rec_list_sql
   local k j rows="" one json=false
-  if anfs_json_on && [[ -z "${ANFS_TABLE:-}" || "$ANFS_TABLE" == json ]] && [[ -z "${CLI_SORT:-}${CLI_COLUMNS:-}${CLI_LIMIT:-}${CLI_OFFSET:-}${CLI_AFTER:-}" ]] &&
+  if anfs_json_on && [[ -z "${_ANFS_TABLE:-}" || "$_ANFS_TABLE" == json ]] && [[ -z "${CLI_SORT:-}${CLI_COLUMNS:-}${CLI_LIMIT:-}${CLI_OFFSET:-}${CLI_AFTER:-}" ]] &&
      [[ ${#CLI_FILTER[@]} -eq 0 ]]; then json=true
   fi
   ! { $REC_SQL_TEXT || $REC_SQL_FILES; } || $json ||
@@ -744,7 +744,7 @@ _rec_cmd_list() {
     printf '[%s]\n' "${objs[*]}"
     return 0
   fi
-  ANFS_LIST_ORDER=path
+  _ANFS_LIST_ORDER=path
   printf '%s' "$rows" | anfs_table
 }
 
@@ -823,7 +823,7 @@ _rec_list_query() {
   local form="$1" src base store="" body="NULL" git="NULL" sel
   _idx_q "$FMT_SRC/"; src="$REPLY"
   base="NULL"
-  if [[ -n "${DSM_UI_URL:-}" ]]; then _fmt_ui_base "${FMT_PI:-}"; _idx_q "$REPLY"; base="$REPLY"; fi
+  if [[ -n "${ANFS_DSM_UI_URL:-}" ]]; then _fmt_ui_base "${FMT_PI:-}"; _idx_q "$REPLY"; base="$REPLY"; fi
   [[ -z "${FMT_PI:-}" ]] || store="${P_NAME[$FMT_PI]}"
   _idx_q "$store"; store="$REPLY"
   ! $REC_SQL_BODY || body="r.body"
@@ -885,12 +885,12 @@ SELECT r.id, r.type, r.word, replace(r.title, char(10), ' '), replace(COALESCE(r
   fi
 }
 
-# One record's commits only (REC_SQL_ONE: its path, a show's): the trailers that can name it, its
+# One record's commits only (_REC_SQL_ONE: its path, a show's): the trailers that can name it, its
 # id, an alias of it or <id>#<anchor>, in place of every commit's (the SQL's WHERE, or nothing)
 _rec_git_one() {
-  [[ -n "${REC_SQL_ONE:-}" ]] || return 0
+  [[ -n "${_REC_SQL_ONE:-}" ]] || return 0
   local p id
-  _idx_q "$REC_SQL_ONE"; p="$REPLY"
+  _idx_q "$_REC_SQL_ONE"; p="$REPLY"
   printf '%s' "
   WHERE x.ref IN (SELECT r1.id FROM records r1 WHERE r1.path = $p UNION SELECT e.value FROM records r1, json_each(r1.aliases_json) e WHERE r1.path = $p)
     OR (instr(x.ref, '#') > 1 AND substr(x.ref, 1, instr(x.ref, '#') - 1) IN (SELECT r1.id FROM records r1 WHERE r1.path = $p))"
@@ -1007,7 +1007,7 @@ _rec_show_found() {
   CLI_OPT[where]="" CLI_OPT[type]="" CLI_OPT[keys]="body,git"
   _rec_list_sql
   _idx_q "$rel"
-  REC_SQL_WHERE="r.path = $REPLY" REC_SQL_ONE="$rel"
+  REC_SQL_WHERE="r.path = $REPLY" _REC_SQL_ONE="$rel"
   row=$(_rec_list_query json) || anfs_fail 1 "$id: its index row could not be read"
   [[ -n "$row" ]] || anfs_fail 1 "$id: not in the index"
   if [[ "${CLI_OPT[url]:-false}" == true ]]; then _fmt_url_only "$(jq -r '.url // ""' <<< "$row")"; return 0; fi

@@ -30,10 +30,10 @@
 # two of them hold is refused); <to> is a source id, <org>/<label> (<org> alone: its default
 # source, <org>/anfs). Messages name a source by its id.
 # A move between two sources of one organisation keeps the id; to another organisation's, the id
-# becomes <to's org>/<name>. <name> may be a path when the tool sets ANFS_NAME_NEST and
-# ANFS_RESOLVE_MARKER (wsm: a space and every space under it move together). The path is
+# becomes <to's org>/<name>. <name> may be a path when the tool sets _ANFS_NAME_NEST and
+# _ANFS_RESOLVE_MARKER (wsm: a space and every space under it move together). The path is
 # <dir>/<name> in both repositories. deps-fn is the function the tool gives anfs_resolve (it prints
-# a resource directory's dependencies). ANFS_MOVE_MANIFEST names the file a dependency is declared
+# a resource directory's dependencies). _ANFS_MOVE_MANIFEST names the file a dependency is declared
 # in, for messages, when there is no marker (ppm: package.yml).
 #
 # The replay (2026-10-22, on scratch clones of every source: 92 of 93 resources replayed exactly):
@@ -85,7 +85,7 @@ _anfs_move_parse() {
   # a kind whose names are paths (spaces): a source other than the default mounts at its label, so
   # <org>/<mount>/<rest> is <rest> in the source <org>/<mount>
   local m="${_AM_NAME%%/*}"
-  if [[ "${ANFS_NAME_NEST:-false}" == true && "$m" != "${GITSRC_DEFAULT_DIR:-anfs}" ]] && (( $(gitsrc_index "$_AM_ORG/$m") != 9999 )); then
+  if [[ "${_ANFS_NAME_NEST:-false}" == true && "$m" != "${GITSRC_DEFAULT_DIR:-anfs}" ]] && (( $(gitsrc_index "$_AM_ORG/$m") != 9999 )); then
     _AM_FROM="$_AM_ORG/$m" _AM_NAME="${_AM_NAME#"$m"}" _AM_NAME="${_AM_NAME#/}"
     [[ -n "$_AM_NAME" ]] || return 1
   fi
@@ -94,7 +94,7 @@ _anfs_move_parse() {
     for i in "${!GITSRC_NAMES[@]}"; do
       [[ "${GITSRC_ORGS[$i]:-${GITSRC_NAMES[$i]%%/*}}" == "$_AM_ORG" ]] || continue
       # names that are paths: only the default source serves the organisation's own paths
-      [[ "${ANFS_NAME_NEST:-false}" != true || "${GITSRC_NAMES[$i]#*/}" == "${GITSRC_DEFAULT_DIR:-anfs}" ]] || continue
+      [[ "${_ANFS_NAME_NEST:-false}" != true || "${GITSRC_NAMES[$i]#*/}" == "${GITSRC_DEFAULT_DIR:-anfs}" ]] || continue
       _anfs_move_has "${GITSRC_NAMES[$i]}" "$dir" "$_AM_NAME" || continue
       if [[ -z "$_AM_FROM" ]]; then _AM_FROM="${GITSRC_NAMES[$i]}"; else _AM_DUP="${GITSRC_NAMES[$i]}"; fi
     done
@@ -113,7 +113,7 @@ _anfs_move_parse() {
 # paths, a source other than the default serves them under its label, <org>/<label>/<name>
 _anfs_move_addr() {
   local a
-  if [[ "${ANFS_NAME_NEST:-false}" == true && "${1#*/}" != "${GITSRC_DEFAULT_DIR:-anfs}" ]]; then a="$1/$2"
+  if [[ "${_ANFS_NAME_NEST:-false}" == true && "${1#*/}" != "${GITSRC_DEFAULT_DIR:-anfs}" ]]; then a="$1/$2"
   else a="${1%%/*}/$2"
   fi
   printf '%s' "${a%/}"
@@ -122,7 +122,7 @@ _anfs_move_addr() {
 # Whether <name> (a resource's name below <dir>) is the moved one, or inside it when names nest
 _anfs_move_in() {
   [[ "$1" == "$_AM_NAME" ]] && return 0
-  [[ "${ANFS_NAME_NEST:-false}" == true && "$1" == "$_AM_NAME"/* ]]
+  [[ "${_ANFS_NAME_NEST:-false}" == true && "$1" == "$_AM_NAME"/* ]]
 }
 
 # Whether source <s> holds the resource <dir>/<name> (with its marker, when there is one)
@@ -131,13 +131,13 @@ _anfs_move_has() {
   gitsrc_dir_reply "$s"
   d="$REPLY/$dir${name:+/$name}"
   [[ -d "$d" ]] || return 1
-  [[ -z "${ANFS_RESOLVE_MARKER:-}" || -f "$d/$ANFS_RESOLVE_MARKER" ]]
+  [[ -z "${_ANFS_RESOLVE_MARKER:-}" || -f "$d/$_ANFS_RESOLVE_MARKER" ]]
 }
 
 # The resources of <dir> in source directory <sdir>, one name per line ("" for a nesting kind's
 # root, <source>/<dir>/ itself)
 _anfs_move_names() {
-  local sdir="$1" dir="$2" m="${ANFS_RESOLVE_MARKER:-}" e f
+  local sdir="$1" dir="$2" m="${_ANFS_RESOLVE_MARKER:-}" e f
   [[ -d "$sdir/$dir" ]] || return 0
   if [[ -n "$m" ]]; then
     while IFS= read -r f; do
@@ -229,7 +229,7 @@ _anfs_move_dirty() {
 anfs_move_check() {
   _AM_FORCE=false _AM_RC=0
   [[ "${1:-}" != -f ]] || { _AM_FORCE=true; shift; }
-  local dir="$1" id="$2" to="$3" deps_fn="${4:-}" kind m="${ANFS_RESOLVE_MARKER:-}" r p s d
+  local dir="$1" id="$2" to="$3" deps_fn="${4:-}" kind m="${_ANFS_RESOLVE_MARKER:-}" r p s d
   kind=$(anfs_kind "$dir")
 
   if ! _anfs_move_parse "$dir" "$id" "$to"; then
@@ -327,7 +327,7 @@ anfs_move_check() {
 
 # The file a resource directory declares its dependencies in, for messages
 _anfs_move_manifest() {
-  local f="${ANFS_RESOLVE_MARKER:-${ANFS_MOVE_MANIFEST:-}}"
+  local f="${_ANFS_RESOLVE_MARKER:-${_ANFS_MOVE_MANIFEST:-}}"
   _anfs_move_disp "$1${f:+/$f}"
 }
 
@@ -343,14 +343,14 @@ _anfs_move_deps() {
     gitsrc_dir_reply "$s"
     sdir="$REPLY"
     while IFS= read -r n; do
-      [[ -n "$n" || -n "${ANFS_RESOLVE_MARKER:-}" ]] || continue
+      [[ -n "$n" || -n "${_ANFS_RESOLVE_MARKER:-}" ]] || continue
       rdir="$sdir/$dir${n:+/$n}"
       if [[ "$s" == "$_AM_FROM" ]] && _anfs_move_in "$n"; then
         moved+=("$rdir")
         continue
       fi
       # a layer of the moved package itself is satisfied by its own group (resolve.sh)
-      [[ "${ANFS_NAME_NEST:-false}" == true || "$n" != "$_AM_NAME" ]] || continue
+      [[ "${_ANFS_NAME_NEST:-false}" == true || "$n" != "$_AM_NAME" ]] || continue
       while IFS= read -r dep; do
         [[ -n "$dep" ]] || continue
         _anfs_split "$dep"
@@ -420,7 +420,7 @@ _anfs_move_layers() {
     fi
   done
   $others || return 0
-  if [[ "${ANFS_RESOLVE_LAYERS:-false}" != true ]]; then
+  if [[ "${_ANFS_RESOLVE_LAYERS:-false}" != true ]]; then
     [[ "${before%%,*}" == "${after%%,*}" ]] ||
       _anfs_move_line note shadowing "a bare $_AM_NAME names ${before%%,*}/$_AM_NAME now, ${after%%,*}/$_AM_NAME after the move"
   else

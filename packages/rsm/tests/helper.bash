@@ -41,15 +41,15 @@ rsm_setup() {
   ln -s "$CORE/distro/bin/stm" "$HOME/.local/bin/stm"
   mkdir -p "$HOME/.config/anfs/tools/rsm" "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources"
   ln -s "$PKG/home/.config/anfs/tools/rsm/rsm.env" "$HOME/.config/anfs/tools/rsm/rsm.env"
-  unset "${!RSM_@}"
-  unset "${!PCM_@}"
-  export TZ='<+08>-8' RSM_NOW=$(( T0 + 6 * 3600 )) RSM_HOST=testhost COLUMNS=80
+  unset "${!ANFS_RSM_@}"
+  unset "${!ANFS_PCM_@}"
+  export TZ='<+08>-8' _RSM_NOW=$(( T0 + 6 * 3600 )) _RSM_HOST=testhost COLUMNS=80
   RSM="$HOME/.local/bin/rsm"
   # the sources: the test's own organisation (mine) first, then this checkout as organisation
   # anfs's kernel source (the tool's own list, a temp one: sources/anfs/kernel)
   mkdir -p "$HOME/mine/reports" "$HOME/.local/share/anfs/sources/mine" "$HOME/.local/share/anfs/sources/anfs"
   printf 'organizations:\n  anfs: {origin: anfs-io, resolve: auto, sources: {kernel: {origin: "%s"}}}\n' "$CORE" > "$HOME/default-machine.yml"
-  export ANFS_MACHINE_DEFAULT="$HOME/default-machine.yml"
+  export _ANFS_MACHINE_DEFAULT="$HOME/default-machine.yml"
   printf 'organizations:\n  mine: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n' "$HOME/mine" > "$HOME/.config/anfs/machine.yml"
   ln -sfn "$HOME/mine" "$HOME/.local/share/anfs/sources/mine/anfs"
   ln -sfn "$CORE" "$HOME/.local/share/anfs/sources/anfs/kernel"
@@ -121,7 +121,7 @@ acme() {
   cd "$HOME/spaces/acme/docs" || return 1
 }
 
-# The narrative stub (RSM_NARRATIVE): keeps each prompt (prompt-1, ...), its environment's RSM_*
+# The narrative stub (ANFS_RSM_NARRATIVE): keeps each prompt (prompt-1, ...), its environment's ANFS_RSM_*
 # and its directory, prints NARRATIVE's file (or a body naming only facts)
 narrator() {
   cat > "$BATS_TEST_TMPDIR/bin/narrate" <<'STUB'
@@ -133,7 +133,7 @@ env | grep '^RSM_\(REPORT\|ENTRY\|AUDIENCE\)=' | sort > "$BATS_TEST_TMPDIR/narra
 if [[ -n "${NARRATIVE:-}" ]]; then cat "$NARRATIVE"; else printf '## Highlights\n\n- **The interface is in.**\n'; fi
 STUB
   chmod +x "$BATS_TEST_TMPDIR/bin/narrate"
-  export BATS_TEST_TMPDIR RSM_NARRATIVE="$BATS_TEST_TMPDIR/bin/narrate" RSM_RETRIES=0
+  export BATS_TEST_TMPDIR ANFS_RSM_NARRATIVE="$BATS_TEST_TMPDIR/bin/narrate" ANFS_RSM_RETRIES=0
 }
 
 # A body for the narrative stub to print: <body, \n-escaped>

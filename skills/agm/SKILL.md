@@ -36,7 +36,7 @@ ancestors to the space. Your harness's adapter calls agm's runner at two points 
   changed now, and why. A warn does not stop the change, but it is against how the space works:
   say so to the person.
 - **Never ask for a skip, and never run one** (`agm skip`). It is the person's way past the guard,
-  at their terminal; agm refuses it from an agent's shell (AGM_AGENT). When a change is blocked,
+  at their terminal; agm refuses it from an agent's shell (ANFS_ACTOR). When a change is blocked,
   tell the person what was blocked and why, and offer to do it on a branch.
 - Shell commands are not checked: a `git commit` on a default branch is yours not to make.
 

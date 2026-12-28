@@ -34,7 +34,7 @@ cmd_move() {
     return 1
   fi
 
-  ANFS_MOVE_MANIFEST=package.yml
+  _ANFS_MOVE_MANIFEST=package.yml
   anfs_move_check "${fl[@]}" packages "$id" "$to" meta_depends || rc=$?
   if (( rc != 0 )); then
     if (( rc == 1 )); then anfs_warn "move refused: -f moves despite what it says"; else anfs_warn "move refused"; fi
@@ -50,7 +50,7 @@ cmd_move() {
     files=$(meta_installed_files "$from" "$pkg")
     if [[ -n "$files" ]]; then
       rc=0
-      plan=$(anfs_link_plan "$fdir/home" "$PPM_ROOT" <(printf '%s\n' "$files") 2>&1) || rc=$?
+      plan=$(anfs_link_plan "$fdir/home" "$_PPM_ROOT" <(printf '%s\n' "$files") 2>&1) || rc=$?
       if (( rc == 2 )); then
         anfs_warn "$id's tracker lists files it no longer has: ppm install $id, then move"
         return 1
@@ -58,7 +58,7 @@ cmd_move() {
       while IFS=$'\t' read -r -a line; do
         [[ -n "${line[0]:-}" && "${line[0]}" != keep ]] || continue
         # an absolute link into the package, live, is the package's too (the relink makes it relative)
-        [[ "${line[0]}" != replace || ! -e "$PPM_ROOT/${line[1]}" ]] || continue
+        [[ "${line[0]}" != replace || ! -e "$_PPM_ROOT/${line[1]}" ]] || continue
         bad+="  ~/${line[1]} is not $id's link any more (${line[0]}${line[2]:+: ${line[2]}})"$'\n'
       done <<< "$plan"
       if [[ -n "$bad" ]]; then
@@ -75,27 +75,27 @@ cmd_move() {
     return 0
   fi
 
-  PPM_CURRENT_PACKAGE="$new"
+  _PPM_CURRENT_PACKAGE="$new"
   # Only the tracker's files, never the hooks (and not unstow_package: it also unlinks the
   # links: {src} links, which point outside the package and stay)
-  ! $installed || [[ -z "$files" ]] || anfs_unlink "$fdir/home" "$PPM_ROOT" <(printf '%s\n' "$files")
+  ! $installed || [[ -z "$files" ]] || anfs_unlink "$fdir/home" "$_PPM_ROOT" <(printf '%s\n' "$files")
   if ! anfs_move_tree packages "$id" "$to"; then
     if $installed && [[ -n "$files" ]] &&
-       ! anfs_link_apply "$fdir/home" "$PPM_ROOT" <(printf '%s\n' "$files") >/dev/null; then
+       ! anfs_link_apply "$fdir/home" "$_PPM_ROOT" <(printf '%s\n' "$files") >/dev/null; then
       ppm_fail "$id is where it was, but its links are not all back: ppm install -f $id" || true
     fi
-    PPM_CURRENT_PACKAGE=""
+    _PPM_CURRENT_PACKAGE=""
     flush_user_messages
     return 1
   fi
 
   if $installed; then
     if [[ "$new" != "$id" ]]; then
-      mkdir -p "$PPM_INSTALLED_DIR/$norg"
+      mkdir -p "$_PPM_INSTALLED_DIR/$norg"
       mv -- "$(_tracker_path "$from" "$pkg")" "$(_tracker_path "$norg" "$pkg")"
-      rmdir -- "$PPM_INSTALLED_DIR/$from" 2>/dev/null || true
+      rmdir -- "$_PPM_INSTALLED_DIR/$from" 2>/dev/null || true
     fi
-    if [[ -n "$files" ]] && ! anfs_link_apply "$tdir/home" "$PPM_ROOT" <(printf '%s\n' "$files") >/dev/null; then
+    if [[ -n "$files" ]] && ! anfs_link_apply "$tdir/home" "$_PPM_ROOT" <(printf '%s\n' "$files") >/dev/null; then
       ppm_fail "$new moved, but its links are not all made: ppm install -f $new" || true
     fi
   else
@@ -106,7 +106,7 @@ cmd_move() {
     # the dependents' dep: claims on what it depends on follow it (by.sh)
     ! declare -F _ppm_by_rename_dep >/dev/null || _ppm_by_rename_dep "$id" "$new"
   fi
-  PPM_CURRENT_PACKAGE=""
+  _PPM_CURRENT_PACKAGE=""
   flush_user_messages
 }
 
@@ -143,7 +143,7 @@ _move_callback_has() {
 
 # The backup manifest's lines owned by <repo/pkg>
 _move_backup_count() {
-  local m="$PPM_STATE_HOME/backup/manifest"
+  local m="$ANFS_PPM_STATE_HOME/backup/manifest"
   [[ -f "$m" ]] || { echo 0; return; }
   awk -F'\t' -v o="$1" '$1 == o { n++ } END { print n + 0 }' "$m"
 }
@@ -152,7 +152,7 @@ _move_backup_count() {
 # registration, the backup manifest. Each is a no-op when nothing names it.
 # Usage: _move_rename <old> <new>
 _move_rename() {
-  local old="$1" new="$2" f m="$PPM_STATE_HOME/backup/manifest"
+  local old="$1" new="$2" f m="$ANFS_PPM_STATE_HOME/backup/manifest"
   if [[ -s "$PPM_CLAIMS_FILE" ]]; then
     O="$old" N="$new" yq -i '
       (.[] | select(.claimant == strenv(O)).claimant) = strenv(N) |

@@ -132,7 +132,7 @@ every host's events, so nothing comes twice. `anfs bus test` checks the whole pa
 - **Two alert rules, and new errors, become events.** The telemetry stack turns each request
   into metrics and has two Grafana alert rules over them: a path slower than 1 s (its p95 over 5
   minutes) and any 5xx answer. GlitchTip alerts on each new issue. Both post to anfsd's webhook
-  receiver (`ANFSD_HOOKS_PORT`, off by default), which puts them on the bus as `telemetry.alert`
+  receiver (`ANFS_ANFSD_HOOKS_PORT`, off by default), which puts them on the bus as `telemetry.alert`
   and `error.created` in the machine scope, one per problem (deduped by fingerprint), with the
   link to read the rest. No dispatch rule acts on them yet. See the telemetry container's
   README ("Alerts") and [anfs/anfsd](../../packages/anfsd/README.md).

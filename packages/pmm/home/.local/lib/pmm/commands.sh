@@ -176,7 +176,7 @@ BACKEND, USER, SSHKEY and TESTED are --columns or --json only." \
 cli_cmd "image show" "Resource, its from: chain, the files a build reads, its builds" --arg "image"
 cli_cmd "image create" "A new image resource: a child or a copy of one
 
-A new resource, in \$PMM_IMAGES_HOME: a child of an image (--from), or
+A new resource, in \$_PMM_IMAGES_DIR: a child of an image (--from), or
 a copy of one to change, which is how a root image is started (--copy).
 With --source, --commit commits it there" \
   --opt "--from IMAGE: Built on that image" --opt "--copy IMAGE: A copy of that image's directory" \
@@ -190,7 +190,7 @@ cli_cmd "image build" "Build an image (and its from: parents) unless the build i
 cli_cmd "image test" "Boot a throwaway copy of the build and run the image's test.sh" \
   --opt "--arch ARCH: Of that architecture" --arg "image"
 cli_cmd "image export" "Write the build as one standalone qcow2 and its manifest" \
-  --opt "-c --compress: Compressed" --opt "-o --output FILE: There (default: \$PMM_DATA_HOME/exports/<image>-<arch>-<key>.qcow2)" \
+  --opt "-c --compress: Compressed" --opt "-o --output FILE: There (default: \$ANFS_PMM_DATA_HOME/exports/<image>-<arch>-<key>.qcow2)" \
   --opt "--arch ARCH: Of that architecture" \
   --opt "-y --yes: Do not ask before overwriting an -o file that exists" --arg "image"
 cli_cmd "image import" "Make an export this machine's build of its image
@@ -256,7 +256,7 @@ cli_cmd "machine install" "Create and start machines
 
 Create and start machines; source/ is everything that source defines:
 its images are built, then its machines (\`anfs
-install\` uses this). PMM_INSTALL=create starts nothing, PMM_INSTALL=validate
+install\` uses this). ANFS_PMM_INSTALL=create starts nothing, ANFS_PMM_INSTALL=validate
 only validates" --opt "-y --yes: Do not ask before installing a whole source/" \
   --opt "-n --dry-run: Print the plan: each image built, machine made, started" \
   --arg "machine-spec..." --changes

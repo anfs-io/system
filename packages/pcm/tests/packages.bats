@@ -13,7 +13,7 @@ setup() {
   mkdir -p "$T/src/a/packages/high" "$T/src/b/packages/nats" "$T/src/b/packages/anfsd"
   for p in a/packages/high b/packages/nats b/packages/anfsd; do echo "version: 0.1.0" > "$T/src/$p/package.yml"; done
   define "$T/src/b/containers" ui
-  export ANFS_TABLE=tsv
+  export _ANFS_TABLE=tsv
   PPM_CALLS="$T/ppm.calls" PPM_JSON="[]"
   : > "$PPM_CALLS"
 }
@@ -64,8 +64,8 @@ validate_host() {
 }
 
 @test "validate: a local resource may depend on any source's package" {
-  define "$PCM_CONTAINERS_HOME" mine
-  printf 'version: 0.1.0\ndepends: [high, nats]\n' > "$PCM_CONTAINERS_HOME/mine/container.yml"
+  define "$_PCM_CONTAINERS_DIR" mine
+  printf 'version: 0.1.0\ndepends: [high, nats]\n' > "$_PCM_CONTAINERS_DIR/mine/container.yml"
   validate local/mine
   [ "$status" -eq 0 ]
 }
@@ -181,13 +181,13 @@ services:
   OSTYPE=linux-gnu
   define "$T/src/b/containers" ui "x-pcm:
   allow_mounts:
-    - \${PCM_VOLUMES_HOME}/ui/dashboards
+    - \${ANFS_PCM_VOLUMES_DIR}/ui/dashboards
 services:
   ui:
     image: docker.io/library/alpine:3
     volumes:
-      - \${PCM_VOLUMES_HOME}/ui/dashboards:/d:ro"
-  [ ! -e "$PCM_VOLUMES_HOME/ui/dashboards" ]
+      - \${ANFS_PCM_VOLUMES_DIR}/ui/dashboards:/d:ro"
+  [ ! -e "$ANFS_PCM_VOLUMES_DIR/ui/dashboards" ]
   validate_host b/ui
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [[ "$output" != *"does not exist"* ]]
@@ -213,14 +213,14 @@ services:
   project_objects_rm() { echo "project_objects_rm $*" >> "$PPM_CALLS"; }
   compose_run() { echo "compose_run $*" >> "$PPM_CALLS"; }
   compose_flags() { FLAGS=(); }
-  mkdir -p "$PCM_VOLUMES_HOME/ui"
+  mkdir -p "$ANFS_PCM_VOLUMES_DIR/ui"
   CLI_OPT[dry-run]=true
   run cmd_remove b/ui </dev/null
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [[ "$output" == *"packages     b/nats b/anfsd"*"Nothing is changed (-n)"* ]]
   grep -qxF "ppm remove -n --by container:b/ui b/nats b/anfsd" "$PPM_CALLS"
   not grep -q "ppm remove -y\|project_objects_rm\|compose_run" "$PPM_CALLS"
-  [ -d "$PCM_VOLUMES_HOME/ui" ]
+  [ -d "$ANFS_PCM_VOLUMES_DIR/ui" ]
 }
 
 @test "implode: lets go of every container's claim" {

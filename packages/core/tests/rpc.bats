@@ -1,15 +1,15 @@
 #!/usr/bin/env bats
 # anfs rpc (units/toolkit-api/01-rpc; JSON-RPC 2.0 since anfs-73dj6): the toolkit's API as a
 # filter, JSON lines in and out. The real anfs in a temp $HOME; ppm is a stub built like a real
-# tool (log.sh, cli.sh), in $ANFS_BIN_DIR. Requests are piped in; nothing here touches a real tool.
+# tool (log.sh, cli.sh), in $_ANFS_BIN_DIR. Requests are piped in; nothing here touches a real tool.
 # Run: bats packages/core/tests/rpc.bats
 
 load not
 load distro
 load kinds
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
 
 bats_require_minimum_version 1.5.0
 
@@ -723,7 +723,7 @@ SH
   [ "$(q '.discover.openrpc')" = '"1.3.2"' ]
   [ "$(q '[.discover.methods[] | select(.name == "pcm.up") | .params[] | select(.name == "to") | .["x-anfs-option"]]')" = '["--to"]' ]
   [ "$(q '.bins.pcm')" = "\"$BIN/pcm\"" ]
-  # anfs's own commands from its distro (stub_distro's), the others from ANFS_BIN_DIR
+  # anfs's own commands from its distro (stub_distro's), the others from _ANFS_BIN_DIR
   [ "$(q '.bins.ppm')" = "\"$BATS_TEST_TMPDIR/distro/bin/ppm\"" ]
   [ "$(q '.bins.anfs')" = "\"$BATS_TEST_TMPDIR/distro/bin/anfs\"" ]
   [ "$(q '.bins | has("pmm")')" = false ]

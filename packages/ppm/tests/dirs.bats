@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # The directories ppm made (anfs-ii85): linking a package records each directory it had to make
-# ($PPM_STATE_HOME/dirs), a hook may record its own (ppm_dirs_made), and a remove takes away those
+# ($ANFS_PPM_STATE_HOME/dirs), a hook may record its own (ppm_dirs_made), and a remove takes away those
 # of them that are empty then, deepest first: never one that was there before, one that holds
 # anything, or an XDG base directory (~/.config, ~/.local/lib...). Found by anfs-khyn's lifecycle
 # run 3: implode left ~/.config/anfs/tools/wsm, ~/.local/lib/wsm.d and a stack tool's ~/.config/anfs/tools/<tool> and
@@ -10,11 +10,11 @@
 # Run: bats packages/ppm/tests/dirs.bats
 load ../../core/tests/not
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
-unset BIN_DIR "${!PPM_@}" "${!PCM_@}" "${!PSM_@}" "${!WSM_@}"  # nor a shell's: implode removes under them (anfs-ycgo)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
+unset BIN_DIR "${!ANFS_PPM_@}" "${!ANFS_PCM_@}" "${!ANFS_PSM_@}" "${!ANFS_WSM_@}"  # nor a shell's: implode removes under them (anfs-ycgo)
 
-teardown() { rm -f "${PPM_MSG_FILE:-}" "${PPM_SKIP_FILE:-}"; }
+teardown() { rm -f "${_PPM_MSG_FILE:-}" "${_PPM_SKIP_FILE:-}"; }
 
 setup() {
   local lib="$BATS_TEST_DIRNAME/../../../distro/lib/ppm"
@@ -24,18 +24,18 @@ setup() {
   export HOME=$(cd -P "$BATS_TEST_TMPDIR/home" && pwd -P)
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
-  export ANFS_SOURCES_HOME="$XDG_DATA_HOME/anfs/sources"
+  export _ANFS_SOURCES_DIR="$XDG_DATA_HOME/anfs/sources"
   GITSRC_LIST="$BATS_TEST_TMPDIR/machine.yml"
   GITSRC_DEFAULT_LIST=""
-  GITSRC_REPOS_DIR="$ANFS_SOURCES_HOME"
+  GITSRC_REPOS_DIR="$_ANFS_SOURCES_DIR"
   GITSRC_LINK_LOCAL=false
   # user (the person's) first, then core: user layers over core
   printf 'organizations:\n  user: {resolve: auto, sources: {anfs: {origin: "file:///x/user.git"}}}\n' > "$GITSRC_LIST"
   printf '  core: {resolve: auto, sources: {anfs: {origin: "file:///x/core.git"}}}\n' >> "$GITSRC_LIST"
-  PPM_STATE_HOME="$XDG_STATE_HOME/anfs/tools/ppm"
-  PPM_INSTALLED_DIR="$PPM_STATE_HOME/installed"
+  ANFS_PPM_STATE_HOME="$XDG_STATE_HOME/anfs/tools/ppm"
+  _PPM_INSTALLED_DIR="$ANFS_PPM_STATE_HOME/installed"
   export ANFS_STATE_HOME="$XDG_STATE_HOME/anfs"
-  mkdir -p "$PPM_INSTALLED_DIR"
+  mkdir -p "$_PPM_INSTALLED_DIR"
   export ANFS_LOG=off
   CLI_TOOL=ppm
 
@@ -69,7 +69,7 @@ setup() {
   system_pkg_missing() { :; }
 
   config=false force=false reinstall=false skip_deps=false yes=true dry_run=false
-  DIRS="$PPM_STATE_HOME/dirs"
+  DIRS="$ANFS_PPM_STATE_HOME/dirs"
   # core/widget: deep new directories, one under ~/.local/lib (a base dir, made here too)
   pkg core widget
   file core widget .config/widget/widget.env widget
@@ -81,8 +81,8 @@ setup() {
   file core tools .config/sh/20-tools/tools.sh tools
 }
 
-pkg() { mkdir -p "$ANFS_SOURCES_HOME/$1/anfs/packages/$2"; echo "version: 0.1.0" > "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/package.yml"; }
-file() { mkdir -p "$(dirname "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/home/$3")"; echo "$4" > "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/home/$3"; }
+pkg() { mkdir -p "$_ANFS_SOURCES_DIR/$1/anfs/packages/$2"; echo "version: 0.1.0" > "$_ANFS_SOURCES_DIR/$1/anfs/packages/$2/package.yml"; }
+file() { mkdir -p "$(dirname "$_ANFS_SOURCES_DIR/$1/anfs/packages/$2/home/$3")"; echo "$4" > "$_ANFS_SOURCES_DIR/$1/anfs/packages/$2/home/$3"; }
 
 @test "install records the directories linking made; remove takes them away, not the base dirs" {
   cmd_install core/widget >/dev/null

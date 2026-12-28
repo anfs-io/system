@@ -73,12 +73,12 @@ SH
   [ "$output" = "demo: debug: loud" ]
 }
 
-@test "ANFS_DEBUG is every tool's, <TOOL>_DEBUG one tool's; false and 0 are off" {
+@test "ANFS_DEBUG is every tool's, ANFS_<TOOL>_DEBUG one tool's; false and 0 are off" {
   ANFS_DEBUG=1 run "$TOOL" say debug a
   [ "$output" = "demo: debug: a" ]
-  DEMO_DEBUG=true run "$TOOL" say debug b
+  ANFS_DEMO_DEBUG=true run "$TOOL" say debug b
   [ "$output" = "demo: debug: b" ]
-  OTHER_DEBUG=true run "$TOOL" say debug c
+  ANFS_OTHER_DEBUG=true run "$TOOL" say debug c
   [ -z "$output" ]
   ANFS_DEBUG=false DEMO_DEBUG=0 run "$TOOL" say debug d
   [ -z "$output" ]
@@ -240,7 +240,7 @@ SH
 }
 
 @test "anfs_run: the child's output in the run's log, not on the terminal; -v shows it indented" {
-  run --separate-stderr bash -c "source '$LIB/log.sh'; CLI_TOOL=ppm; anfs_run 'say' -- echo hello; echo rc=\$?; echo \"\$ANFS_RUN_LOG\""
+  run --separate-stderr bash -c "source '$LIB/log.sh'; CLI_TOOL=ppm; anfs_run 'say' -- echo hello; echo rc=\$?; echo \"\$_ANFS_RUN_LOG\""
   [ "${lines[0]}" = "rc=0" ]
   [ -z "$stderr" ]
   [[ "${lines[1]}" == "$ANFS_STATE_HOME/runs/ppm-"*.log ]]
@@ -250,7 +250,7 @@ SH
 }
 
 @test "anfs_run: on failure, the last 10 lines and the log's path, under the thing's line; the exit status kept" {
-  run --separate-stderr bash -c "source '$LIB/log.sh'; CLI_TOOL=ppm ANFS_RUN_DEFER=true
+  run --separate-stderr bash -c "source '$LIB/log.sh'; CLI_TOOL=ppm _ANFS_RUN_DEFER=true
     anfs_item_width core/podman
     anfs_run 'brew' -- bash -c 'for i in \$(seq 1 12); do echo line \$i; done; exit 3' || { echo rc=\$?; anfs_item core/podman failed 'brew exited 3'; }"
   [ "${lines[0]}" = "rc=3" ]
@@ -393,9 +393,9 @@ SH
   mkdir -p "$BATS_TEST_TMPDIR/gum"
   printf '#!/bin/sh\nexit 0\n' > "$BATS_TEST_TMPDIR/gum/gum"
   chmod +x "$BATS_TEST_TMPDIR/gum/gum"
-  PATH="$BATS_TEST_TMPDIR/gum:$PATH" ANFS_TEST_TERMINAL=1 ANFS_TEST_GUM=1 run "$TOOL.jl" rm x </dev/null
+  PATH="$BATS_TEST_TMPDIR/gum:$PATH" _ANFS_TEST_TERMINAL=1 _ANFS_TEST_GUM=1 run "$TOOL.jl" rm x </dev/null
   [ "$output" = '  x             removed' ]
-  PATH="$BATS_TEST_TMPDIR/gum:$PATH" ANFS_TEST_TERMINAL=1 ANFS_TEST_GUM=1 run --separate-stderr "$TOOL.jl" rm x --json </dev/null
+  PATH="$BATS_TEST_TMPDIR/gum:$PATH" _ANFS_TEST_TERMINAL=1 _ANFS_TEST_GUM=1 run --separate-stderr "$TOOL.jl" rm x --json </dev/null
   [ "$status" -eq 77 ]
   [ -z "$output" ]
   [[ "$stderr" == "demo: rm deletes x; --json asks nothing: pass -y"* ]]
@@ -407,7 +407,7 @@ SH
   [ "$status" -eq 77 ]
   [[ "$output" == *"pass -y to confirm without a terminal" ]]
   # -i with --json: 77 too
-  ANFS_TEST_TERMINAL=1 run "$TOOL.jl" rm -i --json
+  _ANFS_TEST_TERMINAL=1 run "$TOOL.jl" rm -i --json
   [ "$status" -eq 77 ]
 }
 

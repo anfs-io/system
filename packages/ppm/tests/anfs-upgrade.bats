@@ -7,9 +7,9 @@
 # stub whose source pull pulls it). Nothing calls the real brew or touches the real install.
 # Run: bats packages/ppm/tests/anfs-upgrade.bats
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL ANFS_RECORD_HELD $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
-unset ANFS_LIB BIN_DIR ANFS_PACKAGE_ROOT "${!PPM_@}" "${!PCM_@}" "${!PSM_@}" "${!WSM_@}"
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR _ANFS_RECORD_HELD $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
+unset ANFS_LIB BIN_DIR ANFS_PACKAGE_ROOT "${!ANFS_PPM_@}" "${!ANFS_PCM_@}" "${!ANFS_PSM_@}" "${!ANFS_WSM_@}"
 
 load ../../core/tests/not
 
@@ -66,8 +66,8 @@ setup() {
 run_ppm() {
   local ppm="$1"
   shift
-  run timeout 120 env -i ANFS_MACHINE_DEFAULT= HOME="$HOME" PATH="$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER="$(id -un)" \
-    TMPDIR="$T" LC_ALL=C ANFS_LOG=off ANFS_EVENT_LOG=off PPM_PULL=off ${UPGRADED:+PPM_ANFS_UPGRADED="$UPGRADED"} "$ppm" "$@" </dev/null
+  run timeout 120 env -i _ANFS_MACHINE_DEFAULT= HOME="$HOME" PATH="$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER="$(id -un)" \
+    TMPDIR="$T" LC_ALL=C ANFS_LOG=off ANFS_EVENT_LOG=off _PPM_PULL=off ${UPGRADED:+_PPM_ANFS_UPGRADE_RUN="$UPGRADED"} "$ppm" "$@" </dev/null
 }
 
 # the keg of 0.50.0; ppm install's own daily brew update just ran (its stamp), so only the

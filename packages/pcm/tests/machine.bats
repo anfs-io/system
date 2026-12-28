@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# pcm_podman_ready on macOS: PCM_MACHINE_MEMORY sizes the podman machine, restarting it when it
+# pcm_podman_ready on macOS: ANFS_PCM_MACHINE_MEMORY sizes the podman machine, restarting it when it
 # runs with another amount; a Mac without hardware virtualization (a VM) fails at once, 69.
 # podman is a stub that records what it was asked; pcm_hv_support (the sysctl) is one too.
 # Run: bats packages/pcm/tests/
@@ -13,7 +13,7 @@ setup() {
   : > "$CALLS"
   # The stub machine: MEM MiB, STATE running|stopped; EXISTS=false for none at all
   MEM=2048 STATE=running EXISTS=true
-  unset PCM_MACHINE_MEMORY
+  unset ANFS_PCM_MACHINE_MEMORY
   # A Mac with hardware virtualization unless a test says otherwise (HV=0: a Mac VM)
   HV=1
   # after pcm_setup, which sources the real one
@@ -48,16 +48,16 @@ called() { grep -qxF -- "$1" "$CALLS"; }
 }
 
 @test "the same amount: nothing is restarted" {
-  PCM_MACHINE_MEMORY=2048
+  ANFS_PCM_MACHINE_MEMORY=2048
   pcm_podman_ready
   not grep -q "machine stop\|machine set\|machine start" "$CALLS"
 }
 
 @test "another amount: stop, set, start, naming the containers it stops" {
-  PCM_MACHINE_MEMORY=4096
+  ANFS_PCM_MACHINE_MEMORY=4096
   run pcm_podman_ready
   [ "$status" -eq 0 ]
-  [[ "$output" == *"has 2048 MiB; PCM_MACHINE_MEMORY is 4096"* ]]
+  [[ "$output" == *"has 2048 MiB; ANFS_PCM_MACHINE_MEMORY is 4096"* ]]
   [[ "$output" == *"stops these containers: postgres_postgres_1 traefik_traefik_1"* ]]
   [ "$(grep -n 'machine stop' "$CALLS" | cut -d: -f1)" -lt "$(grep -n 'machine set' "$CALLS" | cut -d: -f1)" ]
   called "machine set --memory 4096"
@@ -65,7 +65,7 @@ called() { grep -qxF -- "$1" "$CALLS"; }
 }
 
 @test "a stopped machine of another size is resized and started without a stop" {
-  PCM_MACHINE_MEMORY=4096 STATE=stopped
+  ANFS_PCM_MACHINE_MEMORY=4096 STATE=stopped
   pcm_podman_ready
   not called "machine stop"
   called "machine set --memory 4096"
@@ -73,14 +73,14 @@ called() { grep -qxF -- "$1" "$CALLS"; }
 }
 
 @test "a new machine is created with the memory" {
-  PCM_MACHINE_MEMORY=4096 EXISTS=false
+  ANFS_PCM_MACHINE_MEMORY=4096 EXISTS=false
   pcm_podman_ready 2>/dev/null
   called "machine init --memory 4096"
   called "machine start"
 }
 
 @test "a value that isn't MiB is an error, before touching the machine" {
-  PCM_MACHINE_MEMORY=4G
+  ANFS_PCM_MACHINE_MEMORY=4G
   run pcm_podman_ready
   [ "$status" -eq 1 ]
   [[ "$output" == *"memory in MiB (e.g. 4096), not '4G'"* ]]
@@ -88,7 +88,7 @@ called() { grep -qxF -- "$1" "$CALLS"; }
 }
 
 @test "Linux has no machine: nothing to do" {
-  OSTYPE=linux-gnu PCM_MACHINE_MEMORY=4096
+  OSTYPE=linux-gnu ANFS_PCM_MACHINE_MEMORY=4096
   pcm_podman_ready
   [ ! -s "$CALLS" ]
 }
@@ -99,7 +99,7 @@ called() { grep -qxF -- "$1" "$CALLS"; }
   [ "$status" -eq 69 ]
   [[ "$output" == *"this Mac has no hardware virtualization (a VM?), so podman's machine can't run; containers are unavailable here"* ]]
   [ ! -s "$CALLS" ]
-  [ ! -e "$PCM_STATE_HOME/machine-created" ]
+  [ ! -e "$ANFS_PCM_STATE_HOME/machine-created" ]
 }
 
 @test "machine show: 0 with virtualization, 69 without, always 0 on Linux" {

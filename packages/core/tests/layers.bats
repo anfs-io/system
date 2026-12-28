@@ -3,14 +3,14 @@
 # rules (merge, override, replace, union, refuse, tighten: a policy, lib/anfs/policies), values no
 # layer states (implied), notes, and the two renderings (YAML with a `# <layer>` comment per
 # value; JSON: values, provenance, layers).
-# Run: ANFS_TEST_UNSET=<a harness's variable prefix> timeout 120 bats packages/core/tests/layers.bats </dev/null
+# Run: _ANFS_TEST_UNSET=<a harness's variable prefix> timeout 120 bats packages/core/tests/layers.bats </dev/null
 
 load not
 
 bats_require_minimum_version 1.5.0
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
 
 setup() {
   LIB="$(cd "$BATS_TEST_DIRNAME/../../../distro/lib/anfs" && pwd -P)"
@@ -139,7 +139,7 @@ Y
   run L "anfs_layers_add d --json '{\"c\":\"acme-agent\",\"m\":{\"a\":1},\"n\":\"kept\"}'
     anfs_layers_add s --json '{\"c\":{\"harness\":\"acme-agent\",\"arm\":\"task\"},\"m\":\"none\",\"n\":null}' --label space.yml
     anfs_layers_merge
-    anfs_layers_yaml; anfs_layers_get .c; echo \"\$REPLY \$ANFS_LAYERS_FROM\"; anfs_layers_get .n; echo \"\$REPLY \$ANFS_LAYERS_FROM\""
+    anfs_layers_yaml; anfs_layers_get .c; echo \"\$REPLY \$_ANFS_LAYERS_FROM\"; anfs_layers_get .n; echo \"\$REPLY \$_ANFS_LAYERS_FROM\""
   [ "$status" -eq 0 ]
   cat > "$D/want" <<'Y'
 c:
@@ -274,7 +274,7 @@ Y
     anfs_layers_add deep --json '{\"g\":{\"level\":\"block\",\"x\":1}}'
     anfs_layers_add deeper --json '{\"g\":{\"level\":\"warn\"}}'
     anfs_layers_merge
-    anfs_layers_get .g.level; echo \"\$REPLY \$ANFS_LAYERS_FROM\"
+    anfs_layers_get .g.level; echo \"\$REPLY \$_ANFS_LAYERS_FROM\"
     printf '%s\n' \"\${ANFS_LAYERS_LOOSE[@]}\" | tr '\037' '|'"
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = '"block" deep' ]
@@ -285,7 +285,7 @@ Y
     anfs_layers_add sub --json '{\"g\":{\"level\":\"loud\"}}'
     anfs_layers_add over --json '{\"g\":{\"level\":\"off\"}}' --override
     anfs_layers_merge
-    anfs_layers_get .g.level; echo \"\$REPLY \$ANFS_LAYERS_FROM \${#ANFS_LAYERS_LOOSE[@]}\""
+    anfs_layers_get .g.level; echo \"\$REPLY \$_ANFS_LAYERS_FROM \${#ANFS_LAYERS_LOOSE[@]}\""
   [ "$output" = '"off" over 0' ]
   run L "anfs_layers_rule .g tighten off"
   [ "$status" -ne 0 ]

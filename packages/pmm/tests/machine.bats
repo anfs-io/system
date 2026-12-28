@@ -11,23 +11,23 @@ setup() {
 
 teardown() {
   local f
-  for f in "$PMM_STATE_HOME"/run/*/pid; do [[ -f "$f" ]] && kill "$(cat "$f")" 2>/dev/null; done
+  for f in "$ANFS_PMM_STATE_HOME"/run/*/pid; do [[ -f "$f" ]] && kill "$(cat "$f")" 2>/dev/null; done
   return 0
 }
 
 @test "run --no-start: an overlay on the build and the record; no resource is written" {
-  before=$(find "$PMM_CONFIG_HOME" | sort)
+  before=$(find "$ANFS_PMM_CONFIG_HOME" | sort)
   run cli_run run deb --name web1 --no-start --cpus 4 --memory 8G -p 8080:80 --volume "$T:/src:ro"
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"Created web1 from local/deb ($KEY)"* ]]
-  [ "$(find "$PMM_CONFIG_HOME" | sort)" = "$before" ]
+  [ "$(find "$ANFS_PMM_CONFIG_HOME" | sort)" = "$before" ]
   [ "$(state_get web1 .settings.image)" = deb ]
   [ "$(state_get web1 '.settings.cpus | tag')" = '!!int' ]
   [ "$(state_get web1 .settings.memory)" = 8G ]
   [ "$(state_get web1 '.settings.ports[0]')" = 8080:80 ]
   [ "$(state_get web1 '.settings.volumes[0]')" = "$T:/src:ro" ]
-  [ ! -e "$PMM_STATE_HOME/draft/web1.yml" ]
+  [ ! -e "$ANFS_PMM_STATE_HOME/draft/web1.yml" ]
   grep -qx "image build --arch arm64 deb" "$PMM_CALLS"
   grep -q "qemu-img create -q -f qcow2 -b $BASE -F qcow2 $MACHINES/web1/disk.qcow2" "$PMM_CALLS"
   [ -f "$MACHINES/web1/efivars.fd" ]
@@ -60,7 +60,7 @@ teardown() {
   run cli_run run deb --name web1
   [ "$status" -eq 73 ]
   [[ "$output" == *"web1 already exists"* ]]
-  machine "$PMM_MACHINES_HOME/mine" "image: deb"
+  machine "$_PMM_MACHINES_DIR/mine" "image: deb"
   load_machines
   run cli_run run deb --name mine
   [ "$status" -eq 73 ]
@@ -80,27 +80,27 @@ teardown() {
   [ "$status" -ne 0 ]
   [[ "$output" == *"image 'nope' not found"* ]]
   not mach_exists web3
-  [ ! -e "$PMM_STATE_HOME/draft" ]
+  [ ! -e "$ANFS_PMM_STATE_HOME/draft" ]
   # settings that do not validate, and a making that dies part way: no draft is left either
   run cli_run run deb --name web3 --memory bogus
   [ "$status" -ne 0 ]
-  [ ! -e "$PMM_STATE_HOME/draft" ]
+  [ ! -e "$ANFS_PMM_STATE_HOME/draft" ]
   image_ensure_built() { die "the build failed"; }
   run cli_run run deb --name web3
   [ "$status" -ne 0 ]
   [[ "$output" == *"the build failed"* ]]
   not mach_exists web3
-  [ ! -e "$PMM_STATE_HOME/draft" ]
+  [ ! -e "$ANFS_PMM_STATE_HOME/draft" ]
 }
 
 @test "run: the settings live with the disk: down, then up, starts it with them; remove leaves no trace" {
   mkdir -p "$T/x"
-  before=$(find "$PMM_CONFIG_HOME" | sort)
+  before=$(find "$ANFS_PMM_CONFIG_HOME" | sort)
   run cli_run run --cpus 4 --volume "$T/x:/x" deb
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"deb is up: pmm shell deb"* ]]
-  [ "$(find "$PMM_CONFIG_HOME" | sort)" = "$before" ]
+  [ "$(find "$ANFS_PMM_CONFIG_HOME" | sort)" = "$before" ]
   cli_run down deb >/dev/null
   [ "$(mach_state deb)" = stopped ]
   : > "$PMM_CALLS"
@@ -123,16 +123,16 @@ teardown() {
   run cli_run remove -y deb
   [ "$status" -eq 0 ]
   [ "$output" = "Removed deb" ]
-  [ ! -e "$MACHINES/deb" ] && [ ! -e "$PMM_STATE_HOME/run/deb" ]
-  [ ! -e "$PMM_STATE_HOME/draft" ]
-  [ "$(find "$PMM_CONFIG_HOME" | sort)" = "$before" ]
+  [ ! -e "$MACHINES/deb" ] && [ ! -e "$ANFS_PMM_STATE_HOME/run/deb" ]
+  [ ! -e "$ANFS_PMM_STATE_HOME/draft" ]
+  [ "$(find "$ANFS_PMM_CONFIG_HOME" | sort)" = "$before" ]
   [ -z "$(held deb)" ]
   ANFS_JSON=true run cli_run list
   [ "$(yq -p json -r 'length' <<< "$output")" = 0 ]
 }
 
 @test "run --size: a named size, kept as size: in the record; a record from before 0.7 says profile:, still read" {
-  printf 'small: {cpus: 1, memory: 1G}\n' > "$PMM_MACHINES_HOME/sizes.yml"
+  printf 'small: {cpus: 1, memory: 1G}\n' > "$_PMM_MACHINES_DIR/sizes.yml"
   run cli_run run --no-start --size small deb
   echo "$output"
   [ "$status" -eq 0 ]
@@ -170,9 +170,9 @@ teardown() {
   run cli_run logs deb
   [ "$status" -ne 0 ]
   cli_run run deb >/dev/null
-  log="$PMM_STATE_HOME/logs/machine-deb/serial.log"
+  log="$ANFS_PMM_STATE_HOME/logs/machine-deb/serial.log"
   # the console is a socket beside the QMP one, its output still in the log (anfs-3oay)
-  grep -q -- "-chardev socket,id=ser0,path=$PMM_SOCK_DIR/deb.serial,server=on,wait=off,logfile=$log -serial chardev:ser0" "$PMM_CALLS"
+  grep -q -- "-chardev socket,id=ser0,path=$_PMM_SOCK_DIR/deb.serial,server=on,wait=off,logfile=$log -serial chardev:ser0" "$PMM_CALLS"
   printf 'boot\nkernel\nlogin:\n' > "$log"
   cli_run down deb >/dev/null
   run cli_run logs deb
@@ -184,7 +184,7 @@ teardown() {
   [ "$status" -eq 1 ]
   [[ "$output" == *"deb has no provision log yet"* ]]
   cli_run remove -y deb >/dev/null
-  [ ! -e "$PMM_STATE_HOME/logs/machine-deb" ]
+  [ ! -e "$ANFS_PMM_STATE_HOME/logs/machine-deb" ]
 }
 
 @test "run --disk grows the overlay" {
@@ -193,28 +193,28 @@ teardown() {
 }
 
 @test "up: several machines of one image, each with its own disk, port and settings" {
-  printf 'small: {cpus: 1, memory: 1G}\n' > "$PMM_MACHINES_HOME/sizes.yml"
-  machine "$PMM_MACHINES_HOME/a" "$(printf 'image: deb\nsize: small\nports: ["8080:80"]')"
-  machine "$PMM_MACHINES_HOME/b" "$(printf 'image: deb\ncpus: 4\nmemory: 4G\nuser: admin')"
+  printf 'small: {cpus: 1, memory: 1G}\n' > "$_PMM_MACHINES_DIR/sizes.yml"
+  machine "$_PMM_MACHINES_DIR/a" "$(printf 'image: deb\nsize: small\nports: ["8080:80"]')"
+  machine "$_PMM_MACHINES_DIR/b" "$(printf 'image: deb\ncpus: 4\nmemory: 4G\nuser: admin')"
   load_machines
   run cli_run up a b
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"a is up: pmm shell a"* ]]
   [[ "$output" == *"b is up: pmm shell b"*"admin@127.0.0.1"* ]]
-  grep -q -- "-smp 1 -m 1024 .*file=$MACHINES/a/disk.qcow2.*hostfwd=tcp:127.0.0.1:$PMM_SSH_PORT_BASE-:22,hostfwd=tcp:127.0.0.1:8080-:80" "$PMM_CALLS"
-  grep -q -- "-smp 4 -m 4096 .*file=$MACHINES/b/disk.qcow2.*hostfwd=tcp:127.0.0.1:$((PMM_SSH_PORT_BASE + 1))-:22" "$PMM_CALLS"
+  grep -q -- "-smp 1 -m 1024 .*file=$MACHINES/a/disk.qcow2.*hostfwd=tcp:127.0.0.1:$ANFS_PMM_SSH_PORT_BASE-:22,hostfwd=tcp:127.0.0.1:8080-:80" "$PMM_CALLS"
+  grep -q -- "-smp 4 -m 4096 .*file=$MACHINES/b/disk.qcow2.*hostfwd=tcp:127.0.0.1:$((ANFS_PMM_SSH_PORT_BASE + 1))-:22" "$PMM_CALLS"
   [ "$(held deb)" = "a b" ]
   ANFS_JSON=true run cli_run ps
-  [ "$(yq -p json -r '.[] | .name + " " + .ssh' <<< "$output" | paste -sd, -)" = "a 127.0.0.1:$PMM_SSH_PORT_BASE,b 127.0.0.1:$((PMM_SSH_PORT_BASE + 1))" ]
+  [ "$(yq -p json -r '.[] | .name + " " + .ssh' <<< "$output" | paste -sd, -)" = "a 127.0.0.1:$ANFS_PMM_SSH_PORT_BASE,b 127.0.0.1:$((ANFS_PMM_SSH_PORT_BASE + 1))" ]
   ANFS_JSON=true run cli_run list
-  [ "$(yq -p json -r '.[] | select(.machine == "local/a") | .status + " " + .address' <<< "$output")" = "running 127.0.0.1:$PMM_SSH_PORT_BASE" ]
+  [ "$(yq -p json -r '.[] | select(.machine == "local/a") | .status + " " + .address' <<< "$output")" = "running 127.0.0.1:$ANFS_PMM_SSH_PORT_BASE" ]
   run cli_run up a
-  [[ "$output" == *"a is running (127.0.0.1:$PMM_SSH_PORT_BASE"* ]]
+  [[ "$output" == *"a is running (127.0.0.1:$ANFS_PMM_SSH_PORT_BASE"* ]]
   run cli_run down a b
   [[ "$output" == *"Stopping a"*"Stopping b"* ]]
   [ "$(mach_state a)" = stopped ]
-  [ ! -d "$PMM_STATE_HOME/run/a" ]
+  [ ! -d "$ANFS_PMM_STATE_HOME/run/a" ]
 }
 
 @test "up: a machine is named; none is 64" {
@@ -347,10 +347,10 @@ teardown() {
 @test "remove: the disk and the snapshots go, and nothing holds the build; a resource is never touched" {
   add_source acme
   machine "$T/srcs/acme/machines/db" "image: deb"
-  machine "$PMM_MACHINES_HOME/mine" "image: deb"
+  machine "$_PMM_MACHINES_DIR/mine" "image: deb"
   load_machines
   cli_run run deb --name web1 --no-start >/dev/null
-  PMM_INSTALL=create cli_run install db mine >/dev/null
+  ANFS_PMM_INSTALL=create cli_run install db mine >/dev/null
   cli_run "snapshot create" web1 s1 >/dev/null
   [ "$(held deb)" = "acme-db mine web1 web1@s1" ]
   run cli_run remove -y web1 db mine
@@ -362,7 +362,7 @@ teardown() {
   [ -z "$(held deb)" ]
   [ ! -d "$MACHINES/web1" ] && [ ! -d "$MACHINES/web1/snapshots" ]
   [ -f "$T/srcs/acme/machines/db/machine.yml" ]
-  [ -f "$PMM_MACHINES_HOME/mine/machine.yml" ]     # a person's own resource is theirs to delete
+  [ -f "$_PMM_MACHINES_DIR/mine/machine.yml" ]     # a person's own resource is theirs to delete
   run cli_run remove -y web1
   [ "$status" -ne 0 ]
 }
@@ -395,12 +395,12 @@ teardown() {
 @test "implode: every machine stopped and removed, the builds too, nothing of pmm's left" {
   cli_run run deb >/dev/null
   cli_run implode -y >/dev/null
-  [ ! -e "$PMM_DATA_HOME" ] && [ ! -e "$PMM_STATE_HOME" ] && [ ! -e "$PMM_CONFIG_HOME" ]
-  [ ! -e "$MACHINES/deb" ] && [ ! -e "$PMM_IMAGE_BUILDS" ]
+  [ ! -e "$ANFS_PMM_DATA_HOME" ] && [ ! -e "$ANFS_PMM_STATE_HOME" ] && [ ! -e "$ANFS_PMM_CONFIG_HOME" ]
+  [ ! -e "$MACHINES/deb" ] && [ ! -e "$_PMM_IMAGE_BUILDS" ]
 }
 
 @test "up on Linux without /dev/kvm: says once why the machine is emulated" {
-  PMM_HOST_OS=linux PMM_KVM_DEV="$T/no-kvm"
+  _PMM_HOST_OS=linux _PMM_KVM_DEV="$T/no-kvm"
   run cli_run run deb --no-start
   [ "$status" -eq 0 ]
   [ "$(grep -c 'emulated (tcg)' <<< "$output")" = 1 ]
@@ -418,10 +418,10 @@ teardown() {
   printf -v live '/tmp/%s-%s' pmm "$(id -u)"
   local before
   before=$(ls -la "$live" 2>/dev/null || echo none)
-  PMM_SOCK_DIR="" run "$PMM" list
+  _PMM_SOCK_DIR="" run "$PMM" list
   [ "$status" -eq 69 ]
   [[ "$output" == *"refusing $live under a test"* ]]
-  PMM_SOCK_DIR="$live" run "$PMM" implode -y
+  _PMM_SOCK_DIR="$live" run "$PMM" implode -y
   [ "$status" -eq 69 ]
   [ "$(ls -la "$live" 2>/dev/null || echo none)" = "$before" ]
 }
@@ -435,7 +435,7 @@ teardown() {
   before=$(cat "$m"/*/state.yml "$m"/*/*/state.yml | cksum)
   run "$PMM" __relocate -n core anfs "$o" "$n"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [ "$output" = "$(printf '%s\trewrite\t2 machines: image core/... -> anfs/... (machine names stay)' "$(anfs_display "$PMM_ORGS_HOME")/*/machines/*/state.yml")" ]
+  [ "$output" = "$(printf '%s\trewrite\t2 machines: image core/... -> anfs/... (machine names stay)' "$(anfs_display "$_PMM_ORGS_DIR")/*/machines/*/state.yml")" ]
   [ "$(cat "$m"/*/state.yml "$m"/*/*/state.yml | cksum)" = "$before" ]
   run "$PMM" __relocate core anfs "$o" "$n"
   [ "$status" -eq 0 ]

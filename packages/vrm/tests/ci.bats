@@ -12,8 +12,8 @@ setup() {
   vrm_setup
   sums_server
   acme_release
-  export ANFS_EVENT_LOG=off VRM_WAIT_TIMEOUT=2 VRM_WAIT_INTERVAL=1 VRM_RUN_APPEAR=2
-  unset GH_TOKEN GITHUB_TOKEN VRM_GITHUB_API VRM_GITHUB_HOST
+  export ANFS_EVENT_LOG=off ANFS_VRM_WAIT_TIMEOUT=2 ANFS_VRM_WAIT_INTERVAL=1 ANFS_VRM_RUN_APPEAR=2
+  unset GH_TOKEN GITHUB_TOKEN ANFS_VRM_GITHUB_API ANFS_VRM_GITHUB_HOST
   git -C "$HOME/spaces/acme/runtime" remote set-url origin https://github.com/acme/runtime.git
   git config --global url."$REMOTES/acme/runtime.git".pushInsteadOf https://github.com/acme/runtime.git
   SHA=$(git -C "$HOME/spaces/acme/runtime" rev-parse main)
@@ -111,7 +111,7 @@ jobs_failed() {
 }
 
 @test "artifacts: the run the tag started fails: the freeze stops at once, naming the job, the step and the run's link, and never waits for the sums; GH_TOKEN is sent from a file, never an argument" {
-  export GH_TOKEN=s3cr3t-token VRM_WAIT_TIMEOUT=60
+  export GH_TOKEN=s3cr3t-token ANFS_VRM_WAIT_TIMEOUT=60
   ok=$(run_json 21 1 CI main completed success)
   runs 1 "$ok"
   runs 2 "$ok" "$(run_json 22 2 Release v0.2.0 in_progress)"
@@ -132,7 +132,7 @@ jobs_failed() {
   not grep -q s3cr3t-token "$CI/args"
 }
 
-@test "unknown CI (GitHub's rate limit; no run for the tag in VRM_RUN_APPEAR): said, never a stop; the sums waited for alone" {
+@test "unknown CI (GitHub's rate limit; no run for the tag in ANFS_VRM_RUN_APPEAR): said, never a stop; the sums waited for alone" {
   printf '403\n' > "$CI/$RUNS.code"
   printf '{"message": "API rate limit exceeded for 127.0.0.1."}\n' > "$CI/$RUNS"
   publish_sums v0.2.0
@@ -145,7 +145,7 @@ jobs_failed() {
   [ "$(jq -r '.steps[] | select(.part == "runtime" and .step == "ci") | .outcome' "$XDG_STATE_HOME/anfs/tools/vrm/acme/current.json")" = none ]
 }
 
-@test "the run the tag started never appears: after VRM_RUN_APPEAR the sums are waited for alone" {
+@test "the run the tag started never appears: after ANFS_VRM_RUN_APPEAR the sums are waited for alone" {
   runs "" "$(run_json 31 1 CI main completed success)"
   publish_sums v0.2.0
   vrm cut acme

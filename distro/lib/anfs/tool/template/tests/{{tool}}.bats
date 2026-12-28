@@ -5,7 +5,7 @@
 # PATH), given to the tool as ANFS_LIB.
 #   bats tests/{{tool}}.bats </dev/null
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
 
 setup() {
   PKG="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
@@ -24,7 +24,7 @@ setup() {
   mkdir -p "$T/home/.config/anfs/tools/{{tool}}"
   ln -s "$PKG/home/.config/anfs/tools/{{tool}}/{{tool}}.env" "$T/home/.config/anfs/tools/{{tool}}/{{tool}}.env"
   # nothing of the caller's: its settings, its directories, its colour, a harness's
-  unset $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done) "${!{{TOOL}}_@}" "${!ANFS_@}" NO_COLOR CLICOLOR CLICOLOR_FORCE FORCE_COLOR
+  unset $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done) "${!{{TOOL}}_@}" "${!ANFS_@}" NO_COLOR CLICOLOR CLICOLOR_FORCE FORCE_COLOR
   export HOME="$T/home"
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
@@ -85,7 +85,7 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
 @test "list on a terminal: a header, and 80 columns at most" {
   item alpha "The first"
   item long "$(printf 'word %.0s' {1..40})"
-  ANFS_TABLE=aligned ANFS_TABLE_WIDTH=80 run "$TOOL" list
+  _ANFS_TABLE=aligned _ANFS_TABLE_WIDTH=80 run "$TOOL" list
   [ "$status" -eq 0 ]
   [[ "${lines[0]}" == ITEM*STATUS*DESCRIPTION ]]
   (( $(widest) <= 80 ))
@@ -107,7 +107,7 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
   [ -z "$output" ]
   run "$TOOL" list --json
   [ "$output" = "[]" ]
-  ANFS_TABLE=aligned run "$TOOL" list
+  _ANFS_TABLE=aligned run "$TOOL" list
   [ "$output" = "{{tool}}: no items" ]
 }
 

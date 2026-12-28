@@ -34,7 +34,7 @@
 # terminal the rows that are not ok (-a: every row), then the counts (anfs_summary) and the first
 # fix as next:; piped and --json, every row and nothing else. The list flags apply (--status=fail).
 # Exit 0 with no fail, 1 with one (--strict: a warn too); through the toolkit API (ANFS_RPC) 0, the
-# rows say it. Never cached for completion (ANFS_TABLE_NOCACHE): a validate writes nothing.
+# rows say it. Never cached for completion (_ANFS_TABLE_NOCACHE): a validate writes nothing.
 #
 # --STAGED (a kind's): what git's index holds, not the work tree. The records of the kind that the
 # index changes (added, changed, renamed; a resource whose folder keeps files while a file of it
@@ -61,7 +61,7 @@ _ANFS_V_ROWS=()
 declare -gA _ANFS_V_N=()
 # A staged tree's directory and the repository it stands for (anfs_finding says its paths as the
 # repository's)
-ANFS_VALIDATE_TREE="" ANFS_VALIDATE_REAL=""
+_ANFS_VALIDATE_TREE="" ANFS_VALIDATE_REAL=""
 
 # Usage: anfs_finding <thing> <rule> <status> <detail> [file=PATH] [line=N] [field=NAME] [fix=COMMAND] [tool=NAME]
 anfs_finding() {
@@ -82,10 +82,10 @@ anfs_finding() {
     esac
   done
   [[ -z "$line" || "$line" =~ ^[0-9]+$ ]] || { echo "anfs_finding: $thing $rule: line '$line' is not a number" >&2; return 70; }
-  if [[ -n "$ANFS_VALIDATE_TREE" ]]; then
-    [[ "$thing" != "$ANFS_VALIDATE_TREE"* ]] || thing="$ANFS_VALIDATE_REAL${thing#"$ANFS_VALIDATE_TREE"}"
-    [[ "$file" != "$ANFS_VALIDATE_TREE"* ]] || file="$ANFS_VALIDATE_REAL${file#"$ANFS_VALIDATE_TREE"}"
-    [[ "$detail" != *"$ANFS_VALIDATE_TREE"* ]] || detail="${detail//"$ANFS_VALIDATE_TREE"/$ANFS_VALIDATE_REAL}"
+  if [[ -n "$_ANFS_VALIDATE_TREE" ]]; then
+    [[ "$thing" != "$_ANFS_VALIDATE_TREE"* ]] || thing="$ANFS_VALIDATE_REAL${thing#"$_ANFS_VALIDATE_TREE"}"
+    [[ "$file" != "$_ANFS_VALIDATE_TREE"* ]] || file="$ANFS_VALIDATE_REAL${file#"$_ANFS_VALIDATE_TREE"}"
+    [[ "$detail" != *"$_ANFS_VALIDATE_TREE"* ]] || detail="${detail//"$_ANFS_VALIDATE_TREE"/$ANFS_VALIDATE_REAL}"
   fi
   # one line each: a detail never breaks the row
   detail="${detail//$'\n'/ }" detail="${detail//$'\t'/ }"
@@ -172,7 +172,7 @@ anfs_validate_hook() {
     # the group's list, for git check's rows (it declares messages, not a table)
     CLI_COMMAND="${CLI_COMMAND:-git check}"
     [[ -n "${CLI_TABLE[$CLI_COMMAND]:-}" ]] || _cli_table_declare "$CLI_COMMAND" "$_CLI_VALIDATE_TABLE"
-    ANFS_TABLE=aligned anfs_validate_end "${CLI_TOOL:-} git check $hook" >&2 || rc=1
+    _ANFS_TABLE=aligned anfs_validate_end "${CLI_TOOL:-} git check $hook" >&2 || rc=1
   fi
   return "$rc"
 }
@@ -182,8 +182,8 @@ anfs_validate_hook() {
 anfs_validate_end() {
   local what="$1" row term=false terse=false next="" nextw="" fix st bad=0
   local -a shown=()
-  if ! anfs_json_on && [[ "${ANFS_TABLE:-}" != json && "${ANFS_TABLE:-}" != tsv ]] &&
-    [[ -t 1 || "${ANFS_TABLE:-}" == aligned ]]; then
+  if ! anfs_json_on && [[ "${_ANFS_TABLE:-}" != json && "${_ANFS_TABLE:-}" != tsv ]] &&
+    [[ -t 1 || "${_ANFS_TABLE:-}" == aligned ]]; then
     term=true
     ! ${CLI_OPT[all]:-false} && ! anfs_list_filtering 2>/dev/null && terse=true
   fi
@@ -199,7 +199,7 @@ anfs_validate_end() {
     shown+=("${row#*"$ANFS_US"}")
   done
   if ! $terse || (( ${#shown[@]} )); then
-    for row in "${shown[@]}"; do printf '%s\n' "$row"; done | ANFS_TABLE_NOCACHE=1 anfs_table
+    for row in "${shown[@]}"; do printf '%s\n' "$row"; done | _ANFS_TABLE_NOCACHE=1 anfs_table
   fi
   if $term; then
     anfs_validate_counts
@@ -230,9 +230,9 @@ _anfs_validate_tree() {
   elif ! declare -F "$fn" >/dev/null; then
     $quiet || anfs_finding "${CLI_TOOL:-tool}" "$what" skip "no rules for a $what yet ($fn)"
   else
-    ANFS_VALIDATE_TREE="$ANFS_GIT_TREE" ANFS_VALIDATE_REAL="$ANFS_GIT_DIR"
+    _ANFS_VALIDATE_TREE="$ANFS_GIT_TREE" ANFS_VALIDATE_REAL="$ANFS_GIT_DIR"
     "$fn" "${ANFS_GIT_RECORDS[@]}" || rc=$?
-    ANFS_VALIDATE_TREE="" ANFS_VALIDATE_REAL=""
+    _ANFS_VALIDATE_TREE="" ANFS_VALIDATE_REAL=""
   fi
   [[ -z "$ANFS_GIT_TREE" ]] || rm -rf -- "$ANFS_GIT_TREE"
   return "$rc"
@@ -279,30 +279,33 @@ _anfs_validate_config() {
       anfs_finding "$name" config.env warn "set by the environment, over $t's files" field="$name" fix="unset $name"
     fi
   done
-  # the environment's names under the tool's prefix that it does not declare, but the generic paths
-  # and switches every tool has and its file's Internal names (core AGENTS.md, "Configuration")
-  up="${t^^}" up="${up//-/_}_"
-  skip=" $(awk 'in_ && /^#[[:space:]]+[A-Z][A-Z0-9_]*:/ { n = $2; sub(/:.*/, "", n); printf "%s ", n; next }
-       /^#[[:space:]#-]*Internal([[:space:]:-]|$)/ { in_ = 1 }' "$shipped" 2>/dev/null) "
+  # the environment's names under the tool's prefix that it does not declare: none of its settings,
+  # its Context or Internal names, nor a path the register derives (anfs-5q0ek). anfs's prefix is
+  # every tool's too: a name of another tool's (ANFS_<TOOL>_, a tool with a directory here) is its.
+  declare -F anfs_tool_section_names >/dev/null || source "${BASH_SOURCE[0]%/*}/tool.sh"
+  anfs_tool_prefix "$t"; up="${REPLY}_"
+  skip=" $( { anfs_tool_internal_settings "$shipped"; anfs_tool_context_settings "$shipped"; } | tr '\n' ' ') "
+  local w others=" "
+  if [[ "$t" == anfs ]]; then
+    for w in "$ANFS_CONFIG_HOME"/tools/*/; do
+      [[ -d "$w" ]] || continue
+      w="${w%/}" w="${w##*/}"; anfs_tool_prefix "$w"; w="${REPLY#ANFS_}"; others+="${w%%_*} "
+    done
+  fi
   while IFS= read -r name; do
     [[ "$name" == "$up"* && -z "${seen[$name]:-}" && "$skip" != *" $name "* ]] || continue
-    [[ ! "$name" =~ _(HOME|DIR|LIB|BIN|DEBUG|IN_FNOX|BASH_REEXEC)$ ]] || continue
-    [[ " $ANFS_CONF_LOADED " != *" $name "* ]] || continue
-    _anfs_validate_runtime "$name" && continue
+    ! anfs_tool_derived_name "$t" "$name" || continue
+    [[ " $_ANFS_CONF_LOADED " != *" $name "* ]] || continue
+    if [[ "$t" == anfs ]]; then
+      w="${name#ANFS_}" w="${w%%_*}"
+      [[ "$others" != *" $w "* ]] || continue
+      [[ ! "$name" =~ ^ANFS_(CONFIG|DATA|STATE|CACHE|LIB)_[A-Z0-9]+_HOME$ ]] || continue   # a register root
+    fi
     bad=$((bad + 1))
     anfs_finding "$name" config.declared warn "set by the environment, and no setting of $t (a typo, or a setting gone)" \
       field="$name" fix="unset $name"
   done < <(compgen -e)
   (( bad )) || anfs_finding "$t" config ok "$n setting$( (( n == 1 )) || echo s), each declared; none from the environment"
-}
-
-# True for a variable of anfs's own run, set by the libraries or the toolkit for a child (no
-# setting): cli.sh's and log.sh's switches, a job's, a run's (anfsd), a test's
-_anfs_validate_runtime() {
-  case "$1" in
-    ANFS_SCOPE_RUN|ANFS_VERBOSE|ANFS_QUIET|ANFS_JSON|ANFS_TABLE|ANFS_TABLE_*|ANFS_RUN|ANFS_RUN_*|ANFS_RPC|ANFS_ACTOR|ANFS_SPACE|ANFS_EVENT_SPOOL|ANFS_JOB|ANFS_JOB_*|ANFS_TEST_*|ANFS_LOG_ID|ANFS_TIME|ANFS_LIST_COMPLETING|ANFS_DRY_RUN|ANFS_MACHINE_DEFAULT|ANFS_CONF_LOADED) return 0 ;;
-  esac
-  return 1
 }
 
 # --- anfs validate: the machine ------------------------------------------------------------------
@@ -324,7 +327,7 @@ anfs_validate_tools() {
       for sub in config installation; do
         grep -q "^$sub validate"$'\t' <<< "$sums" || continue
         rc=0
-        ANFS_LOG=off ANFS_TABLE=json "$bin" "$sub" validate --json </dev/null >"$dir/$tool.$sub.json" 2>"$dir/$tool.$sub.err" || rc=$?
+        ANFS_LOG=off _ANFS_TABLE=json "$bin" "$sub" validate --json </dev/null >"$dir/$tool.$sub.json" 2>"$dir/$tool.$sub.err" || rc=$?
         echo "$rc" > "$dir/$tool.$sub.rc"
       done
       grep -q "^config validate"$'\t' <<< "$sums" || : > "$dir/$tool.none"
@@ -369,7 +372,7 @@ anfs_validate_tools() {
 # Usage: anfs_validate_bash <thing> <dir|file>...
 ANFS_BASH_CLAIM='BOOTSTRAP[ ]SET|3\.2[- ](safe|compatible)|[Bb]ash 3\.2 and 5|(under|with) whatever bash|keeps? to (bash )?3\.2|under (macOS.s )?(/bin/)?bash 3\.2|in bash 3\.2|macOS.s bash 3\.2|bash 3\.2"|use_bash[ ]3'
 anfs_validate_bash() {
-  local thing="$1" list="${ANFS_LIB_DIR:-${BASH_SOURCE[0]%/*}}/bootstrap.list" e hit f rest n text rule
+  local thing="$1" list="${_ANFS_LIB_DIR:-${BASH_SOURCE[0]%/*}}/bootstrap.list" e hit f rest n text rule
   shift
   (( $# )) || return 0
   local -a set=()

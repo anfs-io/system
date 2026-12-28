@@ -72,7 +72,7 @@ cim setup
 ## 2. The site
 
 A site is a directory, a git repo of its own, under `~/.config/anfs/tools/cim/sites/<site>/` (or
-`CIM_SITES_DIR`):
+`ANFS_CIM_SITES_DIR`):
 
 ```sh
 cim site new home        # the skeleton, and the site's ssh key

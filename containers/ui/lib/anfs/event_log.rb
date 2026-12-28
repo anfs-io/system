@@ -5,7 +5,7 @@ require "time"
 
 module Anfs
   # The event log, newest first, for Events (anfs-krb5q): what the log's files held when the ui
-  # started (load: ANFS_UI_EVENTS_DIR, the host's ~/.local/state/anfs/events mounted read-only),
+  # started (load: _ANFS_UI_EVENTS_DIR, the host's ~/.local/state/anfs/events mounted read-only),
   # then what the bus delivers. Deduplicated by id (an event read from the files is delivered by the
   # bus too, at least once), at most KEEP, the oldest dropped. In memory: `anfs event ls` reads the
   # complete record.

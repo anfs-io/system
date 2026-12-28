@@ -578,7 +578,7 @@ module Anfs
           # relation), body and sections (the body's ## sections as text, by heading:
           # spec, plan, tasks, log, ...), fields (the front matter); a unit's catalog,
           # features (its rows: wim feature list has every column), items, documents
-          # and body. url: its page in the anfs ui (DSM_UI_URL; a catalog's row: its
+          # and body. url: its page in the anfs ui (ANFS_DSM_UI_URL; a catalog's row: its
           # unit's page); --url prints only that. An id of another store on the machine
           # (by its prefix, or <store id>:<id>) is read from that store. refs: what it
           # names, backlinks: what names it (dsm record show's, FORMAT.md 2.11).
@@ -587,7 +587,7 @@ module Anfs
           # Method wim.item.show (wim show). Grant: read. Package: anfs/wim.
           # Experimental: it may change or go in any release.
           #
-          # @param url [Boolean] Print only its link in the anfs ui (DSM_UI_URL)
+          # @param url [Boolean] Print only its link in the anfs ui (ANFS_DSM_UI_URL)
           # @param source [String, Numeric] The source (default: the current directory's project's) (dir)
           # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs: wsm repo list) (id)
           # @param space [String, Numeric] The source: this wsm space's document store (id)
@@ -618,7 +618,7 @@ module Anfs
 
           # A new item with a fresh id: items/<id>-<slug>.md
           #
-          # Prints its path, then its link in the anfs ui when DSM_UI_URL is set
+          # Prints its path, then its link in the anfs ui when ANFS_DSM_UI_URL is set
           # (--json: id, path, url). Commit it with your paths (Dsm-Item: <id>), or --commit.
           # An active item is given an alias (FORMAT.md 2.4): a word of dsm's list no
           # active item has, unless --alias gives one; one another active item has (or an
@@ -805,7 +805,7 @@ module Anfs
 
           # Record the person's review of an item: verified: {by, at}
           #
-          # The person's, never an agent's (refused under DSM_AGENT, 77): a report
+          # The person's, never an agent's (refused under ANFS_ACTOR, 77): a report
           # marks a claim resting on a document an agent generated and nobody verified
           # since (FORMAT.md 2.1). One commit, as update's.
           #

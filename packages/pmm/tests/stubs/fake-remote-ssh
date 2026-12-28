@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# PMM_SSH in image-transfer.bats: ssh to a far host that is $FAR_HOME on this one. Options are
+# ANFS_PMM_SSH in image-transfer.bats: ssh to a far host that is $FAR_HOME on this one. Options are
 # skipped, the host is ignored, and the command line runs in a shell whose HOME and XDG
 # directories are the far host's, none of this host's pmm or anfs paths kept.
 while [[ $# -gt 0 ]]; do
@@ -11,7 +11,7 @@ while [[ $# -gt 0 ]]; do
 done
 shift   # the host
 for v in $(compgen -e); do
-  case "$v" in PMM_*_HOME|ANFS_*_HOME|PMM_NETWORKS_FILE|PMM_SSH_CONFIG|PMM_IMAGE_BUILDS|PMM_ORG) unset "$v" ;; esac
+  case "$v" in ANFS_PMM_*_HOME|ANFS_*_HOME|_PMM_NETWORKS_FILE|_PMM_SSH_CONFIG|_PMM_IMAGE_BUILDS|PMM_ORG) unset "$v" ;; esac
 done
 export HOME="$FAR_HOME" XDG_CONFIG_HOME="$FAR_HOME/.config" XDG_DATA_HOME="$FAR_HOME/.local/share"
 export XDG_STATE_HOME="$FAR_HOME/.local/state" XDG_CACHE_HOME="$FAR_HOME/.cache"

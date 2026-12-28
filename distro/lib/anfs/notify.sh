@@ -60,7 +60,7 @@ declare -gA NF_S=()
 _ANFS_NF_PUSH_HOSTS="*.push.apple.com fcm.googleapis.com *.googleapis.com *.push.services.mozilla.com *.notify.windows.com"
 
 # shellcheck source=/dev/null
-[[ -n "${ANFS_LIB_DIR:-}" && -f "$ANFS_LIB_DIR/webpush.sh" ]] && source "$ANFS_LIB_DIR/webpush.sh"
+[[ -n "${_ANFS_LIB_DIR:-}" && -f "$_ANFS_LIB_DIR/webpush.sh" ]] && source "$_ANFS_LIB_DIR/webpush.sh"
 
 anfs_notify_cli() {
   cli_group notification "Notify the person: an OS notification and Web Push"
@@ -129,7 +129,7 @@ _anfs_nf_text() {
 _anfs_nf_via() {
   NF_VIA="" NF_BIN="" NF_WHY=""
   if [[ -n "${ANFS_NOTIFY_CMD:-}" ]]; then NF_VIA=ANFS_NOTIFY_CMD; return 0; fi
-  case "${ANFS_NOTIFY_OS:-$OSTYPE}" in
+  case "${_ANFS_NOTIFY_OS:-$OSTYPE}" in
     darwin*|macos)
       if NF_BIN=$(command -v terminal-notifier 2>/dev/null); then NF_VIA=terminal-notifier; return 0; fi
       if NF_BIN=$(command -v osascript 2>/dev/null); then NF_VIA=osascript; return 0; fi
@@ -142,7 +142,7 @@ _anfs_nf_via() {
       else
         NF_VIA=notify-send; return 0
       fi ;;
-    *) NF_WHY="no notifier on ${ANFS_NOTIFY_OS:-$OSTYPE} (set ANFS_NOTIFY_CMD)" ;;
+    *) NF_WHY="no notifier on ${_ANFS_NOTIFY_OS:-$OSTYPE} (set ANFS_NOTIFY_CMD)" ;;
   esac
   NF_BIN=""
   return 1

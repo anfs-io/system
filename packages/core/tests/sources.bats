@@ -10,8 +10,8 @@
 load not
 load orgs
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
 
 setup() {
   # shellcheck source=/dev/null
@@ -21,7 +21,7 @@ setup() {
   source "$BATS_TEST_DIRNAME/../../../distro/lib/anfs/cli.sh"
   cli_cmd "source list" "The sources" --table "$GITSRC_LIST_TABLE"
   CLI_COMMAND="source list"
-  unset ANFS_JSON ANFS_TABLE
+  unset ANFS_JSON _ANFS_TABLE
   export XDG_CACHE_HOME="$BATS_TEST_TMPDIR/xdg-cache"
 
   T="$BATS_TEST_TMPDIR"

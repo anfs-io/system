@@ -5,8 +5,8 @@
 
 load ../../core/tests/not
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
 
 setup() {
   LIB="$BATS_TEST_DIRNAME/../../../distro/lib/ppm"
@@ -17,7 +17,7 @@ setup() {
 @test "the message file is made in TMPDIR, and holds what user_message queues" {
   run env TMPDIR="$BATS_TEST_TMPDIR/tmp" ANFS_LOG=off bash -c '
     source "$1/log.sh"; source "$2/core.sh"; trap - EXIT
-    user_message "hello"; echo "$PPM_MSG_FILE"; cat "$PPM_MSG_FILE"; rm -f "$PPM_MSG_FILE"' _ "$ANFS" "$LIB"
+    user_message "hello"; echo "$_PPM_MSG_FILE"; cat "$_PPM_MSG_FILE"; rm -f "$_PPM_MSG_FILE"' _ "$ANFS" "$LIB"
   [ "$status" -eq 0 ]
   [[ "${lines[0]}" == "$BATS_TEST_TMPDIR/tmp/ppm-messages."* ]] || { echo "$output"; return 1; }
   [ "${lines[1]}" = hello ]
@@ -31,7 +31,7 @@ setup() {
 @test "-q: user_message's notes are left out, user_notice's said (a changed host setting: linger, anfs-bfq9)" {
   run env TMPDIR="$BATS_TEST_TMPDIR/tmp" ANFS_LOG=off ANFS_QUIET=1 bash -c '
     source "$1/log.sh"; source "$2/core.sh"; trap - EXIT
-    PPM_CURRENT_PACKAGE=core/nats
+    _PPM_CURRENT_PACKAGE=core/nats
     user_message "a note"; user_notice "linger enabled: the bus runs without a login"
     flush_user_messages' _ "$ANFS" "$LIB"
   [ "$status" -eq 0 ]
@@ -39,7 +39,7 @@ setup() {
 
   run env TMPDIR="$BATS_TEST_TMPDIR/tmp" ANFS_LOG=off bash -c '
     source "$1/log.sh"; source "$2/core.sh"; trap - EXIT
-    PPM_CURRENT_PACKAGE=core/nats
+    _PPM_CURRENT_PACKAGE=core/nats
     user_message "a note"; user_notice "linger enabled"
     flush_user_messages' _ "$ANFS" "$LIB"
   [ "$output" = "note core/nats: a note

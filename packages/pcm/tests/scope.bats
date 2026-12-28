@@ -8,14 +8,14 @@
 bats_require_minimum_version 1.5.0
 
 setup() {
-  unset ANFS_JOB ANFS_JOB_SAID ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL ANFS_SCOPE ANFS_SCOPE_RUN
-  unset $(for _p in PCM_ ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_CACHE_HOME ANFS_STATE_HOME ANFS_SOURCES_HOME ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
+  unset ANFS_JOB _ANFS_JOB_SAID ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR ANFS_SCOPE ANFS_SCOPE_RUN
+  unset $(for _p in PCM_ ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_CACHE_HOME ANFS_STATE_HOME _ANFS_SOURCES_DIR ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
   T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
   export HOME="$T/home" XDG_CONFIG_HOME="$T/home/.config" XDG_DATA_HOME="$T/home/.local/share"
   export XDG_STATE_HOME="$T/home/.local/state" XDG_CACHE_HOME="$T/home/.cache"
   export ANFS_LOG=off ANFS_EVENT_LOG=off
   export ANFS_LIB="$(cd "$BATS_TEST_DIRNAME/../../../distro/lib/anfs" && pwd)"
-  export PCM_LIB_DIR="$(cd "$BATS_TEST_DIRNAME/../home/.local/lib/pcm" && pwd)"
+  export ANFS_PCM_LIB_HOME="$(cd "$BATS_TEST_DIRNAME/../home/.local/lib/pcm" && pwd)"
   PCM="$BATS_TEST_DIRNAME/../home/.local/bin/pcm"
   mkdir -p "$T/bin" "$HOME/.config/anfs" "$HOME/.local/share/anfs/sources"
   printf '#!/bin/sh\nexit 0\n' > "$T/bin/podman"

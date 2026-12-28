@@ -6,8 +6,8 @@
 # (notes/*.md) and a resource kind (boxes/<name>/); its repository is the test's. A tool with no
 # kind of its has no scope: nothing, exit 0. Run: bats packages/core/tests/git-api.bats
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
 
 load not
 
@@ -22,7 +22,7 @@ setup() {
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
   export ANFS_LOG=off ANFS_LIB="$lib"
-  unset ANFS_JSON ANFS_TABLE
+  unset ANFS_JSON _ANFS_TABLE
 
   # the fixture tool: a package whose executable is its home/.local/bin/notes (the register knows
   # a tool's own kinds from its package.yml: kinds.sh's _anfs_kinds_self)
@@ -75,7 +75,7 @@ EOF
 commit() { git -C "$R" add -A && git -C "$R" commit -q -m "$1" "${@:2}"; }
 
 @test "history list: the commits that touched its records, newest first, each one's records; none of its others" {
-  ANFS_TABLE=tsv run notes git history list
+  _ANFS_TABLE=tsv run notes git history list
   [ "$status" -eq 0 ]
   [ "${#lines[@]}" -eq 3 ]
   # each commit's records in the order git lists its files
@@ -83,9 +83,9 @@ commit() { git -C "$R" add -A && git -C "$R" commit -q -m "$1" "${@:2}"; }
   [[ "${lines[1]}" == *$'\tt\ttwo\tx a' ]]
   [[ "${lines[2]}" == *$'\tt\tone\tx a b' ]]
   # ls, and the group alone with a list flag, are the list
-  ANFS_TABLE=tsv run notes git history ls
+  _ANFS_TABLE=tsv run notes git history ls
   [ "${#lines[@]}" -eq 3 ]
-  ANFS_TABLE=tsv run notes git history --records=y
+  _ANFS_TABLE=tsv run notes git history --records=y
   [ "${#lines[@]}" -eq 1 ]
 }
 
@@ -140,7 +140,7 @@ commit() { git -C "$R" add -A && git -C "$R" commit -q -m "$1" "${@:2}"; }
 CLI_GIT_COLUMNS="COUNT:count#"
 cli_git_history_cells() { local r; while IFS="$ANFS_US" read -r _ _ _ _ r _; do set -- $r; echo "$#"; done; }
 EOF
-  NOTES_HOOKS="$T/hooks.sh" ANFS_TABLE=tsv run notes git history list
+  NOTES_HOOKS="$T/hooks.sh" _ANFS_TABLE=tsv run notes git history list
   [ "$status" -eq 0 ]
   [[ "${lines[0]}" == *$'\tthree\ty a b\t3' ]]
   [[ "${lines[1]}" == *$'\ttwo\tx a\t2' ]]
@@ -187,7 +187,7 @@ EOF
   git rm -q -r boxes/y
   echo z > other/file
   commit job
-  ANFS_TABLE=tsv run notes git diff
+  _ANFS_TABLE=tsv run notes git diff
   [ "$status" -eq 0 ]
   [ "$output" = $'y\tremoved\t-\na\tchanged\t-\nc\tadded\t-' ]
   ANFS_JSON=1 run notes git diff main..job
@@ -196,9 +196,9 @@ EOF
   git checkout -q main
   echo b > notes/b.md
   commit main
-  ANFS_TABLE=tsv run notes git diff main...job
+  _ANFS_TABLE=tsv run notes git diff main...job
   [ "${#lines[@]}" -eq 3 ]
-  ANFS_TABLE=tsv run notes git diff job..main
+  _ANFS_TABLE=tsv run notes git diff job..main
   [ "$output" = $'b\tadded\t-' ]
 }
 
@@ -207,7 +207,7 @@ EOF
 CLI_GIT_DIFF_TABLE="NOTE:note STATUS:status :base"
 cli_git_diff_needs() { local r s; while IFS="$ANFS_US" read -r r s _; do [[ $r == y ]] || anfs_row "n/$r" "review" "$ANFS_GIT_BASE"; done; }
 EOF
-  NOTES_HOOKS="$T/hooks.sh" ANFS_TABLE=tsv run notes git diff HEAD~3..HEAD
+  NOTES_HOOKS="$T/hooks.sh" _ANFS_TABLE=tsv run notes git diff HEAD~3..HEAD
   [ "$status" -eq 0 ]
   [ "$output" = $'n/x\treview\nn/a\treview\nn/b\treview' ]
 }
@@ -228,7 +228,7 @@ EOF
 }
 
 @test "status: its records with uncommitted changes, staged or not, and new ones" {
-  ANFS_TABLE=tsv run notes git status
+  _ANFS_TABLE=tsv run notes git status
   [ "$status" -eq 0 ]
   [ -z "$output" ]
   echo a5 > notes/a.md

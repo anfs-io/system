@@ -57,7 +57,7 @@ This is why pcm exists: one of each infrastructure service per machine, not one 
 pcm reads resources from **sources**, in priority order; a plain name resolves to the first
 source that has it, and `<org>/<name>` picks one explicitly (`pcm list` shows shadowed ones):
 
-1. `local` — `$PCM_CONTAINERS_HOME/<name>/` = `~/.config/anfs/tools/pcm/containers/<name>/` with a
+1. `local` — `$_PCM_CONTAINERS_DIR/<name>/` = `~/.config/anfs/tools/pcm/containers/<name>/` with a
    `compose.yml`, not in git
 2. every anfs source holding a `containers/` directory, in anfs's priority order: the merged
    layers of `~/.config/anfs/machine.yml` (this machine's: `anfs organization create <name> [<origin>]`,
@@ -83,7 +83,7 @@ each clone clean, dirty or unpushed. `pcm install <org>/` starts every resource 
 - Local overrides: `~/.config/anfs/tools/pcm/containers/<name>/local.env` (KEY=VALUE lines), for whichever
   source's `<name>` runs. A directory there with `compose.yml` is a local resource; with only
   `local.env` it is settings, not a resource (no listing, no shadowing)
-- Shared settings: `PCM_SHARED_NETWORK` and `PCM_ATTACHED_SERVICES`, documented in
+- Shared settings: `ANFS_PCM_SHARED_NETWORK` and `ANFS_PCM_ATTACHED_SERVICES`, documented in
   `~/.config/anfs/tools/pcm/pcm.env`; this machine's values in `~/.config/anfs/tools/pcm/pcm.local.env`
 
 **Not a resource: a project.** An app's own `compose.yml` (or `compose.yaml`,
@@ -134,7 +134,7 @@ x-pcm:                             # optional
       database: <name>
   # depends_on: [postgres]         # list form: no settings
   allow_mounts:                    # extra host paths this resource may mount
-    - ${PCM_PODMAN_SOCKET}
+    - ${ANFS_PCM_PODMAN_SOCKET}
 
 services:
   app:
@@ -143,9 +143,9 @@ services:
     ports:
       - "${APP_PORT}:8080"           # every host port comes from the schema
     environment:
-      DATABASE_URL: ${PCM_POSTGRES_URL}
+      DATABASE_URL: ${_PCM_POSTGRES_URL}
     volumes:
-      - ${PCM_VOLUMES_HOME}/<name>/data:/data
+      - ${ANFS_PCM_VOLUMES_DIR}/<name>/data:/data
       - ./config.toml:/etc/app/config.toml:ro
     healthcheck:                     # add one if anything depends on this resource
       test: ["CMD-SHELL", "..."]
@@ -156,7 +156,7 @@ services:
 
 ### Volume rules (`pcm validate` fails)
 
-- Bind mounts must be under `${PCM_VOLUMES_HOME}/<name>/`. pcm creates missing directories there on `up`.
+- Bind mounts must be under `${ANFS_PCM_VOLUMES_DIR}/<name>/`. pcm creates missing directories there on `up`.
 - Read-only mounts (`:ro`) may come from the resource directory (`./file`).
 - No named volumes, no anonymous volumes (a bare `/path`), no top-level `volumes:`, no `..`.
 - Any other host path must be listed in `x-pcm.allow_mounts`. On Linux it must also exist.
@@ -166,7 +166,7 @@ Also:
 
 - **Image VOLUMEs:** if the image declares a `VOLUME`, mount something at that path, or podman
   creates a new anonymous volume on every run (a warning). Postgres 18 mounts
-  `${PCM_VOLUMES_HOME}/postgres` at the image's `/var/lib/postgresql`, its cluster in `18/docker/`
+  `${ANFS_PCM_VOLUMES_DIR}/postgres` at the image's `/var/lib/postgresql`, its cluster in `18/docker/`
   (the image's `PGDATA`).
 - **Non-root images:** add `:U` so rootless podman chowns the host directory
   (`.../uploads:/code/uploads:U`).
@@ -260,13 +260,13 @@ done. `pcm remove` and `pcm implode` delete a service's snapshots with it.
 
 - **Startup:** for each `x-pcm.depends_on` entry, `pcm up` does four things in order:
   1. starts the dependency if it isn't running
-  2. waits until its healthchecks pass (`PCM_HEALTH_TIMEOUT`, default 120s)
+  2. waits until its healthchecks pass (`ANFS_PCM_HEALTH_TIMEOUT`, default 120s)
   3. runs its `bind` hook with the map settings as `key=value` args
   4. exports each `KEY=VALUE` the hook prints as `PCM_<DEP>_<KEY>` (dep upper-cased, `-`→`_`)
 - **Existing values:** a value already in the environment wins over one the hook prints.
 - **Shared network:** resources with dependencies, their dependencies (any resource another
   names in `x-pcm.depends_on`, whichever starts first, and one `up` starts for a dependent), and
-  those listed in `PCM_ATTACHED_SERVICES` join the shared network (`PCM_SHARED_NETWORK`, default
+  those listed in `ANFS_PCM_ATTACHED_SERVICES` join the shared network (`ANFS_PCM_SHARED_NETWORK`, default
   `dev-net`). They also keep their project's default network. Reach a dependency by the container
   name it gives (e.g. `HOST`); a hook need not check the network.
 - **Stopping:** `pcm down` refuses while running resources depend on the target, unless `--force`
@@ -285,9 +285,9 @@ pcm unbind postgres --as myapp database=myapp         # when the app is gone
 ```
 
 - `bind` starts the service if needed, waits for it to be healthy, then runs the hook as `up`
-  does for a dependent. `--as` sets `PCM_DEPENDENT` (default `external`), and the `key=value` args
+  does for a dependent. `--as` sets `ANFS_PCM_DEPENDENT` (default `external`), and the `key=value` args
   are the hook's settings.
-- The keys are the hook's own (`URL`, not `PCM_POSTGRES_URL`). The consumer maps them to its own
+- The keys are the hook's own (`URL`, not `_PCM_POSTGRES_URL`). The consumer maps them to its own
   variables, e.g. `DATABASE_URL`.
 - Treat the output as secrets: don't echo it into logs or commit it. Only `pcm bind`'s key
   names are logged. Don't pass secrets as args, because the command line is logged.
@@ -330,10 +330,10 @@ APP_PORT=8080
 # Connection URL for the shared pcm postgres (x-pcm.depends_on in compose.yml).
 # Optional because pcm only binds it on `up`; `down`, `logs` etc. run without it.
 # @optional @sensitive @type=url
-PCM_POSTGRES_URL=
+_PCM_POSTGRES_URL=
 # Root of pcm service volumes.
 # @required @type=string
-PCM_VOLUMES_HOME=
+ANFS_PCM_VOLUMES_DIR=
 ```
 
 - **Layout:** each variable gets a comment line, then a `# @...` decorator line, then `NAME=default`.
@@ -344,8 +344,8 @@ PCM_VOLUMES_HOME=
 - **Declare everything:** every `${VAR}` in `compose.yml` must be declared, including pcm's own.
 - **Defaults:** they should boot the service untouched on a dev machine. Mark insecure ones.
 - **Variables pcm injects:** list them last, empty, under "Injected by pcm — do not set":
-  - `PCM_VOLUMES_HOME`: always, `@required`.
-  - `PCM_PODMAN_SOCKET`: the podman API socket, set only when `compose.yml` references it.
+  - `ANFS_PCM_VOLUMES_DIR`: always, `@required`.
+  - `ANFS_PCM_PODMAN_SOCKET`: the podman API socket, set only when `compose.yml` references it.
     `@required`, and list it in `allow_mounts`.
   - `PCM_<DEP>_<KEY>`: from dependency binding, `@optional`.
 
@@ -358,10 +358,10 @@ passed back, like a database and its connection URL. Model it on `postgres/bind`
   from this resource's directory under varlock, so this resource's schema variables are set.
 - **Inputs:** `key=value` args from the dependent's `depends_on` map. Reject unknown keys and
   validate values. Extra env:
-  - `PCM_SERVICE`: this resource
-  - `PCM_PROJECT`: its compose project, used to find containers with
-    `podman ps --filter label=com.docker.compose.project=$PCM_PROJECT`
-  - `PCM_DEPENDENT`: the resource asking
+  - `ANFS_PCM_SERVICE`: this resource
+  - `ANFS_PCM_PROJECT`: its compose project, used to find containers with
+    `podman ps --filter label=com.docker.compose.project=$ANFS_PCM_PROJECT`
+  - `ANFS_PCM_DEPENDENT`: the resource asking
 - **Behavior:** it must be idempotent, because it runs on every `pcm up` of a dependent.
 - **Output:** `KEY=VALUE` lines on stdout (upper-case keys) and nothing else. Send logs and
   progress to stderr. Document the keys in the header comment.
@@ -392,15 +392,15 @@ read the old data (postgres's majors), or has preconditions (GitLab's required u
 
 - **How it's run:** `upgrade <old-tag> <new-tag>`, as bind is (from the directory, under varlock,
   this resource's schema set, `#!/usr/bin/env bash`, `set -euo pipefail`, executable), with the
-  service stopped and the new tag already in its env. Extra env: `PCM_UPGRADE_DATA` (its volume),
-  `PCM_UPGRADE_BACKUP` (the run's backup dir: keep a dump there), `PCM_UPGRADE_SOURCE` (the old
+  service stopped and the new tag already in its env. Extra env: `ANFS_PCM_UPGRADE_DATA` (its volume),
+  `ANFS_PCM_UPGRADE_BACKUP` (the run's backup dir: keep a dump there), `ANFS_PCM_UPGRADE_SOURCE` (the old
   data, when `pcm upgrade --from <dir>` says it was moved aside; empty: it is in the volume),
-  `PCM_UPGRADE_FROM_IMAGE`, `PCM_UPGRADE_TO_IMAGE`.
+  `ANFS_PCM_UPGRADE_FROM_IMAGE`, `ANFS_PCM_UPGRADE_TO_IMAGE`.
 - **Behavior:** carries the data over in the volume where the new image reads it, through
   temporary containers of its own (unique names, `--network none`, removed on exit); never
   deletes the old data (move it aside), never starts the old data itself (a copy). Exit non-zero
   on any failure: pcm rolls back. Progress to stderr (the run's log).
-- **`upgrade_check`:** the same arguments and env, but `PCM_UPGRADE_BACKUP` empty; changes
+- **`upgrade_check`:** the same arguments and env, but `ANFS_PCM_UPGRADE_BACKUP` empty; changes
   nothing; prints a line per thing `upgrade` would do; exits 1, saying why on stderr, when it
   cannot run as things are. `pcm upgrade -n` prints it, and `pcm upgrade` runs it first.
 - **Test it** against throwaway containers in a temp dir, never pcm's volumes, under bash 3.2
@@ -409,7 +409,7 @@ read the old data (postgres's majors), or has preconditions (GitLab's required u
 ## Secrets
 
 If `fnox` is installed and a `fnox.toml` is in the resource directory or
-`$PCM_CONFIG_HOME` (or `$PCM_CONTAINERS_HOME`), pcm wraps each call in `fnox exec` so secrets are in the environment
+`$ANFS_PCM_CONFIG_HOME` (or `$_PCM_CONTAINERS_DIR`), pcm wraps each call in `fnox exec` so secrets are in the environment
 before varlock resolves.
 
 ## Workflow

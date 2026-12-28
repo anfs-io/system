@@ -13,14 +13,14 @@
 # key, which would otherwise become a literal flag value.
 cfg() {
   local v
-  v="$(K="$1" yq -r '.[strenv(K)] // ""' "$TSM_CONFIG" 2>/dev/null)" || return 0
+  v="$(K="$1" yq -r '.[strenv(K)] // ""' "$_TSM_CONFIG" 2>/dev/null)" || return 0
   [[ "$v" == "null" ]] && v=""
   printf '%s\n' "$v"
 }
 
 # Read list key $1 as comma-separated, or empty.
 cfg_list() {
-  K="$1" yq -r '(.[strenv(K)] // []) | join(",")' "$TSM_CONFIG" 2>/dev/null || true
+  K="$1" yq -r '(.[strenv(K)] // []) | join(",")' "$_TSM_CONFIG" 2>/dev/null || true
 }
 
 # Read boolean key $1. Unset is NOT the same as false: an unset key is not passed at all,
@@ -30,8 +30,8 @@ cfg_list() {
 # uses exactly this idiom.
 cfg_bool() {
   local v
-  K="$1" yq -e 'has(strenv(K))' "$TSM_CONFIG" >/dev/null 2>&1 || { printf '\n'; return 0; }
-  v="$(K="$1" yq -r '.[strenv(K)]' "$TSM_CONFIG" 2>/dev/null)" || v=""
+  K="$1" yq -e 'has(strenv(K))' "$_TSM_CONFIG" >/dev/null 2>&1 || { printf '\n'; return 0; }
+  v="$(K="$1" yq -r '.[strenv(K)]' "$_TSM_CONFIG" 2>/dev/null)" || v=""
   case "$v" in
     true|True|TRUE|yes|1)  printf 'true\n' ;;
     false|False|FALSE|no|0) printf 'false\n' ;;
@@ -40,9 +40,9 @@ cfg_bool() {
 }
 
 load_config() {
-  [[ -f "$TSM_CONFIG" ]] || die "no config at %s\n  copy the example:  cp %s/tailscale/config.example.yml %s" \
-    "$TSM_CONFIG" "${XDG_CONFIG_HOME:-$HOME/.config}" "$TSM_CONFIG"
-  yq -e '.' "$TSM_CONFIG" >/dev/null 2>&1 || die "%s is not valid YAML" "$TSM_CONFIG"
+  [[ -f "$_TSM_CONFIG" ]] || die "no config at %s\n  copy the example:  cp %s/tailscale/config.example.yml %s" \
+    "$_TSM_CONFIG" "${XDG_CONFIG_HOME:-$HOME/.config}" "$_TSM_CONFIG"
+  yq -e '.' "$_TSM_CONFIG" >/dev/null 2>&1 || die "%s is not valid YAML" "$_TSM_CONFIG"
 
   CFG_HOSTNAME="$(cfg hostname)"
   CFG_TAGS="$(cfg_list tags)"
@@ -60,11 +60,11 @@ load_config() {
 check_unknown_keys() {
   local known=" hostname tags ssh accept_dns accept_routes advertise_routes advertise_exit_node exit_node operator "
   local key unknown=""
-  for key in $(yq -r 'keys | .[]' "$TSM_CONFIG" 2>/dev/null); do
+  for key in $(yq -r 'keys | .[]' "$_TSM_CONFIG" 2>/dev/null); do
     case "$known" in *" $key "*) continue ;; esac
     unknown="$unknown $key"
   done
-  [[ -z "$unknown" ]] || warn "unknown key(s) in %s:%s" "$TSM_CONFIG" "$unknown"
+  [[ -z "$unknown" ]] || warn "unknown key(s) in %s:%s" "$_TSM_CONFIG" "$unknown"
 }
 
 # ---------------------------------------------------------------------------
@@ -117,9 +117,9 @@ classify_authkey() {
 # report on it; resolve_authkey() is the fatal wrapper the join path uses.
 try_authkey() {
   if [[ -n "${TS_AUTHKEY:-}" ]]; then printf '%s' "$TS_AUTHKEY"; return 0; fi
-  [[ -n "${TSM_SECRETS_CMD:-}" ]] && command -v "$TSM_SECRETS_CMD" >/dev/null 2>&1 || return 1
+  [[ -n "${ANFS_TSM_SECRETS_CMD:-}" ]] && command -v "$ANFS_TSM_SECRETS_CMD" >/dev/null 2>&1 || return 1
   local k
-  k="$("$TSM_SECRETS_CMD" get TS_AUTHKEY 2>/dev/null || true)"
+  k="$("$ANFS_TSM_SECRETS_CMD" get TS_AUTHKEY 2>/dev/null || true)"
   [[ -n "$k" ]] || return 1
   printf '%s' "$k"
 }
@@ -130,12 +130,12 @@ try_authkey() {
 #
 # Tailscale documents a file: prefix for the tailscaled config file's authKey. Whether the
 # CLI flag honours it is undocumented, so it is probed (the CLI's own help) rather than
-# assumed, and the result is visible in `tsm show`. Override with TSM_AUTHKEY_MODE=file|argv.
+# assumed, and the result is visible in `tsm show`. Override with ANFS_TSM_AUTHKEY_MODE=file|argv.
 # It is decided here, once: a failed `tailscale up` is never retried with the key in argv,
 # because the failure is almost never about file: (an access denied, a revoked key) and a
 # retry is how the secret reached the terminal (r-20261219-1).
 authkey_mode() {
-  if [[ -n "${TSM_AUTHKEY_MODE:-}" ]]; then printf '%s\n' "$TSM_AUTHKEY_MODE"; return 0; fi
+  if [[ -n "${ANFS_TSM_AUTHKEY_MODE:-}" ]]; then printf '%s\n' "$ANFS_TSM_AUTHKEY_MODE"; return 0; fi
   if "$TAILSCALE_BIN" up --help 2>&1 | grep -q 'file:'; then printf 'file\n'; else printf 'argv\n'; fi
 }
 
@@ -163,9 +163,9 @@ operator_fix() {
   local me; me="$(id -un)"
   printf '  once:  sudo tailscale set --operator=%s\n' "$me"
   if [[ "${CFG_OPERATOR:-}" == "$me" ]]; then
-    printf '         (%s already says operator: %s; the daemon has not taken it yet)\n' "$TSM_CONFIG" "$me"
+    printf '         (%s already says operator: %s; the daemon has not taken it yet)\n' "$_TSM_CONFIG" "$me"
   else
-    printf '  then:  operator: %s  in %s, so every join and apply keeps it\n' "$me" "$TSM_CONFIG"
+    printf '  then:  operator: %s  in %s, so every join and apply keeps it\n' "$me" "$_TSM_CONFIG"
   fi
   printf '  or:    run tsm with sudo'
 }
@@ -238,7 +238,7 @@ ack_fingerprint() {
   printf '%s' "$CFG_TAGS" | tr ',' '\n' | sort | tr '\n' ',' | cksum | awk '{print $1}'
 }
 
-ack_file() { printf '%s/prereqs-ack\n' "$TSM_CACHE"; }
+ack_file() { printf '%s/prereqs-ack\n' "$_TSM_CACHE"; }
 
 ack_is_current() {
   local f want have
@@ -252,7 +252,7 @@ ack_is_current() {
 ack_write() {
   # --dry-run promises to touch nothing, and the ack is a real side effect.
   [[ "$DRY_RUN" == "true" ]] && return 0
-  mkdir -p "$TSM_CACHE"
+  mkdir -p "$_TSM_CACHE"
   {
     printf '# tsm — prerequisite acknowledgement. Safe to delete; costs one prompt.\n'
     printf 'acknowledged_at=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -265,7 +265,7 @@ ack_write() {
 require_prereq_ack() {
   ack_is_current && return 0
 
-  # --yes is the standing acknowledgement, and the only thing that makes the TSM_AUTOJOIN
+  # --yes is the standing acknowledgement, and the only thing that makes the ANFS_TSM_AUTOJOIN
   # install hook usable.
   if [[ "$ASSUME_YES" == "true" ]]; then ack_write; return 0; fi
 

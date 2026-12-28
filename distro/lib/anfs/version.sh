@@ -74,9 +74,9 @@ _anfs_version_ident() {
 # The installed anfs's version, into REPLY (empty: unknown): the release its commands are, as
 # `anfs --version` says it (cli.sh's cli_package_version): <prefix>/lib/anfs/VERSION, core's own,
 # in a checkout (distro/lib/anfs/VERSION, which vrm sets with the release) as in an install (the
-# formula's). <prefix> is ANFS_DISTRO_BIN's parent (paths.sh), or the one given.
+# formula's). <prefix> is _ANFS_DISTRO_BIN's parent (paths.sh), or the one given.
 anfs_installed_version() {
-  local prefix="${1:-${ANFS_DISTRO_BIN%/bin}}"
+  local prefix="${1:-${_ANFS_DISTRO_BIN%/bin}}"
   REPLY=""
   [[ ! -f "$prefix/lib/anfs/VERSION" ]] || IFS= read -r REPLY < "$prefix/lib/anfs/VERSION" || true
 }

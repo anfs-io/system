@@ -81,7 +81,7 @@ only_rows() { ! grep -vE $'^[^\t]+\t[^\t]+\t[0-9]+$' <<< "$1"; }
 @test "--now: the resource's perf thresholds; --json the list's keys; --sizes given to bench/run" {
   printf 'perf: {warn: 50}\n' >> "$HOME/mine/releases/acme/release.yml"
   now "fast_list 100 130"
-  ANFS_TABLE= run --separate-stderr bench --sizes 100 --json
+  _ANFS_TABLE= run --separate-stderr bench --sizes 100 --json
   [ "$status" -eq 0 ] || { echo "$output$stderr"; false; }
   [ "$(jq -r '.[] | select(.benchmark == "fast list") | [.size, .ms] | join(" ")' <<< "$output")" = "100 130" ]
   [ "$(jq -r '.[0] | keys | join(",")' <<< "$output")" = "benchmark,ms,size" ]
@@ -92,12 +92,12 @@ only_rows() { ! grep -vE $'^[^\t]+\t[^\t]+\t[0-9]+$' <<< "$1"; }
 
 @test "--now: --header piped, a first line of the keys; none in --json; a package without --now is refused" {
   now "fast_list 100 100"
-  ANFS_TABLE= run --separate-stderr bench --header
+  _ANFS_TABLE= run --separate-stderr bench --header
   [ "$status" -eq 0 ] || { echo "$output$stderr"; false; }
   [ "$(head -1 <<< "$output")" = "$(printf 'benchmark\tsize\tms')" ]
   only_rows "$(tail -n +2 <<< "$output")"
   [ "$(grep -c . <<< "$output")" = 3 ]
-  ANFS_TABLE= run --separate-stderr bench --header --json
+  _ANFS_TABLE= run --separate-stderr bench --header --json
   jq -e 'length == 2' <<< "$output" >/dev/null || { echo "$output"; false; }
   run vrm perf list acme "$P"
   [ "$status" -eq 64 ] || { echo "$status $output"; false; }

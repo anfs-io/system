@@ -6,8 +6,8 @@
 # stub wsm (as guard.bats); agm itself is the anfs tool a run calls.
 #   bats packages/agm/tests/hooks.bats </dev/null
 
-unset ANFS_JOB ANFS_JOB_SAID
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL AGM_AGENT_DIR DSM_AGENT
+unset ANFS_JOB _ANFS_JOB_SAID
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR AGM_AGENT_DIR DSM_AGENT
 
 bats_require_minimum_version 1.5.0
 
@@ -15,11 +15,11 @@ setup() {
   REPO="$(cd -P "$BATS_TEST_DIRNAME/../../.." && pwd -P)"
   PKG="$REPO/packages/agm"
   T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
-  unset $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done) "${!AGM_@}" "${!ANFSD_@}" NO_COLOR CLICOLOR CLICOLOR_FORCE FORCE_COLOR ANFS_SCOPE
+  unset $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done) "${!ANFS_AGM_@}" "${!ANFS_ANFSD_@}" NO_COLOR CLICOLOR CLICOLOR_FORCE FORCE_COLOR ANFS_SCOPE
   export HOME="$T/home"
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run"
-  export ANFS_LIB="$REPO/distro/lib/anfs" ANFS_LOG=off ANFS_EVENT_LOG=off COLUMNS=80 ANFS_TABLE=tsv FX="$T/fx"
+  export ANFS_LIB="$REPO/distro/lib/anfs" ANFS_LOG=off ANFS_EVENT_LOG=off COLUMNS=80 _ANFS_TABLE=tsv FX="$T/fx"
   export GIT_CONFIG_GLOBAL="$T/gitconfig" GIT_CONFIG_NOSYSTEM=1
   printf '[user]\n  name = t\n  email = t@t\n[init]\n  defaultBranch = main\n' > "$GIT_CONFIG_GLOBAL"
   mkdir -p "$HOME/.local/bin" "$HOME/.local/lib" "$HOME/.config/anfs/tools/agm" "$FX" "$T/bin" "$HOME/spaces"
@@ -107,7 +107,7 @@ acme() {
   [ "$(jr "$output" '.provenance[".start.limit"] + " " + .provenance[".idle.deliver"] + " " + .provenance[".waiting"]')" = "acme/web acme machine-override" ]
   [ "$(jr "$output" '.errors | length')" = 0 ]
   # the environment's: every event off, or some
-  AGM_HOOKS_OFF="start idle" agm --json hook show acme/web
+  ANFS_AGM_HOOKS_OFF="start idle" agm --json hook show acme/web
   [ "$(jr "$output" '.values.start + " " + .values.idle')" = "off off" ]
 }
 
@@ -154,7 +154,7 @@ acme() {
   # an event no layer declares, one turned off, a directory in no space
   agm --json hook run stop --space acme/web
   [ "$(jr "$output" '.decision + " " + (.actions | length | tostring)')" = "none 0" ]
-  AGM_HOOKS=off agm --json hook run start --space acme/web
+  ANFS_AGM_HOOKS=off agm --json hook run start --space acme/web
   [ "$(jr "$output" '.actions[0].status + " " + .actions[0].from')" = "off env" ]
   agm --json hook run start --dir "$T"
   [ "$status" -eq 0 ] && [ "$(jr "$output" '.space')" = null ]
@@ -170,7 +170,7 @@ acme() {
   chmod +x "$T/bin/slow"
   printf 'agm:\n  hooks:\n    stop: {run: [slow a, slow b]}\n' > "$S/acme/web/space.yml"
   local t=$SECONDS
-  AGM_HOOK_TIMEOUT=1 agm --json hook run stop --space acme/web
+  ANFS_AGM_HOOK_TIMEOUT=1 agm --json hook run stop --space acme/web
   (( SECONDS - t < 4 ))
   [ "$(jr "$output" '[.actions[] | .status] | join(" ")')" = "failed failed" ]
   [[ "$(jr "$output" '.actions[0].detail')" == "slow a: past the event's time (1s)" ]]
@@ -187,9 +187,9 @@ acme() {
   # the long way (an option the hot path does not take) says the same
   agm --json hook run before-edit --space acme -- "$S/acme/app/README.md"
   [ "$status" -eq 1 ] && [ "$(jr "$output" .decision)" = deny ]
-  AGM_HOOKS=off agm --json hook run before-edit -- "$S/acme/app/README.md"
+  ANFS_AGM_HOOKS=off agm --json hook run before-edit -- "$S/acme/app/README.md"
   [ "$status" -eq 0 ] && [ "$(jr "$output" '.decision + " " + .guard.reason')" = "none on the default branch (main), but the space acme's guard is off here (level off)" ]
-  AGM_HOOKS_OFF=before-edit agm --json guard check "$S/acme/app/README.md"
+  ANFS_AGM_HOOKS_OFF=before-edit agm --json guard check "$S/acme/app/README.md"
   [ "$status" -eq 0 ]
   agm --json hook run before-edit -- "$T/nowhere/x"
   [ "$status" -eq 0 ] && [ "$(jr "$output" '.decision + " " + .actions[0].status')" = "none off" ]

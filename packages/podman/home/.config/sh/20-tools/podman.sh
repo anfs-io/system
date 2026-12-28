@@ -1,7 +1,7 @@
 # podman.sh (anfs/podman), in either shell. Nothing without podman on PATH.
 
 # podman the program, not anfs/pcm's podman() wrapper (command -v would find that function)
-if [ "${ANFS_SHELL:-}" = zsh ]; then
+if [ "${ANFS_CLI_SHELL:-}" = zsh ]; then
   whence -p podman >/dev/null 2>&1 || return 0
 else
   type -P podman >/dev/null 2>&1 || return 0

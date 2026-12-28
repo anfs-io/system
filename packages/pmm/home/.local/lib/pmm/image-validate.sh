@@ -220,7 +220,7 @@ validate_image_quiet() {
 cli_validate_image() {
   local spec id
   local -a ids=() dirs=()
-  [[ "${ANFS_SRC_KIND:-}" == images ]] || load_images
+  [[ "${_ANFS_SRC_KIND:-}" == images ]] || load_images
   for spec in "$@"; do ! pmm_v_is_path "$spec" || dirs+=("${spec/#\~/$HOME}"); done
   (( ${#dirs[@]} == 0 )) || pmm_v_dirs image.yml "${dirs[@]}"
   if [[ $# -eq 0 ]]; then

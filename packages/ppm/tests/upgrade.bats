@@ -9,11 +9,11 @@
 
 load ../../core/tests/not
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
-unset ANFS_VERBOSE ANFS_QUIET ANFS_RUN_LOG HOMEBREW_NO_AUTO_UPDATE
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
+unset ANFS_VERBOSE ANFS_QUIET _ANFS_RUN_LOG HOMEBREW_NO_AUTO_UPDATE
 
-teardown() { rm -f "${PPM_MSG_FILE:-}" "${PPM_SKIP_FILE:-}"; }
+teardown() { rm -f "${_PPM_MSG_FILE:-}" "${_PPM_SKIP_FILE:-}"; }
 
 setup() {
   local lib="$BATS_TEST_DIRNAME/../../../distro/lib/ppm"
@@ -24,16 +24,16 @@ setup() {
   export HOME=$(cd -P "$BATS_TEST_TMPDIR/home" && pwd -P)
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
-  export ANFS_SOURCES_HOME="$XDG_DATA_HOME/anfs/sources"
+  export _ANFS_SOURCES_DIR="$XDG_DATA_HOME/anfs/sources"
   GITSRC_LIST="$BATS_TEST_TMPDIR/machine.yml"
   GITSRC_DEFAULT_LIST="$BATS_TEST_TMPDIR/default.yml"
-  GITSRC_REPOS_DIR="$ANFS_SOURCES_HOME"
+  GITSRC_REPOS_DIR="$_ANFS_SOURCES_DIR"
   GITSRC_LINK_LOCAL=false
   printf 'organizations:\n  core: {resolve: auto, sources: {anfs: {origin: "file:///x/core.git"}}}\n' > "$GITSRC_LIST"
-  PPM_STATE_HOME="$XDG_STATE_HOME/anfs/tools/ppm"
-  PPM_INSTALLED_DIR="$PPM_STATE_HOME/installed"
+  ANFS_PPM_STATE_HOME="$XDG_STATE_HOME/anfs/tools/ppm"
+  _PPM_INSTALLED_DIR="$ANFS_PPM_STATE_HOME/installed"
   export ANFS_STATE_HOME="$XDG_STATE_HOME/anfs"
-  mkdir -p "$PPM_INSTALLED_DIR"
+  mkdir -p "$_PPM_INSTALLED_DIR"
   export ANFS_LOG=off ANFS_EVENT_LOG=off
   CLI_TOOL=ppm
 
@@ -132,7 +132,7 @@ STUB
     --table "SOFTWARE:software STATUS:status KIND:kind VERSION:version LATEST:latest PACKAGES:packages[] :by_ppm"
 
   config=false force=false reinstall=false skip_deps=false yes=true dry_run=false
-  PPM_CLAIM=manual
+  _PPM_CLAIM=manual
   declare -gA CLI_OPT=()
 
   # core/base: brew podman, a mise toml (node), a dependency of core/app; core/app: brew bat and
@@ -156,12 +156,12 @@ cask:
 
 # pkg <repo> <name> <version> [package.yml lines]
 pkg() {
-  mkdir -p "$ANFS_SOURCES_HOME/$1/anfs/packages/$2"
-  printf 'version: %s\n%s\n' "$3" "${4:-}" > "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/package.yml"
+  mkdir -p "$_ANFS_SOURCES_DIR/$1/anfs/packages/$2"
+  printf 'version: %s\n%s\n' "$3" "${4:-}" > "$_ANFS_SOURCES_DIR/$1/anfs/packages/$2/package.yml"
 }
-file() { mkdir -p "$(dirname "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/home/$3")"; printf '%s\n' "$4" > "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/home/$3"; }
-bump() { sed -i.bak "s/^version: .*/version: $3/" "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/package.yml"; }
-tracker() { cat "$PPM_INSTALLED_DIR/$1.yml"; }
+file() { mkdir -p "$(dirname "$_ANFS_SOURCES_DIR/$1/anfs/packages/$2/home/$3")"; printf '%s\n' "$4" > "$_ANFS_SOURCES_DIR/$1/anfs/packages/$2/home/$3"; }
+bump() { sed -i.bak "s/^version: .*/version: $3/" "$_ANFS_SOURCES_DIR/$1/anfs/packages/$2/package.yml"; }
+tracker() { cat "$_PPM_INSTALLED_DIR/$1.yml"; }
 
 # brew outdated's answer: "kind name from to [pinned]"...
 brew_outdated() {
@@ -189,7 +189,7 @@ mise_outdated() {
 # A hook in core/<pkg>'s install.sh that upgrades "<thing>" from $STATE/<thing> to $STATE/<thing>.latest
 hook_pkg() {
   pkg core "$1" 0.1.0
-  cat > "$ANFS_SOURCES_HOME/core/anfs/packages/$1/install.sh" <<HOOK
+  cat > "$_ANFS_SOURCES_DIR/core/anfs/packages/$1/install.sh" <<HOOK
 upgrade_check() {
   [ "\${CHECK_FAIL:-0}" = 1 ] && return 2
   local have want
@@ -225,7 +225,7 @@ E
   bump core app 0.2.0
   local before
   before=$(tracker core/app)
-  ANFS_TABLE=aligned dry_run=true run cmd_upgrade
+  _ANFS_TABLE=aligned dry_run=true run cmd_upgrade
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "3 packages checked: 4 upgrades waiting (-n: nothing is changed)" ]
   [[ "${lines[1]}" =~ ^PACKAGE\ +STATUS\ +VERSION\ +LATEST$ ]]
@@ -300,11 +300,11 @@ E
   grep -qx "mise upgrade node" "$LOG"
   not grep -q "upgrade.*wget" "$LOG"
   # the record: the version upgraded to and when, in the tracker of the package that brought it
-  [ "$(yq -r '.version' "$PPM_INSTALLED_DIR/core/base.yml")" = 0.1.1 ]
-  [ "$(yq -r '.upgraded.brew.podman.version' "$PPM_INSTALLED_DIR/core/base.yml")" = 5.7.0 ]
-  [[ "$(yq -r '.upgraded.brew.podman.at' "$PPM_INSTALLED_DIR/core/base.yml")" == 20*Z ]]
-  [ "$(yq -r '.upgraded.mise.node.version' "$PPM_INSTALLED_DIR/core/base.yml")" = 22.2.0 ]
-  [ "$(yq -r '.upgraded.cask.widget.version' "$PPM_INSTALLED_DIR/core/app.yml")" = 1.1 ]
+  [ "$(yq -r '.version' "$_PPM_INSTALLED_DIR/core/base.yml")" = 0.1.1 ]
+  [ "$(yq -r '.upgraded.brew.podman.version' "$_PPM_INSTALLED_DIR/core/base.yml")" = 5.7.0 ]
+  [[ "$(yq -r '.upgraded.brew.podman.at' "$_PPM_INSTALLED_DIR/core/base.yml")" == 20*Z ]]
+  [ "$(yq -r '.upgraded.mise.node.version' "$_PPM_INSTALLED_DIR/core/base.yml")" = 22.2.0 ]
+  [ "$(yq -r '.upgraded.cask.widget.version' "$_PPM_INSTALLED_DIR/core/app.yml")" = 1.1 ]
   # brew's and mise's own output is the run's log's
   grep -q "== brew upgrade: brew upgrade --yes --formula bat podman" "$ANFS_STATE_HOME"/runs/*.log
 }
@@ -312,15 +312,15 @@ E
 @test "a package installed again keeps who asked for it, and a later install keeps the record" {
   bump core base 0.2.0
   local by
-  by=$(yq -r '.by | join(" ")' "$PPM_INSTALLED_DIR/core/base.yml")
+  by=$(yq -r '.by | join(" ")' "$_PPM_INSTALLED_DIR/core/base.yml")
   [ "$by" = "dep:core/app" ]
   brew_outdated > "$STATE/brew.json" <<< "brew podman 5.6.1 5.7.0"
   run cmd_upgrade core/base
   [ "$status" -eq 0 ]
-  [ "$(yq -r '.by | join(" ")' "$PPM_INSTALLED_DIR/core/base.yml")" = "$by" ]
-  [ "$(yq -r '.version' "$PPM_INSTALLED_DIR/core/base.yml")" = 0.2.0 ]
+  [ "$(yq -r '.by | join(" ")' "$_PPM_INSTALLED_DIR/core/base.yml")" = "$by" ]
+  [ "$(yq -r '.version' "$_PPM_INSTALLED_DIR/core/base.yml")" = 0.2.0 ]
   reinstall=true run cmd_install core/base
-  [ "$(yq -r '.upgraded.brew.podman.version' "$PPM_INSTALLED_DIR/core/base.yml")" = 5.7.0 ]
+  [ "$(yq -r '.upgraded.brew.podman.version' "$_PPM_INSTALLED_DIR/core/base.yml")" = 5.7.0 ]
 }
 
 @test "names: a package's and its installed dependencies' things only" {
@@ -384,7 +384,7 @@ E
   [[ "$output" == *"log: ~/.local/state/anfs/runs/"* ]]
   [[ "$output" == *"Upgraded 0 of 1"* ]]
   [[ "${lines[-1]}" == "next: ppm upgrade -v base" ]]
-  [ "$(yq -r '.upgraded // "none"' "$PPM_INSTALLED_DIR/core/base.yml")" = none ]
+  [ "$(yq -r '.upgraded // "none"' "$_PPM_INSTALLED_DIR/core/base.yml")" = none ]
 }
 
 @test "a cask brew upgraded (exit 0) that brew still lists as outdated is upgraded, brew's version said; a formula still listed fails (anfs-ugff)" {
@@ -398,7 +398,7 @@ E
   [[ "$output" == *"  widget        upgraded   1.0 → 1.1 (cask, core/app): brew upgrade exited 0; brew still says 1.0 is installed"* ]]
   [[ "$output" == *"  podman        failed     5.6.1 → 5.7.0 (brew, core/base): brew upgrade exited 0"* ]]
   [[ "$output" == *"Upgraded 1 of 2"* ]]
-  [ "$(yq -r '.upgraded.cask.widget.version' "$PPM_INSTALLED_DIR/core/app.yml")" = 1.1 ]
+  [ "$(yq -r '.upgraded.cask.widget.version' "$_PPM_INSTALLED_DIR/core/app.yml")" = 1.1 ]
 }
 
 @test "not Homebrew's owner: the formulas are skipped, the owner named, exit 1; mise still upgraded" {
@@ -432,7 +432,7 @@ E
   [ "$status" -eq 0 ]
   [[ "$output" == *"  vendor        upgraded   0.1.23 → 0.1.24 (hook, core/tool)"* ]]
   [ "$(grep -c "upgrade tool" "$LOG")" -eq 1 ]
-  [ "$(yq -r '.upgraded.hook.vendor.version' "$PPM_INSTALLED_DIR/core/tool.yml")" = 0.1.24 ]
+  [ "$(yq -r '.upgraded.hook.vendor.version' "$_PPM_INSTALLED_DIR/core/tool.yml")" = 0.1.24 ]
   # current now: the hook is not run again
   : > "$LOG"
   run cmd_upgrade tool
@@ -453,7 +453,7 @@ E
 
 @test "an upgrade hook without upgrade_check (or whose check fails) runs every time, said as such" {
   pkg core plain 0.1.0
-  printf 'upgrade_%s() { echo "upgrade plain" >> "$LOG"; }\n' "$(os)" > "$ANFS_SOURCES_HOME/core/anfs/packages/plain/install.sh"
+  printf 'upgrade_%s() { echo "upgrade plain" >> "$LOG"; }\n' "$(os)" > "$_ANFS_SOURCES_DIR/core/anfs/packages/plain/install.sh"
   run cmd_install core/plain
   : > "$LOG"
   dry_run=true run cmd_upgrade plain
@@ -472,14 +472,14 @@ E
 }
 
 @test "a package without an upgrade hook is left to its install: post_install is not run" {
-  echo 'post_install() { echo "post_install" >> "$LOG"; }' > "$ANFS_SOURCES_HOME/core/anfs/packages/other/install.sh"
+  echo 'post_install() { echo "post_install" >> "$LOG"; }' > "$_ANFS_SOURCES_DIR/core/anfs/packages/other/install.sh"
   run cmd_upgrade other
   [ "$status" -eq 0 ]
   not grep -q post_install "$LOG"
 }
 
 @test "a package installed again: its hooks' notes are said after the summary, not left in the run's log (anfs-bfq9)" {
-  cat > "$ANFS_SOURCES_HOME/core/anfs/packages/base/install.sh" <<'HOOK'
+  cat > "$_ANFS_SOURCES_DIR/core/anfs/packages/base/install.sh" <<'HOOK'
 post_install() { user_message "a note"; user_notice "linger enabled: the bus runs without a login"; }
 HOOK
   bump core base 0.1.1
@@ -546,7 +546,7 @@ HOOK
   mkdir -p "$HOME/.local/lib"
   export ANFS_LIB="$(cd "$BATS_TEST_DIRNAME/../../../distro/lib/anfs" && pwd)"
   ln -s "$BATS_TEST_DIRNAME/../../../distro/lib/ppm" "$HOME/.local/lib/ppm"
-  run env -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_STATE_HOME -u XDG_CACHE_HOME -u ANFS_SOURCES_HOME \
+  run env -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_STATE_HOME -u XDG_CACHE_HOME -u _ANFS_SOURCES_DIR \
     COLUMNS=80 "$PPM_BIN" upgrade -h
   [ "$status" -eq 0 ]
   [[ "$output" == *"Usage: ppm upgrade [FLAGS] [INSTALLED…]"* ]]

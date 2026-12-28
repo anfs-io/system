@@ -9,7 +9,7 @@ setup() {
   REPO="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
   T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
   export HOME="$T/home"
-  unset "${!NATS_@}" "${!ANFS_NATS_@}" ANFS_BUS_LAYERS ANFS_STATE_HOME ANFS_BIN_DIR
+  unset "${!ANFS_NATS_@}" "${!ANFS_NATS_@}" ANFS_NATS_ORGANIZATIONS ANFS_STATE_HOME _ANFS_BIN_DIR
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
   export ANFS_LOG=off ANFS_EVENT_LOG=off
   nats_real_up

@@ -4,13 +4,13 @@
 # Predates the bash floor (5.2), hence no associative arrays; new code need not avoid them
 
 # Packages layer: every source's package of a name is a layer, installed together (resolve.sh's
-# ANFS_RESOLVE_LAYERS, ppm's alone; every other kind's name is its highest-priority resource)
-ANFS_RESOLVE_LAYERS=true
+# _ANFS_RESOLVE_LAYERS, ppm's alone; every other kind's name is its highest-priority resource)
+_ANFS_RESOLVE_LAYERS=true
 
 # The semver order outdated is read with (lib/anfs/version.sh): ppm sources it first; a test that
 # sources this file alone gets it from the library beside this one (lib/anfs)
 if ! declare -F anfs_version_cmp >/dev/null; then
-  _ppm_v="${ANFS_LIB_DIR:-${BASH_SOURCE[0]%/*}/../anfs}/version.sh"
+  _ppm_v="${_ANFS_LIB_DIR:-${BASH_SOURCE[0]%/*}/../anfs}/version.sh"
   # shellcheck source=/dev/null
   if [[ -f "$_ppm_v" ]]; then source "$_ppm_v"; fi
   unset _ppm_v
@@ -20,7 +20,7 @@ fi
 
 # Load the package sources unless they are (collect_repos)
 _ppm_repos_loaded() {
-  [[ "${ANFS_SRC_KIND:-}" == packages ]] || collect_repos
+  [[ "${_ANFS_SRC_KIND:-}" == packages ]] || collect_repos
 }
 
 # The directory of package <org>/<pkg>, into REPLY: the one of the organisation's sources that
@@ -233,7 +233,7 @@ find_package_dir() {
 #   RESOLVE_ORDER  — "<org>/<pkg>" in install order
 #   RESOLVE_DIRS   — parallel array of package directories
 # Layers of one name land next to each other, highest priority first, so install() links them
-# against one shared skip list (PPM_SKIP_FILE). The algorithm is anfs's (anfs_resolve in
+# against one shared skip list (_PPM_SKIP_FILE). The algorithm is anfs's (anfs_resolve in
 # lib/anfs/resolve.sh), which wsm uses for spaces too, taking the first match where ppm takes layers.
 # Usage: resolve_deps pkg1 [pkg2 ...]
 resolve_deps() {
@@ -374,11 +374,11 @@ _list_add() {
   printf '%s' "$list"
 }
 
-# --- Install trackers ($PPM_INSTALLED_DIR/<org>/<pkg>.yml) ---
+# --- Install trackers ($_PPM_INSTALLED_DIR/<org>/<pkg>.yml) ---
 
 # Path to a package's tracker file
 _tracker_path() {
-  echo "$PPM_INSTALLED_DIR/$1/$2.yml"
+  echo "$_PPM_INSTALLED_DIR/$1/$2.yml"
 }
 
 # A tracker's text, written atomically (lib/anfs/record.sh: temp, fsync, rename), so a reader or a
@@ -425,8 +425,8 @@ meta_mark_installed() {
       had=true
       [[ "$(yq -r '.config_only // false' "$tracker" 2>/dev/null)" != true ]] || was_config=true
       by=$(yq -r '(.by // ["manual"]) | map(sub("^hand$"; "manual")) | unique | .[]' "$tracker" 2>/dev/null) || by=manual
-      # PPM_MISSING_BY=none (by.sh): a tracker with no by: is nobody's, not manual
-      [[ "${PPM_MISSING_BY:-manual}" != none ]] || yq -e 'has("by")' "$tracker" >/dev/null 2>&1 || by=""
+      # _PPM_MISSING_BY=none (by.sh): a tracker with no by: is nobody's, not manual
+      [[ "${_PPM_MISSING_BY:-manual}" != none ]] || yq -e 'has("by")' "$tracker" >/dev/null 2>&1 || by=""
     else
       by=$(yq -r '(.by // []) | map(sub("^hand$"; "manual")) | unique | .[]' "$tracker" 2>/dev/null) || by=""
     fi
@@ -514,7 +514,7 @@ meta_mark_removed() {
   tracker=$(_tracker_path "$1" "$2")
   rm -f "$tracker"
   # Clean up empty repo directory
-  local repo_dir="$PPM_INSTALLED_DIR/$1"
+  local repo_dir="$_PPM_INSTALLED_DIR/$1"
   [[ -d "$repo_dir" ]] && rmdir "$repo_dir" 2>/dev/null || true
 }
 
@@ -608,36 +608,36 @@ cmd_list() {
   _list_about
   _list_by
   collect_packages
-  declare -F anfs_scope_org >/dev/null || source "${ANFS_LIB_DIR:-${BASH_SOURCE[0]%/*}/../anfs}/scope.sh"
+  declare -F anfs_scope_org >/dev/null || source "${_ANFS_LIB_DIR:-${BASH_SOURCE[0]%/*}/../anfs}/scope.sh"
   ! anfs_scope_org "${CLI_OPT[all]:-false}" || org="$REPLY"
   # --meta KEY: only the packages that declare it, its value a column of its own on a terminal
   if [[ -n "$meta_key" ]]; then
     [[ "$meta_key" =~ ^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$ ]] ||
       cli_usage_err "--meta is a key under meta:, dotted (ui.plugin), not '$meta_key'"
     _list_meta "$meta_key"
-    if [[ -z "${CLI_COLUMNS:-}" ]] && ! anfs_json_on && [[ "${ANFS_TABLE:-}" != json ]]; then
+    if [[ -z "${CLI_COLUMNS:-}" ]] && ! anfs_json_on && [[ "${_ANFS_TABLE:-}" != json ]]; then
       CLI_COLUMNS="package,status,version,value"
     fi
   fi
   # What is installed by default (06's L5); --all, a pattern or a filter (--status=, --categories=)
   # adds the rest. --json
   # is every package, always: other tools read it
-  local have="" ANFS_TABLE_EMPTY="${ANFS_TABLE_EMPTY:-}" ANFS_TABLE_EMPTY_NEXT="${ANFS_TABLE_EMPTY_NEXT:-}"
-  if ! anfs_json_on && [[ "${ANFS_TABLE:-}" != json ]] && ! ${CLI_OPT[all]:-false} && ! anfs_list_filtering; then
-    have=1 ANFS_TABLE_EMPTY="no packages installed" ANFS_TABLE_EMPTY_NEXT="ppm list --all"
+  local have="" _ANFS_TABLE_EMPTY="${_ANFS_TABLE_EMPTY:-}" _ANFS_TABLE_EMPTY_NEXT="${_ANFS_TABLE_EMPTY_NEXT:-}"
+  if ! anfs_json_on && [[ "${_ANFS_TABLE:-}" != json ]] && ! ${CLI_OPT[all]:-false} && ! anfs_list_filtering; then
+    have=1 _ANFS_TABLE_EMPTY="no packages installed" _ANFS_TABLE_EMPTY_NEXT="ppm list --all"
   fi
   {
     for pkg in "${PACKAGES[@]}"; do
       seen[$pkg]=1
       [[ -z "$org" || "${pkg%%/*}" == "$org" ]] || continue
-      if [[ -n "$have" && ! -f "$PPM_INSTALLED_DIR/$pkg.yml" ]]; then continue; fi
+      if [[ -n "$have" && ! -f "$_PPM_INSTALLED_DIR/$pkg.yml" ]]; then continue; fi
       [[ -z "$meta_key" || -n "${PPM_LIST_META[$pkg]+set}" ]] || continue
       _list_row "$pkg"
     done
-    for pkg in "$PPM_INSTALLED_DIR"/*/*.yml; do
+    for pkg in "$_PPM_INSTALLED_DIR"/*/*.yml; do
       [[ -f "$pkg" ]] || continue
       line="${pkg%.yml}"
-      line="${line#"$PPM_INSTALLED_DIR"/}"
+      line="${line#"$_PPM_INSTALLED_DIR"/}"
       [[ -z "${seen[$line]:-}" ]] || continue
       [[ -z "$org" || "${line%%/*}" == "$org" ]] || continue
       [[ -z "$meta_key" || -n "${PPM_LIST_META[$line]+set}" ]] || continue
@@ -705,11 +705,11 @@ _list_status() {
   local meta=""
   ! ppm_pkg_dir_reply "$1" 2>/dev/null || meta="$REPLY/package.yml"
   PPM_LS_SRC=$(_installed_version "$meta") PPM_LS_HAVE="" PPM_LS_STATUS=""
-  [[ -f "$PPM_INSTALLED_DIR/$1.yml" ]] || return 0
-  PPM_LS_HAVE=$(_installed_version "$PPM_INSTALLED_DIR/$1.yml")
+  [[ -f "$_PPM_INSTALLED_DIR/$1.yml" ]] || return 0
+  PPM_LS_HAVE=$(_installed_version "$_PPM_INSTALLED_DIR/$1.yml")
   if [[ ! -f "$meta" ]]; then
     PPM_LS_STATUS=gone
-  elif _tracker_failed "$PPM_INSTALLED_DIR/$1.yml"; then
+  elif _tracker_failed "$_PPM_INSTALLED_DIR/$1.yml"; then
     PPM_LS_STATUS=failed
   elif [[ -n "$PPM_LS_SRC" && "$PPM_LS_SRC" != "$PPM_LS_HAVE" && "$PPM_LS_SRC" != "?" \
         && "$(anfs_version_cmp "$PPM_LS_SRC" "$PPM_LS_HAVE")" == 1 ]]; then
@@ -894,7 +894,7 @@ cmd_show() {
         [$k, .key, (.value.version // ""), (.value.at // "")] | @tsv' "$tracker" 2>/dev/null)
 
       if $files; then
-        mapfile -t items < <(meta_installed_files "$repo_name" "$package_name" | sed "/./s|^|$PPM_ROOT/|")
+        mapfile -t items < <(meta_installed_files "$repo_name" "$package_name" | sed "/./s|^|$_PPM_ROOT/|")
         anfs_items stowed "${items[@]}"
       fi
 
@@ -977,32 +977,32 @@ _show_placement() {
       case "$kind" in
         dir|path)
           if [[ "$kind" == dir || ! -d "$dir/home/$p" ]]; then
-            state=$(anfs_link_check "$dir/home" "$PPM_ROOT" <(echo "$p") | cut -f1)
+            state=$(anfs_link_check "$dir/home" "$_PPM_ROOT" <(echo "$p") | cut -f1)
           fi
           ;;
-        file) state=$(anfs_files_plan "$dir/home" "$PPM_ROOT" <(echo "$p") 2>/dev/null | cut -f1) || true ;;
+        file) state=$(anfs_files_plan "$dir/home" "$_PPM_ROOT" <(echo "$p") 2>/dev/null | cut -f1) || true ;;
       esac
     fi
     if [[ "$kind" == src ]]; then
-      anfs_entry --text "$label${plats:+  [$plats]}" placed "$PPM_ROOT/${dest:-${p##*/}}" "$state" \
+      anfs_entry --text "$label${plats:+  [$plats]}" placed "$_PPM_ROOT/${dest:-${p##*/}}" "$state" \
         kind=link "platforms=$plats" "state=$state" "target=$p"
     else
-      anfs_entry --text "$label${plats:+  [$plats]}" placed "$PPM_ROOT/$p" "$state" \
+      anfs_entry --text "$label${plats:+  [$plats]}" placed "$_PPM_ROOT/$p" "$state" \
         "kind=$how" "platforms=$plats" "state=$state"
     fi
   done <<< "$rows"
   # src: entries wrong on their own: skipped by install
   while IFS=$'\t' read -r dest p line; do
     [[ -n "$dest" ]] || continue
-    anfs_entry --text "$PPM_ROOT_DISP/$dest: invalid, skipped ($line; src: $p)" placed "$PPM_ROOT/$dest" "" \
+    anfs_entry --text "$_PPM_ROOT_DISP/$dest: invalid, skipped ($line; src: $p)" placed "$_PPM_ROOT/$dest" "" \
       kind=link state=invalid "target=$p"
   done <<< "$ANFS_MF_INVALID"
   # links out of the tree, their state from the plan's own expansion
   if $installed && [[ -n "$ANFS_MF_SRCS" ]]; then
     while IFS=$'\t' read -r dest p; do
       [[ -n "$dest" ]] || continue
-      state=$(anfs_link_src_state "$PPM_ROOT/$dest" "$p")
-      anfs_entry --text "$PPM_ROOT_DISP/$dest: $state" placed "$PPM_ROOT/$dest" "" kind=link "state=$state" "target=$p"
+      state=$(anfs_link_src_state "$_PPM_ROOT/$dest" "$p")
+      anfs_entry --text "$_PPM_ROOT_DISP/$dest: $state" placed "$_PPM_ROOT/$dest" "" kind=link "state=$state" "target=$p"
     done <<< "$ANFS_MF_SRCS"
   fi
 }

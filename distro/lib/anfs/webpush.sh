@@ -37,10 +37,10 @@ _WP_SEC1_CURVE=a00a06082a8648ce3d030107a144034200
 # The record size the body declares (one record: a push message is at most 4 KB)
 _WP_RS=00001000
 
-# The openssl the channel runs, into WP_OPENSSL (ANFS_WEBPUSH_OPENSSL, a test's; else PATH's);
+# The openssl the channel runs, into WP_OPENSSL (_ANFS_WEBPUSH_OPENSSL, a test's; else PATH's);
 # 1 when there is none
 _wp_openssl() {
-  WP_OPENSSL="${ANFS_WEBPUSH_OPENSSL:-}"
+  WP_OPENSSL="${_ANFS_WEBPUSH_OPENSSL:-}"
   [[ -n "$WP_OPENSSL" ]] || WP_OPENSSL=$(command -v openssl 2>/dev/null) || return 1
   [[ -x "$WP_OPENSSL" ]]
 }

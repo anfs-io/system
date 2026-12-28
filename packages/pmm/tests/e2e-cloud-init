@@ -13,7 +13,7 @@ set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PMM="$here/../home/.local/bin/pmm"
 root=$(mktemp -d "${TMPDIR:-/tmp}/pmm-e2e-ci.XXXXXX")
-export ANFS_ISO_HOME="${ANFS_ISO_HOME:-${XDG_CACHE_HOME:-$HOME/.cache}/anfs/isos}"
+export ANFS_CACHE_ISOS_HOME="${ANFS_CACHE_ISOS_HOME:-${XDG_CACHE_HOME:-$HOME/.cache}/anfs/isos}"
 export HOME="$root/home"
 export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
 export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
@@ -24,17 +24,17 @@ repo="$(cd "$here/../../.." && pwd)"
 mkdir -p "$HOME/.local/share/anfs/sources/core"
 ln -s "$repo" "$HOME/.local/share/anfs/sources/core/anfs"
 printf 'sources:\n  core: {url: "%s"}\n' "$repo" > "$HOME/.config/anfs/sources.yml"
-export ANFS_LOG=off ANFS_MACHINE_DEFAULT=
-export PMM_LIB_DIR="$here/../home/.local/lib/pmm"
-export PMM_CONFIG_HOME="$root/pmm/config" PMM_DATA_HOME="$root/pmm/data" PMM_STATE_HOME="$root/pmm/state"
-export PMM_CACHE_HOME="$root/pmm/cache"
-export PMM_MACHINES_HOME="$PMM_CONFIG_HOME/machines" PMM_IMAGES_HOME="$PMM_CONFIG_HOME/images"
-export PMM_SSH_PORT_BASE="${PMM_SSH_PORT_BASE:-2442}"
-if [[ -n "${PMM_SOCK_DIR:-}" ]]; then
-  mkdir -p "$PMM_SOCK_DIR"
-  export PMM_SOCK_DIR=$(mktemp -d "${PMM_SOCK_DIR%/}/e2e-ci.XXXXXX")
+export ANFS_LOG=off _ANFS_MACHINE_DEFAULT=
+export ANFS_PMM_LIB_HOME="$here/../home/.local/lib/pmm"
+export ANFS_PMM_CONFIG_HOME="$root/pmm/config" ANFS_PMM_DATA_HOME="$root/pmm/data" ANFS_PMM_STATE_HOME="$root/pmm/state"
+export ANFS_PMM_CACHE_HOME="$root/pmm/cache"
+export _PMM_MACHINES_DIR="$ANFS_PMM_CONFIG_HOME/machines" _PMM_IMAGES_DIR="$ANFS_PMM_CONFIG_HOME/images"
+export ANFS_PMM_SSH_PORT_BASE="${ANFS_PMM_SSH_PORT_BASE:-2442}"
+if [[ -n "${_PMM_SOCK_DIR:-}" ]]; then
+  mkdir -p "$_PMM_SOCK_DIR"
+  export _PMM_SOCK_DIR=$(mktemp -d "${_PMM_SOCK_DIR%/}/e2e-ci.XXXXXX")
 else
-  export PMM_SOCK_DIR=$(mktemp -d /tmp/pmm-e2e-ci.XXXXXX)
+  export _PMM_SOCK_DIR=$(mktemp -d /tmp/pmm-e2e-ci.XXXXXX)
 fi
 export TART_HOME="$root/no-tart"
 case "${1:-debian}" in
@@ -138,7 +138,7 @@ step "rm"                     pmm rm -y box
 step "image rm"               pmm image rm -y "$img"
 step "implode"                pmm implode -y
 cd /
-rm -rf "$PMM_SOCK_DIR"
+rm -rf "$_PMM_SOCK_DIR"
 left=$(find "$root/pmm" -type f 2>/dev/null | head -5)
 [[ -z "$left" ]] || { echo "  FAIL  left behind: $left"; status=1; }
 rm -rf "$root"

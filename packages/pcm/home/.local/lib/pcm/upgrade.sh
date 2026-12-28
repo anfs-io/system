@@ -16,9 +16,9 @@
 #                                      (-n prints them); non-zero: it cannot run as things are
 #
 # Both run through hook_run (from the resource's directory, under varlock), with
-# PCM_DEPENDENT=pcm-upgrade and PCM_UPGRADE_DATA (the volume dir), PCM_UPGRADE_BACKUP (the run's
-# backup dir; -n: empty), PCM_UPGRADE_SOURCE (--from's dir; empty: the old data is in the volume),
-# PCM_UPGRADE_FROM_IMAGE and PCM_UPGRADE_TO_IMAGE. Without a hook a minor or a patch is the new
+# ANFS_PCM_DEPENDENT=pcm-upgrade and ANFS_PCM_UPGRADE_DATA (the volume dir), ANFS_PCM_UPGRADE_BACKUP (the run's
+# backup dir; -n: empty), ANFS_PCM_UPGRADE_SOURCE (--from's dir; empty: the old data is in the volume),
+# ANFS_PCM_UPGRADE_FROM_IMAGE and ANFS_PCM_UPGRADE_TO_IMAGE. Without a hook a minor or a patch is the new
 # image and a restart, and a new major is refused.
 #
 # A dependent says which versions of a service it supports in its container.yml, `requires:
@@ -212,8 +212,8 @@ upgrade_plan() {
   UP_VAR="$var" UP_REPO="$repo"
   UP_PINNED=$(env_value "$id" "$var")
   UP_SOURCE=$(schema_default "$id" "$var")
-  UP_LATEST="" UP_NEXT="" UP_TARGET="" UP_STATUS=unknown UP_BEHIND_OF="" UP_BLOCKED_BY=() UP_DEPENDENTS=() UP_SOURCE_BEHIND=false
-  UP_PRODUCT="" UP_CYCLE="" UP_EOL="" UP_SUPPORT=""
+  UP_LATEST="" _UP_NEXT="" UP_TARGET="" UP_STATUS=unknown UP_BEHIND_OF="" UP_BLOCKED_BY=() UP_DEPENDENTS=() UP_SOURCE_BEHIND=false
+  UP_PRODUCT="" UP_CYCLE="" _UP_EOL="" UP_SUPPORT=""
   while IFS= read -r t; do [[ -n "$t" ]] && UP_DEPENDENTS+=("$t"); done < <(service_dependents "$id")
 
   tag_parse "$UP_PINNED" || return 0
@@ -233,12 +233,12 @@ upgrade_plan() {
   mapfile -t cands < <(printf '%s\n' "${cands[@]}" | sort -t. -n -k1,1 -k2,2 -k3,3 -k4,4 -u)
 
   for cand in "${cands[@]}"; do
-    if [[ "$(ver_major "$cand")" == "$major" ]]; then UP_LATEST="$cand$rest"; else UP_NEXT="$cand$rest"; fi
+    if [[ "$(ver_major "$cand")" == "$major" ]]; then UP_LATEST="$cand$rest"; else _UP_NEXT="$cand$rest"; fi
     [[ -n "$(dependents_excluding "$id" "$cand")" ]] || UP_TARGET="$cand$rest"
   done
   # what stops the newest: the newest major's excluders, else the newest's
   local newest="${cands[${#cands[@]}-1]}"
-  [[ -z "$UP_NEXT" ]] || { tag_parse "$UP_NEXT"; newest="$TAG_VER"; }
+  [[ -z "$_UP_NEXT" ]] || { tag_parse "$_UP_NEXT"; newest="$TAG_VER"; }
   while IFS= read -r excl; do [[ -n "$excl" ]] && UP_BLOCKED_BY+=("$excl"); done < <(dependents_excluding "$id" "$newest")
   if (( ${#UP_BLOCKED_BY[@]} > 0 )); then UP_STATUS=blocked
   elif [[ "$(ver_major "${UP_TARGET%"$rest"}")" != "$major" ]]; then UP_STATUS=major
@@ -261,7 +261,7 @@ _upgrade_source_behind() {
 # --- support: the release line's end of life (endoflife.date; anfs-pzce) ------------------------
 #
 # A registry says a newer tag exists; it cannot say the line a pin is on is past its end of life.
-# endoflife.date's API does, for many products: GET $PCM_EOL_API/<product>.json, the product's
+# endoflife.date's API does, for many products: GET $ANFS_PCM_EOL_API/<product>.json, the product's
 # cycles, [{cycle, eol, latest, ...}], eol a date or a boolean. A resource names its product in
 # container.yml (manifest.sh):
 #
@@ -276,10 +276,10 @@ _upgrade_source_behind() {
 # The cycles hold the dates, so a line whose end of life passes after the check is still caught,
 # and a pin changed since (pcm upgrade) is judged by them too.
 
-: "${PCM_EOL_API:=https://endoflife.date/api}"
-: "${PCM_OUTDATED_MAX_AGE:=14}"
+: "${ANFS_PCM_EOL_API:=https://endoflife.date/api}"
+: "${ANFS_PCM_OUTDATED_MAX_AGE:=14}"
 
-pcm_outdated_file() { echo "$PCM_STATE_HOME/outdated.json"; }
+pcm_outdated_file() { echo "$ANFS_PCM_STATE_HOME/outdated.json"; }
 
 # The endoflife.date product of service $1's tag variable $2 ($3: how many it has); empty: none
 lifecycle_product() {
@@ -347,7 +347,7 @@ eol_fetch() {
   local out code
   [[ -z "${PCM_EOL_CYCLES[$1]+x}" ]] || return 0
   _eol_product_ok "$1" || { PCM_EOL_CYCLES[$1]=$'\x02'; return 0; }
-  out=$(curl -sSL --max-time 15 -w '\n%{http_code}' "$PCM_EOL_API/$1.json" 2>/dev/null) || out=$'\n000'
+  out=$(curl -sSL --max-time 15 -w '\n%{http_code}' "$ANFS_PCM_EOL_API/$1.json" 2>/dev/null) || out=$'\n000'
   code="${out##*$'\n'}" out="${out%$'\n'*}"
   case "$code" in
     200) out=$(jq -r '.[] | [(.cycle | tostring), (.eol | tostring), ((.latest // "") | tostring)] | join("|")' <<< "$out" 2>/dev/null) || out=$'\x01' ;;
@@ -382,11 +382,11 @@ support_word() {
 }
 
 # The support of service $1's tag variable $2 ($3: how many it has), from endoflife.date, into
-# UP_PRODUCT, UP_CYCLE, UP_EOL and UP_SUPPORT (supported, ended, unknown; empty: no product);
+# UP_PRODUCT, UP_CYCLE, _UP_EOL and UP_SUPPORT (supported, ended, unknown; empty: no product);
 # after upgrade_plan (UP_PINNED). Asks the network
 support_plan() {
   local cycles
-  UP_PRODUCT=$(lifecycle_product "$1" "$2" "${3:-1}") UP_CYCLE="" UP_EOL="" UP_SUPPORT=""
+  UP_PRODUCT=$(lifecycle_product "$1" "$2" "${3:-1}") UP_CYCLE="" _UP_EOL="" UP_SUPPORT=""
   [[ -n "$UP_PRODUCT" ]] || return 0
   eol_fetch "$UP_PRODUCT"
   cycles="${PCM_EOL_CYCLES[$UP_PRODUCT]}"
@@ -396,21 +396,21 @@ support_plan() {
   esac
   UP_SUPPORT=unknown
   tag_parse "$UP_PINNED" && support_match "$TAG_VER" <<< "$cycles" || return 0
-  UP_CYCLE="$SUP_CYCLE" UP_EOL="$SUP_EOL" UP_SUPPORT=$(support_word "$(date -u +%Y-%m-%d)")
+  UP_CYCLE="$SUP_CYCLE" _UP_EOL="$SUP_EOL" UP_SUPPORT=$(support_word "$(date -u +%Y-%m-%d)")
 }
 
 # The plan as a row (cli_cmd "container upgrade"'s --table)
 _upgrade_row() {
-  anfs_row "$1" "$UP_STATUS" "${UP_SUPPORT:-}" "$UP_PINNED" "$UP_TARGET" "$UP_NEXT" "$UP_SOURCE" "$UP_SOURCE_BEHIND" \
+  anfs_row "$1" "$UP_STATUS" "${UP_SUPPORT:-}" "$UP_PINNED" "$UP_TARGET" "$_UP_NEXT" "$UP_SOURCE" "$UP_SOURCE_BEHIND" \
     "$UP_VAR" "$UP_REPO" "$UP_LATEST" "${UP_DEPENDENTS[*]-}" "${UP_BLOCKED_BY[*]-}" \
-    "${UP_PRODUCT:-}" "${UP_CYCLE:-}" "${UP_EOL:-}"
+    "${UP_PRODUCT:-}" "${UP_CYCLE:-}" "${_UP_EOL:-}"
 }
 
 # The row as a JSON line for pcm_outdated_file
 _outdated_json() {
   jq -cn --arg service "$1" --arg variable "$UP_VAR" --arg pinned "$UP_PINNED" --arg status "$UP_STATUS" \
-    --arg latest "$UP_LATEST" --arg target "$UP_TARGET" --arg next "$UP_NEXT" \
-    --arg product "${UP_PRODUCT:-}" --arg cycle "${UP_CYCLE:-}" --arg eol "${UP_EOL:-}" --arg support "${UP_SUPPORT:-}" \
+    --arg latest "$UP_LATEST" --arg target "$UP_TARGET" --arg next "$_UP_NEXT" \
+    --arg product "${UP_PRODUCT:-}" --arg cycle "${UP_CYCLE:-}" --arg eol "${_UP_EOL:-}" --arg support "${UP_SUPPORT:-}" \
     '{service: $service, variable: $variable, pinned: $pinned, status: $status, latest: $latest,
       target: $target, next: $next, product: $product, cycle: $cycle, eol: $eol, support: $support}'
 }
@@ -443,12 +443,12 @@ _outdated_save() {
 
 # validate: service $1's pins against what pcm upgrade -n last learned (pcm_outdated_file; never
 # fetched): out of support (its cycle's end of life passed, today), out of date (a newer tag, while
-# the pin is the one checked), and a result older than PCM_OUTDATED_MAX_AGE days. Warnings only; a
+# the pin is the one checked), and a result older than ANFS_PCM_OUTDATED_MAX_AGE days. Warnings only; a
 # held pin (lifecycle.hold) none. Not for a tree's container (--staged, --at): this host's STATE
 # is not its
 check_support() {
   local svc="$1" name file n var repo pinned product cycles row today st target next at days="" newer
-  [[ -z "${ANFS_VALIDATE_TREE:-}" ]] || return 0
+  [[ -z "${_ANFS_VALIDATE_TREE:-}" ]] || return 0
   file=$(pcm_outdated_file)
   [[ -s "$file" ]] && jq -e 'type == "object"' "$file" >/dev/null 2>&1 || return 0
   [[ -z "$(lifecycle_hold "$svc")" ]] || return 0
@@ -479,7 +479,7 @@ check_support() {
       esac
     fi
   done < <(tag_vars "$svc")
-  [[ -z "$days" ]] || (( days <= PCM_OUTDATED_MAX_AGE )) ||
+  [[ -z "$days" ]] || (( days <= ANFS_PCM_OUTDATED_MAX_AGE )) ||
     v_warn "$svc" "$name: what pcm upgrade -n learned is $days days old" "pcm upgrade -n $name"
   return 0
 }
@@ -489,10 +489,10 @@ check_support() {
 _upgrade_notes() {
   local svc="$1" b
   [[ "${UP_SUPPORT:-}" != ended ]] ||
-    echo "$(svc_name "$svc"): $UP_PINNED is out of support$([[ "$UP_EOL" == true ]] || echo " since $UP_EOL") ($UP_PRODUCT $UP_CYCLE)$([[ -n "$UP_TARGET" ]] && echo ": pcm upgrade $(svc_name "$svc")")"
+    echo "$(svc_name "$svc"): $UP_PINNED is out of support$([[ "$_UP_EOL" == true ]] || echo " since $_UP_EOL") ($UP_PRODUCT $UP_CYCLE)$([[ -n "$UP_TARGET" ]] && echo ": pcm upgrade $(svc_name "$svc")")"
   if (( ${#UP_BLOCKED_BY[@]} > 0 )); then
     for b in "${UP_BLOCKED_BY[@]}"; do
-      echo "$(svc_name "$svc"): ${UP_NEXT:-a newer tag} is blocked: ${b%:*} requires $(svc_name "$svc") ${b##*:}"
+      echo "$(svc_name "$svc"): ${_UP_NEXT:-a newer tag} is blocked: ${b%:*} requires $(svc_name "$svc") ${b##*:}"
     done
   fi
   ! $UP_SOURCE_BEHIND ||
@@ -528,8 +528,8 @@ _upgrade_survey() {
   done
   printf '%s' "$saved" | _outdated_save "${products[@]}" ||
     anfs_warn "could not write $(tilde "$(pcm_outdated_file)"): pcm validate keeps what it had"
-  if anfs_json_on || [[ "${ANFS_TABLE:-}" == json ]]; then
-    printf '{"services":%s}\n' "$(printf '%s' "$out" | ANFS_TABLE=json anfs_table "${CLI_TABLE_HEADS[upgrade]}" "${CLI_TABLE_KEYS[upgrade]}")"
+  if anfs_json_on || [[ "${_ANFS_TABLE:-}" == json ]]; then
+    printf '{"services":%s}\n' "$(printf '%s' "$out" | _ANFS_TABLE=json anfs_table "${CLI_TABLE_HEADS[upgrade]}" "${CLI_TABLE_KEYS[upgrade]}")"
     return 0
   fi
   printf '%s' "$out" | anfs_table "${CLI_TABLE_HEADS[upgrade]}" "${CLI_TABLE_KEYS[upgrade]}"
@@ -543,12 +543,12 @@ _upgrade_survey() {
 # {"services": [the row], "steps": [the lines]}, and 1 (said); else the table and its notes
 _upgrade_dry_row() {
   local line js=""
-  if anfs_json_on || [[ "${ANFS_TABLE:-}" == json ]]; then
+  if anfs_json_on || [[ "${_ANFS_TABLE:-}" == json ]]; then
     while IFS= read -r line; do
       [[ -n "$line" ]] || continue
       _anfs_jstr "$line"; js+="${js:+,}$REPLY"
     done <<< "$2"
-    printf '{"services":%s,"steps":[%s]}\n' "$(_upgrade_row "$1" | ANFS_TABLE=json anfs_table "${CLI_TABLE_HEADS[upgrade]}" "${CLI_TABLE_KEYS[upgrade]}")" "$js"
+    printf '{"services":%s,"steps":[%s]}\n' "$(_upgrade_row "$1" | _ANFS_TABLE=json anfs_table "${CLI_TABLE_HEADS[upgrade]}" "${CLI_TABLE_KEYS[upgrade]}")" "$js"
     return 1
   fi
   _upgrade_row "$1" | anfs_table "${CLI_TABLE_HEADS[upgrade]}" "${CLI_TABLE_KEYS[upgrade]}"
@@ -559,8 +559,8 @@ _upgrade_dry_row() {
 _upgrade_hook() {
   local hook="$1" id="$2" from="$3" to="$4"
   (
-    export PCM_UPGRADE_DATA="$UP_DATA" PCM_UPGRADE_BACKUP="${UP_BACKUP:-}" PCM_UPGRADE_SOURCE="${UP_FROM_DIR:-}"
-    export PCM_UPGRADE_FROM_IMAGE="$UP_REPO:$from" PCM_UPGRADE_TO_IMAGE="$UP_REPO:$to"
+    export ANFS_PCM_UPGRADE_DATA="$UP_DATA" ANFS_PCM_UPGRADE_BACKUP="${UP_BACKUP:-}" ANFS_PCM_UPGRADE_SOURCE="${_UP_FROM_DIR:-}"
+    export ANFS_PCM_UPGRADE_FROM_IMAGE="$UP_REPO:$from" ANFS_PCM_UPGRADE_TO_IMAGE="$UP_REPO:$to"
     hook_run "$hook" "$id" "$PCM_UPGRADE_DEPENDENT" "$from" "$to"
   )
 }
@@ -656,7 +656,7 @@ cmd_upgrade() {
       anfs_warn "could not write $(tilde "$(pcm_outdated_file)"): pcm validate keeps what it had"
   fi
 
-  UP_FROM="${from_tag:-$UP_PINNED}" UP_FROM_DIR="$from_dir" UP_DATA=$(svc_volumes "$id") UP_BACKUP=""
+  UP_FROM="${from_tag:-$UP_PINNED}" _UP_FROM_DIR="$from_dir" UP_DATA=$(svc_volumes "$id") UP_BACKUP=""
   if [[ -z "$to" ]]; then
     if [[ -n "$from_dir" ]]; then to="$UP_PINNED"; else to="$UP_TARGET"; fi
   fi
@@ -666,7 +666,7 @@ cmd_upgrade() {
     case "$UP_STATUS" in
       blocked)
         local b
-        for b in "${UP_BLOCKED_BY[@]}"; do anfs_warn "$name: $UP_NEXT is out, and ${b%:*} requires $name ${b##*:}"; done
+        for b in "${UP_BLOCKED_BY[@]}"; do anfs_warn "$name: $_UP_NEXT is out, and ${b%:*} requires $name ${b##*:}"; done
         anfs_fail_next 1 "pcm upgrade -n $name" "nothing $name's dependents allow is newer than $UP_PINNED" ;;
       unknown) anfs_fail_next 1 "pcm upgrade -n $name" "$name's registry could not be asked for the tags of $repo (or $UP_PINNED is not a version tag); --to TAG names one" ;;
     esac
@@ -739,7 +739,7 @@ cmd_upgrade() {
 
   local stamp
   stamp=$(date +%Y%m%dT%H%M%S)
-  UP_BACKUP="$PCM_DATA_HOME/upgrades/$name/$UP_FROM-$stamp"
+  UP_BACKUP="$ANFS_PCM_DATA_HOME/upgrades/$name/$UP_FROM-$stamp"
   anfs_confirm "upgrading $name $UP_FROM → $to stops it, backs up $(tilde "$UP_DATA") to $(tilde "$UP_BACKUP") and $(has_hook upgrade "$id" && echo "runs its upgrade hook" || echo "restarts it on the new image")" \
     "Upgrade $name from $UP_FROM to $to?"
 
@@ -750,7 +750,7 @@ cmd_upgrade() {
 
   anfs_info "Upgrading $name: $UP_FROM → $to$($major && echo " (a new major)")"
   anfs_item_width "$name"
-  local ANFS_RUN_DEFER=true rc=0
+  local _ANFS_RUN_DEFER=true rc=0
   anfs_run "pull $repo:$to" -- podman pull "$repo:$to" || rc=$?
   if (( rc != 0 )); then anfs_item "$name" failed "pulling $repo:$to"; anfs_next "pcm upgrade -v $name"; return 1; fi
   anfs_item "$name" pulled "$repo:$to"

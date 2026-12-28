@@ -3,7 +3,7 @@
 # build reads), remove and prune commands, and what is on a build. Sourced by ~/.local/bin/pmm;
 # functions only.
 #
-# There is no central registry file: $PMM_IMAGE_BUILDS/<org>/<name>/<arch>/meta.yml describes the
+# There is no central registry file: $_PMM_IMAGE_BUILDS/<org>/<name>/<arch>/meta.yml describes the
 # current build of one image for one arch, next to its disk (<key>.qcow2) and UEFI vars. Older
 # disks stay until `pmm image prune`, since another image's build, or a machine, may be an
 # overlay on them.
@@ -27,7 +27,7 @@ img_bname() {
 meta_dir()  { echo "$(img_build_dir "$1")/$2"; }
 
 # A record's builds' directory, by its definition (the paths register's image, anfs-384f5):
-# $PMM_IMAGE_BUILDS/<org>/<name>, <org> the definition's: a record <name>@<org>'s, that one; a
+# $_PMM_IMAGE_BUILDS/<org>/<name>, <org> the definition's: a record <name>@<org>'s, that one; a
 # name's, the resource it reaches (a local resource's: this host's own organisation, pmm_org).
 # A name whose organisation has no build yet keeps one of the name's that is its resource's, or,
 # with no directory there at all, one whose resource no source defines any more (a source's
@@ -41,9 +41,9 @@ img_build_dir() {
     [[ "$id" != */* ]] || org="${id%%/*}"
   fi
   [[ -n "$org" && "$org" != "$PMM_LOCAL_SOURCE" ]] || { pmm_org; org="$REPLY"; }
-  want="$PMM_IMAGE_BUILDS/$org/$name"
+  want="$_PMM_IMAGE_BUILDS/$org/$name"
   if [[ "$b" != *@* ]] && ! compgen -G "$want/*/meta.yml" >/dev/null; then
-    for d in "$PMM_IMAGE_BUILDS"/*/"$name"/*/meta.yml; do
+    for d in "$_PMM_IMAGE_BUILDS"/*/"$name"/*/meta.yml; do
       [[ -f "$d" ]] || continue
       did=$(yq -r '.id // ""' "$d" 2>/dev/null) || did=""
       if [[ -n "$id" && "$did" == "$id" ]] || { [[ ! -d "$want" ]] && ! anfs_dir "$did" >/dev/null 2>&1; }; then
@@ -58,7 +58,7 @@ img_build_dir() {
 # Usage: img_build_dirs <name>
 img_build_dirs() {
   local d
-  for d in "$PMM_IMAGE_BUILDS"/*/"$1"; do [[ -d "$d" ]] && printf '%s\n' "$d"; done
+  for d in "$_PMM_IMAGE_BUILDS"/*/"$1"; do [[ -d "$d" ]] && printf '%s\n' "$d"; done
   return 0
 }
 
@@ -67,7 +67,7 @@ img_build_dirs() {
 img_key_dir() {
   local org="${1%%/*}"
   [[ "$1" == */* && "$org" != "$PMM_LOCAL_SOURCE" ]] || { pmm_org; org="$REPLY"; }
-  echo "$PMM_IMAGE_BUILDS/$org/$(img_name "$1")/.key"
+  echo "$_PMM_IMAGE_BUILDS/$org/$(img_name "$1")/.key"
 }
 meta_file() {
   local m=meta.yml
@@ -195,7 +195,7 @@ meta_set() {
 # Every built image name (that has a meta.yml for some arch)
 built_names() {
   local d
-  for d in "$PMM_IMAGE_BUILDS"/*/*/; do
+  for d in "$_PMM_IMAGE_BUILDS"/*/*/; do
     ls "$d"*/meta*.yml >/dev/null 2>&1 && basename "$d"
   done | awk '!seen[$0]++'
   return 0
@@ -204,7 +204,7 @@ built_names() {
 # Builds (name/arch) whose meta.yml names <disk> as their parent disk
 dependents_of_disk() {
   local f
-  for f in "$PMM_IMAGE_BUILDS"/*/*/*/meta*.yml; do
+  for f in "$_PMM_IMAGE_BUILDS"/*/*/*/meta*.yml; do
     [[ -f "$f" ]] || continue
     [[ "$(yq -r '.parent.disk // ""' "$f")" == "$1" ]] && echo "$(yq -r .name "$f")/$(yq -r .arch "$f")"
   done
@@ -301,7 +301,7 @@ cmd_image_list() {
       done
       [[ $n -gt 0 ]] || anfs_row "$name" "$id" unbuilt "" "" "" "" "" "$(img_backend "$id")" "$(img_user "$id" 2>/dev/null || true)" "" ""
     done
-    for f in "$PMM_IMAGE_BUILDS"/*/*/*/meta.yml; do
+    for f in "$_PMM_IMAGE_BUILDS"/*/*/*/meta.yml; do
       [[ -f "$f" ]] || continue
       arch=$(basename "$(dirname "$f")") name=$(basename "$(dirname "$(dirname "$f")")")
       [[ -z "${seen[$name]:-}" ]] || continue
@@ -360,7 +360,7 @@ _image_plan() {
   [[ -z "$f" ]] || anfs_row test "$f"
   arch=$(host_arch)
   grep -qx "$arch" <<< "$(img_arches "$id")" || arch=$(img_arches "$id" | head -n1)
-  anfs_row logs "$PMM_STATE_HOME/logs/$(img_bname "$id")-$arch/"
+  anfs_row logs "$ANFS_PMM_STATE_HOME/logs/$(img_bname "$id")-$arch/"
 }
 
 # `pmm image show <image>` (lib/anfs/detail.sh): the resource, everything a build of it reads,
@@ -538,7 +538,7 @@ cmd_image_remove() {
 cmd_image_prune() {
   local f dir keys d d_key src
   local -a disks=() records=() gone=() works=()
-  for dir in "$PMM_IMAGE_BUILDS"/*/*/*/; do
+  for dir in "$_PMM_IMAGE_BUILDS"/*/*/*/; do
     dir="${dir%/}"
     # a shadowed resource's record, when the resource is gone, is nothing's
     keys=" "
@@ -570,7 +570,7 @@ cmd_image_prune() {
       disks+=("$d")
     done
   done
-  for d in "$PMM_STATE_HOME"/build/*/; do
+  for d in "$ANFS_PMM_STATE_HOME"/build/*/; do
     [[ -d "$d" ]] || continue
     [[ -f "${d}pid" ]] && pid_alive "$(cat "${d}pid")" && continue
     works+=("$d")

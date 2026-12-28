@@ -50,21 +50,21 @@
 #   onboard_commit <dir> "<message>"                 commit everything in a repo, when anything changed
 
 onboard_get() {
-  [[ -f "${ANFS_ONBOARD_FACTS:-}" ]] || return 0
+  [[ -f "${_ANFS_ONBOARD_FACTS:-}" ]] || return 0
   awk -v k="$1" 'index($0, k "\t") == 1 { v = substr($0, length(k) + 2) } END { if (v != "") print v }' \
-    "$ANFS_ONBOARD_FACTS"
+    "$_ANFS_ONBOARD_FACTS"
 }
 
 onboard_set() {
-  [[ -n "${ANFS_ONBOARD_FACTS:-}" ]] || return 0
-  printf '%s\t%s\n' "$1" "${2//$'\n'/ }" >> "$ANFS_ONBOARD_FACTS"
+  [[ -n "${_ANFS_ONBOARD_FACTS:-}" ]] || return 0
+  printf '%s\t%s\n' "$1" "${2//$'\n'/ }" >> "$_ANFS_ONBOARD_FACTS"
 }
 
 onboard_opt()    { onboard_get "opt.$1"; }
 onboard_detail() { onboard_set _detail "$*"; }
 onboard_state()  { onboard_set _state "$1"; }
 onboard_next()   { onboard_set _next "$*"; }
-onboard_yes()    { [[ "${ANFS_ONBOARD_YES:-false}" == true ]]; }
+onboard_yes()    { [[ "${_ANFS_ONBOARD_YES:-false}" == true ]]; }
 
 onboard_propose() {
   local answer
@@ -142,8 +142,8 @@ cmd___onboard() {
   ! ppm_pkg_dir_reply "$qualified" || dir="$REPLY"
   [[ -n "$dir" && -f "$dir/install.sh" ]] || anfs_die "$qualified declares onboard steps but has no install.sh"
 
-  PPM_CURRENT_PACKAGE="$qualified"
-  CLI_OPT[yes]="${ANFS_ONBOARD_YES:-false}"
+  _PPM_CURRENT_PACKAGE="$qualified"
+  CLI_OPT[yes]="${_ANFS_ONBOARD_YES:-false}"
   (
     # shellcheck source=/dev/null
     source "$dir/install.sh"

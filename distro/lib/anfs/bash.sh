@@ -25,7 +25,7 @@
 # Bash parses a script command by command, so everything after the `source` line may use bash 5
 # syntax, as may every file sourced later.
 #
-#   ANFS_BASH_CANDIDATES   colon-separated bash paths to try instead of the built-in list (tests)
+#   _ANFS_BASH_CANDIDATES   colon-separated bash paths to try instead of the built-in list (tests)
 
 ANFS_BASH_MIN=5.2
 
@@ -37,7 +37,7 @@ anfs_bash_ok() {
 # The first bash that meets the floor, by path. Prints it; returns 1 when there is none.
 anfs_bash_find() {
   local list candidate
-  list="${ANFS_BASH_CANDIDATES-${HOMEBREW_PREFIX:+$HOMEBREW_PREFIX/opt/bash/bin/bash:$HOMEBREW_PREFIX/bin/bash:}/opt/homebrew/opt/bash/bin/bash:/opt/homebrew/bin/bash:/usr/local/opt/bash/bin/bash:/usr/local/bin/bash:/home/linuxbrew/.linuxbrew/opt/bash/bin/bash:/home/linuxbrew/.linuxbrew/bin/bash}"
+  list="${_ANFS_BASH_CANDIDATES-${HOMEBREW_PREFIX:+$HOMEBREW_PREFIX/opt/bash/bin/bash:$HOMEBREW_PREFIX/bin/bash:}/opt/homebrew/opt/bash/bin/bash:/opt/homebrew/bin/bash:/usr/local/opt/bash/bin/bash:/usr/local/bin/bash:/home/linuxbrew/.linuxbrew/opt/bash/bin/bash:/home/linuxbrew/.linuxbrew/bin/bash}"
   local IFS=:
   for candidate in $list; do
     [ -n "$candidate" ] && [ -x "$candidate" ] || continue
@@ -83,7 +83,7 @@ anfs_bash_require() {
   shift
   if anfs_bash_ok; then
     # Children start clean: the marker is about this process only
-    unset ANFS_BASH_REEXEC
+    unset _ANFS_BASH_REEXEC
     # A newer bash started by its path on a PATH whose bash is macOS's: its children too
     case "${OSTYPE:-}" in
       darwin*) if anfs_bash_path_old && newer=$(anfs_bash_dir "$BASH"); then PATH="$newer:$PATH"; export PATH; fi ;;
@@ -92,14 +92,14 @@ anfs_bash_require() {
   fi
   # A candidate is only exec'd after its version is checked, so landing here again means the
   # check and the exec disagree. Stop rather than loop.
-  if [ -n "${ANFS_BASH_REEXEC:-}" ]; then
-    echo "${script##*/}: re-exec under $ANFS_BASH_REEXEC still runs bash $BASH_VERSION (need $ANFS_BASH_MIN+)" >&2
+  if [ -n "${_ANFS_BASH_REEXEC:-}" ]; then
+    echo "${script##*/}: re-exec under $_ANFS_BASH_REEXEC still runs bash $BASH_VERSION (need $ANFS_BASH_MIN+)" >&2
     exit 69
   fi
   if newer=$(anfs_bash_find); then
     # PATH too, so what the script starts finds the floor's bash, not this one
     if dir=$(anfs_bash_dir "$newer"); then PATH="$dir:$PATH"; export PATH; fi
-    ANFS_BASH_REEXEC="$newer" exec "$newer" "$script" "$@"
+    _ANFS_BASH_REEXEC="$newer" exec "$newer" "$script" "$@"
   fi
   echo "${script##*/}: needs bash $ANFS_BASH_MIN or newer, and this is $BASH_VERSION" >&2
   case "$(uname -s)" in

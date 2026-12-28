@@ -5,9 +5,9 @@
 
 load not  # not <command>: core/tests/not.bash
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
 # nor a run's (anfsd), nor a harness's
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL AI_AGENT $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR AI_AGENT $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
 
 setup() {
   LIBDIR="$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
@@ -166,7 +166,7 @@ both() { printf 'out %s\n' "$1"; printf 'err %s\n' "$1" >&2; return "${2:-0}"; }
   source "$LIBDIR/log.sh"
   CLI_TOOL=masktest
   unset ANFS_LOG ANFS_STATE_HOME ANFS_VERBOSE
-  ANFS_RUN_LOG="$T/run.log"
+  _ANFS_RUN_LOG="$T/run.log"
   run anfs_run "join" -- anfs_run_masked SECRET -- both "--auth-key=$SECRET" 3
   [ "$status" -eq 3 ]
   not grep -qF "fake-tskey" "$T/run.log"

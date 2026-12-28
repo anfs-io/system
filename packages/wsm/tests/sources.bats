@@ -137,7 +137,7 @@ EOF2
   [[ "$output" == *"acme/tech/elsewhere: "*"is a link elsewhere"* ]]
   [ "$(cat "$H/lib/mine")" = mine ] && [ ! -L "$H/lib" ]
   [ "$(readlink "$H/elsewhere")" = "$T" ]
-  [ ! -e "$WSM_STATE_HOME/backup" ]
+  [ ! -e "$ANFS_WSM_STATE_HOME/backup" ]
 }
 
 @test "a source: path that leaves the space, or two repositories at one path: invalid" {

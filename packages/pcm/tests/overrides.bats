@@ -25,7 +25,7 @@ services:
     image: docker.io/library/alpine:3'
   D="$T/src/a/containers/app"
   printf 'services:\n  web:\n    ports:\n      - "127.0.0.1:18080:80"\n' > "$D/pick.false.yml"
-  printf 'services:\n  web:\n    volumes:\n      - ${PCM_VOLUMES_HOME}/app/run:/run/app:U\n' > "$D/pick.true.yml"
+  printf 'services:\n  web:\n    volumes:\n      - ${ANFS_PCM_VOLUMES_DIR}/app/run:/run/app:U\n' > "$D/pick.true.yml"
   load_sources
 }
 
@@ -75,7 +75,7 @@ flag_files() {
   run service_ports a/app
   [ -z "$output" ]
   run service_mounts a/app
-  [ "$output" = 'web|bind|${PCM_VOLUMES_HOME}/app/run|/run/app|false' ]
+  [ "$output" = 'web|bind|${ANFS_PCM_VOLUMES_DIR}/app/run|/run/app|false' ]
 }
 
 @test "validate: the picked file's mounts and privileges are checked as compose.yml's" {
@@ -132,14 +132,14 @@ services:
 @test "validate (varlock): the schema's default picks the file, local.env another" {
   command -v varlock >/dev/null 2>&1 || skip "varlock is not installed"
   define_app
-  printf '# @defaultSensitive=false @defaultRequired=infer\n# ---\n# @type=enum(true, false)\nSOCK=false\n# @required @type=string\nPCM_VOLUMES_HOME=\n' > "$D/.env.schema"
+  printf '# @defaultSensitive=false @defaultRequired=infer\n# ---\n# @type=enum(true, false)\nSOCK=false\n# @required @type=string\nANFS_PCM_VOLUMES_DIR=\n' > "$D/.env.schema"
   run validate_services a/app
   [ "$status" -eq 0 ]
   load_env a/app
   run service_ports a/app
   [ "$output" = 18080 ]
-  mkdir -p "$PCM_CONTAINERS_HOME/app"
-  echo SOCK=true > "$PCM_CONTAINERS_HOME/app/local.env"
+  mkdir -p "$_PCM_CONTAINERS_DIR/app"
+  echo SOCK=true > "$_PCM_CONTAINERS_DIR/app/local.env"
   unset "RESOLVED_ENV_a_app"
   load_env a/app
   run service_ports a/app

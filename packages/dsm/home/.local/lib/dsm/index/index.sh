@@ -79,7 +79,7 @@ _idx_usable() {
     name="$base-$(printf '%s' "$FMT_SRC" | git hash-object --stdin)"
     name="${name:0:$(( ${#base} + 9 ))}"
   fi
-  IDX_DB="$DSM_CACHE_HOME/$name.sqlite3"
+  IDX_DB="$ANFS_DSM_CACHE_HOME/$name.sqlite3"
   # the source is a work tree's top: checked once, when its index is made (meta's top)
   [[ ! -f "$IDX_DB" ]] || return 0
   top=$(git -C "$FMT_SRC" rev-parse --show-toplevel 2>/dev/null) || return 1
@@ -366,7 +366,7 @@ _idx_ev_scopes() {
   local id
   if ! declare -F anfs_event_cursor_current >/dev/null; then
     # shellcheck source=/dev/null
-    source "$ANFS_LIB_DIR/events.sh" || return 1
+    source "$_ANFS_LIB_DIR/events.sh" || return 1
   fi
   ANFS_EVENT_DIRS=() ANFS_EVENT_EVERY=false
   for id in $IDX_SCOPES; do ANFS_EVENT_DIRS+=("$ANFS_EVENT_HOME/$id"); done
@@ -403,7 +403,7 @@ _idx_current() {
 _idx_refresh() {
   local full="${1:-}" _try t0="$EPOCHREALTIME" kind ms
   IDX_DID=""
-  mkdir -p "$DSM_CACHE_HOME" || return 1
+  mkdir -p "$ANFS_DSM_CACHE_HOME" || return 1
   for _try in 1 2; do
     _idx_state
     [[ -z "$full" ]] || IDX_OK=false
@@ -591,9 +591,9 @@ _idx_links_script() {
   for p in "$@"; do [[ "$p" != *.md ]] || abs+=("$FMT_SRC/$p"); done
   [[ ${#abs[@]} -gt 0 ]] || return 0
   # a refs: entry that is no reference (store "!"): ref_bad's, for lint. Every reference, whatever
-  # a caller asked of _ref_scan (lint's REF_SCAN_PFX, REF_SCAN_NOLINKS). A scan that fails stops
+  # a caller asked of _ref_scan (lint's REF_SCAN_PFX, _REF_SCAN_NOLINKS). A scan that fails stops
   # the build (its script exits) rather than lose the links
-  if ! { unset REF_SCAN_PFX REF_SCAN_NOLINKS; _ref_scan "${FMT_PI:-}" "$FMT_SRC" "${abs[@]}"; } | while IFS="$US" read -r file ln via q t; do
+  if ! { unset REF_SCAN_PFX _REF_SCAN_NOLINKS; _ref_scan "${FMT_PI:-}" "$FMT_SRC" "${abs[@]}"; } | while IFS="$US" read -r file ln via q t; do
     rec="${file#"$FMT_SRC"/}$US$ln$US$via$US$q$US$t"
     printf '%s\n' "${rec//[$IDX_NLRS]/ }"
   done > "$IDX_TMP/links"; then
@@ -967,7 +967,7 @@ _idx_events_script() {
   _idx_ev_scopes || return 1
   # an event's severity as core's anfs_event_severity gives it: its own when it is one, else error
   # for a type ending in an error verb, else info
-  for w in $ANFS_EVENT_SEVERITIES; do sev+="${sev:+, }'$w'"; done
+  for w in $_ANFS_EVENT_SEVERITIES; do sev+="${sev:+, }'$w'"; done
   for w in $ANFS_EVENT_ERROR_VERBS; do verbs+="${verbs:+, }'$w'"; done
   if $IDX_OK && [[ -n "${IDX_M[event_cursor]:-}" && "${IDX_M[scopes]-x}" == "$IDX_SCOPES" ]]; then
     printf '%s\n' "${IDX_M[event_cursor]}" > "$cur" || return 1
@@ -1280,7 +1280,7 @@ _idx_show_state() {
     if [[ -n "$at" ]]; then
       if ! declare -F anfs_ago >/dev/null; then
         # shellcheck source=/dev/null
-        source "$ANFS_LIB_DIR/repo.sh"
+        source "$_ANFS_LIB_DIR/repo.sh"
       fi
       anfs_ago "$at" "$EPOCHSECONDS"; when+=" ($REPLY)"
     fi

@@ -5,14 +5,14 @@
 # store's record kinds are never lost to an empty register (anfs-vssaf).
 # Run: timeout 120 bats packages/core/tests/kinds-cache.bats </dev/null
 
-unset ANFS_JOB ANFS_JOB_SAID
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
+unset ANFS_JOB _ANFS_JOB_SAID
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
 
 setup() {
   LIB="$(cd "$BATS_TEST_DIRNAME/../../../distro/lib/anfs" && pwd)"
   export HOME="$BATS_TEST_TMPDIR/home"
   export XDG_STATE_HOME="$HOME/.local/state" ANFS_STATE_HOME="$HOME/.local/state/anfs"
-  unset PPM_STATE_HOME ANFS_PACKAGE_ROOT
+  unset ANFS_PPM_STATE_HOME ANFS_PACKAGE_ROOT
   CACHE="$ANFS_STATE_HOME/kinds/declared"
   mkdir -p "${CACHE%/*}" "$BATS_TEST_TMPDIR/bin"
   printf '%s\n' "notes record note dsm - package=anfs/dsm -- Notes" > "$CACHE"
@@ -21,7 +21,7 @@ setup() {
   # a ppm that would answer nothing installed: what an empty register is made from
   printf '#!/bin/sh\necho "[]"\n' > "$BATS_TEST_TMPDIR/bin/ppm"
   chmod +x "$BATS_TEST_TMPDIR/bin/ppm"
-  export ANFS_DISTRO_BIN="$BATS_TEST_TMPDIR/bin"
+  export _ANFS_DISTRO_BIN="$BATS_TEST_TMPDIR/bin"
   before=$(cat "$CACHE")
 }
 

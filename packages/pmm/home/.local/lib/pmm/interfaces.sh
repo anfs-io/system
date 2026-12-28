@@ -85,7 +85,7 @@ validate_networks() {
     else
       net="$name"
       if ! net_known "$net"; then
-        _v_err "networks: '$net' not found (pmm network list; a host's are $(tilde "$PMM_NETWORKS_FILE"))"
+        _v_err "networks: '$net' not found (pmm network list; a host's are $(tilde "$_PMM_NETWORKS_FILE"))"
         continue
       fi
       kind=$(net_setting "$net" kind) line=$(net_setting "$net" subnet)
@@ -263,7 +263,7 @@ ifaces_sync() {
 # Usage: ifaces_dns_sync <id>
 ifaces_dns_sync() {
   local id="$1" key _a _m net f nid want
-  [[ "$PMM_NET_BACKEND" == libvirt ]] || return 0
+  [[ "$_PMM_NET_BACKEND" == libvirt ]] || return 0
   while IFS='|' read -r key _a _m; do
     [[ -n "$key" ]] || continue
     net=$(net_real "$id" "$key")
@@ -325,15 +325,15 @@ ifaces_show() {
 # Where a running machine's ssh is: the address and the port
 mach_ssh_host() { cat "$(run_dir "$1")/host" 2>/dev/null || echo 127.0.0.1; }
 
-# Rewrite $PMM_SSH_CONFIG ($PMM_STATE_HOME/ssh_config: STATE, never ~/.ssh): a Host entry per
+# Rewrite $_PMM_SSH_CONFIG ($ANFS_PMM_STATE_HOME/ssh_config: STATE, never ~/.ssh): a Host entry per
 # running machine, so `ssh <machine>` works wherever ~/.ssh/config includes config.d/*.conf
 # (anfs/ssh), where anfs/pmm's 05-pmm.conf includes this file. ssh takes the first value it reads
 # for a setting, so that fragment sorts ahead of a person's own (05-). Host keys are not
 # recorded, as with pmm shell: a machine's key changes whenever it is recreated.
 ssh_config_write() {
   local d name r
-  [[ -n "$PMM_SSH_CONFIG" ]] || return 0
-  mkdir -p "$(dirname "$PMM_SSH_CONFIG")" 2>/dev/null || return 0
+  [[ -n "$_PMM_SSH_CONFIG" ]] || return 0
+  mkdir -p "$(dirname "$_PMM_SSH_CONFIG")" 2>/dev/null || return 0
   {
     echo "# pmm's running machines: rewritten by pmm up and down, not to be edited"
     # a project's machine is <name>.<project> (mach_flat): two projects may each have a mac
@@ -357,5 +357,5 @@ ssh_config_write() {
       echo "  UserKnownHostsFile /dev/null"
       echo "  LogLevel ERROR"
     done < <(mach_run_names)
-  } > "$PMM_SSH_CONFIG.tmp" 2>/dev/null && mv "$PMM_SSH_CONFIG.tmp" "$PMM_SSH_CONFIG" || true
+  } > "$_PMM_SSH_CONFIG.tmp" 2>/dev/null && mv "$_PMM_SSH_CONFIG.tmp" "$_PMM_SSH_CONFIG" || true
 }

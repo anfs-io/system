@@ -15,9 +15,9 @@
 # holder finishes its turn, then stops) is a follow-up of anfs-5biq8.
 
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/files.sh"
+source "$_ANFS_LIB_DIR/files.sh"
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/lease.sh"
+source "$_ANFS_LIB_DIR/lease.sh"
 
 # The space at . (or <spec>, a wsm space): _CO_SID _CO_SPATH _CO_SDIR _CO_SFILE; fails when there
 # is none or it has no id
@@ -30,8 +30,8 @@ _co_space() {
     return 0
   fi
   anfs_event_space_at "$PWD" || anfs_fail 1 "not inside a space: run it in one${2:+ ($2)}"
-  [[ -n "$ANFS_EV_SID" ]] || anfs_fail_next 1 "wsm id create ${ANFS_EV_SPATH:-<space>}" "${ANFS_EV_SPATH:-this space} has no id, so no coordinator"
-  _CO_SID="$ANFS_EV_SID" _CO_SPATH="$ANFS_EV_SPATH" _CO_SDIR="${ANFS_EV_SFILE%/*}" _CO_SFILE="$ANFS_EV_SFILE"
+  [[ -n "$_ANFS_EV_SID" ]] || anfs_fail_next 1 "wsm id create ${_ANFS_EV_SPATH:-<space>}" "${_ANFS_EV_SPATH:-this space} has no id, so no coordinator"
+  _CO_SID="$_ANFS_EV_SID" _CO_SPATH="$_ANFS_EV_SPATH" _CO_SDIR="${ANFS_EV_SFILE%/*}" _CO_SFILE="$ANFS_EV_SFILE"
 }
 
 _co_claim_opt() {
@@ -110,10 +110,10 @@ _co_plan() {
 }
 
 # The session a claim or release is for, when not given: the session host's name of the session
-# agm runs in (AGM_SESSION_NAME, agm:<name>), else its caller's process (pid:<pid>)
+# agm runs in (ANFS_AGM_SESSION_NAME, agm:<name>), else its caller's process (pid:<pid>)
 _co_session() {
   if [[ -n "${CLI_OPT[session]:-}" ]]; then REPLY="${CLI_OPT[session]}"
-  elif [[ -n "${AGM_SESSION_NAME:-}" ]]; then REPLY="agm:$AGM_SESSION_NAME"
+  elif [[ -n "${ANFS_AGM_SESSION_NAME:-}" ]]; then REPLY="agm:$ANFS_AGM_SESSION_NAME"
   else REPLY="pid:$1"
   fi
 }
@@ -195,11 +195,11 @@ cmd_coordinator_release() {
 _WL_BACKOFF=(30 60 120 300)
 
 # The space's agm.coordinator wake and window (wsm ls --json's sections: agm reads no space.yml,
-# anfs-860hm), into CO_WAKE (space-separated globs, "" for the default) and CO_WINDOW ("" for 5s);
+# anfs-860hm), into CO_WAKE (space-separated globs, "" for the default) and _CO_WINDOW ("" for 5s);
 # CO_WARN says why a value is not used
 _co_wake_of() {
   local c w win
-  CO_WAKE="" CO_WINDOW="" CO_WARN=""
+  CO_WAKE="" _CO_WINDOW="" CO_WARN=""
   _agm_ls
   c=$(S="$1" yq -p json -o json -I0 '[.[] | select(.space == strenv(S))][0] | ((.sections // {}).agm | select(tag == "!!map") | .coordinator | select(tag == "!!map")) // {}' <<< "$REPLY" 2>/dev/null) || c='{}'
   w=$(yq -p json -oy -r '(.wake // []) | select(tag == "!!seq") | .[]' <<< "${c:-{\}}" 2>/dev/null) || w=""
@@ -211,7 +211,7 @@ _co_wake_of() {
   done <<< "$w"
   win=$(yq -p json -oy -r '.window // ""' <<< "${c:-{\}}" 2>/dev/null) || win=""
   if [[ -n "$win" ]]; then
-    if anfs_lease_duration "$win" && (( REPLY > 0 )); then CO_WINDOW="$win"
+    if anfs_lease_duration "$win" && (( REPLY > 0 )); then _CO_WINDOW="$win"
     else CO_WARN="agm.coordinator.window: is a duration (5s, 1m): 5s"; fi
   fi
   return 0
@@ -374,13 +374,13 @@ cmd___listen() {
   fi
   _co_space "" "agm __listen works on the space at ."
   # The coordinator's wake set and window: the space's agm.coordinator, else the defaults
-  CO_WAKE="" CO_WINDOW=""
+  CO_WAKE="" _CO_WINDOW=""
   if [[ ${#_WL_TYPES[@]} -eq 0 || -z "$window" ]]; then
     _co_wake_of "$_CO_SPATH"
     [[ -z "$CO_WARN" ]] || _wl_warn "wait: $CO_WARN"
   fi
   if [[ ${#_WL_TYPES[@]} -eq 0 ]]; then read -r -a _WL_TYPES <<< "${CO_WAKE:-$ANFS_LEASE_WAKE}"; fi
-  anfs_lease_duration "${window:-${CO_WINDOW:-5s}}"
+  anfs_lease_duration "${window:-${_CO_WINDOW:-5s}}"
   _WL_WINDOW="$REPLY"
   _WL_SID="$_CO_SID" _WL_SPACE="${_CO_SPATH:-$_CO_SID}"
   # Who listens: this process, with its start time
@@ -429,7 +429,7 @@ cmd___listen() {
 #
 # A space's agm.coordinator.harness (a harness's name, or none), else its parent space's, and so on
 # up to its root space (the cascade is configuration only, anfs-wro23 Q5: every space's coordinator
-# is its own), else this machine's: AGM_COORDINATOR_HARNESS, else the installed harness whose
+# is its own), else this machine's: ANFS_AGM_COORDINATOR_HARNESS, else the installed harness whose
 # package says it meets the coordinate contract (meta.harness.contracts) with the highest
 # meta.harness.priority (a tie, or none: none, and the setting says which). agm names no harness.
 # wsm install records the answer for the harnesses' adapters (agm __coordinator_harness, below).
@@ -439,12 +439,12 @@ CO_HARNESS_RE='^[a-z0-9][a-z0-9-]{0,31}$'
 # This machine's coordinator harness into REPLY (a harness's name, or none); CO_HFROM the layer
 # that says it, CO_HWARN why it is none when the machine meant one
 _co_harness_host() {
-  local want="${AGM_COORDINATOR_HARNESS:-}" n name st pkg ver title cmd adapter sk ins mcp hooks con pri top="" best="" tie=""
+  local want="${ANFS_AGM_COORDINATOR_HARNESS:-}" n name st pkg ver title cmd adapter sk ins mcp hooks con pri top="" best="" tie=""
   CO_HWARN=""
   if [[ -n "$want" ]]; then
-    CO_HFROM="AGM_COORDINATOR_HARNESS"
+    CO_HFROM="ANFS_AGM_COORDINATOR_HARNESS"
     if [[ "$want" == none || "$want" =~ $CO_HARNESS_RE ]]; then REPLY="$want"
-    else REPLY=none CO_HWARN="AGM_COORDINATOR_HARNESS=$want is no harness's name: none"
+    else REPLY=none CO_HWARN="ANFS_AGM_COORDINATOR_HARNESS=$want is no harness's name: none"
     fi
     return 0
   fi
@@ -459,7 +459,7 @@ _co_harness_host() {
     fi
   done
   if [[ -n "$tie" ]]; then
-    REPLY=none CO_HWARN="harnesses $best, $tie meet coordinate at the same priority: AGM_COORDINATOR_HARNESS says which"
+    REPLY=none CO_HWARN="harnesses $best, $tie meet coordinate at the same priority: ANFS_AGM_COORDINATOR_HARNESS says which"
   elif [[ -n "$best" ]]; then REPLY="$best"
   else REPLY=none CO_HWARN="no installed harness meets the coordinate contract (meta.harness.contracts)"
   fi

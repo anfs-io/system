@@ -270,12 +270,12 @@ disk_settle() {
 }
 
 # True when <name> runs and can be snapshotted running.
-# OFF unless PMM_SNAPSHOT_LIVE=1 (pmm 0.18.1, anfs-zi1pp): on node2 the 0.18 running path
+# OFF unless ANFS_PMM_SNAPSHOT_LIVE=1 (pmm 0.18.1, anfs-zi1pp): on node2 the 0.18 running path
 # corrupted nested Proxmox guests' disks (above). The path is fixed (no open file is renamed) and
 # proven on a plain qemu (snapshot-project.bats, the real qemu's test); it stays opt-in until a
 # nested guest on a real host proves it too.
 snap_live_ok() {
-  [[ "${PMM_SNAPSHOT_LIVE:-0}" == 1 ]] || return 1
+  [[ "${ANFS_PMM_SNAPSHOT_LIVE:-0}" == 1 ]] || return 1
   [[ "$(state_get "$1" .backend)" != tart ]] && mach_running "$1" && [[ -S "$(mach_sock "$1")" ]] &&
     command -v socat >/dev/null 2>&1
 }

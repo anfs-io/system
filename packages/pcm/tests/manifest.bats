@@ -9,7 +9,7 @@ setup() {
   pcm_setup
   pcm_hv_support() { echo 1; }   # a Mac with virtualization, on any host (machine.bats tests without)
   add_source a
-  export ANFS_TABLE=tsv
+  export _ANFS_TABLE=tsv
   CALLS="$T/podman.calls"
   : > "$CALLS"
   # The stub engine: the machine has MEM MiB; RUNNING is "pcm-id name" lines of running containers
@@ -135,7 +135,7 @@ memory: 256m'
   [ "$status" -eq 0 ]
   [[ "$output" == *"a/bare	-	-"* ]]
   [[ "$output" == *"a/web	-	0.1.2"* ]]
-  ANFS_TABLE=json run cli_run list
+  _ANFS_TABLE=json run cli_run list
   [[ "$output" == *'"container":"a/web","status":null,"version":"0.1.2","from":"source/a","description":"A web server","upstream":null,"license":null,"url":null,"memory":"256m"'* ]]
   [[ "$output" == *'"container":"a/bare","status":null,"version":null'* ]]
 }
@@ -158,7 +158,7 @@ url: https://example.com'
   manifest web 'version: 0.1.2
 license: MIT'
   load_sources
-  ANFS_TABLE=json run cli_run list
+  _ANFS_TABLE=json run cli_run list
   local row
   row=$(yq -p json -o json -I0 '.[] | select(.container == "a/web")' <<< "$output")
   ANFS_JSON=1 run cmd_show web
@@ -238,7 +238,7 @@ env|WEB_NAME" ]
   manifest two 'version: 0.1.0
 memory: 512m'
   load_sources
-  PCM_ATTACHED_SERVICES=""
+  ANFS_PCM_ATTACHED_SERVICES=""
   compose_flags a/two
   [ "$(yq '.services.app.mem_limit' "$(override_file a/two)")" = 512m ]
   [ "$(yq '.services.worker.mem_limit' "$(override_file a/two)")" = 512m ]
@@ -262,7 +262,7 @@ memory: 512m'
 }
 
 @test "macOS: too little with nothing running: resized to the sum plus headroom, then started" {
-  OSTYPE=darwin24 PCM_MACHINE_HEADROOM=1024
+  OSTYPE=darwin24 ANFS_PCM_MACHINE_HEADROOM=1024
   define "$T/src/a/containers" big
   manifest big 'version: 0.1.0
 memory: 3g'
@@ -276,7 +276,7 @@ memory: 3g'
 }
 
 @test "macOS: too little with something running: refused with the numbers, what stops, the command" {
-  OSTYPE=darwin24 PCM_MACHINE_HEADROOM=1024
+  OSTYPE=darwin24 ANFS_PCM_MACHINE_HEADROOM=1024
   define "$T/src/a/containers" db
   define "$T/src/a/containers" big
   manifest db 'version: 0.1.0
@@ -329,7 +329,7 @@ memory: 2g'
 }
 
 @test "machine resize: a size given; the default is what runs plus headroom; Linux has none" {
-  OSTYPE=darwin24 PCM_MACHINE_HEADROOM=1024
+  OSTYPE=darwin24 ANFS_PCM_MACHINE_HEADROOM=1024
   define "$T/src/a/containers" db
   manifest db 'version: 0.1.0
 memory: 1g'

@@ -10,7 +10,7 @@ hrm create --github JaneDoe --name "Jane Doe" --git jane@example.com
 hrm seat list 'acme/*'                      # SPACE ROLE PERSON OWNER
 hrm seat create acme/ops CEO jdoe --owner      # fill a seat; seat remove empties it
 hrm show --identity jane@example.com            # an identity to a handle
-hrm show                              # you, from HRM_ME or your git user.email
+hrm show                              # you, from ANFS_HRM_ME or your git user.email
 hrm validate                            # the records against their rules (seat validate: the seats)
 ```
 
@@ -31,7 +31,7 @@ identities:
   git: [jane@example.com]         # a list; one string is read as a list of one
   github: janedoe
   tailscale: jane@example.com
-level: employee                   # one of HRM_LEVELS; left out, the first (the lowest)
+level: employee                   # one of ANFS_HRM_LEVELS; left out, the first (the lowest)
 timezone: Asia/Singapore
 ```
 
@@ -80,7 +80,7 @@ seat validate checks the seats' records).
 or a bare value matched against every kind and the handles; case is ignored. The detail is the
 person's, `hrm show <person>`'s, with `Identity` and `Kind` saying what matched (`--json`:
 `person`, the record's `source/handle`, `handle`, `identity`, `kind` and the rest). Exit 1 when no
-record has it, or when two people's records do. `hrm show` with no person resolves `HRM_ME` when it
+record has it, or when two people's records do. `hrm show` with no person resolves `ANFS_HRM_ME` when it
 is set, else `git config user.email` where you run it.
 
 ## Validate
@@ -97,7 +97,7 @@ the `space.yml` files wsm names.
 | --- | --- | --- |
 | `record` | fail | a record that does not parse, is empty or is not a map; a name no source has |
 | `handle` | fail | a directory name that is not a handle |
-| `level` | fail | a level `HRM_LEVELS` does not name |
+| `level` | fail | a level `ANFS_HRM_LEVELS` does not name |
 | `secret` | fail | a key named like a secret (never its value) |
 | `identities` | fail | `identities:` not a map |
 | `identity` | fail | an identity two people's records claim (a row for each) |
@@ -114,8 +114,8 @@ the `space.yml` files wsm names.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `HRM_LEVELS` | `consultant employee trusted` | the levels a record may give, lowest first; the first is the default |
-| `HRM_ME` | (empty) | who you are for `whoami`: a handle or an identity; empty, your git `user.email` |
+| `ANFS_HRM_LEVELS` | `consultant employee trusted` | the levels a record may give, lowest first; the first is the default |
+| `ANFS_HRM_ME` | (empty) | who you are for `whoami`: a handle or an identity; empty, your git `user.email` |
 
 ## Not built yet
 

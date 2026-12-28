@@ -92,7 +92,7 @@ setup() { vrm_setup; acme_release; }
 @test "gate: a blocking finding stops the release (gate.waits: blocking); none lets it through" {
   # an item done with no commit naming it: rsm's claim finding, blocking
   commit_at spaces/acme/docs 9000 "done too" items/acme-n0ev-the-cli.md "$(item acme-n0ev 'The CLI' plan done 'unit: core\n')"
-  export RSM_NOW=$(( T0 + 7 * 3600 )) VRM_NOW=$(( T0 + 7 * 3600 ))
+  export _RSM_NOW=$(( T0 + 7 * 3600 )) _VRM_NOW=$(( T0 + 7 * 3600 ))
   vrm cut acme
   run vrm gate acme
   [ "$status" -eq 1 ]
@@ -117,7 +117,7 @@ setup() { vrm_setup; acme_release; }
 }
 
 @test "gate: one table, the family's rows of each part at the cut, then the reconcile's; a part whose repo runs no git hooks (no hooksPath, one not there) fails it, naming the fix" {
-  export RSM_NOW=$(( T0 + 7 * 3600 )) VRM_NOW=$(( T0 + 7 * 3600 ))
+  export _RSM_NOW=$(( T0 + 7 * 3600 )) _VRM_NOW=$(( T0 + 7 * 3600 ))
   vrm cut acme
   run --separate-stderr vrm gate acme -n --json
   [ "$status" -eq 0 ] || { echo "$output $stderr"; false; }

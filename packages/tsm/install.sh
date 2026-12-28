@@ -4,7 +4,7 @@
 # up the tailscaled systemd service, none of which ppm's brew/cask/system vocabulary can
 # express. macOS gets the cask, declared in package.yml.
 
-TSM_CONFIG="${TSM_TAILSCALE_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}/tailscale}/config.yml"
+_TSM_CONFIG="${ANFS_TSM_TAILSCALE_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/tailscale}/config.yml"
 
 pre_install() {
   local cyan='\033[0;36m' nc='\033[0m'
@@ -48,7 +48,7 @@ install_linux() {
     || user_message "Could not enable tailscaled. Run: sudo systemctl enable --now tailscaled"
 }
 
-# Joining is opt-in per machine. The signal is TSM_AUTOJOIN in ~/.config/anfs/tools/tsm/tsm.local.env
+# Joining is opt-in per machine. The signal is ANFS_TSM_AUTOJOIN in ~/.config/anfs/tools/tsm/tsm.local.env
 # (yours, machine-local; tsm.env beside it documents it). A hook runs inside ppm, which has loaded
 # only anfs's and ppm's settings, so tsm's are loaded here (lib/anfs/paths.sh); the environment
 # still wins.
@@ -56,22 +56,22 @@ post_install() {
   anfs_load_conf tsm
 
   # What this machine declares it serves (README.md, "Declaring what this machine serves")
-  local serve="${TSM_SERVE:-${TSM_TAILSCALE_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}/tailscale}/serve.yml}"
+  local serve="${_TSM_SERVE:-${ANFS_TSM_TAILSCALE_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/tailscale}/serve.yml}"
   if [[ -f "$serve" ]]; then
     "$HOME/.local/bin/tsm" serve apply || user_message "tsm serve apply failed; run it by hand to see why"
   fi
 
-  if [[ ! -f "$TSM_CONFIG" ]]; then
-    user_message "No tailnet config at $TSM_CONFIG — this machine will not join.\nCopy the example to start:\n  cp ~/.config/tailscale/config.example.yml $TSM_CONFIG\nThen: tsm help prereqs && tsm join"
+  if [[ ! -f "$_TSM_CONFIG" ]]; then
+    user_message "No tailnet config at $_TSM_CONFIG — this machine will not join.\nCopy the example to start:\n  cp ~/.config/tailscale/config.example.yml $_TSM_CONFIG\nThen: tsm help prereqs && tsm join"
     return 0
   fi
 
-  if [[ -z "${TSM_AUTOJOIN:-}" ]]; then
-    user_message "Config found at $TSM_CONFIG. Join with:\n  tsm join\nTo join automatically on every install, add to ~/.config/anfs/tools/tsm/tsm.local.env:\n  TSM_AUTOJOIN=true"
+  if [[ -z "${ANFS_TSM_AUTOJOIN:-}" ]]; then
+    user_message "Config found at $_TSM_CONFIG. Join with:\n  tsm join\nTo join automatically on every install, add to ~/.config/anfs/tools/tsm/tsm.local.env:\n  ANFS_TSM_AUTOJOIN=true"
     return 0
   fi
 
-  # -y here, not interactivity: an install hook has no reliable tty, and TSM_AUTOJOIN is
+  # -y here, not interactivity: an install hook has no reliable tty, and ANFS_TSM_AUTOJOIN is
   # itself the operator's standing acknowledgement. tsm join is idempotent, so a second
   # install run reconciles rather than re-authenticating.
   "$HOME/.local/bin/tsm" join --yes || ppm_fail "tsm join failed; run it by hand to see why"

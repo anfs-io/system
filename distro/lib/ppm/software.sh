@@ -39,9 +39,9 @@ cmd_software_list() {
 _software_installed_layers() {
   PPM_SW_LAYERS=() PPM_SW_DIRS=()
   local t q dir
-  for t in "$PPM_INSTALLED_DIR"/*/*.yml; do
+  for t in "$_PPM_INSTALLED_DIR"/*/*.yml; do
     [[ -f "$t" ]] || continue
-    q="${t#"$PPM_INSTALLED_DIR"/}" q="${q%.yml}"
+    q="${t#"$_PPM_INSTALLED_DIR"/}" q="${q%.yml}"
     ppm_pkg_dir_reply "$q" 2>/dev/null || continue
     dir="$REPLY"
     [[ -f "$dir/package.yml" ]] || continue
@@ -78,7 +78,7 @@ _software_collect() {
   for i in "${!PPM_SW_LAYERS[@]}"; do
     meta="${PPM_SW_DIRS[$i]}/package.yml"
     metas+=("$meta") layer_of[$meta]="${PPM_SW_LAYERS[$i]}"
-    f="$PPM_INSTALLED_DIR/${PPM_SW_LAYERS[$i]}.yml"
+    f="$_PPM_INSTALLED_DIR/${PPM_SW_LAYERS[$i]}.yml"
     [[ ! -f "$f" ]] || { trackers+=("$f"); layer_of[$f]="${PPM_SW_LAYERS[$i]}"; }
   done
   # brew:, cask:, system: by platform, as meta_deps reads them, in one yq call (a tap's formula
@@ -203,7 +203,7 @@ _software_mise() {
     while IFS= read -r f; do
       [[ -n "$f" ]] || continue
       rel="${f#"$dir/home/"}"
-      [[ -e "$PPM_ROOT/$rel" && "$(readlink -f "$PPM_ROOT/$rel" 2>/dev/null)" == "$(readlink -f "$f" 2>/dev/null)" ]] || continue
+      [[ -e "$_PPM_ROOT/$rel" && "$(readlink -f "$_PPM_ROOT/$rel" 2>/dev/null)" == "$(readlink -f "$f" 2>/dev/null)" ]] || continue
       for tool in $(yq -p toml -oy -r '.tools // {} | keys | .[]' "$f" 2>/dev/null); do
         [[ " ${by[mise:$tool]:-} " == *" $q "* ]] || by[mise:$tool]+="${by[mise:$tool]:+ }$q"
       done
@@ -258,7 +258,7 @@ _upgrade_hook_has() {
 _upgrade_check() {
   local err=/dev/null
   ! anfs_verbose || err=/dev/stderr
-  ( PPM_CURRENT_PACKAGE="$2"; source "$1"; upgrade_check ) </dev/null 2>"$err"
+  ( _PPM_CURRENT_PACKAGE="$2"; source "$1"; upgrade_check ) </dev/null 2>"$err"
 }
 
 # The layers with an upgrade hook: a row per thing their upgrade_check lists (outdated; current

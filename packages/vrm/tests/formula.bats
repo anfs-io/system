@@ -12,7 +12,7 @@ setup() {
   export TAP_URL="$SUMS_BASE/{tag}.tar.gz"
   [[ "$BATS_TEST_DESCRIPTION" != *"file://"* ]] || TAP_URL="file://$BATS_TEST_TMPDIR/www/{tag}.tar.gz"
   acme_release
-  export VRM_WAIT_TIMEOUT=2 VRM_WAIT_INTERVAL=1
+  export ANFS_VRM_WAIT_TIMEOUT=2 ANFS_VRM_WAIT_INTERVAL=1
   TAP="$HOME/spaces/acme/homebrew-tap"
   TAP_HEAD=$(git -C "$TAP" rev-parse HEAD)
 }
@@ -26,7 +26,7 @@ tap_remote() { git --git-dir="$REMOTES/acme/homebrew-tap.git" "$@"; }
   vrm gate acme
   run vrm freeze acme
   [ "$status" -eq 1 ]
-  [[ "$output" == *"core"*"failed"*"formula: $SUMS_BASE/v0.2.0.tar.gz: "*"(for 2s; VRM_WAIT_TIMEOUT): freeze again to try again"* ]]
+  [[ "$output" == *"core"*"failed"*"formula: $SUMS_BASE/v0.2.0.tar.gz: "*"(for 2s; ANFS_VRM_WAIT_TIMEOUT): freeze again to try again"* ]]
   [[ "$output" == *"stopped at core's formula (part 3 of 3); freeze again resumes there"* ]]
   # core is tagged and pushed; the tap is untouched
   [ "$(git --git-dir="$REMOTES/acme/core.git" rev-parse v0.2.0^{commit})" = "$(git -C $HOME/mine rev-parse main)" ]

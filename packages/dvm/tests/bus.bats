@@ -144,7 +144,7 @@ wait_msgs() {
   echo "$ANFS_HOST's ANFS: $(bodies) (want $1)" >&2; return 1
 }
 
-# The bus's apply on a hub, for dvm (DVM_BUS_RELOAD): render, then restart this host's server
+# The bus's apply on a hub, for dvm (ANFS_DVM_BUS_RELOAD): render, then restart this host's server
 apply_script() {
   cat > "$T/bin/apply" <<EOF
 #!/usr/bin/env bash

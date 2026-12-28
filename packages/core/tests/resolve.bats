@@ -89,7 +89,7 @@ deps_of() { cat "$1/deps" 2>/dev/null || true; }
   res hi git
   res lo git
   anfs_sources things
-  ANFS_RESOLVE_LAYERS=true
+  _ANFS_RESOLVE_LAYERS=true
   anfs_resolve things deps_of git
   [ "${ANFS_ORDER[*]}" = "hi/git lo/git" ]
 }
@@ -107,7 +107,7 @@ deps_of() { cat "$1/deps" 2>/dev/null || true; }
   res hi git lo/git
   res lo git
   anfs_sources things
-  ANFS_RESOLVE_LAYERS=true
+  _ANFS_RESOLVE_LAYERS=true
   anfs_resolve things deps_of git
   [ "${ANFS_ORDER[*]}" = "hi/git lo/git" ]
 }
@@ -137,46 +137,46 @@ deps_of() { cat "$1/deps" 2>/dev/null || true; }
   [ "$status" -ne 0 ]
 }
 
-@test "resolve: ANFS_RESOLVE_LAYERS (ppm's) takes every layer; the default the first" {
+@test "resolve: _ANFS_RESOLVE_LAYERS (ppm's) takes every layer; the default the first" {
   res hi git
   res lo git
   anfs_sources things
   anfs_resolve things deps_of git
   [ "${ANFS_ORDER[*]}" = "hi/git" ]
-  ANFS_RESOLVE_LAYERS=true anfs_resolve things deps_of git
+  _ANFS_RESOLVE_LAYERS=true anfs_resolve things deps_of git
   [ "${ANFS_ORDER[*]}" = "hi/git lo/git" ]
 }
 
-@test "find: ANFS_NAME_NEST takes the first segment as the source only when it is one" {
+@test "find: _ANFS_NAME_NEST takes the first segment as the source only when it is one" {
   res hi main/tech
   res lo main/org
   anfs_sources things
-  ANFS_NAME_NEST=true run anfs_find things main/org
+  _ANFS_NAME_NEST=true run anfs_find things main/org
   [ "$status" -eq 0 ]
   [ "${#lines[@]}" -eq 1 ]
   [[ "${lines[0]}" == 1$'\t'lo$'\t'* ]]
-  ANFS_NAME_NEST=true run anfs_find things lo/main/org
+  _ANFS_NAME_NEST=true run anfs_find things lo/main/org
   [ "${lines[0]}" = 1$'\t'lo$'\t'"$T/sources/lo/anfs/things/main/org" ]
-  ANFS_NAME_NEST=true run anfs_find things hi/main/org
+  _ANFS_NAME_NEST=true run anfs_find things hi/main/org
   [ "$status" -ne 0 ]
   # a source's alone is no name without a marker
-  ANFS_NAME_NEST=true run anfs_find things hi
+  _ANFS_NAME_NEST=true run anfs_find things hi
   [ "$status" -ne 0 ]
 }
 
-@test "find: ANFS_RESOLVE_MARKER skips a directory without it; the source alone is its own directory" {
+@test "find: _ANFS_RESOLVE_MARKER skips a directory without it; the source alone is its own directory" {
   res hi a/b/c
   touch "$T/sources/hi/anfs/things/a/b/c/marker"
   touch "$T/sources/hi/anfs/things/marker"
   anfs_sources things
-  ANFS_NAME_NEST=true ANFS_RESOLVE_MARKER=marker run anfs_find things hi/a/b
+  _ANFS_NAME_NEST=true _ANFS_RESOLVE_MARKER=marker run anfs_find things hi/a/b
   [ "$status" -ne 0 ]
-  ANFS_NAME_NEST=true ANFS_RESOLVE_MARKER=marker run anfs_find things a/b/c
+  _ANFS_NAME_NEST=true _ANFS_RESOLVE_MARKER=marker run anfs_find things a/b/c
   [[ "${lines[0]}" == 0$'\t'hi$'\t'"$T/sources/hi/anfs/things/a/b/c" ]]
-  ANFS_NAME_NEST=true ANFS_RESOLVE_MARKER=marker run anfs_find things hi
+  _ANFS_NAME_NEST=true _ANFS_RESOLVE_MARKER=marker run anfs_find things hi
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = 0$'\t'hi$'\t'"$T/sources/hi/anfs/things" ]
-  ANFS_NAME_NEST=true ANFS_RESOLVE_MARKER=marker run anfs_find things mid
+  _ANFS_NAME_NEST=true _ANFS_RESOLVE_MARKER=marker run anfs_find things mid
   [ "$status" -ne 0 ]
 }
 
@@ -185,12 +185,12 @@ deps_of() { cat "$1/deps" 2>/dev/null || true; }
   res lo main/org
   touch "$T/sources/hi/anfs/things/main/tech/marker" "$T/sources/lo/anfs/things/main/org/marker" "$T/sources/lo/anfs/things/marker"
   anfs_sources things
-  ANFS_NAME_NEST=true ANFS_RESOLVE_MARKER=marker anfs_resolve things deps_of hi/main/tech
+  _ANFS_NAME_NEST=true _ANFS_RESOLVE_MARKER=marker anfs_resolve things deps_of hi/main/tech
   [ "${ANFS_ORDER[*]}" = "lo/main/org lo hi/main/tech" ]
   [ "${ANFS_ORDER_DIRS[1]}" = "$T/sources/lo/anfs/things" ]
 }
 
-@test "find: without ANFS_NAME_NEST a spec with a / is qualified, and a name is one segment" {
+@test "find: without _ANFS_NAME_NEST a spec with a / is qualified, and a name is one segment" {
   res hi git
   res lo git
   res lo a/b
@@ -208,7 +208,7 @@ deps_of() { cat "$1/deps" 2>/dev/null || true; }
   res lo base
   res lo app base
   anfs_sources things
-  ANFS_RESOLVE_LAYERS=true
+  _ANFS_RESOLVE_LAYERS=true
   anfs_resolve things deps_of lo/app
   [ "${ANFS_ORDER[*]}" = "hi/base lo/base lo/app" ]
   # source/name is that layer only
@@ -346,11 +346,11 @@ explicit_mid() {
   res hi git; res mid git; res lo git
   res mid app helper git; res mid helper
   anfs_sources things
-  ANFS_RESOLVE_LAYERS=true anfs_resolve things deps_of git
+  _ANFS_RESOLVE_LAYERS=true anfs_resolve things deps_of git
   [ "${ANFS_ORDER[*]}" = "hi/git lo/git" ]
   # by its full name: its resource, its own bare helper, and git's auto layers at or below it
   # with its own
-  ANFS_RESOLVE_LAYERS=true anfs_resolve things deps_of mid/app
+  _ANFS_RESOLVE_LAYERS=true anfs_resolve things deps_of mid/app
   [ "${ANFS_ORDER[*]}" = "mid/helper hi/git mid/git lo/git mid/app" ]
   anfs_resolve things deps_of mid/app
   [ "${ANFS_ORDER[*]}" = "mid/helper mid/git mid/app" ]
@@ -523,9 +523,9 @@ kres() {
 }
 
 @test "kinds register: the declarations are read again from ppm's list when its tracker changed" {
-  export ANFS_STATE_HOME="$T/state" PPM_STATE_HOME="$T/ppm" ANFS_DISTRO_BIN="$T/bin"
-  mkdir -p "$PPM_STATE_HOME/installed/anfs" "$ANFS_DISTRO_BIN"
-  cat > "$ANFS_DISTRO_BIN/ppm" <<'SH'
+  export ANFS_STATE_HOME="$T/state" ANFS_PPM_STATE_HOME="$T/ppm" _ANFS_DISTRO_BIN="$T/bin"
+  mkdir -p "$ANFS_PPM_STATE_HOME/installed/anfs" "$_ANFS_DISTRO_BIN"
+  cat > "$_ANFS_DISTRO_BIN/ppm" <<'SH'
 #!/usr/bin/env bash
 [ -z "${_ANFS_KINDS_BUILDING:-}" ] && exit 9
 printf '%s' '[{"package":"anfs/hrm","status":"installed","value":"[{\"name\":\"people\",\"noun\":\"person\"}]"},
@@ -533,14 +533,14 @@ printf '%s' '[{"package":"anfs/hrm","status":"installed","value":"[{\"name\":\"p
  {"package":"anfs/x","status":"missing","value":"[{\"name\":\"xs\"}]"},
  {"package":"anfs/y","status":"installed","value":"{\"name\":\"ys\",\"tool\":\"yy\",\"installed\":true,\"nested\":true,\"summary\":\"Ys: a summary\"}"}]'
 SH
-  chmod +x "$ANFS_DISTRO_BIN/ppm"
+  chmod +x "$_ANFS_DISTRO_BIN/ppm"
   # an installed package: its tracker's first link leads to its package.yml, watched
   export HOME="$T/h"
   mkdir -p "$T/src/packages/hrm/home/.config/anfs/tools/hrm" "$HOME/.config/anfs/tools/hrm"
   echo 'version: 1' > "$T/src/packages/hrm/package.yml"
   : > "$T/src/packages/hrm/home/.config/anfs/tools/hrm/hrm.env"
   ln -s "$T/src/packages/hrm/home/.config/anfs/tools/hrm/hrm.env" "$HOME/.config/anfs/tools/hrm/hrm.env"
-  printf 'files:\n  - ".config/anfs/tools/hrm/hrm.env"\n' > "$PPM_STATE_HOME/installed/anfs/hrm.yml"
+  printf 'files:\n  - ".config/anfs/tools/hrm/hrm.env"\n' > "$ANFS_PPM_STATE_HOME/installed/anfs/hrm.yml"
   anfs_kinds_load
   [ "$(grep '^#watch' "$ANFS_STATE_HOME/kinds/declared")" = "#watch $(cd -P "$T/src/packages/hrm" && pwd)/package.yml" ]
   [ "$(grep -v '^#watch' "$ANFS_STATE_HOME/kinds/declared")" = "$(printf '%s\n' "people resource person hrm person.yml package=anfs/hrm" \
@@ -549,7 +549,7 @@ SH
   [ "${ANFS_KIND_FLAGS[ys]}" = "installed nested" ] && [ "${ANFS_KIND_SUMMARY[ys]}" = "Ys: a summary" ]
   [ -z "${ANFS_KIND_CLASS[xs]:-}" ]
   # fresh: not read again (the stub would now fail)
-  printf 'touch "%s/called"; exit 1\n' "$T" > "$ANFS_DISTRO_BIN/ppm"
+  printf 'touch "%s/called"; exit 1\n' "$T" > "$_ANFS_DISTRO_BIN/ppm"
   bash -c 'source "$1/kinds.sh"; anfs_kinds_load; echo "${ANFS_KIND_CLASS[people]}"' _ "$BATS_TEST_DIRNAME/../../../distro/lib/anfs" > "$T/out"
   [ "$(cat "$T/out")" = resource ]
   [ ! -e "$T/called" ]
@@ -558,7 +558,7 @@ SH
   bash -c 'source "$1/kinds.sh"; anfs_kinds_load' _ "$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
   [ -e "$T/called" ]
   # a package installed since: read again
-  rm "$T/called"; touch "$ANFS_STATE_HOME/kinds/declared"; sleep 1; touch "$PPM_STATE_HOME/installed/anfs"
+  rm "$T/called"; touch "$ANFS_STATE_HOME/kinds/declared"; sleep 1; touch "$ANFS_PPM_STATE_HOME/installed/anfs"
   bash -c 'source "$1/kinds.sh"; anfs_kinds_load' _ "$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
   [ -e "$T/called" ]
 }
@@ -575,7 +575,7 @@ SH
     kres anfs/extensions "$k" twice
     mkdir -p "$T/sources/lo/anfs/$k/nomarker"
     anfs_kind_marker "$k"
-    ANFS_RESOLVE_MARKER="$REPLY"
+    _ANFS_RESOLVE_MARKER="$REPLY"
     anfs_sources "$k"
     # one address, whichever of the organisation's sources has it
     [ "$(anfs_id anfs/a)" = anfs/a ]
@@ -589,7 +589,7 @@ SH
     [ "$status" -ne 0 ]
     [[ "$output" == *"$(anfs_kind "$k") anfs/twice is defined by two of anfs's sources, anfs/kernel and anfs/extensions: refused"* ]]
     [ "$(anfs_list "$k" 2>/dev/null | paste -sd' ' -)" = "anfs/a anfs/b lo/b" ]
-    unset ANFS_RESOLVE_MARKER
+    unset _ANFS_RESOLVE_MARKER
   done
 }
 

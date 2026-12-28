@@ -31,7 +31,7 @@ setup() {
   export PERF_T="$BATS_TEST_TMPDIR" BENCH_FIXTURES="$BATS_TEST_TMPDIR/fixtures" ACME_START=perf_start
   acme_release 'perf: {}\n'
   HIST="$HOME/mine/releases/acme/perf.tsv"
-  export VRM_WAIT_TIMEOUT=5 VRM_WAIT_INTERVAL=1
+  export ANFS_VRM_WAIT_TIMEOUT=5 ANFS_VRM_WAIT_INTERVAL=1
 }
 teardown() { sums_server_stop; }
 

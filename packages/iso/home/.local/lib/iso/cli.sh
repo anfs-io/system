@@ -23,7 +23,7 @@ columns: iso catalog ls" \
 <id> is the newest release (found now when no iso catalog pull has), <id>@13 the
 newest 13.x, <id>@13.7.0 that one; a glob over the ids each of them
 ('fedora*'). A file that is there is left. -n says what it would download." \
-    --opt "-f --force: Download again" --opt "--arch ARCH: amd64 or arm64 (default: ISO_ARCH)" \
+    --opt "-f --force: Download again" --opt "--arch ARCH: amd64 or arm64 (default: ANFS_ISO_ARCH)" \
     --opt "-n --dry-run: Say what would be downloaded, with no page read; download nothing" \
     --arg "iso..." --changes
   cli_cmd remove "Delete ISOs from the store
@@ -35,7 +35,7 @@ own: iso catalog rm. -n says what would be deleted and changes nothing." --chang
     --opt "-n --dry-run: Say what would be deleted; change nothing" \
     --opt "-y --yes: Do not ask before deleting" --arg "stored..."
   cli_cmd path "Print a release's path in the store, there or not" \
-    --opt "--arch ARCH: amd64 or arm64 (default: ISO_ARCH)" --arg "iso" --result text
+    --opt "--arch ARCH: amd64 or arm64 (default: ANFS_ISO_ARCH)" --arg "iso" --result text
   cli_cmd prune "Delete the files in the store no entry names now
 
 Strays and outdated releases. Refused while a catalog cannot be read, or when

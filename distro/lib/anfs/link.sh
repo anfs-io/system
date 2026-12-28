@@ -17,13 +17,13 @@
 #   as it is, and `stow -D` still undoes one this made.
 # - Relative everywhere, but one rule: when the link's directory and its target share only /
 #   (a source on another volume, /Volumes/x), the link is absolute (anfs_link_text).
-# - Absolute, when the caller sets ANFS_LINK_ABSOLUTE=true (a shell variable, not exported: wsm
+# - Absolute, when the caller sets _ANFS_LINK_ABSOLUTE=true (a shell variable, not exported: wsm
 #   sets it, ppm never does): every link the plan, apply and anfs_link_one write is the target's
 #   canonical path, so a tree moved to another depth keeps its links. A relative link to the
 #   right file is then replace (rewritten absolute), as an absolute one is where relative is
 #   expected; the check marks it (_ANFS_REDO).
 # - A directory on the way that is a link is followed only when it resolves inside <to> and not
-#   into $ANFS_SOURCES_HOME: a path through a directory link (~/.local/lib/anfs) would be written
+#   into $_ANFS_SOURCES_DIR: a path through a directory link (~/.local/lib/anfs) would be written
 #   into a source's checkout, so it is a conflict (inside a directory link).
 # - Paths are compared canonical (macOS's /var is /private/var): a link's target is its directory
 #   resolved, then the link text applied without resolving, so a dangling link is judged too.
@@ -31,12 +31,12 @@
 # The plan prints one line per file, "<class><TAB><path>", plus "<TAB><detail>" for other and
 # conflict:
 #   link      nothing there: a link is made
-#   keep      a relative link to this very file (absolute with ANFS_LINK_ABSOLUTE): left as it is
-#   replace   ours to rewrite: a link into <from> (absolute, relative with ANFS_LINK_ABSOLUTE, or
-#             to another of its files, or dangling), or a dangling link into $ANFS_SOURCES_HOME (a
+#   keep      a relative link to this very file (absolute with _ANFS_LINK_ABSOLUTE): left as it is
+#   replace   ours to rewrite: a link into <from> (absolute, relative with _ANFS_LINK_ABSOLUTE, or
+#             to another of its files, or dangling), or a dangling link into $_ANFS_SOURCES_DIR (a
 #             file that moved away)
 #   skip      in the skip set, or .DS_Store (the one name the library skips by itself)
-#   other     a live link into another directory under $ANFS_SOURCES_HOME: another layer's or
+#   other     a live link into another directory under $_ANFS_SOURCES_DIR: another layer's or
 #             package's; the detail is anfs_link_owner's answer
 #   conflict  anything else: a file, a directory where a file goes, a link elsewhere, a directory
 #             on the way that is a file, a link out of <to> or a directory link into the sources
@@ -50,10 +50,10 @@
 #   anfs_unlink      <from> <to> <files-file>               remove each link that points into <from>
 #   anfs_unlink_tree <from> <to>                            the same for every file under <from>
 #   anfs_link_one    <from-file> <to-path>                  one relative link (absolute with
-#                                                           ANFS_LINK_ABSOLUTE), parents made; 1
+#                                                           _ANFS_LINK_ABSOLUTE), parents made; 1
 #                                                           when anything is at <to-path>
 #   anfs_link_owner  <path>                                 "<org>/<path in the source>" for a link into
-#                                                           $ANFS_SOURCES_HOME, else 1
+#                                                           $_ANFS_SOURCES_DIR, else 1
 #   anfs_relpath     <from-dir> <to>                        <to> relative to <from-dir> (both canonical)
 #   anfs_link_text   <link-dir> <target>                    the text of a link in <link-dir> to <target>
 #                                                           (both canonical): relative, or absolute
@@ -179,9 +179,9 @@ _anfs_link_only_root() {
 }
 
 # The form of link a tree's links take from canonical <to> to canonical <from>, into _ANFS_FORM:
-# rel (relative), any (across volumes: absolute written, either kept) or abs (ANFS_LINK_ABSOLUTE)
+# rel (relative), any (across volumes: absolute written, either kept) or abs (_ANFS_LINK_ABSOLUTE)
 _anfs_link_form() {
-  if [ "${ANFS_LINK_ABSOLUTE:-}" = true ]; then _ANFS_FORM=abs
+  if [ "${_ANFS_LINK_ABSOLUTE:-}" = true ]; then _ANFS_FORM=abs
   elif _anfs_link_only_root "$1" "$2"; then _ANFS_FORM=any
   else _ANFS_FORM=rel; fi
 }
@@ -198,16 +198,16 @@ _anfs_link_text() {
   if _anfs_link_only_root "$1" "$2"; then _ANFS_P="$2"; else _anfs_relpath "$1" "$2"; fi
 }
 
-# The canonical $ANFS_SOURCES_HOME, and the real directory of each source that is a link there (a
+# The canonical $_ANFS_SOURCES_DIR, and the real directory of each source that is a link there (a
 # local-path source, at <org>/<dir>; or one in an organisation's directory that is a link), as
 # "<org><TAB><dir>" lines. Sets _ANFS_SRC and _ANFS_SRC_LINKS.
 _anfs_link_sources() {
   local e d o
   _ANFS_SRC="" _ANFS_SRC_LINKS=""
-  [ -n "${ANFS_SOURCES_HOME:-}" ] && [ -d "$ANFS_SOURCES_HOME" ] || return 0
-  _anfs_link_canon "$ANFS_SOURCES_HOME"
+  [ -n "${_ANFS_SOURCES_DIR:-}" ] && [ -d "$_ANFS_SOURCES_DIR" ] || return 0
+  _anfs_link_canon "$_ANFS_SOURCES_DIR"
   _ANFS_SRC="$_ANFS_P"
-  for e in "$ANFS_SOURCES_HOME"/*/*; do
+  for e in "$_ANFS_SOURCES_DIR"/*/*; do
     o="${e%/*}"
     [ -L "$e" ] || [ -L "$o" ] || continue
     [ -d "$e" ] || continue
@@ -246,7 +246,7 @@ EOF
   return 1
 }
 
-# Print "<org>/<path in its source>" when <path> is a link into $ANFS_SOURCES_HOME (live or
+# Print "<org>/<path in its source>" when <path> is a link into $_ANFS_SOURCES_DIR (live or
 # dangling; a local-path source linked there too), else return 1. Who owns a file: a link into
 # <org>/packages/<p>/ is ppm's (package <org>/<p>), into <org>/spaces/ wsm's.
 anfs_link_owner() {
@@ -313,7 +313,7 @@ _anfs_link_classify() {
   _anfs_link_canon "$from"; cfrom="$_ANFS_P"
   _anfs_link_canon "$to"; cto="$_ANFS_P"
   _anfs_relpath "$cto" "$cfrom"; base="$_ANFS_P"
-  # <to> and <from> on different volumes, or ANFS_LINK_ABSOLUTE: every link is absolute
+  # <to> and <from> on different volumes, or _ANFS_LINK_ABSOLUTE: every link is absolute
   _anfs_link_form "$cto" "$cfrom"; form="$_ANFS_FORM"
   _anfs_link_sources
 
@@ -483,7 +483,7 @@ _anfs_link_flush() {
 # the links of all of them are read with the one readlink. The states are also left in the array
 # _ANFS_ST, in the same order, for a caller that wants them without a subshell; _ANFS_REDO is set
 # at the index of an ok whose form is not the one apply writes (the plan's replace): an absolute
-# link where relative is written, a relative one with ANFS_LINK_ABSOLUTE.
+# link where relative is written, a relative one with _ANFS_LINK_ABSOLUTE.
 anfs_link_check() {
   local from to tab='	' nl='
 ' cfrom cto base f d name dest text lastd up s i n=0 j form
@@ -627,7 +627,7 @@ anfs_unlink_tree() {
 }
 
 # One link: <to-path> to <from-file>, relative (anfs_link_text: absolute across volumes; the
-# canonical <from-file> itself with ANFS_LINK_ABSOLUTE), its directory made. Refuses (1, nothing made) when anything is at <to-path>, a link or a directory
+# canonical <from-file> itself with _ANFS_LINK_ABSOLUTE), its directory made. Refuses (1, nothing made) when anything is at <to-path>, a link or a directory
 # included: ln -s would put the link inside an existing directory.
 # Usage: anfs_link_one <from-file> <to-path>
 anfs_link_one() {
@@ -641,14 +641,14 @@ anfs_link_one() {
   mkdir -p -- "$d" || return 1
   d=$(cd -P -- "$d" && pwd -P) || return 1
   _anfs_link_canon "$src"; csrc="$_ANFS_P"
-  if [ "${ANFS_LINK_ABSOLUTE:-}" = true ]; then _ANFS_P="$csrc"; else _anfs_link_text "$d" "$csrc"; fi
+  if [ "${_ANFS_LINK_ABSOLUTE:-}" = true ]; then _ANFS_P="$csrc"; else _anfs_link_text "$d" "$csrc"; fi
   ln -s -- "$_ANFS_P" "$dest"
 }
 
 # --- Links out of a tree ------------------------------------------------------------------------
 #
 # A link to a path outside any tree (space.yml's and package.yml's links: {src, dest}): made with
-# anfs_link_one, so relative (absolute with ANFS_LINK_ABSOLUTE). Judged on canonical paths: a relative or an absolute link that
+# anfs_link_one, so relative (absolute with _ANFS_LINK_ABSOLUTE). Judged on canonical paths: a relative or an absolute link that
 # resolves to <src> is the same link.
 
 # The state of <link> as a link to <src>: ok (it resolves to <src>, which exists), missing (nothing

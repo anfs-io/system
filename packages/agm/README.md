@@ -17,7 +17,7 @@ agm coordinator claim|release # the coordinator of the space here, for this sess
 agm session attach <session>        # join one: anfs/marketing/2, or anfs/marketing (its coordinator's)
 agm session send <to> <text> # a message to a session (a space: its coordinator): on the bus, in at its idle
 agm session logs|wait|watch  # a session's screen; until it stops working; the lifecycle hooks from the host's events
-agm session remove <session>  # the host stops it, then every process still carrying its AGM_SESSION_NAME (a harness's own daemons, as opencode serve) is ended; so does watch at a session's exit
+agm session remove <session>  # the host stops it, then every process still carrying its ANFS_AGM_SESSION_NAME (a harness's own daemons, as opencode serve) is ended; so does watch at a session's exit
 agm hook ls|show|run         # lifecycle hooks: a space's agm.hooks, run by one runner
 agm guard ls|show|check      # the guard: a space's policy on its repos' default branches
 agm skip <reason>|ls|rm      # the person's way past it, at a terminal (never an agent's)
@@ -53,7 +53,7 @@ agm help coordinators|harnesses|hosts|guard|hooks|jobs
 - A harness or session host is a package with an adapter in `~/.local/lib/agm.d/<package>/`
   (`adapter`, `session-host`), or the package root's (`<root>/.local/lib/agm.d/<package>/`, a
   machine set up with anfs's own root) when the home has none; agm names none of them. `agm
-  installation validate` has a row for the session host in use (`AGM_SESSION_HOST`, else the
+  installation validate` has a row for the session host in use (`ANFS_AGM_SESSION_HOST`, else the
   installed one of the highest `meta.session_host.priority`): its adapter's `check` (herdr on
   Linux: linger).
 - Sessions (`agm help hosts`, lib/agm/sessions.sh): a session's name is for machines, the space's
@@ -71,7 +71,7 @@ agm help coordinators|harnesses|hosts|guard|hooks|jobs
   adapters enforce it (`adapter guard check`). `except` names the space's own repositories only
   (a child space states its own; `wsm validate` names one that is not); the level is a policy
   (`lib/anfs/policies`): a child space tightens it, never loosens it, and `agm guard show` says a
-  layer that tried. The machine's overrides (`AGM_GUARD_LEVEL`, `AGM_HOOKS=off`) are the person's
+  layer that tried. The machine's overrides (`ANFS_AGM_GUARD_LEVEL`, `ANFS_AGM_HOOKS=off`) are the person's
   escape.
 - The pause (anfs-1e99h) is the bus's: `agm dispatch pause|resume` write `dispatch.pause` in agm's KV
   bucket (`{"paused":…,"since":…,"by":…,"reason":…}`, through anfs/nats's `kv.sh`, as NATS's user
@@ -80,7 +80,7 @@ agm help coordinators|harnesses|hosts|guard|hooks|jobs
   it. Without anfs/nats here they are 69 (no bus, no anfsd to pause).
 - An upgrade (core's `anfs upgrade`, lib/agm/upgrade.sh; anfs-c1d9b): install.sh registers `agm
   __upgrade` for its callbacks. Before the upgrade's steps, dispatch is paused (unless it is
-  already) and agm waits for the runs working to end, at most `AGM_DRAIN_TIMEOUT` seconds (still
+  already) and agm waits for the runs working to end, at most `ANFS_AGM_DRAIN_TIMEOUT` seconds (still
   working: the upgrade stops before it changed anything); after, anfsd is restarted when its
   binary changed, and dispatch resumed only when that pause was the upgrade's: one you made stays.
 - The session watch is agm's own user service (anfs-1e99h Q8): install.sh writes and loads
@@ -89,8 +89,8 @@ agm help coordinators|harnesses|hosts|guard|hooks|jobs
   `AGM_WATCH_BACKOFF`'s delays (5 10 30 60 s); its output `~/.local/state/anfs/tools/agm/watch.log`
   (macOS) or the journal. `agm installation validate` has its row; `ppm remove anfs/agm` takes it
   away.
-- Settings: `~/.config/anfs/tools/agm/agm.env` (`AGM_INSTRUCTIONS`, `AGM_SESSION_HOST`, `AGM_HOOKS`, `AGM_HOOKS_OFF`, `AGM_HOOK_LIMIT`, `AGM_HOOK_TIMEOUT`, `AGM_GUARD_LEVEL`,
-  `AGM_DRAIN_TIMEOUT`); this machine's values in `agm.local.env`.
+- Settings: `~/.config/anfs/tools/agm/agm.env` (`ANFS_AGM_INSTRUCTIONS`, `ANFS_AGM_SESSION_HOST`, `ANFS_AGM_HOOKS`, `ANFS_AGM_HOOKS_OFF`, `ANFS_AGM_HOOK_LIMIT`, `ANFS_AGM_HOOK_TIMEOUT`, `ANFS_AGM_GUARD_LEVEL`,
+  `ANFS_AGM_DRAIN_TIMEOUT`); this machine's values in `agm.local.env`.
 - Interaction candidates (lib/agm/interaction.sh; core's `anfs interaction` until anfs-x11ls):
   `agm interaction create --kind relay --layers anfs,cnfs --what "..." [--why --cost --rot --link]`
   appends one line to `~/.local/state/anfs/tools/agm/interactions/<YYYY-MM>.jsonl`; `agm interaction ls`
@@ -230,7 +230,7 @@ agm sandbox remove [-n] [--job <job>]       delete the sandbox's homes
 - `remove` refuses a dirty worktree, a branch with commits not in main, and files in the job's
   directory that are in no worktree (notes, logs; not an empty directory, nor Claude Code's `.claude/.cc-writes`). `-f` lists what would be lost and asks
   (`anfs_confirm`; `-y` does not ask). It deletes each branch that is merged into main (with
-  `-f`, the others too), the directory and the job's `TMPDIR` and `PMM_SOCK_DIR`, so the next job
+  `-f`, the others too), the directory and the job's `TMPDIR` and `_PMM_SOCK_DIR`, so the next job
   of that number starts empty.
 - The number is chosen under a lock (`organizations/.numbers.lock`), so jobs made at the same
   moment get different ones.
@@ -245,8 +245,8 @@ and `run` derive from it, and core's test helpers and e2e scripts use these when
 | `ANFS_JOB_NAME` | the job's name | so a helper can tell it runs inside a job |
 | `ANFS_JOB_NUMBER` | the job's number | names that must differ per job (the harness's containers) |
 | `ROUNDTRIP_SRC_ROOT` | `<work>/<job>` | the round trips test this job's trees |
-| `PMM_SOCK_DIR` | `/tmp/pmm-job-<uid>-<n>` | never the live `/tmp/pmm-<uid>` |
-| `PMM_SSH_PORT_BASE` | `2222 + 100 × n` | two jobs' machines never want the same port |
+| `_PMM_SOCK_DIR` | `/tmp/pmm-job-<uid>-<n>` | never the live `/tmp/pmm-<uid>` |
+| `ANFS_PMM_SSH_PORT_BASE` | `2222 + 100 × n` | two jobs' machines never want the same port |
 | `TMPDIR` | `/tmp/anfs-job-<uid>-<n>` | temp homes are found and cleaned per job |
 
 - The round trips take a source the job does not hold (of `kernel`, `extensions` and `anfs`) from the installed
@@ -268,21 +268,21 @@ below it, or into the job's scratch: the XDG homes, the `ANFS_*` homes and every
 the first entry), mise's homes stay the real ones (`MISE_*_DIR`), the job's worktrees' tools
 (`distro/bin`, each `packages/*/home/.local/bin` that holds one) come first on `PATH`, `ANFS_LIB`
 is the job's library when a worktree has it, the job's variables (`agm job env`) are set, and
-`ANFS_SANDBOX=<job>` marks it for a prompt. `HOME` stays. Leaving the job restores every variable
+`ANFS_AGM_SANDBOX=<job>` marks it for a prompt. `HOME` stays. Leaving the job restores every variable
 exactly as it was (one that was unset is unset again); going into another job switches. Tools
 that read XDG for their own config (git's, gh's, nvim's) see the sandbox's empty one.
 
 It stays off, saying so in one line and which session, when an agent works in the job: an edit
-there within `AGM_JOB_AGENT_IDLE` seconds (agm's lifecycle hooks note each agent's edits and its
-start in a job: `$AGM_STATE_HOME/presence/<job>/`), or a headless session of the job's not ended.
+there within `ANFS_AGM_JOB_AGENT_IDLE` seconds (agm's lifecycle hooks note each agent's edits and its
+start in a job: `$ANFS_AGM_STATE_HOME/presence/<job>/`), or a headless session of the job's not ended.
 A session's presence ends with it: its stop (the lifecycle event a harness's adapter runs when the
 session ends: Claude Code's SessionEnd, and SubagentStop for a subagent's own) takes its notes in
 every job away, wherever its directory is, and `agm session remove` those of the session it stops
-(a headless one's, `<harness>:<last 8>`; a host's, `agm:<name>`). The `AGM_JOB_AGENT_IDLE` window
+(a headless one's, `<harness>:<last 8>`; a host's, `agm:<name>`). The `ANFS_AGM_JOB_AGENT_IDLE` window
 is only for a session that died without its stop; `agm job remove` takes the job's notes. It never runs in a shell
-that is not interactive (an agent's Bash tool, a script) nor where `AGM_AGENT` is set. Nothing is
+that is not interactive (an agent's Bash tool, a script) nor where `ANFS_ACTOR` is set. Nothing is
 written in the job's directory: what it changed is in the shell's own environment
-(`ANFS_SANDBOX_CHANGED`, `ANFS_SANDBOX_WAS_<NAME>`, `ANFS_SANDBOX_PATH`), which `agm sandbox
+(`ANFS_AGM_SANDBOX_CHANGED`, `ANFS_SANDBOX_WAS_<NAME>`, `ANFS_AGM_SANDBOX_DIR`), which `agm sandbox
 show` reads to list each change as NAME BEFORE AFTER (`--json`: `changes[]`). `agm help sandboxes`
 has the whole of it.
 
@@ -309,8 +309,8 @@ data: `ANFS_JOB=config-03 pcm list`. It says `anfs: running job <job>` once on s
 job has no copy of runs as installed (with the job's `lib/anfs` when the job has core); a job that
 does not exist is exit 64. It is read from the environment only, never a settings file. Anything
 the command changes is changed for real, so it is for trying a branch by hand, not for tests:
-`agm job run` unsets it and `agm job env` starts with `unset ANFS_JOB ANFS_JOB_SAID
-ANFS_EVENT_SPOOL`, and every test helper unsets it too. `ANFS_EVENT_SPOOL` (a run anfsd
+`agm job run` unsets it and `agm job env` starts with `unset ANFS_JOB _ANFS_JOB_SAID
+ANFS_EVENT_SPOOL_DIR`, and every test helper unsets it too. `ANFS_EVENT_SPOOL_DIR` (a run anfsd
 dispatched: its own spool) goes with it, so the tests a run starts never log into the run's spool
 as the run. The rules are core's (`lib/anfs/job.sh`; core AGENTS.md, "Running
 a job's code: ANFS_JOB").

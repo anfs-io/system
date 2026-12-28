@@ -31,12 +31,12 @@ validate() {
   [[ "$output" == *"uses variables but there is no .env.schema"* ]]
 }
 
-@test "volumes: bind under PCM_VOLUMES_HOME/<name> is fine, anything else is an error" {
+@test "volumes: bind under ANFS_PCM_VOLUMES_DIR/<name> is fine, anything else is an error" {
   define "$T/src/a/containers" vols "services:
   app:
     image: docker.io/library/alpine:3
     volumes:
-      - $PCM_VOLUMES_HOME/vols/data:/data
+      - $ANFS_PCM_VOLUMES_DIR/vols/data:/data
       - ./conf:/conf:ro
       - named:/named
       - /anon
@@ -57,7 +57,7 @@ validate() {
   db:
     image: docker.io/library/alpine:3
     volumes:
-      - $PCM_VOLUMES_HOME/pg:/var/lib/data"
+      - $ANFS_PCM_VOLUMES_DIR/pg:/var/lib/data"
   validate a/pg
   [ "$status" -eq 0 ]
 }
@@ -105,7 +105,7 @@ x-pcm:
 @test "dependencies resolve in the service's own source or a lower one, and dependents are found" {
   add_source b
   define "$T/src/b/containers" db
-  define "$PCM_CONTAINERS_HOME" db
+  define "$_PCM_CONTAINERS_DIR" db
   define "$T/src/a/containers" app 'services:
   app:
     image: docker.io/library/alpine:3
@@ -117,7 +117,7 @@ x-pcm:
   [ "$(service_dependents b/db)" = "a/app" ]
   [ -z "$(service_dependents local/db)" ]
   # a local service may depend on anything below it
-  define "$PCM_CONTAINERS_HOME" mine 'services:
+  define "$_PCM_CONTAINERS_DIR" mine 'services:
   app:
     image: docker.io/library/alpine:3
 x-pcm:
@@ -206,7 +206,7 @@ x-pcm:
     volumes:
       - ${DATA}:/data
       - ${PICKED}:/picked'
-  printf 'TAG=3\nPORT=8080\nDATA=${PCM_VOLUMES_HOME}/web/data\nPICKED=exec('"'"'./where'"'"')\n' > "$T/src/a/containers/web/.env.schema"
+  printf 'TAG=3\nPORT=8080\nDATA=${ANFS_PCM_VOLUMES_DIR}/web/data\nPICKED=exec('"'"'./where'"'"')\n' > "$T/src/a/containers/web/.env.schema"
   define "$T/src/a/containers" other 'services:
   app:
     image: docker.io/library/alpine:3
@@ -266,7 +266,7 @@ x-pcm:
   run pcm_validate installed a/web
   [ "$status" -eq 1 ]
   [[ "$output" == *"a/web"$'\t'"env"$'\t'"fail"$'\t'"env does not pass .env.schema"* ]]
-  mkdir -p "$PCM_VOLUMES_HOME/web"
+  mkdir -p "$ANFS_PCM_VOLUMES_DIR/web"
   run pcm_validate installed
   [[ "$output" == *"a/web"$'\t'"env"$'\t'"fail"* ]]
 }

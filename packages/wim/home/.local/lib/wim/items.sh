@@ -413,13 +413,13 @@ _wim_list_up() {
   chain=("${WM_LARGS[*]}")
   rows=$(_wim_rows; cat -- "$REPLY")
   local json
-  json=$(dsm store show ${WM_SID:+--repo "$WM_SID"} --json 2>/dev/null) || json='{}'
+  json=$(dsm store show ${_WM_SID:+--repo "$_WM_SID"} --json 2>/dev/null) || json='{}'
   while IFS= read -r sid; do
     [[ -n "$sid" ]] || continue
     k=$(( k + 1 ))
     rows+=$'\n'$(WM_LARGS=(--repo "$sid") WM_SARGS=(--repo "$sid") WM_LOADED="" WM_STORE_DONE="" WM_KNOWN_VER="" WM_KNOWN_SRC=""; _wim_rows; cat -- "$REPLY")
   done < <(jq -r '(.above // [])[] | .source_id // empty' <<< "$json")
-  if [[ -z "${CLI_COLUMNS:-}" ]] && ! anfs_json_on && [[ "${ANFS_TABLE:-}" != json ]]; then
+  if [[ -z "${CLI_COLUMNS:-}" ]] && ! anfs_json_on && [[ "${_ANFS_TABLE:-}" != json ]]; then
     CLI_COLUMNS="id,store,kind,state,progress,unit,title"
   fi
   _wim_tmpdir
@@ -443,7 +443,7 @@ _wim_list_rows() {
       "${I_PATH[$id]}" "${I_NEEDS[$id]}" "${B_NEEDS[$id]:-}" "${B_NEEDS_AT[$id]:-}" "${I_AFTER[$id]}" "${BLOCKS[$id]:-}" \
       "${I_ALIAS[$id]}" "${I_CREATED[$id]}" "${I_CLOSED[$id]}" "${I_PRIORITY[$id]}" "${I_ASSIGNEE[$id]}" \
       "${I_TAGS[$id]}" "${I_REPOS[$id]}" "${PG_MERGED[$id]:-0}" "${PG_OPEN[$id]:-0}" "${PG_BRANCH[$id]:-}" \
-      "$REPLY" "${B_DONE[$id]:-}" "${B_TOTAL[$id]:-}" "${I_URL[$id]}" "${WM_RSTORE:-}" \
+      "$REPLY" "${B_DONE[$id]:-}" "${B_TOTAL[$id]:-}" "${I_URL[$id]}" "${_WM_RSTORE:-}" \
       "${DV_BLOCKED[$id]}" "${DV_BY[$id]}" "${DV_DEPTH[$id]}" "${DV_UNBLOCKS[$id]}" "${I_BLOB[$id]:-}"
   done
 }
@@ -488,7 +488,7 @@ _wim_cmd_show() {
     item) url="${I_URL[$id]}" ;;
   esac
   if [[ "${CLI_OPT[url]:-false}" == true ]]; then
-    [[ -n "$url" ]] || anfs_fail_next 69 "dsm config update DSM_UI_URL=<the ui's address>" "no ui address here: DSM_UI_URL is empty"
+    [[ -n "$url" ]] || anfs_fail_next 69 "dsm config update ANFS_DSM_UI_URL=<the ui's address>" "no ui address here: ANFS_DSM_UI_URL is empty"
     printf '%s\n' "$url"
     return 0
   fi

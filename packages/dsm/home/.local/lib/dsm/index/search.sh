@@ -268,7 +268,7 @@ _sr_cmd() {
     _sr_mq "$t"
     [[ -z "$REPLY" ]] || { _idx_q "$REPLY"; SR_MQS[$t]="$REPLY"; }
   done
-  ANFS_TABLE_EMPTY="nothing matches"
+  _ANFS_TABLE_EMPTY="nothing matches"
   [[ ${#SR_MQS[@]} -gt 0 ]] || { printf '' | anfs_table; return 0; }
   _fmt_source "${CLI_OPT[source]:-}"
   _fmt_require_v2
@@ -294,7 +294,7 @@ _sr_cmd() {
     if [[ ${#dbs[@]} -gt 0 ]]; then schema="s${#dbs[@]}"; fi
     dbs+=("$IDX_DB")
     _idx_q "$FMT_SRC/"; src="$REPLY"
-    if [[ -n "${DSM_UI_URL:-}" ]]; then
+    if [[ -n "${ANFS_DSM_UI_URL:-}" ]]; then
       _fmt_ui_base "$j"; q=""; _idx_q "$REPLY"; bq="$REPLY"
       _idx_q "$q"; qq="$REPLY"
     else
@@ -315,9 +315,9 @@ _sr_cmd() {
   local where page="" lim="" off="" extra="" more="0" total=""
   IDX_BIND=()
   _sr_filter_sql; where="$REPLY"
-  ANFS_LIST_ORDER=""
+  _ANFS_LIST_ORDER=""
   if ! $SR_BASHF && anfs_list_paging; then
-    ANFS_LIST_ORDER=rank
+    _ANFS_LIST_ORDER=rank
     if [[ -n "${CLI_AFTER:-}" ]]; then
       local -a cb=()
       anfs_list_cursor_read
@@ -551,7 +551,7 @@ _sr_grep_cmd() {
   rg+=(-S)
   _sr_types; SR_WANT=" $REPLY "
   SR_WANT="${SR_WANT/ commit / }" SR_WANT="${SR_WANT/ event / }"
-  ANFS_TABLE_EMPTY="nothing matches"
+  _ANFS_TABLE_EMPTY="nothing matches"
   [[ -n "${SR_WANT// /}" ]] || { printf '' | anfs_table; return 0; }
   _fmt_source "${CLI_OPT[source]:-}"
   _fmt_require_v2
@@ -567,7 +567,7 @@ _sr_grep_cmd() {
         _rec_in_store "$FMT_SRC" || continue
       fi
       local base="" q="" label="" sid=""
-      if [[ -n "${DSM_UI_URL:-}" ]]; then
+      if [[ -n "${ANFS_DSM_UI_URL:-}" ]]; then
         _fmt_ui_base "$j"; base="$REPLY"
       fi
       [[ -z "$j" ]] || label="${P_NAME[$j]}" sid="${P_STORE[$j]}"

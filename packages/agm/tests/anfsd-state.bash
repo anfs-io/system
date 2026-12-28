@@ -1,5 +1,5 @@
 # anfsd's state as agm reads it (anfs-1e99h Q7): the copy agm's watch keeps of anfsd's keys
-# ($AGM_STATE_HOME/anfsd/<key>, the host's token out), made here from fixture directories shaped as
+# ($ANFS_AGM_STATE_HOME/anfsd/<key>, the host's token out), made here from fixture directories shaped as
 # anfsd leaves them, the way anfsd publishes them (runtime's internal/land, state.go): a test
 # writes $ST/runs/<id>/ and $ST/approvals/<id>/ and calls published (the wrappers do) before agm
 # reads. Never anfsd's own code: its rules are runtime's tests'; this is their fixture.
@@ -97,7 +97,7 @@ _published_unhandled() {
   printf '{"runs":[%s]}\n' "$json"
 }
 
-# A fake bus for agm's requests (kv.sh's nats CLI, ANFS_KV_NATS: never this machine's NATS): a
+# A fake bus for agm's requests (kv.sh's nats CLI, _ANFS_NATS_KV: never this machine's NATS): a
 # key is a file, $KV/<bucket>/<key>; put, get --raw, del and ls answer from them, each call in
 # $KV/calls. Usage: kv_fake (after HOME and T)
 kv_fake() {
@@ -121,5 +121,5 @@ case "$2" in
 esac
 SH
   chmod +x "$T/nats"
-  export ANFS_KV_NATS="$T/nats" KV ANFS_HOST=testhost
+  export _ANFS_NATS_KV="$T/nats" KV ANFS_HOST=testhost
 }

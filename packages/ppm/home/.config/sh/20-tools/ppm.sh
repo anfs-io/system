@@ -25,7 +25,7 @@ ppm() {
 # ~/.bashrc again (only function definitions, aliases and `complete`s; anfs_complete does not
 # source a completion twice).
 _ppm_shell_reload() {
-  case "${ANFS_SHELL:-}" in
+  case "${ANFS_CLI_SHELL:-}" in
     zsh) command -v zsrc >/dev/null 2>&1 && zsrc ;;
     bash) [ -r "$HOME/.bashrc" ] && . "$HOME/.bashrc" ;;
   esac

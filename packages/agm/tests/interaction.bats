@@ -5,8 +5,8 @@
 # Run: bats packages/agm/tests/interaction.bats </dev/null
 
 bats_require_minimum_version 1.5.0
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
 
 setup() {
   PKGS="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
@@ -42,7 +42,7 @@ t() {
   local -a vars=()
   while [[ "${1:-}" == *=* ]]; do vars+=("$1"); shift; done
   cd "${CWD:-$HOME}"
-  run --separate-stderr env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:$HOME/.local/bin:$SYSPATH" TMPDIR="$T" \
+  run --separate-stderr env -i _ANFS_MACHINE_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:$HOME/.local/bin:$SYSPATH" TMPDIR="$T" \
     XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$STATE" \
     XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run" \
     ANFS_LOG=off ANFS_EVENT_LOG=off USER=tester "${vars[@]}" agm "$@"
@@ -62,7 +62,7 @@ note() {
 }
 
 @test "anfs interaction is gone: an unknown command (anfs-x11ls)" {
-  run --separate-stderr env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="$ANFS_LIB" HOME="$HOME" PATH="$HOME/.local/bin:$SYSPATH" \
+  run --separate-stderr env -i _ANFS_MACHINE_DEFAULT= ANFS_LIB="$ANFS_LIB" HOME="$HOME" PATH="$HOME/.local/bin:$SYSPATH" \
     XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$STATE" XDG_CACHE_HOME="$HOME/.cache" \
     ANFS_LOG=off ANFS_EVENT_LOG=off anfs interaction ls
   [ "$status" -eq 64 ]
@@ -151,7 +151,7 @@ EOF
 not json
 {"at":"2026-10-23T09:00:00.000Z","id":"c","space":"abcdefgh23","kind":"workaround","layers":["cnfs"],"what":"a profile","rot":"low"}
 EOF
-  t ANFS_TABLE=aligned interaction ls
+  t _ANFS_TABLE=aligned interaction ls
   [ "$status" -eq 0 ]
   [[ "${lines[0]}" == "INTERACTION"*"SPACE"*"KIND"*"LAYERS"*"ROT"*"WHAT" ]]
   [[ "${lines[1]}" == "2026-09-30T10:00:00Z"*"machine"*"ask"*"anfs cnfs"*"-"*"old one" ]]
@@ -160,13 +160,13 @@ EOF
   [ "${lines[4]}" = "3 candidates" ]
   t interaction ls
   [ "${#lines[@]}" -eq 3 ] && [[ "$output" != *candidates* ]]
-  t ANFS_TABLE=aligned interaction ls --since 2026-10-01 --layers=cnfs
+  t _ANFS_TABLE=aligned interaction ls --since 2026-10-01 --layers=cnfs
   [ "${#lines[@]}" -eq 3 ] && [[ "${lines[1]}" == *"a profile" ]] && [ "${lines[2]}" = "1 candidate" ]
   t interaction ls --kind=relay
   [ "${#lines[@]}" -eq 1 ] && [[ "$output" == *"relays"* ]]
   t interaction ls --layers acme
   [ -z "$output" ]
-  t ANFS_TABLE=aligned interaction ls --kind=ask,dialogue,workaround,other --sort=-at
+  t _ANFS_TABLE=aligned interaction ls --kind=ask,dialogue,workaround,other --sort=-at
   [[ "${lines[1]}" == *"a profile" ]] && [ "${lines[3]}" = "2 candidates" ]
   # the options of their own are the standard flags now
   t interaction ls --layer cnfs

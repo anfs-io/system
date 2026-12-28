@@ -70,7 +70,7 @@ With anfsd's webhook receiver on, a new error and a slow or failing page also ar
 where agents and rules can see them:
 
 ```sh
-echo 'ANFSD_HOOKS_PORT=4319' >> ~/.config/anfs/tools/anfsd/anfsd.local.env
+echo 'ANFS_ANFSD_HOOKS_PORT=4319' >> ~/.config/anfs/tools/anfsd/anfsd.local.env
 anfs bus restart
 pcm up telemetry          # its alert rules turn on by themselves once there is a receiver
 pcm bind glitchtip --as anfs/ui project=anfs-ui org=anfs platform=ruby-rack webhook=anfsd

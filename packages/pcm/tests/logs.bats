@@ -10,7 +10,7 @@ load helper
 setup() {
   pcm_setup
   add_source a
-  PCM_ATTACHED_SERVICES=""
+  ANFS_PCM_ATTACHED_SERVICES=""
   CALLS="$T/podman.calls" COMPOSE_LOG="$T/compose.log"
   export COMPOSE_LOG
   : > "$CALLS"
@@ -49,7 +49,7 @@ podman() {
   [ "$status" -eq 0 ]
   [ "$(wc -l < "$COMPOSE_LOG")" -eq 1 ]
   line=$(cat "$COMPOSE_LOG")
-  [[ "$line" == "-p app -f $T/src/a/containers/app/compose.yml -f $PCM_CACHE_HOME/app.override.yml logs" ]]
+  [[ "$line" == "-p app -f $T/src/a/containers/app/compose.yml -f $ANFS_PCM_CACHE_HOME/app.override.yml logs" ]]
 }
 
 @test "-s NAME: that compose service's" {
@@ -114,15 +114,15 @@ podman() {
   local home="$T/home"
   mkdir -p "$home/.local/lib" "$T/path"
   export ANFS_LIB="$(cd "$ANFS_LIB" && pwd)"
-  define "$PCM_CONTAINERS_HOME" ui
+  define "$_PCM_CONTAINERS_DIR" ui
   printf '#!/usr/bin/env bash\ncase "$1" in ps) echo ui_app_1 ;; inspect) echo local/ui ;; esac\n' > "$T/path/podman"
   chmod +x "$T/path/podman"
-  run env -i ANFS_LIB="${ANFS_LIB:-}" HOME="$home" PATH="$T/path:$PATH" PCM_LIB_DIR="$PCM_LIB_DIR" ANFS_LOG=off \
-    PCM_CONFIG_HOME="$PCM_CONFIG_HOME" PCM_CONTAINERS_HOME="$PCM_CONTAINERS_HOME" \
-    PCM_CACHE_HOME="$PCM_CACHE_HOME" PCM_STATE_HOME="$PCM_STATE_HOME" PCM_DATA_HOME="$PCM_DATA_HOME" \
+  run env -i ANFS_LIB="${ANFS_LIB:-}" HOME="$home" PATH="$T/path:$PATH" ANFS_PCM_LIB_HOME="$ANFS_PCM_LIB_HOME" ANFS_LOG=off \
+    ANFS_PCM_CONFIG_HOME="$ANFS_PCM_CONFIG_HOME" _PCM_CONTAINERS_DIR="$_PCM_CONTAINERS_DIR" \
+    ANFS_PCM_CACHE_HOME="$ANFS_PCM_CACHE_HOME" ANFS_PCM_STATE_HOME="$ANFS_PCM_STATE_HOME" ANFS_PCM_DATA_HOME="$ANFS_PCM_DATA_HOME" \
     ANFS_CONFIG_HOME="$ANFS_CONFIG_HOME" ANFS_DATA_HOME="$ANFS_DATA_HOME" ANFS_CACHE_HOME="$ANFS_CACHE_HOME" \
-    PCM_COMPOSE="$T/bin/compose" COMPOSE_LOG="$COMPOSE_LOG" \
+    ANFS_PCM_COMPOSE="$T/bin/compose" COMPOSE_LOG="$COMPOSE_LOG" \
     bash -c "'$PCM_PKG/home/.local/bin/pcm' logs ui --tail 5" </dev/null
   [ "$status" -eq 0 ]
-  [[ "$(cat "$COMPOSE_LOG")" == "-p ui -f $PCM_CONTAINERS_HOME/ui/compose.yml -f $PCM_CACHE_HOME/ui.override.yml logs --tail 5" ]]
+  [[ "$(cat "$COMPOSE_LOG")" == "-p ui -f $_PCM_CONTAINERS_DIR/ui/compose.yml -f $ANFS_PCM_CACHE_HOME/ui.override.yml logs --tail 5" ]]
 }

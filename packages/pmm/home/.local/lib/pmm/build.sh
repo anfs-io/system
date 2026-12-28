@@ -127,8 +127,8 @@ _build_cleanup() {
 cmd_image_build() {
   local force=${CLI_OPT[force]:-false} arch="${CLI_OPT[arch]:-}" console=${CLI_OPT[console]:-false}
   local test=${CLI_OPT[test]:-false} arg
-  PMM_IMAGE_VERBOSE=${CLI_OPT[verbose]:-false}
-  ! anfs_verbose || PMM_IMAGE_VERBOSE=true
+  ANFS_PMM_IMAGE_VERBOSE=${CLI_OPT[verbose]:-false}
+  ! anfs_verbose || ANFS_PMM_IMAGE_VERBOSE=true
   local -a specs=("$@")
   local id a
   ! plan_dry || plan_head "$(plan_cmd "$@")"
@@ -203,10 +203,10 @@ _build_qemu() {
   mem=$(img_setting "$id" .build.memory 2048)
   size=$(img_setting "$id" .build.disk 20G)
   dir=$(meta_dir "$bname" "$arch")
-  logs="$PMM_STATE_HOME/logs/$bname-$arch"
-  mkdir -p "$dir" "$logs" "$PMM_STATE_HOME/build"
+  logs="$ANFS_PMM_STATE_HOME/logs/$bname-$arch"
+  mkdir -p "$dir" "$logs" "$ANFS_PMM_STATE_HOME/build"
 
-  BUILD_W="$PMM_STATE_HOME/build/$bname-$arch"
+  BUILD_W="$ANFS_PMM_STATE_HOME/build/$bname-$arch"
   if [[ -f "$BUILD_W/pid" ]] && pid_alive "$(cat "$BUILD_W/pid")"; then
     BUILD_W=""
     die "$id ($arch) is already being built"
@@ -247,7 +247,7 @@ _build_qemu() {
     qemu_argv "$arch" "$cpus" "$mem" "$BUILD_PART" "$vars" "$port"
     qemu_argv_cd "$piso"
     qemu_argv_io "$console" "$logs/install.log" "$sock"
-    timeout=$(img_get "$id" .timeouts.install "$PMM_IMAGE_INSTALL_TIMEOUT")
+    timeout=$(img_get "$id" .timeouts.install "$ANFS_PMM_IMAGE_INSTALL_TIMEOUT")
     echo "Installing proxmox ($(qemu_accel "$arch")); log: $(tilde "$logs/install.log")"
     "${QEMU_ARGV[@]}" &
     BUILD_PID=$!
@@ -278,7 +278,7 @@ _build_qemu() {
     qemu_argv "$arch" "$cpus" "$mem" "$BUILD_PART" "$vars" "$port"
     qemu_argv_installer "$iso" "$BUILD_W/$INST_KERNEL" "$BUILD_W/initrd" "$(installer_append "$distro" "$arch" "$iso")"
     qemu_argv_io "$console" "$logs/install.log" "$sock"
-    timeout=$(img_get "$id" .timeouts.install "$PMM_IMAGE_INSTALL_TIMEOUT")
+    timeout=$(img_get "$id" .timeouts.install "$ANFS_PMM_IMAGE_INSTALL_TIMEOUT")
     echo "Installing $distro ($(qemu_accel "$arch")); log: $(tilde "$logs/install.log")"
     "${QEMU_ARGV[@]}" &
     BUILD_PID=$!
@@ -318,7 +318,7 @@ _build_qemu() {
     BUILD_PID=$!
     echo "$BUILD_PID" > "$BUILD_W/pid"
     echo "Booting; waiting for ssh"
-    wait_ssh "$sshkey" "$port" "$user" "$(img_get "$id" .timeouts.ssh "$PMM_IMAGE_SSH_TIMEOUT")" "$BUILD_PID" ||
+    wait_ssh "$sshkey" "$port" "$user" "$(img_get "$id" .timeouts.ssh "$ANFS_PMM_IMAGE_SSH_TIMEOUT")" "$BUILD_PID" ||
       die "no ssh; see $(tilde "$logs/boot.log")"
 
     # From here to the shutdown the guest is reached the way a provisioner reaches it
@@ -361,7 +361,7 @@ _provision() {
   start=$(date +%s)
   printf '  %s' "$label"
   echo "== $label" >> "$log"
-  if [[ "${PMM_IMAGE_VERBOSE:-false}" == true ]]; then
+  if [[ "${ANFS_PMM_IMAGE_VERBOSE:-false}" == true ]]; then
     echo
     set +e; "$@" | tee -a "$log"; rc=${PIPESTATUS[0]}; set -e
   else
@@ -372,7 +372,7 @@ _provision() {
     tail -n 10 "$log" | sed 's/^/    /' >&2
     die "$label failed; the whole output is in $(tilde "$log")"
   fi
-  [[ "${PMM_IMAGE_VERBOSE:-false}" == true ]] || echo " ($(( $(date +%s) - start ))s)"
+  [[ "${ANFS_PMM_IMAGE_VERBOSE:-false}" == true ]] || echo " ($(( $(date +%s) - start ))s)"
 }
 
 # Wait for the installer VM to power off; progress every minute. 124 on timeout.
@@ -389,7 +389,7 @@ _wait_installer() {
     fi
     if [[ "$console" != true ]] && (( elapsed - last >= 60 )); then
       last=$elapsed
-      if [[ "${PMM_IMAGE_VERBOSE:-false}" == true ]]; then
+      if [[ "${ANFS_PMM_IMAGE_VERBOSE:-false}" == true ]]; then
         # -v: the end of the log too; the installer draws with cursor movements: each escape
         # sequence starts a new line
         (( elapsed > 0 )) && echo "  installing, $((elapsed / 60))m: $(tail -c 4000 "$log" 2>/dev/null | tr '\033\r' '\n\n' |

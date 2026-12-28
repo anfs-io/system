@@ -303,7 +303,7 @@ _nt_uptake() {
 _nt_rows() {
   local today base="" q=""
   _nt_today; today="$REPLY"
-  if [[ -n "${DSM_UI_URL:-}" ]]; then
+  if [[ -n "${ANFS_DSM_UI_URL:-}" ]]; then
     _fmt_ui_base "${NT_RI:-}"; base="$REPLY"
   fi
   NT_ROWS=$(jq -c --arg as "$NT_AS" --argjson t "$NT_TREE" --arg today "$today" --argjson qa "$NT_QA" \
@@ -334,7 +334,7 @@ _nt_find() {
 
 # --- Writing --------------------------------------------------------------------------------------
 
-# Who: the agent (DSM_AGENT), else the person
+# Who: the agent (ANFS_ACTOR), else the person
 _nt_by() { _dsm_actor; }
 
 # <json> as YAML under <head> into <file>, its keys with no value left out
@@ -348,9 +348,9 @@ _nt_write() {
 
 # The register's lock (a notice's writes, one at a time)
 _nt_lock() {
-  NT_LOCK="$DSM_STATE_HOME/locks/notice-$1"
+  NT_LOCK="$ANFS_DSM_STATE_HOME/locks/notice-$1"
   mkdir -p -- "${NT_LOCK%/*}"
-  anfs_lock "$NT_LOCK" 100 || anfs_fail 1 "notice $1 is being written (${ANFS_LOCK_WHY:-locked}): try again"
+  anfs_lock "$NT_LOCK" 100 || anfs_fail 1 "notice $1 is being written (${_ANFS_LOCK_WHY:-locked}): try again"
 }
 _nt_unlock() { [[ -z "${NT_LOCK:-}" ]] || anfs_unlock "$NT_LOCK"; NT_LOCK=""; }
 
@@ -463,7 +463,8 @@ _nt_cmd_post() {
   local -a paths=("$file")
   # the responses' sidecar: a question per Responsible and Consulted space (Q&A's shape)
   if [[ -n "$resp$cons" ]]; then
-    local session="${DSM_SESSION:-}" qhead
+    local session qhead
+    anfs_actor_agent || true; session="$_ANFS_ACTOR_NAME"
     qa=$(jq -nc --arg id "$id" --argjson r "$jr" --argjson c "$jc" --arg by "$by" --arg at "$at" --arg session "$session" '
       ([$r[] | {space: ., role: "responsible", prompt: "**\(.)** (Responsible): acknowledge this notice, and act on it through an item of yours whose refs: names \($id). A note is a comment."}]
        + [$c[] | {space: ., role: "consulted", prompt: "**\(.)** (Consulted): acknowledge this notice. A note is your comment on it."}]) as $qs
@@ -496,7 +497,7 @@ _nt_cmd_list() {
   _nt_open true
   rows="$NT_ROWS"
   [[ "${CLI_OPT[in-force]:-false}" != true ]] || rows=$(jq -c 'map(select(.in_force))' <<< "$rows")
-  ANFS_TABLE_EMPTY="no notices${CLI_OPT[in-force]:+ in force} in the register ${P_NAME[$NT_RI]}"
+  _ANFS_TABLE_EMPTY="no notices${CLI_OPT[in-force]:+ in force} in the register ${P_NAME[$NT_RI]}"
   jq -r --arg us "$US" '.[] | [.id, .state, .date, .poster, (.role // ""), (.status // ""), (.title | gsub("\n"; " ")),
       (.summary // "" | gsub("\n"; " ")), (.posted_at // ""), (.audience | join(" ")), (.responsible | join(" ")),
       (.consulted | join(" ")), (.informed | join(" ")), (.comment_by // ""), (.expires // ""), (.supersedes // ""),

@@ -519,7 +519,7 @@ Agents find standards by `dsm doc list --type standard`.
 
 #### 2.9.7 Links to the ui
 
-When `DSM_UI_URL` is set (dsm's settings: the anfs ui's base URL on this machine), dsm prints a
+When `ANFS_DSM_UI_URL` is set (dsm's settings: the anfs ui's base URL on this machine), dsm prints a
 record's page in the ui: `dsm record create` (so `wim create`), `doc create` and `doc create
 --attach` after the path, `dsm show <ref> --url` alone, and every `--json` of `list`, `show`, `doc
 list`, `record create` (and wim's `list`, `show`, `unit list`) as `url` (null when the setting is
@@ -557,8 +557,8 @@ type: qa
 item: anfs-7k3q
 rounds:                        # one per dsm ask, oldest first; round: its place, from 1
   - round: 1
-    asked_by: {harness: <name>, session: <id>}   # DSM_AGENT (else human:<user>); the session:
-    asked_at: "2026-12-19T14:00:00+08:00"             # DSM_SESSION (none: no session:)
+    asked_by: {harness: <name>, session: <id>}   # ANFS_ACTOR (else human:<user>); the session:
+    asked_at: "2026-12-19T14:00:00+08:00"             # ANFS_ACTOR (none: no session:)
     questions:
       - id: Q1                 # Q<n>, unique in the file, numbered on across rounds, never reused
         prompt: Ship it behind a flag?    # markdown
@@ -670,7 +670,7 @@ title: Brand guideline v2
 summary: Use the new logo from 1 February.   # markdown
 poster: org/marketing       # the posting space (Accountable)
 posted_at: "2027-01-05T20:00:00+08:00"
-posted_by: human:rj         # DSM_AGENT, else human:<user>
+posted_by: human:rj         # ANFS_ACTOR, else human:<user>
 state: proposed                # as written: proposed | final | withdrawn
 document: {store: m1m2m3m4m5, id: mkt-br4n}  # MAY: the canonical document (2.11)
 audience: all                  # all (the default), or a list of spaces

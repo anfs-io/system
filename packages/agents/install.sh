@@ -19,7 +19,7 @@ _agents_record_old() {
 }
 
 # The agents layer's setup file, into REPLY: beside the anfs, ppm and stm this ppm runs with
-_agents_file() { REPLY="${ANFS_DISTRO_BIN%/bin}/share/anfs/setup.d/agents.yml"; }
+_agents_file() { REPLY="${_ANFS_DISTRO_BIN%/bin}/share/anfs/setup.d/agents.yml"; }
 
 # The lines of what <file> names that is not there yet: "<kind> <name>". This package itself (the
 # agents door's setup file names it too, anfs-0ha10) is never one: it is being installed
@@ -52,7 +52,7 @@ _agents_record() {
 install_check() {
   local f kind name
   _agents_file; f="$REPLY"
-  [[ -f "$f" ]] || f="$ANFS_CORE_DIR/distro/share/anfs/setup.d/agents.yml"
+  [[ -f "$f" ]] || f="$_ANFS_CORE_DIR/distro/share/anfs/setup.d/agents.yml"
   [[ -f "$f" ]] || { echo "the agents layer's setup: what the anfs-agents formula's setup file names"; return 0; }
   while read -r kind name; do
     case "$kind" in
@@ -74,10 +74,10 @@ post_install() {
     _agents_there "$kind" "$name" && continue
     case "$kind" in
       stack)
-        "$ANFS_DISTRO_BIN/stm" install "$name" -y </dev/null ||
+        "$_ANFS_DISTRO_BIN/stm" install "$name" -y </dev/null ||
           { ppm_fail "anfs/agents: stm install $name failed (above)"; return 1; } ;;
       package)
-        "$ANFS_DISTRO_BIN/ppm" install -y "$name" </dev/null ||
+        "$_ANFS_DISTRO_BIN/ppm" install -y "$name" </dev/null ||
           { ppm_fail "anfs/agents: ppm install $name failed (above)"; return 1; } ;;
     esac
     _agents_record "$kind" "$name"
@@ -108,8 +108,8 @@ pre_remove() {
     [[ -n "$name" ]] || continue
     _agents_there "$kind" "$name" || continue
     case "$kind" in
-      stack) "$ANFS_DISTRO_BIN/stm" remove "$name" "${yes[@]}" || rc=1 ;;
-      package) "$ANFS_DISTRO_BIN/ppm" remove "${yes[@]}" "$name" || rc=1 ;;
+      stack) "$_ANFS_DISTRO_BIN/stm" remove "$name" "${yes[@]}" || rc=1 ;;
+      package) "$_ANFS_DISTRO_BIN/ppm" remove "${yes[@]}" "$name" || rc=1 ;;
     esac
   done < <(awk '{ l[NR] = $0 } END { for (i = NR; i > 0; i--) print l[i] }' "$AGENTS_RECORD")
   if (( rc != 0 )); then

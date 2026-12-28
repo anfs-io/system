@@ -12,8 +12,8 @@
 
 load helper
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
 
 setup() {
   local pkgs t core
@@ -22,7 +22,7 @@ setup() {
   PKGS="$pkgs"
   LIB="$pkgs/../distro/lib/anfs"
   # core's directory is that checkout (no source core in the temp HOME): its shipped columns.yml
-  export ANFS_CORE_DIR="$core"
+  export _ANFS_CORE_DIR="$core"
   ANFS="$pkgs/../distro/bin/anfs"
   PPM="$pkgs/../distro/bin/ppm"
   T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
@@ -57,11 +57,11 @@ setup() {
 
 # A command of this clone in a clean environment: the temp HOME, every XDG directory in it
 run_env() {
-  env -i ANFS_MACHINE_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$HOME/.local/bin:$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER=tester \
+  env -i _ANFS_MACHINE_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$HOME/.local/bin:$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" USER=tester \
     TMPDIR="$T/tmp" LANG=en_US.UTF-8 COLUMNS=80 TERM=dumb \
     XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" \
     XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run" \
-    ANFS_LOG=off ANFS_EVENT_LOG=off ANFS_CORE_DIR="$ANFS_CORE_DIR" ${ENV_EXTRA:-} "$@" </dev/null
+    ANFS_LOG=off ANFS_EVENT_LOG=off _ANFS_CORE_DIR="$_ANFS_CORE_DIR" ${ENV_EXTRA:-} "$@" </dev/null
 }
 anfs() { run_env "$ANFS" "$@"; }
 ppm() { run_env "$PPM" "$@"; }
@@ -299,7 +299,7 @@ rows() { awk -F'\t' -v s="$1" '$3 == s { t = $1; sub(/.*\//, "", t); print t " "
   run anfs tool new locker
   local b="$SRC/packages/locker/home/.local/bin/locker"
   # a stack tool's shape: record.sh sourced, the run lock taken, no by: and no --by
-  sed -i.bak 's/^cli_dispatch "\$@"$/source "$ANFS_LIB_DIR\/record.sh"\n_lock() { anfs_record_lock "$HOME\/run.lock" \&\& anfs_record_unlock "$HOME\/run.lock"; }\ncli_dispatch "$@"/' "$b"
+  sed -i.bak 's/^cli_dispatch "\$@"$/source "$_ANFS_LIB_DIR\/record.sh"\n_lock() { anfs_record_lock "$HOME\/run.lock" \&\& anfs_record_unlock "$HOME\/run.lock"; }\ncli_dispatch "$@"/' "$b"
   rm -f "$b.bak"
   grep -q 'record.sh' "$b"
   run anfs tool validate "$SRC/packages/locker"
@@ -348,7 +348,7 @@ rows() { awk -F'\t' -v s="$1" '$3 == s { t = $1; sub(/.*\//, "", t); print t " "
 
 @test "validate: anfs.min: above the anfs it is developed against warns; at or below is ok; none, no row" {
   local have
-  have=$(sed -n 's/^version: *//p' "$ANFS_CORE_DIR/releases/anfs/release.yml")
+  have=$(sed -n 's/^version: *//p' "$_ANFS_CORE_DIR/releases/anfs/release.yml")
   mkdir -p "$SRC/packages/needs/tests"
   touch "$SRC/packages/needs/tests/needs.bats"
   printf 'version: 0.1.0\ndescription: "needs: a package"\nmeta: {anfs: {min: 999.0.0}}\n' > "$SRC/packages/needs/package.yml"

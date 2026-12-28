@@ -439,7 +439,7 @@ resources:                        # the resources it installed (the key's name i
 - The record is deleted at the end of a remove; when a tool fails it is kept, to remove again.
 - **A record from before claims** (no `claims: true`) is migrated once, at the next `stm install`
   or `stm remove` (`_stack_migrate`): each package and skill it holds that is still there is
-  claimed by the stack in its tool (`before: false`: the stack's claim alone, `PPM_MISSING_BY=none
+  claimed by the stack in its tool (`before: false`: the stack's claim alone, `_PPM_MISSING_BY=none
   ppm install -y --by stack:<id> --if-missing ...`, so `stm remove` still removes it; `before:
   true`: the person's claim kept, ppm's `manual` for a tracker with no `by:`, `psm install` by hand
   too; then `psm remove -y --by stack ...` drops psm 0.2's bare `stack` claim). Then
@@ -456,13 +456,13 @@ catalog/05-records). The tools share how they write one, not its layout:
 | Tool | Its record of what is installed | Who asked (`by:`) |
 | --- | --- | --- |
 | ppm | a tracker per package layer, `~/.local/state/anfs/tools/ppm/installed/<source>/<pkg>.yml` (`version`, `installed_at`, `by`, `config_only`, `files`, `links`, `installed_deps`, `upgraded`) | yes |
-| psm | one file, `$PSM_STATE_HOME/skills.yml`, an entry per address (psm: skills, above) | yes |
+| psm | one file, `$ANFS_PSM_STATE_HOME/skills.yml`, an entry per address (psm: skills, above) | yes |
 | stm's stacks | `~/.local/state/anfs/stacks/<source>/<stack>.yml`: what the stack did (Stacks) | the tools' `by:` for packages and skills; `before:` for the rest |
 | pcm, pmm, wsm | podman's labels, a machine's `state.yml`, a space's links: the thing itself | not yet |
 
 - **`lib/anfs/record.sh`**: `anfs_record_lock <dir>` (the tool's run lock over files.sh's
   `anfs_lock`: 75 when another run holds it, 10 s of tries; a child of the holder, a hook or a
-  callback running the same tool, passes: `ANFS_RECORD_HELD`), `anfs_record_unlock`,
+  callback running the same tool, passes: `_ANFS_RECORD_HELD`), `anfs_record_unlock`,
   `anfs_record_write <file> <text>` (atomic: `anfs_write_atomic`), and the `by:` list of a YAML
   node: `anfs_record_by`, `anfs_record_claim`, `anfs_record_unclaim`, `anfs_record_set_by`,
   `anfs_record_unclaimed` (a node with no `by:` reads as nobody, or as a given default: ppm's
@@ -485,7 +485,7 @@ catalog/05-records). The tools share how they write one, not its layout:
     version, and claims it; independent of the claim (anfs passes it for a stack).
   - A tracker with no `by:` (written before it existed) reads as `manual`: nothing installed already
     is ever pruned unasked. A seed (no `version`: an older ppm's declared-resource handler wrote one; nothing does now) is nobody's.
-    `PPM_MISSING_BY=none` (anfs's stack-record migration only) makes such a tracker nobody's when a claim is
+    `_PPM_MISSING_BY=none` (anfs's stack-record migration only) makes such a tracker nobody's when a claim is
     added to it.
   - `ppm remove [--by <claim>]` drops that claim; a layer goes only when nobody else asks for it
     (dep: claims of layers no longer installed do not count; an installed layer whose package.yml
@@ -505,7 +505,7 @@ catalog/05-records). The tools share how they write one, not its layout:
   - `-c` is recorded: `config_only: true` (a `-c` install over a full one does not set it; a full
     install clears it). `ppm show` says it, and who asked (`Requested by:`).
   - Trackers are written whole and atomically; one ppm run at a time changes what is installed
-    (`$PPM_STATE_HOME/run.lock`: install and prune but `-n`, remove, implode, move, file).
+    (`$ANFS_PPM_STATE_HOME/run.lock`: install and prune but `-n`, remove, implode, move, file).
 
 ## Cascades: one library (lib/anfs/layers.sh)
 
@@ -527,7 +527,7 @@ library its values with `anfs_layers_set <path> <json> <layer>` and prints throu
 
 - On it: `anfs organization show` (sources.sh's view: default, org, machine, implied) and `wsm
   show`'s Policy (the coordinator, `agm.coordinator`, and `wsm.anfs`: wsm's default,
-  `WSM_ANFS`, space.yml). A drift check
+  `ANFS_WSM_ANFS`, space.yml). A drift check
   (wsm show's Recorded at install) is its own section, saying what it compares, never a layer.
   config.sh's settings (anfs-of5oc): each settings file two layers (its commented lines below
   its active ones), the lower layers' files lowest, then the linked file's, local, env; FROM is
@@ -551,7 +551,7 @@ fixed in its own change, not copied as precedent.
 
 | Part | What it means | The reference |
 | --- | --- | --- |
-| 1. One folder per resource | `<kind>/<name>/` in a source, holding the type's marker file (`SKILL.md`, `image.yml`); a name is one path segment (spaces nest: wsm's alone) | resolve.sh, `ANFS_RESOLVE_MARKER` |
+| 1. One folder per resource | `<kind>/<name>/` in a source, holding the type's marker file (`SKILL.md`, `image.yml`); a name is one path segment (spaces nest: wsm's alone) | resolve.sh, `_ANFS_RESOLVE_MARKER` |
 | 2. Source priority | the same name in two sources: the higher wins, the other is shadowed (listed, never what the bare name means); `<source>/<name>` names one | resolve.sh's `anfs_find`; ppm layers instead |
 | 3. `from: <name>` | a resource extends another without forking it; it resolves to the same or a lower-priority source, and naming its own name is the next layer down (`you/debian-13` with `from: debian-13` is core's plus yours) | pmm's images ("Images") |
 | 4. Install by address | a resource from outside any source (`owner/repo[:<name>]`, a URL) is installed and recorded with who asked (`--by`, record.sh); an address whose repo or name a source has is the source's | psm (npx skills) |
@@ -560,7 +560,7 @@ fixed in its own change, not copied as precedent.
 
 **`lib/anfs/resource.sh`** holds the type-free parts, for flat types: a type is declared once
 (`anfs_res_type <kind> <marker> <tool> [word]`), then `anfs_res_parse <kind> <address>`
-(ANFS_RES_HOW `link` or `address`, _NAME, _ADDR, _SRC, _DIR, _REPO, _SHADOWED; ANFS_RES_ERR in the
+(ANFS_RES_HOW `link` or `address`, _NAME, _ADDR, _SRC, _DIR, _REPO, _SHADOWED; _ANFS_RES_ERR in the
 type's words), `anfs_res_list <kind>`, the links over places the tool names (`anfs_res_link`,
 `_link_state`, `_unlink`), the install record (`anfs_res_rec_rows`, `_get`, `_find`, `_put`,
 `_unclaim`, `_del`, `_move`: one YAML file per tool, a list under a key, an entry per canonical
@@ -629,7 +629,7 @@ lifecycle: {product: postgresql}            # its endoflife.date product (pcm up
   {plugin: ui}}`: a directory inside the package, never under `home/`, no `..`), and each one's
   directory (in its source's clone, links followed) is mounted read-only at
   `/plugins/<source>/<package>` in every compose service, listed colon-separated in
-  `ANFS_<FIRST>_PLUGINS` (`ANFS_UI_PLUGINS`; empty when none): pcm's own mounts, so no
+  `ANFS_<FIRST>_PLUGINS` (`_ANFS_UI_PLUGINS`; empty when none): pcm's own mounts, so no
   `x-pcm.allow_mounts`. A package installed or removed takes `pcm up` again (the override changed,
   so compose recreates the container). `pcm show` lists them (`plugins`, with the directory);
   `validate` errors on a declared directory that is missing or not one a package may declare, and
@@ -658,8 +658,8 @@ lifecycle: {product: postgresql}            # its endoflife.date product (pcm up
   In a project (below) both show only its services, `<project>/<service>`; `-a` everything.
 - **Projects: any Compose file** (`lib/pcm/project.sh`, units/machines/07). `compose.yaml`,
   `compose.yml`, `docker-compose.yaml` or `docker-compose.yml` in the current directory or the
-  nearest parent, short of `$HOME`, or `pcm -f <file>` (before the command) / `PCM_FILE`; a pcm
-  resource's own directory (a `container.yml`, or in `$PCM_CONTAINERS_HOME` or a source's
+  nearest parent, short of `$HOME`, or `pcm -f <file>` (before the command) / `_PCM_FILE`; a pcm
+  resource's own directory (a `container.yml`, or in `$_PCM_CONTAINERS_DIR` or a source's
   `containers/`) is never one. The project is its directory's name as Compose normalizes it, or its
   top-level `name:`; inside pcm it is one service, id `@/<project>` (`is_project`), run as compose
   project `<project>` (so `podman compose` there drives the same containers), labelled
@@ -670,7 +670,7 @@ lifecycle: {product: postgresql}            # its endoflife.date product (pcm up
   mounts as written; only an anonymous one fails validate); `svc_volumes` (pcm's data dir for a
   service: its container's `volumes/` in the organisation that runs it,
   `organizations/<org>/containers/<name>/volumes/` (`anfs path show container`), a project's
-  `$PCM_DATA_HOME/projects/<project>`),
+  `$ANFS_PCM_DATA_HOME/projects/<project>`),
   `pcm_state_dir`, `pcm_local_env` and `override_file` keep a project's things apart from a
   catalog service of the same name. Its variables are Compose's (`.env`) unless an `.env.schema`
   is beside it; no `container.yml` is needed. `x-pcm.depends_on` from a project names anything in
@@ -691,7 +691,7 @@ lifecycle: {product: postgresql}            # its endoflife.date product (pcm up
   on Linux what starts against the host's available memory (`free`); on macOS what runs plus
   what starts against the podman machine's memory. On macOS with too little and nothing
   running, pcm resizes the machine (stop, `set --memory`, start) to the sum plus
-  `PCM_MACHINE_HEADROOM` (MiB, default 1024), and says so; with something running it refuses
+  `ANFS_PCM_MACHINE_HEADROOM` (MiB, default 1024), and says so; with something running it refuses
   (exit 1) with the numbers, the containers a resize would stop, and `pcm machine resize <size>`.
   Nothing shrinks the machine. `pcm machine resize [size]` does it by hand: no size is what runs
   needs plus headroom; it confirms when containers run (`-y`).
@@ -711,7 +711,7 @@ lifecycle: {product: postgresql}            # its endoflife.date product (pcm up
   `lib/pcm/runtime.sh` (`toolkit_*`).
 - The code is `lib/pcm/manifest.sh`.
 - **The local source and a container's settings**: `~/.config/anfs/tools/pcm/containers/<name>/`
-  (`$PCM_CONTAINERS_HOME`) is the unversioned, highest-priority source, and a directory there is a
+  (`$_PCM_CONTAINERS_DIR`) is the unversioned, highest-priority source, and a directory there is a
   resource only when it has a `compose.yml`. This machine's settings for a container are
   `~/.config/anfs/tools/pcm/containers/<name>/local.env` (`pcm_local_env`, `KEY=value` lines read by
   `anfs_conf_read`, never sourced, nothing expanded), keyed by the name, so they apply to whichever
@@ -735,13 +735,13 @@ lifecycle: {product: postgresql}            # its endoflife.date product (pcm up
   varlock runs). `pcm show` prints `Settings: <file>` when it exists; `pcm validate` warns about a
   `local.env` for a name no source defines and a directory with neither file. A command that
   writes a container's setting for the person writes `local.env`: `pcm upgrade`'s pin (below).
-- **What pcm records for a container** is `$PCM_STATE_HOME/containers/<name>/state.env`
+- **What pcm records for a container** is `$ANFS_PCM_STATE_HOME/containers/<name>/state.env`
   (`pcm_state_env`): today the cloudflare-tunnel edge's `TUNNEL_TOKEN`, fetched on `pcm up` and
-  written mode 0600 in a 0700 directory (the edge gets `PCM_STATE_HOME` from `bin/pcm`'s
+  written mode 0600 in a 0700 directory (the edge gets `ANFS_PCM_STATE_HOME` from `bin/pcm`'s
   export). `export_env_overrides` reads it after `local.env`, each name only when unset:
   environment > `local.env` > `state.env` > `.env.schema` defaults. `pcm show` prints `State:
   <file>` (never a value); `pcm remove` deletes the directory (the next `up` fetches it again);
-  `pcm implode` deletes `$PCM_STATE_HOME`. `pcm up` writes nothing under `~/.config/anfs/tools/pcm`.
+  `pcm implode` deletes `$ANFS_PCM_STATE_HOME`. `pcm up` writes nothing under `~/.config/anfs/tools/pcm`.
 - **One-offs** (`pcm run <service> [--] <cmd>...`, `lib/pcm/run.sh`): `podman compose run` with
   what `up` gives the service, through its own override (`<name>.run.override.yml`: labelled
   `io.pcm.oneoff=true`, no ingress labels, no network alias), named `<name>-run-<hex>`, `--rm`
@@ -766,7 +766,7 @@ lifecycle: {product: postgresql}            # its endoflife.date product (pcm up
   [svc|DIR...]` (`cli_validate_container`, the default) is static, a row a rule (`_pcm_v`: no
   finding is an ok row): no varlock, `.env` or podman; a variable's value is the environment's,
   `local.env`'s or `.env.schema`'s plain default (`schema_env`, under `_pcm_static`), and one
-  only up knows (a function's, `PCM_*` that pcm sets) is left alone (`env_unknown`). A DIR is a
+  only up knows (a function's, `ANFS_PCM_*` that pcm sets) is left alone (`env_unknown`). A DIR is a
   checkout's container: the directory beside it is an origin above the others for the run
   (`pcm_v_dirs`), so `--staged` and `--at` work. `pcm installation validate [svc...]`
   (`cli_validate_installed`; none named: those with data here) is the `.env` load through
@@ -790,7 +790,7 @@ lifecycle: {product: postgresql}            # its endoflife.date product (pcm up
   command (`bind_old_form`); no alias.
 - **Binding a consumer outside pcm** (`pcm bind|unbind <service> [--as NAME] [key=value...]`,
   `lib/pcm/bind.sh`): the hook through `hook_run` (`lib/pcm/deps.sh`), the one `up` and `remove`
-  use for a dependent, with `PCM_DEPENDENT` the `--as` name (`external`). bind starts the service
+  use for a dependent, with `ANFS_PCM_DEPENDENT` the `--as` name (`external`). bind starts the service
   with `compose_command up` when it is not running, then `wait_healthy`; stdout is `hook_pairs`
   (the KEY=VALUE lines), `--json` an object. Values are never logged, only key names. unbind never
   starts the service (exit 1, left in place).
@@ -807,14 +807,14 @@ lifecycle: {product: postgresql}            # its endoflife.date product (pcm up
   dependent allows. `upgrade`: refuses a target a range excludes (naming the dependent and its
   range), a new major without the resource's `upgrade` hook, several tag variables, and a
   running dependent; runs `upgrade_check` first (non-zero: refused, nothing changed); pulls, stops,
-  backs up the volume to `$PCM_DATA_HOME/upgrades/<name>/<from>-<time>/` (`data/`, kept; the
+  backs up the volume to `$ANFS_PCM_DATA_HOME/upgrades/<name>/<from>-<time>/` (`data/`, kept; the
   hook keeps its dump there), pins `X_TAG=<target>` in the service's `local.env` (CONFIG: an
-  explicit command), runs `upgrade <old-tag> <new-tag>` through `hook_run` (`PCM_DEPENDENT=pcm-upgrade`,
-  `PCM_UPGRADE_DATA`, `_BACKUP`, `_SOURCE`, `_FROM_IMAGE`, `_TO_IMAGE`), starts it and waits
+  explicit command), runs `upgrade <old-tag> <new-tag>` through `hook_run` (`ANFS_PCM_DEPENDENT=pcm-upgrade`,
+  `ANFS_PCM_UPGRADE_DATA`, `_BACKUP`, `_SOURCE`, `_FROM_IMAGE`, `_TO_IMAGE`), starts it and waits
   healthy; on a failure the volume goes to the backup's `failed-data/`, the backup's data comes
   back, the old pin too, and the old version starts (exit 1). `--from DIR --from-tag TAG`: the old
   data was moved aside (the volume does not hold it); the target defaults to the pin, and DIR is
-  the hook's `PCM_UPGRADE_SOURCE`, never changed. `-n` is the row and `upgrade_check`'s lines
+  the hook's `ANFS_PCM_UPGRADE_SOURCE`, never changed. `-n` is the row and `upgrade_check`'s lines
   (`--json`: `{"services": [the row], "steps": [...]}`). The source's own pin (the schema's
   default) is never written: `outdated` and `-n` say when it is behind (`source_behind`), for
   someone to bump for every host. anfs/postgres ships `upgrade` and `upgrade_check` (a major:
@@ -823,15 +823,15 @@ lifecycle: {product: postgresql}            # its endoflife.date product (pcm up
   a summary, `next:`).
 - **Out of support** (anfs-pzce, slice 1; `upgrade.sh`, "support"): a registry says a newer tag
   exists, endoflife.date says a release line's end of life. `outdated` asks
-  `$PCM_EOL_API/<product>.json` (container.yml `lifecycle.product`, a map of tag variables for a
+  `$ANFS_PCM_EOL_API/<product>.json` (container.yml `lifecycle.product`, a map of tag variables for a
   resource with several; absent, the resource's name when it has one) once per product a run;
   the pin's cycle is the longest it starts with; SUPPORT `supported`, `ended` or `unknown` (empty:
   no such product), `product`, `cycle`, `eol` in `--json`. It writes what it learned to STATE,
-  `$PCM_STATE_HOME/outdated.json` (each product's cycles and each service's rows, dated, merged
+  `$ANFS_PCM_STATE_HOME/outdated.json` (each product's cycles and each service's rows, dated, merged
   over the last). `pcm validate`'s `support` rule reads only that file (never the network;
   not for `--staged`/`--at`): out of support from the cycles and today's date (so a pin changed
   since, or a date passed since, is still judged), out of date while the pin is the one checked,
-  and a result older than `PCM_OUTDATED_MAX_AGE` days (14); warnings only, none for
+  and a result older than `ANFS_PCM_OUTDATED_MAX_AGE` days (14); warnings only, none for
   `lifecycle.hold`. Tests: helper.bash's `curl` serves `$T/eol/<product>.json`, never the network.
 - Core's own service is `containers/ui` (anfs-ui, see Repository Layout): built from its
   `Containerfile` (`build: target: dev`), the service directory mounted read-only at `/app`, its
@@ -907,7 +907,7 @@ images/<name>/                 an image (a kind of its own, beside machines/): i
   passes `'bash -s'` so). **Snapshots are a group**: `pmm snapshot list|create|remove`; `pmm reset <machine>
   [snapshot]` goes back to one.
 - **`pmm logs <machine> [-f] [-n N] [--provision]`** (units/machines/08): its logs live in
-  `$PMM_STATE_HOME/logs/machine-<flat name>/` (`mach_log_dir`), kept across `down` and taken by
+  `$ANFS_PMM_STATE_HOME/logs/machine-<flat name>/` (`mach_log_dir`), kept across `down` and taken by
   `remove`: qemu's serial console (`serial.log`); tart has no serial console, so `tart.log` is
   pmm's own log of the tart run, and the help says so; `--provision` is the last provision run's
   log. One that is not there yet exits 1 (`has no <x> log yet`).
@@ -930,7 +930,7 @@ images/<name>/                 an image (a kind of its own, beside machines/): i
   move at the machine's next snapshot command (`snap_migrate`); a rename (`mach_rename`)
   re-points the moved chain's paths (`snap_repath`, `qemu-img rebase -u`).
 - **A running qemu machine is stopped for a snapshot and started again** (pmm 0.18.1, anfs-zi1pp):
-  the running path below is OFF unless `PMM_SNAPSHOT_LIVE=1` (`snap_live_ok`). 0.18's path
+  the running path below is OFF unless `ANFS_PMM_SNAPSHOT_LIVE=1` (`snap_live_ok`). 0.18's path
   corrupted nested guests' disks on node2: it moved the open disk to its layer and put the overlay
   at its name, and `blockdev-snapshot` reopens the old top read-only **by its file name**, so qemu
   read the new empty overlay as the old disk. Fixed (anfs-zi1pp): **no file qemu has open is
@@ -967,8 +967,8 @@ images/<name>/                 an image (a kind of its own, beside machines/): i
 - **A lab's machines** (anfs-whxu's Proxmox lab). `nested: true` (anfs-mh3b) gives a machine
   virtualization of its own: `nested_check` (qemu.sh) asks the host and `up` (and create) refuse,
   saying why and the fix, before anything is made or booted: Linux amd64 kvm_intel's or kvm_amd's
-  `nested` parameter (`$PMM_SYS_MODULE`); Linux arm64 `kvm-arm.mode=nested` on the kernel's command
-  line (`$PMM_PROC_CMDLINE`), then `virtualization=on`; macOS an M3 or later (`$PMM_HOST_CPU`),
+  `nested` parameter (`$_PMM_SYS_MODULE`); Linux arm64 `kvm-arm.mode=nested` on the kernel's command
+  line (`$_PMM_PROC_CMDLINE`), then `virtualization=on`; macOS an M3 or later (`$_PMM_HOST_CPU`),
   macOS 15 and QEMU 11.1 (hvf's nested virtualization landed in 11.1), `virtualization=on`; an
   Intel Mac's hvf and any tcg guest never. amd64's `-cpu host` is every kvm guest's already.
   `disks:` (anfs-0hby) is a list of `{name, size, format}` (qcow2 or raw): `disk-<name>.<format>`
@@ -985,7 +985,7 @@ images/<name>/                 an image (a kind of its own, beside machines/): i
   0.7, renamed so Compose's `profiles:` keeps its meaning; the person's decision 2026-12-15) are
   found like every other resource: the first source in priority order whose `machines/sizes.yml`
   has the name is the whole size (`size_file`; the local origin's is
-  `$PMM_MACHINES_HOME/sizes.yml`). `stack` ships `small`, `medium`, `large` and `xlarge`. A
+  `$_PMM_MACHINES_DIR/sizes.yml`). `stack` ships `small`, `medium`, `large` and `xlarge`. A
   setting is the first of: the machine's own, its size's, the size its image names
   (`machine.size`), then 2 cpus and 2048 MB (a tart machine: what its build has). A
   `profiles.yml` is not read; a size only one still defines fails validate saying to rename it
@@ -999,9 +999,9 @@ images/<name>/                 an image (a kind of its own, beside machines/): i
   whoever started them, and refuses a third before it clones or boots anything.
 - `pmm install` (what `anfs source install` and a stack's `machines:` run) makes and starts defined machines; `pmm install
   source/` builds the source's images, then makes its machines.
-  `PMM_INSTALL=create` builds and makes but starts nothing, and `PMM_INSTALL=validate` only
+  `ANFS_PMM_INSTALL=create` builds and makes but starts nothing, and `ANFS_PMM_INSTALL=validate` only
   validates, which is what the round trips use (no KVM in a podman box).
-- **The sockets of running machines** (QMP, the guest agent) are RUNTIME, in `PMM_SOCK_DIR`, by
+- **The sockets of running machines** (QMP, the guest agent) are RUNTIME, in `_PMM_SOCK_DIR`, by
   default `$XDG_RUNTIME_DIR/pmm` on Linux when that is a directory, else (and on macOS)
   `/tmp/pmm-<uid>` (`sock_dir_default`, `lib/pmm/core.sh`); `implode` deletes it. Anything that
   runs pmm beside a real one (the bats helper, the e2e, `agm job`) sets it to a directory of its
@@ -1022,7 +1022,7 @@ images/<name>/                 an image (a kind of its own, beside machines/): i
   boots first. A machine with media and no `image:` is blank: an empty disk (`disk:`, 20G), no
   build, no hold, no login, so `up` does not wait for ssh and `shell` refuses. `pmm up --gui`
   gives a machine a screen: qemu's window where the host has one (foreground, like `--console`),
-  else VNC on 127.0.0.1 (`PMM_DISPLAY=window|vnc` decides otherwise); `--vnc` is VNC. A machine's
+  else VNC on 127.0.0.1 (`ANFS_PMM_DISPLAY=window|vnc` decides otherwise); `--vnc` is VNC. A machine's
   `gui:` setting is the same, every `up`. pmm knows nothing about
   ventoy: its image is a file like any other (`--media "$(ventoy disk path)"`).
 - **A screen on tart** (`gui:`, `up --gui`/`--vnc`): `window` drops `--no-graphics` from `tart
@@ -1034,8 +1034,8 @@ images/<name>/                 an image (a kind of its own, beside machines/): i
   file's), run in the running machine after its first `up` (state.yml's `provisioned:`, which a
   `reset` onto a build clears), and again by `pmm apply` and `up --provision`. The provisioner
   is the key, not an extension, and gets an image step's contract (Provisioners, below) with the
-  machine's image, arch, backend and user, `ANFS_IMAGE_DIR` the machine's directory,
-  `ANFS_IMAGE_FILES` empty, and `ANFS_MACHINE_NAME`. `validate` checks each step's provisioner
+  machine's image, arch, backend and user, `ANFS_PMM_IMAGE_DIR` the machine's directory,
+  `ANFS_PMM_IMAGE_FILES` empty, and `ANFS_PMM_MACHINE_NAME`. `validate` checks each step's provisioner
   (and its `check`) and file. No fingerprint: nothing is cached.
 - **A machine's first boot is cloud-init's** (`user_data:`, `lib/pmm/cloudinit.sh`,
   units/machines/09; `pmm help user-data`). A machine on an image whose root is a distro's cloud
@@ -1102,7 +1102,7 @@ images/<name>/                 an image (a kind of its own, beside machines/): i
 
 A source's machines are the catalog; a project's are in a `pmm.yml`, found as Vagrant finds a
 Vagrantfile: in the current directory or the nearest parent, short of `$HOME` and `/`, or named by
-`pmm -f <file>` (before the command; a directory means its `pmm.yml`) or `PMM_FILE`. None found
+`pmm -f <file>` (before the command; a directory means its `pmm.yml`) or `_PMM_FILE`. None found
 is pmm without a project, unchanged. `pmm init [image] [--name N]` writes a starter.
 
 ```yaml
@@ -1151,7 +1151,7 @@ networks:
 
 `pmm image list|show|new|build|test|export|import|push|pull|remove|prune|path|cd|validate`. An image is
 `images/<name>/` in any source, or in `~/.config/anfs/tools/pmm/images/` (the implicit `local` source,
-`PMM_IMAGES_HOME`: a resource the person declares is CONFIG, laid out as in a source).
+`_PMM_IMAGES_DIR`: a resource the person declares is CONFIG, laid out as in a source).
 
 **Images were `machines/images/`** before anfs/pmm 0.15.0 (anfs-fxou): a source with no `images/`
 but a `machines/images/` is read from there for one release, with a warning once per source and
@@ -1181,7 +1181,7 @@ images/<name>/
   `defaults/proxmox-first-boot.sh` (the user, its key, passwordless sudo, qemu-guest-agent, vmbr0
   to dhcp, the no-subscription repositories: pmm's login, as a seed is a cloud image's), and
   `proxmox-auto-install-assistant prepare-iso --fetch-from iso --on-first-boot` embeds both in a
-  derived ISO, cached in `$PMM_CACHE_HOME/proxmox/<key>.iso` (the ISO's pinned sum, the rendered
+  derived ISO, cached in `$ANFS_PMM_CACHE_HOME/proxmox/<key>.iso` (the ISO's pinned sum, the rendered
   answer and script). The assistant runs natively when installed, else in a throwaway podman or
   docker container of Debian trixie with Proxmox's repo (its archive key checked by sha512). The
   ISO boots as a CD (`-boot order=d -no-reboot`); the installer powers off (answer.toml's
@@ -1222,7 +1222,7 @@ images/<name>/
   first, then its own; one nothing provides is marked), finalize, the test and the log
   directory. `--json` is the same as one object, each step with its `provisioner`. `_image_plan` (`registry.sh`) produces both: the text through `lib/anfs/detail.sh`, the JSON `_image_show_json`'s (`--detail-json records`: its keys are read).
 - **`image new <name> --from <image> | --copy <image> [--source <org>/<label>]`** starts a resource
-  in `PMM_IMAGES_HOME`, or in a source's clone: a child (`image.yml`, an empty `provision/`, a
+  in `_PMM_IMAGES_DIR`, or in a source's clone: a child (`image.yml`, an empty `provision/`, a
   README), or a copy of an image's whole directory (its README and `description:` included, to
   be rewritten). It only creates: an existing directory is 73, neither option without a terminal
   is 64. `--from anfs/debian-13` writes `from:` with its source, so it is that image and no
@@ -1309,11 +1309,11 @@ images/<name>/
     `xfer_<t>_get <place> <image> <arch> <dir>` (prints the manifest); the place's form picks it
     (`xfer_kind`): a plain name is an ssh host (the tailnet name), `s3://` (R2) and `oci://` (an
     RWS registry, oras) are documented stubs (69). ssh: `rsync --partial --compress` over
-    `$PMM_SSH` into the far side's `$PMM_CACHE_HOME/inbox` (`image import --inbox` prints it),
+    `$ANFS_PMM_SSH` into the far side's `$ANFS_PMM_CACHE_HOME/inbox` (`image import --inbox` prints it),
     then `pmm image import --move` there; pull runs `pmm --json image export -c` there and
     copies back. A push whose build the far side has (`image show --json`) copies nothing. The
-    far pmm is `$PMM_REMOTE_PMM` with `$PMM_REMOTE_PATH` before PATH (a non-interactive ssh
-    shell has no rc). Tests replace `PMM_SSH` with `tests/stubs/fake-remote-ssh` (a second HOME).
+    far pmm is `$ANFS_PMM_REMOTE_PMM` with `$ANFS_PMM_REMOTE_PATH` before PATH (a non-interactive ssh
+    shell has no rc). Tests replace `ANFS_PMM_SSH` with `tests/stubs/fake-remote-ssh` (a second HOME).
 - **Access is by key only.** Each root image has its own ed25519 key, kept with its build and
   copied into each machine made from it (the machine's directory, `organizations/<org>/machines/
   <name>/`; anfs-384f5 Q12) (an ISO image has it in the image; a cloud image's is given by the
@@ -1349,21 +1349,21 @@ images/<name>/
   organisation's machines), a machine's disks, record, key and `snapshots/` in the organisation that
   runs it, `organizations/<org>/machines/<name>/` (`anfs path show machine`; a job's test VM in
   the job, `organizations/<org>/jobs/<job>/machines/<name>/`), what an installer kind generates (an admin password) in
-  `$PMM_STATE_HOME/installs/<name>/` (0700; STATE, as pcm's generated role passwords are), exports in `$PMM_DATA_HOME/exports/`, pushed and pulled files
-  waiting for their import in `$PMM_CACHE_HOME/inbox/`, build workspaces and logs
-  in `$PMM_STATE_HOME/{build,logs}`, ISOs in anfs's store (`lib/anfs/iso.sh`). Settings that are
-  only about images are `PMM_IMAGE_*` (`PMM_IMAGE_INSTALL_TIMEOUT`, `PMM_IMAGE_SSH_TIMEOUT`).
+  `$ANFS_PMM_STATE_HOME/installs/<name>/` (0700; STATE, as pcm's generated role passwords are), exports in `$ANFS_PMM_DATA_HOME/exports/`, pushed and pulled files
+  waiting for their import in `$ANFS_PMM_CACHE_HOME/inbox/`, build workspaces and logs
+  in `$ANFS_PMM_STATE_HOME/{build,logs}`, ISOs in anfs's store (`lib/anfs/iso.sh`). Settings that are
+  only about images are `PMM_IMAGE_*` (`ANFS_PMM_IMAGE_INSTALL_TIMEOUT`, `ANFS_PMM_IMAGE_SSH_TIMEOUT`).
 - **Out of scope:** deploying to hypervisors or clouds (Proxmox, AWS). pmm's job with an image
   ends at a tested build or an exported qcow2; deployment targets are a later kind of their own.
 
 ### Provisioners
 
 The provisioner of `provision/<NN>-<name>.<ext>` is `<ext>`: an executable, the first of
-`$PMM_CONFIG_HOME/provisioners/<ext>` (yours, or what another package stows there) and
+`$ANFS_PMM_CONFIG_HOME/provisioners/<ext>` (yours, or what another package stows there) and
 `~/.local/lib/pmm/provisioners/<ext>` (pmm's own, one directory link that no other package puts
-anything in). It is the pattern of pcm's edge providers (`$PCM_CONFIG_HOME/edges/<provider>`, then
+anything in). It is the pattern of pcm's edge providers (`$ANFS_PCM_CONFIG_HOME/edges/<provider>`, then
 pcm's own `edges/`). pmm ships `sh` and `anfs`; anything else is a file another package stows in
-`$PMM_CONFIG_HOME/provisioners/`, and pmm does not change to gain it. An ansible one would be a
+`$ANFS_PMM_CONFIG_HOME/provisioners/`, and pmm does not change to gain it. An ansible one would be a
 stack package stowing `~/.config/anfs/tools/pmm/provisioners/yml` and declaring `brew: [ansible]`; none is
 written.
 
@@ -1379,19 +1379,19 @@ same provisioner works wherever the guest is:
 
 | Variable | |
 | --- | --- |
-| `ANFS_IMAGE_NAME`, `ANFS_IMAGE_ARCH`, `ANFS_IMAGE_BACKEND`, `ANFS_IMAGE_DISTRO` | what is being built |
-| `ANFS_IMAGE_USER` | the image's user |
-| `ANFS_IMAGE_DIR` | the resource directory |
-| `ANFS_IMAGE_WORK` | an empty directory for the call's own files, deleted after it (`anfs` writes the file its `fingerprint` names there) |
-| `ANFS_IMAGE_GUEST_EXEC` | `run`: a command line that runs its arguments as root in the guest, stdin passed through (`$ANFS_IMAGE_GUEST_EXEC id -u` prints 0). `sh` needs nothing else |
-| `ANFS_IMAGE_GUEST_PUSH` | `run`: a command line that copies a local path to an absolute guest path, as root: a file, or a directory's contents into that directory |
-| `ANFS_IMAGE_GUEST_TRANSPORT` | `run`: `ssh` today. With `ssh`, also `ANFS_IMAGE_GUEST_HOST`, `_PORT`, `_USER`, `_KEY`, for a provisioner that brings its own connection (ansible) |
-| `ANFS_IMAGE_FILES` | `run`: where `files/` is in the guest, empty when the image has none |
-| `ANFS_IMAGE_SSH_PUBKEY` | `run`: the image's public key |
+| `ANFS_PMM_IMAGE_NAME`, `ANFS_PMM_IMAGE_ARCH`, `ANFS_PMM_IMAGE_BACKEND`, `ANFS_PMM_IMAGE_DISTRO` | what is being built |
+| `ANFS_PMM_IMAGE_USER` | the image's user |
+| `ANFS_PMM_IMAGE_DIR` | the resource directory |
+| `ANFS_PMM_IMAGE_WORK_DIR` | an empty directory for the call's own files, deleted after it (`anfs` writes the file its `fingerprint` names there) |
+| `ANFS_PMM_IMAGE_GUEST_EXEC` | `run`: a command line that runs its arguments as root in the guest, stdin passed through (`$ANFS_PMM_IMAGE_GUEST_EXEC id -u` prints 0). `sh` needs nothing else |
+| `ANFS_PMM_IMAGE_GUEST_PUSH` | `run`: a command line that copies a local path to an absolute guest path, as root: a file, or a directory's contents into that directory |
+| `ANFS_PMM_IMAGE_GUEST_TRANSPORT` | `run`: `ssh` today. With `ssh`, also `ANFS_PMM_IMAGE_GUEST_HOST`, `_PORT`, `_USER`, `_KEY`, for a provisioner that brings its own connection (ansible) |
+| `ANFS_PMM_IMAGE_FILES` | `run`: where `files/` is in the guest, empty when the image has none |
+| `ANFS_PMM_IMAGE_SSH_PUBKEY` | `run`: the image's public key |
 
-- **The names are tool-neutral on purpose** (`ANFS_IMAGE_*`): a step written today would run in a
+- **The names are tool-neutral on purpose** (`ANFS_PMM_IMAGE_*`): a step written today would run in a
   container build that set `GUEST_EXEC` to `buildah run <container> --`. pmm's own settings
-  (`PMM_IMAGE_INSTALL_TIMEOUT` and the like) keep pmm's prefix: they configure the tool and a step
+  (`ANFS_PMM_IMAGE_INSTALL_TIMEOUT` and the like) keep pmm's prefix: they configure the tool and a step
   never sees them. Nothing names the old `PIM`-prefixed variables any more (`provision.bats` holds that).
 - **The two command lines are scripts pmm writes for the build** (`guest_ssh`, `ssh.sh`), in the
   build's workspace. `exec` quotes each argument for the shell at the other end of ssh, which
@@ -1403,14 +1403,14 @@ same provisioner works wherever the guest is:
 - **pmm keeps** the order, pushing `files/`, the log (`_provision`: timing, `-v`, the tail on
   failure) and finalize. Between "waiting for ssh" and the shutdown, a build reaches the guest
   only through those two scripts: finalize and `test.sh` are run by `sh` like any `.sh` step
-  (so an `sh` of your own in `$PMM_CONFIG_HOME/provisioners` runs those too), and
+  (so an `sh` of your own in `$ANFS_PMM_CONFIG_HOME/provisioners` runs those too), and
   `user.authorized_keys` is appended with `exec` itself, by no provisioner.
 - **The provisioner's own file is not in the build key**: a new `sh`, or a package upgrading its
   provisioner, rebuilds nothing. One whose change is another build prints its own path in
   `fingerprint`.
 - **The workspace's path cannot hold whitespace** (`guest_ssh` refuses it): the two scripts are
-  handed over as unquoted command lines. So `$PMM_STATE_HOME` cannot either, to build or test.
-- **`sh`** pipes the script to `bash -s` in the guest with every `ANFS_IMAGE_*` that means
+  handed over as unquoted command lines. So `$ANFS_PMM_STATE_HOME` cannot either, to build or test.
+- **`sh`** pipes the script to `bash -s` in the guest with every `ANFS_PMM_IMAGE_*` that means
   something there: not the `GUEST` ones, nor `DIR` and `WORK`, which are paths on the host.
 - **`anfs`** installs the toolkit: `sources: pushed` (the guest clones them; the default) or
   `host` (this machine's source clones are copied to the guest's
@@ -1434,7 +1434,7 @@ same provisioner works wherever the guest is:
 
 The provisioner pattern one step earlier (anfs-wvhe, decided 2026-12-17; anfs-3oay): `installer:
 <kind>` in a root's `image.yml` names an executable, the first of
-`$PMM_CONFIG_HOME/installers/<kind>` (where a package stows one: `anfs/pmm-installers` ships
+`$ANFS_PMM_CONFIG_HOME/installers/<kind>` (where a package stows one: `anfs/pmm-installers` ships
 `truenas`) and `~/.local/lib/pmm/installers/<kind>` (pmm's own: it ships none). pmm does not change
 to gain a kind. Verbs, in the image's directory with an empty stdin:
 
@@ -1446,21 +1446,21 @@ to gain a kind. Verbs, in the image's directory with an empty stdin:
 
 | Variable | |
 | --- | --- |
-| `ANFS_IMAGE_NAME`, `_ARCH`, `_BACKEND`, `_DISTRO`, `_DIR` | what is being built (`_USER` is empty) |
+| `ANFS_PMM_IMAGE_NAME`, `_ARCH`, `_BACKEND`, `_DISTRO`, `_DIR` | what is being built (`_USER` is empty) |
 | `ANFS_INSTALL_KIND`, `_DIR`, `_ARCH` | the kind, the image's directory, the arch |
 | `ANFS_INSTALL_WORK` | an empty directory for the call, deleted after it |
 | `ANFS_INSTALL_VARS` | a JSON file: `image.yml`'s `vars:` (`{}` with none) |
-| `ANFS_INSTALL_STATE` | `$PMM_STATE_HOME/installs/<image>/` (0700): what the install generates and keeps, an admin password at 0600, never printed or logged. Kept across builds: a kind reuses what it finds |
+| `ANFS_INSTALL_STATE` | `$ANFS_PMM_STATE_HOME/installs/<image>/` (0700): what the install generates and keeps, an admin password at 0600, never printed or logged. Kept across builds: a kind reuses what it finds |
 | `ANFS_INSTALL_QMP` | `run`: the VM's QMP socket (one client at a time: connect, send, close) |
 | `ANFS_INSTALL_SERIAL`, `_SERIAL_LOG` | `run`: the serial console's socket (empty with `--console`) and its log |
-| `ANFS_INSTALL_FORWARD` | `run`: a command, `$ANFS_INSTALL_FORWARD <guest port>`, that forwards a free 127.0.0.1 port (from `PMM_SSH_PORT_BASE`+600) to that port of the guest and prints it: qemu's `hostfwd_add` on `net0` through QMP's `human-monitor-command` (`inst_forward_script`). How a kind reaches an installer's service at the guest's DHCP address (10.0.2.15 on the user-mode network) with no libvirt network and no port declared ahead |
+| `ANFS_INSTALL_FORWARD` | `run`: a command, `$ANFS_INSTALL_FORWARD <guest port>`, that forwards a free 127.0.0.1 port (from `ANFS_PMM_SSH_PORT_BASE`+600) to that port of the guest and prints it: qemu's `hostfwd_add` on `net0` through QMP's `human-monitor-command` (`inst_forward_script`). How a kind reaches an installer's service at the guest's DHCP address (10.0.2.15 on the user-mode network) with no libvirt network and no port declared ahead |
 | `ANFS_INSTALL_FIRMWARE` | `run`: `bios` (amd64, SeaBIOS) or `uefi` (arm64) |
 | `ANFS_INSTALL_TIMEOUT` | `run`: `timeouts.install` |
 
 - **An installer image's `test.sh` runs on the host** (`_test_on_host`, `image-test.sh`), in the
-  image's directory, while a `-snapshot` boot of the build runs: it has `ANFS_IMAGE_*` (no
-  `GUEST` ones), `ANFS_TEST_FORWARD` (the same forward command), `ANFS_TEST_QMP`,
-  `ANFS_TEST_SERIAL`, `ANFS_TEST_SERIAL_LOG`, `ANFS_TEST_TIMEOUT` (`timeouts.ssh`: the script
+  image's directory, while a `-snapshot` boot of the build runs: it has `ANFS_PMM_IMAGE_*` (no
+  `GUEST` ones), `_ANFS_TEST_FORWARD` (the same forward command), `_ANFS_TEST_QMP`,
+  `_ANFS_TEST_SERIAL`, `_ANFS_TEST_SERIAL_LOG`, `_ANFS_TEST_TIMEOUT` (`timeouts.ssh`: the script
   waits for what it tests, as pmm cannot tell when such a guest is up) and `ANFS_INSTALL_STATE`.
 - **The serial console is a socket** for every qemu run (`qemu_argv_io`): `-chardev
   socket,id=ser0,path=<sock dir>/<name>.serial,server=on,wait=off,logfile=<log> -serial
@@ -1474,7 +1474,7 @@ to gain a kind. Verbs, in the image's directory with an empty stdin:
 ### Networks (Linux)
 
 Networks are not in sources (units/catalog.md, decided 2026-12-15): a host's networks are pmm's
-config, `~/.config/anfs/tools/pmm/networks.yml` (`PMM_NETWORKS_FILE`; `local/<name>` in `pmm network list`),
+config, `~/.config/anfs/tools/pmm/networks.yml` (`_PMM_NETWORKS_FILE`; `local/<name>` in `pmm network list`),
 or made by `pmm network create`; a project's are its `pmm.yml`'s. `pmm help networks` documents
 them; an entry's shape:
 
@@ -1507,7 +1507,7 @@ lab:
   the guest, so **an image must run DHCP on every ethernet interface** (pmm's Debian default does:
   dhcpcd's service instead of ifupdown's one stanza).
 - **A made machine's interfaces follow its `networks:`**, as its `disks:` do (`mach_disks_ensure`):
-  at `up` of a stopped machine, and at `install` with `PMM_INSTALL=create`, `ifaces_sync`
+  at `up` of a stopped machine, and at `install` with `ANFS_PMM_INSTALL=create`, `ifaces_sync`
   (interfaces.sh) compares `state.yml` with the resource (`ifaces_drift`) and, when they differ,
   gives back the reservations and records them again with `ifaces_record`, the old record as
   `<old>`: a network added gets a new MAC and its reservation, one removed is dropped with its
@@ -1535,7 +1535,7 @@ lab:
   warns while it differs. An external network's DNS is its owner's to set; one made by `network
   create` has no definition to follow.
 - **ssh goes to the first interface whose address pmm knows**, and that machine has no user-mode
-  nic (`qemu_argv` with no port; `PMM_SSH_HOST` in ssh.sh). A machine whose interfaces are
+  nic (`qemu_argv` with no port; `_PMM_SSH_HOST` in ssh.sh). A machine whose interfaces are
   all bridged keeps the user-mode nic and its forwarded port; `pmm show` asks the guest agent for
   the LAN's address.
 - **A machine's networks are installed with it**, as its image is built with it (a host network
@@ -1543,18 +1543,18 @@ lab:
   (`source/` is refused: networks are not in sources). `pmm network remove` is refused while
   machines are on the network.
 - **`pmm network create <name> --kind K ...` makes a network with no definition**, as `podman
-  network create` does: its record (`$PMM_DATA_HOME/networks/<name>/state.yml`, which every
+  network create` does: its record (`$ANFS_PMM_DATA_HOME/networks/<name>/state.yml`, which every
   installed network has) is all of it, and a machine's `networks:` names it like any other
   (`net_known`, `net_setting` in network.sh). It is listed with no source.
-- **`$PMM_STATE_HOME/ssh_config`** (`PMM_SSH_CONFIG`) holds a `Host` entry per running machine
+- **`$ANFS_PMM_STATE_HOME/ssh_config`** (`_PMM_SSH_CONFIG`) holds a `Host` entry per running machine
   (any backend), rewritten by up and down. anfs/pmm links `~/.ssh/config.d/05-pmm.conf`, one
   `Include ~/.local/state/anfs/tools/pmm/ssh_config` line, so `ssh web1` works where `~/.ssh/config`
   includes that directory (anfs/ssh) and pmm never writes into `~/.ssh`. implode deletes the
   state file; `ppm remove anfs/pmm` unlinks the fragment. A moved `XDG_STATE_HOME` needs the
   fragment claimed and pointed there (`ppm file claim`).
-- `PMM_NET_BACKEND` is `libvirt` on Linux and `none` elsewhere, where a machine with networks
-  does not validate. The tests stub `virsh` (`tests/stubs/virsh`) and point `PMM_BRIDGE_CONF`,
-  `PMM_BRIDGE_HELPER` and `PMM_SYS_NET` at a temp dir (`setup_net` in the helper).
+- `_PMM_NET_BACKEND` is `libvirt` on Linux and `none` elsewhere, where a machine with networks
+  does not validate. The tests stub `virsh` (`tests/stubs/virsh`) and point `_PMM_BRIDGE_CONF`,
+  `_PMM_BRIDGE_HELPER` and `_PMM_SYS_NET` at a temp dir (`setup_net` in the helper).
 
 ## psm: skills
 
@@ -1586,7 +1586,7 @@ CLI's `add`, Homebrew's `skills` formula run directly, never npx itself (anfs-et
 - **Who asks sets the scope**: the person, everywhere, through a stack's `skills:` (in their user
   source; `stm install` runs `psm install --by stack:<org>/<stack>`); by hand on this machine, `psm install`; a space,
   its `space.yml`'s `psm.skills` (wsm, below). A space never asks for a user-scope skill.
-- **psm's record** (resource.sh's install record, the key `skills`), `$PSM_STATE_HOME/skills.yml`: each install's canonical address and the
+- **psm's record** (resource.sh's install record, the key `skills`), `$ANFS_PSM_STATE_HOME/skills.yml`: each install's canonical address and the
   addresses it was asked for by (`asked`), how (`link`, `npx`), scope, the source's commit (`ref`,
   a link) or npx's version, and who asked (`by`: `manual`, or a caller's `--by` label such as
   `stack:<org>/<stack>`; Records, above). `psm remove [--by <claim>]` drops one claim and removes the skill only when nobody
@@ -1615,7 +1615,7 @@ seats.
   does nothing for `people/`. A bare handle in a seat is the space's own source's record first.
 - **The spaces are wsm's**: hrm reads them from `wsm ls --json` (`space`, `file`) and writes a
   seat into that `space.yml` in its source (yq, comments kept; atomic, under hrm's run lock).
-- **The levels are a setting** (`HRM_LEVELS`, lowest first: `consultant employee trusted`); the
+- **The levels are a setting** (`ANFS_HRM_LEVELS`, lowest first: `consultant employee trusted`); the
   first is the default for a record without one. No access is granted by hrm yet: a level and a
   seat are recorded, nothing reads them to grant anything.
 - **Validate**: `hrm validate` (the kind's, `--staged` at pre-commit) and `hrm validate
@@ -1641,7 +1641,7 @@ revoke. The plan is anfs/docs anfs-u8krt.
   hash only is recorded; the bus key's private half stays on the host
   (`~/.local/state/anfs/tools/dvm/bus.nk`, 0600).
 - **The tailnet is an adapter's**: `~/.local/lib/dvm.d/<package>/tailnet` (`facts`, `approve
-  <node>`, `remove <node>`; 69 unavailable), found by dvm, `DVM_TAILNET` overriding; dvm names no
+  <node>`, `remove <node>`; 69 unavailable), found by dvm, `ANFS_DVM_TAILNET` overriding; dvm names no
   provider (`dvm help tailnet`).
 - **The bus is anfs/nats's**: it renders from `dvm __bus` (plumbing: this host's key and seed
   path, the leaves of its active joins, the hubs it joined), each leaf its own NATS account
@@ -1673,7 +1673,7 @@ front matter.
   record or an event.
 - **The window** starts where the entry's last report ended: its front matter's `window.to`
   (the time, and each repo's commit), so there is no gap and no overlap.
-- **The narrative is a contract**: `RSM_NARRATIVE` (a command line; the prompt on stdin, the
+- **The narrative is a contract**: `ANFS_RSM_NARRATIVE` (a command line; the prompt on stdin, the
   body on stdout) with no default. rsm names no model or harness; with none set it writes the
   counted sections itself. A stack package that has an agent provides the command.
 - **Validate**: `rsm validate` (the kind's: report.md's front matter as rsm reads it,
@@ -1705,7 +1705,7 @@ decided lately, what it is made of. Its README has the commands, the record and 
 vrm (packages/vrm, plan anfs-s1gc3; a placeholder name) releases a set of repos together: a
 release is a resource of a source's `releases/` (`<name>/release.yml`, data only, through
 resource.sh: `anfs_res_type releases release.yml vrm release`), its parts in order, each an
-`owner/name` repo found among the sources, the document store's repos and `VRM_CHECKOUTS` by its
+`owner/name` repo found among the sources, the document store's repos and `ANFS_VRM_CHECKOUTS` by its
 remote's address. Its README has the commands and the fields.
 
 - **Stages**: cut (the window: the last release's record in the store, else the parts' tags, to
@@ -1718,14 +1718,14 @@ remote's address. Its README has the commands and the fields.
   the override and the findings), freeze (per part: ci, versions, pins, notes, tag, push,
   artifacts), record (a `release` document of the store, `releases/<release>-<version>.md`, every
   step's outcome). The gate's output is one table of the validate family's rows (`anfs_finding`:
-  the parts', the reconcile's, perf's; `vrm gate -n --json`). Each step is written to `$VRM_STATE_HOME/<release>/current.json` as it happens:
+  the parts', the reconcile's, perf's; `vrm gate -n --json`). Each step is written to `$ANFS_VRM_STATE_HOME/<release>/current.json` as it happens:
   a failure stops there and says the part and the step, and freeze again resumes at it. Pushed is
   never undone; a part's branch that moved after its tag is recorded with `vrm part update <release> <part> head=<commit>`.
 - **CI before the tag, and the tag's run** (anfs-ov2uo): `ci` reads the last CI run at the
   cut's commit (a failure stops before the part is changed; asked first, `-y` tags anyway, the
   step `waived`), and `artifacts` watches the run the tag started, stopping at once on a failure
   with its job, step and link, before it waits for the sums. The runs are GitHub Actions'
-  (`VRM_GITHUB_HOST`, `VRM_GITHUB_API`; `GH_TOKEN` when set): the one forge vrm reads; another's
+  (`ANFS_VRM_GITHUB_HOST`, `ANFS_VRM_GITHUB_API`; `GH_TOKEN` when set): the one forge vrm reads; another's
   are unknown, said, never a stop.
 - **Policy is the resource's**: the tags' form, the notes' report and place, what the gate
   waits on, where a part releases to; vrm.env holds only this machine's (how long and how often
@@ -1790,15 +1790,15 @@ anfs-0ha10's, calls `anfs upgrade` through RPC.
   (`$ANFS_STATE_HOME/upgrade/last.json`, with `way_back`) and `upgrade.rolled-back`'s data;
   what stayed is the `next:` lines.
 - **Core names nothing above it**: the hooks are callbacks (`anfs_callback_invoke anfs <callback>
-  <run id>`; `ANFS_CALLBACK_FAILED` counts the handlers that failed). The anfs layer's are
+  <run id>`; `_ANFS_CALLBACK_FAILED` counts the handlers that failed). The anfs layer's are
   anfs/agm's (its install.sh registers `agm __upgrade`, lib/agm/upgrade.sh): before, `agm dispatch pause`
   unless dispatch is paused already, then a wait for the runs working to end
-  (`AGM_DRAIN_TIMEOUT`, default 30 minutes; still working: it fails, so nothing changes); after,
+  (`ANFS_AGM_DRAIN_TIMEOUT`, default 30 minutes; still working: it fails, so nothing changes); after,
   anfsd restarted when its binary changed and nothing restarted it, and `agm dispatch resume` only when
   the before hook made the pause (a pause the person made stays: this Mac's, since 2026-12-16).
 - **The timer** is the package anfs/updates (layer core): a launchd agent with `StartInterval`
   or a oneshot systemd user service and its `.timer` (service.sh's timers: `anfs_timer_write`,
-  `_load`, `_remove`, `_state`; the spec `ANFS_UPGRADE_TIMER`), every 15 minutes running `anfs
+  `_load`, `_remove`, `_state`; the spec `_ANFS_UPGRADE_TIMER`), every 15 minutes running `anfs
   __upgrade_tick`: an upgrade scheduled for the window runs when it has come (one missed, the
   machine asleep, moves to the next night); else the check when the policy's `check` is due (the
   download, and the person told of a new set). Its remove takes the timer away and drops a
@@ -1834,7 +1834,7 @@ anfs-0ha10's, calls `anfs upgrade` through RPC.
 
 core ships a thin git hook runner, the installed anfs's `lib/anfs/git-hooks/` (`run`, and `pre-commit`,
 `commit-msg`, `pre-push` links to it), at one fixed place, `~/.local/lib/anfs-git-hooks` (paths.sh's
-`ANFS_GIT_HOOKS`: anfs/core's `links:` entry to it, which ppm makes and a move of core makes again);
+`_ANFS_GIT_HOOKS`: anfs/core's `links:` entry to it, which ppm makes and a move of core makes again);
 a repo uses it through its own `core.hooksPath`, which names that fixed place, never the global
 one: `anfs source pull` sets it on every source that has none (anfs-fzo46: a source runs the
 hooks from its clone or link on), and a repo that is no source sets it itself (`git config
@@ -1844,9 +1844,9 @@ repo's own `.git/hooks/<hook>` first, then each installed tool's checks, `<tool>
 the index changes (lib/anfs/git.sh's `anfs_git_validators`, from the kinds register, one awk over
 the staged paths, so a commit of no kind's records runs no tool), and at any hook the packages
 whose package.yml lists it in `meta: {git: {checks: [...]}}` (`anfs_git_checkers`, a cache rebuilt
-when an installed manifest changes; `ANFS_GIT_CHECKERS` in tests names them all, the validators
+when an installed manifest changes; `_ANFS_GIT_CHECKERS` in tests names them all, the validators
 too): 1 refuses, any other failure lets the commit go. Then every package's piece,
-`~/.local/lib/anfs.d/<package>/hooks/<hook>` (`ANFS_HOOKS_PIECES` in tests), but a package's whose
+`~/.local/lib/anfs.d/<package>/hooks/<hook>` (`_ANFS_HOOKS_PIECES` in tests), but a package's whose
 package.yml lists that hook, all of them, exiting with the first failure; `git config
 anfs.hook.<package> off` skips one's check and piece. The runner names no tool; each check and
 piece decides whether it applies, so a repo none applies to is untouched.
@@ -1945,7 +1945,7 @@ help` documents the commands.
   checks, in its own words, so the schema never says it twice; `x-wsm-check: sections` the
   `sections:` map (checked by each block's contributor at `wsm create`); `deprecated` the keys that
   went and the old shape's (an error naming the key's block, `next: wsm migrate <space>`);
-  `x-wsm-blocks` the blocks' order. `WSM_SCHEMA` points at another schema (tests).
+  `x-wsm-blocks` the blocks' order. `_WSM_SCHEMA` points at another schema (tests).
   **`wsm validate [SPEC]`** (no SPEC: the space at `.`): `SPACE LEVEL FIELD MESSAGE` (`:description`
   in `--json`), `ok` or one row per finding: the schema's (`<field>: is a map: it takes a list
   (<the description's first sentence>)`, `is required`, `has no key k (it takes ...)`), each
@@ -2057,7 +2057,7 @@ help` documents the commands.
     absolute directory (`cd ""` would leave the CLI in the cwd).
 - **`wsm install [SPEC...] [-n] [-f] [-y]` links, as ppm does** (`lib/anfs/link.sh`): each space's
   files into `<spaces home>/<source>/<path>/`, one absolute link per file (a directory link one
-  link; `ANFS_LINK_ABSOLUTE`, a relative one rewritten), so a space moved to another depth keeps
+  link; `_ANFS_LINK_ABSOLUTE`, a relative one rewritten), so a space moved to another depth keeps
   its links, directories stay real and a clone never lands in the source. Every file is linked but `.DS_Store`, `README.*`
   and `.gitignore` included. Then its leftovers go, then its repositories are cloned. Several specs
   in one run (`anfs source install a b` passes every source to one `wsm install`); a prefix asks.
@@ -2065,7 +2065,7 @@ help` documents the commands.
   - Anything in the way (the plan's `other` and `conflict`) fails the space before anything is
     linked, every file named. A link into the source's `spaces/` (moved, renamed, absolute,
     dangling) is the plan's `replace`. **`-f` moves what is in the way aside**, as ppm does: to
-    `$WSM_STATE_HOME/backup/<source>/<path>` (`.1`, `.2` when taken). Nothing restores it, not
+    `$ANFS_WSM_STATE_HOME/backup/<source>/<path>` (`.1`, `.2` when taken). Nothing restores it, not
     `remove` (there is no record). An obstacle on the way (a file where a directory goes) is never
     moved.
 - **Each organisation's spaces are its own** (anfs-384f5): `organizations/<org>/spaces/` under the
@@ -2086,7 +2086,7 @@ help` documents the commands.
   is that program's: only the package that needs it writes it, its plan says so, its remove takes
   it out.
 - **Nothing is recorded.** The sources' `spaces/` say what exists (one `find` per source per run,
-  `_spaces_load`); the links say what is installed. `$WSM_STATE_HOME` holds only `backup/`.
+  `_spaces_load`); the links say what is installed. `$ANFS_WSM_STATE_HOME` holds only `backup/`.
   - A space is **installed** when `<root>/<source>/<path>/space.yml` is a link to its
     `space.yml`. Each file's state is `anfs_link_check`'s: `ok`, `missing`, `wrong`, `in the way`,
     one check (one `readlink` for every link) per source.
@@ -2172,16 +2172,16 @@ help` documents the commands.
   says what was recorded; `--json` has `coordinator` (`ok`, `outdated`, `""` without an id).
   `wsm show` prints the policy merged (`_policy_merged`, lib/anfs/layers.sh: `coordinator: claude
   # wsm's default` when space.yml says nothing, `# space.yml` when it does; `anfs:` (`wsm.anfs`)
-  the same, or `# WSM_ANFS (wsm.local.env)`), then, apart, Recorded at install against it: the
+  the same, or `# ANFS_WSM_ANFS (wsm.local.env)`), then, apart, Recorded at install against it: the
   drift check.
-- **`space.yml`'s `wsm.anfs`** (agents/06's anfs-key; the top-level `anfs:` before anfs-98gdy) is wsm's: `enabled` or `none`, whether anfs acts for coding-agent sessions in the space at all. `enabled`: the coordinator's policy (`agm.coordinator`) decides as above, the status line and the messages line are shown. `none`: nothing for an agent session there, of any harness: no claim, no listen, no takeover, no brief, no messages line, no status line (it prints nothing, as outside the spaces). Absent: the machine's default, `WSM_ANFS` (wsm's setting, `~/.config/anfs/tools/wsm/wsm.env`: `enabled` or `none`, default `enabled`; `wsm config set WSM_ANFS=none`). Any other value is warned about (`wsm install`, `wsm ls`) and taken as `none`. A space below another uses its own `space.yml` (the deepest space at or above the session's directory, as the adapter finds it). `wsm install` (and `wsm id create`) records an explicit value beside the coordinator's, `$ANFS_STATE_HOME/leases/<space id>/anfs.policy` (one line, `enabled` or `none`; absent: no file, and install deletes one left there), `wsm remove` deletes it, a space with no id has none (the machine's default applies). **Editing `wsm.anfs` takes effect at the next `wsm install`**, as the coordinator's does; until then `wsm ls` says `coordinator outdated` (it covers both). Every harness's adapter asks `anfs_space_enabled <space id>` (lib/anfs/lease.sh: the record, else `WSM_ANFS` from the environment, `wsm.local.env` or `wsm.env`, read by paths.sh's `anfs_conf_value wsm WSM_ANFS`, else `enabled`; plain reads, no fork; 0 enabled, 1 none) before anything else in every entry; no adapter has a setting of its own for it. `ANFS_COORDINATOR=off` and `ANFS_MESSAGE_HINT=off` stay one session's environment, not settings.
+- **`space.yml`'s `wsm.anfs`** (agents/06's anfs-key; the top-level `anfs:` before anfs-98gdy) is wsm's: `enabled` or `none`, whether anfs acts for coding-agent sessions in the space at all. `enabled`: the coordinator's policy (`agm.coordinator`) decides as above, the status line and the messages line are shown. `none`: nothing for an agent session there, of any harness: no claim, no listen, no takeover, no brief, no messages line, no status line (it prints nothing, as outside the spaces). Absent: the machine's default, `ANFS_WSM_ANFS` (wsm's setting, `~/.config/anfs/tools/wsm/wsm.env`: `enabled` or `none`, default `enabled`; `wsm config set ANFS_WSM_ANFS=none`). Any other value is warned about (`wsm install`, `wsm ls`) and taken as `none`. A space below another uses its own `space.yml` (the deepest space at or above the session's directory, as the adapter finds it). `wsm install` (and `wsm id create`) records an explicit value beside the coordinator's, `$ANFS_STATE_HOME/leases/<space id>/anfs.policy` (one line, `enabled` or `none`; absent: no file, and install deletes one left there), `wsm remove` deletes it, a space with no id has none (the machine's default applies). **Editing `wsm.anfs` takes effect at the next `wsm install`**, as the coordinator's does; until then `wsm ls` says `coordinator outdated` (it covers both). Every harness's adapter asks `anfs_space_enabled <space id>` (lib/anfs/lease.sh: the record, else `ANFS_WSM_ANFS` from the environment, `wsm.local.env` or `wsm.env`, read by paths.sh's `anfs_conf_value wsm ANFS_WSM_ANFS`, else `enabled`; plain reads, no fork; 0 enabled, 1 none) before anything else in every entry; no adapter has a setting of its own for it. `ANFS_AGM_COORDINATOR=off` and `ANFS_AGM_MESSAGE_HINT=off` stay one session's environment, not settings.
 - **`space.yml`'s `wsm:`** (anfs-7lsa5) is wsm's settings, each a scalar (`WSM_SETTINGS` in the
   tool: its choices, wsm's default, the machine's default and override settings): a setting, the
   glossary's, inherited down the spaces and changed by any space, never held to a direction (a
   policy is `lib/anfs/policies`'). `_settings_merged <id>` merges them with lib/anfs/layers.sh, no
   yq of its own (each space's `wsm:` comes with its manifest, `_meta_load`'s `META_WSM`): wsm's
-  default, the machine's default (`WSM_ON_ENTER`), the root space, each space down, the machine's
-  override (`WSM_ON_ENTER_OVERRIDE`); a value that is no choice is warned about and left out.
+  default, the machine's default (`ANFS_WSM_ON_ENTER`), the root space, each space down, the machine's
+  override (`ANFS_WSM_ON_ENTER_OVERRIDE`); a value that is no choice is warned about and left out.
   `wsm show` prints them merged (`settings`). There is one, `on_enter` (`auto`, `ask`: the default,
   `off`): what `wsm exec` does, which completes the active space (the one named, else the current directory's; then runs
   `-- CMD` in its directory with `ANFS_SPACE` its id, CMD's exit status run's) (what `wsm ls` calls
@@ -2268,8 +2268,8 @@ help` documents the commands.
   empty up to `<root>/<source>`; clones, the user's files and a child space's links keep a
   directory alive. A `not in the source` space is removed by walking its directory for dangling
   links into the source (not into clones or live spaces). `implode` does that for every space,
-  then deletes `$WSM_STATE_HOME`, backups included.
-- Names nest to any depth in `resolve.sh` (`ANFS_NAME_NEST`, `ANFS_RESOLVE_MARKER=space.yml`);
+  then deletes `$ANFS_WSM_STATE_HOME`, backups included.
+- Names nest to any depth in `resolve.sh` (`_ANFS_NAME_NEST`, `_ANFS_RESOLVE_MARKER=space.yml`);
   spaces don't layer: a name is its highest-priority source's (the rule for every kind but ppm's).
 
 ## The toolkit API (anfs rpc)
@@ -2331,7 +2331,7 @@ person: JSON-RPC 2.0, one request per line on stdin, one response per line on st
   `anfs.call.create`, with error 77 (`needs: terminal`, the command) before anything runs. It is the
   API's refusal only: a tool that runs another's such command itself is not stopped. `--grant
   read` and `--grant terminal` are one or the other.
-- **Only the toolkit's tools**: `anfs` and `ANFS_TOOLS`, run from `$ANFS_BIN_DIR` (never `PATH`);
+- **Only the toolkit's tools**: `anfs` and `ANFS_TOOLS`, run from `$_ANFS_BIN_DIR` (never `PATH`);
   an argv, never a shell string or `eval`. Refused: `anfs rpc`, plumbing, any tool's `implode`.
 - **A tool outside the toolkit, opened by its own package** (anfs-skck: a stack tool, for its ui
   plugin's pages): `meta: {rpc: true}` in its package.yml. It opens the tools the package ships
@@ -2430,11 +2430,11 @@ expand), not stowed.
   this `$HOME`'s unit file exists (the launchd label is per user, not per `$HOME`).
 - Try it: `printf '{"token":"%s"}\n{"jsonrpc":"2.0","id":1,"method":"ppm.package.list"}\n' "$(cat ~/.local/state/anfs/rpc/token.read)" | nc 127.0.0.1 47100`
   (Linux: `... | nc -U $XDG_RUNTIME_DIR/anfs/rpc.sock`). Tests stub `launchctl` and `systemctl`
-  (`ANFS_RPC_OS` picks the platform): never the real ones.
+  (`_ANFS_RPC_OS` picks the platform): never the real ones.
 
 ### Resident: anfsd serves it (anfs-rgori)
 
-An anfsd that serves the API (`anfsd rpc check` says `anfsd rpc: on`; `ANFSD_RPC=off` says off)
+An anfsd that serves the API (`anfsd rpc check` says `anfsd rpc: on`; `ANFS_ANFSD_RPC=off` says off)
 takes the socket over: anfs/anfsd's install writes the marker `$ANFS_STATE_HOME/rpc/resident`
 and installs the socket again (`anfs_rpc_socket_install`, which reads it); its `post_remove`, or
 an anfsd that says off, deletes the marker and puts anfs rpc's own back. The wire is the same
@@ -2450,9 +2450,9 @@ keep its connection and send several requests at once (the Ruby SDK's socket doe
   kept connection (the ui's, through gvproxy) keeps the old agent's listener on the port (macOS)
   after its bootout. So installing the socket for a resident server, when this HOME had anfs
   rpc's own, ends them before anfsd starts: macOS `<this install's anfs> rpc --token` and what
-  runs under it (TERM, then KILL after `ANFS_RPC_END_WAIT`, 5 s; never anfsd's fallback, which is
+  runs under it (TERM, then KILL after `_ANFS_RPC_END_WAIT`, 5 s; never anfsd's fallback, which is
   `--grant`), Linux `systemctl --user stop 'anfs-rpc@*.service' 'anfs-rpc-write@*.service'`.
-  Their clients connect again, to anfsd. `ANFS_RPC_PS` (tests: a stub) lists the processes.
+  Their clients connect again, to anfsd. `_ANFS_RPC_PS` (tests: a stub) lists the processes.
 - **No logic of its own**: anfsd's table is the CLI's, from `anfs __rpctable` (plumbing: refused
   through rpc): `rpc.discover`'s document (with each param's `x-anfs-param` and an option's
   `x-anfs-option`, methods.sh's mapping), each tool's executable, anfs's forwarders (`aliases`:
@@ -2534,19 +2534,19 @@ This repo (`anfs/kernel/`) contains:
   resources: the test boxes are anfs/anfs's
 - `containers/ui/` — anfs-ui, the toolkit's dashboard (Roda, Phlex, Puma): the app the anfs/ui
   package runs as the service `io.anfs.ui` (`anfs-ui __serve`; `anfs ui status|restart|logs`;
-  `ANFS_UI_APP=<worktree>/containers/ui` runs a job's copy instead). Its container way (a pcm
+  `_ANFS_UI_APP=<worktree>/containers/ui` runs a job's copy instead). Its container way (a pcm
   service the `ui` stack runs) is on hold: deprecated, not developed further. Its `Containerfile` has a `dev` target (Ruby and the gems; compose mounts the
   directory read-only at `/app` and `views/` reload) and a `release` one (the source copied in).
   Styled by Tailwind 4 (the `tailwindcss-ruby` gem's standalone binary, no Node) and ruby_ui's Phlex
   components (`include RubyUI`, `lib/anfs/ruby_ui.rb`), beside app.css (in the lowest cascade layer,
   `public/styles.css`) while pages move over: both targets start with `bin/serve`, which builds the
-  CSS with `bin/tailwind` over the ui, the ruby_ui gem and every plugin in `ANFS_UI_PLUGINS` (mounted
+  CSS with `bin/tailwind` over the ui, the ruby_ui gem and every plugin in `_ANFS_UI_PLUGINS` (mounted
   at run time, so a release image builds again at start; its image-build CSS is the fallback) into
   `$TMPDIR/anfs-ui/tailwind.css`, then Puma; in development it also watches, and a page rebuilds it
   when a source is newer (a watcher in the podman machine misses host edits on macOS). The ui's
   README, "Styles".
   Its own suite (Minitest, as Ruby ships it, then RuboCop): in its dev image, `cd containers/ui &&
-  podman run --rm -v "$PWD":/app:ro -v "$PWD/../..":/core:ro -e ANFS_UI_DOCS_DIR=/core/docs
+  podman run --rm -v "$PWD":/app:ro -v "$PWD/../..":/core:ro -e _ANFS_UI_DOCS_DIR=/core/docs
   localhost/anfs-ui:dev bundle exec rake`; a plugin's, `containers/ui/bin/plugin-test <plugin dir>`. Plugins (other packages' pages, `meta.ui.plugin`)
   are its README's "Plugins". In a container it
   reaches the tools only through the toolkit API, with the Ruby SDK it vendors
@@ -2555,7 +2555,7 @@ This repo (`anfs/kernel/`) contains:
   reads and lists the SDK's typed methods, commands as streaming calls with `yes`. It hears what changes from the bus, as NATS's `reader` (`lib/anfs/bus.rb`, the durable
   consumer `ui` on `ANFS`; the password a read-only mount of `users/reader`, which anfs/nats makes:
   the ui's `container.yml` `depends: [nats, anfsd]` has pcm install them first), the address
-  `ANFS_UI_BUS_URL`), updates only the kind an event names (container.* from the event's data;
+  `_ANFS_UI_BUS_URL`), updates only the kind an event names (container.* from the event's data;
   lease.* (each space's coordinator) into Spaces' Coordinator column, from the event's data;
   `source.pulled` and `podman.*` with one list of that kind; the 2 s guard on both), and lists
   every kind again every 5 minutes (Spaces with `wsm list`, its harness and lease). The bus is a dependency, never an install hint: unreachable (down) says so with
@@ -2611,7 +2611,7 @@ the organisation that runs it (the one whose space declares it; the person's own
 its definition's address (`anfs/postgres`) recorded in it; a service several organisations use is
 run by one and named by address by the others. `tools/<tool>` is a tool's own files only: `anfs
 validate` fails a resource left there.
-| RUNTIME | sockets and temp files that die with the session | Linux: `$XDG_RUNTIME_DIR`; macOS: `/tmp` (socket paths are short) or `$TMPDIR`; always overridable for tests | pmm's sockets (`PMM_SOCK_DIR`, default `$XDG_RUNTIME_DIR/pmm` on Linux, `/tmp/pmm-<uid>` on macOS), anfs's RPC sockets (systemd's `%t`), ppm's message file (`$TMPDIR`) |
+| RUNTIME | sockets and temp files that die with the session | Linux: `$XDG_RUNTIME_DIR`; macOS: `/tmp` (socket paths are short) or `$TMPDIR`; always overridable for tests | pmm's sockets (`_PMM_SOCK_DIR`, default `$XDG_RUNTIME_DIR/pmm` on Linux, `/tmp/pmm-<uid>` on macOS), anfs's RPC sockets (systemd's `%t`), ppm's message file (`$TMPDIR`) |
 
 - **The paths register says where every activity's files go** (anfs-61j5z; `distro/lib/anfs/paths`,
   read by `roots.sh`): a tool's (`tools/<tool>` in each base), a source's clone
@@ -2655,7 +2655,7 @@ validate` fails a resource left there.
     `setup:` steps;
   - anfs/firstmate's trust entry in Claude Code's `~/.claude.json` (that tool's file, mostly its
     state; its README says so);
-  - pmm's pid files stay with the record of the run they belong to (`$PMM_STATE_HOME/run/<name>/`),
+  - pmm's pid files stay with the record of the run they belong to (`$ANFS_PMM_STATE_HOME/run/<name>/`),
     guarded by `pid_alive`: moving them would split one record across two places;
 - **How it is held**: a new write into a config directory in review is held to this table. The
   audit of every write (2026-10-22) is `units/config/05-xdg-rule/log.md` in anfs-io/docs; the
@@ -2670,7 +2670,7 @@ Each tool owns its settings, beside its other config (`lib/anfs/paths.sh`, "Sett
 - **`~/.config/anfs/tools/<tool>/<tool>.env`**, shipped by the tool's package and linked like any file: every
   setting the tool reads, each a comment saying what it does and then `#NAME=default` (the
   documented built-in default), or `NAME=value` where the package sets one
-  (`ANFS_UPDATE_CACHE_DURATION`, Homebrew's two, `PPM_BREW_UPDATE_CACHE_DURATION`).
+  (`ANFS_UPDATE_CACHE_DURATION`, Homebrew's two, `ANFS_PPM_BREW_UPDATE_CACHE_DURATION`).
   `packages/core/tests/settings.bats` holds each core tool to it: a `${<TOOL>_X:-…}` the code reads
   with a default has its line, a line names something the code reads.
 - **`~/.config/anfs/tools/<tool>/<tool>.local.env`** beside it: this machine's values. The person's file:
@@ -2688,38 +2688,38 @@ Each tool owns its settings, beside its other config (`lib/anfs/paths.sh`, "Sett
   nothing loads), and `config list` says in one line on stderr which names the copy lacks
   (anfs-qw88). The loader still reads the linked file only.
 - **Precedence**: the environment, then `<tool>.local.env`, then `<tool>.env`, then the code's
-  default. A variable already set is never overwritten, so `PCM_HEALTH_TIMEOUT=300 pcm up x` does
+  default. A variable already set is never overwritten, so `ANFS_PCM_HEALTH_TIMEOUT=300 pcm up x` does
   what it says.
 - **Who loads what**: sourcing `paths.sh` loads anfs's (every tool); `anfs_tool_paths <tool>` loads
   the tool's. Nothing else: a tool not installed contributes nothing, and pcm's settings never
   reach ppm. **A package hook that needs its tool's setting calls `anfs_load_conf <tool>` itself**
-  (hooks run inside ppm: anfs/tsm's `TSM_AUTOJOIN`). The values are exported, so what a
+  (hooks run inside ppm: anfs/tsm's `ANFS_TSM_AUTOJOIN`). The values are exported, so what a
   tool runs (pcm's edges, pmm's provisioners) sees them.
-- **A library reading one setting on a tool's behalf**, where that tool's settings are not loaded (an adapter's process, the status line), uses paths.sh's `anfs_conf_value <tool> <name>`: the environment when set and not empty, else `<tool>.local.env`, else `<tool>.env`'s active line, `~` expanded, into `REPLY`; no fork, nothing exported. Today wsm's one: `WSM_ANFS` (lease.sh's `anfs_space_enabled`).
+- **A library reading one setting on a tool's behalf**, where that tool's settings are not loaded (an adapter's process, the status line), uses paths.sh's `anfs_conf_value <tool> <name>`: the environment when set and not empty, else `<tool>.local.env`, else `<tool>.env`'s active line, `~` expanded, into `REPLY`; no fork, nothing exported. Today wsm's one: `ANFS_WSM_ANFS` (lease.sh's `anfs_space_enabled`).
 - **Format**: `NAME=value` lines, read and never sourced: a setting can't run code or clobber a
   variable a tool set itself. Blanks and `#` comments skipped, a leading `export ` allowed, one
   pair of matching quotes stripped. **One expansion**: a value that is exactly `~`, or starts with
   `~/`, has that `~` replaced by `$HOME` when loaded (`anfs_conf_expand`); nothing else (no
-  `$VAR`, no `~user`, no globbing, no `~` past the start), so `REMOTEFS_MOUNT_HOME=~/mnt` works
+  `$VAR`, no `~user`, no globbing, no `~` past the start), so `ANFS_REMOTEFS_MOUNT_DIR=~/mnt` works
   and `$HOME/mnt` does not. `anfs_conf_read` returns values as written.
 - **Environment-only** (`anfs_conf_env_only`): every `*_{CONFIG,DATA,STATE,CACHE}_HOME` (they
-  locate the files: `PCM_CONFIG_HOME` pointed at a temp dir moves pcm's two files there),
-  `ANFS_JOB`, `ANFS_JOB_TMP`, `ANFS_SCOPE_RUN`. A line naming one is ignored with a warning
+  locate the files: `ANFS_PCM_CONFIG_HOME` pointed at a temp dir moves pcm's two files there),
+  `ANFS_JOB`, `ANFS_JOB_TMP_DIR`, `ANFS_SCOPE_RUN`. A line naming one is ignored with a warning
   (`anfs: <file>: <NAME> is read from the environment only`).
 - Names: a tool's settings carry its prefix (`PCM_`, `OPM_`); `ANFS_` is for what tools share.
-  Paths that locate a tree (`PCM_CONTAINERS_HOME`), test hooks and internal switches (`*_IN_FNOX`,
+  Paths that locate a tree (`_PCM_CONTAINERS_DIR`), test hooks and internal switches (`*_IN_FNOX`,
   `*_BASH_REEXEC`, `*_LIB`, `*_BIN`) are not settings and are not listed.
 - The API, for code that reads or writes the files (`lib/anfs/config.sh`, pcm's per-container
   settings): `anfs_conf_files <tool>` (the two paths, local first), `anfs_conf_read <file>`
   (`NAME<TAB>value` per line as written, nothing exported), `anfs_conf_expand <value>` (what the
   loader exports, into `REPLY`), `anfs_conf_env_only <name>`, `anfs_load_conf [tool]`, and
-  `ANFS_CONF_LOADED` (the names the loader exported in this process; not exported).
+  `_ANFS_CONF_LOADED` (the names the loader exported in this process; not exported).
 - A layer (`<you>/anfs`) may ship its own `anfs.env`, which replaces core's whole; a machine's
   values belong in `anfs.local.env`. The one file for every tool's settings is gone: nothing
   reads a settings file but the two of anfs's and the two of the running tool's.
 
 **`<tool> config`** (`lib/anfs/config.sh`): every tool that ships a `<tool>.env` has the group,
-scoped to its own settings, so `pcm config set PCM_HEALTH_TIMEOUT=300` (or `anfs container config
+scoped to its own settings, so `pcm config set ANFS_PCM_HEALTH_TIMEOUT=300` (or `anfs container config
 set ...`, through the seam) writes `~/.config/anfs/tools/pcm/pcm.local.env`.
 
 | Command | Does |
@@ -2738,7 +2738,7 @@ set ...`, through the seam) writes `~/.config/anfs/tools/pcm/pcm.local.env`.
   "Lists and --json").
 - **Declared names only**: a tool's settings are the names its shipped file has a line for, active
   or commented (`#NAME=`, no space after the `#`; a prose comment is not one). `show` and `update`
-  refuse anything else (64, `pcm config: PMM_INSTALL is not a pcm setting (pcm config list)`);
+  refuse anything else (64, `pcm config: ANFS_PMM_INSTALL is not a pcm setting (pcm config list)`);
   there is no owner lookup by prefix. A name only in the local file is listed (FROM `local`) so a
   stray line is seen, and `remove` takes it away.
 - `update` refuses (64) a malformed name, `ANFS_JOB` and the environment-only `*_HOME` names, and a
@@ -2861,8 +2861,8 @@ files:
   Any other package's link stays in the way. The first was `anfs-work`, from anfs-dev/dev to
   anfs/anfs (anfs-7834); no package replaces one today.
 - The tracker's `files` are the links made, a directory link as one path; `links:` holds the links
-  out of the tree (`{dest, src}`); copies are not recorded. All three join `PPM_SKIP_FILE`.
-- Each tool says which entry kinds it takes (`ANFS_MF_KINDS`); ppm and wsm take all of them.
+  out of the tree (`{dest, src}`); copies are not recorded. All three join `_PPM_SKIP_FILE`.
+- Each tool says which entry kinds it takes (`_ANFS_MF_KINDS`); ppm and wsm take all of them.
 
 Software a package needs is declared, not installed from hooks:
 
@@ -2905,7 +2905,7 @@ cask:
   `upgrade` runs, it takes formulae ppm never planned (a remove of anfs/dev took libgit2 and
   libiconv with bats-core). A remove that uninstalled formulae names what it would take, as a
   notice (`brew autoremove would take: ...`), and leaves it to `brew autoremove`.
-  `PPM_BREW_AUTOREMOVE=true` (ppm.env) leaves it to brew. brew's install cleanup (old versions of
+  `ANFS_PPM_BREW_AUTOREMOVE=true` (ppm.env) leaves it to brew. brew's install cleanup (old versions of
   what it installs or upgrades, its cache) is brew's and stays on (`HOMEBREW_NO_INSTALL_CLEANUP`).
 - **A remove is put back by `ppm install`**: the run ends with the line (`To put it back: ppm
   install [--by <claim>] <layers>`); the links come back, and the software they declare (what the
@@ -2916,7 +2916,7 @@ cask:
   brings what the installed packages brought in up to date; install never upgrades. With names,
   those layers and their installed dependencies; none, every installed layer a source still has.
   In order: layers whose source version is newer (`ppm list`'s outdated) are installed again
-  through `cmd_install` with no claim (`PPM_CLAIM=""`: `by:` unchanged); the declared formulas and
+  through `cmd_install` with no claim (`_PPM_CLAIM=""`: `by:` unchanged); the declared formulas and
   casks `brew outdated --json=v2` lists (a tap's formula by its own name), one `brew upgrade --yes
   --formula|--cask` each (Homebrew's owner only: a non-owner's are `skipped`, a note names the
   owner; pinned ones are a `pinned` line, not counted; `--greedy` is brew's); the tools in the mise
@@ -3025,11 +3025,11 @@ Available functions packages can call from their hooks:
 - `ppm_fail "message"` — signal a non-fatal install failure. Prints to stderr immediately and queues for end-of-run summary. Caller should `return` after calling.
 - `_system_sudo "<what>" ["<message>"]` — obtain sudo for a hook that needs root. Returns 0 with the credential cache primed, so the real command can use `sudo -n` and never block an unattended install; on failure it `ppm_fail`s with `<message>` (default: the system-package wording) and returns 1. `ppm_login_shell` uses it to write `/etc/shells`. Call it right before the command that needs root, not once up front: **every `brew` command resets sudo's cached credentials** (Homebrew's `brew.sh` runs `sudo --reset-timestamp`), so a cache primed before the brew phase is gone by the time hooks run. With no terminal it uses `SUDO_ASKPASS` (`sudo -A`) when that is set, as Homebrew's own scripts do; that is how the macOS round trip runs unattended. `anfs implode --all` authenticates the same way right before Homebrew's uninstaller.
 - `ppm_login_shell <name> <path>` — make `<path>` the login shell for the shell package `<name>`
-  (`bash`, `zsh`), only when `<name>` is `PPM_LOGIN_SHELL` (below, Shell Integration).
-- `anfs_callback_register ppm "$PPM_CURRENT_PACKAGE" <function> [--on <callback>...]` — call from
+  (`bash`, `zsh`), only when `<name>` is `ANFS_PPM_LOGIN_SHELL` (below, Shell Integration).
+- `anfs_callback_register ppm "$_PPM_CURRENT_PACKAGE" <function> [--on <callback>...]` — call from
   `post_install` to hear about every later run (below).
 - `ppm_dirs_missing <dir>...`, `ppm_dirs_made <dir>...`, `ppm_prune_dirs <dir>...` (dirs relative
-  to `$HOME`) — the directories ppm made (`$PPM_STATE_HOME/dirs`). Linking records each directory
+  to `$HOME`) — the directories ppm made (`$ANFS_PPM_STATE_HOME/dirs`). Linking records each directory
   it had to make, and removing a package removes those its links sat in once they are empty
   (deepest first, up the parents); implode, every one left. Never one that was there before, one
   that holds anything, or an XDG base directory (`~/.config`, `~/.local/{bin,lib,share,state}`,
@@ -3043,7 +3043,7 @@ A package that reacts to *other* packages coming and going registers a function 
 own `install.sh`:
 
 ```bash
-post_install() { anfs_callback_register ppm "$PPM_CURRENT_PACKAGE" psm_ppm_changed; }
+post_install() { anfs_callback_register ppm "$_PPM_CURRENT_PACKAGE" psm_ppm_changed; }
 psm_ppm_changed() { local callback="$1"; shift; ... "$@" ... }   # package.installed | package.removed
 ```
 
@@ -3054,7 +3054,7 @@ psm_ppm_changed() { local callback="$1"; shift; ... "$@" ... }   # package.insta
   one. The registering package is in the list of the run that
   installs it, so that first callback can do the setup `post_install` would otherwise do.
 - It runs like a hook: a subshell with the package's `install.sh` sourced and
-  `PPM_CURRENT_PACKAGE` set to the registering package. A failing callback is `ppm_fail`ed and the
+  `_PPM_CURRENT_PACKAGE` set to the registering package. A failing callback is `ppm_fail`ed and the
   others still run.
 - Registrations live in `~/.local/state/anfs/callbacks/ppm.yml`, keyed by `repo/pkg`. Removing
   the package drops its entry (`anfs_callback_unregister`), so it is never called about its own
@@ -3065,7 +3065,7 @@ psm_ppm_changed() { local callback="$1"; shift; ... "$@" ... }   # package.insta
 - `anfs/psm` uses this to sync skills when an agent package (`meta.agent`) is installed (its
   recorded skills linked into the new harness's folder, npx's added for the new agent), and to
   unlink them (`psm agent rm`) when one is removed. psm records the agent ids the installed
-  packages declare (`$PSM_STATE_HOME/agents`, at each callback that reads them), so a removed
+  packages declare (`$ANFS_PSM_STATE_HOME/agents`, at each callback that reads them), so a removed
   package whose `package.yml` is gone is compared with it: only an agent recorded and declared by
   no installed package now is said (`<id>: no installed package declares this agent now ...;
   unlink its skills with: psm agent rm <id>`). Every npx remove either makes is scoped with `-a`
@@ -3111,14 +3111,14 @@ anfs_callback_file       <tool>                    # the registrations file
   nothing, `--dry-run` invokes nothing, and `implode` invokes `space.removed` for every space.
   anfs (`anfs upgrade`, "Machine care": `upgrade.started` before its steps, a handler's failure
   stopping it, then `upgrade.completed`, `upgrade.failed` or `upgrade.rolled-back`, each with the
-  run's id; `ANFS_CALLBACK_FAILED` is how many handlers failed). psm, pcm and pmm invoke none yet:
+  run's id; `_ANFS_CALLBACK_FAILED` is how many handlers failed). psm, pcm and pmm invoke none yet:
   add a callback when there is a listener.
 - A package that listens to another tool registers from its own `install.sh` (stack's
   `obsidian`, for `ovm`):
 
   ```bash
-  post_install() { anfs_callback_register wsm "$PPM_CURRENT_PACKAGE" "ovm space apply --callback"; }
-  post_remove()  { anfs_callback_unregister wsm "$PPM_CURRENT_PACKAGE"; }
+  post_install() { anfs_callback_register wsm "$_PPM_CURRENT_PACKAGE" "ovm space apply --callback"; }
+  post_remove()  { anfs_callback_unregister wsm "$_PPM_CURRENT_PACKAGE"; }
   ```
 - `anfs callback list [pattern...]` (anfs/tool's, a developer's) lists them. It invokes nothing; run the invoking command with `-d`.
 
@@ -3154,7 +3154,7 @@ sort** (cli.sh and table.sh have the detail):
 - A list read from an index pushes the filters and the page into its query: `anfs_list_filters`
   (the parsed filters: key, column, values), its WHERE with bound parameters, then
   `anfs_list_filtered` or `anfs_list_paged <next>` so anfs_table does not do them again, and
-  `ANFS_LIST_ORDER` (the key of its ORDER BY) so a page anfs_table makes has the same cursor
+  `_ANFS_LIST_ORDER` (the key of its ORDER BY) so a page anfs_table makes has the same cursor
   (wim list and dsm search).
 - Reserved keys: sort, columns, json, help, yes, debug, trace, interactive. An `--opt` named like
   a key is refused at load (64); an unknown key flag, or key in `--sort`/`--columns`, at run time
@@ -3163,7 +3163,7 @@ sort** (cli.sh and table.sh have the detail):
   with `anfs_list_match`.
 - Completion offers the flags, the keys and the values, from
   `~/.cache/anfs/lists/<tool>/<command>.tsv` (written by every unfiltered run, mode 600); a stale
-  cache makes completion run a command named `list` (at most 2 s, `ANFS_LIST_COMPLETING=1`;
+  cache makes completion run a command named `list` (at most 2 s, `_ANFS_LIST_COMPLETING=1`;
   a slow list checks `anfs_list_completing` and skips its slow part).
 - zsh: a tool with a list is `noglob <tool>` (`anfs.zsh`, from its completion script's
   `# anfs: noglob`); bash: quote patterns.
@@ -3255,7 +3255,7 @@ The keys, which are the interface:
 | `rsm list` | `report` (`<org>/<name>`), `audience`, `description` (the front matter's; null: none), `path` (the resource's directory), `shadowed` (a boolean: a higher-priority source has the name) (the last two `--json` only) |
 | `vrm list` | `release` (`<org>/<name>`), `version` (`release.yml`'s), `parts` (a list: the parts' names, in order), `path` (its `release.yml`), `shadowed` (as `rsm list`'s) (the last two `--json` only) |
 | `wsm space list` (typed `wsm list`) | `space` (the id: `lgat`, `lgat/tech/web`), `state` (`ok`, `not installed`, `incomplete`, `stale`, `invalid`, `not in the source`: wsm ls's STATE), `harness` (the `coordinator` lease's holder's kind, live, expired or dead; null: none), `lease_summary` and `next_summary` (the LEASE and NEXT cells), `status` (`ok`, `partial`, `not in the source`, `invalid`: space.yml refused (a key of the old shape or a dropped one, `links:` among them), the note its first error; null: not installed), `dir` (null: not installed), `note` (`2 missing, 1 leftover`: the counts of `missing`, `wrong`, `in the way` and `leftover`, then `coordinator outdated`; then `no id`, `invalid id`, `duplicate id (also <space>)`), `missing`, `wrong`, `in_the_way`, `leftover` (counts, `--json` only), `id` (the space's `id:`; null: none), `coordinator` (the policy `wsm install` recorded against space.yml's: `ok`, `outdated`; null: no id), `coordinator_kind` and `coordinator_holder` (the live holder of the `coordinator` lease: its kind, and `{kind, session, pid}`; null: free, expired or dead), `lease` (`{state, last, kind}`: `live`, `expired` or `dead`, its last renewal, its holder's kind; null: never held or free), `next` (the commands that fix the row, `; `-separated; null: none) and `reason` (theirs, `; `-separated); `wsm list <id> --json` adds `files` (`[{file, status}]`), `links` (`[{dest, src, status}]`: `ok`, `missing`, `missing src`, `wrong`, `in the way`, `invalid`), `containers` and `machines` (the names as written); every row has `file` (its space.yml; `""` vanished), `parent` (the nearest space above it; null at a root), `stamp` (its space.yml's git blob hash: a reader caches on it; null vanished), `sources` (the sources it works on, its `source:` entries, by path: `{source, name, dir, status}`, `dir` the source's clone, `status` the link's; `{}` none: how agm's guard finds them) and `sections` (what other tools read of its space.yml: every block but wsm's, by package, as written, documents merged: `psm`, `dsm` (`stores`, `notices`), `pcm`, `pmm`, `agm` (`agents`, `hooks`, `mcp`), `anfsd` (`approvals`, `access`, `rules`, `post_merge`, `dispatcher`), `rsm`, `cxm`, `hrm` and any other block, each absent when the file has none; `{}` none: a tool reads `.sections.<its package>`, never the file, anfs-860hm, anfs-98gdy); `wsm show --json` has `parent`, `stamp` and `sections` too |
-| `wsm space show <space>` (typed `wsm show`) | `wsm list <id> --json`'s keys for one space (`space`, `state`, `status`, `dir`, `note`, `id`, `coordinator`, `next`, `reason`, `parent`, `stamp`, `sections`; not a prefix: `files`, `links`), then `skills` (`wsm skill list`'s rows for it: `skill`, `status`, `repo`, `name`), `repos` (`wsm repo list`'s: `repository`, `status`, `url`, `ahead`, `path`, `dir`, `name`; wsm 0.23.0: no `roles` or `policy`, the other tools' keys), `merged` (its policy, `coordinator` (`agm.coordinator`) and `anfs` (`wsm.anfs`), merged: lib/anfs/layers.sh's object: `values`, `provenance` (each value's path: its layer, `default` (wsm's), `machine` (`WSM_ANFS`) or `space` (space.yml)), `layers` (`name`, `label`, `file`)), `settings` (its settings, `wsm:`, merged down the spaces the same way: each value's layer `default` (wsm's), `machine` (`WSM_ON_ENTER`), a space's id, or `override` (`WSM_ON_ENTER_OVERRIDE`)), `recorded` (an installed space's coordinator policy as `wsm install` recorded it, against that policy: `what` (`coordinator`, `anfs`), `recorded` (null: nothing), `wanted` (what the policy asks now; differing: `coordinator outdated`)) and `space_yml` (its space.yml as written); anfs-ui's space page reads it |
+| `wsm space show <space>` (typed `wsm show`) | `wsm list <id> --json`'s keys for one space (`space`, `state`, `status`, `dir`, `note`, `id`, `coordinator`, `next`, `reason`, `parent`, `stamp`, `sections`; not a prefix: `files`, `links`), then `skills` (`wsm skill list`'s rows for it: `skill`, `status`, `repo`, `name`), `repos` (`wsm repo list`'s: `repository`, `status`, `url`, `ahead`, `path`, `dir`, `name`; wsm 0.23.0: no `roles` or `policy`, the other tools' keys), `merged` (its policy, `coordinator` (`agm.coordinator`) and `anfs` (`wsm.anfs`), merged: lib/anfs/layers.sh's object: `values`, `provenance` (each value's path: its layer, `default` (wsm's), `machine` (`ANFS_WSM_ANFS`) or `space` (space.yml)), `layers` (`name`, `label`, `file`)), `settings` (its settings, `wsm:`, merged down the spaces the same way: each value's layer `default` (wsm's), `machine` (`ANFS_WSM_ON_ENTER`), a space's id, or `override` (`ANFS_WSM_ON_ENTER_OVERRIDE`)), `recorded` (an installed space's coordinator policy as `wsm install` recorded it, against that policy: `what` (`coordinator`, `anfs`), `recorded` (null: nothing), `wanted` (what the policy asks now; differing: `coordinator outdated`)) and `space_yml` (its space.yml as written); anfs-ui's space page reads it |
 | `wsm skill list` | `skill` (`<space id>/<name>`; `<space id>/*` for a whole remote repo), `status` (`ok`, `partial`, `missing`, `waiting`: no agent yet, `*`; a linked one `replaced`, `missing src`; null: the space is not installed), `repo` (as the CLI is given it: a path resolved; a linked skill's address), `space`, `name` (the last three `--json` only) |
 | `wsm skill show <space>/<name>` | One declared skill: `skill`, `status` (`wsm skill list`'s), `how` (`link`: a source's skill; `npx`: the skills CLI's copy), `space`, `repo`, `name`, `path` (its directory: the source's skill, npx's copy in the space, else a local path's own; null: none yet), `links` (a list of objects: `path`, each place in the space it is linked or copied to, and `state`; none while the space is not installed), `skill_md` (its SKILL.md as written; null: none) |
 | `wsm repo list` | `repository` (`<space id>/<path>`), `status` (a clone's state, below; `missing`, `not a repo`, `not installed`, `no path`, `invalid`), `url`, `ahead`, `space`, `path`, `dir` (the clone's path; null while its space is not installed), `name` (how the other tools name it: `name:`, default the URL's last part), `source`, `source_dir` (a `source:` entry's) (the last seven `--json` only; `role` is gone, anfs-98gdy) |
@@ -3297,10 +3297,10 @@ failed (`failed`, `invalid`, `missing`, `rejected`, `dirty`), yellow what needs 
 added there is colored in every list. Also only on a terminal:
 
 - **A list fits the terminal**: when the rows are wider, the flexible column (the last, unless it
-  is the first or `STATUS`; `ANFS_TABLE_FLEX=<HEADER>` names another) is cut with `…`. Piped and
+  is the first or `STATUS`; `_ANFS_TABLE_FLEX=<HEADER>` names another) is cut with `…`. Piped and
   `--json` are whole.
 - **An empty declared list says so**, on stderr: `ppm: no packages` (`... match` with a pattern
-  or filter); a list sets `ANFS_TABLE_EMPTY` (the words) and `ANFS_TABLE_EMPTY_NEXT` (a `next:`
+  or filter); a list sets `_ANFS_TABLE_EMPTY` (the words) and `_ANFS_TABLE_EMPTY_NEXT` (a `next:`
   line) for its own (`ppm list`: `no packages installed`, `next: ppm list --all`).
 - A list of a person's things shows what they have, and `--all` what they could have (`ppm
   list`; units/cli/06's L5); `--json` stays every row, for its readers.
@@ -3323,7 +3323,7 @@ added there is colored in every list. Also only on a terminal:
   events.sh's lookup, the one wsm uses) and `anfs_scope_org <all>` (what a list scopes to, and its
   line, kept at default verbosity: without it a list gives no sign it is part of one). What a bare
   name was taken as (`anfs/marketing (from the current directory)`) is `anfs_scope_note`'s, said
-  only with `-v` (`ANFS_VERBOSE`) or `-n` (cli.sh's `ANFS_DRY_RUN`, set where a command declares
+  only with `-v` (`ANFS_VERBOSE`) or `-n` (cli.sh's `_ANFS_DRY_RUN`, set where a command declares
   `-n`): a command that changes things is silent when it succeeds (anfs-u4xd4). pcm scopes by the
   organisation of a container's source until containers are scoped themselves (anfs-4s9vo).
 
@@ -3741,7 +3741,7 @@ a lone one is the default. Enter leaves an optional one out; a required argument
 typed. `-i` with no terminal exits 77; `-i -y` is a usage error (64). `cli_run` does not pass it
 on: a command that runs another passes `-i` itself, and only when it was given one. Without `-i`
 nothing asks for a missing value: it is a usage error, as before. Tests pipe the answers in with
-`ANFS_TEST_TERMINAL=1`, which makes stdin count as a terminal for `-i`.
+`_ANFS_TEST_TERMINAL=1`, which makes stdin count as a terminal for `-i`.
 
 A tool's main kind is at its top level (`psm list`, `pcm list`, `pmm list`; anfs's is the
 stack, `stm list`), never in a group
@@ -3813,7 +3813,7 @@ aliases of these; don't write another):
   argument or an option and `(other)` for a value they do not have; a `...` argument picks any.
   `anfs_ask`, `anfs_choose` and `anfs_confirm` go through it as well. Without gum, or without a
   terminal, the plain prompts as before; `-i` with no terminal is still 77. Tests stub gum and set
-  `ANFS_TEST_GUM=1` beside `ANFS_TEST_TERMINAL=1` (`tests/gum.bats`); without it a gum on the
+  `_ANFS_TEST_GUM=1` beside `_ANFS_TEST_TERMINAL=1` (`tests/gum.bats`); without it a gum on the
   machine is never used by a test's piped answers.
 - `anfs_display <path>` shows a path with `~` for home, whether it is spelled as `$HOME` or as what
   `$HOME` resolves to; `anfs_canon <dir>` resolves one (paths.sh).
@@ -3838,7 +3838,7 @@ is obvious. **A child's output (brew, mise, npm, git, podman compose, a hook) ne
 terminal at default verbosity**: `anfs_run <label> -- <cmd>...` writes it to the run's log
 (`~/.local/state/anfs/runs/<tool>-<id>.log`, the newest `ANFS_RUNS_KEEP` kept); with `-v` it is
 shown indented; on failure its last 10 lines and the log's path are printed (with
-`ANFS_RUN_DEFER=true`, under the next `anfs_item`'s line). `ppm install`'s package messages are
+`_ANFS_RUN_DEFER=true`, under the next `anfs_item`'s line). `ppm install`'s package messages are
 `note <pkg>: ...` lines after the summary. **An error that a command helps with** is
 `anfs_die_next <cmd> <msg>` / `anfs_fail_next <code> <cmd> <msg>`: `<tool>: <msg>`, then `next:
 <cmd>`. Colour, one map for every tool, as other tools decide it (units/cli.md, "Colour and
@@ -3974,7 +3974,7 @@ NOT, each pointing here.
   list`'s `--json` parses, and every command that previews (`-n` in its `-h`), run `-n --json`
   with no arguments, prints nothing but JSON on stdout (`json`; one that needs an argument, 64,
   is not counted; units/cli/09: it runs on a PATH of the temp HOME's tools, bash, yq, `/usr/bin`
-  and `/bin`, so no brew, podman, op or gh is in reach); on a terminal (`ANFS_TABLE=aligned`,
+  and `/bin`, so no brew, podman, op or gh is in reach); on a terminal (`_ANFS_TABLE=aligned`,
   width 80) its rows fit 80 (L1; `skip` when it has none in an empty HOME); the detail views
   (`detail`, `detail-json`, `detail-text`: "Detail views and --json"); no escape code in any piped
   output (C1). A command
@@ -4071,7 +4071,7 @@ copying a newer one), and the bats run them.
   harnesses set `ANFS_ACTOR` (dispatch does). There is no role (spec 0.52.0 retired `actorrole`,
   anfs-5biq8): who acted is the session, and the writer writes no `actorspace`. These are what the
   writer says: a claim. Only for a dispatched run does anyone attest them (next).
-- **A dispatched run's events** (02d): anfsd sets `ANFS_EVENT_SPOOL` to the run's own spool
+- **A dispatched run's events** (02d): anfsd sets `ANFS_EVENT_SPOOL_DIR` to the run's own spool
   (`~/.local/state/anfs/tools/anfsd/runs/<run id>/events/`), and `anfs_event_log` appends there instead of the log
   (same layout, `<scope>/<YYYY-MM>.jsonl`; a line may then be at most 4096 − 512 bytes, the room
   for the stamp). anfsd moves each line into the log with the run's identity **stamped**: `actor`
@@ -4080,10 +4080,10 @@ copying a newer one), and the bats run them.
   another actor or space: what it said (`shell:roberto as tkj76y3nfx`). `actorclaimed` is a
   claim, never an identity; the actor is the stamp. Every other attribute keeps its bytes, `data`
   last. Refused (counted in the run's `run.json`, `events_refused`): `run.*` (anfsd's own), a line
-  whose scope directory is not its `source`, more than `ANFSD_RUN_EVENTS_MAX` (1000) lines, and a
+  whose scope directory is not its `source`, more than `ANFS_ANFSD_RUN_EVENTS_MAX` (1000) lines, and a
   line over 4096 bytes once stamped. A run reads its own events in the log (`events ls`, `report
   wait` read the log, not the spool) a second or so after it wrote them. Cross-space events are open
-  (until `accepts:`): the stamp says who. `agm job run`/`env` unset `ANFS_EVENT_SPOOL` (anfsd
+  (until `accepts:`): the stamp says who. `agm job run`/`env` unset `ANFS_EVENT_SPOOL_DIR` (anfsd
   reads only `env`'s export lines), so the tests a run starts never log into its spool.
 - **What is refused** (a warning, exit 0): `ANFS_ACTOR` that is not `<kind>[:<name>]` (no space or
   control character, at most 128 bytes) is warned about and the actor detected instead (a detected
@@ -4249,15 +4249,15 @@ key (Layering).
   everything of agm's on one core, `HC_SESSION=anfs`. agm wraps the host's own capabilities (`agm
   session read|wait`, optional host commands `wait` and `watch [--label]`), `agm session send <to>
   <text>` (a space's path: its coordinator; recorded as `session.input` in the recipient's space;
-  delivered only while it is idle, else queued in `$AGM_STATE_HOME/outbox/` and delivered at its
+  delivered only while it is idle, else queued in `$ANFS_AGM_STATE_HOME/outbox/` and delivered at its
   next idle by `agm session watch`, which also runs the idle, waiting and stop hooks from the
   host's events: agm's own user service, `io.anfs.agm-watch` or `anfs-agm-watch.service`, written
   and loaded by anfs/agm's install, running `agm __watch`, anfs-1e99h Q8); every program gets
-  `AGM_SESSION_NAME`, its sender's identity.
-  `AGM_SESSION_HOST` chooses one; empty, the highest `priority` installed; `agm validate
+  `ANFS_AGM_SESSION_NAME`, its sender's identity.
+  `ANFS_AGM_SESSION_HOST` chooses one; empty, the highest `priority` installed; `agm validate
   installed` has its row.
 - **`agm apply`** gives every harness what the spaces declare, through the tools that own each
-  part: the person's instructions (`AGM_INSTRUCTIONS`, linked to each harness's
+  part: the person's instructions (`ANFS_AGM_INSTRUCTIONS`, linked to each harness's
   `instructions.user` when missing; a file of the person's own there is left and reported
   `replaced`, ok when it imports the file), `psm apply`, `wsm skill install`, `wsm mcp apply`, each
   adapter's `hooks sync`. **`agm installation validate [harness...]`** is the drift, the validate
@@ -4290,10 +4290,10 @@ key (Layering).
   a `limit`, or `off`. Five layers, through lib/anfs/layers.sh: the machine's defaults (agm's
   shipped `~/.config/anfs/tools/agm/hooks.yml`: start reads `agm guard show`, CONTEXT.md and `cxm show --json`; then
   `hooks.local.yml`), the organisation, each ancestor, the space, the machine's overrides
-  (`hooks.override.yml`; `AGM_HOOKS=off`, `AGM_HOOKS_OFF`, `AGM_GUARD_LEVEL`). One runner, `agm
+  (`hooks.override.yml`; `ANFS_AGM_HOOKS=off`, `ANFS_AGM_HOOKS_OFF`, `ANFS_AGM_GUARD_LEVEL`). One runner, `agm
   hook run <event> [--space S | --dir D] [--json] [-- path]` (read grant): `run` and `read`'s
   `{run:}` only for an anfs tool's command whose `__grant` is read, the event's time
-  (`AGM_HOOK_TIMEOUT`) and size (`limit`, `AGM_HOOK_LIMIT`); `--json` is `{event, space, dir,
+  (`ANFS_AGM_HOOK_TIMEOUT`) and size (`limit`, `ANFS_AGM_HOOK_LIMIT`); `--json` is `{event, space, dir,
   decision (deny|note|none), reason, text, actions: [{action, from, status, detail}]}`. `deliver`
   and `notify` are recorded, not run (the adapters', the session host's). `agm hook ls|show`
   (`show` names each value's layer). A harness says the events its adapter runs in
@@ -4301,7 +4301,7 @@ key (Layering).
 - **The guard** (anfs-1cmao): the before-edit hook's `guard` action
   (`agm.hooks.before-edit.guard`: a level, or `{level, except}`), in the hooks' cascade
   (`except` a union, each space naming only its own repositories: another space's id is left out
-  and said, anfs-r43pk), then `AGM_GUARD_LEVEL` (this machine's). The level is a policy
+  and said, anfs-r43pk), then `ANFS_AGM_GUARD_LEVEL` (this machine's). The level is a policy
   (`lib/anfs/policies`, layers.sh's `tighten`): a child space inherits it and only tightens it; a
   looser one is not applied and said (`agm guard show`'s Loosened, `wsm validate`); the
   machine's overrides are the person's escape. A space no layer states a level for
@@ -4310,10 +4310,10 @@ key (Layering).
   from its link and its own path). `agm guard check <path>` (read grant) says `not governed`,
   `allowed`, `warn` or `block` (exit 1); it and `agm hook run before-edit <path>` are the hot path
   (bin/agm runs them before the command line library: about 30 ms, from
-  `$AGM_CACHE_HOME/guard.tsv`). `agm guard ls|show`; `agm skip
+  `$ANFS_AGM_CACHE_HOME/guard.tsv`). `agm guard ls|show`; `agm skip
   [new] <reason> [--space S] [--for D]`, `skip ls`, `skip end`: `--grant terminal`, refused
-  without a terminal and under `AGM_AGENT` or `DSM_AGENT` (77), recorded in
-  `$AGM_STATE_HOME/skips.jsonl` with a `skip.created` event. Enforcement is the harnesses'
+  without a terminal and under `ANFS_ACTOR` or `ANFS_ACTOR` (77), recorded in
+  `$ANFS_AGM_STATE_HOME/skips.jsonl` with a `skip.created` event. Enforcement is the harnesses'
   adapters' (`adapter guard check`, `agm help harnesses`): their before-edit hook runs `agm hook
   run before-edit --json`; `agm installation validate` has a `guard` row per governed space and per
   harness.
@@ -4370,16 +4370,16 @@ herdr, Firstmate. The commands are agm's ("agm: harnesses, sessions, the coordin
   recovery are logged once each (`anfs logs`; with `--hook` only there); the lease expires if it
   lasts past the TTL. Exit 1, nothing printed, when the holder ends, the claim is no longer the
   lease's, or another listener took over. Idle: about 0.1 s of CPU in 10 s with renewals.
-- **Time** is `_anfs_lease_now`: with `ANFS_TEST=1`, `ANFS_LEASE_NOW` (a number or `@FILE`) is the
+- **Time** is `_anfs_lease_now`: with `_ANFS_TEST=1`, `_ANFS_LEASE_NOW` (a number or `@FILE`) is the
   clock (the tests' TTLs and back-off).
-- **A harness's adapter** takes the coordinator for its session (`agm coordinator claim`) and runs `agm __listen --hook` for it; it is the harness's package, not core's. Claude Code's is anfs/claude's `~/.local/lib/wsm.d/claude/hook` (agents/06b, 06b2; its README: the entries, the spaces gate (an organisation's spaces/), the verified Claude Code process, candidates only at a space's root, the status line, the messages line). It sources core's libraries (`lease.sh`, `events.sh`: the layering rule) and reads what core records: the lease, the space's `coordinator.policy`, `agm message count --json`. First, in every entry, `anfs_space_enabled <space id>` (the space's `anfs:`, else wsm's `WSM_ANFS`): `none` and it does nothing at all. Its events' actor is `claude:<session 8>` (events.sh's detection, its package's `meta.actor`); its per-session files are `$ANFS_STATE_HOME/claude/<session id>.{messages,lease}`.
+- **A harness's adapter** takes the coordinator for its session (`agm coordinator claim`) and runs `agm __listen --hook` for it; it is the harness's package, not core's. Claude Code's is anfs/claude's `~/.local/lib/wsm.d/claude/hook` (agents/06b, 06b2; its README: the entries, the spaces gate (an organisation's spaces/), the verified Claude Code process, candidates only at a space's root, the status line, the messages line). It sources core's libraries (`lease.sh`, `events.sh`: the layering rule) and reads what core records: the lease, the space's `coordinator.policy`, `agm message count --json`. First, in every entry, `anfs_space_enabled <space id>` (the space's `anfs:`, else wsm's `ANFS_WSM_ANFS`): `none` and it does nothing at all. Its events' actor is `claude:<session 8>` (events.sh's detection, its package's `meta.actor`); its per-session files are `$ANFS_STATE_HOME/claude/<session id>.{messages,lease}`.
 - **The summary of what waits on the person**: anfsd's `summary.<host>` key in its KV bucket (runtime's `internal/land`: per space id the pending approvals and unhandled items, the oldest, the first two items as STEP WHAT; one compact line; anfs-1e99h Q7), kept in agm's state by agm's watch (`agm __mirror`: `~/.local/state/anfs/tools/agm/anfsd/summary`) and read there by `agm message count --json` (agm's hot path, one file read before its libraries load), what an adapter prints a session's messages line from.
 - Tests: `packages/agm/tests/coordinator.bats`, `listen.bats` (holders are `sleep`s; a 0.05 s tick and
   waits for the listener's rounds), `listen-idle.bats` (the CPU bound is the difference of a 7 s and
   a 2 s run, children included); `events.bats` (`--cursor`); `files.bats`
   (the lock, the atomic write). The wsm helper redirects every `XDG_*`, the anfs and wsm homes
-  and `XDG_RUNTIME_DIR`, unsets `ANFS_RUN`, `ANFS_EVENT_SPOOL`, `ANFS_ACTOR`,
-  `CLAUDE*`, sets `ANFSD_STATE_HOME`, and `wsm_guard`
+  and `XDG_RUNTIME_DIR`, unsets `ANFS_RUN`, `ANFS_EVENT_SPOOL_DIR`, `ANFS_ACTOR`,
+  `CLAUDE*`, sets `ANFS_ANFSD_STATE_HOME`, and `wsm_guard`
   fails a test whose STATE would resolve outside its temp directory. `wsm/tests/coordinator.bats`:
   `sh/20-tools/wsm.sh` in bash and zsh, the recorded coordinator policy (`agm.coordinator`: invalid forms, no id, dry run), and that wsm writes and reports no Claude Code settings. The adapter's and the
   settings writer's tests are anfs/claude's (`packages/claude/tests/`, run against the core
@@ -4392,7 +4392,7 @@ dashboard running on it). `lib/anfs.d/nats/bus.sh` (anfs/nats's, one link) holds
 shared by anfs/nats's and anfs/anfsd's hooks, `anfs bus`, agm's run and message commands and `anfs event validate`
 (which finds anfsd through it, a fail row without it, fix `ppm install anfs/anfsd`: core's code names
 no stack of another source; `system.bats` holds it to that): the service specs, NATS's users and server.conf
-(`anfs_bus_nats_*`), anfsd's binary (`anfs_bus_anfsd_bin`: ANFSD_BIN or the release).
+(`anfs_bus_nats_*`), anfsd's binary (`anfs_bus_anfsd_bin`: ANFS_ANFSD_BIN or the release).
 
 **Several hosts, one bus** (anfs-io/docs `units/remote-agents/03-one-bus/`, the event spec 0.50.0;
 anfs/dvm's joins, anfs-u8krt). Every event carries `host` (events.sh's `anfs_event_host`:
@@ -4456,10 +4456,10 @@ report file; it is not a broker. The plan is anfs-io/docs `units/agents/02-daemo
 | --- | --- |
 | Subjects | `anfs.<scope>.<type without io.>`, one shape for every organisation (the spec, "Subjects on NATS"): `anfs.tkj76y3nfx.anfs.run.completed`, `anfs.machine.anfs.source.pulled`, `anfs.m2vq7cfr4k.cnfs.partitia.report.filed`. Filters: a space `anfs.<id>.>`, an organisation `anfs.*.cnfs.>` (anfs's own `anfs.*.anfs.>`), a kind `anfs.*.anfs.report.>`. Structured mode only: the body is the event, `Content-Type: application/cloudevents+json`, `Nats-Msg-Id: <id>` |
 | Stream | `ANFS`, subjects `anfs.>` (every organisation's), file storage, limits retention, discard old, `max_age` 90 days, `max_bytes` 1 GiB, duplicate window 24 h (anfsd.env), a max message size that refuses a body over 4095 bytes with the two standard headers (anfsd sets it: NATS counts headers in it; the recorder checks the body itself). A bounded window: the files keep everything |
-| NATS | `127.0.0.1:47222` (not 4222, which apps in containers publish), monitoring `47223` (nats.env). Users `anfsd` (publishes, manages the stream), `admin` (the person, through `anfs bus nats`), `reader` (subscribes `anfs.>`, its own consumers on `ANFS`; never publishes `anfs.>`; the ui's, consumer `ui`), and **a publisher per organisation** in `ANFS_BUS_LAYERS` (nats.env; none by default: `cnfs`, `lgat`), named after its namespace: publishes `anfs.*.<organisation>.>` only (never `anfs.*.anfs.>` or another organisation's), reads as `reader` does, never manages a stream |
+| NATS | `127.0.0.1:47222` (not 4222, which apps in containers publish), monitoring `47223` (nats.env). Users `anfsd` (publishes, manages the stream), `admin` (the person, through `anfs bus nats`), `reader` (subscribes `anfs.>`, its own consumers on `ANFS`; never publishes `anfs.>`; the ui's, consumer `ui`), and **a publisher per organisation** in `ANFS_NATS_ORGANIZATIONS` (nats.env; none by default: `cnfs`, `lgat`), named after its namespace: publishes `anfs.*.<organisation>.>` only (never `anfs.*.anfs.>` or another organisation's), reads as `reader` does, never manages a stream |
 | STATE | `~/.local/state/anfs/tools/nats/` (0700): `server.conf` (0600, rendered: never edit), `users/<user>` (a password each, 64 hex, made once; an organisation's too), `port`, `jetstream/`, `nats-server.log` (macOS). `~/.local/state/anfs/tools/anfsd/`: `cursors.json` (`{"<scope>/<YYYY-MM>.jsonl": <byte offset>}`), `anfsd.pid`, `anfsd.log` (macOS), `runs/<run id>/` ("Dispatch"), `podman.json` (podman's state), `post-merge/<source>/` (the suite after a merge: `status.json`, `reports.json`, `<commit>/output.log`, `<commit>/result.json`) |
 | DATA | `~/.local/share/anfs/tools/nats/<version>/{nats-server,nats}`, `~/.local/share/anfs/tools/anfsd/<version>/anfsd`, linked from `~/.local/bin`; the downloads in `~/.cache/anfs/tools/{nats,anfsd}/<version>/` |
-| Services | `lib/anfs/service.sh`: launchd `io.anfs.nats`, `io.anfs.anfsd` (`KeepAlive`, `ThrottleInterval` 10); systemd user `anfs-nats.service`, `anfsd.service` (`Requires=`/`After=` NATS, `KillMode=process`: a stop leaves its runs alone; `Restart=on-failure`, `RestartSec=5`). Normal priority on both (no `ProcessType`, `Nice=` or IO class): anfsd's runs inherit it. Written by the packages' `post_install` (absolute paths, the install's PATH and HOME), removed by `post_remove`. On Linux, running without a login needs systemd's linger: the package anfs/linger (anfs-fdl9a; nats, anfsd and herdr depend on it, so it is in their plans, with a `hook` line when it would turn linger on, and in `ppm list`) turns it on in its install, and loading a unit still does when it is off (a no-op once the package has; `anfs_service_linger`, anfs-bfq9): `loginctl --no-ask-password enable-linger $USER` (polkit's `set-self-linger`, allowed to an active session's user), then `sudo -n` the same, else the one-line `sudo loginctl enable-linger $USER`; either outcome (`linger enabled: the bus runs without a login`, or that line) said through ppm's `user_notice`, so `stm install`'s `-q` run says it too; never a prompt, never a failed install. `ANFS_LINGER=false` (anfs.env) leaves it alone. What was tried is `~/.local/state/anfs/linger` (`<enabled|refused|optout> TAB <epoch> TAB <how, or what refused>`; a refusal in the last minute is not tried again, so the second hook of an install is quiet), and `anfs bus status`'s `linger` row says it. With no user manager at all (`su -l`), the load turns linger on first and waits up to 10s for the manager it starts, then goes on: an install from `su -l` works when `sudo -n` does (polkit refuses a session that is not active). The reverse is `anfs_service_linger_off` (anfs/linger's `post_remove`, so `ppm remove` and `ppm implode`, and `anfs implode` after ppm's for a record no package undid): only when the record says `enabled`, the same tries with `disable-linger`, else the one line `sudo loginctl disable-linger $USER`; linger on before anfs stays on, `ANFS_LINGER=false` leaves it, a reinstall changes nothing, and the record goes once it is off (a refusal keeps it for the next try). With no user manager yet and linger on already (the package's install, just before), the load waits for the manager the same way. A unit systemd could not enable and start (no user manager: an install from `su -l`) fails the package's install (anfs-2y2l): its tracker says `failed:`, `ppm list` says `failed`, and the next install (a dependency, `--if-missing`, a stack's) does it again; `anfs bus up`/`restart` say `failed`, exit 1. macOS with no GUI session is a warning (launchd loads it at the next login). A loaded agent (a service's or a timer's) is booted out, then bootstrapped again: bootout returns before its job has exited, so a refused bootstrap is tried again while `launchctl print` still finds the old job, for `ANFS_SVC_UNLOAD_WAIT` seconds (30), then 3 tries a second apart; one that was loaded and could not be loaded again is a failure (exit 1, launchctl's reason and the `launchctl bootstrap gui/<uid> <plist>` that loads it), never the "no GUI session" warning (anfs-68da4: `anfs ui restart` gave up after 2s and left the ui unloaded). Without the gui domain nothing is unloaded (`print` of the label fails first). The toolkit API's agent (`rpc.sh`) waits the same way. In a job's sandbox (`ANFS_SANDBOX`, agm's dowel, anfs-1v8a2: its own XDG homes, HOME the user's own) nothing is written, loaded, stopped, removed, restarted or signalled, here or in `rpc.sh` (paths.sh's `anfs_host_ok`, one message naming the job, 1; anfs-xdfw1), and the host-wide tools refuse their `--changes` commands before they run (`anfs_host_command_ok` in their `cli_before_command`: ppm, pcm, tsm, `anfs ui`, `anfs bus`; pmm's networks and implode, and tart's changes in tart.sh; `anfs implode` and `anfs service restart`); the reads and `-n` go on, and a HOME of its own (a test's) is no sandbox's. No override: a job's own instances are tailor's (anfs-f0rz0). The same for what the host's anfsd must see (anfs-1e99h Q11): an event it acts on goes to the sandbox's own event log, never shipped, and a key needs the host's NATS, so paths.sh's `anfs_bus_ok` refuses those acts in one line (agm's `message answer`, `message send --ask`, `dispatch pause|resume`, `route apply`, `session create --event`, a headless `session remove`) |
+| Services | `lib/anfs/service.sh`: launchd `io.anfs.nats`, `io.anfs.anfsd` (`KeepAlive`, `ThrottleInterval` 10); systemd user `anfs-nats.service`, `anfsd.service` (`Requires=`/`After=` NATS, `KillMode=process`: a stop leaves its runs alone; `Restart=on-failure`, `RestartSec=5`). Normal priority on both (no `ProcessType`, `Nice=` or IO class): anfsd's runs inherit it. Written by the packages' `post_install` (absolute paths, the install's PATH and HOME), removed by `post_remove`. On Linux, running without a login needs systemd's linger: the package anfs/linger (anfs-fdl9a; nats, anfsd and herdr depend on it, so it is in their plans, with a `hook` line when it would turn linger on, and in `ppm list`) turns it on in its install, and loading a unit still does when it is off (a no-op once the package has; `anfs_service_linger`, anfs-bfq9): `loginctl --no-ask-password enable-linger $USER` (polkit's `set-self-linger`, allowed to an active session's user), then `sudo -n` the same, else the one-line `sudo loginctl enable-linger $USER`; either outcome (`linger enabled: the bus runs without a login`, or that line) said through ppm's `user_notice`, so `stm install`'s `-q` run says it too; never a prompt, never a failed install. `ANFS_LINGER=false` (anfs.env) leaves it alone. What was tried is `~/.local/state/anfs/linger` (`<enabled|refused|optout> TAB <epoch> TAB <how, or what refused>`; a refusal in the last minute is not tried again, so the second hook of an install is quiet), and `anfs bus status`'s `linger` row says it. With no user manager at all (`su -l`), the load turns linger on first and waits up to 10s for the manager it starts, then goes on: an install from `su -l` works when `sudo -n` does (polkit refuses a session that is not active). The reverse is `anfs_service_linger_off` (anfs/linger's `post_remove`, so `ppm remove` and `ppm implode`, and `anfs implode` after ppm's for a record no package undid): only when the record says `enabled`, the same tries with `disable-linger`, else the one line `sudo loginctl disable-linger $USER`; linger on before anfs stays on, `ANFS_LINGER=false` leaves it, a reinstall changes nothing, and the record goes once it is off (a refusal keeps it for the next try). With no user manager yet and linger on already (the package's install, just before), the load waits for the manager the same way. A unit systemd could not enable and start (no user manager: an install from `su -l`) fails the package's install (anfs-2y2l): its tracker says `failed:`, `ppm list` says `failed`, and the next install (a dependency, `--if-missing`, a stack's) does it again; `anfs bus up`/`restart` say `failed`, exit 1. macOS with no GUI session is a warning (launchd loads it at the next login). A loaded agent (a service's or a timer's) is booted out, then bootstrapped again: bootout returns before its job has exited, so a refused bootstrap is tried again while `launchctl print` still finds the old job, for `_ANFS_SVC_UNLOAD_WAIT` seconds (30), then 3 tries a second apart; one that was loaded and could not be loaded again is a failure (exit 1, launchctl's reason and the `launchctl bootstrap gui/<uid> <plist>` that loads it), never the "no GUI session" warning (anfs-68da4: `anfs ui restart` gave up after 2s and left the ui unloaded). Without the gui domain nothing is unloaded (`print` of the label fails first). The toolkit API's agent (`rpc.sh`) waits the same way. In a job's sandbox (`ANFS_AGM_SANDBOX`, agm's dowel, anfs-1v8a2: its own XDG homes, HOME the user's own) nothing is written, loaded, stopped, removed, restarted or signalled, here or in `rpc.sh` (paths.sh's `anfs_host_ok`, one message naming the job, 1; anfs-xdfw1), and the host-wide tools refuse their `--changes` commands before they run (`anfs_host_command_ok` in their `cli_before_command`: ppm, pcm, tsm, `anfs ui`, `anfs bus`; pmm's networks and implode, and tart's changes in tart.sh; `anfs implode` and `anfs service restart`); the reads and `-n` go on, and a HOME of its own (a test's) is no sandbox's. No override: a job's own instances are tailor's (anfs-f0rz0). The same for what the host's anfsd must see (anfs-1e99h Q11): an event it acts on goes to the sandbox's own event log, never shipped, and a key needs the host's NATS, so paths.sh's `anfs_bus_ok` refuses those acts in one line (agm's `message answer`, `message send --ask`, `dispatch pause|resume`, `route apply`, `session create --event`, a headless `session remove`) |
 
 - **Pinned binaries** (`lib/anfs/pins.sh`, `packages/<pkg>/pins.yml`: repo, version, the asset's
   name, the program's path in it (`bin:`), or a directory in it kept whole (`dir:`; anfs/ventoy's
@@ -4469,7 +4469,7 @@ report file; it is not a broker. The plan is anfs-io/docs `units/agents/02-daemo
   from `~/.local/lib/ventoy/pins.yml`).
   `packages/<pkg>/tests/pins [--print]` fetches the real assets and checks or prints their sums:
   by hand when bumping, never in bats. anfsd's sums come after its release (anfs-io/runtime's
-  `release.yml`, a `v*` tag); until then `ANFSD_BIN` (anfsd.local.env: a build from source) is
+  `release.yml`, a `v*` tag); until then `ANFS_ANFSD_BIN` (anfsd.local.env: a build from source) is
   what anfs/anfsd runs, and `anfs bus status` says `from source`.
 - **The shipper** (anfsd): fsnotify on `events/` and each scope plus a 30 s reconcile; complete
   lines only; a cursor per month file, written (temp, fsync, rename) only over the prefix NATS
@@ -4491,7 +4491,7 @@ report file; it is not a broker. The plan is anfs-io/docs `units/agents/02-daemo
   --filter type=pod`, from now; the events above ("Events"). Podman away (not installed; on macOS
   the machine stopped): the child ends and is started again after 5, 10, 30, then every 60 s, one
   log line per change, never a loop; up 2 s (or a line read) is connected, up a minute resets the
-  backoff. `ANFSD_PODMAN=off` (anfsd.local.env) never runs it. Tests use a fake podman printing
+  backoff. `ANFS_ANFSD_PODMAN=off` (anfsd.local.env) never runs it. Tests use a fake podman printing
   recorded lines (anfs-io/runtime's `internal/testfake`), never the real one.
 - **Notifications** (anfs-hgiui): one notifier, `anfs notification send "<title>" "<message>"` (anfs/core's
   `lib/anfs/notify.sh`): `ANFS_NOTIFY_CMD` (anfs.env; run by `sh`, the text in `ANFS_NOTIFY_TITLE`
@@ -4530,15 +4530,15 @@ report file; it is not a broker. The plan is anfs-io/docs `units/agents/02-daemo
 
 | Command | Does |
 | --- | --- |
-| `anfs bus status` | `SERVICE STATUS DETAIL`: `nats` (healthz, the version, the ports, the organisations' publisher users), `jetstream` (the stream ANFS: messages, size, first and last; another stream on `anfs.>` is a fail), `anfsd` (the service, its pid, its version, `release` or `from source`), `shipper` (a `lag` row per scope with lines past the cursor), `recorder` (the consumer `anfsd-recorder`: pending and awaiting ack; missing while anfsd runs is a fail: an anfsd before v0.4.0), `dispatch` (the rules loaded, disabled, `off` (`dispatcher: none`, said only when there are some) and invalid, from `anfsd routes --json`; the runs working, queued and held, from their records; an invalid rule is a fail), `harness <name>` (one per harness a rule uses: found on PATH, its `--version`; agy's is never asked: it hangs), `podman` (from `~/.local/state/anfs/tools/anfsd/podman.json`, while anfsd runs: `ok` connected, `away` with podman's error and the next try, `off` for `ANFSD_PODMAN=off`; neither `away` nor `off` fails the exit: on macOS a stopped podman machine is normal), `notify` (from `notify.json`, while anfsd runs: `ok` with the notifier, how many were sent today and the notify rules loaded (`no space turns any on` for none), `off` with why (`ANFS_NOTIFY=off`, a leaf: the hub notifies), `unavailable` with why (no notify-send), neither failing the exit; `failing` with the notifier's error is a fail), `linger` (Linux: `ok`, or `off` with `sudo loginctl enable-linger <user>` and what the install tried: `install tried <when>: loginctl: <why>; sudo -n: <why>`, `install turned it on <when> through <how>; it is off now`, or `install has not tried`; `off` and soft when `ANFS_LINGER=false`), `inbox` (what waits on the person, counted through anfsd's library: `N waiting (A approvals, U unhandled), oldest ...`, a policy change named, `(agm message ls --to person)`; waiting is not a failure), and `post-merge <source>` (one per `~/.local/state/anfs/tools/anfsd/post-merge/<source>/status.json`: `ok` with the last pass's commit and summary line, `failed` with the summary or the detail and the report, `running` with the commit, the last and what is queued; `failed` and `running` do not fail the exit, an unreadable file does); no `session watch` row: the watch is agm's own service (anfs-1e99h Q8: `agm installation validate` has its row). Exit 1 when one is not `ok`. `--json` |
-| `anfs bus up\|stop\|restart [nats\|anfsd]` | load, unload (it starts again at the next login), or write again and load; both when none is named, NATS first up and last down. `restart nats` renders `server.conf` from nats.env first; `restart anfsd` writes `ANFSD_BIN` or the release into the unit |
+| `anfs bus status` | `SERVICE STATUS DETAIL`: `nats` (healthz, the version, the ports, the organisations' publisher users), `jetstream` (the stream ANFS: messages, size, first and last; another stream on `anfs.>` is a fail), `anfsd` (the service, its pid, its version, `release` or `from source`), `shipper` (a `lag` row per scope with lines past the cursor), `recorder` (the consumer `anfsd-recorder`: pending and awaiting ack; missing while anfsd runs is a fail: an anfsd before v0.4.0), `dispatch` (the rules loaded, disabled, `off` (`dispatcher: none`, said only when there are some) and invalid, from `anfsd routes --json`; the runs working, queued and held, from their records; an invalid rule is a fail), `harness <name>` (one per harness a rule uses: found on PATH, its `--version`; agy's is never asked: it hangs), `podman` (from `~/.local/state/anfs/tools/anfsd/podman.json`, while anfsd runs: `ok` connected, `away` with podman's error and the next try, `off` for `ANFS_ANFSD_PODMAN=off`; neither `away` nor `off` fails the exit: on macOS a stopped podman machine is normal), `notify` (from `notify.json`, while anfsd runs: `ok` with the notifier, how many were sent today and the notify rules loaded (`no space turns any on` for none), `off` with why (`ANFS_NOTIFY=off`, a leaf: the hub notifies), `unavailable` with why (no notify-send), neither failing the exit; `failing` with the notifier's error is a fail), `linger` (Linux: `ok`, or `off` with `sudo loginctl enable-linger <user>` and what the install tried: `install tried <when>: loginctl: <why>; sudo -n: <why>`, `install turned it on <when> through <how>; it is off now`, or `install has not tried`; `off` and soft when `ANFS_LINGER=false`), `inbox` (what waits on the person, counted through anfsd's library: `N waiting (A approvals, U unhandled), oldest ...`, a policy change named, `(agm message ls --to person)`; waiting is not a failure), and `post-merge <source>` (one per `~/.local/state/anfs/tools/anfsd/post-merge/<source>/status.json`: `ok` with the last pass's commit and summary line, `failed` with the summary or the detail and the report, `running` with the commit, the last and what is queued; `failed` and `running` do not fail the exit, an unreadable file does); no `session watch` row: the watch is agm's own service (anfs-1e99h Q8: `agm installation validate` has its row). Exit 1 when one is not `ok`. `--json` |
+| `anfs bus up\|stop\|restart [nats\|anfsd]` | load, unload (it starts again at the next login), or write again and load; both when none is named, NATS first up and last down. `restart nats` renders `server.conf` from nats.env first; `restart anfsd` writes `ANFS_ANFSD_BIN` or the release into the unit |
 | `anfs bus reload` | SIGHUP to anfsd: it reads the dispatch rules again (a `source.pulled` does too) |
 | `anfs bus test [--wait S]` | a `bus.tested` in the machine scope, through the shipper, the stream and anfsd's notify sink to `anfs notification send`, whatever the rules; waits (30 s) for `notify.json`'s `test`: `sent` exit 0, `dropped` or `failed` with why exit 1, no answer a fail naming the likely cause; on a leaf published, not waited for (the hub tells you); anfsd down 69 |
 | `anfs bus logs [nats\|anfsd] [-f]` | the log files (macOS) or `journalctl --user` (Linux) |
 | `anfs bus nats -- <args>` | the nats CLI with `NATS_URL` and the admin user in its environment, never on its command line: `anfs bus nats -- stream info ANFS`, `-- sub 'anfs.>'` |
 
 - Under the toolkit API (`bus` is a group), `status` and `logs` without `-f` are reads.
-- Tests: core's bats stub `curl`, `launchctl`, `systemctl` (`ANFS_SERVICE_OS`, `ANFS_PIN_PLATFORM`
+- Tests: core's bats stub `curl`, `launchctl`, `systemctl` (`_ANFS_SERVICE_OS`, `_ANFS_PIN_PLATFORM`
   pick the platforms) and never start a service or reach the network; anfs-io/runtime's Go tests
   run an embedded nats-server, and its `go/test/e2e.bats` the pinned one in a temp HOME.
 
@@ -4619,20 +4619,20 @@ anfsd:
   wait, working ones go on (`agm session remove`). anfsd fails closed: the bus unread, a bucket not
   yet read, or no `dispatch.pause` anywhere, and no run starts. No file: `anfsd migrate` moved an
   older anfsd's flag (`~/.local/state/anfs/tools/anfsd/paused`) into anfsd's bucket. **The breaker**:
-  `ANFSD_BREAKER` (3) runs failing in a row on this machine (exit, timeout, spawn, job) write
+  `ANFS_ANFSD_BREAKER` (3) runs failing in a row on this machine (exit, timeout, spawn, job) write
   anfsd's own bucket's `dispatch.pause` (by anfsd); a completed run or a resume resets the count. **The budget per event**: a run's cost is its harness's figure (claude's
   `total_cost_usd`; a run with a budget whose harness said nothing is charged its whole allowance,
   `cost_estimated`), kept in `run.json` (`cost_usd`) and summed per trigger event across its runs
   (retries, redispatches); a run whose event has spent its `budget_usd` (the rule's, else `agm.coordinator`'s) is `run.rejected
   reason=budget`, and a run that starts gets what is left as `--max-budget-usd`. **The daily
-  ceiling** `ANFSD_DAILY_USD` (20; `off`): this machine's spend over 24 h, plus the working runs'
+  ceiling** `ANFS_ANFSD_DAILY_USD` (20; `off`): this machine's spend over 24 h, plus the working runs'
   allowances, plus the next run's, stays under it, else nothing starts until older spend leaves the
   window. `run.completed`/`run.failed` carry `spent_usd` (and `spent_estimated`). `anfs bus
   status` has a `pause` row while the flag is there (exit 1).
 - **The trace** (anfs-3cvx decision 6): an event with a `traceparent` (and `tracestate`) gives its
   run `TRACEPARENT` (and `TRACESTATE`), which `claude -p` and its children read; anfsd's own never
   passes.
-- **Runs as systemd units** (Linux, `ANFSD_RUN_UNITS=systemd`; anfs-3cvx decision 4): a run is
+- **Runs as systemd units** (Linux, `ANFS_ANFSD_RUN_UNITS=systemd`; anfs-3cvx decision 4): a run is
   `systemd-run --user --wait --unit=anfs-run-<run id>.service --collect` with
   `KillMode=control-group`, `RuntimeMaxSec` (timeout plus 30 s), its environment by `--setenv`
   and its output appended to `out.log`; a timeout and `agm session remove` are `systemctl --user kill
@@ -4654,7 +4654,7 @@ anfsd:
   **hold** the run under `overflow: delay` (below) and reject it under `overflow: reject`. Then the
   record `~/.local/state/anfs/tools/anfsd/runs/<run id>/run.json` (UUIDv7), the
   event's line `event.json` and the prompt are written, `run.submitted`, and the message acked.
-  It starts when its space has a free slot (`agm.coordinator.concurrency`) and this machine has one (`ANFSD_MAX_RUNS`, anfsd.env,
+  It starts when its space has a free slot (`agm.coordinator.concurrency`) and this machine has one (`ANFS_ANFSD_MAX_RUNS`, anfsd.env,
   default 2): `agm job new <job> <repos>` (a job this run made on an earlier try is reused; any
   other existing job is `run.failed reason=job`), then the harness in its own session (setsid),
   cwd the job (`job: none`: the space's directory, read-only, a TMPDIR in the run's directory),
@@ -4671,11 +4671,11 @@ anfsd:
   their wrapper left, else `orphaned`.
 - **The environment is an allow-list** (02d): from anfsd's own only `PATH`, `HOME`, `USER`,
   `LOGNAME`, `SHELL`, `LANG`, `LANGUAGE`, `LC_*`, `TZ`, `TERM`, `__CF_USER_TEXT_ENCODING`, the
-  `XDG_*` paths, `ANFS_*` (not `ANFS_JOB`, `ANFS_JOB_SAID` or the per-run names; `ANFSD_*` are
+  `XDG_*` paths, `ANFS_*` (not `ANFS_JOB`, `_ANFS_JOB_SAID` or the per-run names; `ANFS_ANFSD_*` are
   the daemon's) and, for claude only, its credential (`ANTHROPIC_API_KEY`,
   `CLAUDE_CODE_OAUTH_TOKEN`). anfsd sets `TMPDIR`, `agm job env <job>`'s variables,
   `ANFS_ACTOR=<harness>:<the run id's last 8>`, `ANFS_RUN`,
-  `ANFS_EVENT` (event.json), `ANFS_EVENT_SPOOL` (the run's spool, "Events"),
+  `ANFS_EVENT_FILE` (event.json), `ANFS_EVENT_SPOOL_DIR` (the run's spool, "Events"),
   `GIT_TERMINAL_PROMPT=0` and an empty `credential.helper` through `GIT_CONFIG_COUNT`/`KEY`/`VALUE`
   (after any the job sets: every helper of the system and global config is reset, macOS's
   `osxkeychain` included), claude's `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1`, and the harness's own.
@@ -4708,7 +4708,7 @@ anfsd:
   `~/.claude/CLAUDE.md` and `~/.claude/rules/`; the repos' `CLAUDE.md` and `AGENTS.md` still load,
   and so do user skills (`~/.claude/skills`) and subagents (`~/.claude/agents`): resources the
   agent may use, not code that runs by itself. Hooks a run needs would come from its
-  `--settings` only. `ANFSD_CLAUDE_BARE=on` (anfsd.env) adds `--bare` (no skills, agents or auto
+  `--settings` only. `ANFS_ANFSD_CLAUDE_BARE=on` (anfsd.env) adds `--bare` (no skills, agents or auto
   memory either), which reads no OAuth login or keychain: only for a host whose claude
   authenticates with `ANTHROPIC_API_KEY` or an `apiKeyHelper`. pi loads no extensions, MCP, skills
   or prompt templates; opencode no project config, nothing of `~/.claude`, no external skills or
@@ -4755,7 +4755,7 @@ anfsd:
 | already-fixed, not-a-bug, needs-decision; a verdict the commits contradict (commits and not fixed, fixed and none); no verdict and no commits | the run completes, `outcome: inbox` with the why | yes: KIND `unhandled`, status `decide` |
 
 - The record's `outcome` (`redispatched`, `inbox`) and `outcome_detail`; `run.resolved` is in the default wake set (`ANFS_LEASE_WAKE`); a space is told of it when its `anfsd.routes` say `- {on: run.resolved, notify: person}`. A run redispatched after one of the rule's runs of the event made the job continues in that job (the record's `job_made` inherited).
-- **The full suite after a merge** (anfs-io/docs `notes/dev-speed/post-merge.md`): a space's `anfsd.post_merge: {<source>: [argv...]}` is run by anfsd on that source's main each time main moves, on a `source.pulled` (the merge anfsd landed; a pull by `anfs source pull`) whose `to` is on the source's `refs/heads/main` and has no result yet: outside the land lock, at most one running and one queued per source (a newer commit replaces the queued one), normal priority, under 1 h. anfsd makes its own checkout (`git clone --shared --no-checkout` of the live source into `/tmp/anfsd-pm-*`, a detached checkout of the commit; removed after), never the live working tree nor a worktree of it. The run gets a temp HOME and every `XDG_*` and `TMPDIR` in that directory, of anfsd's environment only PATH, USER, LOGNAME, SHELL and the locale (no `ANFS_*`, `WSM_*`, `ANFSD_*`, credentials), git asking nobody, stdin `/dev/null`; its `$XDG_CACHE_HOME/anfs` is a link to this machine's (`tests/all`'s one-full-run lock and file times), and its history lines are appended to this machine's `$XDG_STATE_HOME/anfs/tests/<YYYY-MM>.jsonl`. Kept: `~/.local/state/anfs/tools/anfsd/post-merge/<source>/<commit>/` (`output.log`, `result.json`) and `<source>/status.json` (`anfs bus status`'s `post-merge <source>` row). Pass: `tests.passed`; fail: `tests.failed` (with failing files: `first`, `files`, `tests`). A run anfsd's stop interrupted is queued again at its next start. Two spaces naming one source: the first by id is in force.
+- **The full suite after a merge** (anfs-io/docs `notes/dev-speed/post-merge.md`): a space's `anfsd.post_merge: {<source>: [argv...]}` is run by anfsd on that source's main each time main moves, on a `source.pulled` (the merge anfsd landed; a pull by `anfs source pull`) whose `to` is on the source's `refs/heads/main` and has no result yet: outside the land lock, at most one running and one queued per source (a newer commit replaces the queued one), normal priority, under 1 h. anfsd makes its own checkout (`git clone --shared --no-checkout` of the live source into `/tmp/anfsd-pm-*`, a detached checkout of the commit; removed after), never the live working tree nor a worktree of it. The run gets a temp HOME and every `XDG_*` and `TMPDIR` in that directory, of anfsd's environment only PATH, USER, LOGNAME, SHELL and the locale (no `ANFS_*`, `ANFS_WSM_*`, `ANFS_ANFSD_*`, credentials), git asking nobody, stdin `/dev/null`; its `$XDG_CACHE_HOME/anfs` is a link to this machine's (`tests/all`'s one-full-run lock and file times), and its history lines are appended to this machine's `$XDG_STATE_HOME/anfs/tests/<YYYY-MM>.jsonl`. Kept: `~/.local/state/anfs/tools/anfsd/post-merge/<source>/<commit>/` (`output.log`, `result.json`) and `<source>/status.json` (`anfs bus status`'s `post-merge <source>` row). Pass: `tests.passed`; fail: `tests.failed` (with failing files: `first`, `files`, `tests`). A run anfsd's stop interrupted is queued again at its next start. Two spaces naming one source: the first by id is in force.
 - Then an **approval** for the merge: `~/.local/state/anfs/tools/anfsd/approvals/<id>/` (UUIDv7, named by its
   last 8): `approval.json` (the step, who answers, the run, rule, job and trigger, per repo
   origin, main, base (main now) and head (the job branch's tip), commits and files, the
@@ -4875,7 +4875,7 @@ id or the id's last 8 characters (a host's session is a friendly name or `<space
 
 - `<lib>/machine.yml` (`distro/lib/anfs/`, the installed anfs's) — the tool's own list: the
   organisation `anfs` and its sources `kernel`, `extensions`; the lowest layer, read-only (Source
-  Precedence; `ANFS_MACHINE_DEFAULT` names another, empty none: tests)
+  Precedence; `_ANFS_MACHINE_DEFAULT` names another, empty none: tests)
 - `~/.config/anfs/columns.yml` — the vocabulary of every list's columns, linked from anfs/core
   ("Lists and --json"; `anfs tool validate`'s `columns` row reads it)
 - `~/.config/anfs/machine.yml` — this machine's organisations, the highest layer: written by
@@ -4923,7 +4923,7 @@ the other shell:
 
 | Path in the package | Sourced by | Holds |
 | --- | --- | --- |
-| `home/.config/sh/<band>/<name>.sh` | the bash **and** zsh rc | everything that parses in both: aliases, exports, PATH, functions, completions (`anfs_complete`), activation (`mise activate $ANFS_SHELL`) |
+| `home/.config/sh/<band>/<name>.sh` | the bash **and** zsh rc | everything that parses in both: aliases, exports, PATH, functions, completions (`anfs_complete`), activation (`mise activate $ANFS_CLI_SHELL`) |
 | `home/.config/zsh/<band>/<name>.zsh` | the zsh rc | only what bash can't parse: glob qualifiers (`*(N.)`), `${(f)…}` flags, `emulate`, `zstyle`, `bindkey`, the rc's own options (anfs/zsh), oh-my-zsh |
 | `home/.config/bash/<band>/<name>.bash` | the bash rc | only what zsh can't parse |
 | `home/.config/fish/conf.d/<name>.fish` | fish itself | fish autoloads `conf.d`, so no rc glue is needed |
@@ -4952,7 +4952,7 @@ Rules:
   A `zsh/` or `bash/` file is allowed only for code the other shell cannot *parse*: zsh syntax
   (glob qualifiers like `*(N.)`, `${(f)…}` and other flags, `${files:#…}`, `f() { cmd }` without
   the `;`) fails bash even on a branch it never takes. Branching on the shell inside a `sh/` file
-  is fine for a line or two (`[ "$ANFS_SHELL" = zsh ]`) around commands that parse in both and
+  is fine for a line or two (`[ "$ANFS_CLI_SHELL" = zsh ]`) around commands that parse in both and
   only exist in one (`vared`, `whence -p`, `type -P`, `noglob` in an alias's text). In `sh/`:
   `command -v` and `typeset -f`, not `$+commands` or `$+functions`; `printf`, not `print`; no
   array indexing (zsh counts from 1, bash from 0: `for x in "${a[@]}"` and `a+=(x)` are the same
@@ -4962,17 +4962,17 @@ Rules:
   stack, cnfs and rjayroach, and loads them all in both shells. What stays per-shell today:
   anfs/core's noglob aliases (`zsh/20-tools/anfs.zsh`), anfs/nvim's `viall`, anfs/zsh's own
   completion, history, options, keys and prompt, and anfs/oh-my-zsh.
-- **`ANFS_SHELL`** is `zsh` or `bash`, set by each rc in its base-environment block before any
+- **`ANFS_CLI_SHELL`** is `zsh` or `bash`, set by each rc in its base-environment block before any
   snippet: a shell variable, not exported, so a child shell of the other kind sets its own and a
   script never sees a stale one. It takes the one-word differences in one line:
-  `eval "$(mise activate "$ANFS_SHELL")"`, `eval "$(fzf --"$ANFS_SHELL")"`, `fnox activate`.
+  `eval "$(mise activate "$ANFS_CLI_SHELL")"`, `eval "$(fzf --"$ANFS_CLI_SHELL")"`, `fnox activate`.
 - **Completion is `anfs_complete <cmd> [args...]`** (anfs/core, `sh/10-lib/anfs-shell.sh`), in a
-  `20-tools/` file, in both shells. It runs `<cmd> <args...> $ANFS_SHELL` (no args:
-  `<cmd> completion $ANFS_SHELL`), so a tool whose subcommand differs passes it
+  `20-tools/` file, in both shells. It runs `<cmd> <args...> $ANFS_CLI_SHELL` (no args:
+  `<cmd> completion $ANFS_CLI_SHELL`), so a tool whose subcommand differs passes it
   (`anfs_complete varlock complete`, `anfs_complete solana completion --shell`). The output is
   cached, regenerated when it is missing or older than the command, its
   `~/.local/lib/<cmd>/completion.sh`, or (an anfs tool, in `~/.local/bin`) `lib/anfs/cli.sh`. zsh:
-  `$PPM_FPATH/_<cmd>` (anfs/zsh puts it on fpath and runs compinit after every snippet; `zsrc -c
+  `$_PPM_FPATH/_<cmd>` (anfs/zsh puts it on fpath and runs compinit after every snippet; `zsrc -c
   <cmd>` regenerates it). bash: `$XDG_CACHE_HOME/bash/completions/<cmd>`, sourced, and skipped
   altogether when `complete -p <cmd>` already has one (a reload, or a script that declares
   readonly variables, varlock's). A command not on PATH as a file (absent, or only a function of
@@ -5016,7 +5016,7 @@ Rules:
   `post_remove` restores it); otherwise the install stops on it and `-f` would move it aside. Note
   that shipping `~/.bash_profile` also stops login bash from reading `~/.profile`, which is what
   puts `~/.local/bin` on PATH on Debian — another reason the rc owns the base environment.
-- **`PPM_LOGIN_SHELL` decides the login shell** (ppm.env: `zsh`, the default, or `bash`; `none`:
+- **`ANFS_PPM_LOGIN_SHELL` decides the login shell** (ppm.env: `zsh`, the default, or `bash`; `none`:
   no package changes it), so installing both shell packages never has them fight over it. Each
   shell package's `post_install` calls `ppm_login_shell <name> <path>` (lib/ppm/platform.sh),
   which does nothing unless `<name>` is the setting: `anfs/zsh` with `$(command -v zsh)`, the
@@ -5058,7 +5058,7 @@ Rules:
   no band, `00-env/` in every shell and the rest in an interactive one. The root is a parameter:
   `~/.config` where ppm links the snippets today, an installed tree's later. The files are
   sourced inside the function, as a reload always did: a snippet's `typeset`/`declare` is global
-  only with `-g`. **`anfs shell init <zsh|bash>`** prints what an rc evals: `ANFS_SHELL`,
+  only with `-g`. **`anfs shell init <zsh|bash>`** prints what an rc evals: `ANFS_CLI_SHELL`,
   Homebrew's environment where the shell has none, `~/.local/bin` on PATH, `ANFS_LIB` when anfs's
   settings name one, and the loader over `~/.config`. anfs writes into no rc; stack's `.zshrc`
   and `.bashrc` carry the line (`eval "$(anfs shell init <shell>)"`, after their PATH is
@@ -5205,10 +5205,10 @@ the docs' `units/machines/06-lookup`):
 3. **A dependency resolves in the dependent's origin or a lower one**, bare or qualified: ppm's
    `depends:`, a stack's `stacks:`, pmm's image `from:`, pcm's
    `x-pcm.depends_on` and a container's `depends:` (packages). A source never depends on what only a higher source (or `local`) has.
-4. **Layering is ppm's alone** (`ANFS_RESOLVE_LAYERS`): when a package exists in multiple repos,
+4. **Layering is ppm's alone** (`_ANFS_RESOLVE_LAYERS`): when a package exists in multiple repos,
    each copy is a layer:
 
-- `ppm install git` installs every `git` package in source order (e.g. `you/git`, then `anfs/git`). The layers share one skip list (`PPM_SKIP_FILE`, exact paths), so files linked by a higher-priority layer are skipped by lower ones. This lets personal repos override individual files.
+- `ppm install git` installs every `git` package in source order (e.g. `you/git`, then `anfs/git`). The layers share one skip list (`_PPM_SKIP_FILE`, exact paths), so files linked by a higher-priority layer are skipped by lower ones. This lets personal repos override individual files.
 - `ppm install anfs/git` installs only that layer. The layers need not come in one run: a link
   in the way that is the same path of another layer of the same name (`_pkg_layer_link`) follows
   the same rule as the skip list. A lower layer's link is replaced, no `-f` (the plan says
@@ -5286,7 +5286,7 @@ directory into another, skipping a set, and says who a link points into.
 - **Relative everywhere, absolute only across `/`**: `anfs_link_text <link-dir> <target>` (both
   canonical) is the relative path, or the target itself when the two share only `/` (a source on
   another volume). The plan's and the check's texts follow it. **A caller may want absolute**:
-  `ANFS_LINK_ABSOLUTE=true` (a shell variable, never exported; wsm sets it, so a space moved to
+  `_ANFS_LINK_ABSOLUTE=true` (a shell variable, never exported; wsm sets it, so a space moved to
   another depth keeps its links) makes every link the plan, apply, `anfs_link_one` and
   `anfs_res_link` write the target's canonical path, and a relative one to the right file
   `replace` (the check marks it `_ANFS_REDO`, as an absolute one where relative is written). Every link ppm, wsm and ovm make
@@ -5324,7 +5324,7 @@ directory into another, skipping a set, and says who a link points into.
 - **Names are data**: spaces, `+`, `(`, `[`, a leading `-`. A name with a newline or a tab is
   refused (exit 2), once. Paths are compared canonical (macOS's `/var` is `/private/var`).
 - **`anfs_link_owner <path>`** is the one answer to "is this ours": `<source>/<path in it>` for a
-  link into `$ANFS_SOURCES_HOME` (live or dangling; a local-path source by its id), else 1.
+  link into `$_ANFS_SOURCES_DIR` (live or dangling; a local-path source by its id), else 1.
   ppm's implode sweep uses it.
 - **`ppm install -n`** prints each layer's plan (and what `-f` would do with what is in the way)
   and changes nothing: no pull, no brew, no hooks, no links, no tracker. It exits 1 when the
@@ -5371,7 +5371,7 @@ way; the root is ppm's parameter.
   only.
 - **A file another program reads at a fixed place in the home** (podman's
   `~/.config/containers/containers.conf.d`, ssh's `~/.ssh/config.d`, mise's
-  `~/.config/mise/conf.d`, systemd's and launchd's user directories: `PPM_HOME_PLACES`) is placed
+  `~/.config/mise/conf.d`, systemd's and launchd's user directories: `ANFS_PPM_HOME_PLACES`) is placed
   in the root like the rest, then linked from the home to the root's copy, so that program finds
   it; the record lists it (`home:`) and the remove unlinks it. One of the person's in the way is
   left, and said.
@@ -5414,11 +5414,11 @@ organisations a bare name reaches.) Its name is an organisation's like any other
   else (another host, a local path) the repo's name. A GitHub repo other than `.anfs`, another host
   and a local path are its default source's `origin`. A name another organisation has stops it
   (1: `--as`), nothing added; nothing is guessed.
-- `ppm file claim` defaults to it (`PPM_DEFAULT_REPO` unset: `ppm_user_repo`).
+- `ppm file claim` defaults to it (`ANFS_PPM_DEFAULT_REPO` unset: `ppm_user_repo`).
 - Local-path sources are never pulled: after pushing it, `anfs source update <org>/anfs origin=<git
   url>`. Nor is a source whose directory is a link, whatever its list says (`gitsrc_linked`):
   `install.sh --sources`'s links. `anfs source list` shows the link's path as its URL.
-- **`install.sh --sources DIR`** (`ANFS_INSTALL_SOURCES`; the docs' `units/setup/07`): local
+- **`install.sh --sources DIR`** (`_ANFS_INSTALL_SOURCES`; the docs' `units/setup/07`): local
   checkouts, laid out as the sources' directory (`DIR/<org>/anfs`, `DIR/<org>/<label>`:
   `gitsrc_subdir`), for the sources install.sh would clone: anfs/kernel (in place of the clone;
   piped, its bootstrap libraries too) and every source the lists name (the tool's own, and the
@@ -5436,7 +5436,7 @@ Homebrew supports one owner per installation (`/opt/homebrew` on Apple silicon m
 Three levels of ownership for an individual file: ppm owns it (default), *you* own it in
 *your repo* (`claim`), or *you* own it locally with ppm detached (`protect`).
 
-- `ppm file claim <file...> [--repo REPO] [--package NAME]` copies files into `REPO/NAME/home/` and links them from there (`anfs_link_one`, that file only). The default repo is `$PPM_DEFAULT_REPO` (default: your own repo, `ppm_user_repo`; settable in `ppm.local.env`). The default package has the same name as the owning package. A new package with a different name gets `depends: [<owner>]`.
+- `ppm file claim <file...> [--repo REPO] [--package NAME]` copies files into `REPO/NAME/home/` and links them from there (`anfs_link_one`, that file only). The default repo is `$ANFS_PPM_DEFAULT_REPO` (default: your own repo, `ppm_user_repo`; settable in `ppm.local.env`). The default package has the same name as the owning package. A new package with a different name gets `depends: [<owner>]`.
 - `ppm file adopt <repo/package> <file...>` is `claim` for files no package owns yet (`ppm file claim <file...> --package repo/package`; `--package` accepts that form everywhere). The target is mandatory and the package is created if missing. Directories are refused: pass `dir/*` and let the shell expand it, so exactly the named files move. Directories are always real with a link per file, so files a tool creates there later stay local until added too.
 - **Never put a space in a package**: a space is a directory with a `space.yml` under a source's `spaces/`, and wsm links it into its organisation's spaces (`organizations/<org>/spaces/`; implode unlinks it). A space stowed by ppm would be files no tool can remove. Files in a wsm tree go into the source with `wsm file adopt`, not `ppm file adopt`.
 - Protected files are refused by `claim`/`add` (unprotect first): claim would link them again.
@@ -5496,8 +5496,8 @@ around the two others. A tool without a `cmd_move` has no move (pcm, pmm and psm
     after (a kind that does not layer: every one but ppm's), the branches the commits land on, and that nothing is pushed.
   - Positions are in the whole source order: the destination may not hold `<dir>/` yet.
     `deps-fn` is what the tool gives `anfs_resolve` (`meta_depends`, `_space_deps`); without it
-    the dependency checks are skipped and said. A nesting kind (`ANFS_NAME_NEST`,
-    `ANFS_RESOLVE_MARKER`) moves a resource with every one under it.
+    the dependency checks are skipped and said. A nesting kind (`_ANFS_NAME_NEST`,
+    `_ANFS_RESOLVE_MARKER`) moves a resource with every one under it.
 - **`anfs_move_tree [-n] <dir> <id> <to>`**: `ANFS_MOVE_METHOD` (`replay` or `copy`),
   `ANFS_MOVE_COMMITS`, `ANFS_MOVE_WHY`; one line at the end (`moved packages/rails: stack -> user,
   10 commits replayed`); 0, or 1 with both repositories as they were.
@@ -5588,19 +5588,19 @@ code by path under a temp `HOME`, and `agm job run`/`env` and every test helper 
   `<job>/<label>/<rest>` (`<job>/<org>/<rest>` for a default source, `<label>` anfs) when the job
   has that worktree and the file; then `exec`, arguments
   intact. No copy: the installed tool goes on. `anfs: running job <job>` once per run on stderr
-  (`ANFS_JOB_SAID` is exported so the tools it runs stay quiet), copy or not.
+  (`_ANFS_JOB_SAID` is exported so the tools it runs stay quiet), copy or not.
 - **Libraries** (`paths.sh`): the installed `paths.sh`, under `ANFS_JOB`, sources the job's copy of
   itself and returns when the library is in the sources (`.../sources/<org>/<label>/<rest>`: a
-  checkout's `distro/lib/anfs`; Homebrew's never hands over), so `ANFS_LIB_DIR` (the directory of
-  the `paths.sh` that ran) is the job's `lib/anfs` when the job has core; `ANFS_LIB_INSTALLED`
+  checkout's `distro/lib/anfs`; Homebrew's never hands over), so `_ANFS_LIB_DIR` (the directory of
+  the `paths.sh` that ran) is the job's `lib/anfs` when the job has core; `_ANFS_LIB_INSTALLED`
   stays the one the run started with (what a repo's hook runner and `anfs shell init` name). A
   tool sources `bash.sh` and `paths.sh` from `$_anfs_lib` (the preamble's) and everything else
-  from `$ANFS_LIB_DIR`. Its own library directory is
+  from `$_ANFS_LIB_DIR`. Its own library directory is
   `anfs_lib_dir <name>` (pcm, pmm, tsm): the job's copy of the directory link
   `$ANFS_LIB_ROOT/<name>`, else the installed one. A tool's extensions, `lib/<name>.d/<package>`,
   are `anfs_lib_ext <name>`: each contributor's directory as `anfs_lib_dir` maps it (ppm's).
 - A tool the job does not have runs as installed, with the job's `lib/anfs` when the job has core.
-- **Environment only**: `ANFS_JOB` and `ANFS_JOB_TMP` in a settings file are
+- **Environment only**: `ANFS_JOB` and `ANFS_JOB_TMP_DIR` in a settings file are
   ignored with a warning (`anfs_conf_env_only`).
 - A new entry script starts with the preamble (`packages/core/tests/job.bats` holds core's, and
   stack's, anfs/anfs's and user's `pjm` when they sit beside core).
@@ -5664,7 +5664,7 @@ distro/lib/anfs/     what every tool sources
   actors.sh    # the harnesses' actor declarations (meta.actor, through ppm, cached): anfs_actors_load,
                # anfs_actor_of; events.sh sources it on its first detection. See "Events" (Who)
   service.sh   # a user's long-running service: a launchd agent or a systemd user unit, written (absolute
-               # paths, PATH, HOME), loaded, stopped, removed, asked (anfs_service_*; ANFS_SERVICE_OS for
+               # paths, PATH, HOME), loaded, stopped, removed, asked (anfs_service_*; _ANFS_SERVICE_OS for
                # tests). The bus's two; rpc.sh (socket-activated) stays as it is. Timers too
                # (anfs_timer_*: StartInterval, or a oneshot unit and its .timer): anfs/updates's
   upgrade.sh   # anfs upgrade (anfs_upgrade_cli): the policy (machine.yml's updates:), the check, the
@@ -5687,7 +5687,7 @@ distro/lib/anfs/     what every tool sources
                # closed: a file of two documents, a key twice, anchors or aliases, a control
                # character, a tag, an empty or shapeless schema is refused (1), never passed. No
                # caller yet: wsm validate's own reader (_schema_check) is to fold into it (anfs-m1y4f)
-  iso.sh       # install ISOs: the store ($ANFS_ISO_HOME, ~/.cache/anfs/isos), anfs_iso_fetch (resume,
+  iso.sh       # install ISOs: the store ($ANFS_CACHE_ISOS_HOME, ~/.cache/anfs/isos), anfs_iso_fetch (resume,
                # mirrors, sha256 or the publisher's checksum file), and the catalog layered over the
                # sources (isos/isos.yml, ~/.config/anfs/isos.yml first): anfs_iso_ids, anfs_iso_fetch_id.
                # pmm (its images pin a sha256; media:) and stack's ventoy use it.
@@ -5697,7 +5697,7 @@ distro/lib/anfs/     what every tool sources
                # name or a glob.
                # A product entry finds its releases (find:, iso catalog pull; the newest kept in
                # ~/.cache/anfs/iso-releases.tsv); <id>@<version> is one release, --arch or
-               # ANFS_ISO_ARCH its architecture (anfs_iso_release, anfs_iso_names_of, _adopt).
+               # _ANFS_ISO_ARCH its architecture (anfs_iso_release, anfs_iso_names_of, _adopt).
                # bin/iso is the one tool that calls it; pmm and stack's ventoy call the library's
                # functions, not its commands.
                # prune is refused while a catalog is not a list of entries (anfs_iso_bad_catalogs)
@@ -5709,8 +5709,8 @@ distro/lib/anfs/     what every tool sources
                # the tool's settings), the settings: anfs_load_conf [tool] (<tool>.local.env, then
                # <tool>.env; the environment wins; anfs's when sourced), anfs_conf_read <file>,
                # anfs_conf_files <tool>, anfs_conf_expand <value> (a leading ~), anfs_conf_env_only <name>,
-               # ANFS_CONF_LOADED (the names it exported).
-               # ANFS_LIB_ROOT (~/.local/lib, the one place it is written), ANFS_LIB_DIR (the lib/anfs
+               # _ANFS_CONF_LOADED (the names it exported).
+               # ANFS_LIB_ROOT (~/.local/lib, the one place it is written), _ANFS_LIB_DIR (the lib/anfs
                # the rest is sourced from), anfs_lib_dir <name>, anfs_lib_ext <name> (lib/<name>.d/*); under
                # ANFS_JOB it hands over to the job's paths.sh first
   config.sh    # the `config` group (Configuration): anfs_config_declare (cmd_config_list/get/set/
@@ -5749,8 +5749,8 @@ distro/lib/anfs/     what every tool sources
   resolve.sh   # the one lookup library: anfs_sources <dir> [local], anfs_catalog (a local origin
                # and a marker: pcm, pmm), anfs_find, anfs_id, anfs_list, anfs_ids, anfs_resolve
                # <dir> <deps_fn> (topo sort with the same-or-lower-priority dependency rule; the
-               # first match of a name, ANFS_RESOLVE_LAYERS for ppm's layers; ANFS_NAME_NEST for names that nest to any depth, the
-               # first segment the source when it is one, and ANFS_RESOLVE_MARKER for the file a
+               # first match of a name, _ANFS_RESOLVE_LAYERS for ppm's layers; _ANFS_NAME_NEST for names that nest to any depth, the
+               # first segment the source when it is one, and _ANFS_RESOLVE_MARKER for the file a
                # resource's directory must hold: wsm's spaces, lgat/tech/web and the root lgat)
 distro/lib/ppm/
   core.sh        # API for package hooks: arch(), add_to_file(), remove_from_file(),
@@ -5765,7 +5765,7 @@ distro/lib/ppm/
   installer.sh   # install (and install -n), remove; install_single_package(), remover(),
                  # stow_package() (the manifest, one plan over links, copies and links out of the tree,
                  # -f, then all of them), plan_package() (-n), unstow_package(),
-                 # PPM_SKIP_FILE, _backup_file(), _pkg_manifest() (with
+                 # _PPM_SKIP_FILE, _backup_file(), _pkg_manifest() (with
                  # _pkg_key_errors: unknown keys), _reload_stowed_libs()
   file.sh        # file claim|reset|protect|unprotect (file_command), claims.yml, protected.yml
   move.sh        # move: cmd_move over lib/anfs/move.sh (unlink, tree, tracker, relink, renames)
@@ -5775,11 +5775,11 @@ distro/lib/ppm/
 
 Rules for `lib/anfs`: it only defines functions (and paths.sh its variables), depends on no tool, takes its configuration from its own variables (`GITSRC_*`),
 and runs under `set -euo pipefail`. Every tool sources `bash.sh` and `paths.sh` from the
-preamble's `$_anfs_lib` and the rest from `$ANFS_LIB_DIR` (the job's under `ANFS_JOB`); nothing
+preamble's `$_anfs_lib` and the rest from `$_ANFS_LIB_DIR` (the job's under `ANFS_JOB`); nothing
 names `~/.local/lib/anfs`. It never reaches the rest of
-core's tree by a path relative to itself (`$ANFS_LIB_DIR/..`): through `ANFS_CORE_DIR`.
+core's tree by a path relative to itself (`$_ANFS_LIB_DIR/..`): through `_ANFS_CORE_DIR`.
 
-#### Where the library is (ANFS_LIB, ANFS_CORE_DIR)
+#### Where the library is (ANFS_LIB, _ANFS_CORE_DIR)
 
 - **One way, for every tool**: core's and stack's commands, their package hooks, the harness
   hooks (anfs/claude's, anfs/opencode's, anfs/pi's), the git hook runner and its pieces find `lib/anfs` as
@@ -5791,7 +5791,7 @@ core's tree by a path relative to itself (`$ANFS_LIB_DIR/..`): through `ANFS_COR
   `distro/bin/anfs`). No prefix is written into a tool: it differs on macOS and Linux, and a
   package of another kind comes later. The `anfs` and `ppm` commands take their own (`<prefix>`
   from their own path). A package hook that ppm runs uses the library ppm loaded
-  (`$ANFS_LIB_DIR`). No script finds it through a sibling checkout, and nothing links it into
+  (`$_ANFS_LIB_DIR`). No script finds it through a sibling checkout, and nothing links it into
   `~/.local/lib`. With neither (no `ANFS_LIB`, no `anfs` on PATH) a tool says so and exits 69.
 - **A developer's machine** (`anfs setup --dev`) runs core's checkout, the source `anfs/kernel` on main:
   `~/.local/bin/{anfs,ppm}` link to its `distro/bin`, and `ANFS_LIB=<core>/distro/lib/anfs` is in
@@ -5806,7 +5806,7 @@ core's tree by a path relative to itself (`$ANFS_LIB_DIR/..`): through `ANFS_COR
   environment first), and `anfs shell init` exports it, so the daemons and the shell use the same
   library. launchd and systemd read no settings file, so a change takes effect when the units are
   written again (`ppm install anfs/core anfs/nats anfs/anfsd`) and in a new shell. The units name
-  the installed anfs's own command (`ANFS_LIB_INSTALLED`'s `bin/anfs`).
+  the installed anfs's own command (`_ANFS_LIB_INSTALLED`'s `bin/anfs`).
 - **The version**: `anfs --version` (and `ppm --version`) is the release's: `<prefix>/lib/anfs/VERSION`,
   core's own, tracked in a checkout (`distro/lib/anfs/VERSION`, core's `version_file`: vrm's push
   hook raises it with the release resource) and written by the formula in an install. A package that needs a newer anfs says so,
@@ -5818,15 +5818,15 @@ core's tree by a path relative to itself (`$ANFS_LIB_DIR/..`): through `ANFS_COR
   `anfs/kernel`'s ref moved to the new tag when it follows one; a source's checkout, `anfs source
   update <source>` then `ppm install anfs/core` only (`next: ppm upgrade`). Asked at a terminal,
   `-y` unasked, 77 without either; then the new ppm runs the same arguments, once
-  (`PPM_ANFS_UPGRADED`). A compare that gives no answer refuses (`_ppm_version_cmp`). `ppm_anfs_upgrade_allowed` is where policy
+  (`_PPM_ANFS_UPGRADE_RUN`). A compare that gives no answer refuses (`_ppm_version_cmp`). `ppm_anfs_upgrade_allowed` is where policy
   (anfs-m1y4f) may hold it. `anfs tool validate` warns on a min above the anfs a package is developed
   against.
 - **A source and the formula in step**: `anfs setup` makes the source `anfs/kernel` follow the tag
   of the installed anfs's release (`ref: v<version>`, `anfs source update anfs/kernel ref=v<version>`); a pre-release or `--dev`
   follows the default branch.
-- **`ANFS_CORE_DIR`** (paths.sh) is core's directory, the one way the library reaches the rest of
+- **`_ANFS_CORE_DIR`** (paths.sh) is core's directory, the one way the library reaches the rest of
   core's tree (anfs/core's `package.yml` for `anfs setup`, the shipped `columns.yml` for `anfs
-  tool`): the source `anfs/kernel` (`$ANFS_SOURCES_HOME/anfs/kernel`), a job's worktree of it under
+  tool`): the source `anfs/kernel` (`$_ANFS_SOURCES_DIR/anfs/kernel`), a job's worktree of it under
   `ANFS_JOB`, or the environment's value (a test, a tree run in place).
 
 **The bash floor is 5.2.** Everything but the bootstrap set is written for it: associative
@@ -5911,7 +5911,7 @@ Unit tests are bats, no network (local bare repos over file://). The whole set, 
 - **--rerun**: a file that failed runs once more, alone, after the others; a pass then counts; its first run's failures are printed under `== <file> (flaky: its first run)` and the summary says `flaky: <file>`, so it stays seen. A dispatched verify runs `tests/all --changed main --rerun` (the anfs space's `space.yml`); the full suite stays the person's, before a merge.
 - **The `timing` tag**: the tests that measure CPU or a latency budget (`ps -o time=`, `cpu_5s` and the like, `EPOCHREALTIME`, `/proc/<pid>/stat`) carry `# bats test_tags=timing` on the line above the `@test`. They fail on a busy host, not on a bug, so `tests/all` leaves them out (`--filter-tags '!timing'`) when `ANFS_RUN` is set (a run anfsd dispatched) or with `--no-timing`, and runs them otherwise. `runner.bats` checks every such test is tagged.
 - **The `slow` tag**: a test over ~10 s in the foreground carries `slow` in its `# bats test_tags=` (with `timing` when it is one too: `test_tags=slow,timing`). `tests/all` leaves the slow tests out (`--filter-tags '!slow'` on the files that have them) and says `slow tests left out (--slow runs them)` above the summary; `--slow` runs them (the full suite before a merge, the post-merge run). A `--changed` run has a file's slow tests when the change touches the file itself or a path its `# slow-when: <path or glob>...` line names (repo-relative, one line in the file's header), and says which; `tests/affected --slow` marks those files `<file> slow`. Today: `agm/tests/listen-idle.bats` (the two idle-CPU tests; slow-when: agm's coordinator.sh, lease.sh, events.sh, listen.bash). `runner.bats` checks every file with slow tests has a slow-when line whose paths exist. A file whose every test a tag leaves out passes (`--allow-empty-suite`).
-- **Waiting, not sleeping**: a test of a follower (agm __listen, events follow) sets `ANFS_TEST=1` and `ANFS_EVENT_TICK=0.05` (events.sh: the tick's length, 0.01 to 0.99 s; the real one is 1 s) and `ANFS_EVENT_TICKS=<file>` (each tick writes its count there), and waits for a round of the follower (`a_round` in `agm/tests/listen.bash`) instead of a fixed sleep; the fake clock (`ANFS_LEASE_NOW=@file`, written whole with a `mv`) drives TTLs, windows, `--max` and the backoff. A negated check mid-test is `not <command>` (listen.bash): bash's errexit ignores a bare `! command`, so it only counts as a test's last line.
+- **Waiting, not sleeping**: a test of a follower (agm __listen, events follow) sets `_ANFS_TEST=1` and `_ANFS_EVENT_TICK=0.05` (events.sh: the tick's length, 0.01 to 0.99 s; the real one is 1 s) and `_ANFS_EVENT_TICKS=<file>` (each tick writes its count there), and waits for a round of the follower (`a_round` in `agm/tests/listen.bash`) instead of a fixed sleep; the fake clock (`_ANFS_LEASE_NOW=@file`, written whole with a `mv`) drives TTLs, windows, `--max` and the backoff. A negated check mid-test is `not <command>` (listen.bash): bash's errexit ignores a bare `! command`, so it only counts as a test's last line.
 - **One full run at a time**: a run of every file (no tools, or a `--changed` that maps to everything) takes `${XDG_CACHE_HOME:-~/.cache}/anfs/tests.lock` (`anfs_lock`, lib/anfs/files.sh: the holder's pid inside, a dead holder's broken); a second waits, says `all: waiting for another full run (held by pid N, ...)`, and starts when it ends. Two full suites at once on 8 CPUs once took 20 minutes instead of 2. A run of some files takes no lock.
 - **The history**: each run of `tests/all` appends to `${XDG_STATE_HOME:-~/.local/state}/anfs/tests/<YYYY-MM>.jsonl` (the UTC month; bats runs with `--timing`), for audits, and removes the months before the last `ANFS_TESTS_KEEP_MONTHS` (12: this one and the 11 before); each line is one write to the file opened for appending, built by the runner's own escaping (no jq), strings cut at 500 bytes. A `test` line per test: `{"kind":"test","run":<id>,"file":<from the repo's root>,"n":N,"name":..,"ms":N or null,"ok":bool,"skip":bool}`; a `file` line per file: `{"kind":"file","run":<id>,"file":..,"secs":N,"passed":N,"failed":N,"timed_out":N}` (the last run of it: a rerun's when there was one; secs the first's); then the `run` line: `{"kind":"run","at":<UTC>,"id":<YYYYMMDDTHHMMSSZ-pid-random>,"repo":<the checkout's directory name>,"head":<sha or null>,"dirty":bool,"mode":"full|changed|files","base":<--changed's or null>,"selected":N,"total":N,"passed":N,"failed":N,"skipped":N,"flaky":[<files>, at most 20],"jobs":N,"secs":N,"slow":<--slow: bool>,"anfs_run":<ANFS_RUN or null>,"host":<hostname -s>}` (`passed` without the skipped; `total`: every file, pmm and pcm left out unless they are on). No event is logged: that would load paths.sh, log.sh and events.sh into the runner and reach the bus from inside test runs. After the summary line, the 5 slowest files, as RSpec's `--profile` prints them. `runner.bats` covers it with a temp `XDG_STATE_HOME`.
 
@@ -5939,7 +5939,7 @@ bats packages/ppm/tests      # ppm: callbacks, meta, linking and -f's backups, i
 bats packages/pcm/tests      # pcm: sources, validate, remove
 bats packages/psm/tests      # psm: skills from sources, install, implode, never npx (skills CLI stubbed)
 bats packages/nats/tests     # anfs/nats's hooks: pins (curl serves fixtures), STATE, server.conf, the service (stubs)
-bats packages/anfsd/tests    # anfs/anfsd's hooks (the release or ANFSD_BIN), anfs bus (curl, launchctl,
+bats packages/anfsd/tests    # anfs/anfsd's hooks (the release or ANFS_ANFSD_BIN), anfs bus (curl, launchctl,
                              # systemctl stubbed: status rows, start/stop/restart, logs, nats --) and
                              # anfs bus
 bats packages/agm/tests      # agm: agm.bats (harnesses, sessions, session hosts, sync, check, with stub
@@ -5956,7 +5956,7 @@ bats packages/wsm/tests      # wsm: install (spaces at any depth, ownership, spe
 bats packages/pmm/tests      # pmm: images (sources, templates, validate, qemu argv, build, provisioners, list,
                              # what is on a build), machines (sources, sizes, validate, run/up/exec/snapshots/reset/
                              # remove, the macOS limit, media), networks, projects. qemu, ssh, tart
-                             # and virsh are stubbed, and PMM_SOCK_DIR is the suite's own
+                             # and virsh are stubbed, and _PMM_SOCK_DIR is the suite's own
 ```
 
 The end-to-end round trips (Linux in a podman box, macOS in a tart VM), their harness, the `acme`
@@ -5978,7 +5978,7 @@ packages/pmm/tests/e2e [debian|fedora]
     # or a snapshot is on it (image remove is refused), prune, rm, implode
 ```
 
-It runs the working tree's pmm under a temp `HOME` with its own `PMM_SOCK_DIR` and the repo as
+It runs the working tree's pmm under a temp `HOME` with its own `_PMM_SOCK_DIR` and the repo as
 the source `anfs/kernel` (its images, and the catalog their ISOs are in); only the ISO store is the
 real one.
 
@@ -5991,8 +5991,8 @@ packages/pmm/tests`); the tests use the variables when they are set:
 | --- | --- | --- |
 | `ANFS_JOB_NAME`, `ANFS_JOB_NUMBER` | the job's name and number | the harness's box names (`anfs-test-<distro>-<n>`), the tart lock's holder |
 | `ROUNDTRIP_SRC_ROOT` | `<work>/<job>` | the round trips: the job's trees |
-| `PMM_SOCK_DIR` | `/tmp/pmm-job-<uid>-<n>` | pmm's helper (`<dir>/bats`) and e2e (a fresh `<dir>/e2e.*`) |
-| `PMM_SSH_PORT_BASE` | `2222 + 100 × n` | pmm's helper (machine suites from it, image suites 50 above) and e2e |
+| `_PMM_SOCK_DIR` | `/tmp/pmm-job-<uid>-<n>` | pmm's helper (`<dir>/bats`) and e2e (a fresh `<dir>/e2e.*`) |
+| `ANFS_PMM_SSH_PORT_BASE` | `2222 + 100 × n` | pmm's helper (machine suites from it, image suites 50 above) and e2e |
 | `TMPDIR` | `/tmp/anfs-job-<uid>-<n>` | every `mktemp` |
 
 - The ISO store is shared and read-only to tests: the bats helpers use a temp one, only an e2e
@@ -6003,17 +6003,17 @@ packages/pmm/tests`); the tests use the variables when they are set:
   or kill by pattern** (`pkill`, `killall`). `packages/core/tests/isolation.bats` greps every
   suite's bats files, helpers, stubs and e2e scripts for those; the round trips and the harness,
   whose `~` is a box's, are not covered. What no grep sees, a suite that never sets
-  `PMM_SOCK_DIR`, pmm refuses itself: under bats (`BATS_TEST_TMPDIR` set) the live directory, set
+  `_PMM_SOCK_DIR`, pmm refuses itself: under bats (`BATS_TEST_TMPDIR` set) the live directory, set
   or defaulted, is exit 69 before any command (`sock_dir_path`, `lib/pmm/core.sh`).
 - **A suite that sets `HOME` unsets what a run or a session leaves**: `ANFS_JOB`, and `ANFS_RUN`,
-  `ANFS_ACTOR`, `ANFS_SPACE`, `ANFS_EVENT_SPOOL` and a harness's variables, at the
+  `ANFS_ACTOR`, `ANFS_SPACE`, `ANFS_EVENT_SPOOL_DIR` and a harness's variables, at the
   top of the file or in the helper it loads. Under anfsd every run has them (`agm
   redispatch` refuses with `ANFS_RUN`), so a suite that inherits them fails only when dispatched.
   isolation.bats checks it.
-- **A harness's variables are cleared through `ANFS_TEST_UNSET`, never by name.** It holds
+- **A harness's variables are cleared through `_ANFS_TEST_UNSET`, never by name.** It holds
   variable-name prefixes, space-separated, and the harness's stack package exports it (a
   `00-env` shell snippet appending its prefixes); a test unsets every variable under them:
-  `unset ... $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)`, that exact form (the
+  `unset ... $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)`, that exact form (the
   one isolation.bats reads). Core's tests name no harness and no harness's variable
   (`"${!<HARNESS>@}"`, `<HARNESS>CODE`): that is a layering hit, and a new harness needs no
   change in core. `anfs tool new`'s test template has the line.

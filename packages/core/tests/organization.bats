@@ -1,12 +1,12 @@
 #!/usr/bin/env bats
 # `anfs organization` (lib/anfs/sources.sh's gitsrc_org_*): machine.yml as add, remove, set
 # write it, the merged view list and show read, the organization.* events. The real anfs in a temp
-# HOME (every XDG directory in it); the tool's own list a temp one (ANFS_MACHINE_DEFAULT) and
+# HOME (every XDG directory in it); the tool's own list a temp one (_ANFS_MACHINE_DEFAULT) and
 # GitHub a directory of bare repos named as the origins (ANFS_GITHUB).
 # Run: bats packages/core/tests/organization.bats
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL ANFS_RECORD_HELD AI_AGENT $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd), nor a harness's
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR _ANFS_RECORD_HELD AI_AGENT $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd), nor a harness's
 
 bats_require_minimum_version 1.5.0
 
@@ -24,10 +24,10 @@ setup() {
   export ANFS_LIB="$(cd "$W/../distro/lib/anfs" && pwd)"
   for t in bash git yq perl; do ln -s "$(command -v "$t")" "$tools/$t"; done
   export PATH="$tools:/usr/bin:/bin:/usr/sbin:/sbin"
-  unset ANFS_JSON ANFS_TABLE COLUMNS PPM_STATE_HOME PSM_STATE_HOME PMM_DATA_HOME ANFS_STATE_HOME ANFS_CACHE_HOME
+  unset ANFS_JSON _ANFS_TABLE COLUMNS ANFS_PPM_STATE_HOME ANFS_PSM_STATE_HOME ANFS_PMM_DATA_HOME ANFS_STATE_HOME ANFS_CACHE_HOME
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$HOME/.local/state"
   export XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run"
-  export PMM_SOCK_DIR="$T/pmm-sock"
+  export _PMM_SOCK_DIR="$T/pmm-sock"
   mkdir -p -m 700 "$XDG_RUNTIME_DIR"
   export ANFS_LOG=off GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
@@ -35,8 +35,8 @@ setup() {
   ODIR="$HOME/.config/anfs/organizations"
   ST="$XDG_STATE_HOME"
   # the tool's own list, in the shipped one's shape; anfs-io's repos, as GitHub names them
-  export ANFS_MACHINE_DEFAULT="$T/default.yml"
-  cat > "$ANFS_MACHINE_DEFAULT" <<'YML'
+  export _ANFS_MACHINE_DEFAULT="$T/default.yml"
+  cat > "$_ANFS_MACHINE_DEFAULT" <<'YML'
 organizations:
   anfs:
     origin: anfs-io
@@ -202,7 +202,7 @@ evdata() {
 }
 
 @test "list: none is said; --json []" {
-  export ANFS_MACHINE_DEFAULT=
+  export _ANFS_MACHINE_DEFAULT=
   run A organization list
   [ "$status" -eq 0 ]
   [ "$output" = "No organisations" ]

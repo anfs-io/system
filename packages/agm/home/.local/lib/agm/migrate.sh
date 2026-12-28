@@ -42,7 +42,7 @@ _agm_mig_org() {
 _agm_mig_org_of() {
   local p="$1" r
   case "$p/" in
-    "$ANFS_SOURCES_HOME"/*/*) r="${p#"$ANFS_SOURCES_HOME"/}"; REPLY="${r%%/*}"; return 0 ;;
+    "$_ANFS_SOURCES_DIR"/*/*) r="${p#"$_ANFS_SOURCES_DIR"/}"; REPLY="${r%%/*}"; return 0 ;;
     "$ANFS_DATA_HOME/spaces"/*/*) r="${p#"$ANFS_DATA_HOME/spaces"/}"; REPLY="${r%%/*}"; return 0 ;;
   esac
   if anfs_space_path "$p"; then REPLY="${REPLY%%/*}"; return 0; fi
@@ -52,15 +52,15 @@ _agm_mig_org_of() {
 
 cmd___migrate() {
   local check=false a old="$ANFS_DATA_HOME/jobs" oldc="$ANFS_CACHE_HOME/jobs" d job org new rc=0 f
-  export ANFS_MIGRATE_DRY="${ANFS_MIGRATE_DRY:-false}"
+  export _ANFS_MIGRATE_DRY="${_ANFS_MIGRATE_DRY:-false}"
   for a in "$@"; do
     case "$a" in
-      -n|--dry-run) ANFS_MIGRATE_DRY=true ;;
+      -n|--dry-run) _ANFS_MIGRATE_DRY=true ;;
       --check) check=true ;;
       *) echo "agm: usage: agm __migrate [-n] [--check]" >&2; return 64 ;;
     esac
   done
-  declare -F anfs_migrate_move >/dev/null || source "$ANFS_LIB_DIR/migrate.sh"
+  declare -F anfs_migrate_move >/dev/null || source "$_ANFS_LIB_DIR/migrate.sh"
   _aj_require_yq
   if $check; then
     local name kind idle where

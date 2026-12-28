@@ -1,4 +1,4 @@
-# Shared setup for pcm's bats tests: pcm's libs sourced from this checkout, every PCM_* dir in
+# Shared setup for pcm's bats tests: pcm's libs sourced from this checkout, every ANFS_PCM_* dir in
 # the test temp dir, and podman stubbed out (tests never touch a real engine).
 
 load ../../core/tests/not  # not <command>: tests/not.bash
@@ -14,18 +14,18 @@ ANFS_LIB="${ANFS_LIB:-$PCM_PKG/../../distro/lib/anfs}"
 
 pcm_setup() {
   T="$BATS_TEST_TMPDIR"
-  export PCM_CONFIG_HOME="$T/config" PCM_CONTAINERS_HOME="$T/config/containers"
+  export ANFS_PCM_CONFIG_HOME="$T/config" _PCM_CONTAINERS_DIR="$T/config/containers"
   # one tree for every container's volumes (the setting); migrate.bats unsets it for each
   # container's in its organisation
-  export PCM_DATA_HOME="$T/data" PCM_VOLUMES_HOME="$T/data/volumes"
+  export ANFS_PCM_DATA_HOME="$T/data" ANFS_PCM_VOLUMES_DIR="$T/data/volumes"
   export ANFS_CONFIG_HOME="$T/anfs/config" ANFS_DATA_HOME="$T/anfs/data" ANFS_CACHE_HOME="$T/anfs/cache"
-  export PCM_ORGS_HOME="$T/anfs/data/organizations"
-  unset PCM_VOLUMES_OF PCM_ORG _PCM_ORG
-  export PCM_CACHE_HOME="$T/cache" PCM_STATE_HOME="$T/state"
-  export PCM_LIB_DIR="$PCM_PKG/home/.local/lib/pcm"
-  unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-  unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
-  mkdir -p "$PCM_CONTAINERS_HOME"
+  export _PCM_ORGS_DIR="$T/anfs/data/organizations"
+  unset _PCM_VOLUMES_OF PCM_ORG _PCM_ORG
+  export ANFS_PCM_CACHE_HOME="$T/cache" ANFS_PCM_STATE_HOME="$T/state"
+  export ANFS_PCM_LIB_HOME="$PCM_PKG/home/.local/lib/pcm"
+  unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+  unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
+  mkdir -p "$_PCM_CONTAINERS_DIR"
 
   # shellcheck source=/dev/null
   source "$ANFS_LIB/paths.sh"
@@ -50,7 +50,7 @@ pcm_setup() {
   RUNNER=(podman compose)
   # endoflife.date is never asked: curl (below) serves $T/eol/<product>.json, at an address that
   # is no host's
-  export PCM_EOL_API=https://eol.invalid/api
+  export ANFS_PCM_EOL_API=https://eol.invalid/api
 
   local f
   for f in "$PCM_PKG"/home/.local/lib/pcm/*.sh; do
@@ -95,15 +95,15 @@ podman() {
   esac
 }
 
-# No network in tests: curl answers $PCM_EOL_API/<product>.json from $T/eol/<product>.json (none:
+# No network in tests: curl answers $ANFS_PCM_EOL_API/<product>.json from $T/eol/<product>.json (none:
 # 404; $T/eol/down: the service cannot be asked), as `curl -sSL -w '\n%{http_code}'` prints, and
 # logs each URL to $T/curl.log; any other URL fails
 curl() {
   local url="${*: -1}" p
   echo "$url" >> "$T/curl.log"
-  [[ "$url" == "$PCM_EOL_API/"*.json ]] || return 6
+  [[ "$url" == "$ANFS_PCM_EOL_API/"*.json ]] || return 6
   [[ ! -e "$T/eol/down" ]] || return 7
-  p="${url#"$PCM_EOL_API/"}" p="${p%.json}"
+  p="${url#"$ANFS_PCM_EOL_API/"}" p="${p%.json}"
   if [[ -f "$T/eol/$p.json" ]]; then cat "$T/eol/$p.json"; printf '\n200'; else printf 'Not Found\n404'; fi
 }
 
@@ -111,8 +111,8 @@ curl() {
 # anfs's machine.yml (in call order)
 add_source() {
   mkdir -p "$T/src/$1/containers" "$ANFS_CONFIG_HOME"
-  [[ -s "$ANFS_MACHINE_FILE" ]] || echo organizations: > "$ANFS_MACHINE_FILE"
-  printf '  %s: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n' "$1" "$T/src/$1" >> "$ANFS_MACHINE_FILE"
+  [[ -s "$_ANFS_MACHINE_FILE" ]] || echo organizations: > "$_ANFS_MACHINE_FILE"
+  printf '  %s: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n' "$1" "$T/src/$1" >> "$_ANFS_MACHINE_FILE"
 }
 
 # A resource: define <dir> <name> [compose.yml content]

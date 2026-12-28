@@ -27,7 +27,7 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
     (( ${#lines[@]} <= 60 )) && (( $(widest) <= 80 ))
   done
   run rsm help narrative
-  [[ "$output" == *"RSM_NARRATIVE is a shell command line"* ]]
+  [[ "$output" == *"ANFS_RSM_NARRATIVE is a shell command line"* ]]
   (( $(widest) <= 80 ))
   run rsm help reports
   [[ "$output" == *"reports/<name>/report.md"* ]]

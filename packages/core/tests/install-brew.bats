@@ -8,8 +8,8 @@
 
 load not
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
 
 setup() {
   REPO="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
@@ -75,12 +75,12 @@ install_fns() {
 }
 
 @test "setup_brew, macOS: the Command Line Tools fail on a full disk (PackageKit's line in the install log): it says not enough disk space (anfs-7dsj)" {
-  export ANFS_CLT_LOG="$BATS_TEST_TMPDIR/install.log"
-  echo "an older run: There is not enough space available" > "$ANFS_CLT_LOG"
+  export _ANFS_CLT_LOG="$BATS_TEST_TMPDIR/install.log"
+  echo "an older run: There is not enough space available" > "$_ANFS_CLT_LOG"
   # the installer: PackageKit's line in the log, then what the person sees, and a failure
   cat > "$TOOLS/curl" <<SH
 #!/bin/sh
-printf 'echo "PackageKit: Install Failed: There is not enough space available on the disk" >> "%s"; echo "xcode-select: error: invalid developer directory" >&2; exit 1\n' "$ANFS_CLT_LOG"
+printf 'echo "PackageKit: Install Failed: There is not enough space available on the disk" >> "%s"; echo "xcode-select: error: invalid developer directory" >&2; exit 1\n' "$_ANFS_CLT_LOG"
 SH
   printf '#!/bin/sh\nexit 2\n' > "$TOOLS/xcode-select"
   printf '#!/bin/sh\necho "Filesystem 1G-blocks Used Available Capacity"\necho "/dev/disk3s1s1 40 31 9 78%%"\n' > "$TOOLS/df"
@@ -94,7 +94,7 @@ SH
   [ "$status" -ne 0 ]
   [[ "$output" == *"not enough disk space for the Xcode Command Line Tools (9 GB free on /"* ]]
   # another reason: the older line in the log is not this run's, so no disk space is named
-  echo "an older run: There is not enough space available" > "$ANFS_CLT_LOG"
+  echo "an older run: There is not enough space available" > "$_ANFS_CLT_LOG"
   printf '#!/bin/sh\necho "echo other failure >&2; exit 1"\n' > "$TOOLS/curl"
   run setup_brew
   [ "$status" -ne 0 ]
@@ -171,7 +171,7 @@ main_fns() {
 }
 main_door() { main --skip-deps "$@"; }
 
-@test "main: the agents door by default; --fleet (or ANFS_INSTALL_FLEET=1) the fleet door; --core (or ANFS_INSTALL_CORE=1) core alone; then anfs setup" {
+@test "main: the agents door by default; --fleet (or _ANFS_INSTALL_FLEET=1) the fleet door; --core (or _ANFS_INSTALL_CORE=1) core alone; then anfs setup" {
   [ "$(id -u)" -ne 0 ] || skip "main refuses root"
   main_fns
   run main_door
@@ -182,7 +182,7 @@ main_door() { main --skip-deps "$@"; }
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ "$(cat "$BATS_TEST_TMPDIR/calls")" = "$(printf '%s\n' 'install_anfs [/x] anfs-io/tap/anfs-fleet' 'anfs setup acme/extra')" ]
   : > "$BATS_TEST_TMPDIR/calls"
-  ANFS_INSTALL_FLEET=1 run main_door
+  _ANFS_INSTALL_FLEET=1 run main_door
   [ "$status" -eq 0 ]
   grep -qx 'install_anfs \[\] anfs-io/tap/anfs-fleet' "$BATS_TEST_TMPDIR/calls"
   : > "$BATS_TEST_TMPDIR/calls"
@@ -190,7 +190,7 @@ main_door() { main --skip-deps "$@"; }
   [ "$status" -eq 0 ]
   [ "$(cat "$BATS_TEST_TMPDIR/calls")" = "$(printf '%s\n' 'install_anfs [] anfs-io/tap/anfs-core' 'anfs setup')" ]
   : > "$BATS_TEST_TMPDIR/calls"
-  ANFS_INSTALL_CORE=1 run main_door
+  _ANFS_INSTALL_CORE=1 run main_door
   [ "$status" -eq 0 ]
   grep -qx 'install_anfs \[\] anfs-io/tap/anfs-core' "$BATS_TEST_TMPDIR/calls"
 }

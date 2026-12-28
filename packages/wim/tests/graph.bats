@@ -75,7 +75,7 @@ derived() { jf "$1" '[sort_by(.id)[] | "\(.id):\(.blocked):\(.blocked_by | join(
   done
   [ "$(derived "$(jq -sc . <<< "$rows")")" = "$want" ]
   run --separate-stderr wim list --repo alpha/docs --limit 4 --columns=id,blocked,blocked_by,depth,unblocks
-  [ "$output" = "$(ANFS_TABLE=tsv wim list --repo alpha/docs --columns=id,blocked,blocked_by,depth,unblocks | head -4)" ]
+  [ "$output" = "$(_ANFS_TABLE=tsv wim list --repo alpha/docs --columns=id,blocked,blocked_by,depth,unblocks | head -4)" ]
   # a filter or a sort on a derived key, then the page
   run --separate-stderr wim list --repo alpha/docs --unblocked --limit 2 --json
   # what can start now (it was dsm next): ready, the first first

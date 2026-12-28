@@ -16,9 +16,9 @@
 load not
 load orgs
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL ANFS_RECORD_HELD $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
-unset ANFS_LIB ANFS_SETUP_SOURCES ANFS_SETUP_REPO ANFS_SETUP_AS ANFS_INSTALL_SOURCES ANFS_INSTALL_REPO ANFS_INSTALL_PACKAGES ANFS_INSTALL_AS "${!PPM_@}" "${!PCM_@}" "${!PSM_@}"
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR _ANFS_RECORD_HELD $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
+unset ANFS_LIB _ANFS_SETUP_SOURCES _ANFS_SETUP_REPO _ANFS_SETUP_AS _ANFS_INSTALL_SOURCES _ANFS_INSTALL_REPO _ANFS_INSTALL_PACKAGES ANFS_INSTALL_AS "${!ANFS_PPM_@}" "${!ANFS_PCM_@}" "${!ANFS_PSM_@}"
 
 setup() {
   REPO="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
@@ -37,7 +37,7 @@ setup() {
   # the tool's own list (setup_suite exports it empty): the organisation anfs, kernel and
   # extensions; its default source anfs/anfs at a URL nothing can clone (ANFS_GITHUB)
   printf 'organizations:\n  anfs:\n    origin: anfs-io\n    resolve: auto\n    sources:\n      kernel: {origin: system}\n      extensions: {origin: stack}\n' > "$T/default.yml"
-  export ANFS_MACHINE_DEFAULT="$T/default.yml" ANFS_GITHUB="file://$T/nowhere"
+  export _ANFS_MACHINE_DEFAULT="$T/default.yml" ANFS_GITHUB="file://$T/nowhere"
   local t
   for t in brew mise launchctl systemctl loginctl sudo podman npm npx curl wget; do
     printf '#!/bin/sh\necho "%s $*" >> "%s/calls"\nexit 0\n' "$t" "$T" > "$TOOLS/$t"

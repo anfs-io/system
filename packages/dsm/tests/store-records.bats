@@ -139,7 +139,7 @@ setup() {
 }
 
 @test "record create: placed by the type, its id and alias given, generated: for an agent; a held alias 73" {
-  DSM_ID_TRY=n3w1 DSM_ALIAS_TRY="falcon otter" DSM_AGENT=agent-x run dsm record create --type items --from - --json <<'DOC'
+  _DSM_ID_TRY=n3w1 _DSM_ALIAS_TRY="falcon otter" DSM_AGENT=agent-x run dsm record create --type items --from - --json <<'DOC'
 ---
 type: item
 title: "A new: one"
@@ -188,7 +188,7 @@ DOC
   grep -q '^closed: 2026-12-26$' items/acme-k3q7-build-the-one.md
   ! grep -q '^after:' items/acme-k3q7-build-the-one.md
   # made active again, its word held by none: kept; the done one's word, now held: a new one
-  DSM_ALIAS_TRY=otter run dsm record update acme-x9z2 state=ready --json
+  _DSM_ALIAS_TRY=otter run dsm record update acme-x9z2 state=ready --json
   [ "$(jf "$output" .result.alias)" = heron ]
   printf 'New body\n' | dsm record update alpha --body-from -
   [ "$(tail -1 units/alpha.md)" = "New body" ]

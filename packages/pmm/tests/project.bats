@@ -16,7 +16,7 @@ setup() {
 
 teardown() {
   local f
-  for f in "$PMM_STATE_HOME"/run/*/pid "$PMM_STATE_HOME"/run/*/*/pid; do [[ -f "$f" ]] && kill "$(cat "$f")" 2>/dev/null; done
+  for f in "$ANFS_PMM_STATE_HOME"/run/*/pid "$ANFS_PMM_STATE_HOME"/run/*/*/pid; do [[ -f "$f" ]] && kill "$(cat "$f")" 2>/dev/null; done
   return 0
 }
 
@@ -35,8 +35,8 @@ argv() { grep "^qemu-system" "$PMM_CALLS" | tail -n1; }
 # what it was told in $FIX/env.<step>
 fix_provisioner() {
   export FIX="$T/fix"
-  mkdir -p "$FIX" "$PMM_CONFIG_HOME/provisioners"
-  cat > "$PMM_CONFIG_HOME/provisioners/fix" <<'EOF'
+  mkdir -p "$FIX" "$ANFS_PMM_CONFIG_HOME/provisioners"
+  cat > "$ANFS_PMM_CONFIG_HOME/provisioners/fix" <<'EOF'
 #!/usr/bin/env bash
 case "$1" in
   check) [[ ! -f "$FIX/missing" ]] || { cat "$FIX/missing"; exit 1; } ;;
@@ -44,14 +44,14 @@ case "$1" in
   run)
     echo "$(pwd -P) $2" >> "$FIX/runs"
     env | grep -E '^(ANFS_(IMAGE|MACHINE)_|ROLE=)' | LC_ALL=C sort > "$FIX/env.$(basename "$2")"
-    $ANFS_IMAGE_GUEST_EXEC id -u
+    $ANFS_PMM_IMAGE_GUEST_EXEC id -u
     exit "$(cat "$FIX/rc" 2>/dev/null || echo 0)" ;;
 esac
 EOF
-  chmod +x "$PMM_CONFIG_HOME/provisioners/fix"
+  chmod +x "$ANFS_PMM_CONFIG_HOME/provisioners/fix"
 }
 
-@test "discovery: pmm.yml here or in the nearest parent; not at or above \$HOME; -f and PMM_FILE name one; none is no project" {
+@test "discovery: pmm.yml here or in the nearest parent; not at or above \$HOME; -f and _PMM_FILE name one; none is no project" {
   project "$P" "machines: {web: {image: deb}}"
   mkdir -p "$P/src/lib"
   in_dir "$P/src/lib"
@@ -63,13 +63,13 @@ EOF
   mkdir -p "$HOME/sub"
   in_dir "$HOME/sub"
   [ -z "$PMM_PROJECT" ]
-  # PMM_FILE: the file, or its directory, from anywhere
+  # _PMM_FILE: the file, or its directory, from anywhere
   project "$T/other" "machines: {o: {image: deb}}"
-  PMM_FILE="$T/other/pmm.yml" in_dir "$P"
+  _PMM_FILE="$T/other/pmm.yml" in_dir "$P"
   [ "$PMM_PROJECT_FILE" = "$(cd -P "$T/other" && pwd)/pmm.yml" ]
-  PMM_FILE="$T/other" in_dir "$HOME/sub"
+  _PMM_FILE="$T/other" in_dir "$HOME/sub"
   [ "$(project_names)" = o ]
-  PMM_FILE="$T/nope.yml" run load_machines
+  _PMM_FILE="$T/nope.yml" run load_machines
   [ "$status" -eq 1 ]
   [[ "$output" == *"$T/nope.yml: no such file"* ]]
   # -f before the command, in pmm itself
@@ -84,7 +84,7 @@ EOF
   rm "$HOME/pmm.yml"
   in_dir "$HOME/sub"
   [ -z "$PMM_PROJECT" ]
-  machine "$PMM_MACHINES_HOME/web1" "image: deb"
+  machine "$_PMM_MACHINES_DIR/web1" "image: deb"
   load_machines
   ANFS_JSON=true run cli_run list
   [ "$(yq -p json -r '.[] | .machine + " " + .from' <<< "$output")" = "local/web1 local" ]
@@ -123,7 +123,7 @@ EOF
   [[ "$output" == *"provision: nothing provides ansible steps"* ]]
   [[ "$output" == *"the name 'Bad'"* ]]
   # the same entry as a source's machine.yml says the same
-  machine "$PMM_MACHINES_HOME/web" "$(printf 'image: deb\ngui: big\ncolour: red')"
+  machine "$_PMM_MACHINES_DIR/web" "$(printf 'image: deb\ngui: big\ncolour: red')"
   cd "$T"; load_machines
   run pmm_validate machine web
   [[ "$output" == *"colour: is not a machine setting"* ]]
@@ -190,8 +190,8 @@ EOF
 }
 
 @test "identity: <project>/<name>, its state a level below the catalog's; a plain name is the file's first, then the catalog's" {
-  machine "$PMM_MACHINES_HOME/web" "image: deb"
-  machine "$PMM_MACHINES_HOME/db" "image: deb"
+  machine "$_PMM_MACHINES_DIR/web" "image: deb"
+  machine "$_PMM_MACHINES_DIR/db" "image: deb"
   project "$P" "machines: {web: {image: deb, cpus: 3}}"
   in_dir "$P"
   run cli_run up web
@@ -200,15 +200,15 @@ EOF
   id="$PMM_PROJECT/web"
   [ -f "$MACHINES/$id/state.yml" ]
   [ -f "$MACHINES/$id/disk.qcow2" ]
-  [ -f "$PMM_STATE_HOME/run/$id/pid" ]
+  [ -f "$ANFS_PMM_STATE_HOME/run/$id/pid" ]
   [ ! -e "$MACHINES/web" ]
   [ "$(state_get "$id" .file)" = "$PMM_PROJECT_FILE" ]
   [ "$(state_get "$id" .project)" = "$PMM_PROJECT" ]
   [[ "$(argv)" == *"-smp 3"* ]]
-  [[ "$(argv)" == *"socket,path=$PMM_SOCK_DIR/web.$PMM_PROJECT.ga"* ]]
+  [[ "$(argv)" == *"socket,path=$_PMM_SOCK_DIR/web.$PMM_PROJECT.ga"* ]]
   [ "$(held deb)" = "$id" ]
   # the ssh Host is <name>.<project>: another project's web, or the catalog's, is another Host
-  grep -qx "Host web.$PMM_PROJECT" "$PMM_SSH_CONFIG"
+  grep -qx "Host web.$PMM_PROJECT" "$_PMM_SSH_CONFIG"
   # db is not the file's: the catalog's, and -d says so
   ANFS_DEBUG=true run cli_run up db
   echo "$output"
@@ -225,8 +225,8 @@ EOF
   [[ "$output" == *$'\nStatus: running (ssh '* ]]
   run cli_run down "$id" db
   [ "$status" -eq 0 ]
-  [ ! -e "$PMM_STATE_HOME/run/$id" ]
-  [ ! -e "$PMM_STATE_HOME/run/${id%/*}" ]
+  [ ! -e "$ANFS_PMM_STATE_HOME/run/$id" ]
+  [ ! -e "$ANFS_PMM_STATE_HOME/run/${id%/*}" ]
   # two directories of one name are one project (Compose's rule): the second is refused, and a
   # name: of its own makes it another
   project "$T/work2/app" "machines: {web: {image: deb}}"
@@ -245,7 +245,7 @@ EOF
 @test "list and ps: FROM; in a project its own machines, -a all of them with the project's first; orphans" {
   add_source lab
   machine "$T/srcs/lab/machines/zed" "image: deb"
-  machine "$PMM_MACHINES_HOME/web" "image: deb"
+  machine "$_PMM_MACHINES_DIR/web" "image: deb"
   project "$P" "$(printf 'machines:\n  web: {image: deb}\n  idle: {image: deb}')"
   in_dir "$P"
   cli_run up web >/dev/null
@@ -351,7 +351,7 @@ lab-zed source/lab" ]
 @test "depends_on: up with no machine starts each after what it depends on; a cycle is refused; environment: reaches the provision steps" {
   fix_provisioner
   : > "$P/one.fix"
-  project "$P" "$(printf 'machines:\n  web: {image: deb, depends_on: [db], environment: {ROLE: web, ANFS_MACHINE_NAME: no}, provision: [{fix: one.fix}]}\n  db: {image: deb, depends_on: {cache: {condition: service_started}}}\n  cache: {image: deb}')"
+  project "$P" "$(printf 'machines:\n  web: {image: deb, depends_on: [db], environment: {ROLE: web, ANFS_PMM_MACHINE_NAME: no}, provision: [{fix: one.fix}]}\n  db: {image: deb, depends_on: {cache: {condition: service_started}}}\n  cache: {image: deb}')"
   in_dir "$P"
   run cli_run up
   echo "$output"
@@ -359,7 +359,7 @@ lab-zed source/lab" ]
   [ "$(grep -o 'machines/app/[a-z]*/disk.qcow2' "$PMM_CALLS" | grep -v snapshot | awk -F/ '!seen[$3]++ { print $3 }' | paste -sd' ' -)" = "cache db web" ]
   # the machine's environment reaches its steps; pmm's own names win over it
   grep -qx "ROLE=web" "$FIX/env.one.fix"
-  grep -qx "ANFS_MACHINE_NAME=web" "$FIX/env.one.fix"
+  grep -qx "ANFS_PMM_MACHINE_NAME=web" "$FIX/env.one.fix"
   project_order web
   [ "${PROJECT_ORDER[*]}" = "cache db web" ]
   project "$P" "$(printf 'machines:\n  a: {image: deb, depends_on: [b]}\n  b: {image: deb, depends_on: [a]}')"
@@ -378,8 +378,8 @@ lab-zed source/lab" ]
   run cli_run up lab/box
   echo "$output"
   [ "$status" -eq 0 ]
-  grep -qx "ANFS_MACHINE_NAME=lab-box" "$FIX/env.box.fix"
-  grep -qx "ANFS_MACHINE_SOURCE=lab" "$FIX/env.box.fix"
+  grep -qx "ANFS_PMM_MACHINE_NAME=lab-box" "$FIX/env.box.fix"
+  grep -qx "ANFS_PMM_MACHINE_SOURCE=lab" "$FIX/env.box.fix"
   [ "$(mach_source_of local/web)" = "" ] && [ "$(mach_source_of -/web)" = "" ] && [ "$(mach_source_of lab/box)" = lab ]
 }
 
@@ -389,9 +389,9 @@ lab-zed source/lab" ]
   cli_run up web >/dev/null
   old="$(project_id_old "$P")/web"
   # as pmm 0.4 left it: its record and its runtime state under <dir>-<hash>
-  mkdir -p "$PMM_STATE_HOME/run/${old%/*}"
-  mv "$PMM_STATE_HOME/run/app/web" "$PMM_STATE_HOME/run/$old"
-  rmdir "$PMM_STATE_HOME/run/app"
+  mkdir -p "$ANFS_PMM_STATE_HOME/run/${old%/*}"
+  mv "$ANFS_PMM_STATE_HOME/run/app/web" "$ANFS_PMM_STATE_HOME/run/$old"
+  rmdir "$ANFS_PMM_STATE_HOME/run/app"
   mkdir -p "$MACHINES/${old%/*}"
   mv "$MACHINES/app/web" "$MACHINES/$old"
   rmdir "$MACHINES/app"
@@ -530,16 +530,16 @@ lab-zed source/lab" ]
   [[ "$output" == *"Provisioned $PMM_PROJECT/web"* ]]
   [ "$(cat "$FIX/runs")" = "$real $real/steps/one.fix
 $real $real/two.fix" ]
-  grep -qx "ANFS_MACHINE_NAME=web" "$FIX/env.one.fix"
-  grep -qx "ANFS_MACHINE_SOURCE=" "$FIX/env.one.fix"     # a project's machine: no source
-  grep -qx "ANFS_IMAGE_NAME=deb" "$FIX/env.one.fix"
-  grep -qx "ANFS_IMAGE_DIR=$real" "$FIX/env.one.fix"
-  grep -qx "ANFS_IMAGE_GUEST_TRANSPORT=ssh" "$FIX/env.one.fix"
+  grep -qx "ANFS_PMM_MACHINE_NAME=web" "$FIX/env.one.fix"
+  grep -qx "ANFS_PMM_MACHINE_SOURCE=" "$FIX/env.one.fix"     # a project's machine: no source
+  grep -qx "ANFS_PMM_IMAGE_NAME=deb" "$FIX/env.one.fix"
+  grep -qx "ANFS_PMM_IMAGE_DIR=$real" "$FIX/env.one.fix"
+  grep -qx "ANFS_PMM_IMAGE_GUEST_TRANSPORT=ssh" "$FIX/env.one.fix"
   # the guest's exec ran id -u as root; the sh step reached bash in the guest
   grep -q "ssh sudo -n -- 'id' '-u'" "$PMM_CALLS"
   grep -q "'bash' '-s'" "$PMM_CALLS"
   [ -n "$(state_get "$PMM_PROJECT/web" .provisioned)" ]
-  [ ! -e "$PMM_STATE_HOME/run/$PMM_PROJECT/web/guest" ]
+  [ ! -e "$ANFS_PMM_STATE_HOME/run/$PMM_PROJECT/web/guest" ]
   run cli_run show web
   [[ "$output" == *$'\nProvision:\n  - fix steps/one.fix\n  - fix ./two.fix\n  - sh setup.sh'* ]]
   [[ "$output" == *$'\nProvisioned: '* ]]
@@ -561,7 +561,7 @@ $real $real/two.fix" ]
   [ "$status" -ne 0 ]
   [[ "$output" == *"fix: steps/one.fix failed"* ]]
   [ -z "$(state_get "$PMM_PROJECT/web" .provisioned)" ]
-  [ ! -e "$PMM_STATE_HOME/run/$PMM_PROJECT/web/guest" ]
+  [ ! -e "$ANFS_PMM_STATE_HOME/run/$PMM_PROJECT/web/guest" ]
   # a stopped machine is not provisioned
   cli_run down web >/dev/null
   run cli_run apply web
@@ -578,7 +578,7 @@ $real $real/two.fix" ]
   echo "$output"
   [ "$status" -eq 0 ]
   [ "$(wc -l < "$FIX/runs" | tr -d ' ')" -eq 1 ]
-  grep -qx "ANFS_IMAGE_BACKEND=tart" "$FIX/env.one.fix"
+  grep -qx "ANFS_PMM_IMAGE_BACKEND=tart" "$FIX/env.one.fix"
   grep -q "ssh SUDO_ASKPASS=/tmp/pmm-askpass sudo -A -- 'id' '-u'" "$PMM_CALLS"
   grep -q "ssh rm -f /tmp/pmm-askpass" "$PMM_CALLS"
 }

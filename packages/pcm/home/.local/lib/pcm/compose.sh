@@ -4,8 +4,8 @@
 
 # up and down as a person runs them (cmd_up, cmd_down; 06's A): a line per service, a summary,
 # next:, and what podman compose prints in the run's log (anfs_run; -v shows it). The podman
-# wrapper and bind keep compose's own output (PCM_ITEMS unset).
-PCM_ITEMS=false
+# wrapper and bind keep compose's own output (_PCM_ITEMS unset).
+_PCM_ITEMS=false
 
 # A service's line in an up or down: the item, and a failure counted (PCM_FAILED)
 _pcm_item() {
@@ -48,7 +48,7 @@ compose_command() {
     fi
   done
   # A project named whole, beside its services: all of it
-  if [[ -n "$PCM_PROJECT" ]] && { in_list "$PCM_PROJECT" "$@" || in_list "$PCM_FILE_SOURCE/$PCM_PROJECT" "$@"; }; then picked=(); fi
+  if [[ -n "$ANFS_PCM_PROJECT" ]] && { in_list "$ANFS_PCM_PROJECT" "$@" || in_list "$PCM_FILE_SOURCE/$ANFS_PCM_PROJECT" "$@"; }; then picked=(); fi
 
   if [[ ${#services[@]} -eq 0 ]]; then
     local w
@@ -98,7 +98,7 @@ compose_command() {
     check_memory "${CLOSURE[@]}" || return 1
     check_ports_free "${CLOSURE[@]}" || return 1
     # Nothing elevated starts unannounced (with items: under each service's line)
-    if ! $PCM_ITEMS; then
+    if ! $_PCM_ITEMS; then
       for arg in "${CLOSURE[@]}"; do _pcm_privileges "$arg"; done
     fi
   fi
@@ -136,8 +136,8 @@ compose_command() {
   # What is about to happen, when it is more than was named
   local -a named=("${services[@]}")
   PCM_SAID=() PCM_DONE=() PCM_FAILED=()
-  if $PCM_ITEMS; then
-    local ANFS_RUN_DEFER=true extra
+  if $_PCM_ITEMS; then
+    local _ANFS_RUN_DEFER=true extra
     if [[ "$subcmd" == up ]]; then
       named=()
       for arg in "${services[@]}"; do named+=("$arg"); done
@@ -162,29 +162,29 @@ compose_command() {
     ! is_project "$service" || service_args+=("${picked[@]}")
     PROVISIONED=()
     if [[ "$subcmd" == "up" ]]; then
-      check_not_running_elsewhere "$service" || { rc=1; ! $PCM_ITEMS || _pcm_item "$service" failed "another resource runs"; continue; }
+      check_not_running_elsewhere "$service" || { rc=1; ! $_PCM_ITEMS || _pcm_item "$service" failed "another resource runs"; continue; }
       # Before its dependencies start: an edge's own service may need what add sets up
-      edges_add "$service" || { rc=1; ! $PCM_ITEMS || _pcm_item "$service" failed "its edge"; continue; }
-      start_deps "$service" || { rc=1; ! $PCM_ITEMS || _pcm_item "$service" failed "a dependency"; continue; }
+      edges_add "$service" || { rc=1; ! $_PCM_ITEMS || _pcm_item "$service" failed "its edge"; continue; }
+      start_deps "$service" || { rc=1; ! $_PCM_ITEMS || _pcm_item "$service" failed "a dependency"; continue; }
       ensure_mount_dirs "$service"
     elif [[ "$subcmd" == "down" && "$NAMED" != *" $service "* ]]; then
       # Options like -v apply only to the services the user named
-      $PCM_ITEMS || $PCM_PLAN || anfs_note "stopping dependent service $service"
+      $_PCM_ITEMS || $PCM_PLAN || anfs_note "stopping dependent service $service"
       service_args=()
     fi
     # Already down: compose down would print an error per container and for the pod
     if [[ "$subcmd" == "down" && -z "$(project_containers "$service" -a)" ]]; then
       if $PCM_PLAN; then pcm_plan skip "$service (not running)"
-      elif $PCM_ITEMS; then _pcm_item "$service" stopped "(it was not running)"; else anfs_warn "$service is not running"; fi
+      elif $_PCM_ITEMS; then _pcm_item "$service" stopped "(it was not running)"; else anfs_warn "$service is not running"; fi
       v=""
       [[ " ${service_args[*]-} " != *" -v "* && " ${service_args[*]-} " != *" --volumes "* ]] || v=-v
       project_objects_rm "$(svc_name "$service")" $v || { anfs_warn "failed to stop $service; not stopping the rest"; return 1; }
       continue
     fi
-    compose_flags "$service" || { rc=1; ! $PCM_ITEMS || _pcm_item "$service" failed "its compose flags"; continue; }
+    compose_flags "$service" || { rc=1; ! $_PCM_ITEMS || _pcm_item "$service" failed "its compose flags"; continue; }
     if [[ "$subcmd" == build ]] && ! builds_images "$service"; then
       ! $PCM_PLAN || pcm_plan skip "$service (nothing to build: its images are pulled)"
-      ! $PCM_ITEMS || _pcm_item "$service" skipped "(nothing to build: its images are pulled)"
+      ! $_PCM_ITEMS || _pcm_item "$service" skipped "(nothing to build: its images are pulled)"
       continue
     fi
     # up: a container on an image its tag no longer names (pcm build since) is made again
@@ -196,7 +196,7 @@ compose_command() {
       _pcm_plan_compose "$subcmd" "$service" "${service_args[@]}"
       continue
     fi
-    if $PCM_ITEMS; then
+    if $_PCM_ITEMS; then
       local crc=0 runner=compose_run
       [[ "$subcmd" != up ]] || runner=_pcm_compose_up
       [[ "$subcmd" != down ]] || runner=_pcm_compose_down
@@ -236,7 +236,7 @@ compose_command() {
       fi
     }
   done
-  ! $PCM_ITEMS || _pcm_items_end "$subcmd" "${named[@]}"
+  ! $_PCM_ITEMS || _pcm_items_end "$subcmd" "${named[@]}"
   return $rc
 }
 
@@ -430,18 +430,18 @@ _pcm_named() {
 }
 # up, build and down; -n (pcm_planning) walks the same steps and prints the plan (plan.sh)
 cmd_up() {
-  local PCM_ITEMS=true
-  _pcm_named "$@" || { project_default "up needs a <service>" >/dev/null; set -- "$@" "$PCM_FILE_SOURCE/$PCM_PROJECT"; }
+  local _PCM_ITEMS=true
+  _pcm_named "$@" || { project_default "up needs a <service>" >/dev/null; set -- "$@" "$PCM_FILE_SOURCE/$ANFS_PCM_PROJECT"; }
   _pcm_compose_cmd up "$@"
 }
 cmd_build() {
-  local PCM_ITEMS=true
-  _pcm_named "$@" || { project_default "build needs a <service>" >/dev/null; set -- "$@" "$PCM_FILE_SOURCE/$PCM_PROJECT"; }
+  local _PCM_ITEMS=true
+  _pcm_named "$@" || { project_default "build needs a <service>" >/dev/null; set -- "$@" "$PCM_FILE_SOURCE/$ANFS_PCM_PROJECT"; }
   _pcm_compose_cmd build "$@"
 }
 cmd_down() {
-  local PCM_ITEMS=true
-  _pcm_named "$@" || { project_default "down needs a <service>" >/dev/null; set -- "$@" "$PCM_FILE_SOURCE/$PCM_PROJECT"; }
+  local _PCM_ITEMS=true
+  _pcm_named "$@" || { project_default "down needs a <service>" >/dev/null; set -- "$@" "$PCM_FILE_SOURCE/$ANFS_PCM_PROJECT"; }
   # --force is pcm's (dependents stop first), read by compose_command among the arguments
   if ${CLI_OPT[force]:-false}; then _pcm_compose_cmd down --force "$@"; else _pcm_compose_cmd down "$@"; fi
 }
@@ -450,7 +450,7 @@ cmd_down() {
 # and reset's up), each step's line, the foot. Usage: _pcm_compose_cmd <subcmd> <args>...
 _pcm_compose_cmd() {
   pcm_planning || { compose_command "$@"; return; }
-  local PCM_PLAN=true PCM_ITEMS=false rc=0 head=false
+  local PCM_PLAN=true _PCM_ITEMS=false rc=0 head=false
   ! pcm_plan_head "$*" || head=true
   compose_command "$@" || rc=$?
   ! $head || pcm_plan_end

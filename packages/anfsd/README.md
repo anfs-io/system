@@ -51,12 +51,12 @@ From source (this Mac before the first release, or to try a branch):
 
 ```bash
 cd <a runtime checkout>/go && go build -o ~/.local/share/anfs/tools/anfsd/dev/anfsd ./cmd/anfsd
-echo 'ANFSD_BIN=~/.local/share/anfs/tools/anfsd/dev/anfsd' >> ~/.config/anfs/tools/anfsd/anfsd.local.env
+echo 'ANFS_ANFSD_BIN=~/.local/share/anfs/tools/anfsd/dev/anfsd' >> ~/.config/anfs/tools/anfsd/anfsd.local.env
 anfs bus restart anfsd              # the unit now runs it; anfs bus status says "from source"
 ```
 
-Unset `ANFSD_BIN` (and `anfs bus restart anfsd`) to go back to the release. While no release is
-pinned (`sha256: {}`), `ppm install anfs/anfsd` needs `ANFSD_BIN`.
+Unset `ANFS_ANFSD_BIN` (and `anfs bus restart anfsd`) to go back to the release. While no release is
+pinned (`sha256: {}`), `ppm install anfs/anfsd` needs `ANFS_ANFSD_BIN`.
 
 ## What it puts where
 
@@ -87,22 +87,22 @@ pinned (`sha256: {}`), `ppm install anfs/anfsd` needs `ANFSD_BIN`.
   notifier's: ok with which and how many today, off, unavailable with why, failing; the notify
   rules loaded; the last `anfs bus test`'s result). Kept by `ppm remove anfs/anfsd`.
 - Settings: `~/.config/anfs/tools/anfsd/anfsd.env` (linked; `anfsd.local.env` for this machine):
-  `ANFSD_BIN`, the stream's `ANFSD_STREAM_MAX_AGE` (90d) and `ANFSD_STREAM_MAX_BYTES` (1GiB), a hub's
-  `ANFSD_STAGING_MAX_BYTES` (16MiB: each leaf's staging stream; with ANFS it must fit in anfs/nats's
+  `ANFS_ANFSD_BIN`, the stream's `ANFS_ANFSD_STREAM_MAX_AGE` (90d) and `ANFS_ANFSD_STREAM_MAX_BYTES` (1GiB), a hub's
+  `ANFS_ANFSD_STAGING_MAX_BYTES` (16MiB: each leaf's staging stream; with ANFS it must fit in anfs/nats's
   `ANFS_NATS_MAX_FILE`, so 64 leaves at the defaults), the
-  duplicate window `ANFSD_DUP_WINDOW` (24h), the shipper's `ANFSD_SHIP_RATE` (100/s per space)
-  and `ANFSD_SHIP_BURST` (1000), `ANFSD_MAX_RUNS` (2: runs at once on this machine),
-  `ANFSD_PODMAN` (on; `off` never runs podman), `ANFSD_HOOKS_PORT` (empty: off; a port: the
-  webhook receiver, below), `ANFSD_RUN_EVENTS_MAX` (1000: lines a run's spool
-  may put in the log), `ANFSD_CLAUDE_BARE` (off; `on` runs claude with `--bare`, for an API-key
-  host only), `ANFSD_RPC` (on: anfsd serves the toolkit API, below), `ANFSD_RPC_MAX` (16 runs at
-  once), `ANFSD_RPC_PORT` (macOS; empty: anfs/core's `rpc/port`, 47100). Notifications have no setting here: they are `anfs notification send`'s (`ANFS_NOTIFY`,
-  `ANFS_NOTIFY_CMD` in `anfs.env`); `ANFSD_NOTIFY=off` is still read by anfsd v0.50.0, with a
+  duplicate window `ANFS_ANFSD_DUP_WINDOW` (24h), the shipper's `ANFS_ANFSD_SHIP_RATE` (100/s per space)
+  and `ANFS_ANFSD_SHIP_BURST` (1000), `ANFS_ANFSD_MAX_RUNS` (2: runs at once on this machine),
+  `ANFS_ANFSD_PODMAN` (on; `off` never runs podman), `ANFS_ANFSD_HOOKS_PORT` (empty: off; a port: the
+  webhook receiver, below), `ANFS_ANFSD_RUN_EVENTS_MAX` (1000: lines a run's spool
+  may put in the log), `ANFS_ANFSD_CLAUDE_BARE` (off; `on` runs claude with `--bare`, for an API-key
+  host only), `ANFS_ANFSD_RPC` (on: anfsd serves the toolkit API, below), `ANFS_ANFSD_RPC_MAX` (16 runs at
+  once), `ANFS_ANFSD_RPC_PORT` (macOS; empty: anfs/core's `rpc/port`, 47100). Notifications have no setting here: they are `anfs notification send`'s (`ANFS_NOTIFY`,
+  `ANFS_NOTIFY_CMD` in `anfs.env`); `ANFS_ANFSD_NOTIFY=off` is still read by anfsd v0.50.0, with a
   warning.
 
 ## Webhooks
 
-With `ANFSD_HOOKS_PORT` set, anfsd listens on `127.0.0.1:<port>` for this machine's own services'
+With `ANFS_ANFSD_HOOKS_PORT` set, anfsd listens on `127.0.0.1:<port>` for this machine's own services'
 alerts and writes each into the machine scope: GlitchTip's new issues as `error.created`, Grafana's
 alerts as `telemetry.alert` (anfs-io/events REGISTRY.md has their data), deduped by fingerprint. A
 container reaches it at `host.containers.internal`. Every address carries this machine's token:
@@ -116,7 +116,7 @@ anfsd serves `anfs rpc`'s API itself, one process for every connection, a read o
 (~450 ms less than `anfs rpc` per connection): the install asks `anfsd rpc check`, and when it says
 on writes `~/.local/state/anfs/rpc/resident` and hands the socket over (macOS: io.anfs.rpc
 unloaded and deleted, anfsd binds 127.0.0.1:47100; Linux: the sockets `Accept=no`, given to
-anfsd.service with `Sockets=`). `post_remove`, or `ANFSD_RPC=off` and an install, puts `anfs rpc`'s
+anfsd.service with `Sockets=`). `post_remove`, or `ANFS_ANFSD_RPC=off` and an install, puts `anfs rpc`'s
 own socket back. The kernel's AGENTS.md (Resident) has the detail; `anfsd rpc serve --stdio` is the
 server on a pipe, for a test.
 

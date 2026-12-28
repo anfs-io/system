@@ -8,8 +8,8 @@
 # it is for real. ANFS_HOST is the host's name on the bus. The nats CLI is a stub that makes
 # made-up key pairs (nats_stub), unless a test asks for the real one (real_nats: the pinned
 # binaries of anfs/nats, found under the real HOME before the test moves it; skipped when
-# absent). The tailnet adapter is a stub that logs (DVM_TAILNET); the bus's apply a command that
-# logs (DVM_BUS_RELOAD). PATH: this machine's tools, bash's, git's, yq's and the system's.
+# absent). The tailnet adapter is a stub that logs (ANFS_DVM_TAILNET); the bus's apply a command that
+# logs (ANFS_DVM_BUS_RELOAD). PATH: this machine's tools, bash's, git's, yq's and the system's.
 
 _DVM_REAL_HOME="${_DVM_REAL_HOME:-$HOME}"
 # the pinned NATS programs, if this machine has them (never installed by a test)
@@ -23,9 +23,9 @@ dvm_setup() {
   LIB=$(cd -P "$LIB" && pwd -P)
   T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
   # nothing of the caller's: its settings, its directories, its colour
-  unset "${!DVM_@}" "${!HRM_@}" "${!ANFS_@}" "${!WSM_@}" "${!PCM_@}" "${!DSM_@}" "${!NATS_@}" NO_COLOR CLICOLOR CLICOLOR_FORCE FORCE_COLOR
+  unset "${!ANFS_DVM_@}" "${!ANFS_HRM_@}" "${!ANFS_@}" "${!ANFS_WSM_@}" "${!ANFS_PCM_@}" "${!ANFS_DSM_@}" "${!ANFS_NATS_@}" NO_COLOR CLICOLOR CLICOLOR_FORCE FORCE_COLOR
   unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE
-  unset AI_AGENT $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a harness's
+  unset AI_AGENT $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a harness's
   export ANFS_LOG=off COLUMNS=100 GIT_CONFIG_NOSYSTEM=1
   BASEPATH="$(dirname "$(command -v bash)"):$(dirname "$(command -v git)"):$(dirname "$(command -v yq)"):/usr/bin:/bin:/usr/sbin:/sbin"
   mkdir -p "$T/bin" "$T/remotes" "$T/log"
@@ -64,8 +64,8 @@ host() {
   export HOME XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$HOME/.run"
   export GIT_CONFIG_GLOBAL="$HOME/.gitconfig" ANFS_HOST="$name"
-  export DVM_TAILNET="$T/bin/tailnet" DVM_BUS_RELOAD="${DVM_TEST_APPLY:-$T/bin/reload}" DVM_NATS="${DVM_TEST_NATS:-$T/bin/nats}"
-  export DVM_SSH_HOST_KEY="$HOME/ssh_host_ed25519_key.pub" DVM_POSTURE=off
+  export ANFS_DVM_TAILNET="$T/bin/tailnet" ANFS_DVM_BUS_RELOAD="${DVM_TEST_APPLY:-$T/bin/reload}" _DVM_NATS="${DVM_TEST_NATS:-$T/bin/nats}"
+  export ANFS_DVM_SSH_HOST_KEY="$HOME/ssh_host_ed25519_key.pub" ANFS_DVM_POSTURE=off
   PATH="$HOME/.local/bin:$BASEPATH"
   export PATH
   if [[ ! -d "$HOME" ]]; then

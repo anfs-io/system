@@ -6,7 +6,7 @@
 #
 # The policy is the before-edit hook's guard action (hooks.sh: space.yml's agm.hooks, in the
 # hooks' cascade: the machine's defaults, the organisation, each ancestor, the space, the
-# machine's overrides; AGM_GUARD_LEVEL, agm.env, over them all), each value with its layer:
+# machine's overrides; ANFS_AGM_GUARD_LEVEL, agm.env, over them all), each value with its layer:
 #
 #   agm:
 #     hooks:
@@ -19,7 +19,7 @@
 # level is a policy (lib/anfs/policies, anfs-r43pk): a subspace inherits it and may tighten it
 # (off < warn < block), never loosen it: a looser level is not applied, the stricter stands, and
 # the space whose layer tried is said (#l; agm guard show). The machine's defaults bind no space;
-# its overrides (hooks.override.yml, AGM_HOOKS=off, AGM_HOOKS_OFF, AGM_GUARD_LEVEL) are the
+# its overrides (hooks.override.yml, ANFS_AGM_HOOKS=off, ANFS_AGM_HOOKS_OFF, ANFS_AGM_GUARD_LEVEL) are the
 # person's escape over every space. A space delegates its subspaces' repositories to them: an except
 # naming another space's repository (an id, <space>/<name>) is wrong, left out (the rest of the
 # guard stands) and said, naming the space whose space.yml states it (#d).
@@ -32,7 +32,7 @@
 # place; on another branch, or a detached HEAD, a change is allowed; level warn says so and lets it
 # through; a live skip (agm skip, the person's) lets changes through for a while.
 #
-# The cache ($AGM_CACHE_HOME/guard.tsv) is found again when what it was found from changed (the
+# The cache ($ANFS_AGM_CACHE_HOME/guard.tsv) is found again when what it was found from changed (the
 # space.yml files, the source lists, the spaces' and repos' directories: stats only):
 #   #agm guard v1
 #   #w <path> | #a <path>                        watched: there (not newer than the cache) | absent
@@ -56,14 +56,14 @@
 # empty ls is believed only when no organisation has a space on disk (nothing to guard), and is
 # not cached either.
 #
-# Skips: $AGM_STATE_HOME/skips.jsonl, a JSON line each ({at, space, until, reason, by}; an end:
+# Skips: $ANFS_AGM_STATE_HOME/skips.jsonl, a JSON line each ({at, space, until, reason, by}; an end:
 # {at, space, end: true}). A skip of a space covers its repositories and those of the spaces
 # below it whose level is inherited from it or above.
 
 AG_HEAD="#agm guard v3"
 AG_US=$'\x1f'
-AG_CACHE="$AGM_CACHE_HOME/guard.tsv"
-AG_SKIPS="$AGM_STATE_HOME/skips.jsonl"
+AG_CACHE="$ANFS_AGM_CACHE_HOME/guard.tsv"
+AG_SKIPS="$ANFS_AGM_STATE_HOME/skips.jsonl"
 AG_SKIP_DEFAULT=3600 AG_SKIP_MAX=86400
 
 # --- where a path is ----------------------------------------------------------------------------
@@ -214,7 +214,7 @@ _ag_discover() {
   while IFS=$'\t' read -r _ w; do watch+=("$w"); done < <(anfs_spaces_dirs)
   for s in "${!file[@]}"; do watch+=("${file[$s]}"); done
   for s in "${spaces[@]}"; do watch+=("${dir[$s]}"); done
-  watch+=("$AGM_CONFIG_HOME/hooks.yml" "$AGM_CONFIG_HOME/hooks.local.yml" "$AGM_CONFIG_HOME/hooks.override.yml")
+  watch+=("$ANFS_AGM_CONFIG_HOME/hooks.yml" "$ANFS_AGM_CONFIG_HOME/hooks.local.yml" "$ANFS_AGM_CONFIG_HOME/hooks.override.yml")
   declare -F _ah_merge >/dev/null || source "$AGM_HOME_DIR/lib/agm/hooks.sh"
   # the raw hooks of a space, from what was read above
   _ag_hooks_of() { [[ -n "${gj[$1]:-}" ]] || return 1; REPLY=$(jq -c '.hooks' <<< "${gj[$1]}" 2>/dev/null) || REPLY=null; }
@@ -237,8 +237,8 @@ _ag_discover() {
       out+=("#l $s$AG_US${e//\"/}")
     done
     lvl=off from=default
-    if anfs_layers_get .before-edit && [[ "$REPLY" == '"off"' ]]; then lvl=off from="$ANFS_LAYERS_FROM"
-    elif anfs_layers_get .before-edit.guard.level; then lvl="${REPLY//\"/}" from="$ANFS_LAYERS_FROM"
+    if anfs_layers_get .before-edit && [[ "$REPLY" == '"off"' ]]; then lvl=off from="$_ANFS_LAYERS_FROM"
+    elif anfs_layers_get .before-edit.guard.level; then lvl="${REPLY//\"/}" from="$_ANFS_LAYERS_FROM"
     fi
     out+=("#s $s$AG_US${dir[$s]}$AG_US$lvl$AG_US$from")
     local -A exc=()
@@ -339,33 +339,33 @@ _ag_load() {
 # --- levels and skips ---------------------------------------------------------------------------
 
 # Space <s>'s level in effect here into REPLY, and its layer into AG_FROM (a space, default, or
-# AGM_GUARD_LEVEL): this machine's AGM_GUARD_LEVEL (<space>=<level> for one space, a bare level for
+# ANFS_AGM_GUARD_LEVEL): this machine's ANFS_AGM_GUARD_LEVEL (<space>=<level> for one space, a bare level for
 # every governed one, words separated by spaces or commas) over the cascade's; 1 when no space <s>
 _ag_level() {
   local s="$1" i w all="" one=""
   [[ -n "${AG_SP_AT[$s]+x}" ]] || return 1
   i="${AG_SP_AT[$s]}"
   REPLY="${AG_SP_LEVEL[$i]}" AG_FROM="${AG_SP_FROM[$i]}"
-  # the machine's hooks off (hooks.sh: AGM_HOOKS=off, AGM_HOOKS_OFF naming before-edit)
+  # the machine's hooks off (hooks.sh: ANFS_AGM_HOOKS=off, ANFS_AGM_HOOKS_OFF naming before-edit)
   if [[ "$AG_FROM" != default ]]; then
-    if [[ "${AGM_HOOKS:-on}" == off ]]; then REPLY=off AG_FROM=AGM_HOOKS
-    elif [[ " ${AGM_HOOKS_OFF:-} " == *" before-edit "* || " ${AGM_HOOKS_OFF:-} " == *",before-edit"* || " ${AGM_HOOKS_OFF:-} " == *"before-edit,"* ]]; then REPLY=off AG_FROM=AGM_HOOKS_OFF
+    if [[ "${ANFS_AGM_HOOKS:-on}" == off ]]; then REPLY=off AG_FROM=ANFS_AGM_HOOKS
+    elif [[ " ${ANFS_AGM_HOOKS_OFF:-} " == *" before-edit "* || " ${ANFS_AGM_HOOKS_OFF:-} " == *",before-edit"* || " ${ANFS_AGM_HOOKS_OFF:-} " == *"before-edit,"* ]]; then REPLY=off AG_FROM=ANFS_AGM_HOOKS_OFF
     fi
   fi
-  [[ -n "${AGM_GUARD_LEVEL:-}" ]] || return 0
-  for w in ${AGM_GUARD_LEVEL//,/ }; do
+  [[ -n "${ANFS_AGM_GUARD_LEVEL:-}" ]] || return 0
+  for w in ${ANFS_AGM_GUARD_LEVEL//,/ }; do
     case "$w" in
       block|warn|off) all="$w" ;;
       "$s="block|"$s="warn|"$s="off) one="${w#*=}" ;;
     esac
   done
-  if [[ -n "$one" ]]; then REPLY="$one" AG_FROM=AGM_GUARD_LEVEL
-  elif [[ -n "$all" && "$AG_FROM" != default ]]; then REPLY="$all" AG_FROM=AGM_GUARD_LEVEL
+  if [[ -n "$one" ]]; then REPLY="$one" AG_FROM=ANFS_AGM_GUARD_LEVEL
+  elif [[ -n "$all" && "$AG_FROM" != default ]]; then REPLY="$all" AG_FROM=ANFS_AGM_GUARD_LEVEL
   fi
 }
 
-# now (AGM_NOW: tests only) into REPLY
-_ag_now() { REPLY="${AGM_NOW:-$EPOCHSECONDS}"; }
+# now (_AGM_NOW: tests only) into REPLY
+_ag_now() { REPLY="${_AGM_NOW:-$EPOCHSECONDS}"; }
 _ag_iso() { REPLY=$(TZ=UTC printf '%(%Y-%m-%dT%H:%M:%SZ)T' "$1"); }
 
 # A string field of one of our JSON lines into REPLY; 1 when none
@@ -466,17 +466,17 @@ _ag_judge() {
 }
 
 # _ag_judge with no spaces known (AG_DISC failed): fail closed, every repository's default branch
-# refused (the machine's overrides still the person's escape: AGM_HOOKS, AGM_HOOKS_OFF, a bare
-# AGM_GUARD_LEVEL); a branch or a detached HEAD allowed, as anywhere
+# refused (the machine's overrides still the person's escape: ANFS_AGM_HOOKS, ANFS_AGM_HOOKS_OFF, a bare
+# ANFS_AGM_GUARD_LEVEL); a branch or a detached HEAD allowed, as anywhere
 _ag_judge_blind() {
-  local w lvl=block from="no discovery" off="${AGM_HOOKS_OFF:-}" all="${AGM_GUARD_LEVEL:-}"
+  local w lvl=block from="no discovery" off="${ANFS_AGM_HOOKS_OFF:-}" all="${ANFS_AGM_GUARD_LEVEL:-}"
   if [[ -z "$L_BRANCH" ]]; then V_VERDICT=allowed V_REASON="a detached HEAD, not the default branch ($L_DEFAULT)"; return 0; fi
   if [[ "$L_BRANCH" != "$L_DEFAULT" ]]; then V_VERDICT=allowed V_REASON="on branch $L_BRANCH, not the default branch ($L_DEFAULT)"; return 0; fi
-  if [[ "${AGM_HOOKS:-on}" == off ]]; then lvl=off from=AGM_HOOKS
-  elif [[ " ${off//,/ } " == *" before-edit "* ]]; then lvl=off from=AGM_HOOKS_OFF
+  if [[ "${ANFS_AGM_HOOKS:-on}" == off ]]; then lvl=off from=ANFS_AGM_HOOKS
+  elif [[ " ${off//,/ } " == *" before-edit "* ]]; then lvl=off from=ANFS_AGM_HOOKS_OFF
   fi
   for w in ${all//,/ }; do
-    case "$w" in block|warn|off) lvl="$w" from=AGM_GUARD_LEVEL ;; esac
+    case "$w" in block|warn|off) lvl="$w" from=ANFS_AGM_GUARD_LEVEL ;; esac
   done
   AG_FROM="$from" V_LEVEL="$lvl"
   if [[ "$lvl" == off ]]; then

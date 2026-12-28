@@ -6,8 +6,8 @@
 # records in the temp HOME; nothing real is installed. And the two door packages' brew: entries.
 #   bats packages/agents/tests/agents.bats </dev/null
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
 
 load ../../core/tests/not
 
@@ -23,24 +23,24 @@ setup() {
   : > "$LOG"
   # the prefix: an agents layer's setup file, as the anfs-agents formula links it (core's own: the last test)
   printf 'stacks: [anfs/system]\npackages: [anfs/host]\n' > "$T/prefix/share/anfs/setup.d/agents.yml"
-  ANFS_DISTRO_BIN="$T/prefix/bin"
+  _ANFS_DISTRO_BIN="$T/prefix/bin"
   # stm and ppm: log, and keep the records the hook reads (stm's stack record, ppm's tracker);
   # FAIL=<word> fails the call that has it
-  cat > "$ANFS_DISTRO_BIN/stm" <<SH
+  cat > "$_ANFS_DISTRO_BIN/stm" <<SH
 #!/usr/bin/env bash
 echo "stm \$*" >> "$LOG"
 [[ -z "\${FAIL:-}" || " \$* " != *" \$FAIL "* ]] || exit 1
 f="$ANFS_STATE_HOME/stacks/\$2.yml"
 case "\$1" in install) mkdir -p "\${f%/*}" && : > "\$f" ;; remove) rm -f "\$f" ;; esac
 SH
-  cat > "$ANFS_DISTRO_BIN/ppm" <<SH
+  cat > "$_ANFS_DISTRO_BIN/ppm" <<SH
 #!/usr/bin/env bash
 echo "ppm \$*" >> "$LOG"
 [[ -z "\${FAIL:-}" || " \$* " != *" \$FAIL "* ]] || exit 1
 f="$INSTALLED/\${@: -1}.yml"
 case "\$1" in install) mkdir -p "\${f%/*}" && : > "\$f" ;; remove) rm -f "\$f" ;; esac
 SH
-  chmod +x "$ANFS_DISTRO_BIN"/*
+  chmod +x "$_ANFS_DISTRO_BIN"/*
   # ppm's functions the hooks call, as ppm has them
   meta_is_installed() { [[ -f "$INSTALLED/$1/$2.yml" ]]; }
   ppm_fail() { echo "fail: $*" >&2; return 1; }
@@ -178,7 +178,7 @@ calls() { cat "$LOG"; }
   [ "$output" = "stm install anfs/system (the agents layer's; ppm remove anfs/agents removes it)" ]
   # no formula brewed yet (a Homebrew anfs): core's source's file says
   rm -f "$T/prefix/share/anfs/setup.d/agents.yml"
-  ANFS_CORE_DIR="$T/core"
+  _ANFS_CORE_DIR="$T/core"
   mkdir -p "$T/core/distro/share/anfs/setup.d"
   printf 'stacks: [anfs/other]\n' > "$T/core/distro/share/anfs/setup.d/agents.yml"
   run install_check

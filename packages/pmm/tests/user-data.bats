@@ -16,7 +16,7 @@ setup() {
 
 teardown() {
   local f
-  for f in "$PMM_STATE_HOME"/run/*/pid "$PMM_STATE_HOME"/run/*/*/pid; do [[ -f "$f" ]] && kill "$(cat "$f")" 2>/dev/null; done
+  for f in "$ANFS_PMM_STATE_HOME"/run/*/pid "$ANFS_PMM_STATE_HOME"/run/*/*/pid; do [[ -f "$f" ]] && kill "$(cat "$f")" 2>/dev/null; done
   return 0
 }
 
@@ -24,8 +24,8 @@ teardown() {
 fake_cloud_build() {
   local name="$1" key="${2:-cccccccccccccccc}"
   fake_build "$name" "$key"
-  printf 'distro: debian\narch: [arm64]\ncloud_image: {arm64: t-cloud}\n' > "$PMM_IMAGES_HOME/$name/image.yml"
-  rm -f "$PMM_IMAGES_HOME/$name/preseed.cfg"
+  printf 'distro: debian\narch: [arm64]\ncloud_image: {arm64: t-cloud}\n' > "$_PMM_IMAGES_DIR/$name/image.yml"
+  rm -f "$_PMM_IMAGES_DIR/$name/preseed.cfg"
   echo "ssh-ed25519 AAAAC3Nz pmm-image-$name" > "$BUILDS/$name/.key/id_ed25519.pub"
   printf -- '- {id: t-cloud, url: https://x/c.qcow2, checksum: "sha256:%s"}\n' "$SHA" >> "$HOME/.config/anfs/isos.yml"
 }
@@ -72,11 +72,11 @@ $UD
   [ -z "$(mach_user_data_kind @/t09/d)" ]
   [ -z "$(mach_user_data @/t09/d)" ]
   # a source's machine.yml: a user-data.yaml beside it is its user_data, and user_data: wins
-  machine "$PMM_MACHINES_HOME/web" "image: cloud"
-  printf '#cloud-config\nruncmd: [[true]]\n' > "$PMM_MACHINES_HOME/web/user-data.yaml"
+  machine "$_PMM_MACHINES_DIR/web" "image: cloud"
+  printf '#cloud-config\nruncmd: [[true]]\n' > "$_PMM_MACHINES_DIR/web/user-data.yaml"
   load_machines
-  [ "$(mach_user_data_kind local/web)" = "$PMM_MACHINES_HOME/web/user-data.yaml" ]
-  printf 'image: cloud\nuser_data: {packages: [vim]}\n' > "$PMM_MACHINES_HOME/web/machine.yml"
+  [ "$(mach_user_data_kind local/web)" = "$_PMM_MACHINES_DIR/web/user-data.yaml" ]
+  printf 'image: cloud\nuser_data: {packages: [vim]}\n' > "$_PMM_MACHINES_DIR/web/machine.yml"
   [ "$(mach_user_data_kind local/web)" = map ]
 }
 
@@ -211,7 +211,7 @@ bootcmd: [x]"
   for c in sudo brew stat sysadminctl dseditgroup dscl visudo chown id createhomedir; do
     [ "$(PATH="$stubs:/usr/bin:/bin" command -v "$c")" = "$stubs/$c" ]
   done
-  run env PATH="$stubs:/usr/bin:/bin" UD_BREWS=/nonexistent sh <<< "$script"
+  run env PATH="$stubs:/usr/bin:/bin" _UD_BREWS=/nonexistent sh <<< "$script"
   echo "$output"
   [ "$status" -eq 0 ]
   grep -q "sysadminctl -addUser owner -fullName owner -shell /bin/zsh -password owner -admin" "$G/calls"
@@ -231,14 +231,14 @@ bootcmd: [x]"
   grep -qx "sudo -H -u brewer $stubs/brew install jq git" "$G/calls"
   not grep -q "^brew " "$G/calls"
   rm "$stubs/brew"
-  run env PATH="$stubs:/usr/bin:/bin" UD_BREWS=/nonexistent sh <<< "$(tart_user_data_script owner "" <<< "#cloud-config
+  run env PATH="$stubs:/usr/bin:/bin" _UD_BREWS=/nonexistent sh <<< "$(tart_user_data_script owner "" <<< "#cloud-config
 packages: [jq]")"
   [[ "$output" == *"packages: no Homebrew in the guest; skipped: jq"* ]]
   [ "$(cat "$G/run1")" = one ] && [ "$(cat "$G/run2")" = "it's two" ]
   [ "$(tart_user_data_login <<< "$doc")" = owner ]
   [ "$(tart_user_data_skipped <<< "$doc")" = bootcmd ]
   # a failing runcmd is said, the rest run, and the script fails
-  run env PATH="$stubs:/usr/bin:/bin" UD_BREWS=/nonexistent sh <<< "$(tart_user_data_script owner "" <<< "#cloud-config
+  run env PATH="$stubs:/usr/bin:/bin" _UD_BREWS=/nonexistent sh <<< "$(tart_user_data_script owner "" <<< "#cloud-config
 runcmd: [[sh, -c, 'exit 3'], [touch, $G/after]]")"
   [ "$status" -eq 1 ]
   [[ "$output" == *"runcmd: 1: exit 3"* ]]

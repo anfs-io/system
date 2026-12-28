@@ -217,7 +217,7 @@
 #   anfs_table received when it last ran with no pattern and no filter, kept (mode 600) in
 #   ${XDG_CACHE_HOME:-~/.cache}/anfs/lists/<tool>/<command, spaces as _>.tsv (one row per line,
 #   fields separated by 0x1f, as anfs_row writes them). When that is missing or older than 5
-#   minutes, a command named list is run for them (ANFS_TABLE=tsv, ANFS_LIST_COMPLETING=1, at most
+#   minutes, a command named list is run for them (_ANFS_TABLE=tsv, _ANFS_LIST_COMPLETING=1, at most
 #   2 s; then the stale rows, or none). Another (onboard, a push) may change things, so it is never
 #   run: it completes from its last run. anfs_list_completing is true in that run: a slow list may
 #   skip slow work (a network call) then.
@@ -250,7 +250,7 @@
 #   (log.sh's anfs_run) is shown, not only logged. A command that declares its own -v keeps it.
 # -q, --quiet, the same way: ANFS_QUIET, exported; an action's own lines (log.sh's anfs_info,
 #   anfs_item, anfs_summary, anfs_next) are not printed. It answers no question (-y does).
-# -n, --dry-run, where a command declares it: CLI_OPT[dry-run], and ANFS_DRY_RUN (true or false,
+# -n, --dry-run, where a command declares it: CLI_OPT[dry-run], and _ANFS_DRY_RUN (true or false,
 #   not exported) for what a library says only in a preview (scope.sh's anfs_scope_note).
 # --color=auto|always|never, before the command or anywhere as --color=WHEN: sets the variables
 #   log.sh's anfs_color_on reads (NO_COLOR, CLICOLOR_FORCE), so it beats the environment and a
@@ -362,7 +362,7 @@ _cli_implicit() {
 # at once
 _CLI_STANDARD_DONE=false
 _cli_verbs_load() {
-  local f="${ANFS_VERBS_FILE:-$_CLI_LIB/verbs}" v k g d i p s sc m
+  local f="${_ANFS_VERBS_FILE:-$_CLI_LIB/verbs}" v k g d i p s sc m
   [[ -r "$f" ]] || return 0
   while read -r v k g d i p s sc m; do
     [[ -n "$v" && "$v" != \#* ]] || continue
@@ -593,7 +593,7 @@ cli_standard() {
 # with these, set before cli_standard, and the hook functions git.sh names:
 #   CLI_GIT_COLUMNS        history ls's own columns, after RECORDS ("VERSION:versions[] :was[]")
 #   CLI_GIT_DIFF_TABLE     diff's --table, when not RECORD STATUS NOTE (ppm's PACKAGE ...)
-#   CLI_GIT_SHOW_DETAIL    history show's own keys, after the commit's
+#   _CLI_GIT_SHOW_DETAIL    history show's own keys, after the commit's
 #   CLI_GIT_OPTS           more --opt specs for every git command (dsm's --source)
 #   CLI_GIT_REPO_KIND, CLI_GIT_REPO_HELP
 #                          what --repo takes, when more than a directory (ppm: a source too)
@@ -629,7 +629,7 @@ each key's values), files.}" \
 The commit's subject, body and trailers, then each of its records it
 changed: its status (added, changed, removed) and a summary." \
     --arg "commit" "${opts[@]}" \
-    --detail "commit sha date author subject body:Message trailers{} records[record,status,summary]${CLI_GIT_SHOW_DETAIL:+ $CLI_GIT_SHOW_DETAIL} files[]" \
+    --detail "commit sha date author subject body:Message trailers{} records[record,status,summary]${_CLI_GIT_SHOW_DETAIL:+ $_CLI_GIT_SHOW_DETAIL} files[]" \
     --grant read
   cli_cmd "git diff" "The records a range changed, and what each needs
 
@@ -1235,10 +1235,10 @@ _cli_parse() {
   fi
 }
 
-# True when stdin is a terminal. ANFS_TEST_TERMINAL=1 makes it one for -i, so a test can pipe
+# True when stdin is a terminal. _ANFS_TEST_TERMINAL=1 makes it one for -i, so a test can pipe
 # the answers in.
 _cli_terminal() {
-  [[ -t 0 || "${ANFS_TEST_TERMINAL:-}" == 1 ]]
+  [[ -t 0 || "${_ANFS_TEST_TERMINAL:-}" == 1 ]]
 }
 
 # One question of -i, on stderr; the answer in REPLY. The kind's candidates are listed first (up
@@ -1533,10 +1533,10 @@ cli_dispatch() {
     _cli_parse "$CLI_COMMAND" "$@"
     ! ${CLI_OPT[verbose]:-false} || export ANFS_VERBOSE=true
     ! ${CLI_OPT[quiet]:-false} || export ANFS_QUIET=true
-    # -n of a command that declares it: ANFS_DRY_RUN, for the libraries (scope.sh's notes); not
+    # -n of a command that declares it: _ANFS_DRY_RUN, for the libraries (scope.sh's notes); not
     # exported, a tool this one runs has its own line
-    ANFS_DRY_RUN=false
-    ! ${CLI_OPT[dry-run]:-false} || ANFS_DRY_RUN=true
+    _ANFS_DRY_RUN=false
+    ! ${CLI_OPT[dry-run]:-false} || _ANFS_DRY_RUN=true
     # A tool's own step between the line being read and the command running (ppm turns the
     # options into the variables its helpers read)
     ! declare -F cli_before_command >/dev/null || cli_before_command
@@ -1787,11 +1787,11 @@ _cli_choices_shown() {
 
 # True when a question is asked with gum (Charm's: anfs/core declares it, brew: [gum]): gum is on
 # PATH and a person is at a terminal (stdin and stderr). Otherwise the plain prompts, which a test
-# drives by piping the answers in (ANFS_TEST_TERMINAL=1); ANFS_TEST_GUM=1 lets a test's stubbed
+# drives by piping the answers in (_ANFS_TEST_TERMINAL=1); _ANFS_TEST_GUM=1 lets a test's stubbed
 # gum be used with them.
 _cli_gum() {
   command -v gum >/dev/null 2>&1 || return 1
-  [[ -t 0 && -t 2 ]] || [[ "${ANFS_TEST_TERMINAL:-}" == 1 && "${ANFS_TEST_GUM:-}" == 1 ]]
+  [[ -t 0 && -t 2 ]] || [[ "${_ANFS_TEST_TERMINAL:-}" == 1 && "${_ANFS_TEST_GUM:-}" == 1 ]]
 }
 
 # The longest list gum choose shows; a longer one is gum filter (type to narrow; gum choose
@@ -2606,14 +2606,14 @@ _cli_list_values() {
 }
 
 # Run <command> (a list) for its rows, so anfs_table writes the cache: its output nowhere, at most
-# 2 s, in a process group of its own so what it started goes too. ANFS_LIST_COMPLETING=1 tells it
+# 2 s, in a process group of its own so what it started goes too. _ANFS_LIST_COMPLETING=1 tells it
 # (anfs_list_completing): a slow list may skip slow work.
 _cli_list_refresh() {
   local -a words=()
   local pid end
   read -ra words <<< "$1"
   set -m
-  ANFS_TABLE=tsv ANFS_LIST_COMPLETING=1 "${BASH_SOURCE[-1]}" "${words[@]}" </dev/null >/dev/null 2>&1 &
+  _ANFS_TABLE=tsv _ANFS_LIST_COMPLETING=1 "${BASH_SOURCE[-1]}" "${words[@]}" </dev/null >/dev/null 2>&1 &
   pid=$!
   set +m
   # 2 s by the clock, not by a count of sleeps: on a loaded host each sleep's fork takes its own

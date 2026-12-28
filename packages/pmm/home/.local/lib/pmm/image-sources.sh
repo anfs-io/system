@@ -7,14 +7,14 @@
 
 # Finding resources is anfs's one lookup library (lib/anfs/resolve.sh). An image is a directory
 # with an image.yml, in a source's images/ (machines/images/ before 0.15: still read for one
-# release when the source has no images/, with a warning) or in $PMM_IMAGES_HOME, which comes first.
+# release when the source has no images/, with a warning) or in $_PMM_IMAGES_DIR, which comes first.
 #
 # There is one catalog per process, and machines are the other kind (sources.sh): canon,
 # all_ids and effective_ids answer for whichever was loaded last. The `image` commands run with
 # this one loaded. What a machine needs to know about its image is asked in a subshell that
 # loads it (image_def_dir, image_build and image_ensure_built in settings.sh), so the machines'
 # catalog is still there afterwards.
-load_images()   { anfs_catalog images image.yml "$PMM_LOCAL_SOURCE" "$PMM_IMAGES_HOME" machines/images; }
+load_images()   { anfs_catalog images image.yml "$PMM_LOCAL_SOURCE" "$_PMM_IMAGES_DIR" machines/images; }
 source_dir()    { anfs_source_kdir "$1"; }
 source_index()  { anfs_source_index "$1"; }
 img_name()      { echo "${1#*/}"; }
@@ -48,7 +48,7 @@ cmd_image_cd() {
 }
 
 # `pmm image create <name> [--from <image>] [--copy <image>] [--source <source>]`: a new resource,
-# in $PMM_IMAGES_HOME unless --source names a source (its id, anfs source list: <org> or
+# in $_PMM_IMAGES_DIR unless --source names a source (its id, anfs source list: <org> or
 # <org>/<name>; the image is then <org>/<name>). --from: a child of that image (image.yml, an
 # empty provision/, a README). --copy: that image's whole directory under the new name, which is
 # how a root image is started (the answer file, the steps and the test are the image's own). It
@@ -69,7 +69,7 @@ cmd_image_create() {
     [[ -n "$from$copy" ]] || cli_usage_err "--from <image> (a child) or --copy <image> (a root) is required"
   fi
   if [[ -z "$src" || "$src" == "$PMM_LOCAL_SOURCE" ]]; then
-    src="$PMM_LOCAL_SOURCE" dest="$PMM_IMAGES_HOME/$name"
+    src="$PMM_LOCAL_SOURCE" dest="$_PMM_IMAGES_DIR/$name"
   else
     # a source id (anfs source list: <org>/<label>; <org> alone its default source, <org>/anfs);
     # the image's id is its organisation's
@@ -98,7 +98,7 @@ everything its own steps installed are already there.
 
 - \`provision/*\` are the steps, run in name order (none yet). A \`.sh\` step is a script run
   as root in the guest; another extension is another provisioner's
-- \`files/\` is copied to the guest for them (\`\$ANFS_IMAGE_FILES\`)
+- \`files/\` is copied to the guest for them (\`\$ANFS_PMM_IMAGE_FILES\`)
 - \`test.sh\` is what \`pmm image test $name\` runs; without one it is $(img_name "$base")'s
 
 \`pmm image show $name\` lists what a build reads; \`pmm image build --test $name\` builds it.
@@ -119,7 +119,7 @@ EOF
 }
 
 # The images half of `pmm install <source>/`: build every image the source defines (with
-# PMM_INSTALL=validate, only validate them). True when the source has none. Run with the image
+# ANFS_PMM_INSTALL=validate, only validate them). True when the source has none. Run with the image
 # catalog loaded.
 images_install() {
   local src="$1" id
@@ -129,7 +129,7 @@ images_install() {
     [[ "$(img_src "$id")" == "$src" ]] && images+=("$id")
   done
   [[ ${#images[@]} -gt 0 ]] || return 0
-  case "$PMM_INSTALL" in
+  case "$ANFS_PMM_INSTALL" in
     validate) cli_run "image validate" "${images[@]}" ;;
     *) cli_run "image build" "${images[@]}" ;;
   esac

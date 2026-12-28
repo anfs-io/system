@@ -1,19 +1,19 @@
 #!/usr/bin/env bats
 # A job's sandbox never changes the host's services or host-wide resources (anfs-xdfw1): agm's
 # dowel (anfs-1v8a2) moves an interactive shell's XDG and ANFS homes into the job and sets
-# ANFS_SANDBOX=<job>, and HOME stays, so a launchd agent, a systemd unit, podman's containers,
+# ANFS_AGM_SANDBOX=<job>, and HOME stays, so a launchd agent, a systemd unit, podman's containers,
 # tart's VMs and HOME's links are still the live ones. paths.sh's anfs_host_ok refuses with one
 # message; service.sh and rpc.sh call it before every write, load, stop, removal and signal, and
 # the host-wide tools before each --changes command (anfs_host_command_ok), -n and the reads
-# allowed. Without ANFS_SANDBOX nothing changes. A temp HOME with every XDG and ANFS home inside;
+# allowed. Without ANFS_AGM_SANDBOX nothing changes. A temp HOME with every XDG and ANFS home inside;
 # launchctl, systemctl, podman and tart are stubs that log what they are asked (never this
 # machine's launchd, user manager, engine or VMs).
 # Run: bats packages/core/tests/host.bats </dev/null
 
 load not
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
 
 bats_require_minimum_version 1.5.0
 
@@ -21,11 +21,11 @@ setup() {
   REPO="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
   LIB="$REPO/distro/lib/anfs"
   T="$BATS_TEST_TMPDIR"
-  unset "${!ANFS_@}" "${!PCM_@}" "${!PMM_@}" "${!TSM_@}" "${!PPM_@}"
+  unset "${!ANFS_@}" "${!ANFS_PCM_@}" "${!ANFS_PMM_@}" "${!ANFS_TSM_@}" "${!ANFS_PPM_@}"
   export HOME="$T/home"
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" \
     XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run"
-  export ANFS_LOG=off ANFS_EVENT_LOG=off ANFS_LIB="$LIB" ANFS_SVC_UNLOAD_WAIT=0 STUB="$T/stub"
+  export ANFS_LOG=off ANFS_EVENT_LOG=off ANFS_LIB="$LIB" _ANFS_SVC_UNLOAD_WAIT=0 STUB="$T/stub"
   mkdir -p "$HOME/.config/anfs" "$STUB" "$T/bin" "$T/run"
   local t
   for t in launchctl systemctl podman tart tailscale brew; do
@@ -50,28 +50,28 @@ calls() { cat "$STUB/calls.log" 2>/dev/null || true; }
 @test "anfs_host_ok: outside a sandbox yes, silent; in one no, naming the job, the live one and tailor" {
   run --separate-stderr bash -c 'source "$1/paths.sh"; anfs_host_ok io.anfs.ui' _ "$LIB"
   [ "$status" -eq 0 ] && [ -z "$output$stderr" ]
-  ANFS_SANDBOX=sandbox-guard run --separate-stderr bash -c 'source "$1/paths.sh"; anfs_host_ok io.anfs.ui' _ "$LIB"
+  ANFS_AGM_SANDBOX=sandbox-guard run --separate-stderr bash -c 'source "$1/paths.sh"; anfs_host_ok io.anfs.ui' _ "$LIB"
   [ "$status" -eq 1 ]
   [[ "$stderr" == *"io.anfs.ui left alone"* && "$stderr" == *"$SB"* && "$stderr" == *"the live one"* ]]
   [[ "$stderr" == *"tailor (anfs-f0rz0"* && "$stderr" == *"ports by the job's number"* ]]
   [ "$(grep -c . <<< "$stderr")" -eq 1 ]
   # a HOME of its own (a test's, under a harness a sandboxed shell started) is no sandbox's
-  ANFS_SANDBOX=sandbox-guard _ANFS_UNIT_USER_HOME="$T/elsewhere" run --separate-stderr bash -c 'source "$1/paths.sh"; anfs_host_ok io.anfs.ui' _ "$LIB"
+  ANFS_AGM_SANDBOX=sandbox-guard _ANFS_UNIT_USER_HOME="$T/elsewhere" run --separate-stderr bash -c 'source "$1/paths.sh"; anfs_host_ok io.anfs.ui' _ "$LIB"
   [ "$status" -eq 0 ] && [ -z "$stderr" ]
 }
 
 @test "anfs_bus_ok: outside a sandbox yes, silent; in one no, in one line naming the job and why anfsd would not see it (anfs-1e99h Q11)" {
   run --separate-stderr bash -c 'source "$1/paths.sh"; anfs_bus_ok "agm dispatch pause"' _ "$LIB"
   [ "$status" -eq 0 ] && [ -z "$output$stderr" ]
-  ANFS_SANDBOX=sandbox-guard run --separate-stderr bash -c 'source "$1/paths.sh"; anfs_bus_ok "agm dispatch pause"' _ "$LIB"
+  ANFS_AGM_SANDBOX=sandbox-guard run --separate-stderr bash -c 'source "$1/paths.sh"; anfs_bus_ok "agm dispatch pause"' _ "$LIB"
   [ "$status" -eq 1 ]
   [[ "$stderr" == "anfs: agm dispatch pause refused: this shell is in $SB, whose event log and bus are the job's, so the host's anfsd would never see it; leave the job first (cd)" ]] || { echo "$stderr"; false; }
-  ANFS_SANDBOX=sandbox-guard _ANFS_UNIT_USER_HOME="$T/elsewhere" run --separate-stderr bash -c 'source "$1/paths.sh"; anfs_bus_ok "agm dispatch pause"' _ "$LIB"
+  ANFS_AGM_SANDBOX=sandbox-guard _ANFS_UNIT_USER_HOME="$T/elsewhere" run --separate-stderr bash -c 'source "$1/paths.sh"; anfs_bus_ok "agm dispatch pause"' _ "$LIB"
   [ "$status" -eq 0 ] && [ -z "$stderr" ]
 }
 
 @test "service.sh (macOS): in a sandbox no write, load, stop, remove, signal or restart; the state is read" {
-  export ANFS_SERVICE_OS=macos ANFS_SANDBOX=sandbox-guard
+  export _ANFS_SERVICE_OS=macos ANFS_AGM_SANDBOX=sandbox-guard
   local f="$HOME/Library/LaunchAgents/io.anfs.demo.plist" fn
   run svc 'anfs_service_write S /bin/demo'
   [ "$status" -eq 1 ] && [[ "$output" == *"io.anfs.demo left alone"*"$SB"* ]]
@@ -92,7 +92,7 @@ calls() { cat "$STUB/calls.log" 2>/dev/null || true; }
 }
 
 @test "service.sh (Linux): in a sandbox no unit or timer written, nothing asked of systemctl but its state" {
-  export ANFS_SERVICE_OS=linux ANFS_SANDBOX=sandbox-guard
+  export _ANFS_SERVICE_OS=linux ANFS_AGM_SANDBOX=sandbox-guard
   run svc 'anfs_service_write S /bin/demo'
   [ "$status" -eq 1 ] && [[ "$output" == *"anfs-demo.service left alone"* ]]
   run svc 'anfs_timer_write S /bin/demo'
@@ -109,8 +109,8 @@ calls() { cat "$STUB/calls.log" 2>/dev/null || true; }
   [[ "$(calls)" == "systemctl --user show"* ]]
 }
 
-@test "service.sh: without ANFS_SANDBOX, or with it in a HOME of its own (a test's), the same calls write and load as before" {
-  export ANFS_SERVICE_OS=macos
+@test "service.sh: without ANFS_AGM_SANDBOX, or with it in a HOME of its own (a test's), the same calls write and load as before" {
+  export _ANFS_SERVICE_OS=macos
   local f="$HOME/Library/LaunchAgents/io.anfs.demo.plist"
   run svc 'anfs_service_write S /bin/demo && anfs_service_load S && anfs_service_stop S'
   [ "$status" -eq 0 ] && [ -f "$f" ]
@@ -118,13 +118,13 @@ calls() { cat "$STUB/calls.log" 2>/dev/null || true; }
   run svc 'anfs_service_remove S'
   [ "$status" -eq 0 ] && [ ! -e "$f" ]
   rm -f "$STUB/calls.log"
-  ANFS_SANDBOX=sandbox-guard _ANFS_UNIT_USER_HOME="$T/elsewhere" run svc 'anfs_service_write S /bin/demo && anfs_service_load S'
+  ANFS_AGM_SANDBOX=sandbox-guard _ANFS_UNIT_USER_HOME="$T/elsewhere" run svc 'anfs_service_write S /bin/demo && anfs_service_load S'
   [ "$status" -eq 0 ] && [ -f "$f" ]
   [[ "$(calls)" == *"launchctl bootstrap gui/$(id -u) $f"* ]] || { calls; false; }
 }
 
 @test "rpc.sh: in a sandbox the toolkit API's socket is neither written, loaded nor removed" {
-  export ANFS_RPC_OS=macos ANFS_SANDBOX=sandbox-guard
+  export _ANFS_RPC_OS=macos ANFS_AGM_SANDBOX=sandbox-guard
   local f="$HOME/Library/LaunchAgents/io.anfs.rpc.plist"
   run bash -c 'source "$1/paths.sh"; source "$1/rpc.sh"; anfs_rpc_socket_install' _ "$LIB"
   [ "$status" -eq 1 ] && [[ "$output" == *"io.anfs.rpc left alone"*"$SB"* ]]
@@ -133,13 +133,13 @@ calls() { cat "$STUB/calls.log" 2>/dev/null || true; }
   run bash -c 'source "$1/paths.sh"; source "$1/rpc.sh"; anfs_rpc_socket_remove' _ "$LIB"
   [ "$status" -eq 1 ] && [ "$(cat "$f")" = live ]
   [ -z "$(calls)" ]
-  unset ANFS_SANDBOX
+  unset ANFS_AGM_SANDBOX
   run bash -c 'source "$1/paths.sh"; source "$1/rpc.sh"; anfs_rpc_socket_remove' _ "$LIB"
   [ "$status" -eq 0 ] && [ ! -e "$f" ]
 }
 
 @test "anfs: implode and service restart refused in a sandbox, their -n and service list go on" {
-  export ANFS_SERVICE_OS=macos ANFS_SANDBOX=sandbox-guard
+  export _ANFS_SERVICE_OS=macos ANFS_AGM_SANDBOX=sandbox-guard
   run anfs implode -y </dev/null
   [ "$status" -eq 1 ] && [[ "$output" == *"anfs implode left alone"*"$SB"* ]]
   run anfs service restart demo </dev/null
@@ -152,7 +152,7 @@ calls() { cat "$STUB/calls.log" 2>/dev/null || true; }
 }
 
 @test "ppm: install, remove and implode refused in a sandbox; list and install -n go on" {
-  export ANFS_SANDBOX=sandbox-guard
+  export ANFS_AGM_SANDBOX=sandbox-guard
   local c
   for c in "install anfs/demo" "remove anfs/demo" "upgrade" "implode -y" "file adopt anfs/demo $HOME/x"; do
     run ppm $c </dev/null
@@ -167,7 +167,7 @@ calls() { cat "$STUB/calls.log" 2>/dev/null || true; }
 }
 
 @test "pcm: every change refused in a sandbox (podman is the host's); list, ps and up -n go on" {
-  export ANFS_SANDBOX=sandbox-guard PCM_LIB_DIR="$REPO/packages/pcm/home/.local/lib/pcm"
+  export ANFS_AGM_SANDBOX=sandbox-guard ANFS_PCM_LIB_HOME="$REPO/packages/pcm/home/.local/lib/pcm"
   export PATH="$REPO/packages/pcm/home/.local/bin:$PATH"
   local c
   for c in "up demo" "down demo" "install demo" "remove demo" "reset demo" "upgrade demo" "implode -y"; do
@@ -180,13 +180,13 @@ calls() { cat "$STUB/calls.log" 2>/dev/null || true; }
   [[ "$output" != *"left alone"* ]]
   run pcm up -n demo </dev/null
   [[ "$output" != *"left alone"* ]]
-  unset ANFS_SANDBOX
+  unset ANFS_AGM_SANDBOX
   run pcm up demo </dev/null
   [[ "$output" != *"left alone"* ]]
 }
 
 @test "anfs ui and anfs bus: up, down, restart, reload refused in a sandbox, nothing asked of launchd" {
-  export ANFS_SERVICE_OS=macos ANFS_SANDBOX=sandbox-guard ANFS_UI_PORT=1 ANFS_UI_UP_TIMEOUT=1
+  export _ANFS_SERVICE_OS=macos ANFS_AGM_SANDBOX=sandbox-guard ANFS_UI_PORT=1 _ANFS_UI_UP_TIMEOUT=1
   export PATH="$REPO/packages/ui/home/.local/bin:$REPO/packages/anfsd/home/.local/bin:$PATH"
   mkdir -p "$HOME/Library/LaunchAgents"; echo live > "$HOME/Library/LaunchAgents/io.anfs.ui.plist"
   local c
@@ -208,7 +208,7 @@ calls() { cat "$STUB/calls.log" 2>/dev/null || true; }
 }
 
 @test "tsm: node join and apply refused in a sandbox (the tailnet's node is the host's)" {
-  export ANFS_SANDBOX=sandbox-guard PATH="$REPO/packages/tsm/home/.local/bin:$PATH"
+  export ANFS_AGM_SANDBOX=sandbox-guard PATH="$REPO/packages/tsm/home/.local/bin:$PATH"
   local c
   for c in "node join" "node apply" "serve apply"; do
     run tsm $c </dev/null
@@ -219,12 +219,12 @@ calls() { cat "$STUB/calls.log" 2>/dev/null || true; }
 }
 
 @test "pmm: tart's changes, the host's networks and implode refused in a sandbox; tart's reads go on" {
-  export ANFS_SANDBOX=sandbox-guard PMM_LIB_DIR="$REPO/packages/pmm/home/.local/lib/pmm" PMM_SOCK_DIR="$T/pmm-sock"
+  export ANFS_AGM_SANDBOX=sandbox-guard ANFS_PMM_LIB_HOME="$REPO/packages/pmm/home/.local/lib/pmm" _PMM_SOCK_DIR="$T/pmm-sock"
   export PATH="$REPO/packages/pmm/home/.local/bin:$PATH"
-  run bash -c 'source "$1/paths.sh"; source "$2/tart.sh"; tart list --quiet; tart clone a b; echo after' _ "$LIB" "$PMM_LIB_DIR"
+  run bash -c 'source "$1/paths.sh"; source "$2/tart.sh"; tart list --quiet; tart clone a b; echo after' _ "$LIB" "$ANFS_PMM_LIB_HOME"
   [ "$status" -eq 1 ] && [[ "$output" == *"tart clone"*"left alone"*"$SB"* && "$output" != *after* ]]
   [ "$(calls)" = "tart list --quiet" ]
-  run bash -c 'source "$1/paths.sh"; source "$2/tart.sh"; _tart_run pmm-demo /dev/null' _ "$LIB" "$PMM_LIB_DIR"
+  run bash -c 'source "$1/paths.sh"; source "$2/tart.sh"; _tart_run pmm-demo /dev/null' _ "$LIB" "$ANFS_PMM_LIB_HOME"
   [ "$status" -eq 1 ] && [[ "$output" == *"tart run pmm-demo"*"left alone"* ]]
   [ "$(calls)" = "tart list --quiet" ]
   local c
@@ -233,7 +233,7 @@ calls() { cat "$STUB/calls.log" 2>/dev/null || true; }
     [ "$status" -eq 1 ] || { echo "pmm $c: $status: $output"; false; }
     [[ "$output" == *"pmm ${c% *} left alone"* || "$output" == *"pmm $c left alone"* ]]
   done
-  unset ANFS_SANDBOX
-  run bash -c 'source "$1/paths.sh"; source "$2/tart.sh"; tart clone a b' _ "$LIB" "$PMM_LIB_DIR"
+  unset ANFS_AGM_SANDBOX
+  run bash -c 'source "$1/paths.sh"; source "$2/tart.sh"; tart clone a b' _ "$LIB" "$ANFS_PMM_LIB_HOME"
   [ "$status" -eq 0 ] && [[ "$(calls)" == *"tart clone a b"* ]]
 }

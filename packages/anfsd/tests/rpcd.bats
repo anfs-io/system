@@ -3,13 +3,13 @@
 # `anfs rpc --grant G` and `anfsd rpc serve --stdio --grant G`, the same lines back (sorted: anfsd
 # answers concurrently, in the order runs finish). The anfsd is ANFSD_RPC_BIN, one built from
 # anfs-io/runtime (go build -o ... ./cmd/anfsd); without it the tests skip. A temp $HOME; ppm is
-# a stub built like a real tool, in $ANFS_BIN_DIR. Nothing here touches a real tool or socket.
+# a stub built like a real tool, in $_ANFS_BIN_DIR. Nothing here touches a real tool or socket.
 # Run: ANFSD_RPC_BIN=<anfsd> bats packages/anfsd/tests/rpcd.bats </dev/null
 
 load ../../core/tests/distro
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
 
 bats_require_minimum_version 1.5.0
 
@@ -26,7 +26,7 @@ setup() {
   for t in bash yq; do ln -s "$(command -v "$t")" "$tools/$t"; done
   export PATH="$BIN:$tools:/usr/bin:/bin:/usr/sbin:/sbin"
   unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME XDG_RUNTIME_DIR ANFS_JSON ANFS_STATE_HOME
-  unset ANFS_RPC ANFS_RPC_TIMEOUT SUDO_ASKPASS ANFSD_RPC ANFSD_RPC_MAX ANFSD_RPC_PORT
+  unset ANFS_RPC ANFS_RPC_TIMEOUT SUDO_ASKPASS ANFS_ANFSD_RPC ANFS_ANFSD_RPC_MAX ANFS_ANFSD_RPC_PORT
   export ANFS_LOG=off GIT_CONFIG_NOSYSTEM=1 ANFS_RPC_TIMEOUT=3
   printf 'organizations: {}\n' > "$HOME/.config/anfs/machine.yml"
   cat > "$BIN/ppm" <<SH

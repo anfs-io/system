@@ -111,11 +111,11 @@ _agm_hot() {
 if _agm_hot "$@"; then exit 0; elif [[ -n "${V_VERDICT:-}" ]]; then exit 1; fi
 
 # `agm message count --json`, a harness's prompt hook's read on every prompt: anfsd's summary line
-# as agm's watch keeps it (lib/agm/anfsd.sh: $AGM_STATE_HOME/anfsd/summary; anfs-1e99h Q7 b), one
+# as agm's watch keeps it (lib/agm/anfsd.sh: $ANFS_AGM_STATE_HOME/anfsd/summary; anfs-1e99h Q7 b), one
 # file read (lib/agm/message.sh's cmd_message_count, the other forms)
 if [[ $# -eq 3 && "$1" == message && "$2" == count && "$3" == --json ]]; then
   # agm's state directory alone (anfs_tool_paths' state, the environment's first), no settings
-  _agm_st="${AGM_STATE_HOME:-}"
+  _agm_st="${ANFS_AGM_STATE_HOME:-}"
   [[ -n "$_agm_st" ]] || ! anfs_path_reply tool state tool=agm || _agm_st="$REPLY"
   { IFS= read -r REPLY < "$_agm_st/anfsd/summary"; } 2>/dev/null || REPLY=""
   [[ "$REPLY" == '{"v":1,'* ]] || REPLY='{"v":1,"total":0,"spaces":{}}'
@@ -147,7 +147,7 @@ if [[ "${1:-}" == __section_check && $# -eq 1 ]]; then cmd___section_check; exit
 
 for _lib in log cli table config detail sources resolve scope schema events; do
   # shellcheck source=/dev/null
-  source "$ANFS_LIB_DIR/$_lib.sh"
+  source "$_ANFS_LIB_DIR/$_lib.sh"
 done
 unset _lib
 
@@ -244,7 +244,7 @@ or has a headless session of not ended; refused in a headless session
 cli_cmd "session remove" "Stop a session, and every process it started
 
 A session of the host: the host stops it; then each process still carrying
-its name in its environment (AGM_SESSION_NAME: a harness's own daemons, as a
+its name in its environment (ANFS_AGM_SESSION_NAME: a harness's own daemons, as a
 background service, which outlive the terminal) is ended: TERM, then KILL. A
 headless one (its id's last 8; --all: every one not ended): the cancel marker,
 TERM to its process group (a systemd unit: every process of the unit), KILL
@@ -298,7 +298,7 @@ cli_cmd "coordinator claim" "Claim the coordinator of the space here, for this s
 
 The session it runs in claims the space's coordinator (its lease, keyed by the
 space): --pid the holder's process (default agm's caller), --session its
-words (default agm:<AGM_SESSION_NAME> in a session agm started, else
+words (default agm:<ANFS_AGM_SESSION_NAME> in a session agm started, else
 pid:<pid>), --kind its adapter's word (default shell). Prints the claim id.
 Refused (75) while another live session holds it, naming the holder: release
 it there, or wait for its lease to end (a headless holder's handover is
@@ -325,7 +325,7 @@ the claim had already lost it or nothing holds it" \
 cli_cmd apply "Give each harness its instructions, skills and MCP servers
 
 Give every installed harness what is declared for it: your instructions file
-(AGM_INSTRUCTIONS, linked where each harness reads its user instructions; a
+(ANFS_AGM_INSTRUCTIONS, linked where each harness reads its user instructions; a
 file of yours there is left, said), the skills (psm apply: the user scope;
 wsm skill install: each installed space's), the spaces' MCP servers (wsm mcp
 sync, to each harness's adapter) and each adapter's hooks. -n says what it
@@ -352,7 +352,7 @@ cli_cmd "guard list" "Each installed space's guard: SPACE LEVEL FROM REPOS
 
 The guard in effect on each installed space (the before-edit hook's guard
 action: agm.hooks.before-edit.guard, in the hooks' cascade, then
-AGM_GUARD_LEVEL): LEVEL block, warn or off (- when no layer states one: not
+ANFS_AGM_GUARD_LEVEL): LEVEL block, warn or off (- when no layer states one: not
 governed), FROM the layer that says it (a space, the machine's, an
 environment variable), REPOS the repositories it covers (the space's own, but
 its document stores and the guard's except). agm help guard" \
@@ -384,7 +384,7 @@ cli_group skip "The person's skips: default-branch changes let through a while" 
 cli_cmd "skip create" "Let changes through for a while (default 1h, at most 24h), recorded
 
 The person's to run, at a terminal, never an agent's: refused over the API,
-and when AGM_AGENT or DSM_AGENT is set (77). \`agm skip <reason>\` is this.
+and when ANFS_ACTOR names an agent (77). \`agm skip <reason>\` is this.
 It covers the space (default: the current directory's) and the spaces below
 it that inherit its guard" \
   --arg "reason..." --grant terminal \
@@ -432,22 +432,22 @@ space: nothing, exit 0" \
 # package.yml meta: section:, its schema section.schema.yml): the MCP servers its sessions get
 # (mcp:). The default's coordinator: (its harness, wake and the rest) and hooks: are kept as they are
 # shellcheck source=/dev/null
-source "$ANFS_LIB_DIR/sections.sh"
+source "$_ANFS_LIB_DIR/sections.sh"
 anfs_section_declare
 section_default() { echo null; }
 # The MCP servers to choose from: the installed spaces' (agm mcp list --all) and those of the
 # default in force, a {name, entry, space} each, one per name
 _agm_section_mcp() {
   local known
-  known=$(ANFS_JSON=1 ANFS_TABLE=json "${BASH_SOURCE[0]}" mcp list --all --json </dev/null 2>/dev/null) || known='[]'
+  known=$(ANFS_JSON=1 _ANFS_TABLE=json "${BASH_SOURCE[0]}" mcp list --all --json </dev/null 2>/dev/null) || known='[]'
   [[ -n "$known" ]] || known='[]'
-  D="${ANFS_SECTION_DEFAULT:-null}" yq -p json -o json -I=0 '((strenv(D) | from_json | select(tag == "!!map") | .mcp | select(tag == "!!seq")) // []) as $d |
+  D="${_ANFS_SECTION_DEFAULT:-null}" yq -p json -o json -I=0 '((strenv(D) | from_json | select(tag == "!!map") | .mcp | select(tag == "!!seq")) // []) as $d |
     ($d | map(select(tag == "!!map") | {"name": .name, "entry": ., "space": "the default"})) + map({"name": .name, "entry": .entry, "space": .space}) |
     unique_by(.name)' <<< "$known"
 }
 section_questions() {
   local m
-  m=$(D="${ANFS_SECTION_DEFAULT:-null}" yq -p json -o json -I=0 '[{"id": "servers", "type": "multi",
+  m=$(D="${_ANFS_SECTION_DEFAULT:-null}" yq -p json -o json -I=0 '[{"id": "servers", "type": "multi",
     "prompt": "MCP servers for its agent sessions (agm.mcp)",
     "help": "Each is handed to every harness at wsm install; none: its sessions get none",
     "default": [((strenv(D) | from_json | select(tag == "!!map") | .mcp | select(tag == "!!seq")) // []) | .[] | select(tag == "!!map") | .name],
@@ -458,7 +458,7 @@ section_value() {
   local mcp
   mcp=$(A="$1" yq -p json -o json -I=0 '. as $k | (strenv(A) | from_json | .servers // []) as $p |
     [$p[] as $n | $k[] | select(.name == $n) | .entry] | if length == 0 then null else . end' <<< "$(_agm_section_mcp)")
-  M="${mcp:-null}" D="${ANFS_SECTION_DEFAULT:-null}" yq -n -o json -I=0 '
+  M="${mcp:-null}" D="${_ANFS_SECTION_DEFAULT:-null}" yq -n -o json -I=0 '
     {"coordinator": ((strenv(D) | from_json | select(tag == "!!map") | .coordinator) // null),
      "hooks": ((strenv(D) | from_json | select(tag == "!!map") | .hooks) // null),
      "mcp": (strenv(M) | from_json)} | with_entries(select(.value != null)) |
@@ -543,11 +543,11 @@ _agm_harness_rows() {
      ((($h.priority // 0) | select(tag == "!!int")) // 0 | tostring)] | join(strenv(US))' <<< "$json" 2>/dev/null || true
 }
 
-# A package's adapters' directory, into REPLY: AGM_ADAPTERS/<package> when set, else
+# A package's adapters' directory, into REPLY: _AGM_ADAPTERS/<package> when set, else
 # ~/.local/lib/agm.d/<package>, the package root's (<root>/.local/lib/agm.d/<package>: a machine
 # set up with anfs's own root, ANFS_PACKAGE_ROOT) when the home has none (anfs_lib_dir)
 _agm_adapter_dir() {
-  if [[ -n "${AGM_ADAPTERS:-}" ]]; then REPLY="$AGM_ADAPTERS/$1"; else REPLY=$(anfs_lib_dir "agm.d/$1"); fi
+  if [[ -n "${_AGM_ADAPTERS:-}" ]]; then REPLY="$_AGM_ADAPTERS/$1"; else REPLY=$(anfs_lib_dir "agm.d/$1"); fi
 }
 
 # A harness's adapter (~/.local/lib/agm.d/<package name>/adapter), into REPLY; 1 when there is none
@@ -622,8 +622,8 @@ complete_harness() {
 # A path as a harness package writes it (~/x): expanded
 _agm_expand() { REPLY="$1"; [[ "$REPLY" != "~/"* ]] || REPLY="$HOME/${REPLY#\~/}"; [[ "$REPLY" != "~" ]] || REPLY="$HOME"; }
 
-# The person's instructions file, every harness's (AGM_INSTRUCTIONS), into REPLY
-_agm_instructions() { _agm_expand "${AGM_INSTRUCTIONS:-~/.config/agents/AGENTS.md}"; }
+# The person's instructions file, every harness's (ANFS_AGM_INSTRUCTIONS), into REPLY
+_agm_instructions() { _agm_expand "${ANFS_AGM_INSTRUCTIONS:-~/.config/agents/AGENTS.md}"; }
 
 # The state of harness instructions file <place> against the person's <file>, into REPLY: ok (a
 # link to it, or a file of its own that names it: an import), missing (nothing, or a link to
@@ -659,7 +659,7 @@ _agm_drift_rows() {
     if [[ -z "$rel" ]]; then
       anfs_row "$name" instructions user skipped "its package says nothing of instructions (meta.harness.instructions.user)"
     elif [[ ! -f "$file" ]]; then
-      anfs_row "$name" instructions user skipped "no $(anfs_display "$file") (AGM_INSTRUCTIONS): nothing to give"
+      anfs_row "$name" instructions user skipped "no $(anfs_display "$file") (ANFS_AGM_INSTRUCTIONS): nothing to give"
     else
       _agm_expand "$rel"; place="$REPLY"
       _agm_ins_state "$place" "$file"
@@ -930,7 +930,7 @@ _agm_space() {
   local want="${1:-}" s id dir f
   if [[ -z "$want" ]]; then
     anfs_event_space_at "$PWD" || anfs_die_next "wsm ls" "no space at . (give one)"
-    want="$ANFS_EV_SPATH"
+    want="$_ANFS_EV_SPATH"
   elif anfs_scope_name "$want"; then
     want="$REPLY"
   fi
@@ -982,8 +982,8 @@ complete_space() { wsm ls --json 2>/dev/null | yq -p json -oy -r '.[] | select(.
 #   wait <name> [--timeout S]  optional: until it stops working, then its status word
 #   watch [--label K=V]...     optional: every change of agm's sessions with those labels, a line
 #                              each: name, status word, directory (agm session watch)
-# The program gets AGM_SESSION_NAME, its session's name.
-# Which host: AGM_SESSION_HOST, else the highest priority installed (a tie: the setting says). A
+# The program gets ANFS_AGM_SESSION_NAME, its session's name.
+# Which host: ANFS_AGM_SESSION_HOST, else the highest priority installed (a tie: the setting says). A
 # dispatched run needs none: it is one headless turn of its harness, its output a log.
 
 # The session hosts installed, a line each: name package status adapter
@@ -1009,7 +1009,7 @@ _agm_host_rows() {
 
 # The session host's adapter, into REPLY (and AGM_HOST, its name); 69 when there is none to use
 _agm_host() {
-  local want="${AGM_SESSION_HOST:-}" name st pkg adapter pri found="" best="" top="" tie=""
+  local want="${ANFS_AGM_SESSION_HOST:-}" name st pkg adapter pri found="" best="" top="" tie=""
   while IFS=$'\t' read -r name st pkg adapter pri; do
     [[ "$st" == ok ]] || continue
     if [[ -n "$want" ]]; then [[ "$name" != "$want" ]] || found="$name"$'\t'"$adapter"; continue; fi
@@ -1018,7 +1018,7 @@ _agm_host() {
     fi
   done < <(_agm_host_rows false)
   if [[ -z "$want" ]]; then
-    [[ -z "$tie" ]] || anfs_fail_next 69 "agm config set AGM_SESSION_HOST=<name>" "session hosts ${best%%$'\t'*}, $tie have the same priority: AGM_SESSION_HOST says which"
+    [[ -z "$tie" ]] || anfs_fail_next 69 "agm config set ANFS_AGM_SESSION_HOST=<name>" "session hosts ${best%%$'\t'*}, $tie have the same priority: ANFS_AGM_SESSION_HOST says which"
     found="$best"
   fi
   [[ -n "$found" ]] || anfs_fail_next 69 "agm installation validate" "no session host${want:+ $want} is installed (a session agm starts runs in one)"
@@ -1072,7 +1072,7 @@ The space's space.yml says how:
 
 Whose sessions take it cascades: the space's harness:, else its parent
 space's, and so on up to its root space, else this machine's
-AGM_COORDINATOR_HARNESS, else the installed harness whose package meets the
+ANFS_AGM_COORDINATOR_HARNESS, else the installed harness whose package meets the
 coordinate contract (meta.harness.contracts) at the highest
 meta.harness.priority (a tie: none, the setting says which). agm session
 show <space> says which, and from where; wsm install records it for the
@@ -1095,7 +1095,7 @@ adapter:
     session_host: {name: <name>, title: <its product name>, priority: <n>}
   links: [.local/lib/agm.d/<package>/]
 
-agm uses AGM_SESSION_HOST, else the installed one of the highest priority
+agm uses ANFS_AGM_SESSION_HOST, else the installed one of the highest priority
 (0 when absent; a tie needs the setting). The adapter,
 ~/.local/lib/agm.d/<package>/session-host, takes (69: one it does not have):
 
@@ -1127,7 +1127,7 @@ agm uses AGM_SESSION_HOST, else the installed one of the highest priority
   check                 optional: whether this machine keeps its sessions
                         running after you log out, a line why; 0 yes, 1 no
                         (agm installation validate's host rows)
-Every program a host starts gets AGM_SESSION_NAME, its name (agm session
+Every program a host starts gets ANFS_AGM_SESSION_NAME, its name (agm session
 send's sender; agm coordinator claim's holder, agm:<name>).
 
 A session's name is agm's, for machines: the space's id and a random
@@ -1180,7 +1180,7 @@ harness what it needs. Its commands (69: one it does not have):
                                 hook runs `agm hook run before-edit --json --
                                 <path>` and refuses the edit on its decision
                                 deny (agm help guard), and the agent's shell
-                                has AGM_AGENT set (a skip is refused under
+                                has ANFS_ACTOR set (a skip is refused under
                                 it); hooks sync puts them there
 
 A harness says which lifecycle events its adapter runs (agm help hooks) in
@@ -1189,7 +1189,7 @@ before-edit, stop); each it runs through `agm hook run <event>`. agm
 installation validate reports an event a space declares that a harness cannot
 run (unsupported, a warning).
 
-agm apply links your instructions file (AGM_INSTRUCTIONS) where each harness
+agm apply links your instructions file (ANFS_AGM_INSTRUCTIONS) where each harness
 reads a user's, and runs psm apply, wsm skill install and wsm mcp apply; agm
 installation validate says what differs (the drift): THING <harness>/<scope>
 (* every harness; user, or a space), RULE the part (instructions, hooks,
@@ -1274,10 +1274,10 @@ cmd_guard_show() {
   else
     anfs_field level "$lvl"
     anfs_field from "$from"
-    anfs_field level_from "$(case "$from" in AGM_*|machine-*) echo machine ;; *) echo space.yml ;; esac)"
+    anfs_field level_from "$(case "$from" in ANFS_AGM_*|machine-*) echo machine ;; *) echo space.yml ;; esac)"
     # the machine's override: the person's escape over the spaces' policy, said as such
     case "$from" in
-      AGM_GUARD_LEVEL|AGM_HOOKS|AGM_HOOKS_OFF|machine-override)
+      ANFS_AGM_GUARD_LEVEL|ANFS_AGM_HOOKS|ANFS_AGM_HOOKS_OFF|machine-override)
         anfs_field override "$from: this machine's override, the person's escape over every space's guard (a policy the spaces only tighten)" ;;
     esac
   fi
@@ -1294,8 +1294,8 @@ cmd_guard_show() {
     anfs_entry layers "$acc" "$j" guard="$j"
   done
   [[ "$from" != machine-default && "$from" != machine-override ]] || anfs_entry layers "$from" "$lvl" guard="$lvl"
-  [[ "$from" != AGM_HOOKS && "$from" != AGM_HOOKS_OFF ]] || anfs_entry layers "$from" off guard=off
-  [[ -z "${AGM_GUARD_LEVEL:-}" ]] || anfs_entry layers AGM_GUARD_LEVEL "$AGM_GUARD_LEVEL" guard="$AGM_GUARD_LEVEL"
+  [[ "$from" != ANFS_AGM_HOOKS && "$from" != ANFS_AGM_HOOKS_OFF ]] || anfs_entry layers "$from" off guard=off
+  [[ -z "${ANFS_AGM_GUARD_LEVEL:-}" ]] || anfs_entry layers ANFS_AGM_GUARD_LEVEL "$ANFS_AGM_GUARD_LEVEL" guard="$ANFS_AGM_GUARD_LEVEL"
   local -a rs=()
   if [[ "$from" != default ]]; then
     for r in "${!AG_R_ID[@]}"; do [[ "${AG_R_SPACE[$r]}" != "$s" ]] || rs+=("${AG_R_ID[$r]}"); done
@@ -1348,11 +1348,12 @@ _agm_duration() {
   REPLY="$n"
 }
 
-# An agent's skip is refused (the person, 2026-12-11, kept 2026-12-23): the adapters set AGM_AGENT
-# (and DSM_AGENT) in the agent's shell; the terminal grant refuses the API. A guard for a willing
-# agent, not a lock
+# An agent's skip is refused (the person, 2026-12-11, kept 2026-12-23): the adapters set ANFS_ACTOR
+# in the agent's shell (core's anfs_actor_agent); the terminal grant refuses the API. A guard for
+# a willing agent, not a lock
 _agm_skip_person() {
-  local who="${AGM_AGENT:-${DSM_AGENT:-}}"
+  local who=""
+  ! anfs_actor_agent || who="$ANFS_ACTOR"
   [[ -z "$who" ]] || anfs_fail 77 "a skip is the person's to run, at their terminal, not an agent's ($who): tell the person what is blocked and why"
   _cli_terminal || anfs_fail 77 "a skip is the person's to run, at their terminal: this has none"
 }
@@ -1452,8 +1453,8 @@ guard show, agm installation validate and wsm validate name the space whose
 space.yml states it.
 
 The person's escape, over every space's policy: this machine's overrides,
-AGM_GUARD_LEVEL (agm.env: a bare level, or <space>=<level>),
-AGM_HOOKS=off (or AGM_HOOKS_OFF naming before-edit), hooks.override.yml.
+ANFS_AGM_GUARD_LEVEL (agm.env: a bare level, or <space>=<level>),
+ANFS_AGM_HOOKS=off (or ANFS_AGM_HOOKS_OFF naming before-edit), hooks.override.yml.
 agm guard show says when one is in force (Override).
 
 It covers each installed space's repositories (wsm repo ls) and the sources
@@ -1466,7 +1467,7 @@ the person's skip is live (agm skip: at a terminal, never an agent's).
 The harnesses enforce it through their adapters (agm help harnesses): before
 an agent's edit the adapter's hook runs `agm hook run before-edit --json --
 <path>` (or agm guard check) and refuses the edit on block; it sets
-AGM_AGENT in the agent's shell. agm installation validate says, per harness,
+ANFS_ACTOR in the agent's shell. agm installation validate says, per harness,
 whether its hooks are in place.
 
 Files: the cache $XDG_CACHE_HOME/anfs/tools/agm/guard.tsv (found again when a space.yml,
@@ -1505,13 +1506,13 @@ _agm_hook_events() {
   local ev a acts from
   for ev in $AH_EVENTS; do
     anfs_layers_get ".$ev" || continue
-    if [[ "$REPLY" == '"off"' ]]; then printf '%s\t%s\t%s\n' "$ev" off "$ANFS_LAYERS_FROM"; continue; fi
+    if [[ "$REPLY" == '"off"' ]]; then printf '%s\t%s\t%s\n' "$ev" off "$_ANFS_LAYERS_FROM"; continue; fi
     acts="" from=""
     for a in $AH_ACTIONS; do
       anfs_layers_get ".$ev.$a" || continue
       acts+="${acts:+ }$a"
-      [[ -n "$from" ]] || from="$ANFS_LAYERS_FROM"
-      [[ "$from" == "$ANFS_LAYERS_FROM" || -z "$ANFS_LAYERS_FROM" ]] || from="${from%% *} (and others)"
+      [[ -n "$from" ]] || from="$_ANFS_LAYERS_FROM"
+      [[ "$from" == "$_ANFS_LAYERS_FROM" || -z "$_ANFS_LAYERS_FROM" ]] || from="${from%% *} (and others)"
     done
     [[ -z "$acts" ]] || printf '%s\t%s\t%s\n' "$ev" "$acts" "$from"
   done
@@ -1622,14 +1623,14 @@ text, within the event's limit), run (an anfs tool's command whose grant is
 read: `<tool> __grant` says; any other is refused), deliver (wake: the
 harness adapter's), notify (person: the session host's), guard (block, warn,
 off or {level, except}: before-edit's only action; agm help guard). limit: the
-most text an event adds (8000, 8k; default AGM_HOOK_LIMIT, 8k); the runs share
-AGM_HOOK_TIMEOUT seconds (10).
+most text an event adds (8000, 8k; default ANFS_AGM_HOOK_LIMIT, 8k); the runs share
+ANFS_AGM_HOOK_TIMEOUT seconds (10).
 
 The cascade, lowest first: the machine's defaults (~/.config/anfs/tools/agm/hooks.yml,
 agm's: start reads the space's context, CONTEXT.md and cxm show; then
 hooks.local.yml, yours; the events' map), the organisation (its root space's space.yml), each
 ancestor, the space, the machine's overrides (~/.config/anfs/tools/agm/hooks.override.yml;
-AGM_HOOKS=off every event, AGM_HOOKS_OFF="start idle" some, AGM_GUARD_LEVEL
+ANFS_AGM_HOOKS=off every event, ANFS_AGM_HOOKS_OFF="start idle" some, ANFS_AGM_GUARD_LEVEL
 the guard's level). A child space inherits what it does not state. A list
 overrides the one below; the guard's except is a union, of each space's own
 repositories. A setting a space changes freely; a policy (lib/anfs/policies:

@@ -5,10 +5,10 @@
 # here, with $HOME and the state in the temp dir.
 # Run: bats packages/ppm/tests/move.bats
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
 
-teardown() { rm -f "${PPM_MSG_FILE:-}" "${PPM_SKIP_FILE:-}"; }
+teardown() { rm -f "${_PPM_MSG_FILE:-}" "${_PPM_SKIP_FILE:-}"; }
 
 setup() {
   local lib="$BATS_TEST_DIRNAME/../../../distro/lib/ppm"
@@ -18,16 +18,16 @@ setup() {
   mkdir -p "$HOME"
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
-  ANFS_SOURCES_HOME="$HOME/.local/share/anfs/sources"
+  _ANFS_SOURCES_DIR="$HOME/.local/share/anfs/sources"
   GITSRC_LIST="$T/machine.yml" GITSRC_DEFAULT_LIST=""
-  GITSRC_REPOS_DIR="$ANFS_SOURCES_HOME" GITSRC_LINK_LOCAL=false
+  GITSRC_REPOS_DIR="$_ANFS_SOURCES_DIR" GITSRC_LINK_LOCAL=false
   printf 'organizations:\n' > "$GITSRC_LIST"
-  PPM_STATE_HOME="$HOME/.local/state/anfs/tools/ppm"
-  PPM_INSTALLED_DIR="$PPM_STATE_HOME/installed"
-  ANFS_CORE_DIR="$ANFS_SOURCES_HOME/anfs/kernel"
-  PPM_REPO_DIR="$ANFS_CORE_DIR"
+  ANFS_PPM_STATE_HOME="$HOME/.local/state/anfs/tools/ppm"
+  _PPM_INSTALLED_DIR="$ANFS_PPM_STATE_HOME/installed"
+  _ANFS_CORE_DIR="$_ANFS_SOURCES_DIR/anfs/kernel"
+  PPM_REPO_DIR="$_ANFS_CORE_DIR"
   export ANFS_STATE_HOME="$HOME/.local/state/anfs"
-  mkdir -p "$PPM_INSTALLED_DIR"
+  mkdir -p "$_PPM_INSTALLED_DIR"
   export ANFS_LOG=off
   CLI_TOOL=ppm
 
@@ -55,7 +55,7 @@ setup() {
     REPO_URLS=("${ANFS_SRC_DIRS[@]}")
   }
   force=false dry_run=false
-  S="$ANFS_SOURCES_HOME"
+  S="$_ANFS_SOURCES_DIR"
   MARK="$T/hooks"
   OUT="$T/outside"
   mkdir -p "$OUT"
@@ -98,15 +98,15 @@ EOF
 
 # What ppm install does for the links and the tracker (no hooks)
 inst() {
-  PPM_SKIP_FILE=""
+  _PPM_SKIP_FILE=""
   _reset_skip_file
   local q
   for q in "$@"; do
-    PPM_CURRENT_PACKAGE="$q"
+    _PPM_CURRENT_PACKAGE="$q"
     stow_package "$S/${q%%/*}/anfs/packages/${q#*/}"
     meta_mark_installed "${q%%/*}" "${q#*/}" "$S/${q%%/*}/anfs/packages/${q#*/}" "$STOWED_FILES" "" "" "$STOWED_SRCS"
   done
-  PPM_CURRENT_PACKAGE=""
+  _PPM_CURRENT_PACKAGE=""
 }
 
 # Everything under $HOME but the sources, with what each link says
@@ -122,13 +122,13 @@ inode() { ls -id "$1" | awk '{print $1}'; }
   tool
   inst a/tool
   local trk srcino
-  trk=$(cat "$PPM_INSTALLED_DIR/a/tool.yml")
+  trk=$(cat "$_PPM_INSTALLED_DIR/a/tool.yml")
   srcino=$(inode "$HOME/.outside")
   _claim_set .x a/tool c/other
   _claim_set .y c/z a/tool
   anfs_callback_register ppm a/tool tool_changed
-  mkdir -p "$PPM_STATE_HOME/backup"
-  printf 'a/tool\t.foo\nc/z\t.bar\n' > "$PPM_STATE_HOME/backup/manifest"
+  mkdir -p "$ANFS_PPM_STATE_HOME/backup"
+  printf 'a/tool\t.foo\nc/z\t.bar\n' > "$ANFS_PPM_STATE_HOME/backup/manifest"
 
   run cmd_move a/tool b
   [ "$status" -eq 0 ]
@@ -137,17 +137,17 @@ inode() { ls -id "$1" | awk '{print $1}'; }
   [ "$(readlink "$HOME/.local/lib/tool")" = "../../.local/share/anfs/sources/b/anfs/packages/tool/home/.local/lib/tool" ]
   [ "$(cat "$HOME/.local/lib/tool/lib.sh")" = lib ]
   [ "$(inode "$HOME/.outside")" = "$srcino" ]
-  [ ! -e "$PPM_INSTALLED_DIR/a" ]
-  [ "$(cat "$PPM_INSTALLED_DIR/b/tool.yml")" = "$trk" ]
+  [ ! -e "$_PPM_INSTALLED_DIR/a" ]
+  [ "$(cat "$_PPM_INSTALLED_DIR/b/tool.yml")" = "$trk" ]
   [ "$(_claim_get .x claimant)" = b/tool ] && [ "$(_claim_get .x owner)" = c/other ]
   [ "$(_claim_get .y owner)" = b/tool ] && [ "$(_claim_get .y claimant)" = c/z ]
   [ "$(yq -r '."b/tool"' "$(anfs_callback_file ppm)")" = tool_changed ]
   [ "$(yq -r 'has("a/tool")' "$(anfs_callback_file ppm)")" = false ]
-  [ "$(cat "$PPM_STATE_HOME/backup/manifest")" = "b/tool"$'\t'".foo"$'\n'"c/z"$'\t'".bar" ]
+  [ "$(cat "$ANFS_PPM_STATE_HOME/backup/manifest")" = "b/tool"$'\t'".foo"$'\n'"c/z"$'\t'".bar" ]
   [ ! -e "$MARK" ]
   [ ! -e "$S/a/anfs/packages/tool" ]
 
-  PPM_SKIP_FILE=""
+  _PPM_SKIP_FILE=""
   _reset_skip_file
   run plan_package "$S/b/anfs/packages/tool"
   [ "$status" -eq 0 ]
@@ -182,7 +182,7 @@ inode() { ls -id "$1" | awk '{print $1}'; }
   [[ "$output" == *"ppm install -f a/tool, or ppm file protect them, then move"* ]]
   [ "$(heads a b)" = "$before" ]
   [ "$(home_tree)" = "$trees" ]
-  [ -f "$PPM_INSTALLED_DIR/a/tool.yml" ]
+  [ -f "$_PPM_INSTALLED_DIR/a/tool.yml" ]
 }
 
 @test "the tree move fails (the origin's hook refuses): the links back into the origin, the tracker where it was" {
@@ -196,7 +196,7 @@ inode() { ls -id "$1" | awk '{print $1}'; }
   [ "$status" -eq 1 ]
   [ "$(heads a b)" = "$before" ]
   [ "$(home_tree)" = "$trees" ]
-  [ -f "$PPM_INSTALLED_DIR/a/tool.yml" ] && [ ! -e "$PPM_INSTALLED_DIR/b" ]
+  [ -f "$_PPM_INSTALLED_DIR/a/tool.yml" ] && [ ! -e "$_PPM_INSTALLED_DIR/b" ]
 }
 
 @test "not installed: the tree moves, the claims are renamed, no tracker, and how to install it is said" {
@@ -207,7 +207,7 @@ inode() { ls -id "$1" | awk '{print $1}'; }
   [[ "$output" == *"a/tool was not installed: ppm install b/tool links it"* ]]
   [ -d "$S/b/anfs/packages/tool" ] && [ ! -e "$S/a/anfs/packages/tool" ]
   [ "$(_claim_get .x claimant)" = b/tool ]
-  [ ! -e "$PPM_INSTALLED_DIR/b" ]
+  [ ! -e "$_PPM_INSTALLED_DIR/b" ]
   [ ! -e "$HOME/.toolrc" ]
 }
 
@@ -242,7 +242,7 @@ inode() { ls -id "$1" | awk '{print $1}'; }
   [ "$(heads a b)" = "$before" ]
   [ "$(home_tree)" = "$trees" ]
   [ "$(cat "$PPM_CLAIMS_FILE")" = "$claims" ]
-  [ -f "$PPM_INSTALLED_DIR/a/tool.yml" ]
+  [ -f "$_PPM_INSTALLED_DIR/a/tool.yml" ]
 }
 
 @test "to another of the organisation's sources: the id stays a/tool, the tracker and claims stay, the links follow" {
@@ -256,7 +256,7 @@ inode() { ls -id "$1" | awk '{print $1}'; }
   [ "$status" -eq 0 ]
   [ -d "$S/a/extra/packages/tool" ] && [ ! -e "$S/a/anfs/packages/tool" ]
   [ "$(readlink "$HOME/.toolrc")" = ".local/share/anfs/sources/a/extra/packages/tool/home/.toolrc" ]
-  [ -f "$PPM_INSTALLED_DIR/a/tool.yml" ]
+  [ -f "$_PPM_INSTALLED_DIR/a/tool.yml" ]
   [ "$(_claim_get .x claimant)" = a/tool ]
 }
 

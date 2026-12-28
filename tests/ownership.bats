@@ -33,7 +33,7 @@ meta:
     trailers: [Zz-Item]
     library: .local/lib/zzkeep
 EOF
-  printf '#!/usr/bin/env bash\necho "$ZZKEEP_STATE_HOME"/zzrecs/x.md\n' > "$K/home/.local/bin/zzkeep"
+  printf '#!/usr/bin/env bash\necho "$ANFS_ZZKEEP_STATE_HOME"/zzrecs/x.md\n' > "$K/home/.local/bin/zzkeep"
   chmod +x "$K/home/.local/bin/zzkeep"
   printf '_zz_private() { :; }\nzz_public() { :; }\n' > "$K/home/.local/lib/zzkeep/zz.sh"
   printf 'version: 0.1.0\n' > "$R/packages/zzuse/package.yml"
@@ -51,7 +51,7 @@ EOF
 
 @test "a planted violation of each kind fails, with what to do" {
   cat >> "$U" <<'EOF'
-d="${ZZKEEP_STATE_HOME:-$XDG_STATE_HOME/zzkeep}"
+d="${ANFS_ZZKEEP_STATE_HOME:-$XDG_STATE_HOME/zzkeep}"
 for f in "$store"/zzrecs/*.md; do :; done
 awk '/^zzstate:/' "$f"
 yq -r '.name' "$dir/zzthing.yml"
@@ -117,7 +117,7 @@ EOF
 
 @test "not hits: the keeper's own code, comments, messages, help, a package.yml's meta key, docs, tests, untracked files" {
   cat >> "$U" <<'EOF'
-# reads $ZZKEEP_STATE_HOME/zzrecs/x.md
+# reads $ANFS_ZZKEEP_STATE_HOME/zzrecs/x.md
 echo "see $XDG_STATE_HOME/zzkeep"
   "Each is zzrecs/<name>.md in its store"
 cli_cmd show "a zzrecs/<id>.md, by its id"
@@ -125,9 +125,9 @@ grep -q x "$dir/zzthing.yml"   # zzthing.yml as a word in a comment after code: 
 yq -r '.meta.zzsec.x // ""' "$pkg/package.yml"
 EOF
   mkdir -p "$R/packages/zzuse/tests"
-  echo 'cat "$ZZKEEP_STATE_HOME/x"' > "$R/packages/zzuse/tests/t.bats"
-  echo 'ZZKEEP_STATE_HOME' > "$R/docs/guide.md"
-  echo 'ZZKEEP_STATE_HOME' > "$R/packages/zzuse/untracked.sh"
+  echo 'cat "$ANFS_ZZKEEP_STATE_HOME/x"' > "$R/packages/zzuse/tests/t.bats"
+  echo 'ANFS_ZZKEEP_STATE_HOME' > "$R/docs/guide.md"
+  echo 'ANFS_ZZKEEP_STATE_HOME' > "$R/packages/zzuse/untracked.sh"
   git -C "$R" add packages/zzuse/tests docs packages/zzuse/home
   run "$CHECK" "$R"
   [ "$status" -eq 1 ]
@@ -136,7 +136,7 @@ EOF
 }
 
 @test ".ownership-allow: a listed hit passes; another what in the file fails; a fixed one's line is said, then removed" {
-  printf 'd="$ZZKEEP_STATE_HOME"\nyq . "$x/zzthing.yml"\n' >> "$U"
+  printf 'd="$ANFS_ZZKEEP_STATE_HOME"\nyq . "$x/zzthing.yml"\n' >> "$U"
   git -C "$R" add -A
   printf '# debts\n\npackages/zzuse/home/.local/bin/zzuse:zzkeep:state anfs-0000 # why\n' > "$R/.ownership-allow"
   run "$CHECK" "$R"
@@ -161,7 +161,7 @@ EOF
 }
 
 @test ".ownership-allow: a line without an item fails" {
-  printf 'd="$ZZKEEP_STATE_HOME"\n' >> "$U"
+  printf 'd="$ANFS_ZZKEEP_STATE_HOME"\n' >> "$U"
   git -C "$R" add -A
   printf 'packages/zzuse/home/.local/bin/zzuse:zzkeep:state # no item\n' > "$R/.ownership-allow"
   run "$CHECK" "$R"
@@ -170,7 +170,7 @@ EOF
 }
 
 @test "--cached scans the index; --print lists the keys; paths scope the scan" {
-  printf 'd="$ZZKEEP_STATE_HOME"\n' >> "$U"
+  printf 'd="$ANFS_ZZKEEP_STATE_HOME"\n' >> "$U"
   run "$CHECK" --cached "$R"
   [ "$status" -eq 0 ]
   git -C "$R" add -A
@@ -210,13 +210,13 @@ EOF
 # anfs tool validate's keeps row (lib/anfs/tool.sh's _tc_keeps), its libraries sourced in a subshell
 keeps_row() {
   bash -c 'for f in paths log cli table validate tool; do source "$1/$f.sh"; done
-    ANFS_LIB_DIR=$1
+    _ANFS_LIB_DIR=$1
     _tc_keeps "$2" "zz/${2##*/}"
     printf "%s\n" "${_ANFS_V_ROWS[@]}" | tr "\037\036" "||"' _ "$CORE/distro/lib/anfs" "$1"
 }
 
 @test "anfs tool validate's keeps row: a hit fails, an allowed one is a known debt, a path handed out fails" {
-  printf 'd="$ZZKEEP_STATE_HOME"\n' >> "$U"
+  printf 'd="$ANFS_ZZKEEP_STATE_HOME"\n' >> "$U"
   git -C "$R" add -A
   run keeps_row "$R/packages/zzuse"
   [ "$status" -eq 0 ]

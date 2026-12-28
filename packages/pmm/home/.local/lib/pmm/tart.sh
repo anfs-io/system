@@ -20,18 +20,18 @@
 # again: pmm puts an askpass helper in the guest before the first step and takes it out after the
 # last, so a provisioner is given a way to be root (guest_ssh, ssh.sh) and never the password.
 # user.name is who `pmm shell` logs in as (a step creates it and authorizes
-# $ANFS_IMAGE_SSH_PUBKEY when it is not the bootstrap account).
+# $ANFS_PMM_IMAGE_SSH_PUBKEY when it is not the bootstrap account).
 #
 # Shutting down is from inside the guest, then waiting for tart: `tart stop` can return while the
 # guest's last writes are still buffered, and a clone taken then has an older APFS checkpoint.
 
 tart_vm_build() { echo "pmm-image-$1-$2"; }
 
-# In a job's sandbox (ANFS_SANDBOX) tart's store is still the host's (~/.tart: HOME's, and the VMs
+# In a job's sandbox (ANFS_AGM_SANDBOX) tart's store is still the host's (~/.tart: HOME's, and the VMs
 # named pmm-<name> as the live ones are): tart answers what it is asked to read, and refuses the
 # rest (paths.sh's anfs_host_ok, anfs-xdfw1); qemu's machines are the job's already (its
-# PMM_SOCK_DIR and ports: agm job env). Sourced with the libraries, so every call is this one.
-if [[ -n "${ANFS_SANDBOX:-}" ]]; then
+# _PMM_SOCK_DIR and ports: agm job env). Sourced with the libraries, so every call is this one.
+if [[ -n "${ANFS_AGM_SANDBOX:-}" ]]; then
   tart() {
     case "${1:-}" in
       list|get|ip|--version|--help|-h) ;;
@@ -219,7 +219,7 @@ _tart_dirs() {
   TART_DIRS=()
   while IFS= read -r spec; do
     [[ -n "$spec" ]] || continue
-    spec="${spec/\$\{ANFS_SOURCES_HOME\}/$ANFS_SOURCES_HOME}"
+    spec="${spec/\$\{ANFS_DATA_SOURCES_HOME\}/$_ANFS_SOURCES_DIR}"
     ro=""
     [[ "$spec" == *:ro ]] && { ro=":ro"; spec="${spec%:ro}"; }
     path="${spec%%:*}"
@@ -285,7 +285,7 @@ tart_build() {
   sshkey=$(img_key "$id")
   user=$(img_user "$id")
   vm="pmm-image-$name-building"
-  log="$PMM_STATE_HOME/logs/$bname-$arch"
+  log="$ANFS_PMM_STATE_HOME/logs/$bname-$arch"
   mkdir -p "$log" "$(meta_dir "$bname" "$arch")"
   start=$(date +%s)
 
@@ -318,7 +318,7 @@ tart_build() {
   fi
   _tart_wait 300 _tart_ssh "$sshkey" "$ip" "$BOOT_USER" true || die "no key login for $BOOT_USER@$ip"
 
-  TART_GUEST="$PMM_STATE_HOME/build/$bname-$arch"
+  TART_GUEST="$ANFS_PMM_STATE_HOME/build/$bname-$arch"
   _tart_guest "$TART_GUEST/guest" "$sshkey" "$ip" || die "could not install the askpass helper for $BOOT_USER"
   prov_image_env "$id" "$arch"
   PROV_ENV+=("${GUEST_ENV[@]}")
@@ -375,7 +375,7 @@ tart_test() {
   sshkey=$(img_key "$id")
   user=$(img_user "$id")
   vm="pmm-image-$name-test"
-  log="$PMM_STATE_HOME/logs/$(img_bname "$id")-arm64"
+  log="$ANFS_PMM_STATE_HOME/logs/$(img_bname "$id")-arm64"
   mkdir -p "$log"
   tart delete "$vm" >/dev/null 2>&1 || true
   tart clone "$built" "$vm"
@@ -387,14 +387,14 @@ tart_test() {
   if ip=$(tart ip "$vm" --wait 180 2>/dev/null) && _tart_wait 300 _tart_ssh "$sshkey" "$ip" "$user" true; then
     # test.sh is a shell script: the sh provisioner runs it, as it does a .sh step. The copy is
     # deleted below, and the askpass helper with it
-    if _tart_guest "$PMM_STATE_HOME/build/test-$(img_bname "$id")-arm64/guest" "$sshkey" "$ip"; then
+    if _tart_guest "$ANFS_PMM_STATE_HOME/build/test-$(img_bname "$id")-arm64/guest" "$sshkey" "$ip"; then
       prov_image_env "$id" arm64
-      PROV_ENV+=("${GUEST_ENV[@]}" ANFS_IMAGE_FILES=)
+      PROV_ENV+=("${GUEST_ENV[@]}" ANFS_PMM_IMAGE_FILES=)
       prov_run "$script" || rc=$?
     else
       rc=1
     fi
-    rm -rf "$PMM_STATE_HOME/build/test-$(img_bname "$id")-arm64"
+    rm -rf "$ANFS_PMM_STATE_HOME/build/test-$(img_bname "$id")-arm64"
   else
     rc=1
   fi

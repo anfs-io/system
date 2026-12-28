@@ -12,8 +12,8 @@
 # ppm's libs and anfs's are sourced from this clone; HOME, the sources and the trackers are the
 # test's. Run: bats packages/ppm/tests/git.bats
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
 
 setup() {
   local lib="$BATS_TEST_DIRNAME/../../../distro/lib/ppm"
@@ -26,11 +26,11 @@ setup() {
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
   T="$BATS_TEST_TMPDIR"
-  ANFS_SOURCES_HOME="$HOME/.local/share/anfs/sources"
-  mkdir -p "$ANFS_SOURCES_HOME"
+  _ANFS_SOURCES_DIR="$HOME/.local/share/anfs/sources"
+  mkdir -p "$_ANFS_SOURCES_DIR"
   GITSRC_LIST="$T/machine.yml"
   GITSRC_DEFAULT_LIST="$T/default.yml"
-  GITSRC_REPOS_DIR="$ANFS_SOURCES_HOME"
+  GITSRC_REPOS_DIR="$_ANFS_SOURCES_DIR"
   GITSRC_LINK_LOCAL=false
   # anfs: its default source and kernel; user: its default source
   printf 'organizations:\n  anfs: {resolve: auto, sources: {anfs: {origin: "file:///x/a.git"}, kernel: {origin: "file:///x/k.git"}}}\n  user: {resolve: auto, sources: {anfs: {origin: "file:///x/u.git"}}}\n' > "$GITSRC_LIST"
@@ -58,14 +58,14 @@ setup() {
     REPO_NAMES=("${ANFS_SRC_NAMES[@]}")
     REPO_URLS=("${ANFS_SRC_DIRS[@]}")
   }
-  PPM_INSTALLED_DIR="$HOME/.local/state/anfs/tools/ppm/installed"
-  mkdir -p "$PPM_INSTALLED_DIR"
+  _PPM_INSTALLED_DIR="$HOME/.local/state/anfs/tools/ppm/installed"
+  mkdir -p "$_PPM_INSTALLED_DIR"
   # the register (core's kinds: packages is ppm's), loaded before any tracker is there
   anfs_kinds_load
   cli_standard
 
-  K="$ANFS_SOURCES_HOME/anfs/kernel"
-  mkdir -p "$K/packages" "$ANFS_SOURCES_HOME/anfs/anfs/packages" "$ANFS_SOURCES_HOME/user/anfs/packages"
+  K="$_ANFS_SOURCES_DIR/anfs/kernel"
+  mkdir -p "$K/packages" "$_ANFS_SOURCES_DIR/anfs/anfs/packages" "$_ANFS_SOURCES_DIR/user/anfs/packages"
   git -C "$K" init -q -b main
   for p in pcm anfsd tsm gone; do
     mkdir -p "$K/packages/$p/home"
@@ -81,12 +81,12 @@ setup() {
   installed anfs gone
   installed user pcm
   # tsm: a seed (no version), no install
-  mkdir -p "$PPM_INSTALLED_DIR/anfs" && echo "by: [manual]" > "$PPM_INSTALLED_DIR/anfs/tsm.yml"
+  mkdir -p "$_PPM_INSTALLED_DIR/anfs" && echo "by: [manual]" > "$_PPM_INSTALLED_DIR/anfs/tsm.yml"
 }
 
 installed() {
-  mkdir -p "$PPM_INSTALLED_DIR/$1"
-  echo 'version: "1.0.0"' > "$PPM_INSTALLED_DIR/$1/$2.yml"
+  mkdir -p "$_PPM_INSTALLED_DIR/$1"
+  echo 'version: "1.0.0"' > "$_PPM_INSTALLED_DIR/$1/$2.yml"
 }
 
 changed() { local repo="$1"; shift; cli_run "git diff" --repo "$repo" "$@"; }
@@ -103,7 +103,7 @@ commit() { git -C "$K" add -A && git -C "$K" commit -qm "$1"; }
   git -C "$K" rm -rq packages/gone
   echo y > "$K/README.md"
   commit change
-  ANFS_TABLE=tsv run changed anfs/kernel base..main
+  _ANFS_TABLE=tsv run changed anfs/kernel base..main
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = $'anfs/anfsd\tby hand\tit restarts the bus' ]
   [ "${lines[1]}" = $'anfs/gone\tgone\tmain has no packages/gone/package.yml' ]
@@ -125,10 +125,10 @@ commit() { git -C "$K" add -A && git -C "$K" commit -qm "$1"; }
   echo 2 > "$T/wt/packages/pcm/home/f"
   git -C "$T/wt" commit -qam job
   mkdir -p "$T/wt/packages/pcm/sub"
-  ANFS_TABLE=tsv run changed "$T/wt/packages/pcm/sub" main..HEAD
+  _ANFS_TABLE=tsv run changed "$T/wt/packages/pcm/sub" main..HEAD
   [ "$status" -eq 0 ]
   [ "$output" = $'anfs/pcm\tinstall\t-' ]
-  ANFS_TABLE=tsv run changed "$T/wt" main...job
+  _ANFS_TABLE=tsv run changed "$T/wt" main...job
   [ "$output" = $'anfs/pcm\tinstall\t-' ]
 }
 
@@ -141,21 +141,21 @@ commit() { git -C "$K" add -A && git -C "$K" commit -qm "$1"; }
   git -C "$K" checkout -q main
   echo 2 > "$K/packages/anfsd/home/f"
   commit main
-  ANFS_TABLE=aligned run changed anfs/kernel main..job
+  _ANFS_TABLE=aligned run changed anfs/kernel main..job
   [ "$status" -eq 0 ]
   [[ "$output" == *"anfs/kernel main..job changes no installed package"* ]]
 }
 
 @test "diff: an organisation alone is its default source" {
-  git -C "$ANFS_SOURCES_HOME/user/anfs" init -q -b main
-  mkdir -p "$ANFS_SOURCES_HOME/user/anfs/packages/pcm"
-  echo "version: 1.0.0" > "$ANFS_SOURCES_HOME/user/anfs/packages/pcm/package.yml"
-  git -C "$ANFS_SOURCES_HOME/user/anfs" add -A
-  git -C "$ANFS_SOURCES_HOME/user/anfs" commit -qm one
-  git -C "$ANFS_SOURCES_HOME/user/anfs" commit -q --allow-empty -m two
-  echo 2 >> "$ANFS_SOURCES_HOME/user/anfs/packages/pcm/package.yml"
-  git -C "$ANFS_SOURCES_HOME/user/anfs" commit -qam three
-  ANFS_TABLE=tsv run changed user HEAD~2..HEAD
+  git -C "$_ANFS_SOURCES_DIR/user/anfs" init -q -b main
+  mkdir -p "$_ANFS_SOURCES_DIR/user/anfs/packages/pcm"
+  echo "version: 1.0.0" > "$_ANFS_SOURCES_DIR/user/anfs/packages/pcm/package.yml"
+  git -C "$_ANFS_SOURCES_DIR/user/anfs" add -A
+  git -C "$_ANFS_SOURCES_DIR/user/anfs" commit -qm one
+  git -C "$_ANFS_SOURCES_DIR/user/anfs" commit -q --allow-empty -m two
+  echo 2 >> "$_ANFS_SOURCES_DIR/user/anfs/packages/pcm/package.yml"
+  git -C "$_ANFS_SOURCES_DIR/user/anfs" commit -qam three
+  _ANFS_TABLE=tsv run changed user HEAD~2..HEAD
   [ "$status" -eq 0 ]
   [ "$output" = $'user/pcm\tinstall\t-' ]
 }
@@ -196,7 +196,7 @@ commit() { git -C "$K" add -A && git -C "$K" commit -qm "$1"; }
   [ "$(jq -c '[.[] | [.subject, .records, .versions, .was]]' <<< "$output")" = \
     '[["new",["new"],["0.1.0"],["-"]],["pcm 1.1.0",["pcm","tsm"],["1.1.0","1.0.0"],["1.0.0","1.0.0"]],["base",["anfsd","gone","pcm","tsm"],["1.0.0","1.0.0","1.0.0","1.0.0"],["-","-","-","-"]]]' ]
   # a package's own history; the README is no package's
-  ANFS_TABLE=tsv run history pcm
+  _ANFS_TABLE=tsv run history pcm
   [ "${#lines[@]}" -eq 2 ]
   [[ "${lines[0]}" == *$'\tpcm 1.1.0\tpcm\t1.1.0' ]]
 }

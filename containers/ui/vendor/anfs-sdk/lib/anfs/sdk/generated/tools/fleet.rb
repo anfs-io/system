@@ -42,7 +42,7 @@ module Anfs
         # architecture and the day it joined), into one of the organisation's
         # sources, move ~/.config/anfs/machine.yml into it as nodes/<node>/machine.yml
         # and link it back. The source: the one that has the node's entry already,
-        # else --source, else FLEET_SOURCE, else the organisation's default source
+        # else --source, else ANFS_FLEET_SOURCE, else the organisation's default source
         # (anfs). The organisation must be on this machine (anfs organization create)
         # and the source cloned. A source whose repository is public is said, and
         # asked first (-y). <node> defaults to the short host name. An entry already
@@ -54,7 +54,7 @@ module Anfs
         # Experimental: it may change or go in any release.
         #
         # @param source [String, Numeric] The organisation's source to write the entry into (default:
-        #   FLEET_SOURCE, else anfs) (LABEL)
+        #   ANFS_FLEET_SOURCE, else anfs) (LABEL)
         # @param dry_run [Boolean] Say what would be done
         # @param yes [Boolean] Write into a public repository, and keep a differing machine.yml aside, without
         #   asking

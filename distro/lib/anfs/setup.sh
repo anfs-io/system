@@ -68,10 +68,10 @@ anfs_setup_known_hosts() {
 # source (sources.sh, gitsrc_linked).
 _setup_link_source() {
   local id="$1" from dest
-  [[ -n "${ANFS_SETUP_SOURCES:-}" ]] || return 0
+  [[ -n "${_ANFS_SETUP_SOURCES:-}" ]] || return 0
   gitsrc_subdir "$id"
-  from="$ANFS_SETUP_SOURCES/$REPLY"
-  dest="$ANFS_SOURCES_HOME/$REPLY"
+  from="$_ANFS_SETUP_SOURCES/$REPLY"
+  dest="$_ANFS_SOURCES_DIR/$REPLY"
   [[ -d "$from" ]] || return 0
   if [[ -e "$dest" || -L "$dest" ]]; then
     [[ -L "$dest" && "$(readlink "$dest")" == "$from" ]] ||
@@ -83,26 +83,26 @@ _setup_link_source() {
   anfs_item "$id" linked "$from"
 }
 
-# core's source id (anfs/kernel: the tool's own organisation's), into REPLY: ANFS_CORE_DIR's path in
+# core's source id (anfs/kernel: the tool's own organisation's), into REPLY: _ANFS_CORE_DIR's path in
 # the sources' directory (paths.sh)
 _setup_core_id() {
-  REPLY="${ANFS_CORE_DIR#"$ANFS_SOURCES_HOME"/}"
+  REPLY="${_ANFS_CORE_DIR#"$_ANFS_SOURCES_DIR"/}"
 }
 
 # Every source the lists name (explicit ones too: they are cloned like the rest) that DIR has
 _setup_link_sources() {
   local id
-  [[ -n "${ANFS_SETUP_SOURCES:-}" ]] || return 0
+  [[ -n "${_ANFS_SETUP_SOURCES:-}" ]] || return 0
   while IFS= read -r id; do
     [[ -z "$id" ]] || _setup_link_source "$id"
-  done < <("$ANFS_DISTRO_BIN/anfs" source list --json </dev/null | yq -p json -o yaml -r '.[].source')
+  done < <("$_ANFS_DISTRO_BIN/anfs" source list --json </dev/null | yq -p json -o yaml -r '.[].source')
 }
 
 # The ref core follows, into REPLY: v<version> for a release anfs, empty (the default branch) for
 # a pre-release, an unknown version, or --dev
 _setup_core_ref() {
   REPLY=""
-  [[ "${ANFS_SETUP_DEV:-false}" != true ]] || return 0
+  [[ "${_ANFS_SETUP_DEV:-false}" != true ]] || return 0
   anfs_installed_version
   [[ -n "$REPLY" && "$REPLY" != *-* ]] || { REPLY=""; return 0; }
   REPLY="v${REPLY#v}"
@@ -110,7 +110,7 @@ _setup_core_ref() {
 
 # 2. core: linked (--sources), cloned at its ref, or there already
 _setup_core() {
-  local dir="$ANFS_CORE_DIR" ref id
+  local dir="$_ANFS_CORE_DIR" ref id
   _setup_core_id; id="$REPLY"
   mkdir -p "${dir%/*}" "$ANFS_CONFIG_HOME"
   _setup_link_source "$id"
@@ -123,7 +123,7 @@ _setup_core() {
   fi
   # a release's packages are its own: core follows the tag (source pull keeps it there)
   if [[ -n "$ref" && ! -L "$dir" ]]; then
-    "$ANFS_DISTRO_BIN/anfs" source update "$id" "ref=$ref" </dev/null >/dev/null ||
+    "$_ANFS_DISTRO_BIN/anfs" source update "$id" "ref=$ref" </dev/null >/dev/null ||
       anfs_warn "could not set core's ref to $ref (anfs source update $id ref=$ref)"
   fi
 }
@@ -135,7 +135,7 @@ _setup_core() {
 # setting) is installed (_setup_root_save)
 _setup_root() {
   ANFS_SETUP_ROOT_NEW=false
-  [[ -z "${ANFS_PACKAGE_ROOT_GIVEN:-}" ]] || return 0
+  [[ -z "${_ANFS_PACKAGE_ROOT_GIVEN:-}" ]] || return 0
   # what ppm installed into the home (lib/ppm/installed.sh: the home's records, not a root's)
   declare -F ppm_installed >/dev/null || source "${BASH_SOURCE[0]%/*}/../ppm/installed.sh"
   ANFS_PACKAGE_ROOT="$HOME" ppm_installed_names
@@ -153,14 +153,14 @@ _setup_root_save() {
   [[ "$v" != "$HOME"/* ]] || v="~/${v#"$HOME"/}"
   # (its warning that the environment, this run's export, wins is no news here)
   local err
-  err=$("$ANFS_DISTRO_BIN/anfs" config set "ANFS_PACKAGE_ROOT=$v" 2>&1 </dev/null >/dev/null) ||
+  err=$("$_ANFS_DISTRO_BIN/anfs" config set "ANFS_PACKAGE_ROOT=$v" 2>&1 </dev/null >/dev/null) ||
     anfs_die "could not set ANFS_PACKAGE_ROOT (anfs config set ANFS_PACKAGE_ROOT=$v): $err"
   anfs_item packages root "$(anfs_display "$ANFS_PACKAGE_ROOT")"
 }
 
 # 3. core's base packages, through the installer beside this anfs
 _setup_base() {
-  PPM_PULL=off "$ANFS_DISTRO_BIN/ppm" install -y anfs/ppm anfs/core </dev/null ||
+  _PPM_PULL=off "$_ANFS_DISTRO_BIN/ppm" install -y anfs/ppm anfs/core </dev/null ||
     anfs_die "installing core's base packages failed (ppm install anfs/ppm anfs/core)"
 }
 
@@ -168,13 +168,13 @@ _setup_base() {
 # layer of core's package, when it has one (<org>/core: your anfs.env)
 _setup_repo() {
   local url="$1" as="${2:-}" org name
-  org=$("$ANFS_DISTRO_BIN/anfs" organization __own "$url" ${as:+"$as"} </dev/null) || anfs_die "could not add $url as your repo"
+  org=$("$_ANFS_DISTRO_BIN/anfs" organization __own "$url" ${as:+"$as"} </dev/null) || anfs_die "could not add $url as your repo"
   gitsrc_dir_reply "$org/anfs"
   anfs_own_layer "$REPLY" || return 0
   name="$REPLY"
   # your own layer is your home's, whatever the package root (a later step's personal package
   # manager installs the rest of it): its anfs.env is where anfs reads it
-  ANFS_PACKAGE_ROOT="$HOME" "$ANFS_DISTRO_BIN/ppm" install -y -f -s "$org/$name" </dev/null ||
+  ANFS_PACKAGE_ROOT="$HOME" "$_ANFS_DISTRO_BIN/ppm" install -y -f -s "$org/$name" </dev/null ||
     anfs_die "installing $org/$name failed"
 }
 
@@ -183,10 +183,10 @@ _setup_repo() {
 # anfs-fleet: the doors; anfs-core alone is the third) puts its setup file in <prefix>/share/anfs/setup.d/<layer>.yml,
 # beside the bin/ and lib/ of anfs-core's (Homebrew links them into its prefix); a checkout's distro/share/anfs/setup.d has
 # every layer's. A file says what setup installs for the layer: stacks: (stm install, in order)
-# and packages: (ppm install). ANFS_SETUP_LAYERS names another directory. Into SETUP_STACKS and
+# and packages: (ppm install). _ANFS_SETUP_LAYERS names another directory. Into SETUP_STACKS and
 # SETUP_PACKAGES, the files in name order; none (anfs-core alone): both empty
 _setup_layers() {
-  local dir="${ANFS_SETUP_LAYERS:-${ANFS_DISTRO_BIN%/bin}/share/anfs/setup.d}" f out kind name
+  local dir="${_ANFS_SETUP_LAYERS:-${_ANFS_DISTRO_BIN%/bin}/share/anfs/setup.d}" f out kind name
   SETUP_STACKS=() SETUP_PACKAGES=()
   [[ -d "$dir" ]] || return 0
   for f in "$dir"/*.yml; do
@@ -205,16 +205,16 @@ _setup_toolkit() {
   local rc=0 pkg stack
   _setup_layers
   for stack in "${SETUP_STACKS[@]}"; do
-    "$ANFS_DISTRO_BIN/stm" install "$stack" -y </dev/null || rc=$?
+    "$_ANFS_DISTRO_BIN/stm" install "$stack" -y </dev/null || rc=$?
     if (( rc == 77 )); then
       anfs_warn "the toolkit needs sudo for a step (said above): once an admin has done it, or in a terminal, run anfs setup again"
       exit 77
     fi
     (( rc == 0 )) || exit "$rc"
   done
-  "$ANFS_DISTRO_BIN/ppm" __tidy </dev/null || anfs_warn "clearing what an old install left failed: run ppm upgrade"
+  "$_ANFS_DISTRO_BIN/ppm" __tidy </dev/null || anfs_warn "clearing what an old install left failed: run ppm upgrade"
   for pkg in "${SETUP_PACKAGES[@]}" "$@"; do
-    "$ANFS_DISTRO_BIN/ppm" install -y "$pkg" </dev/null || rc=1
+    "$_ANFS_DISTRO_BIN/ppm" install -y "$pkg" </dev/null || rc=1
   done
   return "$rc"
 }
@@ -222,15 +222,15 @@ _setup_toolkit() {
 # 7. --dev: this machine runs core's checkout (the source anfs/kernel): its commands on ~/.local/bin and
 # its library as ANFS_LIB, for the services too
 _setup_dev() {
-  local core="$ANFS_CORE_DIR" t
+  local core="$_ANFS_CORE_DIR" t
   [[ -x "$core/distro/bin/anfs" ]] || anfs_die "--dev: $(anfs_display "$core") has no distro/bin/anfs"
-  mkdir -p "$ANFS_BIN_DIR"
+  mkdir -p "$_ANFS_BIN_DIR"
   for t in anfs ppm stm; do
-    ln -sfn "$core/distro/bin/$t" "$ANFS_BIN_DIR/$t"
+    ln -sfn "$core/distro/bin/$t" "$_ANFS_BIN_DIR/$t"
   done
   "$core/distro/bin/anfs" config set "ANFS_LIB=$core/distro/lib/anfs" </dev/null >/dev/null ||
     anfs_die "--dev: could not set ANFS_LIB (anfs config set ANFS_LIB=$core/distro/lib/anfs)"
-  anfs_item dev linked "$(anfs_display "$ANFS_BIN_DIR")/{anfs,ppm} and ANFS_LIB: $(anfs_display "$core/distro")"
+  anfs_item dev linked "$(anfs_display "$_ANFS_BIN_DIR")/{anfs,ppm} and ANFS_LIB: $(anfs_display "$core/distro")"
 }
 
 # The login shell's name (zsh, bash, ...), for the line setup prints
@@ -247,16 +247,16 @@ _setup_login_shell() {
 
 # anfs setup [--base] [--dev] [--sources DIR] [--repo URL [--as NAME]] [package...]
 anfs_setup() {
-  local base="${ANFS_SETUP_BASE:-false}" repo="${ANFS_SETUP_REPO:-}" as="${ANFS_SETUP_AS:-}"
+  local base="${_ANFS_SETUP_BASE:-false}" repo="${_ANFS_SETUP_REPO:-}" as="${_ANFS_SETUP_AS:-}"
   [[ -z "$as" || -n "$repo" ]] || cli_usage_err "--as names --repo's organisation: give --repo too"
-  if [[ -n "${ANFS_SETUP_SOURCES:-}" ]]; then
-    [[ -d "$ANFS_SETUP_SOURCES" ]] || cli_usage_err "--sources: $ANFS_SETUP_SOURCES is not a directory"
-    ANFS_SETUP_SOURCES="$(cd "$ANFS_SETUP_SOURCES" && pwd)"
+  if [[ -n "${_ANFS_SETUP_SOURCES:-}" ]]; then
+    [[ -d "$_ANFS_SETUP_SOURCES" ]] || cli_usage_err "--sources: $_ANFS_SETUP_SOURCES is not a directory"
+    _ANFS_SETUP_SOURCES="$(cd "$_ANFS_SETUP_SOURCES" && pwd)"
   fi
   command -v yq >/dev/null 2>&1 || anfs_die "anfs needs yq on PATH (install.sh, or brew install yq)"
   # the tools the packages put in ~/.local/bin run from the hooks (psm's sync, ...): on PATH for
   # this run, as a new shell has it (anfs shell init)
-  case ":$PATH:" in *":$ANFS_BIN_DIR:"*) ;; *) export PATH="$ANFS_BIN_DIR:$PATH" ;; esac
+  case ":$PATH:" in *":$_ANFS_BIN_DIR:"*) ;; *) export PATH="$_ANFS_BIN_DIR:$PATH" ;; esac
   # (and the package root's, once it is chosen: ppm puts it on its own runs' PATH)
   _setup_root
   _setup_core
@@ -270,10 +270,10 @@ anfs_setup() {
       _setup_repo "$repo" "$as"
       _setup_link_sources
     fi
-    "$ANFS_DISTRO_BIN/anfs" source pull </dev/null || anfs_warn "anfs source pull skipped or failed for one or more sources"
+    "$_ANFS_DISTRO_BIN/anfs" source pull </dev/null || anfs_warn "anfs source pull skipped or failed for one or more sources"
     _setup_toolkit "$@"
   fi
-  [[ "${ANFS_SETUP_DEV:-false}" != true ]] || _setup_dev
+  [[ "${_ANFS_SETUP_DEV:-false}" != true ]] || _setup_dev
   _setup_login_shell
   case "$REPLY" in zsh|bash) ;; *) REPLY="<zsh|bash>" ;; esac
   anfs_summary "anfs is set up. Your shell's config is yours: nothing was written into it"

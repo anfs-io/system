@@ -32,9 +32,9 @@ organisation's `.anfs` (`anfs organization create <name> [<origin>]`).
 A container's data on a host is in the organisation that runs it (anfs-384f5), this host's own for
 what `pcm up` starts here: `~/.local/share/anfs/organizations/<org>/containers/<name>/`, its
 `state.yml` naming the definition it runs (`definition: anfs/postgres`) and `volumes/<name>/`,
-what the definition's `${PCM_VOLUMES_HOME}/<name>` names (a service's run sets `PCM_VOLUMES_HOME` to
+what the definition's `${ANFS_PCM_VOLUMES_DIR}/<name>` names (a service's run sets `ANFS_PCM_VOLUMES_DIR` to
 its own `volumes/`). One organisation runs a shared service (postgres, valkey) and the others name
-it by its address. The setting `PCM_VOLUMES_HOME` puts every container's in one tree instead.
+it by its address. The setting `ANFS_PCM_VOLUMES_DIR` puts every container's in one tree instead.
 
 ## Local overrides
 
@@ -99,9 +99,9 @@ pcm unbind postgres --as partitia/shop database=shop
 ```
 
 `bind` starts the service if it is not running (with what it depends on, as `pcm up` does)
-and waits until it is healthy (`PCM_HEALTH_TIMEOUT`). Then it runs the hook the way `up` runs it for
-a dependent: from the resource's directory under varlock, with `PCM_SERVICE`, `PCM_PROJECT` and
-`PCM_DEPENDENT` (the `--as` name, `external` by default). The `key=value` args are passed as the
+and waits until it is healthy (`ANFS_PCM_HEALTH_TIMEOUT`). Then it runs the hook the way `up` runs it for
+a dependent: from the resource's directory under varlock, with `ANFS_PCM_SERVICE`, `ANFS_PCM_PROJECT` and
+`ANFS_PCM_DEPENDENT` (the `--as` name, `external` by default). The `key=value` args are passed as the
 hook's arguments, just as a dependent's `depends_on` settings are. stdout is only the hook's
 `KEY=VALUE` lines, and messages go to stderr. The values are secrets: pcm logs only their names. The
 args are part of the command line, which the anfs logs records, so they are settings, not secrets.

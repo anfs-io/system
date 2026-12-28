@@ -5,8 +5,8 @@
 setup() {
   LIBDIR="$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
   T=$(mkdir -p "$BATS_TEST_TMPDIR/home" && cd -P "$BATS_TEST_TMPDIR/home" && pwd -P)
-  export ANFS_SOURCES_HOME="$T/.local/share/anfs/sources"
-  FROM="$ANFS_SOURCES_HOME/core/anfs/packages/tool/home"
+  export _ANFS_SOURCES_DIR="$T/.local/share/anfs/sources"
+  FROM="$_ANFS_SOURCES_DIR/core/anfs/packages/tool/home"
   LIST="$BATS_TEST_TMPDIR/list"
   SKIP="$BATS_TEST_TMPDIR/skip"
   mkdir -p "$FROM/.config/tool"

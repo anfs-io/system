@@ -6,8 +6,8 @@
 # it). Nothing reaches the person's home, wsm, ppm or the network.
 # Run: bats packages/core/tests/path.bats
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL AI_AGENT $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR AI_AGENT $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
 
 bats_require_minimum_version 1.5.0
 
@@ -24,12 +24,12 @@ setup() {
   mkdir -p "$HOME/.config/anfs" "$HOME/.local/bin" "$tools"
   for t in bash git yq jq; do ln -s "$(command -v "$t")" "$tools/$t"; done
   export PATH="$tools:/usr/bin:/bin:/usr/sbin:/sbin"
-  unset ANFS_JSON COLUMNS ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_STATE_HOME ANFS_CACHE_HOME ANFS_SOURCES_HOME
-  unset $(compgen -v | grep -E '^ANFS_[A-Z]+_[A-Z]+_HOME$') PCM_CONFIG_HOME PCM_DATA_HOME PCM_STATE_HOME PCM_CACHE_HOME
+  unset ANFS_JSON COLUMNS ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_STATE_HOME ANFS_CACHE_HOME _ANFS_SOURCES_DIR
+  unset $(compgen -v | grep -E '^ANFS_[A-Z]+_[A-Z]+_HOME$') ANFS_PCM_CONFIG_HOME ANFS_PCM_DATA_HOME ANFS_PCM_STATE_HOME ANFS_PCM_CACHE_HOME
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$HOME/.local/state"
   export XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run"
   mkdir -p -m 700 "$XDG_RUNTIME_DIR"
-  export ANFS_LOG=off ANFS_EVENT_LOG=off ANFS_TABLE=tsv ANFS_MACHINE_DEFAULT= GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+  export ANFS_LOG=off ANFS_EVENT_LOG=off _ANFS_TABLE=tsv _ANFS_MACHINE_DEFAULT= GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
   D="$HOME/.local/share/anfs"
   MY="$HOME/.config/anfs/machine.yml"
@@ -47,9 +47,9 @@ in_paths() { run "$BASH" -c 'set -euo pipefail; source "$1/paths.sh"; eval "$2"'
 
 @test "paths.sh: the sources home, a space's and a job's directory, and a tool's four come from the register" {
   mkdir -p "$D/organizations/acme/jobs/navy"
-  in_paths 'echo "$ANFS_SOURCES_HOME"; anfs_space_dir acme/web; echo "$REPLY"; anfs_space_dir acme; echo "$REPLY"
+  in_paths 'echo "$_ANFS_SOURCES_DIR"; anfs_space_dir acme/web; echo "$REPLY"; anfs_space_dir acme; echo "$REPLY"
     anfs_job_dir navy; echo "$REPLY"; anfs_job_org navy; echo "$REPLY"; anfs_job_dir nope || echo "none $REPLY"
-    anfs_tool_paths pcm; echo "$PCM_CONFIG_HOME $PCM_DATA_HOME $PCM_STATE_HOME $PCM_CACHE_HOME"'
+    anfs_tool_paths pcm; echo "$ANFS_PCM_CONFIG_HOME $ANFS_PCM_DATA_HOME $ANFS_PCM_STATE_HOME $ANFS_PCM_CACHE_HOME"'
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "$D/sources" ]
   [ "${lines[1]}" = "$D/organizations/acme/spaces/web" ]
@@ -59,7 +59,7 @@ in_paths() { run "$BASH" -c 'set -euo pipefail; source "$1/paths.sh"; eval "$2"'
   [ "${lines[5]}" = "none $D/organizations" ]
   [ "${lines[6]}" = "$HOME/.config/anfs/tools/pcm $D/tools/pcm $HOME/.local/state/anfs/tools/pcm $HOME/.cache/anfs/tools/pcm" ]
   # <TOOL>_*_HOME stay as the environment's overrides
-  PCM_DATA_HOME="$T/elsewhere" in_paths 'anfs_tool_paths pcm; echo "$PCM_DATA_HOME"'
+  ANFS_PCM_DATA_HOME="$T/elsewhere" in_paths 'anfs_tool_paths pcm; echo "$ANFS_PCM_DATA_HOME"'
   [ "$output" = "$T/elsewhere" ]
 }
 
@@ -79,7 +79,7 @@ in_paths() { run "$BASH" -c 'set -euo pipefail; source "$1/paths.sh"; eval "$2"'
 
 @test "precedence: the environment, then machine.yml's paths:, then the register; each says its layer" {
   printf 'organizations: {}\npaths:\n  data.organizations: ~/fast/orgs   # moved\n  data.tools: "%s/t d"\nupdates: {}\n' "$T" > "$MY"
-  in_paths 'anfs_root data.organizations; echo "$REPLY $ANFS_ROOT_LAYER"; anfs_tool_paths pcm; echo "$PCM_DATA_HOME"
+  in_paths 'anfs_root data.organizations; echo "$REPLY $ANFS_ROOT_LAYER"; anfs_tool_paths pcm; echo "$ANFS_PCM_DATA_HOME"
     anfs_root data.sources; echo "$REPLY $ANFS_ROOT_LAYER"; anfs_space_dir a/b; echo "$REPLY"'
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "$HOME/fast/orgs machine" ]
@@ -144,7 +144,7 @@ in_paths() { run "$BASH" -c 'set -euo pipefail; source "$1/paths.sh"; eval "$2"'
   [[ "$output" == *"$(printf 'vm\tdata\tdata.organizations\tregister\t~/.local/share/anfs/organizations/<org>/jobs/<job>/machines/<name>')"* ]]
   [[ "$output" == *"$(printf 'scratch\tcache\tcache.scratch\tmachine\t%s/s/<name>' "$T")"* ]]
   [[ "$output" == *"$(printf 'image\tcache\tcache.images\tregister\t~/.cache/anfs/images/<org>/<name>/<arch>')"* ]]
-  ANFS_TABLE= run "$ANFS" path ls --json </dev/null
+  _ANFS_TABLE= run "$ANFS" path ls --json </dev/null
   [ "$(jq -r '.[] | select(.root == "data.organizations" and .activity == "job") | [.dir, .env, .template] | join(" ")' <<< "$output")" = \
     "$D/organizations ANFS_DATA_ORGANIZATIONS_HOME organizations/<org>/jobs/<job>" ]
 }

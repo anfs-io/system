@@ -4,7 +4,7 @@
 #
 #   bats packages/tsm/tests/tsm.bats
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
 
 setup() {
   PKG="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
@@ -20,9 +20,9 @@ setup() {
   export HOME=$(cd "$TMP/home" && pwd -P)
   export XDG_CONFIG_HOME="$TMP/config"
   export XDG_CACHE_HOME="$TMP/cache"
-  unset TSM_CONFIG_HOME TSM_DATA_HOME TSM_STATE_HOME TSM_CACHE_HOME TSM_TAILSCALE_HOME TSM_CONFIG TSM_CACHE
-  unset TSM_AUTHKEY_MODE TSM_AUTOJOIN TSM_IN_SECRETS TSM_SECRETS_CMD TSM_SECRETS_FILES TSM_SECRETS_DIR
-  export TSM_LIB="$PKG/home/.local/lib/tsm"
+  unset ANFS_TSM_CONFIG_HOME ANFS_TSM_DATA_HOME ANFS_TSM_STATE_HOME ANFS_TSM_CACHE_HOME ANFS_TSM_TAILSCALE_DIR _TSM_CONFIG _TSM_CACHE
+  unset ANFS_TSM_AUTHKEY_MODE ANFS_TSM_AUTOJOIN _TSM_IN_SECRETS ANFS_TSM_SECRETS_CMD ANFS_TSM_SECRETS_FILES _TSM_SECRETS_DIR
+  export ANFS_TSM_LIB_HOME="$PKG/home/.local/lib/tsm"
   export ANFS_LOG=off   # no log file from tests (lib/anfs/log.sh)
   mkdir -p "$XDG_CONFIG_HOME/tailscale" "$TMP/bin"
 
@@ -256,7 +256,7 @@ EOF
 
 @test "linux, not root, no operator: join, installation validate and show say so up front" {
   stub_up
-  export TSM_PLATFORM=linux
+  export _TSM_PLATFORM=linux
   ack
   rm -f "$TMP/argv.log"
   run "$TSM" join --yes
@@ -277,7 +277,7 @@ EOF
 
 @test "linux, the daemon's operator: join goes ahead with no sudo, the key over the fd" {
   stub_up
-  export TSM_PLATFORM=linux STUB_OPERATOR="$(id -un)"
+  export _TSM_PLATFORM=linux STUB_OPERATOR="$(id -un)"
   ack
   rm -f "$TMP/argv.log"
   run "$TSM" join --yes
@@ -427,7 +427,7 @@ EOF
 }
 
 @test "installation validate: the config, the credential, the tags and the operator, as rows" {
-  ANFS_TABLE=tsv run "$TSM" installation validate -a
+  _ANFS_TABLE=tsv run "$TSM" installation validate -a
   [[ "$output" == *"config"$'\t'"ok"* ]] || { echo "$output"; false; }
   [[ "$output" == *"TS_AUTHKEY"$'\t'"credential"* ]]
   [[ "$output" == *"tags"$'\t'"ok"$'\t'"tag:server"* ]]
@@ -472,23 +472,23 @@ EOF
 
 # --- settings and directories ----------------------------------------------
 
-@test "the tailnet config is under TSM_TAILSCALE_HOME; tsm's own cache under ~/.cache/anfs/tools/tsm" {
+@test "the tailnet config is under ANFS_TSM_TAILSCALE_DIR; tsm's own cache under ~/.cache/anfs/tools/tsm" {
   run "$TSM" show
   [[ "$output" == *"Config: $(disp "$XDG_CONFIG_HOME")/tailscale/config.yml"* ]]
   [[ "$output" == *"Cache: $(disp "$XDG_CACHE_HOME")/anfs/tools/tsm"* ]]
   mkdir -p "$TMP/elsewhere"
   write_config other
   mv "$XDG_CONFIG_HOME/tailscale/config.yml" "$TMP/elsewhere/config.yml"
-  TSM_TAILSCALE_HOME="$TMP/elsewhere" run "$TSM" render
+  ANFS_TSM_TAILSCALE_DIR="$TMP/elsewhere" run "$TSM" render
   [ "$status" -eq 0 ]
   [[ "$output" == *"other"* ]]
 }
 
-@test "TSM_CONFIG_HOME is tsm's own: tsm.local.env there sets TSM_AUTHKEY_MODE" {
+@test "ANFS_TSM_CONFIG_HOME is tsm's own: tsm.local.env there sets ANFS_TSM_AUTHKEY_MODE" {
   mkdir -p "$XDG_CONFIG_HOME/anfs/tools/tsm"
-  printf 'TSM_AUTHKEY_MODE=argv\n' > "$XDG_CONFIG_HOME/anfs/tools/tsm/tsm.local.env"
+  printf 'ANFS_TSM_AUTHKEY_MODE=argv\n' > "$XDG_CONFIG_HOME/anfs/tools/tsm/tsm.local.env"
   run "$TSM" show
-  [[ "$output" == *"Key handoff: argv (forced by TSM_AUTHKEY_MODE)"* ]]
+  [[ "$output" == *"Key handoff: argv (forced by ANFS_TSM_AUTHKEY_MODE)"* ]]
   rm "$XDG_CONFIG_HOME/anfs/tools/tsm/tsm.local.env"
   run "$TSM" show
   [[ "$output" == *"(probed)"* ]]
@@ -504,7 +504,7 @@ hook() {
     post_install' _ "$PKG/install.sh"
 }
 
-@test "the install hook joins only when tsm.local.env says TSM_AUTOJOIN" {
+@test "the install hook joins only when tsm.local.env says ANFS_TSM_AUTOJOIN" {
   mkdir -p "$HOME/.local/bin" "$XDG_CONFIG_HOME/anfs/tools/tsm"
   printf '#!/bin/sh\necho "tsm $*" >> "%s/tsm.log"\n' "$TMP" > "$HOME/.local/bin/tsm"
   chmod +x "$HOME/.local/bin/tsm"
@@ -512,7 +512,7 @@ hook() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"add to ~/.config/anfs/tools/tsm/tsm.local.env"* ]]
   [ ! -e "$TMP/tsm.log" ]
-  printf 'TSM_AUTOJOIN=true\n' > "$XDG_CONFIG_HOME/anfs/tools/tsm/tsm.local.env"
+  printf 'ANFS_TSM_AUTOJOIN=true\n' > "$XDG_CONFIG_HOME/anfs/tools/tsm/tsm.local.env"
   run hook
   [ "$status" -eq 0 ]
   [ "$(cat "$TMP/tsm.log")" = "tsm join --yes" ]
@@ -524,11 +524,11 @@ hook() {
   cp "$BATS_TEST_DIRNAME/../home/.config/anfs/tools/tsm/tsm.env" "$XDG_CONFIG_HOME/anfs/tools/tsm/"
   run "$TSM" config list
   [ "$status" -eq 0 ]
-  [[ "$output" == *"TSM_AUTHKEY_MODE"$'\t'"-"$'\t'"default"* ]]
-  run "$TSM" config set TSM_AUTHKEY_MODE=argv
+  [[ "$output" == *"ANFS_TSM_AUTHKEY_MODE"$'\t'"-"$'\t'"default"* ]]
+  run "$TSM" config set ANFS_TSM_AUTHKEY_MODE=argv
   [ "$status" -eq 0 ]
-  grep -qx "TSM_AUTHKEY_MODE=argv" "$XDG_CONFIG_HOME/anfs/tools/tsm/tsm.local.env"
-  run "$TSM" config show TSM_AUTHKEY_MODE
+  grep -qx "ANFS_TSM_AUTHKEY_MODE=argv" "$XDG_CONFIG_HOME/anfs/tools/tsm/tsm.local.env"
+  run "$TSM" config show ANFS_TSM_AUTHKEY_MODE
   [ "$output" = "argv" ]
 }
 
@@ -716,7 +716,7 @@ EOF2
   chmod +x "$TMP/bin/stat" "$TMP/bin/sudo"
   printf '/run/grafana/grafana.sock\tsocket\troot\n/run/open.sock\tsocket\n/run/link.sock\tsymbolic link\n/run/file\tregular file\n' > "$TMP/stat.map"
   printf '443:\n  /: http://127.0.0.1:9292\n  /grafana: unix:/run/grafana/grafana.sock\n' > "$XDG_CONFIG_HOME/tailscale/serve.yml"
-  export TSM_PLATFORM=linux
+  export _TSM_PLATFORM=linux
 }
 
 @test "serve apply, linux: a unix: socket is checked as root and served with sudo, named" {
@@ -787,7 +787,7 @@ EOF2
 
 @test "serve apply, macOS: a unix: target is refused with the reason, nothing run" {
   stub_unix
-  export TSM_PLATFORM=darwin
+  export _TSM_PLATFORM=darwin
   run "$TSM" serve apply </dev/null
   [ "$status" -ne 0 ]
   [[ "$output" == *"unix:/run/grafana/grafana.sock: refused on macOS: tailscale serve cannot reach a socket inside the podman machine"* ]]
@@ -819,7 +819,7 @@ EOF2
   [ "$("$TSM" __schema | yq -p json -o json -I0 '[.methods[] | select(.["x-anfs-grant"] == "read") | .name]')" = '["tsm.node.status","tsm.serve.list","tsm.node.show","tsm.config.list","tsm.config.show","tsm.git.history.list","tsm.git.history.show","tsm.git.diff","tsm.git.status","tsm.git.check","tsm.config.validate","tsm.installation.validate"]' ]
 }
 
-# The secrets tool (TSM_SECRETS_CMD, TSM_SECRETS_FILES): tsm names none; a host's settings do
+# The secrets tool (ANFS_TSM_SECRETS_CMD, ANFS_TSM_SECRETS_FILES): tsm names none; a host's settings do
 vault_stub() {
   cat > "$TMP/bin/vault" <<STUB
 #!/usr/bin/env bash
@@ -838,14 +838,14 @@ STUB
   [ "$status" -eq 0 ]
   [[ "$output" == *"none set"* ]]
   run "$TSM" installation validate
-  [[ "$output" == *"no secrets tool (TSM_SECRETS_CMD)"* ]]
+  [[ "$output" == *"no secrets tool (ANFS_TSM_SECRETS_CMD)"* ]]
 }
 
-@test "TSM_SECRETS_CMD and a TSM_SECRETS_FILES file beside the config: tsm re-execs itself under the tool's exec, once" {
+@test "ANFS_TSM_SECRETS_CMD and a ANFS_TSM_SECRETS_FILES file beside the config: tsm re-execs itself under the tool's exec, once" {
   vault_stub
   unset TS_AUTHKEY
   : > "$XDG_CONFIG_HOME/tailscale/secrets.toml"
-  export TSM_SECRETS_CMD=vault TSM_SECRETS_FILES="x.toml secrets.toml"
+  export ANFS_TSM_SECRETS_CMD=vault ANFS_TSM_SECRETS_FILES="x.toml secrets.toml"
   run "$TSM" show
   [ "$status" -eq 0 ]
   grep -q 'vault exec -- .*/tsm show' "$TMP/vault.log" || { cat "$TMP/vault.log"; false; }
@@ -853,10 +853,10 @@ STUB
   [[ "$output" == *"vault"*"config in"* ]]
 }
 
-@test "TSM_SECRETS_CMD without a file of TSM_SECRETS_FILES: no re-exec; the key is asked of the tool's get" {
+@test "ANFS_TSM_SECRETS_CMD without a file of ANFS_TSM_SECRETS_FILES: no re-exec; the key is asked of the tool's get" {
   vault_stub
   unset TS_AUTHKEY
-  export TSM_SECRETS_CMD=vault TSM_SECRETS_FILES="secrets.toml"
+  export ANFS_TSM_SECRETS_CMD=vault ANFS_TSM_SECRETS_FILES="secrets.toml"
   run "$TSM" installation validate -a
   ! grep -q '^vault exec' "$TMP/vault.log"
   grep -qx 'vault get TS_AUTHKEY' "$TMP/vault.log"

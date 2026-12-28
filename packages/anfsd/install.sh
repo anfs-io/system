@@ -2,7 +2,7 @@
 #
 # anfs/anfsd's hooks: anfsd, the anfs daemon (anfs-io/runtime; anfs/nats's lib/anfs.d/nats/bus.sh). post_install
 # fetches the pinned release (pins.yml, lib/anfs/pins.sh) into ~/.local/share/anfs/tools/anfsd/<version>/ and
-# links it from ~/.local/bin; ANFSD_BIN (anfsd.local.env) runs one built from source instead, and
+# links it from ~/.local/bin; ANFS_ANFSD_BIN (anfsd.local.env) runs one built from source instead, and
 # is enough while no release is pinned. Then the service is written and loaded (io.anfs.anfsd,
 # anfsd.service: after NATS, KillMode=process). post_remove unloads and deletes it and the link;
 # ~/.local/state/anfs/tools/anfsd (the cursors) stays.
@@ -21,7 +21,7 @@
 _anfsd_pkg() {
   local here lib f
   here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-  lib="$ANFS_LIB_DIR"
+  lib="$_ANFS_LIB_DIR"
   for f in paths service pins rpc; do
     # shellcheck source=/dev/null
     source "$lib/$f.sh"
@@ -37,21 +37,21 @@ _anfsd_pkg() {
   ANFSD_PKG_DIR="$here"
   anfs_bus_paths
   # anfsd's log is in its own state (nats's bus.sh gives the unit's shape)
-  ANFS_BUS_SVC_ANFSD[log]="$ANFSD_STATE_HOME/anfsd.log"
+  ANFS_BUS_SVC_ANFSD[log]="$ANFS_ANFSD_STATE_HOME/anfsd.log"
 }
 
 # Resident when this anfsd serves the API (`anfsd rpc check`: "anfsd rpc: on"; an older one, or
-# ANFSD_RPC=off, says otherwise): the marker, then anfs/core's socket for it; else the marker goes
+# ANFS_ANFSD_RPC=off, says otherwise): the marker, then anfs/core's socket for it; else the marker goes
 # and anfs rpc's own socket is put back (when it was resident)
 _anfsd_rpc_resident() {
   local was=false
   anfs_rpc_resident && was=true
   if anfs_bus_anfsd_bin && [[ "$("$REPLY" rpc check 2>/dev/null </dev/null)" == "anfsd rpc: on" ]]; then
-    mkdir -p "$ANFS_RPC_HOME"
-    : > "$ANFS_RPC_HOME/resident"
+    mkdir -p "$_ANFS_RPC_DIR"
+    : > "$_ANFS_RPC_DIR/resident"
     anfs_rpc_socket_install
   elif $was; then
-    rm -f "$ANFS_RPC_HOME/resident"
+    rm -f "$_ANFS_RPC_DIR/resident"
     anfs_rpc_socket_install
   fi
 }
@@ -93,34 +93,34 @@ anfsd_ppm_changed() {
 
 post_install() {
   _anfsd_pkg
-  anfs_callback_register ppm "$PPM_CURRENT_PACKAGE" anfsd_ppm_changed
+  anfs_callback_register ppm "$_PPM_CURRENT_PACKAGE" anfsd_ppm_changed
   if anfs_pin_fetch "$ANFSD_PKG_DIR/pins.yml" anfsd anfsd; then
     anfs_pin_link "$REPLY" anfsd || { ppm_fail "$PIN_ERR"; return; }
-  elif [[ -n "${ANFSD_BIN:-}" ]]; then
-    user_message "No anfsd release installed ($PIN_ERR); the service runs ANFSD_BIN=$ANFSD_BIN"
+  elif [[ -n "${ANFS_ANFSD_BIN:-}" ]]; then
+    user_message "No anfsd release installed ($PIN_ERR); the service runs ANFS_ANFSD_BIN=$ANFS_ANFSD_BIN"
   else
-    ppm_fail "$PIN_ERR; or build anfsd from source and set ANFSD_BIN in ~/.config/anfs/tools/anfsd/anfsd.local.env (anfs/anfsd's README)"
+    ppm_fail "$PIN_ERR; or build anfsd from source and set ANFS_ANFSD_BIN in ~/.config/anfs/tools/anfsd/anfsd.local.env (anfs/anfsd's README)"
     return
   fi
   _anfsd_rpc_resident
-  mkdir -p -- "$ANFSD_STATE_HOME"
-  chmod 700 "$ANFSD_STATE_HOME"
+  mkdir -p -- "$ANFS_ANFSD_STATE_HOME"
+  chmod 700 "$ANFS_ANFSD_STATE_HOME"
   if ! anfs_bus_anfsd_unit; then
-    ppm_fail "ANFSD_BIN=$ANFSD_BIN is not an executable file"
+    ppm_fail "ANFS_ANFSD_BIN=$ANFS_ANFSD_BIN is not an executable file"
     return
   fi
   anfs_service_load ANFS_BUS_SVC_ANFSD || { ppm_fail "anfsd's service anfsd.service is not running (above): the install is not done; ppm install anfs/anfsd tries again"; return; }
   _anfsd_handlers_publish
-  user_message "anfsd ships the event log to NATS (${ANFS_BUS_ANFSD_FROM:-release}); anfs bus status"
+  user_message "anfsd ships the event log to NATS (${_ANFS_NATS_ANFSD_FROM:-release}); anfs bus status"
 }
 
 post_remove() {
   _anfsd_pkg
-  anfs_callback_unregister ppm "$PPM_CURRENT_PACKAGE"
+  anfs_callback_unregister ppm "$_PPM_CURRENT_PACKAGE"
   anfs_service_remove ANFS_BUS_SVC_ANFSD
   anfs_pin_unlink anfsd
   if anfs_rpc_resident; then
-    rm -f "$ANFS_RPC_HOME/resident"
+    rm -f "$_ANFS_RPC_DIR/resident"
     anfs_rpc_socket_install
   fi
 }

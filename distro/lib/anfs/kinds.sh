@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # anfs: the kinds register (anfs-x11ls), read. Sourced by paths.sh, and by resolve.sh and
 # sources.sh when a caller sourced them without it; nothing but functions and variables. Needs
-# nothing else: ANFS_STATE_HOME and ANFS_DISTRO_BIN when paths.sh set them, else XDG's defaults,
+# nothing else: ANFS_STATE_HOME and _ANFS_DISTRO_BIN when paths.sh set them, else XDG's defaults,
 # and ppm's library beside it for what is installed (lib/ppm/installed.sh; no package's
 # declarations without ppm).
 [[ -z "${_ANFS_KINDS_SH:-}" ]] || return 0
@@ -60,7 +60,7 @@ _ANFS_KINDS_SH=1
 #
 # Core's kinds file names only core's own kinds (packages: ppm; stacks: stm). Every other kind is
 # its tool's package's declaration (anfs-k61py, task 1: core names nothing above it).
-ANFS_KINDS_FILE="${ANFS_KINDS_FILE:-${BASH_SOURCE[0]%/*}/kinds}"
+_ANFS_KINDS_FILE="${_ANFS_KINDS_FILE:-${BASH_SOURCE[0]%/*}/kinds}"
 ANFS_KINDS=()
 declare -gA ANFS_KIND_CLASS=() ANFS_KIND_NOUN=() ANFS_KIND_TOOL=() ANFS_KIND_MANIFEST=() ANFS_KIND_FLAGS=() ANFS_KIND_PACKAGE=()
 declare -gA ANFS_KIND_SUMMARY=() ANFS_KIND_ORDER=() ANFS_KIND_STACK=() ANFS_KIND_FILES=() _ANFS_KIND_CORE=()
@@ -71,7 +71,7 @@ anfs_kinds_load() {
   [[ -z "$_ANFS_KINDS_LOADED" ]] || return 0
   _ANFS_KINDS_LOADED=1
   local cache="${ANFS_STATE_HOME:-${XDG_STATE_HOME:-$HOME/.local/state}/anfs}/kinds/declared"
-  [[ ! -f "$ANFS_KINDS_FILE" ]] || _anfs_kinds_read core < "$ANFS_KINDS_FILE"
+  [[ ! -f "$_ANFS_KINDS_FILE" ]] || _anfs_kinds_read core < "$_ANFS_KINDS_FILE"
   # ppm, asked for the declarations, loads the register too: it reads the cache as it is
   [[ -n "${_ANFS_KINDS_BUILDING:-}" ]] || _anfs_kinds_fresh "$cache" || _anfs_kinds_build "$cache" || true
   [[ ! -f "$cache" ]] || _anfs_kinds_read "" < "$cache"
@@ -260,8 +260,8 @@ _anfs_kinds_build() {
   ppm_installed_watch
   [[ -d "$REPLY" && -r "$REPLY" && -x "$REPLY" ]] || return 1
   mkdir -p "${cache%/*}" 2>/dev/null || return 1
-  [[ -x "${ANFS_DISTRO_BIN:-}/ppm" ]] || return 1
-  json=$(_ANFS_KINDS_BUILDING=1 ANFS_LOG=off ANFS_JSON= "$ANFS_DISTRO_BIN/ppm" list --meta kinds --json </dev/null 2>/dev/null) ||
+  [[ -x "${_ANFS_DISTRO_BIN:-}/ppm" ]] || return 1
+  json=$(_ANFS_KINDS_BUILDING=1 ANFS_LOG=off ANFS_JSON= "$_ANFS_DISTRO_BIN/ppm" list --meta kinds --json </dev/null 2>/dev/null) ||
     return 1
   manifests=$(ppm_installed_manifests) || return 1
   if [[ "$json" == *[![:space:]]* && "$json" != "[]" ]]; then

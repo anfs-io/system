@@ -15,7 +15,7 @@ item() { file "docs/items/$1.md" "---\ntype: item\n$2---\n\n${3:-}"; }
 
 setup() {
   wim_setup
-  export TZ=UTC DSM_NOW=1797292800   # 2026-12-15 08:00 UTC
+  export TZ=UTC _DSM_NOW=1797292800   # 2026-12-15 08:00 UTC
   repo code
   git init -q -b main "$HOME/docs"
   file docs/.anfs/store.yml 'prefix: acme\nformat: "2.6"\n'
@@ -30,7 +30,7 @@ setup() {
 }
 
 @test "create: an active item is given a word no active item has, first in alias:; a closed one's is reused; a done item none" {
-  DSM_ALIAS_TRY="falcon alpha acme-k3q7 heron" run wim create --json --kind bug 'A new one'
+  _DSM_ALIAS_TRY="falcon alpha acme-k3q7 heron" run wim create --json --kind bug 'A new one'
   [ "$status" -eq 0 ]
   f=$(jf "$output" .result.path)
   # falcon is an active item's, alpha a unit's, acme-k3q7 an id: heron, two closed items', is free
@@ -98,12 +98,12 @@ setup() {
   run wim update acme-k3q7 alias=alpha
   [ "$status" -eq 73 ]
   # acme-d0n1 made ready: heron is acme-k3q7's now, so it is given another word, logged
-  DSM_ALIAS_TRY="heron kestrel" run wim update acme-d0n1 state=ready
+  _DSM_ALIAS_TRY="heron kestrel" run wim update acme-d0n1 state=ready
   [ "$status" -eq 0 ]
   grep -q '^alias: \[kestrel\]$' items/acme-d0n1-old-heron.md
   grep -q '^- alias: heron → kestrel (heron (acme-k3q7'"'"'s): an active item has it)$' items/acme-d0n1-old-heron.md
   # and the other: kestrel is acme-d0n1's now
-  DSM_ALIAS_TRY="heron kestrel osprey" run wim update acme-d0n2 state=draft
+  _DSM_ALIAS_TRY="heron kestrel osprey" run wim update acme-d0n2 state=draft
   grep -q '^alias: \[osprey\]$' items/acme-d0n2-newer-heron.md
   # one made active whose word is free keeps it
   run wim update acme-k3q7 state=done
@@ -135,7 +135,7 @@ setup() {
 @test "promote a catalog's row: the item's aliases a word and the slug" {
   file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n\n## Features\n\n| P | Feature | What | Item |\n|---|---|---|---|\n| P1 | Login | A login | |\n"
   git add -A && git commit -qm catalog
-  DSM_ALIAS_TRY=osprey run wim promote 'alpha#login'
+  _DSM_ALIAS_TRY=osprey run wim promote 'alpha#login'
   [ "$status" -eq 0 ]
   grep -q '^alias: \[osprey, "alpha#login"\]$' items/acme-*-login.md
 }

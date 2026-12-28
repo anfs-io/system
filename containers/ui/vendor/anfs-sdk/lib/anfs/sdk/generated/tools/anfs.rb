@@ -3394,7 +3394,7 @@ module Anfs
           # Write the service again and restart it
           #
           # Write the service again and restart it (nats: server.conf from nats.env
-          # first; anfsd: ANFSD_BIN or the release), both when none is named. -n
+          # first; anfsd: ANFS_ANFSD_BIN or the release), both when none is named. -n
           # prints the plan and changes nothing
           #
           # Method anfs.bus.restart (anfs bus restart). Grant: write. Package: anfs/anfsd.

@@ -282,8 +282,8 @@ module Anfs
         PORT
       end
 
-      # The installed anfs: $ANFS_BIN/anfs (ANFS_BIN, the tools' directory), else ~/.local/bin's
-      def anfs(env = ENV) = File.join(env.fetch("ANFS_BIN") { File.join(Dir.home, ".local", "bin") }, "anfs")
+      # The installed anfs: $ANFS_BIN_DIR/anfs (ANFS_BIN_DIR, the tools' directory), else ~/.local/bin's
+      def anfs(env = ENV) = File.join(env.fetch("ANFS_BIN_DIR") { File.join(Dir.home, ".local", "bin") }, "anfs")
     end
   end
 end

@@ -50,7 +50,7 @@ dep_settings() {
 #   unbind  on `remove` of a dependent, after it is down; undoes what bind created (not on
 #           `down`: a dependent that is stopped keeps its data and its credentials)
 # Both get the dependent's settings for it (x-pcm.depends_on map form) as key=value args, and
-# PCM_SERVICE, PCM_PROJECT (the dependency) and PCM_DEPENDENT (the service) in the environment.
+# ANFS_PCM_SERVICE, ANFS_PCM_PROJECT (the dependency) and ANFS_PCM_DEPENDENT (the service) in the environment.
 # A proxy's hooks get the service's ingress as their settings instead (ingress.sh). `pcm bind`
 # and `pcm unbind` run them for a consumer that is not a pcm resource (bind.sh).
 
@@ -73,7 +73,7 @@ hook_run() {
   [[ -x "$hook" ]] || return 0
   case "$hook_name" in bind|labels|upgrade_check) redact=(--no-redact-stdout) ;; esac
   (
-    export PCM_SERVICE="$(svc_name "$dep")" PCM_PROJECT="$(project_name "$dep")" PCM_DEPENDENT="$dependent"
+    export ANFS_PCM_SERVICE="$(svc_name "$dep")" ANFS_PCM_PROJECT="$(project_name "$dep")" ANFS_PCM_DEPENDENT="$dependent"
     service_run "$dep" "${redact[@]}" -- "$hook" "$@"
   )
 }
@@ -123,8 +123,8 @@ bind_dep() {
   done < <(hook_pairs <<< "$output")
 }
 
-# A dependency's failed line, in an up a person runs (PCM_ITEMS)
-_pcm_dep_failed() { ! ${PCM_ITEMS:-false} || _pcm_item "$1" failed "$2"; }
+# A dependency's failed line, in an up a person runs (_PCM_ITEMS)
+_pcm_dep_failed() { ! ${_PCM_ITEMS:-false} || _pcm_item "$1" failed "$2"; }
 
 # Start and bind a service's x-pcm dependencies (recursively).
 # Leaves the provisioned env for the service in PROVISIONED. $3 `declared`: only the ones
@@ -159,13 +159,13 @@ start_deps() {
     else
       edges_add "$dep" || { _pcm_dep_failed "$dep" "its edge"; return 1; }
       start_deps "$dep" "$chain $service" || return 1
-      ${PCM_ITEMS:-false} || $PCM_PLAN || anfs_note "starting $dep (required by $service)"
+      ${_PCM_ITEMS:-false} || $PCM_PLAN || anfs_note "starting $dep (required by $service)"
       AS_DEPENDENCY=true compose_flags "$dep" || { _pcm_dep_failed "$dep" "its compose flags"; return 1; }
       ensure_mount_dirs "$dep"
       if $PCM_PLAN; then
         pcm_plan start "$dep ($service depends on it: podman compose up -d)"
         PCM_PLAN_SAID+=("up:$dep")
-      elif ${PCM_ITEMS:-false}; then
+      elif ${_PCM_ITEMS:-false}; then
         local rc=0
         anfs_run "up $dep" -- compose_run "$dep" "${FLAGS[@]}" up -d || rc=$?
         (( rc == 0 )) || { _pcm_dep_failed "$dep" "podman compose up exited $rc"; return 1; }
@@ -180,10 +180,10 @@ start_deps() {
       continue
     fi
 
-    wait_healthy "$dep" || { _pcm_dep_failed "$dep" "not healthy after ${PCM_HEALTH_TIMEOUT}s"; return 1; }
+    wait_healthy "$dep" || { _pcm_dep_failed "$dep" "not healthy after ${ANFS_PCM_HEALTH_TIMEOUT}s"; return 1; }
     PROVISIONED=()
     bind_dep "$service" "$dep" "$spec" || { _pcm_dep_failed "$dep" "its bind hook for $(svc_name "$service")"; return 1; }
-    if ${PCM_ITEMS:-false}; then
+    if ${_PCM_ITEMS:-false}; then
       _pcm_item "$dep" "$verb"
       _pcm_privileges "$dep"
     fi

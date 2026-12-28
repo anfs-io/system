@@ -196,9 +196,9 @@ repo too.
   anfs's and ppm's base packages and stops, without the rest of the toolkit.
 - `--skip-deps` skips the prerequisites, for a machine where you manage them yourself; Homebrew is
   still needed for the formula.
-- `--tap DIR` (or `ANFS_INSTALL_TAP`) taps `anfs-io/tap` from a local copy of the tap's repo
+- `--tap DIR` (or `_ANFS_INSTALL_TAP`) taps `anfs-io/tap` from a local copy of the tap's repo
   first, for a formula not yet published.
-- `--sources DIR` (or `ANFS_INSTALL_SOURCES`) installs from local checkouts, laid out as
+- `--sources DIR` (or `_ANFS_INSTALL_SOURCES`) installs from local checkouts, laid out as
   `~/.local/share/anfs/sources` is (`DIR/anfs/kernel`, `DIR/anfs/extensions`, `DIR/<org>/anfs`,
   ...): each source setup would clone that DIR has is linked from there instead, and `anfs source
   update` never pulls it. For unpushed work, such as a test machine with your working trees
@@ -254,7 +254,7 @@ turns them off on a host; `anfs bus test` checks the path).
 
 And it follows `podman events`: containers and pods starting, dying, removed and their health are
 `container.*` and `pod.*` events in the machine scope (`anfs event ls --type 'container.*' -f`); a
-stopped podman machine is retried with a backoff, never polled (`ANFSD_PODMAN=off` turns it off).
+stopped podman machine is retried with a backoff, never polled (`ANFS_ANFSD_PODMAN=off` turns it off).
 
 ## Removing It All
 

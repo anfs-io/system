@@ -6,8 +6,8 @@ home: its settings and shell integration, under `home/`, linked like any other p
 other packages extend ppm in `~/.local/lib/ppm.d/<package>/`, one link each. It is one of the anfs toolkit's two base packages, with
 [`anfs`](../anfs/README.md), which holds the source list and the libraries ppm reads. ppm's settings are
 `~/.config/anfs/tools/ppm/ppm.env` (shipped, every setting with its default) and `ppm.local.env` beside it
-(this machine's): `PPM_BREW_UPDATE_CACHE_DURATION` (seconds between `brew update` runs) and
-`PPM_DEFAULT_REPO` (where `ppm file claim` copies to) and `PPM_LOGIN_SHELL` (which shell package,
+(this machine's): `ANFS_PPM_BREW_UPDATE_CACHE_DURATION` (seconds between `brew update` runs) and
+`ANFS_PPM_DEFAULT_REPO` (where `ppm file claim` copies to) and `ANFS_PPM_LOGIN_SHELL` (which shell package,
 zsh or bash, makes its shell the login shell; `none`: neither). `ppm config list|get|set|unset`
 reads and writes them.
 
@@ -190,7 +190,7 @@ before `by:` existed reads as `manual`, so nothing installed already is ever pru
 - `ppm remove -n` prints the plan and changes nothing: each package, the links it takes away, the
   software that goes or stays (and why), and what brew's autoremove would take after it. Without
   `-y` the plan comes before the question. ppm's brew never autoremoves: what it would take is
-  named and left (`brew autoremove` takes it; `PPM_BREW_AUTOREMOVE=true` lets brew do it). The run
+  named and left (`brew autoremove` takes it; `ANFS_PPM_BREW_AUTOREMOVE=true` lets brew do it). The run
   ends with the `ppm install` that puts it back.
 - `ppm remove --by <claim>` lets go of that claim the same way (`stm remove <stack>` does): what
   you also installed by hand stays.
@@ -335,13 +335,13 @@ Packages contribute shell snippets in three tiers, and ship only the ones they n
 
 | Where | Sourced by | For |
 | --- | --- | --- |
-| `~/.config/sh/` | bash and zsh | everything that parses in both: aliases, exports, PATH, functions, completions (`anfs_complete`), activation (`mise activate $ANFS_SHELL`) |
+| `~/.config/sh/` | bash and zsh | everything that parses in both: aliases, exports, PATH, functions, completions (`anfs_complete`), activation (`mise activate $ANFS_CLI_SHELL`) |
 | `~/.config/zsh/` | zsh | only what won't parse in bash: glob qualifiers, `${(f)...}`, `vared`, `add-zsh-hook` |
 | `~/.config/bash/` | bash | only what won't parse in zsh |
 | `~/.config/fish/conf.d/` | fish itself | fish, which autoloads the directory |
 
 Portable code goes in the first tier, which is what stops every package from triplicating the same
-aliases into per-shell files. Each rc sets `ANFS_SHELL` (`zsh` or `bash`) for the one-word
+aliases into per-shell files. Each rc sets `ANFS_CLI_SHELL` (`zsh` or `bash`) for the one-word
 differences.
 
 Every file is in a band directory, named for when it loads: `00-env/` (exports, PATH, mise's

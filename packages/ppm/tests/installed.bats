@@ -12,7 +12,7 @@ setup() {
   LIB="$(cd "$BATS_TEST_DIRNAME/../../../distro/lib" && pwd)"
   T="$BATS_TEST_TMPDIR"
   export HOME="$T/home" XDG_STATE_HOME="$T/state"
-  unset PPM_STATE_HOME PPM_CACHE_HOME ANFS_PACKAGE_ROOT
+  unset ANFS_PPM_STATE_HOME ANFS_PPM_CACHE_HOME ANFS_PACKAGE_ROOT
   mkdir -p "$HOME"
   INST="$XDG_STATE_HOME/anfs/tools/ppm/installed"
   source "$LIB/anfs/record.sh" 2>/dev/null || true
@@ -105,7 +105,7 @@ tracker() {
 
 @test "meta: each installed package declaring meta.<key>, its value as JSON, its organisation's source's" {
   # the resolver, as the caller has it loaded: two organisations' sources
-  anfs_sources() { ANFS_SRC_KIND=packages; }
+  anfs_sources() { _ANFS_SRC_KIND=packages; }
   anfs_find() {
     local d="$T/src/${2%%/*}/packages/${2#*/}"
     [[ -d "$d" ]] && printf '%s\t%s\t%s\n' "${2%%/*}" "${2#*/}" "$d"
@@ -143,13 +143,13 @@ tracker() {
 }
 
 @test "homes: under another root the root's records; the home's otherwise, and a set one kept" {
-  ppm_homes; [ -z "${PPM_STATE_HOME:-}" ]
+  ppm_homes; [ -z "${ANFS_PPM_STATE_HOME:-}" ]
   ANFS_PACKAGE_ROOT="$T/root" ppm_homes
-  [ "$PPM_STATE_HOME" = "$T/root/.local/state/anfs/tools/ppm" ] && [ "$PPM_CACHE_HOME" = "$T/root/.cache/anfs/tools/ppm" ]
-  PPM_STATE_HOME="$T/mine" ANFS_PACKAGE_ROOT="$T/root2"
-  ppm_homes; [ "$PPM_STATE_HOME" = "$T/mine" ]
+  [ "$ANFS_PPM_STATE_HOME" = "$T/root/.local/state/anfs/tools/ppm" ] && [ "$ANFS_PPM_CACHE_HOME" = "$T/root/.cache/anfs/tools/ppm" ]
+  ANFS_PPM_STATE_HOME="$T/mine" ANFS_PACKAGE_ROOT="$T/root2"
+  ppm_homes; [ "$ANFS_PPM_STATE_HOME" = "$T/mine" ]
   # the readers follow it with nothing set: the root's records
-  unset PPM_STATE_HOME
+  unset ANFS_PPM_STATE_HOME
   INST="$T/root2/.local/state/anfs/tools/ppm/installed"
   tracker anfs/git
   ppm_installed anfs/git

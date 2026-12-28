@@ -343,7 +343,7 @@ module Anfs
           # first, and -n prints only it: each package, the links it takes away, its
           # hooks, each brew formula and cask that goes or stays (and why), the mise
           # tools that stay, and what brew's autoremove would take after it. ppm's
-          # brew never autoremoves (PPM_BREW_AUTOREMOVE): what it would take is
+          # brew never autoremoves (ANFS_PPM_BREW_AUTOREMOVE): what it would take is
           # named, and left. What a remove took comes back with ppm install (the
           # run ends saying the command): the links, and the software the packages
           # declare.

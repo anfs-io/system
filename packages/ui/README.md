@@ -25,10 +25,10 @@ ppm remove anfs/ui      # the service, the bundle and its state go; the Ruby whe
   - runs Puma on the app at `containers/ui` in the same source.
 - **What the app is told.** `anfs ui` computes what the app shows and passes it through the
   environment at start:
-  - the plugins' directories (`ANFS_UI_PLUGINS`);
-  - the collections (`ANFS_UI_COLLECTIONS`);
-  - each plugin's collection (`ANFS_UI_PLUGIN_ROWS`);
-  - each installed package's collection (`ANFS_UI_MEMBERS`).
+  - the plugins' directories (`_ANFS_UI_PLUGINS`);
+  - the collections (`_ANFS_UI_COLLECTIONS`);
+  - each plugin's collection (`_ANFS_UI_PLUGIN_ROWS`);
+  - each installed package's collection (`_ANFS_UI_MEMBERS`).
 
   All of these come from `ppm list --meta`. The app never reads the sources itself.
 - **Reaching the tools.** The app reaches every tool through the toolkit API (`anfs rpc`). An
@@ -40,14 +40,14 @@ ppm remove anfs/ui      # the service, the bundle and its state go; the Ruby whe
 ## A job's ui, in the foreground
 
 `anfs ui up`, `down` and `restart` change the host's service. In a job's sandbox (agm's: a shell
-that goes into a job, `ANFS_SANDBOX=<job>`) they are refused, because they would load the live
+that goes into a job, `ANFS_AGM_SANDBOX=<job>`) they are refused, because they would load the live
 `io.anfs.ui` with the sandbox's homes and the job's app (core's `anfs_host_ok`, anfs-xdfw1). To
 try a job's ui, run its app in the foreground on a port of its own, from the job's sandbox (the
 job's `anfs-ui` is first on PATH there):
 
 ```sh
 cd "$(agm job path <job> kernel)"
-ANFS_UI_APP="$PWD/containers/ui" ANFS_UI_PORT=$((9292 + ANFS_JOB_NUMBER)) anfs-ui __serve   # Ctrl-C stops it
+_ANFS_UI_APP="$PWD/containers/ui" ANFS_UI_PORT=$((9292 + ANFS_JOB_NUMBER)) anfs-ui __serve   # Ctrl-C stops it
 ```
 
 - Its bundle, its pidfile and its styles are in the sandbox's homes. The first start installs the

@@ -7,9 +7,9 @@ setup() {
   LIB="$BATS_TEST_DIRNAME/../../../distro/lib/anfs/link.sh"
   # canonical, so what the tests compare is what the library computes (macOS: /var is /private/var)
   T=$(mkdir -p "$BATS_TEST_TMPDIR/home" && cd -P "$BATS_TEST_TMPDIR/home" && pwd -P)
-  export ANFS_SOURCES_HOME="$T/.local/share/anfs/sources"
-  FROM="$ANFS_SOURCES_HOME/core/anfs/packages/tool/home"
-  OTHER="$ANFS_SOURCES_HOME/stack/anfs/packages/other/home"
+  export _ANFS_SOURCES_DIR="$T/.local/share/anfs/sources"
+  FROM="$_ANFS_SOURCES_DIR/core/anfs/packages/tool/home"
+  OTHER="$_ANFS_SOURCES_DIR/stack/anfs/packages/other/home"
   LIST="$BATS_TEST_TMPDIR/list"
   SKIP="$BATS_TEST_TMPDIR/skip"
   mkdir -p "$FROM/.config/tool" "$OTHER/.config/tool"
@@ -67,7 +67,7 @@ class_of() { awk -F'\t' -v p="$1" '$2 == p { print $1 }' <<< "$output"; }
   mkdir -p "$T/.config/tool"
   ln -s "$FROM/.toolenv" "$T/.toolenv"
   ln -s "$FROM/.config/tool/old" "$T/.config/tool/rc"
-  ln -s "$ANFS_SOURCES_HOME/stack/anfs/packages/gone/home/.config/tool/old" "$T/.config/tool/old"
+  ln -s "$_ANFS_SOURCES_DIR/stack/anfs/packages/gone/home/.config/tool/old" "$T/.config/tool/old"
   run anfs_link_apply "$FROM" "$T" "$LIST"
   [ "$status" -eq 0 ]
   [ "$(class_of .toolenv)" = replace ]
@@ -268,8 +268,8 @@ class_of() { awk -F'\t' -v p="$1" '$2 == p { print $1 }' <<< "$output"; }
   # a local-path source is a link in the sources dir; a link to its real directory is still its
   mkdir -p "$BATS_TEST_TMPDIR/mine/packages/p/home"
   echo m > "$BATS_TEST_TMPDIR/mine/packages/p/home/f"
-  mkdir -p "$ANFS_SOURCES_HOME/user"
-  ln -s "$BATS_TEST_TMPDIR/mine" "$ANFS_SOURCES_HOME/user/anfs"
+  mkdir -p "$_ANFS_SOURCES_DIR/user"
+  ln -s "$BATS_TEST_TMPDIR/mine" "$_ANFS_SOURCES_DIR/user/anfs"
   ln -s "$BATS_TEST_TMPDIR/mine/packages/p/home/f" "$T/f"
   run anfs_link_owner "$T/f"
   [ "$output" = user/packages/p/home/f ]
@@ -509,11 +509,11 @@ state_of() { awk -F'\t' -v p="$1" '$2 == p { print $1 }' <<< "$output"; }
   [ "${_ANFS_ST[*]}" = "ok ok" ] && [ "${#_ANFS_REDO[@]}" -eq 2 ]
 }
 
-@test "ANFS_LINK_ABSOLUTE: absolute links written and kept; a relative one replace, ok but marked" {
+@test "_ANFS_LINK_ABSOLUTE: absolute links written and kept; a relative one replace, ok but marked" {
   list
   # a relative link already there, to the right file
   anfs_link_apply "$FROM" "$T" "$LIST" >/dev/null
-  ANFS_LINK_ABSOLUTE=true
+  _ANFS_LINK_ABSOLUTE=true
   anfs_link_check "$FROM" "$T" "$LIST" >/dev/null
   [ "${_ANFS_ST[*]}" = "ok ok" ] && [ "${#_ANFS_REDO[@]}" -eq 2 ]
   run anfs_link_plan "$FROM" "$T" "$LIST"

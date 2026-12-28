@@ -18,12 +18,12 @@ brew: [gum]
 # git-hooks/, which a repo's core.hooksPath points at: anfs source pull's): pre-commit (the bands,
 # the layering and ownership checks; a kind's records are its tool's, its validate --staged at the hook); no
 # pre-push (versions are set at a release: anfs-0iq1y).
-# ~/.local/lib/anfs-git-hooks is the runner's fixed place (paths.sh's ANFS_GIT_HOOKS): a link to the
+# ~/.local/lib/anfs-git-hooks is the runner's fixed place (paths.sh's _ANFS_GIT_HOOKS): a link to the
 # installed library's git-hooks/, the path a repo's core.hooksPath names, so moving core makes
 # this one link again and no repo's config goes stale (anfs-3ba3w)
 links:
   - .local/lib/anfs.d/anfs/
-  - {src: "${ANFS_LIB_INSTALLED}/git-hooks", dest: .local/lib/anfs-git-hooks}
+  - {src: "${_ANFS_LIB_INSTALLED}/git-hooks", dest: .local/lib/anfs-git-hooks}
 # anfs setup's own steps (lib/anfs/onboard.sh runs them; the questions are declared as any
 # package's are: core AGENTS.md, "Your Customization Repo"). profile, then packages, run first.
 # What a question says is for a newcomer (skills/anfs-tool, "Onboarding text"): the prompt is the

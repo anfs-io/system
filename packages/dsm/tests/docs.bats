@@ -149,7 +149,7 @@ setup() {
 }
 
 @test "new doc: an ADR numbered past the highest, status proposed; a standard at standards/; the project's pattern" {
-  export DSM_NOW=1797264000 TZ=UTC
+  export _DSM_NOW=1797264000 TZ=UTC
   run dsm doc create --type adr "Sessions are leases"
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "~/docs/adr/acme-003-sessions-are-leases.md" ]
@@ -172,7 +172,7 @@ setup() {
 }
 
 @test "doc create --attach: a typed attachment of a record, its front matter (type, date, description)" {
-  export DSM_NOW=1797264000 TZ=UTC
+  export _DSM_NOW=1797264000 TZ=UTC
   run dsm doc create --attach review acme-x9z2 "Two holds up: one gap."
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "~/docs/items/acme-x9z2-two.review.md" ]
@@ -188,7 +188,7 @@ setup() {
 }
 
 @test "doc create --attach: -n writes nothing; --from the document given, its front matter merged; --replace; --commit; a document's options refused" {
-  export DSM_NOW=1797264000 TZ=UTC
+  export _DSM_NOW=1797264000 TZ=UTC
   f=items/acme-x9z2-two.research.md
   # -n: where it would write, nothing written; the checks made (an item, a type)
   run dsm doc create -n --json --attach research acme-x9z2 "Files win."
@@ -280,15 +280,15 @@ setup() {
   [[ "$output" == *"every document has its front matter"* ]]
 }
 
-@test "ui links: DSM_UI_URL set, doc create and --attach print the record's page; show --url; --json url; unset, none" {
+@test "ui links: ANFS_DSM_UI_URL set, doc create and --attach print the record's page; show --url; --json url; unset, none" {
   mkdir -p "$HOME/.config/anfs/tools/dsm" && ln -s "$PKG/home/.config/anfs/tools/dsm/dsm.env" "$HOME/.config/anfs/tools/dsm/dsm.env"
   run dsm show acme-k3q7 --url
-  [ "$status" -eq 69 ] && [[ "$output" == *"DSM_UI_URL is empty"* ]]
+  [ "$status" -eq 69 ] && [[ "$output" == *"ANFS_DSM_UI_URL is empty"* ]]
   run dsm show acme-k3q7 --json
   [ "$(jf "$output" .url)" = null ]
   run dsm doc create --type note "No link"
   [ "${#lines[@]}" -eq 2 ] && [[ "${lines[1]}" == next:* ]]
-  run dsm config set DSM_UI_URL=https://ui.example.ts.net/
+  run dsm config set ANFS_DSM_UI_URL=https://ui.example.ts.net/
   [ "$status" -eq 0 ]
   # a store is a wsm repository (its space's dsm.stores.docs), the docs store of space acme: its pages
   # are at the space's path (anfs-r569a), with no ?repo= (the ui knows the store from the path)
@@ -320,6 +320,6 @@ setup() {
   run dsm doc create --attach review acme-x9z2 "Holds up."
   [ "${lines[1]}" = "https://ui.example.ts.net/acme/docs/items/acme-x9z2-two.review.md$q" ]
   # the environment wins; empty: no link
-  DSM_UI_URL= run dsm doc create --type note "Quiet"
+  ANFS_DSM_UI_URL= run dsm doc create --type note "Quiet"
   [ "${#lines[@]}" -eq 2 ] && [[ "${lines[1]}" == next:* ]]
 }

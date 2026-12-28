@@ -5,14 +5,14 @@
 #   os                              macos, linux or unknown
 #   load_conf <ls|pwd|rm|bat|cd|name>   the *conf helpers' body (mconf, sconf, tconf, ...)
 #
-# Each rc sets ANFS_SHELL (zsh or bash, not exported) before it sources any snippet.
+# Each rc sets ANFS_CLI_SHELL (zsh or bash, not exported) before it sources any snippet.
 
-# anfs_complete <cmd> [args...]: run `<cmd> <args...> $ANFS_SHELL` (no args: `<cmd> completion
-# $ANFS_SHELL`) and keep what it prints, regenerated only when it is missing or older than the
+# anfs_complete <cmd> [args...]: run `<cmd> <args...> $ANFS_CLI_SHELL` (no args: `<cmd> completion
+# $ANFS_CLI_SHELL`) and keep what it prints, regenerated only when it is missing or older than the
 # command, the command's ~/.local/lib/<cmd>/completion.sh, or (for an anfs tool, one in
 # ~/.local/bin) lib/anfs/cli.sh, which generates its script: a completion written by last month's
 # version completes last month's commands. A command not on PATH, as a file, does nothing.
-#   zsh:  $PPM_FPATH/_<cmd> (anfs/zsh puts it on fpath; compinit, after every snippet, loads it)
+#   zsh:  $_PPM_FPATH/_<cmd> (anfs/zsh puts it on fpath; compinit, after every snippet, loads it)
 #   bash: $XDG_CACHE_HOME/bash/completions/<cmd>, sourced; nothing at all when <cmd> already has
 #         one (`complete -p`): a reload does not source it again (varlock's declares readonly
 #         variables).
@@ -22,10 +22,10 @@ anfs_complete() {
   local _ac_cmd="$1" _ac_bin="" _ac_file _ac_lib _ac_cli="" _ac_rest _ac_dir
   shift
   case "$_ac_cmd" in ""|*/*) return 0 ;; esac
-  case "${ANFS_SHELL:-}" in
+  case "${ANFS_CLI_SHELL:-}" in
     zsh)
-      [ -n "${PPM_FPATH:-}" ] || return 0
-      _ac_file="$PPM_FPATH/_$_ac_cmd"
+      [ -n "${_PPM_FPATH:-}" ] || return 0
+      _ac_file="$_PPM_FPATH/_$_ac_cmd"
       ;;
     bash)
       complete -p "$_ac_cmd" >/dev/null 2>&1 && return 0
@@ -58,13 +58,13 @@ anfs_complete() {
      { [ -n "$_ac_cli" ] && [ -e "$_ac_cli" ] && [ "$_ac_cli" -nt "$_ac_file" ]; }; then
     [ $# -gt 0 ] || set -- completion
     [ -d "${_ac_file%/*}" ] || mkdir -p "${_ac_file%/*}"
-    if "$_ac_bin" "$@" "$ANFS_SHELL" >"$_ac_file.tmp" 2>/dev/null </dev/null && [ -s "$_ac_file.tmp" ]; then
+    if "$_ac_bin" "$@" "$ANFS_CLI_SHELL" >"$_ac_file.tmp" 2>/dev/null </dev/null && [ -s "$_ac_file.tmp" ]; then
       mv -f "$_ac_file.tmp" "$_ac_file"
     else
       rm -f "$_ac_file.tmp"
     fi
   fi
-  if [ "$ANFS_SHELL" = bash ] && [ -s "$_ac_file" ]; then
+  if [ "$ANFS_CLI_SHELL" = bash ] && [ -s "$_ac_file" ]; then
     . "$_ac_file"
   fi
   return 0

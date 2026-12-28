@@ -213,13 +213,13 @@ items with its filters, a board, search, each item's page with its progress and 
 in Admin: `/admin/items`, `/admin/docs` and `/admin/register`, each record linked to its own space's
 page. A space's own pages are at its path: `/myorg/mobile/items` is the items of the store
 `myorg/mobile` reads (its own, or the nearest one above it it uses); the page knows the store from
-the path, so no link names one (there is no `?repo=`). With `DSM_UI_URL` set, dsm's links to the
+the path, so no link names one (there is no `?repo=`). With `ANFS_DSM_UI_URL` set, dsm's links to the
 dashboard go to the record's space (`/myorg/items/<id>`, `/myorg/mobile/items/<id>`). A space's page
 shows its document store, its open items and the notices in force. Changes made from a page (a state, a
 priority, an answer, a response) run wim or dsm for you, and only for a viewer on the same machine.
 
 `wim create`, `dsm doc create` and `dsm show <id> --url` print a record's page when the machine
-knows the dashboard's address: `dsm config set DSM_UI_URL=<its URL>`.
+knows the dashboard's address: `dsm config set ANFS_DSM_UI_URL=<its URL>`.
 
 ## 8. Agents
 

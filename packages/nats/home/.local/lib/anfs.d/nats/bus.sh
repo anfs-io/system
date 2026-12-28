@@ -15,13 +15,13 @@
 #            the ui; it reads the KV buckets too), an owner per KV bucket (ANFS_BUS_KV_OWNERS:
 #            agm, ppm, wsm; anfs-1e99h): it writes its own bucket only (KV_<owner>, $KV.<owner>.>),
 #            reads every bucket and watches them (kv.sh, the tools' client), and a publisher
-#            per layer in ANFS_BUS_LAYERS (nats.env: cnfs, lgat), named
+#            per layer in ANFS_NATS_ORGANIZATIONS (nats.env: cnfs, lgat), named
 #            after its namespace: it publishes its layer's subjects only, anfs.*.<layer>.> (never
 #            anfs's anfs.*.anfs.> or another layer's), and reads as reader does (the spec,
 #            anfs-io/events SPEC.md "The publisher user per layer"). Subjects are
 #            anfs.<scope>.<type without io.>: anfs.<id>.anfs.run.completed, anfs.<id>.cnfs.<...>.
 #   anfsd    ~/.local/share/anfs/tools/anfsd/<version>/anfsd (the pinned release, linked from ~/.local/bin),
-#            or ANFSD_BIN (anfsd.local.env: one built from source). Its state (cursors.json,
+#            or ANFS_ANFSD_BIN (anfsd.local.env: one built from source). Its state (cursors.json,
 #            anfsd.pid, anfsd.log on macOS) is its own: anfs/anfsd's code gives the unit its log.
 #   LINK     several hosts, one bus (remote-agents/03; the event spec 0.50.0, "Several hosts";
 #            anfs/dvm's joins, anfs-u8krt): alone (the default), a hub (ANFS_NATS_HUB=true: a
@@ -72,7 +72,7 @@ anfs_bus_space_consumer() { REPLY="anfsd-recorder-$1-$2"; }
 # (this host the device: "<hub>|<space ids, csv>" each) and ANFS_BUS_SEED (its key's private
 # half's path). dvm's warnings pass through; dvm failing is a warning and no joins
 anfs_bus_joins() {
-  local dvm="${ANFS_BUS_DVM:-}" json
+  local dvm="${_ANFS_NATS_DVM:-}" json
   [[ -n "$dvm" ]] || { anfs_tool_bin dvm; dvm="$REPLY"; }
   ANFS_BUS_DEVICES=() ANFS_BUS_JOINED=() ANFS_BUS_SEED=""
   [[ -x "$dvm" ]] || return 0
@@ -122,7 +122,7 @@ anfs_bus_device_names() {
     anfs_bus_space_consumer "$d" "$id"; c="$REPLY"
     ANFS_BUS_GETS+=("\$JS.API.CONSUMER.CREATE.ANFS.$c.anfs.$id.>" "\$JS.API.CONSUMER.MSG.NEXT.ANFS.$c"
       "\$JS.API.CONSUMER.INFO.ANFS.$c" "\$JS.ACK.ANFS.$c.>")
-    [[ -z "${ANFS_BUS_ACK_V2:-}" ]] || ANFS_BUS_GETS+=("\$JS.ACK.$ANFS_BUS_HOST.*.ANFS.$c.>")
+    [[ -z "${_ANFS_NATS_ACK_V2:-}" ]] || ANFS_BUS_GETS+=("\$JS.ACK.$ANFS_BUS_HOST.*.ANFS.$c.>")
   done
   ANFS_BUS_GIVES=("service \$JS.$d.API.>" "stream \$JS.S.$d.>" "service \$JS.FC.$d.>")
 }
@@ -163,7 +163,7 @@ _anfs_bus_device_account() {
 # devices can have theirs), else NATS's global account $G; by server.conf as rendered, into REPLY
 anfs_bus_nats_account() {
   REPLY='$G'
-  ! grep -q '^accounts {' "$NATS_STATE_HOME/server.conf" 2>/dev/null || REPLY=HOST
+  ! grep -q '^accounts {' "$ANFS_NATS_STATE_HOME/server.conf" 2>/dev/null || REPLY=HOST
 }
 
 # 0 when this host's JetStream store is in the other account's directory than server.conf's
@@ -171,7 +171,7 @@ anfs_bus_nats_account() {
 # stop for anfs_bus_nats_store before it starts on this server.conf; 2 when both hold streams
 # (nothing can be moved), 1 when nothing is to move
 anfs_bus_nats_store_due() {
-  local js="$NATS_STATE_HOME/jetstream" other
+  local js="$ANFS_NATS_STATE_HOME/jetstream" other
   anfs_bus_nats_account
   if [[ "$REPLY" == HOST ]]; then other='$G'; else other=HOST; fi
   [[ -d "$js/$other/streams" && -n "$(ls -A "$js/$other/streams" 2>/dev/null)" ]] || return 1
@@ -182,7 +182,7 @@ anfs_bus_nats_store_due() {
 # are: NATS keeps no account name in them), with NATS stopped. Both holding streams: a warning,
 # nothing moved (1)
 anfs_bus_nats_store() {
-  local js="$NATS_STATE_HOME/jetstream" want other
+  local js="$ANFS_NATS_STATE_HOME/jetstream" want other
   anfs_bus_nats_account; want="$REPLY"
   if [[ "$want" == HOST ]]; then other='$G'; else other=HOST; fi
   [[ -d "$js/$other/streams" && -n "$(ls -A "$js/$other/streams" 2>/dev/null)" ]] || return 0
@@ -236,15 +236,15 @@ ANFS_BUS_KV_READ_API='"$JS.API.STREAM.NAMES", "$JS.API.STREAM.LIST", "$JS.API.ST
           "$JS.API.CONSUMER.CREATE.*", "$JS.API.CONSUMER.CREATE.*.>", "$JS.API.CONSUMER.DELETE.*.>",
           "$JS.FC.*.>"'
 
-# The layers' publisher users (ANFS_BUS_LAYERS, nats.env: space-separated namespaces) into
+# The layers' publisher users (ANFS_NATS_ORGANIZATIONS, nats.env: space-separated namespaces) into
 # ANFS_BUS_LAYER_USERS; with "warn", one line for each name that cannot be one (not
 # [a-z][a-z0-9-]*, anfs's own, or a user of the bus's)
 anfs_bus_layers() {
   local l
   ANFS_BUS_LAYER_USERS=()
-  for l in ${ANFS_BUS_LAYERS:-}; do
+  for l in ${ANFS_NATS_ORGANIZATIONS:-}; do
     if [[ ! "$l" =~ ^[a-z][a-z0-9-]*$ || " anfs $ANFS_BUS_NATS_USERS $ANFS_BUS_KV_OWNERS " == *" $l "* ]]; then
-      [[ "${1:-}" != warn ]] || echo "anfs: ANFS_BUS_LAYERS: '$l' is not a layer's namespace (a-z, 0-9, -; not anfs, anfsd, admin, reader or a bucket's owner: $ANFS_BUS_KV_OWNERS): no user for it" >&2
+      [[ "${1:-}" != warn ]] || echo "anfs: ANFS_NATS_ORGANIZATIONS: '$l' is not a layer's namespace (a-z, 0-9, -; not anfs, anfsd, admin, reader or a bucket's owner: $ANFS_BUS_KV_OWNERS): no user for it" >&2
       continue
     fi
     [[ " ${ANFS_BUS_LAYER_USERS[*]} " == *" $l "* ]] || ANFS_BUS_LAYER_USERS+=("$l")
@@ -258,7 +258,7 @@ anfs_bus_layers() {
 _anfs_bus_host() {
   if ! declare -F anfs_event_host >/dev/null; then
     # shellcheck source=/dev/null
-    source "$ANFS_LIB_DIR/events.sh"
+    source "$_ANFS_LIB_DIR/events.sh"
   fi
   anfs_event_host
 }
@@ -292,7 +292,7 @@ anfs_bus_link() {
   ANFS_BUS_ROLE=hub ANFS_BUS_LEAF_ADDR="$listen:$port"
 }
 
-# The paths and settings of both (NATS_*_HOME, ANFSD_*_HOME; nats.env, anfsd.env), and the two
+# The paths and settings of both (ANFS_NATS_*_HOME, ANFS_ANFSD_*_HOME; nats.env, anfsd.env), and the two
 # service specs: ANFS_BUS_SVC_NATS, ANFS_BUS_SVC_ANFSD (its [log] is anfs/anfsd's to give, from its
 # own state: anfs bus and its install set it before anfs_bus_anfsd_unit or a log is read)
 anfs_bus_paths() {
@@ -301,10 +301,10 @@ anfs_bus_paths() {
   : "${ANFS_NATS_PORT:=47222}" "${ANFS_NATS_HTTP_PORT:=47223}"
   : "${ANFS_NATS_MAX_FILE:=2GiB}" "${ANFS_NATS_MAX_MEM:=64MiB}"
   # where the person changes NATS's settings, for a message (anfs bus's)
-  ANFS_BUS_NATS_SETTINGS="$(anfs_display "$NATS_CONFIG_HOME/nats.local.env")"
+  ANFS_BUS_NATS_SETTINGS="$(anfs_display "$ANFS_NATS_CONFIG_HOME/nats.local.env")"
   declare -gA ANFS_BUS_SVC_NATS=(
     [label]=io.anfs.nats [unit]=anfs-nats.service [by]=anfs/nats
-    [desc]="NATS with JetStream, the anfs bus" [log]="$NATS_STATE_HOME/nats-server.log"
+    [desc]="NATS with JetStream, the anfs bus" [log]="$ANFS_NATS_STATE_HOME/nats-server.log"
   )
   declare -gA ANFS_BUS_SVC_ANFSD=(
     [label]=io.anfs.anfsd [unit]=anfsd.service [by]=anfs/anfsd
@@ -319,11 +319,11 @@ _anfs_bus_q() { local s="${1//\\/\\\\}"; printf '"%s"' "${s//\"/\\\"}"; }
 # STATE for NATS: the directory (0700), a password per user (made once, kept by a reinstall)
 anfs_bus_nats_users() {
   local u f
-  mkdir -p -- "$NATS_STATE_HOME/users"
-  chmod 700 "$NATS_STATE_HOME" "$NATS_STATE_HOME/users"
+  mkdir -p -- "$ANFS_NATS_STATE_HOME/users"
+  chmod 700 "$ANFS_NATS_STATE_HOME" "$ANFS_NATS_STATE_HOME/users"
   anfs_bus_layers
   for u in $ANFS_BUS_NATS_USERS $ANFS_BUS_KV_OWNERS "${ANFS_BUS_LAYER_USERS[@]}"; do
-    f="$NATS_STATE_HOME/users/$u"
+    f="$ANFS_NATS_STATE_HOME/users/$u"
     [[ -s "$f" ]] || ( umask 077; od -An -N32 -tx1 /dev/urandom | tr -d ' \n' > "$f" )
     chmod 600 "$f"
   done
@@ -332,7 +332,7 @@ anfs_bus_nats_users() {
 # Render server.conf (0600), link.env (0600) and the port file from the settings and the active
 # joins; the users must exist. A link with a wrong setting writes nothing (1, the reason on stderr)
 anfs_bus_nats_conf() {
-  local f="$NATS_STATE_HOME/server.conf" tmp
+  local f="$ANFS_NATS_STATE_HOME/server.conf" tmp
   local -A pw=()
   local u layers="" name="anfs" domain="" leafnodes="" devices="" remotes="" std="" flags=""
   local sources="" srcspaces="" hubs="" hubdomain="" huburl="" j l ids v
@@ -363,8 +363,8 @@ anfs_bus_nats_conf() {
   # a device's source delivers to its hubs with flow control, whose replies a hub can send back
   # only to a subject named after the device: NATS's v2 form ($JS.FC.<domain>.<hash>...), which
   # this flag turns on (and $JS.ACK.<domain>.<hash>... for this host's consumers' acks with it)
-  ANFS_BUS_ACK_V2=""
-  [[ ${#ANFS_BUS_JOINED[@]} -eq 0 ]] || ANFS_BUS_ACK_V2=1
+  _ANFS_NATS_ACK_V2=""
+  [[ ${#ANFS_BUS_JOINED[@]} -eq 0 ]] || _ANFS_NATS_ACK_V2=1
   if [[ "$ANFS_BUS_ROLE" == hub ]]; then
     # a hub's users are in its account HOST, each device in its own (DEVICE_<device>, its nkey,
     # leaf connections only); the local users STANDARD only, so a hub without devices takes no
@@ -430,7 +430,7 @@ leafnodes {
     { echo "anfs: ANFS_NATS_MAX_FILE and ANFS_NATS_MAX_MEM are sizes (2GiB, 64MiB): $ANFS_NATS_MAX_FILE, $ANFS_NATS_MAX_MEM" >&2; return 1; }
   anfs_bus_layers warn
   for u in $ANFS_BUS_NATS_USERS $ANFS_BUS_KV_OWNERS "${ANFS_BUS_LAYER_USERS[@]}"; do
-    pw[$u]=$(< "$NATS_STATE_HOME/users/$u") || return 1
+    pw[$u]=$(< "$ANFS_NATS_STATE_HOME/users/$u") || return 1
   done
   # a bucket's owner: its own bucket made and written ($KV.<owner>.>: put, delete), every bucket read
   local owners=""
@@ -502,11 +502,11 @@ $users
   ]
 }"
   fi
-  [[ -z "$ANFS_BUS_ACK_V2" ]] || flags="
+  [[ -z "$_ANFS_NATS_ACK_V2" ]] || flags="
 feature_flags {
   js_ack_fc_v2: true
 }"
-  tmp=$(mktemp "$NATS_STATE_HOME/.server.conf.XXXXXX") || return 1
+  tmp=$(mktemp "$ANFS_NATS_STATE_HOME/.server.conf.XXXXXX") || return 1
   chmod 600 "$tmp"
   cat > "$tmp" <<CONF
 # Written by anfs/nats (lib/anfs.d/nats/bus.sh) from ~/.config/anfs/tools/nats/nats.env and nats.local.env;
@@ -516,15 +516,15 @@ http: 127.0.0.1:$ANFS_NATS_HTTP_PORT
 server_name: $name
 max_payload: 64KB
 jetstream {
-  store_dir: $(_anfs_bus_q "$NATS_STATE_HOME")
+  store_dir: $(_anfs_bus_q "$ANFS_NATS_STATE_HOME")
   max_file_store: $ANFS_NATS_MAX_FILE
   max_memory_store: $ANFS_NATS_MAX_MEM$domain
 }
 $auth$leafnodes$flags
 CONF
   mv -f -- "$tmp" "$f"
-  printf '%s\n' "$ANFS_NATS_PORT" > "$NATS_STATE_HOME/port"
-  tmp=$(mktemp "$NATS_STATE_HOME/.link.env.XXXXXX") || return 1
+  printf '%s\n' "$ANFS_NATS_PORT" > "$ANFS_NATS_STATE_HOME/port"
+  tmp=$(mktemp "$ANFS_NATS_STATE_HOME/.link.env.XXXXXX") || return 1
   chmod 600 "$tmp"
   {
     echo "# Written by anfs/nats (lib/anfs.d/nats/bus.sh) with server.conf: what anfsd and anfs bus read"
@@ -540,7 +540,7 @@ CONF
     fi
     [[ -z "$hubs" ]] || echo "ANFS_NATS_HUBS=$hubs"
   } > "$tmp"
-  mv -f -- "$tmp" "$NATS_STATE_HOME/link.env"
+  mv -f -- "$tmp" "$ANFS_NATS_STATE_HOME/link.env"
 }
 
 # link.env as rendered (what is in force: the settings may have changed since) into
@@ -548,24 +548,24 @@ CONF
 anfs_bus_link_read() {
   local line
   declare -gA ANFS_BUS_LINK_IN=()
-  [[ -f "$NATS_STATE_HOME/link.env" ]] || return 1
+  [[ -f "$ANFS_NATS_STATE_HOME/link.env" ]] || return 1
   while IFS= read -r line || [[ -n "$line" ]]; do
     [[ "$line" =~ ^([A-Z_]+)=(.*)$ ]] || continue
     ANFS_BUS_LINK_IN[${BASH_REMATCH[1]}]="${BASH_REMATCH[2]}"
-  done < "$NATS_STATE_HOME/link.env"
+  done < "$ANFS_NATS_STATE_HOME/link.env"
 }
 
 # link.env as rendered, its text into REPLY ("" when there is none): what anfs bus reload nats
 # compares before and after rendering
 anfs_bus_link_text() {
   REPLY=""
-  [[ ! -f "$NATS_STATE_HOME/link.env" ]] || REPLY=$(< "$NATS_STATE_HOME/link.env")
+  [[ ! -f "$ANFS_NATS_STATE_HOME/link.env" ]] || REPLY=$(< "$ANFS_NATS_STATE_HOME/link.env")
 }
 
 # When anfs bus status last saw the hub <name> up, into REPLY ("" never); with <time>, that time
 # recorded instead (link.seen.<name>)
 anfs_bus_link_seen() {
-  local f="$NATS_STATE_HOME/link.seen.$1"
+  local f="$ANFS_NATS_STATE_HOME/link.seen.$1"
   if [[ -n "${2:-}" ]]; then
     REPLY="$2"
     printf '%s\n' "$2" > "$f" 2>/dev/null || true
@@ -581,8 +581,8 @@ anfs_bus_link_seen() {
 # leaf connection on the account it was bound to, even one revoked). "" with no server.conf
 anfs_bus_nats_shape() {
   REPLY=""
-  [[ -f "$NATS_STATE_HOME/server.conf" ]] || return 0
-  REPLY=$(sed -n -e '/^leafnodes {/,/^}/p' -e '/^feature_flags {/,/^}/p' -e '/^accounts {/,/^}/p' "$NATS_STATE_HOME/server.conf" |
+  [[ -f "$ANFS_NATS_STATE_HOME/server.conf" ]] || return 0
+  REPLY=$(sed -n -e '/^leafnodes {/,/^}/p' -e '/^feature_flags {/,/^}/p' -e '/^accounts {/,/^}/p' "$ANFS_NATS_STATE_HOME/server.conf" |
     grep -E '^  (listen:|js_|[A-Z][A-Za-z0-9_-]*: \{)|^accounts \{|nkey:|\{(service|stream): ' || true)
 }
 
@@ -590,30 +590,30 @@ anfs_bus_nats_shape() {
 # 1 when NATS is not set up here
 anfs_bus_nats_admin() {
   local port
-  port=$(cat "$NATS_STATE_HOME/port" 2>/dev/null) || return 1
-  NATS_ADMIN_PW=$(cat "$NATS_STATE_HOME/users/admin" 2>/dev/null) || return 1
+  port=$(cat "$ANFS_NATS_STATE_HOME/port" 2>/dev/null) || return 1
+  NATS_ADMIN_PW=$(cat "$ANFS_NATS_STATE_HOME/users/admin" 2>/dev/null) || return 1
   NATS_URL_FOR="nats://127.0.0.1:$port"
 }
 
 # Write NATS's unit
 anfs_bus_nats_unit() {
-  local bin="${ANFS_PACKAGE_BIN:-$ANFS_BIN_DIR}/nats-server"
+  local bin="${_ANFS_PACKAGE_BIN:-$_ANFS_BIN_DIR}/nats-server"
   [[ -L "$bin" ]] && bin=$(readlink -- "$bin")
-  anfs_service_write ANFS_BUS_SVC_NATS "$bin" -c "$NATS_STATE_HOME/server.conf"
+  anfs_service_write ANFS_BUS_SVC_NATS "$bin" -c "$ANFS_NATS_STATE_HOME/server.conf"
 }
 
-# The anfsd the unit runs, into REPLY, and ANFS_BUS_ANFSD_FROM (source, release): ANFSD_BIN when
+# The anfsd the unit runs, into REPLY, and _ANFS_NATS_ANFSD_FROM (source, release): ANFS_ANFSD_BIN when
 # set, else the release ~/.local/bin/anfsd links to. 1 when neither is there.
 anfs_bus_anfsd_bin() {
-  ANFS_BUS_ANFSD_FROM=""
-  if [[ -n "${ANFSD_BIN:-}" ]]; then
-    REPLY="$ANFSD_BIN" ANFS_BUS_ANFSD_FROM=source
+  _ANFS_NATS_ANFSD_FROM=""
+  if [[ -n "${ANFS_ANFSD_BIN:-}" ]]; then
+    REPLY="$ANFS_ANFSD_BIN" _ANFS_NATS_ANFSD_FROM=source
     [[ -x "$REPLY" && ! -d "$REPLY" ]]
     return
   fi
   REPLY=""
-  [[ -L "${ANFS_PACKAGE_BIN:-$ANFS_BIN_DIR}/anfsd" ]] || return 1
-  REPLY=$(readlink -- "${ANFS_PACKAGE_BIN:-$ANFS_BIN_DIR}/anfsd") ANFS_BUS_ANFSD_FROM=release
+  [[ -L "${_ANFS_PACKAGE_BIN:-$_ANFS_BIN_DIR}/anfsd" ]] || return 1
+  REPLY=$(readlink -- "${_ANFS_PACKAGE_BIN:-$_ANFS_BIN_DIR}/anfsd") _ANFS_NATS_ANFSD_FROM=release
   [[ -x "$REPLY" ]]
 }
 

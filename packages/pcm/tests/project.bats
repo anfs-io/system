@@ -11,7 +11,7 @@ setup() {
   pcm_setup
   add_source a
   OSTYPE=linux-gnu
-  PCM_ATTACHED_SERVICES=""
+  ANFS_PCM_ATTACHED_SERVICES=""
   CALLS="$T/podman.calls" COMPOSE_LOG="$T/compose.log"
   export COMPOSE_LOG
   : > "$CALLS"
@@ -23,7 +23,7 @@ setup() {
   PS_JSON='[]'
   P="$T/work/My App"
   mkdir -p "$P/src"
-  unset PCM_FILE
+  unset _PCM_FILE
 }
 
 podman() {
@@ -52,7 +52,7 @@ project() {
   project "$P"
   cd "$P/src"
   load_sources
-  [ "$PCM_PROJECT" = myapp ]
+  [ "$ANFS_PCM_PROJECT" = myapp ]
   [ "$PCM_PROJECT_FILE" = "$(cd -P "$P" && pwd)/compose.yml" ]
   # compose.yaml is Compose's first choice
   project "$P" "services: {x: {image: a}}" compose.yaml
@@ -62,30 +62,30 @@ project() {
   project "$P" "name: shop
 services: {x: {image: a}}" compose.yaml
   load_sources
-  [ "$PCM_PROJECT" = shop ]
-  # -f (PCM_FILE) names one, a directory its file
+  [ "$ANFS_PCM_PROJECT" = shop ]
+  # -f (_PCM_FILE) names one, a directory its file
   mkdir -p "$T/other"
   project "$T/other" "services: {y: {image: a}}" docker-compose.yml
-  PCM_FILE="$T/other" load_sources
-  [ "$PCM_PROJECT" = other ]
-  PCM_FILE="$T/nope.yml" run load_sources
+  _PCM_FILE="$T/other" load_sources
+  [ "$ANFS_PCM_PROJECT" = other ]
+  _PCM_FILE="$T/nope.yml" run load_sources
   [ "$status" -eq 1 ]
-  [[ "$output" == *"nope.yml: no such file (-f, PCM_FILE)"* ]]
+  [[ "$output" == *"nope.yml: no such file (-f, _PCM_FILE)"* ]]
   # nothing at $HOME counts
   project "$HOME" "services: {h: {image: a}}"
   mkdir -p "$HOME/x"
   cd "$HOME/x"
   load_sources
-  [ -z "$PCM_PROJECT" ]
+  [ -z "$ANFS_PCM_PROJECT" ]
   # a resource's directory is the catalog's
   define "$T/src/a/containers" app
   cd "$T/src/a/containers/app"
   load_sources
-  [ -z "$PCM_PROJECT" ]
+  [ -z "$ANFS_PCM_PROJECT" ]
   mkdir -p "$T/def" && project "$T/def" && touch "$T/def/container.yml"
   cd "$T/def"
   load_sources
-  [ -z "$PCM_PROJECT" ]
+  [ -z "$ANFS_PCM_PROJECT" ]
 }
 
 @test "names: the project, <project>/<service>, a plain name of the file's first; the rest the catalog's" {
@@ -107,10 +107,10 @@ services: {x: {image: a}}" compose.yaml
   [ "$status" -ne 0 ]
   [ "$(svc_dir @/myapp)" = "$(cd -P "$P" && pwd)" ]
   [ "$(compose_file @/myapp)" = "$PCM_PROJECT_FILE" ]
-  [ "$(svc_volumes @/myapp)" = "$PCM_DATA_HOME/projects/myapp" ]
-  [ "$(svc_volumes a/web)" = "$PCM_VOLUMES_HOME/web" ]
-  [ "$(pcm_state_dir @/myapp)" = "$PCM_STATE_HOME/projects/myapp" ]
-  [ "$(override_file @/myapp)" = "$PCM_CACHE_HOME/projects/myapp.override.yml" ]
+  [ "$(svc_volumes @/myapp)" = "$ANFS_PCM_DATA_HOME/projects/myapp" ]
+  [ "$(svc_volumes a/web)" = "$ANFS_PCM_VOLUMES_DIR/web" ]
+  [ "$(pcm_state_dir @/myapp)" = "$ANFS_PCM_STATE_HOME/projects/myapp" ]
+  [ "$(override_file @/myapp)" = "$ANFS_PCM_CACHE_HOME/projects/myapp.override.yml" ]
   # outside the directory the catalog's web is web
   cd "$T"
   load_sources
@@ -126,9 +126,9 @@ services: {x: {image: a}}" compose.yaml
   [ "$status" -eq 0 ]
   local f
   f=$(cd -P "$P" && pwd)/compose.yml
-  [ "$(tail -n1 "$COMPOSE_LOG")" = "-p myapp -f $f -f $PCM_CACHE_HOME/projects/myapp.override.yml up -d" ]
-  [ "$(yq '.services.web.labels["io.pcm.id"]' "$PCM_CACHE_HOME/projects/myapp.override.yml")" = @/myapp ]
-  [ "$(yq '.services.cache.labels["io.pcm.name"]' "$PCM_CACHE_HOME/projects/myapp.override.yml")" = myapp ]
+  [ "$(tail -n1 "$COMPOSE_LOG")" = "-p myapp -f $f -f $ANFS_PCM_CACHE_HOME/projects/myapp.override.yml up -d" ]
+  [ "$(yq '.services.web.labels["io.pcm.id"]' "$ANFS_PCM_CACHE_HOME/projects/myapp.override.yml")" = @/myapp ]
+  [ "$(yq '.services.cache.labels["io.pcm.name"]' "$ANFS_PCM_CACHE_HOME/projects/myapp.override.yml")" = myapp ]
   run cli_run up web myapp/cache </dev/null
   [ "$status" -eq 0 ]
   [[ "$(tail -n1 "$COMPOSE_LOG")" == *" up -d web cache" ]]
@@ -154,7 +154,7 @@ services: {x: {image: a}}" compose.yaml
   [ "$status" -eq 0 ]
   local f
   f=$(cd -P "$P" && pwd)/compose.yml
-  [ "$(tail -n1 "$COMPOSE_LOG")" = "-p myapp -f $f -f $PCM_CACHE_HOME/projects/myapp.override.yml build" ]
+  [ "$(tail -n1 "$COMPOSE_LOG")" = "-p myapp -f $f -f $ANFS_PCM_CACHE_HOME/projects/myapp.override.yml build" ]
   [[ "$output" =~ @/myapp\ +built ]]
   run cli_run build myapp/tests </dev/null
   [ "$status" -eq 0 ]
@@ -251,14 +251,14 @@ x-pcm:
 
 @test "remove: a project's data is never the catalog's of its name; snapshots are the catalog's" {
   project "$P"
-  mkdir -p "$PCM_VOLUMES_HOME/myapp"
-  touch "$PCM_VOLUMES_HOME/myapp/keep"
+  mkdir -p "$ANFS_PCM_VOLUMES_DIR/myapp"
+  touch "$ANFS_PCM_VOLUMES_DIR/myapp/keep"
   cd "$P"
   load_sources
   run cli_run remove -y myapp </dev/null
   echo "$output"
   [ "$status" -eq 0 ]
-  [ -f "$PCM_VOLUMES_HOME/myapp/keep" ]
+  [ -f "$ANFS_PCM_VOLUMES_DIR/myapp/keep" ]
   run cli_run "snapshot create" myapp </dev/null
   [ "$status" -eq 1 ]
   [[ "$output" == *"myapp is a project: its volumes are podman's"* ]]
@@ -272,7 +272,7 @@ x-pcm:
   [ "$status" -eq 0 ]
   [ "$(yq '.services.nginx.image' compose.yml)" = docker.io/library/nginx:alpine ]
   load_sources
-  [ "$PCM_PROJECT" = fresh ]
+  [ "$ANFS_PCM_PROJECT" = fresh ]
   run pcm_validate container </dev/null
   [ "$status" -eq 0 ]
   run cli_run init </dev/null

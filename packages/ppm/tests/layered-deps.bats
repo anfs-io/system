@@ -5,10 +5,10 @@
 # the sources and the state in the temp dir.
 # Run: bats packages/ppm/tests/layered-deps.bats
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
 
-teardown() { rm -f "${PPM_MSG_FILE:-}" "${PPM_SKIP_FILE:-}"; }
+teardown() { rm -f "${_PPM_MSG_FILE:-}" "${_PPM_SKIP_FILE:-}"; }
 
 setup() {
   local lib="$BATS_TEST_DIRNAME/../../../distro/lib/ppm"
@@ -18,17 +18,17 @@ setup() {
   export HOME=$(cd -P "$BATS_TEST_TMPDIR/home" && pwd -P)
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
-  export ANFS_SOURCES_HOME="$XDG_DATA_HOME/anfs/sources"
+  export _ANFS_SOURCES_DIR="$XDG_DATA_HOME/anfs/sources"
   GITSRC_LIST="$BATS_TEST_TMPDIR/machine.yml"
   GITSRC_DEFAULT_LIST="$BATS_TEST_TMPDIR/default.yml"
-  GITSRC_REPOS_DIR="$ANFS_SOURCES_HOME"
+  GITSRC_REPOS_DIR="$_ANFS_SOURCES_DIR"
   GITSRC_LINK_LOCAL=false
   # user (the person's) first, then core: user layers over core
   printf 'organizations:\n  user: {resolve: auto, sources: {anfs: {origin: "file:///x/user.git"}}}\n  core: {resolve: auto, sources: {anfs: {origin: "file:///x/core.git"}}}\n' > "$GITSRC_LIST"
-  PPM_STATE_HOME="$XDG_STATE_HOME/anfs/tools/ppm"
-  PPM_INSTALLED_DIR="$PPM_STATE_HOME/installed"
+  ANFS_PPM_STATE_HOME="$XDG_STATE_HOME/anfs/tools/ppm"
+  _PPM_INSTALLED_DIR="$ANFS_PPM_STATE_HOME/installed"
   export ANFS_STATE_HOME="$XDG_STATE_HOME/anfs"
-  mkdir -p "$PPM_INSTALLED_DIR"
+  mkdir -p "$_PPM_INSTALLED_DIR"
   export ANFS_LOG=off
   CLI_TOOL=ppm
 
@@ -68,16 +68,16 @@ setup() {
   pkg core base
   file core base .config/base/base.env core
   file core base .config/base/rc core
-  echo "post_install() { echo base >> \"$MARK\"; }" > "$ANFS_SOURCES_HOME/core/anfs/packages/base/install.sh"
+  echo "post_install() { echo base >> \"$MARK\"; }" > "$_ANFS_SOURCES_DIR/core/anfs/packages/base/install.sh"
   pkg user base
   file user base .config/base/base.env user
   pkg core app
-  echo "depends: [base]" >> "$ANFS_SOURCES_HOME/core/anfs/packages/app/package.yml"
+  echo "depends: [base]" >> "$_ANFS_SOURCES_DIR/core/anfs/packages/app/package.yml"
   file core app .config/app/rc app
 }
 
-pkg() { mkdir -p "$ANFS_SOURCES_HOME/$1/anfs/packages/$2"; echo "version: 0.1.0" > "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/package.yml"; }
-file() { mkdir -p "$(dirname "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/home/$3")"; echo "$4" > "$ANFS_SOURCES_HOME/$1/anfs/packages/$2/home/$3"; }
+pkg() { mkdir -p "$_ANFS_SOURCES_DIR/$1/anfs/packages/$2"; echo "version: 0.1.0" > "$_ANFS_SOURCES_DIR/$1/anfs/packages/$2/package.yml"; }
+file() { mkdir -p "$(dirname "$_ANFS_SOURCES_DIR/$1/anfs/packages/$2/home/$3")"; echo "$4" > "$_ANFS_SOURCES_DIR/$1/anfs/packages/$2/home/$3"; }
 owner() { readlink "$HOME/$1"; }
 
 # Both layers in place: user's base.env, core's rc
@@ -85,8 +85,8 @@ both_layers() {
   [[ "$(owner .config/base/base.env)" == *"/user/anfs/packages/base/home/.config/base/base.env" ]]
   [[ "$(owner .config/base/rc)" == *"/core/anfs/packages/base/home/.config/base/rc" ]]
   [ "$(cat "$HOME/.config/base/base.env")" = user ]
-  [ -f "$PPM_INSTALLED_DIR/user/base.yml" ]
-  [ -f "$PPM_INSTALLED_DIR/core/base.yml" ]
+  [ -f "$_PPM_INSTALLED_DIR/user/base.yml" ]
+  [ -f "$_PPM_INSTALLED_DIR/core/base.yml" ]
 }
 
 @test "dependency list: a bare dependency resolves to every layer, highest first" {
@@ -124,7 +124,7 @@ both_layers() {
 @test "install: an installed dependency that is outdated is installed again, every layer" {
   cmd_install base >/dev/null
   rm -f "$MARK"
-  echo "version: 0.2.0" > "$ANFS_SOURCES_HOME/core/anfs/packages/base/package.yml"
+  echo "version: 0.2.0" > "$_ANFS_SOURCES_DIR/core/anfs/packages/base/package.yml"
   run cmd_install core/app
   [ "$status" -eq 0 ]
   [[ "$output" == *"  user/base "*"  core/base "*"  core/app "* ]]
@@ -179,7 +179,7 @@ both_layers() {
 core_layer_first() {
   cmd_install core/base >/dev/null
   [[ "$(owner .config/base/base.env)" == *"/core/anfs/packages/base/"* ]]
-  [ "$(yq -r '.files | join(" ")' "$PPM_INSTALLED_DIR/core/base.yml")" = ".config/base/base.env .config/base/rc" ]
+  [ "$(yq -r '.files | join(" ")' "$_PPM_INSTALLED_DIR/core/base.yml")" = ".config/base/base.env .config/base/rc" ]
 }
 
 @test "layers across runs: the user layer by name replaces the core layer's link, no conflict" {
@@ -189,8 +189,8 @@ core_layer_first() {
   [[ "$output" != *"conflicts"* ]]
   both_layers
   # the file is the user layer's now, not the core layer's
-  [ "$(yq -r '.files | join(" ")' "$PPM_INSTALLED_DIR/core/base.yml")" = ".config/base/rc" ]
-  [ "$(yq -r '.files | join(" ")' "$PPM_INSTALLED_DIR/user/base.yml")" = ".config/base/base.env" ]
+  [ "$(yq -r '.files | join(" ")' "$_PPM_INSTALLED_DIR/core/base.yml")" = ".config/base/rc" ]
+  [ "$(yq -r '.files | join(" ")' "$_PPM_INSTALLED_DIR/user/base.yml")" = ".config/base/base.env" ]
 }
 
 @test "layers across runs: a bare dependency brings the user layer over the core layer, no -f" {
@@ -212,7 +212,7 @@ core_layer_first() {
   [ "$status" -eq 0 ]
   [[ "$output" != *"conflicts"* ]]
   both_layers
-  [ "$(yq -r '.files | join(" ")' "$PPM_INSTALLED_DIR/core/base.yml")" = ".config/base/rc" ]
+  [ "$(yq -r '.files | join(" ")' "$_PPM_INSTALLED_DIR/core/base.yml")" = ".config/base/rc" ]
 }
 
 @test "layers across runs: -n plans the takeover as a replace" {
@@ -262,7 +262,7 @@ core_layer_first() {
 @test "install's output: what is about to happen, a line per package, a summary; a hook's output in the run's log" {
   export ANFS_STATE_HOME="$BATS_TEST_TMPDIR/anfs-state"
   echo "post_install() { echo base >> \"$MARK\"; echo 'chatter from the hook'; }" \
-    > "$ANFS_SOURCES_HOME/core/anfs/packages/base/install.sh"
+    > "$_ANFS_SOURCES_DIR/core/anfs/packages/base/install.sh"
   run cmd_install core/app
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "Installing core/app and 2 dependencies" ]
@@ -274,15 +274,15 @@ core_layer_first() {
   [[ "$output" != *"chatter"* ]]
   grep -q 'chatter from the hook' "$ANFS_STATE_HOME"/runs/*.log
   # again, at a new version: updated, from and to
-  echo "version: 0.2.0" > "$ANFS_SOURCES_HOME/core/anfs/packages/app/package.yml"
-  echo "depends: [base]" >> "$ANFS_SOURCES_HOME/core/anfs/packages/app/package.yml"
+  echo "version: 0.2.0" > "$_ANFS_SOURCES_DIR/core/anfs/packages/app/package.yml"
+  echo "depends: [base]" >> "$_ANFS_SOURCES_DIR/core/anfs/packages/app/package.yml"
   run cmd_install core/app
   [[ "$output" == *"  core/app      updated    0.1.0 → 0.2.0"* ]]
 }
 
 @test "install's output: a hook that fails is its package's failed line, its last lines and the log; next: -v" {
   export ANFS_STATE_HOME="$BATS_TEST_TMPDIR/anfs-state"
-  echo "post_install() { echo 'brew: SHA256 mismatch'; return 3; }" > "$ANFS_SOURCES_HOME/core/anfs/packages/base/install.sh"
+  echo "post_install() { echo 'brew: SHA256 mismatch'; return 3; }" > "$_ANFS_SOURCES_DIR/core/anfs/packages/base/install.sh"
   run cmd_install core/app
   [[ "$output" == *"  core/base     failed     its install hooks exited 3"*"brew: SHA256 mismatch"*"log: "*"/runs/"*".log"* ]]
   [[ "$output" == *"Installed 2 of 3 packages"* ]]
@@ -296,25 +296,25 @@ core_layer_first() {
 
 @test "a package whose hooks failed is failed in its tracker and ppm list, and the next install does it again (anfs-2y2l)" {
   export ANFS_STATE_HOME="$BATS_TEST_TMPDIR/anfs-state"
-  echo "post_install() { echo 'no systemd user manager' >&2; return 1; }" > "$ANFS_SOURCES_HOME/core/anfs/packages/base/install.sh"
+  echo "post_install() { echo 'no systemd user manager' >&2; return 1; }" > "$_ANFS_SOURCES_DIR/core/anfs/packages/base/install.sh"
   run cmd_install core/app
   [[ "$output" == *"  core/base     failed     its install hooks exited 1"* ]]
-  [ "$(yq -r '.failed' "$PPM_INSTALLED_DIR/core/base.yml")" = "its install hooks exited 1" ]
+  [ "$(yq -r '.failed' "$_PPM_INSTALLED_DIR/core/base.yml")" = "its install hooks exited 1" ]
   _list_status core/base
   [ "$PPM_LS_STATUS" = failed ]
   # the next install of what depends on it (base not named): base again, not "left as is"
-  echo "post_install() { echo base >> \"$MARK\"; }" > "$ANFS_SOURCES_HOME/core/anfs/packages/base/install.sh"
+  echo "post_install() { echo base >> \"$MARK\"; }" > "$_ANFS_SOURCES_DIR/core/anfs/packages/base/install.sh"
   run cmd_install core/app
   [[ "$output" == *"  core/base     reinstalled"* ]]
   grep -qx base "$MARK"
-  [ "$(yq -r '.failed // "none"' "$PPM_INSTALLED_DIR/core/base.yml")" = none ]
+  [ "$(yq -r '.failed // "none"' "$_PPM_INSTALLED_DIR/core/base.yml")" = none ]
   _list_status core/base
   [ "$PPM_LS_STATUS" = installed ]
   # --if-missing (a stack's claim, pcm's depends:) does it again too
-  echo "post_install() { return 1; }" > "$ANFS_SOURCES_HOME/core/anfs/packages/base/install.sh"
+  echo "post_install() { return 1; }" > "$_ANFS_SOURCES_DIR/core/anfs/packages/base/install.sh"
   run cmd_install core/base
   : > "$MARK"
-  echo "post_install() { echo base >> \"$MARK\"; }" > "$ANFS_SOURCES_HOME/core/anfs/packages/base/install.sh"
+  echo "post_install() { echo base >> \"$MARK\"; }" > "$_ANFS_SOURCES_DIR/core/anfs/packages/base/install.sh"
   if_missing=true run cmd_install core/base
   grep -qx base "$MARK"
 }
@@ -331,7 +331,7 @@ core_layer_first() {
   [ "$status" -eq 0 ]
   [[ "$output" != *"conflicts"* ]]
   both_layers
-  [ "$(yq -r '.files | join(" ")' "$PPM_INSTALLED_DIR/user/base.yml")" = ".config/base/base.env" ]
+  [ "$(yq -r '.files | join(" ")' "$_PPM_INSTALLED_DIR/user/base.yml")" = ".config/base/base.env" ]
   dry_run=true run cmd_install core/base
   [ "$status" -eq 0 ]
   [[ "$output" == *"skip"*"~/.config/base/base.env"*"user's layer of it"* ]]
@@ -340,7 +340,7 @@ core_layer_first() {
 @test "layers: a link of a layer no longer installed (no tracker) is still another package's: -f removes it" {
   cmd_install base >/dev/null
   printf 'organizations:\n  core: {resolve: auto, sources: {anfs: {origin: "file:///x/core.git"}}}\n' > "$GITSRC_LIST"
-  rm "$PPM_INSTALLED_DIR/user/base.yml"
+  rm "$_PPM_INSTALLED_DIR/user/base.yml"
   run cmd_install core/base
   [ "$status" -eq 1 ]
   [[ "$output" == *"stowed to a different package"* ]]
@@ -355,17 +355,17 @@ core_layer_first() {
   cmd_install base >/dev/null
   both_layers
   # the user layer's tracker without the file (anfs-khyn run 3: neither tracker had anfs.env)
-  yq -i '.files = []' "$PPM_INSTALLED_DIR/user/base.yml"
+  yq -i '.files = []' "$_PPM_INSTALLED_DIR/user/base.yml"
   force=true run cmd_install core/base
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   both_layers
-  [ "$(yq -r '.files | join(" ")' "$PPM_INSTALLED_DIR/user/base.yml")" = ".config/base/base.env" ]
-  [ "$(yq -r '.files | join(" ")' "$PPM_INSTALLED_DIR/core/base.yml")" = ".config/base/rc" ]
+  [ "$(yq -r '.files | join(" ")' "$_PPM_INSTALLED_DIR/user/base.yml")" = ".config/base/base.env" ]
+  [ "$(yq -r '.files | join(" ")' "$_PPM_INSTALLED_DIR/core/base.yml")" = ".config/base/rc" ]
   # the same with the user source not listed now
-  yq -i '.files = []' "$PPM_INSTALLED_DIR/user/base.yml"
+  yq -i '.files = []' "$_PPM_INSTALLED_DIR/user/base.yml"
   printf 'organizations:\n  core: {resolve: auto, sources: {anfs: {origin: "file:///x/core.git"}}}\n' > "$GITSRC_LIST"
   force=true run cmd_install core/base
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   both_layers
-  [ "$(yq -r '.files | join(" ")' "$PPM_INSTALLED_DIR/user/base.yml")" = ".config/base/base.env" ]
+  [ "$(yq -r '.files | join(" ")' "$_PPM_INSTALLED_DIR/user/base.yml")" = ".config/base/base.env" ]
 }

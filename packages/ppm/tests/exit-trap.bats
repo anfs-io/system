@@ -24,7 +24,7 @@ INNER
 }
 
 @test "core.sh's cleanup still runs, and keeps the exit status" {
-  run bash -c "export ANFS_LOG=off; trap 'echo prev \$?' EXIT; source '$anfs/log.sh'; source '$lib/core.sh'; echo \"\$PPM_MSG_FILE\" > '$BATS_TEST_TMPDIR/f'; exit 3"
+  run bash -c "export ANFS_LOG=off; trap 'echo prev \$?' EXIT; source '$anfs/log.sh'; source '$lib/core.sh'; echo \"\$_PPM_MSG_FILE\" > '$BATS_TEST_TMPDIR/f'; exit 3"
   [ "$status" -eq 3 ]
   [ "$output" = "prev 3" ]
   [ ! -e "$(cat "$BATS_TEST_TMPDIR/f")" ]

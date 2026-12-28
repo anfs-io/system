@@ -83,11 +83,11 @@ coverage (commits that name their item), misses (what the last report should hav
 ## 4. Prose, if you want it
 
 By itself rsm writes the counted sections. To have the report written as prose for its reader,
-point `RSM_NARRATIVE` at a command that reads a prompt on its input and writes Markdown
+point `ANFS_RSM_NARRATIVE` at a command that reads a prompt on its input and writes Markdown
 (`rsm help narrative` has the contract):
 
 ```sh
-rsm config set RSM_NARRATIVE='my-writer --stdin'
+rsm config set ANFS_RSM_NARRATIVE='my-writer --stdin'
 ```
 
 What it writes is checked against the facts (`rsm output validate <file>`): a commit, a version or an item

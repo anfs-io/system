@@ -9,7 +9,7 @@
 #                         source's spaces/), else the organisation of the source checkout it is in
 #                         (<sources>/<org>/<label>/..., through links too); one with a directory
 #                         under the sources (<sources>/<org>), else none
-#       ANFS_SCOPE_SPACE  the nearest space at or above it (events.sh's anfs_event_space_at), its
+#       _ANFS_SCOPE_SPACE  the nearest space at or above it (events.sh's anfs_event_space_at), its
 #                         wsm path, when it is the organisation's; else ""
 #       ANFS_SCOPE_SID    that space's id ("" when none)
 #     1 when the directory is in no organisation (~, /tmp, ~/spaces itself)
@@ -27,7 +27,7 @@
 #                         itself when the name is its last segment (marketing in
 #                         ~/spaces/anfs/marketing), a child of its parent (a sibling), and so on up
 #                         to the organisation (<org>/<name>, and <org> for its own name); 3 when
-#                         none does, ANFS_SCOPE_TRIED the ids tried (", "-separated), REPLY "".
+#                         none does, _ANFS_SCOPE_TRIED the ids tried (", "-separated), REPLY "".
 #                         Without <exists>, the first of the walk (a child of the space there).
 #                         Says nothing: the caller says it (anfs_scope_note). 1 (REPLY "") when the
 #                         name is not resolved: ANFS_SCOPE is not directory, the command was run by
@@ -36,7 +36,7 @@
 #                         it, or takes it as it always has).
 #   anfs_scope_note <text>  what a bare name was taken as ("anfs/marketing (from the current
 #                         directory)"), on stderr (log.sh's anfs_note), only with -v (ANFS_VERBOSE)
-#                         or in a dry run (cli.sh's ANFS_DRY_RUN, -n): a command that changes
+#                         or in a dry run (cli.sh's _ANFS_DRY_RUN, -n): a command that changes
 #                         things is silent when it is done. The list's line of anfs_scope_org is
 #                         not one: without it a list gives no sign it is part of one
 #   anfs_scope_levels     the walk's levels, into ANFS_SCOPE_LEVELS: the space the directory is
@@ -44,7 +44,7 @@
 #                         completion offers <name> for each id a level is, or is the parent of
 #
 # A subspace's folder (~/spaces/lgat/marketing/web) scopes to its organisation, not to the space:
-# ANFS_SCOPE_SPACE is there for a space-level scope later.
+# _ANFS_SCOPE_SPACE is there for a space-level scope later.
 #
 # ONLY THE COMMAND TYPED: cli_dispatch exports ANFS_SCOPE_RUN, the pid of the first tool of a run
 # (anfs's forward to a tool is an exec: the same pid). A tool another tool runs (ppm list --json
@@ -52,14 +52,14 @@
 # reading a list is never handed part of it. A program that is not a tool and reads a list from an
 # organisation's folder passes --all, or ANFS_SCOPE=all in its environment.
 #
-# Functions only, the bash floor. Needs paths.sh (ANFS_SOURCES_HOME, anfs_conf_value); loads
-# events.sh from ANFS_LIB_DIR when it is not loaded.
+# Functions only, the bash floor. Needs paths.sh (_ANFS_SOURCES_DIR, anfs_conf_value); loads
+# events.sh from _ANFS_LIB_DIR when it is not loaded.
 
-ANFS_SCOPE_ORG="" ANFS_SCOPE_SPACE="" ANFS_SCOPE_SID=""
+ANFS_SCOPE_ORG="" _ANFS_SCOPE_SPACE="" ANFS_SCOPE_SID=""
 
 # The organisation of source checkout <dir> is in (its canonical form <canon>), into REPLY; 1 when none
 _anfs_scope_source_org() {
-  local d="$1" c="$2" root="${ANFS_SOURCES_HOME:-}" cr s sc
+  local d="$1" c="$2" root="${_ANFS_SOURCES_DIR:-}" cr s sc
   REPLY=""
   [[ -n "$root" && -d "$root" ]] || return 1
   if [[ "$d" == "$root"/*/* ]]; then REPLY="${d#"$root"/}"; REPLY="${REPLY%%/*}"; return 0; fi
@@ -82,12 +82,12 @@ _anfs_scope_source_org() {
 
 anfs_scope_at() {
   local d="${1:-$PWD}" c org=""
-  ANFS_SCOPE_ORG="" ANFS_SCOPE_SPACE="" ANFS_SCOPE_SID=""
+  ANFS_SCOPE_ORG="" _ANFS_SCOPE_SPACE="" ANFS_SCOPE_SID=""
   [[ "$d" == /* ]] || d="$PWD/$d"
   d="${d%/}"
   if ! declare -F anfs_event_space_at >/dev/null; then
     # shellcheck source=/dev/null
-    source "${ANFS_LIB_DIR:-${BASH_SOURCE[0]%/*}}/events.sh" || return 1
+    source "${_ANFS_LIB_DIR:-${BASH_SOURCE[0]%/*}}/events.sh" || return 1
   fi
   _anfs_ev_path_of "${d:-/}"
   org="${REPLY%%/*}"
@@ -99,10 +99,10 @@ anfs_scope_at() {
     if _anfs_ev_canon "${d:-/}"; then c="$REPLY"; else c=""; fi
     _anfs_scope_source_org "$d" "$c" && org="$REPLY"
   fi
-  [[ -n "$org" && "$org" != .* && -d "${ANFS_SOURCES_HOME:-/nonexistent}/$org" ]] || return 1
+  [[ -n "$org" && "$org" != .* && -d "${_ANFS_SOURCES_DIR:-/nonexistent}/$org" ]] || return 1
   ANFS_SCOPE_ORG="$org"
-  if anfs_event_space_at "${d:-/}" && [[ "$ANFS_EV_SPATH" == "$org" || "$ANFS_EV_SPATH" == "$org"/* ]]; then
-    ANFS_SCOPE_SPACE="$ANFS_EV_SPATH" ANFS_SCOPE_SID="$ANFS_EV_SID"
+  if anfs_event_space_at "${d:-/}" && [[ "$_ANFS_EV_SPATH" == "$org" || "$_ANFS_EV_SPATH" == "$org"/* ]]; then
+    _ANFS_SCOPE_SPACE="$_ANFS_EV_SPATH" ANFS_SCOPE_SID="$_ANFS_EV_SID"
   fi
   return 0
 }
@@ -123,7 +123,7 @@ _anfs_scope_on() {
 }
 
 anfs_scope_levels() {
-  local l="${ANFS_SCOPE_SPACE:-$ANFS_SCOPE_ORG}"
+  local l="${_ANFS_SCOPE_SPACE:-$ANFS_SCOPE_ORG}"
   ANFS_SCOPE_LEVELS=()
   [[ -n "$l" ]] || return 0
   while :; do
@@ -135,7 +135,7 @@ anfs_scope_levels() {
 
 anfs_scope_name() {
   local name="$1" exists="${2:-}" l c
-  REPLY="" ANFS_SCOPE_TRIED=""
+  REPLY="" _ANFS_SCOPE_TRIED=""
   [[ -n "$name" && "$name" != */* ]] || return 1
   _anfs_scope_on || return 1
   anfs_scope_at "$PWD" || return 2
@@ -144,7 +144,7 @@ anfs_scope_name() {
   for l in "${ANFS_SCOPE_LEVELS[@]}"; do
     for c in "$l/$name" "$l"; do
       [[ "$c" != "$l" || "${l##*/}" == "$name" ]] || continue
-      ANFS_SCOPE_TRIED+="${ANFS_SCOPE_TRIED:+, }$c"
+      _ANFS_SCOPE_TRIED+="${_ANFS_SCOPE_TRIED:+, }$c"
       if "$exists" "$c"; then REPLY="$c"; return 0; fi
     done
   done
@@ -153,7 +153,7 @@ anfs_scope_name() {
 
 anfs_scope_note() {
   local v
-  for v in "${ANFS_VERBOSE:-}" "${ANFS_DRY_RUN:-}"; do
+  for v in "${ANFS_VERBOSE:-}" "${_ANFS_DRY_RUN:-}"; do
     case "$v" in ""|0|false|no|off) ;; *) anfs_note "$*"; return 0 ;; esac
   done
   return 0

@@ -5,7 +5,7 @@
 #
 #   . "$(anfs_lib_dir dsm)/dsm.sh"     (set _DSM_HOT=true first on a hot path: no warnings)
 #
-# It sets DSM_{CONFIG,DATA,STATE,CACHE}_HOME and DSM_LIB, and defines:
+# It sets DSM_{CONFIG,DATA,STATE,CACHE}_HOME and ANFS_DSM_LIB_HOME, and defines:
 #
 #   _stores_load            every store here, into P_* (the store finder's cache, stores.tsv,
 #                           found again when what it was found from changed: stores.sh)
@@ -25,7 +25,7 @@
 # dsm's directories (its settings, ~/.config/anfs/tools/dsm/dsm.env, loaded) and its library's: beside this
 # file, as anfs_lib_dir gives it (a job's copy under ANFS_JOB)
 anfs_tool_paths dsm
-DSM_LIB="${DSM_LIB:-$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)}"
+ANFS_DSM_LIB_HOME="${ANFS_DSM_LIB_HOME:-$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)}"
 _DSM_HOT="${_DSM_HOT:-false}"
 EX_NOTFOUND="${EX_NOTFOUND:-1}"
 
@@ -232,7 +232,7 @@ _format_lib() {
   [[ -z "${_FMT_LOADED:-}" ]] || return 0
   anfs_require git
   # shellcheck source=/dev/null
-  source "$DSM_LIB/format/format.sh"
+  source "$ANFS_DSM_LIB_HOME/format/format.sh"
   _FMT_LOADED=1
 }
 
@@ -242,24 +242,24 @@ _index_lib() {
   [[ -z "${_IDX_LOADED:-}" ]] || return 0
   anfs_require sqlite3 "ppm install anfs/dsm: its system packages"
   # shellcheck source=/dev/null
-  source "$DSM_LIB/index/index.sh"
+  source "$ANFS_DSM_LIB_HOME/index/index.sh"
   _IDX_LOADED=1
 }
 
 _write_lib() {
   _format_lib
   # shellcheck source=/dev/null
-  source "$DSM_LIB/format/write.sh"
+  source "$ANFS_DSM_LIB_HOME/format/write.sh"
 }
 _qa_lib() {
   _format_lib
   # shellcheck source=/dev/null
-  declare -F _qa_cmd_ask >/dev/null || source "$DSM_LIB/format/qa.sh"
+  declare -F _qa_cmd_ask >/dev/null || source "$ANFS_DSM_LIB_HOME/format/qa.sh"
 }
 _notice_lib() {
   _qa_lib
   # shellcheck source=/dev/null
-  declare -F _nt_cmd_list >/dev/null || source "$DSM_LIB/format/notice.sh"
+  declare -F _nt_cmd_list >/dev/null || source "$ANFS_DSM_LIB_HOME/format/notice.sh"
 }
 
 # --- A source named by wsm (--repo, --space) ----------------------------------------------
@@ -337,8 +337,8 @@ _project_of_source() {
 # --- Stores -------------------------------------------------------------------------------
 
 EX_EXISTS=73
-# The store finder's cache (stores.sh), $DSM_CACHE_HOME/stores.tsv
-STORES_CACHE="$DSM_CACHE_HOME/stores.tsv"
+# The store finder's cache (stores.sh), $ANFS_DSM_CACHE_HOME/stores.tsv
+STORES_CACHE="$ANFS_DSM_CACHE_HOME/stores.tsv"
 # The caches' first lines: a cache written by another version of this is rebuilt
 STORES_HEAD="#dsm stores v2"
 
@@ -359,7 +359,7 @@ _common_of() {
 _project_lib() {
   [[ -z "${_PJ_LOADED:-}" ]] || return 0
   # shellcheck source=/dev/null
-  source "$DSM_LIB/stores.sh"
+  source "$ANFS_DSM_LIB_HOME/stores.sh"
   _PJ_LOADED=1
 }
 
@@ -628,7 +628,7 @@ _project_of_dir() {
     fi
   done
   # never the home directory or /: every project would be "here"
-  [[ "$dir" != / && "$dir" != "$HOME" && "$dir" != "$ANFS_HOME_REAL" ]] || return 1
+  [[ "$dir" != / && "$dir" != "$HOME" && "$dir" != "$_ANFS_HOME_REAL" ]] || return 1
   for i in "${!P_NAME[@]}"; do
     [[ "${P_STATUS[$i]}" == ok ]] || continue
     IFS="$RS" read -ra rs <<< "${P_RCANON[$i]}"
@@ -660,8 +660,8 @@ _project_here() {
 
 # --- Skips --------------------------------------------------------------------------------
 
-# Now, as epoch seconds (DSM_NOW: tests) into REPLY
-_now() { REPLY="${DSM_NOW:-$EPOCHSECONDS}"; }
+# Now, as epoch seconds (_DSM_NOW: tests) into REPLY
+_now() { REPLY="${_DSM_NOW:-$EPOCHSECONDS}"; }
 # <epoch> as ISO 8601, UTC, into REPLY
 _iso() { TZ=UTC printf -v REPLY '%(%Y-%m-%dT%H:%M:%SZ)T' "$1"; }
 
@@ -681,14 +681,14 @@ _dsm_ls() {
 # a name another user of a shared /tmp can guess and make first (search's SQL is run by sqlite3's
 # shell, .shell included). <name> starts its name
 _dsm_tmp() {
-  local d="$DSM_CACHE_HOME/tmp"
+  local d="$ANFS_DSM_CACHE_HOME/tmp"
   [[ -d "$d" ]] || mkdir -p -m 700 -- "$d" || anfs_fail 1 "cannot make $(anfs_display "$d")"
   REPLY=$(mktemp "$d/$1.XXXXXX") || anfs_fail 1 "no temporary file in $(anfs_display "$d")"
 }
 
 # A temporary directory of dsm's own (as _dsm_tmp), into REPLY
 _dsm_tmpdir() {
-  local d="$DSM_CACHE_HOME/tmp"
+  local d="$ANFS_DSM_CACHE_HOME/tmp"
   [[ -d "$d" ]] || mkdir -p -m 700 -- "$d" || anfs_fail 1 "cannot make $(anfs_display "$d")"
   REPLY=$(mktemp -d "$d/$1.XXXXXX") || anfs_fail 1 "no temporary directory in $(anfs_display "$d")"
 }
@@ -696,13 +696,13 @@ _dsm_tmpdir() {
 # An actor's name is a YAML plain scalar: human:<id>, or a harness's name
 _DSM_ACTOR_RE='^[A-Za-z0-9_][A-Za-z0-9_.:@/+-]*$'
 
-# Who writes: the agent (DSM_AGENT), else the person (human:<user>), into REPLY. A DSM_AGENT that
-# is no actor (a comma, a space, a #: it would break the front matter it goes into) is refused
+# Who writes: the agent (ANFS_ACTOR's kind: core's anfs_actor_agent), else the person
+# (human:<user>), into REPLY. An ANFS_ACTOR that is no actor (a comma, a space, a #: it would break
+# the front matter it goes into) is refused
 _dsm_actor() {
-  if [[ -n "${DSM_AGENT:-}" ]]; then
-    [[ "$DSM_AGENT" =~ $_DSM_ACTOR_RE ]] ||
-      anfs_fail 64 "DSM_AGENT=$DSM_AGENT: not an actor's name (letters, digits and _.:@/+-, a harness's name)"
-    REPLY="$DSM_AGENT"
+  if anfs_actor_agent; then
+    [[ "$ANFS_ACTOR" =~ $_DSM_ACTOR_RE ]] ||
+      anfs_fail 64 "ANFS_ACTOR=$ANFS_ACTOR: not an actor (<kind>[:<name>]: letters, digits and _.:@/+-)"
   else
     REPLY="human:${USER:-$(id -un)}"
   fi
@@ -746,9 +746,9 @@ _dsm_commit() {
 _dsm_event() {
   [[ "${CLI_OPT[no-commit]:-false}" != true ]] || return 0
   if ! declare -F anfs_event_log >/dev/null; then
-    [[ -f "$ANFS_LIB_DIR/events.sh" ]] || return 0
+    [[ -f "$_ANFS_LIB_DIR/events.sh" ]] || return 0
     # shellcheck source=/dev/null
-    source "$ANFS_LIB_DIR/events.sh"
+    source "$_ANFS_LIB_DIR/events.sh"
   fi
   anfs_event_log --at "$FMT_SRC" "$@"
 }
@@ -756,7 +756,7 @@ _dsm_event() {
 # The front matter's generated: line for a record an agent writes, into REPLY ("" for the person's)
 _dsm_generated() {
   REPLY=""
-  [[ -n "${DSM_AGENT:-}" ]] || return 0
+  anfs_actor_agent || return 0
   _dsm_actor
   local by="$REPLY"
   _now; _rp_iso_now "$REPLY"

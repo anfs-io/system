@@ -12,13 +12,13 @@
 # name and no resource (settings.sh).
 
 # Finding resources is anfs's one lookup library (lib/anfs/resolve.sh); these are pmm's names for it. A machine is
-# a directory with a machine.yml, in a source's machines/ or in $PMM_MACHINES_HOME (a person's own, on this host), which is first.
+# a directory with a machine.yml, in a source's machines/ or in $_PMM_MACHINES_DIR (a person's own, on this host), which is first.
 # machines/ also holds images/ (image-sources.sh), which has no machine.yml and so is never taken
 # for a machine. Networks are not in sources (network.sh).
 # canon, all_ids and effective_ids answer for the catalog loaded last: this one, or the images'
 # (image-sources.sh).
 # The project (project.sh) is loaded with them: a pmm.yml here or above, or -f.
-load_machines() { anfs_catalog machines machine.yml "$PMM_LOCAL_SOURCE" "$PMM_MACHINES_HOME"; mach_names_load; project_load; }
+load_machines() { anfs_catalog machines machine.yml "$PMM_LOCAL_SOURCE" "$_PMM_MACHINES_DIR"; mach_names_load; project_load; }
 mach_name()     { echo "${1#*/}"; }
 mach_src()      { echo "${1%%/*}"; }
 mach_def_dir()  { if mach_is_file "$1"; then dirname "$(mach_yml "$1")"; else anfs_dir "$1"; fi; }
@@ -172,7 +172,7 @@ cmd_path() {
 }
 
 # What `pmm install <machine|source/>...` does, nothing changed: a source's images built (each
-# as image build -n plans it), then each machine made, and started unless PMM_INSTALL=create
+# as image build -n plans it), then each machine made, and started unless ANFS_PMM_INSTALL=create
 _install_plan() {
   local arg src id
   local -a machines=()
@@ -181,7 +181,7 @@ _install_plan() {
       src="${arg%/}"
       anfs_source_kdir "$src" >/dev/null || ( load_images; anfs_source_kdir "$src" >/dev/null ) ||
         anfs_die_next "anfs source list" "'$src' is not an organisation with machines/ or images/"
-      if [[ "$PMM_INSTALL" != validate ]]; then
+      if [[ "$ANFS_PMM_INSTALL" != validate ]]; then
         (
           load_images
           source_dir "$src" >/dev/null || exit 0
@@ -202,26 +202,26 @@ _install_plan() {
   done
   [[ ${#machines[@]} -gt 0 ]] || { plan_line keep "no machines to install"; return 0; }
   for arg in "${machines[@]}"; do
-    case "$PMM_INSTALL" in
-      validate) mach_find "$arg"; plan_title "Validate $M_NAME"; plan_line keep "$M_NAME: validated only (PMM_INSTALL=validate)" ;;
+    case "$ANFS_PMM_INSTALL" in
+      validate) mach_find "$arg"; plan_title "Validate $M_NAME"; plan_line keep "$M_NAME: validated only (ANFS_PMM_INSTALL=validate)" ;;
       create) plan_up "$arg" false ;;
       up) plan_up "$arg" true ;;
     esac
   done
 }
 
-# `pmm install <machine|source/>...`: create and start (PMM_INSTALL=create: only create;
+# `pmm install <machine|source/>...`: create and start (ANFS_PMM_INSTALL=create: only create;
 # validate: only validate). source/ is everything that source defines, in the order one needs
 # the other: its images are built, then its machines made (with their networks).
 cmd_install() {
   local arg id src
   local -a machines=()
-  case "$PMM_INSTALL" in
+  case "$ANFS_PMM_INSTALL" in
     up|create|validate) ;;
-    *) die "PMM_INSTALL must be up, create or validate, not '$PMM_INSTALL'" ;;
+    *) die "ANFS_PMM_INSTALL must be up, create or validate, not '$ANFS_PMM_INSTALL'" ;;
   esac
   # the plan: -n's, and before the question (a whole source/ is asked about)
-  if plan_dry || { [[ "$PMM_INSTALL" != validate && " $* " == *"/ "* ]] && ! ${CLI_OPT[yes]:-false}; }; then
+  if plan_dry || { [[ "$ANFS_PMM_INSTALL" != validate && " $* " == *"/ "* ]] && ! ${CLI_OPT[yes]:-false}; }; then
     plan_head "$(plan_cmd "$@")"
     _install_plan "$@"
     if plan_dry; then plan_tail; return 0; fi
@@ -232,7 +232,7 @@ cmd_install() {
       # machines/ and images/ (or the old machines/images/) are pmm's: a source with either
       anfs_source_kdir "$src" >/dev/null || ( load_images; anfs_source_kdir "$src" >/dev/null ) ||
         anfs_die_next "anfs source list" "'$src' is not an organisation with machines/ or images/"
-      [[ "$PMM_INSTALL" == validate ]] ||
+      [[ "$ANFS_PMM_INSTALL" == validate ]] ||
         anfs_confirm "install $arg builds, installs and makes everything $src defines" "Install it all?"
       # in a subshell: the images' catalog is loaded there, the machines' stays loaded here
       if ( load_images; source_dir "$src" >/dev/null ); then
@@ -248,7 +248,7 @@ cmd_install() {
     fi
   done
   [[ ${#machines[@]} -gt 0 ]] || { echo "No machines to install"; return 0; }
-  case "$PMM_INSTALL" in
+  case "$ANFS_PMM_INSTALL" in
     validate) cli_run "machine validate" "${machines[@]}" ;;
     create)
       for arg in "${machines[@]}"; do

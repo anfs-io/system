@@ -5,8 +5,8 @@
 # no network, no real repository.
 # Run: bats packages/core/tests/move.bats
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
 
 setup() {
   local lib="$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
@@ -16,9 +16,9 @@ setup() {
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
   export ANFS_LOG=off
-  ANFS_SOURCES_HOME="$HOME/.local/share/anfs/sources"
+  _ANFS_SOURCES_DIR="$HOME/.local/share/anfs/sources"
   GITSRC_LIST="$T/machine.yml" GITSRC_DEFAULT_LIST="$T/default.yml"
-  GITSRC_REPOS_DIR="$ANFS_SOURCES_HOME" GITSRC_LINK_LOCAL=false
+  GITSRC_REPOS_DIR="$_ANFS_SOURCES_DIR" GITSRC_LINK_LOCAL=false
   printf 'organizations:\n' > "$GITSRC_LIST"
   CLI_TOOL=anfs
   # shellcheck source=/dev/null
@@ -27,8 +27,8 @@ setup() {
   source "$lib/resolve.sh"
   source "$lib/cli.sh"
   source "$lib/move.sh"
-  S="$ANFS_SOURCES_HOME"
-  ANFS_MOVE_MANIFEST=package.yml
+  S="$_ANFS_SOURCES_DIR"
+  _ANFS_MOVE_MANIFEST=package.yml
 }
 
 # Organisations <org>..., in priority order (the first highest), resolve: auto: each's default
@@ -347,7 +347,7 @@ EOF
   put c packages/git/package.yml two
   commit a t "1700000000 +0000" a
   commit c t "1700000000 +0000" c
-  ANFS_RESOLVE_LAYERS=true
+  _ANFS_RESOLVE_LAYERS=true
   run anfs_move_check packages c/git b deps
   [ "$status" -eq 0 ]
   [[ "$output" == *"note"$'\t'"layers"$'\t'"git: a/anfs, c/anfs -> a/anfs, b/anfs"* ]]
@@ -355,7 +355,7 @@ EOF
 
 @test "nested: a space and the one under it move as one; a dependent on the inner one is found" {
   src a b
-  ANFS_NAME_NEST=true ANFS_RESOLVE_MARKER=space.yml
+  _ANFS_NAME_NEST=true _ANFS_RESOLVE_MARKER=space.yml
   sdeps() { yq -r '.depends[]?' "$1/space.yml" 2>/dev/null || true; }
   put a spaces/space.yml "{}"
   put a spaces/tech/web/space.yml "{}"

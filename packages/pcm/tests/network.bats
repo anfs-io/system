@@ -9,7 +9,7 @@ load helper
 setup() {
   pcm_setup
   add_source a
-  PCM_ATTACHED_SERVICES=""
+  ANFS_PCM_ATTACHED_SERVICES=""
   podman() { [[ "$1 $2" == "network exists" ]]; }
   define "$T/src/a/containers" telemetry 'services:
   collector:
@@ -52,8 +52,8 @@ networks() { yq eval ".services.$2.networks | ((select(tag == \"!!seq\") | .[]),
   service_is_dependency a/telemetry
 }
 
-@test "PCM_ATTACHED_SERVICES still attaches any other, by name" {
-  PCM_ATTACHED_SERVICES=lone
+@test "ANFS_PCM_ATTACHED_SERVICES still attaches any other, by name" {
+  ANFS_PCM_ATTACHED_SERVICES=lone
   load_sources
   compose_flags a/lone
   [ "$(yq eval '.networks.dev-net.external' "$(override_file a/lone)")" = true ]

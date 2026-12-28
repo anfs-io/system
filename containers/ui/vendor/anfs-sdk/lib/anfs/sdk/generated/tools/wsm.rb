@@ -400,7 +400,7 @@ module Anfs
           # its files and links, then each skill and repository it declares (as skill ls
           # and repo ls list them, a repository by its name), its policy
           # (agm.coordinator and wsm.anfs, each value's layer named: space.yml,
-          # WSM_ANFS or wsm's default; --json merged: values, provenance, layers), its
+          # ANFS_WSM_ANFS or wsm's default; --json merged: values, provenance, layers), its
           # settings (wsm:, inherited down the spaces, each value's layer named; --json
           # settings), the policy wsm install recorded beside that policy, and its
           # space.yml as written, and its version (--json: space.yml's blob). The other
@@ -438,7 +438,7 @@ module Anfs
           # Experimental: it may change or go in any release.
           #
           # @param dry_run [Boolean] Say what would be done
-          # @param force [Boolean] Move what is in the way aside ($WSM_STATE_HOME/backup) and link
+          # @param force [Boolean] Move what is in the way aside ($ANFS_WSM_STATE_HOME/backup) and link
           # @param yes [Boolean] Do not ask before installing a prefix
           # @param spec [String, Numeric, Array<String, Numeric>] (the argument [spec...])
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed

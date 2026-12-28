@@ -5,11 +5,11 @@ command -v anfs >/dev/null 2>&1 || return
 
 # A tool whose lists take patterns (a cli_cmd --table, lib/anfs/cli.sh) runs under noglob, so zsh
 # leaves a glob for the tool (dvm ls node*, iso pull fedora*) rather than failing with "no
-# matches found": its completion script, which anfs_complete keeps in $PPM_FPATH, says so with the line
+# matches found": its completion script, which anfs_complete keeps in $_PPM_FPATH, says so with the line
 # "# anfs: noglob". Once, before the first prompt, when every snippet has run its anfs_complete.
 _anfs_noglob() {
   local f t
-  for f in ${PPM_FPATH:-/nonexistent}/_*(N.); do
+  for f in ${_PPM_FPATH:-/nonexistent}/_*(N.); do
     t=${${f:t}#_}
     [[ $t == [a-z]* && $'\n'"$(<$f)" == *$'\n# anfs: noglob'$'\n'* ]] || continue
     alias $t="noglob $t"

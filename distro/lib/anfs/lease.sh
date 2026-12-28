@@ -42,7 +42,7 @@
 # reason), lease.expired (claim holder why renewed:
 # written by the taker just before its lease.claimed). No event for a renewal.
 #
-# TIME: _anfs_lease_now, the epoch seconds; with ANFS_TEST=1, ANFS_LEASE_NOW (a number, or @FILE:
+# TIME: _anfs_lease_now, the epoch seconds; with _ANFS_TEST=1, _ANFS_LEASE_NOW (a number, or @FILE:
 # the number in FILE, read each time) is the clock, so TTLs are tested without sleeping.
 #
 # Functions only, the bash floor (5.2). Needs paths.sh, log.sh, files.sh (anfs_lock,
@@ -60,11 +60,11 @@ ANFS_LEASE_WAKE="run.completed run.failed run.canceled run.rejected run.auth-req
 # --- time and processes ---------------------------------------------------------------------
 
 _anfs_lease_now() {
-  if [[ "${ANFS_TEST:-}" == 1 && -n "${ANFS_LEASE_NOW:-}" ]]; then
-    if [[ "$ANFS_LEASE_NOW" == @* ]]; then
-      { IFS= read -r REPLY < "${ANFS_LEASE_NOW#@}"; } 2>/dev/null || REPLY=$EPOCHSECONDS
+  if [[ "${_ANFS_TEST:-}" == 1 && -n "${_ANFS_LEASE_NOW:-}" ]]; then
+    if [[ "$_ANFS_LEASE_NOW" == @* ]]; then
+      { IFS= read -r REPLY < "${_ANFS_LEASE_NOW#@}"; } 2>/dev/null || REPLY=$EPOCHSECONDS
     else
-      REPLY="$ANFS_LEASE_NOW"
+      REPLY="$_ANFS_LEASE_NOW"
     fi
     [[ "$REPLY" =~ ^[0-9]+$ ]] || REPLY=$EPOCHSECONDS
     return 0
@@ -238,7 +238,7 @@ anfs_lease_status() {
 # Lock the lease (_L_LOCK); 1 with ANFS_LEASE_WHY
 _anfs_lease_lock() {
   anfs_lock "$_L_LOCK" "${1:-200}" && return 0
-  ANFS_LEASE_WHY="the lease's lock is $ANFS_LOCK_WHY"
+  ANFS_LEASE_WHY="the lease's lock is $_ANFS_LOCK_WHY"
   return 1
 }
 
@@ -430,7 +430,7 @@ anfs_lease_listen_end() {
 
 # Whether anfs acts for agents' sessions in space <id> (agents/06's anfs-key), for every
 # harness's adapter: the space's anfs: as wsm install recorded it ($ANFS_LEASES_HOME/<id>/
-# anfs.policy, enabled or none), else the machine's WSM_ANFS (wsm's setting for a space with no
+# anfs.policy, enabled or none), else the machine's ANFS_WSM_ANFS (wsm's setting for a space with no
 # anfs: key; the environment, then wsm.local.env, then wsm.env, read by paths.sh's
 # anfs_conf_value), else enabled. Anything but enabled is none. An empty id (a space with none)
 # has no record: the machine's value. Plain reads, no fork (a status line calls it). 0 enabled,
@@ -439,7 +439,7 @@ anfs_lease_listen_end() {
 anfs_space_enabled() {
   REPLY=""
   [[ -z "$1" ]] || { IFS= read -r REPLY < "$ANFS_LEASES_HOME/$1/anfs.policy"; } 2>/dev/null || REPLY=""
-  [[ -n "$REPLY" ]] || anfs_conf_value wsm WSM_ANFS || true
+  [[ -n "$REPLY" ]] || anfs_conf_value wsm ANFS_WSM_ANFS || true
   [[ -n "$REPLY" ]] || REPLY=enabled
   [[ "$REPLY" == enabled ]] && return 0
   REPLY=none

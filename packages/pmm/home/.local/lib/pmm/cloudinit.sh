@@ -336,11 +336,11 @@ img_seed() {
 # Usage: seed_wait <name> <key> <port> <user>
 seed_wait() {
   local name="$1" rc=0
-  pmm_ssh "$2" "$3" "$4" "timeout $PMM_SSH_TIMEOUT cloud-init status --wait" >/dev/null 2>&1 || rc=$?
+  pmm_ssh "$2" "$3" "$4" "timeout $ANFS_PMM_SSH_TIMEOUT cloud-init status --wait" >/dev/null 2>&1 || rc=$?
   case $rc in
     0) ;;
     2) warn "cloud-init finished $name's first boot with warnings: pmm exec $name -- cloud-init status --long" ;;
-    124) warn "cloud-init had not finished on $name after ${PMM_SSH_TIMEOUT}s: pmm exec $name -- cloud-init status --long" ;;
+    124) warn "cloud-init had not finished on $name after ${ANFS_PMM_SSH_TIMEOUT}s: pmm exec $name -- cloud-init status --long" ;;
     *) warn "cloud-init failed on $name (exit $rc): pmm exec $name -- cloud-init status --long; pmm exec $name -- sudo cat /var/log/cloud-init-output.log" ;;
   esac
   return 0
@@ -393,7 +393,7 @@ tart_user_data_login() {
 # What the script below is made of: functions the guest's sh runs (macOS's /bin/sh, bash 3.2)
 TART_UD_LIB='set -u
 rc=0
-: "${UD_BREWS:=/opt/homebrew/bin/brew /usr/local/bin/brew}"
+: "${_UD_BREWS:=/opt/homebrew/bin/brew /usr/local/bin/brew}"
 b64d() { base64 -d; }
 ud_user() {  # <name> <gecos> <shell> <admin: true|false> <password, base64 or empty>
   if id "$1" >/dev/null 2>&1; then echo "user $1: there already"
@@ -431,7 +431,7 @@ ud_file() {  # <path> <mode> <owner> <append: true|false> <content, base64>
 }
 ud_packages() {  # <name>...
   b=$(command -v brew || true)
-  for x in $UD_BREWS; do [ -n "$b" ] || [ ! -x "$x" ] || b=$x; done
+  for x in $_UD_BREWS; do [ -n "$b" ] || [ ! -x "$x" ] || b=$x; done
   [ -n "$b" ] || { echo "packages: no Homebrew in the guest; skipped: $*"; return 0; }
   sudo -H -u "$(stat -f %Su "$b")" "$b" install "$@" || { echo "packages: brew install $* failed"; rc=1; }
 }

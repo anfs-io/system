@@ -7,9 +7,9 @@
 load ../../core/tests/not
 load ../../core/tests/orgs
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
-unset ANFS_JOB_NAME ANFS_JOB_NUMBER ROUNDTRIP_SRC_ROOT PMM_SOCK_DIR PMM_SSH_PORT_BASE
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
+unset ANFS_JOB_NAME ANFS_JOB_NUMBER ROUNDTRIP_SRC_ROOT _PMM_SOCK_DIR ANFS_PMM_SSH_PORT_BASE
 
 setup() {
   CORE="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd -P)"
@@ -17,11 +17,11 @@ setup() {
   export HOME="$T/home"
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
-  unset ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_CACHE_HOME ANFS_STATE_HOME ANFS_JSON ANFS_ISO_HOME
-  unset WSM_CONFIG_HOME WSM_DATA_HOME WSM_STATE_HOME WSM_CACHE_HOME
-  export ANFS_LOG=off ANFS_EVENT_LOG=off ANFS_TABLE=tsv GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+  unset ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_CACHE_HOME ANFS_STATE_HOME ANFS_JSON ANFS_CACHE_ISOS_HOME
+  unset ANFS_WSM_CONFIG_HOME ANFS_WSM_DATA_HOME ANFS_WSM_STATE_HOME ANFS_WSM_CACHE_HOME
+  export ANFS_LOG=off ANFS_EVENT_LOG=off _ANFS_TABLE=tsv GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
   export GIT_AUTHOR_NAME=tester GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=tester GIT_COMMITTER_EMAIL=t@t
-  export ANFS_JOB_TMP="$T/tmp"
+  export ANFS_JOB_TMP_DIR="$T/tmp"
   # the organisations' root, XDG's (anfs-384f5): a job at $ORGS/<org>/jobs/<job> (jd <job>), a
   # space <org>/<rest> at $ORGS/<org>/spaces/<rest> (spd <id>)
   ORGS="$XDG_DATA_HOME/anfs/organizations"
@@ -204,7 +204,7 @@ docs_space() {
   run bash -c 'cd "$1" && "$2" worktree ls' _ "$(jd one)" "$AGM"
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   [[ "$output" == *kernel*one*clean* && "$output" == *extensions*one*clean* ]]
-  run env -u ANFS_TABLE "$AGM" --json worktree ls --job one
+  run env -u _ANFS_TABLE "$AGM" --json worktree ls --job one
   [ "$status" -eq 0 ]
   [ "$(jq -r '[.[] | .repo] | join(" ")' <<< "$output")" = "kernel extensions" ]
   [ "$(jq -r '.[0].branch' <<< "$output")" = one ]
@@ -272,28 +272,28 @@ docs_space() {
   run job env one
   [ "$status" -eq 0 ]
   # the switch first: a job's tests never run through it
-  [ "${lines[0]}" = "unset ANFS_JOB ANFS_JOB_SAID ANFS_EVENT_SPOOL" ]
+  [ "${lines[0]}" = "unset ANFS_JOB _ANFS_JOB_SAID ANFS_EVENT_SPOOL_DIR" ]
   local uid; uid=$(id -u)
   [[ "$output" == *"export ANFS_JOB_NAME=one"* ]]
   [[ "$output" == *"export ROUNDTRIP_SRC_ROOT=$(jd one)"* ]]
-  [[ "$output" == *"export PMM_SOCK_DIR=$ANFS_JOB_TMP/pmm-job-$uid-1"* ]]
-  [[ "$output" == *"export PMM_SSH_PORT_BASE=2322"* ]]
-  [[ "$output" == *"export TMPDIR=$ANFS_JOB_TMP/anfs-job-$uid-1"* ]]
+  [[ "$output" == *"export _PMM_SOCK_DIR=$ANFS_JOB_TMP_DIR/pmm-job-$uid-1"* ]]
+  [[ "$output" == *"export ANFS_PMM_SSH_PORT_BASE=2322"* ]]
+  [[ "$output" == *"export TMPDIR=$ANFS_JOB_TMP_DIR/anfs-job-$uid-1"* ]]
   local one="$output"
   run job env two
-  [[ "$output" == *"export PMM_SSH_PORT_BASE=2422"* ]]
+  [[ "$output" == *"export ANFS_PMM_SSH_PORT_BASE=2422"* ]]
   [[ "$output" == *"pmm-job-$uid-2"* && "$output" == *"anfs-job-$uid-2"* ]]
   [ "$output" != "$one" ]
   # what it prints is for eval
   eval "$(job env two)"
-  [ "$ANFS_JOB_NAME" = two ] && [ "$PMM_SSH_PORT_BASE" = 2422 ]
+  [ "$ANFS_JOB_NAME" = two ] && [ "$ANFS_PMM_SSH_PORT_BASE" = 2422 ]
 }
 
 @test "run: the command runs in the job's directory with the variables; its status is run's" {
   job new one kernel >/dev/null
-  run job run one -- bash -c 'echo "$PWD $ANFS_JOB_NAME $PMM_SSH_PORT_BASE $TMPDIR"; [ -d "$TMPDIR" ]; exit 7'
+  run job run one -- bash -c 'echo "$PWD $ANFS_JOB_NAME $ANFS_PMM_SSH_PORT_BASE $TMPDIR"; [ -d "$TMPDIR" ]; exit 7'
   [ "$status" -eq 7 ]
-  [ "$output" = "$(jd one) one 2322 $ANFS_JOB_TMP/anfs-job-$(id -u)-1" ]
+  [ "$output" = "$(jd one) one 2322 $ANFS_JOB_TMP_DIR/anfs-job-$(id -u)-1" ]
   run job run one
   [ "$status" -eq 64 ]
   # with a repo: in its worktree
@@ -306,7 +306,7 @@ docs_space() {
 
 @test "run: ANFS_JOB exported in the shell does not reach the command" {
   job new one kernel >/dev/null
-  ANFS_JOB=one ANFS_JOB_SAID=one run job run one -- bash -c 'echo "${ANFS_JOB-unset} ${ANFS_JOB_SAID-unset} $ANFS_JOB_NAME"'
+  ANFS_JOB=one _ANFS_JOB_SAID=one run job run one -- bash -c 'echo "${ANFS_JOB-unset} ${_ANFS_JOB_SAID-unset} $ANFS_JOB_NAME"'
   [ "$status" -eq 0 ]
   [ "$output" = "unset unset one" ]
   # and env's lines, eval'd, take it away
@@ -314,12 +314,12 @@ docs_space() {
   [ "$output" = unset ]
 }
 
-@test "run and env: a dispatched run's ANFS_EVENT_SPOOL does not reach the command" {
+@test "run and env: a dispatched run's ANFS_EVENT_SPOOL_DIR does not reach the command" {
   job new one kernel >/dev/null
-  ANFS_EVENT_SPOOL="$BATS_TEST_TMPDIR/spool" run job run one -- bash -c 'echo "${ANFS_EVENT_SPOOL-unset}"'
+  ANFS_EVENT_SPOOL_DIR="$BATS_TEST_TMPDIR/spool" run job run one -- bash -c 'echo "${ANFS_EVENT_SPOOL_DIR-unset}"'
   [ "$status" -eq 0 ]
   [ "$output" = unset ]
-  ANFS_EVENT_SPOOL="$BATS_TEST_TMPDIR/spool" run bash -c 'eval "$("$1" job env one)"; echo "${ANFS_EVENT_SPOOL-unset}"' _ "$AGM"
+  ANFS_EVENT_SPOOL_DIR="$BATS_TEST_TMPDIR/spool" run bash -c 'eval "$("$1" job env one)"; echo "${ANFS_EVENT_SPOOL_DIR-unset}"' _ "$AGM"
   [ "$output" = unset ]
 }
 
@@ -336,12 +336,12 @@ docs_space() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"Name: one"*"Number: 1"* ]] || { echo "$output"; return 1; }
   [[ "$output" == *"kernel"*"branch one, 1 ahead of main"* ]]
-  [[ "$output" == *"PMM_SSH_PORT_BASE=2322"* ]]
+  [[ "$output" == *"ANFS_PMM_SSH_PORT_BASE=2322"* ]]
   [ "${lines[-1]}" = "run its tools on live data: ANFS_JOB=one <tool> ..." ]
   run job show one --json
   [ "$status" -eq 0 ]
   [ "$(yq -p json -r '[.job, .number, (.repos[] | select(.name == "kernel") | .branch + " " + .ahead)] | join("|")' <<< "$output")" = "one|1|one 1" ] || { echo "$output"; return 1; }
-  [ "$(yq -p json -r '.env[] | select(. == "PMM_SSH_PORT_BASE=*")' <<< "$output")" = PMM_SSH_PORT_BASE=2322 ]
+  [ "$(yq -p json -r '.env[] | select(. == "ANFS_PMM_SSH_PORT_BASE=*")' <<< "$output")" = ANFS_PMM_SSH_PORT_BASE=2322 ]
   run job cd one
   [ "$status" -eq 1 ]
   [[ "$output" == *"shell function"* ]]
@@ -363,7 +363,7 @@ docs_space() {
   [[ "$output" == *"d"$'\t'"d"$'\t'"kernel"$'\t'"dirty"$'\t'"2"* ]]
   [[ "$output" == *"a"$'\t'"a"$'\t'"kernel extensions"$'\t'"ahead 2"$'\t'"3"* ]]
   [[ "$output" == *"m"$'\t'"m"$'\t'"kernel"$'\t'"merged"$'\t'"4"* ]]
-  run env -u ANFS_TABLE "$AGM" --json job list
+  run env -u _ANFS_TABLE "$AGM" --json job list
   [ "$status" -eq 0 ]
   [ "$(printf '%s' "$output" | yq -p json -r '.[] | select(.job == "a") | .repos | join(",")')" = "kernel,extensions" ]
   [ "$(printf '%s' "$output" | yq -p json -r '.[0] | keys | sort | join(" ")')" = "branch item job number repos status" ]
@@ -486,7 +486,7 @@ tree() { (cd "$HOME" && find . -not -path ./.cache -not -path './.cache/*' | LC_
   [ -z "$(machine_events)" ]
   [ "$(tree)" = "$before" ]
   # --json: the rows alone
-  ANFS_TABLE= run "$AGM" --json job merge -n f
+  _ANFS_TABLE= run "$AGM" --json job merge -n f
   [ "$(yq -p json -r '.[0].status' <<< "$output")" = "would merge" ]
   # a repo that may not merge: the same refusal as the run
   echo x > "$(jd f)/kernel/dirt"
@@ -519,7 +519,7 @@ tree() { (cd "$HOME" && find . -not -path ./.cache -not -path './.cache/*' | LC_
   local before tip
   before=$(git -C "$CORE_SRC" rev-parse main)
   tip=$(git -C "$(jd j)/kernel" rev-parse HEAD)
-  run env -u ANFS_TABLE "$AGM" --json job merge j
+  run env -u _ANFS_TABLE "$AGM" --json job merge j
   [ "$status" -eq 0 ]
   [ "$(printf '%s' "$output" | yq -p json -r '.[0] | [.repo, .status, .ahead, .source, .main, .base, .head, .from, .to] | join(" ")')" = "kernel merged 1 anfs/kernel main $before $tip ${before:0:7} ${tip:0:7}" ]
 }
@@ -683,12 +683,12 @@ tree() { (cd "$HOME" && find . -not -path ./.cache -not -path './.cache/*' | LC_
   [[ "$output" == *"  .claude"* && "$output" != *"  empty"* ]]
 }
 
-@test "remove takes the job's TMPDIR and PMM_SOCK_DIR with it" {
+@test "remove takes the job's TMPDIR and _PMM_SOCK_DIR with it" {
   job new one kernel >/dev/null
-  job run one -- bash -c 'mkdir -p "$PMM_SOCK_DIR/bats"'
-  [ -d "$ANFS_JOB_TMP/anfs-job-$(id -u)-1" ] && [ -d "$ANFS_JOB_TMP/pmm-job-$(id -u)-1/bats" ]
+  job run one -- bash -c 'mkdir -p "$_PMM_SOCK_DIR/bats"'
+  [ -d "$ANFS_JOB_TMP_DIR/anfs-job-$(id -u)-1" ] && [ -d "$ANFS_JOB_TMP_DIR/pmm-job-$(id -u)-1/bats" ]
   job remove one >/dev/null
-  [ ! -e "$ANFS_JOB_TMP/anfs-job-$(id -u)-1" ] && [ ! -e "$ANFS_JOB_TMP/pmm-job-$(id -u)-1" ]
+  [ ! -e "$ANFS_JOB_TMP_DIR/anfs-job-$(id -u)-1" ] && [ ! -e "$ANFS_JOB_TMP_DIR/pmm-job-$(id -u)-1" ]
 }
 
 @test "a job may not be named main or master (64)" {
@@ -908,7 +908,7 @@ WIM
   [[ "$output" == *"venture-workflow"$'\t'"venture-workflow"$'\t'"kernel extensions"$'\t'"clean"$'\t'"1"$'\t'"anfs-pfjaa"* ]] || { echo "$output"; false; }
   run job show venture-workflow
   [[ "$output" == *"Item: anfs-pfjaa"* ]] || { echo "$output"; false; }
-  run env -u ANFS_TABLE "$AGM" --json job show plain
+  run env -u _ANFS_TABLE "$AGM" --json job show plain
   [ "$(yq -p json -r '.item' <<< "$output")" = null ]
 }
 
@@ -919,7 +919,7 @@ WIM
   local wt="$(jd venture-workflow)/kernel"
   # the hook runner, as a source's core.hooksPath has it, with agm its only checker
   ln -s "$AGM" "$T/sys/agm"
-  export ANFS_GIT_CHECKERS="agm:commit-msg" ANFS_HOOKS_PIECES="$T/no-pieces"
+  export _ANFS_GIT_CHECKERS="agm:commit-msg" _ANFS_HOOKS_PIECES="$T/no-pieces"
   local hooks="$CORE/distro/lib/anfs/git-hooks"
   echo a > "$wt/a"; git -C "$wt" add a
   git -C "$wt" -c core.hooksPath="$hooks" commit -q -m "One change" -m "Its body."
@@ -1016,7 +1016,7 @@ WIM
   [[ "$output" == *"sleep (pid $pid) is in it (~/.cache/anfs/organizations/anfs/jobs/spike/scratch)"* ]] || { echo "$output"; false; }
   [ -d "$(jd spike)/kernel" ]
   # this shell's sandbox on in the job, and this shell in it
-  ANFS_SANDBOX=spike run job update spike name=renamed
+  ANFS_AGM_SANDBOX=spike run job update spike name=renamed
   [ "$status" -eq 1 ] && [[ "$output" == *"its sandbox is on in this shell"* ]]
   wait "$pid" 2>/dev/null || true
   run job update spike name=renamed

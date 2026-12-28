@@ -38,3 +38,4 @@ vm            data                     organizations/<org>/jobs/<job>/machines/<
 machine       data                     organizations/<org>/machines/<name>                   -- A machine's disks and record, snapshots/ inside: in the organisation that runs it
 container     data                     organizations/<org>/containers/<name>                 -- A container's data (volumes/<volume>), its definition's address recorded: in the organisation that runs it
 image         cache                    images/<org>/<name>/<arch>                            -- A built image, by its definition (<org>/<name>), rebuildable, used by every organisation's machines
+iso           cache                    isos/<name>                                           -- An install ISO, by its file name, kept once for every machine and stick writer: everything in it can be downloaded again (lib/anfs/iso.sh)

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # anfs's git hook runner (core AGENTS.md, "Git hooks"). A repo's core.hooksPath points at this
 # directory through its fixed place, ~/.local/lib/anfs-git-hooks (anfs/core's link: paths.sh's
-# ANFS_GIT_HOOKS), set per repo, never globally (anfs source pull sets every source's: anfs-fzo46;
+# _ANFS_GIT_HOOKS), set per repo, never globally (anfs source pull sets every source's: anfs-fzo46;
 # another repo: git config core.hooksPath ~/.local/lib/anfs-git-hooks); git runs pre-commit,
 # commit-msg or pre-push here, each a link to this file. It runs, in order:
 #
@@ -42,8 +42,8 @@ if [[ -f "$_anfs_lib/bash.sh" ]]; then source "$_anfs_lib/bash.sh"; fi
 
 hook="${0##*/}"
 # the pieces' directories: the home's, then the package root's (paths.sh reads where it is)
-if [[ -n "${ANFS_HOOKS_PIECES:-}" ]]; then
-  pieces=("$ANFS_HOOKS_PIECES")
+if [[ -n "${_ANFS_HOOKS_PIECES:-}" ]]; then
+  pieces=("$_ANFS_HOOKS_PIECES")
 else
   pieces=("$HOME/.local/lib/anfs.d")
   # shellcheck source=/dev/null
@@ -51,14 +51,14 @@ else
     pieces+=("$ANFS_PACKAGE_ROOT/.local/lib/anfs.d")
   fi
 fi
-# the tools that check this hook (lib/anfs/git.sh; ANFS_GIT_CHECKERS for tests)
+# the tools that check this hook (lib/anfs/git.sh; _ANFS_GIT_CHECKERS for tests)
 checkers=""
 # shellcheck source=/dev/null
 if [[ -f "$_anfs_lib/git.sh" && -f "$_anfs_lib/paths.sh" ]] && { declare -F anfs_lib_dir >/dev/null || source "$_anfs_lib/paths.sh"; } &&
   source "$_anfs_lib/git.sh" 2>/dev/null; then
   checkers=$(anfs_git_checkers "$hook" 2>/dev/null) || checkers=""
-  # ANFS_GIT_CHECKERS (tests) names every tool that checks, the validators too
-  if [[ "$hook" == pre-commit && -z "${ANFS_GIT_CHECKERS+x}" ]]; then
+  # _ANFS_GIT_CHECKERS (tests) names every tool that checks, the validators too
+  if [[ "$hook" == pre-commit && -z "${_ANFS_GIT_CHECKERS+x}" ]]; then
     validators=$(anfs_git_validators 2>/dev/null) || validators=""
   fi
 fi

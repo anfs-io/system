@@ -25,7 +25,7 @@ current() {
 
 teardown() {
   local f
-  for f in "$PMM_STATE_HOME"/run/*/pid "$PMM_STATE_HOME"/run/*/*/pid; do [[ -f "$f" ]] && kill "$(cat "$f")" 2>/dev/null; done
+  for f in "$ANFS_PMM_STATE_HOME"/run/*/pid "$ANFS_PMM_STATE_HOME"/run/*/*/pid; do [[ -f "$f" ]] && kill "$(cat "$f")" 2>/dev/null; done
   return 0
 }
 
@@ -50,9 +50,9 @@ dry() {
 }
 
 fix_provisioner() {
-  mkdir -p "$PMM_CONFIG_HOME/provisioners"
-  printf '#!/usr/bin/env bash\necho "fix $*" >> "%s"\n' "$PMM_CALLS" > "$PMM_CONFIG_HOME/provisioners/fix"
-  chmod +x "$PMM_CONFIG_HOME/provisioners/fix"
+  mkdir -p "$ANFS_PMM_CONFIG_HOME/provisioners"
+  printf '#!/usr/bin/env bash\necho "fix $*" >> "%s"\n' "$PMM_CALLS" > "$ANFS_PMM_CONFIG_HOME/provisioners/fix"
+  chmod +x "$ANFS_PMM_CONFIG_HOME/provisioners/fix"
 }
 
 @test "run -n: the machine on its image's build, its start; no draft, no disk, no record" {
@@ -65,15 +65,15 @@ fix_provisioner() {
   dry run --dry-run deb --name web2 --no-start
   [[ "$output" != *"start    "* ]]
   # a stale build is built first
-  echo 'build: {cpus: 8}' >> "$PMM_IMAGES_HOME/deb/image.yml"
+  echo 'build: {cpus: 8}' >> "$_PMM_IMAGES_DIR/deb/image.yml"
   dry run -n deb --name web3
   [[ "$output" == *"build    deb (arm64): stale, so built first (pmm image build -n deb says how)"* ]]
 }
 
 @test "up -n: a defined machine made, started, its first up's steps; a running one kept; --provision" {
   fix_provisioner
-  machine "$PMM_MACHINES_HOME/web" "$(printf 'image: deb\nprovision:\n  - fix: setup.fix')"
-  : > "$PMM_MACHINES_HOME/web/setup.fix"
+  machine "$_PMM_MACHINES_DIR/web" "$(printf 'image: deb\nprovision:\n  - fix: setup.fix')"
+  : > "$_PMM_MACHINES_DIR/web/setup.fix"
   load_machines
   dry up -n web
   [[ "$output" == *"Up web"*"make     web: a disk over deb's build $KEY"*"start    web on qemu, no screen; then waits for its ssh"* ]]
@@ -161,7 +161,7 @@ fix_provisioner() {
   load_machines
   dry install -n acme/box
   [[ "$output" == *"Up acme-box"*"make     acme-box: a disk over deb's build $KEY"*"start    acme-box on qemu"* ]]
-  PMM_INSTALL=create dry install -n acme/box
+  ANFS_PMM_INSTALL=create dry install -n acme/box
   [[ "$output" != *"start    "* ]]
   dry install -n acme/
   [[ "$output" == *"Up acme-box"* ]]
@@ -172,10 +172,10 @@ fix_provisioner() {
 }
 
 @test "image build -n: each image and its parent, up to date or built and why, from what, its steps; nothing fetched" {
-  image "$PMM_IMAGES_HOME/d" "$(deb_yml)"
-  mkdir -p "$PMM_IMAGES_HOME/d/provision"
-  echo 'echo base' > "$PMM_IMAGES_HOME/d/provision/10-base.sh"
-  image "$PMM_IMAGES_HOME/c" "from: d"
+  image "$_PMM_IMAGES_DIR/d" "$(deb_yml)"
+  mkdir -p "$_PMM_IMAGES_DIR/d/provision"
+  echo 'echo base' > "$_PMM_IMAGES_DIR/d/provision/10-base.sh"
+  image "$_PMM_IMAGES_DIR/c" "from: d"
   load_images
   dry "image build" -n c --test
   [[ "$output" == *"Build local/c (arm64)"* ]]

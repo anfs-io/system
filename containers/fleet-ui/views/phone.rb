@@ -119,7 +119,7 @@ module Views
       return if @hosts.include?(mine.host)
 
       alert(:warning, "The ui does not answer to #{mine.host} yet",
-            "Add ANFS_FLEET_UI_HOSTS=#{mine.host} to ~/.config/anfs/tools/pcm/containers/fleet-ui/local.env, then: " \
+            "Add _ANFS_FLEET_UI_HOSTS=#{mine.host} to ~/.config/anfs/tools/pcm/containers/fleet-ui/local.env, then: " \
             "pcm down fleet-ui && pcm up fleet-ui")
     end
 
@@ -195,7 +195,7 @@ module Views
       command("tailscale serve --bg #{@tailnet.port}")
       p(class: "m-0 mt-2 text-xs text-muted-foreground") do
         plain "Never tailscale funnel: that is the public internet, and the ui has no login. Then add its name "
-        plain "to ANFS_FLEET_UI_HOSTS and reload this page. Joining the tailnet will do this for you (#{SERVE_ITEM})."
+        plain "to _ANFS_FLEET_UI_HOSTS and reload this page. Joining the tailnet will do this for you (#{SERVE_ITEM})."
       end
     end
 

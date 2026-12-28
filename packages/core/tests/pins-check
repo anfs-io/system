@@ -26,7 +26,7 @@ for name in $(yq -r 'keys | .[]' "$pins"); do
   $print && echo "$name:"
   plats=$(N="$name" yq -r '.[strenv(N)].platforms // ["darwin-arm64", "darwin-amd64", "linux-amd64", "linux-arm64"] | .[]' "$pins")
   for plat in $plats; do
-    ANFS_PIN_PLATFORM=$plat anfs_pin_read "$pins" "$name" || { echo "FAIL $name: $PIN_ERR"; bad=1; continue; }
+    _ANFS_PIN_PLATFORM=$plat anfs_pin_read "$pins" "$name" || { echo "FAIL $name: $PIN_ERR"; bad=1; continue; }
     f="$tmp/$PIN_ASSET"
     if ! curl -fsSL --retry 3 -o "$f" "$PIN_URL"; then
       echo "FAIL $name $plat: download failed: $PIN_URL"; bad=1; continue

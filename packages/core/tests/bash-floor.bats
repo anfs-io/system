@@ -7,8 +7,8 @@
 # and install.sh, against the real list.
 # Run: timeout 120 bats packages/core/tests/bash-floor.bats </dev/null
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
 
 setup() {
   REPO=$(cd -P "$BATS_TEST_DIRNAME/../../.." && pwd -P)
@@ -24,7 +24,7 @@ setup() {
 rows() {
   run bash -c '
     set -euo pipefail
-    ANFS_US=$'"'"'\x1f'"'"' ANFS_LIB_DIR="$1"; shift
+    ANFS_US=$'"'"'\x1f'"'"' _ANFS_LIB_DIR="$1"; shift
     source "$0/validate.sh"
     anfs_validate_bash "$@"
     for r in "${_ANFS_V_ROWS[@]}"; do

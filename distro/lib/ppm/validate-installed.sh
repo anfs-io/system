@@ -23,7 +23,7 @@ _ppm_v_tilde() {
   case "$1" in
     "$HOME"/*) REPLY="~/${1#"$HOME"/}" ;;
     *) REPLY="$1"
-       [[ -z "${ANFS_HOME_REAL:-}" || "$1" != "$ANFS_HOME_REAL"/* ]] || REPLY="~/${1#"$ANFS_HOME_REAL"/}" ;;
+       [[ -z "${_ANFS_HOME_REAL:-}" || "$1" != "$_ANFS_HOME_REAL"/* ]] || REPLY="~/${1#"$_ANFS_HOME_REAL"/}" ;;
   esac
 }
 
@@ -34,10 +34,10 @@ cli_validate_installed() {
 
   collect_repos 2>/dev/null || true
   for n in "${!REPO_NAMES[@]}"; do order[${REPO_NAMES[$n]}]=$n; done
-  for tr in "$PPM_INSTALLED_DIR"/*/*.yml; do
+  for tr in "$_PPM_INSTALLED_DIR"/*/*.yml; do
     [[ -f "$tr" ]] || continue
     if (( $# )); then
-      q="${tr#"$PPM_INSTALLED_DIR"/}" q="${q%.yml}" hit=false
+      q="${tr#"$_PPM_INSTALLED_DIR"/}" q="${q%.yml}" hit=false
       for w in "$@"; do [[ "$q" == "$w" || "${q#*/}" == "$w" || "$w" == "${q%%/*}/" ]] && hit=true; done
       $hit || continue
     fi
@@ -50,7 +50,7 @@ cli_validate_installed() {
   if [[ ${#trackers[@]} -gt 0 ]]; then
     while IFS="$tab" read -r kind tr p src; do
       [[ -n "$p" ]] || continue
-      q="${tr#"$PPM_INSTALLED_DIR"/}" q="${q%.yml}"
+      q="${tr#"$_PPM_INSTALLED_DIR"/}" q="${q%.yml}"
       if [[ "$kind" == l ]]; then
         rows+=("src$us$q$us$p$us$src")
         continue
@@ -75,7 +75,7 @@ cli_validate_installed() {
     if [[ -z "$home" ]] && ! is_repo_name "${q%%/*}" 2>/dev/null; then
       local -a hs=()
       local h
-      for h in "$ANFS_SOURCES_HOME/${q%%/*}"/*/packages/"${q#*/}"/home; do [[ ! -d "$h" ]] || hs+=("$h"); done
+      for h in "$_ANFS_SOURCES_DIR/${q%%/*}"/*/packages/"${q#*/}"/home; do [[ ! -d "$h" ]] || hs+=("$h"); done
       [[ ${#hs[@]} -ne 1 ]] || home="${hs[0]}"
     fi
     if [[ ! -d "$home" ]]; then
@@ -97,7 +97,7 @@ cli_validate_installed() {
     local -a pkgs=()
     for i in "${keys[@]}"; do
       IFS="$us" read -r _ q _ _ <<< "${rows[$i]}"
-      [[ -n "${total[$q]:-}" ]] || { total[$q]=1; pkgs+=("$q"); args+=("${home_of[$q]}" "$PPM_ROOT" "${lists[$q]}"); }
+      [[ -n "${total[$q]:-}" ]] || { total[$q]=1; pkgs+=("$q"); args+=("${home_of[$q]}" "$_PPM_ROOT" "${lists[$q]}"); }
     done
     anfs_link_check "${args[@]}" > /dev/null || { rm -rf -- "$tmp"; anfs_die "installation validate: could not read the links"; }
     # _ANFS_ST is in triplet order: map it back through each package's rows
@@ -120,10 +120,10 @@ cli_validate_installed() {
     IFS="$us" read -r kind q p src <<< "${rows[$i]}"
     layer="" field=files
     if [[ "$kind" == src ]]; then
-      state=$(anfs_link_src_state "$PPM_ROOT/$p" "$src") field=links
+      state=$(anfs_link_src_state "$_PPM_ROOT/$p" "$src") field=links
     else
       state="${why[$i]}" src=""
-      if [[ "$state" == wrong ]] && owner=$(anfs_link_owner "$PPM_ROOT/$p"); then
+      if [[ "$state" == wrong ]] && owner=$(anfs_link_owner "$_PPM_ROOT/$p"); then
         s2="${owner%%/*}"
         if [[ "$s2" != "${q%%/*}" && "$owner" == "$s2/packages/${q#*/}/home/$p" && -n "${held["$s2/${q#*/}$us$p"]:-}" ]] &&
            ! [[ -n "${order[$s2]:-}" && -n "${order[${q%%/*}]:-}" && ${order[$s2]} -gt ${order[${q%%/*}]} ]]; then
@@ -131,16 +131,16 @@ cli_validate_installed() {
         fi
       fi
     fi
-    _ppm_v_tilde "$PPM_ROOT/$p"; path="$REPLY"
+    _ppm_v_tilde "$_PPM_ROOT/$p"; path="$REPLY"
     [[ -z "$src" ]] || { _ppm_v_tilde "$src"; path+=" -> $REPLY"; }
     case "$state" in
-      ok) anfs_finding "$q" link ok "$path${layer:+: held by the layer of $layer}" file="$PPM_ROOT/$p" field="$field" ;;
+      ok) anfs_finding "$q" link ok "$path${layer:+: held by the layer of $layer}" file="$_PPM_ROOT/$p" field="$field" ;;
       gone) anfs_finding "$q" link warn "$path: gone (no source has the package: nothing to check against)" \
-              file="$PPM_ROOT/$p" field="$field" fix="ppm remove $q" ;;
+              file="$_PPM_ROOT/$p" field="$field" fix="ppm remove $q" ;;
       *)
         fix="ppm install -r $q"
         [[ "$state" != "in the way" ]] || fix="ppm install -f $q"
-        anfs_finding "$q" link fail "$path: $state" file="$PPM_ROOT/$p" field="$field" fix="$fix" ;;
+        anfs_finding "$q" link fail "$path: $state" file="$_PPM_ROOT/$p" field="$field" fix="$fix" ;;
     esac
   done
 }

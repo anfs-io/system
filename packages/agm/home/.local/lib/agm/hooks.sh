@@ -29,16 +29,16 @@
 #   deliver  what the session is woken with (wake: the space's events): the harness adapter's
 #   notify   who is told (person): the session host's or anfsd's
 #   guard    block | warn | off, or {level, except}: agm guard (agm help guard); before-edit only
-# limit: the most text an event adds (a size: 8000, 8k, 1m; default AGM_HOOK_LIMIT, 8k). Each run
-# has the rest of the event's time (AGM_HOOK_TIMEOUT seconds, default 10). An event is turned off
+# limit: the most text an event adds (a size: 8000, 8k, 1m; default ANFS_AGM_HOOK_LIMIT, 8k). Each run
+# has the rest of the event's time (ANFS_AGM_HOOK_TIMEOUT seconds, default 10). An event is turned off
 # with `<event>: off`.
 #
 # The cascade (five layers, lowest first, merged by lib/anfs/layers.sh, each value with the layer
-# that said it): the machine's defaults ($AGM_CONFIG_HOME/hooks.yml, agm's package's: start reads
+# that said it): the machine's defaults ($ANFS_AGM_CONFIG_HOME/hooks.yml, agm's package's: start reads
 # the space's context, cxm's; then hooks.local.yml, this machine's own; the events' map), the
 # organisation (its root space's space.yml), each ancestor, the space, the machine's overrides
-# ($AGM_CONFIG_HOME/hooks.override.yml; then AGM_HOOKS=off: every event off; AGM_HOOKS_OFF="<event>
-# ...": those off; AGM_GUARD_LEVEL: the guard's level, the hot path's, guard.sh). A list overrides
+# ($ANFS_AGM_CONFIG_HOME/hooks.override.yml; then ANFS_AGM_HOOKS=off: every event off; ANFS_AGM_HOOKS_OFF="<event>
+# ...": those off; ANFS_AGM_GUARD_LEVEL: the guard's level, the hot path's, guard.sh). A list overrides
 # the one below it, but the guard's except, a union. A subspace inherits everything it does not
 # state; a policy (lib/anfs/policies: the guard's level) it may tighten and never loosen
 # (anfs-r43pk): a looser level than a space above states is not applied (ANFS_LAYERS_LOOSE says the
@@ -158,7 +158,7 @@ declare -F _agm_wsm_spaces_json >/dev/null || _agm_wsm_spaces_json() {
 
 # A file of the machine's (hooks.yml, hooks.override.yml: the events' map itself) as JSON, into REPLY
 _ah_machine_file() {
-  local f="$AGM_CONFIG_HOME/$1"
+  local f="$ANFS_AGM_CONFIG_HOME/$1"
   REPLY=null
   [[ -f "$f" ]] || return 0
   REPLY=$(yq -o=json -I=0 '. // null' "$f" 2>/dev/null) || REPLY=null
@@ -171,7 +171,7 @@ _ah_machine_file() {
 _ah_merge() {
   local s="$1" lookup="${2:-_ah_lookup}" n acc part j e
   local -a parts=() chain=()
-  declare -F anfs_layers_reset >/dev/null || source "$ANFS_LIB_DIR/layers.sh"
+  declare -F anfs_layers_reset >/dev/null || source "$_ANFS_LIB_DIR/layers.sh"
   anfs_layers_reset
   anfs_layers_rule .before-edit.guard.except union
   # the policies (lib/anfs/policies: the guard's level), tightened only down the spaces
@@ -180,12 +180,12 @@ _ah_merge() {
   _ah_machine_file hooks.yml
   if [[ "$REPLY" != null ]]; then
     j=$(jq -c --arg sp "" "$AH_JQ_NORM" <<< "$REPLY" 2>/dev/null) || j='{}'
-    anfs_layers_add machine-default --json "$j" --file "$AGM_CONFIG_HOME/hooks.yml" --label "machine default (hooks.yml)" --default
+    anfs_layers_add machine-default --json "$j" --file "$ANFS_AGM_CONFIG_HOME/hooks.yml" --label "machine default (hooks.yml)" --default
   fi
   _ah_machine_file hooks.local.yml
   if [[ "$REPLY" != null ]]; then
     j=$(jq -c --arg sp "" "$AH_JQ_NORM" <<< "$REPLY" 2>/dev/null) || j='{}'
-    anfs_layers_add machine-local --json "$j" --file "$AGM_CONFIG_HOME/hooks.local.yml" --label "machine default (hooks.local.yml)" --default
+    anfs_layers_add machine-local --json "$j" --file "$ANFS_AGM_CONFIG_HOME/hooks.local.yml" --label "machine default (hooks.local.yml)" --default
   fi
   IFS=/ read -ra parts <<< "$s"
   for part in "${parts[@]}"; do acc="${acc:+$acc/}$part"; chain+=("$acc"); done
@@ -202,16 +202,16 @@ _ah_merge() {
   _ah_machine_file hooks.override.yml
   if [[ "$REPLY" != null ]]; then
     j=$(jq -c --arg sp "" "$AH_JQ_NORM" <<< "$REPLY" 2>/dev/null) || j='{}'
-    anfs_layers_add machine-override --json "$j" --file "$AGM_CONFIG_HOME/hooks.override.yml" --label "machine override (hooks.override.yml)" --override
+    anfs_layers_add machine-override --json "$j" --file "$ANFS_AGM_CONFIG_HOME/hooks.override.yml" --label "machine override (hooks.override.yml)" --override
   fi
   # the environment's overrides: every event off, some off
   local off="" ev
-  if [[ "${AGM_HOOKS:-on}" == off ]]; then off="$AH_EVENTS"; else off="${AGM_HOOKS_OFF:-}"; fi
+  if [[ "${ANFS_AGM_HOOKS:-on}" == off ]]; then off="$AH_EVENTS"; else off="${ANFS_AGM_HOOKS_OFF:-}"; fi
   if [[ -n "${off//[[:space:],]/}" ]]; then
     j="{"
     for ev in ${off//,/ }; do [[ " $AH_EVENTS " != *" $ev "* ]] || j+="\"$ev\":\"off\","; done
     j="${j%,}}"
-    [[ "$j" == "{}" ]] || anfs_layers_add env --json "$j" --label "$( [[ "${AGM_HOOKS:-on}" == off ]] && echo AGM_HOOKS=off || echo AGM_HOOKS_OFF)" --override
+    [[ "$j" == "{}" ]] || anfs_layers_add env --json "$j" --label "$( [[ "${ANFS_AGM_HOOKS:-on}" == off ]] && echo ANFS_AGM_HOOKS=off || echo ANFS_AGM_HOOKS_OFF)" --override
   fi
   anfs_layers_merge || true
 }
@@ -235,41 +235,41 @@ _ah_size() {
 }
 
 # One command of run (or read's {run:}): its words, run with no shell in <dir>, only when its tool's
-# grant for them is read. Its output into AH_OUT; AH_ST ok|refused|failed, AH_WHY
+# grant for them is read. Its output into AH_OUT; AH_ST ok|refused|failed, _AH_WHY
 _ah_run() {
   local cmd="$1" dir="$2" secs="$3" g bin
   local -a w=()
-  AH_OUT="" AH_ST=ok AH_WHY=""
+  AH_OUT="" AH_ST=ok _AH_WHY=""
   read -ra w <<< "$cmd"
-  [[ ${#w[@]} -gt 0 ]] || { AH_ST=failed AH_WHY="an empty command"; return 0; }
+  [[ ${#w[@]} -gt 0 ]] || { AH_ST=failed _AH_WHY="an empty command"; return 0; }
   if ! bin=$(command -v -- "${w[0]}" 2>/dev/null) || [[ "$bin" != /* ]]; then
-    AH_ST=refused AH_WHY="${w[0]}: not a tool on PATH"; return 0
+    AH_ST=refused _AH_WHY="${w[0]}: not a tool on PATH"; return 0
   fi
   # the tool says what its words need (cli.sh's __grant): only read is run
   g=$(cd "$dir" 2>/dev/null && "$bin" __grant "${w[@]:1}" </dev/null 2>/dev/null | tr '\0' '\n' | head -1) || g=""
   if [[ "$g" != read ]]; then
-    AH_ST=refused AH_WHY="$cmd: $( [[ -n "$g" ]] && echo "needs the $g grant" || echo "not an anfs tool's command")"' (a hook runs read commands only)'
+    AH_ST=refused _AH_WHY="$cmd: $( [[ -n "$g" ]] && echo "needs the $g grant" || echo "not an anfs tool's command")"' (a hook runs read commands only)'
     return 0
   fi
-  (( secs > 0 )) || { AH_ST=failed AH_WHY="$cmd: the event's time is spent"; return 0; }
+  (( secs > 0 )) || { AH_ST=failed _AH_WHY="$cmd: the event's time is spent"; return 0; }
   local rc=0
   if command -v timeout >/dev/null 2>&1; then
-    AH_OUT=$(cd "$dir" && AGM_HOOK=1 timeout "$secs" "$bin" "${w[@]:1}" </dev/null 2>/dev/null) || rc=$?
+    AH_OUT=$(cd "$dir" && ANFS_AGM_HOOK=1 timeout "$secs" "$bin" "${w[@]:1}" </dev/null 2>/dev/null) || rc=$?
   else
-    AH_OUT=$(cd "$dir" && AGM_HOOK=1 "$bin" "${w[@]:1}" </dev/null 2>/dev/null) || rc=$?
+    AH_OUT=$(cd "$dir" && ANFS_AGM_HOOK=1 "$bin" "${w[@]:1}" </dev/null 2>/dev/null) || rc=$?
   fi
-  if (( rc == 124 )); then AH_ST=failed AH_WHY="$cmd: past the event's time (${secs}s)"
-  elif (( rc != 0 )); then AH_ST=failed AH_WHY="$cmd: exit $rc"
+  if (( rc == 124 )); then AH_ST=failed _AH_WHY="$cmd: past the event's time (${secs}s)"
+  elif (( rc != 0 )); then AH_ST=failed _AH_WHY="$cmd: exit $rc"
   fi
 }
 
 # A file of read's, relative to <dir> (~ the home), into AH_OUT; AH_ST ok|failed
 _ah_read_file() {
   local f="$1" dir="$2"
-  AH_ST=ok AH_WHY="" AH_OUT=""
+  AH_ST=ok _AH_WHY="" AH_OUT=""
   case "$f" in "~") f="$HOME" ;; "~/"*) f="$HOME/${f#\~/}" ;; /*) ;; *) f="$dir/$f" ;; esac
   if [[ -f "$f" && -r "$f" ]]; then AH_OUT=$(cat -- "$f")
-  else AH_ST=failed AH_WHY="$1: no such file"
+  else AH_ST=failed _AH_WHY="$1: no such file"
   fi
 }
 
@@ -288,9 +288,9 @@ _ah_event() {
   local ev="$1" s="$2" dir="$3" json="$4" v from limit budget item text="" acts="" st why out i n
   local -a items=()
   local start=$SECONDS
-  budget="${AGM_HOOK_TIMEOUT:-10}"
+  budget="${ANFS_AGM_HOOK_TIMEOUT:-10}"
   [[ "$budget" =~ ^[0-9]+$ ]] || budget=10
-  _ah_size "${AGM_HOOK_LIMIT:-8k}"; limit="$REPLY"
+  _ah_size "${ANFS_AGM_HOOK_LIMIT:-8k}"; limit="$REPLY"
   if anfs_layers_get ".$ev.limit"; then _ah_size "$REPLY"; limit="$REPLY"; fi
   # one action's record, into acts
   _ah_act() {
@@ -308,11 +308,11 @@ _ah_event() {
     text="$t"
   }
   if anfs_layers_get ".$ev" && [[ "$REPLY" == '"off"' ]]; then
-    _ah_act "$ev" "$ANFS_LAYERS_FROM" off "$ev is off"
+    _ah_act "$ev" "$_ANFS_LAYERS_FROM" off "$ev is off"
   else
     for a in $AH_ACTIONS; do
       anfs_layers_get ".$ev.$a" || continue
-      v="$REPLY" from="$ANFS_LAYERS_FROM"
+      v="$REPLY" from="$_ANFS_LAYERS_FROM"
       case "$a" in
         read)
           n=$(jq 'length' <<< "$v" 2>/dev/null) || n=0
@@ -320,11 +320,11 @@ _ah_event() {
             item=$(jq -c ".[$i]" <<< "$v")
             if [[ "$item" == '{'* ]]; then
               _ah_run "$(jq -r .run <<< "$item")" "$dir" $(( budget - (SECONDS - start) ))
-              why="${AH_WHY:-$(jq -r .run <<< "$item")}"
+              why="${_AH_WHY:-$(jq -r .run <<< "$item")}"
             else
               item=$(jq -r . <<< "$item")
               _ah_read_file "$item" "$dir"
-              why="${AH_WHY:-$item}"
+              why="${_AH_WHY:-$item}"
             fi
             st="$AH_ST"
             if [[ "$st" == ok ]] && ! _ah_add "$AH_OUT"; then st=truncated; fi
@@ -334,7 +334,7 @@ _ah_event() {
           while IFS= read -r item; do
             [[ -n "$item" ]] || continue
             _ah_run "$item" "$dir" $(( budget - (SECONDS - start) ))
-            _ah_act run "$from" "$AH_ST" "${AH_WHY:-$item}"
+            _ah_act run "$from" "$AH_ST" "${_AH_WHY:-$item}"
           done < <(jq -r '.[]?' <<< "$v" 2>/dev/null) ;;
         deliver) _ah_act deliver "$from" unsupported "$(jq -r 'join(", ")' <<< "$v"): the harness adapter's (the coordinator's wake), not the runner's" ;;
         notify) _ah_act notify "$from" unsupported "$(jq -r 'join(", ")' <<< "$v"): the session host's, not the runner's yet" ;;

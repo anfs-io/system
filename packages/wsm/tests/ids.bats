@@ -123,7 +123,7 @@ setup() {
 
 # An event through the library, filed in <dir>'s space
 emit_at() {
-  ANFS_EVENT_LOG=on bash -c 'source "$ANFS_LIB/paths.sh"; source "$ANFS_LIB_DIR/log.sh"; source "$ANFS_LIB_DIR/events.sh"; anfs_event_log --at "$@"' _ "$@"
+  ANFS_EVENT_LOG=on bash -c 'source "$ANFS_LIB/paths.sh"; source "$_ANFS_LIB_DIR/log.sh"; source "$_ANFS_LIB_DIR/events.sh"; anfs_event_log --at "$@"' _ "$@"
 }
 
 @test "wsm event ls: the space around ., an id spec, a prefix; a space with no id warns" {

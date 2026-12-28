@@ -5,7 +5,7 @@
 #
 # Every installed package that declares it (meta: {ui: {plugin: ui}}: a directory relative to the
 # package, never under home/) has that directory mounted read-only in each compose service of the
-# service at /plugins/<source>/<package>, and ANFS_<FIRST>_PLUGINS (ANFS_UI_PLUGINS for ui.plugin)
+# service at /plugins/<source>/<package>, and ANFS_<FIRST>_PLUGINS (_ANFS_UI_PLUGINS for ui.plugin)
 # lists those paths, colon-separated, in the order ppm lists them. pcm's own mounts, so no
 # x-pcm.allow_mounts. Read at every `up` (the override is written then): a package installed or
 # removed takes `pcm up <service>` again, which recreates the container as its override changed.
@@ -14,7 +14,7 @@
 # Service $1's plugins: meta path; empty when none
 manifest_plugins() { manifest_get "$1" plugins; }
 
-# The variable a meta path's plugins are listed in: ui.plugin -> ANFS_UI_PLUGINS
+# The variable a meta path's plugins are listed in: ui.plugin -> _ANFS_UI_PLUGINS
 plugins_env_name() {
   local first="${1%%.*}"
   first="${first//-/_}"

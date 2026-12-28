@@ -7,13 +7,13 @@
 # (lib/anfs/service.sh: io.anfs.nats, anfs-nats.service). post_remove unloads and deletes the
 # service and the links; DATA, the store and the passwords stay (anfs implode removes STATE).
 #
-# The libs: the one ppm runs on (ANFS_LIB_DIR), and this package's bus.sh from this checkout, not
+# The libs: the one ppm runs on (_ANFS_LIB_DIR), and this package's bus.sh from this checkout, not
 # from ~/.local/lib: post_remove runs after the unstow.
 
 _nats_pkg() {
   local here lib f
   here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-  lib="$ANFS_LIB_DIR"
+  lib="$_ANFS_LIB_DIR"
   for f in paths service pins; do
     # shellcheck source=/dev/null
     source "$lib/$f.sh"

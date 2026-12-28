@@ -103,7 +103,7 @@ packages: it calls whatever the installed packages declare. The contract is
    `sections.sh`, call `anfs_section_declare` before `cli_standard`, and define
    `section_default` (its built-in default, JSON; `null` leaves the block out),
    `section_questions` (a JSON array: `id`, `prompt`, `type` input, confirm, select or multi,
-   `default`, `help`, `choices`, `when`; `ANFS_SECTION_DEFAULT` is the default in force, a map or
+   `default`, `help`, `choices`, `when`; `_ANFS_SECTION_DEFAULT` is the default in force, a map or
    null) and `section_value <answers>` (the block from the answers, a JSON map; `null` leaves it
    out). They read nothing from stdin and write nothing.
 4. The library gives the tool `<tool> section`: `--questions` (what it asks, and the block its

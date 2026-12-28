@@ -8,8 +8,8 @@
 load ../../core/tests/not
 load ../../core/tests/kinds
 
-unset ANFS_JOB ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (ANFS_TEST_UNSET)
+unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
 
 setup() {
   local lib="$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
@@ -19,7 +19,7 @@ setup() {
   export HOME="$T/home" WEB="$T/web" CURL_LOG="$T/curl.log"
   export XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$HOME/.cache"
   export XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$HOME/.local/state"
-  unset ANFS_ISO_HOME ANFS_CONFIG_HOME ANFS_CACHE_HOME ANFS_DATA_HOME ANFS_STATE_HOME
+  unset ANFS_CACHE_ISOS_HOME ANFS_CONFIG_HOME ANFS_CACHE_HOME ANFS_DATA_HOME ANFS_STATE_HOME
   mkdir -p "$HOME" "$WEB" "$T/bin"
   # shellcheck source=/dev/null
   source "$lib/paths.sh"
@@ -29,14 +29,14 @@ setup() {
   source "$lib/iso.sh"
   source "$lib/cli.sh"
   source "$lib/table.sh"
-  export ANFS_TABLE=tsv
+  export _ANFS_TABLE=tsv
   unset ANFS_JSON
   source "$BATS_TEST_DIRNAME/../home/.local/lib/iso/cli.sh"
   iso_cli
   # the verbs' short forms (ls, rm), as bin/iso's cli_standard registers them
   cli_standard
   STORE="$HOME/.cache/anfs/isos"
-  [[ "$ANFS_ISO_HOME" == "$STORE" ]]
+  [[ "$ANFS_CACHE_ISOS_HOME" == "$STORE" ]]
 
   # The lists and the sources are where the tools themselves look, so the real anfs and pmm see
   # the same catalog (the last tests run them)
@@ -48,8 +48,8 @@ setup() {
   mkdir -p "$T/sources/hi/anfs/isos" "$T/sources/lo/anfs/isos"
   ANFS="$BATS_TEST_DIRNAME/../../../distro/bin/anfs"
   PMM="$BATS_TEST_DIRNAME/../../pmm/home/.local/bin/pmm"
-  export PMM_LIB_DIR="$BATS_TEST_DIRNAME/../../pmm/home/.local/lib/pmm"
-  export PMM_SOCK_DIR="$T/sock"
+  export ANFS_PMM_LIB_HOME="$BATS_TEST_DIRNAME/../../pmm/home/.local/lib/pmm"
+  export _PMM_SOCK_DIR="$T/sock"
 
   # curl: -o FILE and the URL are all that matter; https://host/<path> is $WEB/<path>
   cat > "$T/bin/curl" <<'EOF'
@@ -241,7 +241,7 @@ EOF
   rm "$HOME/.config/anfs/isos.yml"
   run iso catalog ls
   [ "${lines[0]}" = "hi/debian"$'\t'"missing"$'\t'"amd64"$'\t'"-"$'\t'"debian.iso"$'\t'"-" ]
-  ANFS_TABLE="" ANFS_JSON=true run iso catalog list
+  _ANFS_TABLE="" ANFS_JSON=true run iso catalog list
   [[ "$output" == '[{"iso":"hi/debian","status":"missing","architecture":"amd64","version":null,"file":"debian.iso","size":null,"name":"Debian 13","catalog":"'"$HOME"'/.local/share/anfs/sources/hi/anfs/isos/isos.yml"},'* ]]
   [[ "$output" == *'{"iso":"lo/old",'*'/sources/lo/anfs/isos/isos.yml"}]' ]]
 }
@@ -273,7 +273,7 @@ EOF
   [ "$(cut -f2 <<< "$output" | paste -sd' ' -)" = "partial outdated unlisted" ]
   # two entries naming one file: a row each
   printf -- '- id: deb\n  url: https://x/debian.iso\n' > "$HOME/.config/anfs/isos.yml"
-  ANFS_TABLE="" ANFS_JSON=true run iso ls --file=debian.iso
+  _ANFS_TABLE="" ANFS_JSON=true run iso ls --file=debian.iso
   [ "$output" = '[{"iso":"local/deb","status":"verified","architecture":"amd64","version":null,"file":"debian.iso","size":"15"},{"iso":"hi/debian","status":"verified","architecture":"amd64","version":null,"file":"debian.iso","size":"15"}]' ]
   run iso ls 'nothing*'
   [ "$status" -eq 0 ] && [ -z "$output" ]
@@ -793,7 +793,7 @@ EOF
   run iso catalog pull deb fixed
   [[ "$output" == *"fixed is a fixed release"* ]]
   [[ "$output" == *"deb"$'\t'"same"$'\t'"amd64"$'\t'"13.11.0"$'\t'"-"* ]]
-  ANFS_TABLE="" ANFS_JSON=true run iso catalog pull fed
+  _ANFS_TABLE="" ANFS_JSON=true run iso catalog pull fed
   [ "$output" = '[{"iso":"fed","status":"same","architecture":"amd64","version":"44","was":null,"file":"Fed-44-1.7.x86_64.iso"}]' ]
 }
 
@@ -816,7 +816,7 @@ EOF
 
 @test "iso pull: the newest (no page read once it is cached), @13.9 found, @13.8.0 from the archive; --arch" {
   publisher
-  export ANFS_ISO_ARCH=amd64
+  export _ANFS_ISO_ARCH=amd64
   # no update yet: the plain id is found now, and cached
   run iso pull deb
   [ "$status" -eq 0 ]
@@ -865,7 +865,7 @@ EOF
 
 @test "iso ls: an older release is outdated, the newest verified; prune deletes the older; rm takes @version" {
   publisher
-  export ANFS_ISO_ARCH=amd64
+  export _ANFS_ISO_ARCH=amd64
   iso pull deb@13.9 deb >/dev/null 2>&1
   run iso ls
   [ "${lines[0]}" = "hi/deb"$'\t'"verified"$'\t'"amd64"$'\t'"13.10.0"$'\t'"debian-13.10.0-amd64-netinst.iso"$'\t'"18" ]
@@ -962,7 +962,7 @@ EOF
   # a pinned release is the entry's too: listed, verified, and never a stray, however new the newest
   cp "$WEB/arch/13.8.0/amd64/SHA256SUMS" "$T/sums"
   echo "deb 13.8.0 amd64" > "$WEB/arch/13.8.0/amd64/debian-13.8.0-amd64-netinst.iso"
-  ANFS_ISO_ARCH=amd64 iso pull deb@13.8.0 deb >/dev/null 2>&1
+  _ANFS_ISO_ARCH=amd64 iso pull deb@13.8.0 deb >/dev/null 2>&1
   run iso catalog ls deb
   [[ "$output" == *"hi/deb"$'\t'"unresolved"$'\t'"arm64"* ]]
   [[ "$output" == *"hi/deb"$'\t'"present"$'\t'"amd64"$'\t'"13.8.0"$'\t'"debian-13.8.0-amd64-netinst.iso"* ]]
@@ -978,7 +978,7 @@ EOF
   [ "$status" -eq 0 ]
   [[ "${lines[0]}" == "local"$'\t'*"isos.yml"$'\t'"0"$'\t'"none yet" ]]
   iso catalog create https://example.invalid/x.iso --id mine --sha256 "$(printf '%064d' 0)" >/dev/null 2>&1
-  ANFS_TABLE="" ANFS_JSON=true run iso source ls
+  _ANFS_TABLE="" ANFS_JSON=true run iso source ls
   [[ "$output" == '[{"source":"local","catalog":"'"$XDG_CONFIG_HOME"'/anfs/isos.yml","entries":"1","status":"ok"}'* ]]
   printf 'not: [a list\n' > "$XDG_CONFIG_HOME/anfs/isos.yml"
   run iso source ls
@@ -1016,7 +1016,7 @@ EOF
 
 @test "a product's file name is that release and architecture: pull and path take it" {
   publisher
-  export ANFS_ISO_ARCH=amd64
+  export _ANFS_ISO_ARCH=amd64
   iso catalog pull deb >/dev/null 2>&1
   run iso path debian-13.10.0-arm64-netinst.iso
   [ "$output" = "$STORE/debian-13.10.0-arm64-netinst.iso" ]

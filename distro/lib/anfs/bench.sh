@@ -22,7 +22,7 @@
 #     <command> <ms> ms", the last line of stderr) on fixtures of known size, and prints one row
 #     a benchmark and size, the best of its runs. Called, never read (a package's files are its
 #     own), as `bench/run -r RUNS -d FIXTURES [-s SIZES]`: FIXTURES a directory of its own that a
-#     later run uses again (BENCH_FIXTURES/<package>), SIZES a list for a quick run (its default
+#     later run uses again (_BENCH_FIXTURES/<package>), SIZES a list for a quick run (its default
 #     is its set). anfs/dsm's: dsm show, list, search (search.common: the store's most common
 #     word, the top 20 with snippets) and lint on synthetic stores of 1k, 5k and
 #     20k items
@@ -30,7 +30,7 @@
 #   when there is one, else this one): a worktree benches its own code.
 #
 # THE COMPARE: a row's change is (ms - last) / last; status ok, warn over BENCH_WARN percent (20),
-# fail over BENCH_FAIL (100), new with no last row. A change under BENCH_FLOOR ms (10) is ok
+# fail over _BENCH_FAIL (100), new with no last row. A change under _BENCH_FLOOR ms (10) is ok
 # whatever its percent: a 30 ms help 8 ms slower is noise, not a regression.
 #
 # Like everything in lib/anfs/ but bash.sh: functions only, the bash floor (5.2). Needs tool.sh
@@ -62,20 +62,20 @@ _anfs_bench_tools() {
 }
 
 # anfs_bench_run <package dir>...: the rows of each package's set on stdout, only they (the
-# notes and warnings on stderr); a benchmark that fails is said (anfs_warn) and has no row. BENCH_RUNS (3), BENCH_SIZES (the
-# packages' own), BENCH_FIXTURES (where bench/run keeps its fixtures; default
+# notes and warnings on stderr); a benchmark that fails is said (anfs_warn) and has no row. BENCH_RUNS (3), _BENCH_SIZES (the
+# packages' own), _BENCH_FIXTURES (where bench/run keeps its fixtures; default
 # $ANFS_CACHE_HOME/bench)
 anfs_bench_run() {
   local pkg name root lib tool t rc err rows line
-  local runs="${BENCH_RUNS:-3}" fx="${BENCH_FIXTURES:-${ANFS_CACHE_HOME:-$HOME/.cache/anfs}/bench}"
+  local runs="${BENCH_RUNS:-3}" fx="${_BENCH_FIXTURES:-${ANFS_CACHE_HOME:-$HOME/.cache/anfs}/bench}"
   local -a to=() sz=()
   [[ "$runs" =~ ^[1-9][0-9]*$ ]] || { anfs_warn "bench: runs $runs: a number"; return 64; }
   _TC_TIMEOUT=$(command -v timeout || command -v gtimeout || true)
-  [[ -z "$_TC_TIMEOUT" ]] || to=("$_TC_TIMEOUT" "${BENCH_TIMEOUT:-1200}")
-  [[ -z "${BENCH_SIZES:-}" ]] || sz=(-s "$BENCH_SIZES")
+  [[ -z "$_TC_TIMEOUT" ]] || to=("$_TC_TIMEOUT" "${_BENCH_TIMEOUT:-1200}")
+  [[ -z "${_BENCH_SIZES:-}" ]] || sz=(-s "$_BENCH_SIZES")
   for pkg in "$@"; do
     name="${pkg##*/}" root="${pkg%/packages/*}"
-    lib="$ANFS_LIB_DIR"
+    lib="$_ANFS_LIB_DIR"
     [[ ! -f "$root/distro/lib/anfs/cli.sh" ]] || lib=$(anfs_canon "$root/distro/lib/anfs")
     # each tool's -h, in a temp HOME as anfs tool validate runs it
     _tc_home "$pkg"
@@ -115,7 +115,7 @@ anfs_bench_run() {
 # for a release: a benchmark has to start somewhere)
 anfs_bench_compare() {
   local rows
-  rows=$(LC_ALL=C awk -F'\t' -v W="${BENCH_WARN:-20}" -v F="${BENCH_FAIL:-100}" -v FL="${BENCH_FLOOR:-10}" '
+  rows=$(LC_ALL=C awk -F'\t' -v W="${BENCH_WARN:-20}" -v F="${_BENCH_FAIL:-100}" -v FL="${_BENCH_FLOOR:-10}" '
     BEGIN { OFS = "\t" }
     FILENAME == ARGV[1] { if (NF >= 3) L[$1 SUBSEP $2] = $3; next }
     NF >= 3 {
