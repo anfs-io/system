@@ -69,6 +69,56 @@ need_old_bash() {
   [[ "$output" == *"still runs bash"* ]]
 }
 
+# A Homebrew-shaped prefix in the test's dir: <brew>/bin/bash and <brew>/opt/bash/bin/bash, both
+# this bash; and a script that sources the floor, prints PATH and runs a child by `env bash`
+brew_prefix() {
+  BREW="$BATS_TEST_TMPDIR/brew"
+  mkdir -p "$BREW/bin" "$BREW/opt/bash/bin"
+  ln -sf "$NEW" "$BREW/bin/bash"
+  ln -sf "$NEW" "$BREW/opt/bash/bin/bash"
+  CHILD="$BATS_TEST_TMPDIR/child"
+  printf '#!/usr/bin/env bash\necho "child=${BASH_VERSINFO[0]}.${BASH_VERSINFO[1]}"\n' > "$CHILD"
+  PARENT="$BATS_TEST_TMPDIR/parent"
+  printf '#!/bin/bash\nsource "%s/bash.sh"\necho "path=$PATH"\n"%s"\nbash "%s"\n' "$LIB" "$CHILD" "$CHILD" > "$PARENT"
+  chmod +x "$CHILD" "$PARENT"
+}
+
+@test "older bash: the re-exec puts the formula's directory first on PATH, so children meet the floor" {
+  need_old_bash
+  brew_prefix
+  ANFS_BASH_CANDIDATES="$BREW/bin/bash" run env PATH=/usr/bin:/bin "$OLD" "$PARENT"
+  [ "$status" -eq 0 ]
+  [[ "${lines[0]}" == "path=$BREW/opt/bash/bin:/usr/bin:/bin" ]]
+  [[ "${lines[1]}" != child=3.* && "${lines[1]}" == child=* ]]
+  [[ "${lines[2]}" != child=3.* && "${lines[2]}" == child=* ]]
+}
+
+@test "macOS: a newer bash started by its path, PATH's bash macOS's: the formula's directory goes first" {
+  need_old_bash
+  [[ "$OSTYPE" == darwin* ]] || skip "macOS only"
+  brew_prefix
+  run env PATH=/usr/bin:/bin "$BREW/bin/bash" "$PARENT"
+  [ "$status" -eq 0 ]
+  [[ "${lines[0]}" == "path=$BREW/opt/bash/bin:/usr/bin:/bin" ]]
+  [[ "${lines[1]}" != child=3.* && "${lines[2]}" != child=3.* ]]
+}
+
+@test "PATH's first bash meets the floor: PATH is left as it is" {
+  brew_prefix
+  run env PATH="$BREW/bin:/usr/bin:/bin" "$BREW/bin/bash" "$PARENT"
+  [ "$status" -eq 0 ]
+  [[ "${lines[0]}" == "path=$BREW/bin:/usr/bin:/bin" ]]
+}
+
+@test "a newer bash that is no formula's: no shared bin directory goes first on PATH" {
+  brew_prefix
+  mkdir -p "$BATS_TEST_TMPDIR/other"
+  ln -sf "$NEW" "$BATS_TEST_TMPDIR/other/bash"
+  run env PATH=/usr/bin:/bin "$BATS_TEST_TMPDIR/other/bash" "$PARENT"
+  [ "$status" -eq 0 ]
+  [[ "${lines[0]}" == "path=/usr/bin:/bin" ]]
+}
+
 @test "a tool started under the older bash runs" {
   need_old_bash
   mkdir -p "$BATS_TEST_TMPDIR/home/.local/lib"
@@ -90,7 +140,7 @@ need_old_bash() {
            "$REPO"/packages/pmm/home/.local/lib/pmm/provisioners/*; do
     [[ -e "$f" ]] || continue
     n=$((n + 1))
-    first=$(grep -n 'lib/anfs}\{0,1\}/\|\$ANFS_LIB/\|\$_anfs_lib/' "$f" | grep 'source ' | head -1)
+    first=$(grep -n 'lib/anfs}\{0,1\}/\|\$ANFS_LIB/\|\$_anfs_lib/' "$f" | grep -v '^[0-9]*:[[:space:]]*#' | grep 'source ' | head -1)
     [[ "$first" == *bash.sh* ]] || { echo "$f: first lib/anfs source is: $first"; return 1; }
   done
   # the seven tools at least
