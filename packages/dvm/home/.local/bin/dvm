@@ -273,21 +273,20 @@ _joins() {
 # This host's name on the bus (events.sh's: ANFS_HOST, else the short host name), into REPLY
 _this_host() { anfs_event_host; [[ -n "$REPLY" ]] || anfs_die_next "anfs config set ANFS_HOST=<name>" "this host has no name for the bus"; }
 
-# wsm's spaces: SP_ID[name] (its id, "" none), SP_FILE[name]
-declare -A SP_ID=() SP_FILE=()
+# wsm's spaces: SP_ID[name] (its id, "" none), SP_KNOWN[name]
+declare -A SP_ID=() SP_KNOWN=()
 SPACES_LOADED=false
 _spaces_load() {
   $SPACES_LOADED && return 0
   SPACES_LOADED=true
-  local json sp id f
+  local json sp id
   [[ -x "$ANFS_BIN_DIR/wsm" ]] || command -v wsm >/dev/null 2>&1 || { anfs_warn "wsm is not installed: no spaces (ppm install anfs/wsm)"; return 0; }
   json=$(ANFS_TABLE="" wsm ls --json </dev/null 2>/dev/null) || { anfs_warn "wsm ls failed: no spaces"; return 0; }
-  while IFS=$'\t' read -r sp id f; do
+  while IFS=$'\t' read -r sp id; do
     [[ -n "$sp" ]] || continue
     [[ "$id" != null ]] || id=""
-    [[ "$f" != null ]] || f=""
-    SP_ID[$sp]="$id" SP_FILE[$sp]="$f"
-  done < <(yq -p json -r '.[] | [.space, (.id // "null"), (.file // "null")] | @tsv' <<< "$json")
+    SP_ID[$sp]="$id" SP_KNOWN[$sp]=1
+  done < <(yq -p json -r '.[] | [.space, (.id // "null")] | @tsv' <<< "$json")
 }
 
 # The source a space name is in (wsm's names: <source> or <source>/<path>), into REPLY
@@ -488,7 +487,7 @@ cmd_invite() {
   [[ "$hub" != "$name" ]] || cli_usage_err "a device cannot join itself ($name)"
   _spaces_load
   for s in "${clean[@]}"; do
-    [[ -n "${SP_FILE[$s]:-}${SP_ID[$s]:-}" ]] || anfs_die_next "wsm ls" "space '$s' not found"
+    [[ -n "${SP_KNOWN[$s]:-}" ]] || anfs_die_next "wsm ls" "space '$s' not found"
     [[ -n "${SP_ID[$s]:-}" ]] || anfs_die_next "wsm ls" "space '$s' has no id: a join shares it by its id (anfs.<id>.> on the bus)"
     _space_source "$s"
     if [[ -z "$src" ]]; then src="$REPLY"

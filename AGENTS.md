@@ -72,8 +72,11 @@ anfs-io/docs item anfs-860hm.)
   tool's code), a container's hooks (pcm's), a package reading its own manifest, git history (the
   store's medium), core's public libraries.
 - **Hand out the data, not the path.** A `--json` key that is a path to a tool's own file (`file`,
-  `manifest`) invites its callers to read the file, where grep cannot follow; give them the fields
-  they need instead (`anfs tool validate` warns).
+  `manifest`, `<x>_file`) invites its callers to read the file, where grep cannot follow; give them
+  the fields they need instead, a record's body too (`dsm show --json`'s `body`). A record's path
+  stays (`path`; a record kind's commands: prose is edited by hand, a person's editor needs it), and
+  so does a validate row's `file`. The ratchet below holds it (`<path>:<tool>:handout`, anfs-860hm
+  Q10).
 - **Checked:** `tests/ownership.sh` (and `bats tests/ownership.bats </dev/null`) fails when a
   tracked file's code (comments, messages, docs and tests left out) reads or writes what another
   package declares it keeps; extensions: `tests/ownership.sh <extensions checkout>`. A known debt is

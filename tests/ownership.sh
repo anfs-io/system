@@ -3,7 +3,9 @@
 # commands, never its files (core AGENTS.md, "One tool keeps each kind"; anfs-860hm). Fails when a
 # tracked file's code reads or writes what another package declares it keeps (package.yml
 # meta.kinds[].files and fields, meta.keeps, meta.sections, a resource kind's manifest: the hits are
-# lib/anfs/ownership.sh's), unless <repo>/.ownership-allow lists that file, tool and what.
+# lib/anfs/ownership.sh's), or hands out a path to its own files in --json (a key file, manifest or
+# <x>_file, never a record's path: [handout], anfs-860hm Q10), unless <repo>/.ownership-allow lists
+# that file, tool and what.
 #
 #   tests/ownership.sh [--cached] [--print] [<repo> [<path>...]]
 #
@@ -53,6 +55,8 @@ tmp=$(mktemp -d "${TMPDIR:-/tmp}/ownership.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 anfs_ownership_rules "${declared[@]}" > "$tmp/rules"
 anfs_ownership_scan "${cached[@]}" "$repo" "$tmp/rules" "${paths[@]}" > "$tmp/hits"
+# a path handed out in --json (a key file, manifest or <x>_file: anfs-860hm Q10)
+anfs_ownership_handouts "${cached[@]}" "$repo" "${paths[@]}" >> "$tmp/hits"
 
 if [ $print -eq 1 ]; then
   awk -F'\t' '{ print $1 ":" $2 ":" $3 }' "$tmp/hits" | sort -u
@@ -103,7 +107,7 @@ tool goes through its commands (--json) or the toolkit API, never its files or i
 AGENTS.md, "One tool keeps each kind"):
 $new
 Call the keeper's command; if it has none that gives what you need, file one on it rather than
-reading around it. Or, if this is a known debt, add \`<path>:<tool>:<what> <item-id>\` to its
+reading around it. A handout is the keeper's own: hand out the data its callers need, not the path. Or, if this is a known debt, add \`<path>:<tool>:<what> <item-id>\` to its
 .ownership-allow ($repo), the item saying how it goes away.
 EOF
   rc=1

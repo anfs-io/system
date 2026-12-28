@@ -474,12 +474,12 @@ _tc_columns() {
 
 # The keeps row (core AGENTS.md, "One tool keeps each kind"; lib/anfs/ownership.sh, anfs-860hm):
 # the package's code against what every package declares it keeps (its checkout's, the library's
-# checkout's, every source's); a hit its checkout's .ownership-allow does not list fails. A warn
-# when a package that keeps a kind hands out a path in a list's or a detail's --json (a key file,
-# manifest or <x>_file): its callers then read the file, past it; hand out what they need instead
+# checkout's, every source's), and the paths it hands out in --json (a key file, manifest or
+# <x>_file of a package that keeps a kind, never a record's path: Q10); a hit its checkout's
+# .ownership-allow does not list fails, as tests/ownership.sh does
 _tc_keeps() {
-  local pkg="$1" id="$2" name="${1##*/}" repo rel tmp d f t w l key
-  local -a decl=() new=() hand=()
+  local pkg="$1" id="$2" repo rel tmp d f t w l key
+  local -a decl=() new=()
   local -A allowed=() known=()
   if ! repo=$(git -C "$pkg" rev-parse --show-toplevel 2>/dev/null); then
     _tc_row "$id" keeps skip "not in a git checkout (the ratchet is a checkout's .ownership-allow)"
@@ -495,37 +495,20 @@ _tc_keeps() {
   tmp=$(mktemp -d "${TMPDIR:-/tmp}/anfs-keeps.XXXXXX")
   anfs_ownership_rules "${decl[@]}" > "$tmp/rules"
   anfs_ownership_scan "$repo" "$tmp/rules" "$rel" > "$tmp/hits"
+  anfs_ownership_handouts "$repo" "$rel" >> "$tmp/hits"
   if [[ -f "$repo/.ownership-allow" ]]; then
     while read -r key _; do [[ -z "$key" || "$key" == \#* ]] || allowed[$key]=1; done < "$repo/.ownership-allow"
   fi
   while IFS=$'\t' read -r f t w l; do
     key="$f:$t:$w"
     if [[ -n "${allowed[$key]:-}" ]]; then known[$key]=1
+    elif [[ "$w" == handout ]]; then new+=("${f#"$rel"/}:${l%% *} hands out a path (${l#* })")
     else new+=("${f#"$rel"/}:$l $t's $w")
     fi
   done < "$tmp/hits"
   rm -rf "$tmp"
-  # a path handed out: the keys of its --table and --detail declarations
-  _tc_show "$pkg"
-  if [[ -n "$(jq -r '(.kinds // [])[0].name // ""' <<< "$_TC_SHOW" 2>/dev/null)" ]]; then
-    for f in "$pkg"/home/.local/bin/*; do
-      [[ -f "$f" ]] || continue
-      while IFS= read -r l; do hand+=("$l"); done < <(awk '
-        /^[[:space:]]*cli_cmd[[:space:]]/ {
-          c = $0; sub(/^[[:space:]]*cli_cmd[[:space:]]+/, "", c)
-          if (c ~ /^"/) { sub(/^"/, "", c); sub(/".*/, "", c) } else sub(/[[:space:]].*/, "", c) }
-        /--(table|detail) "/ {
-          s = $0; sub(/.*--(table|detail) "/, "", s); sub(/".*/, "", s); n = split(s, k, " ")
-          for (i = 1; i <= n; i++)
-            if (k[i] ~ /^([A-Z][A-Z_]*:|:)?(file|manifest|[a-z_]+_file)(:[A-Za-z_-]+)?$/) {
-              x = k[i]; sub(/^[A-Z_]*:/, "", x); sub(/:.*/, "", x); print c ": " x; break }
-        }' "$f" | sort -u)
-    done
-  fi
   if (( ${#new[@]} )); then
-    _tc_row "$id" keeps fail "touches what another tool keeps: $(_tc_some "${new[@]}") (its commands, or .ownership-allow with an item)"
-  elif (( ${#hand[@]} )); then
-    _tc_row "$id" keeps warn "hands out a path in --json ($(_tc_some "${hand[@]}")): its callers read the file; hand out what they need (SHOULD)"
+    _tc_row "$id" keeps fail "touches what another tool keeps, or hands out a path in --json: $(_tc_some "${new[@]}") (its commands, the data not the path, or .ownership-allow with an item)"
   else
     _tc_row "$id" keeps ok "no other tool's files$( (( ${#known[@]} == 0 )) || echo "; ${#known[@]} known debt$( (( ${#known[@]} == 1 )) || echo s) in .ownership-allow")"
   fi

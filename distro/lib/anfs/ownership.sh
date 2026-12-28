@@ -17,6 +17,9 @@
 #                                        --cached; <path>s: pathspecs, default all of it):
 #                                        <path> TAB <tool> TAB <what> TAB <line>, one a line
 #   anfs_ownership_owner <path>          the package a repo path's code is (the awk below; tests)
+#   anfs_ownership_handouts [--cached] <repo> [<path>...]
+#                                        the paths handed out in --json (below): <path> TAB <tool>
+#                                        TAB handout TAB <line> <command>: <key>, one a line
 #
 # THE DECLARATION, in package.yml's meta (the tool: the kind's tool:, else the package's name):
 #
@@ -64,7 +67,13 @@
 # resource kind's folder its tool's, as its package declares it (meta.kinds: the rules' dir rows).
 #
 # What it cannot see: a path in a variable (`yq ... "$file"`), a path from another tool's JSON,
-# then read. The cure is the keeper's: hand out the data, not the path (anfs tool validate warns).
+# then read. The cure is the keeper's: hand out the data, not the path. So a HAND-OUT is a hit too
+# [handout]: a package that keeps a kind (meta.kinds) declaring a key file, manifest or <x>_file in
+# a command's --table or --detail (its --json), the path its callers would read past it
+# (anfs-860hm Q10). Never one: a record's path (the key path; or a command of a record kind's noun,
+# and record in a tool that keeps one: dsm's doc, question, record, wim's item and unit: prose is
+# edited by hand, a person's editor needs it), a validate command's findings (file= is the
+# finding's place, for the person).
 [[ -z "${_ANFS_OWNERSHIP_SH:-}" ]] || return 0
 _ANFS_OWNERSHIP_SH=1
 
@@ -307,5 +316,47 @@ anfs_ownership_scan() {
           print path "\t" t "\tlibrary\t" lno }' || true
     done
   done < <(awk -F'\t' '$4 == "library"' "$rules")
+  return 0
+}
+
+# The hand-outs (above) in <repo>'s tracked tools (packages/<p>/home/.local/bin/*; the index with
+# --cached): <path> TAB <package> TAB handout TAB <line> <command>: <key>
+anfs_ownership_handouts() {
+  local -a cached=()
+  [[ "${1:-}" != --cached ]] || { cached=(--cached); shift; }
+  local repo="$1" f p y k rn text
+  shift
+  local -a paths=("$@")
+  (( ${#paths[@]} )) || paths=(.)
+  while IFS= read -r f; do
+    [[ "$f" =~ ^packages/([^/]+)/home/\.local/bin/[^/]+$ ]] || continue
+    p="${BASH_REMATCH[1]}" y="$repo/packages/$p/package.yml"
+    [[ -f "$y" ]] || continue
+    # a package that keeps a kind; the nouns of its record kinds (and record, when it has one: dsm's
+    # records) hand out records' files
+    k=$(yq -r '[(.meta.kinds // [])[] | (.class // "resource") + ":" + (.noun // .name)] | join(" ")' "$y" 2>/dev/null) || continue
+    [[ -n "$k" ]] || continue
+    k=" $k "
+    rn=""
+    while [[ "$k" =~ \ record:([^ ]+)\  ]]; do rn+=" ${BASH_REMATCH[1]}"; k="${k/ record:${BASH_REMATCH[1]} / }"; done
+    [[ -z "$rn" ]] || rn+=" record"
+    if (( ${#cached[@]} )); then text=$(git -C "$repo" show ":$f" 2>/dev/null) || continue
+    else text=$(<"$repo/$f") || continue
+    fi
+    awk -v F="$f" -v P="$p" -v R="$rn " '
+      /^[[:space:]]*cli_cmd[[:space:]]/ {
+        c = $0; sub(/^[[:space:]]*cli_cmd[[:space:]]+/, "", c)
+        if (c ~ /^"/) { sub(/^"/, "", c); sub(/".*/, "", c) } else sub(/[[:space:]].*/, "", c) }
+      /--(table|detail) "/ {
+        if (c ~ /(^| )validate( |$)/) next
+        w = c; sub(/ .*/, "", w)
+        if (index(R, " " w " ") && c ~ / /) next
+        s = $0; sub(/.*--(table|detail) "/, "", s); sub(/".*/, "", s); n = split(s, k, " ")
+        for (i = 1; i <= n; i++)
+          if (k[i] ~ /^([A-Z][A-Z_]*:|:)?(file|manifest|[a-z_]+_file)(:[A-Za-z_-]+)?$/) {
+            x = k[i]; sub(/^[A-Z_]*:/, "", x); sub(/:.*/, "", x)
+            printf "%s\t%s\thandout\t%d %s: %s\n", F, P, NR, c, x }
+      }' <<< "$text"
+  done < <(git -C "$repo" ls-files "${cached[@]}" -- "${paths[@]}" 2>/dev/null)
   return 0
 }

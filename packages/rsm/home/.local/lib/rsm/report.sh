@@ -123,9 +123,18 @@ _rs_frontmatter() {
   printf '%s\n' "$out"
 }
 
-# <file>'s body (below its front matter) on stdout
+# <file>'s body (below its front matter) on stdout: a resource of rsm's own (its report.md, a draft)
 _rs_body_of() {
   awk 'NR == 1 && /^---[ \t]*$/ { fm = 1; next } fm && /^---[ \t]*$/ { fm = 0; next } !fm' "$1"
+}
+
+# A written report's body on stdout, as dsm gives it (dsm show --json's body: a document of the
+# store at <dir> is dsm's, its body read through it, never its file: anfs-860hm Q10); <file> its
+# path (dsm's own hand-out). 1 when dsm cannot read it
+_rs_report_body() {
+  local dir="$1" file="$2" out
+  out=$(dsm show "${file#"$dir"/}" --source "$dir" --json </dev/null 2>/dev/null) || return 1
+  jq -r '.body // ""' <<< "$out"
 }
 
 # --- Entries ----------------------------------------------------------------------------------
@@ -295,7 +304,7 @@ _rs_subspaces() {
       _rs_when "$(jq -r '.fm.window.to.at' <<< "$r")" || continue
       (( REPLY > start && REPLY <= end )) || continue
       [[ -z "$only" || "$(jq -r '.fm.report // ""' <<< "$r")" == "$only" ]] || continue
-      body=$(_rs_body_of "$f" | head -c 8000)
+      body=$(_rs_report_body "$dir" "$f" | head -c 8000)
       reps=$(jq -c --argjson r "$r" --arg b "$body" --arg p "${f#"$dir"/}" \
         '. + [{path:$p, report:$r.fm.report, entry:$r.fm.entry, title:$r.fm.title, window:$r.fm.window,
                counts:($r.fm.counts // null), scores:($r.fm.scores // null), findings:($r.fm.findings // null), body:$b}]' <<< "$reps")
@@ -395,7 +404,7 @@ _rs_prompt() {
   _rs_body_of "$RD_FILE"
   if _rs_example; then
     printf '\n## The format: the previous report of this space\n\nFollow its sections, order and tone (not its facts, which are of another window):\n\n<example>\n'
-    _rs_body_of "$REPLY" | awk '/^## Findings$/ { exit } { print }'
+    _rs_report_body "$RS_DIR" "$REPLY" | awk '/^## Findings$/ { exit } { print }'
     printf '\n</example>\n'
   fi
   printf '\n## The report you write\n\nIts title is "# %s" and its first line is the Period line; rsm writes both, and the findings below the body. You write the body: start at its first "## " heading.\n' "$title"
@@ -578,8 +587,13 @@ _rs_validate_output() {
     rm -f -- "$facts"
     anfs_finding "$thing" facts fail "its window's facts could not be gathered: ${err##*$'\n'}" file="$file"; return 0
   fi
-  out=$(_rs_output_findings "$file" "$facts")
-  rm -f -- "$facts"
+  # its narrative as dsm gives it (Q10: a document's body through dsm, never its file)
+  if ! _rs_report_body "$RS_DIR" "$file" > "$facts.body"; then
+    rm -f -- "$facts" "$facts.body"
+    anfs_finding "$thing" output fail "dsm cannot read it (dsm show --json)" file="$file"; return 0
+  fi
+  out=$(_rs_output_findings "$facts.body" "$facts")
+  rm -f -- "$facts" "$facts.body"
   while IFS=$'\t' read -r c d; do
     [[ -n "$c" ]] || continue
     case "$c" in commit|version|item) rule="trace.$c" ;; *) rule="$c" ;; esac

@@ -215,7 +215,7 @@ keeps_row() {
     printf "%s\n" "${_ANFS_V_ROWS[@]}" | tr "\037\036" "||"' _ "$CORE/distro/lib/anfs" "$1"
 }
 
-@test "anfs tool validate's keeps row: a hit fails, an allowed one is a known debt, a path handed out warns" {
+@test "anfs tool validate's keeps row: a hit fails, an allowed one is a known debt, a path handed out fails" {
   printf 'd="$ZZKEEP_STATE_HOME"\n' >> "$U"
   git -C "$R" add -A
   run keeps_row "$R/packages/zzuse"
@@ -224,15 +224,44 @@ keeps_row() {
   echo 'packages/zzuse/home/.local/bin/zzuse:zzkeep:state anfs-0000' > "$R/.ownership-allow"
   run keeps_row "$R/packages/zzuse"
   [[ "$output" == *"keeps"*"ok"*"1 known debt in .ownership-allow"* ]]
-  # a keeper whose list hands out a path to a file
+  # a keeper whose list hands out a path to a file (anfs-860hm Q10): fails; allowed, a known debt
   printf 'cli_cmd list "the zzthings" --table "NAME:name :file"\n' >> "$K/home/.local/bin/zzkeep"
+  git -C "$R" add -A
   run keeps_row "$K"
-  [[ "$output" == *"keeps"*"warn"*"list: file"* ]]
+  [[ "$output" == *"keeps"*"fail"*"hands out a path (list: file)"* ]]
+  echo 'packages/zzkeep/home/.local/bin/zzkeep:zzkeep:handout anfs-0000' >> "$R/.ownership-allow"
+  run keeps_row "$K"
+  [[ "$output" == *"keeps"*"ok"*"1 known debt"* ]]
   # not in a checkout: nothing to hold it to
   mkdir -p "$T/loose"
   printf 'version: 0.1.0\n' > "$T/loose/package.yml"
   run keeps_row "$T/loose"
   [[ "$output" == *"keeps"*"skip"*"not in a git checkout"* ]]
+}
+
+@test "a hand-out (anfs-860hm Q10): a keeper's --json key file, manifest or <x>_file fails; a record's path, a record kind's command, validate's findings, a package with no kind do not" {
+  cat >> "$K/home/.local/bin/zzkeep" <<'EOF'
+cli_cmd "zzthing list" "the zzthings" --table "NAME:name :file"
+cli_cmd "zzthing show" "one" --detail "name state_file"
+cli_cmd "zzrecs list" "the records" --table "ID:id :file :path"
+cli_cmd "record list" "every record" --table "ID:id :file"
+cli_cmd "validate zzthing" "rules" --table "THING:thing :file"
+cli_cmd "zzthing path" "its directory" --table "NAME:name :path"
+EOF
+  printf 'cli_cmd list "x" --table "NAME:name :file"\n' >> "$U"
+  git -C "$R" add -A
+  run "$CHECK" "$R"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"zzkeep:"*": zzkeep's handout"* ]]
+  [ "$(grep -c "zzkeep's handout" <<< "$output")" -eq 2 ]
+  run "$CHECK" --print "$R"
+  [[ "$output" == *"packages/zzkeep/home/.local/bin/zzkeep:zzkeep:handout"* ]]
+  [[ "$output" != *zzuse* ]]
+  bash -c 'source "$1"; anfs_ownership_handouts "$2"' _ "$LIB" "$R" > "$T/h"
+  [ "$(cut -f4 "$T/h" | sed 's/^[0-9]* //' | sort | tr '\n' ,)" = "zzthing list: file,zzthing show: state_file," ]
+  echo 'packages/zzkeep/home/.local/bin/zzkeep:zzkeep:handout anfs-0000' > "$R/.ownership-allow"
+  run "$CHECK" "$R"
+  [ "$status" -eq 0 ]
 }
 
 @test "this checkout passes with its .ownership-allow, and so does the extensions checkout beside it" {

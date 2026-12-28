@@ -331,7 +331,9 @@ _resolve() {
 
 # --- The seats --------------------------------------------------------------------------------
 #
-# The spaces are wsm's (wsm ls --json: each one's id and space.yml); their hrm.people is hrm's.
+# The spaces are wsm's (wsm ls --json: each one's id and space.yml); their hrm.people is hrm's,
+# read from wsm ls --json's sections (hrm's block as wsm gives it, never the file: anfs-860hm Q10);
+# the file is where seat create and remove write it, and what a finding names.
 # S_ROWS: one per seat, ANFS_US-separated: space, index, tag (map, else the seat's tag), role,
 # person, owner (as written), the owner's tag, file. S_BAD[space]: hrm.people is not a list (its tag).
 
@@ -340,18 +342,20 @@ declare -A SP_FILE=() S_BAD=()
 S_ROWS=()
 SEATS_LOADED=false
 
-_HRM_SEATS_YQ='(.hrm | select(tag == "!!map") | .people) as $p | select($p != null) |
+_HRM_SEATS_YQ='.space as $sp | (.hrm | select(tag == "!!map") | .people) as $p | select($p != null) |
   if ($p | tag) == "!!seq" then ($p | to_entries | .[] |
-    if (.value | tag) == "!!map" then [fileIndex, "seat", .key, "map", (.value.role | S), (.value.person | S), (.value.owner | S), (.value.owner | tag)]
-    else [fileIndex, "seat", .key, (.value | tag)] end)
-  else [fileIndex, "bad", ($p | tag)] end | map(tostring) | join(strenv(HRM_SEP))'
+    if (.value | tag) == "!!map" then [$sp, "seat", .key, "map", (.value.role | S), (.value.person | S), (.value.owner | S), (.value.owner | tag)]
+    else [$sp, "seat", .key, (.value | tag)] end)
+  else [$sp, "bad", ($p | tag)] end | map(tostring) | join(strenv(HRM_SEP))'
 _HRM_SEATS_YQ="${_HRM_SEATS_YQ//S)/$_HRM_S)}"
 
+SP_JSON=""
 _spaces_load() {
   [[ ${#SP_IDS[@]} -eq 0 ]] || return 0
   local json sp f
   command -v wsm >/dev/null 2>&1 || { anfs_warn "wsm is not installed: no spaces, so no seats (ppm install anfs/wsm)"; return 0; }
   json=$(ANFS_TABLE="" wsm ls --json </dev/null 2>/dev/null) || { anfs_warn "wsm ls failed: no spaces, so no seats"; return 0; }
+  SP_JSON="$json"
   while IFS=$'\t' read -r sp f; do
     [[ -n "$sp" && -n "$f" && -f "$f" ]] || continue
     SP_IDS+=("$sp") SP_FILE[$sp]="$f"
@@ -363,22 +367,17 @@ _seats_load() {
   SEATS_LOADED=true
   _spaces_load
   [[ ${#SP_IDS[@]} -gt 0 ]] || return 0
-  local -a files=() f
-  local sp line i out
-  for sp in "${SP_IDS[@]}"; do files+=("${SP_FILE[$sp]}"); done
-  if ! out=$(HRM_SEP="$ANFS_US" yq -r "$_HRM_SEATS_YQ" "${files[@]}" 2>/dev/null); then
-    # a space.yml that does not parse is wsm's to report (wsm validate): its seats are none
-    out=""
-    for i in "${!files[@]}"; do
-      line=$(HRM_SEP="$ANFS_US" yq -r "$_HRM_SEATS_YQ" "${files[$i]}" 2>/dev/null) || continue
-      [[ -z "$line" ]] || out+="$(sed "s/^0$ANFS_US/$i$ANFS_US/" <<< "$line")"$'\n'
-    done
-  fi
+  local -a f
+  local sp line out
+  # each space's hrm block, a JSON document a line, as wsm gives it (a space.yml that does not
+  # parse is wsm's to report, wsm validate: its seats are none)
+  out=$(jq -c '.[]? | select((.space // "") != "") | {space, hrm: ((.sections // {}).hrm // null)}' <<< "$SP_JSON" 2>/dev/null |
+    HRM_SEP="$ANFS_US" yq -p json -r "$_HRM_SEATS_YQ" 2>/dev/null) || out=""
   while IFS= read -r line; do
     [[ -n "$line" ]] || continue
     IFS="$ANFS_US" read -ra f <<< "$line"
-    sp="${SP_IDS[${f[0]}]:-}"
-    [[ -n "$sp" ]] || continue
+    sp="${f[0]}"
+    [[ -n "${SP_FILE[$sp]:-}" ]] || continue
     if [[ "${f[1]}" == bad ]]; then S_BAD[$sp]="${f[2]:-}"; continue; fi
     S_ROWS+=("$sp$ANFS_US${f[2]:-}$ANFS_US${f[3]:-}$ANFS_US${f[4]:-}$ANFS_US${f[5]:-}$ANFS_US${f[6]:-}$ANFS_US${f[7]:-}$ANFS_US${SP_FILE[$sp]}")
   done <<< "$out"

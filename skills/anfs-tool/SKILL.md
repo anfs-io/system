@@ -314,8 +314,9 @@ in its prompt, and a listed choice whose label is an id.
   that tool (an item) rather than reading around it.
 - MUST declare in package.yml what the tool keeps, so validate can hold others to it: a record
   kind's `files:` and `fields:`, and `keeps:` for its store files, trailers and library.
-- SHOULD NOT hand out a path to its own files in `--json` when the caller wants what is in them
-  (a `file` key): hand out the fields.
+- MUST NOT hand out a path to its own files in `--json` (a `file`, `manifest` or `<x>_file` key):
+  hand out the fields, a record's body too. A record's path (`path`, a record kind's commands) and a
+  validate row's `file` stay. The ratchet fails a new one (`<path>:<tool>:handout`).
 - `anfs tool validate`'s `keeps` row and core's `tests/ownership.sh` find a hit; a known debt is a line
   of the checkout's `.ownership-allow` with the item that removes it, never a precedent.
 
