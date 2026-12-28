@@ -89,8 +89,8 @@ secrets manager, never in a file of anfs's; `anfs notification show` says whethe
    ```
 
 2. Put both values in your secrets manager under those two names (with the extensions' vsm and
-   fnox: `vsm secret add ANFS_NOTIFY_VAPID_PRIVATE_KEY`, which asks for the value without showing
-   it, then the same for the public key).
+   fnox: `vsm secret create ANFS_NOTIFY_VAPID_PRIVATE_KEY`, which asks for the value without
+   showing it, then the same for the public key).
 3. Tell anfs how to read them: `anfs config set ANFS_SECRETS_CMD=fnox`, a command that prints a
    secret with `get <NAME>` (first check that `fnox get ANFS_NOTIFY_VAPID_PUBLIC_KEY` prints it
    from your home directory: anfsd runs `anfs notification send` from there, not from your shell).
