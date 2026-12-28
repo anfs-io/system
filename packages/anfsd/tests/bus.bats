@@ -747,7 +747,7 @@ n2" ]
   [[ "$output" == *$'jetstream store\tnear\t1.6 GiB of 2.0 GiB reserved (80%), room for 25 more device(s) at 16.0 MiB each; raise'* ]] || { echo "$output"; false; }
 }
 
-# anfs bus test: a notify.test event in the machine scope's log (the shipper's to take), then
+# anfs bus test: a bus.tested event in the machine scope's log (the shipper's to take), then
 # notify.json's test until it names that subject (a stand-in anfsd answers here); sent is 0,
 # dropped or failed 1 with why; no answer in --wait is a fail saying why; anfsd down, 69; a leaf
 # publishes and does not wait
@@ -761,7 +761,7 @@ n2" ]
     for i in $(seq 50); do
       f=("$EV"/machine/*.jsonl)
       if [[ -s "${f[0]}" ]]; then
-        s=$(yq -p json -oy -r 'select(.type == "io.anfs.notify.test") | .subject' "${f[0]}" | tail -1)
+        s=$(yq -p json -oy -r 'select(.type == "io.anfs.bus.tested") | .subject' "${f[0]}" | tail -1)
         printf '{"state":"ok","sent":1,"test":{"subject":"%s","status":"%s","detail":"%s","at":"x"}}\n' "$s" "$1" "$2" > "$AS/notify.json"
         return
       fi
@@ -771,8 +771,8 @@ n2" ]
   answer sent terminal-notifier &
   ANFS_EVENT_LOG=on bus test --wait 10
   [ "$status" -eq 0 ] || { echo "$output $stderr"; false; }
-  [[ "$output" == *"notify.test"*"sent"*"terminal-notifier"* ]]
-  grep -q '"type":"io.anfs.notify.test","subject":"t-' "$EV"/machine/*.jsonl
+  [[ "$output" == *"bus.tested"*"sent"*"terminal-notifier"* ]]
+  grep -q '"type":"io.anfs.bus.tested","subject":"t-' "$EV"/machine/*.jsonl
   rm -f "$EV"/machine/*.jsonl
   answer dropped ANFS_NOTIFY=off &
   ANFS_EVENT_LOG=on bus test --wait 10

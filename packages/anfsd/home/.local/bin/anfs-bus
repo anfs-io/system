@@ -40,7 +40,7 @@
 #                                  default); nats: server.conf rendered from nats.env and the
 #                                  device joins (anfs/dvm), SIGHUP to NATS, and anfsd restarted
 #                                  when link.env changed (it reads that at its start)
-#   test [--wait S]                a notify.test event in the machine scope, through the shipper, the
+#   test [--wait S]                a bus.tested event in the machine scope, through the shipper, the
 #                                  stream and anfsd's notify sink to anfs notification send; waits (30 s) for
 #                                  what came of it in notify.json's test: sent (exit 0), dropped
 #                                  or failed with why (1). On a leaf the hub tells you: published,
@@ -133,7 +133,7 @@ cli_cmd logs "The services' log: the files (macOS) or the journal (Linux)" \
   --opt "-f --follow: Keep printing" --arg "[service]" --result text --grant-write-if follow
 cli_cmd test "Try a notification through the running anfsd
 
-Try a notification through the running anfsd: a notify.test event in
+Try a notification through the running anfsd: a bus.tested event in
 the machine scope goes through the shipper, the stream and anfsd's notify
 sink to anfs notification send, whatever the spaces' rules turn on. It waits for
 what came of it: sent (exit 0), or dropped or failed and why (exit 1).
@@ -886,7 +886,7 @@ _bus_reload_nats() {
 
 # --- test -----------------------------------------------------------------------------------
 
-# A notify.test event in the machine scope (events.sh's anfs_event_log: the shipper takes it to the
+# A bus.tested event in the machine scope (events.sh's anfs_event_log: the shipper takes it to the
 # stream), then notify.json's test, until it names this one's subject
 cmd_test() {
   local wait="${CLI_OPT[wait]:-30}" pid="" subject f="$ANFSD_STATE_HOME/notify.json" i got st detail role="alone" hub
@@ -899,9 +899,9 @@ cmd_test() {
   if anfs_bus_link_read; then role="${ANFS_BUS_LINK_IN[ANFS_NATS_ROLE]:-alone}" hub="${ANFS_BUS_LINK_IN[ANFS_NATS_HUB_DOMAIN]:-the hub}"; fi
   printf -v subject 't-%(%Y%m%dT%H%M%S)T-%04x' -1 $(( SRANDOM % 65536 ))
   _ANFS_EV_WHY=""
-  _anfs_event_log --machine notify.test "$subject" || anfs_fail 1 "notify.test not written: $_ANFS_EV_WHY"
+  _anfs_event_log --machine bus.tested "$subject" || anfs_fail 1 "bus.tested not written: $_ANFS_EV_WHY"
   if [[ "$role" == leaf ]]; then
-    anfs_item notify.test published "$subject: a leaf: its hub $hub tells you (anfs logs anfs there)"
+    anfs_item bus.tested published "$subject: a leaf: its hub $hub tells you (anfs logs anfs there)"
     return 0
   fi
   for (( i = 0; i < wait * 5; i++ )); do
@@ -910,14 +910,14 @@ cmd_test() {
     sleep 0.2
   done
   if [[ -z "$got" ]]; then
-    anfs_item notify.test failed "anfsd did not take it in ${wait}s: an anfsd before v0.10.0 takes no notify.test (anfs bus status: anfsd), or the shipper lags (anfs bus status: shipper)"
+    anfs_item bus.tested failed "anfsd did not take it in ${wait}s: an older anfsd takes no bus.tested (anfs bus status: anfsd), or the shipper lags (anfs bus status: shipper)"
     return 1
   fi
   IFS=$'\t' read -r st detail <<< "$got"
   case "$st" in
-    sent) anfs_item notify.test sent "$detail" ;;
-    dropped) anfs_item notify.test dropped "$detail"; return 1 ;;
-    *) anfs_item notify.test failed "$detail"; return 1 ;;
+    sent) anfs_item bus.tested sent "$detail" ;;
+    dropped) anfs_item bus.tested dropped "$detail"; return 1 ;;
+    *) anfs_item bus.tested failed "$detail"; return 1 ;;
   esac
 }
 

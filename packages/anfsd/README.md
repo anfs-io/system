@@ -160,7 +160,7 @@ With several hosts on one bus, the hub tells you of every host's events, the hos
 merge core +3 (r-1) on sapphire`); a leaf tells you of none, so nothing comes twice. Your Focus /
 do-not-disturb decides when you see them.
 
-`anfs bus test` tries the whole path: a `notify.test` event goes through the shipper, the
+`anfs bus test` tries the whole path: a `bus.tested` event goes through the shipper, the
 stream and the sink to `anfs notification send`, whatever the rules, and it says what came of it (`sent`, or
 `dropped` or `failed` and why). On a leaf it is published and the hub tells you. `anfs bus status`
 says `notify ok, terminal-notifier, 3 sent today; 2 rules`, `off` (why), `unavailable` (why) or
