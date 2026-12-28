@@ -186,7 +186,7 @@ setup_fns() {
   cp "$REPO/distro/share/anfs/setup.d/"*.yml "$BATS_TEST_TMPDIR/stubs/share/anfs/setup.d/"
 }
 stub() {  # stub <cmd> <body>
-  printf '#!/bin/bash\n%s\n' "$2" > "$ANFS_DISTRO_BIN/$1"
+  printf '#!/usr/bin/env bash\n%s\n' "$2" > "$ANFS_DISTRO_BIN/$1"
   chmod +x "$ANFS_DISTRO_BIN/$1"
 }
 

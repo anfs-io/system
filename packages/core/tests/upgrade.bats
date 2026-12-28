@@ -314,7 +314,7 @@ cellar() {
 
 brew_stub() {
   cat > "$T/bin/brew" <<STUB
-#!/bin/bash
+#!/usr/bin/env bash
 echo "brew \$* \${HOMEBREW_NO_INSTALL_CLEANUP:+(no cleanup)}" >> "\$STUB/calls"
 case "\$1" in
   --prefix) echo "$T/brew" ;;

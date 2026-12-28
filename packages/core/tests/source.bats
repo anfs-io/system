@@ -887,13 +887,13 @@ home_tree() {
   mkdir -p "$SOURCES/acme/tools/containers/c1" "$HOME/.local/bin"
   echo 'version: 0.1.0' > "$SOURCES/acme/tools/containers/c1/container.yml"
   cat > "$HOME/.local/bin/wsm" <<SH
-#!/bin/bash
+#!/usr/bin/env bash
 echo "wsm \$*" >> "$T/calls"
 [[ "\$*" != "help install" ]] || { echo "  -n, --dry-run  the plan"; exit 0; }
 [[ "\$1 \$2" != "install -n" ]] || echo "wsm's plan for \${*:3}"
 SH
   cat > "$HOME/.local/bin/pcm" <<SH
-#!/bin/bash
+#!/usr/bin/env bash
 echo "pcm \$*" >> "$T/calls"
 SH
   chmod +x "$HOME/.local/bin/wsm" "$HOME/.local/bin/pcm"

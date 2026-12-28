@@ -27,14 +27,14 @@ setup() {
   # stm and ppm: log, and keep the records the hook reads (stm's stack record, ppm's tracker);
   # FAIL=<word> fails the call that has it
   cat > "$ANFS_DISTRO_BIN/stm" <<SH
-#!/bin/bash
+#!/usr/bin/env bash
 echo "stm \$*" >> "$LOG"
 [[ -z "\${FAIL:-}" || " \$* " != *" \$FAIL "* ]] || exit 1
 f="$ANFS_STATE_HOME/stacks/\$2.yml"
 case "\$1" in install) mkdir -p "\${f%/*}" && : > "\$f" ;; remove) rm -f "\$f" ;; esac
 SH
   cat > "$ANFS_DISTRO_BIN/ppm" <<SH
-#!/bin/bash
+#!/usr/bin/env bash
 echo "ppm \$*" >> "$LOG"
 [[ -z "\${FAIL:-}" || " \$* " != *" \$FAIL "* ]] || exit 1
 f="$INSTALLED/\${@: -1}.yml"

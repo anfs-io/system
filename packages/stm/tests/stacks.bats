@@ -72,7 +72,7 @@ stack() {
 # (lgat/) installs or removes every one under it, and list prints each, null when not installed.
 stub() {
   cat > "$HOME/.local/bin/$1" <<'SH'
-#!/bin/bash
+#!/usr/bin/env bash
 t="${0##*/}" have="$ST/${0##*/}.have"
 touch "$have"
 case "$*" in *--json*|"machine show") ;; *) echo "${PPM_MISSING_BY:+PPM_MISSING_BY=$PPM_MISSING_BY }$t $*" >> "$LOG" ;; esac
@@ -472,7 +472,7 @@ YML
 @test "install: a pcm that doesn't know machine show (not 69) installs as before" {
   # its list: nothing until its install ran, then both running (a resource not there fails)
   cat > "$HOME/.local/bin/pcm" <<'SH'
-#!/bin/bash
+#!/usr/bin/env bash
 if [ "$1" = list ]; then
   if [ -e "$ST/pcm.done" ]; then echo '[{"container":"acme/ui","status":"running"},{"container":"acme/db","status":"running"}]'; else echo '[]'; fi
   exit 0
@@ -511,7 +511,7 @@ SH
 }
 
 @test "install: a failed tool leaves the record of what ran" {
-  printf '#!/bin/bash\n[ "$1" = list ] && { echo "[]"; exit 0; }\necho "pcm $*" >> "$LOG"; exit 1\n' > "$HOME/.local/bin/pcm"
+  printf '#!/usr/bin/env bash\n[ "$1" = list ] && { echo "[]"; exit 0; }\necho "pcm $*" >> "$LOG"; exit 1\n' > "$HOME/.local/bin/pcm"
   run "$STM" install -y lgat/app </dev/null
   [ "$status" -eq 1 ]
   [ "$(yq -r '.resources[] | select(.kind == "packages") | .resource' "$RECORDS/lgat/app.yml" | wc -l | tr -d ' ')" = 2 ]
@@ -519,7 +519,7 @@ SH
 
 @test "install: a resource its tool says installed but is not there fails the install (exit 1, N of M)" {
   # pcm install exits 0 and pcm up too, but nothing runs (anfs-p81v): the resource failed
-  printf '#!/bin/bash\n[ "$1" = -q ] && shift\ncase "$1" in list) echo "[]" ;; *) echo "pcm $*" >> "$LOG" ;; esac\nexit 0\n' > "$HOME/.local/bin/pcm"
+  printf '#!/usr/bin/env bash\n[ "$1" = -q ] && shift\ncase "$1" in list) echo "[]" ;; *) echo "pcm $*" >> "$LOG" ;; esac\nexit 0\n' > "$HOME/.local/bin/pcm"
   chmod +x "$HOME/.local/bin/pcm"
   run "$STM" install -y lgat/app </dev/null
   [ "$status" -eq 1 ]

@@ -183,7 +183,7 @@ cut here"
   # the second am applies its first patch twice: one commit in, then a failure that leaves
   # rebase-apply behind
   cat > "$T/bin/git" <<EOF
-#!/bin/bash
+#!/usr/bin/env bash
 for a in "\$@"; do
   if [[ "\$a" == am ]]; then
     n=\$(( \$(cat "$T/ams" 2>/dev/null || echo 0) + 1 )); echo \$n > "$T/ams"

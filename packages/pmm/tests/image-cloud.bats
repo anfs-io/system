@@ -112,7 +112,7 @@ cloud_yml() { printf 'distro: debian\narch: [arm64]\ncloud_image: {arm64: t-clou
   run cmd_image_build k
   [ "$status" -eq 0 ]
   grep "^qemu-system" "$PMM_CALLS" | grep -q "build/k-arm64/seed.iso"
-  printf '#!/bin/bash\ntrue\n' > "$PMM_IMAGES_HOME/c/test.sh"
+  printf '#!/usr/bin/env bash\ntrue\n' > "$PMM_IMAGES_HOME/c/test.sh"
   : > "$PMM_CALLS"
   # test_one stops the guest through QMP; the stub's VM is a sleep
   qmp() { kill "$(cat "$BATS_TEST_TMPDIR/qemu.pid")" 2>/dev/null; }

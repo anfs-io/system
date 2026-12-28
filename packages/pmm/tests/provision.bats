@@ -141,7 +141,7 @@ local_ssh() {
   # the guest's tar (GNU tar in a Linux guest extracts ._ entries as files): what arrives, kept;
   # macOS's own tar would fold them back into xattrs and hide them
   mkdir -p "$T/gtar"
-  printf '#!/bin/bash\nfor a in "$@"; do [[ "$a" != -xf ]] || { cat > "%s/stream"; exit 0; }; done\nexec /usr/bin/tar "$@"\n' "$T" > "$T/gtar/tar"
+  printf '#!/usr/bin/env bash\nfor a in "$@"; do [[ "$a" != -xf ]] || { cat > "%s/stream"; exit 0; }; done\nexec /usr/bin/tar "$@"\n' "$T" > "$T/gtar/tar"
   chmod +x "$T/gtar/tar"
   PATH="$T/gtar:$PATH" "$T/g/push" "$T/tree" "$T/guest/tree"
   # the raw stream (tar headers name each entry in plain bytes)

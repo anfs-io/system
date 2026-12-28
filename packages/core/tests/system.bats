@@ -60,7 +60,7 @@ stack() {
 # A tool stub: logs "<tool> <argv>"; install and remove keep $ST/<tool>.have, list --json prints it
 stub() {
   cat > "$HOME/.local/bin/$1" <<'SH'
-#!/bin/bash
+#!/usr/bin/env bash
 t="${0##*/}" have="$ST/${0##*/}.have"
 touch "$have"
 case "$*" in *--json*) ;; *) echo "$t $*" >> "$LOG" ;; esac

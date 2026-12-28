@@ -56,7 +56,7 @@ setup() {
 
   # ppm: the real one for the plumbing; install only records
   cat > "$HOME/.local/bin/ppm" <<SH
-#!/bin/bash
+#!/usr/bin/env bash
 # the plumbing, and the declarations the kinds register reads (lib/anfs/kinds.sh): the real one
 if [ "\$1" = __onboard ] || [ "\$1 \$2" = "list --meta" ]; then exec "$packages/../distro/bin/ppm" "\$@"; fi
 echo "\$*" >> "$PPMLOG"
@@ -639,7 +639,7 @@ profiles() {
   local q="$ST/gum.queue"
   printf '%s\n' "Small" "red" "Not now" > "$q"
   cat > "$BATS_TEST_TMPDIR/tools/gum" <<SH
-#!/bin/bash
+#!/usr/bin/env bash
 printf '%s\n' "\$*" >> "$ST/gum.log"
 [ "\$1" != filter ] || cat > /dev/null
 line=\$(head -n 1 "$q"); tail -n +2 "$q" > "$q.t"; mv "$q.t" "$q"

@@ -24,7 +24,7 @@ setup() {
   export ANFS_LIB="$T/distro/lib/anfs"
   # ppm list --meta service_path --json: $T/declared, or nothing
   cat > "$T/distro/bin/ppm" <<'STUB'
-#!/bin/bash
+#!/usr/bin/env bash
 [[ "$*" == "list --meta service_path --json" ]] || exit 64
 cat "$T/declared" 2>/dev/null || echo '[]'
 STUB

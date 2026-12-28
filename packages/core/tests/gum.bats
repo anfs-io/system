@@ -24,7 +24,7 @@ setup() {
   # gum: one line of the queue per call. confirm: yes/no (exit 0/1); abort: exit 130; else the
   # line, | between the picks of a --no-limit
   cat > "$STUBS/gum" <<'SH'
-#!/bin/bash
+#!/usr/bin/env bash
 printf '%s\n' "$*" >> "$GUMLOG"
 [ "$1" != filter ] || cat > /dev/null
 line=$(head -n 1 "$GUMQ"); tail -n +2 "$GUMQ" > "$GUMQ.t"; mv "$GUMQ.t" "$GUMQ"
