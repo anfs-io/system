@@ -593,7 +593,8 @@ _anfs_jl_flush() {
 #   anfs_changes_plan <summary> [<what> <question>]
 #       after the plan's rows: under -n the end (anfs_changes_end) and exit, never asking (1 when a
 #       row would be refused, so a script stops before the run); else anfs_confirm <what>
-#       <question> when given (-y: at once, the plan printed all the same), and back to run
+#       <question> when given (-y: at once, the plan printed all the same), and back to run: a
+#       refused row is the plan's (under its header) until then, the run's after
 #   anfs_changes_end <summary> [next]
 #       the summary (under -n with "; nothing is changed (-n)"; none: "Nothing to do"), then one
 #       next: <next> given (a run's undo), else under -n the command line without -n; 1 when a
@@ -605,7 +606,7 @@ _anfs_jl_flush() {
 
 ANFS_ROW_CHANGES=" create update remove keep skip run "
 ANFS_ROW_STATUSES=" plan done failed refused "
-_ANFS_ROWS_HEAD="" _ANFS_ROWS_N=0 _ANFS_ROWS_BAD=0
+_ANFS_ROWS_HEAD="" _ANFS_ROWS_N=0 _ANFS_ROWS_BAD=0 _ANFS_ROWS_RUN=""
 
 anfs_dry_run() { [[ "${ANFS_DRY_RUN:-false}" == true ]]; }
 
@@ -654,9 +655,13 @@ anfs_change() {
   if anfs_quiet && ! $bad; then ANFS_RUN_TAIL=""; return 0; fi
   local shown="$thing" pc ps
   [[ -z "$parent" ]] || shown="  $thing"
-  # one header a table: the plan's, then the run's (a blank line between)
+  # one header a table: the plan's, then the run's (a blank line between). A refused row is the
+  # plan's under -n, and in a run until anfs_changes_plan goes on to it (in the way, in the plan)
   local phase=run
-  [[ "$status" != plan ]] || phase=plan
+  if [[ "$status" == plan ]] || anfs_dry_run ||
+    [[ "$status" == refused && "$_ANFS_ROWS_HEAD" == plan && -z "$_ANFS_ROWS_RUN" ]]; then
+    phase=plan
+  fi
   if [[ "$_ANFS_ROWS_HEAD" != "$phase" ]] && ! anfs_quiet; then
     [[ -z "$_ANFS_ROWS_HEAD" ]] || printf '\n'
     printf '%-*s  %-7s %-8s %s\n' "$ANFS_ITEM_WIDTH" THING CHANGE STATUS DETAIL
@@ -697,6 +702,7 @@ anfs_changes_plan() {
     exit "$rc"
   fi
   [[ $# -lt 3 ]] || anfs_confirm "$2" "$3"
+  _ANFS_ROWS_RUN=1
   return 0
 }
 

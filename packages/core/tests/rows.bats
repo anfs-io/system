@@ -69,10 +69,23 @@ SH
   [ ! -e "$DONE" ]
 }
 
-@test "-n: a refused row is 1, so a script stops before the run" {
+@test "-n: a refused row is 1, so a script stops before the run; it is the plan's, under its one header" {
   run --separate-stderr "$DEMO" remove -n alpha held
   [ "$status" -eq 1 ]
-  [[ "$output" == *"held          remove  refused  asked for by stack:dev"* ]]
+  [ "${lines[0]}" = "THING         CHANGE  STATUS   DETAIL" ]
+  [ "${lines[1]}" = "alpha         remove  plan     nothing else asks for it" ]
+  [ "${lines[2]}" = "held          remove  refused  asked for by stack:dev" ]
+  [ "${lines[3]}" = "Would remove 2; nothing is changed (-n)" ]
+}
+
+@test "a run: a refused row is the plan's until anfs_changes_plan, the run's after" {
+  run --separate-stderr "$DEMO" remove -y alpha held
+  [ "$status" -eq 1 ]
+  [ "$(grep -c '^THING ' <<< "$output")" -eq 2 ]
+  [ "${lines[2]}" = "held          remove  refused  asked for by stack:dev" ]
+  [ "${lines[3]}" = "THING         CHANGE  STATUS   DETAIL" ]
+  [ "${lines[4]}" = "alpha         remove  done     its link" ]
+  [ "${lines[5]}" = "held          keep    refused  asked for by stack:dev" ]
 }
 
 @test "a run: the plan printed with -y too, then the run's rows; next the undo; no terminal and no -y is 77" {
