@@ -60,6 +60,16 @@ calls() { cat "$STUB/calls.log" 2>/dev/null || true; }
   [ "$status" -eq 0 ] && [ -z "$stderr" ]
 }
 
+@test "anfs_bus_ok: outside a sandbox yes, silent; in one no, in one line naming the job and why anfsd would not see it (anfs-1e99h Q11)" {
+  run --separate-stderr bash -c 'source "$1/paths.sh"; anfs_bus_ok "agm dispatch pause"' _ "$LIB"
+  [ "$status" -eq 0 ] && [ -z "$output$stderr" ]
+  ANFS_SANDBOX=sandbox-guard run --separate-stderr bash -c 'source "$1/paths.sh"; anfs_bus_ok "agm dispatch pause"' _ "$LIB"
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == "anfs: agm dispatch pause refused: this shell is in $SB, whose event log and bus are the job's, so the host's anfsd would never see it; leave the job first (cd)" ]] || { echo "$stderr"; false; }
+  ANFS_SANDBOX=sandbox-guard _ANFS_UNIT_USER_HOME="$T/elsewhere" run --separate-stderr bash -c 'source "$1/paths.sh"; anfs_bus_ok "agm dispatch pause"' _ "$LIB"
+  [ "$status" -eq 0 ] && [ -z "$stderr" ]
+}
+
 @test "service.sh (macOS): in a sandbox no write, load, stop, remove, signal or restart; the state is read" {
   export ANFS_SERVICE_OS=macos ANFS_SANDBOX=sandbox-guard
   local f="$HOME/Library/LaunchAgents/io.anfs.demo.plist" fn

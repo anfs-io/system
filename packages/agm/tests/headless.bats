@@ -633,3 +633,21 @@ within() {
   [ -z "$(ps -o pid= -g "$GROUP" 2>/dev/null)" ] || { ps -o pid,command -g "$GROUP"; false; }
   GROUP=""
 }
+
+@test "in a job's sandbox: dispatch pause and resume, route apply, session create --event and a headless session remove refused in one line; -n and reads go on (anfs-1e99h Q11)" {
+  kv_fake
+  redispatch_log
+  fixture "$ID1" working
+  export ANFS_SANDBOX=sb-1 _ANFS_UNIT_USER_HOME="$HOME"
+  local c
+  for c in "pause" "resume" "route apply" "redispatch 01a169de-e9bb-7000-8000-000000000003 -y" "stop 0000aaa1 -y"; do
+    ag $c
+    [ "$status" -eq 1 ] || { echo "$c: $status $stderr"; false; }
+    [[ "$stderr" == "anfs: agm "*" refused: this shell is in job sb-1's sandbox"* ]] || { echo "$c: $stderr"; false; }
+  done
+  [ ! -e "$KV/agm" ]
+  ag stop 0000aaa1 -n
+  [ "$status" -eq 0 ] && [[ "$output" == *"0000aaa1"*plan* ]]
+  ag ls
+  [ "$status" -eq 0 ] && [ "${#lines[@]}" -eq 1 ]
+}

@@ -295,6 +295,12 @@ networks and implode, and `anfs implode`. Their reads and `-n` go on; pmm's qemu
 job's already (its socket directory and ports: `agm job env`). A job's own instances are tailor's
 (anfs-f0rz0); anfs/ui's README has the way to try a job's ui in the foreground meanwhile.
 
+Nor are the event log and the bus (anfs-1e99h Q11): the sandbox's event log is the job's, which
+anfsd never ships, and its NATS is none. So the acts anfsd must see refuse there too, in one line
+(core's `anfs_bus_ok`), instead of being lost in the sandbox's spool: `agm message answer`,
+`agm message send --ask`, `agm dispatch pause|resume`, `agm route apply`, `agm session create
+--event` and `agm session remove` of a headless session. Their reads and `-n` go on.
+
 ### Trying a job's code on live data: `ANFS_JOB`
 
 `ANFS_JOB=<job> <tool> ...` runs the job's copy of an installed tool (`pcm`, `ppm`, `agm job`,

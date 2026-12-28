@@ -251,6 +251,7 @@ _ag_say() { anfs_change "${1: -8}" remove done "$2"; }
 _agm_headless_remove() {
   local id state rest run rec st step pg
   local -a runs=()
+  _agm_bus_ok "session remove"
   if (( $# == 0 )); then
     while IFS=$'\t' read -r id state rest; do
       [[ -n "$id" ]] && ! _ag_ended "$state" && runs+=("$id")
@@ -300,6 +301,7 @@ _agm_headless_create() {
   local id="$1" rule="${2:-}" again="${CLI_OPT[again]:-false}" note="${CLI_OPT[note]:-}" line by req
   # a headless session never asks for one (04: answers and a session for an event are the person's)
   [[ -z "${ANFS_RUN:-}" ]] || anfs_fail 1 "refused: ANFS_RUN is set (headless session $ANFS_RUN): it cannot ask for another"
+  _agm_bus_ok "session create --event"
   [[ "$rule" =~ ^[a-z0-9][a-z0-9-]*$ || -z "$rule" ]] || anfs_fail 64 "'$rule' is not a route's name"
   _ag_event_line "$id"; line="$REPLY"
   _ag_anfsd

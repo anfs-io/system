@@ -481,6 +481,24 @@ JSON
   [ "$status" -eq 0 ]
 }
 
+@test "in a job's sandbox: answer and send --ask refused in one line, nothing in the sandbox's event log; reads go on (anfs-1e99h Q11)" {
+  export ANFS_EVENT_LOG=on ANFS_SANDBOX=sb-1 _ANFS_UNIT_USER_HOME="$HOME"
+  approval "$A1" merge requested
+  runrec 01a16a00-0000-7000-8000-0000000000b1 rejected stale "" "$NOW" 01a169de-e9bb-7000-8000-0000000000e1 r-2
+  local c
+  for c in "answer 000a0001 approve -y" "answer 000a0001 refuse -y" "answer 000000b1 dismiss -y" "answer 000000b1 redispatch -y" "send --to person --ask merge --job j"; do
+    am $c
+    [ "$status" -eq 1 ] || { echo "$c: $status $stderr"; false; }
+    [[ "$stderr" == "anfs: agm message "*" refused: this shell is in job sb-1's sandbox"*"leave the job first (cd)" ]] || { echo "$c: $stderr"; false; }
+  done
+  [ -z "$(inboxed)" ] && [ ! -e "$KV/agm" ]
+  am ls
+  [ "$status" -eq 0 ] && [ "${#lines[@]}" -eq 2 ]
+  # a HOME of its own (a test's) is no sandbox's
+  _ANFS_UNIT_USER_HOME="$T/elsewhere" am answer 000a0001 refuse -y
+  [ "$status" -eq 0 ]
+}
+
 @test "send a note or a report to a space's coordinator: kept by agm, message.sent in its log; ls, show, answer done (once), message.answered" {
   export ANFS_EVENT_LOG=on
   cd "$ORGS/anfs-dev/spaces/sub"

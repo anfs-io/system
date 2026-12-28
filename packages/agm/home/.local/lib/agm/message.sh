@@ -583,6 +583,7 @@ cmd_message_answer() {
     *) cli_usage_err "the verb is approve or refuse (an approval), redispatch or dismiss (unhandled work), done (a note or a report)" ;;
   esac
   [[ "$verb" == done ]] || _am_not_in_run "answer $verb"
+  _agm_bus_ok "message answer"
   _am_find "$q"
   case "$AM_KIND/$verb" in
     approval/approve) _am_approve "$AM_ID" ;;
@@ -716,6 +717,7 @@ cmd_message_send() {
 _am_ask() {
   local step="$1" job="${CLI_OPT[job]:-}" r repos="" id us ms dir
   _am_not_in_run "ask for a step (its job lands by its rule's land:)"
+  _agm_bus_ok "message send --ask"
   [[ "$step" == merge || "$step" == install || "$step" == push ]] || cli_usage_err "--ask is merge, install or push"
   [[ -n "$job" ]] || cli_usage_err "--job is required (agm job ls)"
   [[ "$job" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || cli_usage_err "--job takes a job's name (agm job ls), not '$job'"

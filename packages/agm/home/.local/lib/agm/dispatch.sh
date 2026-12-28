@@ -119,6 +119,10 @@ _ag_kv() {
   source "$lib"
 }
 
+# An act anfsd must see (an event it acts on, a key in agm's bucket), refused in a job's sandbox
+# in one line (core's anfs_bus_ok; anfs-1e99h Q11); -n, which changes nothing, goes on
+_agm_bus_ok() { ${CLI_OPT[dry-run]:-false} || anfs_bus_ok "agm $1" || exit 1; }
+
 # The pause as the bus says it, into AG_PAUSE: paused, running, none (no pause key: anfsd holds
 # dispatch until agm dispatch resume), bad (a key that cannot be read: anfsd holds it) or unknown (the bus
 # could not be asked: AG_PAUSE_WHY); and of the newest key AG_PAUSE_{SINCE,BY,REASON,FROM} (its
@@ -167,6 +171,7 @@ _ag_pause_write() {
 
 cmd_dispatch_pause() {
   local reason="${CLI_OPT[reason]:-paused by hand}" by
+  _agm_bus_ok "dispatch pause"
   by="${ANFS_ACTOR:-shell:${USER:-$(id -un)}}"
   [[ "$reason" != *[$'
 	']* ]] || anfs_fail 64 "--reason is one line"
@@ -188,6 +193,7 @@ cmd_dispatch_pause() {
 
 cmd_dispatch_resume() {
   local by
+  _agm_bus_ok "dispatch resume"
   by="${ANFS_ACTOR:-shell:${USER:-$(id -un)}}"
   _ag_pause_read
   if [[ "$AG_PAUSE" == running ]]; then
@@ -303,6 +309,7 @@ _ag_routes_plan() {
 
 cmd_route_apply() {
   local rc=0 row label change key value n=0 kept=0 gone=0
+  _agm_bus_ok "route apply"
   _ag_kv
   _ag_routes_plan || rc=$?
   (( rc == 0 )) || anfs_fail_next 69 "anfs bus status" "$AG_PLAN_WHY"

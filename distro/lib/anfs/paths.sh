@@ -572,6 +572,18 @@ anfs_host_ok() {
   return 1
 }
 
+# An act the host's anfsd must see (anfs-1e99h Q11): an event it acts on, which in a job's
+# sandbox goes to the job's event log, never shipped, or a key on the bus, whose NATS the sandbox
+# does not reach. A tool calls it before the act, as anfs_host_ok before a service's change: 1,
+# said in one line, in a job's sandbox in the user's own HOME; 0 anywhere else.
+# Usage: anfs_bus_ok <what> || exit 1
+anfs_bus_ok() {
+  [[ -n "${ANFS_SANDBOX:-}" ]] || return 0
+  _anfs_home_own || return 0
+  echo "anfs: $1 refused: this shell is in job $ANFS_SANDBOX's sandbox, whose event log and bus are the job's, so the host's anfsd would never see it; leave the job first (cd)" >&2
+  return 1
+}
+
 # A tool whose changes are the host's (pcm: podman's; ppm: HOME's links and brew; tsm: the
 # tailnet's): its cli_before_command calls this, so each command it declares --changes is refused
 # in a job's sandbox (anfs_host_ok); its -n, which changes nothing, goes on. After cli.sh has read
