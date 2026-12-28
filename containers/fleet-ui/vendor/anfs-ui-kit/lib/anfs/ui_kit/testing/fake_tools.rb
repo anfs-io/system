@@ -50,7 +50,8 @@ class FakeTools < Anfs::RPC
       { "kind" => kind, "type" => "resource", "noun" => noun, "tool" => tool, "manifest" => manifest,
         "package" => tool, "flags" => [] }
     end,
-    *[%w[items item wim], %w[units unit wim], %w[docs document dsm], %w[register notice dsm]].map do |kind, noun, tool|
+    *[%w[items item wim], %w[units unit wim], %w[docs document dsm], %w[register notice dsm],
+      %w[questions question dsm]].map do |kind, noun, tool|
       { "kind" => kind, "type" => "record", "noun" => noun, "tool" => tool, "manifest" => nil, "package" => tool,
         "flags" => [] }
     end

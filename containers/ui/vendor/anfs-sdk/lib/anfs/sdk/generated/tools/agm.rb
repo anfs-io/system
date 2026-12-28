@@ -716,7 +716,7 @@ module Anfs
           # A message to a session: on the bus, in when it is idle
           #
           # TO: a friendly name (agm session ls), a raw one, or a space's path: its
-          # coordinator. The message is recorded (agent.message in the recipient's
+          # coordinator. The message is recorded (session.input in the recipient's
           # space) and goes in only while the recipient is idle; busy, waiting on the
           # person or not running, it waits in its outbox and goes in at its next idle
           # (agm session watch; a space's, at the idle of whichever session holds its
@@ -2906,7 +2906,7 @@ module Anfs
           # Every repo is checked before any is merged: its worktree committed and at the
           # branch's tip, the clone it came from on main with a clean tracked tree, and the
           # branch a fast-forward of main (else: rebase it on main). Then git merge
-          # --ff-only of each repo with commits; a source that moved is a source.updated
+          # --ff-only of each repo with commits; a source that moved is a source.pulled
           # event (the machine scope, from and to). A repo with nothing to merge is left
           # alone. Never pushes: that stays the person's (anfs source push). -n checks
           # the same, prints the rows (STATUS would merge) and merges nothing

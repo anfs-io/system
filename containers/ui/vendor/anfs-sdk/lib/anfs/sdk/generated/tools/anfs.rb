@@ -3479,7 +3479,7 @@ module Anfs
 
           # Try a notification through the running anfsd
           #
-          # Try a notification through the running anfsd: a notify.test event in
+          # Try a notification through the running anfsd: a bus.tested event in
           # the machine scope goes through the shipper, the stream and anfsd's notify
           # sink to anfs notification send, whatever the spaces' rules turn on. It waits for
           # what came of it: sent (exit 0), or dropped or failed and why (exit 1).

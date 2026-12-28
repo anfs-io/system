@@ -105,6 +105,21 @@ module DsmUi
   # files, the characters dsm's files use (matcher :doc_path)
   DOC_PATTERN = "(?:[A-Za-z0-9_][A-Za-z0-9_.-]*/)*[A-Za-z0-9_][A-Za-z0-9_.-]*\\.md"
   UNIT_FILE = %r{\Aunits/([^/.]+)\.md\z}
+  # A file of a record's attachment or a document's directory, as a route's rest: a document's path
+  # whose extension is an image's (dsm attachment show reads it; matcher :attachment_path), the
+  # path an image a document links by a relative src resolves to (anfs-7hf2x)
+  ATTACHMENT_PATTERN = "(?:[A-Za-z0-9_][A-Za-z0-9_.-]*/)*[A-Za-z0-9_][A-Za-z0-9_.-]*\\.(?i:png|jpe?g|gif|webp|svg)"
+  # An SVG's own policy: shown as an image it runs nothing, opened alone it runs nothing either
+  SVG_POLICY = "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+
+  # An attachment's file as the response (dsm attachment show's result: its type and its bytes,
+  # base64): its bytes, typed, kept a while by the browser; an SVG sandboxed
+  def self.attachment(response, file)
+    response["content-type"] = file.type.to_s
+    response["cache-control"] = "private, max-age=300"
+    response["content-security-policy"] = SVG_POLICY if file.type == "image/svg+xml"
+    file.content.to_s.unpack1("m0")
+  end
 
   # The Documents pages' filters (dsm doc list --json, the decisions: DsmUi.decisions): each a
   # field whose values are offered as a choice (from the rows), one value each (a select), and q,

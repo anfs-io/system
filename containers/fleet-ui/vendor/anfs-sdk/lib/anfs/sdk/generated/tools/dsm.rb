@@ -9,12 +9,17 @@ module Anfs
       # the document store manager: a space's document stores, records, documents, questions and
       # register
       #
-      # The tool dsm (anfs/dsm). dsm: 5 methods, the groups doc, decision, record, question, notice,
-      # store, section, config, git.
+      # The tool dsm (anfs/dsm). dsm: 5 methods, the groups doc, attachment, decision, record,
+      # question, notice, store, section, config, git.
       class Dsm < ::Anfs::SDK::Tool
         # The dsm doc commands
         def doc
           @doc ||= Doc.new(@client)
+        end
+
+        # The dsm attachment commands
+        def attachment
+          @attachment ||= Attachment.new(@client)
         end
 
         # The dsm decision commands
@@ -814,6 +819,58 @@ module Anfs
               "doc" => doc
             }
             _call("dsm.doc.validate", params, &)
+          end
+        end
+
+        # dsm attachment: 1 method
+        class Attachment < ::Anfs::SDK::Tool
+          # The result of dsm.attachment.show: the object with the fields content (String, nil), path (String,
+          # nil), size (Numeric, nil), type (String, nil).
+          ShowResult = ::Anfs::SDK::Result.define(
+            content: nil,
+            path: nil,
+            size: nil,
+            type: nil
+          )
+
+          # One file of a record or a document: its type, size and bytes
+          #
+          # PATH is a file inside the store (relative to it, or absolute in it) that a
+          # record or a document has (FORMAT.md 1, 2.9): in items/ or units/, named for
+          # its record, or in the directory beside a document of the same name (notes/x/
+          # beside notes/x.md); never one outside it, in a dot-directory, or through a
+          # link that leaves it (1). Its type is its extension's: png, jpg, jpeg, gif,
+          # webp, svg (else 64). Over DSM_ATTACHMENT_MAX bytes it is refused (1). --json:
+          # path, type (its media type), size, and content, its bytes in base64, which
+          # the ui serves a document's images from.
+          #
+          # Method dsm.attachment.show (dsm attachment show). Grant: read. Package: anfs/dsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param source [String, Numeric] The source (default: the current directory's) (dir)
+          # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs) (id)
+          # @param space [String, Numeric] The source: this wsm space's document store (id)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param path [String, Numeric] (required; the argument path)
+          # @return [ShowResult] a frozen Data: the fields are ShowResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def show(
+            path:,
+            source: nil,
+            repo: nil,
+            space: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "source" => source,
+              "repo" => repo,
+              "space" => space,
+              "yes" => yes,
+              "path" => path
+            }
+            _call("dsm.attachment.show", params, &)
           end
         end
 
@@ -1669,7 +1726,7 @@ module Anfs
           # one) are no longer open (answered, to discuss or withdrawn), 1 at the
           # timeout; 0 at once when none is open. Built to run as a background
           # command. Woken by the question.answered and question.asked events of the
-          # record (the source's space), any source.updated, and a change of the file (a
+          # record (the source's space), any source.pulled, and a change of the file (a
           # pull); the file is read again then, never on a timer. Then prints those
           # questions (--json: dsm question list's rows).
           #

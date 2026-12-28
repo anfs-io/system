@@ -137,7 +137,7 @@ class OrganizationsTest < UiTest
 
       assert_equal %w[containers events images isos machines packages skills spaces stacks],
                    resources.select { |_, whose| whose == "core" }.keys.sort
-      assert_equal %w[docs register], resources.select { |_, whose| whose == "dsm" }.keys.sort
+      assert_equal %w[docs questions register], resources.select { |_, whose| whose == "dsm" }.keys.sort
       assert_equal %w[items units], resources.select { |_, whose| whose == "wim" }.keys.sort
       assert_equal %w[agents], resources.select { |_, whose| whose == "agm" }.keys
       assert_equal %w[blueprints targets], resources.select { |_, whose| whose == "pim" }.keys.sort

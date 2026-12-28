@@ -17,10 +17,11 @@
 # /<org>/<space path>/docs; DsmUi.context): the path says it, no link names one; Admin's lists are
 # every store's, each record linked to its space's page. The questions are every project's. The
 # documents (/docs, /docs/decisions, /docs/search, /docs/<path>: dsm doc list, decision list, search
-# and show <path>, format 2.1; anfs-v19zc) are the plugin's own resource, the register (/register)
-# and the questions (/questions) its branches (anfs/ui's Anfs::Plugin#branch). Ids and documents'
-# paths are Roda's named matchers (:record_id, :doc_path) and every URL of its own is one of Roda's
-# paths (doc_path, notice_path, ...), both defined here once (anfs/ui 0.16's matcher and path: the
+# and show <path>, format 2.1; anfs-v19zc; the images a document links, /docs/<path>.png: dsm
+# attachment show, anfs-7hf2x) are the plugin's own resource, the register (/register) and the
+# questions (/questions) its branches (anfs/ui's Anfs::Plugin#branch). Ids and documents' paths
+# are Roda's named matchers (:record_id, :doc_path, :attachment_path) and every URL of its own is
+# one of Roda's paths (doc_path, notice_path, ...), both defined here once (anfs/ui 0.16's matcher and path: the
 # standard "Roda apps"). A write is the verb on the resource: POST /register/:id/responses, run as
 # the ui's job (plugin_act: same origin, the CSRF token, may act).
 #
@@ -65,6 +66,7 @@ Anfs::Plugin.define("docs", label: "Docs store") do
 
   matcher :record_id, /(#{DsmUi::ID_PATTERN})/
   matcher :doc_path, /(#{DsmUi::DOC_PATTERN})/
+  matcher :attachment_path, /(#{DsmUi::ATTACHMENT_PATTERN})/
   # Every link is at its store's place (DsmUi.carry, anfs-r569a): no link names a store, the path
   # does. repo: the record's store when it is not the page's (a record of a store above; in Admin,
   # every row's: its space's page), none (nil, false) the page's own place; in Admin a notice's id
@@ -151,6 +153,16 @@ Anfs::Plugin.define("docs", label: "Docs store") do
                               project:, failed:, sidebar:, may_act: may_act?,
                               view: Views::Docs::Search.new(result:, filters:, query: words.join(" "), params: r.GET)
                             ))
+    end
+    # An image a document links by a relative path (its attachment's directory's:
+    # items/<id>-<slug>.research/flow.png; anfs-7hf2x): its bytes as dsm attachment show reads
+    # them, inside the store only; what dsm refuses is a 404
+    r.get :attachment_path do |path|
+      project = DsmUi.admin_store(self, projects) if admin
+      result = project && plugin.read { it.dsm.attachment.show(path:, repo: project.repo) }
+      next unless result&.ok?
+
+      DsmUi.attachment(response, result.rows)
     end
     r.get :doc_path do |path|
       next if path.split("/").include?("..")
