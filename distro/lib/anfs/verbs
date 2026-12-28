@@ -114,6 +114,7 @@ rotate       action  write    yes  -           rotated      -     own       repl
 resize       action  write    yes  -           resized      -     own       a machine's disk, memory or processors, changed
 link         action  write    yes  unlink      linked       -     own       join a vault to a space
 unlink       action  write    yes  link        unlinked     -     own       part a vault from a space
+mint         action  write    yes  -           minted       -     own       give each document with none its id
 protect      action  write    yes  unprotect   protected    -     own       keep a file from being replaced
 unprotect    action  write    yes  protect     unprotected  -     own       let a protected file be replaced again
 reload       action  write    yes  -           reloaded     -     own       a running server reads its configuration again
