@@ -462,6 +462,18 @@ rows() { awk -F'\t' -v s="$1" '$3 == s { t = $1; sub(/.*\//, "", t); print t " "
   [[ "$output" == *"CLI_NOUN gadget is not its first kind's noun (gram)"* ]]
 }
 
+@test "validate: grammar: one noun (Q28), the git family outside; an event's verb a verb's past tense" {
+  run anfs tool new deep
+  local d="$SRC/packages/deep" b="$SRC/packages/deep/home/.local/bin/deep"
+  printf 'meta:\n  kinds:\n    - {name: deeps, noun: deep, type: entries}\n    - {name: widgets, noun: widget, type: entries}\n' >> "$d/package.yml"
+  sed -i.bak 's/^CLI_TOOL=deep$/CLI_TOOL=deep CLI_NOUN=deep/; s/^anfs_config_declare$/cli_group widget "Widgets"\ncli_cmd "widget deep list" "Two deep"\ncmd_widget_deep_list() { :; }\ncli_cmd "widget create" "A widget"\ncmd_widget_create() { anfs_event_log widget.created w; anfs_event_log --machine "widget.made" w; anfs_event_log "$t" w; }\nanfs_config_declare/' "$b"
+  rm -f "$b.bak"
+  run anfs tool validate "$d"
+  [[ "$output" == *"two nouns deep (one noun, its parent an argument or a flag): widget deep list"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"an event whose verb is no verb's past tense (lib/anfs/verbs): widget.made (deep)"* ]]
+  [[ "$output" != *"widget.created"* && "$output" != *"git history list"* ]]
+}
+
 @test "validate: grammar: a --passthrough command is outside it; a state kind is named, listed and shown, with no validate of its own" {
   run anfs tool new gram
   local d="$SRC/packages/gram" b="$SRC/packages/gram/home/.local/bin/gram"

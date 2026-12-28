@@ -3633,8 +3633,10 @@ and is the method `wim.item.list`, the noun in full. A resource inside another i
 own, one deep, its parent the first argument: `cli_cmd "log create"` is `wim log create <item>`,
 the method `wim.log.create`.
 `anfs tool validate`'s `grammar` row holds a tool to it: the last word a verb (not its short form),
-every noun one its package's kinds name, no `--alias`, no `--grant read`, a `-n` verb
-`--changes`, and `CLI_NOUN` its first kind's noun.
+every noun one its package's kinds name, one noun deep (Q28; the git family outside), no
+`--alias`, no `--grant read`, a `-n` verb `--changes`, `CLI_NOUN` its first kind's noun, and
+every event type its package emits (a literal `anfs_event_log <noun>.<verb>`) a verb's past tense
+in `lib/anfs/verbs`.
 
 **The verbs are the same everywhere.** `list` (typed `ls`), `remove` (typed `rm`), `install`,
 `show`, `path`, `cd`, `validate`, `implode`, at the top level and in groups (`psm agent list`,

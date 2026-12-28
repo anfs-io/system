@@ -931,11 +931,16 @@ _tc_dynamic() {
 # plumbing (__*), the API (rpc), dsm's index, env (what a shell evals), shell init, and a
 # --passthrough command (a door's tool, a CLI it wraps: named for what it hands its words to,
 # whatever its last word).
+# Also fail: a command two nouns deep (Q28: one noun, `<tool> <noun> <verb>`; an umbrella tool
+# under anfs counts as the tool, CLI_TOOL "anfs bus"; the git family is outside, above), and an
+# event type its package emits (anfs_event_log <type>, a literal `<noun>.<verb>` in its code)
+# whose verb is no verb's past tense in lib/anfs/verbs (`<noun>.<past>`). Any verb's, not only its
+# command's: a command's side effect is named for itself (agm job merge pulls a source).
 # Usage: _tc_grammar <tool> <bin> <noun>...
 _tc_grammar() {
   local t="$1" bin="$2" name full aliases grant changes pass noun w last first rest
   shift 2
-  local -a nonverb=() short=() before=() undeclared=() alias=() granted=() nodry=() wrapped=()
+  local -a nonverb=() short=() before=() undeclared=() alias=() granted=() nodry=() wrapped=() deep=()
   local -A known=()
   for w in "$@"; do known[$w]=1; done
   _tc_run "$bin" __grammar
@@ -971,6 +976,7 @@ _tc_grammar() {
     [[ -z "${CLI_VERB_DRY[$last]:-}" || -n "$changes" ]] || nodry+=("$name")
     [[ "$full" == *" "* ]] || continue
     rest="${full% *}"
+    [[ "$rest" != *" "* ]] || deep+=("$name")
     if [[ -z "${known[$first]:-}" && -n "${CLI_VERB_KIND[$first]:-}" ]]; then before+=("$name"); continue; fi
     for w in $rest; do
       [[ -n "${known[$w]:-}" ]] || { undeclared+=("$name ($w)"); break; }
@@ -984,6 +990,9 @@ _tc_grammar() {
   [[ ${#alias[@]} -eq 0 ]] || fails+=("--alias (the verb's short form, or none): $(_tc_some "${alias[@]}")")
   [[ ${#granted[@]} -eq 0 ]] || fails+=("--grant (the verb's): $(_tc_some "${granted[@]}")")
   [[ ${#nodry[@]} -eq 0 ]] || fails+=("its verb takes -n, not --changes: $(_tc_some "${nodry[@]}")")
+  [[ ${#deep[@]} -eq 0 ]] || fails+=("two nouns deep (one noun, its parent an argument or a flag): $(_tc_some "${deep[@]}")")
+  _tc_events
+  [[ ${#_TC_EVENTS_BAD[@]} -eq 0 ]] || fails+=("an event whose verb is no verb's past tense (lib/anfs/verbs): $(_tc_some "${_TC_EVENTS_BAD[@]}")")
   [[ -z "${_TC_GRAMMAR_NOUN:-}" ]] || fails+=("$_TC_GRAMMAR_NOUN")
   _TC_GRAMMAR_NOUN=""
   if [[ ${#fails[@]} -gt 0 ]]; then
@@ -991,6 +1000,40 @@ _tc_grammar() {
   else
     _tc_row "$t" grammar ok "[noun] verb, from lib/anfs/verbs${wrapped[*]:+ (wrapping: $(_tc_some "${wrapped[@]}"))}"
   fi
+}
+
+# The event types the package emits (its home/ files' anfs_event_log calls with a literal
+# <noun>.<verb> type) against the verbs file's past tenses. Into _TC_EVENTS_BAD ("<type> (<file>)").
+# Usage: _tc_events
+_tc_events() {
+  _TC_EVENTS_BAD=()
+  [[ -n "${_TC_PKG:-}" && -d "$_TC_PKG/home" ]] || return 0
+  local v ty file
+  local -A past=()
+  for v in "${!CLI_VERB_PAST[@]}"; do [[ -z "${CLI_VERB_PAST[$v]}" ]] || past[${CLI_VERB_PAST[$v]}]=$v; done
+  while IFS=$'\t' read -r file ty; do
+    [[ -n "$ty" && -z "${past[${ty#*.}]:-}" ]] || continue
+    [[ " ${_TC_EVENTS_BAD[*]} " == *" $ty (${file##*/}) "* ]] || _TC_EVENTS_BAD+=("$ty (${file##*/})")
+  done < <(grep -rlI --exclude-dir=.git 'anfs_event_log' "$_TC_PKG/home" 2>/dev/null | while IFS= read -r file; do
+    awk -v f="$file" '
+      /^[[:space:]]*#/ { next }
+      {
+        line = $0
+        while ((i = index(line, "anfs_event_log ")) > 0) {
+          line = substr(line, i + 15)
+          n = split(line, w, /[[:space:]]+/)
+          for (k = 1; k <= n; k++) {
+            x = w[k]; gsub(/^"|"$/, "", x)
+            if (x == "") continue
+            if (x == "--strict" || x == "--machine") continue
+            if (x == "--at" || x == "--severity") { k++; continue }
+            if (x ~ /^\$/) continue
+            if (x ~ /^[a-z][a-z0-9_-]*\.[a-z_]+$/) print f "\t" x
+            break
+          }
+        }
+      }' "$file"
+  done)
 }
 
 # --commit (anfs-cgaui; lib/anfs/commit.sh): every command declared --writes-source has --commit
