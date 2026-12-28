@@ -143,6 +143,25 @@ old_host() {
   [[ "$output" != *moved* && "$output" != *relinked* && "$output" != *rewritten* ]]
 }
 
+@test "the host, its tools' libraries still flat (the merge before the relink): every step's check and plan finds its library; the relink is said" {
+  old_host
+  local p
+  for p in pmm pcm; do
+    rm -f "$HOME/.local/lib/anfs/tools/$p"
+    # the link an install of the code before weasel (anfs-3bcqh) made, dangling once it is merged
+    ln -s "$K/packages/$p/home/.local/lib/$p" "$HOME/.local/lib/$p"
+  done
+  run --separate-stderr anfs migrate -n </dev/null
+  [ "$status" -eq 0 ] || { echo "$output $stderr"; false; }
+  [[ "$stderr" != *"libraries not found"* && "$stderr" != *"check failed"* ]] || { echo "$stderr"; false; }
+  [[ "$output" == *"~/.local/lib/pmm"*relink*"~/.local/lib/anfs/tools/pmm ("*"/pmm)"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"~/.local/lib/pcm"*relink*"~/.local/lib/anfs/tools/pcm ("*"/pcm)"* ]]
+  [[ "$output$stderr" == *"relink: ppm install -r -c -s -y"*"/pcm"*"/pmm"* ]]
+  # nothing relinked, nothing moved
+  [ -L "$HOME/.local/lib/pmm" ] && [ ! -e "$HOME/.local/lib/anfs/tools/pmm" ]
+  [ -d "$D/spaces/me/tech" ]
+}
+
 @test "the host: refused while a container runs, nothing moved" {
   old_host
   echo db > "$HOME/up"

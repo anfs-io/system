@@ -29,8 +29,9 @@
 # finds nothing at the old places and does nothing.
 #
 # THE RUN (anfs_migrate_run): every step's --check, and core's (an anfs service running), first: one
-# refusal stops the run before anything moves, with every stop said. Then the steps in order, then
-# core's passes over the whole map:
+# refusal stops the run before anything moves, with every stop said. The checks and steps run the
+# new code before the relink below: a tool whose library is still flat is given its package's
+# (ANFS_<TOOL>_LIB_HOME) for them. Then the steps in order, then core's passes over the whole map:
 #   links    every link under ~/.local (the sources' checkouts, .git and node_modules not entered),
 #            ~/.config, the home's other dot directories three deep and its own links: an absolute
 #            one naming an old place names the new; a relative one that no longer resolves (it, or
@@ -286,6 +287,15 @@ anfs_migrate_run() {
   : > "$map"
   export _ANFS_MIGRATE_MAP="$map" _ANFS_MIGRATE_DRY="$dry"
   $dry && echo "Plan for anfs migrate; nothing is changed (-n):"
+  # the steps run the new code, whose tools look for their libraries where the relink (after them)
+  # puts them: until then each still flat is named for them, ANFS_<TOOL>_LIB_HOME its package's
+  local -a libvars=()
+  local e t dir v
+  while IFS=$'\t' read -r e pkg t dir; do
+    [[ -n "$e" ]] || continue
+    v="${t^^}"; v="ANFS_${v//-/_}_LIB_HOME"
+    export "$v=$dir"; libvars+=("$v")
+  done < <(_anfs_migrate_flat_libs)
   # every check first: one refusal stops the run before anything moves
   _anfs_migrate_check_core || refused=1
   for line in "${steps[@]}"; do
@@ -303,6 +313,7 @@ anfs_migrate_run() {
     esac
   done
   if (( refused )); then
+    (( ${#libvars[@]} == 0 )) || unset "${libvars[@]}"
     rm -rf -- "$tmpd"
     anfs_fail 75 "anfs migrate refused: stop what runs (above), then run it again; nothing was moved"
   fi
@@ -315,6 +326,7 @@ anfs_migrate_run() {
     fi
     (( st == 0 )) || { anfs_warn "$pkg's migrate step failed (exit $st): run anfs migrate again once it is put right"; failed=1; }
   done
+  (( ${#libvars[@]} == 0 )) || unset "${libvars[@]}"
   _anfs_migrate_relink || failed=1
   _anfs_migrate_names || failed=1
   _anfs_migrate_links || failed=1
@@ -336,9 +348,10 @@ anfs_migrate_run() {
 
 # --- Core's passes ------------------------------------------------------------------------------
 
-# The tools' libraries still flat in ~/.local/lib: "<link> TAB <org>/<package> TAB <tool>" a line,
-# each an entry there (a directory link, or a directory of per-file links) into a source's
-# packages/<package>/home/.local/lib/<tool> whose package now ships .local/lib/anfs/tools/<tool>
+# The tools' libraries still flat in ~/.local/lib: "<link> TAB <org>/<package> TAB <tool> TAB
+# <dir>" a line, each an entry there (a directory link, or a directory of per-file links) into a
+# source's packages/<package>/home/.local/lib/<tool> whose package now ships <dir>,
+# .local/lib/anfs/tools/<tool>
 _anfs_migrate_flat_libs() {
   local e t target pkgdir rel org base
   for e in "$_ANFS_LIB_LOCAL"/*; do
@@ -358,7 +371,7 @@ _anfs_migrate_flat_libs() {
     # packages/<package> in <org>/<label>: the organisation is two above packages/
     rel=$(cd -P -- "$pkgdir/../../.." 2>/dev/null && pwd -P) || continue
     org="${rel##*/}"
-    printf '%s\t%s/%s\t%s\n' "$e" "$org" "${pkgdir##*/}" "$t"
+    printf '%s\t%s/%s\t%s\t%s\n' "$e" "$org" "${pkgdir##*/}" "$t" "$pkgdir/home/.local/lib/anfs/tools/$t"
   done
 }
 
@@ -373,7 +386,7 @@ _anfs_migrate_relink() {
     else rm -f -- "$_ANFS_LIB_LOCAL/anfs" && anfs_item "$(anfs_display "$_ANFS_LIB_LOCAL/anfs")" removed "an old library link" || rc=1
     fi
   fi
-  while IFS=$'\t' read -r e pkg t; do
+  while IFS=$'\t' read -r e pkg t _; do
     [[ -n "$e" ]] || continue
     anfs_path_reply tool lib "tool=$t" || return 70
     anfs_item "$(anfs_display "$e")" "$(anfs_migrate_dry && echo relink || echo relinked)" "-> $(anfs_display "$REPLY") ($pkg)"
