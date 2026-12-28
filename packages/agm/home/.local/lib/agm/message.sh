@@ -711,9 +711,11 @@ cmd_message_send() {
 
 # An approval asked for a job worked in by hand: message.sent of kind approval on the bus
 # (anfs-1e99h), in the space at . (or this machine's), its subject the approval's id (agm's);
-# anfsd records it (approval.requested), or says why it cannot (approval.failed, invalid)
+# anfsd records it (approval.requested), or says why it cannot (approval.failed, invalid). It
+# carries the job's directory (job_dir) and the repos asked, else every repo of the job (Q9:
+# anfsd asks agm nothing)
 _am_ask() {
-  local step="$1" job="${CLI_OPT[job]:-}" r repos="" id us ms
+  local step="$1" job="${CLI_OPT[job]:-}" r repos="" id us ms dir
   _am_not_in_run "ask for a step (its job lands by its rule's land:)"
   [[ "$step" == merge || "$step" == install || "$step" == push ]] || cli_usage_err "--ask is merge, install or push"
   [[ -n "$job" ]] || cli_usage_err "--job is required (agm job ls)"
@@ -723,11 +725,21 @@ _am_ask() {
     [[ "$r" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || cli_usage_err "--repo takes a repo's name, not '$r'"
     repos+="${repos:+ }$r"
   done <<< "${CLI_OPT[repo]:-}"
+  _aj_job_exists "$job"
+  dir=$(_aj_job_dir "$job")
+  if [[ -z "$repos" ]]; then
+    repos=$(yq -r '[.repos[]?.name] | join(" ")' "$dir/.job.yml" 2>/dev/null) || repos=""
+  else
+    for r in $repos; do
+      [[ -n "$(N="$r" yq -r '.repos[]? | select(.name == strenv(N)) | .name' "$dir/.job.yml" 2>/dev/null)" ]] ||
+        cli_usage_err "job $job has no repo '$r' (agm job show $job)"
+    done
+  fi
   us="${EPOCHREALTIME//[!0-9]/}"; ms=$(( 10#$us / 1000 ))
   anfs_uuid7 "$ms"; id="$REPLY"
   local -a at=(--machine)
   if anfs_event_space_at "$PWD" && [[ -n "$ANFS_EV_SID" ]]; then at=(--at "$PWD"); fi
-  anfs_event_log --strict "${at[@]}" message.sent "$id" kind=approval "step=$step" "job=$job" ${repos:+"repos=$repos"} ||
+  anfs_event_log --strict "${at[@]}" message.sent "$id" kind=approval "step=$step" "job=$job" "job_dir=$dir" ${repos:+"repos=$repos"} ||
     anfs_fail 1 "the ask not written ($ANFS_EVENT_WHY): nothing asked"
   if anfs_json_on; then anfs_result id "$id" step "$step" job "$job" status sent
   else anfs_info "${id: -8}: $step of $job asked of the person (agm message show ${id: -8}, once anfsd records it)"

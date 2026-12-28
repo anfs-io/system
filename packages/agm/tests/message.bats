@@ -379,19 +379,27 @@ A4=01a16b00-0000-7000-8000-0000000a0004
   [ "$output" = "01a169de-e9bb-7000-8000-0000000000e1	fix-core-report	true	look again" ]
   rm "$ST"/redispatch/*.json
   rm -r "$EVENTS"
-  # send --ask: message.sent of kind approval, in the space at . (its id the approval's)
+  # send --ask: message.sent of kind approval, in the space at . (its id the approval's), with the
+  # job's directory and the repos asked, else every repo of the job (anfs-1e99h Q9)
+  local jd="$HOME/.local/share/anfs/organizations/anfs/jobs/hand-1"
+  mkdir -p "$jd" && printf 'branch: hand-1\nrepos:\n  - {name: core}\n  - {name: stack}\n  - {name: docs}\n' > "$jd/.job.yml"
   am send --to person --ask merge --job hand-1 --repo core --repo stack
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 0 ] || { echo "$output $stderr"; false; }
   run inboxed
   [[ "$output" =~ ^01[0-9a-f-]{34}$'\t'"shell:t	abcde23456	approval	merge	hand-1	core stack	-	-"$ ]]
   id=$(cut -f1 <<< "$output")
+  [ "$(cat "$EVENTS"/*/*.jsonl | yq -p json -r 'select(.subject == "'"$id"'") | .data.job_dir')" = "$jd" ]
   am send --to person --ask merge --job hand-1
   [[ "$output$stderr" == *": merge of hand-1 asked of the person (agm message show "*", once anfsd records it)"* ]]
+  am send --to person --ask merge --job hand-1 --repo nope
+  [ "$status" -eq 64 ] && [[ "$stderr" == *"job hand-1 has no repo 'nope'"* ]]
+  am send --to person --ask merge --job hand-2
+  [ "$status" -ne 0 ] && [[ "$stderr" == *"no job 'hand-2'"* ]]
   rm -r "$EVENTS"
   cd "$T"
   am send --to person --ask merge --job hand-1
   [ "$status" -eq 0 ]
-  [[ "$(inboxed)" == *"	shell:t	machine	approval	merge	hand-1	-	-	-" ]]
+  [[ "$(inboxed)" == *"	shell:t	machine	approval	merge	hand-1	core stack docs	-	-" ]]
   am send --to person --ask deploy --job hand-1
   [ "$status" -eq 64 ]
   am send --to person --ask merge
