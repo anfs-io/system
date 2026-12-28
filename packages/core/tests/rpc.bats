@@ -113,7 +113,7 @@ fail() { printf '{"jsonrpc":"2.0","id":%s,"error":{"code":%s,"message":%s%s}}' "
 @test "anfs.run is gone (anfs-73dj6): no such method, by request or as a detached call; the next line works" {
   run rpc --grant write <<EOF
 $(req anfs.run '{"argv":["ppm","list"]}')
-$(req anfs.detach '{"calls":[["ppm","list"]]}' 2)
+$(req anfs.call.create '{"calls":[["ppm","list"]]}' 2)
 $(req ppm.path '{"package":"core/x"}' 3)
 EOF
   [ "${#lines[@]}" -eq 3 ]
@@ -122,14 +122,14 @@ EOF
   [ "${lines[2]}" = "$(ok '"/x/core/x"' 3)" ]
 }
 
-@test "anfs.version: the API's (the release's, else anfs's), anfs's, the release's (core's distro/lib/anfs/VERSION; null without one) and each installed tool's" {
-  run rpc <<<"$(req anfs.version)"
+@test "anfs.version.show: the API's (the release's, else anfs's), anfs's, the release's (core's distro/lib/anfs/VERSION; null without one) and each installed tool's" {
+  run rpc <<<"$(req anfs.version.show)"
   [[ "$output" =~ ^\{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":\{\"version\":\"([0-9a-z.-]+)\",\"anfs\":\"([0-9a-z.-]+)\",\"release\":null,\"tools\":\{\"ppm\":\"0.2.5\"\}\}\}$ ]]
   [ "${BASH_REMATCH[1]}" = "${BASH_REMATCH[2]}" ]
   mkdir -p "$HOME/.local/share/anfs/sources/anfs/kernel/distro/lib/anfs"
   echo 0.51.0-dev.3 > "$HOME/.local/share/anfs/sources/anfs/kernel/distro/lib/anfs/VERSION"
   printf '#!/bin/sh\necho v0.50.0\n' > "$BIN/anfsd"; chmod +x "$BIN/anfsd"
-  run rpc <<<"$(req anfs.version)"
+  run rpc <<<"$(req anfs.version.show)"
   [[ "$output" =~ \"release\":\"0.51.0-dev.3\",\"tools\":\{\"ppm\":\"0.2.5\",\"anfsd\":\"v0.50.0\"\}\}\}$ ]]
   [[ "$output" == '{"jsonrpc":"2.0","id":1,"result":{"version":"0.51.0-dev.3",'* ]]
   # rpc.discover's info.version is the same
@@ -277,7 +277,7 @@ $(req watch)
 $(req rpc.nothing "" 2)
 $(req ppm..list "" 3)
 $(req ppm.nothing "" 4)
-$(req anfs.version "" 5)
+$(req anfs.version.show "" 5)
 EOF
   [ "${lines[0]}" = "$(fail -32601 '"no method watch (rpc.discover lists them)"')" ]
   [ "${lines[1]}" = "$(fail -32601 '"no method rpc.nothing (rpc.discover lists them)"' "" 2)" ]
@@ -335,7 +335,7 @@ $(req ppm.path '{"package":"x"}')"
 
 @test "--token: no tokens on disk: nothing opens" {
   run -1 rpc --token <<<"{\"token\":\"\"}
-$(req anfs.version)"
+$(req anfs.version.show)"
   [ "$output" = "$UNAUTH" ]
 }
 
@@ -484,20 +484,20 @@ SH
 detached_wait() {
   local i
   for (( i = 0; i < 100; i++ )); do
-    run rpc <<<"$(req anfs.detached "{\"name\":\"$1\"}")"
+    run rpc <<<"$(req anfs.call.show "{\"name\":\"$1\"}")"
     [[ "$output" == *'"status":"running"'* ]] || return 0
     sleep 0.1
   done
   return 1
 }
 
-@test "anfs.detach: responded to at once; the calls (methods) go on in order, with -y, outside the request; anfs.detached says how it went" {
+@test "anfs.call.create: responded to at once; the calls (methods) go on in order, with -y, outside the request; anfs.call.show says how it went" {
   unset INVOCATION_ID
-  run rpc --grant write <<<"$(req anfs.detach '{"calls":[{"method":"ppm.install","params":{"what":"a"}},{"method":"ppm.show","params":{"what":"b"}}],"name":"t1","yes":true}')"
+  run rpc --grant write <<<"$(req anfs.call.create '{"calls":[{"method":"ppm.install","params":{"what":"a"}},{"method":"ppm.show","params":{"what":"b"}}],"name":"t1","yes":true}')"
   [ "$status" -eq 0 ]
-  [ "$output" = "$(ok '{"detached":"t1"}')" ]
+  [ "$output" = "$(ok '{"name":"t1"}')" ]
   detached_wait t1
-  [[ "$output" == "$(printf '{"jsonrpc":"2.0","id":1,"result":{"detached":"t1","status":"ok","exit":0,"ended":')"*'}}' ]]
+  [[ "$output" == "$(printf '{"jsonrpc":"2.0","id":1,"result":{"name":"t1","status":"ok","exit":0,"ended":')"*'}}' ]]
   [ "$(cat "$ARGS")" = a ]
   dir="$HOME/.local/state/anfs/rpc/detached/t1"
   grep -qx '$ ppm install a -y' "$dir/log"
@@ -505,16 +505,16 @@ detached_wait() {
   grep -qx '<b>' "$dir/log"
 }
 
-@test "anfs.detach: a failure stops the rest, and says which command and its last stderr line" {
+@test "anfs.call.create: a failure stops the rest, and says which command and its last stderr line" {
   unset INVOCATION_ID
-  run rpc --grant write <<<"$(req anfs.detach '{"calls":[{"method":"ppm.fail"},{"method":"ppm.install","params":{"what":"never"}}],"name":"t2"}')"
-  [ "$output" = "$(ok '{"detached":"t2"}')" ]
+  run rpc --grant write <<<"$(req anfs.call.create '{"calls":[{"method":"ppm.fail"},{"method":"ppm.install","params":{"what":"never"}}],"name":"t2"}')"
+  [ "$output" = "$(ok '{"name":"t2"}')" ]
   detached_wait t2
-  [[ "$output" == '{"jsonrpc":"2.0","id":1,"result":{"detached":"t2","status":"failed","exit":3,"ended":'*',"command":["ppm","fail"],"error":"the last line"}}' ]]
+  [[ "$output" == '{"jsonrpc":"2.0","id":1,"result":{"name":"t2","status":"failed","exit":3,"ended":'*',"command":["ppm","fail"],"error":"the last line"}}' ]]
   [ ! -f "$ARGS" ]
 }
 
-@test "anfs.detach: the runner outlives its request (own process group) and one of a name runs at a time" {
+@test "anfs.call.create: the runner outlives its request (own process group) and one of a name runs at a time" {
   unset INVOCATION_ID
   cat > "$BIN/pcm" <<SH
 #!/usr/bin/env bash
@@ -527,9 +527,9 @@ cmd_down() { echo "\$\$" > "$BATS_TEST_TMPDIR/pcm.pid"; sleep 2; echo done; }
 cli_dispatch "\$@"
 SH
   chmod +x "$BIN/pcm"
-  run rpc --grant write <<<"$(req anfs.detach '{"calls":[{"method":"pcm.down","params":{"service":"ui"}}],"name":"t3"}')"
-  [ "$output" = "$(ok '{"detached":"t3"}')" ]
-  run rpc --grant write <<<"$(req anfs.detach '{"calls":[{"method":"pcm.down","params":{"service":"ui"}}],"name":"t3"}')"
+  run rpc --grant write <<<"$(req anfs.call.create '{"calls":[{"method":"pcm.down","params":{"service":"ui"}}],"name":"t3"}')"
+  [ "$output" = "$(ok '{"name":"t3"}')" ]
+  run rpc --grant write <<<"$(req anfs.call.create '{"calls":[{"method":"pcm.down","params":{"service":"ui"}}],"name":"t3"}')"
   [ "$output" = "$(fail -32003 '"t3 is running already"')" ]
   for (( i = 0; i < 50; i++ )); do [[ -s "$BATS_TEST_TMPDIR/pcm.pid" ]] && break; sleep 0.1; done
   runner=$(cat "$HOME/.local/state/anfs/rpc/detached/t3/pid")
@@ -538,33 +538,33 @@ SH
   [[ "$output" == *'"status":"ok"'* ]]
 }
 
-@test "anfs.detach: a write under either grant, every command checked before any starts, the runner never through rpc" {
+@test "anfs.call.create: a write under either grant, every command checked before any starts, the runner never through rpc" {
   local shape='"calls is a non-empty array of calls, each a {method, params}"'
   local list='{"method":"ppm.list"}'
-  run rpc <<<"$(req anfs.detach "{\"calls\":[$list],\"name\":\"r\"}")"
-  [ "$output" = "$(fail -32002 '"refused: a write method (detach) under the read grant"')" ]
-  run rpc --grant write <<<"$(req anfs.detach '{"calls":[{"method":"ppm.install","params":{"what":"a"}},{"method":"ppm.implode"}],"name":"r"}')"
+  run rpc <<<"$(req anfs.call.create "{\"calls\":[$list],\"name\":\"r\"}")"
+  [ "$output" = "$(fail -32002 '"refused: a write method (anfs.call.create) under the read grant"')" ]
+  run rpc --grant write <<<"$(req anfs.call.create '{"calls":[{"method":"ppm.install","params":{"what":"a"}},{"method":"ppm.implode"}],"name":"r"}')"
   [ "$output" = "$(fail -32002 '"refused: implode"')" ]
   [ ! -e "$HOME/.local/state/anfs/rpc/detached/r" ]
-  run rpc --grant write <<<"$(req anfs.detach '{"calls":[{"method":"sh.c"}]}')"
+  run rpc --grant write <<<"$(req anfs.call.create '{"calls":[{"method":"sh.c"}]}')"
   [[ "$output" == '{"jsonrpc":"2.0","id":1,"error":{"code":-32601,"message":"no method sh.c: not a toolkit tool: sh '* ]]
-  run rpc --grant write <<<"$(req anfs.detach '{"calls":[{"method":"anfs.detach","params":{"calls":[]}}]}')"
-  [ "$output" = "$(fail -32602 '"a detached call is a tool'"'"'s method, not anfs.detach"')" ]
-  run rpc --grant write <<<"$(req anfs.detach '{"calls":[{"method":"ppm.show","params":{"nope":1}}]}')"
+  run rpc --grant write <<<"$(req anfs.call.create '{"calls":[{"method":"anfs.call.create","params":{"calls":[]}}]}')"
+  [ "$output" = "$(fail -32602 '"a detached call is a tool'"'"'s method, not anfs.call.create"')" ]
+  run rpc --grant write <<<"$(req anfs.call.create '{"calls":[{"method":"ppm.show","params":{"nope":1}}]}')"
   [[ "$output" == *'"code":-32602,"message":"unknown param '"'"'nope'"'"' '* ]]
   run rpc --grant write <<<"$(req anfs.__detached '{"dir":"/tmp"}')"
   [[ "$output" == '{"jsonrpc":"2.0","id":1,"error":{"code":-32601,'* ]]
   for p in '{"calls":[]}' '{"calls":[["ppm","list"]]}' '{"calls":[{"params":{}}]}' '{"calls":["ppm list"]}'; do
-    run rpc --grant write <<<"$(req anfs.detach "$p")"
+    run rpc --grant write <<<"$(req anfs.call.create "$p")"
     [ "$output" = "$(fail -32602 "$shape")" ] || { echo "$p: $output"; false; }
   done
-  run rpc --grant write <<<"$(req anfs.detach '{"calls":[{"method":"ppm.list"}],"name":"../x"}')"
+  run rpc --grant write <<<"$(req anfs.call.create '{"calls":[{"method":"ppm.list"}],"name":"../x"}')"
   [ "$output" = "$(fail -32602 '"name is lowercase letters, digits and -"')" ]
-  run rpc --grant write <<<"$(req anfs.detach '{"calls":[{"method":"ppm.list"}],"when":"now"}')"
+  run rpc --grant write <<<"$(req anfs.call.create '{"calls":[{"method":"ppm.list"}],"when":"now"}')"
   [ "$output" = "$(fail -32602 "\"unknown param 'when' (calls, name, yes)\"")" ]
-  run rpc <<<"$(req anfs.detached '{"name":"nothing"}')"
+  run rpc <<<"$(req anfs.call.show '{"name":"nothing"}')"
   [ "$output" = "$(fail -32004 '"no detached call nothing"')" ]
-  run rpc <<<"$(req anfs.detached '{"name":["x"]}')"
+  run rpc <<<"$(req anfs.call.show '{"name":["x"]}')"
   [ "$output" = "$(fail -32602 '"params is {\"name\": a detached call'"'"'s name}"')" ]
 }
 
@@ -788,7 +788,7 @@ SH
   json=$output
   q() { printf '%s' "$json" | yq -p json -o json -I0 "$1"; }
   [ "$(q '[.jsonrpc, .id, .result.openrpc, (.result.info.version | tag)]')" = '["2.0",1,"1.3.2","!!str"]' ]
-  [ "$(q '[.result.methods[0:4][].name]')" = '["rpc.discover","anfs.version","anfs.detach","anfs.detached"]' ]
+  [ "$(q '[.result.methods[0:4][].name]')" = '["rpc.discover","anfs.version.show","anfs.call.create","anfs.call.show"]' ]
   [ "$(q '[.result.methods[] | select(.name == "anfs.run")] | length')" = 0 ]
   # every method is stable or experimental: the API's own and anfs's experimental, pcm path stable
   [ "$(q '[.result.methods[] | select(.["x-anfs-stability"] != "experimental" and .["x-anfs-stability"] != "stable")] | length')" = 0 ]

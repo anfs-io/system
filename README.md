@@ -249,7 +249,7 @@ route's brief in an `agm job` job, supervised, with nobody watching; its life is
 create --event <id>` asks for one, `agm route list|check` and `agm dispatch pause|resume|show`
 (the dry check). What one commits lands (merge, install, push) as the space's `anfsd.approvals`
 say, the person answering with `agm message answer`. A route `{on: <type>, notify: person}` tells
-you of an event through `anfs notify`; none does until a space writes one (`ANFS_NOTIFY=off`
+you of an event through `anfs notification send`; none does until a space writes one (`ANFS_NOTIFY=off`
 turns them off on a host; `anfs bus test` checks the path).
 
 And it follows `podman events`: containers and pods starting, dying, removed and their health are

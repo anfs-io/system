@@ -118,7 +118,7 @@ anfsd:
     - {on: run.failed, notify: person}           # an agent's run failed
 ```
 
-anfsd then tells you through `anfs notify`, the toolkit's one notifier: terminal-notifier (or
+anfsd then tells you through `anfs notification send`, the toolkit's one notifier: terminal-notifier (or
 osascript) on macOS, notify-send on Linux, or your own command (`ANFS_NOTIFY_CMD`, for example a
 phone through ntfy), and a push to each browser that asked for one in the ui (Notify me here: the
 Mac's, Debian's or the phone's installed app), carrying only the title and a link. It gathers a space's events for a few seconds into one notification, and

@@ -180,7 +180,7 @@ major release after); each tool has its summary there too, and its `info.version
 before its first call. Its socket, socket-activated (launchd on macOS, systemd on Linux), puts it in reach of
 containers. A container asks for it in its `container.yml` with `toolkit: read` or `toolkit:
 write`. The dashboard uses it to list and act; a request can also leave commands running after
-the connection ends (`anfs.detach`), which is how the dashboard's Restart restarts the dashboard
+the connection ends (`anfs.call.create`), which is how the dashboard's Restart restarts the dashboard
 itself. See [anfs/core's README](../../packages/core/README.md) and `anfs help rpc`.
 
 ## Agents
@@ -199,7 +199,7 @@ anfs gives agents the same footing as people:
   `wake: coordinator`; agm publishes them on the bus, where anfsd reads them): an event starts a headless run of the coordinator (its harness: claude, opencode, pi, antigravity) with the route's prompt, in a job of its own, supervised by anfsd; `agm.coordinator` says what its runs get.
   What it commits lands (merge, install, push) once the person approves it (`agm message answer`), or by
   itself where the space's `anfsd.approvals` say `auto`.
-- **Notifications.** `anfs notify` tells you something on this machine, and pushes it to each
+- **Notifications.** `anfs notification send` tells you something on this machine, and pushes it to each
   browser that asked in the ui (Notify me here). Which of the bus's events
   reach you is each space's choice: none until its `anfsd.routes` say `notify: person` for an event.
 - **Document stores.** `dsm` keeps a space's work as Markdown in a git repo of its own: items, units,

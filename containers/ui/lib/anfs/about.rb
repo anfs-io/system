@@ -6,7 +6,7 @@ module Anfs
   # What the About popover says (Views::About, anfs-dcp1f): the anfs running here, as macOS's About
   # says it. anfs is released in lockstep (anfs-lje1i): one version for core, runtime and the event
   # spec, core's release resource's (releases/anfs/release.yml, anfs/vrm's: 0.50.0, or
-  # 0.51.0-dev.N on main). Read through the toolkit API's anfs.version (`anfs rpc`: release, and
+  # 0.51.0-dev.N on main). Read through the toolkit API's anfs.version.show (`anfs rpc`: release, and
   # tools.anfsd), in the container and on the host alike. The ui's is the version this process
   # started with (Anfs::Stale).
   #
@@ -85,8 +85,8 @@ module Anfs
     end
 
     def version
-      versions = @rpc.read { it.anfs.version }.rows
-      return [nil, nil] unless versions.is_a?(SDK::Tools::Anfs::VersionResult)
+      versions = @rpc.read { it.anfs.version.show }.rows
+      return [nil, nil] unless versions.is_a?(SDK::Tools::Anfs::Version::ShowResult)
 
       [versions.release&.to_s, versions.tools&.dig("anfsd")&.to_s]
     end

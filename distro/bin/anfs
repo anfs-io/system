@@ -29,11 +29,11 @@
 #                                      bring (lib/anfs/setup.sh, onboard.sh; the contract is
 #                                      lib/ppm/onboard.sh); --steps, a step named, --check,
 #                                      --collect, --answers or -n: the steps only
-#   notify [send] [--group G] [--link PATH] [--badge N] [-n] <title> <message>
+#   notification send [--group G] [--link PATH] [--badge N] [-n] <title> <message>
 #                                      a notification to the person, the one notifier: an OS
 #                                      notification at this machine and a push to each browser
 #                                      subscribed (lib/anfs/notify.sh, webpush.sh; ANFS_NOTIFY,
-#                                      ANFS_NOTIFY_CMD); notify show, notify subscription
+#                                      ANFS_NOTIFY_CMD); notification show; subscription
 #                                      list|create|remove
 #   upgrade [--now|--tonight|--cancel|-n|--policy|--set K=V]
 #                                      what is ready to upgrade and what it brings; the upgrade
@@ -114,7 +114,7 @@ if [[ -f "$ANFS_LIB_DIR/onboard.sh" ]]; then source "$ANFS_LIB_DIR/onboard.sh"; 
 # The event log (lib/anfs/events.sh): anfs_event_log, and anfs event ls
 # shellcheck source=/dev/null
 if [[ -f "$ANFS_LIB_DIR/events.sh" ]]; then source "$ANFS_LIB_DIR/events.sh"; fi
-# anfs notify (lib/anfs/notify.sh): the one notifier
+# anfs notification send (lib/anfs/notify.sh): the one notifier
 # shellcheck source=/dev/null
 if [[ -f "$ANFS_LIB_DIR/notify.sh" ]]; then source "$ANFS_LIB_DIR/notify.sh"; fi
 # anfs upgrade (lib/anfs/upgrade.sh): the care of the machine, and its timer's tick
@@ -514,7 +514,7 @@ cli_cmd rpc "The toolkit's API: JSON-RPC 2.0 on stdin, responses on stdout
 The toolkit's API: a JSON-RPC 2.0 request per line on stdin, its
 response per line on stdout. Methods are the tools' commands
 (pmm.image.list, params by name), plus rpc.discover (the OpenRPC
-document), anfs.version, anfs.detach and anfs.detached. Only
+document), anfs.version.show, anfs.call.create and anfs.call.show. Only
 the toolkit's tools, never a shell; a write needs --grant write, and a
 command that needs a terminal (cli_cmd --grant terminal) is error 77" \
   --opt "--grant GRANT: read (the default) or write" \
@@ -2028,11 +2028,12 @@ _tilde() { anfs_display "$1"; }
 #   <tool>.<command words>         a command (pmm.image.list, agm.job.run), its params mapped to
 #                                  its argv from its cli_cmd declaration (<tool> __argv,
 #                                  methods.sh); streaming: true is the API's, every method takes it
-#   anfs.version                   {"version":"0.51.0","anfs":"0.51.0","release":..,"tools":{..}}:
+#   anfs.version.show              {"version":"0.51.0","anfs":"0.51.0","release":..,"tools":{..}}:
 #                                  version is the API's, rpc.discover's info.version too
-#   anfs.detach {calls, name, yes} {"detached":"n"} at once; the calls (each a {method, params})
-#                                  go on, in order, outside the request (below)
-#   anfs.detached {name}           {"detached":"n","status":"running|ok|failed",...}
+#   anfs.call.create {calls, name, yes}
+#                                  a detached call: {"name":"n"} at once; the calls (each a
+#                                  {method, params}) go on, in order, outside the request (below)
+#   anfs.call.show {name}          {"name":"n","status":"running|ok|failed",...}
 # A call's result is what its tool's --json printed, parsed (a read's list or view; an action's JSON
 # Lines as an array, [] when it printed nothing), or its text as a string. A streaming call sends
 # {"jsonrpc":"2.0","method":"call.output","params":{"id":<the request's>,"out":"<line>"}} per line
@@ -2390,7 +2391,7 @@ _rpc_flags() {
   RPC_STREAMING=${h[2]} RPC_YES=${h[4]}
 }
 
-# --- detached calls: anfs.detach {calls: [...], name, yes} ----------------------------------------
+# --- detached calls: anfs.call.create {calls: [...], name, yes} ------------------------------------
 #
 # Commands that must outlive the request that starts them (anfs-zpilh: the ui's Restart, whose
 # `pcm down ui` stops the container that asked): each a method ({"method":"pcm.container.down",
@@ -2399,7 +2400,7 @@ _rpc_flags() {
 # their own (`anfs __detached`): on Linux a transient unit (systemd-run --user, out of the
 # connection's unit, which systemd stops with everything in it); else, and on macOS, a process
 # group of its own (launchd ends the connection's group). The result comes at once:
-# {"detached":"<name>"}. anfs.detached {name} asks how it went: {"detached":..,
+# {"name":"<name>"}. anfs.call.show {name} asks how it went: {"name":..,
 # "status":"running"}, or "ok" or "failed" with "exit", "ended" (epoch seconds), and for a failure
 # "command" and "error" (the last line of its stderr). Kept in $ANFS_STATE_HOME/rpc/detached/<name>,
 # until the next detach of that name; one of a name at a time.
@@ -2435,7 +2436,7 @@ _rpc_detach() {
   name=$(printf '%s' "$params" | yq -p json -r '.name // ""')
   [[ -n "$name" ]] || name="call-$(date +%s)-$$"
   [[ "$name" =~ ^[a-z0-9][a-z0-9-]{0,62}$ ]] || { _rpc_error $RPC_E_PARAMS "name is lowercase letters, digits and -"; return 0; }
-  [[ "$RPC_GRANT" == write ]] || { _rpc_error $RPC_E_REFUSED "refused: a write method (detach) under the read grant"; return 0; }
+  [[ "$RPC_GRANT" == write ]] || { _rpc_error $RPC_E_REFUSED "refused: a write method (anfs.call.create) under the read grant"; return 0; }
   # Every command checked before any starts; each kept as its argv, NUL-separated
   printf '%s' "$params" | yq -p json -o json -I0 '.calls[]' > "$RPC_TMP/detach" 2>/dev/null
   n=0
@@ -2443,7 +2444,7 @@ _rpc_detach() {
     mapfile -d '' -t h < <(printf '%s' "$k" | yq -p json -o yaml -0 '.method, ((.params // {}) | @json), ((keys - ["method", "params"]) | length | tostring)' 2>/dev/null)
     [[ "${h[2]:-}" == 0 ]] || { _rpc_error $RPC_E_PARAMS "$shape"; return 0; }
     case "${h[0]}" in
-      rpc.*|anfs.version|anfs.detach|anfs.detached)
+      rpc.*|anfs.version.show|anfs.call.*)
         _rpc_error $RPC_E_PARAMS "a detached call is a tool's method, not ${h[0]}"; return 0 ;;
     esac
     _rpc_map "${h[0]}" "${h[1]}" </dev/null || return 0
@@ -2468,7 +2469,7 @@ _rpc_detach() {
     disown 2>/dev/null || true
   fi
   _rpc_str "$name"
-  _rpc_result "{\"detached\":$REPLY}"
+  _rpc_result "{\"name\":$REPLY}"
 }
 
 # Usage: _rpc_detached_status <params json>
@@ -2483,11 +2484,11 @@ _rpc_detached_status() {
   [[ -d "$dir" ]] || { _rpc_error $RPC_E_NO_CALL "no detached call $name"; return 0; }
   _rpc_str "$name"
   if [[ -f "$dir/result.json" ]]; then
-    _rpc_result "{\"detached\":$REPLY,$(cat "$dir/result.json")"
+    _rpc_result "{\"name\":$REPLY,$(cat "$dir/result.json")"
   elif _rpc_detached_running "$dir"; then
-    _rpc_result "{\"detached\":$REPLY,\"status\":\"running\"}"
+    _rpc_result "{\"name\":$REPLY,\"status\":\"running\"}"
   else
-    _rpc_result "{\"detached\":$REPLY,\"status\":\"failed\",\"error\":\"it ended without a result\"}"
+    _rpc_result "{\"name\":$REPLY,\"status\":\"failed\",\"error\":\"it ended without a result\"}"
   fi
 }
 
@@ -2586,9 +2587,9 @@ _rpc_builtins() {
   local call='{"type":"object","properties":{"method":{"type":"string"},"params":{"type":"object"}},"required":["method"]}'
   local yes='{"name":"yes","description":"Do not ask: -y on every run","required":false,"schema":{"type":"boolean"}}'
   REPLY='{"name":"rpc.discover","summary":"This document: the API'"'"'s methods and every tool'"'"'s","paramStructure":"by-name","params":[],"result":{"name":"openrpc","schema":{"type":"object"}},"x-anfs-grant":"read"}'
-  REPLY+=',{"name":"anfs.version","summary":"The API'"'"'s version (an SDK'"'"'s check), anfs'"'"'s, the release'"'"'s and each installed tool'"'"'s","paramStructure":"by-name","params":[],"result":{"name":"versions","schema":{"type":"object","properties":{"version":{"type":"string","description":"The API'"'"'s: anfs'"'"'s release, as info.version"},"anfs":{"type":"string"},"release":{"type":["string","null"]},"tools":{"type":"object","additionalProperties":{"type":"string"}}}}},"x-anfs-grant":"read"}'
-  REPLY+=",{\"name\":\"anfs.detach\",\"summary\":\"Start calls that outlive the request, in order, each only when the one before exited 0\",\"paramStructure\":\"by-name\",\"params\":[{\"name\":\"calls\",\"description\":\"Each a {method, params}\",\"required\":true,\"schema\":{\"type\":\"array\",\"items\":$call,\"minItems\":1}},{\"name\":\"name\",\"description\":\"Lowercase letters, digits and -: anfs.detached asks by it\",\"required\":false,\"schema\":{\"type\":\"string\",\"pattern\":\"^[a-z0-9][a-z0-9-]{0,62}$\"}},$yes],\"result\":{\"name\":\"detached\",\"schema\":{\"type\":\"object\",\"properties\":{\"detached\":{\"type\":\"string\"}}}},\"x-anfs-grant\":\"write\"}"
-  REPLY+=',{"name":"anfs.detached","summary":"How a detached call went: running, ok or failed","paramStructure":"by-name","params":[{"name":"name","required":true,"schema":{"type":"string"}}],"result":{"name":"status","schema":{"type":"object","properties":{"detached":{"type":"string"},"status":{"enum":["running","ok","failed"]},"exit":{"type":"integer"},"ended":{"type":"integer"},"command":{"type":"array","items":{"type":"string"}},"error":{"type":"string"}}}},"x-anfs-grant":"read"}'
+  REPLY+=',{"name":"anfs.version.show","summary":"The API'"'"'s version (an SDK'"'"'s check), anfs'"'"'s, the release'"'"'s and each installed tool'"'"'s","paramStructure":"by-name","params":[],"result":{"name":"versions","schema":{"type":"object","properties":{"version":{"type":"string","description":"The API'"'"'s: anfs'"'"'s release, as info.version"},"anfs":{"type":"string"},"release":{"type":["string","null"]},"tools":{"type":"object","additionalProperties":{"type":"string"}}}}},"x-anfs-grant":"read"}'
+  REPLY+=",{\"name\":\"anfs.call.create\",\"summary\":\"Start calls that outlive the request, in order, each only when the one before exited 0\",\"paramStructure\":\"by-name\",\"params\":[{\"name\":\"calls\",\"description\":\"Each a {method, params}\",\"required\":true,\"schema\":{\"type\":\"array\",\"items\":$call,\"minItems\":1}},{\"name\":\"name\",\"description\":\"Lowercase letters, digits and -: anfs.call.show asks by it\",\"required\":false,\"schema\":{\"type\":\"string\",\"pattern\":\"^[a-z0-9][a-z0-9-]{0,62}$\"}},$yes],\"result\":{\"name\":\"call\",\"schema\":{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}}}},\"x-anfs-grant\":\"write\"}"
+  REPLY+=',{"name":"anfs.call.show","summary":"How a detached call went: running, ok or failed","paramStructure":"by-name","params":[{"name":"name","required":true,"schema":{"type":"string"}}],"result":{"name":"call","schema":{"type":"object","properties":{"name":{"type":"string"},"status":{"enum":["running","ok","failed"]},"exit":{"type":"integer"},"ended":{"type":"integer"},"command":{"type":"array","items":{"type":"string"}},"error":{"type":"string"}}}},"x-anfs-grant":"read"}'
 }
 
 # Who installed each executable in ~/.local/bin, into RPC_OWNER: executable => <org>/<package>
@@ -2779,9 +2780,9 @@ _rpc_request() {
   local method="${h[7]}" params="${h[9]}"
   case "$method" in
     rpc.discover) _rpc_discover ;;
-    anfs.version) _rpc_versions; _rpc_result "$REPLY" ;;
-    anfs.detach) _rpc_detach "$params" ;;
-    anfs.detached) _rpc_detached_status "$params" ;;
+    anfs.version.show) _rpc_versions; _rpc_result "$REPLY" ;;
+    anfs.call.create) _rpc_detach "$params" ;;
+    anfs.call.show) _rpc_detached_status "$params" ;;
     rpc.*) _rpc_error $RPC_E_METHOD "no method $method (rpc.discover lists them)" ;;
     *) _rpc_call "$method" "$params" ;;
   esac

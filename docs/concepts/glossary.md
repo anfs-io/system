@@ -454,7 +454,7 @@ hooks.
 
 ### notification
 
-A word on your desktop that something happened, sent by `anfs notify`, the toolkit's one
+A word on your desktop that something happened, sent by `anfs notification send`, the toolkit's one
 notifier: an OS notification on this host, or your own command's. Which of the bus's events
 reach you is each space's routes.
 

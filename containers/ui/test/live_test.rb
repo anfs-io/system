@@ -25,7 +25,7 @@ class LiveTest < AppTest
   def self.build
     client = self.client or return "no anfs to check against (ANFS_UI_LIVE_URL, or one installed)"
     rpc = Anfs::RPC.new(client:)
-    version = rpc.read { it.anfs.version }
+    version = rpc.read { it.anfs.version.show }
     return "the toolkit API is not answering: #{version.error}" unless version.ok?
 
     Live.new(version.rows.release, rpc, app(rpc))
@@ -66,7 +66,7 @@ class LiveTest < AppTest
     job
   end
 
-  test "answers Home, and About says the release anfs.version gives" do
+  test "answers Home, and About says the release anfs.version.show gives" do
     get "/admin"
     assert_predicate last_response, :ok?
     get "/about"

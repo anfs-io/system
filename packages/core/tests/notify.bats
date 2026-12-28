@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# lib/anfs/notify.sh: anfs notify, the one notifier. ANFS_NOTIFY_CMD (the text in the environment,
+# lib/anfs/notify.sh: anfs notification send, the one notifier. ANFS_NOTIFY_CMD (the text in the environment,
 # never its command line), else terminal-notifier before osascript (macOS), notify-send with a
 # session bus (Linux); ANFS_NOTIFY=off drops it; a log line per notification sent, dropped or
 # failed, with the reason.
@@ -58,13 +58,13 @@ t() {
 @test "macOS: terminal-notifier before osascript, the text as arguments, the group; a log line" {
   fake terminal-notifier
   fake osascript
-  t ANFS_NOTIFY_OS=darwin notify --group anfs-x --from anfsd 'A "title"; $(rm -rf /)' 'the message'
+  t ANFS_NOTIFY_OS=darwin notification send --group anfs-x --from anfsd 'A "title"; $(rm -rf /)' 'the message'
   [ "$status" -eq 0 ]
   [[ "$output" == *"sent"*"terminal-notifier"* ]]
   [ "$(cat "$OUT")" = '[-title][A "title"; $(rm -rf /)][-message][the message][-group][anfs-x]' ]
   grep -q 'anfs\[[0-9]*\] notify: sent via terminal-notifier (from anfsd): A "title"; $(rm -rf /): the message' "$LOG"
   rm "$T/bin/terminal-notifier"
-  t ANFS_NOTIFY_OS=darwin notify T M
+  t ANFS_NOTIFY_OS=darwin notification send T M
   [ "$status" -eq 0 ]
   [[ "$output" == *"sent"*"osascript"* ]]
   [ "$(cat "$OUT")" = '[-e][on run argv][-e][display notification (item 2 of argv) with title (item 1 of argv)][-e][end run][T][M]' ]
@@ -72,17 +72,17 @@ t() {
 
 @test "Linux: notify-send with a session bus; without one, or none, failed (69) and logged" {
   fake notify-send
-  t ANFS_NOTIFY_OS=linux DBUS_SESSION_BUS_ADDRESS=unix:path=/x notify T M
+  t ANFS_NOTIFY_OS=linux DBUS_SESSION_BUS_ADDRESS=unix:path=/x notification send T M
   [ "$status" -eq 0 ]
   [ "$(cat "$OUT")" = '[--app-name=anfs][--][T][M]' ]
-  t ANFS_NOTIFY_OS=linux notify T M
+  t ANFS_NOTIFY_OS=linux notification send T M
   [ "$status" -eq 69 ]
   [[ "$output" == *"failed"*"no session bus"* ]]
   : > "$T/run/bus"
-  t ANFS_NOTIFY_OS=linux notify T M
+  t ANFS_NOTIFY_OS=linux notification send T M
   [ "$status" -eq 0 ]
   rm "$T/bin/notify-send"
-  t ANFS_NOTIFY_OS=linux notify T M
+  t ANFS_NOTIFY_OS=linux notification send T M
   [ "$status" -eq 69 ]
   [[ "$output" == *"no notify-send"* ]]
   grep -q 'notify: failed (no notifier (no notify-send' "$LOG"
@@ -91,14 +91,14 @@ t() {
 @test "ANFS_NOTIFY_CMD: sh, the text in ANFS_NOTIFY_TITLE and ANFS_NOTIFY_MESSAGE, never its command line" {
   fake terminal-notifier
   printf 'ANFS_NOTIFY_CMD=printf %%s "$ANFS_NOTIFY_TITLE|$ANFS_NOTIFY_MESSAGE" > %s\n' "$T/cmd" > "$CFG/anfs/anfs.local.env"
-  t ANFS_NOTIFY_OS=darwin notify '$(touch '"$T"'/pwned)' "it's done"
+  t ANFS_NOTIFY_OS=darwin notification send '$(touch '"$T"'/pwned)' "it's done"
   [ "$status" -eq 0 ]
   [[ "$output" == *"sent"*"ANFS_NOTIFY_CMD"* ]]
   [ "$(cat "$T/cmd")" = '$(touch '"$T"'/pwned)|it'"'"'s done' ]
   [ ! -e "$T/pwned" ]
   [ ! -e "$OUT" ]
   # a command that fails: failed (1), its error said and logged
-  t ANFS_NOTIFY_CMD='echo nope >&2; exit 3' notify T M
+  t ANFS_NOTIFY_CMD='echo nope >&2; exit 3' notification send T M
   [ "$status" -eq 1 ]
   [[ "$output" == *"failed"*"ANFS_NOTIFY_CMD: nope"* ]]
   grep -q 'notify: failed (ANFS_NOTIFY_CMD: nope): T' "$LOG"
@@ -106,28 +106,28 @@ t() {
 
 @test "ANFS_NOTIFY=off: dropped, exit 0, logged with the reason; another value is a usage error" {
   fake terminal-notifier
-  t ANFS_NOTIFY_OS=darwin ANFS_NOTIFY=off notify --from anfsd T M
+  t ANFS_NOTIFY_OS=darwin ANFS_NOTIFY=off notification send --from anfsd T M
   [ "$status" -eq 0 ]
   [[ "$output" == *"dropped"*"ANFS_NOTIFY=off"* ]]
   [ ! -e "$OUT" ]
   grep -q 'notify: dropped (ANFS_NOTIFY=off; from anfsd): T' "$LOG"
-  t ANFS_NOTIFY=maybe notify T M
+  t ANFS_NOTIFY=maybe notification send T M
   [ "$status" -eq 64 ]
 }
 
 @test "--json: one item line; -n says how, sends nothing, logs nothing; control characters are spaces" {
   fake terminal-notifier
-  t ANFS_NOTIFY_OS=darwin notify --json -n T M
+  t ANFS_NOTIFY_OS=darwin notification send --json -n T M
   [ "$status" -eq 0 ]
   [[ "$output" == *'{"item":"T","status":"would send","detail":"terminal-notifier"}'* ]]
   [ ! -e "$OUT" ]
   not grep -q 'notify:' "$LOG" 2>/dev/null
-  t ANFS_NOTIFY_OS=darwin notify --json $'two\nlines' M
+  t ANFS_NOTIFY_OS=darwin notification send --json $'two\nlines' M
   [[ "$output" == *'{"item":"two lines","status":"sent","detail":"terminal-notifier"}'* ]]
-  t notify only-a-title
+  t notification send only-a-title
   [ "$status" -eq 64 ]
-  t notify ' ' M
+  t notification send ' ' M
   [ "$status" -eq 64 ]
-  t notify --group 'a b' T M
+  t notification send --group 'a b' T M
   [ "$status" -eq 64 ]
 }

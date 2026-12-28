@@ -159,7 +159,7 @@ class App < Roda
 
         layout(collection.label, "collection-#{key}", collection_page(collection), updates: false)
       end
-      # Notifications (anfs-k8nhl): this host's push, anfs notify's web-push channel; the push
+      # Notifications (anfs-k8nhl): this host's push, anfs notification send's web-push channel; the push
       # controller's JSON writes (POST its subscription, DELETE its endpoint), a row's Remove
       r.on "notifications" do
         r.get(true) { layout(Views::Notifications::TITLE, "notifications", notifications_page, updates: false) }
@@ -228,9 +228,9 @@ class App < Roda
   def rpc = opts[:rpc]
   def bus = opts[:bus_status].current
 
-  # Notifications: anfs notify show (push ready, the host's public key) and its subscriptions, at once
+  # Notifications: anfs notification show (push ready, the host's public key) and its subscriptions, at once
   def notifications_page
-    show, list = Anfs::Concurrent.map(%w[anfs.notify.show anfs.notify.subscription.list]) { rpc.call(it) }
+    show, list = Anfs::Concurrent.map(%w[anfs.notification.show anfs.subscription.list]) { rpc.call(it) }
     Views::Notifications.new(show:, list:, may_act: may_act?)
   end
 
@@ -245,7 +245,7 @@ class App < Roda
     end
   end
 
-  # The push controller's subscription, written through the toolkit API (anfs notify subscription
+  # The push controller's subscription, written through the toolkit API (anfs subscription
   # create): guarded as every write (may act, same origin, the CSRF token); its id, else why not
   def subscribe!
     refuse(403) unless may_act? && same_origin?
@@ -253,15 +253,15 @@ class App < Roda
     params = %w[endpoint p256dh auth label].to_h { [it, json_body[it].to_s] }
     refuse(400) if params.values_at("endpoint", "p256dh", "auth").any?(&:empty?)
 
-    answer(rpc.call("anfs.notify.subscription.create", params.merge("yes" => true)), 201)
+    answer(rpc.call("anfs.subscription.create", params.merge("yes" => true)), 201)
   end
 
-  # Stop notifying one (anfs notify subscription remove): the push controller's (JSON) or a row's
+  # Stop notifying one (anfs subscription remove): the push controller's (JSON) or a row's
   # Remove (refresh: the page, morphed)
   def unsubscribe!(id, refresh: false)
     refuse(403) unless may_act? && same_origin?
     check_csrf!
-    result = rpc.call("anfs.notify.subscription.remove", { "id" => id, "yes" => true })
+    result = rpc.call("anfs.subscription.remove", { "id" => id, "yes" => true })
     return answer(result, 200) unless refresh
 
     response["content-type"] = TURBO_STREAM

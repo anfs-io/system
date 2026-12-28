@@ -3,14 +3,14 @@
 require "digest"
 
 module Views
-  # Notifications (anfs-k8nhl): this host's push notifications, the ui of `anfs notify`'s web-push
+  # Notifications (anfs-k8nhl): this host's push notifications, the ui of `anfs notification send`'s web-push
   # channel. What waits on the person (messages, approvals) reaches every browser that asked for it
-  # here, a phone's Home Screen app too, through the host's `anfs notify` (anfsd's notify sink runs it
-  # for what a space's anfsd.routes turn on; ANFS_NOTIFY=off stops it). The page reads `anfs notify
-  # show` (whether push is ready: the host's key, from its secrets manager) and `anfs notify
+  # here, a phone's Home Screen app too, through the host's `anfs notification send` (anfsd's notify sink runs it
+  # for what a space's anfsd.routes turn on; ANFS_NOTIFY=off stops it). The page reads `anfs notification send
+  # show` (whether push is ready: the host's key, from its secrets manager) and `anfs notification send
   # subscription list`; "Notify me here" is the toolkit's push controller (the browser's own
-  # prompt, then its subscription written through the toolkit API: anfs notify subscription
-  # create), Remove a row's DELETE (anfs notify subscription remove). Only a viewer who may act
+  # prompt, then its subscription written through the toolkit API: anfs subscription
+  # create), Remove a row's DELETE (anfs subscription remove). Only a viewer who may act
   # turns it on or removes one.
   class Notifications < Phlex::HTML
     PATH = "#{Anfs::ADMIN}/notifications".freeze
@@ -19,12 +19,12 @@ module Views
     # The guide in Help: installing the app, then notifications
     GUIDE = "guides/dashboard-app"
 
-    # A subscription's id as anfs notify names it: the first 12 hex of its endpoint's SHA-256
+    # A subscription's id as anfs subscription names it: the first 12 hex of its endpoint's SHA-256
     def self.id_of(endpoint) = Digest::SHA256.hexdigest(endpoint.to_s)[0, 12]
 
     def self.subscription_path(id) = "#{SUBSCRIPTIONS}/#{id}"
 
-    # show: anfs.notify.show's Result; list: anfs.notify.subscription.list's; may_act: the viewer
+    # show: anfs.notification.show's Result; list: anfs.subscription.list's; may_act: the viewer
     def initialize(show:, list:, may_act:)
       @show = show
       @list = list
@@ -46,7 +46,7 @@ module Views
 
     private
 
-    # anfs notify show's web_push and public_key (its typed object), "" when it could not be read
+    # anfs notification show's web_push and public_key (its typed object), "" when it could not be read
     def web_push = @show.ok? ? @show.rows.web_push.to_s : ""
     def public_key = @show.ok? ? @show.rows.public_key.to_s : ""
 
@@ -74,7 +74,7 @@ module Views
       end
     end
 
-    # anfs notify show's web_push when it is not ready: why
+    # anfs notification show's web_push when it is not ready: why
     def why
       said = web_push
       said.empty? ? "This host says nothing of it" : said.sub(/\A./, &:upcase)

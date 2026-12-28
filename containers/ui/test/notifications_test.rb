@@ -2,7 +2,7 @@
 
 require "test_helper"
 
-# Notifications (anfs-k8nhl): anfs notify's web-push channel in the ui. The toolkit API is
+# Notifications (anfs-k8nhl): anfs notification send's web-push channel in the ui. The toolkit API is
 # FakeTools, which records what it was asked: nothing is subscribed, sent or removed.
 class NotificationsTest < AppTest
   ORIGIN = { "HTTP_ORIGIN" => "http://localhost" }.freeze
@@ -17,8 +17,8 @@ class NotificationsTest < AppTest
     @answer = { "id" => Views::Notifications.id_of(ENDPOINT), "status" => "created" }
     @tools = FakeTools.new do |method, _params|
       case method
-      when "anfs.notify.show" then @show
-      when "anfs.notify.subscription.list" then SUBS
+      when "anfs.notification.show" then @show
+      when "anfs.subscription.list" then SUBS
       else @answer
       end
     end
@@ -38,7 +38,7 @@ class NotificationsTest < AppTest
     last_response.body[/<meta name="csrf-token" content="([^"]+)"/, 1]
   end
 
-  def writes = @tools.calls.reject { %w[anfs.notify.show anfs.notify.subscription.list].include?(it.first) }
+  def writes = @tools.calls.reject { %w[anfs.notification.show anfs.subscription.list].include?(it.first) }
 
   def send_json(verb, path, body, env = {})
     custom_request(verb, path, JSON.generate(body),
@@ -78,13 +78,13 @@ class NotificationsTest < AppTest
     assert_has last_response.body, 'href="/admin/notifications"', ">Notifications<"
   end
 
-  test "writes the push controller's subscription through anfs notify subscription create" do
+  test "writes the push controller's subscription through anfs subscription create" do
     send_json("POST", Views::Notifications::SUBSCRIPTIONS,
               { endpoint: ENDPOINT, p256dh: "BNcR", auth: "tBHI", label: "Safari on iPhone", extra: "x" })
 
     assert_equal 201, last_response.status
     assert_equal({ "ok" => true }, JSON.parse(last_response.body))
-    assert_equal [["anfs.notify.subscription.create",
+    assert_equal [["anfs.subscription.create",
                    { "endpoint" => ENDPOINT, "p256dh" => "BNcR", "auth" => "tBHI", "label" => "Safari on iPhone",
                      "yes" => true }]], writes
   end
@@ -105,8 +105,8 @@ class NotificationsTest < AppTest
     send_json("DELETE", Views::Notifications.subscription_path("0123456789ab"), {})
     assert_equal PageUpdates::REFRESH, last_response.body
 
-    assert_equal [["anfs.notify.subscription.remove", { "id" => Views::Notifications.id_of(ENDPOINT), "yes" => true }],
-                  ["anfs.notify.subscription.remove", { "id" => "0123456789ab", "yes" => true }]], writes
+    assert_equal [["anfs.subscription.remove", { "id" => Views::Notifications.id_of(ENDPOINT), "yes" => true }],
+                  ["anfs.subscription.remove", { "id" => "0123456789ab", "yes" => true }]], writes
   end
 
   test "refuses a write from another origin, without the token, by a viewer who may not act, or empty" do
@@ -123,7 +123,7 @@ class NotificationsTest < AppTest
     assert_empty writes
   end
 
-  test "an id is the first 12 hex of the endpoint's SHA-256, as anfs notify names it" do
+  test "an id is the first 12 hex of the endpoint's SHA-256, as anfs subscription names it" do
     assert_equal Digest::SHA256.hexdigest(ENDPOINT)[0, 12], Views::Notifications.id_of(ENDPOINT)
   end
 end

@@ -201,7 +201,7 @@ J
   [ "$(printf '%s' "$output" | yq -p json -o json -I0 '[.result.methods[] | select(.name | test("^notes\\.")) | [.name, .["x-anfs-grant"]]]')" = '[["notes.list","read"],["notes.show","read"],["notes.state","write"],["notes.set","write"],["notes.lint","write"],["notes.project.list","read"],["notes.project.new","write"],["notes.join","terminal"]]' ]
 }
 
-@test "a command declared --grant terminal is never run: 77 with the command, under either grant, by method and in anfs.detach" {
+@test "a command declared --grant terminal is never run: 77 with the command, under either grant, by method and in anfs.call.create" {
   local e77='{"jsonrpc":"2.0","id":1,"error":{"code":77,"message":"notes join needs a person at a terminal: run it there","data":{"exit":77,"needs":"terminal","command":'
   run rpc <<<"$(req notes.join '{"dry_run":true}')"
   [ "$status" -eq 0 ]
@@ -210,7 +210,7 @@ J
   [ "$output" = "$e77"'["notes","join","--dry-run"]}}}' ]
   run rpc --grant write <<<"$(req notes.join '{"yes":true}')"
   [ "$output" = "$e77"'["notes","join","-y"]}}}' ]
-  run rpc --grant write <<<"$(req anfs.detach '{"calls":[{"method":"notes.lint"},{"method":"notes.join"}],"name":"j"}')"
+  run rpc --grant write <<<"$(req anfs.call.create '{"calls":[{"method":"notes.lint"},{"method":"notes.join"}],"name":"j"}')"
   [ "$output" = "$e77"'["notes","join"]}}}' ]
   [ ! -e "$HOME/.local/state/anfs/rpc/detached/j" ]
   # the tool itself runs it: the refusal is the API's

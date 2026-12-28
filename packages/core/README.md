@@ -23,7 +23,7 @@ anfs.hook.anfs off` still skips it).
 | `~/.config/sh/10-lib/anfs.sh` | the shell wrapper that reloads the shell after `anfs source install` and `update` (stm's is anfs/stm's) |
 | `lib/anfs/shell.sh` | the shell loader, `anfs_shell_load <root> <shell> [band...]`: a root's `{sh,<shell>}/<band>/` snippets band by band (the one place the band order is written); `anfs shell init <zsh\|bash>` prints the line an rc evals to run it over `~/.config`, with Homebrew's environment and `~/.local/bin`. anfs writes into no rc |
 
-`anfs notify "<title>" "<message>"` is the toolkit's one notifier: an OS notification to you at
+`anfs notification send "<title>" "<message>"` is the toolkit's one notifier: an OS notification to you at
 this machine, through `ANFS_NOTIFY_CMD` when it is set (run by `sh`, the text in `ANFS_NOTIFY_TITLE`
 and `ANFS_NOTIFY_MESSAGE`, never on its command line), else terminal-notifier when it is on PATH
 (preferred: osascript exits 0 even when macOS hides its notification) or osascript on macOS, and
@@ -35,8 +35,8 @@ channels it would use. anfsd runs it for the bus's events a space turns on in it
 It also pushes to each browser that asked for one (Web Push: the ui's Notify me here, on the Mac,
 Debian or the phone's Home Screen app), carrying only the title and `--link` (a page of the ui,
 default `/`), encrypted for that browser, through its push service (`ANFS_NOTIFY_PUSH_HOSTS`).
-`anfs notify subscription list|create|remove` are those browsers, this host's state
-(`~/.local/state/anfs/notify/subscriptions/`); `anfs notify show` the channels and the VAPID
+`anfs subscription list|create|remove` are those browsers, this host's state
+(`~/.local/state/anfs/notify/subscriptions/`); `anfs notification show` the channels and the VAPID
 public key a browser subscribes with. The VAPID key pair is read by name,
 `ANFS_NOTIFY_VAPID_PUBLIC_KEY` and `ANFS_NOTIFY_VAPID_PRIVATE_KEY` (base64url, raw), from the
 environment, else `$ANFS_SECRETS_CMD get <name>` (your secrets manager's command): never a file of
@@ -53,10 +53,10 @@ breaks only with a release note before 1.0, and only in a major release from 1.0
 the tools of a package that opens them (`meta: {rpc: true}`), never a shell; a write needs `--grant
 write`, and which commands are reads each tool declares (`cli_cmd --grant read`); one that needs a person
 at a terminal (`cli_cmd --grant terminal`: signing in) is never run, and is error 77 with the command to
-run. `anfs.detach` responds at
+run. `anfs.call.create` responds at
 once and runs its calls after the connection is gone, in order, each only when the one before
-succeeded (the dashboard's Restart stops the very container that asked); `anfs.detached` says how
-they went (`running`, `ok`, `failed` with the error); `anfs.version` the installed versions, and
+succeeded (the dashboard's Restart stops the very container that asked); `anfs.call.show` says how
+they went (`running`, `ok`, `failed` with the error); `anfs.version.show` the installed versions, and
 `version`, the API's, which an SDK checks. Its socket, socket-activated
 (launchd, systemd), puts it in reach of a container whose `container.yml` asks for it (`toolkit:
 read` or `toolkit: write`). `anfs help rpc`; core AGENTS.md, "The toolkit API", has every rule.

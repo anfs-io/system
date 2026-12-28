@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # anfs: Web Push, the sender's side (anfs-k8nhl): a message encrypted for one browser's
 # subscription (RFC 8291, aes128gcm: RFC 8188) and the VAPID token that says who sends it
-# (RFC 8292), posted to the browser's push service. `anfs notify`'s web-push channel
+# (RFC 8292), posted to the browser's push service. `anfs notification send`'s web-push channel
 # (notify.sh) is its one caller.
 #
 #   anfs_webpush_encrypt <ua_public> <auth> <plaintext file> <out file> [<as_private hex> <salt hex>]

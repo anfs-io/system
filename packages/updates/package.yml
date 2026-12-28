@@ -7,7 +7,7 @@ description: "anfs's updates timer: tells you what is ready, upgrades only when 
 # systemd user timer (Linux) that runs `anfs __upgrade_tick` every 15 minutes
 # (lib/anfs/upgrade.sh): an upgrade the person scheduled (anfs upgrade --tonight) runs in the
 # policy's window; else, when the policy's check is due, the check (and the download, when the
-# policy allows), and the person is told (anfs notify) when what is ready is new. It never installs
+# policy allows), and the person is told (anfs notification send) when what is ready is new. It never installs
 # on its own. The policy is machine.yml's updates: (anfs upgrade --policy). It runs core's anfs
 # and its libraries (lib/anfs/upgrade.sh, service.sh): anfs/core (anfs/anfs before anfs-mku3m).
 depends: [anfs/core]

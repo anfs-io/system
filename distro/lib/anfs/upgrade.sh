@@ -21,7 +21,7 @@
 #                        the upgrade itself is quick. Default false: no traffic unasked
 #     window: "03:00"    when --tonight runs it, local time: HH:MM (two hours from it), or
 #                        HH:MM-HH:MM. A window missed (the machine asleep) moves to the next night
-#     notify: true       tell the person (anfs notify) when something new is ready, and how a
+#     notify: true       tell the person (anfs notification send) when something new is ready, and how a
 #                        scheduled upgrade ended. Default true
 #
 #   anfs upgrade --set check=weekly --set download=true   writes them (an empty value: the default)
@@ -463,8 +463,8 @@ _anfs_up_summary() {
 }
 
 _anfs_up_notify() {
-  "$ANFS_DISTRO_BIN/anfs" notify --group anfs-upgrade --from "anfs upgrade" "$1" "$2" </dev/null >/dev/null 2>&1 ||
-    anfs_debug "upgrade: anfs notify failed"
+  "$ANFS_DISTRO_BIN/anfs" notification send --group anfs-upgrade --from "anfs upgrade" "$1" "$2" </dev/null >/dev/null 2>&1 ||
+    anfs_debug "upgrade: anfs notification send failed"
 }
 
 # download: true: what the upgrade needs, fetched ahead (brew fetch of anfs's formulas)

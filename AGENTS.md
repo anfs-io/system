@@ -2217,9 +2217,9 @@ person: JSON-RPC 2.0, one request per line on stdin, one response per line on st
 | `ppm.package.install` `{"package":"x","yes":true}` | an action: `[<each line of its --json>]` (its JSON Lines, "Messages"; `[]`: it printed nothing), or a string when it printed text |
 | any method with `"streaming":true` (a streaming call) | `{"jsonrpc":"2.0","method":"call.output","params":{"id":1,"out":"<line>"}}` per line of stdout and stderr (an action's JSON line: `"data":<the object>`), then the result `{"exit":0}` |
 | `rpc.discover` | the OpenRPC 1.3.2 document: the built-in methods and every reachable tool's, each with its grant, its tool, package and source, and its result schema; `x-anfs-tools`, each tool's summary; `info.version`, the API's version |
-| `anfs.version` | `{"version":"0.51.0","anfs":"0.51.0","release":"0.51.0","tools":{"ppm":"0.51.0",...}}`: `version` is the API's (as `info.version`), then the installed tools |
-| `anfs.detach` `{"calls":[{"method":"pcm.container.down","params":{..}}, ...],"name":"ui-restart","yes":true}` | `{"exit":0,"detached":"ui-restart"}` at once; the calls go on outside the request (below). A call is a method and its params |
-| `anfs.detached` `{"name":"ui-restart"}` | `{"detached":"ui-restart","status":"running"}`, or `"ok"`/`"failed"` with `"exit"`, `"ended"` (epoch seconds), and a failure's `"command"` and `"error"` |
+| `anfs.version.show` | `{"version":"0.51.0","anfs":"0.51.0","release":"0.51.0","tools":{"ppm":"0.51.0",...}}`: `version` is the API's (as `info.version`), then the installed tools |
+| `anfs.call.create` `{"calls":[{"method":"pcm.container.down","params":{..}}, ...],"name":"ui-restart","yes":true}` | `{"name":"ui-restart"}` at once; the calls go on outside the request (below). A call is a method and its params |
+| `anfs.call.show` `{"name":"ui-restart"}` | `{"name":"ui-restart","status":"running"}`, or `"ok"`/`"failed"` with `"exit"`, `"ended"` (epoch seconds), and a failure's `"command"` and `"error"` |
 
 - **Methods are the tools' commands** (lib/anfs/methods.sh): `<tool>.<the command's words>`
   (`ppm.package.list`, `pmm.image.list`, `anfs.agent.list`), from each tool's `__schema`, which cli.sh
@@ -2260,7 +2260,7 @@ person: JSON-RPC 2.0, one request per line on stdin, one response per line on st
   it, `rpc.discover` lists the method with `"x-anfs-grant":"terminal"` (listed, not left out, so
   a UI can map params to the command line and say what to run, and an SDK's method raises its
   NeedsTerminal), and `anfs rpc` responds to it, under either grant, by method or in
-  `anfs.detach`, with error 77 (`needs: terminal`, the command) before anything runs. It is the
+  `anfs.call.create`, with error 77 (`needs: terminal`, the command) before anything runs. It is the
   API's refusal only: a tool that runs another's such command itself is not stopped. `--grant
   read` and `--grant terminal` are one or the other.
 - **Only the toolkit's tools**: `anfs` and `ANFS_TOOLS`, run from `$ANFS_BIN_DIR` (never `PATH`);
@@ -2314,7 +2314,7 @@ person: JSON-RPC 2.0, one request per line on stdin, one response per line on st
   optional param or a result field is compatible. The contract's version (below) is what a
   client checks.
 - **The contract's version** is anfs's release (core's `distro/lib/anfs/VERSION`, which vrm sets
-  with `releases/anfs/release.yml`; anfs/core's own version when there is none): `rpc.discover`'s `info.version` and `anfs.version`'s `version`.
+  with `releases/anfs/release.yml`; anfs/core's own version when there is none): `rpc.discover`'s `info.version` and `anfs.version.show`'s `version`.
   An SDK records the version it was generated from and checks the server's before its first
   call: the same MAJOR.MINOR, a pre-release (`0.51.0-dev.3`) compared on its base (`0.51.0`).
   The Ruby SDK raises `Anfs::SDK::Incompatible`; `version_check: false` or
@@ -2324,7 +2324,7 @@ person: JSON-RPC 2.0, one request per line on stdin, one response per line on st
   `{"exit":77,"needs":"terminal","command":[...]}`, for a UI to say "run this in a terminal".
   The command is the argv, without the `--json` the API added.
 - **Detached calls** (anfs-zpilh: anfs-ui's Restart, whose `anfs ui restart` stops the process that
-  asked): `anfs.detach`'s `calls`, each checked as a method is (before any starts) and a write
+  asked): `anfs.call.create`'s `calls`, each checked as a method is (before any starts) and a write
   whatever its grant. They run in order, each only when the one before exited 0, with stdin
   `/dev/null`, `ANFS_RPC=1` and no timeout, in `anfs __detached` (plumbing; refused through rpc):
   on Linux a transient unit (`systemd-run --user`) when the request came through the socket's
@@ -2394,7 +2394,7 @@ keep its connection and send several requests at once (the Ruby SDK's socket doe
   a hand list no more, so a command renamed or added is denied, never missed). A tool's method whose
   params map, under a grant that allows it, is one process: the tool with `--json`, the argv
   `__argv` would make, the environment and timeout `anfs rpc` gives it, its JSON passed through.
-  Everything else (the built-ins, `anfs.detach`, a refusal, bad params, a value yq writes its own
+  Everything else (the built-ins, `anfs.call.create`, a refusal, bad params, a value yq writes its own
   way, a malformed line) is `anfs rpc --grant <the connection's>`'s, its lines relayed.
 - `anfsd rpc serve --stdio [--grant g]` is the same server on a pipe: `packages/anfsd/tests/rpcd.bats`
   compares it with `anfs rpc` (`ANFSD_RPC_BIN=<an anfsd built from anfs-io/runtime>`; skipped
@@ -4414,7 +4414,7 @@ report file; it is not a broker. The plan is anfs-io/docs `units/agents/02-daemo
   log line per change, never a loop; up 2 s (or a line read) is connected, up a minute resets the
   backoff. `ANFSD_PODMAN=off` (anfsd.local.env) never runs it. Tests use a fake podman printing
   recorded lines (anfs-io/runtime's `internal/testfake`), never the real one.
-- **Notifications** (anfs-hgiui): one notifier, `anfs notify "<title>" "<message>"` (anfs/core's
+- **Notifications** (anfs-hgiui): one notifier, `anfs notification send "<title>" "<message>"` (anfs/core's
   `lib/anfs/notify.sh`): `ANFS_NOTIFY_CMD` (anfs.env; run by `sh`, the text in `ANFS_NOTIFY_TITLE`
   and `ANFS_NOTIFY_MESSAGE`, never on its command line), else terminal-notifier (preferred:
   osascript exits 0 when macOS hides its notification) or osascript on macOS, notify-send with the
@@ -4425,14 +4425,14 @@ report file; it is not a broker. The plan is anfs-io/docs `units/agents/02-daemo
   <type>, notify: person}` (anfsd v0.10.0: `on:` as a `wake:` rule's). anfsd's consumer
   `anfsd-notify` (the rules' subjects, `notify.test`, `approval.>` while a rule names
   `approval.requested`) gathers a space's events for 10 s into one notification (an approval
-  answered meanwhile is dropped, logged), at most one a minute per space, and runs `anfs notify
+  answered meanwhile is dropped, logged), at most one a minute per space, and runs `anfs notification send
   --json --from anfsd --group anfs-<scope> -- <title> <message>`; its state is
   `~/.local/state/anfs/tools/anfsd/notify.json` (`state`, `via`, `error`, `sent` today, `rules`, `test`). With
   several hosts, the hub (or a host alone) tells of every host's events, the host named; a leaf
   of none. `anfs bus test` sends a `notify.test` through the whole path and says what came
   of it. Tests use a fake notifier or `ANFS_NOTIFY_CMD`, never a real one.
-  **Web Push** (anfs-k8nhl), its second channel: `anfs notify` (the group's default, `send`) also
-  pushes to each of this host's subscriptions (`anfs notify subscription list|create|remove`,
+  **Web Push** (anfs-k8nhl), its second channel: `anfs notification send` (the group's default, `send`) also
+  pushes to each of this host's subscriptions (`anfs subscription list|create|remove`,
   `$ANFS_STATE_HOME/notify/subscriptions/<id>.json`, the id the endpoint's SHA-256's first 12
   hex digits; created by the ui's Notify me here through RPC), the payload `{"title","link"}`
   only (`--link`, a path of the ui, default `/`), and `"app_badge"` with `--badge N` (what
@@ -4444,7 +4444,7 @@ report file; it is not a broker. The plan is anfs-io/docs `units/agents/02-daemo
   `ANFS_NOTIFY_PUSH_HOSTS` names (the push services); a 404 or 410 removes its subscription.
   One item line still: `sent` when either channel delivered, the detail naming both
   (`terminal-notifier; web-push 2 of 2`); 69 only when neither has anywhere to send.
-  `anfs notify show` is the channels and the public key (the ui's read). Tests use a fake curl
+  `anfs notification show` is the channels and the public key (the ui's read). Tests use a fake curl
   and a fake secrets command, never a push service or a real key (`packages/core/tests/webpush.bats`,
   RFC 8291's worked example).
 - **`anfs bus`** (anfs/anfsd's `anfs-bus`, the package seam):
@@ -4454,7 +4454,7 @@ report file; it is not a broker. The plan is anfs-io/docs `units/agents/02-daemo
 | `anfs bus status` | `SERVICE STATUS DETAIL`: `nats` (healthz, the version, the ports, the organisations' publisher users), `jetstream` (the stream ANFS: messages, size, first and last; another stream on `anfs.>` is a fail), `anfsd` (the service, its pid, its version, `release` or `from source`), `shipper` (a `lag` row per scope with lines past the cursor), `recorder` (the consumer `anfsd-recorder`: pending and awaiting ack; missing while anfsd runs is a fail: an anfsd before v0.4.0), `dispatch` (the rules loaded, disabled, `off` (`dispatcher: none`, said only when there are some) and invalid, from `anfsd routes --json`; the runs working, queued and held, from their records; an invalid rule is a fail), `harness <name>` (one per harness a rule uses: found on PATH, its `--version`; agy's is never asked: it hangs), `podman` (from `~/.local/state/anfs/tools/anfsd/podman.json`, while anfsd runs: `ok` connected, `away` with podman's error and the next try, `off` for `ANFSD_PODMAN=off`; neither `away` nor `off` fails the exit: on macOS a stopped podman machine is normal), `notify` (from `notify.json`, while anfsd runs: `ok` with the notifier, how many were sent today and the notify rules loaded (`no space turns any on` for none), `off` with why (`ANFS_NOTIFY=off`, a leaf: the hub notifies), `unavailable` with why (no notify-send), neither failing the exit; `failing` with the notifier's error is a fail), `linger` (Linux: `ok`, or `off` with `sudo loginctl enable-linger <user>` and what the install tried: `install tried <when>: loginctl: <why>; sudo -n: <why>`, `install turned it on <when> through <how>; it is off now`, or `install has not tried`; `off` and soft when `ANFS_LINGER=false`), `inbox` (what waits on the person, counted through anfsd's library: `N waiting (A approvals, U unhandled), oldest ...`, a policy change named, `(agm message ls --to person)`; waiting is not a failure), and `post-merge <source>` (one per `~/.local/state/anfs/tools/anfsd/post-merge/<source>/status.json`: `ok` with the last pass's commit and summary line, `failed` with the summary or the detail and the report, `running` with the commit, the last and what is queued; `failed` and `running` do not fail the exit, an unreadable file does); no `session watch` row: the watch is agm's own service (anfs-1e99h Q8: `agm validate installed` has its row). Exit 1 when one is not `ok`. `--json` |
 | `anfs bus up\|stop\|restart [nats\|anfsd]` | load, unload (it starts again at the next login), or write again and load; both when none is named, NATS first up and last down. `restart nats` renders `server.conf` from nats.env first; `restart anfsd` writes `ANFSD_BIN` or the release into the unit |
 | `anfs bus reload` | SIGHUP to anfsd: it reads the dispatch rules again (a `source.updated` does too) |
-| `anfs bus test [--wait S]` | a `notify.test` in the machine scope, through the shipper, the stream and anfsd's notify sink to `anfs notify`, whatever the rules; waits (30 s) for `notify.json`'s `test`: `sent` exit 0, `dropped` or `failed` with why exit 1, no answer a fail naming the likely cause; on a leaf published, not waited for (the hub tells you); anfsd down 69 |
+| `anfs bus test [--wait S]` | a `notify.test` in the machine scope, through the shipper, the stream and anfsd's notify sink to `anfs notification send`, whatever the rules; waits (30 s) for `notify.json`'s `test`: `sent` exit 0, `dropped` or `failed` with why exit 1, no answer a fail naming the likely cause; on a leaf published, not waited for (the hub tells you); anfsd down 69 |
 | `anfs bus logs [nats\|anfsd] [-f]` | the log files (macOS) or `journalctl --user` (Linux) |
 | `anfs bus nats -- <args>` | the nats CLI with `NATS_URL` and the admin user in its environment, never on its command line: `anfs bus nats -- stream info ANFS`, `-- sub 'anfs.>'` |
 

@@ -109,8 +109,8 @@ same() {
     req 7 ppm.show '{"what":"a","to":["x","y"]}'
     req 8 ppm.list '{"streaming":"yes"}'
     req 9 nope.list
-    req 10 anfs.version
-    req 11 anfs.detached '{"name":"none"}'
+    req 10 anfs.version.show
+    req 11 anfs.call.show '{"name":"none"}'
     req 12 rpc.nothing
     echo 'not json'
     echo '[1]'

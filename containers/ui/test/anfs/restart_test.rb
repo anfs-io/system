@@ -5,20 +5,20 @@ require "test_helper"
 # The stale banner's Restart (anfs-zpilh). The toolkit API is FakeTools, which records what it was
 # asked: nothing here restarts anything.
 module RestartAnswers
-  DETACHED = { "detached" => "ui-restart" }.freeze
+  STARTED = { "name" => "ui-restart" }.freeze
   NONE = FakeTools.failure("no detached call ui-restart", exit: nil, code: -32_004)
 
-  # FakeTools for the Restart: anfs.detach's result is start (the call started, unless changed),
-  # anfs.detached's is status (none on record, until set)
+  # FakeTools for the Restart: anfs.call.create's result is start (the call started, unless changed),
+  # anfs.call.show's is status (none on record, until set)
   def restart_tools
-    @start_answer = DETACHED
+    @start_answer = STARTED
     @status = nil
     FakeTools.new do |method, _params|
-      method == "anfs.detach" ? @start_answer : @status || NONE
+      method == "anfs.call.create" ? @start_answer : @status || NONE
     end
   end
 
-  def detaches = @tools.calls.select { it.first == "anfs.detach" }.map(&:last)
+  def detaches = @tools.calls.select { it.first == "anfs.call.create" }.map(&:last)
   def asked = @tools.calls.size
 end
 
@@ -41,12 +41,12 @@ class RestartTest < UiTest
 
   test "asks the host how it went while it runs, at most every few seconds" do
     @restart.start
-    @status = { "detached" => "ui-restart", "status" => "running" }
+    @status = { "name" => "ui-restart", "status" => "running" }
     @now += 1
     assert_predicate @restart.state, :running?
     assert_equal 1, asked
     @now += 3
-    @status = { "detached" => "ui-restart", "status" => "failed", "exit" => 1, "ended" => 1_200,
+    @status = { "name" => "ui-restart", "status" => "failed", "exit" => 1, "ended" => 1_200,
                 "command" => %w[pcm down ui -y], "error" => "pcm: ui: podman compose down failed" }
     assert_attributes @restart.state, status: "failed", error: "pcm: ui: podman compose down failed"
     @now += 30
@@ -57,17 +57,17 @@ class RestartTest < UiTest
   test "a failure from before this process started is not its concern; nothing on record is nothing" do
     assert_nil @restart.state
     other = Anfs::Restart.new(rpc: @tools, started_at: 1_000)
-    @status = { "detached" => "ui-restart", "status" => "failed", "ended" => 900, "error" => "old" }
+    @status = { "name" => "ui-restart", "status" => "failed", "ended" => 900, "error" => "old" }
     assert_nil other.state
     late = Anfs::Restart.new(rpc: @tools, started_at: 1_000)
-    @status = { "detached" => "ui-restart", "status" => "failed", "ended" => 1_100, "error" => "pcm up failed" }
+    @status = { "name" => "ui-restart", "status" => "failed", "ended" => 1_100, "error" => "pcm up failed" }
     assert_equal "pcm up failed", late.state.error
   end
 
   test "a refusal is a failure at once, with the API's error" do
-    @start_answer = FakeTools.failure("refused: a write method (detach) under the read grant", exit: nil, code: -32_002)
+    @start_answer = FakeTools.failure("refused: a write method (anfs.call.create) under the read grant", exit: nil, code: -32_002)
     @restart.start
-    assert_attributes @restart.state, status: "failed", error: "refused: a write method (detach) under the read grant"
+    assert_attributes @restart.state, status: "failed", error: "refused: a write method (anfs.call.create) under the read grant"
   end
 
   test "keeps what it knew when the API cannot be reached" do
@@ -146,7 +146,7 @@ class RestartAppTest < AppTest
     assert_equal PageUpdates::REFRESH, last_response.body
     assert_equal 1, detaches.size
 
-    @status = { "detached" => "ui-restart", "status" => "running" }
+    @status = { "name" => "ui-restart", "status" => "running" }
     get "/admin"
     assert_has last_response.body, "Restarting…", 'data-controller="restart"',
                %(data-restart-boot-value="#{@restart.boot}"), 'data-restart-url-value="/restart"'
@@ -161,7 +161,7 @@ class RestartAppTest < AppTest
   end
 
   test "a failed restart stays on the banner with pcm's error, and offers Restart again" do
-    @status = { "detached" => "ui-restart", "status" => "failed", "exit" => 1, "ended" => Time.now.to_i,
+    @status = { "name" => "ui-restart", "status" => "failed", "exit" => 1, "ended" => Time.now.to_i,
                 "error" => "pcm: ui did not start" }
     get "/admin"
     assert_has last_response.body, MESSAGE, "The restart failed: pcm: ui did not start", 'action="/restart"'

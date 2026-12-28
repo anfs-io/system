@@ -75,7 +75,7 @@ Clicking the notification opens the dashboard there.
 ### Once per computer: the key pair
 
 Push needs a key pair that identifies your computer to the push services. It lives in your
-secrets manager, never in a file of anfs's; `anfs notify show` says whether it is found
+secrets manager, never in a file of anfs's; `anfs notification show` says whether it is found
 (`Web push: ready`).
 
 1. Make the pair (prints two lines, nothing written to disk):
@@ -93,10 +93,10 @@ secrets manager, never in a file of anfs's; `anfs notify show` says whether it i
    it, then the same for the public key).
 3. Tell anfs how to read them: `anfs config set ANFS_SECRETS_CMD=fnox`, a command that prints a
    secret with `get <NAME>` (first check that `fnox get ANFS_NOTIFY_VAPID_PUBLIC_KEY` prints it
-   from your home directory: anfsd runs `anfs notify` from there, not from your shell).
+   from your home directory: anfsd runs `anfs notification send` from there, not from your shell).
    Optionally `anfs config set ANFS_NOTIFY_VAPID_SUBJECT=mailto:you@example.com`, a contact the
    push services may use (the default is `https://anfs.io`).
-4. `anfs notify show` says `Web push: ready`; then **Notify me here** in each browser, and
+4. `anfs notification show` says `Web push: ready`; then **Notify me here** in each browser, and
    `anfs bus test` tries the whole path through anfsd.
 
 ### Which events notify you
@@ -115,5 +115,5 @@ anfsd:
 An ask is a `message.sent` of kind `approval` and then its `approval.requested`: a bare
 `on: message.sent` would tell you of it twice. Each `data:` value is one glob, so a kind is a rule.
 
-`anfs notify send 'anfs: test' 'a test'` tries it at once (every browser in the list, and this
+`anfs notification send 'anfs: test' 'a test'` tries it at once (every browser in the list, and this
 computer's own notification); `ANFS_NOTIFY=off` in `anfs config` stops both.

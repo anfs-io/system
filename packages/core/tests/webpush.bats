@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
-# lib/anfs/webpush.sh and anfs notify's web-push channel (anfs-k8nhl): the body against RFC 8291's
+# lib/anfs/webpush.sh and anfs notification send's web-push channel (anfs-k8nhl): the body against RFC 8291's
 # worked example (with every openssl here: LibreSSL's too), the VAPID token's signature, and
-# anfs notify subscription list|create|remove and send against a fake curl and a fake secrets
+# anfs subscription list|create|remove and send against a fake curl and a fake secrets
 # command. No real push service, secrets manager or key: the keys are made here, per test.
 # Run: bats packages/core/tests/webpush.bats
 
@@ -222,11 +222,11 @@ verify_jwt() {
   browser
   local id
   id=$(printf '%s' "$ENDPOINT" | openssl dgst -sha256 | sed 's/.*= *//' | cut -c1-12)
-  t notify subscription create -n --endpoint "$ENDPOINT" --p256dh "$UA_PUB" --auth "$UA_AUTH" --label 'Safari on the iPhone'
+  t subscription create -n --endpoint "$ENDPOINT" --p256dh "$UA_PUB" --auth "$UA_AUTH" --label 'Safari on the iPhone'
   [ "$status" -eq 0 ]
   [[ "$output" == *"$id"*"would be created"*"push.example.test"* ]]
   [ ! -e "$SUBS" ]
-  t notify subscription create --json --endpoint "$ENDPOINT" --p256dh "$UA_PUB" --auth "$UA_AUTH" --label $'Safari "on"\tthe iPhone'
+  t subscription create --json --endpoint "$ENDPOINT" --p256dh "$UA_PUB" --auth "$UA_AUTH" --label $'Safari "on"\tthe iPhone'
   [ "$status" -eq 0 ]
   [[ "$output" == *"{\"item\":\"$id\",\"status\":\"created\""* ]]
   [[ "$output" == *"{\"result\":{\"id\":\"$id\"}}"* ]]
@@ -234,56 +234,56 @@ verify_jwt() {
   [ "$(ls -l "$SUBS/$id.json" | cut -c1-10)" = -rw------- ]
   grep -q "\"endpoint\":\"$ENDPOINT\"" "$SUBS/$id.json"
   # the list: the push service's host, never the endpoint's path or the keys
-  t notify subscription ls --json
+  t subscription ls --json
   [ "$status" -eq 0 ]
   [ "$(jq -c . <<< "$output")" = "[{\"id\":\"$id\",\"service\":\"push.example.test\",\"label\":\"Safari on the iPhone\",\"created\":$(jq '.[0].created' <<< "$output")}]" ]
   not grep -q "sub/one\|$UA_AUTH" <<< "$output"
   # the same endpoint again: replaced, one subscription
-  t notify subscription create --endpoint "$ENDPOINT" --p256dh "$UA_PUB" --auth "$UA_AUTH"
+  t subscription create --endpoint "$ENDPOINT" --p256dh "$UA_PUB" --auth "$UA_AUTH"
   [[ "$output" == *"$id"*"replaced"* ]]
   [ "$(ls "$SUBS" | wc -l | tr -d ' ')" = 1 ]
   # refused: http, another host (the default hosts are the real push services), bad keys
-  t notify subscription create --endpoint http://push.example.test/x --p256dh "$UA_PUB" --auth "$UA_AUTH"
+  t subscription create --endpoint http://push.example.test/x --p256dh "$UA_PUB" --auth "$UA_AUTH"
   [ "$status" -eq 64 ]
-  t ANFS_NOTIFY_PUSH_HOSTS= notify subscription create --endpoint https://evil.example.test/x --p256dh "$UA_PUB" --auth "$UA_AUTH"
+  t ANFS_NOTIFY_PUSH_HOSTS= subscription create --endpoint https://evil.example.test/x --p256dh "$UA_PUB" --auth "$UA_AUTH"
   [ "$status" -eq 64 ]
   [[ "$stderr" == *"evil.example.test is no push service"*"web.push.apple.com"* || "$stderr" == *"evil.example.test is no push service"*"push.apple.com"* ]]
-  t notify subscription create --endpoint "$ENDPOINT/2" --p256dh "AAAA" --auth "$UA_AUTH"
+  t subscription create --endpoint "$ENDPOINT/2" --p256dh "AAAA" --auth "$UA_AUTH"
   [ "$status" -eq 64 ]
-  t notify subscription create --endpoint "$ENDPOINT/2" --p256dh "$UA_PUB" --auth "short"
+  t subscription create --endpoint "$ENDPOINT/2" --p256dh "$UA_PUB" --auth "short"
   [ "$status" -eq 64 ]
   # remove: -n keeps it; then gone; again: missing (69)
-  t notify subscription rm -n "$id"
+  t subscription rm -n "$id"
   [[ "$output" == *"would be removed"* ]]
   [ -f "$SUBS/$id.json" ]
-  t notify subscription rm "$id"
+  t subscription rm "$id"
   [ "$status" -eq 0 ]
   [ ! -e "$SUBS/$id.json" ]
-  t notify subscription rm "$id"
+  t subscription rm "$id"
   [ "$status" -eq 69 ]
-  t notify subscription rm ../x
+  t subscription rm ../x
   [ "$status" -eq 64 ]
   grep -q "notify: web-push subscription $id (push.example.test) created: Safari on the iPhone" "$LOG"
 }
 
 @test "show: the notifier, Web Push's state and public key, how many subscriptions; no key without a secrets command" {
-  t notify show --json
+  t notification show --json
   [ "$status" -eq 0 ]
   [ "$(jq -r .subscriptions <<< "$output")" = 0 ]
   [ "$(jq -r .public_key <<< "$output")" = null ]
   [[ "$(jq -r .web_push <<< "$output")" == *"ANFS_SECRETS_CMD"* || "$(jq -r .web_push <<< "$output")" == "no curl" ]]
   fakecurl
   vapid
-  t ANFS_SECRETS_CMD=secrets notify show --json
+  t ANFS_SECRETS_CMD=secrets notification show --json
   [ "$status" -eq 0 ]
   [ "$(jq -r .web_push <<< "$output")" = ready ]
   [ "$(jq -r .public_key <<< "$output")" = "$VAPID_PUB" ]
   # only the public key was read
   [ "$(cat "$T/secrets-calls")" = "get ANFS_NOTIFY_VAPID_PUBLIC_KEY" ]
-  t ANFS_SECRETS_CMD=nope notify show --json
+  t ANFS_SECRETS_CMD=nope notification show --json
   [[ "$(jq -r .web_push <<< "$output")" == *"nope is not installed"* ]]
   # the environment first (a secrets manager's exec)
-  t ANFS_NOTIFY_VAPID_PUBLIC_KEY="$VAPID_PUB" notify show --json
+  t ANFS_NOTIFY_VAPID_PUBLIC_KEY="$VAPID_PUB" notification show --json
   [ "$(jq -r .web_push <<< "$output")" = ready ]
   [ "$(cat "$T/secrets-calls")" = "get ANFS_NOTIFY_VAPID_PUBLIC_KEY" ]
 }
@@ -292,9 +292,9 @@ verify_jwt() {
   fakecurl
   vapid
   browser
-  t notify subscription create --endpoint "$ENDPOINT" --p256dh "$UA_PUB" --auth "$UA_AUTH"
+  t subscription create --endpoint "$ENDPOINT" --p256dh "$UA_PUB" --auth "$UA_AUTH"
   printf 'ANFS_NOTIFY_CMD=printf %%s "$ANFS_NOTIFY_TITLE" > %s\n' "$T/os" > "$CFG/anfs/anfs.local.env"
-  t ANFS_SECRETS_CMD=secrets ANFS_NOTIFY_VAPID_SUBJECT=mailto:me@example.test notify --json --from anfsd --group anfs-tkj76 \
+  t ANFS_SECRETS_CMD=secrets ANFS_NOTIFY_VAPID_SUBJECT=mailto:me@example.test notification send --json --from anfsd --group anfs-tkj76 \
     --link /anfs/items/waiting -- 'anfs: 2 approvals waiting' 'agm message ls --to person'
   [ "$status" -eq 0 ]
   [[ "${lines[-1]}" == '{"item":"anfs: 2 approvals waiting","status":"sent","detail":"ANFS_NOTIFY_CMD; web-push 1 of 1"}' ]]
@@ -326,18 +326,18 @@ verify_jwt() {
   fakecurl
   vapid
   browser
-  t notify subscription create --endpoint "$ENDPOINT" --p256dh "$UA_PUB" --auth "$UA_AUTH"
-  t ANFS_SECRETS_CMD=secrets notify --badge 3 --link /admin/items/waiting T M
+  t subscription create --endpoint "$ENDPOINT" --p256dh "$UA_PUB" --auth "$UA_AUTH"
+  t ANFS_SECRETS_CMD=secrets notification send --badge 3 --link /admin/items/waiting T M
   [ "$status" -eq 0 ]
   decrypt "$T/push/1.body"
   [ "$REPLY" = '{"title":"T","link":"/admin/items/waiting","app_badge":3}' ]
-  t ANFS_SECRETS_CMD=secrets notify --badge 0 T M
+  t ANFS_SECRETS_CMD=secrets notification send --badge 0 T M
   [ "$status" -eq 0 ]
   decrypt "$T/push/2.body"
   [ "$REPLY" = '{"title":"T","link":"/","app_badge":0}' ]
   local bad
   for bad in -1 01 2.5 x '3,"x":1'; do
-    t ANFS_SECRETS_CMD=secrets notify --badge "$bad" T M
+    t ANFS_SECRETS_CMD=secrets notification send --badge "$bad" T M
     [ "$status" -eq 64 ]
     [[ "$stderr$output" == *"--badge is a whole number"* ]]
   done
@@ -348,28 +348,28 @@ verify_jwt() {
   fakecurl
   vapid
   browser
-  t notify subscription create --endpoint "$ENDPOINT" --p256dh "$UA_PUB" --auth "$UA_AUTH"
-  t notify subscription create --endpoint "$ENDPOINT/2" --p256dh "$UA_PUB" --auth "$UA_AUTH"
-  t ANFS_SECRETS_CMD=secrets notify T M
+  t subscription create --endpoint "$ENDPOINT" --p256dh "$UA_PUB" --auth "$UA_AUTH"
+  t subscription create --endpoint "$ENDPOINT/2" --p256dh "$UA_PUB" --auth "$UA_AUTH"
+  t ANFS_SECRETS_CMD=secrets notification send T M
   [ "$status" -eq 0 ]
   [[ "$output" == *"sent"*"web-push 2 of 2"* ]]
   # a topic only when the group is one (32 URL-safe characters at most)
   not grep -q '^Topic:' "$T/push/1.headers"
   # 500: failed (1), said and logged; nothing removed
   echo 500 > "$T/curl-status"
-  t ANFS_SECRETS_CMD=secrets notify T M
+  t ANFS_SECRETS_CMD=secrets notification send T M
   [ "$status" -eq 1 ]
   [[ "$output" == *"failed"*"web-push 0 of 2: 500: from the fake"* ]]
   grep -q 'notify: web-push to [0-9a-f]* (push.example.test) failed (500: from the fake): T' "$LOG"
   [ "$(ls "$SUBS" | wc -l | tr -d ' ')" = 2 ]
   # 410: the subscriptions are gone
   echo 410 > "$T/curl-status"
-  t ANFS_SECRETS_CMD=secrets notify T M
+  t ANFS_SECRETS_CMD=secrets notification send T M
   [ "$status" -eq 1 ]
   [ "$(ls "$SUBS" | wc -l | tr -d ' ')" = 0 ]
   grep -q 'notify: web-push subscription [0-9a-f]* (push.example.test) removed: 410: the subscription is gone' "$LOG"
   # none left, no notifier: 69, as before
-  t ANFS_SECRETS_CMD=secrets notify T M
+  t ANFS_SECRETS_CMD=secrets notification send T M
   [ "$status" -eq 69 ]
 }
 
@@ -377,41 +377,41 @@ verify_jwt() {
   fakecurl
   vapid
   browser
-  t notify subscription create --endpoint "$ENDPOINT" --p256dh "$UA_PUB" --auth "$UA_AUTH"
-  t ANFS_SECRETS_CMD=secrets ANFS_NOTIFY=off notify T M
+  t subscription create --endpoint "$ENDPOINT" --p256dh "$UA_PUB" --auth "$UA_AUTH"
+  t ANFS_SECRETS_CMD=secrets ANFS_NOTIFY=off notification send T M
   [ "$status" -eq 0 ]
   [[ "$output" == *"dropped"* ]]
-  t ANFS_SECRETS_CMD=secrets notify --json -n T M
+  t ANFS_SECRETS_CMD=secrets notification send --json -n T M
   [ "$status" -eq 0 ]
   [[ "$output" == *'"status":"would send","detail":"web-push 1"'* ]]
   [ ! -e "$T/push/1.args" ]
   # -n never reads the private key
   not grep -q PRIVATE "$T/secrets-calls"
   # no secrets command: nothing to send it on
-  t notify T M
+  t notification send T M
   [ "$status" -eq 69 ]
   [[ "$output" == *"web-push: no ANFS_NOTIFY_VAPID_PUBLIC_KEY"* ]]
-  t ANFS_SECRETS_CMD=secrets notify --link //evil.test T M
+  t ANFS_SECRETS_CMD=secrets notification send --link //evil.test T M
   [ "$status" -eq 64 ]
-  t ANFS_SECRETS_CMD=secrets notify --link 'relative' T M
+  t ANFS_SECRETS_CMD=secrets notification send --link 'relative' T M
   [ "$status" -eq 64 ]
   [ ! -e "$T/push/1.args" ]
 }
 
-@test "the methods: anfs.notify.send, show, subscription list (read), create and remove (write)" {
-  t __grant notify show
+@test "the methods: anfs.notification.send, show, anfs.subscription list (read), create and remove (write)" {
+  t __grant notification show
   [[ "$output" == read* ]]
-  t __grant notify subscription list
+  t __grant subscription list
   [[ "$output" == read* ]]
-  t __grant notify subscription create --endpoint x
+  t __grant subscription create --endpoint x
   [[ "$output" == write* ]]
-  t __grant notify subscription rm 0123456789ab
+  t __grant subscription rm 0123456789ab
   [[ "$output" == write* ]]
-  t __grant notify T M
+  t __grant notification send T M
   [[ "$output" == write* ]]
   t __schema
   [ "$status" -eq 0 ]
   local names
-  names=$(jq -r '.methods[].name' <<< "$output" | grep '^anfs\.notify' | sort | tr '\n' ' ')
-  [ "$names" = "anfs.notify.send anfs.notify.show anfs.notify.subscription.create anfs.notify.subscription.list anfs.notify.subscription.remove " ]
+  names=$(jq -r '.methods[].name' <<< "$output" | grep -E '^anfs\.(notification|subscription)\.' | sort | tr '\n' ' ')
+  [ "$names" = "anfs.notification.send anfs.notification.show anfs.subscription.create anfs.subscription.list anfs.subscription.remove " ]
 }

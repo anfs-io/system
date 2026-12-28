@@ -100,7 +100,7 @@ pinned (`sha256: {}`), `ppm install anfs/anfsd` needs `ANFSD_BIN`.
   webhook receiver, below), `ANFSD_RUN_EVENTS_MAX` (1000: lines a run's spool
   may put in the log), `ANFSD_CLAUDE_BARE` (off; `on` runs claude with `--bare`, for an API-key
   host only), `ANFSD_RPC` (on: anfsd serves the toolkit API, below), `ANFSD_RPC_MAX` (16 runs at
-  once), `ANFSD_RPC_PORT` (macOS; empty: anfs/core's `rpc/port`, 47100). Notifications have no setting here: they are `anfs notify`'s (`ANFS_NOTIFY`,
+  once), `ANFSD_RPC_PORT` (macOS; empty: anfs/core's `rpc/port`, 47100). Notifications have no setting here: they are `anfs notification send`'s (`ANFS_NOTIFY`,
   `ANFS_NOTIFY_CMD` in `anfs.env`); `ANFSD_NOTIFY=off` is still read by anfsd v0.50.0, with a
   warning.
 
@@ -155,7 +155,7 @@ anfsd:
 gathers a space's events for 10 s and tells you once (`anfs: merge core +3 (r-20261024-2)`,
 `anfs: 2 approvals waiting`; the message is what to run next, `anfs event ls` or, for what
 waits on you, `agm message ls --to person`), so an approval answered at once (`auto`) is not told; at most one a minute per space. It
-delivers through `anfs notify` (anfs/core: terminal-notifier when it is on PATH, else osascript, on
+delivers through `anfs notification send` (anfs/core: terminal-notifier when it is on PATH, else osascript, on
 macOS; notify-send on Linux, which needs your session bus; or `ANFS_NOTIFY_CMD`), and
 `ANFS_NOTIFY=off` in `anfs.local.env` turns them off on a host. Each one sent, dropped or failed
 is a line of anfsd's log and of anfs's (`anfs logs anfs`).
@@ -165,7 +165,7 @@ merge core +3 (r-1) on sapphire`); a leaf tells you of none, so nothing comes tw
 do-not-disturb decides when you see them.
 
 `anfs bus test` tries the whole path: a `notify.test` event goes through the shipper, the
-stream and the sink to `anfs notify`, whatever the rules, and it says what came of it (`sent`, or
+stream and the sink to `anfs notification send`, whatever the rules, and it says what came of it (`sent`, or
 `dropped` or `failed` and why). On a leaf it is published and the hub tells you. `anfs bus status`
 says `notify ok, terminal-notifier, 3 sent today; 2 rules`, `off` (why), `unavailable` (why) or
 `fail`.

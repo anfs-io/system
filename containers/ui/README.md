@@ -88,11 +88,11 @@ the toolkit's service worker shows when the ui does not answer (`anfs ui up`). T
 toolkit's (its README, "An app on it"): the badge is `Views::Layout#badge_count`, what waits on you
 (the rail's Work count, every organisation's); an open page reloads itself at a quiet moment when
 another process serves the ui (a new version, a restart). Notifications (`/admin/notifications`,
-`views/notifications.rb`, in Observe) is `anfs notify`'s web-push channel: it reads `anfs notify
-show` and `anfs notify subscription list`; "Notify me here" (the toolkit's push controller) POSTs
-the browser's subscription to `/admin/notifications/subscriptions`, which calls `anfs notify
+`views/notifications.rb`, in Observe) is `anfs notification send`'s web-push channel: it reads `anfs notification send
+show` and `anfs subscription list`; "Notify me here" (the toolkit's push controller) POSTs
+the browser's subscription to `/admin/notifications/subscriptions`, which calls `anfs notification send
 subscription create` through the toolkit API, and DELETE (its endpoint, or a row's id: the first 12
-hex of the endpoint's SHA-256) calls `anfs notify subscription remove`; both guarded as every write.
+hex of the endpoint's SHA-256) calls `anfs subscription remove`; both guarded as every write.
 
 ## Plugins
 
@@ -163,7 +163,7 @@ bundle install
 bin/serve               # the styles (bin/tailwind), then puma: http://localhost:9292, on the host's bus
 ```
 
-**The tools, only through the SDK** (`Anfs::RPC`, the one seam): the ui reaches them through the toolkit API (JSON-RPC 2.0) with the Ruby SDK, vendored at `vendor/anfs-sdk` (`bin/vendor-sdk <sdk checkout> [<ref>]` vendors it again; `vendor/anfs-sdk/VENDORED` says which commit and version). With `ANFS_RPC_URL` set (`tcp://host:port` or `unix:///path`; pcm sets it from `container.yml`'s `toolkit: write`) it is the socket (`ANFS_RPC_TOKEN` its token); without it, on the host, a pipe to the installed `anfs rpc --grant write` (`ANFS_BIN`'s). Lists and reads are the SDK's typed methods (their results typed by their declared fields: `Anfs::SDK::Result`; the rows' fields are read as `row.status`, a kind's `columns` the only ones a list's rows have) (a kind's list: `pmm.image.list`, `tsm.serve.list`; a stack tool's by name), a row's action its typed write (`ppm.package.install(package_spec:)`) as a streaming call with `yes` (each line `Output#line`), the Restart `anfs.detach` of `pcm.container.down` and `pcm.container.up`, About `anfs.version`. A failure is the SDK's error: its message, its exit and command (`RemoteError#exit_code`, `#command`), its code (`Refused`: a write refused under a read grant says so); one that cannot reach the API says why on every panel. A command that needs a terminal (exit 77) shows "Run this in a terminal: <command>".
+**The tools, only through the SDK** (`Anfs::RPC`, the one seam): the ui reaches them through the toolkit API (JSON-RPC 2.0) with the Ruby SDK, vendored at `vendor/anfs-sdk` (`bin/vendor-sdk <sdk checkout> [<ref>]` vendors it again; `vendor/anfs-sdk/VENDORED` says which commit and version). With `ANFS_RPC_URL` set (`tcp://host:port` or `unix:///path`; pcm sets it from `container.yml`'s `toolkit: write`) it is the socket (`ANFS_RPC_TOKEN` its token); without it, on the host, a pipe to the installed `anfs rpc --grant write` (`ANFS_BIN`'s). Lists and reads are the SDK's typed methods (their results typed by their declared fields: `Anfs::SDK::Result`; the rows' fields are read as `row.status`, a kind's `columns` the only ones a list's rows have) (a kind's list: `pmm.image.list`, `tsm.serve.list`; a stack tool's by name), a row's action its typed write (`ppm.package.install(package_spec:)`) as a streaming call with `yes` (each line `Output#line`), the Restart `anfs.call.create` of `pcm.container.down` and `pcm.container.up`, About `anfs.version.show`. A failure is the SDK's error: its message, its exit and command (`RemoteError#exit_code`, `#command`), its code (`Refused`: a write refused under a read grant says so); one that cannot reach the API says why on every panel. A command that needs a terminal (exit 77) shows "Run this in a terminal: <command>".
 
 **What changes, from the bus** (`lib/anfs/bus.rb`, `poller.rb`): the ui is NATS's `reader` user, with the durable consumer `ui` on stream `ANFS` (every `anfs.>` subject, `anfs.<scope>.<type without io.>` for every layer, e.g. `anfs.machine.anfs.container.started`; made once, new events only; the type is read from the event, never the subject), and each event updates the kind it names and nothing else:
 

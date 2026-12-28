@@ -10,7 +10,7 @@ installs only when you say: now, or in the window tonight. It never installs on 
   - an upgrade you scheduled (`anfs upgrade --tonight`) runs when its window has come; a window
     missed (the machine asleep) moves to the next night;
   - else, when the policy's `check` is due, the check: what is ready, and what it brings; with
-    `download: true`, Homebrew's bottles fetched ahead; and a notification (`anfs notify`) when
+    `download: true`, Homebrew's bottles fetched ahead; and a notification (`anfs notification send`) when
     what is ready is new.
 - **Remove** (`ppm remove anfs/updates`, `ppm implode`, `anfs implode`) unloads and deletes the
   timer, and drops an upgrade scheduled for the window. Your policy stays in `machine.yml`.

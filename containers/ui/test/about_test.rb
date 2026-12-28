@@ -19,18 +19,18 @@ class AboutTest < UiTest
     File.write(File.join(dir, "releases", "anfs", "release.yml"), "# the release\nversion: #{version}\n")
   end
 
-  # The toolkit API's anfs.version, answering this release
-  def api(release = "0.50.0") = FakeTools.new({ "anfs.version" => { "release" => release } })
+  # The toolkit API's anfs.version.show, answering this release
+  def api(release = "0.50.0") = FakeTools.new({ "anfs.version.show" => { "release" => release } })
 
-  test "through the toolkit API: anfs.version's release and tools.anfsd" do
+  test "through the toolkit API: anfs.version.show's release and tools.anfsd" do
     answer = { "anfs" => "0.50.0", "release" => "0.50.0", "tools" => { "anfsd" => "v0.50.0" } }
-    tools = FakeTools.new({ "anfs.version" => answer })
+    tools = FakeTools.new({ "anfs.version.show" => answer })
     about = Anfs::About.new(rpc: tools, ui_version: "0.50.0")
 
     versions = about.current
 
     assert_equal %w[0.50.0 v0.50.0 0.50.0], [versions.release, versions.anfsd, versions.ui]
-    assert_equal [["anfs.version", {}]], tools.calls
+    assert_equal [["anfs.version.show", {}]], tools.calls
   end
 
   test "says unknown, never raises, when the toolkit API is not there" do

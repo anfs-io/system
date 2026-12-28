@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# anfs: `anfs notify`, a notification to the person: the toolkit's one notifier (anfs-hgiui
+# anfs: `anfs notification send`, a notification to the person: the toolkit's one notifier (anfs-hgiui
 # decision 4), on two channels, the OS's at this machine and Web Push to the browsers that asked
 # for it (anfs-k8nhl: the ui's "Notify me here"). Whoever wants the person told runs it: a tool, a
 # script, and anfsd's notify sink, which reads the bus and runs it for what a space's `rules:`
 # turns on (`- {on: <event type>, notify: person}`); core turns nothing on (decision 8).
 #
-#   anfs notify [send] [--group G] [--from WHO] [--link PATH] [--badge N] [-n] <title> <message>
-#   anfs notify show                          the channels: the notifier, Web Push, its key
-#   anfs notify subscription list|create|remove
-#                                             the browsers this host pushes to
+#   anfs notification send [--group G] [--from WHO] [--link PATH] [--badge N] [-n] <title> <message>
+#   anfs notification show                    the channels: the notifier, Web Push, its key
+#   anfs subscription list|create|remove      the browsers this host pushes to (Q34, anfs-gptfs:
+#                                             a subscription is only ever to notifications)
 #
 # THE OS CHANNEL, the first that is there: ANFS_NOTIFY_CMD (sh -c, the text in ANFS_NOTIFY_TITLE
 # and ANFS_NOTIFY_MESSAGE, never on its command line: ntfy, a phone, a log); on macOS
@@ -63,17 +63,16 @@ _ANFS_NF_PUSH_HOSTS="*.push.apple.com fcm.googleapis.com *.googleapis.com *.push
 [[ -n "${ANFS_LIB_DIR:-}" && -f "$ANFS_LIB_DIR/webpush.sh" ]] && source "$ANFS_LIB_DIR/webpush.sh"
 
 anfs_notify_cli() {
-  cli_group notify "Notify the person: an OS notification and Web Push" --default send --default-args
-  cli_cmd "notify send" "Notify the person: at this machine, and the browsers that asked
+  cli_group notification "Notify the person: an OS notification and Web Push"
+  cli_cmd "notification send" "Notify the person: at this machine, and the browsers that asked
 
 Notify the person: an OS notification at this machine, through
 ANFS_NOTIFY_CMD when it is set, else terminal-notifier or osascript
 (macOS) or notify-send (Linux); and a push to each browser that asked
-for one (anfs notify subscription list: the ui's Notify me here),
+for one (anfs subscription list: the ui's Notify me here),
 carrying only the title, --link and --badge. ANFS_NOTIFY=off drops both. One
 line says what happened (sent, dropped, failed) and the log keeps it
-with the reason. send is the group's default: anfs notify <title>
-<message>. Which of the bus's events reach you is each space's
+with the reason. Which of the bus's events reach you is each space's
 rules: (on: <type>, notify: person); anfs bus test tries that
 path through the running anfsd" \
     --opt "--group GROUP: A group a newer notification replaces (terminal-notifier's; the push's topic)" \
@@ -82,10 +81,10 @@ path through the running anfsd" \
     --opt "--badge N: What waits on the person, the count a push puts on the installed app's icon (0 clears it)" \
     --opt "-n --dry-run: Say how it would be sent, and send nothing" \
     --arg "title" --arg "message" \
-    --example "anfs notify 'Build done' 'core: 412 tests passed'" \
-    --example "anfs notify --link /anfs/items 'anfs: 2 waiting' 'agm message ls --to person'" \
-    --example "anfs notify -n test test  # which channels this machine has"
-  cli_cmd "notify show" "The channels: the OS notifier, Web Push and its public key
+    --example "anfs notification send 'Build done' 'core: 412 tests passed'" \
+    --example "anfs notification send --link /anfs/items 'anfs: 2 waiting' 'agm message ls --to person'" \
+    --example "anfs notification send -n test test  # which channels this machine has"
+  cli_cmd "notification show" "The channels: the OS notifier, Web Push and its public key
 
 The channels a notification goes on: the OS notifier this machine has
 (or why none), whether Web Push can send (its VAPID key pair named in
@@ -93,10 +92,10 @@ the secrets manager, openssl and curl; the private key is read only
 when sending), the VAPID public key a browser subscribes with, and how
 many browsers are subscribed" \
     --detail "notifier web_push:Web_push public_key subscriptions#"
-  cli_group "notify subscription" "The browsers this host pushes notifications to"
-  cli_cmd "notify subscription list" "The browsers this host pushes notifications to" \
+  cli_group subscription "The browsers this host pushes notifications to"
+  cli_cmd "subscription list" "The browsers this host pushes notifications to" \
     --table "SUBSCRIPTION:id SERVICE:service DESCRIPTION:label SINCE:created"
-  cli_cmd "notify subscription create" "Push this host's notifications to a browser
+  cli_cmd "subscription create" "Push this host's notifications to a browser
 
 Push this host's notifications to a browser: its push subscription (the
 endpoint, and the keys it encrypts with), as the browser's PushManager
@@ -110,11 +109,11 @@ remove (and by send, once the push service says it is gone)" \
     --opt "--auth KEY: Its auth secret (base64url, 16 bytes)" \
     --opt "--label TEXT: What it is, for the list (Safari on the iPhone)" \
     --opt "-n --dry-run: Say what would be kept, and keep nothing" \
-    --example "anfs notify subscription create --endpoint https://web.push.apple.com/Q... --p256dh BCVx... --auth BTBZ... --label iPhone"
-  cli_cmd "notify subscription remove" "Stop pushing to a browser" --changes \
+    --example "anfs subscription create --endpoint https://web.push.apple.com/Q... --p256dh BCVx... --auth BTBZ... --label iPhone"
+  cli_cmd "subscription remove" "Stop pushing to a browser" --changes \
     --opt "-n --dry-run: Say what would be removed, and remove nothing" \
     --arg "id: The subscription's id (subscription list)" \
-    --example "anfs notify subscription rm 3f2a9c01b2d4"
+    --example "anfs subscription rm 3f2a9c01b2d4"
 }
 
 # Text for a notification: control characters as spaces, at most _ANFS_NF_MAX characters,
@@ -296,10 +295,10 @@ _anfs_nf_push_all() {
 
 # --- send --------------------------------------------------------------------------------------
 
-cmd_notify_send() {
+cmd_notification_send() {
   local title="${1:-}" msg="${2:-}" group="${CLI_OPT[group]:-}" from="${CLI_OPT[from]:-}" link="${CLI_OPT[link]:-/}" dry=${CLI_OPT[dry-run]:-false}
   local badge="${CLI_OPT[badge]:-}"
-  [[ $# -eq 2 ]] || cli_usage_err "notify takes a title and a message"
+  [[ $# -eq 2 ]] || cli_usage_err "notification send takes a title and a message"
   _anfs_nf_text "$title"; title="$REPLY"
   _anfs_nf_text "$msg"; msg="$REPLY"
   [[ -n "${title// /}" ]] || cli_usage_err "the title is empty"
@@ -371,7 +370,7 @@ _anfs_nf_join() {
 
 # --- show --------------------------------------------------------------------------------------
 
-cmd_notify_show() {
+cmd_notification_show() {
   local push
   if _anfs_nf_via; then anfs_field notifier "$NF_VIA"; else anfs_field notifier "none: $NF_WHY"; fi
   if _anfs_nf_push_ready; then push=ready; else push="$NF_WHY"; fi
@@ -384,7 +383,7 @@ cmd_notify_show() {
 
 # --- subscriptions -----------------------------------------------------------------------------
 
-cmd_notify_subscription_list() {
+cmd_subscription_list() {
   local f l
   _anfs_nf_subs
   for f in "${NF_SUBS[@]}"; do
@@ -394,7 +393,7 @@ cmd_notify_subscription_list() {
   done | anfs_table
 }
 
-cmd_notify_subscription_create() {
+cmd_subscription_create() {
   local endpoint="${CLI_OPT[endpoint]:-}" p256dh auth label="${CLI_OPT[label]:-}" dry=${CLI_OPT[dry-run]:-false}
   local host id dir f created verb=created pat g ok=false
   [[ $# -eq 0 ]] || cli_usage_err "subscription create takes no arguments: --endpoint, --p256dh, --auth"
@@ -442,7 +441,7 @@ cmd_notify_subscription_create() {
   anfs_result id "$id"
 }
 
-cmd_notify_subscription_remove() {
+cmd_subscription_remove() {
   local id="$1" dry=${CLI_OPT[dry-run]:-false} dir f l=""
   [[ "$id" =~ ^[0-9a-f]{12}$ ]] || cli_usage_err "a subscription's id is 12 hex digits (subscription list): $id"
   _anfs_nf_subs_dir; dir="$REPLY"
