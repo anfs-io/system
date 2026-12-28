@@ -228,6 +228,14 @@ each may take (kinds, states, tags) and their workflow.
 - Avoid: schema (JSON Schema's word), data config
 - See: [Keep your work in a document store](../guides/dsm.md)
 
+### Quire
+
+The name of anfs's standard document types: what an item, its fields, its workflow and its links to
+other records mean, whichever tool shows them and whichever document store keeps them.
+
+- Avoid: document model
+- See: [The document layers](../architecture/document-layers.md)
+
 ### item
 
 One piece of work in a document store, such as a plan, a bug, an idea or a task, in a file of its
@@ -246,6 +254,20 @@ What sort of work an item is: a plan, a bug, an idea or a task.
 Where a document is in its workflow, such as an item's draft, ready, done or dropped.
 
 - See: [Keep your work in a document store](../guides/dsm.md)
+
+### workflow
+
+A document type's workflow states and the moves allowed between them, each state in one of Quire's
+categories.
+
+- See: [Keep your work in a document store](../guides/dsm.md)
+
+### category
+
+One of the four groups Quire puts every workflow state in: open, active, done or dropped. The tools
+act on a state's category, never on its name.
+
+- See: [The document layers](../architecture/document-layers.md)
 
 ### alias
 

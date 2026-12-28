@@ -85,6 +85,53 @@ anfs-io/docs item anfs-860hm.)
   `anfs tool validate <package>` has the same scan as its `keeps` row. What grep cannot see (a path in
   a variable, one from another tool's JSON) is still a violation.
 
+## The document layers: client, tool, Quire, the store engine
+
+**A document store's records pass through four layers at run time, each calling only the one
+below, never around it and never up** (the person, 2026-12-28; anfs-io/docs item anfs-s38n0, the
+diagram: [docs/architecture/document-layers.md](docs/architecture/document-layers.md)):
+
+1. **client**: the person and agents at the CLI, the ui's plugins (through the toolkit API), agm
+   and anfsd. A tool's commands and their `--json` only: no file, no path, no field's meaning (a
+   workflow's states come from wim's commands; no constants of Quire's values, no id pattern of its
+   own).
+2. **tool**: wim for items and units; dsm's commands across the families (a client of each
+   family's tool, never its own parse of their files) and `dsm doc` for the plain document types;
+   rsm, vrm, cxm. It parses a request, checks a grant and applies Quire.
+3. **Quire**: anfs's standard document types, what records mean: the `quire` package, data and its
+   specification with no library (wim depends on it, dsm never does). The item's fields, kinds,
+   workflow states each in a category (`open`, `active`, `done`, `dropped`: a tool binds to the
+   category, never the name), the tags; rules as data, the computed ones (`after:`'s graph,
+   blocked, progress) in the tool that reads it, wim for items. A document store's overrides are
+   its `quire.yml`, read by wim, never by the store engine.
+4. **store engine**: dsm's record layer (`dsm record`, the index, commits, migrate) over git and
+   Markdown. It allocates and resolves every kind's ids (the scheme a document store's `store.yml`
+   setting; the pattern given out by its command, never copied), writes the front matter from the
+   values a tool hands it, and may check a value is declared (a plain enum check), never knowing
+   what a field means. A path, a file name or a key order never sits above it; a field's meaning
+   never in it.
+
+- **Two rules on two axes.** "Layering" above (layer marks; core never names stack) says which
+  package may depend on or name which, fixed when a package is written and checked by `ppm
+  validate` and `tests/layering.sh`. The document layers are a call rule inside one mark at run
+  time: dsm and wim are both `agents`. Neither implies the other; both hold.
+- **What "One tool keeps each kind" cannot see.** It stops a client or a sibling tool reading
+  wim's files. The store engine keeps those files by declaration (`store: dsm` in wim's
+  package.yml), so it passes `tests/ownership.sh` while it interprets them: the keeper of the bytes
+  is not the keeper of the meaning, and the engine names no field or place of a kind another tool
+  declares.
+- **New code assumes the layers now.** Today's breaks are debts, never a pattern (item anfs-s38n0's
+  section 3): the engine's second parse of items with the alias rule and what "active" is (dsm's
+  readers onto wim's commands: anfs-akuyt), wim's `write.sh` writing front matter as text
+  (anfs-o3ny7), the id grammar's two definitions and thirteen copies (anfs-9dfza), the ui's states,
+  priorities and file pattern (anfs-s8q3a), and the rest refactored together (anfs-89xei). Each
+  refactor measures its cost on main and on its branch, and reports both.
+- **Checked:** to come, a store-side ratchet beside `tests/ownership.sh` (anfs-tzel4), its
+  allow-list empty when it lands.
+- **Own, wrap, plug**: Quire and the store engine are owned; the engine meets editors by protocol
+  (git and Markdown). A task backend, were one ever reopened, would plug beneath Quire, a second
+  store engine under the same document types.
+
 ## A package calls what it declares
 
 **A package's executables and libraries call only the tools of the packages it declares in

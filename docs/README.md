@@ -27,6 +27,8 @@ why something works the way it does.
 - [What anfs owns, wraps and plugs](architecture/own-wrap-plug.md): whether you can bring your
   own password manager, agent, bus or container engine, and how anfs meets each piece of software
   it stands on.
+- [The document layers](architecture/document-layers.md): what to call when you build a page, a
+  script or a tool on your document store, and what each part knows of your records.
 - [Security](architecture/security.md): what your AI agents may and may not do on your machines,
   how far each safeguard holds, and what is not protected yet.
 
