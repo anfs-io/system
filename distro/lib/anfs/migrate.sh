@@ -464,7 +464,7 @@ _anfs_migrate_names() {
     mode=$(stat -f %Lp -- "$f" 2>/dev/null || stat -c %a -- "$f" 2>/dev/null) || mode=600
     e=()
     for x in "${sed[@]}"; do e+=(-e "$x"); done
-    if sed -E "${e[@]}" -- "$f" > "$tmp" && chmod "$mode" -- "$tmp" && mv -f -- "$tmp" "$f"; then
+    if sed -E "${e[@]}" -- "$f" > "$tmp" && chmod -- "$mode" "$tmp" && mv -f -- "$tmp" "$f"; then
       anfs_item "$(anfs_display "$f")" rewritten "$(IFS=';'; echo "${parts[*]}" | sed 's/;/; /g')"
     else
       rm -f -- "$tmp"; anfs_item "$(anfs_display "$f")" failed "could not rewrite it"; rc=1

@@ -118,6 +118,21 @@ old_host() {
   [ "$status" -eq 0 ]
 }
 
+@test "migrate: a local.env's old names rewritten, its mode kept (macOS's chmod takes -- before the mode)" {
+  old_host
+  mkdir -p "$HOME/.config/anfs/tools/y"
+  printf 'PCM_CACHE_HOME=/c\nOTHER=1\n' > "$HOME/.config/anfs/tools/y/y.local.env"
+  chmod 600 "$HOME/.config/anfs/tools/y/y.local.env"
+  run --separate-stderr "$ANFS" migrate -y </dev/null
+  [[ "$output" == *"y.local.env"*"rewritten"* ]]
+  [[ "$output" != *"could not rewrite"* ]]
+  grep -qx "ANFS_PCM_CACHE_HOME=/c" "$HOME/.config/anfs/tools/y/y.local.env"
+  grep -qx "OTHER=1" "$HOME/.config/anfs/tools/y/y.local.env"
+  [ "$(stat -f %Lp "$HOME/.config/anfs/tools/y/y.local.env" 2>/dev/null || stat -c %a "$HOME/.config/anfs/tools/y/y.local.env")" = 600 ]
+  ! ls "$HOME/.config/anfs/tools/y/"*.migrate.* 2>/dev/null
+  [ "$status" -eq 0 ]
+}
+
 @test "migrate again: nothing to move, nothing changed" {
   old_host
   run --separate-stderr "$ANFS" migrate -y </dev/null
