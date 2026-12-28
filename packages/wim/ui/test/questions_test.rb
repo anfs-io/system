@@ -68,6 +68,20 @@ class WimAnswerPanelTest < WimQuestionsBase
     assert_operator body.index('id="qa"'), :>, body.index("items-section")
   end
 
+  test "puts the item and its questions in two panes, each scrolling on its own (anfs-0326r)" do
+    get "/admin/items/anfs-skck"
+
+    article = body[/<article class="items-item pane-layout [^"]*"/]
+    refute_nil article, "the item is the ui-kit's .pane-layout"
+    main = body.index('class="items-main')
+    side = body.index('class="items-side')
+    # the layout's two children: the item (heading, ask, body), then the side panel (questions, properties)
+    assert_operator body.index("items-item-head"), :>, main
+    assert_operator body.index("items-section"), :<, side
+    assert_operator body.index('id="qa"'), :>, side
+    refute_has(body[side..], "lg:sticky")
+  end
+
   test "reads only, for a viewer who may not act" do
     ui.opts[:local_only] = false
     get "/admin/items/anfs-skck", {}, { "REMOTE_ADDR" => "192.168.1.20" }

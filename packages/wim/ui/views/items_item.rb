@@ -28,26 +28,30 @@ module Views
         return failure(@result) unless @result&.ok?
 
         @item = @result.rows
-        # The item is the selection (S, P, ⌘. act on it); not drawn as a selected row
-        article(class: "items-item", data: { **row_data(@item), item_page: "", keys_back: @back }) do
-          heading
-          needs
-          side = questions? ? "lg:grid-cols-[minmax(0,1fr)_22rem]" : "lg:grid-cols-[minmax(0,1fr)_17rem]"
-          div(class: "mt-4 grid gap-6 #{side}") do
-            div(class: "min-w-0 max-w-3xl") do
+        # The item is the selection (S, P, ⌘. act on it); not drawn as a selected row. On a wide
+        # desktop the item and its side panel are panes, each scrolling on its own (the ui-kit's
+        # .pane-layout, anfs-0326r); under that the page scrolls as one, the side panel (questions,
+        # then properties) under the heading and the ask, above the body.
+        side = questions? ? "lg:grid-cols-[minmax(0,1fr)_22rem]" : "lg:grid-cols-[minmax(0,1fr)_17rem]"
+        article(class: "items-item pane-layout grid gap-x-6 gap-y-4 #{side}",
+                data: { **row_data(@item), item_page: "", keys_back: @back }) do
+          div(class: "items-main min-w-0 max-lg:contents") do
+            div(class: "max-lg:order-first") do
+              heading
+              needs
+            end
+            div(class: "min-w-0 max-w-3xl lg:mt-4") do
               sections
               render Graph.new(result: @graph, id: @item.id, back: @back) if @graph
               render Documents.new(record: @item)
               render Refs.new(record: @item, back: @back)
               timeline
             end
-            # Beside the document: its questions (on a phone above it), then its properties
-            # (it stays in view as the body scrolls, unless questions make it long)
-            div(class: "items-side flex min-w-0 flex-col gap-4 max-lg:order-first lg:self-start " \
-                       "#{"lg:sticky lg:top-16" unless questions?}") do
-              render Answers.new(result: @questions, id: @item.id, may_act: @may_act) if @questions
-              aside(class: "items-properties hidden lg:block", aria_label: "Properties") { properties }
-            end
+          end
+          # Beside the document: its questions, then its properties
+          div(class: "items-side flex min-w-0 flex-col gap-4 *:shrink-0 max-lg:order-first") do
+            render Answers.new(result: @questions, id: @item.id, may_act: @may_act) if @questions
+            aside(class: "items-properties hidden lg:block", aria_label: "Properties") { properties }
           end
         end
       end

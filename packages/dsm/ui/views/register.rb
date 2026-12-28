@@ -166,19 +166,23 @@ module Views
         return failure(@result) unless @result&.ok?
 
         @notice = @result.rows
-        article(class: "register-notice", data: { id: @notice["id"], state: @notice["state"] }) do
-          heading
-          side = answers? ? "lg:grid-cols-[minmax(0,1fr)_22rem]" : "lg:grid-cols-[minmax(0,1fr)_17rem]"
-          div(class: "mt-4 grid gap-6 #{side}") do
-            div(class: "min-w-0 max-w-3xl") do
+        # On a wide desktop the notice and its side panel are panes, each scrolling on its own (the
+        # ui-kit's .pane-layout, anfs-0326r); under that the page scrolls as one, the side panel
+        # under the heading, above the notice's text
+        side = answers? ? "lg:grid-cols-[minmax(0,1fr)_22rem]" : "lg:grid-cols-[minmax(0,1fr)_17rem]"
+        article(class: "register-notice pane-layout grid gap-x-6 gap-y-4 #{side}",
+                data: { id: @notice["id"], state: @notice["state"] }) do
+          div(class: "register-main min-w-0 max-lg:contents") do
+            div(class: "max-lg:order-first") { heading }
+            div(class: "min-w-0 max-w-3xl lg:mt-4") do
               div(class: "register-summary") { render Views::Markdown.new(@notice["summary"].to_s) }
               raci
               uptake
             end
-            div(class: "items-side flex min-w-0 flex-col gap-4 max-lg:order-first lg:self-start") do
-              panel if answers?
-              aside(class: "items-properties", aria_label: "Properties") { properties }
-            end
+          end
+          div(class: "items-side flex min-w-0 flex-col gap-4 *:shrink-0 max-lg:order-first") do
+            panel if answers?
+            aside(class: "items-properties", aria_label: "Properties") { properties }
           end
         end
       end
