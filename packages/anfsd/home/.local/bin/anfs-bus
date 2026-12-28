@@ -432,7 +432,16 @@ _bus_spend() {
 _bus_status_dispatch() {
   local json loaded disabled off invalid unavail missing why working=0 queued=0 held=0 st f h bin v
   if ! anfs_bus_anfsd_bin; then _bus_row dispatch fail "no anfsd to read the routes"; return; fi
-  if ! json=$("$REPLY" routes --json 2>/dev/null); then _bus_row dispatch fail "anfsd routes failed (agm route list)"; return; fi
+  local errf
+  errf=$(mktemp "${TMPDIR:-/tmp}/anfs-bus.XXXXXX") || errf=/dev/null
+  if ! json=$("$REPLY" routes --json 2>"$errf"); then
+    # wsm's projection missing (anfs-1e99h Q13): no space loads; anfsd's last line says why
+    why=$(grep -v '^$' "$errf" 2>/dev/null | tail -n 1) || why=""
+    [[ "$errf" == /dev/null ]] || rm -f -- "$errf"
+    _bus_row dispatch fail "anfsd routes failed${why:+: ${why#anfsd: }} (agm route list)"
+    return
+  fi
+  [[ "$errf" == /dev/null ]] || rm -f -- "$errf"
   # missing (anfs-1e99h Q13): a space whose projection (agm's: routes.<host>.<id>) is not on the
   # bus, none of its routes loaded
   read -r loaded disabled off invalid unavail missing < <(yq -p json -oy -r '[([.[] | select(.status == "ok" or .status == "unenforced" or .status == "partial")] | length),
@@ -457,7 +466,7 @@ _bus_status_dispatch() {
   (( invalid + missing == 0 )) || st=fail
   _bus_projections_said; local proj="$REPLY"
   _bus_spend
-  _bus_row dispatch "$st" "$loaded routes loaded, $disabled disabled, $( (( off == 0 )) || echo "$off off (anfsd.dispatcher: none), ")$( (( unavail == 0 )) || echo "$unavail unavailable here ($why), ")$( (( missing == 0 )) || echo "$missing spaces' projections missing (agm route apply), ")$invalid invalid$( (( invalid + unavail + missing == 0 )) || echo ' (agm route list)'); $working working, $queued queued, $held held${REPLY:+; $REPLY}${proj:+; $proj}"
+  _bus_row dispatch "$st" "$loaded routes loaded, $disabled disabled, $( (( off == 0 )) || echo "$off off (anfsd.dispatcher: none), ")$( (( unavail == 0 )) || echo "$unavail unavailable here ($why), ")$( (( missing == 0 )) || echo "$missing spaces' projections missing (anfs bus reload), ")$invalid invalid$( (( invalid + unavail + missing == 0 )) || echo ' (agm route list)'); $working working, $queued queued, $held held${REPLY:+; $REPLY}${proj:+; $proj}"
   # the pause, as anfsd last read the bus (anfs-1e99h: dispatch.pause in the owners' buckets; it
   # fails closed): dispatch.json's paused, why no run may start
   local p=""
@@ -542,7 +551,8 @@ _bus_status_notify() {
   esac
 }
 
-# The projections on the bus (anfs-1e99h Q5, Q13) into REPLY, for the dispatch row: how many of
+# The projections on the bus (anfs-1e99h Q5, Q6, Q13) into REPLY, for the dispatch row: how many
+# spaces wsm's list names (spaces.<host> in wsm's bucket, wsm projection apply) and how many of
 # agm's (routes.<host>.<space id> in agm's bucket, agm route apply) this host has. Said, never a
 # failure: anfsd's routes say which space's is missing (failing closed)
 _bus_projections_said() {
@@ -552,16 +562,27 @@ _bus_projections_said() {
   declare -F anfs_kv_keys >/dev/null || source "$(anfs_lib_dir anfs.d/nats)/kv.sh"
   declare -F anfs_event_host >/dev/null || source "$ANFS_LIB_DIR/events.sh"
   anfs_event_host; host="$REPLY"
+  local said="" w
+  # wsm's (anfs-1e99h Q6): the list of this host's spaces
+  rc=0
+  anfs_kv_get anfsd wsm "spaces.$host" || rc=$?
+  case "$rc" in
+    0) w=$(yq -p json -oy -r '.spaces | length' <<< "$REPLY" 2>/dev/null) || w="?"
+       said="wsm's projection of $w space$([[ "$w" == 1 ]] || echo s)" ;;
+    1) said="no projection of the spaces on the bus (wsm projection apply)" ;;
+    *) REPLY="the projections not read: $ANFS_KV_ERR"; return 0 ;;
+  esac
+  rc=0
   anfs_kv_keys anfsd agm || rc=$?
   case "$rc" in
     0) ;;
-    1) REPLY="no projections on the bus (agm route apply)"; return 0 ;;
+    1) REPLY="$said; no routes on the bus (agm route apply)"; return 0 ;;
     *) REPLY="the projections not read: $ANFS_KV_ERR"; return 0 ;;
   esac
   for k in "${ANFS_KV_KEYS[@]}"; do [[ "$k" != "routes.$host".* ]] || n=$((n + 1)); done
-  if (( n == 0 )); then REPLY="no projections on the bus for $host (agm route apply)"
-  elif (( n == 1 )); then REPLY="1 space's routes on the bus (agm's projection)"
-  else REPLY="$n spaces' routes on the bus (agm's projections)"
+  if (( n == 0 )); then REPLY="$said; no routes on the bus for $host (agm route apply)"
+  elif (( n == 1 )); then REPLY="$said; 1 space's routes on the bus (agm's projection)"
+  else REPLY="$said; $n spaces' routes on the bus (agm's projections)"
   fi
 }
 
@@ -831,7 +852,7 @@ cmd_reload() {
     *) cli_usage_err "reload: anfsd or nats, not '$1'" ;;
   esac
   _bus_need anfsd
-  _bus_plan "Would reload anfsd" projections run "the packages' projections published again (meta.projection: agm route apply)" \
+  _bus_plan "Would reload anfsd" projections run "the packages' projections published again (meta.projection: wsm projection apply, agm route apply)" \
     anfsd run "SIGHUP: it reads the routes again"
   _bus_projections
   anfs_service_kill ANFS_BUS_SVC_ANFSD HUP || anfs_die "anfsd is not running (anfs bus up anfsd)"

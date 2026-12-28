@@ -60,10 +60,12 @@ if [[ "$2" == restart && -f "$f.running" ]]; then mv "$f.running" "$f"; fi
 exit 0
 STUB
   printf '#!/bin/sh\necho "journalctl $*"\n' > "$T/bin/journalctl"
-  # the nats CLI kv.sh runs (anfs-1e99h Q5): kv ls agm answers $STUB/kv-agm (one projection of
-  # this host's, testhost, by default), no file is no bucket; never this machine's NATS
+  # the nats CLI kv.sh runs (anfs-1e99h Q5, Q6): kv ls agm answers $STUB/kv-agm (one projection of
+  # this host's, testhost, by default), kv get wsm spaces.testhost $STUB/kv-wsm-spaces (wsm's list
+  # of one space), no file is no bucket; never this machine's NATS
   export ANFS_HOST=testhost
   printf 'routes.testhost.abcde23456\nrouts.other\nroutes.hostb.zzzzz23456\n' > "$STUB/kv-agm"
+  printf '{"host":"testhost","spaces":[{"space":"anfs-dev","id":"abcde23456"}]}\n' > "$STUB/kv-wsm-spaces"
   cat > "$T/bin/nats" <<'STUB'
 #!/usr/bin/env bash
 echo "nats $*" >> "$STUB/nats.log"
@@ -71,6 +73,10 @@ args=" $* "
 if [[ "$args" == *" kv ls agm "* ]]; then
   [[ -f "$STUB/kv-agm" ]] || { echo "nats: error: unable to load bucket: nats: bucket not found" >&2; exit 1; }
   cat "$STUB/kv-agm"; exit 0
+fi
+if [[ "$args" == *" kv get wsm spaces.testhost "* ]]; then
+  [[ -f "$STUB/kv-wsm-spaces" ]] || { echo "nats: error: nats: bucket not found" >&2; exit 1; }
+  cat "$STUB/kv-wsm-spaces"; exit 0
 fi
 echo "nats: error: not stubbed: $*" >&2
 exit 1
@@ -107,9 +113,10 @@ installed() {
   fi
 }
 
-# A fake anfsd: its version, and `routes --json` from $STUB/rules.json ([] when none)
+# A fake anfsd: its version, and `routes --json` from $STUB/rules.json ([] when none; with
+# $STUB/routes.err, that on stderr and exit 1)
 fake_anfsd() {
-  printf '#!/bin/sh\ncase "$1" in routes) cat "$STUB/rules.json" 2>/dev/null || echo "[]" ;; *) echo %s ;; esac\n' "$2" > "$1"
+  printf '#!/bin/sh\ncase "$1" in routes) if [ -f "$STUB/routes.err" ]; then cat "$STUB/routes.err" >&2; exit 1; fi; cat "$STUB/rules.json" 2>/dev/null || echo "[]" ;; *) echo %s ;; esac\n' "$2" > "$1"
   chmod +x "$1"
 }
 
@@ -160,7 +167,7 @@ spool() {
   [ "${lines[2]}" = "anfsd	ok	pid $p, v0.1.0 (release)" ]
   [ "${lines[3]}" = "shipper	ok	nothing to ship" ]
   [ "${lines[4]}" = "recorder	ok	consumer anfsd-recorder: 3 pending, 1 awaiting ack (direct publishes into <scope>/<YYYY-MM>.bus.jsonl)" ]
-  [ "${lines[5]}" = "dispatch	ok	0 routes loaded, 0 disabled, 0 invalid; 0 working, 0 queued, 0 held; 1 space's routes on the bus (agm's projection)" ]
+  [ "${lines[5]}" = "dispatch	ok	0 routes loaded, 0 disabled, 0 invalid; 0 working, 0 queued, 0 held; wsm's projection of 1 space; 1 space's routes on the bus (agm's projection)" ]
   [ "${lines[6]}" = "podman	ok	connected since 2026-10-23T18:00:00Z: container.* and pod.* into the machine scope" ]
   [ "${lines[7]}" = "notify	ok	terminal-notifier, 3 sent today" ]
   [ "${lines[8]}" = "inbox	ok	0 waiting" ]
@@ -192,7 +199,7 @@ JSON
   chmod +x "$T/bin/acme-agent" "$T/bin/agy"
   ANFS_SERVICE_OS=macos bus status
   [ "$status" -eq 1 ]
-  [ "${lines[5]}" = "dispatch	fail	2 routes loaded, 1 disabled, 1 off (anfsd.dispatcher: none), 1 invalid (agm route list); 1 working, 2 queued, 2 held; 1 space's routes on the bus (agm's projection)" ]
+  [ "${lines[5]}" = "dispatch	fail	2 routes loaded, 1 disabled, 1 off (anfsd.dispatcher: none), 1 invalid (agm route list); 1 working, 2 queued, 2 held; wsm's projection of 1 space; 1 space's routes on the bus (agm's projection)" ]
   [ "${lines[6]}" = "harness acme-agent	ok	$T/bin/acme-agent, 2.1.296 (Acme Agent)" ]
   [ "${lines[7]}" = "harness widget-agent	fail	widget-agent is not on PATH (a rule uses it)" ]
   [ "${lines[8]}" = "harness antigravity	ok	$T/bin/agy, version not asked: agy --version hangs" ]
@@ -214,9 +221,25 @@ JSON
   printf '{"day_usd":0,"reserved_usd":0,"ceiling_usd":0,"paused":"since 2026-12-17T01:00:00Z by anfsd: breaker: 3 runs failed in a row","at":"2026-12-17T01:00:00Z"}\n' > "$AS/dispatch.json"
   ANFS_SERVICE_OS=macos bus status
   [ "$status" -eq 1 ]
-  [ "${lines[5]}" = "dispatch	unavailable	0 routes loaded, 0 disabled, 2 unavailable here (job: needs agm job (ppm install anfs/agm)), 0 invalid (agm route list); 0 working, 0 queued, 0 held; 0.00 USD spent in 24 h (no ceiling); 1 space's routes on the bus (agm's projection)" ]
+  [ "${lines[5]}" = "dispatch	unavailable	0 routes loaded, 0 disabled, 2 unavailable here (job: needs agm job (ppm install anfs/agm)), 0 invalid (agm route list); 0 working, 0 queued, 0 held; 0.00 USD spent in 24 h (no ceiling); wsm's projection of 1 space; 1 space's routes on the bus (agm's projection)" ]
   [ "${lines[6]}" = "pause	paused	since 2026-12-17T01:00:00Z by anfsd: breaker: 3 runs failed in a row (agm dispatch resume)" ]
   [ "${lines[7]}" = "harness acme-agent	ok	$T/bin/acme-agent, 2.1.296 (Acme Agent)" ]
+}
+
+@test "status: wsm's projection missing: anfsd loads no space, the dispatch row says why; the projections said as the bus has them (anfs-1e99h Q6, Q13)" {
+  installed
+  nats_up
+  echo "anfsd: wsm's projection of the spaces is not on the bus (spaces.testhost): no space loads until wsm publishes it (anfs bus reload)" > "$STUB/routes.err"
+  ANFS_SERVICE_OS=macos bus status dispatch
+  [ "$status" -eq 1 ]
+  [ "$output" = "dispatch	fail	anfsd routes failed: wsm's projection of the spaces is not on the bus (spaces.testhost): no space loads until wsm publishes it (anfs bus reload) (agm route list)" ]
+  rm "$STUB/routes.err" "$STUB/kv-wsm-spaces" "$STUB/kv-agm"
+  ANFS_SERVICE_OS=macos bus status dispatch
+  [[ "$output" == *"; no projection of the spaces on the bus (wsm projection apply); no routes on the bus (agm route apply)" ]]
+  printf '{"host":"testhost","spaces":[{"space":"a","id":"aaaaa23456"},{"space":"b","id":"bbbbb23456"}]}\n' > "$STUB/kv-wsm-spaces"
+  printf 'routes.hostb.zzzzz23456\n' > "$STUB/kv-agm"
+  ANFS_SERVICE_OS=macos bus status dispatch
+  [[ "$output" == *"; wsm's projection of 2 spaces; no routes on the bus for testhost (agm route apply)" ]]
 }
 
 @test "status: the dispatch row says the 24 h spend (the runs' cost_usd) against anfsd's ceiling and what working runs hold (anfs-f03d)" {
@@ -235,17 +258,17 @@ JSON
   printf '{"state":"working","started":"%s"}\n' "$now" > "$AS/runs/r-4/run.json"
   # no dispatch.json (an anfsd before v0.8.0): the spend alone, said so
   ANFS_SERVICE_OS=macos bus status
-  [ "${lines[5]}" = "dispatch	ok	1 routes loaded, 0 disabled, 0 invalid; 1 working, 0 queued, 0 held; 0.59 USD spent in 24 h (no dispatch.json: an anfsd before v0.8.0); 1 space's routes on the bus (agm's projection)" ]
+  [ "${lines[5]}" = "dispatch	ok	1 routes loaded, 0 disabled, 0 invalid; 1 working, 0 queued, 0 held; 0.59 USD spent in 24 h (no dispatch.json: an anfsd before v0.8.0); wsm's projection of 1 space; 1 space's routes on the bus (agm's projection)" ]
   printf '{"day_usd":0.593,"reserved_usd":2,"ceiling_usd":20,"at":"%s"}\n' "$now" > "$AS/dispatch.json"
   ANFS_SERVICE_OS=macos bus status
-  [ "${lines[5]}" = "dispatch	ok	1 routes loaded, 0 disabled, 0 invalid; 1 working, 0 queued, 0 held; 0.59 of 20.00 USD spent in 24 h, 2.00 held by working runs; 1 space's routes on the bus (agm's projection)" ]
+  [ "${lines[5]}" = "dispatch	ok	1 routes loaded, 0 disabled, 0 invalid; 1 working, 0 queued, 0 held; 0.59 of 20.00 USD spent in 24 h, 2.00 held by working runs; wsm's projection of 1 space; 1 space's routes on the bus (agm's projection)" ]
   printf '{"day_usd":0,"reserved_usd":0,"ceiling_usd":0,"at":"%s"}\n' "$now" > "$AS/dispatch.json"
   ANFS_SERVICE_OS=macos bus status
-  [ "${lines[5]}" = "dispatch	ok	1 routes loaded, 0 disabled, 0 invalid; 1 working, 0 queued, 0 held; 0.59 USD spent in 24 h (no ceiling); 1 space's routes on the bus (agm's projection)" ]
+  [ "${lines[5]}" = "dispatch	ok	1 routes loaded, 0 disabled, 0 invalid; 1 working, 0 queued, 0 held; 0.59 USD spent in 24 h (no ceiling); wsm's projection of 1 space; 1 space's routes on the bus (agm's projection)" ]
   # nothing spent and no file: the row as before
   rm -rf "$AS/runs" "$AS/dispatch.json"
   ANFS_SERVICE_OS=macos bus status
-  [ "${lines[5]}" = "dispatch	ok	1 routes loaded, 0 disabled, 0 invalid; 0 working, 0 queued, 0 held; 1 space's routes on the bus (agm's projection)" ]
+  [ "${lines[5]}" = "dispatch	ok	1 routes loaded, 0 disabled, 0 invalid; 0 working, 0 queued, 0 held; wsm's projection of 1 space; 1 space's routes on the bus (agm's projection)" ]
 }
 
 @test "status: NATS down and anfsd stopped: each says so, exit 1; nothing installed says how" {

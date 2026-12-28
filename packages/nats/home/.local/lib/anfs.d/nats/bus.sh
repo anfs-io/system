@@ -13,7 +13,7 @@
 #            and its consumers), admin (the person's CLI: anfs bus nats), reader (subscribes to
 #            anfs.>, reads ANFS and keeps its own consumers; never publishes anfs.>: 03 hands it to
 #            the ui; it reads the KV buckets too), an owner per KV bucket (ANFS_BUS_KV_OWNERS:
-#            agm, ppm; anfs-1e99h): it writes its own bucket only (KV_<owner>, $KV.<owner>.>),
+#            agm, ppm, wsm; anfs-1e99h): it writes its own bucket only (KV_<owner>, $KV.<owner>.>),
 #            reads every bucket and watches them (kv.sh, the tools' client), and a publisher
 #            per layer in ANFS_BUS_LAYERS (nats.env: cnfs, lgat), named
 #            after its namespace: it publishes its layer's subjects only, anfs.*.<layer>.> (never
@@ -60,9 +60,10 @@
 
 ANFS_BUS_NATS_USERS="anfsd admin reader"
 # The owners of a KV bucket each (anfs-1e99h: current state, one bucket per owner, named after it):
-# agm (its pause, its agents' declarations), ppm (the packages' handlers, published at install and
-# remove). A user each, named after it: its own bucket written, every bucket read (kv.sh)
-ANFS_BUS_KV_OWNERS="agm ppm"
+# agm (its pause, its projection of the spaces' coordinators and routes), ppm (the packages'
+# handlers, published at install and remove), wsm (its projection of the installed spaces,
+# anfs-1e99h Q6). A user each, named after it: its own bucket written, every bucket read (kv.sh)
+ANFS_BUS_KV_OWNERS="agm ppm wsm"
 # A leaf's recorder's consumer on a hub it joined, for one space (anfsd's recorder.SpaceConsumer)
 anfs_bus_space_consumer() { REPLY="anfsd-recorder-$1-$2"; }
 

@@ -2,7 +2,7 @@
 # anfs: the bus's current state, for the tools (anfs-1e99h). Events are on the stream ANFS, which
 # keeps 90 days and 1 GiB and discards the oldest; what holds until it changes (dispatch's pause,
 # an agent's declaration, a package's handlers) is a key in its owner's KV bucket, one bucket per
-# owner, named after it (bus.sh's ANFS_BUS_KV_OWNERS: agm, ppm; anfsd keeps its own). An owner
+# owner, named after it (bus.sh's ANFS_BUS_KV_OWNERS: agm, ppm, wsm; anfsd keeps its own). An owner
 # writes its own bucket only and reads every one; anfsd watches them all. anfs/nats's,
 # ~/.local/lib/anfs.d/nats/ (one link): a tool that keeps state there depends on anfs/nats.
 #

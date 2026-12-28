@@ -93,11 +93,14 @@ EX_NOTFOUND=1 EX_AMBIGUOUS=2 EX_USAGE=64 EX_UNAVAIL=69 EX_EXISTS=73
 # Events (lib/anfs/callbacks.sh): the spaces this run installed that were not installed before,
 # and the ones it removed, as ids (<org>/<path>; <org> for its default source's root space).
 # _wsm_callback_invoke tells whoever registered with wsm (space.removed, then space.installed), once,
-# when the command is over; wsm does not know who that is.
+# when the command is over; wsm does not know who that is. Its own projection on the bus is
+# published again first (_wsm_projection_changed).
 WSM_EV_INSTALLED=() WSM_EV_REMOVED=()
 _wsm_callback_invoke() {
   local -a installed=("${WSM_EV_INSTALLED[@]}") removed=("${WSM_EV_REMOVED[@]}")
   WSM_EV_INSTALLED=() WSM_EV_REMOVED=()
+  # wsm's projection first (anfs-1e99h Q6): the callbacks' readers (agm's) find the spaces on the bus
+  [[ ${#removed[@]} -eq 0 && ${#installed[@]} -eq 0 ]] || _wsm_projection_changed
   [[ ${#removed[@]} -eq 0 ]] || anfs_callback_invoke wsm space.removed "${removed[@]}"
   [[ ${#installed[@]} -eq 0 ]] || anfs_callback_invoke wsm space.installed "${installed[@]}"
 }
@@ -391,6 +394,24 @@ overrides on top, agm guard show; anfsd: anfsd.approvals, from here). --space
 SPACES: those spaces' in place of the active space (all: every space)" --arg "[spec]" \
   --example "wsm policy ls anfs/" --example "wsm policy ls anfs/marketing --json" \
   --table "SPACE:space FIELD:field VALUE:value FROM:from DECLARED:declared BY:by :id"
+cli_group projection "The installed spaces on the bus: what anfsd reads of them
+
+A projection (anfs-1e99h Q6, Q13) is what another tool reads of a file that
+stays the truth, published on the bus by the file's owner: wsm's is the
+installed spaces, their blocks and the policies merged down them, which anfsd
+reads instead of calling wsm"
+cli_cmd "projection apply" "Publish the installed spaces on the bus
+
+Make the bus hold what the installed spaces' files declare: wsm's projection
+of them in wsm's KV bucket, each space's row of wsm ls --json --space all
+(its blocks as sections) with its rows of wsm policy ls --json, the key
+space.<host>.<space id>, and the list of them, spaces.<host>. A row each:
+published (new or changed), kept (as it is) or removed (no longer
+installed). Without the list anfsd loads no space. Run when wsm installs or
+removes a space, by anfs bus up, restart and reload, and every 5 minutes
+(anfsd's clock: an edit or a pull); 69 without the bus. -n prints the plan" \
+  --opt "-n --dry-run: Print the plan: each key it would publish or remove; change nothing" --changes \
+  --example "wsm projection apply -n"
 anfs_move_cli space spec
 anfs_config_declare
 cli_standard
@@ -7281,6 +7302,138 @@ cmd___migrate() {
     anfs_migrate_rmdir "$old" || anfs_warn "$(_display "$old") still holds something no organisation's: look at it"
   fi
   return "$rc"
+}
+
+# --- The projection: the installed spaces on the bus (anfs-1e99h Q6, Q13) ------------------------
+
+# The bus's state library, anfs/nats's (the bus is optional for wsm: anfs-1e99h Q12): 69 without it
+_wsm_kv() {
+  declare -F anfs_kv_get >/dev/null && return 0
+  local lib
+  lib="$(anfs_lib_dir anfs.d/nats)/kv.sh"
+  [[ -f "$lib" ]] || anfs_fail_next 69 "ppm install anfs/nats" "no ${lib/#$HOME/\~}: the bus (anfs/nats) is not installed here"
+  # shellcheck source=/dev/null
+  source "$lib"
+}
+
+# A value as it is compared with the bus's: without its time
+_wsm_proj_same() { yq -p json -o json -I0 'del(.published)' <<< "$1" 2>/dev/null || true; }
+
+# _wsm_proj_put <key> <value> <label> <change>: a row, done or failed
+_wsm_proj_put() {
+  if anfs_kv_put wsm "$1" "$2"; then
+    anfs_change "$3" "$4" done "published ($1)"
+    return 0
+  fi
+  anfs_change "$3" "$4" failed "$1: $ANFS_KV_ERR"
+  return 1
+}
+
+cmd_projection_apply() {
+  local host now rows pol k rc sp id value same old n=0 kept=0 gone=0 failed=0 i
+  local -A want=()
+  _wsm_kv
+  anfs_event_host; host="$REPLY"
+  [[ -n "$host" ]] || anfs_fail 69 "no host name to key the projection by (ANFS_HOST)"
+  # the bus asked once before anything is planned: 69 when it cannot be (nothing written)
+  rc=0
+  anfs_kv_keys wsm wsm || rc=$?
+  (( rc != 2 )) || anfs_fail_next 69 "anfs bus status" "the bus cannot be asked: $ANFS_KV_ERR"
+  local -a have=("${ANFS_KV_KEYS[@]}")
+  rows=$(ANFS_LOG=off ANFS_EVENT_LOG=off "$0" ls --json --space all </dev/null) ||
+    anfs_fail_next 69 "wsm ls" "the installed spaces cannot be listed (wsm ls --json failed)"
+  pol=$(ANFS_LOG=off ANFS_EVENT_LOG=off "$0" policy ls --json --space all </dev/null) ||
+    anfs_fail_next 69 "wsm policy ls" "the policies cannot be listed (wsm policy ls --json failed)"
+  now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  # each space anfsd loads (an id and a dir; not invalid, not in the source): its row's fields and
+  # its policies, one a line (space, id, value)
+  local -a pub=() list=()
+  while IFS=$'\t' read -r sp id value; do
+    [[ -n "$id" ]] || continue
+    k="space.$host.$id"
+    want[$k]=1
+    list+=("$sp" "$id")
+    same=$(_wsm_proj_same "$value")
+    rc=0
+    anfs_kv_get wsm wsm "$k" || rc=$?
+    (( rc != 2 )) || anfs_fail_next 69 "anfs bus status" "the bus cannot be asked: $ANFS_KV_ERR"
+    old=""
+    (( rc != 0 )) || old=$(_wsm_proj_same "$REPLY")
+    if [[ -n "$old" && "$old" == "$same" ]]; then
+      anfs_change "$sp" keep done "as it is ($k)"
+      kept=$((kept + 1))
+      continue
+    fi
+    local change=create
+    (( rc != 0 )) || change=update
+    anfs_change "$sp" "$change" plan "$k"
+    pub+=("$sp" "$k" "$value" "$change")
+  done < <(H="$host" T="$now" TAB=$'\t' yq ea -p json -oy -r '
+      select(fi == 1) as $pol | select(fi == 0) | .[]
+      | select((.id // "") != "" and (.dir // "") != "" and .status != "invalid" and .status != "not in the source")
+      | . as $r
+      | (.space // "") + strenv(TAB) + (.id | tostring) + strenv(TAB)
+        + ({"space": .space, "id": .id, "host": strenv(H), "published": strenv(T), "dir": .dir,
+            "status": (.status // null), "file": (.file // null), "sections": (.sections // {}),
+            "policies": [$pol[] | select(.id == $r.id)]} | to_json(0))' \
+      <(printf '%s\n' "$rows") <(printf '%s\n' "$pol"))
+  # the list: the spaces' paths and ids, in the order wsm lists them
+  local listv=""
+  for (( i = 0; i < ${#list[@]}; i += 2 )); do
+    listv+="${listv:+,}$(S="${list[i]}" I="${list[i+1]}" yq -n -o json -I0 '{"space": strenv(S), "id": strenv(I)}')"
+  done
+  listv=$(H="$host" T="$now" yq -p json -o json -I0 '{"host": strenv(H), "published": strenv(T), "spaces": .}' <<< "[$listv]")
+  k="spaces.$host"
+  rc=0
+  anfs_kv_get wsm wsm "$k" || rc=$?
+  (( rc != 2 )) || anfs_fail_next 69 "anfs bus status" "the bus cannot be asked: $ANFS_KV_ERR"
+  local listch=create lsame=""
+  if (( rc == 0 )); then
+    listch=update
+    [[ "$(_wsm_proj_same "$REPLY")" != "$(_wsm_proj_same "$listv")" ]] || lsame=1
+  fi
+  if [[ -n "$lsame" ]]; then anfs_change "the list" keep done "as it is ($k: $(( ${#list[@]} / 2 )) spaces)"
+  else anfs_change "the list" "$listch" plan "$k: $(( ${#list[@]} / 2 )) spaces"
+  fi
+  local -a del=()
+  for k in "${have[@]}"; do
+    [[ "$k" == "space.$host".* && -z "${want[$k]:-}" ]] || continue
+    anfs_change "${k#"space.$host".}" remove plan "$k (the space is not installed)"
+    del+=("$k")
+  done
+  anfs_changes_plan "Would publish $(( ${#pub[@]} / 4 ))${lsame:+ and keep the list}${lsame:- and the list}, and remove ${#del[@]} of wsm's projections ($kept as they are)"
+  # the spaces' keys first, then the list (anfsd reads a space only once the list names it), then
+  # what is no longer listed
+  for (( i = 0; i < ${#pub[@]}; i += 4 )); do
+    if _wsm_proj_put "${pub[i+1]}" "${pub[i+2]}" "${pub[i]}" "${pub[i+3]}"; then n=$((n + 1)); else failed=$((failed + 1)); fi
+  done
+  if [[ -z "$lsame" ]]; then
+    _wsm_proj_put "spaces.$host" "$listv" "the list" "$listch" || failed=$((failed + 1))
+  fi
+  for k in "${del[@]}"; do
+    if anfs_kv_del wsm "$k"; then
+      anfs_change "${k#"space.$host".}" remove done "$k"
+      gone=$((gone + 1))
+    else
+      anfs_change "${k#"space.$host".}" remove failed "$k: $ANFS_KV_ERR"
+      failed=$((failed + 1))
+    fi
+  done
+  anfs_changes_end "Published $n, removed $gone of wsm's projections ($kept as they are)" "anfs bus route list"
+  (( failed == 0 )) || return 1
+}
+
+# After a run that installed or removed spaces (_wsm_callback_invoke): the projection published
+# again, quietly; a warning, never a failure, when the bus cannot take it (the next anfs bus reload
+# or anfsd's clock publishes it); nothing without the bus (69)
+_wsm_projection_changed() {
+  local out rc=0
+  out=$(export ANFS_LOG=off ANFS_DRY_RUN=false; cmd_projection_apply </dev/null 2>&1) || rc=$?
+  case "$rc" in
+    0|69) ;;
+    *) anfs_warn "wsm: the spaces not published to the bus (wsm projection apply: $rc): ${out##*$'\n'}" ;;
+  esac
+  return 0
 }
 
 # --- Dispatch -----------------------------------------------------------------------------

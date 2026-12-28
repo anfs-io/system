@@ -28,9 +28,19 @@ meta:
     - {name: space-skills, class: state, noun: skill}
     - {name: space-mcp, class: state, noun: mcp}
     - {name: policies, class: state, noun: policy}
+    - {name: space-projections, class: state, noun: projection}
     - {name: space-events, class: state, noun: event}
   # keeps: what only it reads and writes (core AGENTS.md, "One tool keeps each kind")
   keeps: {state: [wsm]}
   # anfs migrate's step (lib/anfs/migrate.sh; anfs-384f5): the spaces from the one old root to each
   # organisation's spaces/, first (a job's worktrees of a clone in a space follow, agm's)
   migrate: {order: 10, run: [wsm, __migrate]}
+  # its projection on the bus (anfs-1e99h Q6, Q13): the installed spaces, their blocks and the
+  # policies merged down them, which anfsd reads instead of calling wsm; published in full by this
+  # command, which anfs bus up, restart and reload and anfs/nats's install run
+  # (anfs_bus_projections_publish), and wsm itself when it installs or removes a space. The bus is
+  # optional (Q12): 69 without it
+  projection: {run: [wsm, projection, apply]}
+  # anfsd's clock (meta.schedule, anfs-9h15d): an edit or a pull of a space.yml is published within
+  # 5 minutes
+  schedule: {name: spaces, every: 5m, run: [wsm, projection, apply], timeout: 2m}

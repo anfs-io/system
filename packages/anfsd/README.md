@@ -5,7 +5,8 @@ rules and pause are agm's: `agm session ls --headless`, `agm route ls`, `agm dis
 are messages, answered with `agm message`). anfsd ships every line of the event log (`~/.local/state/anfs/events/`) to the NATS stream
 `ANFS`, exactly once per event id; runs the dispatch routes of the installed spaces (`agm.routes` in
 `space.yml`, each `on:` an event and `wake: coordinator`, read from agm's projection on the bus,
-`agm route apply`; the old `dispatch:` is refused: `wsm migrate` rewrites it; a wake route in
+`agm route apply`, the spaces themselves from wsm's, `wsm projection apply`: anfsd calls no wsm;
+the old `dispatch:` is refused: `wsm migrate` rewrites it; a wake route in
 `anfsd.routes` is invalid: it is agm's), each run a headless run of the space's coordinator with the rule's prompt (`agm.coordinator`'s model, budget and tools, a rule's `model:` and `budget_usd:` over them) in its own job, supervised, and lands what a run committed as
 the person approves each step (`land:`, `anfsd.approvals`; `agm message answer`); and follows `podman events`, writing what containers and
 pods do as `container.*` and `pod.*` events in the machine scope; and records what other layers
@@ -23,7 +24,7 @@ anfs bus status                     # nats, jetstream, anfsd, the shipper's lag,
                                     # (inbox: what waits on you, counted through anfsd's library: agm message ls --to person)
 anfs bus logs anfsd -f
 anfs bus restart anfsd
-anfs bus reload                     # the projections published again (agm route apply), then SIGHUP
+anfs bus reload                     # the projections published again (wsm projection apply, agm route apply), then SIGHUP
 anfs bus route list                 # the notify routes (anfsd.routes): ROUTE STATUS SPACE ON
 anfs bus test                # a notification through the running anfsd: sent, or why not
 agm route ls                           # ROUTE STATUS SPACE ON HARNESS TOOLS (what a run may use: tools:, else read-only)

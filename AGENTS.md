@@ -2080,7 +2080,10 @@ help` documents the commands.
   `agm.coordinator`'s (model, budget_usd, tools, concurrency, queue), which anfsd reads, with
   `agm.routes`, from agm's projection on the bus (`routes.<host>.<space id>` in agm's bucket, `agm
   route apply`; a block is read only by its package: anfs-1e99h Q5, Q13; a space without it
-  dispatches nothing). wsm links the file (and a
+  dispatches nothing). anfsd calls no wsm: the installed spaces, their blocks (its own among them)
+  and the policies merged down them are wsm's projection (`spaces.<host>`, the list, and
+  `space.<host>.<space id>` in wsm's bucket, `wsm projection apply`, Q6; without the list no space
+  loads). wsm links the file (and a
   rule's `prompt_file:`, as any file) and neither reads nor checks the block but against
   anfsd's schema (`wsm validate`): `agm route list` does, through anfsd.
 - **`space.yml`'s `agm.coordinator`** (agents/06b, 06b2; anfs-98gdy Q8: the key and its
@@ -4508,8 +4511,8 @@ anfsd:
 - **One parser, anfsd's**: `anfsd routes [--json] [--notify] [space.yml...]`, read by `agm route
   list` (the routes that wake the coordinator, `agm.routes`) and `anfs bus route list` (`--notify`:
   the notify routes, `anfsd.routes`; anfs-gptfs Q25 with Q33 b). The routes come from every
-  installed space with an id (`wsm ls --json`), `agm.routes` from agm's projection on the bus
-  (`agm route apply`), at anfsd's start, on `anfs bus reload` (the projections published again,
+  installed space with an id (wsm's projection on the bus: `wsm projection apply`), `agm.routes`
+  from agm's (`agm route apply`), at anfsd's start, on `anfs bus reload` (the projections published again,
   then SIGHUP), when a projection changes and on a `source.updated`; a wake route in
   `anfsd.routes`, or a notify route in `agm.routes`, is invalid (the reason says where it goes). A rule that fails is `invalid` (the reason in
   `--json`) and not loaded; the space's others load. Refused: an unknown key, an unknown template
