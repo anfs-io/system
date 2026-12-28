@@ -386,7 +386,7 @@ Waits for the questions open now: exit 0 once all of them (--answered any:
 one) are no longer open (answered, to discuss or withdrawn), 1 at the
 timeout; 0 at once when none is open. Built to run as a background
 command. Woken by the question.answered and question.asked events of the
-record (the source's space), any source.updated, and a change of the file (a
+record (the source's space), any source.pulled, and a change of the file (a
 pull); the file is read again then, never on a timer. Then prints those
 questions (--json: dsm question list's rows)." \
   --arg "id" "${_DSM_SOURCE_OPTS[@]}" \

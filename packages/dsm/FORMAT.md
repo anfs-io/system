@@ -586,7 +586,7 @@ the truth; the event is only what wakes a waiter. What can be rebuilt from git m
   against the question (multi a comma list, `-` none; a value starting with `-` after `--`).
 - `dsm wait <id> [--answered all|any] [--timeout S]`: for the questions open when it starts;
   exit 0 when all (or any) are no longer open, 1 at the timeout; woken by the item's
-  `question.*` events, any `source.updated`, and the file changing. Built to run in the background.
+  `question.*` events, any `source.pulled`, and the file changing. Built to run in the background.
 - `dsm question list [id] [--state s,...]`: `QUESTION ITEM STATE TYPE ANSWER PROMPT`, the oldest asked
   first; `--json` a row per question (item, title, item_state, unit, url, file, round, id, prompt,
   type, options, state, value, note, asked_by, session, asked_at, answered_by, answered_at).

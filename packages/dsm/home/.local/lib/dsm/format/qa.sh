@@ -32,7 +32,7 @@
 # looks at the file when it changes (a pull).
 
 QA_STATES="open answered discuss withdrawn"
-# What wakes dsm wait: these types, for the item (subject), and any source.updated
+# What wakes dsm wait: these types, for the item (subject), and any source.pulled
 QA_WAIT_TYPES="question.answered question.asked"
 QA_HEAD="# The questions of %s and their answers (FORMAT.md 2.10). Written by dsm ask and
 # dsm answer (the ui's answer panel is dsm answer): not by hand."
@@ -385,7 +385,7 @@ _qa_cmd_question_show() {
 
 # Follow the events of the source's space and the machine scope until <check fn> returns 0 (0), the
 # deadline (epoch seconds) passes (1). <check fn> runs on an event whose type is one of <types>
-# (space-separated short types) and whose subject is <subject>, on every source.updated, and when
+# (space-separated short types) and whose subject is <subject>, on every source.pulled, and when
 # <file> changes (its mtime: a pull, an edit; one stat a tick, no process). The one way dsm
 # waits on its records: wait's, and what follows the bus for an item (anfs-sezza).
 # Usage: _qa_follow <subject> <types> <file> <check fn> <deadline>
@@ -414,7 +414,7 @@ _qa_follow() {
 
 _qa_follow_event() {
   _anfs_ev_parse "$1" || return 1
-  if [[ "$EV_TYPE" == source.updated ]] || { [[ "$_QF_TYPES" == *" $EV_TYPE "* ]] && [[ "$EV_SUBJECT" == "$_QF_SUBJECT" ]]; }; then
+  if [[ "$EV_TYPE" == source.pulled ]] || { [[ "$_QF_TYPES" == *" $EV_TYPE "* ]] && [[ "$EV_SUBJECT" == "$_QF_SUBJECT" ]]; }; then
     touch -- "$_QF_MARK"
     "$_QF_CHECK" && return 0
   fi
