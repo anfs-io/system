@@ -924,6 +924,8 @@ cli_validate_installed() {
   for w in "$@"; do
     [[ -n "${HIT[$w]:-}" ]] || anfs_finding "$w" harness fail "no harness or session host $w here" fix="agm harness ls --all"
   done
+  # agm's projection on the bus against the spaces' files (anfs-1e99h Q13), when no name is given
+  (( $# )) || _ag_routes_findings
 }
 
 cmd_apply() {

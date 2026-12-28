@@ -37,7 +37,7 @@ kvget() { nats_real_as reader kv get wsm "$1" --raw; }
   run --separate-stderr wsm projection apply -n
   [ "$status" -eq 0 ] || { echo "$output $stderr"; false; }
   [[ "$output" == *acme*create*plan*space.hosta.acmeroot22* && "$output" == *acme/main/tech*create*plan*space.hosta.acmetech22* &&
-     "$output" == *"the list"*create*plan*"spaces.hosta: 2 spaces"* ]] || { echo "$output"; false; }
+     "$output" == *"the list"*create*plan*"spaces.hosta"* && "$output" == *"(0 as they are; 2 spaces)"* ]] || { echo "$output"; false; }
   run nats_real_as reader kv ls wsm
   [[ "$output" != *space* ]] || { echo "$output"; false; }
   run --separate-stderr wsm projection apply
@@ -53,6 +53,14 @@ kvget() { nats_real_as reader kv get wsm "$1" --raw; }
   run --separate-stderr wsm projection apply
   [ "$status" -eq 0 ] && [[ "$output" == *acme*keep*done* && "$output" == *"the list"*keep* ]] || { echo "$output"; false; }
   [ -n "$rev" ] && [ "$(nats_real_as reader kv get wsm space.hosta.acmeroot22 | grep -o 'revision: [0-9]*')" = "$rev" ]
+  # validate compares the bus with the files (anfs-1e99h Q13): in step, then a file changed
+  run --separate-stderr wsm projection validate --json
+  [ "$status" -eq 0 ] && [[ "$output" == *'"thing":"acme/main/tech","rule":"projection","status":"ok"'* && "$output" == *'"thing":"the list","rule":"projection","status":"ok"'* ]] || { echo "$output $stderr"; false; }
+  printf 'id: acmetech22\nrepositories: []\nanfsd: {routes: [{on: run.failed, notify: person}, {on: run.completed, notify: person}]}\n' > "$BATS_TEST_TMPDIR/srcs/acme/spaces/main/tech/space.yml"
+  run --separate-stderr wsm projection validate --json
+  [ "$status" -eq 1 ] && [[ "$output" == *'"thing":"acme/main/tech","rule":"projection","status":"fail","detail":"space.hosta.acmetech22 is not as the files say'* ]] || { echo "$output $stderr"; false; }
+  wsm projection apply >/dev/null
+  [ "$(kvget space.hosta.acmetech22 | yq -p json -oy -r '.sections.anfsd.routes | length')" = 2 ]
   # a space removed: wsm publishes again itself (quietly), the space's key gone, the list without
   # it; another host's keys are left alone
   nats_real_as wsm kv put wsm space.hostb.zzzzz23456 '{"id":"zzzzz23456"}' >/dev/null
@@ -69,6 +77,8 @@ kvget() { nats_real_as reader kv get wsm "$1" --raw; }
   nats_real_down
   run --separate-stderr wsm projection apply
   [ "$status" -eq 69 ] && [[ "$stderr" == *"the bus cannot be asked"* ]] || { echo "$stderr"; false; }
+  run --separate-stderr wsm projection validate --json
+  [ "$status" -eq 0 ] && [[ "$output" == *'"rule":"spaces","status":"skip","detail":"the bus cannot be asked'* ]] || { echo "$output $stderr"; false; }
   run --separate-stderr wsm remove acme/main/tech -y
   [ "$status" -eq 0 ] || { echo "$output $stderr"; false; }
 }

@@ -7,7 +7,7 @@ each space's coordinator, and the headless sessions dispatch starts (anfs-io/doc
 ```bash
 agm harness ls|show          # the harness packages (meta.harness) and their adapters
 agm apply [-n]                # every harness gets the instructions, skills, MCP servers, hooks
-agm validate installed       # the drift, a row a harness, scope and part, the session host's; exit 1 on a fail
+agm validate installed       # the drift, a row a harness, scope and part, the session host's, agm's projection; exit 1 on a fail
 agm mcp ls [spec] [--all]    # the spaces' MCP servers (agm.mcp): SERVER SPACE KIND; wsm mcp apply hands them out
 agm section [--questions]    # agm's block of a new space.yml (agm: coordinator, hooks, mcp), for wsm create
 agm session ls|create        # SESSION SPACE HARNESS HOST COORDINATOR STATUS AGE (--headless, --coordinator=yes); start one here

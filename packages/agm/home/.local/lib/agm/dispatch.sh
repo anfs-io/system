@@ -255,50 +255,67 @@ _ag_routes_same() {
   AG_ROUTES_SAME=$(yq -p json -o json -I0 '{"space": .space, "id": .id, "host": .host, "agm": .agm}' <<< "$1" 2>/dev/null) || AG_ROUTES_SAME=""
 }
 
-cmd_route_apply() {
-  local host json sp id st agm key rc n=0 kept=0 gone=0 k
+# What agm's projection on the bus should be against what it is, into AG_PLAN: a row each,
+# <label> TAB <keep|create|update|remove> TAB <key> TAB <value> (keep and remove: no value), and
+# AG_HOST. 0; 69 with AG_PLAN_WHY when there is no bus to compare with, or it cannot be asked
+_ag_routes_plan() {
+  local json sp id st agm key rc k
   local -A want=()
-  _ag_kv
+  AG_PLAN=() AG_PLAN_WHY="" AG_HOST=""
+  if ! declare -F anfs_kv_get >/dev/null; then
+    [[ -f "$(anfs_lib_dir anfs.d/nats)/kv.sh" ]] || { AG_PLAN_WHY="the bus (anfs/nats) is not installed here"; return 69; }
+    # shellcheck source=/dev/null
+    source "$(anfs_lib_dir anfs.d/nats)/kv.sh"
+  fi
   declare -F anfs_event_host >/dev/null || source "$ANFS_LIB_DIR/events.sh"
-  anfs_event_host; host="$REPLY"
-  [[ -n "$host" ]] || anfs_fail 69 "no host name to key the projection by (ANFS_HOST)"
-  # the bus asked once before anything is planned: 69 when it cannot be (nothing written)
+  anfs_event_host; AG_HOST="$REPLY"
+  [[ -n "$AG_HOST" ]] || { AG_PLAN_WHY="no host name to key the projection by (ANFS_HOST)"; return 69; }
+  # the bus asked once before anything is planned
   rc=0
   anfs_kv_keys agm agm || rc=$?
-  (( rc != 2 )) || anfs_fail_next 69 "anfs bus status" "the bus cannot be asked: $ANFS_KV_ERR"
+  (( rc != 2 )) || { AG_PLAN_WHY="the bus cannot be asked: $ANFS_KV_ERR"; return 69; }
   local -a have=("${ANFS_KV_KEYS[@]}")
-  json=$(ANFS_LOG=off wsm ls --json --space all </dev/null) || anfs_fail_next 69 "wsm ls" "the installed spaces cannot be listed (wsm ls --json failed)"
-  local -a pub=()
+  json=$(ANFS_LOG=off wsm ls --json --space all </dev/null) || { AG_PLAN_WHY="the installed spaces cannot be listed (wsm ls --json failed)"; return 69; }
   while IFS=$'\t' read -r sp id st agm; do
     [[ -n "$id" && "$id" != null ]] || continue
     # what anfsd does not load has no projection (wsm ls: invalid, not in the source)
     [[ "$st" != invalid && "$st" != "not in the source" ]] || continue
-    key="$AGM_ROUTES_PREFIX$host.$id"
+    key="$AGM_ROUTES_PREFIX$AG_HOST.$id"
     want[$key]=1
-    _ag_routes_value "$sp" "$id" "$host" "$agm"
+    _ag_routes_value "$sp" "$id" "$AG_HOST" "$agm"
     local value="$REPLY" same="$AG_ROUTES_SAME" old=""
     rc=0
     anfs_kv_get agm agm "$key" || rc=$?
-    (( rc != 2 )) || anfs_fail_next 69 "anfs bus status" "the bus cannot be asked: $ANFS_KV_ERR"
+    (( rc != 2 )) || { AG_PLAN_WHY="the bus cannot be asked: $ANFS_KV_ERR"; return 69; }
     if (( rc == 0 )); then _ag_routes_same "$REPLY"; old="$AG_ROUTES_SAME"; fi
-    if [[ -n "$old" && "$old" == "$same" ]]; then
-      anfs_change "$sp" keep done "as it is ($key)"
-      kept=$((kept + 1))
-      continue
+    if [[ -n "$old" && "$old" == "$same" ]]; then AG_PLAN+=("$sp"$'\t'keep$'\t'"$key"$'\t')
+    elif (( rc == 0 )); then AG_PLAN+=("$sp"$'\t'update$'\t'"$key"$'\t'"$value")
+    else AG_PLAN+=("$sp"$'\t'create$'\t'"$key"$'\t'"$value")
     fi
-    local change=create
-    (( rc != 0 )) || change=update
-    anfs_change "$sp" "$change" plan "$key"
-    pub+=("$sp" "$key" "$value" "$change")
   done < <(TAB=$'\t' yq -p json -oy -r '.[] | (.space // "") + strenv(TAB) + (.id // "" | tostring) + strenv(TAB) + (.status // "")
       + strenv(TAB) + ((.sections.agm // null) | to_json(0))' <<< "$json")
-  local -a del=()
   for k in "${have[@]}"; do
-    [[ "$k" == "$AGM_ROUTES_PREFIX$host".* && -z "${want[$k]:-}" ]] || continue
-    anfs_change "${k#"$AGM_ROUTES_PREFIX$host".}" remove plan "$k (the space is not installed)"
-    del+=("$k")
+    [[ "$k" == "$AGM_ROUTES_PREFIX$AG_HOST".* && -z "${want[$k]:-}" ]] || continue
+    AG_PLAN+=("${k#"$AGM_ROUTES_PREFIX$AG_HOST".}"$'\t'remove$'\t'"$k"$'\t')
   done
-  anfs_changes_plan "Would publish $(( ${#pub[@]} / 4 )) and remove ${#del[@]} of agm's projections ($kept as they are)"
+  return 0
+}
+
+cmd_route_apply() {
+  local rc=0 row label change key value n=0 kept=0 gone=0
+  _ag_kv
+  _ag_routes_plan || rc=$?
+  (( rc == 0 )) || anfs_fail_next 69 "anfs bus status" "$AG_PLAN_WHY"
+  local -a pub=() del=()
+  for row in "${AG_PLAN[@]}"; do
+    IFS=$'\t' read -r label change key value <<< "$row"
+    case "$change" in
+      keep) anfs_change "$label" keep done "as it is ($key)"; kept=$((kept + 1)) ;;
+      remove) anfs_change "$label" remove plan "$key (the space is not installed)"; del+=("$label" "$key") ;;
+      *) anfs_change "$label" "$change" plan "$key"; pub+=("$label" "$key" "$value" "$change") ;;
+    esac
+  done
+  anfs_changes_plan "Would publish $(( ${#pub[@]} / 4 )) and remove $(( ${#del[@]} / 2 )) of agm's projections ($kept as they are)"
   local i
   for (( i = 0; i < ${#pub[@]}; i += 4 )); do
     if anfs_kv_put agm "${pub[i+1]}" "${pub[i+2]}"; then
@@ -308,15 +325,37 @@ cmd_route_apply() {
       anfs_change "${pub[i]}" "${pub[i+3]}" failed "${pub[i+1]}: $ANFS_KV_ERR"
     fi
   done
-  for k in "${del[@]}"; do
-    if anfs_kv_del agm "$k"; then
-      anfs_change "${k#"$AGM_ROUTES_PREFIX$host".}" remove done "$k"
+  for (( i = 0; i < ${#del[@]}; i += 2 )); do
+    if anfs_kv_del agm "${del[i+1]}"; then
+      anfs_change "${del[i]}" remove done "${del[i+1]}"
       gone=$((gone + 1))
     else
-      anfs_change "${k#"$AGM_ROUTES_PREFIX$host".}" remove failed "$k: $ANFS_KV_ERR"
+      anfs_change "${del[i]}" remove failed "${del[i+1]}: $ANFS_KV_ERR"
     fi
   done
   anfs_changes_end "Published $n, removed $gone of agm's projections ($kept as they are)" "agm route list"
+}
+
+# agm validate installed's rows of agm's projection (anfs-1e99h Q13: validate compares each
+# projection with its file): a space's in step (ok), not on the bus or not as its file says
+# (fail: anfsd dispatches it as the bus says, or not at all), a key of a space no longer installed
+# (warn); skip without the bus
+_ag_routes_findings() {
+  local rc=0 row label change key value
+  _ag_routes_plan || rc=$?
+  if (( rc != 0 )); then
+    anfs_finding projection routes skip "$AG_PLAN_WHY"
+    return 0
+  fi
+  for row in "${AG_PLAN[@]}"; do
+    IFS=$'\t' read -r label change key value <<< "$row"
+    case "$change" in
+      keep) anfs_finding "$label" projection ok "$key as its space.yml says" ;;
+      create) anfs_finding "$label" projection fail "not on the bus ($key): anfsd dispatches none of its routes" fix="agm route apply" ;;
+      update) anfs_finding "$label" projection fail "$key is not as its space.yml says: anfsd dispatches it as the bus says" fix="agm route apply" ;;
+      remove) anfs_finding "$label" projection warn "$key: the space is not installed" fix="agm route apply" ;;
+    esac
+  done
 }
 
 # wsm's callback (space.installed, space.removed) and agm job merge's: the projection published
