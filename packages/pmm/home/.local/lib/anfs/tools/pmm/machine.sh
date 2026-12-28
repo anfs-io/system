@@ -933,7 +933,7 @@ cmd___relocate() {
   done < <(mach_state_files)
   if (( n > 0 )); then
     printf '%s\t%s\t%s\n' "$(anfs_display "$_PMM_ORGS_DIR")/*/machines/*/state.yml" "$($RN_DRY && echo rewrite || echo rewritten)" \
-      "$n machine$( ((n == 1)) || echo s): image $RN_OLD/... -> $RN_NEW/... (machine names stay)"
+      "$n machine$( ((n == 1)) || echo s): image $_RN_OLD/... -> $_RN_NEW/... (machine names stay)"
   fi
   (( ${#RN_FAILED[@]} == 0 ))
 }

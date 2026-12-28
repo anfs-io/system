@@ -222,15 +222,15 @@ TOPIC
 
 topic_narrative() {
   cat <<'TOPIC'
-ANFS_RSM_NARRATIVE is a shell command line (rsm config set ANFS_RSM_NARRATIVE=...).
-rsm runs it with sh -c in an empty temporary directory, the prompt on
-stdin: rsm's rules, the resource's body, the entry's last report as the
-example, and the facts as JSON. It writes the report's body, Markdown, on
-stdout, and exits 0. Its environment adds RSM_REPORT (the resource),
-RSM_ENTRY and RSM_AUDIENCE. ANFS_RSM_NARRATIVE_TIMEOUT seconds at most (900).
-The body is checked (rsm output validate); ANFS_RSM_RETRIES more tries (1) get the
-findings. rsm names no model or agent: a package that has one sets the
-command. Unset, rsm writes the counted sections itself.
+ANFS_RSM_NARRATIVE is a shell command line (rsm config set
+ANFS_RSM_NARRATIVE=...). rsm runs it with sh -c in an empty temporary
+directory, the prompt on stdin: rsm's rules, the resource's body, the entry's
+last report as the example, and the facts as JSON. It writes the report's
+body, Markdown, on stdout, and exits 0. Its environment adds RSM_REPORT (the
+resource), RSM_ENTRY and RSM_AUDIENCE. ANFS_RSM_NARRATIVE_TIMEOUT seconds at
+most (900). The body is checked (rsm output validate); ANFS_RSM_RETRIES more
+tries (1) get the findings. rsm names no model or agent: a package that has
+one sets the command. Unset, rsm writes the counted sections itself.
 TOPIC
 }
 

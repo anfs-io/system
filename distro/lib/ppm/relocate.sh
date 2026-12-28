@@ -2,7 +2,7 @@
 # ppm: its records follow a source that moved: the relocation's ppm step (the engine is
 # lib/anfs/rename.sh, anfs_src_relocate; anfs-y7xwg: ppm's records are its own, so the step that
 # rewrites them is ppm's). Run in the engine's process, under ppm's lock (ppm_lock), with its
-# variables and helpers: RN_IDS (the organisation's label changes), RN_OLD, RN_NEW, RN_DRY (-n),
+# variables and helpers: RN_IDS (the organisation's label changes), _RN_OLD, _RN_NEW, RN_DRY (-n),
 # RN_FAILED, the yq filters ANFS_RN_ID and ANFS_RN_PATHS, and anfs_relocate_edit, _rn_item, _rn_disp.
 #
 #   ppm_relocate   (ids) installed/<old>/<pkg>.yml to installed/<new>/ (a record <new> has already
@@ -50,20 +50,20 @@ ppm_relocate() {
     return 0
   fi
   # the trackers of <old>: to installed/<new>/
-  for t in "$RN_INST/$RN_OLD"/*.yml; do
+  for t in "$RN_INST/$_RN_OLD"/*.yml; do
     [[ -f "$t" ]] || continue
-    pkg="${t##*/}" into="$RN_INST/$RN_NEW/$pkg"
+    pkg="${t##*/}" into="$RN_INST/$_RN_NEW/$pkg"
     if [[ -f "$into" ]]; then
       _ppm_relocate_merge "$t" "$into" && merged=$((merged + 1)) && names+=("${pkg%.yml}")
     else
-      $RN_DRY || { mkdir -p -- "$RN_INST/$RN_NEW" && mv -- "$t" "$into"; } || { RN_FAILED+=("$(_rn_disp "$t")"); continue; }
+      $RN_DRY || { mkdir -p -- "$RN_INST/$_RN_NEW" && mv -- "$t" "$into"; } || { RN_FAILED+=("$(_rn_disp "$t")"); continue; }
       moved=$((moved + 1))
     fi
   done
-  $RN_DRY || rmdir -- "$RN_INST/$RN_OLD" 2>/dev/null || true
+  $RN_DRY || rmdir -- "$RN_INST/$_RN_OLD" 2>/dev/null || true
   if (( moved + merged > 0 )); then
-    _rn_item "$(_rn_disp "$RN_INST/$RN_OLD")/" move moved \
-      "$moved tracker$( ((moved == 1)) || echo s) -> installed/$RN_NEW/$( ((merged == 0)) || echo ", $merged merged into the one $RN_NEW has (${names[*]})")"
+    _rn_item "$(_rn_disp "$RN_INST/$_RN_OLD")/" move moved \
+      "$moved tracker$( ((moved == 1)) || echo s) -> installed/$_RN_NEW/$( ((merged == 0)) || echo ", $merged merged into the one $_RN_NEW has (${names[*]})")"
   fi
   # in every tracker: who asks, and paths into the clone
   for t in "$RN_INST"/*/*.yml; do
@@ -71,18 +71,18 @@ ppm_relocate() {
     anfs_relocate_edit "$t" "(select(has(\"by\")) | .by[] | select(tag == \"!!str\")) |= $ANFS_RN_ID | $ANFS_RN_PATHS" && n=$((n + 1))
   done
   (( n == 0 )) || _rn_item "$(_rn_disp "$RN_INST")/*/*.yml" rewrite rewritten \
-    "$n tracker$( ((n == 1)) || echo s): by: labels $RN_OLD/... -> $RN_NEW/..., paths into the clone"
+    "$n tracker$( ((n == 1)) || echo s): by: labels $_RN_OLD/... -> $_RN_NEW/..., paths into the clone"
   if anfs_relocate_edit "$RN_INST/claims.yml" "(.[] | select(has(\"claimant\")) | .claimant) |= $ANFS_RN_ID | (.[] | select(has(\"owner\")) | .owner) |= $ANFS_RN_ID"; then
-    _rn_item "$(_rn_disp "$RN_INST/claims.yml")" rewrite rewritten "claimant and owner $RN_OLD/... -> $RN_NEW/..."
+    _rn_item "$(_rn_disp "$RN_INST/claims.yml")" rewrite rewritten "claimant and owner $_RN_OLD/... -> $_RN_NEW/..."
   fi
   if [[ -f "$m" ]]; then
-    c=$(awk -F'\t' -v o="$RN_OLD/" 'index($1, o) == 1 { n++ } END { print n + 0 }' "$m")
+    c=$(awk -F'\t' -v o="$_RN_OLD/" 'index($1, o) == 1 { n++ } END { print n + 0 }' "$m")
     if (( c > 0 )); then
       if ! $RN_DRY; then
-        awk -F'\t' -v OFS='\t' -v o="$RN_OLD/" -v n="$RN_NEW/" 'index($1, o) == 1 { $1 = n substr($1, length(o) + 1) } { print }' "$m" > "$m.tmp" &&
+        awk -F'\t' -v OFS='\t' -v o="$_RN_OLD/" -v n="$_RN_NEW/" 'index($1, o) == 1 { $1 = n substr($1, length(o) + 1) } { print }' "$m" > "$m.tmp" &&
           mv -- "$m.tmp" "$m" || RN_FAILED+=("$(_rn_disp "$m")")
       fi
-      _rn_item "$(_rn_disp "$m")" rewrite rewritten "$c owner$( ((c == 1)) || echo s) $RN_OLD/... -> $RN_NEW/..."
+      _rn_item "$(_rn_disp "$m")" rewrite rewritten "$c owner$( ((c == 1)) || echo s) $_RN_OLD/... -> $_RN_NEW/..."
     fi
   fi
 }

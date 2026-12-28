@@ -1121,15 +1121,15 @@ cmd___relocate() {
   # an address <new> has already: its by and asked take the old one's, which goes
   while IFS= read -r a; do
     [[ -n "$a" ]] || continue
-    dups+="${a#"$RN_OLD"/} "
-  done < <(yq -r '.skills[]? | select(.how == "link") | .address' "$REC" 2>/dev/null | awk -v o="$RN_OLD/" 'index($0, o) == 1')
+    dups+="${a#"$_RN_OLD"/} "
+  done < <(yq -r '.skills[]? | select(.how == "link") | .address' "$REC" 2>/dev/null | awk -v o="$_RN_OLD/" 'index($0, o) == 1')
   expr="."
   for a in $dups; do
-    if N="$RN_NEW/$a" yq -e '[.skills[]? | select(.address == strenv(N))] | length > 0' "$REC" >/dev/null 2>&1; then
-      expr+=" | (.skills[] | select(.address == \"$RN_NEW/$a\")) as \$n
-        | (.skills[] | select(.address == \"$RN_NEW/$a\") | .by) = (([.skills[] | select(.address == \"$RN_OLD/$a\" or .address == \"$RN_NEW/$a\") | .by[]?]) | unique)
-        | (.skills[] | select(.address == \"$RN_NEW/$a\") | .asked) = (([.skills[] | select(.address == \"$RN_OLD/$a\" or .address == \"$RN_NEW/$a\") | .asked[]?]) | unique)
-        | del(.skills[] | select(.address == \"$RN_OLD/$a\"))"
+    if N="$_RN_NEW/$a" yq -e '[.skills[]? | select(.address == strenv(N))] | length > 0' "$REC" >/dev/null 2>&1; then
+      expr+=" | (.skills[] | select(.address == \"$_RN_NEW/$a\")) as \$n
+        | (.skills[] | select(.address == \"$_RN_NEW/$a\") | .by) = (([.skills[] | select(.address == \"$_RN_OLD/$a\" or .address == \"$_RN_NEW/$a\") | .by[]?]) | unique)
+        | (.skills[] | select(.address == \"$_RN_NEW/$a\") | .asked) = (([.skills[] | select(.address == \"$_RN_OLD/$a\" or .address == \"$_RN_NEW/$a\") | .asked[]?]) | unique)
+        | del(.skills[] | select(.address == \"$_RN_OLD/$a\"))"
     fi
   done
   expr+=" | (select(has(\"skills\")) | .skills[] | select(.how == \"link\") | .address) |= $ANFS_RN_ID
@@ -1139,7 +1139,7 @@ cmd___relocate() {
     | $ANFS_RN_PATHS"
   anfs_relocate_edit "$REC" "$expr" || { _psm_relocated_failed; return; }
   printf '%s\t%s\taddress, asked, dir and by: %s/... -> %s/...\n' "$(_abbreviate "$REC")" \
-    "$($RN_DRY && echo rewrite || echo rewritten)" "$RN_OLD" "$RN_NEW"
+    "$($RN_DRY && echo rewrite || echo rewritten)" "$_RN_OLD" "$_RN_NEW"
 }
 
 # anfs_relocate_edit changed nothing: 0, unless the write failed

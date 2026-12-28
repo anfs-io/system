@@ -21,10 +21,10 @@ setup() {
   mkdir -p "$HOME/.config/anfs" "$HOME/.local/bin" "$T/sys"
   export ANFS_LIB="$K/distro/lib/anfs"
   ln -s "$K/distro/bin/anfs" "$HOME/.local/bin/anfs"
-  mkdir -p "$HOME/.local/lib"
+  mkdir -p "$HOME/.local/lib/anfs/tools"
   for p in wsm agm pmm pcm; do
     ln -s "$K/packages/$p/home/.local/bin/$p" "$HOME/.local/bin/$p"
-    [ ! -d "$K/packages/$p/home/.local/lib/$p" ] || ln -s "$K/packages/$p/home/.local/lib/$p" "$HOME/.local/lib/$p"
+    [ ! -d "$K/packages/$p/home/.local/lib/anfs/tools/$p" ] || ln -s "$K/packages/$p/home/.local/lib/anfs/tools/$p" "$HOME/.local/lib/anfs/tools/$p"
   done
   for t in bash git yq jq perl; do ln -s "$(command -v "$t")" "$T/sys/$t"; done
   # the fakes: podman runs what $HOME/up names; qemu-img and tart record what they are asked
