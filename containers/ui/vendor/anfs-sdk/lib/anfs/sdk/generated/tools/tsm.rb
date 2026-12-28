@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.52.0-dev.1) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.52.0-dev.2) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 module Anfs
@@ -89,7 +89,7 @@ module Anfs
               "dry_run" => dry_run,
               "yes" => yes
             }
-            call("tsm.node.join", params, &)
+            _call("tsm.node.join", params, &)
           end
 
           # Reconcile an already-joined node with the config (no re-auth)
@@ -112,7 +112,7 @@ module Anfs
               "dry_run" => dry_run,
               "yes" => yes
             }
-            call("tsm.node.apply", params, &)
+            _call("tsm.node.apply", params, &)
           end
 
           # Tailnet status for this node; what follows goes on to tailscale status
@@ -137,7 +137,7 @@ module Anfs
               "word" => word,
               "passthrough" => passthrough
             }
-            call("tsm.node.status", params, &)
+            _call("tsm.node.status", params, &)
           end
 
           # Render the flags the config produces, secret masked
@@ -161,7 +161,7 @@ module Anfs
               "dry_run" => dry_run,
               "yes" => yes
             }
-            call("tsm.node.render", params, &)
+            _call("tsm.node.render", params, &)
           end
 
           # This node: paths, binary, daemon state, credential and key-handoff mode
@@ -180,7 +180,7 @@ module Anfs
             params = {
               "yes" => yes
             }
-            call("tsm.node.show", params, &)
+            _call("tsm.node.show", params, &)
           end
         end
 
@@ -262,7 +262,7 @@ module Anfs
               "offset" => offset,
               "pattern" => pattern
             }
-            call("tsm.serve.list", params, &)
+            _call("tsm.serve.list", params, &)
           end
 
           # Serve what ~/.config/tailscale/serve.yml declares (tailnet only; adds and changes, never removes)
@@ -285,7 +285,7 @@ module Anfs
               "dry_run" => dry_run,
               "yes" => yes
             }
-            call("tsm.serve.apply", params, &)
+            _call("tsm.serve.apply", params, &)
           end
         end
 
@@ -360,7 +360,7 @@ module Anfs
               "offset" => offset,
               "pattern" => pattern
             }
-            call("tsm.config.list", params, &)
+            _call("tsm.config.list", params, &)
           end
 
           # Print a setting's value; exit 1 when it has none
@@ -382,7 +382,7 @@ module Anfs
               "yes" => yes,
               "setting" => setting
             }
-            call("tsm.config.show", params, &)
+            _call("tsm.config.show", params, &)
           end
 
           # Set settings in tsm.local.env (NAME=VALUE)
@@ -407,7 +407,7 @@ module Anfs
               "yes" => yes,
               "assignment" => assignment
             }
-            call("tsm.config.update", params, &)
+            _call("tsm.config.update", params, &)
           end
 
           # Take settings out of tsm.local.env
@@ -432,7 +432,7 @@ module Anfs
               "yes" => yes,
               "setting" => setting
             }
-            call("tsm.config.remove", params, &)
+            _call("tsm.config.remove", params, &)
           end
         end
 
@@ -517,7 +517,7 @@ module Anfs
               "offset" => offset,
               "range" => range
             }
-            call("tsm.git.diff", params, &)
+            _call("tsm.git.diff", params, &)
           end
 
           # Its records with uncommitted changes
@@ -573,7 +573,7 @@ module Anfs
               "offset" => offset,
               "pattern" => pattern
             }
-            call("tsm.git.status", params, &)
+            _call("tsm.git.status", params, &)
           end
 
           # Its checks at a git hook: pre-commit, commit-msg, pre-push
@@ -605,7 +605,7 @@ module Anfs
               "hook" => hook,
               "arg" => arg
             }
-            call("tsm.git.check", params, &)
+            _call("tsm.git.check", params, &)
           end
 
           # tsm git history: 2 methods
@@ -736,7 +736,7 @@ module Anfs
                 "offset" => offset,
                 "name" => name
               }
-              call("tsm.git.history.list", params, &)
+              _call("tsm.git.history.list", params, &)
             end
 
             # One commit as its records: what it changed of each
@@ -764,7 +764,7 @@ module Anfs
                 "yes" => yes,
                 "commit" => commit
               }
-              call("tsm.git.history.show", params, &)
+              _call("tsm.git.history.show", params, &)
             end
           end
         end
@@ -876,7 +876,7 @@ module Anfs
               "offset" => offset,
               "pattern" => pattern
             }
-            call("tsm.validate.config", params, &)
+            _call("tsm.validate.config", params, &)
           end
 
           # What it put on this machine, against its records
@@ -952,7 +952,7 @@ module Anfs
               "offset" => offset,
               "name" => name
             }
-            call("tsm.validate.installed", params, &)
+            _call("tsm.validate.installed", params, &)
           end
         end
       end

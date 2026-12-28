@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.52.0-dev.1) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.52.0-dev.2) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 module Anfs
@@ -228,7 +228,7 @@ module Anfs
               "offset" => offset,
               "pattern" => pattern
             }
-            call("ppm.package.list", params, &)
+            _call("ppm.package.list", params, &)
           end
 
           # Install packages and their dependencies
@@ -274,7 +274,7 @@ module Anfs
               "yes" => yes,
               "package_spec" => package_spec
             }
-            call("ppm.package.install", params, &)
+            _call("ppm.package.install", params, &)
           end
 
           # Bring what the installed packages brought in up to date
@@ -317,7 +317,7 @@ module Anfs
               "yes" => yes,
               "installed" => installed
             }
-            call("ppm.package.upgrade", params, &)
+            _call("ppm.package.upgrade", params, &)
           end
 
           # Let go of packages; removed once nobody else asks for them
@@ -359,7 +359,7 @@ module Anfs
               "yes" => yes,
               "installed" => installed
             }
-            call("ppm.package.remove", params, &)
+            _call("ppm.package.remove", params, &)
           end
 
           # Remove the packages nobody asks for any more
@@ -381,7 +381,7 @@ module Anfs
               "dry_run" => dry_run,
               "yes" => yes
             }
-            call("ppm.package.prune", params, &)
+            _call("ppm.package.prune", params, &)
           end
 
           # A package: layers, dependencies, what is installed
@@ -407,7 +407,7 @@ module Anfs
               "yes" => yes,
               "package" => package
             }
-            call("ppm.package.show", params, &)
+            _call("ppm.package.show", params, &)
           end
 
           # Print a package's directory
@@ -432,7 +432,7 @@ module Anfs
               "yes" => yes,
               "package" => package
             }
-            call("ppm.package.path", params, &)
+            _call("ppm.package.path", params, &)
           end
 
           # Change to a package directory (requires the ppm shell function)
@@ -455,7 +455,7 @@ module Anfs
               "yes" => yes,
               "package" => package
             }
-            call("ppm.package.cd", params, &)
+            _call("ppm.package.cd", params, &)
           end
 
           # Move a package to another source, with its history
@@ -489,7 +489,7 @@ module Anfs
               "package" => package,
               "source" => source
             }
-            call("ppm.package.move", params, &)
+            _call("ppm.package.move", params, &)
           end
         end
 
@@ -580,7 +580,7 @@ module Anfs
               "offset" => offset,
               "pattern" => pattern
             }
-            call("ppm.software.list", params, &)
+            _call("ppm.software.list", params, &)
           end
         end
 
@@ -639,7 +639,7 @@ module Anfs
               "offset" => offset,
               "pattern" => pattern
             }
-            call("ppm.category.list", params, &)
+            _call("ppm.category.list", params, &)
           end
         end
 
@@ -664,7 +664,7 @@ module Anfs
               "yes" => yes,
               "package" => package
             }
-            call("ppm.dependency.list", params, &)
+            _call("ppm.dependency.list", params, &)
           end
         end
 
@@ -705,7 +705,7 @@ module Anfs
               "target" => target,
               "file" => file
             }
-            call("ppm.file.adopt", params, &)
+            _call("ppm.file.adopt", params, &)
           end
 
           # Copy stowed files into your repo and stow them from there
@@ -747,7 +747,7 @@ module Anfs
               "yes" => yes,
               "file" => file
             }
-            call("ppm.file.claim", params, &)
+            _call("ppm.file.claim", params, &)
           end
 
           # Remove claimed files and restore the original links
@@ -784,7 +784,7 @@ module Anfs
               "no_commit" => no_commit,
               "file" => file
             }
-            call("ppm.file.release", params, &)
+            _call("ppm.file.release", params, &)
           end
 
           # Detach files from ppm; keep a local copy stow will not touch
@@ -814,7 +814,7 @@ module Anfs
               "yes" => yes,
               "file" => file
             }
-            call("ppm.file.protect", params, &)
+            _call("ppm.file.protect", params, &)
           end
 
           # Let ppm manage the files again
@@ -842,7 +842,7 @@ module Anfs
               "yes" => yes,
               "file" => file
             }
-            call("ppm.file.unprotect", params, &)
+            _call("ppm.file.unprotect", params, &)
           end
         end
 
@@ -917,7 +917,7 @@ module Anfs
               "offset" => offset,
               "pattern" => pattern
             }
-            call("ppm.config.list", params, &)
+            _call("ppm.config.list", params, &)
           end
 
           # Print a setting's value; exit 1 when it has none
@@ -939,7 +939,7 @@ module Anfs
               "yes" => yes,
               "setting" => setting
             }
-            call("ppm.config.show", params, &)
+            _call("ppm.config.show", params, &)
           end
 
           # Set settings in ppm.local.env (NAME=VALUE)
@@ -964,7 +964,7 @@ module Anfs
               "yes" => yes,
               "assignment" => assignment
             }
-            call("ppm.config.update", params, &)
+            _call("ppm.config.update", params, &)
           end
 
           # Take settings out of ppm.local.env
@@ -989,7 +989,7 @@ module Anfs
               "yes" => yes,
               "setting" => setting
             }
-            call("ppm.config.remove", params, &)
+            _call("ppm.config.remove", params, &)
           end
         end
 
@@ -1079,7 +1079,7 @@ module Anfs
               "offset" => offset,
               "range" => range
             }
-            call("ppm.git.diff", params, &)
+            _call("ppm.git.diff", params, &)
           end
 
           # Its records with uncommitted changes
@@ -1136,7 +1136,7 @@ module Anfs
               "offset" => offset,
               "pattern" => pattern
             }
-            call("ppm.git.status", params, &)
+            _call("ppm.git.status", params, &)
           end
 
           # Its checks at a git hook: pre-commit, commit-msg, pre-push
@@ -1169,7 +1169,7 @@ module Anfs
               "hook" => hook,
               "arg" => arg
             }
-            call("ppm.git.check", params, &)
+            _call("ppm.git.check", params, &)
           end
 
           # ppm git history: 2 methods
@@ -1311,7 +1311,7 @@ module Anfs
                 "offset" => offset,
                 "name" => name
               }
-              call("ppm.git.history.list", params, &)
+              _call("ppm.git.history.list", params, &)
             end
 
             # One commit as its records: what it changed of each
@@ -1340,7 +1340,7 @@ module Anfs
                 "yes" => yes,
                 "commit" => commit
               }
-              call("ppm.git.history.show", params, &)
+              _call("ppm.git.history.show", params, &)
             end
           end
         end
@@ -1485,7 +1485,7 @@ module Anfs
               "offset" => offset,
               "package" => package
             }
-            call("ppm.validate.package", params, &)
+            _call("ppm.validate.package", params, &)
           end
 
           # Its settings: each one declared; what the environment overrides
@@ -1563,7 +1563,7 @@ module Anfs
               "offset" => offset,
               "pattern" => pattern
             }
-            call("ppm.validate.config", params, &)
+            _call("ppm.validate.config", params, &)
           end
 
           # What it put on this machine, against its records
@@ -1639,7 +1639,7 @@ module Anfs
               "offset" => offset,
               "name" => name
             }
-            call("ppm.validate.installed", params, &)
+            _call("ppm.validate.installed", params, &)
           end
         end
       end

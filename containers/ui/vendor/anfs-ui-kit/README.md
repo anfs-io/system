@@ -84,7 +84,7 @@ offline page's files; a page with data is never kept. Push: a page with the push
 (`data-controller="push"`, `data-push-key-value` the host's VAPID public key,
 `data-push-url-value` the app's route that POSTs `{endpoint, p256dh, auth, label}` and DELETEs
 `{endpoint}`, a `button` target with `push#toggle`, a `status` target); the worker shows a push's
-`{title, link}` and opens the link on this origin only, and puts its `app_badge` (`anfs notify
+`{title, link}` and opens the link on this origin only, and puts its `app_badge` (`anfs notification send
 --badge`: what waits on the person; 0 clears it) on the app's icon, so it is right while the app is
 closed.
 

@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.52.0-dev.1) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.52.0-dev.2) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 module Anfs
@@ -15,7 +15,7 @@ module Anfs
         #
         # @return [Hash] as the JSON has it (no result declared)
         def discover
-          call("rpc.discover", {})
+          _call("rpc.discover", {})
         end
       end
     end

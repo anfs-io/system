@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.52.0-dev.1) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.52.0-dev.2) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 module Anfs
@@ -52,7 +52,7 @@ module Anfs
           params = {
             "yes" => yes
           }
-          call("psm.cd", params, &)
+          _call("psm.cd", params, &)
         end
 
         # psm skill: 7 methods
@@ -126,7 +126,7 @@ module Anfs
               "by" => by,
               "address" => address
             }
-            call("psm.skill.install", params, &)
+            _call("psm.skill.install", params, &)
           end
 
           # Each recorded skill: ok, partial, missing, replaced, moved, waiting
@@ -194,7 +194,7 @@ module Anfs
               "offset" => offset,
               "pattern" => pattern
             }
-            call("psm.skill.list", params, &)
+            _call("psm.skill.list", params, &)
           end
 
           # One recorded skill: its record, where it is linked, its SKILL.md
@@ -221,7 +221,7 @@ module Anfs
               "yes" => yes,
               "skill" => skill
             }
-            call("psm.skill.show", params, &)
+            _call("psm.skill.show", params, &)
           end
 
           # Let go of skills; removed once nobody asks for them
@@ -254,7 +254,7 @@ module Anfs
               "by" => by,
               "skill" => skill
             }
-            call("psm.skill.remove", params, &)
+            _call("psm.skill.remove", params, &)
           end
 
           # Put every recorded skill in place for every harness
@@ -282,7 +282,7 @@ module Anfs
               "dry_run" => dry_run,
               "yes" => yes
             }
-            call("psm.skill.apply", params, &)
+            _call("psm.skill.apply", params, &)
           end
 
           # Upgrade the npx skills, then apply
@@ -307,7 +307,7 @@ module Anfs
               "dry_run" => dry_run,
               "yes" => yes
             }
-            call("psm.skill.upgrade", params, &)
+            _call("psm.skill.upgrade", params, &)
           end
 
           # Remove npx skills nobody recorded, and links whose skill is gone
@@ -335,7 +335,7 @@ module Anfs
               "yes" => yes,
               "dry_run" => dry_run
             }
-            call("psm.skill.prune", params, &)
+            _call("psm.skill.prune", params, &)
           end
         end
 
@@ -387,7 +387,7 @@ module Anfs
               "offset" => offset,
               "pattern" => pattern
             }
-            call("psm.agent.list", params, &)
+            _call("psm.agent.list", params, &)
           end
 
           # Unlink every installed skill from these agents
@@ -417,7 +417,7 @@ module Anfs
               "yes" => yes,
               "agent" => agent
             }
-            call("psm.agent.remove", params, &)
+            _call("psm.agent.remove", params, &)
           end
         end
 
@@ -457,7 +457,7 @@ module Anfs
               "questions" => questions,
               "yes" => yes
             }
-            call("psm.section.show", params, &)
+            _call("psm.section.show", params, &)
           end
         end
 
@@ -542,7 +542,7 @@ module Anfs
               "offset" => offset,
               "range" => range
             }
-            call("psm.git.diff", params, &)
+            _call("psm.git.diff", params, &)
           end
 
           # Its records with uncommitted changes
@@ -598,7 +598,7 @@ module Anfs
               "offset" => offset,
               "pattern" => pattern
             }
-            call("psm.git.status", params, &)
+            _call("psm.git.status", params, &)
           end
 
           # Its checks at a git hook: pre-commit, commit-msg, pre-push
@@ -630,7 +630,7 @@ module Anfs
               "hook" => hook,
               "arg" => arg
             }
-            call("psm.git.check", params, &)
+            _call("psm.git.check", params, &)
           end
 
           # psm git history: 2 methods
@@ -761,7 +761,7 @@ module Anfs
                 "offset" => offset,
                 "name" => name
               }
-              call("psm.git.history.list", params, &)
+              _call("psm.git.history.list", params, &)
             end
 
             # One commit as its records: what it changed of each
@@ -789,7 +789,7 @@ module Anfs
                 "yes" => yes,
                 "commit" => commit
               }
-              call("psm.git.history.show", params, &)
+              _call("psm.git.history.show", params, &)
             end
           end
         end
@@ -926,7 +926,7 @@ module Anfs
               "offset" => offset,
               "skill" => skill
             }
-            call("psm.validate.skill", params, &)
+            _call("psm.validate.skill", params, &)
           end
 
           # Its settings: each one declared; what the environment overrides
@@ -1004,7 +1004,7 @@ module Anfs
               "offset" => offset,
               "pattern" => pattern
             }
-            call("psm.validate.config", params, &)
+            _call("psm.validate.config", params, &)
           end
 
           # What it put on this machine, against its records
@@ -1080,7 +1080,7 @@ module Anfs
               "offset" => offset,
               "name" => name
             }
-            call("psm.validate.installed", params, &)
+            _call("psm.validate.installed", params, &)
           end
         end
       end

@@ -2,9 +2,9 @@ import { Controller } from "../vendor/stimulus.js"
 import { WORKER, browserLabel, keyBytes, pushUnsupported, subscriptionBody } from "../pwa.js"
 
 // "Notify me here" (anfs-k8nhl): this browser's push subscription for the host's notifications
-// (anfs notify's web-push channel). The browser's own prompt first (Notification.requestPermission,
+// (anfs notification send's web-push channel). The browser's own prompt first (Notification.requestPermission,
 // from the click), then PushManager.subscribe with the host's key, then the app's write (url: POST
-// the endpoint and keys, DELETE to stop; the app calls anfs notify subscription create or remove
+// the endpoint and keys, DELETE to stop; the app calls anfs subscription create or remove
 // through the toolkit API, never anything of its own). Stop unsubscribes here and removes it there.
 export default class extends Controller {
   static values = { key: String, url: String }

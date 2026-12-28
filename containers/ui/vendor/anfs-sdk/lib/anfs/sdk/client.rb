@@ -60,7 +60,7 @@ module Anfs
     #   else a pipe to the installed anfs, as exec: true
     # grant is read (the default) or write; through a token, the token decides.
     #
-    # The version check: before its first call the client asks anfs.version (the API's version,
+    # The version check: before its first call the client asks anfs.version.show (the API's version,
     # rpc.discover's info.version) and raises Incompatible unless it has the MAJOR.MINOR of
     # SCHEMA_VERSION, the schema the SDK was generated from (Compatibility). Once per client: a
     # response is kept (a client of an incompatible anfs raises on every call), a ConnectionError is
@@ -102,7 +102,7 @@ module Anfs
       # Whether the client checks the server's version before its first call
       def version_check? = @version_check
 
-      # The server's version (anfs.version's version), checked: raises Incompatible when this SDK
+      # The server's version (anfs.version.show's version), checked: raises Incompatible when this SDK
       # cannot talk to it. Asked once; what every call checks first
       def server_version
         @check_lock.synchronize { @checked ||= ask_version }
@@ -176,12 +176,12 @@ module Anfs
       end
 
       # The server's version, or the Incompatible to raise: the transport's own (#version), else
-      # anfs.version's version (release, then anfs, from an anfs that has no version key)
+      # anfs.version.show's version (release, then anfs, from an anfs that has no version key)
       def ask_version
         version = if transport.respond_to?(:version) && transport.version
                     transport.version
                   else
-                    result = send_request("anfs.version", {})
+                    result = send_request("anfs.version.show", {})
                     result.is_a?(Hash) ? result["version"] || result["release"] || result["anfs"] : nil
                   end
         Compatibility.compatible?(SCHEMA_VERSION, version) ? version.to_s : Incompatible.new(version)

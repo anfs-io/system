@@ -40,7 +40,8 @@ module Anfs
       # The client's version check (Client) asks the fake's #version, not a request: by default the
       # SDK's own SCHEMA_VERSION, so a client over a fake passes it and its asked has only the
       # test's calls. version: says another (an incompatible anfs: Incompatible on the first call);
-      # version: nil makes the check a request, anfs.version, responded to and recorded as any other.
+      # version: nil makes the check a request, anfs.version.show, responded to and recorded as any
+      # other.
       class Fake
         Asked = Data.define(:method, :params, :streaming) do # rubocop:disable Lint/DataDefineOverride -- JSON-RPC's word
           def request = Request.new(method:, params:)
@@ -66,7 +67,7 @@ module Anfs
         def self.streaming(lines, error: nil) = Streaming.new(lines: Array(lines), error:)
 
         # The anfs version the fake says it is, for the client's check; nil: the check asks
-        # anfs.version
+        # anfs.version.show
         attr_reader :version
 
         # results: a table, or given as keywords (Fake.new("pmm.machine.list" => [])), beside version:

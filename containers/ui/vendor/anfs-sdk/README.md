@@ -99,11 +99,11 @@ Each generated method's docs say whether it is `stable` or `experimental` (the p
 
 The SDK is released with anfs, at anfs's version (0.51.0-dev.7 is gem version 0.51.0.dev.7).
 
-Before its first call a client checks the anfs it reached (once per client): `anfs.version`'s
+Before its first call a client checks the anfs it reached (once per client): `anfs.version.show`'s
 `version`, which is `rpc.discover`'s `info.version`, must have the MAJOR.MINOR of the schema the
 SDK was generated from (`Anfs::SDK::SCHEMA_VERSION`); a pre-release (`0.51.0-dev.3`) is compared
 on its base (`0.51.0`). Otherwise every call raises `Anfs::SDK::Incompatible`: "anfs-sdk 0.51.0
 needs anfs 0.51.x; this anfs is 0.50.0". `Anfs.client(version_check: false)`, or
 `ANFS_SDK_VERSION_CHECK=0` in the environment, skips it, for development against another line.
 `Transport::Fake` says the SDK's own version without a request (`version: "0.50.0"` for another;
-`version: nil` makes the check an `anfs.version` request like any other).
+`version: nil` makes the check an `anfs.version.show` request like any other).

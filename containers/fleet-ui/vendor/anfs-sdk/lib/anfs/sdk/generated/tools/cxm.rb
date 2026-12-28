@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.52.0-dev.1) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.52.0-dev.2) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 module Anfs
@@ -61,7 +61,7 @@ module Anfs
           #
           # Every installed space whose space.yml says cxm.context. LAST is its last run
           # here (-: never), DUE whether its schedule says it is due now (cxm gather
-          # --due runs those), RECORD its latest record in its docs store.
+          # --due runs those), RECORD its latest record in its document store.
           #
           # Method cxm.context.list (cxm list; aliases: ls). Grant: read. Package: anfs/cxm.
           # Experimental: it may change or go in any release.
@@ -124,7 +124,7 @@ module Anfs
               "offset" => offset,
               "pattern" => pattern
             }
-            call("cxm.context.list", params, &)
+            _call("cxm.context.list", params, &)
           end
 
           # A space's context: its definition, its latest record, CONTEXT.md
@@ -146,7 +146,7 @@ module Anfs
               "yes" => yes,
               "space" => space
             }
-            call("cxm.context.show", params, &)
+            _call("cxm.context.show", params, &)
           end
 
           # The path of a space's CONTEXT.md (--record: its latest record)
@@ -154,7 +154,7 @@ module Anfs
           # Method cxm.context.path (cxm path). Grant: read. Package: anfs/cxm.
           # Experimental: it may change or go in any release.
           #
-          # @param record [Boolean] The latest record in the docs store instead
+          # @param record [Boolean] The latest record in the document store instead
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param space [String, Numeric] (the argument [space])
           # @return [String] as the JSON has it (no result declared)
@@ -171,7 +171,7 @@ module Anfs
               "yes" => yes,
               "space" => space
             }
-            call("cxm.context.path", params, &)
+            _call("cxm.context.path", params, &)
           end
 
           # Give a space a cxm.context in its space.yml, with the defaults
@@ -207,12 +207,12 @@ module Anfs
               "yes" => yes,
               "space" => space
             }
-            call("cxm.context.create", params, &)
+            _call("cxm.context.create", params, &)
           end
 
           # Gather a space's facts; a record and CONTEXT.md when they changed
           #
-          # The facts of the window (since: before now): the docs store's items and
+          # The facts of the window (since: before now): the document store's items and
           # decisions, the repos' commits and composition, the events, the reports.
           # A record is written in the store (and committed there) only when its
           # digest differs from the latest's; CONTEXT.md is rendered from it. Every
@@ -251,7 +251,7 @@ module Anfs
               "yes" => yes,
               "space" => space
             }
-            call("cxm.context.gather", params, &)
+            _call("cxm.context.gather", params, &)
           end
 
           # Write CONTEXT.md from the latest record, when it differs
@@ -282,7 +282,7 @@ module Anfs
               "yes" => yes,
               "space" => space
             }
-            call("cxm.context.render", params, &)
+            _call("cxm.context.render", params, &)
           end
         end
 
@@ -317,7 +317,7 @@ module Anfs
               "yes" => yes,
               "space" => space
             }
-            call("cxm.summary.show", params, &)
+            _call("cxm.summary.show", params, &)
           end
 
           # Write the latest record's summary (a file, or - for stdin)
@@ -351,7 +351,7 @@ module Anfs
               "file" => file,
               "space" => space
             }
-            call("cxm.summary.update", params, &)
+            _call("cxm.summary.update", params, &)
           end
         end
 
@@ -369,7 +369,7 @@ module Anfs
 
           # A space's records: RECORD DATE SUMMARY
           #
-          # Oldest first: each is context/<record>.md in its docs store, written when
+          # Oldest first: each is context/<record>.md in its document store, written when
           # the facts changed. SUMMARY: who wrote its summary (cxm: AGENTS.md's first
           # paragraph).
           #
@@ -423,7 +423,7 @@ module Anfs
               "offset" => offset,
               "space" => space
             }
-            call("cxm.record.list", params, &)
+            _call("cxm.record.list", params, &)
           end
         end
 
@@ -498,7 +498,7 @@ module Anfs
               "offset" => offset,
               "pattern" => pattern
             }
-            call("cxm.config.list", params, &)
+            _call("cxm.config.list", params, &)
           end
 
           # Print a setting's value; exit 1 when it has none
@@ -520,7 +520,7 @@ module Anfs
               "yes" => yes,
               "setting" => setting
             }
-            call("cxm.config.show", params, &)
+            _call("cxm.config.show", params, &)
           end
 
           # Set settings in cxm.local.env (NAME=VALUE)
@@ -545,7 +545,7 @@ module Anfs
               "yes" => yes,
               "assignment" => assignment
             }
-            call("cxm.config.update", params, &)
+            _call("cxm.config.update", params, &)
           end
 
           # Take settings out of cxm.local.env
@@ -570,7 +570,7 @@ module Anfs
               "yes" => yes,
               "setting" => setting
             }
-            call("cxm.config.remove", params, &)
+            _call("cxm.config.remove", params, &)
           end
         end
 
@@ -655,7 +655,7 @@ module Anfs
               "offset" => offset,
               "range" => range
             }
-            call("cxm.git.diff", params, &)
+            _call("cxm.git.diff", params, &)
           end
 
           # Its records with uncommitted changes
@@ -711,7 +711,7 @@ module Anfs
               "offset" => offset,
               "pattern" => pattern
             }
-            call("cxm.git.status", params, &)
+            _call("cxm.git.status", params, &)
           end
 
           # Its checks at a git hook: pre-commit, commit-msg, pre-push
@@ -743,7 +743,7 @@ module Anfs
               "hook" => hook,
               "arg" => arg
             }
-            call("cxm.git.check", params, &)
+            _call("cxm.git.check", params, &)
           end
 
           # cxm git history: 2 methods
@@ -874,7 +874,7 @@ module Anfs
                 "offset" => offset,
                 "name" => name
               }
-              call("cxm.git.history.list", params, &)
+              _call("cxm.git.history.list", params, &)
             end
 
             # One commit as its records: what it changed of each
@@ -902,7 +902,7 @@ module Anfs
                 "yes" => yes,
                 "commit" => commit
               }
-              call("cxm.git.history.show", params, &)
+              _call("cxm.git.history.show", params, &)
             end
           end
         end
@@ -1026,7 +1026,7 @@ module Anfs
               "offset" => offset,
               "space" => space
             }
-            call("cxm.validate.context", params, &)
+            _call("cxm.validate.context", params, &)
           end
 
           # Its settings: each one declared; what the environment overrides
@@ -1104,7 +1104,7 @@ module Anfs
               "offset" => offset,
               "pattern" => pattern
             }
-            call("cxm.validate.config", params, &)
+            _call("cxm.validate.config", params, &)
           end
         end
       end

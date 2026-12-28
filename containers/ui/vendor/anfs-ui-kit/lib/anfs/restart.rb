@@ -3,13 +3,13 @@
 module Anfs
   # The stale banner's Restart (anfs-zpilh): `pcm down ui`, then `pcm up ui` (natively, anfs-0ha10:
   # `anfs ui restart`, Anfs::UIKit's restart_calls), run on the host as one
-  # detached call of the toolkit API (`anfs.detach`, core AGENTS.md "Detached calls"; the SDK's anfs.detach), each call
-  # a method (pcm.container.down, pcm.container.up). The request
+  # detached call of the toolkit API (`anfs.call.create`, core AGENTS.md "Detached calls"; the SDK's
+  # anfs.call.create), each call a method (pcm.container.down, pcm.container.up). The request
   # that starts it is responded to at once, and the calls go on outside it: the down stops this very
   # process, and with it the connection that asked. pcm has no restart verb, so it is down then up,
   # never anything but ui.
   #
-  # Its state is the host's (`anfs.detached`, {"name":"ui-restart"}), so a process started by the restart sees how
+  # Its state is the host's (`anfs.call.show`, {"name":"ui-restart"}), so a process started by the restart sees how
   # it ended too: read on the first page, then again while it runs, at most every `every` seconds.
   # A failure that ended after this process started is what a page says (the banner stays, with
   # pcm's last error line); an older one is a restart this process came after. Offered only through
@@ -53,13 +53,13 @@ module Anfs
     # Starts it: the state is running, or failed with why it could not start (the API's error)
     def start
       name = self.class.name_for
-      result = @rpc.read { it.anfs.detach(calls: self.class.calls, name:, yes: true) }
-      return settle("running", nil) if detached?(result, name)
+      result = @rpc.read { it.anfs.call.create(calls: self.class.calls, name:, yes: true) }
+      return settle("running", nil) if started?(result, name)
 
       settle("failed", result.ok? ? "the toolkit API did not start it" : result.error)
     end
 
-    def detached?(result, name) = result.ok? && result.rows.respond_to?(:detached) && result.rows.detached == name
+    def started?(result, name) = result.ok? && result.rows.respond_to?(:name) && result.rows.name == name
 
     # The restart as a page shows it: running, failed (this process's concern), else nil
     def state
@@ -89,7 +89,7 @@ module Anfs
     end
 
     def refresh
-      result = @rpc.read { it.anfs.detached(name: self.class.name_for) }
+      result = @rpc.read { it.anfs.call.show(name: self.class.name_for) }
       # The API not reached (no response, no code): what was known stands
       return @mutex.synchronize { @checked_at = @clock.call } if !result.ok? && result.code.nil?
 
@@ -100,12 +100,12 @@ module Anfs
       end
     end
 
-    # anfs.detached's result as a State, nil when there is none on record
+    # anfs.call.show's result as a State, nil when there is none on record
     def found(result)
-      detached = result.rows if result.ok?
-      return unless detached.respond_to?(:status) && detached.status
+      call = result.rows if result.ok?
+      return unless call.respond_to?(:status) && call.status
 
-      State.new(status: detached.status, error: detached.error, ended: detached.ended)
+      State.new(status: call.status, error: call.error, ended: call.ended)
     end
   end
 end

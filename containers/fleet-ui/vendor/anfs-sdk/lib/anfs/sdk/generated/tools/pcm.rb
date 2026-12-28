@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.52.0-dev.1) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.52.0-dev.2) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 module Anfs
@@ -70,7 +70,7 @@ module Anfs
             "yes" => yes,
             "image" => image
           }
-          call("pcm.init", params, &)
+          _call("pcm.init", params, &)
         end
 
         # pcm container: 18 methods
@@ -326,7 +326,7 @@ module Anfs
               "offset" => offset,
               "pattern" => pattern
             }
-            call("pcm.container.list", params, &)
+            _call("pcm.container.list", params, &)
           end
 
           # A service: resource, images, data, containers, ports
@@ -351,7 +351,7 @@ module Anfs
               "yes" => yes,
               "container" => container
             }
-            call("pcm.container.show", params, &)
+            _call("pcm.container.show", params, &)
           end
 
           # Print the resource directory
@@ -373,7 +373,7 @@ module Anfs
               "yes" => yes,
               "container" => container
             }
-            call("pcm.container.path", params, &)
+            _call("pcm.container.path", params, &)
           end
 
           # Change to a container resource (requires the pcm shell function)
@@ -396,7 +396,7 @@ module Anfs
               "yes" => yes,
               "container" => container
             }
-            call("pcm.container.cd", params, &)
+            _call("pcm.container.cd", params, &)
           end
 
           # Validate and start services
@@ -427,7 +427,7 @@ module Anfs
               "yes" => yes,
               "container_spec" => container_spec
             }
-            call("pcm.container.install", params, &)
+            _call("pcm.container.install", params, &)
           end
 
           # Start services
@@ -463,7 +463,7 @@ module Anfs
               "container" => container,
               "passthrough" => passthrough
             }
-            call("pcm.container.up", params, &)
+            _call("pcm.container.up", params, &)
           end
 
           # Build services' images
@@ -499,7 +499,7 @@ module Anfs
               "container" => container,
               "passthrough" => passthrough
             }
-            call("pcm.container.build", params, &)
+            _call("pcm.container.build", params, &)
           end
 
           # Stop services
@@ -534,13 +534,13 @@ module Anfs
               "container" => container,
               "passthrough" => passthrough
             }
-            call("pcm.container.down", params, &)
+            _call("pcm.container.down", params, &)
           end
 
           # Down, then delete everything pcm created for it
           #
           # Down, then delete everything pcm created for it: containers,
-          # networks, built images, its data under ${PCM_VOLUMES_HOME}/<name>/;
+          # networks, built images, its data (its organisation's containers/<name>/);
           # runs dependencies' unbind hooks; lets go of the packages its
           # container.yml depends: on (each removed once nobody else asks for it).
           # The resource is kept. The plan comes first; -n prints only it, with
@@ -569,7 +569,7 @@ module Anfs
               "dry_run" => dry_run,
               "container" => container
             }
-            call("pcm.container.remove", params, &)
+            _call("pcm.container.remove", params, &)
           end
 
           # Run a service's bind hook for a host-run consumer
@@ -606,7 +606,7 @@ module Anfs
               "container" => container,
               "setting" => setting
             }
-            call("pcm.container.bind", params, &)
+            _call("pcm.container.bind", params, &)
           end
 
           # Run a service's unbind hook for that consumer
@@ -641,7 +641,7 @@ module Anfs
               "container" => container,
               "setting" => setting
             }
-            call("pcm.container.unbind", params, &)
+            _call("pcm.container.unbind", params, &)
           end
 
           # Running containers: CONTAINER STATUS SERVICE IMAGE PORTS FROM
@@ -716,7 +716,7 @@ module Anfs
               "offset" => offset,
               "pattern" => pattern
             }
-            call("pcm.container.ps", params, &)
+            _call("pcm.container.ps", params, &)
           end
 
           # Run a command in a running service's container
@@ -752,7 +752,7 @@ module Anfs
               "cmd" => cmd,
               "passthrough" => passthrough
             }
-            call("pcm.container.exec", params, &)
+            _call("pcm.container.exec", params, &)
           end
 
           # A service's logs
@@ -793,7 +793,7 @@ module Anfs
               "container" => container,
               "passthrough" => passthrough
             }
-            call("pcm.container.logs", params, &)
+            _call("pcm.container.logs", params, &)
           end
 
           # A one-off container of a service
@@ -835,7 +835,7 @@ module Anfs
               "cmd" => cmd,
               "passthrough" => passthrough
             }
-            call("pcm.container.run", params, &)
+            _call("pcm.container.run", params, &)
           end
 
           # A login shell in a running service's container
@@ -873,7 +873,7 @@ module Anfs
               "cmd" => cmd,
               "passthrough" => passthrough
             }
-            call("pcm.container.shell", params, &)
+            _call("pcm.container.shell", params, &)
           end
 
           # Recreate the service from a snapshot or its resource
@@ -906,7 +906,7 @@ module Anfs
               "container" => container,
               "snapshot" => snapshot
             }
-            call("pcm.container.reset", params, &)
+            _call("pcm.container.reset", params, &)
           end
 
           # Upgrade a container's image, carrying its data over
@@ -1024,7 +1024,7 @@ module Anfs
               "offset" => offset,
               "container" => container
             }
-            call("pcm.container.upgrade", params, &)
+            _call("pcm.container.upgrade", params, &)
           end
         end
 
@@ -1082,7 +1082,7 @@ module Anfs
               "offset" => offset,
               "container" => container
             }
-            call("pcm.snapshot.list", params, &)
+            _call("pcm.snapshot.list", params, &)
           end
 
           # Save the service as it is
@@ -1114,7 +1114,7 @@ module Anfs
               "container" => container,
               "snapshot" => snapshot
             }
-            call("pcm.snapshot.create", params, &)
+            _call("pcm.snapshot.create", params, &)
           end
 
           # Delete a snapshot
@@ -1146,7 +1146,7 @@ module Anfs
               "container" => container,
               "snapshot" => snapshot
             }
-            call("pcm.snapshot.remove", params, &)
+            _call("pcm.snapshot.remove", params, &)
           end
         end
 
@@ -1178,7 +1178,7 @@ module Anfs
               "yes" => yes,
               "size" => size
             }
-            call("pcm.machine.resize", params, &)
+            _call("pcm.machine.resize", params, &)
           end
 
           # Whether containers can run here (exit 69 when not)
@@ -1201,7 +1201,7 @@ module Anfs
             params = {
               "yes" => yes
             }
-            call("pcm.machine.show", params, &)
+            _call("pcm.machine.show", params, &)
           end
         end
 
@@ -1276,7 +1276,7 @@ module Anfs
               "offset" => offset,
               "pattern" => pattern
             }
-            call("pcm.config.list", params, &)
+            _call("pcm.config.list", params, &)
           end
 
           # Print a setting's value; exit 1 when it has none
@@ -1298,7 +1298,7 @@ module Anfs
               "yes" => yes,
               "setting" => setting
             }
-            call("pcm.config.show", params, &)
+            _call("pcm.config.show", params, &)
           end
 
           # Set settings in pcm.local.env (NAME=VALUE)
@@ -1323,7 +1323,7 @@ module Anfs
               "yes" => yes,
               "assignment" => assignment
             }
-            call("pcm.config.update", params, &)
+            _call("pcm.config.update", params, &)
           end
 
           # Take settings out of pcm.local.env
@@ -1348,7 +1348,7 @@ module Anfs
               "yes" => yes,
               "setting" => setting
             }
-            call("pcm.config.remove", params, &)
+            _call("pcm.config.remove", params, &)
           end
         end
 
@@ -1434,7 +1434,7 @@ module Anfs
               "offset" => offset,
               "range" => range
             }
-            call("pcm.git.diff", params, &)
+            _call("pcm.git.diff", params, &)
           end
 
           # Its records with uncommitted changes
@@ -1490,7 +1490,7 @@ module Anfs
               "offset" => offset,
               "pattern" => pattern
             }
-            call("pcm.git.status", params, &)
+            _call("pcm.git.status", params, &)
           end
 
           # Its checks at a git hook: pre-commit, commit-msg, pre-push
@@ -1522,7 +1522,7 @@ module Anfs
               "hook" => hook,
               "arg" => arg
             }
-            call("pcm.git.check", params, &)
+            _call("pcm.git.check", params, &)
           end
 
           # pcm git history: 2 methods
@@ -1653,7 +1653,7 @@ module Anfs
                 "offset" => offset,
                 "name" => name
               }
-              call("pcm.git.history.list", params, &)
+              _call("pcm.git.history.list", params, &)
             end
 
             # One commit as its records: what it changed of each
@@ -1681,7 +1681,7 @@ module Anfs
                 "yes" => yes,
                 "commit" => commit
               }
-              call("pcm.git.history.show", params, &)
+              _call("pcm.git.history.show", params, &)
             end
           end
         end
@@ -1821,7 +1821,7 @@ module Anfs
               "offset" => offset,
               "container" => container
             }
-            call("pcm.validate.container", params, &)
+            _call("pcm.validate.container", params, &)
           end
 
           # Its settings: each one declared; what the environment overrides
@@ -1899,7 +1899,7 @@ module Anfs
               "offset" => offset,
               "pattern" => pattern
             }
-            call("pcm.validate.config", params, &)
+            _call("pcm.validate.config", params, &)
           end
 
           # What it put on this machine, against its records
@@ -1975,7 +1975,7 @@ module Anfs
               "offset" => offset,
               "name" => name
             }
-            call("pcm.validate.installed", params, &)
+            _call("pcm.validate.installed", params, &)
           end
         end
       end

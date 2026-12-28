@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.52.0-dev.1) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.52.0-dev.2) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 module Anfs
@@ -9,7 +9,7 @@ module Anfs
       # spaces: directories of your sources, linked into place with their repositories
       #
       # The tool wsm (anfs/wsm). wsm: 2 methods, the groups space, section, file, repo, skill, mcp,
-      # id, event, policy, config, git.
+      # id, event, policy, projection, config, git.
       class Wsm < ::Anfs::SDK::Tool
         # The wsm space commands
         def space
@@ -54,6 +54,11 @@ module Anfs
         # The wsm policy commands
         def policy
           @policy ||= Policy.new(@client)
+        end
+
+        # The wsm projection commands
+        def projection
+          @projection ||= Projection.new(@client)
         end
 
         # The wsm config commands
@@ -128,7 +133,7 @@ module Anfs
             "yes" => yes,
             "spec" => spec
           }
-          call("wsm.migrate", params, &)
+          _call("wsm.migrate", params, &)
         end
 
         # Check space.yml against its schema
@@ -144,7 +149,7 @@ module Anfs
         # down the tree (anfs-r43pk): the guard's except names only the space's own
         # repositories (another space's is an error: its own space.yml states it, wsm
         # migrate moves it), and a policy (lib/anfs/policies: the guard's level,
-        # anfsd.approvals) a subspace tightens only: a looser value than a space above
+        # anfsd.approvals) a child space tightens only: a looser value than a space above
         # states is a warning (not applied: the stricter stands, wsm policy ls), an
         # error where its reader takes each space's own yet. Exit 1 on an error
         #
@@ -199,7 +204,7 @@ module Anfs
             "offset" => offset,
             "spec" => spec
           }
-          call("wsm.validate", params, &)
+          _call("wsm.validate", params, &)
         end
 
         # wsm space: 9 methods
@@ -310,19 +315,19 @@ module Anfs
           # The spaces at and below here: each one's state, and what fixes it
           #
           # The spaces the sources define, at and below the active space (the current
-          # directory's, as ls: in a space, it and its subspaces; outside every
+          # directory's, as ls: in a space, it and the spaces below it; outside every
           # organisation, all). --space SPACES lists those in its place (a comma list:
           # ids, names, an organisation's; all: every space). --json's sources are the
           # sources each space works on (its source: entries, linked in), by path:
           # source, name, dir (the source's clone), status (the link's); version its
           # space.yml's blob (what a command that rewrites it takes as --if).
           # HARNESS is the kind of the coordinator lease's holder (the word its
-          # adapter gives, or shell; agm session show <space>), LEASE that lease: live and its last renewal,
+          # adapter gives, or shell; agm coordinator show <space>), LEASE that lease: live and its last renewal,
           # expired and
           # when, dead (its holder's process is gone), - (never held, or free). NEXT is
           # the command that fixes the row, why in parentheses. STATE:
           #   ok             installed as space.yml says
-          #   not installed  not in the spaces home: wsm install SPACE
+          #   not installed  not in its organisation's spaces/: wsm install SPACE
           #   incomplete     installed, and something space.yml declares is missing or
           #                  wrong on disk (a link, a clone, a source's or a skill's link,
           #                  a leftover, a path in the way, no id): wsm install (-f moves
@@ -452,7 +457,7 @@ module Anfs
               "offset" => offset,
               "spec" => spec
             }
-            call("wsm.space.list", params, &)
+            _call("wsm.space.list", params, &)
           end
 
           # One space: its state, its space.yml, its skills and repositories
@@ -485,12 +490,13 @@ module Anfs
               "yes" => yes,
               "space" => space
             }
-            call("wsm.space.show", params, &)
+            _call("wsm.space.show", params, &)
           end
 
           # Link spaces and clone their repositories
           #
-          # Link spaces into ~/.local/share/anfs/spaces/<id> and clone their repositories,
+          # Link spaces into ~/.local/share/anfs/organizations/<org>/spaces/<rest> (the
+          # space <org>/<rest>; its root space's: spaces/) and clone their repositories,
           # dependencies first. SPEC is an id (org, org/path, or a path) or a
           # prefix ending in / (org/, org/path/); none is the space at .
           #
@@ -517,7 +523,7 @@ module Anfs
               "yes" => yes,
               "spec" => spec
             }
-            call("wsm.space.install", params, &)
+            _call("wsm.space.install", params, &)
           end
 
           # Unlink installed spaces; clones and your files stay
@@ -548,7 +554,7 @@ module Anfs
               "yes" => yes,
               "space" => space
             }
-            call("wsm.space.remove", params, &)
+            _call("wsm.space.remove", params, &)
           end
 
           # Create a space in a source
@@ -596,7 +602,7 @@ module Anfs
               "yes" => yes,
               "space" => space
             }
-            call("wsm.space.create", params, &)
+            _call("wsm.space.create", params, &)
           end
 
           # Change to an installed space (requires the wsm shell function)
@@ -622,7 +628,7 @@ module Anfs
               "yes" => yes,
               "query" => query
             }
-            call("wsm.space.cd", params, &)
+            _call("wsm.space.cd", params, &)
           end
 
           # Complete a space, as its on_enter says, then run CMD in it
@@ -661,7 +667,7 @@ module Anfs
               "cmd" => cmd,
               "passthrough" => passthrough
             }
-            call("wsm.space.exec", params, &)
+            _call("wsm.space.exec", params, &)
           end
 
           # Print that path; no QUERY means the installed space containing .
@@ -686,7 +692,7 @@ module Anfs
               "yes" => yes,
               "query" => query
             }
-            call("wsm.space.path", params, &)
+            _call("wsm.space.path", params, &)
           end
 
           # Move a space to another source, with its history
@@ -720,7 +726,7 @@ module Anfs
               "spec" => spec,
               "source" => source
             }
-            call("wsm.space.move", params, &)
+            _call("wsm.space.move", params, &)
           end
         end
 
@@ -809,7 +815,7 @@ module Anfs
               "offset" => offset,
               "space_arg" => space_arg
             }
-            call("wsm.section.list", params, &)
+            _call("wsm.section.list", params, &)
           end
         end
 
@@ -843,7 +849,7 @@ module Anfs
               "yes" => yes,
               "file" => file
             }
-            call("wsm.file.adopt", params, &)
+            _call("wsm.file.adopt", params, &)
           end
         end
 
@@ -887,7 +893,7 @@ module Anfs
 
           # Each repository under SPEC, and its git state
           #
-          # Each repository under SPEC, none: the active space's and its subspaces'
+          # Each repository under SPEC, none: the active space's and those of the spaces below it
           # (the current directory's; outside every space, every one); --space SPACES
           # those spaces' in its place (a comma list; all: every space). Its URL is
           # --json only (or --columns=repository,url).
@@ -959,13 +965,13 @@ module Anfs
               "offset" => offset,
               "spec" => spec
             }
-            call("wsm.repo.list", params, &)
+            _call("wsm.repo.list", params, &)
           end
 
           # Clone the repositories installed spaces declare
           #
           # Clone what the installed spaces under SPEC declare and is missing (none:
-          # the active space and its subspaces), or the one REPOSITORY (as repo list
+          # the active space and the spaces below it), or the one REPOSITORY (as repo list
           # names it); nothing is pulled. A source: entry's source is cloned where
           # anfs keeps it, and linked
           #
@@ -973,8 +979,8 @@ module Anfs
           # Experimental: it may change or go in any release.
           #
           # @param dry_run [Boolean] Say what would be done
-          # @param space [String, Numeric] These spaces and their subspaces, in place of the active space: a
-          #   comma list of ids or names (an organisation's: its spaces; all: every space) (SPACES)
+          # @param space [String, Numeric] These spaces and the spaces below them, in place of the active space:
+          #   a comma list of ids or names (an organisation's: its spaces; all: every space) (SPACES)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param spec_or_repository [String, Numeric] (the argument [spec-or-repository])
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
@@ -993,7 +999,7 @@ module Anfs
               "yes" => yes,
               "spec_or_repository" => spec_or_repository
             }
-            call("wsm.repo.install", params, &)
+            _call("wsm.repo.install", params, &)
           end
 
           # Push the current branch of each clone to its upstream
@@ -1002,7 +1008,7 @@ module Anfs
           # push: never forced, no --set-upstream); one with uncommitted changes
           # still pushes its commits. Name repositories (as repo list does), or specs
           # (an id: that space's; a prefix like cnfs/: every space under it), or --all:
-          # the active space's and its subspaces' (the current directory's), or the
+          # the active space's and those of the spaces below it (the current directory's), or the
           # --space SPACES' (all: every space's). A source: entry (a source linked into the space)
           # is the source's clone, pushed as anfs source push pushes it.
           #
@@ -1010,8 +1016,8 @@ module Anfs
           # Experimental: it may change or go in any release.
           #
           # @param all [Boolean] Every repository ahead of its upstream, in the active space
-          # @param space [String, Numeric] These spaces and their subspaces, in place of the active space: a
-          #   comma list of ids or names (an organisation's: its spaces; all: every space) (SPACES)
+          # @param space [String, Numeric] These spaces and the spaces below them, in place of the active space:
+          #   a comma list of ids or names (an organisation's: its spaces; all: every space) (SPACES)
           # @param dry_run [Boolean] Say what would be pushed: the branch, its upstream, the commits
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param repository [String, Array<String>] Only the rows whose repository matches: globs
@@ -1072,7 +1078,7 @@ module Anfs
               "offset" => offset,
               "spec_or_repository" => spec_or_repository
             }
-            call("wsm.repo.push", params, &)
+            _call("wsm.repo.push", params, &)
           end
 
           # Move a repository to another space, its clone with it
@@ -1122,7 +1128,7 @@ module Anfs
               "repository" => repository,
               "space" => space
             }
-            call("wsm.repo.move", params, &)
+            _call("wsm.repo.move", params, &)
           end
 
           # A repository's id: .anfs/id on its default branch
@@ -1130,7 +1136,7 @@ module Anfs
           # Each repository under SPEC (none: the active space's), or the one
           # REPOSITORY (as repo list names it), and its id: the file .anfs/id on its default branch, one line of
           # 10 of
-          # a-z0-9, never changed (a docs store's index is named by it). STATUS ok, no
+          # a-z0-9, never changed (a document store's index is named by it). STATUS ok, no
           # id, uncommitted (in the working tree, not on the default branch yet),
           # invalid id, duplicate id, not cloned
           #
@@ -1139,8 +1145,8 @@ module Anfs
           #
           # @param new [Boolean] Write an id into each clone named that has none (never changes one), to commit
           #   there
-          # @param space [String, Numeric] These spaces and their subspaces, in place of the active space: a
-          #   comma list of ids or names (an organisation's: its spaces; all: every space) (SPACES)
+          # @param space [String, Numeric] These spaces and the spaces below them, in place of the active space:
+          #   a comma list of ids or names (an organisation's: its spaces; all: every space) (SPACES)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param repository [String, Array<String>] Only the rows whose repository matches: globs
           #   (--repository=GLOBS)
@@ -1190,7 +1196,7 @@ module Anfs
               "offset" => offset,
               "spec_or_repository" => spec_or_repository
             }
-            call("wsm.repo.show", params, &)
+            _call("wsm.repo.show", params, &)
           end
         end
 
@@ -1229,8 +1235,8 @@ module Anfs
 
           # Each skill an installed space has, and its state there
           #
-          # Each skill a space under SPEC has (none: the active space and its
-          # subspaces), its own and those of the spaces above it while it inherits them (psm.inherit: true
+          # Each skill a space under SPEC has (none: the active space and the
+          # spaces below it), its own and those of the spaces above it while it inherits them (psm.inherit: true
           # unless a space says false), and its
           # state there (--space SPACES: those spaces' in place of the active space;
           # all: every space); --json from names the space that states it
@@ -1288,7 +1294,7 @@ module Anfs
               "offset" => offset,
               "spec" => spec
             }
-            call("wsm.skill.list", params, &)
+            _call("wsm.skill.list", params, &)
           end
 
           # One skill a space declares: its state, where it is, its SKILL.md
@@ -1315,21 +1321,21 @@ module Anfs
               "yes" => yes,
               "skill" => skill
             }
-            call("wsm.skill.show", params, &)
+            _call("wsm.skill.show", params, &)
           end
 
           # Install the skills of the installed spaces
           #
           # Install the skills of the installed spaces under SPEC (none: the active
-          # space and its subspaces) into their directories, for every detected agent
+          # space and the spaces below it) into their directories, for every detected agent
           # (wsm install does this too)
           #
           # Method wsm.skill.install (wsm skill install). Grant: write. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
           #
           # @param dry_run [Boolean] Say what would be done
-          # @param space [String, Numeric] These spaces and their subspaces, in place of the active space: a
-          #   comma list of ids or names (an organisation's: its spaces; all: every space) (SPACES)
+          # @param space [String, Numeric] These spaces and the spaces below them, in place of the active space:
+          #   a comma list of ids or names (an organisation's: its spaces; all: every space) (SPACES)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param spec [String, Numeric] (the argument [spec])
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
@@ -1348,7 +1354,7 @@ module Anfs
               "yes" => yes,
               "spec" => spec
             }
-            call("wsm.skill.install", params, &)
+            _call("wsm.skill.install", params, &)
           end
 
           # Remove a space's declared skills
@@ -1376,7 +1382,7 @@ module Anfs
               "dry_run" => dry_run,
               "spec" => spec
             }
-            call("wsm.skill.remove", params, &)
+            _call("wsm.skill.remove", params, &)
           end
         end
 
@@ -1385,7 +1391,7 @@ module Anfs
           # Hand the spaces' MCP servers to every harness's adapter
           #
           # Hand each installed space's MCP servers under SPEC (none: the active space
-          # and its subspaces; agm.mcp, as agm mcp list gives them) to every harness adapter
+          # and the spaces below it; agm.mcp, as agm mcp list gives them) to every harness adapter
           # (~/.local/lib/wsm.d/<package>/mcp), which
           # writes them where its harness reads a project's (wsm install does this too)
           #
@@ -1393,8 +1399,8 @@ module Anfs
           # Experimental: it may change or go in any release.
           #
           # @param dry_run [Boolean] Say what would be done
-          # @param space [String, Numeric] These spaces and their subspaces, in place of the active space: a
-          #   comma list of ids or names (an organisation's: its spaces; all: every space) (SPACES)
+          # @param space [String, Numeric] These spaces and the spaces below them, in place of the active space:
+          #   a comma list of ids or names (an organisation's: its spaces; all: every space) (SPACES)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param spec [String, Numeric] (the argument [spec])
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
@@ -1413,7 +1419,7 @@ module Anfs
               "yes" => yes,
               "spec" => spec
             }
-            call("wsm.mcp.apply", params, &)
+            _call("wsm.mcp.apply", params, &)
           end
         end
 
@@ -1483,7 +1489,7 @@ module Anfs
               "offset" => offset,
               "spec" => spec
             }
-            call("wsm.id.create", params, &)
+            _call("wsm.id.create", params, &)
           end
         end
 
@@ -1605,7 +1611,7 @@ module Anfs
               "offset" => offset,
               "spec" => spec
             }
-            call("wsm.event.list", params, &)
+            _call("wsm.event.list", params, &)
           end
 
           # One event, by its id: the line as it is stored
@@ -1632,7 +1638,7 @@ module Anfs
               "yes" => yes,
               "event" => event
             }
-            call("wsm.event.show", params, &)
+            _call("wsm.event.show", params, &)
           end
         end
 
@@ -1652,7 +1658,7 @@ module Anfs
 
           # Each space's policies, as the spaces above it merge them
           #
-          # Each policy of each space under SPEC (none: the active space and its subspaces),
+          # Each policy of each space under SPEC (none: the active space and the spaces below it),
           # merged down the spaces from the root space: FIELD its path in space.yml, VALUE
           # the one in force (none: no space states it, its reader's default), FROM the
           # space that states it, DECLARED the space's own (one that differs from VALUE is
@@ -1718,7 +1724,135 @@ module Anfs
               "offset" => offset,
               "spec" => spec
             }
-            call("wsm.policy.list", params, &)
+            _call("wsm.policy.list", params, &)
+          end
+        end
+
+        # wsm projection: 2 methods
+        class Projection < ::Anfs::SDK::Tool
+          # The result of wsm.projection.validate: a row with the fields detail (String, nil), field (String,
+          # nil), file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status
+          # (String, nil), thing (String, nil), tool (String, nil).
+          ValidateResult = ::Anfs::SDK::Result.define(
+            detail: nil,
+            field: nil,
+            file: nil,
+            fix: nil,
+            line: nil,
+            rule: nil,
+            status: nil,
+            thing: nil,
+            tool: nil
+          )
+
+          # Publish the installed spaces on the bus
+          #
+          # Make the bus hold what the installed spaces' files declare: wsm's projection
+          # of them in wsm's KV bucket, each space's row of wsm ls --json --space all
+          # (its blocks as sections) with its rows of wsm policy ls --json, the key
+          # space.<host>.<space id>, and the list of them, spaces.<host>. A row each:
+          # published (new or changed), kept (as it is) or removed (no longer
+          # installed). Without the list anfsd loads no space. Run when wsm installs or
+          # removes a space, by anfs bus up, restart and reload, and every 5 minutes
+          # (anfsd's clock: an edit or a pull); 69 without the bus. -n prints the plan
+          #
+          # Method wsm.projection.apply (wsm projection apply). Grant: write. Package: anfs/wsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param dry_run [Boolean] Print the plan: each key it would publish or remove; change nothing
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def apply(
+            dry_run: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "dry_run" => dry_run,
+              "yes" => yes
+            }
+            _call("wsm.projection.apply", params, &)
+          end
+
+          # Compare wsm's projection on the bus with the spaces' files
+          #
+          # Is the bus as the installed spaces' files say (anfs-1e99h Q13)? A row each:
+          # ok (in step), fail (not on the bus, or not as its files say: anfsd loads it as
+          # the bus says, or not at all), warn (a key of a space no longer installed);
+          # skip without the bus. Only reads; exit 1 on a fail (--strict: a warn too)
+          #
+          # Method wsm.projection.validate (wsm projection validate). Grant: read. Package: anfs/wsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param all [Boolean] Every row on a terminal, the ok ones too
+          # @param strict [Boolean] A warn fails too
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param thing [String, Array<String>] Only the rows whose thing matches: globs (--thing=GLOBS)
+          # @param rule [String, Array<String>] Only the rows whose rule matches: globs (--rule=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
+          # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
+          # @param line [String, Array<String>] Only the rows whose line matches: globs (--line=GLOBS)
+          # @param field [String, Array<String>] Only the rows whose field matches: globs (--field=GLOBS)
+          # @param fix [String, Array<String>] Only the rows whose fix matches: globs (--fix=GLOBS)
+          # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, total, offset, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
+          # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+          #   argument [pattern...])
+          # @return [Array<ValidateResult>, Anfs::SDK::Page] a row each: the fields are ValidateResult's; given
+          # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def validate(
+            all: nil,
+            strict: nil,
+            yes: nil,
+            thing: nil,
+            rule: nil,
+            status: nil,
+            detail: nil,
+            file: nil,
+            line: nil,
+            field: nil,
+            fix: nil,
+            tool: nil,
+            sort: nil,
+            columns: nil,
+            limit: nil,
+            after: nil,
+            offset: nil,
+            pattern: nil,
+            &
+          )
+            params = {
+              "all" => all,
+              "strict" => strict,
+              "yes" => yes,
+              "thing" => thing,
+              "rule" => rule,
+              "status" => status,
+              "detail" => detail,
+              "file" => file,
+              "line" => line,
+              "field" => field,
+              "fix" => fix,
+              "tool" => tool,
+              "sort" => sort,
+              "columns" => columns,
+              "limit" => limit,
+              "after" => after,
+              "offset" => offset,
+              "pattern" => pattern
+            }
+            _call("wsm.projection.validate", params, &)
           end
         end
 
@@ -1793,7 +1927,7 @@ module Anfs
               "offset" => offset,
               "pattern" => pattern
             }
-            call("wsm.config.list", params, &)
+            _call("wsm.config.list", params, &)
           end
 
           # Print a setting's value; exit 1 when it has none
@@ -1815,7 +1949,7 @@ module Anfs
               "yes" => yes,
               "setting" => setting
             }
-            call("wsm.config.show", params, &)
+            _call("wsm.config.show", params, &)
           end
 
           # Set settings in wsm.local.env (NAME=VALUE)
@@ -1840,7 +1974,7 @@ module Anfs
               "yes" => yes,
               "assignment" => assignment
             }
-            call("wsm.config.update", params, &)
+            _call("wsm.config.update", params, &)
           end
 
           # Take settings out of wsm.local.env
@@ -1865,7 +1999,7 @@ module Anfs
               "yes" => yes,
               "setting" => setting
             }
-            call("wsm.config.remove", params, &)
+            _call("wsm.config.remove", params, &)
           end
         end
 
@@ -1950,7 +2084,7 @@ module Anfs
               "offset" => offset,
               "range" => range
             }
-            call("wsm.git.diff", params, &)
+            _call("wsm.git.diff", params, &)
           end
 
           # Its records with uncommitted changes
@@ -2006,7 +2140,7 @@ module Anfs
               "offset" => offset,
               "pattern" => pattern
             }
-            call("wsm.git.status", params, &)
+            _call("wsm.git.status", params, &)
           end
 
           # Its checks at a git hook: pre-commit, commit-msg, pre-push
@@ -2038,7 +2172,7 @@ module Anfs
               "hook" => hook,
               "arg" => arg
             }
-            call("wsm.git.check", params, &)
+            _call("wsm.git.check", params, &)
           end
 
           # wsm git history: 2 methods
@@ -2169,7 +2303,7 @@ module Anfs
                 "offset" => offset,
                 "name" => name
               }
-              call("wsm.git.history.list", params, &)
+              _call("wsm.git.history.list", params, &)
             end
 
             # One commit as its records: what it changed of each
@@ -2197,7 +2331,7 @@ module Anfs
                 "yes" => yes,
                 "commit" => commit
               }
-              call("wsm.git.history.show", params, &)
+              _call("wsm.git.history.show", params, &)
             end
           end
         end

@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.52.0-dev.1) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.52.0-dev.2) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 module Anfs
@@ -87,7 +87,7 @@ module Anfs
             "no_commit" => no_commit,
             "organization" => organization
           }
-          call("fleet.join", params, &)
+          _call("fleet.join", params, &)
         end
 
         # Take this machine out of its fleet: machine.yml a file again
@@ -114,7 +114,7 @@ module Anfs
             "dry_run" => dry_run,
             "yes" => yes
           }
-          call("fleet.leave", params, &)
+          _call("fleet.leave", params, &)
         end
 
         # A fleet: its organisation, the source of this node's entry, this node
@@ -136,7 +136,7 @@ module Anfs
             "yes" => yes,
             "organization" => organization
           }
-          call("fleet.show", params, &)
+          _call("fleet.show", params, &)
         end
 
         # The clone holding this node's entry, for cd "$(fleet path)"
@@ -155,7 +155,7 @@ module Anfs
           params = {
             "yes" => yes
           }
-          call("fleet.path", params, &)
+          _call("fleet.path", params, &)
         end
 
         # fleet node: 2 methods
@@ -250,7 +250,7 @@ module Anfs
               "offset" => offset,
               "organization" => organization
             }
-            call("fleet.node.list", params, &)
+            _call("fleet.node.list", params, &)
           end
 
           # One node's entry: its facts and its organisations
@@ -272,7 +272,7 @@ module Anfs
               "yes" => yes,
               "node" => node
             }
-            call("fleet.node.show", params, &)
+            _call("fleet.node.show", params, &)
           end
         end
 
@@ -347,7 +347,7 @@ module Anfs
               "offset" => offset,
               "pattern" => pattern
             }
-            call("fleet.config.list", params, &)
+            _call("fleet.config.list", params, &)
           end
 
           # Print a setting's value; exit 1 when it has none
@@ -369,7 +369,7 @@ module Anfs
               "yes" => yes,
               "setting" => setting
             }
-            call("fleet.config.show", params, &)
+            _call("fleet.config.show", params, &)
           end
 
           # Set settings in fleet.local.env (NAME=VALUE)
@@ -394,7 +394,7 @@ module Anfs
               "yes" => yes,
               "assignment" => assignment
             }
-            call("fleet.config.update", params, &)
+            _call("fleet.config.update", params, &)
           end
 
           # Take settings out of fleet.local.env
@@ -419,7 +419,7 @@ module Anfs
               "yes" => yes,
               "setting" => setting
             }
-            call("fleet.config.remove", params, &)
+            _call("fleet.config.remove", params, &)
           end
         end
 
@@ -504,7 +504,7 @@ module Anfs
               "offset" => offset,
               "range" => range
             }
-            call("fleet.git.diff", params, &)
+            _call("fleet.git.diff", params, &)
           end
 
           # Its records with uncommitted changes
@@ -560,7 +560,7 @@ module Anfs
               "offset" => offset,
               "pattern" => pattern
             }
-            call("fleet.git.status", params, &)
+            _call("fleet.git.status", params, &)
           end
 
           # Its checks at a git hook: pre-commit, commit-msg, pre-push
@@ -592,7 +592,7 @@ module Anfs
               "hook" => hook,
               "arg" => arg
             }
-            call("fleet.git.check", params, &)
+            _call("fleet.git.check", params, &)
           end
 
           # fleet git history: 2 methods
@@ -724,7 +724,7 @@ module Anfs
                 "offset" => offset,
                 "name" => name
               }
-              call("fleet.git.history.list", params, &)
+              _call("fleet.git.history.list", params, &)
             end
 
             # One commit as its records: what it changed of each
@@ -752,7 +752,7 @@ module Anfs
                 "yes" => yes,
                 "commit" => commit
               }
-              call("fleet.git.history.show", params, &)
+              _call("fleet.git.history.show", params, &)
             end
           end
         end
@@ -874,7 +874,7 @@ module Anfs
               "offset" => offset,
               "node" => node
             }
-            call("fleet.validate.node", params, &)
+            _call("fleet.validate.node", params, &)
           end
 
           # Its settings: each one declared; what the environment overrides
@@ -952,7 +952,7 @@ module Anfs
               "offset" => offset,
               "pattern" => pattern
             }
-            call("fleet.validate.config", params, &)
+            _call("fleet.validate.config", params, &)
           end
         end
       end

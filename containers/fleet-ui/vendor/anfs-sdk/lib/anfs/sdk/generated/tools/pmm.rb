@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.52.0-dev.1) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.52.0-dev.2) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 module Anfs
@@ -71,7 +71,7 @@ module Anfs
             "yes" => yes,
             "image" => image
           }
-          call("pmm.init", params, &)
+          _call("pmm.init", params, &)
         end
 
         # pmm machine: 15 methods
@@ -228,7 +228,7 @@ module Anfs
               "yes" => yes,
               "image" => image
             }
-            call("pmm.machine.run", params, &)
+            _call("pmm.machine.run", params, &)
           end
 
           # Start machines: a defined one is made first if it is not yet
@@ -284,7 +284,7 @@ module Anfs
               "yes" => yes,
               "machine" => machine
             }
-            call("pmm.machine.up", params, &)
+            _call("pmm.machine.up", params, &)
           end
 
           # Shut machines down (guest poweroff, then QMP, then kill)
@@ -309,7 +309,7 @@ module Anfs
               "yes" => yes,
               "machine" => machine
             }
-            call("pmm.machine.down", params, &)
+            _call("pmm.machine.down", params, &)
           end
 
           # Run a running machine's provision: steps again
@@ -334,7 +334,7 @@ module Anfs
               "yes" => yes,
               "machine" => machine
             }
-            call("pmm.machine.apply", params, &)
+            _call("pmm.machine.apply", params, &)
           end
 
           # Log in to a running machine
@@ -370,7 +370,7 @@ module Anfs
               "cmd" => cmd,
               "passthrough" => passthrough
             }
-            call("pmm.machine.shell", params, &)
+            _call("pmm.machine.shell", params, &)
           end
 
           # Run a command in a running machine: <machine> -- <cmd>...
@@ -405,7 +405,7 @@ module Anfs
               "cmd" => cmd,
               "passthrough" => passthrough
             }
-            call("pmm.machine.exec", params, &)
+            _call("pmm.machine.exec", params, &)
           end
 
           # What a machine's last up logged
@@ -441,7 +441,7 @@ module Anfs
               "yes" => yes,
               "machine" => machine
             }
-            call("pmm.machine.logs", params, &)
+            _call("pmm.machine.logs", params, &)
           end
 
           # Running machines: MACHINE ARCH BACKEND PID SSH FROM
@@ -506,7 +506,7 @@ module Anfs
               "offset" => offset,
               "pattern" => pattern
             }
-            call("pmm.machine.ps", params, &)
+            _call("pmm.machine.ps", params, &)
           end
 
           # Every machine, defined, made or running
@@ -578,7 +578,7 @@ module Anfs
               "offset" => offset,
               "pattern" => pattern
             }
-            call("pmm.machine.list", params, &)
+            _call("pmm.machine.list", params, &)
           end
 
           # Settings, the build it is on, snapshots
@@ -600,7 +600,7 @@ module Anfs
               "yes" => yes,
               "machine" => machine
             }
-            call("pmm.machine.show", params, &)
+            _call("pmm.machine.show", params, &)
           end
 
           # Recreate the machine from a snapshot, or onto its image's current build
@@ -638,7 +638,7 @@ module Anfs
               "machine" => machine,
               "snapshot" => snapshot
             }
-            call("pmm.machine.reset", params, &)
+            _call("pmm.machine.reset", params, &)
           end
 
           # Stop and delete machines and their snapshots; a resource is kept
@@ -670,7 +670,7 @@ module Anfs
               "yes" => yes,
               "machine" => machine
             }
-            call("pmm.machine.remove", params, &)
+            _call("pmm.machine.remove", params, &)
           end
 
           # Print the resource directory
@@ -692,7 +692,7 @@ module Anfs
               "yes" => yes,
               "machine" => machine
             }
-            call("pmm.machine.path", params, &)
+            _call("pmm.machine.path", params, &)
           end
 
           # Change to a machine resource (requires the pmm shell function)
@@ -715,7 +715,7 @@ module Anfs
               "yes" => yes,
               "machine" => machine
             }
-            call("pmm.machine.cd", params, &)
+            _call("pmm.machine.cd", params, &)
           end
 
           # Create and start machines
@@ -746,7 +746,7 @@ module Anfs
               "dry_run" => dry_run,
               "machine_spec" => machine_spec
             }
-            call("pmm.machine.install", params, &)
+            _call("pmm.machine.install", params, &)
           end
         end
 
@@ -807,7 +807,7 @@ module Anfs
               "offset" => offset,
               "machine" => machine
             }
-            call("pmm.snapshot.list", params, &)
+            _call("pmm.snapshot.list", params, &)
           end
 
           # Save the machine's disk
@@ -849,7 +849,7 @@ module Anfs
               "machine" => machine,
               "snapshot" => snapshot
             }
-            call("pmm.snapshot.create", params, &)
+            _call("pmm.snapshot.create", params, &)
           end
 
           # Delete a snapshot
@@ -877,7 +877,7 @@ module Anfs
               "machine" => machine,
               "snapshot" => snapshot
             }
-            call("pmm.snapshot.remove", params, &)
+            _call("pmm.snapshot.remove", params, &)
           end
         end
 
@@ -974,7 +974,7 @@ module Anfs
               "offset" => offset,
               "pattern" => pattern
             }
-            call("pmm.image.list", params, &)
+            _call("pmm.image.list", params, &)
           end
 
           # Resource, its from: chain, every file a build reads, and its builds
@@ -996,7 +996,7 @@ module Anfs
               "yes" => yes,
               "image" => image
             }
-            call("pmm.image.show", params, &)
+            _call("pmm.image.show", params, &)
           end
 
           # A new image resource: a child or a copy of one
@@ -1037,7 +1037,7 @@ module Anfs
               "yes" => yes,
               "name" => name
             }
-            call("pmm.image.create", params, &)
+            _call("pmm.image.create", params, &)
           end
 
           # Build an image (and its from: parents) unless the build is current
@@ -1077,7 +1077,7 @@ module Anfs
               "yes" => yes,
               "image" => image
             }
-            call("pmm.image.build", params, &)
+            _call("pmm.image.build", params, &)
           end
 
           # Boot a throwaway copy of the build and run the image's test.sh
@@ -1102,7 +1102,7 @@ module Anfs
               "yes" => yes,
               "image" => image
             }
-            call("pmm.image.test", params, &)
+            _call("pmm.image.test", params, &)
           end
 
           # Write the build as one standalone qcow2 and its manifest
@@ -1134,7 +1134,7 @@ module Anfs
               "yes" => yes,
               "image" => image
             }
-            call("pmm.image.export", params, &)
+            _call("pmm.image.export", params, &)
           end
 
           # Make an export this machine's build of its image
@@ -1185,7 +1185,7 @@ module Anfs
               "yes" => yes,
               "file" => file
             }
-            call("pmm.image.import", params, &)
+            _call("pmm.image.import", params, &)
           end
 
           # Copy a build to another host, a build there too
@@ -1221,7 +1221,7 @@ module Anfs
               "image" => image,
               "host" => host
             }
-            call("pmm.image.push", params, &)
+            _call("pmm.image.push", params, &)
           end
 
           # Copy another host's build here, a build here too
@@ -1255,7 +1255,7 @@ module Anfs
               "image" => image,
               "host" => host
             }
-            call("pmm.image.pull", params, &)
+            _call("pmm.image.pull", params, &)
           end
 
           # Delete every build of the image; the resource is kept
@@ -1283,7 +1283,7 @@ module Anfs
               "dry_run" => dry_run,
               "image" => image
             }
-            call("pmm.image.remove", params, &)
+            _call("pmm.image.remove", params, &)
           end
 
           # Delete superseded builds nothing is on
@@ -1305,7 +1305,7 @@ module Anfs
               "yes" => yes,
               "dry_run" => dry_run
             }
-            call("pmm.image.prune", params, &)
+            _call("pmm.image.prune", params, &)
           end
 
           # Print the resource directory
@@ -1333,7 +1333,7 @@ module Anfs
               "yes" => yes,
               "image" => image
             }
-            call("pmm.image.path", params, &)
+            _call("pmm.image.path", params, &)
           end
 
           # Change to an image resource (requires the pmm shell function)
@@ -1356,7 +1356,7 @@ module Anfs
               "yes" => yes,
               "image" => image
             }
-            call("pmm.image.cd", params, &)
+            _call("pmm.image.cd", params, &)
           end
         end
 
@@ -1457,7 +1457,7 @@ module Anfs
               "offset" => offset,
               "pattern" => pattern
             }
-            call("pmm.network.list", params, &)
+            _call("pmm.network.list", params, &)
           end
 
           # Make a network now; recorded with pmm's data, not in networks.yml
@@ -1494,7 +1494,7 @@ module Anfs
               "yes" => yes,
               "network" => network
             }
-            call("pmm.network.create", params, &)
+            _call("pmm.network.create", params, &)
           end
 
           # Settings, bridge, addresses, the machines on it
@@ -1516,7 +1516,7 @@ module Anfs
               "yes" => yes,
               "network" => network
             }
-            call("pmm.network.show", params, &)
+            _call("pmm.network.show", params, &)
           end
 
           # Print the file a host's networks are in (networks.yml)
@@ -1538,7 +1538,7 @@ module Anfs
               "yes" => yes,
               "network" => network
             }
-            call("pmm.network.path", params, &)
+            _call("pmm.network.path", params, &)
           end
 
           # Make the host's networks from networks.yml
@@ -1566,7 +1566,7 @@ module Anfs
               "yes" => yes,
               "network" => network
             }
-            call("pmm.network.install", params, &)
+            _call("pmm.network.install", params, &)
           end
 
           # Take networks away
@@ -1594,7 +1594,7 @@ module Anfs
               "dry_run" => dry_run,
               "network" => network
             }
-            call("pmm.network.remove", params, &)
+            _call("pmm.network.remove", params, &)
           end
         end
 
@@ -1669,7 +1669,7 @@ module Anfs
               "offset" => offset,
               "pattern" => pattern
             }
-            call("pmm.config.list", params, &)
+            _call("pmm.config.list", params, &)
           end
 
           # Print a setting's value; exit 1 when it has none
@@ -1691,7 +1691,7 @@ module Anfs
               "yes" => yes,
               "setting" => setting
             }
-            call("pmm.config.show", params, &)
+            _call("pmm.config.show", params, &)
           end
 
           # Set settings in pmm.local.env (NAME=VALUE)
@@ -1716,7 +1716,7 @@ module Anfs
               "yes" => yes,
               "assignment" => assignment
             }
-            call("pmm.config.update", params, &)
+            _call("pmm.config.update", params, &)
           end
 
           # Take settings out of pmm.local.env
@@ -1741,7 +1741,7 @@ module Anfs
               "yes" => yes,
               "setting" => setting
             }
-            call("pmm.config.remove", params, &)
+            _call("pmm.config.remove", params, &)
           end
         end
 
@@ -1826,7 +1826,7 @@ module Anfs
               "offset" => offset,
               "range" => range
             }
-            call("pmm.git.diff", params, &)
+            _call("pmm.git.diff", params, &)
           end
 
           # Its records with uncommitted changes
@@ -1882,7 +1882,7 @@ module Anfs
               "offset" => offset,
               "pattern" => pattern
             }
-            call("pmm.git.status", params, &)
+            _call("pmm.git.status", params, &)
           end
 
           # Its checks at a git hook: pre-commit, commit-msg, pre-push
@@ -1914,7 +1914,7 @@ module Anfs
               "hook" => hook,
               "arg" => arg
             }
-            call("pmm.git.check", params, &)
+            _call("pmm.git.check", params, &)
           end
 
           # pmm git history: 2 methods
@@ -2045,7 +2045,7 @@ module Anfs
                 "offset" => offset,
                 "name" => name
               }
-              call("pmm.git.history.list", params, &)
+              _call("pmm.git.history.list", params, &)
             end
 
             # One commit as its records: what it changed of each
@@ -2073,7 +2073,7 @@ module Anfs
                 "yes" => yes,
                 "commit" => commit
               }
-              call("pmm.git.history.show", params, &)
+              _call("pmm.git.history.show", params, &)
             end
           end
         end
@@ -2241,7 +2241,7 @@ module Anfs
               "offset" => offset,
               "machine" => machine
             }
-            call("pmm.validate.machine", params, &)
+            _call("pmm.validate.machine", params, &)
           end
 
           # Images against their rules: image.yml, from:, the ISO; build runs it first
@@ -2330,7 +2330,7 @@ module Anfs
               "offset" => offset,
               "image" => image
             }
-            call("pmm.validate.image", params, &)
+            _call("pmm.validate.image", params, &)
           end
 
           # Networks against their rules: networks.yml's (pmm's config)
@@ -2417,7 +2417,7 @@ module Anfs
               "offset" => offset,
               "network" => network
             }
-            call("pmm.validate.network", params, &)
+            _call("pmm.validate.network", params, &)
           end
 
           # Its settings: each one declared; what the environment overrides
@@ -2495,7 +2495,7 @@ module Anfs
               "offset" => offset,
               "pattern" => pattern
             }
-            call("pmm.validate.config", params, &)
+            _call("pmm.validate.config", params, &)
           end
 
           # What it put on this machine, against its records
@@ -2571,7 +2571,7 @@ module Anfs
               "offset" => offset,
               "name" => name
             }
-            call("pmm.validate.installed", params, &)
+            _call("pmm.validate.installed", params, &)
           end
         end
       end

@@ -12,7 +12,7 @@ module Anfs
       private
 
       # The params left out (nil) are not sent
-      def call(method, params, &) = @client.call(method, params.compact, &)
+      def _call(method, params, &) = @client.call(method, params.compact, &)
     end
   end
 end

@@ -21,7 +21,7 @@ module Anfs
     # the toolkit API and its params) and how it says it:
     #   count (the default)  the rows, or those where (every key one of its values) and not except;
     #                        of: true adds "of <all the rows>"; tone (warn, bad) when not zero
-    #   field: <key>         a map's value (anfs.version's version)
+    #   field: <key>         a map's value (anfs.version.show's version)
     #   row: {key: value}    the first row matching: its status, its detail under it
     #   status: true         the read's own answer: OK, not OK (its exit 1, a check that failed),
     #                        or not installed (no such method)

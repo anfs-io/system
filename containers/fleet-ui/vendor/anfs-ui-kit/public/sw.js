@@ -3,8 +3,8 @@
 // Tailwind's ?v=<time>: a new file is a new URL), and the offline page. A page with data is never
 // kept: every page comes from the host, and when the host does not answer, the offline page says
 // what to run (the app's public/offline.html; the toolkit's says it in general). It shows the
-// host's push notifications (anfs notify's web-push channel: a title and a link, nothing else) and
-// opens the link, on this app's origin only, when one is clicked; a push's app_badge (anfs notify
+// host's push notifications (anfs notification send's web-push channel: a title and a link, nothing else) and
+// opens the link, on this app's origin only, when one is clicked; a push's app_badge (anfs notification send
 // --badge: what waits on the person) goes on the app's icon, so it is right while the app is
 // closed (anfs-mhofg).
 //
