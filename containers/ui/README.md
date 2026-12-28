@@ -171,7 +171,7 @@ bin/serve               # the styles (bin/tailwind), then puma: http://localhost
 |---|---|
 | `container.started`, `.created`, `.died`, `.stopped`, `.paused`, `.unpaused`, `.removed` | the service's row in Containers (`data.pcm`), from the event's data: no command |
 | `podman.connected`, `podman.disconnected` | Containers: one `pcm list` |
-| `organization.added`, `.removed`, `.changed`; `source.added`, `.removed`, `.changed`, `.updated` | Sources: one `anfs source list` |
+| `organization.created`, `.removed`, `.updated`; `source.created`, `.removed`, `.updated`, `.pulled` | Sources: one `anfs source list` |
 | `lease.claimed`, `.released`, `.expired` with subject `coordinator` | the space's Coordinator in Spaces (by the id in its source), from the event: no command. Claimed is the actor, `working`; released is free |
 | the rest (`run.*`, `pod.*`, `container.health`), and every other layer's (`io.cnfs.*`: shown by its short type, `cnfs.partitia.report.filed`, its space from `/cnfs/spaces/<id>/...`) | only the Events page |
 

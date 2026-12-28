@@ -257,7 +257,7 @@ class PollerTimingTest < UiTest
   end
 
   test "re-reads only the kind an event names, and only for the events that name one" do
-    run_with([event("source.updated", "anfs/kernel", { "from" => "a", "to" => "b" }),
+    run_with([event("source.pulled", "anfs/kernel", { "from" => "a", "to" => "b" }),
               event("podman.connected"),
               event("report.created", "r-1"), event("run.completed", "019a"), event("pod.created", "pod_x"),
               container("started", "valkey_valkey_1")])
@@ -267,13 +267,13 @@ class PollerTimingTest < UiTest
 
   test "re-reads Sources on an organisation's or a source's change" do
     changed = { "changed" => "priority", "priority" => "2", "priority_was" => "1" }
-    run_with([event("organization.changed", "lgat", changed), WINDOW + 1, event("source.added", "acme/tools")])
+    run_with([event("organization.updated", "lgat", changed), WINDOW + 1, event("source.created", "acme/tools")])
 
     assert_equal 3, @calls["anfs.source.list"], "the first list, then one read for each"
   end
 
   test "reads once for a burst, however many events" do
-    run_with(Array.new(200) { event("source.updated", "anfs/kernel") } + Array.new(200) do
+    run_with(Array.new(200) { event("source.pulled", "anfs/kernel") } + Array.new(200) do
       event("podman.disconnected")
     end)
 
@@ -281,7 +281,7 @@ class PollerTimingTest < UiTest
   end
 
   test "reads at most once per window while events keep coming" do
-    run_with(Array.new(20) { [event("source.updated", "anfs/kernel"), 0.5] }.flatten, wait: 10)
+    run_with(Array.new(20) { [event("source.pulled", "anfs/kernel"), 0.5] }.flatten, wait: 10)
 
     gaps = @times["anfs.source.list"].each_cons(2).map { |earlier, later| later - earlier }
     assert_operator gaps.size, :>=, 4
@@ -289,7 +289,7 @@ class PollerTimingTest < UiTest
   end
 
   test "reads at once on the first event after a quiet spell" do
-    run_with([3, event("source.updated", "anfs/kernel")], wait: 4)
+    run_with([3, event("source.pulled", "anfs/kernel")], wait: 4)
 
     first, second = @times["anfs.source.list"]
     assert_in_delta 4.0, second - first

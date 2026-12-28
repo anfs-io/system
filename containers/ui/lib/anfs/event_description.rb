@@ -21,17 +21,17 @@ module Anfs
       },
       "container.died" => ->(s, d) { "container #{s} died#{" (exit #{d["exit"]})" if d["exit"]}" },
       "container.health" => ->(s, d) { "container #{s} #{d["health"] || "health checked"}" },
-      "source.updated" => ->(s, d) { "source #{s} updated #{short_sha(d["from"])} → #{short_sha(d["to"])}".strip },
+      "source.pulled" => ->(s, d) { "source #{s} pulled #{short_sha(d["from"])} → #{short_sha(d["to"])}".strip },
       # anfs organization and anfs source: the merged view's changes (changed: the keys, each
       # with its new value and <key>_was)
-      "organization.added" => lambda { |s, d|
-        "organisation #{s} added#{" (origin #{d["origin"]})" if present?(d["origin"]) && d["origin"] != s}"
+      "organization.created" => lambda { |s, d|
+        "organisation #{s} created#{" (origin #{d["origin"]})" if present?(d["origin"]) && d["origin"] != s}"
       },
       "organization.removed" => ->(s, _) { "organisation #{s} removed" },
-      "organization.changed" => ->(s, d) { "organisation #{s} changed#{changes(d)}" },
-      "source.added" => ->(s, d) { "source #{s} added#{" (#{d["url"]})" if present?(d["url"])}" },
+      "organization.updated" => ->(s, d) { "organisation #{s} updated#{changes(d)}" },
+      "source.created" => ->(s, d) { "source #{s} created#{" (#{d["url"]})" if present?(d["url"])}" },
       "source.removed" => ->(s, _) { "source #{s} removed" },
-      "source.changed" => ->(s, d) { "source #{s} changed#{changes(d)}" },
+      "source.updated" => ->(s, d) { "source #{s} updated#{changes(d)}" },
       "tests.failed" => lambda { |s, d|
         "#{s}: #{d["tests"] || "some"} tests failed#{" in #{d["files"]} files" if d["files"]}" \
           "#{" at #{short_sha(d["commit"])}" if d["commit"]}"
@@ -88,7 +88,7 @@ module Anfs
       field ? ": #{data[field]}" : ""
     end
 
-    # A .changed event's keys as ": priority 1 → 2, ref none → v0.51.0"
+    # An .updated event's keys as ": priority 1 → 2, ref none → v0.51.0"
     def changes(data)
       keys = data["changed"].to_s.split(",").reject(&:empty?)
       return "" if keys.empty?

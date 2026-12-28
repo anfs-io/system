@@ -18,18 +18,18 @@ class EventDescriptionTest < UiTest
                  line("package.failed", "anfs/anfs", "step" => "link", "error" => "something is in the way")
     assert_equal "container ui_ui_1 died (exit 1)", line("container.died", "ui_ui_1", "exit" => "1")
     assert_equal "container grafana_1 healthy", line("container.health", "grafana_1", "health" => "healthy")
-    assert_equal "source anfs/kernel updated 9a924c3 → d91d08b",
-                 line("source.updated", "anfs/kernel", "from" => "9a924c3f41cccd8d1b7797b2",
+    assert_equal "source anfs/kernel pulled 9a924c3 → d91d08b",
+                 line("source.pulled", "anfs/kernel", "from" => "9a924c3f41cccd8d1b7797b2",
                                                        "to" => "d91d08b80ae21dd0140efa7b")
-    assert_equal "organisation roteoh added (origin maxcole)",
-                 line("organization.added", "roteoh", "origin" => "maxcole")
-    assert_equal "organisation lgat changed: priority 1 → 2, ui none → true",
-                 line("organization.changed", "lgat", "changed" => "priority,ui", "priority" => "2",
+    assert_equal "organisation roteoh created (origin maxcole)",
+                 line("organization.created", "roteoh", "origin" => "maxcole")
+    assert_equal "organisation lgat updated: priority 1 → 2, ui none → true",
+                 line("organization.updated", "lgat", "changed" => "priority,ui", "priority" => "2",
                                                       "priority_was" => "1", "ui" => "true", "ui_was" => "")
-    assert_equal "source acme/tools added (https://github.com/acme/tools)",
-                 line("source.added", "acme/tools", "url" => "https://github.com/acme/tools")
-    assert_equal "source anfs/kernel changed: ref none → v0.51.0",
-                 line("source.changed", "anfs/kernel", "changed" => "ref", "ref" => "v0.51.0", "ref_was" => "")
+    assert_equal "source acme/tools created (https://github.com/acme/tools)",
+                 line("source.created", "acme/tools", "url" => "https://github.com/acme/tools")
+    assert_equal "source anfs/kernel updated: ref none → v0.51.0",
+                 line("source.updated", "anfs/kernel", "changed" => "ref", "ref" => "v0.51.0", "ref_was" => "")
     assert_equal "source acme/tools removed", line("source.removed", "acme/tools", "url" => "x")
     assert_equal "anfs/kernel: 14 tests failed in 5 files at 066a667",
                  line("tests.failed", "anfs/kernel", "tests" => "14", "files" => "5",

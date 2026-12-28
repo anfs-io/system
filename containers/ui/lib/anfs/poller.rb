@@ -15,8 +15,8 @@ module Anfs
     # Which kind an event re-reads, when its data does not say the row's new state: an
     # organisation's or a source's change (anfs organization, anfs source) re-reads Sources.
     READS = { "podman.connected" => "containers", "podman.disconnected" => "containers",
-              **%w[organization.added organization.removed organization.changed source.added source.removed
-                   source.changed source.updated].to_h { [it, "sources"] } }.freeze
+              **%w[organization.created organization.removed organization.updated source.created source.removed
+                   source.updated source.pulled].to_h { [it, "sources"] } }.freeze
 
     # What the bus delivered lately, for the events page.
     attr_reader :events
