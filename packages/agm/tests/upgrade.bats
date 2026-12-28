@@ -28,8 +28,6 @@ setup() {
   ln -s "$REPO/distro/bin/anfs" "$HOME/.local/bin/anfs"
   ln -s "$REPO/packages/agm/home/.local/bin/agm" "$HOME/.local/bin/agm"
   ln -s "$REPO/packages/agm/home/.local/lib/agm" "$HOME/.local/lib/agm"
-  # anfsd's library (anfs/anfsd's ~/.local/lib/anfsd): agm's way to its state (anfs-72pd1)
-  ln -s "$REPO/packages/anfsd/home/.local/lib/anfsd" "$HOME/.local/lib/anfsd"
   printf 'organizations: {}\n' > "$HOME/.config/anfs/machine.yml"
   # anfsd's binary (a file whose mtime is its fingerprint) and anfs bus (what it was asked)
   printf '#!/bin/sh\n' > "$T/anfsd"
@@ -40,6 +38,7 @@ setup() {
   mkdir -p "$T/sys"; ln -s "$(command -v bash)" "$T/sys/bash"; ln -s "$(command -v yq)" "$T/sys/yq"
   export PATH="$HOME/.local/bin:$T/sys:/usr/bin:/bin:/usr/sbin:/sbin"
   RUNS="$HOME/.local/state/anfs/tools/anfsd/runs"
+  ST="$HOME/.local/state/anfs/tools/anfsd"
   REC="$HOME/.local/state/anfs/tools/agm/upgrade"
   nats_real_up
   # dispatch running: agm resume's key, long ago
@@ -47,6 +46,9 @@ setup() {
 }
 
 teardown() { nats_real_down; }
+
+# anfsd's state on the bus as agm's watch keeps it (published: from the fixtures under $ST)
+load anfsd-state
 
 # agm's dispatch.pause: written by hand, read as it is
 pause_put() {
@@ -62,7 +64,7 @@ fixture() {
   printf '{"id":"%s","route":"r","space":"s","harness":"h","state":"%s","submitted":"2026-12-23T00:00:00.000Z"}\n' "$1" "$2" > "$RUNS/$1/run.json"
 }
 
-up() { run --separate-stderr agm __upgrade "$@" </dev/null; }
+up() { published; run --separate-stderr agm __upgrade "$@" </dev/null; }
 
 @test "install registers agm __upgrade for the upgrade's callbacks and loads agm's session watch service (anfs-1e99h Q8); -n says it; remove takes both away" {
   # launchctl a stub (never this machine's): what it was asked
@@ -74,7 +76,7 @@ up() { run --separate-stderr agm __upgrade "$@" </dev/null; }
                source "$2/install.sh"; '"$1"'; anfs_callback_list anfs' _ "$ANFS_LIB" "$REPO/packages/agm"; }
   run hook install_check
   [ "$status" -eq 0 ]
-  [ "${lines[0]}" = "a launchd agent (~/Library/LaunchAgents/io.anfs.agm-watch.plist) running agm session watch (ppm remove anfs/agm takes it away)" ] || { echo "$output"; false; }
+  [ "${lines[0]}" = "a launchd agent (~/Library/LaunchAgents/io.anfs.agm-watch.plist) running agm session watch and agm __mirror, anfsd's state kept in agm's (ppm remove anfs/agm takes it away)" ] || { echo "$output"; false; }
   [ ! -e "$plist" ]
   run hook post_install
   [ "$status" -eq 0 ]
@@ -133,7 +135,8 @@ up() { run --separate-stderr agm __upgrade "$@" </dev/null; }
 
 @test "a run that ends while waiting: the upgrade goes on" {
   fixture 01a16a00-0000-7000-8000-00000000aaa1 working
-  ( sleep 2; sed -i.bak 's/"working"/"completed"/' "$RUNS/01a16a00-0000-7000-8000-00000000aaa1/run.json" ) &
+  # it ends: anfsd publishes it, agm's watch keeps it
+  ( sleep 2; sed -i.bak 's/"working"/"completed"/' "$RUNS/01a16a00-0000-7000-8000-00000000aaa1/run.json"; published ) &
   local ender=$!
   AGM_DRAIN_TIMEOUT=30 up upgrade.started u-4
   wait "$ender"
@@ -172,15 +175,10 @@ up() { run --separate-stderr agm __upgrade "$@" </dev/null; }
   [ -f "$REC" ]
 }
 
-@test "without anfs/anfsd (no ~/.local/lib/anfsd): neither hook does anything, the upgrade goes on; an older one's is said (anfs-72pd1)" {
-  rm "$HOME/.local/lib/anfsd"
-  # an anfs/anfsd older than its library (its anfs bus, no lib/anfsd): said, nothing paused
+@test "without anfs/anfsd (no anfsd binary here: no dispatch): neither hook does anything, the upgrade goes on" {
+  rm "$HOME/.config/anfs/tools/anfsd/anfsd.local.env" "$HOME/.local/bin/anfs-bus"
   up upgrade.started u-1
-  [ "$status" -eq 0 ] && [[ "$stderr$output" == *"anfs/anfsd is older than agm"*"neither paused nor drained"*"ppm install anfs/anfsd"* ]] || { echo "$stderr$output"; false; }
-  not paused && [ ! -e "$REC" ]
-  rm "$HOME/.local/bin/anfs-bus"
-  up upgrade.started u-1
-  [ "$status" -eq 0 ] && [ -z "$stderr$output" ]
+  [ "$status" -eq 0 ] && [ -z "$stderr$output" ] || { echo "$stderr$output"; false; }
   not paused && [ ! -e "$REC" ]
   up upgrade.completed u-1
   [ "$status" -eq 0 ]

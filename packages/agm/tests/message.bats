@@ -28,8 +28,6 @@ setup() {
   ln -s "$REPO/packages/agm/home/.local/bin/agm" "$HOME/.local/bin/agm"
   ln -s "$REPO/packages/agm/home/.local/lib/agm" "$HOME/.local/lib/agm"
   ln -s "$REPO/packages/agm/home/.config/anfs/tools/agm/agm.env" "$HOME/.config/anfs/tools/agm/agm.env"
-  # anfsd's library (anfs/anfsd's ~/.local/lib/anfsd): agm's way to its state (anfs-72pd1)
-  ln -s "$REPO/packages/anfsd/home/.local/lib/anfsd" "$HOME/.local/lib/anfsd"
   ln -s "$REPO/packages/anfsd/home/.config/anfs/tools/anfsd/anfsd.env" "$HOME/.config/anfs/tools/anfsd/anfsd.env"
   printf '# Your anfs organisations\norganizations: {}\n' > "$HOME/.config/anfs/machine.yml"
   # anfsd: match says its args (agm redispatch); anything else recorded in anfsd.calls
@@ -55,12 +53,16 @@ SH
   printf 'id: abcde23456\n' > "$ORGS/anfs-dev/spaces/space.yml"
   printf 'id: acmeacme23\n' > "$ORGS/acme/spaces/space.yml"
   printf 'name: noid\n' > "$ORGS/noid/spaces/space.yml"
+  kv_fake
   NOW=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
   OLD=$(date -u -v-40d +%Y-%m-%dT%H:%M:%S.000Z 2>/dev/null || date -u -d '40 days ago' +%Y-%m-%dT%H:%M:%S.000Z)
   cd "$ORGS/anfs-dev/spaces"
 }
 
-am() { run --separate-stderr "$HOME/.local/bin/agm" message "$@" </dev/null; }
+# anfsd's state on the bus as agm's watch keeps it (published: from the fixtures under $ST)
+load anfsd-state
+
+am() { published; run --separate-stderr "$HOME/.local/bin/agm" message "$@" </dev/null; }
 
 # The inbox's events (message.answered, message.sent: what anfsd acts on), one per line: subject
 # actor scope kind verb|step via|job through|repos terminal reason
@@ -77,11 +79,13 @@ settles() {
   local id="$1" failed="$2"
   shift 2
   sleep 30 & echo "$!" > "$ST/anfsd.pid"
-  LINES="$(printf '%s\n' "$@")" ID="$id" F="$failed" ST="$ST" EVENTS="$EVENTS" bash -c '
+  LINES="$(printf '%s\n' "$@")" ID="$id" F="$failed" ST="$ST" EVENTS="$EVENTS" HELPER="$BATS_TEST_DIRNAME/anfsd-state.bash" bash -c '
     for i in $(seq 1 100); do
       if grep -qs "\"subject\":\"$ID\"" "$EVENTS"/*/*.jsonl; then
         f="$ST/approvals/$ID/approval.json"
         yq -i -p json -o json ".settled = \"now\" | .state = \"done\" | .outcome = {\"lines\": (strenv(LINES) | split(\"\n\") | map(select(. != \"\"))), \"failed\": (strenv(F) == \"true\")}" "$f"
+        # anfsd publishes it and the watch keeps it
+        source "$HELPER"; published
         exit 0
       fi
       sleep 0.05
@@ -375,9 +379,10 @@ A4=01a16b00-0000-7000-8000-0000000a0004
   logged 01a169de-e9bb-7000-8000-0000000000e3 r-4
   am answer 000000b1 redispatch -y --note "look again"
   [ "$status" -eq 0 ]
-  run yq -p json -o tsv '[(.event | from_json | .id), .route, .again, .note]' "$ST"/redispatch/*.json
+  # the request a key in agm's bucket (anfs-1e99h Q7)
+  run yq -p json -o tsv '[(.event | from_json | .id), .route, .again, .note]' "$KV"/agm/session.create.testhost.*
   [ "$output" = "01a169de-e9bb-7000-8000-0000000000e1	fix-core-report	true	look again" ]
-  rm "$ST"/redispatch/*.json
+  rm "$KV"/agm/session.create.testhost.*
   rm -r "$EVENTS"
   # send --ask: message.sent of kind approval, in the space at . (its id the approval's), with the
   # job's directory and the repos asked, else every repo of the job (anfs-1e99h Q9)
@@ -445,7 +450,7 @@ JSON
   logged 01a169de-e9bb-7000-8000-0000000000f2 r-8
   am answer 000000c2 redispatch --note "keep it" -y
   [ "$status" -eq 0 ]
-  run yq -p json -o tsv '[(.event | from_json | .id), .again, .note]' "$ST"/redispatch/*.json
+  run yq -p json -o tsv '[(.event | from_json | .id), .again, .note]' "$KV"/agm/session.create.testhost.*
   [ "$output" = "01a169de-e9bb-7000-8000-0000000000f2	true	keep it" ]
   ANFS_EVENT_LOG=on am answer 000000c1 dismiss --reason "by hand" -y
   [ "$status" -eq 0 ]
@@ -550,6 +555,7 @@ JSON
   # here, so never made again)
   mkdir -p "$HOME/.local/state/anfs/rpc"
   printf 'agm\tanfs/agm\n' > "$HOME/.local/state/anfs/rpc/declared"
+  published
   run bash -c 'printf "%s\n" "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"agm.message.list\",\"params\":{\"to\":\"person\"}}" "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"agm.message.show\",\"params\":{\"id\":\"000a0001\"}}" \
     "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"agm.message.answer\",\"params\":{\"id\":\"000a0001\",\"verb\":\"approve\",\"yes\":true}}" "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"agm.message.send\",\"params\":{\"to\":\"acme\",\"text\":[\"hi\"]}}" \
     "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"agm.message.count\"}" |
@@ -567,25 +573,25 @@ JSON
   [[ "$(inboxed)" == "$A1	shell:t	abcde23456	approval	approve	cli	-	-	-" ]]
 }
 
-@test "count: anfsd's summary.json as it is (--json, the prompt hook's fast read, and ANFS_JSON), the empty one without; text per space" {
+@test "count: anfsd's summary key as agm's watch keeps it (--json, the prompt hook's one file read, and ANFS_JSON), the empty one without; text per space (anfs-1e99h Q7)" {
   am count --json
   [ "$status" -eq 0 ] && [ "$output" = '{"v":1,"total":0,"spaces":{}}' ]
-  mkdir -p "$ST/inbox"
-  printf '%s\n' '{"v":1,"total":3,"spaces":{"abcde23456":{"space":"acme","approvals":2,"unhandled":1,"oldest":"2026-10-24T09:00:00Z","items":["merge core +3","install anfs/pcm"]}}}' > "$ST/inbox/summary.json"
+  S='{"v":1,"total":3,"spaces":{"abcde23456":{"space":"acme","approvals":2,"unhandled":1,"oldest":"2026-10-24T09:00:00Z","items":["merge core +3","install anfs/pcm"]}}}'
+  summary_is "$S"
   am count --json
-  [ "$output" = "$(cat "$ST/inbox/summary.json")" ]
+  [ "$output" = "$S" ]
   ANFS_JSON=1 am count
-  [ "$output" = "$(cat "$ST/inbox/summary.json")" ]
+  [ "$output" = "$S" ]
   ANFS_JSON= am count
   [ "$status" -eq 0 ]
   [[ "$output" == *acme*"2 approval(s), 1 unhandled"*"since 2026-10-24T09:00:00Z: merge core +3, install anfs/pcm"* ]]
   [[ "$output$stderr" == *"3 waiting"* ]]
-  echo 'nope' > "$ST/inbox/summary.json"
+  summary_is nope
   am count --json
   [ "$output" = '{"v":1,"total":0,"spaces":{}}' ]
-  # no anfsd's library here: the empty one
-  rm "$HOME/.local/lib/anfsd"
-  am count --json
+  # no copy (the watch has not run): the empty one
+  rm -r "$HOME/.local/state/anfs/tools/agm/anfsd"
+  run --separate-stderr "$HOME/.local/bin/agm" message count --json </dev/null
   [ "$status" -eq 0 ] && [ "$output" = '{"v":1,"total":0,"spaces":{}}' ]
 }
 

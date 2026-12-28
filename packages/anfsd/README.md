@@ -68,24 +68,20 @@ pinned (`sha256: {}`), `ppm install anfs/anfsd` needs `ANFSD_BIN`.
   bucket at each install and remove, `handler.<org>.<name>` = `{"package","schedule"}` (one no
   longer declared deleted), as NATS's user ppm (anfs/nats's `kv.sh`). anfsd reads them there and
   asks no tool; the bus away, a warning, and the next install or remove publishes them.
-- `~/.local/lib/anfsd/anfsd.sh` (one link): anfsd's library, the operations on its state that
-  work with anfsd down, which agm sources for its run and message
-  commands (the pause is the bus's: `agm dispatch pause`, anfs-1e99h) (anfs-72pd1, anfs-iwpr3): `anfsd_pid`, `anfsd_reload` (SIGHUP), `anfsd_wake` (SIGUSR1), `anfsd_runs` (TSV), `anfsd_run_find`, `anfsd_run_read
-  <id> record|event|prompt|log|verify|dismissed`, `anfsd_run_has`, `anfsd_run_pending`,
-  `anfsd_run_cancel`, `anfsd_redispatch_request`; for `agm message` and `anfs bus status`'s inbox
-  row, `anfsd_approvals` (TSV), `anfsd_approval_find`, `anfsd_approval_read <id>
-  record|commits|diffstat|verify`, `anfsd_approval_where`, `anfsd_policy_where`, `anfsd_unhandled`
-  (TSV) and `anfsd_inbox_summary` (the summary's line). They do the operation or give its data, never a path to read (the
-  file's header says each). Later the same as anfsd's own commands.
+- Its records' state on the bus (anfs-1e99h Q7): anfsd publishes, in its own KV bucket, this
+  host's `summary.<host>` (what waits on the person), `unhandled.<host>`, `run.<host>.<id>` and
+  `approval.<host>.<id>` (each record with what agm shows of its files) and `anfsd.<host>` (pid,
+  started, version) while it runs; agm keeps a copy (`agm __mirror`) and reads that, never these
+  files. agm asks with keys in its bucket, `session.create.<host>.<uuid7>` (`agm session create
+  --event`) and `session.remove.<host>.<run id>` (`agm session remove`), which anfsd answers with
+  the same key in its own; a run's output is `anfsd log RUN [--follow] [--raw]`.
 - `~/.local/state/anfs/tools/anfsd/`: `cursors.json` (how far each month file is shipped), `anfsd.pid`,
   `anfsd.log` (macOS), `runs/<run id>/` (`run.json`, `event.json`, `prompt.md`, the harness's
   settings file, `out.log`, `exit`, a `cancel` marker, `events/` the run's own spool and
   `cursors.json` how far anfsd moved it into the log; `verify.log`; `dismissed.json`, an
-  unhandled item dismissed), `redispatch/` (`agm session create --event`'s
-  requests, removed once handled), `approvals/<id>/` (`approval.json`, `commits.txt`,
+  unhandled item dismissed), `approvals/<id>/` (`approval.json`, `commits.txt`,
   `diffstat.txt`, `verify.log`, `step.log`: `agm message`; the answer, and what it led to, in
-  `approval.json`'s `answer` and `outcome`), `inbox/summary.json`
-  (what waits on the person, per space: `agm message count`), `policy/<space id>.json`
+  `approval.json`'s `answer` and `outcome`), `policy/<space id>.json`
   (the `anfsd.approvals` in force, as the person last accepted it), `podman.json` (podman's state for `anfs
   bus status`: connected, away with the error and the next try, or off), `notify.json` (the
   notifier's: ok with which and how many today, off, unavailable with why, failing; the notify

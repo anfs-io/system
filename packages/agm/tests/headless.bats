@@ -1,9 +1,9 @@
 #!/usr/bin/env bats
 # agm's headless sessions (lib/agm/headless.sh: what was agm run, anfs-wro23 Q14 b) and dispatch
 # (lib/agm/dispatch.sh): session ls --headless, show and logs from fixture run directories as anfsd
-# leaves them (run.json, event.json, out.log); session rm on a process group the test started (the
-# cancel marker written, every process of the group gone); route ls and check through a stub
-# anfsd; dispatch pause, resume and show on a real NATS.
+# leaves them (run.json, event.json, out.log), published as anfsd's keys and kept by agm's watch
+# (anfsd-state.bash); session rm and create --event as requests in agm's bucket (a fake bus); route
+# ls and check through a stub anfsd; dispatch pause, resume and show on a real NATS.
 # A temp HOME; PATH is the stubs, yq, bash and the system's, so no harness is ever found or run.
 # Run: bats packages/agm/tests/headless.bats </dev/null
 
@@ -27,8 +27,6 @@ setup() {
   ln -s "$REPO/distro/bin/anfs" "$HOME/.local/bin/anfs"
   ln -s "$REPO/packages/agm/home/.local/bin/agm" "$HOME/.local/bin/agm"
   ln -s "$REPO/packages/agm/home/.local/lib/agm" "$HOME/.local/lib/agm"
-  # anfsd's library (anfs/anfsd's ~/.local/lib/anfsd): agm's way to its state (anfs-72pd1)
-  ln -s "$REPO/packages/anfsd/home/.local/lib/anfsd" "$HOME/.local/lib/anfsd"
   ln -s "$REPO/packages/anfsd/home/.config/anfs/tools/anfsd/anfsd.env" "$HOME/.config/anfs/tools/anfsd/anfsd.env"
   printf '# Your anfs organisations\norganizations: {}\n' > "$HOME/.config/anfs/machine.yml"
   # the anfsd anfs bus would run (ANFSD_BIN): rules from $STUB/routes.json, match says its args,
@@ -39,6 +37,8 @@ case "$1" in
   routes) cat "$STUB/routes.json" ;;
   match) shift; echo "match: $*" ;;
   render) sed "s/^/[$2] /" ;;
+  log) shift; echo "log: $*" >> "$STUB/anfsd.log"; f="$HOME/.local/state/anfs/tools/anfsd/runs/$1/out.log"
+    case " $* " in *" --raw "*) cat "$f" ;; *) sed "s/^/[acme-agent] /" "$f" ;; esac ;;
   version) echo dev ;;
 esac
 STUB
@@ -49,9 +49,13 @@ STUB
   ln -s "$(command -v perl)" "$T/sys/perl"
   export PATH="$T/bin:$T/sys:/usr/bin:/bin:/usr/sbin:/sbin"
   RUNS="$HOME/.local/state/anfs/tools/anfsd/runs"
+  ST="$HOME/.local/state/anfs/tools/anfsd"
   NOW=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
   OLD=$(date -u -v-3d +%Y-%m-%dT%H:%M:%S.000Z 2>/dev/null || date -u -d '3 days ago' +%Y-%m-%dT%H:%M:%S.000Z)
 }
+
+# anfsd's state on the bus as agm's watch keeps it (published), and a fake bus for agm's requests
+load anfsd-state
 
 teardown() {
   [[ -z "${GROUP:-}" ]] || kill -KILL -- "-$GROUP" 2>/dev/null || true
@@ -77,6 +81,7 @@ ag() {
     *) set -- "$c" "$@" ;;
   esac
   set -- "${pre[@]}" "$@"
+  published
   run --separate-stderr "$HOME/.local/bin/agm" "$@" </dev/null
 }
 
@@ -180,7 +185,7 @@ ID4=01a16a00-0000-7000-8000-00000000ddd4
   [ "$status" -eq 1 ]
 }
 
-@test "logs: out.log through anfsd render (the harness named); --json as written; none yet" {
+@test "logs: anfsd log (its own command: the run's output rendered); --json is --raw; none yet (anfs-1e99h Q7)" {
   fixture "$ID1" working
   ag logs 0000aaa1
   [ "$status" -eq 0 ]
@@ -191,80 +196,71 @@ ID4=01a16a00-0000-7000-8000-00000000ddd4
   [ "${lines[1]}" = "[acme-agent] plain" ]
   ag --json logs 0000aaa1
   [ "${lines[0]}" = '{"type":"result"}' ]
+  [ "$(cat "$STUB/anfsd.log")" = "log: $ID1"$'\n'"log: $ID1 --raw" ]
+  ag logs -f 0000aaa1
+  [ "$(tail -n 1 "$STUB/anfsd.log")" = "log: $ID1 --follow" ]
 }
 
-# a process group of two (a shell and its child), as anfsd's setsid'd runs are
-group() {
-  perl -e 'setpgrp(0, 0); exec @ARGV' sh -c "$1"' sleep 300 & echo $! > "'"$T"'/child"; wait' </dev/null >/dev/null 2>&1 &
-  GROUP=$!
-  local i
-  for i in $(seq 50); do [[ -s "$T/child" ]] && break; sleep 0.1; done
-  CHILD=$(cat "$T/child")
-  PSS=$(ps -o lstart= -p "$GROUP" | tr -s ' ' | sed 's/^ //;s/ $//')
+# anfsd answering agm's session.remove requests (as its requests loop does: the same key in its
+# bucket, which agm's watch keeps): <said>. Runs in the background until the test ends
+answers() {
+  SAID="$1" KV="$KV" C="$HOME/.local/state/anfs/tools/agm/anfsd" bash -c '
+    for i in $(seq 1 200); do
+      for f in "$KV"/agm/session.remove.testhost.*; do
+        [[ -f "$f" ]] || continue
+        id="${f##*.}"
+        printf "{\"at\":\"now\",\"said\":[\"%s\"]}\n" "$SAID" > "$C/session.remove.$id"
+        exit 0
+      done
+      sleep 0.05
+    done' &
 }
 
-alive() { kill -0 "$1" 2>/dev/null; }
-
-# <pid> is gone within 5 s, or a zombie not reaped yet (kill -0 succeeds on one): a bounded poll,
-# not a fixed sleep, so a loaded machine is not a failure
-gone() {
-  local i st
-  for i in $(seq 50); do
-    st=$(ps -o stat= -p "$1" 2>/dev/null) || return 0
-    [[ -n "$st" && "$st" != Z* ]] || return 0
-    sleep 0.1
-  done
-  return 1
-}
-
-@test "stop: the cancel marker, SIGTERM to the group; every process of it gone" {
-  group ""
-  fixture "$ID1" working "" "$NOW" "" "$GROUP" "$GROUP" "$PSS"
+@test "stop: a request in agm's bucket (session.remove.<host>.<id>: by, at), anfsd's answer said; no answer: said; the jobs' notes go (anfs-1e99h Q7)" {
+  kv_fake
+  fixture "$ID1" working "" "$NOW" "" 4242 4242
   ag stop 0000aaa1
   [ "$status" -eq 77 ]
-  alive "$GROUP"
-  [ ! -e "$RUNS/$ID1/cancel" ]
+  [ ! -e "$KV/agm/session.remove.testhost.$ID1" ]
+  [[ "$output" == *"0000aaa1"*"remove"*"plan"*"asks anfsd to stop it: TERM to its group 4242, KILL after 30s (its job stays)"* ]] || { echo "$output"; false; }
   # its notes in the jobs it edited in (presence.sh: <harness>:<last 8>), and another session's
   local P="$HOME/.local/state/anfs/tools/agm/presence"
   mkdir -p "$P/fix-r-1" "$P/other"
   printf 'acme-agent:0000aaa1\t%s\t/w\n' "$EPOCHSECONDS" > "$P/fix-r-1/acme-agent_0000aaa1"
   printf 'acme-agent:0000aaa1\t%s\t/w\n' "$EPOCHSECONDS" > "$P/other/acme-agent_0000aaa1"
   printf 'acme-agent:0000bbb2\t%s\t/w\n' "$EPOCHSECONDS" > "$P/fix-r-1/acme-agent_0000bbb2"
+  answers "stopping: SIGTERM, SIGKILL after 30s (its job stays)"
   ANFS_ACTOR=shell:person ag stop 0000aaa1 -y
   [ "$status" -eq 0 ]
-  [[ "$output" == *"0000aaa1"*"remove"*"done"*"stopped"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"0000aaa1"*"remove"*"done"*"stopping: SIGTERM, SIGKILL after 30s (its job stays)"* ]] || { echo "$output"; false; }
   [ ! -e "$P/fix-r-1/acme-agent_0000aaa1" ] && [ ! -e "$P/other" ] && [ -f "$P/fix-r-1/acme-agent_0000bbb2" ]
-  [ "$(cat "$RUNS/$ID1/cancel")" = "shell:person" ]
-  wait "$GROUP" 2>/dev/null || true
-  gone "$GROUP"
-  gone "$CHILD"
-  GROUP=""
+  [ "$(yq -p json -oy -r '.by' "$KV/agm/session.remove.testhost.$ID1")" = shell:person ]
+  # anfsd down, no answer: asked, it acts at its start
+  rm -f "$KV"/agm/session.remove.* "$HOME/.local/state/anfs/tools/agm/anfsd"/session.remove.*
+  AGM_STOP_WAIT=1 ag stop 0000aaa1 -y
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"0000aaa1"*"done"*"asked anfsd: it is not running, it stops it at its start"* ]] || { echo "$output"; false; }
+  [ -f "$KV/agm/session.remove.testhost.$ID1" ]
 }
 
-@test "stop: SIGKILL when the group ignores SIGTERM; a queued run is canceled before it starts; ended ones are left" {
-  group "trap '' TERM;"
-  fixture "$ID1" working "" "$NOW" "" "$GROUP" "$GROUP" "$PSS"
+@test "stop --all: those not ended asked, a queued one before it starts; ended ones are left; the bus away is 69" {
+  kv_fake
+  fixture "$ID1" working "" "$NOW" "" 4242 4242
   fixture "$ID2" submitted
   fixture "$ID3" completed "" "$NOW" "$NOW"
-  AGM_STOP_GRACE=1 ag stop --all -y
+  AGM_STOP_WAIT=0 ag stop --all -y
   [ "$status" -eq 0 ]
-  [[ "$output" == *"0000aaa1"*"done"*"killed (SIGKILL after 1s)"* ]] || { echo "$output"; false; }
-  [[ "$output" == *"0000bbb2"*"done"*"canceled before it starts"* ]]
+  [[ "$output" == *"0000aaa1"*"done"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"0000bbb2"*"done"* ]]
   [[ "$output" != *0000ccc3* ]]
-  [ -f "$RUNS/$ID2/cancel" ] && [ ! -e "$RUNS/$ID3/cancel" ]
-  wait "$GROUP" 2>/dev/null || true
-  gone "$GROUP"
-  gone "$CHILD"
-  GROUP=""
-  # a pid another process took since: not signaled
-  sleep 300 </dev/null >/dev/null 2>&1 & local other=$!
-  fixture "$ID4" working "" "$NOW" "" "$other" "$other" "Thu Jan  1 00:00:00 1970"
-  ag stop 0000ddd4 -y
-  [[ "$output" == *"0000ddd4"*"done"*"its process is gone (pid $other is another one now)"* ]]
-  alive "$other"
-  kill "$other"
+  [ -f "$KV/agm/session.remove.testhost.$ID1" ] && [ -f "$KV/agm/session.remove.testhost.$ID2" ]
+  [ ! -e "$KV/agm/session.remove.testhost.$ID3" ]
   ag stop
   [ "$status" -eq 64 ]
+  # the bus away: nothing asked, 69
+  rm "$HOME/.local/state/anfs/tools/nats/port"
+  ag stop 0000aaa1 -y
+  [ "$status" -eq 69 ] && [[ "$stderr" == *"the request is not on the bus"* ]] || { echo "$status $stderr"; false; }
 }
 
 @test "route ls: anfsd routes --json as ROUTE STATUS SPACE ON HARNESS TOOLS (no AS: roles are retired); --space; --json keeps the reason" {
@@ -444,44 +440,42 @@ redispatch_log() {
   printf '%s\n' '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-000000000003","source":"/anfs/spaces/abcde23456","type":"io.anfs.report.created","subject":"r-9","time":"2026-10-23T17:46:18.939Z","actor":"shell:t","anfsv":1,"data":{"to":"file"}}' > "$EV/abcde23456/2026-10.jsonl"
 }
 
-@test "redispatch: the line found by its id, what the rules would do, a request for anfsd and SIGHUP to its pid" {
+@test "redispatch: the line found by its id, what the rules would do, a request in agm's bucket (session.create.<host>.<uuid7>); anfsd running said (anfs-1e99h Q7)" {
   redispatch_log
-  # anfsd: a process that notes each SIGHUP
-  bash -c 'trap "echo hup >> \"$1\"" HUP; while :; do sleep 0.1; done' _ "$T/hups" &
-  local pid=$!
-  mkdir -p "$HOME/.local/state/anfs/tools/anfsd"
-  echo "$pid" > "$HOME/.local/state/anfs/tools/anfsd/anfsd.pid"
+  kv_fake
+  # anfsd running (its anfsd key, as the watch keeps it)
+  sleep 300 </dev/null >/dev/null 2>&1 & local pid=$!
+  mkdir -p "$ST" && echo "$pid" > "$ST/anfsd.pid"
   ANFS_ACTOR=shell:person ag redispatch 01a169de-e9bb-7000-8000-000000000003 fix-core-report -y --again
   [ "$status" -eq 0 ]
   [[ "$output" == *"match: --event -"* ]]
   [[ "$stderr$output" == *"asked anfsd (pid $pid)"* ]]
   local req
-  req=$(ls "$HOME/.local/state/anfs/tools/anfsd/redispatch"/*.json)
+  req=$(ls "$KV"/agm/session.create.testhost.*)
   [ "$(yq -p json -r '.route + " " + .by + " " + (.again | tostring)' "$req")" = "fix-core-report shell:person true" ]
   [ "$(yq -p json -r '.event' "$req")" = "$(cat "$EV/abcde23456/2026-10.jsonl")" ]
-  [[ "$(basename "$req")" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-7 ]]
+  [[ "$(basename "$req")" =~ ^session\.create\.testhost\.[0-9a-f]{8}-[0-9a-f]{4}-7 ]]
   [ "$(yq -p json -r 'has("note")' "$req")" = false ]
-  for i in $(seq 20); do [[ -s "$T/hups" ]] && break; sleep 0.1; done
   # --note: in the request, for anfsd to append to the prompt
   rm "$req"
   ANFS_ACTOR=shell:person ag redispatch 01a169de-e9bb-7000-8000-000000000003 fix-core-report -y --again --note $'keep the flag;\nadd a test'
   [ "$status" -eq 0 ]
-  req=$(ls "$HOME/.local/state/anfs/tools/anfsd/redispatch"/*.json)
+  req=$(ls "$KV"/agm/session.create.testhost.*)
   [ "$(yq -p json -r '.note' "$req")" = $'keep the flag;\nadd a test' ]
   kill "$pid" 2>/dev/null || true
-  [ "$(head -n 1 "$T/hups")" = hup ]
 }
 
-@test "redispatch: asks without -y; no anfsd waits for its start; an id not in the log, a bad id, a bad rule" {
+@test "redispatch: asks without -y; no anfsd waits on the bus for its start; an id not in the log, a bad id, a bad rule" {
   redispatch_log
+  kv_fake
   ag redispatch 01a0a402-8258-7000-8000-000000000001
   [ "$status" -ne 0 ]
   [[ "$stderr" == *"pass -y to confirm without a terminal"* ]]
-  [ ! -d "$HOME/.local/state/anfs/tools/anfsd/redispatch" ] || [ -z "$(ls "$HOME/.local/state/anfs/tools/anfsd/redispatch")" ]
+  [ ! -d "$KV/agm" ] || [ -z "$(ls "$KV/agm")" ]
   ag redispatch 01a0a402-8258-7000-8000-000000000001 -y
   [ "$status" -eq 0 ]
-  [[ "$stderr$output" == *"anfsd is not running: the request waits for anfsd's start"* ]]
-  [ "$(yq -p json -r '.event' "$HOME/.local/state/anfs/tools/anfsd/redispatch"/*.json)" = "$(cat "$EV/abcde23456/2026-09.jsonl")" ]
+  [[ "$stderr$output" == *"anfsd is not running: the request waits on the bus for its start (session.create.testhost."* ]]
+  [ "$(yq -p json -r '.event' "$KV"/agm/session.create.testhost.*)" = "$(cat "$EV/abcde23456/2026-09.jsonl")" ]
   ag redispatch 01a169de-e9bb-7000-8000-00000000dead -y
   [ "$status" -eq 1 ]
   [[ "$stderr" == *"no event 01a169de-e9bb-7000-8000-00000000dead in the log"* ]]
@@ -502,18 +496,15 @@ redispatch_log() {
   [ -z "$stderr" ]  # yq 4.48+ warns on -p json of a .json file with no -o (r-20261024-3)
   [[ "$output" == *$'\nLand: merge, install (verify: agm job run fix-r-1 core -- packages/core/tests/all; now: merge)\n'* ]]
   [[ "$output" == *$'\nApprovals:\n  - 01a16b00-0000-7000-8000-0000000a0001  (agm message show 000a0001)'* ]]
-  # anfsd: a process that notes each SIGUSR1
-  bash -c 'trap "echo usr1 >> \"$1\"" USR1; while :; do sleep 0.1; done' _ "$T/usr1" &
-  local pid=$!
-  mkdir -p "$HOME/.local/state/anfs/tools/anfsd"
-  echo "$pid" > "$HOME/.local/state/anfs/tools/anfsd/anfsd.pid"
+  # stop on a waiting run: anfsd cancels it, its approval expires
+  kv_fake
+  AGM_STOP_WAIT=0 ANFS_ACTOR=shell:person ag stop 0000aaa1 -y -n
+  [[ "$output" == *"0000aaa1"*"plan"*"asks anfsd to cancel it: its approval expires (agm message ls)"* ]] || { echo "$output"; false; }
+  answers "canceled: its approval expires (agm message ls); a step being performed finishes first"
   ANFS_ACTOR=shell:person ag stop 0000aaa1 -y
   [ "$status" -eq 0 ]
   [[ "$output" == *"canceled: its approval expires (agm message ls)"* ]]
-  [ "$(cat "$RUNS/$ID1/cancel")" = "shell:person" ]
-  for i in $(seq 20); do [[ -s "$T/usr1" ]] && break; sleep 0.1; done
-  kill "$pid" 2>/dev/null || true
-  [ "$(cat "$T/usr1")" = usr1 ]
+  [ -f "$KV/agm/session.remove.testhost.$ID1" ]
 }
 
 @test "redispatch: refused with ANFS_RUN set (a run never asks for runs), nothing written" {
@@ -521,7 +512,7 @@ redispatch_log() {
   ANFS_RUN=01a16a00-0000-7000-8000-00000000ffff ag redispatch 01a169de-e9bb-7000-8000-000000000003 -y
   [ "$status" -eq 1 ]
   [[ "$stderr" == *"refused: ANFS_RUN is set"*"it cannot ask for another"* ]]
-  [ ! -d "$HOME/.local/state/anfs/tools/anfsd/redispatch" ]
+  [ ! -e "$T/kv/agm" ]
 }
 
 @test "pause, status, resume: the bus's dispatch.pause in agm's bucket; none is paused (fail closed); the newest holds, anfsd's breaker's too; no file (anfs-1e99h)" {
@@ -577,44 +568,68 @@ redispatch_log() {
   [ "$status" -eq 69 ] && [[ "$stderr" == *"the bus (anfs/nats) is not installed here"*"ppm install anfs/nats"* ]] || { echo "$stderr"; false; }
 }
 
-@test "stop: a run that is a systemd unit is stopped through systemctl --user kill on the unit (anfs-f03d)" {
-  cat > "$T/bin/systemctl" <<'SH'
-#!/bin/sh
-echo "$*" >> "$STUB/systemctl.log"
-case "$*" in *is-active*) [ ! -f "$STUB/killed" ] ;; *kill*) : > "$STUB/killed" ;; esac
-SH
-  chmod +x "$T/bin/systemctl"
-  sleep 300 </dev/null >/dev/null 2>&1 &
-  local pid=$! pss
-  pss=$(ps -o lstart= -p "$pid" | tr -s ' ' | sed 's/^ //;s/ $//')
-  EXTRA='"unit":"anfs-run-'$ID1'.service"' fixture "$ID1" working "" "$NOW" "" "$pid" "$pid" "$pss"
-  ag stop "${ID1: -8}" -y
-  kill "$pid" 2>/dev/null || true
-  [ "$status" -eq 0 ]
-  [ "$(head -n 1 "$STUB/systemctl.log")" = "--user kill --kill-whom=all --signal=SIGTERM anfs-run-$ID1.service" ]
-  [[ "$output" == *stopped* ]]
-  [ -f "$RUNS/$ID1/cancel" ]
-}
-
-@test "without anfs/anfsd (no ~/.local/lib/anfsd): no state to read (no run); what asks anfsd is 69 (anfs-72pd1)" {
+@test "without anfs/anfsd (no copy of its keys: the watch has not run, or no anfsd here): no state to read (no run) (anfs-1e99h Q7)" {
   fixture "$ID1" working
-  rm "$HOME/.local/lib/anfsd"
+  ag ls
+  [ "${#lines[@]}" -eq 1 ]
+  rm -r "$RUNS"
   ag ls
   [ "$status" -eq 0 ] && [ -z "$output" ]
   ag show "${ID1: -8}"
   [ "$status" -eq 1 ] && [[ "$stderr" == *"no headless session ${ID1: -8}"* ]]
-  # an anfs/anfsd older than its library (its anfs bus, no lib/anfsd): its state is not read as none
-  printf '#!/bin/sh\n' > "$HOME/.local/bin/anfs-bus"; chmod +x "$HOME/.local/bin/anfs-bus"
-  local c
-  for c in "ls" "show ${ID1: -8}"; do
-    ag $c
-    [ "$status" -eq 69 ] && [[ "$stderr" == *"anfs/anfsd is older than agm"*"ppm install anfs/anfsd"* ]] || { echo "$c: $status $stderr"; false; }
-  done
-  [ ! -e "$HOME/.local/state/anfs/tools/anfsd/paused" ]
 }
 
-@test "agm names none of anfsd's files: its state through anfsd's library only (anfs-72pd1)" {
-  run grep -nE 'ANFSD_STATE_HOME|state/anfsd|run\.json|event\.json|state\.json|anfsd\.pid|/redispatch|/paused|(^|[^a-z_])_anfsd_' \
-    "$REPO/packages/agm/home/.local/bin/agm" "$REPO/packages/agm/home/.local/lib/agm/headless.sh" "$REPO/packages/agm/home/.local/lib/agm/dispatch.sh" "$REPO/packages/agm/home/.local/lib/agm/upgrade.sh"
+@test "agm names none of anfsd's files: its state from the bus (its keys as agm's watch keeps them), its requests keys in agm's bucket (anfs-1e99h Q7)" {
+  run grep -nE 'ANFSD_STATE_HOME|state/anfsd|run\.json|event\.json|state\.json|anfsd\.pid|/redispatch/|/paused|lib/anfsd|(^|[^a-z_])_anfsd_|(^|[^a-z_])anfsd_[a-z]' \
+    "$REPO/packages/agm/home/.local/bin/agm" "$REPO/packages/agm/home/.local/lib/agm/"*.sh
   [ "$status" -eq 1 ] && [ -z "$output" ] || { echo "$output"; false; }
+}
+
+# <file> exists (or, with !, is gone) within 10 s: a bounded poll
+within() {
+  local i neg=false
+  [[ "$1" != "!" ]] || { neg=true; shift; }
+  for i in $(seq 100); do
+    if $neg; then [[ ! -e "$1" ]] && return 0; else [[ -e "$1" ]] && return 0; fi
+    sleep 0.1
+  done
+  return 1
+}
+
+@test "__mirror: this host's keys of anfsd's bucket kept in agm's state as they change (the host's token out); a copy the bucket lacks goes; an answer takes agm's request away; TERM ends it, its CLI too (anfs-1e99h Q7)" {
+  nats_real_up
+  export ANFS_HOST=hosta
+  local C="$HOME/.local/state/anfs/tools/agm/anfsd" U=01a2bb99-b8dd-7c09-9292-7bf3b3239988
+  nats_real_as anfsd kv add anfsd --history=1 >/dev/null
+  nats_real_as anfsd kv put anfsd summary.hosta '{"v":1,"total":1,"spaces":{}}' >/dev/null
+  nats_real_as anfsd kv put anfsd "run.hosta.$ID1" '{"id":"'"$ID1"'","state":"working"}' >/dev/null
+  nats_real_as anfsd kv put anfsd "run.hostb.$ID2" '{"id":"'"$ID2"'"}' >/dev/null
+  mkdir -p "$C" && echo '{}' > "$C/run.$ID3"
+  # its own process group, ended with the test
+  perl -e 'setpgrp(0, 0); exec @ARGV' "$HOME/.local/bin/agm" __mirror </dev/null >/dev/null 2>"$T/mirror.err" &
+  GROUP=$!
+  within "$C/summary" || { cat "$T/mirror.err"; false; }
+  within "$C/run.$ID1"
+  [ "$(cat "$C/summary")" = '{"v":1,"total":1,"spaces":{}}' ]
+  [ "$(yq -p json -oy -r '.state' "$C/run.$ID1")" = working ]
+  [ ! -e "$C/run.$ID2" ] && [ ! -e "$C/run.$ID3" ]
+  # a change, then a removal
+  nats_real_as anfsd kv put anfsd "run.hosta.$ID1" '{"id":"'"$ID1"'","state":"completed"}' >/dev/null
+  for i in $(seq 100); do [[ "$(yq -p json -oy -r '.state' "$C/run.$ID1")" == completed ]] && break; sleep 0.1; done
+  [ "$(yq -p json -oy -r '.state' "$C/run.$ID1")" = completed ]
+  nats_real_as anfsd kv del anfsd "run.hosta.$ID1" --force >/dev/null
+  within ! "$C/run.$ID1"
+  # agm's request, then anfsd's answer: kept, and agm's request removed
+  nats_real_as agm kv add agm --history=1 >/dev/null
+  nats_real_as agm kv put agm "session.create.hosta.$U" '{"event":"{}"}' >/dev/null
+  nats_real_as anfsd kv put anfsd "session.create.hosta.$U" '{"at":"now","said":["started 1 run"],"runs":["'"$ID4"'"]}' >/dev/null
+  within "$C/session.create.$U"
+  for i in $(seq 100); do nats_real_as reader kv get agm "session.create.hosta.$U" >/dev/null 2>&1 || break; sleep 0.1; done
+  run nats_real_as reader kv get agm "session.create.hosta.$U"
+  [ "$status" -ne 0 ]
+  # TERM (the service stopped) ends it and the nats CLI it runs: nothing of its group is left
+  kill -TERM "$GROUP"
+  for i in $(seq 100); do [[ -z "$(ps -o pid= -g "$GROUP" 2>/dev/null)" ]] && break; sleep 0.1; done
+  [ -z "$(ps -o pid= -g "$GROUP" 2>/dev/null)" ] || { ps -o pid,command -g "$GROUP"; false; }
+  GROUP=""
 }

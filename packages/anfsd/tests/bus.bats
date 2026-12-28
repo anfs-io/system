@@ -26,8 +26,6 @@ setup() {
   mkdir -p "$HOME/.local/lib/anfs.d" && ln -s "$REPO/packages/nats/home/.local/lib/anfs.d/nats" "$HOME/.local/lib/anfs.d/nats"
   ln -s "$REPO/distro/bin/anfs" "$HOME/.local/bin/anfs"
   ln -s "$REPO/packages/anfsd/home/.local/bin/anfs-bus" "$HOME/.local/bin/anfs-bus"
-  # anfsd's library: the inbox row counts what waits through it
-  ln -s "$REPO/packages/anfsd/home/.local/lib/anfsd" "$HOME/.local/lib/anfsd"
   # pcm installed (its podman row is shown): a stub; "no pcm" takes it away
   printf '#!/bin/sh\nexit 0\n' > "$HOME/.local/bin/pcm" && chmod +x "$HOME/.local/bin/pcm"
   ln -s "$REPO/packages/nats/home/.config/anfs/tools/nats/nats.env" "$HOME/.config/anfs/tools/nats/nats.env"
@@ -62,10 +60,12 @@ STUB
   printf '#!/bin/sh\necho "journalctl $*"\n' > "$T/bin/journalctl"
   # the nats CLI kv.sh runs (anfs-1e99h Q5, Q6): kv ls agm answers $STUB/kv-agm (one projection of
   # this host's, testhost, by default), kv get wsm spaces.testhost $STUB/kv-wsm-spaces (wsm's list
-  # of one space), no file is no bucket; never this machine's NATS
+  # of one space), kv get anfsd summary.testhost $STUB/kv-anfsd-summary (anfsd's summary: nothing
+  # waits), no file is no bucket; never this machine's NATS
   export ANFS_HOST=testhost
   printf 'routes.testhost.abcde23456\nrouts.other\nroutes.hostb.zzzzz23456\n' > "$STUB/kv-agm"
   printf '{"host":"testhost","spaces":[{"space":"anfs-dev","id":"abcde23456"}]}\n' > "$STUB/kv-wsm-spaces"
+  printf '{"v":1,"total":0,"spaces":{}}\n' > "$STUB/kv-anfsd-summary"
   cat > "$T/bin/nats" <<'STUB'
 #!/usr/bin/env bash
 echo "nats $*" >> "$STUB/nats.log"
@@ -73,6 +73,10 @@ args=" $* "
 if [[ "$args" == *" kv ls agm "* ]]; then
   [[ -f "$STUB/kv-agm" ]] || { echo "nats: error: unable to load bucket: nats: bucket not found" >&2; exit 1; }
   cat "$STUB/kv-agm"; exit 0
+fi
+if [[ "$args" == *" kv get anfsd summary.testhost "* ]]; then
+  [[ -f "$STUB/kv-anfsd-summary" ]] || { echo "nats: error: nats: key not found" >&2; exit 1; }
+  cat "$STUB/kv-anfsd-summary"; exit 0
 fi
 if [[ "$args" == *" kv get wsm spaces.testhost "* ]]; then
   [[ -f "$STUB/kv-wsm-spaces" ]] || { echo "nats: error: nats: bucket not found" >&2; exit 1; }
@@ -578,15 +582,16 @@ n2" ]
   [[ "$output" == *bus* ]]
 }
 
-@test "status: the inbox row: what waits, the oldest, a policy change named; waiting is not a failure" {
-  A="$HOME/.local/state/anfs/tools/anfsd/approvals"
-  NOW=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
+@test "status: the inbox row: anfsd's summary on the bus: what waits, the oldest, a policy change named; waiting is not a failure (anfs-1e99h Q7)" {
+  installed
   OLD=$(date -u -v-2H +%Y-%m-%dT%H:%M:%S.000Z 2>/dev/null || date -u -d '2 hours ago' +%Y-%m-%dT%H:%M:%S.000Z)
-  mkdir -p "$A/01a16b00-0000-7000-8000-0000000a0001" "$A/01a16b00-0000-7000-8000-0000000a0002"
-  echo '{"id":"01a16b00-0000-7000-8000-0000000a0001","step":"merge","state":"requested","space":"anfs-dev","requested":"'"$OLD"'","repos":[]}' > "$A/01a16b00-0000-7000-8000-0000000a0001/approval.json"
-  echo '{"id":"01a16b00-0000-7000-8000-0000000a0002","step":"policy","state":"requested","space":"anfs-dev","requested":"'"$NOW"'","now":"merge=auto"}' > "$A/01a16b00-0000-7000-8000-0000000a0002/approval.json"
+  echo '{"v":1,"total":3,"spaces":{"abcde23456":{"space":"anfs-dev","approvals":2,"unhandled":0,"oldest":"'"$OLD"'","items":["merge kernel +3","policy anfsd.approvals: merge=auto"]},"bbbbb23456":{"space":"other","approvals":0,"unhandled":1,"oldest":"'"$OLD"'","items":["triage"]}}}' > "$STUB/kv-anfsd-summary"
   ANFS_SERVICE_OS=macos bus status
-  [[ "$output" == *"inbox	ok	2 waiting (2 approvals, 0 unhandled), oldest 2h; a policy change waits: anfs-dev (agm message ls --to person)"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"inbox	ok	3 waiting (2 approvals, 1 unhandled), oldest 2h; a policy change waits: anfs-dev (agm message ls --to person)"* ]] || { echo "$output"; false; }
+  # no summary yet (anfsd has not published one): said, not a failure
+  rm "$STUB/kv-anfsd-summary"
+  ANFS_SERVICE_OS=macos bus status
+  [[ "$output" == *"inbox	warn	no summary on the bus (summary.testhost: anfsd publishes it once it runs)"* ]] || { echo "$output"; false; }
 }
 
 @test "status: notify: ok (the notifier, sent today; another day's count is 0), off and unavailable (exit 0), failing, no state, anfsd down" {

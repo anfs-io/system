@@ -173,7 +173,7 @@ cmd_session_list() {
       if (( cr > 0 )); then _co_ago $(( cr / 1000 )) "$now"; age="${REPLY% ago}"; fi
       anfs_row "$f" "$p" "${h/#-/}" "$AGM_HOST" "${c/#-/no}" "$st" "$age" "$n" "$o" "$since" "${m/#-/}" "" "" "" "" "" ""
     done <<< "$AGM_SESS"
-    [[ "$_AGM_ANFSD" == false ]] || _agm_headless_rows "${CLI_OPT[all]:-false}"
+    _agm_headless_rows "${CLI_OPT[all]:-false}"
   } | anfs_table
 }
 
@@ -446,7 +446,7 @@ _agm_watch_lock() {
 # The service's spec (lib/anfs/service.sh): the unit runs this tool's __watch
 declare -gA AGM_WATCH_SVC=(
   [label]=io.anfs.agm-watch [unit]=anfs-agm-watch.service [by]=anfs/agm
-  [desc]="agm session watch: agm's sessions' lifecycle (the outbox, the idle, waiting and stop hooks)"
+  [desc]="agm session watch: agm's sessions' lifecycle (the outbox, the idle, waiting and stop hooks) and anfsd's state kept in agm's"
   [log]="$AGM_STATE_HOME/watch.log"
 )
 _agm_svc_lib() { declare -F anfs_service_write >/dev/null || source "$ANFS_LIB_DIR/service.sh"; }
@@ -457,22 +457,43 @@ _agm_self() {
   [[ -n "$REPLY" ]] || REPLY=$(cd -P -- "$AGM_HOME_DIR/bin" && pwd)/agm
 }
 
-# The service's program: agm session watch, again at once after a run of a minute or more, else
-# after AGM_WATCH_BACKOFF's delays (5 10 30 60 s, the last again and again: no session host, its
-# core stopped, another watch, 75). It never ends of itself: launchd or systemd ends it, and its
-# process group with it
+# The service's program, two watches side by side, each again at once after a run of a minute or
+# more, else after AGM_WATCH_BACKOFF's delays (5 10 30 60 s, the last again and again): agm session
+# watch (no session host, its core stopped, another watch, 75) and agm __mirror, anfsd's keys kept
+# in agm's state (lib/agm/anfsd.sh; the bus away). It never ends of itself: launchd or systemd ends
+# it, and its process group with it
 cmd___watch() {
-  local start rc i=0 self
+  local self m w
+  _agm_self; self="$REPLY"
+  _agm_watch_again __mirror "$self" __mirror &
+  m=$!
+  _agm_watch_again "session watch" "$self" session watch &
+  w=$!
+  trap 'kill "$m" "$w" 2>/dev/null; exit 143' TERM INT HUP
+  wait
+}
+
+# <what> <command...>: the command again and again, the backoff between short runs; TERM ends it
+# and the command it runs
+_agm_watch_again() {
+  local what="$1" start rc i=0 c=""
   local -a delays
+  shift
   read -ra delays <<< "${AGM_WATCH_BACKOFF:-5 10 30 60}"
   (( ${#delays[@]} )) || delays=(60)
-  _agm_self; self="$REPLY"
+  trap '[[ -z "$c" ]] || kill "$c" 2>/dev/null; exit 143' TERM INT HUP
   while :; do
     start=$SECONDS rc=0
-    "$self" session watch </dev/null || rc=$?
+    "$@" </dev/null &
+    c=$!
+    wait "$c" || rc=$?
+    c=""
     if (( SECONDS - start >= 60 )); then i=0; continue; fi
-    echo "agm __watch: agm session watch ended ($rc) after $(( SECONDS - start ))s; again in ${delays[i]}s" >&2
-    sleep "${delays[i]}"
+    echo "agm __watch: agm $what ended ($rc) after $(( SECONDS - start ))s; again in ${delays[i]}s" >&2
+    sleep "${delays[i]}" &
+    c=$!
+    wait "$c" || true
+    c=""
     (( i + 1 >= ${#delays[@]} )) || i=$((i + 1))
   done
 }
@@ -493,7 +514,7 @@ cmd___watch_check() {
   _agm_svc_lib
   [[ "$(anfs_service_os)" == macos ]] || how="systemd user service"
   anfs_service_file AGM_WATCH_SVC
-  echo "a $how ($(anfs_display "$REPLY")) running agm session watch (ppm remove anfs/agm takes it away)"
+  echo "a $how ($(anfs_display "$REPLY")) running agm session watch and agm __mirror, anfsd's state kept in agm's (ppm remove anfs/agm takes it away)"
 }
 
 # agm validate installed's row: the service, running or not

@@ -29,8 +29,6 @@ setup() {
     "$HOME/.local/share/anfs/sources/mine" "$HOME/mine"
   ln -s "$PKG/home/.local/bin/agm" "$HOME/.local/bin/agm"
   ln -s "$PKG/home/.local/lib/agm" "$HOME/.local/lib/agm"
-  # anfsd's library (anfs/anfsd's ~/.local/lib/anfsd): agm's way to its state (anfs-72pd1)
-  ln -s "$REPO/packages/anfsd/home/.local/lib/anfsd" "$HOME/.local/lib/anfsd"
   ln -s "$PKG/home/.config/anfs/tools/agm/agm.env" "$HOME/.config/anfs/tools/agm/agm.env"
   # the sources: one organisation, mine, its source ~/mine
   printf 'organizations: {}\n' > "$HOME/default-machine.yml"

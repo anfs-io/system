@@ -15,9 +15,10 @@
 # (agm help harnesses). agm shows them as a view of the installed packages, never a second catalog
 #
 # agm names no harness: everything about one comes from its package. The headless sessions'
-# records, the routes and the dispatcher are anfsd's (anfs/anfsd, anfs-io/runtime): agm reads and
-# asks them through anfsd's library (~/.local/lib/anfsd: its operations, never its files;
-# anfs-72pd1), so it works with anfsd down; the pause is the bus's (anfs-1e99h).
+# records, the routes and the dispatcher are anfsd's (anfs/anfsd, anfs-io/runtime): agm reads their
+# state from the bus, anfsd's KV bucket as agm's watch keeps a copy of it, and asks with keys in its
+# own bucket (lib/agm/anfsd.sh; anfs-1e99h Q7), so it works with anfsd down and never reads
+# anfsd's files; the pause is the bus's too.
 #
 # lib/agm/sessions.sh: the host's sessions' names and labels, agm session list|show|create|
 # attach|logs|wait|remove|send|watch. lib/agm/headless.sh: the headless sessions in those same
@@ -107,16 +108,15 @@ _agm_hot() {
 }
 if _agm_hot "$@"; then exit 0; elif [[ -n "${V_VERDICT:-}" ]]; then exit 1; fi
 
-# `agm message count --json`, a harness's prompt hook's read on every prompt: anfsd's summary
-# line through its library alone (lib/agm/message.sh's cmd_message_count, the other forms)
+# `agm message count --json`, a harness's prompt hook's read on every prompt: anfsd's summary line
+# as agm's watch keeps it (lib/agm/anfsd.sh: $AGM_STATE_HOME/anfsd/summary; anfs-1e99h Q7 b), one
+# file read (lib/agm/message.sh's cmd_message_count, the other forms)
 if [[ $# -eq 3 && "$1" == message && "$2" == count && "$3" == --json ]]; then
-  if [[ -f "$(anfs_lib_dir anfsd)/anfsd.sh" ]]; then
-    # shellcheck source=/dev/null
-    source "$(anfs_lib_dir anfsd)/anfsd.sh"
-    anfsd_inbox_summary
-  else
-    REPLY='{"v":1,"total":0,"spaces":{}}'
-  fi
+  # agm's state directory alone (anfs_tool_paths' state, the environment's first), no settings
+  _agm_st="${AGM_STATE_HOME:-}"
+  [[ -n "$_agm_st" ]] || ! anfs_path_reply tool state tool=agm || _agm_st="$REPLY"
+  { IFS= read -r REPLY < "$_agm_st/anfsd/summary"; } 2>/dev/null || REPLY=""
+  [[ "$REPLY" == '{"v":1,'* ]] || REPLY='{"v":1,"total":0,"spaces":{}}'
   printf '%s\n' "$REPLY"
   exit 0
 fi
@@ -152,53 +152,6 @@ unset _lib
 anfs_tool_paths agm
 # The sources (lib/anfs/sources.sh): anfs's lists
 anfs_gitsrc_env
-# anfsd's state (its run records; the pause is the bus's: dispatch.sh): through
-# anfsd's library (anfs/anfsd's ~/.local/lib/anfsd, its operations: anfs-72pd1), which works with
-# anfsd down. anfs/anfsd is not agm's dependency (it depends on agm): without it there is no
-# anfsd here, so nothing of its state to read, and what would ask it fails (69). An anfs/anfsd
-# older than its library (its anfs bus, no ~/.local/lib/anfsd: stale) is not read as none: what
-# reads or asks anfsd fails (69) until it is installed again
-_AGM_ANFSD=false
-if [[ -f "$(anfs_lib_dir anfsd)/anfsd.sh" ]]; then
-  # shellcheck source=/dev/null
-  source "$(anfs_lib_dir anfsd)/anfsd.sh"
-  _AGM_ANFSD=true
-elif [[ -e "$ANFS_BIN_DIR/anfs-bus" ]]; then
-  _AGM_ANFSD=stale
-  _agm_anfsd_stale() { anfs_fail_next 69 "ppm install anfs/anfsd" "anfs/anfsd is older than agm (no ~/.local/lib/anfsd, its library): anfsd's state is not read until it is installed again"; }
-  for _f in anfsd_pid anfsd_reload anfsd_wake \
-    anfsd_runs anfsd_run_find anfsd_run_read anfsd_run_has anfsd_run_pending anfsd_run_where anfsd_run_cancel \
-    anfsd_redispatch_request anfsd_approval_read anfsd_approval_find; do
-    eval "$_f() { _agm_anfsd_stale; }"
-  done
-  unset _f
-  anfsd_approvals() { _agm_anfsd_stale; }
-  anfsd_unhandled() { _agm_anfsd_stale; }
-  anfsd_approval_where() { REPLY="-"; }
-  anfsd_policy_where() { REPLY="-"; }
-  anfsd_inbox_summary() { REPLY='{"v":1,"total":0,"spaces":{}}'; }
-else
-  _agm_no_anfsd() { anfs_fail_next 69 "ppm install anfs/anfsd" "anfsd is not installed here (no ~/.local/lib/anfsd)"; }
-  anfsd_pid() { REPLY=""; return 1; }
-  anfsd_reload() { REPLY=""; return 1; }
-  anfsd_wake() { REPLY=""; return 1; }
-  anfsd_runs() { :; }
-  anfsd_run_find() { REPLY=""; return 1; }
-  anfsd_run_read() { return 1; }
-  anfsd_run_has() { return 1; }
-  anfsd_run_pending() { REPLY=0; }
-  anfsd_run_where() { REPLY="-"; }
-  anfsd_run_cancel() { _agm_no_anfsd; }
-  anfsd_redispatch_request() { _agm_no_anfsd; }
-  anfsd_approvals() { :; }
-  anfsd_approval_find() { REPLY=""; return 1; }
-  anfsd_approval_read() { return 1; }
-  anfsd_approval_where() { REPLY="-"; }
-  anfsd_policy_where() { REPLY="-"; }
-  anfsd_unhandled() { :; }
-  anfsd_inbox_summary() { REPLY='{"v":1,"total":0,"spaces":{}}'; }
-fi
-
 CLI_TOOL=agm
 CLI_DESCRIPTION="the agent manager: harnesses, what each runs, and each space's coordinator"
 CLI_COMMON="session harness apply dispatch message"
@@ -518,6 +471,9 @@ source "$AGM_HOME_DIR/lib/agm/sessions.sh"
 # shellcheck source=/dev/null
 source "$AGM_HOME_DIR/lib/agm/coordinator.sh"
 
+# anfsd's state as agm reads it (the bus's, as agm's watch keeps it) and agm's requests of it
+# shellcheck source=/dev/null
+source "$AGM_HOME_DIR/lib/agm/anfsd.sh"
 # shellcheck source=/dev/null
 source "$AGM_HOME_DIR/lib/agm/headless.sh"
 

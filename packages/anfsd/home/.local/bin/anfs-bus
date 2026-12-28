@@ -586,32 +586,34 @@ _bus_projections_said() {
   fi
 }
 
-# What waits on the person (agm message ls --to person), counted from anfsd's records through its
-# own library (~/.local/lib/anfsd: anfsd_approvals, anfsd_unhandled): how many, the oldest, and the
-# spaces whose policy change waits
+# What waits on the person (agm message ls --to person), from anfsd's summary on the bus
+# (summary.<host> in anfsd's bucket, anfs-1e99h Q7): how many, the oldest, and the spaces whose
+# policy change waits (among the items it names)
 _bus_status_inbox() {
-  local lib id step state space sid run req term what t now=$EPOCHSECONDS a=0 d=0 max=-1 pol="" s
-  local reason rule etype subj held dism odet
-  lib="$(anfs_lib_dir anfsd)/anfsd.sh"
-  if [[ ! -f "$lib" ]]; then _bus_row inbox fail "no ~/.local/lib/anfsd, anfsd's library (ppm install anfs/anfsd)"; return; fi
-  # shellcheck source=/dev/null
-  declare -F anfsd_approvals >/dev/null || source "$lib"
-  while IFS=$'\t' read -r id step state space sid run req term what; do
-    [[ -n "$id" && "$state" == requested ]] || continue
-    a=$(( a + 1 ))
-    _bus_epoch "$req"; (( now - REPLY <= max )) || max=$(( now - REPLY ))
-    [[ "$step" != policy || ", $pol, " == *", $space, "* ]] || pol="${pol:+$pol, }$space"
-  done < <(anfsd_approvals)
-  while IFS="$ANFS_US" read -r id state reason rule space sid etype subj held t dism odet; do
-    [[ -n "$id" && "$dism" == 0 ]] || continue
-    d=$(( d + 1 ))
+  local host rc=0 sum ap un old pol s now=$EPOCHSECONDS max=-1 t
+  [[ -f "$(anfs_lib_dir anfs.d/nats)/kv.sh" ]] || { _bus_row inbox fail "the bus (anfs/nats) is not installed here"; return; }
+  declare -F anfs_kv_get >/dev/null || source "$(anfs_lib_dir anfs.d/nats)/kv.sh"
+  declare -F anfs_event_host >/dev/null || source "$ANFS_LIB_DIR/events.sh"
+  anfs_event_host; host="$REPLY"
+  anfs_kv_get anfsd anfsd "summary.$host" || rc=$?
+  case "$rc" in
+    0) sum="$REPLY" ;;
+    1) _bus_row inbox warn "no summary on the bus (summary.$host: anfsd publishes it once it runs)"; return ;;
+    *) _bus_row inbox fail "the summary not read: $ANFS_KV_ERR"; return ;;
+  esac
+  IFS=$'\t' read -r ap un pol < <(yq -p json -o tsv '[(.spaces[] as $s ireduce (0; . + $s.approvals)),
+    (.spaces[] as $s ireduce (0; . + $s.unhandled)),
+    ([.spaces[] | select([(.items // [])[] | select(test("^policy "))] | length > 0) | .space] | join(", "))]' <<< "$sum" 2>/dev/null) || true
+  [[ "$ap" =~ ^[0-9]+$ && "$un" =~ ^[0-9]+$ ]] || ap=0 un=0 pol=""
+  if (( ap + un == 0 )); then _bus_row inbox ok "0 waiting"; return; fi
+  while IFS= read -r t; do
+    [[ -n "$t" ]] || continue
     _bus_epoch "$t"; (( now - REPLY <= max )) || max=$(( now - REPLY ))
-  done < <(anfsd_unhandled)
-  if (( a + d == 0 )); then _bus_row inbox ok "0 waiting"; return; fi
+  done < <(yq -p json -oy -r '.spaces[] | .oldest' <<< "$sum" 2>/dev/null)
   s=$(( max < 0 ? 0 : max ))
   if (( s < 60 )); then s="${s}s"; elif (( s < 3600 )); then s="$(( s / 60 ))m"
   elif (( s < 86400 )); then s="$(( s / 3600 ))h"; else s="$(( s / 86400 ))d"; fi
-  _bus_row inbox ok "$(( a + d )) waiting ($a approvals, $d unhandled), oldest $s${pol:+; a policy change waits: $pol} (agm message ls --to person)"
+  _bus_row inbox ok "$(( ap + un )) waiting ($ap approvals, $un unhandled), oldest $s${pol:+; a policy change waits: $pol} (agm message ls --to person)"
 }
 
 # An ISO time (UTC) to epoch seconds, into REPLY (0 when it is none)

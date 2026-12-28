@@ -9,9 +9,9 @@ categories: [ai]
 # the bus is installed (without it there is no anfsd to pause: 69), so the base stays without a
 # bus; so does agm's projection of the spaces' coordinators and routes (agm route apply, anfs-1e99h
 # Q5: routes.<host>.<space id> in agm's bucket, where anfsd reads them). The headless sessions and the approvals (agm message) are anfsd's
-# (anfs/anfsd): agm does them through anfsd's library (~/.local/lib/anfsd, anfs/anfsd's: its
-# operations, never its files; without it, no state to read and what asks anfsd is 69) and needs
-# anfsd only to act (anfsd routes, match, render), so agm is in the base and
+# (anfs/anfsd): agm reads them from anfsd's KV bucket, a copy its watch keeps (agm __mirror; never
+# anfsd's files), and asks with keys in its own (session.create, session.remove: anfs-1e99h Q7); it
+# needs anfsd's binary only for its commands (anfsd routes, match, log), so agm is in the base and
 # anfsd is not a dependency. anfs/anfsd
 # depends on agm: its dispatch runs agm job new (create's short form), path and env for a rule's job:, so every host
 # that runs anfsd has them

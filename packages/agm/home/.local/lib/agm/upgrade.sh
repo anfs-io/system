@@ -15,11 +15,11 @@
 #                                        person (or the breaker) made stays
 #
 # What the before hook did is $AGM_STATE_HOME/upgrade (run, paused, anfsd, pid), which the after
-# hook reads and removes. Without anfs/anfsd (no anfsd here: no dispatch) both hooks do nothing;
-# with one older than its library (stale: agm cannot ask it) the before hook says so and does
-# nothing.
-# Sourced by agm after headless.sh and dispatch.sh (_ag_records, _ag_pause_read, _ag_pause_write: the bus's
-# pause) and anfsd's library (anfsd_pid).
+# hook reads and removes. Without anfs/anfsd (no anfsd binary here: no dispatch) both hooks do
+# nothing. The runs working and anfsd's pid are the bus's (anfsd's run and anfsd keys, as agm's
+# watch keeps them: lib/agm/anfsd.sh).
+# Sourced by agm after anfsd.sh, headless.sh and dispatch.sh (_ag_records, _ag_pause_read,
+# _ag_pause_write: the bus's pause).
 
 : "${AGM_DRAIN_TIMEOUT:=1800}"
 : "${AGM_DRAIN_POLL:=5}"
@@ -33,6 +33,7 @@ _ag_up_anfsd() {
     [[ -f "$lib" ]] || return 0
     # shellcheck source=/dev/null
     source "$lib"
+    ! anfs_conf_value anfsd ANFSD_BIN || ANFSD_BIN="$REPLY"
   fi
   anfs_bus_anfsd_bin || { REPLY=""; return 0; }
   bin="$REPLY"
@@ -52,11 +53,8 @@ _ag_up_working() {
 _ag_up_before() {
   local run="$1" f="$AGM_STATE_HOME/upgrade" paused=no fp pid="" n start=$SECONDS
   [[ "$AGM_DRAIN_TIMEOUT" =~ ^[0-9]+$ ]] || anfs_fail 64 "AGM_DRAIN_TIMEOUT is seconds: $AGM_DRAIN_TIMEOUT"
-  [[ "$_AGM_ANFSD" != false ]] || return 0
-  if [[ "$_AGM_ANFSD" == stale ]]; then
-    anfs_warn "agm: anfs/anfsd is older than agm (no ~/.local/lib/anfsd): dispatch is neither paused nor drained for the upgrade (ppm install anfs/anfsd)"
-    return 0
-  fi
+  _ag_up_anfsd; fp="$REPLY"
+  [[ -n "$fp" ]] || return 0
   _ag_pause_read
   case "$AG_PAUSE" in
     running)
@@ -64,8 +62,7 @@ _ag_up_before() {
       paused=yes ;;
     unknown) anfs_info "agm: the bus cannot be asked ($AG_PAUSE_WHY): anfsd starts no run while it cannot read it" ;;
   esac
-  _ag_up_anfsd; fp="$REPLY"
-  ! anfsd_pid || pid="$REPLY"
+  ! _agm_ad_running || pid="$REPLY"
   mkdir -p -- "$AGM_STATE_HOME"
   printf 'run=%s\npaused=%s\nanfsd=%s\npid=%s\n' "$run" "$paused" "$fp" "$pid" > "$f"
   if [[ "$paused" == yes ]]; then anfs_info "agm: dispatch paused for the upgrade"
@@ -87,14 +84,14 @@ _ag_up_before() {
 
 _ag_up_after() {
   local run="$1" f="$AGM_STATE_HOME/upgrade" line k v paused=no fp="" pid="" was="" now
-  [[ -f "$f" && "$_AGM_ANFSD" == true ]] || return 0
+  [[ -f "$f" ]] || return 0
   while IFS= read -r line; do
     k="${line%%=*}" v="${line#*=}"
     case "$k" in run) was="$v" ;; paused) paused="$v" ;; anfsd) fp="$v" ;; pid) pid="$v" ;; esac
   done < "$f"
   [[ -z "$run" || -z "$was" || "$run" == "$was" ]] || { anfs_warn "agm: the record is of upgrade $was, not $run: left as it is"; return 0; }
   _ag_up_anfsd; now="$REPLY"
-  if [[ -n "$fp" && -n "$now" && "$now" != "$fp" && -n "$pid" ]] && anfsd_pid && [[ "$REPLY" == "$pid" ]]; then
+  if [[ -n "$fp" && -n "$now" && "$now" != "$fp" && -n "$pid" ]] && _agm_ad_running && [[ "$REPLY" == "$pid" ]]; then
     if "$ANFS_DISTRO_BIN/anfs" bus restart anfsd </dev/null >/dev/null 2>&1; then anfs_info "agm: anfsd restarted (it changed)"
     else anfs_warn "agm: anfsd changed and could not be restarted: anfs bus restart anfsd"
     fi

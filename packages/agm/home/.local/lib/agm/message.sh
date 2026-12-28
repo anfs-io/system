@@ -34,16 +34,16 @@
 #   message count [--json]     what waits on the person, counted per space (anfsd's summary;
 #                              --json: its line as written, the prompt hook's read)
 #
-# TRANSPORT: an approval and unhandled work are anfsd's records, read through anfsd's library
-# (~/.local/lib/anfsd: anfsd_approvals, anfsd_unhandled, anfsd_run_read, anfsd_inbox_summary);
+# TRANSPORT: an approval and unhandled work are anfsd's records, read from the bus (anfsd's
+# approval, run, unhandled and summary keys, as agm's watch keeps them: lib/agm/anfsd.sh);
 # an answer and an ask are events on the bus (anfs-1e99h): message.answered (kind approval or
 # unhandled) and message.sent (kind approval), written into the event log (anfs_event_log
 # --strict), which anfsd ships and acts on (only its host's lines that no run wrote). A note is
 # agm's own: $AGM_STATE_HOME/messages/<id>.json, its answer <id>.answer.json (made exclusively),
 # and message.sent and message.answered in the recipient space's log.
 #
-# An id is a message's id or its last 8 characters. Sourced by agm after headless.sh (_ag_anfsd,
-# _agm_headless_create, _agm_headless_logs) and anfsd's library (or agm's stand-ins for it).
+# An id is a message's id or its last 8 characters. Sourced by agm after lib/agm/anfsd.sh and
+# headless.sh (_ag_anfsd, _agm_headless_create, _agm_headless_logs).
 
 AGM_MESSAGES_HOME="$AGM_STATE_HOME/messages"
 # A note's text: at most this many bytes (its record is agm's; the event carries its first line)
@@ -115,8 +115,8 @@ session's prompt hook reads it without a JSON parser)" --result records
 # Completion: the ids of what waits, and the verbs
 complete_id() {
   local id f
-  while IFS=$'\t' read -r id _; do [[ -z "$id" ]] || printf '%s\n' "${id: -8}"; done < <(anfsd_approvals 2>/dev/null)
-  while IFS="$ANFS_US" read -r id _; do [[ -z "$id" ]] || printf '%s\n' "${id: -8}"; done < <(anfsd_unhandled 2>/dev/null)
+  while IFS=$'\t' read -r id _; do [[ -z "$id" ]] || printf '%s\n' "${id: -8}"; done < <(_agm_ad_approvals 2>/dev/null)
+  while IFS="$ANFS_US" read -r id _; do [[ -z "$id" ]] || printf '%s\n' "${id: -8}"; done < <(_agm_ad_unhandled 2>/dev/null)
   for f in "$AGM_MESSAGES_HOME"/*.json; do
     [[ -f "$f" && "$f" != *.answer.json ]] || continue
     f="${f##*/}"; f="${f%.json}"; printf '%s\n' "${f: -8}"
@@ -207,14 +207,14 @@ _am_find() {
   local q="$1" id rc=0
   local -a found=() kinds=()
   [[ "$q" =~ ^[0-9a-f-]{8,36}$ ]] || anfs_fail 64 "'$q' is not a message id (its last 8 characters do)"
-  anfsd_approval_find "$q" || rc=$?
+  _agm_ad_approval_find "$q" || rc=$?
   case "$rc" in
     0) found+=("$REPLY") kinds+=(approval) ;;
     2) anfs_fail 2 "$q names $REPLY approvals: give more of the id" ;;
   esac
   while IFS="$ANFS_US" read -r id _; do
     [[ "$id" == *"$q" ]] && found+=("$id") kinds+=(unhandled)
-  done < <(anfsd_unhandled)
+  done < <(_agm_ad_unhandled)
   while IFS=$'\t' read -r id _; do
     [[ "$id" == *"$q" ]] && found+=("$id") kinds+=(note)
   done < <(_am_notes)
@@ -266,7 +266,7 @@ cmd_message_list() {
       [[ "$state" != requested || "$term" != true ]] || st="requested (at a terminal)"
       _am_v "$run"; run="$REPLY"
       anfs_row "${id: -8}" approval "$space" person "$step $what" "$age" "$st" "$id" "$step" "$run" anfsd "$state"
-    done < <(anfsd_approvals)
+    done < <(_agm_ad_approvals)
     while IFS="$ANFS_US" read -r id state reason rule space asid etype subj held t dism odet; do
       [[ -n "$id" ]] || continue
       $person || [[ "$asid" == "$sid" ]] || continue
@@ -285,7 +285,7 @@ cmd_message_list() {
       fi
       [[ "$dism" == 0 ]] || st=dismissed
       anfs_row "${id: -8}" unhandled "$space" person "$what" "$age" "$st" "$id" dispatch "$id" anfsd "$st"
-    done < <(anfsd_unhandled)
+    done < <(_agm_ad_unhandled)
     # notes and reports are a coordinator's, never the person's
     if ! $person; then
       while IFS=$'\t' read -r id kind tname tid from sent ans line; do
@@ -316,13 +316,14 @@ cmd_message_show() {
 }
 
 _am_show_approval() {
-  local id="$1" a run rec="" l tail="" sep=""
-  a=$(anfsd_approval_read "$id" record)
-  run=$(_am_f .run "$a")
-  [[ -z "$run" ]] || ! anfsd_run_has "$run" record || rec=$(anfsd_run_read "$run" record)
+  local id="$1" a run rec="" dir
+  _agm_ad_approval "$id" || anfs_die "no record of approval ${id: -8}"; a="$REPLY"
+  run=$(_am_f .run "$a") dir=$(_am_f .dir "$a")
+  [[ -z "$run" ]] || ! _agm_ad_run "$run" || rec="$REPLY"
   if anfs_json_on; then
-    while IFS= read -r l; do tail+="$sep$(_anfs_json_str "$l")" sep=","; done < <(anfsd_approval_read "$id" verify 2>/dev/null | tail -n 20)
-    printf '{"kind":"approval","approval":%s,"run":%s,"verify_tail":[%s]}\n' "$a" "${rec:-null}" "$tail" | yq -p json -o json -I0 .
+    # the record as anfsd keeps it (its files' parts are the bus value's own keys)
+    printf '{"kind":"approval","approval":%s,"run":%s}\n' "$a" "${rec:-null}" |
+      yq -p json -o json -I0 '.verify_tail = (.approval.verify_tail // []) | .approval |= del(.verify_tail, .commits, .diffstat, .dir)'
     return 0
   fi
   if ${CLI_OPT[log]:-false}; then
@@ -350,7 +351,7 @@ _am_show_approval() {
   if [[ -n "$trig" ]]; then
     title=""
     [[ -z "$rec" ]] || subj=$(_am_f .subject "$rec")
-    [[ -z "$run" ]] || title=$(anfsd_run_read "$run" event 2>/dev/null | yq -p json -oy -r '.data.title // ""' 2>/dev/null || true)
+    [[ -z "$rec" ]] || title=$(yq -p json -oy -r '.trigger.data.title // ""' <<< "$rec" 2>/dev/null || true)
     anfs_field trigger "$(_am_f .trigger_type "$a") ${subj:--}${title:+ \"$title\"}" "$trig"
   fi
   if [[ -n "$rec" ]]; then
@@ -363,8 +364,7 @@ _am_show_approval() {
     anfs_field --label "The file" file "$(_am_f .now "$a")"
     anfs_field detail "$(_am_f .detail "$a")"
     anfs_group_end
-    anfsd_policy_where "$(_am_f .space_id "$a")"
-    anfs_field approve "puts the file's values in force ($(anfs_display "$REPLY")); nothing else runs"
+    anfs_field approve "puts the file's values in force (anfsd's policy for $space); nothing else runs"
     anfs_field answer "agm message answer ${id: -8} approve|refuse"
     anfs_detail
     return 0
@@ -380,16 +380,15 @@ _am_show_approval() {
     anfs_entry --text "$name ${base:0:7}..${head:0:7}  $commits commits, $files files" repos "$name" "$note"
   done < <(yq -p json -o tsv '(.repos // [])[] | [.name, .origin, (.base // "-"), .head, .commits, .files, (.source // "-")] | map(tostring)' <<< "$a")
   if [[ "$step" == merge ]]; then
-    x=$(anfsd_approval_read "$id" commits 2>/dev/null) && anfs_block commits "$x"
-    x=$(anfsd_approval_read "$id" diffstat 2>/dev/null) && anfs_block diffstat "$x"
+    x=$(_am_f .commits "$a"); [[ -z "$x" ]] || anfs_block commits "${x%$'\n'}"
+    x=$(_am_f .diffstat "$a"); [[ -z "$x" ]] || anfs_block diffstat "${x%$'\n'}"
   fi
   anfs_block --label "WARNING: this merge changes a space.yml (what agents may do, who answers)" space_yml \
     "$(yq -p json -oy -r '(.space_yml // [])[]' <<< "$a")"
   if [[ "$(_am_f '.verify.argv | length' "$a")" =~ ^[1-9] ]]; then
     anfs_field verify "$(yq -p json -oy -r '.verify.argv | join(" ")' <<< "$a"): exit 0"
-    anfsd_approval_where "$id"
-    x=$(anfsd_approval_read "$id" verify 2>/dev/null) &&
-      anfs_block --label "Verify log ($(anfs_display "$REPLY/verify.log"))" verify_log "$(tail -n 20 <<< "$x")"
+    x=$(yq -p json -oy -r '(.verify_tail // [])[]' <<< "$a")
+    [[ -z "$x" ]] || anfs_block --label "Verify log ($(anfs_display "$dir/verify.log"))" verify_log "$x"
   elif [[ "$step" == merge ]]; then
     anfs_field verify "no check run by anfsd (an approval asked for by hand)"
   fi
@@ -409,7 +408,7 @@ _am_show_approval() {
     anfs_block diff "$x"
   fi
   [[ "$state" != requested ]] || anfs_field answer "agm message answer ${id: -8} approve|refuse"
-  anfsd_approval_where "$id"; anfs_field files "$REPLY"
+  anfs_field files "$dir"
   anfs_detail
 }
 
@@ -428,10 +427,10 @@ _am_would_expire() {
 
 _am_show_unhandled() {
   local id="$1" r x
-  r=$(anfsd_run_read "$id" record)
+  _agm_ad_run "$id" || anfs_die "no record of headless session ${id: -8}"; r="$REPLY"
   if anfs_json_on; then
-    printf '{"kind":"unhandled","item":{"id":"%s","kind":"dispatch"},"run":%s,"event":%s}\n' "$id" "$r" "$(anfsd_run_read "$id" event 2>/dev/null || echo null)" |
-      yq -p json -o json -I0 .
+    printf '{"kind":"unhandled","item":{"id":"%s","kind":"dispatch"},"run":%s}\n' "$id" "$r" |
+      yq -p json -o json -I0 '.event = (.run.trigger // null) | .run |= del(.trigger)'
     return 0
   fi
   if ${CLI_OPT[log]:-false}; then _agm_headless_logs "$id"; return; fi
@@ -451,14 +450,14 @@ _am_show_unhandled() {
     anfs_field redispatched_by "$(_am_f .redispatch_by "$r")"
     anfs_field verdict "$(_am_f .verdict "$r")" "$(_am_f .verdict_reason "$r")"
     anfs_block summary "$(_am_f .summary "$r")"
-    if [[ "$(_am_f .reason "$r")" == verify ]] && x=$(anfsd_run_read "$id" verify 2>/dev/null); then
-      anfsd_run_where "$id"
-      anfs_block --label "Verify log, the last 20 lines ($(anfs_display "$REPLY/verify.log"))" verify_log "$(tail -n 20 <<< "$x")"
+    x=$(yq -p json -oy -r '(.verify_tail // [])[]' <<< "$r")
+    if [[ "$(_am_f .reason "$r")" == verify && -n "$x" ]]; then
+      anfs_block --label "Verify log, the last 20 lines ($(anfs_display "$(_am_f .dir "$r")/verify.log"))" verify_log "$x"
     fi
   else
     anfs_field state "$state" "$(_am_f .reason "$r"): $(_am_f .detail "$r")"
   fi
-  if x=$(anfsd_run_read "$id" dismissed 2>/dev/null); then anfs_field dismissed "by $(_am_f .actor "$x")"; fi
+  x=$(_am_f .dismissed.actor "$r"); [[ -z "$x" ]] || anfs_field dismissed "by $x"
   anfs_field answer "agm message answer ${id: -8} redispatch [--note TEXT]|dismiss [--reason TEXT]" "$( if [[ "$state" == submitted ]]; then echo 'redispatch: out of the rate'\''s hold now'
       elif [[ "$out" == inbox ]]; then echo 'redispatch: in the same job, the note its prompt'\''s last part'
       else echo 'redispatch: a run after all'; fi ); dismiss: nobody will"
@@ -534,9 +533,9 @@ _am_said() {
 _am_wait() {
   local id="$1" verb="$2" wait="${CLI_OPT[wait]:-60}" rec settled="" start=$SECONDS drawn=false l
   if (( wait == 0 )); then _am_said "$id" "$verb" sent; return 0; fi
-  anfsd_pid || { _am_said "$id" "$verb" waiting; return 0; }
+  _agm_ad_running || { _am_said "$id" "$verb" waiting; return 0; }
   while :; do
-    rec=$(anfsd_approval_read "$id" record 2>/dev/null) || rec=""
+    _agm_ad_approval "$id" && rec="$REPLY" || rec=""
     settled=$(_am_f .settled "$rec")
     [[ -z "$settled" ]] || break
     (( SECONDS - start < wait )) || break
@@ -551,8 +550,7 @@ _am_wait() {
     [[ "$(yq -p json -oy -r '.outcome.failed // false' <<< "$rec")" != true ]] || failed=true
   else
     status=running
-    anfsd_approval_where "$id"
-    lines=("still running after ${wait}s: $(_am_f .step "$rec") ${id: -8} (agm message show ${id: -8}; anfs bus logs anfsd; its log: $REPLY/step.log)")
+    lines=("still running after ${wait}s: $(_am_f .step "$rec") ${id: -8} (agm message show ${id: -8}; anfs bus logs anfsd; its log: $(_am_f .dir "$rec")/step.log)")
   fi
   if anfs_json_on; then
     L=$(printf '%s\n' "${lines[@]}") I="$id" V="$verb" S="$status" F="$failed" yq -n -o json -I0 \
@@ -601,7 +599,7 @@ cmd_message_answer() {
 _am_approve() {
   local id="$1" a step term space state what th="${CLI_OPT[through]:-}" run
   [[ -z "$th" || "$th" == install || "$th" == push ]] || cli_usage_err "--through is install or push"
-  a=$(anfsd_approval_read "$id" record)
+  _agm_ad_approval "$id" || anfs_die "no record of approval ${id: -8}"; a="$REPLY"
   IFS=$'\t' read -r step term space state run < <(yq -p json -o tsv '[.step, (.terminal // false | tostring), .space, .state, (.run // "")]' <<< "$a")
   [[ "$state" == requested ]] || anfs_fail 1 "${id: -8} is $state, not waiting"
   [[ -z "$th" || ( "$step" == merge && -n "$run" ) ]] || cli_usage_err "--through install|push gives a run's later steps with its merge"
@@ -621,7 +619,7 @@ _am_approve() {
 
 _am_refuse() {
   local id="$1" a state
-  a=$(anfsd_approval_read "$id" record)
+  _agm_ad_approval "$id" || anfs_die "no record of approval ${id: -8}"; a="$REPLY"
   state=$(_am_f .state "$a")
   [[ "$state" == requested ]] || anfs_fail 1 "${id: -8} is $state, not waiting"
   [[ -z "${CLI_OPT[through]:-}" ]] || cli_usage_err "--through goes with approve"
@@ -633,7 +631,8 @@ _am_refuse() {
 # for dispatch (final), and so is a run that ended (an outcome left to the person): --again
 _am_redispatch() {
   local id="$1" ev rule state reason
-  IFS=$'\t' read -r ev rule state reason < <(anfsd_run_read "$id" record | yq -p json -o tsv '[.event, .route, .state, (.reason // "-")]')
+  _agm_ad_run "$id" || anfs_die "no record of headless session ${id: -8}"
+  IFS=$'\t' read -r ev rule state reason < <(yq -p json -o tsv '[.event, .route, .state, (.reason // "-")]' <<< "$REPLY")
   [[ "$state/$reason" != rejected/stale && "$state/$reason" != rejected/loop && "$state" != failed && "$state" != completed ]] ||
     CLI_OPT[again]=true
   _agm_headless_create "$ev" "$rule"
@@ -641,8 +640,8 @@ _am_redispatch() {
 
 _am_dismiss() {
   local id="$1" r
-  r=$(anfsd_run_read "$id" record)
-  ! anfsd_run_has "$id" dismissed || anfs_fail 1 "${id: -8} is dismissed already"
+  _agm_ad_run "$id" || anfs_die "no record of headless session ${id: -8}"; r="$REPLY"
+  [[ -z "$(_am_f .dismissed "$r")" ]] || anfs_fail 1 "${id: -8} is dismissed already"
   anfs_confirm "dismiss ${id: -8}: nobody will handle $(_am_f .event_type "$r") $(_am_f .subject "$r") for $(_am_f .route "$r")" "Dismiss it?"
   _am_answer "$id" unhandled dismiss "$r"
 }
@@ -752,7 +751,7 @@ _am_ask() {
 # a line per space
 cmd_message_count() {
   local line sid space ap un old items
-  anfsd_inbox_summary; line="$REPLY"
+  _agm_ad_summary; line="$REPLY"
   if anfs_json_on; then printf '%s\n' "$line"; return 0; fi
   while IFS=$'\t' read -r sid space ap un old items; do
     [[ -n "$sid" ]] || continue

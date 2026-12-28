@@ -107,7 +107,8 @@ agm help coordinators|harnesses|hosts|guard|hooks|jobs
   space's log, in the coordinator's default wake set), `agm message send --to person --ask
   merge|install|push --job J` (an approval for a job worked in by hand); `agm message count
   [--json]` (anfsd's count per space, a prompt hook's read). Approvals and unhandled work are
-  anfsd's records, read through its library (~/.local/lib/anfsd); an answer and an ask are
+  anfsd's records, read from its KV bucket as agm's watch keeps them (`agm __mirror`:
+  `~/.local/state/anfs/tools/agm/anfsd/<key>`, anfs-1e99h Q7); an answer and an ask are
   events on the bus (anfs-1e99h): `message.answered` (kind approval or unhandled) and
   `message.sent` (kind approval), which anfsd acts on. A policy, a push under `push: person` and
   `--through push` are typed back at the terminal here (never with `-y`, never through the API).

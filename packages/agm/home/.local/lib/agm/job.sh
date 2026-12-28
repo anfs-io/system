@@ -1231,8 +1231,8 @@ _aj_sandbox_agents() {
   while IFS=$'\t' read -r actor age path; do
     [[ -z "$actor" ]] || printf '%s\tedit\t%s\t%s\n' "$actor" "$age" "$path"
   done < <(_agm_presence_rows "$job")
-  # anfsd's headless sessions of the job, not ended (its records: headless.sh)
-  declare -F anfsd_runs >/dev/null && [[ "${_AGM_ANFSD:-}" != stale ]] || return 0
+  # anfsd's headless sessions of the job, not ended (its records, the bus's: headless.sh)
+  declare -F _ag_records >/dev/null || return 0
   now=$EPOCHSECONDS
   while IFS=$'\t' read -r id state _ _ _ _ j sub _; do
     [[ -n "$id" && "$j" == "$job" ]] || continue

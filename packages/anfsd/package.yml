@@ -6,9 +6,6 @@ description: anfsd, the anfs service, run as a user service, and anfs bus
 platforms: [macos, linux]
 # linger: systemd's (Linux), so anfsd runs without a login (anfs-fdl9a)
 depends: [nats, agm, linger]
-# ~/.local/lib/anfsd is one link: its library (anfsd.sh), the operations on its state that agm
-# sources (its run, pause, long-running agent and message commands: anfs-72pd1, anfs-iwpr3)
-links: [.local/lib/anfsd/]
 meta:
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
   layer: agents
@@ -17,7 +14,8 @@ meta:
   # wsm create leaves it out and wsm validate checks it
   section: {schema: section.schema.yml}
   # keeps: what only it reads and writes (core AGENTS.md, "One tool keeps each kind")
-  keeps: {state: [anfsd], library: .local/lib/anfsd}
+  # (its records' state is on the bus, anfsd's KV bucket: agm reads it there, anfs-1e99h Q7)
+  keeps: {state: [anfsd]}
   # ppm git diff lists it as by hand after a merge, not as an install (anfs-cmkek)
   install:
     by_hand: "installing it restarts anfsd, the bus the agents run under: the person installs it"

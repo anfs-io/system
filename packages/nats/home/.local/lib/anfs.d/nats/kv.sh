@@ -15,6 +15,12 @@
 #   anfs_kv_del <owner> <key>            from <owner>'s bucket: 0 (also when it was not there); 2
 #   anfs_kv_keys <owner> <bucket>        its keys, one a line, into ANFS_KV_KEYS: 0; 1 when the
 #                                        bucket is not there; 2
+#   anfs_kv_watch <owner> <bucket> <fn>  the bucket's current keys, then each change as it comes,
+#                                        each a call of <fn> PUT <key> <value> or <fn> DEL <key>
+#                                        "" (a value is one line: the owners' are compact JSON);
+#                                        until the CLI ends (2, ANFS_KV_ERR; NATS away, it
+#                                        reconnects and goes on); it is stopped when the shell
+#                                        exits (anfs_on_exit)
 #
 # The connection: NATS's port and <owner>'s password from ~/.local/state/anfs/tools/nats (port, users/<owner>,
 # anfs/nats's), the nats CLI anfs/nats links (ANFS_KV_NATS names another: tests), never a context
@@ -28,12 +34,11 @@ _ANFS_KV_SH=1
 # file, 8 MiB at most, a value 64 KiB at most
 ANFS_KV_BUCKET_ARGS=(--history=1 --storage=file --max-bucket-size=8MiB --max-value-size=64KiB)
 
-# _anfs_kv <owner> <nats kv args...>: the CLI's stdout into REPLY; 0, 1 (not found: a bucket or a
-# key) or 2 (any other failure, its words in ANFS_KV_ERR)
-_anfs_kv() {
-  local owner="$1" port pw bin out err rc
-  shift
-  REPLY="" ANFS_KV_ERR=""
+# _anfs_kv_conn <owner>: the connection's environment into ANFS_KV_ENV (NATS_URL ...) and the CLI
+# into ANFS_KV_BIN; 2 when there is none (ANFS_KV_ERR)
+_anfs_kv_conn() {
+  local owner="$1" port pw
+  ANFS_KV_ERR="" ANFS_KV_ENV=() ANFS_KV_BIN=""
   [[ -n "${NATS_STATE_HOME:-}" ]] || anfs_tool_paths nats
   port=""
   [[ ! -r "$NATS_STATE_HOME/port" ]] || port=$(tr -dc '0-9' < "$NATS_STATE_HOME/port")
@@ -44,12 +49,21 @@ _anfs_kv() {
   if [[ -z "$pw" ]]; then
     ANFS_KV_ERR="NATS has no user $owner (ppm install anfs/nats renders it)"; return 2
   fi
-  bin="${ANFS_KV_NATS:-${ANFS_BIN_DIR:-$HOME/.local/bin}/nats}"
-  [[ -x "$bin" ]] || bin=$(command -v nats 2>/dev/null) || { ANFS_KV_ERR="no nats CLI (ppm install anfs/nats)"; return 2; }
+  ANFS_KV_BIN="${ANFS_KV_NATS:-${ANFS_BIN_DIR:-$HOME/.local/bin}/nats}"
+  [[ -x "$ANFS_KV_BIN" ]] || ANFS_KV_BIN=$(command -v nats 2>/dev/null) || { ANFS_KV_ERR="no nats CLI (ppm install anfs/nats)"; return 2; }
+  ANFS_KV_ENV=("NATS_URL=nats://127.0.0.1:$port" "NATS_USER=$owner" "NATS_PASSWORD=$pw" "NATS_CONTEXT=")
+}
+
+# _anfs_kv <owner> <nats kv args...>: the CLI's stdout into REPLY; 0, 1 (not found: a bucket or a
+# key) or 2 (any other failure, its words in ANFS_KV_ERR)
+_anfs_kv() {
+  local owner="$1" out err rc
+  shift
+  REPLY=""
+  _anfs_kv_conn "$owner" || return 2
   err=$(mktemp "${TMPDIR:-/tmp}/anfs-kv.XXXXXX") || { ANFS_KV_ERR="no temporary file"; return 2; }
   rc=0
-  out=$(NATS_URL="nats://127.0.0.1:$port" NATS_USER="$owner" NATS_PASSWORD="$pw" NATS_CONTEXT="" \
-    "$bin" --no-context --timeout="${ANFS_KV_TIMEOUT:-3s}" kv "$@" </dev/null 2>"$err") || rc=$?
+  out=$(export "${ANFS_KV_ENV[@]}"; "$ANFS_KV_BIN" --no-context --timeout="${ANFS_KV_TIMEOUT:-3s}" kv "$@" </dev/null 2>"$err") || rc=$?
   if (( rc == 0 )); then
     REPLY="$out"
     rm -f -- "$err"
@@ -64,6 +78,33 @@ _anfs_kv() {
     "key not found"|*"bucket not found"|*"stream not found"*) return 1 ;;
   esac
   [[ -n "$ANFS_KV_ERR" ]] || ANFS_KV_ERR="nats kv $1 failed ($rc)"
+  return 2
+}
+
+anfs_kv_watch() {
+  local owner="$1" bucket="$2" fn="$3" line rest op key err fd pid rc=0
+  _anfs_kv_conn "$owner" || return 2
+  err=$(mktemp "${TMPDIR:-/tmp}/anfs-kv.XXXXXX") || { ANFS_KV_ERR="no temporary file"; return 2; }
+  # the CLI's own process (exec), stopped when the caller's shell exits; the password in its
+  # environment only, never an argument (ps shows those)
+  exec {fd}< <(export "${ANFS_KV_ENV[@]}"; exec "$ANFS_KV_BIN" --no-context --timeout="${ANFS_KV_TIMEOUT:-3s}" kv watch "$bucket" </dev/null 2>"$err")
+  pid=$!
+  ! declare -F anfs_on_exit >/dev/null || anfs_on_exit "kill $pid 2>/dev/null || true; rm -f -- '$err'"
+  # [<date> <time>] PUT <bucket> > <key>: <value>, [<date> <time>] DELETE <bucket> > <key>
+  while IFS= read -r -u "$fd" line; do
+    [[ "$line" == "["*"] "* ]] || continue
+    rest="${line#*\] }"; op="${rest%% *}"; rest="${rest#* }"; rest="${rest#"$bucket > "}"
+    case "$op" in
+      PUT) key="${rest%%: *}"; "$fn" PUT "$key" "${rest#"$key: "}" ;;
+      DEL|DELETE|PURGE) "$fn" DEL "$rest" "" ;;
+    esac
+  done
+  exec {fd}<&-
+  wait "$pid" 2>/dev/null || rc=$?
+  ANFS_KV_ERR=$(grep -v '^$' "$err" | tail -n 1) || true
+  rm -f -- "$err"
+  ANFS_KV_ERR="${ANFS_KV_ERR#nats: error: }"
+  [[ -n "$ANFS_KV_ERR" ]] || ANFS_KV_ERR="the watch of $bucket ended ($rc)"
   return 2
 }
 

@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 # agm's headless sessions (anfs-wro23 Q14 b: what was a run): an agent session anfsd started with a
 # brief for an event (its route's), headless, in a job of its own; its brief, job and outcome are
-# fields of the session. They are anfsd's records, read and asked through anfsd's library
-# (~/.local/lib/anfsd: anfsd_runs, anfsd_run_read ...; its operations, never its files:
-# anfs-72pd1), so they work with anfsd down. The session commands take them beside the host's
-# (lib/agm/sessions.sh):
+# fields of the session. They are anfsd's records, read from the bus (anfsd's run keys, as agm's
+# watch keeps them: lib/agm/anfsd.sh) and asked with keys in agm's bucket (anfs-1e99h Q7), so they
+# work with anfsd down. The session commands take them beside the host's (lib/agm/sessions.sh):
 #
 #   session list [--headless] [--all]   a row each (HOST headless): those not ended and those that
 #                              ended in the last day (--all: every one); STATUS its state (held:rate
@@ -13,26 +12,29 @@
 #                              ~: estimated, its whole allowance: its harness said nothing)
 #   session show <id>          the record, the trigger event, the command line (the brief cut), the
 #                              job, its events (ingested, refused, bytes not ingested)
-#   session logs <id> [-f]     out.log as text (its harness's stream rendered by anfsd; --json as it is)
-#   session remove <id>|--all  the cancel marker, then SIGTERM to its process group, SIGKILL 30 s
-#                              later; anfsd says run.canceled. One waiting on an approval: the
-#                              marker and SIGUSR1 (it expires)
+#   session logs <id> [-f]     its output as text (anfsd log: its harness's stream rendered; --json
+#                              as it is)
+#   session remove <id>|--all  asks anfsd to stop it (session.remove.<host>.<id> in agm's bucket):
+#                              anfsd cancels it, SIGTERM to its group and SIGKILL 30 s later, and
+#                              says run.canceled; one waiting on an approval: it expires. Waits
+#                              AGM_STOP_WAIT seconds for anfsd's answer (anfsd down: it acts at
+#                              its start)
 #   session create --event <id> [--route R]
 #                              a headless session for an event after all (stale, rate and loop
 #                              skipped; one held for the rate leaves that hold): what the routes
-#                              would do, then a request to anfsd and SIGHUP. Asks first (-y does
-#                              not); --again also when the route handled it; --note T appended to
-#                              the brief. Refused with ANFS_RUN set
+#                              would do, then a request to anfsd (session.create.<host>.<uuid7> in
+#                              agm's bucket). Asks first (-y does not); --again also when the route
+#                              handled it; --note T appended to the brief. Refused with ANFS_RUN set
 #
 # A headless session is named by its id or the id's last 8 characters (ANFS_ACTOR's part). Sourced
-# by agm after its libraries (log, cli, table, detail, events) and anfsd's (or agm's stand-ins for
-# it: no anfsd installed).
+# by agm after its libraries (log, cli, table, detail, events) and lib/agm/anfsd.sh.
 
-# How long remove waits after SIGTERM before SIGKILL (a test hook; anfsd's is the same 30 s)
-: "${AGM_STOP_GRACE:=30}"
+# How long remove waits for anfsd's answer to its request (a test hook)
+: "${AGM_STOP_WAIT:=10}"
 
-# The bus's definitions are anfs/nats's (anfs_bus_anfsd_bin: where anfsd's binary is), loaded when a
-# command needs anfsd's binary; 69 when they are not here
+# The bus's definitions are anfs/nats's (anfs_bus_anfsd_bin: where anfsd's binary is, its setting
+# ANFSD_BIN read where anfsd's settings are not loaded), loaded when a command needs anfsd's
+# binary; 69 when they are not here
 _ag_bus() {
   declare -F anfs_bus_anfsd_bin >/dev/null && return 0
   local lib
@@ -40,6 +42,7 @@ _ag_bus() {
   [[ -f "$lib" ]] || anfs_fail_next 69 "ppm install anfs/anfsd" "no ${lib/#$HOME/\~}: anfsd is not installed (or anfs/nats is broken)"
   # shellcheck source=/dev/null
   source "$lib"
+  ! anfs_conf_value anfsd ANFSD_BIN || ANFSD_BIN="$REPLY"
 }
 
 # The anfsd binary (anfs bus's: ANFSD_BIN or the release), into REPLY; 69 when there is none
@@ -58,7 +61,7 @@ _agm_headless_word() { [[ "$1" =~ ^[0-9a-f]{8}$ || "$1" =~ ^[0-9a-f]{8}-[0-9a-f]
 _ag_run() {
   local q="$1" rc=0
   _agm_headless_word "$q" || anfs_fail 64 "'$q' is not a headless session's id (its last 8 characters do)"
-  anfsd_run_find "$q" || rc=$?
+  _agm_ad_run_find "$q" || rc=$?
   case "$rc" in
     0) ;;
     1) anfs_die_next "agm session ls --headless --all" "no headless session $q" ;;
@@ -66,9 +69,9 @@ _ag_run() {
   esac
 }
 
-# Every record as tab-separated fields, oldest first (anfsd_runs: an empty one is -, as read
+# Every record as tab-separated fields, oldest first (_agm_ad_runs: an empty one is -, as read
 # splits on tabs and would merge two)
-_ag_records() { anfsd_runs; }
+_ag_records() { _agm_ad_runs; }
 
 _ag_v() { [[ "$1" == - ]] && REPLY="" || REPLY="$1"; }
 
@@ -107,8 +110,6 @@ _ag_spent() {
 # else those not ended and those ended in the last day
 _agm_headless_rows() {
   local all="${1:-false}" id state reason rule space h job sub ended held ev subj sid step cost now st spent usd
-  # anfsd_runs is read in a subshell: an anfs/anfsd older than its library fails here
-  [[ "$_AGM_ANFSD" != stale ]] || _agm_anfsd_stale
   now=$EPOCHSECONDS
   while IFS=$'\t' read -r id state reason rule space h job sub ended held ev subj sid step cost; do
     [[ -n "$id" ]] || continue
@@ -136,7 +137,7 @@ _agm_headless_show() {
   local run rec id state reason detail rule space sid addr h model etype subj actor ev job repos cwd sub st en ex pid pgid att ret
   _ag_run "$1"; run="$REPLY"
   # the record, once: each field below is read from it
-  rec=$(anfsd_run_read "$run" record)
+  _agm_ad_run "$run" || anfs_die "no record of headless session ${run: -8}"; rec="$REPLY"
   IFS=$'\t' read -r id state reason detail rule space sid h model etype subj actor ev job repos cwd sub st en ex pid pgid att ret < <(
     yq -p json -o tsv '[.id, .state, .reason, .detail, .route, .space, .space_id, .harness, .model,
       .event_type, .subject, .actor, .event, .job, ((.repos // []) | join(" ")), .cwd, .submitted, .started, .ended,
@@ -181,9 +182,9 @@ _agm_headless_show() {
   if [[ -n "$land" ]]; then
     anfs_field land "$land" "verify: $(yq -p json -oy -r '(.verify // []) | join(" ")' <<< "$rec")${step:+; now: $step}"
   fi
-  anfsd_run_pending "$run"
+  REPLY=$(yq -p json -oy -r '.pending // 0' <<< "$rec")
   anfs_field events "$(yq -p json -oy -r '.events_ingested // 0' <<< "$rec") ingested, $(yq -p json -oy -r '.events_refused // 0' <<< "$rec") refused$( (( REPLY == 0 )) || printf ', %s bytes not ingested' "$REPLY")"
-  anfsd_run_where "$run"; anfs_field files "$REPLY"
+  anfs_field files "$(yq -p json -oy -r '.dir // ""' <<< "$rec")"
   [[ "$job" == - ]] || anfs_items repos $repos
   if [[ -n "$land" ]]; then
     while IFS= read -r a; do
@@ -196,77 +197,52 @@ _agm_headless_show() {
   anfs_block summary "$(yq -p json -oy -r '.summary // ""' <<< "$rec")"
   anfs_block command "$(yq -p json -oy -r '(.argv // [])[] | sub("\n"; " ")' <<< "$rec" |
     awk '{ if (length($0) > 120) print substr($0, 1, 117) "..."; else print $0 }')"
-  anfs_block event_record "$(anfsd_run_read "$run" event 2>/dev/null || echo -)"
+  anfs_block event_record "$(yq -p json -o json -I0 '.trigger // "-"' <<< "$rec")"
   anfs_detail
 }
 
 _agm_headless_logs() {
-  local run rec h follow="${CLI_OPT[follow]:-false}"
+  local run follow="${CLI_OPT[follow]:-false}"
+  local -a args=()
   _ag_run "$1"; run="$REPLY"
-  rec=$(anfsd_run_read "$run" record)
+  _agm_ad_run "$run" || anfs_die "no record of headless session ${run: -8}"
   # its output stream: none yet while the run has not started
-  anfsd_run_has "$run" log || { anfs_info "no output yet ($(yq -p json -oy -r '.state' <<< "$rec"))"; return 0; }
-  h=$(yq -p json -oy -r '.harness' <<< "$rec")
-  _ag_bus
-  if anfs_json_on || ! anfs_bus_anfsd_bin; then
-    if $follow; then anfsd_run_read "$run" log --follow; return; fi
-    anfsd_run_read "$run" log; return
-  fi
-  if $follow; then anfsd_run_read "$run" log --follow | "$REPLY" render "$h"; return 0; fi
-  anfsd_run_read "$run" log | "$REPLY" render "$h"
+  [[ "$(yq -p json -oy -r '.has_log // false' <<< "$REPLY")" == true ]] || { anfs_info "no output yet ($(yq -p json -oy -r '.state' <<< "$REPLY"))"; return 0; }
+  _ag_anfsd
+  ! $follow || args+=(--follow)
+  ! anfs_json_on || args+=(--raw)
+  "$REPLY" log "$run" "${args[@]}"
 }
 
-# A run's group is still there (some process in it)
-_ag_group_alive() { kill -0 -- "-$1" 2>/dev/null; }
-
-# Stop one headless session (its id): the marker, SIGTERM to the group, SIGKILL after the grace
+# Stop one headless session (its id): a request to anfsd (session.remove), then its answer, up to
+# AGM_STOP_WAIT seconds
 _ag_stop_one() {
-  local run="$1" rec by state pid pgid pss now i unit
+  local run="$1" rec by state i said v
   by="${ANFS_ACTOR:-shell:${USER:-$(id -un)}}"
-  rec=$(anfsd_run_read "$run" record)
-  IFS=$'\t' read -r state pid pgid pss < <(yq -p json -o tsv -r '[.state, (.pid // 0), (.pgid // 0), (.ps_start // "")]' <<< "$rec")
+  _agm_ad_run "$run" || { _ag_say "$run" "no record"; return 0; }
+  rec="$REPLY"
+  state=$(yq -p json -oy -r '.state' <<< "$rec")
   if _ag_ended "$state"; then
     _ag_say "$run" "already $state"
     return 0
   fi
-  anfsd_run_cancel "$run" "$by"
-  # landing (04): its harness ended; its approval expires (canceled) when anfsd next looks
-  if [[ "$state" == auth-required || -n "$(yq -p json -oy -r '.step // ""' <<< "$rec")" ]]; then
-    anfsd_wake || true
-    _ag_say "$run" "canceled: its approval expires (agm message ls); a step being performed finishes first"
-    return 0
-  fi
-  if [[ "$state" != working ]] || (( pgid <= 0 )); then
-    _ag_say "$run" "canceled before it starts"
-    return 0
-  fi
-  # a run that is a transient systemd unit (ANFSD_RUN_UNITS=systemd): every process of the unit
-  unit=$(yq -p json -oy -r '.unit // ""' <<< "$rec")
-  if [[ -n "$unit" ]]; then
-    systemctl --user kill --kill-whom=all --signal=SIGTERM "$unit" 2>/dev/null || true
-    for (( i = 0; i < AGM_STOP_GRACE * 5; i++ )); do
-      systemctl --user is-active --quiet "$unit" 2>/dev/null || { _ag_say "$run" stopped; return 0; }
-      sleep 0.2
-    done
-    systemctl --user kill --kill-whom=all --signal=SIGKILL "$unit" 2>/dev/null || true
-    _ag_say "$run" "killed (SIGKILL after ${AGM_STOP_GRACE}s)"
-    return 0
-  fi
-  # the recorded process, not one that took its pid since
-  now=$(ps -o lstart= -p "$pid" 2>/dev/null | tr -s ' ' | sed 's/^ //;s/ $//') || now=""
-  if [[ -n "$pss" && -n "$now" && "$now" != "$pss" ]]; then
-    _ag_say "$run" "its process is gone (pid $pid is another one now)"
-    return 0
-  fi
-  _ag_group_alive "$pgid" || { _ag_say "$run" "its process is gone"; return 0; }
-  kill -TERM -- "-$pgid" 2>/dev/null || true
-  for (( i = 0; i < AGM_STOP_GRACE * 5; i++ )); do
-    _ag_group_alive "$pgid" || { _ag_say "$run" stopped; return 0; }
+  v=$(B="$by" T="$(_ag_now_utc)" yq -n -o json -I0 '{"by": strenv(B), "at": strenv(T)}')
+  _agm_ad_ask remove "$run" "$v"
+  for (( i = 0; i < AGM_STOP_WAIT * 5; i++ )); do
+    if [[ -f "$AGM_ANFSD_DIR/session.remove.$run" ]]; then
+      said=$(yq -p json -oy -r '(.said // [])[0] // ""' "$AGM_ANFSD_DIR/session.remove.$run" 2>/dev/null || true)
+      _ag_say "$run" "${said:-asked anfsd}"
+      return 0
+    fi
     sleep 0.2
   done
-  kill -KILL -- "-$pgid" 2>/dev/null || true
-  _ag_say "$run" "killed (SIGKILL after ${AGM_STOP_GRACE}s)"
+  if _agm_ad_running; then _ag_say "$run" "asked anfsd (pid $REPLY): no answer yet (agm session show ${run: -8})"
+  else _ag_say "$run" "asked anfsd: it is not running, it stops it at its start"
+  fi
 }
+
+# Now in UTC, ISO 8601, on stdout
+_ag_now_utc() { TZ=UTC printf '%(%Y-%m-%dT%H:%M:%SZ)T\n' -1; }
 
 _ag_say() { anfs_change "${1: -8}" remove done "$2"; }
 
@@ -274,8 +250,6 @@ _ag_say() { anfs_change "${1: -8}" remove done "$2"; }
 # one not ended
 _agm_headless_remove() {
   local id state rest run rec st step pg
-  # anfsd_runs is read in a subshell: an anfs/anfsd older than its library fails here
-  [[ "$_AGM_ANFSD" != stale ]] || _agm_anfsd_stale
   local -a runs=()
   if (( $# == 0 )); then
     while IFS=$'\t' read -r id state rest; do
@@ -286,12 +260,12 @@ _agm_headless_remove() {
     for id in "$@"; do _ag_run "$id"; runs+=("$REPLY"); done
   fi
   for run in "${runs[@]}"; do
-    rec=$(anfsd_run_read "$run" record)
-    IFS=$'\t' read -r st step pg < <(yq -p json -o tsv -r '[.state, (.step // "-"), (.pgid // 0)]' <<< "$rec")
+    _agm_ad_run "$run" && rec="$REPLY" || rec='{}'
+    IFS=$'\t' read -r st step pg < <(yq -p json -o tsv -r '[(.state // "-"), (.step // "-"), (.pgid // 0)]' <<< "$rec")
     if _ag_ended "$st"; then anfs_change "${run: -8}" keep plan "already $st"
-    elif [[ "$st" == auth-required || "$step" != - ]]; then anfs_change "${run: -8}" remove plan "the cancel marker: its approval expires (agm message ls)"
-    elif [[ "$st" != working ]] || (( pg <= 0 )); then anfs_change "${run: -8}" remove plan "the cancel marker: canceled before it starts"
-    else anfs_change "${run: -8}" remove plan "the cancel marker, TERM to its group $pg, KILL after ${AGM_STOP_GRACE}s (its job stays)"
+    elif [[ "$st" == auth-required || "$step" != - ]]; then anfs_change "${run: -8}" remove plan "asks anfsd to cancel it: its approval expires (agm message ls)"
+    elif [[ "$st" != working ]] || (( pg <= 0 )); then anfs_change "${run: -8}" remove plan "asks anfsd to cancel it before it starts"
+    else anfs_change "${run: -8}" remove plan "asks anfsd to stop it: TERM to its group $pg, KILL after 30s (its job stays)"
     fi
   done
   anfs_changes_plan "Would stop ${#runs[@]} headless session$( (( ${#runs[@]} == 1 )) || echo s)" \
@@ -299,7 +273,8 @@ _agm_headless_remove() {
   for run in "${runs[@]}"; do
     _ag_stop_one "$run"
     # its notes in the jobs it worked in (presence.sh: <harness>:<last 8>), ended or not
-    _agm_presence_lib && _agm_presence_end "$(yq -p json -oy -r '.harness // "agent"' <<< "$(anfsd_run_read "$run" record)"):${run: -8}"
+    _agm_ad_run "$run" && rec="$REPLY" || rec='{}'
+    _agm_presence_lib && _agm_presence_end "$(yq -p json -oy -r '.harness // "agent"' <<< "$rec"):${run: -8}"
   done
   anfs_changes_end "Stopped ${#runs[@]} headless session$( (( ${#runs[@]} == 1 )) || echo s)"
 }
@@ -342,14 +317,25 @@ _agm_headless_create() {
   anfs_confirm "session create asks anfsd for a headless session of ${rule:-each route that matches} for event ${id: -8} (stale, rate and loop skipped)" \
     "Ask anfsd for a headless session for this event?"
   by="${ANFS_ACTOR:-shell:${USER:-$(id -un)}}"
-  anfsd_redispatch_request "$line" "$rule" "$by" "$again" "$note"; req="$REPLY"
-  if anfsd_reload; then
+  _agm_ad_request_id; req="$REPLY"
+  local v
+  v=$(L="$line" R="$rule" B="$by" A="$again" N="$note" yq -n -o json -I0 \
+    '.event = strenv(L) | .route = strenv(R) | .by = strenv(B) | .again = (strenv(A) == "true") |
+     .note = strenv(N) | del(select(.note == "").note)')
+  _agm_ad_ask create "$req" "$v"; req="$REPLY"
+  if _agm_ad_running; then
     if anfs_json_on; then anfs_result event "$id" request "$req" status sent
     else anfs_info "asked anfsd (pid $REPLY): its log says what it did (anfs bus logs anfsd; agm session ls --headless)"
     fi
   else
     if anfs_json_on; then anfs_result event "$id" request "$req" status waiting
-    else anfs_info "anfsd is not running: the request waits for anfsd's start ($(anfs_display "$req"))"
+    else anfs_info "anfsd is not running: the request waits on the bus for its start ($req)"
     fi
   fi
+}
+
+# A request's id, a UUIDv7 (they sort by time), into REPLY
+_agm_ad_request_id() {
+  local us="${EPOCHREALTIME//[!0-9]/}"
+  anfs_uuid7 $(( 10#$us / 1000 ))
 }
