@@ -245,6 +245,12 @@ cmd_session_create() {
   local h="${1:-claude}" dir="${CLI_OPT[dir]:-$PWD}" model="${CLI_OPT[model]:-}" host cmd friendly name f n rest
   local -a keep=() margs=()
   [[ -z "$model" ]] || { [[ "$model" =~ ^[A-Za-z0-9][A-Za-z0-9._:/@-]*$ ]] || anfs_fail 64 "--model $model: no model name"; margs=(--model "$model"); }
+  # --continue: the harness's own words for its directory's last conversation (meta.harness.start.continue)
+  if [[ "${CLI_OPT[continue]:-false}" == true ]]; then
+    _agm_harness_continue "$h"
+    (( ${#REPLY_WORDS[@]} )) || anfs_fail_next 69 "agm harness show $h" "harness $h says no way to resume a conversation (its package's meta.harness.start.continue)"
+    margs+=("${REPLY_WORDS[@]}")
+  fi
   [[ "${CLI_OPT[keep]:-false}" != true ]] || keep=(--keep)
   [[ -d "$dir" ]] || anfs_fail 1 "no directory $dir"
   dir=$(cd -- "$dir" && pwd)
@@ -281,6 +287,16 @@ cmd_session_create() {
   while IFS=$'\t' read -r f n rest; do [[ "$n" != "$name" ]] || friendly="$f"; done <<< "$AGM_SESS"
   anfs_item "$friendly" started "$h on $AGM_HOST, as $name"
   anfs_next "agm session attach $friendly"
+}
+
+# Harness <name>'s words that resume its directory's last conversation (its package's
+# meta.harness.start.continue), into REPLY_WORDS; none: empty
+_agm_harness_continue() {
+  local json
+  REPLY_WORDS=()
+  json=$(ppm list --all --meta harness --json </dev/null 2>/dev/null) || json='[]'
+  mapfile -t REPLY_WORDS < <(H="$1" jq -r '.[] | (.value | if type == "string" then (try fromjson catch {}) else . end) as $h
+    | select(($h.name // (.package | sub(".*/"; ""))) == env.H) | ($h.start.continue // [])[]' <<< "${json:-[]}" 2>/dev/null | head -n 20)
 }
 
 # What session create would do, nothing started: the host's start (the session's name, directory,

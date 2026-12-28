@@ -35,6 +35,8 @@
 # lib/agm/migrate.sh: anfs migrate's step, the jobs moved to their organisations (agm __migrate).
 # lib/agm/upgrade.sh: the anfs layer's before and after hooks of core's anfs upgrade (agm
 # __upgrade, registered by install.sh: dispatch paused and drained, then anfsd and resume).
+# lib/agm/save.sh: its part of anfs service down --save and up --saved (agm __save, package.yml
+# meta.save): dispatch and the sessions saved, stopped, and brought back as they were.
 set -euo pipefail
 # lib/anfs: ANFS_LIB when set, else the installed anfs's: <prefix>/lib/anfs beside the anfs on PATH,
 # <prefix>/bin/anfs, its links followed until one has it (core AGENTS.md, "Where the library is")
@@ -233,6 +235,7 @@ or has a headless session of not ended; refused in a headless session
   --opt "--model model: Its model: the harness's --model, and its label" \
   --opt "--keep: The host keeps it after its stop (herdr: a shell in its folder)" \
   --opt "--shell: Through your interactive login shell (\$SHELL -lic), so its wrappers apply (a harness's keys)" \
+  --opt "--continue: Resume the directory's last conversation (the harness's continue)" \
   --opt "--event id: A headless session for this event of the log (its id)" \
   --opt "--route name: With --event: only this route of the event's space" \
   --opt "--again: With --event: also when its route handled it already" \
@@ -492,6 +495,9 @@ source "$AGM_HOME_DIR/lib/agm/migrate.sh"
 # the anfs layer's hooks of core's anfs upgrade (agm __upgrade; anfs-c1d9b)
 # shellcheck source=/dev/null
 source "$AGM_HOME_DIR/lib/agm/upgrade.sh"
+# its part of anfs service down --save and up --saved (agm __save; anfs-r161v)
+# shellcheck source=/dev/null
+source "$AGM_HOME_DIR/lib/agm/save.sh"
 # shellcheck source=/dev/null
 source "$AGM_HOME_DIR/lib/agm/interaction.sh"
 

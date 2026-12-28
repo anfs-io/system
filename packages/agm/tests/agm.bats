@@ -709,6 +709,19 @@ daemon() {
   kill "$d2"
 }
 
+@test "session create --continue: the harness's continue words after its command; none declared: refused (anfs-r161v)" {
+  harnesses; host; spike_spaces
+  yq -i -p json -o json '(.[] | select(.package == "mine/h1") | .value) |= (from_json | .start = {"continue": ["--resume-last"]} | to_json(0))' "$FX/ppm-list-meta-harness.json"
+  cd "$SP/acme/spaces/mkt"
+  agm session create h1 --continue --model big-1
+  [ "$status" -eq 0 ] || { echo "$output$stderr"; false; }
+  grep -q -- "-- $T/bin/h1cmd --model big-1 --resume-last$" "$FX/starts"
+  printf '#!/bin/sh\n' > "$T/bin/h2cmd"; chmod +x "$T/bin/h2cmd"
+  agm session create h2 --continue
+  [ "$status" -eq 69 ] || { echo "$status $output$stderr"; false; }
+  [[ "$stderr$output" == *"says no way to resume a conversation"* ]]
+}
+
 @test "session create -n, session remove -n: the host's start and stop, the processes it would end; nothing started, stopped or signalled" {
   harnesses; host; spike_spaces
   cd "$SP/acme/spaces/mkt"
