@@ -505,6 +505,15 @@ of its own.
 
 - See: [Overview](../architecture/overview.md#agents)
 
+### agent orchestrator
+
+A tool between a person's intent and the agents doing the work: it starts agents, hands them work,
+tracks what they do and brings back what needs the person. anfs is one (agm, each space's
+coordinator, and dispatch); FirstMate, Paperclip and Orca are others.
+
+- Avoid: orchestration framework, agent manager
+- See: [Overview](../architecture/overview.md#agents)
+
 ### agent session
 
 One run of an agent, from its start to its stop: a conversation you started, or a headless one
