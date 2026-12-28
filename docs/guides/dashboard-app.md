@@ -107,9 +107,13 @@ the space's `space.yml`, for example
 ```yaml
 anfsd:
   routes:
-    - {on: message.sent, notify: person}        # a message for a space's coordinator or for you
-    - {on: approval.requested, notify: person}  # an approval waiting on you
+    - {on: {type: message.sent, data: {kind: note}}, notify: person}    # a note for a space's coordinator
+    - {on: {type: message.sent, data: {kind: report}}, notify: person}  # a report for it
+    - {on: approval.requested, notify: person}                          # an approval waiting on you
 ```
+
+An ask is a `message.sent` of kind `approval` and then its `approval.requested`: a bare
+`on: message.sent` would tell you of it twice. Each `data:` value is one glob, so a kind is a rule.
 
 `anfs notify send 'anfs: test' 'a test'` tries it at once (every browser in the list, and this
 computer's own notification); `ANFS_NOTIFY=off` in `anfs config` stops both.
