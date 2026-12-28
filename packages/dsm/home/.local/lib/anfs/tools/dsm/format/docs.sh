@@ -910,7 +910,7 @@ _doc_attachment_place() {
 # dsm attachment show <path>: one file of a record's attachment or of a document's directory,
 # inside the store only (its path canonical, and in it): its path, media type (by its extension)
 # and size, and in --json its bytes, base64 (content). 1: outside the store, in no record's or
-# document's place, a dot-directory's, not a file, or over DSM_ATTACHMENT_MAX bytes; 64: a type
+# document's place, a dot-directory's, not a file, or over ANFS_DSM_ATTACHMENT_MAX bytes; 64: a type
 # it does not read
 _fmt_cmd_attachment_show() {
   local ref="${1:-}" rel ext type real size max seg
@@ -951,9 +951,9 @@ _fmt_cmd_attachment_show() {
     anfs_fail 1 "$ref: no attachment in $(anfs_display "$FMT_SRC")"
   size=$(wc -c < "$real")
   size="${size//[[:space:]]/}"
-  max="${DSM_ATTACHMENT_MAX:-5242880}"
-  [[ "$max" =~ ^[0-9]+$ ]] || cli_usage_err "DSM_ATTACHMENT_MAX=$max: a number of bytes"
-  (( size <= max )) || anfs_fail 1 "$ref: $size bytes, over DSM_ATTACHMENT_MAX ($max)"
+  max="${ANFS_DSM_ATTACHMENT_MAX:-5242880}"
+  [[ "$max" =~ ^[0-9]+$ ]] || cli_usage_err "ANFS_DSM_ATTACHMENT_MAX=$max: a number of bytes"
+  (( size <= max )) || anfs_fail 1 "$ref: $size bytes, over ANFS_DSM_ATTACHMENT_MAX ($max)"
   anfs_field path "$rel"
   anfs_field type "$type"
   anfs_field size "$size"

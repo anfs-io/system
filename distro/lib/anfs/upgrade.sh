@@ -97,8 +97,8 @@ declare -gA _ANFS_UPGRADE_TIMER=(
 )
 _ANFS_UP_KEYS="check download window notify"
 _ANFS_UP_DEFAULTS=(check '"daily"' download false window '"03:00"' notify true)
-# The updater (anfs/updater): its runner, the person's place for it (core's anfs.env: ANFS_UPDATER)
-: "${ANFS_UPDATER:=$HOME/anfs-updater}"
+# The updater (anfs/updater): its runner, the person's place for it (core's anfs.env: ANFS_UPDATER_BIN)
+: "${ANFS_UPDATER_BIN:=$HOME/anfs-updater}"
 # What a run handed to the updater keeps between its steps (run.env)
 _ANFS_UP_STATE=(UP_RUN UP_BY UP_START UP_HOW UP_HAVE UP_AVAIL UP_BIN UP_FORMULAS UP_R_KIND
   UP_REF_MOVED UP_KEEP_CORE _UP_CORE_SRC UP_FAILED_STEP UP_ERR UP_ROLLED UP_KEPT UP_WAY UP_ROLLED_BACK)
@@ -317,7 +317,7 @@ _anfs_up_timer_on() {
 
 # Whether the updater is installed and its service on (anfs/updater: ~/anfs-updater service status)
 _anfs_up_updater_on() {
-  [[ -x "$ANFS_UPDATER" ]] && "$ANFS_UPDATER" service status </dev/null >/dev/null 2>&1
+  [[ -x "$ANFS_UPDATER_BIN" ]] && "$ANFS_UPDATER_BIN" service status </dev/null >/dev/null 2>&1
 }
 
 # Whether a run is with the updater (run.env there): its id in REPLY
@@ -666,7 +666,7 @@ _anfs_up_handover() {
     printf '\n[after]\n%s __upgrade_step after %s\n' "$a" "$UP_RUN"
   } > "$UP_PLAN"
   _anfs_up_state_save
-  if ! out=$("$ANFS_UPDATER" submit "$UP_PLAN" </dev/null 2>&1); then
+  if ! out=$("$ANFS_UPDATER_BIN" submit "$UP_PLAN" </dev/null 2>&1); then
     UP_ERR="the updater did not take the plan: ${out##*$'\n'}"
     rm -f -- "$UP_RUN_ENV" "$UP_PLAN"
     anfs_item updater failed "$UP_ERR"
@@ -934,7 +934,7 @@ cmd_upgrade() {
   # the run with the updater: its log to its end, its exit (under --json: its id, to follow)
   if [[ -n "$UP_UPDATER_RUN" ]]; then
     if anfs_json_on; then anfs_result run "$UP_RUN" updater_run "$UP_UPDATER_RUN"
-    else "$ANFS_UPDATER" follow "$UP_UPDATER_RUN" </dev/null || rc=$?
+    else "$ANFS_UPDATER_BIN" follow "$UP_UPDATER_RUN" </dev/null || rc=$?
     fi
   fi
   return "$rc"

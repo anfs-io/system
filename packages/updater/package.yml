@@ -11,7 +11,7 @@ description: "anfs's updater: runs an upgrade from outside anfs, services down r
 # at login (a run a reboot stopped is put back) and when a plan is queued. `anfs upgrade --now`
 # and `--tonight` (anfs/updates's timer) hand it their plan (lib/anfs/upgrade.sh). Its units are
 # its own, never lib/anfs/service.sh's, so `anfs service down --all` never stops the runner that
-# called it. Needs anfs/core (upgrade.sh's ANFS_UPDATER).
+# called it. Needs anfs/core (upgrade.sh's ANFS_UPDATER_BIN).
 depends: [anfs/core]
 meta:
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)

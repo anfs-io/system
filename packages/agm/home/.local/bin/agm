@@ -237,7 +237,7 @@ or has a headless session of not ended; refused in a headless session
   --opt "--model model: Its model: the harness's --model, and its label" \
   --opt "--keep: The host keeps it after its stop (herdr: a shell in its folder)" \
   --opt "--shell: Through your interactive login shell (\$SHELL -lic), so its wrappers apply (a harness's keys)" \
-  --opt "--continue: Resume the directory's last conversation (the harness's continue)" \
+  --opt "--continue: Resume the last conversation in its directory" \
   --opt "--event id: A headless session for this event of the log (its id)" \
   --opt "--route name: With --event: only this route of the event's space" \
   --opt "--again: With --event: also when its route handled it already" \

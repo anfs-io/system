@@ -111,7 +111,7 @@ t() {
     PATH="$T/bin:$T/sys" TMPDIR="$T" ANFS_GITHUB="file://$T/none" \
     XDG_CONFIG_HOME="$CFG" XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$STATE" \
     XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run" ANFS_EVENT_LOG=off USER=tester STUB="$STUB" \
-    _ANFS_SERVICE_OS=macos ANFS_UPDATER="$T/bin/anfs-updater" ANFS_UPDATER_ANFS="${BIN:-$SRC/distro/bin}/anfs" ANFS_NOTIFY_CMD='printf "%s|%s\n" "$ANFS_NOTIFY_TITLE" "$ANFS_NOTIFY_MESSAGE" >> "$STUB/notified"' \
+    _ANFS_SERVICE_OS=macos ANFS_UPDATER_BIN="$T/bin/anfs-updater" ANFS_UPDATER_ANFS="${BIN:-$SRC/distro/bin}/anfs" ANFS_NOTIFY_CMD='printf "%s|%s\n" "$ANFS_NOTIFY_TITLE" "$ANFS_NOTIFY_MESSAGE" >> "$STUB/notified"' \
     "${vars[@]}" "${BIN:-$SRC/distro/bin}/anfs" "$@"
 }
 

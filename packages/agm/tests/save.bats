@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
-# agm __save save|restore (lib/agm/save.sh; anfs-r161v): agm's part of anfs service down --save
-# and up --saved, its state in the file ANFS_SERVICE_STATE. It works through agm's own commands,
-# here a fake agm (AGM_SAVE_AGM) that answers dispatch show and session list from files and says
+# agm __save save|restore (lib/anfs/tools/agm/save.sh; anfs-r161v): agm's part of anfs service down --save
+# and up --saved, its state in the file _ANFS_SERVICE_STATE. It works through agm's own commands,
+# here a fake agm (_AGM_SAVE_AGM) that answers dispatch show and session list from files and says
 # what it was asked; a fake ppm answers the harnesses' declarations. A temp HOME; never the bus,
 # the session host or a harness.
 # Run: timeout 300 bats packages/agm/tests/save.bats </dev/null
@@ -9,7 +9,7 @@
 load ../../core/tests/not
 load ../../core/tests/orgs
 
-unset ANFS_JOB ANFS_JOB_SAID ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL ANFS_SERVICE_STATE $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
+unset ANFS_JOB _ANFS_JOB_SAID ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR _ANFS_SERVICE_STATE $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
 
 setup() {
   CORE="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd -P)"
@@ -51,11 +51,11 @@ FAKE
 echo '[{"package":"mine/h1","status":"installed","value":"{\"name\":\"h1\",\"command\":\"h1cmd\",\"start\":{\"continue\":[\"--continue\"]}}"}]'
 FAKE
   chmod +x "$T/bin/"*
-  export AGM_SAVE_AGM="$T/bin/fake-agm" AGM_SAVE_WAIT=2 AGM_SAVE_POLL=1
+  export _AGM_SAVE_AGM="$T/bin/fake-agm" ANFS_AGM_SAVE_WAIT=2 _AGM_SAVE_POLL=1
   echo '{"status":"not paused","paused":false}' > "$STUB/dispatch"
   printf '[{"session":"acme/tech/1","name":"acmetech-k3f9","space":"acme/tech","harness":"h1","host":"sh1","status":"idle","model":"opus"},{"session":"0a1b2c3d","host":"headless","state":"completed"}]\n' > "$STUB/sessions"
-  export ANFS_SERVICE_STATE="$T/state.json"
-  : > "$ANFS_SERVICE_STATE"
+  export _ANFS_SERVICE_STATE="$T/state.json"
+  : > "$_ANFS_SERVICE_STATE"
 }
 
 agm() { "$AGM" "$@"; }
@@ -63,11 +63,11 @@ agm() { "$AGM" "$@"; }
 @test "save: dispatch, the host's sessions with their directory; pause, wait, remove" {
   run agm __save save -y </dev/null
   [ "$status" -eq 0 ] || { echo "$output"; false; }
-  [ "$(jq -r '.dispatch.paused' "$ANFS_SERVICE_STATE")" = false ]
-  [ "$(jq -r '.sessions | length' "$ANFS_SERVICE_STATE")" = 1 ]
-  [ "$(jq -r '.sessions[0].name' "$ANFS_SERVICE_STATE")" = acmetech-k3f9 ]
-  [ "$(jq -r '.sessions[0].dir' "$ANFS_SERVICE_STATE")" = "$ORGS/acme/spaces/tech" ]
-  [ "$(jq -r '.sessions[0].model' "$ANFS_SERVICE_STATE")" = opus ]
+  [ "$(jq -r '.dispatch.paused' "$_ANFS_SERVICE_STATE")" = false ]
+  [ "$(jq -r '.sessions | length' "$_ANFS_SERVICE_STATE")" = 1 ]
+  [ "$(jq -r '.sessions[0].name' "$_ANFS_SERVICE_STATE")" = acmetech-k3f9 ]
+  [ "$(jq -r '.sessions[0].dir' "$_ANFS_SERVICE_STATE")" = "$ORGS/acme/spaces/tech" ]
+  [ "$(jq -r '.sessions[0].model' "$_ANFS_SERVICE_STATE")" = opus ]
   # in that order: paused, waited for, removed
   grep -n '' "$STUB/calls" | grep -E 'dispatch pause|session wait|session remove' > "$T/o"
   [[ "$(sed -n 1p "$T/o")" == *"dispatch pause --reason anfs service down --save"* ]]
@@ -88,7 +88,7 @@ agm() { "$AGM" "$@"; }
   run agm __save save -y </dev/null
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   not grep -q 'dispatch pause' "$STUB/calls"
-  [ "$(jq -r '.dispatch.paused' "$ANFS_SERVICE_STATE")" = true ]
+  [ "$(jq -r '.dispatch.paused' "$_ANFS_SERVICE_STATE")" = true ]
 }
 
 @test "save: a session still working: refused, nothing removed, dispatch resumed" {
@@ -129,8 +129,8 @@ agm() { "$AGM" "$@"; }
     "$$" "$pst" "$now" "$now" > "$L/coordinator.json"
   run agm __save save -y </dev/null
   [ "$status" -eq 0 ] || { echo "$output"; false; }
-  [ "$(jq -r '.outside[0].space' "$ANFS_SERVICE_STATE")" = acme/tech ]
-  [ "$(jq -r '.outside[0].harness' "$ANFS_SERVICE_STATE")" = h1 ]
+  [ "$(jq -r '.outside[0].space' "$_ANFS_SERVICE_STATE")" = acme/tech ]
+  [ "$(jq -r '.outside[0].harness' "$_ANFS_SERVICE_STATE")" = h1 ]
   [[ "$output" == *"acme/tech"*"skip"*"outside the session host"* ]] || { echo "$output"; false; }
 }
 
@@ -140,8 +140,16 @@ agm() { "$AGM" "$@"; }
   : > "$STUB/calls"
   run agm __save restore -y </dev/null
   [ "$status" -eq 0 ] || { echo "$output"; false; }
-  grep -qx "agm session create h1 --dir $ORGS/acme/spaces/tech --model opus --continue -y" "$STUB/calls"
+  grep -qx "agm session create h1 --dir $ORGS/acme/spaces/tech --space acme/tech --model opus --continue -y" "$STUB/calls"
   grep -q 'dispatch resume' "$STUB/calls"
+}
+
+@test "restore: each session in its saved space, whatever ANFS_SPACE the run has (pigeon)" {
+  run agm __save save -y </dev/null
+  : > "$STUB/calls"
+  ANFS_SPACE=other/space run agm __save restore -y </dev/null
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  grep -q "agm session create h1 --dir $ORGS/acme/spaces/tech --space acme/tech " "$STUB/calls"
 }
 
 @test "restore: paused when saved stays paused: never a resume" {
@@ -174,7 +182,7 @@ agm() { "$AGM" "$@"; }
 }
 
 @test "restore: the sessions outside the host listed with the line that resumes each" {
-  printf '{"dispatch":{"paused":true,"status":"paused"},"sessions":[],"outside":[{"space":"acme/tech","harness":"h1","dir":"%s"}]}\n' "$ORGS/acme/spaces/tech" > "$ANFS_SERVICE_STATE"
+  printf '{"dispatch":{"paused":true,"status":"paused"},"sessions":[],"outside":[{"space":"acme/tech","harness":"h1","dir":"%s"}]}\n' "$ORGS/acme/spaces/tech" > "$_ANFS_SERVICE_STATE"
   run agm __save restore -y </dev/null
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   [[ "$output" == *"cd $ORGS/acme/spaces/tech && h1cmd --continue"* ]] || { echo "$output"; false; }
@@ -189,8 +197,8 @@ agm() { "$AGM" "$@"; }
   grep -q 'dispatch resume' "$STUB/calls"
 }
 
-@test "without ANFS_SERVICE_STATE, or a phase it does not know: 64" {
-  run env -u ANFS_SERVICE_STATE "$AGM" __save save </dev/null
+@test "without _ANFS_SERVICE_STATE, or a phase it does not know: 64" {
+  run env -u _ANFS_SERVICE_STATE "$AGM" __save save </dev/null
   [ "$status" -eq 64 ]
   run agm __save other </dev/null
   [ "$status" -eq 64 ]

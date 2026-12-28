@@ -45,7 +45,7 @@ meta:
   migrate: {order: 20, run: [agm, __migrate]}
   # its part of anfs service down --save and up --saved (core's lib/anfs/service-save.sh;
   # anfs-r161v): dispatch and the sessions saved and stopped before the services go down, brought
-  # back as they were after they are up (lib/agm/save.sh)
+  # back as they were after they are up (lib/anfs/tools/agm/save.sh)
   save: {order: 20, run: [agm, __save]}
   # its projection on the bus (anfs-1e99h Q5, Q13): the command that publishes it in full, which
   # anfs bus up, restart and reload and anfs/nats's install run (anfs_bus_projections_publish)

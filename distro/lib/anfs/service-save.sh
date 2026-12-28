@@ -17,7 +17,7 @@
 # order its place (down: save in order, before any service goes down; up: restore in reverse,
 # after every service is up); run its argv, the first word a tool on PATH or a path from ~/. It is
 # called `<run> save|restore --json -n|-y` (log.sh's anfs_changes_from: its rows nested under the
-# package), stdin /dev/null, with ANFS_SERVICE_STATE a file: save writes the package's state
+# package), stdin /dev/null, with _ANFS_SERVICE_STATE a file: save writes the package's state
 # there (one JSON value; under -n what it would save), restore finds it there. Exit 0 done, 75
 # refused (nothing changed: the down stops before any service, the hooks saved before it restored
 # again), 1 failed.
@@ -29,7 +29,7 @@
 # each package's state back, and takes each package's entry out once it is back (so a second up
 # --saved never restores one twice); the file goes when everything came back, else it stays.
 #
-# ANFS_SERVICE_HOOKS, ANFS_SERVICE_AFTER and ANFS_SERVICE_DEPS stand in for ppm (a test's): ppm
+# _ANFS_SERVICE_HOOKS, _ANFS_SERVICE_AFTER and _ANFS_SERVICE_DEPS stand in for ppm (a test's): ppm
 # list --meta save --json, ppm list --meta service --json and ppm show --json (every package's
 # dependencies). Functions only, the bash floor. Needs paths.sh, log.sh, service.sh.
 [[ -z "${_ANFS_SERVICE_SAVE_SH:-}" ]] || return 0
@@ -57,7 +57,7 @@ _ANFS_SVS_VALUE='(.value | if type == "string" then (try fromjson catch .) else 
 # The declared hooks, in order, "<order> TAB <package> TAB <argv as JSON>" a line
 anfs_service_hooks() {
   local json
-  if [[ -n "${ANFS_SERVICE_HOOKS+x}" ]]; then json="$ANFS_SERVICE_HOOKS"; else json=$(_anfs_svs_ppm list --meta save); fi
+  if [[ -n "${_ANFS_SERVICE_HOOKS+x}" ]]; then json="$_ANFS_SERVICE_HOOKS"; else json=$(_anfs_svs_ppm list --meta save); fi
   [[ "$json" == *[![:space:]]* && "$json" != "[]" ]] || return 0
   printf '%s' "$json" | jq -r ".[] | select(.status == null or .status == \"installed\" or .status == \"outdated\")
     | $_ANFS_SVS_VALUE as \$v
@@ -65,21 +65,21 @@ anfs_service_hooks() {
     | [((\$v.order // 50) | tostring), .package, (\$v.run | tojson)] | @tsv" 2>/dev/null | sort -n -k1,1 -s
 }
 
-# A hook's argv (JSON) into the array ANFS_SVS_ARGV: ~/ the home; 1 when its first word is no
+# A hook's argv (JSON) into the array _ANFS_SVS_ARGV: ~/ the home; 1 when its first word is no
 # executable here
 _anfs_svs_argv() {
   local w
-  ANFS_SVS_ARGV=()
+  _ANFS_SVS_ARGV=()
   while IFS= read -r w; do
     case "$w" in "~/"*) w="$HOME/${w#\~/}" ;; esac
-    ANFS_SVS_ARGV+=("$w")
+    _ANFS_SVS_ARGV+=("$w")
   done < <(printf '%s' "$1" | jq -r '.[]')
-  (( ${#ANFS_SVS_ARGV[@]} )) || return 1
-  w="${ANFS_SVS_ARGV[0]}"
+  (( ${#_ANFS_SVS_ARGV[@]} )) || return 1
+  w="${_ANFS_SVS_ARGV[0]}"
   if [[ "$w" == */* ]]; then [[ -x "$w" ]] || return 1
   else
     anfs_tool_bin "$w"
-    if [[ -x "$REPLY" ]]; then ANFS_SVS_ARGV[0]="$REPLY"; else command -v "$w" >/dev/null 2>&1 || return 1; fi
+    if [[ -x "$REPLY" ]]; then _ANFS_SVS_ARGV[0]="$REPLY"; else command -v "$w" >/dev/null 2>&1 || return 1; fi
   fi
 }
 
@@ -91,11 +91,11 @@ anfs_service_hook_run() {
     anfs_change "$pkg" run failed "its $phase hook is not here ($(printf '%s' "$argv" | jq -r 'join(" ")'))" kind=package
     return 1
   fi
-  tool="${ANFS_SVS_ARGV[0]##*/}"
+  tool="${_ANFS_SVS_ARGV[0]##*/}"
   anfs_change "$pkg" run - "$phase its state ($tool)" kind=package
-  export ANFS_SERVICE_STATE="$file"
-  anfs_changes_from "$tool" "$pkg" -- "${ANFS_SVS_ARGV[@]}" "$phase" || rc=$?
-  unset ANFS_SERVICE_STATE
+  export _ANFS_SERVICE_STATE="$file"
+  anfs_changes_from "$tool" "$pkg" -- "${_ANFS_SVS_ARGV[@]}" "$phase" || rc=$?
+  unset _ANFS_SERVICE_STATE
   return "$rc"
 }
 
@@ -119,10 +119,10 @@ anfs_service_order() {
     [[ -z "$by" || -n "${shown[$by]:-}" ]] || { frontier+=("$by"); shown[$by]=1; }
   done
   # every package's dependencies, followed through (a level of ppm show at a time)
-  if [[ -n "${ANFS_SERVICE_DEPS+x}" ]]; then json="$ANFS_SERVICE_DEPS"; fi
+  if [[ -n "${_ANFS_SERVICE_DEPS+x}" ]]; then json="$_ANFS_SERVICE_DEPS"; fi
   for level in 1 2 3 4 5 6 7 8; do
     (( ${#frontier[@]} )) || break
-    [[ -n "${ANFS_SERVICE_DEPS+x}" ]] || json=$(_anfs_svs_ppm show "${frontier[@]}")
+    [[ -n "${_ANFS_SERVICE_DEPS+x}" ]] || json=$(_anfs_svs_ppm show "${frontier[@]}")
     new=()
     for p in "${frontier[@]}"; do
       deps[$p]=$(_anfs_svs_deps_of "$p" "$json")
@@ -149,7 +149,7 @@ anfs_service_order() {
     unset got
   done
   # the declared after: a package's services go down before the services it names
-  if [[ -n "${ANFS_SERVICE_AFTER+x}" ]]; then after="$ANFS_SERVICE_AFTER"; else after=$(_anfs_svs_ppm list --meta service); fi
+  if [[ -n "${_ANFS_SERVICE_AFTER+x}" ]]; then after="$_ANFS_SERVICE_AFTER"; else after=$(_anfs_svs_ppm list --meta service); fi
   while IFS=$'\t' read -r p d; do
     [[ -n "$p" ]] || continue
     later[$p]+=" $d"
@@ -189,7 +189,7 @@ anfs_service_order() {
 }
 
 # Wait at most ANFS_SERVICE_UP_WAIT seconds (30) for service <spec> to be up (running; a timer:
-# waiting): its state in REPLY, its pid in ANFS_SVC_PID; 1 when it is not up by then
+# waiting): its state in REPLY, its pid in _ANFS_SVC_PID; 1 when it is not up by then
 anfs_service_wait_up() {
   local deadline=$((SECONDS + ${ANFS_SERVICE_UP_WAIT:-30}))
   while :; do

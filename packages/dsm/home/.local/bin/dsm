@@ -98,13 +98,13 @@ record or a document has (FORMAT.md 1, 2.9): in items/ or units/, named for
 its record, or in the directory beside a document of the same name (notes/x/
 beside notes/x.md); never one outside it, in a dot-directory, or through a
 link that leaves it (1). Its type is its extension's: png, jpg, jpeg, gif,
-webp, svg (else 64). Over DSM_ATTACHMENT_MAX bytes it is refused (1). --json:
+webp, svg (else 64). Over ANFS_DSM_ATTACHMENT_MAX bytes it is refused (1). --json:
 path, type (its media type), size, and content, its bytes in base64, which
 the ui serves a document's images from." \
   --arg "path" \
   --opt "--source dir: The source (default: the current directory's)" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs)" \
-  --opt "--space id: The source: this wsm space's document store" \
+  --space "id: The source: this wsm space's document store" \
   --example "dsm attachment show items/anfs-m8uj0-ui-lifts.research/bl-01-flow.png --json" \
   --detail "path type size# content:-"
 cli_group decision "The store's decisions: its ADRs" --default list
@@ -204,7 +204,7 @@ sections), standard (standards/, status draft), guide (guides/), glossary
 (docs.types, at docs.<type>.dir). --from: the document whole, as a tool writes
 it (also report, release, context: reports/, releases/, context/), checked;
 --name its file (default: the title's slug). Prints its path, then its ui link
-when ANFS_DSM_UI_URL is set (--json: path, type, url, commit). -n: where it would
+with ANFS_DSM_UI_URL set (--json: path, type, url, commit). -n: where it would
 write, nothing written (--json: exists too; 73 as the write). --attach <type>
 <id> [description]: the record's attachment beside it, a document as above (-n,
 --from: its front matter merged, --replace, --commit: Dsm-Item: <id>)." \

@@ -536,9 +536,9 @@ anfs_timer_state() {
 #                               back; 1 and 2 as restart's (anfs service down, anfs-r161v)
 #   anfs_service_now <var>      its state as anfs service list says it, into REPLY (running,
 #                               waiting, stopped, not loaded, not installed), its pid into
-#                               ANFS_SVC_PID
+#                               _ANFS_SVC_PID
 
-ANFS_SVCS=() ANFS_SVC_PID=""
+ANFS_SVCS=() _ANFS_SVC_PID=""
 declare -gA ANFS_SVC_OF=()
 
 anfs_service_units() {
@@ -609,7 +609,7 @@ anfs_service_restart() {
 
 anfs_service_now() {
   local -n _sw="$1"
-  ANFS_SVC_PID=""
+  _ANFS_SVC_PID=""
   if [[ "${_sw[kind]:-}" == timer && "$(anfs_service_os)" == linux ]]; then
     anfs_timer_state "$1"
     [[ "$REPLY" != loaded ]] || REPLY=waiting
@@ -617,7 +617,7 @@ anfs_service_now() {
   fi
   anfs_service_state "$1"
   case "$REPLY" in
-    running\ *) ANFS_SVC_PID="${REPLY#running }" REPLY=running ;;
+    running\ *) _ANFS_SVC_PID="${REPLY#running }" REPLY=running ;;
     loaded) if [[ "${_sw[kind]:-}" == timer ]]; then REPLY=waiting; else REPLY=stopped; fi ;;
     "not loaded") ;;
     *) REPLY="not installed" ;;

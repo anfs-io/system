@@ -840,7 +840,7 @@ module Anfs
           # its record, or in the directory beside a document of the same name (notes/x/
           # beside notes/x.md); never one outside it, in a dot-directory, or through a
           # link that leaves it (1). Its type is its extension's: png, jpg, jpeg, gif,
-          # webp, svg (else 64). Over DSM_ATTACHMENT_MAX bytes it is refused (1). --json:
+          # webp, svg (else 64). Over ANFS_DSM_ATTACHMENT_MAX bytes it is refused (1). --json:
           # path, type (its media type), size, and content, its bytes in base64, which
           # the ui serves a document's images from.
           #

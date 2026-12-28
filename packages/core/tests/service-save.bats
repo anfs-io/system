@@ -3,14 +3,14 @@
 # service-save.sh): the order (the packages' dependencies and meta.service.after), the packages'
 # hooks (meta.save) around it, the saved file, the plan under -n. A temp HOME with its XDG homes
 # inside; launchctl and systemctl are fakes on PATH (a service's state is a file under $STUB), the
-# packages' declarations stand-ins (ANFS_SERVICE_HOOKS, _AFTER, _DEPS), the hook a fake: never a
+# packages' declarations stand-ins (_ANFS_SERVICE_HOOKS, _AFTER, _DEPS), the hook a fake: never a
 # real service, ppm or agm.
 # Run: bats packages/core/tests/service-save.bats </dev/null
 
 load not
 
-unset ANFS_JOB ANFS_JOB_SAID ANFS_SANDBOX
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
+unset ANFS_JOB _ANFS_JOB_SAID ANFS_AGM_SANDBOX
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
 
 bats_require_minimum_version 1.5.0
 
@@ -21,8 +21,8 @@ setup() {
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" \
     XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run"
   unset ANFS_STATE_HOME ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_CACHE_HOME
-  export ANFS_LOG=off ANFS_EVENT_LOG=off ANFS_SERVICE_OS=macos ANFS_SERVICE_UP_WAIT=2 STUB="$T/stub" NO_COLOR=1
-  export ANFS_TABLE_WIDTH=200 COLUMNS=200
+  export ANFS_LOG=off ANFS_EVENT_LOG=off _ANFS_SERVICE_OS=macos ANFS_SERVICE_UP_WAIT=2 STUB="$T/stub" NO_COLOR=1
+  export _ANFS_TABLE_WIDTH=200 COLUMNS=200
   mkdir -p "$HOME/.config/anfs" "$HOME/Library/LaunchAgents" "$HOME/.config/systemd/user" "$STUB/up" "$T/bin" "$T/run"
   # launchctl: a label is loaded while $STUB/up/<label> is there, running with the pid in it
   cat > "$T/bin/launchctl" <<'FAKE'
@@ -61,8 +61,8 @@ pkg="$1" phase="$2"; shift 2
 echo "hook $pkg $phase $*" >> "$STUB/calls"
 rc=$(cat "$STUB/hook-$pkg-$phase" 2>/dev/null || echo 0)
 case "$phase" in
-  save)    printf '{"pkg":"%s","sessions":["s1"]}\n' "$pkg" > "$ANFS_SERVICE_STATE" ;;
-  restore) echo "state $pkg $(cat "$ANFS_SERVICE_STATE")" >> "$STUB/calls" ;;
+  save)    printf '{"pkg":"%s","sessions":["s1"]}\n' "$pkg" > "$_ANFS_SERVICE_STATE" ;;
+  restore) echo "state $pkg $(cat "$_ANFS_SERVICE_STATE")" >> "$STUB/calls" ;;
 esac
 if [ "$rc" = 0 ]; then st=done; else st=refused; fi
 case " $* " in *" -n "*) [ "$rc" = 0 ] && st=plan ;; esac
@@ -78,9 +78,9 @@ FAKE
     echo 100 > "$STUB/up/io.anfs.${s%%:*}"
   done
   # anfsd depends on nats and agm; the ui on core only, but runs after anfsd
-  export ANFS_SERVICE_DEPS='[{"package":"anfs/anfsd","dependencies":["nats","agm","linger"]},{"package":"anfs/ui","dependencies":["core"]},{"package":"anfs/nats","dependencies":["linger"]},{"package":"anfs/agm","dependencies":["anfs/core"]}]'
-  export ANFS_SERVICE_AFTER='[{"package":"anfs/ui","status":"installed","value":"{\"after\":[\"anfsd\"]}"}]'
-  export ANFS_SERVICE_HOOKS='[{"package":"anfs/agm","status":"installed","value":"{\"order\":20,\"run\":[\"fakehook\",\"agm\"]}"},{"package":"t/other","status":"installed","value":{"order":10,"run":["fakehook","other"]}}]'
+  export _ANFS_SERVICE_DEPS='[{"package":"anfs/anfsd","dependencies":["nats","agm","linger"]},{"package":"anfs/ui","dependencies":["core"]},{"package":"anfs/nats","dependencies":["linger"]},{"package":"anfs/agm","dependencies":["anfs/core"]}]'
+  export _ANFS_SERVICE_AFTER='[{"package":"anfs/ui","status":"installed","value":"{\"after\":[\"anfsd\"]}"}]'
+  export _ANFS_SERVICE_HOOKS='[{"package":"anfs/agm","status":"installed","value":"{\"order\":20,\"run\":[\"fakehook\",\"agm\"]}"},{"package":"t/other","status":"installed","value":{"order":10,"run":["fakehook","other"]}}]'
   SAVED="$HOME/.local/state/anfs/tools/anfs/services/saved.json"
 }
 
@@ -243,7 +243,7 @@ ups() { sed -n 's|^launchctl bootstrap gui/[0-9]* .*/io\.anfs\.\(.*\)\.plist$|\1
 }
 
 @test "Linux: systemctl stop and start, a timer's .timer" {
-  export ANFS_SERVICE_OS=linux
+  export _ANFS_SERVICE_OS=linux
   rm -f "$HOME/Library/LaunchAgents/"*
   rm -f "$STUB/up/"*
   for s in ui:anfs/ui nats:anfs/nats; do

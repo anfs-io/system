@@ -1079,13 +1079,13 @@ cmd_service_restart() {
 
 _svc_save_lib() {
   _svc_lib
-  declare -F anfs_service_order >/dev/null || source "$ANFS_LIB_DIR/service-save.sh"
+  declare -F anfs_service_order >/dev/null || source "$_ANFS_LIB_DIR/service-save.sh"
   _need_lib anfs_service_order service-save.sh
 }
 # A service's row detail: how it is now, into REPLY
 _svc_now_words() {
   anfs_service_now "$1"
-  REPLY="$REPLY${ANFS_SVC_PID:+, pid $ANFS_SVC_PID}"
+  REPLY="$REPLY${_ANFS_SVC_PID:+, pid $_ANFS_SVC_PID}"
 }
 cmd_service_down() {
   local all="${CLI_OPT[all]:-false}" save="${CLI_OPT[save]:-false}" n rc err ok=0 bad=0 file tmp line
@@ -1257,7 +1257,7 @@ cmd_service_up() {
   for n in "${up[@]}"; do
     local -A spec=(); anfs_service_spec "$n" spec
     if anfs_service_wait_up spec; then
-      anfs_change "$n" run done "up ($REPLY${ANFS_SVC_PID:+, pid $ANFS_SVC_PID})" kind=service; ok=$((ok + 1))
+      anfs_change "$n" run done "up ($REPLY${_ANFS_SVC_PID:+, pid $_ANFS_SVC_PID})" kind=service; ok=$((ok + 1))
     else
       anfs_change "$n" run failed "not up after ${ANFS_SERVICE_UP_WAIT:-30}s (now: $REPLY): anfs service show $n" kind=service; bad=$((bad + 1))
     fi

@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # dsm attachment show (anfs-7hf2x, padlock Q15): one file of a record's attachment or of a
 # document's directory (FORMAT.md 1, 2.9), inside the store only: its media type from its
-# extension, its size, capped (DSM_ATTACHMENT_MAX), and its bytes base64 in --json. The ui serves
+# extension, its size, capped (ANFS_DSM_ATTACHMENT_MAX), and its bytes base64 in --json. The ui serves
 # a document's images from it. The fixture is project acme's (prefix acme).
 # Run: bats packages/dsm/tests/attachments.bats </dev/null
 
@@ -100,10 +100,10 @@ setup() {
   [[ "$output" == *"not a type dsm reads"* ]]
 }
 
-@test "attachment show: over DSM_ATTACHMENT_MAX bytes it is refused, its size said" {
-  DSM_ATTACHMENT_MAX=69 run dsm attachment show units/alpha.map.png --json
+@test "attachment show: over ANFS_DSM_ATTACHMENT_MAX bytes it is refused, its size said" {
+  ANFS_DSM_ATTACHMENT_MAX=69 run dsm attachment show units/alpha.map.png --json
   [ "$status" -eq 1 ]
-  [[ "$output" == *"70 bytes, over DSM_ATTACHMENT_MAX (69)"* ]]
-  DSM_ATTACHMENT_MAX=70 run dsm attachment show units/alpha.map.png --json
+  [[ "$output" == *"70 bytes, over ANFS_DSM_ATTACHMENT_MAX (69)"* ]]
+  ANFS_DSM_ATTACHMENT_MAX=70 run dsm attachment show units/alpha.map.png --json
   [ "$status" -eq 0 ]
 }

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # agm's part of `anfs service down --save` and `anfs service up --saved` (core's
 # lib/anfs/service-save.sh; anfs-r161v): package.yml meta: {save: {order: 20, run: [agm, __save]}},
-# called `agm __save save|restore --json -n|-y`, its state in the file ANFS_SERVICE_STATE (JSON:
+# called `agm __save save|restore --json -n|-y`, its state in the file _ANFS_SERVICE_STATE (JSON:
 # save writes it, restore reads it). Core names no package: it reaches this by the declaration.
-# It works through agm's own commands, as a person would type them (AGM_SAVE_AGM: the agm to run,
+# It works through agm's own commands, as a person would type them (_AGM_SAVE_AGM: the agm to run,
 # a test's), so what it does is what they say.
 #
 #   save     refused (75, nothing changed) while a job is mid-merge: a job's worktree, or the
@@ -16,7 +16,7 @@
 #                         directory
 #            then pauses dispatch when it runs (agm dispatch pause, AGM_SAVE_REASON), waits for
 #            the headless sessions working to end and for each host session to finish its step
-#            (agm session wait --timeout), AGM_SAVE_WAIT seconds in all; one still working:
+#            (agm session wait --timeout), ANFS_AGM_SAVE_WAIT seconds in all; one still working:
 #            dispatch put back as it was, nothing removed, 75. Then each host session is removed
 #            (agm session remove -y). A session outside the host is never touched: it is said.
 #   restore  each saved session started again in its directory (agm session create <harness>
@@ -28,11 +28,11 @@
 # Exit 0, 75 refused, 1 failed (a row says which); -n says what it would do and changes nothing.
 # Sourced by agm.
 
-: "${AGM_SAVE_WAIT:=600}"
-: "${AGM_SAVE_POLL:=5}"
+: "${ANFS_AGM_SAVE_WAIT:=600}"
+: "${_AGM_SAVE_POLL:=5}"
 AGM_SAVE_REASON="anfs service down --save: up --saved resumes it"
 
-_ag_sv_agm() { ANFS_LOG=off "${AGM_SAVE_AGM:-$_agm_self}" "$@" </dev/null; }
+_ag_sv_agm() { ANFS_LOG=off "${_AGM_SAVE_AGM:-$_agm_self}" "$@" </dev/null; }
 
 # The jobs mid-merge, a line each: <job> TAB <repo> TAB <what>
 _ag_sv_midmerge() {
@@ -86,7 +86,7 @@ _ag_sv_headless() {
 }
 
 _ag_sv_save() {
-  local f="$ANFS_SERVICE_STATE" disp sess outside line job repo what name n rc=0 deadline left paused=false
+  local f="$_ANFS_SERVICE_STATE" disp sess outside line job repo what name n rc=0 deadline left paused=false
   local -a names=()
   # a job mid-merge: refused, nothing changed
   while IFS=$'\t' read -r job repo what; do
@@ -131,23 +131,23 @@ _ag_sv_save() {
       anfs_change dispatch.pause update failed "agm dispatch pause failed: nothing else done" kind=dispatch; return 1; }
     paused=true
   fi
-  deadline=$((SECONDS + AGM_SAVE_WAIT))
+  deadline=$((SECONDS + ANFS_AGM_SAVE_WAIT))
   while :; do
     _ag_sv_headless; n="$REPLY"
     (( n > 0 )) || break
     if (( SECONDS >= deadline )); then rc=75; break; fi
-    sleep "$AGM_SAVE_POLL"
+    sleep "$_AGM_SAVE_POLL"
   done
   if (( rc == 0 )); then
     for name in "${names[@]}"; do
       left=$((deadline - SECONDS)); (( left > 0 )) || left=1
       _ag_sv_agm session wait "$name" --timeout "$left" >/dev/null 2>&1 || true
       _ag_sv_working "$name" || continue
-      anfs_change "$name" remove refused "still working after ${AGM_SAVE_WAIT}s (AGM_SAVE_WAIT): nothing removed" kind=session
+      anfs_change "$name" remove refused "still working after ${ANFS_AGM_SAVE_WAIT}s (ANFS_AGM_SAVE_WAIT): nothing removed" kind=session
       rc=75
     done
   else
-    anfs_change headless run refused "$n headless session(s) still working after ${AGM_SAVE_WAIT}s (agm session ls --headless): nothing removed" kind=session
+    anfs_change headless run refused "$n headless session(s) still working after ${ANFS_AGM_SAVE_WAIT}s (agm session ls --headless): nothing removed" kind=session
   fi
   if (( rc != 0 )); then
     ! $paused || _ag_sv_agm dispatch resume -y >/dev/null 2>&1 ||
@@ -176,16 +176,19 @@ _ag_sv_resume_words() {
 }
 
 _ag_sv_restore() {
-  local f="$ANFS_SERVICE_STATE" line h dir model space s rc=0 was now reason q w
+  local f="$_ANFS_SERVICE_STATE" line h dir model space s rc=0 was now reason q w
   [[ -s "$f" ]] || { anfs_note "agm: nothing saved"; return 0; }
   while IFS= read -r line; do
     [[ -n "$line" ]] || continue
     s=$(jq -r '.session // .name' <<< "$line") h=$(jq -r '.harness // ""' <<< "$line")
     dir=$(jq -r '.dir // ""' <<< "$line") model=$(jq -r '.model // ""' <<< "$line")
+    space=$(jq -r '.space // ""' <<< "$line")
+    # its space named (pigeon, anfs-0zvi6): never the ANFS_SPACE this run has, which beats --dir
     local -a m=()
-    [[ -z "$model" ]] || m=(--model "$model")
+    [[ -z "$space" ]] || m=(--space "$space")
+    [[ -z "$model" ]] || m+=(--model "$model")
     if anfs_dry_run; then
-      anfs_change "$s" create plan "agm session create $h --dir $(anfs_display "$dir")${model:+ --model $model} --continue" kind=session
+      anfs_change "$s" create plan "agm session create $h --dir $(anfs_display "$dir")${space:+ --space $space}${model:+ --model $model} --continue" kind=session
       continue
     fi
     if [[ -z "$h" || ! -d "$dir" ]]; then
@@ -230,16 +233,16 @@ _ag_sv_restore() {
 cmd___save() {
   local phase="${1:-}" a
   (( $# )) && shift
-  ANFS_DRY_RUN=false
+  _ANFS_DRY_RUN=false
   for a in "$@"; do
     case "$a" in
-      -n|--dry-run) ANFS_DRY_RUN=true ;;
+      -n|--dry-run) _ANFS_DRY_RUN=true ;;
       -y|--yes) ;;
       *) echo "agm: usage: agm __save save|restore [-n|-y]" >&2; return 64 ;;
     esac
   done
-  [[ -n "${ANFS_SERVICE_STATE:-}" ]] || { echo "agm: __save runs under anfs service down --save and up --saved (ANFS_SERVICE_STATE)" >&2; return 64; }
-  [[ "$AGM_SAVE_WAIT" =~ ^[0-9]+$ ]] || anfs_fail 64 "AGM_SAVE_WAIT is seconds: $AGM_SAVE_WAIT"
+  [[ -n "${_ANFS_SERVICE_STATE:-}" ]] || { echo "agm: __save runs under anfs service down --save and up --saved (_ANFS_SERVICE_STATE)" >&2; return 64; }
+  [[ "$ANFS_AGM_SAVE_WAIT" =~ ^[0-9]+$ ]] || anfs_fail 64 "ANFS_AGM_SAVE_WAIT is seconds: $ANFS_AGM_SAVE_WAIT"
   case "$phase" in
     save) _ag_sv_save ;;
     restore) _ag_sv_restore ;;

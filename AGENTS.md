@@ -1807,7 +1807,7 @@ anfs-0ha10's, calls `anfs upgrade` through RPC.
   the window's tick run the check and the before hooks, then hand the rest to it
   (`_anfs_up_handover`): a plan of `anfs __upgrade_step brew|sources|packages|health` ([apply]),
   `rollback` and `after`, the run's state between the steps in `run.env` (declare -p of
-  `_ANFS_UP_STATE`). Its runner is `~/anfs-updater` (`ANFS_UPDATER`; the package's
+  `_ANFS_UP_STATE`). Its runner is `~/anfs-updater` (`ANFS_UPDATER_BIN`; the package's
   `anfs-updater`, copied, never linked): one bash file for 3.2 and 5 that sources nothing of
   anfs, so no step changes the program running them. It brings every service down first (`anfs
   service down --all --save`: the packages' save hooks, agm's sessions and dispatch), runs the

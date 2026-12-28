@@ -1,6 +1,6 @@
 # anfs/updater: the updater of anfs's upgrades (anfs-zv09d; lib/anfs/upgrade.sh, ./anfs-updater)
 #
-# post_install copies this package's anfs-updater to ANFS_UPDATER (~/anfs-updater; a copy, never a
+# post_install copies this package's anfs-updater to ANFS_UPDATER_BIN (~/anfs-updater; a copy, never a
 # link: no move or merge of a source changes it while it runs an upgrade; written beside it and
 # renamed over it, so a run going on keeps the file it started with), then runs its `service
 # install`. A different file there is kept aside first (the tool's state, kept/anfs-updater) and
@@ -12,7 +12,7 @@ _updater_pkg() {
   local f
   for f in paths service upgrade; do
     # shellcheck source=/dev/null
-    source "$ANFS_LIB_DIR/$f.sh"
+    source "$_ANFS_LIB_DIR/$f.sh"
   done
   UPDATER_SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/anfs-updater"
   anfs_path_reply tool state tool=updater || REPLY="$ANFS_STATE_HOME/tools/updater"
@@ -35,13 +35,13 @@ install_check() {
   local how="a launchd agent (io.anfs-updater)"
   [[ "$ANFS_UPDATER_OS" == macos ]] || how="systemd user units (anfs-updater.service and .path)"
   local was=""
-  [[ ! -f "$ANFS_UPDATER" ]] || cmp -s "$UPDATER_SRC" "$ANFS_UPDATER" || was="; the $(anfs_display "$ANFS_UPDATER") there now kept aside, put back by its remove"
-  echo "$(anfs_display "$ANFS_UPDATER") (a copy), and $how that runs it at login and when anfs upgrade hands it a plan$was (ppm remove anfs/updater takes it away)"
+  [[ ! -f "$ANFS_UPDATER_BIN" ]] || cmp -s "$UPDATER_SRC" "$ANFS_UPDATER_BIN" || was="; the $(anfs_display "$ANFS_UPDATER_BIN") there now kept aside, put back by its remove"
+  echo "$(anfs_display "$ANFS_UPDATER_BIN") (a copy), and $how that runs it at login and when anfs upgrade hands it a plan$was (ppm remove anfs/updater takes it away)"
 }
 
 post_install() {
   _updater_pkg
-  local dest="$ANFS_UPDATER" dir
+  local dest="$ANFS_UPDATER_BIN" dir
   dir=$(dirname "$dest")
   mkdir -p -- "$UPDATER_STATE" "$dir" || { ppm_fail "anfs/updater: $(anfs_display "$UPDATER_STATE") could not be made"; return; }
   if [[ -f "$dest" && ! -f "$UPDATER_STATE/installed" ]] && ! cmp -s "$UPDATER_SRC" "$dest"; then
@@ -66,7 +66,7 @@ post_remove() {
   # a reinstall: post_install copies it again
   ! ${keep_tracker:-false} || return 0
   _updater_pkg
-  local dest="$ANFS_UPDATER" out was
+  local dest="$ANFS_UPDATER_BIN" out was
   [[ -f "$UPDATER_STATE/installed" ]] || return 0
   if [[ -x "$dest" ]] && ! out=$("$dest" service remove </dev/null 2>&1); then
     ppm_fail "anfs/updater: its service stays: ${out##*$'\n'}"

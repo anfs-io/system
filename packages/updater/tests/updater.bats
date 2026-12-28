@@ -8,8 +8,8 @@
 # (never this machine's launchd or user manager).
 #   bats packages/updater/tests/updater.bats </dev/null
 
-unset ANFS_JOB ANFS_JOB_SAID
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL ANFS_UPDATER ANFS_UPDATER_OS $(for _p in ${ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
+unset ANFS_JOB _ANFS_JOB_SAID
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR ANFS_UPDATER_BIN ANFS_UPDATER_OS $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
 
 load ../../core/tests/not
 
@@ -23,7 +23,7 @@ setup() {
   export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" \
     XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run"
   unset ANFS_STATE_HOME ANFS_CONFIG_HOME ANFS_LIB
-  export ANFS_LOG=off ANFS_EVENT_LOG=off STUB="$T/stub" ANFS_LIB_DIR="$KERNEL/distro/lib/anfs"
+  export ANFS_LOG=off ANFS_EVENT_LOG=off STUB="$T/stub" _ANFS_LIB_DIR="$KERNEL/distro/lib/anfs"
   mkdir -p "$HOME/.config/anfs" "$STUB" "$T/bin" "$T/run"
   # launchctl: print answers while it is loaded ($STUB/loaded)
   cat > "$T/bin/launchctl" <<'S'
@@ -56,7 +56,7 @@ hook() {
 }
 
 @test "macOS: -n says it; install copies the runner and loads its agent; remove takes both away" {
-  export ANFS_SERVICE_OS=macos
+  export _ANFS_SERVICE_OS=macos
   run hook install_check </dev/null
   [ "$status" -eq 0 ]
   [ "$output" = "~/anfs-updater (a copy), and a launchd agent (io.anfs-updater) that runs it at login and when anfs upgrade hands it a plan (ppm remove anfs/updater takes it away)" ] || { echo "$output"; false; }
@@ -78,7 +78,7 @@ hook() {
 }
 
 @test "Linux: its .service and .path, enabled; remove disables and deletes both" {
-  export ANFS_SERVICE_OS=linux
+  export _ANFS_SERVICE_OS=linux
   run hook install_check </dev/null
   [[ "$output" == *"systemd user units (anfs-updater.service and .path)"* ]] || { echo "$output"; false; }
   run hook post_install </dev/null
@@ -94,7 +94,7 @@ hook() {
 }
 
 @test "a different ~/anfs-updater is kept aside and put back; a changed copy is kept on remove" {
-  export ANFS_SERVICE_OS=macos
+  export _ANFS_SERVICE_OS=macos
   printf '#!/bin/sh\necho mine\n' > "$HOME/anfs-updater"; chmod +x "$HOME/anfs-updater"
   run hook install_check </dev/null
   [[ "$output" == *"the ~/anfs-updater there now kept aside, put back by its remove"* ]] || { echo "$output"; false; }
@@ -119,7 +119,7 @@ hook() {
 }
 
 @test "remove during a run: refused, the service stays" {
-  export ANFS_SERVICE_OS=macos
+  export _ANFS_SERVICE_OS=macos
   hook post_install </dev/null >/dev/null
   mkdir -p "$HOME/.local/state/anfs-updater/lock"
   echo $$ > "$HOME/.local/state/anfs-updater/lock/pid"
@@ -129,12 +129,12 @@ hook() {
 }
 
 @test "anfs upgrade sees the updater on (its service status)" {
-  export ANFS_SERVICE_OS=macos
+  export _ANFS_SERVICE_OS=macos
   hook post_install </dev/null >/dev/null
-  run bash -c 'source "$1/paths.sh"; source "$1/log.sh"; source "$1/upgrade.sh"; _anfs_up_updater_on && echo on' _ "$ANFS_LIB_DIR"
+  run bash -c 'source "$1/paths.sh"; source "$1/log.sh"; source "$1/upgrade.sh"; _anfs_up_updater_on && echo on' _ "$_ANFS_LIB_DIR"
   [ "$output" = on ]
   rm "$STUB/loaded"
-  run bash -c 'source "$1/paths.sh"; source "$1/log.sh"; source "$1/upgrade.sh"; _anfs_up_updater_on || echo off' _ "$ANFS_LIB_DIR"
+  run bash -c 'source "$1/paths.sh"; source "$1/log.sh"; source "$1/upgrade.sh"; _anfs_up_updater_on || echo off' _ "$_ANFS_LIB_DIR"
   [ "$output" = off ]
 }
 
