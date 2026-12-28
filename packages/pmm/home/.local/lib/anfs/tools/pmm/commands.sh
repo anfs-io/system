@@ -186,6 +186,7 @@ cli_cmd "image build" "Build an image (and its from: parents) unless the build i
   --opt "--arch ARCH: For that architecture" --opt "--console: Show the installer's console" \
   --opt "--test: Run test.sh on the result" \
   --opt "-n --dry-run: Print the plan: each image and parent built or not, why" \
+  --organization "organization: Whose build a local image's is (default: ANFS_SPACE's, else your own)" \
   --arg "image..." --changes
 cli_cmd "image test" "Boot a throwaway copy of the build and run the image's test.sh" \
   --opt "--arch ARCH: Of that architecture" --arg "image"
@@ -259,6 +260,7 @@ its images are built, then its machines (\`anfs
 install\` uses this). ANFS_PMM_INSTALL=create starts nothing, ANFS_PMM_INSTALL=validate
 only validates" --opt "-y --yes: Do not ask before installing a whole source/" \
   --opt "-n --dry-run: Print the plan: each image built, machine made, started" \
+  --organization "organization: Whose machine a local one is (default: ANFS_SPACE's, else your own)" \
   --arg "machine-spec..." --changes
 cli_cmd implode "Stop every machine and delete everything pmm created
 

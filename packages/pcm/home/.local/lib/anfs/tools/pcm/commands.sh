@@ -35,6 +35,7 @@ service that organisation defines (\`anfs source install\` uses this).
 after it" \
   --opt "-n --dry-run: Print up's plan for them (ppm's for their packages too); change nothing" \
   --opt "-y --yes: Do not ask before installing a whole source/" --arg "container-spec..." \
+  --organization "organization: Whose container a local one is (default: ANFS_SPACE's, else your own)" \
   --example "pcm install postgres" --example "pcm install anfs/  # every service anfs defines (asks)" --changes
 cli_cmd "container up" "Start services
 

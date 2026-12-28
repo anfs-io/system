@@ -30,7 +30,7 @@ EOF
   chmod +x "$T/bin/qemu-img"
   export PATH="$T/bin:$PATH"
   [ "$(command -v qemu-img)" = "$T/bin/qemu-img" ]
-  export PMM_ORG=acme
+  export ANFS_SPACE=acme
   O="$ANFS_PMM_DATA_HOME" ORGS="$XDG_DATA_HOME/anfs/organizations" B="$XDG_CACHE_HOME/anfs/images"
   # a build, its key, a machine on it with a snapshot, a job's test VM, a space's project's machine
   mkdir -p "$O/images/deb/arm64" "$O/keys/deb" "$O/machines/web1" "$O/snapshots/web1/s1" "$O/snapshots/web1/.layers"

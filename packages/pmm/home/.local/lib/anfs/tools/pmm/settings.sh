@@ -381,7 +381,7 @@ mach_exists() { [[ -f "$(state_file "$1")" ]]; }
 
 # Where a machine not made yet goes: a project's machine in the organisation of its project's
 # directory (a job's machines/<project>/: the job itself; a space's: the space's organisation),
-# every other in this host's own (pmm_org)
+# every other in the organisation pmm acts in (pmm_org)
 # Usage: mach_place <name>
 mach_place() {
   local name="$1" d="${_PMM_PROJECT_DIR:-}" rest org r
@@ -407,12 +407,19 @@ mach_place() {
   echo "$_PMM_ORGS_DIR/$org/machines/$name"
 }
 
-# This host's own organisation, into REPLY: PMM_ORG when set, else the person's own (the
-# highest-priority organisation of the machine's list that a bare name reaches: anfs source),
-# else local
+# The organisation pmm acts in, into REPLY (anfs-0zvi6: the rule every tool keeps): the command's
+# --organization, else ANFS_SPACE's (its first segment: a space id is resolved, scope.sh), else
+# the person's own (the highest-priority organisation of the machine's list that a bare name
+# reaches: anfs source), else local
 pmm_org() {
   if [[ -z "${_PMM_ORG:-}" ]]; then
-    _PMM_ORG="${PMM_ORG:-}"
+    _PMM_ORG=""
+    if [[ -n "${_ANFS_ORG_OPT:-}" ]]; then
+      _PMM_ORG="$_ANFS_ORG_OPT"
+    elif [[ -n "${ANFS_SPACE:-}" ]]; then
+      declare -F anfs_space_named >/dev/null || source "$_ANFS_LIB_DIR/scope.sh"
+      if anfs_space_named "$ANFS_SPACE"; then _PMM_ORG="$_ANFS_ACTIVE_ORG"; else _PMM_ORG="${ANFS_SPACE%%/*}"; fi
+    fi
     if [[ -z "$_PMM_ORG" ]] && declare -F gitsrc_collect >/dev/null; then
       gitsrc_collect >/dev/null 2>&1 && gitsrc_own_repo && _PMM_ORG="$GITSRC_OWN_ORG"
     fi

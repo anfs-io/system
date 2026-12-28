@@ -108,7 +108,7 @@ svc_volumes_home() {
 }
 
 # A container's directory on this host, in the organisation that runs it (anfs-384f5): the one that
-# has it, else this host's own (pcm_org): $_PCM_ORGS_DIR/<org>/containers/<name>. A container is
+# has it, else the organisation pcm acts in (pcm_org): $_PCM_ORGS_DIR/<org>/containers/<name>. A container is
 # run by one organisation and named by its address by the others (anfs-384f5 Q11 b), so a name is
 # one container on the host
 svc_home() {
@@ -119,11 +119,18 @@ svc_home() {
   echo "$_PCM_ORGS_DIR/$REPLY/containers/$name"
 }
 
-# This host's own organisation, into REPLY: PCM_ORG when set, else the person's own (the
-# highest-priority organisation a bare name reaches: anfs source), else local
+# The organisation pcm acts in, into REPLY (anfs-0zvi6: the rule every tool keeps): the command's
+# --organization, else ANFS_SPACE's (its first segment: a space id is resolved, scope.sh), else
+# the person's own (the highest-priority organisation a bare name reaches: anfs source), else local
 pcm_org() {
   if [[ -z "${_PCM_ORG:-}" ]]; then
-    _PCM_ORG="${PCM_ORG:-}"
+    _PCM_ORG=""
+    if [[ -n "${_ANFS_ORG_OPT:-}" ]]; then
+      _PCM_ORG="$_ANFS_ORG_OPT"
+    elif [[ -n "${ANFS_SPACE:-}" ]]; then
+      declare -F anfs_space_named >/dev/null || source "$_ANFS_LIB_DIR/scope.sh"
+      if anfs_space_named "$ANFS_SPACE"; then _PCM_ORG="$_ANFS_ACTIVE_ORG"; else _PCM_ORG="${ANFS_SPACE%%/*}"; fi
+    fi
     if [[ -z "$_PCM_ORG" ]]; then
       gitsrc_collect >/dev/null 2>&1 && gitsrc_own_repo && _PCM_ORG="$GITSRC_OWN_ORG"
     fi

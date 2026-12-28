@@ -60,9 +60,11 @@ _setup_home() {
   anfs_root data.organizations; export _PMM_ORGS_DIR="$REPLY"
   anfs_root cache.images; export _PMM_IMAGE_BUILDS="$REPLY"
   unset _PMM_ORG
-  # this host's own organisation, t: a machine's directory is $MACHINES/<name> (its snapshots in
-  # it), a local image's build $BUILDS/<name> (its key in .key/)
-  export PMM_ORG=t MACHINES="$_PMM_ORGS_DIR/t/machines" BUILDS="$_PMM_IMAGE_BUILDS/t"
+  # the organisation pmm acts in, t (ANFS_SPACE's first segment, anfs-0zvi6): a machine's
+  # directory is $MACHINES/<name> (its snapshots in it), a local image's build $BUILDS/<name> (its
+  # key in .key/)
+  mkdir -p "$_PMM_ORGS_DIR/t"
+  export ANFS_SPACE=t MACHINES="$_PMM_ORGS_DIR/t/machines" BUILDS="$_PMM_IMAGE_BUILDS/t"
   _PMM_MACHINES_DIR="$ANFS_PMM_CONFIG_HOME/machines" PMM_LOCAL_SOURCE=local
   export ANFS_PMM_LIB_HOME="$lib"
   export ANFS_PMM_SSH_PORT_BASE="$PORT_BASE"

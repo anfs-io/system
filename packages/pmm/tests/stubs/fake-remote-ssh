@@ -11,7 +11,7 @@ while [[ $# -gt 0 ]]; do
 done
 shift   # the host
 for v in $(compgen -e); do
-  case "$v" in ANFS_PMM_*_HOME|ANFS_*_HOME|_PMM_NETWORKS_FILE|_PMM_SSH_CONFIG|_PMM_IMAGE_BUILDS|PMM_ORG) unset "$v" ;; esac
+  case "$v" in ANFS_PMM_*_HOME|ANFS_*_HOME|_PMM_NETWORKS_FILE|_PMM_SSH_CONFIG|_PMM_IMAGE_BUILDS|ANFS_SPACE) unset "$v" ;; esac
 done
 export HOME="$FAR_HOME" XDG_CONFIG_HOME="$FAR_HOME/.config" XDG_DATA_HOME="$FAR_HOME/.local/share"
 export XDG_STATE_HOME="$FAR_HOME/.local/state" XDG_CACHE_HOME="$FAR_HOME/.cache"
