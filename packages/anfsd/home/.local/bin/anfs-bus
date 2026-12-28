@@ -73,9 +73,9 @@ source "$_anfs_lib/bash.sh"
 # shellcheck source=/dev/null
 source "$_anfs_lib/paths.sh"
 # The bus's definitions are anfs/nats's (anfsd depends on it)
-ANFS_BUS_LIB="$(anfs_lib_dir anfs.d/nats)/bus.sh"
-if [[ ! -f "$ANFS_BUS_LIB" ]]; then
-  echo "anfs bus: no ${ANFS_BUS_LIB/#$HOME/\~}: install anfs/nats again (ppm install -r anfs/nats)" >&2
+_BUS_LIB="$(anfs_lib_dir anfs.d/nats)/bus.sh"
+if [[ ! -f "$_BUS_LIB" ]]; then
+  echo "anfs bus: no ${_BUS_LIB/#$HOME/\~}: install anfs/nats again (ppm install -r anfs/nats)" >&2
   exit 69
 fi
 for _lib in log cli table service; do
@@ -83,7 +83,7 @@ for _lib in log cli table service; do
   source "$_ANFS_LIB_DIR/$_lib.sh"
 done
 # shellcheck source=/dev/null
-source "$ANFS_BUS_LIB"
+source "$_BUS_LIB"
 unset _lib
 
 CLI_TOOL="anfs bus"
@@ -203,14 +203,14 @@ _bus_size() {
 _bus_status_nats() {
   local state varz version role=alone
   anfs_service_state ANFS_BUS_SVC_NATS; state="$REPLY"
-  ! anfs_bus_link_read || role="${ANFS_BUS_LINK_IN[ANFS_NATS_ROLE]:-alone}"
+  ! anfs_bus_link_read || role="${_BUS_LINK_IN[ANFS_NATS_ROLE]:-alone}"
   NATS_UP=false
   if _bus_http healthz >/dev/null; then
     NATS_UP=true
     varz=$(_bus_http varz) || varz="{}"
     version=$(yq -p json -oy -r '.version // ""' <<< "$varz" 2>/dev/null) || version=""
     anfs_bus_layers
-    _bus_row nats ok "${version:+v$version, }127.0.0.1:$ANFS_NATS_PORT (monitoring $ANFS_NATS_HTTP_PORT)${state:+; $state}${ANFS_BUS_LAYER_USERS[*]:+; layer users ${ANFS_BUS_LAYER_USERS[*]}}"
+    _bus_row nats ok "${version:+v$version, }127.0.0.1:$ANFS_NATS_PORT (monitoring $ANFS_NATS_HTTP_PORT)${state:+; $state}${_BUS_LAYER_USERS[*]:+; layer users ${_BUS_LAYER_USERS[*]}}"
   else
     case "$state" in
       "not installed") _bus_row nats "not installed" "ppm install anfs/nats" ;;
@@ -279,7 +279,7 @@ _bus_status_store() {
   (( pct >= 80 || room == 0 )) || return 0
   _bus_size "${_BUS_STORE[0]}"; local r="$REPLY"; _bus_size "${_BUS_STORE[1]}"; local c="$REPLY"
   _bus_size "$staging"
-  _bus_row "jetstream store" near "$r of $c reserved ($pct%)$( (( room < 0 )) || echo ", room for $room more device(s) at $REPLY each")$( (( room != 0 )) || echo ": the next join's staging stream will be refused, and anfsd then ships nothing"); raise ANFS_NATS_MAX_FILE ($ANFS_BUS_NATS_SETTINGS, then anfs bus restart nats), or lower ANFS_ANFSD_STREAM_MAX_BYTES or ANFS_ANFSD_STAGING_MAX_BYTES (anfsd.local.env)" soft
+  _bus_row "jetstream store" near "$r of $c reserved ($pct%)$( (( room < 0 )) || echo ", room for $room more device(s) at $REPLY each")$( (( room != 0 )) || echo ": the next join's staging stream will be refused, and anfsd then ships nothing"); raise ANFS_NATS_MAX_FILE ($_BUS_NATS_SETTINGS, then anfs bus restart nats), or lower ANFS_ANFSD_STREAM_MAX_BYTES or ANFS_ANFSD_STAGING_MAX_BYTES (anfsd.local.env)" soft
 }
 
 # The recorder (anfsd's durable consumer anfsd-recorder on ANFS): the events published to NATS
@@ -322,13 +322,13 @@ _bus_ago() {
 _bus_status_link() {
   local role leafz names h w up lag active now seen
   anfs_bus_link_read || return 0
-  role="${ANFS_BUS_LINK_IN[ANFS_NATS_ROLE]:-alone}"
+  role="${_BUS_LINK_IN[ANFS_NATS_ROLE]:-alone}"
   [[ "$role" == hub || "$role" == leaf ]] || return 0
   if ! $NATS_UP; then _bus_row link fail "NATS is not answering"; return; fi
   leafz=$(_bus_http leafz) || leafz="{}"
   names=" $(yq -p json -oy -r '[(.leafs // [])[] | .name // ""] | join(" ")' <<< "$leafz" 2>/dev/null) "
   if [[ "$role" == hub ]]; then
-    for h in ${ANFS_BUS_LINK_IN[ANFS_NATS_SOURCES]:-}; do
+    for h in ${_BUS_LINK_IN[ANFS_NATS_SOURCES]:-}; do
       up=down
       [[ "$names" != *" anfs-$h "* ]] || up=up
       read -r lag active < <(H="$h" yq -p json -oy -r '[(.account_details // [])[] | (.stream_detail // [])[] | select(.name == "ANFS_SRC_" + strenv(H)) |
@@ -348,7 +348,7 @@ _bus_status_link() {
     done
   fi
   # the hubs this host joined: a leaf connection to each (named anfs-<hub>)
-  for w in ${ANFS_BUS_LINK_IN[ANFS_NATS_HUBS]:-}; do
+  for w in ${_BUS_LINK_IN[ANFS_NATS_HUBS]:-}; do
     h="${w%%=*}"
     if [[ "$names" == *" anfs-$h "* ]]; then
       now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
@@ -796,7 +796,7 @@ cmd_restart() {
   for s in "${SVCS[@]}"; do
     if [[ "$s" == nats ]]; then
       anfs_bus_nats_users
-      anfs_bus_nats_conf || anfs_die "server.conf not written: fix the settings in $ANFS_BUS_NATS_SETTINGS"
+      anfs_bus_nats_conf || anfs_die "server.conf not written: fix the settings in $_BUS_NATS_SETTINGS"
       anfs_bus_nats_unit
     else
       _bus_anfsd_unit || anfs_die "no anfsd to run${ANFS_ANFSD_BIN:+: ANFS_ANFSD_BIN=$ANFS_ANFSD_BIN is not an executable file} (ppm install anfs/anfsd)"
@@ -841,7 +841,7 @@ _bus_projections() {
     anfs_change projections run failed "the packages could not be listed (ppm list --meta projection)" kind=projection
     return 0
   fi
-  for p in "${ANFS_BUS_PROJECTIONS[@]}"; do
+  for p in "${_BUS_PROJECTIONS[@]}"; do
     pkg="${p%%$'\t'*}" said="${p##*$'\t'}" p="${p#*$'\t'}" rc="${p%%$'\t'*}"
     if [[ "$rc" == 0 ]]; then
       anfs_change "$pkg" run done "projection published${said:+: $said}" kind=projection
@@ -859,7 +859,7 @@ _bus_reload_nats() {
   anfs_bus_link_text; before="$REPLY"
   anfs_bus_nats_shape; shape0="$REPLY"
   anfs_bus_nats_users
-  anfs_bus_nats_conf || anfs_die "server.conf not written: fix the settings in $ANFS_BUS_NATS_SETTINGS"
+  anfs_bus_nats_conf || anfs_die "server.conf not written: fix the settings in $_BUS_NATS_SETTINGS"
   anfs_bus_link_text; after="$REPLY"
   anfs_bus_nats_shape; shape1="$REPLY"
   anfs_service_state ANFS_BUS_SVC_NATS
@@ -896,7 +896,7 @@ cmd_test() {
   [[ "${ANFS_EVENT_LOG:-on}" != off ]] || anfs_fail 69 "ANFS_EVENT_LOG=off: no event is written, so none reaches anfsd"
   # shellcheck source=/dev/null
   source "$_ANFS_LIB_DIR/events.sh"
-  if anfs_bus_link_read; then role="${ANFS_BUS_LINK_IN[ANFS_NATS_ROLE]:-alone}" hub="${ANFS_BUS_LINK_IN[ANFS_NATS_HUB_DOMAIN]:-the hub}"; fi
+  if anfs_bus_link_read; then role="${_BUS_LINK_IN[ANFS_NATS_ROLE]:-alone}" hub="${_BUS_LINK_IN[ANFS_NATS_HUB_DOMAIN]:-the hub}"; fi
   printf -v subject 't-%(%Y%m%dT%H%M%S)T-%04x' -1 $(( SRANDOM % 65536 ))
   _ANFS_EV_WHY=""
   _anfs_event_log --machine bus.tested "$subject" || anfs_fail 1 "bus.tested not written: $_ANFS_EV_WHY"

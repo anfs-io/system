@@ -43,7 +43,7 @@ post_install() {
   # the packages' projections on the bus (anfs-1e99h Q13; meta.projection): a warning when one
   # cannot be published, never a failure (anfs bus reload publishes them again)
   local p
-  anfs_bus_projections_publish || for p in "${ANFS_BUS_PROJECTIONS[@]}"; do
+  anfs_bus_projections_publish || for p in "${_BUS_PROJECTIONS[@]}"; do
     [[ "$p" != *$'\t'0$'\t'* ]] || continue
     user_message "${p%%$'\t'*}'s projection not published: ${p##*$'\t'} (anfs bus reload)"
   done

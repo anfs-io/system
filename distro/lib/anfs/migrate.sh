@@ -340,19 +340,20 @@ anfs_migrate_run() {
 # each an entry there (a directory link, or a directory of per-file links) into a source's
 # packages/<package>/home/.local/lib/<tool> whose package now ships .local/lib/anfs/tools/<tool>
 _anfs_migrate_flat_libs() {
-  local e t target pkgdir rel org
+  local e t target pkgdir rel org base
   for e in "$_ANFS_LIB_LOCAL"/*; do
     t="${e##*/}"
     [[ "$t" != *.d && "$t" != anfs-git-hooks && "$t" != anfs ]] || continue
-    target=""
+    target="" base="$_ANFS_LIB_LOCAL"
     if [[ -L "$e" ]]; then target=$(readlink -- "$e")
     elif [[ -d "$e" ]]; then
+      # a directory of per-file links (a package without a directory link): each relative to it
       local f
-      for f in "$e"/*; do [[ -L "$f" ]] && { target=$(readlink -- "$f"); target="${target%/*}"; break; }; done
+      for f in "$e"/*; do [[ -L "$f" ]] && { target=$(readlink -- "$f"); target="${target%/*}" base="$e"; break; }; done
     fi
     [[ "$target" == */packages/*/home/.local/lib/"$t" ]] || continue
     pkgdir="${target%/home/.local/lib/$t}"
-    [[ "$pkgdir" == /* ]] || pkgdir="$_ANFS_LIB_LOCAL/$pkgdir"
+    [[ "$pkgdir" == /* ]] || pkgdir="$base/$pkgdir"
     [[ -d "$pkgdir/home/.local/lib/anfs/tools/$t" ]] || continue
     # packages/<package> in <org>/<label>: the organisation is two above packages/
     rel=$(cd -P -- "$pkgdir/../../.." 2>/dev/null && pwd -P) || continue
@@ -385,13 +386,18 @@ _anfs_migrate_relink() {
 }
 
 # The renames maps into _ANFS_RN_NEW[old]=new ("-" gone), once: core's (lib/anfs/renames.tsv) and each
-# installed package's own, ~/.local/lib/anfs.d/<package>/renames.tsv (core names no package's variable)
+# package's own, ~/.local/lib/anfs.d/<package>/renames.tsv (core names no package's variable)
 _anfs_migrate_renames_load() {
   [[ -z "${_ANFS_RN_LOADED:-}" ]] || return 0
   declare -gA _ANFS_RN_NEW=()
   local o n f
   local -a files=("${BASH_SOURCE[0]%/*}/renames.tsv")
   while IFS= read -r f; do [[ -f "$f/renames.tsv" ]] && files+=("$f/renames.tsv"); done < <(anfs_lib_ext anfs)
+  # and every source's, installed or not yet: a package's new file is linked only by its next
+  # install, after the run that needs it (a migrate's -n, its names pass)
+  for f in "${_ANFS_SOURCES_DIR:-/nonexistent}"/*/*/packages/*/home/.local/lib/anfs.d/*/renames.tsv; do
+    [[ -f "$f" ]] && files+=("$f")
+  done
   for f in "${files[@]}"; do
     while IFS=$'\t' read -r o n _; do
       [[ -n "$o" && "$o" != \#* ]] || continue

@@ -16,6 +16,6 @@ tool_setup() {
   unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
   export ANFS_LOG=off _ANFS_TABLE=tsv GIT_CONFIG_NOSYSTEM=1 _ANFS_MACHINE_DEFAULT=
   mkdir -p "$HOME/.local/lib" "$HOME/.local/bin" "$HOME/.config/anfs"
-  ln -s "$CORE/distro/lib/anfs" "$HOME/.local/lib/anfs"
+  ln -s "$CORE/distro/lib/anfs" "$HOME/.anfs-lib"
   printf 'organizations:\n' > "$HOME/.config/anfs/machine.yml"
 }

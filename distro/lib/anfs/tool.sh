@@ -17,7 +17,8 @@
 #
 # NEW copies the template into <source>/packages/<name>/ (the person's own organisation's default
 # source unless --source names a source id or a directory), the placeholders replaced: {{tool}}
-# (in names too), {{TOOL}} (the settings' prefix), {{description}}, {{author}}; a #{{if records}}
+# (in names too), {{TOOL}} (the settings' prefix, ANFS_<TOOL>), {{OWNER}}
+# (the internals', _<OWNER>_<NAME>), {{description}}, {{author}}; a #{{if records}}
 # block is kept with --records (install and remove on record.sh, with --by), its #{{else}}
 # without. It refuses a package that is there (73).
 #
@@ -256,6 +257,7 @@ _anfs_tool_blocks() {
 # <text> with the placeholders replaced, into REPLY
 _anfs_tool_fill() {
   local s="$1"
+  s="${s//\{\{OWNER\}\}/${_TOOL_UP#ANFS_}}"
   s="${s//\{\{TOOL\}\}/$_TOOL_UP}"
   s="${s//\{\{tool\}\}/$_TOOL_NAME}"
   s="${s//\{\{description\}\}/$_TOOL_DESC}"
@@ -620,7 +622,7 @@ _tc_onboard() {
   _tc_row "$id" onboard ok "$n question$( (( n == 1 )) || echo s), each with a prompt and a help; no tool names or ids; choices named"
 }
 
-# The code of tool <t> in package <dir>: its command, its libraries (lib/<t>/) and the core
+# The code of tool <t> in package <dir>: its command, its libraries (lib/anfs/tools/<t>/) and the core
 # libraries it sources by name, one per line;
 # with <all>, every library the package ships (a tool declared in a shared one: iso's lib/anfs/iso.sh)
 _tc_code() {
@@ -629,7 +631,7 @@ _tc_code() {
     [[ ! -d "$1/home/.local/lib" ]] || find "$1/home/.local/lib" -type f -name '*.sh' ! -path '*/template/*'
   else
     # every file, as settings.bats reads it (pcm's edges/cloudflare-tunnel has no .sh)
-    [[ ! -d "$1/home/.local/lib/$2" ]] || find "$1/home/.local/lib/$2" -type f ! -path '*/template/*'
+    [[ ! -d "$1/home/.local/lib/anfs/tools/$2" ]] || find "$1/home/.local/lib/anfs/tools/$2" -type f ! -path '*/template/*'
   fi
   # a core library the command sources by name for its own work (anfs/tool's anfs-tool: tool.sh),
   # beyond the bootstrap's loop: its code too
@@ -690,6 +692,7 @@ _tc_static() {
     fi
   else
     n=$(anfs_tool_read_settings "$t" - "${code[@]}" | tr '\n' ' ')
+    undoc=" $n"
     if [[ -n "$n" ]]; then _tc_row "$t" settings fail "reads ${n% } and ships no $t.env"
     elif $declares; then _tc_row "$t" settings fail "the config group, and no $t.env"
     else _tc_row "$t" settings ok "none"
@@ -703,6 +706,7 @@ _tc_static() {
   decl=" $( { anfs_tool_file_settings "$env" 2>/dev/null; anfs_tool_context_settings "$env"; anfs_tool_internal_settings "$env"; } | tr '\n' ' ') "
   for n in $(grep -hoE "\\\$\\{?${up}_[A-Z0-9_]*[A-Z0-9]" "${code[@]}" 2>/dev/null | sed -E 's/^\$\{?//' | sort -u); do
     anfs_tool_derived_name "$t" "$n" && continue
+    [[ " $undoc " == *" $n "* ]] && continue   # the settings row's already
     [[ "$decl" == *" $n "* ]] || vbad+=" $n"
   done
   for n in $(anfs_tool_internal_settings "$env"); do [[ "$n" == _* ]] || vint+=" $n"; done

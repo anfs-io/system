@@ -15,8 +15,8 @@ setup() {
   local lib="${ANFS_TEST_LIB:-$PKG/../../distro/lib/anfs}"
   [[ -f "$lib/bash.sh" && -f "$lib/table.sh" ]] || skip "anfs's libraries are not installed at $lib"
   mkdir -p "$TMP/home/.local/lib"
-  ln -s "$(cd "$lib" && pwd -P)" "$TMP/home/.local/lib/anfs"
-  export ANFS_LIB="$(cd -P "$TMP/home/.local/lib/anfs" && pwd)"
+  ln -s "$(cd "$lib" && pwd -P)" "$TMP/home/.anfs-lib"
+  export ANFS_LIB="$(cd -P "$TMP/home/.anfs-lib" && pwd)"
   export HOME=$(cd "$TMP/home" && pwd -P)
   export XDG_CONFIG_HOME="$TMP/config"
   export XDG_CACHE_HOME="$TMP/cache"
@@ -497,7 +497,7 @@ EOF
 # The package's post_install, sourced as ppm sources a hook: paths.sh loaded, ppm's two helpers
 hook() {
   "$BASH" -c 'set -euo pipefail
-    source "$HOME/.local/lib/anfs/paths.sh"
+    source "$HOME/.anfs-lib/paths.sh"
     user_message() { printf "MSG %b\n" "$*"; }
     ppm_fail() { echo "FAIL $*"; }
     source "$1"
@@ -519,7 +519,7 @@ hook() {
 }
 
 @test "tsm config: list, set and get on a temp home (core's lib/anfs/config.sh)" {
-  [[ -f "$HOME/.local/lib/anfs/config.sh" ]] || skip "this core's lib/anfs has no config.sh"
+  [[ -f "$HOME/.anfs-lib/config.sh" ]] || skip "this core's lib/anfs has no config.sh"
   mkdir -p "$XDG_CONFIG_HOME/anfs/tools/tsm"
   cp "$BATS_TEST_DIRNAME/../home/.config/anfs/tools/tsm/tsm.env" "$XDG_CONFIG_HOME/anfs/tools/tsm/"
   run "$TSM" config list

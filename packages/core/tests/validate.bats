@@ -187,7 +187,7 @@ t() {
   [ "${#lines[@]}" -eq 5 ]
   [[ "${lines[1]}" == w2*color*warn*"blue: SHOULD be green" ]]
   [[ "${lines[2]}" == w3*color*fail*"red is not allowed" ]]
-  [ "${lines[3]}" = "fake validate: 1 ok, 1 warn, 1 fail" ] || { printf "%s\n" "${lines[@]}"; false; }
+  [ "${lines[3]}" = "fake validate: 1 ok, 1 warn, 1 fail" ]
   [ "${lines[4]}" = "next: fake paint w3" ]
   t _ANFS_TABLE=aligned fake validate -a
   [ "${#lines[@]}" -eq 6 ]
@@ -223,7 +223,7 @@ t() {
   t _ANFS_TABLE=tsv fake config validate
   [ "$status" -eq 0 ]
   [[ "$output" == $'fake\tconfig\tok\t'* ]]
-  printf 'ANFS_FAKE_WIDGETS=/srv/w\nFAKE_WIDGTES=/srv/typo\n' > "$HOME/.config/anfs/tools/fake/fake.local.env"
+  printf 'ANFS_FAKE_WIDGETS=/srv/w\nANFS_FAKE_WIDGTES=/srv/typo\n' > "$HOME/.config/anfs/tools/fake/fake.local.env"
   t ANFS_FAKE_TOKEN=s3cr3t-value-123 ANFS_FAKE_COLOUR=red fake config validate --json
   [ "$status" -eq 0 ]
   not grep -q 's3cr3t' <<< "$output"

@@ -47,6 +47,7 @@ setup() {
   done
   ln -s ../../.local/share/anfs/sources/anfs/kernel/distro/bin/anfs "$HOME/.local/bin/anfs"
   export PATH="$HOME/.local/bin:$PATH"
+  mkdir -p "$HOME/.local/lib/anfs/tools"
   ln -s ../../.local/share/anfs/sources/anfs/kernel/packages/pcm/home/.local/lib/anfs/tools/pcm "$HOME/.local/lib/anfs/tools/pcm"
   ln -s ../../share/anfs/sources/anfs-dev/anfs/packages/dev/home/.local/lib/ppm.d/dev "$HOME/.local/lib/ppm.d/dev"
   ln -s ../../share/anfs/sources/anfs/extensions/packages/ruby/home/.local/lib/ppm.d/ruby "$HOME/.local/lib/ppm.d/ruby"

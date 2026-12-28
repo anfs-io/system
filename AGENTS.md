@@ -5684,7 +5684,7 @@ distro/lib/anfs/     what every tool sources
                # and packages checked against the standard's mechanical rules in a temp HOME;
                # anfs_tool_read_settings and anfs_tool_internal_settings, the settings rule settings.bats
                # applies too. See "Writing a tool: anfs tool"
-  tool/template/ # the generated tool, placeholders {{tool}} {{TOOL}} {{description}} {{author}}
+  tool/template/ # the generated tool, placeholders {{tool}} {{TOOL}} {{OWNER}} {{description}} {{author}}
                # and #{{if records}} ... #{{else}} ... #{{end}} blocks (anfs tool new --records)
   tool/calls.awk # anfs tool validate's calls rule: a call to another tool's install or remove passes --by
   schema.sh    # anfs_schema_check <schema> <file> <root> <shown>: a YAML value against a JSON Schema

@@ -114,7 +114,7 @@ cli_standard
 
 # The service's spec (lib/anfs/service.sh): the unit runs this tool's __serve, which reads the
 # settings and finds the app and its Ruby each time it starts
-declare -gA ANFS_UI_SVC=(
+declare -gA _UI_SVC=(
   [label]=io.anfs.ui [unit]=anfs-ui.service [by]=anfs/ui
   [desc]="anfs's dashboard (anfs ui), on Homebrew's Ruby"
   [log]="$ANFS_UI_STATE_HOME/ui.log"
@@ -180,13 +180,13 @@ _ui_answers() {
 }
 
 _ui_need() {
-  anfs_service_file ANFS_UI_SVC
+  anfs_service_file _UI_SVC
   [[ -f "$REPLY" ]] || anfs_fail 69 "the dashboard is not installed ($(anfs_display "$REPLY") is missing): ppm install anfs/ui"
 }
 
 cmd_status() {
   local state pid="" app ruby="" bundle plugins=0 bad=0 answering=false
-  anfs_service_state ANFS_UI_SVC; state="$REPLY"
+  anfs_service_state _UI_SVC; state="$REPLY"
   [[ "$state" != running* ]] || { pid="${state#running }"; state=running; }
   _ui_url; local url="$REPLY"
   ! _ui_answers || answering=true
@@ -195,8 +195,8 @@ cmd_status() {
   _ui_bundle_dir; bundle="$REPLY"
   [[ -d "$bundle" ]] || bundle+=" (not installed)"
   _ui_plugin_rows; plugins=${#UI_PLUGINS[@]}
-  if [[ "$(anfs_service_os)" == macos ]]; then anfs_field service "${ANFS_UI_SVC[label]}"
-  else anfs_field service "${ANFS_UI_SVC[unit]}"; fi
+  if [[ "$(anfs_service_os)" == macos ]]; then anfs_field service "${_UI_SVC[label]}"
+  else anfs_field service "${_UI_SVC[unit]}"; fi
   anfs_field status "$state"
   anfs_field pid "$pid"
   anfs_field url "$url"
@@ -205,45 +205,45 @@ cmd_status() {
   anfs_field ruby "$ruby"
   anfs_field bundle "$bundle"
   anfs_field plugins "$plugins"
-  if [[ "$(anfs_service_os)" == macos ]]; then anfs_field log "${ANFS_UI_SVC[log]}"
-  else anfs_field log "journalctl --user -u ${ANFS_UI_SVC[unit]}"; fi
+  if [[ "$(anfs_service_os)" == macos ]]; then anfs_field log "${_UI_SVC[log]}"
+  else anfs_field log "journalctl --user -u ${_UI_SVC[unit]}"; fi
   anfs_detail
   [[ "$state" == running && "$answering" == true && "$bad" == 0 ]]
 }
 
 # The service's name as the OS knows it (launchd's label, systemd's unit), for -n
 _ui_svc_name() {
-  if [[ "$(anfs_service_os)" == macos ]]; then REPLY="${ANFS_UI_SVC[label]}"; else REPLY="${ANFS_UI_SVC[unit]}"; fi
+  if [[ "$(anfs_service_os)" == macos ]]; then REPLY="${_UI_SVC[label]}"; else REPLY="${_UI_SVC[unit]}"; fi
 }
 
 cmd_up() {
   _ui_need
   if ${CLI_OPT[dry-run]:-false}; then _ui_svc_name; anfs_item "$REPLY" "would load" "it starts, and at every login"; return 0; fi
-  anfs_service_load ANFS_UI_SVC || anfs_fail 1 "could not start the dashboard"
+  anfs_service_load _UI_SVC || anfs_fail 1 "could not start the dashboard"
 }
 
 cmd_down() {
   _ui_need
   if ${CLI_OPT[dry-run]:-false}; then _ui_svc_name; anfs_item "$REPLY" "would unload" "it starts again at the next login"; return 0; fi
-  anfs_service_stop ANFS_UI_SVC
+  anfs_service_stop _UI_SVC
 }
 
 cmd_restart() {
   _ui_need
   if ${CLI_OPT[dry-run]:-false}; then _ui_svc_name; anfs_item "$REPLY" "would write and load" "its unit again, with the plugins and settings there are now"; return 0; fi
   _ui_write || anfs_fail 1 "could not write the dashboard's unit"
-  anfs_service_load ANFS_UI_SVC || anfs_fail 1 "could not start the dashboard"
+  anfs_service_load _UI_SVC || anfs_fail 1 "could not start the dashboard"
 }
 
 cmd_logs() {
-  local f="${ANFS_UI_SVC[log]}"
+  local f="${_UI_SVC[log]}"
   if [[ "$(anfs_service_os)" == macos ]]; then
     [[ -f "$f" ]] || { anfs_warn "no log yet: $(anfs_display "$f")"; return 0; }
     if ${CLI_OPT[follow]:-false}; then exec tail -n 50 -F "$f"; fi
     exec tail -n 50 "$f"
   fi
-  if ${CLI_OPT[follow]:-false}; then exec journalctl --user -u "${ANFS_UI_SVC[unit]}" -n 50 -f; fi
-  exec journalctl --user -u "${ANFS_UI_SVC[unit]}" -n 50 --no-pager
+  if ${CLI_OPT[follow]:-false}; then exec journalctl --user -u "${_UI_SVC[unit]}" -n 50 -f; fi
+  exec journalctl --user -u "${_UI_SVC[unit]}" -n 50 --no-pager
 }
 
 # --- plugins and collections ---------------------------------------------------------------------
@@ -400,7 +400,7 @@ _ui_json_env() {
 _ui_write() {
   _ui_bin
   mkdir -p -- "$ANFS_UI_STATE_HOME"
-  anfs_service_write ANFS_UI_SVC "$REPLY" __serve
+  anfs_service_write _UI_SVC "$REPLY" __serve
 }
 
 # The bundle for the app at $1 on the Ruby $2: checked, installed when it is not complete (a new
@@ -454,7 +454,7 @@ cmd___serve() {
 cmd___check() {
   local how="launchd agent" ruby unit bundle
   [[ "$(anfs_service_os)" == macos ]] || how="systemd user service"
-  anfs_service_file ANFS_UI_SVC; unit=$(anfs_display "$REPLY")
+  anfs_service_file _UI_SVC; unit=$(anfs_display "$REPLY")
   if _ui_ruby; then ruby=$(anfs_display "$REPLY"); else ruby="Homebrew's ruby"; fi
   _ui_bundle_dir; bundle=$(anfs_display "$REPLY")
   _ui_url
@@ -469,16 +469,16 @@ cmd___install() {
   _ui_ruby || anfs_fail 69 "no Ruby for the dashboard: brew install ruby, or set ANFS_UI_RUBY"
   ruby="$REPLY"
   mkdir -p -- "$ANFS_UI_DATA_HOME" "$ANFS_UI_STATE_HOME"
-  _ui_bundle "$app" "$ruby" >> "${ANFS_UI_SVC[log]}" 2>&1 ||
-    anfs_fail 1 "its bundle could not be installed (the log: $(anfs_display "${ANFS_UI_SVC[log]}"))"
+  _ui_bundle "$app" "$ruby" >> "${_UI_SVC[log]}" 2>&1 ||
+    anfs_fail 1 "its bundle could not be installed (the log: $(anfs_display "${_UI_SVC[log]}"))"
   _ui_write || anfs_fail 1 "its unit could not be written"
-  anfs_service_load ANFS_UI_SVC || anfs_fail 1 "its service could not be loaded"
+  anfs_service_load _UI_SVC || anfs_fail 1 "its service could not be loaded"
 }
 
 # The package's post_remove: the unit unloaded and deleted, the bundle and the state taken away
 # (the settings, ~/.config/anfs/tools/anfs-ui's local file, are the person's and stay)
 cmd___uninstall() {
-  anfs_service_remove ANFS_UI_SVC
+  anfs_service_remove _UI_SVC
   _ui_bundle_dir
   rm -rf -- "$REPLY"
   rmdir -- "$ANFS_UI_DATA_HOME" 2>/dev/null || true

@@ -119,14 +119,12 @@ TOPIC
 
 topic_environment() {
   cat <<'TOPIC'
-  ANFS_TSM_TAILSCALE_DIR  tailscale's config directory (default ~/.config/tailscale)
-  _TSM_CONFIG          Config file (default $ANFS_TSM_TAILSCALE_DIR/config.yml)
-  _TSM_CACHE           Cache dir (default ~/.cache/anfs/tools/tsm)
-  _TSM_SERVE           What this machine serves (default $ANFS_TSM_TAILSCALE_DIR/serve.yml)
-  TAILSCALE_BIN       Path to the tailscale CLI
+  TAILSCALE_BIN  Path to the tailscale CLI
 
-The settings (ANFS_TSM_AUTHKEY_MODE, ANFS_TSM_AUTOJOIN, ANFS_TSM_SECRETS_CMD, ANFS_TSM_SECRETS_FILES) are ~/.config/anfs/tools/tsm/tsm.env's: tsm
-config ls shows them.
+The settings (ANFS_TSM_TAILSCALE_DIR, tailscale's config directory, its
+config.yml and serve.yml; ANFS_TSM_AUTHKEY_MODE, ANFS_TSM_AUTOJOIN,
+ANFS_TSM_SECRETS_CMD, ANFS_TSM_SECRETS_FILES) are
+~/.config/anfs/tools/tsm/tsm.env's: tsm config ls shows them.
 TOPIC
 }
 

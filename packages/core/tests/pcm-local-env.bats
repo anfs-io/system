@@ -173,7 +173,7 @@ TUNNEL_TOKEN=tok-123" ]
 }
 
 @test "the edge's ANFS_PCM_STATE_HOME comes from pcm: bin/pcm exports it" {
-  grep -qE '^export .*\bPCM_STATE_HOME\b' "$PCM_PKG/home/.local/bin/pcm"
+  grep -qE '^export .*\bANFS_PCM_STATE_HOME\b' "$PCM_PKG/home/.local/bin/pcm"
 }
 
 @test "state.env is exported below local.env, the environment above both" {

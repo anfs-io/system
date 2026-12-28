@@ -25,15 +25,18 @@ rsm_setup() {
   # dsm_setup linked dsm from the package the test is in: dsm's own, instead
   local dsm
   dsm=$(cd -P "$_RSM_DSM" && pwd -P)
+  mkdir -p "$HOME/.local/lib/anfs/tools"
   ln -sfn "$dsm/home/.local/lib/anfs/tools/dsm" "$HOME/.local/lib/anfs/tools/dsm"
   ln -sfn "$dsm/home/.local/bin/dsm" "$HOME/.local/bin/dsm"
   DSM="$HOME/.local/bin/dsm"
   local wim
   wim=$(cd -P "$_RSM_WIM" && pwd -P)
+  mkdir -p "$HOME/.local/lib/anfs/tools"
   ln -sfn "$wim/home/.local/lib/anfs/tools/wim" "$HOME/.local/lib/anfs/tools/wim"
   ln -sfn "$wim/home/.local/bin/wim" "$HOME/.local/bin/wim"
   # rsm calls dsm and wim by name, as they are installed (~/.local/bin on PATH)
   export PATH="$HOME/.local/bin:$PATH"
+  mkdir -p "$HOME/.local/lib/anfs/tools"
   ln -s "$PKG/home/.local/lib/anfs/tools/rsm" "$HOME/.local/lib/anfs/tools/rsm"
   ln -s "$PKG/home/.local/bin/rsm" "$HOME/.local/bin/rsm"
   # ppm and stm, this checkout's (rsm reads the version bumps from their git history list)

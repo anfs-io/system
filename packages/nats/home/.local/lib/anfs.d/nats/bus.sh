@@ -237,17 +237,17 @@ ANFS_BUS_KV_READ_API='"$JS.API.STREAM.NAMES", "$JS.API.STREAM.LIST", "$JS.API.ST
           "$JS.FC.*.>"'
 
 # The layers' publisher users (ANFS_NATS_ORGANIZATIONS, nats.env: space-separated namespaces) into
-# ANFS_BUS_LAYER_USERS; with "warn", one line for each name that cannot be one (not
+# _BUS_LAYER_USERS; with "warn", one line for each name that cannot be one (not
 # [a-z][a-z0-9-]*, anfs's own, or a user of the bus's)
 anfs_bus_layers() {
   local l
-  ANFS_BUS_LAYER_USERS=()
+  _BUS_LAYER_USERS=()
   for l in ${ANFS_NATS_ORGANIZATIONS:-}; do
     if [[ ! "$l" =~ ^[a-z][a-z0-9-]*$ || " anfs $ANFS_BUS_NATS_USERS $ANFS_BUS_KV_OWNERS " == *" $l "* ]]; then
       [[ "${1:-}" != warn ]] || echo "anfs: ANFS_NATS_ORGANIZATIONS: '$l' is not a layer's namespace (a-z, 0-9, -; not anfs, anfsd, admin, reader or a bucket's owner: $ANFS_BUS_KV_OWNERS): no user for it" >&2
       continue
     fi
-    [[ " ${ANFS_BUS_LAYER_USERS[*]} " == *" $l "* ]] || ANFS_BUS_LAYER_USERS+=("$l")
+    [[ " ${_BUS_LAYER_USERS[*]} " == *" $l "* ]] || _BUS_LAYER_USERS+=("$l")
   done
   return 0
 }
@@ -301,7 +301,7 @@ anfs_bus_paths() {
   : "${ANFS_NATS_PORT:=47222}" "${ANFS_NATS_HTTP_PORT:=47223}"
   : "${ANFS_NATS_MAX_FILE:=2GiB}" "${ANFS_NATS_MAX_MEM:=64MiB}"
   # where the person changes NATS's settings, for a message (anfs bus's)
-  ANFS_BUS_NATS_SETTINGS="$(anfs_display "$ANFS_NATS_CONFIG_HOME/nats.local.env")"
+  _BUS_NATS_SETTINGS="$(anfs_display "$ANFS_NATS_CONFIG_HOME/nats.local.env")"
   declare -gA ANFS_BUS_SVC_NATS=(
     [label]=io.anfs.nats [unit]=anfs-nats.service [by]=anfs/nats
     [desc]="NATS with JetStream, the anfs bus" [log]="$ANFS_NATS_STATE_HOME/nats-server.log"
@@ -322,7 +322,7 @@ anfs_bus_nats_users() {
   mkdir -p -- "$ANFS_NATS_STATE_HOME/users"
   chmod 700 "$ANFS_NATS_STATE_HOME" "$ANFS_NATS_STATE_HOME/users"
   anfs_bus_layers
-  for u in $ANFS_BUS_NATS_USERS $ANFS_BUS_KV_OWNERS "${ANFS_BUS_LAYER_USERS[@]}"; do
+  for u in $ANFS_BUS_NATS_USERS $ANFS_BUS_KV_OWNERS "${_BUS_LAYER_USERS[@]}"; do
     f="$ANFS_NATS_STATE_HOME/users/$u"
     [[ -s "$f" ]] || ( umask 077; od -An -N32 -tx1 /dev/urandom | tr -d ' \n' > "$f" )
     chmod 600 "$f"
@@ -429,7 +429,7 @@ leafnodes {
   [[ "$ANFS_NATS_MAX_FILE" =~ ^[0-9]+([KMGT]i?B?)?$ && "$ANFS_NATS_MAX_MEM" =~ ^[0-9]+([KMGT]i?B?)?$ ]] ||
     { echo "anfs: ANFS_NATS_MAX_FILE and ANFS_NATS_MAX_MEM are sizes (2GiB, 64MiB): $ANFS_NATS_MAX_FILE, $ANFS_NATS_MAX_MEM" >&2; return 1; }
   anfs_bus_layers warn
-  for u in $ANFS_BUS_NATS_USERS $ANFS_BUS_KV_OWNERS "${ANFS_BUS_LAYER_USERS[@]}"; do
+  for u in $ANFS_BUS_NATS_USERS $ANFS_BUS_KV_OWNERS "${_BUS_LAYER_USERS[@]}"; do
     pw[$u]=$(< "$ANFS_NATS_STATE_HOME/users/$u") || return 1
   done
   # a bucket's owner: its own bucket made and written ($KV.<owner>.>: put, delete), every bucket read
@@ -447,7 +447,7 @@ leafnodes {
       }
     }"
   done
-  for u in "${ANFS_BUS_LAYER_USERS[@]}"; do
+  for u in "${_BUS_LAYER_USERS[@]}"; do
     layers+="
     {
       user: \"$u\", password: \"${pw[$u]}\"$std
@@ -544,14 +544,14 @@ CONF
 }
 
 # link.env as rendered (what is in force: the settings may have changed since) into
-# ANFS_BUS_LINK_IN (an associative array of its NAME=value lines); 1 when there is none
+# _BUS_LINK_IN (an associative array of its NAME=value lines); 1 when there is none
 anfs_bus_link_read() {
   local line
-  declare -gA ANFS_BUS_LINK_IN=()
+  declare -gA _BUS_LINK_IN=()
   [[ -f "$ANFS_NATS_STATE_HOME/link.env" ]] || return 1
   while IFS= read -r line || [[ -n "$line" ]]; do
     [[ "$line" =~ ^([A-Z_]+)=(.*)$ ]] || continue
-    ANFS_BUS_LINK_IN[${BASH_REMATCH[1]}]="${BASH_REMATCH[2]}"
+    _BUS_LINK_IN[${BASH_REMATCH[1]}]="${BASH_REMATCH[2]}"
   done < "$ANFS_NATS_STATE_HOME/link.env"
 }
 
@@ -635,13 +635,13 @@ anfs_bus_anfsd_unit() {
 # truth (agm's of the spaces' routes, routes.<host>.<id>), published in full by its owner. Every
 # installed package's meta.projection, {run: [<tool>, <args>...]} (agm's: agm route apply), run
 # now: when the bus is installed (anfs/nats's post_install) and anfsd started or told to read again
-# (anfs bus up, restart, reload). Into ANFS_BUS_PROJECTIONS a line each, "<package>\t<exit>\t<its
+# (anfs bus up, restart, reload). Into _BUS_PROJECTIONS a line each, "<package>\t<exit>\t<its
 # last line>"; 0 when every one ran, 1 when one failed (69 included: its tool lacks something),
 # 2 when the packages could not be listed. The command's own output is not shown. Names no tool.
 anfs_bus_projections_publish() {
   local json pkg run out rc bad=0
   local -a argv
-  ANFS_BUS_PROJECTIONS=()
+  _BUS_PROJECTIONS=()
   command -v ppm >/dev/null 2>&1 || return 2
   json=$(ANFS_LOG=off ppm list --meta projection --json </dev/null 2>/dev/null) || return 2
   while IFS=$'\t' read -r pkg run; do
@@ -649,7 +649,7 @@ anfs_bus_projections_publish() {
     mapfile -t argv < <(yq -p json -oy -r '.[]' <<< "$run" 2>/dev/null)
     # a tool's bare name, found on PATH, never a path (as anfsd's schedule runs a package's command)
     if [[ ${#argv[@]} -eq 0 || "${argv[0]}" == */* ]] || ! command -v "${argv[0]}" >/dev/null 2>&1; then
-      ANFS_BUS_PROJECTIONS+=("$pkg"$'\t'127$'\t'"meta.projection.run: no tool ${argv[0]:-} on PATH")
+      _BUS_PROJECTIONS+=("$pkg"$'\t'127$'\t'"meta.projection.run: no tool ${argv[0]:-} on PATH")
       bad=1
       continue
     fi
@@ -657,7 +657,7 @@ anfs_bus_projections_publish() {
     out=$(ANFS_LOG=off "${argv[@]}" </dev/null 2>&1) || rc=$?
     # its last line that says something (a tool's summary, not its next:)
     out=$(grep -v -E '^(next: |$)' <<< "$out" | tail -n 1) || out=""
-    ANFS_BUS_PROJECTIONS+=("$pkg"$'\t'"$rc"$'\t'"$out")
+    _BUS_PROJECTIONS+=("$pkg"$'\t'"$rc"$'\t'"$out")
     (( rc == 0 )) || bad=1
   done < <(TAB=$'\t' yq -p json -oy -r '.[] | select(.status == "installed" or .status == "outdated")
     | select(.value != "" and .value != "null" and .value != "false")

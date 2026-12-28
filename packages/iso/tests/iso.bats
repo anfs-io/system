@@ -649,7 +649,7 @@ EOF
   local both="$output"
   run "$ISO" ls
   [ "$both"$'\n'"$output" = "$rows" ]
-  mkdir -p "$HOME/.local/bin" "$HOME/.local/lib"
+  mkdir -p "$HOME/.local/bin" "$HOME/.local/lib/anfs/tools"
   ln -s "$ISO" "$HOME/.local/bin/iso"
   ln -s "$BATS_TEST_DIRNAME/../home/.local/lib/anfs/tools/iso" "$HOME/.local/lib/anfs/tools/iso"
   # isos is iso's declared kind (anfs-k61py), as ppm's installed iso gives it

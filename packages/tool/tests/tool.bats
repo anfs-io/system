@@ -87,7 +87,7 @@ rows() { awk -F'\t' -v s="$1" '$3 == s { t = $1; sub(/.*\//, "", t); print t " "
   [ "$status" -eq 1 ]
   [ "$(yq -r '.description' "$d/package.yml")" = "demo: notes kept as files" ]
   grep -qx 'description: "demo: notes kept as files"' "$d/package.yml"
-  grep -qx '#DEMO_STALE_DAYS=30' "$d/home/.config/anfs/tools/demo/demo.env"
+  grep -qx '#ANFS_DEMO_STALE_DAYS=30' "$d/home/.config/anfs/tools/demo/demo.env"
   grep -qx 'anfs_complete demo' "$d/home/.config/sh/20-tools/demo.sh"
   grep -q '^CLI_TOOL=demo$' "$d/home/.local/bin/demo"
   # no temp directory left beside it
@@ -101,7 +101,7 @@ rows() { awk -F'\t' -v s="$1" '$3 == s { t = $1; sub(/.*\//, "", t); print t " "
   [ "$(yq -p json -r 'select(has("item")) | .status' <<< "$output")" = created ]
   [ "$(yq -p json -r 'select(has("result")) | .result.package' <<< "$output")" = mine/my-tool ]
   [ "$(yq -p json -r 'select(has("result")) | .result.path' <<< "$output")" = "$SRC/packages/my-tool" ]
-  grep -qx '#MY_TOOL_STALE_DAYS=30' "$SRC/packages/my-tool/home/.config/anfs/tools/my-tool/my-tool.env"
+  grep -qx '#ANFS_MY_TOOL_STALE_DAYS=30' "$SRC/packages/my-tool/home/.config/anfs/tools/my-tool/my-tool.env"
   [ "$(yq -r '.description' "$SRC/packages/my-tool/package.yml")" = "my-tool, an anfs tool" ]
 }
 
@@ -313,7 +313,7 @@ rows() { awk -F'\t' -v s="$1" '$3 == s { t = $1; sub(/.*\//, "", t); print t " "
   # an unquoted description (a SHOULD: warn); a setting not documented; an Error: line; an unknown
   # command that prints more than 3 lines; no completion; a ppm install without --by
   sed -i.bak 's/^description: "\(.*\)"$/description: \1/' "$d/package.yml"
-  sed -i.bak '/^#DEMO_STALE_DAYS=/d' "$d/home/.config/anfs/tools/demo/demo.env"
+  sed -i.bak '/^#ANFS_DEMO_STALE_DAYS=/d' "$d/home/.config/anfs/tools/demo/demo.env"
   sed -i.bak 's/^anfs_complete demo$//' "$d/home/.config/sh/20-tools/demo.sh"
   sed -i.bak 's/^cli_dispatch "\$@"$/case "${1:-}" in zz*) echo "Error: no"; seq 5; exit 64 ;; esac\ncli_dispatch "$@"/' "$b"
   printf '_fetch() {\n  ppm install -y anfs/jq || anfs_die "ppm install anfs/jq failed"\n}\n' >> "$b"

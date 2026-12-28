@@ -27,6 +27,8 @@ setup() {
     XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run"
   export ANFS_LOG=off ANFS_EVENT_LOG=off ANFS_LIB="$LIB" _ANFS_SVC_UNLOAD_WAIT=0 STUB="$T/stub"
   mkdir -p "$HOME/.config/anfs" "$STUB" "$T/bin" "$T/run"
+  # the machine's list, empty: the suite leaves no tool's own (setup_suite), and ppm wants one
+  printf 'organizations: {}\n' > "$HOME/.config/anfs/machine.yml"
   local t
   for t in launchctl systemctl podman tart tailscale brew; do
     printf '#!/bin/sh\necho "%s $*" >> "$STUB/calls.log"\n' "$t" > "$T/bin/$t"

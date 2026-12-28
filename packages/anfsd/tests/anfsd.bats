@@ -185,7 +185,7 @@ JSON
 
 @test "anfsd.env names the settings anfsd and anfs bus read" {
   local f="$REPO/packages/anfsd/home/.config/anfs/tools/anfsd/anfsd.env"
-  [ "$(sed -nE 's/^#?(ANFSD_[A-Z_]+)=.*/\1/p' "$f" | sort | tr '\n' ' ')" = \
+  [ "$(sed -nE 's/^#?(ANFS_ANFSD_[A-Z_]+)=.*/\1/p' "$f" | sort | tr '\n' ' ')" = \
     "ANFS_ANFSD_AGM ANFS_ANFSD_BIN ANFS_ANFSD_BREAKER ANFS_ANFSD_CLAUDE_BARE ANFS_ANFSD_DAILY_USD ANFS_ANFSD_DUP_WINDOW ANFS_ANFSD_HOOKS_PORT ANFS_ANFSD_MAX_RUNS ANFS_ANFSD_PODMAN ANFS_ANFSD_RPC ANFS_ANFSD_RPC_MAX ANFS_ANFSD_RPC_PORT ANFS_ANFSD_RUN_EVENTS_MAX ANFS_ANFSD_RUN_UNITS ANFS_ANFSD_SCHEDULE ANFS_ANFSD_SHIP_BURST ANFS_ANFSD_SHIP_RATE ANFS_ANFSD_STAGING_MAX_BYTES ANFS_ANFSD_STREAM_MAX_AGE ANFS_ANFSD_STREAM_MAX_BYTES " ]
 }
 

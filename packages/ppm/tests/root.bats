@@ -34,11 +34,11 @@ setup() {
   ROOT="$HOME/.local/share/anfs/extensions"
   # tool: a command, its library, its shipped settings, a shell snippet
   pkg tool 'version: 1.0.0
-links: [.local/lib/tool/]'
+links: [.local/lib/anfs/tools/tool/]'
   put tool .local/bin/tool '#!/bin/sh
 echo tool'
   chmod +x "$SRC/packages/tool/home/.local/bin/tool"
-  put tool .local/lib/tool/tool.sh 'tool_lib=1'
+  put tool .local/lib/anfs/tools/tool/tool.sh 'tool_lib=1'
   put tool .config/anfs/tools/tool/tool.env '# tool settings
 TOOL_GREETING=hello'
   put tool .config/sh/20-tools/tool.sh 'export TOOL_LOADED=1'
@@ -70,7 +70,7 @@ has_brew() { [ -x /opt/homebrew/bin/brew ] || [ -x /home/linuxbrew/.linuxbrew/bi
   before=$(home_files)
   run ppm install t/tool
   [ "$status" -eq 0 ]
-  [ -L "$ROOT/.local/bin/tool" ] && [ -L "$ROOT/.local/lib/tool" ] && [ -L "$ROOT/.config/anfs/tools/tool/tool.env" ]
+  [ -L "$ROOT/.local/bin/tool" ] && [ -L "$ROOT/.local/lib/anfs/tools/tool" ] && [ -L "$ROOT/.config/anfs/tools/tool/tool.env" ]
   [ -f "$ROOT/.local/state/anfs/tools/ppm/installed/t/tool.yml" ]
   not test -e "$HOME/.local/bin/tool"
   not test -e "$HOME/.local/state/anfs/tools/ppm"
@@ -109,7 +109,7 @@ has_brew() { [ -x /opt/homebrew/bin/brew ] || [ -x /home/linuxbrew/.linuxbrew/bi
     ppm_homes; echo "state $ANFS_PPM_STATE_HOME"'
   [ "$status" -eq 0 ]
   [[ "$output" == *"bin $ROOT/.local/bin/tool"* ]]
-  [[ "$output" == *"lib $ROOT/.local/lib/tool"* ]]
+  [[ "$output" == *"lib $ROOT/.local/lib/anfs/tools/tool"* ]]
   [[ "$output" == *"greeting hello"* ]]
   [[ "$output" == *"installed in the root"* ]]
   [[ "$output" == *"state $ROOT/.local/state/anfs/tools/ppm"* ]]

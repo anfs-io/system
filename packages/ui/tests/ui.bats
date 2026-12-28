@@ -35,7 +35,7 @@ echo "bundle $* BUNDLE_PATH=$BUNDLE_PATH BUNDLE_FROZEN=$BUNDLE_FROZEN" >> "$STUB
 case "$1" in
   check) [ -f "$STUB/bundled" ] ;;
   install) mkdir -p "$BUNDLE_PATH" && touch "$STUB/bundled" ;;
-  exec) env | grep -E '^(ANFS_UI_|RACK_ENV|HOST|PORT)' | sort > "$STUB/serve.env" ;;
+  exec) env | grep -E '^(_?ANFS_UI_|RACK_ENV|HOST|PORT)' | sort > "$STUB/serve.env" ;;
 esac
 SH
   # ppm list --meta <key> --json, from the fixtures (none: [])
