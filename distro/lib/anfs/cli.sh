@@ -18,7 +18,7 @@
 # DECLARING
 #   cli_cmd <name> "<summary>" [--alias <name>]... [--opt "<spec>"]... [--arg "<spec>"]... [--passthrough] [--asks]
 #           [--grant read [--grant-write-if <option>] | --grant terminal] [--stable] [--writes-source]
-#           [--changes]
+#           [--changes] [--space ["<KIND>: <help>"]] [--organization ["<KIND>: <help>"]]
 #           [--result text|messages|records]
 #           [--table "<HEADER:key>..."] [--detail "<key[shape][:Label]>..." [--detail-json array|records]]
 #   cli_group <name> "<summary>"       a command that only holds sub-commands
@@ -55,6 +55,17 @@
 #                                      records): it takes -n --dry-run, the plan, and changes
 #                                      nothing then (core AGENTS.md, "Every change to the machine
 #                                      is shown and reversible"; `anfs tool validate`'s dry-run row)
+#   --space ["<KIND>: <help>"]         the command acts in a space, the active space (scope.sh's
+#                                      anfs_active_space: the command line, ANFS_SPACE, the
+#                                      directory): it takes the shared --space SPACE, a space path
+#                                      or a space id (a bare name from the directory), and its value
+#                                      reaches the resolver (_ANFS_SPACE_OPT) as the command line's.
+#                                      A command whose list has a space key takes it as its filter
+#                                      flag instead. "<KIND>: <help>" replaces the option's words
+#   --organization ["<KIND>: <help>"]  the command acts in an organisation (anfs_active_org): the
+#                                      shared --organization ORG, else the active space's first
+#                                      segment (_ANFS_ORG_OPT). `anfs tool validate`'s space row:
+#                                      a command that resolves a space declares one of the two
 #   --asks                             under -i the command asks for what it needs itself
 #                                      (anfs setup: declared questions, anfs_prompt); cli.sh
 #                                      only checks the terminal (77) and -y (64)
@@ -139,6 +150,9 @@
 #   __tables                 each --table command's name and its declaration, a NUL after each
 #   __commits                each --writes-source command's name, a NUL after each
 #   __changes                each --changes command's name, a NUL after each
+#   __spaces                 each command's name, its function and what it declares of --space
+#                            and --organization (space, organization, both space-separated, or a
+#                            list's space key: filter), tab-separated, a NUL after each
 #   __grammar                each command's name, full words, declared aliases and grant,
 #                            --changes, --passthrough and CLI_NOUN, US-separated, a NUL after
 #                            each (anfs tool validate's grammar row)
@@ -290,6 +304,9 @@ declare -gA CLI_STABLE=()
 declare -gA CLI_WRITES_SOURCE=()
 # name -> 1 when the command changes the machine (cli_cmd --changes): it takes -n, the plan
 declare -gA CLI_CHANGES=()
+# name -> what it declares of the shared options (cli_cmd --space, --organization): "space",
+# "organization" or both, space-separated
+declare -gA CLI_SPACE_DECL=()
 # name -> its arguments' help ("spec<US>help" lines) and its examples (one per line)
 declare -gA CLI_ARGHELP=() CLI_EXAMPLES=()
 # Whether this help is the long one (--help, help <command>)
@@ -393,6 +410,7 @@ _cli_verbs_short() {
 
 cli_cmd() {
   local name summary="${2:-}" parent="" a tok left short long kind table="" detail="" djson="" grant=""
+  local -a spaceopts=()
   _cli_implicit "$1"; name="$REPLY"
   shift
   [[ $# -eq 0 ]] || shift
@@ -453,6 +471,19 @@ cli_cmd() {
       --stable) CLI_STABLE[$name]=1; shift ;;
       --writes-source) CLI_WRITES_SOURCE[$name]=1; shift ;;
       --changes) CLI_CHANGES[$name]=1; shift ;;
+      --space|--organization)
+        a="${1#--}" tok=""
+        if [[ "${2:-}" =~ ^[A-Za-z][A-Za-z0-9_-]*(\.\.\.)?:\  ]]; then tok="$2"; shift; fi
+        shift
+        CLI_SPACE_DECL[$name]+="${CLI_SPACE_DECL[$name]:+ }$a"
+        if [[ -z "$tok" ]]; then
+          case "$a" in
+            space) tok="space: The space, a path or a space id (default: ANFS_SPACE, else the current directory's)" ;;
+            *) tok="organization: The organisation (default: the active space's)" ;;
+          esac
+        fi
+        spaceopts+=("--$a ${tok%%: *}: ${tok#*: }")
+        ;;
       --table) table="${2:?cli_cmd $name: --table needs its columns}"; shift 2 ;;
       --detail) detail="${2:?cli_cmd $name: --detail needs its keys}"; shift 2 ;;
       --detail-json) djson="${2:-}"; shift 2 ;;
@@ -460,6 +491,14 @@ cli_cmd() {
     esac
   done
   _cli_verb_grant "$name" "$grant"
+  # the shared --space and --organization: an option each, but a list's space key is its filter flag
+  for a in "${spaceopts[@]}"; do
+    [[ "$a" == "--space "* && " ${table//:/ } " == *" space "* ]] && continue
+    long="${a%% *}" tok="${a#* }"
+    kind="${tok%%: *}"
+    if [[ "$kind" == ?*... ]]; then kind="${kind%...}"; CLI_OPT_MANY[$name$_CLI_US$long]=1; fi
+    CLI_OPTSPEC[$name]+="$_CLI_US$long$_CLI_US$kind$_CLI_US${tok#*: }"$'\n'
+  done
   [[ -z "$table" ]] || _cli_table_declare "$name" "$table"
   [[ -z "$detail" ]] || anfs_detail_declare "$name" "$detail" "$djson"
   if [[ -n "${CLI_WRITES_SOURCE[$name]:-}" ]]; then
@@ -1342,6 +1381,8 @@ cli_run() {
   # the running command, while it runs: its own usage line is what cli_usage_err prints
   CLI_COMMAND="$name"
   _cli_parse "$name" "$@"
+  local sopt="${_ANFS_SPACE_OPT:-}" oopt="${_ANFS_ORG_OPT:-}"
+  _cli_space_opts "$name"
   # run as the line's own command (a test's), one that writes into a source ends as cli_dispatch's
   # does; run by another command, what it wrote is the caller's, committed at the caller's end
   local ends=false
@@ -1349,12 +1390,22 @@ cli_run() {
   "cmd_${name//[ -]/_}" "${CLI_POS[@]}"
   rc=$?
   ! $ends || _cli_commit_end "$rc" || rc=$?
-  CLI_COMMAND="$caller"
+  CLI_COMMAND="$caller" _ANFS_SPACE_OPT="$sopt" _ANFS_ORG_OPT="$oopt"
   eval "${saved/#declare -A/declare -gA}"
   eval "${savedf/#declare -A/declare -gA}"
   CLI_POS=("${pos[@]}") CLI_PATTERNS=("${pats[@]}") CLI_SORT="$sort" CLI_COLUMNS="$columns"
   CLI_LIMIT="$limit" CLI_AFTER="$after" CLI_OFFSET="$offset"
   return "$rc"
+}
+
+# The shared --space and --organization's values, for the resolver (scope.sh): the command line's
+# (_ANFS_SPACE_OPT, _ANFS_ORG_OPT), "" when the command declares neither or was given none. Not
+# exported: a tool this one runs has its own command line
+_cli_space_opts() {
+  _ANFS_SPACE_OPT="" _ANFS_ORG_OPT=""
+  case " ${CLI_SPACE_DECL[$1]:-} " in *" space "*) _ANFS_SPACE_OPT="${CLI_OPT[space]:-}" ;; esac
+  case " ${CLI_SPACE_DECL[$1]:-} " in *" organization "*) _ANFS_ORG_OPT="${CLI_OPT[organization]:-}" ;; esac
+  return 0
 }
 
 # A command declared --writes-source: --commit and --no-commit are one or the other
@@ -1467,6 +1518,16 @@ cli_dispatch() {
     done
     return 0
   fi
+  if [[ "${1:-}" == __spaces ]]; then
+    local t d
+    for t in "${CLI_NAMES[@]}"; do
+      [[ "${CLI_KIND[$t]}" == cmd ]] || continue
+      d="${CLI_SPACE_DECL[$t]:-}"
+      [[ " ${CLI_TABLE_KEYS[$t]:-} " != *" space "* ]] || d+="${d:+ }filter"
+      printf '%s\t%s\t%s\0' "$t" "cmd_${t//[ -]/_}" "$d"
+    done
+    return 0
+  fi
   if [[ "${1:-}" == __changes ]]; then
     local t
     for t in "${CLI_NAMES[@]}"; do
@@ -1537,6 +1598,7 @@ cli_dispatch() {
     # exported, a tool this one runs has its own line
     _ANFS_DRY_RUN=false
     ! ${CLI_OPT[dry-run]:-false} || _ANFS_DRY_RUN=true
+    _cli_space_opts "$CLI_COMMAND"
     # A tool's own step between the line being read and the command running (ppm turns the
     # options into the variables its helpers read)
     ! declare -F cli_before_command >/dev/null || cli_before_command

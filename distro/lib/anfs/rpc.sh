@@ -36,6 +36,14 @@ ANFS_RPC_PLIST="$HOME/Library/LaunchAgents/$ANFS_RPC_LABEL.plist"
 ANFS_RPC_UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 ANFS_RPC_UNITS="anfs-rpc.socket anfs-rpc@.service anfs-rpc-write.socket anfs-rpc-write@.service"
 
+# A method runs in no space (anfs-0zvi6 Q12): `anfs rpc` clears ANFS_SPACE and runs from /, so the
+# active space (scope.sh) is none unless the method's params name one (its space param, the
+# command's --space); never the directory or the environment anfsd or the socket started in
+anfs_rpc_no_space() {
+  unset ANFS_SPACE
+  builtin cd / 2>/dev/null || true
+}
+
 # Whether anfsd serves the API (anfs/anfsd installed: its marker)
 anfs_rpc_resident() { [[ -f "$_ANFS_RPC_DIR/resident" ]]; }
 

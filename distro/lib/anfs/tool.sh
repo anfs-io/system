@@ -759,6 +759,14 @@ _tc_static() {
     inside && /anfs_result/ && !/^[[:space:]]*#/ { print fn "=" FILENAME ":" FNR; n++ }
     inside && /^}/ { inside = 0 }
     n >= 9 { exit }' "${blind[@]}" 2>/dev/null | sed -E "s|=$pkg/home/|=|" | tr '\n' ' ')
+  # space (anfs-0zvi6 Q13 b): the cmd_ functions that resolve a space or an organisation
+  # themselves (scope.sh's anfs_active_space, anfs_active_org); the dynamic half checks that each
+  # one's command declares the shared --space or --organization (cli.sh)
+  _TC_SPACE_FNS=$(awk '
+    /^[[:space:]]*(function[[:space:]]+)?cmd_[A-Za-z0-9_]*[[:space:]]*\(\)/ {
+      inside = 1; fn = $0; sub(/^[[:space:]]*(function[[:space:]]+)?/, "", fn); sub(/[[:space:]]*\(.*/, "", fn) }
+    inside && /(^|[^A-Za-z0-9_])anfs_active_(space|org)([^A-Za-z0-9_]|$)/ && !/^[[:space:]]*#/ { print fn }
+    inside && /^}/ { inside = 0 }' "${blind[@]}" 2>/dev/null | sort -u | tr '\n' ' ')
   # a tool that records who asked takes --by: the dynamic half checks the commands. Recording is
   # using claims (record.sh's by: functions, its claim word check, resource.sh's install record,
   # or a --by of its own), not sourcing record.sh: a tool may take only its run lock or atomic
@@ -977,6 +985,7 @@ _tc_dynamic() {
   fi
   _tc_commit "$t" "$id" "$bin"
   _tc_dry_run "$t" "$id" "$bin"
+  _tc_space "$t" "$id" "$bin"
   _tc_detail "$t" "$id" "$bin"
   _tc_kinds "$t" "$id" "$bin"
   if [[ ${#_TC_COLOR[@]} -gt 0 ]]; then
@@ -1173,6 +1182,35 @@ _tc_dry_run() {
     _tc_row "$t" dry-run ok "-n on $(_tc_some "${decl[@]}")"
   else
     _tc_row "$t" dry-run skip "changes nothing on the machine (no --changes)"
+  fi
+}
+
+# space (anfs-0zvi6 Q13 b): a command that resolves a space (its cmd_ function calls scope.sh's
+# anfs_active_space or anfs_active_org) declares the shared --space or --organization (cli_cmd
+# --space, --organization; a list's space key is its filter flag): the static half's
+# _TC_SPACE_FNS against the tool's __spaces. fail: one that does not; ok: the ones that do; skip:
+# none resolves a space itself.
+# Usage: _tc_space <tool> <id> <bin>
+_tc_space() {
+  local t="$1" id="$2" bin="$3" name fn decl
+  local -a ok=() bad=()
+  local -A of=() dec=()
+  [[ -n "${_TC_SPACE_FNS// /}" ]] || { _tc_row "$t" space skip "resolves no space itself (no anfs_active_space)"; return 0; }
+  _tc_run "$bin" __spaces
+  while IFS=$'\t' read -r -d '' name fn decl; do
+    [[ -n "$name" ]] || continue
+    of[$fn]="$name" dec[$fn]="$decl"
+  done < "$_TC_T/out"
+  for fn in $_TC_SPACE_FNS; do
+    [[ -n "${of[$fn]:-}" ]] || continue
+    if [[ -n "${dec[$fn]:-}" ]]; then ok+=("${of[$fn]}"); else bad+=("${of[$fn]}"); fi
+  done
+  if (( ${#bad[@]} )); then
+    _tc_row "$t" space fail "resolves a space, declares no --space or --organization: $(_tc_some "${bad[@]}")"
+  elif (( ${#ok[@]} )); then
+    _tc_row "$t" space ok "--space or --organization on $(_tc_some "${ok[@]}")"
+  else
+    _tc_row "$t" space skip "resolves a space only outside its commands"
   fi
 }
 

@@ -34,8 +34,9 @@
 # string holds DEL, a C1 control or bytes that are not UTF-8: such an event is refused, a warning.
 # The reader takes any layer's events (io.cnfs.*, /cnfs/spaces/<id>/...; data any JSON object).
 #
-# THE SPACE: --machine; --at DIR (the nearest space.yml at or above DIR); else ANFS_SPACE (a space
-# path, anfs-dev or cnfs/apps); else the nearest space.yml at or above the current directory; else
+# THE SPACE: --machine; --at DIR (the nearest space.yml at or above DIR); else the active space
+# (scope.sh's anfs_active_space: ANFS_SPACE, a space path or id, then the directory: a job's
+# worktree its job's space, the nearest space.yml, an organisation's folder its root space); else
 # the machine scope. A space with no id goes to the machine scope, with a warning.
 # THE ACTOR: ANFS_ACTOR (when it is <kind>[:<name>]: else a warning, and the detection); else
 # the first harness whose package's meta.actor variable is set (actors.sh: <kind>[:<8 of its
@@ -446,15 +447,24 @@ _anfs_event_log() {
   # The space
   if ! $machine; then
     local found=false
-    if [[ -n "$at" ]]; then anfs_event_space_at "$at" && found=true
-    elif [[ -n "${ANFS_SPACE:-}" ]]; then
-      if anfs_event_space_named "$ANFS_SPACE"; then found=true
-      else _anfs_ev_warn "ANFS_SPACE=$ANFS_SPACE names no space: the event goes to the machine scope"
-      fi
-    else anfs_event_space_at "$PWD" && found=true
+    if [[ -n "$at" ]]; then
+      anfs_event_space_at "$at" && found=true
+      spath="$_ANFS_EV_SPATH" sid="$_ANFS_EV_SID"
+    else
+      # the active space (scope.sh's anfs_active_space): ANFS_SPACE, else the directory; never a
+      # command's --space (a list's may name many), never a line on stderr
+      local arc=0
+      declare -F anfs_active_space >/dev/null || source "${_ANFS_LIB_DIR:-${BASH_SOURCE[0]%/*}}/scope.sh"
+      _ANFS_SPACE_OPT="" anfs_active_space --quiet || arc=$?
+      case "$arc" in
+        0) found=true spath="$_ANFS_ACTIVE_SPACE" sid="$_ANFS_ACTIVE_SID"
+           [[ -n "$_ANFS_ACTIVE_DIR" ]] || ANFS_EV_SFILE="" ;;
+        2) _anfs_ev_warn "ANFS_SPACE=$ANFS_SPACE names no space: the event goes to the machine scope" ;;
+        # a space.yml in no space's tree still says its id
+        *) if anfs_event_space_at "$PWD"; then found=true spath="$_ANFS_EV_SPATH" sid="$_ANFS_EV_SID"; fi ;;
+      esac
     fi
     if $found; then
-      spath="$_ANFS_EV_SPATH" sid="$_ANFS_EV_SID"
       if [[ -n "$spath" ]]; then _anfs_ev_text_ok "$spath" spacepath || return 1; fi
       [[ -n "$sid" ]] || _anfs_ev_warn "the space ${spath:-at $(anfs_display "${ANFS_EV_SFILE%/*}")} has no id (wsm id create ${spath:-<space>}): the event goes to the machine scope"
     fi

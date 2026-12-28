@@ -3040,6 +3040,7 @@ cmd_rpc() {
   [[ "$RPC_TIMEOUT" =~ ^[0-9]+$ ]] || cli_usage_err "ANFS_RPC_TIMEOUT is seconds"
   command -v yq >/dev/null 2>&1 || { echo "anfs: yq is required" >&2; exit 69; }
   export ANFS_RPC=1
+  ! declare -F anfs_rpc_no_space >/dev/null || anfs_rpc_no_space
   RPC_TMP=$(mktemp -d "${TMPDIR:-/tmp}/anfs-rpc.XXXXXX")
   local line first=true token
   while IFS= read -r line || [[ -n "$line" ]]; do
