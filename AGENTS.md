@@ -33,6 +33,20 @@ This holds for runtime (anfsd) too, and for core's code, comments, messages, tes
   dependency its layer may not use fails; a dependency with no layer, or an extension of nothing
   of its own layer's, warns. `packages/ppm/tests/validate.bats` (with `ANFS_TEST_EXTENSIONS` and
   `ANFS_TEST_ANFS` set to those checkouts) holds every shipped package to it.
+- **Own, wrap or plug** (anfs-t11yo, the person, 2026-12-28; the tests, the shapes and the table
+  of what stands today: [docs/architecture/own-wrap-plug.md](docs/architecture/own-wrap-plug.md)).
+  anfs **owns** its contracts and what it is for, **wraps** one engine chosen on purpose, **plugs**
+  a contract one tool fronts with an adapter package per engine, prefers **plug by protocol** (an
+  open standard, no adapter) wherever one exists, and meets a foreign bus with a **bridge**. Plug
+  only when a second implementation is real (named) and the engines differ in code, not settings.
+  A contract is written with its first adapter and settled with the second (a conformance suite, a
+  fake); the union with capabilities, never the intersection; consumers ask the fronting tool,
+  never an adapter. One declaration, `meta.<tool>.<contract>` (`name`, `wraps`, `speaks`,
+  `priority`); the adapter an executable at `~/.local/lib/anfs/tools/<tool>/<contract>/<package>`
+  (`ANFS_LIB_HOME`), `--json`, exit 69 for a verb it lacks. A wrap keeps a seam, made at the next
+  touch. Agents and tools hold no bus client: they log events, anfsd ships them. "Backend" is
+  always scoped (secrets backend, task backend). Today's `<tool>.d`, `meta.harness` and vsm's
+  sourced backends are debts its follow-ups move.
 
 ## One tool keeps each kind
 

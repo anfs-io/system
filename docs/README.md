@@ -24,6 +24,9 @@ why something works the way it does.
 - [How the parts talk](architecture/communication.md): the few ways the tools, anfsd, the
   dashboard and your agents pass word to each other, one name for each, and one flow from start
   to finish.
+- [What anfs owns, wraps and plugs](architecture/own-wrap-plug.md): whether you can bring your
+  own password manager, agent, bus or container engine, and how anfs meets each piece of software
+  it stands on.
 - [Security](architecture/security.md): what your AI agents may and may not do on your machines,
   how far each safeguard holds, and what is not protected yet.
 
