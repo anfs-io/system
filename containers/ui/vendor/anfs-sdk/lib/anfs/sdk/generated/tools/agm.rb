@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.52.0-dev.2) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.52.0-dev.3) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 module Anfs
@@ -10,7 +10,7 @@ module Anfs
       #
       # The tool agm (anfs/agm). agm: 1 method, the groups harness, session, coordinator, mcp, guard,
       # skip, hook, section, config, git, dispatch, route, message, job, worktree, sandbox,
-      # interaction, validate.
+      # interaction, installation.
       class Agm < ::Anfs::SDK::Tool
         # The agm harness commands
         def harness
@@ -97,9 +97,9 @@ module Anfs
           @interaction ||= Interaction.new(@client)
         end
 
-        # The agm validate commands
-        def validate
-          @validate ||= Validate.new(@client)
+        # The agm installation commands
+        def installation
+          @installation ||= Installation.new(@client)
         end
 
         # Give each harness its instructions, skills and MCP servers
@@ -109,12 +109,12 @@ module Anfs
         # file of yours there is left, said), the skills (psm apply: the user scope;
         # wsm skill install: each installed space's), the spaces' MCP servers (wsm mcp
         # sync, to each harness's adapter) and each adapter's hooks. -n says what it
-        # would do (agm validate installed's rows)
+        # would do (agm installation validate's rows)
         #
         # Method agm.apply (agm apply). Grant: write. Package: anfs/agm.
         # Experimental: it may change or go in any release.
         #
-        # @param dry_run [Boolean] Say what would be done (agm validate installed)
+        # @param dry_run [Boolean] Say what would be done (agm installation validate)
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
         # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -690,7 +690,7 @@ module Anfs
           # in, one a turn), blocked the waiting hook, ended the stop hook, each from its
           # directory; a session's end ends what it left running. One a machine: agm's
           # own service keeps it running (io.anfs.agm-watch, anfs-agm-watch.service:
-          # agm validate installed); a second is refused (75). Runs until the host's
+          # agm installation validate); a second is refused (75). Runs until the host's
           # connection ends
           #
           # Method agm.session.watch (agm session watch). Grant: write. Package: anfs/agm.
@@ -905,7 +905,7 @@ module Anfs
           # SERVER SPACE KIND (stdio: a command; http: a url, its headers from a
           # command). An entry that is neither is warned about and left out. wsm hands
           # them to each harness's adapter at wsm install and wsm mcp apply; what each
-          # harness has is agm validate installed's. SPEC: as wsm ls takes one
+          # harness has is agm installation validate's. SPEC: as wsm ls takes one
           #
           # Method agm.mcp.list (agm mcp list; aliases: ls). Grant: read. Package: anfs/agm.
           # Experimental: it may change or go in any release.
@@ -1457,7 +1457,7 @@ module Anfs
           end
         end
 
-        # agm config: 4 methods
+        # agm config: 5 methods
         class Config < ::Anfs::SDK::Tool
           # The result of agm.config.list: a row with the fields file (String, nil), from (String, nil), name
           # (String, nil), tool (String, nil), value (String, nil).
@@ -1467,6 +1467,21 @@ module Anfs
             name: nil,
             tool: nil,
             value: nil
+          )
+
+          # The result of agm.config.validate: a row with the fields detail (String, nil), field (String, nil),
+          # file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status (String,
+          # nil), thing (String, nil), tool (String, nil).
+          ValidateResult = ::Anfs::SDK::Result.define(
+            detail: nil,
+            field: nil,
+            file: nil,
+            fix: nil,
+            line: nil,
+            rule: nil,
+            status: nil,
+            thing: nil,
+            tool: nil
           )
 
           # Every setting: its value and where it is from
@@ -1601,6 +1616,84 @@ module Anfs
               "setting" => setting
             }
             _call("agm.config.remove", params, &)
+          end
+
+          # Its settings: each one declared; what the environment overrides
+          #
+          # Its settings: a name its local file or the environment sets that it does
+          # not declare (a typo, a setting gone), and a setting the environment
+          # overrides. Never a value.
+          #
+          # Method agm.config.validate (agm config validate). Grant: read. Package: anfs/agm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param all [Boolean] Every row, the ok ones too
+          # @param strict [Boolean] A warning fails too (exit 1)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param thing [String, Array<String>] Only the rows whose thing matches: globs (--thing=GLOBS)
+          # @param rule [String, Array<String>] Only the rows whose rule matches: globs (--rule=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
+          # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
+          # @param line [String, Array<String>] Only the rows whose line matches: globs (--line=GLOBS)
+          # @param field [String, Array<String>] Only the rows whose field matches: globs (--field=GLOBS)
+          # @param fix [String, Array<String>] Only the rows whose fix matches: globs (--fix=GLOBS)
+          # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, total, offset, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
+          # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+          #   argument [pattern...])
+          # @return [Array<ValidateResult>, Anfs::SDK::Page] a row each: the fields are ValidateResult's; given
+          # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def validate(
+            all: nil,
+            strict: nil,
+            yes: nil,
+            thing: nil,
+            rule: nil,
+            status: nil,
+            detail: nil,
+            file: nil,
+            line: nil,
+            field: nil,
+            fix: nil,
+            tool: nil,
+            sort: nil,
+            columns: nil,
+            limit: nil,
+            after: nil,
+            offset: nil,
+            pattern: nil,
+            &
+          )
+            params = {
+              "all" => all,
+              "strict" => strict,
+              "yes" => yes,
+              "thing" => thing,
+              "rule" => rule,
+              "status" => status,
+              "detail" => detail,
+              "file" => file,
+              "line" => line,
+              "field" => field,
+              "fix" => fix,
+              "tool" => tool,
+              "sort" => sort,
+              "columns" => columns,
+              "limit" => limit,
+              "after" => after,
+              "offset" => offset,
+              "pattern" => pattern
+            }
+            _call("agm.config.validate", params, &)
           end
         end
 
@@ -3299,27 +3392,12 @@ module Anfs
           end
         end
 
-        # agm validate: 2 methods
-        class Validate < ::Anfs::SDK::Tool
-          # The result of agm.validate.config: a row with the fields detail (String, nil), field (String, nil),
-          # file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status (String,
-          # nil), thing (String, nil), tool (String, nil).
-          ConfigResult = ::Anfs::SDK::Result.define(
-            detail: nil,
-            field: nil,
-            file: nil,
-            fix: nil,
-            line: nil,
-            rule: nil,
-            status: nil,
-            thing: nil,
-            tool: nil
-          )
-
-          # The result of agm.validate.installed: a row with the fields detail (String, nil), field (String,
+        # agm installation: 1 method
+        class Installation < ::Anfs::SDK::Tool
+          # The result of agm.installation.validate: a row with the fields detail (String, nil), field (String,
           # nil), file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status
           # (String, nil), thing (String, nil), tool (String, nil).
-          InstalledResult = ::Anfs::SDK::Result.define(
+          ValidateResult = ::Anfs::SDK::Result.define(
             detail: nil,
             field: nil,
             file: nil,
@@ -3330,91 +3408,13 @@ module Anfs
             thing: nil,
             tool: nil
           )
-
-          # Its settings: each one declared; what the environment overrides
-          #
-          # Its settings: a name its local file or the environment sets that it does
-          # not declare (a typo, a setting gone), and a setting the environment
-          # overrides. Never a value.
-          #
-          # Method agm.validate.config (agm validate config). Grant: read. Package: anfs/agm.
-          # Experimental: it may change or go in any release.
-          #
-          # @param all [Boolean] Every row, the ok ones too
-          # @param strict [Boolean] A warning fails too (exit 1)
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param thing [String, Array<String>] Only the rows whose thing matches: globs (--thing=GLOBS)
-          # @param rule [String, Array<String>] Only the rows whose rule matches: globs (--rule=GLOBS)
-          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
-          # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
-          # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
-          # @param line [String, Array<String>] Only the rows whose line matches: globs (--line=GLOBS)
-          # @param field [String, Array<String>] Only the rows whose field matches: globs (--field=GLOBS)
-          # @param fix [String, Array<String>] Only the rows whose fix matches: globs (--fix=GLOBS)
-          # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
-          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
-          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
-          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
-          #   result is then {rows, total, offset, next_cursor}
-          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
-          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
-          #   not with after)
-          # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
-          #   argument [pattern...])
-          # @return [Array<ConfigResult>, Anfs::SDK::Page] a row each: the fields are ConfigResult's; given
-          # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def config(
-            all: nil,
-            strict: nil,
-            yes: nil,
-            thing: nil,
-            rule: nil,
-            status: nil,
-            detail: nil,
-            file: nil,
-            line: nil,
-            field: nil,
-            fix: nil,
-            tool: nil,
-            sort: nil,
-            columns: nil,
-            limit: nil,
-            after: nil,
-            offset: nil,
-            pattern: nil,
-            &
-          )
-            params = {
-              "all" => all,
-              "strict" => strict,
-              "yes" => yes,
-              "thing" => thing,
-              "rule" => rule,
-              "status" => status,
-              "detail" => detail,
-              "file" => file,
-              "line" => line,
-              "field" => field,
-              "fix" => fix,
-              "tool" => tool,
-              "sort" => sort,
-              "columns" => columns,
-              "limit" => limit,
-              "after" => after,
-              "offset" => offset,
-              "pattern" => pattern
-            }
-            _call("agm.validate.config", params, &)
-          end
 
           # What it put on this machine, against its records
           #
           # What it put on this machine (links, files, records), against what it
           # recorded, read-only: those of the names given, or all.
           #
-          # Method agm.validate.installed (agm validate installed). Grant: read. Package: anfs/agm.
+          # Method agm.installation.validate (agm installation validate). Grant: read. Package: anfs/agm.
           # Experimental: it may change or go in any release.
           #
           # @param all [Boolean] Every row, the ok ones too
@@ -3437,11 +3437,11 @@ module Anfs
           # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
           #   not with after)
           # @param name [String, Numeric, Array<String, Numeric>] (the argument [name...])
-          # @return [Array<InstalledResult>, Anfs::SDK::Page] a row each: the fields are InstalledResult's;
-          # given limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
+          # @return [Array<ValidateResult>, Anfs::SDK::Page] a row each: the fields are ValidateResult's; given
+          # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
-          def installed(
+          def validate(
             all: nil,
             strict: nil,
             yes: nil,
@@ -3482,7 +3482,7 @@ module Anfs
               "offset" => offset,
               "name" => name
             }
-            _call("agm.validate.installed", params, &)
+            _call("agm.installation.validate", params, &)
           end
         end
       end

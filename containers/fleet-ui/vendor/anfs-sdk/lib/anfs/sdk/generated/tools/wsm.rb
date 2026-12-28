@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.52.0-dev.2) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.52.0-dev.3) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 module Anfs
@@ -8,8 +8,8 @@ module Anfs
     module Tools
       # spaces: directories of your sources, linked into place with their repositories
       #
-      # The tool wsm (anfs/wsm). wsm: 2 methods, the groups space, section, file, repo, skill, mcp,
-      # id, event, policy, projection, config, git.
+      # The tool wsm (anfs/wsm). wsm: 1 method, the groups space, section, file, repo, skill, mcp, id,
+      # event, policy, projection, config, git, installation.
       class Wsm < ::Anfs::SDK::Tool
         # The wsm space commands
         def space
@@ -71,15 +71,10 @@ module Anfs
           @git ||= Git.new(@client)
         end
 
-        # The result of wsm.validate: a row with the fields description (String, nil), field (String, nil),
-        # level (String, nil), message (String, nil), space (String, nil).
-        ValidateResult = ::Anfs::SDK::Result.define(
-          description: nil,
-          field: nil,
-          level: nil,
-          message: nil,
-          space: nil
-        )
+        # The wsm installation commands
+        def installation
+          @installation ||= Installation.new(@client)
+        end
 
         # Rewrite space.yml from the old shape to the new
         #
@@ -136,78 +131,7 @@ module Anfs
           _call("wsm.migrate", params, &)
         end
 
-        # Check space.yml against its schema
-        #
-        # Check each space.yml SPEC names (none: the space at .) against its schema
-        # (~/.local/share/anfs/tools/wsm/space.schema.yml, with each installed package's block
-        # schema): a row per finding, naming the field,
-        # with the schema's description; ok when there is none. Errors are what wsm
-        # refuses or the schema does not allow; warnings, what is kept and read as none
-        # or not read at all. Each package's block is checked against its package's
-        # schema (package.yml meta: section:); a block whose package is not installed
-        # here is a warning, kept; the old shape is an error (wsm migrate). Two checks
-        # down the tree (anfs-r43pk): the guard's except names only the space's own
-        # repositories (another space's is an error: its own space.yml states it, wsm
-        # migrate moves it), and a policy (lib/anfs/policies: the guard's level,
-        # anfsd.approvals) a child space tightens only: a looser value than a space above
-        # states is a warning (not applied: the stricter stands, wsm policy ls), an
-        # error where its reader takes each space's own yet. Exit 1 on an error
-        #
-        # Method wsm.validate (wsm validate). Grant: read. Package: anfs/wsm.
-        # Experimental: it may change or go in any release.
-        #
-        # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @param space [String, Array<String>] Only the rows whose space matches: globs (--space=GLOBS)
-        # @param level [String, Array<String>] Only the rows whose level matches: globs (--level=GLOBS)
-        # @param field [String, Array<String>] Only the rows whose field matches: globs (--field=GLOBS)
-        # @param message [String, Array<String>] Only the rows whose message matches: globs (--message=GLOBS)
-        # @param description [String, Array<String>] Only the rows whose description matches: globs
-        #   (--description=GLOBS)
-        # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
-        # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
-        # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
-        #   result is then {rows, total, offset, next_cursor}
-        # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
-        # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
-        #   not with after)
-        # @param spec [String, Numeric] (the argument [spec])
-        # @return [Array<ValidateResult>, Anfs::SDK::Page] a row each: the fields are ValidateResult's; given
-        # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
-        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-        #   is then {"exit" => 0}
-        def validate(
-          yes: nil,
-          space: nil,
-          level: nil,
-          field: nil,
-          message: nil,
-          description: nil,
-          sort: nil,
-          columns: nil,
-          limit: nil,
-          after: nil,
-          offset: nil,
-          spec: nil,
-          &
-        )
-          params = {
-            "yes" => yes,
-            "space" => space,
-            "level" => level,
-            "field" => field,
-            "message" => message,
-            "description" => description,
-            "sort" => sort,
-            "columns" => columns,
-            "limit" => limit,
-            "after" => after,
-            "offset" => offset,
-            "spec" => spec
-          }
-          _call("wsm.validate", params, &)
-        end
-
-        # wsm space: 9 methods
+        # wsm space: 10 methods
         class Space < ::Anfs::SDK::Tool
           # The result of wsm.space.list: a row with the fields coordinator (String, nil), coordinator_holder
           # (Hash, nil), coordinator_kind (String, nil), dir (String, nil), file (String, nil), harness (String,
@@ -310,6 +234,16 @@ module Anfs
             state: nil,
             status: nil,
             version: nil
+          )
+
+          # The result of wsm.space.validate: a row with the fields description (String, nil), field (String,
+          # nil), level (String, nil), message (String, nil), space (String, nil).
+          ValidateResult = ::Anfs::SDK::Result.define(
+            description: nil,
+            field: nil,
+            level: nil,
+            message: nil,
+            space: nil
           )
 
           # The spaces at and below here: each one's state, and what fixes it
@@ -693,6 +627,77 @@ module Anfs
               "query" => query
             }
             _call("wsm.space.path", params, &)
+          end
+
+          # Check space.yml against its schema
+          #
+          # Check each space.yml SPEC names (none: the space at .) against its schema
+          # (~/.local/share/anfs/tools/wsm/space.schema.yml, with each installed package's block
+          # schema): a row per finding, naming the field,
+          # with the schema's description; ok when there is none. Errors are what wsm
+          # refuses or the schema does not allow; warnings, what is kept and read as none
+          # or not read at all. Each package's block is checked against its package's
+          # schema (package.yml meta: section:); a block whose package is not installed
+          # here is a warning, kept; the old shape is an error (wsm migrate). Two checks
+          # down the tree (anfs-r43pk): the guard's except names only the space's own
+          # repositories (another space's is an error: its own space.yml states it, wsm
+          # migrate moves it), and a policy (lib/anfs/policies: the guard's level,
+          # anfsd.approvals) a child space tightens only: a looser value than a space above
+          # states is a warning (not applied: the stricter stands, wsm policy ls), an
+          # error where its reader takes each space's own yet. Exit 1 on an error
+          #
+          # Method wsm.space.validate (wsm validate). Grant: read. Package: anfs/wsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param space [String, Array<String>] Only the rows whose space matches: globs (--space=GLOBS)
+          # @param level [String, Array<String>] Only the rows whose level matches: globs (--level=GLOBS)
+          # @param field [String, Array<String>] Only the rows whose field matches: globs (--field=GLOBS)
+          # @param message [String, Array<String>] Only the rows whose message matches: globs (--message=GLOBS)
+          # @param description [String, Array<String>] Only the rows whose description matches: globs
+          #   (--description=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, total, offset, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
+          # @param spec [String, Numeric] (the argument [spec])
+          # @return [Array<ValidateResult>, Anfs::SDK::Page] a row each: the fields are ValidateResult's; given
+          # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def validate(
+            yes: nil,
+            space: nil,
+            level: nil,
+            field: nil,
+            message: nil,
+            description: nil,
+            sort: nil,
+            columns: nil,
+            limit: nil,
+            after: nil,
+            offset: nil,
+            spec: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "space" => space,
+              "level" => level,
+              "field" => field,
+              "message" => message,
+              "description" => description,
+              "sort" => sort,
+              "columns" => columns,
+              "limit" => limit,
+              "after" => after,
+              "offset" => offset,
+              "spec" => spec
+            }
+            _call("wsm.space.validate", params, &)
           end
 
           # Move a space to another source, with its history
@@ -1856,7 +1861,7 @@ module Anfs
           end
         end
 
-        # wsm config: 4 methods
+        # wsm config: 5 methods
         class Config < ::Anfs::SDK::Tool
           # The result of wsm.config.list: a row with the fields file (String, nil), from (String, nil), name
           # (String, nil), tool (String, nil), value (String, nil).
@@ -1866,6 +1871,21 @@ module Anfs
             name: nil,
             tool: nil,
             value: nil
+          )
+
+          # The result of wsm.config.validate: a row with the fields detail (String, nil), field (String, nil),
+          # file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status (String,
+          # nil), thing (String, nil), tool (String, nil).
+          ValidateResult = ::Anfs::SDK::Result.define(
+            detail: nil,
+            field: nil,
+            file: nil,
+            fix: nil,
+            line: nil,
+            rule: nil,
+            status: nil,
+            thing: nil,
+            tool: nil
           )
 
           # Every setting: its value and where it is from
@@ -2000,6 +2020,84 @@ module Anfs
               "setting" => setting
             }
             _call("wsm.config.remove", params, &)
+          end
+
+          # Its settings: each one declared; what the environment overrides
+          #
+          # Its settings: a name its local file or the environment sets that it does
+          # not declare (a typo, a setting gone), and a setting the environment
+          # overrides. Never a value.
+          #
+          # Method wsm.config.validate (wsm config validate). Grant: read. Package: anfs/wsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param all [Boolean] Every row, the ok ones too
+          # @param strict [Boolean] A warning fails too (exit 1)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param thing [String, Array<String>] Only the rows whose thing matches: globs (--thing=GLOBS)
+          # @param rule [String, Array<String>] Only the rows whose rule matches: globs (--rule=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
+          # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
+          # @param line [String, Array<String>] Only the rows whose line matches: globs (--line=GLOBS)
+          # @param field [String, Array<String>] Only the rows whose field matches: globs (--field=GLOBS)
+          # @param fix [String, Array<String>] Only the rows whose fix matches: globs (--fix=GLOBS)
+          # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, total, offset, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
+          # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+          #   argument [pattern...])
+          # @return [Array<ValidateResult>, Anfs::SDK::Page] a row each: the fields are ValidateResult's; given
+          # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def validate(
+            all: nil,
+            strict: nil,
+            yes: nil,
+            thing: nil,
+            rule: nil,
+            status: nil,
+            detail: nil,
+            file: nil,
+            line: nil,
+            field: nil,
+            fix: nil,
+            tool: nil,
+            sort: nil,
+            columns: nil,
+            limit: nil,
+            after: nil,
+            offset: nil,
+            pattern: nil,
+            &
+          )
+            params = {
+              "all" => all,
+              "strict" => strict,
+              "yes" => yes,
+              "thing" => thing,
+              "rule" => rule,
+              "status" => status,
+              "detail" => detail,
+              "file" => file,
+              "line" => line,
+              "field" => field,
+              "fix" => fix,
+              "tool" => tool,
+              "sort" => sort,
+              "columns" => columns,
+              "limit" => limit,
+              "after" => after,
+              "offset" => offset,
+              "pattern" => pattern
+            }
+            _call("wsm.config.validate", params, &)
           end
         end
 
@@ -2333,6 +2431,100 @@ module Anfs
               }
               _call("wsm.git.history.show", params, &)
             end
+          end
+        end
+
+        # wsm installation: 1 method
+        class Installation < ::Anfs::SDK::Tool
+          # The result of wsm.installation.validate: a row with the fields detail (String, nil), field (String,
+          # nil), file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status
+          # (String, nil), thing (String, nil), tool (String, nil).
+          ValidateResult = ::Anfs::SDK::Result.define(
+            detail: nil,
+            field: nil,
+            file: nil,
+            fix: nil,
+            line: nil,
+            rule: nil,
+            status: nil,
+            thing: nil,
+            tool: nil
+          )
+
+          # What it put on this machine, against its records
+          #
+          # What it put on this machine (links, files, records), against what it
+          # recorded, read-only: those of the names given, or all.
+          #
+          # Method wsm.installation.validate (wsm installation validate). Grant: read. Package: anfs/wsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param all [Boolean] Every row, the ok ones too
+          # @param strict [Boolean] A warning fails too (exit 1)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param thing [String, Array<String>] Only the rows whose thing matches: globs (--thing=GLOBS)
+          # @param rule [String, Array<String>] Only the rows whose rule matches: globs (--rule=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
+          # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
+          # @param line [String, Array<String>] Only the rows whose line matches: globs (--line=GLOBS)
+          # @param field [String, Array<String>] Only the rows whose field matches: globs (--field=GLOBS)
+          # @param fix [String, Array<String>] Only the rows whose fix matches: globs (--fix=GLOBS)
+          # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, total, offset, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
+          # @param name [String, Numeric, Array<String, Numeric>] (the argument [name...])
+          # @return [Array<ValidateResult>, Anfs::SDK::Page] a row each: the fields are ValidateResult's; given
+          # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def validate(
+            all: nil,
+            strict: nil,
+            yes: nil,
+            thing: nil,
+            rule: nil,
+            status: nil,
+            detail: nil,
+            file: nil,
+            line: nil,
+            field: nil,
+            fix: nil,
+            tool: nil,
+            sort: nil,
+            columns: nil,
+            limit: nil,
+            after: nil,
+            offset: nil,
+            name: nil,
+            &
+          )
+            params = {
+              "all" => all,
+              "strict" => strict,
+              "yes" => yes,
+              "thing" => thing,
+              "rule" => rule,
+              "status" => status,
+              "detail" => detail,
+              "file" => file,
+              "line" => line,
+              "field" => field,
+              "fix" => fix,
+              "tool" => tool,
+              "sort" => sort,
+              "columns" => columns,
+              "limit" => limit,
+              "after" => after,
+              "offset" => offset,
+              "name" => name
+            }
+            _call("wsm.installation.validate", params, &)
           end
         end
       end

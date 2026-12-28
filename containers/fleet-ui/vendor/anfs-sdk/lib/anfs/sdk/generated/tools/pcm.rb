@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.52.0-dev.2) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.52.0-dev.3) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 module Anfs
@@ -9,7 +9,7 @@ module Anfs
       # containers: podman compose services, with their config and dependencies
       #
       # The tool pcm (anfs/pcm). pcm: 1 method, the groups container, snapshot, machine, config, git,
-      # validate.
+      # installation.
       class Pcm < ::Anfs::SDK::Tool
         # The pcm container commands
         def container
@@ -36,9 +36,9 @@ module Anfs
           @git ||= Git.new(@client)
         end
 
-        # The pcm validate commands
-        def validate
-          @validate ||= Validate.new(@client)
+        # The pcm installation commands
+        def installation
+          @installation ||= Installation.new(@client)
         end
 
         # Write a starter compose.yml here: one service, pcm's keys commented
@@ -73,7 +73,7 @@ module Anfs
           _call("pcm.init", params, &)
         end
 
-        # pcm container: 18 methods
+        # pcm container: 19 methods
         class Container < ::Anfs::SDK::Tool
           # The result of pcm.container.list: a row with the fields container (String, nil), description
           # (String, nil), from (String, nil), license (String, nil), memory (String, nil), status (String,
@@ -242,6 +242,21 @@ module Anfs
             variable: nil
           )
 
+          # The result of pcm.container.validate: a row with the fields detail (String, nil), field (String,
+          # nil), file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status
+          # (String, nil), thing (String, nil), tool (String, nil).
+          ValidateResult = ::Anfs::SDK::Result.define(
+            detail: nil,
+            field: nil,
+            file: nil,
+            fix: nil,
+            line: nil,
+            rule: nil,
+            status: nil,
+            thing: nil,
+            tool: nil
+          )
+
           # Every service defined, and its state
           #
           # Every resource and its state: CONTAINER STATUS VERSION. STATUS is
@@ -401,7 +416,7 @@ module Anfs
 
           # Validate and start services
           #
-          # Validate (pcm validate container) and start services; <org>/ is every
+          # Validate (pcm validate) and start services; <org>/ is every
           # service that organisation defines (`anfs source install` uses this).
           # -n prints up's plan for them and changes nothing; a whole source/ asks
           # after it
@@ -1026,6 +1041,97 @@ module Anfs
             }
             _call("pcm.container.upgrade", params, &)
           end
+
+          # Containers against pcm's rules: the definition alone; up runs it first
+          #
+          # Each container named (a name, <org>/<name>, or a checkout's by its
+          # directory: /, ., ~), or every one pcm resolves (in a project, the
+          # project): compose.yml and x-pcm (volumes, privileges, mounts, overrides,
+          # depends_on, ingress), container.yml, .env.schema's shape, the host ports
+          # and hosts it shares with others (from the schema's plain defaults).
+          # Static: no varlock, .env or podman (pcm installation validate has those).
+          # up, install, build and run run it first and refuse on a fail.
+          #
+          # Method pcm.container.validate (pcm validate). Grant: read. Package: anfs/pcm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param all [Boolean] Every row, the ok ones too
+          # @param strict [Boolean] A warning fails too (exit 1)
+          # @param staged [Boolean] Those the index changes, as staged
+          # @param at [String, Numeric] As commit rev holds them (a tag, a branch, a sha) (rev)
+          # @param repo [String, Numeric] --staged's and --at's repository (default: the current directory)
+          #   (dir)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param thing [String, Array<String>] Only the rows whose thing matches: globs (--thing=GLOBS)
+          # @param rule [String, Array<String>] Only the rows whose rule matches: globs (--rule=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
+          # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
+          # @param line [String, Array<String>] Only the rows whose line matches: globs (--line=GLOBS)
+          # @param field [String, Array<String>] Only the rows whose field matches: globs (--field=GLOBS)
+          # @param fix [String, Array<String>] Only the rows whose fix matches: globs (--fix=GLOBS)
+          # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, total, offset, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
+          # @param container [String, Numeric, Array<String, Numeric>] (the argument [container...])
+          # @return [Array<ValidateResult>, Anfs::SDK::Page] a row each: the fields are ValidateResult's; given
+          # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def validate(
+            all: nil,
+            strict: nil,
+            staged: nil,
+            at: nil,
+            repo: nil,
+            yes: nil,
+            thing: nil,
+            rule: nil,
+            status: nil,
+            detail: nil,
+            file: nil,
+            line: nil,
+            field: nil,
+            fix: nil,
+            tool: nil,
+            sort: nil,
+            columns: nil,
+            limit: nil,
+            after: nil,
+            offset: nil,
+            container: nil,
+            &
+          )
+            params = {
+              "all" => all,
+              "strict" => strict,
+              "staged" => staged,
+              "at" => at,
+              "repo" => repo,
+              "yes" => yes,
+              "thing" => thing,
+              "rule" => rule,
+              "status" => status,
+              "detail" => detail,
+              "file" => file,
+              "line" => line,
+              "field" => field,
+              "fix" => fix,
+              "tool" => tool,
+              "sort" => sort,
+              "columns" => columns,
+              "limit" => limit,
+              "after" => after,
+              "offset" => offset,
+              "container" => container
+            }
+            _call("pcm.container.validate", params, &)
+          end
         end
 
         # pcm snapshot: 3 methods
@@ -1205,7 +1311,7 @@ module Anfs
           end
         end
 
-        # pcm config: 4 methods
+        # pcm config: 5 methods
         class Config < ::Anfs::SDK::Tool
           # The result of pcm.config.list: a row with the fields file (String, nil), from (String, nil), name
           # (String, nil), tool (String, nil), value (String, nil).
@@ -1215,6 +1321,21 @@ module Anfs
             name: nil,
             tool: nil,
             value: nil
+          )
+
+          # The result of pcm.config.validate: a row with the fields detail (String, nil), field (String, nil),
+          # file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status (String,
+          # nil), thing (String, nil), tool (String, nil).
+          ValidateResult = ::Anfs::SDK::Result.define(
+            detail: nil,
+            field: nil,
+            file: nil,
+            fix: nil,
+            line: nil,
+            rule: nil,
+            status: nil,
+            thing: nil,
+            tool: nil
           )
 
           # Every setting: its value and where it is from
@@ -1349,6 +1470,84 @@ module Anfs
               "setting" => setting
             }
             _call("pcm.config.remove", params, &)
+          end
+
+          # Its settings: each one declared; what the environment overrides
+          #
+          # Its settings: a name its local file or the environment sets that it does
+          # not declare (a typo, a setting gone), and a setting the environment
+          # overrides. Never a value.
+          #
+          # Method pcm.config.validate (pcm config validate). Grant: read. Package: anfs/pcm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param all [Boolean] Every row, the ok ones too
+          # @param strict [Boolean] A warning fails too (exit 1)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param thing [String, Array<String>] Only the rows whose thing matches: globs (--thing=GLOBS)
+          # @param rule [String, Array<String>] Only the rows whose rule matches: globs (--rule=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
+          # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
+          # @param line [String, Array<String>] Only the rows whose line matches: globs (--line=GLOBS)
+          # @param field [String, Array<String>] Only the rows whose field matches: globs (--field=GLOBS)
+          # @param fix [String, Array<String>] Only the rows whose fix matches: globs (--fix=GLOBS)
+          # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, total, offset, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
+          # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+          #   argument [pattern...])
+          # @return [Array<ValidateResult>, Anfs::SDK::Page] a row each: the fields are ValidateResult's; given
+          # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def validate(
+            all: nil,
+            strict: nil,
+            yes: nil,
+            thing: nil,
+            rule: nil,
+            status: nil,
+            detail: nil,
+            file: nil,
+            line: nil,
+            field: nil,
+            fix: nil,
+            tool: nil,
+            sort: nil,
+            columns: nil,
+            limit: nil,
+            after: nil,
+            offset: nil,
+            pattern: nil,
+            &
+          )
+            params = {
+              "all" => all,
+              "strict" => strict,
+              "yes" => yes,
+              "thing" => thing,
+              "rule" => rule,
+              "status" => status,
+              "detail" => detail,
+              "file" => file,
+              "line" => line,
+              "field" => field,
+              "fix" => fix,
+              "tool" => tool,
+              "sort" => sort,
+              "columns" => columns,
+              "limit" => limit,
+              "after" => after,
+              "offset" => offset,
+              "pattern" => pattern
+            }
+            _call("pcm.config.validate", params, &)
           end
         end
 
@@ -1686,12 +1885,12 @@ module Anfs
           end
         end
 
-        # pcm validate: 3 methods
-        class Validate < ::Anfs::SDK::Tool
-          # The result of pcm.validate.container: a row with the fields detail (String, nil), field (String,
+        # pcm installation: 1 method
+        class Installation < ::Anfs::SDK::Tool
+          # The result of pcm.installation.validate: a row with the fields detail (String, nil), field (String,
           # nil), file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status
           # (String, nil), thing (String, nil), tool (String, nil).
-          ContainerResult = ::Anfs::SDK::Result.define(
+          ValidateResult = ::Anfs::SDK::Result.define(
             detail: nil,
             field: nil,
             file: nil,
@@ -1702,212 +1901,13 @@ module Anfs
             thing: nil,
             tool: nil
           )
-
-          # The result of pcm.validate.config: a row with the fields detail (String, nil), field (String, nil),
-          # file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status (String,
-          # nil), thing (String, nil), tool (String, nil).
-          ConfigResult = ::Anfs::SDK::Result.define(
-            detail: nil,
-            field: nil,
-            file: nil,
-            fix: nil,
-            line: nil,
-            rule: nil,
-            status: nil,
-            thing: nil,
-            tool: nil
-          )
-
-          # The result of pcm.validate.installed: a row with the fields detail (String, nil), field (String,
-          # nil), file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status
-          # (String, nil), thing (String, nil), tool (String, nil).
-          InstalledResult = ::Anfs::SDK::Result.define(
-            detail: nil,
-            field: nil,
-            file: nil,
-            fix: nil,
-            line: nil,
-            rule: nil,
-            status: nil,
-            thing: nil,
-            tool: nil
-          )
-
-          # Containers against pcm's rules: the definition alone; up runs it first
-          #
-          # Each container named (a name, <org>/<name>, or a checkout's by its
-          # directory: /, ., ~), or every one pcm resolves (in a project, the
-          # project): compose.yml and x-pcm (volumes, privileges, mounts, overrides,
-          # depends_on, ingress), container.yml, .env.schema's shape, the host ports
-          # and hosts it shares with others (from the schema's plain defaults).
-          # Static: no varlock, .env or podman (pcm validate installed has those).
-          # up, install, build and run run it first and refuse on a fail.
-          #
-          # Method pcm.validate.container (pcm validate container). Grant: read. Package: anfs/pcm.
-          # Experimental: it may change or go in any release.
-          #
-          # @param all [Boolean] Every row, the ok ones too
-          # @param strict [Boolean] A warning fails too (exit 1)
-          # @param staged [Boolean] Those the index changes, as staged
-          # @param at [String, Numeric] As commit rev holds them (a tag, a branch, a sha) (rev)
-          # @param repo [String, Numeric] --staged's and --at's repository (default: the current directory)
-          #   (dir)
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param thing [String, Array<String>] Only the rows whose thing matches: globs (--thing=GLOBS)
-          # @param rule [String, Array<String>] Only the rows whose rule matches: globs (--rule=GLOBS)
-          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
-          # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
-          # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
-          # @param line [String, Array<String>] Only the rows whose line matches: globs (--line=GLOBS)
-          # @param field [String, Array<String>] Only the rows whose field matches: globs (--field=GLOBS)
-          # @param fix [String, Array<String>] Only the rows whose fix matches: globs (--fix=GLOBS)
-          # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
-          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
-          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
-          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
-          #   result is then {rows, total, offset, next_cursor}
-          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
-          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
-          #   not with after)
-          # @param container [String, Numeric, Array<String, Numeric>] (the argument [container...])
-          # @return [Array<ContainerResult>, Anfs::SDK::Page] a row each: the fields are ContainerResult's;
-          # given limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def container(
-            all: nil,
-            strict: nil,
-            staged: nil,
-            at: nil,
-            repo: nil,
-            yes: nil,
-            thing: nil,
-            rule: nil,
-            status: nil,
-            detail: nil,
-            file: nil,
-            line: nil,
-            field: nil,
-            fix: nil,
-            tool: nil,
-            sort: nil,
-            columns: nil,
-            limit: nil,
-            after: nil,
-            offset: nil,
-            container: nil,
-            &
-          )
-            params = {
-              "all" => all,
-              "strict" => strict,
-              "staged" => staged,
-              "at" => at,
-              "repo" => repo,
-              "yes" => yes,
-              "thing" => thing,
-              "rule" => rule,
-              "status" => status,
-              "detail" => detail,
-              "file" => file,
-              "line" => line,
-              "field" => field,
-              "fix" => fix,
-              "tool" => tool,
-              "sort" => sort,
-              "columns" => columns,
-              "limit" => limit,
-              "after" => after,
-              "offset" => offset,
-              "container" => container
-            }
-            _call("pcm.validate.container", params, &)
-          end
-
-          # Its settings: each one declared; what the environment overrides
-          #
-          # Its settings: a name its local file or the environment sets that it does
-          # not declare (a typo, a setting gone), and a setting the environment
-          # overrides. Never a value.
-          #
-          # Method pcm.validate.config (pcm validate config). Grant: read. Package: anfs/pcm.
-          # Experimental: it may change or go in any release.
-          #
-          # @param all [Boolean] Every row, the ok ones too
-          # @param strict [Boolean] A warning fails too (exit 1)
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param thing [String, Array<String>] Only the rows whose thing matches: globs (--thing=GLOBS)
-          # @param rule [String, Array<String>] Only the rows whose rule matches: globs (--rule=GLOBS)
-          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
-          # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
-          # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
-          # @param line [String, Array<String>] Only the rows whose line matches: globs (--line=GLOBS)
-          # @param field [String, Array<String>] Only the rows whose field matches: globs (--field=GLOBS)
-          # @param fix [String, Array<String>] Only the rows whose fix matches: globs (--fix=GLOBS)
-          # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
-          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
-          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
-          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
-          #   result is then {rows, total, offset, next_cursor}
-          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
-          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
-          #   not with after)
-          # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
-          #   argument [pattern...])
-          # @return [Array<ConfigResult>, Anfs::SDK::Page] a row each: the fields are ConfigResult's; given
-          # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def config(
-            all: nil,
-            strict: nil,
-            yes: nil,
-            thing: nil,
-            rule: nil,
-            status: nil,
-            detail: nil,
-            file: nil,
-            line: nil,
-            field: nil,
-            fix: nil,
-            tool: nil,
-            sort: nil,
-            columns: nil,
-            limit: nil,
-            after: nil,
-            offset: nil,
-            pattern: nil,
-            &
-          )
-            params = {
-              "all" => all,
-              "strict" => strict,
-              "yes" => yes,
-              "thing" => thing,
-              "rule" => rule,
-              "status" => status,
-              "detail" => detail,
-              "file" => file,
-              "line" => line,
-              "field" => field,
-              "fix" => fix,
-              "tool" => tool,
-              "sort" => sort,
-              "columns" => columns,
-              "limit" => limit,
-              "after" => after,
-              "offset" => offset,
-              "pattern" => pattern
-            }
-            _call("pcm.validate.config", params, &)
-          end
 
           # What it put on this machine, against its records
           #
           # What it put on this machine (links, files, records), against what it
           # recorded, read-only: those of the names given, or all.
           #
-          # Method pcm.validate.installed (pcm validate installed). Grant: read. Package: anfs/pcm.
+          # Method pcm.installation.validate (pcm installation validate). Grant: read. Package: anfs/pcm.
           # Experimental: it may change or go in any release.
           #
           # @param all [Boolean] Every row, the ok ones too
@@ -1930,11 +1930,11 @@ module Anfs
           # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
           #   not with after)
           # @param name [String, Numeric, Array<String, Numeric>] (the argument [name...])
-          # @return [Array<InstalledResult>, Anfs::SDK::Page] a row each: the fields are InstalledResult's;
-          # given limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
+          # @return [Array<ValidateResult>, Anfs::SDK::Page] a row each: the fields are ValidateResult's; given
+          # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
-          def installed(
+          def validate(
             all: nil,
             strict: nil,
             yes: nil,
@@ -1975,7 +1975,7 @@ module Anfs
               "offset" => offset,
               "name" => name
             }
-            _call("pcm.validate.installed", params, &)
+            _call("pcm.installation.validate", params, &)
           end
         end
       end

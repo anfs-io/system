@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.52.0-dev.2) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.52.0-dev.3) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 module Anfs
@@ -8,7 +8,8 @@ module Anfs
     module Tools
       # skills: agent skills from your sources (linked, live) or npx
       #
-      # The tool psm (anfs/psm). psm: 1 method, the groups skill, agent, section, git, validate.
+      # The tool psm (anfs/psm). psm: 1 method, the groups skill, agent, section, git, config,
+      # installation.
       class Psm < ::Anfs::SDK::Tool
         # The psm skill commands
         def skill
@@ -30,9 +31,14 @@ module Anfs
           @git ||= Git.new(@client)
         end
 
-        # The psm validate commands
-        def validate
-          @validate ||= Validate.new(@client)
+        # The psm config commands
+        def config
+          @config ||= Config.new(@client)
+        end
+
+        # The psm installation commands
+        def installation
+          @installation ||= Installation.new(@client)
         end
 
         # Change to the config directory (requires the psm shell function)
@@ -55,7 +61,7 @@ module Anfs
           _call("psm.cd", params, &)
         end
 
-        # psm skill: 7 methods
+        # psm skill: 8 methods
         class Skill < ::Anfs::SDK::Tool
           # The result of psm.skill.list: a row with the fields asked (Array<String>), by (String, nil), how
           # (String, nil), name (String, nil), path (String, nil), ref (String, nil), skill (String, nil),
@@ -90,6 +96,21 @@ module Anfs
             skill: nil,
             skill_md: nil,
             status: nil
+          )
+
+          # The result of psm.skill.validate: a row with the fields detail (String, nil), field (String, nil),
+          # file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status (String,
+          # nil), thing (String, nil), tool (String, nil).
+          ValidateResult = ::Anfs::SDK::Result.define(
+            detail: nil,
+            field: nil,
+            file: nil,
+            fix: nil,
+            line: nil,
+            rule: nil,
+            status: nil,
+            thing: nil,
+            tool: nil
           )
 
           # Install skills at the user scope, and record who asked
@@ -336,6 +357,94 @@ module Anfs
               "dry_run" => dry_run
             }
             _call("psm.skill.prune", params, &)
+          end
+
+          # Its skills against their rules: those named, or every one
+          #
+          # Each skill named (a name, <org>/<name>, or its directory: a path), or
+          # every one; --staged: those git's index changes, as staged (the hook
+          # runner's); --at: as a commit holds them (for the release gate). Static:
+          # no network, secrets or running services.
+          #
+          # Method psm.skill.validate (psm validate). Grant: read. Package: anfs/psm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param all [Boolean] Every row, the ok ones too
+          # @param strict [Boolean] A warning fails too (exit 1)
+          # @param staged [Boolean] Those the index changes, as staged
+          # @param at [String, Numeric] As commit rev holds them (a tag, a branch, a sha) (rev)
+          # @param repo [String, Numeric] --staged's and --at's repository (default: the current directory)
+          #   (dir)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param thing [String, Array<String>] Only the rows whose thing matches: globs (--thing=GLOBS)
+          # @param rule [String, Array<String>] Only the rows whose rule matches: globs (--rule=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
+          # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
+          # @param line [String, Array<String>] Only the rows whose line matches: globs (--line=GLOBS)
+          # @param field [String, Array<String>] Only the rows whose field matches: globs (--field=GLOBS)
+          # @param fix [String, Array<String>] Only the rows whose fix matches: globs (--fix=GLOBS)
+          # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, total, offset, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
+          # @param skill [String, Numeric, Array<String, Numeric>] (the argument [skill...])
+          # @return [Array<ValidateResult>, Anfs::SDK::Page] a row each: the fields are ValidateResult's; given
+          # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def validate(
+            all: nil,
+            strict: nil,
+            staged: nil,
+            at: nil,
+            repo: nil,
+            yes: nil,
+            thing: nil,
+            rule: nil,
+            status: nil,
+            detail: nil,
+            file: nil,
+            line: nil,
+            field: nil,
+            fix: nil,
+            tool: nil,
+            sort: nil,
+            columns: nil,
+            limit: nil,
+            after: nil,
+            offset: nil,
+            skill: nil,
+            &
+          )
+            params = {
+              "all" => all,
+              "strict" => strict,
+              "staged" => staged,
+              "at" => at,
+              "repo" => repo,
+              "yes" => yes,
+              "thing" => thing,
+              "rule" => rule,
+              "status" => status,
+              "detail" => detail,
+              "file" => file,
+              "line" => line,
+              "field" => field,
+              "fix" => fix,
+              "tool" => tool,
+              "sort" => sort,
+              "columns" => columns,
+              "limit" => limit,
+              "after" => after,
+              "offset" => offset,
+              "skill" => skill
+            }
+            _call("psm.skill.validate", params, &)
           end
         end
 
@@ -794,12 +903,12 @@ module Anfs
           end
         end
 
-        # psm validate: 3 methods
-        class Validate < ::Anfs::SDK::Tool
-          # The result of psm.validate.skill: a row with the fields detail (String, nil), field (String, nil),
+        # psm config: 1 method
+        class Config < ::Anfs::SDK::Tool
+          # The result of psm.config.validate: a row with the fields detail (String, nil), field (String, nil),
           # file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status (String,
           # nil), thing (String, nil), tool (String, nil).
-          SkillResult = ::Anfs::SDK::Result.define(
+          ValidateResult = ::Anfs::SDK::Result.define(
             detail: nil,
             field: nil,
             file: nil,
@@ -810,124 +919,6 @@ module Anfs
             thing: nil,
             tool: nil
           )
-
-          # The result of psm.validate.config: a row with the fields detail (String, nil), field (String, nil),
-          # file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status (String,
-          # nil), thing (String, nil), tool (String, nil).
-          ConfigResult = ::Anfs::SDK::Result.define(
-            detail: nil,
-            field: nil,
-            file: nil,
-            fix: nil,
-            line: nil,
-            rule: nil,
-            status: nil,
-            thing: nil,
-            tool: nil
-          )
-
-          # The result of psm.validate.installed: a row with the fields detail (String, nil), field (String,
-          # nil), file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status
-          # (String, nil), thing (String, nil), tool (String, nil).
-          InstalledResult = ::Anfs::SDK::Result.define(
-            detail: nil,
-            field: nil,
-            file: nil,
-            fix: nil,
-            line: nil,
-            rule: nil,
-            status: nil,
-            thing: nil,
-            tool: nil
-          )
-
-          # Its skills against their rules: those named, or every one
-          #
-          # Each skill named (a name, <org>/<name>, or its directory: a path), or
-          # every one; --staged: those git's index changes, as staged (the hook
-          # runner's); --at: as a commit holds them (for the release gate). Static:
-          # no network, secrets or running services.
-          #
-          # Method psm.validate.skill (psm validate skill). Grant: read. Package: anfs/psm.
-          # Experimental: it may change or go in any release.
-          #
-          # @param all [Boolean] Every row, the ok ones too
-          # @param strict [Boolean] A warning fails too (exit 1)
-          # @param staged [Boolean] Those the index changes, as staged
-          # @param at [String, Numeric] As commit rev holds them (a tag, a branch, a sha) (rev)
-          # @param repo [String, Numeric] --staged's and --at's repository (default: the current directory)
-          #   (dir)
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param thing [String, Array<String>] Only the rows whose thing matches: globs (--thing=GLOBS)
-          # @param rule [String, Array<String>] Only the rows whose rule matches: globs (--rule=GLOBS)
-          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
-          # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
-          # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
-          # @param line [String, Array<String>] Only the rows whose line matches: globs (--line=GLOBS)
-          # @param field [String, Array<String>] Only the rows whose field matches: globs (--field=GLOBS)
-          # @param fix [String, Array<String>] Only the rows whose fix matches: globs (--fix=GLOBS)
-          # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
-          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
-          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
-          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
-          #   result is then {rows, total, offset, next_cursor}
-          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
-          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
-          #   not with after)
-          # @param skill [String, Numeric, Array<String, Numeric>] (the argument [skill...])
-          # @return [Array<SkillResult>, Anfs::SDK::Page] a row each: the fields are SkillResult's; given limit,
-          # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def skill(
-            all: nil,
-            strict: nil,
-            staged: nil,
-            at: nil,
-            repo: nil,
-            yes: nil,
-            thing: nil,
-            rule: nil,
-            status: nil,
-            detail: nil,
-            file: nil,
-            line: nil,
-            field: nil,
-            fix: nil,
-            tool: nil,
-            sort: nil,
-            columns: nil,
-            limit: nil,
-            after: nil,
-            offset: nil,
-            skill: nil,
-            &
-          )
-            params = {
-              "all" => all,
-              "strict" => strict,
-              "staged" => staged,
-              "at" => at,
-              "repo" => repo,
-              "yes" => yes,
-              "thing" => thing,
-              "rule" => rule,
-              "status" => status,
-              "detail" => detail,
-              "file" => file,
-              "line" => line,
-              "field" => field,
-              "fix" => fix,
-              "tool" => tool,
-              "sort" => sort,
-              "columns" => columns,
-              "limit" => limit,
-              "after" => after,
-              "offset" => offset,
-              "skill" => skill
-            }
-            _call("psm.validate.skill", params, &)
-          end
 
           # Its settings: each one declared; what the environment overrides
           #
@@ -935,7 +926,7 @@ module Anfs
           # not declare (a typo, a setting gone), and a setting the environment
           # overrides. Never a value.
           #
-          # Method psm.validate.config (psm validate config). Grant: read. Package: anfs/psm.
+          # Method psm.config.validate (psm config validate). Grant: read. Package: anfs/psm.
           # Experimental: it may change or go in any release.
           #
           # @param all [Boolean] Every row, the ok ones too
@@ -959,11 +950,11 @@ module Anfs
           #   not with after)
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
-          # @return [Array<ConfigResult>, Anfs::SDK::Page] a row each: the fields are ConfigResult's; given
+          # @return [Array<ValidateResult>, Anfs::SDK::Page] a row each: the fields are ValidateResult's; given
           # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
-          def config(
+          def validate(
             all: nil,
             strict: nil,
             yes: nil,
@@ -1004,15 +995,33 @@ module Anfs
               "offset" => offset,
               "pattern" => pattern
             }
-            _call("psm.validate.config", params, &)
+            _call("psm.config.validate", params, &)
           end
+        end
+
+        # psm installation: 1 method
+        class Installation < ::Anfs::SDK::Tool
+          # The result of psm.installation.validate: a row with the fields detail (String, nil), field (String,
+          # nil), file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status
+          # (String, nil), thing (String, nil), tool (String, nil).
+          ValidateResult = ::Anfs::SDK::Result.define(
+            detail: nil,
+            field: nil,
+            file: nil,
+            fix: nil,
+            line: nil,
+            rule: nil,
+            status: nil,
+            thing: nil,
+            tool: nil
+          )
 
           # What it put on this machine, against its records
           #
           # What it put on this machine (links, files, records), against what it
           # recorded, read-only: those of the names given, or all.
           #
-          # Method psm.validate.installed (psm validate installed). Grant: read. Package: anfs/psm.
+          # Method psm.installation.validate (psm installation validate). Grant: read. Package: anfs/psm.
           # Experimental: it may change or go in any release.
           #
           # @param all [Boolean] Every row, the ok ones too
@@ -1035,11 +1044,11 @@ module Anfs
           # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
           #   not with after)
           # @param name [String, Numeric, Array<String, Numeric>] (the argument [name...])
-          # @return [Array<InstalledResult>, Anfs::SDK::Page] a row each: the fields are InstalledResult's;
-          # given limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
+          # @return [Array<ValidateResult>, Anfs::SDK::Page] a row each: the fields are ValidateResult's; given
+          # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
-          def installed(
+          def validate(
             all: nil,
             strict: nil,
             yes: nil,
@@ -1080,7 +1089,7 @@ module Anfs
               "offset" => offset,
               "name" => name
             }
-            _call("psm.validate.installed", params, &)
+            _call("psm.installation.validate", params, &)
           end
         end
       end

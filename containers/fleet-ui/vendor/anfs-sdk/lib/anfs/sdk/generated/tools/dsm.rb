@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.52.0-dev.2) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.52.0-dev.3) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 module Anfs
@@ -9,8 +9,8 @@ module Anfs
       # the document store manager: a space's document stores, records, documents, questions and
       # register
       #
-      # The tool dsm (anfs/dsm). dsm: 4 methods, the groups doc, decision, record, question, notice,
-      # store, section, config, validate, git.
+      # The tool dsm (anfs/dsm). dsm: 5 methods, the groups doc, decision, record, question, notice,
+      # store, section, config, git.
       class Dsm < ::Anfs::SDK::Tool
         # The dsm doc commands
         def doc
@@ -52,11 +52,6 @@ module Anfs
           @config ||= Config.new(@client)
         end
 
-        # The dsm validate commands
-        def validate
-          @validate ||= Validate.new(@client)
-        end
-
         # The dsm git commands
         def git
           @git ||= Git.new(@client)
@@ -79,6 +74,21 @@ module Anfs
           type: nil,
           unit: nil,
           url: nil
+        )
+
+        # The result of dsm.validate: a row with the fields detail (String, nil), field (String, nil), file
+        # (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status (String, nil),
+        # thing (String, nil), tool (String, nil).
+        ValidateResult = ::Anfs::SDK::Result.define(
+          detail: nil,
+          field: nil,
+          file: nil,
+          fix: nil,
+          line: nil,
+          rule: nil,
+          status: nil,
+          thing: nil,
+          tool: nil
         )
 
         # Look for words in the stores you see: MATCH TYPE STORE SNIPPET
@@ -350,7 +360,99 @@ module Anfs
           _call("dsm.migrate", params, &)
         end
 
-        # dsm doc: 2 methods
+        # The store against FORMAT.md: records, documents, register, glossaries
+        #
+        # The store's rules of FORMAT.md (its [lint: <rule>] marks, each a RULE)
+        # over the store: DIR, --repo's or --space's, else the current directory's:
+        # its format, its records' files, ids, aliases and references, the markers
+        # and links of every document, renames in git, the documents, the questions,
+        # the register, the glossaries and the project's settings (what a record's
+        # fields mean is its tool's validate: wim validate). THING is the file (file
+        # and line in --json), STATUS fail (an error), warn (a warning) or ok: a
+        # clean store's row, and an info (a rule the store set to it:
+        # glossary.vocabulary), shown with -a, never an exit. The glossaries
+        # (GLOSSARY.md, the tree's docs/concepts/glossary.md): their shape, and each
+        # word they avoid in an open record, a standard, a guide or a consumers'
+        # page. Exit 1 on a fail (--strict: a warn too).
+        #
+        # Method dsm.validate (dsm validate). Grant: read. Package: anfs/dsm.
+        # Experimental: it may change or go in any release.
+        #
+        # @param all [Boolean] Every row, the ok ones too
+        # @param strict [Boolean] A warning fails too (exit 1)
+        # @param repo [String, Numeric] The store as a wsm repository id (anfs/docs: wsm repo list) (id)
+        # @param space [String, Numeric] The store: this wsm space's document store (id)
+        # @param yes [Boolean] Do not ask (-y): every command takes it
+        # @param thing [String, Array<String>] Only the rows whose thing matches: globs (--thing=GLOBS)
+        # @param rule [String, Array<String>] Only the rows whose rule matches: globs (--rule=GLOBS)
+        # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+        # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
+        # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
+        # @param line [String, Array<String>] Only the rows whose line matches: globs (--line=GLOBS)
+        # @param field [String, Array<String>] Only the rows whose field matches: globs (--field=GLOBS)
+        # @param fix [String, Array<String>] Only the rows whose fix matches: globs (--fix=GLOBS)
+        # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
+        # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+        # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+        # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+        #   result is then {rows, total, offset, next_cursor}
+        # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+        # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+        #   not with after)
+        # @param dir [String, Numeric] (the argument [dir])
+        # @return [Array<ValidateResult>, Anfs::SDK::Page] a row each: the fields are ValidateResult's; given
+        # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
+        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+        #   is then {"exit" => 0}
+        def validate(
+          all: nil,
+          strict: nil,
+          repo: nil,
+          space: nil,
+          yes: nil,
+          thing: nil,
+          rule: nil,
+          status: nil,
+          detail: nil,
+          file: nil,
+          line: nil,
+          field: nil,
+          fix: nil,
+          tool: nil,
+          sort: nil,
+          columns: nil,
+          limit: nil,
+          after: nil,
+          offset: nil,
+          dir: nil,
+          &
+        )
+          params = {
+            "all" => all,
+            "strict" => strict,
+            "repo" => repo,
+            "space" => space,
+            "yes" => yes,
+            "thing" => thing,
+            "rule" => rule,
+            "status" => status,
+            "detail" => detail,
+            "file" => file,
+            "line" => line,
+            "field" => field,
+            "fix" => fix,
+            "tool" => tool,
+            "sort" => sort,
+            "columns" => columns,
+            "limit" => limit,
+            "after" => after,
+            "offset" => offset,
+            "dir" => dir
+          }
+          _call("dsm.validate", params, &)
+        end
+
+        # dsm doc: 3 methods
         class Doc < ::Anfs::SDK::Tool
           # The result of dsm.doc.list: a row with the fields attached_kind (String, nil), attached_to (String,
           # nil), date (String, nil), decisions (Array<String>), description (String, nil), fields (Hash, nil),
@@ -384,6 +486,21 @@ module Anfs
             updated: nil,
             url: nil,
             verified: nil
+          )
+
+          # The result of dsm.doc.validate: a row with the fields detail (String, nil), field (String, nil),
+          # file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status (String,
+          # nil), thing (String, nil), tool (String, nil).
+          ValidateResult = ::Anfs::SDK::Result.define(
+            detail: nil,
+            field: nil,
+            file: nil,
+            fix: nil,
+            line: nil,
+            rule: nil,
+            status: nil,
+            thing: nil,
+            tool: nil
           )
 
           # The source's documents: DOCUMENT TYPE DATE STATUS UNIT TITLE
@@ -609,6 +726,94 @@ module Anfs
               "title" => title
             }
             _call("dsm.doc.create", params, &)
+          end
+
+          # Its docs against their rules: those named, or every one
+          #
+          # Each doc named (a name, <org>/<name>, or its directory: a path), or
+          # every one; --staged: those git's index changes, as staged (the hook
+          # runner's); --at: as a commit holds them (for the release gate). Static:
+          # no network, secrets or running services.
+          #
+          # Method dsm.doc.validate (dsm doc validate). Grant: read. Package: anfs/dsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param all [Boolean] Every row, the ok ones too
+          # @param strict [Boolean] A warning fails too (exit 1)
+          # @param staged [Boolean] Those the index changes, as staged
+          # @param at [String, Numeric] As commit rev holds them (a tag, a branch, a sha) (rev)
+          # @param repo [String, Numeric] --staged's and --at's repository (default: the current directory)
+          #   (dir)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param thing [String, Array<String>] Only the rows whose thing matches: globs (--thing=GLOBS)
+          # @param rule [String, Array<String>] Only the rows whose rule matches: globs (--rule=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
+          # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
+          # @param line [String, Array<String>] Only the rows whose line matches: globs (--line=GLOBS)
+          # @param field [String, Array<String>] Only the rows whose field matches: globs (--field=GLOBS)
+          # @param fix [String, Array<String>] Only the rows whose fix matches: globs (--fix=GLOBS)
+          # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, total, offset, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
+          # @param doc [String, Numeric, Array<String, Numeric>] (the argument [doc...])
+          # @return [Array<ValidateResult>, Anfs::SDK::Page] a row each: the fields are ValidateResult's; given
+          # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def validate(
+            all: nil,
+            strict: nil,
+            staged: nil,
+            at: nil,
+            repo: nil,
+            yes: nil,
+            thing: nil,
+            rule: nil,
+            status: nil,
+            detail: nil,
+            file: nil,
+            line: nil,
+            field: nil,
+            fix: nil,
+            tool: nil,
+            sort: nil,
+            columns: nil,
+            limit: nil,
+            after: nil,
+            offset: nil,
+            doc: nil,
+            &
+          )
+            params = {
+              "all" => all,
+              "strict" => strict,
+              "staged" => staged,
+              "at" => at,
+              "repo" => repo,
+              "yes" => yes,
+              "thing" => thing,
+              "rule" => rule,
+              "status" => status,
+              "detail" => detail,
+              "file" => file,
+              "line" => line,
+              "field" => field,
+              "fix" => fix,
+              "tool" => tool,
+              "sort" => sort,
+              "columns" => columns,
+              "limit" => limit,
+              "after" => after,
+              "offset" => offset,
+              "doc" => doc
+            }
+            _call("dsm.doc.validate", params, &)
           end
         end
 
@@ -1502,7 +1707,7 @@ module Anfs
           end
         end
 
-        # dsm question: 2 methods
+        # dsm question: 3 methods
         class Question < ::Anfs::SDK::Tool
           # The result of dsm.question.show: the object with the fields answered_at (String, nil), answered_by
           # (String, nil), asked_at (String, nil), asked_by (String, nil), id (String, nil), item (String, nil),
@@ -1528,6 +1733,21 @@ module Anfs
             unit: nil,
             url: nil,
             value: nil
+          )
+
+          # The result of dsm.question.validate: a row with the fields detail (String, nil), field (String,
+          # nil), file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status
+          # (String, nil), thing (String, nil), tool (String, nil).
+          ValidateResult = ::Anfs::SDK::Result.define(
+            detail: nil,
+            field: nil,
+            file: nil,
+            fix: nil,
+            line: nil,
+            rule: nil,
+            status: nil,
+            thing: nil,
+            tool: nil
           )
 
           # Questions of a source or record: QUESTION ITEM STATE TYPE ANSWER PROMPT
@@ -1605,9 +1825,97 @@ module Anfs
             }
             _call("dsm.question.show", params, &)
           end
+
+          # Its questions against their rules: those named, or every one
+          #
+          # Each question named (a name, <org>/<name>, or its directory: a path), or
+          # every one; --staged: those git's index changes, as staged (the hook
+          # runner's); --at: as a commit holds them (for the release gate). Static:
+          # no network, secrets or running services.
+          #
+          # Method dsm.question.validate (dsm question validate). Grant: read. Package: anfs/dsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param all [Boolean] Every row, the ok ones too
+          # @param strict [Boolean] A warning fails too (exit 1)
+          # @param staged [Boolean] Those the index changes, as staged
+          # @param at [String, Numeric] As commit rev holds them (a tag, a branch, a sha) (rev)
+          # @param repo [String, Numeric] --staged's and --at's repository (default: the current directory)
+          #   (dir)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param thing [String, Array<String>] Only the rows whose thing matches: globs (--thing=GLOBS)
+          # @param rule [String, Array<String>] Only the rows whose rule matches: globs (--rule=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
+          # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
+          # @param line [String, Array<String>] Only the rows whose line matches: globs (--line=GLOBS)
+          # @param field [String, Array<String>] Only the rows whose field matches: globs (--field=GLOBS)
+          # @param fix [String, Array<String>] Only the rows whose fix matches: globs (--fix=GLOBS)
+          # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, total, offset, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
+          # @param question [String, Numeric, Array<String, Numeric>] (the argument [question...])
+          # @return [Array<ValidateResult>, Anfs::SDK::Page] a row each: the fields are ValidateResult's; given
+          # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def validate(
+            all: nil,
+            strict: nil,
+            staged: nil,
+            at: nil,
+            repo: nil,
+            yes: nil,
+            thing: nil,
+            rule: nil,
+            status: nil,
+            detail: nil,
+            file: nil,
+            line: nil,
+            field: nil,
+            fix: nil,
+            tool: nil,
+            sort: nil,
+            columns: nil,
+            limit: nil,
+            after: nil,
+            offset: nil,
+            question: nil,
+            &
+          )
+            params = {
+              "all" => all,
+              "strict" => strict,
+              "staged" => staged,
+              "at" => at,
+              "repo" => repo,
+              "yes" => yes,
+              "thing" => thing,
+              "rule" => rule,
+              "status" => status,
+              "detail" => detail,
+              "file" => file,
+              "line" => line,
+              "field" => field,
+              "fix" => fix,
+              "tool" => tool,
+              "sort" => sort,
+              "columns" => columns,
+              "limit" => limit,
+              "after" => after,
+              "offset" => offset,
+              "question" => question
+            }
+            _call("dsm.question.validate", params, &)
+          end
         end
 
-        # dsm notice: 6 methods
+        # dsm notice: 7 methods
         class Notice < ::Anfs::SDK::Tool
           # The result of dsm.notice.list: a row with the fields asker (String, nil), audience (Array<String>),
           # comment_by (String, nil), consulted (Array<String>), date (String, nil), document (String, nil),
@@ -1644,6 +1952,21 @@ module Anfs
             url: nil,
             visible: nil,
             written: nil
+          )
+
+          # The result of dsm.notice.validate: a row with the fields detail (String, nil), field (String, nil),
+          # file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status (String,
+          # nil), thing (String, nil), tool (String, nil).
+          ValidateResult = ::Anfs::SDK::Result.define(
+            detail: nil,
+            field: nil,
+            file: nil,
+            fix: nil,
+            line: nil,
+            rule: nil,
+            status: nil,
+            thing: nil,
+            tool: nil
           )
 
           # Post a notice to the register: what everyone is expected to know
@@ -2054,6 +2377,94 @@ module Anfs
             }
             _call("dsm.notice.withdraw", params, &)
           end
+
+          # Its register against their rules: those named, or every one
+          #
+          # Each notice named (a name, <org>/<name>, or its directory: a path), or
+          # every one; --staged: those git's index changes, as staged (the hook
+          # runner's); --at: as a commit holds them (for the release gate). Static:
+          # no network, secrets or running services.
+          #
+          # Method dsm.notice.validate (dsm notice validate). Grant: read. Package: anfs/dsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param all [Boolean] Every row, the ok ones too
+          # @param strict [Boolean] A warning fails too (exit 1)
+          # @param staged [Boolean] Those the index changes, as staged
+          # @param at [String, Numeric] As commit rev holds them (a tag, a branch, a sha) (rev)
+          # @param repo [String, Numeric] --staged's and --at's repository (default: the current directory)
+          #   (dir)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param thing [String, Array<String>] Only the rows whose thing matches: globs (--thing=GLOBS)
+          # @param rule [String, Array<String>] Only the rows whose rule matches: globs (--rule=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
+          # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
+          # @param line [String, Array<String>] Only the rows whose line matches: globs (--line=GLOBS)
+          # @param field [String, Array<String>] Only the rows whose field matches: globs (--field=GLOBS)
+          # @param fix [String, Array<String>] Only the rows whose fix matches: globs (--fix=GLOBS)
+          # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, total, offset, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
+          # @param notice [String, Numeric, Array<String, Numeric>] (the argument [notice...])
+          # @return [Array<ValidateResult>, Anfs::SDK::Page] a row each: the fields are ValidateResult's; given
+          # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def validate(
+            all: nil,
+            strict: nil,
+            staged: nil,
+            at: nil,
+            repo: nil,
+            yes: nil,
+            thing: nil,
+            rule: nil,
+            status: nil,
+            detail: nil,
+            file: nil,
+            line: nil,
+            field: nil,
+            fix: nil,
+            tool: nil,
+            sort: nil,
+            columns: nil,
+            limit: nil,
+            after: nil,
+            offset: nil,
+            notice: nil,
+            &
+          )
+            params = {
+              "all" => all,
+              "strict" => strict,
+              "staged" => staged,
+              "at" => at,
+              "repo" => repo,
+              "yes" => yes,
+              "thing" => thing,
+              "rule" => rule,
+              "status" => status,
+              "detail" => detail,
+              "file" => file,
+              "line" => line,
+              "field" => field,
+              "fix" => fix,
+              "tool" => tool,
+              "sort" => sort,
+              "columns" => columns,
+              "limit" => limit,
+              "after" => after,
+              "offset" => offset,
+              "notice" => notice
+            }
+            _call("dsm.notice.validate", params, &)
+          end
         end
 
         # dsm store: 4 methods
@@ -2381,7 +2792,7 @@ module Anfs
           end
         end
 
-        # dsm config: 4 methods
+        # dsm config: 5 methods
         class Config < ::Anfs::SDK::Tool
           # The result of dsm.config.list: a row with the fields file (String, nil), from (String, nil), name
           # (String, nil), tool (String, nil), value (String, nil).
@@ -2391,6 +2802,21 @@ module Anfs
             name: nil,
             tool: nil,
             value: nil
+          )
+
+          # The result of dsm.config.validate: a row with the fields detail (String, nil), field (String, nil),
+          # file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status (String,
+          # nil), thing (String, nil), tool (String, nil).
+          ValidateResult = ::Anfs::SDK::Result.define(
+            detail: nil,
+            field: nil,
+            file: nil,
+            fix: nil,
+            line: nil,
+            rule: nil,
+            status: nil,
+            thing: nil,
+            tool: nil
           )
 
           # Every setting: its value and where it is from
@@ -2526,440 +2952,6 @@ module Anfs
             }
             _call("dsm.config.remove", params, &)
           end
-        end
-
-        # dsm validate: 5 methods
-        class Validate < ::Anfs::SDK::Tool
-          # The result of dsm.validate.store: a row with the fields detail (String, nil), field (String, nil),
-          # file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status (String,
-          # nil), thing (String, nil), tool (String, nil).
-          StoreResult = ::Anfs::SDK::Result.define(
-            detail: nil,
-            field: nil,
-            file: nil,
-            fix: nil,
-            line: nil,
-            rule: nil,
-            status: nil,
-            thing: nil,
-            tool: nil
-          )
-
-          # The result of dsm.validate.question: a row with the fields detail (String, nil), field (String,
-          # nil), file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status
-          # (String, nil), thing (String, nil), tool (String, nil).
-          QuestionResult = ::Anfs::SDK::Result.define(
-            detail: nil,
-            field: nil,
-            file: nil,
-            fix: nil,
-            line: nil,
-            rule: nil,
-            status: nil,
-            thing: nil,
-            tool: nil
-          )
-
-          # The result of dsm.validate.doc: a row with the fields detail (String, nil), field (String, nil),
-          # file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status (String,
-          # nil), thing (String, nil), tool (String, nil).
-          DocResult = ::Anfs::SDK::Result.define(
-            detail: nil,
-            field: nil,
-            file: nil,
-            fix: nil,
-            line: nil,
-            rule: nil,
-            status: nil,
-            thing: nil,
-            tool: nil
-          )
-
-          # The result of dsm.validate.notice: a row with the fields detail (String, nil), field (String, nil),
-          # file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status (String,
-          # nil), thing (String, nil), tool (String, nil).
-          NoticeResult = ::Anfs::SDK::Result.define(
-            detail: nil,
-            field: nil,
-            file: nil,
-            fix: nil,
-            line: nil,
-            rule: nil,
-            status: nil,
-            thing: nil,
-            tool: nil
-          )
-
-          # The result of dsm.validate.config: a row with the fields detail (String, nil), field (String, nil),
-          # file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status (String,
-          # nil), thing (String, nil), tool (String, nil).
-          ConfigResult = ::Anfs::SDK::Result.define(
-            detail: nil,
-            field: nil,
-            file: nil,
-            fix: nil,
-            line: nil,
-            rule: nil,
-            status: nil,
-            thing: nil,
-            tool: nil
-          )
-
-          # The store against FORMAT.md: records, documents, register, glossaries
-          #
-          # The store's rules of FORMAT.md (its [lint: <rule>] marks, each a RULE)
-          # over the store: DIR, --repo's or --space's, else the current directory's:
-          # its format, its records' files, ids, aliases and references, the markers
-          # and links of every document, renames in git, the documents, the questions,
-          # the register, the glossaries and the project's settings (what a record's
-          # fields mean is its tool's validate: wim validate). THING is the file (file
-          # and line in --json), STATUS fail (an error), warn (a warning) or ok: a
-          # clean store's row, and an info (a rule the store set to it:
-          # glossary.vocabulary), shown with -a, never an exit. The glossaries
-          # (GLOSSARY.md, the tree's docs/concepts/glossary.md): their shape, and each
-          # word they avoid in an open record, a standard, a guide or a consumers'
-          # page. Exit 1 on a fail (--strict: a warn too).
-          #
-          # Method dsm.validate.store (dsm validate store). Grant: read. Package: anfs/dsm.
-          # Experimental: it may change or go in any release.
-          #
-          # @param all [Boolean] Every row, the ok ones too
-          # @param strict [Boolean] A warning fails too (exit 1)
-          # @param repo [String, Numeric] The store as a wsm repository id (anfs/docs: wsm repo list) (id)
-          # @param space [String, Numeric] The store: this wsm space's document store (id)
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param thing [String, Array<String>] Only the rows whose thing matches: globs (--thing=GLOBS)
-          # @param rule [String, Array<String>] Only the rows whose rule matches: globs (--rule=GLOBS)
-          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
-          # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
-          # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
-          # @param line [String, Array<String>] Only the rows whose line matches: globs (--line=GLOBS)
-          # @param field [String, Array<String>] Only the rows whose field matches: globs (--field=GLOBS)
-          # @param fix [String, Array<String>] Only the rows whose fix matches: globs (--fix=GLOBS)
-          # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
-          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
-          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
-          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
-          #   result is then {rows, total, offset, next_cursor}
-          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
-          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
-          #   not with after)
-          # @param dir [String, Numeric] (the argument [dir])
-          # @return [Array<StoreResult>, Anfs::SDK::Page] a row each: the fields are StoreResult's; given limit,
-          # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def store(
-            all: nil,
-            strict: nil,
-            repo: nil,
-            space: nil,
-            yes: nil,
-            thing: nil,
-            rule: nil,
-            status: nil,
-            detail: nil,
-            file: nil,
-            line: nil,
-            field: nil,
-            fix: nil,
-            tool: nil,
-            sort: nil,
-            columns: nil,
-            limit: nil,
-            after: nil,
-            offset: nil,
-            dir: nil,
-            &
-          )
-            params = {
-              "all" => all,
-              "strict" => strict,
-              "repo" => repo,
-              "space" => space,
-              "yes" => yes,
-              "thing" => thing,
-              "rule" => rule,
-              "status" => status,
-              "detail" => detail,
-              "file" => file,
-              "line" => line,
-              "field" => field,
-              "fix" => fix,
-              "tool" => tool,
-              "sort" => sort,
-              "columns" => columns,
-              "limit" => limit,
-              "after" => after,
-              "offset" => offset,
-              "dir" => dir
-            }
-            _call("dsm.validate.store", params, &)
-          end
-
-          # Its questions against their rules: those named, or every one
-          #
-          # Each question named (a name, <org>/<name>, or its directory: a path), or
-          # every one; --staged: those git's index changes, as staged (the hook
-          # runner's); --at: as a commit holds them (for the release gate). Static:
-          # no network, secrets or running services.
-          #
-          # Method dsm.validate.question (dsm validate question). Grant: read. Package: anfs/dsm.
-          # Experimental: it may change or go in any release.
-          #
-          # @param all [Boolean] Every row, the ok ones too
-          # @param strict [Boolean] A warning fails too (exit 1)
-          # @param staged [Boolean] Those the index changes, as staged
-          # @param at [String, Numeric] As commit rev holds them (a tag, a branch, a sha) (rev)
-          # @param repo [String, Numeric] --staged's and --at's repository (default: the current directory)
-          #   (dir)
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param thing [String, Array<String>] Only the rows whose thing matches: globs (--thing=GLOBS)
-          # @param rule [String, Array<String>] Only the rows whose rule matches: globs (--rule=GLOBS)
-          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
-          # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
-          # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
-          # @param line [String, Array<String>] Only the rows whose line matches: globs (--line=GLOBS)
-          # @param field [String, Array<String>] Only the rows whose field matches: globs (--field=GLOBS)
-          # @param fix [String, Array<String>] Only the rows whose fix matches: globs (--fix=GLOBS)
-          # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
-          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
-          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
-          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
-          #   result is then {rows, total, offset, next_cursor}
-          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
-          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
-          #   not with after)
-          # @param question [String, Numeric, Array<String, Numeric>] (the argument [question...])
-          # @return [Array<QuestionResult>, Anfs::SDK::Page] a row each: the fields are QuestionResult's; given
-          # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def question(
-            all: nil,
-            strict: nil,
-            staged: nil,
-            at: nil,
-            repo: nil,
-            yes: nil,
-            thing: nil,
-            rule: nil,
-            status: nil,
-            detail: nil,
-            file: nil,
-            line: nil,
-            field: nil,
-            fix: nil,
-            tool: nil,
-            sort: nil,
-            columns: nil,
-            limit: nil,
-            after: nil,
-            offset: nil,
-            question: nil,
-            &
-          )
-            params = {
-              "all" => all,
-              "strict" => strict,
-              "staged" => staged,
-              "at" => at,
-              "repo" => repo,
-              "yes" => yes,
-              "thing" => thing,
-              "rule" => rule,
-              "status" => status,
-              "detail" => detail,
-              "file" => file,
-              "line" => line,
-              "field" => field,
-              "fix" => fix,
-              "tool" => tool,
-              "sort" => sort,
-              "columns" => columns,
-              "limit" => limit,
-              "after" => after,
-              "offset" => offset,
-              "question" => question
-            }
-            _call("dsm.validate.question", params, &)
-          end
-
-          # Its docs against their rules: those named, or every one
-          #
-          # Each doc named (a name, <org>/<name>, or its directory: a path), or
-          # every one; --staged: those git's index changes, as staged (the hook
-          # runner's); --at: as a commit holds them (for the release gate). Static:
-          # no network, secrets or running services.
-          #
-          # Method dsm.validate.doc (dsm validate doc). Grant: read. Package: anfs/dsm.
-          # Experimental: it may change or go in any release.
-          #
-          # @param all [Boolean] Every row, the ok ones too
-          # @param strict [Boolean] A warning fails too (exit 1)
-          # @param staged [Boolean] Those the index changes, as staged
-          # @param at [String, Numeric] As commit rev holds them (a tag, a branch, a sha) (rev)
-          # @param repo [String, Numeric] --staged's and --at's repository (default: the current directory)
-          #   (dir)
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param thing [String, Array<String>] Only the rows whose thing matches: globs (--thing=GLOBS)
-          # @param rule [String, Array<String>] Only the rows whose rule matches: globs (--rule=GLOBS)
-          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
-          # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
-          # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
-          # @param line [String, Array<String>] Only the rows whose line matches: globs (--line=GLOBS)
-          # @param field [String, Array<String>] Only the rows whose field matches: globs (--field=GLOBS)
-          # @param fix [String, Array<String>] Only the rows whose fix matches: globs (--fix=GLOBS)
-          # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
-          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
-          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
-          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
-          #   result is then {rows, total, offset, next_cursor}
-          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
-          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
-          #   not with after)
-          # @param doc [String, Numeric, Array<String, Numeric>] (the argument [doc...])
-          # @return [Array<DocResult>, Anfs::SDK::Page] a row each: the fields are DocResult's; given limit,
-          # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def doc(
-            all: nil,
-            strict: nil,
-            staged: nil,
-            at: nil,
-            repo: nil,
-            yes: nil,
-            thing: nil,
-            rule: nil,
-            status: nil,
-            detail: nil,
-            file: nil,
-            line: nil,
-            field: nil,
-            fix: nil,
-            tool: nil,
-            sort: nil,
-            columns: nil,
-            limit: nil,
-            after: nil,
-            offset: nil,
-            doc: nil,
-            &
-          )
-            params = {
-              "all" => all,
-              "strict" => strict,
-              "staged" => staged,
-              "at" => at,
-              "repo" => repo,
-              "yes" => yes,
-              "thing" => thing,
-              "rule" => rule,
-              "status" => status,
-              "detail" => detail,
-              "file" => file,
-              "line" => line,
-              "field" => field,
-              "fix" => fix,
-              "tool" => tool,
-              "sort" => sort,
-              "columns" => columns,
-              "limit" => limit,
-              "after" => after,
-              "offset" => offset,
-              "doc" => doc
-            }
-            _call("dsm.validate.doc", params, &)
-          end
-
-          # Its register against their rules: those named, or every one
-          #
-          # Each notice named (a name, <org>/<name>, or its directory: a path), or
-          # every one; --staged: those git's index changes, as staged (the hook
-          # runner's); --at: as a commit holds them (for the release gate). Static:
-          # no network, secrets or running services.
-          #
-          # Method dsm.validate.notice (dsm validate notice). Grant: read. Package: anfs/dsm.
-          # Experimental: it may change or go in any release.
-          #
-          # @param all [Boolean] Every row, the ok ones too
-          # @param strict [Boolean] A warning fails too (exit 1)
-          # @param staged [Boolean] Those the index changes, as staged
-          # @param at [String, Numeric] As commit rev holds them (a tag, a branch, a sha) (rev)
-          # @param repo [String, Numeric] --staged's and --at's repository (default: the current directory)
-          #   (dir)
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param thing [String, Array<String>] Only the rows whose thing matches: globs (--thing=GLOBS)
-          # @param rule [String, Array<String>] Only the rows whose rule matches: globs (--rule=GLOBS)
-          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
-          # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
-          # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
-          # @param line [String, Array<String>] Only the rows whose line matches: globs (--line=GLOBS)
-          # @param field [String, Array<String>] Only the rows whose field matches: globs (--field=GLOBS)
-          # @param fix [String, Array<String>] Only the rows whose fix matches: globs (--fix=GLOBS)
-          # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
-          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
-          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
-          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
-          #   result is then {rows, total, offset, next_cursor}
-          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
-          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
-          #   not with after)
-          # @param notice [String, Numeric, Array<String, Numeric>] (the argument [notice...])
-          # @return [Array<NoticeResult>, Anfs::SDK::Page] a row each: the fields are NoticeResult's; given
-          # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def notice(
-            all: nil,
-            strict: nil,
-            staged: nil,
-            at: nil,
-            repo: nil,
-            yes: nil,
-            thing: nil,
-            rule: nil,
-            status: nil,
-            detail: nil,
-            file: nil,
-            line: nil,
-            field: nil,
-            fix: nil,
-            tool: nil,
-            sort: nil,
-            columns: nil,
-            limit: nil,
-            after: nil,
-            offset: nil,
-            notice: nil,
-            &
-          )
-            params = {
-              "all" => all,
-              "strict" => strict,
-              "staged" => staged,
-              "at" => at,
-              "repo" => repo,
-              "yes" => yes,
-              "thing" => thing,
-              "rule" => rule,
-              "status" => status,
-              "detail" => detail,
-              "file" => file,
-              "line" => line,
-              "field" => field,
-              "fix" => fix,
-              "tool" => tool,
-              "sort" => sort,
-              "columns" => columns,
-              "limit" => limit,
-              "after" => after,
-              "offset" => offset,
-              "notice" => notice
-            }
-            _call("dsm.validate.notice", params, &)
-          end
 
           # Its settings: each one declared; what the environment overrides
           #
@@ -2967,7 +2959,7 @@ module Anfs
           # not declare (a typo, a setting gone), and a setting the environment
           # overrides. Never a value.
           #
-          # Method dsm.validate.config (dsm validate config). Grant: read. Package: anfs/dsm.
+          # Method dsm.config.validate (dsm config validate). Grant: read. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
           # @param all [Boolean] Every row, the ok ones too
@@ -2991,11 +2983,11 @@ module Anfs
           #   not with after)
           # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
           #   argument [pattern...])
-          # @return [Array<ConfigResult>, Anfs::SDK::Page] a row each: the fields are ConfigResult's; given
+          # @return [Array<ValidateResult>, Anfs::SDK::Page] a row each: the fields are ValidateResult's; given
           # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
-          def config(
+          def validate(
             all: nil,
             strict: nil,
             yes: nil,
@@ -3036,7 +3028,7 @@ module Anfs
               "offset" => offset,
               "pattern" => pattern
             }
-            _call("dsm.validate.config", params, &)
+            _call("dsm.config.validate", params, &)
           end
         end
 
