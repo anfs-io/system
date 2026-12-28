@@ -27,8 +27,9 @@ module DsmUi
       pairs.sort_by { |_, row| [row["asked_at"].to_s, row["item"].to_s, number(row)] }
     end
 
+    # By name: the SDK's typed dsm.question comes with its schema made again (anfs-ts6zw)
     def results(plugin, projects)
-      projects.map { |proj| [proj, plugin.read { it.dsm.record.question.list(repo: proj.repo) }] }
+      projects.map { |proj| [proj, plugin.read("dsm.question.list", repo: proj.repo)] }
     end
 
     def number(row) = row["id"].to_s.delete_prefix("Q").to_i

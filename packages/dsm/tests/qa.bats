@@ -194,6 +194,8 @@ ask_three() {
   [ "$status" -eq 1 ]
   run dsm question show acme-x9z2 Q1
   [ "$status" -eq 1 ]
+  # a question is a noun of its own, its record the first argument (anfs-gptfs Q28): dsm.question.*
+  [ "$(dsm __schema | jq -r '[.methods[].name | select(test("question\\.(list|show)$"))] | join(" ")')" = "dsm.question.list dsm.question.show" ]
 }
 
 @test "validate: a sidecar's problems are errors: its type, item, an answer that is none of its options, an id twice" {

@@ -22,7 +22,7 @@ class DsmQuestionsBase < PluginTest
       "dsm.store.list" => fixture("store-list.json"),
       "wsm.repo.list" => fixture("wsm-repo-list.json"),
       "wsm.space.list" => [],
-      ["dsm.record.question.list", { "repo" => repo }] => questions,
+      ["dsm.question.list", { "repo" => repo }] => questions,
       counts_key(repo) => [counts_for(repo, questions:)]
     }
   end

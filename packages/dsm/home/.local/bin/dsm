@@ -393,8 +393,9 @@ questions (--json: dsm question list's rows)." \
   --opt "--answered which: all (the default) or any" \
   --opt "--timeout secs: Give up after this long (default 3600)" --result records \
   --example "dsm wait anfs-7k3q --timeout 7200"
-cli_group "record question" "The questions asked of the person, beside their records" --default list
-cli_cmd "record question list" "Questions of a source or record: QUESTION ITEM STATE TYPE ANSWER PROMPT
+# A question is a noun of its own, its record the first argument (anfs-gptfs Q28: dsm.question.*)
+cli_group question "The questions asked of the person, beside their records" --default list
+cli_cmd "question list" "Questions of a source or record: QUESTION ITEM STATE TYPE ANSWER PROMPT
 
 Every record's <id>.qa.yml's questions, the oldest asked first. --state
 open,discuss filters. --json: a row per question: item (the record's id),
@@ -404,7 +405,7 @@ value (true/false, a string, a list), note, asked_by, session, asked_at,
 answered_by, answered_at." \
   --arg "[id]" "${_DSM_SOURCE_OPTS[@]}" \
   --opt "--state states: Only these: open, answered, discuss, withdrawn (comma-separated)" --result records
-cli_cmd "record question show" "One question: its prompt, its choices, its answer and who gave it
+cli_cmd "question show" "One question: its prompt, its choices, its answer and who gave it
 
 Record ID's question QUESTION (Q<n>), from its <id>.qa.yml: its fields as
 dsm question list's row, the record's title and state, its link in the

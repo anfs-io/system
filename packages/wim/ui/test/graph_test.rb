@@ -45,7 +45,7 @@ class WimGraphBase < PluginTest
       "wsm.space.list" => [],
       ["wim.item.list", { "repo" => repo }] => list,
       ["wim.item.show", { "ref" => "anfs-0pj3", "repo" => repo }] => item,
-      ["dsm.record.question.list", { "id" => "anfs-0pj3", "repo" => repo }] => [],
+      ["dsm.question.list", { "id" => "anfs-0pj3", "repo" => repo }] => [],
       ["wim.graph.show", { "id_arg" => "anfs-0pj3", "repo" => repo }] => fixture("graph-anfs-0pj3.json"),
       ["wim.item.show", { "ref" => "anfs-skck", "repo" => repo }] => fixture("show-anfs-skck.json"),
       ["wim.graph.show", { "id_arg" => "anfs-skck", "repo" => repo }] => [fixture("graph-anfs-0pj3.json").first.merge(

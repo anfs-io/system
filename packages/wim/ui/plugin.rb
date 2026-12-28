@@ -9,7 +9,7 @@
 # anfs-mhofg) as the ui's jobs (an action's typed call), and only by a
 # viewer who may act (the ui's may_act?: this machine, unless ANFS_UI_REMOTE_ACTIONS=1): elsewhere
 # the pages read only, and say so. What is dsm's (the docs stores: dsm.store.list|show; an item's
-# questions: dsm.record.question.list; the store's version: dsm.count) is read through anfs rpc
+# questions: dsm.question.list; the store's version: dsm.count) is read through anfs rpc
 # too, never its plugin's code: a plugin only calls the tools. The documents, the register, the
 # questions' inbox and search are dsm's plugin's pages; this one links to them by their paths.
 #

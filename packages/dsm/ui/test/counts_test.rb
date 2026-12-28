@@ -91,7 +91,7 @@ class DsmCountsTest < DsmCountsBase
   test "reads no store's whole list for them: not the questions nor the register" do
     get "/admin"
 
-    assert_empty(reads.map(&:first) & %w[dsm.record.question.list dsm.notice.list])
+    assert_empty(reads.map(&:first) & %w[dsm.question.list dsm.notice.list])
   end
 
   test "reads every store's register for Admin's page" do

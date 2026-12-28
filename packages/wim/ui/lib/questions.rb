@@ -3,7 +3,7 @@
 module WimUi
   # Questions beside an item (anfs-nvjor; dsm FORMAT.md 2.10): dsm question list <id> --json's
   # rows and the answer panel's write (dsm answer, the plugin's action "answer"). The questions are
-  # dsm's records (dsm.record.question.list, dsm.record.answer: called through anfs rpc, as any
+  # dsm's records (dsm.question.list, dsm.record.answer: called through anfs rpc, as any
   # tool's; anfs-rp3dk), read from items/<id>.qa.yml by dsm, never by the ui; the inbox of every
   # store's is dsm's plugin's (/questions).
   module Questions
@@ -21,8 +21,9 @@ module WimUi
 
     # An item's questions (dsm question list <id>), its rows as the panel reads them: Hashes, by
     # the JSON's keys (the SDK's typed rows, ListResult, to_h), as dsm's plugin's panel on a
-    # notice's page takes its responses
-    def call(id, repo) = ->(anfs) { anfs.dsm.record.question.list(id:, repo:) }
+    # notice's page takes its responses. By name: the SDK's typed dsm.question comes with its
+    # schema made again (anfs-ts6zw)
+    def call(id, repo) = ->(anfs) { anfs.call("dsm.question.list", { id:, repo: }) }
 
     def hashes(result)
       return result unless result&.ok? && result.rows.is_a?(Array)

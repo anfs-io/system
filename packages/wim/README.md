@@ -67,7 +67,7 @@ an item's and a unit's page, Home's "Waiting on you" and the Work section of a s
 package.yml declares it (`meta: {ui: {plugin: ui}}`) and opens wim to `anfs rpc` (`meta: {rpc:
 true}`). It reads and writes through the ui's Ruby SDK, by typed method (`plugin.read {
 it.wim.item.list(repo:) }`; a write `anfs.wim.item.update(...)`), and dsm's methods for what is
-dsm's (an item's questions, `dsm.record.question.list` and `dsm.record.answer`; the store,
+dsm's (an item's questions, `dsm.question.list` and `dsm.record.answer`; the store,
 `dsm.store.show`). Its routes are the Roda conventions' (`standards/roda-apps.md`): `:item_id`
 and `:unit` matchers, `item_path`, `unit_path`, `items_path`; a write is `PATCH /items/:id`. The
 store a page reads is its path's, as dsm's pages (dsm's README, The records in the ui).
@@ -112,7 +112,7 @@ paged (its columns; Done the latest 30). wim is read whole and paged here: `wim 
 
 **The answer panel** (the item page, writing through dsm's methods; anfs-nvjor): on an item's
 page, beside the document (above its properties in the side column; above the body on a phone), the
-item's questions (`dsm question list <id>`, `dsm.record.question.list`), each a form of its own: a
+item's questions (`dsm question list <id>`, `dsm.question.list`), each a form of its own: a
 checkbox for bool (unticked is No), a select, checkboxes for multi, a textarea for text, and a note.
 Save is `POST /items/<id>/answers` (q, value, note; act answer or discuss), a job running
 `dsm.record.answer` (`dsm answer <id> <Q> --repo <repo> [--note ...] [--discuss] -- <value>`: wim's

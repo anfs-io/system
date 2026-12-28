@@ -98,7 +98,7 @@ class WimCountsTest < WimCountsBase
   test "reads no store's whole list for them" do
     get "/admin"
 
-    assert_empty(reads.map(&:first) & %w[wim.item.list dsm.record.question.list])
+    assert_empty(reads.map(&:first) & %w[wim.item.list dsm.question.list])
   end
 
   test "reads every store's list for Admin's page, each once" do
