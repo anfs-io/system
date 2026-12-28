@@ -64,15 +64,35 @@ fixture() {
 
 up() { run --separate-stderr agm __upgrade "$@" </dev/null; }
 
-@test "install registers agm __upgrade for the upgrade's callbacks; remove takes it away" {
-  run bash -c 'source "$1/paths.sh"; source "$1/log.sh"; source "$1/callbacks.sh"; PPM_CURRENT_PACKAGE=anfs/agm
-               source "$2/install.sh"; post_install; anfs_callback_list anfs' _ "$ANFS_LIB" "$REPO/packages/agm"
+@test "install registers agm __upgrade for the upgrade's callbacks and loads agm's session watch service (anfs-1e99h Q8); -n says it; remove takes both away" {
+  # launchctl a stub (never this machine's): what it was asked
+  printf '#!/bin/sh\necho "launchctl $*" >> "%s/svc.log"\n' "$STUB" > "$T/sys/launchctl"
+  chmod +x "$T/sys/launchctl"
+  export ANFS_SERVICE_OS=macos
+  local plist="$HOME/Library/LaunchAgents/io.anfs.agm-watch.plist"
+  hook() { bash -c 'source "$1/paths.sh"; source "$1/log.sh"; source "$1/callbacks.sh"; PPM_CURRENT_PACKAGE=anfs/agm
+               source "$2/install.sh"; '"$1"'; anfs_callback_list anfs' _ "$ANFS_LIB" "$REPO/packages/agm"; }
+  run hook install_check
   [ "$status" -eq 0 ]
-  [ "$output" = "anfs	anfs/agm	ok	agm __upgrade	upgrade.started,upgrade.completed,upgrade.failed,upgrade.rolled-back" ] || { echo "$output"; false; }
-  run bash -c 'source "$1/paths.sh"; source "$1/log.sh"; source "$1/callbacks.sh"; PPM_CURRENT_PACKAGE=anfs/agm
-               source "$2/install.sh"; post_remove; anfs_callback_list anfs' _ "$ANFS_LIB" "$REPO/packages/agm"
+  [ "${lines[0]}" = "a launchd agent (~/Library/LaunchAgents/io.anfs.agm-watch.plist) running agm session watch (ppm remove anfs/agm takes it away)" ] || { echo "$output"; false; }
+  [ ! -e "$plist" ]
+  run hook post_install
+  [ "$status" -eq 0 ]
+  [ "${lines[-1]}" = "anfs	anfs/agm	ok	agm __upgrade	upgrade.started,upgrade.completed,upgrade.failed,upgrade.rolled-back" ] || { echo "$output"; false; }
+  grep -q "<string>$HOME/.local/bin/agm</string>" "$plist"
+  grep -q '<string>__watch</string>' "$plist"
+  grep -q '<key>KeepAlive</key><true/>' "$plist"
+  grep -q "<string>$HOME/.local/state/anfs/tools/agm/watch.log</string>" "$plist"
+  grep -q "launchctl bootstrap gui/$(id -u) $plist" "$STUB/svc.log"
+  # a reinstall's remove leaves it
+  run bash -c 'source "$1/paths.sh"; source "$1/log.sh"; source "$1/callbacks.sh"; PPM_CURRENT_PACKAGE=anfs/agm keep_tracker=true
+               source "$2/install.sh"; post_remove' _ "$ANFS_LIB" "$REPO/packages/agm"
+  [ -f "$plist" ]
+  run hook post_remove
   [ "$status" -eq 0 ]
   [ "$output" = "" ]
+  [ ! -e "$plist" ]
+  grep -q "launchctl bootout gui/$(id -u)/io.anfs.agm-watch" "$STUB/svc.log"
 }
 
 @test "before: paused for the upgrade, no run working: on at once; after: resumed, the record gone" {

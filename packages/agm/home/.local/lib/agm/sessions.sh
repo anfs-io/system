@@ -421,9 +421,10 @@ _agm_outbox_flush() {
   if [[ -z "${rest//[$'\n ']/}" ]]; then rm -f -- "$f"; else printf '%s' "$rest" > "$f.tmp" && mv -f -- "$f.tmp" "$f"; fi
 }
 
-# One watch a machine (anfsd keeps it, ANFSD_WATCH): two would each deliver at the same idle.
-# AGM_STATE_HOME/watch.pid holds the watcher's pid; a live one is a refusal (75: anfsd tries again
-# later), a dead one is taken over. mkdir is the atomic step, on macOS and Linux alike
+# One watch a machine (agm's service keeps it: io.anfs.agm-watch): two would each deliver at the
+# same idle. AGM_STATE_HOME/watch.pid holds the watcher's pid; a live one is a refusal (75: the
+# service tries again later), a dead one is taken over. mkdir is the atomic step, on macOS and Linux
+# alike
 _agm_watch_lock() {
   local f="$AGM_STATE_HOME/watch.pid" d="$AGM_STATE_HOME/watch.lock" pid="" i
   mkdir -p "$AGM_STATE_HOME"
@@ -433,11 +434,78 @@ _agm_watch_lock() {
   if [[ "$pid" =~ ^[0-9]+$ && "$pid" != "$$" ]] && kill -0 "$pid" 2>/dev/null \
      && ps -o command= -p "$pid" 2>/dev/null | grep -q 'session watch'; then
     rmdir "$d" 2>/dev/null || true
-    anfs_fail 75 "agm session watch already runs (pid $pid; anfsd keeps one: ANFSD_WATCH)"
+    anfs_fail 75 "agm session watch already runs (pid $pid; agm's service keeps one: agm validate installed)"
   fi
   echo "$$" > "$f"
   rmdir "$d" 2>/dev/null || true
   anfs_on_exit "[[ \"\$(cat '$f' 2>/dev/null)\" != $$ ]] || rm -f '$f'"
+}
+
+# --- the watch as agm's own user service (anfs-1e99h Q8: a service depends on infrastructure only)
+
+# The service's spec (lib/anfs/service.sh): the unit runs this tool's __watch
+declare -gA AGM_WATCH_SVC=(
+  [label]=io.anfs.agm-watch [unit]=anfs-agm-watch.service [by]=anfs/agm
+  [desc]="agm session watch: agm's sessions' lifecycle (the outbox, the idle, waiting and stop hooks)"
+  [log]="$AGM_STATE_HOME/watch.log"
+)
+_agm_svc_lib() { declare -F anfs_service_write >/dev/null || source "$ANFS_LIB_DIR/service.sh"; }
+
+# This tool's path for the unit (launchd expands nothing): agm on PATH, else this file's
+_agm_self() {
+  REPLY=$(type -P agm 2>/dev/null) || REPLY=""
+  [[ -n "$REPLY" ]] || REPLY=$(cd -P -- "$AGM_HOME_DIR/bin" && pwd)/agm
+}
+
+# The service's program: agm session watch, again at once after a run of a minute or more, else
+# after AGM_WATCH_BACKOFF's delays (5 10 30 60 s, the last again and again: no session host, its
+# core stopped, another watch, 75). It never ends of itself: launchd or systemd ends it, and its
+# process group with it
+cmd___watch() {
+  local start rc i=0 self
+  local -a delays
+  read -ra delays <<< "${AGM_WATCH_BACKOFF:-5 10 30 60}"
+  (( ${#delays[@]} )) || delays=(60)
+  _agm_self; self="$REPLY"
+  while :; do
+    start=$SECONDS rc=0
+    "$self" session watch </dev/null || rc=$?
+    if (( SECONDS - start >= 60 )); then i=0; continue; fi
+    echo "agm __watch: agm session watch ended ($rc) after $(( SECONDS - start ))s; again in ${delays[i]}s" >&2
+    sleep "${delays[i]}"
+    (( i + 1 >= ${#delays[@]} )) || i=$((i + 1))
+  done
+}
+
+# The package's post_install: the unit written and loaded; post_remove: unloaded and deleted
+cmd___watch_install() {
+  _agm_svc_lib
+  _agm_self
+  mkdir -p -- "$AGM_STATE_HOME"
+  anfs_service_write AGM_WATCH_SVC "$REPLY" __watch || anfs_fail 1 "its unit could not be written"
+  anfs_service_load AGM_WATCH_SVC || anfs_fail 1 "its service could not be loaded"
+}
+cmd___watch_uninstall() { _agm_svc_lib; anfs_service_remove AGM_WATCH_SVC; }
+
+# For ppm install -n (read-only): what __watch_install would put on the machine
+cmd___watch_check() {
+  local how="launchd agent"
+  _agm_svc_lib
+  [[ "$(anfs_service_os)" == macos ]] || how="systemd user service"
+  anfs_service_file AGM_WATCH_SVC
+  echo "a $how ($(anfs_display "$REPLY")) running agm session watch (ppm remove anfs/agm takes it away)"
+}
+
+# agm validate installed's row: the service, running or not
+_agm_watch_finding() {
+  local st fix="ppm install -r anfs/agm"
+  _agm_svc_lib
+  anfs_service_state AGM_WATCH_SVC; st="$REPLY"
+  case "$st" in
+    running\ *) anfs_finding "session watch" service ok "running, pid ${st#running }" ;;
+    loaded) anfs_finding "session watch" service warn "loaded, not running (launchd or systemd starts it again: $(anfs_display "${AGM_WATCH_SVC[log]}"))" ;;
+    *) anfs_finding "session watch" service fail "$st: no queued agm session send goes in, no session hook runs" fix="$fix" ;;
+  esac
 }
 
 # agm session watch [--space S]: the lifecycle from the host's events, for every harness: each

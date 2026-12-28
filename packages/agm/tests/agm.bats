@@ -776,3 +776,13 @@ daemon() {
   [ ! -f "$XDG_STATE_HOME/anfs/tools/agm/watch.pid" ]
 }
 
+@test "__watch (the service's program, anfs-1e99h Q8): agm session watch again after each end, after its delays; never ends of itself" {
+  harnesses; host; spike_spaces
+  : > "$FX/watch"
+  run --separate-stderr timeout 5 env AGM_WATCH_BACKOFF="0 1" "$HOME/.local/bin/agm" __watch </dev/null
+  [ "$status" -eq 124 ] || { echo "$status $stderr"; false; }
+  [ "$(grep -c '^watch' "$FX/watches")" -ge 2 ] || { cat "$FX/watches"; false; }
+  [[ "$stderr" == *"agm __watch: agm session watch ended (1) after "*"s; again in 0s"* ]] || { echo "$stderr"; false; }
+  [[ "$stderr" == *"; again in 1s"* ]] || { echo "$stderr"; false; }
+}
+

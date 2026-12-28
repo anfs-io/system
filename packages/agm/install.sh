@@ -5,9 +5,14 @@
 # `agm __upgrade` for those (lib/agm/upgrade.sh: dispatch paused and the running work waited for
 # before; anfsd restarted when it changed, and dispatch resumed when the before hook paused it,
 # after). It registers `agm __routes` with wsm too (space.installed, space.removed: agm's
-# projection of the spaces' routes published again, anfs-1e99h Q5). post_remove takes them away.
+# projection of the spaces' routes published again, anfs-1e99h Q5). It writes and loads agm's own
+# user service, the session watch (io.anfs.agm-watch or anfs-agm-watch.service, running `agm
+# __watch`: anfs-1e99h Q8; lib/anfs/service.sh). post_remove takes them away; install_check says,
+# for ppm install -n, what post_install puts on the machine.
 
 _AGM_UPGRADE_CALLBACKS=(upgrade.started upgrade.completed upgrade.failed upgrade.rolled-back)
+
+install_check() { agm __watch_check; }
 
 post_install() {
   local c
@@ -18,9 +23,12 @@ post_install() {
   # when wsm installs or removes a space, and now (quietly: nothing without the bus)
   anfs_callback_register wsm "$PPM_CURRENT_PACKAGE" "agm __routes" --on space.installed --on space.removed
   agm __routes
+  agm __watch_install || ppm_fail "anfs/agm: its session watch service could not be loaded"
 }
 
 post_remove() {
+  # a reinstall only re-links: post_install writes it again
+  ${keep_tracker:-false} || agm __watch_uninstall
   anfs_callback_unregister anfs "$PPM_CURRENT_PACKAGE"
   anfs_callback_unregister wsm "$PPM_CURRENT_PACKAGE"
 }

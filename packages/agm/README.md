@@ -83,6 +83,12 @@ agm help coordinators|harnesses|hosts|guard|hooks|jobs
   already) and agm waits for the runs working to end, at most `AGM_DRAIN_TIMEOUT` seconds (still
   working: the upgrade stops before it changed anything); after, anfsd is restarted when its
   binary changed, and dispatch resumed only when that pause was the upgrade's: one you made stays.
+- The session watch is agm's own user service (anfs-1e99h Q8): install.sh writes and loads
+  `io.anfs.agm-watch` (launchd) or `anfs-agm-watch.service` (systemd), running `agm __watch`:
+  `agm session watch`, again at once after a run of a minute or more, else after
+  `AGM_WATCH_BACKOFF`'s delays (5 10 30 60 s); its output `~/.local/state/anfs/tools/agm/watch.log`
+  (macOS) or the journal. `agm validate installed` has its row; `ppm remove anfs/agm` takes it
+  away.
 - Settings: `~/.config/anfs/tools/agm/agm.env` (`AGM_INSTRUCTIONS`, `AGM_SESSION_HOST`, `AGM_HOOKS`, `AGM_HOOKS_OFF`, `AGM_HOOK_LIMIT`, `AGM_HOOK_TIMEOUT`, `AGM_GUARD_LEVEL`,
   `AGM_DRAIN_TIMEOUT`); this machine's values in `agm.local.env`.
 - Interaction candidates (lib/agm/interaction.sh; core's `anfs interaction` until anfs-x11ls):
