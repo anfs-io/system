@@ -867,7 +867,7 @@ _vr_stop() {
 # --- Record -------------------------------------------------------------------------------------
 
 cmd_record() {
-  local commit=true rel file date at title tag nb nm notes items out doc
+  local commit=true rel file at title tag nb nm notes items out doc
   [[ "${CLI_OPT[no-commit]:-false}" != true ]] || commit=false
   _vr_load "$1"
   [[ "$(jq -r '.frozen.at // ""' <<< "$VST")" != "" ]] ||
@@ -879,7 +879,7 @@ cmd_record() {
     return 0
   fi
   _vr_tag "$VR_VERSION"; tag="$REPLY"
-  _vr_now; _vr_iso "$REPLY"; at="$REPLY" date="${REPLY:0:10}"
+  _vr_now; _vr_iso "$REPLY"; at="$REPLY"
   notes=$(jq -r '.gate.notes // ""' <<< "$VST")
   nb=$(jq -r .gate.blocking <<< "$VST") nm=$(jq -r .gate.minor <<< "$VST")
   title="$VR_NAME $VR_VERSION"
@@ -887,17 +887,17 @@ cmd_record() {
   # beside them (the notes' front matter: dsm show --front-matter)
   items='[]'
   if [[ -n "$notes" && -f "$VS_DIR/$notes" ]]; then
-    items=$(cd "$VS_DIR" && dsm show "$VS_DIR/$notes" --front-matter 2>/dev/null | jq -c '.items // []' 2>/dev/null) || items='[]'
+    items=$(cd "$VS_DIR" && dsm show "$VS_DIR/$notes" --front-matter 2>/dev/null | jq -c '.item_ids // []' 2>/dev/null) || items='[]'
     [[ -n "$items" ]] || items='[]'
   fi
   doc=$(
   {
     printf -- '---\n'
-    jq --arg at "$at" --arg date "$date" --arg tag "$tag" --arg title "$title" --argjson items "$items" '
+    jq --arg at "$at" --arg tag "$tag" --arg title "$title" --argjson items "$items" '
       {type:"release", title:$title,
        description:"\(.release) \(.version): \(.parts | length) parts tagged \($tag); the gate \(.gate.outcome), \(.gate.blocking) blocking, \(.gate.minor) minor",
-       date:$date, generated:{by:"vrm", at:$at},
-       items:$items,
+       created_at:$at, generated:{by:"vrm", at:$at},
+       item_ids:$items,
        release:.release, version:.version, tag:$tag, resource:.resource,
        window:{from:.cut.from, to:{at:.cut.to.at, commits:(.parts | map({key:.name, value:.head}) | from_entries)}},
        parts:(.parts | map({name, repo, branch, from, cut, tag:$tag, commit:.head})),

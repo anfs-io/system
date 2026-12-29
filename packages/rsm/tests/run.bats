@@ -15,9 +15,9 @@ fm() { yq --front-matter=extract -o=json -I=0 '.' "$1"; }
   run rsm run weekly-summary --since "$SINCE"
   [ "$status" -eq 1 ]   # written, with findings
   [[ "$output" == *"$F"*"written"*"2 findings"* ]]
-  [ "$(fm "$F" | jq -r '"\(.type) \(.report) \(.entry) \(.space) \(.store) \(.audience) \(.generated.by) \(.date)"')" = "report weekly-summary weekly-summary acme acme/docs owner rsm 2026-12-15" ]
+  [ "$(fm "$F" | jq -r '"\(.type) \(.report) \(.entry) \(.space) \(.store) \(.audience) \(.generated.by) \(.created_at)"')" = "report weekly-summary weekly-summary acme acme/docs owner rsm 2026-12-15T06:00:00+08:00" ]
   [ "$(fm "$F" | jq -r '"\(.window.from.at) \(.window.to.at) \(.window.to.commits | keys | join(","))"')" = "2026-12-15T00:00:00+08:00 2026-12-15T06:00:00+08:00 app,docs" ]
-  [ "$(fm "$F" | jq -r '"\(.items | join(",")) \(.claims.done | join(",")) \(.findings.blocking) \(.findings.minor) \(.scores.claim_accuracy) \(.scores.coverage)"')" = "acme-d0n1,acme-n0ev acme-d0n1,acme-n0ev 1 1 0.5 0.67" ]
+  [ "$(fm "$F" | jq -r '"\(.item_ids | join(",")) \(.claims.done | join(",")) \(.findings.blocking) \(.findings.minor) \(.scores.claim_accuracy) \(.scores.coverage)"')" = "acme-d0n1,acme-n0ev acme-d0n1,acme-n0ev 1 1 0.5 0.67" ]
   grep -qx '# Weekly summary' "$F"
   grep -qx '\*\*Period: 15 Dec 2026, 00:00 → 15 Dec 2026, 06:00 (+08)\*\*' "$F"
   # weekly-summary's checks have internals: its counted sections name no id; its appendix the counts
@@ -27,7 +27,7 @@ fm() { yq --front-matter=extract -o=json -I=0 '.' "$1"; }
   [ "$output" = 0 ]
   # the store's records read it: a report, its items, validate clean of its fields
   run dsm doc list --type report --json
-  [ "$(jf "$output" '.[0] | "\(.path) \(.items | join(","))"')" = "$F acme-d0n1,acme-n0ev" ]
+  [ "$(jf "$output" '.[0] | "\(.path) \(.item_ids | join(","))"')" = "$F acme-d0n1,acme-n0ev" ]
   run dsm validate
   [[ "$output" != *"$F"* ]]
 }

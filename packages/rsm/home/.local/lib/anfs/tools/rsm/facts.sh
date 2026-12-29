@@ -409,7 +409,7 @@ _rs_units() {
   fi
   jq -cn --slurpfile i "$tmp/items" --slurpfile u "$tmp/units" --arg root "$RS_DIR/" '
     ($u[0] | map({unit, path:(.path | ltrimstr($root))})) as $U |
-    ($i[0] | map({id, path:(.path | ltrimstr($root)), kind, state, unit, title, aka:(.aka // []), needs} as $x |
+    ($i[0] | map({id, path:(.path | ltrimstr($root)), kind, state, unit:.unit_id, title, aka:(.aka // []), needs} as $x |
        $x + {wait:(if (($x.needs // "") | tostring | test("person")) and ($x.state != "done" and $x.state != "dropped")
                    then {line:(.needs_at // 1), text:((.needs_line // "") | sub("^[ \t]*([-*] )?"; "") | .[0:300])} else null end)})) as $items |
     {names:($U | map(.unit)), units:$U, items:$items,

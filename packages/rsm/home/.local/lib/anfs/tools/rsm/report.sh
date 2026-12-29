@@ -665,20 +665,19 @@ _rs_notify() {
 }
 
 # The report's front matter (YAML, between its --- lines) on stdout, from <facts file>: the
-# document's fields (type, title, description, date, generated) and the report's own
+# document's fields (type, title, description, created_at, generated) and the report's own
 _rs_fm() {
   local facts="$1" at
   _rs_now; _rs_iso "$REPLY"; at="$REPLY"
   _rs_iso "$RS_START"; local s="$REPLY"
   _rs_iso "$RS_END"; local e="$REPLY"
-  _rs_fmt "$RS_END" '%Y-%m-%d'; local date="$REPLY"
-  jq --arg at "$at" --arg s "$s" --arg e "$e" --arg date "$date" --argjson from "$RS_FROM" --argjson eff "$RS_EFF" '
+  jq --arg at "$at" --arg s "$s" --arg e "$e" --argjson from "$RS_FROM" --argjson eff "$RS_EFF" '
     .reconcile as $R |
     ($R.findings | map(select(.severity == "blocking")) | length) as $b |
     {type:"report", title:$eff.title,
      description:"\(.space): \($R.counts.claims) done, \($R.counts.commits) commits, \($R.findings | length) findings (\($b) blocking)",
-     date:$date, generated:{by:"rsm", at:$at},
-     items:(($R.claims.done + $R.claims.dropped) | map(.id) | unique),
+     created_at:$at, generated:{by:"rsm", at:$at},
+     item_ids:(($R.claims.done + $R.claims.dropped) | map(.id) | unique),
      report:$eff.report, entry:.entry, space:.space, store:.store, audience:$eff.audience,
      window:{from:{at:$s, commits:$from}, to:{at:$e, commits:((.sources // []) | map(select(.head != null) | {key:.repo, value:.head}) | from_entries)}},
      claims:{done:($R.claims.done | map(.id)), dropped:($R.claims.dropped | map(.id)), added:($R.claims.added | map(.id)), decisions:$R.claims.decisions},

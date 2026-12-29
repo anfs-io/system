@@ -363,8 +363,8 @@ _cx_facts() {
         store:{
           open:($open | length),
           states:($open | group_by(.state) | map({key:.[0].state, value:length}) | from_entries),
-          needs_person:($open | map(select(.needs == "person")) | sort_by(.created // "") | reverse | .[0:10] | map({id, title})),
-          recent:($open | sort_by(.created // "") | reverse | .[0:5] | map({id, title, state, created})),
+          needs_person:($open | map(select(.needs == "person")) | sort_by(.created_at // "") | reverse | .[0:10] | map({id, title})),
+          recent:($open | sort_by(.created_at // "") | reverse | .[0:5] | map({id, title, state, created: .created_at})),
           done:($A.docs.items_closed // [] | map(select(.state == "done") | .id)),
           dropped:($A.docs.items_closed // [] | map(select(.state == "dropped") | .id)),
           added:($A.docs.items_added // [] | map({id, title})),
@@ -438,15 +438,14 @@ def list(xs; f): xs | map(f) | .[];
 
 # The front matter of a record, JSON on stdout: <window+facts json> <digest> <summary json>
 _cx_record_fm() {
-  local wf="$1" digest="$2" summary="$3" now="$4" iso date
+  local wf="$1" digest="$2" summary="$3" now="$4" iso
   _cx_iso "$now"; iso="$REPLY"
-  date="${iso:0:10}"
   jq -c --arg sp "$CX_SPACE" --arg sid "$CX_SPACE_ID" --arg st "$CX_STORE_ID" --arg file "$(anfs_display "$CX_SPACEYML")" \
-    --arg d "$digest" --arg at "$iso" --arg date "$date" --argjson epoch "$now" --argjson sum "$summary" '
+    --arg d "$digest" --arg at "$iso" --argjson epoch "$now" --argjson sum "$summary" '
     .facts as $F |
     {type:"context", title:"Context of \($sp)",
      description:"\($sp): \($F.store.open) open (\($F.store.needs_person | length) for the person), \($F.activity.repos | map(.commits) | add // 0) commits in the window\(if ($F.composition.languages // {} | length) > 0 then ", " + ($F.composition.languages | keys_unsorted | .[0:3] | join(", ")) else "" end)",
-     date:$date, generated:{by:"cxm", at:$at, epoch:$epoch},
+     created_at:$at, generated:{by:"cxm", at:$at, epoch:$epoch},
      space:$sp, space_id:$sid, store:$st, definition:{file:$file},
      window, digest:$d, summary:$sum, facts:$F}' <<< "$wf"
 }

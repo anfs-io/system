@@ -644,7 +644,7 @@ _aj_item() {
     anfs_die_next "wim show $1" "no item $1 here: ${REPLY#wim: }"
   fi
   rm -f -- "$err"
-  IFS=$'\x1f' read -r AJ_ITEM _AJ_ALIAS REPLY < <(US=$'\x1f' yq -p json -r '[.id // "", ((.aliases // [])[0] // .alias // ""), .kind // ""] | join(strenv(US))' <<< "$json" 2>/dev/null) || true
+  IFS=$'\x1f' read -r AJ_ITEM _AJ_ALIAS REPLY < <(US=$'\x1f' yq -p json -r '[.id // "", .name // "", .kind // ""] | join(strenv(US))' <<< "$json" 2>/dev/null) || true
   [[ -n "$AJ_ITEM" && "$REPLY" != unit ]] || anfs_die_next "wim show $1" "$1 is no item (wim show $1)"
   # the space of the item's store (the job pins it: anfs-0zvi6 Q11)
   local dsm

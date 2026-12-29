@@ -860,16 +860,16 @@ vms" ]
 
 # --- jobs named for their item (anfs-6koq4, chipmunk) ------------------------------------------------
 
-# A wim on PATH (anfs_tool_bin's ~/.local/bin) that knows two items: anfs-pfjaa (alias venture,
-# also by its alias) and anfs-n0als (no alias); a unit agm; any other is no item
+# A wim on PATH (anfs_tool_bin's ~/.local/bin) that knows two items: anfs-pfjaa (name venture,
+# also found by its name) and anfs-n0als (no name); a unit agm; any other is no item
 fake_wim() {
   cat > "$HOME/.local/bin/wim" <<'WIM'
 #!/bin/sh
 [ "$1" = show ] || exit 64
 case "$2" in
-  anfs-pfjaa|venture) echo '{"id":"anfs-pfjaa","kind":"plan","alias":"venture","aliases":["venture","layout"]}' ;;
-  anfs-n0als) echo '{"id":"anfs-n0als","kind":"bug","alias":null,"aliases":[]}' ;;
-  agm) echo '{"id":"agm","kind":"unit","alias":null}' ;;
+  anfs-pfjaa|venture) echo '{"id":"anfs-pfjaa","kind":"plan","name":"venture"}' ;;
+  anfs-n0als) echo '{"id":"anfs-n0als","kind":"bug","name":null}' ;;
+  agm) echo '{"id":"agm","kind":"unit","name":null}' ;;
   *) echo "wim: no item or unit $2" >&2; echo "next: wim list" >&2; exit 1 ;;
 esac
 WIM

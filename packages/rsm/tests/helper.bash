@@ -110,14 +110,14 @@ acme() {
   local s=spaces/acme/docs a=spaces/acme/app
   commit_at "$s" -3600 "items" \
     units/core.md '---\ntype: unit\nid: core\nobjective: the core\nstate: active\n---\n\n# core\n' \
-    items/acme-d0n1-the-api.md "$(item acme-d0n1 'The API' plan ready 'unit: core\n')" \
-    items/acme-n0ev-the-cli.md "$(item acme-n0ev 'The CLI' plan ready 'unit: core\n')" \
-    items/acme-0pen-later.md "$(item acme-0pen 'Later' plan draft 'unit: core\n')"
+    items/acme-d0n1-the-api.md "$(item acme-d0n1 'The API' plan ready 'unit_id: core\n')" \
+    items/acme-n0ev-the-cli.md "$(item acme-n0ev 'The CLI' plan ready 'unit_id: core\n')" \
+    items/acme-0pen-later.md "$(item acme-0pen 'Later' plan draft 'unit_id: core\n')"
   commit_at "$a" 3600 "$(printf 'the api\n\nDsm-Item: acme-d0n1')" src/api.rb 'api\n' docs/api.md '# API\n'
   commit_at "$a" 5400 "a fix with no item" src/fix.rb 'fix\n'
   commit_at "$s" 7200 "$(printf 'acme-d0n1, acme-n0ev: done; decided\n\nDsm-Item: acme-d0n1')" \
-    items/acme-d0n1-the-api.md "$(item acme-d0n1 'The API' plan done 'unit: core\n')" \
-    items/acme-n0ev-the-cli.md "$(item acme-n0ev 'The CLI' plan done 'unit: core\n')" \
+    items/acme-d0n1-the-api.md "$(item acme-d0n1 'The API' plan done 'unit_id: core\n')" \
+    items/acme-n0ev-the-cli.md "$(item acme-n0ev 'The CLI' plan done 'unit_id: core\n')" \
     items/acme-w41t-the-key.md "$(item acme-w41t 'The key' task ready 'needs: person\n' '**Needs the person:** the key, from their vault.')" \
     units/core.md '---\ntype: unit\nid: core\nobjective: the core\nstate: active\n---\n\n# core\n\n## Decisions\n\n### D1. One API\n\n*Decided 2026-12-15 by human:person.*\n'
   rm -f "$HOME/.cache/anfs/tools/dsm/stores.tsv"

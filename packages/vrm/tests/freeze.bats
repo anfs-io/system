@@ -52,7 +52,7 @@ events_of() { cat "$XDG_STATE_HOME"/anfs/events/acmespace1/*.jsonl 2>/dev/null |
   [ "$(git log -1 --format=%s)" = "release: acme 0.2.0" ]
   [ -z "$(git status --porcelain -- "$f" reports)" ]
   fm=$(yq --front-matter=extract -o=json -I=0 . "$f")
-  [ "$(jq -r '"\(.type) \(.release) \(.version) \(.tag) \(.gate.outcome) \(.items | join(","))"' <<< "$fm")" = "release acme 0.2.0 v0.2.0 passed acme-d0n1" ]
+  [ "$(jq -r '"\(.type) \(.release) \(.version) \(.tag) \(.gate.outcome) \(.item_ids | join(","))"' <<< "$fm")" = "release acme 0.2.0 v0.2.0 passed acme-d0n1" ]
   [ "$(jq -r '[.steps[] | select(.outcome == "failed")] | length' <<< "$fm")" = 0 ]
   [ "$(jq -r '.window.to.commits.core' <<< "$fm")" = "$(git -C $HOME/mine rev-parse v0.2.0^{commit})" ]
   grep -q '| runtime | artifacts | ok | 4 artifacts of v0.2.0 |' "$f"
@@ -138,7 +138,7 @@ events_of() { cat "$XDG_STATE_HOME"/anfs/events/acmespace1/*.jsonl 2>/dev/null |
 
 @test "gate -y goes on past blocking findings: overridden, the notes written; the record names the override and its findings (anfs-ov2uo)" {
   publish_sums v0.2.0
-  commit_at spaces/acme/docs 9000 "done too" items/acme-n0ev-the-cli.md "$(item acme-n0ev 'The CLI' plan done 'unit: core\n')"
+  commit_at spaces/acme/docs 9000 "done too" items/acme-n0ev-the-cli.md "$(item acme-n0ev 'The CLI' plan done 'unit_id: core\n')"
   export _RSM_NOW=$(( T0 + 7 * 3600 )) _VRM_NOW=$(( T0 + 7 * 3600 ))
   vrm cut acme
   run vrm gate acme -y
@@ -160,7 +160,7 @@ events_of() { cat "$XDG_STATE_HOME"/anfs/events/acmespace1/*.jsonl 2>/dev/null |
 
 @test "freeze -y on a gate that stopped: gated again and gone on past, then frozen" {
   publish_sums v0.2.0
-  commit_at spaces/acme/docs 9000 "done too" items/acme-n0ev-the-cli.md "$(item acme-n0ev 'The CLI' plan done 'unit: core\n')"
+  commit_at spaces/acme/docs 9000 "done too" items/acme-n0ev-the-cli.md "$(item acme-n0ev 'The CLI' plan done 'unit_id: core\n')"
   export _RSM_NOW=$(( T0 + 7 * 3600 )) _VRM_NOW=$(( T0 + 7 * 3600 ))
   vrm cut acme
   run vrm gate acme
