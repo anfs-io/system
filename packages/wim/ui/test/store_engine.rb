@@ -4,10 +4,10 @@
 # the plugin's other pages read, as the store engine answers them: dsm record list --view wim's rows
 # are wim list's (packages/dsm/tests/views.bats holds them equal), its --type items rows their front
 # matter, dsm record show the record wim show gives (its body, sections, commits, fields), wim unit
-# list the units the rows name, wim item-type show the store's item type (fixtures/item-type.json,
-# recorded from `wim item-type show --json`). A store is named by its id (the models') or its wsm
-# repository id (the pages'), dsm.store.list's fixture saying which is which. A test that changes
-# a fixture (a list, an item) changes what the models read too.
+# list (and its view, wim.units) the units the rows name, wim item-type show the store's item type
+# (fixtures/item-type.json, recorded from `wim item-type show --json`). A store is named by its id
+# (the models') or its wsm repository id (the pages'), dsm.store.list's fixture saying which is
+# which. A test that changes a fixture (a list, an item) changes what the models read too.
 module StoreEngine
   # The schema's fields an item's front matter holds (fixtures/item-type.json's fields)
   FIELDS = %w[type id title kind state unit_id blocked_by_ids external_blocked_by needs created_at closed_at
@@ -28,7 +28,13 @@ module StoreEngine
 
   READS = {
     "dsm.store.show" => ->(params, fixtures) { store_show(params["store"], fixtures) if params.key?("store") },
-    "dsm.record.list" => ->(params, fixtures) { record_list(params, fixtures) if params["view"] || params["type"] },
+    "dsm.record.list" => lambda do |params, fixtures|
+      if params["view"] == "wim.units"
+        unit_list({ "store" => params["store"], "unit" => units_of(params["where"]) }, fixtures)
+      elsif params["view"] || params["type"]
+        record_list(params, fixtures)
+      end
+    end,
     "dsm.record.show" => lambda do |params, fixtures|
       fixtures[["wim.item.show", { "ref" => params["ref"], "store" => params["store"] }]]
     end,
@@ -127,8 +133,14 @@ module StoreEngine
     end
   end
 
+  # The units a units' view's where asks (unit=a,b: the models' preload, anfs-a58qo)
+  def units_of(wheres)
+    Array(wheres).filter_map { it.delete_prefix("unit=") if it.start_with?("unit=") }.flat_map { it.split(",") }
+  end
+
   # wim unit list's rows of the units asked (unit: a list or a comma list), each its objective when
-  # the test's unit (wim show <unit>) says it
+  # the test's unit (wim show <unit>) says it; the view wim.units's the same (dsm's views.bats holds
+  # them equal)
   def unit_list(params, fixtures)
     row = store_row(params["store"], fixtures)
     repo = row ? repo_of(row) : params["store"]

@@ -153,7 +153,8 @@ class WimItemsListTest < WimItemsBase
     # models are built (its show and its item type)
     units = fixture("list.json").map { it["unit_id"] }.uniq
     assert_has(reads, ["dsm.record.list", { "store" => "tkj76y3abc", "view" => "wim" }],
-               ["wim.unit.list", { "store" => "tkj76y3abc", "unit" => units }])
+               ["dsm.record.list", { "store" => "tkj76y3abc", "view" => "wim.units",
+                                     "where" => ["unit=#{units.join(",")}"] }])
   end
 
   test "gives the title the free width, the other columns their content's (anfs-9oniv)" do
@@ -1348,7 +1349,8 @@ class WimModelsTest < WimItemsBase
 
     units = fixture("list.json").map { it["unit_id"] }.uniq
     assert_equal([["dsm.record.list", { "store" => store_id, "view" => "wim" }],
-                  ["wim.unit.list", { "store" => store_id, "unit" => units }]], calls)
+                  ["dsm.record.list", { "store" => store_id, "view" => "wim.units",
+                                        "where" => ["unit=#{units.join(",")}"] }]], calls)
     assert_equal(0, rail) # kept COUNT_TTL seconds
     assert_has(body, "9 of 12 items")
   end
@@ -1359,7 +1361,7 @@ class WimModelsTest < WimItemsBase
 
     assert_equal(6, calls.size, calls.inspect)
     assert_has(calls, ["dsm.record.list", { "store" => store_id, "view" => "wim", "where" => ["id=anfs-skck"] }],
-               ["wim.unit.list", { "store" => store_id, "unit" => ["toolkit-api"] }],
+               ["dsm.record.list", { "store" => store_id, "view" => "wim.units", "where" => ["unit=toolkit-api"] }],
                ["dsm.record.list", { "store" => store_id, "view" => "wim", "where" => ["blocked_by_ids=anfs-skck"] }],
                ["dsm.record.show", { "ref" => "anfs-skck", "store" => repo }],
                ["wim.graph.show", { "id_arg" => "anfs-skck", "store" => repo }],

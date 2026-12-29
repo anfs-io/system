@@ -111,8 +111,12 @@ class WimCountsTest < WimCountsBase
   test "reads every store's items for Admin's page, each once, on its models" do
     get "/admin/items"
 
+    items = asked("dsm.record.list").select { |_, params| params["view"] == "wim" }
     assert_equal([["dsm.record.list", { "store" => "tkj76y3abc", "view" => "wim" }],
-                  ["dsm.record.list", { "store" => "rws-tkj76y3abc", "view" => "wim" }]], asked("dsm.record.list"))
+                  ["dsm.record.list", { "store" => "rws-tkj76y3abc", "view" => "wim" }]], items)
+    # and each store's units, once (their view: anfs-a58qo)
+    assert_equal(%w[tkj76y3abc rws-tkj76y3abc],
+                 asked("dsm.record.list").filter_map { |_, params| params["store"] if params["view"] == "wim.units" })
     assert_empty(lists)
   end
 
