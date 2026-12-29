@@ -17,7 +17,7 @@ Tiers are always sequential: foundation → production → platform.
 The fields, files, ids and markers are dsm's FORMAT.md (`~/.local/share/anfs/sources/anfs/kernel/packages/dsm/FORMAT.md`)'s, the one
 source of the rules; this is how a plan is written and sized. A plan is an item, `kind: plan`
 (`wim create --kind plan --unit <unit> <title>`), `items/<id>-<slug>.md`. Plans of a unit
-are ordered by `after:`, not by numbers. Each is self-contained, in FORMAT.md's optional
+are ordered by `after_ids:`, not by numbers. Each is self-contained, in FORMAT.md's optional
 sections:
 
 - **`## Spec`**: what and why; acceptance criteria as checkable lines
@@ -78,6 +78,6 @@ Before handing off to Claude Code, verify:
 - [ ] `CLAUDE.md` exists at the project root with project context
 - [ ] `units/<unit>.md` exists with unit overview and completion criteria
 - [ ] Every plan is an item (`kind: plan`, `state: ready`)
-- [ ] Plan dependencies are in `after:`
+- [ ] Plan dependencies are in `after_ids:`
 - [ ] `dsm validate` and `wim validate` are clean (no fail or warn)
 - [ ] Fixture/test data is defined

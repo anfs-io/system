@@ -111,26 +111,26 @@ items/<id>-<slug>.md    one piece of work: a plan, bug, idea or task
 Your daily loop:
 
 ```sh
-wim create --kind task --unit billing "Invoices as PDF"   # a fresh id and an alias, its link in the dashboard
-wim list --unit billing                                     # ITEM ALIAS KIND STATE PROGRESS UNIT TITLE
-wim show myapp-7k3q                                         # or by its alias: wim show falcon
+wim create --kind task --unit billing "Invoices as PDF"   # a fresh id and a name, its link in the dashboard
+wim list --unit billing                                     # ITEM NAME KIND STATE PROGRESS UNIT TITLE
+wim show myapp-7k3q                                         # or by its name: wim show falcon
 wim update myapp-7k3q state=ready                           # draft, ready, done, dropped; one commit
 wim list --unblocked                                        # what can start now, the most useful first
 ```
 
-- Every open item has an **alias**, one plain word (`falcon`) dsm gives it, to say instead of its
+- Every open item has a **name**, one plain word (`falcon`) dsm gives it, to say instead of its
   id; it works wherever the id does (`wim show falcon`, `wim update falcon state=done`, `dsm show
   falcon`), and is given to another item once this one is done.
 - An item's **state** is what you intend (draft, ready, done, dropped). Whether it is being worked
   on or merged is its **progress**, and nobody writes that down: put the trailer `Dsm-Item: <id>`
   on every commit for it, in any repo of the space, and dsm reads it from git for wim.
-- An item that must wait for another says so with `after:` (`wim update <id> after=<id>`, or
+- An item that must wait for another says so with `after_ids:` (`wim update <id> after_ids=<id>`, or
   `create --after`). wim works out what is blocked; `wim list --unblocked` lists only what is
   ready and waits on nothing, and `wim graph show` shows the order.
 - An item waiting on you has `needs: person` (`create --needs person`) and the step under the
   line `**Needs the person:**`. `wim list --needs person` is your list.
 - After adding or closing items, `wim unit render` rewrites each unit's list of its items, and
-  `wim validate` checks the work (the items, units, catalogs, `after:`) as `dsm validate` checks
+  `wim validate` checks the work (the items, units, catalogs, `after_ids:`) as `dsm validate` checks
   the store.
 - Commit in the docs repo with `git commit --only -- <paths>`, so you commit only your files.
 

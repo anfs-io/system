@@ -269,12 +269,12 @@ act on a state's category, never on its name.
 
 - See: [The document layers](../architecture/document-layers.md)
 
-### alias
+### name
 
 One plain word an open item is called by (`falcon`), easy to say out loud: you can use it
 wherever you would use the item's id, and it passes to another item once this one is closed.
 
-- Avoid: nickname, aka; a command's other name (that is its short form)
+- Avoid: alias, nickname, aka; a command's other name (that is its short form)
 - See: [Keep your work in a document store](../guides/dsm.md)
 
 ### unit

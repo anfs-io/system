@@ -113,7 +113,7 @@ any package, README or not. The packages with a README:
 | [`herdr`](https://github.com/anfs-io/stack/blob/main/packages/herdr/README.md) | herdr-core (hc), terminals for agents that stay alive |
 | [`nvim`](https://github.com/anfs-io/stack/blob/main/packages/nvim/README.md) | Neovim, with ripgrep, the tree-sitter CLI (builds parsers) and its plugin config |
 | [`obsidian`](https://github.com/anfs-io/stack/blob/main/packages/obsidian/README.md) | Obsidian vaults (ovm) and the nvim plugin |
-| [`oh-my-bash`](https://github.com/anfs-io/stack/blob/main/packages/oh-my-bash/README.md) | oh-my-bash, a theme, plugins and aliases, on anfs/bash |
+| [`oh-my-bash`](https://github.com/anfs-io/stack/blob/main/packages/oh-my-bash/README.md) | oh-my-bash, a theme, plugins and shell shortcuts, on anfs/bash |
 | [`oh-my-zsh`](https://github.com/anfs-io/stack/blob/main/packages/oh-my-zsh/README.md) | oh-my-zsh, its plugins and the powerlevel10k prompt, on anfs/zsh |
 | [`pmm-installers`](https://github.com/anfs-io/stack/blob/main/packages/pmm-installers/README.md) | pmm's installer kinds: truenas (TrueNAS installed through its installer's API) |
 | [`remotefs`](https://github.com/anfs-io/stack/blob/main/packages/remotefs/README.md) | Named mounts of remote directories over ssh (remotefs) |

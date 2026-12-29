@@ -21,10 +21,10 @@ installed to read it; the [glossary](../concepts/glossary.md) has the words, and
    (`dsm doc`: guides, standards, research, reviews, notes); rsm, vrm and cxm for reports,
    releases and context. A tool reads your request, checks what you may do, and applies Quire.
 3. **Quire**: anfs's standard document types, what records mean. An item's fields and the values
-   each may take, its kinds, its workflow and the category of each state, its aliases and its log;
+   each may take, its kinds, its workflow and the category of each state, its name and its log;
    how records relate to one another (references, attachments, questions on any record, the
    order of items). Quire says what a record means, never where it is kept or how its bytes are
-   written. Its rules (which states close an item, a loop in `after:` refused) run once, in the
+   written. Its rules (which states close an item, a loop in `after_ids:` refused) run once, in the
    tool that serves its records.
 4. **The store engine**: dsm's record layer over git and Markdown. It places a record, gives it
    its id and resolves it, writes its front matter and its body, keeps the index and search, and
@@ -59,7 +59,7 @@ flowchart TB
   end
   subgraph L3["3. Quire: the document types, what records mean"]
     direction LR
-    qi["items: fields, workflow states and categories, aliases, after, log"]
+    qi["items: fields, workflow states and categories, name, after_ids, log"]
     qr["how records relate: refs, attachments, questions on any record"]
     qo["other kinds' document types, later"]
   end
@@ -77,7 +77,7 @@ flowchart TB
   L3 --> L4
   eng --> files
   dsmx -. "today: the engine's own reading of items" .-> eng
-  eng -. "today: knows state, alias, active" .-> qi
+  eng -. "today: knows state, name, active" .-> qi
   ui -. "today: states, priorities, the id's pattern" .-> qi
   class cli,ui,agm client
   class dsmx,wim,dsmdoc,fam tool
@@ -88,7 +88,7 @@ flowchart TB
 
 The solid arrows are calls, each one layer down. The dashed ones are where anfs does not hold to
 the layers yet: dsm's commands still read items through the store engine's own parse of their
-files rather than asking wim, the store engine still knows what an item's state and alias mean,
+files rather than asking wim, the store engine still knows what an item's state and name mean,
 and the dashboard still holds its own list of states and priorities and the shape of an id. Each
 is being moved into its layer; until then, build on the solid arrows, never the dashed ones.
 

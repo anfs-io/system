@@ -28,7 +28,7 @@ explains the ideas; every command has `--help`.
 
 ## Reading
 
-- `dsm show <id|alias|path>`: any record or document, its commits, its documents, what it names
+- `dsm show <id|name|path>`: any record or document, its commits, its documents, what it names
   and what names it (an item's progress and what blocks it: `wim show`). An id with another
   store's prefix is read from that store; `--up` looks in the stores above too.
 - `dsm list [--type t]`: the store's records of every type (`--up` adds the stores above).
@@ -42,7 +42,7 @@ explains the ideas; every command has `--help`.
 
 ## Items and units
 
-Items (kinds, states, `after:`, `needs: person`, aliases), units, their catalogs, an item's log,
+Items (kinds, states, `after_ids:`, `needs: person`, names), units, their catalogs, an item's log,
 `promote` and `verify` are wim's: the `wim` skill. `dsm show`, `dsm list`, `dsm search` and `dsm
 ask` read and ask about them as any record.
 

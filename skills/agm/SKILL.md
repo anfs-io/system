@@ -29,7 +29,7 @@ ancestors to the space. Your harness's adapter calls agm's runner at two points 
   [--job <job>]`, `agm worktree list|remove` the others; `agm job run <job> [repo] -- <cmd>` runs
   tests with the job's own variables; `agm help jobs`). Work for an
   item gets a job named for it: `agm job create --item <id> --name <word> <repo...>` is
-  `<alias>-<word>`, and its commits get the item's `Dsm-Item:` unless they name one; an existing
+  `<name>-<word>` (the item's name), and its commits get the item's `Dsm-Item:` unless they name one; an existing
   job is renamed with `agm job update <job> name=<new>` (refused while an agent or a shell is in
   it). A covered
   repository's default branch is not changed in place. `agm guard check <path>` says whether a path may be
