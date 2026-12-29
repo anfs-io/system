@@ -9,6 +9,7 @@ $LOAD_PATH.unshift(File.expand_path("../../vendor/anfs-sdk/lib", __dir__),
                    File.expand_path("../../vendor/anfs-ui-kit/lib", __dir__))
 require "anfs/ui_kit"
 require "anfs/model"
+require_relative "kept_by_version"
 
 # Native (anfs-0ha10: the package anfs/ui, its user service, `anfs ui` runs it with _ANFS_UI_NATIVE=1):
 # restarted by its own command, its version the package's, its settings its own; else the

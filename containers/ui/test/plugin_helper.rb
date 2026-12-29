@@ -26,6 +26,11 @@ require_relative "test_helper"
 class PluginTest < UiTest
   include Rack::Test::Methods
 
+  # The methods anfsd keeps by store version: rpc.discover's "x-anfs-cache": "store", the commands
+  # core's AGENTS.md names declared `cli_cmd --cache store` (the ui never keeps them)
+  KEPT_BY_VERSION = %w[wim.count wim.graph.show wim.item_type.show wim.unit.list wim.unit.show dsm.count
+                       dsm.question.list dsm.record.list dsm.record.show dsm.record.resolve].freeze
+
   # Records the jobs an action starts, in place of Anfs::Jobs (nothing runs)
   class RecordingJobs
     attr_reader :started
@@ -54,7 +59,9 @@ class PluginTest < UiTest
       failed = data.is_a?(Hash) && data.key?("exit")
       failed ? FakeTools.failure(data["error"].to_s, exit: data["exit"], command: method.split(".")) : data
     end
-    rpc = @plugin_tools
+    # what anfsd keeps by store version is never kept by the ui (Anfs::KeptByVersion), as on a ui
+    # whose API is anfsd's socket
+    rpc = Anfs::KeptByVersion.install(@plugin_tools, methods: KEPT_BY_VERSION)
     plugins = Anfs::Plugins.new([File.expand_path(dir)], rpc:)
     raise "plugin did not load: #{plugins.failures.map(&:error).join("; ")}" unless plugins.failures.empty?
 
