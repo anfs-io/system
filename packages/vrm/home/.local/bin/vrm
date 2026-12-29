@@ -218,7 +218,10 @@ releases-to); a later part's pins: files have the pins whose repo: is this
 part's set to the tag and the released sums. version_file: a file in the
 part's repo that carries the release's version, one line, for what reads
 it without YAML (anfs's distro/lib/anfs/VERSION, `anfs --version`'s):
-freeze's versions step sets it with the resources, in the same commit. formula: the formula in a
+freeze's versions step sets it with the resources, in the same commit.
+versions: own: the part is tagged with the release (even when unchanged)
+but its resources keep their own versions: no versions step, no
+version_file. formula: the formula in a
 tap repo that the part's tag tarball goes into, or a list of them
 (vrm help formula). notes:
 the rsm report
@@ -289,7 +292,8 @@ Part by part, in the resource's order, the steps each needs:
              another forge: unknown, said
   versions   every resource (package.yml, container.yml, image.yml,
              machine.yml, stack.yml), the release resource and the
-             part's version_file set to the version; one commit
+             part's version_file set to the version; one commit. None
+             for a part with versions: own (its own versions, the tag only)
   pins       a pins: file's pins of what an earlier part releases: its
              tag and the released sums; one commit
   notes      the notes' part: the gate's notes at notes.publish; one
@@ -338,7 +342,7 @@ cmd_show() {
   anfs_field tag "$VR_TAG"
   local i items=()
   for i in "${!VP_NAME[@]}"; do
-    items+=("${VP_NAME[$i]} ${VP_REPO[$i]}${VP_SUMS[$i]:+ releases_to ${VP_SUMS[$i]}}${VP_PINS[$i]:+ pins ${VP_PINS[$i]}}${VP_VFILE[$i]:+ version_file ${VP_VFILE[$i]}}${VP_FREPO[$i]:+ formula ${VP_FREPO[$i]}:${VP_FFILE[$i]} ${VP_FURL[$i]}}")
+    items+=("${VP_NAME[$i]} ${VP_REPO[$i]}${VP_SUMS[$i]:+ releases_to ${VP_SUMS[$i]}}${VP_PINS[$i]:+ pins ${VP_PINS[$i]}}${VP_VFILE[$i]:+ version_file ${VP_VFILE[$i]}}$([[ "${VP_VERS[$i]}" != own ]] || echo " versions own")${VP_FREPO[$i]:+ formula ${VP_FREPO[$i]}:${VP_FFILE[$i]} ${VP_FURL[$i]}}")
   done
   anfs_items parts "${items[@]}"
   anfs_group notes

@@ -54,6 +54,8 @@ _vr_check() {
     elif any(.parts[]; .repo | test("^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$") | not) then "a part'\''s repo is owner/name"
     elif any(.parts[]; has("pins") and (.pins | type) != "array") then "a part'\''s pins: is a list of files"
     elif any(.parts[]; has("version_file") and ((.version_file | str | not) or (.version_file | test("^/|(^|/)\\.\\.(/|$)|\\s")))) then "a part'\''s version_file: is a path in its repo (relative, no .., no spaces): the file that carries the release'\''s version"
+    elif any(.parts[]; has("versions") and ((.versions | type) != "string" or (.versions | IN("release", "own") | not))) then "a part'\''s versions: is release (the default: freeze sets its resources to the release'\''s version) or own (tagged with the release, its resources keep their own versions)"
+    elif any(.parts[]; .versions == "own" and has("version_file")) then "a part with versions: own has no version_file: (its resources keep their own versions)"
     elif any(.parts[]; has("releases_to") and ((.releases_to | type) != "object" or (.releases_to.sums | str | not))) then "a part'\''s releases_to: is {sums: <the URL its SHA256SUMS appears at, {web} {tag} {version} in it>}"
     elif any(.parts[]; has("formula") and ((.formula | type) != "object" or (.formula.repo | str | not) or ((.formula.file | str) or ((.formula.file | type) == "array" and (.formula.file | length) > 0 and all(.formula.file[]; str and (test("\\s") | not))) | not) or (.formula.url | str | not))) then "a part'\''s formula: is {repo: <the tap, owner/name>, file: <the formula in it, or a list of them>, url: <its tag'\''s tarball, {web} {tag} {version} in it>}"
     elif any(.parts[]; has("formula") and (.formula.file | type) == "string" and (.formula.file | test("\\s"))) then "a part'\''s formula.file has no spaces"
@@ -71,22 +73,23 @@ _vr_check() {
 # (empty: the remote's default), _SUMS (releases_to.sums: the URL template; empty when the part
 # releases nothing), _PINS (space-separated) and _VFILE (version_file: the file in its repo that
 # carries the release's version, one line, which freeze sets with the resources; empty
-# when none); the formula a part's release updates (formula:,
+# when none), _VERS (versions: release, the default, or own: the part is tagged with the
+# release and its resources keep their own versions, no versions step); the formula a part's release updates (formula:,
 # empty when none) into VP_FREPO (the tap, owner/name), _FFILE (its formulas, space-separated: one
 # release sets each to the same tarball, anfs-k61py's anfs-core and anfs), _FURL (the tarball's template),
 # _FREMOTE (origin), _FBRANCH (empty: the remote's default) and _FDIR (its checkout, found later)
 _vr_parts() {
-  local n r rm b pu pf fr ff fu frm fb vf
-  VP_NAME=() VP_REPO=() VP_REMOTE=() VP_BRANCH=() VP_SUMS=() VP_PINS=() VP_VFILE=() VP_DIR=()
+  local n r rm b pu pf fr ff fu frm fb vf vs
+  VP_NAME=() VP_REPO=() VP_REMOTE=() VP_BRANCH=() VP_SUMS=() VP_PINS=() VP_VFILE=() VP_VERS=() VP_DIR=()
   VP_FREPO=() VP_FFILE=() VP_FURL=() VP_FREMOTE=() VP_FBRANCH=() VP_FDIR=()
   # 0x1f, not a tab: read folds empty tab-separated fields away
-  while IFS=$'\x1f' read -r n r rm b pu pf fr ff fu frm fb vf; do
+  while IFS=$'\x1f' read -r n r rm b pu pf fr ff fu frm fb vf vs; do
     VP_NAME+=("$n") VP_REPO+=("$r") VP_REMOTE+=("${rm:-origin}") VP_BRANCH+=("$b")
-    VP_SUMS+=("$pu") VP_PINS+=("$pf") VP_VFILE+=("$vf") VP_DIR+=("")
+    VP_SUMS+=("$pu") VP_PINS+=("$pf") VP_VFILE+=("$vf") VP_VERS+=("${vs:-release}") VP_DIR+=("")
     VP_FREPO+=("$fr") VP_FFILE+=("$ff") VP_FURL+=("$fu") VP_FREMOTE+=("${frm:-origin}") VP_FBRANCH+=("$fb") VP_FDIR+=("")
   done < <(jq -r '.parts[] | [.name, .repo, (.remote // ""), (.branch // ""), (.releases_to.sums // ""),
       ((.pins // []) | join(" ")), (.formula.repo // ""), ([.formula.file // empty] | flatten | join(" ")), (.formula.url // ""),
-      (.formula.remote // ""), (.formula.branch // ""), (.version_file // "")] | join("\u001f")' <<< "$VR_JSON")
+      (.formula.remote // ""), (.formula.branch // ""), (.version_file // ""), (.versions // "")] | join("\u001f")' <<< "$VR_JSON")
 }
 
 # The index of part <name> into REPLY; 1 when there is none

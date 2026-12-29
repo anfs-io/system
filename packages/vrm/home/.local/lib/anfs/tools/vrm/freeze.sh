@@ -9,7 +9,8 @@
 #              the step recorded waived); none found, or a forge vrm cannot read: said, not a stop
 #   versions   every resource of the part (lib/anfs/meta.sh's kinds), in the part that holds
 #              it the release resource itself, and the part's version_file (a file of one line:
-#              anfs's distro/lib/anfs/VERSION), set to the release's version; one commit
+#              anfs's distro/lib/anfs/VERSION), set to the release's version; one commit. None
+#              for a part with versions: own (tagged with the release, its resources' own versions)
 #   perf       in the part that holds the release resource, with perf: in it: the gate's timings
 #              appended to the history (releases/<name>/perf.tsv beside it: release, date, host,
 #              benchmark, size, ms), never a row rewritten; one commit
@@ -564,7 +565,7 @@ _vr_run_step() {
 _vr_part_steps() {
   local i="$1"
   echo ci
-  echo versions
+  [[ "${VP_VERS[$i]}" == own ]] || echo versions
   [[ "$VR_PERF" != true || -z "$(_vr_def_in "$i")" ]] || echo perf
   [[ -z "${VP_PINS[$i]}" ]] || echo pins
   [[ "${VP_NAME[$i]}" != "$VR_NOTES_PART" ]] || echo notes

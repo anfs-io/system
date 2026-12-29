@@ -91,6 +91,7 @@ parts:                     # in order: each part is tagged after the one before 
   - {name: events, repo: anfs-io/events}
   - {name: runtime, repo: anfs-io/runtime,
      releases_to: {sums: "{web}/releases/download/{tag}/SHA256SUMS"}}
+  - {name: extensions, repo: anfs-io/stack, versions: own}   # tagged, its packages' own versions
   - {name: core, repo: anfs-io/system, pins: [packages/anfsd/pins.yml],
      version_file: distro/lib/anfs/VERSION,
      formula: {repo: anfs-io/homebrew-tap, file: [Formula/anfs-core.rb, Formula/anfs-agents.rb, Formula/anfs-fleet.rb],
@@ -108,6 +109,7 @@ steps: {}                  # plugins by stage: not yet (see below)
 | `parts[].branch` | Defaults to the remote's default branch |
 | `parts[].releases_to.sums` | Where the sums of what the part's tag builds appear, as a URL template (below). vrm waits for it after the push |
 | `parts[].pins` | Pin files in this part. Each pin whose `repo:` is an earlier releasing part's gets that part's tag and its released sums |
+| `parts[].versions` | `release` (the default): freeze's `versions` step sets the part's resources to the release's version. `own`: the part is tagged with the release (in its order, even when unchanged) and pushed, but its resources keep their own versions: no `versions` step, and no `version_file` |
 | `parts[].version_file` | A file in the part's repo that carries the release's version, one line, for readers that do not parse YAML (anfs's `distro/lib/anfs/VERSION`, which `anfs --version` reads). Freeze's `versions` step sets it with the resources, in the same commit |
 | `parts[].formula` | A Homebrew formula the part's release sets to its tag's tarball: `repo` (the tap, `owner/name`, found like a part's checkout), `file` (one, or a list: several formulas from the one tarball), `url` (a template, as `releases_to.sums`); `remote:` and `branch:` as a part's (below) |
 | `notes.report` | The rsm report resource that the gate runs (default `release-notes`) |
@@ -202,7 +204,10 @@ it can be fetched already, and a placeholder before the tag is pushed.
 ## Versions: at the release only
 
 Versions change at a release, never between (anfs-0iq1y): freeze's `versions` step sets every
-resource of each part (and the part's `version_file`) to the release's version, in one commit.
+resource of each part (and the part's `version_file`) to the release's version, in one commit. A
+part with `versions: own` (anfs's extensions, from 0.52.0) is only tagged: its packages keep the
+versions they have. anfs's release puts it before core, so core, last, ends the release: its
+notes and the tap's formulas come once every part is tagged.
 Nothing bumps them on a commit or a push. The version `cut` takes is `--version`'s, else the
 resource's without its pre-release, the next minor when that one is released already.
 
