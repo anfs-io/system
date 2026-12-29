@@ -124,6 +124,11 @@
 #                                      with its shape and its label; --detail text: exempt (a
 #                                      document as written, a check). --detail-json array: --json
 #                                      is always an array; records: the command's own JSON
+#   --detail-schema "fields=_wim_item_schema"
+#                                      a {} key's JSON Schema in the toolkit API, from the tool's
+#                                      function (it prints one JSON object), called for __schema
+#                                      only, never on a run; one that fails leaves the open object
+#                                      and a warning (methods.sh). Repeatable, a key each
 #
 #   A kind is what completion needs. A tool with a function complete_<kind> is asked for
 #   candidates (one per line, optionally <TAB>description); `dir` and `file` complete paths; any
@@ -325,6 +330,9 @@ declare -gA CLI_STABLE=()
 declare -gA CLI_WRITES_SOURCE=()
 # name -> 1 when the command changes the machine (cli_cmd --changes): it takes -n, the plan
 declare -gA CLI_CHANGES=()
+# name -> its --detail-schema declarations, "<key>=<function>" space-separated: a {} key's JSON
+# Schema given by the tool's function, for __schema only (methods.sh's _am_detail_schema)
+declare -gA CLI_DETAIL_SCHEMA=()
 # name -> host or bus when the command changes the host or acts on what anfsd must see (cli_cmd
 # --host, --bus): refused in a job's sandbox before it runs (cli_guard)
 declare -gA CLI_HOST=()
@@ -520,6 +528,10 @@ cli_cmd() {
       --table) table="${2:?cli_cmd $name: --table needs its columns}"; shift 2 ;;
       --detail) detail="${2:?cli_cmd $name: --detail needs its keys}"; shift 2 ;;
       --detail-json) djson="${2:-}"; shift 2 ;;
+      --detail-schema)
+        [[ "${2:-}" =~ ^[a-z][a-z0-9_]*=[A-Za-z_][A-Za-z0-9_]*$ ]] ||
+          { echo "$CLI_TOOL: cli_cmd $name: --detail-schema is <key>=<function>, not '${2:-}'" >&2; return 1; }
+        CLI_DETAIL_SCHEMA[$name]+="${CLI_DETAIL_SCHEMA[$name]:+ }$2"; shift 2 ;;
       *) echo "$CLI_TOOL: cli_cmd $name: unknown declaration '$1'" >&2; return 1 ;;
     esac
   done
@@ -534,6 +546,11 @@ cli_cmd() {
   done
   [[ -z "$table" ]] || _cli_table_declare "$name" "$table"
   [[ -z "$detail" ]] || anfs_detail_declare "$name" "$detail" "$djson"
+  for a in ${CLI_DETAIL_SCHEMA[$name]:-}; do
+    tok=" ${detail//[$'\n\t']/ } "
+    [[ "$tok" == *" ${a%%=*}{} "* || "$tok" == *" ${a%%=*}{}:"* ]] ||
+      { echo "$CLI_TOOL: cli_cmd $name: --detail-schema ${a%%=*}: no {} key ${a%%=*} in its --detail" >&2; return 1; }
+  done
   if [[ -n "${CLI_WRITES_SOURCE[$name]:-}" ]]; then
     CLI_OPTSPEC[$name]+="$_CLI_US--commit$_CLI_US${_CLI_US}Commit what it writes in its source (ANFS_COMMIT=auto: always)"$'\n'
     CLI_OPTSPEC[$name]+="$_CLI_US--no-commit$_CLI_US${_CLI_US}Leave what it writes uncommitted, though ANFS_COMMIT=auto"$'\n'

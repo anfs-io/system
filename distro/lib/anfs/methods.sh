@@ -218,13 +218,34 @@ _am_detail_schema() {
     t="${types[$key]}"
     if [[ -z "$t" ]]; then
       if [[ -n "${members[$key]:-}" ]]; then t="{\"type\":\"object\",\"properties\":{${members[$key]}}}"
-      else t='{"type":"object","additionalProperties":true}'
+      else
+        t='{"type":"object","additionalProperties":true}'
+        _am_detail_given "$name" "$key" && t="$REPLY"
       fi
     fi
     o+="${o:+,}\"$key\":$t"
   done
   REPLY="{\"type\":\"object\",\"properties\":{$o}}"
   [[ "$json" != array ]] || REPLY="{\"type\":\"array\",\"items\":$REPLY}"
+}
+
+# A {} key's JSON Schema from the tool's function (cli_cmd --detail-schema <key>=<function>), into
+# REPLY; 1 when none is declared, or the function failed or printed no object (a warning on stderr:
+# the key stays the open object, __schema one object still). Called for __schema only
+_am_detail_given() {
+  local name="$1" key="$2" d fn out
+  for d in ${CLI_DETAIL_SCHEMA[$name]:-}; do
+    [[ "${d%%=*}" == "$key" ]] || continue
+    fn="${d#*=}"
+    if declare -F "$fn" >/dev/null && out=$("$fn" </dev/null 2>/dev/null) &&
+       [[ "$out" =~ ^[[:space:]]*\{.*\}[[:space:]]*$ ]]; then
+      REPLY="$out"
+      return 0
+    fi
+    echo "${CLI_TOOL:-anfs}: __schema: ${CLI_FULL[$name]:-$name}'s $key: its schema ($fn) failed: an open object" >&2
+    return 1
+  done
+  return 1
 }
 
 # An action's result (anfs rpc): its JSON Lines as an array, or the text it printed; the schema
