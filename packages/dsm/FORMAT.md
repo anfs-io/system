@@ -1,10 +1,10 @@
 ---
 type: note
-title: Format 3
-format: 3
+title: Format 3.1
+format: "3.1"
 ---
 
-# Format 3
+# Format 3.1
 
 The one source of the rules for a document store that dsm reads (its *source*): its units, items,
 documents, questions, notices and the progress derived from git. Version 2, decided 2026-12-15
@@ -17,13 +17,15 @@ and the commits' map, `stores.also`, a register-only store), 2026-12-20 (anfs-hg
 2.6, every active item an alias, a word it is said by (2.4), 2026-12-24 (anfs-w6ker); 3, one
 naming standard for front matter and dsm's index (Rails' conventions, OKF's fields kept as OKF
 names them: the docs store's `standards/naming.md`), every field renamed by it and an item's one
-name, 2026-12-29 (anfs-gzh5w).
+name, 2026-12-29 (anfs-gzh5w); 3.1, the relation between items one word, blocked by and blocks
+(`blocked_by_ids`, the marker **Waiting on:**), 2026-12-29 (anfs-2zt2u).
 2.1 to 2.4 are additive: a source that declares 2 lints as before (2.11's and 2.12's checks apply
 to every source: they find nothing in one that names no other store and holds no `notices/`;
 7.1's find what its `after` already says). 2.5 asks each store once for `dsm migrate` (11); 2.6
 once for `dsm migrate --to 2.6` (its items' `aka:` made `alias:`, every active item a word). 3
 renames fields: a store below it is refused by every reader, its migration named, until `dsm
-migrate --to 3` has run once (11).
+migrate --to 3` has run once (11); 3.1 renames a field and a marker, and asks the same of `dsm
+migrate --to 3.1`.
 `dsm validate` checks every rule marked **[lint]**; the rule's name (its RULE) is in brackets. MUST, SHOULD
 and MAY are normative.
 
@@ -148,7 +150,7 @@ Body: the case; `## Features`, its feature catalog (2.7), when it keeps one; `##
 | `kind` | `plan`, `bug`, `idea`, `task` | yes | **[lint: enum]**. Promoting an idea to a plan changes `kind`, never the file or the id |
 | `state` | `draft`, `ready`, `done`, `dropped` | yes | **[lint: enum]**: the only status written by hand |
 | `unit_id` | a unit's id | no | **[lint: ref]** resolves |
-| `after_ids` | list of item ids: the store's own, or another store's (`<store id>:<id>`, or an id whose prefix is another store's: 2.11) | no | what must be done first **[lint: ref]**; what it derives (blocked, depth, unblocks) and its checks (**[lint: cycle]**, **[lint: after]**): 7.1 |
+| `blocked_by_ids` | list of item ids: the store's own, or another store's (`<store id>:<id>`, or an id whose prefix is another store's: 2.11) | no | the items it is blocked by, done first **[lint: ref]**; its inverse `blocks` and what it derives (blocked, depth, unblocks) and its checks (**[lint: cycle]**, **[lint: blocked-by]**): 7.1 |
 | `needs` | `person` (or a list holding it) | no | a step only the person can take (4) |
 | `created_at` | datetime, quoted | SHOULD | when it was created (`wim create` writes the instant) |
 | `closed_at` | datetime, quoted | no | when it became `done` or `dropped` |
@@ -160,8 +162,9 @@ Body: the case; `## Features`, its feature catalog (2.7), when it keeps one; `##
 | `generated`, `verified`, `tags`, `status` | | no | 2.1 |
 
 An item's old fields are gone in 3: `unit`, `after`, `created`, `closed`, `repos` and `alias` are
-the names above; `report`, `issue`, `assignee` and `v1_status` are dropped, their values kept in
-git only (11, 3). A key that is not in the table is [lint: field]'s warning.
+the names above (`after` was `after_ids` in 3, `blocked_by_ids` since 3.1); `report`, `issue`,
+`assignee` and `v1_status` are dropped, their values kept in git only (11, 3).
+A key that is not in the table is [lint: field]'s warning.
 
 The body is the spec. A bug says what was expected, what happened, how to reproduce. An idea may
 be one paragraph. A plan MAY use these sections, in this order (the shapes of spec-kit and
@@ -193,7 +196,7 @@ ever fed to beads (or carried into Linear as an external id):
   Old names (format 1's `machines/09`, a bug report's id) stay in git only (format 3).
 
 **Names** (2.6, anfs-w6ker; one word since 3, anfs-gzh5w). An id is for files, links, trailers and
-`after_ids`; a name is for people: one plain English word an item is said by, out loud too ("on
+`blocked_by_ids`; a name is for people: one plain English word an item is said by, out loud too ("on
 falcon, question 3, yes").
 
 - `name:` is one word, a string, lowercase letters only (`name: falcon`). An item has one name or
@@ -209,8 +212,8 @@ falcon, question 3, yes").
   now; then it is given a new one, in its log.
 - **Taken wherever an id is**: `wim show falcon`, `update`, `log create`, `promote`, `dsm show`,
   `dsm ask`, the ui's `/items/falcon`, the RPC. A name no active item has names the most recently
-  closed item that has it (its `closed_at`), its id said on stderr. Links, `after_ids` and
-  `Dsm-Item:` keep the id: `wim update <id> after_ids=falcon` writes the id.
+  closed item that has it (its `closed_at`), its id said on stderr. Links, `blocked_by_ids` and
+  `Dsm-Item:` keep the id: `wim update <id> blocked_by_ids=falcon` writes the id.
 - Shown beside the id: `wim list`'s and `dsm list`'s NAME, `wim show`, `dsm show`, `--json`'s
   `name`, the ui's item page. `wim update <id> name=<word>` sets it.
 - The rule dsm follows is the record kind's declaration (its `package.yml`'s `alias:` key in the
@@ -353,7 +356,7 @@ file, 2.3) that the row names. Any project may keep one; none has to.
 
 - **Row order is the build order**: the first row of the unit's catalog is built first. No `rank:`
   key; to change the order, move the row. Priority (how much it matters) and order (when it is
-  built) are apart; dependencies between scheduled rows are their items' `after_ids`.
+  built) are apart; dependencies between scheduled rows are their items' `blocked_by_ids`.
 - **A row's id is its slug**, `<unit>#<slug>`: the `Slug` cell, else the feature's name as an
   item's file name makes it (lowercase words of a-z and 0-9 joined by `-`, at most 40 characters):
   `crm#filters-sort-search`. It is valid wherever an item's id is read: `wim show
@@ -461,7 +464,7 @@ attachment's directory, or in the directory beside a document of the same name (
 | a release's own | release | vrm's (its version, tag, window, parts, gate, artifacts, steps), never checked here: [lint: field] leaves a release's keys alone |
 | a context's own | context | cxm's (its space, store, window, digest, summary, facts), never checked here: [lint: field] leaves a context's keys alone |
 
-**Relations are written on one side and derived on the other**, as `after_ids` and `blocks`. A
+**Relations are written on one side and derived on the other**, as `blocked_by_ids` and `blocks`. A
 document writes `unit_id`, `item_ids`, `decision_ids` and `superseded_ids`; dsm derives for every unit and item its
 **documents** (those naming it, its attachments, and a unit's items' documents), for an ADR or a
 unit's decision **the standards it justifies**, for a superseded document **its successor**, and
@@ -835,7 +838,7 @@ unit. These three, and nothing else:
 | Marker | Meaning | Agrees with |
 |---|---|---|
 | `**Needs the person:**` | a step only the person can take, then the step | `needs: person` on an item that is not done **[lint: needs]**, both ways |
-| `**Blocked by:**` | followed by item ids | each id is in `after_ids` **[lint: blocked]** |
+| `**Waiting on:**` | a wait on something outside the store's items, in words (a person, a release, another team) | an item it names is in `blocked_by_ids` **[lint: waiting]**: an item waited on is a field, not words |
 | `**Decided:**` | a one-line decision in a log or an item | a unit's decision uses 3 instead |
 
 - **[lint: marker]** any other `**Label:**` at a line's start in an item or a unit (warning).
@@ -875,7 +878,7 @@ tool adds is checked against this table when a project brings it.
 | `kind` plan, bug, idea, task | `issue_type` feature, bug, feature + label `idea`, task; theirs `story` a plan, `spike` an idea, `decision` a document, `gate`, `message`, `molecule` skipped | a plan is a feature | `type` | issue type or label | `type: item` |
 | `state` draft, ready, done, dropped | `status` deferred, open, closed, closed + label `dropped`; `in_progress`, `blocked`, `pinned`, `hooked` read as progress or ignored | `**Status**: Draft` in spec.md | `status` To Do (draft: `backlog/drafts/`), To Do, Done (`backlog/completed/`), archived (`backlog/archive/`: dropped) | Backlog, Todo, Done, Canceled | `status` draft, stable, -, deprecated |
 | progress (7) | `in_progress` while active | | In Progress; `workflow_history`, `field_updated_at`, `modified_files` (ours from git: dropped on import) | started (from activity) | |
-| `after_ids` | `blocks` dependencies (its other edge types, `related`, `discovered-from`, `supersedes`, ..., lost one way); `external:<project>:<capability>` across rigs | phase order in tasks.md | `dependencies` | blocked-by relations | links |
+| `blocked_by_ids` | `blocks` dependencies (its other edge types, `related`, `discovered-from`, `supersedes`, ..., lost one way); `external:<project>:<capability>` across rigs | phase order in tasks.md | `dependencies` | blocked-by relations | links |
 | blocked, the ready queue (7.1, derived) | `bd ready`, `bd blocked`, `bd graph` (its layers) | | `--ready`, `task flow` (step: our depth; `downstreamCount`: our unblocks) | the blocked flag | |
 | `needs: person` | `assignee` the person, or a `human` gate | | `assignee`; its "Waiting for you" inbox | assignee (the agent as delegate) | |
 | `priority`, `tags` (no assignee: format 3) | `priority` 0-4, `assignee` (claims: `--claim`, leases with `--ttl`), `labels` | P1, P2 of a user story | `priority` high/medium/low, `assignee` (`--take-over`), `labels` | priority, assignee, labels | `tags` |
@@ -928,7 +931,7 @@ as OKF's rules say:
   an OKF consumer reads an accepted ADR as not current knowledge.
 - **An item's `state`** (`draft`, `ready`, `done`, `dropped`) is work, not OKF's `status`: a done
   or dropped item reads as current knowledge to OKF.
-- **Our own keys are bare** (`unit_id`, `after_ids`, `kind`, `state`, `needs`, `name`), not
+- **Our own keys are bare** (`unit_id`, `blocked_by_ids`, `kind`, `state`, `needs`, `name`), not
   `x-anfs-<name>` as OKF SHOULDs: they are the format's, and extension keys to OKF.
 - **`decision_makers`** is MADR 4's `decision-makers`, snake_cased by the standard.
 - **No per-directory `index.md`**: only the root's (1), the store's lists being dsm's and wim's
@@ -973,30 +976,33 @@ as OKF's rules say:
 
 ### 7.1 Blocked, the ready queue, the graph (format 2.4), derived
 
-Like progress, what `after_ids` means for an item is derived at every read and never written
+Like progress, what `blocked_by_ids` means for an item is derived at every read and never written
 (anfs-rbv2c; beads' `bd ready`, Backlog.md's `--ready` and Flow). `state: ready` stays intent
 ("specified, may start"); whether it *can* start is this.
 
-- **Open** is `draft` or `ready`. An `after_ids` entry is **satisfied** when the item it names is
+- **Open** is `draft` or `ready`. A `blocked_by_ids` entry is **satisfied** when the item it names is
   `done` or `dropped`. An entry that names no item, a bare id found in several stores, and an
   entry of a store not on this machine are **never satisfied** (unknown is not done).
-- **`blocked_by_ids`**: an item's unsatisfied entries; **`blocked`**: an open item with any.
+- **`blocks`**: the inverse, the items whose `blocked_by_ids` names it. **`blocked`**: an open
+  item with an unsatisfied entry. Which entries are open is a filter of `blocked_by_ids` by their
+  states (`wim show` says each entry's), never a field of its own.
 - **`depth`** (an open item's): the longest chain of open items before it; 0 when none (it can
   start, if ready); an unsatisfied entry of another store, or a missing one, counts as one step.
   **`unblocks_count`** (an open item's): how many open items of its store wait on it, directly or through
   others. A closed item has neither. Nothing is weighed by duration: dsm has no estimates.
 - **Another store's entry** is read from that store's clone (2.11's resolution): `<store id>:<id>`,
-  or an id whose prefix is another store's alone; `wim update <id> after_ids=...` writes it so, and
+  or an id whose prefix is another store's alone; `wim update <id> blocked_by_ids=...` writes it so, and
   refuses one that names nothing here or is ambiguous.
-- `wim list` and `wim show --json` have `blocked`, `blocked_by_ids`, `depth`, `unblocks_count`; `wim list
-  --unblocked` is the ready queue (ready and not blocked, by priority, then unblocks, then the
+- `wim list` and `wim show --json` have `blocked_by_ids`, `blocks`, `blocked`, `depth`,
+  `unblocks_count`; `wim list --blocked-by <id>` the items it blocks; `wim list --unblocked` is the
+  ready queue (ready and not blocked, by priority, then unblocks, then the
   oldest); `wim graph show [<id>|--unit u] [--format mermaid]` the graph as layers
   (layer 0 can start; a layer's items may run side by side) or a Mermaid flowchart; the ui's List,
   Board (a Blocked column: Ready is what can start), an item's and a unit's pages.
 
-**[lint: cycle]** a loop of `after_ids` edges among the store's items, whatever their states (error,
-once per loop, on its first item); `wim update` refuses to write one. **[lint: after]** a `done`
-item whose `after_ids` holds an entry not satisfied (warning: it was closed before what it waited on).
+**[lint: cycle]** a loop of `blocked_by_ids` edges among the store's items, whatever their states (error,
+once per loop, on its first item); `wim update` refuses to write one. **[lint: blocked-by]** a `done`
+item whose `blocked_by_ids` holds an entry not satisfied (warning: it was closed before what it waited on).
 **[lint: ref]** an entry of another store: its store not on this machine, or the id in several
 stores, is a warning (it reads as blocked); an id no store has is an error.
 
@@ -1013,7 +1019,7 @@ id is the stable part, so a title change that renames the slug is a rename the l
   never `-a`, never a commit of the whole index.
 - An item's state, kind and fields change through wim where it can: `wim update <id>
   state=<state> [--note]` (`closed_at` and a `## Log` line; typed `wim set` too), `wim update <id>
-  priority|unit_id|after_ids|name|tags=<value>` (a field by its name; several in one), `wim promote <id>` (a plan, its
+  priority|unit_id|blocked_by_ids|name|tags=<value>` (a field by its name; several in one), `wim promote <id>` (a plan, its
   sections added; `<unit>#<slug>`: a catalog's row made an item), `wim verify <id>` (the person's
   review), each one commit of the item (and the units whose list changed) with its trailer.
 - New work, a finding or a bug is a new item: `wim create --kind idea --unit <unit> "<title>"`
@@ -1031,15 +1037,15 @@ fix, tool}`. STATUS is `fail` for an error, `warn` for a warning, `ok` for an `i
 clean store's one row (its format and counts). On a terminal the rows not ok (`-a`: every one),
 the counts and `next:`. Exit 0 with no fail, 1 with one (`--strict`: a warn too). The rules:
 `frontmatter`, `type`, `id`,
-`required`, `enum`, `field`, `title`, `ref`, `attachment`, `path`, `renamed`, `needs`, `blocked`,
-`marker`, `retired`, `link`, `name` (2.4), `reserved` (1), `xref` (2.11), `cycle` and `after` (7.1), `decisions`, `items-list`, `project` (`.anfs/store.yml`, 2.6), `migrate` (2.6), `adr`
+`required`, `enum`, `field`, `title`, `ref`, `attachment`, `path`, `renamed`, `needs`, `waiting`,
+`marker`, `retired`, `link`, `name` (2.4), `reserved` (1), `xref` (2.11), `cycle` and `blocked-by` (7.1), `decisions`, `items-list`, `project` (`.anfs/store.yml`, 2.6), `migrate` (2.6), `adr`
 (2.6), `features` (2.7), `tags` (2.8), `qa` (2.10), `notice` (2.12), `glossary` and `vocabulary`
 (2.13), `unmerged` (the last only when the source is a store dsm finds: it reads the store's
 repos); `info` is a severity a store may give a rule (2.13's vocabulary): an `ok` row;
 in a 2.1 source, `doc-type`, `doc-required`, `frozen`, `superseded` and `untyped`, and `enum`,
 `ref` and `field` over documents too (2.9.5). The work's rules are `wim validate`'s (`wim validate
-[dir]`, the same rows and exits): each item's and unit's fields, `needs`, `blocked`, `cycle` and
-`after`, `decisions`, `items-list`, `features`, `tags` and `unmerged`; `dsm validate` checks the
+[dir]`, the same rows and exits): each item's and unit's fields, `needs`, `waiting`, `cycle` and
+`blocked-by`, `decisions`, `items-list`, `features`, `tags` and `unmerged`; `dsm validate` checks the
 store's, the rest (its files, front matter, ids, names, links, refs, renames, documents, the
 questions, the register, the glossaries, the settings).
 
@@ -1049,6 +1055,21 @@ pattern, its file's name), `required`, `title`, `enum` (kind, state), `field`. A
 units is refused on a fail among them (core's pre-commit); the rest are the store's.
 
 ## 11. Changes
+
+- **3.1**, 2026-12-29 (anfs-2zt2u, hawk; seaside anfs-2ie2u Q4 and Q13): one word for the relation
+  between items, in the data, the schema, the models, the SDK, the commands and the ui: **blocked
+  by** and its inverse **blocks**. Renamed: an item's `after_ids` `blocked_by_ids`; the marker
+  `**Blocked by:**` `**Waiting on:**` (4: a wait on something outside the items, in words), and
+  its rule `blocked` `waiting`; `[lint: after]` `[lint: blocked-by]`. The derived list of the open
+  entries (`--json`'s `blocked_by_ids` before 3.1) is gone: which are open is a filter by their
+  states (7.1). The commands: `wim create --blocked-by`, `wim update <id> blocked_by_ids=`, `wim
+  list --blocked-by` (was `--after-item`; `--after` stays the page's cursor). `dsm migrate --to
+  3.1` moves a format 3 store once, by the name map's 3.1 rows (`format/names3.tsv`): the key, and
+  the marker at a line's or a list item's start outside fenced code (the one body change a
+  migration makes); `format: "3.1"`, one commit. A store below 3.1 is refused by every reader, the
+  error naming its migration. An entry of another store stays `<store id>:<id>` in
+  `blocked_by_ids` until Quire's schema declares the external field (`external_blocked_by`,
+  seaside); no store had one.
 
 - **3**, 2026-12-29 (anfs-gzh5w, acorn): one naming standard for front matter and dsm's index,
   Rails' conventions with OKF's fields as OKF names them (the docs store's `standards/naming.md`).

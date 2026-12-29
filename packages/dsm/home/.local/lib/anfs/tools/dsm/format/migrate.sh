@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # dsm migrate --to 3: a store's front matter moved to format 3's names (FORMAT.md 11; acorn,
-# anfs-gzh5w), once, by the one name map (format/names3.tsv); -n prints what it would do and
-# changes nothing. Sourced by dsm for its migrate command only, after format.sh. (The moves to 2.1,
+# anfs-gzh5w), once, by the one name map (format/names3.tsv); --to 3.1, a format 3 store's after_ids
+# made blocked_by_ids and its **Blocked by:** markers **Waiting on:** (hawk, anfs-2zt2u), by the
+# map's 3.1 rows; -n prints what it would do and changes nothing. Sourced by dsm for its migrate command only, after format.sh. (The moves to 2.1,
 # the documents typed by front matter, and to 2.6, the items' aliases, were done by every store:
 # gone, anfs-rp3dk Q7, anfs-gzh5w.)
 
@@ -65,7 +66,8 @@ _mg_cmd() {
   _mg_items_check
   case "${CLI_OPT[to]:-}" in
     3) _mg3_cmd "$@" ;;
-    *) cli_usage_err "--to 3: the store's front matter moved to format 3's names (FORMAT.md 11)" ;;
+    3.1) _mg31_cmd "$@" ;;
+    *) cli_usage_err "--to 3 (a store below 3: format 3's names) or --to 3.1 (a format 3 store: blocked_by_ids, Waiting on; FORMAT.md 11)" ;;
   esac
 }
 
@@ -189,7 +191,7 @@ function process(cls, p,   f, line, n, i, end, bytes, b, k, nk, out, j, w, seen,
   close(OUT "/" NOUT ".fm")
   printf "%d\t%s\t%d\t%d\t%s\n", NOUT, p, bytes, FB, substr(what, 2)
 }
-FILENAME == MAP { if ($0 ~ /^#/ || NF < 4) next; if ($1 == "key") REN[$2, $3] = $4; else if ($1 == "label") LAB[$3] = $4; next }
+FILENAME == MAP { if ($0 ~ /^#/ || NF < 4 || (NF > 4 && $5 != "3")) next; if ($1 == "key") REN[$2, $3] = $4; else if ($1 == "label") LAB[$3] = $4; next }
 FILENAME == TIMES { if ($1 == "R") TM[$3] = TM[$2] " " $4; else TM[$2] = TM[$2] " " $3; next }
 FILENAME == CLOSES { CL[$1] = CL[$1] " " $2; next }
 FILENAME == LIST { process($1, $2) }
@@ -350,5 +352,109 @@ _mg3_cmd() {
     _mg_commit "dsm migrate --to 3: front matter in format 3's names ($n files, $fb times at 14:00 local)" "${changed[@]}"
   fi
   anfs_summary "$($MG_DRY && echo "would migrate" || echo migrated) $(anfs_display "$FMT_SRC") to format 3: $n files' front matter, $nq sidecars, $nn notices; $fb times git had none for (14:00 local, $days days); ${ms} ms"
+  $MG_DRY || anfs_next "dsm index --rebuild $(anfs_display "$FMT_SRC") && dsm validate $(anfs_display "$FMT_SRC") && wim validate"
+}
+
+# --- To 3.1: blocked by (FORMAT.md 11, format/names3.tsv's 3.1 rows) ----------------------------
+
+# Every file of LIST (<class> <path>) rewritten by the map's 3.1 rows (awk, LC_ALL=C): a key row's
+# top-level front-matter key renamed (its value kept), a marker row's **OLD:** made **NEW:** at a
+# line's or a list item's start in the body, outside fenced code. For each file it changes, the
+# whole new file into OUT/<n> and a line on stdout: <n> TAB <path> TAB <what changed>
+# shellcheck disable=SC2016
+_MG31_AWK='
+FILENAME == MAP {
+  if ($0 ~ /^#/ || NF < 5 || $5 != "3.1") next
+  if ($1 == "key") REN[$2, $3] = $4
+  else if ($1 == "marker") { nm[$2]++; MO[$2, nm[$2]] = "**" $3 ":**"; MN[$2, nm[$2]] = "**" $4 ":**" }
+  next
+}
+FILENAME == LIST { process($1, $2) }
+function process(cls, p,   f, line, n, i, fm, fence, k, s, pre, j, ch, what, keys, marks) {
+  f = SRC "/" p; n = 0
+  while ((getline line < f) > 0) L[++n] = line
+  close(f)
+  fm = (n > 0 && L[1] ~ /^---[ \t\r]*$/); fence = 0; ch = 0; keys = ""; marks = 0
+  for (i = 2 - !fm; i <= n; i++) {
+    if (fm) {
+      if (L[i] ~ /^(---|\.\.\.)[ \t\r]*$/) { fm = 0; continue }
+      if (L[i] ~ /^[A-Za-z_][A-Za-z0-9_.-]*[ \t]*:/) {
+        k = L[i]; sub(/[ \t]*:.*$/, "", k)
+        if ((cls SUBSEP k) in REN) { sub(/^[^:]*:/, REN[cls, k] ":", L[i]); ch = 1; keys = keys " " REN[cls, k] }
+      }
+      continue
+    }
+    if (L[i] ~ /^[ \t]*(```|~~~)/) { fence = !fence; continue }
+    if (fence || !index(L[i], "**")) continue
+    for (j = 1; j <= nm[cls]; j++) {
+      if (!index(L[i], MO[cls, j])) continue
+      match(L[i], /^[ \t]*([-*+] |[0-9]+\. )?[ \t]*/); pre = substr(L[i], 1, RLENGTH); s = substr(L[i], RLENGTH + 1)
+      if (substr(s, 1, length(MO[cls, j])) != MO[cls, j]) continue
+      L[i] = pre MN[cls, j] substr(s, length(MO[cls, j]) + 1); ch = 1; marks++
+    }
+  }
+  if (!ch) return
+  NOUT++
+  for (i = 1; i <= n; i++) print L[i] > (OUT "/" NOUT)
+  close(OUT "/" NOUT)
+  what = substr(keys, 2)
+  if (marks) what = what (what == "" ? "" : ", ") marks " marker" (marks == 1 ? "" : "s")
+  printf "%d\t%s\t%s\n", NOUT, p, what
+}
+'
+
+# dsm migrate --to 3.1 [dir] [-n] [--commit] [--item id]: a format 3 store's items' after_ids made
+# blocked_by_ids, its items' and units' **Blocked by:** markers **Waiting on:** (names3.tsv's 3.1
+# rows), format: "3.1"; one commit with --commit. Nothing else changes. A store below 3: --to 3
+# first; again on a store at 3.1: nothing to do
+_mg31_cmd() {
+  local n=0 rel tmp k what f
+  MG_DRY=${CLI_OPT[dry-run]:-false}
+  local commit=${CLI_OPT[commit]:-false}
+  local -a changed=()
+  _fmt_source "${1:-}"
+  git -C "$FMT_SRC" rev-parse --git-dir >/dev/null 2>&1 ||
+    anfs_fail 1 "$(anfs_display "$FMT_SRC"): not a git repository"
+  _DSM_MIGRATING=1
+  _fmt_require_v2
+  _doc_declared
+  if [[ -z "$FMT_DECLARED" ]] || _fmt_at_least "$FMT_DECLARED" 3.1; then
+    anfs_info "$(anfs_display "$FMT_SRC"): format ${FMT_DECLARED:-$FMT_VERSION} already: nothing to do"
+    return 0
+  fi
+  _fmt_at_least "$FMT_DECLARED" 3 ||
+    anfs_fail_next 1 "dsm migrate --to 3 $(anfs_display "$FMT_SRC") --commit" \
+      "$(anfs_display "$FMT_SRC") is format $FMT_DECLARED: --to 3 first, then --to 3.1"
+  if $commit && ! $MG_DRY; then
+    [[ -z "$(git -C "$FMT_SRC" status --porcelain 2>/dev/null)" ]] ||
+      anfs_fail 1 "the source has changes not committed: commit or put them aside first (--commit commits only what it changes)"
+  fi
+  _fmt_load
+  _doc_ready
+  _dsm_tmpdir dsm-mg31; tmp="$REPLY"
+  mkdir -p "$tmp/out"
+  {
+    for k in "${ITEMS[@]}"; do printf 'item\t%s\n' "${I_FILE[$k]}"; done
+    for k in "${UNITS[@]}"; do printf 'unit\t%s\n' "${U_FILE[$k]}"; done
+    for f in "${DOCS[@]}"; do printf 'doc\t%s\n' "$f"; done
+  } | awk -F'\t' '!seen[$2]++' > "$tmp/list"
+  LC_ALL=C awk -F'\t' -v SRC="$FMT_SRC" -v OUT="$tmp/out" -v MAP="$ANFS_DSM_LIB_HOME/format/names3.tsv" \
+    -v LIST="$tmp/list" "$_MG31_AWK" "$ANFS_DSM_LIB_HOME/format/names3.tsv" "$tmp/list" > "$tmp/plan" ||
+    { rm -rf -- "$tmp"; anfs_fail 1 "the files of $(anfs_display "$FMT_SRC") could not be read"; }
+  while IFS=$'\t' read -r k rel what; do
+    [[ -n "$k" ]] || continue
+    n=$(( n + 1 )); changed+=("$rel")
+    if $MG_DRY; then anfs_item "$rel" "would write" "$what"; continue; fi
+    mv -f -- "$tmp/out/$k" "$FMT_SRC/$rel" || { rm -rf -- "$tmp"; anfs_fail 1 "cannot write $(anfs_display "$FMT_SRC/$rel")"; }
+  done < "$tmp/plan"
+  rm -rf -- "$tmp"
+  if $MG_DRY; then anfs_item "$DSM_STORE_FILE" "would write" 'format: "3.1"'
+  else _mgd_set_format 3.1; anfs_item "$DSM_STORE_FILE" written 'format: "3.1"'
+  fi
+  changed+=("$DSM_STORE_FILE")
+  if $commit && ! $MG_DRY; then
+    _mg_commit "dsm migrate --to 3.1: blocked_by_ids and Waiting on ($n files)" "${changed[@]}"
+  fi
+  anfs_summary "$($MG_DRY && echo "would migrate" || echo migrated) $(anfs_display "$FMT_SRC") to format 3.1: $n files"
   $MG_DRY || anfs_next "dsm index --rebuild $(anfs_display "$FMT_SRC") && dsm validate $(anfs_display "$FMT_SRC") && wim validate"
 }

@@ -16,7 +16,7 @@ setup() {
   dsm_setup
   git init -q -b main "$HOME/docs"
   file docs/README.md "# Docs\n"
-  file docs/.anfs/store.yml "format: \"3\"\n"
+  file docs/.anfs/store.yml "format: \"3.1\"\n"
   file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n\nWhat alpha is.\n\n## Decisions\n\n### D1. Files, not a database\n\n*Decided 2026-12-01 by human:person.*\n\n### D2. Plain files\n\n*Decided 2026-12-10 by human:person; supersedes D1.*\n"
   file docs/units/beta.md "---\ntype: unit\nid: beta\nobjective: The second\nstate: idea\n---\n\n# Beta\n\n## Decisions (with the person, 2026-11-20)\n\n1. **Beta waits.** Not before alpha.\n"
   item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: alpha\nname: falcon\n" "# One\n\nThe rules: [the standard](../standards/files.md).\n"
@@ -91,7 +91,7 @@ setup() {
 @test "validate: clean; then doc-type, doc-required, enum, ref, untyped, superseded and field" {
   run dsm validate
   [ "$status" -eq 0 ]
-  [[ "$output" == *"format 3, clean (4 records, 6 documents)"* ]]
+  [[ "$output" == *"format 3.1, clean (4 records, 6 documents)"* ]]
   file docs/adr/acme-003-x.md "---\ntype: note\ntitle: X\n---\n\n# X\n"
   file docs/notes/bad.md "---\ntype: standard\ntitle: Bad\nstatus: final\nunit_id: nope\nitem_ids: [acme-zzzz]\ndecision_ids: [units/alpha.md#d9]\ncolour: red\nx-mine: 1\n---\n\n# Bad\n"
   file docs/notes/odd.md "---\ntype: canon\n---\n\nNo heading.\n"

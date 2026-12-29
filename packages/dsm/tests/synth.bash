@@ -8,7 +8,7 @@
 # What it makes, the shape of a store two years on (anfs/docs, 2026-12: 858 items, 47 units,
 # ~2 commits an item, ~6 KB an item):
 #   - n items in n/18 units (at least 3): kinds and states mixed (55% done, 20% ready, 20% draft,
-#     5% dropped), a third after_ids: one or two earlier items of their unit, priorities, closed times,
+#     5% dropped), a third blocked_by_ids: one or two earlier items of their unit, priorities, closed times,
 #     a needs: person with its marker now and then, bodies of ~2 KB naming other items in prose and
 #     by a link to their file, ## Tasks with boxes
 #   - an attachment (.findings.md, typed) for one item in ten; notes/ (n/50) and adr/ (n/200)
@@ -49,11 +49,11 @@ synth_store() {
     U = int(N / 18); if (U < 3) U = 3
     system("mkdir -p " D "/items " D "/units " D "/notes " D "/adr " D "/.anfs")
     # the store: its settings, its glossary
-    printf "prefix: syn\nformat: \"3\"\nglossary:\n  vocabulary: info\n" > (D "/.anfs/store.yml")
+    printf "prefix: syn\nformat: \"3.1\"\nglossary:\n  vocabulary: info\n" > (D "/.anfs/store.yml")
     printf "syn0store1\n" > (D "/.anfs/id")
     printf "---\ntype: glossary\ntitle: Glossary\ndescription: The words of the synthetic store\n---\n\n# Glossary\n\n## Words\n\n### store\n\nWhere the items are.\n\n- Avoid: repository of docs, the backlog database\n\n### unit\n\nA part of the work.\n\n- Avoid: epic, workstream\n" > (D "/GLOSSARY.md")
     close(D "/.anfs/store.yml"); close(D "/.anfs/id"); close(D "/GLOSSARY.md")
-    ops = "M 100644 :" blob("prefix: syn\nformat: \"3\"\nglossary:\n  vocabulary: info\n") " .anfs/store.yml\n"
+    ops = "M 100644 :" blob("prefix: syn\nformat: \"3.1\"\nglossary:\n  vocabulary: info\n") " .anfs/store.yml\n"
     ops = ops "M 100644 :" blob("syn0store1\n") " .anfs/id\n"
     commit(DS, "the store", ops)
     for (u = 1; u <= U; u++) {
@@ -73,7 +73,7 @@ synth_store() {
       needs = (st != "done" && st != "dropped" && rnd(30) == 0)
       created = sprintf("2025-%02d-%02d", int((i - 1) * 12 / N) + 1, rnd(28) + 1)
       fm = "---\ntype: item\nid: " id "\ntitle: \"" toupper(substr(W[i % NW + 1], 1, 1)) substr(W[i % NW + 1], 2) " " W[(i * 3) % NW + 1] " of item " i "\"\nkind: " kd "\n"
-      tail = "unit_id: u" u "\n" (after != "" ? "after_ids: [" after "]\n" : "") (needs ? "needs: person\n" : "") "created_at: \"" created "T09:00:00+00:00\"\n"
+      tail = "unit_id: u" u "\n" (after != "" ? "blocked_by_ids: [" after "]\n" : "") (needs ? "needs: person\n" : "") "created_at: \"" created "T09:00:00+00:00\"\n"
       if (rnd(2)) tail = tail "priority: " rnd(5) "\n"
       body = "\n# Item " i "\n\n" para(60) "\n\n"
       if (needs) body = body "**Needs the person:** a decision on " W[rnd(NW) + 1] ".\n\n"

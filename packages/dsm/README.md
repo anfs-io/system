@@ -52,7 +52,7 @@ the index off, use it.
 | `dsm store list \| show` | The stores found here (`STORE SPACE KIND SOURCE REPOS`); one store |
 | `dsm store path [store]`, `dsm store cd [store]` | A store's directory (its clone, `SOURCE`): the store by its name (`anfs`) or a space (`cnfs/technical`: the store it reads), none the current directory's; `cd` changes into it through the shell function core's shell init gives dsm (`_anfs_cd`) |
 | `dsm validate [store] [dir] [-a] [--strict]` | Check a store against the format's store rules (its format, its records' files, ids, names and references, renames in git, the documents, the questions, the register, the glossaries, the settings), the validate group's rows: `THING RULE STATUS DETAIL` (THING the file; `file`, `line` in `--json`), an error `fail`, a warning `warn`, an info (a rule the store made info) `ok`, shown with `-a`; exit 0, 1 on a fail (`--strict`: a warn too). What an item's or a unit's fields mean is `wim validate`'s |
-| `dsm migrate [dir] --to 3 [-n] [--commit] [--item id]` | FORMAT 3's names (the naming standard: `format/names3.tsv`), times from git (14:00 local where git has none, counted), a root `index.md`; one commit; a second run does nothing |
+| `dsm migrate [dir] --to 3\|3.1 [-n] [--commit] [--item id]` | `--to 3`: FORMAT 3's names (the naming standard: `format/names3.tsv`), times from git (14:00 local where git has none, counted), a root `index.md`; `--to 3.1`: a format 3 store's `after_ids` `blocked_by_ids`, its `**Blocked by:**` markers `**Waiting on:**` (the map's 3.1 rows); one commit each; a second run does nothing |
 | `dsm config list \| set NAME=value` | dsm's settings |
 
 Every command has `--help`; `dsm help <topic>` (`stores`, `documents`, `notices`) explains the
@@ -143,8 +143,8 @@ a space is installed or its store cloned after it was made.
 `dsm list --json` is SQLite's JSON (`json_object`), filtered or not and with `--up`: bash only
 passes it through (and asks the list's filters once per distinct value). `dsm show <ref>` answers
 from it too: the record's own file, the documents the index says name it and its commits, never the
-whole store, so a show takes the same time at 1k items as at 20k (anfs-9v6kv). What `after:`
-derives (blocked, blocked_by, depth, unblocks, the graph) and an item's progress are wim's, worked
+whole store, so a show takes the same time at 1k items as at 20k (anfs-9v6kv). What
+`blocked_by_ids` derives (blocks, blocked, depth, unblocks, the graph) and an item's progress are wim's, worked
 out from what `dsm record list` gives it, git's commits and branches among it (wim's README, The
 cache). `dsm validate` reads the references the files make and (from `<store id>.renames` beside
 it, read on from the last validate's commit) the renames in git's history from there.
@@ -158,7 +158,7 @@ loading, deriving, the query, formatting), the median of `-n` runs, one TSV line
 runs) of show, list, list.page (`--limit 50`) and search at 1k, 5k and 20k items and validate at 1k and 5k, its stores kept
 under `-d` and made again when the generator changes.
 `bench/scale` times them as a store grows: show, list, search and validate on a synthetic store of
-1k, 5k and 20k items (`tests/synth.bash`: units, `after:`, documents, ~2 commits an item, a code
+1k, 5k and 20k items (`tests/synth.bash`: units, `blocked_by_ids`, documents, ~2 commits an item, a code
 repo's trailers), each in a temp HOME, the median of `-r` runs.
 
 ## For tools built on dsm
@@ -229,6 +229,10 @@ anfs/ui's, tested there).
 
 ## Changes
 
+- **0.53.0-dev.1**, 2026-12-29 (anfs-2zt2u): FORMAT 3.1, blocked by: an item's `after_ids` is
+  `blocked_by_ids`, the marker `**Blocked by:**` is `**Waiting on:**` (its rule `waiting`, and
+  `[lint: blocked-by]` for `after`). `dsm migrate --to 3.1` moves a format 3 store (the map's 3.1
+  rows: a key and a marker); a store below 3.1 is refused, naming its migration.
 - **0.52.0-dev.1**, 2026-12-29 (anfs-gzh5w): FORMAT 3, the one naming standard (Rails
   conventions; `standards/naming.md`): front matter keys `<singular>_id(s)`, `<noun>_names`,
   `*_at` times, `*_on` dates, `*_count`; an item's `name` (one word) for its aliases; a reference

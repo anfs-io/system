@@ -528,7 +528,7 @@ The poster's (or a space above it). One commit, then notice.withdrawn." \
   --opt "--no-commit: Write the file; commit nothing" \
   --opt "--trailer text...: Another trailer for the commit (give it once per trailer)"
 
-cli_cmd migrate "Move a store's front matter to format 3's names, once
+cli_cmd migrate "Move a store to format 3's names, then 3.1's, once each
 
 --to 3 (FORMAT.md 11): every item's, unit's and document's front matter, its
 Q&A sidecars and notices, in format 3's names, by the one name map
@@ -537,9 +537,12 @@ of the commit git has on the day written, else 14:00 local, counted),
 repo_names (old labels made today's), name (one word), refs as {store_id,
 record_id}; keys it drops kept in git only. Bodies are never changed, nor a
 key the map does not name. Writes a root index.md (OKF's bundle) when there
-is none, and format: \"3\" in .anfs/store.yml. Again: nothing to do. -n says
-what it would do." \
-  --opt "--to version: 3 (the front matter's names)" \
+is none, and format: \"3\" in .anfs/store.yml.
+--to 3.1, on a format 3 store: the items' after_ids made blocked_by_ids and
+the items' and units' **Blocked by:** markers **Waiting on:** (the map's 3.1
+rows; nothing else changes), and format: \"3.1\". Again: nothing to do. -n
+says what it would do." \
+  --opt "--to version: 3 (the front matter's names) or 3.1 (blocked by)" \
   --opt "-n --dry-run: Say what it would do; change nothing" --changes \
   --opt "--commit: Commit it, one commit of only the paths it changed" \
   --opt "--trailer text...: A trailer for the commit's message (give it once per trailer)" \
@@ -1025,7 +1028,7 @@ cmd_store_path() {
 }
 # update's <field>=: the fields it changes (config update's assignment is config.sh's settings)
 complete_assignment() {
-  if [[ "${_CLI_NAME:-}" == update ]]; then printf '%s=\n' state priority assignee unit after tags
+  if [[ "${_CLI_NAME:-}" == update ]]; then printf '%s=\n' state priority unit_id blocked_by_ids needs tags name
   else _anfs_config_complete "="
   fi
 }

@@ -14,7 +14,7 @@
 #
 # Needs dsm.sh's functions (_read_docs, _val, _stores_load, _locate, ...). The bash floor.
 
-FMT_VERSION=3
+FMT_VERSION=3.1
 # Ids, hash-based (FORMAT.md 2.4): <prefix>-<hash>, the prefix the store's (its
 # .anfs/store.yml's prefix:, else its name), the hash lowercase base36, 4 characters, 5 past 500 items, 6 past 1500
 FMT_ALPHABET=0123456789abcdefghijklmnopqrstuvwxyz
@@ -64,9 +64,9 @@ _fmt_register_only() {
   [[ -d "$FMT_SRC/notices" && -f "$FMT_SRC/$DSM_STORE_FILE" && ! -d "$FMT_SRC/items" && ! -d "$FMT_SRC/units" ]]
 }
 
-# 0 when the source is a docs store (it has items/ or units/, or is a register only) of format 3;
+# 0 when the source is a docs store (it has items/ or units/, or is a register only) of format 3.1;
 # else a failure naming the way on: a store that declares an earlier format is refused, its
-# migration named (dsm migrate --to 3 alone reads it: _DSM_MIGRATING)
+# migration named (dsm migrate --to 3 and --to 3.1 alone read it: _DSM_MIGRATING)
 _fmt_require_v2() {
   if [[ ! -d "$FMT_SRC/items" ]] && ! _fmt_register_only; then
     [[ -d "$FMT_SRC/units" ]] ||
@@ -75,14 +75,28 @@ _fmt_require_v2() {
   [[ -n "${_DSM_MIGRATING:-}" ]] || _fmt_require_3
 }
 
-# A store that declares a format before 3 refused: its front matter has the names of before
-# (FORMAT.md 11), and dsm reads only format 3's, never both
+# 0 when format <a> (major.minor, a minor none: 0) is <b> or later
+_fmt_at_least() {
+  local a="$1" b="$2" am an bm bn
+  am="${a%%.*}" bm="${b%%.*}"
+  if [[ "$a" == *.* ]]; then an="${a#*.}"; else an=0; fi
+  if [[ "$b" == *.* ]]; then bn="${b#*.}"; else bn=0; fi
+  an="${an%%.*}" bn="${bn%%.*}"
+  [[ "$am$an$bm$bn" =~ ^[0-9]+$ ]] || return 1
+  (( 10#$am > 10#$bm || (10#$am == 10#$bm && 10#$an >= 10#$bn) ))
+}
+
+# A store that declares a format before 3.1 refused: its front matter has the names of before
+# (FORMAT.md 11), and dsm reads only format 3.1's, never both: below 3, dsm migrate --to 3 first;
+# at 3, --to 3.1
 _fmt_require_3() {
   _doc_declared
   [[ -n "$FMT_DECLARED" ]] || return 0
-  case "$FMT_DECLARED" in [3-9]*|[1-9][0-9]*) return 0 ;; esac
-  anfs_fail_next 1 "dsm migrate --to 3 $(anfs_display "$FMT_SRC") --commit" \
-    "$(anfs_display "$FMT_SRC") is format $FMT_DECLARED: dsm reads format 3 (its front matter's names, FORMAT.md 11): migrate it first"
+  _fmt_at_least "$FMT_DECLARED" "$FMT_VERSION" && return 0
+  local to=3.1
+  _fmt_at_least "$FMT_DECLARED" 3 || to=3
+  anfs_fail_next 1 "dsm migrate --to $to $(anfs_display "$FMT_SRC") --commit" \
+    "$(anfs_display "$FMT_SRC") is format $FMT_DECLARED: dsm reads format $FMT_VERSION (its front matter's names and markers, FORMAT.md 11): migrate it first"
 }
 
 # --- Units and items --------------------------------------------------------------------------
@@ -91,7 +105,7 @@ _fmt_require_3() {
 #   UNITS (ids, by name), U_FILE[id] U_DOC[id] (the document's index), U_STATE[id] U_OBJ[id]
 #   U_TAGS[id] (space-separated: its areas are its area/ tags)
 #   ITEMS (ids, by file), I_FILE[id] (relative to the source) I_DOC[id] I_TITLE I_KIND I_STATE
-#   I_UNIT I_AFTER (space-separated) I_NEEDS I_NAME (its name: one word) I_CREATED I_CLOSED
+#   I_UNIT I_BLOCKED_BY (space-separated) I_NEEDS I_NAME (its name: one word) I_CREATED I_CLOSED
 #   I_PRIORITY I_TAGS I_REPOS (space-separated)
 #   ALIAS[name]=id (the item a name finds: an active item's, else the most recently closed one's); I_DUP: "<file> <id>" of files whose id another file has
 #   FMT_MAIN_ITEMS FMT_MAIN_UNITS: the main files read (relative), FMT_NODOC: those with no front
@@ -122,7 +136,7 @@ _fmt_load_reset() {
   UNITS=() ITEMS=() I_DUP=() FMT_MAIN_ITEMS=() FMT_MAIN_UNITS=() FMT_NODOC=() FMT_OPEN=()
   FMT_UBLOCKS_DONE=""
   declare -gA U_FILE=() U_DOC=() U_STATE=() U_OBJ=() U_TAGS=()
-  declare -gA I_FILE=() I_DOC=() I_TITLE=() I_KIND=() I_STATE=() I_UNIT=() I_AFTER=() I_NEEDS=() I_NAME=() I_CREATED=() ALIAS=()
+  declare -gA I_FILE=() I_DOC=() I_TITLE=() I_KIND=() I_STATE=() I_UNIT=() I_BLOCKED_BY=() I_NEEDS=() I_NAME=() I_CREATED=() ALIAS=()
   declare -gA I_CLOSED=() I_PRIORITY=() I_TAGS=() I_REPOS=()
   DOC_FILES=() DOC_KEYS=() OPEN_FILES=() DOC_VAL=() DOC_KIND=()
 }
@@ -159,7 +173,7 @@ _fmt_load_read() {
       REPLY="${DOC_VAL["$i${US}priority"]:-}"; REPLY="${REPLY//$RS/, }"; REPLY="${REPLY//$GS/$'\n'}"; I_PRIORITY[$id]="$REPLY"
       v="${DOC_VAL["$i$US"tags]:-}"; I_TAGS[$id]="${v//$RS/ }"
       v="${DOC_VAL["$i$US"repo_names]:-}"; I_REPOS[$id]="${v//$RS/ }"
-      v="${DOC_VAL["$i$US"after_ids]:-}"; I_AFTER[$id]="${v//$RS/ }"
+      v="${DOC_VAL["$i$US"blocked_by_ids]:-}"; I_BLOCKED_BY[$id]="${v//$RS/ }"
       v="${DOC_VAL["$i$US"needs]:-}"; I_NEEDS[$id]="${v//$RS/ }"
       v="${DOC_VAL["$i$US"name]:-}"; I_NAME[$id]="${v//$RS/ }"
       [[ -z "${I_NAME[$id]}" ]] || _fmt_alias_claim "${I_NAME[$id]}" "$id"
@@ -949,6 +963,13 @@ _fmt_lint() {
   FMT_PREFIX=""
   _fmt_prefix
   _fmt_lint_project
+  # a store below the format dsm reads (FORMAT.md 11): every reader refuses it; validate says so
+  _doc_declared
+  if [[ -n "$FMT_DECLARED" ]] && ! _fmt_at_least "$FMT_DECLARED" "$FMT_VERSION"; then
+    local to=3.1
+    _fmt_at_least "$FMT_DECLARED" 3 || to=3
+    _lint "$DSM_STORE_FILE" 0 migrate error "format $FMT_DECLARED: dsm reads format $FMT_VERSION (its names and markers, FORMAT.md 11): dsm migrate --to $to --commit"
+  fi
   # what the caller adds (a tool above dsm: its own findings of the store)
   local hook
   for hook in "${FMT_LINT_HOOKS[@]}"; do "$hook"; done
@@ -1127,7 +1148,7 @@ _fmt_lint_config() {
 }
 
 # The bodies of the records and every other document of the source (not reports/, MIGRATION.md):
-# the markers and the links (a record's own: Blocked by, the decisions, needs, its tool's)
+# the markers and the links (a record's own: Waiting on, the decisions, needs, its tool's)
 _fmt_lint_bodies() {
   local f rel t ln rest file target path anchor dir
   local -a docs=()
@@ -1137,7 +1158,7 @@ _fmt_lint_bodies() {
   done < <(find "$FMT_SRC" \( -name '.*' -o -name node_modules -o -path "$FMT_SRC/reports" \) -prune -o \
              -type f -name '*.md' ! -path "$FMT_SRC/MIGRATION.md" -print0 2>/dev/null)
   [[ ${#docs[@]} -gt 0 ]] || return 0
-  # records: K file line text. K: N (the needs marker), B (blocked by: its text), M (a marker that
+  # records: K file line text. K: N (the needs marker), B (waiting on: its text), M (a marker that
   # is not one of the three), R (a retired marker), D (a decision heading: n, then supersedes m),
   # L (a link's target)
   while IFS=$'\t' read -r t file ln rest; do
@@ -1145,7 +1166,7 @@ _fmt_lint_bodies() {
     case "$t" in
       M) [[ "$rel" == items/*.md || "$rel" == units/*.md ]] || continue
          [[ "${rel##*/}" != *.*.md ]] || continue
-         _lint "$rel" "$ln" marker warning "**$rest:** reads as a marker, and is not one of the three (Needs the person, Blocked by, Decided)" ;;
+         _lint "$rel" "$ln" marker warning "**$rest:** reads as a marker, and is not one of the three (Needs the person, Waiting on, Decided)" ;;
       L) target="$rest" anchor=""
          path="${target%%#*}"
          [[ -n "$path" ]] || continue
@@ -1193,7 +1214,7 @@ fence { next }
   if (index(line, "**") || index(line, "Needs the person:")) {
     s = line; sub(/^[ \t]*([-*+] |[0-9]+\. )?[ \t]*/, "", s)
     if (s ~ /^\*\*Needs the person:\*\*/ || s ~ /^Needs the person:/) out("N", "")
-    else if (s ~ /^\*\*Blocked by:\*\*/) out("B", s)
+    else if (s ~ /^\*\*Waiting on:\*\*/) out("B", s)
     else if (s ~ /^\*\*Decided:\*\*/) { }
     else if (match(s, /^\*\*[^*]+:\*\*/)) {
       label = substr(s, 3, RLENGTH - 5); l = tolower(label)

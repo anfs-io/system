@@ -2,7 +2,7 @@
 # dsm migrate --to 3 (anfs-gzh5w; FORMAT.md 11): a format 2.6 store's front matter moved to the
 # naming standard's names by format/names3.tsv, times from git (14:00 local where git has none on
 # the recorded day, counted), the bodies byte for byte, one commit; a second run does nothing; a
-# store below 3 is refused by every other command, naming the migration.
+# store below 3 is refused by every other command, naming the migration (then 3.1: migrate31.bats).
 # Run: bats packages/dsm/tests/migrate3.bats </dev/null
 
 load helper
@@ -64,7 +64,13 @@ setup() {
   # the store: format 3, a root index.md (OKF's)
   [ "$(yq -r '.format' .anfs/store.yml)" = 3 ]
   [ "$(yq --front-matter=extract -r '.okf_version' index.md)" = 0.3 ]
-  # then every command reads it
+  # then 3.1 is asked for (blocked_by_ids, Waiting on: migrate31.bats), and every command reads it
+  run dsm validate
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"dsm migrate --to 3.1"* ]]
+  run dsm migrate --to 3.1 --commit
+  [ "$status" -eq 0 ]
+  grep -qx 'blocked_by_ids: \[acme-x9z2\]' "$i"
   run dsm validate
   [ "$status" -eq 0 ]
   # a done item's name still finds it (its id said on stderr)

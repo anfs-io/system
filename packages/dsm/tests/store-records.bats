@@ -12,7 +12,7 @@ setup() {
   dsm_setup
   git init -q -b main "$HOME/docs"
   file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
-  rec acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: alpha\nname: falcon\nafter_ids: [acme-x9z2]\ncreated_at: 2026-12-01\n" "# One\n\n## Tasks\n\n- [x] a\n- [ ] b\n"
+  rec acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: alpha\nname: falcon\nblocked_by_ids: [acme-x9z2]\ncreated_at: 2026-12-01\n" "# One\n\n## Tasks\n\n- [x] a\n- [ ] b\n"
   rec acme-x9z2-two "id: acme-x9z2\ntitle: \"Two: quoted\"\nkind: bug\nstate: done\nclosed_at: 2026-12-02\nunit_id: alpha\nneeds: person\nname: heron\n" "**Needs the person:** a key\nand more.\n\n**Decided:** yes.\n"
   file docs/items/acme-k3q7-build-the-one.research.md "---\ntype: research\n---\n\n# R\n"
   git -C "$HOME/docs" add -A && git -C "$HOME/docs" commit -qm init
@@ -33,7 +33,7 @@ setup() {
   run dsm record list --where needs= --type items
   [ "$output" = $'acme-k3q7\titems\tfalcon\tBuild the one' ]
   run dsm record list --type items --json
-  [ "$(jf "$output" '.[0] | "\(.name) \(.fields.kind) \(.done_tasks_count)/\(.tasks_count) \(.links.after_ids | join(","))"')" = "falcon plan 1/2 acme-x9z2" ]
+  [ "$(jf "$output" '.[0] | "\(.name) \(.fields.kind) \(.done_tasks_count)/\(.tasks_count) \(.links.blocked_by_ids | join(","))"')" = "falcon plan 1/2 acme-x9z2" ]
   [ "$(jf "$output" '.[1].markers["Needs the person"] | "\(.line) \(.text)"')" = "13 **Needs the person:** a key and more." ]
   [ "$(jf "$output" '.[1] | has("body")')" = false ]
   run dsm record list --type items --keys text,files --json
@@ -181,12 +181,12 @@ DOC
 }
 
 @test "record update: keys set and taken out, the body or the text replaced, --if stale 75; commit: several in one" {
-  run dsm record update acme-k3q7 state=done closed_at=2026-12-26T10:00:00+00:00 after_ids= --json
+  run dsm record update acme-k3q7 state=done closed_at=2026-12-26T10:00:00+00:00 blocked_by_ids= --json
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '.result.changed')" = true ]
   grep -q '^state: done$' items/acme-k3q7-build-the-one.md
   grep -q '^closed_at: "2026-12-26T10:00:00+00:00"$' items/acme-k3q7-build-the-one.md
-  ! grep -q '^after_ids:' items/acme-k3q7-build-the-one.md
+  ! grep -q '^blocked_by_ids:' items/acme-k3q7-build-the-one.md
   # made active again, its word held by none: kept; the done one's word, now held: a new one
   _DSM_ALIAS_TRY=otter run dsm record update acme-x9z2 state=ready --json
   [ "$(jf "$output" .result.name)" = heron ]

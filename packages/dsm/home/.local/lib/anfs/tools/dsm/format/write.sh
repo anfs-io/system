@@ -5,7 +5,7 @@
 
 # The order keys are written in, for one that is added: after the last of those before it here
 # that the item has, else before the front matter's end
-FMT_KEY_ORDER="type id name title kind state unit_id priority after_ids needs repo_names tags created_at closed_at"
+FMT_KEY_ORDER="type id name title kind state unit_id priority blocked_by_ids needs repo_names tags created_at closed_at"
 
 # <value> as a YAML scalar on stdout: plain when it is a plain word, else double-quoted
 _fmt_yaml_scalar() {
