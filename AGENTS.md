@@ -1805,8 +1805,19 @@ anfs-0ha10's, calls `anfs upgrade` through RPC.
   source core with it at its tag. What went back and what stayed is said, recorded
   (`$ANFS_STATE_HOME/upgrade/last.json`, with `way_back`) and `upgrade.rolled-back`'s data;
   what stayed is the `next:` lines.
+- **A busy host** (the person, 2026-12-29, Q5): the drain is the before hooks' (agm's wait for
+  its runs) and the updater's (`anfs service down --all --save`: a package's save that refuses).
+  Still busy after it, the upgrade stops with nothing changed and says what was busy (the hooks
+  by name, or the services' drain): no "install anyway". At the window it is put off to the next
+  night instead, counted in `scheduled`'s fourth field (`put_off` in `anfs updates show` and in
+  `upgrade -n --json`'s result: the ui says why after three), `last.json`'s status `put-off`.
+- **Telling the person** (`anfs notification send`, through `_anfs_up_notify`): with `notify:
+  true`, a new set ready (its version and `anfs upgrade`, or when it installs with `install:
+  tonight`), an upgrade done, a put-off; a failed or rolled-back upgrade always, notify off too,
+  each with the run's log (the updater's `runs/<id>.log`, or `anfs logs anfs`).
 - **Core names nothing above it**: the hooks are callbacks (`anfs_callback_invoke anfs <callback>
-  <run id>`; `_ANFS_CALLBACK_FAILED` counts the handlers that failed). The anfs layer's are
+  <run id>`; `_ANFS_CALLBACK_FAILED` counts the handlers that failed, `_ANFS_CALLBACK_FAILED_NAMES`
+  names them). The anfs layer's are
   anfs/agm's (its install.sh registers `agm __upgrade`, lib/anfs/tools/agm/upgrade.sh): before, `agm dispatch pause`
   unless dispatch is paused already, then a wait for the runs working to end
   (`ANFS_AGM_DRAIN_TIMEOUT`, default 30 minutes; still working: it fails, so nothing changes); after,

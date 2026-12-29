@@ -108,7 +108,8 @@ if [[ -z "${ANFS_UPDATER_BIN:-}" ]]; then
 fi
 # What a run handed to the updater keeps between its steps (run.env)
 _ANFS_UP_STATE=(UP_RUN UP_BY UP_START UP_HOW UP_HAVE UP_AVAIL UP_BIN UP_FORMULAS UP_R_KIND
-  UP_REF_MOVED UP_KEEP_CORE _UP_CORE_SRC UP_FAILED_STEP UP_ERR UP_ROLLED UP_KEPT UP_WAY UP_ROLLED_BACK)
+  UP_REF_MOVED UP_KEEP_CORE _UP_CORE_SRC UP_FAILED_STEP UP_ERR UP_ROLLED UP_KEPT UP_WAY UP_ROLLED_BACK
+  UP_S_BY UP_S_PUT)
 _ANFS_UP_WINDOW_RE='^([01][0-9]|2[0-3]):([0-5][0-9])(-([01][0-9]|2[0-3]):([0-5][0-9]))?$'
 
 anfs_upgrade_cli() {
@@ -766,8 +767,10 @@ _anfs_up_run() {
   _ANFS_CALLBACK_FAILED=0
   anfs_callback_invoke anfs upgrade.started "$run"
   if (( _ANFS_CALLBACK_FAILED > 0 )); then
-    anfs_change before run failed "a before hook failed (anfs logs anfs): nothing was changed" kind=step
-    _anfs_up_failed before "a before hook failed" "$((SECONDS - start))"
+    UP_ERR="the host is busy: $(_anfs_up_join "${_ANFS_CALLBACK_FAILED_NAMES[@]}") did not let it go on (said above; anfs logs anfs)"
+    anfs_change before run failed "$UP_ERR: nothing was changed" kind=step
+    _anfs_up_failed before "$UP_ERR" "$((SECONDS - start))"
+    [[ "$UP_BY" != window ]] || return 0
     return 1
   fi
   anfs_change before run done "upgrade.started" kind=step
@@ -807,8 +810,12 @@ _anfs_up_after() {
   local failed="${UP_FAILED_STEP:-${ANFS_UPDATER_FAILED:-}}" secs to
   _anfs_up_now; secs=$(( REPLY - ${UP_START:-$REPLY} ))
   if [[ -n "$failed" ]]; then
-    case "$failed" in down*|record*) UP_ROLLED_BACK=nothing ;; esac
-    _anfs_up_failed "$failed" "${UP_ERR:-the updater stopped at $failed (anfs-updater status)}" "$secs"
+    case "$failed" in
+      down*) UP_ROLLED_BACK=nothing
+        [[ -n "$UP_ERR" ]] || UP_ERR="the host is busy: the services did not come down (anfs service down --all --save: a package's save refused or failed, its log says which)" ;;
+      record*) UP_ROLLED_BACK=nothing ;;
+    esac
+    _anfs_up_failed "${failed%% *}" "${UP_ERR:-the updater stopped at $failed (anfs-updater status)}" "$secs"
     rm -f -- "$UP_RUN_ENV" "$UP_PLAN"
     return 0
   fi
@@ -821,7 +828,8 @@ _anfs_up_after() {
   anfs_callback_invoke anfs upgrade.completed "$UP_RUN"
   anfs_item after ran "upgrade.completed"
   anfs_summary "Upgraded: anfs ${to}"
-  [[ "$UP_BY" != window || "${UP_SET[notify]}" != true ]] || _anfs_up_notify "Updates installed" "anfs $to: the upgrade in the window completed"
+  _anfs_up_log_path
+  [[ "${UP_SET[notify]}" != true ]] || _anfs_up_notify "Updates installed" "anfs $to: the upgrade is done (its log: $REPLY)"
   rm -f -- "$UP_RUN_ENV" "$UP_PLAN"
 }
 
@@ -909,7 +917,7 @@ _anfs_up_step_health() {
 # hand-over; done already when the updater's rollback ran it: UP_ROLLED_BACK), recorded, the
 # after hooks. Usage: _anfs_up_failed <step> <error> <seconds>
 _anfs_up_failed() {
-  local step="$1" err="$2" secs="$3" outcome=upgrade.failed
+  local step="$1" err="$2" secs="$3" outcome=upgrade.failed log
   _anfs_up_event upgrade.failed run="$UP_RUN" step="$step" error="$err" seconds="$secs"
   if [[ "$step" != before && "$step" != updater && -z "${UP_ROLLED_BACK:-}" ]]; then
     UP_ROLLED=() UP_KEPT=() UP_WAY=()
@@ -920,13 +928,50 @@ _anfs_up_failed() {
     _anfs_up_event upgrade.rolled-back run="$UP_RUN" rolled="$(_anfs_up_join "${UP_ROLLED[@]}")" \
       kept="$(_anfs_up_join "${UP_KEPT[@]}")"
   fi
+  # a busy host at the window (nothing changed): put off to the next night, counted
+  if [[ "$UP_BY" == window && "$outcome" == upgrade.failed && ( "$step" == before || "$step" == down ) ]]; then
+    _anfs_up_put_off "$step" "$err"
+    return 0
+  fi
   _anfs_up_last "${outcome#upgrade.}" "$step" "$err"
   anfs_callback_invoke anfs "$outcome" "$UP_RUN"
   anfs_item after ran "$outcome"
   anfs_summary "The upgrade failed at $step: $err"
-  [[ "$UP_BY" != window || "${UP_SET[notify]}" != true ]] || _anfs_up_notify "Upgrade failed" "at $step: $err (anfs upgrade)"
+  # a failure tells the person whatever notify says
+  _anfs_up_log_path; log="$REPLY"
+  if [[ "$outcome" == upgrade.rolled-back ]]; then
+    _anfs_up_notify "Upgrade rolled back" "at $step: $err; put back: $(_anfs_up_join "${UP_ROLLED[@]}") (its log: $log)"
+  else
+    _anfs_up_notify "Upgrade failed" "at $step: $err (its log: $log)"
+  fi
   local w
   (( ${#UP_WAY[@]} == 0 )) || for w in "${UP_WAY[@]}"; do anfs_next "$w"; done
+}
+
+# The upgrade at the window found the host busy (a before hook, or the services' drain): nothing
+# changed; it is put off to the next window, counted in scheduled (the ui says why after three),
+# and the after hooks are told (what they paused goes on). Usage: _anfs_up_put_off <step> <error>
+_anfs_up_put_off() {
+  local step="$1" err="$2" n
+  n=$(( ${UP_S_PUT:-0} + 1 ))
+  _anfs_up_now
+  _anfs_up_schedule "$REPLY" "${UP_S_BY:-window}" "$n"
+  _anfs_up_time "$UP_W_AT"
+  _anfs_up_last put-off "$step" "$err"
+  anfs_callback_invoke anfs upgrade.failed "$UP_RUN"
+  anfs_item after ran "upgrade.failed (put off)"
+  anfs_summary "The upgrade is put off to $REPLY ($n time$( ((n == 1)) || echo s)): $err"
+  _anfs_log upgrade "put off to $REPLY ($n): $err"
+  [[ "${UP_SET[notify]}" != true ]] || _anfs_up_notify "Upgrade put off" "$err; it tries again $REPLY (put off $n time$( ((n == 1)) || echo s))"
+}
+
+# The run's log, into REPLY (~ form): the updater's for a run it had (ANFS_UPDATER_RUN, in its
+# [after]), else anfs's own (anfs logs anfs)
+_anfs_up_log_path() {
+  if [[ -n "${ANFS_UPDATER_RUN:-}" ]]; then REPLY="${XDG_STATE_HOME:-$HOME/.local/state}/anfs-updater/runs/$ANFS_UPDATER_RUN.log"
+  else REPLY="${ANFS_STATE_HOME:-${XDG_STATE_HOME:-$HOME/.local/state}/anfs}/anfs.log"
+  fi
+  REPLY=$(anfs_display "$REPLY")
 }
 
 _anfs_up_join() { local IFS=,; printf '%s' "$*"; }

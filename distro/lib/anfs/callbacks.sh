@@ -13,7 +13,8 @@
 #                                                    --on, it hears only those callbacks
 #   anfs_callback_unregister <tool> <name>
 #   anfs_callback_invoke     <tool> <callback> <arg>... call every listener of <tool> for <callback>;
-#                                                    _ANFS_CALLBACK_FAILED: how many handlers failed
+#                                                    _ANFS_CALLBACK_FAILED: how many handlers failed,
+#                                                    _ANFS_CALLBACK_FAILED_NAMES: their names
 #                                                    (a tool that lets a listener stop it reads it:
 #                                                    anfs upgrade's upgrade.started)
 #   anfs_callback_list       [tool]                  tool, name, state, handler, callbacks (tab-separated)
@@ -110,7 +111,7 @@ _anfs_callback_state() {
 
 anfs_callback_invoke() {
   local tool="${1:-}" callback="${2:-}" file name handler on invoke rc
-  _ANFS_CALLBACK_FAILED=0
+  _ANFS_CALLBACK_FAILED=0 _ANFS_CALLBACK_FAILED_NAMES=()
   [[ -n "$tool" && -n "$callback" ]] || return 0
   shift 2
   [[ $# -gt 0 ]] || return 0
@@ -129,8 +130,8 @@ anfs_callback_invoke() {
     case "$rc" in
       0) ;;
       127) [[ "$invoke" == _anfs_callback_run ]] ||
-        { _ANFS_CALLBACK_FAILED=$((_ANFS_CALLBACK_FAILED + 1)); anfs_warn "callback of $name for $tool $callback failed (exit 127)"; } ;;
-      *) _ANFS_CALLBACK_FAILED=$((_ANFS_CALLBACK_FAILED + 1)); anfs_warn "callback of $name for $tool $callback failed (exit $rc): $handler" ;;
+        { _ANFS_CALLBACK_FAILED=$((_ANFS_CALLBACK_FAILED + 1)); _ANFS_CALLBACK_FAILED_NAMES+=("$name"); anfs_warn "callback of $name for $tool $callback failed (exit 127)"; } ;;
+      *) _ANFS_CALLBACK_FAILED=$((_ANFS_CALLBACK_FAILED + 1)); _ANFS_CALLBACK_FAILED_NAMES+=("$name"); anfs_warn "callback of $name for $tool $callback failed (exit $rc): $handler" ;;
     esac
   done 3< <(_anfs_callback_entries "$file")
   return 0

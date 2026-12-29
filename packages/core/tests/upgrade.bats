@@ -301,7 +301,9 @@ events() { cat "$EVENTS"/*.jsonl 2>/dev/null | jq -r '.type | sub("^io.anfs."; "
   echo 3 > "$STUB/hook-rc"
   t ANFS_EVENT_LOG=on upgrade -y
   [ "$status" -eq 1 ]
-  [[ "$output" == *"before"*"run"*"failed"*"a before hook failed"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"before"*"run"*"failed"*"the host is busy: test/hook did not let it go on (said above; anfs logs anfs): nothing was changed"* ]] || { echo "$output"; false; }
+  # a failure tells the person, notify off too; no "anyway"
+  [[ "$(cat "$STUB/notified")" == "Upgrade failed|at before: the host is busy: test/hook did not let it go on"*"(its log: ~/.local/state/anfs/anfs.log)" ]] || { cat "$STUB/notified"; false; }
   [ "$(cat "$SRC/releases/anfs/release.yml")" = "version: 0.51.0" ]
   not grep -qx 'ppm upgrade' "$STUB/calls"
   grep -q '^hook upgrade.failed u-' "$STUB/calls"
@@ -327,6 +329,7 @@ events() { cat "$EVENTS"/*.jsonl 2>/dev/null | jq -r '.type | sub("^io.anfs."; "
   [ "$(events)" = "upgrade.available upgrade.started upgrade.failed upgrade.rolled-back" ]
   [ "$(jq -r 'select(.type == "io.anfs.upgrade.rolled-back") | .data.rolled' "$EVENTS"/*.jsonl)" = "acme/anfs,acme/foo" ]
   [ "$(jq -c '[.status, .step, .rolled]' "$UPS/last.json")" = '["rolled-back","packages",["acme/anfs","acme/foo"]]' ]
+  [[ "$(cat "$STUB/notified")" == "Upgrade rolled back|at packages: ppm upgrade failed; put back: acme/anfs,acme/foo (its log: ~/.local/state/anfs-updater/runs/"*".log)" ]] || { cat "$STUB/notified"; false; }
 }
 
 @test "a source with changes of its own is kept, its way back said" {
@@ -494,7 +497,7 @@ STUB
   [ "$(cat "$SRC/releases/anfs/release.yml")" = "version: 0.52.0" ]
   [ ! -e "$UPS/scheduled" ]
   [ "$(jq -r 'select(.type == "io.anfs.upgrade.started") | .data.by' "$EVENTS"/*.jsonl)" = window ]
-  [ "$(tail -n 1 "$STUB/notified")" = "Updates installed|anfs 0.52.0: the upgrade in the window completed" ]
+  [[ "$(tail -n 1 "$STUB/notified")" == "Updates installed|anfs 0.52.0: the upgrade is done (its log: ~/.local/state/anfs-updater/runs/"*".log)" ]] || { cat "$STUB/notified"; false; }
   # missed: its end passed; moved to the next window, nothing run
   printf '%s\t%s\tshell:t\n' "$((now - 9000))" "$((now - 1800))" > "$UPS/scheduled"
   : > "$STUB/calls"
@@ -524,4 +527,54 @@ STUB
   rm -f "$UPS/installs" "$UPS/available"
   t _ANFS_UPGRADE_NOW=$(( $(date +%s) + 200000 )) __upgrade_tick
   [ ! -e "$UPS/scheduled" ]
+}
+
+@test "a busy host at the window: nothing changed, put off to the next night and counted; the person's own stops" {
+  release
+  timer_on
+  hook_on
+  echo 1 > "$STUB/hook-rc"
+  yq -i '.updates.notify = true' "$CFG/anfs/machine.yml"
+  now=$(date +%s)
+  mkdir -p "$UPS"
+  printf '%s\t%s\tshell:t\n' "$((now - 60))" "$((now + 3600))" > "$UPS/scheduled"
+  t __upgrade_tick
+  [ "$status" -eq 0 ] || { echo "$output"; echo "$stderr"; false; }
+  [ "$(cat "$SRC/releases/anfs/release.yml")" = "version: 0.51.0" ]
+  not grep -qx 'ppm upgrade' "$STUB/calls"
+  # the after hooks told (what the before hook paused goes on)
+  grep -q '^hook upgrade.failed u-' "$STUB/calls"
+  [ "$(cut -f3,4 "$UPS/scheduled")" = "shell:t	1" ]
+  (( $(cut -f1 "$UPS/scheduled") > now ))
+  [ "$(jq -r '"\(.status) \(.step)"' "$UPS/last.json")" = "put-off before" ]
+  [[ "$(tail -n 1 "$STUB/notified")" == "Upgrade put off|the host is busy: test/hook did not let it go on"*"put off 1 time)" ]] || { cat "$STUB/notified"; false; }
+  # the next night, busy again: 2; readable in updates show and upgrade -n --json
+  printf '%s\t%s\tshell:t\t1\n' "$((now - 60))" "$((now + 3600))" > "$UPS/scheduled"
+  t __upgrade_tick
+  [ "$(cut -f4 "$UPS/scheduled")" = 2 ]
+  t updates show --json
+  [ "$(jq -r '"\(.put_off) \(.last)"' <<< "$output")" = "2 put-off" ] || { echo "$output"; false; }
+  t upgrade -n --json
+  [ "$(jq -r 'select(.result) | "\(.result.put_off) \(.result.last)"' <<< "$output")" = "2 put-off" ] || { echo "$output"; false; }
+}
+
+@test "the drain fails (the services do not come down): nothing changed, said; at the window put off" {
+  release
+  timer_on
+  # the anfs the updater runs: its service down fails (a save hook refused), the rest as it is
+  printf '#!/usr/bin/env bash\n[ "$1 $2" != "service down" ] || { echo "a save was refused" >&2; exit 1; }\nexec "%s" "$@"\n' "$SRC/distro/bin/anfs" > "$T/bin/anfs-busy"
+  chmod +x "$T/bin/anfs-busy"
+  t ANFS_UPDATER_ANFS="$T/bin/anfs-busy" upgrade -y
+  [ "$(cat "$SRC/releases/anfs/release.yml")" = "version: 0.51.0" ]
+  not grep -qx 'ppm upgrade' "$STUB/calls"
+  [ "$(jq -r '"\(.status) \(.step)"' "$UPS/last.json")" = "failed down" ] || { cat "$UPS/last.json"; echo "$output"; false; }
+  [[ "$(jq -r .error "$UPS/last.json")" == "the host is busy: the services did not come down"* ]]
+  [[ "$(cat "$STUB/notified")" == "Upgrade failed|at down: the host is busy"* ]] || { cat "$STUB/notified"; false; }
+  # at the window: put off, counted
+  now=$(date +%s)
+  printf '%s\t%s\tshell:t\n' "$((now - 60))" "$((now + 3600))" > "$UPS/scheduled"
+  t ANFS_UPDATER_ANFS="$T/bin/anfs-busy" __upgrade_tick
+  [ "$status" -eq 0 ] || { echo "$output"; echo "$stderr"; false; }
+  [ "$(cut -f3,4 "$UPS/scheduled")" = "shell:t	1" ] || { cat "$UPS/scheduled"; cat "$UPS/last.json"; false; }
+  [ "$(jq -r '"\(.status) \(.step)"' "$UPS/last.json")" = "put-off down" ]
 }

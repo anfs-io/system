@@ -49,6 +49,10 @@ ppm install anfs/updater
 `anfs-updater status` says how the last run went, and its log is in
 `~/.local/state/anfs-updater/runs/`.
 
+If your agents are still at work when the wait is over, or something running here will not stop,
+nothing is changed: anfs says what was busy and stops. An upgrade planned for tonight that finds
+your machine busy is put off to the next night, and `anfs updates show` counts how often.
+
 If a step fails, anfs puts back what it can: your sources go back to where they were and the
 packages that changed are installed again. Homebrew cannot go back to an older version, so anfs
 itself stays upgraded; anfs says so, and says the commands for anything it could not put back.
