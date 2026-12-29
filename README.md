@@ -159,10 +159,14 @@ installs the irreducible prerequisites and then hands over to ppm itself:
 - Homebrew, if the machine has none — then `yq` and `mise` from it, plus a current `bash`
   on macOS, where the system copy is still 3.2
 - GitHub's published SSH host keys, added to `~/.ssh/known_hosts`
-- anfs itself, by linking its two base packages, [`anfs`](packages/core/README.md) and
+- anfs itself, by linking its base packages, [`anfs`](packages/core/README.md) and
   [`ppm`](packages/ppm/README.md), which is what puts `anfs` and `ppm` on your PATH and seeds
   `~/.config/anfs/` (your source list; each tool's settings are `~/.config/anfs/tools/<tool>/<tool>.env`,
-  with this machine's values in `<tool>.local.env` beside it)
+  with this machine's values in `<tool>.local.env` beside it), then what keeps every install up
+  to date, whichever door: [`anfs/updater`](packages/updater/README.md) (the program that runs an
+  upgrade), [`anfs/updates`](packages/updates/README.md) (the daily timer) and
+  [`anfs/linger`](packages/linger/README.md) (systemd's linger on Linux, so they run without a
+  login; nothing on macOS)
 - `anfs source pull`, then `stm install
   system`: the stack that is the rest of the toolkit — `psm`, `wsm`, `dsm` — and the software
   they run on (node), then any packages you named. Containers and VMs are not in it: `ppm
@@ -193,7 +197,8 @@ repo too.
 ## Advanced Installation
 
 - `anfs setup --base` (after a formula: `brew install anfs-io/tap/anfs-agents`) clones anfs/kernel and installs
-  anfs's and ppm's base packages and stops, without the rest of the toolkit.
+  the base packages (anfs, ppm, the updater, the updates timer, linger) and stops, without the
+  rest of the toolkit.
 - `--skip-deps` skips the prerequisites, for a machine where you manage them yourself; Homebrew is
   still needed for the formula.
 - `--tap DIR` (or `_ANFS_INSTALL_TAP`) taps `anfs-io/tap` from a local copy of the tap's repo

@@ -120,8 +120,9 @@ flowchart LR
   stack), the dashboard (the `ui` stack), agm's session watch (anfs/agm: it runs each agent
   session's lifecycle hooks), the updates timer (anfs/updates: it checks what is ready, and runs
   an upgrade you scheduled for tonight) and the updater's own service (anfs/updater). The base
-  install runs none (only the toolkit API's socket, which starts `anfs rpc` when a request
-  comes): `anfs bus status` lists the bus's, `anfs ui status` the dashboard's.
+  install, every door's, runs only those two and the toolkit API's socket (which starts `anfs
+  rpc` when a request comes); on Linux it turns on systemd's linger (anfs/linger) so they run
+  without a login: `anfs bus status` lists the bus's, `anfs ui status` the dashboard's.
 - **Upgrades run from outside.** `anfs upgrade` and `anfs upgrade --tonight` hand their plan to the
   updater, a copy of one file at `~/.local/lib/anfs/updater/anfs-updater` (a place `anfs migrate` never moves) that uses nothing of anfs, so no upgrade
   changes the program running it: it takes every service down (saving what each was doing),

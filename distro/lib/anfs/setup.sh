@@ -9,7 +9,8 @@
 #      anfs follows its own tag (the source's ref: v<version>, `anfs source update <id> ref=`), so the
 #      packages and the formula are in step; a pre-release (X.Y.Z-dev.N) or --dev follows the
 #      default branch (main)
-#   3. core's base packages: anfs/ppm and anfs/core (the settings, the shell helpers),
+#   3. core's base packages: anfs/ppm and anfs/core (the settings, the shell helpers), then
+#      anfs/linger, anfs/updater and anfs/updates (every install upgradable, whatever its door),
 #      under the package root: on a new machine anfs's own, ~/.local/share/anfs/extensions
 #      (ANFS_PACKAGE_ROOT, written into anfs.local.env), so no package is linked into the rest of
 #      the home; a machine whose packages are in the home already (the old layout) keeps it
@@ -158,10 +159,15 @@ _setup_root_save() {
   anfs_item packages root "$(anfs_display "$ANFS_PACKAGE_ROOT")"
 }
 
-# 3. core's base packages, through the installer beside this anfs
+# 3. core's base packages, through the installer beside this anfs: ppm and core, then what keeps
+# every install up to date whatever its door (anfs-3zpg1: the agents door, the fleet door and
+# anfs-core alone alike): linger first (systemd's, for the user units without a login on Linux;
+# nothing on macOS, launchd's agents need none), the updater (its own user service) and the
+# updates timer
+ANFS_SETUP_BASE=(anfs/ppm anfs/core anfs/linger anfs/updater anfs/updates)
 _setup_base() {
-  _PPM_PULL=off "$_ANFS_DISTRO_BIN/ppm" install -y anfs/ppm anfs/core </dev/null ||
-    anfs_die "installing core's base packages failed (ppm install anfs/ppm anfs/core)"
+  _PPM_PULL=off "$_ANFS_DISTRO_BIN/ppm" install -y "${ANFS_SETUP_BASE[@]}" </dev/null ||
+    anfs_die "installing core's base packages failed (ppm install ${ANFS_SETUP_BASE[*]})"
 }
 
 # 4. --repo <url> [--as <label>]: your repo (an organisation's default source, priority 1), and its

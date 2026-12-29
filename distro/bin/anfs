@@ -461,9 +461,10 @@ Make the installed anfs yours (install.sh runs it after brew install
 anfs-io/tap/anfs-agents; again is safe), then ask your steps. The install:
 GitHub's host keys, the source core (cloned at the tag of this anfs's
 release, so the packages and anfs are in step; a pre-release follows
-main), core's base packages (anfs/ppm, anfs/core), your repo (--repo
-URL), the other sources, then the toolkit (stm install system) and what
---install names. --dev makes this a developer's machine: ~/.local/bin/
+main), core's base packages (anfs/ppm, anfs/core, anfs/linger,
+anfs/updater, anfs/updates: every door's), your repo (--repo URL), the
+other sources, then the toolkit (stm install system) and what --install
+names. --dev makes this a developer's machine: ~/.local/bin/
 {anfs,ppm,stm} and ANFS_LIB are the core checkout's distro/, so a pull
 of core is live. Writes nothing into your shell's config.
 

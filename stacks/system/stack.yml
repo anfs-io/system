@@ -6,7 +6,9 @@ description: The anfs toolkit itself, what install.sh installs and anfs implode 
 # ui, and installs nothing the person did not say (updates.install: ask). On Linux both need
 # systemd's linger to run without a login: anfs/linger, which does nothing on macOS (a stack has
 # no platform-only member, and needs none). anfs/updater is core's and may not depend on linger
-# (common's), so the stack names both.
+# (common's), so the stack names both. anfs setup's base installs those three before any door's
+# stack (anfs-3zpg1: the fleet door and anfs-core alone have them too); the stack names them still,
+# as it names anfs/core and anfs/ppm, so it is the whole toolkit on its own.
 # Not the extensions: containers (anfs/pcm, which brings podman and varlock) and machines (pmm,
 # pmm-network, qemu) are `anfs package install anfs/pcm` (or a stack that names them), shown with
 # the software they bring before it is installed. Not the bus (anfs/nats, anfs/anfsd) nor the

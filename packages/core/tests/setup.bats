@@ -68,10 +68,19 @@ setup() {
   [ "$(readlink "$SOURCES/anfs/kernel")" = "$DIR/anfs/kernel" ]
   # (ppm's install tries the stale sources DIR lacks, as it always does; core is not one)
   not grep -q "system.git" "$BATS_TEST_TMPDIR/calls"
-  [ -L "$HOME/.config/anfs/anfs.env" ] && [ -L "$HOME/.config/sh/20-tools/anfs.sh" ]
-  # the installed anfs's commands are not linked into ~/.local/bin, nor its library into ~/.local/lib
-  [ ! -e "$HOME/.local/bin/anfs" ] && [ ! -e "$HOME/.local/bin/ppm" ] && [ ! -e "$HOME/.local/lib/anfs" ]
-  [ -f "$HOME/.local/state/anfs/tools/ppm/installed/anfs/core.yml" ]
+  [ -L "$HOME/.config/anfs/anfs.env" ]
+  [ -L "$HOME/.config/sh/20-tools/anfs.sh" ]
+  # the installed anfs's commands are not linked into ~/.local/bin, nor its library into
+  # ~/.local/lib: ~/.local/lib/anfs holds the updater's copy alone (lib.updater, anfs-3zpg1)
+  [ ! -e "$HOME/.local/bin/anfs" ]
+  [ ! -e "$HOME/.local/bin/ppm" ]
+  [ "$(ls "$HOME/.local/lib/anfs")" = updater ]
+  # the base: ppm and core, then linger, the updater and the updates timer, whatever the door
+  local p
+  for p in ppm core linger updater updates; do
+    [ -f "$HOME/.local/state/anfs/tools/ppm/installed/anfs/$p.yml" ] || { echo "anfs/$p not installed"; return 1; }
+  done
+  [[ "$output" == *"Installing anfs/ppm anfs/core anfs/linger anfs/updater anfs/updates"* ]]
 
   # a re-run keeps the link, quietly
   run "$ANFS" setup --base --sources "$DIR"
@@ -136,17 +145,25 @@ setup() {
   [[ "$output" == "anfs "* ]]
 }
 
-@test "a new machine: the base packages under anfs's package root, the root written; nothing in the home's ~/.local or ~/.config/anfs but the setting" {
+@test "a new machine: the base packages under anfs's package root, the root written; nothing in the home's ~/.local or ~/.config/anfs but the setting and the updater's copy" {
   unset ANFS_PACKAGE_ROOT
-  local root="$HOME/.local/share/anfs/extensions"
+  local root="$HOME/.local/share/anfs/extensions" p
   run "$ANFS" setup --base --sources "$DIR"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [[ "$output" == *"packages"*"root"*"~/.local/share/anfs/extensions"* ]]
   grep -qx "ANFS_PACKAGE_ROOT=~/.local/share/anfs/extensions" "$HOME/.config/anfs/anfs.local.env"
-  [ -L "$root/.config/anfs/anfs.env" ] && [ -L "$root/.config/sh/20-tools/anfs.sh" ]
-  [ -f "$root/.local/state/anfs/tools/ppm/installed/anfs/core.yml" ] && [ -f "$root/.local/state/anfs/tools/ppm/installed/anfs/ppm.yml" ]
-  [ ! -e "$HOME/.config/anfs/anfs.env" ] && [ ! -e "$HOME/.local/bin" ] && [ ! -e "$HOME/.local/lib" ]
-  [ ! -e "$HOME/.local/state/anfs/tools/ppm" ] && [ ! -e "$HOME/.config/sh" ]
+  [ -L "$root/.config/anfs/anfs.env" ]
+  [ -L "$root/.config/sh/20-tools/anfs.sh" ]
+  for p in ppm core linger updater updates; do
+    [ -f "$root/.local/state/anfs/tools/ppm/installed/anfs/$p.yml" ] || { echo "anfs/$p not installed"; return 1; }
+  done
+  [ ! -e "$HOME/.config/anfs/anfs.env" ]
+  [ ! -e "$HOME/.local/state/anfs/tools/ppm" ]
+  [ ! -e "$HOME/.config/sh" ]
+  # the home's ~/.local/bin and ~/.local/lib: the updater's copy at the register's place (outside
+  # the package root: a place no source holds and anfs migrate never moves, anfs-3zpg1) and its link
+  [ "$(cd "$HOME/.local" && find bin lib ! -type d | sort | tr '\n' ' ')" = "bin/anfs-updater lib/anfs/updater/anfs-updater " ]
+  [ "$(readlink "$HOME/.local/bin/anfs-updater")" = "$HOME/.local/lib/anfs/updater/anfs-updater" ]
   # the home's config dir holds the setting and nothing of a package's
   [ "$(cd "$HOME/.config/anfs" && find . ! -name . | sort)" = "./anfs.local.env" ]
   # anfs reads its shipped settings from the root, and a re-run keeps the root
@@ -155,7 +172,7 @@ setup() {
   run env -u ANFS_PACKAGE_ROOT "$ANFS" setup --base --sources "$DIR"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ "$(grep -c ANFS_PACKAGE_ROOT "$HOME/.config/anfs/anfs.local.env")" = 1 ]
-  [ ! -e "$HOME/.local/bin" ]
+  [ "$(cd "$HOME/.local" && find bin lib ! -type d | sort | tr '\n' ' ')" = "bin/anfs-updater lib/anfs/updater/anfs-updater " ]
 }
 
 @test "a machine whose packages are in the home (the old layout) keeps it, said" {

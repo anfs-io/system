@@ -2619,7 +2619,8 @@ This repo (`anfs/kernel/`) contains:
   (`lib/anfs/setup.sh`) — what makes a machine's anfs: clones core into the sources (or links it
   from `--sources`, as every source there), makes it follow the installed release's tag (a
   pre-release or `--dev`: the default branch), installs the base packages `anfs/ppm` and
-  `anfs/core` (`--base` stops there), then the known hosts, `--repo`, `anfs source pull`, `anfs
+  `anfs/core`, then `anfs/linger`, `anfs/updater` and `anfs/updates` (every door's, so every
+  install is upgradable: anfs-3zpg1; `--base` stops there), then the known hosts, `--repo`, `anfs source pull`, `anfs
   install system -y` and the packages named. `--dev` makes the machine run core's checkout
   (`~/.local/bin/{anfs,ppm}` to its `distro/bin`, `ANFS_LIB` in `anfs.local.env`: "Where the
   library is"). Neither writes into the person's shell config (`~/.zshrc`, `~/.bashrc`,

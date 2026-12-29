@@ -3,11 +3,13 @@
 So you want your own machines set up the way you like them: your shell, your editor, your
 dotfiles and the software you use, installed the same way on every machine and kept current.
 You don't need AI agents, spaces or a fleet. anfs's core on its own is exactly that: the `anfs`
-command and its package manager, ppm, with nothing else running.
+command and its package manager, ppm, with nothing else running but what keeps it up to date.
 
 **At the end** you have `anfs`, `ppm` and `stm` on your machine, the sources they install from,
-and the packages you chose. Nothing runs in the background, and nothing is in your shell's
-config until you add it.
+and the packages you chose. Two small things run in the background, the same in every install:
+the updates timer, which looks once a day for upgrades and installs nothing you did not ask for,
+and the updater, which runs an upgrade when you start one. Nothing is in your shell's config until
+you add it.
 
 **What you need first:** a Mac (Apple silicon) or a Linux machine (Debian, Ubuntu or Fedora),
 and your normal user account (not root).
@@ -23,7 +25,7 @@ then a formula from anfs's tap, then runs `anfs setup`:
 
 | Door | install.sh | Formula | What `anfs setup` adds |
 | --- | --- | --- | --- |
-| core alone | `--core` | `anfs-io/tap/anfs-core` | the base: `anfs/ppm` and `anfs/core` |
+| core alone | `--core` | `anfs-io/tap/anfs-core` | the base: `anfs/ppm`, `anfs/core`, `anfs/linger`, `anfs/updater`, `anfs/updates` |
 | agents (the default) | (none) | `anfs-io/tap/anfs-agents` | the base, the toolkit (`anfs/system`), herdr, `anfs/agents` |
 | fleet | `--fleet` | `anfs-io/tap/anfs-fleet` | the base and `anfs/fleet` |
 
@@ -35,7 +37,8 @@ anfs setup
 ```
 
 `anfs setup` clones the sources (anfs's own, at the release you installed), installs the base
-packages and stops. Open a new shell when it finishes. To have completion and the shell helpers,
+packages (the package manager and anfs, then what keeps the install up to date: the updater, the
+updates timer, and on Linux systemd's linger so they run without a login) and stops. Open a new shell when it finishes. To have completion and the shell helpers,
 add `eval "$(anfs shell init zsh)"` (or `bash`) to your rc file.
 
 ## Install what you use
