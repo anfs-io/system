@@ -107,7 +107,7 @@ module WimUi
 
   # An item's or a unit's documents (show's documents), the attached first, then by date
   def documents(record)
-    Array(record.documents).sort_by { [it.relation == "attached" ? 0 : 1, -date(it.date)] }
+    Array(record.documents).sort_by { [it.relation == "attached" ? 0 : 1, -date(it.created_at)] }
   end
 
   # How a document relates to the record it is listed on, in words

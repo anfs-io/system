@@ -151,7 +151,7 @@ Anfs::Plugin.define("items", label: "Items") do
         plugin_act(WimUi::WRITES.find { typecast_params.nonempty_str(it) }, id, "repo" => project.repo) if project
       end
     end
-    # An item by its alias (FORMAT.md 2.4: /items/falcon): its page at its id, as wim show resolves
+    # An item by its name (FORMAT.md 2.4: /items/falcon): its page at its id, as wim show resolves
     # the word (an active item's, else the most recently closed one's); in the page's store
     r.get(/([a-z]+)/) do |word|
       result = plugin.read { it.wim.item.show(ref: word, repo: project.repo) } if project && !admin
@@ -177,9 +177,9 @@ Anfs::Plugin.define("items", label: "Items") do
       list, record, features, detail, graph = WimUi.read_all(
         plugin, ->(anfs) { anfs.wim.item.list(repo:) }, ->(anfs) { anfs.wim.item.show(ref: unit, repo:) },
         ->(anfs) { anfs.wim.feature.list(unit_arg: unit, repo:) }, ->(anfs) { anfs.dsm.store.show(repo:) },
-        ->(anfs) { anfs.wim.graph.show(unit:, repo:) }
+        ->(anfs) { anfs.wim.graph.show(unit_id: unit, repo:) }
       )
-      rows = list.ok? ? Array(list.rows).select { it.unit == unit }.map { WimUi.with_repo(it) } : []
+      rows = list.ok? ? Array(list.rows).select { it.unit_id == unit }.map { WimUi.with_repo(it) } : []
       filters = WimUi::Filters.parse(r.query_string, rows)
       plugin_page(unit, Views::Units::Show.new(unit:, record:, list:, filters:, features:, detail:, params: r.GET,
                                                graph:))

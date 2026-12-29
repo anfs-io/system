@@ -42,12 +42,12 @@ module Views
         p(class: "items-graph-summary m-0 mb-2 text-sm text-muted-foreground") do
           if own.depth.nil?
             plain "Closed."
-          elsif Array(own.blocked_by).any?
-            plain "Waits on #{own.blocked_by.size}; depth #{own.depth}"
+          elsif Array(own.blocked_by_ids).any?
+            plain "Waits on #{own.blocked_by_ids.size}; depth #{own.depth}"
           else
             plain "Nothing open in its way: it can start"
           end
-          plain "; unblocks #{own.unblocks}." if own.unblocks.to_i.positive?
+          plain "; unblocks #{own.unblocks_count}." if own.unblocks_count.to_i.positive?
         end
       end
 
@@ -70,8 +70,8 @@ module Views
           state_icon(row)
           a(href: item_href(row.id), class: "shrink-0 font-mono text-xs") { row.id }
           span(class: "min-w-0 truncate #{"font-semibold" if row.root}", title: row.title) { row.title.to_s }
-          if row.unblocks.to_i.positive?
-            span(class: "shrink-0 text-xs text-muted-foreground tabular-nums") { "unblocks #{row.unblocks}" }
+          if row.unblocks_count.to_i.positive?
+            span(class: "shrink-0 text-xs text-muted-foreground tabular-nums") { "unblocks #{row.unblocks_count}" }
           end
           badge("cycle", "warn", title: "In a loop of after:: wim validate") if row.cycle
         end

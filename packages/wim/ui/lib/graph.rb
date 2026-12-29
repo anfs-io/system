@@ -15,7 +15,7 @@ module WimUi
   end
 
   # What a blocked item waits on, as its tooltip says it
-  def waits_on(item) = "Waits on #{Array(item.blocked_by).join(", ")}"
+  def waits_on(item) = "Waits on #{Array(item.blocked_by_ids).join(", ")}"
 
   # The dependency graph of after: (anfs-rbv2c): wim graph show <id>|--unit <u> --json's rows (one per
   # item: depth, unblocks, state, title, after, blocked_by, blocked, cycle, root), as the layers the
@@ -35,7 +35,7 @@ module WimUi
     module_function
 
     # Whether there is a graph to show: more than the item itself, or an entry of another store
-    def any?(rows) = rows.size > 1 || rows.any? { Array(it.after).any? }
+    def any?(rows) = rows.size > 1 || rows.any? { Array(it.after_ids).any? }
 
     # The open items by depth (layer 0 can start; a layer's items may run side by side), then the
     # closed ones: [[depth or nil, rows]], in wim's order within each
@@ -56,7 +56,7 @@ module WimUi
       facts = [row.state]
       if row.depth
         facts << "depth #{row.depth}"
-        facts << "unblocks #{row.unblocks}" if row.unblocks.to_i.positive?
+        facts << "unblocks #{row.unblocks_count}" if row.unblocks_count.to_i.positive?
       end
       "#{text(row.id)}: #{text(title(row))}<br/>#{facts.join(", ")}"
     end
@@ -75,11 +75,11 @@ module WimUi
     # Its edges in: from each item of its after: shown here, or a node of its own for one that is not
     # (another store's, or none), dotted, saying whether it is in the way
     def edges(row, ids)
-      Array(row.after).map do |entry|
+      Array(row.after_ids).map do |entry|
         if ids.include?(entry)
           "  #{node(entry)} --> #{node(row.id)}"
         else
-          way = Array(row.blocked_by).include?(entry) ? "in the way" : "done"
+          way = Array(row.blocked_by_ids).include?(entry) ? "in the way" : "done"
           ext = node("x_#{entry}")
           %(  #{ext}(["#{text(entry)}: #{way}"]) -.-> #{node(row.id)}\n  class #{ext} ext)
         end

@@ -65,18 +65,18 @@ module Views
           p(class: "m-0 flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground") do
             state_icon(@item)
             code(class: "font-mono text-xs") { @item.id }
-            # its alias: the word it is said by (FORMAT.md 2.4)
-            if @item.alias
+            # its name: the word it is said by (FORMAT.md 2.4)
+            if @item.name
               span { "·" }
-              span(class: "items-alias font-medium text-foreground", title: "Its alias: said or typed for its id") do
-                @item.alias
+              span(class: "items-alias font-medium text-foreground", title: "Its name: said or typed for its id") do
+                @item.name
               end
             end
             span { "·" }
             span { WimUi::GROUP_LABELS.fetch(WimUi.column(@item), @item.state.to_s) }
-            if @item.unit
+            if @item.unit_id
               span { "·" }
-              unit_link(@item.unit)
+              unit_link(@item.unit_id)
             end
           end
           h1(class: "m-0 mt-1 text-xl font-semibold leading-snug text-balance") { @item.title }
@@ -103,27 +103,23 @@ module Views
           fact("Progress") { progress_badge(@item) } if @item.progress
           fact("Kind") { plain @item.kind.to_s }
           fact("Priority") { plain "P#{@item.priority}" } unless @item.priority.nil?
-          fact("Unit") { unit_link(@item.unit) } if @item.unit
+          fact("Unit") { unit_link(@item.unit_id) } if @item.unit_id
           fact("Created") do
-            plain [@item.created, @item.closed && "closed #{@item.closed}"].compact.join(", ")
+            closed = @item.closed_at && "closed #{WimUi.day(@item.closed_at)}"
+            plain [WimUi.day(@item.created_at), closed].compact.join(", ")
           end
-          fact("Assignee") { plain @item.assignee.to_s } if @item.assignee
           if (agent = WimUi.agent(@item))
             fact("Written by") { plain agent }
           end
           fact("Tags") { plain Array(@item.tags).join(", ") } if Array(@item.tags).any?
-          # its other names (the old ones: machines/09), beside the word the heading shows
-          if (others = Array(@item.aliases) - [@item.alias]).any?
-            fact("Also found by") { plain others.join(", ") }
-          end
           tasks
-          links("After", @item.after)
-          links("Blocked by", @item.blocked_by)
+          links("After", @item.after_ids)
+          links("Blocked by", @item.blocked_by_ids)
           links("Blocks", @item.blocks)
           graph_facts
           fact("Branch") { code(class: "text-xs [overflow-wrap:anywhere]") { WimUi.branch(@item) } }
           fact("Branches") { plain @item.branches.join(", ") } if Array(@item.branches).any?
-          fact("Repos") { plain Array(@item.repos).join(", ") } if Array(@item.repos).any?
+          fact("Repos") { plain Array(@item.repo_names).join(", ") } if Array(@item.repo_names).any?
         end
       end
 
@@ -136,7 +132,7 @@ module Views
         return unless (text = WimUi.tasks(@item))
 
         fact("Tasks") do
-          progress(value: @item.tasks_done.to_i, max: @item.tasks_total.to_i, class: "mr-1 w-16 align-middle")
+          progress(value: @item.done_tasks_count.to_i, max: @item.tasks_count.to_i, class: "mr-1 w-16 align-middle")
           plain text
         end
       end
@@ -160,7 +156,7 @@ module Views
 
         start = @item.depth.zero? && !WimUi.blocked?(@item)
         fact("Depth") { plain(start ? "0, can start" : @item.depth.to_s) }
-        fact("Unblocks") { plain @item.unblocks.to_s } if @item.unblocks.to_i.positive?
+        fact("Unblocks") { plain @item.unblocks_count.to_s } if @item.unblocks_count.to_i.positive?
       end
 
       # The body's sections, its needs paragraph left out (shown above, once)

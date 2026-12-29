@@ -99,11 +99,11 @@ class WimItemsTest < WimItemsBase
   end
 end
 
-# the Items plugin: an item's alias (anfs-w6ker) beside its id, and found by the search (anfs-kgn7e)
+# the Items plugin: an item's name (anfs-w6ker) beside its id, and found by the search (anfs-kgn7e)
 class WimItemsAliasTest < WimItemsBase
   def cell(id) = body[%r{data-id="#{id}".*?</td>}m]
 
-  test "shows each item's alias just after its id; a closed item with none shows nothing" do
+  test "shows each item's name just after its id; a closed item with none shows nothing" do
     get "/admin/items?state=ready,done"
 
     assert_has(cell("anfs-1whd"), ">anfs-1whd</span>", "items-alias", ">walrus</span>")
@@ -111,16 +111,16 @@ class WimItemsAliasTest < WimItemsBase
     refute_has(cell("anfs-6p3i"), "items-alias")
   end
 
-  test "searches the alias too, whole or in part, with the id's and title's words; the box says so" do
+  test "searches the name too, whole or in part, with the id's and title's words; the box says so" do
     get "/admin/items?q=Walrus"
     assert_equal(["anfs-1whd"], ids)
 
     get "/admin/items?q=walr%20vxm"
     assert_equal(["anfs-1whd"], ids)
-    assert_has(body, 'placeholder="Search id, alias or title…"', 'aria-label="Search the id, alias or title"')
+    assert_has(body, 'placeholder="Search id, name or title…"', 'aria-label="Search the id, name or title"')
   end
 
-  test "shows the alias beside the id on the board's cards and on what waits on you" do
+  test "shows the name beside the id on the board's cards and on what waits on you" do
     get "/admin/items/board"
     assert_match(%r{>anfs-skck</span><span class="items-alias[^"]*">lantern</span>}, body)
 
@@ -219,7 +219,7 @@ class WimItemsListTest < WimItemsBase
     assert_match(/<span class="needs-you [^"]*" title="review this design before T005/, body)
     assert_has(body, 'title="Priority 0">P0</span>', '<span class="sr-only">active</span>')
     age = /(today|\d+ (days?|weeks|months))/
-    assert_match(/<td class="[^"]* age [^"]*"><time datetime="[\d-]+" title="Updated [\d-]+">#{age}</, body)
+    assert_match(/<td class="[^"]* age [^"]*"><time datetime="[\dT:+-]+" title="Updated [\dT:+-]+">#{age}</, body)
   end
 
   test "offers the keys: S, P, ⌘K, ⌘., ⌘⇧., in a bar shown with a selection, and the menus that write" do
@@ -401,14 +401,14 @@ class WimItemsCrumbsTest < WimItemsBase
     hrefs.each { assert_match(%r{\A/admin/items/anfs-\w{4}\?back=#{back}\z}, it) }
   end
 
-  test "shows an item's alias beside its id, its other names in its properties (anfs-w6ker)" do
+  test "shows an item's name beside its id, and no other names (anfs-w6ker; FORMAT 3: one name)" do
     get "/admin/items/anfs-skck"
 
     assert_has(body[%r{<header class="items-item-head">.*?</h1>}m], ">anfs-skck</code>", ">falcon</span>")
-    assert_has(body[%r{<dl class="items-facts.*?</dl>}m], "Also found by", "stack/04")
+    refute_has(body[%r{<dl class="items-facts.*?</dl>}m], "Also found by")
   end
 
-  test "takes an alias in place of the id: /items/falcon is the item's page (anfs-w6ker)" do
+  test "takes a name in place of the id: /items/falcon is the item's page (anfs-w6ker)" do
     organizations!("anfs-dev")
     fixtures[["wim.item.show", { "ref" => "falcon", "repo" => repo }]] = fixture("show-anfs-skck.json")
     get "/anfs-dev/items/falcon"
@@ -491,13 +491,12 @@ class WimItemsSidebarTest < WimItemsBase
   test "offers every declared filter as checkboxes, its choices from the items, on the Board with their counts" do
     get "/admin/items/board"
 
-    assert_equal(%w[State Kind Unit Priority Needs Assignee Tags], sidebar.scan(%r{<h3 [^>]*>(\w+)</h3>}).flatten)
+    assert_equal(%w[State Kind Unit Priority Needs Tags], sidebar.scan(%r{<h3 [^>]*>(\w+)</h3>}).flatten)
     choices = ->(key) { sidebar.scan(/name="#{key}" value="([^"]+)"/).flatten }
     assert_equal(%w[draft ready done dropped], choices.call("state"))
     assert_equal(%w[bug idea plan task], choices.call("kind"))
     assert_equal(%w[0 1 2 3 4 none], choices.call("priority"))
     assert_equal(%w[person none], choices.call("needs"))
-    assert_equal(%w[none], choices.call("assignee"))
     assert_equal(%w[now-units toolkit none], choices.call("tags"))
     assert_match(count("state", "ready", 4), sidebar)
     assert_match(count("priority", "0", 1), sidebar)
@@ -595,7 +594,7 @@ class WimItemsUncountedTest < WimItemsBase
     end
     get "/admin/items?state=ready&kind=bug,task"
 
-    assert_equal(%w[State Kind Unit Priority Needs Assignee Tags Group], sidebar.scan(%r{<h3 [^>]*>(\w+)</h3>}).flatten)
+    assert_equal(%w[State Kind Unit Priority Needs Tags Group], sidebar.scan(%r{<h3 [^>]*>(\w+)</h3>}).flatten)
     assert_equal(%w[draft ready done dropped], sidebar.scan(/name="state" value="([^"]+)"/).flatten)
     assert_match(/name="state" value="ready" checked/, sidebar)
     assert_has(sidebar, ">P0</span>", "Leave them out")
@@ -616,9 +615,9 @@ class WimItemsAboveTest < WimItemsBase
 
   def above
     @above ||=
-      { "id" => "org-br4n", "kind" => "plan", "state" => "ready", "unit" => "brand", "title" => "Brand guideline",
-        "path" => "/home/me/spaces/org/docs/items/org-br4n-brand-guideline.md", "created" => "2026-12-01",
-        "store" => "org" }
+      { "id" => "org-br4n", "kind" => "plan", "state" => "ready", "unit_id" => "brand", "title" => "Brand guideline",
+        "path" => "/home/me/spaces/org/docs/items/org-br4n-brand-guideline.md",
+        "created_at" => "2026-12-01T14:00:00+08:00", "store" => "org" }
   end
 
   def setup
@@ -1005,7 +1004,8 @@ module RwsProject
   def rws = (@rws ||= "rws/docs")
 
   def rws_item
-    @rws_item ||= fixture("show-anfs-skck.json").merge("id" => "rws-udlp", "unit" => "sites", "after" => ["rws-a1b2"],
+    @rws_item ||= fixture("show-anfs-skck.json").merge("id" => "rws-udlp", "unit_id" => "sites",
+                                                       "after_ids" => ["rws-a1b2"],
                                                        "blocks" => ["rws-c3d4"])
   end
 
@@ -1019,7 +1019,7 @@ module RwsProject
     fixtures["wsm.repo.list"] += [{ "repository" => rws, "dir" => "/home/me/spaces/rws/docs" }]
     fixtures[["wim.item.show", { "ref" => "rws-udlp", "repo" => rws }]] = rws_item
     fixtures[["wim.item.list", { "repo" => rws }]] =
-      fixture("list.json").first(3).map { it.merge("unit" => "sites", "store" => "rws") }
+      fixture("list.json").first(3).map { it.merge("unit_id" => "sites", "store" => "rws") }
     fixtures[["wim.item.show", { "ref" => "sites", "repo" => rws }]] =
       fixtures[["wim.item.show", { "ref" => "crm", "repo" => repo }]]
     fixtures[["wim.feature.list", { "unit_arg" => "sites", "repo" => rws }]] = []

@@ -25,7 +25,7 @@ module WimUi
 
   # Done (or dropped) in the last week: closed within 7 days
   def recent?(item, today: Date.today)
-    (today - Date.iso8601(item.closed.to_s)).to_i <= 7
+    (today - Date.iso8601(item.closed_at.to_s)).to_i <= 7
   rescue Date::Error
     false
   end

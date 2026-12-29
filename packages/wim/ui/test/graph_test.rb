@@ -18,24 +18,28 @@ class WimGraphBase < PluginTest
 
   # anfs-1whd (ready) waits on anfs-2erw (ready); anfs-0a2f (draft) on anfs-1whd
   def derived
-    @derived ||= { "anfs-1whd" => { "blocked" => true, "blocked_by" => ["anfs-2erw"], "depth" => 1, "unblocks" => 1 },
-                   "anfs-0a2f" => { "blocked" => true, "blocked_by" => ["anfs-1whd"], "depth" => 2, "unblocks" => 0 },
-                   "anfs-2erw" => { "blocked" => false, "blocked_by" => [], "depth" => 0, "unblocks" => 2 } }
+    @derived ||= {
+      "anfs-1whd" => { "blocked" => true, "blocked_by_ids" => ["anfs-2erw"], "depth" => 1, "unblocks_count" => 1 },
+      "anfs-0a2f" => { "blocked" => true, "blocked_by_ids" => ["anfs-1whd"], "depth" => 2, "unblocks_count" => 0 },
+      "anfs-2erw" => { "blocked" => false, "blocked_by_ids" => [], "depth" => 0, "unblocks_count" => 2 }
+    }
   end
 
   def list
     @list ||= fixture("list.json").map do |item|
       closed = %w[done dropped].include?(item["state"])
-      base = { "blocked" => false, "blocked_by" => [], "depth" => closed ? nil : 0, "unblocks" => closed ? nil : 0 }
+      base = { "blocked" => false, "blocked_by_ids" => [], "depth" => closed ? nil : 0,
+               "unblocks_count" => closed ? nil : 0 }
       item.merge(base, derived.fetch(item["id"], {}))
     end
   end
 
   def item
     @item ||=
-      fixture("show-anfs-skck.json").merge("id" => "anfs-0pj3", "after" => ["anfs-dnae"], "blocked_by" => ["anfs-dnae"],
+      fixture("show-anfs-skck.json").merge("id" => "anfs-0pj3", "after_ids" => ["anfs-dnae"],
+                                           "blocked_by_ids" => ["anfs-dnae"],
                                            "blocks" => %w[anfs-2ee4 anfs-qnx7 anfs-z9ih], "blocked" => true,
-                                           "depth" => 1, "unblocks" => 4)
+                                           "depth" => 1, "unblocks_count" => 4)
   end
 
   def fixtures
@@ -49,14 +53,14 @@ class WimGraphBase < PluginTest
       ["wim.graph.show", { "id_arg" => "anfs-0pj3", "repo" => repo }] => fixture("graph-anfs-0pj3.json"),
       ["wim.item.show", { "ref" => "anfs-skck", "repo" => repo }] => fixture("show-anfs-skck.json"),
       ["wim.graph.show", { "id_arg" => "anfs-skck", "repo" => repo }] => [fixture("graph-anfs-0pj3.json").first.merge(
-        "id" => "anfs-skck", "root" => true, "unblocks" => 0
+        "id" => "anfs-skck", "root" => true, "unblocks_count" => 0
       )],
       ["wim.item.show",
        { "ref" => "secrets", "repo" => repo }] => { "id" => "secrets", "kind" => "unit", "state" => "active",
                                                     "fields" => {}, "body" => "# secrets\n", "documents" => [] },
       ["wim.feature.list", { "unit_arg" => "secrets", "repo" => repo }] => [],
       ["dsm.store.show", { "repo" => repo }] => fixture("store-show.json"),
-      ["wim.graph.show", { "unit" => "secrets", "repo" => repo }] => fixture("graph-unit-secrets.json"),
+      ["wim.graph.show", { "unit_id" => "secrets", "repo" => repo }] => fixture("graph-unit-secrets.json"),
       ["agm.message.list", { "to" => "person" }] => []
     }
   end

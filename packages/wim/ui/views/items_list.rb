@@ -9,7 +9,7 @@ module Views
 
     # The filters beside the list (List and Board; anfs-oyg9s): anfs/ui's Views::FilterSidebar, the
     # one Activity has (its form, its fold, its phone sheet, its script: facets and filter-sidebar).
-    # The search over id, alias and title (/); every declared filter's choices as checkboxes, on the Board
+    # The search over id, name and title (/); every declared filter's choices as checkboxes, on the Board
     # each with how many items it would show given the others (the List counts none: counts: false,
     # anfs-c662z), a long list searchable in the page, its ticked left out or shown only by the link
     # beside its title; on the List, Group (none, the default, state, unit, area: anfs-6vcb). The order, the
@@ -33,8 +33,8 @@ module Views
       end
 
       def sections
-        search(value: @filters.query, placeholder: "Search id, alias or title…",
-               label: "Search the id, alias or title",
+        search(value: @filters.query, placeholder: "Search id, name or title…",
+               label: "Search the id, name or title",
                max: WimUi::Filters::QUERY_MAX)
         WimUi::Filters.facets.each do |facet|
           next if @filters.known(facet).empty?
@@ -177,7 +177,7 @@ module Views
     end
 
     # A row of the list: the cells, in SORT_COLUMNS' order; on a phone line one is the state, the id
-    # and its alias, what waits on you, the priority, the unit and the age, line two the title
+    # and its name, what waits on you, the priority, the unit and the age, line two the title
     class List
       private
 
@@ -195,7 +195,7 @@ module Views
           td(class: "#{CELL} #{"max-sm:hidden" if item.priority.nil?}") { priority(item) }
           td(class: "#{CELL} unit truncate text-xs text-muted-foreground #{HIDES["unit"]} " \
                     "max-sm:ml-auto max-sm:block") do
-            item.unit.to_s
+            item.unit_id.to_s
           end
           td(class: "#{CELL} #{HIDES["waiting"]} #{WimUi.waiting_on(item) ? "max-sm:block" : "max-sm:hidden"}") do
             waiting(item)
@@ -208,13 +208,13 @@ module Views
         end
       end
 
-      # Its id, then its alias (the word it is said by, anfs-w6ker; a closed item may have none)
+      # Its id, then its name (the word it is said by, anfs-w6ker; a closed item may have none)
       def id_alias(item)
         span(class: "font-mono") { item.id }
-        return unless item.alias
+        return unless item.name
 
-        span(class: "items-alias ml-1.5 font-medium text-foreground", title: "Its alias: said or typed for its id") do
-          item.alias
+        span(class: "items-alias ml-1.5 font-medium text-foreground", title: "Its name: said or typed for its id") do
+          item.name
         end
       end
 
@@ -240,11 +240,9 @@ module Views
         span(class: "text-xs text-muted-foreground", title: "Priority #{value}") { "P#{value}" }
       end
 
-      # You (its ask in a tooltip), else the assignee
+      # You (its ask in a tooltip); nobody else
       def waiting(item)
-        return needs_mark(item) if item.needs == "person"
-
-        span(class: "truncate text-xs text-muted-foreground") { item.assignee.to_s }
+        needs_mark(item) if item.needs == "person"
       end
 
       # Done this week, folded; then a link to all of the history
@@ -360,15 +358,15 @@ module Views
         end
       end
 
-      # Done, the latest first (closed, else created), DONE_SHOWN of them
-      def latest(items) = items.sort_by { "#{it.closed}#{it.created}" }.reverse.first(DONE_SHOWN)
+      # Done, the latest first (closed_at, else created_at), DONE_SHOWN of them
+      def latest(items) = items.sort_by { "#{it.closed_at}#{it.created_at}" }.reverse.first(DONE_SHOWN)
 
       def card(item, column)
         article(class: "items-card relative mb-2 flex flex-col gap-1 rounded-md border border-border bg-background " \
                        "px-3 py-2 shadow-xs hover:border-ring", data: row_data(item)) do
           div(class: "flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground") do
             span(class: "whitespace-nowrap font-mono") { item.id }
-            span(class: "items-alias font-medium text-foreground") { item.alias } if item.alias
+            span(class: "items-alias font-medium text-foreground") { item.name } if item.name
             priority_mark(item)
             needs_mark(item)
             blocked_mark(item)
@@ -378,7 +376,7 @@ module Views
             item.title
           end
           div(class: "flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground") do
-            plain item.unit.to_s
+            plain item.unit_id.to_s
             span(class: "tabular-nums") { WimUi.tasks(item) } if WimUi.tasks(item)
             progress_badge(item) unless column == "done"
           end
@@ -390,7 +388,7 @@ module Views
       def waits_on(item)
         p(class: "items-waits-on relative z-10 m-0 text-xs text-muted-foreground [overflow-wrap:anywhere]") do
           plain "Waits on "
-          Array(item.blocked_by).each_with_index do |id, index|
+          Array(item.blocked_by_ids).each_with_index do |id, index|
             plain ", " if index.positive?
             id.to_s.include?(":") ? code { id } : item_link(id, repo: item.repo)
           end

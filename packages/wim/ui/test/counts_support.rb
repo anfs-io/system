@@ -16,8 +16,8 @@ module CountsSupport
 
   # A wim count row from a wim list row (the fixture is the list's wire: wim count's keys are FORMAT 3's)
   def row(item)
-    { "id" => item["id"], "title" => item["title"], "created_at" => item["created"],
-      "priority" => item["priority"], "unit_id" => item["unit"] }
+    { "id" => item["id"], "title" => item["title"], "created_at" => item["created_at"],
+      "priority" => item["priority"], "unit_id" => item["unit_id"] }
   end
 
   # The key of dsm count's read of a store's version, and its answer

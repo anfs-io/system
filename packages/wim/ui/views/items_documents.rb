@@ -33,7 +33,7 @@ module Views
             span(class: "text-xs font-medium text-muted-foreground") { doc.type.to_s }
             a(href: WimUi.doc_href(paths, doc.path), class: "font-medium") { doc.title || doc.path }
             badge(doc.status, STATUS_TONES.fetch(doc.status, "mute")) if doc.status
-            span(class: "text-xs text-muted-foreground tabular-nums") { doc.date.to_s } if doc.date
+            span(class: "text-xs text-muted-foreground tabular-nums") { WimUi.day(doc.created_at) } if doc.created_at
             note(doc)
           end
           div(class: "text-xs text-muted-foreground") { doc.description } if doc.description

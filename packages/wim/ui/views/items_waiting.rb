@@ -28,7 +28,7 @@ module Views
         waiting = @results.flat_map do |project, result|
           result&.ok? ? WimUi.waiting(Array(result.rows)).map { [project, it] } : []
         end
-        @waiting = waiting.sort_by { |_, item| WimUi.date(item.created) }
+        @waiting = waiting.sort_by { |_, item| WimUi.date(item.created_at) }
         @at = @at.clamp(0, [@waiting.size - 1, 0].max)
         here = WimUi.at(paths, "/items/waiting")
         @back = @at.zero? ? here : "#{here}?at=#{@at}" # an item's way back here
@@ -65,15 +65,15 @@ module Views
                                 data: row_data(item, repo:)) do
           p(class: "m-0 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground") do
             span(class: "font-mono") { item.id }
-            span(class: "items-alias font-medium text-foreground") { item.alias } if item.alias
+            span(class: "items-alias font-medium text-foreground") { item.name } if item.name
             span { "·" }
-            span { item.unit.to_s }
+            span { item.unit_id.to_s }
             if @multi
               span { "·" }
               span { project.label }
             end
-            span(class: "ml-auto tabular-nums", title: "created #{item.created}") do
-              WimUi.age(item.created).then { it == "today" ? "today" : "#{it} ago" }
+            span(class: "ml-auto tabular-nums", title: "created #{item.created_at}") do
+              WimUi.age(item.created_at).then { it == "today" ? "today" : "#{it} ago" }
             end
           end
           a(href: item_href(item.id, repo), class: "mt-1 block text-base font-semibold leading-snug") do

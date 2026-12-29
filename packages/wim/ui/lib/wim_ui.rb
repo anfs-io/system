@@ -98,17 +98,21 @@ module WimUi
 
   # Lower priority first (0 is the most urgent), none last; then the newest
   def sort(items)
-    items.sort_by { [it.priority.nil? ? 1 : 0, it.priority.to_i, -date(it.created)] }
+    items.sort_by { [it.priority.nil? ? 1 : 0, it.priority.to_i, -date(it.created_at)] }
   end
 
-  def date(value) = value.to_s.delete("-").to_i
+  # A date or a time (created_at, closed_at) as its day, a number: 20261229
+  def date(value) = day(value).delete("-").to_i
+
+  # A date or a time as its day, as the pages show it: 2026-12-29
+  def day(value) = value.to_s[0, 10].to_s
 
   # A field of a row, nil when its result has none (wim list's rows have progress, wim graph show's do not)
   def field(row, name) = row.respond_to?(name) ? row.public_send(name) : nil
 
   # What an item is grouped by (when the list is: none by default): its state (active as the board
   # derives it), its unit, its area
-  GROUP_KEYS = { "state" => ->(item) { column(item) }, "unit" => lambda(&:unit),
+  GROUP_KEYS = { "state" => ->(item) { column(item) }, "unit" => lambda(&:unit_id),
                  "area" => ->(item) { area(item) } }.freeze
 
   def group_key(item, by) = GROUP_KEYS.fetch(by, GROUP_KEYS["state"]).call(item).to_s
@@ -146,7 +150,7 @@ module WimUi
   # created: the item says no more of when its needs was set), then by priority
   def waiting(items)
     items.select { it.needs == "person" && !CLOSED.include?(it.state) }
-         .sort_by { [date(it.created), it.priority.nil? ? 9 : it.priority.to_i] }
+         .sort_by { [date(it.created_at), it.priority.nil? ? 9 : it.priority.to_i] }
   end
 
   # The branch name wim derives progress from: the item's file name (<id>-<slug>)
@@ -163,8 +167,8 @@ module WimUi
 
   # Tasks: "3 of 6", nil when the item has none
   def tasks(item)
-    total = item.tasks_total.to_i
-    "#{item.tasks_done.to_i} of #{total}" if total.positive?
+    total = item.tasks_count.to_i
+    "#{item.done_tasks_count.to_i} of #{total}" if total.positive?
   end
 
   # A unit's feature catalog (wim feature list <unit> --json): its rows in build order, and how many
