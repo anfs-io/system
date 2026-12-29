@@ -78,14 +78,16 @@ class DsmCountsTest < DsmCountsBase
     get "/admin/questions"
 
     assert_predicate(last_response, :ok?)
-    assert_includes(reads, ["dsm.count", { "store" => [repo, other], "limit" => DsmUi::Counts::LIMIT.to_s }])
-    assert_equal(1, reads.count { |method, _| method == "dsm.count" })
+    # every read of it is the one call for every store (anfsd keeps it by the stores' versions: the
+    # ui never does, Anfs::KeptByVersion)
+    counted = [{ "store" => [repo, other], "limit" => DsmUi::Counts::LIMIT.to_s }]
+    assert_equal(counted, reads.filter_map { |method, params| params if method == "dsm.count" }.uniq)
     # two open questions in each store
     assert_match(%r{href="/admin/questions"[^>]*>.*?Questions.*?aria-label="4 waiting on you">4</span>}m, body)
 
     get "/admin"
     assert_has(body, "Questions for you", "anfs-skck Q1: Ship it behind a flag?")
-    assert_equal(1, reads.count { |method, _| method == "dsm.count" })
+    assert_equal(counted, reads.filter_map { |method, params| params if method == "dsm.count" }.uniq)
   end
 
   test "reads no store's whole list for them: not the questions nor the register" do
