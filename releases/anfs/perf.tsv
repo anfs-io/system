@@ -34,3 +34,28 @@ release	date	host	benchmark	size	ms
 0.52.0-dev	2026-12-24	mac-arm64	wsm -h	-	109
 0.52.0-dev	2026-12-24	mac-arm64	wsm ls	10	273
 0.52.0-dev	2026-12-24	mac-arm64	wsm ls	100	510
+0.52.0	2026-12-29	mac-arm64	agm -h	-	133
+0.52.0	2026-12-29	mac-arm64	anfs -h	-	99
+0.52.0	2026-12-29	mac-arm64	ppm -h	-	112
+0.52.0	2026-12-29	mac-arm64	stm -h	-	54
+0.52.0	2026-12-29	mac-arm64	cxm -h	-	78
+0.52.0	2026-12-29	mac-arm64	dsm -h	-	104
+0.52.0	2026-12-29	mac-arm64	dvm -h	-	81
+0.52.0	2026-12-29	mac-arm64	fleet -h	-	77
+0.52.0	2026-12-29	mac-arm64	hrm -h	-	78
+0.52.0	2026-12-29	mac-arm64	iso -h	-	83
+0.52.0	2026-12-29	mac-arm64	pcm -h	-	103
+0.52.0	2026-12-29	mac-arm64	pmm -h	-	130
+0.52.0	2026-12-29	mac-arm64	psm -h	-	84
+0.52.0	2026-12-29	mac-arm64	rsm -h	-	82
+0.52.0	2026-12-29	mac-arm64	anfs callback -h	-	50
+0.52.0	2026-12-29	mac-arm64	anfs tool -h	-	60
+0.52.0	2026-12-29	mac-arm64	tsm -h	-	96
+0.52.0	2026-12-29	mac-arm64	anfs ui -h	-	71
+0.52.0	2026-12-29	mac-arm64	vrm -h	-	87
+0.52.0	2026-12-29	mac-arm64	wim -h	-	86
+0.52.0	2026-12-29	mac-arm64	wsm -h	-	113
+0.52.0	2026-12-29	mac-arm64	wsm ls	10	267
+0.52.0	2026-12-29	mac-arm64	wsm ls	100	532
+0.52.0	2026-12-29	mac-arm64	wsm show	10	308
+0.52.0	2026-12-29	mac-arm64	wsm show	100	425
