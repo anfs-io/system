@@ -159,7 +159,7 @@ A package declares its tool's view so other readers run the same SQL (anfs-klmu0
 gives the declared ones (`--json`: `tool`, `package`, `rows`, `file`, the SQL's path), and `dsm
 record list --view <tool> --json` their rows as one array, store by store, in `n`'s order, run
 as `--sql` runs a tool's SQL; `--where` and `--keys` apply over each row's JSON as over a
-record's front matter (`--where id=a,b` the ids; `true` and `false` are JSON's; `--keys` those
+record's front matter, the same SQL (`--where id=a,b` the ids; `true` is `1`; `--keys` those
 keys alone, in the order asked). The view's SQL has no other store: an entry of another store
 reads as wim's would before it resolves it (wim list does, `wim_ext`). dsmd (anfs/dsmd) runs
 the same declared SQL over its snapshot. `dsm validate` reads the references the files make and (from `<store id>.renames` beside

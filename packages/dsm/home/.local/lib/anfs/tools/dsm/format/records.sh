@@ -835,7 +835,7 @@ _rec_cmd_view_list() {
 # dsm record list --view <tool> [--where k=v,v]... [--keys a,b] [--up]: the tool's view of each
 # store of <chain...> (its SQL, then its rows view's json in n's order), as --sql runs it: read-only,
 # safe mode, the store's dsm_params first. --where over each row's JSON as over a record's front
-# matter (a list: holds one; KEY=: has none; true and false are JSON's); --keys: those keys alone,
+# matter, the same SQL (a list: holds one; KEY=: has none; true is 1); --keys: those keys alone,
 # each as it is (null where a row has none), in the order asked. --json only: one array of the
 # rows' objects, store after store
 _rec_list_view() {
@@ -861,7 +861,7 @@ _rec_list_view() {
     in=""
     IFS=, read -ra vals <<< "$vs"
     for v in "${vals[@]}"; do _idx_q "$v"; in+="${in:+, }$REPLY"; done
-    w+=" AND EXISTS (SELECT 1 FROM json_each(v.json, '\$.\"$k\"') e WHERE (CASE e.type WHEN 'true' THEN 'true' WHEN 'false' THEN 'false' ELSE CAST(e.value AS TEXT) END) IN ($in))"
+    w+=" AND EXISTS (SELECT 1 FROM json_each(v.json, '\$.\"$k\"') e WHERE CAST(e.value AS TEXT) IN ($in))"
   done <<< "${CLI_OPT[where]:-}"
   if [[ -n "${CLI_OPT[keys]:-}" ]]; then
     for k in ${CLI_OPT[keys]//,/ }; do

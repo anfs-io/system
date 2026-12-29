@@ -88,12 +88,12 @@ jq_() { jq -c "$@"; }
   [ "$(jq_ -S '.' <<< "$output")" = "$(wim list --up --json | jq -cS '.')" ]
 }
 
-@test "record list --view: --where over the rows' JSON (a list holds one; KEY=: none; true and false), --where id= the ids, --keys those keys alone" {
+@test "record list --view: --where over the rows' JSON (record list's: a list holds one; KEY=: none; true is 1), --where id= the ids, --keys those keys alone" {
   run dsm record list --view wim --json --where id=acme-x9z2,acme-d0n3
   [ "$(jq_ 'map(.id)' <<< "$output")" = '["acme-d0n3","acme-x9z2"]' ]
   run dsm record list --view wim --json --where tags=cli
   [ "$(jq_ 'map(.id)' <<< "$output")" = '["acme-k3q7"]' ]
-  run dsm record list --view wim --json --where blocked=true --where kind=bug,task
+  run dsm record list --view wim --json --where blocked=1 --where kind=bug,task
   [ "$(jq_ 'map(.id)' <<< "$output")" = '["acme-w4it","acme-x9z2"]' ]
   run dsm record list --view wim --json --where needs=
   [ "$(jq_ 'map(.id)' <<< "$output")" = '["acme-d0n3","acme-k3q7","acme-w4it"]' ]

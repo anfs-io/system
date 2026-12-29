@@ -40,12 +40,13 @@ meta:
   # anfsd forwards each to the server's socket (socket: its file, the paths register's socket
   # activity: runtime.sockets/<file>) and runs dsm, as without it, when the server refuses or is
   # down; the answer is the same either way. anfs __rpctable reads it (x-anfs-served-by, servers):
-  # core names no server, this is the declaration. A package names only its own tools' methods
+  # core names no server, this is the declaration. A package names only its own tools' methods;
+  # reads only (dsm index's grant is write: anfsd never forwards it)
   served_by:
     dsmd:
       socket: dsmd.sock
-      methods: [dsm.record.list, dsm.record.show, dsm.record.resolve, dsm.index, dsm.store.list,
-        dsm.store.show, dsm.question.list]
+      methods: [dsm.record.list, dsm.record.show, dsm.record.resolve, dsm.store.list, dsm.store.show,
+        dsm.question.list]
   section: {schema: section.schema.yml, command: true}
   # files, fields and keeps: what only dsm reads and writes (core AGENTS.md, "One tool keeps each
   # kind"; lib/anfs/ownership.sh): every other tool goes through dsm's commands
