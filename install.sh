@@ -44,8 +44,9 @@
 #   One password prompt to install missing prerequisites or to create the Homebrew prefix, and
 #   on Linux one more for the distro's podman. Passwordless sudo is not required.
 #
-# SUPPORTED PLATFORMS: macOS, Debian 13 (and derivatives that declare ID_LIKE=debian),
-#                      Fedora (and derivatives that declare ID_LIKE=fedora)
+# SUPPORTED PLATFORMS: macOS, Debian 13 (and derivatives that declare ID_LIKE=debian: Ubuntu,
+#                      Raspbian), Fedora (and derivatives that declare ID_LIKE=fedora); on Linux a
+#                      64-bit system, x86_64 or arm64 (aarch64), as Homebrew needs
 #
 # OPTIONS (the rest go to anfs setup):
 #   --fleet         the fleet door: anfs-fleet instead of anfs-agents (or set _ANFS_INSTALL_FLEET=1)
@@ -145,6 +146,24 @@ linux_prereqs() {
     debian) echo "build-essential procps curl file git" ;;
     fedora) echo "gcc gcc-c++ make procps-ng curl file git" ;;
   esac
+}
+
+
+# Linux: Homebrew runs on a 64-bit system only, x86_64 or arm64 (aarch64). A single-board
+# computer's 64-bit kernel may run a 32-bit system (Raspbian, the 32-bit edition: uname says
+# aarch64, getconf LONG_BIT 32), where Homebrew's installer starts and its Ruby cannot run: said first, with what to
+# install instead. _ANFS_INSTALL_ARCH and _ANFS_INSTALL_BITS stand in for uname -m and getconf (tests).
+linux_arch_check() {
+  [[ "$(platform)" != macos ]] || return 0
+  local arch bits
+  arch="${_ANFS_INSTALL_ARCH:-$(uname -m)}"
+  bits="${_ANFS_INSTALL_BITS:-$(getconf LONG_BIT 2>/dev/null || echo 64)}"
+  case "$arch" in
+    x86_64|aarch64|arm64) ;;
+    *) die "Homebrew runs on x86_64 or arm64 (aarch64) Linux only; this machine is $arch" ;;
+  esac
+  [[ "$bits" == 64 ]] ||
+    die "this is a ${bits}-bit system on a 64-bit ($arch) processor, and Homebrew needs a 64-bit one: install its 64-bit edition (arm64: Debian, or the board maker's 64-bit system), then run this again"
 }
 
 
@@ -385,6 +404,7 @@ BANNER
   source_libs
   [[ "$(platform)" != "unsupported" ]] || die "Unsupported platform. Supported: macOS, Debian 13, Fedora"
 
+  linux_arch_check
   record_existing_homes
   if $skip_deps; then
     brew_env

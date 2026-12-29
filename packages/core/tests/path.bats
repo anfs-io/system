@@ -41,8 +41,8 @@ in_paths() { run "$BASH" -c 'set -euo pipefail; source "$1/paths.sh"; eval "$2"'
 @test "the register: every activity's base and template, a root a base and its first word" {
   in_paths 'anfs_paths_load; printf "%s\n" "${ANFS_PATH_ACTIVITIES[@]}"; anfs_roots | cut -f1 | paste -sd" " -'
   [ "$status" -eq 0 ]
-  [ "${lines[*]:0:11}" = "tool source organization space job scratch vm machine container image iso" ]
-  [ "${lines[11]}" = "config.tools data.tools state.tools cache.tools lib.tools data.sources data.organizations cache.organizations cache.scratch cache.images cache.isos" ]
+  [ "${lines[*]:0:12}" = "tool source organization space job scratch vm machine container image iso updater" ]
+  [ "${lines[12]}" = "config.tools data.tools state.tools cache.tools lib.tools data.sources data.organizations cache.organizations cache.scratch cache.images cache.isos lib.updater" ]
 }
 
 @test "paths.sh: the sources home, a space's and a job's directory, and a tool's four come from the register" {
@@ -139,7 +139,7 @@ in_paths() { run "$BASH" -c 'set -euo pipefail; source "$1/paths.sh"; eval "$2"'
   printf 'paths:\n  cache.scratch: %s/s\n' "$T" > "$MY"
   run --separate-stderr "$ANFS" path list </dev/null
   [ "$status" -eq 0 ]
-  [ "${#lines[@]}" -eq 17 ]
+  [ "${#lines[@]}" -eq 18 ]
   [ "${lines[0]}" = "$(printf 'tool\tconfig\tANFS_CONFIG_TOOLS_HOME\tregister\t~/.config/anfs/tools/<tool>')" ]
   [[ "$output" == *"$(printf 'vm\tdata\tANFS_DATA_ORGANIZATIONS_HOME\tregister\t~/.local/share/anfs/organizations/<org>/jobs/<job>/machines/<name>')"* ]]
   [[ "$output" == *"$(printf 'scratch\tcache\tANFS_CACHE_SCRATCH_HOME\tmachine\t%s/s/<name>' "$T")"* ]]
@@ -183,7 +183,7 @@ in_paths() { run "$BASH" -c 'set -euo pipefail; source "$1/paths.sh"; eval "$2"'
   [[ "$stderr" == *"no job 'gone' in any organisation"* ]]
   run --separate-stderr "$ANFS" path show nope </dev/null
   [ "$status" -eq 64 ]
-  [[ "$stderr" == *"no activity 'nope' in the paths register (tool source organization space job scratch vm machine container image iso)"* ]]
+  [[ "$stderr" == *"no activity 'nope' in the paths register (tool source organization space job scratch vm machine container image iso updater)"* ]]
   run --separate-stderr "$ANFS" path show scratch x --job navy </dev/null
   [ "$status" -eq 64 ]
   [[ "$stderr" == *"no template of scratch takes"* ]]
@@ -252,6 +252,10 @@ job_tree() {
   [[ "$stderr" == *"'organizations' is 2 roots' word: data.organizations cache.organizations"* ]]
   run --separate-stderr "$ANFS" path update -y "nope=$T/new" </dev/null
   [ "$status" -eq 64 ]
+  # the updater's place never moves (migrate.sh's ANFS_MIGRATE_NEVER: its units name it)
+  run --separate-stderr "$ANFS" path update -y "lib.updater=$T/new" </dev/null
+  [ "$status" -eq 64 ]
+  [[ "$stderr" == *"lib.updater never moves"* ]] && [ ! -e "$T/new" ]
   run --separate-stderr "$ANFS" path update -y "data.organizations=$D/organizations/inside" </dev/null
   [ "$status" -eq 64 ]
   run --separate-stderr "$ANFS" path update -y "data.organizations=relative" </dev/null

@@ -33,17 +33,20 @@ dispatch is paused and the work they are doing is allowed to finish), anfs itsel
 installed it, your sources, your packages, then a check that the tools still run. Afterwards
 what was paused for the upgrade starts again; a pause you made yourself stays.
 
-The steps are run by the updater, a small program in your home directory (`~/anfs-updater`) that
-anfs itself never changes, so an upgrade cannot pull the floor from under its own feet. Before
+The steps are run by the updater, a small program kept apart from the rest of anfs
+(`~/.local/lib/anfs/updater/anfs-updater`, with `anfs-updater` on your PATH) that anfs itself
+never changes or moves, so an upgrade cannot pull the floor from under its own feet. Before
 the steps it stops everything anfs runs here, saving what was running (and, if you run agents,
 their sessions); afterwards it starts exactly that again. If the machine restarts in the middle,
-the updater puts things back when you log in again. `--now` and `--tonight` need it:
+the updater puts things back when you log in again (on Linux, when the machine starts: anfs turns
+on systemd's linger for you). Every install has it; one from before it came with every install
+gets it with:
 
 ```sh
 ppm install anfs/updater
 ```
 
-`~/anfs-updater status` says how the last run went, and its log is in
+`anfs-updater status` says how the last run went, and its log is in
 `~/.local/state/anfs-updater/runs/`.
 
 If a step fails, anfs puts back what it can: your sources go back to where they were and the

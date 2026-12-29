@@ -39,11 +39,12 @@
 #   before   upgrade.started: the event, then the callback (the layers' before hooks: anfs/agm's
 #            pauses dispatch and waits for the running work). A hook that fails stops the upgrade
 #            before anything changed (upgrade.failed, step before)
-#   updater  the rest is handed to the updater (anfs/updater, anfs-zv09d: ~/anfs-updater, outside
-#            anfs, so no step changes the program that runs them): a plan of the steps below, each
-#            `anfs __upgrade_step <step> <run>`, the run's state between them in run.env. It brings
-#            every service down first (anfs service down --all --save: agents' sessions saved and
-#            stopped), runs the steps, brings back what ran (anfs service up --saved), and after
+#   updater  the rest is handed to the updater (anfs/updater, anfs-zv09d; its copy at the paths
+#            register's lib.updater, ~/.local/lib/anfs/updater/anfs-updater, outside every
+#            source and never moved by anfs migrate, so no step changes the program that runs
+#            them): a plan of the steps below, each `anfs __upgrade_step <step> <run>`, the
+#            run's state between them in run.env. It brings every service down first (anfs
+#            service down --all --save: agents' sessions saved and stopped), runs the steps, brings back what ran (anfs service up --saved), and after
 #            a failure the way back, the services down meanwhile; a reboot in the middle is put
 #            back at its next start. --now follows its log to the end; the timer's tick hands it
 #            over and is done. Without the updater --now and --tonight are refused (69)
@@ -97,8 +98,13 @@ declare -gA _ANFS_UPGRADE_TIMER=(
 )
 _ANFS_UP_KEYS="check download window notify"
 _ANFS_UP_DEFAULTS=(check '"daily"' download false window '"03:00"' notify true)
-# The updater (anfs/updater): its runner, the person's place for it (core's anfs.env: ANFS_UPDATER_BIN)
-: "${ANFS_UPDATER_BIN:=$HOME/anfs-updater}"
+# The updater (anfs/updater): its runner, the copy at the paths register's lib.updater, which anfs
+# migrate never moves (anfs-3zpg1). ANFS_UPDATER_BIN set: a test's stub
+if [[ -z "${ANFS_UPDATER_BIN:-}" ]]; then
+  if anfs_path_reply updater lib; then ANFS_UPDATER_BIN="$REPLY/anfs-updater"
+  else anfs_base_dir lib; ANFS_UPDATER_BIN="$REPLY/updater/anfs-updater"
+  fi
+fi
 # What a run handed to the updater keeps between its steps (run.env)
 _ANFS_UP_STATE=(UP_RUN UP_BY UP_START UP_HOW UP_HAVE UP_AVAIL UP_BIN UP_FORMULAS UP_R_KIND
   UP_REF_MOVED UP_KEEP_CORE _UP_CORE_SRC UP_FAILED_STEP UP_ERR UP_ROLLED UP_KEPT UP_WAY UP_ROLLED_BACK)
@@ -315,7 +321,7 @@ _anfs_up_timer_on() {
   [[ -f "$REPLY" ]]
 }
 
-# Whether the updater is installed and its service on (anfs/updater: ~/anfs-updater service status)
+# Whether the updater is installed and its service on (anfs/updater: anfs-updater service status)
 _anfs_up_updater_on() {
   [[ -x "$ANFS_UPDATER_BIN" ]] && "$ANFS_UPDATER_BIN" service status </dev/null >/dev/null 2>&1
 }

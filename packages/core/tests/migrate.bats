@@ -118,6 +118,30 @@ old_host() {
   [ "$status" -eq 0 ]
 }
 
+@test "migrate never moves the updater's place (lib.updater): a move of it or of what holds it refused; its copy, link and unit untouched" {
+  old_host
+  local U="$HOME/.local/lib/anfs/updater" unit="$HOME/.config/systemd/user/anfs-updater.service"
+  mkdir -p "$U" "${unit%/*}"
+  # the copy and its unit name an old place the spaces step moves: neither is rewritten
+  printf '#!/bin/sh\n# anfs-updater\nX=%s\n' "$D/spaces/o1/tech" > "$U/anfs-updater"
+  ln -s "$U/anfs-updater" "$HOME/.local/bin/anfs-updater"
+  printf '[Service]\nExecStart=%s service run\nEnvironment="X=%s"\n' "$U/anfs-updater" "$D/spaces/o1/tech" > "$unit"
+  cp "$U/anfs-updater" "$T/copy.before"; cp "$unit" "$T/unit.before"
+  export _ANFS_MIGRATE_DECLARED="[{\"package\":\"t/spaces\",\"status\":\"installed\",\"value\":{\"order\":10,\"run\":[\"$STEP\",\"spaces\"]}},
+    {\"package\":\"t/never\",\"status\":\"installed\",\"value\":{\"order\":20,\"run\":[\"$STEP\",\"never\"]}}]"
+  run --separate-stderr "$ANFS" migrate -y </dev/null
+  [ "$status" -eq 1 ] || { echo "$output $stderr"; false; }
+  [[ "$output" == *"~/.local/lib/anfs/updater"*"refused"*"lib.updater, which anfs migrate never moves"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"~/.local/lib/anfs"*"refused"*"lib.updater"* ]]
+  [[ "$stderr" == *"t/never's migrate step failed"* ]]
+  # the spaces moved; the updater's copy, its link and its unit as they were
+  [ -f "$O/o1/spaces/tech/space.yml" ]
+  [ -d "$U" ] && [ ! -e "$HOME/.local/lib/anfs/elsewhere" ] && [ ! -e "$HOME/.local/lib/anfs2" ]
+  cmp -s "$U/anfs-updater" "$T/copy.before"
+  cmp -s "$unit" "$T/unit.before"
+  [ "$(readlink "$HOME/.local/bin/anfs-updater")" = "$U/anfs-updater" ]
+}
+
 @test "migrate: a local.env's old names rewritten, its mode kept (macOS's chmod takes -- before the mode)" {
   old_host
   mkdir -p "$HOME/.config/anfs/tools/y"

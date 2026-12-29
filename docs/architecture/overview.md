@@ -62,7 +62,7 @@ flowchart LR
       LOG[("the event log<br/>~/.local/state/anfs/events/&lt;scope&gt;")]
     end
     HF["each program's own folder:<br/>~/.claude, ~/.agents, ~/.ssh"]
-    UPD["the updater: a copy, ~/anfs-updater<br/>its runs: ~/.local/state/anfs-updater/runs"]
+    UPD["the updater: a copy, ~/.local/lib/anfs/updater<br/>its runs: ~/.local/state/anfs-updater/runs"]
   end
   ENG["podman: pcm's containers<br/>qemu, tart: pmm's machines<br/>Tailscale: tsm's tailnet"]
   SRC -->|"ppm links each package's files"| BIN
@@ -91,7 +91,7 @@ flowchart LR
       T["the updates timer<br/>io.anfs.updates"]
       US["the updater's service<br/>io.anfs-updater"]
     end
-    UPD["the updater<br/>~/anfs-updater"]
+    UPD["the updater<br/>~/.local/lib/anfs/updater"]
     AG["agent sessions in a harness,<br/>kept by the session host"]
     JOB["jobs"]
   end
@@ -123,7 +123,7 @@ flowchart LR
   install runs none (only the toolkit API's socket, which starts `anfs rpc` when a request
   comes): `anfs bus status` lists the bus's, `anfs ui status` the dashboard's.
 - **Upgrades run from outside.** `anfs upgrade --now` and `--tonight` hand their plan to the
-  updater, a copy of one file at `~/anfs-updater` that uses nothing of anfs, so no upgrade
+  updater, a copy of one file at `~/.local/lib/anfs/updater/anfs-updater` (a place `anfs migrate` never moves) that uses nothing of anfs, so no upgrade
   changes the program running it: it takes every service down (saving what each was doing),
   runs the steps, and brings them back. See [Keep your machine up to date](../guides/upgrades.md).
 - **Jobs and their sandbox.** Work in progress happens in a job, its own worktrees on one branch
@@ -177,7 +177,7 @@ A **stack** names resources of several kinds to install together:
 
 | Stack | Source | What it installs |
 | --- | --- | --- |
-| `system` | core | the toolkit: `anfs`, `ppm`, `pcm`, `psm`, `wsm`, `dsm`, and podman, node, varlock. No background process. `install.sh` installs it |
+| `system` | core | the toolkit: `anfs`, `ppm`, `pcm`, `psm`, `wsm`, `dsm`, and podman, node, varlock; one service, the updater (with linger on Linux). `install.sh` installs it |
 | `agents` | core | the bus (NATS, anfsd) and agm, with the agm, dsm and orient skills. Install it to scale up to several machines or agents |
 | `ui` | core | the bus stack and the dashboard running |
 | `cim-lab` | stack | a lab host: pmm, qemu, pmm's networks, cim, fnox |

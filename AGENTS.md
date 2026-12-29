@@ -357,8 +357,9 @@ machines: []                             # running|stopped
 | `anfs source install <source>...` | every resource of a source, tool by tool (what `stm install <source>` was) |
 
 **`system`** (`stacks/system/stack.yml`) is the toolkit, **the base**: `anfs/core`, `ppm`, `pcm`,
-`psm`, `wsm` and `podman`, `node`, `varlock`, and the skills; **no background process** (no
-container, no machine, no service). `install.sh` ends with `stm install system -y` (then any extra
+`psm`, `wsm` and `podman`, `node`, `varlock`, and the skills; **one service of its own, the
+updater** (`anfs/updater`, with `anfs/linger` for it on Linux, anfs-3zpg1), and no container or
+machine. `install.sh` ends with `stm install system -y` (then any extra
 packages). **Scaling up** (several machines, agents run for you) is the stack **`bus`**
 (`stacks/bus`, anfs-1cmao: its resources all core's; the
 `agents` stack until anfs-mku3m, its record moved by stm and ppm upgrade, `stack_tidy_renamed`):
@@ -1819,9 +1820,13 @@ anfs-0ha10's, calls `anfs upgrade` through RPC.
   the window's tick run the check and the before hooks, then hand the rest to it
   (`_anfs_up_handover`): a plan of `anfs __upgrade_step brew|sources|packages|health` ([apply]),
   `rollback` and `after`, the run's state between the steps in `run.env` (declare -p of
-  `_ANFS_UP_STATE`). Its runner is `~/anfs-updater` (`ANFS_UPDATER_BIN`; the package's
-  `anfs-updater`, copied, never linked): one bash file for 3.2 and 5 that sources nothing of
-  anfs, so no step changes the program running them. It brings every service down first (`anfs
+  `_ANFS_UP_STATE`). Its runner is the paths register's `lib.updater`,
+  `~/.local/lib/anfs/updater/anfs-updater` (`ANFS_UPDATER_BIN`, a test's stub only; the package's
+  `anfs-updater`, copied, never linked; `~/.local/bin/anfs-updater` links to it, anfs-3zpg1): one
+  bash file for 3.2 and 5 that sources nothing of anfs, in a place no source holds and `anfs
+  migrate` never moves (migrate.sh's `ANFS_MIGRATE_NEVER`; `anfs path update` refuses it), so no
+  step changes the program running them. In every install: the system stack names it, with
+  `anfs/linger` for its units on Linux. It brings every service down first (`anfs
   service down --all --save`: the packages' save hooks, agm's sessions and dispatch), runs the
   steps, brings back what ran (`anfs service up --saved`), the way back with the services down on
   a failure, and the plan's [after] (the outcome's event and callbacks) with them up again. A
@@ -2520,7 +2525,7 @@ This repo (`anfs/kernel/`) contains:
   (anfs/nats's `lib/anfs.d/nats/bus.sh`) and `anfs bus` (anfs/anfsd). Not in the base:
   the `bus` stack installs them ("The bus")
 - `stacks/system/` — the toolkit as a stack, the base: `anfs/core`, `anfs/ppm`, `anfs/pcm`, `anfs/psm`,
-  `anfs/wsm` and `podman`, `node`, `varlock`; no background process. Not pmm or qemu
+  `anfs/wsm` and `podman`, `node`, `varlock`, the updater and linger; no other service. Not pmm or qemu
   (`ppm install anfs/pmm`), not the bus nor `anfs/ui` (the `bus` and `ui` stacks)
 - `stacks/bus/`, `stacks/ui/` — the bus (NATS, anfsd, agm, their skills) and the
   dashboard on them

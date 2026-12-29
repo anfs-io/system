@@ -43,6 +43,24 @@ install_fns() {
   brew_missing() { :; }
 }
 
+@test "linux_arch_check: x86_64 and arm64 pass; a 32-bit system on a 64-bit board's kernel, or armv7l, stops first, saying what to install" {
+  install_fns
+  _ANFS_INSTALL_ARCH=aarch64 _ANFS_INSTALL_BITS=64 run linux_arch_check
+  [ "$status" -eq 0 ] && [ -z "$output" ]
+  _ANFS_INSTALL_ARCH=x86_64 _ANFS_INSTALL_BITS=64 run linux_arch_check
+  [ "$status" -eq 0 ]
+  _ANFS_INSTALL_ARCH=aarch64 _ANFS_INSTALL_BITS=32 run linux_arch_check
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"32-bit system on a 64-bit (aarch64) processor"*"its 64-bit edition (arm64: Debian"* ]] || { echo "$output"; false; }
+  _ANFS_INSTALL_ARCH=armv7l _ANFS_INSTALL_BITS=32 run linux_arch_check
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"x86_64 or arm64 (aarch64) Linux only; this machine is armv7l"* ]]
+  # macOS: nothing asked
+  platform() { echo macos; }
+  _ANFS_INSTALL_ARCH=armv7l run linux_arch_check
+  [ "$status" -eq 0 ]
+}
+
 @test "setup_brew, Linux: a prefix this user can write, with no Homebrew in it, is created: the installer runs, no sudo asked" {
   mkdir -p "$P"
   install_fns

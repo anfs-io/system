@@ -1,6 +1,8 @@
 #!/usr/bin/env bats
-# anfs/updater's hooks (install.sh, anfs-zv09d): post_install copies anfs-updater to ~/anfs-updater
-# (a copy: a different file there kept aside) and puts its own service on (a launchd agent,
+# anfs/updater's hooks (install.sh, anfs-zv09d, anfs-3zpg1): post_install copies anfs-updater to the
+# paths register's lib.updater (~/.local/lib/anfs/updater/anfs-updater; a copy: a different file
+# there kept aside), links ~/.local/bin/anfs-updater to it, removes the first spike's ~/anfs-updater,
+# and puts its own service on (a launchd agent,
 # io.anfs-updater; systemd user units, anfs-updater.service and .path); post_remove takes the
 # service away, deletes the copy (a changed one kept), puts back what was there; a reinstall
 # changes nothing of it; install_check says it for -n. And the runner's own tests (its self-test,
@@ -43,6 +45,9 @@ S
   PLIST="$HOME/Library/LaunchAgents/io.anfs-updater.plist"
   UNITS="$HOME/.config/systemd/user"
   KEPT="$HOME/.local/state/anfs/tools/updater/kept/anfs-updater"
+  C="$HOME/.local/lib/anfs/updater/anfs-updater" L="$HOME/.local/bin/anfs-updater"
+  # the services' PATH without asking ppm for the packages' dirs
+  export _ANFS_SERVICE_PATH_DECLARED=
 }
 
 # A hook of install.sh as ppm runs it: a subshell with it sourced, ppm's user_notice and ppm_fail
@@ -59,21 +64,23 @@ hook() {
   export _ANFS_SERVICE_OS=macos
   run hook install_check </dev/null
   [ "$status" -eq 0 ]
-  [ "$output" = "~/anfs-updater (a copy), and a launchd agent (io.anfs-updater) that runs it at login and when anfs upgrade hands it a plan (ppm remove anfs/updater takes it away)" ] || { echo "$output"; false; }
-  [ ! -e "$HOME/anfs-updater" ]
+  [ "$output" = "~/.local/lib/anfs/updater/anfs-updater (a copy; ~/.local/bin/anfs-updater links to it), and a launchd agent (io.anfs-updater) that runs it at login and when anfs upgrade hands it a plan (ppm remove anfs/updater takes it away)" ] || { echo "$output"; false; }
+  [ ! -e "$C" ]
   run hook post_install </dev/null
   [ "$status" -eq 0 ]
-  [[ "$output" == "notice: the updater is on (~/anfs-updater): anfs upgrade --now and --tonight hand it their steps; "* ]] || { echo "$output"; false; }
-  [ -x "$HOME/anfs-updater" ] && [ ! -L "$HOME/anfs-updater" ]
-  cmp -s "$PKG/anfs-updater" "$HOME/anfs-updater"
-  grep -q "<string>$HOME/anfs-updater</string><string>service</string><string>run</string>" "$PLIST"
+  [[ "$output" == "notice: the updater is on (~/.local/lib/anfs/updater/anfs-updater, ~/.local/bin/anfs-updater): anfs upgrade --now and --tonight hand it their steps; "* ]] || { echo "$output"; false; }
+  [ -x "$C" ] && [ ! -L "$C" ] && [ "$(readlink "$L")" = "$C" ]
+  cmp -s "$PKG/anfs-updater" "$C"
+  grep -q "<string>$C</string><string>service</string><string>run</string>" "$PLIST"
+  # its PATH the services', never this shell's (the stubs' directory)
+  not grep -q "$T/bin" "$PLIST"
   grep -q "launchctl bootstrap gui/$(id -u) $PLIST" "$STUB/svc.log"
   # not one of lib/anfs/service.sh's: anfs service down --all never lists it
   not grep -q "lib/anfs/service.sh" "$PLIST"
   run hook post_remove </dev/null
   [ "$status" -eq 0 ]
-  [[ "$output" == *"notice: the updater is off (~/anfs-updater removed"* ]] || { echo "$output"; false; }
-  [ ! -e "$HOME/anfs-updater" ] && [ ! -e "$PLIST" ]
+  [[ "$output" == *"notice: the updater is off (~/.local/lib/anfs/updater/anfs-updater removed"* ]] || { echo "$output"; false; }
+  [ ! -e "$C" ] && [ ! -e "$L" ] && [ ! -L "$L" ] && [ ! -e "$PLIST" ]
   grep -q "launchctl bootout gui/$(id -u)/io.anfs-updater" "$STUB/svc.log"
 }
 
@@ -84,38 +91,77 @@ hook() {
   run hook post_install </dev/null
   [ "$status" -eq 0 ]
   grep -qx 'Type=oneshot' "$UNITS/anfs-updater.service"
-  grep -qx "ExecStart=$HOME/anfs-updater service run" "$UNITS/anfs-updater.service"
+  grep -qx "ExecStart=$C service run" "$UNITS/anfs-updater.service"
+  grep -q '^Environment="PATH=.*/usr/bin' "$UNITS/anfs-updater.service"
+  not grep -q "$T/bin" "$UNITS/anfs-updater.service"
   grep -qx "DirectoryNotEmpty=$HOME/.local/state/anfs-updater/queue" "$UNITS/anfs-updater.path"
   grep -qx 'systemctl --user enable --now anfs-updater.path' "$STUB/svc.log"
   run hook post_remove </dev/null
   [ "$status" -eq 0 ]
   grep -qx 'systemctl --user disable --now anfs-updater.path' "$STUB/svc.log"
-  [ ! -e "$UNITS/anfs-updater.path" ] && [ ! -e "$UNITS/anfs-updater.service" ] && [ ! -e "$HOME/anfs-updater" ]
+  [ ! -e "$UNITS/anfs-updater.path" ] && [ ! -e "$UNITS/anfs-updater.service" ] && [ ! -e "$C" ] && [ ! -L "$L" ]
 }
 
-@test "a different ~/anfs-updater is kept aside and put back; a changed copy is kept on remove" {
+@test "a different file at the copy's place is kept aside and put back; a changed copy is kept on remove" {
   export _ANFS_SERVICE_OS=macos
-  printf '#!/bin/sh\necho mine\n' > "$HOME/anfs-updater"; chmod +x "$HOME/anfs-updater"
+  mkdir -p "${C%/*}"
+  printf '#!/bin/sh\necho mine\n' > "$C"; chmod +x "$C"
   run hook install_check </dev/null
-  [[ "$output" == *"the ~/anfs-updater there now kept aside, put back by its remove"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"the ~/.local/lib/anfs/updater/anfs-updater there now kept aside, put back by its remove"* ]] || { echo "$output"; false; }
   hook post_install </dev/null >/dev/null
   [ "$(cat "$KEPT")" = "$(printf '#!/bin/sh\necho mine')" ]
-  cmp -s "$PKG/anfs-updater" "$HOME/anfs-updater"
+  cmp -s "$PKG/anfs-updater" "$C"
   # a reinstall keeps what was kept aside, and the copy
   run hook post_remove keep_tracker=true </dev/null
   [ "$output" = "" ] && [ -f "$KEPT" ]
   hook post_install </dev/null >/dev/null
   [ -f "$KEPT" ]
   run hook post_remove </dev/null
-  [[ "$output" == *"~/anfs-updater is the one that was there before again"* ]] || { echo "$output"; false; }
-  [ "$("$HOME/anfs-updater")" = mine ]
+  [[ "$output" == *"~/.local/lib/anfs/updater/anfs-updater is the one that was there before again"* ]] || { echo "$output"; false; }
+  [ "$("$C")" = mine ]
   # a copy changed since its install: kept
-  rm "$HOME/anfs-updater"
+  rm "$C"
   hook post_install </dev/null >/dev/null
-  echo '# mine now' >> "$HOME/anfs-updater"
+  echo '# mine now' >> "$C"
   run hook post_remove </dev/null
-  [[ "$output" == *"~/anfs-updater was changed since its install: kept"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"~/.local/lib/anfs/updater/anfs-updater was changed since its install: kept"* ]] || { echo "$output"; false; }
+  [ -f "$C" ]
+}
+
+@test "the first spike's ~/anfs-updater: removed when it is an anfs-updater, kept while its run goes on, never another file" {
+  export _ANFS_SERVICE_OS=macos
+  cp "$PKG/anfs-updater" "$HOME/anfs-updater"
+  run hook install_check </dev/null
+  [[ "$output" == *"; the old ~/anfs-updater removed"* ]] || { echo "$output"; false; }
+  run hook post_install </dev/null
+  [[ "$output" == *"; the old ~/anfs-updater removed" ]] || { echo "$output"; false; }
+  [ ! -e "$HOME/anfs-updater" ] && [ -x "$C" ]
+  grep -q "<string>$C</string>" "$PLIST"
+  # a run of it going on: kept, said
+  cp "$PKG/anfs-updater" "$HOME/anfs-updater"
+  mkdir -p "$HOME/.local/state/anfs-updater/lock"; echo $$ > "$HOME/.local/state/anfs-updater/lock/pid"
+  run hook post_install </dev/null
+  [[ "$output" == *"~/anfs-updater kept while its run goes on: remove it after"* ]] || { echo "$output"; false; }
   [ -f "$HOME/anfs-updater" ]
+  rm -rf "$HOME/.local/state/anfs-updater/lock"
+  # a file of the person's own there: never touched
+  printf '#!/bin/sh\necho mine\n' > "$HOME/anfs-updater"
+  run hook post_install </dev/null
+  [[ "$output" != *"~/anfs-updater"*removed* ]] || { echo "$output"; false; }
+  [ "$(cat "$HOME/anfs-updater")" = "$(printf '#!/bin/sh\necho mine')" ]
+}
+
+@test "~/.local/bin/anfs-updater that is no anfs-updater refuses the install; a place in a source is refused" {
+  export _ANFS_SERVICE_OS=macos
+  mkdir -p "${L%/*}"; printf 'mine\n' > "$L"
+  run hook post_install </dev/null
+  [[ "$output" == "failed: anfs/updater: ~/.local/bin/anfs-updater is there and is no anfs-updater"* ]] || { echo "$output"; false; }
+  [ ! -e "$C" ] && [ "$(cat "$L")" = mine ]
+  rm "$L"
+  mkdir -p "$HOME/.local/share/anfs/sources/o/k"
+  run env ANFS_LIB_UPDATER_HOME="$HOME/.local/share/anfs/sources/o/k/u" bash -c 'user_notice() { printf "notice: %s\n" "$*"; }; ppm_fail() { printf "failed: %s\n" "$*"; }; source "$1/install.sh"; post_install' _ "$PKG" </dev/null
+  [[ "$output" == "failed: anfs/updater: "*"is inside a source's checkout"* ]] || { echo "$output"; false; }
+  [ ! -e "$HOME/.local/share/anfs/sources/o/k/u" ]
 }
 
 @test "remove during a run: refused, the service stays" {
@@ -125,7 +171,7 @@ hook() {
   echo $$ > "$HOME/.local/state/anfs-updater/lock/pid"
   run hook post_remove </dev/null
   [[ "$output" == "failed: anfs/updater: its service stays: "*"a run is going on"* ]] || { echo "$output"; false; }
-  [ -f "$PLIST" ] && [ -f "$HOME/anfs-updater" ]
+  [ -f "$PLIST" ] && [ -f "$C" ]
 }
 
 @test "anfs upgrade sees the updater on (its service status)" {

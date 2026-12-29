@@ -52,9 +52,17 @@
 # then `anfs validate` (its layout rows: nothing left at an old place). The map of a run that moved
 # anything is kept, $ANFS_STATE_HOME/migrate/<epoch>.tsv.
 #
+# NEVER MOVED (ANFS_MIGRATE_NEVER, the register's roots named below): what a service's units name and
+# a migration must never change under it. A step's move of such a root, of a place inside it or of a
+# directory holding it is refused (anfs_migrate_move: 1, said); a link naming a place inside it is
+# never made again, a unit naming it never rewritten; `anfs path update` refuses to move it. The
+# updater's copy of its program (lib.updater, anfs-3zpg1) is the one: an upgrade's runner, which a
+# move or a merge of anfs must never change while it runs.
+#
 # Functions only, the bash floor. Needs paths.sh, log.sh; link.sh and files.sh are sourced here.
 [[ -z "${_ANFS_MIGRATE_SH:-}" ]] || return 0
 _ANFS_MIGRATE_SH=1
+ANFS_MIGRATE_NEVER=(lib.updater)
 declare -F _anfs_link_text >/dev/null || source "${BASH_SOURCE[0]%/*}/link.sh"
 
 # --- For a step -----------------------------------------------------------------------------------
@@ -95,6 +103,19 @@ anfs_migrate_rmdir() {
 # 0 under -n (_ANFS_MIGRATE_DRY, or CLI_OPT[dry-run])
 anfs_migrate_dry() { [[ "${_ANFS_MIGRATE_DRY:-${CLI_OPT[dry-run]:-false}}" == true ]]; }
 
+# 0 when <path> is a never-moved root's directory (ANFS_MIGRATE_NEVER), inside one or (but with
+# inside) holds one; REPLY that root's id. Usage: anfs_migrate_never <path> [inside]
+anfs_migrate_never() {
+  local p="${1%/}" id d
+  for id in "${ANFS_MIGRATE_NEVER[@]}"; do
+    anfs_root "$id" || continue
+    d="${REPLY%/}"
+    if [[ "$p" == "$d" || "$p" == "$d"/* ]] || [[ "${2:-}" != inside && "$d" == "$p"/* ]]; then REPLY="$id"; return 0; fi
+  done
+  REPLY=""
+  return 1
+}
+
 # Move directory <old> to <new> (its parents made), and append it to the map. Nothing at <old>: 0,
 # nothing said (done before). <new> there and not empty: refused, 1. -n: said, the map appended,
 # nothing moved. <what> says what it is (its spaces, a job's worktrees).
@@ -103,6 +124,12 @@ anfs_migrate_move() {
   local old="${1%/}" new="${2%/}" what="${3:-}"
   [[ -e "$old" || -L "$old" ]] || return 0
   [[ "$old" != "$new" ]] || return 0
+  local p
+  for p in "$old" "$new"; do
+    anfs_migrate_never "$p" || continue
+    anfs_item "$(anfs_display "$old")" refused "$(anfs_display "$p") is or holds $REPLY, which anfs migrate never moves (its service's units name it)"
+    return 1
+  done
   if [[ -e "$new" || -L "$new" ]]; then
     if anfs_migrate_empty "$new"; then
       anfs_migrate_dry || anfs_migrate_rmdir "$new" || { anfs_item "$(anfs_display "$old")" failed "could not use $(anfs_display "$new")"; return 1; }
@@ -541,6 +568,9 @@ _anfs_migrate_links() {
     [[ -L "$l" ]] || continue
     t=$(readlink -- "$l") || continue
     dir="${l%/*}"
+    # a link into a never-moved root (~/.local/bin/anfs-updater) names what never moves
+    if [[ "$t" == /* ]]; then _anfs_migrate_norm "$t"; else _anfs_migrate_norm "$dir/$t"; fi
+    ! anfs_migrate_never "$REPLY" inside || continue
     if [[ "$t" == /* ]]; then
       _anfs_migrate_norm "$t"
       anfs_migrate_mapped "$REPLY" || continue
@@ -601,9 +631,15 @@ _anfs_migrate_files() {
   local -a places=() units=()
   [[ -s "$_ANFS_MIGRATE_MAP" ]] || return 0
   for f in "$ANFS_CONFIG_HOME" "$ANFS_STATE_HOME"; do [[ -d "$f" ]] && places+=("$f"); done
+  local -a never=()
+  local id
+  for id in "${ANFS_MIGRATE_NEVER[@]}"; do anfs_root "$id" && never+=("${REPLY%/}"); done
   for f in "$HOME"/Library/LaunchAgents/io.anfs.*.plist "$XDG_CONFIG_HOME"/systemd/user/anfs*.service \
       "$XDG_CONFIG_HOME"/systemd/user/io.anfs.*.service; do
-    [[ -f "$f" && ! -L "$f" ]] && units+=("$f")
+    [[ -f "$f" && ! -L "$f" ]] || continue
+    # a unit naming a never-moved root is its program's own (anfs-updater's): never rewritten
+    for id in "${never[@]}"; do grep -qF -- "$id" "$f" 2>/dev/null && continue 2; done
+    units+=("$f")
   done
   while IFS= read -r f; do
     anfs_migrate_rewrite "$f" || continue

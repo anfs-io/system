@@ -2,6 +2,8 @@
 # A package's migrate step in the frame's tests (lib/anfs/migrate.sh's contract): `step <what>
 # [-n] [--check]`. what: spaces (spaces/<org> to organizations/<org>/spaces) or jobs (jobs/<job> to
 # organizations/<job's org>/jobs/<job>, the org a file in it names; its records rewritten by the map).
+# never: the updater's place (lib.updater, ANFS_MIGRATE_NEVER) moved, then the directory holding
+# it: both refused, the step goes on to the end and fails.
 # --check: 75 while $HOME/up names this step.
 set -euo pipefail
 source "$ANFS_LIB/bash.sh"
@@ -19,6 +21,12 @@ for a in "$@"; do
 done
 echo "$what $*" >> "$HOME/steps.log"
 case "$what" in
+  never)
+    anfs_root lib.updater
+    rc=0
+    anfs_migrate_move "$REPLY" "${REPLY%/*}/elsewhere" "the updater" || rc=1
+    anfs_migrate_move "${REPLY%/*}" "${REPLY%/*}2" "the libraries" || rc=1
+    exit "$rc" ;;
   spaces)
     for d in "$ANFS_DATA_HOME"/spaces/*/; do
       [[ -d "$d" ]] || continue

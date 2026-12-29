@@ -1644,6 +1644,11 @@ cmd_path_update() {
   [[ "$a" == *=* ]] || cli_usage_err "path update: '$a' is not <root>=<dir>"
   want="${a%%=*}" dir="${a#*=}"
   _path_root_id "$want"; id="$REPLY"
+  # a root anfs migrate never moves (migrate.sh's ANFS_MIGRATE_NEVER: the updater's program)
+  declare -F anfs_migrate_never >/dev/null || source "$_ANFS_LIB_DIR/migrate.sh"
+  _need_lib anfs_migrate_never migrate.sh
+  [[ " ${ANFS_MIGRATE_NEVER[*]} " != *" $id "* ]] ||
+    anfs_fail 64 "$id never moves: its service's units name it (migrate.sh's ANFS_MIGRATE_NEVER)"
   anfs_root_env "$id"; env="$REPLY"
   [[ -z "${!env:-}" ]] ||
     anfs_fail 64 "$id is set by the environment ($env=${!env}), which wins over machine.yml: unset $env first"

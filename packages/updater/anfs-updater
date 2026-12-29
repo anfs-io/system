@@ -1,8 +1,10 @@
 #!/bin/bash
 # anfs-updater: runs an anfs upgrade from outside anfs, so no move or merge of anfs changes the
 # runner while it runs. It sources nothing of anfs and calls anfs only as commands. Written for
-# macOS's /bin/bash 3.2 and Linux's bash 5. Its place is ~/anfs-updater (the person's choice): no
-# anfs migration ever moves it; the package anfs/updater puts a copy there, never a link.
+# macOS's /bin/bash 3.2 and Linux's bash 5. Its place is the paths register's lib.updater
+# (~/.local/lib/anfs/updater/anfs-updater, anfs-3zpg1), which anfs migrate never moves and no source
+# holds; the package anfs/updater puts a copy there, never a link, and ~/.local/bin/anfs-updater
+# links to it. Its units name the copy, the links followed.
 # (anfs-r161v: the runner; anfs-zv09d: the service.) BOOTSTRAP SET (core's
 # lib/anfs/bootstrap.list): it keeps to the system's bash, as the upgrade it runs may replace
 # Homebrew's.
@@ -69,6 +71,8 @@
 #     current            the run going on: id, plan, log, phase, pid (left by a crash: resume)
 #     service.log        the service's own output
 # Settings (the environment): ANFS_UPDATER_ANFS the anfs to run (default: anfs on PATH);
+# ANFS_UPDATER_PATH the PATH its units run with (default: this run's; the package gives the
+# services' PATH, core's anfs_service_path);
 # ANFS_UPDATER_OS macos or linux (default: uname's); ANFS_UPDATER_FOLLOW_WAIT seconds follow waits
 # for the service to start a run (60).
 set -o pipefail
@@ -82,7 +86,16 @@ UNIT="anfs-updater"
 say() { printf '%s\n' "$*"; }
 die() { rc="$1"; shift; printf '%s: %s\n' "$PROG" "$*" >&2; exit "$rc"; }
 usage() { sed -n '/^# USAGE/,/^# A PLAN/p' "$0" | sed '$d; s/^# \{0,1\}//'; }
-self_path() { REPLY="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"; }
+# This program's own path, its links followed (run as ~/.local/bin/anfs-updater: the copy's)
+self_path() {
+  local p="$0" t n=0
+  while [ -L "$p" ] && [ "$n" -lt 20 ]; do
+    t=$(readlink "$p")
+    case "$t" in /*) p="$t" ;; *) p="$(dirname "$p")/$t" ;; esac
+    n=$((n + 1))
+  done
+  REPLY="$(cd "$(dirname "$p")" && pwd)/$(basename "$p")"
+}
 os() {
   case "${ANFS_UPDATER_OS:-$(uname -s)}" in Darwin|darwin|macos) echo macos ;; *) echo linux ;; esac
 }
@@ -391,7 +404,7 @@ service_on() {
 }
 
 service_install() {
-  local self="$1" q="$STATE_DIR/queue"
+  local self="$1" q="$STATE_DIR/queue" upath="${ANFS_UPDATER_PATH:-$PATH}"
   mkdir -p "$q" || die 1 "cannot make $q"
   if [ "$(os)" = macos ]; then
     mkdir -p "${PLIST%/*}"
@@ -406,7 +419,7 @@ service_install() {
   <array><string>$(xml "$self")</string><string>service</string><string>run</string></array>
   <key>EnvironmentVariables</key>
   <dict>
-    <key>PATH</key><string>$(xml "$PATH")</string>
+    <key>PATH</key><string>$(xml "$upath")</string>
     <key>HOME</key><string>$(xml "$HOME")</string>
   </dict>
   <key>RunAtLoad</key><true/>
@@ -427,7 +440,7 @@ XML
   fi
   mkdir -p "$UNIT_DIR"
   printf '# anfs-updater'"'"'s own unit (%s service install; removed by service remove): never edit\n[Unit]\nDescription=anfs-updater: runs a queued anfs upgrade plan, and puts back one a reboot stopped\n\n[Service]\nType=oneshot\nExecStart=%s service run\nEnvironment="PATH=%s"\nStandardOutput=append:%s\nStandardError=append:%s\n\n[Install]\nWantedBy=default.target\n' \
-    "$self" "$self" "$PATH" "$STATE_DIR/service.log" "$STATE_DIR/service.log" > "$UNIT_DIR/$UNIT.service"
+    "$self" "$self" "$upath" "$STATE_DIR/service.log" "$STATE_DIR/service.log" > "$UNIT_DIR/$UNIT.service"
   printf '# anfs-updater'"'"'s own unit (%s service install; removed by service remove): never edit\n[Unit]\nDescription=anfs-updater: a plan in its queue\n\n[Path]\nDirectoryNotEmpty=%s\nUnit=%s.service\n\n[Install]\nWantedBy=default.target\n' \
     "$self" "$q" "$UNIT" > "$UNIT_DIR/$UNIT.path"
   systemctl --user daemon-reload || die 1 "systemctl --user daemon-reload failed (no user manager?)"
