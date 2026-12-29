@@ -166,6 +166,7 @@ critical path is weighed." \
   --opt "--source dir: The source (default: the current directory's project's)" \
   --opt "--store store: The store: its id, wsm repository id or label" \
   --space "id: The source: this wsm space's document store" \
+  --cache store \
   --table "ITEM:id DEPTH:depth# STATE:state UNBLOCKS:unblocks_count# TITLE:title :blocked_by_ids[] :blocked? :cycle? :unit_id :priority# :root? :path :url :store"
 
 cli_cmd count "The items waiting on the person in many stores, in one call: STORE WAITING
@@ -178,6 +179,7 @@ title, created, priority, unit), the oldest first. A store that cannot be
 read is {repo, error}; the others are still counted." \
   --opt "--store store...: One store each (its id, wsm repository id or label)" \
   --opt "--limit n: The first n rows of each list (default 5; 0: counts only)" \
+  --cache store \
   --example "wim count --store anfs/docs --store rws/docs --json" --result records
 cli_group item-type "The item type of a store: Quire's, as the store applies it" --default show
 cli_cmd "item-type show" "The item type of a store: its kinds, states, fields and schema
@@ -192,6 +194,7 @@ applied here once egret lands. The SDK's models read it once per store." \
   --opt "--source dir: The source (default: the current directory's project's)" \
   --opt "--store store: The store: its id, wsm repository id or label" \
   --space "id: The source: this wsm space's document store" \
+  --cache store \
   --detail "name:Name title version# description kinds[] default_kind states[name,category] default_state categories[] tags[tag,on,means] fields[] schema{}:-"
 
 cli_group unit "The units of the project's source" --default list
@@ -202,6 +205,7 @@ a commit of the store held them." --arg "[dir]" \
   --opt "--at rev: The units at the store's commit rev" \
   --opt "--store store: The store: its id, wsm repository id or label" \
   --space "id: The source: this wsm space's document store" \
+  --cache store \
   --table "UNIT:unit STATE:state ITEMS:items OPEN:open DONE:done OBJECTIVE:objective :path :url"
 cli_cmd "unit render" "Rewrite each unit's generated list of its items (## Items)" --changes \
   --opt "-n --dry-run: Say which units would change; write nothing" --arg "[dir]" \

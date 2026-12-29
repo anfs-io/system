@@ -3599,6 +3599,11 @@ cli_dispatch "$@"
   toolkit API never runs it (77). `--grant read` and `--alias` are left only on commands their
   tool's grammar job has not renamed (`anfs tool validate`'s grammar row fails them). `--stable`: its method in the toolkit API is stable
   (the compatibility policy, "The toolkit API"); without it the method is experimental.
+  `--cache store`: a read whose result depends only on the stores it names (its `--store`,
+  `--space`, the stores above for `--up`), which a resident server may keep while each store is
+  at the version it was read at: its method says `"x-anfs-cache": "store"` (anfsd's cache,
+  anfs-klmu0). Declared on `wim count`, `graph show`, `item-type show`, `unit list` and `unit
+  show`, and `dsm count`, `question list`, `record list`, `record show` and `record resolve`.
 - **Every tool's schema** (lib/anfs/methods.sh, read only when asked): `<tool> __schema` is its
   commands as JSON-RPC methods (OpenRPC's, with each command's grant), `<tool> __argv <words>`
   maps a method's params (JSON on stdin) to the argv, and `<tool> __grant <argv>` answers read,

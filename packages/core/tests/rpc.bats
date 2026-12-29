@@ -704,6 +704,23 @@ SH
   [ "$(q '[.methods[]["x-anfs-stability"]]')" = '["experimental","experimental","experimental","experimental","experimental","stable"]' ]
 }
 
+@test "__schema: cli_cmd --cache store is x-anfs-cache on its method (and in the table); none, no key; another value refused" {
+  mapped_tool
+  sed -i.bak 's/^cli_cmd path "Its directory" --arg "service" --grant read --result text --stable$/& --cache store/' "$BIN/pcm"
+  grep -q -- '--stable --cache store$' "$BIN/pcm"
+  json=$("$BIN/pcm" __schema)
+  q() { printf '%s' "$json" | yq -p json -o json -I0 "$1"; }
+  [ "$(q '[.methods[] | select(.["x-anfs-cache"]) | [.name, .["x-anfs-cache"]]]')" = '[["pcm.path","store"]]' ]
+  [ "$(q '[.methods[] | select(has("x-anfs-cache"))] | length')" = 1 ]
+  # anfsd's table carries it as rpc.discover's methods do
+  json=$("$ANFS" __rpctable)
+  [ "$(q '[.discover.methods[] | select(.["x-anfs-cache"] == "store") | .name]')" = '["pcm.path"]' ]
+  sed -i.bak 's/--cache store$/--cache forever/' "$BIN/pcm"
+  run "$BIN/pcm" __schema
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"pcm: cli_cmd path: --cache is store, not 'forever'"* ]] || { echo "$output"; false; }
+}
+
 @test "__schema: each param says how it maps (x-anfs-param, an option's x-anfs-option), for a server that maps it itself" {
   mapped_tool
   json=$("$BIN/pcm" __schema)

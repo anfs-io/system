@@ -25,6 +25,10 @@
 # THE STABILITY is the declaration's too: cli_cmd --stable is "x-anfs-stability": "stable", any
 # other method "experimental" (the compatibility policy: core AGENTS.md, "The toolkit API").
 #
+# THE CACHE is the declaration's: cli_cmd --cache store is "x-anfs-cache": "store", a read whose
+# result depends only on the stores it names, which a resident server (anfsd) may keep while each
+# is at the version it was read at (anfs-klmu0); none, no key. A client ignores it.
+#
 # THE MAPPING. A method is the tool's name, then the command's words, joined by dots (CLI_TOOL's
 # spaces too; a word's - is _): pmm image list is pmm.image.list, agm job's run is
 # agm.job.run, anfs bus test anfs.bus.test_notify. Its params, by name:
@@ -344,6 +348,8 @@ _am_method() {
   [[ -z "${CLI_WRITE_IF[$name]:-}" ]] || { _am_opt_param "--${CLI_WRITE_IF[$name]}"; wif=",\"x-anfs-write-if\":\"$REPLY\""; }
   # refused in a job's sandbox (cli_cmd --host, --bus; anfs-dvzsb)
   [[ -z "${CLI_HOST[$name]:-}" ]] || wif+=",\"x-anfs-host\":\"${CLI_HOST[$name]}\""
+  # kept by the stores' versions (cli_cmd --cache store)
+  [[ -z "${CLI_CACHE[$name]:-}" ]] || wif+=",\"x-anfs-cache\":\"${CLI_CACHE[$name]}\""
   _am_str "$name"
   REPLY="{\"name\":$mname,\"summary\":$s,\"description\":$desc,\"paramStructure\":\"by-name\",\"params\":[$params],\"result\":{\"name\":\"result\",\"schema\":$result},\"x-anfs-command\":$REPLY,\"x-anfs-aliases\":[$aliases],\"x-anfs-grant\":\"$grant\"$wif,\"x-anfs-stability\":\"$stability\"}"
 }

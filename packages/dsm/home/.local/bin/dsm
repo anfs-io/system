@@ -170,6 +170,7 @@ posted_at, register). A store that cannot be read is {repo, error}; the
 others are still counted." \
   --opt "--store store...: One store each (its id, wsm repository id or label)" \
   --opt "--limit n: The first n rows of each list (default 5; 0: counts only)" \
+  --cache store \
   --example "dsm count --store anfs/docs --store rws/docs --json" --result records
 cli_cmd index "Bring the source's index current: what changed since it was read
 
@@ -261,6 +262,7 @@ above too, nearest first; --at: as the store's commit rev held them." \
   --opt "--at rev: The records at the store's commit rev (no git)" \
   --opt "--store store: From anywhere: its id, wsm repository id or label" \
   --space "id: The source: this wsm space's document store" \
+  --cache store \
   --table "RECORD:id TYPE:type NAME:name TITLE:title :path :url :store :fields{} :markers{} :done_tasks_count# :tasks_count# :links{} :commit :blob :file :body :git{} :text :files[]"
 cli_cmd "record show" "One record or document: its fields, files, documents and refs
 
@@ -280,6 +282,7 @@ gives it). --text: its file as it is." --arg "ref" \
   --opt "--source dir: The source (default: the current directory's)" \
   --opt "--store store: The store: its id, wsm repository id or label" \
   --space "id: The source: this wsm space's document store" \
+  --cache store \
   --detail "id name kind path url:URL type status title description created_at updated frozen?:- unit_id attached_to generated verified decision_makers blob commit tags[] branches[] commit_log[sha,repo,subject,merged?]:Commits files[] item_ids[] decision_ids[] justifies[] superseded_ids[] superseded_by[] linked_from[] links_to[] documents[path,type,created_at,status,title,description,relation,attached_to] refs[id,type,store,store_id,repo,path,title,state,via,resolved?,ambiguous?,url]:References backlinks[id,type,store,store_id,repo,path,title,state,via,url] body:- sections{}:- fields{} version:-"
 cli_cmd "record create" "A new record of a type dsm keeps, placed by its declaration
 
@@ -334,6 +337,7 @@ own store), store_id, path and fields (its front matter)." \
   --opt "--source dir: The source (default: the current directory's)" \
   --opt "--store store: The store: its id, wsm repository id or label" \
   --space "id: The source: this wsm space's document store" \
+  --cache store \
   --table "REF:ref STATUS:status STORE:store RECORD:id TYPE:type :own? :store_id :path :fields{}"
 cli_cmd "record commit" "Commit records in one commit, a Dsm-Item: per item
 
@@ -425,6 +429,7 @@ round, id, prompt, type, options, state,
 value (true/false, a string, a list), note, asked_by, session, asked_at,
 answered_by, answered_at." \
   --arg "[id]" "${_DSM_SOURCE_OPTS[@]}" \
+  --cache store \
   --opt "--state states: Only these: open, answered, discuss, withdrawn (comma-separated)" --result records
 cli_cmd "question show" "One question: its prompt, its choices, its answer and who gave it
 

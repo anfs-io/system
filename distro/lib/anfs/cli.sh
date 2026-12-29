@@ -325,6 +325,10 @@ declare -gA CLI_RESULT=() CLI_OPT_MANY=()
 declare -gA CLI_ASKS=()
 # name -> 1 when its method in the toolkit API is stable (cli_cmd --stable); else it is experimental
 declare -gA CLI_STABLE=()
+# name -> what a resident server may keep its result by (cli_cmd --cache store: a read whose
+# result depends only on the stores it names, kept by their version: anfsd's cache, anfs-klmu0);
+# its method says "x-anfs-cache": "store" (methods.sh). Nothing else reads it
+declare -gA CLI_CACHE=()
 # name -> 1 when the command writes into a source (cli_cmd --writes-source): it takes --commit and
 # --no-commit, and what it recorded with anfs_wrote is committed at its end when asked (commit.sh)
 declare -gA CLI_WRITES_SOURCE=()
@@ -505,6 +509,12 @@ cli_cmd() {
       --grant-write-if) CLI_WRITE_IF[$name]="${2:?cli_cmd $name: --grant-write-if needs an option}"; shift 2 ;;
       --asks) CLI_ASKS[$name]=1; shift ;;
       --stable) CLI_STABLE[$name]=1; shift ;;
+      --cache)
+        [[ "${2:-}" == store ]] ||
+          { echo "$CLI_TOOL: cli_cmd $name: --cache is store, not '${2:-}'" >&2; return 1; }
+        CLI_CACHE[$name]="$2"
+        shift 2
+        ;;
       --writes-source) CLI_WRITES_SOURCE[$name]=1; shift ;;
       --changes) CLI_CHANGES[$name]=1; shift ;;
       --file) CLI_FILE[$name]=1; shift ;;
