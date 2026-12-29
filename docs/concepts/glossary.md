@@ -610,6 +610,14 @@ anfsd started works in one, and so can you.
 
 - See: [agm](../../packages/agm/README.md#jobs-agm-job)
 
+### job sandbox
+
+What your shell gets inside a job's directory (`agm job cd <job>`): its own anfs settings and data,
+so you try the job's tools without touching your own; your home and running services stay yours.
+
+- Avoid: sandbox (alone: a harness's sandbox is another thing)
+- See: [agm](../../packages/agm/README.md#trying-a-jobs-commands-in-its-sandbox-cd-into-it-anfs-1v8a2), [Overview](../architecture/overview.md#on-one-machine)
+
 ## The dashboard
 
 ### Help
