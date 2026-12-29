@@ -101,10 +101,11 @@ document is dsm show's. --json: list's keys, then commit_log (each commit:
 sha, repo, subject, merged), files, documents (its typed attachments and the
 documents naming it: path, type, created_at, status, title, description,
 relation), body and sections (the body's ## sections as text, by heading:
-spec, plan, tasks, log, ...), fields (the front matter); a unit's catalog,
-features (its rows: wim feature list has every column), items, documents
-and body. url: its page in the anfs ui (ANFS_DSM_UI_URL; a catalog's row: its
-unit's page); --url prints only that. An id of another store on the machine
+spec, plan, tasks, log, ...), fields (the front matter: its schema Quire's
+item, quire type show item); a unit's catalog, features (its rows: wim
+feature list has every column), items, documents and body. url: its page in
+the anfs ui (ANFS_DSM_UI_URL; a catalog's row: its unit's page); --url prints
+only that. An id of another store on the machine
 (by its prefix, or <store id>:<id>) is read from that store. refs: what it
 names, backlinks: what names it (dsm record show's, FORMAT.md 2.11).
 version: an item's file's blob, what update --if takes." --arg "ref" \
@@ -112,7 +113,8 @@ version: an item's file's blob, what update --if takes." --arg "ref" \
   --opt "--source dir: The source (default: the current directory's project's)" \
   --opt "--store store: The store: its id, wsm repository id or label" \
   --space "id: The source: this wsm space's document store" \
-  --detail "id name kind path version:- url:URL type state status progress title description created_at:Created updated frozen?:- unit_id:Unit attached_to generated verified decision_makers priority# needs needs_line:Needs_the_person needs_at#:- closed_at:Closed done_tasks_count#:Tasks tasks_count#:- merged#:- unmerged#:- blocked_by_ids[]:Blocked_by blocks[] blocked? depth# unblocks_count#:Unblocks tags[] repo_names[]:Repos branches[] commits[]:- commit_log[sha,repo,subject,merged?]:Commits items[] decision_ids[] justifies[] superseded_ids[] superseded_by[] linked_from[] links_to[] catalog features[slug,priority,feature,item,state,progress] files[] documents[path,type,created_at,status,title,description,relation,attached_to] refs[id,type,store,store_id,repo,path,title,state,via,resolved?,ambiguous?,url]:References backlinks[id,type,store,store_id,repo,path,title,state,via,url] body:- sections{}:- fields{}"
+  --detail "id name kind path version:- url:URL type state status progress title description created_at:Created updated frozen?:- unit_id:Unit attached_to generated verified decision_makers priority# needs needs_line:Needs_the_person needs_at#:- closed_at:Closed done_tasks_count#:Tasks tasks_count#:- merged#:- unmerged#:- blocked_by_ids[]:Blocked_by blocks[] blocked? depth# unblocks_count#:Unblocks tags[] repo_names[]:Repos branches[] commits[]:- commit_log[sha,repo,subject,merged?]:Commits items[] decision_ids[] justifies[] superseded_ids[] superseded_by[] linked_from[] links_to[] catalog features[slug,priority,feature,item,state,progress] files[] documents[path,type,created_at,status,title,description,relation,attached_to] refs[id,type,store,store_id,repo,path,title,state,via,resolved?,ambiguous?,url]:References backlinks[id,type,store,store_id,repo,path,title,state,via,url] body:- sections{}:- fields{}" \
+  --detail-schema fields=_wim_item_schema
 cli_group feature "A unit's feature catalog: its rows" --default list
 cli_cmd "feature list" "A unit's feature catalog, one row per feature in build order
 

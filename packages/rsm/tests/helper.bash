@@ -13,6 +13,7 @@
 _RSM_PKG=$(cd -P "$BATS_TEST_DIRNAME/.." && pwd -P)
 _RSM_DSM="${DSM_TEST_PKG:-$_RSM_PKG/../dsm}"
 _RSM_WIM="${WIM_TEST_PKG:-$_RSM_PKG/../wim}"
+_RSM_QUIRE="${QUIRE_TEST_PKG:-$_RSM_PKG/../quire}"
 # shellcheck source=/dev/null
 source "$_RSM_DSM/tests/helper.bash"
 
@@ -34,6 +35,12 @@ rsm_setup() {
   mkdir -p "$HOME/.local/lib/anfs/tools"
   ln -sfn "$wim/home/.local/lib/anfs/tools/wim" "$HOME/.local/lib/anfs/tools/wim"
   ln -sfn "$wim/home/.local/bin/wim" "$HOME/.local/bin/wim"
+  # quire, the item type wim reads (quire type show item)
+  local quire
+  quire=$(cd -P "$_RSM_QUIRE" && pwd -P)
+  mkdir -p "$HOME/.local/share/anfs/tools"
+  ln -sfn "$quire/home/.local/bin/quire" "$HOME/.local/bin/quire"
+  ln -sfn "$quire/home/.local/share/anfs/tools/quire" "$HOME/.local/share/anfs/tools/quire"
   # rsm calls dsm and wim by name, as they are installed (~/.local/bin on PATH)
   export PATH="$HOME/.local/bin:$PATH"
   mkdir -p "$HOME/.local/lib/anfs/tools"

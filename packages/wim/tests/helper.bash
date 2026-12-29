@@ -8,6 +8,7 @@
 
 _WIM_PKG=$(cd -P "$BATS_TEST_DIRNAME/.." && pwd -P)
 _WIM_DSM="${DSM_TEST_PKG:-$_WIM_PKG/../dsm}"
+_WIM_QUIRE="${QUIRE_TEST_PKG:-$_WIM_PKG/../quire}"
 # shellcheck source=/dev/null
 source "$_WIM_DSM/tests/helper.bash"
 
@@ -24,8 +25,19 @@ wim_setup() {
   ln -s "$PKG/home/.local/lib/anfs/tools/wim" "$HOME/.local/lib/anfs/tools/wim"
   ln -s "$PKG/home/.local/bin/wim" "$HOME/.local/bin/wim"
   WIM="$HOME/.local/bin/wim"
+  # quire, the item type wim reads (quire type show item), linked as ppm links it
+  quire_link "$_WIM_QUIRE"
   # wim calls dsm by name, as it is installed
   export PATH="$HOME/.local/bin:$PATH"
 }
 
 wim() { "$WIM" "$@"; }
+
+# quire's command and its data, from the package <dir>, into the test's HOME (rsm's helper too)
+quire_link() {
+  local q
+  q=$(cd -P "$1" && pwd -P)
+  mkdir -p "$HOME/.local/bin" "$HOME/.local/share/anfs/tools"
+  ln -sfn "$q/home/.local/bin/quire" "$HOME/.local/bin/quire"
+  ln -sfn "$q/home/.local/share/anfs/tools/quire" "$HOME/.local/share/anfs/tools/quire"
+}

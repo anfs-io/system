@@ -1,0 +1,132 @@
+#!/usr/bin/env bats
+# wim reads Quire (hearth, anfs-vpwr0): an item's kinds, workflow states and fields come from quire's
+# command (quire type show item --json), never a copy in wim's code. A stub quire with a kind and a
+# state of its own is obeyed by create, update, validate and item validate; with no quire those
+# say so (69) while list and show still run; item show's fields in wim __schema are Quire's schema.
+# Run: _ANFS_TEST_UNSET=<a harness's variable prefix> timeout 300 /opt/homebrew/bin/bats packages/wim/tests/quire.bats </dev/null
+
+load helper
+
+bats_require_minimum_version 1.5.0
+
+item() { file "docs/items/$1.md" "---\ntype: item\n$2---\n\n${3:-}"; }
+
+setup() {
+  wim_setup
+  export TZ=UTC _DSM_NOW=1797292800   # 2026-12-15 00:00 UTC
+  git init -q -b main "$HOME/docs"
+  file docs/.anfs/store.yml 'prefix: acme\nformat: "3.1"\n'
+  file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
+  item acme-k3q7-one "id: acme-k3q7\ntitle: One\nkind: plan\nstate: ready\nname: falcon\nunit_id: alpha\ncreated_at: \"2026-12-01T00:00:00+00:00\"\n" "# One\n"
+  project acme "source: {type: docs, path: ~/docs}\nprefix: acme\n"
+  cd "$HOME/docs"
+  wim unit render >/dev/null
+  git add -A && git commit -qm init
+  STUB="$BATS_TEST_TMPDIR/stub"
+}
+
+# A quire first on PATH whose item type adds the kind chore and the state doing (category active)
+stub_quire() {
+  local real
+  real=$(quire type show item --json)
+  mkdir -p "$STUB"
+  jq -c '.kinds += ["chore"] | .states += [{"name": "doing", "category": "active"}]' <<< "$real" > "$STUB/item.json"
+  printf '#!/usr/bin/env bash\n[ "$*" = "type show item --json" ] || exit 64\ncat "%s"\n' "$STUB/item.json" > "$STUB/quire"
+  chmod +x "$STUB/quire"
+  export PATH="$STUB:$PATH"
+  [ "$(command -v quire)" = "$STUB/quire" ]
+}
+
+# No quire anywhere on PATH
+no_quire() {
+  rm -f "$HOME/.local/bin/quire"
+  not command -v quire
+}
+
+@test "a stub quire's kind and state: create --kind chore, update state=doing, validate and item validate pass" {
+  run --separate-stderr wim create --kind chore "A chore"
+  [ "$status" -ne 0 ]
+  [[ "$stderr" == *"--kind: one of plan bug idea task"* ]]
+  stub_quire
+  run --separate-stderr wim create --kind chore --commit "A chore"
+  [ "$status" -eq 0 ]
+  local f
+  f=$(grep -l 'A chore' items/*.md)
+  grep -q '^kind: chore$' "$f"
+  run --separate-stderr wim update acme-k3q7 state=doing
+  [ "$status" -eq 0 ]
+  grep -q '^state: doing$' items/acme-k3q7-one.md
+  run --separate-stderr wim validate
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"is not one of"* ]]
+  run --separate-stderr wim item validate items/acme-k3q7-one.md
+  [ "$status" -eq 0 ]
+  # without the stub, the same item's state is refused: the values are the command's, not wim's
+  PATH="${PATH#"$STUB:"}" run --separate-stderr wim item validate items/acme-k3q7-one.md
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"state: doing is not one of draft ready done dropped"* ]]
+}
+
+@test "the defaults are Quire's: create with no --kind or --state takes default_kind and default_state" {
+  stub_quire
+  jq -c '.default_kind = "chore" | .default_state = "ready"' "$STUB/item.json" > "$STUB/x" && mv "$STUB/x" "$STUB/item.json"
+  run --separate-stderr wim create --commit "Defaults"
+  [ "$status" -eq 0 ]
+  local f
+  f=$(grep -l 'Defaults' items/*.md)
+  grep -q '^kind: chore$' "$f"
+  grep -q '^state: ready$' "$f"
+}
+
+@test "no quire: create, update's state, validate and item validate exit 69 saying so; list and show still run" {
+  no_quire
+  run --separate-stderr wim create "No quire"
+  [ "$status" -eq 69 ]
+  [[ "$stderr" == *"wim: quire is not installed: ppm install anfs/quire"* ]]
+  run --separate-stderr wim update acme-k3q7 state=done
+  [ "$status" -eq 69 ]
+  run --separate-stderr wim validate
+  [ "$status" -eq 69 ]
+  [[ "$stderr" == *"ppm install anfs/quire"* ]]
+  run --separate-stderr wim item validate items/acme-k3q7-one.md
+  [ "$status" -eq 69 ]
+  run --separate-stderr wim list
+  [ "$status" -eq 0 ]
+  [[ "$output" == *acme-k3q7* ]]
+  run --separate-stderr wim show acme-k3q7
+  [ "$status" -eq 0 ]
+  run --separate-stderr wim graph show --json
+  [ "$status" -eq 0 ]
+  # a change that needs no value checked runs too
+  run --separate-stderr wim update acme-k3q7 priority=1
+  [ "$status" -eq 0 ]
+}
+
+@test "wim's code holds no copy of Quire's lists (its help text aside)" {
+  local code="$PKG/home/.local/lib/anfs/tools/wim" hits
+  hits=$(grep -rnE 'plan bug idea task|draft ready done dropped|WM_(KINDS|STATES|ITEM_FIELDS)="[a-z]|type id name title kind state' \
+    "$code" "$PKG/home/.local/bin/wim" || true)
+  [ -z "$hits" ]
+}
+
+@test "wim __schema: item show's fields are Quire's item schema, its \$defs in place; no quire, the open object" {
+  run --separate-stderr wim __schema
+  [ "$status" -eq 0 ]
+  local f
+  f=$(jq -c '.methods[] | select(.name == "wim.item.show") | .result.schema.properties.fields' <<< "$output")
+  [ "$(jq -r '.title' <<< "$f")" = Item ]
+  [ "$(jq -r '.properties | keys | length' <<< "$f")" = 20 ]
+  [ "$(jq -c '.properties.blocked_by_ids["x-quire-association"]' <<< "$f")" = \
+    '{"class_name":"item","name":"blocked_by","inverse_of":"blocks"}' ]
+  # no $ref is left to resolve against rpc.discover's root, and no $defs, $schema or $id
+  [ "$(jq -r '[.. | objects | select(has("$ref"))] | length' <<< "$f")" = 0 ]
+  [ "$(jq -r 'has("$defs"), has("$schema"), has("$id")' <<< "$f")" = $'false\nfalse\nfalse' ]
+  [ "$(jq -c '.properties.external_blocked_by.items.required' <<< "$f")" = '["store_id","record_id"]' ]
+  [ "$(jq -r '.properties.id.type' <<< "$f")" = string ]
+  no_quire
+  run --separate-stderr wim __schema
+  [ "$status" -eq 0 ]
+  [[ "$stderr" == *"wim: __schema: item show's fields: its schema (_wim_item_schema) failed"* ]]
+  [ "$(jq -c '.methods[] | select(.name == "wim.item.show") | .result.schema.properties.fields' <<< "$output")" = \
+    '{"type":"object","additionalProperties":true}' ]
+}

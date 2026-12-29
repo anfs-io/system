@@ -4,10 +4,13 @@ description: "wim, the work item manager: a space's items, units, their graph an
 categories: [ai]
 # anfs: its libraries; dsm: the docs stores wim's records are kept in (wim calls dsm's commands:
 # dsm record list, show, create, update, commit, resolve; dsm git branch list; dsm store show),
-# never its library
+# never its library; quire: what an item means, its kinds, workflow states and fields (wim calls
+# quire type show item --json, never its files: every tool that keeps a kind reads Quire for it;
+# dsm, the store engine, never does)
 depends:
   - core
   - dsm
+  - quire
 # ~/.local/lib/anfs/tools/wim is one link: wim's own library (wim.sh, items.sh, write.sh, graph.sh, lint.sh)
 links: [.local/lib/anfs/tools/wim/]
 # rpc: true lets anfs rpc run wim; which commands are reads is their verbs' (lib/anfs/verbs)

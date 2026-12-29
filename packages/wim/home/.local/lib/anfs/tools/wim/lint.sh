@@ -258,6 +258,7 @@ _wim_lint_git() {
 _wim_lint() {
   local id u rel v a
   LINT=()
+  _wim_quire
   _wim_load text
   _wim_store
   # units: their own rules, the generated list
@@ -432,6 +433,7 @@ _wim_lint_records() {
   done
   local -a rels=()
   if [[ "$noun" == item ]]; then
+    (( ${#ITEMS[@]} == 0 )) || _wim_quire
     for ref in "${ITEMS[@]}"; do _wim_lint_item "$ref"; rels+=("${I_FILE[$ref]}"); done
   else
     for ref in "${UNITS[@]}"; do _wim_lint_unit "$ref"; rels+=("${U_FILE[$ref]}"); done

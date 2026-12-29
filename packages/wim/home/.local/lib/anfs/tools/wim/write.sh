@@ -286,6 +286,7 @@ _wim_cmd_update() {
     [[ -z "${seen[$f]:-}" ]] || cli_field_err "$f" invalid "$f: given twice"
     seen[$f]=1
     if [[ "$f" == state ]]; then
+      _wim_quire
       _wim_in "$v" "$WM_STATES" || cli_field_err state invalid "a state is one of: $WM_STATES"
     else
       _wim_set_value "$f" "$v"; v="$REPLY"
@@ -606,7 +607,8 @@ _wim_cmd_verify() {
 
 # wim create <title...>: a new item (dsm record create: its id, its word, generated:)
 _wim_cmd_create() {
-  local title="$*" kind="${CLI_OPT[kind]:-idea}" state="${CLI_OPT[state]:-draft}" unit="${CLI_OPT[unit]:-}"
+  _wim_quire
+  local title="$*" kind="${CLI_OPT[kind]:-$WM_KIND_DEFAULT}" state="${CLI_OPT[state]:-$WM_STATE_DEFAULT}" unit="${CLI_OPT[unit]:-}"
   local by="${CLI_OPT[blocked-by]:-}" needs="${CLI_OPT[needs]:-}" body now a text="" aliases="" commit=false json id file url
   local -a fkeys=() fvals=()
   [[ -n "${title//[[:space:]]/}" ]] || cli_field_err title required "an item needs a title"
