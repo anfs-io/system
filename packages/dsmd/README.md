@@ -35,10 +35,13 @@ reads run the tools, and `stm install bus` still installs.
 `io.anfs.dsmd` (launchd, macOS: KeepAlive, ThrottleInterval 10; its log
 `~/.local/state/anfs/tools/dsmd/dsmd.log`) or `dsmd.service` (a systemd user unit, Linux:
 Restart=on-failure, RestartSec=5; the journal), written by `lib/anfs/service.sh`, running
-`<dsmd> --socket <path>`. The path is the paths register's `socket` activity
-(`anfs path show socket dsmd.sock`): `$XDG_RUNTIME_DIR/anfs/sockets/dsmd.sock` on Linux, the state
-base's `~/.local/state/anfs/sockets/dsmd.sock` on macOS (it has no runtime directory). dsmd makes
-the socket (0600) and its directory (0700) itself.
+`<dsmd> serve --socket <path>` (runtime's `dsmd serve`, which reads the scope from machine.yml
+itself). The path is the paths register's `socket` activity (`anfs path show socket
+dsmd.sock`): `$XDG_RUNTIME_DIR/anfs/sockets/dsmd.sock` on Linux, the state base's
+`~/.local/state/anfs/sockets/dsmd.sock` on macOS (it has no runtime directory). dsmd makes the
+socket (0600) and its directory (0700) itself. `dsmd call` needs the same path given
+(`dsmd call --socket "$(anfs path show socket dsmd.sock)" <method>`): its own default is not
+the register's.
 
 ## The scope
 

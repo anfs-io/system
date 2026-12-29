@@ -13,7 +13,7 @@
 #   anfs_dsmd_scope   machine.yml's dsmd.scope into REPLY (host, organisation or space; organisation
 #                     when unset); 1 when it is another value, REPLY then organisation (what dsmd
 #                     reads it as) and DSMD_SCOPE_ERR the value
-#   anfs_dsmd_unit    write its service for the program: <dsmd> --socket <ANFS_DSMD_SOCKET>;
+#   anfs_dsmd_unit    write its service for the program: <dsmd> serve --socket <ANFS_DSMD_SOCKET>;
 #                     1 when there is no program
 #
 # dsmd makes its socket (mode 0600) and the socket's directory (0700: on Linux the runtime
@@ -62,5 +62,5 @@ anfs_dsmd_scope() {
 
 anfs_dsmd_unit() {
   anfs_dsmd_bin || return 1
-  anfs_service_write ANFS_DSMD_SVC "$REPLY" --socket "$ANFS_DSMD_SOCKET"
+  anfs_service_write ANFS_DSMD_SVC "$REPLY" serve --socket "$ANFS_DSMD_SOCKET"
 }

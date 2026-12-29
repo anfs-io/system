@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # anfs/dsmd's hooks (install.sh, anfs-klmu0) and its row of anfs bus status: install_check says the
 # program, the service's file, how it is loaded and the scope; post_install writes the service for
-# ANFS_DSMD_BIN, `<dsmd> --socket <the register's socket>`, and loads it; with no program it writes
+# ANFS_DSMD_BIN, `<dsmd> serve --socket <the register's socket>`, and loads it; with no program it writes
 # none and succeeds, saying so; post_remove unloads and deletes it, its state, cache and socket; a
 # reinstall only writes it again; machine.yml's dsmd.scope. A temp HOME with its XDG homes inside;
 # launchctl and systemctl are stubs, found first on PATH (never this machine's services).
@@ -74,14 +74,14 @@ called() { [ -f "$STUB/svc.log" ] && grep -q -- "$1" "$STUB/svc.log"; }
   ANFS_DSMD_BIN="$T/dsmd" run hook install_check </dev/null
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "dsmd: $T/dsmd (source)" ]
-  [ "${lines[1]}" = "its service ~/Library/LaunchAgents/io.anfs.dsmd.plist: --socket ~/.local/state/anfs/sockets/dsmd.sock" ]
+  [ "${lines[1]}" = "its service ~/Library/LaunchAgents/io.anfs.dsmd.plist: serve --socket ~/.local/state/anfs/sockets/dsmd.sock" ]
   [ "${lines[2]}" = "loaded: launchctl bootstrap gui/$(id -u) (io.anfs.dsmd, KeepAlive)" ]
   [ "${lines[3]}" = "reads see the stores of: organisation (machine.yml's dsmd.scope)" ]
   [ "${#lines[@]}" -eq 4 ]
   [ ! -e "$PLIST" ] && not called launchctl
   # Linux: the unit, systemctl, the runtime directory's socket
   XDG_RUNTIME_DIR="$T/run" _ANFS_SERVICE_OS=linux ANFS_DSMD_BIN="$T/dsmd" run hook install_check </dev/null
-  [ "${lines[1]}" = "its service ~/.config/systemd/user/dsmd.service: --socket $T/run/anfs/sockets/dsmd.sock" ]
+  [ "${lines[1]}" = "its service ~/.config/systemd/user/dsmd.service: serve --socket $T/run/anfs/sockets/dsmd.sock" ]
   [ "${lines[2]}" = "loaded: systemctl --user enable dsmd.service and restart it (Restart=on-failure)" ]
   # no program: no service
   run hook install_check </dev/null
@@ -96,8 +96,8 @@ called() { [ -f "$STUB/svc.log" ] && grep -q -- "$1" "$STUB/svc.log"; }
   [ "$status" -eq 0 ]
   [[ "$output" == *"message: dsmd answers the store engine's reads on ~/.local/state/anfs/sockets/dsmd.sock (source); reads see the stores of: organisation"* ]] || { echo "$output"; false; }
   [ -f "$PLIST" ]
-  [ "$(grep -A4 ProgramArguments "$PLIST" | grep -o '<string>[^<]*</string>' | tr '\n' ' ')" = \
-    "<string>$T/dsmd</string> <string>--socket</string> <string>$HOME/.local/state/anfs/sockets/dsmd.sock</string> " ]
+  [ "$(grep -A5 ProgramArguments "$PLIST" | grep -o '<string>[^<]*</string>' | tr '\n' ' ')" = \
+    "<string>$T/dsmd</string> <string>serve</string> <string>--socket</string> <string>$HOME/.local/state/anfs/sockets/dsmd.sock</string> " ]
   grep -q '<key>KeepAlive</key><true/>' "$PLIST"
   grep -q '<key>ThrottleInterval</key><integer>10</integer>' "$PLIST"
   grep -q "<string>$STATE/dsmd.log</string>" "$PLIST"
@@ -125,7 +125,7 @@ called() { [ -f "$STUB/svc.log" ] && grep -q -- "$1" "$STUB/svc.log"; }
   run hook post_install </dev/null
   [ "$status" -eq 0 ]
   [ -f "$UNIT" ]
-  grep -qx "ExecStart=$T/dsmd --socket $T/run/anfs/sockets/dsmd.sock" "$UNIT"
+  grep -qx "ExecStart=$T/dsmd serve --socket $T/run/anfs/sockets/dsmd.sock" "$UNIT"
   grep -qx 'Restart=on-failure' "$UNIT" && grep -qx 'RestartSec=5' "$UNIT"
   called "systemctl --user enable dsmd.service" || called "systemctl enable dsmd.service"
   called "restart dsmd.service"
@@ -163,6 +163,20 @@ called() { [ -f "$STUB/svc.log" ] && grep -q -- "$1" "$STUB/svc.log"; }
   ANFS_DSMD_BIN="$T/dsmd" run --separate-stderr hook post_install </dev/null
   [ "$status" -eq 0 ]
   [[ "$stderr" == *"dsmd.scope is 'world'"* ]] || { echo "$stderr"; false; }
+}
+
+@test "dsm's served_by: the methods dsmd answers are dsm's own reads, each in its schema; the stores' reads say x-anfs-cache" {
+  local dsm="$KERNEL/packages/dsm"
+  [ "$(yq -r '.meta.served_by | keys | join(" ")' "$dsm/package.yml")" = dsmd ]
+  want=$(yq -o json -I0 '.meta.served_by.dsmd.methods | sort' "$dsm/package.yml")
+  [ "$want" = '["dsm.question.list","dsm.record.list","dsm.record.resolve","dsm.record.show","dsm.store.list","dsm.store.show"]' ]
+  schema=$("$dsm/home/.local/bin/dsm" __schema </dev/null)
+  # each a method of dsm's, a read (anfsd forwards only what its grant lets a read run)
+  [ "$(jq -c --argjson w "$want" '[.methods[] | select(.name as $n | $w | index($n)) | [.name, .["x-anfs-grant"]]] | sort' <<< "$schema")" = \
+    '[["dsm.question.list","read"],["dsm.record.list","read"],["dsm.record.resolve","read"],["dsm.record.show","read"],["dsm.store.list","read"],["dsm.store.show","read"]]' ]
+  # the reads of a store's records kept by its version (cli_cmd --cache store)
+  [ "$(jq -c '[.methods[] | select(.["x-anfs-cache"] == "store") | .name] | sort' <<< "$schema")" = \
+    '["dsm.count","dsm.question.list","dsm.record.list","dsm.record.resolve","dsm.record.show"]' ]
 }
 
 # anfs bus status, its dsmd row (anfs/anfsd's anfs-bus, which names the service install.sh writes):

@@ -6,7 +6,7 @@
 # neither (no release yet, nothing built) it writes no service and says so: the reads run the
 # tools, as without dsmd, and `stm install bus` still installs. Then its state directory (0700),
 # the service (io.anfs.dsmd, dsmd.service: launchd KeepAlive and ThrottleInterval 10; systemd
-# Restart=on-failure, RestartSec=5) running `<dsmd> --socket <the register's socket dsmd.sock>`,
+# Restart=on-failure, RestartSec=5) running `<dsmd> serve --socket <the register's socket dsmd.sock>`,
 # loaded (a running one restarted). post_remove unloads and deletes the service, its state, its
 # cache, the socket and the release's link; a reinstall (ppm install -r) only writes it again.
 # install_check says, for ppm install -n, the program, the service's file, how it is loaded and
@@ -74,7 +74,7 @@ install_check() {
   if [[ "$(anfs_service_os)" == macos ]]; then how="launchctl bootstrap gui/$(id -u) (io.anfs.dsmd, KeepAlive)"
   else how="systemctl --user enable dsmd.service and restart it (Restart=on-failure)"
   fi
-  echo "its service $(anfs_display "$unit"): --socket $(anfs_display "$ANFS_DSMD_SOCKET")"
+  echo "its service $(anfs_display "$unit"): serve --socket $(anfs_display "$ANFS_DSMD_SOCKET")"
   echo "loaded: $how"
   _dsmd_scope_said
   echo "$REPLY"
