@@ -2,12 +2,14 @@ version: 0.52.0
 author: rjayroach
 description: "fleet: a fleet's nodes, and this machine's place in its organisation's fleet"
 categories: [utils]
-# fleet (anfs-k61py, task 5; anfs-e1qgw): a fleet is the fleet nodes one organisation holds, its
-# nodes a kind in the organisation's sources (nodes/<node>/node.yml and the node's adopted
-# machine.yml); `fleet join` links ~/.config/anfs/machine.yml to its node's entry. Core's
-# libraries only (cli, table, detail, config, commit, platform, sources, resolve), with git, yq
-# and curl (whether a source is public: GitHub's API), base software. In kernel until the repos
-# are split; then the fleet's own repo.
+# fleet (anfs-k61py, task 5; anfs-gu7u9): a fleet is the fleet nodes one organisation holds, kept
+# in a repository of its operations space (fleet/fleet.yml, fleet/nodes/<node>/node.yml and the
+# node's adopted machine.yml: instances, a state kind, no catalog kind); `fleet join` links
+# ~/.config/anfs/machine.yml to its node's entry. Core's libraries only (cli, table, detail,
+# config, commit, platform, sources, repo), with git, yq and curl (whether a repository is public:
+# GitHub's API), base software; the spaces' repositories from wsm when it is installed (fleet's
+# layer may not depend on wsm's: .calls-allow, anfs-1jel4). In kernel until the repos are split;
+# then the fleet's own repo.
 depends:
   - core
 # The fleet door from another one (anfs-k61py; anfs-mku3m's names): the anfs-fleet formula, its setup file in
@@ -21,10 +23,11 @@ meta:
   # keeps: what only it reads and writes (core AGENTS.md, "One tool keeps each kind")
   keeps: {state: [fleet]}
   rpc: true
-  # The kind fleet owns (the kinds register, core's lib/anfs/kinds; anfs-e1qgw):
-  # nodes/<node>/node.yml in any source of the organisation, a node in one source only
+  # Its nodes: instances in a space's repository (fleet/nodes/<node>/), so no catalog kind of the
+  # sources' (anfs-gu7u9 Q2): a state kind of the register, the noun its commands name (fleet node
+  # list|show|validate; cxm's contexts are the same shape)
   kinds:
-    - {name: nodes, noun: node, summary: "Nodes: a fleet's machines, in its organisation's sources"}
+    - {name: nodes, class: state, noun: node, summary: "Nodes: a fleet's machines, in its operations space's repository"}
   # The fleet's collection in the dashboard (anfs/ui, anfs-0ha10): its section of the menu, its
   # members every installed package of these layers, and its overview's tiles, each a read of the
   # toolkit API (`anfs ui collection list` lists them)

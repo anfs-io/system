@@ -6,12 +6,12 @@ require "plugin_helper"
 # fleet, its nodes, Open on your phone) and a node's entry. Run with a ui's bundle:
 # containers/ui/bin/plugin-test packages/fleet/ui.
 class FleetPluginCase < PluginTest
-  FLEET = { "fleet" => "acme", "node" => "box", "nodes" => 2, "source" => "acme/fleet",
-            "origin" => "git@github.com:acme/fleet", "path" => "/src/acme/fleet" }.freeze
+  FLEET = { "fleet" => "acme", "node" => "box", "nodes" => 2, "source" => "acme/operations/ops",
+            "origin" => "git@github.com:acme/operations", "path" => "/spaces/acme/operations/ops" }.freeze
   NODES = [{ "node" => "box", "os" => "macos", "arch" => "arm64", "host" => "box", "joined" => "2026-12-01",
-             "source" => "acme/fleet", "this" => true },
+             "source" => "acme/operations/ops", "this" => true },
            { "node" => "zz-node", "os" => "linux", "arch" => "arm64", "host" => "zz-node", "joined" => "2026-12-02",
-             "source" => "acme/fleet", "this" => false }].freeze
+             "source" => "acme/operations/ops", "this" => false }].freeze
   NOT_JOINED = { "exit" => 1, "error" => "next: fleet join <organization>" }.freeze
 
   def answers(joined: true)

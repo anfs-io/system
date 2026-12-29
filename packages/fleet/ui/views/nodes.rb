@@ -9,7 +9,7 @@ module Views
       include Sortable
 
       COLUMNS = { "Node" => "node", "OS" => "os", "Arch" => "arch", "Host" => "host", "Since" => "joined",
-                  "Source" => "source" }.freeze
+                  "Repository" => "source" }.freeze
 
       def self.path(node = nil) = Anfs.place(nil, node ? "/nodes/#{node}" : "/nodes")
 
@@ -67,11 +67,12 @@ module Views
       end
     end
 
-    # This machine's fleet (fleet show): its organisation, the node it is, how many nodes, the source
-    # holding this node's entry; when it is in none, fleet's message and how to join one
+    # This machine's fleet (fleet show): its organisation, the node it is, how many nodes, the
+    # repository holding this node's entry (its operations space's); when it is in none, fleet's
+    # message and how to join one
     class FleetCard < Phlex::HTML
-      FIELDS = { "fleet" => "Fleet", "node" => "This node", "nodes" => "Nodes", "source" => "Source",
-                 "origin" => "Repository", "path" => "Clone" }.freeze
+      FIELDS = { "fleet" => "Fleet", "node" => "This node", "nodes" => "Nodes", "source" => "Repository",
+                 "origin" => "Origin", "path" => "Clone" }.freeze
 
       def initialize(result:) = @result = result
 
@@ -112,8 +113,8 @@ module Views
 
     # One node's entry (fleet node show): its facts, its organisations, where the entry is
     class Node < Phlex::HTML
-      FIELDS = { "host" => "Host", "os" => "OS", "arch" => "Arch", "joined" => "Joined", "source" => "Source",
-                 "path" => "Entry" }.freeze
+      FIELDS = { "host" => "Host", "os" => "OS", "arch" => "Arch", "joined" => "Joined",
+                 "source" => "Repository", "path" => "Entry" }.freeze
 
       def initialize(name:, result:)
         @name = name

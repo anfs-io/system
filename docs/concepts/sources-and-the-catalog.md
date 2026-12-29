@@ -118,7 +118,7 @@ their addresses (`acme/<name>`), since an address never names a source.
 name: acme
 sources:
   anfs:    {origin: .anfs}           # public: packages, spaces
-  private: {origin: .anfs-private}   # private: a fleet's nodes, or anything else
+  private: {origin: .anfs-private}   # private: what only some may read
 ```
 
 - A machine that may read it has both clones (`sources/acme/anfs`, `sources/acme/private`). One
@@ -126,7 +126,7 @@ sources:
 - When the private repository's name must stay private too, leave it out of the public
   `organization.yml` and add it on each machine that may read it: `anfs source create acme/private
   .anfs-private` writes this machine's `machine.yml` only.
-- Any kind may live there: packages, spaces, containers, a fleet's nodes, a person's own config.
+- Any kind may live there: packages, spaces, containers, a person's own config.
   A name two of an organisation's sources both define is refused, with a warning naming both.
 - To move resources from one to the other, use their tool's `move` where it has one (`ppm move`,
   `wsm move`): their history moves with them.

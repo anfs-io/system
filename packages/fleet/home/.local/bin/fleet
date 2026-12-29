@@ -1,20 +1,24 @@
 #!/usr/bin/env bash
 # fleet — a fleet's nodes, and this machine's place in its organisation's fleet (anfs-k61py,
-# task 5; anfs-e1qgw: the fleet in the organisation's sources)
+# task 5; anfs-gu7u9: the fleet in an operations space's repository, under anfs-mh1cm's rule)
 #
-# A fleet is the fleet nodes one organisation holds; a machine is in one fleet. Its nodes are a
-# kind, nodes, in the organisation's sources (core's: lib/anfs/sources.sh, the clones under
-# ~/.local/share/anfs/sources/<org>/<label>), any of them:
+# A fleet is the fleet nodes one organisation holds; a machine is in one fleet. The fleet is
+# instances, so it lives in a repository of one of the organisation's spaces (its operations space,
+# <org>/operations, unless --repository or ANFS_FLEET_REPOSITORY names another), found through wsm
+# (`wsm repo list --json`: each installed repository's space and directory):
 #
-#   nodes/<node>/node.yml      a node's entry: its facts (host, os, arch, joined). References only
-#   nodes/<node>/machine.yml   its machine.yml, anfs's format, adopted at join and linked back
+#   fleet/fleet.yml                  the fleet: its tailnet, the bus hub, defaults for its nodes, a
+#                                    small hand-written block of tailnet rules (read and validated;
+#                                    nothing is derived from it yet)
+#   fleet/nodes/<node>/node.yml      a node's entry: its facts (host, os, arch, joined). References only
+#   fleet/nodes/<node>/machine.yml   its machine.yml, anfs's format, adopted at join and linked back
 #
-# `fleet join` writes the node's entry into one source (the organisation's default source, anfs,
-# unless --source or ANFS_FLEET_SOURCE names another), moves ~/.config/anfs/machine.yml into it and
-# links it back: anfs's own commands (anfs organization, anfs source) then write the entry, since
-# they write that file in place. The link is the membership: no other record of it. The clones
-# are core's: anfs source pull pulls them, anfs source push pushes them. Core names no fleet;
-# fleet uses core's libraries only.
+# `fleet join` writes the node's entry, moves ~/.config/anfs/machine.yml into it and links it back:
+# anfs's own commands (anfs organization, anfs source) then write the entry, since they write that
+# file in place. The link is the membership: no other record of it. wsm clones the repository and
+# never pulls it: `fleet pull` does; pushing it is the person's (wsm repo push). Core names no
+# fleet; fleet uses core's libraries, and asks wsm for the spaces' repositories, when it is
+# installed (fleet's layer may not depend on wsm's: .calls-allow, anfs-1jel4).
 set -euo pipefail
 # lib/anfs: ANFS_LIB when set, else the installed anfs's: <prefix>/lib/anfs beside the anfs on PATH,
 # <prefix>/bin/anfs, its links followed until one has it (core AGENTS.md, "Where the library is")
@@ -28,7 +32,7 @@ fi
 # A job's copy of this tool runs instead when ANFS_JOB names one (lib/anfs/job.sh)
 [ -z "${ANFS_JOB:-}" ] || [ ! -f "$_anfs_lib/job.sh" ] || . "$_anfs_lib/job.sh"
 
-if [[ ! -f "$_anfs_lib/table.sh" || ! -f "$_anfs_lib/resolve.sh" ]]; then
+if [[ ! -f "$_anfs_lib/table.sh" || ! -f "$_anfs_lib/repo.sh" ]]; then
   echo "fleet: ${_anfs_lib:-the anfs library} is missing or out of date: install or upgrade anfs, or set ANFS_LIB" >&2
   exit 69
 fi
@@ -38,8 +42,8 @@ source "$_anfs_lib/bash.sh"
 # shellcheck source=/dev/null
 source "$_anfs_lib/paths.sh"
 # Messages and the log, the command line, lists, the config group, the platform, the
-# organisations and their sources, the lookup across them
-for _lib in log.sh cli.sh table.sh config.sh platform.sh sources.sh resolve.sh; do
+# organisations (sources.sh, with repo.sh: a clone's state and its pull)
+for _lib in log.sh cli.sh table.sh config.sh platform.sh sources.sh; do
   # shellcheck source=/dev/null
   source "$_ANFS_LIB_DIR/$_lib"
 done
@@ -52,50 +56,77 @@ anfs_tool_paths fleet
 
 CLI_TOOL=fleet
 CLI_DESCRIPTION="the fleet tool: a fleet's nodes, and this machine's place in its fleet"
-CLI_COMMON="join show node config"
+CLI_COMMON="join show node pull"
 
 cli_cmd join "Join this machine to its organisation's fleet, adopting its machine.yml
 
-Write the node's entry, nodes/<node>/node.yml (its host name, OS,
-architecture and the day it joined), into one of the organisation's
-sources, move ~/.config/anfs/machine.yml into it as nodes/<node>/machine.yml
-and link it back. The source: the one that has the node's entry already,
-else --source, else ANFS_FLEET_SOURCE, else the organisation's default source
-(anfs). The organisation must be on this machine (anfs organization create)
-and the source cloned. A source whose repository is public is said, and
-asked first (-y). <node> defaults to the short host name. An entry already
-there wins: a local machine.yml that differs is kept as
-machine.yml.before-fleet (asked first; -y). A node in two of the
-organisation's sources is refused. Never pushes (anfs source push)." \
+Write the node's entry, fleet/nodes/<node>/node.yml (its host name, OS,
+architecture and the day it joined), into the fleet's repository, move
+~/.config/anfs/machine.yml into it as fleet/nodes/<node>/machine.yml and
+link it back. The repository: the one that has the node's entry already,
+else --repository, else ANFS_FLEET_REPOSITORY, else the organisation's
+operations space's (<organization>/operations): a space of the
+organisation, or one repository of it (wsm repo list), installed on this
+machine (wsm install). A repository that is public is said, and asked
+first (-y). <node> defaults to this host's name on the bus (ANFS_HOST,
+else the short host name). An entry already there wins: a local
+machine.yml that differs is kept as machine.yml.before-fleet (asked
+first; -y). A node in two repositories is refused. Never pushes." \
   --arg "organization: The fleet's organisation, or <organization>/<node> to name this node" \
-  --opt "--source LABEL: The organisation's source to write the entry into (default: ANFS_FLEET_SOURCE, else anfs)" \
+  --opt "--repository ID: The space or repository to write the entry into (default: ANFS_FLEET_REPOSITORY, else <organization>/operations)" \
   --opt "-n --dry-run: Say what would be done" \
   --opt "-y --yes: Write into a public repository, and keep a differing machine.yml aside, without asking" \
   --writes-source \
-  --example "fleet join acme  # this machine, by its host name, into acme's default source" \
-  --example "fleet join acme/roberts-mbp --commit" \
-  --example "fleet join acme --source private  # into acme's source private" --changes
+  --example "fleet join acme  # this machine, by its name, into acme/operations's repository" \
+  --example "fleet join acme/mbp2 --commit" \
+  --example "fleet join acme --repository acme/technical/infra" --changes
 cli_cmd leave "Take this machine out of its fleet: machine.yml a file again
 
 The link ~/.config/anfs/machine.yml becomes a copy of the node's
 machine.yml (its entry gone: the machine.yml.before-fleet join kept,
-else no organisations). The node's entry stays in its source: removing
-it is a change to that repository." \
+else no organisations). The node's entry stays in the fleet's
+repository: removing it is a change to that repository." \
   --opt "-n --dry-run: Say what would be done" \
   --example "fleet leave" --changes
-cli_cmd show "A fleet: its organisation, the source of this node's entry, this node" --arg "[organization]" \
+cli_cmd show "A fleet: its organisation, repository, tailnet and hub, this node" --arg "[organization]" \
   --example "fleet show  # this machine's fleet" --example "fleet show acme" \
-  --detail "fleet:Name source origin path node:This_node nodes#"
-cli_cmd path "The clone holding this node's entry" --result text --example 'fleet path'
+  --detail "fleet:Name source:Repository origin path tailnet hub node:This_node nodes#"
+cli_cmd path "The clone of the fleet's repository holding this node's entry" --result text --example 'fleet path'
 cli_cmd cd "Go to the clone holding this node's entry" --example "fleet cd"
-cli_group node "The fleet's nodes: their entries in the organisation's sources"
-cli_cmd "node list" "A fleet's nodes: NODE OS ARCH HOST SINCE SOURCE" --arg "[organization]" \
+cli_cmd pull "Bring the fleet's repository up to its upstream
+
+Fetch the fleet's repositories (the operations space's, and any other of
+the organisation's that holds fleet/) and bring each up to its upstream,
+never dropping a commit: fast-forwarded, or commits of this machine's
+rebased onto it when that applies cleanly, else left as they are and
+named. One with uncommitted changes is refused. wsm clones a space's
+repositories and never pulls them; this does, for the fleet's." \
+  --arg "[organization]" \
+  --opt "-n --dry-run: Print the plan: each repository and where it stands; fetch nothing" \
+  --example "fleet pull  # this machine's fleet" --example "fleet pull acme -n" --changes
+# A list's and a show's repository is the JSON key source (the repository's wsm id): the key the
+# ui's typed reads know, renamed with the SDK's next rebuild (anfs-gu7u9's follow-up)
+cli_group node "The fleet's nodes: their entries in the fleet's repository"
+cli_cmd "node list" "A fleet's nodes: NODE OS ARCH HOST SINCE REPOSITORY" --arg "[organization]" \
   --example "fleet node ls" --example "fleet node ls acme --os=linux" \
-  --table "NODE:node OS:os ARCH:arch HOST:host SINCE:joined SOURCE:source :this? :path"
+  --table "NODE:node OS:os ARCH:arch HOST:host SINCE:joined REPOSITORY:source :this? :path"
 cli_cmd "node show" "One node's entry: its facts and its organisations" --arg "[node]" \
-  --example "fleet node show  # this node" --example "fleet node show roberts-mbp" \
-  --example "fleet node show acme/roberts-mbp" \
-  --detail "node:Name host os:OS arch joined source this?:This_node organizations[] path"
+  --example "fleet node show  # this node" --example "fleet node show mbp2" \
+  --example "fleet node show acme/mbp2" \
+  --detail "node:Name host os:OS arch joined source:Repository this?:This_node organizations[] path"
+# node validate: the validate group's (cli_standard); its rules are cli_validate_node's, a fleet's
+# fleet.yml with its nodes (nodes a state kind of the register: no validate derived for one)
+CLI_VALIDATE_KINDS=node
+CLI_VALIDATE_ARG[node]="[organization...]"
+CLI_VALIDATE_HELP[node]="A fleet's entries and its fleet.yml against their rules
+
+Each organisation named, or this machine's fleet (none joined: every
+organisation on this machine whose spaces' repositories hold fleet/).
+Each node's node.yml and machine.yml (a map, its facts, one entry a
+node), and fleet.yml (tailnet, hub, defaults, rules; none is no error).
+Static: no network, secrets or running services."
+CLI_VALIDATE_EXAMPLES[node]="fleet node validate  # this machine's fleet
+fleet node validate acme --json"
 anfs_config_declare
 cli_standard
 
@@ -103,48 +134,139 @@ cli_help_epilogue() {
   echo "One fleet a machine: its membership is the link ~/.config/anfs/machine.yml."
 }
 
-# --- the fleet: where it is, whether this machine is in it -------------------------------------
+# --- the fleet's repositories, through wsm ------------------------------------------------------
 
-FLEET_HEAD_NODE="# A node's entry (fleet join, anfs-e1qgw). References only: never a secret."
+FLEET_HEAD_NODE="# A node's entry (fleet join, anfs-gu7u9). References only: never a secret."
 FLEET_ID_RE='^[a-z0-9][a-z0-9-]*$'
+FLEET_REPO_RE='^[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)+$'
+# fleet.yml's keys (anfs-gu7u9, Spec 1): the tailnet's (its name, its deployment target), the bus hub (a
+# node), defaults for the nodes, the hand-written block of tailnet rules
+FLEET_YML_KEYS=" tailnet hub defaults rules "
+FLEET_TAILNET_KEYS=" name target "
+# node.yml's keys: written now, and those the design names for later (Spec 3)
+FLEET_NODE_KEYS=" host os arch joined operator tailnet identities secrets bus stacks "
 
 # A directory's canonical path, into REPLY
 _fleet_canon() { REPLY=$(cd -P -- "$1" 2>/dev/null && pwd -P) || return 1; }
 
-# Whether this machine is in a fleet: machine.yml a link to
-# <sources>/<org>/<label>/nodes/<node>/machine.yml. Sets FLEET_ORG, _FLEET_LABEL, FLEET_NODE,
-# FLEET_DIR (the source's clone); 1 when it is not (FLEET_LINK: where the link leads, when it
-# is one into somewhere else)
+# wsm, or an error saying how to have it
+_fleet_wsm_need() {
+  command -v wsm >/dev/null 2>&1 ||
+    anfs_die_next "ppm install anfs/wsm" "wsm is not installed: a fleet is kept in a space's repository"
+}
+
+# The repositories wsm lists, as "<repository> <space> <dir> <url> <status>" lines, ANFS_US
+# between them (dir and url empty when it has none); [--space SPEC] the organisation's, else the current directory's
+# space's
+_fleet_wsm_rows() {
+  local out
+  out=$(wsm repo list --json --columns=repository,space,dir,url,status "$@" </dev/null 2>/dev/null) ||
+    anfs_die_next "wsm repo list" "wsm repo list failed: the fleet's repository is not known"
+  US="$ANFS_US" yq -p json -r '.[] | [.repository, .space, (.dir // ""), (.url // ""), (.status // "")] | join(strenv(US))' <<< "$out" 2>/dev/null || true
+}
+
+# The organisation <org>'s repositories (its spaces' and those below them), once per process each:
+# FR_IDS (wsm's order), FR_SPACE[<id>], FR_DIR[<id>] (empty: not installed here), FR_URL[<id>]
+declare -gA FR_SPACE=() FR_DIR=() FR_URL=()
+FR_IDS=() _FR_ORG=""
+_fleet_repos() {
+  local org="$1" id space dir url status
+  [[ "$_FR_ORG" != "$org" ]] || return 0
+  _fleet_wsm_need
+  FR_IDS=() FR_SPACE=() FR_DIR=() FR_URL=() _FR_ORG="$org"
+  while IFS="$ANFS_US" read -r id space dir url status; do
+    [[ -n "$id" && ( "$space" == "$org" || "$space" == "$org"/* ) ]] || continue
+    [[ -z "$dir" || -d "$dir" ]] || dir=""
+    [[ "$status" != "not installed" ]] || dir=""
+    FR_IDS+=("$id") FR_SPACE[$id]="$space" FR_DIR[$id]="$dir" FR_URL[$id]="$url"
+  done < <(_fleet_wsm_rows --space "$org")
+}
+
+# The fleet's home in <org>: the repository --repository, ANFS_FLEET_REPOSITORY or
+# <org>/operations names (a repository's id, or a space with one repository). Sets FH_ID, FH_DIR
+# (empty: not installed here), FH_SPACE, FH_WANT (what was asked for), FH_ERR (why there is none:
+# empty when there is one) and FH_NEXT
+_fleet_home() {
+  local org="$1" want id
+  local -a ids=()
+  want="${CLI_OPT[repository]:-}"
+  # the setting names one organisation's: another's fleet is in its operations space
+  [[ -n "$want" || "${ANFS_FLEET_REPOSITORY:-}" != "$org"/* ]] || want="$ANFS_FLEET_REPOSITORY"
+  [[ -n "$want" ]] || want="$org/operations"
+  FH_ID="" FH_DIR="" FH_SPACE="" FH_WANT="$want" FH_ERR="" FH_NEXT=""
+  [[ "$want" =~ $FLEET_REPO_RE ]] ||
+    anfs_fail_next 64 "fleet join -h" "'$want' is not a space's or a repository's id (<organization>/<space>[/<repository>])"
+  [[ "${want%%/*}" == "$org" ]] ||
+    anfs_fail_next 64 "fleet join -h" "'$want' is not $org's: a fleet is kept in its own organisation's repository"
+  _fleet_repos "$org"
+  if [[ -n "${FR_SPACE[$want]:-}" ]]; then
+    ids=("$want")
+  else
+    for id in "${FR_IDS[@]}"; do [[ "${FR_SPACE[$id]}" != "$want" ]] || ids+=("$id"); done
+  fi
+  case ${#ids[@]} in
+    0)
+      FH_ERR="$org has no space or repository $want on this machine"
+      if [[ "$want" == "$org/operations" ]]; then FH_NEXT="wsm create -i $want"; else FH_NEXT="wsm repo list $org/"; fi
+      return 1 ;;
+    1) ;;
+    *)
+      FH_ERR="$want has ${#ids[@]} repositories (${ids[*]}): name one"
+      FH_NEXT="fleet join $org --repository ${ids[0]}"
+      return 1 ;;
+  esac
+  FH_ID="${ids[0]}" FH_SPACE="${FR_SPACE[${ids[0]}]}" FH_DIR="${FR_DIR[${ids[0]}]}"
+  if [[ -z "$FH_DIR" ]]; then
+    FH_ERR="$FH_SPACE is not installed on this machine: the fleet's repository ($FH_ID) is not here"
+    FH_NEXT="wsm install $FH_SPACE"
+    return 1
+  fi
+}
+
+# Whether this machine is in a fleet: machine.yml a link to <dir>/fleet/nodes/<node>/machine.yml,
+# <dir> a space's repository (wsm). Sets FLEET_DIR (the clone), FLEET_NODE, FLEET_REPO (wsm's id),
+# FLEET_ORG (empty: wsm knows no repository there); 1 when it is not (FLEET_LINK: where the link
+# leads, when it is one into somewhere else)
+_FLEET_JOINED_READ=false
 _fleet_joined() {
-  local f="$_ANFS_MACHINE_FILE" t rest="" home
-  FLEET_ORG="" _FLEET_LABEL="" FLEET_NODE="" FLEET_DIR="" FLEET_LINK=""
+  local f="$_ANFS_MACHINE_FILE" t id space dir url status want
+  if $_FLEET_JOINED_READ; then [[ -n "$FLEET_NODE" ]]; return; fi
+  _FLEET_JOINED_READ=true
+  FLEET_ORG="" FLEET_REPO="" FLEET_NODE="" FLEET_DIR="" FLEET_LINK="" FLEET_URL=""
   [[ -L "$f" ]] || return 1
   t=$(readlink -- "$f")
   [[ "$t" == /* ]] || t="${f%/*}/$t"
   FLEET_LINK="$t"
-  # the sources' directory as written, and canonical (a link written either way is read)
-  for home in "$_ANFS_SOURCES_DIR" "$(cd -P -- "$_ANFS_SOURCES_DIR" 2>/dev/null && pwd -P)"; do
-    [[ -n "$home" && "$t" == "$home"/* ]] || continue
-    rest="${t#"$home"/}"
+  [[ "$t" =~ ^(.+)/fleet/nodes/([a-z0-9][a-z0-9-]*)/machine\.yml$ ]] || return 1
+  FLEET_DIR="${BASH_REMATCH[1]}" FLEET_NODE="${BASH_REMATCH[2]}"
+  # the repository it is: wsm's, asked from inside it (the current directory's space)
+  command -v wsm >/dev/null 2>&1 || return 0
+  _fleet_canon "$FLEET_DIR" || return 0
+  want="$REPLY"
+  while IFS="$ANFS_US" read -r id space dir url status; do
+    [[ -n "$dir" ]] && _fleet_canon "$dir" && [[ "$REPLY" == "$want" ]] || continue
+    FLEET_REPO="$id" FLEET_ORG="${space%%/*}" FLEET_URL="$url"
     break
-  done
-  [[ "$rest" =~ ^([A-Za-z0-9_][A-Za-z0-9._-]*)/([A-Za-z0-9_][A-Za-z0-9._-]*)/nodes/([a-z0-9][a-z0-9-]*)/machine\.yml$ ]] || return 1
-  FLEET_ORG="${BASH_REMATCH[1]}" _FLEET_LABEL="${BASH_REMATCH[2]}" FLEET_NODE="${BASH_REMATCH[3]}"
-  FLEET_DIR="$_ANFS_SOURCES_DIR/$FLEET_ORG/$_FLEET_LABEL"
+  done < <(cd -- "$FLEET_DIR" && _fleet_wsm_rows)
+  return 0
 }
 
 # The fleet this machine is in, or an error that says how to join one
 _fleet_need() {
-  _fleet_joined && return 0
+  if _fleet_joined; then
+    [[ -n "$FLEET_ORG" ]] && return 0
+    anfs_die_next "wsm repo list" "$(anfs_display "$_ANFS_MACHINE_FILE") links into $(anfs_display "$FLEET_DIR"), which is no installed space's repository"
+  fi
   [[ -z "$FLEET_LINK" ]] || anfs_die "$(anfs_display "$_ANFS_MACHINE_FILE") is a link into no fleet ($FLEET_LINK)"
   anfs_die_next "fleet join <organization>" "this machine is in no fleet"
 }
 
 # The organisation a read is about: <org> given, else this machine's fleet's; into FLEET_ORG
+# (another organisation's: FLEET_NODE, FLEET_REPO and FLEET_DIR emptied)
 _fleet_org_arg() {
   if [[ -n "${1:-}" ]]; then
     _fleet_joined || true
-    [[ "$1" == "$FLEET_ORG" ]] || FLEET_NODE="" _FLEET_LABEL="" FLEET_DIR=""
+    [[ "$1" == "$FLEET_ORG" ]] || FLEET_NODE="" FLEET_REPO="" FLEET_DIR="" FLEET_URL=""
     FLEET_ORG="$1"
   else
     _fleet_need
@@ -160,15 +282,12 @@ _fleet_org_known() {
   anfs_die_next "anfs organization create $1" "the organisation '$1' is not on this machine"
 }
 
-# The short host name as a node id, into REPLY: lower case, any other character a -
+# This host's name on the bus as a node id, into REPLY (core's: ANFS_HOST, else the short host
+# name, lower case, any other character a -)
 _fleet_node_default() {
-  local h
-  h=$(hostname -s 2>/dev/null || hostname 2>/dev/null || echo node)
-  h="${h%%.*}"
-  h="${h,,}"
-  h="${h//[!a-z0-9-]/-}"
-  h="${h##-}"
-  REPLY="${h:-node}"
+  declare -F anfs_event_host >/dev/null || source "$_ANFS_LIB_DIR/events.sh"
+  anfs_event_host
+  [[ -n "$REPLY" ]] || REPLY=node
 }
 
 # This machine's architecture: arm64 or amd64, else what uname says
@@ -177,98 +296,80 @@ _fleet_arch() {
   case "$REPLY" in aarch64|arm64) REPLY=arm64 ;; x86_64|amd64) REPLY=amd64 ;; esac
 }
 
-# --- the nodes, across the organisation's sources ----------------------------------------------
+# --- the nodes, across the organisation's repositories ------------------------------------------
 
-# Every node of <org>'s fleet: the sources of <org> holding nodes/ (resolve.sh's anfs_sources: the
-# priority order), each node.yml in them. Fills FN_IDS (each node once, the first source's
-# order), FN_SRC[<node>] (its source id), FN_DIR[<node>] (its entry), FN_DUP[<node>] (every
-# source holding it, when more than one: an error), FN_SOURCES (the sources read) and FN_UNSEEN
-# (the organisation's sources not on this machine: their nodes are not seen)
+# Every node of <org>'s fleet: each installed repository of its spaces holding fleet/, each
+# fleet/nodes/<node>/node.yml in it. Fills FN_IDS (each node once, wsm's order), FN_REPO[<node>]
+# (its repository), FN_DIR[<node>] (its entry), FN_DUP[<node>] (every repository holding it, when
+# more than one: an error), FN_REPOS (the repositories holding fleet/), FN_YML (each fleet.yml) and
+# FN_BAD (folders under fleet/nodes/ that are no node's id)
 _fleet_scan() {
-  local org="$1" i s d node
-  FN_IDS=() FN_SOURCES=() FN_UNSEEN=()
-  declare -gA FN_SRC=() FN_DIR=() FN_DUP=()
-  _ANFS_RESOLVE_MARKER=node.yml _ANFS_NAME_NEST=false anfs_sources nodes
-  for i in "${!ANFS_SRC_NAMES[@]}"; do
-    [[ "${ANFS_SRC_NAMES[$i]}" == "$org" ]] || continue
-    s="${ANFS_SRC_SOURCES[$i]}"
-    FN_SOURCES+=("$s")
-    for d in "${ANFS_SRC_KDIRS[$i]}"/*/; do
+  local org="$1" id d node
+  FN_IDS=() FN_REPOS=() FN_YML=() FN_BAD=()
+  declare -gA FN_REPO=() FN_DIR=() FN_DUP=()
+  _fleet_repos "$org"
+  for id in "${FR_IDS[@]}"; do
+    d="${FR_DIR[$id]}"
+    [[ -n "$d" && -d "$d/fleet" ]] || continue
+    FN_REPOS+=("$id")
+    [[ ! -f "$d/fleet/fleet.yml" ]] || FN_YML+=("$d/fleet/fleet.yml")
+    for d in "$d"/fleet/nodes/*/; do
       [[ -f "${d}node.yml" ]] || continue
       d="${d%/}" node="${d##*/}"
-      [[ "$node" =~ $FLEET_ID_RE ]] || continue
-      if [[ -n "${FN_SRC[$node]:-}" ]]; then
-        FN_DUP[$node]="${FN_DUP[$node]:-${FN_SRC[$node]}} $s"
+      [[ "$node" =~ $FLEET_ID_RE ]] || { FN_BAD+=("$d"); continue; }
+      if [[ -n "${FN_REPO[$node]:-}" ]]; then
+        FN_DUP[$node]="${FN_DUP[$node]:-${FN_REPO[$node]}} $id"
         continue
       fi
-      FN_SRC[$node]="$s" FN_DIR[$node]="$d"
+      FN_REPO[$node]="$id" FN_DIR[$node]="$d"
       FN_IDS+=("$node")
     done
   done
-  # the organisation's sources this machine lacks: declared, not cloned here
-  for i in "${!GITSRC_NAMES[@]}"; do
-    [[ "${GITSRC_ORGS[$i]}" == "$org" ]] || continue
-    gitsrc_dir_reply "${GITSRC_NAMES[$i]}"
-    [[ -d "$REPLY" ]] || FN_UNSEEN+=("${GITSRC_NAMES[$i]}")
-  done
 }
 
-# The sources holding node <node> twice or more, as an error naming them
+# The repositories holding node <node> twice or more, as an error naming them
 _fleet_dup_die() {
-  local srcs="${FN_DUP[$1]}"
+  local repos="${FN_DUP[$1]}"
   anfs_die_next "fleet node list $2" \
-    "node $1 is in more than one of $2's sources (${srcs// /, }): one physical machine, one entry; remove all but one"
+    "node $1 is in more than one of $2's repositories (${repos// /, }): one physical machine, one entry; remove all but one"
 }
 
-# Say, on stderr, what a partial view cannot see
+# Say, on stderr, what a partial view cannot see: the fleet's home not installed here
 _fleet_unseen_say() {
-  local org="$1" s
-  for s in "${FN_UNSEEN[@]}"; do
-    anfs_note "$s is not on this machine: the nodes in it are not seen (anfs source list)"
-  done
-  (( ${#FN_SOURCES[@]} )) || (( ${#FN_UNSEEN[@]} )) ||
-    anfs_note "none of $org's sources on this machine holds nodes/: a source this machine lacks may (a private one)"
+  local org="$1"
+  _fleet_home "$org" && return 0
+  if [[ "$FH_NEXT" == "wsm install "* ]]; then
+    anfs_note "$FH_SPACE is not installed on this machine: the nodes in its repository are not seen ($FH_NEXT)"
+  elif (( ${#FN_REPOS[@]} == 0 )); then
+    anfs_note "none of $org's repositories on this machine holds fleet/ ($FH_ERR)"
+  fi
 }
 
-# --- whether a source's repository is public ----------------------------------------------------
+# fleet.yml's value at <expr>, into REPLY ("" when none); <file>
+_fleet_yml() { REPLY=$(yq -r "$2 // \"\"" "$1" 2>/dev/null </dev/null) || REPLY=""; }
 
-# The visibility of source <id>'s repository, into REPLY: public, private (GitHub says so, or a
+# --- whether a repository is public -------------------------------------------------------------
+
+# The visibility of the repository at <url>, into REPLY: public, private (GitHub says so, or a
 # local directory) or unknown (not GitHub, GitHub unreachable, rate-limited). GitHub's API,
 # unauthenticated (ANFS_FLEET_GITHUB_API): a public repository is seen with private: false; a private
-# one is not found (404). Into FLEET_REPO: <owner>/<repo>, or the URL, for messages
+# one is not found (404). Into FLEET_PUBLIC_NAME: <owner>/<repo>, or the URL, for messages
 _fleet_visibility() {
-  local id="$1" i j url origin oorigin="" owner="" repo="" api body code
-  REPLY=unknown FLEET_REPO="$id"
-  gitsrc_collect
-  i=$(gitsrc_index "$id")
-  [[ "$i" != 9999 ]] || return 0
-  origin="${GITSRC_ORIGINS[$i]}"
-  # the clone's origin, when it has one (anfs source ssh switches it)
-  gitsrc_dir_reply "$id"
-  url=$(git -C "$REPLY" remote get-url origin 2>/dev/null) || url="${GITSRC_URLS[$i]}"
-  REPLY=unknown FLEET_REPO="$url"
-  if [[ "$origin" != *[:/]* && "$origin" != "~"* ]]; then
-    # a repository's name at the organisation's GitHub owner
-    for j in "${!GITSRC_O_NAMES[@]}"; do
-      [[ "${GITSRC_O_NAMES[$j]}" == "${GITSRC_ORGS[$i]}" ]] && oorigin="${GITSRC_O_ORIGINS[$j]}"
-    done
-    owner="$oorigin" repo="$origin"
-    # on another host than GitHub, its API is not GitHub's unless ANFS_FLEET_GITHUB_API says so
-    [[ -n "${ANFS_FLEET_GITHUB_API:-}" || "${ANFS_GITHUB:-https://github.com}" == https://github.com* ]] || return 0
-  else
-    case "$url" in
-      /*|"~"*|file://*) REPLY=private; return 0 ;;
-      https://github.com/*) repo="${url#https://github.com/}" ;;
-      git@github.com:*) repo="${url#git@github.com:}" ;;
-      ssh://git@github.com/*) repo="${url#ssh://git@github.com/}" ;;
-      *) [[ "$url" == *:* ]] || { REPLY=private; return 0; }; return 0 ;;
-    esac
-    repo="${repo%.git}" repo="${repo%/}"
-    [[ "$repo" == */* && "$repo" != */*/* ]] || return 0
-    owner="${repo%%/*}" repo="${repo#*/}"
-  fi
+  local url="$1" owner="" repo="" api body code
+  REPLY=unknown FLEET_PUBLIC_NAME="$url"
+  case "$url" in
+    "") return 0 ;;
+    /*|"~"*|file://*) REPLY=private; return 0 ;;
+    https://github.com/*) repo="${url#https://github.com/}" ;;
+    git@github.com:*) repo="${url#git@github.com:}" ;;
+    ssh://git@github.com/*) repo="${url#ssh://git@github.com/}" ;;
+    *) [[ "$url" == *:* ]] || { REPLY=private; return 0; }; return 0 ;;
+  esac
+  repo="${repo%.git}" repo="${repo%/}"
+  [[ "$repo" == */* && "$repo" != */*/* ]] || return 0
+  owner="${repo%%/*}" repo="${repo#*/}"
   [[ -n "$owner" && -n "$repo" ]] || return 0
-  FLEET_REPO="$owner/$repo"
+  FLEET_PUBLIC_NAME="$owner/$repo"
   api="${ANFS_FLEET_GITHUB_API:-https://api.github.com}"
   command -v curl >/dev/null 2>&1 || return 0
   body=$(curl -sS --max-time "${ANFS_FLEET_GITHUB_TIMEOUT:-5}" -H 'Accept: application/vnd.github+json' \
@@ -286,27 +387,27 @@ _fleet_visibility() {
   return 0
 }
 
-# Before writing into source <id>: a public repository is said and asked (-y), an unknown one too
+# Before writing into repository <id> (at <url>): a public one is said and asked (-y), an unknown one too
 _fleet_public_check() {
-  local id="$1" what
-  _fleet_visibility "$id"
+  local id="$1" url="$2" what
+  _fleet_visibility "$url"
   case "$REPLY" in
-    private) anfs_debug "$id ($FLEET_REPO) is not public"; return 0 ;;
-    public) what="$id is a public repository ($FLEET_REPO): this node's entry (its host name, OS, organisations and sources) would be readable by anyone" ;;
-    *) what="could not tell whether $id ($FLEET_REPO) is public: this node's entry (its host name, OS, organisations and sources) may be readable by anyone" ;;
+    private) anfs_debug "$id ($FLEET_PUBLIC_NAME) is not public"; return 0 ;;
+    public) what="$id is a public repository ($FLEET_PUBLIC_NAME): this node's entry (its host name, OS, organisations and sources) would be readable by anyone" ;;
+    *) what="could not tell whether $id ($FLEET_PUBLIC_NAME) is public: this node's entry (its host name, OS, organisations and sources) may be readable by anyone" ;;
   esac
   if ${CLI_OPT[yes]:-false}; then
     anfs_warn "$what"
     return 0
   fi
-  anfs_confirm "$what (--source names another; -y writes it)" "Write the entry into $id?"
+  anfs_confirm "$what (--repository names another; -y writes it)" "Write the entry into $id?"
 }
 
 # --- join, leave --------------------------------------------------------------------------------
 
 cmd_join() {
-  local arg="$1" org node label id dir entry mf="$_ANFS_MACHINE_FILE" dry="${CLI_OPT[dry-run]:-false}"
-  local host os arch kept="" found=""
+  local arg="$1" org node id dir entry mf="$_ANFS_MACHINE_FILE" dry="${CLI_OPT[dry-run]:-false}"
+  local host os arch kept="" asked
   org="${arg%%/*}" node=""
   [[ "$arg" != */* ]] || node="${arg#*/}"
   gitsrc_name_ok "$org" ||
@@ -314,9 +415,7 @@ cmd_join() {
   if [[ -z "$node" ]]; then _fleet_node_default; node="$REPLY"; fi
   [[ "$node" =~ $FLEET_ID_RE ]] ||
     anfs_fail_next 64 "fleet join -h" "'$node' is not a node's id (a-z, 0-9, -)"
-  label="${CLI_OPT[source]:-${ANFS_FLEET_SOURCE:-}}"
-  [[ -z "$label" ]] || gitsrc_name_ok "$label" ||
-    anfs_fail_next 64 "fleet join -h" "'$label' is not a source's label (letters, digits, . _ -)"
+  asked="${CLI_OPT[repository]:-${ANFS_FLEET_REPOSITORY:-}}"
 
   # one fleet a machine
   if _fleet_joined; then
@@ -324,54 +423,55 @@ cmd_join() {
       anfs_debug "already node $node of $org's fleet"
       return 0
     fi
-    anfs_die_next "fleet leave" "this machine is node $FLEET_NODE of $FLEET_ORG's fleet: leave it first"
+    anfs_die_next "fleet leave" "this machine is node $FLEET_NODE of ${FLEET_ORG:-another organisation}'s fleet: leave it first"
   fi
   [[ -z "$FLEET_LINK" ]] ||
     anfs_die "$(anfs_display "$mf") is a link ($FLEET_LINK): fleet adopts a file, not a link"
   _fleet_org_known "$org"
 
-  # the source: the one holding the node's entry (it wins), else the one asked for, else the default
+  # the repository: the one holding the node's entry (it wins), else the one asked for, else the
+  # operations space's
   _fleet_scan "$org"
   [[ -z "${FN_DUP[$node]:-}" ]] || _fleet_dup_die "$node" "$org"
-  if [[ -n "${FN_SRC[$node]:-}" ]]; then
-    found="${FN_SRC[$node]}" id="$found"
-    [[ -z "$label" || "$id" == "$org/$label" ]] ||
-      anfs_note "node $node's entry is in $id already: it stays there, not in $org/$label"
+  if [[ -n "${FN_REPO[$node]:-}" ]]; then
+    id="${FN_REPO[$node]}"
+    if [[ -n "$asked" ]]; then
+      _fleet_home "$org" || true
+      [[ "$id" == "$FH_ID" ]] || anfs_note "node $node's entry is in $id already: it stays there, not in $asked"
+    fi
   else
-    id="$org/${label:-$GITSRC_DEFAULT_DIR}"
-    [[ "$(gitsrc_index "$id")" != 9999 ]] ||
-      anfs_die_next "anfs source list" "$id is not a source of $org on this machine"
+    _fleet_home "$org" || anfs_die_next "$FH_NEXT" "$FH_ERR"
+    id="$FH_ID"
   fi
-  gitsrc_dir_reply "$id"
-  dir="$REPLY" entry="$REPLY/nodes/$node"
+  dir="${FR_DIR[$id]}" entry="${FR_DIR[$id]}/fleet/nodes/$node"
   git -C "$dir" rev-parse --is-inside-work-tree >/dev/null 2>&1 ||
-    anfs_die_next "anfs source pull $id" "$id is not cloned on this machine ($(anfs_display "$dir"))"
+    anfs_die_next "wsm install ${FR_SPACE[$id]}" "$id is not a clone on this machine ($(anfs_display "$dir"))"
 
   if $dry; then
-    _fleet_visibility "$id"
+    _fleet_visibility "${FR_URL[$id]}"
     case "$REPLY" in
-      public) anfs_info "ask first: $id is public ($FLEET_REPO)" ;;
-      unknown) anfs_info "ask first: $id may be public ($FLEET_REPO: GitHub did not say)" ;;
+      public) anfs_info "ask first: $id is public ($FLEET_PUBLIC_NAME)" ;;
+      unknown) anfs_info "ask first: $id may be public ($FLEET_PUBLIC_NAME: GitHub did not say)" ;;
     esac
     if [[ -f "$entry/machine.yml" ]]; then
-      anfs_info "link $(anfs_display "$mf") to $id's nodes/$node/machine.yml (the entry wins)"
+      anfs_info "link $(anfs_display "$mf") to $id's fleet/nodes/$node/machine.yml (the entry wins)"
     else
-      [[ -f "$entry/node.yml" ]] || anfs_info "write $id's nodes/$node/node.yml"
+      [[ -f "$entry/node.yml" ]] || anfs_info "write $id's fleet/nodes/$node/node.yml"
       if [[ -f "$mf" ]]; then
-        anfs_info "move $(anfs_display "$mf") into $id's nodes/$node/machine.yml and link it back"
+        anfs_info "move $(anfs_display "$mf") into $id's fleet/nodes/$node/machine.yml and link it back"
       else
-        anfs_info "write $id's nodes/$node/machine.yml (this machine has none: no organisations) and link $(anfs_display "$mf") to it"
+        anfs_info "write $id's fleet/nodes/$node/machine.yml (this machine has none: no organisations) and link $(anfs_display "$mf") to it"
       fi
     fi
     return 0
   fi
 
-  _fleet_public_check "$id"
+  _fleet_public_check "$id" "${FR_URL[$id]}"
 
   # the node's entry
   mkdir -p "$entry"
   if [[ ! -f "$entry/node.yml" ]]; then
-    _fleet_node_default; host=$(hostname 2>/dev/null || echo "$REPLY"); host="${host%%.*}"
+    host=$(hostname 2>/dev/null || echo "$node"); host="${host%%.*}"
     os=$(os); _fleet_arch; arch="$REPLY"
     printf '%s\nhost: %s\nos: %s\narch: %s\njoined: %s\n' "$FLEET_HEAD_NODE" "$host" "$os" "$arch" \
       "$(date +%Y-%m-%d)" > "$entry/node.yml"
@@ -413,10 +513,10 @@ cmd_join() {
 
 cmd_leave() {
   local mf="$_ANFS_MACHINE_FILE" src tmp
-  _fleet_need
-  src="$FLEET_DIR/nodes/$FLEET_NODE/machine.yml"
+  _fleet_joined || _fleet_need
+  src="$FLEET_DIR/fleet/nodes/$FLEET_NODE/machine.yml"
   if ${CLI_OPT[dry-run]:-false}; then
-    if [[ -f "$src" ]]; then anfs_info "replace the link $(anfs_display "$mf") with a copy of $FLEET_ORG/$_FLEET_LABEL's nodes/$FLEET_NODE/machine.yml"
+    if [[ -f "$src" ]]; then anfs_info "replace the link $(anfs_display "$mf") with a copy of ${FLEET_REPO:-$(anfs_display "$FLEET_DIR")}'s fleet/nodes/$FLEET_NODE/machine.yml"
     elif [[ -f "$mf.before-fleet" ]]; then anfs_info "replace the link $(anfs_display "$mf") with $(anfs_display "$mf.before-fleet") (the entry is gone)"
     else anfs_info "replace the link $(anfs_display "$mf") with a machine.yml of no organisations (the entry is gone)"
     fi
@@ -426,7 +526,7 @@ cmd_leave() {
   if [[ -f "$src" ]]; then
     cp -- "$src" "$tmp"
   elif [[ -f "$mf.before-fleet" ]]; then
-    # the entry is gone (its source removed): what join kept aside
+    # the entry is gone (its repository removed): what join kept aside
     mv -f -- "$mf.before-fleet" "$tmp"
   else
     printf '%s\norganizations: {}\n' \
@@ -434,24 +534,34 @@ cmd_leave() {
   fi
   chmod 644 "$tmp"
   mv -f -- "$tmp" "$mf"
-  anfs_debug "left $FLEET_ORG's fleet: $(anfs_display "$mf") is a file again"
+  anfs_debug "left ${FLEET_ORG:-its} fleet: $(anfs_display "$mf") is a file again"
 }
 
-# --- show, path ---------------------------------------------------------------------------------
+# --- show, path, pull ---------------------------------------------------------------------------
 
 cmd_show() {
-  local origin="" n
+  local n repo="" dir="" origin="" tailnet="" hub=""
   _fleet_org_arg "${1:-}"
   _fleet_scan "$FLEET_ORG"
   for n in "${!FN_DUP[@]}"; do
-    anfs_warn "node $n is in more than one of $FLEET_ORG's sources (${FN_DUP[$n]// /, })"
+    anfs_warn "node $n is in more than one of $FLEET_ORG's repositories (${FN_DUP[$n]// /, })"
   done
   _fleet_unseen_say "$FLEET_ORG"
-  [[ -z "$FLEET_DIR" ]] || origin=$(git -C "$FLEET_DIR" remote get-url origin 2>/dev/null) || origin=""
+  # the repository: this node's, else the fleet's home
+  if [[ -n "$FLEET_REPO" ]]; then repo="$FLEET_REPO" dir="$FLEET_DIR" origin="$FLEET_URL"
+  elif _fleet_home "$FLEET_ORG"; then repo="$FH_ID" dir="$FH_DIR" origin="${FR_URL[$FH_ID]}"
+  fi
+  (( ${#FN_YML[@]} <= 1 )) || anfs_warn "$FLEET_ORG has more than one fleet.yml (fleet node validate $FLEET_ORG)"
+  if [[ -n "$dir" && -f "$dir/fleet/fleet.yml" ]]; then
+    _fleet_yml "$dir/fleet/fleet.yml" '.tailnet.name'; tailnet="$REPLY"
+    _fleet_yml "$dir/fleet/fleet.yml" '.hub'; hub="$REPLY"
+  fi
   anfs_field fleet "$FLEET_ORG"
-  anfs_field source "${_FLEET_LABEL:+$FLEET_ORG/$_FLEET_LABEL}"
+  anfs_field source "$repo"
   anfs_field origin "$origin"
-  anfs_field path "$FLEET_DIR"
+  anfs_field path "$dir"
+  anfs_field tailnet "$tailnet"
+  anfs_field hub "$hub"
   anfs_field node "$FLEET_NODE"
   anfs_field nodes "${#FN_IDS[@]}"
   anfs_detail
@@ -462,10 +572,57 @@ cmd_path() {
   printf '%s\n' "$FLEET_DIR"
 }
 
+cmd_pull() {
+  local id dir before rc err errf n=0
+  local -a ids=()
+  _fleet_org_arg "${1:-}"
+  _fleet_scan "$FLEET_ORG"
+  ids=("${FN_REPOS[@]}")
+  if _fleet_home "$FLEET_ORG"; then
+    [[ " ${ids[*]} " == *" $FH_ID "* ]] || ids+=("$FH_ID")
+  elif (( ${#ids[@]} == 0 )); then
+    anfs_die_next "$FH_NEXT" "$FH_ERR"
+  fi
+  if anfs_dry_run; then
+    for id in "${ids[@]}"; do
+      dir="${FR_DIR[$id]}"
+      if ! anfs_repo_state "$dir"; then anfs_change "$id" update refused "not a clone ($(anfs_display "$dir"))"
+      elif [[ -z "$ANFS_REPO_UPSTREAM" ]]; then anfs_change "$id" update refused "tracks no upstream"
+      elif (( ANFS_REPO_CHANGED + ANFS_REPO_UNTRACKED )); then anfs_change "$id" update refused "uncommitted changes: commit or stash them first"
+      else anfs_change "$id" update - "from $ANFS_REPO_UPSTREAM (as of the last fetch: ${ANFS_REPO_BEHIND:-0} behind, ${_ANFS_REPO_AHEAD:-0} ahead)"
+      fi
+    done
+    anfs_changes_plan "Would pull ${#ids[@]}"
+  fi
+  errf=$(mktemp)
+  for id in "${ids[@]}"; do
+    dir="${FR_DIR[$id]}"
+    before=$(git -C "$dir" rev-parse -q HEAD 2>/dev/null) || before=""
+    # anfs_repo_update in this shell (its variables), git's stderr kept for the row
+    rc=0
+    anfs_repo_update "$dir" 2>"$errf" || rc=$?
+    case $rc in
+      0)
+        n=$(( n + 1 ))
+        if [[ "$(git -C "$dir" rev-parse -q HEAD 2>/dev/null)" == "$before" ]]; then anfs_change "$id" keep done "up to date with $ANFS_REPO_UPSTREAM"
+        elif (( ${ANFS_REPO_REBASED:-0} )); then anfs_change "$id" update done "rebased $ANFS_REPO_REBASED commits of this machine's onto $ANFS_REPO_UPSTREAM (not pushed yet)"
+        else anfs_change "$id" update done "fast-forwarded to $ANFS_REPO_UPSTREAM"
+        fi ;;
+      2) anfs_change "$id" update refused "uncommitted changes: nothing done" ;;
+      3) anfs_change "$id" update refused "commits here are not on ${ANFS_REPO_UPSTREAM:-its upstream}, which moved too, and do not rebase cleanly: nothing changed"
+         anfs_note "$id's commits not on ${ANFS_REPO_UPSTREAM:-its upstream}: ${ANFS_REPO_UNPUSHED//$'\n'/; }" ;;
+      *) err=$(head -1 "$errf" 2>/dev/null) || err=""
+         anfs_change "$id" update failed "git failed${err:+: $err}" ;;
+    esac
+  done
+  rm -f -- "$errf"
+  anfs_changes_end "Pulled $n of ${#ids[@]}"
+}
+
 # --- nodes --------------------------------------------------------------------------------------
 
-# Every node of the scanned fleet, a row each: node, os, arch, host, joined, source, this, path.
-# One yq.
+# Every node of the scanned fleet, a row each: node, os, arch, host, joined, repository, this,
+# path. One yq.
 _fleet_node_rows() {
   local this="${1:-}" f node os arch host joined
   local -a files=()
@@ -473,7 +630,7 @@ _fleet_node_rows() {
   (( ${#files[@]} )) || return 0
   while IFS=$'\t' read -r f host os arch joined; do
     node="${f%/node.yml}" node="${node##*/}"
-    anfs_row "$node" "$os" "$arch" "$host" "$joined" "${FN_SRC[$node]}" \
+    anfs_row "$node" "$os" "$arch" "$host" "$joined" "${FN_REPO[$node]}" \
       "$([[ "$node" == "$this" ]] && echo true || echo false)" "${f%/node.yml}"
   done < <(yq -N '[filename, .host // "", .os // "", .arch // "", (.joined // "" | tostring)] | join("	")' "${files[@]}" </dev/null)
 }
@@ -485,7 +642,7 @@ cmd_node_list() {
   _fleet_unseen_say "$FLEET_ORG"
   if (( ${#FN_DUP[@]} )); then
     for n in "${!FN_DUP[@]}"; do
-      anfs_warn "node $n is in more than one of $FLEET_ORG's sources (${FN_DUP[$n]// /, })"
+      anfs_warn "node $n is in more than one of $FLEET_ORG's repositories (${FN_DUP[$n]// /, })"
     done
     anfs_die "one physical machine, one entry: remove all but one of each"
   fi
@@ -493,7 +650,7 @@ cmd_node_list() {
 }
 
 cmd_node_show() {
-  local want="${1:-}" row="" line node os arch host joined src this path
+  local want="${1:-}" row="" line node os arch host joined repo this path
   if [[ "$want" == */* ]]; then
     _fleet_org_arg "${want%%/*}"
     want="${want#*/}"
@@ -512,7 +669,7 @@ cmd_node_show() {
     _fleet_unseen_say "$FLEET_ORG"
     anfs_die_next "fleet node list $FLEET_ORG" "node '$want' is not in $FLEET_ORG's fleet"
   fi
-  IFS="$ANFS_US" read -r node os arch host joined src this path <<< "$row"
+  IFS="$ANFS_US" read -r node os arch host joined repo this path <<< "$row"
   local -a orgs=()
   # the node's machine.yml is core's machine list (not a pmm machine): its organisations by core's
   # reader of it
@@ -525,11 +682,117 @@ cmd_node_show() {
   anfs_field os "$os"
   anfs_field arch "$arch"
   anfs_field joined "$joined"
-  anfs_field source "$src"
+  anfs_field source "$repo"
   anfs_field this "$this"
   anfs_items organizations "${orgs[@]}"
   anfs_field path "$path"
   anfs_detail
+}
+
+# --- node validate: a fleet's entries and its fleet.yml -----------------------------------------
+
+# One fleet.yml's rows: a map of FLEET_YML_KEYS, tailnet a map (name, target), hub one of the
+# fleet's nodes, defaults and rules maps. <org> <file>
+_fleet_validate_yml() {
+  local org="$1" f="$2" t k bad=0 v
+  t=$(yq -r 'tag' "$f" 2>/dev/null </dev/null) || { anfs_finding "$org/fleet.yml" fleet.yml fail "does not parse as YAML" file="$f"; return 0; }
+  case "$t" in
+    '!!map') ;;
+    '!!null') anfs_finding "$org/fleet.yml" fleet.yml ok "empty: nothing set" file="$f"; return 0 ;;
+    *) anfs_finding "$org/fleet.yml" fleet.yml fail "is not a map (${t#!!}): tailnet, hub, defaults, rules" file="$f"; return 0 ;;
+  esac
+  while IFS= read -r k; do
+    [[ -n "$k" ]] || continue
+    [[ "$FLEET_YML_KEYS" == *" $k "* ]] ||
+      { bad=1; anfs_finding "$org/fleet.yml" fleet.yml fail "'$k' is not a key of fleet.yml (tailnet, hub, defaults, rules)" file="$f" field="$k"; }
+  done < <(yq -r 'keys | .[]' "$f" </dev/null 2>/dev/null)
+  for k in tailnet defaults rules; do
+    t=$(yq -r ".$k | tag" "$f" </dev/null 2>/dev/null) || t=""
+    [[ "$t" == '!!map' || "$t" == '!!null' ]] ||
+      { bad=1; anfs_finding "$org/fleet.yml" fleet.yml fail "$k is not a map (${t#!!})" file="$f" field="$k"; }
+  done
+  if [[ "$(yq -r '.tailnet | tag' "$f" </dev/null 2>/dev/null)" == '!!map' ]]; then
+    while IFS= read -r k; do
+      [[ -n "$k" ]] || continue
+      [[ "$FLEET_TAILNET_KEYS" == *" $k "* ]] ||
+        { bad=1; anfs_finding "$org/fleet.yml" fleet.yml fail "tailnet.$k is not a key of the tailnet's (name, target)" file="$f" field="tailnet.$k"; }
+    done < <(yq -r '.tailnet | keys | .[]' "$f" </dev/null 2>/dev/null)
+    _fleet_yml "$f" '.tailnet.target'; v="$REPLY"
+    [[ -z "$v" || "$v" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]*/[A-Za-z0-9_][A-Za-z0-9._-]*$ ]] ||
+      { bad=1; anfs_finding "$org/fleet.yml" fleet.yml fail "tailnet.target '$v' is not a target's <organization>/<name>" file="$f" field=tailnet.target; }
+  fi
+  _fleet_yml "$f" '.hub'; v="$REPLY"
+  if [[ -n "$v" && -z "${FN_REPO[${v#"$org"/}]:-}" ]]; then
+    bad=1; anfs_finding "$org/fleet.yml" fleet.yml fail "hub '$v' is not one of $org's nodes" file="$f" field=hub fix="fleet node list $org"
+  fi
+  (( bad )) || anfs_finding "$org/fleet.yml" fleet.yml ok "tailnet, hub, defaults, rules" file="$f"
+}
+
+# One node's rows: node.yml a map of its keys with its facts, machine.yml beside it. <org> <node>
+_fleet_validate_entry() {
+  local org="$1" node="$2" d="${FN_DIR[$2]}" f t k bad=0
+  f="$d/node.yml"
+  t=$(yq -r 'tag' "$f" 2>/dev/null </dev/null) || t=parse
+  case "$t" in
+    '!!map') ;;
+    parse) anfs_finding "$org/$node" entry fail "node.yml does not parse as YAML" file="$f"; return 0 ;;
+    *) anfs_finding "$org/$node" entry fail "node.yml is not a map (${t#!!}): host, os, arch, joined" file="$f"; return 0 ;;
+  esac
+  for k in host os arch joined; do
+    [[ -n "$(yq -r ".$k // \"\"" "$f" </dev/null 2>/dev/null)" ]] ||
+      { bad=1; anfs_finding "$org/$node" entry warn "node.yml has no $k" file="$f" field="$k"; }
+  done
+  while IFS= read -r k; do
+    [[ -n "$k" ]] || continue
+    [[ "$FLEET_NODE_KEYS" == *" $k "* ]] ||
+      { bad=1; anfs_finding "$org/$node" entry warn "'$k' is not a key of a node's entry" file="$f" field="$k"; }
+  done < <(yq -r 'keys | .[]' "$f" </dev/null 2>/dev/null)
+  f="$d/machine.yml"
+  if [[ ! -f "$f" ]]; then
+    bad=1; anfs_finding "$org/$node" entry fail "no machine.yml beside node.yml (fleet join adopts it)" file="$d/node.yml"
+  else
+    t=$(yq -r 'tag' "$f" 2>/dev/null </dev/null) || t=parse
+    [[ "$t" == '!!map' ]] || { bad=1; anfs_finding "$org/$node" entry fail "machine.yml is not a map of anfs's machine format" file="$f"; }
+  fi
+  (( bad )) || anfs_finding "$org/$node" entry ok "node.yml and machine.yml" file="$d/node.yml"
+}
+
+cli_validate_node() {
+  local org node d o
+  local -a orgs=()
+  if (( $# )); then orgs=("$@")
+  elif _fleet_joined && [[ -n "$FLEET_ORG" ]]; then orgs=("$FLEET_ORG")
+  else
+    gitsrc_collect
+    for o in "${GITSRC_O_NAMES[@]}"; do
+      _fleet_scan "$o"
+      (( ${#FN_REPOS[@]} == 0 )) || orgs+=("$o")
+    done
+    (( ${#orgs[@]} )) || { anfs_finding fleet fleet skip "no organisation on this machine has a fleet (fleet join)"; return 0; }
+  fi
+  for org in "${orgs[@]}"; do
+    if ! gitsrc_name_ok "$org"; then anfs_finding "$org" fleet fail "not an organisation's name"; continue; fi
+    _fleet_scan "$org"
+    if (( ${#FN_REPOS[@]} == 0 )); then
+      anfs_finding "$org" fleet skip "none of $org's repositories on this machine holds fleet/"
+      continue
+    fi
+    anfs_finding "$org" fleet ok "in ${FN_REPOS[*]}: ${#FN_IDS[@]} nodes"
+    for node in "${!FN_DUP[@]}"; do
+      anfs_finding "$org/$node" one-entry fail "in more than one repository (${FN_DUP[$node]// /, }): one physical machine, one entry" fix="remove all but one"
+    done
+    for d in "${FN_BAD[@]}"; do
+      anfs_finding "$org/${d##*/}" entry fail "'${d##*/}' is not a node's id (a-z, 0-9, -)" file="$d/node.yml"
+    done
+    for node in "${FN_IDS[@]}"; do _fleet_validate_entry "$org" "$node"; done
+    if (( ${#FN_YML[@]} > 1 )); then
+      anfs_finding "$org/fleet.yml" fleet.yml fail "more than one (${FN_YML[*]}): one fleet, one fleet.yml"
+    elif (( ${#FN_YML[@]} == 1 )); then
+      _fleet_validate_yml "$org" "${FN_YML[0]}"
+    else
+      anfs_finding "$org/fleet.yml" fleet.yml ok "none: no error (nothing set for the fleet yet)"
+    fi
+  done
 }
 
 # Completion: the organisations on this machine; this fleet's nodes (their folders)
@@ -539,6 +802,7 @@ complete_organization() {
 }
 complete_node() {
   _fleet_joined || return 0
+  [[ -n "$FLEET_ORG" ]] || return 0
   _fleet_scan "$FLEET_ORG" 2>/dev/null || return 0
   printf '%s\n' "${FN_IDS[@]}"
 }
