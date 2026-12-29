@@ -145,8 +145,8 @@ _gr_derive() {
   {
     for e in "${ext[@]}"; do printf 'X%s%s\n' "$US" "$e"; done
     for e in "${!rew[@]}"; do printf 'R%s%s%s%s\n' "$US" "$e" "$US" "${rew[$e]}"; done
-    # the items (GR_FEED, _wim_load's: I<US>id<US>state<US>blocked_by each; or its file, a show's)
-    if [[ -n "${WM_FEED_FILE:-}" ]]; then cat -- "$WM_FEED_FILE"; else printf '%s' "$GR_FEED"; fi
+    # the items (GR_FEED, _wim_load's: I<US>id<US>state<US>blocked_by each)
+    printf "%s" "$GR_FEED"
   } > "${TMPDIR:-/tmp}/wim-graph.$$"
   local script
   script=$(LC_ALL=C awk -v US="$US" -v ONLY="$only" "$_GR_AWK" "${TMPDIR:-/tmp}/wim-graph.$$") || anfs_fail 1 "the blocked-by graph could not be derived"
@@ -254,6 +254,72 @@ _gr_reach() {
   done
 }
 
+# The graph wim graph show draws, through the views (views.sql): <ref> (an id or a name: its graph
+# both ways) or <unit> (its open items with an edge, and the open items they wait on) or neither
+# (every open item with an edge), its items into ITEMS (the store's order) and GR_SEL, each one's
+# I_* and DV_* (DV_CYCLE: in a loop of blocked_by_ids), I_STATE of the items their entries name,
+# GR_WHY of those not satisfied, GR_ROOT the item <ref> names; its entries of no item of the store
+# resolved first (dsm record resolve). 1 when the views cannot say it (a ref that is no item's id
+# or active name, a unit no item has): wim's load says it, or why not
+_gr_load_views() {
+  local ref="$1" unit="$2" f q u line by e
+  local -a v=() unk=()
+  _wim_sqlq "$ref"; q="$REPLY"
+  _wim_sqlq "$unit"; u="$REPLY"
+  local query="CREATE TEMP TABLE gr_root AS SELECT id FROM wim_items WHERE $q <> '' AND id = $q
+  UNION ALL SELECT * FROM (SELECT id FROM wim_items WHERE $q <> '' AND name = $q AND open AND NOT EXISTS (SELECT 1 FROM wim_items WHERE id = $q) ORDER BY n DESC LIMIT 1);
+CREATE TEMP TABLE gr_sel AS
+WITH RECURSIVE up(id) AS (SELECT id FROM gr_root UNION SELECT x.e FROM up JOIN wim_entries x ON x.id = up.id JOIN wim_items i ON i.id = x.e),
+  down(id) AS (SELECT id FROM gr_root UNION SELECT x.id FROM down JOIN wim_entries x ON x.e = down.id)
+SELECT id FROM up UNION SELECT id FROM down;
+INSERT INTO gr_sel SELECT i.id FROM wim_items i WHERE $q = '' AND i.open AND ($u = '' OR i.unit_id = $u)
+  AND (EXISTS (SELECT 1 FROM wim_entries x WHERE x.id = i.id) OR EXISTS (SELECT 1 FROM wim_entries x WHERE x.e = i.id));
+INSERT INTO gr_sel SELECT DISTINCT n.e FROM wim_unsat n WHERE $q = '' AND n.known AND n.x IN (SELECT id FROM gr_sel) AND n.e NOT IN (SELECT id FROM gr_sel);
+CREATE TEMP TABLE gr_cyc AS
+WITH RECURSIVE r(root, node) AS (SELECT g.x, g.e FROM wim_edges g WHERE g.known AND g.x IN (SELECT id FROM gr_sel)
+  UNION SELECT r.root, g.e FROM r JOIN wim_edges g ON g.x = r.node AND g.known)
+SELECT DISTINCT root AS id FROM r WHERE node = root;
+SELECT 'X', CASE WHEN $q <> '' AND NOT EXISTS (SELECT 1 FROM gr_root) THEN 'noref' END,
+  CASE WHEN $u <> '' AND NOT EXISTS (SELECT 1 FROM wim_items WHERE unit_id = $u) THEN 'nounit' END, (SELECT id FROM gr_root),
+  (SELECT value FROM dsm_params WHERE key = 'store');
+SELECT DISTINCT '?', x.e FROM wim_entries x JOIN gr_sel s ON s.id = x.id WHERE x.e IN (SELECT entry FROM wim_unknown);
+SELECT 'S', l.id, l.state, l.title, l.unit_id, l.priority, l.path, l.url, l.blocked_by_ids, l.blocked, l.depth, l.unblocks_count,
+  CASE WHEN EXISTS (SELECT 1 FROM gr_cyc c WHERE c.id = l.id) THEN 'true' ELSE 'false' END,
+  (SELECT group_concat(e, ' ') FROM (SELECT n.e FROM wim_unsat n JOIN wim_entries x ON x.id = n.x
+     AND coalesce((SELECT own FROM wim_ext t WHERE t.entry = x.e AND t.kind = 'R'), x.e) = n.e WHERE n.x = l.id GROUP BY n.e ORDER BY min(x.k)))
+FROM wim_list l JOIN gr_sel s ON s.id = l.id GROUP BY l.id ORDER BY l.n;
+SELECT DISTINCT 'K', i.id, i.state FROM wim_entries x JOIN gr_sel s ON s.id = x.id JOIN wim_items i ON i.id = x.e;"
+  declare -gA GR_WHY GR_EXT
+  _wim_views "$query"; f="$REPLY"
+  if LC_ALL=C grep -q '^?' "$f"; then
+    mapfile -t unk < <(LC_ALL=C grep '^?' "$f" | cut -d"$US" -f2)
+    _wim_vext "${unk[@]}"
+    _wim_views "$query"; f="$REPLY"
+  fi
+  _wim_reset
+  declare -gA DV_BLOCKED=() DV_BY=() DV_DEPTH=() DV_UNBLOCKS=() DV_CYCLE=() GR_SEL=()
+  GR_ROOT=""
+  while IFS= read -r line; do
+    IFS="$US" read -ra v <<< "$line" || true
+    v+=("" "" "" "" "" "" "" "" "" "" "" "" "" "" "")
+    case "${v[0]}" in
+      X) [[ -z "${v[1]}${v[2]}" ]] || return 1
+         GR_ROOT="${v[3]}" _WM_RSTORE="${v[4]}" ;;
+      S) ITEMS+=("${v[1]}") GR_SEL[${v[1]}]=1
+         I_STATE[${v[1]}]="${v[2]}" I_TITLE[${v[1]}]="${v[3]}" I_UNIT[${v[1]}]="${v[4]}" I_PRIORITY[${v[1]}]="${v[5]}"
+         I_PATH[${v[1]}]="${v[6]}" I_URL[${v[1]}]="${v[7]}" I_BLOCKED_BY[${v[1]}]="${v[8]}" DV_BLOCKED[${v[1]}]="${v[9]}"
+         DV_DEPTH[${v[1]}]="${v[10]}" DV_UNBLOCKS[${v[1]}]="${v[11]}" DV_CYCLE[${v[1]}]="${v[12]}" DV_BY[${v[1]}]="${v[13]}" ;;
+      K) [[ -n "${I_STATE[${v[1]}]+x}" ]] || I_STATE[${v[1]}]="${v[2]}" ;;
+    esac
+  done < "$f"
+  # an entry not satisfied that is one of the store's items: open, its state
+  for line in "${ITEMS[@]}"; do
+    for e in ${DV_BY[$line]}; do [[ -z "${I_STATE[$e]+x}" ]] || GR_WHY[$e]="open: ${I_STATE[$e]:-no state}"; done
+  done
+  [[ -z "$ref" || -n "$GR_ROOT" ]] || return 1
+  WM_LOADED=1
+}
+
 # A Mermaid node's id: the item's id, - made _
 _gr_mid() { REPLY="${1//[^a-zA-Z0-9]/_}"; }
 
@@ -271,10 +337,18 @@ _gr_cmd_graph() {
   case "$fmt" in text|mermaid) ;; *) cli_usage_err "--format $fmt: text or mermaid" ;; esac
   [[ -z "$ref" || -z "$unit" ]] || cli_usage_err "give an id or --unit, not both"
   _wim_source "${CLI_OPT[source]:-}" "$ref"
+  local -A sel=() has=()
+  # through the views: the graph's items alone, the rows' order theirs
+  if _gr_load_views "$ref" "$unit"; then
+    store="${_WM_RSTORE:-}" root="$GR_ROOT"
+    for id in "${!GR_SEL[@]}"; do sel[$id]=1; done
+    if [[ "$fmt" == mermaid ]]; then _gr_mermaid sel "$root"; return 0; fi
+    _gr_rows sel "$root" "$store"
+    return 0
+  fi
   _wim_load
   store="${_WM_RSTORE:-}"
   _gr_derive
-  local -A sel=() has=()
   for id in "${ITEMS[@]}"; do
     for e in ${I_BLOCKED_BY[$id]}; do
       has[$id]=1
@@ -304,10 +378,17 @@ _gr_cmd_graph() {
     done
   fi
   if [[ "$fmt" == mermaid ]]; then _gr_mermaid sel "$root"; return 0; fi
-  # the rows: open items by depth, then what they unblock (most first); closed ones last
+  _gr_rows sel "$root" "$store"
+}
+
+# The graph's rows of the selected items (the name of an assoc array: id -> 1), <root> its root:
+# open items by depth, then what they unblock (most first); closed ones last
+_gr_rows() {
+  local -n _sr="$1"
+  local root="$2" store="$3" id url
   {
     for id in "${ITEMS[@]}"; do
-      [[ -n "${sel[$id]:-}" ]] || continue
+      [[ -n "${_sr[$id]:-}" ]] || continue
       local d="${DV_DEPTH[$id]}" k by="" e2
       if [[ -n "$d" ]]; then k=$(printf '%04d%s%05d' "$d" "$US" "$(( 99999 - ${DV_UNBLOCKS[$id]:-0} ))"); else k="9999${US}99999"; fi
       for e2 in ${I_BLOCKED_BY[$id]}; do by+="${by:+ }$e2"; done

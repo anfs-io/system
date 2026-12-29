@@ -369,11 +369,125 @@ _wim_cmd_list() {
   _wim_needs_filter
   if [[ "${CLI_OPT[up]:-false}" == true ]]; then
     [[ -z "${CLI_OPT[at]:-}" ]] || cli_usage_err "--at reads one store's past: not with --up"
-    _wim_list_up
-    return
+    if [[ -z "${CLI_COLUMNS:-}" ]] && ! anfs_json_on && [[ "${_ANFS_TABLE:-}" != json ]]; then
+      CLI_COLUMNS="id,store,kind,state,progress,unit,title"
+    fi
   fi
-  # from a file: a pipe is read a byte at a time
-  _wim_rows; anfs_table < "$REPLY"
+  # --at: as a commit held the store (no git: wim's load); else the views. From a file: a pipe is
+  # read a byte at a time
+  if [[ -n "${CLI_OPT[at]:-}" ]]; then _wim_rows; anfs_table < "$REPLY"; return; fi
+  _wim_list_views
+}
+
+# The list's statements after the views (views.sql): first what each store needs read again,
+# ?<US><its directory><US><entry> (an entry of no item of it, unresolved) and !<US><its
+# directory> (commits naming its catalogs' rows); then its rows (<form> rows: @<US><its directory>,
+# then anfs_table's rows) or its JSON (json: =<US><its directory>, then its items' objects
+# comma-joined, a line)
+_wim_list_query() {
+  local src="(SELECT value FROM dsm_params WHERE key = 'source')"
+  REPLY="SELECT '?', $src, entry FROM wim_unknown;
+SELECT '!', $src FROM wim_row_commits LIMIT 1;"
+  if [[ "$1" == json ]]; then
+    REPLY+=$'\n'"SELECT '=', $src;"$'\n'"SELECT coalesce(group_concat(json, ','), '') FROM (SELECT json FROM wim_list_json ORDER BY n);"
+  else
+    REPLY+=$'\n'"SELECT '@', $src;"$'\n'"SELECT id, name, kind, state, progress, unit_id, title, path, needs, needs_line, needs_at, blocked_by_ids, blocks, created_at, closed_at, priority, tags, repo_names, merged, unmerged, branches, commits, done_tasks_count, tasks_count, url, store, blocked, depth, unblocks_count, version FROM wim_list_rows ORDER BY n;"
+  fi
+}
+
+# wim list through the views: the store's items (--up: and those above it, nearest first, in one
+# dsm call), each row's values SQLite's; --json with no list flag as SQLite made it, else the rows
+# through anfs_table. A store with an entry of no item of it is read again with its entries
+# resolved (dsm record resolve: another store's item, or its own qualified: wim_ext); one whose
+# catalogs' rows commits name is wim's load's (the catalogs are not in the index: _wim_rows)
+_wim_list_views() {
+  local form=rows f line src e
+  local -a up=() objs=() redo=() lines=()
+  local -A unk=() load=()
+  [[ "${CLI_OPT[up]:-false}" != true ]] || up=(--up)
+  if anfs_json_on && [[ -z "${_ANFS_TABLE:-}" || "$_ANFS_TABLE" == json ]] && [[ -z "${CLI_SORT:-}${CLI_COLUMNS:-}" ]] &&
+     ! anfs_list_filtering && ! anfs_list_paging; then form=json
+  fi
+  _wim_list_query "$form"
+  _wim_views "$REPLY" "${up[@]}"; f="$REPLY"
+  if LC_ALL=C grep -q '^[?!]' "$f"; then
+    while IFS="$US" read -r line src e; do
+      case "$line" in
+        '?') unk[$src]+="${unk[$src]:+ }$e" ;;
+        '!') load[$src]=1 ;;
+      esac
+    done < <(LC_ALL=C grep '^[?!]' "$f")
+    # a catalog's commits: the rows, wim's load's, in anfs_table's form
+    [[ ${#load[@]} -eq 0 || "$form" == rows ]] || { form=rows; _wim_list_query rows; _wim_views "$REPLY" "${up[@]}"; f="$REPLY"; }
+    _wim_list_redo "$f" "$form" unk load; f="$REPLY"
+  fi
+  if [[ "$form" == json ]]; then
+    # a store's JSON: the line after its = line (a line too long for read to split)
+    local next=false
+    while IFS= read -r line; do
+      if $next; then next=false; [[ -z "$line" ]] || objs+=("$line"); continue; fi
+      [[ "$line" != "=$US"* ]] || next=true
+    done < "$f"
+    local IFS=,
+    printf '[%s]\n' "${objs[*]}"
+    return 0
+  fi
+  anfs_table < <(LC_ALL=C grep -v '^[?!@]' "$f")
+}
+
+# The views' output <file> of <form> with the stores in <unk> (directory: its entries to resolve)
+# read again with them resolved, and those in <load> by wim's load, each in its place: into the
+# file REPLY names
+_wim_list_redo() {
+  local f="$1" form="$2" src="" out="" line seg="" q
+  local -n _unk="$3" _load="$4"
+  local -a order=()
+  local -A have=() part=()
+  _wim_tmpdir
+  # each store's lines (after its @ or = line), in the order the stores came
+  while IFS= read -r line; do
+    case "$line" in
+      [?!]*) continue ;;
+      "@$US"*|"=$US"*) src="${line#?"$US"}" ;;
+    esac
+    [[ -n "${have[$src]:-}" ]] || { have[$src]=1; order+=("$src"); }
+    [[ -z "$line" ]] || part[$src]+="$line"$'\n'
+  done < "$f"
+  for src in "${!_unk[@]}" "${!_load[@]}"; do [[ -n "${have[$src]:-}" ]] || { have[$src]=1; order+=("$src"); }; done
+  for src in "${order[@]}"; do
+    if [[ -n "${_load[$src]:-}" ]]; then
+      seg=$(WM_LARGS=("${src%/}") WM_SARGS=(--source "${src%/}") WM_LOADED="" WM_STORE_DONE="" WM_KNOWN_VER="" WM_KNOWN_SRC="" WM_ROWS_DONE=""
+        _wim_rows; cat -- "$REPLY")
+      out+="${seg:+$seg$'\n'}"
+    elif [[ -n "${_unk[$src]:-}" ]]; then
+      _wim_list_query "$form"; q="$REPLY"
+      seg=$(WM_LARGS=("${src%/}") WM_SARGS=(--source "${src%/}")
+        # shellcheck disable=SC2086 # the entries, words
+        _wim_vext ${_unk[$src]}
+        _wim_views "$q"; LC_ALL=C grep -v '^[?!@]' "$REPLY" || true)
+      out+="${seg:+$seg$'\n'}"
+    else
+      out+="${part[$src]:-}"
+    fi
+  done
+  printf '%s' "$out" > "$WM_TMP/list.redo"
+  REPLY="$WM_TMP/list.redo"
+}
+
+# The blocked_by_ids entries <e>... of the store (WM_SARGS's) that name no item of it, resolved
+# (graph.sh's _gr_resolve and _gr_ext: another store's done or dropped item, X; this store's own,
+# qualified, R and its id; else none, never satisfied) as wim_ext's rows, into WM_VEXT
+_wim_vext() {
+  local e
+  WM_VEXT=""
+  _gr_resolve "$@"
+  declare -gA GR_WHY=() GR_EXT=()
+  for e in "$@"; do
+    _wim_sqlq "$e"; local q="$REPLY"
+    if _gr_ext "$e"; then WM_VEXT+="INSERT OR IGNORE INTO wim_ext VALUES ($q, 'X', NULL);"$'\n'
+    elif [[ -n "$GX_OWN" ]]; then _wim_sqlq "$GX_OWN"; WM_VEXT+="INSERT OR IGNORE INTO wim_ext VALUES ($q, 'R', $REPLY);"$'\n'
+    fi
+  done
 }
 
 # The list's rows of the store (_wim_list_rows'), in the file REPLY names: kept in wim's cache
@@ -402,28 +516,6 @@ _wim_rows() {
   REPLY="$f"
 }
 
-# --up: the rows of the store and of each store above it (dsm store show's above), store by store
-_wim_list_up() {
-  local sid rows="" k=0
-  local -a chain=()
-  _wim_store
-  chain=("${WM_LARGS[*]}")
-  rows=$(_wim_rows; cat -- "$REPLY")
-  local json
-  json=$(dsm store show ${_WM_SID:+"$_WM_SID"} --json 2>/dev/null) || json='{}'
-  while IFS= read -r sid; do
-    [[ -n "$sid" ]] || continue
-    k=$(( k + 1 ))
-    rows+=$'\n'$(WM_LARGS=(--store "$sid") WM_SARGS=(--store "$sid") WM_LOADED="" WM_STORE_DONE="" WM_KNOWN_VER="" WM_KNOWN_SRC=""; _wim_rows; cat -- "$REPLY")
-  done < <(jq -r '(.above // [])[] | .source_id // empty' <<< "$json")
-  if [[ -z "${CLI_COLUMNS:-}" ]] && ! anfs_json_on && [[ "${_ANFS_TABLE:-}" != json ]]; then
-    CLI_COLUMNS="id,store,kind,state,progress,unit,title"
-  fi
-  _wim_tmpdir
-  printf '%s\n' "$rows" | grep -v '^$' > "$WM_TMP/rows.up"
-  anfs_table < "$WM_TMP/rows.up"
-}
-
 # The list's rows of the loaded store, one anfs_row each
 _wim_list_rows() {
   local id progress
@@ -447,6 +539,122 @@ _wim_list_rows() {
 
 # --- show ----------------------------------------------------------------------------------------
 
+# Item <id> of the store through the views (views.sql), for a show: its arrays (I_*, B_*, PG_*,
+# DV_*, BLOCKS; I_STATE of the items its blocked_by_ids name, GR_WHY of those not satisfied) and
+# ITEMS of it alone, as _wim_load and _gr_derive would have them. Every item's lines are kept
+# in wim's cache under the store's version (WM_KNOWN_VER: dsm record show's), so the next show
+# at that version asks dsm nothing more; a store with entries of no item of it (another store's:
+# resolved, dsm record resolve) is read for the item each time. 1 when the store's catalogs' rows
+# are named by commits (their progress is wim's load's) or the views have no such item
+_wim_load_views_one() {
+  local id="$1" q f line all=true cf="" ver="" h src="(SELECT value FROM dsm_params WHERE key = 'source')"
+  local -a v=() unk=()
+  _wim_tmpdir
+  declare -gA GR_WHY GR_EXT
+  if [[ -n "${WM_KNOWN_VER:-}" && -n "${WM_KNOWN_SRC:-}" ]]; then
+    h=$(printf '%s' "$WM_KNOWN_SRC" | git hash-object --stdin) || h=""
+    cf="${ANFS_WIM_CACHE_HOME:-${XDG_CACHE_HOME:-$HOME/.cache}/anfs/tools/wim}/${h:0:16}.show"
+    ver="# wim views $(_wim_views_sum) $WM_KNOWN_VER"
+    if [[ -n "$h" && -f "$cf" ]] && { IFS= read -r line < "$cf"; [[ "$line" == "$ver" ]]; } 2>/dev/null; then
+      f="$WM_TMP/show.one"
+      LC_ALL=C grep -F -- "$US$id$US" "$cf" > "$f" || true
+      _wim_views_one_read "$id" "$f"
+      return
+    fi
+  fi
+  _wim_sqlq "$id"; q="$REPLY"
+  # every item's lines (for the cache), or this one's
+  _wim_views_one_query "1"; local query="$REPLY"
+  _wim_views "$query"; f="$REPLY"
+  if LC_ALL=C grep -q '^[!?]' "$f"; then
+    LC_ALL=C grep -q '^!' "$f" && return 1
+    mapfile -t unk < <(LC_ALL=C grep '^?' "$f" | cut -d"$US" -f2)
+    _wim_vext "${unk[@]}"
+    _wim_views_one_query "x.id = $q" "i.id = $q"; _wim_views "$REPLY"; f="$REPLY"
+    all=false
+  fi
+  if $all && [[ -n "$cf" ]]; then
+    mkdir -p -m 700 -- "${cf%/*}" 2>/dev/null &&
+      { printf '%s\n' "$ver"; cat -- "$f"; } > "$cf.$$.new" 2>/dev/null && mv -- "$cf.$$.new" "$cf" 2>/dev/null
+    rm -f -- "$cf.$$.new"
+  fi
+  LC_ALL=C grep -F -- "$US$id$US" "$f" > "$WM_TMP/show.one" || true
+  _wim_views_one_read "$id" "$WM_TMP/show.one"
+}
+
+# The sum of wim's views (views.sql) and the show's query: what makes the show's cache
+_wim_views_sum() {
+  [[ -n "${_WM_VIEWS:-}" ]] || _WM_VIEWS=$(< "$ANFS_WIM_LIB_HOME/views.sql")
+  _wim_views_one_query 1
+  REPLY=$(printf '%s\n%s' "$_WM_VIEWS" "$REPLY" | git hash-object --stdin)
+  printf '%s' "${REPLY:0:12}"
+}
+
+# The show's statements after the views, for the items <cond> chooses (an SQL condition on x.id,
+# 1 for every item; [icond] the same on i.id): ! (commits name a catalog's row), ? (an entry of no
+# item of the store), then each item's I (its values), E (its entries) and C (its commits) lines,
+# each with the item's id second
+_wim_views_one_query() {
+  local c="$1" ic="${2:-1}" src="(SELECT value FROM dsm_params WHERE key = 'source')"
+  REPLY="SELECT '!' FROM wim_row_commits LIMIT 1;
+SELECT DISTINCT '?', x.e FROM wim_entries x WHERE $c AND x.e IN (SELECT entry FROM wim_unknown);
+SELECT 'I', l.id, l.name, l.kind, l.path, substr(l.path, length($src) + 1), l.version, l.url, l.state, l.progress, l.title,
+  l.unit_id, l.priority, l.needs, replace(coalesce(i.markers ->> '\$.\"Needs the person\".text', ''), char(10), char(30)),
+  l.needs_at, l.created_at, l.closed_at, l.done_tasks_count, l.tasks_count, l.merged, l.unmerged, l.blocked_by_ids, l.blocks,
+  l.tags, l.repo_names, l.branches, l.commits, l.blocked, l.depth, l.unblocks_count, l.store
+FROM wim_list l JOIN wim_items i ON i.id = l.id WHERE $ic;
+SELECT 'E', x.id, x.e, g.e, (u.x IS NOT NULL), coalesce(i.state, ''), (i.id IS NOT NULL)
+FROM wim_entries x JOIN wim_edges g ON g.x = x.id AND g.e = coalesce((SELECT own FROM wim_ext t WHERE t.entry = x.e AND t.kind = 'R'), x.e)
+  LEFT JOIN wim_unsat u ON u.x = g.x AND u.e = g.e LEFT JOIN wim_items i ON i.id = g.e
+WHERE $c ORDER BY x.n, x.k;
+SELECT 'C', id, repo, short_sha, CASE merged WHEN 1 THEN 'merged' ELSE 'open' END,
+  replace(replace(replace(subject, char(29), ' '), char(31), ' '), char(10), ' ')
+FROM wim_commits x WHERE $c ORDER BY id, rpos, merged DESC, cpos, xpos;"
+}
+
+# Item <id>'s lines of the show's query (file <f>: its I, E and C lines) into its arrays; 1 when
+# there is no I line
+_wim_views_one_read() {
+  local id="$1" f="$2" line by="" found=false
+  local -a v=()
+  _wim_reset
+  declare -gA DV_BLOCKED=() DV_BY=() DV_DEPTH=() DV_UNBLOCKS=() DV_CYCLE=() BLOCKS=()
+  while IFS= read -r line; do
+    IFS="$US" read -ra v <<< "$line" || true
+    [[ "${v[1]:-}" == "$id" ]] || continue
+    case "${v[0]}" in
+      I)
+        found=true
+        v+=("" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "")
+        I_WORD[$id]="${v[2]}" I_ALIAS[$id]="${v[2]}" I_KIND[$id]="${v[3]}" I_PATH[$id]="${v[4]}" I_FILE[$id]="${v[5]}"
+        I_BLOB[$id]="${v[6]}" I_URL[$id]="${v[7]}" I_STATE[$id]="${v[8]}" I_TITLE[$id]="${v[10]}" I_UNIT[$id]="${v[11]}"
+        I_PRIORITY[$id]="${v[12]}" I_NEEDS[$id]="${v[13]}" B_NEEDS[$id]="${v[14]//$'\x1e'/$'\n'}" B_NEEDS_AT[$id]="${v[15]}"
+        I_CREATED[$id]="${v[16]}" I_CLOSED[$id]="${v[17]}" B_DONE[$id]="${v[18]}" B_TOTAL[$id]="${v[19]}"
+        (( ${v[20]:-0} == 0 )) || PG_MERGED[$id]="${v[20]}"
+        (( ${v[21]:-0} == 0 )) || PG_OPEN[$id]="${v[21]}"
+        I_BLOCKED_BY[$id]="${v[22]}" BLOCKS[$id]="${v[23]}" I_TAGS[$id]="${v[24]}" I_REPOS[$id]="${v[25]}"
+        [[ -z "${v[26]}" ]] || PG_BRANCH[$id]="${v[26]}"
+        [[ -z "${v[27]}" ]] || PG_WORDS[$id]="${v[27]}"
+        DV_BLOCKED[$id]="${v[28]}" DV_DEPTH[$id]="${v[29]}" DV_UNBLOCKS[$id]="${v[30]}" DV_CYCLE[$id]=false
+        _WM_RSTORE="${v[31]}" ;;
+      E)
+        # an entry as written, the item it names (its own id when qualified), unsatisfied, that
+        # item's state, whether it is one of the store's
+        if [[ "${v[6]:-0}" == 1 ]]; then
+          I_STATE[${v[3]}]="${v[5]}"
+          [[ "${v[4]}" != 1 ]] || GR_WHY[${v[3]}]="open: ${v[5]:-no state}"
+        fi
+        [[ "${v[4]}" != 1 ]] || by+="${by:+ }${v[3]}" ;;
+      C) PG_COMMITS[$id]+="${v[2]}$US${v[3]}$US${v[4]}$US${v[5]:-}$GS" ;;
+    esac
+  done < "$f"
+  $found || return 1
+  DV_BY[$id]="$by"
+  ITEMS=("$id")
+  WM_SRC="${I_PATH[$id]%/"${I_FILE[$id]}"}"
+  WM_LOADED=1 WM_VIEWS_ONE="$id"
+}
+
 # wim show <ref>: one item, unit or catalog row: its fields, what git says of it (progress), what
 # the graph derives of it, its files, documents and refs (dsm record show's)
 _wim_cmd_show() {
@@ -462,8 +670,8 @@ _wim_cmd_show() {
     # the store's directory: the record's less its place (items/, units/: the kinds')
     if [[ "$t" == units ]]; then WM_KNOWN_SRC="${p%/"$WM_UDIR"/*}" FOUND=unit; else WM_KNOWN_SRC="${p%/"$WM_IDIR"/*}" FOUND=item; fi
     [[ "$WM_KNOWN_SRC" != "$p" ]] || WM_KNOWN_SRC=""
-    # an item: its own line of wim's cache, when it holds the store's version (else every record)
-    [[ "$FOUND" == item ]] && _wim_load_one "$id" || _wim_load
+    # an item: its values through the views (else every record, wim's load)
+    [[ "$FOUND" == item ]] && _wim_load_views_one "$id" || _wim_load
     [[ -n "${I_FILE[$id]+x}" || -n "${U_FILE[$id]+x}" ]] || FOUND=""
     # a word no active item has names the latest closed one: said (_wim_find's)
     if [[ "$FOUND" == item && "$ref" != "$id" && "$ref" != */* ]] && ! _wim_active "$id"; then
@@ -549,8 +757,8 @@ _wim_show_fields() {
 
 _wim_show_item() {
   local id="$1" url="$2" json="$3" note="" progress bn e key
-  _wim_blocks
-  _gr_derive "$id"
+  # the views' values (_wim_load_views_one), else derived from wim's load
+  if [[ "${WM_VIEWS_ONE:-}" != "$id" ]]; then _wim_blocks; _gr_derive "$id"; fi
   anfs_field id "$id"
   anfs_field name "${I_WORD[$id]}"
   anfs_field kind "${I_KIND[$id]}"
@@ -784,6 +992,31 @@ _wim_cmd_unit_render() {
 # wim count --store store... [--limit n]: per store, the items waiting on the person (needs: person,
 # not done or dropped): {repo, store, waiting: {count, rows}}, a store that cannot be read {repo,
 # error}
+# wim count's rule as SQL over the index (dsm record list --sql): the items waiting on the person
+# (needs: person, or a list holding it; not done or dropped), first by created_at, then priority
+# (a number, else a digit's, else 9), then id
+_WIM_SQL_WAITING="CREATE TEMP VIEW wim_waiting AS
+SELECT r.id, coalesce(r.front_matter -> '\$.title', json_quote(r.title)) AS title, r.front_matter -> '\$.created_at' AS created_at,
+  r.front_matter -> '\$.priority' AS priority, r.front_matter -> '\$.unit_id' AS unit_id,
+  coalesce(r.front_matter ->> '\$.created_at', '') AS c,
+  CASE WHEN json_type(r.front_matter, '\$.priority') IN ('integer', 'real') THEN r.front_matter ->> '\$.priority'
+       WHEN CAST(r.front_matter ->> '\$.priority' AS TEXT) GLOB '[0-9]' THEN CAST(r.front_matter ->> '\$.priority' AS INTEGER)
+       ELSE 9 END AS p,
+  coalesce(r.front_matter ->> '\$.state', '') NOT IN ('done', 'dropped') AS open
+FROM records r
+WHERE r.type = 'items' AND EXISTS (SELECT 1 FROM json_each(r.front_matter, '\$.needs') e WHERE CAST(e.value AS TEXT) = 'person');"
+
+# wim count's JSON of one store, <repo> (an SQL literal) as asked, its first <limit> rows
+_wim_count_query() {
+  REPLY="$_WIM_SQL_WAITING
+SELECT json_object('repo', $1,
+  'store', CASE WHEN EXISTS (SELECT 1 FROM wim_waiting) THEN (SELECT value FROM dsm_params WHERE key = 'store') END,
+  'waiting', json_object('count', (SELECT count(*) FROM wim_waiting WHERE open),
+    'rows', json(coalesce((SELECT json_group_array(json_object('id', id, 'title', json(title), 'created_at', json(created_at),
+      'priority', json(priority), 'unit_id', json(unit_id)))
+      FROM (SELECT * FROM wim_waiting WHERE open ORDER BY c, p, id LIMIT $2)), '[]'))));"
+}
+
 _wim_cmd_count() {
   local limit="${CLI_OPT[limit]:-5}" repo one rows="" err
   local -a repos=()
@@ -793,13 +1026,10 @@ _wim_cmd_count() {
   _wim_tmpdir
   for repo in "${repos[@]}"; do
     err="$WM_TMP/count.err"
-    if one=$(dsm record list --store "$repo" --type items --where needs=person --keys title,state,created_at,priority,unit_id,needs --json 2>"$err"); then
-      one=$(jq -c --arg repo "$repo" --argjson limit "$limit" '
-        map(select((.fields.state // "") as $s | ["done", "dropped"] | index($s) | not)) as $w
-        | {repo: $repo, store: ((.[0].store) // null),
-           waiting: {count: ($w | length),
-             rows: ($w | sort_by(.fields.created_at // "", (.fields.priority | if type == "number" then . elif (tostring | test("^[0-9]$")) then tonumber else 9 end), .id)
-               | map({id, title: (.fields.title // .title), created_at: .fields.created_at, priority: .fields.priority, unit_id: .fields.unit_id}) | .[:$limit])}}' <<< "$one")
+    _wim_sqlq "$repo"
+    _wim_count_query "$REPLY" "$limit"
+    if one=$(dsm record list --store "$repo" --sql - 2>"$err" <<< "$REPLY"); then
+      :
     else
       one=$(jq -nc --arg repo "$repo" --arg e "$(grep -v '^$' "$err" | head -1)" '{repo: $repo, error: ($e | if . == "" then "could not be read" else . end)}')
     fi

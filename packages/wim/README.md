@@ -42,9 +42,20 @@ It depends on dsm (and sqlite3, through it).
 Every command has `--help`. Most take `--json`, and `--store` (any of a store's names) or `--space` to
 address a store from anywhere, as dsm's do.
 
+## The views
+
+wim's rules (what is open, `blocked`, `blocks`, `depth`, `unblocks_count`, an item's progress
+from its commits' `Dsm-Item:` trailers, its branches, what waits on the person) are SQL views over
+dsm's index (`views.sql`, anfs-sujq3), run by `dsm record list --sql` (read-only, SQLite's safe
+mode, the index current first): `wim list`, `wim show <item>`, `wim graph show` and `wim count`
+read their rows and JSON from them, with no load of the store and no git. A store whose items name
+an entry of no item of it resolves those first (`dsm record resolve`) and gives the views the
+answer; a store whose catalogs' rows are named by commits (`Dsm-Item: <unit>#<slug>`), and a read
+`--at` a revision, are read by the load below.
+
 ## The cache
 
-A read loads the store's items and units from dsm (`dsm record list`, every field and what git
+A read the views do not answer loads the store's items and units from dsm (`dsm record list`, every field and what git
 says of them) and derives the graph and progress itself. What it loaded is kept in
 `$XDG_CACHE_HOME/anfs/tools/wim` (`ANFS_WIM_CACHE_HOME`) under the store's version, the one `dsm index --json` and
 `dsm record show --json` give (the store's commit and a hash of what differs from it and of its

@@ -126,10 +126,30 @@ _wim_records() {
   REPLY="$f"
 }
 
+# THE VIEWS (anfs-sujq3 Q2 b): wim's rules as SQL over dsm's index (views.sql beside this file),
+# run by dsm (dsm record list --sql: the index current, read-only), the rows and the JSON made by
+# SQLite: one dsm process for a read, no cache of wim's, nothing derived in bash. <query>: the
+# statements after the views; [args...]: dsm's (--up); WM_VEXT: INSERTs into wim_ext (the
+# entries of other stores resolved). Its output into the file REPLY names
+_wim_views() {
+  local q="$1" f
+  shift
+  _wim_tmpdir
+  f="$WM_TMP/views.$RANDOM$RANDOM"
+  [[ -n "${_WM_VIEWS:-}" ]] || _WM_VIEWS=$(< "$ANFS_WIM_LIB_HOME/views.sql")
+  _wim_dsm record list "${WM_LARGS[@]}" "$@" --sql - > "$f" <<< "CREATE TEMP TABLE wim_ext(entry TEXT PRIMARY KEY, kind TEXT, own TEXT);
+${WM_VEXT:-}
+$_WM_VIEWS
+$q"
+  REPLY="$f"
+}
+
+# <text> as an SQL string literal into REPLY
+_wim_sqlq() { REPLY="'${1//\'/\'\'}'"; }
+
 # The globals of _wim_load, empty
 _wim_reset() {
-  UNITS=() ITEMS=() LINT=() WM_DUP=() WM_UCOMMITS=() GR_UNK=() GR_FEED="" WM_FEED_FILE=""
-  declare -gA WM_PG_TOUCHED=()
+  UNITS=() ITEMS=() LINT=() WM_DUP=() WM_UCOMMITS=() GR_UNK=() GR_FEED=""
   declare -gA U_FILE=() U_PATH=() U_URL=() U_STATE=() U_OBJ=() U_TAGS=() U_KEYS=() U_TITLE=() U_BLOB=() U_COMMIT=()
   declare -gA I_FILE=() I_PATH=() I_URL=() I_BLOB=() I_TITLE=() I_KIND=() I_STATE=() I_UNIT=() I_BLOCKED_BY=() I_NEEDS=()
   declare -gA I_ALIAS=() I_WORD=() I_CREATED=() I_CLOSED=() I_PRIORITY=() I_TAGS=() I_REPOS=() I_KEYS=()
@@ -203,17 +223,7 @@ def icols: [["I_FILE", (.file)], ["I_PATH", (.path)], ["I_URL", (.url // "")], [
       ($pg | map(select((.c | length) > 0)) | assoc("PG_WORDS"; .c | map("\(.repo)@\(.sha)") | join(" "))),
       ($pg | map(select((.b | length) > 0)) | assoc("PG_BRANCH"; .b | join(" "))),
       ($u | map(. as $r | ($r.git.commits // [])[] | [$r.id, .repo, .sha, (.merged | tostring), (.subject | gsub("[\u001d\u001f\n]"; " ")), .ref] | join("\u001f") | @sh)
-        | "WM_UCOMMITS=(" + join(" ") + ")"),
-      # each item'"'"'s arrays on a line of its own (a comment here: _wim_eval_records keeps them
-      # apart, for a show: _wim_load_one), a newline in a value as RS
-      (($pg | map({key: .id, value: .}) | from_entries) as $pgm
-        | $ic[] | . as $x | ($pgm[$x.id] // {c: [], b: []}) as $p
-        | ($x.c + [(if ($p.c | map(select(.merged)) | length) > 0 then ["PG_MERGED", ($p.c | map(select(.merged)) | length | tostring)] else empty end),
-             (if ($p.c | map(select(.merged | not)) | length) > 0 then ["PG_OPEN", ($p.c | map(select(.merged | not)) | length | tostring)] else empty end),
-             (if ($p.c | length) > 0 then ["PG_COMMITS", ($p.c | map([.repo, .sha, (if .merged then "merged" else "open" end), (.subject | gsub("[\u001d\u001f\n]"; " "))] | join("\u001f") + "\u001d") | join(""))],
-                ["PG_WORDS", ($p.c | map("\(.repo)@\(.sha)") | join(" "))] else empty end),
-             (if ($p.b | length) > 0 then ["PG_BRANCH", ($p.b | join(" "))] else empty end)]) as $cols
-        | "#\t\($x.id)\t" + ($cols | map("\(.[0])[\($x.id | @sh)]=\(.[1] | gsub("\n"; "\u001e") | @sh);") | join("")))
+        | "WM_UCOMMITS=(" + join(" ") + ")")
   else empty end)'
 
 # jq: the records' files (their text, and their files' beside them) for the tree, NUL-separated
@@ -245,7 +255,7 @@ _wim_load() {
     _wim_records units,items "$keys"; f="$REPLY"
     _wim_eval_records "$f" "$git"
     _wim_tree "$f"
-    if [[ -z "${CLI_OPT[at]:-}" ]]; then _wim_cache_put; [[ "$keys" != "git,units:text,units:files" ]] || WM_CPUT_ONE=1; fi
+    [[ -n "${CLI_OPT[at]:-}" ]] || _wim_cache_put
   fi
   # the store's directory: a record's path less its file
   WM_SRC=""
@@ -254,59 +264,6 @@ _wim_load() {
   if [[ -z "$WM_SRC" ]]; then for id in "${UNITS[@]}"; do WM_SRC="${U_PATH[$id]%/"${U_FILE[$id]}"}"; break; done; fi
   if [[ -z "$WM_SRC" ]]; then _wim_store; fi
   ! $git || _wim_progress
-  [[ -z "${WM_CPUT_ONE:-}" ]] || _wim_cache_put_one
-}
-
-# The arrays of one item, a line each, for a show (_wim_load_one): I_* B_* PG_* (its progress,
-# the catalogs' rows counted), as wim's cache keeps them; with the blocked-by graph's feed
-WM_ONE_ARRAYS="I_FILE I_PATH I_URL I_BLOB I_COMMIT I_TITLE I_KIND I_STATE I_UNIT I_BLOCKED_BY I_NEEDS I_ALIAS I_WORD I_CREATED I_CLOSED I_PRIORITY I_TAGS I_REPOS I_KEYS B_DONE B_TOTAL B_NEEDS B_NEEDS_AT I_FTYPE I_FID PG_MERGED PG_OPEN PG_COMMITS PG_WORDS PG_BRANCH"
-
-# What _wim_load read, for a show of one item: <name>.items (an item a line: its id, a tab, its
-# arrays' assignments), <name>.feed (GR_FEED), <name>.one (_WM_RSTORE, GR_UNK) and
-# <name>.one.version, written last
-_wim_cache_put_one() {
-  WM_CPUT_ONE=""
-  [[ -n "${WM_CNAME:-}" && -f "${WM_ONE_FILE:-}" ]] || return 0
-  local id a t="$WM_CNAME.items.$$.new" line
-  rm -f -- "$WM_CNAME.one.version"
-  {
-    # the items the catalogs' rows counted commits for (_wim_progress), first: what they are now
-    for id in "${!WM_PG_TOUCHED[@]}"; do
-      line=""
-      for a in $WM_ONE_ARRAYS; do
-        local -n _v="$a"
-        [[ -z "${_v[$id]+x}" ]] || printf -v line '%s%s[%q]=%q;' "$line" "$a" "$id" "${_v[$id]//$'\n'/$'\x1e'}"
-        unset -n _v
-      done
-      printf '%s\t%s\n' "$id" "$line"
-    done
-    cat -- "$WM_ONE_FILE"
-  } > "$t" 2>/dev/null && mv -- "$t" "$WM_CNAME.items" 2>/dev/null || { rm -f -- "$t"; return 0; }
-  printf '%s' "$GR_FEED" > "$WM_CNAME.feed" 2>/dev/null || return 0
-  { printf '_WM_RSTORE=%q\nGR_UNK=(' "${_WM_RSTORE:-}"; [[ ${#GR_UNK[@]} -eq 0 ]] || printf ' %q' "${GR_UNK[@]}"; printf ' )\n'; } > "$WM_CNAME.one" 2>/dev/null || return 0
-  printf '%s\n' "$WM_CVER" > "$WM_CNAME.one.version" 2>/dev/null
-}
-
-# One item <id> of the store from wim's cache (_wim_cache_put_one's), for a show: its arrays, the
-# graph's feed (WM_FEED_FILE) and ITEMS of it alone; 1 when the cache does not hold the store's
-# version now (then _wim_load)
-_wim_load_one() {
-  local id="$1" line=""
-  _wim_cached "git,units:text,units:files" || return 1
-  [[ -f "$WM_CNAME.items" && -f "$WM_CNAME.feed" && -f "$WM_CNAME.one" ]] || return 1
-  { IFS= read -r line < "$WM_CNAME.one.version"; } 2>/dev/null || return 1
-  [[ "$line" == "$WM_CVER" ]] || return 1
-  line=$(LC_ALL=C grep -m1 -F -- "$id"$'\t' "$WM_CNAME.items") || return 1
-  [[ "${line%%$'\t'*}" == "$id" ]] || return 1
-  _wim_reset
-  # shellcheck source=/dev/null
-  source "$WM_CNAME.one" || return 1
-  eval "${line#*$'\t'}"
-  B_NEEDS[$id]="${B_NEEDS[$id]//$'\x1e'/$'\n'}"
-  ITEMS=("$id")
-  WM_FEED_FILE="$WM_CNAME.feed"
-  WM_SRC="${I_PATH[$id]%/"${I_FILE[$id]}"}"
-  WM_LOADED=1
 }
 
 # WIM'S CACHE. What _wim_load read of a store (the arrays, as _WIM_JQ_LOAD's script, and the
@@ -370,9 +327,7 @@ _wim_cache_put() {
 _wim_eval_records() {
   WM_SCRIPT_FILE="$WM_TMP/load.$RANDOM$RANDOM.sh"
   _wim_reset
-  WM_ONE_FILE="$WM_TMP/one.$RANDOM$RANDOM"
-  jq -r --argjson git "${2:-false}" "$_WIM_JQ_LOAD" "$1" | LC_ALL=C awk -v one="$WM_ONE_FILE" '
-    /^#\t/ { print substr($0, 3) > one; next } { print }' > "$WM_SCRIPT_FILE" || anfs_fail 1 "dsm's records of the store could not be read"
+  jq -r --argjson git "${2:-false}" "$_WIM_JQ_LOAD" "$1" > "$WM_SCRIPT_FILE" || anfs_fail 1 "dsm's records of the store could not be read"
   # shellcheck source=/dev/null
   source "$WM_SCRIPT_FILE"
 }
@@ -406,7 +361,7 @@ _wim_progress() {
     if [[ "$m" == true ]]; then PG_MERGED[$k]=$(( ${PG_MERGED[$k]:-0} + 1 )) m=merged
     else PG_OPEN[$k]=$(( ${PG_OPEN[$k]:-0} + 1 )) m=open
     fi
-    PG_COMMITS[$k]+="$repo$US$sha$US$m$US$subj$GS" WM_PG_TOUCHED[$k]=1
+    PG_COMMITS[$k]+="$repo$US$sha$US$m$US$subj$GS"
     PG_WORDS[$k]+="${PG_WORDS[$k]:+ }$repo@$sha"
   done
 }
