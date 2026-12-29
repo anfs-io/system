@@ -80,7 +80,7 @@ YML
   run found fleet --space acme/eu
   [ "$output" = "acme/eu/eu-ops flagged" ]
   run wsm repo find fleet --space acme --json
-  [ "$(jq -r '.[0] | .directory + " " + (.dir | tostring)' <<< "$output")" = "fleet $R/ops" ]
+  [ "$(jq -r '.[0] | .by + " " + (.dir | tostring)' <<< "$output")" = "flagged $R/ops" ]
   # none holds it: an empty list
   run found deployments --space acme
   [ "$status" -eq 0 ] && [ -z "$output" ]

@@ -271,7 +271,7 @@ refused (wsm validate warns)" \
   --opt "--write: The one repository a write goes to" \
   --example "wsm repo find fleet --space acme" \
   --example "wsm repo find fleet --write --space acme/operations --json" \
-  --table "REPOSITORY:repository SPACE:space BY:by :directory :dir :url"
+  --table "REPOSITORY:repository SPACE:space BY:by :dir :url"
 cli_cmd "repo install" "Clone the repositories installed spaces declare
 
 Clone what the installed spaces under SPEC declare and is missing (none:
@@ -5852,8 +5852,9 @@ _inst_anfs_of() {
   REPLY="$sid"
 }
 
-# One row of repo find: repository, space, by, directory, dir, url
-_inst_find_row() { _row "$1" "$2" "$3" "$4" "$5" "$6"; }
+# One row of repo find: repository, space, by, dir, url (<directory> the 4th argument, not a column:
+# the one asked for)
+_inst_find_row() { _row "$1" "$2" "$3" "$5" "$6"; }
 
 # `wsm repo find <dir> [--space S] [--write]`: the flagged repositories that hold <dir> (a read: the
 # union), or the one a write of it goes to (the nearest up the space tree, else the organisation's
