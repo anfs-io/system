@@ -796,16 +796,18 @@ INSERT INTO dsm_params VALUES ('source', %s), ('store', %s), ('url', %s);\n" "$s
 # --- A tool's view (dsm record list --view, dsm view list; anfs-klmu0) --------------------------
 
 # The views the installed packages declare (meta.dsm.view: {sql: <its file in the package>, rows:
-# <the view whose rows the list gives>}), each named for its package (anfs/wim's is wim): core's
-# lib/anfs/declared.sh reads them (ppm list --meta, cached). Into REC_VIEWS (the names, in ppm's
-# order), REC_VIEW_PKG, REC_VIEW_FILE (its SQL, absolute) and REC_VIEW_ROWS, by name. One whose
-# file is not in its package's directory or not there, or whose rows is no SQL name, is said
-# (anfs_warn) and left out; a name declared twice is the first's
+# <the view whose rows the list gives>, kinds: {<kind>: <the view of that kind's rows>}}), each
+# named for its package (anfs/wim's is wim), a kind's <package>.<kind> (wim.units: the same SQL,
+# its units' rows): core's lib/anfs/declared.sh reads them (ppm list --meta, cached). Into
+# REC_VIEWS (the names, in ppm's order, a package's kinds after it), REC_VIEW_PKG, REC_VIEW_FILE
+# (its SQL, absolute) and REC_VIEW_ROWS, by name. One whose file is not in its package's
+# directory or not there, or whose rows (or a kind's) is no SQL name, is said (anfs_warn) and left
+# out; a name declared twice is the first's
 _rec_views() {
   [[ -z "${REC_VIEWS_LOADED:-}" ]] || return 0
   REC_VIEWS_LOADED=1 REC_VIEWS=()
   declare -gA REC_VIEW_PKG=() REC_VIEW_FILE=() REC_VIEW_ROWS=()
-  local pkg dir value name sql rows f
+  local pkg dir value name sql rows f kind krows
   declare -F anfs_declared >/dev/null || source "$ANFS_LIB/declared.sh"
   while IFS=$'\t' read -r pkg dir value; do
     [[ "$pkg" == */* && -n "$value" ]] || continue
@@ -821,6 +823,16 @@ _rec_views() {
       { anfs_warn "$pkg: its view's rows ('$rows') is no view's name: left out"; continue; }
     REC_VIEWS+=("$name")
     REC_VIEW_PKG[$name]="$pkg" REC_VIEW_FILE[$name]="$f" REC_VIEW_ROWS[$name]="$rows"
+    while IFS=$'\t' read -r kind krows; do
+      [[ -n "$kind" ]] || continue
+      if [[ ! "$kind" =~ ^[a-z][a-z0-9-]*$ || ! "$krows" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+        anfs_warn "$pkg: its view's kind $kind ('$krows') is no kind and view's name: left out"; continue
+      fi
+      [[ -z "${REC_VIEW_PKG[$name.$kind]:-}" ]] || continue
+      REC_VIEWS+=("$name.$kind")
+      REC_VIEW_PKG[$name.$kind]="$pkg" REC_VIEW_FILE[$name.$kind]="$f" REC_VIEW_ROWS[$name.$kind]="$krows"
+    done < <(printf '%s' "$value" | yq -p json -r 'select(tag == "!!map") | (.kinds // {}) | select(tag == "!!map")
+      | to_entries[] | [(.key | tostring), (.value | tostring)] | join("\t")' 2>/dev/null)
   done < <(anfs_declared dsm.view 2>/dev/null)
   return 0
 }

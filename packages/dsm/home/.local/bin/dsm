@@ -425,8 +425,9 @@ cli_cmd "view list" "The views the installed packages declare: TOOL PACKAGE FROM
 
 A package's meta.dsm.view (its package.yml): its SQL over the index and the
 view whose rows dsm record list --view <tool> gives (FROM), named for the
-package (anfs/wim's is wim). --json: tool, package, rows and file (the SQL's
-path)." \
+package (anfs/wim's is wim); its kinds: the same SQL's view of another kind,
+named <package>.<kind> (wim.units). --json: tool, package, rows and file
+(the SQL's path)." \
   --table "TOOL:tool PACKAGE:package FROM:rows :file"
 cli_group question "The questions asked of the person, beside their records" --default list
 cli_cmd "question list" "Questions of a source or record: QUESTION ITEM STATE TYPE ANSWER PROMPT

@@ -1,7 +1,8 @@
 #!/usr/bin/env bats
 # dsm view list and dsm record list --view (anfs-klmu0): a tool's declared view of the records,
 # its SQL over the index run read-only, its rows' JSON by --where and --keys. The view is wim's
-# (anfs/wim's meta.dsm.view: views.sql, its rows wim_list_json), declared as ppm's installs
+# (anfs/wim's meta.dsm.view: views.sql, its rows wim_list_json, its units' wim_unit_list_json:
+# wim.units, anfs-a58qo), declared as ppm's installs
 # declare it: core's declared cache (lib/anfs/declared.sh) seeded, no ppm tracker. wim and quire
 # linked in as ppm links them, so wim list --json is there to compare with.
 # Run: bats packages/dsm/tests/views.bats </dev/null
@@ -26,11 +27,13 @@ setup() {
   ln -sfn "$q/home/.local/share/anfs/tools/quire" "$HOME/.local/share/anfs/tools/quire"
   export PATH="$HOME/.local/bin:$PATH"
   WIM_PKG="$wim"
-  declared "anfs/wim	$wim	{\"sql\":\"home/.local/lib/anfs/tools/wim/views.sql\",\"rows\":\"wim_list_json\"}"
+  declared "anfs/wim	$wim	{\"sql\":\"home/.local/lib/anfs/tools/wim/views.sql\",\"rows\":\"wim_list_json\",\"kinds\":{\"units\":\"wim_unit_list_json\"}}"
 
   repo code
   git init -q -b main "$HOME/docs"
   file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
+  file docs/units/zeta.md "---\ntype: unit\nid: zeta\nobjective: \"Two lines:\\\\nthe second\"\nstate: planned\n---\n\n# Zeta\n"
+  file docs/units/beta.md "---\ntype: unit\nid: beta\nobjective: Nested\n---\n\n# Beta\n"
   item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: alpha\nname: falcon\ncreated_at: 2026-12-01\ntags: [ui, cli]\npriority: 1\n" "# One\n\n## Tasks\n\n- [x] a\n- [ ] b\n"
   item acme-x9z2-two "id: acme-x9z2\ntitle: \"Two: quoted\"\nkind: bug\nstate: draft\nunit_id: alpha\nblocked_by_ids: [acme-k3q7]\nneeds: person\n" "**Needs the person:** a key.\n"
   item acme-d0n3-old "id: acme-d0n3\ntitle: Old\nkind: idea\nstate: done\nunit_id: alpha\nclosed_at: 2026-12-02\n"
@@ -55,16 +58,20 @@ jq_() { jq -c "$@"; }
 @test "view list: each declared view, TOOL PACKAGE FROM; --json tool, package, rows and its SQL's file" {
   run dsm view list
   [ "$status" -eq 0 ]
-  [ "$output" = $'wim\tanfs/wim\twim_list_json' ]
+  [ "$output" = $'wim\tanfs/wim\twim_list_json\nwim.units\tanfs/wim\twim_unit_list_json' ]
   run dsm view list --json
-  [ "$(jq_ '.' <<< "$output")" = "[{\"tool\":\"wim\",\"package\":\"anfs/wim\",\"rows\":\"wim_list_json\",\"file\":\"$WIM_PKG/home/.local/lib/anfs/tools/wim/views.sql\"}]" ]
+  f="$WIM_PKG/home/.local/lib/anfs/tools/wim/views.sql"
+  [ "$(jq_ '.' <<< "$output")" = "[{\"tool\":\"wim\",\"package\":\"anfs/wim\",\"rows\":\"wim_list_json\",\"file\":\"$f\"},{\"tool\":\"wim.units\",\"package\":\"anfs/wim\",\"rows\":\"wim_unit_list_json\",\"file\":\"$f\"}]" ]
   # one whose file leaves its package, or is not there, or whose rows is no name: said, left out
   declared "anfs/wim	$WIM_PKG	{\"sql\":\"../dsm/package.yml\",\"rows\":\"x\"}" \
     "acme/bad	$WIM_PKG	{\"sql\":\"package.yml\",\"rows\":\"x; DROP\"}" \
-    "acme/gone	$WIM_PKG	{\"sql\":\"nope.sql\",\"rows\":\"x\"}"
+    "acme/gone	$WIM_PKG	{\"sql\":\"nope.sql\",\"rows\":\"x\"}" \
+    "acme/kinds	$WIM_PKG	{\"sql\":\"package.yml\",\"rows\":\"x\",\"kinds\":{\"Bad Kind\":\"y\",\"units\":\"y; DROP\"}}"
   run --separate-stderr dsm view list --json
   [ "$status" -eq 0 ]
-  [ "$output" = "[]" ]
+  [ "$(jq_ 'map(.tool)' <<< "$output")" = '["kinds"]' ]
+  [[ "$stderr" == *"acme/kinds: its view's kind Bad Kind ('y') is no kind and view's name: left out"* ]]
+  [[ "$stderr" == *"acme/kinds: its view's kind units ('y; DROP') is no kind and view's name: left out"* ]]
   [[ "$stderr" == *"anfs/wim: its view's sql ('../dsm/package.yml') is no file of its package: left out"* ]]
   [[ "$stderr" == *"acme/bad: its view's rows ('x; DROP') is no view's name: left out"* ]]
   [[ "$stderr" == *"acme/gone: its view's sql ('nope.sql') is no file of its package: left out"* ]]
@@ -86,6 +93,21 @@ jq_() { jq -c "$@"; }
   # --up: the stores above too (none here): the same rows, as wim list --up --json's
   run dsm record list --view wim --json --up
   [ "$(jq_ -S '.' <<< "$output")" = "$(wim list --up --json | jq -cS '.')" ]
+}
+
+@test "record list --view wim.units: its rows equal wim unit list --json's on every unit, --where unit= the units" {
+  run dsm record list --view wim.units --json
+  [ "$status" -eq 0 ]
+  view=$output
+  run wim unit list --json
+  [ "$status" -eq 0 ]
+  list=$output
+  [ "$(jq_ 'map(.unit)' <<< "$view")" = '["alpha","beta","zeta"]' ] || { echo "$view"; false; }
+  [ "$(jq_ -S '.' <<< "$view")" = "$(jq_ -S '.' <<< "$list")" ] || { diff <(jq -S . <<< "$view") <(jq -S . <<< "$list"); false; }
+  # what the fixture holds: alpha's three items, one done; zeta's objective on one line; beta no state
+  [ "$(jq_ '[.[] | [.unit, .state, .items, .open, .done, .objective]]' <<< "$view")" = '[["alpha","active","3","2","1","The first unit"],["beta",null,"0","0","0","Nested"],["zeta","planned","0","0","0","Two lines: the second"]]' ]
+  run dsm record list --view wim.units --json --where unit=zeta,alpha
+  [ "$(jq_ 'map(.unit)' <<< "$output")" = '["alpha","zeta"]' ]
 }
 
 @test "record list --view: --where over the rows' JSON (record list's: a list holds one; KEY=: none; true is 1), --where id= the ids, --keys those keys alone" {
@@ -122,7 +144,7 @@ jq_() { jq -c "$@"; }
   done
   run --separate-stderr dsm record list --view nope --json
   [ "$status" -eq 1 ]
-  [[ "$stderr" == *"--view nope: no view of that name (wim)"* ]]
+  [[ "$stderr" == *"--view nope: no view of that name (wim wim.units)"* ]]
   run dsm record list --view wim --json --where 'bad key=1'
   [ "$status" -eq 64 ]
   # a view's SQL that writes the index is refused by SQLite's read-only, safe mode

@@ -193,3 +193,28 @@ SELECT n, id, json_object('id', nullif(id, ''), 'name', nullif(name, ''), 'kind'
   'blocked', json(blocked), 'depth', json(nullif(depth, '')), 'unblocks_count', json(nullif(unblocks_count, '')),
   'version', nullif(version, '')) AS json
 FROM wim_list;
+
+-- the units (wim unit list's rows, its JSON: the view wim.units, anfs-a58qo): the first record of
+-- each id, by path; its state and objective as wim reads them (an array's items joined by a
+-- blank, an objective's newlines blanks); its items, those open (not done or dropped) and done
+-- (done or dropped), each a number as text, as wim unit list --json gives them
+CREATE TEMP VIEW wim_unit_list_json AS
+SELECT u.n, u.id, json_object('unit', nullif(u.id, ''), 'state', nullif(u.state, ''),
+  'items', CAST(coalesce(c.items, 0) AS TEXT), 'open', CAST(coalesce(c.open, 0) AS TEXT),
+  'done', CAST(coalesce(c.done, 0) AS TEXT), 'objective', nullif(u.objective, ''),
+  'path', nullif((SELECT value FROM dsm_params WHERE key = 'source') || u.path, ''),
+  'url', nullif(coalesce((SELECT value FROM dsm_params WHERE key = 'url') || '/units/' || u.id, ''), '')) AS json
+FROM (SELECT row_number() OVER (ORDER BY r.path) AS n, r.path, r.id,
+    coalesce((SELECT CASE e.type WHEN 'null' THEN '' WHEN 'true' THEN 'true' WHEN 'false' THEN 'false'
+        WHEN 'array' THEN coalesce((SELECT group_concat(replace(replace(CASE a.type WHEN 'true' THEN 'true'
+            WHEN 'false' THEN 'false' WHEN 'null' THEN 'null' ELSE CAST(a.value AS TEXT) END, char(10), ' '), char(9), ' '), ' ')
+          FROM json_each(e.value) a), '')
+        ELSE CAST(e.value AS TEXT) END FROM json_each(r.front_matter) e WHERE e.key = 'state'), '') AS state,
+    replace(coalesce((SELECT CASE e.type WHEN 'null' THEN '' WHEN 'true' THEN 'true' WHEN 'false' THEN 'false'
+        WHEN 'array' THEN coalesce((SELECT group_concat(replace(replace(CASE a.type WHEN 'true' THEN 'true'
+            WHEN 'false' THEN 'false' WHEN 'null' THEN 'null' ELSE CAST(a.value AS TEXT) END, char(10), ' '), char(9), ' '), ' ')
+          FROM json_each(e.value) a), '')
+        ELSE CAST(e.value AS TEXT) END FROM json_each(r.front_matter) e WHERE e.key = 'objective'), ''), char(10), ' ') AS objective
+  FROM (SELECT min(path) AS path FROM records WHERE type = 'units' GROUP BY id) m JOIN records r ON r.path = m.path) u
+  LEFT JOIN (SELECT unit_id, count(*) AS items, sum(open) AS open, sum(NOT open) AS done FROM wim_items
+    WHERE unit_id <> '' GROUP BY unit_id) c ON c.unit_id = u.id;

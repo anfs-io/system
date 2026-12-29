@@ -155,7 +155,9 @@ SQL printed is kept beside the index (`<store id>.sql/`, under the index's gener
 SQL's sum) while nothing changes the index: the next read prints it again without SQLite.
 A package declares its tool's view so other readers run the same SQL (anfs-klmu0): `meta: {dsm:
 {view: {sql: <its file in the package>, rows: <the view whose rows are its list's>}}}` (wim's:
-`views.sql`, `wim_list_json`, columns `n`, `id`, `json`), named for the package. `dsm view list`
+`views.sql`, `wim_list_json`, columns `n`, `id`, `json`), named for the package; `kinds: {<kind>:
+<view>}` adds the same SQL's view of another kind it keeps, named `<package>.<kind>` (wim's
+`units: wim_unit_list_json`: `wim.units`, wim unit list's rows; anfs-a58qo). `dsm view list`
 gives the declared ones (`--json`: `tool`, `package`, `rows`, `file`, the SQL's path), and `dsm
 record list --view <tool> --json` their rows as one array, store by store, in `n`'s order, run
 as `--sql` runs a tool's SQL; `--where` and `--keys` apply over each row's JSON as over a
