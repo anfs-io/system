@@ -2,9 +2,10 @@ version: 0.52.0
 author: rjayroach
 description: "fleet: a fleet's nodes, and this machine's place in its organisation's fleet"
 categories: [utils]
-# fleet (anfs-k61py, task 5; anfs-gu7u9): a fleet is the fleet nodes one organisation holds, kept
-# in a repository of its operations space (fleet/fleet.yml, fleet/nodes/<node>/node.yml and the
-# node's adopted machine.yml: instances, a state kind, no catalog kind); `fleet join` links
+# fleet (anfs-k61py, task 5; anfs-gu7u9; anfs-imyze): a fleet is the fleet nodes one organisation
+# holds, kept in fleet/ of its repositories that hold instances (fleet/fleet.yml,
+# fleet/nodes/<node>/node.yml and the node's adopted machine.yml: instances, a state kind, no
+# catalog kind; wsm repo find fleet finds them); `fleet join` links
 # ~/.config/anfs/machine.yml to its node's entry. Core's libraries only (cli, table, detail,
 # config, commit, platform, sources, repo), with git, yq and curl (whether a repository is public:
 # GitHub's API), base software; the spaces' repositories from wsm when it is installed (fleet's
@@ -27,7 +28,11 @@ meta:
   # sources' (anfs-gu7u9 Q2): a state kind of the register, the noun its commands name (fleet node
   # list|show|validate; cxm's contexts are the same shape)
   kinds:
-    - {name: nodes, class: state, noun: node, summary: "Nodes: a fleet's machines, in its operations space's repository"}
+    - {name: nodes, class: state, noun: node, summary: "Nodes: a fleet's machines, in a repository that holds instances"}
+  # its instances (anfs-imyze): the fleet in fleet/ at the top of a repository flagged
+  # instances: true (wsm repo find fleet); no default holder: the first join names one
+  instances:
+    - {directory: fleet}
   # The fleet's collection in the dashboard (anfs/ui, anfs-0ha10): its section of the menu, its
   # members every installed package of these layers, and its overview's tiles, each a read of the
   # toolkit API (`anfs ui collection list` lists them)

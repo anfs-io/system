@@ -68,7 +68,7 @@ module Views
     end
 
     # This machine's fleet (fleet show): its organisation, the node it is, how many nodes, the
-    # repository holding this node's entry (its operations space's); when it is in none, fleet's
+    # repository holding this node's entry (one that holds instances); when it is in none, fleet's
     # message and how to join one
     class FleetCard < Phlex::HTML
       FIELDS = { "fleet" => "Fleet", "node" => "This node", "nodes" => "Nodes", "source" => "Repository",

@@ -2,17 +2,19 @@
 
 The fleet tool: a fleet's nodes, and this machine's place in its organisation's fleet
 (anfs-k61py, task 5; anfs-gu7u9). A fleet is the fleet nodes one organisation holds; a machine is
-in one fleet. A fleet is instances, so it is kept in a repository of one of the organisation's
-spaces (anfs-mh1cm's rule: `.anfs` the organisation, a source definitions, a space's repository
-instances): its operations space's, `<organization>/operations`, unless a setting names another.
-wsm installs and clones the space; `fleet pull` pulls the fleet's repository; pushing it is yours.
+in one fleet. A fleet is instances, so it is kept in `fleet/` of the organisation's repositories
+that hold instances (anfs-mh1cm's rule: `.anfs` the organisation, a source definitions, a space's
+repository instances; anfs-imyze: a repository entry with `instances: true` in its `space.yml`, and
+`fleet/` at its top). No space's name means anything: wsm finds it (`wsm repo find fleet`). wsm
+installs and clones the space; `fleet pull` pulls the fleet's repositories; pushing them is yours.
 
 ```bash
 anfs organization create acme              # first: the organisation on this machine
-wsm install acme/operations                # its operations space, and its repository cloned
-fleet join acme                            # this machine, by its name on the bus, into acme/operations
+wsm install acme/operations                # a space with a repository that holds instances
+wsm repo list --instances --space acme     # acme's repositories that hold instances, and what each holds
+fleet join acme --repository acme/operations/ops    # the first: names the repository; fleet/ made there
+fleet join acme                            # the next: this machine, by its name on the bus, where the fleet is
 fleet join acme/mbp2 --commit              # named, and the entry committed in the repository (never pushed)
-fleet join acme --repository acme/technical/infra   # another space's repository of acme's
 fleet show [acme]                          # the fleet: its repository, tailnet, hub, this node, how many nodes
 fleet node ls [acme]                       # NODE OS ARCH HOST SINCE REPOSITORY
 fleet node show [[acme/]<node>]            # one entry: its facts, its organisations
@@ -36,7 +38,7 @@ the agents door or core alone, `ppm install anfs/fleet` brings the anfs-fleet fo
 anfs/agents`. `ppm remove anfs/fleet` uninstalls the formula when ppm installed it (from another
 door); one install.sh installed is `anfs implode --all`'s.
 Where anfs runs from a checkout (`anfs setup --dev`), ppm leaves the formula out and says so: the
-checkout has the setup file already. Either door writes the same repository: the organisation's operations space's.
+checkout has the setup file already. Either door writes the same repository: the one wsm finds.
 
 ## The fleet's repository
 
@@ -47,12 +49,15 @@ fleet/nodes/<node>/node.yml      a node's entry: host, os, arch, joined
 fleet/nodes/<node>/machine.yml   its machine.yml, anfs's format, adopted at join
 ```
 
-The repository: `fleet join --repository`, else `ANFS_FLEET_REPOSITORY`, else
-`<organization>/operations`; each a space of the organisation with one repository, or a
-repository's id (`wsm repo list`), the organisation's own (the setting names one organisation's:
-any other's fleet is in its operations space). It is found through wsm (`wsm repo list --json`),
-as pim finds its deployments; fleet's layer may not depend on wsm's, so it calls it when it is
-installed and says how to install it when it is not. References only, never a secret. The node's
+The repository a join writes: the one holding the node's entry already, else `fleet join
+--repository` (one of the organisation's repositories that hold instances, `wsm repo list
+--instances`, or a space with one), else wsm's answer (`wsm repo find fleet --write --space
+<organization>`: the nearest repository up the space tree holding `fleet/`, else the
+organisation's only one), else none: the first join names it, and the `fleet/` it makes there is
+the declaration. Several may hold the fleet (a department's, a region's: one a space): a read
+takes them all (`wsm repo find fleet`, the union), and a join where none is nearer names its own.
+No setting and no space's name says where it is. fleet's layer may not depend on wsm's, so it
+calls wsm when it is installed and says how to install it when it is not. References only, never a secret. The node's
 id is its folder's name (`a-z0-9-`), by default this host's name on the bus (`ANFS_HOST`, else the
 short host name). A node in two of the organisation's repositories is an error (`fleet node list`,
 `join` and `node validate` name both): one physical machine, one entry. The nodes are no catalog
@@ -63,13 +68,14 @@ keys, the tailnet a map of name and target, the target `<organization>/<name>`, 
 fleet's nodes); none is no error. Nothing is derived from it yet: the tailnet's policy, each
 node's `serve.yml` and a service's public DNS are badger's later parts.
 
-A machine that has not installed the operations space has no view of the fleet: `fleet node list`
-says so, with the `wsm install` that gives it one.
+A machine that has not installed a space whose repository holds instances has no view of what it
+holds: `fleet node list` says so, with the `wsm install` that gives it one.
 
 ## Joining
 
-`join` needs the organisation on this machine (`anfs organization create`) and the operations
-space installed (`wsm install <organization>/operations`; not defined: `wsm create -i`). It
+`join` needs the organisation on this machine (`anfs organization create`) and a repository that
+holds instances installed (`wsm install <space>`; none flagged: `instances: true` on one's entry in
+its `space.yml`). It
 writes the node's entry, moves `~/.config/anfs/machine.yml` into it and links it back. `anfs
 organization` and `anfs source` write that file in place, so they write the entry from then on;
 commit it (`--commit`) and push it. Nothing else moves: the `*.local.env` files and agm's
@@ -89,7 +95,7 @@ another fleet or node needs `fleet leave` first.
 ## Pulling
 
 wsm clones a space's repositories and never pulls them. `fleet pull` brings the fleet's
-repositories (the operations space's, and any other of the organisation's holding `fleet/`) up to
+repositories (every one of the organisation's holding `fleet/`, and the one a join would write) up to
 their upstream as `anfs source pull` does a source (core's `anfs_repo_update`): fast-forwarded, or
 this machine's commits rebased onto it when that applies cleanly, else nothing changed and they
 are named; one with uncommitted changes is refused. `-n` is the plan, as of the last fetch.
@@ -103,8 +109,8 @@ before anfs, and the fleet keeps the node's pushed entry.
 
 ## Settings
 
-`ANFS_FLEET_REPOSITORY` (the space or repository a new entry goes to), `ANFS_FLEET_GITHUB_API` and
-`ANFS_FLEET_GITHUB_TIMEOUT` (whether a repository is public): `fleet config list`.
+`ANFS_FLEET_GITHUB_API` and `ANFS_FLEET_GITHUB_TIMEOUT` (whether a repository is public): `fleet
+config list`. Where the fleet is is no setting (anfs-imyze): wsm finds it.
 
 ## Not yet
 

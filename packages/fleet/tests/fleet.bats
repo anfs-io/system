@@ -1,9 +1,10 @@
 #!/usr/bin/env bats
 # fleet: join, leave, show, path, pull, node list|show|validate and the help, run as a person runs
-# them, in a temp HOME with every XDG directory inside it (anfs-gu7u9). A fleet is kept in a
-# repository of its organisation's operations space: a clone of a bare repo under a directory that
-# stands for GitHub, which the tests' wsm lists (a fake on PATH, checked as the one found: `wsm repo
-# list --json`, from the machine's ~/.wsm-repos); the organisation itself is cloned by the real anfs
+# them, in a temp HOME with every XDG directory inside it (anfs-gu7u9). A fleet is kept in fleet/ of
+# its organisation's repositories that hold instances (anfs-imyze): clones of bare repos under a
+# directory that stands for GitHub, which the tests' wsm lists and finds (a fake on PATH, checked as
+# the one found: `wsm repo list --json [--instances]` and `wsm repo find fleet [--write]`, from the
+# machine's ~/.wsm-repos); the organisation itself is cloned by the real anfs
 # (anfs organization create, ANFS_GITHUB file://). Whether a repository is public is GitHub's API,
 # a directory of answers here (ANFS_FLEET_GITHUB_API, file://). Nothing reaches the network. anfs's
 # libraries: this checkout's distro/lib/anfs (ANFS_TEST_LIB's when set), given to the tool as ANFS_LIB.
@@ -31,41 +32,83 @@ setup() {
   export GIT_AUTHOR_NAME=Test GIT_AUTHOR_EMAIL=test@example.com GIT_COMMITTER_NAME=Test GIT_COMMITTER_EMAIL=test@example.com
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
   fake_wsm
-  # acme: its .anfs (the organisation); its operations space's repository and others: oprepo
+  # acme: its .anfs (the organisation); its repositories that hold instances: oprepo, fleetrepo
   remote acme/.anfs 'organization.yml' $'name: acme\nsources:\n  anfs: {origin: .anfs}'
   machine one
 }
 
-# The tests' wsm: `wsm repo list --json [--space SPEC]` answers the machine's ~/.wsm-repos, a
-# line each, "<repository> <dir or -> <url>" (its space the id without its last part); without
-# --space, the current directory's space's and those below it. Nothing else of wsm's
+# The tests' wsm, from the machine's ~/.wsm-repos, a line each, "<repository> <dir or -> <url>
+# <i: holds instances, or ->" (its space the id without its last part). `wsm repo list --json
+# [--space SPEC] [--instances]`: those under SPEC (none: the current directory's space's and those
+# below it), --instances the flagged alone. `wsm repo find fleet --json [--space S] [--write]`:
+# the flagged ones installed with fleet/ under S (the union), or --write the one a write goes to,
+# as wsm's: the nearest up the space tree from S, else S's organisation's only one, else none; two
+# at one space refused. Nothing else of wsm's
 fake_wsm() {
   mkdir -p "$T/bin"
   cat > "$T/bin/wsm" <<'EOF'
 #!/usr/bin/env bash
-[[ "$1 $2" == "repo list" || "$1 $2" == "repo ls" ]] || { echo "fake wsm: $*" >&2; exit 64; }
+cmd="$1 $2"
+case "$cmd" in "repo list"|"repo ls"|"repo find") ;; *) echo "fake wsm: $*" >&2; exit 64 ;; esac
 shift 2
-spec=""
-while (( $# )); do case "$1" in --space) spec="$2"; shift ;; --space=*) spec="${1#--space=}" ;; esac; shift; done
+spec="" inst=false write=false dirname=""
+while (( $# )); do case "$1" in
+  --space) spec="$2"; shift ;; --space=*) spec="${1#--space=}" ;;
+  --instances) inst=true ;; --write) write=true ;;
+  --json|--columns=*) ;; -*) echo "fake wsm: $1" >&2; exit 64 ;; *) dirname="$1" ;;
+esac; shift; done
 canon() { (cd -P -- "$1" 2>/dev/null && pwd -P); }
 f="$HOME/.wsm-repos"
 [[ -f "$f" ]] || { echo '[]'; exit 0; }
+row() { # <id> <dir> <url> <by>
+  local space="${1%/*}" d st
+  if [[ "$2" == - ]]; then d=null st='"not installed"'; else d="\"$2\"" st='"clean"'; fi
+  out+="$sep{\"repository\":\"$1\",\"space\":\"$space\",\"dir\":$d,\"url\":\"$3\",\"status\":$st,\"by\":\"$4\"}"
+  sep=","
+}
+out="" sep=""
+if [[ "$cmd" == "repo find" ]]; then
+  [[ "$dirname" == fleet ]] || { echo "wsm: no installed package keeps instances in $dirname/" >&2; exit 1; }
+  if $write; then
+    p="$spec" org="${spec%%/*}"
+    while [[ -n "$p" ]]; do
+      hit=()
+      while read -r id dir url fl; do
+        [[ "$fl" == i && "$dir" != - && -d "$dir/fleet" && "${id%/*}" == "$p" ]] && hit+=("$id $dir $url")
+      done < "$f"
+      if (( ${#hit[@]} > 1 )); then echo "wsm: $p has ${#hit[@]} flagged repositories holding fleet/: name one (the tool's --repository)" >&2; exit 1; fi
+      if (( ${#hit[@]} == 1 )); then row ${hit[0]} nearest; printf '[%s]\n' "$out"; exit 0; fi
+      [[ "$p" == */* ]] || break
+      p="${p%/*}"
+    done
+    hit=()
+    while read -r id dir url fl; do
+      [[ "$fl" == i && "$dir" != - && -d "$dir/fleet" && "${id%%/*}" == "$org" ]] && hit+=("$id $dir $url")
+    done < "$f"
+    (( ${#hit[@]} != 1 )) || row ${hit[0]} only
+    printf '[%s]\n' "$out"; exit 0
+  fi
+  while read -r id dir url fl; do
+    [[ "$fl" == i && "$dir" != - && -d "$dir/fleet" ]] || continue
+    [[ "${id%/*}" == "$spec" || "${id%/*}" == "$spec"/* ]] || continue
+    row "$id" "$dir" "$url" flagged
+  done < "$f"
+  printf '[%s]\n' "$out"; exit 0
+fi
 if [[ -z "$spec" ]]; then
   here=$(canon "$PWD")
-  while read -r id dir url; do
+  while read -r id dir url fl; do
     [[ "$dir" != - ]] || continue
     d=$(canon "$dir") || continue
     [[ "$here" == "$d" || "$here" == "$d"/* ]] && { spec="${id%/*}"; break; }
   done < "$f"
   [[ -n "$spec" ]] || { echo '[]'; exit 0; }
 fi
-out="" sep=""
-while read -r id dir url; do
+while read -r id dir url fl; do
   space="${id%/*}"
   [[ "$space" == "$spec" || "$space" == "$spec"/* ]] || continue
-  if [[ "$dir" == - ]]; then d=null st='"not installed"'; else d="\"$dir\"" st='"clean"'; fi
-  out+="$sep{\"repository\":\"$id\",\"space\":\"$space\",\"dir\":$d,\"url\":\"$url\",\"status\":$st}"
-  sep=","
+  ! $inst || [[ "$fl" == i ]] || continue
+  row "$id" "$dir" "$url" ""
 done < "$f"
 printf '[%s]\n' "$out"
 EOF
@@ -100,17 +143,24 @@ remote() {
   rm -rf "$w"
 }
 
-# oprepo <repository> [url]: a space's repository installed on this machine, as wsm install
-# leaves it (cloned from its bare repo; url what wsm says, default the bare repo: not public)
+# oprepo <repository> [url]: a space's repository that holds instances (instances: true),
+# installed on this machine as wsm install leaves it (cloned from its bare repo; url what wsm says,
+# default the bare repo: not public); no fleet/ in it yet
 oprepo() {
   local id="$1" dir="$HOME/spaces/$1"
   remote "$id"
-  git clone -q "$T/gh/$id" "$dir"
-  printf '%s %s %s\n' "$id" "$dir" "${2:-$T/gh/$id}" >> "$HOME/.wsm-repos"
+  [[ -d "$dir" ]] || git clone -q "$T/gh/$id" "$dir"
+  printf '%s %s %s %s\n' "$id" "$dir" "${2:-$T/gh/$id}" "${FLAG:-i}" >> "$HOME/.wsm-repos"
 }
 
-# notinstalled <repository>: one wsm knows, its space not installed here
-notinstalled() { printf '%s - %s\n' "$1" "$T/gh/$1" >> "$HOME/.wsm-repos"; }
+# fleetrepo <repository> [url]: oprepo, holding the fleet: fleet/ in it (as a first join leaves it)
+fleetrepo() { oprepo "$@"; mkdir -p "$HOME/spaces/$1/fleet"; }
+
+# coderepo <repository>: a space's repository that holds no instances (no instances: true)
+coderepo() { FLAG=- oprepo "$1"; }
+
+# notinstalled <repository>: one wsm knows (it holds instances), its space not installed here
+notinstalled() { printf '%s - %s i\n' "$1" "$T/gh/$1" >> "$HOME/.wsm-repos"; }
 
 # visibility <owner> <repo> true|false: GitHub's answer for it (none: unreachable)
 visibility() { mkdir -p "$T/api/repos/$1"; printf '{"name": "%s", "private": %s}\n' "$2" "$3" > "$T/api/repos/$1/$2"; }
@@ -182,12 +232,18 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
   [ ! -e "$MF" ]
 }
 
-@test "join: the entry in the operations space's repository, fleet/nodes/<node>, machine.yml linked back" {
+@test "join: the first names its repository; the entry in fleet/nodes/<node>, machine.yml linked back" {
   acme
   oprepo acme/operations/ops
   cp "$MF" "$T/before.yml"
-  # the node's id: this host's name on the bus (ANFS_HOST)
+  # no repository holds fleet/ yet: the first join names one
   ANFS_HOST=box run "$TOOL" join acme
+  [ "$status" -eq 1 ]
+  [ "${lines[0]}" = "fleet: none of acme's repositories holds fleet/ yet: the first join names one (--repository)" ]
+  [ "${lines[1]}" = "next: fleet join acme --repository acme/operations/ops" ]
+  cmp -s "$MF" "$T/before.yml"
+  # the node's id: this host's name on the bus (ANFS_HOST)
+  ANFS_HOST=box run "$TOOL" join acme --repository acme/operations/ops
   [ "$status" -eq 0 ]
   [[ "$output" != *warning* ]]
   [[ "${lines[-1]}" == "next: commit it in ~/spaces/acme/operations/ops (--commit does it)" ]]
@@ -212,29 +268,38 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
   [[ "$output" == *'fleet cd needs the shell function: open a new shell (zsh: zsrc), or: cd "$(fleet path)"'* ]]
 }
 
-@test "join with the operations space not installed: names wsm install, writes nothing" {
+@test "join with no repository that holds instances, or one not here: says so, writes nothing" {
   acme
   cp "$MF" "$T/before.yml"
-  # not defined at all: how to create it
+  # none flagged at all
+  coderepo acme/technical/code
   run "$TOOL" join acme/n1 -y
   [ "$status" -eq 1 ]
-  [ "${lines[0]}" = "fleet: acme has no space or repository acme/operations on this machine" ]
-  [ "${lines[1]}" = "next: wsm create -i acme/operations" ]
-  # defined, not installed here
+  [ "${lines[0]}" = "fleet: none of acme's repositories holds instances: a fleet is kept in one (instances: true on its entry in its space.yml)" ]
+  [ "${lines[1]}" = "next: wsm repo list --space acme" ]
+  # a repository that holds no instances is refused
+  run "$TOOL" join acme/n1 --repository acme/technical/code -y
+  [ "$status" -eq 1 ]
+  [[ "${lines[0]}" == "fleet: acme/technical/code is no repository of acme's that holds instances"* ]]
+  [ "${lines[1]}" = "next: wsm repo list --instances --space acme" ]
+  # flagged, not installed here
   notinstalled acme/operations/ops
   run "$TOOL" join acme/n1 -y
   [ "$status" -eq 1 ]
+  [ "${lines[1]}" = "next: fleet join acme --repository acme/operations/ops" ]
+  run "$TOOL" join acme/n1 --repository acme/operations/ops -y
+  [ "$status" -eq 1 ]
   [[ "${lines[0]}" == "fleet: acme/operations is not installed on this machine"* ]]
   [ "${lines[1]}" = "next: wsm install acme/operations" ]
-  run "$TOOL" join acme/n1 -n
+  run "$TOOL" join acme/n1 --repository acme/operations -n
   [ "$status" -eq 1 ]
   [ "${lines[1]}" = "next: wsm install acme/operations" ]
   [ -f "$MF" ] && [ ! -L "$MF" ]
   cmp -s "$MF" "$T/before.yml"
-  [ ! -e "$HOME/spaces" ]
+  [ ! -e "$HOME/spaces/acme/operations" ]
 }
 
-@test "ANFS_FLEET_REPOSITORY (or --repository): another space's repository, the entry there" {
+@test "--repository: a repository that holds instances, or a space with one; the next join finds it" {
   acme
   oprepo acme/operations/ops
   oprepo acme/technical/infra
@@ -245,9 +310,18 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
   run "$TOOL" node list --json
   [ "$(yq -p json -r '.[0].node + " " + .[0].source' <<< "$output")" = "n1 acme/technical/infra" ]
   "$TOOL" leave
+  # the next finds it: the organisation's only repository holding fleet/
+  run "$TOOL" join acme/n2
+  [ "$status" -eq 0 ]
+  [ "$(readlink "$MF")" = "$INFRA/fleet/nodes/n2/machine.yml" ]
+  "$TOOL" leave
   rm -rf "$INFRA/fleet"
-  # the setting, a space with one repository
-  ANFS_FLEET_REPOSITORY=acme/technical run "$TOOL" join acme/n1
+  # no setting names it: ANFS_FLEET_REPOSITORY is gone
+  ANFS_FLEET_REPOSITORY=acme/technical/infra run "$TOOL" join acme/n1
+  [ "$status" -eq 1 ]
+  [[ "${lines[0]}" == *"none of acme's repositories holds fleet/ yet"* ]]
+  # a space with one repository that holds instances
+  run "$TOOL" join acme/n1 --repository acme/technical
   [ "$status" -eq 0 ]
   [ "$(readlink "$MF")" = "$INFRA/fleet/nodes/n1/machine.yml" ]
   "$TOOL" leave
@@ -257,15 +331,34 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
   [[ "$output" == *"'other/operations' is not acme's"* ]]
   run "$TOOL" join acme/n2 --repository acme
   [ "$status" -eq 64 ]
+  rm -rf "$INFRA/fleet"
   oprepo acme/technical/docs
   run "$TOOL" join acme/n2 --repository acme/technical
   [ "$status" -eq 1 ]
-  [[ "$output" == *"acme/technical has 2 repositories (acme/technical/infra acme/technical/docs): name one"* ]]
+  [[ "$output" == *"acme/technical has 2 repositories that hold instances (acme/technical/infra acme/technical/docs): name one"* ]]
+}
+
+@test "two repositories of one space holding fleet/: a join refused as wsm says; a read takes both" {
+  acme
+  fleetrepo acme/technical/infra
+  fleetrepo acme/technical/docs
+  run "$TOOL" join acme/n1 -y
+  [ "$status" -eq 1 ]
+  [ "${lines[0]}" = "fleet: acme's fleet is in 2 repositories (acme/technical/infra acme/technical/docs): name the one for this node (--repository)" ]
+  # from that space, wsm refuses: two of one space
+  run "$TOOL" join acme/n1 --repository acme/technical -y
+  [ "$status" -eq 1 ]
+  [[ "${lines[0]}" == "fleet: acme/technical has 2 flagged repositories holding fleet/: name one"* ]]
+  entry "$INFRA" n1
+  entry "$HOME/spaces/acme/technical/docs" n2
+  run "$TOOL" node list acme --json
+  [ "$status" -eq 0 ]
+  [ "$(yq -p json -r '[.[] | .node + "=" + .source] | sort | join(",")' <<< "$output")" = "n1=acme/technical/infra,n2=acme/technical/docs" ]
 }
 
 @test "join into a public repository: said and asked first; -y joins" {
   acme
-  oprepo acme/operations/ops https://github.com/acme/operations
+  fleetrepo acme/operations/ops https://github.com/acme/operations
   visibility acme operations false
   cp "$MF" "$T/before.yml"
   # no terminal, no -y: nobody to ask
@@ -275,7 +368,7 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
   [[ "$output" == *"pass -y"* ]]
   [ -f "$MF" ] && [ ! -L "$MF" ]
   cmp -s "$MF" "$T/before.yml"
-  [ ! -e "$OPS/fleet" ]
+  [ ! -e "$OPS/fleet/nodes" ]
   run "$TOOL" join acme/n1 -n
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "ask first: acme/operations/ops is public (acme/operations)" ]
@@ -286,7 +379,7 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
   [ "$(readlink "$MF")" = "$OPS/fleet/nodes/n1/machine.yml" ]
   # a repository GitHub does not answer for is asked about too
   "$TOOL" leave
-  rm -rf "$OPS/fleet"
+  rm -rf "$OPS/fleet/nodes"
   rm "$T/api/repos/acme/operations"
   run "$TOOL" join acme/n1
   [ "$status" -eq 77 ]
@@ -295,7 +388,7 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
 
 @test "join --commit: one commit of the entry in its repository's clone, never pushed" {
   acme
-  oprepo acme/operations/ops
+  fleetrepo acme/operations/ops
   run "$TOOL" join acme/n1 --commit
   [ "$status" -eq 0 ]
   [[ "$output" == "committed "*" in ~/spaces/acme/operations/ops" ]]
@@ -307,7 +400,7 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
 
 @test "anfs's own commands write the entry through the link" {
   acme
-  oprepo acme/operations/ops
+  fleetrepo acme/operations/ops
   "$TOOL" join acme/n1
   run "$ANFS" organization update acme priority=3 </dev/null
   [ "$status" -eq 0 ]
@@ -317,7 +410,7 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
 
 @test "a node in two repositories is an error: node list and join name both" {
   acme
-  oprepo acme/operations/ops
+  fleetrepo acme/operations/ops
   oprepo acme/technical/infra
   entry "$OPS" n1
   entry "$INFRA" n1
@@ -342,9 +435,9 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
   [[ "$output" == *"Repository: acme/operations/ops"* ]]
 }
 
-@test "a machine without the operations space: a partial view, and fleet says what it cannot see" {
+@test "a machine without the fleet's repository: a partial view, and fleet says what it cannot see" {
   acme
-  oprepo acme/operations/ops
+  fleetrepo acme/operations/ops
   "$TOOL" join acme/n1 --commit >/dev/null
   git -C "$OPS" push -q origin HEAD:main
   machine two
@@ -352,7 +445,7 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
   notinstalled acme/operations/ops
   run "$TOOL" node list acme
   [ "$status" -eq 0 ]
-  [[ "$output" == *"acme/operations is not installed on this machine: the nodes in its repository are not seen (wsm install acme/operations)"* ]]
+  [[ "$output" == *"acme/operations is not installed on this machine: the nodes in its repository acme/operations/ops are not seen (wsm install acme/operations)"* ]]
   [[ "$output" != *n1$'\t'* ]]
   run "$TOOL" node show acme/n1
   [ "$status" -eq 1 ]
@@ -366,7 +459,7 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
 
 @test "join again: the same node is no change; another node or fleet is refused until leave" {
   acme
-  oprepo acme/operations/ops
+  fleetrepo acme/operations/ops
   "$TOOL" join acme/n1
   run "$TOOL" join acme/n1
   [ "$status" -eq 0 ]
@@ -379,7 +472,7 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
 
 @test "leave: machine.yml a file again, with the entry's content; the entry stays" {
   acme
-  oprepo acme/operations/ops
+  fleetrepo acme/operations/ops
   cp "$MF" "$T/before.yml"
   "$TOOL" join acme/n1
   run "$TOOL" leave -n
@@ -399,7 +492,7 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
 
 @test "leave when the entry is gone: what join kept aside, else no organisations" {
   acme
-  oprepo acme/operations/ops
+  fleetrepo acme/operations/ops
   entry "$OPS" n1
   printf 'organizations:\n  acme: {priority: 9}\n' > "$MF"
   "$TOOL" join acme/n1 -y
@@ -414,12 +507,12 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
 
 @test "a second machine: its own entry in the same fleet; node list has both, this one marked" {
   acme
-  oprepo acme/operations/ops
+  fleetrepo acme/operations/ops
   "$TOOL" join acme/n1 --commit
   git -C "$OPS" push -q origin HEAD:main
   machine two
   acme
-  oprepo acme/operations/ops
+  fleetrepo acme/operations/ops
   run "$TOOL" join acme/n2 --commit
   [ "$status" -eq 0 ]
   run "$TOOL" node list
@@ -444,7 +537,7 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
 
 @test "a rebuilt node: its entry wins; a differing local machine.yml kept aside, asked first" {
   acme
-  oprepo acme/operations/ops
+  fleetrepo acme/operations/ops
   oprepo acme/technical/infra
   entry "$OPS" n1
   "$ANFS" organization update acme priority=5 </dev/null >/dev/null
@@ -468,7 +561,7 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
 
 @test "fleet.yml: read and validated (tailnet, hub, defaults, rules); none is no error" {
   acme
-  oprepo acme/operations/ops
+  fleetrepo acme/operations/ops
   "$TOOL" join acme/n1
   # none: no error
   run "$TOOL" show --json
@@ -500,10 +593,10 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
 
 @test "pull: the fleet's repository brought up to its upstream; -n fetches nothing" {
   acme
-  oprepo acme/operations/ops
+  fleetrepo acme/operations/ops
   machine two
   acme
-  oprepo acme/operations/ops
+  fleetrepo acme/operations/ops
   "$TOOL" join acme/n2
   # machine one joins and pushes after two cloned
   machine one
@@ -531,12 +624,12 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
 
 @test "join -n says the plan and changes nothing" {
   acme
-  oprepo acme/operations/ops
+  fleetrepo acme/operations/ops
   run "$TOOL" join acme/n1 -n
   [ "$status" -eq 0 ]
   [[ "$output" == *"write acme/operations/ops's fleet/nodes/n1/node.yml"* ]]
   [[ "$output" == *"move ~/.config/anfs/machine.yml into acme/operations/ops's fleet/nodes/n1/machine.yml"* ]]
-  [ ! -e "$OPS/fleet" ]
+  [ ! -e "$OPS/fleet/nodes" ]
   [ -f "$MF" ] && [ ! -L "$MF" ]
 }
 
@@ -546,7 +639,7 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
   run "$TOOL" join acme/N_1
   [ "$status" -eq 64 ]
   acme
-  oprepo acme/operations/ops
+  fleetrepo acme/operations/ops
   mv "$MF" "$T/elsewhere.yml"
   ln -s "$T/elsewhere.yml" "$MF"
   run "$TOOL" join acme/n1
@@ -556,7 +649,7 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
 
 @test "anfs implode with the fleet joined: the machine as before anfs, the pushed entry kept" {
   acme
-  oprepo acme/operations/ops
+  fleetrepo acme/operations/ops
   "$TOOL" join acme/n1 --commit >/dev/null
   git -C "$OPS" push -q origin HEAD:main
   # implode's own tools: ppm a stub, never the real launchctl or systemctl
@@ -573,14 +666,14 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
   [ ! -e "$XDG_CONFIG_HOME/anfs" ]
   [ ! -e "$XDG_DATA_HOME/anfs" ]
   grep -q "ppm implode -y" "$T/ppm.calls"
-  # the fleet keeps the node: its entry is in the operations space's repository
+  # the fleet keeps the node: its entry is in the repository that holds the fleet
   [ "$(git -C "$T/gh/acme/operations/ops" show main:fleet/nodes/n1/node.yml | yq -r '.host')" != "" ]
 }
 
 @test "settings: config list has fleet's own" {
   run "$TOOL" config list
   [ "$status" -eq 0 ]
-  [[ "$output" == *ANFS_FLEET_REPOSITORY* ]]
+  [[ "$output" != *ANFS_FLEET_REPOSITORY* ]]
   [[ "$output" == *ANFS_FLEET_GITHUB_API* ]]
   [[ "$output" != *ANFS_FLEET_SOURCE* ]]
 }

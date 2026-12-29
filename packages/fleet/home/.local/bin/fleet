@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 # fleet — a fleet's nodes, and this machine's place in its organisation's fleet (anfs-k61py,
-# task 5; anfs-gu7u9: the fleet in an operations space's repository, under anfs-mh1cm's rule)
+# task 5; anfs-gu7u9: the fleet in a space's repository, under anfs-mh1cm's rule; anfs-imyze: a
+# repository holds it by having fleet/)
 #
 # A fleet is the fleet nodes one organisation holds; a machine is in one fleet. The fleet is
-# instances, so it lives in a repository of one of the organisation's spaces (its operations space,
-# <org>/operations, unless --repository or ANFS_FLEET_REPOSITORY names another), found through wsm
-# (`wsm repo list --json`: each installed repository's space and directory):
+# instances, so it lives in fleet/ of the organisation's repositories that hold instances (a
+# space.yml's instances: true), found through wsm, which names no space: `wsm repo find fleet`
+# (a read: every such repository holding fleet/, the union; --write: the one a new entry goes
+# to), `wsm repo list --instances` (the flagged repositories, for --repository). A first join names
+# its repository (--repository); creating fleet/ there is the declaration:
 #
 #   fleet/fleet.yml                  the fleet: its tailnet, the bus hub, defaults for its nodes, a
 #                                    small hand-written block of tailnet rules (read and validated;
@@ -64,20 +67,22 @@ Write the node's entry, fleet/nodes/<node>/node.yml (its host name, OS,
 architecture and the day it joined), into the fleet's repository, move
 ~/.config/anfs/machine.yml into it as fleet/nodes/<node>/machine.yml and
 link it back. The repository: the one that has the node's entry already,
-else --repository, else ANFS_FLEET_REPOSITORY, else the organisation's
-operations space's (<organization>/operations): a space of the
-organisation, or one repository of it (wsm repo list), installed on this
-machine (wsm install). A repository that is public is said, and asked
+else --repository, else the one wsm finds (wsm repo find fleet --write:
+the nearest of the organisation's repositories holding instances that has
+fleet/, else its only one). The first join names it: --repository, a
+repository of the organisation with instances: true in its space.yml (wsm
+repo list --instances), or a space with one, installed on this machine
+(wsm install). A repository that is public is said, and asked
 first (-y). <node> defaults to this host's name on the bus (ANFS_HOST,
 else the short host name). An entry already there wins: a local
 machine.yml that differs is kept as machine.yml.before-fleet (asked
 first; -y). A node in two repositories is refused. Never pushes." \
   --arg "organization: The fleet's organisation, or <organization>/<node> to name this node" \
-  --opt "--repository ID: The space or repository to write the entry into (default: ANFS_FLEET_REPOSITORY, else <organization>/operations)" \
+  --opt "--repository ID: The repository (or a space with one) that holds instances to write the entry into (default: wsm repo find fleet --write)" \
   --opt "-n --dry-run: Say what would be done" \
   --opt "-y --yes: Write into a public repository, and keep a differing machine.yml aside, without asking" \
   --writes-source \
-  --example "fleet join acme  # this machine, by its name, into acme/operations's repository" \
+  --example "fleet join acme  # this machine, by its name, where acme's fleet is" \
   --example "fleet join acme/mbp2 --commit" \
   --example "fleet join acme --repository acme/technical/infra" --changes
 cli_cmd leave "Take this machine out of its fleet: machine.yml a file again
@@ -95,8 +100,8 @@ cli_cmd path "The clone of the fleet's repository holding this node's entry" --r
 cli_cmd cd "Go to the clone holding this node's entry" --example "fleet cd"
 cli_cmd pull "Bring the fleet's repository up to its upstream
 
-Fetch the fleet's repositories (the operations space's, and any other of
-the organisation's that holds fleet/) and bring each up to its upstream,
+Fetch the fleet's repositories (each of the organisation's repositories
+that hold instances and have fleet/) and bring each up to its upstream,
 never dropping a commit: fast-forwarded, or commits of this machine's
 rebased onto it when that applies cleanly, else left as they are and
 named. One with uncommitted changes is refused. wsm clones a space's
@@ -121,7 +126,7 @@ CLI_VALIDATE_ARG[node]="[organization...]"
 CLI_VALIDATE_HELP[node]="A fleet's entries and its fleet.yml against their rules
 
 Each organisation named, or this machine's fleet (none joined: every
-organisation on this machine whose spaces' repositories hold fleet/).
+organisation on this machine whose repositories hold fleet/).
 Each node's node.yml and machine.yml (a map, its facts, one entry a
 node), and fleet.yml (tailnet, hub, defaults, rules; none is no error).
 Static: no network, secrets or running services."
@@ -156,8 +161,8 @@ _fleet_wsm_need() {
 }
 
 # The repositories wsm lists, as "<repository> <space> <dir> <url> <status>" lines, ANFS_US
-# between them (dir and url empty when it has none); [--space SPEC] the organisation's, else the current directory's
-# space's
+# between them (dir and url empty when it has none); its arguments wsm repo list's (--space SPEC:
+# the organisation's, else the current directory's space's; --instances: the flagged ones)
 _fleet_wsm_rows() {
   local out
   out=$(wsm repo list --json --columns=repository,space,dir,url,status "$@" </dev/null 2>/dev/null) ||
@@ -165,8 +170,27 @@ _fleet_wsm_rows() {
   US="$ANFS_US" yq -p json -r '.[] | [.repository, .space, (.dir // ""), (.url // ""), (.status // "")] | join(strenv(US))' <<< "$out" 2>/dev/null || true
 }
 
-# The organisation <org>'s repositories (its spaces' and those below them), once per process each:
-# FR_IDS (wsm's order), FR_SPACE[<id>], FR_DIR[<id>] (empty: not installed here), FR_URL[<id>]
+# wsm's answer to where the fleet is (wsm repo find fleet <arg>...: --space S, --write), as
+# "<repository> <space> <dir> <url> <by>" lines, ANFS_US between them; wsm's refusal (two
+# repositories of one space holding fleet/) is fleet's, said as wsm says it
+_fleet_wsm_find() {
+  local out err rc=0
+  err=$(mktemp)
+  out=$(wsm repo find fleet --json "$@" </dev/null 2>"$err") || rc=$?
+  if (( rc )); then
+    out=$(grep -v '^next:' "$err" | head -1) || out=""
+    rm -f -- "$err"
+    out="${out#wsm: }"
+    [[ -n "$out" ]] || out="wsm repo find failed: where the fleet is is not known"
+    anfs_die_next "wsm repo find fleet $*" "$out"
+  fi
+  rm -f -- "$err"
+  US="$ANFS_US" yq -p json -r '.[] | [.repository, .space, (.dir // ""), (.url // ""), (.by // "")] | join(strenv(US))' <<< "$out" 2>/dev/null || true
+}
+
+# The organisation <org>'s repositories that hold instances (wsm repo list --instances: flagged
+# instances: true in their space.yml), once per process: FR_IDS (wsm's order), FR_SPACE[<id>],
+# FR_DIR[<id>] (empty: not installed here), FR_URL[<id>]
 declare -gA FR_SPACE=() FR_DIR=() FR_URL=()
 FR_IDS=() _FR_ORG=""
 _fleet_repos() {
@@ -179,42 +203,70 @@ _fleet_repos() {
     [[ -z "$dir" || -d "$dir" ]] || dir=""
     [[ "$status" != "not installed" ]] || dir=""
     FR_IDS+=("$id") FR_SPACE[$id]="$space" FR_DIR[$id]="$dir" FR_URL[$id]="$url"
-  done < <(_fleet_wsm_rows --space "$org")
+  done < <(_fleet_wsm_rows --instances --space "$org")
 }
 
-# The fleet's home in <org>: the repository --repository, ANFS_FLEET_REPOSITORY or
-# <org>/operations names (a repository's id, or a space with one repository). Sets FH_ID, FH_DIR
-# (empty: not installed here), FH_SPACE, FH_WANT (what was asked for), FH_ERR (why there is none:
-# empty when there is one) and FH_NEXT
+# The fleet's home in <org>, where a join writes a new node's entry: --repository's (one of the
+# organisation's repositories that hold instances; a space: wsm's answer from it, else its one such
+# repository), else wsm's answer from the organisation (the nearest holding fleet/, else its only
+# one), else none: the first join names it. Sets FH_ID, FH_DIR (empty: not installed here),
+# FH_SPACE, FH_ERR (why there is none: empty when there is one) and FH_NEXT
 _fleet_home() {
-  local org="$1" want id
+  local org="$1" want="${CLI_OPT[repository]:-}" id space dir url by
   local -a ids=()
-  want="${CLI_OPT[repository]:-}"
-  # the setting names one organisation's: another's fleet is in its operations space
-  [[ -n "$want" || "${ANFS_FLEET_REPOSITORY:-}" != "$org"/* ]] || want="$ANFS_FLEET_REPOSITORY"
-  [[ -n "$want" ]] || want="$org/operations"
-  FH_ID="" FH_DIR="" FH_SPACE="" FH_WANT="$want" FH_ERR="" FH_NEXT=""
-  [[ "$want" =~ $FLEET_REPO_RE ]] ||
-    anfs_fail_next 64 "fleet join -h" "'$want' is not a space's or a repository's id (<organization>/<space>[/<repository>])"
-  [[ "${want%%/*}" == "$org" ]] ||
-    anfs_fail_next 64 "fleet join -h" "'$want' is not $org's: a fleet is kept in its own organisation's repository"
+  FH_ID="" FH_DIR="" FH_SPACE="" FH_ERR="" FH_NEXT=""
   _fleet_repos "$org"
-  if [[ -n "${FR_SPACE[$want]:-}" ]]; then
-    ids=("$want")
+  if [[ -n "$want" ]]; then
+    want="${want%/}"
+    [[ "$want" =~ $FLEET_REPO_RE ]] ||
+      anfs_fail_next 64 "fleet join -h" "'$want' is not a space's or a repository's id (<organization>/<space>[/<repository>])"
+    [[ "${want%%/*}" == "$org" ]] ||
+      anfs_fail_next 64 "fleet join -h" "'$want' is not $org's: a fleet is kept in its own organisation's repository"
+    if [[ -n "${FR_SPACE[$want]:-}" ]]; then
+      ids=("$want")
+    else
+      for id in "${FR_IDS[@]}"; do [[ "${FR_SPACE[$id]}" != "$want" ]] || ids+=("$id"); done
+      # a space with several: wsm's answer from it, when one of them has fleet/
+      if (( ${#ids[@]} > 1 )); then
+        while IFS="$ANFS_US" read -r id space dir url by; do
+          [[ -n "$id" && "$space" == "$want" ]] && ids=("$id")
+        done < <(_fleet_wsm_find --write --space "$want")
+      fi
+    fi
+    case ${#ids[@]} in
+      0)
+        FH_ERR="$want is no repository of $org's that holds instances (instances: true in its space.yml), nor a space with one"
+        FH_NEXT="wsm repo list --instances --space $org"
+        return 1 ;;
+      1) ;;
+      *)
+        FH_ERR="$want has ${#ids[@]} repositories that hold instances (${ids[*]}): name one"
+        FH_NEXT="fleet join $org --repository ${ids[0]}"
+        return 1 ;;
+    esac
   else
-    for id in "${FR_IDS[@]}"; do [[ "${FR_SPACE[$id]}" != "$want" ]] || ids+=("$id"); done
+    while IFS="$ANFS_US" read -r id space dir url by; do
+      [[ -z "$id" ]] || ids=("$id")
+    done < <(_fleet_wsm_find --write --space "$org")
+    if (( ${#ids[@]} == 0 )); then
+      # several hold fleet/, none nearer: name one
+      local -a have=()
+      while IFS="$ANFS_US" read -r id space dir url by; do [[ -z "$id" ]] || have+=("$id"); done < <(_fleet_wsm_find --space "$org")
+      if (( ${#have[@]} > 1 )); then
+        FH_ERR="$org's fleet is in ${#have[@]} repositories (${have[*]}): name the one for this node (--repository)"
+        FH_NEXT="fleet join $org --repository ${have[0]}"
+      elif (( ${#FR_IDS[@]} == 0 )); then
+        FH_ERR="none of $org's repositories holds instances: a fleet is kept in one (instances: true on its entry in its space.yml)"
+        FH_NEXT="wsm repo list --space $org"
+      else
+        FH_ERR="none of $org's repositories holds fleet/ yet: the first join names one (--repository)"
+        FH_NEXT="fleet join $org --repository ${FR_IDS[0]}"
+      fi
+      return 1
+    fi
+    # wsm's answer is one it lists
+    [[ -n "${FR_SPACE[${ids[0]}]:-}" ]] || { FR_IDS+=("${ids[0]}"); FR_SPACE[${ids[0]}]="$space" FR_DIR[${ids[0]}]="$dir" FR_URL[${ids[0]}]="$url"; }
   fi
-  case ${#ids[@]} in
-    0)
-      FH_ERR="$org has no space or repository $want on this machine"
-      if [[ "$want" == "$org/operations" ]]; then FH_NEXT="wsm create -i $want"; else FH_NEXT="wsm repo list $org/"; fi
-      return 1 ;;
-    1) ;;
-    *)
-      FH_ERR="$want has ${#ids[@]} repositories (${ids[*]}): name one"
-      FH_NEXT="fleet join $org --repository ${ids[0]}"
-      return 1 ;;
-  esac
   FH_ID="${ids[0]}" FH_SPACE="${FR_SPACE[${ids[0]}]}" FH_DIR="${FR_DIR[${ids[0]}]}"
   if [[ -z "$FH_DIR" ]]; then
     FH_ERR="$FH_SPACE is not installed on this machine: the fleet's repository ($FH_ID) is not here"
@@ -298,19 +350,19 @@ _fleet_arch() {
 
 # --- the nodes, across the organisation's repositories ------------------------------------------
 
-# Every node of <org>'s fleet: each installed repository of its spaces holding fleet/, each
-# fleet/nodes/<node>/node.yml in it. Fills FN_IDS (each node once, wsm's order), FN_REPO[<node>]
+# Every node of <org>'s fleet: each of its repositories that hold instances and have fleet/ (wsm
+# repo find fleet: the union), each fleet/nodes/<node>/node.yml in it. Fills FN_IDS (each node once, wsm's order), FN_REPO[<node>]
 # (its repository), FN_DIR[<node>] (its entry), FN_DUP[<node>] (every repository holding it, when
 # more than one: an error), FN_REPOS (the repositories holding fleet/), FN_YML (each fleet.yml) and
 # FN_BAD (folders under fleet/nodes/ that are no node's id)
 _fleet_scan() {
-  local org="$1" id d node
+  local org="$1" id space d url by node
   FN_IDS=() FN_REPOS=() FN_YML=() FN_BAD=()
   declare -gA FN_REPO=() FN_DIR=() FN_DUP=()
   _fleet_repos "$org"
-  for id in "${FR_IDS[@]}"; do
-    d="${FR_DIR[$id]}"
-    [[ -n "$d" && -d "$d/fleet" ]] || continue
+  while IFS="$ANFS_US" read -r id space d url by; do
+    [[ -n "$id" && -n "$d" && -d "$d/fleet" ]] || continue
+    [[ -n "${FR_SPACE[$id]:-}" ]] || { FR_IDS+=("$id"); FR_SPACE[$id]="$space" FR_DIR[$id]="$d" FR_URL[$id]="$url"; }
     FN_REPOS+=("$id")
     [[ ! -f "$d/fleet/fleet.yml" ]] || FN_YML+=("$d/fleet/fleet.yml")
     for d in "$d"/fleet/nodes/*/; do
@@ -324,7 +376,7 @@ _fleet_scan() {
       FN_REPO[$node]="$id" FN_DIR[$node]="$d"
       FN_IDS+=("$node")
     done
-  done
+  done < <(_fleet_wsm_find --space "$org")
 }
 
 # The repositories holding node <node> twice or more, as an error naming them
@@ -334,15 +386,17 @@ _fleet_dup_die() {
     "node $1 is in more than one of $2's repositories (${repos// /, }): one physical machine, one entry; remove all but one"
 }
 
-# Say, on stderr, what a partial view cannot see: the fleet's home not installed here
+# Say, on stderr, what a partial view cannot see: the organisation's repositories that hold
+# instances and are not installed here; none holding fleet/ (after _fleet_scan)
 _fleet_unseen_say() {
-  local org="$1"
-  _fleet_home "$org" && return 0
-  if [[ "$FH_NEXT" == "wsm install "* ]]; then
-    anfs_note "$FH_SPACE is not installed on this machine: the nodes in its repository are not seen ($FH_NEXT)"
-  elif (( ${#FN_REPOS[@]} == 0 )); then
-    anfs_note "none of $org's repositories on this machine holds fleet/ ($FH_ERR)"
-  fi
+  local org="$1" id any=false
+  _fleet_repos "$org"
+  for id in "${FR_IDS[@]}"; do
+    [[ -z "${FR_DIR[$id]}" ]] || continue
+    any=true
+    anfs_note "${FR_SPACE[$id]} is not installed on this machine: the nodes in its repository $id are not seen (wsm install ${FR_SPACE[$id]})"
+  done
+  $any || (( ${#FN_REPOS[@]} )) || anfs_note "none of $org's repositories on this machine holds fleet/ (wsm repo list --instances --space $org)"
 }
 
 # fleet.yml's value at <expr>, into REPLY ("" when none); <file>
@@ -415,7 +469,7 @@ cmd_join() {
   if [[ -z "$node" ]]; then _fleet_node_default; node="$REPLY"; fi
   [[ "$node" =~ $FLEET_ID_RE ]] ||
     anfs_fail_next 64 "fleet join -h" "'$node' is not a node's id (a-z, 0-9, -)"
-  asked="${CLI_OPT[repository]:-${ANFS_FLEET_REPOSITORY:-}}"
+  asked="${CLI_OPT[repository]:-}"
 
   # one fleet a machine
   if _fleet_joined; then
@@ -429,8 +483,8 @@ cmd_join() {
     anfs_die "$(anfs_display "$mf") is a link ($FLEET_LINK): fleet adopts a file, not a link"
   _fleet_org_known "$org"
 
-  # the repository: the one holding the node's entry (it wins), else the one asked for, else the
-  # operations space's
+  # the repository: the one holding the node's entry (it wins), else the one asked for, else
+  # wsm's answer
   _fleet_scan "$org"
   [[ -z "${FN_DUP[$node]:-}" ]] || _fleet_dup_die "$node" "$org"
   if [[ -n "${FN_REPO[$node]:-}" ]]; then
