@@ -21,6 +21,8 @@
 #   anfs-updater self-test               its tests, fake anfs, git, launchctl and systemctl in a
 #                                        temp HOME, under the bash running it (/bin/bash: 3.2)
 #   anfs-updater help
+#   (service install|remove and submit refuse in a job's sandbox: ANFS_AGM_SANDBOX in the
+#   user's own HOME, as core's anfs_host_ok)
 #
 # A PLAN is plain text, five sections, one shell command a line (blank lines and # comments are
 # skipped). Each command runs in bash, stdin /dev/null, in the plan file's directory:
@@ -466,9 +468,32 @@ service_run() {
   return "$rc"
 }
 
+# Not from a job's sandbox (agm's ANFS_AGM_SANDBOX) in the user's own HOME: the service is the
+# host's, and the sandbox's PATH (the job's tools first) and state would go into it (anfs-dvzsb).
+# Core's check (paths.sh's anfs_host_ok), inline: this sources nothing of anfs. A HOME of its own
+# (a test's) is no sandbox's; _ANFS_UNIT_USER_HOME names the user's home for a test.
+# Usage: host_ok <what>
+host_ok() {
+  local own user here
+  [ -n "${ANFS_AGM_SANDBOX:-}" ] || return 0
+  own="${_ANFS_UNIT_USER_HOME:-}"
+  if [ -z "$own" ]; then
+    user=$(id -un 2>/dev/null) || return 0
+    case "$user" in ""|-*|*[!A-Za-z0-9._-]*) return 0 ;; esac
+    eval "own=~$user"
+  fi
+  here=$(cd "$HOME" 2>/dev/null && pwd -P) || here="$HOME"
+  own=$(cd "$own" 2>/dev/null && pwd -P) || return 0
+  [ "$own" = "$here" ] || return 0
+  die 1 "$1 left alone: this shell is in job $ANFS_AGM_SANDBOX's sandbox, and its service is the host's (it would run the job's tools and state); leave the job first (cd)"
+}
+
 cmd_service() {
   local self
   self_path; self="$REPLY"
+  case "${1:-}" in
+    install|remove) host_ok "$PROG service $1" ;;
+  esac
   case "${1:-}" in
     install) service_install "$self" ;;
     remove) service_remove ;;
@@ -481,6 +506,7 @@ cmd_service() {
 cmd_submit() {
   local f="${1:-}" id q="$STATE_DIR/queue"
   [ -n "$f" ] || die 64 "usage: $PROG submit <plan-file>"
+  host_ok "$PROG submit"
   parse_plan "$f"
   service_on || die 69 "its service is not on ($PROG service install; ppm install anfs/updater)"
   mkdir -p "$q"
@@ -549,7 +575,7 @@ cmd_status() {
 # Every case in a temp HOME with fake anfs, git, launchctl and systemctl first on PATH (each logs
 # what it was asked); never the real ones.
 cmd_self_test() {
-  local T pass=0 fail=0 self S id log
+  local T pass=0 fail=0 self S id log n
   self_path; self="$REPLY"
   T=$(mktemp -d "${TMPDIR:-/tmp}/anfs-updater-test.XXXXXX") || die 1 "no temp directory"
   trap 'rm -rf "$T"' EXIT
@@ -721,6 +747,19 @@ PLAN
   check "submit (Linux): the service started, not waited for" '[ "$RC" -eq 0 ] && grep -q "systemctl --user start --no-block anfs-updater.service" "$T/svc"'
   OS=linux t_cmd service remove
   check "service remove (Linux): disabled, its units gone" '[ "$RC" -eq 0 ] && [ ! -f "$T/home/.config/systemd/user/anfs-updater.path" ] && [ ! -f "$T/home/.config/systemd/user/anfs-updater.service" ]'
+
+  : > "$T/svc"; ANFS_AGM_SANDBOX=j1 _ANFS_UNIT_USER_HOME="$T/home" OS=macos t_cmd service install
+  check "service install in a job's sandbox (the user's own HOME): refused, launchctl untouched; 1" \
+    '[ "$RC" -eq 1 ] && has "$OUTPUT" "job j1'"'"'s sandbox" && [ ! -s "$T/svc" ]'
+  ANFS_AGM_SANDBOX=j1 _ANFS_UNIT_USER_HOME="$T/home" OS=linux t_cmd service remove
+  check "service remove in a job's sandbox: refused; 1" '[ "$RC" -eq 1 ] && has "$OUTPUT" "service remove left alone" && [ ! -s "$T/svc" ]'
+  n=$(ls "$S/queue" 2>/dev/null | wc -l)
+  ANFS_AGM_SANDBOX=j1 _ANFS_UNIT_USER_HOME="$T/home" t_cmd submit "$T/repo/ok.plan"
+  check "submit in a job's sandbox: refused, nothing queued; 1" \
+    '[ "$RC" -eq 1 ] && has "$OUTPUT" "submit left alone" && [ "$(ls "$S/queue" 2>/dev/null | wc -l)" = "$n" ]'
+  : > "$T/svc"; ANFS_AGM_SANDBOX=j1 _ANFS_UNIT_USER_HOME="$T/elsewhere" OS=macos t_cmd service install
+  check "a HOME of its own (a test's) is no sandbox's: service install runs" '[ "$RC" -eq 0 ] && has "$(cat "$T/svc")" "launchctl bootstrap"'
+  OS=macos t_cmd service remove
 
   check "it sources nothing of anfs" '! grep -nE "^[[:space:]]*(source|\\.)[[:space:]].*(lib/anfs|anfs\\.d)" "$self" >/dev/null'
 

@@ -15,6 +15,10 @@ timer (anfs/updates), hand it their steps instead of running them themselves.
   middle is put back at the next start: the way back, then the services up.
 - **Remove** (`ppm remove anfs/updater`) takes its service away and deletes the copy (unless you
   changed it); refused while a run is going on.
+- **Not from a job's sandbox** (anfs-dvzsb): `service install|remove` and `submit` refuse in one
+  line when `ANFS_AGM_SANDBOX` is set and HOME is the user's own (core's `anfs_host_ok`, inline:
+  it sources nothing of anfs), since the service is the host's and would get the job's PATH and
+  state. A HOME of its own (a test's) is no sandbox's.
 
 `~/anfs-updater help` says the rest: a plan's sections, `run`, `submit`, `follow`, `status`,
 `resume`, `service`, and `self-test`. Its logs are `~/.local/state/anfs-updater/runs/`.
