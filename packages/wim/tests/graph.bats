@@ -167,6 +167,62 @@ derived() { jf "$1" '[sort_by(.id)[] | "\(.id):\(.blocked):\(.blocked_by_ids | j
   [ "$status" -eq 64 ]
 }
 
+@test "graph --all: every open item, with an edge or none; --unit's and what they wait on; an id with --all refused" {
+  machine
+  run wim graph show --all --store alpha/docs --json
+  [ "$status" -eq 0 ]
+  [ "$(jf "$output" '[.[].id] | sort | join(" ")')" = "alp-a1a1 alp-a2a2 alp-a3a3 alp-a4a4 alp-a5a5 alp-a7a7 alp-a8a8 alp-a9a9" ]
+  [ "$(jf "$(wim list --state draft,ready --store alpha/docs --json)" 'length')" = 8 ]
+  run wim graph show --all --unit other --store alpha/docs --json
+  [ "$(jf "$output" '[.[].id] | join(" ")')" = "alp-a5a5 alp-a8a8" ]
+  # a unit's item waiting on another unit's: that one comes too
+  file spaces/alpha/docs/items/alp-b0b0-pear.md "$(item alp-b0b0 draft 'alp-a5a5' '' core 6)"
+  git -C spaces/alpha/docs add -A && git -C spaces/alpha/docs commit -qm pear
+  run wim graph show --all --unit core --store alpha/docs --json
+  [ "$(jf "$output" '[.[].id] | join(" ")')" = "alp-a1a1 alp-a5a5 alp-a2a2 alp-a4a4 alp-b0b0 alp-a3a3" ]
+  run wim graph show alp-a2a2 --all --store alpha/docs
+  [ "$status" -eq 64 ]
+  [[ "$output" == *"give an id or --all, not both"* ]]
+}
+
+@test "graph --json: ready_next_ids, the items whose only open entry it is; in_scope false for a unit's prerequisites" {
+  machine
+  file spaces/alpha/docs/items/alp-b0b0-pear.md "$(item alp-b0b0 draft 'alp-a5a5, alp-a1a1' '' core 6)"
+  file spaces/alpha/docs/items/alp-c0c0-plum.md "$(item alp-c0c0 draft 'alp-a5a5' '' core 7)"
+  git -C spaces/alpha/docs add -A && git -C spaces/alpha/docs commit -qm fruit
+  run wim graph show --all --store alpha/docs --json
+  [ "$status" -eq 0 ]
+  # a1 is the only open entry of a2 and a4 (b0 waits on a5 too); a5 of c0; a closed row has none
+  [ "$(jf "$output" '[.[] | select(.ready_next_ids | length > 0) | "\(.id)=\(.ready_next_ids | join("+"))"] | sort | join(" ")')" = \
+    "alp-a1a1=alp-a2a2+alp-a4a4 alp-a2a2=alp-a3a3 alp-a5a5=alp-c0c0" ]
+  [ "$(jf "$output" '[.[].in_scope] | unique | map(tostring) | join(",")')" = true ]
+  run wim graph show alp-a1a1 --store alpha/docs --json
+  [ "$(jf "$output" '.[] | select(.id == "alp-a0a0") | .ready_next_ids | length')" = 0 ]
+  # the unit's prerequisite of another unit: not in scope
+  run wim graph show --all --unit core --store alpha/docs --json
+  [ "$(jf "$output" '[.[] | select(.in_scope | not) | .id] | join(" ")')" = alp-a5a5 ]
+}
+
+@test "graph: the recommended item is list --unblocked's head, its reason in words, the text's Next line; none when nothing can start" {
+  machine
+  run wim graph show --all --store alpha/docs --json
+  [ "$status" -eq 0 ]
+  [ "$(jf "$output" '[.[] | select(.recommended) | .id] | join(" ")')" = "$(jf "$(wim list --unblocked --limit 1 --store alpha/docs --json)" '.rows[0].id')" ]
+  [ "$(jf "$output" '.[] | select(.recommended) | .reason')" = "ready, nothing open in its way; priority 1; unblocks 0, 0 ready next; created 2026-12-05" ]
+  [ "$(jf "$output" '[.[] | select(.recommended | not) | .reason] | unique | map(tostring) | join(",")')" = null ]
+  # among the unit's rows: a1, which unblocks three
+  run wim graph show --unit core --store alpha/docs --json
+  [ "$(jf "$output" '.[] | select(.recommended) | "\(.id): \(.reason)"')" = \
+    "alp-a1a1: ready, nothing open in its way; priority 2; unblocks 3, 2 ready next; created 2026-12-02" ]
+  run wim graph show --unit core --store alpha/docs
+  [ "${lines[-1]}" = "Next: alp-a1a1 Item alp-a1a1 (ready, nothing open in its way; priority 2; unblocks 3, 2 ready next; created 2026-12-02)" ]
+  # nothing can start: no row recommended, no Next line
+  run wim graph show alp-a7a7 --store alpha/docs --json
+  [ "$(jf "$output" '[.[] | select(.recommended)] | length')" = 0 ]
+  run wim graph show alp-a7a7 --store alpha/docs
+  [[ "$output" != *"Next:"* ]]
+}
+
 @test "validate: [lint: blocked-by] a done item before what blocked it; [lint: ref] another store's entries; [lint: cycle]" {
   machine
   run wim validate spaces/alpha/docs --json

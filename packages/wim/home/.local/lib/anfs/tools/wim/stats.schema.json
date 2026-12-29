@@ -1,0 +1,32 @@
+{
+  "$comment": "wim stats show's objects (stats.sh), each the JSON Schema of its key in the toolkit API (bin/wim's --detail-schema)",
+  "type": "object",
+  "properties": {
+    "window": {"type": "object", "description": "The window: since and until (dates, or the instants given), its days",
+      "properties": {"since": {"type": "string"}, "until": {"type": "string"}, "days": {"type": "integer"}}},
+    "now": {"type": "object", "description": "The store's items now",
+      "properties": {"open": {"type": "integer"}, "states": {"type": "object", "additionalProperties": {"type": "integer"}},
+        "waiting": {"type": "integer"}, "questions": {"type": "integer"}, "blocked": {"type": "integer"},
+        "ready_now": {"type": "integer"}, "active": {"type": "integer"}}},
+    "weeks": {"type": "array", "description": "The ISO weeks the window touches",
+      "items": {"type": "object", "properties": {"week": {"type": "string"}, "start": {"type": "string"},
+        "created": {"type": "integer"}, "done": {"type": "integer"}, "dropped": {"type": "integer"}, "open": {"type": "integer"}}}},
+    "created": {"$ref": "#/$defs/items", "description": "The items created in the window, oldest first"},
+    "done": {"$ref": "#/$defs/items", "description": "The items done in the window"},
+    "dropped": {"$ref": "#/$defs/items", "description": "The items dropped in the window"},
+    "lead_time": {"$ref": "#/$defs/age", "description": "Days from an item's first trailered commit to its close, the items done in the window"},
+    "wip_age": {"$ref": "#/$defs/age", "description": "Days from an active item's first commit to now"},
+    "answer_time": {"type": "object", "description": "Hours from a question's asking to its answer, those answered in the window",
+      "properties": {"count": {"type": "integer"}, "median_hours": {"type": ["number", "null"]}, "p85_hours": {"type": ["number", "null"]}}},
+    "unblockers": {"type": "array", "description": "The open items that unblock most, the first 10",
+      "items": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": "string"}, "state": {"type": ["string", "null"]},
+        "unblocks_count": {"type": "integer"}, "ready_next_ids": {"type": "array", "items": {"type": "string"}}}}}
+  },
+  "$defs": {
+    "items": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": "string"},
+      "kind": {"type": ["string", "null"]}, "state": {"type": ["string", "null"]}, "unit_id": {"type": ["string", "null"]}, "name": {"type": ["string", "null"]}}}},
+    "age": {"type": "object", "properties": {"count": {"type": "integer"}, "without_commits": {"type": "integer"},
+      "median_days": {"type": ["number", "null"]}, "p85_days": {"type": ["number", "null"]},
+      "buckets": {"type": "array", "items": {"type": "object", "properties": {"bucket": {"type": "string"}, "count": {"type": "integer"}}}}}}
+  }
+}

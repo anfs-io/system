@@ -262,10 +262,12 @@ _gr_reach() {
 # resolved first (dsm record resolve). 1 when the views cannot say it (a ref that is no item's id
 # or active name, a unit no item has): wim's load says it, or why not
 _gr_load_views() {
-  local ref="$1" unit="$2" f q u line by e
+  local ref="$1" unit="$2" all="${3:-false}" f q u a line by e order
   local -a v=() unk=()
   _wim_sqlq "$ref"; q="$REPLY"
   _wim_sqlq "$unit"; u="$REPLY"
+  a=0; [[ "$all" != true ]] || a=1
+  _gr_sort_sql "$_WIM_UNBLOCKED_SORT"; order="$REPLY"
   local query="CREATE TEMP TABLE gr_root AS SELECT id FROM wim_items WHERE $q <> '' AND id = $q
   UNION ALL SELECT * FROM (SELECT id FROM wim_items WHERE $q <> '' AND name = $q AND open AND NOT EXISTS (SELECT 1 FROM wim_items WHERE id = $q) ORDER BY n DESC LIMIT 1);
 CREATE TEMP TABLE gr_sel AS
@@ -273,12 +275,15 @@ WITH RECURSIVE up(id) AS (SELECT id FROM gr_root UNION SELECT x.e FROM up JOIN w
   down(id) AS (SELECT id FROM gr_root UNION SELECT x.id FROM down JOIN wim_entries x ON x.e = down.id)
 SELECT id FROM up UNION SELECT id FROM down;
 INSERT INTO gr_sel SELECT i.id FROM wim_items i WHERE $q = '' AND i.open AND ($u = '' OR i.unit_id = $u)
-  AND (EXISTS (SELECT 1 FROM wim_entries x WHERE x.id = i.id) OR EXISTS (SELECT 1 FROM wim_entries x WHERE x.e = i.id));
+  AND ($a OR EXISTS (SELECT 1 FROM wim_entries x WHERE x.id = i.id) OR EXISTS (SELECT 1 FROM wim_entries x WHERE x.e = i.id));
 INSERT INTO gr_sel SELECT DISTINCT n.e FROM wim_unsat n WHERE $q = '' AND n.known AND n.x IN (SELECT id FROM gr_sel) AND n.e NOT IN (SELECT id FROM gr_sel);
 CREATE TEMP TABLE gr_cyc AS
 WITH RECURSIVE r(root, node) AS (SELECT g.x, g.e FROM wim_edges g WHERE g.known AND g.x IN (SELECT id FROM gr_sel)
   UNION SELECT r.root, g.e FROM r JOIN wim_edges g ON g.x = r.node AND g.known)
 SELECT DISTINCT root AS id FROM r WHERE node = root;
+CREATE TEMP TABLE gr_next AS
+SELECT u.e AS id, group_concat(u.x, ' ') AS ids FROM (SELECT u.e, u.x FROM wim_unsat u JOIN wim_items y ON y.id = u.x AND y.open
+  WHERE u.known AND (SELECT count(*) FROM wim_unsat w WHERE w.x = u.x) = 1 ORDER BY u.e, y.n) u GROUP BY u.e;
 SELECT 'X', CASE WHEN $q <> '' AND NOT EXISTS (SELECT 1 FROM gr_root) THEN 'noref' END,
   CASE WHEN $u <> '' AND NOT EXISTS (SELECT 1 FROM wim_items WHERE unit_id = $u) THEN 'nounit' END, (SELECT id FROM gr_root),
   (SELECT value FROM dsm_params WHERE key = 'store');
@@ -286,8 +291,12 @@ SELECT DISTINCT '?', x.e FROM wim_entries x JOIN gr_sel s ON s.id = x.id WHERE x
 SELECT 'S', l.id, l.state, l.title, l.unit_id, l.priority, l.path, l.url, l.blocked_by_ids, l.blocked, l.depth, l.unblocks_count,
   CASE WHEN EXISTS (SELECT 1 FROM gr_cyc c WHERE c.id = l.id) THEN 'true' ELSE 'false' END,
   (SELECT group_concat(e, ' ') FROM (SELECT n.e FROM wim_unsat n JOIN wim_entries x ON x.id = n.x
-     AND coalesce((SELECT own FROM wim_ext t WHERE t.entry = x.e AND t.kind = 'R'), x.e) = n.e WHERE n.x = l.id GROUP BY n.e ORDER BY min(x.k)))
+     AND coalesce((SELECT own FROM wim_ext t WHERE t.entry = x.e AND t.kind = 'R'), x.e) = n.e WHERE n.x = l.id GROUP BY n.e ORDER BY min(x.k))),
+  CASE WHEN l.depth <> '' THEN coalesce((SELECT ids FROM gr_next WHERE gr_next.id = l.id), '') ELSE '' END,
+  CASE WHEN $u = '' OR l.unit_id = $u THEN 'true' ELSE 'false' END, l.created_at
 FROM wim_list l JOIN gr_sel s ON s.id = l.id GROUP BY l.id ORDER BY l.n;
+SELECT 'R', id FROM (SELECT l.id, l.priority, l.unblocks_count, l.created_at FROM wim_list l JOIN gr_sel s ON s.id = l.id
+  WHERE ($u = '' OR l.unit_id = $u) AND l.state = 'ready' AND l.blocked = 'false' GROUP BY l.id) ORDER BY $order LIMIT 1;
 SELECT DISTINCT 'K', i.id, i.state FROM wim_entries x JOIN gr_sel s ON s.id = x.id JOIN wim_items i ON i.id = x.e;"
   declare -gA GR_WHY GR_EXT
   _wim_views "$query"; f="$REPLY"
@@ -297,18 +306,20 @@ SELECT DISTINCT 'K', i.id, i.state FROM wim_entries x JOIN gr_sel s ON s.id = x.
     _wim_views "$query"; f="$REPLY"
   fi
   _wim_reset
-  declare -gA DV_BLOCKED=() DV_BY=() DV_DEPTH=() DV_UNBLOCKS=() DV_CYCLE=() GR_SEL=()
-  GR_ROOT=""
+  declare -gA DV_BLOCKED=() DV_BY=() DV_DEPTH=() DV_UNBLOCKS=() DV_CYCLE=() GR_SEL=() GR_NEXT=() GR_SCOPE=()
+  GR_ROOT="" GR_REC=""
   while IFS= read -r line; do
     IFS="$US" read -ra v <<< "$line" || true
-    v+=("" "" "" "" "" "" "" "" "" "" "" "" "" "" "")
+    v+=("" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "")
     case "${v[0]}" in
       X) [[ -z "${v[1]}${v[2]}" ]] || return 1
          GR_ROOT="${v[3]}" _WM_RSTORE="${v[4]}" ;;
       S) ITEMS+=("${v[1]}") GR_SEL[${v[1]}]=1
          I_STATE[${v[1]}]="${v[2]}" I_TITLE[${v[1]}]="${v[3]}" I_UNIT[${v[1]}]="${v[4]}" I_PRIORITY[${v[1]}]="${v[5]}"
          I_PATH[${v[1]}]="${v[6]}" I_URL[${v[1]}]="${v[7]}" I_BLOCKED_BY[${v[1]}]="${v[8]}" DV_BLOCKED[${v[1]}]="${v[9]}"
-         DV_DEPTH[${v[1]}]="${v[10]}" DV_UNBLOCKS[${v[1]}]="${v[11]}" DV_CYCLE[${v[1]}]="${v[12]}" DV_BY[${v[1]}]="${v[13]}" ;;
+         DV_DEPTH[${v[1]}]="${v[10]}" DV_UNBLOCKS[${v[1]}]="${v[11]}" DV_CYCLE[${v[1]}]="${v[12]}" DV_BY[${v[1]}]="${v[13]}"
+         GR_NEXT[${v[1]}]="${v[14]}" GR_SCOPE[${v[1]}]="${v[15]}" I_CREATED[${v[1]}]="${v[16]}" ;;
+      R) GR_REC="${v[1]}" ;;
       K) [[ -n "${I_STATE[${v[1]}]+x}" ]] || I_STATE[${v[1]}]="${v[2]}" ;;
     esac
   done < "$f"
@@ -323,23 +334,55 @@ SELECT DISTINCT 'K', i.id, i.state FROM wim_entries x JOIN gr_sel s ON s.id = x.
 # A Mermaid node's id: the item's id, - made _
 _gr_mid() { REPLY="${1//[^a-zA-Z0-9]/_}"; }
 
+# The order of a --sort spec (k1,-k2: _WIM_UNBLOCKED_SORT) as an SQL ORDER BY's terms over the
+# list's columns, into REPLY: as anfs_table's sort orders them (version order: an empty value
+# first, last when descending; a number by its value), the id last
+_gr_sort_sql() {
+  local k d out="" n
+  local -a ks=()
+  IFS=, read -ra ks <<< "$1"
+  for k in "${ks[@]}"; do
+    d=""
+    [[ "$k" != -* ]] || { d=" DESC"; k="${k#-}"; }
+    case "$k" in priority|unblocks_count|depth) n="CAST($k AS INTEGER)" ;; *) n="$k" ;; esac
+    if [[ -n "$d" ]]; then out+="${out:+, }($k = '') ASC, $n DESC"; else out+="${out:+, }($k <> '') ASC, $n"; fi
+  done
+  REPLY="${out:+$out, }id"
+}
+
+# The recommended item's reason in words (graph show's reason), into REPLY: why it can start, its
+# priority, what finishing it unblocks, when it was created
+_gr_reason() {
+  local id="$1" p="${I_PRIORITY[$1]:-}" u="${DV_UNBLOCKS[$1]:-0}" n=0 w
+  for w in ${GR_NEXT[$id]:-}; do n=$(( n + 1 )); done
+  REPLY="ready, nothing open in its way; "
+  if [[ -n "$p" ]]; then REPLY+="priority $p"; else REPLY+="no priority"; fi
+  REPLY+="; unblocks $u, $n ready next"
+  [[ -z "${I_CREATED[$id]:-}" ]] || REPLY+="; created ${I_CREATED[$id]:0:10}"
+}
+
 # wim graph show [<id>] [--unit u] [--all] [--format mermaid]: the graph as layers (a row per item,
 # DEPTH first: depth 0 can start; a layer's items may run in parallel), or Mermaid. <id>: that
 # item's graph both ways, closed items too (marked); --unit: the unit's open items with a blocked_by_ids
-# edge, and the open items outside it they wait on; neither: every open item with an edge
+# edge, and the open items outside it they wait on; neither: every open item with an edge; --all:
+# every open item (the unit's), edge or none. Each row its ready_next_ids, in_scope and, on one,
+# recommended with its reason (list --unblocked's head among the rows in scope)
 _gr_cmd_graph() {
   # --unit is the table's list flag (its key unit_id): here it chooses the graph, so its rows are
   # not filtered by it again (what they wait on is outside the unit)
   local unit="${CLI_FILTER[unit_id]:-}"
   [[ "$unit" != *$'\n'* && "$unit" != *,* && "$unit" != *[\*\?\[]* ]] || cli_usage_err "--unit: one unit's id"
   unset 'CLI_FILTER[unit_id]'
-  local ref="${1:-}" fmt="${CLI_OPT[format]:-text}" id e url store="" root=""
+  local ref="${1:-}" fmt="${CLI_OPT[format]:-text}" all="${CLI_OPT[all]:-false}" id e url store="" root=""
   case "$fmt" in text|mermaid) ;; *) cli_usage_err "--format $fmt: text or mermaid" ;; esac
   [[ -z "$ref" || -z "$unit" ]] || cli_usage_err "give an id or --unit, not both"
+  [[ -z "$ref" || "$all" != true ]] || cli_usage_err "give an id or --all, not both"
   _wim_source "${CLI_OPT[source]:-}" "$ref"
   local -A sel=() has=()
+  declare -gA GR_NEXT=() GR_SCOPE=()
+  GR_REC=""
   # through the views: the graph's items alone, the rows' order theirs
-  if _gr_load_views "$ref" "$unit"; then
+  if _gr_load_views "$ref" "$unit" "$all"; then
     store="${_WM_RSTORE:-}" root="$GR_ROOT"
     for id in "${!GR_SEL[@]}"; do sel[$id]=1; done
     if [[ "$fmt" == mermaid ]]; then _gr_mermaid sel "$root"; return 0; fi
@@ -385,19 +428,26 @@ _gr_cmd_graph() {
 # open items by depth, then what they unblock (most first); closed ones last
 _gr_rows() {
   local -n _sr="$1"
-  local root="$2" store="$3" id url
+  local root="$2" store="$3" id url isroot rec reason="" k by e2 d
   {
     for id in "${ITEMS[@]}"; do
       [[ -n "${_sr[$id]:-}" ]] || continue
-      local d="${DV_DEPTH[$id]}" k by="" e2
-      if [[ -n "$d" ]]; then k=$(printf '%04d%s%05d' "$d" "$US" "$(( 99999 - ${DV_UNBLOCKS[$id]:-0} ))"); else k="9999${US}99999"; fi
+      d="${DV_DEPTH[$id]}" by=""
+      if [[ -n "$d" ]]; then printf -v k '%04d%s%05d' "$d" "$US" "$(( 99999 - ${DV_UNBLOCKS[$id]:-0} ))"; else k="9999${US}99999"; fi
       for e2 in ${I_BLOCKED_BY[$id]}; do by+="${by:+ }$e2"; done
-      url="${I_URL[$id]:-}"
-      printf '%s%s%s\n' "$k" "$US" "$(anfs_row "$id" "$d" "${I_STATE[$id]}" "${DV_UNBLOCKS[$id]}" "${I_TITLE[$id]}" \
+      url="${I_URL[$id]:-}" isroot=false rec=false reason=""
+      [[ "$id" != "$root" ]] || isroot=true
+      if [[ -n "$GR_REC" && "$id" == "$GR_REC" ]]; then rec=true; _gr_reason "$id"; reason="$REPLY"; fi
+      printf '%s%s' "$k" "$US"
+      anfs_row "$id" "$d" "${I_STATE[$id]}" "${DV_UNBLOCKS[$id]}" "${I_TITLE[$id]}" \
         "$by" "${DV_BLOCKED[$id]}" "${DV_CYCLE[$id]}" "${I_UNIT[$id]}" "${I_PRIORITY[$id]}" \
-        "$( [[ "$id" == "$root" ]] && echo true || echo false)" "${I_PATH[$id]}" "$url" "$store")"
+        "$isroot" "${I_PATH[$id]}" "$url" "$store" "${GR_NEXT[$id]:-}" "${GR_SCOPE[$id]:-true}" "$rec" "$reason"
     done
   } | LC_ALL=C sort -t"$US" -k1,1 -k2,2 -s | cut -d"$US" -f3- | anfs_table
+  if [[ -n "$GR_REC" && -n "${_sr[$GR_REC]:-}" ]] && ! anfs_json_on; then
+    _gr_reason "$GR_REC"
+    anfs_info "Next: $GR_REC ${I_TITLE[$GR_REC]} ($REPLY)"
+  fi
 }
 
 # The selected items (the name of an assoc array: id -> 1) as a Mermaid flowchart: an edge from

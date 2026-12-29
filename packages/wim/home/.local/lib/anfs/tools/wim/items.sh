@@ -353,6 +353,10 @@ _wim_needs_filter() {
   CLI_FILTER[needs]="$out"
 }
 
+# What can start, first first (wim list --unblocked's order, and graph show's recommended item:
+# its head): by priority, then by what it unblocks, then the oldest
+_WIM_UNBLOCKED_SORT="priority,-unblocks_count,created_at"
+
 # wim list [dir]: the items of the store and what is derived of them (progress, the graph); --up
 # the stores above too, nearest first; --at as a commit held them (no progress)
 _wim_cmd_list() {
@@ -362,7 +366,7 @@ _wim_cmd_list() {
   if [[ "${CLI_OPT[unblocked]:-false}" == true ]]; then
     CLI_FILTER[blocked]="${CLI_FILTER[blocked]:+${CLI_FILTER[blocked]}$'\n'}false"
     [[ -n "${CLI_FILTER[state]:-}" ]] || CLI_FILTER[state]=ready
-    [[ -n "${CLI_SORT:-}" ]] || CLI_SORT="priority,-unblocks_count,created_at"
+    [[ -n "${CLI_SORT:-}" ]] || CLI_SORT="$_WIM_UNBLOCKED_SORT"
   fi
   # --blocked-by: the blocked_by_ids key's filter (--after is the page's cursor)
   [[ -z "${CLI_OPT[blocked-by]:-}" ]] || CLI_FILTER[blocked_by_ids]="${CLI_FILTER[blocked_by_ids]:+${CLI_FILTER[blocked_by_ids]}$'\n'}${CLI_OPT[blocked-by]}"

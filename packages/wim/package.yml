@@ -54,3 +54,6 @@ meta:
     # a store's item type, Quire's as the store applies it (wim item-type show: hearth Q5; the
     # models' read); quire keeps the standard types (its kind types), wim this store's view
     - {name: item-types, class: state, noun: item-type}
+    # what a store's items say now and over a window (wim stats show: elk, anfs-m8uj0 Q8, Q15); its
+    # own plural, as dispatch and mcp are
+    - {name: stats, class: state, noun: stats}

@@ -324,10 +324,12 @@ _rs_report_home() {
 
 # The store's claims as a JSON object on stdout: <start> <end> <base> <head> (the store's commits at
 # the window's start and end, "" none) <units file> <units then file> (_rs_units' at head and
-# base). The items' changes are the two holdings' (wim list --at); the documents and what was
-# written in them the diff of the store's Markdown between them (git's), the reports left out
+# base) <stats file> (wim stats show's for the window: _rs_stats). The items added and closed are
+# wim stats show's (padlock, anfs-60e8g Q14: wim counts, rsm reads it), the other changes the two
+# holdings' (wim list --at); the documents and what was written in them the diff of the store's
+# Markdown between them (git's), the reports left out
 _rs_docs_facts() {
-  local start="$1" end="$2" base="$3" head="$4" units="$5" was="$6" dir="$RS_DIR" tmp from home
+  local start="$1" end="$2" base="$3" head="$4" units="$5" was="$6" stats="$7" dir="$RS_DIR" tmp from home
   if ! git -C "$dir" rev-parse --git-dir >/dev/null 2>&1; then
     jq -n --arg p "$dir" '{path:$p, status:"not a git repository"}'
     return 0
@@ -350,7 +352,8 @@ _rs_docs_facts() {
   fi
   _rs_docs "$dir" > "$tmp/docs.json"
   jq -n --arg p "$dir" --arg base "${from:0:7}" --arg head "${head:0:7}" --argjson unc "${uncommitted:-0}" \
-    --slurpfile units "$units" --slurpfile was "$was" --slurpfile docs "$tmp/docs.json" --rawfile diff "$tmp/diff" "$_RS_JQ_DOCS"
+    --slurpfile units "$units" --slurpfile was "$was" --slurpfile docs "$tmp/docs.json" --rawfile diff "$tmp/diff" \
+    --slurpfile stats "$stats" "$_RS_JQ_DOCS"
   rm -rf -- "$tmp"
 }
 
@@ -359,6 +362,7 @@ _RS_JQ_DOCS='
 def rows($s): $s | split("\n") | map(select(length > 0) | split("\t"));
 def norm: gsub("\\s+"; " ") | sub("^ "; "") | sub(" $"; "");
 ($units[0].items // []) as $now |
+($stats[0] // {}) as $S |
 ($was[0].items // []) as $then |
 ($now | map({key:.id, value:.}) | from_entries) as $I |
 ($then | map({key:.id, value:.state}) | from_entries) as $W |
@@ -375,10 +379,10 @@ rows($diff) as $R |
 ($now | map(select(.state != null and ($W[.id] // null) != .state)) |
    map({path, from:($W[.id] // null), to:.state, id, title, kind, unit, aka})) as $changed |
 {
-  path: $p, status: "ok", base: $base, head: $head, uncommitted_files: $unc,
+  path: $p, status: (if $S.now == null then "wim stats show failed" else "ok" end), base: $base, head: $head, uncommitted_files: $unc,
   items_changed: ($changed | map(select(.from != null))),
-  items_added: ($now | map(select(.id as $id | $W | has($id) | not)) | map({id, title, kind, state, unit})),
-  items_closed: ($changed | map(select(.to == "done" or .to == "dropped")) | map({id, title, kind, unit, aka, state:.to})),
+  items_added: (($S.created // []) | map({id, title, kind, state, unit:.unit_id})),
+  items_closed: ((($S.done // []) + ($S.dropped // [])) | map({id, title, kind, unit:.unit_id, aka:([.name] | map(select(. != null))), state})),
   roadmap_ticked: ($plus | map(select((.file | test("^ROADMAP")) and (.text | test("\\[x\\]|~~")))) | map({file, text})),
   decisions: ($plus | map(select(
                  (.text | test("^### D[0-9]+\\. "))
@@ -391,6 +395,15 @@ rows($diff) as $R |
   waits: ($now | map(select(.wait != null)) | map({file:.path, line:.wait.line, entry:.title, text:.wait.text, id}))
 }
 '
+
+# wim stats show's object for the window <start> <end> (epoch seconds, end exclusive) of the store
+# in use, on stdout ({} when it failed)
+_rs_stats() {
+  local si ui
+  _rs_iso "$1"; si="$REPLY"
+  _rs_iso "$(( $2 - 1 ))"; ui="$REPLY"
+  wim stats show --since "$si" --until "$ui" --source "$RS_DIR" --json </dev/null 2>/dev/null || echo '{}'
+}
 
 # The units and items the store in use held at <commit> ("": none), as wim reads them (wim list
 # --at, unit list --at), on stdout: {names, units: [{unit, path}], items: [{id, path, kind, state,
@@ -499,11 +512,13 @@ _rs_space_facts() {
     { dsm doc list --all --front-matter --json "$RS_DIR" </dev/null 2>/dev/null > "$tmp/docs-all.json" || echo '[]' > "$tmp/docs-all.json"; } & pids+=($!)
   fi
   { (cd "$RS_DIR" && dsm question list --json </dev/null 2>/dev/null) > "$tmp/questions.json" || echo '[]' > "$tmp/questions.json"; } & pids+=($!)
+  _rs_stats "$start" "$end" > "$tmp/stats.json" & pids+=($!)
   _rs_report_home
   wait "${pids[@]}" || true
   [[ "$base" != "$head" ]] || cp -- "$tmp/units.json" "$tmp/was.json"
   if [[ -z "${RS_DOCS[$RS_DIR]:-}" ]]; then RS_DOCS[$RS_DIR]=$(< "$tmp/docs-all.json"); [[ -n "${RS_DOCS[$RS_DIR]}" ]] || RS_DOCS[$RS_DIR]='[]'; fi
-  _rs_docs_facts "$start" "$end" "$base" "$head" "$tmp/units.json" "$tmp/was.json" > "$tmp/docs.json"
+  [[ -s "$tmp/stats.json" ]] || echo '{}' > "$tmp/stats.json"
+  _rs_docs_facts "$start" "$end" "$base" "$head" "$tmp/units.json" "$tmp/was.json" "$tmp/stats.json" > "$tmp/docs.json"
   claimed=$(jq -r '[.items_closed[]? | select(.state == "done") | .id] | join(",")' "$tmp/docs.json")
   # the store's records: its items' and units' files (then and now) and their questions, whose
   # commits are no item's evidence

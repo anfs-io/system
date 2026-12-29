@@ -33,6 +33,22 @@ facts() { rsm fact list weekly-summary --json --since "2026-12-15 00:00 +08" "$@
   [ "$(jf "$output" '.groups[0] | "\(.group) \(.inferred) \(.commits | length)"')" = "acme-d0n1 false 2" ]
 }
 
+@test "the items added and closed are wim stats show's, over the window exactly (padlock Q14: wim counts, rsm reads)" {
+  run facts
+  [ "$(jf "$output" '.docs.status')" = ok ]
+  local stats
+  stats=$(cd "$HOME/spaces/acme/docs" && wim stats show --since 2026-12-15T00:00:00+08:00 --until 2026-12-15T05:59:59+08:00 --json)
+  [ "$(jf "$output" '[.docs.items_added[].id] | join(" ")')" = "$(jf "$stats" '[.created[].id] | join(" ")')" ]
+  [ "$(jf "$output" '[.docs.items_closed[] | "\(.id):\(.state)"] | join(" ")')" = "$(jf "$stats" '[(.done + .dropped)[] | "\(.id):\(.state)"] | join(" ")')" ]
+  [ -n "$(jf "$output" '.docs.items_closed[0].id // ""')" ]
+  # wim stats show failing: the claims none, and the source says why
+  mkdir -p "$HOME/fail"
+  printf '#!/usr/bin/env bash\n[ "$1" = stats ] && exit 1\nexec "%s" "$@"\n' "$HOME/.local/bin/wim" > "$HOME/fail/wim"
+  chmod +x "$HOME/fail/wim"
+  PATH="$HOME/fail:$PATH" run facts
+  [ "$(jf "$output" '"\(.docs.status) \(.docs.items_added | length)"')" = "wim stats show failed 0" ]
+}
+
 @test "the reconcile: a claim with no evidence (blocking), untrailered commits (minor); the counted scores" {
   run facts
   [ "$(jf "$output" '.reconcile.findings | map("\(.severity) \(.check) \(.subject)") | join("|")')" = "blocking claim acme-n0ev|minor untrailered app" ]

@@ -6,8 +6,9 @@ show, written for a reader as a document in the store.
 Every report runs one process over a window, from where the last report of its entry ended to
 now:
 
-1. **Claim.** What the document store says happened: items done, dropped and added, decisions,
-   documents, what waits on the owner.
+1. **Claim.** What the document store says happened: items done, dropped and added (wim stats
+   show's for the window: wim counts, rsm reads; padlock, anfs-60e8g, Q14), decisions, documents,
+   what waits on the owner.
 2. **Evidence.** What the space's repos say: the commits of the window, grouped by their
    `Dsm-Item:` trailer, version bumps, branches not merged, events.
 3. **Reconcile.** Each difference is a finding with one fix, weighted blocking or minor, and the
