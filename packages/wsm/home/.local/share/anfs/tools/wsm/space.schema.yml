@@ -94,6 +94,17 @@ properties:
             It stays inside the space, and neither lies in nor holds a child space.
           type: string
           examples: [repos/thing]
+        instances:
+          title: Holds instances
+          description: >-
+            true: the repository holds instances, what the organisation runs and keeps a record of,
+            each package's in its directory at the top (fleet/, deployments/, people/), the
+            directory there being the declaration. Only a flagged repository is looked in (wsm repo
+            list --instances, wsm repo find); the organisation's files (organization.yml, spaces/)
+            stay in its .anfs.
+          type: boolean
+          default: false
+          examples: [true]
         role:
           title: Role (gone)
           description: >-

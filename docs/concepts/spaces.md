@@ -104,6 +104,24 @@ setting `wsm.on_enter` says how much:
 
 Nothing in the way is moved, nothing is pulled, and your own files are never touched.
 
+## Where an organisation's instances are
+
+What your organisation runs and keeps a record of (its fleet of computers, its deployments, its
+people) is its **instances**. They are kept in the repositories its spaces mark with `instances:
+true`, each tool's in a folder of its own at the repository's top (`fleet/`, `deployments/`):
+
+```yaml
+repositories:
+  - url: git@github.com:acme/operations
+    instances: true          # acme's fleet/ and deployments/ are in here
+```
+
+A folder there is all it takes: the first time a tool writes something new, you name the
+repository once, and from then on it is found. A space's name means nothing to anfs, so you can
+keep them where suits you: everything in one repository, or each department's or region's in a
+space of its own. `wsm repo list --instances` shows what each one holds. Your organisation's own
+files (`organization.yml`, `spaces/`) stay in its `.anfs`.
+
 ## What a space brings
 
 - **Its repositories**, cloned into it.

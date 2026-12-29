@@ -90,6 +90,7 @@ verify       action  write    -    -           verified     -     own       reco
 ask          action  write    -    -           asked        -     own       put a question to the person
 commit       action  write    -    -           committed    -     own       write changed records to git in one commit, a trailer per record
 resolve      action  read     -    -           -            -     own       say where references are: each one's store, record and type
+find         action  read     -    -           -            -     own       say which repositories hold a package's instances, or the one a write of them goes to
 post         action  write    -    withdraw    posted       -     own       put a notice on the register
 respond      action  write    -    -           responded    -     own       answer a notice on the register
 finalize     action  write    -    -           finalized    -     own       close a notice's responses, with its outcome

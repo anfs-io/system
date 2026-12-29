@@ -212,6 +212,15 @@ inherits it and may tighten it, never loosen it.
 
 - See: [Overview](../architecture/overview.md#spaces)
 
+### instances
+
+What an organisation runs and keeps a record of (its fleet, its deployments, its people), as
+against the resources that define them: each tool's in a folder of its own, in the repositories
+its spaces mark `instances: true`.
+
+- Avoid: instance type, holder repository
+- See: [Spaces](spaces.md#where-an-organisations-instances-are)
+
 ### document store
 
 A git repository of Markdown where a space's plans, tasks, decisions and questions are kept, for

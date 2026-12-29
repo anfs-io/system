@@ -248,9 +248,30 @@ cli_cmd "repo list" "Each repository under SPEC, and its git state
 Each repository under SPEC, none: the active space's and those of the spaces below it
 (the current directory's; outside every space, every one); --space SPACES
 those spaces' in its place (a comma list; all: every space). Its URL is
---json only (or --columns=repository,url)." --arg "[spec]" --example "wsm repo ls lgat/" \
-  --example "wsm repo ls --status=dirty,unpushed" \
-  --table "REPOSITORY:repository STATUS:status :url :ahead :space :path :dir :name :source :source_dir"
+--json only (or --columns=repository,url). --instances: the repositories
+flagged instances: true alone, each with the instances' directories at its
+top (DIRECTORIES: the installed packages' meta.instances, looked at)." --arg "[spec]" \
+  --opt "--instances: The repositories that hold instances, and what each holds" \
+  --example "wsm repo ls lgat/" \
+  --example "wsm repo ls --status=dirty,unpushed" --example "wsm repo ls --instances" \
+  --table "REPOSITORY:repository STATUS:status :url :ahead :space :path :dir :name :source :source_dir :directories[]"
+cli_cmd "repo find" "Where a package's instances are, or where a write of them goes
+
+The flagged repositories (instances: true) installed here whose top has
+DIRECTORY (a package's, its package.yml meta.instances: fleet, deployments,
+people): every one of the organisation's, the union a read takes (--space S:
+S's subtree; none: the active space's organisation; outside every space,
+every organisation's), and the package's default holder (.anfs) when it has
+it. --write: the one a write goes to: the nearest up the space tree from S
+(none: the active space) that has it, else the organisation's only one,
+else the package's default holder, else none (the tool's --repository names
+one). BY says which: nearest, only, default, flagged. Two at one space are
+refused (wsm validate warns)" \
+  --arg "directory: The instances' directory (fleet, deployments, people)" \
+  --opt "--write: The one repository a write goes to" \
+  --example "wsm repo find fleet --space acme" \
+  --example "wsm repo find fleet --write --space acme/operations --json" \
+  --table "REPOSITORY:repository SPACE:space BY:by :directory :dir :url"
 cli_cmd "repo install" "Clone the repositories installed spaces declare
 
 Clone what the installed spaces under SPEC declare and is missing (none:
@@ -4817,6 +4838,37 @@ _space_complete() {
 }
 
 # `wsm validate [SPEC]`
+# wsm validate's instances rows for space <id> (anfs-imyze): a repository of it cloned here, but an
+# organisation's default source (.anfs), with organization.yml or spaces/ at its top is an error
+# (the organisation and its spaces are .anfs's alone); two flagged repositories of it holding one
+# directory, a warning (a write there is refused as ambiguous: wsm repo find)
+_val_instances() {
+  local id="$1" url path ref rsrc d rid
+  local -A by=()
+  while IFS= read -r url && IFS= read -r path && IFS= read -r ref && IFS= read -r rsrc; do
+    [[ -n "$path" ]] || continue
+    # an organisation's default source: <org>, or <org>/anfs
+    [[ -z "$rsrc" || ( "$rsrc" == */* && "${rsrc#*/}" != "$GITSRC_DEFAULT_DIR" ) ]] || continue
+    _inst_clone_of "$id" "$path" "$rsrc"; d="$REPLY"
+    [[ -n "$d" ]] || continue
+    if [[ -e "$d/organization.yml" ]]; then
+      _val_add "$id" error repositories "$id/$path has organization.yml: an organisation is its .anfs's alone (its default source), never another repository's" "${SCH_DESC[repositories]:-}"
+    fi
+    if [[ -d "$d/spaces" ]]; then
+      _val_add "$id" error repositories "$id/$path has spaces/: an organisation's spaces are its .anfs's alone (its default source), never another repository's" "${SCH_DESC[repositories]:-}"
+    fi
+  done < <(_repo_entries "${SPACE_DIR[$id]}/space.yml")
+  _inst_load
+  for rid in "${INST_RIDS[@]}"; do
+    [[ "${INST_SPACE[$rid]}" == "$id" ]] || continue
+    for d in ${INST_HAS[$rid]}; do by[$d]+="${by[$d]:+, }$rid"; done
+  done
+  for d in "${!by[@]}"; do
+    [[ "${by[$d]}" == *", "* ]] || continue
+    _val_add "$id" warning repositories "${by[$d]} are flagged instances: true and each holds $d/: one a space (a write there is refused as ambiguous); move all but one to another space, or take out its $d/" "${SCH_DESC[repositories]:-}"
+  done
+}
+
 cmd_validate() {
   local spec="${1:-}" id e f url path ref rsrc src why rows="" failed=false any=false pre
   [[ -n "$spec" ]] || spec=$(_spec_here validate)
@@ -4840,6 +4892,7 @@ cmd_validate() {
   fi
   _specs_expand "$spec"
   _ids_load
+  _state_load false
   _meta_load "${EXPANDED[@]}"
   _coord_load "${EXPANDED[@]}"
   _schema_check "${EXPANDED[@]}"
@@ -4873,6 +4926,9 @@ cmd_validate() {
       _repo_invalid "$id" "$path"
       [[ -z "$REPLY" ]] || _val_add "$id" error repositories "invalid repository $id/$path: $REPLY" "${SCH_DESC[repositories]:-}"
     done < <(_repo_entries "${SPACE_DIR[$id]}/space.yml")
+    # instances (anfs-imyze): the organisation's own files in its .anfs alone; one flagged
+    # repository a directory per space
+    _val_instances "$id"
     # one YAML document (anfs-a14pw): a warning (the old shape's keys are the manifest's errors above)
     local nd
     nd=$(yq '[document_index] | .[]' "${SPACE_DIR[$id]}/space.yml" 2>/dev/null | sort -u | grep -c . || true)
@@ -5696,6 +5752,207 @@ _show_list_failed() {
   _show_list_take || exit $?
 }
 
+# --- instances (anfs-imyze) ----------------------------------------------------------------------
+#
+# A repository entry with instances: true holds instances: what the organisation runs and keeps a
+# record of (its fleet, its deployments, its people), each package's in its directory at the
+# repository's top, the directory there being the declaration (looked at, never listed). The
+# directories are the installed packages' (package.yml meta.instances: [{directory, holder}],
+# lib/anfs/declared.sh's anfs_declared): wsm names none of them. A holder is a package's default
+# when no flagged repository has its directory: .anfs, the organisation's default source. The
+# organisation's own files (organization.yml, spaces/) are its .anfs's alone (wsm validate).
+#
+#   INST_DIRS            the declared directories, sorted; INST_HOLDER[dir] its default holder
+#                        (.anfs, or empty), INST_PKG[dir] the package declaring it (the first)
+#   INST_RIDS            every flagged repository (<space>/<path>), wsm's order
+#   INST_SPACE[rid]      its space; INST_CLONE[rid] its clone here (empty: not here); INST_URL[rid]
+#   INST_HAS[rid]        " <dir> ... ": the declared directories at its clone's top
+INST_DIRS=() INST_RIDS=()
+declare -A INST_HOLDER=() INST_PKG=() INST_SPACE=() INST_CLONE=() INST_URL=() INST_HAS=()
+INST_DECL_LOADED=false INST_LOADED=false
+WSM_INST_DIR_RE='^[a-z][a-z0-9-]*$'
+
+# The installed packages' declarations, once
+_inst_decl_load() {
+  $INST_DECL_LOADED && return 0
+  INST_DECL_LOADED=true
+  local pkg pdir val d h
+  declare -F anfs_declared >/dev/null || source "$_ANFS_LIB_DIR/declared.sh"
+  while IFS=$'\t' read -r pkg pdir val; do
+    [[ -n "$pkg" && -n "$val" ]] || continue
+    while IFS=$'\t' read -r d h; do
+      [[ "$d" =~ $WSM_INST_DIR_RE ]] || continue
+      [[ -z "$h" || "$h" == .anfs ]] || { anfs_debug "$pkg: instances $d's holder '$h' is not .anfs: none"; h=""; }
+      [[ -z "${INST_PKG[$d]:-}" ]] || continue
+      INST_PKG[$d]="$pkg" INST_HOLDER[$d]="$h"
+    done < <(yq -p json -r '.[]? | select(tag == "!!map") | [(.directory // "" | tostring | sub("/+$"; "")), (.holder // "" | tostring)] | join("	")' <<< "$val" 2>/dev/null)
+  done < <(anfs_declared instances 2>/dev/null || true)
+  mapfile -t INST_DIRS < <(printf '%s\n' "${!INST_PKG[@]}" | LC_ALL=C sort | grep . || true)
+}
+
+# The clone of repository <path> of space <id> (url entry) or of its source <rsrc>, here, into
+# REPLY (empty: its space is not installed, or it is not cloned)
+_inst_clone_of() {
+  local id="$1" path="$2" rsrc="$3" home
+  REPLY=""
+  [[ -n "${INSTALLED[$id]:-}" ]] || return 0
+  _home_of "$id"; home="$REPLY" REPLY=""
+  if [[ -n "$rsrc" ]]; then
+    _src_of "$rsrc" || true
+    [[ -e "$REPLY/.git" ]] || REPLY=""
+  else
+    [[ -e "$home/$path/.git" ]] && REPLY="$home/$path"
+  fi
+  return 0
+}
+
+# Every flagged repository and what it holds, once (after _spaces_load, _state_load)
+_inst_load() {
+  $INST_LOADED && return 0
+  INST_LOADED=true
+  _inst_decl_load
+  local id i url path rsrc rid d has
+  local -a files=() ids=()
+  for id in "${SPACE_IDS[@]}"; do
+    [[ -f "${SPACE_DIR[$id]}/space.yml" ]] || continue
+    files+=("${SPACE_DIR[$id]}/space.yml") ids+=("$id")
+  done
+  [[ ${#files[@]} -gt 0 ]] || return 0
+  while IFS="$ANFS_US" read -r i url path rsrc; do
+    [[ "$i" =~ ^[0-9]+$ ]] || continue
+    id="${ids[$i]:-}"
+    [[ -n "$id" && -n "$url$path$rsrc" ]] || continue
+    if [[ -z "$path" ]]; then
+      if [[ -n "$rsrc" ]]; then path="${rsrc##*/}"; else anfs_repo_name_reply "$url"; path="$REPLY"; fi
+    fi
+    while [[ "$path" == */ ]]; do path="${path%/}"; done
+    [[ -n "$path" ]] || continue
+    rid="$id/$path"
+    [[ -z "${INST_SPACE[$rid]:-}" ]] || continue
+    if [[ -n "$rsrc" && -z "$url" ]]; then _src_of "$rsrc" || true; url="$SRC_URL"; fi
+    _inst_clone_of "$id" "$path" "$rsrc"; d="$REPLY"
+    has=" "
+    if [[ -n "$d" ]]; then
+      for i in "${INST_DIRS[@]}"; do [[ ! -d "$d/$i" ]] || has+="$i "; done
+    fi
+    INST_RIDS+=("$rid")
+    INST_SPACE[$rid]="$id" INST_CLONE[$rid]="$d" INST_URL[$rid]="$url" INST_HAS[$rid]="$has"
+  done < <(WSM_SEP="$ANFS_US" yq -r '.repositories[]? | select(tag == "!!map" and .instances == true) |
+      [fileIndex, (.url // "" | tostring), (.path // "" | tostring), (.source // "" | tostring)] | join(strenv(WSM_SEP))' "${files[@]}" 2>/dev/null)
+}
+
+# The organisation <org>'s default source (its .anfs), the holder .anfs: its id into REPLY, its
+# clone into INST_ANFS_DIR (empty when it is not here)
+INST_ANFS_DIR=""
+_inst_anfs_of() {
+  local org="$1"
+  _src_full "$org"; local sid="$REPLY"
+  INST_ANFS_DIR=$(gitsrc_dir "$org" 2>/dev/null) || INST_ANFS_DIR=""
+  [[ -n "$INST_ANFS_DIR" && -e "$INST_ANFS_DIR/.git" ]] || INST_ANFS_DIR=""
+  REPLY="$sid"
+}
+
+# One row of repo find: repository, space, by, directory, dir, url
+_inst_find_row() { _row "$1" "$2" "$3" "$4" "$5" "$6"; }
+
+# `wsm repo find <dir> [--space S] [--write]`: the flagged repositories that hold <dir> (a read: the
+# union), or the one a write of it goes to (the nearest up the space tree, else the organisation's
+# only one, else the package's default holder, else none)
+cmd_repo_find() {
+  local want="${1%/}" write=${CLI_OPT[write]:-false} sp="${CLI_FILTER[space]:-${CLI_OPT[space]:-}}"
+  local space="" org="" rid p n
+  local -a hit=()
+  unset 'CLI_FILTER[space]'
+  [[ "$want" =~ $WSM_INST_DIR_RE ]] || cli_usage_err "'$1' is no instances' directory (a-z, 0-9, -: fleet, deployments, people)"
+  ROWS=""
+  _require_yq
+  _spaces_load
+  _root_load
+  _state_load false
+  _inst_decl_load
+  [[ -n "${INST_PKG[$want]:-}" ]] ||
+    anfs_fail_next "$EX_NOTFOUND" "ppm list --meta instances" "no installed package keeps instances in $want/ (package.yml meta.instances)"
+  # S: a space (its id or name), or an organisation (its whole tree); none: the active space
+  if [[ -n "$sp" ]]; then
+    sp="${sp%/}"
+    if [[ "$sp" != */* ]] && anfs_is_source "$sp" && [[ -z "${SPACE_DIR[$sp]:-}" ]]; then
+      org="$sp"
+    else
+      _spec_named "$sp"; space="$REPLY"
+      [[ -n "${SPACE_DIR[$space]:-}" ]] || anfs_fail_next "$EX_NOTFOUND" "wsm ls" "--space: no space '$sp'"
+      org="${SPACE_ORG[$space]}"
+    fi
+  else
+    _active_space "" action
+    if [[ -n "$ACTIVE_SPACE" ]]; then
+      org="${ACTIVE_SPACE%%/*}"
+      [[ -z "${SPACE_DIR[$ACTIVE_SPACE]:-}" ]] || { space="$ACTIVE_SPACE" org="${SPACE_ORG[$space]}"; }
+    fi
+  fi
+  _inst_load
+  if $write; then
+    [[ -n "$org" ]] || cli_usage_err "a write's place is a space's: name one (--space S), or run it in one"
+    # the nearest up the space tree
+    p="$space"
+    while [[ -n "$p" ]]; do
+      hit=()
+      for rid in "${INST_RIDS[@]}"; do
+        [[ "${INST_SPACE[$rid]}" == "$p" && "${INST_HAS[$rid]}" == *" $want "* ]] && hit+=("$rid")
+      done
+      if (( ${#hit[@]} > 1 )); then
+        anfs_fail_next 1 "wsm validate $p" "$p has ${#hit[@]} flagged repositories holding $want/ (${hit[*]}): name one (the tool's --repository)"
+      elif (( ${#hit[@]} == 1 )); then
+        _inst_find_row "${hit[0]}" "$p" nearest "$want" "${INST_CLONE[${hit[0]}]}" "${INST_URL[${hit[0]}]}"
+        printf '%s' "$ROWS" | anfs_table
+        return 0
+      fi
+      _space_parent "$p" || break
+      p="$REPLY"
+    done
+    # the organisation's only one
+    hit=()
+    for rid in "${INST_RIDS[@]}"; do
+      [[ "${INST_SPACE[$rid]%%/*}" == "$org" && "${INST_HAS[$rid]}" == *" $want "* ]] && hit+=("$rid")
+    done
+    if (( ${#hit[@]} == 1 )); then
+      _inst_find_row "${hit[0]}" "${INST_SPACE[${hit[0]}]}" only "$want" "${INST_CLONE[${hit[0]}]}" "${INST_URL[${hit[0]}]}"
+    elif (( ${#hit[@]} == 0 )) && [[ "${INST_HOLDER[$want]}" == .anfs ]]; then
+      # the package's default holder
+      _inst_anfs_of "$org"
+      [[ -z "$INST_ANFS_DIR" ]] || _inst_find_row "$REPLY" "$org" default "$want" "$INST_ANFS_DIR" ""
+    fi
+    if [[ -z "$ROWS" ]] && ! anfs_json_on; then
+      n="none of $org's flagged repositories on this machine"
+      (( ${#hit[@]} < 2 )) || n="${#hit[@]} of $org's flagged repositories (${hit[*]}), none nearer ${space:-$org},"
+      printf '%s\n' "wsm: $n holds $want/: the tool's --repository names one (a repository with instances: true)" >&2
+    fi
+    printf '%s' "$ROWS" | anfs_table
+    return 0
+  fi
+  # a read: the union, S's subtree (none: its organisation's; outside every space, all)
+  for rid in "${INST_RIDS[@]}"; do
+    [[ "${INST_HAS[$rid]}" == *" $want "* ]] || continue
+    p="${INST_SPACE[$rid]}"
+    if [[ -n "$space" && -n "$sp" ]]; then [[ "$p" == "$space" || "$p" == "$space"/* ]] || continue
+    elif [[ -n "$org" ]]; then [[ "${p%%/*}" == "$org" ]] || continue
+    fi
+    _inst_find_row "$rid" "$p" flagged "$want" "${INST_CLONE[$rid]}" "${INST_URL[$rid]}"
+  done
+  if [[ "${INST_HOLDER[$want]}" == .anfs && ( -z "$sp" || -z "$space" || "$space" == "$org" ) ]]; then
+    local o
+    local -a orgs=()
+    if [[ -n "$org" ]]; then orgs=("$org"); else
+      [[ -n "${GITSRC_NAMES[*]+x}" ]] || gitsrc_collect
+      orgs=("${GITSRC_O_NAMES[@]}")
+    fi
+    for o in "${orgs[@]}"; do
+      _inst_anfs_of "$o"
+      [[ -z "$INST_ANFS_DIR" || ! -d "$INST_ANFS_DIR/$want" ]] || _inst_find_row "$REPLY" "$o" default "$want" "$INST_ANFS_DIR" ""
+    done
+  fi
+  printf '%s' "$ROWS" | anfs_table
+}
+
 # `wsm repo ls [SPEC]`: the repositories the space.yml files under SPEC declare, and their state
 cmd_repo_list() {
   local spec id
@@ -5709,6 +5966,13 @@ cmd_repo_list() {
   [[ -z "$spec" ]] || _spec_parse "$spec"
   _state_load false
   _roles_load
+  # --instances: the flagged repositories alone, each with the directories it holds
+  REPO_ROWS_INST=all
+  if ${CLI_OPT[instances]:-false}; then
+    REPO_ROWS_INST=only
+    _inst_load
+    anfs_json_on || [[ -n "${CLI_COLUMNS:-}" ]] || CLI_COLUMNS="repository,status,directories"
+  fi
   for id in "${SPACE_IDS[@]}"; do
     [[ -z "$spec" ]] || _spec_match "$id" || continue
     _repo_rows "$id"
@@ -5855,8 +6119,9 @@ cmd_repo_show() {
 # Space <id>'s repositories as repo ls lists them, onto ROWS (after _state_load). A source: entry's
 # clone is the source's (followed through the link): not linked when the link is not there yet,
 # its url the source's when the entry gives none
+REPO_ROWS_INST=""
 _repo_rows() {
-  local id="$1" url path ref rsrc state ahead d sdir f="${SPACE_DIR[$1]}/space.yml" entries
+  local id="$1" url path ref rsrc state ahead d sdir f="${SPACE_DIR[$1]}/space.yml" entries has
   # the entries _repo_entries_load read, when it has (wsm show)
   if [[ -n "${REPO_ENTRIES[$f]+x}" ]]; then entries="${REPO_ENTRIES[$f]}"
   else entries=$(_repo_entries "$f"; echo .) entries="${entries%.}"; fi
@@ -5883,7 +6148,18 @@ _repo_rows() {
         ahead=$(anfs_repo_ahead "$d")
       fi
     fi
-    _row "$id/$path" "$state" "$url" "$ahead" "$id" "$path" "$d" "${REPO_NAME["$id/$path"]:-$path}" "$rsrc" "$sdir"
+    if [[ -z "$REPO_ROWS_INST" ]]; then
+      _row "$id/$path" "$state" "$url" "$ahead" "$id" "$path" "$d" "${REPO_NAME["$id/$path"]:-$path}" "$rsrc" "$sdir"
+      continue
+    fi
+    # repo list's directories: what a flagged repository holds (--instances), else none
+    has=""
+    if [[ -n "${INST_SPACE["$id/$path"]:-}" ]]; then
+      has="${INST_HAS["$id/$path"]# }" has="${has% }"
+    elif [[ "$REPO_ROWS_INST" == only ]]; then
+      continue
+    fi
+    _row "$id/$path" "$state" "$url" "$ahead" "$id" "$path" "$d" "${REPO_NAME["$id/$path"]:-$path}" "$rsrc" "$sdir" "$has"
   done <<< "${entries%$'\n'}"
 }
 

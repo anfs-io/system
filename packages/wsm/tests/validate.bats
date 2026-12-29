@@ -111,7 +111,7 @@ E
   run wsm validate acme/tech </dev/null
   [ "$status" -eq 1 ]
   [[ "$output" == *$'acme/tech\terror\trepositories\tinvalid repository acme/tech/repos/thing: a url is needed, or a source: (an anfs source\'s id)'* ]]
-  [[ "$output" == *$'acme/tech\terror\trepositories[1]\thas no key branch (it takes url, source, name, path)'* ]] || { echo "$output"; false; }
+  [[ "$output" == *$'acme/tech\terror\trepositories[1]\thas no key branch (it takes url, source, name, path, instances)'* ]] || { echo "$output"; false; }
   local d
   d=$(yq -r '.properties.skills.description' "$KERNEL/psm/section.schema.yml" | tr '\n' ' ' | sed 's/ $//; s/\.$//')
   [[ "$output" == *$'acme/tech\terror\tpsm.skills[1]\tis a number: it takes a string or a map ('"$d"')'* ]] || { echo "$output"; false; }

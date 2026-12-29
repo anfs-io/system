@@ -62,7 +62,8 @@ wsm comes with anfs (`anfs/wsm`, part of the base install), and `anfs source ins
 | --- | --- |
 | `wsm ls [SPEC]` | The spaces at and below the active space, the current directory's, as `ls` lists one (with `ANFS_SCOPE=directory`; `--space SPACES` those in its place, `--space all` every space), each one's state and what fixes it: `SPACE STATE HARNESS LEASE NEXT` (below). SPEC is a space, a prefix (`lgat/`) or a directory (`.`, `../lgat`, resolved logically from `$PWD` as `cd` does); each space's directory is in `--json` (`dir`) and `wsm show`, and its `version` (its space.yml's blob: what a command that rewrites it takes as `--if`, anfs-sbfx0) |
 | `wsm show SPACE` | One space (an id, not a prefix): `wsm ls`'s state and its files and links, each skill and repository it declares with its state and its name, its policy (the coordinator, `agm.coordinator`, and `wsm.anfs` merged, each value's layer in a comment: `# space.yml`, `# ANFS_WSM_ANFS (wsm.local.env)` or `# wsm's default`; `--json`: `merged`, the values and their provenance), its settings (`wsm:`, merged down the spaces, each value's layer: `--json` `settings`), the policy install recorded against it, and its `space.yml` as written, with its `version` (anfs-ui's space page reads `--json`) |
-| `wsm repo ls [SPEC]` | The repositories the `space.yml` files under `SPEC` (none: the active space and the spaces below it) declare, and their state: `REPOSITORY STATUS URL` (`--json`: `name`, how the other tools name it, and `source`, `source_dir` for a `source:` entry) |
+| `wsm repo ls [SPEC]` | The repositories the `space.yml` files under `SPEC` (none: the active space and the spaces below it) declare, and their state: `REPOSITORY STATUS URL` (`--json`: `name`, how the other tools name it, and `source`, `source_dir` for a `source:` entry). `--instances`: the repositories that hold instances alone, `REPOSITORY STATUS DIRECTORIES`, each with the instances' directories at its top ("Instances" below) |
+| `wsm repo find DIRECTORY [--space S] [--write]` | Where a package's instances are ("Instances" below): the repositories that hold instances with DIRECTORY at their top, `REPOSITORY SPACE BY` (`--json`: `directory`, `dir`, `url`); `--write` the one a write goes to. The helper every tool calls, a read in the toolkit API (`wsm.repo.find`) |
 | `wsm migrate [-n] [SPEC]` | Rewrites each `space.yml` into the shape by package (below): the old top-level keys into their packages' blocks, each under its package's comment, the comments moving with their keys; the older shape (a repository's `role:`, `policy:`, `dispatch:`, `links:`) first; two YAML documents into one; an id for a space with none; a source's skill no source has dropped, and said. `-n` prints each file's diff. `--commit` commits them; without it nothing is committed |
 | `wsm repo show [SPEC\|REPOSITORY] [--new]` | Each clone's id, `.anfs/id` on its default branch (lib/anfs/repo.sh's `anfs_repo_id`): `REPOSITORY STATUS ID` (`ok`, `no id`, `uncommitted`, `invalid id`, `duplicate id`, `not cloned`); `--new` writes one into each clone that has none, never changes one, and says to commit it |
 | `wsm repo install [SPEC\|REPOSITORY] [-n]` | Clones what the installed spaces under `SPEC` declare and is missing, or one repository, and links their `source:` entries; pulls nothing (the clone half of `install`) |
@@ -306,6 +307,8 @@ repositories:               # paths relative to the space's directory
     name: docs              # optional; left out, the URL's last part
   - source: anfs/kernel       # an anfs source by its id: its clone stays where anfs keeps it, linked here
     path: core              # optional; left out, the id's last segment (url: clones one no list has)
+  - url: git@github.com:lgat/operations
+    instances: true         # it holds instances: fleet/, deployments/ ... at its top ("Instances")
 sections: {}                # the defaults wsm create gives the spaces made below, by block
 
 # wsm: the space's settings: what entering it does, whether anfs acts for its agent sessions
@@ -487,6 +490,39 @@ empty list, which takes the space's out.
 
 Install never pulls: what is checked out is yours. Re-running it is how a space picks up files
 and repositories added since, and drops the links to files the source no longer has.
+
+## Instances
+
+What an organisation runs and keeps a record of (its fleet, its deployments, its people) is
+**instances**, kept apart from the definitions in its sources and from the organisation itself in
+its `.anfs` (anfs-mh1cm; anfs-imyze). A repository entry with `instances: true` holds them: each
+package's in its directory at the repository's top, laid out as in `.anfs` (`fleet/`,
+`deployments/`, `people/<handle>/`), the directory there being the declaration. Only a flagged
+repository is looked in, so a code repository's own `deployments/` is never read as the
+organisation's; no space's name means anything.
+
+A package declares its directory in its `package.yml`, with the default holder when it has one
+(wsm reads the installed packages' declarations and names none of them):
+
+```yaml
+meta:
+  instances:
+    - {directory: people, holder: .anfs}   # hrm; holder: the organisation's .anfs when none has it
+```
+
+`wsm repo find <directory>` answers every tool the same way. A read: every flagged repository of
+the organisation installed here with the directory (`--space S` narrows it to S's subtree; none:
+the active space's organisation), the union, and the default holder when it has it. A write
+(`--write`): the nearest flagged repository up the space tree from S (none: the active space)
+that has it, else the organisation's only one that has it, else the package's default holder,
+else none, and the tool asks for its own `--repository` (the first write names its place; making
+the directory there declares it). Several may hold one directory, a department's or a region's:
+at most one a space (`wsm validate` warns at two, and a write there is refused as ambiguous). Who
+sees what is git's access to each repository. `wsm repo list --instances` shows each flagged
+repository and the directories it holds, looked at.
+
+The organisation (`organization.yml`) and its spaces (`spaces/`) are its `.anfs`'s alone: `wsm
+validate` refuses either at the top of any other repository of a space cloned here.
 
 ## How it is kept
 
