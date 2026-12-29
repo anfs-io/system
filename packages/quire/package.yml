@@ -1,0 +1,23 @@
+version: 0.52.0
+author: rjayroach
+description: "quire: anfs's standard document types, their schema and values as JSON"
+categories: [ai]
+# Quire written down (QUIRE.md): what an item and its fields mean, whichever tool shows them and
+# whichever document store keeps them. Data and its specification, no library (core AGENTS.md,
+# "The document layers"); one read command, quire type show, on core's cli.sh. core: its
+# libraries; no other tool's. wim depends on it (the tool that reads Quire for items); dsm, the
+# store engine, never does.
+depends:
+  - core
+# ~/.local/share/anfs/tools/quire is one link: the document types' data (item.schema.yml, item.yml),
+# read by quire's command beside it, never by another package (it reads quire type show --json)
+links: [.local/share/anfs/tools/quire/]
+meta:
+  # its layer (anfs-k61py; ppm validate checks it against what it depends on)
+  layer: agents
+  # rpc: true lets anfs rpc run quire (quire.type.show, a read)
+  rpc: true
+  # kinds: the document types, the noun of its one command (anfs-gptfs Q8: every noun a kind);
+  # no files and no store: the data ships in the package
+  kinds:
+    - {name: types, class: state, noun: type}

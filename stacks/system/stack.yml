@@ -16,8 +16,9 @@ description: The anfs toolkit itself, what install.sh installs and anfs implode 
 # stack (stacks/bus), the dashboard the `ui` stack (stacks/ui). The dashboard depends on the bus
 # (anfs/ui's container.yml depends:), so `pcm up ui` installs anfs/nats and anfs/anfsd with it.
 # anfs/dsm, the docs stores' records, is the toolkit's, with sqlite3 its dependency; anfs/wim, the
-# work items and units kept in them, with it.
-packages: [anfs/core, anfs/ppm, anfs/stm, anfs/psm, anfs/wsm, anfs/dsm, anfs/wim, anfs/node, anfs/linger,
+# work items and units kept in them, with it, after anfs/quire (Quire: what an item means, which
+# wim reads).
+packages: [anfs/core, anfs/ppm, anfs/stm, anfs/psm, anfs/wsm, anfs/dsm, anfs/quire, anfs/wim, anfs/node, anfs/linger,
   anfs/updater, anfs/updates]
 # The skills every host's agents need to work with anfs (linked from this source, live). Until a
 # package can ask for its own skills (catalog/03-skills, step 5), the toolkit's stack asks: dsm's,

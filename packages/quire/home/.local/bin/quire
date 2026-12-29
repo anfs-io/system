@@ -1,0 +1,144 @@
+#!/usr/bin/env bash
+# quire — anfs's standard document types (Quire, QUIRE.md beside this package's README): what a
+# record's fields are and the values they take, given as JSON for the tools that read them
+#
+# Quire is data and its specification, no library (core AGENTS.md, "The document layers"): this
+# command is its one way out. It reads its files beside itself (<home>/.local/share/anfs/tools/quire:
+# <type>.schema.yml, the JSON Schema of a type's stored front matter; <type>.yml, its values: kinds,
+# workflow states each in a category, defaults, tags), one yq, and names no store: a store's own
+# values (its quire.yml, egret) are applied by the tool that keeps the type (wim for items).
+#
+# Exit codes: 0 done; 1 no such document type; 64 usage; 69 its files are missing.
+set -euo pipefail
+# lib/anfs: ANFS_LIB when set, else the installed anfs's: <prefix>/lib/anfs beside the anfs on PATH,
+# <prefix>/bin/anfs, its links followed until one has it (core AGENTS.md, "Where the library is")
+_anfs_lib=${ANFS_LIB:-}
+if [ -z "$_anfs_lib" ] && _anfs_lib=$(command -v anfs); then
+  while [ ! -f "${_anfs_lib%/*/*}/lib/anfs/paths.sh" ] && [ -L "$_anfs_lib" ]; do
+    _anfs_l=$(readlink "$_anfs_lib"); case $_anfs_l in /*) _anfs_lib=$_anfs_l ;; *) _anfs_lib=${_anfs_lib%/*}/$_anfs_l ;; esac
+  done
+  _anfs_lib=${_anfs_lib%/*/*}/lib/anfs
+fi
+# A job's copy of this tool runs instead when ANFS_JOB names one (lib/anfs/job.sh)
+[ -z "${ANFS_JOB:-}" ] || [ ! -f "$_anfs_lib/job.sh" ] || . "$_anfs_lib/job.sh"
+
+if [[ ! -f "$_anfs_lib/table.sh" ]]; then
+  echo "quire: ${_anfs_lib:-the anfs library} is missing or out of date: install or upgrade anfs, or set ANFS_LIB" >&2
+  exit 69
+fi
+# The bash floor, first: re-execs under bash 5 when this is macOS's 3.2 (lib/anfs/bash.sh)
+# shellcheck source=/dev/null
+source "$_anfs_lib/bash.sh"
+# shellcheck source=/dev/null
+source "$_anfs_lib/paths.sh"
+for _lib in log.sh cli.sh table.sh config.sh; do
+  # shellcheck source=/dev/null
+  source "$_ANFS_LIB_DIR/$_lib"
+done
+unset _lib
+
+anfs_tool_paths quire
+# The document types' files: beside this script (<home>/.local/bin/quire and
+# <home>/.local/share/anfs/tools/quire, installed or in the package), never another package's
+_QUIRE_DATA="${BASH_SOURCE[0]%/bin/quire}/share/anfs/tools/quire"
+
+CLI_TOOL=quire
+CLI_DESCRIPTION="anfs's standard document types: their fields, values and workflow"
+# The first kind's noun, implicit at the top level (anfs-gptfs Q3): `cli_cmd "type show"` is typed
+# `quire show`, its method quire.type.show
+CLI_NOUN=type
+CLI_COMMON="show"
+
+cli_cmd "type show" "A document type: its kinds, workflow states, tags and fields
+
+A standard document type of Quire (QUIRE.md): its kinds, its workflow states
+each in one of the four categories (open, active, done, dropped: a tool binds
+to the category, never the state's name), the defaults, the tag namespaces
+with a meaning, and its fields. --json adds schema: the JSON Schema of its
+stored front matter, whole (its x-quire-association keys, the fields that hold
+references, and its \$defs). A document store's own values are applied by the
+tool that keeps the type (wim for items), never here." --arg "type" \
+  --example "quire show item  # the item, as text" \
+  --example "quire type show item --json  # with its schema" \
+  --detail "name:Name title version# description kinds[] default_kind states[name,category] default_state categories[] tags[tag,on,means] fields[] schema{}:-"
+anfs_config_declare
+cli_standard
+
+# The document types: the files <type>.schema.yml beside the command, into REPLY (space-separated)
+_quire_types() {
+  local f out=""
+  for f in "$_QUIRE_DATA"/*.schema.yml; do
+    [[ -f "$f" ]] || continue
+    f="${f##*/}"
+    out+="${out:+ }${f%.schema.yml}"
+  done
+  REPLY="$out"
+}
+
+complete_type() {
+  _quire_types
+  [[ -z "$REPLY" ]] || printf '%s\n' $REPLY
+}
+
+cmd_show() {
+  local type="$1" types t k v n c tag on means
+  _quire_types; types="$REPLY"
+  [[ -n "$types" ]] || anfs_fail 69 "$(anfs_display "$_QUIRE_DATA") has no document types: install anfs/quire again (ppm install anfs/quire)"
+  [[ " $types " == *" $type "* ]] || anfs_fail_next 1 "quire type show item" "no document type $type: one of ${types// /, }"
+  [[ -f "$_QUIRE_DATA/$type.yml" ]] || anfs_fail 69 "$(anfs_display "$_QUIRE_DATA/$type.yml") is missing: install anfs/quire again (ppm install anfs/quire)"
+  local -a kinds=() states=() cats=() tags=() fields=()
+  local name="" title="" version="" desc="" dkind="" dstate="" schema="" rows
+  # one yq over both files: a row per value, the schema as one line of JSON last
+  rows=$(yq ea -r '
+      (select(fi == 0) | "N\t" + (.name // "")),
+      (select(fi == 0) | "T\t" + (.title // "")),
+      (select(fi == 0) | "V\t" + ((.version // "") | tostring)),
+      (select(fi == 0) | "D\t" + ((.description // "") | sub("\s+$"; "") | sub("\n"; " "))),
+      (select(fi == 0) | .kinds[] | "K\t" + .),
+      (select(fi == 0) | "DK\t" + (.default_kind // "")),
+      (select(fi == 0) | .states[] | "S\t" + .name + "\t" + .category),
+      (select(fi == 0) | "DS\t" + (.default_state // "")),
+      (select(fi == 0) | .categories[] | "C\t" + .),
+      (select(fi == 0) | .tags[] | "G\t" + .tag + "\t" + .on + "\t" + .means),
+      (select(fi == 1) | .properties | keys | .[] | "F\t" + .),
+      (select(fi == 1) | "J\t" + @json)' "$_QUIRE_DATA/$type.yml" "$_QUIRE_DATA/$type.schema.yml" 2>/dev/null) ||
+    anfs_fail 69 "the document type $type's files do not read: install anfs/quire again (ppm install anfs/quire)"
+  while IFS=$'\t' read -r t k v n; do
+    case "$t" in
+      N) name="$k" ;;
+      T) title="$k" ;;
+      V) version="$k" ;;
+      D) desc="$k" ;;
+      K) kinds+=("$k") ;;
+      DK) dkind="$k" ;;
+      S) states+=("$k$ANFS_US$v") ;;
+      DS) dstate="$k" ;;
+      C) cats+=("$k") ;;
+      G) tags+=("$k$ANFS_US$v$ANFS_US$n") ;;
+      F) fields+=("$k") ;;
+      J) schema="$k" ;;
+    esac
+  done <<< "$rows"
+  [[ -n "$schema" ]] || anfs_fail 69 "$(anfs_display "$_QUIRE_DATA/$type.schema.yml") does not read: install anfs/quire again (ppm install anfs/quire)"
+  anfs_field name "$name"
+  anfs_field title "$title"
+  anfs_field version "$version"
+  anfs_field description "$desc"
+  anfs_field default_kind "$dkind"
+  anfs_field default_state "$dstate"
+  anfs_items kinds "${kinds[@]}"
+  for t in "${states[@]}"; do
+    IFS="$ANFS_US" read -r k c <<< "$t"
+    anfs_entry states "$k" "$c" category="$c"
+  done
+  anfs_items categories "${cats[@]}"
+  for t in "${tags[@]}"; do
+    IFS="$ANFS_US" read -r tag on means <<< "$t"
+    anfs_entry tags "$tag" "$means" on="$on" means="$means"
+  done
+  anfs_items fields "${fields[@]}"
+  anfs_block schema "$schema" --json
+  anfs_detail
+}
+
+cli_dispatch "$@"

@@ -1,0 +1,31 @@
+# Quire 1: the standard document type item (QUIRE.md), the values its fields take. Its fields are
+# item.schema.yml's; `quire type show item` gives both. A document store's own values (its
+# quire.yml: egret, anfs-ucbxp) replace these lists, never the schema.
+name: item
+title: Item
+version: 1
+description: >-
+  A unit of work in a document store: a plan, a bug, an idea or a task, in one of its workflow
+  states, each state in one of Quire's four categories.
+kinds: [plan, bug, idea, task]
+default_kind: idea
+# Each workflow state in one of the categories: a tool binds to a state's category, never its name
+states:
+  - {name: draft, category: open}
+  - {name: ready, category: open}
+  - {name: done, category: done}
+  - {name: dropped, category: dropped}
+default_state: draft
+categories: [open, active, done, dropped]
+# The tag namespaces with a meaning (FORMAT.md 2.8); every other tag is the store's own. The
+# vocabulary stays open until the items round closes it (pasture, anfs-s38n0, section 7).
+tags:
+  - tag: area/<x>
+    on: a unit, the product areas it has; an item, the area it is in
+    means: a grouping inside a unit
+  - tag: ref/<x>
+    on: an item
+    means: where it was surveyed from, provenance
+  - tag: deferred
+    on: an item
+    means: not now, kept; a draft put off on purpose

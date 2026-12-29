@@ -1,0 +1,123 @@
+#!/usr/bin/env bats
+# quire's data: the item's JSON Schema (item.schema.yml) and its standard type (item.yml), read from
+# the package's files: the schema reads in core's anfs_schema_check; the type's values hold
+# together; FORMAT.md 2.3, the encoding, names exactly the schema's fields; the associations hold
+# Quire's keys only; every field wim's package.yml indexes as a link is a declared association.
+# Run: _ANFS_TEST_UNSET=<a harness's variable prefix> timeout 120 /opt/homebrew/bin/bats packages/quire/tests/data.bats </dev/null
+
+load helper
+
+bats_require_minimum_version 1.5.0
+
+setup() { quire_setup; }
+
+# Quire's keys of x-quire-association (QUIRE.md, seaside anfs-2ie2u; polymorphic: hearth Q4)
+ASSOC_KEYS="class_name inverse_of name external polymorphic"
+
+@test "the schema reads in core's anfs_schema_check: an item passes, a bad one is refused by field" {
+  # shellcheck source=/dev/null
+  source "$ANFS_LIB/schema.sh"
+  printf '%s\n' 'type: item' 'id: anfs-7k3q' 'title: A thing' 'kind: task' 'state: draft' \
+    'unit_id: dsm' 'blocked_by_ids: [anfs-a1b2]' 'priority: 2' 'tags: [area/x]' \
+    'created_at: "2026-12-29T10:04:37+08:00"' > "$T/ok.yml"
+  anfs_schema_check "$DATA/item.schema.yml" "$T/ok.yml" . item
+  [ "${#ANFS_SCHEMA_F_PATH[@]}" -eq 0 ]
+  printf '%s\n' 'type: item' 'id: anfs-7k3q' 'kind: task' 'state: draft' 'priority: high' 'tags: area/x' > "$T/bad.yml"
+  anfs_schema_check "$DATA/item.schema.yml" "$T/bad.yml" . item
+  [[ " ${ANFS_SCHEMA_F_PATH[*]} " == *" item.title "* && "${ANFS_SCHEMA_F_MSG[0]}" == "is required"* ]]
+  [[ " ${ANFS_SCHEMA_F_PATH[*]} " == *" item.priority "* ]]
+  [[ " ${ANFS_SCHEMA_F_PATH[*]} " == *" item.tags "* ]]
+}
+
+@test "the type: every state's category is one of the four; the defaults are among the kinds and states" {
+  local t
+  t=$(type_json item)
+  [ "$(jq -c '.categories' <<< "$t")" = '["open","active","done","dropped"]' ]
+  [ "$(jq -r '[.states[] | select(.category as $c | ["open","active","done","dropped"] | index($c) | not)] | length' <<< "$t")" = 0 ]
+  [ "$(jq -r '.states | map(.name) | unique | length' <<< "$t")" = "$(jq -r '.states | length' <<< "$t")" ]
+  [ "$(jq -r '.default_kind as $d | .kinds | index($d) != null' <<< "$t")" = true ]
+  [ "$(jq -r '.default_state as $d | .states | map(.name) | index($d) != null' <<< "$t")" = true ]
+  [ "$(jq -r '[.tags[] | select((.tag // "") == "" or (.on // "") == "" or (.means // "") == "")] | length' <<< "$t")" = 0 ]
+}
+
+@test "the schema: every property and every \$defs entry has a description; kind and state are no enum" {
+  local s
+  s=$(schema_json item)
+  [ "$(jq -r '[.properties | to_entries[] | select((.value.description // "") == "") | .key] | join(" ")' <<< "$s")" = "" ]
+  [ "$(jq -r '[."$defs" | to_entries[] | select((.value.description // "") == "") | .key] | join(" ")' <<< "$s")" = "" ]
+  # a store's own kinds and states (egret) need no second schema: the type's lists, not enums
+  [ "$(jq -r '.properties.kind.enum, .properties.state.enum' <<< "$s")" = $'null\nnull' ]
+  [ "$(jq -c '.required' <<< "$s")" = '["type","id","title","kind","state"]' ]
+  [ "$(jq -r '."$schema"' <<< "$s")" = https://json-schema.org/draft/2020-12/schema ]
+}
+
+@test "FORMAT.md 2.3's table, the encoding, names exactly the schema's fields" {
+  local fmt="$PKG/../dsm/FORMAT.md" table schema
+  [ -f "$fmt" ]
+  # the first cell of each row of 2.3's table: its backticked names (the last row holds four)
+  table=$(awk '/^### 2\.3 /{on=1; next} /^### /{on=0} on && /^\| `/' "$fmt" |
+    awk -F'|' '{print $2}' | grep -o '`[a-z_]*`' | tr -d '`' | LC_ALL=C sort | tr '\n' ' ')
+  schema=$(schema_json item | jq -r '.properties | keys[]' | LC_ALL=C sort | tr '\n' ' ')
+  [ -n "$table" ]
+  [ "$table" = "$schema" ]
+}
+
+@test "the associations: on unit_id, blocked_by_ids, external_blocked_by and refs, Quire's keys only" {
+  local s bad
+  s=$(schema_json item)
+  [ "$(jq -r '[.properties | to_entries[] | select(.value["x-quire-association"]) | .key] | join(" ")' <<< "$s")" = \
+    "unit_id blocked_by_ids external_blocked_by refs" ]
+  # only Quire's keys
+  bad=$(jq -r --arg k "$ASSOC_KEYS" '($k | split(" ")) as $ok | .properties | to_entries[]
+    | select(.value["x-quire-association"]) | .key as $f | .value["x-quire-association"] | keys[]
+    | select(. as $x | $ok | index($x) | not) | "\($f): \(.)"' <<< "$s")
+  [ -z "$bad" ]
+  # an inverse is never a field of its own
+  bad=$(jq -r '(.properties | keys) as $fs | .properties | to_entries[]
+    | select(.value["x-quire-association"].inverse_of) | .value["x-quire-association"].inverse_of
+    | select(. as $i | $fs | index($i))' <<< "$s")
+  [ -z "$bad" ]
+  # one that names no class is polymorphic (its kind comes with the value)
+  bad=$(jq -r '.properties | to_entries[] | select(.value["x-quire-association"])
+    | select((.value["x-quire-association"].class_name // "") == "" and (.value["x-quire-association"].polymorphic // false) != true) | .key' <<< "$s")
+  [ -z "$bad" ]
+  # Rails' words, verbatim: seaside's Decided example; refs Q4's
+  [ "$(jq -c '.properties.blocked_by_ids["x-quire-association"]' <<< "$s")" = '{"class_name":"item","name":"blocked_by","inverse_of":"blocks"}' ]
+  [ "$(jq -c '.properties.unit_id["x-quire-association"]' <<< "$s")" = '{"class_name":"unit","inverse_of":"items"}' ]
+  [ "$(jq -c '.properties.refs["x-quire-association"]' <<< "$s")" = '{"external":true,"polymorphic":true}' ]
+}
+
+@test "external is on a field of external_refs only, and external_ref is FORMAT 2.11's map" {
+  local s bad
+  s=$(schema_json item)
+  bad=$(jq -r '.properties | to_entries[] | select(.value["x-quire-association"].external == true)
+    | select(.value.type != "array" or ([.value.items, (.value.items.anyOf // [])[]] | map(."$ref"?) | index("#/$defs/external_ref") | not))
+    | .key' <<< "$s")
+  [ -z "$bad" ]
+  # and every array of external_refs only is declared external
+  bad=$(jq -r '.properties | to_entries[] | select(.value.items."$ref"? == "#/$defs/external_ref")
+    | select(.value["x-quire-association"].external != true) | .key' <<< "$s")
+  [ -z "$bad" ]
+  [ "$(jq -c '."$defs".external_ref | [.required, (.properties | keys), .additionalProperties]' <<< "$s")" = \
+    '[["store_id","record_id"],["record_id","store_id"],false]' ]
+}
+
+@test "every field wim's package.yml indexes as a link (links:) is a declared, non-external association" {
+  local wim="$PKG/../wim/package.yml" f s n=0
+  [ -f "$wim" ]
+  s=$(schema_json item)
+  for f in $(yq -r '.meta.kinds[] | select(.noun == "item") | (.links // [])[]' "$wim"); do
+    n=$((n + 1))
+    [ "$(jq -r --arg f "$f" '.properties[$f]["x-quire-association"] | (. != null and (.external // false) == false)' <<< "$s")" = true ] ||
+      { echo "wim's links: $f is not a non-external x-quire-association" >&2; return 1; }
+  done
+  (( n > 0 ))
+}
+
+@test "QUIRE.md's table of the item names exactly the schema's fields" {
+  local table schema
+  table=$(awk '/^## The item/{on=1; next} /^## /{on=0} on && /^\| `/' "$PKG/QUIRE.md" |
+    awk -F'|' '{print $2}' | grep -o '`[a-z_]*`' | tr -d '`' | LC_ALL=C sort | tr '\n' ' ')
+  schema=$(schema_json item | jq -r '.properties | keys[]' | LC_ALL=C sort | tr '\n' ' ')
+  [ "$table" = "$schema" ]
+}
