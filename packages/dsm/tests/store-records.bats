@@ -106,7 +106,7 @@ setup() {
   [ "$(jf "$output" .result.source)" = "$HOME/docs" ]
   run dsm record show acme-k3q7 --json
   [ "$(jf "$output" .version)" = "$v" ]
-  run dsm count --repo acme/docs --limit 0 --json
+  run dsm count --store acme/docs --limit 0 --json
   [ "$(jf "$output" '.[0].version')" = "$v" ]
   # a change in the work tree moves it, and so does a repo's branch
   printf 'more\n' >> items/acme-k3q7-build-the-one.md

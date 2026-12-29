@@ -3,7 +3,7 @@
 # profile: how long dsm's reads take, and where the time goes, run the same way after every change
 # (anfs-lpqdz). Dev tooling: not installed (ppm links home/ only).
 #
-#   packages/dsm/bench/profile [-n N] [-l LABEL] [-o FILE] [--dsm PATH] [--repo ID] [--item ID]
+#   packages/dsm/bench/profile [-n N] [-l LABEL] [-o FILE] [--dsm PATH] [--store STORE] [--item ID]
 #                              [--word WORD] [--only READ,...] [--cold] [--no-rpc]
 #
 #   -n N        runs of each read (default 5); the table shows each column's median
@@ -12,7 +12,7 @@
 #               ${XDG_STATE_HOME:-~/.local/state}/anfs/tools/dsm/profile.tsv: this machine's, never the repo's)
 #   --dsm PATH  the dsm to profile (default: the dsm on PATH); a checkout's
 #               packages/dsm/home/.local/bin/dsm runs that checkout's library
-#   --repo ID   the store, a wsm repository id (default: the current directory's store)
+#   --store STORE  the store, any of its names: its id, wsm repository id or label (default: the current directory's store)
 #   --item ID   the item dsm show reads (default: the store's first item)
 #   --word W    the word dsm search looks for (default: index)
 #   --only R,.. only these reads (the names below)
@@ -26,7 +26,7 @@
 # (--json --up: the stores above it too, as the ui's item page asks), show,
 # show.json, search, search.json, questions, questions.json, notice (notice list), notice.json,
 # counts.json (dsm count: what the ui's rail and Home read in place of list, questions and notice).
-# Each with --repo, as the ui asks.
+# Each with --store, as the ui asks.
 #
 # HOW IT MEASURES. Per run of a read, three timings:
 #   total   the dsm command, wall clock, its output to /dev/null
@@ -150,7 +150,7 @@ while [[ $# -gt 0 ]]; do
     -l) label="$2"; shift ;;
     -o) results="$2"; shift ;;
     --dsm) dsm_bin="$2"; shift ;;
-    --repo) repo="$2"; shift ;;
+    --store) repo="$2"; shift ;;
     --item) item="$2"; shift ;;
     --word) word="$2"; shift ;;
     --only) only="$2"; shift ;;
@@ -189,17 +189,17 @@ commit=$(git -C "${dsm_bin%/*}" rev-parse --short HEAD 2>/dev/null) || commit=-
 [[ -n "$label" ]] || label=$(git -C "${dsm_bin%/*}" branch --show-current 2>/dev/null) || label=-
 [[ -n "$label" ]] || label=-
 
-# the store: --repo, else the current directory's
+# the store: --store, else the current directory's
 stores=$("$dsm_bin" store list --json) || die "dsm store list failed"
 if [[ -z "$repo" ]]; then
   here=$(pwd -P)
   repo=$(jq -r --arg h "$here" '[.[] | select(.source as $s | $h == $s or ($h | startswith($s + "/")))] | .[0].source_id // ""' <<< "$stores")
-  [[ -n "$repo" ]] || die "$here is in no store dsm finds: give --repo" 64
+  [[ -n "$repo" ]] || die "$here is in no store dsm finds: give --store" 64
 fi
-store_dir=$(jq -r --arg r "$repo" '[.[] | select(.source_id == $r)] | .[0].source // ""' <<< "$stores")
+store_dir=$(jq -r --arg r "$repo" '[.[] | select(.id == $r or .source_id == $r or .store == $r)] | .[0].source // ""' <<< "$stores")
 [[ -d "$store_dir" ]] || die "no store $repo (dsm store list)" 1
 if [[ -z "$item" ]]; then
-  item=$("$dsm_bin" list --repo "$repo" --json | jq -r 'map(.id) | sort | .[0] // ""')
+  item=$("$dsm_bin" list --store "$repo" --json | jq -r 'map(.id) | sort | .[0] // ""')
   [[ -n "$item" ]] || die "$repo has no item to show" 1
 fi
 
@@ -213,14 +213,14 @@ declare -A ARGS=(
   [questions]="question list" [questions.json]="question list --json"
   [notice]="notice list" [notice.json]="notice list --json" [counts.json]="count --json"
 )
-rq() { local p="${2:-}"; [[ -n "$p" ]] || p='{}'; jq -nc --arg m "$1" --arg r "$repo" --argjson p "$p" '{jsonrpc: "2.0", id: 1, method: $m, params: ({repo: $r} + $p)}'; }
+rq() { local p="${2:-}"; [[ -n "$p" ]] || p='{}'; jq -nc --arg m "$1" --arg r "$repo" --argjson p "$p" '{jsonrpc: "2.0", id: 1, method: $m, params: ({store: $r} + $p)}'; }
 declare -A RPC=(
   [list.json]=$(rq dsm.item.list) [list.ready]=$(rq dsm.item.list '{"state":"ready"}')
   [list.up]=$(rq dsm.item.list '{"up":true}')
   [show.json]=$(rq dsm.item.show "$(jq -nc --arg i "$item" '{ref: $i}')")
   [search.json]=$(rq dsm.search "$(jq -nc --arg w "$word" '{word: [$w]}')")
   [questions.json]=$(rq dsm.question.list) [notice.json]=$(rq dsm.notice.list)
-  [counts.json]=$(rq dsm.count "$(jq -nc --arg r "$repo" '{repo: [$r]}')")
+  [counts.json]=$(rq dsm.count "$(jq -nc --arg r "$repo" '{store: [$r]}')")
 )
 if [[ -n "$only" ]]; then
   for r in ${only//,/ }; do [[ -n "${ARGS[$r]+x}" ]] || die "--only $r: a read of ${READS[*]}" 64; done
@@ -255,14 +255,14 @@ cache_env() {
 }
 
 # a warm-up: the index current before the first timed run (not with --cold)
-$cold || (cd "$store_dir" && "$dsm_bin" index --repo "$repo" -q >/dev/null) || die "dsm index failed"
+$cold || (cd "$store_dir" && "$dsm_bin" index --store "$repo" -q >/dev/null) || die "dsm index failed"
 
 declare -A MED=()
 missing=""
 echo "profile: $dsm_bin ($commit), $repo, $n run(s) each$($cold && echo ', cold')" >&2
 for r in "${READS[@]}"; do
   read -ra argv <<< "${ARGS[$r]}"
-  argv+=(--repo "$repo")
+  argv+=(--store "$repo")
   for (( k = 1; k <= n; k++ )); do
     declare -A V=()
     # total

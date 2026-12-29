@@ -76,9 +76,8 @@ CLI_NOUN=release
 CLI_DESCRIPTION="the release manager: a reconciled state, its parts versioned and tagged together"
 CLI_COMMON="list status cut gate freeze record perf"
 
-_VR_STORE_OPTS=(--opt "--store name: The document store, by its label (dsm store list)"
-  --space "space: The document store of this space (default: ANFS_SPACE, else the current directory's)"
-  --opt "--repo id: The store as a repository id (anfs/docs)")
+_VR_STORE_OPTS=(--opt "--store store: The document store: its id, wsm repository id or label"
+  --space "space: The document store of this space (default: ANFS_SPACE, else the current directory's)")
 
 cli_cmd "release list" "The release resources in the sources: RELEASE VERSION PARTS
 

@@ -246,7 +246,7 @@ _sr_snip_sql() {
   done
 }
 
-# dsm search <word>...: see the header. The stores: the source's (DIR, --repo, --space, the
+# dsm search <word>...: see the header. The stores: the source's (DIR, --store, --space, the
 # current directory's), then those above it unless --here. --grep: _sr_grep_cmd
 _sr_cmd() {
   local -a words=("$@") chain=() dbs=() parts=() ords=()

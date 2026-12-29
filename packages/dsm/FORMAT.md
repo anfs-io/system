@@ -684,7 +684,7 @@ is **in force** is what a newcomer reads first (anfs-ici0c, "Announcements inste
   (`dsm store list`); its notices are files of its own, `notices/<id>.yml`, ids with its prefix
   (2.4), written only by `dsm notice`. A store that is no register has no `notices/`.
 - **Who asks.** Every `dsm notice` command acts for an asking space: `--space`, else the space of
-  `--repo`'s store, else the space the current directory is in. It is the poster, the responder,
+  `--store`'s store, else the space the current directory is in. It is the poster, the responder,
   and the one a list is read for (its role, its status, what it may see).
 - **Self-contained.** A notice says what it means without its document: a title and a summary
   (markdown) enough to act on, who owes what and by when; `document` points at the canonical one,
@@ -1031,7 +1031,7 @@ id is the stable part, so a title change that renames the slug is a rename the l
 ## 10. Checks (`dsm validate`, `wim validate`)
 
 `dsm validate [dir]` (`dsm validate`, the validate group's default: the current project's
-source, `--repo` or `--space`'s). A row per finding, the validate group's: `THING RULE STATUS
+source, `--store` or `--space`'s). A row per finding, the validate group's: `THING RULE STATUS
 DETAIL`, THING the file; `--json` an array of `{thing, rule, status, detail, file, line, field,
 fix, tool}`. STATUS is `fail` for an error, `warn` for a warning, `ok` for an `info` and for a
 clean store's one row (its format and counts). On a terminal the rows not ok (`-a`: every one),

@@ -327,7 +327,7 @@ _wim_findings() {
 # wim validate [dir] (the validate group's default): every work rule over the store, a row
 # per finding; a clean one, an ok row of its counts
 _wim_validate_store() {
-  (( $# <= 1 )) || cli_usage_err "validate: one store (a directory), or --repo or --space"
+  (( $# <= 1 )) || cli_usage_err "validate: one store (a directory), or --store or --space"
   _wim_source "${1:-}"
   _wim_lint
   _wim_findings && anfs_finding "$(anfs_display "$WM_SRC")" store ok "clean (${#UNITS[@]} units, ${#ITEMS[@]} items)"

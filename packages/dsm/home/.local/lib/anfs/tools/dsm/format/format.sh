@@ -23,7 +23,7 @@ FMT_ID_PAT='[a-z][a-z0-9]{0,11}-[0-9a-z]{4,8}'
 
 # --- The source -------------------------------------------------------------------------------
 
-# The source to read into FMT_SRC: the wsm repository --repo or --space names (_wsm_source: the
+# The source to read into FMT_SRC: the store --store or --space names (_wsm_source: the
 # ui, through anfs rpc, runs in $HOME); <dir> when given; else the current directory's project's
 # source (the work tree of the docs the current directory is in, when that is a worktree of the
 # source); else, given <ref>, the store its id's prefix names (anfs-0zvi6 Q9: an id finds its
@@ -34,7 +34,7 @@ _fmt_source() {
   FMT_PI="" FMT_SRC=""
   _stores_load
   if _wsm_source; then
-    [[ -z "$dir" ]] || cli_usage_err "give a directory, or --repo or --space, not both"
+    [[ -z "$dir" ]] || cli_usage_err "give a directory, or --store or --space, not both"
     FMT_SRC=$(cd -P "$REPLY" && pwd -P)
   elif [[ -n "$dir" ]]; then
     [[ -d "$dir" ]] || fail "$EX_NOTFOUND" "$dir: no such directory"
@@ -352,7 +352,7 @@ _fmt_commits_keep() {
 }
 
 # dsm's part of core's git group (lib/anfs/git.sh) beside its history list (_fmt_git_history).
-# The repository (cli_git_repo): the store's, as dsm list finds it (DIR is --source, --repo's
+# The repository (cli_git_repo): the store's, as dsm list finds it (DIR is --source, --store's
 # or --space's, else the current directory's); history show's commit: the store's, else the
 # first of its repos that has it (its items' commits are in its space's code too)
 _fmt_git_repo() {
@@ -1411,7 +1411,7 @@ _fmt_findings() {
 # format and counts (its records: the index's)
 _fmt_validate_store() {
   local n
-  (( $# <= 1 )) || cli_usage_err "validate: one store (a directory), or --repo or --space"
+  (( $# <= 1 )) || cli_usage_err "validate: one store (a directory), or --store or --space"
   _fmt_source "${1:-}"
   _fmt_lint
   _fmt_findings || return 0

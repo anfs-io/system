@@ -17,7 +17,7 @@
 # progress is derived from: wim's); any of them moving moves the version. indexed_at is when the
 # index was last brought current (internal_metadata's built_at: a current index is not written).
 #
-#   _cn_cmd [--repo id...] [--limit n]
+#   _cn_cmd [--store store...] [--limit n]
 
 # One store's counts in SQL; __LIMIT__ the rows of each list
 _CN_SQL="SELECT json_object(
@@ -33,7 +33,7 @@ _CN_SQL="SELECT json_object(
       FROM questions WHERE state = 'open'
       ORDER BY asked_at, record_id, cast(substr(label, 2) AS integer) LIMIT __LIMIT__)))));"
 
-# The JSON of one store (CLI_OPT[repo]): its repo id, name, version and the three lists. Runs in a
+# The JSON of one store (CLI_OPT[store]): the store as asked (repo), its name, version and the three lists. Runs in a
 # subshell of its own
 _cn_store() {
   local limit="$1" sql row hash notices
@@ -45,7 +45,7 @@ _cn_store() {
   _idx_version "$row" || anfs_fail 1 "the index of $(anfs_display "$FMT_SRC") could not be read"
   hash="$IDX_VHASH"
   notices=$(_cn_notices "$limit")
-  jq -c --arg repo "${CLI_OPT[repo]}" --arg store "${P_NAME[${FMT_PI:-}]:-}" --arg hash "$hash" --argjson notices "$notices" '
+  jq -c --arg repo "${CLI_OPT[store]}" --arg store "${P_NAME[${FMT_PI:-}]:-}" --arg hash "$hash" --argjson notices "$notices" '
     {repo: $repo, store: $store, version: "\(.head // ""):\($hash)", source_head: .head, dirty_hash: $hash,
      indexed_at, questions, notices: $notices}' <<< "$row"
 }
@@ -81,14 +81,14 @@ _cn_notices() {
        rows: ($o | map({id, title, asker, role, date, posted_at, register: $reg}) | .[:$limit])}' <<< "$NT_ROWS"
 }
 
-# dsm count [--repo id...] [--limit n]: an array, a store each, in the order asked; a store that
+# dsm count [--store store...] [--limit n]: an array, a store each, in the order asked; a store that
 # could not be read is {repo, error}
 _cn_cmd() {
   local limit="${CLI_OPT[limit]:-5}" repo out rows="" one err
   local -a repos=()
   [[ "$limit" =~ ^[0-9]+$ ]] || cli_usage_err "--limit: a number of rows (0: none)"
-  [[ -n "${CLI_OPT[repo]:-}" ]] || cli_usage_err "--repo: the stores to count (a wsm repository id each; repeat it)"
-  mapfile -t repos <<< "${CLI_OPT[repo]}"
+  [[ -n "${CLI_OPT[store]:-}" ]] || cli_usage_err "--store: the stores to count (any of a store's names each; repeat it)"
+  mapfile -t repos <<< "${CLI_OPT[store]}"
   _index_lib
   _stores_load
   # a register is a store with notices/: none anywhere, nothing is owed, and the spaces' tree (which
@@ -103,7 +103,7 @@ _cn_cmd() {
   for repo in "${repos[@]}"; do
     err=$(mktemp "${TMPDIR:-/tmp}/dsm-counts.XXXXXX") || anfs_fail 1 "no temporary file"
     # a store at a time, in a subshell: every global of a read is its own, and a failure stops only it
-    if ! one=$(CLI_OPT[repo]="$repo"; _cn_store "$limit" 2>"$err") || [[ -z "$one" ]]; then
+    if ! one=$(CLI_OPT[store]="$repo"; _cn_store "$limit" 2>"$err") || [[ -z "$one" ]]; then
       one=$(jq -nc --arg repo "$repo" --arg e "$(grep -v '^$' "$err" | head -1)" \
         '{repo: $repo, error: ($e | if . == "" then "could not be read" else . end)}')
     fi

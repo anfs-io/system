@@ -44,8 +44,8 @@ ppm install anfs/rsm
 | `rsm output list [entry]` | The reports written in the store: `DOCUMENT ENTRY END FINDINGS COVERAGE` (DOCUMENT: the written report) |
 | `rsm config list \| set NAME=value` | rsm's settings |
 
-The store is `--store`'s (a label: `dsm store list`), `--space`'s or `--repo`'s, else the current
-directory's, else the only one. `rsm help reports` and `rsm help narrative` are the manual.
+The store is `--store`'s (any of its names: its id, its wsm repository id, its label: `dsm store
+list`) or `--space`'s, else the current directory's, else the only one. `rsm help reports` and `rsm help narrative` are the manual.
 
 Exit codes: 0 done; 1 not found, or a report written with findings, or held by them (`waits:`);
 64 usage; 69 unavailable (no dsm); 73 a report with the same end exists (`-f` replaces it).

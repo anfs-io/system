@@ -64,6 +64,8 @@ _wim_lint_lib() {
 }
 
 CLI_TOOL=wim
+# --store names the store a command reads, on a list too: not a filter of its rows' store (cli.sh)
+CLI_OWN_FLAGS=store
 CLI_DESCRIPTION="the work item manager: a document store's items and units, their progress and graph"
 # The first kind's noun, implicit at the top level (anfs-gptfs Q3): `cli_cmd "item list"` is typed
 # `wim list`, its method wim.item.list
@@ -72,7 +74,7 @@ CLI_COMMON="list show create update graph validate"
 
 cli_cmd "item list" "The items of a document store: ITEM NAME KIND STATE PROGRESS UNIT TITLE
 
-The store is DIR, --repo's or --space's, else the current directory's (FORMAT.md).
+The store is DIR, --store's or --space's, else the current directory's (FORMAT.md).
 NAME is the word it is said by (FORMAT.md 2.4). STATE is written (draft, ready,
 done, dropped); PROGRESS is what git says, from the store's repos (the item's
 repo_names:, else its space's tree): active (a branch named for it, or its Dsm-Item
@@ -87,7 +89,7 @@ the stores above too, nearest first, STORE after ID; --at: as a commit held them
   --opt "--blocked-by ids: Only those blocked by one of these (blocked_by_ids; globs)" \
   --opt "--up: The stores above it too, to the top (each row's store)" \
   --opt "--at rev: The items at the store's commit rev (no progress)" \
-  --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list), from anywhere" \
+  --opt "--store store: From anywhere: its id, wsm repository id or label" \
   --space "id: The source: this wsm space's document store" \
   --table "ITEM:id NAME:name KIND:kind STATE:state PROGRESS:progress UNIT:unit_id TITLE:title :path :needs :needs_line :needs_at# :blocked_by_ids[] :blocks[] :created_at :closed_at :priority# :tags[] :repo_names[] :merged# :unmerged# :branches[] :commits[] :done_tasks_count# :tasks_count# :url :store :blocked? :depth# :unblocks_count# :version"
 cli_cmd "item show" "One item, unit or catalog row: its fields, what git says of it, its files
@@ -108,7 +110,7 @@ names, backlinks: what names it (dsm record show's, FORMAT.md 2.11).
 version: an item's file's blob, what update --if takes." --arg "ref" \
   --opt "--url: Print only its link in the anfs ui (ANFS_DSM_UI_URL)" \
   --opt "--source dir: The source (default: the current directory's project's)" \
-  --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
+  --opt "--store store: The store: its id, wsm repository id or label" \
   --space "id: The source: this wsm space's document store" \
   --detail "id name kind path version:- url:URL type state status progress title description created_at:Created updated frozen?:- unit_id:Unit attached_to generated verified decision_makers priority# needs needs_line:Needs_the_person needs_at#:- closed_at:Closed done_tasks_count#:Tasks tasks_count#:- merged#:- unmerged#:- blocked_by_ids[]:Blocked_by blocks[] blocked? depth# unblocks_count#:Unblocks tags[] repo_names[]:Repos branches[] commits[]:- commit_log[sha,repo,subject,merged?]:Commits items[] decision_ids[] justifies[] superseded_ids[] superseded_by[] linked_from[] links_to[] catalog features[slug,priority,feature,item,state,progress] files[] documents[path,type,created_at,status,title,description,relation,attached_to] refs[id,type,store,store_id,repo,path,title,state,via,resolved?,ambiguous?,url]:References backlinks[id,type,store,store_id,repo,path,title,state,via,url] body:- sections{}:- fields{}"
 cli_group feature "A unit's feature catalog: its rows" --default list
@@ -125,7 +127,7 @@ of its item, else of commits whose Dsm-Item: is its slug (<unit>#<slug>).
 and line." \
   --arg "[unit]" \
   --opt "--source dir: The source (default: the current directory's project's)" \
-  --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
+  --opt "--store store: The store: its id, wsm repository id or label" \
   --space "id: The source: this wsm space's document store" \
   --table "ITEM:item UNIT:unit RANK:n# PRIORITY:priority# STATE:state PROGRESS:progress FEATURE:feature AREA:area :slug :what :ref :done? :deferred? :p :file :line#"
 
@@ -137,7 +139,7 @@ are dsm doc list --type adr's. A unit's decision is accepted, or superseded
 when a later one supersedes it. --json adds ref (units/<unit>.md#d<n>), kind
 (unit), path, line, by, supersedes and superseded_by." \
   --arg "[dir]" \
-  --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
+  --opt "--store store: The store: its id, wsm repository id or label" \
   --space "id: The source: this wsm space's document store" \
   --table "DECISION:id DATE:date STATUS:status UNIT:unit TITLE:title :ref :kind :path :line# :by :supersedes[] :superseded_by[]"
 
@@ -160,33 +162,33 @@ critical path is weighed." \
   --example "wim graph show anfs-rbv2c" --example "wim graph show --unit records --format mermaid" \
   --opt "--format form: text (the default: the rows) or mermaid" \
   --opt "--source dir: The source (default: the current directory's project's)" \
-  --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
+  --opt "--store store: The store: its id, wsm repository id or label" \
   --space "id: The source: this wsm space's document store" \
   --table "ITEM:id DEPTH:depth# STATE:state UNBLOCKS:unblocks_count# TITLE:title :blocked_by_ids[] :blocked? :cycle? :unit_id :priority# :root? :path :url :store"
 
 cli_cmd count "The items waiting on the person in many stores, in one call: STORE WAITING
 
-For each store given (--repo, once per store): the items waiting on the
+For each store given (--store, once per store): the items waiting on the
 person (needs: person, not done or dropped), as a count and its first
 --limit rows (the questions and notices are dsm count's). --json: an array,
 a store each, in the order asked: repo, store, waiting ({count, rows}: id,
 title, created, priority, unit), the oldest first. A store that cannot be
 read is {repo, error}; the others are still counted." \
-  --opt "--repo id...: A store, as a wsm repository id (anfs/docs); once per store" \
+  --opt "--store store...: One store each (its id, wsm repository id or label)" \
   --opt "--limit n: The first n rows of each list (default 5; 0: counts only)" \
-  --example "wim count --repo anfs/docs --repo rws/docs --json" --result records
+  --example "wim count --store anfs/docs --store rws/docs --json" --result records
 cli_group unit "The units of the project's source" --default list
 cli_cmd "unit list" "The units: UNIT STATE ITEMS OPEN DONE OBJECTIVE
 
 OPEN counts the items draft or ready; DONE those done or dropped. --at: as
 a commit of the store held them." --arg "[dir]" \
   --opt "--at rev: The units at the store's commit rev" \
-  --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
+  --opt "--store store: The store: its id, wsm repository id or label" \
   --space "id: The source: this wsm space's document store" \
   --table "UNIT:unit STATE:state ITEMS:items OPEN:open DONE:done OBJECTIVE:objective :path :url"
 cli_cmd "unit render" "Rewrite each unit's generated list of its items (## Items)" --changes \
   --opt "-n --dry-run: Say which units would change; write nothing" --arg "[dir]" \
-  --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
+  --opt "--store store: The store: its id, wsm repository id or label" \
   --space "id: The source: this wsm space's document store"
 
 cli_cmd "item create" "A new item with a fresh id: items/<id>-<slug>.md
@@ -208,14 +210,14 @@ id, a unit's) is refused (73). Its research: dsm doc create --attach <id>." \
   --opt "-m --message text: The commit's subject (--commit)" \
   --opt "--trailer text...: Another trailer for the commit (--commit)" \
   --opt "--source dir: The source (default: the current directory's)" \
-  --opt "--repo id: The source as a wsm repository id (anfs/docs)" \
+  --opt "--store store: The store: its id, wsm repository id or label" \
   --space "id: The source: this wsm space's document store" \
   --arg "title..." \
   --example "wim create --kind bug --unit machines 'pmm show misses snapshots'" \
   --example "wim create --kind bug --name kestrel --body - --commit 'x' < s.md" \
 # An item's lifecycle, one commit each (anfs-zr85; ~/.local/lib/anfs/tools/wim/write.sh)
 _WIM_WRITE_OPTS=(
-  --opt "--repo id: The source as a wsm repository id (anfs/docs; default: the current directory's)"
+  --opt "--store store: Its id, wsm repository id or label (default: here)"
   --space "id: The source: this wsm space's document store"
   --opt "--no-commit: Write the file; commit nothing"
   --opt "-m --message text: The commit's subject (default: what changed)"
@@ -286,7 +288,7 @@ since (FORMAT.md 2.1). One commit, as update's." \
 cli_cmd validate "The work's rules over a store: items, units, catalogs, the graph
 
 The rules of FORMAT.md that are the work's (its [lint: <rule>] marks, each
-a RULE) over the store: DIR, --repo's or --space's, else the current
+a RULE) over the store: DIR, --store's or --space's, else the current
 directory's: each item's and unit's own, the units' lists of items, the
 feature catalogs, tags, blocked_by_ids (refs, cycles), the units' decisions, needs:
 and its marker, and with the store's repos done items whose commits are not
@@ -295,7 +297,7 @@ register, the glossaries) are dsm validate's. THING is the file (file and
 line in --json), STATUS fail (an error), warn (a warning) or ok: a clean
 store's row. Exit 1 on a fail (--strict: a warn too)." --arg "[dir]" \
   --opt "-a --all: Every row, the ok ones too" --opt "--strict: A warning fails too (exit 1)" \
-  --opt "--repo id: The store as a wsm repository id (anfs/docs: wsm repo list)" \
+  --opt "--store store: The store: its id, wsm repository id or label" \
   --space "id: The store: this wsm space's document store" \
   --example "wim validate  # the current directory's store: what is not ok, the counts" \
   --example "wim validate --space acme --json  # every row, for a program" \

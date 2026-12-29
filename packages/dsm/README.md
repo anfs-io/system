@@ -42,7 +42,7 @@ the index off, use it.
 | `dsm doc create --attach research\|review\|findings <id> ["<description>"]` | A typed attachment of a record, beside it (`<id>-<slug>.<type>.md`); `--from <file>` writes the document given, its front matter merged; `-n`, `--replace`, `--commit` as a document's |
 | `dsm record create\|update\|commit\|resolve` | The store layer a tool writes its records through (wim's items and units): a record placed, given its id and name by its kind's declaration; its front matter or text changed; records committed with their `Dsm-Item:` trailers; references resolved across stores |
 | `dsm search <words>` | Look for words in every store you see: `MATCH TYPE STORE SNIPPET`; every match unless `--limit` |
-| `dsm count --repo <id>... [--limit n]` | What waits on the person in many stores, in one call: per store the open questions and the notices owed, each a count (`count(*)` on its index) and its first rows, with the store's version (`src_head`, then a hash of what differs from it and of the repos' branches) and `indexed_at`; the ui's rail and Home read it (anfs-tfja3). The items waiting are `wim count`'s |
+| `dsm count --store <store>... [--limit n]` | What waits on the person in many stores, in one call: per store the open questions and the notices owed, each a count (`count(*)` on its index) and its first rows, with the store's version (`src_head`, then a hash of what differs from it and of the repos' branches) and `indexed_at`; the ui's rail and Home read it (anfs-tfja3). The items waiting are `wim count`'s |
 | `dsm index [stats]` | Bring the store's index current; `stats`, what it holds |
 | `dsm ask <id> --question TEXT [--type t]` | Ask the person questions about a record, answered beside it in the ui (`dsm record ask`) |
 | `dsm answer <id> <Q> [value]` | Answer one (the ui's answer panel writes through this too) |
@@ -56,8 +56,8 @@ the index off, use it.
 | `dsm config list \| set NAME=value` | dsm's settings |
 
 Every command has `--help`; `dsm help <topic>` (`stores`, `documents`, `notices`) explains the
-ideas. Most take `--json` and `--store NAME` (a store by its prefix) or `--repo` / `--space` to
-address a store from anywhere.
+ideas. Most take `--json`, and `--store <store>` (any of a store's names: its id, its wsm repository
+id, its label) or `--space` to address a store from anywhere.
 
 ## The store's files
 
@@ -180,7 +180,7 @@ installing dsm brings the pages (the ui loads `ui/` at its next start: `anfs ui 
 dsm to `anfs rpc` (`meta: {rpc: true}`): its reads (`list`, `show`, `search`, `doc list`, `question
 list`, `store list`, `notice show` and the like, each read by its verb: core's `lib/anfs/verbs`)
 under either grant, every other command under the write grant only. The plugin reads and writes
-through the ui's Ruby SDK, by typed method (`plugin.read { it.dsm.doc.list(repo:) }`; an action
+through the ui's Ruby SDK, by typed method (`plugin.read { it.dsm.doc.list(store: repo) }`; an action
 answers `anfs.dsm.record.answer(...)` or `anfs.dsm.notice.respond(...)`); the Decisions page also
 reads `wim.decision.list` (the units' decisions) through anfs rpc, the ADRs alone where wim is not
 installed. Its routes are the Roda conventions' (the anfs space's `standards/roda-apps.md`): the
@@ -198,14 +198,14 @@ it (`/acme/docs`, its stores only; anfs-ky0g6).
 | Document | `/docs/<path>` | `dsm show <path>`: type, status, date, the title and its description, superseded by what, then its text on the left and its relations on the right, both ways (unit, attached to, items, decisions, justifies, supersedes, superseded by, linked from, links to: each a link to its page) |
 | A document's image | `/docs/<path>.<png\|jpg\|gif\|webp\|svg>` | `dsm attachment show <path>`: the image a document links by a relative path (its attachment's directory's), its bytes typed; an SVG sandboxed; what dsm refuses a 404 |
 | Questions | `/questions` | every project's open questions (`dsm question list`, FORMAT.md 2.10), the oldest asked first, beside the shared filter sidebar (state: open by default, project, unit, item, type, asked by) and sortable by question, item, type, asker and age; each opens its item's page at its form (`#qa-Q1`). Its count is the rail's under Items, and the questions are a section of Home (the plugin's `attention`). It reads the files through dsm now; the index once anfs-adru2 lands |
-| Register | `/register` | the register of the store's space (`dsm notice list --repo`, FORMAT.md 2.12): a row per notice, newest first, its state, poster, the space's role and status, beside the shared filter sidebar (state, posted by, my role) and sortable by each column. A notice's page (`/register/<id>`) is what it says, each addressed space's role and status with its response and the items acting on it, what names it, and the answer panel (the responses, posted as `dsm notice respond`). Its count, what the stores' spaces owe a response or an action, is the rail's under Work, and the notices are a section of Home ("Notices for you") |
+| Register | `/register` | the register of the store's space (`dsm notice list --store`, FORMAT.md 2.12): a row per notice, newest first, its state, poster, the space's role and status, beside the shared filter sidebar (state, posted by, my role) and sortable by each column. A notice's page (`/register/<id>`) is what it says, each addressed space's role and status with its response and the items acting on it, what names it, and the answer panel (the responses, posted as `dsm notice respond`). Its count, what the stores' spaces owe a response or an action, is the rail's under Work, and the notices are a section of Home ("Notices for you") |
 | On a space's page | `/<org>`, `/<org>/<space path>` | anfs/ui 0.33's `space_section`, Document store (anfs-qen3r): the document store the space reads (`dsm store show --space`: this space's, or inherited from the space above that has it), its prefix and id, its register, its open items and how many wait on you, the notices in force for the space (`dsm notice list --space <space> --in-force`), and links to Items, Register and Search on that store. None for a space with no document store, here or above. A workflow above dsm adds its own section beside it |
 
 Writes are offered only to a viewer who may act (the ui's `may_act?`: the machine running it,
 unless `ANFS_UI_REMOTE_ACTIONS=1`); elsewhere the pages say "Read-only here". The bar of verbs shows
 once a row is selected, never on a touch screen.
 
-The project is a document store, dsm's `--repo <wsm repository id>`. **In an organisation it is known
+The project is a document store, dsm's `--store <wsm repository id>`. **In an organisation it is known
 from the path** (anfs-r569a): the pages are a space's resources, `/<org>/<space path>/items` (the
 root space's at `/<org>/items`, a child space's at `/anfs/technical/items`, a nested one's at
 `/roteoh/clients/acme/items`), reading the store the space reads (`dsm store show --space`: its own,
@@ -223,7 +223,7 @@ or a unit's only when there is one store). A store whose space is in no organisa
 keeps its pages in Admin. Its tests
 (Minitest: `docs_test.rb`, `questions_test.rb`, `register_test.rb`, ...), with the ui's bundle and recorded
 `dsm`/`wsm` JSON (`ui/test/fixtures`), each keyed by the read's method and params
-(`["dsm.doc.list", { "repo" => repo }]`): `core/containers/ui/bin/plugin-test packages/dsm/ui` (the sidebar's JS is
+(`["dsm.doc.list", { "store" => repo }]`): `core/containers/ui/bin/plugin-test packages/dsm/ui` (the sidebar's JS is
 anfs/ui's, tested there).
 
 

@@ -274,19 +274,19 @@ _vr_missing() {
 
 # --- The docs store (dsm's) ---------------------------------------------------------------------
 
-# The store into VS_JSON (dsm store list --json's entry) and VS_DIR: --store's (its label or its
-# repository id), --repo's, the active space's (--space, ANFS_SPACE), else the one the current
-# directory is in (its tree or one of its repos, else its space's), else the only one. 1 with REPLY why when there is none
+# The store into VS_JSON (dsm store list --json's entry) and VS_DIR: --store's (any of its names:
+# its id, its repository id, its label), the active space's (--space, ANFS_SPACE), else the one the
+# current directory is in (its tree or one of its repos, else its space's), else the only one. 1
+# with REPLY why when there is none
 _vr_store() {
-  local all want="${CLI_OPT[store]:-}" space="${CLI_OPT[space]:-}" repo="${CLI_OPT[repo]:-}" here n
+  local all want="${CLI_OPT[store]:-}" space="${CLI_OPT[space]:-}" here n
   VS_JSON="" VS_DIR=""
   command -v dsm >/dev/null 2>&1 || { REPLY="dsm is not installed (ppm install anfs/dsm): the release's record is a document of the document store"; return 1; }
   all=$(dsm store list --json 2>/dev/null) || { REPLY="dsm store list failed"; return 1; }
   all=$(jq -c '[.[] | select((.kind // "docs") == "docs")]' <<< "$all")
   if [[ -n "$want" ]]; then
-    VS_JSON=$(jq -c --arg w "$want" 'map(select(.store == $w or .source_id == $w)) | first // empty' <<< "$all")
-  elif [[ -n "$repo" ]]; then
-    VS_JSON=$(jq -c --arg w "$repo" 'map(select(.source_id == $w)) | first // empty' <<< "$all")
+    # its ids first, then its label
+    VS_JSON=$(jq -c --arg w "$want" '(map(select(.id == $w or .source_id == $w)) | first) // (map(select(.store == $w)) | first) // empty' <<< "$all")
   elif [[ -n "$space" || -n "${ANFS_SPACE:-}" ]]; then
     # the active space's (scope.sh's: --space, a path or a space id, else ANFS_SPACE)
     declare -F anfs_active_space >/dev/null || source "$_ANFS_LIB_DIR/scope.sh"
@@ -305,13 +305,13 @@ _vr_store() {
       [[ "$n" != 1 ]] || VS_JSON=$(jq -c '.[0]' <<< "$all")
     fi
   fi
-  [[ -n "$VS_JSON" ]] || { REPLY="which document store? --store NAME, --space, --repo, or run it in the store (dsm store list)"; return 1; }
+  [[ -n "$VS_JSON" ]] || { REPLY="which document store? --store STORE, --space, or run it in the store (dsm store list)"; return 1; }
   VS_DIR=$(jq -r .source <<< "$VS_JSON")
   [[ -d "$VS_DIR" ]] || { REPLY="the store $(jq -r .store <<< "$VS_JSON") is not checked out here"; return 1; }
 }
 
 # rsm's store options for the store found (its directory: rsm finds it as dsm does)
-_vr_rsm_store_args() { VR_RSM_ARGS=(--repo "$(jq -r .source_id <<< "$VS_JSON")"); }
+_vr_rsm_store_args() { VR_RSM_ARGS=(--store "$(jq -r .source_id <<< "$VS_JSON")"); }
 
 # The store's last record of the release: its front matter as JSON (nothing with none), the
 # highest version's: the store's release documents (dsm doc list --type release), each one's front

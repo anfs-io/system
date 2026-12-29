@@ -190,25 +190,25 @@ _rs_stores() {
   [[ -n "$RS_STORES" ]] || RS_STORES='[]'
 }
 
-# The store a report is for, in use (_rs_use): --store's (its label), --repo's or --space's, else
-# the current directory's, else the only one; dsm store show says which, and what it is
+# The store a report is for, in use (_rs_use): --store's (any of its names: its id, its
+# repository id, its label) or --space's, else the current directory's, else the only one; dsm
+# store show says which, and what it is
 _rs_store() {
   local name="${CLI_OPT[store]:-}" out n
   local -a how=()
+  [[ -z "$name" || -z "${CLI_OPT[space]:-}" ]] || cli_usage_err "give --store or --space, not both"
   if [[ -n "$name" ]]; then how=("$name")
-  elif [[ -n "${CLI_OPT[repo]:-}" ]]; then how=(--repo "${CLI_OPT[repo]}")
   elif [[ -n "${CLI_OPT[space]:-}" ]]; then how=(--space "${CLI_OPT[space]}")
   fi
-  [[ -z "${CLI_OPT[repo]:-}" || -z "${CLI_OPT[space]:-}" ]] || cli_usage_err "give --repo or --space, not both"
   if [[ ${#how[@]} -gt 0 ]]; then
     out=$(dsm store show "${how[@]}" --json </dev/null 2>/dev/null) ||
-      anfs_fail_next "$EX_NOTFOUND" "dsm store list" "${name:-${CLI_OPT[repo]:-${CLI_OPT[space]}}}: no such store"
+      anfs_fail_next "$EX_NOTFOUND" "dsm store list" "${name:-${CLI_OPT[space]}}: no such store"
   elif ! out=$(dsm store show --json </dev/null 2>/dev/null); then
     _rs_stores
     n=$(jq '[.[] | select(.kind != "register")] | length' <<< "$RS_STORES")
     [[ $n -eq 1 ]] || {
       [[ $n -eq 0 ]] && anfs_fail_next 69 "dsm store list" "no document store here: a report is of a space's document store"
-      cli_usage_err "which store? --store NAME, --space or --repo (dsm store list)"
+      cli_usage_err "which store? --store STORE or --space (dsm store list)"
     }
     out=$(dsm store show "$(jq -r '.[] | select(.kind != "register") | .store' <<< "$RS_STORES")" --json </dev/null) ||
       anfs_fail 1 "dsm store show failed"

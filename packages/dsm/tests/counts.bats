@@ -53,19 +53,19 @@ tree() {
 
 @test "counts: the open questions and the owed notices of each store, as the lists say; no items waiting (wim count's)" {
   tree
-  run dsm count --repo org/marketing/docs --repo org/tech/docs --json
+  run dsm count --store org/marketing/docs --store org/tech/docs --json
   [ "$status" -eq 0 ]
   [ "$(jf "$output" 'map(.repo) | join(",")')" = "org/marketing/docs,org/tech/docs" ]
   [ "$(jf "$output" 'map("\(.questions.count)/\(.notices.count)") | join(",")')" = "1/0,0/0" ]
   [ "$(jf "$output" 'map(has("waiting")) | any')" = false ]
   [ "$(jf "$output" '.[0].questions.rows | map("\(.record_id) \(.id) \(.prompt)") | join(",")')" = "mkt-aaaa Q1 Ship it?" ]
   # what the list says
-  [ "$(dsm question list --repo org/marketing/docs --state open --json | jq length)" = 1 ]
+  [ "$(dsm question list --store org/marketing/docs --state open --json | jq length)" = 1 ]
   # --limit: the counts stay, the rows are the first n (0: none)
-  run dsm count --repo org/marketing/docs --limit 0 --json
+  run dsm count --store org/marketing/docs --limit 0 --json
   [ "$(jf "$output" '.[0].questions | "\(.count) \(.rows | length)"')" = "1 0" ]
   # the text
-  run dsm count --repo org/marketing/docs --repo org/tech/docs
+  run dsm count --store org/marketing/docs --store org/tech/docs
   [[ "$output" == *"org/marketing/docs"* ]]
   [[ "$output" == *"org/tech/docs"* ]]
 }
@@ -75,51 +75,51 @@ tree() {
   cd spaces/org/marketing/docs
   id=$(dsm notice post --json 'Brand guideline v2' --summary 'Use it.' --responsible org/tech --consulted org/product | jq -r .result.id)
   cd "$HOME"
-  run dsm count --repo org/tech/docs --repo org/marketing/docs --json
+  run dsm count --store org/tech/docs --store org/marketing/docs --json
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '.[0].notices | "\(.count) \(.rows[0].id) \(.rows[0].role) \(.rows[0].asker)"')" = "1 $id responsible org/tech" ]
   [ "$(jf "$output" '.[1].notices.count')" = 0 ]
   [ "$(jf "$output" '.[0].notices | has("key")')" = false ]
   # what notice list says of it
-  [ "$(dsm notice list --repo org/tech/docs --json | jq '[.[] | select(.owed)] | length')" = 1 ]
+  [ "$(dsm notice list --store org/tech/docs --json | jq '[.[] | select(.owed)] | length')" = 1 ]
   # responded: not owed any more
   dsm notice respond "$id" --space org/tech >/dev/null
-  run dsm count --repo org/tech/docs --json
+  run dsm count --store org/tech/docs --json
   [ "$(jf "$output" '.[0].notices.count')" = 0 ]
 }
 
 @test "counts: the version moves with the store's commits and what differs from them; indexed_at says when" {
   tree
-  v1=$(dsm count --repo org/tech/docs --json | jq -r '.[0].version')
-  [ "$(dsm count --repo org/tech/docs --json | jq -r '.[0].version')" = "$v1" ]
-  [ "$(dsm count --repo org/tech/docs --json | jq -r '.[0] | .version == "\(.source_head):\(.dirty_hash)"')" = true ]
-  [[ "$(dsm count --repo org/tech/docs --json | jq -r '.[0].indexed_at')" =~ ^20[0-9]{2}-[0-9]{2}-[0-9]{2}T ]]
+  v1=$(dsm count --store org/tech/docs --json | jq -r '.[0].version')
+  [ "$(dsm count --store org/tech/docs --json | jq -r '.[0].version')" = "$v1" ]
+  [ "$(dsm count --store org/tech/docs --json | jq -r '.[0] | .version == "\(.source_head):\(.dirty_hash)"')" = true ]
+  [[ "$(dsm count --store org/tech/docs --json | jq -r '.[0].indexed_at')" =~ ^20[0-9]{2}-[0-9]{2}-[0-9]{2}T ]]
   [ "$(sqlite3 "$HOME/.cache/anfs/tools/dsm/f6g7h8i9j0.sqlite3" "SELECT count(*) FROM internal_metadata WHERE key = 'built_at'")" = 1 ]
   # a file not yet committed: another version, and it is counted
   file spaces/org/tech/docs/items/tech-ffff-six.md "$(item tech-ffff Six ready 'needs: person\n')"
-  run dsm count --repo org/tech/docs --json
+  run dsm count --store org/tech/docs --json
   v2=$(jf "$output" '.[0].version')
   [ "$v2" != "$v1" ]
   # the same change committed: another version again
   git -C spaces/org/tech/docs add -A && git -C spaces/org/tech/docs commit -q -m six
-  [ "$(dsm count --repo org/tech/docs --json | jq -r '.[0].version')" != "$v2" ]
+  [ "$(dsm count --store org/tech/docs --json | jq -r '.[0].version')" != "$v2" ]
 }
 
 @test "counts: a store that cannot be read is its error, and the others are counted" {
   tree
-  run dsm count --repo org/nowhere/docs --repo org/tech/docs --json
+  run dsm count --store org/nowhere/docs --store org/tech/docs --json
   [ "$status" -eq 0 ]
-  [ "$(jf "$output" '.[0] | .repo + ": " + (.error | tostring)')" = "org/nowhere/docs: dsm: org/nowhere/docs: no such wsm repository" ]
+  [ "$(jf "$output" '.[0] | .repo + ": " + (.error | tostring)')" = "org/nowhere/docs: dsm: org/nowhere/docs: no such store (--store takes its id, its wsm repository id or its label)" ]
   [ "$(jf "$output" '.[1].questions.count')" = 0 ]
   run dsm count --json
   [ "$status" -eq 64 ]
-  run dsm count --repo org/tech/docs --limit many --json
+  run dsm count --store org/tech/docs --limit many --json
   [ "$status" -eq 64 ]
 }
 
 @test "counts: through the toolkit's API as a read (rpc declares it)" {
   tree
   local argv
-  argv=$(dsm __argv count <<< '{"repo": ["org/tech/docs", "org/marketing/docs"], "limit": 2}' | tr '\0' ' ')
-  [ "$argv" = "ok read count --repo=org/tech/docs --repo=org/marketing/docs --limit=2 " ]
+  argv=$(dsm __argv count <<< '{"store": ["org/tech/docs", "org/marketing/docs"], "limit": 2}' | tr '\0' ' ')
+  [ "$argv" = "ok read count --store=org/tech/docs --store=org/marketing/docs --limit=2 " ]
 }

@@ -52,20 +52,20 @@ tree() {
 
 @test "count: the items waiting on the person of each store, the longest waiting first; as the list says" {
   tree
-  run wim count --repo org/marketing/docs --repo org/tech/docs --json
+  run wim count --store org/marketing/docs --store org/tech/docs --json
   [ "$status" -eq 0 ]
   [ "$(jf "$output" 'map(.repo) | join(",")')" = "org/marketing/docs,org/tech/docs" ]
   [ "$(jf "$output" 'map("\(.waiting.count)") | join(",")')" = "2,1" ]
   # the first rows: the longest waiting first, then the more urgent
   [ "$(jf "$output" '.[0].waiting.rows | map(.id) | join(",")')" = "mkt-bbbb,mkt-aaaa" ]
   # what the list says
-  [ "$(wim list --repo org/marketing/docs --json | jq '[.[] | select(.needs == "person" and (.state | IN("done", "dropped") | not))] | length')" = 2 ]
+  [ "$(wim list --store org/marketing/docs --json | jq '[.[] | select(.needs == "person" and (.state | IN("done", "dropped") | not))] | length')" = 2 ]
   # --limit: the count stays, the rows are the first n (0: none)
-  run wim count --repo org/marketing/docs --limit 1 --json
+  run wim count --store org/marketing/docs --limit 1 --json
   [ "$(jf "$output" '.[0].waiting | "\(.count) \(.rows | length)"')" = "2 1" ]
-  run wim count --repo org/marketing/docs --limit 0 --json
+  run wim count --store org/marketing/docs --limit 0 --json
   [ "$(jf "$output" '.[0].waiting.rows | length')" = 0 ]
-  run wim count --repo org/marketing/docs --repo org/tech/docs
+  run wim count --store org/marketing/docs --store org/tech/docs
   [[ "$output" == *"org/marketing/docs"* && "$output" == *"org/tech/docs"* ]]
 }
 
@@ -75,10 +75,10 @@ tree() {
   file "$d/items/mkt-ffff-six.md" "$(item mkt-ffff Six ready 'needs: [person, mkt-dddd]\n' 2026-12-01)"
   file "$d/items/mkt-gggg-seven.md" "$(item mkt-gggg Seven ready 'needs: [mkt-dddd]\n' 2026-12-01)"
   git -C "$d" add -A && git -C "$d" commit -qm more
-  run wim count --repo org/marketing/docs --json
+  run wim count --store org/marketing/docs --json
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '.[0].waiting.count')" = 3 ]
   [ "$(jf "$output" '.[0].waiting.rows | map(.id) | join(",")')" = "mkt-ffff,mkt-bbbb,mkt-aaaa" ]
   local want="mkt-aaaa,mkt-bbbb,mkt-cccc,mkt-ffff"
-  [ "$(wim list --repo org/marketing/docs --needs person --json | jq -r 'map(.id) | sort | join(",")')" = "$want" ]
+  [ "$(wim list --store org/marketing/docs --needs person --json | jq -r 'map(.id) | sort | join(",")')" = "$want" ]
 }

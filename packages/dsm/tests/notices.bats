@@ -94,7 +94,7 @@ acts() {
     "org/tech:responsible:pending,org/product:consulted:pending,org/marketing:accountable:-" ]
   [ "$(jf "$output" '.role + "|" + (.pending | tostring)')" = "accountable|2" ]
   # the register's validate is clean
-  run dsm validate --repo org/docs
+  run dsm validate --store org/docs
   [ "$status" -eq 0 ]
 }
 
@@ -123,9 +123,9 @@ acts() {
   acts "$id" done
   [ "$(dsm notice show "$id" --space org/tech --json | jq -r '.statuses[0].status')" = done ]
   # the item's own refs: resolve to the notice (validate), and its show names it
-  run dsm validate --repo org/tech/docs
+  run dsm validate --store org/tech/docs
   [ "$status" -eq 0 ]
-  run dsm show tech-a1a1 --repo org/tech/docs --json
+  run dsm show tech-a1a1 --store org/tech/docs --json
   [ "$(jf "$output" '.refs[0] | .id + "|" + .type + "|" + .title')" = "$id|notice|Brand guideline v2" ]
   # the text view
   run dsm notice show "$id" --space org/tech
@@ -204,10 +204,10 @@ acts() {
   run dsm notice list --space org/product
   [ "${lines[1]}" = "$v1"$'\t'"final"$'\t'"2027-01-05"$'\t'"org/marketing"$'\t'"-"$'\t'"-"$'\t'"Brand guideline" ]
   # validate: the register clean; a notice written by hand that is wrong is found
-  run dsm validate --repo org/docs
+  run dsm validate --store org/docs
   [ "$status" -eq 0 ]
   file spaces/org/docs/notices/org-zzzz.yml 'type: notice\nid: org-zzzz\ntitle: x\nstate: superseded\nsuperseded_id: org-nope\n'
-  run dsm validate --repo org/docs --json
+  run dsm validate --store org/docs --json
   [ "$status" -eq 1 ]
   [ "$(jf "$output" '[.[] | select(.rule == "notice") | .detail] | join("|")')" = \
     "posted_at: missing|poster_id: missing|state: superseded: one of proposed, final, withdrawn (superseded and expired are read, not written)|summary: missing|superseded_id: org-nope: no notice of this register" ]
@@ -217,7 +217,7 @@ acts() {
   tree
   local id
   id=$(dsm notice post --json 'Brand guideline' --summary 'The typeface is Inter.' --space org/marketing | jq -r .result.id)
-  run dsm search typeface --repo org/tech/docs --json
+  run dsm search typeface --store org/tech/docs --json
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '[.[] | .type + ":" + .ref + ":" + .store] | join(",")')" = "notice:$id:org" ]
   ANFS_DSM_UI_URL=http://ui.test run dsm notice show "$id" --space org/tech --url
@@ -260,7 +260,7 @@ acts() {
   [ "$(dsm notice list --space org/tech --json | jq -r --arg t "$tech" '.[] | select(.id == $t) | .title')" = "Deploy freeze, extended" ]
   [ "$(sqlite3 "$db" "SELECT json_extract(data, '\$.title') FROM notices WHERE id = '$tech';")" = "Deploy freeze, extended" ]
   # counts' notices are the register's, from the index too
-  run dsm count --repo org/tech/docs --json
+  run dsm count --store org/tech/docs --json
   [ "$(jf "$output" '.[0].notices.count')" = 0 ]
   # a cache an older dsm wrote (its head v1, no tree's lines) is found again
   { echo '#dsm stores v1'; grep -v '^#t \|^#dsm ' .cache/anfs/tools/dsm/stores.tsv; } > stores.old && mv stores.old .cache/anfs/tools/dsm/stores.tsv

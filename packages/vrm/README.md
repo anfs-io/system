@@ -67,7 +67,7 @@ It depends on anfs/core and anfs/rsm, and reads the document store through dsm.
 `cut -n` changes nothing. It prints the window of each part and every step that freeze would
 take.
 
-The document store is chosen like rsm's: `--store <label>`, `--space`, `--repo`, else the current
+The document store is chosen like rsm's: `--store <store>` (any of its names), `--space`, else the current
 directory's store, else the only one.
 
 Exit codes:

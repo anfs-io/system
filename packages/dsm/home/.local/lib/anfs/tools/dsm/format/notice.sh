@@ -12,7 +12,7 @@
 # self-contained (what, a summary, who owes what, by when), plus a pointer to the canonical
 # document ({store, id}, FORMAT.md 2.11) for those who can read that store.
 #
-# WHO. The asking space (--space; --repo's store's space; else the space the current directory is
+# WHO. The asking space (--space; --store's store's space; else the space the current directory is
 # in) posts, responds, withdraws, and is the one a list is read for (its role, its status,
 # what it may see). Informing is cheap, demanding is governed: any space may post to the whole
 # organisation; naming a space Responsible or Consulted needs authority over it: the poster is
@@ -195,7 +195,7 @@ _nt_authority() {
 
 # --- Who asks, and where the register is ----------------------------------------------------------
 
-# The asking space into NT_AS: --space, else --repo's store's space, else the space the current
+# The asking space into NT_AS: --space, else --store's store's space, else the space the current
 # directory is in (the deepest installed space holding it), else the current directory's store's
 _nt_asker() {
   local here s best="" d
@@ -204,11 +204,11 @@ _nt_asker() {
   _stores_load
   if [[ -n "${CLI_OPT[space]:-}" ]]; then
     NT_AS="${CLI_OPT[space]}"
-  elif [[ -n "${CLI_OPT[repo]:-}" ]]; then
+  elif [[ -n "${CLI_OPT[store]:-}" ]]; then
     _wsm_source
     _project_of_source "$REPLY" && NT_AS="${P_SPACE[$REPLY]}"
     # a repository that is no store: its space, as wsm lists it
-    if [[ -z "$NT_AS" ]]; then _project_lib; _pj_lists; NT_AS="${PJ_SPACE[${CLI_OPT[repo]}]:-}"; fi
+    if [[ -z "$NT_AS" ]]; then _project_lib; _pj_lists; NT_AS="${PJ_SPACE[${CLI_OPT[store]}]:-}"; fi
   else
     anfs_canon_reply "$PWD"; here="$REPLY"
     for s in "${!NT_DIR[@]}"; do

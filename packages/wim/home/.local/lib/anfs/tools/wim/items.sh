@@ -410,11 +410,11 @@ _wim_list_up() {
   chain=("${WM_LARGS[*]}")
   rows=$(_wim_rows; cat -- "$REPLY")
   local json
-  json=$(dsm store show ${_WM_SID:+--repo "$_WM_SID"} --json 2>/dev/null) || json='{}'
+  json=$(dsm store show ${_WM_SID:+"$_WM_SID"} --json 2>/dev/null) || json='{}'
   while IFS= read -r sid; do
     [[ -n "$sid" ]] || continue
     k=$(( k + 1 ))
-    rows+=$'\n'$(WM_LARGS=(--repo "$sid") WM_SARGS=(--repo "$sid") WM_LOADED="" WM_STORE_DONE="" WM_KNOWN_VER="" WM_KNOWN_SRC=""; _wim_rows; cat -- "$REPLY")
+    rows+=$'\n'$(WM_LARGS=(--store "$sid") WM_SARGS=(--store "$sid") WM_LOADED="" WM_STORE_DONE="" WM_KNOWN_VER="" WM_KNOWN_SRC=""; _wim_rows; cat -- "$REPLY")
   done < <(jq -r '(.above // [])[] | .source_id // empty' <<< "$json")
   if [[ -z "${CLI_COLUMNS:-}" ]] && ! anfs_json_on && [[ "${_ANFS_TABLE:-}" != json ]]; then
     CLI_COLUMNS="id,store,kind,state,progress,unit,title"
@@ -781,19 +781,19 @@ _wim_cmd_unit_render() {
 
 # --- count, decision list -------------------------------------------------------------------------
 
-# wim count --repo id... [--limit n]: per store, the items waiting on the person (needs: person,
+# wim count --store store... [--limit n]: per store, the items waiting on the person (needs: person,
 # not done or dropped): {repo, store, waiting: {count, rows}}, a store that cannot be read {repo,
 # error}
 _wim_cmd_count() {
   local limit="${CLI_OPT[limit]:-5}" repo one rows="" err
   local -a repos=()
   [[ "$limit" =~ ^[0-9]+$ ]] || cli_usage_err "--limit: a number of rows (0: none)"
-  [[ -n "${CLI_OPT[repo]:-}" ]] || cli_usage_err "--repo: the stores to count (a wsm repository id each; repeat it)"
-  mapfile -t repos <<< "${CLI_OPT[repo]}"
+  [[ -n "${CLI_OPT[store]:-}" ]] || cli_usage_err "--store: the stores to count (any of a store's names each; repeat it)"
+  mapfile -t repos <<< "${CLI_OPT[store]}"
   _wim_tmpdir
   for repo in "${repos[@]}"; do
     err="$WM_TMP/count.err"
-    if one=$(dsm record list --repo "$repo" --type items --where needs=person --keys title,state,created_at,priority,unit_id,needs --json 2>"$err"); then
+    if one=$(dsm record list --store "$repo" --type items --where needs=person --keys title,state,created_at,priority,unit_id,needs --json 2>"$err"); then
       one=$(jq -c --arg repo "$repo" --argjson limit "$limit" '
         map(select((.fields.state // "") as $s | ["done", "dropped"] | index($s) | not)) as $w
         | {repo: $repo, store: ((.[0].store) // null),

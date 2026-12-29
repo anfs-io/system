@@ -66,9 +66,9 @@ setup() {
   run dsm attachment show items/acme-k3q7-build-the-one.research/plan.svg --json
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '.type')" = image/svg+xml ]
-  # from anywhere, the store by --repo
+  # from anywhere, the store by --store
   cd "$HOME"
-  run dsm attachment show units/alpha.map.png --repo acme/docs --json
+  run dsm attachment show units/alpha.map.png --store acme/docs --json
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '.size')" = 70 ]
 }

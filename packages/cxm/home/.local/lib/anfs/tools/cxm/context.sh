@@ -344,7 +344,7 @@ _cx_facts() {
     rm -rf -- "$tmp"
     anfs_fail_next 69 "ppm install anfs/rsm" "$CX_SPACE: rsm activity show failed${why:+: $why}"
   fi
-  wim list --json --repo "$CX_STORE_ID" > "$tmp/items.json" 2>/dev/null </dev/null || echo '[]' > "$tmp/items.json"
+  wim list --json --store "$CX_STORE_ID" > "$tmp/items.json" 2>/dev/null </dev/null || echo '[]' > "$tmp/items.json"
   jq -e 'type == "array"' "$tmp/items.json" >/dev/null 2>&1 || echo '[]' > "$tmp/items.json"
   echo '[]' > "$tmp/reports.json"
   if [[ "$(jq -r '.reports' <<< "$CX_DEF")" != false ]]; then

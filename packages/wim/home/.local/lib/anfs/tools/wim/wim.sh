@@ -6,7 +6,7 @@
 # what is derived from them (progress, the blocked-by graph, the units' lists and catalogs). Sourced
 # by bin/wim, then items.sh, graph.sh, write.sh and lint.sh as the commands need them.
 #
-#   _wim_source [dir] [ref] the store to read (DIR, --repo, --space, --source; else the active
+#   _wim_source [dir] [ref] the store to read (DIR, --store, --space, --source; else the active
 #                           space's; else <ref>'s prefix's): WM_LARGS (dsm record list's), WM_SARGS
 #   _wim_store              what dsm says of the store (dsm store show): WM_STORE, _WM_PREFIX,
 #                           _WM_SID, WM_SRC, WM_HASPI (it is a space's: it has repos)
@@ -61,15 +61,15 @@ _wim_dsm() {
   (( rc == 0 )) || exit "$rc"
 }
 
-# The store to read: DIR, else --repo's, --space's or --source's, else the active space's (dsm's:
+# The store to read: DIR, else --store's (any of its names), --space's or --source's, else the active space's (dsm's:
 # ANFS_SPACE, else the current directory's), else, given <ref>, the store its id's prefix names
 # Usage: _wim_source [dir] [ref]
 _wim_source() {
   local dir="${1:-}" ref="${2:-}"
   WM_LARGS=() WM_SARGS=()
-  [[ -z "${CLI_OPT[repo]:-}" || -z "${CLI_OPT[space]:-}" ]] || cli_usage_err "give --repo or --space, not both"
-  [[ -z "${CLI_OPT[repo]:-}${CLI_OPT[space]:-}" || -z "$dir" ]] || cli_usage_err "give a directory, or --repo or --space, not both"
-  if [[ -n "${CLI_OPT[repo]:-}" ]]; then WM_LARGS=(--repo "${CLI_OPT[repo]}") WM_SARGS=(--repo "${CLI_OPT[repo]}")
+  [[ -z "${CLI_OPT[store]:-}" || -z "${CLI_OPT[space]:-}" ]] || cli_usage_err "give --store or --space, not both"
+  [[ -z "${CLI_OPT[store]:-}${CLI_OPT[space]:-}" || -z "$dir" ]] || cli_usage_err "give a directory, or --store or --space, not both"
+  if [[ -n "${CLI_OPT[store]:-}" ]]; then WM_LARGS=(--store "${CLI_OPT[store]}") WM_SARGS=(--store "${CLI_OPT[store]}")
   elif [[ -n "${CLI_OPT[space]:-}" ]]; then WM_LARGS=(--space "${CLI_OPT[space]}") WM_SARGS=(--space "${CLI_OPT[space]}")
   elif [[ -n "$dir" || -n "${CLI_OPT[source]:-}" ]]; then
     dir="${dir:-${CLI_OPT[source]}}"
@@ -92,7 +92,7 @@ _wim_store() {
   WM_STORE_DONE=1
   local json a=()
   case "${WM_SARGS[0]:-}" in
-    --repo) a=(--repo "${WM_SARGS[1]}") ;;
+    --store) a=("${WM_SARGS[1]}") ;;
     --space) a=(--space "${WM_SARGS[1]}") ;;
     --source) a=(--path "${WM_SARGS[1]}/") ;;
   esac

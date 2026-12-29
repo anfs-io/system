@@ -46,7 +46,7 @@ machine() {
 
 @test "show: refs out (front matter, prose, links) and backlinks in, across stores; --json" {
   machine
-  run dsm show alp-a1a1 --repo alpha/docs --json
+  run dsm show alp-a1a1 --store alpha/docs --json
   [ "$status" -eq 0 ]
   # out: the front matter's (a flow list of maps), then the body's; a word that only looks like an
   # id, a path and a fence are not references
@@ -61,15 +61,15 @@ machine() {
     "alp-a2a2@alp:link,bet-b1b1@bet:prose,bet-b2b2@bet:refs" ]
   [ "$(jf "$output" '.backlinks[1] | .title + "|" + .type + "|" + .repo')" = "Beta plan|item|beta/docs" ]
   # the other way: beta's base names alpha's plan, and alpha's plan names it
-  run dsm show bet-b2b2 --repo beta/docs --json
+  run dsm show bet-b2b2 --store beta/docs --json
   [ "$(jf "$output" '[.refs[] | .id + "@" + .store] | join(",")')" = "alp-a1a1@alp" ]
   [ "$(jf "$output" '[.backlinks[] | .id + "@" + .store] | join(",")')" = "alp-a1a1@alp" ]
   # the text, and each link to the ui names its store
-  ANFS_DSM_UI_URL=http://ui.test run dsm show alp-a1a1 --repo alpha/docs
+  ANFS_DSM_UI_URL=http://ui.test run dsm show alp-a1a1 --store alpha/docs
   [[ "$output" == *$'References:\n  - bet-b1b1  (bet, refs: Beta plan)'* ]]
   [[ "$output" == *"  - dup-0001  (dup, prose, ambiguous prefix: Gamma one)"* ]]
   [[ "$output" == *$'Backlinks:\n  - alp-a2a2  (alp, link: Alpha follow-up)'* ]]
-  ANFS_DSM_UI_URL=http://ui.test run dsm show alp-a1a1 --repo alpha/docs --json
+  ANFS_DSM_UI_URL=http://ui.test run dsm show alp-a1a1 --store alpha/docs --json
   [ "$(jf "$output" '[.refs[0].url, .backlinks[1].url] | join(",")')" = "http://ui.test/beta/items/bet-b1b1,http://ui.test/beta/items/bet-b1b1" ]
 }
 
@@ -101,11 +101,11 @@ machine() {
   machine
   file spaces/beta/docs/notes/guide.md '---\ntype: note\ntitle: The guide\nrefs: [{store_id: aaaaaaaaa1, record_id: alp-a2a2}]\n---\n\n# The guide\n'
   git -C spaces/beta/docs commit -qam "guide: refs"
-  run dsm show notes/guide.md --repo beta/docs --json
+  run dsm show notes/guide.md --store beta/docs --json
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '[.backlinks[] | .id + "@" + .store + ":" + .via] | join(",")')" = "alp-a1a1@alp:refs" ]
   [ "$(jf "$output" '[.refs[] | .id + "@" + .store + ":" + (.resolved | tostring)] | join(",")')" = "alp-a2a2@alp:true" ]
-  run dsm show notes/guide.md --repo beta/docs
+  run dsm show notes/guide.md --store beta/docs
   [[ "$output" == *$'Backlinks:\n  - alp-a1a1  (alp, refs: Alpha plan)'* ]]
 }
 
@@ -140,7 +140,7 @@ machine() {
   file spaces/beta/docs/items/bet-b1b1-beta-plan.md "$(item bet-b1b1 'Beta plan' 'Now see [alpha](../../../alpha/docs/items/alp-a2a2-alpha-follow-up.md).')"
   dsm index spaces/beta/docs >/dev/null
   [ "$(sqlite3 "$db" "SELECT via || '|' || store_id || '|' || target_id FROM links WHERE path LIKE '%b1b1%'")" = "link|aaaaaaaaa1|alp-a2a2" ]
-  run dsm show alp-a2a2 --repo alpha/docs --json
+  run dsm show alp-a2a2 --store alpha/docs --json
   [ "$(jf "$output" '[.backlinks[] | .id + "@" + .store + ":" + .via] | join(",")')" = "bet-b1b1@bet:link" ]
   # a rebuild equals the refresh
   local before="$(sqlite3 "$db" 'SELECT * FROM links ORDER BY path, line, target_id')"
@@ -153,6 +153,6 @@ machine() {
   [ "$(sqlite3 "$db" "SELECT count(*) FROM links WHERE target_id = 'eps-e1e1'")" = 0 ]
   store epsilon eps eeeeeeeee1 items/eps-e1e1-eps.md "$(item eps-e1e1 'Eps' 'E.')"
   rm -f .cache/anfs/tools/dsm/projects.tsv .cache/anfs/tools/dsm/stores.tsv
-  run dsm show eps-e1e1 --repo epsilon/docs --json
+  run dsm show eps-e1e1 --store epsilon/docs --json
   [ "$(jf "$output" '[.backlinks[] | .id + "@" + .store] | join(",")')" = "notes/new.md@bet" ]
 }

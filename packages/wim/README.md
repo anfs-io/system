@@ -35,12 +35,12 @@ It depends on dsm (and sqlite3, through it).
 | `wim unit list \| render` | The units; `render` rewrites each unit's generated list of its items |
 | `wim feature list [<unit>]` | A unit's feature catalog, one row per feature in build order |
 | `wim decision list` | The units' decisions, newest first (the ADRs: `dsm doc list --type adr`) |
-| `wim count --repo <id>...` | The items waiting on the person in many stores, in one call, each a count and its first rows, with the store's version (the ui's rail and Home; the questions and notices: `dsm count`) |
+| `wim count --store <store>...` | The items waiting on the person in many stores, in one call, each a count and its first rows, with the store's version (the ui's rail and Home; the questions and notices: `dsm count`) |
 | `wim validate [dir] [-a] [--strict]` | The store's work against the format: each item's and unit's own rules, the units' lists, the catalogs, tags, `blocked_by_ids` (refs, cycles), the decisions, `needs:`, done items whose commits are not merged: `THING RULE STATUS DETAIL`; exit 1 on a fail (`--strict`: a warn too). The store's own rules (files, ids, aliases, links, refs, documents, the register, the glossaries) are `dsm validate`'s |
 | `wim item\|unit validate [ref...] [--staged]` | Each item's or unit's own rules (front matter, type, id, title, kind, state, objective, fields): what core's pre-commit runs on the records a commit changes |
 
-Every command has `--help`. Most take `--json`, and `--repo` / `--space` to address a store from
-anywhere, as dsm's do.
+Every command has `--help`. Most take `--json`, and `--store` (any of a store's names) or `--space` to
+address a store from anywhere, as dsm's do.
 
 ## The cache
 
@@ -66,7 +66,7 @@ items for people who don't work in chat, the ui's Work place: Items (List, Board
 an item's and a unit's page, Home's "Waiting on you" and the Work section of a space's page.
 package.yml declares it (`meta: {ui: {plugin: ui}}`) and opens wim to `anfs rpc` (`meta: {rpc:
 true}`). It reads and writes through the ui's Ruby SDK, by typed method (`plugin.read {
-it.wim.item.list(repo:) }`; a write `anfs.wim.item.update(...)`), and dsm's methods for what is
+it.wim.item.list(store: repo) }`; a write `anfs.wim.item.update(...)`), and dsm's methods for what is
 dsm's (an item's questions, `dsm.question.list` and `dsm.record.answer`; the store,
 `dsm.store.show`). Its routes are the Roda conventions' (`standards/roda-apps.md`): `:item_id`
 and `:unit` matchers, `item_path`, `unit_path`, `items_path`; a write is `PATCH /items/:id`. The
@@ -115,7 +115,7 @@ page, beside the document (above its properties in the side column; above the bo
 item's questions (`dsm question list <id>`, `dsm.question.list`), each a form of its own: a
 checkbox for bool (unticked is No), a select, checkboxes for multi, a textarea for text, and a note.
 Save is `POST /items/<id>/answers` (q, value, note; act answer or discuss), a job running
-`dsm.record.answer` (`dsm answer <id> <Q> --repo <repo> [--note ...] [--discuss] -- <value>`: wim's
+`dsm.record.answer` (`dsm answer <id> <Q> --store <store> [--note ...] [--discuss] -- <value>`: wim's
 plugin's action `answer`, its `ui/lib/questions.rb`, a typed call of the ui's Ruby SDK): one commit,
 then `question.answered`, which wakes the asker's `dsm wait`. A question saved is saved alone (the
 rest stay open); answered ones say by whom and when and can be changed; Discuss sends one back to a
@@ -124,7 +124,7 @@ conversation. Read-only elsewhere.
 Keys (`?` lists them): J/K move, Enter opens, `/` searches, F adds a filter, S sets the state (draft, ready, done,
 dropped), P the priority (0-4), ⌘K every verb for the selection, ⌘. copies the id, ⌘⇧. the
 branch name (`<id>-<slug>`, a branch dsm derives progress from), Esc goes back. A write is one
-job (Activity) running `wim.item.update` (`wim update <id> state=<state> --repo <repo>`, or
+job (Activity) running `wim.item.update` (`wim update <id> state=<state> --store <store>`, or
 `priority=<n>`): one commit, with the trailer; the page refreshes when it ends. The body is edited
 in an editor, never here.
 

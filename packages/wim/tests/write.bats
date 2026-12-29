@@ -222,20 +222,20 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [[ "$output" == *"already: nothing changed"* ]]
 }
 
-@test "--repo: state, promote and set from anywhere (a stub wsm); --trailer and --message on the commit" {
+@test "--store: state, promote and set from anywhere (a stub wsm); --trailer and --message on the commit" {
   cat > "$BATS_TEST_TMPDIR/bin/wsm" <<STUB
 #!/usr/bin/env bash
 printf '%s\n' '[{"repository":"acme/docs","space":"acme","path":"docs","dir":"$HOME/docs"}]'
 STUB
   chmod +x "$BATS_TEST_TMPDIR/bin/wsm"
   cd "$HOME"
-  run wim update acme-x9z2 priority=0 --repo acme/docs --trailer "Co-Authored-By: a <a@example.com>" -m "two: first"
+  run wim update acme-x9z2 priority=0 --store acme/docs --trailer "Co-Authored-By: a <a@example.com>" -m "two: first"
   [ "$status" -eq 0 ]
   msg=$(git -C "$HOME/docs" log -1 --format=%B)
   [[ "$msg" == "two: first"*"Dsm-Item: acme-x9z2"*"Co-Authored-By: a <a@example.com>"* ]]
   run wim promote acme-x9z2 --space acme --json
   [ "$(jf "$output" .result.to)" = plan ]
-  run wim update acme-x9z2 state=ready --repo acme/docs
+  run wim update acme-x9z2 state=ready --store acme/docs
   [ "$status" -eq 0 ]
   grep -q '^state: ready$' "$HOME/docs/items/acme-x9z2-two.md"
   run wim update acme-x9z2 state=ready --project acme

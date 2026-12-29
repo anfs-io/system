@@ -60,7 +60,7 @@ derived() { jf "$1" '[sort_by(.id)[] | "\(.id):\(.blocked):\(.blocked_by_ids | j
 
 @test "list: blocked_by_ids, blocked, depth, unblocks; through a filter; --unblocked; a page's rows as every item's" {
   machine
-  run wim list --repo alpha/docs --json
+  run wim list --store alpha/docs --json
   [ "$status" -eq 0 ]
   want="alp-a0a0:false::-:- alp-a1a1:false:alp-a0a0:0:3 alp-a2a2:true:alp-a1a1:1:1 alp-a3a3:true:alp-a2a2:2:0 alp-a4a4:true:alp-a1a1:1:0 alp-a5a5:false::0:0 alp-a6a6:false:alp-a2a2:-:- alp-a7a7:true:bet-b1b1+alp-zzzz:1:0 alp-a8a8:false:bbbbbbbbb1:bet-b2b2:0:0 alp-a9a9:true:zzzzzzzzz9:zzz-q1q1:1:0"
   [ "$(derived "$output")" = "$want" ]
@@ -68,102 +68,102 @@ derived() { jf "$1" '[sort_by(.id)[] | "\(.id):\(.blocked):\(.blocked_by_ids | j
   # for every item, under the store's version); the table's too
   local rows="" cur="" out
   while :; do
-    run --separate-stderr wim list --repo alpha/docs --json --limit 3 ${cur:+--after "$cur"}
+    run --separate-stderr wim list --store alpha/docs --json --limit 3 ${cur:+--after "$cur"}
     rows+="$(jq -c '.rows[]' <<< "$output")"$'\n'
     cur=$(jq -r '.next_cursor // empty' <<< "$output")
     [[ -n "$cur" ]] || break
   done
   [ "$(derived "$(jq -sc . <<< "$rows")")" = "$want" ]
-  run --separate-stderr wim list --repo alpha/docs --limit 4 --columns=id,blocked,blocked_by_ids,depth,unblocks_count
-  [ "$output" = "$(_ANFS_TABLE=tsv wim list --repo alpha/docs --columns=id,blocked,blocked_by_ids,depth,unblocks_count | head -4)" ]
+  run --separate-stderr wim list --store alpha/docs --limit 4 --columns=id,blocked,blocked_by_ids,depth,unblocks_count
+  [ "$output" = "$(_ANFS_TABLE=tsv wim list --store alpha/docs --columns=id,blocked,blocked_by_ids,depth,unblocks_count | head -4)" ]
   # a filter or a sort on a derived key, then the page
-  run --separate-stderr wim list --repo alpha/docs --unblocked --limit 2 --json
+  run --separate-stderr wim list --store alpha/docs --unblocked --limit 2 --json
   # what can start now (it was dsm next): ready, the first first
   [ "$(jf "$output" '[.rows[].id] | join(" ")')" = "alp-a5a5 alp-a1a1" ]
-  run --separate-stderr wim list --repo alpha/docs --sort=-depth,id --limit 2 --columns=id
+  run --separate-stderr wim list --store alpha/docs --sort=-depth,id --limit 2 --columns=id
   [ "$output" = $'alp-a3a3\nalp-a2a2' ]
   # the index's rows through a filter
-  run wim list --repo alpha/docs --state ready --unblocked --json
+  run wim list --store alpha/docs --state ready --unblocked --json
   [ "$(jf "$output" '[.[].id] | join(" ")')" = "alp-a5a5 alp-a1a1 alp-a8a8" ]
-  run wim list --repo alpha/docs --state ready --unblocked --sort=id --json
+  run wim list --store alpha/docs --state ready --unblocked --sort=id --json
   [ "$(jf "$output" '[.[].id] | join(" ")')" = "alp-a1a1 alp-a5a5 alp-a8a8" ]
-  run wim list --repo alpha/docs --state ready --blocked true --json
+  run wim list --store alpha/docs --state ready --blocked true --json
   [ "$(jf "$output" '[.[].id] | join(" ")')" = "alp-a2a2 alp-a4a4 alp-a7a7 alp-a9a9" ]
   # beta's own: its done item unblocks nothing, its ready one nothing in beta
-  run wim list --repo beta/docs --json
+  run wim list --store beta/docs --json
   [ "$(derived "$output")" = "bet-b1b1:false::0:0 bet-b2b2:false::-:-" ]
 }
 
 @test "list: an item of another store that is done satisfies blocked_by_ids, once it is (read from its clone)" {
   machine
-  run wim list --repo alpha/docs --json
+  run wim list --store alpha/docs --json
   [ "$(jf "$output" '.[] | select(.id == "alp-a8a8") | .blocked')" = false ]
-  run wim show alp-a7a7 --repo alpha/docs
+  run wim show alp-a7a7 --store alpha/docs
   [[ "$output" == *"bet-b1b1  (bet:bet-b1b1, ready)"* ]]
   sed -i.bak 's/^state: ready/state: done/' spaces/beta/docs/items/bet-b1b1-beta-one.md && rm spaces/beta/docs/items/*.bak
-  run wim show alp-a7a7 --repo alpha/docs
+  run wim show alp-a7a7 --store alpha/docs
   # which entries are open: show says each one's state; the missing id stays in the way
   [[ "$output" == *$'Blocked by:\n  - bet-b1b1  (done)\n  - alp-zzzz  (no such item)'* ]]
   [[ "$output" == *"Blocked: yes (by 1)"* ]]
   # the list's field is the entries as written, the open ones a filter by their states
-  run wim list --repo alpha/docs --json
+  run wim list --store alpha/docs --json
   [ "$(jf "$output" '.[] | select(.id == "alp-a7a7") | "\(.blocked) \(.blocked_by_ids | join(" "))"')" = "true bet-b1b1 alp-zzzz" ]
 }
 
 @test "list --unblocked: ready and not blocked, by priority, then unblocks, then the oldest" {
   machine
-  run wim list --unblocked --repo alpha/docs --json
+  run wim list --unblocked --store alpha/docs --json
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '[.[] | .id + ":" + ((.priority // "-") | tostring) + ":" + (.unblocks_count | tostring)] | join(" ")')" = \
     "alp-a5a5:1:0 alp-a1a1:2:3 alp-a8a8:3:0" ]
-  run wim list --unblocked --repo alpha/docs
+  run wim list --unblocked --store alpha/docs
   [[ "${lines[0]}" == alp-a5a5* ]]
 }
 
 @test "show: blocked, depth, unblocks, and why each entry blocks it" {
   machine
-  run wim show alp-a7a7 --repo alpha/docs
+  run wim show alp-a7a7 --store alpha/docs
   [ "$status" -eq 0 ]
   [[ "$output" == *"Blocked: yes (by 2)"* ]]
   [[ "$output" == *$'Blocked by:\n  - bet-b1b1  (bet:bet-b1b1, ready)\n  - alp-zzzz  (no such item)'* ]]
-  run wim show alp-a9a9 --repo alpha/docs
+  run wim show alp-a9a9 --store alpha/docs
   [[ "$output" == *"zzzzzzzzz9:zzz-q1q1  (its store is not on this machine)"* ]]
-  run wim show alp-a1a1 --repo alpha/docs --json
+  run wim show alp-a1a1 --store alpha/docs --json
   [ "$(jf "$output" '"\(.blocked):\(.blocked_by_ids | join(" ")):\(.depth):\(.unblocks_count)"')" = "false:alp-a0a0:0:3" ]
-  run wim show alp-a1a1 --repo alpha/docs
+  run wim show alp-a1a1 --store alpha/docs
   [[ "$output" == *$'Blocked by:\n  - alp-a0a0  (done)'* ]] && [[ "$output" == *$'Blocks:\n  - alp-a2a2\n  - alp-a4a4'* ]]
-  run wim show alp-a1a1 --repo alpha/docs
+  run wim show alp-a1a1 --store alpha/docs
   [[ "$output" == *"Depth: 0 (can start)"* ]] && [[ "$output" == *"Unblocks: 3"* ]]
-  run wim show alp-a6a6 --repo alpha/docs --json
+  run wim show alp-a6a6 --store alpha/docs --json
   [ "$(jf "$output" '"\(.blocked):\(.blocked_by_ids | join(" ")):\(.depth)"')" = "false:alp-a2a2:null" ]
 }
 
 @test "graph: an item's both ways, as layers; a unit's; Mermaid" {
   machine
-  run wim graph show alp-a2a2 --repo alpha/docs --json
+  run wim graph show alp-a2a2 --store alpha/docs --json
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '[.[] | .id + ":" + ((.depth // "-") | tostring) + ":" + (.root | tostring)] | join(" ")')" = \
     "alp-a1a1:0:false alp-a2a2:1:true alp-a3a3:2:false alp-a0a0:-:false alp-a6a6:-:false" ]
-  run wim graph show alp-a2a2 --repo alpha/docs
+  run wim graph show alp-a2a2 --store alpha/docs
   [[ "${lines[0]}" =~ ^alp-a1a1[[:space:]]+0[[:space:]]+ready[[:space:]]+3 ]]
   # a unit's: its open items with an edge, by depth then unblocks (the list flag chooses it)
-  run wim graph show --unit core --repo alpha/docs --json
+  run wim graph show --unit core --store alpha/docs --json
   [ "$(jf "$output" '[.[].id] | join(" ")')" = "alp-a1a1 alp-a2a2 alp-a4a4 alp-a3a3" ]
-  run wim graph show --repo alpha/docs --json
+  run wim graph show --store alpha/docs --json
   [ "$(jf "$output" '[.[].id] | join(" ")')" = "alp-a1a1 alp-a8a8 alp-a2a2 alp-a4a4 alp-a7a7 alp-a9a9 alp-a3a3" ]
-  run wim graph show alp-a7a7 --repo alpha/docs --format mermaid
+  run wim graph show alp-a7a7 --store alpha/docs --format mermaid
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "flowchart LR" ]
   [[ "$output" == *'alp_a7a7["alp-a7a7: Item alp-a7a7<br/>ready, depth 1"]'* ]]
   [[ "$output" == *'x_bet_b1b1(["bet-b1b1: bet:bet-b1b1, ready"]) -.-> alp_a7a7'* ]]
   [[ "$output" == *"class alp_a7a7 blocked"* ]] && [[ "$output" == *"class alp_a7a7 root"* ]]
-  run wim graph show alp-a2a2 --repo alpha/docs --format mermaid
+  run wim graph show alp-a2a2 --store alpha/docs --format mermaid
   [[ "$output" == *"alp_a1a1 --> alp_a2a2"* ]] && [[ "$output" == *"alp_a2a2 --> alp_a3a3"* ]]
-  run wim graph show alp-nope --repo alpha/docs
+  run wim graph show alp-nope --store alpha/docs
   [ "$status" -eq 1 ]
-  run wim graph show --unit nope --repo alpha/docs
+  run wim graph show --unit nope --store alpha/docs
   [ "$status" -eq 1 ]
-  run wim graph show alp-a2a2 --repo alpha/docs --format mermaid --json
+  run wim graph show alp-a2a2 --store alpha/docs --format mermaid --json
   [ "$status" -eq 64 ]
 }
 
@@ -182,29 +182,29 @@ derived() { jf "$1" '[sort_by(.id)[] | "\(.id):\(.blocked):\(.blocked_by_ids | j
   [ "$status" -eq 1 ]
   [ "$(jf "$output" '[.[] | select(.rule == "cycle") | .file + ":" + .status + ":" + .detail] | join("|")')" = \
     "items/alp-a1a1-one.md:fail:blocked_by_ids: a cycle: alp-a1a1 → alp-a3a3 → alp-a2a2 → alp-a1a1 (each blocked by the next): no order can finish it" ]
-  run wim graph show --repo alpha/docs --json
+  run wim graph show --store alpha/docs --json
   [ "$(jf "$output" '[.[] | select(.cycle) | .id] | sort | join(" ")')" = "alp-a1a1 alp-a2a2 alp-a3a3" ]
 }
 
 @test "set blocked_by_ids: another store's item; a cycle refused; new item --blocked-by the same" {
   machine
   d=spaces/alpha/docs
-  run wim update alp-a5a5 blocked_by_ids=alp-a3a3 --repo alpha/docs
+  run wim update alp-a5a5 blocked_by_ids=alp-a3a3 --store alpha/docs
   [ "$status" -eq 0 ]
   grep -qx 'blocked_by_ids: \[alp-a3a3\]' "$d/items/alp-a5a5-five.md"
-  run wim update alp-a1a1 blocked_by_ids=alp-a3a3 --repo alpha/docs --no-commit
+  run wim update alp-a1a1 blocked_by_ids=alp-a3a3 --store alpha/docs --no-commit
   [ "$status" -eq 1 ]
   [[ "$output" == *"blocked_by_ids: a cycle: alp-a1a1 blocked by alp-a3a3 → alp-a2a2 → alp-a1a1"* ]]
-  run wim update alp-a5a5 blocked_by_ids=alp-a5a5 --repo alpha/docs --no-commit
+  run wim update alp-a5a5 blocked_by_ids=alp-a5a5 --store alpha/docs --no-commit
   [ "$status" -eq 1 ]
-  run wim update alp-a5a5 blocked_by_ids=bet-b1b1,bbbbbbbbb1:bet-b2b2 --repo alpha/docs --no-commit
+  run wim update alp-a5a5 blocked_by_ids=bet-b1b1,bbbbbbbbb1:bet-b2b2 --store alpha/docs --no-commit
   [ "$status" -eq 0 ]
   grep -qx 'blocked_by_ids: \[bet-b1b1, bbbbbbbbb1:bet-b2b2\]' "$d/items/alp-a5a5-five.md"
-  run wim update alp-a5a5 blocked_by_ids=bet-zzzz --repo alpha/docs --no-commit
+  run wim update alp-a5a5 blocked_by_ids=bet-zzzz --store alpha/docs --no-commit
   [ "$status" -eq 1 ]
-  run wim update alp-a5a5 blocked_by_ids=zzzzzzzzz9:zzz-q1q1 --repo alpha/docs --no-commit
+  run wim update alp-a5a5 blocked_by_ids=zzzzzzzzz9:zzz-q1q1 --store alpha/docs --no-commit
   [ "$status" -eq 1 ]
-  run wim create --repo alpha/docs --blocked-by bet-b1b1 --json 'Waits on beta'
+  run wim create --store alpha/docs --blocked-by bet-b1b1 --json 'Waits on beta'
   [ "$status" -eq 0 ]
   grep -qx 'blocked_by_ids: \[bet-b1b1\]' "$(jf "$output" .result.path)"
 }
@@ -212,15 +212,15 @@ derived() { jf "$1" '[sort_by(.id)[] | "\(.id):\(.blocked):\(.blocked_by_ids | j
 @test "search: one quoted phrase of several words that finds nothing says so" {
   store gamma gmm ccccccccc1 items/gmm-g1g1-a-thing.md '---\ntype: item\nid: gmm-g1g1\ntitle: Kit backlog gears\nkind: idea\nstate: draft\n---\n\n# Kit backlog gears\n'
   rm -f .cache/anfs/tools/dsm/projects.tsv .cache/anfs/tools/dsm/stores.tsv
-  run --separate-stderr dsm search --repo gamma/docs --here 'gears backlog kit'
+  run --separate-stderr dsm search --store gamma/docs --here 'gears backlog kit'
   [ "$status" -eq 0 ]
   [ -z "$output" ]
   [[ "$stderr" == *'nothing has "gears backlog kit" as one phrase'*"dsm search gears backlog kit"* ]]
-  run --separate-stderr dsm search --repo gamma/docs --here '"gears backlog kit"'
+  run --separate-stderr dsm search --store gamma/docs --here '"gears backlog kit"'
   [[ "$stderr" == *'nothing has "gears backlog kit" as one phrase'*"dsm search gears backlog kit)"* ]]
-  run --separate-stderr dsm search --repo gamma/docs --here gears backlog kit
+  run --separate-stderr dsm search --store gamma/docs --here gears backlog kit
   [[ "$output" == *gmm-g1g1* ]] && [ -z "$stderr" ]
   # one word, nothing found: no note
-  run --separate-stderr dsm search --repo gamma/docs --here nothingatall
+  run --separate-stderr dsm search --store gamma/docs --here nothingatall
   [ -z "$stderr" ]
 }

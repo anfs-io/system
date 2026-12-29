@@ -351,29 +351,38 @@ STUB
   chmod +x "$BATS_TEST_TMPDIR/bin/wsm"
 }
 
-@test "--repo, --space: list, show, units, validate and store read a source wsm names, from anywhere (the ui's anfs rpc runs in ~)" {
+@test "--store, --space: list, show, units, validate and store read a source wsm names, from anywhere (the ui's anfs rpc runs in ~)" {
   stub_wsm
   repo code
   cd "$HOME"
-  run wim ls --repo acme/docs
+  run wim ls --store acme/docs
   [ "${#lines[@]}" -eq 3 ]
   run wim ls --space acme
   [ "${#lines[@]}" -eq 3 ]
-  run wim show acme-k3q7 --repo acme/docs --json
+  run wim show acme-k3q7 --store acme/docs --json
   [ "$(jf "$output" .id)" = acme-k3q7 ]
   run wim unit ls --space acme
   [[ "${lines[0]}" == alpha* ]]
-  run wim validate --repo acme/docs
+  run wim validate --store acme/docs
   [ "$status" -eq 0 ]
-  run dsm store show --repo acme/docs --json
+  run dsm store show acme/docs --json
+  [ "$(jf "$output" .store)" = acme ]
+  # any of its names: its label, its store id
+  id=$(jf "$output" .id)
+  [ -n "$id" ]
+  run wim ls --store acme
+  [ "${#lines[@]}" -eq 3 ]
+  run wim ls --store "$id"
+  [ "${#lines[@]}" -eq 3 ]
+  run dsm store show "$id" --json
   [ "$(jf "$output" .store)" = acme ]
   run dsm store ls --space acme
   [[ "$output" == acme* && "${#lines[@]}" -eq 1 ]]
   # none, not cloned, several, both, a directory too
-  run wim ls --repo acme/nope
+  run wim ls --store acme/nope
   [ "$status" -eq 1 ]
-  [[ "$output" == *"acme/nope: no such wsm repository"* ]]
-  run wim ls --repo acme/gone
+  [[ "$output" == *"acme/nope: no such store"* ]]
+  run wim ls --store acme/gone
   [ "$status" -eq 1 ]
   [[ "$output" == *"not cloned here"* ]]
   mkdir -p more/items
@@ -382,10 +391,13 @@ STUB
   [[ "$output" == *"two/docs, two/more"* ]]
   run wim ls --space nope
   [ "$status" -eq 1 ]
-  run wim ls --repo acme/docs --space acme
+  run wim ls --store acme/docs --space acme
   [ "$status" -eq 64 ]
-  run wim ls docs --repo acme/docs
+  run wim ls docs --store acme/docs
   [ "$status" -eq 64 ]
-  run dsm store show acme --repo acme/docs
+  run dsm store show acme --space acme
+  [ "$status" -eq 64 ]
+  # --repo is gone
+  run wim ls --repo acme/docs
   [ "$status" -eq 64 ]
 }

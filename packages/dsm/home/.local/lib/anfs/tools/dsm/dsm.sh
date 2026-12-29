@@ -12,9 +12,9 @@
 #   _store_chain <i>        the stores a reader in store <i> sees, nearest first, into CHAIN
 #   _locate <path>          where a path is: L_PATH, L_DIR, L_COMMON, L_TOP, L_BRANCH, L_DEFAULT
 #   _project_of_repo        the store whose repos hold L_COMMON; _project_of_dir <dir>; _project_here
-#   _project_index <label>  a store by its label; _store_named <word> by its label or a space;
+#   _project_index <label>  a store by its label; _store_named <word> by any of its names or a space;
 #                           _project_of_source <dir> by its clone
-#   _wsm_source             the store --repo or --space names
+#   _wsm_source             the store --store (any of its names) or --space names
 #   _cache_fresh, _cache_open   a cache of found things
 #   _format_lib, _index_lib, _write_lib, _qa_lib, _notice_lib   the format's libraries, once
 #   _frontmatter, _read_docs, _val   front matter, read by awk
@@ -262,9 +262,10 @@ _notice_lib() {
   declare -F _nt_cmd_list >/dev/null || source "$ANFS_DSM_LIB_HOME/format/notice.sh"
 }
 
-# --- A source named by wsm (--repo, --space) ----------------------------------------------
+# --- A source named by --store or --space ----------------------------------------------------
 
-# The docs store --repo (a wsm repository id: anfs-dev/docs, as `wsm repo list` prints it) or
+# The docs store --store (any of its names: its store id, .anfs/id, j5ftceiysh; its wsm
+# repository id, anfs-dev/docs as `wsm repo list` prints it; its label, dsm store list's STORE) or
 # --space (a wsm space id: the store it reads, its own or the nearest up the tree; else, when
 # exactly one of its repositories is a store in the format (FORMAT.md), that one) names, into REPLY (its
 # directory, as wsm says it). 1 when neither is given; a failure when it names none (1), or a space
@@ -272,10 +273,10 @@ _notice_lib() {
 # (anfs-4gg9e: wsm repo list is 0.6 s of every ui read); else wsm's lists (_pj_lists: wsm repo
 # list, wsm ls --json's sources), never by guessing paths
 _wsm_source() {
-  local repo="${CLI_OPT[repo]:-}" space="${CLI_OPT[space]:-}" out d id i k
+  local store="${CLI_OPT[store]:-}" space="${CLI_OPT[space]:-}" out d id i k
   local -a cands=()
-  [[ -n "$repo$space" ]] || return 1
-  [[ -z "$repo" || -z "$space" ]] || cli_usage_err "give --repo or --space, not both"
+  [[ -n "$store$space" ]] || return 1
+  [[ -z "$store" || -z "$space" ]] || cli_usage_err "give --store or --space, not both"
   # a space as every tool takes one (scope.sh's anfs_active_space): a path, a space id, a bare name
   # from the directory; one it cannot resolve is taken as written (wsm's lists say)
   if [[ -n "$space" ]]; then
@@ -283,10 +284,17 @@ _wsm_source() {
     if anfs_active_space --space "$space" --quiet; then space="$_ANFS_ACTIVE_SPACE"; fi
   fi
   _stores_load
-  for i in "${!P_NAME[@]}"; do
-    [[ "${P_STATUS[$i]}" == ok && -d "${P_SPATH[$i]}" ]] || continue
-    if [[ -n "$repo" && "${P_SID[$i]}" == "$repo" ]]; then REPLY="${P_SPATH[$i]}"; return 0; fi
-  done
+  if [[ -n "$store" ]]; then
+    # its ids first (the store's, its repository's: refs.sh's REF_BYID), then its label
+    for i in "${!P_NAME[@]}"; do
+      [[ "${P_STATUS[$i]}" == ok && -d "${P_SPATH[$i]}" ]] || continue
+      if [[ "${P_STORE[$i]}" == "$store" || "${P_SID[$i]}" == "$store" ]]; then REPLY="${P_SPATH[$i]}"; return 0; fi
+    done
+    for i in "${!P_NAME[@]}"; do
+      [[ "${P_STATUS[$i]}" == ok && -d "${P_SPATH[$i]}" ]] || continue
+      if [[ "${P_NAME[$i]}" == "$store" ]]; then REPLY="${P_SPATH[$i]}"; return 0; fi
+    done
+  fi
   if [[ -n "$space" ]]; then
     for k in "${!P_SPNAME[@]}"; do
       [[ "${P_SPNAME[$k]}" == "$space" ]] || continue
@@ -299,14 +307,15 @@ _wsm_source() {
   anfs_require wsm "ppm install anfs/wsm"
   anfs_require jq "ppm install anfs/core"
   # wsm's repositories and the sources the spaces work on (stores.sh's lists: wsm repo list and
-  # wsm ls --json's sources, anfs-pdmzq)
+  # wsm ls --json's sources, anfs-pdmzq): a store by its repository id the finder has not found
   _project_lib
   _pj_lists
-  if [[ -n "$repo" ]]; then
-    [[ -n "${PJ_KNOWN[$repo]:-}" || -z "${PJ_BYNAME[$repo]:-}" ]] || repo="${PJ_BYNAME[$repo]}"
-    [[ "${PJ_KNOWN[$repo]:-}" == wsm ]] || anfs_fail_next 1 "wsm repo list" "$repo: no such wsm repository"
-    d="${PJ_DIR[$repo]:-}"
-    [[ -n "$d" && -d "$d" ]] || anfs_fail_next 1 "wsm repo install" "$repo: not cloned here"
+  if [[ -n "$store" ]]; then
+    [[ -n "${PJ_KNOWN[$store]:-}" || -z "${PJ_BYNAME[$store]:-}" ]] || store="${PJ_BYNAME[$store]}"
+    [[ "${PJ_KNOWN[$store]:-}" == wsm ]] ||
+      anfs_fail_next 1 "dsm store list" "$store: no such store (--store takes its id, its wsm repository id or its label)"
+    d="${PJ_DIR[$store]:-}"
+    [[ -n "$d" && -d "$d" ]] || anfs_fail_next 1 "wsm repo install" "$store: not cloned here"
     REPLY="$d"
     return 0
   fi
@@ -322,7 +331,7 @@ _wsm_source() {
     1) REPLY="${cands[0]#*$'\t'}" ;;
     *) local names=""
        for d in "${cands[@]}"; do names+="${names:+, }${d%%$'\t'*}"; done
-       anfs_fail 2 "space $space has ${#cands[@]} document stores ($names): name one with --repo" ;;
+       anfs_fail 2 "space $space has ${#cands[@]} document stores ($names): name one with --store" ;;
   esac
 }
 
@@ -537,9 +546,16 @@ _project_index() {
   return 1
 }
 
-# A store by its name (its label, dsm store list's STORE) or by a space (the store it reads: its
-# own, else the nearest up the tree), into REPLY (its index); 1 when neither
+# A store by any of its names (its store id, its wsm repository id, its label: dsm store list's
+# STORE) or by a space (the store it reads: its own, else the nearest up the tree), into REPLY
+# (its index); 1 when neither
 _store_named() {
+  local i
+  _stores_load
+  for i in "${!P_NAME[@]}"; do
+    [[ "${P_STATUS[$i]}" == ok ]] || continue
+    if [[ "${P_STORE[$i]}" == "$1" || "${P_SID[$i]}" == "$1" ]]; then REPLY="$i"; return 0; fi
+  done
   _project_index "$1" && return 0
   _store_of_space "$1" && return 0
   # a space as every tool names one (a space id, a bare name from the directory), then a record id
