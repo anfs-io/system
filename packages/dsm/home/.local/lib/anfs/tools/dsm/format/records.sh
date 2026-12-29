@@ -3,18 +3,18 @@
 # dsm's store layer for the record types it keeps (anfs-rp3dk): every record kind of the kinds
 # register whose store: is dsm (core's lib/anfs/kinds.sh: anfs_kinds_stored dsm), read and written
 # from its declaration alone. dsm names no type's path or field here: where a record is (files:,
-# place:), how it gets its id (id:), its aliases (alias:) and its links (links:) are the
+# place:), how it gets its id (id:), its name (alias:) and its links (links:) are the
 # declaration's; its fields are its tool's, handed to dsm record create and update. Sourced by
 # format.sh.
 #
 #   _rec_types              the types, once: REC_TYPES, REC_NOUN[t], REC_DIR[t] (where its records
 #                           are), REC_GLOB[t] (their file names), REC_PLACE[t], REC_IDRULE[t],
-#                           REC_AFIELDS[t] (the fields holding its names, the first written),
+#                           REC_AFIELDS[t] (the field holding its name: the first of the rule's),
 #                           REC_ARULE[t] (its alias: as JSON; _REC_JQ_HOLDS reads it), REC_AHOLD_SQL[t]
-#                           (whether a record holds its word, over records.fields), REC_ALATEST[t],
+#                           (whether a record holds its word, over records.front_matter), REC_ALATEST[t],
 #                           REC_LINKS[t]
 #   _rec_type_of <path>     the type a path of the store is a record of, into REPLY; 1 none
-#   _rec_find <ref> [type]  a record by id, alias or path, from the index: RF_TYPE RF_ID RF_PATH
+#   _rec_find <ref> [type]  a record by id, name or path, from the index: RF_TYPE RF_ID RF_PATH
 #                           (relative) RF_TITLE RF_BLOB; 1 none
 #   _rec_cmd_list, _rec_cmd_create, _rec_cmd_update, _rec_cmd_commit, _rec_cmd_branches
 
@@ -66,7 +66,7 @@ _rec_types() {
     [[ "$json" == "{"* ]] || json='{}'
     REC_ARULE[$t]="$json"
     a=$(jq -r '
-      def sql: to_entries | map("COALESCE(CAST(json_extract(fields, \(("$." + .key) | tojson)) AS TEXT), \u0027\u0027) IN (\(.value | map(tostring | "\u0027" + gsub("\u0027"; "\u0027\u0027") + "\u0027") | join(", ")))") | join(" AND ");
+      def sql: to_entries | map("COALESCE(CAST(json_extract(front_matter, \(("$." + .key) | tojson)) AS TEXT), \u0027\u0027) IN (\(.value | map(tostring | "\u0027" + gsub("\u0027"; "\u0027\u0027") + "\u0027") | join(", ")))") | join(" AND ");
       [((.fields // []) | join(" ")), (.latest // ""),
        (if .while then (.while | sql) elif .unless then "NOT (" + (.unless | sql) + ")" else "1" end)] | join("\u001f")' <<< "$json" 2>/dev/null) || a=""
     local f latest sql
@@ -142,7 +142,7 @@ END { flush() }
 '
 
 # The records <path>... (relative, each of a type: _rec_type_of) into the index's script: their
-# front matter whole as JSON (fields), their aliases (the type's alias fields, in order, each once),
+# front matter whole as JSON (front_matter), their name (the first of the type's alias fields: one word),
 # id (the front matter's, else its name's), title (the front matter's, else its first # heading),
 # what their bodies say (markers, tasks), their bodies (FTS5), and their link fields' entries
 # (record_links)
@@ -164,20 +164,19 @@ _idx_records_script() {
     spec=$(jq -c --arg t "$ty" --arg a "${REC_AFIELDS[$ty]}" --arg l "${REC_LINKS[$ty]}" \
       '. + {($t): {a: ($a | split(" ") | map(select(. != ""))), l: ($l | split(" ") | map(select(. != "")))}}' <<< "$spec")
   done
-  # the front matter as JSON: F <path> <fields> <aliases> <aliases JSON>; L <path> <field> <k> <id>
+  # the front matter as JSON: F <path> <front matter> <name>; L <path> <field> <position> <id>
   if ! _frontmatter "${abs[@]}" | jq -Rrn --arg us "$US" --arg rs "$RS" --arg gs "$GS" --arg src "$FMT_SRC/" \
       --argjson spec "$spec" --rawfile ins "$IDX_TMP/rec_in" '
     def val($k; $v): if $k == "n" then null elif $k == "l" then ($v | if . == "" then [] else split($rs) end | map(gsub($gs; "\n")))
       else ($v | gsub($gs; "\n")) end;
     def words: if . == null then [] elif type == "array" then map(tostring) else [tostring | gsub("^\\s+|\\s+$"; "")] | map(select(. != "")) end;
-    def once: reduce .[] as $x ([]; if any(.[]; . == $x) then . else . + [$x] end);
     (reduce (inputs | split($us)) as $r ({};
       if ($r[1] // "") == "" then (if ($r[2] // "") == "doc" and .[$r[0]] == null then .[$r[0]] = {} else . end)
       else .[$r[0]][$r[1]] = val($r[2] // ""; $r[3] // "") end)) as $m
     | $ins | split("\n")[] | select(. != "") | split($us) | .[0] as $rel | .[1] as $t
     | ($m[$src + $rel] // {}) as $fm | ($spec[$t] // {a: [], l: []}) as $s
-    | ([$s.a[] as $a | $fm[$a] | words[]] | once) as $al
-    | (["F", $rel, ($fm | tojson), ($al | join(" ")), ($al | tojson)] | join($us)),
+    | ([$s.a[0:1][] as $a | $fm[$a] | words[]][0] // "") as $nm
+    | (["F", $rel, ($fm | tojson), $nm] | join($us)),
       ($s.l[] as $l | ($fm[$l] | words) | to_entries[] | ["L", $rel, $l, (.key | tostring), .value] | join($us))
   ' > "$IDX_TMP/rec_fm"; then
     anfs_warn "dsm index: the records' front matter could not be read"
@@ -191,26 +190,24 @@ _idx_records_script() {
   fi
   _idx_bodies "${abs[@]}" > "$IDX_TMP/rec_texts"
   {
-    printf 'CREATE TEMP TABLE rc_in(path, type, sid, blob, "commit");\nCREATE TEMP TABLE rc_f(path, fields, aliases, aliases_json);\n'
-    printf 'CREATE TEMP TABLE rc_l(path, field, k, target);\nCREATE TEMP TABLE rc_x(file, markers, tasks_done, tasks_total);\n'
+    printf 'CREATE TEMP TABLE rc_in(path, type, sid, blob_sha, commit_sha);\nCREATE TEMP TABLE rc_f(path, front_matter, name);\n'
+    printf 'CREATE TEMP TABLE rc_l(path, field, position, target_id);\nCREATE TEMP TABLE rc_x(file, markers, done_tasks_count, tasks_count);\n'
     printf 'CREATE TEMP TABLE rc_t(file, heading, body);\n'
     printf ".import --ascii '%s' rc_in\n.import --ascii '%s' rc_f\n.import --ascii '%s' rc_l\n.import --ascii '%s' rc_x\n" \
       "$IDX_TMP/rec_in" "$IDX_TMP/rec_f" "$IDX_TMP/rec_l" "$IDX_TMP/rec_facts"
   } | _idx_ascii_rs $'\n'
   printf ".import --ascii '%s' rc_t\n" "$IDX_TMP/rec_texts" | _idx_ascii_rs "$RS"
   _idx_q "$FMT_SRC/"
-  # a front matter id that is no string (a number) is its text; the word: the first alias of
-  # letters a-z only
-  printf "INSERT OR REPLACE INTO records(path, type, id, title, word, aliases, aliases_json, fields, markers, tasks_done, tasks_total, body, ids, blob, \"commit\")
-  SELECT i.path, i.type, COALESCE(NULLIF(CAST(json_extract(f.fields, '\$.id') AS TEXT), ''), i.sid),
-    COALESCE(NULLIF(replace(CAST(json_extract(f.fields, '\$.title') AS TEXT), char(10), ' '), ''), NULLIF(t.heading, '')),
-    (SELECT e.value FROM json_each(COALESCE(f.aliases_json, '[]')) e WHERE e.value NOT GLOB '*[^a-z]*' AND e.value <> '' ORDER BY e.key LIMIT 1),
-    NULLIF(f.aliases, ''), COALESCE(f.aliases_json, '[]'), COALESCE(f.fields, '{}'), COALESCE(x.markers, '{}'),
-    CAST(NULLIF(x.tasks_done, '') AS INTEGER), CAST(NULLIF(x.tasks_total, '') AS INTEGER), t.body,
-    trim(COALESCE(NULLIF(CAST(json_extract(f.fields, '\$.id') AS TEXT), ''), i.sid) || char(32) || COALESCE(f.aliases, '')),
-    i.blob, NULLIF(i.\"commit\", '')
+  # a front matter id that is no string (a number) is its text; its name as written (one word)
+  printf "INSERT OR REPLACE INTO records(path, type, id, title, name, front_matter, markers, done_tasks_count, tasks_count, body, names, blob_sha, commit_sha)
+  SELECT i.path, i.type, COALESCE(NULLIF(CAST(json_extract(f.front_matter, '\$.id') AS TEXT), ''), i.sid),
+    COALESCE(NULLIF(replace(CAST(json_extract(f.front_matter, '\$.title') AS TEXT), char(10), ' '), ''), NULLIF(t.heading, '')),
+    NULLIF(f.name, ''), COALESCE(f.front_matter, '{}'), COALESCE(x.markers, '{}'),
+    CAST(NULLIF(x.done_tasks_count, '') AS INTEGER), CAST(NULLIF(x.tasks_count, '') AS INTEGER), t.body,
+    trim(COALESCE(NULLIF(CAST(json_extract(f.front_matter, '\$.id') AS TEXT), ''), i.sid) || char(32) || COALESCE(f.name, '')),
+    i.blob_sha, NULLIF(i.commit_sha, '')
   FROM rc_in i LEFT JOIN rc_f f ON f.path = i.path LEFT JOIN rc_x x ON x.file = %s || i.path LEFT JOIN rc_t t ON t.file = %s || i.path;\n" "$REPLY" "$REPLY"
-  printf 'INSERT INTO record_links(path, field, k, target) SELECT path, field, CAST(k AS INTEGER), target FROM rc_l;\n'
+  printf 'INSERT INTO record_links(path, field, position, target_id) SELECT path, field, CAST(position AS INTEGER), target_id FROM rc_l;\n'
   printf 'DROP TABLE rc_in; DROP TABLE rc_f; DROP TABLE rc_l; DROP TABLE rc_x; DROP TABLE rc_t;\n'
 }
 
@@ -242,7 +239,7 @@ _rec_find() {
   local latest="CASE type"
   for t in "${REC_TYPES[@]}"; do
     [[ -n "${REC_ALATEST[$t]}" ]] || continue
-    _idx_q "$t"; latest+=" WHEN $REPLY THEN CAST(json_extract(fields, '\$.${REC_ALATEST[$t]}') AS TEXT)"
+    _idx_q "$t"; latest+=" WHEN $REPLY THEN CAST(json_extract(front_matter, '\$.${REC_ALATEST[$t]}') AS TEXT)"
   done
   latest+=" ELSE '' END"
   local q
@@ -263,21 +260,21 @@ _rec_find() {
   _idx_q "$att"; qa="$REPLY"
   _idx_q "$ad"; qd="$REPLY"
   # an id first, then a path (an attachment's: the record whose id its name starts with, in its
-  # directory), then an alias (the holder, else the latest), then <id>#<anchor>'s id or alias
+  # directory), then a name (the holder, else the latest), then <id>#<anchor>'s id or name
   row=$(_idx_sql -noheader -list -separator "$US" -nullvalue '' "
-    WITH r AS (SELECT path, type, id, title, blob, ($hold) AS holds, ($latest) AS latest, aliases_json FROM records WHERE $tsel)
-    SELECT type, id, path, title, blob, holds FROM (
+    WITH r AS (SELECT path, type, id, title, blob_sha, ($hold) AS holds, ($latest) AS latest, name FROM records WHERE $tsel)
+    SELECT type, id, path, title, blob_sha, holds FROM (
       SELECT 1 AS o, r.*, '' AS k FROM r WHERE id = $q
       UNION ALL SELECT 2, r.*, '' FROM r WHERE $qr <> '' AND path = $qr
       UNION ALL SELECT 3, r.*, '' FROM r WHERE $qa <> '' AND id = $qa AND path GLOB $qd || '/*'
-      UNION ALL SELECT 4, r.*, '' FROM r, json_each(r.aliases_json) e WHERE e.value = $q
+      UNION ALL SELECT 4, r.*, '' FROM r WHERE r.name = $q
       UNION ALL SELECT 5, r.*, '' FROM r WHERE $qb <> $q AND id = $qb
-      UNION ALL SELECT 6, r.*, '' FROM r, json_each(r.aliases_json) e WHERE $qb <> $q AND e.value = $qb
+      UNION ALL SELECT 6, r.*, '' FROM r WHERE $qb <> $q AND r.name = $qb
     ) ORDER BY o, holds DESC, latest DESC, path DESC LIMIT 1;" 2>/dev/null) || return 1
   [[ -n "$row" ]] || return 1
   IFS="$US" read -r RF_TYPE RF_ID RF_PATH RF_TITLE RF_BLOB RF_HOLDS <<< "$row"
   [[ "$RF_HOLDS" == 1 ]] && RF_HOLDS=true || RF_HOLDS=false
-  # an alias no record holds now: the latest one's, said
+  # a name no record holds now: the latest one's, said
   if [[ "$ref" != "$RF_ID" && "$RF_HOLDS" == false && "$ref" != */* && "$ref" != "${FMT_ALIAS_SAID:-}" ]] &&
      [[ "${ref%%#*}" != "$RF_ID" ]]; then
     FMT_ALIAS_SAID="$ref"
@@ -296,7 +293,7 @@ _rec_alias_taken() {
   _idx_q "$t"
   REPLY=$(_idx_sql -noheader -list "
     SELECT id FROM records WHERE id = $q AND id <> $qi
-    UNION ALL SELECT r.id FROM records r, json_each(r.aliases_json) e WHERE r.type = $REPLY AND e.value = $q AND r.id <> $qi AND (${REC_AHOLD_SQL[$t]})
+    UNION ALL SELECT r.id FROM records r WHERE r.type = $REPLY AND r.name = $q AND r.id <> $qi AND (${REC_AHOLD_SQL[$t]})
     LIMIT 1;" 2>/dev/null) || REPLY=""
   [[ -n "$REPLY" ]]
 }
@@ -323,7 +320,7 @@ _rec_new_alias() {
     [[ "$taken" != *" $w "* ]] || continue
     _rec_alias_taken "$w" "$t" || { REPLY="$w"; return 0; }
   done
-  anfs_fail 1 "no free alias: each of the $n words is held"
+  anfs_fail 1 "no free name: each of the $n words is held"
 }
 
 # --- Writing a record's text --------------------------------------------------------------------
@@ -368,17 +365,13 @@ _rec_fm_set() {
   FL_END=$(( FL_END + 1 ))
 }
 
-# The aliases of a record's front matter (REC_FM) under its type's alias fields, in order, each
-# once, into REPLY (space-separated)
+# The name of a record's front matter (REC_FM): its type's name field's value (one word; a list's
+# first), into REPLY ("" none)
 _rec_fm_aliases() {
-  local t="$1" f out="" a
-  for f in ${REC_AFIELDS[$t]}; do
-    while IFS= read -r a; do
-      [[ -n "$a" ]] || continue
-      _fmt_in "$a" "$out" || out+="${out:+ }$a"
-    done < <(jq -r --arg f "$f" '.[$f] | if . == null then empty elif type == "array" then .[] | tostring else tostring end' <<< "$REC_FM")
-  done
-  REPLY="$out"
+  local t="$1" f="${REC_AFIELDS[$1]%% *}"
+  REPLY=""
+  [[ -n "$f" ]] || return 0
+  REPLY=$(jq -r --arg f "$f" '.[$f] | if . == null then empty elif type == "array" then (.[0] // empty) | tostring else tostring end' <<< "$REC_FM")
 }
 
 # Whether the front matter REC_FM holds its record's word under type <type>'s rule
@@ -386,39 +379,31 @@ _rec_fm_holds() {
   [[ "$(jq -r --argjson r "${REC_ARULE[$1]}" "$_REC_JQ_HOLDS"' holds($r; .)' <<< "$REC_FM" 2>/dev/null)" == true ]]
 }
 
-# The aliases of a record being written (REC_FM; FL its lines) made right by its type's rule
+# The name of a record being written (REC_FM; FL its lines) made right by its type's rule
 # (FORMAT.md 2.4): a word another record holds is refused (73) when <given> names it, else it is
-# given up for a new one; a record that holds a word and has none is given one (the first of its
-# first alias field). REC_WORD: the word it is said by ("" none)
+# given up for a new one; a record that holds a word and has none is given one, in its name field.
+# REC_WORD: the word it is said by ("" none)
 _rec_aliases_fix() {
-  local t="$1" id="$2" given="${3:-}" al a w="" first="${REC_AFIELDS[$t]%% *}" out="" changed=false
+  local t="$1" id="$2" given="${3:-}" a w="" first="${REC_AFIELDS[$1]%% *}" changed=false
   REC_WORD=""
   [[ -n "$first" ]] || return 0
-  _rec_fm_aliases "$t"; al="$REPLY"
+  _rec_fm_aliases "$t"; a="$REPLY"
   if _rec_fm_holds "$t"; then
-    for a in $al; do
-      if _rec_alias_taken "$a" "$t" "$id"; then
-        if _fmt_in "$a" "$given"; then anfs_fail_next "$EX_EXISTS" "dsm show $a" "alias $a: $REPLY has it already"; fi
-        # a word held by another now (a record made active again): given up for a new one
-        [[ ! "$a" =~ ^[a-z]+$ ]] || { changed=true; continue; }
-      fi
-      out+="${out:+ }$a"
-    done
-    for a in $out; do [[ ! "$a" =~ ^[a-z]+$ ]] || { w="$a"; break; }; done
-    if [[ -z "$w" ]]; then _rec_new_alias "$t"; w="$REPLY"; out="$w${out:+ $out}"; changed=true; fi
-  else
-    for a in $al; do
-      ! _idx_sql -noheader -list "SELECT 1 FROM records WHERE id = '${a//\'/\'\'}' AND id <> '${id//\'/\'\'}' LIMIT 1;" 2>/dev/null | grep -q 1 ||
-        anfs_fail_next "$EX_EXISTS" "dsm show $a" "alias $a: a record's id"
-      out+="${out:+ }$a"
-    done
-    for a in $out; do [[ ! "$a" =~ ^[a-z]+$ ]] || { w="$a"; break; }; done
+    if [[ -n "$a" ]] && _rec_alias_taken "$a" "$t" "$id"; then
+      [[ "$a" != "$given" ]] || anfs_fail_next "$EX_EXISTS" "dsm show $a" "name $a: $REPLY has it already"
+      # a word held by another now (a record made active again): given up for a new one
+      a="" changed=true
+    fi
+    if [[ -z "$a" ]]; then _rec_new_alias "$t"; a="$REPLY" changed=true; fi
+    w="$a"
+  elif [[ -n "$a" ]]; then
+    ! _idx_sql -noheader -list "SELECT 1 FROM records WHERE id = '${a//\'/\'\'}' AND id <> '${id//\'/\'\'}' LIMIT 1;" 2>/dev/null | grep -q 1 ||
+      anfs_fail_next "$EX_EXISTS" "dsm show $a" "name $a: a record's id"
+    w="$a"
   fi
   REC_WORD="$w"
   $changed || return 0
-  # shellcheck disable=SC2086 # a list of words
-  _fmt_alias_flow $out
-  _rec_fm_set "$first" "$REPLY"
+  _rec_fm_set "$first" "$w"
 }
 
 # --- dsm record create ----------------------------------------------------------------------------
@@ -426,9 +411,9 @@ _rec_aliases_fix() {
 # dsm record create --type <t> --from <file> [--slug s] [--name n] [--commit -m --items ids]: a new
 # record of a type dsm keeps, its text whole (front matter and body: its tool's) placed by the
 # type's place:, its id given by its id: rule (the store's prefix and a hash; or --name, else its
-# front matter's id), its alias by its alias: rule, generated: written for an agent. Its front
-# matter must be YAML; type: names the type's noun. 73 when its file is there, or a given alias is
-# held. --json: {id, type, alias, path, url, commit}
+# front matter's id), its name by its alias: rule, generated: written for an agent. Its front
+# matter must be YAML; type: names the type's noun. 73 when its file is there, or a given name is
+# held. --json: {id, type, name, path, url, commit}
 _rec_cmd_create() {
   local t="${CLI_OPT[type]:-}" from="${CLI_OPT[from]:-}" text id slug name file rel dir given commit=false
   [[ -n "$t" ]] || cli_usage_err "--type: the record's type (dsm record list --type)"
@@ -471,7 +456,7 @@ _rec_cmd_create() {
   rel="${REC_PLACE[$t]//\{id\}/$id}" rel="${rel//\{slug\}/$slug}" rel="${rel//\{name\}/$id}"
   file="$FMT_SRC/$rel"
   [[ ! -e "$file" ]] || anfs_fail_next "$EX_EXISTS" "dsm show $rel" "$(anfs_display "$file") exists"
-  # the text with its id, its aliases, and generated:
+  # the text with its id, its name, and generated:
   local tmp
   _dsm_tmp record; tmp="$REPLY"
   printf '%s\n' "$text" > "$tmp"
@@ -494,7 +479,7 @@ _rec_cmd_create() {
   fi
   _rec_url "$t" "$id"
   if anfs_json_on; then
-    anfs_result id "$id" type "$t" alias "$REC_WORD" path "$file" url "$REPLY" commit "$sha"
+    anfs_result id "$id" type "$t" name "$REC_WORD" path "$file" url "$REPLY" commit "$sha"
     return 0
   fi
   printf '%s\n' "$(anfs_display "$file")"
@@ -556,9 +541,9 @@ _rec_commit_paths() {
 # record's front matter keys set (the value as YAML: done, "a: b", [a, b]) or taken out (key=),
 # its text replaced whole (--from: front matter and body, its id kept) or its body (--body-from:
 # below the front matter); --if: refused (75) when its file is no longer that blob (a read gone
-# stale). Its aliases made right by its type's rule (a word held by another given up for a new
+# stale). Its name made right by its type's rule (a word held by another given up for a new
 # one). Written, not committed: dsm record commit, or --commit (-m, --items). --json: {id, type,
-# path, alias, blob, commit, changed}
+# path, name, blob, commit, changed}
 _rec_cmd_update() {
   local ref="$1" a k v text="" body="" commit=false
   shift
@@ -579,7 +564,7 @@ _rec_cmd_update() {
   fi
   _fmt_source "${CLI_OPT[source]:-}" "$ref"
   _fmt_require_v2
-  _rec_find "$ref" || anfs_fail_next "$EX_NOTFOUND" "dsm list" "$ref: no record of $(anfs_display "$FMT_SRC") has that id, alias or path"
+  _rec_find "$ref" || anfs_fail_next "$EX_NOTFOUND" "dsm list" "$ref: no record of $(anfs_display "$FMT_SRC") has that id, name or path"
   local t="$RF_TYPE" id="$RF_ID" rel="$RF_PATH" old att=false
   # a path of an attachment of the record (<id>-<slug>.<part>.md, <unit>.features.md): its text
   # whole, --from, as its tool writes it (no front matter of dsm's)
@@ -647,7 +632,7 @@ _rec_write_text() {
   local blob
   blob=$(git -C "$FMT_SRC" hash-object -- "$rel" 2>/dev/null) || blob=""
   if anfs_json_on; then
-    anfs_result id "$id" type "$t" alias "$REC_WORD" path "$file" blob "$blob" commit "$sha" changed? "$changed"
+    anfs_result id "$id" type "$t" name "$REC_WORD" path "$file" blob "$blob" commit "$sha" changed? "$changed"
     return 0
   fi
   if $changed; then anfs_info "$id: written ($(anfs_display "$file"))"; else anfs_info "$id: unchanged"; fi
@@ -660,7 +645,7 @@ _rec_write_text() {
 _rec_cmd_commit() {
   local r ids="" rel
   local -a rels=()
-  [[ $# -gt 0 ]] || cli_usage_err "the records to commit: an id, alias or path each"
+  [[ $# -gt 0 ]] || cli_usage_err "the records to commit: an id, name or path each"
   [[ -n "${CLI_OPT[message]:-}" ]] || cli_usage_err "-m: the commit's subject"
   _fmt_source "${CLI_OPT[source]:-}" "$1"
   _fmt_require_v2
@@ -691,14 +676,14 @@ _rec_cmd_commit() {
 # --- dsm record list ------------------------------------------------------------------------------
 
 # The table of dsm record list (bin/dsm's --table): its columns in order
-REC_LIST_COLS="id type alias title aliases path url store fields markers tasks_done tasks_total links commit blob body git"
+REC_LIST_COLS="id type name title path url store fields markers done_tasks_count tasks_count links commit blob body git"
 
 # dsm record list [dir] [--type t,t] [--where key=v,v]... [--keys a,b] [--up] [--at rev]: the
-# records of the types dsm keeps, from the index (brought current), by path: RECORD TYPE ALIAS
+# records of the types dsm keeps, from the index (brought current), by path: RECORD TYPE NAME
 # TITLE. --type: only those types (a type or its noun); --where: only those whose front matter key
 # is one of the values (a list: holds one; key=: has none); --keys: only those keys in fields,
 # and body (its body), git (what git says of it: commits, the commits of the store's repos whose
-# Dsm-Item: names it, its id, an alias of it, or <id>#<anchor>, each {repo, sha, merged, subject,
+# Dsm-Item: names it, its id, its name, or <id>#<anchor>, each {repo, sha, merged, subject,
 # ref}; branches, the branches whose names name it, repo:branch). --up: the stores above too,
 # nearest first; --at: as the store's commit rev held them (no git)
 _rec_cmd_list() {
@@ -771,16 +756,16 @@ _rec_list_sql() {
     k="${line%%=*}" vs="${line#*=}"
     [[ "$k" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]] || cli_usage_err "--where $line: no front matter key"
     if [[ -z "$vs" ]]; then
-      w+=" AND COALESCE(CAST(json_extract(r.fields, '\$.\"$k\"') AS TEXT), '') IN ('', '[]')"
+      w+=" AND COALESCE(CAST(json_extract(r.front_matter, '\$.\"$k\"') AS TEXT), '') IN ('', '[]')"
       continue
     fi
     local in=""
     IFS=, read -ra vals <<< "$vs"
     for v in "${vals[@]}"; do _idx_q "$v"; in+="${in:+, }$REPLY"; done
-    w+=" AND EXISTS (SELECT 1 FROM json_each(r.fields, '\$.\"$k\"') e WHERE CAST(e.value AS TEXT) IN ($in))"
+    w+=" AND EXISTS (SELECT 1 FROM json_each(r.front_matter, '\$.\"$k\"') e WHERE CAST(e.value AS TEXT) IN ($in))"
   done <<< "${CLI_OPT[where]:-}"
   REC_SQL_WHERE="$w" REC_SQL_BODY=false REC_SQL_GIT=false REC_SQL_TEXT=false REC_SQL_FILES=false
-  REC_SQL_FIELDS="json(r.fields)"
+  REC_SQL_FIELDS="json(r.front_matter)"
   # body, git, text and files of every type asked, or (<type>:<key>) of that type's records alone:
   # REC_SQL_ON[key] the SQL condition on r.type, REC_SQL_ONT[key] the types (space-separated; "":
   # all)
@@ -813,7 +798,7 @@ _rec_list_sql() {
       for t in ${qual[$f]}; do _idx_q "$t"; in+="${in:+, }$REPLY"; done
       REC_SQL_ON[$f]="r.type IN ($in)"
     done
-    [[ -z "$fl" ]] || REC_SQL_FIELDS="(SELECT json_group_object(key, value) FROM json_each(r.fields) WHERE key IN ($fl))"
+    [[ -z "$fl" ]] || REC_SQL_FIELDS="(SELECT json_group_object(key, value) FROM json_each(r.front_matter) WHERE key IN ($fl))"
   fi
 }
 
@@ -828,13 +813,13 @@ _rec_list_query() {
   _idx_q "$store"; store="$REPLY"
   ! $REC_SQL_BODY || body="r.body"
   if $REC_SQL_GIT && [[ -z "${REC_AT_TMP:-}" ]]; then
-    git="json_object('commits', (SELECT json_group_array(json_object('repo', g.label, 'sha', g.short, 'merged', json(CASE g.merged WHEN 1 THEN 'true' ELSE 'false' END), 'subject', g.subject, 'ref', g.ref))
-        FROM (SELECT label, short, merged, subject, ref FROM rg WHERE rg.path = r.path ORDER BY ord, merged DESC, pos, k) g),
-      'branches', (SELECT json_group_array(word) FROM (SELECT rp.label || ':' || b.name AS word, min(rp.ord * 1000000 + br.ord) AS o
-        FROM branch_ids b JOIN branches br ON br.repo = b.repo AND br.name = b.name JOIN rp ON rp.path = b.repo
-        WHERE b.id = r.id GROUP BY word ORDER BY o)))"
+    git="json_object('commits', (SELECT json_group_array(json_object('repo', g.name, 'sha', g.short_sha, 'merged', json(CASE g.merged WHEN 1 THEN 'true' ELSE 'false' END), 'subject', g.subject, 'ref', g.record_id))
+        FROM (SELECT name, short_sha, merged, subject, record_id FROM rg WHERE rg.path = r.path ORDER BY repo_position, merged DESC, position, item_position) g),
+      'branches', (SELECT json_group_array(word) FROM (SELECT rp.name || ':' || b.branch_name AS word, min(rp.position * 1000000 + br.position) AS o
+        FROM branch_records b JOIN branches br ON br.repo_path = b.repo_path AND br.name = b.branch_name JOIN rp ON rp.path = b.repo_path
+        WHERE b.record_id = r.id GROUP BY word ORDER BY o)))"
   fi
-  local links="(SELECT json_group_object(field, json(ts)) FROM (SELECT field, json_group_array(target) AS ts FROM (SELECT field, target FROM record_links l WHERE l.path = r.path ORDER BY field, k) GROUP BY field))"
+  local links="(SELECT json_group_object(field, json(ts)) FROM (SELECT field, json_group_array(target_id) AS ts FROM (SELECT field, target_id FROM record_links l WHERE l.path = r.path ORDER BY field, position) GROUP BY field))"
   # its files beside it (its attachments, its questions: <id>-<slug>.<part>.<ext> or
   # <id>.<part>.<ext> in its directory), each {file, part}, from the index's documents,
   # attachments and questions
@@ -856,44 +841,44 @@ _rec_list_query() {
   [[ "$base" == NULL ]] || url="$base || '/' || r.type || '/' || r.id"
   local pre=""
   if $REC_SQL_GIT && [[ -z "${REC_AT_TMP:-}" ]]; then
-    pre="CREATE TEMP TABLE rp AS SELECT path, ord, label FROM repos WHERE counts = 1;
-CREATE TEMP TABLE named AS SELECT e.value AS name, max(r.path) AS path FROM records r, json_each(r.aliases_json) e GROUP BY e.value;
+    pre="CREATE TEMP TABLE rp AS SELECT path, position, name FROM repos WHERE counted = 1;
+CREATE TEMP TABLE named AS SELECT r.name AS name, max(r.path) AS path FROM records r WHERE COALESCE(r.name, '') <> '' GROUP BY r.name;
 CREATE INDEX temp.named_name ON named(name);
 CREATE TEMP TABLE rid AS SELECT id, min(path) AS path FROM records GROUP BY id;
 CREATE INDEX temp.rid_id ON rid(id);
 CREATE TEMP TABLE rg AS SELECT * FROM (SELECT COALESCE(
-      CASE WHEN x.kind = 'id' THEN (SELECT path FROM rid WHERE rid.id = x.ref) END,
-      CASE WHEN x.kind = 'row' THEN (SELECT path FROM named WHERE name = x.ref) END,
-      CASE WHEN x.kind = 'row' AND instr(x.ref, '#') > 1 THEN (SELECT path FROM rid WHERE rid.id = substr(x.ref, 1, instr(x.ref, '#') - 1)) END) AS path,
-    rp.label, rp.ord, c.short, c.merged, c.pos, c.subject, x.ref, x.k
-  FROM commit_items x JOIN commits c ON c.repo = x.repo AND c.sha = x.sha JOIN rp ON rp.path = x.repo$(_rec_git_one)) WHERE path IS NOT NULL;
+      CASE WHEN x.kind = 'id' THEN (SELECT path FROM rid WHERE rid.id = x.record_id) END,
+      CASE WHEN x.kind = 'row' THEN (SELECT path FROM named WHERE name = x.record_id) END,
+      CASE WHEN x.kind = 'row' AND instr(x.record_id, '#') > 1 THEN (SELECT path FROM rid WHERE rid.id = substr(x.record_id, 1, instr(x.record_id, '#') - 1)) END) AS path,
+    rp.name, rp.position AS repo_position, c.short_sha, c.merged, c.position, c.subject, x.record_id, x.position AS item_position
+  FROM commit_items x JOIN commits c ON c.repo_path = x.repo_path AND c.sha = x.commit_sha JOIN rp ON rp.path = x.repo_path$(_rec_git_one)) WHERE path IS NOT NULL;
 CREATE INDEX temp.rg_path ON rg(path);"
   fi
   if [[ "$form" == json ]]; then
     _idx_sql -noheader -list <<< "$pre
-SELECT group_concat(o, ',') FROM (SELECT json_object('id', r.id, 'type', r.type, 'alias', r.word, 'title', r.title,
-  'aliases', json(r.aliases_json), 'path', $src || r.path, 'url', $url, 'store', $store, 'fields', $REC_SQL_FIELDS,
-  'markers', json(r.markers), 'tasks_done', r.tasks_done, 'tasks_total', r.tasks_total, 'links', json(COALESCE($links, '{}')),
-  'commit', r.\"commit\", 'blob', r.blob, 'file', r.path$( $REC_SQL_BODY && echo ", 'body', CASE WHEN ${REC_SQL_ON[body]} THEN $body END")$( $REC_SQL_TEXT && echo ", 'text', CASE WHEN ${REC_SQL_ON[text]} THEN CAST(readfile($rd || r.path) AS TEXT) END")$( [[ "$git" == NULL ]] || echo ", 'git', CASE WHEN ${REC_SQL_ON[git]} THEN json($git) END")$( $REC_SQL_FILES && echo ", 'files', CASE WHEN ${REC_SQL_ON[files]} THEN $files END")) AS o
+SELECT group_concat(o, ',') FROM (SELECT json_object('id', r.id, 'type', r.type, 'name', r.name, 'title', r.title,
+  'path', $src || r.path, 'url', $url, 'store', $store, 'fields', $REC_SQL_FIELDS,
+  'markers', json(r.markers), 'done_tasks_count', r.done_tasks_count, 'tasks_count', r.tasks_count, 'links', json(COALESCE($links, '{}')),
+  'commit', r.commit_sha, 'blob', r.blob_sha, 'file', r.path$( $REC_SQL_BODY && echo ", 'body', CASE WHEN ${REC_SQL_ON[body]} THEN $body END")$( $REC_SQL_TEXT && echo ", 'text', CASE WHEN ${REC_SQL_ON[text]} THEN CAST(readfile($rd || r.path) AS TEXT) END")$( [[ "$git" == NULL ]] || echo ", 'git', CASE WHEN ${REC_SQL_ON[git]} THEN json($git) END")$( $REC_SQL_FILES && echo ", 'files', CASE WHEN ${REC_SQL_ON[files]} THEN $files END")) AS o
   FROM records r WHERE $REC_SQL_WHERE ORDER BY r.path);"
   else
     _idx_sql -noheader -list -separator "$US" -nullvalue '' <<< "$pre
-SELECT r.id, r.type, r.word, replace(r.title, char(10), ' '), replace(COALESCE(r.aliases, ''), char(10), ' '), $src || r.path, $url, $store,
-  $REC_SQL_FIELDS, r.markers, r.tasks_done, r.tasks_total, COALESCE($links, '{}'), r.\"commit\", r.blob,
+SELECT r.id, r.type, r.name, replace(r.title, char(10), ' '), $src || r.path, $url, $store,
+  $REC_SQL_FIELDS, r.markers, r.done_tasks_count, r.tasks_count, COALESCE($links, '{}'), r.commit_sha, r.blob_sha,
   $( $REC_SQL_BODY && echo "replace(replace(r.body, char(10), '\\n'), char(31), ' ')" || echo "NULL"), $( [[ "$git" == NULL ]] && echo "NULL" || echo "$git")
   FROM records r WHERE $REC_SQL_WHERE ORDER BY r.path;"
   fi
 }
 
 # One record's commits only (_REC_SQL_ONE: its path, a show's): the trailers that can name it, its
-# id, an alias of it or <id>#<anchor>, in place of every commit's (the SQL's WHERE, or nothing)
+# id, its name or <id>#<anchor>, in place of every commit's (the SQL's WHERE, or nothing)
 _rec_git_one() {
   [[ -n "${_REC_SQL_ONE:-}" ]] || return 0
   local p id
   _idx_q "$_REC_SQL_ONE"; p="$REPLY"
   printf '%s' "
-  WHERE x.ref IN (SELECT r1.id FROM records r1 WHERE r1.path = $p UNION SELECT e.value FROM records r1, json_each(r1.aliases_json) e WHERE r1.path = $p)
-    OR (instr(x.ref, '#') > 1 AND substr(x.ref, 1, instr(x.ref, '#') - 1) IN (SELECT r1.id FROM records r1 WHERE r1.path = $p))"
+  WHERE x.record_id IN (SELECT r1.id FROM records r1 WHERE r1.path = $p UNION SELECT r1.name FROM records r1 WHERE r1.path = $p AND COALESCE(r1.name, '') <> '')
+    OR (instr(x.record_id, '#') > 1 AND substr(x.record_id, 1, instr(x.record_id, '#') - 1) IN (SELECT r1.id FROM records r1 WHERE r1.path = $p))"
 }
 
 # --at <rev>: the records as the store's commit <rev> held them, in a throwaway index of their
@@ -934,8 +919,8 @@ _rec_at_db() {
 
 # --- dsm record show ------------------------------------------------------------------------------
 
-# dsm record show <ref> [--text]: one record of a type dsm keeps: its id, alias, type, path, url,
-# title, aliases, what git says of it (commits naming it, branches naming it), its files (its
+# dsm record show <ref> [--text]: one record of a type dsm keeps: its id, name, type, path, url,
+# title, what git says of it (commits naming it, branches naming it), its files (its
 # attachments: <id>-<slug>.<part>.md, <id>.qa.yml beside it), the documents attached to it or
 # naming it, refs and backlinks (FORMAT.md 2.11), its body and ## sections, its front matter
 # (fields). --text: its file as it is. 1 when none
@@ -966,7 +951,7 @@ _rec_cmd_show() {
       if _rec_find "$ref"; then found=true; break; fi
     done
   fi
-  $found || anfs_fail_next "$EX_NOTFOUND" "dsm list" "$ref: no record of $(anfs_display "$src0")$( [[ ${#chain[@]} -eq 0 ]] || echo " or elsewhere with its prefix") has that id, alias or path"
+  $found || anfs_fail_next "$EX_NOTFOUND" "dsm list" "$ref: no record of $(anfs_display "$src0")$( [[ ${#chain[@]} -eq 0 ]] || echo " or elsewhere with its prefix") has that id, name or path"
   # a bare id whose prefix is several stores' (anfs-ivt4w): found in more than one, say so
   if [[ ${#chain[@]} -gt 0 && "$ref" == "$RF_ID" && "${CLI_OPT[up]:-false}" != true ]]; then
     local fpi="${FMT_PI:-}" fsrc="$FMT_SRC"
@@ -1017,9 +1002,9 @@ _rec_show_found() {
       +*) anfs_items "${k#+}" ${v} ;;
       *) anfs_field "$k" "$v" ;;
     esac
-  done < <(jq -r '["id", .id], ["alias", (.alias // "")], ["type", .type], ["path", .path], ["url", (.url // "")],
+  done < <(jq -r '["id", .id], ["name", (.name // "")], ["type", .type], ["path", .path], ["url", (.url // "")],
       ["title", (.title // "")], ["blob", (.blob // "")], ["commit", (.commit // "")],
-      ["+aliases", (.aliases | join(" "))], ["+branches", ((.git.branches // []) | join(" "))] | @tsv' <<< "$row")
+      ["+branches", ((.git.branches // []) | join(" "))] | @tsv' <<< "$row")
   local repo sha m subj
   while IFS=$'\t' read -r repo sha m subj; do
     [[ -n "$sha" ]] || continue

@@ -18,7 +18,7 @@ setup() {
   D="$SH/org/spaces/tech/docs"
   file .local/share/anfs/organizations/org/spaces/tech/docs/.anfs/store.yml 'prefix: tech\n'
   file .local/share/anfs/organizations/org/spaces/tech/docs/items/tech-k3q7-one.md \
-    '---\ntype: item\nid: tech-k3q7\ntitle: The one\nkind: plan\nstate: ready\ncreated: 2026-12-01\n---\n\n# One\n'
+    '---\ntype: item\nid: tech-k3q7\ntitle: The one\nkind: plan\nstate: ready\ncreated_at: 2026-12-01\n---\n\n# One\n'
   git -C "$D" add -A && git -C "$D" commit -qm items
   jq -n --arg d "$SH/org/spaces/tech" --arg f "$HOME/src/org/spaces/tech/space.yml" \
     '[{space: "org/tech", status: "ok", dir: $d, file: $f, id: "techtech01"}]' > "$STUB/spaces.json"

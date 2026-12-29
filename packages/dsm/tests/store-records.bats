@@ -12,15 +12,15 @@ setup() {
   dsm_setup
   git init -q -b main "$HOME/docs"
   file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
-  rec acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit: alpha\nalias: [falcon, alpha/01]\nafter: [acme-x9z2]\ncreated: 2026-12-01\n" "# One\n\n## Tasks\n\n- [x] a\n- [ ] b\n"
-  rec acme-x9z2-two "id: acme-x9z2\ntitle: \"Two: quoted\"\nkind: bug\nstate: done\nclosed: 2026-12-02\nunit: alpha\nneeds: person\nalias: [heron]\n" "**Needs the person:** a key\nand more.\n\n**Decided:** yes.\n"
+  rec acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: alpha\nname: falcon\nafter_ids: [acme-x9z2]\ncreated_at: 2026-12-01\n" "# One\n\n## Tasks\n\n- [x] a\n- [ ] b\n"
+  rec acme-x9z2-two "id: acme-x9z2\ntitle: \"Two: quoted\"\nkind: bug\nstate: done\nclosed_at: 2026-12-02\nunit_id: alpha\nneeds: person\nname: heron\n" "**Needs the person:** a key\nand more.\n\n**Decided:** yes.\n"
   file docs/items/acme-k3q7-build-the-one.research.md "---\ntype: research\n---\n\n# R\n"
   git -C "$HOME/docs" add -A && git -C "$HOME/docs" commit -qm init
   project acme "source: {type: docs, path: ~/docs}\nrepos: []\nprefix: acme\n"
   cd "$HOME/docs"
 }
 
-@test "record list: every record of the kept types by path; --type, --where; --json's fields, aliases, markers, tasks, links" {
+@test "record list: every record of the kept types by path; --type, --where; --json's fields, name, markers, tasks, links" {
   run dsm record list
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = $'acme-k3q7\titems\tfalcon\tBuild the one' ]
@@ -33,7 +33,7 @@ setup() {
   run dsm record list --where needs= --type items
   [ "$output" = $'acme-k3q7\titems\tfalcon\tBuild the one' ]
   run dsm record list --type items --json
-  [ "$(jf "$output" '.[0] | "\(.aliases | join(",")) \(.fields.kind) \(.tasks_done)/\(.tasks_total) \(.links.after | join(","))"')" = "falcon,alpha/01 plan 1/2 acme-x9z2" ]
+  [ "$(jf "$output" '.[0] | "\(.name) \(.fields.kind) \(.done_tasks_count)/\(.tasks_count) \(.links.after_ids | join(","))"')" = "falcon plan 1/2 acme-x9z2" ]
   [ "$(jf "$output" '.[1].markers["Needs the person"] | "\(.line) \(.text)"')" = "13 **Needs the person:** a key and more." ]
   [ "$(jf "$output" '.[1] | has("body")')" = false ]
   run dsm record list --type items --keys text,files --json
@@ -122,10 +122,10 @@ setup() {
   [ "$(jf "$output" .result.version)" != "$v3" ]
 }
 
-@test "record show: by id, alias, path; an attachment's path its document; its fields, files, body; --text" {
+@test "record show: by id, name, path; an attachment's path its document; its fields, files, body; --text" {
   run dsm record show falcon --json
   [ "$status" -eq 0 ]
-  [ "$(jf "$output" '"\(.id) \(.type) \(.alias) \(.fields.state) \(.files | join(","))"')" = "acme-k3q7 items falcon ready acme-k3q7-build-the-one.research.md" ]
+  [ "$(jf "$output" '"\(.id) \(.type) \(.name) \(.fields.state) \(.files | join(","))"')" = "acme-k3q7 items falcon ready acme-k3q7-build-the-one.research.md" ]
   [ "$(jf "$output" '.sections.tasks')" = $'- [x] a\n- [ ] b' ]
   run dsm record show items/acme-x9z2-two.md --json
   [ "$(jf "$output" .id)" = acme-x9z2 ]
@@ -138,25 +138,25 @@ setup() {
   [ "$status" -eq 1 ]
 }
 
-@test "record create: placed by the type, its id and alias given, generated: for an agent; a held alias 73" {
+@test "record create: placed by the type, its id and name given, generated: for an agent; a held name 73" {
   _DSM_ID_TRY=n3w1 _DSM_ALIAS_TRY="falcon otter" ANFS_ACTOR=agent-x run dsm record create --type items --from - --json <<'DOC'
 ---
 type: item
 title: "A new: one"
 kind: idea
 state: draft
-alias: []
-created: 2026-12-26
+name: ""
+created_at: 2026-12-26
 ---
 
 # A new: one
 DOC
   [ "$status" -eq 0 ]
-  [ "$(jf "$output" '.result | "\(.id) \(.alias) \(.path | sub(".*/docs/"; ""))"')" = "acme-n3w1 otter items/acme-n3w1-a-new-one.md" ]
+  [ "$(jf "$output" '.result | "\(.id) \(.name) \(.path | sub(".*/docs/"; ""))"')" = "acme-n3w1 otter items/acme-n3w1-a-new-one.md" ]
   run cat items/acme-n3w1-a-new-one.md
   [ "${lines[1]}" = "type: item" ]
   [ "${lines[2]}" = "id: acme-n3w1" ]
-  [ "${lines[6]}" = "alias: [otter]" ]
+  [ "${lines[6]}" = "name: otter" ]
   [[ "${lines[8]}" == "generated: {by: agent-x, at: "* ]]
   # a word a holding record has, given: refused
   run dsm record create --type items --from - <<'DOC'
@@ -164,7 +164,7 @@ DOC
 type: item
 title: Three
 state: draft
-alias: [falcon]
+name: falcon
 ---
 DOC
   [ "$status" -eq 73 ]
@@ -181,15 +181,15 @@ DOC
 }
 
 @test "record update: keys set and taken out, the body or the text replaced, --if stale 75; commit: several in one" {
-  run dsm record update acme-k3q7 state=done closed=2026-12-26 after= --json
+  run dsm record update acme-k3q7 state=done closed_at=2026-12-26T10:00:00+00:00 after_ids= --json
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '.result.changed')" = true ]
   grep -q '^state: done$' items/acme-k3q7-build-the-one.md
-  grep -q '^closed: 2026-12-26$' items/acme-k3q7-build-the-one.md
-  ! grep -q '^after:' items/acme-k3q7-build-the-one.md
+  grep -q '^closed_at: "2026-12-26T10:00:00+00:00"$' items/acme-k3q7-build-the-one.md
+  ! grep -q '^after_ids:' items/acme-k3q7-build-the-one.md
   # made active again, its word held by none: kept; the done one's word, now held: a new one
   _DSM_ALIAS_TRY=otter run dsm record update acme-x9z2 state=ready --json
-  [ "$(jf "$output" .result.alias)" = heron ]
+  [ "$(jf "$output" .result.name)" = heron ]
   printf 'New body\n' | dsm record update alpha --body-from -
   [ "$(tail -1 units/alpha.md)" = "New body" ]
   run dsm record update alpha --if 0000000 state=paused

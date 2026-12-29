@@ -15,10 +15,10 @@ setup() {
   dsm_setup
   git init -q -b main "$HOME/docs"
   file docs/README.md "# Docs\n"
-  file docs/.anfs/store.yml "format: \"2.1\"\n"
+  file docs/.anfs/store.yml "format: \"3\"\n"
   file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n\n## Decisions\n\n### D1. The words\n\n*Decided 2026-12-01 by human:person.*\n"
-  item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit: alpha\n" "# One\n\nThe words.\n"
-  item acme-d0n3-old "id: acme-d0n3\ntitle: Old\nkind: plan\nstate: done\nunit: alpha\n" "# Old\n\nThe Resource hub was here.\n"
+  item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: alpha\nname: falcon\n" "# One\n\nThe words.\n"
+  item acme-d0n3-old "id: acme-d0n3\ntitle: Old\nkind: plan\nstate: done\nunit_id: alpha\n" "# Old\n\nThe Resource hub was here.\n"
   file docs/GLOSSARY.md "---\ntype: glossary\ntitle: Glossary\n---\n\n# Glossary\n\nFor developers.\n\n## The store\n\n### item\n\nOne piece of work, one file.\n\n- Old names: plan directory\n- Decided: [D1](units/alpha.md#d1), acme-k3q7\n\n### voice\n\nA named agent. Each session is one sitting of it.\n\n- Avoid: agent instance\n"
   repo kernel
   file kernel/docs/README.md "# Docs\n\nThe Help pages.\n"
@@ -75,7 +75,7 @@ setup() {
 }
 
 @test "validate vocabulary: an avoided word in an open item, a unit, a guide and a consumers' page; not in code, links, quotes, a done item" {
-  item acme-n3w0-new "id: acme-n3w0\ntitle: New\nkind: idea\nstate: draft\n" "# New\n\nOpen the resource hub.\n\nNot \`Resource hub\`, nor [Resource hub](../README.md), nor \"the resource hub\".\n\n> the resource hub, quoted\n\n\`\`\`\nresource hub\n\`\`\`\n"
+  item acme-n3w0-new "id: acme-n3w0\ntitle: New\nkind: idea\nstate: draft\nname: heron\n" "# New\n\nOpen the resource hub.\n\nNot \`Resource hub\`, nor [Resource hub](../README.md), nor \"the resource hub\".\n\n> the resource hub, quoted\n\n\`\`\`\nresource hub\n\`\`\`\n"
   printf '\nEach agent instance works.\n' >> units/alpha.md
   file docs/guides/words.md "---\ntype: guide\ntitle: Words\n---\n\n# Words\n\nTwo agent instances.\n"
   printf '\nOpen the Resources page.\n' >> "$HOME/kernel/docs/README.md"
@@ -90,7 +90,7 @@ setup() {
 }
 
 @test "validate vocabulary: glossary.vocabulary info is an ok row (on a terminal with -a), never an exit; off reads nothing; a wrong value is a fail" {
-  item acme-n3w0-new "id: acme-n3w0\ntitle: New\nkind: idea\nstate: draft\n" "# New\n\nOpen the resource hub.\n"
+  item acme-n3w0-new "id: acme-n3w0\ntitle: New\nkind: idea\nstate: draft\nname: heron\n" "# New\n\nOpen the resource hub.\n"
   printf 'glossary:\n  vocabulary: info\n' >> .anfs/store.yml
   run dsm validate --strict
   [ "$status" -eq 0 ]

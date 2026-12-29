@@ -8,12 +8,12 @@ load helper
 
 setup() {
   dsm_setup
-  export TZ=UTC _DSM_NOW=1797292800   # 2026-12-15 08:00 UTC
+  export TZ=UTC _DSM_NOW=1797292800   # 2026-12-15 00:00 UTC
   repo code
   git init -q -b main "$HOME/docs"
   file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
-  file docs/items/acme-k3q7-build-the-one.md "---\ntype: item\nid: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit: alpha\ncreated: 2026-12-01\n---\n\n# One\n"
-  file docs/items/acme-x9z2-two.md "---\ntype: item\nid: acme-x9z2\ntitle: Two\nkind: idea\nstate: draft\nunit: alpha\ncreated: 2026-12-02\n---\n\n# Two\n"
+  file docs/items/acme-k3q7-build-the-one.md "---\ntype: item\nid: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: alpha\ncreated_at: 2026-12-01\n---\n\n# One\n"
+  file docs/items/acme-x9z2-two.md "---\ntype: item\nid: acme-x9z2\ntitle: Two\nkind: idea\nstate: draft\nunit_id: alpha\ncreated_at: 2026-12-02\n---\n\n# Two\n"
   project acme "source: {type: docs, path: ~/docs}\nrepos: [~/code]\nprefix: acme\n"
   cd "$HOME/docs"
   git add -A && git commit -qm init
@@ -25,8 +25,8 @@ last_files() { git show --name-only --format= HEAD | tr '\n' ' '; }
 yqv() { yq -r "$1" "$QA"; }
 
 ask_three() {
-  printf '%s\n' "- {prompt: Ship it?, type: bool}" "- {prompt: Which store?, type: select, options: [sqlite, files]}" \
-    "- {prompt: Which hosts?, type: multi, options: [mac, linux, arm]}" > "$BATS_TEST_TMPDIR/q.yml"
+  printf '%s\n' "- {prompt: Ship it?, kind: bool}" "- {prompt: Which store?, kind: select, options: [sqlite, files]}" \
+    "- {prompt: Which hosts?, kind: multi, options: [mac, linux, arm]}" > "$BATS_TEST_TMPDIR/q.yml"
   dsm ask acme-k3q7 --from "$BATS_TEST_TMPDIR/q.yml" >/dev/null
 }
 
@@ -36,9 +36,9 @@ ask_three() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"asked Q1 (round 1)"* ]]
   [ "$(yqv .type)" = qa ]
-  [ "$(yqv .item)" = acme-k3q7 ]
-  [ "$(yqv '.rounds[0].asked_by.harness')" = agent-a ]
-  [ "$(yqv '.rounds[0].asked_by.session')" = s-1 ]
+  [ "$(yqv .record_id)" = acme-k3q7 ]
+  [ "$(yqv '.rounds[0].asked_by')" = agent-a ]
+  [ "$(yqv '.rounds[0].session_id')" = s-1 ]
   [ "$(yqv '.rounds[0].questions[0].state')" = open ]
   [ "$(yqv '.rounds[0].questions[0] | has("value")')" = false ]
   [[ "$(last_msg)" == "acme-k3q7: asked Q1 (round 1)"*"Dsm-Item: acme-k3q7"* ]]
@@ -135,12 +135,12 @@ ask_three() {
   dsm answer acme-k3q7 Q3 mac >/dev/null
   run dsm --json question list
   [ "$status" -eq 0 ]
-  [ "$(jq -r 'map(.item + ":" + .id) | join(",")' <<< "$output")" = "acme-k3q7:Q1,acme-k3q7:Q2,acme-k3q7:Q3,acme-x9z2:Q1" ]
+  [ "$(jq -r 'map(.record_id + ":" + .id) | join(",")' <<< "$output")" = "acme-k3q7:Q1,acme-k3q7:Q2,acme-k3q7:Q3,acme-x9z2:Q1" ]
   [ "$(jq -c '.[0].value' <<< "$output")" = false ]
   [ "$(jq -c '.[2].value' <<< "$output")" = '["mac"]' ]
-  [ "$(jq -r '.[0].title + "|" + .[0].file + "|" + (.[0].round | tostring) + "|" + .[0].unit' <<< "$output")" = "Build the one|$QA|1|alpha" ]
+  [ "$(jq -r '.[0].title + "|" + .[0].file + "|" + (.[0].round | tostring) + "|" + .[0].unit_id' <<< "$output")" = "Build the one|$QA|1|alpha" ]
   run dsm --json question list --state open
-  [ "$(jq -r 'map(.item + ":" + .id) | join(",")' <<< "$output")" = "acme-k3q7:Q2,acme-x9z2:Q1" ]
+  [ "$(jq -r 'map(.record_id + ":" + .id) | join(",")' <<< "$output")" = "acme-k3q7:Q2,acme-x9z2:Q1" ]
   run dsm --json question list acme-x9z2
   [ "$(jq length <<< "$output")" = 1 ]
   run dsm question list acme-k3q7
@@ -150,7 +150,7 @@ ask_three() {
   [ "$status" -eq 64 ]
 }
 
-@test "questions: from the index (anfs-2nyqr): no sidecar read once it is current, an answer seen at once, an old name found" {
+@test "questions: from the index (anfs-2nyqr): no sidecar read once it is current, an answer seen at once, a name found" {
   local real
   ask_three
   # a yq on PATH before the real one, its calls said
@@ -172,10 +172,10 @@ ask_three() {
   run dsm --json question list acme-k3q7
   [ "$(jq -c '[.[] | .value]' <<< "$output")" = '[null,"sqlite",null]' ]
   [ "$(grep -c 'qa\.yml' "$HOME/yq.log")" -eq 1 ]
-  # an old name: the item it is
-  sed -i.bak 's/^id: acme-k3q7$/id: acme-k3q7\nalias: [acme-old1]/' items/acme-k3q7-build-the-one.md && rm -f items/*.bak
-  git commit -qam alias
-  run dsm --json question list acme-old1
+  # its name: the item it is
+  sed -i.bak 's/^id: acme-k3q7$/id: acme-k3q7\nname: falcon/' items/acme-k3q7-build-the-one.md && rm -f items/*.bak
+  git commit -qam name
+  run dsm --json question list falcon
   [ "$status" -eq 0 ]
   [ "$(jq length <<< "$output")" = 3 ]
 }

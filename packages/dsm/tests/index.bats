@@ -23,20 +23,21 @@ event() { mkdir -p "$HOME/.local/state/anfs/events/machine"; printf '%s' "$2" >>
 dump() {
   DB <<'SQL'
 .mode list
-SELECT 'records', path, type, id, title, word, aliases, aliases_json, fields, markers, tasks_done, tasks_total, body, ids, blob, "commit" FROM records ORDER BY path;
-SELECT 'record_links', * FROM record_links ORDER BY path, field, k;
-SELECT 'docs', path, item, type, title, description, body, blob, "commit" FROM docs ORDER BY path;
+SELECT 'records', path, type, id, title, name, front_matter, markers, done_tasks_count, tasks_count, body, names, blob_sha, commit_sha FROM records ORDER BY path;
+SELECT 'record_links', * FROM record_links ORDER BY path, field, position;
+SELECT 'docs', path, record_id, type, title, description, body, blob_sha, commit_sha, unit_id, item_ids FROM docs ORDER BY path;
 SELECT 'attachments', * FROM attachments ORDER BY path;
-SELECT 'questions', path, k, item, round, qid, prompt, type, options, state, value, note, asked_by, session, asked_at, answered_by, answered_at, blob, "commit" FROM questions ORDER BY path, k;
-SELECT 'repos', path, ord, label, common, counts, def, def_sha, refs FROM repos ORDER BY path;
-SELECT 'commits', repo, sha, short, merged, pos, time, author, subject FROM commits ORDER BY repo, merged, pos;
-SELECT 'commit_items', * FROM commit_items ORDER BY repo, sha, k;
-SELECT 'commit_trailers', * FROM commit_trailers ORDER BY repo, sha, k;
-SELECT 'branches', * FROM branches ORDER BY repo, name;
-SELECT 'branch_ids', * FROM branch_ids ORDER BY repo, name, k;
+SELECT 'questions', path, position, record_id, round, label, prompt, kind, options, state, value, note, asked_by, session_id, asked_at, answered_by, answered_at, blob_sha, commit_sha FROM questions ORDER BY path, position;
+SELECT 'repos', path, position, name, common_dir, counted, default_branch, default_branch_sha, git_refs FROM repos ORDER BY path;
+SELECT 'commits', repo_path, sha, short_sha, merged, position, committed_at, author, subject FROM commits ORDER BY repo_path, merged, position;
+SELECT 'commit_items', * FROM commit_items ORDER BY repo_path, commit_sha, position;
+SELECT 'commit_trailers', * FROM commit_trailers ORDER BY repo_path, commit_sha, position;
+SELECT 'branches', * FROM branches ORDER BY repo_path, name;
+SELECT 'branch_records', * FROM branch_records ORDER BY repo_path, branch_name, position;
 SELECT 'events', * FROM events ORDER BY id;
+SELECT 'record_changes', * FROM record_changes ORDER BY id;
 SELECT 'fts', (SELECT count(*) FROM records_fts), (SELECT count(*) FROM docs_fts), (SELECT count(*) FROM questions_fts), (SELECT count(*) FROM commits_fts);
-SELECT 'meta', key, CASE key WHEN 'event_cursor' THEN json_remove(value, '$.at') ELSE value END FROM meta WHERE key NOT IN ('gen', 'built', 'indexed_at', 'build_at', 'build_kind', 'build_ms') ORDER BY key;
+SELECT 'internal_metadata', key, CASE key WHEN 'event_cursor' THEN json_remove(value, '$.at') ELSE value END FROM internal_metadata WHERE key NOT IN ('generation', 'built_at', 'build_at', 'build_kind', 'build_ms') ORDER BY key;
 SQL
 }
 
@@ -73,8 +74,8 @@ setup() {
   git init -q -b main "$HOME/docs"
   repo code
   file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n\n## Features\n\n| P | Feature | Item |\n|---|---|---|\n| P1 | Login | acme-k3q7 |\n| P2 | Search the store | |\n"
-  item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit: alpha\nalias: [alpha/01]\ncreated: 2026-12-01\npriority: 1\n" "# One\n\nThe sqlite index of a source.\n\n## Tasks\n\n- [x] a\n- [ ] b\n"
-  item acme-x9z2-two "id: acme-x9z2\ntitle: \"Two: quoted\"\nkind: bug\nstate: draft\nunit: alpha\nafter: [acme-k3q7]\nneeds: person\n" "**Needs the person:** a key.\n"
+  item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: alpha\ncreated_at: 2026-12-01\npriority: 1\n" "# One\n\nThe sqlite index of a source.\n\n## Tasks\n\n- [x] a\n- [ ] b\n"
+  item acme-x9z2-two "id: acme-x9z2\ntitle: \"Two: quoted\"\nkind: bug\nstate: draft\nunit_id: alpha\nafter_ids: [acme-k3q7]\nneeds: person\n" "**Needs the person:** a key.\n"
   file docs/items/acme-k3q7-build-the-one.research.md "---\ntype: research\ndescription: What we found\n---\n\n# Found\n\nText.\n"
   file docs/notes/plan.md "# A note\n\nOn indexes.\n"
   file docs/.anfs/id "acme2store\n"
@@ -93,10 +94,10 @@ setup() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"3 records, 2 documents, 0 questions, 4 commits, 2 events"* ]]
   # a record's stamp: its blob as git hashes it, the commit that last changed it
-  [ "$(DB "SELECT blob FROM records WHERE id = 'acme-x9z2'")" = "$(git hash-object items/acme-x9z2-two.md)" ]
-  [ "$(DB "SELECT \"commit\" FROM records WHERE id = 'acme-x9z2'")" = "$(git rev-parse HEAD)" ]
+  [ "$(DB "SELECT blob_sha FROM records WHERE id = 'acme-x9z2'")" = "$(git hash-object items/acme-x9z2-two.md)" ]
+  [ "$(DB "SELECT commit_sha FROM records WHERE id = 'acme-x9z2'")" = "$(git rev-parse HEAD)" ]
   # an attachment: its item, its type; a document's title its heading when it has none
-  [ "$(DB "SELECT item || ' ' || type FROM attachments")" = "acme-k3q7 research" ]
+  [ "$(DB "SELECT record_id || ' ' || type FROM attachments")" = "acme-k3q7 research" ]
   [ "$(DB "SELECT title FROM docs WHERE path = 'notes/plan.md'")" = "A note" ]
   [[ "$(DB "SELECT snippet(records_fts, 1, '[', ']', '…', 4) FROM records_fts WHERE records_fts MATCH 'sqlite'")" == *"The [sqlite] index"* ]]
   [ "$(DB "SELECT severity FROM events WHERE id = 'e2'")" = error ]
@@ -104,14 +105,14 @@ setup() {
   # a file not yet committed: its commit is none
   item acme-n3w1-new "id: acme-n3w1\ntitle: New\nkind: idea\nstate: draft\n"
   dsm index >/dev/null
-  [ "$(DB "SELECT coalesce(\"commit\", 'none') FROM records WHERE id = 'acme-n3w1'")" = none ]
+  [ "$(DB "SELECT coalesce(commit_sha, 'none') FROM records WHERE id = 'acme-n3w1'")" = none ]
   # the Q&A sidecars' questions (FORMAT.md 2.10)
-  file docs/items/acme-k3q7.qa.yml "type: qa\nitem: acme-k3q7\nrounds:\n  - round: 1\n    asked_by: {harness: agent-a, session: s1}\n    asked_at: \"2026-12-19T14:00:00+08:00\"\n    questions:\n      - id: Q1\n        prompt: Ship the index?\n        type: bool\n        state: answered\n        value: true\n        answered_by: human:rj\n        answered_at: \"2026-12-19T15:00:00+08:00\"\n      - id: Q2\n        prompt: Which store?\n        type: select\n        options: [sqlite, duckdb]\n        state: open\n"
+  file docs/items/acme-k3q7.qa.yml "type: qa\nrecord_id: acme-k3q7\nrounds:\n  - round: 1\n    asked_by: agent-a\n    session_id: s1\n    asked_at: \"2026-12-19T14:00:00+08:00\"\n    questions:\n      - id: Q1\n        prompt: Ship the index?\n        kind: bool\n        state: answered\n        value: true\n        answered_by: human:rj\n        answered_at: \"2026-12-19T15:00:00+08:00\"\n      - id: Q2\n        prompt: Which store?\n        kind: select\n        options: [sqlite, duckdb]\n        state: open\n"
   run dsm index
   [[ "$output" == *"2 questions"* ]]
-  [ "$(DB "SELECT group_concat(qid || ':' || state || ':' || coalesce(value, '-') || ':' || asked_by, ' ') FROM questions")" = "Q1:answered:true:agent-a Q2:open:-:agent-a" ]
+  [ "$(DB "SELECT group_concat(label || ':' || state || ':' || coalesce(value, '-') || ':' || asked_by, ' ') FROM questions")" = "Q1:answered:true:agent-a Q2:open:-:agent-a" ]
   [ "$(DB "SELECT type FROM attachments WHERE path = 'items/acme-k3q7.qa.yml'")" = qa ]
-  [ "$(DB "SELECT qid FROM questions_fts JOIN questions ON questions.n = questions_fts.rowid WHERE questions_fts MATCH 'store'")" = Q2 ]
+  [ "$(DB "SELECT label FROM questions_fts JOIN questions ON questions.id = questions_fts.rowid WHERE questions_fts MATCH 'store'")" = Q2 ]
 }
 
 @test "index: every trailer of each commit (key, value, final: git's last paragraph); a Dsm-Item: above a blank line counts, one in prose never" {
@@ -120,14 +121,14 @@ setup() {
   git -C "$HOME/code" commit -q --allow-empty -m "$(printf 'one block\n\nDsm-Item: acme-x9z2\nco-authored-by: B <b@example.com>\nDsm-Item:')"
   dsm index >/dev/null
   sha=$(git -C "$HOME/code" rev-parse HEAD~2)
-  [ "$(DB "SELECT group_concat(k || '|' || key || '|' || value || '|' || final, ',') FROM (SELECT * FROM commit_trailers WHERE sha = '$sha' ORDER BY k)")" = \
+  [ "$(DB "SELECT group_concat(position || '|' || key || '|' || value || '|' || final, ',') FROM (SELECT * FROM commit_trailers WHERE commit_sha = '$sha' ORDER BY position)")" = \
     "1|Dsm-Item|acme-k3q7|0,2|Co-Authored-By|A <a@example.com>|1,3|Agent-Session|https://x/s1 folded|1" ]
   # the prose commit has none
-  [ "$(DB "SELECT count(*) FROM commit_trailers WHERE sha = '$(git -C "$HOME/code" rev-parse HEAD~1)'")" = 0 ]
-  [ "$(DB "SELECT group_concat(key || '=' || value, ',') FROM (SELECT * FROM commit_trailers WHERE sha = '$(git -C "$HOME/code" rev-parse HEAD)' ORDER BY k)")" = \
+  [ "$(DB "SELECT count(*) FROM commit_trailers WHERE commit_sha = '$(git -C "$HOME/code" rev-parse HEAD~1)'")" = 0 ]
+  [ "$(DB "SELECT group_concat(key || '=' || value, ',') FROM (SELECT * FROM commit_trailers WHERE commit_sha = '$(git -C "$HOME/code" rev-parse HEAD)' ORDER BY position)")" = \
     "Dsm-Item=acme-x9z2,co-authored-by=B <b@example.com>,Dsm-Item=" ]
   # the items: the split one's and the one block's; a record's commits count them
-  [ "$(DB "SELECT group_concat(ref, ',') FROM (SELECT ref FROM commit_items x JOIN commits c USING (repo, sha) WHERE c.subject IN ('split', 'prose', 'one block') ORDER BY ref)")" = "acme-k3q7,acme-x9z2" ]
+  [ "$(DB "SELECT group_concat(record_id, ',') FROM (SELECT x.record_id FROM commit_items x JOIN commits c ON c.repo_path = x.repo_path AND c.sha = x.commit_sha WHERE c.subject IN ('split', 'prose', 'one block') ORDER BY x.record_id)")" = "acme-k3q7,acme-x9z2" ]
   [ "$(merged acme-k3q7):$(merged acme-x9z2)" = "2:1" ]
 }
 
@@ -192,9 +193,10 @@ setup() {
 
 @test "index: a rebuild makes what the incremental refreshes made" {
   dsm index >/dev/null
-  local WANT='["acme-k3q7 ready 1 0 ","acme-n3w1 draft 3 0 ","acme-x9z2 draft 2 0 ","alpha active 1 0 "]'
+  # (a catalog row's slug names the row's unit: an item has no old names, FORMAT 3)
+  local WANT='["acme-k3q7 ready 1 0 ","acme-n3w1 draft 1 0 ","acme-x9z2 draft 2 0 ","alpha active 3 0 "]'
   # the source: an item added, one edited, one removed (each committed or not); a unit's catalog
-  item acme-n3w1-new "id: acme-n3w1\ntitle: New\nkind: idea\nstate: draft\nalias: [alpha#login-two]\n"
+  item acme-n3w1-new "id: acme-n3w1\ntitle: New\nkind: idea\nstate: draft\n"
   dsm ls >/dev/null
   commit_docs new
   sed -i.bak 's/^needs: person/needs: [person, ops]/' items/acme-x9z2-two.md && rm -f items/*.bak
@@ -203,15 +205,15 @@ setup() {
   printf '| P3 | Login two | |\n' >> units/alpha.md
   dsm ls >/dev/null
   commit_docs more
-  file docs/items/acme-x9z2.qa.yml "type: qa\nitem: acme-x9z2\nrounds:\n  - round: 1\n    questions:\n      - id: Q1\n        prompt: Which key?\n        type: text\n        state: open\n"
+  file docs/items/acme-x9z2.qa.yml "type: qa\nrecord_id: acme-x9z2\nrounds:\n  - round: 1\n    questions:\n      - id: Q1\n        prompt: Which key?\n        kind: text\n        state: open\n"
   dsm ls >/dev/null
-  # the code repo: commits on main, one naming an old name, a branch; then main rewritten
-  code_commit "via an alias" "alpha#login-two"
+  # the code repo: commits on main, one naming a catalog row, a branch; then main rewritten
+  code_commit "via a row" "alpha#login-two"
   git -C "$HOME/code" checkout -qb acme-n3w1-try
   code_commit "trying" acme-n3w1
   git -C "$HOME/code" checkout -q main
   dsm ls >/dev/null
-  git -C "$HOME/code" commit -q --amend --allow-empty -m "$(printf 'via an alias, again\n\nDsm-Item: alpha#login-two')"
+  git -C "$HOME/code" commit -q --amend --allow-empty -m "$(printf 'via a row, again\n\nDsm-Item: alpha#login-two')"
   code_commit "after the rewrite" acme-x9z2
   dsm ls >/dev/null
   # the split form: Dsm-Item: a paragraph above the other trailers (trailers.awk reads both)

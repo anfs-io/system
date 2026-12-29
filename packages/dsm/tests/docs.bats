@@ -16,17 +16,17 @@ setup() {
   dsm_setup
   git init -q -b main "$HOME/docs"
   file docs/README.md "# Docs\n"
-  file docs/.anfs/store.yml "format: \"2.1\"\n"
+  file docs/.anfs/store.yml "format: \"3\"\n"
   file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n\nWhat alpha is.\n\n## Decisions\n\n### D1. Files, not a database\n\n*Decided 2026-12-01 by human:person.*\n\n### D2. Plain files\n\n*Decided 2026-12-10 by human:person; supersedes D1.*\n"
   file docs/units/beta.md "---\ntype: unit\nid: beta\nobjective: The second\nstate: idea\n---\n\n# Beta\n\n## Decisions (with the person, 2026-11-20)\n\n1. **Beta waits.** Not before alpha.\n"
-  item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit: alpha\n" "# One\n\nThe rules: [the standard](../standards/files.md).\n"
-  item acme-x9z2-two "id: acme-x9z2\ntitle: Two\nkind: idea\nstate: draft\nunit: beta\n"
-  file docs/items/acme-k3q7-build-the-one.research.md "---\ntype: research\ndate: 2026-12-02\ndescription: \"Files win: three tools agree.\"\n---\n\n# Research: one\n"
+  item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: alpha\nname: falcon\n" "# One\n\nThe rules: [the standard](../standards/files.md).\n"
+  item acme-x9z2-two "id: acme-x9z2\ntitle: Two\nkind: idea\nstate: draft\nunit_id: beta\nname: heron\n"
+  file docs/items/acme-k3q7-build-the-one.research.md "---\ntype: research\ncreated_at: 2026-12-02\ndescription: \"Files win: three tools agree.\"\n---\n\n# Research: one\n"
   file docs/items/acme-k3q7-build-the-one.review.md "# Review of one\n"
   file docs/items/acme-k3q7-build-the-one.log.md "## 2026-12-15\n\nStarted.\n"
-  file docs/adr/acme-001-files.md "---\ntype: adr\ntitle: Files\ndate: 2026-12-03\nstatus: superseded\n---\n\n# ADR acme-001: Files\n"
-  file docs/adr/acme-002-plain-files.md "---\ntype: adr\ntitle: Plain files\ndate: 2026-12-11\nstatus: accepted\nsupersedes: [adr/acme-001-files.md]\nunit: alpha\n---\n\n# ADR acme-002: Plain files\n"
-  file docs/standards/files.md "---\ntype: standard\ntitle: Files\nunit: alpha\ndecisions: [adr/acme-002-plain-files.md, units/alpha.md#d2]\nitems: [acme-k3q7]\ndescription: How files are named.\n---\n\n# Files\n\nFor developers: how files are named.\n"
+  file docs/adr/acme-001-files.md "---\ntype: adr\ntitle: Files\ncreated_at: 2026-12-03\nstatus: superseded\n---\n\n# ADR acme-001: Files\n"
+  file docs/adr/acme-002-plain-files.md "---\ntype: adr\ntitle: Plain files\ncreated_at: 2026-12-11\nstatus: accepted\nsuperseded_ids: [adr/acme-001-files.md]\nunit_id: alpha\n---\n\n# ADR acme-002: Plain files\n"
+  file docs/standards/files.md "---\ntype: standard\ntitle: Files\nunit_id: alpha\ndecision_ids: [adr/acme-002-plain-files.md, units/alpha.md#d2]\nitem_ids: [acme-k3q7]\ndescription: How files are named.\n---\n\n# Files\n\nFor developers: how files are named.\n"
   file docs/notes/idea.md "---\ntype: note\ntitle: An idea\ntags: [proposal]\n---\n\n# An idea\n"
   git -C "$HOME/docs" add -A && git -C "$HOME/docs" commit -qm init
   project acme "source: {type: docs, path: ~/docs}\nrepos: []\nprefix: acme\n"
@@ -50,20 +50,20 @@ setup() {
   run dsm doc list --json
   [ "$(jf "$output" 'map(select(.path == "adr/acme-001-files.md"))[0] | "\(.superseded_by) \(.frozen)"')" = '["adr/acme-002-plain-files.md"] false' ]
   [ "$(jf "$output" 'map(select(.path == "adr/acme-002-plain-files.md"))[0] | "\(.justifies) \(.frozen)"')" = '["standards/files.md"] true' ]
-  [ "$(jf "$output" 'map(select(.path == "standards/files.md"))[0] | "\(.linked_from) \(.items) \(.updated != null)"')" = '["items/acme-k3q7-build-the-one.md"] ["acme-k3q7"] true' ]
+  [ "$(jf "$output" 'map(select(.path == "standards/files.md"))[0] | "\(.linked_from) \(.item_ids) \(.updated != null)"')" = '["items/acme-k3q7-build-the-one.md"] ["acme-k3q7"] true' ]
 }
 
 @test "show <path>: a document's fields and both directions of every relation; a record's documents" {
   run dsm show standards/files.md --json
   [ "$status" -eq 0 ]
-  [ "$(jf "$output" '"\(.kind) \(.type) \(.unit) \(.description)"')" = "document standard alpha How files are named." ]
-  [ "$(jf "$output" '.decisions | join(" ")')" = "adr/acme-002-plain-files.md units/alpha.md#d2" ]
+  [ "$(jf "$output" '"\(.kind) \(.type) \(.unit_id) \(.description)"')" = "document standard alpha How files are named." ]
+  [ "$(jf "$output" '.decision_ids | join(" ")')" = "adr/acme-002-plain-files.md units/alpha.md#d2" ]
   [ "$(jf "$output" '.linked_from | join(" ")')" = "items/acme-k3q7-build-the-one.md" ]
   [[ "$(jf "$output" '.body')" == "# Files"* ]]
   run dsm show adr/acme-001-files.md
   [[ "$output" == *"Superseded by:"*"adr/acme-002-plain-files.md"* ]]
   run dsm show "$HOME/docs/adr/acme-002-plain-files.md" --json
-  [ "$(jf "$output" '"\(.status) \(.frozen) \(.supersedes) \(.justifies)"')" = 'accepted true ["adr/acme-001-files.md"] ["standards/files.md"]' ]
+  [ "$(jf "$output" '"\(.status) \(.frozen) \(.superseded_ids) \(.justifies)"')" = 'accepted true ["adr/acme-001-files.md"] ["standards/files.md"]' ]
   # an item's attachment is shown as the document it is
   run dsm show items/acme-k3q7-build-the-one.research.md --json
   [ "$(jf "$output" '"\(.kind) \(.type) \(.attached_to)"')" = "document research acme-k3q7" ]
@@ -88,20 +88,20 @@ setup() {
   [ "$(jf "$output" 'map(select(.ref == "adr/acme-001-files.md"))[0].superseded_by | tojson')" = '["adr/acme-002-plain-files.md"]' ]
 }
 
-@test "validate 2.1: clean; then doc-type, doc-required, enum, ref, untyped, superseded and field; a 2.0 source is not asked" {
+@test "validate: clean; then doc-type, doc-required, enum, ref, untyped, superseded and field" {
   run dsm validate
   [ "$status" -eq 0 ]
-  [[ "$output" == *"format 2.1, clean (4 records, 6 documents)"* ]]
+  [[ "$output" == *"format 3, clean (4 records, 6 documents)"* ]]
   file docs/adr/acme-003-x.md "---\ntype: note\ntitle: X\n---\n\n# X\n"
-  file docs/notes/bad.md "---\ntype: standard\ntitle: Bad\nstatus: final\nunit: nope\nitems: [acme-zzzz]\ndecisions: [units/alpha.md#d9]\ncolour: red\nx-mine: 1\n---\n\n# Bad\n"
+  file docs/notes/bad.md "---\ntype: standard\ntitle: Bad\nstatus: final\nunit_id: nope\nitem_ids: [acme-zzzz]\ndecision_ids: [units/alpha.md#d9]\ncolour: red\nx-mine: 1\n---\n\n# Bad\n"
   file docs/notes/odd.md "---\ntype: canon\n---\n\nNo heading.\n"
   file docs/notes/plain.md "# Plain\n"
-  file docs/reports/2026-12-15T0600-weekly.md "---\ntype: report\ntitle: Weekly\ndate: 2026-12-15\nwindow: {to: {at: x}}\nscores: {coverage: 1}\n---\n\n# Weekly\n"
-  file docs/releases/acme-0.2.0.md "---\ntype: release\ntitle: acme 0.2.0\ndate: 2026-12-15\nversion: 0.2.0\nsteps: []\n---\n\n# acme 0.2.0\n"
-  file docs/context/2026-12-15T0600-acme.md "---\ntype: context\ntitle: Context of acme\ndate: 2026-12-15\nspace: acme\ndigest: sha256:x\nfacts: {store: {open: 1}}\n---\n\n# Context: acme\n"
+  file docs/reports/2026-12-15T0600-weekly.md "---\ntype: report\ntitle: Weekly\ncreated_at: 2026-12-15\nwindow: {to: {at: x}}\nscores: {coverage: 1}\n---\n\n# Weekly\n"
+  file docs/releases/acme-0.2.0.md "---\ntype: release\ntitle: acme 0.2.0\ncreated_at: 2026-12-15\nversion: 0.2.0\nsteps: []\n---\n\n# acme 0.2.0\n"
+  file docs/context/2026-12-15T0600-acme.md "---\ntype: context\ntitle: Context of acme\ncreated_at: 2026-12-15\nspace: acme\ndigest: sha256:x\nfacts: {store: {open: 1}}\n---\n\n# Context: acme\n"
   file docs/context/plain.md "# Plain\n"
   file docs/items/acme-k3q7-build-the-one.findings.md "---\ntype: research\nstatus: draft\n---\n\n# F\n"
-  sed -i.bak 's/^status: superseded$/status: superseded/; s/^supersedes: .*$//' adr/acme-002-plain-files.md && rm -f adr/*.bak
+  sed -i.bak 's/^status: superseded$/status: superseded/; s/^superseded_ids: .*$//' adr/acme-002-plain-files.md && rm -f adr/*.bak
   run dsm validate
   [ "$status" -eq 1 ]
   [[ "$output" == *$'adr/acme-003-x.md\tdoc-type\tfail\ttype: note in adr/'* ]]
@@ -109,12 +109,12 @@ setup() {
   [[ "$output" == *$'notes/odd.md\tdoc-type\twarn\ttype: canon is none'* ]]
   [[ "$output" == *$'notes/odd.md\tdoc-required\twarn\tno title and no # heading'* ]]
   [[ "$output" == *$'items/acme-k3q7-build-the-one.findings.md\tdoc-type\twarn\ttype: research, and its part name says findings'* ]]
-  [[ "$output" == *$'items/acme-k3q7-build-the-one.findings.md\tdoc-required\twarn\tno date'* ]]
+  [[ "$output" == *$'items/acme-k3q7-build-the-one.findings.md\tdoc-required\twarn\tno created_at'* ]]
   [[ "$output" == *$'items/acme-k3q7-build-the-one.findings.md\tenum\twarn\tstatus: a research has none'* ]]
   [[ "$output" == *$'notes/bad.md\tenum\tfail\tstatus: final is not one of draft stable deprecated'* ]]
-  [[ "$output" == *$'notes/bad.md\tref\tfail\tunit: nope is no unit'* ]]
-  [[ "$output" == *$'notes/bad.md\tref\tfail\titems: acme-zzzz is no item'* ]]
-  [[ "$output" == *$'notes/bad.md\tref\tfail\tdecisions: units/alpha.md#d9'* ]]
+  [[ "$output" == *$'notes/bad.md\tref\tfail\tunit_id: nope is no unit'* ]]
+  [[ "$output" == *$'notes/bad.md\tref\tfail\titem_ids: acme-zzzz is no item'* ]]
+  [[ "$output" == *$'notes/bad.md\tref\tfail\tdecision_ids: units/alpha.md#d9'* ]]
   [[ "$output" == *$'notes/bad.md\tfield\twarn\tunknown field: colour'* ]]
   [[ "$output" != *"x-mine"* ]]
   # a report's and a release's fields are the tool's that wrote it (2.9.2): not unknown here
@@ -128,13 +128,9 @@ setup() {
   printf 'docs:\n  types: [canon]\n  status: {canon: [ground-truth, draft]}\n' >> .anfs/store.yml
   run dsm validate
   [[ "$output" != *"type: canon is none"* ]]
-  # 2.0: none of it
-  sed -i.bak 's/^format: "2.1"$/format: "2"/' .anfs/store.yml && rm -f .anfs/store.yml.bak
-  run dsm validate --json
-  [ "$(jf "$output" 'map(select(.rule | test("^doc-|untyped|superseded"))) | length')" = 0 ]
 }
 
-@test "validate 2.1: an accepted ADR's body changed after the source declared 2.1 is frozen" {
+@test "validate: an accepted ADR's body changed after it was accepted is frozen" {
   run dsm validate
   [ "$status" -eq 0 ]
   printf '\nA later thought.\n' >> adr/acme-002-plain-files.md
@@ -153,7 +149,7 @@ setup() {
   run dsm doc create --type adr "Sessions are leases"
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "~/docs/adr/acme-003-sessions-are-leases.md" ]
-  [ "$(sed -n 1,6p adr/acme-003-sessions-are-leases.md)" = "$(printf -- '---\ntype: adr\ntitle: "Sessions are leases"\ndate: 2026-12-14\nstatus: proposed\n---')" ]
+  [ "$(sed -n 1,6p adr/acme-003-sessions-are-leases.md)" = "$(printf -- '---\ntype: adr\ntitle: "Sessions are leases"\ncreated_at: "2026-12-14T16:00:00+00:00"\nstatus: proposed\n---')" ]
   grep -q '^## Decision Outcome$' adr/acme-003-sessions-are-leases.md
   run dsm doc create --type standard --unit alpha --items acme-k3q7 --description "How ids are made." "Ids"
   [ "${lines[0]}" = "~/docs/standards/ids.md" ]
@@ -176,7 +172,7 @@ setup() {
   run dsm doc create --attach review acme-x9z2 "Two holds up: one gap."
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "~/docs/items/acme-x9z2-two.review.md" ]
-  [ "$(sed -n 1,5p items/acme-x9z2-two.review.md)" = "$(printf -- '---\ntype: review\ndate: 2026-12-14\ndescription: "Two holds up: one gap."\n---')" ]
+  [ "$(sed -n 1,5p items/acme-x9z2-two.review.md)" = "$(printf -- '---\ntype: review\ncreated_at: "2026-12-14T16:00:00+00:00"\ndescription: "Two holds up: one gap."\n---')" ]
   run dsm doc create --attach review acme-x9z2
   [ "$status" -eq 73 ]
   run dsm doc create --attach log acme-x9z2
@@ -204,7 +200,7 @@ setup() {
   printf -- '---\ntitle: "Research: two"\n---\n\n# Research: two\n\nThree tools agree.\n' > "$BATS_TEST_TMPDIR/r.md"
   run dsm doc create --attach research acme-x9z2 "Files win." --from "$BATS_TEST_TMPDIR/r.md"
   [ "$status" -eq 0 ] && [ "${lines[0]}" = "~/docs/$f" ]
-  [ "$(cat "$f")" = "$(printf -- '---\ntype: research\ntitle: "Research: two"\ndescription: "Files win."\ndate: 2026-12-14\n---\n\n# Research: two\n\nThree tools agree.')" ]
+  [ "$(cat "$f")" = "$(printf -- '---\ntype: research\ntitle: "Research: two"\ndescription: "Files win."\ncreated_at: "2026-12-14T16:00:00+00:00"\n---\n\n# Research: two\n\nThree tools agree.')" ]
   # there: 73, also -n's; --replace writes over it, -n --replace says so
   run dsm doc create --attach research acme-x9z2 --from "$BATS_TEST_TMPDIR/r.md"
   [ "$status" -eq 73 ]
@@ -215,7 +211,7 @@ setup() {
   # no front matter: one made; one with a description and one given: 64; stdin
   run dsm doc create --attach research acme-x9z2 --replace --from - <<< $'# Again\n\nNew.\n'
   [ "$status" -eq 0 ]
-  [ "$(yq --front-matter=extract -o json -I0 '[.type, .title, .date]' "$f")" = '["research","Again","2026-12-14"]' ]
+  [ "$(yq --front-matter=extract -o json -I0 '[.type, .title, .created_at]' "$f")" = '["research","Again","2026-12-14T16:00:00+00:00"]' ]
   grep -q '^New\.$' "$f"
   run dsm doc create --attach research acme-x9z2 --replace "Given." --from - <<< $'---\ndescription: Its own.\n---\n\n# A\n'
   [ "$status" -eq 64 ]
@@ -240,44 +236,6 @@ setup() {
   [ "$status" -eq 64 ]
   run dsm validate
   [ "$status" -eq 0 ]
-}
-
-@test "migrate --to 2.1: front matter in place, ADRs from their lines, legacy status mapped; --move with links; idempotent" {
-  file docs/README.md "# Docs\n"
-  file docs/.anfs/store.yml "format: \"2\"\n"
-  file docs/adr/acme-003-old.md "# ADR acme-003: Old style\n\n**Status:** Accepted\n**Date:** 2026-11-02\n**Deciders:** Ann, Bob\n\n## Context\n\nOld.\n"
-  file docs/notes/eval.md "---\nobjective: Decide on X\nstatus: in progress (half)\n---\n\n# X: an evaluation (2026-10-04)\n\nBody.\n"
-  file docs/notes/rules.md "# Rules\n\nFor developers.\n"
-  file docs/notes/rules/part.md "# A part of rules, untyped\n"
-  file docs/items/acme-x9z2-two.critique.md "---\nstatus: review\n---\n\n# Critique\n\nWritten 2026-12-05.\n"
-  file docs/notes/links.md "---\ntype: note\n---\n\n# Links\n\nSee [rules](rules.md) and \`notes/rules.md\`.\n"
-  git add -A && git commit -qm more
-  run dsm migrate --to 2.1 -n
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"adr/acme-003-old.md"*"would write"*"type adr, title, date 2026-11-02, status accepted, decision-makers"* ]]
-  [ -z "$(git status --porcelain)" ]
-  run dsm migrate --to 2.1 --commit --trailer "Dsm-Item: acme-k3q7"
-  [ "$status" -eq 0 ]
-  [ -z "$(git status --porcelain)" ]
-  git log -1 --format=%B | grep -q '^Dsm-Item: acme-k3q7$'
-  [ "$(sed -n 1,8p adr/acme-003-old.md)" = "$(printf -- '---\ntype: adr\ntitle: "ADR acme-003: Old style"\ndate: 2026-11-02\nstatus: accepted\ndecision-makers: ["Ann, Bob"]\n---\n')" ]
-  grep -q '^\*\*Status:\*\* Accepted$' adr/acme-003-old.md
-  [ "$(sed -n 1,6p notes/eval.md)" = "$(printf -- '---\ntype: note\ntitle: "X: an evaluation (2026-10-04)"\nstatus: draft\ndescription: Decide on X\n---')" ]
-  [ "$(sed -n 1,5p items/acme-x9z2-two.critique.md)" = "$(printf -- '---\ntype: review\ndate: 2026-12-05\n---\n')" ]
-  head -1 notes/rules/part.md | grep -q '^# A part'
-  grep -q '^format: "2.1"$' .anfs/store.yml
-  run dsm validate
-  [ "$status" -eq 0 ]
-  # a note retyped a standard moves to standards/ with --move, links to it rewritten
-  sed -i.bak 's/^type: note$/type: standard/' notes/rules.md && rm -f notes/*.bak && git commit -qam "rules: a standard"
-  run dsm migrate --to 2.1 --move --commit
-  [ "$status" -eq 0 ]
-  [ -f standards/rules.md ] && [ ! -f notes/rules.md ]
-  grep -q '\[rules\](../standards/rules.md)' notes/links.md
-  grep -q '`standards/rules.md`' notes/links.md
-  [ -z "$(git status --porcelain)" ]
-  run dsm migrate --to 2.1
-  [[ "$output" == *"every document has its front matter"* ]]
 }
 
 @test "ui links: ANFS_DSM_UI_URL set, doc create and --attach print the record's page; show --url; --json url; unset, none" {

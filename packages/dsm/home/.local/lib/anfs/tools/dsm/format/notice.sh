@@ -58,29 +58,28 @@ NT_JQ_DEFS='
 def chain($t): [limit(64; recurse(if ($t[.] // null) != null then $t[.] else empty end))];
 def lst: if type == "array" then map(select(type == "string")) elif type == "string" then [.] else [] end;
 def aud: if .audience == null or .audience == "all" then ["all"] else (.audience | lst) end;
-def named: ((aud | map(select(. != "all"))) + ((.raci // {}) | [.responsible, .consulted, .informed] | map(lst) | add)) | map(select(type == "string")) | unique;
+def named: ((aud | map(select(. != "all"))) + ([.responsible_ids, .consulted_ids, .informed_ids] | map(lst) | add)) | map(select(type == "string")) | unique;
 def visible($as; $t):
-  if (aud | index("all")) != null or .poster == $as then true
+  if (aud | index("all")) != null or .poster_id == $as then true
   else ($as | chain($t)) as $mine
     | any(named[]; . as $x | ($mine | index($x)) != null or (($x | chain($t)) | index($as)) != null) end;
 def eff($all; $today):
   .id as $i
   | if .state == "withdrawn" then "withdrawn"
-    elif any($all[]; .supersedes == $i and .state == "final") then "superseded"
-    elif ((.expires // "") | tostring) as $e | $e != "" and $e < $today then "expired"
+    elif any($all[]; .superseded_id == $i and .state == "final") then "superseded"
+    elif ((.expires_on // "") | tostring) as $e | $e != "" and $e < $today then "expired"
     else .state end;
 def entries:
-  (.raci // {}) as $r
-  | [ ($r.responsible | lst | .[] | {space: ., role: "responsible"}),
-      ($r.consulted | lst | .[] | {space: ., role: "consulted"}),
-      ($r.informed | lst | .[] | {space: ., role: "informed"}),
-      {space: .poster, role: "accountable"} ];
+  [ (.responsible_ids | lst | .[] | {space: ., role: "responsible"}),
+    (.consulted_ids | lst | .[] | {space: ., role: "consulted"}),
+    (.informed_ids | lst | .[] | {space: ., role: "informed"}),
+    {space: .poster_id, role: "accountable"} ];
 def acted: .type == "item" and ((.via // "") | split(",") | index("refs")) != null;
 def statuses($qs; $up):
   . as $n
   | entries
   | map(. as $e
-      | ([$qs[]? | select(.space == $e.space and .role == $e.role)] | first) as $qq
+      | ([$qs[]? | select(.space_id == $e.space and .role == $e.role)] | first) as $qq
       | [$up[]? | select(.target == $n.id and acted and ((.spaces // []) | index($e.space)) != null)] as $items
       | ($qq != null and $qq.state != "open") as $said
       | (($qq.note // "") != "") as $noted
@@ -107,14 +106,15 @@ def row($all; $as; $t; $today; $qa; $up; $base; $q):
   | statuses($qs; $up) as $ss
   | roleof($as) as $role
   | ([$ss[] | select(.space == $as and .role == $role)] | first | .status // null) as $mine
-  | {id, state: $st, date: ((.posted_at // "") | tostring | .[0:10]), poster, role: $role, status: $mine,
+  | {id, state: $st, date: ((.posted_at // "") | tostring | .[0:10]), poster_id, role: $role, status: $mine,
      title, summary, posted_at, posted_by: (.posted_by // null), audience: aud,
-     responsible: (.raci.responsible | lst), consulted: (.raci.consulted | lst), informed: (.raci.informed | lst),
-     comment_by: (.comment_by // null), comment_open: ((.comment_by // "") != "" and $st == "proposed" and ((.comment_by | tostring) >= $today)),
-     expires: (.expires // null), supersedes: (.supersedes // null),
-     superseded_by: [$all[] | select(.supersedes == $n.id) | .id],
-     document: (if (.document | type) == "object" then "\(.document.store):\(.document.id)" else null end),
-     written: .state, final_at: (.final_at // null), withdrawn: (.withdrawn // null),
+     responsible_ids: (.responsible_ids | lst), consulted_ids: (.consulted_ids | lst), informed_ids: (.informed_ids | lst),
+     comments_due_on: (.comments_due_on // null), comment_open: ((.comments_due_on // "") != "" and $st == "proposed" and ((.comments_due_on | tostring) >= $today)),
+     expires_on: (.expires_on // null), superseded_id: (.superseded_id // null),
+     superseded_by: [$all[] | select(.superseded_id == $n.id) | .id],
+     document: (if (.document | type) == "object" then "\(.document.store_id):\(.document.record_id)" else null end),
+     written: .state, final_at: (.final_at // null), withdrawn_at: (.withdrawn_at // null), withdrawn_by: (.withdrawn_by // null),
+     withdrawn_space_id: (.withdrawn_space_id // null), withdrawn_reason: (.withdrawn_reason // null),
      visible: $vis, in_force: ($st == "final" and $vis),
      owed: (($role == "responsible" or $role == "consulted") and $mine == "pending" and ($st == "proposed" or $st == "final")),
      pending: ([$ss[] | select(.status == "pending")] | length),
@@ -251,15 +251,15 @@ _nt_register() {
 
 # What a notice and a sidecar of responses are, read ({file, doc} each, from the index): jq
 # shellcheck disable=SC2016
-NT_JQ_ALL='[.[] | select(.doc | type == "object") | .doc + {file: (.file | ltrimstr($src))}
+NT_JQ_ALL='[.[] | select(.data | type == "object") | .data + {file: (.file | ltrimstr($src))}
   | select(.id | type == "string")] | sort_by(.posted_at // "", .id)'
 # shellcheck disable=SC2016
-NT_JQ_QA='[.[] | select(.doc | type == "object") | {(.file | sub(".*/"; "") | rtrimstr(".qa.yml")):
-  [.doc.rounds[]? as $r | $r.questions[]? | . + {round: $r.round, asked_by: ($r.asked_by.harness // null), asked_at: ($r.asked_at // null)}]}] | add // {}'
+NT_JQ_QA='[.[] | select(.data | type == "object") | {(.file | sub(".*/"; "") | rtrimstr(".qa.yml")):
+  [.data.rounds[]? as $r | $r.questions[]? | . + {round: $r.round, asked_by: ($r.asked_by // null), asked_at: ($r.asked_at // null)}]}] | add // {}'
 
 # Every notice of the register (FMT_SRC) into NT_ALL (a JSON array, each with its file), their
 # responses into NT_QA ({id: [questions, each with its round's asker]}): from the register's
-# index (index.sh's notices and notice_qa, brought current first, as dsm list's). A register with
+# index (index.sh's notices and notice_responses, brought current first, as dsm list's). A register with
 # no notice reads nothing
 _nt_load() {
   local f any=""
@@ -275,8 +275,8 @@ _nt_load_index() {
   _index_lib
   _idx_ready
   out=$(_idx_sql "SELECT json_object(
-      'all', (SELECT json_group_array(json(r)) FROM (SELECT json_object('file', path, 'doc', json(doc)) AS r FROM notices WHERE doc IS NOT NULL ORDER BY path)),
-      'qa', (SELECT json_group_array(json(r)) FROM (SELECT json_object('file', path, 'doc', json(doc)) AS r FROM notice_qa ORDER BY path)));" 2>/dev/null) || return 1
+      'all', (SELECT json_group_array(json(r)) FROM (SELECT json_object('file', path, 'data', json(data)) AS r FROM notices WHERE data IS NOT NULL ORDER BY path)),
+      'qa', (SELECT json_group_array(json(r)) FROM (SELECT json_object('file', path, 'data', json(data)) AS r FROM notice_responses ORDER BY path)));" 2>/dev/null) || return 1
   out=$(jq -c --arg src "$FMT_SRC/" "(.all | $NT_JQ_ALL), (.qa | $NT_JQ_QA)" <<< "$out" 2>/dev/null) || return 1
   { IFS= read -r NT_ALL && IFS= read -r NT_QA; } <<< "$out" || { NT_ALL="[]" NT_QA="{}"; return 1; }
 }
@@ -414,11 +414,11 @@ _nt_cmd_post() {
   done
   [[ -z "$denied" ]] || anfs_fail_next 1 "dsm help notices" \
     "$NT_AS may not name $denied Responsible or Consulted: it is not above them, and no space on their way up grants it (space.yml dsm.notices.demand); inform them instead (--informed)"
-  # the canonical document, a {store, id} (FORMAT.md 2.11), from the poster's own store first
+  # the canonical document, a {store_id, record_id} (FORMAT.md 2.11), from the poster's own store first
   if [[ -n "${CLI_OPT[document]:-}" ]]; then
     local home="" i
     for i in "${!P_NAME[@]}"; do [[ "${P_STATUS[$i]}" != ok || "${P_SID[$i]}" != "${NT_DOCS[$NT_AS]:-}" ]] || home="$i"; done
-    _ref_entry "${CLI_OPT[document]}" || cli_usage_err "--document: {store: <store id>, id: <id or path>}, <store id>:<id>, or an id"
+    _ref_entry "${CLI_OPT[document]}" || cli_usage_err "--document: {store_id: <store id>, record_id: <id or path>}, <store id>:<id>, or an id"
     _ref_resolve "$RE_Q" "$RE_T" "$home" ||
       anfs_fail_next 1 "dsm show ${CLI_OPT[document]}" "--document ${CLI_OPT[document]}: ${RR_STATUS/missing/no such record}"
     # an item by its id, a unit by its name, anything else by its path
@@ -428,13 +428,13 @@ _nt_cmd_post() {
       unit) [[ "$dt" != */* ]] || { dt="${RR_PATH##*/}"; dt="${dt%.md}"; } ;;
       *) dt="$RR_PATH" ;;
     esac
-    doc=$(jq -nc --arg s "${P_STORE[$RR_I]:-${P_SID[$RR_I]}}" --arg id "$dt" '{store: $s, id: $id}')
+    doc=$(jq -nc --arg s "${P_STORE[$RR_I]:-${P_SID[$RR_I]}}" --arg id "$dt" '{store_id: $s, record_id: $id}')
   fi
   _nt_register "$NT_AS"
   _nt_load
   if [[ -n "${CLI_OPT[supersedes]:-}" ]]; then
     sup="${CLI_OPT[supersedes]}"
-    k=$(jq -r --arg id "$sup" 'map(select(.id == $id)) | first | if . == null then "none" else "\(.state)\t\(.poster)" end' <<< "$NT_ALL")
+    k=$(jq -r --arg id "$sup" 'map(select(.id == $id)) | first | if . == null then "none" else "\(.state)\t\(.poster_id)" end' <<< "$NT_ALL")
     [[ "$k" != none ]] || anfs_fail_next 1 "dsm notice list" "--supersedes $sup: no notice of the register has that id"
     [[ "${k%%$'\t'*}" != withdrawn ]] || anfs_fail 1 "--supersedes $sup: it was withdrawn"
     _nt_under "${k#*$'\t'}" "$NT_AS" || anfs_fail 1 "--supersedes $sup: it is ${k#*$'\t'}'s; only it, or a space above it, supersedes it"
@@ -452,11 +452,11 @@ _nt_cmd_post() {
       --arg by "$by" --arg state "$state" --argjson doc "$doc" --argjson aud "$ja" --argjson r "$jr" --argjson c "$jc" \
       --argjson i "$ji" --arg cb "$comment_by" --arg sup "$sup" --arg ex "$expires" '
     def nz: if . == "" then null else . end;
-    {type: "notice", id: $id, title: $title, summary: $summary, poster: $pub, posted_at: $at, posted_by: $by,
+    {type: "notice", id: $id, title: $title, summary: $summary, poster_id: $pub, posted_at: $at, posted_by: $by,
      state: $state, document: $doc, audience: $aud,
-     raci: {responsible: (if $r == [] then null else $r end), accountable: [$pub],
-            consulted: (if $c == [] then null else $c end), informed: (if $i == [] then null else $i end)},
-     comment_by: ($cb | nz), supersedes: ($sup | nz), expires: ($ex | nz),
+     responsible_ids: (if $r == [] then null else $r end), accountable_ids: [$pub],
+     consulted_ids: (if $c == [] then null else $c end), informed_ids: (if $i == [] then null else $i end),
+     comments_due_on: ($cb | nz), superseded_id: ($sup | nz), expires_on: ($ex | nz),
      final_at: (if $state == "final" then $at else null end)}')
   _nt_lock "$id"
   _nt_write "$file" "$json" "$NT_HEAD"
@@ -466,10 +466,10 @@ _nt_cmd_post() {
     local session qhead
     anfs_actor_agent || true; session="$_ANFS_ACTOR_NAME"
     qa=$(jq -nc --arg id "$id" --argjson r "$jr" --argjson c "$jc" --arg by "$by" --arg at "$at" --arg session "$session" '
-      ([$r[] | {space: ., role: "responsible", prompt: "**\(.)** (Responsible): acknowledge this notice, and act on it through an item of yours whose refs: names \($id). A note is a comment."}]
-       + [$c[] | {space: ., role: "consulted", prompt: "**\(.)** (Consulted): acknowledge this notice. A note is your comment on it."}]) as $qs
-      | {type: "qa", item: $id, rounds: [{round: 1, asked_by: {harness: $by, session: (if $session == "" then null else $session end)}, asked_at: $at,
-          questions: ($qs | to_entries | map(.value + {id: "Q\(.key + 1)", type: "bool", state: "open"} | {id, prompt, type, state, space, role}))}]}')
+      ([$r[] | {space_id: ., role: "responsible", prompt: "**\(.)** (Responsible): acknowledge this notice, and act on it through an item of yours whose refs: names \($id). A note is a comment."}]
+       + [$c[] | {space_id: ., role: "consulted", prompt: "**\(.)** (Consulted): acknowledge this notice. A note is your comment on it."}]) as $qs
+      | {type: "qa", record_id: $id, rounds: [{round: 1, asked_by: $by, session_id: (if $session == "" then null else $session end), asked_at: $at,
+          questions: ($qs | to_entries | map(.value + {id: "Q\(.key + 1)", kind: "bool", state: "open"} | {id, prompt, kind, state, space_id, role}))}]}')
     # shellcheck disable=SC2059
     printf -v qhead "$NT_QA_HEAD" "$id"
     _nt_write "$qafile" "$qa" "$qhead"
@@ -481,7 +481,7 @@ _nt_cmd_post() {
     ${sup:+supersedes="$sup"}
   _fmt_url notice "$id"
   if anfs_json_on; then
-    anfs_result id "$id" path "$file" state "$state" poster "$NT_AS" register "${P_NAME[$NT_RI]}" commit "$NT_COMMIT" url "$REPLY"
+    anfs_result id "$id" path "$file" state "$state" poster_id "$NT_AS" register "${P_NAME[$NT_RI]}" commit "$NT_COMMIT" url "$REPLY"
     return 0
   fi
   anfs_info "notice $id posted to the register ${P_NAME[$NT_RI]} ($state)"
@@ -498,9 +498,9 @@ _nt_cmd_list() {
   rows="$NT_ROWS"
   [[ "${CLI_OPT[in-force]:-false}" != true ]] || rows=$(jq -c 'map(select(.in_force))' <<< "$rows")
   _ANFS_TABLE_EMPTY="no notices${CLI_OPT[in-force]:+ in force} in the register ${P_NAME[$NT_RI]}"
-  jq -r --arg us "$US" '.[] | [.id, .state, .date, .poster, (.role // ""), (.status // ""), (.title | gsub("\n"; " ")),
-      (.summary // "" | gsub("\n"; " ")), (.posted_at // ""), (.audience | join(" ")), (.responsible | join(" ")),
-      (.consulted | join(" ")), (.informed | join(" ")), (.comment_by // ""), (.expires // ""), (.supersedes // ""),
+  jq -r --arg us "$US" '.[] | [.id, .state, .date, .poster_id, (.role // ""), (.status // ""), (.title | gsub("\n"; " ")),
+      (.summary // "" | gsub("\n"; " ")), (.posted_at // ""), (.audience | join(" ")), (.responsible_ids | join(" ")),
+      (.consulted_ids | join(" ")), (.informed_ids | join(" ")), (.comments_due_on // ""), (.expires_on // ""), (.superseded_id // ""),
       (.superseded_by | join(" ")), (.document // ""), (.visible | tostring), (.in_force | tostring), (.owed | tostring),
       (.pending | tostring), .written, (.path // ""), (.url // ""), .asker, $reg] | join($us)' --arg reg "${P_NAME[$NT_RI]}" <<< "$rows" |
     anfs_table
@@ -523,12 +523,12 @@ _nt_cmd_show() {
     def s: if . == null then "" else tostring end;
     [.id, .title, .state,
      (if .written != .state then "written \(.written)" else "" end),
-     (if .posted_at then "\(.posted_at) by \(.poster)" else "by \(.poster)" end),
+     (if .posted_at then "\(.posted_at) by \(.poster_id)" else "by \(.poster_id)" end),
      (.posted_by | s), .register, .register_repo,
-     (.comment_by | s), (if .comment_open then "open" else "" end), (.expires | s), (.supersedes | s),
+     (.comments_due_on | s), (if .comment_open then "open" else "" end), (.expires_on | s), (.superseded_id | s),
      (.document | s),
-     (if .withdrawn then "\(.withdrawn.at // "-") by \(.withdrawn.space // .withdrawn.by // "-")" else "" end),
-     (.withdrawn.reason // "" | s), (.url | s), .asker,
+     (if .withdrawn_at then "\(.withdrawn_at) by \(.withdrawn_space_id // .withdrawn_by // "-")" else "" end),
+     (.withdrawn_reason // "" | s), (.url | s), .asker,
      ([.role, .status, (if .visible then empty else "not addressed to you" end)] | map(select(. != null and . != "")) | join(", ")),
      (.summary // "" | rtrimstr("\n"))] | map(s + "\u0000") | join("")' <<< "$row")
   anfs_field id "${f[0]}"
@@ -538,13 +538,13 @@ _nt_cmd_show() {
   anfs_field register "${f[6]}" "${f[7]}"
   mapfile -t l < <(_nt_q '.audience[]?')
   anfs_items --header audience "${l[@]}"
-  anfs_field comment_by "${f[8]}" "${f[9]}"
-  anfs_field expires "${f[10]}"
-  anfs_field supersedes "${f[11]}"
+  anfs_field comments_due_on "${f[8]}" "${f[9]}"
+  anfs_field expires_on "${f[10]}"
+  anfs_field superseded_id "${f[11]}"
   mapfile -t l < <(_nt_q '.superseded_by[]?')
   anfs_items --header superseded_by "${l[@]}"
   anfs_field document "${f[12]}"
-  anfs_field withdrawn "${f[13]}" "${f[14]}"
+  anfs_field withdrawn_at "${f[13]}" "${f[14]}"
   anfs_field url "${f[15]}"
   anfs_field you "${f[16]}" "${f[17]}"
   anfs_block summary "${f[18]}"
@@ -584,10 +584,10 @@ _nt_cmd_respond() {
   _qa_read "$QA_FILE" "$id" || { _nt_unlock; anfs_fail 1 "$QA_REL: $QA_WHY (dsm validate)"; }
   # the question: --question's, else the asking space's (Responsible before Consulted)
   if [[ -n "$q" ]]; then
-    IFS=$'\t' read -r space role < <(jq -r --arg q "$q" '[.rounds[]?.questions[]? | select(.id == $q)] | first // empty | [.space, .role] | @tsv' <<< "$QA_JSON") || true
+    IFS=$'\t' read -r space role < <(jq -r --arg q "$q" '[.rounds[]?.questions[]? | select(.id == $q)] | first // empty | [.space_id, .role] | @tsv' <<< "$QA_JSON") || true
     [[ -n "${space:-}" ]] || { _nt_unlock; anfs_fail_next "$EX_NOTFOUND" "dsm notice show $id" "notice $id has no question $q"; }
   else
-    IFS=$'\t' read -r q role < <(jq -r --arg s "$NT_AS" '[.rounds[]?.questions[]? | select(.space == $s)] | sort_by(.role != "responsible") | first // empty | [.id, .role] | @tsv' <<< "$QA_JSON") || true
+    IFS=$'\t' read -r q role < <(jq -r --arg s "$NT_AS" '[.rounds[]?.questions[]? | select(.space_id == $s)] | sort_by(.role != "responsible") | first // empty | [.id, .role] | @tsv' <<< "$QA_JSON") || true
     [[ -n "${q:-}" ]] || { _nt_unlock; anfs_fail 1 "$NT_AS is not Responsible or Consulted on notice $id: nothing is owed (dsm notice show $id)"; }
     space="$NT_AS"
   fi
@@ -607,10 +607,10 @@ _nt_cmd_respond() {
   _nt_commit "$id" "notice $id: $space ($role) $what" "$QA_FILE"
   _nt_unlock
   _dsm_event notice.responded "$id" space="$space" role="$role" question="$q" response="${what// /-}"
-  if anfs_json_on; then anfs_result id "$id" question "$q" space "$space" role "$role" response "$what" commit "$NT_COMMIT"; return 0; fi
+  if anfs_json_on; then anfs_result id "$id" question "$q" space_id "$space" role "$role" response "$what" commit "$NT_COMMIT"; return 0; fi
   anfs_info "notice $id: $space ($role) $what"
   [[ -z "$NT_COMMIT" ]] || anfs_info "committed $NT_COMMIT (Dsm-Item: $id)"
-  [[ "$role" != responsible ]] || anfs_next "act through an item of $space's whose refs: names $id ({store: ${P_STORE[$NT_RI]}, id: $id})"
+  [[ "$role" != responsible ]] || anfs_next "act through an item of $space's whose refs: names $id ({store_id: ${P_STORE[$NT_RI]}, record_id: $id})"
 }
 
 # --- dsm notice finalize, withdraw ----------------------------------------------------------------
@@ -618,7 +618,7 @@ _nt_cmd_respond() {
 # The asking space may change notice NT_DOC: it is the poster or above it
 _nt_owner() {
   local pub
-  pub=$(jq -r '.poster // ""' <<< "$NT_DOC")
+  pub=$(jq -r '.poster_id // ""' <<< "$NT_DOC")
   _nt_under "$pub" "$NT_AS" || anfs_fail 1 "notice $NT_ID is $pub's: only it, or a space above it, may $1 it (--space)"
 }
 
@@ -632,14 +632,14 @@ _nt_cmd_final() {
   IFS=$'\t' read -r open pending < <(jq -r '[(.comment_open | tostring), ([.statuses[] | select(.role == "consulted" and .status == "pending") | .space] | join(", "))] | @tsv' <<< "$NT_ROW")
   # held while the comment period is open and a Consulted space has not answered
   [[ "$open" != true || -z "$pending" ]] ||
-    anfs_fail 1 "notice $id is held until $(jq -r '.comment_by' <<< "$NT_ROW"): $pending (Consulted) have not responded"
+    anfs_fail 1 "notice $id is held until $(jq -r '.comments_due_on' <<< "$NT_ROW"): $pending (Consulted) have not responded"
   _now; _rp_iso_now "$REPLY"; at="$REPLY"
   json=$(jq -c --arg at "$at" 'del(.file) | .state = "final" | .final_at = $at' <<< "$NT_DOC")
   _nt_lock "$id"
   _nt_write "$NT_FILE" "$json" "$NT_HEAD"
   _nt_commit "$id" "notice $id: final" "$NT_FILE"
   _nt_unlock
-  _dsm_event notice.finalized "$id" poster="$(jq -r '.poster' <<< "$NT_DOC")"
+  _dsm_event notice.finalized "$id" poster="$(jq -r '.poster_id' <<< "$NT_DOC")"
   if anfs_json_on; then anfs_result id "$id" state final commit "$NT_COMMIT"; return 0; fi
   anfs_info "notice $id: final"
   [[ -z "$NT_COMMIT" ]] || anfs_info "committed $NT_COMMIT (Dsm-Item: $id)"
@@ -655,7 +655,7 @@ _nt_cmd_withdraw() {
   _nt_by; by="$REPLY"
   _now; _rp_iso_now "$REPLY"; at="$REPLY"
   json=$(jq -c --arg at "$at" --arg by "$by" --arg sp "$NT_AS" --arg r "$reason" \
-    'del(.file) | .state = "withdrawn" | .withdrawn = {at: $at, by: $by, space: $sp, reason: (if $r == "" then null else $r end)}' <<< "$NT_DOC")
+    'del(.file) | .state = "withdrawn" | .withdrawn_at = $at | .withdrawn_by = $by | .withdrawn_space_id = $sp | .withdrawn_reason = (if $r == "" then null else $r end)' <<< "$NT_DOC")
   _nt_lock "$id"
   _nt_write "$NT_FILE" "$json" "$NT_HEAD"
   _nt_commit "$id" "notice $id: withdrawn${reason:+: $reason}" "$NT_FILE"
@@ -669,7 +669,7 @@ _nt_cmd_withdraw() {
 # --- lint ------------------------------------------------------------------------------------------
 
 # Every notices/*.yml checked (FORMAT.md 2.12), as LINT rows [notice]: YAML, type notice, its id
-# its file's and with the store's prefix, the fields and their shapes, supersedes a notice here,
+# its file's and with the store's prefix, the fields and their shapes, superseded_id a notice here,
 # the document a reference that resolves; each notices/<id>.qa.yml a sidecar of a notice, in
 # Q&A's shape, each question naming its space and role
 _fmt_lint_notices() {
@@ -699,24 +699,22 @@ _fmt_lint_notices() {
       (if .type != "notice" then "type: \(.type // "none" | tostring): a notice has type: notice" else empty end),
       (if .id != $id then "id: \(.id // "none" | tostring): the file is \($id).yml" else empty end),
       (if $p != "" and ($id | startswith($p + "-") | not) then "id \($id): not of the store'"'"'s prefix \($p)" else empty end),
-      (["title", "summary", "poster", "posted_at", "state"][] as $k | if str($k) then empty else "\($k): missing" end),
+      (["title", "summary", "poster_id", "posted_at", "state"][] as $k | if str($k) then empty else "\($k): missing" end),
       (if (.state | IN("proposed", "final", "withdrawn")) or .state == null then empty else "state: \(.state | tostring): one of proposed, final, withdrawn (superseded and expired are read, not written)" end),
-      (if (.poster | type) == "string" and (.poster | test($sre) | not) then "poster: not a space id" else empty end),
+      (if (.poster_id | type) == "string" and (.poster_id | test($sre) | not) then "poster_id: not a space id" else empty end),
       (if .audience == null or .audience == "all" or (.audience | spaces) then empty else "audience: all, or a list of spaces" end),
-      (if .raci == null then empty elif (.raci | type) != "object" then "raci: a mapping (responsible, accountable, consulted, informed)"
-       else (.raci | to_entries[] | if (.key | IN("responsible", "accountable", "consulted", "informed")) | not then "raci.\(.key): not a role (responsible, accountable, consulted, informed)"
-             elif (.value | spaces) | not then "raci.\(.key): a list of spaces" else empty end) end),
-      (if .raci.accountable != null and .raci.accountable != [.poster] then "raci.accountable: the poster, [\(.poster)]" else empty end),
-      (["comment_by", "expires"][] as $k | if .[$k] == null or ((.[$k] | tostring) | test($dre)) then empty else "\($k): a date, YYYY-MM-DD" end),
-      (if .comment_by != null and .state == "final" and .final_at == null then "comment_by on a final notice with no final_at" else empty end),
-      (.supersedes as $s | if $s == null then empty elif ($s | type) != "string" or ($ids | contains(" " + $s + " ") | not) then "supersedes: \($s | tostring): no notice of this register" elif $s == $id then "supersedes: itself" else empty end),
-      (if .document == null then empty elif (.document | type) != "object" or (.document.store | type) != "string" or (.document.id | type) != "string" then "document: {store: <store id>, id: <id or path>}" else empty end),
-      (if .state == "withdrawn" and (.withdrawn.at | type) != "string" then "withdrawn, with no withdrawn.at" else empty end)
+      (["responsible_ids", "accountable_ids", "consulted_ids", "informed_ids"][] as $k | if .[$k] == null or (.[$k] | spaces) then empty else "\($k): a list of spaces" end),
+      (if .accountable_ids != null and .accountable_ids != [.poster_id] then "accountable_ids: the poster, [\(.poster_id)]" else empty end),
+      (["comments_due_on", "expires_on"][] as $k | if .[$k] == null or ((.[$k] | tostring) | test($dre)) then empty else "\($k): a date, YYYY-MM-DD" end),
+      (if .comments_due_on != null and .state == "final" and .final_at == null then "comments_due_on on a final notice with no final_at" else empty end),
+      (.superseded_id as $s | if $s == null then empty elif ($s | type) != "string" or ($ids | contains(" " + $s + " ") | not) then "superseded_id: \($s | tostring): no notice of this register" elif $s == $id then "superseded_id: itself" else empty end),
+      (if .document == null then empty elif (.document | type) != "object" or (.document.store_id | type) != "string" or (.document.record_id | type) != "string" then "document: {store_id: <store id>, record_id: <id or path>}" else empty end),
+      (if .state == "withdrawn" and (.withdrawn_at | type) != "string" then "withdrawn, with no withdrawn_at" else empty end)
     ' <<< "$json" 2>/dev/null) || errs="its fields could not be read"
     while IFS= read -r line; do [[ -z "$line" ]] || _lint "$rel" 0 notice error "$line"; done <<< "$errs"
     # the document resolves (a store not here: a warning, as refs: is)
     local ds dt
-    IFS=$'\t' read -r ds dt < <(jq -r 'if (.document | type) == "object" then [.document.store // "", .document.id // ""] | @tsv else empty end' <<< "$json") || true
+    IFS=$'\t' read -r ds dt < <(jq -r 'if (.document | type) == "object" then [.document.store_id // "", .document.record_id // ""] | @tsv else empty end' <<< "$json") || true
     if [[ -n "${ds:-}" && -n "${dt:-}" ]]; then
       _ref_resolve "$ds" "$dt" "${FMT_PI:-}" || case "$RR_STATUS" in
         nostore) _lint "$rel" 0 notice warning "document $ds:$dt: store $ds is not on this machine (dsm store list)" ;;
@@ -729,15 +727,15 @@ _fmt_lint_notices() {
     rel="${f#"$FMT_SRC"/}" id="${f##*/}" id="${id%.qa.yml}"
     if [[ "$ids" != *" $id "* ]]; then _lint "$rel" 0 notice error "responses of no notice: notices/$id.yml is none"; continue; fi
     if ! json=$(yq -o=json -I=0 '.' "$f" 2>/dev/null) || [[ "$json" != "{"* ]]; then
-      _lint "$rel" 0 notice error "not YAML, or not a mapping (type: qa, item, rounds)"
+      _lint "$rel" 0 notice error "not YAML, or not a mapping (type: qa, record_id, rounds)"
       continue
     fi
     errs=$(jq -r --arg id "$id" "$QA_JQ_DEFS"'
       (if .type != "qa" then "type: \(.type // "none" | tostring): responses have type: qa" else empty end),
-      (if .item != $id then "item: \(.item // "none" | tostring): the file is \($id)'"'"'s" else empty end),
+      (if .record_id != $id then "record_id: \(.record_id // "none" | tostring): the file is \($id)'"'"'s" else empty end),
       (if (.rounds | type) != "array" then "rounds: a list of rounds" else
         (.rounds[]? | .questions[]? | (qerrs("\(.id // "?")"; true)),
-          (if (.space | type) != "string" then "\(.id // "?"): no space" else empty end),
+          (if (.space_id | type) != "string" then "\(.id // "?"): no space_id" else empty end),
           (if (.role | IN("responsible", "consulted")) | not then "\(.id // "?"): role \(.role // "none" | tostring): responsible or consulted" else empty end)),
         ([.rounds[]?.questions[]?.id | strings] | group_by(.) | map(select(length > 1) | .[0]) | .[] | "\(.): two questions have this id")
       end)' <<< "$json" 2>/dev/null) || errs="its questions could not be read"

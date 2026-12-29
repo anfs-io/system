@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # References across stores (anfs-ivt4w; anfs-ici0c "References across stores"; FORMAT.md 2.11): a
-# reference is {store: <store id>, id: <item id or doc path>} in front matter (refs:), an id in
+# reference is {store_id: <store id>, record_id: <item id or doc path>} in front matter (refs:), an id in
 # prose resolved by its prefix through every store on the machine (qualified, <store id>:<id>,
 # when the prefix is several stores'), or a link to an item's file. dsm show lists what an item
 # names (refs) and what names it (backlinks, from each store's index ATTACHed); validate checks them.
@@ -26,15 +26,16 @@ store() {
   file "spaces/$s/space.yml" 'repositories: []\ndsm: {stores: {docs: docs}}\n'
 }
 
-item() { printf -- '---\ntype: item\nid: %s\ntitle: %s\nkind: plan\nstate: ready\n%s---\n\n# %s\n\n%s\n' "$1" "$2" "${4:-}" "$2" "$3"; }
+# (its name: its id in letters, so each is its own)
+item() { printf -- '---\ntype: item\nid: %s\ntitle: %s\nkind: plan\nstate: ready\nname: %s\n%s---\n\n# %s\n\n%s\n' "$1" "$2" "$(tr '0-9-' 'a-jk' <<< "$1")" "${4:-}" "$2" "$3"; }
 
 machine() {
   store alpha alp aaaaaaaaa1 \
-    items/alp-a1a1-alpha-plan.md "$(item alp-a1a1 'Alpha plan' 'It builds on bet-b2b2, and dup-0001 says how. Not an id: alp-zzzz-ish, x/alp-zzzz, alp-zz.\n\n```\nbet-c0de in a fence\n```' 'refs: [{store: bbbbbbbbb1, id: bet-b1b1}, {store: bbbbbbbbb1, id: notes/guide.md}]\n')" \
+    items/alp-a1a1-alpha-plan.md "$(item alp-a1a1 'Alpha plan' 'It builds on bet-b2b2, and dup-0001 says how. Not an id: alp-zzzz-ish, x/alp-zzzz, alp-zz.\n\n```\nbet-c0de in a fence\n```' 'refs: [{store_id: bbbbbbbbb1, record_id: bet-b1b1}, {store_id: bbbbbbbbb1, record_id: notes/guide.md}]\n')" \
     items/alp-a2a2-alpha-follow-up.md "$(item alp-a2a2 'Alpha follow-up' 'After [the plan](alp-a1a1-alpha-plan.md).')"
   store beta bet bbbbbbbbb1 \
     items/bet-b1b1-beta-plan.md "$(item bet-b1b1 'Beta plan' 'Alpha asked for it: alp-a1a1.')" \
-    items/bet-b2b2-beta-base.md "$(item bet-b2b2 'Beta base' 'The base.' 'refs:\n  - store: aaaaaaaaa1\n    id: alp-a1a1\n')" \
+    items/bet-b2b2-beta-base.md "$(item bet-b2b2 'Beta base' 'The base.' 'refs:\n  - store_id: aaaaaaaaa1\n    record_id: alp-a1a1\n')" \
     notes/guide.md '---\ntype: note\ntitle: The guide\n---\n\n# The guide\n'
   store gamma dup ccccccccc1 items/dup-0001-gamma-one.md "$(item dup-0001 'Gamma one' 'One.')" \
     items/dup-0003-gamma-three.md "$(item dup-0003 'Gamma three' 'Three.')"
@@ -98,7 +99,7 @@ machine() {
 # (a guideline every department follows) was missing
 @test "show of a document: its backlinks from every store, and its own refs" {
   machine
-  file spaces/beta/docs/notes/guide.md '---\ntype: note\ntitle: The guide\nrefs: [{store: aaaaaaaaa1, id: alp-a2a2}]\n---\n\n# The guide\n'
+  file spaces/beta/docs/notes/guide.md '---\ntype: note\ntitle: The guide\nrefs: [{store_id: aaaaaaaaa1, record_id: alp-a2a2}]\n---\n\n# The guide\n'
   git -C spaces/beta/docs commit -qam "guide: refs"
   run dsm show notes/guide.md --repo beta/docs --json
   [ "$status" -eq 0 ]
@@ -116,14 +117,14 @@ machine() {
   [[ "$output" == *"items/alp-a1a1-alpha-plan.md"*"xref"*"warn"*"dup-0001: the prefix dup is several stores' (dup (ccccccccc1), dup.delta (ddddddddd1)): qualify it"* ]]
   run dsm validate spaces/beta/docs
   [ "$status" -eq 0 ]
-  file spaces/beta/docs/items/bet-b3b3-beta-bad.md "$(item bet-b3b3 'Beta bad' 'Qualified: aaaaaaaaa1:alp-nope and zzzzzzzzz1:alp-a1a1; bare alp-nope is a word.' 'refs:\n  - alp-nope\n  - {store: aaaaaaaaa1, id: notes/none.md}\n  - nope-0000\n  - {store: aaaaaaaaa1}\n  - ccccccccc1:dup-0001\n')"
+  file spaces/beta/docs/items/bet-b3b3-beta-bad.md "$(item bet-b3b3 'Beta bad' 'Qualified: aaaaaaaaa1:alp-nope and zzzzzzzzz1:alp-a1a1; bare alp-nope is a word.' 'refs:\n  - alp-nope\n  - {store_id: aaaaaaaaa1, record_id: notes/none.md}\n  - nope-0000\n  - {store_id: aaaaaaaaa1}\n  - ccccccccc1:dup-0001\n')"
   run dsm validate --json spaces/beta/docs
   [ "$status" -eq 1 ]
   [ "$(jf "$output" '[.[] | select(.rule == "xref") | .status + ":" + .detail] | join("\n")')" = "$(printf '%s\n' \
     "fail:refs: alp-nope is no item, unit or document of store alp" \
     "fail:refs: notes/none.md is no item, unit or document of store alp" \
     "fail:refs: nope-0000: no store on this machine has the prefix nope" \
-    "fail:refs: {store: aaaaaaaaa1} is no reference: {store: <store id>, id: <item id or path>}, <store id>:<id>, or an id" \
+    "fail:refs: {store_id: aaaaaaaaa1} is no reference: {store_id: <store id>, record_id: <item id or path>}, <store id>:<id>, or an id" \
     "fail:prose alp-nope is no item, unit or document of store alp" \
     "warn:prose zzzzzzzzz1:alp-a1a1: store zzzzzzzzz1 is not on this machine (dsm store list)")" ]
 }
@@ -132,24 +133,24 @@ machine() {
   machine
   dsm index spaces/beta/docs >/dev/null
   local db="$HOME/.cache/anfs/tools/dsm/bbbbbbbbb1.sqlite3"
-  [ "$(sqlite3 "$db" "SELECT path || '|' || via || '|' || store || '|' || target FROM links ORDER BY path, target")" = "$(printf '%s\n' \
+  [ "$(sqlite3 "$db" "SELECT path || '|' || via || '|' || store_id || '|' || target_id FROM links ORDER BY path, target_id")" = "$(printf '%s\n' \
     "items/bet-b1b1-beta-plan.md|prose||alp-a1a1" \
     "items/bet-b2b2-beta-base.md|refs|aaaaaaaaa1|alp-a1a1")" ]
   # an edit: its rows again
   file spaces/beta/docs/items/bet-b1b1-beta-plan.md "$(item bet-b1b1 'Beta plan' 'Now see [alpha](../../../alpha/docs/items/alp-a2a2-alpha-follow-up.md).')"
   dsm index spaces/beta/docs >/dev/null
-  [ "$(sqlite3 "$db" "SELECT via || '|' || store || '|' || target FROM links WHERE path LIKE '%b1b1%'")" = "link|aaaaaaaaa1|alp-a2a2" ]
+  [ "$(sqlite3 "$db" "SELECT via || '|' || store_id || '|' || target_id FROM links WHERE path LIKE '%b1b1%'")" = "link|aaaaaaaaa1|alp-a2a2" ]
   run dsm show alp-a2a2 --repo alpha/docs --json
   [ "$(jf "$output" '[.backlinks[] | .id + "@" + .store + ":" + .via] | join(",")')" = "bet-b1b1@bet:link" ]
   # a rebuild equals the refresh
-  local before="$(sqlite3 "$db" 'SELECT * FROM links ORDER BY path, line, target')"
+  local before="$(sqlite3 "$db" 'SELECT * FROM links ORDER BY path, line, target_id')"
   dsm index --rebuild spaces/beta/docs >/dev/null
-  [ "$(sqlite3 "$db" 'SELECT * FROM links ORDER BY path, line, target')" = "$before" ]
+  [ "$(sqlite3 "$db" 'SELECT * FROM links ORDER BY path, line, target_id')" = "$before" ]
   # a new store's prefix: the bare ids of it are links from then on
   file spaces/beta/docs/notes/new.md '---\ntype: note\ntitle: New\n---\n\nAbout eps-e1e1.\n'
   git -C spaces/beta/docs add -A && git -C spaces/beta/docs commit -q -m new
   dsm index spaces/beta/docs >/dev/null
-  [ "$(sqlite3 "$db" "SELECT count(*) FROM links WHERE target = 'eps-e1e1'")" = 0 ]
+  [ "$(sqlite3 "$db" "SELECT count(*) FROM links WHERE target_id = 'eps-e1e1'")" = 0 ]
   store epsilon eps eeeeeeeee1 items/eps-e1e1-eps.md "$(item eps-e1e1 'Eps' 'E.')"
   rm -f .cache/anfs/tools/dsm/projects.tsv .cache/anfs/tools/dsm/stores.tsv
   run dsm show eps-e1e1 --repo epsilon/docs --json

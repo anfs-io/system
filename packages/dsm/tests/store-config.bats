@@ -29,7 +29,8 @@ setup() {
   [[ "$output" == *$'project\tfail\tplanned: a b: not a repo name'* ]]
   [[ "$output" == *$'project\tfail\tpriorities: 7: a priority is 0-4'* ]]
   [[ "$output" == *$'adrs/sessions.md\tadr\twarn'* ]]
-  [[ "$output" != *"0002-sessions"* && "$output" != *"README"* ]]
+  # (a name the pattern takes: no adr row; the documents' own rules are theirs)
+  [[ "$output" != *$'0002-sessions.md\tadr'* && "$output" != *"README"* ]]
   # a planned repo anfs knows now
   printf 'planned: [code]\n' > "$BATS_TEST_TMPDIR/p.yml"
   sed -i.bak '/^planned:/d; /^priorities:/,/^  7:/d' .anfs/store.yml && rm -f .anfs/store.yml.bak

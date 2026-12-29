@@ -24,26 +24,25 @@ FMT_DOC_SNAPSHOTS="research review findings"
 FMT_DOC_DATED="adr research review findings report release context"
 FMT_ADR_STATUS="proposed accepted rejected deprecated superseded"
 FMT_DOC_STATUS="draft stable deprecated"
-FMT_DOC_FIELDS="type title description date status unit items decisions supersedes superseded_by decision-makers generated verified tags refs"
+FMT_DOC_FIELDS="type title description created_at status unit_id item_ids decision_ids superseded_ids superseded_by decision_makers generated verified tags refs"
 # The types an item's attachment may be written as (dsm create --attach)
 FMT_ATTACH_TYPES="research review findings"
 
 # --- The format a source declares ------------------------------------------------------------
 
 # The version the store declares (format: 2.1 in its .anfs/store.yml; a store not migrated yet,
-# the old tool's line in its README, "<tool>-format: 2.1") into FMT_DECLARED ("" none); FMT_V21
-# true when it is 2.1 or later, FMT_V26 when 2.6 or later (every active item an alias)
+# the old tool's line in its README, "<tool>-format: 2.1") into FMT_DECLARED ("" none: format 3);
+# FMT_V21 true when it has documents (2.1 or later, or none declared)
 _doc_declared() {
   local v=""
-  FMT_DECLARED="" FMT_V21=false FMT_V26=false
+  FMT_DECLARED="" FMT_V21=false
   if [[ -f "$FMT_SRC/$DSM_STORE_FILE" ]]; then
     v=$(awk '/^format:[ \t]*["'"'"']?[0-9]/ { sub(/^format:[ \t]*["'"'"']?/, ""); sub(/["'"'"']?([ \t].*)?$/, ""); print; exit }' "$FMT_SRC/$DSM_STORE_FILE")
   elif [[ -f "$FMT_SRC/README.md" ]]; then
     v=$(awk -v P="^$DSM_OLD_TOOL-format:" '$0 ~ P "[ \t]*[0-9]" { sub(P "[ \t]*", ""); sub(/[ \t].*$/, ""); print; exit }' "$FMT_SRC/README.md")
   fi
   FMT_DECLARED="$v"
-  case "$v" in 2.[1-9]*|[3-9]*) FMT_V21=true ;; esac
-  case "$v" in 2.[6-9]*|[3-9]*) FMT_V26=true ;; esac
+  case "$v" in ""|2.[1-9]*|[3-9]*|[1-9][0-9]*) FMT_V21=true ;; esac
 }
 
 # --- Types by place ---------------------------------------------------------------------------
@@ -188,14 +187,14 @@ _doc_load() {
     if [[ -n "$i" ]]; then
       _val "$i" title; title="${REPLY//$'\n'/ }"
       _val "$i" description; desc="${REPLY//$'\n'/ }"
-      _val "$i" date; date="$REPLY"
+      _val "$i" created_at; date="$REPLY"
       _val "$i" status; status="$REPLY"
-      _val "$i" unit; unit="$REPLY"
-      v="${DOC_VAL["$i$US"items]:-}"; v="${v//\"/}"; D_ITEMS[$rel]="${v//$RS/ }"
-      v="${DOC_VAL["$i$US"decisions]:-}"; v="${v//\"/}"; D_DECISIONS[$rel]="${v//$RS/ }"
-      v="${DOC_VAL["$i$US"supersedes]:-}"; v="${v//\"/}"; D_SUPERSEDES[$rel]="${v//$RS/ }"
+      _val "$i" unit_id; unit="$REPLY"
+      v="${DOC_VAL["$i$US"item_ids]:-}"; v="${v//\"/}"; D_ITEMS[$rel]="${v//$RS/ }"
+      v="${DOC_VAL["$i$US"decision_ids]:-}"; v="${v//\"/}"; D_DECISIONS[$rel]="${v//$RS/ }"
+      v="${DOC_VAL["$i$US"superseded_ids]:-}"; v="${v//\"/}"; D_SUPERSEDES[$rel]="${v//$RS/ }"
       v="${DOC_VAL["$i$US"superseded_by]:-}"; v="${v//\"/}"; D_SUPBY[$rel]="${v//$RS/ }"
-      v="${DOC_VAL["$i$US"decision-makers]:-}"; v="${v//\"/}"; D_MAKERS[$rel]="${v//$RS/, }"
+      v="${DOC_VAL["$i$US"decision_makers]:-}"; v="${v//\"/}"; D_MAKERS[$rel]="${v//$RS/, }"
       v="${DOC_VAL["$i$US"tags]:-}"; v="${v//\"/}"; D_TAGS[$rel]="${v//$RS/ }"
       v="${DOC_VAL["$i$US"generated]:-}"
       [[ ! "$v" =~ by:[[:space:]]*\"?([^,\"}]+) ]] || D_GEN[$rel]="${BASH_REMATCH[1]% }"
@@ -215,7 +214,7 @@ _doc_load() {
     # an ADR not yet given front matter: its MADR or Nygard bullets
     if [[ "$type" == adr ]]; then
       [[ -n "$date" ]] || date="${HD[$rel]:-}"
-      [[ -n "$status" ]] || { status="${HS[$rel],,}"; status="${status%%[ .,;(]*}"; }
+      [[ -n "$status" ]] || { status="${HS[$rel]:-}"; status="${status,,}"; status="${status%%[ .,;(]*}"; }
     fi
     D_TITLE[$rel]="$title" D_DESC[$rel]="$desc" D_DATE[$rel]="$date" D_STATUS[$rel]="$status" D_UNIT[$rel]="$unit"
     : "${D_ITEMS[$rel]:=}" "${D_DECISIONS[$rel]:=}" "${D_SUPERSEDES[$rel]:=}" "${D_SUPBY[$rel]:=}" "${D_MAKERS[$rel]:=}" "${D_TAGS[$rel]:=}"
@@ -372,7 +371,7 @@ _doc_decisions() {
   declare -gA DEC_KIND=() DEC_DATE=() DEC_STATUS=() DEC_UNIT=() DEC_TITLE=() DEC_PATH=() DEC_BY=() DEC_SUP=() DEC_SUPBY=() DEC_ID=() DEC_LINE=()
   for p in "${DOCS[@]}"; do
     [[ "${D_TYPE[$p]}" == adr ]] || continue
-    DEC_KIND[$p]=adr DEC_DATE[$p]="${D_DATE[$p]}" DEC_STATUS[$p]="${D_STATUS[$p]}" DEC_UNIT[$p]="${D_UNIT[$p]}"
+    DEC_KIND[$p]=adr DEC_DATE[$p]="${D_DATE[$p]:0:10}" DEC_STATUS[$p]="${D_STATUS[$p]}" DEC_UNIT[$p]="${D_UNIT[$p]}"
     DEC_TITLE[$p]="${D_TITLE[$p]}" DEC_PATH[$p]="$p" DEC_BY[$p]="${D_MAKERS[$p]}" DEC_SUP[$p]="${D_SUPERSEDES[$p]}"
     DEC_SUPBY[$p]="${D_SUPBYD[$p]:-}" DEC_LINE[$p]=1
     key="${p##*/}"; DEC_ID[$p]="${key%.md}"
@@ -532,12 +531,14 @@ _doc_lint() {
     if [[ -z "${D_FM[$p]}" && -z "${D_ATTKIND[$p]}" ]]; then
       case "$place" in
         note|adr|standard|guide|report|release|context)
-          _lint "$p" 1 untyped warning "no front matter: a document in ${p%/*}/ opens with its type (dsm migrate --to 2.1)" ;;
+          _lint "$p" 1 untyped warning "no front matter: a document in ${p%/*}/ opens with its type (FORMAT.md 2.9.2)" ;;
       esac
     fi
     # [lint: doc-required]
     if _fmt_in "$t" "$FMT_DOC_DATED" && [[ -z "${D_DATE[$p]}" ]] && { [[ -n "${D_FM[$p]}" ]] || [[ -z "${D_ATTKIND[$p]}" ]]; }; then
-      _lint "$p" 1 doc-required warning "no date: a $t says when it was ${t/adr/decided}${t:+ }written"
+      if [[ "$t" == adr ]]; then _lint "$p" 1 doc-required warning "no created_at: an adr says when it was decided"
+      else _lint "$p" 1 doc-required warning "no created_at: a $t says when it was written"
+      fi
     fi
     # its title as written (_doc_title_written's, in no subshell: one a document is seconds over
     # thousands): none, or newlines only (what $(...) made empty)
@@ -556,16 +557,16 @@ _doc_lint() {
       fi
     fi
     # [lint: ref]
-    [[ -z "${DOC_VAL["$i$US"unit]:-}" || -n "${U_FILE[${D_UNIT[$p]}]:-}" ]] || _lint "$p" 1 ref error "unit: ${D_UNIT[$p]} is no unit (units/${D_UNIT[$p]}.md)"
+    [[ -z "${DOC_VAL["$i$US"unit_id]:-}" || -n "${U_FILE[${D_UNIT[$p]}]:-}" ]] || _lint "$p" 1 ref error "unit_id: ${D_UNIT[$p]} is no unit (units/${D_UNIT[$p]}.md)"
     for a in ${D_ITEMS[$p]}; do
-      [[ -n "${I_FILE[$a]:-}" || -n "${ALIAS[$a]:-}" ]] || _lint "$p" 1 ref error "items: $a is no item"
+      [[ -n "${I_FILE[$a]:-}" || -n "${ALIAS[$a]:-}" ]] || _lint "$p" 1 ref error "item_ids: $a is no item"
     done
-    for a in ${D_DECISIONS[$p]}; do _doc_ref_ok "$a" || _lint "$p" 1 ref error "decisions: $a is no ADR or unit decision of the source"; done
-    for a in ${D_SUPERSEDES[$p]}; do _doc_ref_ok "$a" || _lint "$p" 1 ref error "supersedes: $a is no document of the source"; done
+    for a in ${D_DECISIONS[$p]}; do _doc_ref_ok "$a" || _lint "$p" 1 ref error "decision_ids: $a is no ADR or unit decision of the source"; done
+    for a in ${D_SUPERSEDES[$p]}; do _doc_ref_ok "$a" || _lint "$p" 1 ref error "superseded_ids: $a is no document of the source"; done
     for a in ${D_SUPBY[$p]}; do _doc_ref_ok "$a" || _lint "$p" 1 ref error "superseded_by: $a is no document of the source"; done
     # [lint: superseded]
     if [[ "$t" == adr && "${D_STATUS[$p]}" == superseded && -z "${named_sup[$p]:-}" ]]; then
-      _lint "$p" 1 superseded warning "status: superseded, and no document's supersedes names it"
+      _lint "$p" 1 superseded warning "status: superseded, and no document's superseded_ids names it"
     fi
     if [[ "$t" == standard && -n "${named_sup[$p]:-}" && "${D_STATUS[$p]}" != deprecated ]]; then
       _lint "$p" 1 superseded warning "superseded by ${D_SUPBYD[$p]:-another}: a superseded standard is deprecated"
@@ -764,8 +765,8 @@ _doc_front_matters() {
 _doc_row() {
   local p="$1" just="${JUSTIFIES[$1]:-}"
   _fmt_url doc "$p"
-  anfs_row "$p" "${D_TYPE[$p]}" "${D_DATE[$p]}" "${D_STATUS[$p]}" "${D_UNIT[$p]}" "${D_TITLE[$p]}" \
-    "${D_DESC[$p]}" "${D_ITEMS[$p]}" "${D_ATT[$p]}" "${D_ATTKIND[$p]}" "${D_DECISIONS[$p]}" "${D_SUPERSEDES[$p]}" \
+  anfs_row "$p" "${D_TYPE[$p]}" "${D_DATE[$p]:0:10}" "${D_STATUS[$p]}" "${D_UNIT[$p]}" "${D_TITLE[$p]}" \
+    "${D_DATE[$p]}" "${D_DESC[$p]}" "${D_ITEMS[$p]}" "${D_ATT[$p]}" "${D_ATTKIND[$p]}" "${D_DECISIONS[$p]}" "${D_SUPERSEDES[$p]}" \
     "${D_SUPBYD[$p]:-}" "$just" "${LINKED_FROM[$p]:-}" "${D_UPDATED[$p]:-}" "${D_GEN[$p]}" "${D_VERIFIED[$p]}" \
     "${D_TAGS[$p]}" "$([[ -n "${D_TYPED[$p]}" ]] && echo true || echo false)" "$(_doc_frozen "$p" && echo true || echo false)" \
     "$FMT_SRC/$p" "$REPLY" "${DOC_FM[$p]:-}"
@@ -814,7 +815,7 @@ _doc_show_documents() {
     else rel=item
     fi
     anfs_entry --text "${D_TYPE[$p]}: ${D_TITLE[$p]}" documents "$p" "${D_DATE[$p]:-${D_UPDATED[$p]:-}}" \
-      "type=${D_TYPE[$p]}" "date=${D_DATE[$p]}" "status=${D_STATUS[$p]}" "title=${D_TITLE[$p]}" \
+      "type=${D_TYPE[$p]}" "created_at=${D_DATE[$p]}" "status=${D_STATUS[$p]}" "title=${D_TITLE[$p]}" \
       "description=${D_DESC[$p]}" "relation=$rel" "attached_to=${D_ATT[$p]}"
   done
 }
@@ -830,21 +831,21 @@ _doc_show() {
   anfs_field type "${D_TYPE[$p]}" "$([[ -n "${D_TYPED[$p]}" ]] || echo "by its place")"
   anfs_field title "${D_TITLE[$p]}"
   anfs_field description "${D_DESC[$p]}"
-  anfs_field date "${D_DATE[$p]}"
+  anfs_field created_at "${D_DATE[$p]}"
   anfs_field updated "${D_UPDATED[$p]:-}"
   anfs_field status "${D_STATUS[$p]}" "$(_doc_frozen "$p" && echo "frozen: its body is not edited")"
   anfs_field frozen "$(_doc_frozen "$p" && echo true || echo false)"
-  anfs_field unit "${D_UNIT[$p]}"
+  anfs_field unit_id "${D_UNIT[$p]}"
   anfs_field attached_to "${D_ATT[$p]}" "${D_ATTKIND[$p]}"
   anfs_field generated "${D_GEN[$p]}" "${D_GENAT[$p]}"
   anfs_field verified "${D_VERIFIED[$p]}"
   anfs_field decision_makers "${D_MAKERS[$p]}"
   # shellcheck disable=SC2086 # lists of words
   {
-    anfs_items items ${D_ITEMS[$p]}
-    anfs_items decisions ${D_DECISIONS[$p]}
+    anfs_items item_ids ${D_ITEMS[$p]}
+    anfs_items decision_ids ${D_DECISIONS[$p]}
     anfs_items justifies ${JUSTIFIES[$p]:-}
-    anfs_items supersedes ${D_SUPERSEDES[$p]}
+    anfs_items superseded_ids ${D_SUPERSEDES[$p]}
     anfs_items superseded_by ${D_SUPBYD[$p]:-}
     anfs_items linked_from ${LINKED_FROM[$p]:-}
     anfs_items links_to ${LINKS_TO[$p]:-}
@@ -1067,11 +1068,11 @@ _fmt_cmd_new_doc() {
     body="---"$'\n'"type: $type"$'\n'"title: \"$q\""$'\n'
     if [[ -n "$desc" ]]; then q="${desc//\\/\\\\}"; q="${q//\"/\\\"}"; body+="description: \"$q\""$'\n'; fi
     case "$type" in
-      adr) body+="date: $today"$'\n'"status: proposed"$'\n' ;;
+      adr) _now; _rp_iso_now "$REPLY"; body+="created_at: \"$REPLY\""$'\n'"status: proposed"$'\n' ;;
       standard|guide) body+="status: draft"$'\n' ;;
     esac
-    [[ -z "$unit" ]] || body+="unit: $unit"$'\n'
-    [[ -z "$ids" ]] || body+="items: [${ids// /, }]"$'\n'
+    [[ -z "$unit" ]] || body+="unit_id: $unit"$'\n'
+    [[ -z "$ids" ]] || body+="item_ids: [${ids// /, }]"$'\n'
     _dsm_generated; [[ -z "$REPLY" ]] || body+="$REPLY"$'\n'
     body+="---"$'\n\n'"# $title"$'\n'
     case "$type" in
@@ -1131,8 +1132,8 @@ _doc_from() {
     if [[ -n "$desc" ]]; then
       q="${desc//\\/\\\\}"; q="${q//\"/\\\"}"; fm+=$'\n'"description: \"$q\""; DOC_FROM_DESC="$desc"
     fi
-    if _fmt_in "$type" "$FMT_DOC_DATED" && [[ "$(jq -r 'has("date")' <<< "$json")" != true ]]; then
-      _now; printf -v t '%(%Y-%m-%d)T' "$REPLY"; fm+=$'\n'"date: $t"
+    if _fmt_in "$type" "$FMT_DOC_DATED" && [[ "$(jq -r 'has("created_at")' <<< "$json")" != true ]]; then
+      _now; _rp_iso_now "$REPLY"; fm+=$'\n'"created_at: \"$REPLY\""
     fi
   else
     rest="$text"
@@ -1147,7 +1148,7 @@ _doc_from() {
     if [[ -n "$desc" ]]; then
       q="${desc//\\/\\\\}"; q="${q//\"/\\\"}"; fm+=$'\n'"description: \"$q\""; DOC_FROM_DESC="$desc"
     fi
-    if _fmt_in "$type" "$FMT_DOC_DATED"; then _now; printf -v t '%(%Y-%m-%d)T' "$REPLY"; fm+=$'\n'"date: $t"; fi
+    if _fmt_in "$type" "$FMT_DOC_DATED"; then _now; _rp_iso_now "$REPLY"; fm+=$'\n'"created_at: \"$REPLY\""; fi
     _dsm_generated; [[ -z "$REPLY" ]] || fm+=$'\n'"$REPLY"
   fi
   while [[ "$rest" == *$'\n' ]]; do rest="${rest%$'\n'}"; done
@@ -1217,8 +1218,8 @@ _fmt_cmd_new_attach() {
     return 0
   fi
   if [[ -z "$from" ]]; then
-    _now; printf -v today '%(%Y-%m-%d)T' "$REPLY"
-    body="---"$'\n'"type: $type"$'\n'"date: $today"$'\n'
+    _now; _rp_iso_now "$REPLY"
+    body="---"$'\n'"type: $type"$'\n'"created_at: \"$REPLY\""$'\n'
     if [[ -n "${desc//[[:space:]]/}" ]]; then q="${desc//\\/\\\\}"; q="${q//\"/\\\"}"; body+="description: \"$q\""$'\n'; fi
     _dsm_generated; [[ -z "$REPLY" ]] || body+="$REPLY"$'\n'
     local word="${type^}"

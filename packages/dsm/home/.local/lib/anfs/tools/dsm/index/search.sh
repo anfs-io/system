@@ -158,7 +158,7 @@ _sr_types() {
 _sr_filter_sql() {
   # the table's keys, in order: MATCH TYPE STORE SNIPPET, then the rest (the row's fields)
   # shellcheck disable=SC2034 # read by _idx_where (its nameref)
-  local -a cols=(t.ref t.type t.store "" "replace(t.title, char(10), ' ')" t.kind t.state t.unit t.date t.path t.url t.store_id)
+  local -a cols=(t.ref t.type t.store "" "replace(t.title, char(10), ' ')" t.kind t.state t.unit_id t.date t.path t.url t.store_id)
   _idx_where cols
   SR_BASHF=false
   $IDX_WHERE_ALL || SR_BASHF=true
@@ -181,29 +181,29 @@ _sr_store_sql() {
     case "$t" in
       doc|qa|notice|commit|event) ;;
       *)
-        # a record of a type the store keeps: its fields' kind, state, unit and created, when it has them
+        # a record of a type the store keeps: its fields' kind, state, unit_id and created_at (its day), when it has them
         _idx_q "${SR_REC[$t]}"
-        printf "SELECT %s, r.id, r.title, NULL, bm25(records_fts, 4.0, 1.0, 8.0), json_extract(r.fields, '\$.kind'), json_extract(r.fields, '\$.state'), json_extract(r.fields, '\$.unit'), json_extract(r.fields, '\$.created'), %s || r.path, %s || '/' || r.type || '/' || r.id || %s, %s, records_fts.rowid FROM %s.records_fts JOIN %s.records r ON r.n = records_fts.rowid WHERE records_fts MATCH %s AND r.type = %s" \
+        printf "SELECT %s, r.id, r.title, NULL, bm25(records_fts, 4.0, 1.0, 8.0), json_extract(r.front_matter, '\$.kind'), json_extract(r.front_matter, '\$.state'), json_extract(r.front_matter, '\$.unit_id'), substr(json_extract(r.front_matter, '\$.created_at'), 1, 10), %s || r.path, %s || '/' || r.type || '/' || r.id || %s, %s, records_fts.rowid FROM %s.records_fts JOIN %s.records r ON r.rowid = records_fts.rowid WHERE records_fts MATCH %s AND r.type = %s" \
           "'$t'" "$src" "$base" "$q" "$cols" "$s" "$s" "$mq" "$REPLY"
-        [[ -z "$SR_SINCE" ]] || printf " AND (json_extract(r.fields, '\$.created') >= %s OR json_extract(r.fields, '\$.closed') >= %s)" "$SR_SINCE" "$SR_SINCE" ;;
+        [[ -z "$SR_SINCE" ]] || printf " AND (json_extract(r.front_matter, '\$.created_at') >= %s OR json_extract(r.front_matter, '\$.closed_at') >= %s)" "$SR_SINCE" "$SR_SINCE" ;;
     esac
     case "$t" in
       doc)
-        printf "SELECT 'doc', d.path, d.title, NULL, bm25(docs_fts, 4.0, 1.0), d.type, NULL, NULL, NULL, %s || d.path, %s || '/docs/' || d.path || %s, %s, docs_fts.rowid FROM %s.docs_fts JOIN %s.docs d ON d.n = docs_fts.rowid WHERE docs_fts MATCH %s" \
+        printf "SELECT 'doc', d.path, d.title, NULL, bm25(docs_fts, 4.0, 1.0), d.type, NULL, NULL, NULL, %s || d.path, %s || '/docs/' || d.path || %s, %s, docs_fts.rowid FROM %s.docs_fts JOIN %s.docs d ON d.id = docs_fts.rowid WHERE docs_fts MATCH %s" \
           "$src" "$base" "$q" "$cols" "$s" "$s" "$mq" ;;
       qa)
-        printf "SELECT 'qa', x.item || '#' || x.qid, x.prompt, NULL, bm25(questions_fts), x.type, x.state, NULL, substr(x.asked_at, 1, 10), %s || x.path, %s || '/' || (SELECT r.type FROM %s.records r WHERE r.id = x.item LIMIT 1) || '/' || x.item || %s, %s, questions_fts.rowid FROM %s.questions_fts JOIN %s.questions x ON x.n = questions_fts.rowid WHERE questions_fts MATCH %s" \
+        printf "SELECT 'qa', x.record_id || '#' || x.label, x.prompt, NULL, bm25(questions_fts), x.kind, x.state, NULL, substr(x.asked_at, 1, 10), %s || x.path, %s || '/' || (SELECT r.type FROM %s.records r WHERE r.id = x.record_id LIMIT 1) || '/' || x.record_id || %s, %s, questions_fts.rowid FROM %s.questions_fts JOIN %s.questions x ON x.id = questions_fts.rowid WHERE questions_fts MATCH %s" \
           "$src" "$base" "$s" "$q" "$cols" "$s" "$s" "$mq"
         [[ -z "$SR_SINCE" ]] || printf ' AND substr(x.asked_at, 1, 10) >= %s' "$SR_SINCE" ;;
       notice)
         # a notice of the register (FORMAT.md 2.12): its page is the register's
-        printf "SELECT 'notice', x.id, x.title, NULL, bm25(notices_fts, 4.0, 1.0), NULL, x.state, NULL, substr(x.posted_at, 1, 10), %s || x.path, %s || '/register/' || x.id || %s, %s, notices_fts.rowid FROM %s.notices_fts JOIN %s.notices x ON x.n = notices_fts.rowid WHERE notices_fts MATCH %s" \
+        printf "SELECT 'notice', x.id, x.title, NULL, bm25(notices_fts, 4.0, 1.0), NULL, x.state, NULL, substr(x.posted_at, 1, 10), %s || x.path, %s || '/register/' || x.id || %s, %s, notices_fts.rowid FROM %s.notices_fts JOIN %s.notices x ON x.rowid = notices_fts.rowid WHERE notices_fts MATCH %s" \
           "$src" "$base" "$q" "$cols" "$s" "$s" "$mq"
         [[ -z "$SR_SINCE" ]] || printf ' AND substr(x.posted_at, 1, 10) >= %s' "$SR_SINCE" ;;
       commit)
-        printf "SELECT 'commit', COALESCE(r.label, '') || '@' || c.short, c.subject, NULL, bm25(commits_fts), NULL, CASE c.merged WHEN 1 THEN 'merged' ELSE 'unmerged' END, NULL, date(c.time, 'unixepoch'), c.repo, NULL, %s, commits_fts.rowid FROM %s.commits_fts JOIN %s.commits c ON c.n = commits_fts.rowid LEFT JOIN %s.repos r ON r.path = c.repo WHERE commits_fts MATCH %s" \
+        printf "SELECT 'commit', COALESCE(r.name, '') || '@' || c.short_sha, c.subject, NULL, bm25(commits_fts), NULL, CASE c.merged WHEN 1 THEN 'merged' ELSE 'unmerged' END, NULL, date(c.committed_at, 'unixepoch'), c.repo_path, NULL, %s, commits_fts.rowid FROM %s.commits_fts JOIN %s.commits c ON c.id = commits_fts.rowid LEFT JOIN %s.repos r ON r.path = c.repo_path WHERE commits_fts MATCH %s" \
           "$cols" "$s" "$s" "$s" "$mq"
-        [[ -z "$SR_SINCE" ]] || printf " AND date(c.time, 'unixepoch') >= %s" "$SR_SINCE" ;;
+        [[ -z "$SR_SINCE" ]] || printf " AND date(c.committed_at, 'unixepoch') >= %s" "$SR_SINCE" ;;
       event)
         # the event log has no FTS: its words (_sr_ev_sql), unranked
         printf "SELECT 'event', e.id, e.type || COALESCE(' ' || e.subject, ''), NULL, 0, NULL, e.severity, NULL, substr(e.time, 1, 10), NULL, NULL, %s, e.rowid FROM %s.events e WHERE %s" \
@@ -215,7 +215,7 @@ _sr_store_sql() {
 
 # One store's snippets (schema <s>, place <ord>): for the rows the ranking kept (temp.top) only,
 # each FTS5 table's snippet() of them (MATCH and their rowids), an event's its data around the word.
-# A record's snippet is never its ids column's (the id is the REF): its body's, else its title's
+# A record's snippet is never its names column's (the id is the REF): its body's, else its title's
 _sr_snip_sql() {
   local s="$1" ord="$2" t sep="" mq kept
   local m="'«', '»', '…', 14"
@@ -239,7 +239,7 @@ _sr_snip_sql() {
         printf "SELECT 'event', %s, e.rowid, replace(substr(COALESCE(e.data, ''), max(1, instr(lower(COALESCE(e.data, '')), %s) - 40), 120), char(10), ' ') FROM %s.events e WHERE e.%s" \
           "$ord" "$REPLY" "$s" "$kept" ;;
       *)
-        # a record: never its ids column's snippet (the id is the REF): its body's, else its title's
+        # a record: never its names column's snippet (the id is the REF): its body's, else its title's
         printf "SELECT '%s', %s, rowid, CASE WHEN snippet(records_fts, -1, %s) <> snippet(records_fts, 2, %s) THEN snippet(records_fts, -1, %s) WHEN instr(snippet(records_fts, 1, %s), '«') > 0 THEN snippet(records_fts, 1, %s) WHEN instr(snippet(records_fts, 0, %s), '«') > 0 THEN snippet(records_fts, 0, %s) END FROM %s.records_fts WHERE records_fts MATCH %s AND %s" \
           "$t" "$ord" "$m" "$m" "$m" "$m" "$m" "$m" "$m" "$s" "$mq" "$kept" ;;
     esac
@@ -351,7 +351,7 @@ _sr_cmd() {
     done
     # the ranking: every match's columns but its snippet, a ref once (the nearest store's), the
     # filters, the order, the limit
-    printf 'CREATE TEMP TABLE ranked AS WITH r(type, ref, title, snippet, rank, kind, state, unit, date, path, url, store, store_id, so, rid) AS (\n'
+    printf 'CREATE TEMP TABLE ranked AS WITH r(type, ref, title, snippet, rank, kind, state, unit_id, date, path, url, store, store_id, so, rid) AS (\n'
     local sep=""
     for k in "${!parts[@]}"; do printf '%s%s' "$sep" "${parts[$k]}"; sep=$'\nUNION ALL\n'; done
     printf '\n)\n'
@@ -375,7 +375,7 @@ _sr_cmd() {
     printf "SELECT 'counts', (SELECT count(*) FROM temp.top), (SELECT count(*) FROM temp.snips), (SELECT m FROM temp.more), (SELECT count(*) FROM temp.ranked);\n"
     # MATCH TYPE STORE SNIPPET, then the keys: the table's order; a snippet on one line, its runs of
     # blanks one space
-    printf "SELECT t.ref, t.type, t.store, trim(replace(replace(replace(replace(replace(COALESCE(s.snip, t.title, ''), char(10), ' '), char(13), ''), '    ', ' '), '  ', ' '), '  ', ' ')), replace(t.title, char(10), ' '), t.kind, t.state, t.unit, t.date, t.path, t.url, t.store_id%s\n" "$extra"
+    printf "SELECT t.ref, t.type, t.store, trim(replace(replace(replace(replace(replace(COALESCE(s.snip, t.title, ''), char(10), ' '), char(13), ''), '    ', ' '), '  ', ' '), '  ', ' ')), replace(t.title, char(10), ' '), t.kind, t.state, t.unit_id, t.date, t.path, t.url, t.store_id%s\n" "$extra"
     printf 'FROM temp.top t LEFT JOIN temp.snips s ON s.type = t.type AND s.so = t.so AND s.rid = t.rid ORDER BY t.pos;\n'
   } > "$tmp"
   out=$(sqlite3 -batch -noheader -list -separator "$US" -nullvalue '' "${dbs[0]}" < "$tmp" 2>&1) || {
@@ -516,7 +516,7 @@ BEGIN {
     ref = rel; title = (M["title"] != "") ? M["title"] : H; kind = M["type"]
     if (BASE != "") url = BASE "/docs/" rel Q
   } else if (type == "qa") {
-    it = (M["item"] != "") ? M["item"] : fid
+    it = (M["record_id"] != "") ? M["record_id"] : fid
     ref = (QID != "") ? it "#" QID : it; title = QP
     d = rel; sub(/\/[^\/]*$/, "", d)
     for (i = 1; i <= NREC; i++) if (RD[i] == d && BASE != "") url = BASE "/" RK[i] "/" it Q
@@ -525,10 +525,10 @@ BEGIN {
     date = substr(M["posted_at"], 1, 10); if (BASE != "") url = BASE "/register/" ref Q
   } else {
     # a record: its id (from the front matter, else from its name: a prefix id is two words, or the
-    # stem), its title (else its heading), the kind, state, unit and created of its fields
+    # stem), its title (else its heading), the kind, state, unit_id and created_at (its day) of its fields
     ref = (M["id"] != "") ? M["id"] : ((RID[RI] == "prefix") ? fid : stem)
     title = (M["title"] != "") ? M["title"] : H; kind = M["kind"]; state = M["state"]
-    unit = M["unit"]; date = M["created"]; if (BASE != "") url = BASE "/" RK[RI] "/" ref Q
+    unit = M["unit_id"]; date = substr(M["created_at"], 1, 10); if (BASE != "") url = BASE "/" RK[RI] "/" ref Q
   }
   gsub(/[\037\n]/, " ", title)
   printf "%d%s%d%s%s%s", SO, US, ORD[type], US, rel, US

@@ -19,12 +19,12 @@ item() { file "docs/items/$1.md" "---\ntype: item\n$2---\n\n${3:-}"; }
 
 setup() {
   dsm_setup
-  export TZ=UTC _DSM_NOW=1797292800   # 2026-12-15 08:00 UTC
+  export TZ=UTC _DSM_NOW=1797292800   # 2026-12-15 00:00 UTC
   repo code
   git init -q -b main "$HOME/docs"
   file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
-  item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit: alpha\nalias: [alpha/01]\ncreated: 2026-12-01\n" "# One\n\n## Spec\n\nIt.\n\n**Needs the person:** a key.\n"
-  item acme-r3p0-a-report "id: acme-r3p0\ntitle: A report\nkind: bug\nstate: ready\nreport: r-20261201-1\ncreated: 2026-12-01\n" "# A report\n"
+  item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: alpha\ncreated_at: 2026-12-01\n" "# One\n\n## Spec\n\nIt.\n\n**Needs the person:** a key.\n"
+  item acme-r3p0-a-report "id: acme-r3p0\ntitle: A report\nkind: bug\nstate: ready\ncreated_at: 2026-12-01\n" "# A report\n"
   project acme "source: {type: docs, path: ~/docs}\nrepos: [~/code]\nprefix: acme\n"
   cd "$HOME/docs"
   git add -A && git commit -qm init
@@ -55,7 +55,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ "$(jf "$output" .result.path)" = "$HOME/docs/releases/acme-1.0.md" ]
   f=releases/acme-1.0.md
   # its type: first, the date (a dated type's) added; the rest as written
-  [ "$(cat "$f")" = "$(printf -- '---\ntype: release\ntitle: acme 1.0\ndescription: "acme 1.0: 2 parts"\nrelease: acme\nversion: "1.0"\nparts: [{name: a, commit: abc}]\ndate: 2026-12-15\n---\n\n# acme 1.0\n\nFrozen.')" ]
+  [ "$(cat "$f")" = "$(printf -- '---\ntype: release\ntitle: acme 1.0\ndescription: "acme 1.0: 2 parts"\nrelease: acme\nversion: "1.0"\nparts: [{name: a, commit: abc}]\ncreated_at: "2026-12-15T00:00:00+00:00"\n---\n\n# acme 1.0\n\nFrozen.')" ]
   [ "$(dsm show "$f" --json | jq -r '.type + " " + .title')" = "release acme 1.0" ]
   # read back whole, its own keys nested (show --front-matter: a document's only)
   [ "$(dsm show "$f" --front-matter | jq -c '[.version, .parts]')" = '["1.0",[{"name":"a","commit":"abc"}]]' ]
@@ -83,7 +83,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   # no front matter: one made from its heading (a report: dated)
   run dsm doc create --json --type report --name r.md --from - <<< $'# The weekly\n\nText.\n'
   [ "$status" -eq 0 ]
-  [ "$(yq --front-matter=extract -o json -I0 '[.type, .title, .date]' reports/r.md)" = '["report","The weekly","2026-12-15"]' ]
+  [ "$(yq --front-matter=extract -o json -I0 '[.type, .title, .created_at]' reports/r.md)" = '["report","The weekly","2026-12-15T00:00:00+00:00"]' ]
   # without --from a tool's type is not made
   run dsm doc create --type release 'x'
   [ "$status" -eq 64 ]
@@ -141,7 +141,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ "$status" -eq 65 ]
   run dsm doc create -n --type report
   [ "$status" -eq 64 ]
-  [ "$(cat reports/weekly.md)" = "$(printf -- '---\ntype: report\ntitle: "W"\ndate: 2026-12-15\n---\n\n# W')" ]
+  [ "$(cat reports/weekly.md)" = "$(printf -- '---\ntype: report\ntitle: "W"\ncreated_at: "2026-12-15T00:00:00+00:00"\n---\n\n# W')" ]
   # its grant is the command's: a write (cli.sh has no read-if); the reads rsm calls are reads
   [ "$(dsm __grant doc create -n --type report --name x.md | tr '\0' ' ')" = "write doc create " ]
   for c in "doc list --front-matter" "list --at HEAD" "store show" "git history list acme-k3q7"; do
@@ -220,7 +220,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   GIT_COMMITTER_DATE="@1799000000 +0000" git -C "$HOME/code" commit -q --allow-empty -m "$(printf 'one\n\nDsm-Item: acme-k3q7')"
   GIT_COMMITTER_DATE="@1799100000 +0000" git -C "$HOME/code" commit -q --allow-empty -m "$(printf 'two\n\ndsm-item: acme-r3p0')"
   GIT_COMMITTER_DATE="@1799200000 +0000" git -C "$HOME/code" commit -q --allow-empty -m "names acme-k3q7, no trailer"
-  run dsm git history ls --json acme-k3q7,r-20261201-1
+  run dsm git history ls --json acme-k3q7,acme-r3p0
   [ "$status" -eq 0 ]
   [ "$(jf "$output" 'map("\(.subject):\(.items | join("+"))") | join(",")')" = "two:acme-r3p0,one:acme-k3q7" ]
   run dsm git history ls --json acme-r3p0 --until @1799050000

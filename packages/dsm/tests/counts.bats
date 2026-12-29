@@ -18,7 +18,7 @@ store() {
   local s="$1" p="$2" id="$3" d="spaces/$1/docs"
   shift 3
   repo "$d"
-  file "$d/.anfs/store.yml" "prefix: $p\nformat: \"2.1\"\n"
+  file "$d/.anfs/store.yml" "prefix: $p\nformat: \"3\"\n"
   file "$d/.anfs/id" "$id\n"
   file "$d/README.md" "# $s\n"
   mkdir -p "$HOME/$d/items"
@@ -28,7 +28,7 @@ store() {
 }
 
 # item <id> <title> <state> <more front matter, \n-escaped>
-item() { printf -- '---\ntype: item\nid: %s\ntitle: %s\nkind: plan\nstate: %s\ncreated: %s\n%s---\n\n# %s\n\nBody.\n' "$1" "$2" "$3" "${5:-2026-12-01}" "${4:-}" "$2"; }
+item() { printf -- '---\ntype: item\nid: %s\ntitle: %s\nkind: plan\nstate: %s\ncreated_at: %s\n%s---\n\n# %s\n\nBody.\n' "$1" "$2" "$3" "${5:-2026-12-01}" "${4:-}" "$2"; }
 
 # a Q&A sidecar of <item> with two questions asked at <time>, the first open
 qa() { printf 'type: qa\nitem: %s\nrounds:\n  - round: 1\n    asked_by: {harness: agent-a, session: s1}\n    asked_at: "%s"\n    questions:\n      - id: Q1\n        prompt: Ship it?\n        type: bool\n        state: open\n      - id: Q2\n        prompt: Which?\n        type: text\n        state: answered\n        value: this\n        answered_by: human:x\n        answered_at: "%s"\n' "$1" "$2" "$2"; }
@@ -58,7 +58,7 @@ tree() {
   [ "$(jf "$output" 'map(.repo) | join(",")')" = "org/marketing/docs,org/tech/docs" ]
   [ "$(jf "$output" 'map("\(.questions.count)/\(.notices.count)") | join(",")')" = "1/0,0/0" ]
   [ "$(jf "$output" 'map(has("waiting")) | any')" = false ]
-  [ "$(jf "$output" '.[0].questions.rows | map("\(.item) \(.id) \(.prompt)") | join(",")')" = "mkt-aaaa Q1 Ship it?" ]
+  [ "$(jf "$output" '.[0].questions.rows | map("\(.record_id) \(.id) \(.prompt)") | join(",")')" = "mkt-aaaa Q1 Ship it?" ]
   # what the list says
   [ "$(dsm question list --repo org/marketing/docs --state open --json | jq length)" = 1 ]
   # --limit: the counts stay, the rows are the first n (0: none)
@@ -92,9 +92,9 @@ tree() {
   tree
   v1=$(dsm count --repo org/tech/docs --json | jq -r '.[0].version')
   [ "$(dsm count --repo org/tech/docs --json | jq -r '.[0].version')" = "$v1" ]
-  [ "$(dsm count --repo org/tech/docs --json | jq -r '.[0] | .version == "\(.src_head):\(.dirty_hash)"')" = true ]
+  [ "$(dsm count --repo org/tech/docs --json | jq -r '.[0] | .version == "\(.source_head):\(.dirty_hash)"')" = true ]
   [[ "$(dsm count --repo org/tech/docs --json | jq -r '.[0].indexed_at')" =~ ^20[0-9]{2}-[0-9]{2}-[0-9]{2}T ]]
-  [ "$(sqlite3 "$HOME/.cache/anfs/tools/dsm/f6g7h8i9j0.sqlite3" "SELECT count(*) FROM meta WHERE key = 'indexed_at'")" = 1 ]
+  [ "$(sqlite3 "$HOME/.cache/anfs/tools/dsm/f6g7h8i9j0.sqlite3" "SELECT count(*) FROM internal_metadata WHERE key = 'built_at'")" = 1 ]
   # a file not yet committed: another version, and it is counted
   file spaces/org/tech/docs/items/tech-ffff-six.md "$(item tech-ffff Six ready 'needs: person\n')"
   run dsm count --repo org/tech/docs --json

@@ -14,7 +14,7 @@
 #
 # Needs dsm.sh's functions (_read_docs, _val, _stores_load, _locate, ...). The bash floor.
 
-FMT_VERSION=2
+FMT_VERSION=3
 # Ids, hash-based (FORMAT.md 2.4): <prefix>-<hash>, the prefix the store's (its
 # .anfs/store.yml's prefix:, else its name), the hash lowercase base36, 4 characters, 5 past 500 items, 6 past 1500
 FMT_ALPHABET=0123456789abcdefghijklmnopqrstuvwxyz
@@ -64,13 +64,25 @@ _fmt_register_only() {
   [[ -d "$FMT_SRC/notices" && -f "$FMT_SRC/$DSM_STORE_FILE" && ! -d "$FMT_SRC/items" && ! -d "$FMT_SRC/units" ]]
 }
 
-# 0 when the source is a docs store (it has items/ or units/, or is a register only); else a
-# failure naming the way on
+# 0 when the source is a docs store (it has items/ or units/, or is a register only) of format 3;
+# else a failure naming the way on: a store that declares an earlier format is refused, its
+# migration named (dsm migrate --to 3 alone reads it: _DSM_MIGRATING)
 _fmt_require_v2() {
-  [[ -d "$FMT_SRC/items" ]] && return 0
-  _fmt_register_only && return 0
-  [[ -d "$FMT_SRC/units" ]] ||
-    anfs_fail_next 1 "dsm store list" "$(anfs_display "$FMT_SRC") is not a document store (no items/ or units/)"
+  if [[ ! -d "$FMT_SRC/items" ]] && ! _fmt_register_only; then
+    [[ -d "$FMT_SRC/units" ]] ||
+      anfs_fail_next 1 "dsm store list" "$(anfs_display "$FMT_SRC") is not a document store (no items/ or units/)"
+  fi
+  [[ -n "${_DSM_MIGRATING:-}" ]] || _fmt_require_3
+}
+
+# A store that declares a format before 3 refused: its front matter has the names of before
+# (FORMAT.md 11), and dsm reads only format 3's, never both
+_fmt_require_3() {
+  _doc_declared
+  [[ -n "$FMT_DECLARED" ]] || return 0
+  case "$FMT_DECLARED" in [3-9]*|[1-9][0-9]*) return 0 ;; esac
+  anfs_fail_next 1 "dsm migrate --to 3 $(anfs_display "$FMT_SRC") --commit" \
+    "$(anfs_display "$FMT_SRC") is format $FMT_DECLARED: dsm reads format 3 (its front matter's names, FORMAT.md 11): migrate it first"
 }
 
 # --- Units and items --------------------------------------------------------------------------
@@ -79,9 +91,9 @@ _fmt_require_v2() {
 #   UNITS (ids, by name), U_FILE[id] U_DOC[id] (the document's index), U_STATE[id] U_OBJ[id]
 #   U_TAGS[id] (space-separated: its areas are its area/ tags)
 #   ITEMS (ids, by file), I_FILE[id] (relative to the source) I_DOC[id] I_TITLE I_KIND I_STATE
-#   I_UNIT I_AFTER (space-separated) I_NEEDS I_ALIAS (its aliases, space-separated) I_CREATED I_CLOSED
-#   I_PRIORITY I_ASSIGNEE I_TAGS I_REPOS (space-separated)
-#   ALIAS[name]=id (an active item's, else the most recently closed one's); I_DUP: "<file> <id>" of files whose id another file has
+#   I_UNIT I_AFTER (space-separated) I_NEEDS I_NAME (its name: one word) I_CREATED I_CLOSED
+#   I_PRIORITY I_TAGS I_REPOS (space-separated)
+#   ALIAS[name]=id (the item a name finds: an active item's, else the most recently closed one's); I_DUP: "<file> <id>" of files whose id another file has
 #   FMT_MAIN_ITEMS FMT_MAIN_UNITS: the main files read (relative), FMT_NODOC: those with no front
 #   matter, FMT_OPEN: those whose front matter never closes
 # A file's id is its front matter's, else its name's.
@@ -110,8 +122,8 @@ _fmt_load_reset() {
   UNITS=() ITEMS=() I_DUP=() FMT_MAIN_ITEMS=() FMT_MAIN_UNITS=() FMT_NODOC=() FMT_OPEN=()
   FMT_UBLOCKS_DONE=""
   declare -gA U_FILE=() U_DOC=() U_STATE=() U_OBJ=() U_TAGS=()
-  declare -gA I_FILE=() I_DOC=() I_TITLE=() I_KIND=() I_STATE=() I_UNIT=() I_AFTER=() I_NEEDS=() I_ALIAS=() I_CREATED=() ALIAS=()
-  declare -gA I_CLOSED=() I_PRIORITY=() I_ASSIGNEE=() I_TAGS=() I_REPOS=()
+  declare -gA I_FILE=() I_DOC=() I_TITLE=() I_KIND=() I_STATE=() I_UNIT=() I_AFTER=() I_NEEDS=() I_NAME=() I_CREATED=() ALIAS=()
+  declare -gA I_CLOSED=() I_PRIORITY=() I_TAGS=() I_REPOS=()
   DOC_FILES=() DOC_KEYS=() OPEN_FILES=() DOC_VAL=() DOC_KIND=()
 }
 
@@ -141,19 +153,16 @@ _fmt_load_read() {
       REPLY="${DOC_VAL["$i${US}title"]:-}"; REPLY="${REPLY//$RS/, }"; REPLY="${REPLY//$GS/$'\n'}"; I_TITLE[$id]="${REPLY//$'\n'/ }"
       REPLY="${DOC_VAL["$i${US}kind"]:-}"; REPLY="${REPLY//$RS/, }"; REPLY="${REPLY//$GS/$'\n'}"; I_KIND[$id]="$REPLY"
       REPLY="${DOC_VAL["$i${US}state"]:-}"; REPLY="${REPLY//$RS/, }"; REPLY="${REPLY//$GS/$'\n'}"; I_STATE[$id]="$REPLY"
-      REPLY="${DOC_VAL["$i${US}unit"]:-}"; REPLY="${REPLY//$RS/, }"; REPLY="${REPLY//$GS/$'\n'}"; I_UNIT[$id]="$REPLY"
-      REPLY="${DOC_VAL["$i${US}created"]:-}"; REPLY="${REPLY//$RS/, }"; REPLY="${REPLY//$GS/$'\n'}"; I_CREATED[$id]="$REPLY"
-      REPLY="${DOC_VAL["$i${US}closed"]:-}"; REPLY="${REPLY//$RS/, }"; REPLY="${REPLY//$GS/$'\n'}"; I_CLOSED[$id]="$REPLY"
+      REPLY="${DOC_VAL["$i${US}unit_id"]:-}"; REPLY="${REPLY//$RS/, }"; REPLY="${REPLY//$GS/$'\n'}"; I_UNIT[$id]="$REPLY"
+      REPLY="${DOC_VAL["$i${US}created_at"]:-}"; REPLY="${REPLY//$RS/, }"; REPLY="${REPLY//$GS/$'\n'}"; I_CREATED[$id]="$REPLY"
+      REPLY="${DOC_VAL["$i${US}closed_at"]:-}"; REPLY="${REPLY//$RS/, }"; REPLY="${REPLY//$GS/$'\n'}"; I_CLOSED[$id]="$REPLY"
       REPLY="${DOC_VAL["$i${US}priority"]:-}"; REPLY="${REPLY//$RS/, }"; REPLY="${REPLY//$GS/$'\n'}"; I_PRIORITY[$id]="$REPLY"
-      REPLY="${DOC_VAL["$i${US}assignee"]:-}"; REPLY="${REPLY//$RS/, }"; REPLY="${REPLY//$GS/$'\n'}"; I_ASSIGNEE[$id]="${REPLY//$'\n'/ }"
       v="${DOC_VAL["$i$US"tags]:-}"; I_TAGS[$id]="${v//$RS/ }"
-      v="${DOC_VAL["$i$US"repos]:-}"; I_REPOS[$id]="${v//$RS/ }"
-      v="${DOC_VAL["$i$US"after]:-}"; I_AFTER[$id]="${v//$RS/ }"
+      v="${DOC_VAL["$i$US"repo_names]:-}"; I_REPOS[$id]="${v//$RS/ }"
+      v="${DOC_VAL["$i$US"after_ids]:-}"; I_AFTER[$id]="${v//$RS/ }"
       v="${DOC_VAL["$i$US"needs]:-}"; I_NEEDS[$id]="${v//$RS/ }"
-      v="${DOC_VAL["$i$US"alias]:-}"; I_ALIAS[$id]="${v//$RS/ }"
-      # report: (an anfs bug id) is a name it is found by too, as its aliases are
-      v="${DOC_VAL["$i$US"report]:-}"; [[ -z "$v" || " ${I_ALIAS[$id]} " == *" $v "* ]] || I_ALIAS[$id]+="${I_ALIAS[$id]:+ }$v"
-      for v in ${I_ALIAS[$id]}; do _fmt_alias_claim "$v" "$id"; done
+      v="${DOC_VAL["$i$US"name]:-}"; I_NAME[$id]="${v//$RS/ }"
+      [[ -z "${I_NAME[$id]}" ]] || _fmt_alias_claim "${I_NAME[$id]}" "$id"
     fi
   done
   for rel in "${FMT_MAIN_UNITS[@]}" "${FMT_MAIN_ITEMS[@]}"; do
@@ -190,7 +199,7 @@ _fmt_find() {
     REPLY="${ALIAS[$ref]}" FOUND=item
     if ! _fmt_active "$REPLY" && [[ "$ref" != "${FMT_ALIAS_SAID:-}" ]]; then
       FMT_ALIAS_SAID="$ref"
-      anfs_note "$ref: $REPLY, ${I_STATE[$REPLY]:-closed}${I_CLOSED[$REPLY]:+ on ${I_CLOSED[$REPLY]}} (no active item has it)"
+      anfs_note "$ref: $REPLY, ${I_STATE[$REPLY]:-closed}${I_CLOSED[$REPLY]:+ on ${I_CLOSED[$REPLY]:0:10}} (no active item has it)"
     fi
     return 0
   fi
@@ -284,7 +293,7 @@ _fmt_git_history() {
           tk="${t%%=*}" tv=""
           [[ "$t" != *=* ]] || tv="${t#*=}"
           [[ -z "$tsql" ]] || tsql+=" INTERSECT "
-          _idx_q "$r"; tsql+="SELECT sha FROM commit_trailers WHERE repo = $REPLY"
+          _idx_q "$r"; tsql+="SELECT commit_sha FROM commit_trailers WHERE repo_path = $REPLY"
           _idx_q "$tk"; tsql+=" AND key = $REPLY COLLATE NOCASE"
           [[ "$t" != *=* ]] || { _idx_q "$tv"; tsql+=" AND value = $REPLY"; }
         done <<< "$tw"
@@ -1039,30 +1048,39 @@ _fmt_lint() {
     _doc_lint
   fi
   _fmt_lint_aliases
+  _fmt_lint_reserved
   _gl_lint
 }
 
-# The items' aliases (FORMAT.md 2.4), [lint: alias]: each of a list's shape; one an active item
-# has is no other active item's, nor an item's id or a unit's (they are found first). A store of
-# format 2.6 gives each active item a word (warned of when one has none); one before 2.6 is moved
-# onto it by dsm migrate --to 2.6 (its aka:, an unknown field, ported; every active item a word)
+# OKF's reserved names (FORMAT.md 1), [lint: reserved]: no file of the store is index.md or
+# log.md but the root's index.md (git's files: what a clone has)
+_fmt_lint_reserved() {
+  local f
+  while IFS= read -r f; do
+    [[ -n "$f" && "$f" != index.md ]] || continue
+    _lint "$f" 0 reserved error "${f##*/} is OKF's reserved name: only the store's root index.md is so called (a log is <id>-<slug>.log.md: FORMAT.md 2.5)"
+  done < <(git -C "$FMT_SRC" ls-files -- 'index.md' '*/index.md' 'log.md' '*/log.md' 2>/dev/null)
+}
+
+# The items' names (FORMAT.md 2.4), [lint: name]: each one word of letters a-z; one an active item
+# has is no other active item's, nor an item's id or a unit's (they are found first); every active
+# item has one (a warning)
 _fmt_lint_aliases() {
   local id rel a
   local -A seen=()
   for id in "${ITEMS[@]}"; do
-    rel="${I_FILE[$id]}"
-    for a in ${I_ALIAS[$id]}; do
-      [[ "$a" =~ $FMT_ALIAS_RE ]] || _lint "$rel" 1 alias error "alias $a: a name with no spaces, quotes, brackets, braces or commas"
-      _fmt_active "$id" || continue
-      if [[ -n "${I_FILE[$a]:-}" ]]; then _lint "$rel" 1 alias error "alias $a is an item's id: the item is found by it"
-      elif [[ -n "${U_FILE[$a]:-}" ]]; then _lint "$rel" 1 alias error "alias $a is a unit's id: give the item another (dsm update $id alias=...)"
-      elif [[ -n "${seen[$a]:-}" ]]; then _lint "$rel" 1 alias error "alias $a is ${seen[$a]}'s too: an alias is one active item's (dsm update $id alias=...)"
-      else seen[$a]="$id"
+    rel="${I_FILE[$id]}" a="${I_NAME[$id]}"
+    if [[ -n "$a" ]]; then
+      [[ "$a" =~ ^[a-z]+$ ]] || _lint "$rel" 1 name error "name $a: one word, the letters a-z only"
+      if _fmt_active "$id"; then
+        if [[ -n "${I_FILE[$a]:-}" ]]; then _lint "$rel" 1 name error "name $a is an item's id: the item is found by it"
+        elif [[ -n "${U_FILE[$a]:-}" ]]; then _lint "$rel" 1 name error "name $a is a unit's id: give the item another (wim set $id name=...)"
+        elif [[ -n "${seen[$a]:-}" ]]; then _lint "$rel" 1 name error "name $a is ${seen[$a]}'s too: a name is one active item's (wim set $id name=...)"
+        else seen[$a]="$id"
+        fi
       fi
-    done
-    # shellcheck disable=SC2086 # a list of words
-    if $FMT_V26 && _fmt_active "$id" && ! _fmt_alias_word ${I_ALIAS[$id]}; then
-      _lint "$rel" 1 alias warning "no alias: an active item has a word it is said by (dsm update $id alias=<word>; dsm migrate --to 2.6 gives every one that lacks it one)"
+    elif _fmt_active "$id"; then
+      _lint "$rel" 1 name warning "no name: an active item has a word it is said by (wim set $id name=<word>)"
     fi
   done
 }

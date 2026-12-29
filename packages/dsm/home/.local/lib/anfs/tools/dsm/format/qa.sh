@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# format 2.1: questions beside an item (anfs-nvjor; FORMAT.md 2.10): dsm ask, answer,
+# format 3: questions beside an item (anfs-nvjor; FORMAT.md 2.10): dsm ask, answer,
 # wait and questions, and lint's check of the sidecar. Sourced by dsm for those commands only,
 # after format.sh (and by _fmt_lint for its check).
 #
@@ -8,15 +8,16 @@
 # is dsm answer through anfs rpc), read with yq, never edited by hand:
 #
 #   type: qa
-#   item: <id>
+#   record_id: <id>
 #   rounds:                              one per dsm ask, oldest first
 #     - round: 1
-#       asked_by: {harness: <name>, session: <id>}     ANFS_ACTOR (else human:<user>),
-#       asked_at: "2026-12-19T14:00:00+08:00"                ANFS_ACTOR's name (none: no session)
+#       asked_by: <actor>                ANFS_ACTOR (else human:<user>)
+#       session_id: <id>                 ANFS_ACTOR's name (none: no session)
+#       asked_at: "2026-12-19T14:00:00+08:00"
 #       questions:
 #         - id: Q1                       Q<n>, unique in the file, numbered on across rounds
 #           prompt: Ship it?
-#           type: bool                   bool | select | multi | text
+#           kind: bool                   bool | select | multi | text
 #           options: [a, b]              select and multi only: at least two, no commas
 #           state: open                  open | answered | discuss | withdrawn
 #           value: true                  bool: true/false; select: an option; multi: a list of
@@ -39,20 +40,20 @@ QA_HEAD="# The questions of %s and their answers (FORMAT.md 2.10). Written by ds
 
 # The checks of a question, one jq definition the ask and lint share: qerrs($where) gives each
 # problem of the question (.) as a string. With $answers false, only its definition (an ask's
-# input: prompt, type, options)
+# input: prompt, kind, options)
 # shellcheck disable=SC2016
 QA_JQ_DEFS='
 def strs: type == "array" and all(.[]; type == "string" and length > 0);
 def qerrs($where; $answers):
   . as $q
-  | if type != "object" then "\($where): a question is a mapping (id, prompt, type, ...)" else
+  | if type != "object" then "\($where): a question is a mapping (id, prompt, kind, ...)" else
     ( (if ($q.prompt | type) != "string" or ($q.prompt | length) == 0 then "\($where): no prompt" else empty end),
-      (if ($q.type | IN("bool", "select", "multi", "text")) | not then "\($where): type \($q.type // "none" | tostring): one of bool, select, multi, text" else empty end),
-      (if ($q.type | IN("select", "multi")) then
+      (if ($q.kind | IN("bool", "select", "multi", "text")) | not then "\($where): kind \($q.kind // "none" | tostring): one of bool, select, multi, text" else empty end),
+      (if ($q.kind | IN("select", "multi")) then
          (if ($q.options | strs) and ($q.options | length) >= 2 then
             (if ($q.options | unique | length) != ($q.options | length) then "\($where): its options repeat" else empty end),
             (if any($q.options[]; contains(",")) then "\($where): an option holds a comma (a multi answer is a comma list)" else empty end)
-          else "\($where): a \($q.type) question needs options: a list of at least two" end)
+          else "\($where): a \($q.kind) question needs options: a list of at least two" end)
        elif $q.options != null then "\($where): options are for select and multi only" else empty end),
       (if $answers then
         ( (if ($q.id | type) != "string" or ($q.id | test("^Q[1-9][0-9]*$") | not) then "\($where): id \($q.id // "none" | tostring): Q<n>" else empty end),
@@ -61,10 +62,10 @@ def qerrs($where; $answers):
           (if $q.state == "answered" and $q.value == null then "\($where): answered, with no value" else empty end),
           (if $q.state != "open" and $q.state != null and ($q.answered_by == null or $q.answered_at == null) then "\($where): \($q.state), with no answered_by or answered_at" else empty end),
           (if $q.value == null then empty
-           elif $q.type == "bool" and ($q.value | type) != "boolean" then "\($where): a bool answer is true or false"
-           elif $q.type == "select" and (($q.value | type) != "string" or ([$q.value] | inside($q.options // []) | not)) then "\($where): the answer is none of its options"
-           elif $q.type == "multi" and (($q.value | type) != "array" or ($q.value | inside($q.options // []) | not)) then "\($where): a multi answer is a list of its options"
-           elif $q.type == "text" and ($q.value | type) != "string" then "\($where): a text answer is a string"
+           elif $q.kind == "bool" and ($q.value | type) != "boolean" then "\($where): a bool answer is true or false"
+           elif $q.kind == "select" and (($q.value | type) != "string" or ([$q.value] | inside($q.options // []) | not)) then "\($where): the answer is none of its options"
+           elif $q.kind == "multi" and (($q.value | type) != "array" or ($q.value | inside($q.options // []) | not)) then "\($where): a multi answer is a list of its options"
+           elif $q.kind == "text" and ($q.value | type) != "string" then "\($where): a text answer is a string"
            else empty end) )
        else empty end) )
     end;
@@ -89,7 +90,7 @@ _qa_open() {
 # The record <ref> names, from the index (RF_*); a failure when it is none
 _qa_record() {
   _rec_find "$1" ||
-    anfs_fail_next "$EX_NOTFOUND" "dsm list" "$1: no record of $(anfs_display "$FMT_SRC") has that id, alias or path"
+    anfs_fail_next "$EX_NOTFOUND" "dsm list" "$1: no record of $(anfs_display "$FMT_SRC") has that id, name or path"
   REPLY="$RF_ID"
 }
 
@@ -99,11 +100,11 @@ _qa_read() {
   local file="$1" id="$2"
   QA_WHY=""
   if [[ ! -f "$file" ]]; then
-    QA_JSON="{\"type\":\"qa\",\"item\":\"$id\",\"rounds\":[]}"
+    QA_JSON="{\"type\":\"qa\",\"record_id\":\"$id\",\"rounds\":[]}"
     return 0
   fi
   QA_JSON=$(yq -o=json -I=0 '.' "$file" 2>/dev/null) || { QA_WHY="not YAML"; return 1; }
-  [[ "$QA_JSON" == "{"* ]] || { QA_WHY="not a mapping (type, item, rounds)"; return 1; }
+  [[ "$QA_JSON" == "{"* ]] || { QA_WHY="not a mapping (type, record_id, rounds)"; return 1; }
 }
 
 # Write QA_JSON to QA_FILE as YAML, its keys with no value left out, under its header
@@ -142,8 +143,9 @@ _qa_now() { _now; _rp_iso_now "$REPLY"; }
 
 # --- dsm ask ------------------------------------------------------------------------------
 
-# The questions asked, as a JSON array of {prompt, type, options}, into REPLY: --from FILE (- is
-# stdin: a list of questions, or {questions: [...]}), else --question, --type, --options
+# The questions asked, as a JSON array of {prompt, kind, options}, into REPLY: --from FILE (- is
+# stdin: a list of questions, or {questions: [...]}; a question's kind: kind:), else --question,
+# --type (its kind), --options
 _qa_input() {
   local from="${CLI_OPT[from]:-}" q="${CLI_OPT[question]:-}" json
   if [[ -n "$from" ]]; then
@@ -154,13 +156,13 @@ _qa_input() {
       json=$(yq -o=json -I=0 '.' "$from" 2>/dev/null) || cli_usage_err "--from $from: not YAML"
     fi
     REPLY=$(jq -c 'if type == "object" and has("questions") then .questions else . end
-      | if type == "array" then map(if type == "object" then {prompt: (.prompt // .q), type: (.type // "text"), options} else . end)
+      | if type == "array" then map(if type == "object" then (if has("type") then error("type") else . end) | {prompt: (.prompt // .q), kind: (.kind // "text"), options} else . end)
         else error("not a list") end' <<< "$json" 2>/dev/null) ||
-      cli_usage_err "--from: a list of questions (prompt, type, options), or {questions: [...]}"
+      cli_usage_err "--from: a list of questions (prompt, kind, options: a question's kind is kind:, FORMAT.md 2.10), or {questions: [...]}"
   else
     [[ -n "${q//[[:space:]]/}" ]] || cli_usage_err "ask what: --question TEXT (and --type, --options), or --from FILE"
     REPLY=$(jq -nc --arg p "$q" --arg t "${CLI_OPT[type]:-text}" --arg o "${CLI_OPT[options]:-}" \
-      '[{prompt: $p, type: $t, options: (if $o == "" then null else ($o | split(",") | map(gsub("^\\s+|\\s+$"; ""))) end)}]')
+      '[{prompt: $p, kind: $t, options: (if $o == "" then null else ($o | split(",") | map(gsub("^\\s+|\\s+$"; ""))) end)}]')
   fi
   [[ "$REPLY" != "[]" ]] || cli_usage_err "no questions to ask"
 }
@@ -182,10 +184,10 @@ _qa_cmd_ask() {
   out=$(jq -c --argjson new "$input" --arg by "$by" --arg session "$session" --arg at "$at" '
     ([.rounds[]?.questions[]?.id | strings | ltrimstr("Q") | tonumber? ] | max // 0) as $n
     | (.rounds | length) as $r
-    | .rounds += [{round: ($r + 1), asked_by: {harness: $by, session: (if $session == "" then null else $session end)},
+    | .rounds += [{round: ($r + 1), asked_by: $by, session_id: (if $session == "" then null else $session end),
                    asked_at: $at,
                    questions: ($new | to_entries | map(.value + {id: "Q\($n + 1 + .key)", state: "open"}
-                     | {id, prompt, type, options, state}))}]' <<< "$QA_JSON") ||
+                     | {id, prompt, kind, options, state}))}]' <<< "$QA_JSON") ||
     { _qa_unlock; anfs_fail 1 "$QA_REL: its rounds could not be read"; }
   QA_JSON="$out"
   round=$(jq -r '.rounds | length' <<< "$QA_JSON")
@@ -215,9 +217,9 @@ _qa_question() {
 
 # <value> for question QQ, checked, as JSON into REPLY (64 when it is not one of its answers)
 _qa_value() {
-  local v="$1" type opts
-  type=$(jq -r '.type' <<< "$QQ")
-  case "$type" in
+  local v="$1" kind opts
+  kind=$(jq -r '.kind' <<< "$QQ")
+  case "$kind" in
     bool)
       case "${v,,}" in
         true|yes|y|on|1) REPLY=true ;;
@@ -235,7 +237,7 @@ _qa_value() {
     text)
       [[ -n "${v//[[:space:]]/}" ]] || cli_usage_err "${QQ_ID}: an empty answer (--note alone, or --discuss)"
       REPLY=$(jq -nc --arg v "$v" '$v') ;;
-    *) anfs_fail 1 "$QA_REL: ${QQ_ID} has type ${type}: dsm validate" ;;
+    *) anfs_fail 1 "$QA_REL: ${QQ_ID} has kind ${kind}: dsm validate" ;;
   esac
 }
 
@@ -307,7 +309,7 @@ _qa_cmd_answer() {
 # has not is left out, and one that is not YAML (dsm validate names it)
 _qa_rows() {
   local id="$1" states="$2" s where="" base="NULL"
-  if [[ -n "$id" ]]; then _idx_q "$id"; where+=" AND q.item = $REPLY"; fi
+  if [[ -n "$id" ]]; then _idx_q "$id"; where+=" AND q.record_id = $REPLY"; fi
   if [[ -n "$states" ]]; then
     local in=""
     for s in $states; do _idx_q "$s"; in+="${in:+, }$REPLY"; done
@@ -316,15 +318,15 @@ _qa_rows() {
   if [[ -n "${ANFS_DSM_UI_URL:-}" ]]; then _fmt_ui_base "${FMT_PI:-}"; _idx_q "$REPLY/"; base="$REPLY"; fi
   REPLY=$(_idx_sql -noheader -list <<SQL
 SELECT COALESCE(json_group_array(json(r)), '[]') FROM (
-  SELECT json_object('item', q.item, 'record_type', i.type, 'title', NULLIF(i.title, ''),
-    'item_state', NULLIF(CAST(json_extract(i.fields, '\$.state') AS TEXT), ''), 'unit', NULLIF(CAST(json_extract(i.fields, '\$.unit') AS TEXT), ''),
-    'url', $base || i.type || '/' || q.item, 'file', q.path, 'round', q.round, 'id', q.qid,
-    'prompt', q.prompt, 'type', q.type, 'options', json(q.options), 'state', q.state, 'value', json(q.value),
-    'note', q.note, 'asked_by', q.asked_by, 'session', q.session, 'asked_at', q.asked_at,
-    'answered_by', q.answered_by, 'answered_at', q.answered_at, 'fields', json(i.fields)) AS r
-  FROM questions q JOIN records i ON i.path = (SELECT min(path) FROM records WHERE id = q.item)
+  SELECT json_object('record_id', q.record_id, 'record_type', i.type, 'title', NULLIF(i.title, ''),
+    'item_state', NULLIF(CAST(json_extract(i.front_matter, '\$.state') AS TEXT), ''), 'unit_id', NULLIF(CAST(json_extract(i.front_matter, '\$.unit_id') AS TEXT), ''),
+    'url', $base || i.type || '/' || q.record_id, 'file', q.path, 'round', q.round, 'id', q.label,
+    'prompt', q.prompt, 'kind', q.kind, 'options', json(q.options), 'state', q.state, 'value', json(q.value),
+    'note', q.note, 'asked_by', q.asked_by, 'session_id', q.session_id, 'asked_at', q.asked_at,
+    'answered_by', q.answered_by, 'answered_at', q.answered_at, 'fields', json(i.front_matter)) AS r
+  FROM questions q JOIN records i ON i.path = (SELECT min(path) FROM records WHERE id = q.record_id)
   WHERE 1$where
-  ORDER BY COALESCE(q.asked_at, ''), q.item, CAST(substr(q.qid, 2) AS INTEGER), q.path, q.k);
+  ORDER BY COALESCE(q.asked_at, ''), q.record_id, CAST(substr(q.label, 2) AS INTEGER), q.path, q.position);
 SQL
   ) || anfs_fail_next 1 "dsm index --rebuild $(anfs_display "$FMT_SRC")" "the index of $(anfs_display "$FMT_SRC") could not be read"
 }
@@ -348,10 +350,10 @@ _qa_cmd_question() {
   rows="$REPLY"
   if anfs_json_on; then printf '%s\n' "$rows"; return 0; fi
   if [[ "$rows" == "[]" ]]; then anfs_info "no questions${states:+ $states}${ref:+ of $ref}"; return 0; fi
-  jq -r --arg us "$US" '.[] | [.id, .item, .state, .type,
+  jq -r --arg us "$US" '.[] | [.id, .record_id, .state, .kind,
       (.value | if . == null then "" elif type == "array" then join(", ") else tostring end | gsub("\n"; " ") | .[0:40]),
       (.prompt | gsub("\n"; " "))] | join($us)' <<< "$rows" |
-    anfs_table "QUESTION ITEM STATE TYPE ANSWER PROMPT" "id item state type answer prompt"
+    anfs_table "QUESTION RECORD STATE KIND ANSWER PROMPT" "id record_id state kind answer prompt"
 }
 
 # dsm question show <id> <question>: one question of an item, its row as question list's, through
@@ -375,8 +377,8 @@ _qa_cmd_question_show() {
       *) anfs_field "$k" "$v" ;;
     esac
   done < <(jq -r --arg us "$US" --arg gs "$GS" 'def s: if . == null then "" elif type == "array" then join(", ") else tostring end | gsub("\n"; " ");
-      ["id", "item", "title", "item_state", "state", "type", "prompt", "options", "value", "note", "round", "asked_by",
-       "asked_at", "answered_by", "answered_at", "session", "unit", "url"][] as $k
+      ["id", "record_id", "title", "item_state", "state", "kind", "prompt", "options", "value", "note", "round", "asked_by",
+       "asked_at", "answered_by", "answered_at", "session_id", "unit_id", "url"][] as $k
       | $k + $gs + (if $k == "options" then ((.options // []) | map(tostring) | join($us)) else (.[$k] | s) end)' <<< "$row")
   anfs_detail
 }
@@ -475,7 +477,7 @@ _qa_cmd_wait() {
 
 # --- lint ------------------------------------------------------------------------------------
 
-# Every items/*.qa.yml checked (FORMAT.md 2.10), as LINT rows [qa]: YAML, type qa, its item's id,
+# Every items/*.qa.yml checked (FORMAT.md 2.10), as LINT rows [qa]: YAML, type qa, its record_id,
 # rounds of questions, each question's definition and answer, ids unique
 _fmt_lint_qa() {
   local f rel id json errs line
@@ -491,19 +493,19 @@ _fmt_lint_qa() {
       continue
     fi
     if ! json=$(yq -o=json -I=0 '.' "$f" 2>/dev/null) || [[ "$json" != "{"* ]]; then
-      _lint "$rel" 0 qa error "not YAML, or not a mapping (type: qa, item, rounds)"
+      _lint "$rel" 0 qa error "not YAML, or not a mapping (type: qa, record_id, rounds)"
       continue
     fi
     errs=$(jq -r --arg id "$id" "$QA_JQ_DEFS"'
       (if .type != "qa" then "type: \(.type // "none" | tostring): a Q&A sidecar has type: qa" else empty end),
-      (if .item != $id then "item: \(.item // "none" | tostring): the file is \($id)'"'"'s" else empty end),
+      (if .record_id != $id then "record_id: \(.record_id // "none" | tostring): the file is \($id)'"'"'s" else empty end),
       (if (.rounds | type) != "array" then "rounds: a list of rounds" else
         (.rounds | to_entries[] | .key as $k | .value as $r
           | (if ($r | type) != "object" then "round \($k + 1): a mapping (round, asked_by, asked_at, questions)"
              else
                (if $r.round != ($k + 1) then "round \($k + 1): its round: is \($r.round // "none" | tostring)" else empty end),
                (if ($r.asked_at | type) != "string" then "round \($k + 1): no asked_at" else empty end),
-               (if ($r.asked_by.harness | type) != "string" then "round \($k + 1): no asked_by.harness" else empty end),
+               (if ($r.asked_by | type) != "string" then "round \($k + 1): no asked_by" else empty end),
                (if ($r.questions | type) != "array" or ($r.questions | length) == 0 then "round \($k + 1): no questions"
                 else ($r.questions[] | qerrs("round \($k + 1) \(.id // "?")"; true)) end)
              end)),

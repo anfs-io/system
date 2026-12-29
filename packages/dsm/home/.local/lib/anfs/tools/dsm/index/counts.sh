@@ -12,26 +12,26 @@
 # usual case; only then are its responses and the items acting on its notices read, as notice list
 # reads them, for the owed ones.
 #
-# THE VERSION. What a reader keeps a store's list under: src_head (the commit the index was built
-# from), a hash of what differed from it (src_dirty) and of the repos' branches (what a record's
-# progress is derived from: wim's); any of them moving moves the version. indexed_at is when the index
-# was last brought current (the time of its last change: a current index is not written).
+# THE VERSION. What a reader keeps a store's list under: source_head (the commit the index was built
+# from), a hash of what differed from it (source_dirty) and of the repos' branches (what a record's
+# progress is derived from: wim's); any of them moving moves the version. indexed_at is when the
+# index was last brought current (internal_metadata's built_at: a current index is not written).
 #
 #   _cn_cmd [--repo id...] [--limit n]
 
 # One store's counts in SQL; __LIMIT__ the rows of each list
 _CN_SQL="SELECT json_object(
-  'head', (SELECT value FROM meta WHERE key = 'src_head'),
-  'dirty', (SELECT value FROM meta WHERE key = 'src_dirty'),
-  'types', (SELECT value FROM meta WHERE key = 'types'),
-  'indexed_at', coalesce((SELECT value FROM meta WHERE key = 'indexed_at'), (SELECT value FROM meta WHERE key = 'built')),
-  'refs', (SELECT coalesce(group_concat(def_sha || ' ' || refs, char(10)), '') FROM (SELECT * FROM repos ORDER BY path)),
+  'head', (SELECT value FROM internal_metadata WHERE key = 'source_head'),
+  'dirty', (SELECT value FROM internal_metadata WHERE key = 'source_dirty'),
+  'types', (SELECT value FROM internal_metadata WHERE key = 'types'),
+  'indexed_at', (SELECT value FROM internal_metadata WHERE key = 'built_at'),
+  'refs', (SELECT coalesce(group_concat(default_branch_sha || ' ' || git_refs, char(10)), '') FROM (SELECT * FROM repos ORDER BY path)),
   'questions', json_object(
     'count', (SELECT count(*) FROM questions WHERE state = 'open'),
     'rows', json((SELECT coalesce(json_group_array(json(r)), '[]') FROM (
-      SELECT json_object('item', item, 'id', qid, 'prompt', prompt, 'asked_at', asked_at, 'asked_by', asked_by) AS r
+      SELECT json_object('record_id', record_id, 'id', label, 'prompt', prompt, 'asked_at', asked_at, 'asked_by', asked_by) AS r
       FROM questions WHERE state = 'open'
-      ORDER BY asked_at, item, cast(substr(qid, 2) AS integer) LIMIT __LIMIT__)))));"
+      ORDER BY asked_at, record_id, cast(substr(label, 2) AS integer) LIMIT __LIMIT__)))));"
 
 # The JSON of one store (CLI_OPT[repo]): its repo id, name, version and the three lists. Runs in a
 # subshell of its own
@@ -46,7 +46,7 @@ _cn_store() {
   hash="$IDX_VHASH"
   notices=$(_cn_notices "$limit")
   jq -c --arg repo "${CLI_OPT[repo]}" --arg store "${P_NAME[${FMT_PI:-}]:-}" --arg hash "$hash" --argjson notices "$notices" '
-    {repo: $repo, store: $store, version: "\(.head // ""):\($hash)", src_head: .head, dirty_hash: $hash,
+    {repo: $repo, store: $store, version: "\(.head // ""):\($hash)", source_head: .head, dirty_hash: $hash,
      indexed_at, questions, notices: $notices}' <<< "$row"
 }
 

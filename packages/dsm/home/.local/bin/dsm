@@ -78,9 +78,10 @@ Every document of the source (FORMAT.md 2.9): a .md file with a type, in its
 front matter or by its place (an item's .research.md, adr/, standards/,
 notes/, reports/). Logs and transcripts only when --type names them, or with
 --all. Filter by any key, a comma list each: --type review --unit records
---status accepted --tags proposal; --sort=-date. --json adds description,
-items, attached_to and attached_kind (the item or unit it is an attachment
-of), decisions, supersedes, superseded_by, justifies, linked_from, updated
+--status accepted --tags proposal; --sort=-date. --json adds created_at,
+description, item_ids, attached_to and attached_kind (the record it is an
+attachment of), decision_ids, superseded_ids, superseded_by, justifies,
+linked_from, updated
 (its last commit), generated, verified, tags, typed (false: by its place
 only), frozen (an accepted ADR), file and url (its page in the anfs ui);
 --front-matter: fields, each one's front matter whole (a tool's own keys)." \
@@ -89,7 +90,7 @@ only), frozen (an accepted ADR), file and url (its page in the anfs ui);
   --opt "--front-matter: Each one's front matter whole, in --json's fields" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
   --space "id: The source: this wsm space's document store" \
-  --table "DOCUMENT:path TYPE:type DATE:date STATUS:status UNIT:unit TITLE:title :description :items[] :attached_to :attached_kind :decisions[] :supersedes[] :superseded_by[] :justifies[] :linked_from[] :updated :generated :verified :tags[] :typed? :frozen? :file :url :fields{}"
+  --table "DOCUMENT:path TYPE:type DATE:date STATUS:status UNIT:unit_id TITLE:title :created_at :description :item_ids[] :attached_to :attached_kind :decision_ids[] :superseded_ids[] :superseded_by[] :justifies[] :linked_from[] :updated :generated :verified :tags[] :typed? :frozen? :file :url :fields{}"
 cli_group attachment "The files of the records' attachments and the documents' directories"
 cli_cmd "attachment show" "One file of a record or a document: its type, size and bytes
 
@@ -124,7 +125,7 @@ cli_cmd search "Look for words in the stores you see: MATCH TYPE STORE SNIPPET
 
 The source's store (DIR's, --repo's, --space's, the current directory's) and
 each store above it (its parent spaces' docs, up to the top; --here: only
-its own), read from their indexes (FTS5): items (title, body, id and aliases),
+its own), read from their indexes (FTS5): items (title, body, id and name),
 units, documents, Q&A questions, commit subjects; and the event log's lines.
 Each word is looked for as written (anfs-hw0r8 is a phrase), all of them;
 word* is a prefix; OR and NOT in capitals are FTS5's; title:word and
@@ -149,7 +150,7 @@ nearest store first. For regex, substrings and code tokens (ripgrep, rg)." \
   --opt "--source dir: The source (default: the current directory's project's)" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
   --space "id: The source: this wsm space's document store" \
-  --table "MATCH:ref TYPE:type STORE:store SNIPPET:snippet :title :kind :state :unit :date :path :url :store_id"
+  --table "MATCH:ref TYPE:type STORE:store SNIPPET:snippet :title :kind :state :unit_id :date :path :url :store_id"
 cli_cmd count "What waits on the person in many stores, in one call: STORE QUESTIONS NOTICES
 
 For each store given (--repo, once per store): the open questions and the
@@ -158,11 +159,11 @@ each as a count and its first --limit rows, with the store's version (the
 items waiting: wim count). The counts are count(*) on the store's index
 (brought current first), not its lists: what the ui's rail and Home read in
 place of every store's questions and notice list. --json: an array, a store
-each, in the order asked: repo, store, version (src_head, then a hash of the
+each, in the order asked: repo, store, version (source_head, then a hash of the
 working tree's changes and of the repos' branches: it moves whenever the
-store's records may have), src_head, dirty_hash, indexed_at (when the index
+store's records may have), source_head, dirty_hash, indexed_at (when the index
 was last brought current), questions and notices ({count, rows}: questions'
-item, id, prompt, asked_at, asked_by; notices' id, title, asker, role, date,
+record_id, id, prompt, asked_at, asked_by; notices' id, title, asker, role, date,
 posted_at, register). A store that cannot be read is {repo, error}; the
 others are still counted." \
   --opt "--repo id...: A store, as a wsm repository id (anfs/docs); once per store" \
@@ -232,7 +233,7 @@ write, nothing written (--json: exists too; 73 as the write). --attach <type>
 # lib/anfs/kinds.sh; ~/.local/lib/anfs/tools/dsm/format/records.sh): what a tool above writes and reads its
 # records with (anfs-rp3dk). dsm names no type's path or field: they are the declaration's and
 # the tool's
-cli_cmd "record list" "The records of the types dsm keeps: RECORD TYPE ALIAS TITLE
+cli_cmd "record list" "The records of the types dsm keeps: RECORD TYPE NAME TITLE
 
 The source's (DIR, --repo's, --space's, else the current directory's), from
 its index, by path. --type: those types only (a type or its noun; a comma
@@ -240,13 +241,13 @@ list). --where KEY=V[,V...]: those whose front matter KEY is one of
 the values (a list: holds one; KEY=: has none); again: each. --keys:
 those keys only in fields, and body (its body) and git (what git says of
 it: commits, each commit of the store's repos whose Dsm-Item: names it,
-its id, an alias or <id>#<anchor>: {repo, sha, merged, subject, ref};
+its id, its name or <id>#<anchor>: {repo, sha, merged, subject, ref};
 branches, those whose names name it, repo:branch), text (its file as it
 is) and files (its files beside it: file, part, text), those two with
---json alone. --json: id, type, alias
-(the word it is said by), title, aliases, path, url, store, fields (its
+--json alone. --json: id, type, name
+(the word it is said by), title, path, url, store, fields (its
 front matter), markers (its bold markers: **Name:** paragraphs, each its
-text and line), tasks_done and tasks_total (## Tasks), links (its link
+text and line), done_tasks_count and tasks_count (## Tasks), links (its link
 fields' ids), commit and blob (what it was read from), file (its path in
 the store). --up: the stores
 above too, nearest first; --at: as the store's commit rev held them." \
@@ -257,14 +258,14 @@ above too, nearest first; --at: as the store's commit rev held them." \
   --opt "--at rev: The records at the store's commit rev (no git)" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list), from anywhere" \
   --space "id: The source: this wsm space's document store" \
-  --table "RECORD:id TYPE:type ALIAS:alias TITLE:title :aliases[] :path :url :store :fields{} :markers{} :tasks_done# :tasks_total# :links{} :commit :blob :file :body :git{} :text :files[]"
+  --table "RECORD:id TYPE:type NAME:name TITLE:title :path :url :store :fields{} :markers{} :done_tasks_count# :tasks_count# :links{} :commit :blob :file :body :git{} :text :files[]"
 cli_cmd "record show" "One record or document: its fields, files, documents and refs
 
-REF is an id, an alias (the record that holds it, else the latest that did,
+REF is an id, a name (the record that holds it, else the latest that did,
 said), a path or <id>#<anchor>; a document's (an attachment's too)
 path (FORMAT.md 2.9) is the document (its fields, what names it; --front-
 matter: its front matter whole, as JSON). A record's --json: id,
-alias, type, path, url, title, blob, commit, aliases, branches and
+name, type, path, url, title, blob, commit, branches and
 commit_log (what git says of it), files (its attachments beside it),
 documents, refs, backlinks, body, sections (its ## sections by heading),
 fields (its front matter) and version (the store's, as dsm index --json
@@ -276,17 +277,17 @@ gives it). --text: its file as it is." --arg "ref" \
   --opt "--source dir: The source (default: the current directory's)" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs)" \
   --space "id: The source: this wsm space's document store" \
-  --detail "id alias kind path url:URL type status title description date updated frozen?:- unit attached_to generated verified decision_makers blob commit aliases[] tags[] branches[] commit_log[sha,repo,subject,merged?]:Commits files[] items[] decisions[] justifies[] supersedes[] superseded_by[] linked_from[] links_to[] documents[path,type,date,status,title,description,relation,attached_to] refs[id,type,store,store_id,repo,path,title,state,via,resolved?,ambiguous?,url]:References backlinks[id,type,store,store_id,repo,path,title,state,via,url] body:- sections{}:- fields{} version:-"
+  --detail "id name kind path url:URL type status title description created_at updated frozen?:- unit_id attached_to generated verified decision_makers blob commit tags[] branches[] commit_log[sha,repo,subject,merged?]:Commits files[] item_ids[] decision_ids[] justifies[] superseded_ids[] superseded_by[] linked_from[] links_to[] documents[path,type,created_at,status,title,description,relation,attached_to] refs[id,type,store,store_id,repo,path,title,state,via,resolved?,ambiguous?,url]:References backlinks[id,type,store,store_id,repo,path,title,state,via,url] body:- sections{}:- fields{} version:-"
 cli_cmd "record create" "A new record of a type dsm keeps, placed by its declaration
 
 --from: its text whole (front matter and body: its tool's), type: its
 type's noun when given. dsm places it (the type's place:), gives its id
 (the store's prefix and a hash; a named type's: --name, else its front
-matter's id) and its alias by the type's alias: rule (a record that holds a
+matter's id) and its name by the type's alias: rule (a record that holds a
 word and has none is given one: a word of core's list none holds), and
 writes generated: for an agent (ANFS_ACTOR). 73: its file is there, or a
-given alias is held. Prints its path, then its link in the anfs ui; --json:
-id, type, alias, path, url, commit." \
+given name is held. Prints its path, then its link in the anfs ui; --json:
+id, type, name, path, url, commit." \
   --opt "--type type: The record's type (dsm record list --type)" \
   --opt "--from file: Its text whole, front matter too (- is stdin)" \
   --opt "--slug slug: Its file's slug (default: its title's)" \
@@ -304,10 +305,10 @@ KEY=VALUE sets a front matter key (VALUE as YAML: done, \"a: b\", [a, b];
 a key it lacks goes before generated:), KEY= takes it out; --from: its
 text whole (front matter and body, its id kept); --body-from: its body
 (below the front matter). --if BLOB: refused (75) when its file is no
-longer that blob (what was read is stale). Its aliases made right by its
+longer that blob (what was read is stale). Its name made right by its
 type's rule (a word another record holds now is given up for a new one).
 Written, not committed: dsm record commit, or --commit. --json: id, type,
-alias, path, blob, commit, changed." \
+name, path, blob, commit, changed." \
   --arg "ref" --arg "[assignment...]" \
   --opt "--from file: Its text whole (- is stdin)" \
   --opt "--body-from file: Its body (- is stdin)" \
@@ -333,7 +334,7 @@ own store), store_id, path and fields (its front matter)." \
   --table "REF:ref STATUS:status STORE:store RECORD:id TYPE:type :own? :store_id :path :fields{}"
 cli_cmd "record commit" "Commit records in one commit, a Dsm-Item: per item
 
-Each REF a record (id, alias, path) or a file of the store; git add, then
+Each REF a record (id, name, path) or a file of the store; git add, then
 git commit --only of their files, with -m's subject and a Dsm-Item:
 trailer per id of --items (default: the records named). --json: commit,
 paths." \
@@ -429,7 +430,7 @@ dsm question list's row, the record's title and state, its link in the
 anfs ui (the record's page, where the answer panel is). --json: the row." \
   --arg "id" --arg "question" "${_DSM_SOURCE_OPTS[@]}" \
   --example "dsm question show anfs-7k3q Q2" \
-  --detail "id:Name item title:Item_title item_state:Item_state state type prompt options[] value note round# asked_by asked_at answered_by answered_at session unit url:URL"
+  --detail "id:Name record_id:Item title:Item_title item_state:Item_state state kind prompt options[] value note round# asked_by asked_at answered_by answered_at session_id unit_id:Unit url:URL"
 
 # The register (anfs-zil8n; FORMAT.md 2.12; ~/.local/lib/anfs/tools/dsm/format/notice.sh): notices to the
 # organisation in the register the asking space resolves to, one commit each write
@@ -478,14 +479,14 @@ acknowledged, commented, acting, done), consulted (pending, acknowledged,
 commented), informed, accountable (the poster). --in-force: final, not
 superseded or expired, and visible to the asking space (the audience is all,
 or it, a space above it or below it is named): what a newcomer reads first.
---json adds summary, audience, responsible, consulted, informed, comment_by,
-expires, supersedes, superseded_by, document, visible, in_force, owed (a
+--json adds summary, audience, responsible_ids, consulted_ids, informed_ids,
+comments_due_on, expires_on, superseded_id, superseded_by, document, visible, in_force, owed (a
 response or action due from the asking space), pending (the addressed
 spaces still pending), written (the state as written), path, url, asker
 (the asking space) and register." \
   "${_DSM_ASKER_OPTS[@]}" \
   --opt "--in-force: Only what is in force for the asking space" \
-  --table "NOTICE:id STATE:state DATE:date POSTED_BY:poster ROLE:role STATUS:status TITLE:title :summary :posted_at :audience[] :responsible[] :consulted[] :informed[] :comment_by :expires :supersedes :superseded_by[] :document :visible? :in_force? :owed? :pending# :written :path :url :asker :register"
+  --table "NOTICE:id STATE:state DATE:date POSTED_BY:poster_id ROLE:role STATUS:status TITLE:title :summary :posted_at :audience[] :responsible_ids[] :consulted_ids[] :informed_ids[] :comments_due_on :expires_on :superseded_id :superseded_by[] :document :visible? :in_force? :owed? :pending# :written :path :url :asker :register"
 cli_cmd "notice show" "One notice: what it says, and each addressed space's status
 
 Its fields, its summary, then RACI: each space, its role and its status, read
@@ -495,7 +496,7 @@ it. --json: list's keys, plus statuses (space, role, status, question,
 response, items), questions, uptake, file, register, register_repo." \
   --arg "id" "${_DSM_ASKER_OPTS[@]}" \
   --opt "--url: Print only its link in the anfs ui (ANFS_DSM_UI_URL)" --detail-json records \
-  --detail "id:Name title state posted register audience[] comment_by expires supersedes superseded_by[] document withdrawn url:URL you summary raci[]:RACI named_by[]:Named_by"
+  --detail "id:Name title state posted register audience[] comments_due_on:Comments_due expires_on:Expires superseded_id:Supersedes superseded_by[] document withdrawn_at:Withdrawn url:URL you summary raci[]:RACI named_by[]:Named_by"
 cli_cmd "notice respond" "Respond to a notice as a Responsible or Consulted space
 
 Acknowledges it (--ack no takes that back) with --comment, a comment (- takes
@@ -527,23 +528,22 @@ The poster's (or a space above it). One commit, then notice.withdrawn." \
   --opt "--no-commit: Write the file; commit nothing" \
   --opt "--trailer text...: Another trailer for the commit (give it once per trailer)"
 
-cli_cmd migrate "Move a store's documents to format 2.1: typed by front matter
+cli_cmd migrate "Move a store's front matter to format 3's names, once
 
---to 2.1 (FORMAT.md 2.9): front matter written in place on every document
-that lacks it: type (its place: the directory, the part name), title (its #
-heading), date (a date in its heading or first lines, a **Date:** line, else
-its first commit), an ADR's status, date, decision-makers and supersedes
-(from its MADR or Nygard lines, left in the body), legacy status words
-mapped (a snapshot has none), objective made description; format: 2.1 in
-.anfs/store.yml. Nothing moves but with --move: a document whose type has a
-home elsewhere (a standard to standards/), links to it rewritten. -n says
+--to 3 (FORMAT.md 11): every item's, unit's and document's front matter, its
+Q&A sidecars and notices, in format 3's names, by the one name map
+(format/names3.tsv): unit_id, after_ids, created_at and closed_at (the time
+of the commit git has on the day written, else 14:00 local, counted),
+repo_names (old labels made today's), name (one word), refs as {store_id,
+record_id}; keys it drops kept in git only. Bodies are never changed, nor a
+key the map does not name. Writes a root index.md (OKF's bundle) when there
+is none, and format: \"3\" in .anfs/store.yml. Again: nothing to do. -n says
 what it would do." \
-  --opt "--to version: 2.1 (documents, typed by front matter)" \
-  --opt "--move: With --to 2.1: move a typed document to its type's home, rewriting links" \
+  --opt "--to version: 3 (the front matter's names)" \
   --opt "-n --dry-run: Say what it would do; change nothing" --changes \
-  --opt "--commit: Commit each step (a series of commits, only the paths it changed)" \
-  --opt "--trailer text...: A trailer for each commit's message (give it once per trailer)" \
-  --opt "--item id...: With --commit: the item the migration is done for, as each commit's Dsm-Item: trailer (give it once per item)" \
+  --opt "--commit: Commit it, one commit of only the paths it changed" \
+  --opt "--trailer text...: A trailer for the commit's message (give it once per trailer)" \
+  --opt "--item id...: With --commit: the item the migration is done for, as the commit's Dsm-Item: trailer (give it once per item)" \
   --arg "[dir]"
 
 cli_group store "Document stores dsm finds: each space's docs and register" --default list
@@ -647,7 +647,7 @@ cli_cmd validate "The store against FORMAT.md: records, documents, register, glo
 
 The store's rules of FORMAT.md (its [lint: <rule>] marks, each a RULE)
 over the store: DIR, --repo's or --space's, else the current directory's:
-its format, its records' files, ids, aliases and references, the markers
+its format, its records' files, ids, names and references, the markers
 and links of every document, renames in git, the documents, the questions,
 the register, the glossaries and the project's settings (what a record's
 fields mean is its tool's validate: wim validate). THING is the file (file
@@ -769,7 +769,7 @@ A document store is in format 2 (FORMAT.md, beside dsm's README). Its records
 are any tool's kinds that declare store: dsm (wim's items and units,
 items/<id>-<slug>.md and units/<unit>.md): dsm places each by its kind's
 declaration, gives its id (<prefix>-<hash>, anfs-7k3q, never changed) and
-its alias, and keeps its files; their fields are their tool's (wim's: wim
+its name, and keeps its files; their fields are their tool's (wim's: wim
 list, wim show).
 
 Everything else is a document (format 2.1, opt-in by format: 2.1 in its
@@ -788,13 +788,13 @@ trailer Dsm-Item: <id>; a branch named for it (anfs-7k3q-cloud-init) is
 active work.
 
   dsm list [--type T] [--where K=V]     the records
-  dsm show <id|alias|path>              one record, or a document
+  dsm show <id|name|path>               one record, or a document
   dsm doc list [--type review]          the documents
   dsm decision list                     the ADRs
   dsm doc create --type adr "<title>"   a document at its home
   dsm doc create --attach research <id> a typed attachment of a record
   dsm validate                          the store against FORMAT.md
-  dsm migrate --to 2.1 [--move]         documents given front matter
+  dsm migrate --to 3                    front matter in format 3's names
 
 Each takes --repo <wsm repository id> (anfs/docs, as wsm repo list prints
 it) or --space <wsm space id> (its document store) in place of the current

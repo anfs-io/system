@@ -17,7 +17,7 @@ many() {
   for (( k = 1; k <= n; k++ )); do
     kind=plan
     (( k % 2 )) || kind=bug
-    printf -- '---\ntype: item\nid: tst-%04d\ntitle: %s %d\nkind: %s\nstate: ready\nunit: brand\n---\n\n# %s %d\n\nThe brand kit, number %d.\n' \
+    printf -- '---\ntype: item\nid: tst-%04d\ntitle: %s %d\nkind: %s\nstate: ready\nunit_id: brand\n---\n\n# %s %d\n\nThe brand kit, number %d.\n' \
       "$k" "$t" "$k" "$kind" "$t" "$k" "$k" > "$d/items/tst-$(printf '%04d' "$k")-item.md"
   done
   git init -q "$d"
@@ -29,8 +29,8 @@ many() {
 small() {
   local d="$HOME/s"
   file s/.anfs/store.yml 'prefix: tst\n'
-  file s/items/tst-a1b2-brand-kit.md '---\ntype: item\nid: tst-a1b2\ntitle: The brand kit\nkind: plan\nstate: ready\nunit: brand\nalias: [tst-old1]\n---\n\n# The brand kit\n\nThe logo and its backlog. Code: `_sr_cmd` and a->>b.\n'
-  file s/items/tst-c3d4-backlog.md '---\ntype: item\nid: tst-c3d4\ntitle: The backlog\nkind: bug\nstate: draft\nunit: brand\n---\n\n# The backlog\n\nIt names tst-a1b2, the kit.\n'
+  file s/items/tst-a1b2-brand-kit.md '---\ntype: item\nid: tst-a1b2\ntitle: The brand kit\nkind: plan\nstate: ready\nunit_id: brand\nname: falcon\n---\n\n# The brand kit\n\nThe logo and its backlog. Code: `_sr_cmd` and a->>b.\n'
+  file s/items/tst-c3d4-backlog.md '---\ntype: item\nid: tst-c3d4\ntitle: The backlog\nkind: bug\nstate: draft\nunit_id: brand\n---\n\n# The backlog\n\nIt names tst-a1b2, the kit.\n'
   file s/units/brand.md '---\ntype: unit\nid: brand\nobjective: One brand\nstate: active\n---\n\n# brand\n\nThe kit lives here.\n'
   file s/notes/voice.md '---\ntype: note\ntitle: Our voice\n---\n\n# Our voice\n\nPlain words; the brand speaks like a person.\n'
   file s/items/tst-a1b2.qa.yml "type: qa\nitem: tst-a1b2\nrounds:\n  - round: 1\n    questions:\n      - id: Q1\n        prompt: 'Q1: which logo?'\n        type: text\n        state: open\n      - id: Q2\n        prompt: 'Q2: which typeface for the kit?'\n        type: text\n        state: open\n"
@@ -109,14 +109,14 @@ small() {
   [ "$status" -eq 64 ]
 }
 
-@test "an item's id and aliases are indexed; title: and body: are its fields; the parse's errors" {
+@test "an item's id and name are indexed; title: and body: are its fields; the parse's errors" {
   small
   cd "$HOME/s"
   run dsm search --here --json --type item a1b2
   [ "$(jf "$output" '[.[].ref] | join(",")')" = "tst-a1b2,tst-c3d4" ]
   # the id is the ref, never the snippet: the title when nothing else matched
   [ "$(jf "$output" '.[0].snippet')" = "The brand kit" ]
-  run dsm search --here --json --type item old1
+  run dsm search --here --json --type item falcon
   [ "$(jf "$output" '[.[].ref] | join(",")')" = "tst-a1b2" ]
   run dsm search --here --json title:backlog
   [ "$(jf "$output" '[.[] | .type + ":" + .ref] | join(",")')" = "item:tst-c3d4" ]
@@ -194,7 +194,7 @@ small() {
   run dsm search --here --json --grep 'lo[g]o|typeface'
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '[.[] | .type + ":" + .ref] | join(",")')" = "item:tst-a1b2,qa:tst-a1b2#Q1" ]
-  [ "$(jf "$output" '.[0] | .title + "|" + .kind + "|" + .state + "|" + .unit')" = "The brand kit|plan|ready|brand" ]
+  [ "$(jf "$output" '.[0] | .title + "|" + .kind + "|" + .state + "|" + .unit_id')" = "The brand kit|plan|ready|brand" ]
   [ "$(jf "$output" '.[0].snippet')" = "The «logo» and its backlog. Code: \`_sr_cmd\` and a->>b." ]
   [ "$(jf "$output" '.[1].title')" = "Q1: which logo?" ]
   # what FTS5 cannot: a code token, punctuation, a substring
@@ -235,7 +235,7 @@ small() {
   run dsm index show --json "$HOME/s"
   [ "$status" -eq 0 ]
   [ "$(jf "$output" 'length')" = 1 ]
-  [ "$(jf "$output" '.[0] | [.exists, .current, .schema, .rows.record, .rows.doc, .rows.qa, .build_kind] | map(tostring) | join(",")')" = "true,true,17,3,1,2,full" ]
+  [ "$(jf "$output" '.[0] | [.exists, .current, .schema_version, .rows.record, .rows.doc, .rows.qa, .build_kind] | map(tostring) | join(",")')" = "true,true,18,3,1,2,full" ]
   [[ "$(jf "$output" '.[0].db')" == "$HOME/.cache/anfs/tools/dsm/s-"*.sqlite3 ]]
   [ "$(jf "$output" '.[0].bytes > 0 and .[0].build_ms >= 0 and .[0].age_s >= 0')" = true ]
   [ "$(jf "$output" '.[0] | has("sample")')" = false ]
@@ -243,7 +243,7 @@ small() {
   run dsm index show "$HOME/s"
   [[ "${lines[0]}" == *" stale" ]]
   [[ "${lines[1]}" == "  rows: 3 records, 1 documents,"* ]]
-  [[ "$output" == *"schema 17; built "*" ago), in "*" ms (full)"* ]]
+  [[ "$output" == *"schema 18; built "*" ago), in "*" ms (full)"* ]]
   [[ "$output" != *"sample"* ]]
   run dsm search --source "$HOME/s" --json --type item new
   [ "$(jf "$output" '[.[].ref] | join(",")')" = "tst-e5f6" ]

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034,SC2153 # the globals are dsm's, format.sh's and index.sh's (P_*, FMT_*, IDX_*)
 # References across stores (anfs-ivt4w; anfs-ici0c "References across stores"; FORMAT.md 2.11): a
-# reference is a store and an id, `{store: <store id>, id: <item id or doc path>}`, as a foreign
+# reference is a store and an id, `{store_id: <store id>, record_id: <item id or doc path>}`, as a foreign
 # key across databases. Front matter names them in `refs:` (or any key, in that shape); prose names
 # an item by its id alone (`lgat-x1y2`), resolved by its prefix through every store on the machine
 # (the docs stores wsm's roles give: dsm store list), or qualified (`<store id>:<id>`) when the
@@ -108,7 +108,7 @@ _ref_label() { REPLY="${P_NAME[$1]}"; }
 _ref_key() { REPLY="${P_STORE[$1]:-${P_SID[$1]}}"; }
 
 # One written reference into RE_Q (its store as written: a store id, a wsm repository id; "" bare)
-# and RE_T (an item id, a unit, a document's path): `{store: S, id: X}`, `S:X` or `X`. 1 when it is
+# and RE_T (an item id, a unit, a document's path): `{store_id: S, record_id: X}`, `S:X` or `X`. 1 when it is
 # none of them
 _ref_entry() {
   local s="$1" part k v
@@ -126,8 +126,8 @@ _ref_entry() {
       v="${v#"${v%%[![:space:]]*}"}" v="${v%"${v##*[![:space:]]}"}"
       v="${v#[\"\']}" v="${v%[\"\']}"
       case "$k" in
-        store) RE_Q="$v" ;;
-        id) RE_T="$v" ;;
+        store_id) RE_Q="$v" ;;
+        record_id) RE_T="$v" ;;
         *) return 1 ;;
       esac
     done
@@ -311,7 +311,7 @@ _ref_lint() {
     rel="${file#"$FMT_SRC"/}"
     [[ "$via" != link ]] || continue
     if [[ "$q" == "!" ]]; then
-      _lint "$rel" "$ln" xref error "refs: $t is no reference: {store: <store id>, id: <item id or path>}, <store id>:<id>, or an id"
+      _lint "$rel" "$ln" xref error "refs: $t is no reference: {store_id: <store id>, record_id: <item id or path>}, <store id>:<id>, or an id"
       continue
     fi
     # a bare id in prose whose prefix is one store's: nothing to say of it (a word, or an id)
@@ -336,7 +336,7 @@ _ref_lint() {
       said[$rel$US$t]=1
       local c names=""
       for c in ${REF_PFX[${t%-*}]}; do names+="${names:+, }${P_NAME[$c]} (${P_STORE[$c]:-${P_SID[$c]}})"; done
-      _lint "$rel" "$ln" xref warning "$t: the prefix ${t%-*} is several stores' ($names): qualify it, <store id>:$t or {store: <store id>, id: $t}"
+      _lint "$rel" "$ln" xref warning "$t: the prefix ${t%-*} is several stores' ($names): qualify it, <store id>:$t or {store_id: <store id>, record_id: $t}"
     fi
   done
   exec {fd}<&-
@@ -348,7 +348,7 @@ _ref_lint() {
 # MIGRATION.md), their links to items' files left out, and of the bare ids only those that can be
 # said anything of: of a prefix several stores have. A file the index read (an item's, a unit's, a
 # document's) from its links, each file's in the order _ref_scan made them (a refs: entry that is
-# no reference: ref_bad's, after them); the others (an attachment, a file the index does not
+# no reference: bad_refs', after them); the others (an attachment, a file the index does not
 # hold) from the files
 _ref_lint_records() {
   local home="$1" t amb="" f rel out
@@ -369,10 +369,10 @@ _ref_lint_records() {
     for t in $REF_SCAN_PFX; do _idx_q "$t"; amb+="${amb:+, }$REPLY"; done
     _idx_q "$FMT_SRC/"
     out=$(_idx_sql -noheader -list -separator "$US" -nullvalue '' <<SQL
-SELECT $REPLY || path, line, via, store, target FROM (
-  SELECT path, line, via, store, target, 0 AS bad, rowid AS r FROM links
-    WHERE via <> 'link' AND (via = 'refs' OR store <> ''${amb:+ OR substr(target, 1, instr(target, '-') - 1) IN ($amb)})
-  UNION ALL SELECT path, line, 'refs', '!', text, 1, rowid FROM ref_bad)
+SELECT $REPLY || path, line, via, store_id, target_id FROM (
+  SELECT path, line, via, store_id, target_id, 0 AS bad, rowid AS r FROM links
+    WHERE via <> 'link' AND (via = 'refs' OR store_id <> ''${amb:+ OR substr(target_id, 1, instr(target_id, '-') - 1) IN ($amb)})
+  UNION ALL SELECT path, line, 'refs', '!', text, 1, rowid FROM bad_refs)
 WHERE path NOT GLOB 'reports/*' AND path <> 'MIGRATION.md' AND '/' || path NOT GLOB '*/.*' AND '/' || path || '/' NOT GLOB '*/node_modules/*'
 ORDER BY path, bad, r;
 SQL
@@ -496,22 +496,22 @@ _ref_backlinks() {
     cond=""
     for t in "${targets[@]}"; do
       p="${t%-*}"
-      tc="l.store IN ($tk, $tsid)"
+      tc="l.store_id IN ($tk, $tsid)"
       if [[ "$d" == "$home" ]]; then
-        tc+=" OR l.store = '.'"
-        [[ "$t" =~ $FMT_ID_RE && "$p" != "$tp" ]] || tc+=" OR l.store = ''"
+        tc+=" OR l.store_id = '.'"
+        [[ "$t" =~ $FMT_ID_RE && "$p" != "$tp" ]] || tc+=" OR l.store_id = ''"
       elif [[ "$t" =~ $FMT_ID_RE && "$dp" != "$p" && "$tp" == "$p" ]]; then
-        tc+=" OR l.store = ''"
+        tc+=" OR l.store_id = ''"
       fi
       _idx_q "$t"; tq="$REPLY"
-      cond+="${cond:+ OR }(l.target = $tq AND ($tc))"
+      cond+="${cond:+ OR }(l.target_id = $tq AND ($tc))"
     done
     s="main"
     (( ${#dbs[@]} == 0 )) || s="s${#dbs[@]}"
     _idx_q "$d"; ts="$REPLY"
-    sql+="${sql:+$'\nUNION ALL\n'}SELECT $ts AS d, l.target AS target, l.path AS path, group_concat(DISTINCT l.via) AS via, COALESCE(r.id, '') AS rid, CASE WHEN r.id IS NOT NULL THEN $nsql ELSE 'doc' END AS type FROM $s.links l LEFT JOIN $s.records r ON r.path = l.path WHERE ($cond)"
+    sql+="${sql:+$'\nUNION ALL\n'}SELECT $ts AS d, l.target_id AS target, l.path AS path, group_concat(DISTINCT l.via) AS via, COALESCE(r.id, '') AS rid, CASE WHEN r.id IS NOT NULL THEN $nsql ELSE 'doc' END AS type FROM $s.links l LEFT JOIN $s.records r ON r.path = l.path WHERE ($cond)"
     if [[ "$d" == "$home" && -n "$rel0" ]]; then _idx_q "$rel0"; sql+=" AND l.path IS NOT $REPLY"; fi
-    sql+=" GROUP BY l.target, l.path"
+    sql+=" GROUP BY l.target_id, l.path"
     dbs+=("$IDX_DB")
   done
   FMT_SRC="$src0" FMT_PI="$pi0"

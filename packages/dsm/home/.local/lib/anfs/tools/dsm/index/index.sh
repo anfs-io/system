@@ -13,38 +13,44 @@
 #   _idx_list             dsm list's rows (or its --json) from the index; 1 when it cannot
 #   _idx_cmd              dsm index
 #
-# WHAT IS IN IT. Each row is stamped with what it came from: a file's row with its blob (git's
-# hash of the file as read) and the last commit that changed the file (NULL when it was read from
-# a working tree that differs: a file not yet committed).
+# WHAT IS IN IT. Its names are the naming standard's (Rails conventions: the docs store's
+# standards/naming.md; schema 18). Each row is stamped with what it came from: a file's row with
+# its blob_sha (git's hash of the file as read) and commit_sha, the last commit that changed the
+# file (NULL when it was read from a working tree that differs: a file not yet committed).
 #
-#   records      a record of a type the store keeps (records.sh): its type, id, title, aliases,
-#                its front matter whole (fields: JSON), its markers and tasks, its body (FTS5);
+#   records      a record of a type the store keeps (records.sh): its type, id, title, name,
+#                its front matter whole (front_matter: JSON), its markers and tasks, its body (FTS5);
 #                record_links its fields' references (what names a record, without reading every
 #                record). What the fields mean is the record's tool's (wim's items and units)
 #   docs         every other .md of the source: type, title, description, body (FTS5); a record's
-#                attachment names its item; its front matter's unit: and items: as written
-#                (fm_unit, fm_items: space-separated, quotes dropped), whose documents dsm show
-#                finds from them
+#                attachment names its record (record_id); its front matter's unit_id: and
+#                item_ids: as written (item_ids space-separated, quotes dropped), whose documents
+#                dsm show finds from them
 #   attachments  every file of items/ that is not an item's own: its item, part and type
 #                (research, review, findings, log, qa, session, ...)
 #   questions    the Q&A sidecars' questions (items/<id>.qa.yml, FORMAT.md 2.10), each answer
 #                (options and value: JSON; FTS5 over prompt and note): dsm question's rows
 #   notices      the register's notices (notices/<id>.yml, FORMAT.md 2.12): id, title, summary
-#                (FTS5), poster, state as written, when, and the whole notice as read (doc: JSON);
-#                notice_qa their responses (notices/<id>.qa.yml), each sidecar whole (JSON):
+#                (FTS5), poster_id, state as written, when, and the whole notice as read (data:
+#                JSON); notice_responses their responses (notices/<id>.qa.yml), each whole (JSON):
 #                dsm notice and dsm count read the register from these (notice.sh's _nt_load)
 #   repos        the project's code repos (progress counts their commits) and the source itself
 #   commits      every commit of their default branches, and of their other branches (merged 0),
 #                its subject in FTS5; commit_trailers every trailer of each (key, value, final:
 #                in git's last paragraph; trailers.awk reads every trailer paragraph), commit_items
 #                its Dsm-Item ones as progress reads them; branches and
-#                branch_ids the branch names that name an item (FORMAT.md 7)
-#   links        the references each file makes (refs.sh's _ref_scan, in its order); ref_bad
+#                branch_records the branch names that name an item (FORMAT.md 7)
+#   links        the references each file makes (refs.sh's _ref_scan, in its order); bad_refs
 #                a refs: entry that is none (lint's [lint: xref], read from here)
 #   events       the event log's events of the scopes the project lives in (the spaces of its
 #                source and repos; machine for a repo in none), one row per event id, read through
-#                core's cursor (lib/anfs/events.sh: anfs_event_from from the positions meta's
-#                event_cursor holds; the log's files are core's, never read here: anfs-860hm)
+#                core's cursor (lib/anfs/events.sh: anfs_event_from from the positions
+#                internal_metadata's event_cursor holds; the log's files are core's, never read
+#                here: anfs-860hm)
+#   record_changes  a change of a record's field, as a commit made it (elk, anfs-m8uj0 Q16 c):
+#                record_id, commit_id (commits.id), field, old_value, new_value, changed_at; the
+#                commits before a store's format 3 commit read through format/names3.tsv
+#                (acorn Q12)
 #
 # FRESHNESS. Every read checks first that the index is current, cheaply: one git status of the
 # source (its HEAD and what differs from it), one git for-each-ref per repo, core's
@@ -57,7 +63,7 @@
 # another finished first is thrown away and done again from what that one wrote. A failed refresh
 # fails the read, saying so (dsm index --rebuild).
 
-IDX_SCHEMA=17
+IDX_SCHEMA=18
 # What a row's field may not hold: a newline, a list's separator
 IDX_NLRS=$'\n'$'\x1e'
 # A cursor that reads the scopes from their start (lib/anfs/events.sh: no file named, "at" before
@@ -80,7 +86,7 @@ _idx_usable() {
     name="${name:0:$(( ${#base} + 9 ))}"
   fi
   IDX_DB="$ANFS_DSM_CACHE_HOME/$name.sqlite3"
-  # the source is a work tree's top: checked once, when its index is made (meta's top)
+  # the source is a work tree's top: checked once, when its index is made (internal_metadata's top)
   [[ ! -f "$IDX_DB" ]] || return 0
   top=$(git -C "$FMT_SRC" rev-parse --show-toplevel 2>/dev/null) || return 1
   anfs_canon_reply "$top"
@@ -95,14 +101,14 @@ _idx_ready() {
 }
 
 # The source's version (THE VERSION, counts.sh: dsm count's and dsm index --json's) into REPLY,
-# its hash part into IDX_VHASH: src_head, then a hash of what differed from it (src_dirty), of
+# its hash part into IDX_VHASH: source_head, then a hash of what differed from it (source_dirty), of
 # the repos' branches the items' progress is derived from and of the record types kept (a tool's
 # cache under the version is not kept across a change of the kinds register). From <row> (_IDX_VERSION_SQL's keys,
 # head, dirty and refs) when given, else read from the index (brought current first: _idx_ready)
-_IDX_VERSION_SQL="SELECT json_object('head', (SELECT value FROM meta WHERE key = 'src_head'),
-  'dirty', (SELECT value FROM meta WHERE key = 'src_dirty'),
-  'types', (SELECT value FROM meta WHERE key = 'types'),
-  'refs', (SELECT coalesce(group_concat(def_sha || ' ' || refs, char(10)), '') FROM (SELECT * FROM repos ORDER BY path)));"
+_IDX_VERSION_SQL="SELECT json_object('head', (SELECT value FROM internal_metadata WHERE key = 'source_head'),
+  'dirty', (SELECT value FROM internal_metadata WHERE key = 'source_dirty'),
+  'types', (SELECT value FROM internal_metadata WHERE key = 'types'),
+  'refs', (SELECT coalesce(group_concat(default_branch_sha || ' ' || git_refs, char(10)), '') FROM (SELECT * FROM repos ORDER BY path)));"
 _idx_version() {
   local row="${1:-}" head
   [[ -n "$row" ]] || row=$(_idx_sql "$_IDX_VERSION_SQL") || return 1
@@ -127,68 +133,75 @@ _idx_sql() { sqlite3 -batch -bail -cmd '.timeout 10000' "${IDX_TARGET:-$IDX_DB}"
 # shellcheck disable=SC2016
 IDX_SCHEMA_SQL='
 PRAGMA journal_mode=DELETE;
-CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
-CREATE TABLE docs(n INTEGER PRIMARY KEY, path TEXT UNIQUE, item TEXT, type TEXT, title TEXT,
-  description TEXT, body TEXT, blob TEXT, "commit" TEXT, fm_unit TEXT, fm_items TEXT);
-CREATE TABLE attachments(path TEXT PRIMARY KEY, item TEXT, part TEXT, type TEXT, blob TEXT, "commit" TEXT);
-CREATE INDEX attachments_item ON attachments(item);
-CREATE TABLE questions(n INTEGER PRIMARY KEY, path TEXT, k INTEGER, item TEXT, round INTEGER, qid TEXT,
-  prompt TEXT, type TEXT, options TEXT, state TEXT, value TEXT, note TEXT, asked_by TEXT, session TEXT,
-  asked_at TEXT, answered_by TEXT, answered_at TEXT, blob TEXT, "commit" TEXT, UNIQUE(path, k));
-CREATE INDEX questions_item ON questions(item);
-CREATE TABLE notices(n INTEGER PRIMARY KEY, path TEXT UNIQUE, id TEXT, title TEXT, summary TEXT, poster TEXT,
-  state TEXT, posted_at TEXT, supersedes TEXT, expires TEXT, doc TEXT, blob TEXT, "commit" TEXT);
-CREATE INDEX notices_id ON notices(id);
-CREATE TABLE notice_qa(path TEXT PRIMARY KEY, id TEXT, doc TEXT, blob TEXT, "commit" TEXT);
-CREATE TABLE repos(path TEXT PRIMARY KEY, ord INTEGER, label TEXT, common TEXT, counts INTEGER,
-  def TEXT, def_sha TEXT, refs TEXT);
-CREATE TABLE commits(n INTEGER PRIMARY KEY, repo TEXT, sha TEXT, short TEXT, merged INTEGER, pos INTEGER,
-  time INTEGER, author TEXT, subject TEXT, UNIQUE(repo, sha));
-CREATE TABLE commit_items(repo TEXT, sha TEXT, k INTEGER, ref TEXT, kind TEXT, PRIMARY KEY(repo, sha, k));
-CREATE INDEX commit_items_ref ON commit_items(ref);
-CREATE TABLE commit_trailers(repo TEXT, sha TEXT, k INTEGER, key TEXT, value TEXT, final INTEGER,
-  PRIMARY KEY(repo, sha, k));
-CREATE INDEX commit_trailers_key ON commit_trailers(key COLLATE NOCASE, value);
-CREATE TABLE branches(repo TEXT, ord INTEGER, name TEXT, sha TEXT, PRIMARY KEY(repo, name));
-CREATE TABLE branch_ids(repo TEXT, name TEXT, k INTEGER, id TEXT, PRIMARY KEY(repo, name, k));
+CREATE TABLE internal_metadata(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE docs(id INTEGER PRIMARY KEY, path TEXT UNIQUE, record_id TEXT, type TEXT, title TEXT,
+  description TEXT, body TEXT, blob_sha TEXT, commit_sha TEXT, unit_id TEXT, item_ids TEXT);
+CREATE TABLE attachments(path TEXT PRIMARY KEY, record_id TEXT, part TEXT, type TEXT, blob_sha TEXT, commit_sha TEXT);
+CREATE INDEX index_attachments_on_record_id ON attachments(record_id);
+CREATE TABLE questions(id INTEGER PRIMARY KEY, path TEXT, position INTEGER, record_id TEXT, round INTEGER, label TEXT,
+  prompt TEXT, kind TEXT, options TEXT, state TEXT, value TEXT, note TEXT, asked_by TEXT, session_id TEXT,
+  asked_at TEXT, answered_by TEXT, answered_at TEXT, blob_sha TEXT, commit_sha TEXT, UNIQUE(path, position));
+CREATE INDEX index_questions_on_record_id ON questions(record_id);
+CREATE TABLE notices(path TEXT UNIQUE, id TEXT, title TEXT, summary TEXT, poster_id TEXT,
+  state TEXT, posted_at TEXT, superseded_id TEXT, expires_on TEXT, data TEXT, blob_sha TEXT, commit_sha TEXT);
+CREATE INDEX index_notices_on_id ON notices(id);
+CREATE TABLE notice_responses(path TEXT PRIMARY KEY, notice_id TEXT, data TEXT, blob_sha TEXT, commit_sha TEXT);
+CREATE TABLE repos(path TEXT PRIMARY KEY, position INTEGER, name TEXT, common_dir TEXT, counted INTEGER,
+  default_branch TEXT, default_branch_sha TEXT, git_refs TEXT);
+CREATE TABLE commits(id INTEGER PRIMARY KEY, repo_path TEXT, sha TEXT, short_sha TEXT, merged INTEGER, position INTEGER,
+  committed_at INTEGER, author TEXT, subject TEXT, UNIQUE(repo_path, sha));
+CREATE TABLE commit_items(repo_path TEXT, commit_sha TEXT, position INTEGER, record_id TEXT, kind TEXT,
+  PRIMARY KEY(repo_path, commit_sha, position));
+CREATE INDEX index_commit_items_on_record_id ON commit_items(record_id);
+CREATE TABLE commit_trailers(repo_path TEXT, commit_sha TEXT, position INTEGER, key TEXT, value TEXT, final INTEGER,
+  PRIMARY KEY(repo_path, commit_sha, position));
+CREATE INDEX index_commit_trailers_on_key_and_value ON commit_trailers(key COLLATE NOCASE, value);
+CREATE TABLE branches(repo_path TEXT, position INTEGER, name TEXT, sha TEXT, PRIMARY KEY(repo_path, name));
+CREATE TABLE branch_records(repo_path TEXT, branch_name TEXT, position INTEGER, record_id TEXT,
+  PRIMARY KEY(repo_path, branch_name, position));
 CREATE TABLE events(id TEXT PRIMARY KEY, time TEXT, type TEXT, subject TEXT, source TEXT,
   actor TEXT, spacepath TEXT, severity TEXT, data TEXT);
-CREATE TABLE links(path TEXT, line INTEGER, via TEXT, store TEXT, target TEXT);
-CREATE TABLE ref_bad(path TEXT, line INTEGER, text TEXT);
-CREATE INDEX ref_bad_path ON ref_bad(path);
-CREATE INDEX links_target ON links(target);
-CREATE INDEX links_path ON links(path);
-CREATE INDEX events_time ON events(time);
-CREATE VIRTUAL TABLE docs_fts USING fts5(title, body, content=docs, content_rowid=n);
-CREATE VIRTUAL TABLE questions_fts USING fts5(prompt, note, content=questions, content_rowid=n);
-CREATE VIRTUAL TABLE notices_fts USING fts5(title, summary, content=notices, content_rowid=n);
-CREATE VIRTUAL TABLE commits_fts USING fts5(subject, content=commits, content_rowid=n);
-CREATE TABLE records(n INTEGER PRIMARY KEY, path TEXT UNIQUE, type TEXT, id TEXT, title TEXT, word TEXT,
-  aliases TEXT, aliases_json TEXT, fields TEXT, markers TEXT, tasks_done INTEGER, tasks_total INTEGER,
-  body TEXT, ids TEXT, blob TEXT, "commit" TEXT);
-CREATE INDEX records_id ON records(id, path);
-CREATE INDEX records_type ON records(type, id);
-CREATE TABLE record_links(path TEXT, field TEXT, k INTEGER, target TEXT);
-CREATE INDEX record_links_path ON record_links(path);
-CREATE INDEX record_links_target ON record_links(target);
-CREATE VIRTUAL TABLE records_fts USING fts5(title, body, ids, content=records, content_rowid=n);
+CREATE TABLE links(path TEXT, line INTEGER, via TEXT, store_id TEXT, target_id TEXT);
+CREATE TABLE bad_refs(path TEXT, line INTEGER, text TEXT);
+CREATE INDEX index_bad_refs_on_path ON bad_refs(path);
+CREATE INDEX index_links_on_target_id ON links(target_id);
+CREATE INDEX index_links_on_path ON links(path);
+CREATE INDEX index_events_on_time ON events(time);
+CREATE VIRTUAL TABLE docs_fts USING fts5(title, body, content=docs, content_rowid=id);
+CREATE VIRTUAL TABLE questions_fts USING fts5(prompt, note, content=questions, content_rowid=id);
+CREATE VIRTUAL TABLE notices_fts USING fts5(title, summary, content=notices, content_rowid=rowid);
+CREATE VIRTUAL TABLE commits_fts USING fts5(subject, content=commits, content_rowid=id);
+CREATE TABLE records(path TEXT UNIQUE, type TEXT, id TEXT, title TEXT, name TEXT,
+  front_matter TEXT, markers TEXT, done_tasks_count INTEGER, tasks_count INTEGER,
+  body TEXT, names TEXT, blob_sha TEXT, commit_sha TEXT);
+CREATE INDEX index_records_on_id_and_path ON records(id, path);
+CREATE INDEX index_records_on_type_and_id ON records(type, id);
+CREATE INDEX index_records_on_name ON records(name);
+CREATE TABLE record_links(path TEXT, field TEXT, position INTEGER, target_id TEXT);
+CREATE INDEX index_record_links_on_path ON record_links(path);
+CREATE INDEX index_record_links_on_target_id ON record_links(target_id);
+CREATE VIRTUAL TABLE records_fts USING fts5(title, body, names, content=records, content_rowid=rowid);
+CREATE TABLE record_changes(id INTEGER PRIMARY KEY, record_id TEXT, commit_id INTEGER, field TEXT,
+  old_value TEXT, new_value TEXT, changed_at TEXT);
+CREATE INDEX index_record_changes_on_record_id ON record_changes(record_id);
 '
 # The FTS5 tables follow their tables (rows are deleted and inserted, never updated)
 _idx_fts_triggers() {
   local t cols c new old
-  for t in "records:title body ids" "docs:title body" "questions:prompt note" "notices:title summary" "commits:subject"; do
-    cols="${t#*:}" t="${t%%:*}" new="" old=""
+  local rid
+  for t in "records:rowid:title body names" "docs:id:title body" "questions:id:prompt note" "notices:rowid:title summary" "commits:id:subject"; do
+    cols="${t#*:}" t="${t%%:*}" rid="${cols%%:*}" cols="${cols#*:}" new="" old=""
     for c in $cols; do new+=", new.$c"; old+=", old.$c"; done
-    printf 'CREATE TRIGGER %s_ai AFTER INSERT ON %s BEGIN INSERT INTO %s_fts(rowid, %s) VALUES (new.n%s); END;\n' \
-      "$t" "$t" "$t" "${cols// /, }" "$new"
-    printf "CREATE TRIGGER %s_ad AFTER DELETE ON %s BEGIN INSERT INTO %s_fts(%s_fts, rowid, %s) VALUES ('delete', old.n%s); END;\n" \
-      "$t" "$t" "$t" "$t" "${cols// /, }" "$old"
+    printf 'CREATE TRIGGER %s_ai AFTER INSERT ON %s BEGIN INSERT INTO %s_fts(rowid, %s) VALUES (new.%s%s); END;\n' \
+      "$t" "$t" "$t" "${cols// /, }" "$rid" "$new"
+    printf "CREATE TRIGGER %s_ad AFTER DELETE ON %s BEGIN INSERT INTO %s_fts(%s_fts, rowid, %s) VALUES ('delete', old.%s%s); END;\n" \
+      "$t" "$t" "$t" "$t" "${cols// /, }" "$rid" "$old"
   done
 }
 
 # --- What the index was built from, and what is there now --------------------------------------
 
-# The index's state into IDX_M[key] (meta) and, per repo path, IDX_RSHA (its default branch's
+# The index's state into IDX_M[key] (internal_metadata) and, per repo path, IDX_RSHA (its default branch's
 # commit indexed) and IDX_ROREFS (its for-each-ref then); IDX_OK false when there is no index of
 # this schema
 _idx_state() {
@@ -199,8 +212,8 @@ _idx_state() {
   # a value's newlines come through as \n (its backslashes doubled): sqlite3 shows a control
   # character in a value as ^X
   while IFS="$US" read -r k v; do printf -v "IDX_M[$k]" '%b' "$v"; done < <(
-    _idx_sql -separator "$US" "SELECT key, $(_idx_nl value) FROM meta;" 2>/dev/null)
-  [[ "${IDX_M[schema]:-}" == "$IDX_SCHEMA" ]] || return 0
+    _idx_sql -separator "$US" "SELECT key, $(_idx_nl value) FROM internal_metadata;" 2>/dev/null)
+  [[ "${IDX_M[schema_version]:-}" == "$IDX_SCHEMA" ]] || return 0
   # the links (a bare id is one when its prefix is a store's here): read again when the stores'
   # prefixes changed
   _ref_prefixes
@@ -215,7 +228,7 @@ _idx_state() {
   while IFS="$US" read -r p d r; do
     IDX_RSHA[$p]="$d"
     printf -v "IDX_ROREFS[$p]" '%b' "$r"
-  done < <(_idx_sql -separator "$US" "SELECT path, def_sha, $(_idx_nl refs) FROM repos;" 2>/dev/null)
+  done < <(_idx_sql -separator "$US" "SELECT path, default_branch_sha, $(_idx_nl git_refs) FROM repos;" 2>/dev/null)
   IDX_OK=true
 }
 
@@ -277,7 +290,7 @@ _idx_now() {
 # The project's repos (FORMAT.md 7, _fmt_progress's): its repos, but the source and any worktree
 # of it, each clone once; label its directory's name. Then the source itself (its commits are
 # indexed, never counted). What _locate finds of each is kept in the index while the project's
-# repos are those (meta's repos), so a read runs one git per repo: for-each-ref
+# repos are those (internal_metadata's repos), so a read runs one git per repo: for-each-ref
 _idx_now_repos() {
   local r i label def sha refs line key="" common
   local -a repos=() stored=()
@@ -383,8 +396,8 @@ _idx_ev_current() {
 _idx_current() {
   local r
   $IDX_OK || { anfs_debug "index: none of schema $IDX_SCHEMA"; return 1; }
-  [[ "${IDX_M[src_head]:-}" == "$IDX_NOW_HEAD" ]] || { anfs_debug "index: the source's HEAD moved"; return 1; }
-  [[ "${IDX_M[src_dirty]:-}" == "$IDX_NOW_DIRTY" ]] || { anfs_debug "index: the source's working tree changed"; return 1; }
+  [[ "${IDX_M[source_head]:-}" == "$IDX_NOW_HEAD" ]] || { anfs_debug "index: the source's HEAD moved"; return 1; }
+  [[ "${IDX_M[source_dirty]:-}" == "$IDX_NOW_DIRTY" ]] || { anfs_debug "index: the source's working tree changed"; return 1; }
   [[ "${IDX_M[repos_key]:-}" == "$IDX_NOW_REPOS_KEY" && "${IDX_M[repo_paths]:-}" == "${IDX_R[*]}" ]] ||
     { anfs_debug "index: the project's repos changed"; return 1; }
   for r in "${IDX_R[@]}"; do
@@ -415,7 +428,7 @@ _idx_refresh() {
       # how long it took (dsm index show): kept beside what it was built from, which this does
       # not change
       ms=$(( (${EPOCHREALTIME/./} - ${t0/./}) / 1000 ))
-      _idx_sql "INSERT OR REPLACE INTO meta VALUES ('build_ms', '$ms'), ('build_kind', '$kind'), ('build_at', '$EPOCHSECONDS');" 2>/dev/null || true
+      _idx_sql "INSERT OR REPLACE INTO internal_metadata VALUES ('build_ms', '$ms'), ('build_kind', '$kind');" 2>/dev/null || true
       return 0
     fi
     # another refresh finished first (the guard): again, from what it wrote
@@ -438,36 +451,36 @@ _idx_apply() {
       IDX_TARGET="$tmp/new.sqlite3"
       printf '%s\n' "$IDX_SCHEMA_SQL"
       _idx_fts_triggers
-      _idx_q "$IDX_SCHEMA"; printf "INSERT INTO meta VALUES ('schema', %s);\n" "$REPLY"
-      _idx_q "$FMT_SRC"; printf "INSERT INTO meta VALUES ('top', %s);\n" "$REPLY"
+      _idx_q "$IDX_SCHEMA"; printf "INSERT INTO internal_metadata VALUES ('schema_version', %s);\n" "$REPLY"
+      _idx_q "$FMT_SRC"; printf "INSERT INTO internal_metadata VALUES ('top', %s);\n" "$REPLY"
       printf 'BEGIN IMMEDIATE;\n'
     else
       printf 'BEGIN IMMEDIATE;\n'
       # the guard: what this was worked out from is still what is there
-      _idx_q "${IDX_M[gen]:-}"
-      printf "CREATE TEMP TABLE guard(x CHECK (x = 0));\nINSERT INTO guard SELECT 1 WHERE (SELECT value FROM meta WHERE key = 'gen') IS NOT %s;\n" "$REPLY"
+      _idx_q "${IDX_M[generation]:-}"
+      printf "CREATE TEMP TABLE guard(x CHECK (x = 0));\nINSERT INTO guard SELECT 1 WHERE (SELECT value FROM internal_metadata WHERE key = 'generation') IS NOT %s;\n" "$REPLY"
     fi
     _idx_src_script
     _idx_repos_script
     _idx_events_script
     local k v
-    for k in src_head src_dirty repos_key repo_paths repo_list scopes event_cursor prefixes map types built indexed_at gen; do
+    for k in source_head source_dirty repos_key repo_paths repo_list scopes event_cursor prefixes map types built_at generation; do
       case "$k" in
         prefixes) _ref_prefixes; v="$REPLY" ;;
         map) _idx_map_key; v="$REPLY" ;;
         types) _idx_types_key; v="$REPLY" ;;
-        src_head) v="$IDX_NOW_HEAD" ;;
-        src_dirty) v="$IDX_NOW_DIRTY" ;;
+        source_head) v="$IDX_NOW_HEAD" ;;
+        source_dirty) v="$IDX_NOW_DIRTY" ;;
         repos_key) v="$IDX_NOW_REPOS_KEY" ;;
         repo_paths) v="${IDX_R[*]}" ;;
         repo_list) v=$(for r in "${IDX_R[@]}"; do [[ "${IDX_RCOUNTS[$r]}" != 1 ]] || printf '%s\t%s\t%s\n' "$r" "${IDX_RLABEL[$r]}" "${IDX_RCOMMON[$r]}"; done) ;;
         scopes) v="$IDX_SCOPES" ;;
         event_cursor) v="$IDX_EV_CURSOR" ;;
-        # indexed_at: when the index was brought current (every change of it), what a read's version says
-        built|indexed_at) _iso "${EPOCHSECONDS}"; v="$REPLY" ;;
-        gen) v="$gen" ;;
+        # built_at: when the index was brought current (every change of it), what a read's version says
+        built_at) _iso "${EPOCHSECONDS}"; v="$REPLY" ;;
+        generation) v="$gen" ;;
       esac
-      _idx_q "$v"; printf "INSERT OR REPLACE INTO meta VALUES ('%s', %s);\n" "$k" "$REPLY"
+      _idx_q "$v"; printf "INSERT OR REPLACE INTO internal_metadata VALUES ('%s', %s);\n" "$k" "$REPLY"
     done
     printf 'COMMIT;\n'
   } > "$script" || rc=1
@@ -515,7 +528,7 @@ _idx_kind() {
 # The source's part of the script: the paths read again (all of them in a full build), their
 # rows deleted, then those that are files read into their tables
 _idx_src_script() {
-  local old="${IDX_M[src_head]:-}" p line full=false
+  local old="${IDX_M[source_head]:-}" p line full=false
   local -a paths=() reread=() docs=() atts=() qas=() notices=() nqas=() recs=()
   local -A seen=()
   $IDX_OK || full=true
@@ -523,7 +536,7 @@ _idx_src_script() {
   IDX_FULL="$full"
   if $full; then
     printf 'DELETE FROM records; DELETE FROM record_links;\n'
-    printf 'DELETE FROM docs; DELETE FROM attachments; DELETE FROM questions; DELETE FROM notices; DELETE FROM notice_qa; DELETE FROM links; DELETE FROM ref_bad;\n'
+    printf 'DELETE FROM docs; DELETE FROM attachments; DELETE FROM questions; DELETE FROM notices; DELETE FROM notice_responses; DELETE FROM links; DELETE FROM bad_refs;\n'
     mapfile -d '' -t paths < <(git -C "$FMT_SRC" -c core.quotepath=off ls-files -z --cached --others --exclude-standard 2>/dev/null)
   else
     if [[ -n "$IDX_NOW_HEAD" && "$old" != "$IDX_NOW_HEAD" ]]; then
@@ -533,7 +546,7 @@ _idx_src_script() {
         mapfile -d '' -t paths < <(git -C "$FMT_SRC" -c core.quotepath=off ls-tree -r -z --name-only "$IDX_NOW_HEAD" 2>/dev/null)
       fi
     fi
-    while IFS= read -r line; do [[ -z "$line" ]] || paths+=("${line#* }"); done <<< "${IDX_M[src_dirty]:-}"$'\n'"$IDX_NOW_DIRTY"
+    while IFS= read -r line; do [[ -z "$line" ]] || paths+=("${line#* }"); done <<< "${IDX_M[source_dirty]:-}"$'\n'"$IDX_NOW_DIRTY"
   fi
   for p in "${paths[@]}"; do
     [[ -n "$p" && -z "${seen[$p]:-}" ]] || continue
@@ -568,9 +581,9 @@ _idx_src_script() {
   printf 'DELETE FROM attachments WHERE path IN (SELECT path FROM chg);\n'
   printf 'DELETE FROM questions WHERE path IN (SELECT path FROM chg);\n'
   printf 'DELETE FROM notices WHERE path IN (SELECT path FROM chg);\n'
-  printf 'DELETE FROM notice_qa WHERE path IN (SELECT path FROM chg);\n'
+  printf 'DELETE FROM notice_responses WHERE path IN (SELECT path FROM chg);\n'
   printf 'DELETE FROM links WHERE path IN (SELECT path FROM chg);\n'
-  printf 'DELETE FROM ref_bad WHERE path IN (SELECT path FROM chg);\n'
+  printf 'DELETE FROM bad_refs WHERE path IN (SELECT path FROM chg);\n'
   _idx_stamps "$full" "${recs[@]}" "${docs[@]}" "${atts[@]}" "${notices[@]}" "${nqas[@]}"
   [[ ${#recs[@]} -eq 0 ]] || _idx_records_script "${recs[@]}"
   [[ ${#docs[@]} -eq 0 ]] || _idx_docs_script "${docs[@]}"
@@ -590,7 +603,7 @@ _idx_links_script() {
   [[ "${1:-}" != -- ]] || shift
   for p in "$@"; do [[ "$p" != *.md ]] || abs+=("$FMT_SRC/$p"); done
   [[ ${#abs[@]} -gt 0 ]] || return 0
-  # a refs: entry that is no reference (store "!"): ref_bad's, for lint. Every reference, whatever
+  # a refs: entry that is no reference (store "!"): bad_refs', for lint. Every reference, whatever
   # a caller asked of _ref_scan (lint's REF_SCAN_PFX, _REF_SCAN_NOLINKS). A scan that fails stops
   # the build (its script exits) rather than lose the links
   if ! { unset REF_SCAN_PFX _REF_SCAN_NOLINKS; _ref_scan "${FMT_PI:-}" "$FMT_SRC" "${abs[@]}"; } | while IFS="$US" read -r file ln via q t; do
@@ -601,8 +614,8 @@ _idx_links_script() {
     printf '.exit 1\n'
   fi
   printf "CREATE TEMP TABLE ln_in(path, line, via, store, target);\n.import --ascii '%s' ln_in\n" "$IDX_TMP/links" | _idx_ascii_rs $'\n'
-  printf "INSERT INTO links(path, line, via, store, target) SELECT path, CAST(line AS INTEGER), via, store, target FROM ln_in WHERE store IS NOT '!' ORDER BY rowid;\n"
-  printf "INSERT INTO ref_bad(path, line, text) SELECT path, CAST(line AS INTEGER), target FROM ln_in WHERE store = '!' ORDER BY rowid;\nDROP TABLE ln_in;\n"
+  printf "INSERT INTO links(path, line, via, store_id, target_id) SELECT path, CAST(line AS INTEGER), via, store, target FROM ln_in WHERE store IS NOT '!' ORDER BY rowid;\n"
+  printf "INSERT INTO bad_refs(path, line, text) SELECT path, CAST(line AS INTEGER), target FROM ln_in WHERE store = '!' ORDER BY rowid;\nDROP TABLE ln_in;\n"
 }
 
 # The .import lines of a script, made to split records on <rs> (the next .import's)
@@ -627,7 +640,7 @@ _idx_ascii_rs() {
 # history in a full build, else since the commit indexed), and a log of its own for a file that
 # changed back
 _idx_stamps() {
-  local full="$1" p line c="" old="${IDX_M[src_head]:-}"
+  local full="$1" p line c="" old="${IDX_M[source_head]:-}"
   shift
   local -a files=("$@") hash=()
   [[ ${#files[@]} -gt 0 ]] || return 0
@@ -698,9 +711,9 @@ _idx_docs_script() {
     _val "$i" type; ftype[$rel]="$REPLY"
     _val "$i" title; ftitle[$rel]="${REPLY//$'\n'/ }"
     _val "$i" description; fdesc[$rel]="${REPLY//$'\n'/ }"
-    _val "$i" unit; funit[$rel]="${REPLY//$'\n'/ }"
+    _val "$i" unit_id; funit[$rel]="${REPLY//$'\n'/ }"
     # as docs.sh's D_ITEMS: the quotes dropped, a word an entry
-    v="${DOC_VAL["$i$US"items]:-}"; v="${v//\"/}"; fitems[$rel]="${v//$RS/ }"
+    v="${DOC_VAL["$i$US"item_ids]:-}"; v="${v//\"/}"; fitems[$rel]="${v//$RS/ }"
   done
   {
     for rel in "$@"; do
@@ -714,12 +727,12 @@ _idx_docs_script() {
   } > "$IDX_TMP/docs"
   _idx_bodies "${abs[@]}" > "$IDX_TMP/doc_texts"
   {
-    printf 'CREATE TEMP TABLE dc_in(path, item, type, title, description, blob, "commit", fm_unit, fm_items);\nCREATE TEMP TABLE dc_txt(file, heading, body);\n'
+    printf 'CREATE TEMP TABLE dc_in(path, record_id, type, title, description, blob_sha, commit_sha, unit_id, item_ids);\nCREATE TEMP TABLE dc_txt(file, heading, body);\n'
     printf ".import --ascii '%s' dc_in\n" "$IDX_TMP/docs"
   } | _idx_ascii_rs $'\n'
   printf ".import --ascii '%s' dc_txt\n" "$IDX_TMP/doc_texts" | _idx_ascii_rs "$RS"
   _idx_q "$FMT_SRC/"
-  printf "INSERT INTO docs(path, item, type, title, description, body, blob, \"commit\", fm_unit, fm_items) SELECT d.path, NULLIF(d.item, ''), NULLIF(d.type, ''), COALESCE(NULLIF(d.title, ''), NULLIF(t.heading, '')), NULLIF(d.description, ''), t.body, d.blob, NULLIF(d.\"commit\", ''), d.fm_unit, d.fm_items FROM dc_in d LEFT JOIN dc_txt t ON t.file = %s || d.path;\n" "$REPLY"
+  printf "INSERT INTO docs(path, record_id, type, title, description, body, blob_sha, commit_sha, unit_id, item_ids) SELECT d.path, NULLIF(d.record_id, ''), NULLIF(d.type, ''), COALESCE(NULLIF(d.title, ''), NULLIF(t.heading, '')), NULLIF(d.description, ''), t.body, d.blob_sha, NULLIF(d.commit_sha, ''), d.unit_id, d.item_ids FROM dc_in d LEFT JOIN dc_txt t ON t.file = %s || d.path;\n" "$REPLY"
   printf 'DROP TABLE dc_in; DROP TABLE dc_txt;\n'
 }
 
@@ -755,8 +768,8 @@ _idx_atts_script() {
       printf '%s\n' "${v//[$IDX_NLRS]/ }"
     done
   } > "$IDX_TMP/atts"
-  printf "CREATE TEMP TABLE at_in(path, item, part, type, blob, \"commit\");\n.import --ascii '%s' at_in\n" "$IDX_TMP/atts" | _idx_ascii_rs $'\n'
-  printf "INSERT INTO attachments SELECT path, NULLIF(item, ''), NULLIF(part, ''), NULLIF(type, ''), blob, NULLIF(\"commit\", '') FROM at_in;\nDROP TABLE at_in;\n"
+  printf "CREATE TEMP TABLE at_in(path, record_id, part, type, blob_sha, commit_sha);\n.import --ascii '%s' at_in\n" "$IDX_TMP/atts" | _idx_ascii_rs $'\n'
+  printf "INSERT INTO attachments SELECT path, NULLIF(record_id, ''), NULLIF(part, ''), NULLIF(type, ''), blob_sha, NULLIF(commit_sha, '') FROM at_in;\nDROP TABLE at_in;\n"
 }
 
 # The Q&A sidecars <path>... (FORMAT.md 2.10: rounds[], each its asker and questions[]): a row a
@@ -774,13 +787,13 @@ _idx_qa_script() {
     _idx_q "${IDX_BLOB[$rel]:-}"; local qblob="$REPLY"
     _idx_q "${IDX_COMMIT[$rel]:-}"; local qcommit="$REPLY"
     _idx_q "$json"
-    printf "INSERT INTO questions(path, k, item, round, qid, prompt, type, options, state, value, note, asked_by, session, asked_at, answered_by, answered_at, blob, \"commit\")
+    printf "INSERT INTO questions(path, position, record_id, round, label, prompt, kind, options, state, value, note, asked_by, session_id, asked_at, answered_by, answered_at, blob_sha, commit_sha)
   SELECT %s, row_number() OVER (ORDER BY r.key, q.key), %s, COALESCE(json_extract(r.value, '\$.round'), r.key + 1),
-    json_extract(q.value, '\$.id'), json_extract(q.value, '\$.prompt'), json_extract(q.value, '\$.type'),
+    json_extract(q.value, '\$.id'), json_extract(q.value, '\$.prompt'), json_extract(q.value, '\$.kind'),
     q.value -> '\$.options', COALESCE(json_extract(q.value, '\$.state'), 'open'), q.value -> '\$.value',
     json_extract(q.value, '\$.note'),
-    COALESCE(json_extract(r.value, '\$.asked_by.harness'), json_extract(r.value, '\$.asked_by')),
-    json_extract(r.value, '\$.asked_by.session'), json_extract(r.value, '\$.asked_at'),
+    json_extract(r.value, '\$.asked_by'),
+    json_extract(r.value, '\$.session_id'), json_extract(r.value, '\$.asked_at'),
     json_extract(q.value, '\$.answered_by'), json_extract(q.value, '\$.answered_at'), %s, NULLIF(%s, '')
   FROM json_each(%s, '\$.rounds') r, json_each(r.value, '\$.questions') q
   WHERE json_type(%s, '\$.rounds') = 'array' AND json_type(r.value, '\$.questions') = 'array';\n" \
@@ -801,9 +814,9 @@ _idx_notices_script() {
     _idx_q "${IDX_BLOB[$rel]:-}"; local nblob="$REPLY"
     _idx_q "${IDX_COMMIT[$rel]:-}"; local ncommit="$REPLY"
     _idx_q "$json"
-    printf "INSERT INTO notices(path, id, title, summary, poster, state, posted_at, supersedes, expires, doc, blob, \"commit\")
-  SELECT %s, json_extract(j, '\$.id'), json_extract(j, '\$.title'), json_extract(j, '\$.summary'), json_extract(j, '\$.poster'),
-    json_extract(j, '\$.state'), json_extract(j, '\$.posted_at'), json_extract(j, '\$.supersedes'), json_extract(j, '\$.expires'), j, %s, NULLIF(%s, '')
+    printf "INSERT INTO notices(path, id, title, summary, poster_id, state, posted_at, superseded_id, expires_on, data, blob_sha, commit_sha)
+  SELECT %s, json_extract(j, '\$.id'), json_extract(j, '\$.title'), json_extract(j, '\$.summary'), json_extract(j, '\$.poster_id'),
+    json_extract(j, '\$.state'), json_extract(j, '\$.posted_at'), json_extract(j, '\$.superseded_id'), json_extract(j, '\$.expires_on'), j, %s, NULLIF(%s, '')
   FROM (SELECT %s AS j) WHERE json_valid(j) AND json_type(j, '\$.id') = 'text';\n" "$nrel" "$nblob" "$ncommit" "$REPLY"
   done
 }
@@ -822,7 +835,7 @@ _idx_notice_qa_script() {
     _idx_q "${IDX_BLOB[$rel]:-}"; local qblob="$REPLY"
     _idx_q "${IDX_COMMIT[$rel]:-}"; local qcommit="$REPLY"
     _idx_q "$json"
-    printf "INSERT INTO notice_qa(path, id, doc, blob, \"commit\") SELECT %s, %s, j, %s, NULLIF(%s, '') FROM (SELECT %s AS j) WHERE json_valid(j);\n" \
+    printf "INSERT INTO notice_responses(path, notice_id, data, blob_sha, commit_sha) SELECT %s, %s, j, %s, NULLIF(%s, '') FROM (SELECT %s AS j) WHERE json_valid(j);\n" \
       "$qrel" "$qid" "$qblob" "$qcommit" "$REPLY"
   done
 }
@@ -852,18 +865,18 @@ _idx_repos_script() {
       if [[ -n "$oldsha" && -n "${IDX_RDEFSHA[$r]}" ]] && git -C "$r" merge-base --is-ancestor "$oldsha" "${IDX_RDEFSHA[$r]}" 2>/dev/null; then
         range="$oldsha..${IDX_RDEFSHA[$r]}"
       else
-        printf 'DELETE FROM commit_items WHERE repo = %s AND sha IN (SELECT sha FROM commits WHERE repo = %s AND merged = 1);\n' "$q" "$q"
-        printf 'DELETE FROM commit_trailers WHERE repo = %s AND sha IN (SELECT sha FROM commits WHERE repo = %s AND merged = 1);\n' "$q" "$q"
-        printf 'DELETE FROM commits WHERE repo = %s AND merged = 1;\n' "$q"
+        printf 'DELETE FROM commit_items WHERE repo_path = %s AND commit_sha IN (SELECT sha FROM commits WHERE repo_path = %s AND merged = 1);\n' "$q" "$q"
+        printf 'DELETE FROM commit_trailers WHERE repo_path = %s AND commit_sha IN (SELECT sha FROM commits WHERE repo_path = %s AND merged = 1);\n' "$q" "$q"
+        printf 'DELETE FROM commits WHERE repo_path = %s AND merged = 1;\n' "$q"
         range="${IDX_RDEFSHA[$r]}"
       fi
     fi
     if $refs_changed || $def_changed; then
       # what was on other branches: read again below (some of it may be merged now)
-      printf 'DELETE FROM commit_items WHERE repo = %s AND sha IN (SELECT sha FROM commits WHERE repo = %s AND merged = 0);\n' "$q" "$q"
-      printf 'DELETE FROM commit_trailers WHERE repo = %s AND sha IN (SELECT sha FROM commits WHERE repo = %s AND merged = 0);\n' "$q" "$q"
-      printf 'DELETE FROM commits WHERE repo = %s AND merged = 0;\n' "$q"
-      printf 'DELETE FROM branches WHERE repo = %s; DELETE FROM branch_ids WHERE repo = %s;\n' "$q" "$q"
+      printf 'DELETE FROM commit_items WHERE repo_path = %s AND commit_sha IN (SELECT sha FROM commits WHERE repo_path = %s AND merged = 0);\n' "$q" "$q"
+      printf 'DELETE FROM commit_trailers WHERE repo_path = %s AND commit_sha IN (SELECT sha FROM commits WHERE repo_path = %s AND merged = 0);\n' "$q" "$q"
+      printf 'DELETE FROM commits WHERE repo_path = %s AND merged = 0;\n' "$q"
+      printf 'DELETE FROM branches WHERE repo_path = %s; DELETE FROM branch_records WHERE repo_path = %s;\n' "$q" "$q"
     fi
     if $def_changed && [[ -n "${IDX_RDEFSHA[$r]}" ]]; then
       _idx_commits "$r" "$q" 1 "$range" "$n"; n=$(( n + 1 ))
@@ -872,7 +885,7 @@ _idx_repos_script() {
       # log of the shas
       git -C "$r" log --format=%H "${IDX_RDEFSHA[$r]}" 2>/dev/null > "$IDX_TMP/p$n" || true
       printf "CREATE TEMP TABLE p%d(sha);\n.import --ascii '%s' p%d\nCREATE INDEX temp.p%d_sha ON p%d(sha);\n" "$n" "$IDX_TMP/p$n" "$n" "$n" "$n" | _idx_ascii_rs $'\n'
-      printf 'UPDATE commits SET pos = (SELECT rowid FROM p%d WHERE p%d.sha = commits.sha) WHERE repo = %s AND merged = 1;\nDROP TABLE p%d;\n' "$n" "$n" "$q" "$n"
+      printf 'UPDATE commits SET position = (SELECT rowid FROM p%d WHERE p%d.sha = commits.sha) WHERE repo_path = %s AND merged = 1;\nDROP TABLE p%d;\n' "$n" "$n" "$q" "$n"
       n=$(( n + 1 ))
     fi
     if [[ "${IDX_RCOUNTS[$r]}" == 1 ]] && { $refs_changed || $def_changed; }; then
@@ -890,7 +903,7 @@ _idx_repos_script() {
   for p in "${!IDX_RSHA[@]}"; do
     [[ -z "${keep[$p]:-}" ]] || continue
     _idx_q "$p"
-    printf 'DELETE FROM repos WHERE path = %s; DELETE FROM commits WHERE repo = %s; DELETE FROM commit_items WHERE repo = %s; DELETE FROM commit_trailers WHERE repo = %s; DELETE FROM branches WHERE repo = %s; DELETE FROM branch_ids WHERE repo = %s;\n' \
+    printf 'DELETE FROM repos WHERE path = %s; DELETE FROM commits WHERE repo_path = %s; DELETE FROM commit_items WHERE repo_path = %s; DELETE FROM commit_trailers WHERE repo_path = %s; DELETE FROM branches WHERE repo_path = %s; DELETE FROM branch_records WHERE repo_path = %s;\n' \
       "$REPLY" "$REPLY" "$REPLY" "$REPLY" "$REPLY" "$REPLY"
   done
   (( did == 0 )) || IDX_DID+="${IDX_DID:+, }$did commit$( (( did == 1 )) || echo s)"
@@ -933,7 +946,7 @@ _idx_commits() {
   [[ -f "$IDX_TMP/tr$k" ]] || : > "$IDX_TMP/tr$k"
   printf "CREATE TEMP TABLE c%d(sha, short, time, author, subject);\nCREATE TEMP TABLE t%d(sha, k, ref, kind);\nCREATE TEMP TABLE tr%d(sha, k, key, value, final);\n.import --ascii '%s' c%d\n.import --ascii '%s' t%d\n.import --ascii '%s' tr%d\n" \
     "$k" "$k" "$k" "$IDX_TMP/c$k" "$k" "$IDX_TMP/t$k" "$k" "$IDX_TMP/tr$k" "$k" | _idx_ascii_rs $'\n'
-  printf 'INSERT OR IGNORE INTO commits(repo, sha, short, merged, pos, time, author, subject) SELECT %s, sha, short, %d, rowid, CAST(time AS INTEGER), author, subject FROM c%d;\n' \
+  printf 'INSERT OR IGNORE INTO commits(repo_path, sha, short_sha, merged, position, committed_at, author, subject) SELECT %s, sha, short, %d, rowid, CAST(time AS INTEGER), author, subject FROM c%d;\n' \
     "$q" "$merged" "$k"
   printf 'INSERT OR IGNORE INTO commit_items SELECT %s, sha, CAST(k AS INTEGER), ref, kind FROM t%d;\n' "$q" "$k"
   printf 'INSERT OR IGNORE INTO commit_trailers SELECT %s, sha, CAST(k AS INTEGER), key, value, CAST(final AS INTEGER) FROM tr%d;\nDROP TABLE c%d; DROP TABLE t%d; DROP TABLE tr%d;\n' "$q" "$k" "$k" "$k" "$k"
@@ -954,11 +967,11 @@ _idx_branches() {
   done <<< "${IDX_RREFS[$r]}"
   printf "CREATE TEMP TABLE b%d(ord, name, sha);\nCREATE TEMP TABLE i%d(name, k, id);\n.import --ascii '%s' b%d\n.import --ascii '%s' i%d\n" \
     "$k" "$k" "$IDX_TMP/b$k" "$k" "$IDX_TMP/i$k" "$k" | _idx_ascii_rs $'\n'
-  printf 'INSERT OR IGNORE INTO branches SELECT %s, CAST(ord AS INTEGER), name, sha FROM b%d;\nINSERT OR IGNORE INTO branch_ids SELECT %s, name, CAST(k AS INTEGER), id FROM i%d;\nDROP TABLE b%d; DROP TABLE i%d;\n' \
+  printf 'INSERT OR IGNORE INTO branches SELECT %s, CAST(ord AS INTEGER), name, sha FROM b%d;\nINSERT OR IGNORE INTO branch_records SELECT %s, name, CAST(k AS INTEGER), id FROM i%d;\nDROP TABLE b%d; DROP TABLE i%d;\n' \
     "$q" "$k" "$q" "$k" "$k" "$k"
 }
 
-# The event log's part: core's anfs_event_from from meta's cursor (from the start when there is
+# The event log's part: core's anfs_event_from from internal_metadata's cursor (from the start when there is
 # none, or the scopes changed: the rows read again), each event a row by its id (a line read twice,
 # a file shorter than its cursor, is one row); the cursor reached into IDX_EV_CURSOR. A line not yet
 # whole (a writer mid-line) waits for the next read
@@ -1113,7 +1126,7 @@ _idx_where() {
 # them).
 
 # The documents of item <id>, as _doc_ready gives them to show: D_* of those the index says may
-# be its (an attachment of it, or a document whose unit: or items: names it or an old name of it)
+# be its (an attachment of it, or a document whose unit_id: or item_ids: names it or its name)
 # read as _doc_load reads them, DOCS_OF[id] those that are (_doc_relations'), D_UPDATED their last
 # commits' dates; _DOC_READY
 _idx_show_docs() {
@@ -1122,32 +1135,32 @@ _idx_show_docs() {
   local -A nameof=() com=() date=()
   declare -gA LINKS_TO=() LINKED_FROM=() D_SUPBYD=() JUSTIFIES=() D_UPDATED=() DOCS_OF=()
   _idx_q "$id"; q="$REPLY"
-  # its old names (each one it is the last item to have), and its id where it is another's old name
+  # its name (when it is the last item to have it), and its id where it is another's name
   while IFS="$US" read -r a u; do
     [[ -n "$a" ]] && nameof[$a]="$u"
   done < <(_idx_sql -noheader -list -separator "$US" -nullvalue '' <<SQL 2>/dev/null
-CREATE TEMP TABLE me AS SELECT id, path, aliases_json FROM $tab WHERE id = $q ORDER BY path LIMIT 1;
-CREATE TEMP TABLE names AS SELECT $q AS w UNION SELECT e.value FROM me, json_each(me.aliases_json) e;
-SELECT a.w, (SELECT i.id FROM $tab i, json_each(i.aliases_json) e WHERE e.value = a.w
+CREATE TEMP TABLE me AS SELECT id, path, name FROM $tab WHERE id = $q ORDER BY path LIMIT 1;
+CREATE TEMP TABLE names AS SELECT $q AS w UNION SELECT name FROM me WHERE COALESCE(name, '') <> '';
+SELECT a.w, (SELECT i.id FROM $tab i WHERE i.name = a.w
     AND i.path = (SELECT min(j.path) FROM $tab j WHERE j.id = i.id) ORDER BY i.path DESC LIMIT 1)
   FROM names a;
 SQL
   )
   for a in "${!nameof[@]}"; do [[ "${nameof[$a]}" != "$id" && "$a" != "$id" ]] || names+=("$a"); done
-  local cond="d.item = $q OR d.fm_unit = $q"
-  for a in "${names[@]}"; do _idx_q " $a "; cond+=" OR instr(' ' || d.fm_items || ' ', $REPLY) > 0"; done
+  local cond="d.record_id = $q OR d.unit_id = $q"
+  for a in "${names[@]}"; do _idx_q " $a "; cond+=" OR instr(' ' || d.item_ids || ' ', $REPLY) > 0"; done
   while IFS="$US" read -r p sha; do
     # what _doc_load's find reads: no dot directory, no node_modules
     [[ -n "$p" && -f "$FMT_SRC/$p" && "/$p" != */.* && "/$p/" != */node_modules/* ]] || continue
     cand+=("$p") com[$p]="$sha"
-  done < <(_idx_sql -noheader -list -separator "$US" -nullvalue '' "SELECT d.path, d.\"commit\" FROM docs d WHERE $cond;" 2>/dev/null)
+  done < <(_idx_sql -noheader -list -separator "$US" -nullvalue '' "SELECT d.path, d.commit_sha FROM docs d WHERE $cond;" 2>/dev/null)
   _fmt_config
   DOC_LOAD_ONLY=1 DOC_LOAD_PATHS=("${cand[@]}")
   _doc_load
   DOC_LOAD_ONLY="" DOC_LOAD_PATHS=()
   _DOC_READY=1
   [[ ${#DOCS[@]} -gt 0 ]] || return 0
-  # DOCS_OF[id], as _doc_relations makes it (an entry of items: read through the old names)
+  # DOCS_OF[id], as _doc_relations makes it (an entry of item_ids: read through the names)
   for p in "${DOCS[@]}"; do
     if [[ "${D_UNIT[$p]}" == "$id" || "${D_ATT[$p]}" == "$id" ]]; then _doc_add DOCS_OF "$id" "$p"; continue; fi
     for a in ${D_ITEMS[$p]}; do
@@ -1250,7 +1263,8 @@ _idx_show_state() {
     cur=false
     if _idx_now && _idx_current; then cur=true; fi
     bytes=$(wc -c < "$db"); bytes="${bytes// /}"
-    built="${IDX_M[built]:-}" ms="${IDX_M[build_ms]:-}" kind="${IDX_M[build_kind]:-}" at="${IDX_M[build_at]:-}"
+    built="${IDX_M[built_at]:-}" ms="${IDX_M[build_ms]:-}" kind="${IDX_M[build_kind]:-}" at=""
+    [[ -z "$built" ]] || { _idx_q "$built"; at=$(sqlite3 :memory: "SELECT CAST(strftime('%s', $REPLY) AS INTEGER);" 2>/dev/null) || at=""; }
     age=""
     [[ -z "$at" ]] || age=$(( EPOCHSECONDS - at ))
     local counts
@@ -1262,9 +1276,9 @@ _idx_show_state() {
       local v
       for v in "$label" "$sid" "$db" "$built" "$kind"; do _idx_q "$v"; lit+=("$REPLY"); done
       rows+=("$(sqlite3 :memory: "SELECT json_object('store', NULLIF(${lit[0]}, ''), 'store_id', NULLIF(${lit[1]}, ''), 'db', ${lit[2]}, 'exists', json('true'),
-        'current', json('$cur'), 'bytes', ${bytes:-0}, 'schema', ${IDX_M[schema]:-0},
+        'current', json('$cur'), 'bytes', ${bytes:-0}, 'schema_version', ${IDX_M[schema_version]:-0},
         'rows', json_object('record', ${ni:-0}, 'doc', ${nd:-0}, 'attachment', ${na:-0}, 'qa', ${nq:-0}, 'notice', ${nn:-0}, 'commit', ${nc:-0}, 'event', ${ne:-0}, 'link', ${nl:-0}),
-        'built', NULLIF(${lit[3]}, ''), 'age_s', ${age:-NULL}, 'build_ms', ${ms:-NULL}, 'build_kind', NULLIF(${lit[4]}, ''));")")
+        'built_at', NULLIF(${lit[3]}, ''), 'age_s', ${age:-NULL}, 'build_ms', ${ms:-NULL}, 'build_kind', NULLIF(${lit[4]}, ''));")")
       continue
     fi
     local state=stale
@@ -1285,7 +1299,7 @@ _idx_show_state() {
       anfs_ago "$at" "$EPOCHSECONDS"; when+=" ($REPLY)"
     fi
     [[ -z "$ms" ]] || when+=", in $ms ms (${kind:-update})"
-    printf '  %s, schema %s; %s\n' "$size" "${IDX_M[schema]:-?}" "$when"
+    printf '  %s, schema %s; %s\n' "$size" "${IDX_M[schema_version]:-?}" "$when"
   done
   if $json; then
     local IFS=,

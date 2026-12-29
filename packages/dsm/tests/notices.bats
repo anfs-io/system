@@ -23,7 +23,7 @@ store() {
   file "$d/.anfs/store.yml" "prefix: $p\n"
   file "$d/.anfs/id" "$id\n"
   file "$d/README.md" "# $s\n"
-  printf 'format: "2.1"\n' >> "$d/.anfs/store.yml"
+  printf 'format: "3"\n' >> "$d/.anfs/store.yml"
   mkdir -p "$HOME/$d/items"
   while [[ $# -ge 2 ]]; do file "$d/$1" "$2"; shift 2; done
   git -C "$HOME/$d" add -A && git -C "$HOME/$d" commit -q -m docs
@@ -48,7 +48,7 @@ tree() {
 
 # An item of org/tech acting on notice <id>, in state <state>, committed
 acts() {
-  file spaces/org/tech/docs/items/tech-a1a1-apply-the-brand.md "$(item tech-a1a1 'Apply the brand' "$2" 'The pages follow it.' "refs: [{store: a1b2c3d4e5, id: $1}]\n")"
+  file spaces/org/tech/docs/items/tech-a1a1-apply-the-brand.md "$(item tech-a1a1 'Apply the brand' "$2" 'The pages follow it.' "refs: [{store_id: a1b2c3d4e5, record_id: $1}]\n")"
   git -C spaces/org/tech/docs add -A && git -C spaces/org/tech/docs commit -q -m "tech: the brand"
 }
 
@@ -79,14 +79,14 @@ acts() {
   [ "$status" -eq 0 ]
   local id; id=$(jf "$output" .result.id)
   [[ "$id" =~ ^org-[0-9a-z]{4}$ ]]
-  [ "$(jf "$output" '.result | .state + "|" + .poster + "|" + .register')" = "final|org/marketing|org" ]
+  [ "$(jf "$output" '.result | .state + "|" + .poster_id + "|" + .register')" = "final|org/marketing|org" ]
   # in the register (org's docs), the notice and its responses' sidecar, one commit with the trailer
   local reg="$HOME/spaces/org/docs"
   [ -f "$reg/notices/$id.yml" ] && [ -f "$reg/notices/$id.qa.yml" ]
   [ "$(git -C "$reg" log -1 --format=%B)" = "notice $id: Brand guideline v2 (final)"$'\n\n'"Dsm-Item: $id" ]
   [ "$(git -C "$reg" show --name-only --format= HEAD | sort | tr '\n' ' ')" = "notices/$id.qa.yml notices/$id.yml " ]
-  [ "$(yq -r '.document.store + ":" + .document.id' "$reg/notices/$id.yml")" = "m1m2m3m4m5:mkt-br4n" ]
-  [ "$(yq -r '.raci.accountable[0] + " " + .raci.responsible[0] + " " + .raci.consulted[0] + " " + .audience' "$reg/notices/$id.yml")" = "org/marketing org/tech org/product all" ]
+  [ "$(yq -r '.document.store_id + ":" + .document.record_id' "$reg/notices/$id.yml")" = "m1m2m3m4m5:mkt-br4n" ]
+  [ "$(yq -r '.accountable_ids[0] + " " + .responsible_ids[0] + " " + .consulted_ids[0] + " " + .audience' "$reg/notices/$id.yml")" = "org/marketing org/tech org/product all" ]
   # the statuses: owed, none given yet
   run dsm notice show "$id" --json
   [ "$status" -eq 0 ]
@@ -206,11 +206,11 @@ acts() {
   # validate: the register clean; a notice written by hand that is wrong is found
   run dsm validate --repo org/docs
   [ "$status" -eq 0 ]
-  file spaces/org/docs/notices/org-zzzz.yml 'type: notice\nid: org-zzzz\ntitle: x\nstate: superseded\nsupersedes: org-nope\n'
+  file spaces/org/docs/notices/org-zzzz.yml 'type: notice\nid: org-zzzz\ntitle: x\nstate: superseded\nsuperseded_id: org-nope\n'
   run dsm validate --repo org/docs --json
   [ "$status" -eq 1 ]
   [ "$(jf "$output" '[.[] | select(.rule == "notice") | .detail] | join("|")')" = \
-    "posted_at: missing|poster: missing|state: superseded: one of proposed, final, withdrawn (superseded and expired are read, not written)|summary: missing|supersedes: org-nope: no notice of this register" ]
+    "posted_at: missing|poster_id: missing|state: superseded: one of proposed, final, withdrawn (superseded and expired are read, not written)|summary: missing|superseded_id: org-nope: no notice of this register" ]
 }
 
 @test "search finds notices; the url is the register's page" {
@@ -242,7 +242,7 @@ acts() {
   [ "$(dsm notice list --space org/tech --in-force --json | jq -c 'map("\(.id) \(.role) \(.status) \(.owed)")')" = "[\"$v1 null null false\",\"$tech responsible pending true\"]" ]
   [ "$(dsm notice list --space org/product | awk -F'\t' '{ print $1 " " $2 " " $6 " " $7 }')" = \
     "$v1 final - Brand guideline"$'\n'"$tech final - Deploy freeze"$'\n'"$v2 proposed commented Brand guideline v2" ]
-  [ "$(dsm notice show "$v2" --space org/product --json | jq -c '[.summary, .supersedes, .comment_open, (.statuses | map("\(.space):\(.status)")), (.questions | map("\(.id):\(.value):\(.note)"))]')" = \
+  [ "$(dsm notice show "$v2" --space org/product --json | jq -c '[.summary, .superseded_id, .comment_open, (.statuses | map("\(.space):\(.status)")), (.questions | map("\(.id):\(.value):\(.note)"))]')" = \
     "[\"v2\",\"$v1\",true,[\"org/product:commented\",\"org/marketing:null\"],[\"Q1:true:Fine.\"]]" ]
   run dsm notice show "$v2" --space org/product
   [[ "$output" == *"Title: Brand guideline v2"*"Supersedes: $v1"*"You: org/product (consulted, commented)"*'consulted  org/product  commented  "Fine."'* ]]
@@ -250,7 +250,7 @@ acts() {
   run dsm notice show "$tech" --space org/tech
   [[ "$output" == *"Title: Deploy freeze"*"You: org/tech (responsible, pending)"*"next: dsm notice respond $tech --space org/tech"* ]]
   # the index holds each notice whole, and the responses' sidecars
-  [ "$(sqlite3 "$db" "SELECT count(*) FROM notices WHERE doc IS NOT NULL; SELECT group_concat(id) FROM notice_qa;" | tr '\n' ' ')" = "3 $tech,$v2 " ]
+  [ "$(sqlite3 "$db" "SELECT count(*) FROM notices WHERE data IS NOT NULL; SELECT group_concat(notice_id) FROM notice_responses;" | tr '\n' ' ')" = "3 $tech,$v2 " ]
   # a response not committed yet is read (the working tree's), as dsm list reads an item's
   dsm notice respond "$tech" --space org/tech --no-commit >/dev/null
   [ -n "$(git -C spaces/org/docs status --porcelain -- "notices/$tech.qa.yml")" ]
@@ -258,7 +258,7 @@ acts() {
   # a notice changed by hand in the working tree: the index follows it
   yq -i '.title = "Deploy freeze, extended"' "spaces/org/docs/notices/$tech.yml"
   [ "$(dsm notice list --space org/tech --json | jq -r --arg t "$tech" '.[] | select(.id == $t) | .title')" = "Deploy freeze, extended" ]
-  [ "$(sqlite3 "$db" "SELECT json_extract(doc, '\$.title') FROM notices WHERE id = '$tech';")" = "Deploy freeze, extended" ]
+  [ "$(sqlite3 "$db" "SELECT json_extract(data, '\$.title') FROM notices WHERE id = '$tech';")" = "Deploy freeze, extended" ]
   # counts' notices are the register's, from the index too
   run dsm count --repo org/tech/docs --json
   [ "$(jf "$output" '.[0].notices.count')" = 0 ]

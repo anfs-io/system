@@ -1,7 +1,7 @@
 # dsm — document store manager
 
 A space's records and documents, kept as Markdown in a git repository and read by people and
-agents alike. dsm keeps the store: the records' files, ids and aliases, documents, questions, the
+agents alike. dsm keeps the store: the records' files, ids and names, documents, questions, the
 register, search and the store's rules. The work in it, the items and units with their fields,
 progress and graph, is [wim](../wim/README.md)'s (anfs-rp3dk): wim reads and writes them through
 dsm's `record` commands.
@@ -34,13 +34,13 @@ the index off, use it.
 | Command | What it does |
 | --- | --- |
 | `dsm list [dir] [--type t] [--where key=values...] [--keys k] [--up] [--at rev]` | The records of the types dsm keeps (every kind a tool declares `store: dsm`: wim's items and units among them): `RECORD TYPE ALIAS TITLE`; `--json` every field, with what git says of each (`dsm record list`). The work's list, with its progress and what `after:` derives, is `wim list` |
-| `dsm show <id\|alias\|path> [--url]` | One record (by its id or an alias: `falcon`) or document: its fields, its files, its documents, what it names and what names it (`dsm record show`); an item's progress and graph: `wim show` |
+| `dsm show <id\|name\|path> [--url]` | One record (by its id or its name: `falcon`) or document: its fields, its files, its documents, what it names and what names it (`dsm record show`); an item's progress and graph: `wim show` |
 | `dsm doc list [--type t] [--unit u] [--status s]` | The store's documents: `DOCUMENT TYPE DATE STATUS UNIT TITLE` |
 | `dsm attachment show <path>` | One file of a record's attachment or a document's directory (an image a document links), inside the store only: its media type by its extension, its size (at most `ANFS_DSM_ATTACHMENT_MAX`), its bytes base64 in `--json` |
 | `dsm decision list` | The ADRs, newest first (the units' decisions, `### D<n>.`: `wim decision list`) |
 | `dsm doc create --type adr\|standard\|guide\|glossary\|note "<title>"` | A new document at its type's home |
 | `dsm doc create --attach research\|review\|findings <id> ["<description>"]` | A typed attachment of a record, beside it (`<id>-<slug>.<type>.md`); `--from <file>` writes the document given, its front matter merged; `-n`, `--replace`, `--commit` as a document's |
-| `dsm record create\|update\|commit\|resolve` | The store layer a tool writes its records through (wim's items and units): a record placed, given its id and alias by its kind's declaration; its front matter or text changed; records committed with their `Dsm-Item:` trailers; references resolved across stores |
+| `dsm record create\|update\|commit\|resolve` | The store layer a tool writes its records through (wim's items and units): a record placed, given its id and name by its kind's declaration; its front matter or text changed; records committed with their `Dsm-Item:` trailers; references resolved across stores |
 | `dsm search <words>` | Look for words in every store you see: `MATCH TYPE STORE SNIPPET`; every match unless `--limit` |
 | `dsm count --repo <id>... [--limit n]` | What waits on the person in many stores, in one call: per store the open questions and the notices owed, each a count (`count(*)` on its index) and its first rows, with the store's version (`src_head`, then a hash of what differs from it and of the repos' branches) and `indexed_at`; the ui's rail and Home read it (anfs-tfja3). The items waiting are `wim count`'s |
 | `dsm index [stats]` | Bring the store's index current; `stats`, what it holds |
@@ -51,8 +51,8 @@ the index off, use it.
 | `dsm notice post\|list\|show\|respond\|finalize\|withdraw` | The register's notices: what the organisation is expected to know (FORMAT.md 2.12) |
 | `dsm store list \| show` | The stores found here (`STORE SPACE KIND SOURCE REPOS`); one store |
 | `dsm store path [store]`, `dsm store cd [store]` | A store's directory (its clone, `SOURCE`): the store by its name (`anfs`) or a space (`cnfs/technical`: the store it reads), none the current directory's; `cd` changes into it through the shell function core's shell init gives dsm (`_anfs_cd`) |
-| `dsm validate [store] [dir] [-a] [--strict]` | Check a store against the format's store rules (its format, its records' files, ids, aliases and references, renames in git, the documents, the questions, the register, the glossaries, the settings), the validate group's rows: `THING RULE STATUS DETAIL` (THING the file; `file`, `line` in `--json`), an error `fail`, a warning `warn`, an info (a rule the store made info) `ok`, shown with `-a`; exit 0, 1 on a fail (`--strict`: a warn too). What an item's or a unit's fields mean is `wim validate`'s |
-| `dsm migrate [dir] --to 2.1 [--move]` | Documents typed by front matter (FORMAT.md 2.9) |
+| `dsm validate [store] [dir] [-a] [--strict]` | Check a store against the format's store rules (its format, its records' files, ids, names and references, renames in git, the documents, the questions, the register, the glossaries, the settings), the validate group's rows: `THING RULE STATUS DETAIL` (THING the file; `file`, `line` in `--json`), an error `fail`, a warning `warn`, an info (a rule the store made info) `ok`, shown with `-a`; exit 0, 1 on a fail (`--strict`: a warn too). What an item's or a unit's fields mean is `wim validate`'s |
+| `dsm migrate [dir] --to 3 [-n] [--commit] [--item id]` | FORMAT 3's names (the naming standard: `format/names3.tsv`), times from git (14:00 local where git has none, counted), a root `index.md`; one commit; a second run does nothing |
 | `dsm config list \| set NAME=value` | dsm's settings |
 
 Every command has `--help`; `dsm help <topic>` (`stores`, `documents`, `notices`) explains the
@@ -72,7 +72,7 @@ address a store from anywhere.
 
 ```yaml
 # .anfs/store.yml
-format: 2.1
+format: "3"
 prefix: anfs          # its items' ids are anfs-<hash>, and it is named anfs
 glossary:             # optional (FORMAT.md 2.13)
   vocabulary: info    # an avoided word in open work: warning (default), info or off
@@ -229,6 +229,13 @@ anfs/ui's, tested there).
 
 ## Changes
 
+- **0.52.0-dev.1**, 2026-12-29 (anfs-gzh5w): FORMAT 3, the one naming standard (Rails
+  conventions; `standards/naming.md`): front matter keys `<singular>_id(s)`, `<noun>_names`,
+  `*_at` times, `*_on` dates, `*_count`; an item's `name` (one word) for its aliases; a reference
+  `{store_id, record_id}`; the qa sidecars' `record_id`, `kind`, `session_id`; the notices'
+  `poster_id`, `*_ids`, `comments_due_on`, `expires_on`, `superseded_id`. `dsm migrate --to 3`
+  moves a store (`--to 2.1` is gone); a store below 3 is refused, naming it. The index is at
+  schema 18 (its columns by the same rules, `record_changes`); the JSON follows the names.
 - **0.52.0-dev.1**, 2026-12-26 (anfs-rp3dk): the work half is wim's (`packages/wim`): the items,
   units, features, the `after:` graph, an item's log, promote and verify, the units' decisions,
   the items waiting (`wim count`) and the work's rules (`wim validate`), with their ui pages
