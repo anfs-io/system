@@ -2395,6 +2395,16 @@ person: JSON-RPC 2.0, one request per line on stdin, one response per line on st
   `$ANFS_STATE_HOME/rpc/declared` (`tool<TAB>package`) and read again when anything in ppm's
   tracker (`$XDG_STATE_HOME/anfs/tools/ppm/installed`) is newer: an install, upgrade or removal.
   `packages/core/tests/rpc-declared.bats`.
+- **A method a resident server keeps** (anfs-klmu0): a package declares the server and which of
+  its own tools' methods it answers, `meta: {served_by: {<server>: {socket: <file>, methods:
+  [<method>...]}}}` (dsm's names dsmd). anfs reads every installed package's through
+  `lib/anfs/declared.sh` (`anfs_declared served_by`: one `ppm list --meta served_by --json`,
+  cached in `$ANFS_STATE_HOME/declared/served_by`, built again when ppm's tracker, a declaring
+  package.yml or the library is newer); a method of a tool another package ships is skipped. The
+  method says `"x-anfs-served-by": "<server>"`, and `anfs __rpctable`'s `servers` gives each
+  server's socket, the paths register's `socket` (`runtime.sockets/<file>`). anfsd forwards the
+  method there and runs the tool when the server refuses or is down: the answer is the same either
+  way. Core names no server and no package.
 - **Each call's run**: stdin `/dev/null`, `ANFS_RPC=1`, a timeout of `ANFS_RPC_TIMEOUT` seconds (60;
   error 124; a streaming call has none). Every run gets `--json` but a read's streaming call (its text, as a
   person reads it). A read also gets `ANFS_LOG=off` (a poll is not an event). anfs-ui shows a
@@ -2510,8 +2520,11 @@ keep its connection and send several requests at once (the Ruby SDK's socket doe
 - **No logic of its own**: anfsd's table is the CLI's, from `anfs __rpctable` (plumbing: refused
   through rpc): `rpc.discover`'s document (with each param's `x-anfs-param` and an option's
   `x-anfs-option`, methods.sh's mapping), each tool's executable, anfs's forwarders (`aliases`:
-  `anfs package` is ppm), and the files whose change makes it stale (the tools, `lib/anfs/cli.sh`,
-  `methods.sh`, ppm's tracker). The same table is what a run may not run: every command whose
+  `anfs package` is ppm), the files whose change makes it stale (the tools, `lib/anfs/cli.sh`,
+  `methods.sh`, ppm's tracker, a served_by declaration's package.yml) and the resident servers a
+  method names (`servers`: `{<server>: {"socket": <path>}}`, above). A method whose command is
+  `cli_cmd --cache store` says `"x-anfs-cache": "store"`: its result may be kept by the versions
+  of the stores it names. The same table is what a run may not run: every command whose
   grant is not read, in both forms, unless the run's rule names it (runtime's `harness.Denied`:
   a hand list no more, so a command renamed or added is denied, never missed). A tool's method whose
   params map, under a grant that allows it, is one process: the tool with `--json`, the argv

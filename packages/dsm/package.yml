@@ -36,6 +36,16 @@ meta:
   git: {checks: [commit-msg]}
   ui: {plugin: ui}
   rpc: true
+  # served_by: the store engine's methods kept resident by dsmd (anfs/dsmd; anfs-klmu0, anfs-sujq3):
+  # anfsd forwards each to the server's socket (socket: its file, the paths register's socket
+  # activity: runtime.sockets/<file>) and runs dsm, as without it, when the server refuses or is
+  # down; the answer is the same either way. anfs __rpctable reads it (x-anfs-served-by, servers):
+  # core names no server, this is the declaration. A package names only its own tools' methods
+  served_by:
+    dsmd:
+      socket: dsmd.sock
+      methods: [dsm.record.list, dsm.record.show, dsm.record.resolve, dsm.index, dsm.store.list,
+        dsm.store.show, dsm.question.list]
   section: {schema: section.schema.yml, command: true}
   # files, fields and keeps: what only dsm reads and writes (core AGENTS.md, "One tool keeps each
   # kind"; lib/anfs/ownership.sh): every other tool goes through dsm's commands

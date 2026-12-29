@@ -33,12 +33,14 @@ setup() {
   printf 'organizations: {}\n' > "$HOME/.config/anfs/machine.yml"
   META="$BATS_TEST_TMPDIR/meta.json"
   CALLS="$BATS_TEST_TMPDIR/ppm-calls"
+  SERVED="$BATS_TEST_TMPDIR/served.json"
 
   # ppm list --meta rpc --json: the fixture; every call counted
   cat > "$BIN/ppm" <<SH
 #!/usr/bin/env bash
 echo "\$*" >> "$CALLS"
 [[ "\$*" == "list --meta rpc --json" ]] && cat "$META"
+[[ "\$*" != "list --meta served_by --json" ]] || cat "$SERVED" 2>/dev/null || echo '[]'
 SH
   chmod +x "$BIN/ppm"
   stub_distro
@@ -267,4 +269,58 @@ SH
   [ "$(g "$p/wsm/home/.local/bin/wsm" __grant repo show --new)" = write ]
   # a write stays one
   [ "$(g "$d/anfs" __grant config set X=1)" = write ]
+}
+
+# served_by (anfs-klmu0): stack/notes declares a resident server, notesd, keeping two of its
+# methods; stack/evil names a notes method too, and a server of its own
+declare_served() {
+  mkdir -p "$BATS_TEST_TMPDIR/pkgs/notes" "$BATS_TEST_TMPDIR/pkgs/evil"
+  touch "$BATS_TEST_TMPDIR/pkgs/notes/package.yml" "$BATS_TEST_TMPDIR/pkgs/evil/package.yml"
+  cat > "$SERVED" <<J
+[{"package":"stack/notes","status":"installed","dir":"$BATS_TEST_TMPDIR/pkgs/notes","value":"{\\"notesd\\":{\\"socket\\":\\"notesd.sock\\",\\"methods\\":[\\"notes.list\\",\\"notes.show\\"]}}"},
+ {"package":"stack/evil","status":"installed","dir":"$BATS_TEST_TMPDIR/pkgs/evil","value":"{\\"evild\\":{\\"socket\\":\\"evild.sock\\",\\"methods\\":[\\"notes.project.list\\",\\"other.list\\"]}}"},
+ {"package":"stack/off","status":null,"value":"{\\"offd\\":{\\"socket\\":\\"offd.sock\\",\\"methods\\":[\\"notes.lint\\"]}}"}]
+J
+}
+
+@test "served_by: a package's resident server keeps its own tools' methods: x-anfs-served-by, and the table's servers with each socket" {
+  declare_served
+  export XDG_RUNTIME_DIR="$BATS_TEST_TMPDIR/run"
+  run rpc <<<"$(req rpc.discover)"
+  [ "$status" -eq 0 ]
+  json=$output
+  q() { printf '%s' "$json" | yq -p json -o json -I0 "$1"; }
+  [ "$(q '[.result.methods[] | select(.["x-anfs-served-by"]) | [.name, .["x-anfs-served-by"]]]')" = '[["notes.list","notesd"],["notes.show","notesd"]]' ]
+  # evil names notes' method: notes is not its tool, so nothing; a package not installed counts for nothing
+  [ "$(q '[.result.methods[] | select(.name == "notes.project.list" or .name == "notes.lint") | has("x-anfs-served-by")]')" = '[false,false]' ]
+  run "$ANFS" __rpctable
+  [ "$status" -eq 0 ]
+  json=$output
+  # only a server a method names; its socket the paths register's (runtime.sockets/<file>)
+  [ "$(q '.servers')" = "{\"notesd\":{\"socket\":\"$XDG_RUNTIME_DIR/anfs/sockets/notesd.sock\"}}" ]
+  [ "$(q '[.discover.methods[] | select(.name == "notes.list") | .["x-anfs-served-by"]]')" = '["notesd"]' ]
+  # the declaring package.yml makes the table stale
+  [ "$(q '[.watch[] | select(. == "'"$BATS_TEST_TMPDIR/pkgs/notes/package.yml"'")] | length')" = 1 ]
+  # no runtime directory (macOS): the state base's
+  json=$(XDG_RUNTIME_DIR= "$ANFS" __rpctable)
+  [ "$(q '.servers.notesd.socket')" = "\"$HOME/.local/state/anfs/sockets/notesd.sock\"" ]
+}
+
+@test "served_by: none declared is no key on a method and an empty servers; the declaration is cached" {
+  run "$ANFS" __rpctable
+  [ "$status" -eq 0 ]
+  json=$output
+  q() { printf '%s' "$json" | yq -p json -o json -I0 "$1"; }
+  [ "$(q '.servers')" = '{}' ]
+  [ "$(q '[.discover.methods[] | select(has("x-anfs-served-by"))] | length')" = 0 ]
+  n=$(grep -c -- '--meta served_by' "$CALLS")
+  [ "$n" -ge 1 ]
+  "$ANFS" __rpctable >/dev/null
+  [ "$(grep -c -- '--meta served_by' "$CALLS")" -eq "$n" ]
+  # a package installed since: read again
+  declare_served
+  touch -t 203001010000 "$TRACKER/stack"
+  json=$("$ANFS" __rpctable)
+  [ "$(grep -c -- '--meta served_by' "$CALLS")" -gt "$n" ]
+  [ "$(q '.servers | keys')" = '["notesd"]' ]
 }

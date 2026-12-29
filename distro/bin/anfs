@@ -2452,6 +2452,54 @@ _rpc_declared_build() {
   mv "$cache.$$" "$cache"
 }
 
+# The methods a resident server keeps (anfs-klmu0): each installed package's meta.served_by,
+# {<server>: {socket: <file>, methods: [<method>...]}} (lib/anfs/declared.sh's anfs_declared, its
+# cache made again when ppm's tracker or a declaring package.yml changes). Into RPC_SERVED_BY
+# (method => its server), RPC_SERVED_PKG (method => the package that declared it: a package names
+# only its own tools' methods, checked where the method's package is known, _rpc_discover_tool),
+# RPC_SERVER_SOCK (server => its socket, the paths register's socket <file>: anfs_path_reply) and
+# RPC_SERVED_FILES (each declaring package's package.yml: what makes the table stale). The first
+# declaration of a server or a method wins; a name, a socket or a method that is no word is skipped.
+# Core names no server and no package: the declaration is the package's.
+_rpc_served() {
+  [[ -z "${RPC_SERVED_LOADED:-}" ]] || return 0
+  RPC_SERVED_LOADED=1
+  declare -gA RPC_SERVED_BY=() RPC_SERVED_PKG=() RPC_SERVER_SOCK=()
+  RPC_SERVED_FILES=()
+  local pkg dir value server sock methods m
+  declare -F anfs_declared >/dev/null || source "$_ANFS_LIB_DIR/declared.sh"
+  while IFS=$'\t' read -r pkg dir value; do
+    [[ "$pkg" == */* && -n "$value" ]] || continue
+    [[ -z "$dir" || ! -f "$dir/package.yml" ]] || RPC_SERVED_FILES+=("$dir/package.yml")
+    while IFS=$'\t' read -r server sock methods; do
+      [[ "$server" =~ ^[a-z][a-z0-9-]*$ && "$sock" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || continue
+      if [[ -z "${RPC_SERVER_SOCK[$server]:-}" ]]; then
+        anfs_path_reply socket "" "name=$sock" 2>/dev/null || continue
+        RPC_SERVER_SOCK[$server]="$REPLY"
+      fi
+      for m in $methods; do
+        [[ "$m" =~ ^[a-z][a-z0-9_-]*(\.[a-z][a-z0-9_-]*)+$ && -z "${RPC_SERVED_BY[$m]:-}" ]] || continue
+        RPC_SERVED_BY[$m]=$server RPC_SERVED_PKG[$m]=$pkg
+      done
+    done < <(printf '%s' "$value" | yq -p json -r 'select(tag == "!!map") | to_entries | .[]
+      | select(.value | tag == "!!map")
+      | [.key, ((.value.socket // "") | tostring), ((.value.methods // []) | select(tag == "!!seq") | map(tostring) | join(" "))]
+      | join("\t")' 2>/dev/null)
+  done < <(anfs_declared served_by 2>/dev/null)
+  return 0
+}
+
+# The served methods of package <pkg> as a JSON object, {<method>: <server>}, into REPLY: those
+# it declared itself (RPC_SERVED_PKG)
+_rpc_served_of() {
+  local m out=""
+  for m in "${!RPC_SERVED_BY[@]}"; do
+    [[ -n "$1" && "${RPC_SERVED_PKG[$m]}" == "$1" ]] || continue
+    out+="${out:+,}\"$m\":\"${RPC_SERVED_BY[$m]}\""
+  done
+  REPLY="{$out}"
+}
+
 # Whether <tool> may be run at all: anfs, a toolkit tool, or a declared one
 _rpc_known_tool() {
   local tool="$1"
@@ -2886,6 +2934,11 @@ _rpc_versions() {
 # link ~/.local/bin/<executable> (its tracker), null for one no package installed. The document's
 # "x-anfs-tools" has each tool's summary, description, version, package and source;
 # components.schemas has Messages and Message, an action's result (methods.sh).
+#
+# A method a resident server keeps says which, "x-anfs-served-by": "<server>" (its package's
+# meta.served_by, _rpc_served: dsm's names dsmd); one its command declares cli_cmd --cache store
+# says "x-anfs-cache": "store" (methods.sh). Both are anfsd's (its forward and its cache,
+# anfs-klmu0); a client ignores them.
 
 RPC_STREAMING_PARAM='{"name":"streaming","description":"The API'"'"'s, not the command'"'"'s: each line as a call.output JSON-RPC notification, then the response","required":false,"schema":{"type":"boolean"}}'
 
@@ -2947,15 +3000,19 @@ _rpc_discover_tool() {
       "source": (strenv(SRC) | select(. != "") // null)}}' <<< "$json" 2>/dev/null) ||
     RPC_TOOL_ENTRY=""
   RPC_TOOL_ENTRY=${RPC_TOOL_ENTRY#\{} RPC_TOOL_ENTRY=${RPC_TOOL_ENTRY%\}}
-  REPLY=$(SKIP=" $skip " STREAMING="$RPC_STREAMING_PARAM" PKG="$pkg" SRC="$src" \
-    yq -p json -o json -I0 '.tool as $t | [.methods[] | (.["x-anfs-command"] | split(" ")) as $w
+  # the methods a resident server keeps, its package's own declaration (_rpc_served)
+  _rpc_served
+  _rpc_served_of "$pkg"; local served="$REPLY"
+  REPLY=$(SKIP=" $skip " STREAMING="$RPC_STREAMING_PARAM" PKG="$pkg" SRC="$src" SERVED="$served" \
+    yq -p json -o json -I0 '.tool as $t | (strenv(SERVED) | from_json) as $sv | [.methods[] | (.["x-anfs-command"] | split(" ")) as $w
       | select(($w | .[-1]) != "implode")
       | select((strenv(SKIP) | test(" " + ($w | .[0]) + " ")) | not)
       | .params += [strenv(STREAMING) | from_json]
       | .["x-anfs-tool"] = $t
       | .["x-anfs-stability"] = (.["x-anfs-stability"] | select(. == "stable") // "experimental")
       | .["x-anfs-package"] = (strenv(PKG) | select(. != "") // null)
-      | .["x-anfs-source"] = (strenv(SRC) | select(. != "") // null)] | .[]' \
+      | .["x-anfs-source"] = (strenv(SRC) | select(. != "") // null)
+      | (.name as $n | if ($sv | has($n)) then .["x-anfs-served-by"] = $sv[$n] else . end)] | .[]' \
     <<< "$json" 2>/dev/null | paste -sd, -) || REPLY=""
 }
 
@@ -3005,7 +3062,10 @@ _rpc_discover() {
 
 # The method table of a resident server (plumbing, never through anfs rpc: anfsd's toolkit API,
 # anfs-rgori): one JSON object, {"discover": rpc.discover's document, "bins": {<executable>: its
-# path}, "aliases": {<noun>: <tool>}, "watch": [paths]}. aliases are the Tools section's forwarders
+# path}, "aliases": {<noun>: <tool>}, "watch": [paths], "servers": {<server>: {"socket": <its
+# absolute path>}}}. servers are those a method's x-anfs-served-by names (a package's
+# meta.served_by, _rpc_served; the socket the paths register's): anfsd forwards such a method to
+# the socket, and runs the tool when it refuses (anfs-klmu0). aliases are the Tools section's forwarders
 # (anfs package: ppm; anfsd denies a write in both forms). bins are what a method's x-anfs-tool's first word runs (anfs_tool_bin:
 # anfs's own from the distro, the rest from _ANFS_BIN_DIR or the package root); watch the files
 # whose change makes the table stale (each executable, anfs's commands from packages, ppm's
@@ -3030,13 +3090,23 @@ cmd___rpctable() {
   _rpc_ppm; ppm_installed_watch; _rpc_str "$REPLY"; seen+=("$REPLY")
   _rpc_str "$_CLI_LIB/cli.sh"; seen+=("$REPLY")
   _rpc_str "$_CLI_LIB/methods.sh"; seen+=("$REPLY")
+  # the servers the methods name (x-anfs-served-by), each its socket; the package.yml that declares
+  # them is watched (a pull that changes a declaration)
+  local servers="" sv
+  _rpc_served
+  for f in "${RPC_SERVED_FILES[@]}"; do _rpc_str "$f"; seen+=("$REPLY"); done
+  for sv in $(printf '%s\n' "${!RPC_SERVER_SOCK[@]}" | sort); do
+    [[ "$doc" == *"\"x-anfs-served-by\":\"$sv\""* ]] || continue
+    _rpc_str "$sv"; servers+="${servers:+,}$REPLY:"
+    _rpc_str "${RPC_SERVER_SOCK[$sv]}"; servers+="{\"socket\":$REPLY}"
+  done
   watch=$(IFS=,; printf '%s' "${seen[*]}")
   # the Tools section's forwarders, `anfs <noun>` for a tool's own line (anfsd denies both forms)
   for n in $(printf '%s\n' "${!ANFS_TOOL_OF[@]}" | sort); do
     _rpc_str "$n"; aliases+="${aliases:+,}$REPLY:"
     _rpc_str "${ANFS_TOOL_OF[$n]}"; aliases+="$REPLY"
   done
-  printf '{"discover":%s,"bins":{%s},"aliases":{%s},"watch":[%s]}\n' "$doc" "$bins" "$aliases" "$watch"
+  printf '{"discover":%s,"bins":{%s},"aliases":{%s},"watch":[%s],"servers":{%s}}\n' "$doc" "$bins" "$aliases" "$watch" "$servers"
 }
 
 # The token of a {"token":"..."} line (a map whose only key is token, a string); fails otherwise
