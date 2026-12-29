@@ -980,7 +980,12 @@ cmd_part_update() {
   git -C "${VP_DIR[$i]}" merge-base --is-ancestor "$old" "$new" 2>/dev/null ||
     anfs_fail 1 "$part: ${new:0:12} does not hold ${old:0:12}, the head recorded: the release would lose commits"
   n=$(git -C "${VP_DIR[$i]}" rev-list --count "$old..$new")
-  _vr_state_set '.parts |= map(if .name == $n then .head = $h else . end)' --arg n "$part" --arg h "$new"
+  # before the part's tag, a fix is what the part is cut at: its CI is read there, and the tag goes on it
+  if _vr_step_done freeze "$part" tag; then
+    _vr_state_set '.parts |= map(if .name == $n then .head = $h else . end)' --arg n "$part" --arg h "$new"
+  else
+    _vr_state_set '.parts |= map(if .name == $n then .head = $h | .cut = $h else . end)' --arg n "$part" --arg h "$new"
+  fi
   _vr_step cut "$part" head ok "${old:0:12}..${new:0:12}: $n commits, recorded by vrm part update"
   anfs_item "$part" head "${old:0:12} → ${new:0:12} ($n commits)"
   _vr_tag "$VR_VERSION"; tag="$REPLY"

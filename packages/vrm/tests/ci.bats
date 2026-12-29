@@ -110,6 +110,31 @@ jobs_failed() {
   grep -q '| freeze | runtime | ci | waived |' "$f"
 }
 
+@test "ci: a fix before the part's tag, recorded by vrm part update, is the commit CI is read at and tagged (anfs-0.52.0's gofmt)" {
+  runs "" "$(run_json 11 1 CI main completed failure)" "$(run_json 12 2 Release v0.2.0 completed success)"
+  jobs_failed 11 test gofmt
+  vrm cut acme
+  vrm gate acme
+  run vrm freeze acme
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"stopped at runtime's ci"* ]]
+  # the fix, pushed; its CI passes
+  rt="$HOME/spaces/acme/runtime"
+  commit_at spaces/acme/runtime 7300 "$(printf 'runtime: gofmt\n\nDsm-Item: acme-d0n1')" fmt.go 'package main\n'
+  NEW=$(git -C "$rt" rev-parse main)
+  runs "" "$(run_json 13 1 CI main completed success)" "$(run_json 12 2 Release v0.2.0 completed success)"
+  run vrm part update acme runtime head=main
+  [ "$status" -eq 0 ]
+  # not tagged yet: the cut moves with the head
+  [ "$(jq -r '.parts[] | select(.name == "runtime") | .cut' "$XDG_STATE_HOME/anfs/tools/vrm/acme/current.json")" = "$NEW" ]
+  publish_sums v0.2.0
+  run vrm freeze acme
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"runtime"*"ci"*"main at ${NEW:0:12}"* ]]
+  grep -q "head_sha=$NEW&" "$CI/calls"
+  [ "$(git -C "$rt" rev-parse "v0.2.0^{commit}")" = "$NEW" ]
+}
+
 @test "artifacts: the run the tag started fails: the freeze stops at once, naming the job, the step and the run's link, and never waits for the sums; GH_TOKEN is sent from a file, never an argument" {
   export GH_TOKEN=s3cr3t-token ANFS_VRM_WAIT_TIMEOUT=60
   ok=$(run_json 21 1 CI main completed success)
