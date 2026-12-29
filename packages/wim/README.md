@@ -31,7 +31,8 @@ It depends on dsm (and sqlite3, through it).
 | `wim promote <id\|unit#slug>` | An idea made a plan; a catalog's row made an item |
 | `wim verify <id>` | The person's review of an item (refused for an agent) |
 | `wim list --unblocked` | What can start now: ready and not blocked, the first first |
-| `wim graph show [<id>\|--unit u] [--format mermaid]` | The blocked-by graph (`blocked_by_ids`), as layers or a Mermaid flowchart |
+| `wim graph show [<id>\|--unit u\|--all] [--format mermaid]` | The blocked-by graph (`blocked_by_ids`), as layers or a Mermaid flowchart; `--all` every open item (an edge or none); `--json`'s `ready_next_ids` (the open items whose only open entry it is), `in_scope`, `recommended` (`wim list --unblocked`'s head among the rows in scope, the text's Next line) and `reason` (elk, anfs-m8uj0, Q2, Q3) |
+| `wim stats show [--unit u] [--since <n>d\|<date>\|<time>\|all] [--until <date>\|<time>]` | What the items say now (open by state, waiting, questions, blocked, ready now, active) and over a window (14d by default): its ISO weeks, the items created, done and dropped, lead time, work-in-progress age, answer time, the top 10 unblockers; created and closed when a commit made them (dsm's `record_changes`), done and dropped the item type's categories. One SQL query over the index; `--json` SQLite's object (`stats.schema.json` its keys' schemas). rsm's activity reads it (elk Q8, Q15, Q16 c) |
 | `wim item-type show [--store s]` | The store's item type: Quire's (`quire type show item`, anfs/quire) as the store applies it; `--json` its object whole, the schema with `x-quire-association` (the SDK's models read it). wim's kinds, states and fields come from it |
 | `wim unit list \| render` | The units; `render` rewrites each unit's generated list of its items |
 | `wim unit show <unit>` | One unit: unit list's row, then its title, tags and its items' ids (an item's unit, for a reader: anfs-8a2g5) |
@@ -147,6 +148,11 @@ bundle and recorded `wim`/`dsm` JSON (`ui/test/fixtures`), each keyed by the rea
 params: `core/containers/ui/bin/plugin-test packages/wim/ui`.
 
 ## Changes
+
+- **0.53.0-dev.1**, 2026-12-30 (anfs-m8uj0, dill's phase 1): `wim graph show --all` and its
+  `--json` keys `ready_next_ids`, `in_scope`, `recommended`, `reason` (its text ends with `Next:`);
+  `wim stats show` (kind `stats`), what a store's items say now and over a window, from dsm's
+  `record_changes`; its rows printed with no subshell each.
 
 - **0.53.0-dev.1**, 2026-12-29 (anfs-2zt2u): blocked by, one word for the relation (FORMAT 3.1):
   `after_ids` is `blocked_by_ids` (`wim update <id> blocked_by_ids=`, `wim create --blocked-by`,
