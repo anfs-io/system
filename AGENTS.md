@@ -4292,7 +4292,7 @@ key (Layering).
   name and number are host-wide; anfs-384f5): a worktree of each repo on the branch `<job>` and
   `.job.yml`; its number gives its isolation variables ("Jobs testing at once"). anfsd's dispatch
   runs `agm job new|path|env` for a rule's `job:` (anfs/anfsd depends on anfs/agm); `agm job
-  cd` is agm's shell function (`20-tools/agm.sh`, through `_anfs_cd`). `ANFS_JOB=<job> <tool>`
+  cd` is core's cd (declared; `_anfs_cd`), from agm's own function (`20-tools/agm.sh`). `ANFS_JOB=<job> <tool>`
   stays core's (`lib/anfs/job.sh`, "Running a job's code: ANFS_JOB").
 - **Interaction candidates** (lib/anfs/tools/agm/interaction.sh; core's `anfs interaction` until
   anfs-x11ls): `agm interaction create|ls`, methods `agm.interaction.*` ("Interaction candidates: agm
@@ -4996,12 +4996,22 @@ Rules:
 - **`_ppm_shell_reload`** (anfs/ppm's `sh/20-tools/ppm.sh`) is the shell's reload, called by the
   `ppm()` and `anfs()` wrappers after a successful `install`/`remove`/`source pull`: anfs/zsh's
   `zsrc` in zsh (which re-sources every snippet and runs compinit), `~/.bashrc` again in bash.
-- **Every `cd` goes through `_anfs_cd`.** A tool's `cd` is a wrapper in its own `sh/20-tools/<tool>.sh`
-  (portable, never a `.zsh`) that calls `_anfs_cd [-s WORD] TOOL DEFAULT ARG...` from
-  `sh/10-lib/anfs.sh`: it runs `TOOL [WORD] path ARG...`, cds on exit 0 or 3 (stale, path still
-  printed), returns any other status without moving, and with no ARG cds to DEFAULT (or, when it
-  is empty, asks `path` with no arguments). The binary's `cmd_cd` only says the function is
-  missing. Wrappers look `_anfs_cd` up at call time, so sourcing order does not matter.
+- **Every `cd` is declared, and goes through `_anfs_cd`** (anfs-glxb9). A tool declares `cli_cmd
+  "<noun> cd"` beside its `<noun> path` and writes no `cmd_` for it: cli.sh gives the binary its
+  side (one line, the shell function is missing and `cd "$(<tool> <noun> path ...)"`, exit 69).
+  Core's shell init reads a tool's cd commands from its `__schema` (`anfs_complete`, cached in
+  `$XDG_CACHE_HOME/anfs/shell/cd/<tool>`, as stale as its completion) and, when the tool has no
+  function of its own, defines one: a cd goes to `_anfs_cd [-p WORDS] TOOL ARG...`
+  (`sh/10-lib/anfs.sh`), which runs the resolver (`TOOL <noun> path ARG...`; a noun with no path:
+  its show, as `anfs path cd`'s `path show`), cds on exit 0 or 3 (stale, path still printed; a
+  file's path to its directory), returns any other status without moving, and in bash runs
+  `chpwd_functions` at once; anything else is `command TOOL`. The default is `path`'s with no
+  argument, never the shell's. A tool whose function does more (agm's sandbox, wsm's exec, ppm's
+  and stm's reload, remotefs's mount) calls `_anfs_cd_try TOOL "$@"` first; no `20-tools/` file
+  runs `builtin cd` itself. A path that prints a file is declared `--file` and has no cd.
+  `anfs tool validate`'s `cd` row holds a tool to it, and its `arg-kind` row holds every argument
+  that names one of its kinds, an id or a ref to a completion (`complete_<word>`; `__schema`'s
+  `x-anfs-kind`).
 - **The rc file belongs to a shell package, never to `anfs/core`.** `anfs/zsh` owns
   `.zshenv`, `.zprofile`, `.zshrc` and `.base.zsh` (the base environment and anfs's line);
   `anfs/bash` owns `.bashrc`/`.bash_profile`. With no shell package installed nothing sources anything — `ppm` still works, but `ppm cd` and mise

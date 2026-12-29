@@ -120,8 +120,8 @@ agm help coordinators|harnesses|hosts|guard|hooks|jobs
 
 ## Jobs: agm job
 
-`agm job` (lib/anfs/tools/agm/job.sh; `agm job cd` is agm's shell function, `~/.config/sh/20-tools/agm.sh`,
-through `_anfs_cd`). It was `anfs work` (anfs/anfs's `anfs-work`) until anfs-x11ls: jobs are
+`agm job` (lib/anfs/tools/agm/job.sh; `agm job cd <job> [repo|scratch|vms]` is core's cd, to where
+`agm job path` says, from agm's own function, `~/.config/sh/20-tools/agm.sh`). It was `anfs work` (anfs/anfs's `anfs-work`) until anfs-x11ls: jobs are
 agents' work. anfsd's dispatch runs a rule's `job:` in a job (`agm job new`, `path`, `env`), on
 any host: anfs/anfsd depends on anfs/agm.
 

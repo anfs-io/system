@@ -50,7 +50,7 @@ the index off, use it.
 | `dsm question list [id] [--state s]`, `dsm question show` | The open (or any) questions of the store or a record; one question |
 | `dsm notice post\|list\|show\|respond\|finalize\|withdraw` | The register's notices: what the organisation is expected to know (FORMAT.md 2.12) |
 | `dsm store list \| show` | The stores found here (`STORE SPACE KIND SOURCE REPOS`); one store |
-| `dsm store path [store]`, `dsm store cd [store]` | A store's directory (its clone, `SOURCE`): the store by its name (`anfs`) or a space (`cnfs/technical`: the store it reads), none the current directory's; `cd` changes into it through dsm's shell function (`sh/20-tools/dsm.sh`, core's `_anfs_cd`) |
+| `dsm store path [store]`, `dsm store cd [store]` | A store's directory (its clone, `SOURCE`): the store by its name (`anfs`) or a space (`cnfs/technical`: the store it reads), none the current directory's; `cd` changes into it through the shell function core's shell init gives dsm (`_anfs_cd`) |
 | `dsm validate [store] [dir] [-a] [--strict]` | Check a store against the format's store rules (its format, its records' files, ids, aliases and references, renames in git, the documents, the questions, the register, the glossaries, the settings), the validate group's rows: `THING RULE STATUS DETAIL` (THING the file; `file`, `line` in `--json`), an error `fail`, a warning `warn`, an info (a rule the store made info) `ok`, shown with `-a`; exit 0, 1 on a fail (`--strict`: a warn too). What an item's or a unit's fields mean is `wim validate`'s |
 | `dsm migrate [dir] --to 2.1 [--move]` | Documents typed by front matter (FORMAT.md 2.9) |
 | `dsm config list \| set NAME=value` | dsm's settings |

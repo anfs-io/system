@@ -297,15 +297,17 @@ in its prompt, and a listed choice whose label is an id.
 
 - SHOULD, for each kind of resource the tool reads from the sources (packages, containers, images,
   blueprints, targets...), give `[<kind>] path <name>` (`--grant read --result text`: the
-  resource's directory, through the resolver) and `[<kind>] cd <name>`: a `cmd_cd` that says the
-  shell function is missing, and a wrapper in the package's `20-tools/<name>.sh` that calls
-  `_anfs_cd [-s <kind>] <tool> <default dir> "$@"` (anfs/anfs's sh/10-lib/anfs.sh), which asks
-  `path`. One code path for every tool's cd; completion comes from the kind's `complete_<kind>`
-  (`anfs_complete_kind`). Not for a command whose things have no directory.
-  A shell that was open before the wrapper existed still runs the tool's binary, whose `cmd_cd`
-  says the function is missing: `ppm install` reloads the shell it runs in, any other open shell
-  needs `zsrc` (zsh) or `. ~/.bashrc`; say so when you add or change a wrapper, and test `cd` in a
-  fresh shell (`zsh -ic '<tool> cd <name> && pwd'`), never the one you started in.
+  resource's directory, through the resolver; with no name, its default) and `[<kind>] cd
+  [<name>]`, declared with `cli_cmd` and nothing else: no `cmd_` for it, no wrapper. Core's shell
+  init reads the cd from the tool's `__schema` and gives the tool its function (`_anfs_cd`, which
+  asks `path`; a tool's own function, when it must do more, calls `_anfs_cd_try <tool> "$@"`
+  first); run as the binary, cli.sh says the function is missing and exits 69. A path that prints
+  a file is `--file` and has no cd. Every argument of a cd or a path, and every one named for a
+  kind, an id or a ref, completes (`complete_<word>`, `anfs_complete_kind`): validate's `cd` and
+  `arg-kind` rows (AGENTS.md "Shell Integration"). A shell that was open before the cd existed
+  still runs the binary: `ppm install` reloads the shell it runs in, any other open shell needs
+  `zsrc` (zsh) or `. ~/.bashrc`; test `cd` in a fresh shell (`zsh -ic '<tool> cd <name> && pwd'`),
+  never the one you started in.
 
 ### What it keeps (AGENTS.md "One tool keeps each kind")
 
