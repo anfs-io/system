@@ -35,7 +35,7 @@ ppm remove anfs/ui      # the service, the bundle and its state go; the Ruby whe
   overview's tiles are reads of it, declared in the door package's `dashboard:`.
 - **Writes.** Requests from this computer (127.0.0.1) are the person's. A request that the tailnet's
   serve passes on carries the sender's `Tailscale-User-Login`, and may change things only when that
-  login is a writer: one listed in tsm's policy, else in `ANFS_UI_WRITERS`, else no one's.
+  login is a writer: one listed in `ANFS_UI_WRITERS`, else no one's.
 
 ## A job's ui, in the foreground
 

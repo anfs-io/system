@@ -105,9 +105,9 @@ class Roda
         # reaches it. Natively (and on the host, bundle exec puma) REMOTE_ADDR is real: never.
         app.opts[:local_only] = Anfs::UIKit.in_container? &&
                                 Anfs::UIKit::LOOPBACK.include?(ENV.fetch("ANFS_UI_BIND", nil))
-        # Who may change things through the tailnet's serve (Anfs::Writers: tsm's policy, else
-        # ANFS_UI_WRITERS); an app may set its own (opts[:writers]) after the plugin
-        app.opts[:writers] = Anfs::Writers.new(rpc: Anfs::RPC.new)
+        # Who may change things through the tailnet's serve (Anfs::Writers: ANFS_UI_WRITERS); an
+        # app may set its own (opts[:writers]) after the plugin
+        app.opts[:writers] = Anfs::Writers.new
       end
 
       module ClassMethods

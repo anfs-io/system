@@ -44,7 +44,7 @@ module Views
     # "Open on your phone" (the Nodes page's, #phone; the fleet ui's Home before anfs-0ha10): this
     # ui's tailnet address as a link, a QR code
     # and a copy button, then how to add it to the Home Screen; when it is not served, how to serve it.
-    # Read-only: the ui never changes tailscale (who may write from the tailnet: tsm's policy, anfs-qu9s8).
+    # Read-only: the ui never changes tailscale (who may write from the tailnet: ANFS_UI_WRITERS).
     # tailnet: a FleetUi::Tailnet::Snapshot, or nil when not read yet; hosts: the names the ui answers to.
     class Phone < Phlex::HTML
       def initialize(tailnet:, hosts: [])
@@ -196,7 +196,7 @@ module Views
         p(class: "m-0 mt-2 text-xs text-muted-foreground") do
           plain "Never tailscale funnel: that is the public internet, and the ui has no login. Then add its name "
           plain "to ANFS_UI_HOSTS and reload this page. Joining the tailnet will do this for you (#{SERVE_ITEM}). "
-          plain "Only the logins tsm's policy lists (else ANFS_UI_WRITERS) may change anything from there."
+          plain "Only the logins ANFS_UI_WRITERS lists may change anything from there."
         end
       end
 
