@@ -1,0 +1,55 @@
+# FORMAT 3's one name map (acorn, anfs-gzh5w Q12): the front matter's names before format 3, and
+# what they are now. Read by dsm migrate --to 3 (format/migrate.sh) and by the history indexer,
+# which reads a store's commits before its format 3 commit through it; nowhere else does an old
+# name live (the standard: the docs store's standards/naming.md).
+#
+# One row a name, tab-separated: WHAT  WHERE  OLD  NEW
+#   key     a front-matter key renamed: OLD to NEW ("-" NEW: dropped, its value kept in git only)
+#   label   a repo's old label in repo_names, rewritten to today's
+# WHERE: item, unit, doc (every document and attachment), qa (a .qa.yml's top), round (a qa
+# round), question, notice, response (a notice's response), ref (an entry of refs or a notice's
+# document); a key whose value changes shape too is said in the migration (created_at, name, the
+# flattened maps).
+key	item	unit	unit_id
+key	item	after	after_ids
+key	item	created	created_at
+key	item	closed	closed_at
+key	item	repos	repo_names
+key	item	alias	name
+key	item	report	-
+key	item	issue	-
+key	item	assignee	-
+key	item	v1_status	-
+key	unit	milestones	-
+key	unit	v1_status	-
+key	doc	date	created_at
+key	doc	unit	unit_id
+key	doc	items	item_ids
+key	doc	decisions	decision_ids
+key	doc	supersedes	superseded_ids
+key	doc	decision-makers	decision_makers
+key	ref	store	store_id
+key	ref	id	record_id
+key	qa	item	record_id
+key	round	asked_by.harness	asked_by
+key	round	asked_by.session	session_id
+key	question	type	kind
+key	notice	poster	poster_id
+key	notice	raci.responsible	responsible_ids
+key	notice	raci.accountable	accountable_ids
+key	notice	raci.consulted	consulted_ids
+key	notice	raci.informed	informed_ids
+key	notice	comment_by	comments_due_on
+key	notice	supersedes	superseded_id
+key	notice	expires	expires_on
+key	notice	withdrawn.at	withdrawn_at
+key	notice	withdrawn.by	withdrawn_by
+key	notice	withdrawn.space	withdrawn_space_id
+key	notice	withdrawn.reason	withdrawn_reason
+key	response	space	space_id
+label	item	core	kernel
+label	item	stack	extensions
+label	item	anfs-dev	anfs
+label	item	anfs/kernel	kernel
+label	item	anfs/extensions	extensions
+label	item	anfs/sdk	sdk
