@@ -22,6 +22,12 @@
    "anfs-dev/runtime"
   ],
   "deprecated": [],
-  "project": false
+  "project": false,
+  "spaces": {
+   "anfs-dev": {
+    "dir": "/home/me/spaces/anfs-dev",
+    "register": null
+   }
+  }
  }
 ]

@@ -634,6 +634,7 @@ class WimItemsAboveTest < WimItemsBase
     # the store above it (dsm store list's above: its parent space's), the org's
     fixtures["dsm.store.list"] = [fixture("store-list.json").first.merge("above" => ["org"]),
                                   fixture("store-list.json").first.merge("store" => "org", "space" => "org",
+                                                                         "spaces" => { "org" => {} },
                                                                          "source_id" => org, "prefix" => "org")]
     fixtures["wsm.repo.list"] += [{ "repository" => org, "dir" => "/home/me/spaces/org/docs" }]
     fixtures[["wim.item.list", { "store" => repo, "up" => true }]] =
@@ -1059,6 +1060,8 @@ module RwsProject
 
   def rws_project
     fixtures["dsm.store.list"] += [fixture("store-list.json").first.merge("store" => "rws", "space" => "rws",
+                                                                          "spaces" => { "rws" => {},
+                                                                                        "rws/infra" => {} },
                                                                           "source_id" => rws, "prefix" => "rws")]
     fixtures["wsm.repo.list"] += [{ "repository" => rws, "dir" => "/home/me/spaces/rws/docs" }]
     fixtures[["wim.item.show", { "ref" => "rws-udlp", "store" => rws }]] = rws_item
@@ -1194,7 +1197,9 @@ end
 class WimStoreBelowTest < WimItemsBase
   def setup
     super
-    fixtures["dsm.store.list"] = fixture("store-list.json").map { it.merge("space" => "anfs-dev/technical") }
+    fixtures["dsm.store.list"] = fixture("store-list.json").map do |row|
+      row.merge("space" => "anfs-dev/technical", "spaces" => { "anfs-dev/technical" => {} })
+    end
     organizations!("anfs-dev")
   end
 
@@ -1211,8 +1216,17 @@ class WimStoreBelowTest < WimItemsBase
     assert_has(body, ">anfs-skck</code>")
   end
 
+  test "finds the place from dsm store list's spaces: no dsm store show of a space (anfs-q78qb)" do
+    get "/anfs-dev/items"
+
+    assert_predicate(last_response, :ok?)
+    assert_has(ids, "anfs-skck")
+    assert_empty(reads.select { |method, params| method == "dsm.store.show" && params.key?("space") })
+  end
+
   test "reads none when the spaces below keep several: the page says so" do
     second = fixture("store-list.json").first.merge("store" => "two", "space" => "anfs-dev/other",
+                                                    "spaces" => { "anfs-dev/other" => {} },
                                                     "source_id" => "anfs-dev/other-docs", "prefix" => "two")
     fixtures["dsm.store.list"] += [second]
     fixtures["wsm.repo.list"] += [{ "repository" => "anfs-dev/other-docs", "dir" => "/home/me/x" }]
@@ -1249,12 +1263,9 @@ class WimOrganizationTest < WimItemsBase
               "ui" => true, "sources" => [] }]
     ui.opts[:organizations] = Anfs::Organizations.new(rpc: FakeTools.new({ "anfs.organization.list" => orgs }),
                                                       reserved: [])
-    # rws/infra, a sub-space that uses its parent's store (dsm store show --space says the one above)
+    # rws/infra, a sub-space that uses its parent's store (dsm store list's spaces name it with rws)
     fixtures[["wsm.space.show", { "space" => "rws/infra" }]] =
       { "space" => "rws/infra", "status" => "ok", "repos" => [] }
-    fixtures[["dsm.store.show", { "space" => "rws/infra" }]] =
-      fixture("store-show.json").merge("space" => "rws", "for_space" => "rws/infra",
-                                       "source" => { "id" => rws, "path" => "/home/me/spaces/rws/docs" })
   end
 
   test "lists the organisation's stores' items only, every link in it" do

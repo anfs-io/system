@@ -11,9 +11,8 @@ module DsmUi
     return admin_context(plugin) unless org
 
     id = space(scope) || org.name
-    # the store the place reads (store show), read at once with the stores' two reads
-    shown, (projects, failed) = concurrently(-> { place_shown(plugin, id) }, -> { projects(plugin, org.name) })
-    project = place_store(plugin, projects, id, shown)
+    projects, failed = projects(plugin, org.name)
+    project = place_store(projects, id)
     request.env[PLACE_STORE] = project&.repo
     [projects, failed, project]
   end
@@ -23,14 +22,14 @@ module DsmUi
     [projects, failed, (EVERY unless projects.empty?)]
   end
 
-  # The store space id reads (dsm store show --space: its own, else the nearest above it), among
-  # projects; else the one of the nearest space up its path that names one; else the only store of
-  # the spaces below it (an organisation whose root space keeps none: /anfs/items, its one store in
-  # anfs/technical)
-  def self.place_store(plugin, projects, id, shown = place_shown(plugin, id))
-    repo = shown.ok? && shown.rows.respond_to?(:source) ? shown.rows.source&.id.to_s : ""
-    found = projects.find { it.repo == repo } unless repo.empty?
-    found || nearest_store(projects, id) || below_store(projects, id)
+  # The store space id reads, among projects: the one whose spaces name it (dsm store list's: what
+  # dsm store show --space says, its own, else the nearest above it, with no call of its own: a
+  # space that reads none, the root of an organisation that keeps its store below, was a failed
+  # store show of seconds on every page, anfs-q78qb); else the one of the nearest space up its path
+  # that names one; else the only store of the spaces below it (an organisation whose root space
+  # keeps none: /anfs/items, its one store in anfs/technical)
+  def self.place_store(projects, id)
+    projects.find { it.spaces.include?(id) } || nearest_store(projects, id) || below_store(projects, id)
   end
 
   # The one store of the spaces below space id; nil when they have none, or several (which of them
@@ -39,8 +38,6 @@ module DsmUi
     below = projects.select { it.space.to_s.start_with?("#{id}/") }
     below.first if below.one?
   end
-
-  def self.place_shown(plugin, id) = plugin.read { it.dsm.store.show(space: id) }
 
   def self.nearest_store(projects, id)
     segments = id.split("/")

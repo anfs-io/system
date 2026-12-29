@@ -185,7 +185,9 @@ end
 class DsmDocsStoreBelowTest < DsmDocsBase
   def setup
     super
-    fixtures["dsm.store.list"] = fixture("store-list.json").map { it.merge("space" => "anfs-dev/technical") }
+    fixtures["dsm.store.list"] = fixture("store-list.json").map do |row|
+      row.merge("space" => "anfs-dev/technical", "spaces" => { "anfs-dev/technical" => {} })
+    end
     orgs = [{ "organization" => "anfs-dev", "origin" => nil, "resolve" => "auto", "priority" => 1,
               "layer" => "machine", "ui" => true, "sources" => [] }]
     ui.opts[:organizations] = Anfs::Organizations.new(rpc: FakeTools.new({ "anfs.organization.list" => orgs }),
@@ -198,5 +200,12 @@ class DsmDocsStoreBelowTest < DsmDocsBase
     assert_predicate(last_response, :ok?)
     refute_has(body, "No docs store")
     assert_has(body, %(data-href="/anfs-dev/docs/standards/roda-apps.md"))
+  end
+
+  test "finds the place from dsm store list's spaces: no dsm store show of a space (anfs-q78qb)" do
+    get "/anfs-dev/docs"
+
+    assert_predicate(last_response, :ok?)
+    assert_empty(reads.select { |method, params| method == "dsm.store.show" && params.key?("space") })
   end
 end

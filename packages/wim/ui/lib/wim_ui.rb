@@ -38,8 +38,10 @@ module WimUi
   # A docs store (dsm store list: wim's records are kept in one): name its label (its prefix),
   # space the space it is the docs of (none: a store no space names), the label people pick it by
   # (its prefix: its items' ids start <prefix>-)
-  Project = Data.define(:name, :repo, :source, :space, :above, :prefix) do
-    def initialize(name:, repo:, source:, space: nil, above: [], prefix: nil) = super
+  # spaces: the spaces that read it (dsm store list's spaces: its own space, and those below it
+  # that have none of their own), the place of a page whose space is one of them
+  Project = Data.define(:name, :repo, :source, :space, :above, :prefix, :spaces) do
+    def initialize(name:, repo:, source:, space: nil, above: [], prefix: nil, spaces: []) = super
     def label = space || name
   end
 
@@ -81,8 +83,12 @@ module WimUi
   def project_of(row, repo)
     Project.new(name: row.store, repo:, source: row.source, space: space_of(row),
                 above: Array(row.respond_to?(:above) ? row.above : nil),
-                prefix: (row.prefix.to_s if row.respond_to?(:prefix) && !row.prefix.to_s.empty?))
+                prefix: (row.prefix.to_s if row.respond_to?(:prefix) && !row.prefix.to_s.empty?),
+                spaces: spaces_of(row))
   end
+
+  # The spaces that read a store (dsm store list's spaces: a Hash by space id)
+  def spaces_of(row) = row.respond_to?(:spaces) && row.spaces.respond_to?(:keys) ? row.spaces.keys.map(&:to_s) : []
 
   # A store's space (dsm store list's space; - or none: a store no space names)
   def space_of(row) = [nil, "", "-"].include?(row.space) ? nil : row.space

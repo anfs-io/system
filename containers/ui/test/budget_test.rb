@@ -10,11 +10,14 @@
 #
 #   ANFS_UI_BUDGET_PLACE   the pages' place (default /admin: Admin's, every store's)
 #   ANFS_UI_BUDGET_ITEM    the item whose page is timed (default: the list's first row)
+#   ANFS_UI_BUDGET_ROOT    an organisation's root (/anfs): its items, docs and questions pages,
+#                          warm, read from the store below it (anfs-q78qb)
 #   ANFS_UI_BUDGET_WRITES  1: the write budgets too, which change the item; give it a store of a
 #                          sandbox's (never one the person works in)
 #   ANFS_UI_BUDGET_FILE    with the writes: the item's file, edited by hand for the outside change
 #
-# The reads: the list warm < 100 ms, an item's page < 100 ms. The writes: the first list after a save
+# The reads: the list warm < 100 ms, an item's page < 100 ms, an organisation's root pages warm
+# < 100 ms each. The writes: the first list after a save
 # (the ui's own, a state change) < 1 s; an outside change (the item's title edited in its file)
 # visible in the list < 1 s.
 require "minitest/autorun"
@@ -92,6 +95,15 @@ class BudgetTest < Minitest::Test
 
   def test_an_items_page
     report("item #{item}", best("#{items}/#{item}"), ITEM)
+  end
+
+  # An organisation's root pages, whose root space keeps no store (anfs-q78qb: each asked dsm store
+  # show of it, a failure of seconds, on every request)
+  def test_an_organisations_root_pages_warm
+    root = ENV.fetch("ANFS_UI_BUDGET_ROOT", "").chomp("/")
+    skip "ANFS_UI_BUDGET_ROOT names no organisation" if root.empty?
+
+    %w[items docs questions].each { |page| report("root #{root}/#{page}", best("#{root}/#{page}"), LIST) }
   end
 
   def test_the_first_list_after_a_save
