@@ -162,3 +162,13 @@ no_quire() {
   [ "$status" -eq 69 ]
   [[ "$stderr" == *"ppm install anfs/quire"* ]]
 }
+
+@test "wim __schema: item-type show's result is typed (kinds, states' name and category), its schema the open object" {
+  run --separate-stderr wim __schema
+  local r
+  r=$(jq -c '.methods[] | select(.name == "wim.item_type.show") | .result.schema' <<< "$output")
+  [ "$(jq -r '.properties | keys | join(" ")' <<< "$r")" = "categories default_kind default_state description fields kinds name schema states tags title version" ]
+  [ "$(jq -r '.properties.states.items.properties | keys | join(" ")' <<< "$r")" = "category name" ]
+  [ "$(jq -r '.properties.schema.type' <<< "$r")" = object ]
+  [ "$(jq -r '.properties.schema.properties // "open"' <<< "$r")" = open ]
+}

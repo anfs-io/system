@@ -192,8 +192,7 @@ applied here once egret lands. The SDK's models read it once per store." \
   --opt "--source dir: The source (default: the current directory's project's)" \
   --opt "--store store: The store: its id, wsm repository id or label" \
   --space "id: The source: this wsm space's document store" \
-  --detail "name:Name title version# description kinds[] default_kind states[name,category] default_state categories[] tags[tag,on,means] fields[]" \
-  --detail-json records
+  --detail "name:Name title version# description kinds[] default_kind states[name,category] default_state categories[] tags[tag,on,means] fields[] schema{}:-"
 
 cli_group unit "The units of the project's source" --default list
 cli_cmd "unit list" "The units: UNIT STATE ITEMS OPEN DONE OBJECTIVE
