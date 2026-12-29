@@ -22,10 +22,10 @@ class DsmDocsBase < PluginTest
       "dsm.store.list" => fixture("store-list.json"),
       "wsm.repo.list" => fixture("wsm-repo-list.json"),
       "wsm.space.list" => [],
-      ["dsm.doc.list", { "repo" => repo }] => fixture("docs.json"),
-      ["dsm.decision.list", { "repo" => repo }] => decisions.select { it["kind"] == "adr" },
-      ["wim.decision.list", { "repo" => repo }] => decisions.select { it["kind"] == "unit" },
-      ["dsm.record.show", { "ref" => "standards/roda-apps.md", "repo" => repo }] => fixture("show-roda-apps.json")
+      ["dsm.doc.list", { "store" => repo }] => fixture("docs.json"),
+      ["dsm.decision.list", { "store" => repo }] => decisions.select { it["kind"] == "adr" },
+      ["wim.decision.list", { "store" => repo }] => decisions.select { it["kind"] == "unit" },
+      ["dsm.record.show", { "ref" => "standards/roda-apps.md", "store" => repo }] => fixture("show-roda-apps.json")
     }
   end
 
@@ -58,7 +58,7 @@ class DsmDocsListTest < DsmDocsBase
     get "/admin/docs"
 
     assert_predicate(last_response, :ok?)
-    assert_has(reads, ["dsm.doc.list", { "repo" => repo }])
+    assert_has(reads, ["dsm.doc.list", { "store" => repo }])
     assert_has(body, "68 documents", 'href="/admin/docs" aria-current="page"')
     dates = doc_rows.map { |path| fixture("docs.json").find { it["path"] == path }["date"] }.compact
     assert_equal(dates.sort.reverse, dates)
@@ -124,7 +124,7 @@ class DsmDecisionsTest < DsmDocsBase
   end
 
   test "shows the ADRs alone where the units' decisions cannot be read (no wim)" do
-    fixtures.delete(["wim.decision.list", { "repo" => repo }])
+    fixtures.delete(["wim.decision.list", { "store" => repo }])
     get "/admin/docs/decisions"
 
     assert_predicate(last_response, :ok?)
@@ -139,7 +139,7 @@ class DsmDocumentTest < DsmDocsBase
     get "/admin/docs/standards/roda-apps.md"
 
     assert_predicate(last_response, :ok?)
-    assert_has(reads, ["dsm.record.show", { "ref" => "standards/roda-apps.md", "repo" => repo }])
+    assert_has(reads, ["dsm.record.show", { "ref" => "standards/roda-apps.md", "store" => repo }])
     assert_has(body, "<title>Roda apps: conventions · anfs</title>", ">standard<", "stable",
                "How anfs builds its web apps", '<a href="/admin/units/toolkit-api">toolkit-api</a>',
                '<a href="/admin/items/anfs-n5llj">anfs-n5llj</a>',

@@ -17,11 +17,11 @@ class WimDocumentsBase < PluginTest
       "dsm.store.list" => fixture("store-list.json"),
       "wsm.repo.list" => fixture("wsm-repo-list.json"),
       "wsm.space.list" => [],
-      ["wim.item.list", { "repo" => repo }] => fixture("list.json"),
-      ["wim.item.show", { "ref" => "anfs-v19zc", "repo" => repo }] => fixture("show-anfs-v19zc.json"),
-      ["wim.item.show", { "ref" => "toolkit-api", "repo" => repo }] => fixture("show-unit-toolkit-api.json"),
-      ["wim.feature.list", { "unit_arg" => "toolkit-api", "repo" => repo }] => [],
-      ["dsm.store.show", { "repo" => repo }] => fixture("store-show.json"),
+      ["wim.item.list", { "store" => repo }] => fixture("list.json"),
+      ["wim.item.show", { "ref" => "anfs-v19zc", "store" => repo }] => fixture("show-anfs-v19zc.json"),
+      ["wim.item.show", { "ref" => "toolkit-api", "store" => repo }] => fixture("show-unit-toolkit-api.json"),
+      ["wim.feature.list", { "unit_arg" => "toolkit-api", "store" => repo }] => [],
+      ["dsm.store.show", { "store" => repo }] => fixture("store-show.json"),
       ["agm.message.list", { "to" => "person" }] => []
     }
   end

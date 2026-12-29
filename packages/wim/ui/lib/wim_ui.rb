@@ -19,7 +19,7 @@ module WimUi
   ITEM_FILE = %r{\Aitems/(#{ID_PATTERN})-[^./]+\.md\z}
   # The writes PATCH /items/:id takes, each one param (state=done, priority=2): the plugin's actions
   WRITES = %w[state priority].freeze
-  # A wsm repository id: <space>/<path>, as dsm --repo takes it (a write's, which the route names)
+  # A wsm repository id: <space>/<path>, as dsm --store takes it (a write's, which the route names)
   REPO = %r{\A[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)+\z}
   # The board's columns, what is moving first: active is derived (a branch, or commits not merged),
   # never set; blocked too (anfs-rbv2c: ready, but an item of its after: is open; wim list's
@@ -46,7 +46,7 @@ module WimUi
   module_function
 
   # The docs stores the ui can address: each store dsm found (a space's repository of role docs,
-  # anfs-49apq), whose source is one of wsm's repositories (dsm --repo takes the repository's
+  # anfs-49apq), whose source is one of wsm's repositories (dsm --store takes the repository's
   # id): its source_id when that is one, else matched by directory. Nil when a read failed: the
   # error is the result's.
   # org: an organisation's name, for its own stores only (its pages: /<org>/items; a store's
@@ -90,7 +90,7 @@ module WimUi
   # Every project's list read, at once: [[project, result]]
   def lists(plugin, projects) = projects.zip(read_all(plugin, *projects.map { |proj| list_call(proj.repo) }))
 
-  def list_call(repo) = ->(anfs) { anfs.wim.item.list(repo:) }
+  def list_call(repo) = ->(anfs) { anfs.wim.item.list(store: repo) }
 
   # Where a page is: Admin's (/admin), an organisation's or one of its spaces' (/<org>,
   # /<org>/<space path>): what the ways back (WimUi.back) take before a page's own path

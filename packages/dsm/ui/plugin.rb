@@ -4,7 +4,7 @@
 # items, units and the graph, are wim's plugin's since anfs-rp3dk): a store's documents, its
 # decisions log, a document, search over the store and those above it, the questions asked of the
 # person (the inbox) and the register; the ui's Work place. Read with the Ruby SDK's typed methods
-# (plugin.read { it.dsm.doc.list(repo:) }: dsm.doc.list, dsm.record.show, ... through anfs rpc;
+# (plugin.read { it.dsm.doc.list(store: repo) }: dsm.doc.list, dsm.record.show, ... through anfs rpc;
 # dsm's package.yml opens it, meta: {rpc: true}; its commands' verbs say which are reads); written
 # only by dsm.notice.respond as the ui's job (an action's typed call), and only by a viewer who may
 # act (the ui's may_act?: this machine, unless ANFS_UI_REMOTE_ACTIONS=1): elsewhere the pages read
@@ -117,14 +117,14 @@ Anfs::Plugin.define("docs", label: "Docs store") do
       project && (admin ? DsmUi::Admin.combined(plugin, projects, &one) : plugin.read { one.call(it, project.repo) })
     end
     r.is do
-      result = read.call { |anfs, repo| anfs.dsm.doc.list(repo:) }
+      result = read.call { |anfs, repo| anfs.dsm.doc.list(store: repo) }
       filters = DsmUi::DocFilters.new(result&.ok? ? Array(result.rows) : [], r.query_string)
       page.call("Documents", DsmUi.at(self, "/docs"), Views::Docs::List.new(result:, filters:, params: r.GET))
     end
     r.get "decisions" do
       # the two logs at once; the ADRs alone where wim is not (DsmUi.decisions)
-      adrs, units = DsmUi.concurrently(-> { read.call { |anfs, repo| anfs.dsm.decision.list(repo:) } },
-                                       -> { read.call { |anfs, repo| anfs.wim.decision.list(repo:) } })
+      adrs, units = DsmUi.concurrently(-> { read.call { |anfs, repo| anfs.dsm.decision.list(store: repo) } },
+                                       -> { read.call { |anfs, repo| anfs.wim.decision.list(store: repo) } })
       result = DsmUi.decisions(adrs, units)
       filters = DsmUi::DocFilters.new(result&.ok? ? Array(result.rows) : [], r.query_string,
                                       declared: DsmUi::DocFilters::DECISIONS)
@@ -138,7 +138,7 @@ Anfs::Plugin.define("docs", label: "Docs store") do
       query = r.params["q"].to_s.strip[0, Anfs::Facets::QUERY_MAX]
       words = DsmUi.search_words(query)
       # a page of SEARCH_LIMIT rows: dsm search pages, the SDK's Page (DsmUi.page_rows)
-      search = ->(anfs, repo) { anfs.dsm.search(word: words, repo:, limit: DsmUi::SEARCH_LIMIT.to_s) }
+      search = ->(anfs, repo) { anfs.dsm.search(word: words, store: repo, limit: DsmUi::SEARCH_LIMIT.to_s) }
       tag = ->(row, repo) { DsmUi.with_repo(row, repo) }
       result = if words.empty? || project.nil? then nil
                elsif admin then DsmUi::Admin.combined(plugin, projects, tag:, &search)
@@ -159,7 +159,7 @@ Anfs::Plugin.define("docs", label: "Docs store") do
     # them, inside the store only; what dsm refuses is a 404
     r.get :attachment_path do |path|
       project = DsmUi.admin_store(self, projects) if admin
-      result = project && plugin.read { it.dsm.attachment.show(path:, repo: project.repo) }
+      result = project && plugin.read { it.dsm.attachment.show(path:, store: project.repo) }
       next unless result&.ok?
 
       DsmUi.attachment(response, result.rows)
@@ -169,7 +169,7 @@ Anfs::Plugin.define("docs", label: "Docs store") do
 
       project = DsmUi.admin_store(self, projects) if admin
 
-      result = project && plugin.read { it.dsm.record.show(ref: path, repo: project.repo) }
+      result = project && plugin.read { it.dsm.record.show(ref: path, store: project.repo) }
       title = result&.ok? ? result.rows.title || path : path
       plugin_page(title, Views::Docs::Document.new(result:, path:))
     end
@@ -197,8 +197,8 @@ Anfs::Plugin.define("docs", label: "Docs store") do
     projects, failed, project = DsmUi.context(plugin, r, self)
     admin = DsmUi.org(self).nil?
     r.is do
-      result = if admin then project && DsmUi::Admin.combined(plugin, projects) { |anfs, repo| anfs.dsm.notice.list(repo:) }
-               else project && plugin.read { it.dsm.notice.list(repo: project.repo) }
+      result = if admin then project && DsmUi::Admin.combined(plugin, projects) { |anfs, repo| anfs.dsm.notice.list(store: repo) }
+               else project && plugin.read { it.dsm.notice.list(store: project.repo) }
                end
       filters = DsmUi::NoticeFilters.parse(r.query_string, result&.ok? ? Array(result.rows) : [])
       plugin_page("Register", Views::Register::Page.new(project:, projects:, failed:, result:, filters:, params: r.GET,
@@ -210,7 +210,7 @@ Anfs::Plugin.define("docs", label: "Docs store") do
     end
     r.get :record_id do |id|
       project = DsmUi.admin_store(self, projects, id) if admin
-      result = project && plugin.read { it.dsm.notice.show(id:, repo: project.repo) }
+      result = project && plugin.read { it.dsm.notice.show(id:, store: project.repo) }
       plugin_page(id, Views::Register::Notice.new(result:, id:, may_act: may_act?))
     end
   end

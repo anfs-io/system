@@ -22,7 +22,7 @@ class DsmSearchTest < PluginTest
       "wsm.repo.list" => fixture("wsm-repo-list.json"),
       "wsm.space.list" => [],
       # paged (--limit): dsm search's page, {rows, next_cursor} (anfs-2osq0)
-      ["dsm.search", { "word" => ["ui"], "repo" => repo, "limit" => "200" }] =>
+      ["dsm.search", { "word" => ["ui"], "store" => repo, "limit" => "200" }] =>
         { "rows" => found, "next_cursor" => "ab" }
     }
   end
@@ -63,7 +63,7 @@ class DsmSearchTest < PluginTest
   test "lists what dsm found, in its order, each linked to its page, what matched marked, the text escaped" do
     get "/admin/docs/search", q: "ui"
 
-    assert_has(reads, ["dsm.search", { "word" => ["ui"], "repo" => repo, "limit" => "200" }])
+    assert_has(reads, ["dsm.search", { "word" => ["ui"], "store" => repo, "limit" => "200" }])
     assert_equal(4, rows_found.size)
     assert_has(body, 'data-href="/admin/items/anfs-skck"', 'data-href="/admin/docs/notes/ui.md"',
                'data-href="/admin/items/anfs-skck#qa-Q1"')
@@ -86,9 +86,9 @@ class DsmSearchTest < PluginTest
 
   test "passes no word that looks like an option, and says what dsm said when it fails" do
     get "/admin/docs/search", q: "--json ui -x"
-    assert_has(reads, ["dsm.search", { "word" => ["ui"], "repo" => repo, "limit" => "200" }])
+    assert_has(reads, ["dsm.search", { "word" => ["ui"], "store" => repo, "limit" => "200" }])
 
-    fixtures[["dsm.search", { "word" => ["bad"], "repo" => repo, "limit" => "200" }]] = { "exit" => 64,
+    fixtures[["dsm.search", { "word" => ["bad"], "store" => repo, "limit" => "200" }]] = { "exit" => 64,
                                                                                           "error" => "dsm: bad" }
     get "/admin/docs/search", q: "bad"
     assert_has(body, "dsm: bad")

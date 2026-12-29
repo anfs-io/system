@@ -42,7 +42,7 @@ module WimUi
       LOCK.synchronize { KEPT[project.repo] = Kept.new(version, result) } if result.ok?
     end
 
-    def fetch(plugin, project) = plugin.read { it.wim.item.list(repo: project.repo, up: true) }
+    def fetch(plugin, project) = plugin.read { it.wim.item.list(store: project.repo, up: true) }
 
     def forget = LOCK.synchronize { KEPT.clear }
   end

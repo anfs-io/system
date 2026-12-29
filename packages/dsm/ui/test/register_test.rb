@@ -34,9 +34,9 @@ class DsmRegisterBase < PluginTest
       "dsm.store.list" => fixture("store-list.json"),
       "wsm.repo.list" => fixture("wsm-repo-list.json"),
       "wsm.space.list" => [],
-      ["dsm.notice.list", { "repo" => repo }] => notices,
-      ["dsm.notice.show", { "id" => v2, "repo" => repo }] => fixture("notice-show.json"),
-      ["dsm.notice.show", { "id" => proposal, "repo" => repo }] => fixture("notice-show-proposed.json"),
+      ["dsm.notice.list", { "store" => repo }] => notices,
+      ["dsm.notice.show", { "id" => v2, "store" => repo }] => fixture("notice-show.json"),
+      ["dsm.notice.show", { "id" => proposal, "store" => repo }] => fixture("notice-show-proposed.json"),
       counts_key(repo) => [counts_for(repo, notices: owed_notices)],
       ["agm.message.list", { "to" => "person" }] => []
     }
@@ -95,14 +95,14 @@ class DsmRegisterPageTest < DsmRegisterBase
   end
 
   test "says so when nothing is posted" do
-    fixtures[["dsm.notice.list", { "repo" => repo }]] = []
+    fixtures[["dsm.notice.list", { "store" => repo }]] = []
     get "/admin/register"
     assert_predicate(last_response, :ok?)
     assert_has(body, "Nothing is posted in the register yet.")
   end
 
   test "says so when the register could not be read (an older dsm)" do
-    fixtures[["dsm.notice.list", { "repo" => repo }]] = { "exit" => 1, "error" => "unknown command" }
+    fixtures[["dsm.notice.list", { "store" => repo }]] = { "exit" => 1, "error" => "unknown command" }
     get "/admin/register"
     assert_predicate(last_response, :ok?)
     assert_has(body, "unknown command")
@@ -153,7 +153,7 @@ class DsmResponsesTest < DsmRegisterBase
   test "acknowledges, comments, and sends one to discuss" do
     respond(q: "Q1", act: "answer", value: "true", note: "")
     assert_predicate(last_response, :ok?)
-    assert_equal(Anfs::Request.of("dsm.notice.respond", id: proposal, repo:, question: "Q1", ack: "yes", comment: "-"),
+    assert_equal(Anfs::Request.of("dsm.notice.respond", id: proposal, store: repo, question: "Q1", ack: "yes", comment: "-"),
                  plugin_jobs.started.last[:request])
     assert_equal({ subject: proposal, verb: "respond" }, plugin_jobs.started.last.slice(:subject, :verb))
 

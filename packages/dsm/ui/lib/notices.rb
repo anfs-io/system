@@ -2,7 +2,7 @@
 
 module DsmUi
   # The register (anfs-zil8n; dsm FORMAT.md 2.12): dsm notice list|show --json's rows, read for
-  # the space of the page's store (--repo: its space asks), the Register page's filters, and the
+  # the space of the page's store (--store: its space asks), the Register page's filters, and the
   # answer panel's write for a notice (dsm notice respond, the plugin's action "respond"). Every
   # status is dsm's, computed from the responses and the items naming the notice; the ui keeps none.
   module Notices
@@ -24,7 +24,7 @@ module DsmUi
       return unless respond?(params)
 
       ack = Array(params["value"]).include?("true") ? "yes" : "no"
-      anfs.dsm.notice.respond(id: params["subject"], repo: params["repo"], question: params["q"], ack:,
+      anfs.dsm.notice.respond(id: params["subject"], store: params["repo"], question: params["q"], ack:,
                               comment: Questions.note(params), discuss: (true if params["act"] == "discuss"))
     end
 

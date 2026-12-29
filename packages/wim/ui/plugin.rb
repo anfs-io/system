@@ -3,7 +3,7 @@
 # wim's work pages in anfs-ui (anfs-skck, anfs-xhlj, anfs-hgiui; split from dsm's plugin,
 # anfs-rp3dk): a Linear-like front end on a docs store's items and units, for people who don't
 # work in chat; the ui's Work place. Read with the Ruby SDK's typed methods (plugin.read {
-# it.wim.item.list(repo:) }: wim.item.list, wim.item.show, ... through anfs rpc; wim's package.yml
+# it.wim.item.list(store: repo) }: wim.item.list, wim.item.show, ... through anfs rpc; wim's package.yml
 # opens it, meta: {rpc: true}; its commands' verbs say which are reads); written only by
 # wim.item.update, dsm.record.answer and agm.message.answer (a message's buttons on Waiting on you,
 # anfs-mhofg) as the ui's jobs (an action's typed call), and only by a
@@ -138,9 +138,9 @@ Anfs::Plugin.define("items", label: "Items") do
         # wim graph show), at once
         repo = project&.repo
         item, questions, graph = if project
-                                   WimUi.read_all(plugin, ->(anfs) { anfs.wim.item.show(ref: id, repo:) },
+                                   WimUi.read_all(plugin, ->(anfs) { anfs.wim.item.show(ref: id, store: repo) },
                                                   WimUi::Questions.call(id, repo),
-                                                  ->(anfs) { anfs.wim.graph.show(id_arg: id, repo:) })
+                                                  ->(anfs) { anfs.wim.graph.show(id_arg: id, store: repo) })
                                  end
         page.call(id, Views::Items::Item.new(result: item, id:, back: WimUi.back(r.params["back"], items_path),
                                              questions: WimUi::Questions.hashes(questions), may_act:, graph:))
@@ -154,7 +154,7 @@ Anfs::Plugin.define("items", label: "Items") do
     # An item by its name (FORMAT.md 2.4: /items/falcon): its page at its id, as wim show resolves
     # the word (an active item's, else the most recently closed one's); in the page's store
     r.get(/([a-z]+)/) do |word|
-      result = plugin.read { it.wim.item.show(ref: word, repo: project.repo) } if project && !admin
+      result = plugin.read { it.wim.item.show(ref: word, store: project.repo) } if project && !admin
       id = result&.ok? && result.rows.respond_to?(:id) ? result.rows.id.to_s : ""
       next unless WimUi::ID.match?(id)
 
@@ -175,9 +175,9 @@ Anfs::Plugin.define("items", label: "Items") do
       repo = project.repo
       # its five reads at once
       list, record, features, detail, graph = WimUi.read_all(
-        plugin, ->(anfs) { anfs.wim.item.list(repo:) }, ->(anfs) { anfs.wim.item.show(ref: unit, repo:) },
-        ->(anfs) { anfs.wim.feature.list(unit_arg: unit, repo:) }, ->(anfs) { anfs.dsm.store.show(repo:) },
-        ->(anfs) { anfs.wim.graph.show(unit_id: unit, repo:) }
+        plugin, ->(anfs) { anfs.wim.item.list(store: repo) }, ->(anfs) { anfs.wim.item.show(ref: unit, store: repo) },
+        ->(anfs) { anfs.wim.feature.list(unit_arg: unit, store: repo) }, ->(anfs) { anfs.dsm.store.show(store: repo) },
+        ->(anfs) { anfs.wim.graph.show(unit_id: unit, store: repo) }
       )
       rows = list.ok? ? Array(list.rows).select { it.unit_id == unit }.map { WimUi.with_repo(it) } : []
       filters = WimUi::Filters.parse(r.query_string, rows)
@@ -193,7 +193,7 @@ Anfs::Plugin.define("items", label: "Items") do
     next unless WimUi::ID.match?(id.to_s) && WimUi::STATES.include?(state)
     next unless WimUi.projects(self).first.any? { it.repo == repo }
 
-    anfs.wim.item.update(id:, assignment: ["state=#{state}"], repo:)
+    anfs.wim.item.update(id:, assignment: ["state=#{state}"], store: repo)
   end
 
   # dsm answer <id> <q> [--note] [--discuss] [-- value] (dsm.record.answer: the questions are dsm's
@@ -215,7 +215,7 @@ Anfs::Plugin.define("items", label: "Items") do
     next unless WimUi::ID.match?(id.to_s) && WimUi::PRIORITIES.include?(value)
     next unless WimUi.projects(self).first.any? { it.repo == repo }
 
-    anfs.wim.item.update(id:, assignment: ["priority=#{value}"], repo:)
+    anfs.wim.item.update(id:, assignment: ["priority=#{value}"], store: repo)
   end
 
   # Inside an organisation too (anfs/ui's organization_pages, anfs-ky0g6): /<org>/items and

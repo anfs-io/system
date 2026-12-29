@@ -68,7 +68,7 @@ module Anfs
 
         # The items waiting on the person in many stores, in one call: STORE WAITING
         #
-        # For each store given (--repo, once per store): the items waiting on the
+        # For each store given (--store, once per store): the items waiting on the
         # person (needs: person, not done or dropped), as a count and its first
         # --limit rows (the questions and notices are dsm count's). --json: an array,
         # a store each, in the order asked: repo, store, waiting ({count, rows}: id,
@@ -78,21 +78,21 @@ module Anfs
         # Method wim.count (wim count). Grant: read. Package: anfs/wim.
         # Experimental: it may change or go in any release.
         #
-        # @param repo [String, Numeric, Array<String, Numeric>] A store, as a wsm repository id (anfs/docs);
-        #   once per store (id; repeatable)
+        # @param store [String, Numeric, Array<String, Numeric>] One store each (its id, wsm repository id or
+        #   label) (store; repeatable)
         # @param limit [String, Numeric] The first n rows of each list (default 5; 0: counts only) (n)
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @return [Hash, Array<Hash>] as the JSON has it (no result declared)
         # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
         #   is then {"exit" => 0}
         def count(
-          repo: nil,
+          store: nil,
           limit: nil,
           yes: nil,
           &
         )
           params = {
-            "repo" => repo && Array(repo),
+            "store" => store && Array(store),
             "limit" => limit,
             "yes" => yes
           }
@@ -102,7 +102,7 @@ module Anfs
         # The work's rules over a store: items, units, catalogs, the graph
         #
         # The rules of FORMAT.md that are the work's (its [lint: <rule>] marks, each
-        # a RULE) over the store: DIR, --repo's or --space's, else the current
+        # a RULE) over the store: DIR, --store's or --space's, else the current
         # directory's: each item's and unit's own, the units' lists of items, the
         # feature catalogs, tags, blocked_by_ids (refs, cycles), the units' decisions, needs:
         # and its marker, and with the store's repos done items whose commits are not
@@ -116,7 +116,7 @@ module Anfs
         #
         # @param all [Boolean] Every row, the ok ones too
         # @param strict [Boolean] A warning fails too (exit 1)
-        # @param repo [String, Numeric] The store as a wsm repository id (anfs/docs: wsm repo list) (id)
+        # @param store [String, Numeric] The store: its id, wsm repository id or label (store)
         # @param space [String, Numeric] The store: this wsm space's document store (id)
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param thing [String, Array<String>] Only the rows whose thing matches: globs (--thing=GLOBS)
@@ -143,7 +143,7 @@ module Anfs
         def validate(
           all: nil,
           strict: nil,
-          repo: nil,
+          store: nil,
           space: nil,
           yes: nil,
           thing: nil,
@@ -166,7 +166,7 @@ module Anfs
           params = {
             "all" => all,
             "strict" => strict,
-            "repo" => repo,
+            "store" => store,
             "space" => space,
             "yes" => yes,
             "thing" => thing,
@@ -384,7 +384,7 @@ module Anfs
 
           # The items of a document store: ITEM NAME KIND STATE PROGRESS UNIT TITLE
           #
-          # The store is DIR, --repo's or --space's, else the current directory's (FORMAT.md).
+          # The store is DIR, --store's or --space's, else the current directory's (FORMAT.md).
           # NAME is the word it is said by (FORMAT.md 2.4). STATE is written (draft, ready,
           # done, dropped); PROGRESS is what git says, from the store's repos (the item's
           # repo_names:, else its space's tree): active (a branch named for it, or its Dsm-Item
@@ -402,8 +402,7 @@ module Anfs
           # @param blocked_by [String, Numeric] Only those blocked by one of these (blocked_by_ids; globs) (ids)
           # @param up [Boolean] The stores above it too, to the top (each row's store)
           # @param at [String, Numeric] The items at the store's commit rev (no progress) (rev)
-          # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs: wsm repo list), from
-          #   anywhere (id)
+          # @param store [String, Numeric] From anywhere: its id, wsm repository id or label (store)
           # @param space [String, Numeric] The source: this wsm space's document store (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param id [String, Array<String>] Only the rows whose id matches: globs (--id=GLOBS)
@@ -443,7 +442,6 @@ module Anfs
           # @param tasks_count [String, Array<String>] Only the rows whose tasks_count matches: globs
           #   (--tasks_count=GLOBS)
           # @param url [String, Array<String>] Only the rows whose url matches: globs (--url=GLOBS)
-          # @param store [String, Array<String>] Only the rows whose store matches: globs (--store=GLOBS)
           # @param blocked [String, Array<String>] Only the rows whose blocked matches: globs (--blocked=GLOBS)
           # @param depth [String, Array<String>] Only the rows whose depth matches: globs (--depth=GLOBS)
           # @param unblocks_count [String, Array<String>] Only the rows whose unblocks_count matches: globs
@@ -466,7 +464,7 @@ module Anfs
             blocked_by: nil,
             up: nil,
             at: nil,
-            repo: nil,
+            store: nil,
             space: nil,
             yes: nil,
             id: nil,
@@ -494,7 +492,6 @@ module Anfs
             done_tasks_count: nil,
             tasks_count: nil,
             url: nil,
-            store: nil,
             blocked: nil,
             depth: nil,
             unblocks_count: nil,
@@ -512,7 +509,7 @@ module Anfs
               "blocked_by" => blocked_by,
               "up" => up,
               "at" => at,
-              "repo" => repo,
+              "store" => store,
               "space" => space,
               "yes" => yes,
               "id" => id,
@@ -540,7 +537,6 @@ module Anfs
               "done_tasks_count" => done_tasks_count,
               "tasks_count" => tasks_count,
               "url" => url,
-              "store" => store,
               "blocked" => blocked,
               "depth" => depth,
               "unblocks_count" => unblocks_count,
@@ -577,7 +573,7 @@ module Anfs
           #
           # @param url [Boolean] Print only its link in the anfs ui (ANFS_DSM_UI_URL)
           # @param source [String, Numeric] The source (default: the current directory's project's) (dir)
-          # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs: wsm repo list) (id)
+          # @param store [String, Numeric] The store: its id, wsm repository id or label (store)
           # @param space [String, Numeric] The source: this wsm space's document store (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param ref [String, Numeric] (required; the argument ref; ref)
@@ -588,7 +584,7 @@ module Anfs
             ref:,
             url: nil,
             source: nil,
-            repo: nil,
+            store: nil,
             space: nil,
             yes: nil,
             &
@@ -596,7 +592,7 @@ module Anfs
             params = {
               "url" => url,
               "source" => source,
-              "repo" => repo,
+              "store" => store,
               "space" => space,
               "yes" => yes,
               "ref" => ref
@@ -629,7 +625,7 @@ module Anfs
           # @param trailer [String, Numeric, Array<String, Numeric>] Another trailer for the commit (--commit)
           #   (text; repeatable)
           # @param source [String, Numeric] The source (default: the current directory's) (dir)
-          # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs) (id)
+          # @param store [String, Numeric] The store: its id, wsm repository id or label (store)
           # @param space [String, Numeric] The source: this wsm space's document store (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param title [String, Numeric, Array<String, Numeric>] (required; the argument title...)
@@ -650,7 +646,7 @@ module Anfs
             message: nil,
             trailer: nil,
             source: nil,
-            repo: nil,
+            store: nil,
             space: nil,
             yes: nil,
             &
@@ -668,7 +664,7 @@ module Anfs
               "message" => message,
               "trailer" => trailer && Array(trailer),
               "source" => source,
-              "repo" => repo,
+              "store" => store,
               "space" => space,
               "yes" => yes,
               "title" => title
@@ -701,8 +697,7 @@ module Anfs
           # Method wim.item.update (wim update; aliases: set). Grant: write. Package: anfs/wim.
           # Experimental: it may change or go in any release.
           #
-          # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs; default: the current
-          #   directory's) (id)
+          # @param store [String, Numeric] Its id, wsm repository id or label (default: here) (store)
           # @param no_commit [Boolean] Write the file; commit nothing
           # @param message [String, Numeric] The commit's subject (default: what changed) (text)
           # @param trailer [String, Numeric, Array<String, Numeric>] Another trailer for the commit (give it
@@ -720,7 +715,7 @@ module Anfs
           def update(
             id:,
             assignment:,
-            repo: nil,
+            store: nil,
             no_commit: nil,
             message: nil,
             trailer: nil,
@@ -731,7 +726,7 @@ module Anfs
             &
           )
             params = {
-              "repo" => repo,
+              "store" => store,
               "no_commit" => no_commit,
               "message" => message,
               "trailer" => trailer && Array(trailer),
@@ -756,8 +751,7 @@ module Anfs
           # Method wim.item.promote (wim promote). Grant: write. Package: anfs/wim.
           # Experimental: it may change or go in any release.
           #
-          # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs; default: the current
-          #   directory's) (id)
+          # @param store [String, Numeric] Its id, wsm repository id or label (default: here) (store)
           # @param no_commit [Boolean] Write the file; commit nothing
           # @param message [String, Numeric] The commit's subject (default: what changed) (text)
           # @param trailer [String, Numeric, Array<String, Numeric>] Another trailer for the commit (give it
@@ -770,7 +764,7 @@ module Anfs
           #   is then {"exit" => 0}
           def promote(
             id:,
-            repo: nil,
+            store: nil,
             no_commit: nil,
             message: nil,
             trailer: nil,
@@ -779,7 +773,7 @@ module Anfs
             &
           )
             params = {
-              "repo" => repo,
+              "store" => store,
               "no_commit" => no_commit,
               "message" => message,
               "trailer" => trailer && Array(trailer),
@@ -799,8 +793,7 @@ module Anfs
           # Method wim.item.verify (wim verify). Grant: write. Package: anfs/wim.
           # Experimental: it may change or go in any release.
           #
-          # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs; default: the current
-          #   directory's) (id)
+          # @param store [String, Numeric] Its id, wsm repository id or label (default: here) (store)
           # @param no_commit [Boolean] Write the file; commit nothing
           # @param message [String, Numeric] The commit's subject (default: what changed) (text)
           # @param trailer [String, Numeric, Array<String, Numeric>] Another trailer for the commit (give it
@@ -815,7 +808,7 @@ module Anfs
           #   is then {"exit" => 0}
           def verify(
             id:,
-            repo: nil,
+            store: nil,
             no_commit: nil,
             message: nil,
             trailer: nil,
@@ -826,7 +819,7 @@ module Anfs
             &
           )
             params = {
-              "repo" => repo,
+              "store" => store,
               "no_commit" => no_commit,
               "message" => message,
               "trailer" => trailer && Array(trailer),
@@ -970,7 +963,7 @@ module Anfs
           # Experimental: it may change or go in any release.
           #
           # @param source [String, Numeric] The source (default: the current directory's project's) (dir)
-          # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs: wsm repo list) (id)
+          # @param store [String, Numeric] The store: its id, wsm repository id or label (store)
           # @param space [String, Numeric] The source: this wsm space's document store (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param item [String, Array<String>] Only the rows whose item matches: globs (--item=GLOBS)
@@ -1006,7 +999,7 @@ module Anfs
           #   is then {"exit" => 0}
           def list(
             source: nil,
-            repo: nil,
+            store: nil,
             space: nil,
             yes: nil,
             item: nil,
@@ -1035,7 +1028,7 @@ module Anfs
           )
             params = {
               "source" => source,
-              "repo" => repo,
+              "store" => store,
               "space" => space,
               "yes" => yes,
               "item" => item,
@@ -1096,7 +1089,7 @@ module Anfs
           # Method wim.decision.list (wim decision list; aliases: ls). Grant: read. Package: anfs/wim.
           # Experimental: it may change or go in any release.
           #
-          # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs: wsm repo list) (id)
+          # @param store [String, Numeric] The store: its id, wsm repository id or label (store)
           # @param space [String, Numeric] The source: this wsm space's document store (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param id [String, Array<String>] Only the rows whose id matches: globs (--id=GLOBS)
@@ -1126,7 +1119,7 @@ module Anfs
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def list(
-            repo: nil,
+            store: nil,
             space: nil,
             yes: nil,
             id: nil,
@@ -1150,7 +1143,7 @@ module Anfs
             &
           )
             params = {
-              "repo" => repo,
+              "store" => store,
               "space" => space,
               "yes" => yes,
               "id" => id,
@@ -1219,7 +1212,7 @@ module Anfs
           #
           # @param format [String, Numeric] text (the default: the rows) or mermaid (form)
           # @param source [String, Numeric] The source (default: the current directory's project's) (dir)
-          # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs: wsm repo list) (id)
+          # @param store [String, Numeric] The store: its id, wsm repository id or label (store)
           # @param space [String, Numeric] The source: this wsm space's document store (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param id [String, Array<String>] Only the rows whose id matches: globs (--id=GLOBS)
@@ -1238,7 +1231,6 @@ module Anfs
           # @param root [String, Array<String>] Only the rows whose root matches: globs (--root=GLOBS)
           # @param path [String, Array<String>] Only the rows whose path matches: globs (--path=GLOBS)
           # @param url [String, Array<String>] Only the rows whose url matches: globs (--url=GLOBS)
-          # @param store [String, Array<String>] Only the rows whose store matches: globs (--store=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
@@ -1254,7 +1246,7 @@ module Anfs
           def show(
             format: nil,
             source: nil,
-            repo: nil,
+            store: nil,
             space: nil,
             yes: nil,
             id: nil,
@@ -1270,7 +1262,6 @@ module Anfs
             root: nil,
             path: nil,
             url: nil,
-            store: nil,
             sort: nil,
             columns: nil,
             limit: nil,
@@ -1282,7 +1273,7 @@ module Anfs
             params = {
               "format" => format,
               "source" => source,
-              "repo" => repo,
+              "store" => store,
               "space" => space,
               "yes" => yes,
               "id" => id,
@@ -1298,7 +1289,6 @@ module Anfs
               "root" => root,
               "path" => path,
               "url" => url,
-              "store" => store,
               "sort" => sort,
               "columns" => columns,
               "limit" => limit,
@@ -1350,7 +1340,7 @@ module Anfs
           # Experimental: it may change or go in any release.
           #
           # @param at [String, Numeric] The units at the store's commit rev (rev)
-          # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs: wsm repo list) (id)
+          # @param store [String, Numeric] The store: its id, wsm repository id or label (store)
           # @param space [String, Numeric] The source: this wsm space's document store (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param unit [String, Array<String>] Only the rows whose unit matches: globs (--unit=GLOBS)
@@ -1376,7 +1366,7 @@ module Anfs
           #   is then {"exit" => 0}
           def list(
             at: nil,
-            repo: nil,
+            store: nil,
             space: nil,
             yes: nil,
             unit: nil,
@@ -1397,7 +1387,7 @@ module Anfs
           )
             params = {
               "at" => at,
-              "repo" => repo,
+              "store" => store,
               "space" => space,
               "yes" => yes,
               "unit" => unit,
@@ -1424,7 +1414,7 @@ module Anfs
           # Experimental: it may change or go in any release.
           #
           # @param dry_run [Boolean] Say which units would change; write nothing
-          # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs: wsm repo list) (id)
+          # @param store [String, Numeric] The store: its id, wsm repository id or label (store)
           # @param space [String, Numeric] The source: this wsm space's document store (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param dir [String, Numeric] (the argument [dir]; dir)
@@ -1433,7 +1423,7 @@ module Anfs
           #   is then {"exit" => 0}
           def render(
             dry_run: nil,
-            repo: nil,
+            store: nil,
             space: nil,
             yes: nil,
             dir: nil,
@@ -1441,7 +1431,7 @@ module Anfs
           )
             params = {
               "dry_run" => dry_run,
-              "repo" => repo,
+              "store" => store,
               "space" => space,
               "yes" => yes,
               "dir" => dir
@@ -1551,8 +1541,7 @@ module Anfs
           # Method wim.log.create (wim log create; aliases: new). Grant: write. Package: anfs/wim.
           # Experimental: it may change or go in any release.
           #
-          # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs; default: the current
-          #   directory's) (id)
+          # @param store [String, Numeric] Its id, wsm repository id or label (default: here) (store)
           # @param no_commit [Boolean] Write the file; commit nothing
           # @param message [String, Numeric] The commit's subject (default: what changed) (text)
           # @param trailer [String, Numeric, Array<String, Numeric>] Another trailer for the commit (give it
@@ -1568,7 +1557,7 @@ module Anfs
           def create(
             item:,
             text:,
-            repo: nil,
+            store: nil,
             no_commit: nil,
             message: nil,
             trailer: nil,
@@ -1578,7 +1567,7 @@ module Anfs
             &
           )
             params = {
-              "repo" => repo,
+              "store" => store,
               "no_commit" => no_commit,
               "message" => message,
               "trailer" => trailer && Array(trailer),

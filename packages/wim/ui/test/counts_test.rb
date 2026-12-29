@@ -44,8 +44,8 @@ class WimCountsBase < PluginTest
       "dsm.store.list" => stores,
       "wsm.repo.list" => repos,
       "wsm.space.list" => [],
-      ["wim.item.list", { "repo" => repo }] => fixture("list.json"),
-      ["wim.item.list", { "repo" => other }] => fixture("list.json"),
+      ["wim.item.list", { "store" => repo }] => fixture("list.json"),
+      ["wim.item.list", { "store" => other }] => fixture("list.json"),
       ["agm.message.list", { "to" => "person" }] => []
     }
   end
@@ -69,7 +69,7 @@ class WimCountsBase < PluginTest
     plugin_app(dir) do |method, params|
       reads << [method, params]
       next counts if method == "wim.count"
-      next version_for(params["repo"].first, version[params["repo"].first]) if method == "dsm.count"
+      next version_for(params["store"].first, version[params["store"].first]) if method == "dsm.count"
 
       fixtures.fetch(params.empty? ? method : [method, params]) do
         fixtures.fetch([method, params.except("up")]) { { "exit" => 1, "error" => "no fixture: #{method} #{params}" } }
@@ -85,7 +85,7 @@ class WimCountsTest < WimCountsBase
     get "/admin/items"
 
     assert_predicate(last_response, :ok?)
-    assert_includes(reads, ["wim.count", { "repo" => [repo, other], "limit" => WimUi::Counts::LIMIT.to_s }])
+    assert_includes(reads, ["wim.count", { "store" => [repo, other], "limit" => WimUi::Counts::LIMIT.to_s }])
     assert_equal(1, reads.count { |method, _| method == "wim.count" })
     # three waiting in each store
     assert_match(%r{aria-label="6 waiting on you">6</span>}, body)
@@ -104,8 +104,8 @@ class WimCountsTest < WimCountsBase
   test "reads every store's list for Admin's page, each once" do
     get "/admin/items"
 
-    assert_equal([["wim.item.list", { "repo" => repo, "up" => true }],
-                  ["wim.item.list", { "repo" => other, "up" => true }]], lists)
+    assert_equal([["wim.item.list", { "store" => repo, "up" => true }],
+                  ["wim.item.list", { "store" => other, "up" => true }]], lists)
   end
 
   test "gives Home the first lines of each list and counts them all" do
@@ -134,19 +134,19 @@ end
 class WimListVersionTest < WimCountsBase
   test "serves the list again while the store's version is the same, and reads it when it moved" do
     get "/admin/items"
-    assert_equal(1, lists.count { |_, params| params["repo"] == repo })
+    assert_equal(1, lists.count { |_, params| params["store"] == repo })
 
     plugin.changed!
     get "/admin/items"
-    assert_equal(1, lists.count { |_, params| params["repo"] == repo }, "the same version: not read again")
+    assert_equal(1, lists.count { |_, params| params["store"] == repo }, "the same version: not read again")
 
     version[repo] = "v2"
     plugin.changed!
     get "/admin/items"
-    assert_equal(2, lists.count { |_, params| params["repo"] == repo }, "a new version: read again")
+    assert_equal(2, lists.count { |_, params| params["store"] == repo }, "a new version: read again")
 
     get "/admin/items/board"
-    assert_equal(2, lists.count { |_, params| params["repo"] == repo })
+    assert_equal(2, lists.count { |_, params| params["store"] == repo })
   end
 
   test "reads a store with stores above it as the ui's read keeps it, not by version" do
@@ -156,6 +156,6 @@ class WimListVersionTest < WimCountsBase
     plugin.changed!
     get "/admin/items"
 
-    assert_equal(2, lists.count { |_, params| params["repo"] == repo })
+    assert_equal(2, lists.count { |_, params| params["store"] == repo })
   end
 end

@@ -26,7 +26,7 @@ class WimSpaceBase < PluginTest
       ["wsm.space.show", { "space" => "lone" }] => none,
       ["dsm.store.show", { "space" => "anfs-dev" }] => fixture("store-show.json"),
       ["dsm.store.show", { "space" => "anfs-dev/orig" }] => fixture("store-show-orig.json"),
-      ["wim.item.list", { "repo" => repo }] => fixture("list.json")
+      ["wim.item.list", { "store" => repo }] => fixture("list.json")
     }
   end
 

@@ -5,7 +5,7 @@ module WimUi
   # wim; anfs-rp3dk: the open items, the Records section's part that is wim's): the docs store the
   # space reads (dsm store show --space: its own, or the nearest up the tree; anfs-hgiui, the
   # space's dsm.stores is not wsm's), whose items are read as the Items pages read them (wim list
-  # --repo <store>). Nil for a space with no docs store; a store dsm does not list says so. The
+  # --store <store>). Nil for a space with no docs store; a store dsm does not list says so. The
   # store itself, its register and the notices in force are dsm's plugin's section (Docs store).
   module Space
     # What the section shows: the space, its docs store ({repository, from}: own or the space it is

@@ -28,7 +28,7 @@ module DsmUi
 
     # dsm count's entry of each store it counted: {repo => entry}; none when the call failed
     def call(plugin, projects)
-      result = plugin.read("dsm.count", repo: projects.map(&:repo), limit: LIMIT.to_s)
+      result = plugin.read("dsm.count", store: projects.map(&:repo), limit: LIMIT.to_s)
       return {} unless result.ok? && result.rows.is_a?(Array)
 
       result.rows.reject { it.key?("error") }.to_h { [it["repo"], it] }

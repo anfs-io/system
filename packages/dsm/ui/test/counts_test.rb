@@ -44,8 +44,8 @@ class DsmCountsBase < PluginTest
       "dsm.store.list" => stores,
       "wsm.repo.list" => repos,
       "wsm.space.list" => [],
-      ["dsm.notice.list", { "repo" => repo }] => [],
-      ["dsm.notice.list", { "repo" => other }] => []
+      ["dsm.notice.list", { "store" => repo }] => [],
+      ["dsm.notice.list", { "store" => other }] => []
     }
   end
 
@@ -78,7 +78,7 @@ class DsmCountsTest < DsmCountsBase
     get "/admin/questions"
 
     assert_predicate(last_response, :ok?)
-    assert_includes(reads, ["dsm.count", { "repo" => [repo, other], "limit" => DsmUi::Counts::LIMIT.to_s }])
+    assert_includes(reads, ["dsm.count", { "store" => [repo, other], "limit" => DsmUi::Counts::LIMIT.to_s }])
     assert_equal(1, reads.count { |method, _| method == "dsm.count" })
     # two open questions in each store
     assert_match(%r{href="/admin/questions"[^>]*>.*?Questions.*?aria-label="4 waiting on you">4</span>}m, body)
@@ -97,7 +97,7 @@ class DsmCountsTest < DsmCountsBase
   test "reads every store's register for Admin's page" do
     get "/admin/register"
 
-    assert_equal([["dsm.notice.list", { "repo" => repo }], ["dsm.notice.list", { "repo" => other }]],
+    assert_equal([["dsm.notice.list", { "store" => repo }], ["dsm.notice.list", { "store" => other }]],
                  asked("dsm.notice.list"))
   end
 

@@ -7,7 +7,7 @@
 # person are wim count's (wim's plugin's).
 module CountsSupport
   # The key a read of dsm count has in a test's fixtures: the stores asked, three rows each
-  def counts_key(*repos) = ["dsm.count", { "repo" => repos, "limit" => DsmUi::Counts::LIMIT.to_s }]
+  def counts_key(*repos) = ["dsm.count", { "store" => repos, "limit" => DsmUi::Counts::LIMIT.to_s }]
 
   def counts_for(repo, questions: [], notices: [], version: "v1")
     open = questions.select { it["state"] == "open" }

@@ -23,7 +23,7 @@ module WimUi
     # the JSON's keys (the SDK's typed rows, ListResult, to_h), as dsm's plugin's panel on a
     # notice's page takes its responses. By name: the SDK's typed dsm.question comes with its
     # schema made again (anfs-ts6zw)
-    def call(id, repo) = ->(anfs) { anfs.call("dsm.question.list", { id:, repo: }) }
+    def call(id, repo) = ->(anfs) { anfs.call("dsm.question.list", { id:, store: repo }) }
 
     def hashes(result)
       return result unless result&.ok? && result.rows.is_a?(Array)
@@ -51,7 +51,7 @@ module WimUi
     def answer(anfs, params)
       return unless valid?(params) && (said = said(params))
 
-      anfs.dsm.record.answer(id: params["subject"], question: params["q"], repo: params["repo"],
+      anfs.dsm.record.answer(id: params["subject"], question: params["q"], store: params["repo"],
                              note: note(params), **said)
     end
 

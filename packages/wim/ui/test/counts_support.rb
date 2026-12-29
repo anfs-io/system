@@ -6,7 +6,7 @@
 # its list is kept by (lib/lists.rb), is dsm count's (with no rows: packages/dsm/tests/counts.bats).
 module CountsSupport
   # The key a read of wim count has in a test's fixtures: the stores asked, three rows each
-  def counts_key(*repos) = ["wim.count", { "repo" => repos, "limit" => WimUi::Counts::LIMIT.to_s }]
+  def counts_key(*repos) = ["wim.count", { "store" => repos, "limit" => WimUi::Counts::LIMIT.to_s }]
 
   def counts_for(repo, list:)
     waiting = list.select { it["needs"] == "person" && !%w[done dropped].include?(it["state"]) }
@@ -21,7 +21,7 @@ module CountsSupport
   end
 
   # The key of dsm count's read of a store's version, and its answer
-  def version_key(repo) = ["dsm.count", { "repo" => [repo], "limit" => "0" }]
+  def version_key(repo) = ["dsm.count", { "store" => [repo], "limit" => "0" }]
 
   def version_for(repo, version = "v1")
     [{ "repo" => repo, "store" => "anfs", "version" => version, "indexed_at" => "2026-12-22T04:00:00Z",

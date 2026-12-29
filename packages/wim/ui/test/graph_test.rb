@@ -48,20 +48,20 @@ class WimGraphBase < PluginTest
       "dsm.store.list" => fixture("store-list.json"),
       "wsm.repo.list" => fixture("wsm-repo-list.json"),
       "wsm.space.list" => [],
-      ["wim.item.list", { "repo" => repo }] => list,
-      ["wim.item.show", { "ref" => "anfs-0pj3", "repo" => repo }] => item,
-      ["dsm.question.list", { "id" => "anfs-0pj3", "repo" => repo }] => [],
-      ["wim.graph.show", { "id_arg" => "anfs-0pj3", "repo" => repo }] => fixture("graph-anfs-0pj3.json"),
-      ["wim.item.show", { "ref" => "anfs-skck", "repo" => repo }] => fixture("show-anfs-skck.json"),
-      ["wim.graph.show", { "id_arg" => "anfs-skck", "repo" => repo }] => [fixture("graph-anfs-0pj3.json").first.merge(
+      ["wim.item.list", { "store" => repo }] => list,
+      ["wim.item.show", { "ref" => "anfs-0pj3", "store" => repo }] => item,
+      ["dsm.question.list", { "id" => "anfs-0pj3", "store" => repo }] => [],
+      ["wim.graph.show", { "id_arg" => "anfs-0pj3", "store" => repo }] => fixture("graph-anfs-0pj3.json"),
+      ["wim.item.show", { "ref" => "anfs-skck", "store" => repo }] => fixture("show-anfs-skck.json"),
+      ["wim.graph.show", { "id_arg" => "anfs-skck", "store" => repo }] => [fixture("graph-anfs-0pj3.json").first.merge(
         "id" => "anfs-skck", "root" => true, "unblocks_count" => 0
       )],
       ["wim.item.show",
-       { "ref" => "secrets", "repo" => repo }] => { "id" => "secrets", "kind" => "unit", "state" => "active",
+       { "ref" => "secrets", "store" => repo }] => { "id" => "secrets", "kind" => "unit", "state" => "active",
                                                     "fields" => {}, "body" => "# secrets\n", "documents" => [] },
-      ["wim.feature.list", { "unit_arg" => "secrets", "repo" => repo }] => [],
-      ["dsm.store.show", { "repo" => repo }] => fixture("store-show.json"),
-      ["wim.graph.show", { "unit_id" => "secrets", "repo" => repo }] => fixture("graph-unit-secrets.json"),
+      ["wim.feature.list", { "unit_arg" => "secrets", "store" => repo }] => [],
+      ["dsm.store.show", { "store" => repo }] => fixture("store-show.json"),
+      ["wim.graph.show", { "unit_id" => "secrets", "store" => repo }] => fixture("graph-unit-secrets.json"),
       ["agm.message.list", { "to" => "person" }] => []
     }
   end
@@ -169,7 +169,7 @@ class WimGraphItemTest < WimGraphBase
     get "/admin/items/anfs-skck"
     refute_has(body, "items-graph")
 
-    fixtures.delete(["wim.graph.show", { "id_arg" => "anfs-0pj3", "repo" => repo }])
+    fixtures.delete(["wim.graph.show", { "id_arg" => "anfs-0pj3", "store" => repo }])
     get "/admin/items/anfs-0pj3"
     assert_predicate(last_response, :ok?)
     refute_has(body, "items-graph")

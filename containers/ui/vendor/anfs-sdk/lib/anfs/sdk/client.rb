@@ -116,7 +116,7 @@ module Anfs
       # The same transport, another timeout (seconds; nil: none)
       def with(timeout:) = dup.tap { it.reset(timeout) }
 
-      # The Request a typed call makes, not sent (Anfs::SDK.request): request { it.wim.item.list(repo:) },
+      # The Request a typed call makes, not sent (Anfs::SDK.request): request { it.wim.item.list(store:) },
       # or request("tool.group.verb", key: value); #call sends it
       def request(method = nil, params = {}, &) = SDK.request(method, params, &)
 

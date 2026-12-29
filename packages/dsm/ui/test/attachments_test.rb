@@ -30,9 +30,9 @@ class DsmAttachmentsTest < PluginTest
       "dsm.store.list" => fixture("store-list.json"),
       "wsm.repo.list" => fixture("wsm-repo-list.json"),
       "wsm.space.list" => [],
-      ["dsm.attachment.show", { "path" => DOT, "repo" => repo }] => fixture("attachment-dot.json"),
-      ["dsm.attachment.show", { "path" => SVG, "repo" => repo }] => svg,
-      ["dsm.record.show", { "ref" => RESEARCH, "repo" => repo }] => fixture("show-research.json")
+      ["dsm.attachment.show", { "path" => DOT, "store" => repo }] => fixture("attachment-dot.json"),
+      ["dsm.attachment.show", { "path" => SVG, "store" => repo }] => svg,
+      ["dsm.record.show", { "ref" => RESEARCH, "store" => repo }] => fixture("show-research.json")
     }
   end
 
@@ -52,7 +52,7 @@ class DsmAttachmentsTest < PluginTest
     get "/admin/docs/#{DOT}"
 
     assert_predicate(last_response, :ok?)
-    assert_has(reads, ["dsm.attachment.show", { "path" => DOT, "repo" => repo }])
+    assert_has(reads, ["dsm.attachment.show", { "path" => DOT, "store" => repo }])
     assert_equal("image/png", last_response.content_type)
     assert_equal(dot, last_response.body.b)
     assert_equal("nosniff", last_response.headers["x-content-type-options"])
@@ -83,7 +83,7 @@ class DsmAttachmentsTest < PluginTest
     get "/admin/docs/items/acme-k3q7-build-the-one.research/nope.png"
     assert_equal(404, last_response.status)
     assert_has(reads, ["dsm.attachment.show", { "path" => "items/acme-k3q7-build-the-one.research/nope.png",
-                                                "repo" => repo }])
+                                                "store" => repo }])
 
     reads.clear
     get "/admin/docs/items/acme-k3q7-build-the-one.research/notes.txt"

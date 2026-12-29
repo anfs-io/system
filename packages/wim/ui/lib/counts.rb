@@ -27,7 +27,7 @@ module WimUi
     end
 
     # wim count's entry of each store it counted: {repo => entry}; none when the call failed
-    def call(plugin, projects) = entries(plugin.read("wim.count", repo: projects.map(&:repo), limit: LIMIT.to_s))
+    def call(plugin, projects) = entries(plugin.read("wim.count", store: projects.map(&:repo), limit: LIMIT.to_s))
 
     def entries(result)
       return {} unless result.ok? && result.rows.is_a?(Array)
@@ -60,7 +60,7 @@ module WimUi
     # The version of a project's store (what its records may have changed with: dsm count's, its
     # index's), nil when not counted
     def version(plugin, project)
-      entries(plugin.read("dsm.count", repo: [project.repo], limit: "0"))[project.repo]&.dig("version")
+      entries(plugin.read("dsm.count", store: [project.repo], limit: "0"))[project.repo]&.dig("version")
     end
 
     ORDER = {

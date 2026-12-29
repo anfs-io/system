@@ -16,7 +16,7 @@ module DsmUi
   # A unit's id (units/<unit>.md): matcher :unit
   UNIT_PATTERN = "[A-Za-z0-9_][A-Za-z0-9_.-]*"
   ITEM_FILE = %r{\Aitems/(#{ID_PATTERN})-[^./]+\.md\z}
-  # A wsm repository id: <space>/<path>, as dsm --repo takes it (a write's, which the route names)
+  # A wsm repository id: <space>/<path>, as dsm --store takes it (a write's, which the route names)
   REPO = %r{\A[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)+\z}
   # A docs store (dsm store list): name its label (its prefix), space the space it is the docs of
   # (none: a store no space names), the label people pick it by (its prefix: its records' ids
@@ -29,7 +29,7 @@ module DsmUi
   module_function
 
   # The docs stores the ui can address: each store dsm found (a space's repository of role docs,
-  # anfs-49apq), whose source is one of wsm's repositories (dsm --repo takes the repository's
+  # anfs-49apq), whose source is one of wsm's repositories (dsm --store takes the repository's
   # id): its source_id when that is one, else matched by directory. Nil when a read failed: the
   # error is the result's.
   # org: an organisation's name, for its own stores only (its pages: /<org>/docs; a store's
