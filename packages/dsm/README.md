@@ -144,9 +144,13 @@ a space is installed or its store cloned after it was made.
 passes it through (and asks the list's filters once per distinct value). `dsm show <ref>` answers
 from it too: the record's own file, the documents the index says name it and its commits, never the
 whole store, so a show takes the same time at 1k items as at 20k (anfs-9v6kv). What
-`blocked_by_ids` derives (blocks, blocked, depth, unblocks, the graph) and an item's progress are wim's, worked
-out from what `dsm record list` gives it, git's commits and branches among it (wim's README, The
-cache). `dsm validate` reads the references the files make and (from `<store id>.renames` beside
+`blocked_by_ids` derives (blocks, blocked, depth, unblocks, the graph) and an item's progress are wim's: its
+SQL views over this index (wim's README, The views), which `dsm record list --sql <file|->` runs
+for it, the index made current first, in SQLite's safe mode and read-only (no write, no file, no
+`ATTACH`, no dot command; its own TEMP tables are its), store by store with `--up`, printed as
+its statements print (a row's columns separated by US, a value's control characters as they
+are). Its SQL reads `temp.dsm_params(key, value)`: `source` (the store's directory, with its `/`),
+`store` (its name) and `url` (its ui links' base; empty without `ANFS_DSM_UI_URL`). `dsm validate` reads the references the files make and (from `<store id>.renames` beside
 it, read on from the last validate's commit) the renames in git's history from there.
 
 `bench/profile` (dev tooling, not installed) times the reads the same way after every change:

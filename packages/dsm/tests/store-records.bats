@@ -44,6 +44,44 @@ setup() {
   [ "$(jf "$output" '.[0] | "\(.fields | keys | join(",")) \(.body | split("\n")[0])"')" = "state # One" ]
 }
 
+@test "record list --sql: a tool's SQL over the index, current first, read-only and safe; its params; US-separated" {
+  printf '%s\n' "SELECT id, front_matter ->> '\$.state' FROM records WHERE type = 'items' ORDER BY path;" > "$BATS_TEST_TMPDIR/q.sql"
+  run dsm record list --sql "$BATS_TEST_TMPDIR/q.sql"
+  [ "$status" -eq 0 ]
+  [ "$output" = "acme-k3q7"$'\x1f'"ready"$'\n'"acme-x9z2"$'\x1f'"done" ]
+  # stdin; the store's params; a value's control characters as they are
+  run dsm record list --sql - <<< "SELECT key, value FROM dsm_params ORDER BY key; SELECT 'a' || char(30) || 'b';"
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "source"$'\x1f'"$HOME/docs/" ]
+  [ "${lines[1]}" = "store"$'\x1f'"acme" ]
+  [ "${lines[2]}" = "url"$'\x1f' ]
+  [ "${lines[3]}" = "a"$'\x1e'"b" ]
+  # the index current first: a record added since is there
+  rec acme-p5w1-three "id: acme-p5w1\ntitle: Three\nkind: task\nstate: draft\n"
+  git add -A && git commit -qm three
+  run dsm record list --sql - <<< "SELECT count(*) FROM records WHERE type = 'items';"
+  [ "$output" = 3 ]
+  # read-only, safe: no write to the index, no file read, no ATTACH, no dot command outside
+  run dsm record list --sql - <<< "DELETE FROM records;"
+  [ "$status" -eq 1 ]
+  run dsm record list --sql - <<< "SELECT count(*) FROM records WHERE type = 'items';"
+  [ "$output" = 3 ]
+  run dsm record list --sql - <<< "SELECT readfile('/etc/hosts');"
+  [ "$status" -eq 1 ]
+  run dsm record list --sql - <<< ".shell echo leaked > $BATS_TEST_TMPDIR/leak"
+  [ "$status" -eq 1 ]
+  [ ! -e "$BATS_TEST_TMPDIR/leak" ]
+  run dsm record list --sql - <<< "ATTACH '$BATS_TEST_TMPDIR/x.db' AS x;"
+  [ "$status" -eq 1 ]
+  # temp tables are the SQL's own
+  run dsm record list --sql - <<< "CREATE TEMP TABLE t(a); INSERT INTO t VALUES (7); SELECT a FROM t;"
+  [ "$output" = 7 ]
+  run dsm record list --sql - --type items <<< "SELECT 1;"
+  [ "$status" -eq 64 ]
+  run dsm record list --sql "$BATS_TEST_TMPDIR/none.sql"
+  [ "$status" -eq 64 ]
+}
+
 @test "record list --at: as a commit held them; --keys git: the commits and branches naming each" {
   git -C "$HOME/docs" commit -q --allow-empty -m "work" -m "Dsm-Item: acme-k3q7"
   run dsm record list --at HEAD~1 --type items --json

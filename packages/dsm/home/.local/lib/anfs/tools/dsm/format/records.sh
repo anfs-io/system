@@ -698,6 +698,7 @@ _rec_cmd_list() {
     [[ ${#chain[@]} -gt 0 ]] || chain=("")
   fi
   _index_lib
+  if [[ -n "${CLI_OPT[sql]:-}" ]]; then _rec_list_tool_sql "${chain[@]}"; return; fi
   _rec_list_sql
   local k j rows="" one json=false
   if anfs_json_on && [[ -z "${_ANFS_TABLE:-}" || "$_ANFS_TABLE" == json ]] && [[ -z "${CLI_SORT:-}${CLI_COLUMNS:-}${CLI_LIMIT:-}${CLI_OFFSET:-}${CLI_AFTER:-}" ]] &&
@@ -731,6 +732,47 @@ _rec_cmd_list() {
   fi
   _ANFS_LIST_ORDER=path
   printf '%s' "$rows" | anfs_table
+}
+
+# --sql <file>: a tool's SQL over the index of each store of <chain...> (FMT_PI indexes; the
+# first is FMT_SRC's), its index current first, run read-only in SQLite's safe mode (no file read
+# or written, no ATTACH, no dot command that reaches outside), after temp.dsm_params: source (the
+# store's directory, with its /), store (its name), url (its records' ui link base, or none). Its
+# output is printed as it is, store after store, a row's columns US-separated (NULL empty): the
+# tool's rows or JSON (wim's views: its rules)
+_rec_list_tool_sql() {
+  local f="${CLI_OPT[sql]}" sql k j src store url
+  [[ -z "${CLI_OPT[at]:-}${CLI_OPT[where]:-}${CLI_OPT[keys]:-}${CLI_SORT:-}${CLI_COLUMNS:-}" ]] && ! anfs_list_filtering && ! anfs_list_paging ||
+    cli_usage_err "--sql: the tool's SQL says what it reads and prints (not with --at, --where, --keys or a list flag)"
+  if [[ "$f" == - ]]; then sql=$(cat)
+  else
+    [[ -f "$f" && -r "$f" ]] || cli_usage_err "--sql $f: no such file"
+    sql=$(< "$f")
+  fi
+  [[ -n "${sql//[[:space:]]/}" ]] || cli_usage_err "--sql: the SQL is empty"
+  # a value's control characters as they are: SQLite 3.50's shell writes them as ^X unless told
+  local -a esc=()
+  local v
+  v=$(sqlite3 -version 2>/dev/null) || v=""
+  v="${v%% *}"
+  [[ ! "$v" =~ ^3\.([0-9]+) ]] || (( BASH_REMATCH[1] < 50 )) || esc=(-escape off)
+  for k in "${!chain[@]}"; do
+    j="${chain[$k]}"
+    if (( k > 0 )); then FMT_SRC="${P_SCANON[$j]}" FMT_PI="$j"; fi
+    _idx_usable || { (( k > 0 )) && continue; anfs_fail 1 "$(anfs_display "$FMT_SRC") is not the top of a git work tree: it has no index"; }
+    _idx_refresh || { (( k > 0 )) && continue; _idx_ready; }
+    _idx_q "$FMT_SRC/"; src="$REPLY"
+    store=""
+    [[ -z "${FMT_PI:-}" ]] || store="${P_NAME[$FMT_PI]}"
+    _idx_q "$store"; store="$REPLY"
+    url=NULL
+    if [[ -n "${ANFS_DSM_UI_URL:-}" ]]; then _fmt_ui_base "${FMT_PI:-}"; _idx_q "$REPLY"; url="$REPLY"; fi
+    printf "CREATE TEMP TABLE dsm_params(key TEXT PRIMARY KEY, value TEXT);
+INSERT INTO dsm_params VALUES ('source', %s), ('store', %s), ('url', %s);
+%s\n" "$src" "$store" "$url" "$sql" |
+      sqlite3 -batch -bail -safe -readonly -noheader -list -separator "$US" -nullvalue '' "${esc[@]}" -cmd '.timeout 10000' "$IDX_DB" ||
+      anfs_fail 1 "--sql: the SQL failed on the index of $(anfs_display "$FMT_SRC")"
+  done
 }
 
 # The list's SQL pieces from its options: REC_SQL_WHERE, REC_SQL_FIELDS (the fields expression),

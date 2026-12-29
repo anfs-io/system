@@ -254,6 +254,7 @@ fields' ids), commit and blob (what it was read from), file (its path in
 the store). --up: the stores
 above too, nearest first; --at: as the store's commit rev held them." \
   --arg "[dir]" \
+  --opt "--sql file: A tool's SQL over the index, read-only (- stdin; README, The index)" \
   --opt "--where key=values...: Only those whose KEY is one of the values (KEY=: none); once per key" \
   --opt "--keys keys: Only these front matter keys in fields; body, git, text, files: those too" \
   --opt "--up: The stores above it too, to the top (each row's store)" \
