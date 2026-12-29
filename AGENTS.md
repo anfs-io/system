@@ -1656,8 +1656,8 @@ revoke. The plan is anfs/docs anfs-u8krt.
   the source and push; the other host pulls. The invitation's code is a one-time nonce whose
   hash only is recorded; the bus key's private half stays on the host
   (`~/.local/state/anfs/tools/dvm/bus.nk`, 0600).
-- **The tailnet is an adapter's**: `~/.local/lib/dvm.d/<package>/tailnet` (`facts`, `approve
-  <node>`, `remove <node>`; 69 unavailable), found by dvm (`anfs_lib_ext dvm`: the package root's too), `ANFS_DVM_TAILNET` overriding; dvm names no
+- **The tailnet is an adapter's**: `~/.local/lib/dvm.d/<package>/tailnet` (`facts`, `remove
+  <node>`; 69 unavailable; a node's approval is the tailnet's deployment's), found by dvm (`anfs_lib_ext dvm`: the package root's too), `ANFS_DVM_TAILNET` overriding; dvm names no
   provider (`dvm help tailnet`).
 - **The bus is anfs/nats's**: it renders from `dvm __bus` (plumbing: this host's key and seed
   path, the leaves of its active joins, the hubs it joined), each leaf its own NATS account

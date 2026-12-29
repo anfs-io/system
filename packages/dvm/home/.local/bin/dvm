@@ -14,8 +14,8 @@
 # is anfs/nats's: the hub's NATS gets the device's key in an account of its own, given the join's
 # spaces' recorder consumers only, the device's NATS a remote to the hub signed with its key; dvm __bus is
 # what anfs/nats reads for it, and ANFS_DVM_BUS_RELOAD what applies it. The tailnet's steps (the
-# node's facts, approval, removal) go through a provider's adapter, ~/.local/lib/dvm.d/*/tailnet (dvm help
-# tailnet); dvm names no provider.
+# node's facts, its removal) go through a provider's adapter, ~/.local/lib/dvm.d/*/tailnet (dvm help
+# tailnet); dvm names no provider. A node's approval is the tailnet's deployment's, not dvm's.
 #
 # Built on core's libraries (core's AGENTS.md: "Resources: the standard", "The Command Line",
 # "Lists and --json", "Detail views and --json", "Records", "Events"); the dvm skill says how
@@ -116,9 +116,10 @@ cli_cmd "device approve" "Approve a joined leaf (on the hub)
 
 Check the record (its bus key, its owner, its spaces) and show its
 posture (which gates nothing yet), set the join active, commit and push,
-approve its node on the tailnet (dvm help tailnet) and apply the bus
-(ANFS_DVM_BUS_RELOAD: this host's NATS takes the leaf's key in an
-account of its own, given the join's spaces only). Each step is an event." --arg "device" \
+and apply the bus (ANFS_DVM_BUS_RELOAD: this host's NATS takes the leaf's
+key in an account of its own, given the join's spaces only). Each step is
+an event. Its node's approval on the tailnet is the tailnet's
+deployment's (its anfs/tailnet blueprint), never dvm's." --arg "device" \
   --opt "--hub NAME: The join's hub, when it is not this host (the record only)" \
   --opt "--no-push: Commit, do not push" \
   --opt "--no-reload: Do not apply the bus (anfs bus reload nats later)" \
@@ -167,12 +168,12 @@ is taken, and join records no node.
   <cmd> facts             this device's node, as one JSON object on stdout:
                           {"node": "<stable node id>", "name": "...", "os": "..."}
                           (exit 0; anything else: no node is recorded)
-  <cmd> approve <node>    authorize the node on the tailnet (exit 0 done)
   <cmd> remove <node>     delete the node from the tailnet (exit 0 done)
 
 Exit 69 means the adapter cannot reach the tailnet (no credential, no
 CLI): dvm warns and goes on; the record is still written. It never prints
-a credential.
+a credential. A node's approval is no step of dvm's: the tailnet's
+deployment authorizes it (its anfs/tailnet blueprint).
 TOPIC
 }
 
@@ -722,15 +723,9 @@ cmd_approve() {
     anfs_next "on $hub: anfs bus reload nats, once it has the source's latest"
     return 0
   fi
+  # its node's approval on the tailnet is the tailnet's deployment's, where the tailnet asks for one
   node="${D_TS[$id]:-}"
-  if [[ -n "$node" ]]; then
-    rc=0; _tailnet approve "$node" >&2 || rc=$?
-    case "$rc" in
-      0) _event node.approved "$id" node="$node"; anfs_item "${D_NAME[$id]}" approved "its node on the tailnet ($node)" ;;
-      2) ;;
-      *) anfs_warn "the tailnet adapter did not approve $node (exit $rc): approve it in the tailnet's console" ;;
-    esac
-  fi
+  [[ -z "$node" ]] || anfs_note "${D_NAME[$id]}'s node on the tailnet ($node) is authorized by the tailnet's deployment (anfs/tailnet), where the tailnet approves devices"
   _bus_apply "$id"
   anfs_next "on ${D_NAME[$id]}: anfs source pull ${D_SRC[$id]}, then anfs bus reload nats (its link moves to its key)"
 }

@@ -152,7 +152,7 @@ invite_and_join() {
   [ "$(yq -r '.os + " " + (.posture.disk_encrypted | tostring) + " " + .posture.os_version' "$f")" = "linux true debian 13" ]
 }
 
-@test "approve on the hub: the join active, the node approved on the tailnet, the bus applied, events; revoke: revoked, applied, the node removed" {
+@test "approve on the hub: the join active, the node left to the tailnet's deployment, the bus applied, events; revoke: revoked, applied, the node removed" {
   invite_and_join
   key=$(rec acme third '.identities.bus')
   host mini
@@ -160,7 +160,9 @@ invite_and_join() {
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   [ "$(rec acme third '.joins[0].state')" = active ]
   [ "$(git -C "$T/remotes/acme.git" log -1 --format=%s)" = "dvm: approve third's join to mini for acme/ops" ]
-  grep -qx 'mini approve nthirdCNTRL' "$T/log/tailnet.log"
+  # a node's approval is the tailnet's deployment's (anfs-zob9x Q6 a), never the adapter's
+  ! grep -q approve "$T/log/tailnet.log"
+  [[ "$output" == *"(nthirdCNTRL) is authorized by the tailnet's deployment (anfs/tailnet)"* ]]
   grep -qx mini "$T/log/reload.log"
   # what anfs/nats renders from: third, its key, acme/ops's id
   run dvm __bus
@@ -180,7 +182,8 @@ invite_and_join() {
   [ "$(cat "$HOME"/.local/state/anfs/events/machine/*.jsonl | yq -p json -r 'select(.type == "io.anfs.device.joined") | .subject')" = acme/third ]
   host mini
   types=$(cat "$HOME"/.local/state/anfs/events/machine/*.jsonl | yq -p json -r '.type' | tr '\n' ' ')
-  [[ "$types" == *io.anfs.device.invited*io.anfs.device.approved*io.anfs.device.node.approved*io.anfs.device.bus.applied* ]]
+  [[ "$types" == *io.anfs.device.invited*io.anfs.device.approved*io.anfs.device.bus.applied* ]]
+  [[ "$types" != *io.anfs.device.node.approved* ]]
   # revoke: the join revoked, the bus applied again, no join of third active: its node goes
   run dvm revoke third
   [ "$status" -eq 0 ] || { echo "$output"; false; }
@@ -328,14 +331,24 @@ invite_and_join() {
   mkdir -p "$HOME/.local/lib/dvm.d/prov" "$ANFS_PACKAGE_ROOT/.local/lib/dvm.d/other"
   cp "$T/hosts/third/.local/share/anfs/extensions/.local/lib/dvm.d/prov/tailnet" "$HOME/.local/lib/dvm.d/prov/tailnet"
   cp "$HOME/.local/lib/dvm.d/prov/tailnet" "$ANFS_PACKAGE_ROOT/.local/lib/dvm.d/other/tailnet"
+  # approve takes no tailnet step (the deployment's): no adapter asked, none warned of
   ANFS_DVM_TAILNET= run dvm approve third
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"tailnet adapters"* ]]
+  [ "$(grep -c found "$T/log/tailnet.log")" = 1 ]
+  # two: a warning, none taken (revoke's removal)
+  ANFS_DVM_TAILNET= run dvm revoke third
   [ "$status" -eq 0 ]
   [[ "$output" == *"two tailnet adapters"* ]]
   [ "$(grep -c found "$T/log/tailnet.log")" = 1 ]
-  # off: none, silently
-  ANFS_DVM_TAILNET=off run dvm revoke third
-  [ "$status" -eq 0 ]
-  [[ "$output" != *"tailnet adapters"* ]]
+  # off: none, silently (a join records no node)
+  run dvm invite fourth --owner jdoe --spaces acme/ops
+  CODE=$(code_of "$output")
+  host fourth
+  ANFS_DVM_TAILNET=off run dvm join "$CODE"
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [[ "$output" != *"tailnet adapter"* ]]
+  [ "$(rec acme fourth '.identities.tailscale // ""')" = "" ]
   [ "$(grep -c found "$T/log/tailnet.log")" = 1 ]
 }
 

@@ -72,10 +72,12 @@ and reached by `<org>/<name>`.
    nats CLI), writes the public half and the facts, sets `joined`, drops the hash, commits and
    pushes.
 3. **approve** (on the hub): pulls, checks the record (the key, the owner, the spaces' ids),
-   shows the posture, sets `active`, commits and pushes, approves the node on the tailnet, and
+   shows the posture, sets `active`, commits and pushes, and
    applies the bus (`ANFS_DVM_BUS_RELOAD`, `anfs bus reload nats`: the leaf's account added; the
    hub's NATS restarts). The
-   leaf then pulls and runs `anfs bus reload nats`: its remote moves to its key.
+   leaf then pulls and runs `anfs bus reload nats`: its remote moves to its key. Its node's
+   approval on the tailnet is no step of dvm's: the tailnet's deployment authorizes it (its
+   `anfs/tailnet` blueprint's `authorized_devices`), where the tailnet approves devices (anfs-zob9x Q6 a).
 4. **revoke** (on the hub): sets `revoked`, commits and pushes, applies the bus (its account gone; the hub's
    NATS restarts, so its leaf connection goes), and removes the node from the tailnet when no join of the host is active
    any more in any record here (`--keep-node` keeps it). `--all` revokes every join of the
@@ -97,7 +99,7 @@ a hub stages each leaf's stream and takes only its spaces from it.
 
 dvm names no provider. A provider's package puts an executable at
 `~/.local/lib/dvm.d/<package>/tailnet` (`links:` in its package.yml), which dvm finds; `dvm help
-tailnet` is the contract: `facts` (this host's node as JSON), `approve <node>`, `remove
+tailnet` is the contract: `facts` (this host's node as JSON) and `remove
 <node>`; 69 when it cannot reach the tailnet (dvm warns and goes on; the record is written).
 `ANFS_DVM_TAILNET` overrides it; `off` takes none.
 
@@ -131,7 +133,7 @@ a join past invited, a key dvm does not read. An ok row for each record with not
 
 dvm never writes a private key, a password or a token into a record or a commit, never prints
 the bus seed, never runs the tailnet's own up/set/serve (the adapter only reads facts and calls
-the tailnet's API to approve or remove), and never restarts a service itself: applying the bus
+the tailnet's API to remove a node), and never restarts a service itself: applying the bus
 is `ANFS_DVM_BUS_RELOAD`'s.
 
 ## Not built yet
