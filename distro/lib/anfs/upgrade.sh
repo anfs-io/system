@@ -110,8 +110,8 @@ declare -gA _ANFS_UPGRADE_TIMER=(
   [label]=io.anfs.updates [unit]=anfs-updates.service [by]=anfs/updates [every]=$_ANFS_UPGRADE_TICK
   [desc]="anfs's updates: checks per the host's update settings (machine.yml's updates:), runs an upgrade scheduled for its window"
 )
-_ANFS_UP_KEYS="check download install window notify"
-_ANFS_UP_BOOLS="download notify"
+_ANFS_UP_KEYS="check download install window notify development"
+_ANFS_UP_BOOLS="download notify development"
 _ANFS_UP_DEFAULTS=(check '"daily"' download false install '"ask"' window '"03:00"' notify false)
 # The updater (anfs/updater): its runner, the copy at the paths register's lib.updater, which anfs
 # migrate never moves (anfs-3zpg1). ANFS_UPDATER_BIN set: a test's stub
@@ -123,7 +123,7 @@ fi
 # What a run handed to the updater keeps between its steps (run.env)
 _ANFS_UP_STATE=(UP_RUN UP_BY UP_START UP_HOW UP_HAVE UP_AVAIL UP_BIN UP_FORMULAS UP_R_KIND
   UP_REF_MOVED UP_KEEP_CORE _UP_CORE_SRC UP_FAILED_STEP UP_ERR UP_ROLLED UP_KEPT UP_WAY UP_ROLLED_BACK
-  UP_S_BY UP_S_PUT)
+  UP_S_BY UP_S_PUT UP_TAG UP_HOLD)
 _ANFS_UP_WINDOW_RE='^([01][0-9]|2[0-3]):([0-5][0-9])(-([01][0-9]|2[0-3]):([0-5][0-9]))?$'
 
 anfs_upgrade_cli() {
@@ -155,7 +155,7 @@ The host's update settings, machine.yml's updates: merged over core's
 defaults, each value with the layer it comes from; then the last check,
 the upgrade scheduled (and how often a busy host put it off) and the
 last upgrade" \
-    --detail "host:Name check download? install window notify? layers{}:- checked scheduled put_off#:Put_off last last_at:- ready#"
+    --detail "host:Name check download? install window notify? development? ref:- leaves_main?:- layers{}:- checked scheduled put_off#:Put_off last last_at:- ready#"
   cli_cmd "updates update" "Set the host's update settings in machine.yml
 
 Each KEY=VALUE is checked first (none is written when one is not valid),
@@ -163,7 +163,10 @@ then written into machine.yml's updates:; KEY= takes it off, its default
 again. The keys: check (never, hourly, daily, weekly or a schedule),
 download (true or false), install (ask, or tonight: a new set is
 scheduled for the window, never installed at once), window (HH:MM, two
-hours, or HH:MM-HH:MM), notify (true or false). -n prints the rows and
+hours, or HH:MM-HH:MM), notify (true or false), development (true: the
+core source follows its default branch, main; false: it stays where it
+is until a release's tag is newer, then follows tags). Homebrew's anfs
+follows releases: development is not its to set. -n prints the rows and
 changes nothing" \
     --arg "assignment...: KEY=VALUE, or KEY= for the default" \
     --opt "-n --dry-run: The rows: each key, its value now and the new one; change nothing" \
@@ -204,14 +207,16 @@ anfs_updates_read() {
     v="${_ANFS_UP_DEFAULTS[i+1]}"; v="${v#\"}"; dflt[${_ANFS_UP_DEFAULTS[i]}]="${v%\"}"
   done
   for k in $_ANFS_UP_KEYS; do
-    v="${dflt[$k]}" UP_SET_FROM[$k]=default
+    v="${dflt[$k]:-}" UP_SET_FROM[$k]=default
+    # development: no core default; unset, it is what the core source follows (_anfs_up_dev)
+    if [[ "$k" == development ]] && ! anfs_layers_get ".updates.$k"; then UP_SET[$k]="" UP_SET_FROM[$k]=""; continue; fi
     if anfs_layers_get ".updates.$k"; then
       UP_SET_FROM[$k]="${_ANFS_LAYERS_FROM:-default}"
       v="$REPLY"
       [[ "$v" != \"*\" ]] || { v="${v#\"}"; v="${v%\"}"; }
     fi
     if ! _anfs_up_valid "$k" "$v"; then
-      UP_SET_BAD[$k]="updates.$k: $v is not $REPLY; the default ($(_anfs_up_said "${dflt[$k]}")) is used"
+      UP_SET_BAD[$k]="updates.$k: $v is not $REPLY; the default ($(_anfs_up_said "${dflt[$k]:-what the core source follows}")) is used"
       _anfs_up_warn_once "$k" "$(anfs_display "$_ANFS_MACHINE_FILE") ${UP_SET_BAD[$k]}"
       v="${dflt[$k]}" UP_SET_FROM[$k]=default
     fi
@@ -246,7 +251,7 @@ _anfs_up_valid() {
     check)
       REPLY="never, hourly, daily, weekly or a schedule ($ANFS_SCHEDULE_HELP)"
       [[ "$v" =~ ^(never|hourly|daily|weekly)$ ]] || { [[ -n "$v" ]] && anfs_schedule_valid "$v"; } ;;
-    download|notify) REPLY="true or false"; [[ "$v" == true || "$v" == false ]] ;;
+    download|notify|development) REPLY="true or false"; [[ "$v" == true || "$v" == false ]] ;;
     install) REPLY="ask or tonight"; [[ "$v" == ask || "$v" == tonight ]] ;;
     window) REPLY="HH:MM or HH:MM-HH:MM"; [[ "$v" =~ $_ANFS_UP_WINDOW_RE ]] ;;
     *) REPLY="a key of updates: ($(_anfs_up_keys_said))"; return 1 ;;
@@ -274,13 +279,20 @@ cmd_updates_show() {
   _anfs_up_host
   anfs_field host "$REPLY"
   for k in $_ANFS_UP_KEYS; do
+    [[ "$k" != development ]] || continue
     v="${UP_SET[$k]}"
     _anfs_up_layer_said "${UP_SET_FROM[$k]}"
     if [[ -n "${UP_SET_BAD[$k]:-}" ]]; then anfs_field "$k" "$v" "${UP_SET_BAD[$k]}"
     else anfs_field "$k" "$v" "$REPLY"
     fi
+    [[ "$k" != development ]] || continue
     anfs_field --label - "layers.$k" "${UP_SET_FROM[$k]}"
   done
+  _anfs_up_dev
+  anfs_field development "$UP_DEV" "$UP_DEV_SAID"
+  anfs_field ref "$UP_DEV_REF"
+  anfs_field leaves_main "$UP_DEV_LEAVES"
+  anfs_field --label - layers.development "$UP_DEV_FROM"
   if [[ -f "$UP_CHECKED" ]]; then _anfs_up_iso "$(cat "$UP_CHECKED")"; anfs_field checked "$REPLY"; fi
   if _anfs_up_scheduled; then
     _anfs_up_iso "$UP_S_AT"; at="$REPLY"
@@ -316,18 +328,33 @@ cmd_updates_update() {
   done
   _anfs_up_paths
   anfs_updates_read || true
-  local -a ds=()
+  _anfs_up_dev
+  local -a ds=() kk=() vv=()
+  local devref=""
   for i in "${!ks[@]}"; do
     k="${ks[$i]}" v="${vs[$i]}"
+    # Homebrew's anfs follows releases (its formula): development is not its to set
+    if [[ "$k" == development && "$UP_DEV_FROM" == brew ]]; then continue; fi
     _anfs_up_machine_value "$k"; old="$REPLY"
     undo+=("$k=$old")
-    if [[ -z "$v" ]]; then _anfs_up_default "$k"; ds+=("${UP_SET[$k]} → $REPLY (the default: machine.yml has it no more)")
+    if [[ "$k" == development ]]; then
+      ds+=("$UP_DEV → ${v:-what $UP_DEV_SRC follows}${v:+}")
+      # true: the core source follows its default branch from the next pull
+      [[ "$v" != true || -z "$UP_DEV_REF" || -z "$UP_DEV_SRC" ]] || devref="$UP_DEV_SRC"
+    elif [[ -z "$v" ]]; then _anfs_up_default "$k"; ds+=("${UP_SET[$k]} → $REPLY (the default: machine.yml has it no more)")
     else ds+=("${UP_SET[$k]} → $v")
     fi
+    kk+=("$k") vv+=("$v")
   done
-  anfs_item_width "${ks[@]}"
+  ks=("${kk[@]}") vs=("${vv[@]}")
+  anfs_item_width "${ks[@]}" ${devref:+"$devref"} development
+  if [[ "$UP_DEV_FROM" == brew && " ${kk[*]} " != *" development "* && "$*" == *development=* ]]; then
+    anfs_change development skip done "anfs is Homebrew's: its formula follows releases; nothing changed"
+  fi
+  (( ${#ks[@]} )) || { anfs_changes_end "Nothing to do"; return 0; }
   if anfs_dry_run; then
     for i in "${!ks[@]}"; do anfs_change "${ks[$i]}" update plan "${ds[$i]}"; done
+    [[ -z "$devref" ]] || anfs_change "$devref" update plan "ref $UP_DEV_REF → its default branch (the next anfs source pull checks it out)" kind=source
     anfs_changes_plan "Would set ${#ks[@]} of the host's update settings in $(anfs_display "$_ANFS_MACHINE_FILE")"
   fi
   [[ -f "$_ANFS_MACHINE_FILE" ]] || { mkdir -p -- "${_ANFS_MACHINE_FILE%/*}"; printf 'organizations: {}\n' > "$_ANFS_MACHINE_FILE"; }
@@ -341,7 +368,52 @@ cmd_updates_update() {
     else anfs_change "$k" update failed "could not write $(anfs_display "$_ANFS_MACHINE_FILE")"
     fi
   done
+  if [[ -n "$devref" ]]; then
+    if anfs_run "anfs source update" -- "$_ANFS_DISTRO_BIN/anfs" source update "$devref" ref= </dev/null; then
+      anfs_change "$devref" update done "ref $UP_DEV_REF → its default branch (the next anfs source pull checks it out)" kind=source
+    else
+      anfs_change "$devref" update failed "its ref is still $UP_DEV_REF: anfs source update $devref ref=" kind=source
+    fi
+  fi
   anfs_changes_end "Set ${#ks[@]} of the host's update settings in $(anfs_display "$_ANFS_MACHINE_FILE")" "anfs updates set ${undo[*]}"
+}
+
+# Whether the host runs the development branch: UP_DEV (true or false), UP_DEV_FROM (machine:
+# updates.development; ref: what the core source follows, the key unset; brew: Homebrew's anfs,
+# which follows releases), UP_DEV_SAID (the text's note), UP_DEV_SRC (the core source), UP_DEV_REF
+# (its ref: empty for its default branch), UP_DEV_LEAVES (true: off, still on main, so it leaves
+# main at the next release)
+_anfs_up_dev() {
+  _anfs_up_libs
+  [[ -n "${UP_HOW+x}" ]] || { ppm_anfs_how; UP_HOW="$_PPM_ANFS_HOW"; }
+  UP_DEV=false UP_DEV_FROM=ref UP_DEV_SAID="" UP_DEV_SRC="" UP_DEV_REF="" UP_DEV_LEAVES=false
+  if [[ "$UP_HOW" == brew ]]; then
+    UP_DEV_FROM=brew UP_DEV_SAID="anfs is Homebrew's: its formula follows releases"
+    return 0
+  fi
+  if [[ "$UP_HOW" == checkout ]]; then UP_DEV_SRC="$_PPM_ANFS_SOURCE"; else _ppm_anfs_core_source; UP_DEV_SRC="$REPLY"; fi
+  [[ -z "$UP_DEV_SRC" ]] || { gitsrc_ref "$UP_DEV_SRC"; UP_DEV_REF="$REPLY"; }
+  if [[ -n "${UP_SET[development]:-}" ]]; then
+    UP_DEV="${UP_SET[development]}" UP_DEV_FROM=machine UP_DEV_SAID=machine.yml
+  elif [[ "$UP_DEV_REF" != v[0-9]* ]]; then
+    UP_DEV=true
+  fi
+  if [[ "$UP_DEV" == false && "$UP_DEV_REF" != v[0-9]* && -n "$UP_DEV_SRC" ]]; then
+    UP_DEV_LEAVES=true UP_DEV_SAID+="${UP_DEV_SAID:+; }leaves ${UP_DEV_REF:-main} at the next release"
+  fi
+  [[ "$UP_DEV_FROM" != ref || -z "$UP_DEV_SRC" ]] || UP_DEV_SAID="$UP_DEV_SRC follows ${UP_DEV_REF:-its default branch}"
+}
+
+# The newest release's tag of the core checkout at <dir> (v<X.Y.Z>, no pre-release), into REPLY;
+# empty when none. Usage: _anfs_up_release_tag <dir>
+_anfs_up_release_tag() {
+  local t v best=""
+  while IFS= read -r t; do
+    v="${t#v}"
+    [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || continue
+    [[ -z "$best" || "$(anfs_version_cmp "$v" "$best")" == 1 ]] && best="$v"
+  done < <(git -C "$1" tag -l 'v[0-9]*' 2>/dev/null)
+  REPLY="${best:+v$best}"
 }
 
 # <key>'s default, into REPLY
@@ -497,8 +569,22 @@ _anfs_up_add() {
 # upstream after a fetch), and the release's notes
 _anfs_up_anfs() {
   local fetch="$1" up out notes="" rev="" dir="" detail n
+  UP_TAG="" UP_HOLD=""
   [[ -n "$UP_HOW" ]] || return 0
-  if [[ "$UP_HOW" == checkout ]] && ! $fetch; then
+  _anfs_up_dev
+  if [[ "$UP_HOW" == checkout && "$UP_DEV" == false ]]; then
+    # off the development branch: releases only, the newest tag (after a fetch of the tags); until
+    # one is newer than what runs, the core source stays where it is (held: not pulled)
+    ! $fetch || anfs_run "git fetch --tags" -- git -C "$PPM_ANFS_ROOT" fetch -q --tags </dev/null ||
+      anfs_warn "$_PPM_ANFS_SOURCE: git fetch --tags failed: its tags as last fetched"
+    _anfs_up_release_tag "$PPM_ANFS_ROOT"
+    if [[ -n "$REPLY" && -n "$UP_HAVE" && "$(anfs_version_cmp "${REPLY#v}" "$UP_HAVE")" == 1 ]]; then
+      UP_TAG="$REPLY" UP_AVAIL="${REPLY#v}"
+    else
+      [[ "$UP_DEV_REF" == v[0-9]* ]] || UP_HOLD="$_PPM_ANFS_SOURCE"
+      return 0
+    fi
+  elif [[ "$UP_HOW" == checkout ]] && ! $fetch; then
     # what is known: the upstream as the last fetch left it (ppm_anfs_available fetches)
     gitsrc_ref "$_PPM_ANFS_SOURCE"
     [[ -z "$REPLY" ]] || return 0
@@ -515,7 +601,9 @@ _anfs_up_anfs() {
   [[ -n "$UP_AVAIL" && -n "$UP_HAVE" && "$(anfs_version_cmp "$UP_AVAIL" "$UP_HAVE")" == 1 ]] || return 0
   # the notes: core's docs/releases/<major>-<minor>.md at the upstream (checkout) or the new tag
   n="${UP_AVAIL%%-*}"; n="${n%.*}"; n="${n//./-}"
-  if [[ "$UP_HOW" == checkout ]]; then
+  if [[ -n "$UP_TAG" ]]; then
+    dir="$PPM_ANFS_ROOT" rev="$UP_TAG"
+  elif [[ "$UP_HOW" == checkout ]]; then
     dir="$PPM_ANFS_ROOT"
     rev=$(git -C "$dir" rev-parse -q --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null) || rev=origin/main
   else
@@ -528,7 +616,12 @@ _anfs_up_anfs() {
   else
     detail="its notes: docs/releases/$n.md"
   fi
-  if [[ "$UP_HOW" == brew ]]; then detail="brew $UP_FORMULAS: $detail"; else detail="$_PPM_ANFS_SOURCE: $detail"; fi
+  if [[ "$UP_HOW" == brew ]]; then detail="brew $UP_FORMULAS: $detail"
+  elif [[ -n "$UP_TAG" ]]; then
+    detail="$_PPM_ANFS_SOURCE at $UP_TAG: $detail"
+    [[ "$UP_DEV_REF" == v[0-9]* ]] || detail+=", leaves ${UP_DEV_REF:-main}"
+  else detail="$_PPM_ANFS_SOURCE: $detail"
+  fi
   [[ ! -f "$UP_DIR/downloaded" || "$(cat "$UP_DIR/downloaded")" != "$UP_AVAIL" ]] || detail+=", downloaded"
   _anfs_up_add anfs anfs "$UP_HAVE" "$UP_AVAIL" "$detail" "$notes"
 }
@@ -541,6 +634,8 @@ _anfs_up_sources() {
   json=$("$_ANFS_DISTRO_BIN/anfs" "${args[@]}" </dev/null 2>/dev/null) || { anfs_warn "anfs source list failed: the sources are not checked"; return 0; }
   while IFS=$'\t' read -r id behind path ref; do
     [[ -n "$id" && "$behind" =~ ^[0-9]+$ ]] && (( behind > 0 )) || continue
+    # off the development branch the core source moves by release only: the anfs row's
+    [[ "$id" != "$UP_HOLD" && ( -z "$UP_TAG" || "$id" != "$_PPM_ANFS_SOURCE" ) ]] || continue
     subj=$(git -C "$path" log --format=%s 'HEAD..@{upstream}' 2>/dev/null) || subj=""
     _anfs_up_add source "$id" "" "$behind commit$( ((behind == 1)) || echo s)" "${ref:+follows $ref}" "$subj"
   done < <(jq -r '.[] | [.source, (.behind // 0 | tostring), .path, (.ref // "")] | @tsv' <<< "$json" 2>/dev/null)
@@ -591,6 +686,20 @@ _anfs_up_record() {
     _anfs_up_notify "Updates ready" "$s: installs in the window, $REPLY (anfs upgrade --cancel)"
   else
     _anfs_up_notify "Updates ready" "$REPLY: anfs upgrade, or anfs upgrade --tonight"
+  fi
+}
+
+# Off the development branch, a release newer than what runs (the tick's): the core source's ref
+# set to its tag, so the next pull (the upgrade's, when the person says) checks it out; what runs
+# is not changed
+_anfs_up_follow_tag() {
+  [[ -n "${UP_TAG:-}" && "$UP_HOW" == checkout && -n "${_PPM_ANFS_SOURCE:-}" ]] || return 0
+  gitsrc_ref "$_PPM_ANFS_SOURCE"
+  [[ "$REPLY" != "$UP_TAG" ]] || return 0
+  if "$_ANFS_DISTRO_BIN/anfs" source update "$_PPM_ANFS_SOURCE" "ref=$UP_TAG" </dev/null >/dev/null 2>&1; then
+    _anfs_log upgrade "development: false: $_PPM_ANFS_SOURCE follows $UP_TAG (was ${REPLY:-its default branch}); the upgrade checks it out"
+  else
+    _anfs_log upgrade "development: false: could not set $_PPM_ANFS_SOURCE's ref to $UP_TAG"
   fi
 }
 
@@ -877,8 +986,32 @@ _anfs_up_step_brew() {
 }
 
 _anfs_up_step_sources() {
-  local kind id path head ref now n=0
-  if ! anfs_run "anfs source pull" -- "$UP_BIN/anfs" source pull </dev/null; then
+  local kind id path head ref now n=0 br
+  local -a pull=()
+  # off the development branch: the core source to the release's tag (its ref, put back on a
+  # failure), or, with none newer, held where it is: the other sources pulled
+  if [[ -n "${UP_TAG:-}" && -n "${_PPM_ANFS_SOURCE:-}" ]]; then
+    gitsrc_ref "$_PPM_ANFS_SOURCE"; ref="$REPLY"
+    if [[ "$ref" != "$UP_TAG" ]]; then
+      br=$(git -C "$PPM_ANFS_ROOT" symbolic-ref -q --short HEAD 2>/dev/null) || br=""
+      if anfs_run "anfs source update" -- "$UP_BIN/anfs" source update "$_PPM_ANFS_SOURCE" "ref=$UP_TAG" </dev/null; then
+        UP_REF_MOVED[$_PPM_ANFS_SOURCE]="${ref:-@branch:$br}"
+        anfs_item "$_PPM_ANFS_SOURCE" moved "${ref:-${br:-its default branch}} → $UP_TAG (the release)"
+      else
+        UP_ERR="$_PPM_ANFS_SOURCE still follows ${ref:-its default branch}: anfs source update $_PPM_ANFS_SOURCE ref=$UP_TAG"
+        anfs_item "$_PPM_ANFS_SOURCE" failed "$UP_ERR"
+        return 1
+      fi
+    fi
+  fi
+  if [[ -n "${UP_HOLD:-}" ]]; then
+    while IFS=$'\t' read -r kind id path head ref; do
+      [[ "$kind" == source && "$id" != "$UP_HOLD" ]] && pull+=("$id")
+    done < "$UP_BEFORE"
+    anfs_item "$UP_HOLD" held "off the development branch: it stays until a release is newer"
+    (( ${#pull[@]} )) || { anfs_item sources current "no other source"; return 0; }
+  fi
+  if ! anfs_run "anfs source pull" -- "$UP_BIN/anfs" source pull ${pull[@]+"${pull[@]}"} </dev/null; then
     UP_ERR="anfs source pull failed"
     anfs_item sources failed "$UP_ERR"
     return 1
@@ -999,6 +1132,17 @@ _anfs_up_rollback() {
         if [[ "$id" == "${_UP_CORE_SRC:-}" && -n "$UP_KEEP_CORE" ]]; then
           UP_KEPT+=("$id")
           anfs_item "$id" kept "at the installed anfs's tag (Homebrew's anfs stays)"
+        elif [[ "${UP_REF_MOVED[$id]:-}" == @branch:* ]]; then
+          # it was on its default branch: the ref off, the branch checked out again at its commit
+          local b="${UP_REF_MOVED[$id]#@branch:}"
+          if anfs_run "anfs source update" -- "$UP_BIN/anfs" source update "$id" ref= </dev/null &&
+             { [[ -z "$b" ]] || git -C "$path" checkout -q "$b" >/dev/null 2>&1; } &&
+             git -C "$path" reset -q --keep "$head" >/dev/null 2>&1; then
+            UP_ROLLED+=("$id"); anfs_item "$id" "rolled back" "follows ${b:-its default branch} again, at ${head:0:8}"
+          else
+            UP_KEPT+=("$id"); UP_WAY+=("anfs source update $id ref= && git -C $(anfs_display "$path") checkout ${b:-main}")
+            anfs_item "$id" kept "could not put its default branch back"
+          fi
         elif [[ -n "${UP_REF_MOVED[$id]:-}" ]]; then
           if anfs_run "anfs source update" -- "$UP_BIN/anfs" source update "$id" "ref=${UP_REF_MOVED[$id]}" </dev/null &&
              anfs_run "anfs source pull" -- "$UP_BIN/anfs" source pull "$id" </dev/null; then
@@ -1205,6 +1349,7 @@ cmd___upgrade_tick() {
   if anfs_schedule_due "${UP_SET[schedule]}" "$now" "$last"; then
     _anfs_up_check true
     _anfs_up_download
+    _anfs_up_follow_tag
     _anfs_up_auto "$now"
     _anfs_up_record true
   fi

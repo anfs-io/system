@@ -1784,7 +1784,16 @@ hooks; its ui page, anfs-0ha10's, calls `anfs upgrade -n` and `anfs updates` thr
   `install` (`ask`, the default, or `tonight`: the tick schedules a new set for the window, once
   per set, never at once), `window` (`HH:MM`, two hours, or `HH:MM-HH:MM`, local; default
   `03:00`), `notify` (`anfs notification send` when a new set is ready and when an upgrade ends;
-  default `false`). A value not valid, or an unknown key, is warned about and the default used.
+  default `false`), `development` (anfs-x3638 Q7 b; no default: unset, it is what the core
+  source follows, true on its default branch, false at a `v*` tag). `development=true` also sets
+  the core source's ref to its default branch (`anfs source update <core> ref=`, checked out by
+  the next pull); `false` leaves it until a release's tag (the newest `v*` after a `git fetch
+  --tags`) is newer than what runs: until then the core source is held (not pulled; `anfs
+  updates show`'s `leaves_main`: "leaves main at the next release"), then the tick sets its ref
+  to the tag and the upgrade's sources step checks it out (set there too when the tick has not;
+  the way back puts the branch back at its commit). On Homebrew's anfs the formula follows
+  releases: `development` is not its to set (a `skip` row, nothing written). A value not valid,
+  or an unknown key, is warned about and the default used.
 - **The check** (`anfs upgrade -n --fetch`; the timer's tick runs the same) fetches, then lists what is ready and what it brings: anfs
   itself (ppm's `lib/ppm/anfs.sh`: Homebrew's tap after `brew update`, its owner only, or a
   checkout's upstream `distro/lib/anfs/VERSION`; the release's notes, `docs/releases/<major>-<minor>.md`), each

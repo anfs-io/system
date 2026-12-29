@@ -86,6 +86,12 @@ updates:
 Each key is optional: what you leave out keeps its default, shown above. `anfs updates
 show` shows your settings and where each value comes from; `anfs updates set download=true`
 changes one, and `anfs updates set download=` puts it back to its default.
+If you develop anfs itself and run it from a checkout (`anfs setup --dev`), `development: true`
+keeps anfs on its development branch (`main`), every commit as it lands; `anfs updates set
+development=true` switches to it. `development=false` runs releases only: anfs stays where it is
+until the next release, then follows each release's tag. Installed with Homebrew, anfs follows
+releases and this setting is not yours to change.
+
 Nothing installs the moment it is found: with `install: ask` an upgrade waits for you, and with
 `install: tonight` each new set is planned for tonight's window, as if you had run `anfs upgrade
 --tonight`.

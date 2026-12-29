@@ -153,7 +153,7 @@ events() { cat "$EVENTS"/*.jsonl 2>/dev/null | jq -r '.type | sub("^io.anfs."; "
   yq -i '.updates = {"check": "monthly", "download": "yes", "frob": 1}' "$CFG/anfs/machine.yml"
   t updates show
   [ "$status" -eq 0 ]
-  [[ "$stderr" == *"updates: has no frob (its keys: check, download, install, window and notify)"* ]] || { echo "$stderr"; false; }
+  [[ "$stderr" == *"updates: has no frob (its keys: check, download, install, window, notify and development)"* ]] || { echo "$stderr"; false; }
   [[ "$stderr" == *"updates.check: monthly is not never, hourly, daily, weekly or a schedule"*"the default (daily) is used"* ]]
   [[ "$stderr" == *"updates.download: yes is not true or false; the default (false) is used"* ]]
   t updates show --json
@@ -577,4 +577,88 @@ STUB
   [ "$status" -eq 0 ] || { echo "$output"; echo "$stderr"; false; }
   [ "$(cut -f3,4 "$UPS/scheduled")" = "shell:t	1" ] || { cat "$UPS/scheduled"; cat "$UPS/last.json"; false; }
   [ "$(jq -r '"\(.status) \(.step)"' "$UPS/last.json")" = "put-off down" ]
+}
+
+# The release's tag upstream (vrm's: main carries the release's version, then the tag)
+tag() { git -C "$UP" tag "v$1"; }
+ref_of() { yq -r '.organizations.acme.sources.anfs.ref // ""' "$CFG/anfs/machine.yml"; }
+
+@test "development: unset, what the core source follows; true sets its ref to the default branch" {
+  t updates show
+  [[ "$output" == *"Development: true (acme/anfs follows its default branch)"* ]] || { echo "$output"; echo "$stderr"; false; }
+  t updates show --json
+  [ "$(jq -c '[.development, .ref, .leaves_main, .layers.development]' <<< "$output")" = '[true,null,false,"ref"]' ] || { echo "$output"; false; }
+  # a host at a tag: off
+  yq -i '.organizations.acme.sources.anfs.ref = "v0.51.0"' "$CFG/anfs/machine.yml"
+  t updates show --json
+  [ "$(jq -c '[.development, .ref]' <<< "$output")" = '[false,"v0.51.0"]' ]
+  t updates set -n development=true
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"acme/anfs"*"update"*"plan"*"ref v0.51.0 → its default branch"* ]] || { echo "$output"; false; }
+  [ "$(ref_of)" = v0.51.0 ]
+  t updates set development=true
+  [ "$status" -eq 0 ] || { echo "$output"; echo "$stderr"; false; }
+  [[ "$output" == *"acme/anfs"*"update"*"done"*"ref v0.51.0 → its default branch"* ]] || { echo "$output"; false; }
+  [ "$(ref_of)" = "" ]
+  [ "$(yq -r '.updates.development' "$CFG/anfs/machine.yml")" = true ]
+}
+
+@test "development off: main stays until a release's tag is newer; then the tick sets the ref, the upgrade checks it out" {
+  t updates set development=false
+  [ "$status" -eq 0 ]
+  t updates show
+  [[ "$output" == *"Development: false (machine.yml; leaves main at the next release)"* ]] || { echo "$output"; false; }
+  t updates show --json
+  [ "$(jq -r .leaves_main <<< "$output")" = true ]
+  # main moves on (its version the release's), no tag yet: nothing, the core source held
+  release
+  t upgrade -n --fetch
+  [ "$status" -eq 0 ]
+  [[ "$output" == "Nothing to upgrade: this host is up to date"* ]] || { echo "$output"; echo "$stderr"; false; }
+  # the release's tag: anfs to it, leaving main
+  tag 0.52.0
+  t upgrade -n --fetch
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"anfs"*"update"*"plan"*"0.51.0 → 0.52.0 (acme/anfs at v0.52.0: 2 changes (docs/releases/0-52.md), leaves main)"* ]] || { echo "$output"; echo "$stderr"; false; }
+  not grep -q '^acme/anfs ' <<< "$output"
+  # the tick sets the ref (nothing checked out), the upgrade checks the tag out
+  rm -f "$UPS/checked"
+  t __upgrade_tick
+  [ "$(ref_of)" = v0.52.0 ]
+  [ "$(cat "$SRC/releases/anfs/release.yml")" = "version: 0.51.0" ]
+  t updates show --json
+  [ "$(jq -c '[.development, .ref, .leaves_main]' <<< "$output")" = '[false,"v0.52.0",false]' ]
+  t upgrade -y
+  [ "$status" -eq 0 ] || { echo "$output"; echo "$stderr"; false; }
+  [ "$(git -C "$SRC" rev-parse HEAD)" = "$(git -C "$UP" rev-parse v0.52.0)" ]
+  [ "$(cat "$SRC/releases/anfs/release.yml")" = "version: 0.52.0" ]
+}
+
+@test "development off, a failure: the core source back on main at its commit, its ref off again" {
+  yq -i '.updates.development = false' "$CFG/anfs/machine.yml"
+  old=$(git -C "$SRC" rev-parse HEAD)
+  release
+  tag 0.52.0
+  echo 1 > "$STUB/upgrade-rc"
+  t upgrade -y
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"acme/anfs"*"moved"*"main → v0.52.0 (the release)"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"acme/anfs"*"rolled back"*"follows main again"* ]] || { echo "$output"; false; }
+  [ "$(git -C "$SRC" rev-parse HEAD)" = "$old" ]
+  [ "$(git -C "$SRC" symbolic-ref --short HEAD)" = main ]
+  [ "$(ref_of)" = "" ]
+}
+
+@test "development on Homebrew's anfs: its formula follows releases; nothing changed" {
+  cellar 0.51.0
+  brew_stub
+  rm -rf "$SRC"
+  printf 'organizations: {}\n' > "$CFG/anfs/machine.yml"
+  LIBDIR="$B/Cellar/anfs-core/0.51.0/lib/anfs" BIN="$B/Cellar/anfs-core/0.51.0/bin"
+  t updates set development=true
+  [ "$status" -eq 0 ] || { echo "$output"; echo "$stderr"; false; }
+  [[ "$output" == *"development"*"skip"*"done"*"anfs is Homebrew's: its formula follows releases; nothing changed"* ]] || { echo "$output"; false; }
+  [ "$(yq '.updates' "$CFG/anfs/machine.yml")" = null ]
+  t updates show
+  [[ "$output" == *"Development: false (anfs is Homebrew's: its formula follows releases)"* ]] || { echo "$output"; false; }
 }
