@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.52.0-dev.3) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.52.0) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 module Anfs
@@ -313,7 +313,7 @@ module Anfs
           _call("dsm.index", params, &)
         end
 
-        # Move a store's front matter to format 3's names, once
+        # Move a store to format 3's names, then 3.1's, once each
         #
         # --to 3 (FORMAT.md 11): every item's, unit's and document's front matter, its
         # Q&A sidecars and notices, in format 3's names, by the one name map
@@ -322,13 +322,16 @@ module Anfs
         # repo_names (old labels made today's), name (one word), refs as {store_id,
         # record_id}; keys it drops kept in git only. Bodies are never changed, nor a
         # key the map does not name. Writes a root index.md (OKF's bundle) when there
-        # is none, and format: "3" in .anfs/store.yml. Again: nothing to do. -n says
-        # what it would do.
+        # is none, and format: "3" in .anfs/store.yml.
+        # --to 3.1, on a format 3 store: the items' after_ids made blocked_by_ids and
+        # the items' and units' **Blocked by:** markers **Waiting on:** (the map's 3.1
+        # rows; nothing else changes), and format: "3.1". Again: nothing to do. -n
+        # says what it would do.
         #
         # Method dsm.migrate (dsm migrate). Grant: write. Package: anfs/dsm.
         # Experimental: it may change or go in any release.
         #
-        # @param to [String, Numeric] 3 (the front matter's names) (version)
+        # @param to [String, Numeric] 3 (the front matter's names) or 3.1 (blocked by) (version)
         # @param dry_run [Boolean] Say what it would do; change nothing
         # @param commit [Boolean] Commit it, one commit of only the paths it changed
         # @param trailer [String, Numeric, Array<String, Numeric>] A trailer for the commit's message (give it

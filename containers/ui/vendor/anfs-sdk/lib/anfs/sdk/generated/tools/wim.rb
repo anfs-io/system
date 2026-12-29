@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.52.0-dev.3) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.52.0) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 module Anfs
@@ -104,7 +104,7 @@ module Anfs
         # The rules of FORMAT.md that are the work's (its [lint: <rule>] marks, each
         # a RULE) over the store: DIR, --repo's or --space's, else the current
         # directory's: each item's and unit's own, the units' lists of items, the
-        # feature catalogs, tags, after: (refs, cycles), the units' decisions, needs:
+        # feature catalogs, tags, blocked_by_ids (refs, cycles), the units' decisions, needs:
         # and its marker, and with the store's repos done items whose commits are not
         # merged. The store's own rules (its files, ids, links, refs, documents, the
         # register, the glossaries) are dsm validate's. THING is the file (file and
@@ -190,17 +190,15 @@ module Anfs
 
         # wim item: 7 methods
         class Item < ::Anfs::SDK::Tool
-          # The result of wim.item.list: a row with the fields after_ids (Array<String>), blocked (Boolean,
-          # nil), blocked_by_ids (Array<String>), blocks (Array<String>), branches (Array<String>), closed_at
-          # (String, nil), commits (Array<String>), created_at (String, nil), depth (Numeric, nil),
-          # done_tasks_count (Numeric, nil), id (String, nil), kind (String, nil), merged (Numeric, nil), name
-          # (String, nil), needs (String, nil), needs_at (Numeric, nil), needs_line (String, nil), path (String,
-          # nil), priority (Numeric, nil), progress (String, nil), repo_names (Array<String>), state (String,
-          # nil), store (String, nil), tags (Array<String>), tasks_count (Numeric, nil), title (String, nil),
-          # unblocks_count (Numeric, nil), unit_id (String, nil), unmerged (Numeric, nil), url (String, nil),
-          # version (String, nil).
+          # The result of wim.item.list: a row with the fields blocked (Boolean, nil), blocked_by_ids
+          # (Array<String>), blocks (Array<String>), branches (Array<String>), closed_at (String, nil), commits
+          # (Array<String>), created_at (String, nil), depth (Numeric, nil), done_tasks_count (Numeric, nil), id
+          # (String, nil), kind (String, nil), merged (Numeric, nil), name (String, nil), needs (String, nil),
+          # needs_at (Numeric, nil), needs_line (String, nil), path (String, nil), priority (Numeric, nil),
+          # progress (String, nil), repo_names (Array<String>), state (String, nil), store (String, nil), tags
+          # (Array<String>), tasks_count (Numeric, nil), title (String, nil), unblocks_count (Numeric, nil),
+          # unit_id (String, nil), unmerged (Numeric, nil), url (String, nil), version (String, nil).
           ListResult = ::Anfs::SDK::Result.define(
-            after_ids: :array,
             blocked: nil,
             blocked_by_ids: :array,
             blocks: :array,
@@ -233,21 +231,21 @@ module Anfs
             version: nil
           )
 
-          # The result of wim.item.show: the object with the fields after_ids (Array<String>), attached_to
-          # (String, nil), backlinks (Array<Hash>), blocked (Boolean, nil), blocked_by_ids (Array<String>),
-          # blocks (Array<String>), body (String, nil), branches (Array<String>), catalog (String, nil),
-          # closed_at (String, nil), commit_log (Array<Hash>), commits (Array<String>), created_at (String,
-          # nil), decision_ids (Array<String>), decision_makers (String, nil), depth (Numeric, nil), description
-          # (String, nil), documents (Array<Hash>), done_tasks_count (Numeric, nil), features (Array<Hash>),
-          # fields (Hash), files (Array<String>), frozen (Boolean, nil), generated (String, nil), id (String,
-          # nil), items (Array<String>), justifies (Array<String>), kind (String, nil), linked_from
-          # (Array<String>), links_to (Array<String>), merged (Numeric, nil), name (String, nil), needs (String,
-          # nil), needs_at (Numeric, nil), needs_line (String, nil), path (String, nil), priority (Numeric,
-          # nil), progress (String, nil), refs (Array<Hash>), repo_names (Array<String>), sections (Hash), state
-          # (String, nil), status (String, nil), superseded_by (Array<String>), superseded_ids (Array<String>),
-          # tags (Array<String>), tasks_count (Numeric, nil), title (String, nil), type (String, nil),
-          # unblocks_count (Numeric, nil), unit_id (String, nil), unmerged (Numeric, nil), updated (String,
-          # nil), url (String, nil), verified (String, nil), version (String, nil).
+          # The result of wim.item.show: the object with the fields attached_to (String, nil), backlinks
+          # (Array<Hash>), blocked (Boolean, nil), blocked_by_ids (Array<String>), blocks (Array<String>), body
+          # (String, nil), branches (Array<String>), catalog (String, nil), closed_at (String, nil), commit_log
+          # (Array<Hash>), commits (Array<String>), created_at (String, nil), decision_ids (Array<String>),
+          # decision_makers (String, nil), depth (Numeric, nil), description (String, nil), documents
+          # (Array<Hash>), done_tasks_count (Numeric, nil), features (Array<Hash>), fields (Hash), files
+          # (Array<String>), frozen (Boolean, nil), generated (String, nil), id (String, nil), items
+          # (Array<String>), justifies (Array<String>), kind (String, nil), linked_from (Array<String>),
+          # links_to (Array<String>), merged (Numeric, nil), name (String, nil), needs (String, nil), needs_at
+          # (Numeric, nil), needs_line (String, nil), path (String, nil), priority (Numeric, nil), progress
+          # (String, nil), refs (Array<Hash>), repo_names (Array<String>), sections (Hash), state (String, nil),
+          # status (String, nil), superseded_by (Array<String>), superseded_ids (Array<String>), tags
+          # (Array<String>), tasks_count (Numeric, nil), title (String, nil), type (String, nil), unblocks_count
+          # (Numeric, nil), unit_id (String, nil), unmerged (Numeric, nil), updated (String, nil), url (String,
+          # nil), verified (String, nil), version (String, nil).
           #
           # ShowResult::BacklinksItem: id (String, nil), path (String, nil), repo (String, nil), state (String,
           # nil), store (String, nil), store_id (String, nil), title (String, nil), type (String, nil), url
@@ -267,7 +265,6 @@ module Anfs
           # nil), resolved (Boolean, nil), state (String, nil), store (String, nil), store_id (String, nil),
           # title (String, nil), type (String, nil), url (String, nil), via (String, nil).
           ShowResult = ::Anfs::SDK::Result.define(
-            after_ids: :array,
             attached_to: nil,
             backlinks: ::Anfs::SDK::Result.many(
               id: nil,
@@ -393,8 +390,8 @@ module Anfs
           # repo_names:, else its space's tree): active (a branch named for it, or its Dsm-Item
           # commits not merged), merged (all on a default branch), - (nothing). Filter by any
           # key, a comma list each: --state ready,draft --needs person --unit dsm (unit_id);
-          # --sort=priority, --columns. --json has every key (blocked, blocked_by_ids, depth
-          # and unblocks_count derived from after_ids:, FORMAT.md 7.1; url its page in the anfs ui;
+          # --sort=priority, --columns. --json has every key (blocked, depth, unblocks_count
+          # derived from blocked_by_ids and blocks its inverse, FORMAT.md 7.1; url its page in the anfs ui;
           # version its file's blob, what update --if takes). --up:
           # the stores above too, nearest first, STORE after ID; --at: as a commit held them.
           #
@@ -402,7 +399,7 @@ module Anfs
           # Experimental: it may change or go in any release.
           #
           # @param unblocked [Boolean] What can start now: ready, nothing open in its way
-          # @param after_item [String, Numeric] Only those after one of these (after_ids:; globs) (ids)
+          # @param blocked_by [String, Numeric] Only those blocked by one of these (blocked_by_ids; globs) (ids)
           # @param up [Boolean] The stores above it too, to the top (each row's store)
           # @param at [String, Numeric] The items at the store's commit rev (no progress) (rev)
           # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs: wsm repo list), from
@@ -423,8 +420,8 @@ module Anfs
           #   (--needs_line=GLOBS)
           # @param needs_at [String, Array<String>] Only the rows whose needs_at matches: globs
           #   (--needs_at=GLOBS)
-          # @param after_ids [String, Array<String>] Only the rows whose after_ids matches: globs
-          #   (--after_ids=GLOBS)
+          # @param blocked_by_ids [String, Array<String>] Only the rows whose blocked_by_ids matches: globs
+          #   (--blocked_by_ids=GLOBS)
           # @param blocks [String, Array<String>] Only the rows whose blocks matches: globs (--blocks=GLOBS)
           # @param created_at [String, Array<String>] Only the rows whose created_at matches: globs
           #   (--created_at=GLOBS)
@@ -448,8 +445,6 @@ module Anfs
           # @param url [String, Array<String>] Only the rows whose url matches: globs (--url=GLOBS)
           # @param store [String, Array<String>] Only the rows whose store matches: globs (--store=GLOBS)
           # @param blocked [String, Array<String>] Only the rows whose blocked matches: globs (--blocked=GLOBS)
-          # @param blocked_by_ids [String, Array<String>] Only the rows whose blocked_by_ids matches: globs
-          #   (--blocked_by_ids=GLOBS)
           # @param depth [String, Array<String>] Only the rows whose depth matches: globs (--depth=GLOBS)
           # @param unblocks_count [String, Array<String>] Only the rows whose unblocks_count matches: globs
           #   (--unblocks_count=GLOBS)
@@ -468,7 +463,7 @@ module Anfs
           #   is then {"exit" => 0}
           def list(
             unblocked: nil,
-            after_item: nil,
+            blocked_by: nil,
             up: nil,
             at: nil,
             repo: nil,
@@ -485,7 +480,7 @@ module Anfs
             needs: nil,
             needs_line: nil,
             needs_at: nil,
-            after_ids: nil,
+            blocked_by_ids: nil,
             blocks: nil,
             created_at: nil,
             closed_at: nil,
@@ -501,7 +496,6 @@ module Anfs
             url: nil,
             store: nil,
             blocked: nil,
-            blocked_by_ids: nil,
             depth: nil,
             unblocks_count: nil,
             version: nil,
@@ -515,7 +509,7 @@ module Anfs
           )
             params = {
               "unblocked" => unblocked,
-              "after_item" => after_item,
+              "blocked_by" => blocked_by,
               "up" => up,
               "at" => at,
               "repo" => repo,
@@ -532,7 +526,7 @@ module Anfs
               "needs" => needs,
               "needs_line" => needs_line,
               "needs_at" => needs_at,
-              "after_ids" => after_ids,
+              "blocked_by_ids" => blocked_by_ids,
               "blocks" => blocks,
               "created_at" => created_at,
               "closed_at" => closed_at,
@@ -548,7 +542,6 @@ module Anfs
               "url" => url,
               "store" => store,
               "blocked" => blocked,
-              "blocked_by_ids" => blocked_by_ids,
               "depth" => depth,
               "unblocks_count" => unblocks_count,
               "version" => version,
@@ -625,7 +618,7 @@ module Anfs
           # @param kind [String, Numeric] plan, bug, idea (the default) or task (kind)
           # @param unit [String, Numeric] The unit it belongs to (unit)
           # @param state [String, Numeric] draft (the default), ready, done or dropped (state)
-          # @param after [String, Numeric] Items that must be done first (comma-separated) (ids)
+          # @param blocked_by [String, Numeric] Items to be done first (comma-separated) (ids)
           # @param needs [String, Numeric] person: a step only the person can take (who)
           # @param body [String, Numeric] Its Markdown under the title (- is stdin) (file)
           # @param name [String, Numeric] The word it is said by (a-z only) (word)
@@ -648,7 +641,7 @@ module Anfs
             kind: nil,
             unit: nil,
             state: nil,
-            after: nil,
+            blocked_by: nil,
             needs: nil,
             body: nil,
             name: nil,
@@ -666,7 +659,7 @@ module Anfs
               "kind" => kind,
               "unit" => unit,
               "state" => state,
-              "after" => after,
+              "blocked_by" => blocked_by,
               "needs" => needs,
               "body" => body,
               "name" => name,
@@ -683,7 +676,7 @@ module Anfs
             _call("wim.item.create", params, &)
           end
 
-          # Change an item's state, priority, unit_id, after_ids or other fields
+          # Change an item's state, priority, unit_id, blocked_by_ids or more
           #
           # Each FIELD=VALUE in one write and one commit (git commit --only) with
           # Dsm-Item: <id>. state is draft, ready, done or dropped: it writes closed_at:
@@ -691,7 +684,7 @@ module Anfs
           # time, who, --note); done is refused while the item's commits are on a branch
           # not merged (it names the branch), and warned of when no commit in the
           # space's repos names it yet. priority 0 (highest) to 4; unit_id a unit's id;
-          # after_ids item ids, comma-separated (each must be an item); needs person (a
+          # blocked_by_ids item ids, comma-separated (each must be an item); needs person (a
           # step only the person can take; its **Needs the person:** marker is the
           # body's), empty when it is taken; tags comma-separated words; name the word
           # it is said by (FORMAT.md 2.4: a-z only, none another active item has). An
@@ -852,7 +845,7 @@ module Anfs
           # directory's store: the rules no other file is needed for (its front
           # matter, type, id, title, kind, state, fields). --staged: those git's index
           # changes, as staged (pre-commit's). The store's rules (refs, ids unique,
-          # the prefix, after:, git) are wim validate's.
+          # the prefix, blocked_by_ids, git) are wim validate's.
           #
           # Method wim.item.validate (wim item validate). Grant: read. Package: anfs/wim.
           # Experimental: it may change or go in any release.
@@ -1185,13 +1178,11 @@ module Anfs
 
         # wim graph: 1 method
         class Graph < ::Anfs::SDK::Tool
-          # The result of wim.graph.show: a row with the fields after_ids (Array<String>), blocked (Boolean,
-          # nil), blocked_by_ids (Array<String>), cycle (Boolean, nil), depth (Numeric, nil), id (String, nil),
-          # path (String, nil), priority (Numeric, nil), root (Boolean, nil), state (String, nil), store
-          # (String, nil), title (String, nil), unblocks_count (Numeric, nil), unit_id (String, nil), url
-          # (String, nil).
+          # The result of wim.graph.show: a row with the fields blocked (Boolean, nil), blocked_by_ids
+          # (Array<String>), cycle (Boolean, nil), depth (Numeric, nil), id (String, nil), path (String, nil),
+          # priority (Numeric, nil), root (Boolean, nil), state (String, nil), store (String, nil), title
+          # (String, nil), unblocks_count (Numeric, nil), unit_id (String, nil), url (String, nil).
           ShowResult = ::Anfs::SDK::Result.define(
-            after_ids: :array,
             blocked: nil,
             blocked_by_ids: :array,
             cycle: nil,
@@ -1208,19 +1199,19 @@ module Anfs
             url: nil
           )
 
-          # The after_ids graph as layers: ITEM DEPTH STATE UNBLOCKS TITLE
+          # The blocked-by graph as layers: ITEM DEPTH STATE UNBLOCKS TITLE
           #
           # A row per item, by DEPTH (the open items before it: 0 can start, and a
           # layer's items may run side by side), then by UNBLOCKS (the open items waiting
           # on it, directly or through others; most first). ID: that item's graph both
           # ways (what it waits on and what waits on it, through every edge), its closed
-          # items last with no depth; --unit: the unit's open items with an after: edge,
+          # items last with no depth; --unit: the unit's open items with an edge,
           # and the open items they wait on (the list flag --unit chooses the graph, not
           # its rows); neither: every open item with an edge.
-          # --format mermaid: the same as a Mermaid flowchart (an edge from what is first
-          # to what is after it; blocked items dashed, closed ones faded, another store's
-          # entry a node of its own). --json adds after_ids, blocked_by_ids, blocked,
-          # cycle (in a loop of after_ids:), unit_id, priority, root, path, url and store. No durations: no
+          # --format mermaid: the same as a Mermaid flowchart (an edge from what blocks
+          # to what it blocks; blocked items dashed, closed ones faded, another store's
+          # entry a node of its own). --json adds blocked_by_ids, blocked, cycle (in a
+          # loop of blocked_by_ids), unit_id, priority, root, path, url and store. No durations: no
           # critical path is weighed.
           #
           # Method wim.graph.show (wim graph show). Grant: read. Package: anfs/wim.
@@ -1237,8 +1228,6 @@ module Anfs
           # @param unblocks_count [String, Array<String>] Only the rows whose unblocks_count matches: globs
           #   (--unblocks_count=GLOBS)
           # @param title [String, Array<String>] Only the rows whose title matches: globs (--title=GLOBS)
-          # @param after_ids [String, Array<String>] Only the rows whose after_ids matches: globs
-          #   (--after_ids=GLOBS)
           # @param blocked_by_ids [String, Array<String>] Only the rows whose blocked_by_ids matches: globs
           #   (--blocked_by_ids=GLOBS)
           # @param blocked [String, Array<String>] Only the rows whose blocked matches: globs (--blocked=GLOBS)
@@ -1273,7 +1262,6 @@ module Anfs
             state: nil,
             unblocks_count: nil,
             title: nil,
-            after_ids: nil,
             blocked_by_ids: nil,
             blocked: nil,
             cycle: nil,
@@ -1302,7 +1290,6 @@ module Anfs
               "state" => state,
               "unblocks_count" => unblocks_count,
               "title" => title,
-              "after_ids" => after_ids,
               "blocked_by_ids" => blocked_by_ids,
               "blocked" => blocked,
               "cycle" => cycle,

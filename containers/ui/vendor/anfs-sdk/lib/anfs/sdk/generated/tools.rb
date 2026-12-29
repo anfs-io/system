@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.52.0-dev.3) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.52.0) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 require_relative "tools/rpc"
@@ -21,7 +21,7 @@ require_relative "tools/wim"
 module Anfs
   module SDK
     # The anfs release the schema was exported from
-    SCHEMA_VERSION = "0.52.0-dev.3"
+    SCHEMA_VERSION = "0.52.0"
 
     # Each method's grant (read, write or terminal), as rpc.discover says
     GRANTS = {
