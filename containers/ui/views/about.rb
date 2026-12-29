@@ -20,16 +20,42 @@ module Views
     class Logo < Phlex::HTML
       register_element :turbo_frame
 
+      READY = "#{TITLE}: an update is ready".freeze
+
+      # ready: a set of updates is ready for this host (Anfs::Updates): a dot on the logo, as a phone
+      # app's badge, and the popover links Settings
+      def initialize(ready: false)
+        @ready = ready
+      end
+
       def view_template
-        button(type: "button", popovertarget: ID, class: "about-logo", title: TITLE, aria_label: TITLE,
+        title = @ready ? READY : TITLE
+        button(type: "button", popovertarget: ID, class: "about-logo", title:, aria_label: title,
                data: { controller: "help", action: "help#place" }) do
-          img(src: LOGO, alt: "", width: "28", height: "28", class: "about-logo-img")
+          span(class: "relative inline-block") do
+            img(src: LOGO, alt: "", width: "28", height: "28", class: "about-logo-img")
+            dot if @ready
+          end
         end
         div(id: ID, popover: true, class: "help-pop about-pop", role: "dialog", aria_label: TITLE) do
           strong { TITLE }
+          ready_link if @ready
           turbo_frame(id: FRAME, src: PATH, loading: "lazy", target: "_top") do
             p(class: "about-reading") { "Reading the versions…" }
           end
+        end
+      end
+
+      private
+
+      def dot
+        span(class: "about-logo-dot absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-primary ring-2 " \
+                    "ring-background", aria_hidden: "true")
+      end
+
+      def ready_link
+        a(href: Anfs.place(nil, Anfs::Updates::PATH), class: "about-update block text-sm text-primary") do
+          "An update is ready: Settings"
         end
       end
     end

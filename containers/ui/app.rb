@@ -16,6 +16,8 @@ require_relative "views/spaces"
 require_relative "views/organization"
 require_relative "views/organization_home"
 require_relative "views/notifications"
+require_relative "views/settings_group"
+require_relative "views/update_banner"
 require_relative "organization_routes"
 
 class App < Roda
@@ -294,9 +296,26 @@ class App < Roda
     when "events" then watch_events(params)
     when /\Ajob:(\h+)\z/ then watch_job(show, Regexp.last_match(1), params)
     when /\Aplugin:([a-z0-9-]+)\z/ then watch_plugin(show, Regexp.last_match(1))
+    when Views::UpdateBanner::ID then watch_update_banner(params["back"])
     when *WHOLE_PAGES.keys, "org", /\Aorg-[a-z]+\z/ then whole_page(show)
     else watch_kind(Anfs::KINDS[show], params)
     end
+  end
+
+  # The banner over every page when a set of updates is ready (anfs-x3638): drawn again on an
+  # upgrade.* event (the poller's Anfs::Updates::KEY) and when a command run from Settings ends
+  # (back: the page's path, its Later's way back)
+  def watch_update_banner(back)
+    return unless (settings = Anfs::Updates.plugin(plugins))
+
+    Watch.new(Views::UpdateBanner::ID, [Anfs::Updates::KEY, settings.key],
+              -> { update_banner(Anfs::Updates.state(plugins), back) })
+  end
+
+  def update_banner(state, back = request.path)
+    back = nil unless back.to_s.match?(%r{\A/(?![/\\])})
+    Views::UpdateBanner.new(state:, later: request.cookies[Anfs::Updates::LATER_COOKIE], may_act: may_act?,
+                            csrf: csrf_token, back:)
   end
 
   # A page refreshed whole (a morph at its own address) when what it follows changes: a list page, a
@@ -463,10 +482,20 @@ class App < Roda
   # updates: false for a page nothing changes (Help's): no page updates; org: the organisation it
   # is in (its rail and places)
   def layout(title, show, content, updates: true, org: organization)
-    nonce = page_nonce
-    Views::Layout.new(title:, show:, nonce:, content:, bus:, nav: plugin_nav, query: request.query_string,
-                      stale: stale_banner, updates:, hub: help.contents, org:, switcher: switcher(org),
-                      space: sub_space(org), catalog: (org_catalog_keys if org), collections:)
+    update = Anfs::Updates.state(plugins)
+    Views::Layout.new(title:, show:, nonce: page_nonce, content: with_update_banner(show, content, update), bus:,
+                      nav: plugin_nav, query: request.query_string, stale: stale_banner, updates:,
+                      hub: help.contents, org:, switcher: switcher(org), space: sub_space(org),
+                      catalog: (org_catalog_keys if org), collections:, update:)
+  end
+
+  # Every page's content under the updates banner (and its page updates), but Settings' own, which
+  # says it in its Status row; none when the settings plugin is not loaded
+  def with_update_banner(show, content, update)
+    settings = Anfs::Updates.plugin(plugins)
+    return content if settings.nil? || show == settings.key
+
+    Views::UpdateBanner::Around.new(banner: update_banner(update), content:)
   end
 
   # The space under org's root the request is in (anfs/technical), nil at the root or outside one

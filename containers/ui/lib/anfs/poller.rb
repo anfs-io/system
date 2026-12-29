@@ -21,11 +21,14 @@ module Anfs
     # What the bus delivered lately, for the events page.
     attr_reader :events
 
-    # bus: an Anfs::Bus (its run yields events), or nil for none; clock: what it waits on (Anfs::Clock)
-    def initialize(store:, hub:, rpc: RPC.new, kinds: KINDS.values, bus: nil, clock: Clock::REAL) # rubocop:disable Metrics/ParameterLists
+    # bus: an Anfs::Bus (its run yields events), or nil for none; clock: what it waits on (Anfs::Clock);
+    # on_upgrade: called on each upgrade.* event (the host's updates changed: what was read of them is
+    # forgotten, config.ru's), before the banner's key (Anfs::Updates::KEY) is changed
+    def initialize(store:, hub:, rpc: RPC.new, kinds: KINDS.values, bus: nil, clock: Clock::REAL, on_upgrade: nil) # rubocop:disable Metrics/ParameterLists, Metrics/MethodLength
       @store = store
       @hub = hub
       @rpc = rpc
+      @on_upgrade = on_upgrade
       @kinds = kinds
       @bus = bus
       @clock = clock
@@ -62,6 +65,8 @@ module Anfs
       changed("events")
       type = event["type"].to_s.delete_prefix("io.anfs.")
       noun, verb = type.split(".", 2)
+      return upgraded if noun == "upgrade"
+
       if (rows = @rows[noun])
         changed(rows.class::KEY) if rows.apply(verb, event)
       elsif (key = READS[type])
@@ -70,6 +75,13 @@ module Anfs
     end
 
     private
+
+    # An upgrade.* event (anfs upgrade's: available, started, completed, failed, rolled-back): what is
+    # ready, scheduled or last done changed, so the banner and Settings are drawn again from a new read
+    def upgraded
+      @on_upgrade&.call
+      changed(Updates::KEY)
+    end
 
     # Spaces' rows carry their coordinator lease (wsm list's harness and lease), for the Coordinator
     # column.

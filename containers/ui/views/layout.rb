@@ -19,10 +19,13 @@ module Views
     # space under the organisation's root the page is in (anfs/technical, anfs-r569a), whose pages its
     # work's places are, or nil; catalog: the kinds the organisation's catalog lists
     # (OrganizationRoutes#org_catalog_keys), its rail's Catalog. The rest are the Shell's.
-    # collections: Admin's menu's (Anfs::Collections; empty: its sections as before)
-    def initialize(bus: nil, hub: [], org: nil, switcher: nil, space: nil, catalog: nil, collections: nil, **) # rubocop:disable Metrics/ParameterLists
+    # collections: Admin's menu's (Anfs::Collections; empty: its sections as before); update: the
+    # host's updates (Anfs::Updates::State, nil when there is no Settings): a set ready is the logo's dot
+    def initialize(bus: nil, hub: [], org: nil, switcher: nil, space: nil, catalog: nil, collections: nil, # rubocop:disable Metrics/ParameterLists
+                   update: nil, **)
       super(**)
       @collections = collections
+      @update_ready = Anfs::Updates.ready?(update)
       @bus = bus
       @hub = hub
       @org = org
@@ -33,8 +36,10 @@ module Views
 
     # Which of the four places a page is in: a command's output is Events' (anfs-pl69r); an
     # organisation's Home is its home, its events Events, its spaces Work and its catalog the
-    # Toolkit's place (Catalog)
+    # Toolkit's place (Catalog); core's Settings (the host's: anfs-x3638) is the Toolkit's too
     def self.place_of(show)
+      return :system if show.to_s == "plugin:#{Anfs::Updates::PLUGIN}"
+
       case show.to_s
       when "overview", "org", /\Acollection-/ then :home
       when /\Aplugin:/, "spaces", "space", "org-spaces", "org-space" then :work
@@ -50,7 +55,7 @@ module Views
                                   collections: @collections)
     end
 
-    def logo = render(About::Logo.new)
+    def logo = render(About::Logo.new(ready: @update_ready))
     def after_brand = (render @switcher if @switcher)
     def brand_href = @org ? @org.path : "/"
     def indicators = bus_dot

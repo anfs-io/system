@@ -27,7 +27,16 @@ Anfs::ErrorReports.install(self, version: App.opts[:stale]&.started_version)
 # The bus is a dependency (container.yml depends:): unreachable or broken, the page says so and
 # the lists are only reconciled.
 bus = Anfs::Bus.new(config: Anfs::Bus::Config.from_env, status: App.opts[:bus_status])
-poller = Anfs::Poller.new(store: App.opts[:store], hub: App.opts[:hub], bus:).start
+# An upgrade.* event: the settings plugin forgets what it read of the host's updates, its page and
+# the banner are drawn again (anfs-x3638)
+on_upgrade = lambda {
+  settings = Anfs::Updates.plugin(App.opts[:plugins])
+  next unless settings
+
+  settings.changed!
+  App.opts[:hub].changed(settings.key)
+}
+poller = Anfs::Poller.new(store: App.opts[:store], hub: App.opts[:hub], bus:, on_upgrade:).start
 App.opts[:events] = poller.events
 # The event log's files (compose.yml mounts the host's read-only at _ANFS_UI_EVENTS_DIR; on the host,
 # its own), read once in the background: Events says so meanwhile, and shows them when read
