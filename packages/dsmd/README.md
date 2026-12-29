@@ -39,9 +39,8 @@ Restart=on-failure, RestartSec=5; the journal), written by `lib/anfs/service.sh`
 itself). The path is the paths register's `socket` activity (`anfs path show socket
 dsmd.sock`): `$XDG_RUNTIME_DIR/anfs/sockets/dsmd.sock` on Linux, the state base's
 `~/.local/state/anfs/sockets/dsmd.sock` on macOS (it has no runtime directory). dsmd makes the
-socket (0600) and its directory (0700) itself. `dsmd call` needs the same path given
-(`dsmd call --socket "$(anfs path show socket dsmd.sock)" <method>`): its own default is not
-the register's.
+socket (0600) and its directory (0700) itself. Its own default is the same path (runtime
+edbc7c3), so `dsmd call <method>` reaches the service with no `--socket`.
 
 ## The scope
 
