@@ -13,6 +13,12 @@
 # tests/synth.bash, dsm's index current first and wim's cache made by one read before): wim show,
 # list, list.page (wim list --limit 50) at 1k, 5k and 20k items; wim validate at 1k and 5k. Rows
 # on stdout, "wim <read>" TAB <items> TAB <ms>; the stores' making on stderr.
+#
+# THE DSMD SET (anfs-klmu0; dsm's bench/dsmd), with ANFS_DSMD_BIN only (a dsmd built from a
+# runtime checkout: anfs/dsmd's README), on the same stores: wim's view as dsmd answers it,
+# dsm.record.list {view: wim} (view.wim: wim list --json's rows) and one item's row (view.wim.id),
+# "dsmd <read>" TAB <items> TAB <ms>, each the wall clock of one dsmd call. Without it: skipped,
+# said on stderr.
 set -euo pipefail
 
 here=$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
@@ -30,6 +36,12 @@ while [[ $# -gt 0 ]]; do
 done
 [[ "$runs" =~ ^[1-9][0-9]*$ ]] || { echo "run: -r $runs: a number" >&2; exit 64; }
 
+# the dsmd set reads the stores scale made: they are kept for it (a temp dir, gone after, when
+# no -d was given)
+if [[ -z "$dir" && -n "${ANFS_DSMD_BIN:-}" ]]; then
+  dir=$(mktemp -d "${TMPDIR:-/tmp}/wim-bench.XXXXXX")
+  trap 'rm -rf -- "$dir"' EXIT
+fi
 if [[ -n "$dir" ]]; then
   key=$(cat "$here/scale" "$dsm/tests/synth.bash" "$dsm/tests/helper.bash" "$here/../tests/helper.bash" | git hash-object --stdin | cut -c1-12)
   mkdir -p "$dir"
@@ -47,4 +59,11 @@ if [[ -n "$sizes" ]]; then
 else
   "$here/scale" -r "$runs" -n "1000 5000" --reads show,list,list.page,validate "$@"
   "$here/scale" -r "$runs" -n 20000 --reads show,list,list.page "$@"
+fi
+
+# the dsmd set (bench/dsmd: skipped, said, without ANFS_DSMD_BIN)
+if [[ -z "${ANFS_DSMD_BIN:-}" ]]; then
+  echo "run: the dsmd set skipped: no ANFS_DSMD_BIN (anfs/dsmd's README)" >&2
+else
+  "$dsm/bench/dsmd" -r "$runs" -d "${2:?}" ${sizes:+-n "$sizes"} --reads view.wim,view.wim.id
 fi

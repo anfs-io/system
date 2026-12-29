@@ -69,8 +69,9 @@ Nothing in it is not read again from dsm: deleting it loses nothing.
 ## Benchmarks
 
 `bench/run` (vrm's perf step) and `bench/scale`: wim's reads (show, list, list.page, validate)
-timed on dsm's synthetic stores (`packages/dsm/tests/synth.bash`) of 1k, 5k and 20k items. Dev
-tooling: not installed.
+timed on dsm's synthetic stores (`packages/dsm/tests/synth.bash`) of 1k, 5k and 20k items. With
+`ANFS_DSMD_BIN`, its dsmd set too (dsm's `bench/dsmd`): wim's view as dsmd answers it,
+`dsm.record.list {view: wim}` and one item's row. Dev tooling: not installed.
 
 ## The work in the ui
 

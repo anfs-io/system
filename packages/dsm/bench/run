@@ -18,6 +18,12 @@
 # matters). Its rows were "dsm lint" before 0.52: vrm perf has no earlier "dsm validate" to
 # compare. Rows on stdout, "dsm <read>" TAB <items> TAB <ms>; the stores' making on stderr. A
 # first run makes the stores (20k: about two minutes); a later one with the same -d only times.
+#
+# THE DSMD SET (anfs-klmu0; bench/dsmd), with ANFS_DSMD_BIN only (a dsmd built from a runtime
+# checkout: anfs/dsmd's README), on the same stores: the store engine's reads as dsmd answers
+# them, load (the first read after it starts: the store loaded), list (dsm.record.list), list.type
+# (its items) and question.list, "dsmd <read>" TAB <items> TAB <ms>, each the wall clock of one
+# dsmd call. Without it: skipped, said on stderr.
 set -euo pipefail
 
 here=$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
@@ -34,6 +40,12 @@ while [[ $# -gt 0 ]]; do
 done
 [[ "$runs" =~ ^[1-9][0-9]*$ ]] || { echo "run: -r $runs: a number" >&2; exit 64; }
 
+# the dsmd set reads the stores scale made: they are kept for it (a temp dir, gone after, when
+# no -d was given)
+if [[ -z "$dir" && -n "${ANFS_DSMD_BIN:-}" ]]; then
+  dir=$(mktemp -d "${TMPDIR:-/tmp}/dsm-bench.XXXXXX")
+  trap 'rm -rf -- "$dir"' EXIT
+fi
 if [[ -n "$dir" ]]; then
   # the generator's sum: what makes the stores (synth, the tests' helper, scale's making of them)
   key=$(cat "$here/scale" "$here/../tests/synth.bash" "$here/../tests/helper.bash" | git hash-object --stdin | cut -c1-12)
@@ -52,4 +64,11 @@ if [[ -n "$sizes" ]]; then
 else
   "$here/scale" --ms -r "$runs" -n "1000 5000" --reads show,list,list.page,search,search.common,validate "$@"
   "$here/scale" --ms -r "$runs" -n 20000 --reads show,list,list.page,search,search.common "$@"
+fi
+
+# the dsmd set (bench/dsmd: skipped, said, without ANFS_DSMD_BIN)
+if [[ -z "${ANFS_DSMD_BIN:-}" ]]; then
+  echo "run: the dsmd set skipped: no ANFS_DSMD_BIN (anfs/dsmd's README)" >&2
+else
+  "$here/dsmd" -r "$runs" -d "${2:?}" ${sizes:+-n "$sizes"} --reads load,list,list.type,question.list
 fi

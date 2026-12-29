@@ -1,0 +1,167 @@
+#!/usr/bin/env bash
+# dsmd: the store engine's reads as dsmd answers them (anfs/dsmd; anfs-klmu0, anfs-sujq3), on the
+# synthetic stores a bench/scale made (dsm's or wim's: <DIR>/<n>/env.sh, the store at
+# <DIR>/<n>/home/syn/docs). bench/run's dsmd set, dsm's and wim's. Dev tooling: not installed
+# (ppm links home/ only).
+#
+#   packages/dsm/bench/dsmd -d DIR [-n "1000 5000"] [-r RUNS] [--reads R,..]
+#
+#   -d DIR      the stores' directory, a bench/scale's -d (its <n>/ for each size)
+#   -n LIST     the sizes (default every <n>/ of DIR that has an env.sh)
+#   -r RUNS     runs of each read, the best kept (default 3)
+#   --reads R   of (default load,list,list.type,question.list):
+#               load          the first read after dsmd starts (the store loaded from dsm's index:
+#                             lifeboat's cold start), a dsmd started for each run
+#               list          dsm.record.list {store}: dsm record list --json's rows
+#               list.type     dsm.record.list {store, type: [item]}
+#               question.list dsm.question.list {store}
+#               view.wim      dsm.record.list {store, view: wim}: wim list --json's rows (wim's
+#                             declared view, its views.sql, over dsmd's snapshot)
+#               view.wim.id   the same, where: [id=<one item>]: one item's row (a model's find)
+#
+# ANFS_DSMD_BIN is the dsmd timed (a build of a runtime checkout: anfs/dsmd's README); without it
+# the set is skipped: said on stderr, nothing on stdout, exit 0. dsmd runs in the store's own HOME
+# (env.sh: the tests' stubs, its XDG homes; no ANFS_*_HOME or XDG_RUNTIME_DIR of the caller's),
+# --scope space, on a socket in a temp directory of its own, never this machine's dsmd or anfsd;
+# it is stopped (its pid) before the next size and when this exits. Each run is one `dsmd call`,
+# timed by the wall clock around it (dsmd has no --time: its client's start is in the time, as a
+# tool's is in a tool's), after one untimed call that loads the store (but for load). Rows on
+# stdout, "dsmd <read>" TAB <n> TAB <ms>; a read dsmd does not answer (an error, 69) is said and
+# has no row.
+set -euo pipefail
+
+here=$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
+wim_pkg=$(cd -P "$here/../../wim" && pwd -P)
+dir="" sizes="" runs=3 reads="load list list.type question.list"
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -d) dir="$2"; shift ;;
+    -n) sizes="$2"; shift ;;
+    -r) runs="$2"; shift ;;
+    --reads) reads="${2//,/ }"; shift ;;
+    -h|--help) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
+    *) echo "dsmd: unknown argument $1 (--help)" >&2; exit 64 ;;
+  esac
+  shift
+done
+[[ "$runs" =~ ^[1-9][0-9]*$ ]] || { echo "dsmd: -r $runs: a number" >&2; exit 64; }
+[[ -n "$dir" && -d "$dir" ]] || { echo "dsmd: -d DIR: a bench/scale's stores" >&2; exit 64; }
+for r in $reads; do
+  case "$r" in
+    load|list|list.type|question.list|view.wim|view.wim.id) ;;
+    *) echo "dsmd: --reads $r: one of load, list, list.type, question.list, view.wim, view.wim.id" >&2; exit 64 ;;
+  esac
+done
+if [[ -z "${ANFS_DSMD_BIN:-}" ]]; then
+  echo "dsmd: skipped: no ANFS_DSMD_BIN (a dsmd built from a runtime checkout: anfs/dsmd's README)" >&2
+  exit 0
+fi
+bin="$ANFS_DSMD_BIN"
+[[ "$bin" != "~/"* ]] || bin="$HOME/${bin#"~/"}"
+[[ -x "$bin" && ! -d "$bin" ]] || { echo "dsmd: ANFS_DSMD_BIN=$ANFS_DSMD_BIN is not an executable file" >&2; exit 64; }
+dir=$(cd -P "$dir" && pwd -P)
+if [[ -z "$sizes" ]]; then
+  for d in "$dir"/*/; do
+    d="${d%/}"
+    [[ -f "$d/env.sh" ]] && sizes+="${sizes:+ }${d##*/}"
+  done
+  sizes=$(tr ' ' '\n' <<< "$sizes" | sort -n | paste -sd' ' -)
+fi
+[[ -n "$sizes" ]] || { echo "dsmd: no store in $dir (bench/scale -d $dir first)" >&2; exit 64; }
+
+# the socket's directory: short (a socket's path is at most 104 bytes on macOS), the run's own
+sockdir=$(mktemp -d "${TMPDIR:-/tmp}/dsmd.XXXXXX")
+sockdir=$(cd -P "$sockdir" && pwd -P)
+sock="$sockdir/dsmd.sock"
+pid=""
+stop() {
+  [[ -n "$pid" ]] || return 0
+  kill "$pid" 2>/dev/null || true
+  wait "$pid" 2>/dev/null || true
+  pid=""
+  rm -f -- "$sock"
+}
+trap 'stop; rm -rf -- "$sockdir"' EXIT
+
+# <n>: this shell in the store's HOME, as its tools run (env.sh), none of the caller's anfs homes
+store_env() {
+  cd "$dir/$1/home/syn/docs" &&
+    unset ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_STATE_HOME ANFS_CACHE_HOME ANFS_RUNTIME_HOME XDG_RUNTIME_DIR \
+      ANFS_RUNTIME_SOCKETS_HOME ANFS_JOB ANFS_RUN ANFS_ACTOR ANFS_SPACE &&
+    source "$dir/$1/env.sh" && export PATH="$HOME/.local/bin:$PATH"
+}
+
+# <n> <cmd...>: the command in the store's HOME
+in_store() {
+  (n="$1"; shift; store_env "$n" && exec "$@")
+}
+
+# <n>: a dsmd on the store's HOME, its socket answering
+start() {
+  local n="$1" k
+  stop
+  # the subshell is dsmd itself (exec): its pid is dsmd's, the one stop ends
+  (store_env "$n" && exec "$bin" serve --socket "$sock" --scope space) </dev/null >/dev/null 2>"$dir/dsmd.log" &
+  pid=$!
+  for (( k = 0; k < 200; k++ )); do
+    [[ -S "$sock" ]] && return 0
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 0.05
+  done
+  echo "dsmd: $n items: dsmd did not listen ($(tail -1 "$dir/dsmd.log" 2>/dev/null))" >&2
+  stop
+  return 1
+}
+
+# <n> <method> <json>: one call, its wall-clock ms on stdout; 1 (said) when dsmd did not answer
+call() {
+  local n="$1" t0 t1 rc=0
+  t0=$EPOCHREALTIME
+  in_store "$n" "$bin" call --socket "$sock" "$2" "$3" </dev/null >/dev/null 2>"$dir/err" || rc=$?
+  t1=$EPOCHREALTIME
+  (( rc == 0 )) || { echo "dsmd: $2 $3 at $n items: not answered ($rc): $(head -1 "$dir/err")" >&2; return 1; }
+  awk -v a="$t0" -v b="$t1" 'BEGIN { printf "%d\n", (b - a) * 1000 + 0.5 }'
+}
+
+for n in $sizes; do
+  [[ -f "$dir/$n/env.sh" ]] || { echo "dsmd: no store of $n items in $dir" >&2; continue; }
+  docs="$dir/$n/home/syn/docs"
+  store=$(cat "$docs/.anfs/id")
+  # one open item for view.wim.id (the last branch's, as scale's show reads)
+  one=$(git -C "$dir/$n/home/syn/code" for-each-ref refs/heads --format='%(refname:short)' | grep -- '-wip$' | tail -1)
+  one="${one%-wip}"
+  # wim's declared view (meta.dsm.view), as ppm's installs declare it: core's declared cache
+  state=$(in_store "$n" sh -c 'printf %s "$XDG_STATE_HOME"')
+  mkdir -p "$state/anfs/declared"
+  printf 'anfs/wim\t%s\t{"sql":"home/.local/lib/anfs/tools/wim/views.sql","rows":"wim_list_json"}\n' "$wim_pkg" \
+    > "$state/anfs/declared/dsm.view"
+  # the index current before any read (dsmd loads it; scale's reads did the same)
+  in_store "$n" dsm index -q >/dev/null 2>&1 </dev/null || true
+  q="{\"store\":\"$store\"}"
+  for r in $reads; do
+    case "$r" in
+      load|list) m=dsm.record.list p="$q" ;;
+      list.type) m=dsm.record.list p="{\"store\":\"$store\",\"type\":[\"item\"]}" ;;
+      question.list) m=dsm.question.list p="$q" ;;
+      view.wim) m=dsm.record.list p="{\"store\":\"$store\",\"view\":\"wim\"}" ;;
+      view.wim.id) m=dsm.record.list p="{\"store\":\"$store\",\"view\":\"wim\",\"where\":[\"id=$one\"]}" ;;
+    esac
+    : > "$dir/times"
+    ok=true
+    if [[ "$r" == load ]]; then
+      for (( k = 0; k < runs; k++ )); do
+        start "$n" || { ok=false; break; }
+        call "$n" "$m" "$p" >> "$dir/times" || { ok=false; break; }
+      done
+    else
+      [[ -n "$pid" ]] || start "$n" || ok=false
+      ! $ok || call "$n" "$m" "$p" >/dev/null || ok=false
+      for (( k = 0; k < runs; k++ )); do
+        $ok || break
+        call "$n" "$m" "$p" >> "$dir/times" || ok=false
+      done
+    fi
+    ! $ok || printf 'dsmd %s\t%s\t%s\n' "$r" "$n" "$(sort -n "$dir/times" | head -1)"
+  done
+  stop
+done

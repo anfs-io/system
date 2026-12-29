@@ -219,3 +219,50 @@ bus() {
   # it only asked: no bootstrap, no kickstart, no bootout
   not grep -qE 'bootstrap|kickstart|bootout|enable|restart' "$STUB/svc.log"
 }
+
+# dsm's bench/dsmd (bench/run's dsmd set, dsm's and wim's): a fake dsmd whose serve listens on the
+# socket it is given (its pid written) and whose call logs its method and params; one store of a
+# bench/scale's shape (<n>/env.sh, <n>/home/syn/docs, <n>/home/syn/code)
+bench_store() {
+  local d="$T/fx/$1"
+  mkdir -p "$d/home/syn/docs/.anfs" "$d/home/.local/state"
+  printf 'syn0store1\n' > "$d/home/syn/docs/.anfs/id"
+  git init -q -b main "$d/home/syn/code"
+  git -C "$d/home/syn/code" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m init
+  git -C "$d/home/syn/code" branch syn-ab12-wip
+  printf 'export HOME=%q XDG_STATE_HOME=%q PATH=%q\n' "$d/home" "$d/home/.local/state" "$PATH" > "$d/env.sh"
+}
+
+@test "bench/dsmd: skipped without ANFS_DSMD_BIN; each read one dsmd call, a row each; its dsmd stopped (its pid) after each size" {
+  local b="$KERNEL/packages/dsm/bench/dsmd"
+  bench_store 5
+  run --separate-stderr "$b" -d "$T/fx" </dev/null
+  [ "$status" -eq 0 ] && [ "$output" = "" ]
+  [[ "$stderr" == "dsmd: skipped: no ANFS_DSMD_BIN"* ]]
+  run "$b" -d "$T/fx" --reads nope </dev/null
+  [ "$status" -eq 64 ]
+  cat > "$T/fake-dsmd" <<SH
+#!/usr/bin/env bash
+case "\$1" in
+  serve) echo \$\$ >> "$T/pids"
+    exec perl -MIO::Socket::UNIX -e 'IO::Socket::UNIX->new(Type => SOCK_STREAM(), Local => \$ARGV[0], Listen => 1) or die "\$!"; sleep 1 while 1' "\$3" ;;
+  call) shift 3; echo "\$*" >> "$T/calls"; echo '[]' ;;
+esac
+SH
+  chmod +x "$T/fake-dsmd"
+  mkdir -p "$T/t"
+  TMPDIR="$T/t" ANFS_DSMD_BIN="$T/fake-dsmd" run --separate-stderr "$b" -d "$T/fx" -r 2 \
+    --reads load,list,view.wim.id </dev/null
+  [ "$status" -eq 0 ] || { echo "$stderr"; false; }
+  [ "$(cut -f1,2 <<< "$output" | paste -sd' ' -)" = "dsmd load	5 dsmd list	5 dsmd view.wim.id	5" ]
+  [ "$(cut -f3 <<< "$output" | grep -c '^[0-9][0-9]*$')" -eq 3 ]
+  # load: a dsmd for each run; the others: one untimed call, then the runs
+  [ "$(wc -l < "$T/pids")" -eq 2 ]
+  [ "$(grep -c '^dsm.record.list {"store":"syn0store1"}$' "$T/calls")" -eq 5 ]
+  grep -qx 'dsm.record.list {"store":"syn0store1","view":"wim","where":\["id=syn-ab12"\]}' "$T/calls"
+  # wim's view declared in the store's state, as ppm declares it
+  [[ "$(cat "$T/fx/5/home/.local/state/anfs/declared/dsm.view")" == "anfs/wim	$KERNEL/packages/wim	"* ]]
+  # every dsmd stopped, its socket's directory gone
+  while read -r p; do not kill -0 "$p" 2>/dev/null; done < "$T/pids"
+  [ -z "$(ls -A "$T/t")" ]
+}

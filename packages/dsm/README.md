@@ -172,7 +172,11 @@ loading, deriving, the query, formatting), the median of `-n` runs, one TSV line
 `bench/run` is dsm's benchmark set for `vrm perf <release> --now` and the release's perf step (core's
 `lib/anfs/bench.sh`): `bench/scale --ms` (each read timed by dsm's own `--time`, the best of the
 runs) of show, list, list.page (`--limit 50`) and search at 1k, 5k and 20k items and validate at 1k and 5k, its stores kept
-under `-d` and made again when the generator changes.
+under `-d` and made again when the generator changes. Its dsmd set (`bench/dsmd`, anfs-klmu0),
+with `ANFS_DSMD_BIN` only: the store engine's reads as dsmd answers them on the same stores (load,
+the first read after it starts; list; list.type; question.list), each the wall clock of one `dsmd
+call`, a dsmd of its own on its own socket in the store's HOME; wim's bench/run uses it for wim's
+view (view.wim, view.wim.id).
 `bench/scale` times them as a store grows: show, list, search and validate on a synthetic store of
 1k, 5k and 20k items (`tests/synth.bash`: units, `blocked_by_ids`, documents, ~2 commits an item, a code
 repo's trailers), each in a temp HOME, the median of `-r` runs.
