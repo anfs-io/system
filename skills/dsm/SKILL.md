@@ -10,7 +10,8 @@ records (the units and items, wim's; the questions and notices, dsm's) and docum
 with front matter. dsm keeps the store and every record's files; a tool that declares a record
 type kept by dsm (wim: items and units) owns its fields and commands. dsm finds every store
 through wsm, so run it in the directory you work in and it reads that space's store (`--store
-NAME`, `--repo ID` or `--space ID` address another from anywhere). Add `--json` when a program
+<store>`, any of its names: its id, its wsm repository id, its label; or `--space ID` address
+another from anywhere). Add `--json` when a program
 reads the output. For the work (items, units, their progress), load the `wim` skill.
 
 The rules of the files are dsm's FORMAT.md

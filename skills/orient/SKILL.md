@@ -27,13 +27,13 @@ program.
 1. `dsm store list`: the stores this machine finds (`STORE SPACE KIND SOURCE REPOS`). `dsm store
    show --space <space>` is the one your space reads (its own, or the nearest above it): its id,
    settings, the repos whose commits count for its items, what each priority means, and `Above:`
-   (each store above, its space and source id: the `--repo` to read it by). No store for your
+   (each store above, its space and source id: the `--store` to read it by). No store for your
    directory: no space's docs cover it; stop here.
 
 ## 2. What it is for
 
 2. `wim unit list`: each unit's objective and state, the store's map. For a store above: `wim
-   unit list --repo <its source id>`.
+   unit list --store <its source id>`.
 3. `wim decision list` (the units' decisions, newest first), `dsm decision list` (the ADRs) and
    `dsm doc list --type adr,standard,guide`: what was settled and how things are done. Read a decision before you work against it.
 4. The latest report or digest, when the store keeps them (`dsm doc list --type report

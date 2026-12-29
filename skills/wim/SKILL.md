@@ -9,7 +9,7 @@ A document store's **items** (`items/<id>-<slug>.md`: plans, bugs, ideas, tasks)
 (`units/<unit>.md`: a unit of work's objective, state, decisions and its list of items) are wim's.
 The store itself, its documents, the questions asked of the person, the register and every
 record's files are dsm's: load the `dsm` skill too. wim finds the store as dsm does (run it in the
-directory you work in; `--repo ID` or `--space ID` address another), and writes every change
+directory you work in; `--store <store>`, any of its names, or `--space ID` address another), and writes every change
 through dsm's store layer, one commit each. Add `--json` when a program reads the output.
 
 The rules of the files are dsm's FORMAT.md
