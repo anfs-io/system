@@ -150,7 +150,9 @@ for it, the index made current first, in SQLite's safe mode and read-only (no wr
 `ATTACH`, no dot command; its own TEMP tables are its), store by store with `--up`, printed as
 its statements print (a row's columns separated by US, a value's control characters as they
 are). Its SQL reads `temp.dsm_params(key, value)`: `source` (the store's directory, with its `/`),
-`store` (its name) and `url` (its ui links' base; empty without `ANFS_DSM_UI_URL`). `dsm validate` reads the references the files make and (from `<store id>.renames` beside
+`store` (its name) and `url` (its ui links' base; empty without `ANFS_DSM_UI_URL`). What the same
+SQL printed is kept beside the index (`<store id>.sql/`, under the index's generation and the
+SQL's sum) while nothing changes the index: the next read prints it again without SQLite. `dsm validate` reads the references the files make and (from `<store id>.renames` beside
 it, read on from the last validate's commit) the renames in git's history from there.
 
 `bench/profile` (dev tooling, not installed) times the reads the same way after every change:

@@ -56,7 +56,18 @@ setup() {
   [ "${lines[1]}" = "store"$'\x1f'"acme" ]
   [ "${lines[2]}" = "url"$'\x1f' ]
   [ "${lines[3]}" = "a"$'\x1e'"b" ]
-  # the index current first: a record added since is there
+  # the index current first: a record added since is there, an edit not committed too (what the
+  # same SQL printed is kept for the index's generation alone)
+  run dsm record list --sql - <<< "SELECT count(*) FROM records WHERE type = 'items';"
+  [ "$output" = 2 ]
+  run dsm record list --sql - <<< "SELECT count(*) FROM records WHERE type = 'items';"
+  [ "$output" = 2 ]
+  sed -i.bak 's/^title: Build the one$/title: Built/' items/acme-k3q7-build-the-one.md && rm items/acme-k3q7-build-the-one.md.bak
+  run dsm record list --sql - <<< "SELECT front_matter ->> '\$.title' FROM records WHERE id = 'acme-k3q7';"
+  [ "$output" = Built ]
+  git checkout -q -- items/acme-k3q7-build-the-one.md
+  run dsm record list --sql - <<< "SELECT front_matter ->> '\$.title' FROM records WHERE id = 'acme-k3q7';"
+  [ "$output" = "Build the one" ]
   rec acme-p5w1-three "id: acme-p5w1\ntitle: Three\nkind: task\nstate: draft\n"
   git add -A && git commit -qm three
   run dsm record list --sql - <<< "SELECT count(*) FROM records WHERE type = 'items';"

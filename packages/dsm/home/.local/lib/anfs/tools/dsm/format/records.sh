@@ -741,21 +741,16 @@ _rec_cmd_list() {
 # output is printed as it is, store after store, a row's columns US-separated (NULL empty): the
 # tool's rows or JSON (wim's views: its rules)
 _rec_list_tool_sql() {
-  local f="${CLI_OPT[sql]}" sql k j src store url
+  local f="${CLI_OPT[sql]}" k j src store url tmp sum c dir gen old
   [[ -z "${CLI_OPT[at]:-}${CLI_OPT[where]:-}${CLI_OPT[keys]:-}${CLI_SORT:-}${CLI_COLUMNS:-}" ]] && ! anfs_list_filtering && ! anfs_list_paging ||
     cli_usage_err "--sql: the tool's SQL says what it reads and prints (not with --at, --where, --keys or a list flag)"
-  if [[ "$f" == - ]]; then sql=$(cat)
-  else
-    [[ -f "$f" && -r "$f" ]] || cli_usage_err "--sql $f: no such file"
-    sql=$(< "$f")
-  fi
-  [[ -n "${sql//[[:space:]]/}" ]] || cli_usage_err "--sql: the SQL is empty"
-  # a value's control characters as they are: SQLite 3.50's shell writes them as ^X unless told
-  local -a esc=()
-  local v
-  v=$(sqlite3 -version 2>/dev/null) || v=""
-  v="${v%% *}"
-  [[ ! "$v" =~ ^3\.([0-9]+) ]] || (( BASH_REMATCH[1] < 50 )) || esc=(-escape off)
+  [[ "$f" == - || ( -f "$f" && -r "$f" ) ]] || cli_usage_err "--sql $f: no such file"
+  _dsm_tmpdir sql; tmp="$REPLY"
+  # shellcheck disable=SC2064 # its name now
+  anfs_on_exit "rm -rf -- '$tmp'"
+  # read once, for each store and its sum
+  if [[ "$f" == - ]]; then cat > "$tmp/sql"; f="$tmp/sql"; fi
+  _rec_sqlite_escape
   for k in "${!chain[@]}"; do
     j="${chain[$k]}"
     if (( k > 0 )); then FMT_SRC="${P_SCANON[$j]}" FMT_PI="$j"; fi
@@ -768,11 +763,42 @@ _rec_list_tool_sql() {
     url=NULL
     if [[ -n "${ANFS_DSM_UI_URL:-}" ]]; then _fmt_ui_base "${FMT_PI:-}"; _idx_q "$REPLY"; url="$REPLY"; fi
     printf "CREATE TEMP TABLE dsm_params(key TEXT PRIMARY KEY, value TEXT);
-INSERT INTO dsm_params VALUES ('source', %s), ('store', %s), ('url', %s);
-%s\n" "$src" "$store" "$url" "$sql" |
-      sqlite3 -batch -bail -safe -readonly -noheader -list -separator "$US" -nullvalue '' "${esc[@]}" -cmd '.timeout 10000' "$IDX_DB" ||
-      anfs_fail 1 "--sql: the SQL failed on the index of $(anfs_display "$FMT_SRC")"
+INSERT INTO dsm_params VALUES ('source', %s), ('store', %s), ('url', %s);\n" "$src" "$store" "$url" > "$tmp/run"
+    cat -- "$f" >> "$tmp/run"
+    # what the same SQL printed at the index's generation, while nothing changed it since
+    # (_idx_refresh's IDX_UNCHANGED): kept beside the index, under the SQL's sum; another
+    # generation's are removed
+    c=""
+    if [[ -n "${IDX_UNCHANGED:-}" && -n "${IDX_M[generation]:-}" ]] && sum=$(cksum < "$tmp/run"); then
+      gen="${IDX_M[generation]//[^0-9A-Za-z]/_}" sum="${sum// /_}"
+      dir="${IDX_DB%.sqlite3}.sql" c="$dir/$gen.$sum"
+      if [[ -f "$c" ]] && cat -- "$c"; then continue; fi
+    fi
+    sqlite3 -batch -bail -safe -readonly -noheader -list -separator "$US" -nullvalue '' "${REC_SQLITE_ESC[@]}" -cmd '.timeout 10000' "$IDX_DB" \
+      < "$tmp/run" > "$tmp/out" || anfs_fail 1 "--sql: the SQL failed on the index of $(anfs_display "$FMT_SRC")"
+    cat -- "$tmp/out"
+    [[ -n "$c" ]] && mkdir -p -m 700 -- "$dir" 2>/dev/null || continue
+    for old in "$dir"/*; do [[ "$old" == "$dir/$gen."* || ! -f "$old" ]] || rm -f -- "$old"; done
+    mv -f -- "$tmp/out" "$c" 2>/dev/null || true
   done
+}
+
+# REC_SQLITE_ESC: the sqlite3 shell's flags that print a value's control characters as they are
+# (from 3.50 it writes them as ^X unless told), its version kept in dsm's cache beside the
+# indexes until the binary changes
+_rec_sqlite_escape() {
+  local bin v="" c="$ANFS_DSM_CACHE_HOME/sqlite3.version" line
+  REC_SQLITE_ESC=()
+  bin=$(type -P sqlite3) || return 0
+  if [[ -f "$c" && ! "$bin" -nt "$c" ]] && { IFS= read -r line < "$c"; } 2>/dev/null && [[ "${line%% *}" == "$bin" ]]; then
+    v="${line#* }"
+  else
+    v=$(sqlite3 -version 2>/dev/null) || v=""
+    v="${v%% *}"
+    mkdir -p -- "$ANFS_DSM_CACHE_HOME" 2>/dev/null && printf '%s %s\n' "$bin" "$v" > "$c.$$" 2>/dev/null && mv -f -- "$c.$$" "$c" 2>/dev/null
+    rm -f -- "$c.$$"
+  fi
+  [[ ! "$v" =~ ^3\.([0-9]+) ]] || (( BASH_REMATCH[1] < 50 )) || REC_SQLITE_ESC=(-escape off)
 }
 
 # The list's SQL pieces from its options: REC_SQL_WHERE, REC_SQL_FIELDS (the fields expression),

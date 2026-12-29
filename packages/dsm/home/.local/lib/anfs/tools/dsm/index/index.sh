@@ -411,17 +411,18 @@ _idx_current() {
 
 # Bring the index current: nothing when it is; else what changed, in one transaction (a full
 # build when there is none, its schema is another, or <full> is given: made aside, then moved in).
-# IDX_DID: what was read again ("" nothing), for dsm index. 1 when it could not be (sqlite3 or
+# IDX_DID: what was read again ("" nothing), for dsm index; IDX_UNCHANGED=1: nothing was (IDX_M,
+# the generation among it, is the index's still). 1 when it could not be (sqlite3 or
 # git failed: the reason on stderr)
 _idx_refresh() {
   local full="${1:-}" _try t0="$EPOCHREALTIME" kind ms
-  IDX_DID=""
+  IDX_DID="" IDX_UNCHANGED=""
   mkdir -p "$ANFS_DSM_CACHE_HOME" || return 1
   for _try in 1 2; do
     _idx_state
     [[ -z "$full" ]] || IDX_OK=false
     _idx_now || return 1
-    ! _idx_current || return 0
+    ! _idx_current || { IDX_UNCHANGED=1; return 0; }
     kind=update
     $IDX_OK || kind=full
     if _idx_apply; then
