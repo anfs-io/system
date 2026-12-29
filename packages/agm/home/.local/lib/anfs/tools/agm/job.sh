@@ -1465,6 +1465,14 @@ Agents' shells and scripts never run it (non-interactive), and nothing is
 written in the job's directory: the record of what changed is the shell's own
 environment (ANFS_AGM_SANDBOX_CHANGED, ANFS_SANDBOX_WAS_<NAME>).
 
+What stays the host's is refused there, in one line: the commands a tool
+declares --host (HOME outside the moved homes, launchd, systemd, podman,
+tart, the keychain, an outside service: agm apply, psm's skill changes, ppm,
+pcm) or --bus (what the host's anfsd must see: agm message send, dispatch
+pause); their -n still prints the plan. The sandbox isolates anfs's tools,
+not the commands a person types: brew, launchctl, git push, podman and the
+session host reach the host from it as from anywhere.
+
   agm sandbox show [--job J]    on in this shell?, where, the agents, and
                                 each variable changed: NAME BEFORE AFTER
   agm sandbox remove [--job J]  delete its homes (the next entry starts clean)

@@ -288,18 +288,28 @@ has the whole of it.
 
 The host is not the sandbox's (anfs-xdfw1): HOME, launchd and systemd, podman, tart's store and the
 tailnet are still the live ones. So in a sandbox the commands that change them refuse, saying so in
-one line (core's `anfs_host_ok`): what writes, loads, stops or removes a service
-(`lib/anfs/service.sh`, `rpc.sh`: `anfs ui up|down|restart`, `anfs bus up|down|restart|reload`,
-`anfs service restart`, a package's hooks), ppm's, pcm's and tsm's changes, tart's and pmm's
-networks and implode, and `anfs implode`. Their reads and `-n` go on; pmm's qemu machines are the
-job's already (its socket directory and ports: `agm job env`). A job's own instances are tailor's
-(anfs-f0rz0); anfs/ui's README has the way to try a job's ui in the foreground meanwhile.
+one line (core's `anfs_host_ok`). A command says so in its declaration, `cli_cmd ... --host`, and
+cli.sh refuses it before it runs (anfs-dvzsb; `anfs tool validate`'s host row lists a tool's): ppm's,
+pcm's and tsm's changes, `anfs ui up|down|restart`, `anfs bus up|down|restart|reload`, `anfs service
+up|down|restart`, `anfs migrate` and `anfs implode`, pmm's networks and implode, `agm apply`, psm's
+skill install|remove|apply|upgrade|prune, `agent remove` and implode, and the extensions' writes to
+HOME and outside services (the claude adapter's settings, claude-import, git-account, ssh-key create,
+opm, cim's apply and destroy). What is called by path rather than through a table asks itself: what
+writes, loads, stops or removes a service (`lib/anfs/service.sh`, `rpc.sh`, a package's hooks), tart
+(tart.sh), firstmate up and anfs-updater's service and submit. Their reads and `-n` go on; pmm's qemu
+machines are the job's already (its socket directory and ports: `agm job env`). A job's own instances
+are tailor's (anfs-f0rz0); anfs/ui's README has the way to try a job's ui in the foreground meanwhile.
 
 Nor are the event log and the bus (anfs-1e99h Q11): the sandbox's event log is the job's, which
 anfsd never ships, and its NATS is none. So the acts anfsd must see refuse there too, in one line
-(core's `anfs_bus_ok`), instead of being lost in the sandbox's spool: `agm message answer`,
-`agm message send --ask`, `agm dispatch pause|resume`, `agm route apply`, `agm session create
---event` and `agm session remove` of a headless session. Their reads and `-n` go on.
+(core's `anfs_bus_ok`), instead of being lost in the sandbox's spool: the commands declared `--bus`
+(`agm message send` and `answer`, `agm dispatch pause|resume`, `agm route apply`, `wsm projection
+apply`), and, where only the arguments say so, `agm session create --event` and `agm session
+remove` of a headless session (cli.sh's `cli_guard bus`). Their reads and `-n` go on.
+
+The sandbox isolates anfs's tools, not the commands a person types (anfs-dvzsb Q4 a): `brew`,
+`launchctl`, `git push`, `podman`, `tart` and the session host reach the host from it as from
+anywhere; no shims shadow them.
 
 ### Trying a job's code on live data: `ANFS_JOB`
 
