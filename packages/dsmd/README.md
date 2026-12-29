@@ -10,6 +10,10 @@ refuses it or is down, so the answer is the same either way. `dsm.record.list {v
 the view wim declares (`dsm view list`) over dsmd's snapshot, as `dsm record list --view wim`
 runs it over the index. dsmd has no write method.
 
+How it works inside (the layers, a read's three paths and a write's, the index in memory and how
+it stays true, anfsd's forward and version cache, the budgets and the numbers): anfs-io/docs
+[`notes/dsmd-for-developers.md`](https://github.com/anfs-io/docs/blob/main/notes/dsmd-for-developers.md).
+
 ```bash
 ppm install -n anfs/dsmd                 # the program, the service's file, how it is loaded, the scope
 ppm install anfs/dsmd                    # the bus stack has it beside anfsd: stm install bus
