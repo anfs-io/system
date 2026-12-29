@@ -147,10 +147,11 @@ Body: the case; `## Features`, its feature catalog (2.7), when it keeps one; `##
 | `type` | `item` | yes | |
 | `id` | `<prefix>-<hash>` (2.4) | yes | **[lint: id]** the file starts with it; unique; the project's prefix; never changed (**[lint: renamed]**, from git's renames under `items/`) |
 | `title` | one line, ≤ 100 characters | yes | **[lint: required]**, **[lint: title]** |
-| `kind` | `plan`, `bug`, `idea`, `task` | yes | **[lint: enum]**. Promoting an idea to a plan changes `kind`, never the file or the id |
-| `state` | `draft`, `ready`, `done`, `dropped` | yes | **[lint: enum]**: the only status written by hand |
+| `kind` | one of Quire's kinds (QUIRE.md): `plan`, `bug`, `idea`, `task` | yes | **[lint: enum]**. Promoting an idea to a plan changes `kind`, never the file or the id |
+| `state` | one of Quire's workflow states (QUIRE.md): `draft`, `ready`, `done`, `dropped` | yes | **[lint: enum]**: the only status written by hand |
 | `unit_id` | a unit's id | no | **[lint: ref]** resolves |
 | `blocked_by_ids` | list of item ids: the store's own, or another store's (`<store id>:<id>`, or an id whose prefix is another store's: 2.11) | no | the items it is blocked by, done first **[lint: ref]**; its inverse `blocks` and what it derives (blocked, depth, unblocks) and its checks (**[lint: cycle]**, **[lint: blocked-by]**): 7.1 |
+| `external_blocked_by` | list of `{store_id, record_id}` (2.11's canonical map) | no | the items of other stores it is blocked by (seaside, anfs-2ie2u): declared in Quire's schema; until its entries are split from `blocked_by_ids` (`<store id>:<id>` there today), no store holds one (11, 3.1) |
 | `needs` | `person` (or a list holding it) | no | a step only the person can take (4) |
 | `created_at` | datetime, quoted | SHOULD | when it was created (`wim create` writes the instant) |
 | `closed_at` | datetime, quoted | no | when it became `done` or `dropped` |
@@ -165,6 +166,10 @@ An item's old fields are gone in 3: `unit`, `after`, `created`, `closed`, `repos
 the names above (`after` was `after_ids` in 3, `blocked_by_ids` since 3.1); `report`, `issue`,
 `assignee` and `v1_status` are dropped, their values kept in git only (11, 3).
 A key that is not in the table is [lint: field]'s warning.
+
+What these fields mean, their types and the values they take are Quire's (`packages/quire`'s
+QUIRE.md, its schema given by `quire type show item --json`): this section is their encoding
+(trowel Q4), and the table names exactly the schema's fields (quire's `data.bats` holds it).
 
 The body is the spec. A bug says what was expected, what happened, how to reproduce. An idea may
 be one paragraph. A plan MAY use these sections, in this order (the shapes of spec-kit and
@@ -182,6 +187,9 @@ spec, Verification) and are not rewritten. A ticked task box is a task's progres
 not the plan's state.
 
 ### 2.4 Ids
+
+What an id and a name mean for an item is Quire's (QUIRE.md: unique in its store, stable, never
+reused); their grammar here is the store engine's encoding.
 
 An id is `<prefix>-<hash>`, the shape beads gives its issues, so an item keeps one id if it is
 ever fed to beads (or carried into Linear as an external id):
@@ -223,6 +231,8 @@ falcon, question 3, yes").
   item has, or an item's or a unit's id (errors); an active item with no name (warning).
 
 ### 2.5 Logs
+
+An item's log is Quire's meaning (QUIRE.md), this section its encoding.
 
 What happened, apart from the spec: `## Log` at the end of the item, or a sibling
 `<id>-<slug>.log.md` when it is long. Entries are `### YYYY-MM-DD` (in the item) or
@@ -1068,8 +1078,9 @@ units is refused on a fail among them (core's pre-commit); the rest are the stor
   the marker at a line's or a list item's start outside fenced code (the one body change a
   migration makes); `format: "3.1"`, one commit. A store below 3.1 is refused by every reader, the
   error naming its migration. An entry of another store stays `<store id>:<id>` in
-  `blocked_by_ids` until Quire's schema declares the external field (`external_blocked_by`,
-  seaside); no store had one.
+  `blocked_by_ids` until its entries are split into the external field, `external_blocked_by`
+  (seaside's Step A); no store had one. The field is declared since hearth (anfs-vpwr0: Quire's
+  schema, 2.3's row), read by no tool yet.
 
 - **3**, 2026-12-29 (anfs-gzh5w, acorn): one naming standard for front matter and dsm's index,
   Rails' conventions with OKF's fields as OKF names them (the docs store's `standards/naming.md`).
