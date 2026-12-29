@@ -81,14 +81,26 @@ anfs_service_file() {
   fi
 }
 
-# The environment a service starts with: PATH as installed, HOME, the XDG homes that are set, and
-# ANFS_LIB when the environment or anfs's settings name one (paths.sh: the library every tool
-# finds, so a daemon and the shell use the same one; written into the unit, launchd reads no
-# settings file)
+# The locale a service starts with, into REPLY: the host's (LANG), else the UTF-8 one each OS has:
+# en_US.UTF-8 on macOS (it has no C.UTF-8 for every program), C.UTF-8 on Linux. A unit's
+# environment is otherwise empty of one, and Homebrew's bash 5.3 on macOS segfaults now and then
+# unwinding a `local LC_ALL=C` with no locale set (anfs-8ypbp)
+anfs_service_lang() {
+  REPLY="${LANG:-}"
+  [[ -z "$REPLY" ]] || return 0
+  if [[ "$(anfs_service_os)" == macos ]]; then REPLY=en_US.UTF-8; else REPLY=C.UTF-8; fi
+}
+
+# The environment a service starts with: PATH as installed, HOME, LANG (anfs_service_lang), the
+# XDG homes that are set, and ANFS_LIB when the environment or anfs's settings name one (paths.sh:
+# the library every tool finds, so a daemon and the shell use the same one; written into the unit,
+# launchd reads no settings file)
 _anfs_svc_env() {
   local v
   anfs_service_path
   printf '%s\t%s\n' PATH "$REPLY" HOME "$HOME"
+  anfs_service_lang
+  printf '%s\t%s\n' LANG "$REPLY"
   for v in XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME; do
     [[ -z "${!v:-}" ]] || printf '%s\t%s\n' "$v" "${!v}"
   done

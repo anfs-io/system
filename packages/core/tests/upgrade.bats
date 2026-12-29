@@ -108,7 +108,7 @@ t() {
   local -a vars=()
   while [[ "${1:-}" == *=* ]]; do vars+=("$1"); shift; done
   cd "$HOME"
-  run --separate-stderr env -i _ANFS_MACHINE_DEFAULT= ANFS_LIB="${LIBDIR:-$SRC/distro/lib/anfs}" HOME="$HOME" \
+  run --separate-stderr env -i LANG="$LANG" _ANFS_MACHINE_DEFAULT= ANFS_LIB="${LIBDIR:-$SRC/distro/lib/anfs}" HOME="$HOME" \
     PATH="$T/bin:$T/sys" TMPDIR="$T" ANFS_GITHUB="file://$T/none" \
     XDG_CONFIG_HOME="$CFG" XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$STATE" \
     XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run" ANFS_EVENT_LOG=off USER=tester STUB="$STUB" \

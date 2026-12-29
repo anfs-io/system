@@ -342,14 +342,7 @@ _anfs_up_default() {
 
 # --- state --------------------------------------------------------------------------------------
 
-# No locale in the environment (a launchd agent's or a systemd unit's, env -i): LANG=C, which is
-# what an unset one means. Homebrew's bash 5.3 on macOS segfaults, now and then, in a subshell
-# whose function unwinds a `local LC_ALL=C` with neither set (anfs_version_cmp in $(...): an
-# empty answer)
-_anfs_up_locale() { [[ -n "${LANG:-}${LC_ALL:-}" ]] || export LANG=C; }
-
 _anfs_up_paths() {
-  _anfs_up_locale
   UP_DIR="$ANFS_STATE_HOME/upgrade"
   UP_READY="$UP_DIR/ready.tsv" UP_CHECKED="$UP_DIR/checked" UP_AVAILABLE="$UP_DIR/available"
   UP_SCHEDULED="$UP_DIR/scheduled" UP_BEFORE="$UP_DIR/before.tsv" UP_LAST="$UP_DIR/last.json"

@@ -15,6 +15,9 @@
 #   - _ANFS_MACHINE_DEFAULT is exported empty: no test reads the tool's own list of organisations
 #     (anfs-io's kernel and extensions, from GitHub: a source pull would clone them), unless it
 #     names one itself
+#   - LANG is the host's, else the UTF-8 one each OS has (en_US.UTF-8 on macOS, C.UTF-8 on
+#     Linux), as every unit's (service.sh's anfs_service_lang, anfs-8ypbp): a helper that runs
+#     env -i passes it on (LANG="$LANG")
 # teardown_suite, after the last test: an entry of the real ~/.local/bin gone or changed since
 # setup_suite fails the run, naming it (a test escaped its temp HOME, or something else on this machine
 # changed it meanwhile: either way, look).
@@ -69,6 +72,9 @@ setup_suite() {
   unset IFS
   export PATH="$path"
   export _ANFS_MACHINE_DEFAULT=
+  if [ -z "${LANG:-}" ]; then
+    case "$OSTYPE" in darwin*) export LANG=en_US.UTF-8 ;; *) export LANG=C.UTF-8 ;; esac
+  fi
   _ANFS_SUITE_BIN_BEFORE=$(_anfs_suite_bin)
 }
 

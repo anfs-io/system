@@ -1854,9 +1854,12 @@ anfs-0ha10's, calls `anfs upgrade` through RPC.
   said), `scheduled` (at, until, by), `before.tsv` (the run's snapshot), `last.json`, `lock`
   (one upgrade at a time; a tick during one does nothing), `run.env` and `plan` while the updater
   has a run.
-- **No locale** (a unit's environment, `env -i`): the command exports `LANG=C`, what an unset one
-  means: Homebrew's bash 5.3 on macOS segfaults, now and then, in a subshell whose function
-  unwinds a `local LC_ALL=C` with neither set (an empty `$(anfs_version_cmp ...)`).
+- **A locale in every unit** (anfs-8ypbp): Homebrew's bash 5.3 on macOS segfaults, now and then,
+  in a subshell whose function unwinds a `local LC_ALL=C` with no locale set (an empty
+  `$(anfs_version_cmp ...)`). service.sh writes `LANG` into every unit's environment
+  (`anfs_service_lang`: the host's, else `en_US.UTF-8` on macOS, `C.UTF-8` on Linux), the
+  updater's own units too, and the tests' setup_suite exports it (a helper's `env -i` passes
+  `LANG="$LANG"`); upgrade.sh sets none of its own.
 - Tests: `packages/core/tests/upgrade.bats` (the command, the steps through the real runner),
   `packages/updates/tests/updates.bats` (the timer), `packages/updater/tests/updater.bats` (the
   updater's install, and the runner's self-test), `packages/agm/tests/upgrade.bats` (the hooks).

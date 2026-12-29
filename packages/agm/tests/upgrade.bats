@@ -21,7 +21,7 @@ setup() {
   T="$BATS_TEST_TMPDIR"
   export HOME="$T/home"
   unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ANFS_STATE_HOME ANFS_ANFSD_BIN ANFS_ACTOR ANFS_AGM_DRAIN_TIMEOUT
-  export ANFS_LOG=off ANFS_EVENT_LOG=off STUB="$T/stub" _AGM_DRAIN_POLL=1 LANG=C
+  export ANFS_LOG=off ANFS_EVENT_LOG=off STUB="$T/stub" _AGM_DRAIN_POLL=1
   mkdir -p "$HOME/.local/bin" "$HOME/.local/lib/anfs.d" "$HOME/.config/anfs" "$HOME/.config/anfs/tools/anfsd" "$STUB" "$T/bin"
   export ANFS_LIB="$(cd "$REPO/distro/lib/anfs" && pwd)"
   ln -s "$REPO/packages/nats/home/.local/lib/anfs.d/nats" "$HOME/.local/lib/anfs.d/nats"

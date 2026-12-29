@@ -403,8 +403,18 @@ service_on() {
   fi
 }
 
+# The locale its units start with: the host's (LANG), else the UTF-8 one each OS has (core's
+# service.sh's anfs_service_lang: a unit with none runs bash with no locale, anfs-8ypbp)
+unit_lang() {
+  if [ -n "${LANG:-}" ]; then echo "$LANG"
+  elif [ "$(os)" = macos ]; then echo en_US.UTF-8
+  else echo C.UTF-8
+  fi
+}
+
 service_install() {
-  local self="$1" q="$STATE_DIR/queue" upath="${ANFS_UPDATER_PATH:-$PATH}"
+  local self="$1" q="$STATE_DIR/queue" upath="${ANFS_UPDATER_PATH:-$PATH}" ulang
+  ulang=$(unit_lang)
   mkdir -p "$q" || die 1 "cannot make $q"
   if [ "$(os)" = macos ]; then
     mkdir -p "${PLIST%/*}"
@@ -421,6 +431,7 @@ service_install() {
   <dict>
     <key>PATH</key><string>$(xml "$upath")</string>
     <key>HOME</key><string>$(xml "$HOME")</string>
+    <key>LANG</key><string>$(xml "$ulang")</string>
   </dict>
   <key>RunAtLoad</key><true/>
   <key>WatchPaths</key><array><string>$(xml "$q")</string></array>
@@ -439,8 +450,8 @@ XML
     return 0
   fi
   mkdir -p "$UNIT_DIR"
-  printf '# anfs-updater'"'"'s own unit (%s service install; removed by service remove): never edit\n[Unit]\nDescription=anfs-updater: runs a queued anfs upgrade plan, and puts back one a reboot stopped\n\n[Service]\nType=oneshot\nExecStart=%s service run\nEnvironment="PATH=%s"\nStandardOutput=append:%s\nStandardError=append:%s\n\n[Install]\nWantedBy=default.target\n' \
-    "$self" "$self" "$upath" "$STATE_DIR/service.log" "$STATE_DIR/service.log" > "$UNIT_DIR/$UNIT.service"
+  printf '# anfs-updater'"'"'s own unit (%s service install; removed by service remove): never edit\n[Unit]\nDescription=anfs-updater: runs a queued anfs upgrade plan, and puts back one a reboot stopped\n\n[Service]\nType=oneshot\nExecStart=%s service run\nEnvironment="PATH=%s"\nEnvironment="LANG=%s"\nStandardOutput=append:%s\nStandardError=append:%s\n\n[Install]\nWantedBy=default.target\n' \
+    "$self" "$self" "$upath" "$ulang" "$STATE_DIR/service.log" "$STATE_DIR/service.log" > "$UNIT_DIR/$UNIT.service"
   printf '# anfs-updater'"'"'s own unit (%s service install; removed by service remove): never edit\n[Unit]\nDescription=anfs-updater: a plan in its queue\n\n[Path]\nDirectoryNotEmpty=%s\nUnit=%s.service\n\n[Install]\nWantedBy=default.target\n' \
     "$self" "$q" "$UNIT" > "$UNIT_DIR/$UNIT.path"
   systemctl --user daemon-reload || die 1 "systemctl --user daemon-reload failed (no user manager?)"
@@ -728,7 +739,7 @@ PLAN
 
   # the service: install, submit, run, follow, remove (macOS, then Linux)
   check "service install (macOS): its own agent, io.anfs-updater, loaded" \
-    '[ -f "$T/home/Library/LaunchAgents/io.anfs-updater.plist" ] && grep -q "<string>service</string><string>run</string>" "$T/home/Library/LaunchAgents/io.anfs-updater.plist" && grep -q "WatchPaths" "$T/home/Library/LaunchAgents/io.anfs-updater.plist" && grep -q "launchctl bootstrap gui/" "$T/svc" && ! grep -q "lib/anfs/service.sh" "$T/home/Library/LaunchAgents/io.anfs-updater.plist"'
+    '[ -f "$T/home/Library/LaunchAgents/io.anfs-updater.plist" ] && grep -q "<string>service</string><string>run</string>" "$T/home/Library/LaunchAgents/io.anfs-updater.plist" && grep -q "WatchPaths" "$T/home/Library/LaunchAgents/io.anfs-updater.plist" && grep -q "<key>LANG</key><string>." "$T/home/Library/LaunchAgents/io.anfs-updater.plist" && grep -q "launchctl bootstrap gui/" "$T/svc" && ! grep -q "lib/anfs/service.sh" "$T/home/Library/LaunchAgents/io.anfs-updater.plist"'
   OS=macos t_cmd service status
   check "service status: on" '[ "$RC" -eq 0 ] && [ "$OUTPUT" = on ]'
   OS=macos t_cmd submit "$T/repo/ok.plan"
@@ -755,7 +766,7 @@ PLAN
   check "submit with the service off: 69, nothing queued" '[ "$RC" -eq 69 ] && [ -z "$(ls "$S/queue")" ]'
   : > "$T/svc"; OS=linux t_cmd service install
   check "service install (Linux): its .service and .path, enabled" \
-    '[ "$RC" -eq 0 ] && grep -q "^ExecStart=.* service run$" "$T/home/.config/systemd/user/anfs-updater.service" && grep -q "^DirectoryNotEmpty=$S/queue$" "$T/home/.config/systemd/user/anfs-updater.path" && grep -q "systemctl --user enable --now anfs-updater.path" "$T/svc" && ! grep -q "lib/anfs/service.sh" "$T/home/.config/systemd/user/anfs-updater.service"'
+    '[ "$RC" -eq 0 ] && grep -q "^ExecStart=.* service run$" "$T/home/.config/systemd/user/anfs-updater.service" && grep -q "^Environment=\"LANG=." "$T/home/.config/systemd/user/anfs-updater.service" && grep -q "^DirectoryNotEmpty=$S/queue$" "$T/home/.config/systemd/user/anfs-updater.path" && grep -q "systemctl --user enable --now anfs-updater.path" "$T/svc" && ! grep -q "lib/anfs/service.sh" "$T/home/.config/systemd/user/anfs-updater.service"'
   OS=linux t_cmd submit "$T/repo/ok.plan"
   check "submit (Linux): the service started, not waited for" '[ "$RC" -eq 0 ] && grep -q "systemctl --user start --no-block anfs-updater.service" "$T/svc"'
   OS=linux t_cmd service remove

@@ -293,3 +293,20 @@ write_unit() {
   [ "$status" -eq 0 ]
   grep -qx "launchctl bootstrap gui/$(id -u) $HOME/Library/LaunchAgents/io.anfs.test.plist" "$STUB/svc.log"
 }
+
+@test "every unit's environment has LANG: the host's, else the OS's UTF-8 one (anfs-8ypbp)" {
+  w() {
+    bash -c 'source "$1/paths.sh"; source "$1/service.sh"
+      declare -A S=([label]=io.anfs.test [unit]=anfs-test.service [desc]="a test" [by]=core/test [log]=/dev/null [every]=60)
+      if [[ "$2" == timer ]]; then anfs_timer_write S /bin/true; else anfs_service_write S /bin/true; fi
+      anfs_service_file S; cat "$REPLY"; [[ "$2" != timer || "$(anfs_service_os)" == macos ]] || cat "${REPLY%.service}.service"' _ "$REPO/distro/lib/anfs" "${1:-}"
+  }
+  LANG=de_DE.UTF-8 run w
+  grep -qx 'Environment="LANG=de_DE.UTF-8"' <<< "$output" || { echo "$output"; false; }
+  LANG= run w timer
+  grep -qx 'Environment="LANG=C.UTF-8"' <<< "$output" || { echo "$output"; false; }
+  LANG= _ANFS_SERVICE_OS=macos run w
+  grep -q '<key>LANG</key><string>en_US.UTF-8</string>' <<< "$output" || { echo "$output"; false; }
+  LANG= _ANFS_SERVICE_OS=macos run w timer
+  grep -q '<key>LANG</key><string>en_US.UTF-8</string>' <<< "$output" || { echo "$output"; false; }
+}
