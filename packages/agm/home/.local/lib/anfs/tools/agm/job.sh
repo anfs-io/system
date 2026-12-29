@@ -422,25 +422,38 @@ _aj_repo_origin() {
   anfs_die "'$name' is neither a source (anfs source list) nor a repository an installed space clones (wsm repo ls)"
 }
 
-# A repository some installed space's space.yml clones, by the name of its directory, into REPLY.
-# Read from `wsm repo list --json` (never by column): each row has the clone's path, `dir`, null
-# while its space is not installed. _ANFS_TABLE=json: a reader gets JSON whatever this process was
-# told.
+# A repository some installed space's space.yml clones, into REPLY (REPO_WT its directory's name):
+# by its wsm id (wsm repo ls's REPOSITORY, anfs/technical/infra), or by the name of its directory;
+# a name several spaces clone, the one of the space the command is in (--space, ANFS_SPACE, the
+# current directory's), else refused with the ids to choose from (anfs-77qy2). Read from `wsm repo
+# list --json` (never by column): each row has the clone's path, `dir`, null while its space is not
+# installed. _ANFS_TABLE=json: a reader gets JSON whatever this process was told.
 _aj_space_repo() {
-  local name="$1" wsm path dir
-  local -a found=()
+  local name="$1" wsm id space path dir i
+  local -a found=() spaces=() ids=()
   anfs_tool_bin wsm; wsm="$REPLY"
   [[ -x "$wsm" ]] || return 1
   _aj_require_yq
-  while IFS=$'\t' read -r path dir; do
-    [[ -n "$path" && "${path##*/}" == "$name" && -n "$dir" && -e "$dir/.git" ]] && found+=("$dir")
+  while IFS=$'\t' read -r id space path dir; do
+    [[ -n "$path" && -n "$dir" && -e "$dir/.git" ]] || continue
+    if [[ "$id" == "$name" ]]; then REPLY="$dir" REPO_WT="${path##*/}"; return 0; fi
+    [[ "${path##*/}" == "$name" ]] || continue
+    found+=("$dir") spaces+=("$space") ids+=("$id")
   done < <(_ANFS_TABLE=json "$wsm" repo list --json 2>/dev/null |
-    yq -p json -r '.[] | select(.dir != null) | [.path, .dir] | @tsv' 2>/dev/null || true)
+    yq -p json -r '.[] | select(.dir != null) | [.repository // "", .space // "", .path, .dir] | @tsv' 2>/dev/null || true)
   case ${#found[@]} in
     0) return 1 ;;
-    1) REPLY="${found[0]}" ;;
-    *) anfs_fail 2 "'$name' is the name of several repositories spaces clone: ${found[*]}" ;;
+    1) REPLY="${found[0]}"; return 0 ;;
   esac
+  declare -F anfs_active_space >/dev/null || source "$_ANFS_LIB_DIR/scope.sh"
+  if anfs_active_space --quiet 2>/dev/null; then
+    for i in "${!spaces[@]}"; do
+      [[ "${spaces[$i]}" == "$_ANFS_ACTIVE_SPACE" ]] || continue
+      REPLY="${found[$i]}"
+      return 0
+    done
+  fi
+  anfs_fail 2 "'$name' is the name of several repositories spaces clone: name one by its id (${ids[*]})"
 }
 
 # The branch a repository's work merges into: main, else master, else what it has checked out

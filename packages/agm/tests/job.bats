@@ -174,6 +174,34 @@ docs_space() {
   [ "$(git -C "$(jd w)/web" rev-parse --git-common-dir)" = "$(spd lgat/tech/site)/repos/web/.git" ]
 }
 
+@test "a name two spaces clone: refused with their ids; the wsm id names one; in a space, its own (anfs-77qy2)" {
+  local dev url ids
+  ln -s "$CORE/packages/wsm/home/.local/bin/wsm" "$HOME/.local/bin/wsm"
+  for o in lgat cnfs; do
+    dev=$(mksource "$o")
+    url=$(mkbare "spaces-$o/web")
+    mkdir -p "$dev/spaces/tech"
+    printf 'repositories:\n  - url: %s\n' "$url" > "$dev/spaces/tech/space.yml"
+    git -C "$dev" add -A && git -C "$dev" commit -q -m spaces
+    "$HOME/.local/bin/wsm" install "$o/tech" >/dev/null
+  done
+  ids=$(_ANFS_TABLE=json "$HOME/.local/bin/wsm" repo list --json | yq -p json -r '[.[] | select(.path == "web") | .repository] | join(" ")')
+  [[ "$ids" == *lgat/tech/* && "$ids" == *cnfs/tech/* ]] || { echo "ids: $ids"; false; }
+  run job new a kernel web
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"name one by its id"*lgat/tech/*cnfs/tech/* || "$output" == *"name one by its id"*cnfs/tech/*lgat/tech/* ]] || { echo "$output"; false; }
+  local id
+  id=$(_ANFS_TABLE=json "$HOME/.local/bin/wsm" repo list --json | yq -p json -r '.[] | select(.space == "cnfs/tech" and .path == "web") | .repository')
+  run job new b kernel "$id"
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [ "$(git -C "$(jd b)/web" rev-parse --git-common-dir)" = "$(spd cnfs/tech)/web/.git" ]
+  [ "$(yq -r '[.repos[].name] | join(" ")' "$(jd b)/.job.yml")" = "kernel web" ]
+  # from inside lgat/tech, the bare name is its own
+  run bash -c 'cd "$1" && "$2" job new c kernel web' _ "$(spd lgat/tech)" "$AGM"
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [ "$(git -C "$(jd c)/web" rev-parse --git-common-dir)" = "$(spd lgat/tech)/web/.git" ]
+}
+
 @test "create is the verb, new its short form; job add is gone (worktree create)" {
   run job create c kernel
   [ "$status" -eq 0 ] || { echo "$output"; false; }
