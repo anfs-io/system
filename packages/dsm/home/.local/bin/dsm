@@ -256,6 +256,7 @@ the store). --up: the stores
 above too, nearest first; --at: as the store's commit rev held them." \
   --arg "[dir]" \
   --opt "--sql file: A tool's SQL over the index, read-only (- stdin; README, The index)" \
+  --opt "--view tool: A tool's view's rows, --json (dsm view list)" \
   --opt "--where key=values...: Only those whose KEY is one of the values (KEY=: none); once per key" \
   --opt "--keys keys: Only these front matter keys in fields; body, git, text, files: those too" \
   --opt "--up: The stores above it too, to the top (each row's store)" \
@@ -419,6 +420,14 @@ questions (--json: dsm question list's rows)." \
   --opt "--timeout secs: Give up after this long (default 3600)" --result records \
   --example "dsm wait anfs-7k3q --timeout 7200"
 # A question is a noun of its own, its record the first argument (anfs-gptfs Q28: dsm.question.*)
+cli_group view "The tools' views of the records: their SQL over the index" --default list
+cli_cmd "view list" "The views the installed packages declare: TOOL PACKAGE FROM
+
+A package's meta.dsm.view (its package.yml): its SQL over the index and the
+view whose rows dsm record list --view <tool> gives (FROM), named for the
+package (anfs/wim's is wim). --json: tool, package, rows and file (the SQL's
+path)." \
+  --table "TOOL:tool PACKAGE:package FROM:rows :file"
 cli_group question "The questions asked of the person, beside their records" --default list
 cli_cmd "question list" "Questions of a source or record: QUESTION ITEM STATE TYPE ANSWER PROMPT
 
@@ -873,6 +882,7 @@ cmd_git_branch_list() { _format_lib; _rec_cmd_branches "$@"; }
 cmd_ask() { _qa_lib; _qa_cmd_ask "$@"; }
 cmd_answer() { _qa_lib; _qa_cmd_answer "$@"; }
 cmd_wait() { _qa_lib; _qa_cmd_wait "$@"; }
+cmd_view_list() { _format_lib; _rec_cmd_view_list "$@"; }
 cmd_question_list() { _qa_lib; _qa_cmd_question "$@"; }
 cmd_question_show() { _qa_lib; _qa_cmd_question_show "$@"; }
 cmd_notice_post() { _notice_lib; _nt_cmd_post "$@"; }

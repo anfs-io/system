@@ -152,7 +152,17 @@ its statements print (a row's columns separated by US, a value's control charact
 are). Its SQL reads `temp.dsm_params(key, value)`: `source` (the store's directory, with its `/`),
 `store` (its name) and `url` (its ui links' base; empty without `ANFS_DSM_UI_URL`). What the same
 SQL printed is kept beside the index (`<store id>.sql/`, under the index's generation and the
-SQL's sum) while nothing changes the index: the next read prints it again without SQLite. `dsm validate` reads the references the files make and (from `<store id>.renames` beside
+SQL's sum) while nothing changes the index: the next read prints it again without SQLite.
+A package declares its tool's view so other readers run the same SQL (anfs-klmu0): `meta: {dsm:
+{view: {sql: <its file in the package>, rows: <the view whose rows are its list's>}}}` (wim's:
+`views.sql`, `wim_list_json`, columns `n`, `id`, `json`), named for the package. `dsm view list`
+gives the declared ones (`--json`: `tool`, `package`, `rows`, `file`, the SQL's path), and `dsm
+record list --view <tool> --json` their rows as one array, store by store, in `n`'s order, run
+as `--sql` runs a tool's SQL; `--where` and `--keys` apply over each row's JSON as over a
+record's front matter (`--where id=a,b` the ids; `true` and `false` are JSON's; `--keys` those
+keys alone, in the order asked). The view's SQL has no other store: an entry of another store
+reads as wim's would before it resolves it (wim list does, `wim_ext`). dsmd (anfs/dsmd) runs
+the same declared SQL over its snapshot. `dsm validate` reads the references the files make and (from `<store id>.renames` beside
 it, read on from the last validate's commit) the renames in git's history from there.
 
 `bench/profile` (dev tooling, not installed) times the reads the same way after every change:

@@ -71,6 +71,8 @@ meta:
     # image a document links, which the ui serves; anfs-7hf2x): a part of other kinds' records
     - {name: attachments, class: state, noun: attachment}
     - {name: stores, class: state, noun: store}
+    # the tools' views of the records (dsm view list, record list --view): a package's meta.dsm.view
+    - {name: views, class: state, noun: view}
   keeps:
     state: [dsm]
     files: {store: [.anfs/store.yml]}

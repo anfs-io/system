@@ -699,6 +699,7 @@ _rec_cmd_list() {
   fi
   _index_lib
   if [[ -n "${CLI_OPT[sql]:-}" ]]; then _rec_list_tool_sql "${chain[@]}"; return; fi
+  if [[ -n "${CLI_OPT[view]:-}" ]]; then _rec_list_view "${chain[@]}"; return; fi
   _rec_list_sql
   local k j rows="" one json=false
   if anfs_json_on && [[ -z "${_ANFS_TABLE:-}" || "$_ANFS_TABLE" == json ]] && [[ -z "${CLI_SORT:-}${CLI_COLUMNS:-}${CLI_LIMIT:-}${CLI_OFFSET:-}${CLI_AFTER:-}" ]] &&
@@ -741,15 +742,24 @@ _rec_cmd_list() {
 # output is printed as it is, store after store, a row's columns US-separated (NULL empty): the
 # tool's rows or JSON (wim's views: its rules)
 _rec_list_tool_sql() {
-  local f="${CLI_OPT[sql]}" k j src store url tmp sum c dir gen old
-  [[ -z "${CLI_OPT[at]:-}${CLI_OPT[where]:-}${CLI_OPT[keys]:-}${CLI_SORT:-}${CLI_COLUMNS:-}" ]] && ! anfs_list_filtering && ! anfs_list_paging ||
-    cli_usage_err "--sql: the tool's SQL says what it reads and prints (not with --at, --where, --keys or a list flag)"
+  local f="${CLI_OPT[sql]}" tmp
+  [[ -z "${CLI_OPT[view]:-}${CLI_OPT[at]:-}${CLI_OPT[where]:-}${CLI_OPT[keys]:-}${CLI_SORT:-}${CLI_COLUMNS:-}" ]] && ! anfs_list_filtering && ! anfs_list_paging ||
+    cli_usage_err "--sql: the tool's SQL says what it reads and prints (not with --view, --at, --where, --keys or a list flag)"
   [[ "$f" == - || ( -f "$f" && -r "$f" ) ]] || cli_usage_err "--sql $f: no such file"
   _dsm_tmpdir sql; tmp="$REPLY"
   # shellcheck disable=SC2064 # its name now
   anfs_on_exit "rm -rf -- '$tmp'"
   # read once, for each store and its sum
   if [[ "$f" == - ]]; then cat > "$tmp/sql"; f="$tmp/sql"; fi
+  _rec_sql_stores "$f" "$tmp" "$@"
+}
+
+# The SQL file <file> over the index of each store of <chain...>, as --sql runs it (above), its
+# output printed store after store; <tmp> a directory of the run's own
+_rec_sql_stores() {
+  local f="$1" tmp="$2" k j src store url sum c dir gen old
+  shift 2
+  local -a chain=("$@")
   _rec_sqlite_escape
   for k in "${!chain[@]}"; do
     j="${chain[$k]}"
@@ -781,6 +791,99 @@ INSERT INTO dsm_params VALUES ('source', %s), ('store', %s), ('url', %s);\n" "$s
     for old in "$dir"/*; do [[ "$old" == "$dir/$gen."* || ! -f "$old" ]] || rm -f -- "$old"; done
     mv -f -- "$tmp/out" "$c" 2>/dev/null || true
   done
+}
+
+# --- A tool's view (dsm record list --view, dsm view list; anfs-klmu0) --------------------------
+
+# The views the installed packages declare (meta.dsm.view: {sql: <its file in the package>, rows:
+# <the view whose rows the list gives>}), each named for its package (anfs/wim's is wim): core's
+# lib/anfs/declared.sh reads them (ppm list --meta, cached). Into REC_VIEWS (the names, in ppm's
+# order), REC_VIEW_PKG, REC_VIEW_FILE (its SQL, absolute) and REC_VIEW_ROWS, by name. One whose
+# file is not in its package's directory or not there, or whose rows is no SQL name, is said
+# (anfs_warn) and left out; a name declared twice is the first's
+_rec_views() {
+  [[ -z "${REC_VIEWS_LOADED:-}" ]] || return 0
+  REC_VIEWS_LOADED=1 REC_VIEWS=()
+  declare -gA REC_VIEW_PKG=() REC_VIEW_FILE=() REC_VIEW_ROWS=()
+  local pkg dir value name sql rows f
+  declare -F anfs_declared >/dev/null || source "$ANFS_LIB/declared.sh"
+  while IFS=$'\t' read -r pkg dir value; do
+    [[ "$pkg" == */* && -n "$value" ]] || continue
+    name="${pkg#*/}"
+    [[ -z "${REC_VIEW_PKG[$name]:-}" ]] || continue
+    IFS=$'\t' read -r sql rows < <(printf '%s' "$value" | yq -p json -r 'select(tag == "!!map")
+      | [((.sql // "") | tostring), ((.rows // "") | tostring)] | join("\t")' 2>/dev/null) || true
+    f="$dir/$sql"
+    if [[ -z "$dir" || -z "$sql" || "$sql" == /* || "/$sql/" == */../* || ! -f "$f" || ! -r "$f" ]]; then
+      anfs_warn "$pkg: its view's sql ('$sql') is no file of its package: left out"; continue
+    fi
+    [[ "$rows" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] ||
+      { anfs_warn "$pkg: its view's rows ('$rows') is no view's name: left out"; continue; }
+    REC_VIEWS+=("$name")
+    REC_VIEW_PKG[$name]="$pkg" REC_VIEW_FILE[$name]="$f" REC_VIEW_ROWS[$name]="$rows"
+  done < <(anfs_declared dsm.view 2>/dev/null)
+  return 0
+}
+
+# dsm view list: the declared views, VIEW PACKAGE ROWS; --json {tool, package, file, rows}
+_rec_cmd_view_list() {
+  local n
+  _rec_views
+  for n in "${REC_VIEWS[@]}"; do anfs_row "$n" "${REC_VIEW_PKG[$n]}" "${REC_VIEW_ROWS[$n]}" "${REC_VIEW_FILE[$n]}"; done | anfs_table
+}
+
+# dsm record list --view <tool> [--where k=v,v]... [--keys a,b] [--up]: the tool's view of each
+# store of <chain...> (its SQL, then its rows view's json in n's order), as --sql runs it: read-only,
+# safe mode, the store's dsm_params first. --where over each row's JSON as over a record's front
+# matter (a list: holds one; KEY=: has none; true and false are JSON's); --keys: those keys alone,
+# each as it is (null where a row has none), in the order asked. --json only: one array of the
+# rows' objects, store after store
+_rec_list_view() {
+  local name="${CLI_OPT[view]}" tmp line k vs v w="1" in proj="v.json" fl=""
+  local -a vals=() objs=()
+  anfs_json_on && [[ -z "${_ANFS_TABLE:-}" || "$_ANFS_TABLE" == json ]] ||
+    cli_usage_err "--view $name: a view's rows are JSON: with --json"
+  [[ -z "${CLI_OPT[at]:-}${CLI_OPT[type]:-}${CLI_SORT:-}${CLI_COLUMNS:-}${CLI_LIMIT:-}${CLI_OFFSET:-}${CLI_AFTER:-}" ]] &&
+    [[ ${#CLI_FILTER[@]} -eq 0 ]] ||
+    cli_usage_err "--view $name: the view says what it gives (not with --at, --type or a list flag; --where, --keys and --up are its)"
+  _rec_views
+  [[ -n "${REC_VIEW_FILE[$name]:-}" ]] ||
+    anfs_fail_next "$EX_NOTFOUND" "dsm view list" "--view $name: no view of that name (${REC_VIEWS[*]:-none declared})"
+  while IFS= read -r line; do
+    [[ -n "$line" ]] || continue
+    [[ "$line" == *=* ]] || cli_usage_err "--where $line: key=value[,value...] (key=: none)"
+    k="${line%%=*}" vs="${line#*=}"
+    [[ "$k" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]] || cli_usage_err "--where $line: no key of the view's rows"
+    if [[ -z "$vs" ]]; then
+      w+=" AND COALESCE(CAST(json_extract(v.json, '\$.\"$k\"') AS TEXT), '') IN ('', '[]')"
+      continue
+    fi
+    in=""
+    IFS=, read -ra vals <<< "$vs"
+    for v in "${vals[@]}"; do _idx_q "$v"; in+="${in:+, }$REPLY"; done
+    w+=" AND EXISTS (SELECT 1 FROM json_each(v.json, '\$.\"$k\"') e WHERE (CASE e.type WHEN 'true' THEN 'true' WHEN 'false' THEN 'false' ELSE CAST(e.value AS TEXT) END) IN ($in))"
+  done <<< "${CLI_OPT[where]:-}"
+  if [[ -n "${CLI_OPT[keys]:-}" ]]; then
+    for k in ${CLI_OPT[keys]//,/ }; do
+      [[ "$k" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]] || cli_usage_err "--keys $k: no key of the view's rows"
+      _idx_q "$k"; fl+="${fl:+, }$REPLY, json(v.json -> '\$.\"$k\"')"
+    done
+    proj="json_object($fl)"
+  fi
+  _dsm_tmpdir view; tmp="$REPLY"
+  # shellcheck disable=SC2064 # its name now
+  anfs_on_exit "rm -rf -- '$tmp'"
+  { cat -- "${REC_VIEW_FILE[$name]}"
+    printf '\n;\nSELECT coalesce(group_concat(j, %s), %s) FROM (SELECT %s AS j FROM %s v WHERE %s ORDER BY v.n);\n' \
+      "','" "''" "$proj" "${REC_VIEW_ROWS[$name]}" "$w"
+  } > "$tmp/sql"
+  # into a file (a failure is the command's, not a subshell's), then each store's line
+  _rec_sql_stores "$tmp/sql" "$tmp" "$@" > "$tmp/rows"
+  while IFS= read -r line; do
+    [[ -z "$line" ]] || objs+=("$line")
+  done < "$tmp/rows"
+  local IFS=,
+  printf '[%s]\n' "${objs[*]}"
 }
 
 # REC_SQLITE_ESC: the sqlite3 shell's flags that print a value's control characters as they are

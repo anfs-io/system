@@ -19,6 +19,10 @@ meta:
   layer: agents
   ui: {plugin: ui}
   rpc: true
+  # dsm.view: wim's rules as SQL over dsm's index (views.sql), and the view whose rows are wim list
+  # --json's (columns n, id, json): dsm record list --view wim, and dsmd over its snapshot (anfs-klmu0)
+  dsm:
+    view: {sql: home/.local/lib/anfs/tools/wim/views.sql, rows: wim_list_json}
   # kinds: wim's record types, kept in a docs store by dsm (store: dsm: dsm's store layer keeps
   # their files, from these declarations; their fields are wim's: core AGENTS.md, "One tool keeps
   # each kind", lib/anfs/ownership.sh), each a word of the ui's URLs (/<org>/<space path>/items);
