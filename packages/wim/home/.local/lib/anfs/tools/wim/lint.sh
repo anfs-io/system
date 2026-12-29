@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034,SC2153 # the globals are wim.sh's and items.sh's (I_*, U_*, R_*, WM_*)
 # wim validate: the rules of FORMAT.md that are the work's (its items, units, catalogs, the graph
-# of after_ids:, the units' decisions, what git says of done items), a row per finding (anfs_finding,
+# of blocked_by_ids:, the units' decisions, what git says of done items), a row per finding (anfs_finding,
 # the validate group's). The store's own rules (its files and directories, front matter, ids
 # unique, renames, links, refs, the glossaries, documents, aliases) are dsm validate's. Sourced by
 # wim for validate only, after wim.sh, items.sh and graph.sh.
@@ -153,38 +153,38 @@ _wim_lint_decision() {
 }
 declare -gA _WIM_DSEEN=() _WIM_DLAST=()
 
-# [lint: ref] an after_ids: entry <a> of <rel> that is not one of the store's items: another store's
+# [lint: ref] a blocked_by_ids: entry <a> of <rel> that is not one of the store's items: another store's
 # item (2.11: <store id>:<id>, or an id whose prefix is another store's) resolves (a store not on
 # this machine, or an id found in several: a warning; it reads as blocked), else no item (error).
 # As dsm record resolve says it (_gr_resolve's, run for every entry at once)
-_wim_lint_after_ref() {
+_wim_lint_blocked_by_ref() {
   local rel="$1" a="$2" st="${GRR_STATUS[$2]:-missing}" bare="${2#*:}"
   case "$st" in
     found)
-      [[ "${GRR_OWN[$a]}" != true ]] || { [[ -n "${I_FILE[${GRR_ID[$a]}]:-}" ]] || _lint "$rel" 1 ref error "after_ids: $a is no item"; return; }
-      [[ "${GRR_TYPE[$a]}" == items ]] || _lint "$rel" 1 ref error "after_ids: $a is no item of store ${GRR_STORE[$a]} (a ${GRR_TYPE[$a]})" ;;
-    ambiguous) _lint "$rel" 1 ref warning "after_ids: $a is in several stores: qualify it, <store id>:$bare (it reads as blocked)" ;;
-    nostore) _lint "$rel" 1 ref warning "after_ids: $a: store ${a%%:*} is not on this machine (dsm store list): it reads as blocked" ;;
-    noprefix) _lint "$rel" 1 ref error "after_ids: $a is no item (no store here has the prefix ${bare%-*})" ;;
-    *) if [[ -n "${GRR_STORE[$a]:-}" ]]; then _lint "$rel" 1 ref error "after_ids: $a is no item of store ${GRR_STORE[$a]}"
-       else _lint "$rel" 1 ref error "after_ids: $a is no item"
+      [[ "${GRR_OWN[$a]}" != true ]] || { [[ -n "${I_FILE[${GRR_ID[$a]}]:-}" ]] || _lint "$rel" 1 ref error "blocked_by_ids: $a is no item"; return; }
+      [[ "${GRR_TYPE[$a]}" == items ]] || _lint "$rel" 1 ref error "blocked_by_ids: $a is no item of store ${GRR_STORE[$a]} (a ${GRR_TYPE[$a]})" ;;
+    ambiguous) _lint "$rel" 1 ref warning "blocked_by_ids: $a is in several stores: qualify it, <store id>:$bare (it reads as blocked)" ;;
+    nostore) _lint "$rel" 1 ref warning "blocked_by_ids: $a: store ${a%%:*} is not on this machine (dsm store list): it reads as blocked" ;;
+    noprefix) _lint "$rel" 1 ref error "blocked_by_ids: $a is no item (no store here has the prefix ${bare%-*})" ;;
+    *) if [[ -n "${GRR_STORE[$a]:-}" ]]; then _lint "$rel" 1 ref error "blocked_by_ids: $a is no item of store ${GRR_STORE[$a]}"
+       else _lint "$rel" 1 ref error "blocked_by_ids: $a is no item"
        fi ;;
   esac
 }
 
-# The bodies of the units and items (their files, as dsm read them: WM_TREE), [lint: blocked]
-# (a Blocked by naming an id after: does not hold), [lint: retired] (done said in an open item's
+# The bodies of the units and items (their files, as dsm read them: WM_TREE), [lint: waiting]
+# (a Waiting on naming an item blocked_by_ids does not hold), [lint: retired] (done said in an open item's
 # body), [lint: decisions] (a unit's D<n>), [lint: needs] (needs: person and its marker agree, on
 # open items)
 _wim_lint_bodies() {
   local id rel t file ln rest a u
   local -a files=()
-  local -A open=() needs=() marked=() after=()
+  local -A open=() needs=() marked=() by=()
   for u in "${UNITS[@]}"; do [[ ! -f "$WM_TREE/${U_FILE[$u]}" ]] || files+=("$WM_TREE/${U_FILE[$u]}"); done
   for id in "${ITEMS[@]}"; do
     case "${I_STATE[$id]}" in done|dropped) ;; *) open["${I_FILE[$id]}"]=1 ;; esac
     [[ " ${I_NEEDS[$id]} " != *" person "* ]] || needs["${I_FILE[$id]}"]=1
-    after["${I_FILE[$id]}"]=" ${I_AFTER[$id]} "
+    by["${I_FILE[$id]}"]=" ${I_BLOCKED_BY[$id]} "
     [[ -n "${B_NEEDS_AT[$id]:-}" ]] && marked["${I_FILE[$id]}"]=1
     [[ ! -f "$WM_TREE/${I_FILE[$id]}" ]] || files+=("$WM_TREE/${I_FILE[$id]}")
   done
@@ -194,11 +194,11 @@ _wim_lint_bodies() {
       case "$t" in
         B) [[ -n "${open[$rel]:-}" ]] || continue
            for a in $(grep -oE "$WM_ID_PAT" <<< "$rest"); do
-             [[ "${after[$rel]:-}" == *" $a "* ]] || _lint "$rel" "$ln" blocked warning "Blocked by $a, but after_ids: does not hold it"
+             [[ "${by[$rel]:-}" == *" $a "* ]] || _lint "$rel" "$ln" waiting warning "Waiting on $a, an item, and blocked_by_ids does not hold it: an item it waits on is in blocked_by_ids"
            done ;;
         R) [[ -n "${open[$rel]:-}" ]] || continue
            _lint "$rel" "$ln" retired warning "$rest in an open item: done is state (a done part is its own item, or said in words)" ;;
-        D) [[ -z "${open[$rel]+x}" && -z "${after[$rel]+x}" ]] || continue
+        D) [[ -z "${open[$rel]+x}" && -z "${by[$rel]+x}" ]] || continue
            _wim_lint_decision "$rel" "$ln" "$rest" ;;
       esac
     done < <(awk "$_WIM_AWK_BODIES" "${files[@]}")
@@ -213,7 +213,7 @@ _wim_lint_bodies() {
   done
 }
 
-# The bodies' records (tab-separated) for _wim_lint_bodies: B (a **Blocked by:** marker: its
+# The bodies' records (tab-separated) for _wim_lint_bodies: B (a **Waiting on:** marker: its
 # text), R (a retired marker), D (a decision heading: n, then supersedes m). Front matter and
 # fenced code are not read
 # shellcheck disable=SC2016
@@ -232,9 +232,9 @@ fence { next }
     dnum = ""
   }
   if (substr(line, 1, 5) == "### D" && match(line, /^### D[0-9]+\. /)) { dnum = substr(line, 6, RLENGTH - 7); dline = FNR }
-  if (index(line, "**Blocked by:**")) {
+  if (index(line, "**Waiting on:**")) {
     s = line; sub(/^[ \t]*([-*+] |[0-9]+\. )?[ \t]*/, "", s)
-    if (s ~ /^\*\*Blocked by:\*\*/) out("B", s)
+    if (s ~ /^\*\*Waiting on:\*\*/) out("B", s)
   }
   if (index(line, "**Done") && line ~ /\*\*Done(\*\*|:)/) out("R", "**Done**")
   else if (index(line, "~~") && line ~ /~~[^~]+~~/) out("R", "struck-through text")
@@ -286,12 +286,12 @@ _wim_lint() {
       [[ "$a" == person || -n "${I_FILE[$a]:-}" ]] || _lint "$rel" 1 enum error "needs: $a is neither person nor an item"
     done
   done
-  # the graph of after_ids: (graph.sh): the entries of other stores resolved at once, [lint: ref],
-  # [lint: cycle], [lint: after]
+  # the graph of blocked_by_ids: (graph.sh): the entries of other stores resolved at once, [lint: ref],
+  # [lint: cycle], [lint: blocked-by]
   _gr_derive
   for id in "${ITEMS[@]}"; do
-    for a in ${I_AFTER[$id]}; do
-      [[ -n "${I_FILE[$a]:-}" ]] || _wim_lint_after_ref "${I_FILE[$id]}" "$a"
+    for a in ${I_BLOCKED_BY[$id]}; do
+      [[ -n "${I_FILE[$a]:-}" ]] || _wim_lint_blocked_by_ref "${I_FILE[$id]}" "$a"
     done
   done
   _gr_lint

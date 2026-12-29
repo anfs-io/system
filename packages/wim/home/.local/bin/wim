@@ -5,7 +5,7 @@
 # A store's items (items/<id>-<slug>.md) and units (units/<unit>.md, their feature catalogs and
 # decisions) are records of kinds wim declares with store: dsm (its package.yml): dsm keeps their
 # files (where they are, their ids and names, the index, git), wim their fields and what they
-# mean: an item's state and its log, a unit's list of its items, the graph of after:, progress
+# mean: an item's state and its log, a unit's list of its items, the graph of blocked_by_ids, progress
 # (what git says of an item: the commits whose Dsm-Item: names it). wim reads and writes through
 # dsm's commands alone (dsm record list|show|create|update|commit|resolve, dsm git branch list,
 # dsm store show; --json), never its library or the files.
@@ -78,18 +78,18 @@ done, dropped); PROGRESS is what git says, from the store's repos (the item's
 repo_names:, else its space's tree): active (a branch named for it, or its Dsm-Item
 commits not merged), merged (all on a default branch), - (nothing). Filter by any
 key, a comma list each: --state ready,draft --needs person --unit dsm (unit_id);
---sort=priority, --columns. --json has every key (blocked, blocked_by_ids, depth
-and unblocks_count derived from after_ids:, FORMAT.md 7.1; url its page in the anfs ui;
+--sort=priority, --columns. --json has every key (blocked, depth, unblocks_count
+derived from blocked_by_ids and blocks its inverse, FORMAT.md 7.1; url its page in the anfs ui;
 version its file's blob, what update --if takes). --up:
 the stores above too, nearest first, STORE after ID; --at: as a commit held them." \
   --arg "[dir]" \
   --opt "--unblocked: What can start now: ready, nothing open in its way" \
-  --opt "--after-item ids: Only those after one of these (after_ids:; globs)" \
+  --opt "--blocked-by ids: Only those blocked by one of these (blocked_by_ids; globs)" \
   --opt "--up: The stores above it too, to the top (each row's store)" \
   --opt "--at rev: The items at the store's commit rev (no progress)" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list), from anywhere" \
   --space "id: The source: this wsm space's document store" \
-  --table "ITEM:id NAME:name KIND:kind STATE:state PROGRESS:progress UNIT:unit_id TITLE:title :path :needs :needs_line :needs_at# :after_ids[] :blocks[] :created_at :closed_at :priority# :tags[] :repo_names[] :merged# :unmerged# :branches[] :commits[] :done_tasks_count# :tasks_count# :url :store :blocked? :blocked_by_ids[] :depth# :unblocks_count# :version"
+  --table "ITEM:id NAME:name KIND:kind STATE:state PROGRESS:progress UNIT:unit_id TITLE:title :path :needs :needs_line :needs_at# :blocked_by_ids[] :blocks[] :created_at :closed_at :priority# :tags[] :repo_names[] :merged# :unmerged# :branches[] :commits[] :done_tasks_count# :tasks_count# :url :store :blocked? :depth# :unblocks_count# :version"
 cli_cmd "item show" "One item, unit or catalog row: its fields, what git says of it, its files
 
 REF is an id (anfs-7k3q), a name (falcon: an active item's,
@@ -110,7 +110,7 @@ version: an item's file's blob, what update --if takes." --arg "ref" \
   --opt "--source dir: The source (default: the current directory's project's)" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
   --space "id: The source: this wsm space's document store" \
-  --detail "id name kind path version:- url:URL type state status progress title description created_at:Created updated frozen?:- unit_id:Unit attached_to generated verified decision_makers priority# needs needs_line:Needs_the_person needs_at#:- closed_at:Closed done_tasks_count#:Tasks tasks_count#:- merged#:- unmerged#:- after_ids[]:After blocks[] blocked? blocked_by_ids[]:Blocked_by depth# unblocks_count#:Unblocks tags[] repo_names[]:Repos branches[] commits[]:- commit_log[sha,repo,subject,merged?]:Commits items[] decision_ids[] justifies[] superseded_ids[] superseded_by[] linked_from[] links_to[] catalog features[slug,priority,feature,item,state,progress] files[] documents[path,type,created_at,status,title,description,relation,attached_to] refs[id,type,store,store_id,repo,path,title,state,via,resolved?,ambiguous?,url]:References backlinks[id,type,store,store_id,repo,path,title,state,via,url] body:- sections{}:- fields{}"
+  --detail "id name kind path version:- url:URL type state status progress title description created_at:Created updated frozen?:- unit_id:Unit attached_to generated verified decision_makers priority# needs needs_line:Needs_the_person needs_at#:- closed_at:Closed done_tasks_count#:Tasks tasks_count#:- merged#:- unmerged#:- blocked_by_ids[]:Blocked_by blocks[] blocked? depth# unblocks_count#:Unblocks tags[] repo_names[]:Repos branches[] commits[]:- commit_log[sha,repo,subject,merged?]:Commits items[] decision_ids[] justifies[] superseded_ids[] superseded_by[] linked_from[] links_to[] catalog features[slug,priority,feature,item,state,progress] files[] documents[path,type,created_at,status,title,description,relation,attached_to] refs[id,type,store,store_id,repo,path,title,state,via,resolved?,ambiguous?,url]:References backlinks[id,type,store,store_id,repo,path,title,state,via,url] body:- sections{}:- fields{}"
 cli_group feature "A unit's feature catalog: its rows" --default list
 cli_cmd "feature list" "A unit's feature catalog, one row per feature in build order
 
@@ -141,20 +141,20 @@ when a later one supersedes it. --json adds ref (units/<unit>.md#d<n>), kind
   --space "id: The source: this wsm space's document store" \
   --table "DECISION:id DATE:date STATUS:status UNIT:unit TITLE:title :ref :kind :path :line# :by :supersedes[] :superseded_by[]"
 
-cli_group graph "The after_ids graph of the store's items" --default show
-cli_cmd "graph show" "The after_ids graph as layers: ITEM DEPTH STATE UNBLOCKS TITLE
+cli_group graph "The blocked-by graph of the store's items" --default show
+cli_cmd "graph show" "The blocked-by graph as layers: ITEM DEPTH STATE UNBLOCKS TITLE
 
 A row per item, by DEPTH (the open items before it: 0 can start, and a
 layer's items may run side by side), then by UNBLOCKS (the open items waiting
 on it, directly or through others; most first). ID: that item's graph both
 ways (what it waits on and what waits on it, through every edge), its closed
-items last with no depth; --unit: the unit's open items with an after: edge,
+items last with no depth; --unit: the unit's open items with an edge,
 and the open items they wait on (the list flag --unit chooses the graph, not
 its rows); neither: every open item with an edge.
---format mermaid: the same as a Mermaid flowchart (an edge from what is first
-to what is after it; blocked items dashed, closed ones faded, another store's
-entry a node of its own). --json adds after_ids, blocked_by_ids, blocked,
-cycle (in a loop of after_ids:), unit_id, priority, root, path, url and store. No durations: no
+--format mermaid: the same as a Mermaid flowchart (an edge from what blocks
+to what it blocks; blocked items dashed, closed ones faded, another store's
+entry a node of its own). --json adds blocked_by_ids, blocked, cycle (in a
+loop of blocked_by_ids), unit_id, priority, root, path, url and store. No durations: no
 critical path is weighed." \
   --arg "[id]" \
   --example "wim graph show anfs-rbv2c" --example "wim graph show --unit records --format mermaid" \
@@ -162,7 +162,7 @@ critical path is weighed." \
   --opt "--source dir: The source (default: the current directory's project's)" \
   --opt "--repo id: The source as a wsm repository id (anfs/docs: wsm repo list)" \
   --space "id: The source: this wsm space's document store" \
-  --table "ITEM:id DEPTH:depth# STATE:state UNBLOCKS:unblocks_count# TITLE:title :after_ids[] :blocked_by_ids[] :blocked? :cycle? :unit_id :priority# :root? :path :url :store"
+  --table "ITEM:id DEPTH:depth# STATE:state UNBLOCKS:unblocks_count# TITLE:title :blocked_by_ids[] :blocked? :cycle? :unit_id :priority# :root? :path :url :store"
 
 cli_cmd count "The items waiting on the person in many stores, in one call: STORE WAITING
 
@@ -199,7 +199,7 @@ id, a unit's) is refused (73). Its research: dsm doc create --attach <id>." \
   --opt "--kind kind: plan, bug, idea (the default) or task" \
   --opt "--unit unit: The unit it belongs to" \
   --opt "--state state: draft (the default), ready, done or dropped" \
-  --opt "--after ids: Items that must be done first (comma-separated)" \
+  --opt "--blocked-by ids: Items to be done first (comma-separated)" \
   --opt "--needs who: person: a step only the person can take" \
   --opt "--body file: Its Markdown under the title (- is stdin)" \
   --opt "--name word: The word it is said by (a-z only)" \
@@ -221,7 +221,7 @@ _WIM_WRITE_OPTS=(
   --opt "-m --message text: The commit's subject (default: what changed)"
   --opt "--trailer text...: Another trailer for the commit (give it once per trailer)"
 )
-cli_cmd "item update" "Change an item's state, priority, unit_id, after_ids or other fields
+cli_cmd "item update" "Change an item's state, priority, unit_id, blocked_by_ids or more
 
 Each FIELD=VALUE in one write and one commit (git commit --only) with
 Dsm-Item: <id>. state is draft, ready, done or dropped: it writes closed_at:
@@ -229,7 +229,7 @@ Dsm-Item: <id>. state is draft, ready, done or dropped: it writes closed_at:
 time, who, --note); done is refused while the item's commits are on a branch
 not merged (it names the branch), and warned of when no commit in the
 space's repos names it yet. priority 0 (highest) to 4; unit_id a unit's id;
-after_ids item ids, comma-separated (each must be an item); needs person (a
+blocked_by_ids item ids, comma-separated (each must be an item); needs person (a
 step only the person can take; its **Needs the person:** marker is the
 body's), empty when it is taken; tags comma-separated words; name the word
 it is said by (FORMAT.md 2.4: a-z only, none another active item has). An
@@ -246,7 +246,7 @@ value's error names its field (--json: {error, field, code})." \
   --opt "--note text: Why, in one line (into the log and the commit's subject)" \
   --opt "--if version: Only if the item is at this version (75 when not)" \
   --example "wim update anfs-7k3q state=done --note 'merged in stack 0.9.0'" \
-  --example "wim set anfs-7k3q priority=1 after_ids=anfs-0ld1,anfs-f1x0" \
+  --example "wim set anfs-7k3q priority=1 blocked_by_ids=anfs-0ld1,anfs-f1x0" \
   --example "wim set anfs-7k3q needs=  # the person's step taken"
 # An item's log: a noun of its own, the item its first argument (anfs-gptfs Q28, Q36: wim.log.create)
 cli_group log "An item's log: what happened, newest first"
@@ -288,7 +288,7 @@ cli_cmd validate "The work's rules over a store: items, units, catalogs, the gra
 The rules of FORMAT.md that are the work's (its [lint: <rule>] marks, each
 a RULE) over the store: DIR, --repo's or --space's, else the current
 directory's: each item's and unit's own, the units' lists of items, the
-feature catalogs, tags, after: (refs, cycles), the units' decisions, needs:
+feature catalogs, tags, blocked_by_ids (refs, cycles), the units' decisions, needs:
 and its marker, and with the store's repos done items whose commits are not
 merged. The store's own rules (its files, ids, links, refs, documents, the
 register, the glossaries) are dsm validate's. THING is the file (file and
@@ -306,7 +306,7 @@ Each item named (an id, or its file), or every one of the current
 directory's store: the rules no other file is needed for (its front
 matter, type, id, title, kind, state, fields). --staged: those git's index
 changes, as staged (pre-commit's). The store's rules (refs, ids unique,
-the prefix, after:, git) are wim validate's."
+the prefix, blocked_by_ids, git) are wim validate's."
 CLI_VALIDATE_ARG[item]="[item...]"
 CLI_VALIDATE_EXAMPLES[item]="wim item validate acme-k3q7
 wim item validate --staged  # what pre-commit checks"

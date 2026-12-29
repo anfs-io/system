@@ -245,12 +245,12 @@ _wim_row_progress() {
   if [[ -n "${R_ITEM[$r]}" ]]; then _wim_progress_of "${R_ITEM[$r]}"; else _wim_progress_of "${R_SLUG[$r]}"; fi
 }
 
-# What blocks each item: the items whose after: names it, into BLOCKS[id] (space-separated)
+# What each item blocks: the items whose blocked_by_ids names it, into BLOCKS[id] (space-separated)
 _wim_blocks() {
   local id a
   declare -gA BLOCKS=()
   for id in "${ITEMS[@]}"; do
-    for a in ${I_AFTER[$id]}; do BLOCKS[$a]="${BLOCKS[$a]:+${BLOCKS[$a]} }$id"; done
+    for a in ${I_BLOCKED_BY[$id]}; do BLOCKS[$a]="${BLOCKS[$a]:+${BLOCKS[$a]} }$id"; done
   done
 }
 
@@ -364,8 +364,8 @@ _wim_cmd_list() {
     [[ -n "${CLI_FILTER[state]:-}" ]] || CLI_FILTER[state]=ready
     [[ -n "${CLI_SORT:-}" ]] || CLI_SORT="priority,-unblocks_count,created_at"
   fi
-  # --after-item: the after_ids key's filter (--after is the page's cursor)
-  [[ -z "${CLI_OPT[after-item]:-}" ]] || CLI_FILTER[after_ids]="${CLI_FILTER[after_ids]:+${CLI_FILTER[after_ids]}$'\n'}${CLI_OPT[after-item]}"
+  # --blocked-by: the blocked_by_ids key's filter (--after is the page's cursor)
+  [[ -z "${CLI_OPT[blocked-by]:-}" ]] || CLI_FILTER[blocked_by_ids]="${CLI_FILTER[blocked_by_ids]:+${CLI_FILTER[blocked_by_ids]}$'\n'}${CLI_OPT[blocked-by]}"
   _wim_needs_filter
   if [[ "${CLI_OPT[up]:-false}" == true ]]; then
     [[ -z "${CLI_OPT[at]:-}" ]] || cli_usage_err "--at reads one store's past: not with --up"
@@ -378,7 +378,7 @@ _wim_cmd_list() {
 
 # The list's rows of the store (_wim_list_rows'), in the file REPLY names: kept in wim's cache
 # beside its records (<name>.rows, <name>.rows.version the version it holds), so a store
-# unchanged since is not derived again. A store whose after: entries name another store's items
+# unchanged since is not derived again. A store whose blocked_by_ids entries name another store's items
 # is derived every time (their states are that store's)
 _wim_rows() {
   local line="" f
@@ -437,11 +437,11 @@ _wim_list_rows() {
     fi
     REPLY="${PG_WORDS[$id]:-}"
     anfs_row "$id" "${I_WORD[$id]}" "${I_KIND[$id]}" "${I_STATE[$id]}" "$progress" "${I_UNIT[$id]}" "${I_TITLE[$id]}" \
-      "${I_PATH[$id]}" "${I_NEEDS[$id]}" "${B_NEEDS[$id]:-}" "${B_NEEDS_AT[$id]:-}" "${I_AFTER[$id]}" "${BLOCKS[$id]:-}" \
+      "${I_PATH[$id]}" "${I_NEEDS[$id]}" "${B_NEEDS[$id]:-}" "${B_NEEDS_AT[$id]:-}" "${I_BLOCKED_BY[$id]}" "${BLOCKS[$id]:-}" \
       "${I_CREATED[$id]}" "${I_CLOSED[$id]}" "${I_PRIORITY[$id]}" \
       "${I_TAGS[$id]}" "${I_REPOS[$id]}" "${PG_MERGED[$id]:-0}" "${PG_OPEN[$id]:-0}" "${PG_BRANCH[$id]:-}" \
       "$REPLY" "${B_DONE[$id]:-}" "${B_TOTAL[$id]:-}" "${I_URL[$id]}" "${_WM_RSTORE:-}" \
-      "${DV_BLOCKED[$id]}" "${DV_BY[$id]}" "${DV_DEPTH[$id]}" "${DV_UNBLOCKS[$id]}" "${I_BLOB[$id]:-}"
+      "${DV_BLOCKED[$id]}" "${DV_DEPTH[$id]}" "${DV_UNBLOCKS[$id]}" "${I_BLOB[$id]:-}"
   done
 }
 
@@ -567,7 +567,7 @@ _wim_show_item() {
   anfs_field title "${I_TITLE[$id]}"
   anfs_field unit_id "${I_UNIT[$id]}"
   anfs_field priority "${I_PRIORITY[$id]}"
-  # derived from after_ids: (graph.sh): an open item's blocked, depth and unblocks N
+  # derived from blocked_by_ids (graph.sh): an open item's blocked, depth and unblocks N
   if [[ -n "${DV_DEPTH[$id]}" ]]; then
     bn=$(wc -w <<< "${DV_BY[$id]}")
     if [[ "${DV_BLOCKED[$id]}" == true ]]; then anfs_field --text yes blocked true "by ${bn// /}"
@@ -593,9 +593,16 @@ _wim_show_item() {
   anfs_field unmerged "${PG_OPEN[$id]:-0}"
   # shellcheck disable=SC2086 # lists of words
   {
-    anfs_items after_ids ${I_AFTER[$id]}
+    # each entry, its note what it is: an open one's state (or why it is never satisfied), a
+    # closed one's state (another store's as dsm resolved it; one not read here: closed)
+    declare -gA GRR_STATE
+    for e in ${I_BLOCKED_BY[$id]}; do
+      if [[ " ${DV_BY[$id]} " == *" $e "* ]]; then _gr_why "$e"
+      else REPLY="${I_STATE[$e]:-${GRR_STATE[$e]:-closed}}"
+      fi
+      anfs_entry blocked_by_ids "$e" "$REPLY"
+    done
     anfs_items blocks ${BLOCKS[$id]:-}
-    for e in ${DV_BY[$id]}; do _gr_why "$e"; anfs_entry blocked_by_ids "$e" "$REPLY"; done
     anfs_items tags ${I_TAGS[$id]}
     anfs_items repo_names ${I_REPOS[$id]}
     anfs_items branches ${PG_BRANCH[$id]:-}
@@ -612,7 +619,7 @@ _wim_show_item() {
   anfs_block body "$body"
   _wim_sections "$body"
   for key in "${SECT_KEYS[@]}"; do anfs_block --label - "sections.$key" "${SECT[$key]}"; done
-  _wim_show_fields "$json" "type id title kind state unit_id" "priority needs created_at closed_at after_ids name tags repo_names"
+  _wim_show_fields "$json" "type id title kind state unit_id" "priority needs created_at closed_at blocked_by_ids name tags repo_names"
   anfs_detail
 }
 

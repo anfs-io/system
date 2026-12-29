@@ -1,36 +1,36 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034,SC2153 # the globals are wim.sh's (I_*, WM_*) and the commands
-# The dependency graph of a store's items (anfs-rbv2c; FORMAT.md 2.3's after:, 7.1): what is
+# The dependency graph of a store's items (anfs-rbv2c; FORMAT.md 2.3's blocked_by_ids, 7.1): what is
 # blocked, what can start, how deep each open item sits and how much finishing it unblocks.
-# Derived at every read, never written, like progress: from each item's state and after:, and for
-# an after: entry of another store (2.11: <store id>:<id>, or an id whose prefix is another
+# Derived at every read, never written, like progress: from each item's state and blocked_by_ids, and for
+# a blocked_by_ids entry of another store (2.11: <store id>:<id>, or an id whose prefix is another
 # store's) that store's item's state, as dsm resolves it (dsm record resolve). Sourced by bin/wim.
 #
 #   _gr_derive            what _wim_load's I_* (and GR_FEED, GR_UNK) say: DV_BLOCKED, DV_BY, DV_DEPTH, DV_UNBLOCKS, DV_CYCLE, GR_CYCLES
-#   _gr_lint              [lint: cycle] and [lint: after] (after _gr_derive)
+#   _gr_lint              [lint: cycle] and [lint: blocked-by] (after _gr_derive)
 #   _gr_cmd_graph         wim graph show
 #
-# THE RULES. An item is open while its state is draft or ready. An after: entry is satisfied when
+# THE RULES. An item is open while its state is draft or ready. A blocked_by_ids entry is satisfied when
 # the item it names is done or dropped; an entry that names no item, or one whose bare id is
 # found in several stores (ambiguous), or of a store not on this machine, is never satisfied
 # (Backlog.md's rule: unknown is not done). blocked_by: an item's unsatisfied entries;
 # blocked: an open item with any. depth (an open item's): the longest chain of open items before
 # it, 0 when none (an unsatisfied entry of another store, or a missing one, counts as one step);
 # the item can start at depth 0. unblocks (an open item's): how many open items wait on it,
-# directly or through others, in its own store. A cycle is a loop of after: edges among the
+# directly or through others, in its own store. A cycle is a loop of blocked_by_ids edges among the
 # store's items, whatever their states.
 #
-#   ITEMS (in file order), I_STATE I_AFTER (as written, space-separated) I_TITLE I_PRIORITY
+#   ITEMS (in file order), I_STATE I_BLOCKED_BY (as written, space-separated) I_TITLE I_PRIORITY
 #   I_UNIT I_KIND I_CREATED I_FILE (relative)
 #   DV_BLOCKED[id] (true, false) DV_BY[id] (space-separated) DV_DEPTH[id] DV_UNBLOCKS[id] ("" for
 #   a closed item) DV_CYCLE[id] (true, false); GR_WHY[entry] what an unsatisfied entry is (open:
 #   <state>, missing, ambiguous, nostore: not on this machine); GR_EXT[entry] the item of another
-#   store it names (<store label>:<id>); GR_CYCLES: each cycle once, its ids in order (each after
+#   store it names (<store label>:<id>); GR_CYCLES: each cycle once, its ids in order (each blocked by
 #   the next, the last after the first)
 
 # The graph's awk: lines X<US>entry (an entry of another store that is satisfied), R<US>entry<US>id
 # (this store's own item, qualified: read as its id), O<US>id (an item whose values alone are
-# wanted: a list's page), then I<US>id<US>state<US>after (the store's items); out a bash script
+# wanted: a list's page), then I<US>id<US>state<US>blocked_by (the store's items); out a bash script
 # setting DV_BLOCKED DV_BY DV_DEPTH DV_UNBLOCKS DV_CYCLE per item, GR_WHY of each unsatisfied entry
 # that is one of the store's items (open: <state>) and GR_CYCLES, a cycle each. ONLY=<id> (a
 # show's), or O lines (a list's page): their values alone, the cycle false unread (no cycles):
@@ -113,7 +113,7 @@ END {
   oc = ""
   for (k = 1; k <= ncyc; k++) oc = oc " " shq(cyc[k])
   printf "GR_CYCLES=(%s)\n", oc
-  # a show'"'"'s item: what names it in after: (as written), in the items'"'"' order
+  # a show'"'"'s item: what names it in blocked_by_ids (as written), in the items'"'"' order
   if (ONLY != "") {
     ob = ""
     for (k = 1; k <= n; k++) { x = ids[k]; m = split(af[x], a, " "); for (j = 1; j <= m; j++) if (a[j] == ONLY) { ob = ob (ob == "" ? "" : " ") x; break } }
@@ -145,11 +145,11 @@ _gr_derive() {
   {
     for e in "${ext[@]}"; do printf 'X%s%s\n' "$US" "$e"; done
     for e in "${!rew[@]}"; do printf 'R%s%s%s%s\n' "$US" "$e" "$US" "${rew[$e]}"; done
-    # the items (GR_FEED, _wim_load's: I<US>id<US>state<US>after each; or its file, a show's)
+    # the items (GR_FEED, _wim_load's: I<US>id<US>state<US>blocked_by each; or its file, a show's)
     if [[ -n "${WM_FEED_FILE:-}" ]]; then cat -- "$WM_FEED_FILE"; else printf '%s' "$GR_FEED"; fi
   } > "${TMPDIR:-/tmp}/wim-graph.$$"
   local script
-  script=$(LC_ALL=C awk -v US="$US" -v ONLY="$only" "$_GR_AWK" "${TMPDIR:-/tmp}/wim-graph.$$") || anfs_fail 1 "the after: graph could not be derived"
+  script=$(LC_ALL=C awk -v US="$US" -v ONLY="$only" "$_GR_AWK" "${TMPDIR:-/tmp}/wim-graph.$$") || anfs_fail 1 "the blocked-by graph could not be derived"
   rm -f "${TMPDIR:-/tmp}/wim-graph.$$"
   # GR_WHY's own entries are the awk's; another store's (_gr_ext's) are kept
   local -A whyx=()
@@ -173,7 +173,7 @@ _gr_resolve() {
     '.[] | [.ref, .status, (.store // ""), (.id // ""), (.type // ""), (.own | tostring), (.store_id // ""), ((.fields.state // "") | tostring)] | join($us)')
 }
 
-# Whether after: entry <e> (not one of the store's ids; _gr_resolve's) is satisfied: 0 when it
+# Whether blocked_by_ids entry <e> (not one of the store's ids; _gr_resolve's) is satisfied: 0 when it
 # names a done or dropped item of another store. GR_WHY[e] says why not; GX_OWN the id it is in
 # this store when it is this store's own, qualified (<this store's id>:<id>), else ""
 _gr_ext() {
@@ -204,21 +204,21 @@ _gr_why() {
   esac
 }
 
-# [lint: cycle] each loop of after: once, on its first item's file (error); [lint: after] a done
-# item with an open after: entry (a warning: done before what it was after)
+# [lint: cycle] each loop of blocked_by_ids once, on its first item's file (error); [lint: blocked-by] a done
+# item with an open blocked_by_ids entry (a warning: done before what blocked it)
 _gr_lint() {
   local id c e rel
   local -a ids=()
   for c in "${GR_CYCLES[@]}"; do
     read -ra ids <<< "$c"
     rel="${I_FILE[${ids[0]}]:-$WM_IDIR/${ids[0]}.md}"
-    _lint "$rel" 1 cycle error "after_ids: a cycle: ${c// / → } → ${ids[0]} (each after the next): no order can finish it"
+    _lint "$rel" 1 cycle error "blocked_by_ids: a cycle: ${c// / → } → ${ids[0]} (each blocked by the next): no order can finish it"
   done
   for id in "${ITEMS[@]}"; do
     [[ "${I_STATE[$id]}" == done && -n "${DV_BY[$id]:-}" ]] || continue
     for e in ${DV_BY[$id]}; do
       _gr_why "$e"
-      _lint "${I_FILE[$id]:-${I_FILE[$id]}}" 1 after warning "done, but after_ids: $e is not ($REPLY)"
+      _lint "${I_FILE[$id]:-${I_FILE[$id]}}" 1 blocked-by warning "done, but blocked_by_ids: $e is not ($REPLY)"
     done
   done
 }
@@ -232,17 +232,17 @@ _gr_reach() {
   local -a q=("$root")
   local -A back=()
   declare -gA GR_SEL=()
-  for x in "${ITEMS[@]}"; do for e in ${I_AFTER[$x]}; do back[$e]+=" $x"; done; done
+  for x in "${ITEMS[@]}"; do for e in ${I_BLOCKED_BY[$x]}; do back[$e]+=" $x"; done; done
   GR_SEL[$root]=1
-  # up: what it is after
+  # up: what it is blocked by
   while [[ ${#q[@]} -gt 0 ]]; do
     x="${q[0]}" q=("${q[@]:1}")
-    for e in ${I_AFTER[$x]:-}; do
+    for e in ${I_BLOCKED_BY[$x]:-}; do
       [[ -n "${I_STATE[$e]+x}" && -z "${GR_SEL[$e]:-}" ]] || continue
       GR_SEL[$e]=1 q+=("$e")
     done
   done
-  # down: what is after it
+  # down: what it blocks
   q=("$root")
   local -A down=([$root]=1)
   while [[ ${#q[@]} -gt 0 ]]; do
@@ -259,7 +259,7 @@ _gr_mid() { REPLY="${1//[^a-zA-Z0-9]/_}"; }
 
 # wim graph show [<id>] [--unit u] [--all] [--format mermaid]: the graph as layers (a row per item,
 # DEPTH first: depth 0 can start; a layer's items may run in parallel), or Mermaid. <id>: that
-# item's graph both ways, closed items too (marked); --unit: the unit's open items with an after:
+# item's graph both ways, closed items too (marked); --unit: the unit's open items with a blocked_by_ids
 # edge, and the open items outside it they wait on; neither: every open item with an edge
 _gr_cmd_graph() {
   # --unit is the table's list flag (its key unit_id): here it chooses the graph, so its rows are
@@ -276,7 +276,7 @@ _gr_cmd_graph() {
   _gr_derive
   local -A sel=() has=()
   for id in "${ITEMS[@]}"; do
-    for e in ${I_AFTER[$id]}; do
+    for e in ${I_BLOCKED_BY[$id]}; do
       has[$id]=1
       [[ -z "${I_STATE[$e]+x}" ]] || has[$e]=1
     done
@@ -308,19 +308,19 @@ _gr_cmd_graph() {
   {
     for id in "${ITEMS[@]}"; do
       [[ -n "${sel[$id]:-}" ]] || continue
-      local d="${DV_DEPTH[$id]}" k after="" e2
+      local d="${DV_DEPTH[$id]}" k by="" e2
       if [[ -n "$d" ]]; then k=$(printf '%04d%s%05d' "$d" "$US" "$(( 99999 - ${DV_UNBLOCKS[$id]:-0} ))"); else k="9999${US}99999"; fi
-      for e2 in ${I_AFTER[$id]}; do after+="${after:+ }$e2"; done
+      for e2 in ${I_BLOCKED_BY[$id]}; do by+="${by:+ }$e2"; done
       url="${I_URL[$id]:-}"
       printf '%s%s%s\n' "$k" "$US" "$(anfs_row "$id" "$d" "${I_STATE[$id]}" "${DV_UNBLOCKS[$id]}" "${I_TITLE[$id]}" \
-        "$after" "${DV_BY[$id]}" "${DV_BLOCKED[$id]}" "${DV_CYCLE[$id]}" "${I_UNIT[$id]}" "${I_PRIORITY[$id]}" \
+        "$by" "${DV_BLOCKED[$id]}" "${DV_CYCLE[$id]}" "${I_UNIT[$id]}" "${I_PRIORITY[$id]}" \
         "$( [[ "$id" == "$root" ]] && echo true || echo false)" "${I_PATH[$id]}" "$url" "$store")"
     done
   } | LC_ALL=C sort -t"$US" -k1,1 -k2,2 -s | cut -d"$US" -f3- | anfs_table
 }
 
 # The selected items (the name of an assoc array: id -> 1) as a Mermaid flowchart: an edge from
-# what is first to what is after it; a node's label its id and title, its class its state (open,
+# what blocks to what it blocks; a node's label its id and title, its class its state (open,
 # blocked, done, the root: <root>), the depth and unblocks N in the label
 _gr_mermaid() {
   local -n _s="$1"
@@ -345,7 +345,7 @@ _gr_mermaid() {
   for id in "${ITEMS[@]}"; do
     [[ -n "${_s[$id]:-}" ]] || continue
     _gr_mid "$id"; m="$REPLY"
-    for e in ${I_AFTER[$id]}; do
+    for e in ${I_BLOCKED_BY[$id]}; do
       if [[ -n "${I_STATE[$e]+x}" ]]; then
         [[ -n "${_s[$e]:-}" ]] || continue
         _gr_mid "$e"; n="$REPLY"
@@ -377,33 +377,33 @@ _gr_mermaid() {
   if [[ -n "$root" ]]; then _gr_mid "$root"; printf '  class %s root\n' "$REPLY"; fi
 }
 
-# --- Writing after: (wim update, wim create --after) --------------------------------------
+# --- Writing blocked_by_ids (wim update, wim create --blocked-by) --------------------------------------
 
-# An after: entry as given (an id or old name of the store's, <store id>:<id>, or an id whose
+# A blocked_by_ids entry as given (an id or old name of the store's, <store id>:<id>, or an id whose
 # prefix is another store's) as written into REPLY: the store's own id, a bare id of another store
 # whose prefix is that store's alone, else <store id>:<id>. A failure for one that names no item
 # here, or one found in several stores unqualified
-_gr_after_entry() {
+_gr_blocked_by_entry() {
   local a="$1"
   if [[ -n "${I_FILE[$a]:-}" ]]; then REPLY="$a"; return 0; fi
   if [[ -n "${ALIAS[$a]:-}" ]]; then REPLY="${ALIAS[$a]}"; return 0; fi
   _gr_resolve "$a"
   case "${GRR_STATUS[$a]:-missing}" in
     found) ;;
-    ambiguous) anfs_fail_next 1 "dsm store list" "after_ids: $a: in several stores; qualify it, <store id>:$a" ;;
-    *) anfs_fail_next 1 "wim list" "after_ids: $a: no such item, here or in another store on this machine (dsm store list)" ;;
+    ambiguous) anfs_fail_next 1 "dsm store list" "blocked_by_ids: $a: in several stores; qualify it, <store id>:$a" ;;
+    *) anfs_fail_next 1 "wim list" "blocked_by_ids: $a: no such item, here or in another store on this machine (dsm store list)" ;;
   esac
   if [[ "${GRR_OWN[$a]}" == true ]]; then
-    [[ -n "${I_FILE[${GRR_ID[$a]}]:-}" ]] || anfs_fail_next 1 "wim list" "after_ids: $a: no such item"
+    [[ -n "${I_FILE[${GRR_ID[$a]}]:-}" ]] || anfs_fail_next 1 "wim list" "blocked_by_ids: $a: no such item"
     REPLY="${GRR_ID[$a]}"
     return 0
   fi
-  [[ "${GRR_TYPE[$a]}" == items ]] || anfs_fail_next 1 "wim list" "after_ids: $a: no such item, here or in another store on this machine (dsm store list)"
+  [[ "${GRR_TYPE[$a]}" == items ]] || anfs_fail_next 1 "wim list" "blocked_by_ids: $a: no such item, here or in another store on this machine (dsm store list)"
   if [[ "$a" != *:* ]]; then REPLY="${GRR_ID[$a]}"; else REPLY="${GRR_SID[$a]:-${a%%:*}}:${GRR_ID[$a]}"; fi
 }
 
-# Whether giving item <id> the after: entries <entries> (space-separated) makes a loop: one of them
-# is, through the store's after: edges, after <id> already. REPLY the path found (<entry> ... <id>)
+# Whether giving item <id> the blocked_by_ids entries <entries> (space-separated) makes a loop: one of them
+# is, through the store's blocked_by_ids edges, blocked by <id> already. REPLY the path found (<entry> ... <id>)
 _gr_would_cycle() {
   local id="$1" e x n
   local -a q=()
@@ -415,7 +415,7 @@ _gr_would_cycle() {
   done
   while [[ ${#q[@]} -gt 0 ]]; do
     x="${q[0]}" q=("${q[@]:1}")
-    for n in ${I_AFTER[$x]:-}; do
+    for n in ${I_BLOCKED_BY[$x]:-}; do
       if [[ "$n" == "$id" ]]; then
         REPLY="$id"
         while [[ -n "$x" ]]; do REPLY="$x → $REPLY"; x="${from[$x]:-}"; done

@@ -13,10 +13,10 @@ item() { file "docs/items/$1.md" "---\ntype: item\n$2---\n\n${3:-}"; }
 setup() {
   wim_setup
   git init -q -b main "$HOME/docs"
-  file docs/.anfs/store.yml 'prefix: acme\nformat: "3"\n'
+  file docs/.anfs/store.yml 'prefix: acme\nformat: "3.1"\n'
   file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
   item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: alpha\nname: falcon\ncreated_at: 2026-12-01\n" "# One\n"
-  item acme-x9z2-two "id: acme-x9z2\ntitle: Two\nkind: bug\nstate: draft\nunit_id: alpha\nname: heron\nafter_ids: [acme-k3q7]\nneeds: person\n" "**Needs the person:** a key.\n"
+  item acme-x9z2-two "id: acme-x9z2\ntitle: Two\nkind: bug\nstate: draft\nunit_id: alpha\nname: heron\nblocked_by_ids: [acme-k3q7]\nneeds: person\n" "**Needs the person:** a key.\n"
   project acme "source: {type: docs, path: ~/docs}\nrepos: []\nprefix: acme\n"
   cd "$HOME/docs"
   wim unit render >/dev/null
@@ -25,7 +25,7 @@ setup() {
 }
 
 # The list's rows and a show, as wim says them now
-reads() { wim list --json | jq -c '[.[] | {id, state, title, blocked, blocked_by}]'; wim show acme-x9z2 --json | jq -c '{id, state, title, blocked, blocked_by}'; }
+reads() { wim list --json | jq -c '[.[] | {id, state, title, blocked, blocked_by_ids}]'; wim show acme-x9z2 --json | jq -c '{id, state, title, blocked, blocked_by_ids}'; }
 
 @test "a read keeps what it loaded, under the store's version; the next read of the same version reads it, and says the same" {
   rm -rf "$C"

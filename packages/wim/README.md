@@ -2,7 +2,7 @@
 
 A space's work: its **items** (`items/<id>-<slug>.md`: one file per piece of work, plan, bug, idea
 or task), its **units** (`units/<unit>.md`: a part of the project, its decisions, its feature catalog),
-the `after_ids:` graph between items and what git says of each (its progress). wim keeps the items'
+the blocked-by graph between items (`blocked_by_ids`) and what git says of each (its progress). wim keeps the items'
 and units' fields; their files are kept in a space's document store by dsm (wim's kinds declare
 `store: dsm`), so wim names no path and reads or writes no file of its own: it calls dsm's
 commands (`dsm record list|show|create|update|commit|resolve`, `dsm git branch list`, `dsm store
@@ -23,20 +23,20 @@ It depends on dsm (and sqlite3, through it).
 
 | Command | What it does |
 | --- | --- |
-| `wim list [--unit u] [--state s] [--kind k] [--tags t] [--after-item id] [--up] [--unblocked] [--limit n] [--after cursor\|--offset n]` | The items of the store you are in: `ITEM NAME KIND STATE PROGRESS UNIT TITLE`; `--json` every field (FORMAT.md 3's names: `unit_id`, `after_ids`, `created_at`), with what git and `after_ids` derive (`blocked_by_ids`, `unblocks_count`); all rows unless `--limit`, then `--after` the page's `next_cursor` or `--offset` n |
+| `wim list [--unit u] [--state s] [--kind k] [--tags t] [--blocked-by id] [--up] [--unblocked] [--limit n] [--after cursor\|--offset n]` | The items of the store you are in: `ITEM NAME KIND STATE PROGRESS UNIT TITLE`; `--json` every field (FORMAT.md 3.1's names: `unit_id`, `blocked_by_ids`, `created_at`), with what git and `blocked_by_ids` derive (`blocks`, `blocked`, `depth`, `unblocks_count`; which entries are open is a filter, `wim show` saying each one's state); all rows unless `--limit`, then `--after` the page's `next_cursor` or `--offset` n |
 | `wim show <id\|name\|unit\|unit#slug\|path> [--url]` | One item (by its id or its name: `falcon`), unit or catalog row: its fields, its progress, its documents, what it names and what names it |
 | `wim create --kind k --unit u "<title>"` | A new item with a fresh id and, when active, a name: a word of core's list no active item has (`--name`: its own) |
-| `wim update <id> <field>=<value>... [--note] [--if <version>]` (typed `set`) | An item's fields, one commit with its trailer (`--if`: only if the item is at the `version` its show or list gave, else 75 and nothing written; a refused value names its field, under `--json` `{error, field, code}`): `state=` draft, ready, done or dropped (`closed_at:`, a log line), `priority=`, `unit_id=`, `after_ids=`, `needs=`, `tags=`, `name=` |
+| `wim update <id> <field>=<value>... [--note] [--if <version>]` (typed `set`) | An item's fields, one commit with its trailer (`--if`: only if the item is at the `version` its show or list gave, else 75 and nothing written; a refused value names its field, under `--json` `{error, field, code}`): `state=` draft, ready, done or dropped (`closed_at:`, a log line), `priority=`, `unit_id=`, `blocked_by_ids=`, `needs=`, `tags=`, `name=` |
 | `wim log create <item> <text> [--more <file>] [--trailer <text>]...` | A line in the item's log, under today's entry; one commit, `Dsm-Item:` and each `--trailer` (`wim.log.create`) |
 | `wim promote <id\|unit#slug>` | An idea made a plan; a catalog's row made an item |
 | `wim verify <id>` | The person's review of an item (refused for an agent) |
 | `wim list --unblocked` | What can start now: ready and not blocked, the first first |
-| `wim graph show [<id>\|--unit u] [--format mermaid]` | The `after_ids:` graph, as layers or a Mermaid flowchart |
+| `wim graph show [<id>\|--unit u] [--format mermaid]` | The blocked-by graph (`blocked_by_ids`), as layers or a Mermaid flowchart |
 | `wim unit list \| render` | The units; `render` rewrites each unit's generated list of its items |
 | `wim feature list [<unit>]` | A unit's feature catalog, one row per feature in build order |
 | `wim decision list` | The units' decisions, newest first (the ADRs: `dsm doc list --type adr`) |
 | `wim count --repo <id>...` | The items waiting on the person in many stores, in one call, each a count and its first rows, with the store's version (the ui's rail and Home; the questions and notices: `dsm count`) |
-| `wim validate [dir] [-a] [--strict]` | The store's work against the format: each item's and unit's own rules, the units' lists, the catalogs, tags, `after_ids:` (refs, cycles), the decisions, `needs:`, done items whose commits are not merged: `THING RULE STATUS DETAIL`; exit 1 on a fail (`--strict`: a warn too). The store's own rules (files, ids, aliases, links, refs, documents, the register, the glossaries) are `dsm validate`'s |
+| `wim validate [dir] [-a] [--strict]` | The store's work against the format: each item's and unit's own rules, the units' lists, the catalogs, tags, `blocked_by_ids` (refs, cycles), the decisions, `needs:`, done items whose commits are not merged: `THING RULE STATUS DETAIL`; exit 1 on a fail (`--strict`: a warn too). The store's own rules (files, ids, aliases, links, refs, documents, the register, the glossaries) are `dsm validate`'s |
 | `wim item\|unit validate [ref...] [--staged]` | Each item's or unit's own rules (front matter, type, id, title, kind, state, objective, fields): what core's pre-commit runs on the records a commit changes |
 
 Every command has `--help`. Most take `--json`, and `--repo` / `--space` to address a store from
@@ -75,8 +75,8 @@ store a page reads is its path's, as dsm's pages (dsm's README, The records in t
 | Page | Path | What |
 |---|---|---|
 | List | `/items` | a table, one line per item: ID, Title, State, Kind, Priority, Unit, Waiting on (you, else the assignee), Updated (closed, else created), each header sorting the whole filtered list on the server (below); not grouped unless the sidebar's Group asks (state, unit, area); done and dropped left out unless a state filter asks (this week's folded at the bottom after the last page, all of them a link away); on a phone two lines a row and a Sort select; 50 a page (`?page=`, `?per=` 1-200: below); the store's items and those of the stores above it (`wim list --up`, anfs-hw0r8), a Store facet when there are two, each item linked (and written) in its own store |
-| Board | `/items/board` | the filtered items: active (derived from git: read only), ready (what can start), blocked (ready, but an item of its `after` is open: wim list's derived `blocked`, read only, each card saying what it waits on; the column only when one is), draft, done (the latest 30); on a phone one column at a time (`?column=`, Ready by default). A blocked draft is marked on its card |
-| Item | `/items/<id>` | its breadcrumb (Work › Items › its id: Items goes back to the list, board, Waiting on you or unit it was opened from, as it was), its id, state and unit, the title, what it needs from you (the whole ask, once), then the body's sections as Markdown on the left and its properties on the right (folded under the title on a phone); its documents (its typed attachments, the documents naming it: type, title, what it concluded); its commits folded to a line ("11 commits, all merged"), then its Log. Its properties say After, Blocked by (the open ones), Blocks, Depth and Unblocks; its **Dependencies** (`wim graph show <id>`, anfs-rbv2c) are a Mermaid flowchart, both ways (anfs/ui's diagram), then the same as layers, each item linked (mermaid's strict security makes no node a link), none when it has no graph |
+| Board | `/items/board` | the filtered items: active (derived from git: read only), ready (what can start), blocked (ready, but an item of its `blocked_by_ids` is open: wim list's derived `blocked`, read only, each card saying what it waits on, the entries not done or dropped; the column only when one is), draft, done (the latest 30); on a phone one column at a time (`?column=`, Ready by default). A blocked draft is marked on its card |
+| Item | `/items/<id>` | its breadcrumb (Work › Items › its id: Items goes back to the list, board, Waiting on you or unit it was opened from, as it was), its id, state and unit, the title, what it needs from you (the whole ask, once), then the body's sections as Markdown on the left and its properties on the right (folded under the title on a phone); its documents (its typed attachments, the documents naming it: type, title, what it concluded); its commits folded to a line ("11 commits, all merged"), then its Log. Its properties say Blocked by, Blocks, Depth and Unblocks; its **Dependencies** (`wim graph show <id>`, anfs-rbv2c) are a Mermaid flowchart, both ways (anfs/ui's diagram), then the same as layers, each item linked (mermaid's strict security makes no node a link), none when it has no graph |
 | Unit | `/units/<unit>` | its objective and state, its items (the List's component over the items of the unit: open ones, sorted and paged in its own address; a link to `/items?unit=<unit>`), its feature catalog in build order (`wim feature list <unit>`: #, P, feature and what, area, state, the item or the row's slug; what each priority means), its documents (its own, its items' attachments, those naming its items) and its file's text; the dependencies of its open items (`wim graph show --unit <unit>`, as on an item's page); `/items/units/<unit>` redirects here |
 | Waiting on you | `/items/waiting` | every project's `needs: person` items not done or dropped, the longest waiting first, each with its whole ask; on a phone one at a time (`?at=`, Previous, Next); then the messages for the person (`agm message ls --to person`, by name: `agm.message.list`), each with a button per answer its kind takes (an approval's Approve and Refuse, unhandled work's Redispatch and Dismiss: `POST /items/waiting/messages/<id>/answers` with `answer=`, which runs `agm message answer <id> <answer> --via ui -y` as the ui's job, the write grant; the browser confirms first; enabled for a writer only; a refusal is the job's last line under them; anfs-mhofg). Its count is on the ui's Work place, and the items are the first section of Home (the plugin's `attention`); both count with the one `wim count` call for every store (anfs-tfja3), and a store's list is read again only when its version moved |
 
@@ -134,6 +134,14 @@ params: `core/containers/ui/bin/plugin-test packages/wim/ui`.
 
 ## Changes
 
+- **0.53.0-dev.1**, 2026-12-29 (anfs-2zt2u): blocked by, one word for the relation (FORMAT 3.1):
+  `after_ids` is `blocked_by_ids` (`wim update <id> blocked_by_ids=`, `wim create --blocked-by`,
+  `wim list --blocked-by`, which was `--after-item`; `--after` stays the page's cursor), `blocks`
+  its inverse; the derived list of the open entries (`--json`'s old `blocked_by_ids`) is gone,
+  which are open a filter by their states (`wim show` says each entry's; the ui filters by the
+  states it has); the marker `**Waiting on:**` (`[lint: waiting]`), `[lint: blocked-by]` (was
+  `after`); package.yml's `links: [blocked_by_ids]`. The ui: an item's After is gone (its Blocked
+  by is every entry).
 - **0.52.0-dev.1**, 2026-12-29 (anfs-gzh5w): FORMAT 3's names (the naming standard, Rails
   conventions): an item's `unit_id`, `after_ids`, `name` (one word; old names are gone),
   `created_at` and `closed_at` (times), `repo_names`; `assignee`, `report` and `issue` are gone.

@@ -13,8 +13,8 @@ setup() {
   export TZ=UTC _DSM_NOW=1797292800   # 2026-12-15 00:00 UTC
   repo code
   git init -q -b main "$HOME/docs"
-  # format 3, as every store is now (an active item is given a word: FORMAT.md 2.4)
-  file docs/.anfs/store.yml 'prefix: acme\nformat: "3"\n'
+  # format 3.1, as every store is now (an active item is given a word: FORMAT.md 2.4)
+  file docs/.anfs/store.yml 'prefix: acme\nformat: "3.1"\n'
   file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
   file docs/units/beta.md "---\ntype: unit\nid: beta\nobjective: The second\nstate: idea\n---\n\n# Beta\n"
   item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: alpha\ncreated_at: 2026-12-01\ngenerated: {by: agent-a, at: \"2026-12-01T00:00:00+08:00\"}\n" "# One\n\n## Spec\n\nIt.\n\n## Log\n\n### 2026-12-01\n\nStarted.\n"
@@ -167,7 +167,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   grep -q '^It\.$' items/acme-k3q7-build-the-one.md
 }
 
-@test "set: priority, unit_id, after_ids, tags, name; each checked; - takes a field out; a unit change rewrites both lists" {
+@test "set: priority, unit_id, blocked_by_ids, tags, name; each checked; - takes a field out; a unit change rewrites both lists" {
   run wim update acme-x9z2 priority=1
   [ "$status" -eq 0 ]
   [ "$(sed -n '/^unit_id:/{n;p;}' items/acme-x9z2-two.md)" = "priority: 1" ]
@@ -176,11 +176,11 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ "$status" -eq 64 ]
   run wim update acme-x9z2 assignee="human:rob jones"
   [ "$status" -eq 64 ]
-  run wim update acme-x9z2 after_ids="acme-k3q7, acme-k3q7"
-  grep -q '^after_ids: \[acme-k3q7\]$' items/acme-x9z2-two.md
-  run wim update acme-x9z2 after_ids=acme-zzzz
+  run wim update acme-x9z2 blocked_by_ids="acme-k3q7, acme-k3q7"
+  grep -q '^blocked_by_ids: \[acme-k3q7\]$' items/acme-x9z2-two.md
+  run wim update acme-x9z2 blocked_by_ids=acme-zzzz
   [ "$status" -eq 1 ]
-  run wim update acme-x9z2 after_ids=acme-x9z2
+  run wim update acme-x9z2 blocked_by_ids=acme-x9z2
   [ "$status" -eq 1 ]
   run wim update acme-x9z2 tags=ui,cli
   grep -q '^tags: \[ui, cli\]$' items/acme-x9z2-two.md
@@ -198,7 +198,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   run wim update acme-x9z2 colour=red
   [ "$status" -eq 64 ]
   run wim ls --json
-  [ "$(jf "$output" '.[] | select(.id == "acme-x9z2") | "\(.priority) \(.unit_id) \(.after_ids | join(",")) \(.tags | length)"')" = "1 beta acme-k3q7 0" ]
+  [ "$(jf "$output" '.[] | select(.id == "acme-x9z2") | "\(.priority) \(.unit_id) \(.blocked_by_ids | join(",")) \(.tags | length)"')" = "1 beta acme-k3q7 0" ]
   run wim validate
   [ "$status" -eq 0 ]
 }

@@ -17,7 +17,7 @@ store() {
   local s="$1" p="$2" id="$3" d="spaces/$1/docs"
   shift 3
   repo "$d"
-  file "$d/.anfs/store.yml" "prefix: $p\nformat: \"3\"\n"
+  file "$d/.anfs/store.yml" "prefix: $p\nformat: \"3.1\"\n"
   file "$d/.anfs/id" "$id\n"
   file "$d/README.md" "# $s\n"
   mkdir -p "$HOME/$d/items"

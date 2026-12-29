@@ -13,10 +13,10 @@
 
 # The order keys are written in, for one that is added: after the last of those before it here
 # that the item has, else before the front matter's end
-WM_KEY_ORDER="type id title kind state unit_id priority after_ids needs repo_names tags name created_at closed_at"
-# An item of a list set (after_ids, tags): no space, quote, bracket, brace or #
+WM_KEY_ORDER="type id title kind state unit_id priority blocked_by_ids needs repo_names tags name created_at closed_at"
+# An item of a list set (blocked_by_ids, tags): no space, quote, bracket, brace or #
 WM_WORD_RE='^[^][:space:]"'"'"'[{}#,]+$'
-WM_UPDATE_FIELDS="state priority unit_id after_ids needs tags name"
+WM_UPDATE_FIELDS="state priority unit_id blocked_by_ids needs tags name"
 WM_NEW_FIELDS="priority repo_names tags objective created_at"
 # A time as written (FORMAT.md 2.1: ISO 8601 with its offset)
 WM_TIME_RE='^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(Z|[+-][0-9]{2}:[0-9]{2})$'
@@ -118,7 +118,7 @@ _wim_log_add() {
 # A change made (W_CHANGED, W_FROM, W_TO: aligned)
 _wim_changed() { W_CHANGED+=("$1") W_FROM+=("$2") W_TO+=("$3"); }
 
-# <field>=<value> of update, but state's, as written (into REPLY): priority, unit_id, after_ids,
+# <field>=<value> of update, but state's, as written (into REPLY): priority, unit_id, blocked_by_ids,
 # tags, name checked; an empty value (or -) takes the field out. Usage (64) when it is no such value
 _wim_set_value() {
   local field="$1" value="${2-}" a
@@ -131,7 +131,7 @@ _wim_set_value() {
     name) [[ -z "$value" || "$value" =~ ^[a-z]+$ ]] || cli_field_err name invalid "name: '$value': one word, the letters a-z only" ;;
     # FORMAT.md 2.6: needs is person, or nothing (the step taken)
     needs) [[ -z "$value" || "$value" == person ]] || cli_field_err needs invalid "needs: person, or empty to take it off" ;;
-    after_ids|tags)
+    blocked_by_ids|tags)
       IFS=',' read -ra list <<< "$value" || true
       value=""
       for a in "${list[@]}"; do
@@ -405,19 +405,19 @@ _wim_set_apply() {
     unit_id) from="${I_UNIT[$W_ID]}"
       [[ -z "$value" || -n "${U_FILE[$value]:-}" ]] || cli_field_err --exit 1 --next "wim unit list" unit_id unknown "unit_id $value: no such unit"
       units="$from $value" ;;
-    after_ids) from="${I_AFTER[$W_ID]}"
+    blocked_by_ids) from="${I_BLOCKED_BY[$W_ID]}"
       # each an item of the store (a name resolved to its id) or of another store on this
       # machine (anfs-rbv2c: <store id>:<id>, or an id whose prefix is another store's)
       v=""
       for a in $value; do
-        _gr_after_entry "$a"
-        [[ "$REPLY" != "$W_ID" ]] || cli_field_err --exit 1 after_ids invalid "after_ids: $a is the item itself"
+        _gr_blocked_by_entry "$a"
+        [[ "$REPLY" != "$W_ID" ]] || cli_field_err --exit 1 blocked_by_ids invalid "blocked_by_ids: $a is the item itself"
         _wim_in "$REPLY" "$v" || v+="${v:+ }$REPLY"
       done
       value="$v"
       # [lint: cycle], refused at write
       ! _gr_would_cycle "$W_ID" "$value" ||
-        cli_field_err --exit 1 after_ids invalid "after_ids: a cycle: $W_ID after $REPLY: no order could finish them" ;;
+        cli_field_err --exit 1 blocked_by_ids invalid "blocked_by_ids: a cycle: $W_ID blocked by $REPLY: no order could finish them" ;;
     tags) from="${I_TAGS[$W_ID]}" ;;
     needs) from="${I_NEEDS[$W_ID]}" ;;
     name) from="${I_ALIAS[$W_ID]}" a="$value"
@@ -434,7 +434,7 @@ _wim_set_apply() {
   if [[ -n "$value" ]]; then
     case "$field" in
       priority|unit_id|needs|name) line="$field: $value" ;;
-      after_ids|tags) line="$field: [${value// /, }]" ;;
+      blocked_by_ids|tags) line="$field: [${value// /, }]" ;;
     esac
   fi
   _wim_fm_set "$field" "$line"
@@ -607,7 +607,7 @@ _wim_cmd_verify() {
 # wim create <title...>: a new item (dsm record create: its id, its word, generated:)
 _wim_cmd_create() {
   local title="$*" kind="${CLI_OPT[kind]:-idea}" state="${CLI_OPT[state]:-draft}" unit="${CLI_OPT[unit]:-}"
-  local after="${CLI_OPT[after]:-}" needs="${CLI_OPT[needs]:-}" body now a text="" aliases="" commit=false json id file url
+  local by="${CLI_OPT[blocked-by]:-}" needs="${CLI_OPT[needs]:-}" body now a text="" aliases="" commit=false json id file url
   local -a fkeys=() fvals=()
   [[ -n "${title//[[:space:]]/}" ]] || cli_field_err title required "an item needs a title"
   [[ "$title" != *$'\n'* ]] || cli_field_err title invalid "a title is one line of at most 100 characters"
@@ -631,16 +631,16 @@ _wim_cmd_create() {
     fi
     [[ -z "$REPLY" ]] || cli_field_err --exit "$EX_EXISTS" --next "wim show $a" name taken "--name $a: $REPLY has it already"
   done
-  after="${after//,/ }"
+  by="${by//,/ }"
   local aa=""
-  for a in $after; do _gr_after_entry "$a"; _wim_in "$REPLY" "$aa" || aa+="${aa:+ }$REPLY"; done
-  after="$aa"
+  for a in $by; do _gr_blocked_by_entry "$a"; _wim_in "$REPLY" "$aa" || aa+="${aa:+ }$REPLY"; done
+  by="$aa"
   _wim_now; _wim_iso "$REPLY"; now="$REPLY"
   local q="${title//\\/\\\\}"; q="${q//\"/\\\"}"
   body="---"$'\n'"type: item"$'\n'"title: \"$q\""$'\n'"kind: $kind"$'\n'"state: $state"$'\n'
   [[ -z "$unit" ]] || body+="unit_id: $unit"$'\n'
   _wim_new_item_fields "priority"
-  [[ -z "$after" ]] || body+="after_ids: [${after// /, }]"$'\n'
+  [[ -z "$by" ]] || body+="blocked_by_ids: [${by// /, }]"$'\n'
   [[ -z "$needs" ]] || body+="needs: person"$'\n'
   _wim_new_item_fields "repo_names tags objective"
   # its name here (an active item given none: dsm gives one, in its place)

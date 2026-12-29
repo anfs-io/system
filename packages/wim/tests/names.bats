@@ -5,7 +5,7 @@
 # most recently closed one, its id said); shown in list (NAME), show and --json; set by update
 # name=; a closed item made active again keeps its word unless an active item has it now; the
 # name rows of dsm validate (ids and names are dsm's store layer's, by the kind's alias:).
-# The fixture: project acme, its source ~/docs (format 3), its code ~/code.
+# The fixture: project acme, its source ~/docs (format 3.1), its code ~/code.
 # Run: bats packages/wim/tests/names.bats </dev/null
 
 load helper
@@ -18,7 +18,7 @@ setup() {
   export TZ=UTC _DSM_NOW=1797292800   # 2026-12-15 00:00 UTC
   repo code
   git init -q -b main "$HOME/docs"
-  file docs/.anfs/store.yml 'prefix: acme\nformat: "3"\n'
+  file docs/.anfs/store.yml 'prefix: acme\nformat: "3.1"\n'
   file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
   item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: alpha\nname: falcon\ncreated_at: 2026-12-01\n" "# One\n"
   item acme-d0n1-old-heron "id: acme-d0n1\ntitle: Old heron\nkind: idea\nstate: done\nname: heron\nclosed_at: \"2026-12-02T09:00:00+00:00\"\n" "# Old heron\n"
@@ -81,9 +81,9 @@ setup() {
   run dsm ask falcon --question 'Go?' --type bool --no-commit
   [ "$status" -eq 0 ]
   [ -f items/acme-k3q7.qa.yml ]
-  # after_ids: keeps the id
-  run wim update heron after_ids=falcon
-  grep -q '^after_ids: \[acme-k3q7\]$' items/acme-d0n2-newer-heron.md
+  # blocked_by_ids: keeps the id
+  run wim update heron blocked_by_ids=falcon
+  grep -q '^blocked_by_ids: \[acme-k3q7\]$' items/acme-d0n2-newer-heron.md
 }
 
 @test "update name=: its word; another active item's refused, a closed one's reused; made active again, a taken word replaced" {
@@ -150,5 +150,17 @@ setup() {
     run wim $c
     [ "$status" -eq 1 ]
     [[ "$output" == *"format 2.6"*"dsm migrate --to 3"* ]]
+  done
+}
+
+@test "a store at format 3 (after_ids, Blocked by): wim refuses it, naming dsm migrate --to 3.1" {
+  printf 'prefix: acme\nformat: "3"\n' > .anfs/store.yml
+  git commit -qam "format 3"
+  local c
+  for c in list "show falcon" validate; do
+    # shellcheck disable=SC2086 # the command's words
+    run wim $c
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"format 3:"*"dsm migrate --to 3.1"* ]]
   done
 }

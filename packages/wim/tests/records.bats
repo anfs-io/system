@@ -15,7 +15,7 @@ setup() {
   file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n\n## Decisions\n\n### D1. A thing\n\n*Decided 2026-12-15 by human:person.*\n"
   file docs/units/beta.md "---\ntype: unit\nid: beta\nobjective: \"The second: quoted\"\nstate: idea\n---\n\n# Beta\n"
   item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: alpha\nname: falcon\ncreated_at: 2026-12-01\n" "# One\n\nSee [two](acme-x9z2-two.md).\n"
-  item acme-x9z2-two "id: acme-x9z2\ntitle: \"Two: quoted\"\nkind: bug\nstate: draft\nunit_id: alpha\nafter_ids: [acme-k3q7]\nneeds: person\n" "**Needs the person:** a key.\n"
+  item acme-x9z2-two "id: acme-x9z2\ntitle: \"Two: quoted\"\nkind: bug\nstate: draft\nunit_id: alpha\nblocked_by_ids: [acme-k3q7]\nneeds: person\n" "**Needs the person:** a key.\n"
   item acme-d0n3-old "id: acme-d0n3\ntitle: Old\nkind: idea\nstate: done\nunit_id: beta\n"
   file docs/items/acme-k3q7-build-the-one.log.md "## 2026-12-15\n\nStarted.\n"
   git -C "$HOME/docs" add -A && git -C "$HOME/docs" commit -qm init
@@ -39,10 +39,10 @@ setup() {
   [ "${#lines[@]}" -eq 1 ]
 }
 
-@test "list --json: the fields, after_ids, name and needs; another directory" {
+@test "list --json: the fields, blocked_by_ids, name and needs; another directory" {
   run wim ls --json
   [ "$(jf "$output" '.[1] | "\(.name) \(.created_at) \(.path | sub(".*/"; ""))"')" = "falcon 2026-12-01 acme-k3q7-build-the-one.md" ]
-  [ "$(jf "$output" '.[2] | "\(.after_ids | join(",")) \(.needs)"')" = "acme-k3q7 person" ]
+  [ "$(jf "$output" '.[2] | "\(.blocked_by_ids | join(",")) \(.needs)"')" = "acme-k3q7 person" ]
   cd "$HOME"
   run wim ls docs
   [ "${#lines[@]}" -eq 3 ]
@@ -83,7 +83,7 @@ setup() {
 }
 
 @test "new item: a fresh id with the project's prefix, the slug, its front matter; the commit it suggests" {
-  run wim create --kind task --unit alpha --after acme-k3q7 --needs person Do a thing, now
+  run wim create --kind task --unit alpha --blocked-by acme-k3q7 --needs person Do a thing, now
   [ "$status" -eq 0 ]
   f=$(ls items/acme-*-do-a-thing-now.md)
   [[ "$f" =~ ^items/acme-[0-9a-z]{4}-do-a-thing-now\.md$ ]]
@@ -125,13 +125,13 @@ setup() {
   run wim validate
   [ "$status" -eq 0 ]
   [[ "$output" == *"clean (2 units, 3 items)"* ]]
-  item acme-b4d1-bad "id: acme-b4d1\ntitle: Bad\nkind: chore\nstate: started\nunit_id: nope\nafter_ids: [acme-zzzz]\ncolour: red\n" "**Status:** going.\n\nSee [gone](gone.md) and \`items/acme-0000-x.md\`.\n"
+  item acme-b4d1-bad "id: acme-b4d1\ntitle: Bad\nkind: chore\nstate: started\nunit_id: nope\nblocked_by_ids: [acme-zzzz]\ncolour: red\n" "**Status:** going.\n\nSee [gone](gone.md) and \`items/acme-0000-x.md\`.\n"
   item acme-q1q2-wrong "id: acme-q1q1\ntitle: Wrong name\nkind: idea\nstate: draft\n"
   run wim validate
   [ "$status" -eq 1 ]
   [[ "$output" == *$'enum\tfail\tkind: chore'* ]]
   [[ "$output" == *$'enum\tfail\tstate: started'* ]]
-  [[ "$output" == *$'ref\tfail\tafter_ids: acme-zzzz is no item'* ]]
+  [[ "$output" == *$'ref\tfail\tblocked_by_ids: acme-zzzz is no item'* ]]
   [[ "$output" == *$'ref\tfail\tunit_id: nope is no unit'* ]]
   [[ "$output" == *$'field\twarn\tunknown field: colour'* ]]
   run wim validate --json
@@ -143,6 +143,17 @@ setup() {
   [[ "$output" == *$'link\tfail\tgone.md: no such file'* ]]
   [[ "$output" == *$'link\tfail\titems/acme-0000-x.md: no such file'* ]]
   [[ "$output" == *$'id\tfail\tid acme-q1q1'* ]]
+}
+
+@test "validate: Waiting on is words (a wait on no item); one naming an item blocked_by_ids lacks warns; Blocked by is no marker" {
+  item acme-w4it-waits "id: acme-w4it\ntitle: Waits\nkind: task\nstate: ready\nunit_id: alpha\nname: heron\nblocked_by_ids: [acme-k3q7]\n" \
+    "# Waits\n\n**Waiting on:** the person's go.\n\n- **Waiting on:** acme-k3q7 and acme-x9z2.\n\n**Blocked by:** acme-k3q7.\n"
+  run wim validate --json
+  [ "$(jf "$output" '[.[] | select(.rule == "waiting") | "\(.line) \(.status) \(.detail)"] | join("|")')" = \
+    "16 warn Waiting on acme-x9z2, an item, and blocked_by_ids does not hold it: an item it waits on is in blocked_by_ids" ]
+  run dsm validate --json
+  [ "$(jf "$output" '[.[] | select(.rule == "marker" and .file == "items/acme-w4it-waits.md") | "\(.line) \(.detail)"] | join("|")')" = \
+    "18 **Blocked by:** reads as a marker, and is not one of the three (Needs the person, Waiting on, Decided)" ]
 }
 
 @test "validate: warnings alone exit 0, 1 with --strict; a renamed id is a fail" {
@@ -201,14 +212,14 @@ setup() {
 }
 
 @test "list --json is valid JSON: every list key an array, several values each an item (anfs-ay5g)" {
-  item acme-m4ny-many "id: acme-m4ny\ntitle: Many\nkind: task\nstate: ready\nunit_id: alpha\nname: osprey\nafter_ids:\n  - acme-k3q7\n  - acme-x9z2\ntags: [ui, cli]\nrepo_names: [code]\npriority: 1\nclosed_at: \"2026-12-16T10:00:00+00:00\"\n" "# Many\n"
+  item acme-m4ny-many "id: acme-m4ny\ntitle: Many\nkind: task\nstate: ready\nunit_id: alpha\nname: osprey\nblocked_by_ids:\n  - acme-k3q7\n  - acme-x9z2\ntags: [ui, cli]\nrepo_names: [code]\npriority: 1\nclosed_at: \"2026-12-16T10:00:00+00:00\"\n" "# Many\n"
   run wim ls --json
   [ "$status" -eq 0 ]
   jq -e . <<< "$output" >/dev/null
-  [ "$(jf "$output" '.[] | select(.id == "acme-m4ny") | "\(.name) \(.after_ids | join("|")) \(.tags | join("|")) \(.repo_names | join("|"))"')" = "osprey acme-k3q7|acme-x9z2 ui|cli code" ]
+  [ "$(jf "$output" '.[] | select(.id == "acme-m4ny") | "\(.name) \(.blocked_by_ids | join("|")) \(.tags | join("|")) \(.repo_names | join("|"))"')" = "osprey acme-k3q7|acme-x9z2 ui|cli code" ]
   [ "$(jf "$output" '.[] | select(.id == "acme-m4ny") | "\(.priority | type) \(.priority) \(.closed_at)"')" = "number 1 2026-12-16T10:00:00+00:00" ]
-  [ "$(jf "$output" '[.[] | .after_ids, .tags, .repo_names, .blocks, .branches, .commits | type] | unique | join(" ")')" = array ]
-  # blocks: the reverse of after_ids
+  [ "$(jf "$output" '[.[] | .blocked_by_ids, .tags, .repo_names, .blocks, .branches, .commits | type] | unique | join(" ")')" = array ]
+  # blocks: the reverse of blocked_by_ids
   [ "$(jf "$output" '.[] | select(.id == "acme-k3q7") | .blocks | join(" ")')" = "acme-m4ny acme-x9z2" ]
   [ "$(jf "$output" '.[] | select(.id == "acme-x9z2") | .needs_line')" = "**Needs the person:** a key." ]
 }
@@ -287,12 +298,12 @@ setup() {
   [[ "$output" == acme-m4ny* && "${#lines[@]}" -eq 1 ]]
   run wim ls --state draft,ready,active --kind bug,task
   [ "${#lines[@]}" -eq 2 ]
-  # after_ids: is --after-item (--after is the page's cursor: anfs-2osq0)
-  run wim ls --after-item acme-k3q7
+  # blocked_by_ids is --blocked-by (--after is the page's cursor: anfs-2osq0)
+  run wim ls --blocked-by acme-k3q7
   [[ "$output" == acme-x9z2* && "${#lines[@]}" -eq 1 ]]
-  run wim ls --after-item 'acme-*,nope' --json
+  run wim ls --blocked-by 'acme-*,nope' --json
   [ "$(jq -r 'map(.id) | join(",")' <<< "$output")" = acme-x9z2 ]
-  run wim ls --after-item acme-x9z2
+  run wim ls --blocked-by acme-x9z2
   [ -z "$output" ]
   run wim ls --after acme-k3q7
   [ "$status" -eq 64 ] && [[ "$output" == *"--after: not a cursor of this list"* ]]
