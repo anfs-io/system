@@ -10,7 +10,9 @@
 #
 #   anfs_paths_load              read the register and machine.yml's roots, once a process
 #   anfs_base_dir <base>         anfs's directory in an XDG base (config data state cache), into
-#                                REPLY: ANFS_<BASE>_HOME, else $XDG_<BASE>_HOME/anfs
+#                                REPLY: ANFS_<BASE>_HOME, else $XDG_<BASE>_HOME/anfs; runtime:
+#                                ANFS_RUNTIME_HOME, else $XDG_RUNTIME_DIR/anfs, else the state
+#                                base's (macOS: no runtime directory)
 #   anfs_root <root>             a root's directory into REPLY, and ANFS_ROOT_LAYER: environment
 #                                (ANFS_<BASE>_<WORD>_HOME), machine (machine.yml's paths:) or
 #                                register; 1 for no such root
@@ -61,6 +63,11 @@ anfs_base_dir() {
     state)  REPLY="${ANFS_STATE_HOME:-}"  x="${XDG_STATE_HOME:-}";  [ -n "$x" ] || x="$HOME/.local/state" ;;
     cache)  REPLY="${ANFS_CACHE_HOME:-}"  x="${XDG_CACHE_HOME:-}";  [ -n "$x" ] || x="$HOME/.cache" ;;
     lib)    REPLY="${ANFS_LIB_HOME:-}"    x="$HOME/.local/lib" ;;
+    # what dies with the session (a resident server's socket): XDG_RUNTIME_DIR's (Linux), else,
+    # where there is none (macOS), the state base's: a socket there is kept, not swept as /tmp's
+    runtime)
+      REPLY="${ANFS_RUNTIME_HOME:-}" x="${XDG_RUNTIME_DIR:-}"
+      if [ -z "$REPLY" ] && [ -z "$x" ]; then anfs_base_dir state; return 0; fi ;;
     *) REPLY=""; return 1 ;;
   esac
   [ -n "$REPLY" ] || REPLY="$x/anfs"

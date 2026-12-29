@@ -8,7 +8,9 @@
 #           under it (its scratch, its test VMs)
 # base      the XDG base it lives in, under anfs's one directory there ($XDG_<BASE>_HOME/anfs:
 #           config, data, state, cache; ANFS_<BASE>_HOME), or lib, the libraries' (~/.local/lib/anfs,
-#           ANFS_LIB_HOME: a tool's library, anfs-3bcqh); several for a tool's files, one a base
+#           ANFS_LIB_HOME: a tool's library, anfs-3bcqh), or runtime, what dies with the session
+#           ($XDG_RUNTIME_DIR/anfs, ANFS_RUNTIME_HOME; with no XDG_RUNTIME_DIR, macOS's case, the
+#           state base's); several for a tool's files, one a base
 # template  the path under the base; <word> is a value the caller gives (anfs path show --job,
 #           --tool, a name). Several (|): the first whose values are all given is the one (a
 #           scratch directory is a job's when there is a job, else its own name's)
@@ -41,3 +43,4 @@ container     data                     organizations/<org>/containers/<name>    
 image         cache                    images/<org>/<name>/<arch>                            -- A built image, by its definition (<org>/<name>), rebuildable, used by every organisation's machines
 iso           cache                    isos/<name>                                           -- An install ISO, by its file name, kept once for every machine and stick writer: everything in it can be downloaded again (lib/anfs/iso.sh)
 updater       lib                      updater                                               -- The updater's own copy of its program (anfs/updater; ~/.local/bin/anfs-updater links to it), never a link into a source: its service's units name it, so anfs migrate and anfs path update never move it (migrate.sh's ANFS_MIGRATE_NEVER)
+socket        runtime                  sockets/<name>                                        -- A resident server's socket (<name> its file: dsmd.sock), mode 0600, made by the server: a package's meta.served_by names it, and anfs __rpctable resolves it here (anfs-klmu0)

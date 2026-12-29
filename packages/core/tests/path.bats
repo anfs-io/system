@@ -41,8 +41,22 @@ in_paths() { run "$BASH" -c 'set -euo pipefail; source "$1/paths.sh"; eval "$2"'
 @test "the register: every activity's base and template, a root a base and its first word" {
   in_paths 'anfs_paths_load; printf "%s\n" "${ANFS_PATH_ACTIVITIES[@]}"; anfs_roots | cut -f1 | paste -sd" " -'
   [ "$status" -eq 0 ]
-  [ "${lines[*]:0:12}" = "tool source organization space job scratch vm machine container image iso updater" ]
-  [ "${lines[12]}" = "config.tools data.tools state.tools cache.tools lib.tools data.sources data.organizations cache.organizations cache.scratch cache.images cache.isos lib.updater" ]
+  [ "${lines[*]:0:13}" = "tool source organization space job scratch vm machine container image iso updater socket" ]
+  [ "${lines[13]}" = "config.tools data.tools state.tools cache.tools lib.tools data.sources data.organizations cache.organizations cache.scratch cache.images cache.isos lib.updater runtime.sockets" ]
+}
+
+@test "the runtime base: a resident server's socket under XDG_RUNTIME_DIR, else the state base's (macOS)" {
+  in_paths 'anfs_path_reply socket "" name=dsmd.sock; echo "$REPLY $ANFS_PATH_ROOT"'
+  [ "$status" -eq 0 ]
+  [ "$output" = "$XDG_RUNTIME_DIR/anfs/sockets/dsmd.sock runtime.sockets" ]
+  # no runtime directory (macOS): the state base's
+  XDG_RUNTIME_DIR= in_paths 'anfs_path_reply socket runtime name=dsmd.sock; echo "$REPLY"'
+  [ "$output" = "$HOME/.local/state/anfs/sockets/dsmd.sock" ]
+  # the environment wins, as for every base; the root's own variable over it
+  ANFS_RUNTIME_HOME="$T/rt" in_paths 'anfs_path_reply socket "" name=dsmd.sock; echo "$REPLY"'
+  [ "$output" = "$T/rt/sockets/dsmd.sock" ]
+  ANFS_RUNTIME_SOCKETS_HOME="$T/s" in_paths 'anfs_path_reply socket "" name=dsmd.sock; echo "$REPLY"'
+  [ "$output" = "$T/s/dsmd.sock" ]
 }
 
 @test "paths.sh: the sources home, a space's and a job's directory, and a tool's four come from the register" {
@@ -139,7 +153,7 @@ in_paths() { run "$BASH" -c 'set -euo pipefail; source "$1/paths.sh"; eval "$2"'
   printf 'paths:\n  cache.scratch: %s/s\n' "$T" > "$MY"
   run --separate-stderr "$ANFS" path list </dev/null
   [ "$status" -eq 0 ]
-  [ "${#lines[@]}" -eq 18 ]
+  [ "${#lines[@]}" -eq 19 ]
   [ "${lines[0]}" = "$(printf 'tool\tconfig\tANFS_CONFIG_TOOLS_HOME\tregister\t~/.config/anfs/tools/<tool>')" ]
   [[ "$output" == *"$(printf 'vm\tdata\tANFS_DATA_ORGANIZATIONS_HOME\tregister\t~/.local/share/anfs/organizations/<org>/jobs/<job>/machines/<name>')"* ]]
   [[ "$output" == *"$(printf 'scratch\tcache\tANFS_CACHE_SCRATCH_HOME\tmachine\t%s/s/<name>' "$T")"* ]]
@@ -147,6 +161,9 @@ in_paths() { run "$BASH" -c 'set -euo pipefail; source "$1/paths.sh"; eval "$2"'
   _ANFS_TABLE= run "$ANFS" path ls --json </dev/null
   [ "$(jq -r '.[] | select(.root == "data.organizations" and .activity == "job") | [.dir, .env, .template] | join(" ")' <<< "$output")" = \
     "$D/organizations ANFS_DATA_ORGANIZATIONS_HOME organizations/<org>/jobs/<job>" ]
+  # the runtime base: a socket's root, XDG_RUNTIME_DIR's
+  [ "$(jq -r '.[] | select(.activity == "socket") | [.base, .dir, .env] | join(" ")' <<< "$output")" = \
+    "runtime $XDG_RUNTIME_DIR/anfs/sockets ANFS_RUNTIME_SOCKETS_HOME" ]
 }
 
 @test "anfs path show: the directory; -p makes it; --json its root and layer; usage errors are 64" {
@@ -183,7 +200,7 @@ in_paths() { run "$BASH" -c 'set -euo pipefail; source "$1/paths.sh"; eval "$2"'
   [[ "$stderr" == *"no job 'gone' in any organisation"* ]]
   run --separate-stderr "$ANFS" path show nope </dev/null
   [ "$status" -eq 64 ]
-  [[ "$stderr" == *"no activity 'nope' in the paths register (tool source organization space job scratch vm machine container image iso updater)"* ]]
+  [[ "$stderr" == *"no activity 'nope' in the paths register (tool source organization space job scratch vm machine container image iso updater socket)"* ]]
   run --separate-stderr "$ANFS" path show scratch x --job navy </dev/null
   [ "$status" -eq 64 ]
   [[ "$stderr" == *"no template of scratch takes"* ]]

@@ -2669,7 +2669,7 @@ the organisation that runs it (the one whose space declares it; the person's own
 its definition's address (`anfs/postgres`) recorded in it; a service several organisations use is
 run by one and named by address by the others. `tools/<tool>` is a tool's own files only: `anfs
 validate` fails a resource left there.
-| RUNTIME | sockets and temp files that die with the session | Linux: `$XDG_RUNTIME_DIR`; macOS: `/tmp` (socket paths are short) or `$TMPDIR`; always overridable for tests | pmm's sockets (`_PMM_SOCK_DIR`, default `$XDG_RUNTIME_DIR/pmm` on Linux, `/tmp/pmm-<uid>` on macOS), anfs's RPC sockets (systemd's `%t`), ppm's message file (`$TMPDIR`) |
+| RUNTIME | sockets and temp files that die with the session | Linux: `$XDG_RUNTIME_DIR`; macOS: `/tmp` (socket paths are short) or `$TMPDIR`; always overridable for tests; the register's `runtime` base: `$XDG_RUNTIME_DIR/anfs` (`ANFS_RUNTIME_HOME`), else the state base's (macOS) | pmm's sockets (`_PMM_SOCK_DIR`, default `$XDG_RUNTIME_DIR/pmm` on Linux, `/tmp/pmm-<uid>` on macOS), anfs's RPC sockets (systemd's `%t`), ppm's message file (`$TMPDIR`), a resident server's socket (the register's `socket`: `runtime.sockets/<name>`, dsmd's `dsmd.sock`) |
 
 - **The paths register says where every activity's files go** (anfs-61j5z; `distro/lib/anfs/paths`,
   read by `roots.sh`): a tool's (`tools/<tool>` in each base), a source's clone
@@ -2677,8 +2677,10 @@ validate` fails a resource left there.
   (`organizations/<org>/spaces/<path>`), a job's worktrees (`organizations/<org>/jobs/<job>`), its
   scratch (the cache's `organizations/<org>/jobs/<job>/scratch`; no job, `scratch/<name>`), its test
   VMs' pmm projects (`organizations/<org>/jobs/<job>/machines/<name>`), a machine
-  (`organizations/<org>/machines/<name>`), a container (`organizations/<org>/containers/<name>`) and
-  a built image (the cache's `images/<org>/<name>/<arch>`). A job's organisation is its space's,
+  (`organizations/<org>/machines/<name>`), a container (`organizations/<org>/containers/<name>`),
+  a built image (the cache's `images/<org>/<name>/<arch>`) and a resident server's socket (the
+  `runtime` base's `sockets/<name>`: `$XDG_RUNTIME_DIR/anfs/sockets/dsmd.sock` on Linux, the state
+  base's `sockets/dsmd.sock` where there is no runtime directory, macOS; anfs-klmu0). A job's organisation is its space's,
   found from its directory (`anfs_job_org`: a job's name and number are host-wide), so `--job`
   alone names it. Whatever ends a thing comes first in its path, so ending it removes one
   directory. `paths.sh` (`anfs_tool_paths`, `anfs_space_dir`, `anfs_space_path`) and `job.sh`
