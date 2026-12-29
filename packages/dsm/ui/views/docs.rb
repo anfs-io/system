@@ -246,7 +246,7 @@ module Views
           td(class: "#{CELL} text-xs") { doc.type.to_s }
           td(class: "#{CELL} text-xs text-muted-foreground tabular-nums") { doc.date.to_s }
           td(class: CELL) { status(doc.status) }
-          td(class: "#{CELL} truncate text-xs text-muted-foreground max-md:hidden") { doc.unit.to_s }
+          td(class: "#{CELL} truncate text-xs text-muted-foreground max-md:hidden") { doc.unit_id.to_s }
         end
       end
 
@@ -352,7 +352,7 @@ module Views
           p(class: "m-0 flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground") do
             span(class: "font-medium text-foreground") { @doc.type.to_s }
             status(@doc.status)
-            span(class: "tabular-nums") { @doc.date } if @doc.date
+            span(class: "tabular-nums") { @doc.created_at.to_s[0, 10] } if @doc.created_at
             code(class: "font-mono text-xs") { @doc.id }
           end
           h1(class: "m-0 mt-1 text-xl font-semibold leading-snug text-balance") { title }
@@ -380,17 +380,17 @@ module Views
 
       def relations
         dl(class: "items-facts m-0 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-2 text-sm") do
-          fact("Unit") { unit_link(@doc.unit) } if @doc.unit
+          fact("Unit") { unit_link(@doc.unit_id) } if @doc.unit_id
           fact("Attached to") { a(href: attached_href) { @doc.attached_to } } if @doc.attached_to
           fact("Updated") { plain @doc.updated.to_s } if @doc.updated
           fact("Decided by") { plain @doc.decision_makers.to_s } if @doc.decision_makers
           fact("Written by") { plain @doc.generated.to_s } if @doc.generated
           fact("Verified") { plain @doc.verified.to_s } if @doc.verified
           fact("Tags") { plain Array(@doc.tags).join(", ") } if Array(@doc.tags).any?
-          refs("Items", Array(@doc.items).map { item_href(it) }, Array(@doc.items))
-          sources("Decisions", @doc.decisions)
+          refs("Items", Array(@doc.item_ids).map { item_href(it) }, Array(@doc.item_ids))
+          sources("Decisions", @doc.decision_ids)
           sources("Justifies", @doc.justifies)
-          sources("Supersedes", @doc.supersedes)
+          sources("Supersedes", @doc.superseded_ids)
           sources("Superseded by", @doc.superseded_by)
           sources("Linked from", @doc.linked_from)
           sources("Links to", @doc.links_to)

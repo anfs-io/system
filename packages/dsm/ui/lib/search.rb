@@ -81,7 +81,7 @@ module DsmUi
     facet "store", "Store"
     facet "kind", "Kind"
     facet "state", "State"
-    facet "unit", "Unit"
+    facet "unit", "Unit", value: lambda(&:unit_id)
 
     def self.link_order = %i[query facets per]
 

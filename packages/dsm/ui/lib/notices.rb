@@ -40,14 +40,14 @@ module DsmUi
   class NoticeFilters < Anfs::Facets
     COLUMNS = [
       Anfs::Sort::Column.new(key: "title", label: "Notice", value: lambda(&:title)),
-      Anfs::Sort::Column.new(key: "poster", label: "Posted by", value: lambda(&:poster)),
+      Anfs::Sort::Column.new(key: "poster", label: "Posted by", value: lambda(&:poster_id)),
       Anfs::Sort::Column.new(key: "role", label: "My role", value: lambda(&:role)),
       Anfs::Sort::Column.new(key: "status", label: "Status", value: lambda(&:status)),
       Anfs::Sort::Column.new(key: "posted", label: "Posted", type: "time", value: lambda(&:posted_at))
     ].freeze
 
     facet "state", "State", fixed: Notices::STATES
-    facet "poster", "Posted by"
+    facet "poster", "Posted by", value: lambda(&:poster_id)
     facet "role", "My role", fixed: Notices::ROLES
     sorts COLUMNS, default: %w[posted desc]
 
@@ -57,6 +57,6 @@ module DsmUi
 
     private
 
-    def text(row) = "#{row.id} #{row.title} #{row.summary} #{row.poster}".downcase
+    def text(row) = "#{row.id} #{row.title} #{row.summary} #{row.poster_id}".downcase
   end
 end

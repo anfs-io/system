@@ -3,7 +3,7 @@
     "id": "org-ee78",
     "state": "superseded",
     "date": "2026-12-29",
-    "poster": "org/marketing",
+    "poster_id": "org/marketing",
     "role": "informed",
     "status": null,
     "title": "Brand guideline v1",
@@ -12,14 +12,14 @@
     "audience": [
       "all"
     ],
-    "responsible": [],
-    "consulted": [],
-    "informed": [
+    "responsible_ids": [],
+    "consulted_ids": [],
+    "informed_ids": [
       "org/tech"
     ],
-    "comment_by": null,
-    "expires": null,
-    "supersedes": null,
+    "comments_due_on": null,
+    "expires_on": null,
+    "superseded_id": null,
     "superseded_by": [
       "org-v921"
     ],
@@ -38,7 +38,7 @@
     "id": "org-v921",
     "state": "final",
     "date": "2027-01-05",
-    "poster": "org/marketing",
+    "poster_id": "org/marketing",
     "role": "responsible",
     "status": "acting",
     "title": "Brand guideline v2",
@@ -47,16 +47,16 @@
     "audience": [
       "all"
     ],
-    "responsible": [
+    "responsible_ids": [
       "org/tech"
     ],
-    "consulted": [
+    "consulted_ids": [
       "org/product"
     ],
-    "informed": [],
-    "comment_by": null,
-    "expires": null,
-    "supersedes": "org-ee78",
+    "informed_ids": [],
+    "comments_due_on": null,
+    "expires_on": null,
+    "superseded_id": "org-ee78",
     "superseded_by": [],
     "document": "m1m2m3m4m5:mkt-br4n",
     "visible": true,
@@ -73,7 +73,7 @@
     "id": "org-kwld",
     "state": "proposed",
     "date": "2027-01-05",
-    "poster": "org/marketing",
+    "poster_id": "org/marketing",
     "role": "consulted",
     "status": "pending",
     "title": "Colour palette",
@@ -82,14 +82,14 @@
     "audience": [
       "all"
     ],
-    "responsible": [],
-    "consulted": [
+    "responsible_ids": [],
+    "consulted_ids": [
       "org/tech"
     ],
-    "informed": [],
-    "comment_by": "2027-01-20",
-    "expires": null,
-    "supersedes": null,
+    "informed_ids": [],
+    "comments_due_on": "2027-01-20",
+    "expires_on": null,
+    "superseded_id": null,
     "superseded_by": [],
     "document": null,
     "visible": true,

@@ -82,7 +82,7 @@ module Views
             span(class: "ml-2") { state_badge(notice.state) } unless notice.state == "final"
             div(class: "line-clamp-2 text-xs text-muted-foreground") { notice.summary.to_s }
           end
-          td(class: "#{CELL} text-muted-foreground max-md:hidden") { notice.poster.to_s }
+          td(class: "#{CELL} text-muted-foreground max-md:hidden") { notice.poster_id.to_s }
           td(class: "#{CELL} text-muted-foreground max-lg:hidden") { DsmUi::Notices.role_label(notice.role) }
           td(class: CELL) { status_badge(notice.status) }
           td(class: "#{CELL} text-muted-foreground tabular-nums max-sm:hidden") { notice.date.to_s }
