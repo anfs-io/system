@@ -217,71 +217,8 @@ preflight_ssh_guard() {
   Safe ways forward:
     - join first without them, then enable them from a second path:
         tsm join            # with accept_routes/exit_node unset in the config
-    - or, with console access to this machine standing by:
+    - or, with console access to this host standing by:
         tsm join --yes
 EOF
   exit 1
-}
-
-# ---------------------------------------------------------------------------
-# The prerequisite gate
-# ---------------------------------------------------------------------------
-
-# The tailnet-side setup (tagOwners, the OAuth client, the ACL rule, the secret in the vault)
-# cannot be done from the machine being joined, and a join missing any of it fails with a
-# Tailscale-side error that does not say which piece is absent. So tsm asks once per host.
-#
-# The ack carries a fingerprint of the tailnet-identifying part of the config — the tags —
-# so re-pointing a host at a different tailnet asks again, while editing a hostname or
-# toggling ssh does not.
-ack_fingerprint() {
-  printf '%s' "$CFG_TAGS" | tr ',' '\n' | sort | tr '\n' ',' | cksum | awk '{print $1}'
-}
-
-ack_file() { printf '%s/prereqs-ack\n' "$_TSM_CACHE"; }
-
-ack_is_current() {
-  local f want have
-  f="$(ack_file)"
-  [[ -f "$f" ]] || return 1
-  want="$(ack_fingerprint)"
-  have="$(awk -F= '$1=="fingerprint"{print $2}' "$f" 2>/dev/null)"
-  [[ "$have" == "$want" ]]
-}
-
-ack_write() {
-  # --dry-run promises to touch nothing, and the ack is a real side effect.
-  [[ "$DRY_RUN" == "true" ]] && return 0
-  mkdir -p "$_TSM_CACHE"
-  {
-    printf '# tsm — prerequisite acknowledgement. Safe to delete; costs one prompt.\n'
-    printf 'acknowledged_at=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-    printf 'fingerprint=%s\n' "$(ack_fingerprint)"
-    printf 'tags=%s\n' "$CFG_TAGS"
-  } > "$(ack_file)"
-}
-
-# Returns 0 to proceed. Exits non-zero otherwise — never returns a "no".
-require_prereq_ack() {
-  ack_is_current && return 0
-
-  # --yes is the standing acknowledgement, and the only thing that makes the ANFS_TSM_AUTOJOIN
-  # install hook usable.
-  if [[ "$ASSUME_YES" == "true" ]]; then ack_write; return 0; fi
-
-  # No tty: an install hook runs in a subshell of ppm, and `ssh host 'ppm install ...'`
-  # has no tty at all. A read here would block forever on a prompt nobody can see.
-  if [[ ! -t 0 ]]; then
-    die "the tailnet prerequisites have not been acknowledged on this machine,\n     and there is no terminal to ask on.\n\n     Review them:   tsm help prereqs\n     Then join:     tsm join --yes"
-  fi
-
-  printf 'This machine has not confirmed the tailnet prerequisites.\n'
-  printf 'They are done once per tailnet, in the admin console — not on this machine.\n\n'
-  printf 'Have you completed the tailnet prerequisites? [y/N] '
-  local reply=""
-  read -r reply || reply=""
-  case "$reply" in
-    y|Y|yes|YES|Yes) ack_write; printf '\n' ;;
-    *) printf '\n'; cmd_prereqs; exit 1 ;;
-  esac
 }

@@ -1,65 +1,38 @@
-# tsm's prerequisites: the manual, tailnet-side setup (tsm help prereqs, a help topic), and the
-# parts that can be checked from here (tsm installation validate, the validate family's rows).
-#
-# Split in two deliberately. The checklist is things only you can do, in the admin
-# console, once per tailnet. The checks below are the mistakes that actually recur,
-# each of which otherwise surfaces as a Tailscale-side error that does not name the cause.
+# tsm's prerequisites: the credential a tailnet join takes, made by hand once per tailnet (tsm help
+# prereqs, a help topic), and what can be checked from here (tsm installation validate, the
+# validate family's rows). The tailnet's policy file (tag owners, SSH grants) is the tailnet's deployment's, not tsm's
+# (anfs-zob9x Q8).
 
 topic_prereqs() {
   local bold='' dim='' nc=''
   if [[ -t 1 ]]; then bold=$'\033[1m'; dim=$'\033[2m'; nc=$'\033[0m'; fi
 
   cat <<EOF
-${bold}Tailnet prerequisites${nc}
-Done once per tailnet, in the Tailscale admin console. None of it can be done from
-this machine, which is why tsm asks rather than checks.
+${bold}The credential a tailnet join takes${nc}
+Made once per tailnet, in the Tailscale admin console: nothing on this host can
+make it.
 
-${bold}1. Declare the tag in the tailnet policy file${nc}
-   Access controls -> Edit file. A tag that is not listed here is rejected at join
-   time, and an OAuth client can only ever mint a tagged node.
-
-     "tagOwners": {
-       "tag:server": ["autogroup:admin"]
-     }
-
-${bold}2. Create an OAuth client${nc}
+${bold}1. Create an OAuth client${nc}
    Settings -> OAuth clients -> Generate. Scope ${bold}auth_keys${nc} (write), and select
-   the same tag. Copy the secret — it is shown once.
+   the tags this host advertises. Copy the secret: it is shown once.
 
    ${dim}Why not a plain auth key: Tailscale caps auth keys at 90 days and offers no
    non-expiring option, so a key parked in a vault breaks onboarding four times a
    year. An OAuth client does not expire, and nodes it creates are tagged, which
    disables their key expiry too.${nc}
 
-${bold}3. Store the secret where your secrets tool reads it${nc}
+${bold}2. Store the secret where your secrets tool reads it${nc}
    Under the name TS_AUTHKEY, in a vault your tool can read. tsm asks the tool named by
    ANFS_TSM_SECRETS_CMD (tsm config get ANFS_TSM_SECRETS_CMD): \`get TS_AUTHKEY\`, or it runs itself
    under the tool's \`exec\` when a file of ANFS_TSM_SECRETS_FILES sits beside your config.
 
    ${dim}Without one, export TS_AUTHKEY by hand before joining.${nc}
 
-$(_prereq_ssh_acl_section "$bold" "$dim" "$nc")
+The tailnet's policy file is not tsm's: its tag owners (a tag it does not list is
+refused at the join) and its SSH grants are the tailnet's deployment's (the
+anfs/tailnet blueprint).
 
-What can be checked from this machine: tsm installation validate.
-EOF
-}
-
-_prereq_ssh_acl_section() {
-  local bold="$1" dim="$2" nc="$3"
-  [[ "$(cfg_bool ssh 2>/dev/null)" == "true" ]] || return 0
-  cat <<EOF
-${bold}4. Grant SSH access to the tag${nc}
-   Your config sets ${bold}ssh: true${nc}, which runs Tailscale's SSH server on this node.
-   Without a matching ACL rule that is a door nobody holds the key to:
-
-     {"action": "accept",
-      "src":    ["autogroup:member"],
-      "dst":    ["tag:server"],
-      "users":  ["root", "$(id -un)"]}
-
-   ${dim}Test it from another node before you rely on it — a wrong rule locks you out of
-   a remote host.${nc}
-
+What can be checked from this host: tsm installation validate.
 EOF
 }
 
@@ -99,7 +72,7 @@ cli_validate_installed() {
   if [[ "$kind" == "oauth" && -z "$tags" ]]; then
     anfs_finding "$cfg" tags fail "an OAuth secret can only create a tagged node, but tags is empty: add a tag, or use a plain auth key" file="$_TSM_CONFIG" field=tags
   elif [[ -n "$tags" ]]; then
-    anfs_finding "$cfg" tags ok "$tags: each must be in the policy file's tagOwners (tsm help prereqs)" file="$_TSM_CONFIG" field=tags
+    anfs_finding "$cfg" tags ok "$tags: each must be in the tailnet's policy file's tag owners (the anfs/tailnet deployment's)" file="$_TSM_CONFIG" field=tags
   else
     anfs_finding "$cfg" tags warn "none: this node is owned by you and its key expires in 180 days" file="$_TSM_CONFIG" field=tags
   fi

@@ -1,6 +1,6 @@
 version: 0.52.0
 author: rjayroach
-description: Tailscale, and tsm, which joins this machine to a tailnet from config
+description: "This host's Tailscale client: tsm joins and serves it from config"
 categories: [utils]
 
 # macOS: the cask is the GUI app. It has no `binary` stanza, so nothing lands on PATH —
@@ -25,9 +25,9 @@ links: [.local/lib/anfs/tools/tsm/, .local/lib/dvm.d/tsm/]
 # The oldest anfs tsm runs on: 0.45.0 has anfs_run_masked (lib/anfs/mask.sh), which keeps
 # the key out of tailscale's output (ts_relay). A reader asks `ppm list --meta anfs.min --json`;
 # tsm join says so on an older one
-# anfs-ui reads this machine's tailnet address through the toolkit API (anfs rpc, tsm.serve.list): rpc:
+# anfs-ui reads this host's tailnet address through the toolkit API (anfs rpc, tsm.serve.list): rpc:
 # true lets the API run tsm, its reads being its read verbs (lib/anfs/verbs). kinds: the state its
-# commands name (anfs-gptfs Q8: every noun a kind): this machine's node on the tailnet, and what
+# commands name (anfs-gptfs Q8: every noun a kind): this host's node on the tailnet, and what
 # it serves there; no resource of a source
 meta:
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)

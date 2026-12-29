@@ -42,15 +42,16 @@ STUB
   [ "$status" -eq 69 ] || [[ -x /usr/bin/tailscale || -x /usr/local/bin/tailscale || -x /Applications/Tailscale.app/Contents/MacOS/Tailscale ]]
 }
 
-@test "approve and remove: Tailscale's API, the key on curl's stdin only, never printed" {
+@test "remove: Tailscale's API, the key on curl's stdin only, never printed; approve is no verb (the deployment's)" {
   export TS_API_KEY=tskey-api-kTEST-SECRETVALUE
-  run "$AD" approve nAbC123CNTRL
+  run "$AD" remove nAbC123CNTRL
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   [[ "$output" != *SECRETVALUE* ]]
-  grep -q 'header = "Authorization: Bearer KEY" | .*-X POST .*--data {"authorized":true}.* https://api.example.com/api/v2/device/nAbC123CNTRL/authorized' "$T/curl.log"
-  run "$AD" remove nAbC123CNTRL
-  [ "$status" -eq 0 ]
-  grep -q -- '-X DELETE .*https://api.example.com/api/v2/device/nAbC123CNTRL$' "$T/curl.log"
+  grep -q 'header = "Authorization: Bearer KEY" | .*-X DELETE .*https://api.example.com/api/v2/device/nAbC123CNTRL$' "$T/curl.log"
+  # a node's approval is the tailnet's deployment's (anfs-zob9x Q6 a)
+  run "$AD" approve nAbC123CNTRL
+  [ "$status" -eq 64 ]
+  ! grep -q authorized "$T/curl.log"
   ! grep -q 'KEY IN ARGV\|SECRETVALUE' "$T/curl.log"
   # gone already: done
   echo 404 > "$T/code"
@@ -58,7 +59,7 @@ STUB
   [ "$status" -eq 0 ]
   # refused: 1, the status and the API's message, never the key
   echo 403 > "$T/code"
-  run "$AD" approve nAbC123CNTRL
+  run "$AD" remove nAbC123CNTRL
   [ "$status" -eq 1 ]
   [[ "$output" == *"HTTP 403 (nope)"* && "$output" != *SECRETVALUE* ]]
 }
@@ -67,20 +68,20 @@ STUB
   printf '#!/bin/sh\n[ "$1 $2" = "get TS_API_KEY" ] && [ "$PWD" = "%s" ] && echo tskey-api-kVAULT-SECRET\n' "$HOME/.config/tailscale" > "$T/bin/vault"
   chmod +x "$T/bin/vault"
   export ANFS_TSM_SECRETS_CMD=vault
-  run "$AD" approve nX1CNTRL
+  run "$AD" remove nX1CNTRL
   [ "$status" -eq 0 ] || { echo "$output"; false; }
-  grep -q 'device/nX1CNTRL/authorized' "$T/curl.log"
+  grep -q 'device/nX1CNTRL$' "$T/curl.log"
   rm "$T/bin/vault"
-  run "$AD" approve nX1CNTRL
+  run "$AD" remove nX1CNTRL
   [ "$status" -eq 69 ]
   [[ "$output" == *"no Tailscale API key"* ]]
-  TS_API_KEY=tskey-client-abc run "$AD" approve nX1CNTRL
+  TS_API_KEY=tskey-client-abc run "$AD" remove nX1CNTRL
   [ "$status" -eq 69 ]
-  TS_API_KEY=tskey-api-x run "$AD" approve 'n1;rm'
+  TS_API_KEY=tskey-api-x run "$AD" remove 'n1;rm'
   [ "$status" -eq 64 ]
   run "$AD" sideways
   [ "$status" -eq 64 ]
-  run "$AD" approve
+  run "$AD" remove
   [ "$status" -eq 64 ]
   # it never runs tailscale up, set or serve
   [ ! -f "$T/ts.log" ] || ! grep -qE '^(up|set|serve)' "$T/ts.log"

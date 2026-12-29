@@ -1,4 +1,4 @@
-# anfs/tsm — Tailscale client plus `tsm`, the tailnet join manager
+# anfs/tsm — this host's Tailscale client, and `tsm`, which joins and serves it from config
 #
 # Linux keeps the vendor installer: it adds Tailscale's own repo and signing key and sets
 # up the tailscaled systemd service, none of which ppm's brew/cask/system vocabulary can
@@ -48,36 +48,18 @@ install_linux() {
     || user_message "Could not enable tailscaled. Run: sudo systemctl enable --now tailscaled"
 }
 
-# Joining is opt-in per machine. The signal is ANFS_TSM_AUTOJOIN in ~/.config/anfs/tools/tsm/tsm.local.env
-# (yours, machine-local; tsm.env beside it documents it). A hook runs inside ppm, which has loaded
-# only anfs's and ppm's settings, so tsm's are loaded here (lib/anfs/paths.sh); the environment
-# still wins.
+# The install only installs (anfs-zob9x Q3): joining and serving change how this host is reached,
+# so they are commands a person runs at a terminal (or fleet's step on a node), never a side
+# effect of an install no plan shows. It says the two commands.
 post_install() {
-  local tsm
-  anfs_load_conf tsm
-  # tsm's link: ~/.local/bin's, else the package root's (core's anfs_tool_bin)
-  anfs_tool_bin tsm; tsm="$REPLY"
-
-  # What this machine declares it serves (README.md, "Declaring what this machine serves")
-  local serve="${_TSM_SERVE:-${ANFS_TSM_TAILSCALE_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/tailscale}/serve.yml}"
-  if [[ -f "$serve" ]]; then
-    "$tsm" serve apply || user_message "tsm serve apply failed; run it by hand to see why"
-  fi
-
+  local serve="${ANFS_TSM_TAILSCALE_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/tailscale}/serve.yml"
   if [[ ! -f "$_TSM_CONFIG" ]]; then
-    user_message "No tailnet config at $_TSM_CONFIG — this machine will not join.\nCopy the example to start:\n  cp ~/.config/tailscale/config.example.yml $_TSM_CONFIG\nThen: tsm help prereqs && tsm join"
-    return 0
+    user_message "Tailscale is installed. No tailnet config at $_TSM_CONFIG: this host has not joined.\nCopy the example to start:\n  cp ~/.config/tailscale/config.example.yml $_TSM_CONFIG\nThen: tsm help prereqs && tsm join"
+  else
+    user_message "Tailscale is installed. Join this host with:\n  tsm join"
   fi
-
-  if [[ -z "${ANFS_TSM_AUTOJOIN:-}" ]]; then
-    user_message "Config found at $_TSM_CONFIG. Join with:\n  tsm join\nTo join automatically on every install, add to ~/.config/anfs/tools/tsm/tsm.local.env:\n  ANFS_TSM_AUTOJOIN=true"
-    return 0
-  fi
-
-  # -y here, not interactivity: an install hook has no reliable tty, and ANFS_TSM_AUTOJOIN is
-  # itself the operator's standing acknowledgement. tsm join is idempotent, so a second
-  # install run reconciles rather than re-authenticating.
-  "$tsm" join --yes || ppm_fail "tsm join failed; run it by hand to see why"
+  [[ ! -f "$serve" ]] || user_message "Serve what $serve declares with:\n  tsm serve apply"
+  return 0
 }
 
 post_remove() {

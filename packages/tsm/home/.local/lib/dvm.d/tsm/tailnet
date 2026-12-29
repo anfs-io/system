@@ -4,8 +4,10 @@
 #
 #   tailnet facts            this device's node: {"node": <stable id>, "name": ..., "os": ...},
 #                            from `tailscale status --json` (read only)
-#   tailnet approve <node>   authorize the node (Tailscale's API: POST device/<node>/authorized)
 #   tailnet remove <node>    delete the node from the tailnet (DELETE device/<node>); gone is done
+#
+# A node's approval is not the adapter's: the tailnet's deployment authorizes it (the
+# anfs/tailnet blueprint, authorized_devices; anfs-zob9x Q6 a), reviewed in its plan.
 #
 # Exit 0 done, 64 usage, 69 unavailable (no tailscale CLI, no curl, no API credential), 1 the API
 # refused (its status and message said). It never runs tailscale up, set or serve.
@@ -34,10 +36,10 @@ ts_bin() {
 facts() {
   local ts json
   ts=$(ts_bin) || { say "no tailscale CLI here"; exit 69; }
-  json=$("$ts" status --json 2>/dev/null) || { say "tailscale status failed: is tailscaled running and this machine logged in?"; exit 69; }
+  json=$("$ts" status --json 2>/dev/null) || { say "tailscale status failed: is tailscaled running and this host logged in?"; exit 69; }
   command -v yq >/dev/null 2>&1 || { say "no yq"; exit 69; }
   yq -p json -o json -I0 '{"node": .Self.ID, "name": .Self.HostName, "os": .Self.OS} | select(.node != null and .node != "")' <<< "$json" | grep . \
-    || { say "tailscale status says no node for this machine (logged out?)"; exit 69; }
+    || { say "tailscale status says no node for this host (logged out?)"; exit 69; }
 }
 
 # The API key into KEY, or exit 69
@@ -79,17 +81,11 @@ refused() {
 
 case "${1:-}" in
   facts) facts ;;
-  approve)
-    [[ $# -eq 2 ]] || { say "usage: tailnet approve <node>"; exit 64; }
-    node_ok "$2"
-    call POST "device/$2/authorized" '{"authorized":true}'
-    [[ "$CODE" == 2?? ]] || refused approve "$2"
-    ;;
   remove)
     [[ $# -eq 2 ]] || { say "usage: tailnet remove <node>"; exit 64; }
     node_ok "$2"
     call DELETE "device/$2"
     [[ "$CODE" == 2?? || "$CODE" == 404 ]] || refused remove "$2"
     ;;
-  *) say "usage: tailnet facts | approve <node> | remove <node>"; exit 64 ;;
+  *) say "usage: tailnet facts | remove <node>"; exit 64 ;;
 esac

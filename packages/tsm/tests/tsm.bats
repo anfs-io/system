@@ -20,8 +20,9 @@ setup() {
   export HOME=$(cd "$TMP/home" && pwd -P)
   export XDG_CONFIG_HOME="$TMP/config"
   export XDG_CACHE_HOME="$TMP/cache"
+  export XDG_STATE_HOME="$TMP/state"
   unset ANFS_TSM_CONFIG_HOME ANFS_TSM_DATA_HOME ANFS_TSM_STATE_HOME ANFS_TSM_CACHE_HOME ANFS_TSM_TAILSCALE_DIR _TSM_CONFIG _TSM_CACHE
-  unset ANFS_TSM_AUTHKEY_MODE ANFS_TSM_AUTOJOIN _TSM_IN_SECRETS ANFS_TSM_SECRETS_CMD ANFS_TSM_SECRETS_FILES _TSM_SECRETS_DIR
+  unset ANFS_TSM_AUTHKEY_MODE _TSM_IN_SECRETS ANFS_TSM_SECRETS_CMD ANFS_TSM_SECRETS_FILES _TSM_SECRETS_DIR
   export ANFS_TSM_LIB_HOME="$PKG/home/.local/lib/anfs/tools/tsm"
   export ANFS_LOG=off   # no log file from tests (lib/anfs/log.sh)
   mkdir -p "$XDG_CONFIG_HOME/tailscale" "$TMP/bin"
@@ -63,8 +64,6 @@ accept_routes: ${3:-false}
 exit_node: "${4:-}"
 EOF
 }
-
-ack() { "$TSM" join --yes </dev/null >/dev/null 2>&1 || true; }
 
 # A path as the text shows it: ~ for $HOME (lib/anfs/detail.sh)
 disp() { case "$1" in "$HOME"/*) printf '~/%s' "${1#"$HOME"/}" ;; *) printf '%s' "$1" ;; esac; }
@@ -124,7 +123,6 @@ disp() { case "$1" in "$HOME"/*) printf '~/%s' "${1#"$HOME"/}" ;; *) printf '%s'
 # --- the credential --------------------------------------------------------
 
 @test "the key never appears in argv when the CLI accepts file:" {
-  ack
   rm -f "$TMP/argv.log"
   run "$TSM" join --yes
   [ "$status" -eq 0 ]
@@ -141,14 +139,12 @@ disp() { case "$1" in "$HOME"/*) printf '~/%s' "${1#"$HOME"/}" ;; *) printf '%s'
 
 @test "a plain auth key warns about the 90-day cap" {
   export TS_AUTHKEY="tskey-auth-SOMETHING"
-  ack
   run "$TSM" join --yes
   [[ "$output" == *"90 days"* ]]
 }
 
 @test "an unrecognised credential is rejected" {
   export TS_AUTHKEY="hunter2"
-  ack
   run "$TSM" join --yes
   [ "$status" -ne 0 ]
   [[ "$output" == *"not a Tailscale key"* ]]
@@ -192,7 +188,6 @@ EOF
 
 @test "access denied: stops with the operator fix, never retries with the key in argv" {
   stub_up
-  ack
   rm -f "$TMP/argv.log"
   STUB_UP=denied run "$TSM" join --yes
   [ "$status" -ne 0 ]
@@ -208,7 +203,6 @@ EOF
 
 @test "access denied with the key in argv: tailscale's hint is relayed with the key masked" {
   stub_up
-  ack
   STUB_UP=denied STUB_HELP=nofile run "$TSM" join --yes
   [ "$status" -ne 0 ]
   [[ "$output" == *"--auth-key=<TS_AUTHKEY>"* ]]
@@ -218,7 +212,6 @@ EOF
 
 @test "a CLI without file: gets the key in argv (decided once, from its help)" {
   stub_up
-  ack
   rm -f "$TMP/argv.log"
   STUB_HELP=nofile run "$TSM" join --yes
   [ "$status" -eq 0 ]
@@ -229,7 +222,6 @@ EOF
 
 @test "any other failure of the file: handoff is not retried in argv" {
   stub_up
-  ack
   rm -f "$TMP/argv.log"
   STUB_UP=fail run "$TSM" join --yes
   [ "$status" -ne 0 ]
@@ -241,7 +233,6 @@ EOF
 
 @test "the key is masked in what tailscale prints, stdout and stderr, in both handoffs" {
   stub_up
-  ack
   STUB_UP=echo run "$TSM" join --yes
   [ "$status" -eq 0 ]
   [[ "$output" == *"got <TS_AUTHKEY>"* && "$output" == *"err <TS_AUTHKEY>"* ]]
@@ -257,7 +248,6 @@ EOF
 @test "linux, not root, no operator: join, installation validate and show say so up front" {
   stub_up
   export _TSM_PLATFORM=linux
-  ack
   rm -f "$TMP/argv.log"
   run "$TSM" join --yes
   [ "$status" -ne 0 ]
@@ -278,7 +268,6 @@ EOF
 @test "linux, the daemon's operator: join goes ahead with no sudo, the key over the fd" {
   stub_up
   export _TSM_PLATFORM=linux STUB_OPERATOR="$(id -un)"
-  ack
   rm -f "$TMP/argv.log"
   run "$TSM" join --yes
   [ "$status" -eq 0 ]
@@ -289,61 +278,21 @@ EOF
   [ "$(yq -p json -r '.operator' <<< "$output")" = operator ]
 }
 
-# --- the prerequisite gate -------------------------------------------------
+# --- no prerequisite gate (anfs-zob9x Q8) -----------------------------------
 
-@test "the first join is blocked until the prerequisites are acknowledged" {
+@test "join asks nothing of the tailnet's setup: no prompt, no acknowledgement kept" {
   run "$TSM" join </dev/null
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"prerequisites"* ]]
-}
-
-@test "no tty means fail with guidance, never block on a prompt" {
-  # macOS has no timeout(1); coreutils installs it as gtimeout. Without either, the
-  # assertion still holds — tsm checks [[ -t 0 ]] before any read, so it cannot hang —
-  # the wrapper just turns a regression into a failure instead of a stuck suite.
-  local t=""
-  command -v timeout  >/dev/null && t=timeout
-  [ -n "$t" ] || { command -v gtimeout >/dev/null && t=gtimeout; }
-
-  if [ -n "$t" ]; then
-    run "$t" 10 "$TSM" join </dev/null
-    [ "$status" -ne 124 ]    # 124 means it blocked on read
-  else
-    run "$TSM" join </dev/null
-  fi
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"no terminal to ask on"* ]]
-}
-
-@test "--yes writes the ack and a second run does not ask" {
-  ack
-  [ -f "$XDG_CACHE_HOME/anfs/tools/tsm/prereqs-ack" ]
-  run "$TSM" join
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
   [[ "$output" != *"prerequisites"* ]]
-}
-
-@test "--dry-run writes no ack, because it promises to touch nothing" {
-  run "$TSM" join --yes --dry-run
-  [ ! -f "$XDG_CACHE_HOME/anfs/tools/tsm/prereqs-ack" ]
-}
-
-@test "changing tailnet re-asks, but an ordinary config edit does not" {
-  ack
-  write_config renamed tag:server      # same tags, new hostname
-  run "$TSM" join </dev/null
-  [ "$status" -eq 0 ]
-
-  write_config renamed tag:other       # different tailnet identity
-  run "$TSM" join </dev/null
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"prerequisites"* ]]
+  [ ! -e "$XDG_CACHE_HOME/anfs/tools/tsm/prereqs-ack" ]
+  grep -q '^up --auth-key=file:/dev/fd/3' "$TMP/argv.log"
+  run "$TSM" show --json
+  [ "$(jq 'has("prereq_ack")' <<< "$output")" = false ]
 }
 
 # --- not cutting off the branch you are sitting on -------------------------
 
 @test "accept_routes over ssh is refused by default" {
-  ack
   write_config testbox tag:server true
   SSH_CONNECTION="10.0.0.5 1 172.31.16.26 22" run "$TSM" join --dry-run
   [ "$status" -ne 0 ]
@@ -351,7 +300,6 @@ EOF
 }
 
 @test "exit_node over ssh is refused by default" {
-  ack
   write_config testbox tag:server false "100.9.9.9"
   SSH_CONNECTION="10.0.0.5 1 172.31.16.26 22" run "$TSM" join --dry-run
   [ "$status" -ne 0 ]
@@ -359,7 +307,6 @@ EOF
 }
 
 @test "--yes overrides the guard but says so" {
-  ack
   write_config testbox tag:server true
   SSH_CONNECTION="10.0.0.5 1 172.31.16.26 22" run "$TSM" join --yes --dry-run
   [ "$status" -eq 0 ]
@@ -367,7 +314,6 @@ EOF
 }
 
 @test "the guard is silent when not connected over ssh" {
-  ack
   write_config testbox tag:server true
   run env -u SSH_CONNECTION "$TSM" join --dry-run
   [ "$status" -eq 0 ]
@@ -376,7 +322,6 @@ EOF
 # --- idempotency -----------------------------------------------------------
 
 @test "an already-joined node reconciles instead of re-authenticating" {
-  ack
   stub_tailscale Running
   rm -f "$TMP/argv.log"
   run "$TSM" join --yes
@@ -412,18 +357,17 @@ EOF
   rm -f "$XDG_CONFIG_HOME/tailscale/config.yml"
   run "$TSM" help prereqs
   [ "$status" -eq 0 ]
-  [[ "$output" == *"tagOwners"* && "$output" == *"tsm installation validate"* ]]
+  [[ "$output" == *"OAuth client"* && "$output" == *"tsm installation validate"* ]]
   run "$TSM" installation validate
   [ "$status" -eq 1 ]
   [[ "$output" == *"config"*"fail"*"config.example.yml"* ]] || { echo "$output"; false; }
 }
 
-@test "help prereqs names the ssh ACL only when ssh is on" {
+@test "help prereqs: the tailnet's policy file is its deployment's, no tag owners or SSH grant to copy" {
   run "$TSM" help prereqs
-  [[ "$output" == *"Grant SSH access"* ]]
-  printf 'hostname: x\ntags: [tag:server]\nssh: false\n' > "$XDG_CONFIG_HOME/tailscale/config.yml"
-  run "$TSM" help prereqs
-  [[ "$output" != *"Grant SSH access"* ]]
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"policy file is not tsm's"*"anfs/tailnet"* ]] || { echo "$output"; false; }
+  [[ "$output" != *"tagOwners"* && "$output" != *"Grant SSH access"* ]]
 }
 
 @test "installation validate: the config, the credential, the tags and the operator, as rows" {
@@ -504,26 +448,22 @@ hook() {
     post_install' _ "$PKG/install.sh"
 }
 
-@test "the install hook joins only when tsm.local.env says ANFS_TSM_AUTOJOIN" {
+@test "the install hook neither joins nor serves: it says the two commands (anfs-zob9x Q3)" {
   mkdir -p "$HOME/.local/bin" "$XDG_CONFIG_HOME/anfs/tools/tsm"
   printf '#!/bin/sh\necho "tsm $*" >> "%s/tsm.log"\n' "$TMP" > "$HOME/.local/bin/tsm"
   chmod +x "$HOME/.local/bin/tsm"
-  run hook
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"add to ~/.config/anfs/tools/tsm/tsm.local.env"* ]]
-  [ ! -e "$TMP/tsm.log" ]
+  # an old machine-local opt-in is no longer read
   printf 'ANFS_TSM_AUTOJOIN=true\n' > "$XDG_CONFIG_HOME/anfs/tools/tsm/tsm.local.env"
-  run hook
-  [ "$status" -eq 0 ]
-  [ "$(cat "$TMP/tsm.log")" = "tsm join --yes" ]
-  # under a package root, the root's tsm (3b5848eb)
-  rm "$TMP/tsm.log"
-  export ANFS_PACKAGE_ROOT="$HOME/.local/share/anfs/extensions"
-  mkdir -p "$ANFS_PACKAGE_ROOT/.local"
-  mv "$HOME/.local/bin" "$ANFS_PACKAGE_ROOT/.local/bin"
+  printf '443:\n  /: http://127.0.0.1:9292\n' > "$XDG_CONFIG_HOME/tailscale/serve.yml"
   run hook
   [ "$status" -eq 0 ] || { echo "$output"; false; }
-  [ "$(cat "$TMP/tsm.log")" = "tsm join --yes" ]
+  [[ "$output" == *"tsm join"* && "$output" == *"tsm serve apply"* ]]
+  [ ! -e "$TMP/tsm.log" ]
+  rm "$XDG_CONFIG_HOME/tailscale/config.yml" "$XDG_CONFIG_HOME/tailscale/serve.yml"
+  run hook
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"cp ~/.config/tailscale/config.example.yml"* && "$output" != *"serve apply"* ]]
+  [ ! -e "$TMP/tsm.log" ]
 }
 
 @test "tsm config: list, set and get on a temp home (core's lib/anfs/config.sh)" {
@@ -540,7 +480,7 @@ hook() {
   [ "$output" = "argv" ]
 }
 
-# --- serve list: what this machine serves on the tailnet ---------------------
+# --- serve list: what this host serves on the tailnet ---------------------
 
 # A tailscale whose `serve status --json` and `status --json` are the named files
 stub_serve() {
@@ -600,7 +540,7 @@ JSON
   [ "$output" = "[]" ]
 }
 
-# --- serve apply: what this machine declares it serves ------------------------
+# --- serve apply: what this host declares it serves ------------------------
 
 # A tailscale that answers status, `serve status --json` from serve.json, and records `serve --bg`
 # (failing it when STUB_SERVE_FAIL is set)
@@ -611,6 +551,7 @@ echo "\$*" >> "$TMP/argv.log"
 case "\$1 \$2" in
   "serve status") cat "$TMP/serve.json" ;;
   "serve --bg") [ -z "\${STUB_SERVE_FAIL:-}" ] || { echo "serve: refused" >&2; exit 1; } ;;
+  "serve --https="*) [ -z "\${STUB_SERVE_FAIL:-}" ] || { echo "serve: refused" >&2; exit 1; } ;;
   "status "*|"status") echo "100.1.2.3 box" ;;
   *) exit 1 ;;
 esac
@@ -652,7 +593,7 @@ YAML
   [[ "$output" == *"(was http://127.0.0.1:9292)"* ]]
 }
 
-@test "serve apply: a target off this machine, a bad port or path refuses the whole file" {
+@test "serve apply: a target off this host, a bad port or path refuses the whole file" {
   stub_apply
   printf '443:\n  /a: http://10.0.0.5:80\n  b: http://127.0.0.1:1\n  /c: http://127.0.0.1:2\nhttps:\n  /: http://127.0.0.1:3\n' \
     > "$XDG_CONFIG_HOME/tailscale/serve.yml"
@@ -673,6 +614,83 @@ YAML
   STUB_SERVE_FAIL=1 run "$TSM" serve apply </dev/null
   [ "$status" -ne 0 ]
   [[ "$output" == *":443/grafana"*"failed"* ]]
+}
+
+# What serve status says once tsm set /grafana (443's / and 8443's as stub_apply's)
+served_grafana() {
+  cat > "$TMP/serve.json" <<'JSON'
+{"Web":{"box.tail.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:9292"},"/grafana":{"Proxy":"http://127.0.0.1:8080/grafana"}}},
+        "box.tail.ts.net:8443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:19292"}}}}}
+JSON
+}
+
+@test "serve apply: what tsm set and the file drops is removed, -n first; what it never set stays kept (anfs-zob9x Q4 a)" {
+  stub_apply
+  run "$TSM" serve apply </dev/null
+  [ "$status" -eq 0 ]
+  # the record holds what it set, and only that
+  grep -qx $'443\t/grafana\thttp://127.0.0.1:8080/grafana' "$XDG_STATE_HOME/anfs/tools/tsm/serves.tsv"
+  ! grep -q $'^443\t/\t' "$XDG_STATE_HOME/anfs/tools/tsm/serves.tsv"
+  served_grafana
+  printf '443:\n  /: http://127.0.0.1:9292\n' > "$XDG_CONFIG_HOME/tailscale/serve.yml"
+  : > "$TMP/argv.log"
+  run "$TSM" serve apply -n </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" == *":443/grafana"*"would run: tailscale serve --https=443 --set-path=/grafana off"* ]] || { echo "$output"; false; }
+  ! grep -q -- 'off$' "$TMP/argv.log"
+  grep -q /grafana "$XDG_STATE_HOME/anfs/tools/tsm/serves.tsv"
+  run "$TSM" serve apply </dev/null
+  [ "$status" -eq 0 ]
+  grep -qx 'serve --https=443 --set-path=/grafana off' "$TMP/argv.log"
+  [[ "$output" == *":443/grafana"*"removed"*"no longer declares it"* ]]
+  [[ "$output" == *":443/ "*"ok"* && "$output" == *":8443/"*"kept"*"not set by tsm"* ]]
+  [[ "$output" == *"1 removed"* ]]
+  ! grep -q /grafana "$XDG_STATE_HOME/anfs/tools/tsm/serves.tsv"
+  [ "$(grep -c 'off$' "$TMP/argv.log")" = 1 ]
+  ! grep -q -- '--https=8443' "$TMP/argv.log"
+}
+
+@test "serve apply: a serve tsm set and someone changed since is kept; an empty file removes what tsm set; no file changes nothing" {
+  stub_apply
+  run "$TSM" serve apply </dev/null
+  [ "$status" -eq 0 ]
+  # changed by hand: not tsm's any more
+  sed 's|"/":{"Proxy":"http://127.0.0.1:9292"}|"/":{"Proxy":"http://127.0.0.1:9292"},"/grafana":{"Proxy":"http://127.0.0.1:3000"}|' \
+    "$TMP/serve.json" > "$TMP/serve.json.new" && mv "$TMP/serve.json.new" "$TMP/serve.json"
+  printf '443:\n  /: http://127.0.0.1:9292\n' > "$XDG_CONFIG_HOME/tailscale/serve.yml"
+  : > "$TMP/argv.log"
+  run "$TSM" serve apply </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" == *":443/grafana"*"kept"*"not set by tsm"* ]] || { echo "$output"; false; }
+  ! grep -q 'off$' "$TMP/argv.log"
+  ! grep -q /grafana "$XDG_STATE_HOME/anfs/tools/tsm/serves.tsv"
+  # set again by tsm, then an empty file: removed; no file at all: nothing done
+  printf '443:\n  /: http://127.0.0.1:9292\n  /grafana: http://127.0.0.1:8080/grafana\n' > "$XDG_CONFIG_HOME/tailscale/serve.yml"
+  stub_apply
+  run "$TSM" serve apply </dev/null
+  served_grafana
+  rm "$XDG_CONFIG_HOME/tailscale/serve.yml"
+  : > "$TMP/argv.log"
+  run "$TSM" serve apply </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"nothing declared"* ]]
+  [ ! -s "$TMP/argv.log" ]
+  : > "$XDG_CONFIG_HOME/tailscale/serve.yml"
+  run "$TSM" serve apply </dev/null
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  grep -qx 'serve --https=443 --set-path=/grafana off' "$TMP/argv.log"
+  [[ "$output" == *":443/ "*"kept"* ]]
+}
+
+@test "serve apply: a removal that fails fails the run and stays in the record" {
+  stub_apply
+  run "$TSM" serve apply </dev/null
+  served_grafana
+  printf '443:\n  /: http://127.0.0.1:9292\n' > "$XDG_CONFIG_HOME/tailscale/serve.yml"
+  STUB_SERVE_FAIL=1 run "$TSM" serve apply </dev/null
+  [ "$status" -ne 0 ]
+  [[ "$output" == *":443/grafana"*"failed"*"off"* ]]
+  grep -q /grafana "$XDG_STATE_HOME/anfs/tools/tsm/serves.tsv"
 }
 
 @test "serve apply: a declared port on funnel is warned about, never turned on" {
@@ -698,6 +716,7 @@ echo "\$*" >> "$TMP/argv.log"
 case "\$1 \$2" in
   "serve status") cat "$TMP/serve.json" ;;
   "serve --bg") [ -z "\${STUB_SERVE_FAIL:-}" ] || { echo "serve: refused" >&2; exit 1; } ;;
+  "serve --https="*) [ -z "\${STUB_SERVE_FAIL:-}" ] || { echo "serve: refused" >&2; exit 1; } ;;
   "status "*|"status") echo "100.1.2.3 box" ;;
   "version ") echo "\${STUB_VERSION:-1.106.5}"; echo "  tailscale commit: abc" ;;
   *) exit 1 ;;
@@ -784,13 +803,13 @@ EOF2
   stub_unix
   STUB_VERSION=1.104.2 run "$TSM" serve apply </dev/null
   [ "$status" -ne 0 ]
-  [[ "$output" == *"needs tailscale >= 1.104.4 (TS-2026-005, TS-2026-016); this machine has 1.104.2"* ]]
+  [[ "$output" == *"needs tailscale >= 1.104.4 (TS-2026-005, TS-2026-016); this host has 1.104.2"* ]]
   ! grep -q 'serve --bg' "$TMP/argv.log"
   STUB_VERSION=1.110.0 run "$TSM" serve apply -n </dev/null
   [ "$status" -eq 0 ]
   STUB_VERSION=garbage run "$TSM" serve apply </dev/null
   [ "$status" -ne 0 ]
-  [[ "$output" == *"this machine has no version tsm can read"* ]]
+  [[ "$output" == *"this host has no version tsm can read"* ]]
 }
 
 @test "serve apply, macOS: a unix: target is refused with the reason, nothing run" {

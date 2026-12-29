@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# tsm — tailscale manager: join a host to a tailnet from a declarative config.
+# tsm — this host's Tailscale client: joins this host to a tailnet from a declarative config,
+# sets its preferences, and serves what serve.yml declares. The tailnet's own control (its policy
+# file, DNS, devices' tags and approval) is the tailnet's deployment's (the anfs/tailnet blueprint), never tsm's.
 #
-# The config (~/.config/tailscale/config.yml) says what this machine should be on the
+# The config (~/.config/tailscale/config.yml) says what this host should be on the
 # tailnet; tsm translates it to tailscale flags. `tailscale up` does not persist flags
 # between runs, so the file is the single source of truth and tsm always passes the full
 # set — otherwise an omitted flag silently reverts to a default.
@@ -59,7 +61,7 @@ anfs_tool_paths tsm
 ANFS_TSM_TAILSCALE_DIR="${ANFS_TSM_TAILSCALE_DIR:-$XDG_CONFIG_HOME/tailscale}"
 _TSM_CONFIG="${_TSM_CONFIG:-$ANFS_TSM_TAILSCALE_DIR/config.yml}"
 _TSM_CACHE="${_TSM_CACHE:-$ANFS_TSM_CACHE_HOME}"
-# What this machine serves on the tailnet (tsm serve apply): this machine's own, never the user repo's
+# What this host serves on the tailnet (tsm serve apply): this host's own, never the user repo's
 _TSM_SERVE="${_TSM_SERVE:-$ANFS_TSM_TAILSCALE_DIR/serve.yml}"
 
 # What the libraries read; cli_before_command fills them from the command's options
@@ -68,14 +70,14 @@ ASSUME_YES=false
 
 CLI_TOOL=tsm
 CLI_NOUN=node
-CLI_DESCRIPTION="tailscale: this machine joined to a tailnet, from config"
+CLI_DESCRIPTION="tailscale: this host's client, joined to a tailnet and served, from config"
 CLI_COMMON="join status apply render show"
 
-# join, apply and serve apply need a person at a terminal (--grant terminal): they change this machine's
+# join, apply and serve apply need a person at a terminal (--grant terminal): they change this host's
 # tailnet, the very way the toolkit API's callers reach it, so the API never runs them (77)
-cli_cmd "node join" "Join this machine to the tailnet using ~/.config/tailscale/config.yml" --grant terminal \
+cli_cmd "node join" "Join this host to the tailnet using ~/.config/tailscale/config.yml" --grant terminal \
   --opt "-n --dry-run: Print what would run; touch nothing" \
-  --opt "-y --yes: Do not ask, the prerequisite acknowledgement included" --changes --host
+  --opt "-y --yes: Do not ask" --changes --host
 cli_cmd "node apply" "Reconcile an already-joined node with the config (no re-auth)" --grant terminal \
   --opt "-n --dry-run: Print what would run; touch nothing" \
   --opt "-y --yes: Do not ask" --changes --host
@@ -86,13 +88,18 @@ cli_cmd "node render" "Render the flags the config produces, secret masked
 Printed only: render writes no file, so -n prints the same." \
   --opt "-n --dry-run: The same: render writes nothing" --changes \
   --detail "hostname:Name config join apply ownership tags[]:- join_flags[]:- apply_flags[]:-"
-cli_group serve "What this machine serves on the tailnet (tailscale serve)"
-cli_cmd "serve list" "Each URL this machine serves on the tailnet and the target it reaches" \
+cli_group serve "What this host serves on the tailnet (tailscale serve)"
+cli_cmd "serve list" "Each URL this host serves on the tailnet and the target it reaches" \
   --table "URL:url TARGET:target FUNNEL:funnel? :port# :host :path :kind :online?"
-cli_cmd "serve apply" "Serve what ~/.config/tailscale/serve.yml declares (tailnet only; adds and changes, never removes)" --grant terminal \
+cli_cmd "serve apply" "Serve what ~/.config/tailscale/serve.yml declares (tailnet only)
+
+Sets what is declared and not served, or served another way; removes a
+serve tsm set that the file no longer declares (its record, in tsm's
+state); keeps any other serve as it is. An empty file removes every serve
+tsm set; no file changes nothing." --grant terminal \
   --opt "-n --dry-run: Print what would run; touch nothing" --changes --host
 cli_cmd "node show" "This node: paths, binary, daemon state, credential and key-handoff mode" \
-  --detail "config cache tailscale version daemon operator key_handoff key_handoff_forced?:- secrets secrets_config:- prereq_ack:Prereq_ack"
+  --detail "config cache tailscale version daemon operator key_handoff key_handoff_forced?:- secrets secrets_config:-"
 ! declare -F anfs_config_declare >/dev/null || anfs_config_declare
 cli_standard
 
@@ -101,15 +108,17 @@ cli_help_epilogue() {
   echo "--json is tsm's own; tailscale's is after a --: tsm status -- --json."
 }
 
-cli_topic join "The first join, its prerequisites, and the config's keys"
-cli_topic prereqs "The manual tailnet setup, once per tailnet (tsm installation validate checks this machine)"
+cli_topic join "The first join and the config's keys"
+cli_topic prereqs "The credential a tailnet join takes, made once per tailnet"
 cli_topic environment "Where tsm finds tailscale, its config and its cache"
 
 topic_join() {
   cat <<'TOPIC'
-The first `tsm join` on a host asks you to confirm the tailnet prerequisites
-(see `tsm help prereqs`) and caches the answer in ~/.cache/anfs/tools/tsm/. Re-pointing the
-host at a different tailnet asks again.
+`tsm join` logs this host in to the tailnet with the credential (see
+`tsm help prereqs`) and every preference the config sets; joined already, it
+applies them instead. The tags it advertises must be in the tailnet's policy
+file, which the tailnet's deployment applies (the anfs/tailnet
+blueprint), not tsm.
 
 Config keys: hostname, tags, ssh, accept_dns, accept_routes, advertise_routes,
 advertise_exit_node, exit_node, operator. See config.example.yml for what each
@@ -122,8 +131,8 @@ topic_environment() {
   TAILSCALE_BIN  Path to the tailscale CLI
 
 The settings (ANFS_TSM_TAILSCALE_DIR, tailscale's config directory, its
-config.yml and serve.yml; ANFS_TSM_AUTHKEY_MODE, ANFS_TSM_AUTOJOIN,
-ANFS_TSM_SECRETS_CMD, ANFS_TSM_SECRETS_FILES) are
+config.yml and serve.yml; ANFS_TSM_AUTHKEY_MODE, ANFS_TSM_SECRETS_CMD,
+ANFS_TSM_SECRETS_FILES) are
 ~/.config/anfs/tools/tsm/tsm.env's: tsm config ls shows them.
 TOPIC
 }
@@ -192,7 +201,7 @@ load_libs() {
 # ---------------------------------------------------------------------------
 
 # True when a secrets tool is set and installed, and one of ANFS_TSM_SECRETS_FILES (file names, in the
-# config's directory or the current one) says it holds this machine's secrets; the directory into
+# config's directory or the current one) says it holds this host's secrets; the directory into
 # _TSM_SECRETS_DIR. The tool takes `get NAME` and `exec -- COMMAND...` (tsm.env).
 uses_secrets() {
   local d n
@@ -288,21 +297,14 @@ cmd_show() {
   else
     anfs_field --text "none set" secrets "" "ANFS_TSM_SECRETS_CMD names one; or export TS_AUTHKEY by hand"
   fi
-  if [[ -f "$_TSM_CONFIG" ]] && load_config 2>/dev/null; then
-    if ack_is_current; then
-      anfs_field prereq_ack "$(awk -F= '$1=="acknowledged_at"{print $2}' "$(ack_file)" 2>/dev/null)"
-    else
-      anfs_field --text none prereq_ack "" "for this config: tsm join will ask"
-    fi
-  fi
   anfs_detail
 }
 
-# What `tailscale serve` (and funnel) serve from this machine, one row per URL, from
+# What `tailscale serve` (and funnel) serve from this host, one row per URL, from
 # `tailscale serve status --json`; a raw TCP forward's name from `tailscale status --json`.
 # A read for a program too (anfs-ui finds its own tailnet address here, through anfs rpc: its
 # cli_cmd --grant read, package.yml's meta: {rpc: true}), so it never fails: no tailscale, a daemon that does not answer, or
-# nothing served is an empty list. port is the target's local port, when it is on this machine.
+# nothing served is an empty list. port is the target's local port, when it is on this host.
 cmd_serve_list() {
   local serve="" status="" online=false dns=""
   if [[ -n "${TAILSCALE_BIN:-}" ]]; then
@@ -362,22 +364,24 @@ _serve_rows() {
 }
 
 # Serve what $_TSM_SERVE declares: an HTTPS port, a path on it, the local target (README.md,
-# "Declaring what this machine serves"). A declared entry missing or different from what is served is
-# set with `tailscale serve --bg`; one that matches is left alone; a served entry the file does not
-# declare is reported and left as is (another tool's, or a person's). Tailnet only: tsm never
-# runs funnel, and warns about a declared port that is on it. A target is on this machine (127.0.0.1,
+# "Declaring what this host serves"). A declared entry missing or different from what is served is
+# set with `tailscale serve --bg`; one that matches is left alone. A served entry the file does not
+# declare is removed when tsm set it (its record, _serve_record: anfs-zob9x Q4 a) and is still
+# served with the target tsm set; any other is reported and left as is (another tool's, or a
+# person's). Tailnet only: tsm never
+# runs funnel, and warns about a declared port that is on it. A target is on this host (127.0.0.1,
 # localhost or [::1]), or a unix: socket here (Linux, as root: _serve_unix_ok, ts_serve_admin):
 # serve's identity headers are worth something only to a target nothing else reaches.
 cmd_serve_apply() {
-  local file="$_TSM_SERVE" live="" port path target cur n_ok=0 n_set=0 bad=0 hp unix=false
-  local -a decl=()
+  local file="$_TSM_SERVE" live="" port path target cur n_ok=0 n_set=0 n_rm=0 bad=0 hp unix=false
+  local -a decl=() rec=() keep=()
   if [[ ! -f "$file" ]]; then
     anfs_info "nothing declared: no $(anfs_display "$file")"
     return 0
   fi
   local rows
   # shellcheck disable=SC2016 # yq's variables
-  rows=$(yq -r 'to_entries | .[] | (.key | tostring) as $p | (.value // {}) | to_entries | .[] |
+  rows=$(yq -r '(. // {}) | to_entries | .[] | (.key | tostring) as $p | (.value // {}) | to_entries | .[] |
     [$p, (.key | tostring), (.value | tostring)] | @tsv' "$file" 2>/dev/null) ||
     die "%s is not a map of HTTPS port -> path -> target" "$file"
   while IFS=$'\t' read -r port path target; do
@@ -409,6 +413,11 @@ cmd_serve_apply() {
     run=(ts_serve_admin)
     [[ "$(ts_serve_admin_how)" != sudo ]] || how=(sudo)
   fi
+  # What tsm set before (port<TAB>path<TAB>target), the only serves it may remove
+  local record="$ANFS_TSM_STATE_HOME/serves.tsv" line
+  if [[ -f "$record" ]]; then
+    while IFS= read -r line; do [[ -z "$line" || "$line" == \#* ]] || rec+=("$line"); done < "$record"
+  fi
   local entry
   for entry in "${decl[@]}"; do
     IFS=$'\t' read -r port path target <<< "$entry"
@@ -424,6 +433,8 @@ cmd_serve_apply() {
     if [[ "$cur" == "$target" ]]; then
       anfs_item ":$port$path" ok "$target"
       n_ok=$((n_ok + 1))
+      # still tsm's when it set it
+      ! _serve_in "$entry" "${rec[@]}" || keep+=("$entry")
       continue
     fi
     if [[ "$DRY_RUN" == true ]]; then
@@ -433,22 +444,66 @@ cmd_serve_apply() {
     if anfs_run "serve :$port$path" "${run[@]}" serve --bg --https="$port" --set-path="$path" "$target"; then
       anfs_item ":$port$path" set "$target${cur:+ (was $cur)}${how[*]:+ (with ${how[*]})}"
       n_set=$((n_set + 1))
+      keep+=("$entry")
     else
       anfs_item ":$port$path" failed "${how[*]:+${how[*]} }tailscale serve --bg --https=$port --set-path=$path $target"
+      # what tsm set before is still served, and still tsm's
+      ! _serve_in "$port"$'\t'"$path"$'\t'"$cur" "${rec[@]}" || keep+=("$port"$'\t'"$path"$'\t'"$cur")
       bad=1
     fi
   done
-  # Served, not declared: someone else's; reported, never removed
+  # Served, not declared: removed when tsm set it and it is as tsm set it; else someone else's,
+  # reported and left as is
   # shellcheck disable=SC2016
   while IFS=$'\t' read -r hp path target; do
     [[ -n "$hp" ]] || continue
     port="${hp##*:}"
     _serve_declared "$port" "$path" "${decl[@]}" && continue
-    anfs_item ":$port$path" kept "$target: served, not in $(anfs_display "$file"); left as is"
+    entry="$port"$'\t'"$path"$'\t'"$target"
+    if ! _serve_in "$entry" "${rec[@]}"; then
+      anfs_item ":$port$path" kept "$target: served, not in $(anfs_display "$file") and not set by tsm; left as is"
+      continue
+    fi
+    if [[ "$DRY_RUN" == true ]]; then
+      anfs_item ":$port$path" pending "would run: ${how[*]:+${how[*]} }tailscale serve --https=$port --set-path=$path off"
+      continue
+    fi
+    if anfs_run "serve :$port$path off" "${run[@]}" serve --https="$port" --set-path="$path" off; then
+      anfs_item ":$port$path" removed "$target: tsm set it, $(anfs_display "$file") no longer declares it${how[*]:+ (with ${how[*]})}"
+      n_rm=$((n_rm + 1))
+    else
+      anfs_item ":$port$path" failed "${how[*]:+${how[*]} }tailscale serve --https=$port --set-path=$path off"
+      keep+=("$entry")
+      bad=1
+    fi
   done < <(yq -p json -r '(.Web // {}) | to_entries | .[] | .key as $hp | (.value.Handlers // {}) |
     to_entries | .[] | [$hp, .key, (.value.Proxy // .value.Path // .value.Text // "")] | @tsv' <<< "$live" 2>/dev/null || true)
-  [[ "$DRY_RUN" == true ]] || anfs_summary "Served $((n_ok + n_set)) declared ($n_set set)"
+  [[ "$DRY_RUN" == true ]] && return "$bad"
+  _serve_record "$record" "${keep[@]}"
+  anfs_summary "Served $((n_ok + n_set)) declared ($n_set set, $n_rm removed)"
   return "$bad"
+}
+
+# True when entry $1 (port<TAB>path<TAB>target) is one of those that follow
+_serve_in() {
+  local want="$1" e
+  shift
+  for e in "$@"; do [[ "$e" != "$want" ]] || return 0; done
+  return 1
+}
+
+# Write the record of what tsm serves that it set ($1; the entries that follow), whole: a serve
+# tsm set and still serves as it set it. tsm's state: deleting it makes every serve kept again.
+_serve_record() {
+  local record="$1" tmp
+  shift
+  mkdir -p "${record%/*}"
+  tmp="$(mktemp "$record.XXXXXX")"
+  {
+    printf '# tsm serve apply: what it set and serves (port, path, target), the only serves it removes\n'
+    (( $# == 0 )) || printf '%s\n' "$@"
+  } > "$tmp"
+  mv -f "$tmp" "$record"
 }
 
 # The oldest tailscale tsm serves a unix: target with. unix: is in serve from 1.94.1, but
@@ -468,7 +523,7 @@ _serve_unix_ok() {
   fi
   ver="$(_ts_version)"
   if ! _version_ge "$ver" "$TSM_UNIX_SERVE_MIN"; then
-    warn "%s: %s: target %s needs tailscale >= %s (TS-2026-005, TS-2026-016); this machine has %s" \
+    warn "%s: %s: target %s needs tailscale >= %s (TS-2026-005, TS-2026-016); this host has %s" \
       "$file" "$at" "$target" "$TSM_UNIX_SERVE_MIN" "${ver:-no version tsm can read}"
     return 1
   fi
@@ -555,7 +610,6 @@ cmd_join() {
   fi
 
   preflight_ssh_guard
-  require_prereq_ack
 
   local key kind
   key="$(resolve_authkey)"
@@ -563,7 +617,7 @@ cmd_join() {
 
   [[ "$kind" != "unknown" ]] || die "TS_AUTHKEY is not a Tailscale key (expected tskey-client-... or tskey-auth-...)"
   if [[ "$kind" == "oauth" && -z "$CFG_TAGS" ]]; then
-    die "TS_AUTHKEY is an OAuth client secret, which can only create a tagged node,\n  but no tags are set in %s\n  add a tag (and declare it in tagOwners), or use a plain auth key" "$_TSM_CONFIG"
+    die "TS_AUTHKEY is an OAuth client secret, which can only create a tagged node,\n  but no tags are set in %s\n  add a tag (its owner in the tailnet's policy file), or use a plain auth key" "$_TSM_CONFIG"
   fi
   [[ "$kind" != "authkey" ]] || warn "TS_AUTHKEY is a plain auth key — Tailscale caps these at 90 days.\n     An OAuth client secret does not expire; see tsm help prereqs."
 
