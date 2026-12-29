@@ -340,6 +340,19 @@ cmd_validate() {
   declare -F anfs_validate_run >/dev/null || source "$_ANFS_LIB_DIR/validate.sh"
   anfs_validate_run kind:store "$@"
 }
+# What a tab press offers (anfs-glxb9 Q8): the records dsm's own completion names, the store's
+# that the current directory reads: a record (items by id and alias, units), an item, a unit
+complete_ref() { dsm __complete show "" 2>/dev/null </dev/null; return 0; }
+complete_item() { dsm __complete ask "" 2>/dev/null </dev/null; return 0; }
+complete_id() { complete_item; }
+complete_unit() {
+  local -A item=()
+  local w
+  while IFS= read -r w; do [[ -z "$w" ]] || item[$w]=1; done < <(complete_item)
+  while IFS= read -r w; do [[ -z "$w" || -n "${item[$w]:-}" ]] || printf '%s\n' "$w"; done < <(complete_ref)
+  return 0
+}
+
 cli_validate_store() { _wim_lint_lib; _wim_validate_store "$@"; }
 cli_validate_item() { _wim_lint_lib; _wim_validate_records item "$@"; }
 cli_validate_unit() { _wim_lint_lib; _wim_validate_records unit "$@"; }

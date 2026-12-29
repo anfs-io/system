@@ -215,8 +215,8 @@ is written" --arg "space" \
 cli_group file "A space's files: in its source, linked into the spaces tree"
 cli_cmd "file adopt" "Move files from the spaces tree into the source and link them back" --arg "file..." --writes-source \
   --opt "-n --dry-run: Say each file it would move into the source; change nothing" --changes
-cli_cmd "space cd" "Change to an installed space (requires the wsm shell function)" \
-  --opt "-s --source: Its directory in the source" --arg "[query]"
+cli_cmd "space cd" "Go to an installed space; none: the active one" \
+  --opt "-s --source: Its directory in the source" --arg "[query]" --example "wsm cd anfs/technical"
 cli_cmd "space use" "Make a space the active one in this shell (the wsm shell function)
 
 The active space is the one every tool acts in: the command line's
@@ -289,6 +289,18 @@ commits the two space.yml in their sources" \
   --arg "repository" --arg "space" --writes-source --changes \
   --example "wsm repo move anfs/website anfs/marketing  # silent when done, as mv" \
   --example "wsm repo move website marketing -n  # the plan, from wsm cd anfs"
+cli_cmd "repo path" "Print a repository's clone: a space and its path, or its id
+
+Print a repository's clone: SPACE and REPO (its path in that space), the one
+REPOSITORY as repo list names it (<space>/<path>), or a REPO of the active
+space; a source: entry's is the source's clone. 1 when no space declares it,
+69 when it is not cloned here (wsm repo install)" \
+  --arg "space-or-repository: a space (REPO next), <space>/<path>, or a path in the active space" \
+  --arg "[repo]: its path in SPACE" --result text \
+  --example "wsm repo path anfs/technical docs" --example "wsm repo path docs  # the active space's"
+cli_cmd "repo cd" "Go to a repository's clone: a space and its path, or its id" \
+  --arg "space-or-repository: a space (REPO next), <space>/<path>, or a path in the active space" \
+  --arg "[repo]: its path in SPACE" --example "wsm repo cd anfs/technical docs"
 cli_cmd "repo show" "A repository's id: .anfs/id on its default branch
 
 Each repository under SPEC (none: the active space's), or the one
@@ -433,11 +445,6 @@ skip without the bus. Only reads; exit 1 on a fail (--strict: a warn too)" \
 anfs_move_cli space spec
 anfs_config_declare
 cli_standard
-
-cmd_cd() {
-  echo "wsm cd needs the wsm shell function (source ~/.config/sh/20-tools/wsm.sh)" >&2
-  exit 1
-}
 
 # `wsm space use [SPACE|-]` (anfs-0zvi6): the shell function sets or clears ANFS_SPACE (wsm.sh,
 # through `wsm __use SPACE`); the binary says the active space and where it comes from, and that
@@ -5711,6 +5718,42 @@ cmd_repo_list() {
 # `wsm repo show [SPEC|REPOSITORY] [--new]`: each repository's id (lib/anfs/repo.sh's anfs_repo_id: the
 # one place a repository's id is read), or one written where a clone has none. None: the active
 # space's. A source: entry's is its source's clone's, read and never written (anfs source's)
+# wsm repo path <space> <repo> | <space>/<path> | <path>: its clone (cmd_repo_show's directory): a
+# space and a path in it, the id as repo list names it, else a path in the active space
+cmd_repo_path() {
+  local want="$1" in="${2:-}" id url path ref rsrc space="" home sdir
+  _require_yq
+  _spaces_load
+  _root_load
+  _state_load false
+  if [[ -n "$in" ]]; then
+    _spec_named "$want" true; space="${REPLY%/}"
+    [[ -n "${SPACE_DIR[$space]:-}" ]] || anfs_fail_next "$EX_NOTFOUND" "wsm ls" "no space '$want'"
+    want="$space/$in"
+  elif _space_here_installed; then space="$REPLY"
+  fi
+  for id in "${SPACE_IDS[@]}"; do
+    while IFS= read -r url && IFS= read -r path && IFS= read -r ref && IFS= read -r rsrc; do
+      [[ -n "$path" ]] || continue
+      [[ "$id/$path" == "$want" || ( "$id" == "$space" && "$path" == "$want" ) ]] || continue
+      [[ -n "${INSTALLED[$id]:-}" ]] || anfs_fail_next "$EX_UNAVAIL" "wsm install $id" "$id/$path: its space $id is not installed here"
+      _home_of "$id"; home="$REPLY"
+      if [[ -n "$rsrc" ]]; then
+        _src_of "$rsrc" || true
+        sdir="$REPLY"
+        [[ -e "$sdir/.git" ]] || anfs_fail_next "$EX_UNAVAIL" "wsm repo install $id/$path" "$id/$path is not cloned here"
+        printf '%s\n' "$sdir"
+      else
+        [[ -e "$home/$path/.git" ]] || anfs_fail_next "$EX_UNAVAIL" "wsm repo install $id/$path" "$id/$path is not cloned here"
+        printf '%s\n' "$home/$path"
+      fi
+      return 0
+    done < <(_repo_entries "${SPACE_DIR[$id]}/space.yml")
+  done
+  [[ -n "$in" || -z "$space" ]] || want="$want (nor $space/$want)"
+  anfs_fail_next "$EX_NOTFOUND" "wsm repo ls" "no repository '$want'"
+}
+
 cmd_repo_show() {
   local arg="${1:-}" new=${CLI_OPT[new]:-false} id url path ref rsrc rid d status rc rows="" failed=false
   local -a rids=() dirs=() srcs=()
@@ -7265,6 +7308,31 @@ complete_spec_or_repository() {
     p="$id"
     while [[ "$p" == */* ]]; do p="${p%/*}"; printf '%s/\n' "$p"; done
   done < <(_complete_installed) | awk '!seen[$0]++'
+}
+# What skill show takes: each installed space's declared skills, as skill list names them
+# (<space id>/<name>), from the space.yml chain (never the harnesses' folders)
+complete_skill() {
+  (
+    local id row st repo names n
+    _require_yq; _spaces_load; _root_load; _state_load false
+    while IFS= read -r id; do
+      _skill_rows "$id" || continue
+      for row in "${SK_ROWS[@]}"; do
+        IFS='|' read -r st repo names _ <<< "$row"
+        for n in ${names//,/ }; do [[ "$n" == "*" ]] || printf '%s/%s\n' "$id" "$n"; done
+      done
+    done < <(_complete_installed)
+  ) 2>/dev/null </dev/null
+  return 0
+}
+# What repo path and cd take first: an installed space (then its REPO), or a clone's id
+complete_space_or_repository() { _complete_installed; complete_repository; }
+# Their REPO after a SPACE: that space's clones, by their path in it
+complete_repo() {
+  local id
+  [[ ${#CLI_COMPLETE_ARGS[@]} -gt 0 ]] || return 0
+  id="${CLI_COMPLETE_ARGS[0]%/}"
+  complete_repository | while IFS= read -r p; do [[ "$p" != "$id/"* ]] || printf '%s\n' "${p#"$id/"}"; done
 }
 # The sources (move's destination)
 complete_source() { gitsrc_collect 2>/dev/null; printf '%s\n' "${GITSRC_NAMES[@]}"; }

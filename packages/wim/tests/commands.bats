@@ -135,3 +135,13 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ "$(sed -n 18p items/acme-k3q7-build-the-one.md)" = "**Needs the person:** a key." ]
 }
 
+
+@test "completion (anfs-glxb9 Q8): a ref is a record, an item an item (by id, alias or report), a unit a unit: dsm's own" {
+  run wim __complete show ""
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s\n' "$output" | LC_ALL=C sort | paste -sd, -)" = "acme-k3q7,acme-r3p0,alpha,alpha/01,r-20261201-1" ]
+  run wim __complete log create ""
+  [ "$(printf '%s\n' "$output" | LC_ALL=C sort | paste -sd, -)" = "acme-k3q7,acme-r3p0,alpha/01,r-20261201-1" ]
+  run wim __complete feature list ""
+  [ "$output" = alpha ]
+}

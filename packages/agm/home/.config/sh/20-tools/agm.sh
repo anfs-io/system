@@ -6,14 +6,12 @@ command -v agm >/dev/null 2>&1 || return 0
 
 anfs_complete agm
 
-# Wrapper to handle `agm job cd <job> [repo]` through _anfs_cd (anfs/core's sh/10-lib/anfs.sh),
-# which asks `agm job path`; `agm sandbox ...` in a sandboxed shell runs in the environment
-# the shell had before it (the installed agm, the real homes), told the sandbox's; anything else
-# is agm's.
+# agm's own function: `agm job cd <job> [repo]` is core's (_anfs_cd_try: where `agm job path`
+# says); `agm sandbox ...` in a sandboxed shell runs in the environment the shell had before it
+# (the installed agm, the real homes), told the sandbox's; anything else is agm's.
 agm() {
-  if [ "${1:-}" = job ] && [ "${2:-}" = cd ]; then
-    shift 2
-    _anfs_cd -s job agm "" "$@"
+  if _anfs_cd_try agm "$@"; then
+    return "$_anfs_cd_rc"
   elif [ "${1:-}" = sandbox ] && [ -n "${ANFS_AGM_SANDBOX_CHANGED:-}" ]; then
     (_agm_sb_restore is && export _AGM_SANDBOX_REAL=1 && command agm "$@")
   else
@@ -32,7 +30,8 @@ agm() {
 # the shell leaves the job. Never in a shell that is not interactive, nor in an agent's
 # (ANFS_ACTOR). The roots (the organisations', the cache's: <root>/<org>/jobs/<job>/ and
 # <root>/<org>/jobs/<job>/scratch/) are agm's, asked once a shell, when the
-# shell first leaves its home directory, or starts elsewhere. zsh: chpwd (add-zsh-hook); bash:
+# shell first leaves its home directory, or starts elsewhere. zsh: chpwd (add-zsh-hook); bash: core's
+# _anfs_cd runs chpwd_functions, and
 # PROMPT_COMMAND, when the directory changed. Portable sh between bash 5 and zsh (no arrays).
 
 # <name>'s value as the record keeps it (s<value>, or u: unset), into _agm_sb_v
@@ -191,6 +190,12 @@ case $- in *i*)
     case " ${PROMPT_COMMAND[*]:-} " in
       *" _agm_sb_prompt "*) ;;
       *) PROMPT_COMMAND+=(_agm_sb_prompt) ;;
+    esac
+    # core's _anfs_cd runs bash's chpwd_functions at once (anfs-glxb9 Q5): agm job cd x && cmd runs
+    # cmd in the sandbox; the prompt's check then finds the directory unchanged
+    case " ${chpwd_functions[*]:-} " in
+      *" _agm_sb_prompt "*) ;;
+      *) chpwd_functions+=(_agm_sb_prompt) ;;
     esac
   fi
   ;;

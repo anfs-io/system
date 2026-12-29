@@ -212,8 +212,8 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   run dsm __complete store cd "" </dev/null
   [[ "$output" == *tm* ]]
   run --separate-stderr dsm store cd acme </dev/null
-  [ "$status" -eq 1 ]
-  [[ "$stderr" == *"dsm store cd needs dsm's shell function"* ]]
+  [ "$status" -eq 69 ]
+  [[ "$stderr" == *'dsm store cd needs the shell function: open a new shell (zsh: zsrc), or: cd "$(dsm store path acme)"'* ]]
 }
 
 @test "git history ls ITEM: several, comma-separated; the trailered commits only" {

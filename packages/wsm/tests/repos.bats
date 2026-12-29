@@ -66,6 +66,28 @@ YML
   [ "$(jq -r '.[0].status + " " + .[0].id' <<< "$output")" = "ok $id" ]
 }
 
+@test "repo path: a space and a repo's path in it, its id, or a path in the active space; cd's line; both complete (anfs-glxb9)" {
+  run wsm repo path acme/docs
+  [ "$status" -eq 69 ] && [[ "$output" == *"its space acme is not installed here"* ]]
+  wsm install acme >/dev/null
+  local d="$ORGS/acme/spaces/docs"
+  run wsm repo path acme docs
+  [ "$status" -eq 0 ] && [ "$output" = "$d" ]
+  run wsm repo path acme/docs
+  [ "$status" -eq 0 ] && [ "$output" = "$d" ]
+  cd "$d"
+  run wsm repo path code
+  [ "$status" -eq 0 ] && [ "$output" = "$ORGS/acme/spaces/code" ]
+  run wsm repo path nope
+  [ "$status" -eq 1 ] && [[ "$output" == *"no repository 'nope' (nor acme/nope)"* ]]
+  run wsm repo cd acme docs
+  [ "$status" -eq 69 ] && [[ "$output" == *'cd "$(wsm repo path acme docs)"'* ]]
+  run wsm __complete repo cd ""
+  [[ "$output" == *acme/docs* && "$output" == *acme/code* ]]
+  run wsm __complete repo cd acme ""
+  [ "$(printf '%s\n' "$output" | sort | paste -sd, -)" = code,docs ]
+}
+
 @test "repo ls: each repository's name, the URL's last part by default, name: when given" {
   space_def acme <<YML
 repositories:

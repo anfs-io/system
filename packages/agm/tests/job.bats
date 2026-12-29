@@ -343,8 +343,8 @@ docs_space() {
   [ "$(yq -p json -r '[.job, .number, (.repos[] | select(.name == "kernel") | .branch + " " + .ahead)] | join("|")' <<< "$output")" = "one|1|one 1" ] || { echo "$output"; return 1; }
   [ "$(yq -p json -r '.env[] | select(. == "ANFS_PMM_SSH_PORT_BASE=*")' <<< "$output")" = ANFS_PMM_SSH_PORT_BASE=2322 ]
   run job cd one
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"shell function"* ]]
+  [ "$status" -eq 69 ]
+  [[ "$output" == *'needs the shell function'*'cd "$(agm job path one)"'* ]] || { echo "$output"; return 1; }
 }
 
 @test "list: clean, dirty, ahead, merged, and its --json keys" {
@@ -775,14 +775,22 @@ tree() { (cd "$HOME" && find . -not -path ./.cache -not -path './.cache/*' | LC_
   run "$HOME/.local/bin/agm" job bogus
   [ "$status" -eq 64 ]
   [[ "$output" == *"agm: unknown command 'job bogus'"* ]]
-  # the binary's cd says the function is missing
+  # the binary's cd says the function is missing, and the cd that works (cli.sh: 69)
   run "$HOME/.local/bin/agm" job cd one kernel
-  [ "$status" -ne 0 ] && [[ "$output" == *"agm job cd needs agm's shell function"* ]]
-  # agm job cd, through _anfs_cd (anfs/core's sh/10-lib/anfs.sh) and agm's sh/20-tools/agm.sh
-  run bash -c 'PATH="$HOME/.local/bin:$PATH"; anfs_complete() { :; }; . "$1"; . "$2"; agm job cd one kernel && pwd' _ \
-    "$CORE/packages/core/home/.config/sh/10-lib/anfs.sh" "$CORE/packages/agm/home/.config/sh/20-tools/agm.sh"
+  [ "$status" -eq 69 ] && [[ "$output" == *'agm job cd needs the shell function: open a new shell (zsh: zsrc), or: cd "$(agm job path one kernel)"'* ]]
+  # agm job cd, through core's shell init (anfs_complete reads agm's cd from its __schema) and
+  # _anfs_cd (sh/10-lib/anfs.sh), from agm's own function (sh/20-tools/agm.sh); its REPO completes
+  # to the job's repos, scratch and vms
+  run bash -c 'PATH="$HOME/.local/bin:$PATH" ANFS_CLI_SHELL=bash _ANFS_SHELL_LIB="$3"; . "$1"; . "$2"; . "$4"
+    agm job cd one kernel && pwd' _ \
+    "$CORE/packages/core/home/.config/sh/10-lib/anfs-shell.sh" "$CORE/packages/core/home/.config/sh/10-lib/anfs.sh" \
+    "$CORE/distro/lib/anfs" "$CORE/packages/agm/home/.config/sh/20-tools/agm.sh"
   [ "$status" -eq 0 ]
   [ "$output" = "$(jd one)/kernel" ]
+  run "$HOME/.local/bin/agm" __complete job cd one ""
+  [ "$output" = "kernel
+scratch
+vms" ]
   run "$HOME/.local/bin/anfs" work list
   [ "$status" -eq 64 ]
   run "$HOME/.local/bin/agm" work list

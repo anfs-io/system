@@ -151,6 +151,18 @@ _agm_since() {
   REPLY=$(TZ=UTC date -r $(( $1 / 1000 )) +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || TZ=UTC date -d "@$(( $1 / 1000 ))" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo -)
 }
 
+# What a session argument completes to (show, attach, remove, logs, wait): the host's sessions by
+# their friendly names (as session list's SESSION), then the headless ones by their ids' last 8
+complete_session() {
+  local host f n rest id
+  if host=$(_agm_host 2>/dev/null && printf '%s\n%s' "$REPLY" "$AGM_HOST") && AGM_HOST="${host#*$'\n'}" host="${host%%$'\n'*}" &&
+     _agm_sessions "$host" 2>/dev/null; then
+    while IFS=$'\t' read -r f n rest; do [[ -z "$f" ]] || printf '%s\n' "$f"; done <<< "$AGM_SESS"
+  fi
+  while IFS=$'\t' read -r id rest; do [[ -z "$id" ]] || printf '%s\n' "${id: -8}"; done < <(_ag_records 2>/dev/null)
+  return 0
+}
+
 # The host's sessions, then the headless ones (lib/anfs/tools/agm/headless.sh); --headless: those alone. No
 # session host: the headless ones, said
 cmd_session_list() {

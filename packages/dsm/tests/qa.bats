@@ -263,3 +263,20 @@ events_on() {
   wait "$all"
   grep -q "Q3.*withdrawn" "$BATS_TEST_TMPDIR/all.out"
 }
+
+@test "completion (anfs-glxb9 Q8): a record by id, alias or unit; a question's ids; the records with questions; from the index" {
+  printf -- "---\ntype: item\nid: acme-z7z7\ntitle: Three\nkind: idea\nstate: ready\nunit: alpha\nalias: [heron]\ncreated: 2026-12-02\n---\n\n# Three\n" > items/acme-z7z7-three.md
+  git add -A && git commit -qm three
+  ask_three
+  run dsm __complete show ""
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s\n' "$output" | sort | paste -sd, -)" = "acme-k3q7,acme-x9z2,acme-z7z7,alpha,heron" ]
+  run dsm __complete ask ""
+  [ "$(printf '%s\n' "$output" | sort | paste -sd, -)" = "acme-k3q7,acme-x9z2,acme-z7z7,heron" ]
+  run dsm __complete answer acme-k3q7 ""
+  [ "$(printf '%s\n' "$output" | paste -sd, -)" = "Q1,Q2,Q3" ]
+  run dsm __complete question validate ""
+  [ "$output" = acme-k3q7 ]
+  run dsm __complete doc validate ""
+  [ "$status" -eq 0 ]
+}

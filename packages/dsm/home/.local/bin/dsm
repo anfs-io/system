@@ -587,11 +587,11 @@ tree). None: the current directory's, as dsm store show finds it. A store
 not found: exit 1" \
   --arg "[store]: A store's name, or a space" --result text \
   --example "dsm store path anfs" --example "dsm store path cnfs/technical"
-cli_cmd "store cd" "Change to a document store's directory (needs the shell function)
+cli_cmd "store cd" "Go to a document store's directory; none: the current directory's
 
-Where dsm store path says, through dsm's shell function (its
-sh/20-tools/dsm.sh): a program cannot change its shell's directory. None:
-the current directory's store" --arg "[store]: A store's name, or a space" \
+Where dsm store path says, through the shell function core's shell init
+gives dsm: a program cannot change its shell's directory. None: the
+current directory's store" --arg "[store]: A store's name, or a space" \
   --example "dsm store cd cnfs"
 # dsm's block of a new space.yml, dsm: (the space-sections contract, lib/anfs/sections.sh;
 # package.yml meta: section:, its schema section.schema.yml): its own docs store, or the parent's
@@ -1023,10 +1023,6 @@ cmd_store_path() {
   [[ -d "$d" ]] || anfs_fail_next "$EX_NOTFOUND" "dsm store show ${P_NAME[$REPLY]}" "${P_NAME[$REPLY]}: its clone is not here ($(anfs_display "$d"))"
   printf '%s\n' "$d"
 }
-cmd_store_cd() {
-  anfs_fail 1 "dsm store cd needs dsm's shell function (~/.config/sh/20-tools/dsm.sh): open a new shell (zsh: zsrc)"
-}
-
 # update's <field>=: the fields it changes (config update's assignment is config.sh's settings)
 complete_assignment() {
   if [[ "${_CLI_NAME:-}" == update ]]; then printf '%s=\n' state priority assignee unit after tags
@@ -1047,6 +1043,55 @@ complete_store() {
     [[ -n "${P_SPNAME[$k]}" && -n "${P_SPSID[$k]}" && -z "${seen[${P_SPNAME[$k]}]:-}" ]] || continue
     seen[${P_SPNAME[$k]}]=1; printf '%s\tspace\n' "${P_SPNAME[$k]}"
   done
+}
+
+# The records a tab press offers (anfs-glxb9 Q8), from the current directory's store's index (the
+# one reader of the records: index.sh), brought current as every read does: <type>... (items,
+# units, notices) each record's id, and its aliases; the questions' records with ids
+_complete_records() {
+  local types="" t
+  for t in "$@"; do types+="${types:+,}'$t'"; done
+  (
+    _format_lib && _index_lib && _fmt_source "" && _idx_ready || exit 0
+    if [[ " $* " == *" notices "* ]]; then _idx_sql "SELECT id FROM notices ORDER BY id;"; fi
+    _idx_sql "SELECT id FROM records WHERE type IN ($types) ORDER BY id;"
+    _idx_sql "SELECT json_each.value FROM records, json_each(records.aliases_json) WHERE records.type IN ($types)
+      AND json_extract(records.fields, '$.state') NOT IN ('done', 'dropped');"
+  ) 2>/dev/null </dev/null
+  return 0
+}
+# A record (show, update, resolve, commit): an item (by id or alias) or a unit
+complete_ref() { _complete_records items units; }
+# An id: a notice's for the notice commands, else an item's (its questions', its branches')
+complete_id() {
+  case "${_CLI_NAME:-}" in
+    notice\ *) _complete_records notices ;;
+    *) _complete_records items ;;
+  esac
+}
+# A question: those of the record already on the line (answer, question show: Q1, Q2), or for
+# question validate the records that have questions (<id>.qa.yml)
+complete_question() {
+  local rec=""
+  [[ "${_CLI_NAME:-}" == "question validate" || ${#CLI_COMPLETE_ARGS[@]} -eq 0 ]] || rec="${CLI_COMPLETE_ARGS[0]//\'/}"
+  (
+    _format_lib && _index_lib && _fmt_source "" && _idx_ready || exit 0
+    if [[ -z "$rec" ]]; then _idx_sql "SELECT DISTINCT item FROM questions ORDER BY item;"
+    else _idx_sql "SELECT DISTINCT qid FROM questions WHERE item = '$rec' OR item IN
+      (SELECT records.id FROM records, json_each(records.aliases_json) WHERE json_each.value = '$rec') ORDER BY qid;"
+    fi
+  ) 2>/dev/null </dev/null
+  return 0
+}
+# A notice: the register's, by id
+complete_notice() { _complete_records notices; }
+# A document: each document of the store (the index's docs: every .md that is not a record), by
+# its path in it
+complete_doc() {
+  ( _format_lib && _index_lib && _fmt_source "" && _idx_ready || exit 0
+    _idx_sql "SELECT path FROM docs ORDER BY path;"
+  ) 2>/dev/null </dev/null
+  return 0
 }
 
 cli_dispatch "$@"

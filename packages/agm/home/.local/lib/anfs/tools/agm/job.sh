@@ -115,9 +115,12 @@ the paths register (anfs path list). -p makes it" --arg "job" \
   --arg "[repo]: a repo of the job, or scratch, or vms" \
   --opt "-p --parents: Make the directory (scratch, vms), and its parents" --grant-write-if parents \
   --example "agm job path navy kernel" --example "cd \"\$(agm job path navy scratch -p)\"" --result text
-cli_cmd "job cd" "Go to the job's directory, or a repo's worktree
+cli_cmd "job cd" "Go to the job's directory, a repo's worktree, its scratch or its VMs'
 
-It needs agm's shell function (~/.config/sh/20-tools/agm.sh)." --arg "job" --arg "[repo]"
+Where agm job path says (its repo: a repo of the job, scratch or vms), through
+the shell function core's shell init gives agm; going into the job turns its
+sandbox on (agm help sandboxes)." --arg "job" --arg "[repo]: a repo of the job, or scratch, or vms" \
+  --example "agm job cd navy kernel"
 cli_cmd "job env" "The job's isolation variables as export lines
 
 After unset ANFS_JOB _ANFS_JOB_SAID ANFS_EVENT_SPOOL_DIR:
@@ -251,7 +254,23 @@ complete_job() {
   done
   return 0
 }
+# A repo: for job path and job cd, the job's own (its worktrees, by name) and scratch and vms;
+# else the sources a job is made from (job create, worktree create)
 complete_repo() {
+  local d
+  case "${_CLI_NAME:-}" in
+    "job path"|"job cd")
+      [[ ${#CLI_COMPLETE_ARGS[@]} -gt 0 ]] || return 0
+      d=$(_aj_job_dir "${CLI_COMPLETE_ARGS[0]}" 2>/dev/null) || return 0
+      for d in "$d"/*/.git; do
+        [[ -e "$d" ]] || continue
+        d="${d%/.git}"
+        printf '%s\n' "${d##*/}"
+      done
+      printf '%s\n' scratch vms
+      return 0
+      ;;
+  esac
   gitsrc_collect 2>/dev/null || return 0
   printf '%s\n' "${GITSRC_NAMES[@]}"
   return 0
@@ -935,10 +954,6 @@ cmd_job_path() {
     dir="$dir/$repo"
   fi
   printf '%s\n' "$dir"
-}
-
-cmd_job_cd() {
-  anfs_die "agm job cd needs agm's shell function (source ~/.config/sh/20-tools/agm.sh, or open a new shell); or: cd \"\$(agm job path $*)\""
 }
 
 cmd_job_env() {
