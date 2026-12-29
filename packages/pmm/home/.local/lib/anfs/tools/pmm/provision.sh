@@ -2,8 +2,9 @@
 # pmm library: provisioners — what runs a provision step. Sourced by ~/.local/bin/pmm; functions only.
 #
 # The provisioner of provision/<NN>-<name>.<ext> is <ext>: an executable,
-# $ANFS_PMM_CONFIG_HOME/provisioners/<ext> (yours, or one another package stows there) or pmm's own
-# provisioners/<ext>, called with a verb:
+# $ANFS_PMM_CONFIG_HOME/provisioners/<ext> (yours, or one another package stows there; under a
+# package root, the root's: core's anfs_conf_dirs) or pmm's own provisioners/<ext>, called with a
+# verb:
 #   check                prints what is missing on the host (a binary, a version) and fails;
 #                        nothing printed is ready. Run by validate
 #   fingerprint <step>   prints, one per line, the files the step's result depends on, the step
@@ -40,10 +41,12 @@ prov_ext() {
   [[ "$b" == *.* && -n "${b##*.}" ]] && echo "${b##*.}"
 }
 
-# Path of provisioner $1
+# Path of provisioner $1: the config directories' (the home's, then the package root's:
+# anfs_conf_dirs), then pmm's own
 prov_bin() {
   local dir
-  for dir in "$ANFS_PMM_CONFIG_HOME/provisioners" "$ANFS_PMM_LIB_HOME/provisioners"; do
+  anfs_conf_dirs pmm provisioners
+  for dir in "${ANFS_CONF_DIRS[@]}" "$ANFS_PMM_LIB_HOME/provisioners"; do
     [[ -f "$dir/$1" && -x "$dir/$1" ]] && { echo "$dir/$1"; return 0; }
   done
   return 1

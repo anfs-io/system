@@ -133,6 +133,44 @@ has_brew() { [ -x /opt/homebrew/bin/brew ] || [ -x /home/linuxbrew/.linuxbrew/bi
   [[ "$output" != *ANFS_PACKAGE_ROOT* ]]
 }
 
+@test "what a package ships for a tool is found in the root after the home: its config files and directories, its adapters (3b5848eb)" {
+  ROOTED=1
+  put tool .config/anfs/tools/tool/kinds/k '#!/bin/sh'
+  put tool .config/anfs/tools/tool/data.yml 'shipped: true'
+  pkg ext 'version: 1.0.0
+links: [.local/lib/tool.d/ext/]'
+  put ext .local/lib/tool.d/ext/ext.sh 'ext=1'
+  run ppm install t/tool t/ext
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [ -e "$ROOT/.config/anfs/tools/tool/kinds/k" ] && [ -e "$ROOT/.local/lib/tool.d/ext/ext.sh" ]
+  look() {
+    env -i HOME="$HOME" PATH="$T/bin:/usr/bin:/bin" ANFS_PACKAGE_ROOT="$ROOT" bash -c '
+      source "'"$ANFS_LIB"'/bash.sh"; source "'"$ANFS_LIB"'/paths.sh"; anfs_tool_paths tool
+      anfs_conf_dirs tool kinds; printf "dir %s\n" "${ANFS_CONF_DIRS[@]}"
+      anfs_conf_file tool data.yml; echo "file $REPLY"
+      anfs_lib_ext tool | sed "s/^/ext /"'
+  }
+  run look
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "dir $HOME/.config/anfs/tools/tool/kinds" ]
+  [ "${lines[1]}" = "dir $ROOT/.config/anfs/tools/tool/kinds" ]
+  [ "${lines[2]}" = "file $ROOT/.config/anfs/tools/tool/data.yml" ]
+  [ "${lines[3]}" = "ext $ROOT/.local/lib/tool.d/ext" ]
+  [ "${#lines[@]}" -eq 4 ]
+  # the person's own file in the home wins over the shipped one
+  mkdir -p "$HOME/.config/anfs/tools/tool"
+  echo 'mine: true' > "$HOME/.config/anfs/tools/tool/data.yml"
+  run look
+  [ "${lines[2]}" = "file $HOME/.config/anfs/tools/tool/data.yml" ]
+  # without a root: the config directory only
+  run env -i HOME="$HOME" PATH="$T/bin:/usr/bin:/bin" bash -c '
+    source "'"$ANFS_LIB"'/bash.sh"; source "'"$ANFS_LIB"'/paths.sh"; anfs_tool_paths tool
+    anfs_conf_dirs tool kinds; echo "${#ANFS_CONF_DIRS[@]} ${ANFS_CONF_DIRS[0]}"; rm "$HOME/.config/anfs/tools/tool/data.yml"
+    anfs_conf_file tool data.yml; echo "$REPLY"'
+  [ "${lines[0]}" = "1 $HOME/.config/anfs/tools/tool/kinds" ]
+  [ "${lines[1]}" = "$HOME/.config/anfs/tools/tool/data.yml" ]
+}
+
 @test "under a root the software a package brings is shown and asked for; -y installs it, recorded" {
   has_brew || skip "no Homebrew prefix to own"
   ROOTED=1

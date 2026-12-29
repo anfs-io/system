@@ -156,12 +156,14 @@ declare -F _agm_wsm_spaces_json >/dev/null || _agm_wsm_spaces_json() {
   REPLY="$_AGM_WSM_LS"
 }
 
-# A file of the machine's (hooks.yml, hooks.override.yml: the events' map itself) as JSON, into REPLY
+# A file of the machine's (hooks.yml, hooks.override.yml: the events' map itself) as JSON, into
+# REPLY, and its path into AH_MFILE: agm's config directory's, else the package root's (core's
+# anfs_conf_file: agm's package ships hooks.yml, which a machine set up with a root has there)
 _ah_machine_file() {
-  local f="$ANFS_AGM_CONFIG_HOME/$1"
+  anfs_conf_file agm "$1"; AH_MFILE="$REPLY"
   REPLY=null
-  [[ -f "$f" ]] || return 0
-  REPLY=$(yq -o=json -I=0 '. // null' "$f" 2>/dev/null) || REPLY=null
+  [[ -f "$AH_MFILE" ]] || return 0
+  REPLY=$(yq -o=json -I=0 '. // null' "$AH_MFILE" 2>/dev/null) || REPLY=null
 }
 
 # The space's hooks merged (anfs_layers_*: anfs_layers_get .start.read, anfs_layers_yaml):
@@ -169,7 +171,7 @@ _ah_machine_file() {
 # a space that sets REPLY (default: its space.yml's, through wsm); AH_ERRS: the space's own
 # errors, a line each
 _ah_merge() {
-  local s="$1" lookup="${2:-_ah_lookup}" n acc part j e
+  local s="$1" lookup="${2:-_ah_lookup}" n acc part j e AH_MFILE=""
   local -a parts=() chain=()
   declare -F anfs_layers_reset >/dev/null || source "$_ANFS_LIB_DIR/layers.sh"
   anfs_layers_reset
@@ -180,12 +182,12 @@ _ah_merge() {
   _ah_machine_file hooks.yml
   if [[ "$REPLY" != null ]]; then
     j=$(jq -c --arg sp "" "$AH_JQ_NORM" <<< "$REPLY" 2>/dev/null) || j='{}'
-    anfs_layers_add machine-default --json "$j" --file "$ANFS_AGM_CONFIG_HOME/hooks.yml" --label "machine default (hooks.yml)" --default
+    anfs_layers_add machine-default --json "$j" --file "$AH_MFILE" --label "machine default (hooks.yml)" --default
   fi
   _ah_machine_file hooks.local.yml
   if [[ "$REPLY" != null ]]; then
     j=$(jq -c --arg sp "" "$AH_JQ_NORM" <<< "$REPLY" 2>/dev/null) || j='{}'
-    anfs_layers_add machine-local --json "$j" --file "$ANFS_AGM_CONFIG_HOME/hooks.local.yml" --label "machine default (hooks.local.yml)" --default
+    anfs_layers_add machine-local --json "$j" --file "$AH_MFILE" --label "machine default (hooks.local.yml)" --default
   fi
   IFS=/ read -ra parts <<< "$s"
   for part in "${parts[@]}"; do acc="${acc:+$acc/}$part"; chain+=("$acc"); done
@@ -202,7 +204,7 @@ _ah_merge() {
   _ah_machine_file hooks.override.yml
   if [[ "$REPLY" != null ]]; then
     j=$(jq -c --arg sp "" "$AH_JQ_NORM" <<< "$REPLY" 2>/dev/null) || j='{}'
-    anfs_layers_add machine-override --json "$j" --file "$ANFS_AGM_CONFIG_HOME/hooks.override.yml" --label "machine override (hooks.override.yml)" --override
+    anfs_layers_add machine-override --json "$j" --file "$AH_MFILE" --label "machine override (hooks.override.yml)" --override
   fi
   # the environment's overrides: every event off, some off
   local off="" ev

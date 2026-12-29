@@ -48,6 +48,19 @@ EOF
   [ "$(cat "$HOME/mcp.mcpspace01.dir")" = "$ORGS/acme/spaces/tech" ]
 }
 
+@test "install: under a package root the adapter is the root's (3b5848eb)" {
+  export ANFS_PACKAGE_ROOT="$HOME/.local/share/anfs/extensions"
+  mkdir -p "$ANFS_PACKAGE_ROOT/.local/lib"
+  mv "$HOME/.local/lib/wsm.d" "$ANFS_PACKAGE_ROOT/.local/lib/wsm.d"
+  space_def acme tech <<'EOF'
+id: mcpspace07
+agm: {mcp: [{name: g, command: [g]}]}
+EOF
+  run wsm install acme/tech
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [ "$(yq -p json -o json -I0 '[.[].name]' "$HOME/mcp.mcpspace07.in")" = '["g"]' ]
+}
+
 @test "install: a space without agm.mcp hands an empty list (its servers taken out); remove does too" {
   space_def acme tech <<<'id: mcpspace02'
   run wsm install acme/tech

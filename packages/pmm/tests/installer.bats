@@ -57,6 +57,27 @@ v() { load_images; run pmm_validate image "$@"; }
   [ "$status" -ne 0 ]
 }
 
+@test "a kind a package ships is found in the package root, after the person's own (3b5848eb)" {
+  # anfs's own root, as a new machine has it: a package's kind is there, not in the home
+  local root="$HOME/.local/share/anfs/extensions"
+  mkdir -p "$root/.config/anfs/tools/pmm/installers"
+  printf '#!/bin/sh\n' > "$root/.config/anfs/tools/pmm/installers/truenas"
+  chmod +x "$root/.config/anfs/tools/pmm/installers/truenas"
+  run inst_bin truenas
+  [ "$status" -ne 0 ]
+  ANFS_PACKAGE_ROOT="$root"
+  [ "$(inst_bin truenas)" = "$root/.config/anfs/tools/pmm/installers/truenas" ]
+  # the person's own wins
+  cp "$root/.config/anfs/tools/pmm/installers/truenas" "$ANFS_PMM_CONFIG_HOME/installers/truenas"
+  [ "$(inst_bin truenas)" = "$ANFS_PMM_CONFIG_HOME/installers/truenas" ]
+  # and validate names it from the root
+  rm "$ANFS_PMM_CONFIG_HOME/installers/truenas"
+  mv "$ANFS_PMM_CONFIG_HOME/installers/fix" "$root/.config/anfs/tools/pmm/installers/fix"
+  nas
+  v nas
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+}
+
 @test "validate: a good installer image; the kind's check, a missing kind, and what cannot apply" {
   nas
   v nas

@@ -249,6 +249,13 @@ STUB
   # a space's own start replaces the read list (a list overrides), keeps the limit
   agm --json hook show acme
   [ "$(jr "$output" '.values.start.read | join(",")')" = NOTES.md ]
+  # a machine set up with anfs's package root has the shipped file there, not in the home (3b5848eb)
+  export ANFS_PACKAGE_ROOT="$HOME/.local/share/anfs/extensions"
+  mkdir -p "$ANFS_PACKAGE_ROOT/.config/anfs/tools/agm"
+  mv "$HOME/.config/anfs/tools/agm/hooks.yml" "$ANFS_PACKAGE_ROOT/.config/anfs/tools/agm/hooks.yml"
+  agm --json hook run start --space other
+  [ "$(jr "$output" '[.actions[] | .from] | unique | join(" ")')" = machine-default ] || { echo "$output"; false; }
+  [ "$(jr "$output" '[.actions[] | .status] | join(" ")')" = "ok ok ok" ]
 }
 
 @test "__section_check: each space's own guard level as a policy layer and what is wrong, from stdin; no wsm called" {

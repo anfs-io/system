@@ -1373,7 +1373,8 @@ images/<name>/
 ### Provisioners
 
 The provisioner of `provision/<NN>-<name>.<ext>` is `<ext>`: an executable, the first of
-`$ANFS_PMM_CONFIG_HOME/provisioners/<ext>` (yours, or what another package stows there) and
+`$ANFS_PMM_CONFIG_HOME/provisioners/<ext>` (yours, or what another package stows there; under a
+package root the root's after it, core's `anfs_conf_dirs`: "The package root") and
 `~/.local/lib/anfs/tools/pmm/provisioners/<ext>` (pmm's own, one directory link that no other package puts
 anything in). It is the pattern of pcm's edge providers (`$ANFS_PCM_CONFIG_HOME/edges/<provider>`, then
 pcm's own `edges/`). pmm ships `sh` and `anfs`; anything else is a file another package stows in
@@ -1449,7 +1450,8 @@ same provisioner works wherever the guest is:
 The provisioner pattern one step earlier (anfs-wvhe, decided 2026-12-17; anfs-3oay): `installer:
 <kind>` in a root's `image.yml` names an executable, the first of
 `$ANFS_PMM_CONFIG_HOME/installers/<kind>` (where a package stows one: `anfs/pmm-installers` ships
-`truenas`) and `~/.local/lib/anfs/tools/pmm/installers/<kind>` (pmm's own: it ships none). pmm does not change
+`truenas`), the package root's (`<root>/.config/anfs/tools/pmm/installers/<kind>`, core's
+`anfs_conf_dirs`: "The package root") and `~/.local/lib/anfs/tools/pmm/installers/<kind>` (pmm's own: it ships none). pmm does not change
 to gain a kind. Verbs, in the image's directory with an empty stdin:
 
 | Verb | Does |
@@ -1655,7 +1657,7 @@ revoke. The plan is anfs/docs anfs-u8krt.
   hash only is recorded; the bus key's private half stays on the host
   (`~/.local/state/anfs/tools/dvm/bus.nk`, 0600).
 - **The tailnet is an adapter's**: `~/.local/lib/dvm.d/<package>/tailnet` (`facts`, `approve
-  <node>`, `remove <node>`; 69 unavailable), found by dvm, `ANFS_DVM_TAILNET` overriding; dvm names no
+  <node>`, `remove <node>`; 69 unavailable), found by dvm (`anfs_lib_ext dvm`: the package root's too), `ANFS_DVM_TAILNET` overriding; dvm names no
   provider (`dvm help tailnet`).
 - **The bus is anfs/nats's**: it renders from `dvm __bus` (plumbing: this host's key and seed
   path, the leaves of its active joins, the hubs it joined), each leaf its own NATS account
@@ -4372,7 +4374,7 @@ key (Layering).
   `lib/anfs/policies`), by event (`start`, `idle`, `waiting`,
   `before-edit`, `stop`), each a map of actions (`read`, `run`, `deliver`, `notify`, `guard`) and
   a `limit`, or `off`. Five layers, through lib/anfs/layers.sh: the machine's defaults (agm's
-  shipped `~/.config/anfs/tools/agm/hooks.yml`: start reads `agm guard show`, CONTEXT.md and `cxm show --json`; then
+  shipped `~/.config/anfs/tools/agm/hooks.yml`, the package root's when the home has none, `anfs_conf_file`: start reads `agm guard show`, CONTEXT.md and `cxm show --json`; then
   `hooks.local.yml`), the organisation, each ancestor, the space, the machine's overrides
   (`hooks.override.yml`; `ANFS_AGM_HOOKS=off`, `ANFS_AGM_HOOKS_OFF`, `ANFS_AGM_GUARD_LEVEL`). One runner, `agm
   hook run <event> [--space S | --dir D] [--json] [-- path]` (read grant): `run` and `read`'s
@@ -5452,10 +5454,16 @@ way; the root is ppm's parameter.
 - **Not set, or set to `~`, is the home's layout**: every package linked into `~/.local` and
   `~/.config`, as before. `anfs setup` keeps it on a machine whose packages are there already.
 - **Everything that finds a package's file reads the home first, then the root**: a tool's
-  executable (`anfs_tool_bin`), its library (`anfs_lib_dir`, `anfs_lib_ext`), its shipped settings
-  (`<tool>.env`: `_anfs_conf_shipped`; your `<tool>.local.env` stays in `~/.config/anfs/tools/<tool>`), the
+  executable (`anfs_tool_bin`), its library (`anfs_lib_dir`), the adapters other packages add to it
+  (`anfs_lib_ext <tool>`: ppm.d, agm.d, wsm.d, dvm.d, vsm.d, pmm.d, anfs.d), its shipped settings
+  (`<tool>.env`: `_anfs_conf_shipped`; your `<tool>.local.env` stays in `~/.config/anfs/tools/<tool>`),
+  a file a package ships in a tool's config directory (`anfs_conf_file <tool> <file>`: agm's
+  `hooks.yml`) and a directory of them (`anfs_conf_dirs <tool> <sub>`: pmm's `installers/` and
+  `provisioners/`, pcm's `edges/`; the home's first, so yours wins), the
   shell snippets (`anfs shell init` loads `<root>/.config` then `~/.config`, band
-  by band), the git hook pieces, and anfs's commands from packages (`anfs-<name>`). A hook's
+  by band), the git hook pieces, and anfs's commands from packages (`anfs-<name>`). A tool or a
+  package's file never names `~/.local/...` or its config directory for what a package ships: it
+  asks these, so it works in both layouts (3b5848eb). A hook's
   `BIN_DIR` and a pinned binary (`anfs_pin_link`) are the root's bin.
 - **Under a root ppm installs extensions**: the software a package declares (brew, casks, the
   distro's packages) is listed and asked for before anything is installed (`-y` installs it

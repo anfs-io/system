@@ -2643,7 +2643,9 @@ _mcp_sync() {
     return 0
   fi
   sid="$REPLY"
-  for a in "$HOME"/.local/lib/wsm.d/*/mcp; do
+  # each package's adapter in ~/.local/lib/wsm.d, or the package root's (core's anfs_lib_ext)
+  while IFS= read -r a; do
+    a+=/mcp
     [[ -x "$a" ]] || continue
     if ! out=$(printf '%s' "$json" | "$a" sync "$sid" "$home"); then
       warn "$id: MCP servers: ${a%/mcp} refused them"
@@ -2653,7 +2655,7 @@ _mcp_sync() {
     while IFS= read -r p; do
       [[ -n "$p" && "$p" != /* && "$p" != *..* ]] && wrote+=("$home/$p")
     done <<< "$out"
-  done
+  done < <(anfs_lib_ext wsm)
   [[ ${#wrote[@]} -eq 0 ]] || _skill_exclude "$home" "${wrote[@]}"
   return $rc
 }

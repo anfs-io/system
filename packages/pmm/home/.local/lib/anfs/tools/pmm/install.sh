@@ -4,8 +4,9 @@
 # first: its package declares meta.pmm.installers). Sourced by ~/.local/bin/pmm; functions only.
 #
 # `installer: <kind>` in a root's image.yml (with iso:, without an answer file) names an
-# executable, the first of $ANFS_PMM_CONFIG_HOME/installers/<kind> (where a package stows one) and
-# pmm's own installers/<kind> (pmm ships none). It is the provisioner pattern (provision.sh) one
+# executable, the first of $ANFS_PMM_CONFIG_HOME/installers/<kind> (yours, or where a package stows
+# one), the package root's (<root>/.config/anfs/tools/pmm/installers/<kind>: core's anfs_conf_dirs)
+# and pmm's own installers/<kind> (pmm ships none). It is the provisioner pattern (provision.sh) one
 # step earlier, called with a verb in the image's directory with an empty stdin:
 #   check         prints what is missing on the host and fails; nothing printed is ready.
 #                 Run by validate
@@ -54,11 +55,13 @@ img_installer() {
   img_get "$root" .installer
 }
 
-# Path of installer kind <kind>
+# Path of installer kind <kind>: the config directories' (the home's, then the package root's:
+# anfs_conf_dirs), then pmm's own
 inst_bin() {
   local dir
   [[ "$1" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || return 1
-  for dir in "$ANFS_PMM_CONFIG_HOME/installers" "$ANFS_PMM_LIB_HOME/installers"; do
+  anfs_conf_dirs pmm installers
+  for dir in "${ANFS_CONF_DIRS[@]}" "$ANFS_PMM_LIB_HOME/installers"; do
     [[ -f "$dir/$1" && -x "$dir/$1" ]] && { echo "$dir/$1"; return 0; }
   done
   return 1

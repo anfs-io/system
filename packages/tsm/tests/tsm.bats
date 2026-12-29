@@ -516,6 +516,14 @@ hook() {
   run hook
   [ "$status" -eq 0 ]
   [ "$(cat "$TMP/tsm.log")" = "tsm join --yes" ]
+  # under a package root, the root's tsm (3b5848eb)
+  rm "$TMP/tsm.log"
+  export ANFS_PACKAGE_ROOT="$HOME/.local/share/anfs/extensions"
+  mkdir -p "$ANFS_PACKAGE_ROOT/.local"
+  mv "$HOME/.local/bin" "$ANFS_PACKAGE_ROOT/.local/bin"
+  run hook
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [ "$(cat "$TMP/tsm.log")" = "tsm join --yes" ]
 }
 
 @test "tsm config: list, set and get on a temp home (core's lib/anfs/config.sh)" {

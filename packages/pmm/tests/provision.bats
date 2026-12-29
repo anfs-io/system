@@ -61,6 +61,13 @@ local_ssh() {
   # one that cannot be run is not one
   chmod -x "$ANFS_PMM_CONFIG_HOME/provisioners/sh"
   [ "$(prov_bin sh)" = "$ANFS_PMM_LIB_HOME/provisioners/sh" ]
+  # one a package stows under the package root, after the person's (3b5848eb)
+  ANFS_PACKAGE_ROOT="$HOME/.local/share/anfs/extensions"
+  mkdir -p "$ANFS_PACKAGE_ROOT/.config/anfs/tools/pmm/provisioners"
+  printf '#!/bin/sh\n' > "$ANFS_PACKAGE_ROOT/.config/anfs/tools/pmm/provisioners/yml"
+  chmod +x "$ANFS_PACKAGE_ROOT/.config/anfs/tools/pmm/provisioners/yml"
+  [ "$(prov_bin yml)" = "$ANFS_PACKAGE_ROOT/.config/anfs/tools/pmm/provisioners/yml" ]
+  [ "$(prov_bin fix)" = "$ANFS_PMM_CONFIG_HOME/provisioners/fix" ]
 }
 
 @test "run: called in the image's directory with every variable of the contract; its output is the step's log" {

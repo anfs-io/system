@@ -35,7 +35,7 @@ editing a file, and can rebuild it from nothing.
 
 ```mermaid
 flowchart TB
-  A["install anfs<br/>install.sh"] --> B["stm install cim-lab<br/>pmm, qemu, pmm-network, cim, fnox"]
+  A["install anfs<br/>install.sh"] --> B["stm install cim-lab<br/>pmm, qemu, pmm-network, podman, pcm, cim, fnox"]
   B --> C{"real machines<br/>or a lab?"}
   C -->|a lab| D["pmm: nodes as VMs<br/>pmm.yml, pmm up"]
   C -->|real machines| E["cim device discover / define<br/>prepare, enroll"]
@@ -60,6 +60,7 @@ stm install cim-lab
 
 The `cim-lab` stack installs pmm and qemu (the machines), `anfs/pmm-network` (libvirt and
 dnsmasq for the lab's networks, one sudo), `anfs/pmm-installers` (the TrueNAS installer),
+podman (the Proxmox image's build), pcm (the services cim's `pcm-*` kinds run on the lab host),
 cim and fnox (the site's secrets). After `anfs/pmm-network` adds you to the `libvirt` and `kvm`
 groups, log in again before you run pmm.
 

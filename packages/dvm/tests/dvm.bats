@@ -308,23 +308,26 @@ invite_and_join() {
   [ "$(jq_ '.[0].device')" = acme/third ]
 }
 
-@test "the tailnet adapter: found under dvm.d (one), ANFS_DVM_TAILNET overrides, off and two take none" {
+@test "the tailnet adapter: found under dvm.d (one; the package root's too), ANFS_DVM_TAILNET overrides, off and two take none" {
   host mini
   run dvm invite third --owner jdoe --spaces acme/ops
   CODE=$(code_of "$output")
   host third
-  export _DVM_LIB_D="$T/lib.d"
-  mkdir -p "$_DVM_LIB_D/prov"
-  printf '#!/bin/sh\necho "found $*" >> "%s/tailnet.log"\n[ "$1" = facts ] && echo "{\\"node\\":\\"nFOUND\\"}"\nexit 0\n' "$T/log" > "$_DVM_LIB_D/prov/tailnet"
-  chmod +x "$_DVM_LIB_D/prov/tailnet"
+  # a machine set up with anfs's package root: the adapter is the root's (3b5848eb)
+  export ANFS_PACKAGE_ROOT="$HOME/.local/share/anfs/extensions"
+  mkdir -p "$ANFS_PACKAGE_ROOT/.local/lib/dvm.d/prov"
+  printf '#!/bin/sh\necho "found $*" >> "%s/tailnet.log"\n[ "$1" = facts ] && echo "{\\"node\\":\\"nFOUND\\"}"\nexit 0\n' "$T/log" > "$ANFS_PACKAGE_ROOT/.local/lib/dvm.d/prov/tailnet"
+  chmod +x "$ANFS_PACKAGE_ROOT/.local/lib/dvm.d/prov/tailnet"
   ANFS_DVM_TAILNET= run dvm join "$CODE"
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   [ "$(rec acme third '.identities.tailscale')" = nFOUND ]
   grep -qx 'found facts' "$T/log/tailnet.log"
-  # two: a warning, none taken
-  mkdir -p "$_DVM_LIB_D/other"; cp "$_DVM_LIB_D/prov/tailnet" "$_DVM_LIB_D/other/tailnet"
+  # two (one in the home, one in the root): a warning, none taken
   host mini
-  export _DVM_LIB_D="$T/lib.d"
+  export ANFS_PACKAGE_ROOT="$HOME/.local/share/anfs/extensions"
+  mkdir -p "$HOME/.local/lib/dvm.d/prov" "$ANFS_PACKAGE_ROOT/.local/lib/dvm.d/other"
+  cp "$T/hosts/third/.local/share/anfs/extensions/.local/lib/dvm.d/prov/tailnet" "$HOME/.local/lib/dvm.d/prov/tailnet"
+  cp "$HOME/.local/lib/dvm.d/prov/tailnet" "$ANFS_PACKAGE_ROOT/.local/lib/dvm.d/other/tailnet"
   ANFS_DVM_TAILNET= run dvm approve third
   [ "$status" -eq 0 ]
   [[ "$output" == *"two tailnet adapters"* ]]

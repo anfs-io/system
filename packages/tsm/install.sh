@@ -53,12 +53,15 @@ install_linux() {
 # only anfs's and ppm's settings, so tsm's are loaded here (lib/anfs/paths.sh); the environment
 # still wins.
 post_install() {
+  local tsm
   anfs_load_conf tsm
+  # tsm's link: ~/.local/bin's, else the package root's (core's anfs_tool_bin)
+  anfs_tool_bin tsm; tsm="$REPLY"
 
   # What this machine declares it serves (README.md, "Declaring what this machine serves")
   local serve="${_TSM_SERVE:-${ANFS_TSM_TAILSCALE_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/tailscale}/serve.yml}"
   if [[ -f "$serve" ]]; then
-    "$HOME/.local/bin/tsm" serve apply || user_message "tsm serve apply failed; run it by hand to see why"
+    "$tsm" serve apply || user_message "tsm serve apply failed; run it by hand to see why"
   fi
 
   if [[ ! -f "$_TSM_CONFIG" ]]; then
@@ -74,7 +77,7 @@ post_install() {
   # -y here, not interactivity: an install hook has no reliable tty, and ANFS_TSM_AUTOJOIN is
   # itself the operator's standing acknowledgement. tsm join is idempotent, so a second
   # install run reconciles rather than re-authenticating.
-  "$HOME/.local/bin/tsm" join --yes || ppm_fail "tsm join failed; run it by hand to see why"
+  "$tsm" join --yes || ppm_fail "tsm join failed; run it by hand to see why"
 }
 
 post_remove() {

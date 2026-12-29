@@ -388,10 +388,10 @@ _event() { local verb="$1" id="$2"; shift 2; anfs_event_log --machine "device.$v
 _tailnet() {
   local cmd="${ANFS_DVM_TAILNET:-}" found=()
   if [[ -z "$cmd" ]]; then
-    # discovered: the one package that put a tailnet under ~/.local/lib/dvm.d/<package>/
-    shopt -s nullglob
-    found=("${_DVM_LIB_D:-$HOME/.local/lib/dvm.d}"/*/tailnet)
-    shopt -u nullglob
+    # discovered: the one package that put a tailnet under ~/.local/lib/dvm.d/<package>/, or under
+    # the package root's (core's anfs_lib_ext)
+    local d
+    while IFS= read -r d; do [[ ! -x "$d/tailnet" ]] || found+=("$d/tailnet"); done < <(anfs_lib_ext dvm)
     [[ ${#found[@]} -gt 0 ]] || return 2
     if [[ ${#found[@]} -gt 1 ]]; then
       anfs_warn "two tailnet adapters (${found[*]}): set ANFS_DVM_TAILNET to one (dvm help tailnet)"

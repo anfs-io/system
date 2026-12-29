@@ -9,7 +9,8 @@
 #   int.roteoh.com: { provider: tailnet }
 #
 # A provider is an executable, $ANFS_PCM_CONFIG_HOME/edges/<provider> (yours, or one another package
-# stows there) or pcm's own edges/<provider>, called with a verb:
+# stows there; under a package root, the root's after it: core's anfs_conf_dirs) or pcm's own
+# edges/<provider>, called with a verb:
 #   deps                    pcm services the edge needs running (printed one per line); the
 #                           service implicitly depends on them, like on the proxy
 #   scheme                  the public scheme (https), for PCM_INGRESS_URL
@@ -41,10 +42,12 @@ edge_options() {
   yq eval ".[\"$1\"] | to_entries | .[] | select(.key != \"provider\") | .key + \"=\" + (.value | tostring)" "$(edges_file)"
 }
 
-# Path of edge provider $1
+# Path of edge provider $1: the config directories' (the home's, then the package root's:
+# anfs_conf_dirs), then pcm's own
 edge_bin() {
   local dir
-  for dir in "$ANFS_PCM_CONFIG_HOME/edges" "${ANFS_PCM_LIB_HOME:-$HOME/.local/lib/anfs/tools/pcm}/edges"; do
+  anfs_conf_dirs pcm edges
+  for dir in "${ANFS_CONF_DIRS[@]}" "${ANFS_PCM_LIB_HOME:-$(anfs_lib_dir pcm)}/edges"; do
     [[ -x "$dir/$1" ]] && { echo "$dir/$1"; return 0; }
   done
   return 1

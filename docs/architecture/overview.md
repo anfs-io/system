@@ -181,7 +181,7 @@ A **stack** names resources of several kinds to install together:
 | `system` | core | the toolkit: `anfs`, `ppm`, `pcm`, `psm`, `wsm`, `dsm`, and podman, node, varlock; one service, the updater (with linger on Linux). `install.sh` installs it |
 | `agents` | core | the bus (NATS, anfsd) and agm, with the agm, dsm and orient skills. Install it to scale up to several machines or agents |
 | `ui` | core | the bus stack and the dashboard running |
-| `cim-lab` | stack | a lab host: pmm, qemu, pmm's networks, cim, fnox |
+| `cim-lab` | stack | a lab host: pmm, qemu, pmm's networks, podman, pcm, cim, fnox |
 
 `stm install <stack>` installs one, `stm remove <stack>` takes it away again, and
 `stm show <stack>` says what is declared and what is there.

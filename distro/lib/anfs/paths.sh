@@ -322,6 +322,10 @@ anfs_lib_ext() {
 #   anfs_load_conf [tool]      export the tool's settings (no tool, or anfs: anfs's own)
 #   anfs_conf_value <tool> <name>  one setting of a tool not loaded here, as the tool would have it,
 #                              into REPLY (no fork, nothing exported)
+#   anfs_conf_file <tool> <file>   a file a package ships in the tool's config directory, the
+#                              home's or the package root's, into REPLY
+#   anfs_conf_dirs <tool> [<sub>]  the config directories a package's files are in, the home's
+#                              then the package root's, into ANFS_CONF_DIRS
 #   _ANFS_CONF_LOADED           the names anfs_load_conf exported in this process, space-separated
 #                              (not exported): config.sh tells the environment's from the files'
 
@@ -332,17 +336,50 @@ _anfs_conf_dir() {
   REPLY="${!var:-$ANFS_CONFIG_HOME/tools/$1}"
 }
 
-# The shipped settings file of a tool whose config directory is <dir>, into REPLY: <dir>/<tool>.env
-# when it is there (linked into the home), else the package root's copy
-# (<root>/.config/anfs/tools/<tool>/<tool>.env; anfs's <root>/.config/anfs/anfs.env), else
-# <dir>/<tool>.env. ANFS_PACKAGE_ROOT as it is now: the environment's, or anfs.local.env's once
-# that is read.
-# Usage: _anfs_conf_shipped <dir> <tool>
+# The package root's config directory of a tool, into REPLY: <root>/.config/anfs/tools/<tool>
+# (anfs's: <root>/.config/anfs), where ppm places what a package ships in its
+# home/.config/anfs/tools/<tool>/; 1 when the root is the home (the config directory is the only
+# one). ANFS_PACKAGE_ROOT as it is now: the environment's, or anfs.local.env's once that is read.
+# The one place that knows it: _anfs_conf_shipped, anfs_conf_file and anfs_conf_dirs ask it.
+_anfs_conf_root_dir() {
+  local root="${ANFS_PACKAGE_ROOT:-$HOME}"
+  [[ "${root%/}" != "$HOME" ]] || return 1
+  REPLY="${root%/}/.config/anfs/tools/$1"
+  [[ "$1" != anfs ]] || REPLY="${root%/}/.config/anfs"
+}
+
+# A file shipped into the config directory <dir> of a tool, into REPLY: <dir>/<file> when it is
+# there (the person's, or a package's linked into the home), else the package root's copy
+# (_anfs_conf_root_dir) when that is there, else <dir>/<file>. <file>: <tool>.env, the shipped
+# settings (anfs's <root>/.config/anfs/anfs.env), when not given.
+# Usage: _anfs_conf_shipped <dir> <tool> [<file>]
 _anfs_conf_shipped() {
-  local root="${ANFS_PACKAGE_ROOT:-$HOME}" rel="anfs/tools/$2"
-  [[ "$2" != anfs ]] || rel=anfs
-  REPLY="$1/$2.env"
-  [[ -e "$REPLY" || "${root%/}" == "$HOME" || ! -e "$root/.config/$rel/$2.env" ]] || REPLY="$root/.config/$rel/$2.env"
+  local f="${3:-$2.env}"
+  if [[ ! -e "$1/$f" ]] && _anfs_conf_root_dir "$2" && [[ -e "$REPLY/$f" ]]; then
+    REPLY="$REPLY/$f"
+  else
+    REPLY="$1/$f"
+  fi
+}
+
+# A file a tool's package ships in its config directory (agm's hooks.yml), into REPLY: the tool's
+# config directory's when it is there, else the package root's (_anfs_conf_shipped).
+# Usage: anfs_conf_file <tool> <file>
+anfs_conf_file() {
+  _anfs_conf_dir "$1"
+  _anfs_conf_shipped "$REPLY" "$1" "$2"
+}
+
+# The directories a tool finds what packages ship in its config directory, into the array
+# ANFS_CONF_DIRS, the first winning: its config directory (the person's own, and a package's
+# linked into the home), then the package root's (_anfs_conf_root_dir) when it is another. <sub>:
+# a directory in each (pmm's installers and provisioners, pcm's edges: a kind the person writes,
+# or a package stows there). A tool's lookup goes through here, never a list of its own.
+# Usage: anfs_conf_dirs <tool> [<sub>]
+anfs_conf_dirs() {
+  local sub="${2:+/$2}"
+  _anfs_conf_dir "$1"; ANFS_CONF_DIRS=("$REPLY$sub")
+  if _anfs_conf_root_dir "$1"; then ANFS_CONF_DIRS+=("$REPLY$sub"); fi
 }
 
 # Usage: anfs_conf_files <tool>   (anfs: ~/.config/anfs/anfs.local.env, ~/.config/anfs/anfs.env)
