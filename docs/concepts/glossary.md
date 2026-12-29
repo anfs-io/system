@@ -409,7 +409,7 @@ bus, and wakes the agent a space's routes say an event is for.
 A computer running anfs, as the bus sees it: alone (the default), a hub, or a leaf of the hubs it
 joined.
 
-- Avoid: this machine (a machine is a VM pmm runs)
+- Avoid: this machine
 - See: [How the parts talk](../architecture/communication.md#several-hosts-one-bus)
 
 ### hub
