@@ -227,6 +227,23 @@ vaults: [x/y]'
   [[ "$output" == *"lower-priority"* ]]
 }
 
+@test "a stack depends on any of its own organisation's sources, a higher one too (ppm's rule; 9e6ff27d)" {
+  # acme's sources kernel, then extensions: kernel is the higher, as the base is anfs's
+  printf 'organizations:\n  lgat: {resolve: auto}\n  acme:\n    resolve: auto\n    sources:\n      kernel: {}\n      extensions: {}\n' > "$HOME/.config/anfs/machine.yml"
+  mkdir -p "$SOURCES/acme/kernel/stacks/system" "$SOURCES/acme/extensions/stacks/lab"
+  printf 'packages: [acme/core]\n' > "$SOURCES/acme/kernel/stacks/system/stack.yml"
+  printf 'stacks: [acme/system, base]\npackages: [acme/tool]\n' > "$SOURCES/acme/extensions/stacks/lab/stack.yml"
+  run "$STM" show acme/lab
+  [ "$status" -eq 0 ]
+  [ "${lines[1]}" = $'acme/system\tstacks\t-\t-\tacme/lab' ]
+  [ "${lines[2]}" = $'acme/base\tstacks\t-\t-\tacme/lab' ]
+  # another organisation's higher source is still refused
+  stack acme up <<<'stacks: [lgat/app]'
+  run "$STM" show acme/up
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"lower-priority"* ]]
+}
+
 @test "dependency order: depth-first, each stack once, dependencies first" {
   stack acme a <<<'packages: [p/a]'
   stack acme b <<<'stacks: [a]

@@ -6,7 +6,7 @@
 #
 #   version: 0.2.0
 #   description: ...
-#   stacks: [lgat/base]               # installed first; same or lower-priority source (ppm's rule)
+#   stacks: [lgat/base]               # installed first; its own organisation or a lower-priority one (ppm's rule)
 #   packages: [anfs/ruby]            # each key a resource directory, its value a list of
 #   skills: [lgat/rails-conventions]  # <org>/<name> (any psm address: owner/repo[:skill]); an entry may be a one-key map with status:
 #   containers: [{ anfs/ui: { status: running } }]  # running|stopped (machines too)
@@ -232,10 +232,12 @@ _stack_load() {
 # --- resolving ------------------------------------------------------------------------------------
 
 # The highest-priority stack <spec> names at or below source index <min>: "index<TAB>source<TAB>dir"
-# into REPLY; false when there is none. Call anfs_sources stacks first.
+# into REPLY; false when there is none. <own>, the dependent's index, is resolve.sh's: its
+# organisation's sources are one namespace with it, above <min> too (ppm's rule). Call anfs_sources
+# stacks first.
 stack_find() {
   local m
-  m=$(anfs_find stacks "$1" "${2:-0}") || return 1
+  m=$(anfs_find stacks "$1" "${2:-0}" "${3:--1}") || return 1
   REPLY="${m%%$'\n'*}"
 }
 
@@ -257,9 +259,9 @@ stack_resolve() {
 }
 
 _stack_visit() {
-  local spec="$1" min="$2" chain="$3" idx src dir q need
-  if ! stack_find "$spec" "$min"; then
-    [[ -z "$chain" ]] || _stack_fail 1 "stack '$spec' not found (needed by ${chain##* -> }: a stack depends on its own source or a lower-priority one)"
+  local spec="$1" min="$2" chain="$3" own="${4:--1}" idx src dir q need
+  if ! stack_find "$spec" "$min" "$own"; then
+    [[ -z "$chain" ]] || _stack_fail 1 "stack '$spec' not found (needed by ${chain##* -> }: a stack depends on its own organisation's sources or a lower-priority one)"
     _stack_fail 1 "stack '$spec' not found (stm list)"
   fi
   IFS=$'\t' read -r idx src dir <<< "$REPLY"
@@ -272,7 +274,7 @@ _stack_visit() {
   STACK_DEPS[$q]=""
   while IFS= read -r need; do
     [[ -n "$need" ]] || continue
-    _stack_visit "$need" "$idx" "$chain -> $q"
+    _stack_visit "$need" "$idx" "$chain -> $q" "$idx"
     STACK_DEPS[$q]+="$_STACK_LAST "
   done <<< "${STACK_NEEDS[$q]}"
   unset '_STACK_ON[$q]'

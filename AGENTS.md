@@ -342,8 +342,9 @@ machines: []                             # running|stopped
 - **An entry** is a string (`<org>/<name>`, what the tool's list prints, or a bare name) or a
   one-key map whose value may hold `status:` and nothing else. `status:` is checked against the
   kind: `running|stopped` for containers and machines; other kinds take none (64). Absent means the tool's default after install.
-- **`stacks:`** resolve recursively with ppm's layering rule (a stack depends on its own source or
-  a lower-priority one); a cycle is 1, naming the chain. The order is depth-first, each stack
+- **`stacks:`** resolve recursively with ppm's layering rule (a stack depends on its own
+  organisation's sources, whatever their order, or a lower-priority organisation's: resolve.sh's
+  `anfs_find` with the dependent's index); a cycle is 1, naming the chain. The order is depth-first, each stack
   once, dependencies first; then the kinds in anfs's order, not the manifest's: packages, skills,
   containers, machines. Remove is the reverse.
 
