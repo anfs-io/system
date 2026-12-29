@@ -16,8 +16,8 @@ is today. Each tool's full command reference is in its own README, and
 How anfs is put together, for when you want the big picture before you dive in, or need to know
 why something works the way it does.
 
-- [Overview](architecture/overview.md): the main pieces of anfs, what each one is for, and how
-  they connect.
+- [Overview](architecture/overview.md): the main pieces of anfs, what each one is for, how
+  they connect, and what is on your machine once it is installed.
 - [Signals, events and work](architecture/signals-events-work.md): how anfs notices that
   something happened on your machines, tells the people and agents who care, and turns a
   problem into a piece of work someone picks up.

@@ -42,6 +42,96 @@ flowchart TB
   AGENTS -->|work in| SPACES
 ```
 
+## On one machine
+
+The picture above is where things come from. The two below are what is on your machine once
+they are installed: what lives in your home directory, and what runs in the background. Each box
+names where it is, so you can go and look.
+
+What is in your home directory, and which tool put it there:
+
+```mermaid
+flowchart LR
+  subgraph HOMEDIR["Trust zone: this machine (a host), your home directory (HOME)"]
+    subgraph XDG["the XDG homes: ~/.config, ~/.local/share, ~/.local/state, ~/.cache"]
+      SRC[("sources: clones of git repos<br/>~/.local/share/anfs/sources/&lt;org&gt;/&lt;label&gt;")]
+      BIN["the tools, links into the sources<br/>~/.local/bin: anfs, ppm, pcm, pmm, psm,<br/>wsm, stm, tsm, agm, dsm, wim"]
+      SP["spaces: their repositories and document store<br/>organizations/&lt;org&gt;/spaces/&lt;path&gt;"]
+      JOB["jobs: worktrees on one branch<br/>organizations/&lt;org&gt;/jobs/&lt;job&gt;"]
+      SB["a job's sandbox: XDG homes of its own,<br/>in the job's scratch under ~/.cache"]
+      LOG[("the event log<br/>~/.local/state/anfs/events/&lt;scope&gt;")]
+    end
+    HF["each program's own folder:<br/>~/.claude, ~/.agents, ~/.ssh"]
+    UPD["the updater: a copy, ~/anfs-updater<br/>its runs: ~/.local/state/anfs-updater/runs"]
+  end
+  ENG["podman: pcm's containers<br/>qemu, tart: pmm's machines<br/>Tailscale: tsm's tailnet"]
+  SRC -->|"ppm links each package's files"| BIN
+  SRC -->|"psm links skills"| HF
+  SRC -->|"anfs/updater's install copies it"| UPD
+  BIN -->|"wsm clones and links"| SP
+  SP -->|"agm job create"| JOB
+  JOB -.->|"your shell, cd into the job"| SB
+  BIN -->|"every tool logs events"| LOG
+  BIN -->|"pcm, pmm, tsm"| ENG
+```
+
+What runs in the background, and how the parts reach each other:
+
+```mermaid
+flowchart LR
+  subgraph HOST["Trust zone: this machine (a host)"]
+    BIN["the tools<br/>~/.local/bin"]
+    LOG[("the event log")]
+    subgraph SVC["services: launchd agents (macOS), systemd user units (Linux)"]
+      D["anfsd<br/>io.anfs.anfsd"]
+      NATS{{"the bus: NATS with JetStream<br/>io.anfs.nats, 127.0.0.1:47222"}}
+      UI["the dashboard<br/>io.anfs.ui, 127.0.0.1:9292"]
+      RPC["the toolkit API: anfs rpc<br/>io.anfs.rpc, or anfsd serves it"]
+      W["agm's session watch<br/>io.anfs.agm-watch"]
+      T["the updates timer<br/>io.anfs.updates"]
+      US["the updater's service<br/>io.anfs-updater"]
+    end
+    UPD["the updater<br/>~/anfs-updater"]
+    AG["agent sessions in a harness,<br/>kept by the session host"]
+    JOB["jobs"]
+  end
+  BIN -->|"every tool logs events"| LOG
+  LOG -->|"read by"| D
+  D <-->|"publishes, subscribes"| NATS
+  NATS --> UI
+  UI -->|"requests"| RPC
+  RPC -->|"runs the tools"| BIN
+  D -->|"dispatch: a headless agent session"| AG
+  W -->|"lifecycle hooks"| AG
+  AG -->|"works in"| JOB
+  T -->|"anfs upgrade --tonight: its plan queued"| US
+  US -->|"runs"| UPD
+  UPD -->|"services down, the steps, services up"| SVC
+```
+
+- **In your home directory.** Everything anfs keeps is under the XDG homes ([Where things go on
+  disk](#where-things-go-on-disk)): the sources, which ppm links each package's files from (the
+  tools in `~/.local/bin` are links into the source clones, so a source's change is live at once),
+  your organisations' spaces and jobs, and the event log. The few files another program reads only
+  from its own place (a harness's `~/.claude` and `~/.agents`, where psm links skills; `~/.ssh`)
+  are written by the one package that needs each.
+- **In the background.** Each service is a launchd agent on macOS (`~/Library/LaunchAgents`) or
+  a systemd user unit on Linux, written by the package that brings it: NATS and anfsd (the `bus`
+  stack), the dashboard (the `ui` stack), agm's session watch (anfs/agm: it runs each agent
+  session's lifecycle hooks), the updates timer (anfs/updates: it checks what is ready, and runs
+  an upgrade you scheduled for tonight) and the updater's own service (anfs/updater). The base
+  install runs none (only the toolkit API's socket, which starts `anfs rpc` when a request
+  comes): `anfs bus status` lists the bus's, `anfs ui status` the dashboard's.
+- **Upgrades run from outside.** `anfs upgrade --now` and `--tonight` hand their plan to the
+  updater, a copy of one file at `~/anfs-updater` that uses nothing of anfs, so no upgrade
+  changes the program running it: it takes every service down (saving what each was doing),
+  runs the steps, and brings them back. See [Keep your machine up to date](../guides/upgrades.md).
+- **Jobs and their sandbox.** Work in progress happens in a job, its own worktrees on one branch
+  (`agm job create`). When your shell goes into a job, agm points the XDG homes at empty ones of
+  the job's own, so you can try the job's tools without touching your live settings and records;
+  `HOME`, the services and the bus stay this machine's, and the commands that would change them
+  refuse there (`agm help sandboxes`).
+
 ## Sources
 
 An **organisation** is a namespace (every address names one: `anfs/pcm`, `lgat/solana`), and a
