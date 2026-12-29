@@ -76,7 +76,7 @@ do.
 - [Ship your organisation's setup as one repo](guides/source-for-an-organization.md): you
   look after a team's tools and want its settings, services, agents' skills and workspaces in one
   repository that anyone adds with one command, built on what anfs ships rather than a copy.
-- [Keep your machine up to date](guides/upgrades.md): you want to be told when a new anfs, your
+- [Keep your host up to date](guides/upgrades.md): you want to be told when a new anfs, your
   sources' changes or newer software is ready, and to upgrade only when you say: now, or tonight.
 - [Keep your work in a document store](guides/dsm.md): you want your project's plans, tasks and
   decisions written down where you and your AI agents both find them, with the questions agents

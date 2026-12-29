@@ -1,9 +1,10 @@
-# Keep your machine up to date
+# Keep your host up to date
 
-You want your machine to tell you when a new anfs, a source's changes or newer software for your
-packages is ready, and to upgrade only when you say: now, or tonight while you sleep. This is how
-anfs looks after a machine. It works like macOS: you are told an update is ready and what it
-brings, it can be downloaded ahead, and nothing is installed until you say so.
+You want your host (the computer anfs runs on) to tell you when a new anfs, a source's changes or
+newer software for your packages is ready, and to upgrade only when you say: now, or tonight while
+you sleep. This is how anfs keeps a host up to date. It works like macOS: you are told an update
+is ready and what it brings, it can be downloaded ahead, and nothing is installed until you say
+so.
 
 ## See what is ready
 
@@ -11,7 +12,7 @@ brings, it can be downloaded ahead, and nothing is installed until you say so.
 anfs upgrade -n --fetch
 ```
 
-It looks for what is new, then lists what is ready and what each brings:
+It looks for what is new, then lists what is ready, a row each, and what each brings:
 
 - **anfs itself**: the newer release, with the first lines of its release notes.
 - **Your sources**: each one with commits you do not have yet, and what they are.
@@ -37,8 +38,8 @@ The steps are run by the updater, a small program kept apart from the rest of an
 (`~/.local/lib/anfs/updater/anfs-updater`, with `anfs-updater` on your PATH) that anfs itself
 never changes or moves, so an upgrade cannot pull the floor from under its own feet. Before
 the steps it stops everything anfs runs here, saving what was running (and, if you run agents,
-their sessions); afterwards it starts exactly that again. If the machine restarts in the middle,
-the updater puts things back when you log in again (on Linux, when the machine starts: anfs turns
+their sessions); afterwards it starts exactly that again. If the host restarts in the middle,
+the updater puts things back when you log in again (on Linux, when the host starts: anfs turns
 on systemd's linger for you). Every install has it; one from before it came with every install
 gets it with:
 
@@ -51,29 +52,27 @@ ppm install anfs/updater
 
 If your agents are still at work when the wait is over, or something running here will not stop,
 nothing is changed: anfs says what was busy and stops. An upgrade planned for tonight that finds
-your machine busy is put off to the next night, and `anfs updates show` counts how often.
+your host busy is put off to the next night, and `anfs updates show` counts how often.
 
 If a step fails, anfs puts back what it can: your sources go back to where they were and the
 packages that changed are installed again. Homebrew cannot go back to an older version, so anfs
 itself stays upgraded; anfs says so, and says the commands for anything it could not put back.
+A failed upgrade always tells you with a notification, whatever your settings say.
 `anfs updates show` says how the last upgrade went.
 
 ## The timer
 
-`--tonight` needs the updates timer, which also looks for updates for you:
+Every install has the updates timer, which looks for updates for you and runs what you planned
+for tonight (one from before it came with every install gets it with `ppm install
+anfs/updates`). Every 15 minutes it runs an upgrade you planned for tonight once its window has
+come, and, as often as your settings say, looks for what is ready and, if you asked for it, tells
+you with a notification when something new is. `ppm remove anfs/updates` takes it away again;
+`--tonight` needs it.
 
-```sh
-ppm install anfs/updates
-```
+## Your update settings
 
-Every 15 minutes it runs an upgrade you planned for tonight once its window has come, and, as
-often as your policy says, looks for what is ready and tells you with a notification when
-something new is. `ppm remove anfs/updates` takes it away again.
-
-## Your policy
-
-How often to look, whether to download ahead, when tonight's window is and whether to tell you are
-yours to choose, in `~/.config/anfs/machine.yml`:
+How often to look, whether to download ahead, whether to ask or install tonight, when tonight's
+window is and whether to tell you are yours to choose, in `~/.config/anfs/machine.yml`:
 
 ```yaml
 updates:

@@ -150,7 +150,7 @@ ppm upgrade
 anfs is released as one version: the formula is the release, and `ppm upgrade` moves anfs's
 source to the release you upgraded to, then upgrades what your packages installed. `ppm upgrade
 -n` shows what would change first. To be told when there is something to upgrade, see
-[Keep your machine up to date](upgrades.md).
+[Keep your host up to date](upgrades.md).
 
 ## Take it away
 

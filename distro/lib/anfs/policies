@@ -17,10 +17,10 @@
 # layers merged here, anfs-30w1u; its field the path without the dot: anfsd.approvals.merge); - when none does yet (wsm validate says a loosening as an error
 # then: the value is not held to by its reader).
 #
-# Named by the item, not here yet: tsm's checks (none in a space.yml today); the update policy
-# (machine.yml's updates:, anfs upgrade: core's defaults and this machine's, no space or
-# organisation layer to loosen it yet; its keys come here with the organisation's layer,
-# anfs-ewjz8).
+# Named by the item, not here yet: tsm's checks (none in a space.yml today). Not a policy: the
+# host's update settings (machine.yml's updates:, anfs updates show: core's defaults and this
+# host's; no space's rules can reach a host's, anfs-x3638 Q4); with the organisation's layer
+# (anfs-ewjz8) they may become one.
 
 .agm.hooks.before-edit.guard.level  off warn block  agm
 .anfsd.approvals.merge              auto person     anfsd

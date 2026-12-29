@@ -118,7 +118,7 @@ if [[ -f "$_ANFS_LIB_DIR/events.sh" ]]; then source "$_ANFS_LIB_DIR/events.sh"; 
 # anfs notification send (lib/anfs/notify.sh): the one notifier
 # shellcheck source=/dev/null
 if [[ -f "$_ANFS_LIB_DIR/notify.sh" ]]; then source "$_ANFS_LIB_DIR/notify.sh"; fi
-# anfs upgrade (lib/anfs/upgrade.sh): the care of the machine, and its timer's tick
+# anfs upgrade, anfs updates (lib/anfs/upgrade.sh): keeping the host up to date; the timer's tick
 # shellcheck source=/dev/null
 if [[ -f "$_ANFS_LIB_DIR/upgrade.sh" ]]; then source "$_ANFS_LIB_DIR/upgrade.sh"; fi
 cli_group organization "The organisations: the namespaces every address names"

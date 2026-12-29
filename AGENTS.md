@@ -1764,17 +1764,20 @@ step sets with the resources, in the same commit), the one file anfs's readers r
 (`anfs --version`, `anfs_installed_version`, `anfs rpc`'s version, the upgrade check's upstream),
 at the same path in a checkout as in an install (anfs-3l4nz); none parses the release resource.
 
-## Machine care: anfs upgrade (lib/anfs/upgrade.sh)
+## Updates: anfs upgrade, anfs updates (lib/anfs/upgrade.sh)
 
-Core owns the care of a machine (anfs-io/docs anfs-c1d9b; the person, 2026-12-23), because a
-machine with core alone (ppm for a person's own packages) needs upgrades too. **It behaves like
-macOS**: it tells the person an update is ready and what it brings, downloads it ahead when the
-policy allows, and **installs only when the person says** (`anfs upgrade`, or `--tonight`: once, in
-the window). Nothing installs on its own. Its fleet half (a release on the bus, a breaking one
-upgraded together after a stand-down) is anfs-ewjz8, on the same policy and hooks; its ui page,
-anfs-0ha10's, calls `anfs upgrade` through RPC.
+Core keeps a host up to date (anfs-io/docs anfs-c1d9b, anfs-x3638; the person, 2026-12-23),
+because a host with core alone (ppm for a person's own packages) needs upgrades too. The words
+(anfs-x3638 Q4): a **host** is the computer running anfs (the consumers' glossary; a "machine"
+there is a VM pmm runs), and `updates:` is the **host's update settings**, never a "policy" (a
+value a space may tighten). **It behaves like macOS**: it tells the person an update is ready and
+what it brings, downloads it ahead when the settings allow, and **installs only when the person
+says** (`anfs upgrade`, or `--tonight`: once, in the window; `install: tonight`: each new set in
+the window). Nothing installs at once on its own. Its fleet half (a release on the bus, a
+breaking one upgraded together after a stand-down) is anfs-ewjz8, on the same settings and
+hooks; its ui page, anfs-0ha10's, calls `anfs upgrade -n` and `anfs updates` through RPC.
 
-- **The policy** is `updates:` in `machine.yml` (`~/.config/anfs/machine.yml`), merged over
+- **The host's update settings** are `updates:` in `machine.yml` (`~/.config/anfs/machine.yml`), merged over
   core's defaults through layers.sh (`anfs updates show`, each value's layer; `anfs
   updates set KEY=VALUE`, `KEY=` the default again). `check` (`never`, `hourly`, `daily`, `weekly`
   or a schedule.sh schedule; default `daily`), `download` (`brew fetch` ahead; default `false`),
@@ -1827,8 +1830,9 @@ anfs-0ha10's, calls `anfs upgrade` through RPC.
   or a oneshot systemd user service and its `.timer` (service.sh's timers: `anfs_timer_write`,
   `_load`, `_remove`, `_state`; the spec `_ANFS_UPGRADE_TIMER`), every 15 minutes running `anfs
   __upgrade_tick`: an upgrade scheduled for the window runs when it has come (one missed, the
-  machine asleep, moves to the next night); else the check when the policy's `check` is due (the
-  download, and the person told of a new set). Its remove takes the timer away and drops a
+  host asleep, moves to the next night); else the check when `updates.check` is due (the
+  download, a new set scheduled with `install: tonight`, and the person told of a new set). In the
+  system stack, so a fresh host has it. Its remove takes the timer away and drops a
   scheduled upgrade; `--tonight` is refused without it (69, `next: ppm install anfs/updates`).
 - **The updater** is the package anfs/updater (layer core, anfs-zv09d): `anfs upgrade` and
   the window's tick run the check and the before hooks, then hand the rest to it
@@ -1851,7 +1855,8 @@ anfs-0ha10's, calls `anfs upgrade` through RPC.
   tick waits. `anfs upgrade` follows its log (`anfs-updater follow`); under `--json` it gives the run's
   id.
 - **State**, `$ANFS_STATE_HOME/upgrade/`: `checked`, `ready.tsv`, `available` (the set last
-  said), `scheduled` (at, until, by), `before.tsv` (the run's snapshot), `last.json`, `lock`
+  said), `installs` (the set `install: tonight` last scheduled), `scheduled` (at, until, by,
+  put off), `before.tsv` (the run's snapshot), `last.json`, `lock`
   (one upgrade at a time; a tick during one does nothing), `run.env` and `plan` while the updater
   has a run.
 - **A locale in every unit** (anfs-8ypbp): Homebrew's bash 5.3 on macOS segfaults, now and then,
@@ -3143,7 +3148,7 @@ anfs_callback_file       <tool>                    # the registrations file
   `lgat/tech/web`, no trailing `/`). wsm's are tied to the outcome, not the command: `wsm create`
   invokes `space.installed` for a space it installs, a re-install of what is installed invokes
   nothing, `--dry-run` invokes nothing, and `implode` invokes `space.removed` for every space.
-  anfs (`anfs upgrade`, "Machine care": `upgrade.started` before its steps, a handler's failure
+  anfs (`anfs upgrade`, "Updates": `upgrade.started` before its steps, a handler's failure
   stopping it, then `upgrade.completed`, `upgrade.failed` or `upgrade.rolled-back`, each with the
   run's id; `_ANFS_CALLBACK_FAILED` is how many handlers failed). psm, pcm and pmm invoke none yet:
   add a callback when there is a listener.
@@ -4185,7 +4190,7 @@ copying a newer one), and the bats run them.
   package's tracker undone by `implode`); `package.failed` (`step` `manifest`, `link` or
   `pre_remove`; `error`). Nothing for `-n` or a layer that was not installed; a failing hook stops
   the run with no event. `ppm move` and `ppm file` log nothing.
-  `anfs upgrade` ("Machine care"): into the machine scope, subject the host's short name:
+  `anfs upgrade` ("Updates"): into the machine scope, subject the host's short name:
   `upgrade.available` (`ready`, `anfs`, `to`) for a set not said before, `upgrade.started`
   (`run`, `by`: person or window, `ready`, `from`, `to`), `upgrade.completed` (`run`, `from`,
   `to`, `seconds`), `upgrade.failed` (`run`, `step`, `error`, `seconds`), `upgrade.rolled-back`
@@ -5181,8 +5186,8 @@ sources:
   extensions: {origin: stack}
 ```
 
-Beside `organizations:`, the machine's `machine.yml` holds the update policy, `updates:` ("Machine
-care"): written by `anfs updates set`, read by `anfs upgrade`; the sources' code ignores it.
+Beside `organizations:`, the host's `machine.yml` holds its update settings, `updates:`
+("Updates"): written by `anfs updates set`, read by `anfs upgrade`; the sources' code ignores it.
 
 Keys of an organisation: `origin` (its GitHub owner; default its name), `resolve`, `priority`,
 `ui` (a boolean: the ui shows it), `sources`. Keys of a source: `origin` (a repository's name at
@@ -5717,9 +5722,9 @@ distro/lib/anfs/     what every tool sources
                # paths, PATH, HOME), loaded, stopped, removed, asked (anfs_service_*; _ANFS_SERVICE_OS for
                # tests). The bus's two; rpc.sh (socket-activated) stays as it is. Timers too
                # (anfs_timer_*: StartInterval, or a oneshot unit and its .timer): anfs/updates's
-  upgrade.sh   # anfs upgrade (anfs_upgrade_cli): the policy (machine.yml's updates:), the check, the
-               # sequence with its callbacks and events, the way back, the timer's __upgrade_tick.
-               # See "Machine care"
+  upgrade.sh   # anfs upgrade and anfs updates (anfs_upgrade_cli): the host's update settings
+               # (machine.yml's updates:), the check, the sequence with its callbacks and events, the
+               # way back, the timer's __upgrade_tick. See "Updates"
   layers.sh    # cascades: layers merged lowest first with per-key rules, each value's layer kept,
                # shown as YAML with a `# <layer>` comment per value or JSON (values, provenance,
                # layers). anfs organization show, wsm show's Policy. See "Cascades: one library"

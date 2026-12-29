@@ -3,7 +3,7 @@
 # `anfs __upgrade_tick` (a launchd agent with StartInterval, or a oneshot systemd user service and
 # its .timer); post_remove unloads and deletes it, and drops an upgrade scheduled for the window; a
 # reinstall changes nothing; install_check says it for -n. A temp HOME with its XDG homes inside;
-# launchctl and systemctl are stubs (never this machine's launchd or user manager).
+# launchctl and systemctl are stubs (never this host's launchd or user manager).
 #   bats packages/updates/tests/updates.bats </dev/null
 
 unset ANFS_JOB _ANFS_JOB_SAID
@@ -47,7 +47,7 @@ hook() {
   export _ANFS_SERVICE_OS=macos
   run hook install_check </dev/null
   [ "$status" -eq 0 ]
-  [ "$output" = "a launchd agent every 15m (~/Library/LaunchAgents/io.anfs.updates.plist): anfs __upgrade_tick looks for upgrades per machine.yml's updates: and tells you; it installs only what you scheduled (ppm remove anfs/updates takes it away)" ]
+  [ "$output" = "a launchd agent every 15m (~/Library/LaunchAgents/io.anfs.updates.plist): anfs __upgrade_tick looks for upgrades per the host's update settings (anfs updates show); it installs only what was scheduled (ppm remove anfs/updates takes it away)" ]
   [ ! -e "$PLIST" ]
   run hook post_install </dev/null
   [ "$status" -eq 0 ]

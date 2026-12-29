@@ -125,7 +125,7 @@ flowchart LR
 - **Upgrades run from outside.** `anfs upgrade` and `anfs upgrade --tonight` hand their plan to the
   updater, a copy of one file at `~/.local/lib/anfs/updater/anfs-updater` (a place `anfs migrate` never moves) that uses nothing of anfs, so no upgrade
   changes the program running it: it takes every service down (saving what each was doing),
-  runs the steps, and brings them back. See [Keep your machine up to date](../guides/upgrades.md).
+  runs the steps, and brings them back. See [Keep your host up to date](../guides/upgrades.md).
 - **Jobs and their sandbox.** Work in progress happens in a job, its own worktrees on one branch
   (`agm job create`). When your shell goes into a job, agm points the XDG homes at empty ones of
   the job's own, so you can try the job's tools without touching your live settings and records;

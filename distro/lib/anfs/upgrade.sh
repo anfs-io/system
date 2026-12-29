@@ -1,17 +1,18 @@
 #!/usr/bin/env bash
-# anfs: the care of a machine (anfs-c1d9b): `anfs upgrade`, what is ready and what it brings, and
-# the upgrade itself, only when the person says. Core owns it, because a machine with core alone
-# (ppm for a person's own packages) needs upgrades too; each layer above adds its part through
-# core's callbacks (lib/anfs/callbacks.sh), and core names none of them.
+# anfs: keeping a host up to date (anfs-c1d9b, anfs-x3638): `anfs upgrade`, what is ready and what
+# it brings, and the upgrade itself, only when the person says. Core owns it, because a host with
+# core alone (ppm for a person's own packages) needs upgrades too; each layer above adds its part
+# through core's callbacks (lib/anfs/callbacks.sh), and core names none of them.
 #
-# Like macOS (the person, 2026-12-23): the machine tells the person an update is ready and what
-# it brings, downloads it ahead when the policy allows, and installs only when the person says:
-# now (--now), or in the window tonight (--tonight, once). It never installs on its own.
+# Like macOS (the person, 2026-12-23): the host tells the person an update is ready and what it
+# brings, downloads it ahead when its settings allow, and installs only when the person says: now
+# (anfs upgrade: the rows, then it asks), or in the window tonight (--tonight, once; or every new
+# set, with install: tonight). It never installs at once on its own.
 #
-# THE POLICY: `updates:` in machine.yml (~/.config/anfs/machine.yml, this machine's file), merged
-# over core's defaults through layers.sh (`anfs upgrade --policy` shows each value's layer; with
-# fleet, the organisation's source is a layer between them: anfs-ewjz8). Every key is optional;
-# a value that is not valid is warned about and its default used (the safe one):
+# THE HOST'S UPDATE SETTINGS: `updates:` in machine.yml (~/.config/anfs/machine.yml, this host's
+# file), merged over core's defaults through layers.sh (`anfs updates show`, each value's layer;
+# with fleet, the organisation's source is a layer between them: anfs-ewjz8). Every key is
+# optional; a value that is not valid is warned about and its default used (the safe one):
 #
 #   updates:
 #     check: daily       how often the timer (anfs/updates) looks: never, hourly, daily, weekly,
@@ -19,35 +20,46 @@
 #                        weekly <day> HH:MM). Default daily: looking changes nothing installed
 #     download: false    fetch what the upgrade needs ahead (brew fetch of anfs's formulas), so
 #                        the upgrade itself is quick. Default false: no traffic unasked
-#     window: "03:00"    when --tonight runs it, local time: HH:MM (two hours from it), or
-#                        HH:MM-HH:MM. A window missed (the machine asleep) moves to the next night
-#     notify: true       tell the person (anfs notification send) when something new is ready, and how a
-#                        scheduled upgrade ended. Default true
+#     install: ask       ask: wait for the person; tonight: the tick schedules each new set for
+#                        the window itself (once per set; never at once). Default ask
+#     window: "03:00"    when a scheduled upgrade runs, local time: HH:MM (two hours from it), or
+#                        HH:MM-HH:MM; the host's to set. A window missed (the host asleep) moves
+#                        to the next night
+#     notify: false      tell the person (anfs notification send) when a new set is ready, when
+#                        an upgrade ends and when one is put off; a failed or rolled-back upgrade
+#                        is told whatever this says. Default false
 #
-#   anfs upgrade --set check=weekly --set download=true   writes them (an empty value: the default)
+#   anfs updates set check=weekly download=true   writes them (KEY=: the default again)
 #
-# THE CHECK (`anfs upgrade`): fetches, then lists what is ready, each with what it brings:
+# THE CHECK (`anfs upgrade -n --fetch`; -n alone: what is known, nothing fetched): what is ready,
+# each with what it brings, as rows (THING CHANGE STATUS DETAIL: an update row each), then the
+# steps an upgrade runs (a run or skip row each):
 #   anfs     the installed anfs against the newest there is: Homebrew's tap (brew update first,
 #            when this user owns Homebrew) or, from a checkout, its upstream's VERSION; what
 #            it brings is the release's notes (core's docs/releases/<major>-<minor>.md)
 #   source   each source behind its upstream (anfs source list --fetch), the commits' subjects
 #   package  what `ppm upgrade -n` says waits: packages, and the software they brought
 # What is ready is kept ($ANFS_STATE_HOME/upgrade/ready.tsv); a new set is the event
-# upgrade.available. With download: true, the formulas are fetched too.
+# upgrade.available. With download: true, the formulas are fetched too. -n --json: the rows as
+# JSON Lines, then a result (version, available, ready, checked, scheduled, put_off, last, notes).
 #
-# THE UPGRADE (--now; --tonight runs the same in the window, through the timer), in this order:
+# THE UPGRADE (anfs upgrade, after the rows and the question, -y not; the timer runs the same in
+# the window), in this order:
 #   before   upgrade.started: the event, then the callback (the layers' before hooks: anfs/agm's
-#            pauses dispatch and waits for the running work). A hook that fails stops the upgrade
-#            before anything changed (upgrade.failed, step before)
+#            pauses dispatch and waits for the running work). A hook that fails is the host busy:
+#            the upgrade stops before anything changed, naming it (upgrade.failed, step before);
+#            at the window it is put off to the next night instead, counted
 #   updater  the rest is handed to the updater (anfs/updater, anfs-zv09d; its copy at the paths
 #            register's lib.updater, ~/.local/lib/anfs/updater/anfs-updater, outside every
 #            source and never moved by anfs migrate, so no step changes the program that runs
 #            them): a plan of the steps below, each `anfs __upgrade_step <step> <run>`, the
 #            run's state between them in run.env. It brings every service down first (anfs
-#            service down --all --save: agents' sessions saved and stopped), runs the steps, brings back what ran (anfs service up --saved), and after
-#            a failure the way back, the services down meanwhile; a reboot in the middle is put
-#            back at its next start. --now follows its log to the end; the timer's tick hands it
-#            over and is done. Without the updater --now and --tonight are refused (69)
+#            service down --all --save: agents' sessions saved and stopped; one that will not
+#            come down is the host busy, as above), runs the steps, brings back what ran (anfs
+#            service up --saved), and after a failure the way back, the services down meanwhile;
+#            a reboot in the middle is put back at its next start. anfs upgrade follows its log
+#            to the end; the timer's tick hands it over and is done. Without the updater the
+#            upgrade and --tonight are refused (69)
 #   brew     where this anfs is Homebrew's: brew upgrade of anfs's formulas (anfs-core and the
 #            doors on it that are installed; lib/ppm/anfs.sh), the old kegs kept
 #            (HOMEBREW_NO_INSTALL_CLEANUP), then the source core is moved to the new release's
@@ -64,7 +76,7 @@
 # (ppm install -r). Homebrew has no way back: a formula upgraded stays, said, and the source core
 # stays at its tag with it. What went back and what stayed is said, recorded
 # ($ANFS_STATE_HOME/upgrade/last.json) and the event upgrade.rolled-back; what stayed is the next:
-# line.
+# line. A failed or rolled-back upgrade is told to the person, with the run's log.
 #
 # EVENTS (machine scope, subject the host's short name; data flat strings): upgrade.available
 # (ready, anfs, to), upgrade.started (run, by: person or window, ready, from, to),
@@ -76,16 +88,18 @@
 # registers from its install.sh: anfs_callback_register anfs "$_PPM_CURRENT_PACKAGE" "<cmd>" --on
 # upgrade.started --on upgrade.completed ... A failing upgrade.started handler stops the upgrade.
 #
-# THE TIMER is the package anfs/updates (its own, so it is shown and its remove takes it away):
-# every _ANFS_UPGRADE_TICK seconds it runs `anfs __upgrade_tick`: a scheduled upgrade whose window
-# has come runs; else, when the policy's check is due, the check (and download), and the person is
-# told when what is ready is new. Without it nothing looks and --tonight is refused.
+# THE TIMER is the package anfs/updates (its own, so it is shown and its remove takes it away; in
+# the system stack): every _ANFS_UPGRADE_TICK seconds it runs `anfs __upgrade_tick`: a scheduled
+# upgrade whose window has come runs; else, when updates.check is due, the check (anfs upgrade -n
+# --fetch's: and the download, a new set scheduled with install: tonight), and the person is told
+# when what is ready is new. Without it nothing looks and --tonight is refused.
 #
 # State: $ANFS_STATE_HOME/upgrade/: checked (epoch of the last check), ready.tsv (kind, name,
-# from, to, detail), available (the last set an event and a notification said), scheduled (at,
-# until, by: epochs), before.tsv (the run's snapshot), last.json (the last upgrade), lock; while
-# the updater has the run: run.env (its state: declare -p of _ANFS_UP_STATE) and plan (the plan
-# handed), both gone at its end.
+# from, to, detail), available (the last set an event and a notification said), installs (the
+# last set install: tonight scheduled), scheduled (at, until, by, put off: epochs, then a count),
+# before.tsv (the run's snapshot), last.json (the last upgrade: completed, failed, rolled-back or
+# put-off), lock; while the updater has the run: run.env (its state: declare -p of _ANFS_UP_STATE)
+# and plan (the plan handed), both gone at its end.
 #
 # Functions only, the bash floor. Needs paths.sh, log.sh, cli.sh, sources.sh (anfs sources them);
 # loads layers.sh, schedule.sh, repo.sh, version.sh and ppm's anfs.sh when a command needs them.
@@ -94,7 +108,7 @@ _ANFS_UPGRADE_TICK=900
 # The timer anfs/updates installs (lib/anfs/service.sh's timer spec)
 declare -gA _ANFS_UPGRADE_TIMER=(
   [label]=io.anfs.updates [unit]=anfs-updates.service [by]=anfs/updates [every]=$_ANFS_UPGRADE_TICK
-  [desc]="anfs's updates: checks per machine.yml's updates:, runs an upgrade scheduled for its window"
+  [desc]="anfs's updates: checks per the host's update settings (machine.yml's updates:), runs an upgrade scheduled for its window"
 )
 _ANFS_UP_KEYS="check download install window notify"
 _ANFS_UP_BOOLS="download notify"
@@ -156,9 +170,9 @@ changes nothing" \
     --example "anfs updates set window=02:00-04:00" --example "anfs updates set download=" --changes
 }
 
-# --- the policy ---------------------------------------------------------------------------------
+# --- the settings -------------------------------------------------------------------------------
 
-# The policy into UP_SET[<key>] (check as a schedule.sh schedule in UP_SET[schedule]), each
+# The host's update settings into UP_SET[<key>] (check as a schedule.sh schedule in UP_SET[schedule]), each
 # value's layer in UP_SET_FROM[<key>]; a value that is not valid is warned about (once) and its
 # default used, the warning in UP_SET_BAD[<key>]. 1 when machine.yml cannot be read (defaults used)
 anfs_updates_read() {
@@ -168,7 +182,7 @@ anfs_updates_read() {
   declare -F anfs_schedule_valid >/dev/null || source "$_ANFS_LIB_DIR/schedule.sh"
   if [[ -f "$_ANFS_MACHINE_FILE" ]]; then
     if ! m=$(yq -o json -I0 '.updates // {}' "$_ANFS_MACHINE_FILE" 2>/dev/null); then
-      _anfs_up_warn_once file "$(anfs_display "$_ANFS_MACHINE_FILE") cannot be read: the update policy's defaults are used"
+      _anfs_up_warn_once file "$(anfs_display "$_ANFS_MACHINE_FILE") cannot be read: the update settings' defaults are used"
       m="{}" rc=1
     fi
     t=$(yq -p json -r 'type' <<< "$m" 2>/dev/null) || t=""
@@ -216,7 +230,7 @@ anfs_updates_read() {
 _anfs_up_keys_said() { local k="${_ANFS_UP_KEYS// /, }"; printf '%s' "${k%, *} and ${k##*, }"; }
 _anfs_up_said() { [[ "$1" =~ ^[a-z0-9]+$ ]] && printf '%s' "$1" || printf '"%s"' "$1"; }
 
-# A warning once per process (a tick reads the policy more than once)
+# A warning once per process (a tick reads the settings more than once)
 declare -gA _ANFS_UP_WARNED=()
 _anfs_up_warn_once() {
   [[ -z "${_ANFS_UP_WARNED[$1]:-}" ]] || return 0
@@ -352,7 +366,7 @@ _anfs_up_paths() {
 }
 
 _anfs_up_now() { printf -v REPLY '%(%s)T' -1; [[ -z "${_ANFS_UPGRADE_NOW:-}" ]] || REPLY="$_ANFS_UPGRADE_NOW"; }
-_anfs_up_host() { REPLY="${HOSTNAME:-$(uname -n 2>/dev/null)}"; REPLY="${REPLY%%.*}"; [[ -n "$REPLY" ]] || REPLY=machine; }
+_anfs_up_host() { REPLY="${HOSTNAME:-$(uname -n 2>/dev/null)}"; REPLY="${REPLY%%.*}"; [[ -n "$REPLY" ]] || REPLY=host; }
 _anfs_up_time() { local LC_ALL=C; printf -v REPLY '%(%a %H:%M)T' "$1"; }
 _anfs_up_iso() { local LC_ALL=C; TZ=UTC printf -v REPLY '%(%Y-%m-%dT%H:%M:%SZ)T' "$1"; }
 
@@ -555,7 +569,7 @@ _anfs_up_ready_text() {
 }
 
 # After a check that fetched: the state kept, and a set not said before is upgrade.available
-# (and told the person when <tell> and the policy's notify say so). Usage: _anfs_up_record <tell>
+# (and told the person when <tell> and updates.notify say so). Usage: _anfs_up_record <tell>
 _anfs_up_record() {
   local tell="$1" text sig said="" now n=${#UP_R_KIND[@]}
   mkdir -p -- "$UP_DIR"
@@ -1150,7 +1164,7 @@ cmd___upgrade_step() {
 }
 
 # The timer's (anfs/updates): a scheduled upgrade whose window has come runs (a window missed
-# moves to the next night); else, when the policy's check is due, the check, the download, and
+# moves to the next night); else, when updates.check is due, the check, the download, and
 # the person told of what is new. An upgrade running: nothing
 cmd___upgrade_tick() {
   local now last=0 rc=0
