@@ -106,8 +106,10 @@ meta:
   # Core's collection in the dashboard (anfs/ui, anfs-0ha10): its section of the menu, its members
   # every installed package of these layers (common's too: the tools agents and fleets share), and
   # its overview's tiles, each a read of the toolkit API (`anfs ui collection list` lists them;
-  # Anfs::Collections in the ui toolkit says what a tile may say)
+  # Anfs::Collections in the ui toolkit says what a tile may say). Its plugin (ui/, anfs-x3638): the
+  # host's Settings, its updates (anfs updates show and set, anfs upgrade), at /admin/settings
   ui:
+    plugin: ui
     collection:
       key: core
       label: Core

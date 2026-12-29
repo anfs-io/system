@@ -1,0 +1,25 @@
+{
+  "host": "node2",
+  "check": "daily",
+  "download": false,
+  "install": "ask",
+  "window": "03:00",
+  "notify": false,
+  "development": true,
+  "ref": null,
+  "leaves_main": false,
+  "layers": {
+    "check": "default",
+    "download": "default",
+    "install": "default",
+    "window": "default",
+    "notify": "default",
+    "development": "ref"
+  },
+  "checked": null,
+  "scheduled": null,
+  "put_off": 0,
+  "last": null,
+  "last_at": null,
+  "ready": 0
+}
