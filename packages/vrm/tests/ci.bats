@@ -123,8 +123,14 @@ jobs_failed() {
   commit_at spaces/acme/runtime 7300 "$(printf 'runtime: gofmt\n\nDsm-Item: acme-d0n1')" fmt.go 'package main\n'
   NEW=$(git -C "$rt" rev-parse main)
   runs "" "$(run_json 13 1 CI main completed success)" "$(run_json 12 2 Release v0.2.0 completed success)"
+  # a state from before the fix: the head moved, the cut left behind; part update again catches it up
   run vrm part update acme runtime head=main
   [ "$status" -eq 0 ]
+  st="$XDG_STATE_HOME/anfs/tools/vrm/acme/current.json"
+  jq --arg o "$SHA" '.parts |= map(if .name == "runtime" then .cut = $o else . end)' "$st" > "$st.t" && mv "$st.t" "$st"
+  run vrm part update acme runtime head=main
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"runtime"*"cut"*"its head (not tagged yet)"* ]]
   # not tagged yet: the cut moves with the head
   [ "$(jq -r '.parts[] | select(.name == "runtime") | .cut' "$XDG_STATE_HOME/anfs/tools/vrm/acme/current.json")" = "$NEW" ]
   publish_sums v0.2.0

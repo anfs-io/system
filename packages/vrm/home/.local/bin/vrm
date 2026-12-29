@@ -976,7 +976,17 @@ cmd_part_update() {
   new=$(git -C "${VP_DIR[$i]}" rev-parse -q --verify "$want^{commit}" 2>/dev/null) ||
     anfs_fail 1 "$part: no commit $want in $(anfs_display "${VP_DIR[$i]}")"
   _vr_head "$part"; old="$REPLY"
-  if [[ "$new" == "$old" ]]; then anfs_info "$part: its head is ${new:0:12} already: nothing changed"; return 0; fi
+  if [[ "$new" == "$old" ]]; then
+    # a head recorded before the cut moved with it (anfs-6n2kp): the cut catches up, before the tag
+    if ! _vr_step_done freeze "$part" tag &&
+      [[ "$(jq -r --arg n "$part" '.parts[] | select(.name == $n) | .cut // ""' <<< "$VST")" != "$new" ]]; then
+      _vr_state_set '.parts |= map(if .name == $n then .cut = $h else . end)' --arg n "$part" --arg h "$new"
+      anfs_item "$part" cut "${new:0:12}, its head (not tagged yet)"
+      anfs_next "vrm freeze $VR_NAME"
+      return 0
+    fi
+    anfs_info "$part: its head is ${new:0:12} already: nothing changed"; return 0
+  fi
   git -C "${VP_DIR[$i]}" merge-base --is-ancestor "$old" "$new" 2>/dev/null ||
     anfs_fail 1 "$part: ${new:0:12} does not hold ${old:0:12}, the head recorded: the release would lose commits"
   n=$(git -C "${VP_DIR[$i]}" rev-list --count "$old..$new")
