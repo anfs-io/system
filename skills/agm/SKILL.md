@@ -53,6 +53,10 @@ your choice: no `~/work/`, `~/scratch/`, `/tmp/<name>` or a directory of your ow
   (`vnc` at most), and is removed (`pmm remove`) before the job is.
 - Anything else (a tool's own files, a source's clone, a space, scratch with no job): `anfs path
   show <activity> ...` (`anfs path list` says what there is and which layer each came from).
+- Steps you give the person (a try-it section, a README, a report): `agm job cd <job> [repo]`, never
+  `cd "$(agm job path ...)"`, and nothing to export or set by hand. A job's script finds its own
+  scratch (`agm job path <job> scratch -p` inside it, with an environment variable to point it
+  elsewhere), so the person runs `bin/<script>` with no path.
 
 ## Records
 
