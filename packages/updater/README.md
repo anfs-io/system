@@ -1,6 +1,6 @@
 # anfs/updater
 
-The runner of anfs's upgrades (anfs-zv09d): `anfs upgrade --now`, and `--tonight` through the
+The runner of anfs's upgrades (anfs-zv09d): `anfs upgrade`, and `--tonight` through the
 timer (anfs/updates), hand it their steps instead of running them themselves.
 
 - **Install** (every install: it is in the system stack, with `anfs/linger` on Linux) copies

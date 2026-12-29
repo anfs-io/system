@@ -35,10 +35,11 @@
 #                                      subscribed (lib/anfs/notify.sh, webpush.sh; ANFS_NOTIFY,
 #                                      ANFS_NOTIFY_CMD); notification show; subscription
 #                                      list|create|remove
-#   upgrade [--now|--tonight|--cancel|-n|--policy|--set K=V]
-#                                      what is ready to upgrade and what it brings; the upgrade
-#                                      only when the person says (lib/anfs/upgrade.sh; the policy:
-#                                      machine.yml's updates:, the timer: anfs/updates)
+#   upgrade [-n [--fetch]|--tonight|--cancel] [-y]
+#                                      what is ready to upgrade and what it brings (-n), the
+#                                      upgrade when the person says (lib/anfs/upgrade.sh; the
+#                                      timer: anfs/updates); updates show|set: the host's update
+#                                      settings, machine.yml's updates:
 #   event ls [spec...] [--all] [-f [--once]] [--type=G] [--subject=S] [--since D] [--by=A] [--limit N] [--after CURSOR]
 #                                      the event log of every space and the machine scope, or of
 #                                      the spaces named (lib/anfs/events.sh; wsm event ls too)

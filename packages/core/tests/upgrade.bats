@@ -1,8 +1,9 @@
 #!/usr/bin/env bats
-# lib/anfs/upgrade.sh: anfs upgrade, the care of the machine (anfs-c1d9b). The policy (machine.yml's
-# updates:, its defaults, a value not valid, --set); the check (anfs from a checkout: its
-# upstream's release.yml and notes; a source behind; ppm's plan) and from Homebrew (brew update, the
-# tap's formula); -n; --tonight and --cancel (the timer needed); --now: the steps in order, the
+# lib/anfs/upgrade.sh: anfs upgrade, keeping a host up to date (anfs-c1d9b, anfs-x3638). The
+# settings (anfs updates show and set: machine.yml's updates:, its defaults, a value not valid); the
+# check (anfs from a checkout: its upstream's release.yml and notes; a source behind; ppm's plan)
+# and from Homebrew (brew update, the tap's formula); -n and its rows; --tonight and --cancel (the
+# timer needed); the upgrade (anfs upgrade -y): the steps in order, the
 # events, the callbacks (a before hook that fails stops it), a failure's way back (the source back
 # at its commit, the packages installed again, Homebrew's formulas kept); the steps handed to the
 # updater (anfs/updater: refused without it, one run at a time); the timer's tick (the window, a
@@ -132,92 +133,114 @@ hook_on() {
 # The upgrade's events, in order (source.pulled, the source pull's, left out)
 events() { cat "$EVENTS"/*.jsonl 2>/dev/null | jq -r '.type | sub("^io.anfs."; "") | select(startswith("upgrade."))' | paste -sd ' ' -; }
 
-@test "--policy: core's defaults, each value's layer; machine.yml's over them" {
-  t upgrade --policy
+@test "updates show: core's defaults, each value's layer; machine.yml's over them" {
+  t updates show
   [ "$status" -eq 0 ]
-  [[ "$output" == *"check: daily  # core's default"* ]] || { echo "$output"; false; }
-  [[ "$output" == *"download: false  # core's default"* ]]
-  [[ "$output" == *"notify: true  # core's default"* ]]
+  [[ "$output" == *"Check: daily (core's default)"* ]] || { echo "$output"; echo "$stderr"; false; }
+  [[ "$output" == *"Download: false (core's default)"* ]]
+  [[ "$output" == *"Notify: true (core's default)"* ]]
   yq -i '.updates = {"check": "weekly", "window": "02:30-04:00"}' "$CFG/anfs/machine.yml"
-  t upgrade --policy --json
+  t updates show --json
   [ "$status" -eq 0 ]
-  [ "$(jq -c '.values.updates' <<< "$output")" = '{"check":"weekly","download":false,"window":"02:30-04:00","notify":true}' ]
-  [ "$(jq -r '.provenance[".updates.check"]' <<< "$output")" = machine ]
-  [ "$(jq -r '.provenance[".updates.download"]' <<< "$output")" = default ]
+  [ "$(jq -c '[.check, .download, .window, .notify]' <<< "$output")" = '["weekly",false,"02:30-04:00",true]' ] || { echo "$output"; false; }
+  [ "$(jq -r '.layers.check' <<< "$output")" = machine ]
+  [ "$(jq -r '.layers.download' <<< "$output")" = default ]
+  [ "$(jq -r '.put_off' <<< "$output")" = 0 ]
 }
 
 @test "a value not valid, an unknown key: warned, the default used (the safe one)" {
   yq -i '.updates = {"check": "monthly", "download": "yes", "frob": 1}' "$CFG/anfs/machine.yml"
-  t upgrade --policy
+  t updates show
   [ "$status" -eq 0 ]
   [[ "$stderr" == *"updates: has no frob (its keys: check, download, window and notify)"* ]] || { echo "$stderr"; false; }
   [[ "$stderr" == *"updates.check: monthly is not never, hourly, daily, weekly or a schedule"*"the default (daily) is used"* ]]
   [[ "$stderr" == *"updates.download: yes is not true or false; the default (false) is used"* ]]
-  t upgrade -n --json
+  t updates show --json
   [ "$status" -eq 0 ]
-  [ "$(jq -c .policy <<< "$output")" = '{"check":"daily","download":false,"window":"03:00","notify":true}' ] || { echo "$output"; echo "$stderr"; false; }
+  [ "$(jq -c '[.check, .download, .window, .notify]' <<< "$output")" = '["daily",false,"03:00",true]' ] || { echo "$output"; echo "$stderr"; false; }
 }
 
-@test "--set writes machine.yml's updates: (checked first; an empty value: the default again)" {
-  t upgrade --set download=true --set window=01:00
+@test "updates set writes machine.yml's updates: (checked first; KEY= the default again); -n changes nothing" {
+  t updates set -n download=true window=01:00
   [ "$status" -eq 0 ]
+  [[ "$output" == *"download"*"update"*"plan"*"false → true"* ]] || { echo "$output"; false; }
+  [ "$(yq '.updates' "$CFG/anfs/machine.yml")" = null ]
+  t updates set download=true window=01:00
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"window"*"update"*"done"*"03:00 → 01:00"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"next: anfs updates set download= window="* ]]
   [ "$(yq -o json -I0 '.updates' "$CFG/anfs/machine.yml")" = '{"download":true,"window":"01:00"}' ]
   [ "$(yq -r '.organizations.acme.sources.anfs.origin' "$CFG/anfs/machine.yml")" = "file://$UP" ]
-  t upgrade --set check=fortnightly
+  t updates set check=fortnightly
   [ "$status" -eq 64 ]
-  [[ "$stderr" == *"--set check: fortnightly is not never, hourly, daily, weekly or a schedule"* ]]
-  t upgrade --set colour=blue
+  [[ "$stderr" == *"check: fortnightly is not never, hourly, daily, weekly or a schedule"* ]]
+  t updates set colour=blue
   [ "$status" -eq 64 ]
-  t upgrade --set download= --set window=
+  t updates set download= window=
   [ "$status" -eq 0 ]
   [ "$(yq '.updates' "$CFG/anfs/machine.yml")" = null ]
+  # --policy and --set are gone (no aliases)
+  t upgrade --policy
+  [ "$status" -eq 64 ]
+  t upgrade --set download=true
+  [ "$status" -eq 64 ]
+  t upgrade --now
+  [ "$status" -eq 64 ]
 }
 
 @test "the check from a checkout: anfs's upstream release and its notes, the source behind, ppm's plan" {
   release
   echo '{"packages":[{"package":"acme/foo","status":"outdated","version":"1.0","latest":"1.1"}],"software":[{"software":"podman","status":"outdated","kind":"brew","version":"5.6","latest":"5.7","packages":["acme/podman"]}]}' > "$STUB/plan.json"
-  t upgrade
+  t upgrade -n --fetch
   [ "$status" -eq 0 ]
-  [[ "$output" == *"anfs"*"ready"*"0.51.0 → 0.52.0 (acme/anfs: 2 changes (docs/releases/0-52.md))"* ]] || { echo "$output"; echo "$stderr"; false; }
-  [[ "$output" == *"- One thing (anfs-aaaaa)"* ]]
-  [[ "$output" == *"acme/anfs"*"ready"*"1 commit"* ]]
-  [[ "$output" == *"- anfs 0.52.0"* ]]
-  [[ "$output" == *"acme/foo"*"ready"*"1.0 → 1.1 (package)"* ]]
-  [[ "$output" == *"podman"*"ready"*"5.6 → 5.7 (brew, acme/podman)"* ]]
-  [[ "$output" == *"next: anfs upgrade --now   # or --tonight"* ]]
+  [[ "$output" == *"anfs"*"update"*"plan"*"0.51.0 → 0.52.0 (acme/anfs: 2 changes (docs/releases/0-52.md))"* ]] || { echo "$output"; echo "$stderr"; false; }
+  [[ "$output" == *"  - One thing (anfs-aaaaa)"* ]]
+  [[ "$output" == *"acme/anfs"*"update"*"plan"*"1 commit"* ]]
+  [[ "$output" == *"  - anfs 0.52.0"* ]]
+  [[ "$output" == *"acme/foo"*"update"*"plan"*"1.0 → 1.1 (package)"* ]]
+  [[ "$output" == *"podman"*"update"*"plan"*"5.6 → 5.7 (brew, acme/podman)"* ]]
+  [[ "$output" == *"Would upgrade: anfs 0.52.0, 1 source, 1 package, 1 software; nothing is changed (-n)"* ]]
+  [[ "$output" == *"next: anfs upgrade   # or anfs upgrade --tonight"* ]]
   # nothing installed: the checkout where it was
   [ "$(cat "$SRC/releases/anfs/release.yml")" = "version: 0.51.0" ]
   [ "$(cut -f1,2 "$UPS/ready.tsv" | tr '\t' : | paste -sd ' ' -)" = "anfs:anfs brew:podman package:acme/foo source:acme/anfs" ]
-  t upgrade --json
-  [ "$(jq -r '.ready[] | select(.kind == "anfs") | .brings | join("; ")' <<< "$output")" = "One thing (anfs-aaaaa); Another (anfs-bbbbb)" ] || { echo "$output"; echo "$stderr"; false; }
+  # the ui's read: the rows, then the result (anfs's notes in it)
+  t upgrade -n --json
+  [ "$status" -eq 0 ]
+  [ "$(jq -r 'select(.item == "anfs") | "\(.change) \(.status) \(.kind)"' <<< "$output")" = "update plan anfs" ] || { echo "$output"; echo "$stderr"; false; }
+  [ "$(jq -r 'select(.result) | .result.notes | join("; ")' <<< "$output")" = "One thing (anfs-aaaaa); Another (anfs-bbbbb)" ]
+  [ "$(jq -r 'select(.result) | "\(.result.version) \(.result.available) \(.result.ready)"' <<< "$output")" = "0.51.0 0.52.0 4" ]
+  [ "$(jq -r 'select(.summary) | .exit' <<< "$output")" = 0 ]
 }
 
 @test "upgrade.available once per new set; -n fetches nothing" {
-  t ANFS_EVENT_LOG=on upgrade
+  t ANFS_EVENT_LOG=on upgrade -n --fetch
   [ "$(events)" = "" ]
   release
   t upgrade -n
   [ "$status" -eq 0 ]
-  [[ "$output" == "Nothing to upgrade: this machine is up to date, as last fetched"* ]] || { echo "$output"; false; }
-  t ANFS_EVENT_LOG=on upgrade
+  [[ "$output" == "Nothing to upgrade: this host is up to date (checked "*"; nothing is changed (-n)"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"next: anfs upgrade -n --fetch"* ]]
+  t ANFS_EVENT_LOG=on upgrade -n --fetch
   [ "$(events)" = "upgrade.available" ]
-  t ANFS_EVENT_LOG=on upgrade
+  t ANFS_EVENT_LOG=on upgrade -n --fetch
   [ "$(events)" = "upgrade.available" ]
   [ "$(jq -r '.data | "\(.ready) \(.anfs) \(.to)"' "$EVENTS"/*.jsonl)" = "2 0.51.0 0.52.0" ]
 }
 
-@test "-n: what --now would do, the hooks named, nothing changed" {
+@test "-n: the steps an upgrade runs, the hooks named, nothing changed" {
   release
-  t upgrade
+  t upgrade -n --fetch
   hook_on upgrade.started upgrade.completed
   t upgrade -n
   [ "$status" -eq 0 ]
-  [[ "$output" == *"before"*"would run"*"upgrade.started: test/hook: uphook"* ]] || { echo "$output"; false; }
-  [[ "$output" == *"brew"*"skipped"*"anfs runs from acme/anfs's checkout, not Homebrew's"* ]]
-  [[ "$output" == *"updater"*"would run"*"every service down meanwhile"* ]]
-  [[ "$output" == *"sources"*"would run"*"anfs source pull"* ]]
-  [[ "$output" == *"packages"*"would run"*"ppm upgrade"* ]]
-  [[ "$output" == *"after"*"would run"*"test/hook: uphook"* ]]
+  [[ "$output" == *"THING"*"CHANGE"*"STATUS"*"DETAIL"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"before"*"run"*"plan"*"upgrade.started: test/hook: uphook"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"brew"*"skip"*"plan"*"anfs runs from acme/anfs's checkout, not Homebrew's"* ]]
+  [[ "$output" == *"updater"*"run"*"plan"*"every service down meanwhile"* ]]
+  [[ "$output" == *"sources"*"run"*"plan"*"anfs source pull"* ]]
+  [[ "$output" == *"packages"*"run"*"plan"*"ppm upgrade"* ]]
+  [[ "$output" == *"after"*"run"*"plan"*"test/hook: uphook"* ]]
   not grep -q '^hook\|^ppm upgrade$' "$STUB/calls"
   [ "$(cat "$SRC/releases/anfs/release.yml")" = "version: 0.51.0" ]
 }
@@ -233,22 +256,25 @@ events() { cat "$EVENTS"/*.jsonl 2>/dev/null | jq -r '.type | sub("^io.anfs."; "
   at=$(date -j -f '%Y-%m-%d %H:%M:%S' '2026-12-24 03:00:00' +%s 2>/dev/null || date -d '2026-12-24 03:00:00' +%s)
   t _ANFS_UPGRADE_NOW="$now" upgrade --tonight
   [ "$status" -eq 0 ]
-  [[ "$output" == *"upgrade"*"scheduled"*"Thu 03:00, once (the window 03:00; anfs upgrade --cancel)"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"upgrade"*"create"*"done"*"scheduled: Thu 03:00, once (the window 03:00)"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"next: anfs upgrade --cancel"* ]]
   [ "$(cut -f1,2 "$UPS/scheduled")" = "$at	$((at + 7200))" ]
   t upgrade --json -n
-  [ "$(jq -r '.scheduled.at' <<< "$output")" != null ]
+  [ "$(jq -r 'select(.result) | .result.scheduled' <<< "$output")" != null ] || { echo "$output"; false; }
+  t updates show
+  [[ "$output" == *"Scheduled: Thu 03:00 (by shell:tester)"* ]] || { echo "$output"; false; }
   t upgrade --cancel
   [ "$status" -eq 0 ]
-  [[ "$output" == *"canceled"* ]]
+  [[ "$output" == *"upgrade"*"remove"*"done"*"the one scheduled for the window, Thu 03:00"* ]] || { echo "$output"; false; }
   [ ! -e "$UPS/scheduled" ]
 }
 
-@test "--now: before hooks, sources, packages, health, after hooks; the events in order" {
+@test "anfs upgrade -y: before hooks, sources, packages, health, after hooks; the events in order" {
   release
   hook_on
-  t ANFS_EVENT_LOG=on upgrade --now
+  t ANFS_EVENT_LOG=on upgrade -y
   [ "$status" -eq 0 ]
-  [[ "$output" == *"before"*"ran"*"upgrade.started"* ]] || { echo "$output"; echo "$stderr"; false; }
+  [[ "$output" == *"before"*"run"*"done"*"upgrade.started"* ]] || { echo "$output"; echo "$stderr"; false; }
   [[ "$output" == *"brew"*"skipped"* ]]
   [[ "$output" == *"acme/anfs"*"updated"*"(1 commits)"* ]]
   [[ "$output" == *"packages"*"upgraded"* ]]
@@ -260,18 +286,18 @@ events() { cat "$EVENTS"/*.jsonl 2>/dev/null | jq -r '.type | sub("^io.anfs."; "
   [ "$(jq -r 'select(.type == "io.anfs.upgrade.completed") | .data | "\(.from) \(.to)"' "$EVENTS"/*.jsonl)" = "0.51.0 0.52.0" ]
   [ "$(jq -r .status "$UPS/last.json")" = completed ]
   [ ! -s "$UPS/ready.tsv" ]
-  t upgrade --now
+  t upgrade -y
   [ "$status" -eq 0 ] || { echo "$output"; echo "$stderr"; ls "$UPS"; false; }
-  [[ "$output" == "Nothing to upgrade: this machine is up to date" ]]
+  [[ "$output" == "Nothing to upgrade: this host is up to date (checked "* ]] || { echo "$output"; false; }
 }
 
 @test "a before hook that fails: nothing changed, the after hooks told, upgrade.failed" {
   release
   hook_on
   echo 3 > "$STUB/hook-rc"
-  t ANFS_EVENT_LOG=on upgrade --now
+  t ANFS_EVENT_LOG=on upgrade -y
   [ "$status" -eq 1 ]
-  [[ "$output" == *"before"*"failed"*"a before hook failed"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"before"*"run"*"failed"*"a before hook failed"* ]] || { echo "$output"; false; }
   [ "$(cat "$SRC/releases/anfs/release.yml")" = "version: 0.51.0" ]
   not grep -qx 'ppm upgrade' "$STUB/calls"
   grep -q '^hook upgrade.failed u-' "$STUB/calls"
@@ -284,7 +310,7 @@ events() { cat "$EVENTS"/*.jsonl 2>/dev/null | jq -r '.type | sub("^io.anfs."; "
   hook_on
   old=$(git -C "$SRC" rev-parse HEAD)
   echo 1 > "$STUB/upgrade-rc"
-  t ANFS_EVENT_LOG=on upgrade --now
+  t ANFS_EVENT_LOG=on upgrade -y
   [ "$status" -eq 1 ]
   [[ "$output" == *"packages"*"failed"*"ppm upgrade failed"* ]] || { echo "$output"; false; }
   [[ "$output" == *"acme/anfs"*"rolled back"* ]]
@@ -304,7 +330,7 @@ events() { cat "$EVENTS"/*.jsonl 2>/dev/null | jq -r '.type | sub("^io.anfs."; "
   old=$(git -C "$SRC" rev-parse HEAD)
   echo "$SRC/releases/anfs/release.yml" > "$STUB/dirty"
   echo 1 > "$STUB/upgrade-rc"
-  t upgrade --now
+  t upgrade -y
   [ "$status" -eq 1 ]
   [[ "$output" == *"acme/anfs"*"kept"*"it has changes of its own: back by hand"* ]] || { echo "$output"; false; }
   [[ "$output" == *"next: git -C ~/.local/share/anfs/sources/acme/anfs reset --keep ${old:0:12}"* ]]
@@ -314,9 +340,9 @@ events() { cat "$EVENTS"/*.jsonl 2>/dev/null | jq -r '.type | sub("^io.anfs."; "
 
 @test "the updater runs the steps: every service down round them, each a step of the plan; its state gone after" {
   release
-  t upgrade --now
+  t upgrade -y
   [ "$status" -eq 0 ] || { echo "$output"; echo "$stderr"; false; }
-  [[ "$output" == *"updater"*"handed"*"run r1"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"updater"*"run"*"done"*"handed: run r1"* ]] || { echo "$output"; false; }
   [ "$(grep -c '__upgrade_step' "$STUB/plan")" = 6 ]
   [ "$(sed -n '/^\[apply\]/,/^$/p' "$STUB/plan" | grep -o '__upgrade_step [a-z]*' | paste -sd ' ' -)" = "__upgrade_step brew __upgrade_step sources __upgrade_step packages __upgrade_step health" ]
   grep -q '^\[rollback\]' "$STUB/plan" && grep -q '^\[after\]' "$STUB/plan"
@@ -325,10 +351,10 @@ events() { cat "$EVENTS"/*.jsonl 2>/dev/null | jq -r '.type | sub("^io.anfs."; "
   [ ! -e "$UPS/run.env" ] && [ ! -e "$UPS/plan" ]
 }
 
-@test "--now and --tonight are refused without the updater; one run with it at a time" {
+@test "the upgrade and --tonight are refused without the updater; one run with it at a time" {
   release
   rm "$STUB/updater-on"
-  t upgrade --now
+  t upgrade -y
   [ "$status" -eq 69 ]
   [[ "$stderr" == *"nothing would run it: the updater (anfs/updater) is not installed"* ]] || { echo "$stderr"; false; }
   [[ "$stderr" == *"next: ppm install anfs/updater"* ]]
@@ -337,13 +363,13 @@ events() { cat "$EVENTS"/*.jsonl 2>/dev/null | jq -r '.type | sub("^io.anfs."; "
   t upgrade --tonight
   [ "$status" -eq 69 ]
   [ ! -e "$UPS/scheduled" ]
-  t upgrade
-  t upgrade -n
-  [[ "$output" == *"updater"*"missing"*"nothing would run the steps: ppm install anfs/updater"* ]] || { echo "$output"; false; }
+  t upgrade -n --fetch
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"updater"*"run"*"refused"*"nothing would run the steps: ppm install anfs/updater"* ]] || { echo "$output"; false; }
   # a run with the updater: a second refused, the tick does nothing meanwhile
   touch "$STUB/updater-on"
   printf 'declare -g UP_RUN="u-1"\n' > "$UPS/run.env"
-  t upgrade --now
+  t upgrade -y
   [ "$status" -eq 75 ]
   [[ "$stderr" == *"an upgrade is with the updater (run u-1): it ends first"* ]] || { echo "$stderr"; false; }
   : > "$STUB/calls"
@@ -403,11 +429,11 @@ STUB
   rm -rf "$SRC"
   printf 'organizations: {}\n' > "$CFG/anfs/machine.yml"
   LIBDIR="$B/Cellar/anfs-core/0.51.0/lib/anfs" BIN="$B/Cellar/anfs-core/0.51.0/bin"
-  t upgrade
+  t upgrade -n --fetch
   [ "$status" -eq 0 ]
   grep -qx 'brew update ' "$STUB/calls"
-  [[ "$output" == *"anfs"*"ready"*"0.51.0 → 0.52.0 (brew anfs-io/tap/anfs-core: its notes: docs/releases/0-52.md)"* ]] || { echo "$output"; echo "$stderr"; false; }
-  t upgrade --now
+  [[ "$output" == *"anfs"*"update"*"plan"*"0.51.0 → 0.52.0 (brew anfs-io/tap/anfs-core: its notes: docs/releases/0-52.md)"* ]] || { echo "$output"; echo "$stderr"; false; }
+  t upgrade -y
   [ "$status" -eq 0 ] || { echo "$output"; echo "$stderr"; cat "$STUB/calls"; false; }
   grep -qx 'brew upgrade anfs-io/tap/anfs-core (no cleanup)' "$STUB/calls"
   [[ "$output" == *"brew"*"upgraded"*"anfs-io/tap/anfs-core: 0.51.0 → 0.52.0"* ]] || { echo "$output"; false; }
@@ -423,7 +449,7 @@ STUB
   printf 'organizations: {}\n' > "$CFG/anfs/machine.yml"
   echo 1 > "$STUB/upgrade-rc"
   LIBDIR="$B/Cellar/anfs-core/0.51.0/lib/anfs" BIN="$B/Cellar/anfs-core/0.51.0/bin"
-  t upgrade --now
+  t upgrade -y
   [ "$status" -eq 1 ]
   [[ "$output" == *"brew"*"kept"*"Homebrew has no way back: anfs-io/tap/anfs-core stay"* ]] || { echo "$output"; false; }
   [ "$(jq -r '.kept | join(",")' "$UPS/last.json")" = "anfs-io/tap/anfs-core" ]
@@ -433,7 +459,7 @@ STUB
   release
   t __upgrade_tick
   [ "$status" -eq 0 ]
-  [ "$(cat "$STUB/notified")" = "Updates ready|anfs 0.52.0, 1 source: anfs upgrade --now, or --tonight" ] || { echo "$output"; echo "$stderr"; cat "$STUB/notified"; cat "$STUB/calls"; false; }
+  [ "$(cat "$STUB/notified")" = "Updates ready|anfs 0.52.0, 1 source: anfs upgrade, or anfs upgrade --tonight" ] || { echo "$output"; echo "$stderr"; cat "$STUB/notified"; cat "$STUB/calls"; false; }
   : > "$STUB/calls"
   t __upgrade_tick
   [ "$status" -eq 0 ]

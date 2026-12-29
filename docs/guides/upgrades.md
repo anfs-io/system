@@ -8,7 +8,7 @@ brings, it can be downloaded ahead, and nothing is installed until you say so.
 ## See what is ready
 
 ```sh
-anfs upgrade
+anfs upgrade -n --fetch
 ```
 
 It looks for what is new, then lists what is ready and what each brings:
@@ -17,13 +17,13 @@ It looks for what is new, then lists what is ready and what each brings:
 - **Your sources**: each one with commits you do not have yet, and what they are.
 - **Your packages**: the packages, and the software they brought in, that have newer versions.
 
-Nothing is installed. `anfs upgrade -n` says what an upgrade would do, step by step, without
-looking for anything new or changing anything.
+Nothing is installed. `anfs upgrade -n` says the same from the last check, without looking for
+anything new, and the steps an upgrade would run.
 
 ## Upgrade now, or tonight
 
 ```sh
-anfs upgrade --now       # upgrade now
+anfs upgrade             # upgrade now: the same rows, then it asks
 anfs upgrade --tonight   # upgrade once, in tonight's window
 anfs upgrade --cancel    # drop the upgrade planned for tonight
 ```
@@ -52,7 +52,7 @@ ppm install anfs/updater
 If a step fails, anfs puts back what it can: your sources go back to where they were and the
 packages that changed are installed again. Homebrew cannot go back to an older version, so anfs
 itself stays upgraded; anfs says so, and says the commands for anything it could not put back.
-`anfs upgrade` shows how the last upgrade went.
+`anfs updates show` says how the last upgrade went.
 
 ## The timer
 
@@ -79,7 +79,7 @@ updates:
   notify: true      # tell me when something new is ready, and how a planned upgrade went
 ```
 
-Each key is optional: what you leave out keeps its default, shown above. `anfs upgrade
---policy` shows your policy and where each value comes from; `anfs upgrade --set
-download=true` changes one, and `anfs upgrade --set download=` puts it back to its default.
+Each key is optional: what you leave out keeps its default, shown above. `anfs updates
+show` shows your settings and where each value comes from; `anfs updates set download=true`
+changes one, and `anfs updates set download=` puts it back to its default.
 There is no setting that installs on its own: an upgrade always waits for you.

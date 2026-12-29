@@ -10,7 +10,7 @@ description: "anfs's updater: runs an upgrade from outside anfs, services down r
 # running an upgrade; ~/.local/bin/anfs-updater links to it; a different file there is kept aside
 # and put back by its remove. Then `anfs-updater service install`: its own user service (a
 # launchd agent, io.anfs-updater; systemd user units, anfs-updater.service and .path), which runs
-# at login (a run a reboot stopped is put back) and when a plan is queued. `anfs upgrade --now`
+# at login (a run a reboot stopped is put back) and when a plan is queued. `anfs upgrade`
 # and `--tonight` (anfs/updates's timer) hand it their plan (lib/anfs/upgrade.sh). Its units are
 # its own, never lib/anfs/service.sh's, so `anfs service down --all` never stops the runner that
 # called it. In the system stack (stacks/system), with anfs/linger for it on Linux: core's layer

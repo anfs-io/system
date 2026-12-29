@@ -68,7 +68,7 @@ hook() {
   [ ! -e "$C" ]
   run hook post_install </dev/null
   [ "$status" -eq 0 ]
-  [[ "$output" == "notice: the updater is on (~/.local/lib/anfs/updater/anfs-updater, ~/.local/bin/anfs-updater): anfs upgrade --now and --tonight hand it their steps; "* ]] || { echo "$output"; false; }
+  [[ "$output" == "notice: the updater is on (~/.local/lib/anfs/updater/anfs-updater, ~/.local/bin/anfs-updater): anfs upgrade and anfs upgrade --tonight hand it their steps; "* ]] || { echo "$output"; false; }
   [ -x "$C" ] && [ ! -L "$C" ] && [ "$(readlink "$L")" = "$C" ]
   cmp -s "$PKG/anfs-updater" "$C"
   grep -q "<string>$C</string><string>service</string><string>run</string>" "$PLIST"

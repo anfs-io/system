@@ -39,7 +39,7 @@ post_install() {
   anfs_timer_write _ANFS_UPGRADE_TIMER "$REPLY" __upgrade_tick || { ppm_fail "anfs/updates: the timer could not be written"; return; }
   anfs_timer_load _ANFS_UPGRADE_TIMER || { ppm_fail "anfs/updates: the timer could not be loaded"; return; }
   anfs_timer_file _ANFS_UPGRADE_TIMER
-  user_notice "the updates timer is on ($(anfs_display "$REPLY")): it looks for upgrades per machine.yml's updates: (anfs upgrade --policy) and installs nothing you did not schedule"
+  user_notice "the updates timer is on ($(anfs_display "$REPLY")): it looks for upgrades per machine.yml's updates: (anfs updates show) and installs nothing you did not schedule"
 }
 
 post_remove() {

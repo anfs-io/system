@@ -1769,26 +1769,28 @@ at the same path in a checkout as in an install (anfs-3l4nz); none parses the re
 Core owns the care of a machine (anfs-io/docs anfs-c1d9b; the person, 2026-12-23), because a
 machine with core alone (ppm for a person's own packages) needs upgrades too. **It behaves like
 macOS**: it tells the person an update is ready and what it brings, downloads it ahead when the
-policy allows, and **installs only when the person says** (`--now`, or `--tonight`: once, in the
-window). Nothing installs on its own. Its fleet half (a release on the bus, a breaking one
+policy allows, and **installs only when the person says** (`anfs upgrade`, or `--tonight`: once, in
+the window). Nothing installs on its own. Its fleet half (a release on the bus, a breaking one
 upgraded together after a stand-down) is anfs-ewjz8, on the same policy and hooks; its ui page,
 anfs-0ha10's, calls `anfs upgrade` through RPC.
 
 - **The policy** is `updates:` in `machine.yml` (`~/.config/anfs/machine.yml`), merged over
-  core's defaults through layers.sh (`anfs upgrade --policy`, each value's layer; `--set
-  KEY=VALUE`, an empty value the default again). `check` (`never`, `hourly`, `daily`, `weekly`
+  core's defaults through layers.sh (`anfs updates show`, each value's layer; `anfs
+  updates set KEY=VALUE`, `KEY=` the default again). `check` (`never`, `hourly`, `daily`, `weekly`
   or a schedule.sh schedule; default `daily`), `download` (`brew fetch` ahead; default `false`),
   `window` (`HH:MM`, two hours, or `HH:MM-HH:MM`, local; default `03:00`), `notify` (`anfs
   notify` when a new set is ready and when a scheduled upgrade ends; default `true`). A value not
   valid, or an unknown key, is warned about and the default used. No key installs unasked.
-- **The check** (`anfs upgrade`) fetches, then lists what is ready and what it brings: anfs
+- **The check** (`anfs upgrade -n --fetch`; the timer's tick runs the same) fetches, then lists what is ready and what it brings: anfs
   itself (ppm's `lib/ppm/anfs.sh`: Homebrew's tap after `brew update`, its owner only, or a
   checkout's upstream `distro/lib/anfs/VERSION`; the release's notes, `docs/releases/<major>-<minor>.md`), each
   source behind its upstream (the commits' subjects), and `ppm upgrade -n`'s packages and
-  software. A set not said before is `upgrade.available`. `-n` reads what is known and fetches
-  nothing; with `--json` the check is one object (`ready`, `checked`, `scheduled`, `last`,
-  `policy`), what is said on the way on stderr.
-- **The sequence** (`--now`; the timer runs the same for `--tonight`): `upgrade.started` (event,
+  software. A set not said before is `upgrade.available`. `-n` alone reads what is known and fetches
+  nothing. Its rows are THING CHANGE STATUS DETAIL (an `update` row per thing ready, a `run` or
+  `skip` row per step, kind `step`); its `--json` those rows as JSON Lines, then a `result`
+  (`version`, `available`, `ready`, `checked`, `scheduled`, `scheduled_until`, `put_off`, `last`,
+  `last_at`, `last_step`, `last_error`, `notes`: anfs's release notes).
+- **The sequence** (`anfs upgrade`: the rows, then it asks, `-y` not; the timer runs the same for `--tonight`): `upgrade.started` (event,
   then callback: the layers' before hooks; one that fails stops the upgrade before anything
   changed), brew (anfs's formulas, where anfs is Homebrew's, the old kegs kept with
   `HOMEBREW_NO_INSTALL_CLEANUP`, then the source core moved to the new tag when it follows one;
@@ -1816,7 +1818,7 @@ anfs-0ha10's, calls `anfs upgrade` through RPC.
   machine asleep, moves to the next night); else the check when the policy's `check` is due (the
   download, and the person told of a new set). Its remove takes the timer away and drops a
   scheduled upgrade; `--tonight` is refused without it (69, `next: ppm install anfs/updates`).
-- **The updater** is the package anfs/updater (layer core, anfs-zv09d): `anfs upgrade --now` and
+- **The updater** is the package anfs/updater (layer core, anfs-zv09d): `anfs upgrade` and
   the window's tick run the check and the before hooks, then hand the rest to it
   (`_anfs_up_handover`): a plan of `anfs __upgrade_step brew|sources|packages|health` ([apply]),
   `rollback` and `after`, the run's state between the steps in `run.env` (declare -p of
@@ -1832,9 +1834,9 @@ anfs-0ha10's, calls `anfs upgrade` through RPC.
   a failure, and the plan's [after] (the outcome's event and callbacks) with them up again. A
   reboot mid-run is put back at its service's next start (the way back, then up). Its service is
   its own (a launchd agent `io.anfs-updater`, systemd `anfs-updater.service` and `.path`), never
-  service.sh's, so `anfs service down --all` never stops it. Without it `--now` and `--tonight`
+  service.sh's, so `anfs service down --all` never stops it. Without it `anfs upgrade` and `--tonight`
   are refused (69, `next: ppm install anfs/updater`); a run with it refuses a second (75) and the
-  tick waits. `--now` follows its log (`anfs-updater follow`); under `--json` it gives the run's
+  tick waits. `anfs upgrade` follows its log (`anfs-updater follow`); under `--json` it gives the run's
   id.
 - **State**, `$ANFS_STATE_HOME/upgrade/`: `checked`, `ready.tsv`, `available` (the set last
   said), `scheduled` (at, until, by), `before.tsv` (the run's snapshot), `last.json`, `lock`
@@ -5165,7 +5167,7 @@ sources:
 ```
 
 Beside `organizations:`, the machine's `machine.yml` holds the update policy, `updates:` ("Machine
-care"): written by `anfs upgrade --set`, read by `anfs upgrade`; the sources' code ignores it.
+care"): written by `anfs updates set`, read by `anfs upgrade`; the sources' code ignores it.
 
 Keys of an organisation: `origin` (its GitHub owner; default its name), `resolve`, `priority`,
 `ui` (a boolean: the ui shows it), `sources`. Keys of a source: `origin` (a repository's name at

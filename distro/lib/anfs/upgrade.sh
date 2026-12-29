@@ -97,6 +97,7 @@ declare -gA _ANFS_UPGRADE_TIMER=(
   [desc]="anfs's updates: checks per machine.yml's updates:, runs an upgrade scheduled for its window"
 )
 _ANFS_UP_KEYS="check download window notify"
+_ANFS_UP_BOOLS="download notify"
 _ANFS_UP_DEFAULTS=(check '"daily"' download false window '"03:00"' notify true)
 # The updater (anfs/updater): its runner, the copy at the paths register's lib.updater, which anfs
 # migrate never moves (anfs-3zpg1). ANFS_UPDATER_BIN set: a test's stub
@@ -111,38 +112,54 @@ _ANFS_UP_STATE=(UP_RUN UP_BY UP_START UP_HOW UP_HAVE UP_AVAIL UP_BIN UP_FORMULAS
 _ANFS_UP_WINDOW_RE='^([01][0-9]|2[0-3]):([0-5][0-9])(-([01][0-9]|2[0-3]):([0-5][0-9]))?$'
 
 anfs_upgrade_cli() {
-  cli_cmd upgrade "What is ready to upgrade, and the upgrade when you say
+  cli_cmd upgrade "Upgrade this host: anfs, its sources and packages
 
-What is ready to upgrade on this machine and what each brings, after a
-fetch: anfs itself (Homebrew's tap, or a checkout's upstream; the
-release's notes), the sources behind their upstream, the packages and
-software ppm upgrade would bring. Nothing is installed unless you say:
---now upgrades (before hooks, then the updater, anfs/updater, with every
-service down: brew where anfs is Homebrew's, anfs source pull, ppm
-upgrade, a health check; on a failure the way back; the services up
-again, after hooks), --tonight once in the policy's window (the timer,
-anfs/updates, runs it). -n says what --now would do. The policy
-is machine.yml's updates: (check, download, window, notify): --policy
-shows it with each value's layer, --set writes it" \
-    --opt "--now: Upgrade now" \
+What is ready to upgrade on this host and what each brings: anfs itself
+(Homebrew's tap, or a checkout's upstream; the release's notes), the
+sources behind their upstream, the packages and software ppm upgrade
+would bring. -n is what is ready as of the last check, a row each, and
+the steps an upgrade runs; --fetch checks first. Without -n it checks,
+shows the same rows, asks, then upgrades: the before hooks, then the
+updater (anfs/updater), with every service down, runs brew where anfs is
+Homebrew's, anfs source pull, ppm upgrade and a health check (on a
+failure the way back), the services up again, the after hooks.
+--tonight schedules it once, in the window (the timer, anfs/updates,
+runs it). The host's settings: anfs updates show" \
+    --opt "--fetch: Check first (brew update, git fetch), then the rows" \
     --opt "--tonight: Upgrade once, in tonight's window (the timer runs it)" \
-    --opt "--cancel: Drop the upgrade --tonight scheduled" \
-    --opt "-n --dry-run: Say what --now would do, from what is known: fetch and change nothing" \
-    --opt "--policy: The policy, each value with the layer it comes from" \
-    --opt "--set KEY=VALUE...: Set a key of the policy in machine.yml (an empty value: the default)" \
-    --example "anfs upgrade              # what is ready, and what it brings" \
-    --example "anfs upgrade --tonight    # once, in the window" \
-    --example "anfs upgrade --set download=true" \
-    --result records --changes
+    --opt "--cancel: Drop the upgrade scheduled for the window" \
+    --opt "-n --dry-run: What is ready as of the last check, and the steps; change nothing" \
+    --opt "-y --yes: Do not ask" \
+    --example "anfs upgrade -n --fetch    # what is ready now, and what it brings" \
+    --example "anfs upgrade --tonight     # once, in the window" \
+    --changes
+  cli_group updates "The host's update settings: machine.yml's updates:"
+  cli_cmd "updates show" "The host's update settings, each value with its layer
+
+The host's update settings, machine.yml's updates: merged over core's
+defaults, each value with the layer it comes from; then the last check,
+the upgrade scheduled (and how often a busy host put it off) and the
+last upgrade" \
+    --detail "host:Name check download? window notify? layers{}:- checked scheduled put_off#:Put_off last last_at:- ready#"
+  cli_cmd "updates update" "Set the host's update settings in machine.yml
+
+Each KEY=VALUE is checked first (none is written when one is not valid),
+then written into machine.yml's updates:; KEY= takes it off, its default
+again. The keys: check (never, hourly, daily, weekly or a schedule),
+download (true or false), window (HH:MM, two hours, or HH:MM-HH:MM),
+notify (true or false). -n prints the rows and changes nothing" \
+    --arg "assignment...: KEY=VALUE, or KEY= for the default" \
+    --opt "-n --dry-run: The rows: each key, its value now and the new one; change nothing" \
+    --example "anfs updates set window=02:00-04:00" --example "anfs updates set download=" --changes
 }
 
 # --- the policy ---------------------------------------------------------------------------------
 
-# The policy into UP_POL[<key>] (check as a schedule.sh schedule in UP_POL[schedule]), each
-# value's layer in UP_POL_FROM[<key>]; a value that is not valid is warned about (once) and its
-# default used, the warning in UP_POL_BAD[<key>]. 1 when machine.yml cannot be read (defaults used)
-anfs_upgrade_policy() {
-  declare -gA UP_POL=() UP_POL_FROM=() UP_POL_BAD=()
+# The policy into UP_SET[<key>] (check as a schedule.sh schedule in UP_SET[schedule]), each
+# value's layer in UP_SET_FROM[<key>]; a value that is not valid is warned about (once) and its
+# default used, the warning in UP_SET_BAD[<key>]. 1 when machine.yml cannot be read (defaults used)
+anfs_updates_read() {
+  declare -gA UP_SET=() UP_SET_FROM=() UP_SET_BAD=()
   local m="{}" k v t rc=0 extra
   declare -F anfs_layers_reset >/dev/null || source "$_ANFS_LIB_DIR/layers.sh"
   declare -F anfs_schedule_valid >/dev/null || source "$_ANFS_LIB_DIR/schedule.sh"
@@ -170,25 +187,25 @@ anfs_upgrade_policy() {
     v="${_ANFS_UP_DEFAULTS[i+1]}"; v="${v#\"}"; dflt[${_ANFS_UP_DEFAULTS[i]}]="${v%\"}"
   done
   for k in $_ANFS_UP_KEYS; do
-    v="${dflt[$k]}" UP_POL_FROM[$k]=default
+    v="${dflt[$k]}" UP_SET_FROM[$k]=default
     if anfs_layers_get ".updates.$k"; then
-      UP_POL_FROM[$k]="${_ANFS_LAYERS_FROM:-default}"
+      UP_SET_FROM[$k]="${_ANFS_LAYERS_FROM:-default}"
       v="$REPLY"
       [[ "$v" != \"*\" ]] || { v="${v#\"}"; v="${v%\"}"; }
     fi
     if ! _anfs_up_valid "$k" "$v"; then
-      UP_POL_BAD[$k]="updates.$k: $v is not $REPLY; the default ($(_anfs_up_said "${dflt[$k]}")) is used"
-      _anfs_up_warn_once "$k" "$(anfs_display "$_ANFS_MACHINE_FILE") ${UP_POL_BAD[$k]}"
-      v="${dflt[$k]}" UP_POL_FROM[$k]=default
+      UP_SET_BAD[$k]="updates.$k: $v is not $REPLY; the default ($(_anfs_up_said "${dflt[$k]}")) is used"
+      _anfs_up_warn_once "$k" "$(anfs_display "$_ANFS_MACHINE_FILE") ${UP_SET_BAD[$k]}"
+      v="${dflt[$k]}" UP_SET_FROM[$k]=default
     fi
-    UP_POL[$k]="$v"
+    UP_SET[$k]="$v"
   done
-  case "${UP_POL[check]}" in
-    never|none) UP_POL[schedule]=none ;;
-    hourly) UP_POL[schedule]="every 1h" ;;
-    daily) UP_POL[schedule]="every 1d" ;;
-    weekly) UP_POL[schedule]="every 7d" ;;
-    *) UP_POL[schedule]="${UP_POL[check]}" ;;
+  case "${UP_SET[check]}" in
+    never|none) UP_SET[schedule]=none ;;
+    hourly) UP_SET[schedule]="every 1h" ;;
+    daily) UP_SET[schedule]="every 1d" ;;
+    weekly) UP_SET[schedule]="every 7d" ;;
+    *) UP_SET[schedule]="${UP_SET[check]}" ;;
   esac
   return "$rc"
 }
@@ -218,41 +235,104 @@ _anfs_up_valid() {
   esac
 }
 
-# --policy: the merged view as YAML, each value's layer a comment (--json: layers.sh's)
-_anfs_up_policy_show() {
-  anfs_upgrade_policy || true
-  if anfs_json_on; then anfs_layers_json; return 0; fi
-  anfs_layers_yaml
-  local k
-  for k in $_ANFS_UP_KEYS; do [[ -z "${UP_POL_BAD[$k]:-}" ]] || anfs_note "${UP_POL_BAD[$k]}"; done
+# A layer's name as the person reads it: core's default, machine.yml
+_anfs_up_layer_said() {
+  case "$1" in default|"") REPLY="core's default" ;; machine) REPLY=machine.yml ;; *) REPLY="$1" ;; esac
 }
 
-# --set KEY=VALUE...: each checked first (none written when one is not valid), then written into
-# machine.yml's updates: (an empty value takes the key off; an empty updates: goes)
-_anfs_up_policy_set() {
-  local line k v expr
-  local -a ks=() vs=()
-  while IFS= read -r line; do
-    [[ -n "$line" ]] || continue
-    [[ "$line" == *=* ]] || cli_usage_err "--set takes KEY=VALUE: $line"
+# The value of <key> machine.yml has (empty: none), into REPLY
+_anfs_up_machine_value() {
+  REPLY=""
+  [[ -f "$_ANFS_MACHINE_FILE" ]] || return 0
+  REPLY=$(K="$1" yq -r '.updates[strenv(K)] // ""' "$_ANFS_MACHINE_FILE" 2>/dev/null) || REPLY=""
+}
+
+# anfs updates show: each value with its layer, then the state (the last check, the upgrade
+# scheduled and its put-offs, the last upgrade, what is ready as of the last check)
+cmd_updates_show() {
+  local k v at last="" lat="" n=0
+  _anfs_up_paths
+  anfs_updates_read || true
+  _anfs_up_host
+  anfs_field host "$REPLY"
+  for k in $_ANFS_UP_KEYS; do
+    v="${UP_SET[$k]}"
+    _anfs_up_layer_said "${UP_SET_FROM[$k]}"
+    if [[ -n "${UP_SET_BAD[$k]:-}" ]]; then anfs_field "$k" "$v" "${UP_SET_BAD[$k]}"
+    else anfs_field "$k" "$v" "$REPLY"
+    fi
+    anfs_field --label - "layers.$k" "${UP_SET_FROM[$k]}"
+  done
+  if [[ -f "$UP_CHECKED" ]]; then _anfs_up_iso "$(cat "$UP_CHECKED")"; anfs_field checked "$REPLY"; fi
+  if _anfs_up_scheduled; then
+    _anfs_up_iso "$UP_S_AT"; at="$REPLY"
+    _anfs_up_time "$UP_S_AT"
+    anfs_field --text "$REPLY" scheduled "$at" "by $UP_S_BY"
+  fi
+  anfs_field put_off "${UP_S_PUT:-0}"
+  if [[ -s "$UP_LAST" ]]; then
+    last=$(jq -r '.status // ""' "$UP_LAST" 2>/dev/null) || last=""
+    lat=$(jq -r '.at // ""' "$UP_LAST" 2>/dev/null) || lat=""
+    anfs_field last "$last" "$lat"
+    anfs_field last_at "$lat"
+  fi
+  [[ ! -s "$UP_READY" ]] || n=$(grep -c . "$UP_READY")
+  anfs_field ready "$n"
+  anfs_detail
+}
+
+# anfs updates set KEY=VALUE...: each checked first (none written when one is not valid), then
+# written into machine.yml's updates: (KEY= takes the key off; an empty updates: goes). A row each:
+# the value now and the new one; next: the command that puts them back
+cmd_updates_update() {
+  local line k v expr old i
+  local -a ks=() vs=() undo=()
+  (( $# )) || cli_usage_err "name a KEY=VALUE (its keys: $(_anfs_up_keys_said))"
+  declare -F anfs_schedule_valid >/dev/null || source "$_ANFS_LIB_DIR/schedule.sh"
+  for line in "$@"; do
+    [[ "$line" == *=* ]] || cli_usage_err "KEY=VALUE, not $line"
     k="${line%%=*}" v="${line#*=}"
-    [[ " $_ANFS_UP_KEYS " == *" $k "* ]] || cli_usage_err "--set: updates: has no $k (its keys: $(_anfs_up_keys_said))"
-    declare -F anfs_schedule_valid >/dev/null || source "$_ANFS_LIB_DIR/schedule.sh"
-    [[ -z "$v" ]] || _anfs_up_valid "$k" "$v" || cli_usage_err "--set $k: $v is not $REPLY"
+    [[ " $_ANFS_UP_KEYS " == *" $k "* ]] || cli_usage_err "updates: has no $k (its keys: $(_anfs_up_keys_said))"
+    [[ -z "$v" ]] || _anfs_up_valid "$k" "$v" || cli_usage_err "$k: $v is not $REPLY"
     ks+=("$k") vs+=("$v")
-  done <<< "${CLI_OPT[set]}"
+  done
+  _anfs_up_paths
+  anfs_updates_read || true
+  local -a ds=()
+  for i in "${!ks[@]}"; do
+    k="${ks[$i]}" v="${vs[$i]}"
+    _anfs_up_machine_value "$k"; old="$REPLY"
+    undo+=("$k=$old")
+    if [[ -z "$v" ]]; then _anfs_up_default "$k"; ds+=("${UP_SET[$k]} → $REPLY (the default: machine.yml has it no more)")
+    else ds+=("${UP_SET[$k]} → $v")
+    fi
+  done
+  anfs_item_width "${ks[@]}"
+  if anfs_dry_run; then
+    for i in "${!ks[@]}"; do anfs_change "${ks[$i]}" update plan "${ds[$i]}"; done
+    anfs_changes_plan "Would set ${#ks[@]} of the host's update settings in $(anfs_display "$_ANFS_MACHINE_FILE")"
+  fi
   [[ -f "$_ANFS_MACHINE_FILE" ]] || { mkdir -p -- "${_ANFS_MACHINE_FILE%/*}"; printf 'organizations: {}\n' > "$_ANFS_MACHINE_FILE"; }
-  local i
   for i in "${!ks[@]}"; do
     k="${ks[$i]}" v="${vs[$i]}"
     if [[ -z "$v" ]]; then expr='del(.updates[strenv(K)]) | (if (.updates | length) == 0 then del(.updates) else . end)'
-    elif [[ "$k" == download || "$k" == notify ]]; then expr='.updates[strenv(K)] = (strenv(V) == "true")'
+    elif [[ " $_ANFS_UP_BOOLS " == *" $k "* ]]; then expr='.updates[strenv(K)] = (strenv(V) == "true")'
     else expr='.updates[strenv(K)] = strenv(V)'
     fi
-    K="$k" V="$v" _gitsrc_list_edit "$_ANFS_MACHINE_FILE" "$expr" || anfs_die "could not write $(anfs_display "$_ANFS_MACHINE_FILE")"
-    if [[ -z "$v" ]]; then anfs_item "$k" reset "the default (machine.yml's updates: has it no more)"
-    else anfs_item "$k" set "$v"
+    if K="$k" V="$v" _gitsrc_list_edit "$_ANFS_MACHINE_FILE" "$expr"; then anfs_change "$k" update done "${ds[$i]}"
+    else anfs_change "$k" update failed "could not write $(anfs_display "$_ANFS_MACHINE_FILE")"
     fi
+  done
+  anfs_changes_end "Set ${#ks[@]} of the host's update settings in $(anfs_display "$_ANFS_MACHINE_FILE")" "anfs updates set ${undo[*]}"
+}
+
+# <key>'s default, into REPLY
+_anfs_up_default() {
+  local i v
+  REPLY=""
+  for (( i = 0; i < ${#_ANFS_UP_DEFAULTS[@]}; i += 2 )); do
+    [[ "${_ANFS_UP_DEFAULTS[i]}" == "$1" ]] || continue
+    v="${_ANFS_UP_DEFAULTS[i+1]}"; v="${v#\"}"; REPLY="${v%\"}"
   done
 }
 
@@ -289,7 +369,7 @@ _anfs_up_event() {
 
 # The next window after <now>: UP_W_AT (its start) and UP_W_UNTIL (its end), epochs, local time
 _anfs_up_window() {
-  local now="$1" w="${UP_POL[window]}" th tm ts mid sh sm eh em span LC_ALL=C
+  local now="$1" w="${UP_SET[window]}" th tm ts mid sh sm eh em span LC_ALL=C
   [[ "$w" =~ $_ANFS_UP_WINDOW_RE ]] || return 1
   sh=$((10#${BASH_REMATCH[1]})) sm=$((10#${BASH_REMATCH[2]}))
   if [[ -n "${BASH_REMATCH[3]}" ]]; then
@@ -306,12 +386,22 @@ _anfs_up_window() {
   UP_W_UNTIL=$(( UP_W_AT + span ))
 }
 
-# The scheduled upgrade into UP_S_AT, UP_S_UNTIL, UP_S_BY; 1 when none
+# The scheduled upgrade into UP_S_AT, UP_S_UNTIL, UP_S_BY and UP_S_PUT (how many nights a busy
+# host put it off); 1 when none
 _anfs_up_scheduled() {
-  UP_S_AT="" UP_S_UNTIL="" UP_S_BY=""
+  UP_S_AT="" UP_S_UNTIL="" UP_S_BY="" UP_S_PUT=0
   [[ -f "$UP_SCHEDULED" ]] || return 1
-  IFS=$'\t' read -r UP_S_AT UP_S_UNTIL UP_S_BY < "$UP_SCHEDULED" || true
+  IFS=$'\t' read -r UP_S_AT UP_S_UNTIL UP_S_BY UP_S_PUT < "$UP_SCHEDULED" || true
+  [[ "$UP_S_PUT" =~ ^[0-9]+$ ]] || UP_S_PUT=0
   [[ "$UP_S_AT" =~ ^[0-9]+$ && "$UP_S_UNTIL" =~ ^[0-9]+$ ]]
+}
+
+# The upgrade scheduled for the next window after <now>, by <by>, put off <n> times so far
+# Usage: _anfs_up_schedule <now> <by> [n]
+_anfs_up_schedule() {
+  _anfs_up_window "$1"
+  mkdir -p -- "$UP_DIR"
+  printf '%s\t%s\t%s\t%s\n' "$UP_W_AT" "$UP_W_UNTIL" "$2" "${3:-0}" > "$UP_SCHEDULED"
 }
 
 # Whether the timer is installed (anfs/updates): its unit file in this HOME
@@ -482,9 +572,9 @@ _anfs_up_record() {
   [[ "$sig" != "$said" ]] || return 0
   printf '%s\n' "$sig" > "$UP_AVAILABLE"
   _anfs_up_event upgrade.available ready="$n" anfs="$UP_HAVE" to="${UP_AVAIL:-$UP_HAVE}"
-  $tell && [[ "${UP_POL[notify]}" == true ]] || return 0
+  $tell && [[ "${UP_SET[notify]}" == true ]] || return 0
   _anfs_up_summary
-  _anfs_up_notify "Updates ready" "$REPLY: anfs upgrade --now, or --tonight"
+  _anfs_up_notify "Updates ready" "$REPLY: anfs upgrade, or anfs upgrade --tonight"
 }
 
 # What is ready in a few words, into REPLY: "anfs 0.52.0, 2 sources, 3 packages"
@@ -512,7 +602,7 @@ _anfs_up_notify() {
 # download: true: what the upgrade needs, fetched ahead (brew fetch of anfs's formulas)
 _anfs_up_download() {
   local i
-  [[ "${UP_POL[download]}" == true && "$UP_HOW" == brew ]] || return 0
+  [[ "${UP_SET[download]}" == true && "$UP_HOW" == brew ]] || return 0
   for i in "${!UP_R_KIND[@]}"; do
     [[ "${UP_R_KIND[$i]}" == anfs ]] || continue
     local -a fs
@@ -524,56 +614,6 @@ _anfs_up_download() {
       anfs_warn "brew fetch $UP_FORMULAS failed: the upgrade downloads it"
     fi
   done
-}
-
-# The check's output: one line per thing ready and what it brings (the first lines), then the
-# schedule, the last upgrade and what to run; --json one object
-_anfs_up_show() {
-  local i b n line nb=5 sched="" last="" pol
-  _anfs_up_scheduled && sched=1
-  if anfs_json_on; then
-    local items="[]"
-    for i in "${!UP_R_KIND[@]}"; do
-      items=$(jq -c --arg k "${UP_R_KIND[$i]}" --arg n "${UP_R_NAME[$i]}" --arg f "${UP_R_FROM[$i]}" \
-        --arg t "${UP_R_TO[$i]}" --arg d "${UP_R_DETAIL[$i]}" --arg b "${UP_R_BRINGS[$i]}" \
-        '. + [{kind: $k, name: $n, from: $f, to: $t, detail: $d, brings: ($b | split("\n") | map(select(. != "")))}]' <<< "$items")
-    done
-    local s=null c=null l=null
-    if [[ -n "$sched" ]]; then _anfs_up_iso "$UP_S_AT"; s="{\"at\":\"$REPLY\""; _anfs_up_iso "$UP_S_UNTIL"; s+=",\"until\":\"$REPLY\"}"; fi
-    if [[ -f "$UP_CHECKED" ]]; then _anfs_up_iso "$(cat "$UP_CHECKED")"; c="\"$REPLY\""; fi
-    [[ ! -s "$UP_LAST" ]] || l=$(jq -c . "$UP_LAST" 2>/dev/null) || l=null
-    pol=$(jq -nc --arg c "${UP_POL[check]}" --arg w "${UP_POL[window]}" \
-      --argjson d "${UP_POL[download]}" --argjson n "${UP_POL[notify]}" '{check: $c, download: $d, window: $w, notify: $n}')
-    printf '{"ready":%s,"checked":%s,"scheduled":%s,"last":%s,"policy":%s}\n' "$items" "$c" "$s" "${l:-null}" "$pol"
-    return 0
-  fi
-  if (( ${#UP_R_KIND[@]} == 0 )); then
-    anfs_info "Nothing to upgrade: this machine is up to date"
-  else
-    anfs_item_width "${UP_R_NAME[@]}"
-    for i in "${!UP_R_KIND[@]}"; do
-      line="${UP_R_FROM[$i]:+${UP_R_FROM[$i]} → }${UP_R_TO[$i]}"
-      [[ -z "${UP_R_DETAIL[$i]}" || "${UP_R_KIND[$i]}" == package ]] || line+=" (${UP_R_DETAIL[$i]})"
-      [[ "${UP_R_KIND[$i]}" != package ]] || line+=" (package)"
-      anfs_item "${UP_R_NAME[$i]}" ready "$line"
-      n=0
-      while IFS= read -r b; do
-        [[ -n "$b" ]] || continue
-        n=$((n + 1))
-        (( n <= nb )) || continue
-        printf '%*s- %s\n' "$ANFS_ITEM_INDENT" "" "$b"
-      done <<< "${UP_R_BRINGS[$i]}"
-      (( n <= nb )) || printf '%*s… and %s more\n' "$ANFS_ITEM_INDENT" "" "$((n - nb))"
-    done
-  fi
-  if [[ -n "$sched" ]]; then _anfs_up_time "$UP_S_AT"; anfs_info "Scheduled: the upgrade runs in the window, $REPLY (anfs upgrade --cancel)"; fi
-  if [[ -s "$UP_LAST" ]] && last=$(jq -r '"\(.status) \(.at)" + (if .step then " at \(.step): \(.error)" else "" end)' "$UP_LAST" 2>/dev/null); then
-    anfs_info "Last upgrade: $last"
-  fi
-  (( ${#UP_R_KIND[@]} )) || return 0
-  [[ -n "$sched" ]] && return 0
-  _anfs_up_now; _anfs_up_window "$REPLY"; _anfs_up_time "$UP_W_AT"
-  anfs_next "anfs upgrade --now   # or --tonight: in the window, $REPLY"
 }
 
 # --- the upgrade --------------------------------------------------------------------------------
@@ -594,50 +634,98 @@ _anfs_up_snapshot() {
   } > "$UP_BEFORE"
 }
 
-# -n: what --now would do, from what is known (no fetch), and the hooks that would run
-_anfs_up_plan() {
-  local f h line n=${#UP_R_KIND[@]}
-  if (( n == 0 )); then anfs_info "Nothing to upgrade: this machine is up to date, as last fetched (anfs upgrade fetches)"; return 0; fi
-  _anfs_up_summary
-  anfs_info "The upgrade (-n: nothing is changed): $REPLY"
-  anfs_item_width before updater packages sources health after
+# The rows of what is ready and the steps an upgrade runs (the plan; under -n, nothing changes).
+# A thing ready is an update row (kind: anfs, source, package, or the software's manager); a
+# step a run row (kind step). The updater not on: its row is refused (a run would be)
+_anfs_up_rows() {
+  local h i any=false
+  local -a names=(before updater brew sources packages health after)
+  for i in "${!UP_R_KIND[@]}"; do names+=("${UP_R_NAME[$i]}"); done
+  anfs_item_width "${names[@]}"
+  for i in "${!UP_R_KIND[@]}"; do
+    [[ "${UP_R_KIND[$i]}" != anfs ]] || any=true
+    _anfs_up_row_detail "$i"
+    anfs_change "${UP_R_NAME[$i]}" update plan "$REPLY" kind="${UP_R_KIND[$i]}"
+  done
   h=$(anfs_callback_list anfs 2>/dev/null | awk -F'\t' '$5 == "" || (","$5",") ~ /,upgrade\.started,/ { print $2 ": " $4 }' | paste -sd ';' - | sed 's/;/; /g')
-  anfs_item before "would run" "upgrade.started: ${h:-no hooks}"
+  anfs_change before run plan "upgrade.started: ${h:-no hooks}" kind=step
   if _anfs_up_updater_on; then
-    anfs_item updater "would run" "the steps below, every service down meanwhile (anfs service down --all --save; up --saved after)"
+    anfs_change updater run plan "the steps below, every service down meanwhile (anfs service down --all --save; up --saved after)" kind=step
   else
-    anfs_item updater missing "nothing would run the steps: ppm install anfs/updater"
+    anfs_change updater run refused "nothing would run the steps: ppm install anfs/updater" kind=step
   fi
-  if [[ "$UP_HOW" == brew ]]; then
-    local any=false i
-    for i in "${!UP_R_KIND[@]}"; do [[ "${UP_R_KIND[$i]}" != anfs ]] || any=true; done
-    if $any; then anfs_item brew "would run" "brew upgrade $UP_FORMULAS, then the source core at v$UP_AVAIL"
-    else anfs_item brew skipped "anfs is current"
-    fi
+  if [[ "$UP_HOW" != brew ]]; then
+    anfs_change brew skip plan "anfs runs from ${_PPM_ANFS_SOURCE:-a checkout}'s checkout, not Homebrew's" kind=step
+  elif $any; then
+    anfs_change brew run plan "brew upgrade $UP_FORMULAS, then the source core at v$UP_AVAIL" kind=step
   else
-    anfs_item brew skipped "anfs runs from ${_PPM_ANFS_SOURCE:-a checkout}'s checkout, not Homebrew's"
+    anfs_change brew skip plan "anfs is current" kind=step
   fi
-  anfs_item sources "would run" "anfs source pull"
-  anfs_item packages "would run" "ppm upgrade"
-  anfs_item health "would run" "anfs, ppm and stm --version"
+  anfs_change sources run plan "anfs source pull" kind=step
+  anfs_change packages run plan "ppm upgrade" kind=step
+  anfs_change health run plan "anfs, ppm and stm --version" kind=step
   h=$(anfs_callback_list anfs 2>/dev/null | awk -F'\t' '$5 == "" || (","$5",") ~ /,upgrade\.(completed|failed|rolled-back),/ { print $2 ": " $4 }' | paste -sd ';' - | sed 's/;/; /g')
-  anfs_item after "would run" "upgrade.completed (or .failed, .rolled-back): ${h:-no hooks}"
-  anfs_note "on a failure: the sources and packages back as they were; Homebrew's formulas stay (it has no way back)"
+  anfs_change after run plan "upgrade.completed (or .failed, .rolled-back): ${h:-no hooks}" kind=step
+  _anfs_up_brings
 }
 
-# The upgrade, now. <by>: person (--now) or window (the timer). 0 completed, 1 failed
+# A ready row's detail, into REPLY: from → to, and what it is
+_anfs_up_row_detail() {
+  local i="$1"
+  REPLY="${UP_R_FROM[$i]:+${UP_R_FROM[$i]} → }${UP_R_TO[$i]}"
+  if [[ "${UP_R_KIND[$i]}" == package ]]; then REPLY+=" (package)"
+  elif [[ -n "${UP_R_DETAIL[$i]}" ]]; then REPLY+=" (${UP_R_DETAIL[$i]})"
+  fi
+}
+
+# What each thing ready brings, after the rows (the text's: its first lines; the JSON has anfs's
+# notes in the result)
+_anfs_up_brings() {
+  local i b n nb=5
+  anfs_json_on && return 0
+  for i in "${!UP_R_KIND[@]}"; do
+    [[ -n "${UP_R_BRINGS[$i]}" ]] || continue
+    anfs_info ""
+    anfs_info "${UP_R_NAME[$i]} brings:"
+    n=0
+    while IFS= read -r b; do
+      [[ -n "$b" ]] || continue
+      n=$((n + 1))
+      (( n <= nb )) || continue
+      anfs_info "  - $b"
+    done <<< "${UP_R_BRINGS[$i]}"
+    (( n <= nb )) || anfs_info "  … and $((n - nb)) more"
+  done
+}
+
+# The state a ui reads with the rows (-n --json's result): the version, what is available, the
+# last check, the upgrade scheduled and its put-offs, the last upgrade, anfs's notes
+_anfs_up_result() {
+  anfs_json_on || return 0
+  local c="" sa="" su="" ls="" la="" lstep="" lerr="" notes="" i
+  [[ ! -f "$UP_CHECKED" ]] || { _anfs_up_iso "$(cat "$UP_CHECKED")"; c="$REPLY"; }
+  if _anfs_up_scheduled; then _anfs_up_iso "$UP_S_AT"; sa="$REPLY"; _anfs_up_iso "$UP_S_UNTIL"; su="$REPLY"; fi
+  if [[ -s "$UP_LAST" ]]; then
+    IFS=$'\t' read -r ls la lstep lerr < <(jq -r '[.status // "", .at // "", .step // "", .error // ""] | @tsv' "$UP_LAST" 2>/dev/null) || true
+  fi
+  for i in "${!UP_R_KIND[@]}"; do [[ "${UP_R_KIND[$i]}" != anfs ]] || notes="${UP_R_BRINGS[$i]}"; done
+  anfs_result version "$UP_HAVE" available "$UP_AVAIL" ready# "${#UP_R_KIND[@]}" checked "$c" \
+    scheduled "$sa" scheduled_until "$su" put_off# "${UP_S_PUT:-0}" \
+    last "$ls" last_at "$la" last_step "$lstep" last_error "$lerr" notes[] "$notes"
+}
+
+# The upgrade, now, of what the check found (_anfs_up_check, then _anfs_up_record). <by>: person
+# (anfs upgrade) or window (the timer). 0 handed to the updater (or nothing to do), 1 failed
 _anfs_up_run() {
-  local by="$1" i start=$SECONDS run now
+  local by="$1" start=$SECONDS run now
   _anfs_up_now; now="$REPLY"
   printf -v run 'u-%(%Y%m%dT%H%M%S)T' "$now"
   UP_RUN="$run" UP_BY="$by" UP_FAILED_STEP="" UP_ERR=""
   declare -gA UP_REF_MOVED=()
   UP_KEEP_CORE="" _UP_CORE_SRC="" UP_ROLLED=() UP_KEPT=() UP_WAY=()
-  _anfs_up_check true
-  _anfs_up_record false
   if (( ${#UP_R_KIND[@]} == 0 )); then
     rm -f -- "$UP_SCHEDULED"
-    anfs_info "Nothing to upgrade: this machine is up to date"
+    anfs_info "Nothing to upgrade: this host is up to date"
     return 0
   fi
   _anfs_up_summary
@@ -645,15 +733,15 @@ _anfs_up_run() {
   _anfs_up_snapshot
   _anfs_up_event upgrade.started run="$run" by="$by" ready="${#UP_R_KIND[@]}" from="$UP_HAVE" to="${UP_AVAIL:-$UP_HAVE}"
   local _ANFS_RUN_DEFER=true
-  anfs_item_width before brew sources packages health after
+  anfs_item_width before updater brew sources packages health after
   _ANFS_CALLBACK_FAILED=0
   anfs_callback_invoke anfs upgrade.started "$run"
   if (( _ANFS_CALLBACK_FAILED > 0 )); then
-    anfs_item before failed "a before hook failed (anfs logs anfs): nothing was changed"
+    anfs_change before run failed "a before hook failed (anfs logs anfs): nothing was changed" kind=step
     _anfs_up_failed before "a before hook failed" "$((SECONDS - start))"
     return 1
   fi
-  anfs_item before ran "upgrade.started"
+  anfs_change before run done "upgrade.started" kind=step
   _anfs_up_handover "$start"
 }
 
@@ -675,13 +763,13 @@ _anfs_up_handover() {
   if ! out=$("$ANFS_UPDATER_BIN" submit "$UP_PLAN" </dev/null 2>&1); then
     UP_ERR="the updater did not take the plan: ${out##*$'\n'}"
     rm -f -- "$UP_RUN_ENV" "$UP_PLAN"
-    anfs_item updater failed "$UP_ERR"
+    anfs_change updater run failed "$UP_ERR" kind=step
     _anfs_up_failed updater "$UP_ERR" "$((SECONDS - start))"
     return 1
   fi
   # never saved again here: the run may have ended already (its after step removes run.env)
   UP_UPDATER_RUN="${out##*$'\n'}"
-  anfs_item updater "handed" "run $UP_UPDATER_RUN (anfs-updater follow $UP_UPDATER_RUN; anfs-updater status)"
+  anfs_change updater run done "handed: run $UP_UPDATER_RUN (anfs-updater follow $UP_UPDATER_RUN; anfs-updater status)" kind=step
 }
 
 # How the run handed to the updater ended (its [after], the services up again): completed, or
@@ -704,7 +792,7 @@ _anfs_up_after() {
   anfs_callback_invoke anfs upgrade.completed "$UP_RUN"
   anfs_item after ran "upgrade.completed"
   anfs_summary "Upgraded: anfs ${to}"
-  [[ "$UP_BY" != window || "${UP_POL[notify]}" != true ]] || _anfs_up_notify "Updates installed" "anfs $to: the upgrade in the window completed"
+  [[ "$UP_BY" != window || "${UP_SET[notify]}" != true ]] || _anfs_up_notify "Updates installed" "anfs $to: the upgrade in the window completed"
   rm -f -- "$UP_RUN_ENV" "$UP_PLAN"
 }
 
@@ -807,7 +895,7 @@ _anfs_up_failed() {
   anfs_callback_invoke anfs "$outcome" "$UP_RUN"
   anfs_item after ran "$outcome"
   anfs_summary "The upgrade failed at $step: $err"
-  [[ "$UP_BY" != window || "${UP_POL[notify]}" != true ]] || _anfs_up_notify "Upgrade failed" "at $step: $err (anfs upgrade)"
+  [[ "$UP_BY" != window || "${UP_SET[notify]}" != true ]] || _anfs_up_notify "Upgrade failed" "at $step: $err (anfs upgrade)"
   local w
   (( ${#UP_WAY[@]} == 0 )) || for w in "${UP_WAY[@]}"; do anfs_next "$w"; done
 }
@@ -883,59 +971,76 @@ _anfs_up_last() {
 
 # --- the commands -------------------------------------------------------------------------------
 
+# The check that fetches (brew update, git fetch), the download when allowed, the state kept; <tell>:
+# the person told of a new set (the tick's). What anfs upgrade -n --fetch and the tick run
+_anfs_up_fetch() {
+  _anfs_up_check true
+  _anfs_up_download
+  _anfs_up_record "$1"
+}
+
 cmd_upgrade() {
-  local now=${CLI_OPT[now]:-false} tonight=${CLI_OPT[tonight]:-false} cancel=${CLI_OPT[cancel]:-false}
-  local dry=${CLI_OPT[dry-run]:-false} policy=${CLI_OPT[policy]:-false} set="${CLI_OPT[set]:-}" n=0 rc=0 f
-  for f in now tonight cancel policy; do ! ${CLI_OPT[$f]:-false} || n=$((n + 1)); done
-  [[ -z "$set" ]] || n=$((n + 1))
-  (( n <= 1 )) || cli_usage_err "--now, --tonight, --cancel, --policy and --set go one at a time"
-  if $dry && { $tonight || $cancel || $policy || [[ -n "$set" ]]; }; then cli_usage_err "-n goes with --now, or alone"; fi
+  local tonight=${CLI_OPT[tonight]:-false} cancel=${CLI_OPT[cancel]:-false} fetch=${CLI_OPT[fetch]:-false}
+  local rc=0 summary
+  if $tonight && $cancel; then cli_usage_err "--tonight or --cancel: one at a time"; fi
+  if anfs_dry_run && { $tonight || $cancel; }; then cli_usage_err "-n goes alone, or with --fetch"; fi
+  if $fetch && { $tonight || $cancel; }; then cli_usage_err "--fetch goes alone, or with -n"; fi
   _anfs_up_paths
-  if [[ -n "$set" ]]; then _anfs_up_policy_set; return; fi
-  # --json of what is known (the policy, the check, -n alone) is one object: what is said on the
-  # way, warnings and notes, goes to stderr as text, not into it (JSON Lines are --now's)
-  local json="${ANFS_JSON:-}"
-  if [[ -n "$json" ]] && { $policy || ! { $now || $tonight || $cancel; }; }; then ANFS_JSON=""; fi
-  if $policy; then anfs_upgrade_policy || true; ANFS_JSON="$json"; _anfs_up_policy_show; return; fi
-  anfs_upgrade_policy || true
+  anfs_updates_read || true
   if $cancel; then
-    if _anfs_up_scheduled; then rm -f -- "$UP_SCHEDULED"; anfs_item upgrade canceled "the one scheduled for the window"
-    else anfs_item upgrade "not scheduled"
+    if _anfs_up_scheduled; then
+      _anfs_up_time "$UP_S_AT"
+      rm -f -- "$UP_SCHEDULED"
+      anfs_change upgrade remove done "the one scheduled for the window, $REPLY"
+      anfs_changes_end "Dropped the upgrade scheduled" "anfs upgrade --tonight"
+    else
+      anfs_change upgrade skip done "none is scheduled"
+      anfs_changes_end "Nothing to do"
     fi
     return 0
   fi
-  if $dry; then
-    _anfs_up_check false
-    ANFS_JSON="$json"
-    if anfs_json_on && ! $now; then _anfs_up_show; return 0; fi
-    _anfs_up_plan
-    return 0
-  fi
   mkdir -p -- "$UP_DIR"
-  if $now || $tonight; then
+  if ! anfs_dry_run; then
     ! _anfs_up_handed || anfs_fail_next 75 "anfs-updater status" "an upgrade is with the updater (run $REPLY): it ends first"
     _anfs_up_updater_on || anfs_fail_next 69 "ppm install anfs/updater" "nothing would run it: the updater (anfs/updater) is not installed"
   fi
   if $tonight; then
     _anfs_up_timer_on || anfs_fail_next 69 "ppm install anfs/updates" "nothing would run it: the timer (anfs/updates) is not installed"
-    _anfs_up_now; _anfs_up_window "$REPLY"
-    local by="${ANFS_ACTOR:-shell:${USER:-$(id -un)}}"
-    printf '%s\t%s\t%s\n' "$UP_W_AT" "$UP_W_UNTIL" "$by" > "$UP_SCHEDULED"
+    _anfs_up_now
+    _anfs_up_schedule "$REPLY" "${ANFS_ACTOR:-shell:${USER:-$(id -un)}}"
     _anfs_up_time "$UP_W_AT"
-    anfs_item upgrade scheduled "$REPLY, once (the window ${UP_POL[window]}; anfs upgrade --cancel)"
+    anfs_change upgrade create done "scheduled: $REPLY, once (the window ${UP_SET[window]})"
+    anfs_changes_end "Scheduled the upgrade for the window, $REPLY" "anfs upgrade --cancel"
     return 0
   fi
+  # -n: what is known (--fetch: checked first); else checked, as the upgrade needs
+  if anfs_dry_run && ! $fetch; then _anfs_up_check false
+  else
+    anfs_record_lock "$UP_LOCK" 1 || anfs_fail 75 "an upgrade is running (${_ANFS_LOCK_WHY:-its lock: $(anfs_display "$UP_LOCK")})"
+    _anfs_up_fetch false
+    anfs_record_unlock "$UP_LOCK"
+  fi
+  _anfs_up_scheduled || true
+  if (( ${#UP_R_KIND[@]} == 0 )); then
+    _anfs_up_result
+    if [[ -f "$UP_CHECKED" ]]; then _anfs_up_time "$(cat "$UP_CHECKED")"; summary="Nothing to upgrade: this host is up to date (checked $REPLY)"
+    else summary="Nothing to upgrade: this host is up to date"
+    fi
+    anfs_changes_end "$summary" "$(anfs_dry_run && echo "anfs upgrade -n --fetch")"
+    return 0
+  fi
+  _anfs_up_rows
+  _anfs_up_result
+  _anfs_up_summary; summary="$REPLY"
+  if anfs_dry_run; then
+    _anfs_up_now; _anfs_up_window "$REPLY"; _anfs_up_time "$UP_W_AT"
+    anfs_changes_end "Would upgrade: $summary" "anfs upgrade   # or anfs upgrade --tonight: in the window, $REPLY"
+    return
+  fi
+  anfs_changes_plan "Would upgrade: $summary" "the upgrade: $summary, every service down meanwhile" "Upgrade now?"
   anfs_record_lock "$UP_LOCK" 1 || anfs_fail 75 "an upgrade is running (${_ANFS_LOCK_WHY:-its lock: $(anfs_display "$UP_LOCK")})"
   UP_UPDATER_RUN=""
-  if $now; then
-    _anfs_up_run person || rc=$?
-  else
-    _anfs_up_check true
-    _anfs_up_download
-    _anfs_up_record false
-    ANFS_JSON="$json"
-    _anfs_up_show
-  fi
+  _anfs_up_run person || rc=$?
   anfs_record_unlock "$UP_LOCK"
   # the run with the updater: its log to its end, its exit (under --json: its id, to follow)
   if [[ -n "$UP_UPDATER_RUN" ]]; then
@@ -954,7 +1059,7 @@ cmd___upgrade_step() {
   local step="${1:-}" run="${2:-}" rc=0
   [[ -n "$step" && -n "$run" ]] || cli_usage_err "usage: anfs __upgrade_step <step> <run>"
   _anfs_up_paths
-  anfs_upgrade_policy || true
+  anfs_updates_read || true
   [[ -f "$UP_RUN_ENV" ]] || anfs_fail 69 "no upgrade is with the updater ($(anfs_display "$UP_RUN_ENV") is not there)"
   declare -gA UP_REF_MOVED=()
   # shellcheck source=/dev/null # the run's own state, written by _anfs_up_state_save
@@ -983,7 +1088,7 @@ cmd___upgrade_step() {
 cmd___upgrade_tick() {
   local now last=0 rc=0
   _anfs_up_paths
-  anfs_upgrade_policy || true
+  anfs_updates_read || true
   mkdir -p -- "$UP_DIR"
   anfs_record_lock "$UP_LOCK" 1 || { anfs_debug "upgrade tick: an upgrade is running"; return 0; }
   if _anfs_up_handed; then
@@ -996,28 +1101,25 @@ cmd___upgrade_tick() {
     if (( now < UP_S_UNTIL )) && ! _anfs_up_updater_on; then
       _anfs_log upgrade "the window has come, and no updater to run it (anfs/updater): the upgrade scheduled dropped"
       rm -f -- "$UP_SCHEDULED"
-      [[ "${UP_POL[notify]}" != true ]] || _anfs_up_notify "Upgrade not run" "nothing ran it: ppm install anfs/updater, then anfs upgrade --tonight"
+      [[ "${UP_SET[notify]}" != true ]] || _anfs_up_notify "Upgrade not run" "nothing ran it: ppm install anfs/updater, then anfs upgrade --tonight"
       anfs_record_unlock "$UP_LOCK"
       return 0
     fi
     if (( now < UP_S_UNTIL )); then
       _anfs_log upgrade "the window has come: upgrading (scheduled by $UP_S_BY)"
-      _anfs_up_run window || rc=$?
+      _anfs_up_fetch false
       rm -f -- "$UP_SCHEDULED"
+      _anfs_up_run window || rc=$?
       anfs_record_unlock "$UP_LOCK"
       return "$rc"
     fi
-    _anfs_up_window "$now"
-    printf '%s\t%s\t%s\n' "$UP_W_AT" "$UP_W_UNTIL" "$UP_S_BY" > "$UP_SCHEDULED"
+    _anfs_up_schedule "$now" "$UP_S_BY" "$UP_S_PUT"
     _anfs_up_time "$UP_W_AT"
-    _anfs_log upgrade "the window was missed (the machine asleep?): moved to $REPLY"
+    _anfs_log upgrade "the window was missed (the host asleep?): moved to $REPLY"
   fi
   [[ ! -f "$UP_CHECKED" ]] || last=$(cat "$UP_CHECKED" 2>/dev/null) || last=0
   [[ "$last" =~ ^[0-9]+$ ]] || last=0
-  if anfs_schedule_due "${UP_POL[schedule]}" "$now" "$last"; then
-    _anfs_up_check true
-    _anfs_up_download
-    _anfs_up_record true
-  fi
+  # the check: anfs upgrade -n --fetch's, the person told of a new set
+  ! anfs_schedule_due "${UP_SET[schedule]}" "$now" "$last" || _anfs_up_fetch true
   anfs_record_unlock "$UP_LOCK"
 }

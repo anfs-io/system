@@ -122,7 +122,7 @@ flowchart LR
   an upgrade you scheduled for tonight) and the updater's own service (anfs/updater). The base
   install runs none (only the toolkit API's socket, which starts `anfs rpc` when a request
   comes): `anfs bus status` lists the bus's, `anfs ui status` the dashboard's.
-- **Upgrades run from outside.** `anfs upgrade --now` and `--tonight` hand their plan to the
+- **Upgrades run from outside.** `anfs upgrade` and `anfs upgrade --tonight` hand their plan to the
   updater, a copy of one file at `~/.local/lib/anfs/updater/anfs-updater` (a place `anfs migrate` never moves) that uses nothing of anfs, so no upgrade
   changes the program running it: it takes every service down (saving what each was doing),
   runs the steps, and brings them back. See [Keep your machine up to date](../guides/upgrades.md).

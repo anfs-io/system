@@ -121,7 +121,7 @@ post_install() {
     elif rm -f -- "$UPDATER_OLD"; then old="; the old $(anfs_display "$UPDATER_OLD") removed"
     fi
   fi
-  user_notice "the updater is on ($(anfs_display "$dest"), $(anfs_display "$UPDATER_LINK")): anfs upgrade --now and --tonight hand it their steps; ${out##*: }$old"
+  user_notice "the updater is on ($(anfs_display "$dest"), $(anfs_display "$UPDATER_LINK")): anfs upgrade and anfs upgrade --tonight hand it their steps; ${out##*: }$old"
 }
 
 post_remove() {

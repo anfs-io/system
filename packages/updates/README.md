@@ -26,9 +26,9 @@ updates:
   notify: true      # tell you when something new is ready, and how a scheduled upgrade ended
 ```
 
-`anfs upgrade --policy` shows it, each value with where it comes from; `anfs upgrade --set
-download=true` writes it. `anfs upgrade` is what is ready; `anfs upgrade --now` and `--tonight`
-upgrade (core AGENTS.md, "Machine care").
+`anfs updates show` shows it, each value with where it comes from; `anfs updates set
+download=true` writes it. `anfs upgrade -n` is what is ready; `anfs upgrade` and `anfs upgrade
+--tonight` upgrade (core AGENTS.md, "Machine care").
 
 On Linux a user timer runs without a login only while systemd lingers for you (anfs/linger,
 which the bus brings).
