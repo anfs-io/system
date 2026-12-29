@@ -370,6 +370,9 @@ cmd_collection_list() {
     done)
 }
 
+# What collection show's COLLECTION completes to: the installed collections' keys
+complete_collection() { _ui_collection_rows 2>/dev/null || return 0; printf '%s\n' "${UI_COLLECTIONS[@]}"; }
+
 # What the app is told of the collections, as JSON in its environment (Anfs::Collections.from_env):
 # _ANFS_UI_COLLECTIONS, `collection list --json`'s rows; _ANFS_UI_PLUGIN_ROWS, `plugin list --json`'s;
 # _ANFS_UI_MEMBERS, every installed package's collection ({"anfs/wsm": "agents"}: a kind's tool's,

@@ -355,6 +355,12 @@ cmd_show() {
 }
 
 complete_release() { anfs_complete_kind "$VR_KIND" "$VR_MARKER"; }
+# part update's PART: the parts of the release already on the line (its release.yml's)
+complete_part() {
+  [[ ${#CLI_COMPLETE_ARGS[@]} -gt 0 ]] || return 0
+  ( _vr_def "${CLI_COMPLETE_ARGS[0]}" && _vr_parts && printf '%s\n' "${VP_NAME[@]}" ) 2>/dev/null </dev/null
+  return 0
+}
 
 cmd_status() {
   _vr_def "$1"

@@ -72,7 +72,7 @@ cli_cmd "context show" "A space's context: its definition, its latest record, CO
   --detail-json records
 cli_cmd "context path" "The path of a space's CONTEXT.md (--record: its latest record)" --arg "[space]" \
   --opt "--record: The latest record in the document store instead" \
-  --result text --example "cxm path anfs"
+  --result text --file --example "cxm path anfs"
 # context validate: the validate group's (cli_standard), contexts a state kind of the register
 # (no validate derived for a state kind); its rules are cli_validate_context's
 CLI_VALIDATE_KINDS=context
