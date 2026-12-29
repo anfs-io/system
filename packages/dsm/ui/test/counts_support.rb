@@ -10,7 +10,8 @@ module CountsSupport
   def counts_key(*repos) = ["dsm.count", { "repo" => repos, "limit" => DsmUi::Counts::LIMIT.to_s }]
 
   def counts_for(repo, questions: [], notices: [], version: "v1")
-    open = questions.select { it["state"] == "open" }.map { it.slice("item", "id", "prompt", "asked_at", "asked_by") }
+    open = questions.select { it["state"] == "open" }
+                    .map { it.slice("record_id", "id", "prompt", "asked_at", "asked_by") }
     owed = notices.select { it["owed"] }.map { it.slice("id", "title", "asker", "role", "date", "posted_at") }
     { "repo" => repo, "store" => "anfs", "version" => version, "indexed_at" => "2026-12-22T04:00:00Z",
       "questions" => { "count" => open.size, "rows" => open },

@@ -86,7 +86,7 @@
     "accepted_the_person_2026_12_18": "Adopted in full, all eleven recommendations, and every open question (Q1-Q6) answered as the item\nrecommends. Build it in anfs first (dsm, its ui plugin, anfs-dev's migration); the person reviews\nthrough the anfs ui; cnfs aligns after, by its own item."
   },
   "fields": {
-    "created": "2026-12-18",
+    "created_at": "2026-12-18T14:00:00+08:00",
     "generated": "{by: agent-code, at: \"2026-12-18T12:20:04+08:00\"}"
   }
 }

@@ -65,7 +65,7 @@ module WimUi
 
     ORDER = {
       "waiting" => lambda { |row|
-        [WimUi.date(row["created"]), row["priority"].to_s.match?(/\A\d\z/) ? row["priority"].to_i : 9]
+        [WimUi.date(row["created_at"]), row["priority"].to_s.match?(/\A\d\z/) ? row["priority"].to_i : 9]
       }
     }.freeze
   end

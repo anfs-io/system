@@ -56,7 +56,7 @@ module Views
       def none_text = @filters.any? ? "No question matches. " : "No question waits on you. "
 
       def row(question)
-        href = "#{item_href(question["item"], question["repo"])}##{DsmUi::Questions.anchor(question)}"
+        href = "#{item_href(question["record_id"], question["repo"])}##{DsmUi::Questions.anchor(question)}"
         tr(class: "questions-row border-b border-border text-sm hover:bg-accent max-sm:flex max-sm:flex-col " \
                   "max-sm:gap-0.5 max-sm:px-3 max-sm:py-2") do
           td(class: CELL) do
@@ -67,12 +67,12 @@ module Views
             span(class: "ml-2") { badge(question["state"]) } unless question["state"] == "open"
           end
           td(class: "#{CELL} max-md:hidden") do
-            a(href: item_href(question["item"], question["repo"]), class: "font-mono text-xs") do
-              question["item"]
+            a(href: item_href(question["record_id"], question["repo"]), class: "font-mono text-xs") do
+              question["record_id"]
             end
             div(class: "truncate text-xs text-muted-foreground") { question["title"].to_s }
           end
-          td(class: "#{CELL} text-muted-foreground max-lg:hidden") { question["type"] }
+          td(class: "#{CELL} text-muted-foreground max-lg:hidden") { question["kind"] }
           td(class: "#{CELL} text-muted-foreground max-lg:hidden") { question["asked_by"].to_s }
           td(class: "#{CELL} text-muted-foreground tabular-nums") do
             age = DsmUi.age(DsmUi::Questions.asked_on(question))

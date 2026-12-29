@@ -2,7 +2,7 @@
   "id": "org-kwld",
   "state": "proposed",
   "date": "2027-01-05",
-  "poster": "org/marketing",
+  "poster_id": "org/marketing",
   "role": "consulted",
   "status": "pending",
   "title": "Colour palette",
@@ -12,15 +12,15 @@
   "audience": [
     "all"
   ],
-  "responsible": [],
-  "consulted": [
+  "responsible_ids": [],
+  "consulted_ids": [
     "org/tech"
   ],
-  "informed": [],
-  "comment_by": "2027-01-20",
+  "informed_ids": [],
+  "comments_due_on": "2027-01-20",
   "comment_open": true,
-  "expires": null,
-  "supersedes": null,
+  "expires_on": null,
+  "superseded_id": null,
   "superseded_by": [],
   "document": null,
   "written": "proposed",
@@ -52,7 +52,7 @@
     {
       "id": "Q1",
       "prompt": "**org/tech** (Consulted): acknowledge this notice. A note is your comment on it.",
-      "type": "bool",
+      "kind": "bool",
       "state": "open",
       "space": "org/tech",
       "role": "consulted",

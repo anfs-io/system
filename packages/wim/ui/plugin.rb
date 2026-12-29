@@ -80,7 +80,7 @@ Anfs::Plugin.define("items", label: "Items") do
     WimUi::Counts.lines(self, "waiting", "/items/waiting", org:) do |project, item|
       Anfs::Plugin::Line.new(text: "#{item["id"]} #{item["title"]}",
                              href: WimUi.home_path(org, project, "/items/#{item["id"]}"),
-                             note: WimUi.age(item["created"]))
+                             note: WimUi.age(item["created_at"]))
     end
   end
 

@@ -53,7 +53,7 @@ module Views
         article(id: WimUi::Questions.anchor(row), class: "items-qa-q", data: { state: row["state"] }) do
           p(class: "m-0 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground") do
             span(class: "font-mono font-medium text-foreground") { row["id"] }
-            span { row["type"] }
+            span { row["kind"] }
             badge(row["state"], WimUi::Questions::STATE_TONES.fetch(row["state"], "mute"))
           end
           div(class: "items-qa-prompt mt-1 text-sm") { render Views::Markdown.new(row["prompt"].to_s) }
@@ -104,7 +104,7 @@ module Views
       end
 
       def field(row)
-        case row["type"]
+        case row["kind"]
         when "bool" then bool(row)
         when "select" then select_of(row)
         when "multi" then multi(row)

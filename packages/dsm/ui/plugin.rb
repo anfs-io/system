@@ -88,8 +88,8 @@ Anfs::Plugin.define("docs", label: "Docs store") do
   # record's space's page (DsmUi.home_path)
   attention "Questions for you", "/questions" do |org = nil|
     DsmUi::Counts.lines(self, "questions", "/questions", org:) do |project, row|
-      href = DsmUi.home_path(org, project, "/items/#{row["item"]}")
-      Anfs::Plugin::Line.new(text: "#{row["item"]} #{row["id"]}: #{row["prompt"]}",
+      href = DsmUi.home_path(org, project, "/items/#{row["record_id"]}")
+      Anfs::Plugin::Line.new(text: "#{row["record_id"]} #{row["id"]}: #{row["prompt"]}",
                              href: "#{href}##{DsmUi::Questions.anchor(row)}",
                              note: DsmUi.age(DsmUi::Questions.asked_on(row)))
     end

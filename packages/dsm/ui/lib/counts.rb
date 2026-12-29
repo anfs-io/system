@@ -57,7 +57,7 @@ module DsmUi
     end
 
     ORDER = {
-      "questions" => ->(row) { [row["asked_at"].to_s, row["item"].to_s, Questions.number(row)] },
+      "questions" => ->(row) { [row["asked_at"].to_s, row["record_id"].to_s, Questions.number(row)] },
       "notices" => ->(row) { [row["posted_at"].to_s] }
     }.freeze
   end

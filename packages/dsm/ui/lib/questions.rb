@@ -24,7 +24,7 @@ module DsmUi
     # failed gives none (the page says so: results)
     def everywhere(results)
       pairs = results.flat_map { |project, result| result&.ok? ? Array(result.rows).map { [project, it] } : [] }
-      pairs.sort_by { |_, row| [row["asked_at"].to_s, row["item"].to_s, number(row)] }
+      pairs.sort_by { |_, row| [row["asked_at"].to_s, row["record_id"].to_s, number(row)] }
     end
 
     # By name: the SDK's typed dsm.question comes with its schema made again (anfs-ts6zw)
@@ -74,8 +74,8 @@ module DsmUi
   class QuestionFilters < Anfs::Facets
     COLUMNS = [
       Anfs::Sort::Column.new(key: "prompt", label: "Question", value: ->(row) { row["prompt"] }),
-      Anfs::Sort::Column.new(key: "item", label: "Item", value: ->(row) { row["item"] }),
-      Anfs::Sort::Column.new(key: "type", label: "Type", value: ->(row) { row["type"] }),
+      Anfs::Sort::Column.new(key: "item", label: "Item", value: ->(row) { row["record_id"] }),
+      Anfs::Sort::Column.new(key: "type", label: "Type", value: ->(row) { row["kind"] }),
       Anfs::Sort::Column.new(key: "asked_by", label: "Asked by", value: ->(row) { row["asked_by"] }),
       Anfs::Sort::Column.new(key: "asked", label: "Asked", type: "time", value: ->(row) { row["asked_at"] })
     ].freeze
@@ -83,9 +83,9 @@ module DsmUi
     # the rows as Questions.with_project makes them: Hashes by the JSON's keys, with the project added
     facet "state", "State", fixed: Questions::STATES, value: ->(row) { row["state"] }
     facet "project", "Project", value: ->(row) { row["project"] }
-    facet "unit", "Unit", value: ->(row) { row["unit"] }
-    facet "item", "Item", value: ->(row) { row["item"] }
-    facet "type", "Type", fixed: Questions::TYPES, value: ->(row) { row["type"] }
+    facet "unit", "Unit", value: ->(row) { row["unit_id"] }
+    facet "item", "Item", value: ->(row) { row["record_id"] }
+    facet "type", "Type", fixed: Questions::TYPES, value: ->(row) { row["kind"] }
     facet "asked_by", "Asked by", value: ->(row) { row["asked_by"] }
     sorts COLUMNS, default: %w[asked asc]
 
@@ -98,6 +98,6 @@ module DsmUi
 
     private
 
-    def text(row) = "#{row["item"]} #{row["id"]} #{row["prompt"]} #{row["title"]}".downcase
+    def text(row) = "#{row["record_id"]} #{row["id"]} #{row["prompt"]} #{row["title"]}".downcase
   end
 end

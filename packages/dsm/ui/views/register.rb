@@ -280,13 +280,15 @@ module Views
 
       def properties
         dl(class: "items-facts m-0 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-2 text-sm") do
-          fact("Posted") { plain "#{@notice["date"]} by #{@notice["poster"]}" }
+          fact("Posted") { plain "#{@notice["date"]} by #{@notice["poster_id"]}" }
           fact("Audience") { plain Array(@notice["audience"]).join(", ") }
-          if @notice["comment_by"]
-            fact("Comment by") { plain "#{@notice["comment_by"]}#{" (open)" if @notice["comment_open"]}" }
+          if @notice["comments_due_on"]
+            fact("Comments due") { plain "#{@notice["comments_due_on"]}#{" (open)" if @notice["comment_open"]}" }
           end
-          fact("Expires") { plain @notice["expires"].to_s } if @notice["expires"]
-          fact("Supersedes") { notice_link(@notice["supersedes"]) { @notice["supersedes"] } } if @notice["supersedes"]
+          fact("Expires") { plain @notice["expires_on"].to_s } if @notice["expires_on"]
+          if (sup = @notice["superseded_id"])
+            fact("Supersedes") { notice_link(sup) { sup } }
+          end
           if Array(@notice["superseded_by"]).any?
             fact("Superseded by") { @notice["superseded_by"].each { |id| notice_link(id) { id } } }
           end
