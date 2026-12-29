@@ -1127,6 +1127,14 @@ _cli_opt() {
     _O_KIND=VALUE _O_KEY="$k" _O_LIST=filter
     return 0
   done
+  # a reference's key by its word: --unit filters unit_id, --item item_ids (the naming standard:
+  # a key is <singular>_id or _ids, its flag the word)
+  for k in ${CLI_TABLE_KEYS[$1]}; do
+    k="${k%\[\]}"
+    [[ "${k,,}" == "${w}_id" || "${k,,}" == "${w}_ids" ]] || continue
+    _O_KIND=VALUE _O_KEY="$k" _O_LIST=filter
+    return 0
+  done
   return 1
 }
 
