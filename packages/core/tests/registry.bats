@@ -1058,6 +1058,23 @@ firsts() { cut -f1 <<< "$output" | paste -sd' ' -; }
   [ "$status" -eq 0 ]
 }
 
+@test "lists: a key in CLI_OWN_FLAGS: the command's own option of its name is its own, the key no filter" {
+  local t="$BATS_TEST_TMPDIR/own"
+  printf '#!/usr/bin/env bash\nset -euo pipefail\nsource "%s/log.sh"\nsource "%s/cli.sh"\nsource "%s/table.sh"\nCLI_TOOL=own\nCLI_OWN_FLAGS=store\n%s\ncli_dispatch "$@"\n' "$LIB" "$LIB" "$LIB" \
+    'cli_cmd list "L" --opt "--store store: The store it reads" --table "NAME:name STORE:store"
+cmd_list() { echo "store=${CLI_OPT[store]:-} filters=${#CLI_FILTER[@]}"; }' > "$t"
+  chmod +x "$t"
+  run "$t" list --store anfs/docs
+  [ "$status" -eq 0 ]
+  [ "$output" = "store=anfs/docs filters=0" ]
+  # its help and completion offer no --store filter
+  run "$t" list --help
+  [[ "$output" == *"--store <STORE>"*"The store it reads"* ]]
+  [[ "$output" == *"Only rows whose <key> matches: name"$'\n'* ]]
+  run "$t" __complete list --
+  [[ "$output" == *"--store"$'\t'"The store it reads"* && "$output" != *"--store="* ]]
+}
+
 @test "lists: patterns are globs over the first column, any of them; the command gets none as arguments" {
   lister
   run "$LISTER" device list 'core/node*'

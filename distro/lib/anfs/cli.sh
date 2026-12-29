@@ -242,7 +242,9 @@
 #   A key may not be named sort, columns, json, help, yes, debug, trace or interactive (version
 #   may: a resource's lists have one, and --version is the tool's only before a command), and a
 #   command may not declare an --opt of a key's name (it uses the key's flag): both are
-#   refused when declared (64). An unknown key's flag, or an unknown key in --sort or --columns,
+#   refused when declared (64), but for a key in CLI_OWN_FLAGS (the tool's, set before its
+#   commands: dsm's and wim's store, the store a command reads, which its rows name too): a
+#   command's own --opt of that name is its own there, and the key has no filter flag. An unknown key's flag, or an unknown key in --sort or --columns,
 #   is a usage error (64) that lists the keys. Both help styles show the list flags.
 #
 #   Completion: --sta offers --status=; --sort= and --columns= the keys (after a comma too);
@@ -372,6 +374,8 @@ declare -gA CLI_FILTER=()
 # A key may not be one of these: a list flag, or an option every tool takes. version may: the
 # lists of resources have one, and --version is the tool's only before a command
 CLI_LIST_RESERVED="sort columns json help yes debug trace interactive"
+# The keys whose flag a command's own --opt of their name is (the tool's; a space-separated list)
+CLI_OWN_FLAGS=""
 
 # The verbs (lib/anfs/verbs, read once at load): verb -> its kind (method, action), grant (read,
 # write, terminal), whether it takes -n (yes), its inverse, past tense, short form, scope (standard
@@ -581,6 +585,7 @@ _cli_table_declare() {
   [[ -n "$heads" ]] || _cli_decl_err "$name" "--table: no column"
   while IFS="$_CLI_US" read -r short long kind help; do
     [[ -n "$long" ]] || continue
+    [[ " $CLI_OWN_FLAGS " != *" ${long#--} "* ]] || continue
     [[ -z "${seen[${long#--}]:-}" && "$long" != --sort && "$long" != --columns ]] ||
       _cli_decl_err "$name" "$long is a list flag of its --table: drop the option, the standard one does it"
   done <<< "${CLI_OPTSPEC[$name]:-}"
@@ -664,10 +669,14 @@ cli_standard() {
 #   _CLI_GIT_SHOW_DETAIL    history show's own keys, after the commit's
 #   CLI_GIT_OPTS           more --opt specs for every git command (dsm's --source)
 #   CLI_GIT_REPO_KIND, CLI_GIT_REPO_HELP
-#                          what --repo takes, when more than a directory (ppm: a source too)
+#                          what --repo takes, when more than a directory (ppm: a source too);
+#                          none: no --repo (the tool names its repository with its own
+#                          CLI_GIT_OPTS: dsm's --store)
 _cli_git_declare() {
   local o
-  local -a opts=(--opt "--repo ${CLI_GIT_REPO_KIND:-dir}: ${CLI_GIT_REPO_HELP:-The repository (default: the current directory)}")
+  local -a opts=()
+  [[ "${CLI_GIT_REPO_KIND:-}" == none ]] ||
+    opts+=(--opt "--repo ${CLI_GIT_REPO_KIND:-dir}: ${CLI_GIT_REPO_HELP:-The repository (default: the current directory)}")
   for o in "${CLI_GIT_OPTS[@]}"; do opts+=(--opt "$o"); done
   # a tool's own history table (CLI_GIT_HISTORY_TABLE), else the generic one and its columns
   local table="${CLI_GIT_HISTORY_TABLE:-}"
@@ -1138,11 +1147,21 @@ _cli_opt() {
   return 1
 }
 
-# The keys of <command>'s --table, without [], into REPLY: "a, b, c"
+# The keys of <command>'s --table that are its filter flags, without [], into REPLY: "a, b, c"
+# (a key in CLI_OWN_FLAGS the command has an --opt of is that option's, no filter)
 _cli_table_keys() {
   local k out=""
-  for k in ${CLI_TABLE_KEYS[$1]:-}; do out+="${out:+, }${k%\[\]}"; done
+  for k in ${CLI_TABLE_KEYS[$1]:-}; do
+    ! _cli_own_flag "$1" "${k%\[\]}" || continue
+    out+="${out:+, }${k%\[\]}"
+  done
   REPLY="$out"
+}
+
+# 0 when <key> of <command>'s --table is the command's own --opt's flag (CLI_OWN_FLAGS)
+_cli_own_flag() {
+  [[ -n "$CLI_OWN_FLAGS" && " $CLI_OWN_FLAGS " == *" $2 "* ]] || return 1
+  [[ "${CLI_OPTSPEC[$1]:-}" == *"$_CLI_US--$2$_CLI_US"* ]]
 }
 
 # An unknown option, refused; a list's says its keys
@@ -2660,6 +2679,7 @@ _cli_complete() {
     if [[ -n "${CLI_TABLE[$name]:-}" ]]; then
       local k
       for k in ${CLI_TABLE_KEYS[$name]}; do
+        ! _cli_own_flag "$name" "${k%\[\]}" || continue
         printf -- '--%s=\tOnly rows whose %s matches\n' "${k%\[\]}" "${k%\[\]}"
       done
       printf -- '--sort=\tSort by these keys (-key: descending)\n--columns=\tOnly these columns\n'
