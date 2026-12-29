@@ -1005,7 +1005,7 @@ module RwsProject
 
   def rws_item
     @rws_item ||= fixture("show-anfs-skck.json").merge("id" => "rws-udlp", "unit_id" => "sites",
-                                                       "after_ids" => ["rws-a1b2"],
+                                                       "blocked_by_ids" => ["rws-a1b2"],
                                                        "blocks" => ["rws-c3d4"])
   end
 

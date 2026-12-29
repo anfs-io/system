@@ -16,7 +16,7 @@
  "tasks_count": 6,
  "merged": 2,
  "unmerged": 0,
- "after_ids": [],
+ "blocked_by_ids": [],
  "blocks": [],
  "tags": [],
  "repo_names": [

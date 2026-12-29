@@ -18,8 +18,13 @@ module Views
       def blocked_mark(item)
         return unless WimUi.blocked?(item) && WimUi.column(item) != "blocked"
 
-        span(class: "items-blocked text-xs font-medium text-destructive", title: WimUi.waits_on(item)) { "blocked" }
+        span(class: "items-blocked text-xs font-medium text-destructive",
+             title: WimUi.waits_on(item, states)) { "blocked" }
       end
+
+      # Each item's state the page has, by id: which of an item's blocked_by_ids are in its way (a
+      # page with no list: none, so every entry is)
+      def states = @states ||= (@filters.respond_to?(:items) ? @filters.items.to_h { [it.id, it.state] } : {})
     end
 
     # Marks, links and the like every page uses

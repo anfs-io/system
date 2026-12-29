@@ -40,7 +40,7 @@ module Views
           next if @filters.known(facet).empty?
           # the stores (its own and those above it, anfs-hw0r8): a choice only when there are two
           next if facet.key == "store" && @filters.known(facet).size < 2
-          # what wim derives from after:: none said, no choice
+          # what wim derives from blocked_by_ids: none said, no choice
           next if facet.key == "blocked" && (@filters.known(facet) - [Anfs::Facets::NONE]).empty?
 
           facet_list(facet, find: "Find a #{facet.label.downcase}…", find_over: FIND) { choice_label(facet, it) }
@@ -222,7 +222,7 @@ module Views
       # an open item that is not ready, beside it (what it waits on in the tooltips)
       def state(item)
         span(class: "flex items-center gap-1.5",
-             title: (WimUi.waits_on(item) if WimUi.blocked?(item))) do
+             title: (WimUi.waits_on(item, states) if WimUi.blocked?(item))) do
           state_icon(item)
           span(class: "text-xs text-muted-foreground max-sm:sr-only sm:@max-2xl:sr-only", aria_hidden: "true") do
             WimUi::GROUP_LABELS.fetch(WimUi.column(item), item.state.to_s)
@@ -384,11 +384,11 @@ module Views
         end
       end
 
-      # What a blocked card waits on: the open items of its after:
+      # What a blocked card waits on: the entries of its blocked_by_ids still in its way
       def waits_on(item)
         p(class: "items-waits-on relative z-10 m-0 text-xs text-muted-foreground [overflow-wrap:anywhere]") do
           plain "Waits on "
-          Array(item.blocked_by_ids).each_with_index do |id, index|
+          WimUi.in_the_way(item, states).each_with_index do |id, index|
             plain ", " if index.positive?
             id.to_s.include?(":") ? code { id } : item_link(id, repo: item.repo)
           end

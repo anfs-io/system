@@ -3,7 +3,7 @@
 module WimUi
   module_function
 
-  # Whether wim says an open item waits on an open one (its after:; FORMAT.md 7.1)
+  # Whether wim says an open item waits on an open one (its blocked_by_ids; FORMAT.md 7.1)
   def blocked?(item) = item.blocked == true
 
   # The Blocked filter's value: yes or no for an open item (wim says), none for a closed one or
@@ -14,11 +14,16 @@ module WimUi
     blocked?(item) ? "yes" : "no"
   end
 
-  # What a blocked item waits on, as its tooltip says it
-  def waits_on(item) = "Waits on #{Array(item.blocked_by_ids).join(", ")}"
+  # The entries of an item's blocked_by_ids still in its way: those whose state (states: id =>
+  # state, the items the page has) is not done or dropped; one the page does not have counts, as
+  # wim counts it (unknown is not done). Which are open is a filter, never a field (FORMAT.md 7.1)
+  def in_the_way(item, states = {}) = Array(item.blocked_by_ids).reject { CLOSED.include?(states[it]) }
 
-  # The dependency graph of after: (anfs-rbv2c): wim graph show <id>|--unit <u> --json's rows (one per
-  # item: depth, unblocks, state, title, after, blocked_by, blocked, cycle, root), as the layers the
+  # What a blocked item waits on, as its tooltip says it
+  def waits_on(item, states = {}) = "Waits on #{in_the_way(item, states).join(", ")}"
+
+  # The dependency graph of blocked_by_ids (anfs-rbv2c): wim graph show <id>|--unit <u> --json's rows
+  # (one per item: depth, unblocks, state, title, blocked_by_ids, blocked, cycle, root), as the layers the
   # page lists and the Mermaid flowchart it draws (anfs/ui's Views::Markdown draws a mermaid fence:
   # anfs-zc5w2). wim's --format mermaid draws the same; the page builds its own from the rows, as
   # a read through anfs rpc is JSON.
@@ -35,7 +40,7 @@ module WimUi
     module_function
 
     # Whether there is a graph to show: more than the item itself, or an entry of another store
-    def any?(rows) = rows.size > 1 || rows.any? { Array(it.after_ids).any? }
+    def any?(rows) = rows.size > 1 || rows.any? { Array(it.blocked_by_ids).any? }
 
     # The open items by depth (layer 0 can start; a layer's items may run side by side), then the
     # closed ones: [[depth or nil, rows]], in wim's order within each
@@ -61,7 +66,14 @@ module WimUi
       "#{text(row.id)}: #{text(title(row))}<br/>#{facts.join(", ")}"
     end
 
-    # The rows as a Mermaid flowchart, left to right: an edge from what is first to what is after it
+    # The entries of a row still in its way: one shown here by its row's state; one that is not (another
+    # store's, or none) when wim says the row is blocked (unknown is not done)
+    def in_the_way(row, rows)
+      states = rows.to_h { [it.id, it.state] }
+      Array(row.blocked_by_ids).select { states.key?(it) ? !CLOSED.include?(states[it]) : row.blocked == true }
+    end
+
+    # The rows as a Mermaid flowchart, left to right: an edge from what blocks to what it blocks
     def mermaid(rows)
       ids = rows.to_set(&:id)
       lines = ["flowchart LR"]
@@ -72,14 +84,14 @@ module WimUi
       lines.join("\n")
     end
 
-    # Its edges in: from each item of its after: shown here, or a node of its own for one that is not
-    # (another store's, or none), dotted, saying whether it is in the way
+    # Its edges in: from each item of its blocked_by_ids shown here, or a node of its own for one that
+    # is not (another store's, or none), dotted, saying whether it is in the way
     def edges(row, ids)
-      Array(row.after_ids).map do |entry|
+      Array(row.blocked_by_ids).map do |entry|
         if ids.include?(entry)
           "  #{node(entry)} --> #{node(row.id)}"
         else
-          way = Array(row.blocked_by_ids).include?(entry) ? "in the way" : "done"
+          way = row.blocked == true ? "in the way" : "done"
           ext = node("x_#{entry}")
           %(  #{ext}(["#{text(entry)}: #{way}"]) -.-> #{node(row.id)}\n  class #{ext} ext)
         end

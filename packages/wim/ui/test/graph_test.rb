@@ -1,9 +1,9 @@
 # frozen_string_literal: true
 
-# The derived ready queue in the ui (anfs-rbv2c): wim list's blocked and blocked_by on the List
+# The derived ready queue in the ui (anfs-rbv2c): wim list's blocked and blocked_by_ids on the List
 # (the state's word, a mark, a Blocked filter) and the Board (a Blocked column, Ready only what can
 # start, what each waits on); an item's Dependencies (wim graph show <id>: the Mermaid flowchart and
-# its layers) and its After, Blocked by, Depth and Unblocks; a unit's. The list is test/fixtures'
+# its layers) and its Blocked by, Blocks, Depth and Unblocks; a unit's. The list is test/fixtures'
 # list.json with dsm 0.31's keys merged in (wim list's now); the graphs dsm graph show's real --json
 # (graph-anfs-0pj3.json, graph-unit-secrets.json: anfs-dev/docs, 2026-12-19, $HOME as /home/me),
 # wim graph show's keys.
@@ -16,10 +16,12 @@ class WimGraphBase < PluginTest
 
   def repo = (@repo ||= "anfs-dev/docs")
 
-  # anfs-1whd (ready) waits on anfs-2erw (ready); anfs-0a2f (draft) on anfs-1whd
+  # anfs-1whd (ready) waits on anfs-2erw (ready), and was on anfs-6p3i (done); anfs-0a2f (draft) on
+  # anfs-1whd
   def derived
     @derived ||= {
-      "anfs-1whd" => { "blocked" => true, "blocked_by_ids" => ["anfs-2erw"], "depth" => 1, "unblocks_count" => 1 },
+      "anfs-1whd" => { "blocked" => true, "blocked_by_ids" => %w[anfs-6p3i anfs-2erw], "depth" => 1,
+                       "unblocks_count" => 1 },
       "anfs-0a2f" => { "blocked" => true, "blocked_by_ids" => ["anfs-1whd"], "depth" => 2, "unblocks_count" => 0 },
       "anfs-2erw" => { "blocked" => false, "blocked_by_ids" => [], "depth" => 0, "unblocks_count" => 2 }
     }
@@ -36,8 +38,7 @@ class WimGraphBase < PluginTest
 
   def item
     @item ||=
-      fixture("show-anfs-skck.json").merge("id" => "anfs-0pj3", "after_ids" => ["anfs-dnae"],
-                                           "blocked_by_ids" => ["anfs-dnae"],
+      fixture("show-anfs-skck.json").merge("id" => "anfs-0pj3", "blocked_by_ids" => ["anfs-dnae"],
                                            "blocks" => %w[anfs-2ee4 anfs-qnx7 anfs-z9ih], "blocked" => true,
                                            "depth" => 1, "unblocks_count" => 4)
   end
@@ -91,6 +92,8 @@ class WimBoardBlockedTest < WimGraphBase
     assert_equal({ "active" => "1", "ready" => "2", "blocked" => "1", "draft" => "5", "done" => "3" }, columns)
     blocked = body[%r{items-column-blocked.*?</section>}m]
     assert_has(blocked, "anfs-1whd", "Waits on", '<a href="/admin/items/anfs-2erw?back=')
+    # which entries are in its way: a filter of blocked_by_ids by their states, the done one not
+    refute_has(blocked[%r{items-waits-on.*?</p>}m], "anfs-6p3i")
     refute_has(body[%r{items-column-ready .*?</section>}m], "anfs-1whd")
     assert_has(body[%r{items-column-draft.*?</section>}m], 'class="items-blocked')
     assert_has(body, 'href="/admin/items/board?column=blocked"')
@@ -108,7 +111,7 @@ end
 
 # the Items plugin's ready queue and graph: the list
 class WimGraphListTest < WimGraphBase
-  test "says Blocked for a ready item that waits, marks a waiting draft, what it waits on in the tooltip" do
+  test "says Blocked for a ready item that waits, marks a waiting draft, what is in its way in the tooltip" do
     get "/admin/items"
 
     assert_has(row("anfs-1whd"), "Blocked", 'title="Waits on anfs-2erw"')
@@ -153,12 +156,13 @@ class WimGraphItemTest < WimGraphBase
     assert_has(graph, "unblocks 5")
   end
 
-  test "says After, Blocked by, Blocks, Depth and Unblocks among its properties" do
+  test "says Blocked by, Blocks, Depth and Unblocks among its properties, and no After" do
     get "/admin/items/anfs-0pj3"
 
     facts = body[%r{<aside class="items-properties.*?</aside>}m]
-    assert_has(facts, ">After</dt>", ">Blocked by</dt>", ">Blocks</dt>", ">Depth</dt>", ">Unblocks</dt>",
+    assert_has(facts, ">Blocked by</dt>", ">Blocks</dt>", ">Depth</dt>", ">Unblocks</dt>",
                '<a href="/admin/items/anfs-dnae">anfs-dnae</a>', "<dd class=\"m-0 min-w-0\">4</dd>")
+    refute_has(facts, ">After</dt>")
   end
 
   test "has no Dependencies section when its graph is itself alone, or wim has no graph" do

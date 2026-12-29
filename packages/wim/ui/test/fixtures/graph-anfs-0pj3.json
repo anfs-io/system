@@ -5,7 +5,6 @@
     "state": "ready",
     "unblocks_count": 5,
     "title": "OpenBao on node2: stack/openbao, the pcm container (Raft, static seal, self-init), TLS",
-    "after_ids": [],
     "blocked_by_ids": [],
     "blocked": false,
     "cycle": false,
@@ -22,9 +21,6 @@
     "state": "ready",
     "unblocks_count": 4,
     "title": "fbox on OpenBao: the vault provider with bao, AppRole login, cxm's Proxmox token moved in",
-    "after_ids": [
-      "anfs-dnae"
-    ],
     "blocked_by_ids": [
       "anfs-dnae"
     ],
@@ -43,9 +39,6 @@
     "state": "ready",
     "unblocks_count": 1,
     "title": "Tofu state encryption on OpenBao transit: a key per cxm site, per cqm tenant; break-glass",
-    "after_ids": [
-      "anfs-0pj3"
-    ],
     "blocked_by_ids": [
       "anfs-0pj3"
     ],
@@ -64,9 +57,6 @@
     "state": "draft",
     "unblocks_count": 0,
     "title": "vxm openbao plugin (a vault is a KV v2 mount)",
-    "after_ids": [
-      "anfs-0pj3"
-    ],
     "blocked_by_ids": [
       "anfs-0pj3"
     ],
@@ -85,9 +75,6 @@
     "state": "ready",
     "unblocks_count": 0,
     "title": "anfs rpc runs a declared tool through fbox exec (its meta.fbox.wrap)",
-    "after_ids": [
-      "anfs-0pj3"
-    ],
     "blocked_by_ids": [
       "anfs-0pj3"
     ],
@@ -106,9 +93,6 @@
     "state": "draft",
     "unblocks_count": 0,
     "title": "OpenBao in production: the key from pwvault, recovery keys, restore drill, audit",
-    "after_ids": [
-      "anfs-2ee4"
-    ],
     "blocked_by_ids": [
       "anfs-2ee4"
     ],

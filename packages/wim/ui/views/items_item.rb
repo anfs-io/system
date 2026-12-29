@@ -113,7 +113,6 @@ module Views
           end
           fact("Tags") { plain Array(@item.tags).join(", ") } if Array(@item.tags).any?
           tasks
-          links("After", @item.after_ids)
           links("Blocked by", @item.blocked_by_ids)
           links("Blocks", @item.blocks)
           graph_facts
@@ -150,7 +149,7 @@ module Views
         end
       end
 
-      # What wim derives from after: (anfs-rbv2c), an open item's
+      # What wim derives from blocked_by_ids (anfs-rbv2c), an open item's
       def graph_facts
         return if @item.depth.nil?
 

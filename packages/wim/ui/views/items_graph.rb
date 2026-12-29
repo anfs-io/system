@@ -2,7 +2,7 @@
 
 module Views
   module Items
-    # The dependency graph of after: (anfs-rbv2c; wim graph show --json), on an item's page (its graph
+    # The dependency graph of blocked_by_ids (anfs-rbv2c; wim graph show --json), on an item's page (its graph
     # both ways) and a unit's (its open items and what they wait on): the Mermaid flowchart
     # (anfs/ui's diagram), then the same as layers, each item a link (the diagram's nodes are not:
     # mermaid's strict security), with its depth and how many it unblocks. Nothing when there is no
@@ -42,8 +42,8 @@ module Views
         p(class: "items-graph-summary m-0 mb-2 text-sm text-muted-foreground") do
           if own.depth.nil?
             plain "Closed."
-          elsif Array(own.blocked_by_ids).any?
-            plain "Waits on #{own.blocked_by_ids.size}; depth #{own.depth}"
+          elsif (way = WimUi::Graph.in_the_way(own, @rows)).any?
+            plain "Waits on #{way.size}; depth #{own.depth}"
           else
             plain "Nothing open in its way: it can start"
           end
@@ -73,7 +73,7 @@ module Views
           if row.unblocks_count.to_i.positive?
             span(class: "shrink-0 text-xs text-muted-foreground tabular-nums") { "unblocks #{row.unblocks_count}" }
           end
-          badge("cycle", "warn", title: "In a loop of after:: wim validate") if row.cycle
+          badge("cycle", "warn", title: "In a loop of blocked_by_ids: wim validate") if row.cycle
         end
       end
     end
