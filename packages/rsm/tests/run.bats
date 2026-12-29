@@ -65,6 +65,22 @@ fm() { yq --front-matter=extract -o=json -I=0 '.' "$1"; }
   [ "$(fm "$f" | jq -r '"\(.scores.misses) \(.findings.missed | join(","))"')" = "1 untrailered:app" ]
 }
 
+@test "misses: a window's facts never go to jq as an argument (a release's 500 commits are past ARG_MAX)" {
+  rsm run weekly-summary --since "$SINCE" || true
+  yq --front-matter=process -i '.findings.list |= map(select(.check != "untrailered"))' "$F"
+  export _RSM_NOW=$(( T0 + 9 * 3600 ))
+  commit_at spaces/acme/app $(( 8 * 3600 )) "$(printf 'later\n\nDsm-Item: acme-0pen')" src/later.rb 'l\n'
+  # a jq that refuses a JSON value over 1000 bytes as an argument, as the kernel refuses one past ARG_MAX
+  local real; real=$(command -v jq)
+  mkdir -p "$BATS_TEST_TMPDIR/bin"
+  printf '#!/usr/bin/env bash\nfor a in "$@"; do case "$a" in [{[]*) (( ${#a} <= 1000 )) || { echo "jq: Argument list too long" >&2; exit 126; } ;; esac; done\nexec %q "$@"\n' "$real" > "$BATS_TEST_TMPDIR/bin/jq"
+  chmod +x "$BATS_TEST_TMPDIR/bin/jq"
+  PATH="$BATS_TEST_TMPDIR/bin:$PATH" run rsm run weekly-summary
+  [ "$status" -eq 0 ]
+  f=reports/2026-12-15T0900-weekly-summary.md
+  [ "$(fm "$f" | jq -r '"\(.scores.misses) \(.findings.missed | join(","))"')" = "1 untrailered:app" ]
+}
+
 @test "the narrative: the prompt (rules, the resource, the example, the facts), its environment; checks retried" {
   narrator
   run rsm run weekly-summary --since "$SINCE"

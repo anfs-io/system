@@ -352,9 +352,12 @@ _rs_gather() {
   (( ps < pe )) || return 0
   pfrom=$(jq -c '.fm.window.from.commits // {}' <<< "$prev")
   pf=$(_rs_facts "$ps" "$pe" "$pfrom" 2>/dev/null) || return 0
-  missed=$(jq -cn --argjson now "$pf" --argjson was "$prev" '
-    ($was.fm.findings.list // [] | map("\(.check):\(.subject)")) as $had |
-    $now.reconcile.findings | map(.key) | map(select(. as $k | $had | index([$k]) | not))')
+  # the facts go to jq as files, never as arguments: a release's window is past ARG_MAX
+  printf '%s' "$pf" > "$out.now" && printf '%s' "$prev" > "$out.was" || return 0
+  missed=$(jq -cn --slurpfile now "$out.now" --slurpfile was "$out.was" '
+    ($was[0].fm.findings.list // [] | map("\(.check):\(.subject)")) as $had |
+    $now[0].reconcile.findings | map(.key) | map(select(. as $k | $had | index([$k]) | not))')
+  rm -f -- "$out.now" "$out.was"
   jq -c --argjson m "$missed" '.reconcile.missed = $m | .reconcile.scores.misses = ($m | length)' "$out" > "$out.m" && mv -- "$out.m" "$out"
 }
 
