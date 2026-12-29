@@ -432,7 +432,9 @@ _wim_list_views() {
     printf '[%s]\n' "${objs[*]}"
     return 0
   fi
-  anfs_table < <(LC_ALL=C grep -v '^[?!@]' "$f")
+  # from a file: bash reads a pipe a byte at a time
+  LC_ALL=C grep -v '^[?!@]' "$f" > "$f.rows" || true
+  anfs_table < "$f.rows"
 }
 
 # The views' output <file> of <form> with the stores in <unk> (directory: its entries to resolve)
