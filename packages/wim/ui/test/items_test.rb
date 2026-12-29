@@ -1189,6 +1189,39 @@ class WimItemWritesTest < WimItemsBase
   end
 end
 
+# An organisation whose root space keeps no docs store, its one store in a space below it
+# (/anfs/items, the store in anfs/technical: the person, 2026-12-30): the root's pages read that store
+class WimStoreBelowTest < WimItemsBase
+  def setup
+    super
+    fixtures["dsm.store.list"] = fixture("store-list.json").map { it.merge("space" => "anfs-dev/technical") }
+    organizations!("anfs-dev")
+  end
+
+  test "reads the one store of the spaces below the organisation's root, its links at the root's path" do
+    get "/anfs-dev/items"
+
+    assert_predicate(last_response, :ok?)
+    refute_has(body, "No docs store")
+    assert_has(ids, "anfs-skck")
+    assert_match(%r{data-href="/anfs-dev/items/anfs-skck[?"]}, body)
+
+    get "/anfs-dev/items/anfs-skck"
+    assert_predicate(last_response, :ok?)
+    assert_has(body, ">anfs-skck</code>")
+  end
+
+  test "reads none when the spaces below keep several: the page says so" do
+    second = fixture("store-list.json").first.merge("store" => "two", "space" => "anfs-dev/other",
+                                                    "source_id" => "anfs-dev/other-docs", "prefix" => "two")
+    fixtures["dsm.store.list"] += [second]
+    fixtures["wsm.repo.list"] += [{ "repository" => "anfs-dev/other-docs", "dir" => "/home/me/x" }]
+    get "/anfs-dev/items"
+
+    assert_has(body, "No docs store")
+  end
+end
+
 # the Items plugin: ids
 class WimIdsTest < WimItemsBase
   test "takes an id of four characters or more (dsm's newer ids have five)" do

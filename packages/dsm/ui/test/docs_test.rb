@@ -179,3 +179,24 @@ class DsmDocsProjectTest < DsmDocsBase
     refute_has(body, "repo=")
   end
 end
+
+# An organisation whose root space keeps no docs store, its one store in a space below it
+# (/anfs/docs, the store in anfs/technical: the person, 2026-12-30): the root's pages read that store
+class DsmDocsStoreBelowTest < DsmDocsBase
+  def setup
+    super
+    fixtures["dsm.store.list"] = fixture("store-list.json").map { it.merge("space" => "anfs-dev/technical") }
+    orgs = [{ "organization" => "anfs-dev", "origin" => nil, "resolve" => "auto", "priority" => 1,
+              "layer" => "machine", "ui" => true, "sources" => [] }]
+    ui.opts[:organizations] = Anfs::Organizations.new(rpc: FakeTools.new({ "anfs.organization.list" => orgs }),
+                                                      reserved: [])
+  end
+
+  test "reads the one store of the spaces below the organisation's root" do
+    get "/anfs-dev/docs"
+
+    assert_predicate(last_response, :ok?)
+    refute_has(body, "No docs store")
+    assert_has(body, %(data-href="/anfs-dev/docs/standards/roda-apps.md"))
+  end
+end

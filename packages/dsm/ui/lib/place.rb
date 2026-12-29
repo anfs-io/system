@@ -24,11 +24,20 @@ module DsmUi
   end
 
   # The store space id reads (dsm store show --space: its own, else the nearest above it), among
-  # projects; else the one of the nearest space up its path that names one
+  # projects; else the one of the nearest space up its path that names one; else the only store of
+  # the spaces below it (an organisation whose root space keeps none: /anfs/items, its one store in
+  # anfs/technical)
   def self.place_store(plugin, projects, id, shown = place_shown(plugin, id))
     repo = shown.ok? && shown.rows.respond_to?(:source) ? shown.rows.source&.id.to_s : ""
     found = projects.find { it.repo == repo } unless repo.empty?
-    found || nearest_store(projects, id)
+    found || nearest_store(projects, id) || below_store(projects, id)
+  end
+
+  # The one store of the spaces below space id; nil when they have none, or several (which of them
+  # the page is is not the ui's to choose)
+  def self.below_store(projects, id)
+    below = projects.select { it.space.to_s.start_with?("#{id}/") }
+    below.first if below.one?
   end
 
   def self.place_shown(plugin, id) = plugin.read { it.dsm.store.show(space: id) }
