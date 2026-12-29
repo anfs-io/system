@@ -1357,6 +1357,11 @@ cmd_shell_init() {
   local shell="$1" brew="" p
   case "$shell" in zsh|bash) ;; *) anfs_fail 64 "shell init: zsh or bash, not '$shell'" ;; esac
   printf '# anfs shell init %s (anfs/core: lib/anfs/shell.sh)\n' "$shell"
+  # the XDG base directories first, the spec's defaults where the shell has none (unset or
+  # empty), a value it has never changed: every tool and snippet reads them, and in the package
+  # root's layout no file of the home's exports them (anfs-u2r9o)
+  printf 'export XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}" XDG_DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"\n'
+  printf 'export XDG_STATE_HOME="${XDG_STATE_HOME:-$HOME/.local/state}" XDG_CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}"\n'
   printf 'ANFS_CLI_SHELL=%s\n' "$shell"
   if [[ "$shell" == zsh ]]; then printf 'typeset +x ANFS_CLI_SHELL\n'; else printf 'export -n ANFS_CLI_SHELL\n'; fi
   for p in "${HOMEBREW_PREFIX:-}" /opt/homebrew /usr/local /home/linuxbrew/.linuxbrew; do

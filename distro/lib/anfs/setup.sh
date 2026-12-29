@@ -283,6 +283,8 @@ anfs_setup() {
   _setup_login_shell
   case "$REPLY" in zsh|bash) ;; *) REPLY="<zsh|bash>" ;; esac
   anfs_summary "anfs is set up. Your shell's config is yours: nothing was written into it"
+  # install.sh says the line itself, last (_ANFS_SETUP_RC_LINE=off)
+  [[ "${_ANFS_SETUP_RC_LINE:-}" != off ]] || return 0
   anfs_note "For Homebrew, ~/.local/bin and the tools' completion and helpers in a new shell, add to your rc:"
   anfs_note "  eval \"\$(anfs shell init $REPLY)\""
 }

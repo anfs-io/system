@@ -213,6 +213,30 @@ main_door() { main --skip-deps "$@"; }
   grep -qx 'install_anfs \[\] anfs-io/tap/anfs-core' "$BATS_TEST_TMPDIR/calls"
 }
 
+@test "main: the last thing said is the line the rc needs, for the login shell's rc, unless it has it; setup leaves it to install.sh (anfs-u2r9o)" {
+  [ "$(id -u)" -ne 0 ] || skip "main refuses root"
+  main_fns
+  printf '#!/bin/sh\necho "anfs $* rc_line=$_ANFS_SETUP_RC_LINE" >> "%s/calls"\n' "$BATS_TEST_TMPDIR" > "$TOOLS/anfs"
+  unset ZDOTDIR
+  SHELL=/bin/zsh run main_door
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  grep -qx 'anfs setup rc_line=off' "$BATS_TEST_TMPDIR/calls"
+  [[ "${lines[${#lines[@]}-2]}" == *"Add this line to ~/.zshrc, then open a new shell:" ]] || { echo "$output"; false; }
+  # anfs where install.sh found it: a new shell has no Homebrew on PATH before the line
+  [ "${lines[${#lines[@]}-1]}" = "  eval \"\$($TOOLS/anfs shell init zsh)\"" ]
+  SHELL=/bin/bash run rc_line_say /opt/homebrew/bin/anfs
+  [[ "$output" == *"to ~/.bashrc,"*'eval "$(/opt/homebrew/bin/anfs shell init bash)"' ]]
+  SHELL=/bin/fish run rc_line_say /opt/homebrew/bin/anfs
+  [[ "$output" == *"to your shell's rc,"*'eval "$(/opt/homebrew/bin/anfs shell init <zsh|bash>)"' ]]
+  # the rc has it: nothing said; a commented one is not it
+  printf '# eval "$(anfs shell init zsh)"\n' > "$HOME/.zshrc"
+  SHELL=/bin/zsh run rc_line_say anfs
+  [[ "$output" == *"Add this line"* ]]
+  printf 'eval "$(/opt/homebrew/bin/anfs shell init zsh)"\n' >> "$HOME/.zshrc"
+  SHELL=/bin/zsh run rc_line_say anfs
+  [ "$status" -eq 0 ] && [ -z "$output" ]
+}
+
 @test "install.sh --help: the three doors and the other doors' packages; parses and runs under macOS's bash 3.2 (the bootstrap rule)" {
   run "$BASH" "$REPO/install.sh" --help
   [ "$status" -eq 0 ]

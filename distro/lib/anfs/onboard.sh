@@ -25,8 +25,8 @@
 # a question nobody answered is the step's usage error. anfs's own steps are declared the same
 # way, in anfs/core's package.yml.
 #
-# Sourced by the anfs command, which provides tool() (the other tools, from ~/.local/bin),
-# _login_shell() and the gitsrc_* functions already set up for anfs's lists.
+# Sourced by the anfs command, which provides tool() (the other tools, from ~/.local/bin) and
+# the gitsrc_* functions already set up for anfs's lists.
 
 # The organisation a repo onboard starts is named --repo-name, by default this machine's user name
 # (_ob_repo_name). One you already have is its owner's organisation (gitsrc_add_own); which
@@ -940,22 +940,43 @@ _onboard_repo() {
 # --- the walk ----------------------------------------------------------------------------------
 
 # Not a step: anfs writes into no rc, so a new shell has Homebrew, ~/.local/bin and the snippets
-# only through anfs's line (eval "$(anfs shell init <shell>)"), which a shell package carries.
-# Reported so --check says why brew is "not found".
+# only through anfs's line (eval "$(anfs shell init <shell>)"): a shell package's rc carries it
+# where the packages are linked into the home; under a package root, the home's rc is the
+# person's own, and it has the line or this says to add it (anfs-u2r9o). Reported so --check
+# says why brew is "not found".
 _onboard_shell_detect() {
   local shell
-  shell=$(_login_shell 2>/dev/null || true)
-  shell="${shell##*/}"
+  # setup's (lib/anfs/setup.sh), which `anfs setup --steps` and --check do not load
+  declare -F _setup_login_shell >/dev/null || source "${BASH_SOURCE[0]%/*}/setup.sh"
+  _setup_login_shell
+  shell="$REPLY"
   if [[ -z "$shell" ]]; then
     _ob_detail "login shell unknown"
     _ob_state n/a
     return 0
   fi
-  if _ob_pkg_installed "$shell"; then
+  local line="eval \"\$(anfs shell init $shell)\"" rc f
+  # the shell's package carries the line only where its rc files are the home's (the old layout);
+  # under a package root (a new machine's) the home's rc is the person's own, and needs the line
+  if _ob_pkg_installed "$shell" && [[ "$ANFS_PACKAGE_ROOT" == "$HOME" ]]; then
     _ob_detail "$shell"
     return 0
   fi
-  _ob_detail "no package installed for $shell (ppm install $shell, or eval \"\$(anfs shell init $shell)\" in your rc)"
+  case "$shell" in
+    zsh) rc=("${ZDOTDIR:-$HOME}/.zshrc" "$HOME/.zshrc" "$HOME/.zshenv" "$HOME/.zprofile") ;;
+    bash) rc=("$HOME/.bashrc" "$HOME/.bash_profile" "$HOME/.profile") ;;
+    *) rc=() ;;
+  esac
+  for f in "${rc[@]}"; do
+    [[ -f "$f" ]] && grep -qE '^[^#]*anfs shell init' "$f" || continue
+    _ob_detail "$shell ($(anfs_display "$f") has anfs's line)"
+    return 0
+  done
+  if [[ "$ANFS_PACKAGE_ROOT" != "$HOME" ]]; then
+    _ob_detail "$shell: no rc has anfs's line: add $line to $(anfs_display "${rc[0]:-your rc}")"
+  else
+    _ob_detail "no package installed for $shell (ppm install $shell, or $line in your rc)"
+  fi
   return 1
 }
 

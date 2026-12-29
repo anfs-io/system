@@ -29,7 +29,7 @@
 #      install anfs/system, then its session host; fleet: ppm install anfs/fleet; core alone: none), then any
 #      packages named
 #   6. Writes nothing into your shell's config (~/.zshrc, ~/.bashrc, ~/.profile: they are yours).
-#      anfs setup prints the one optional line, eval "$(anfs shell init <shell>)"
+#      It ends with the line your rc needs, eval "$(anfs shell init <shell>)", unless it has it
 #
 # FILES CREATED: Homebrew's (the door's formula and its dependencies), ~/.local/state/anfs/bootstrap (what this found and
 # added, for anfs implode --all); the rest is anfs setup's (anfs help setup)
@@ -416,8 +416,30 @@ BANNER
   hash -r
   anfs=$(command -v anfs) || die "anfs is installed but not on PATH (brew --prefix: $(brew --prefix))"
 
-  "$anfs" setup ${setup[@]+"${setup[@]}"} ${packages[@]+"${packages[@]}"} </dev/null
+  # (the rc's line is said last, here: setup leaves it to this, _ANFS_SETUP_RC_LINE)
+  _ANFS_SETUP_RC_LINE=off "$anfs" setup ${setup[@]+"${setup[@]}"} ${packages[@]+"${packages[@]}"} </dev/null
   echo -e "\n${GREEN}Installation complete!${NC}"
+  rc_line_say "$anfs"
+}
+
+# rc_line_say <anfs>: the last thing said, the line a new shell needs in your rc (anfs writes
+# into none), unless your rc has it already. The packages are linked into the package root, so no
+# rc of theirs reaches your home: without it a new shell has no Homebrew, ~/.local/bin, XDG or the
+# tools' snippets. anfs by the path this found it at: a new shell has no Homebrew on PATH before it
+rc_line_say() {
+  local anfs="$1" sh="${SHELL##*/}" rc="" shown="your shell's rc"
+  case "$sh" in
+    zsh) rc="${ZDOTDIR:-$HOME}/.zshrc" ;;
+    bash) rc="$HOME/.bashrc" ;;
+    *) sh="<zsh|bash>" ;;
+  esac
+  if [[ -n "$rc" ]]; then
+    if [[ -f "$rc" ]] && grep -qE '^[^#]*anfs shell init' "$rc"; then return 0; fi
+    shown="$rc"
+    [[ "$rc" != "$HOME"/* ]] || shown="~/${rc#"$HOME"/}"
+  fi
+  echo -e "\n${CYAN}==>${NC} Add this line to $shown, then open a new shell:"
+  echo "  eval \"\$($anfs shell init $sh)\""
 }
 
 main "$@"

@@ -175,12 +175,18 @@ installs the irreducible prerequisites and then hands over to ppm itself:
   created the first time `pcm up` needs it, not at install.
 
 Your shell's config is yours: nothing is written into `~/.zshrc`, `~/.bashrc` or `~/.profile`.
-At the end it prints the one optional line that gives a new shell Homebrew, `~/.local/bin` and
-the tools' completion and helpers, for your shell's rc (or your shell's package: `ppm install
-anfs/zsh` carries it):
+The packages are linked into anfs's package root (`~/.local/share/anfs/extensions`), not your
+home, so no package's rc reaches it either: the installer ends with the one line your rc needs,
+which gives a new shell Homebrew, `~/.local/bin`, the XDG base directories and the tools'
+completion and helpers. Add it, then open a new shell (`anfs setup --check`'s `shell` row says
+whether your rc has it). It names anfs by its path, as the installer printed it: a new shell
+has no Homebrew on PATH before this line gives it one:
 
 ```sh
-eval "$($HOME/.local/bin/anfs shell init zsh)"   # or bash
+# macOS (zsh, the default shell), in ~/.zshrc (an Intel Mac's Homebrew is /usr/local)
+eval "$(/opt/homebrew/bin/anfs shell init zsh)"
+# Debian and Fedora, in ~/.bashrc (once zsh is your shell: ~/.zshrc, and init zsh)
+eval "$(/home/linuxbrew/.linuxbrew/bin/anfs shell init bash)"
 ```
 
 It asks for your sudo password at most once, and only when something above is actually missing.

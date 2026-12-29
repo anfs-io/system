@@ -2630,8 +2630,11 @@ This repo (`anfs/kernel/`) contains:
   install system -y` and the packages named. `--dev` makes the machine run core's checkout
   (`~/.local/bin/{anfs,ppm}` to its `distro/bin`, `ANFS_LIB` in `anfs.local.env`: "Where the
   library is"). Neither writes into the person's shell config (`~/.zshrc`, `~/.bashrc`,
-  `~/.profile` are theirs): setup prints the optional line, `eval "$(anfs shell init <shell>)"`, which gives a new shell Homebrew, `~/.local/bin`
-  and the snippets (Shell Integration); a shell package (stack's bash and zsh) carries it
+  `~/.profile` are theirs): setup prints the line, `eval "$(anfs shell init <shell>)"`, which gives a new shell the XDG base directories, Homebrew, `~/.local/bin`
+  and the snippets (Shell Integration); install.sh says it last, with anfs's path, and setup
+  `--check`'s shell row says whether the home's rc has it. A shell package (stack's bash and zsh)
+  carries it only where the packages are linked into the home: under a package root (a new
+  machine's) the home's rc is the person's, and needs the line (anfs-u2r9o)
 - `docs/` — the consumers' documentation ("Documentation" above); plans and design docs are not here:
   they are in [anfs-io/docs](https://github.com/anfs-io/docs)
 
@@ -5128,7 +5131,8 @@ Rules:
   no band, `00-env/` in every shell and the rest in an interactive one. The root is a parameter:
   `~/.config` where ppm links the snippets today, an installed tree's later. The files are
   sourced inside the function, as a reload always did: a snippet's `typeset`/`declare` is global
-  only with `-g`. **`anfs shell init <zsh|bash>`** prints what an rc evals: `ANFS_CLI_SHELL`,
+  only with `-g`. **`anfs shell init <zsh|bash>`** prints what an rc evals: the four XDG base directories
+  first (the spec's defaults where unset or empty, a set one left alone), `ANFS_CLI_SHELL`,
   Homebrew's environment where the shell has none, `~/.local/bin` on PATH, `ANFS_LIB` when anfs's
   settings name one, and the loader over `~/.config`. anfs writes into no rc; stack's `.zshrc`
   and `.bashrc` carry the line (`eval "$(anfs shell init <shell>)"`, after their PATH is

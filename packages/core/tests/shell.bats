@@ -124,6 +124,28 @@ bands_fixture() {
   done
 }
 
+@test "anfs shell init: the XDG base directories exported, the spec's defaults where unset or empty, a set one left alone, in either shell" {
+  # what a child process sees after the rc's line: exported, not only set in the shell
+  printf '%s\n' "PATH='$HOME/.local/bin:/usr/bin:/bin'; HOMEBREW_PREFIX=/nonexistent" \
+    'eval "$(anfs shell init $1)"' '/usr/bin/env | grep "^XDG_[A-Z]*_HOME=" | sort' > "$T/probe"
+  for sh in zsh bash; do
+    case "$sh" in zsh) run_sh=(zsh -f) ;; bash) run_sh=("$BASH5" --norc --noprofile) ;; esac
+    # unset (in this test's environment only), and set but empty: the defaults
+    run env -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_STATE_HOME XDG_CACHE_HOME= "${run_sh[@]}" "$T/probe" "$sh"
+    [ "$status" -eq 0 ]
+    [ "$output" = "$(printf '%s\n' "XDG_CACHE_HOME=$HOME/.cache" "XDG_CONFIG_HOME=$HOME/.config" "XDG_DATA_HOME=$HOME/.local/share" "XDG_STATE_HOME=$HOME/.local/state")" ] ||
+      { echo "$sh, unset: $output"; false; }
+    # set: left as it is
+    run env XDG_CONFIG_HOME="$T/c" XDG_DATA_HOME="$T/d" XDG_STATE_HOME="$T/s" XDG_CACHE_HOME="$T/k" "${run_sh[@]}" "$T/probe" "$sh"
+    [ "$status" -eq 0 ]
+    [ "$output" = "$(printf '%s\n' "XDG_CACHE_HOME=$T/k" "XDG_CONFIG_HOME=$T/c" "XDG_DATA_HOME=$T/d" "XDG_STATE_HOME=$T/s")" ] ||
+      { echo "$sh, set: $output"; false; }
+  done
+  # first: before anything it prints that reads them
+  run "$HOME/.local/bin/anfs" shell init zsh
+  [ "${lines[1]}" = 'export XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}" XDG_DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"' ]
+}
+
 @test "anfs shell init: names the library as a shell finds it, ANFS_LIB from anfs's settings exported" {
   run "$HOME/.local/bin/anfs" shell init zsh
   [ "$status" -eq 0 ]

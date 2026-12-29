@@ -10,7 +10,7 @@ load not
 load distro
 
 unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
-unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
+unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR ANFS_PACKAGE_ROOT ZDOTDIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)  # nor a run's (anfsd) or a harness's (_ANFS_TEST_UNSET)
 
 bats_require_minimum_version 1.5.0
 
@@ -263,6 +263,39 @@ order() { awk -F'\t' 'NF >= 3 && $3 ~ /^(ok|todo|optional|skip|n\/a)$/ { printf 
   [ "$(order)" = "shell packages repo " ]
   [ ! -s "$PPMLOG" ]
   [ ! -e "$USER_REPO" ]
+}
+
+# login_shell <path>: the login shell's lookup (dscl on macOS, getent elsewhere) says <path>
+login_shell() {
+  printf '#!/bin/sh\necho "UserShell: %s"\n' "$1" > "$BATS_TEST_TMPDIR/tools/dscl"
+  printf '#!/bin/sh\necho "me:x:1:1::/home/me:%s"\n' "$1" > "$BATS_TEST_TMPDIR/tools/getent"
+  chmod +x "$BATS_TEST_TMPDIR/tools/dscl" "$BATS_TEST_TMPDIR/tools/getent"
+}
+
+@test "--check's shell row: under a package root the shell's package carries no rc, so it names anfs's line until the home's rc has it (anfs-u2r9o)" {
+  login_shell /bin/zsh
+  # the packages linked into the home: the shell's package carries the line
+  ANFS_PACKAGE_ROOT="$HOME" onboard --check
+  [ "$(state shell)" = ok ] && [ "$(col shell 4)" = zsh ] || { echo "$output"; false; }
+  # under a package root (a new machine's): the home's rc is the person's, with no line yet
+  mkdir -p "$HOME/root"
+  ANFS_PACKAGE_ROOT="$HOME/root" onboard --check
+  [ "$(state shell)" = todo ] || { echo "$output"; false; }
+  [ "$(col shell 4)" = 'zsh: no rc has anfs'"'"'s line: add eval "$(anfs shell init zsh)" to ~/.zshrc' ] || { echo "$output"; false; }
+  # a commented line is not the line; the line is
+  printf '# eval "$(anfs shell init zsh)"\n' > "$HOME/.zshrc"
+  ANFS_PACKAGE_ROOT="$HOME/root" onboard --check
+  [ "$(state shell)" = todo ]
+  printf 'eval "$(anfs shell init zsh)"\n' >> "$HOME/.zshrc"
+  ANFS_PACKAGE_ROOT="$HOME/root" onboard --check
+  [ "$(state shell)" = ok ] && [ "$(col shell 4)" = "zsh (~/.zshrc has anfs's line)" ] || { echo "$output"; false; }
+  # bash's rc, and a home with no package for the shell: ppm install, or the line
+  login_shell /bin/bash
+  ANFS_PACKAGE_ROOT="$HOME/root" onboard --check
+  [ "$(col shell 4)" = 'bash: no rc has anfs'"'"'s line: add eval "$(anfs shell init bash)" to ~/.bashrc' ] || { echo "$output"; false; }
+  rm "$INSTALLED/anfs/bash.yml"
+  ANFS_PACKAGE_ROOT="$HOME" onboard --check
+  [ "$(col shell 4)" = 'no package installed for bash (ppm install bash, or eval "$(anfs shell init bash)" in your rc)' ] || { echo "$output"; false; }
 }
 
 @test "an installed package's steps join the walk, ordered by before and after" {

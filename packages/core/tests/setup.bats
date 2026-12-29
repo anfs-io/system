@@ -151,6 +151,8 @@ setup() {
   run "$ANFS" setup --base --sources "$DIR"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [[ "$output" == *"packages"*"root"*"~/.local/share/anfs/extensions"* ]]
+  # the line the home's rc needs, last (the packages' rc files stay in the root)
+  [[ "$output" == *'eval "$(anfs shell init '* ]]
   grep -qx "ANFS_PACKAGE_ROOT=~/.local/share/anfs/extensions" "$HOME/.config/anfs/anfs.local.env"
   [ -L "$root/.config/anfs/anfs.env" ]
   [ -L "$root/.config/sh/20-tools/anfs.sh" ]
@@ -169,8 +171,10 @@ setup() {
   # anfs reads its shipped settings from the root, and a re-run keeps the root
   run env -u ANFS_PACKAGE_ROOT "$ANFS" config show ANFS_UPDATE_CACHE_DURATION
   [ "$output" = 86400 ]
-  run env -u ANFS_PACKAGE_ROOT "$ANFS" setup --base --sources "$DIR"
+  # (install.sh says the line itself, after setup: _ANFS_SETUP_RC_LINE=off)
+  run env -u ANFS_PACKAGE_ROOT _ANFS_SETUP_RC_LINE=off "$ANFS" setup --base --sources "$DIR"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" != *'anfs shell init'* ]]
   [ "$(grep -c ANFS_PACKAGE_ROOT "$HOME/.config/anfs/anfs.local.env")" = 1 ]
   [ "$(cd "$HOME/.local" && find bin lib ! -type d | sort | tr '\n' ' ')" = "bin/anfs-updater lib/anfs/updater/anfs-updater " ]
 }
