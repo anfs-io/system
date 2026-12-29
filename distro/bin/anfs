@@ -139,6 +139,14 @@ machine: this machine's list; implied: none states it). An organisation
 whose label is not the name it declares for itself is marked refused.
 --json has the same values and no comments" --arg "[organization]" \
   --example "anfs organization show anfs" --result records
+cli_cmd "organization path" "Print what an organisation runs here: its directory
+
+The organisation's directory (anfs path show organization <org>: its
+spaces, jobs, machines and containers, a directory per kind). None: the
+organisations' root. Not there yet: exit 69" --arg "[organization]" --result text \
+  --example "anfs organization path anfs"
+cli_cmd "organization cd" "Go to an organisation's directory; none: the organisations' root" \
+  --arg "[organization]" --example "anfs organization cd anfs"
 cli_cmd "organization create" "Add an organisation to this machine's list
 
 <name> is the organisation's own name (name: in its organization.yml,
@@ -264,6 +272,17 @@ stderr at a terminal, and in --json" \
   --example "anfs path show tool pcm --data" --example "anfs path show space anfs/technical" \
   --example "anfs path show machine --org rjayroach vm-mac" --example "anfs path show organization --json" \
   --result records
+cli_cmd "path cd" "Go to an activity's directory, as anfs path show says
+
+Where anfs path show prints (its options and names as there), through
+the shell function core's shell init gives anfs" \
+  --arg "activity: tool, source, organization, space, job, scratch, vm, machine, container or image" \
+  --arg "[name]: the activity's own name" \
+  --opt "--job JOB: The job it belongs to" --opt "--org ORG: The organisation it is in" \
+  --opt "--tool TOOL: The tool whose files they are" --opt "--config: In the config base" \
+  --opt "--data: In the data base" --opt "--state: In the state base" --opt "--cache: In the cache base" \
+  --opt "--lib: In the lib base" --opt "-p --parents: Make the directory, and its parents" \
+  --example "anfs path cd scratch --job navy -p" --example "anfs path cd tool pcm --state"
 cli_cmd "path update" "Move a root to another directory: its content, then machine.yml
 
 Moves everything under one root (anfs path list's ROOT:
@@ -316,11 +335,11 @@ None: the sources' directory, ~/.local/share/anfs/sources. A source not
 cloned here: exit 69, with the pull that clones it" \
   --arg "[source]: <org>/<label>, or a label" --result text \
   --example "anfs source path anfs/kernel" --example "anfs source path kernel"
-cli_cmd "source cd" "Change to a source's directory (needs the shell function)
+cli_cmd "source cd" "Go to a source's directory; none: the sources' directory
 
-Where anfs source path says, through the anfs shell function (core's
-sh/10-lib/anfs.sh): a program cannot change its shell's directory.
-None: the sources' directory" --arg "[source]: <org>/<label>, or a label" \
+Where anfs source path says, through the shell function core's shell
+init gives anfs: a program cannot change its shell's directory. None:
+the sources' directory" --arg "[source]: <org>/<label>, or a label" \
   --example "anfs source cd kernel"
 cli_cmd "source create" "Add a source to an organisation on this machine
 
@@ -1422,6 +1441,18 @@ _src_plan_first() {
 }
 cmd_organization_list() { _need_lib anfs_table table.sh; gitsrc_org_list; }
 cmd_organization_show() { gitsrc_org_show "$@"; }
+# anfs organization path [org]: its directory (the paths register's organization); none: the root
+cmd_organization_path() {
+  local org="${1:-}" rc=0
+  if [[ -n "$org" ]]; then
+    gitsrc_collect
+    [[ " ${GITSRC_O_NAMES[*]} " == *" $org "* ]] || anfs_fail_next 1 "anfs organization list" "no organisation '$org'"
+  fi
+  anfs_path_reply organization data ${org:+"org=$org"} || rc=$?
+  (( rc == 0 )) || anfs_fail_next 64 "anfs path list" "$ANFS_PATH_ERROR"
+  [[ -d "$REPLY" ]] || anfs_fail 69 "$org runs nothing here yet ($(anfs_display "$REPLY"))"
+  printf '%s\n' "$REPLY"
+}
 cmd_organization_create() {
   local -a o=()
   [[ -z "${CLI_OPT[resolve]:-}" ]] || o+=(--resolve "${CLI_OPT[resolve]}")
@@ -1733,9 +1764,6 @@ cmd_source_path() {
   [[ -d "$REPLY" ]] || anfs_fail_next 69 "anfs source pull $id" "$id is not cloned here ($(anfs_display "$REPLY"))"
   printf '%s\n' "$REPLY"
 }
-cmd_source_cd() {
-  anfs_fail 1 "anfs source cd needs the anfs shell function (core's ~/.config/sh/10-lib/anfs.sh): open a new shell (zsh: zsrc)"
-}
 cmd_source_create() {
   if _src_dry; then _src_plan "source create $*" gitsrc_src_add "$@"; return; fi
   _src_edit gitsrc_src_add "$@"
@@ -1778,6 +1806,29 @@ cmd_source_push() {
 complete_source() { gitsrc_collect 2>/dev/null; printf '%s\n' "${GITSRC_NAMES[@]}"; }
 complete_organization() { gitsrc_collect 2>/dev/null; printf '%s\n' "${GITSRC_O_NAMES[@]}"; }
 complete_tool()   { printf '%s\n' $ANFS_TOOLS; }
+# A kind of the register (catalog list/show, kind show): kinds.sh's names
+complete_kind() { anfs_kinds_load 2>/dev/null || return 0; printf '%s\n' "${!ANFS_KIND_CLASS[@]}" | sort; }
+# A service (service show, restart, down, up): the packages' declared ones (service.sh)
+complete_service() { _svc_lib 2>/dev/null || return 0; printf '%s\n' "${ANFS_SVCS[@]}"; }
+# A web-push subscription's id (subscription remove): its file's name (notify.sh)
+complete_id() {
+  local f
+  _anfs_nf_subs 2>/dev/null || return 0
+  for f in "${NF_SUBS[@]}"; do f="${f##*/}"; printf '%s\n' "${f%.json}"; done
+}
+# path show's and cd's NAME, by the activity already on the line: a job, an organisation, a
+# space, a source, a tool (its own word's completion); else none
+complete_name() {
+  [[ ${#CLI_COMPLETE_ARGS[@]} -gt 0 ]] || return 0
+  case "${CLI_COMPLETE_ARGS[0]}" in
+    job|scratch) complete_job ;;
+    organization) complete_organization ;;
+    source) complete_source ;;
+    tool) complete_tool ;;
+    space) command -v wsm >/dev/null 2>&1 && wsm __complete cd "" 2>/dev/null </dev/null ;;
+  esac
+  return 0
+}
 
 
 

@@ -550,6 +550,20 @@ One event of $what, by its id (event ls --json's id): the line as
 the log stores it (a CloudEvent), --json or not; 69 when no event has
 it" --arg "event: its id" --detail text
 }
+# What event show's EVENT completes to (complete_event, cli.sh's kind): the newest ids (they sort
+# by time: UUIDv7), the last lines of each scope's newest month file, never the whole log
+complete_event() {
+  local d f ANFS_EVENT_EVERY=true
+  _anfs_ev_scopes 2>/dev/null || return 0
+  for d in "${_EV_SCOPES[@]}"; do
+    _anfs_ev_files "$d"
+    [[ -n "$_EV_MONTH" ]] || continue
+    for f in "$d/$_EV_MONTH.jsonl" "$d/$_EV_MONTH.bus.jsonl"; do
+      [[ ! -f "$f" ]] || tail -n 40 "$f"
+    done
+  done | sed -n 's/^{[^{]*"id":"\([^"]*\)".*/\1/p' | sort -r | head -n 40
+  return 0
+}
 
 # THE ACCESSOR: an event line's attributes into EV_* (ID TIME SID SPATH TYPE (short: without
 # io.anfs. for anfs's types, without io. for another layer's) FULLTYPE DOMAIN (the short type

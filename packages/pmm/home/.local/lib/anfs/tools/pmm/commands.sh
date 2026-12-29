@@ -107,8 +107,8 @@ the plan comes before the question." --changes \
   --opt "-n --dry-run: Print the plan: what each machine loses, the networks that go; change nothing" \
   --opt "-y --yes: Do not ask before deleting" --arg "machine..." \
   --example "pmm rm -n web1  # what would go"
-cli_cmd "machine path" "Print the resource directory" --arg "machine" --result text
-cli_cmd "machine cd" "Change to a machine resource (requires the pmm shell function)" --arg "[machine]"
+cli_cmd "machine path" "Print a machine's directory; none: the machines' directory" --arg "[machine]" --result text
+cli_cmd "machine cd" "Go to a machine's directory; none: the machines' directory" --arg "[machine]" --example "pmm cd web"
 # The validate group's (cli_standard; the rules: validate.sh, image-validate.sh, network.sh): its
 # kinds machine and image, and network, pmm's config (networks.yml), no kind of the register
 CLI_VALIDATE_KINDS="machine image network"
@@ -230,9 +230,9 @@ cli_cmd "image remove" "Delete every build of the image; the resource is kept" \
   --opt "-n --dry-run: Print the plan: each build that goes; change nothing" --arg "image..." --changes
 cli_cmd "image prune" "Delete superseded builds nothing is on" --opt "-y --yes: Do not ask before deleting" \
   --opt "-n --dry-run: Print the plan: each disk, record, workspace that goes" --changes
-cli_cmd "image path" "Print the resource directory" \
-  --opt "--disk: The built disk instead" --opt "--arch ARCH: Of that architecture" --arg "image" --result text
-cli_cmd "image cd" "Change to an image resource (requires the pmm shell function)" --arg "[image]"
+cli_cmd "image path" "Print an image's directory; none: the images' directory" \
+  --opt "--disk: The built disk instead" --opt "--arch ARCH: Of that architecture" --arg "[image]" --result text
+cli_cmd "image cd" "Go to an image's directory; none: the images' directory" --arg "[image]" --example "pmm image cd debian-13"
 cli_group network "Networks machines are on: names, fixed addresses, bridges (Linux)"
 cli_cmd "network list" "Networks: NETWORK STATUS KIND SUBNET MACHINES" \
   --table "NETWORK:network STATUS:status KIND:kind SUBNET:subnet MACHINES:machines"
@@ -242,7 +242,7 @@ cli_cmd "network create" "Make a network now; recorded with pmm's data, not in n
   --opt "--domain DOMAIN: Names resolve under it: web1.lab" \
   --opt "-n --dry-run: Print the plan: the libvirt network, bridge, record" --arg "network" --changes
 cli_cmd "network show" "Settings, bridge, addresses, the machines on it" --arg "network"
-cli_cmd "network path" "Print the file a host's networks are in (networks.yml)" --arg "network" --result text
+cli_cmd "network path" "Print the file a host's networks are in (networks.yml)" --arg "network" --result text --file
 cli_cmd "network install" "Make the host's networks from networks.yml
 
 Make the host's networks from ~/.config/anfs/tools/pmm/networks.yml. A machine's

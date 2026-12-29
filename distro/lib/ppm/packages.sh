@@ -1007,14 +1007,14 @@ _show_placement() {
   fi
 }
 
-# Output the path to a package directory (the highest-priority layer)
+# Output the path to a package directory (the highest-priority layer); none: the sources'
+# directory, where ppm cd goes with no package
 cmd_path() {
   local verbose=${CLI_OPT[all]:-false}
 
   if [[ $# -eq 0 ]]; then
-    anfs_warn "path requires a package name"
-    echo "Usage: ppm path [-v] [org/]package"
-    exit 1
+    printf '%s\n' "$_ANFS_SOURCES_DIR"
+    return 0
   fi
 
   collect_repos

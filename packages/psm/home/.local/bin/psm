@@ -130,7 +130,14 @@ npx skills (the skills CLI's remove for the agent). -n prints the plan
 and changes nothing; without -y the plan comes before the question." --host \
   --opt "-n --dry-run: Print the plan: each link unlinked, each skills CLI remove; change nothing" \
   --opt "-y --yes: Do not ask before unlinking" --arg "agent..." --changes
-cli_cmd cd "Change to the config directory (requires the psm shell function)"
+cli_cmd "skill path" "Print a recorded skill's directory; none: psm's config directory
+
+Print a recorded skill's directory: a linked one's source, an npx one's copy in
+~/.agents/skills (a skill as show takes it: its address, an address it was asked
+for by, or its name). None: psm's config directory." --arg "[skill]" --result text \
+  --example "psm path anfs/pmm-images"
+cli_cmd "skill cd" "Go to a recorded skill's directory; none: psm's config directory" --arg "[skill]" \
+  --example "psm cd anfs/pmm-images"
 cli_cmd implode "Remove every skill and psm's config and record
 
 Unlink every linked skill, remove the npx skills (the skills CLI's
@@ -167,8 +174,6 @@ cli_before_command() {
   fi
 }
 trap '[[ -z "$PSM_RUN_LOCK" ]] || anfs_record_unlock "$PSM_RUN_LOCK"' EXIT
-
-cmd_cd() { echo "psm cd needs the psm shell function (source ~/.config/sh/20-tools/psm.sh)" >&2; exit 1; }
 
 # The manual is in help topics (psm help topics); --help only points there (units/cli/06, H4)
 cli_help_epilogue() {
@@ -1158,8 +1163,21 @@ _psm_lock() {
   fi
 }
 
+# psm path [skill]: a recorded skill's directory (cmd_show's: a link's source, npx's copy, a moved
+# one's resource); none: the config directory, where psm cd goes with none
 cmd_path() {
-  echo "$ANFS_PSM_CONFIG_HOME"
+  local row addr name how where by agents="" st dir
+  [[ $# -gt 0 ]] || { printf '%s\n' "$ANFS_PSM_CONFIG_HOME"; return 0; }
+  row=$(_rec_find "$1") || anfs_fail_next 69 "psm ls" "not installed: $1"
+  IFS='|' read -r addr name how where by <<< "$row"
+  dir="$where"
+  [[ "$how" == link ]] || dir="$HOME/.agents/skills/$name"
+  if [[ "$how" == link ]]; then
+    st=$(_skill_status "$addr" "$name" "$how" "$where" "$agents")
+    [[ "$st" != moved ]] || dir="$RES_DIR"
+  fi
+  [[ -d "$dir" ]] || anfs_fail_next 69 "psm apply" "$addr is not in place ($(anfs_display "$dir"))"
+  printf '%s\n' "$dir"
 }
 
 # What cli.sh asks for on a tab press (complete_<kind>): one candidate per line, quickly. File

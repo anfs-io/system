@@ -178,6 +178,9 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
   [ "$(yq -p json -r '.origin' <<< "$output")" = "$ANFS_GITHUB/acme/.anfs-private" ]
   run "$TOOL" path
   [ "$output" = "$PRIV" ]
+  run "$TOOL" cd
+  [ "$status" -eq 69 ]
+  [[ "$output" == *'fleet cd needs the shell function: open a new shell (zsh: zsrc), or: cd "$(fleet path)"'* ]]
 }
 
 @test "join: a repository GitHub does not answer for is asked about too" {

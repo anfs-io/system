@@ -86,8 +86,8 @@ it is a change to that repository." \
 cli_cmd show "A fleet: its organisation, the source of this node's entry, this node" --arg "[organization]" \
   --example "fleet show  # this machine's fleet" --example "fleet show acme" \
   --detail "fleet:Name source origin path node:This_node nodes#"
-cli_cmd path "The clone holding this node's entry, for cd \"\$(fleet path)\"" --result text \
-  --example 'cd "$(fleet path)"'
+cli_cmd path "The clone holding this node's entry" --result text --example 'fleet path'
+cli_cmd cd "Go to the clone holding this node's entry" --example "fleet cd"
 cli_group node "The fleet's nodes: their entries in the organisation's sources"
 cli_cmd "node list" "A fleet's nodes: NODE OS ARCH HOST SINCE SOURCE" --arg "[organization]" \
   --example "fleet node ls" --example "fleet node ls acme --os=linux" \

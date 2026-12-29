@@ -105,11 +105,6 @@ cli_help_epilogue() {
   echo "A <machine> is name or source/name, or a project's own (pmm help machines)."
 }
 
-cmd_cd() {
-  echo "pmm cd needs the pmm shell function (source ~/.config/sh/20-tools/pmm.sh)" >&2
-  return 1
-}
-
 # pmm's own libraries: every *.sh in ANFS_PMM_LIB_HOME (defaults/ below it holds the finalize step:
 # data, not sourced; provisioners/ the executables that run a provision step). The installed
 # lib/anfs/tools/pmm (one link into anfs/pmm), or the job's under ANFS_JOB (anfs_lib_dir); ANFS_PMM_LIB_HOME set

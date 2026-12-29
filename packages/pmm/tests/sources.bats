@@ -39,6 +39,9 @@ setup() {
   [ "$output" = "$HOME/.local/share/anfs/sources/acme/anfs/machines/db" ]
   run cmd_path old
   [ "$status" -ne 0 ]
+  # none: the machines' directory, where pmm cd goes with none (anfs-glxb9)
+  run cmd_path
+  [ "$output" = "$_PMM_MACHINES_DIR" ]
   run cli_run list --names
   [ "$status" -eq 64 ]
 }

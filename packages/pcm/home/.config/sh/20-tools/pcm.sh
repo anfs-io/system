@@ -1,5 +1,5 @@
-# pcm.sh — pcm's shell integration (anfs/pcm), in either shell: completion, cconf, the `pcm cd`
-# wrapper and the podman compose --pcm wrapper. It exports nothing: pcm's directories are the paths
+# pcm.sh — pcm's shell integration (anfs/pcm), in either shell: completion (and with it `pcm cd`,
+# core's), cconf and the podman compose --pcm wrapper. It exports nothing: pcm's directories are the paths
 # register's (anfs_tool_paths, ANFS_PCM_<BASE>_HOME), and a container's volumes' directory
 # (ANFS_PCM_VOLUMES_DIR) is a context value pcm sets fresh for each container's run, never the
 # shell's (anfs-5q0ek Q10; the planet case, anfs-384f5)
@@ -65,14 +65,5 @@ podman-compose() {
   command podman-compose "$@"
 }
 
-command -v pcm >/dev/null 2>&1 || return 0
-
-# Wrapper to handle `pcm cd` through _anfs_cd (anfs/core's sh/10-lib/anfs.sh); no service: the containers directory.
-pcm() {
-  if [ "${1:-}" = "cd" ]; then
-    shift
-    _anfs_cd pcm "${_PCM_CONTAINERS_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/anfs/tools/pcm/containers}" "$@"
-  else
-    command pcm "$@"
-  fi
-}
+# `pcm cd` is core's: anfs_complete above gives pcm its function from its declared cd (where
+# `pcm path` says; none: the containers' directory)

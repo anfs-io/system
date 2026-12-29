@@ -467,3 +467,25 @@ snapshot() {
   diff "$T/before" "$T/after"
 }
 
+
+# --- path and cd (anfs-glxb9) ------------------------------------------------------------------
+
+@test "organization path: what an organisation runs here, the root with none; cd's line; path cd's resolver is path show" {
+  run A organization path
+  [ "$status" -eq 69 ]
+  mkdir -p "$HOME/.local/share/anfs/organizations/anfs"
+  run A organization path
+  [ "$status" -eq 0 ] && [ "$output" = "$HOME/.local/share/anfs/organizations" ]
+  run A organization path anfs
+  [ "$status" -eq 0 ] && [ "$output" = "$HOME/.local/share/anfs/organizations/anfs" ]
+  run A organization path nope
+  [ "$status" -eq 1 ] && [[ "$output" == *"no organisation 'nope'"* ]]
+  run A organization cd anfs
+  [ "$status" -eq 69 ] && [[ "$output" == *'cd "$(anfs organization path anfs)"'* ]]
+  run A path cd organization anfs
+  [ "$status" -eq 69 ] && [[ "$output" == *'cd "$(anfs path show organization anfs)"'* ]]
+  run A __complete organization cd ""
+  [[ "$output" == *anfs* ]]
+  run A __complete path cd organization ""
+  [[ "$output" == *anfs* ]]
+}

@@ -35,7 +35,7 @@ own: iso catalog rm. -n says what would be deleted and changes nothing." --chang
     --opt "-n --dry-run: Say what would be deleted; change nothing" \
     --opt "-y --yes: Do not ask before deleting" --arg "stored..."
   cli_cmd path "Print a release's path in the store, there or not" \
-    --opt "--arch ARCH: amd64 or arm64 (default: ANFS_ISO_ARCH)" --arg "iso" --result text
+    --opt "--arch ARCH: amd64 or arm64 (default: ANFS_ISO_ARCH)" --arg "iso" --result text --file
   cli_cmd prune "Delete the files in the store no entry names now
 
 Strays and outdated releases. Refused while a catalog cannot be read, or when
@@ -92,7 +92,7 @@ A source is added and removed with anfs source create|remove." \
 
 A source (iso source ls), or an id: the directory of the catalog
 whose entry counts. None: yours, ~/.config/anfs." --arg "[source]" --result text
-  cli_cmd "source cd" "Change to a source's catalog directory (needs the iso shell function)
+  cli_cmd "source cd" "Go to a source's catalog directory; none: yours
 
 A source's isos/ directory, or the one with the catalog that defines an
 id. None: yours, ~/.config/anfs (where iso catalog create writes)." --arg "[source]"
@@ -100,7 +100,6 @@ id. None: yours, ~/.config/anfs (where iso catalog create writes)." --arg "[sour
   # another tool's own cmd_list and the like are never touched
   cmd_list() { _anfs_iso_list_store; }
   cmd_catalog_list() { _anfs_iso_list_catalog; }
-  cmd_source_cd() { echo "iso source cd needs the iso shell function (source ~/.config/sh/10-lib/anfs.sh)" >&2; exit 1; }
   cmd_source_path() { _anfs_iso_catalog_path "$@"; }
   cmd_source_list() { cmd_iso_catalogs "$@"; }
   cmd_catalog_remove() { _anfs_iso_remove_entries "$@"; }

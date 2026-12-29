@@ -805,10 +805,13 @@ resources:
   [ "$(yq -p json -r '.[] | select(.resource == "acme/ui") | .actual' <<< "$output")" = stopped ]
 }
 
-@test "path: the stack's directory" {
+@test "path: the stack's directory; cd, the shell function's, says how without it" {
   run "$STM" path base
   [ "$status" -eq 0 ]
   [ "$output" = "$SOURCES/acme/anfs/stacks/base" ]
+  run "$STM" cd base
+  [ "$status" -eq 69 ]
+  [[ "$output" == *'stm cd needs the shell function: open a new shell (zsh: zsrc), or: cd "$(stm path base)"'* ]]
 }
 
 @test "source list shows stacks in PROVIDES" {

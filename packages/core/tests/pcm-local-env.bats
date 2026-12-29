@@ -61,7 +61,7 @@ setup() {
   mkdir -p "$_PCM_CONTAINERS_DIR/only"
   echo 'Y=1' > "$_PCM_CONTAINERS_DIR/only/local.env"
   define "$_PCM_CONTAINERS_DIR" mine
-  [ "$(complete_service | LC_ALL=C sort | paste -sd ' ' -)" = "a/app app mine" ]
+  [ "$(complete_container | LC_ALL=C sort | paste -sd ' ' -)" = "a/app app mine" ]
 }
 
 @test "local.env is exported below the environment; export prefixes and quotes as in <tool>.env" {

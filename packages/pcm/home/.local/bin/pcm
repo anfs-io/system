@@ -80,11 +80,6 @@ cli_help_epilogue() {
   echo "A <service> is name or source/name (pcm help services)."
 }
 
-cmd_cd() {
-  echo "pcm cd needs the pcm shell function (source ~/.config/sh/20-tools/pcm.sh)" >&2
-  return 1
-}
-
 # pcm's own libraries, plus any a package contributes: every *.sh in ANFS_PCM_LIB_HOME. A function
 # named cmd_<name> there is the command `pcm <name>`. The installed lib/anfs/tools/pcm (one link into
 # anfs/pcm), or the job's under ANFS_JOB (anfs_lib_dir); ANFS_PCM_LIB_HOME set wins (tests).

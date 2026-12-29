@@ -1,5 +1,5 @@
-# psm.sh — psm's shell integration (anfs/psm), in either shell: its export, completion, sconf and
-# `psm cd`.
+# psm.sh — psm's shell integration (anfs/psm), in either shell: its export, completion (and with it
+# `psm cd`, core's) and sconf.
 
 export ANFS_PSM_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}/anfs/tools/psm"
 
@@ -10,14 +10,5 @@ sconf() {
   load_conf "$@"
 }
 
-command -v psm >/dev/null 2>&1 || return 0
-
-# Wrapper to handle `psm cd` through _anfs_cd (anfs/core's sh/10-lib/anfs.sh): the config directory, as `psm path`
-# prints it. It takes no argument.
-psm() {
-  if [ "${1:-}" = "cd" ]; then
-    _anfs_cd psm ""
-  else
-    command psm "$@"
-  fi
-}
+# `psm cd [skill]` is core's: anfs_complete above gives psm its function from its declared cd
+# (where `psm path` says; none: the config directory)

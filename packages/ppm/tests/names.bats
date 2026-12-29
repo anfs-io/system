@@ -63,6 +63,10 @@ ppm() {
   run ppm path 1pkg
   [ "$status" -eq 0 ]
   [ "$output" = "$HOME/.local/share/anfs/sources/t/anfs/packages/1pkg" ]
+  # none: the sources' directory, where ppm cd goes with none (anfs-glxb9)
+  run ppm path
+  [ "$status" -eq 0 ]
+  [ "$output" = "$HOME/.local/share/anfs/sources" ]
   run ppm remove -y t/1pkg
   [ "$status" -eq 0 ]
   not test -e "$HOME/.config/1pkg/conf"

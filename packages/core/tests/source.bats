@@ -625,8 +625,8 @@ declared() {
   run "$ANFS" __complete source cd "" </dev/null
   [[ "$output" == *alpha/anfs* ]]
   run --separate-stderr "$ANFS" source cd alpha </dev/null
-  [ "$status" -eq 1 ]
-  [[ "$stderr" == *"anfs source cd needs the anfs shell function"* ]]
+  [ "$status" -eq 69 ]
+  [[ "$stderr" == *'anfs source cd needs the shell function: open a new shell (zsh: zsrc), or: cd "$(anfs source path alpha)"'* ]]
 }
 
 # --- events -----------------------------------------------------------------------------------

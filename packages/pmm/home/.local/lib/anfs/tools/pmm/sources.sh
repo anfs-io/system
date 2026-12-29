@@ -164,7 +164,9 @@ cmd_list() {
   return 0
 }
 
+# none: the local machines' directory, where pmm cd goes with none
 cmd_path() {
+  [[ $# -gt 0 ]] || { printf '%s\n' "$_PMM_MACHINES_DIR"; return 0; }
   mach_find "$1"
   ! mach_is_run "$M_ID" || anfs_die_next "pmm show $M_NAME" "$M_NAME has no resource: it was run from an image (show prints its settings)"
   [[ -n "$M_ID" ]] || die "$M_NAME has no resource any more"

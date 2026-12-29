@@ -212,9 +212,9 @@ ppm validate anfs/pcm
 ppm validate ./packages/pcm --json  # a checkout's package"
 cli_group dependency "What packages depend on"
 cli_cmd "dependency list" "A package's dependency tree" --arg "package..." --example "ppm dependency list pcm"
-cli_cmd "package path" "Print a package's directory" --opt "-a --all: Say every layer that has it (stderr)" \
-  --arg "package" --example "ppm path pcm" --result text
-cli_cmd "package cd" "Change to a package directory (requires the ppm shell function)" --arg "[package]"
+cli_cmd "package path" "Print a package's directory; none: the sources' directory" --opt "-a --all: Say every layer that has it (stderr)" \
+  --arg "[package]" --example "ppm path pcm" --result text
+cli_cmd "package cd" "Go to a package's directory; none: the sources' directory" --arg "[package]" --example "ppm cd pcm"
 cli_group file "Own single files: claim them into your repo, or detach them from ppm"
 cli_cmd "file adopt" "Move files no package owns into <org/package> and stow them
 
@@ -262,11 +262,6 @@ source "$_ANFS_LIB_DIR/repo.sh"
 source "$_ANFS_LIB_DIR/move.sh"
 anfs_move_cli package package
 
-cmd_cd() {
-  echo "ppm cd needs the ppm shell function (source ~/.config/sh/20-tools/ppm.sh)" >&2
-  exit 1
-}
-
 # `ppm file <sub>`: cmd_file (lib/ppm/file.sh) reads [-n] [--repo R] [--package P] <sub> <file...>;
 # -n's plan between its two lines (ppm remove -n's shape)
 _file_sub() {
@@ -299,7 +294,7 @@ cmd_file_protect()   { _file_sub protect "$@"; }
 cmd_file_unprotect() { _file_sub unprotect "$@"; }
 
 cli_help_epilogue() {
-  echo "ppm cd [package] changes to a package directory (needs the ppm shell function)."
+  echo "ppm cd [package] goes to a package's directory (none: the sources')."
   echo "Sources are anfs's: anfs source list."
 }
 

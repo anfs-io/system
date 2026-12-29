@@ -302,6 +302,16 @@ psm() { "$PSM" "$@"; }
   run psm show nope
   [ "$status" -ne 0 ]
   [[ "$output" == *"not installed: nope"* ]]
+  # path: a recorded skill's directory (a linked one's source); none: the config directory (anfs-glxb9)
+  run psm skill path hello
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(psm show hello --json | yq -p json -r .path)" ]
+  run psm path
+  [ "$status" -eq 0 ] && [ "$output" = "$XDG_CONFIG_HOME/anfs/tools/psm" ]
+  run psm path nope
+  [ "$status" -eq 69 ]
+  run psm cd hello
+  [ "$status" -eq 69 ] && [[ "$output" == *'cd "$(psm path hello)"'* ]]
 }
 
 @test "install --by records its label; list --json is what anfs reads (skill, status, asked)" {

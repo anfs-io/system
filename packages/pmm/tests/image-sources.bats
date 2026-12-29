@@ -26,6 +26,12 @@ setup() { setup_images; }
   [ "$output" = "acme/web" ]
   run cli_run "image path" acme/db
   [ "$output" = "$HOME/.local/share/anfs/sources/acme/anfs/images/db" ]
+  # none: the images' directory, where pmm image cd goes with none (anfs-glxb9)
+  run cli_run "image path"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$_PMM_IMAGES_DIR" ]
+  run cli_run "image path" --disk
+  [ "$status" -eq 64 ]
   run cli_run "image list" --names
   [ "$status" -eq 64 ]
   [[ "$output" == *"pmm: unknown option '--names'"* ]]

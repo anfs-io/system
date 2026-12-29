@@ -59,9 +59,12 @@ setup() {
   [[ "$output" == *"ignoring the organisation 'local': its label is reserved"* ]]
 }
 
-@test "path resolves; unknown fails" {
+@test "path resolves; unknown fails; none: the containers' directory" {
   run cmd_path postgres
   [ "$output" = "$T/src/a/containers/postgres" ]
+  run cmd_path
+  [ "$status" -eq 0 ]
+  [ "$output" = "$_PCM_CONTAINERS_DIR" ]
   run cmd_path nope
   [ "$status" -eq 1 ]
   [ "$output" = "pcm: service 'nope' not found"$'\n'"next: pcm list" ]
@@ -226,11 +229,11 @@ JSON
   GITSRC_LINK_LOCAL=false
   define "$_ANFS_SOURCES_DIR/c/extra/containers" redis
   printf '  c: {resolve: auto, sources: {extra: {origin: "/nowhere"}}}\n' >> "$_ANFS_MACHINE_FILE"
-  run complete_service
+  run complete_container
   [ "$status" -eq 0 ]
   [[ $'\n'"$output"$'\n' == *$'\n'redis$'\n'c/redis$'\n'* ]]
   [[ $'\n'"$output"$'\n' == *$'\n'mine$'\n'* ]]
   [[ "$output" != *extra* && "$output" != *local/* ]]
-  run complete_service_spec
+  run complete_container_spec
   [[ $'\n'"$output"$'\n' == *$'\n'c/$'\n'* ]]
 }

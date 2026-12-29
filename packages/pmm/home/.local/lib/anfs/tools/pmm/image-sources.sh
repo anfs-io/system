@@ -31,6 +31,12 @@ img_canon_or_die() {
 cmd_image_path() {
   local disk=${CLI_OPT[disk]:-false} arch="" id
   [[ -z "${CLI_OPT[arch]:-}" ]] || arch=$(arch_norm "${CLI_OPT[arch]}")
+  # none: the local images' directory, where pmm image cd goes with none
+  if [[ $# -eq 0 ]]; then
+    ! $disk || cli_usage_err "--disk names an image's build: which image?"
+    printf '%s\n' "$_PMM_IMAGES_DIR"
+    return 0
+  fi
   id=$(img_canon_or_die "$1")
   if $disk; then
     arch="${arch:-$(host_arch)}"
@@ -40,11 +46,6 @@ cmd_image_path() {
   else
     img_dir "$id"
   fi
-}
-
-cmd_image_cd() {
-  echo "pmm image cd needs the pmm shell function (source ~/.config/sh/20-tools/pmm.sh)" >&2
-  return 1
 }
 
 # `pmm image create <name> [--from <image>] [--copy <image>] [--source <source>]`: a new resource,

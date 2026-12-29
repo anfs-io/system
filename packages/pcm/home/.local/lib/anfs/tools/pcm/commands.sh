@@ -25,8 +25,8 @@ cli_cmd "container show" "A service: resource, images, data, containers, ports
 Resource (container.yml), images, env names, dependencies, data,
 containers, ports and mounts (declared ones when nothing is created)" --arg "container" \
   --example "pcm show postgres"
-cli_cmd "container path" "Print the resource directory" --arg "container" --example "pcm path postgres" --result text
-cli_cmd "container cd" "Change to a container resource (requires the pcm shell function)" --arg "[container]"
+cli_cmd "container path" "Print a container's directory; none: the containers' directory" --arg "[container]" --example "pcm path postgres" --result text
+cli_cmd "container cd" "Go to a container's directory; none: the containers' directory" --arg "[container]" --example "pcm cd postgres"
 cli_cmd "container install" "Validate and start services
 
 Validate (pcm validate) and start services; <org>/ is every

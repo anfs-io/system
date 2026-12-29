@@ -257,8 +257,10 @@ cmd_list() {
   } | anfs_sorted | anfs_table
 }
 
+# none: the containers' directory (the local source's), where pcm cd goes with none
 cmd_path() {
   local id
+  [[ $# -gt 0 ]] || { printf '%s\n' "$_PCM_CONTAINERS_DIR"; return 0; }
   id=$(svc_find "$1") || return 1
   svc_dir "$id"
 }

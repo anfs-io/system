@@ -79,6 +79,7 @@ what brew's autoremove would take)" --changes \
   --example "stm remove -n anfs/bus  # what it would take, ppm's plan too" --example "stm remove anfs/bus"
 cli_cmd "stack path" "Print a stack's directory" --arg "stack" --example "stm path anfs/system" \
   --result text
+cli_cmd "stack cd" "Go to a stack's directory" --arg "stack" --example "stm cd anfs/system"
 # the git group (lib/anfs/git.sh): history's VERSION, each stack's stack.yml at the commit
 CLI_GIT_COLUMNS="VERSION:versions[] :was[]"
 cli_git_history_cells() { anfs_git_version_cells 'stacks/%s/stack.yml'; }
