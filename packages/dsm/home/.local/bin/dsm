@@ -1047,7 +1047,7 @@ complete_store() {
 
 # The records a tab press offers (anfs-glxb9 Q8), from the current directory's store's index (the
 # one reader of the records: index.sh), brought current as every read does: <type>... (items,
-# units, notices) each record's id, and its aliases; the questions' records with ids
+# units, notices) each record's id, and an active one's name; the questions' records with ids
 _complete_records() {
   local types="" t
   for t in "$@"; do types+="${types:+,}'$t'"; done
@@ -1055,12 +1055,12 @@ _complete_records() {
     _format_lib && _index_lib && _fmt_source "" && _idx_ready || exit 0
     if [[ " $* " == *" notices "* ]]; then _idx_sql "SELECT id FROM notices ORDER BY id;"; fi
     _idx_sql "SELECT id FROM records WHERE type IN ($types) ORDER BY id;"
-    _idx_sql "SELECT json_each.value FROM records, json_each(records.aliases_json) WHERE records.type IN ($types)
-      AND json_extract(records.fields, '$.state') NOT IN ('done', 'dropped');"
+    _idx_sql "SELECT name FROM records WHERE type IN ($types) AND COALESCE(name, '') <> ''
+      AND COALESCE(json_extract(front_matter, '$.state'), '') NOT IN ('done', 'dropped');"
   ) 2>/dev/null </dev/null
   return 0
 }
-# A record (show, update, resolve, commit): an item (by id or alias) or a unit
+# A record (show, update, resolve, commit): an item (by id or name) or a unit
 complete_ref() { _complete_records items units; }
 # An id: a notice's for the notice commands, else an item's (its questions', its branches')
 complete_id() {
@@ -1076,9 +1076,9 @@ complete_question() {
   [[ "${_CLI_NAME:-}" == "question validate" || ${#CLI_COMPLETE_ARGS[@]} -eq 0 ]] || rec="${CLI_COMPLETE_ARGS[0]//\'/}"
   (
     _format_lib && _index_lib && _fmt_source "" && _idx_ready || exit 0
-    if [[ -z "$rec" ]]; then _idx_sql "SELECT DISTINCT item FROM questions ORDER BY item;"
-    else _idx_sql "SELECT DISTINCT qid FROM questions WHERE item = '$rec' OR item IN
-      (SELECT records.id FROM records, json_each(records.aliases_json) WHERE json_each.value = '$rec') ORDER BY qid;"
+    if [[ -z "$rec" ]]; then _idx_sql "SELECT DISTINCT record_id FROM questions ORDER BY record_id;"
+    else _idx_sql "SELECT DISTINCT label FROM questions WHERE record_id = '$rec' OR record_id IN
+      (SELECT id FROM records WHERE name = '$rec') ORDER BY label;"
     fi
   ) 2>/dev/null </dev/null
   return 0

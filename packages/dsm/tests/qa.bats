@@ -264,8 +264,8 @@ events_on() {
   grep -q "Q3.*withdrawn" "$BATS_TEST_TMPDIR/all.out"
 }
 
-@test "completion (anfs-glxb9 Q8): a record by id, alias or unit; a question's ids; the records with questions; from the index" {
-  printf -- "---\ntype: item\nid: acme-z7z7\ntitle: Three\nkind: idea\nstate: ready\nunit: alpha\nalias: [heron]\ncreated: 2026-12-02\n---\n\n# Three\n" > items/acme-z7z7-three.md
+@test "completion (anfs-glxb9 Q8): a record by id, name or unit; a question's ids; the records with questions; from the index" {
+  printf -- "---\ntype: item\nid: acme-z7z7\ntitle: Three\nkind: idea\nstate: ready\nunit_id: alpha\nname: heron\ncreated_at: \"2026-12-02T09:00:00+00:00\"\n---\n\n# Three\n" > items/acme-z7z7-three.md
   git add -A && git commit -qm three
   ask_three
   run dsm __complete show ""
