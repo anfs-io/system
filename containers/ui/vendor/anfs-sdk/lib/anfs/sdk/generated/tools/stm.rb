@@ -25,7 +25,7 @@ module Anfs
           @config ||= Config.new(@client)
         end
 
-        # stm stack: 6 methods
+        # stm stack: 7 methods
         class Stack < ::Anfs::SDK::Tool
           # The result of stm.stack.list: a row with the fields stack (String, nil), status (String, nil),
           # version (String, nil).
@@ -135,7 +135,7 @@ module Anfs
           # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
           #   not with after)
-          # @param stack [String, Numeric] (required; the argument stack)
+          # @param stack [String, Numeric] (required; the argument stack; stack)
           # @return [Array<ShowResult>, Anfs::SDK::Page] a row each: the fields are ShowResult's; given limit,
           # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -186,7 +186,7 @@ module Anfs
           # @param yes [Boolean] Do not ask before installing the plan
           # @param target [String, Numeric] Where: host (the default; the only one for now) (TARGET)
           # @param build [Boolean] Only what belongs in an image: packages and skills
-          # @param stack [String, Numeric, Array<String, Numeric>] (required; the argument stack...)
+          # @param stack [String, Numeric, Array<String, Numeric>] (required; the argument stack...; stack)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -222,7 +222,7 @@ module Anfs
           # @param dry_run [Boolean] Print the plan, each tool's own -n too; change nothing
           # @param yes [Boolean] Do not ask before removing
           # @param target [String, Numeric] Where: host (the default; the only one for now) (TARGET)
-          # @param stack [String, Numeric, Array<String, Numeric>] (required; the argument stack...)
+          # @param stack [String, Numeric, Array<String, Numeric>] (required; the argument stack...; stack)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -248,7 +248,7 @@ module Anfs
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param stack [String, Numeric] (required; the argument stack)
+          # @param stack [String, Numeric] (required; the argument stack; stack)
           # @return [String] as the JSON has it (no result declared)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -262,6 +262,29 @@ module Anfs
               "stack" => stack
             }
             _call("stm.stack.path", params, &)
+          end
+
+          # Go to a stack's directory
+          #
+          # Method stm.stack.cd (stm cd). Grant: terminal (it needs a person at a terminal: raises
+          # NeedsTerminal).
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param stack [String, Numeric] (required; the argument stack; stack)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def cd(
+            stack:,
+            yes: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "stack" => stack
+            }
+            _call("stm.stack.cd", params, &)
           end
 
           # Its stacks against their rules: those named, or every one
@@ -297,7 +320,7 @@ module Anfs
           # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
           #   not with after)
-          # @param stack [String, Numeric, Array<String, Numeric>] (the argument [stack...])
+          # @param stack [String, Numeric, Array<String, Numeric>] (the argument [stack...]; stack)
           # @return [Array<ValidateResult>, Anfs::SDK::Page] a row each: the fields are ValidateResult's; given
           # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -504,13 +527,13 @@ module Anfs
           #
           # @param repo [String, Numeric] The repository (default: the current directory) (dir)
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param hook [String, Numeric] (required; the argument hook)
+          # @param git_hook [String, Numeric] (required; the argument git-hook; git-hook)
           # @param arg [String, Numeric, Array<String, Numeric>] (the argument [arg...])
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def check(
-            hook:,
+            git_hook:,
             repo: nil,
             yes: nil,
             arg: nil,
@@ -519,7 +542,7 @@ module Anfs
             params = {
               "repo" => repo,
               "yes" => yes,
-              "hook" => hook,
+              "git_hook" => git_hook,
               "arg" => arg
             }
             _call("stm.git.check", params, &)

@@ -353,7 +353,7 @@ module Anfs
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param container [String, Numeric] (required; the argument container)
+          # @param container [String, Numeric] (required; the argument container; container)
           # @return [ShowResult] a frozen Data: the fields are ShowResult's
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -369,19 +369,19 @@ module Anfs
             _call("pcm.container.show", params, &)
           end
 
-          # Print the resource directory
+          # Print a container's directory; none: the containers' directory
           #
           # Method pcm.container.path (pcm path). Grant: read. Package: anfs/pcm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param container [String, Numeric] (required; the argument container)
+          # @param container [String, Numeric] (the argument [container]; container)
           # @return [String] as the JSON has it (no result declared)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def path(
-            container:,
             yes: nil,
+            container: nil,
             &
           )
             params = {
@@ -391,14 +391,14 @@ module Anfs
             _call("pcm.container.path", params, &)
           end
 
-          # Change to a container resource (requires the pcm shell function)
+          # Go to a container's directory; none: the containers' directory
           #
           # Method pcm.container.cd (pcm cd). Grant: terminal (it needs a person at a terminal: raises
           # NeedsTerminal). Package: anfs/pcm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param container [String, Numeric] (the argument [container])
+          # @param container [String, Numeric] (the argument [container]; container)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -426,8 +426,10 @@ module Anfs
           #
           # @param dry_run [Boolean] Print up's plan for them (ppm's for their packages too); change nothing
           # @param yes [Boolean] Do not ask before installing a whole source/
+          # @param organization [String, Numeric] Whose container a local one is (default: ANFS_SPACE's, else
+          #   your own) (organization)
           # @param container_spec [String, Numeric, Array<String, Numeric>] (required; the argument
-          #   container-spec...)
+          #   container-spec...; container-spec)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -435,11 +437,13 @@ module Anfs
             container_spec:,
             dry_run: nil,
             yes: nil,
+            organization: nil,
             &
           )
             params = {
               "dry_run" => dry_run,
               "yes" => yes,
+              "organization" => organization,
               "container_spec" => container_spec
             }
             _call("pcm.container.install", params, &)
@@ -460,7 +464,7 @@ module Anfs
           #
           # @param dry_run [Boolean] Print the plan: what starts, is made or bound, and why; change nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param container [String, Numeric, Array<String, Numeric>] (the argument [container...])
+          # @param container [String, Numeric, Array<String, Numeric>] (the argument [container...]; container)
           # @param passthrough [Array<String>] Words the command passes on, appended as given
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -496,7 +500,7 @@ module Anfs
           #
           # @param dry_run [Boolean] Print the images it would build; change nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param container [String, Numeric, Array<String, Numeric>] (the argument [container...])
+          # @param container [String, Numeric, Array<String, Numeric>] (the argument [container...]; container)
           # @param passthrough [Array<String>] Words the command passes on, appended as given
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -529,7 +533,7 @@ module Anfs
           # @param force [Boolean] Stop the dependents first
           # @param dry_run [Boolean] Print what stops and what it leaves; change nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param container [String, Numeric, Array<String, Numeric>] (the argument [container...])
+          # @param container [String, Numeric, Array<String, Numeric>] (the argument [container...]; container)
           # @param passthrough [Array<String>] Words the command passes on, appended as given
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -567,7 +571,8 @@ module Anfs
           # @param yes [Boolean] Do not ask before deleting
           # @param force [Boolean] Stop running dependents
           # @param dry_run [Boolean] Print the plan, ppm's for its packages too; change nothing
-          # @param container [String, Numeric, Array<String, Numeric>] (required; the argument container...)
+          # @param container [String, Numeric, Array<String, Numeric>] (required; the argument container...;
+          #   container)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -601,8 +606,8 @@ module Anfs
           # @param as [String, Numeric] ANFS_PCM_DEPENDENT, who it is for (default: external) (NAME)
           # @param dry_run [Boolean] Print the plan: its start, if needed, and the hook; change nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param container [String, Numeric] (required; the argument container)
-          # @param setting [String, Numeric, Array<String, Numeric>] (the argument [setting...])
+          # @param container [String, Numeric] (required; the argument container; container)
+          # @param setting [String, Numeric, Array<String, Numeric>] (the argument [setting...]; setting)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -636,8 +641,8 @@ module Anfs
           # @param as [String, Numeric] ANFS_PCM_DEPENDENT, who it was for (default: external) (NAME)
           # @param dry_run [Boolean] Print the hook it would run; change nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param container [String, Numeric] (required; the argument container)
-          # @param setting [String, Numeric, Array<String, Numeric>] (the argument [setting...])
+          # @param container [String, Numeric] (required; the argument container; container)
+          # @param setting [String, Numeric, Array<String, Numeric>] (the argument [setting...]; setting)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -744,7 +749,7 @@ module Anfs
           # @param user [String, Numeric] As that user (USER)
           # @param service [String, Numeric] In that compose service (NAME)
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param container [String, Numeric] (required; the argument container)
+          # @param container [String, Numeric] (required; the argument container; container)
           # @param cmd [String, Numeric, Array<String, Numeric>] (required; the argument cmd...)
           # @param passthrough [Array<String>] Words the command passes on, appended as given
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
@@ -784,7 +789,7 @@ module Anfs
           # @param since [String, Numeric] From then on (a timestamp, or 10m) (TIME)
           # @param service [String, Numeric] Of that compose service, or that one-off (NAME)
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param container [String, Numeric] (required; the argument container)
+          # @param container [String, Numeric] (required; the argument container; container)
           # @param passthrough [Array<String>] Words the command passes on, appended as given
           # @return [String] as the JSON has it (no result declared)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -825,7 +830,7 @@ module Anfs
           # @param user [String, Numeric] As that user (USER)
           # @param service [String, Numeric] Of that compose service (needed when there are several) (NAME)
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param container [String, Numeric] (required; the argument container)
+          # @param container [String, Numeric] (required; the argument container; container)
           # @param cmd [String, Numeric, Array<String, Numeric>] (the argument [cmd...])
           # @param passthrough [Array<String>] Words the command passes on, appended as given
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
@@ -865,7 +870,7 @@ module Anfs
           # @param user [String, Numeric] As that user (USER)
           # @param service [String, Numeric] In that compose service (NAME)
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param container [String, Numeric] (required; the argument container)
+          # @param container [String, Numeric] (required; the argument container; container)
           # @param cmd [String, Numeric, Array<String, Numeric>] (the argument [cmd...])
           # @param passthrough [Array<String>] Words the command passes on, appended as given
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
@@ -903,8 +908,8 @@ module Anfs
           #
           # @param dry_run [Boolean] Print the plan: its stop, the data replaced, up's plan; change nothing
           # @param yes [Boolean] Do not ask before replacing its data
-          # @param container [String, Numeric] (required; the argument container)
-          # @param snapshot [String, Numeric] (the argument [snapshot])
+          # @param container [String, Numeric] (required; the argument container; container)
+          # @param snapshot [String, Numeric] (the argument [snapshot]; snapshot)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -975,7 +980,7 @@ module Anfs
           # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
           #   not with after)
-          # @param container [String, Numeric, Array<String, Numeric>] (the argument [container...])
+          # @param container [String, Numeric, Array<String, Numeric>] (the argument [container...]; container)
           # @return [Array<UpgradeResult>, Anfs::SDK::Page] a row each: the fields are UpgradeResult's; given
           # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -1078,7 +1083,7 @@ module Anfs
           # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
           #   not with after)
-          # @param container [String, Numeric, Array<String, Numeric>] (the argument [container...])
+          # @param container [String, Numeric, Array<String, Numeric>] (the argument [container...]; container)
           # @return [Array<ValidateResult>, Anfs::SDK::Page] a row each: the fields are ValidateResult's; given
           # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -1160,7 +1165,7 @@ module Anfs
           # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
           #   not with after)
-          # @param container [String, Numeric] (required; the argument container)
+          # @param container [String, Numeric] (required; the argument container; container)
           # @return [Array<ListResult>, Anfs::SDK::Page] a row each: the fields are ListResult's; given limit,
           # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -1202,8 +1207,8 @@ module Anfs
           #
           # @param dry_run [Boolean] Print the plan: each image committed, the data copied; change nothing
           # @param yes [Boolean] Do not ask before replacing a snapshot of that name
-          # @param container [String, Numeric] (required; the argument container)
-          # @param snapshot [String, Numeric] (the argument [snapshot])
+          # @param container [String, Numeric] (required; the argument container; container)
+          # @param snapshot [String, Numeric] (the argument [snapshot]; snapshot)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -1234,8 +1239,8 @@ module Anfs
           #
           # @param dry_run [Boolean] Print the images, data and record that go; change nothing
           # @param yes [Boolean] Do not ask before deleting
-          # @param container [String, Numeric] (required; the argument container)
-          # @param snapshot [String, Numeric] (required; the argument snapshot)
+          # @param container [String, Numeric] (required; the argument container; container)
+          # @param snapshot [String, Numeric] (required; the argument snapshot; snapshot)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -1313,9 +1318,12 @@ module Anfs
 
         # pcm config: 5 methods
         class Config < ::Anfs::SDK::Tool
-          # The result of pcm.config.list: a row with the fields file (String, nil), from (String, nil), name
-          # (String, nil), tool (String, nil), value (String, nil).
+          # The result of pcm.config.list: a row with the fields class_ (String, nil; on the wire: class),
+          # default (String, nil), file (String, nil), from (String, nil), name (String, nil), tool (String,
+          # nil), value (String, nil).
           ListResult = ::Anfs::SDK::Result.define(
+            class_: nil,
+            default: nil,
             file: nil,
             from: nil,
             name: nil,
@@ -1353,6 +1361,8 @@ module Anfs
           # @param from [String, Array<String>] Only the rows whose from matches: globs (--from=GLOBS)
           # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
           # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
+          # @param class [String, Array<String>] Only the rows whose class matches: globs (--class=GLOBS)
+          # @param default [String, Array<String>] Only the rows whose default matches: globs (--default=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
@@ -1374,6 +1384,8 @@ module Anfs
             from: nil,
             tool: nil,
             file: nil,
+            class: nil,
+            default: nil,
             sort: nil,
             columns: nil,
             limit: nil,
@@ -1390,6 +1402,8 @@ module Anfs
               "from" => from,
               "tool" => tool,
               "file" => file,
+              "class" => binding.local_variable_get(:class),
+              "default" => default,
               "sort" => sort,
               "columns" => columns,
               "limit" => limit,
@@ -1406,7 +1420,7 @@ module Anfs
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param setting [String, Numeric] (required; the argument setting)
+          # @param setting [String, Numeric] (required; the argument setting; setting)
           # @return [String] as the JSON has it (no result declared)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -1429,7 +1443,8 @@ module Anfs
           #
           # @param dry_run [Boolean] Say what would be set, and where; change nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param assignment [String, Numeric, Array<String, Numeric>] (required; the argument assignment...)
+          # @param assignment [String, Numeric, Array<String, Numeric>] (required; the argument assignment...;
+          #   assignment)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -1454,7 +1469,8 @@ module Anfs
           #
           # @param dry_run [Boolean] Say what would be taken out; change nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param setting [String, Numeric, Array<String, Numeric>] (required; the argument setting...)
+          # @param setting [String, Numeric, Array<String, Numeric>] (required; the argument setting...;
+          #   setting)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -1703,13 +1719,13 @@ module Anfs
           #
           # @param repo [String, Numeric] The repository (default: the current directory) (dir)
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param hook [String, Numeric] (required; the argument hook)
+          # @param git_hook [String, Numeric] (required; the argument git-hook; git-hook)
           # @param arg [String, Numeric, Array<String, Numeric>] (the argument [arg...])
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def check(
-            hook:,
+            git_hook:,
             repo: nil,
             yes: nil,
             arg: nil,
@@ -1718,7 +1734,7 @@ module Anfs
             params = {
               "repo" => repo,
               "yes" => yes,
-              "hook" => hook,
+              "git_hook" => git_hook,
               "arg" => arg
             }
             _call("pcm.git.check", params, &)

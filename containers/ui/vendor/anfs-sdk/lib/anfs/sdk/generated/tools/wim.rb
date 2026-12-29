@@ -135,7 +135,7 @@ module Anfs
         # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
         # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
         #   not with after)
-        # @param dir [String, Numeric] (the argument [dir])
+        # @param dir [String, Numeric] (the argument [dir]; dir)
         # @return [Array<ValidateResult>, Anfs::SDK::Page] a row each: the fields are ValidateResult's; given
         # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
         # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -190,66 +190,64 @@ module Anfs
 
         # wim item: 7 methods
         class Item < ::Anfs::SDK::Tool
-          # The result of wim.item.list: a row with the fields after (Array<String>), alias (String, nil),
-          # aliases (Array<String>), assignee (String, nil), blocked (Boolean, nil), blocked_by (Array<String>),
-          # blocks (Array<String>), branches (Array<String>), closed (String, nil), commits (Array<String>),
-          # created (String, nil), depth (Numeric, nil), id (String, nil), kind (String, nil), merged (Numeric,
-          # nil), needs (String, nil), needs_at (Numeric, nil), needs_line (String, nil), path (String, nil),
-          # priority (Numeric, nil), progress (String, nil), repos (Array<String>), state (String, nil), store
-          # (String, nil), tags (Array<String>), tasks_done (Numeric, nil), tasks_total (Numeric, nil), title
-          # (String, nil), unblocks (Numeric, nil), unit (String, nil), unmerged (Numeric, nil), url (String,
-          # nil), version (String, nil).
+          # The result of wim.item.list: a row with the fields after_ids (Array<String>), blocked (Boolean,
+          # nil), blocked_by_ids (Array<String>), blocks (Array<String>), branches (Array<String>), closed_at
+          # (String, nil), commits (Array<String>), created_at (String, nil), depth (Numeric, nil),
+          # done_tasks_count (Numeric, nil), id (String, nil), kind (String, nil), merged (Numeric, nil), name
+          # (String, nil), needs (String, nil), needs_at (Numeric, nil), needs_line (String, nil), path (String,
+          # nil), priority (Numeric, nil), progress (String, nil), repo_names (Array<String>), state (String,
+          # nil), store (String, nil), tags (Array<String>), tasks_count (Numeric, nil), title (String, nil),
+          # unblocks_count (Numeric, nil), unit_id (String, nil), unmerged (Numeric, nil), url (String, nil),
+          # version (String, nil).
           ListResult = ::Anfs::SDK::Result.define(
-            after: :array,
-            alias: nil,
-            aliases: :array,
-            assignee: nil,
+            after_ids: :array,
             blocked: nil,
-            blocked_by: :array,
+            blocked_by_ids: :array,
             blocks: :array,
             branches: :array,
-            closed: nil,
+            closed_at: nil,
             commits: :array,
-            created: nil,
+            created_at: nil,
             depth: nil,
+            done_tasks_count: nil,
             id: nil,
             kind: nil,
             merged: nil,
+            name: nil,
             needs: nil,
             needs_at: nil,
             needs_line: nil,
             path: nil,
             priority: nil,
             progress: nil,
-            repos: :array,
+            repo_names: :array,
             state: nil,
             store: nil,
             tags: :array,
-            tasks_done: nil,
-            tasks_total: nil,
+            tasks_count: nil,
             title: nil,
-            unblocks: nil,
-            unit: nil,
+            unblocks_count: nil,
+            unit_id: nil,
             unmerged: nil,
             url: nil,
             version: nil
           )
 
-          # The result of wim.item.show: the object with the fields after (Array<String>), alias (String, nil),
-          # aliases (Array<String>), assignee (String, nil), attached_to (String, nil), backlinks (Array<Hash>),
-          # blocked (Boolean, nil), blocked_by (Array<String>), blocks (Array<String>), body (String, nil),
-          # branches (Array<String>), catalog (String, nil), closed (String, nil), commit_log (Array<Hash>),
-          # commits (Array<String>), created (String, nil), date (String, nil), decision_makers (String, nil),
-          # decisions (Array<String>), depth (Numeric, nil), description (String, nil), documents (Array<Hash>),
-          # features (Array<Hash>), fields (Hash), files (Array<String>), frozen (Boolean, nil), generated
-          # (String, nil), id (String, nil), items (Array<String>), justifies (Array<String>), kind (String,
-          # nil), linked_from (Array<String>), links_to (Array<String>), merged (Numeric, nil), needs (String,
+          # The result of wim.item.show: the object with the fields after_ids (Array<String>), attached_to
+          # (String, nil), backlinks (Array<Hash>), blocked (Boolean, nil), blocked_by_ids (Array<String>),
+          # blocks (Array<String>), body (String, nil), branches (Array<String>), catalog (String, nil),
+          # closed_at (String, nil), commit_log (Array<Hash>), commits (Array<String>), created_at (String,
+          # nil), decision_ids (Array<String>), decision_makers (String, nil), depth (Numeric, nil), description
+          # (String, nil), documents (Array<Hash>), done_tasks_count (Numeric, nil), features (Array<Hash>),
+          # fields (Hash), files (Array<String>), frozen (Boolean, nil), generated (String, nil), id (String,
+          # nil), items (Array<String>), justifies (Array<String>), kind (String, nil), linked_from
+          # (Array<String>), links_to (Array<String>), merged (Numeric, nil), name (String, nil), needs (String,
           # nil), needs_at (Numeric, nil), needs_line (String, nil), path (String, nil), priority (Numeric,
-          # nil), progress (String, nil), refs (Array<Hash>), repos (Array<String>), sections (Hash), state
-          # (String, nil), status (String, nil), superseded_by (Array<String>), supersedes (Array<String>), tags
-          # (Array<String>), tasks_done (Numeric, nil), tasks_total (Numeric, nil), title (String, nil), type
-          # (String, nil), unblocks (Numeric, nil), unit (String, nil), unmerged (Numeric, nil), updated
-          # (String, nil), url (String, nil), verified (String, nil), version (String, nil).
+          # nil), progress (String, nil), refs (Array<Hash>), repo_names (Array<String>), sections (Hash), state
+          # (String, nil), status (String, nil), superseded_by (Array<String>), superseded_ids (Array<String>),
+          # tags (Array<String>), tasks_count (Numeric, nil), title (String, nil), type (String, nil),
+          # unblocks_count (Numeric, nil), unit_id (String, nil), unmerged (Numeric, nil), updated (String,
+          # nil), url (String, nil), verified (String, nil), version (String, nil).
           #
           # ShowResult::BacklinksItem: id (String, nil), path (String, nil), repo (String, nil), state (String,
           # nil), store (String, nil), store_id (String, nil), title (String, nil), type (String, nil), url
@@ -258,9 +256,9 @@ module Anfs
           # ShowResult::CommitLogItem: merged (Boolean, nil), repo (String, nil), sha (String, nil), subject
           # (String, nil).
           #
-          # ShowResult::DocumentsItem: attached_to (String, nil), date (String, nil), description (String, nil),
-          # path (String, nil), relation (String, nil), status (String, nil), title (String, nil), type (String,
-          # nil).
+          # ShowResult::DocumentsItem: attached_to (String, nil), created_at (String, nil), description (String,
+          # nil), path (String, nil), relation (String, nil), status (String, nil), title (String, nil), type
+          # (String, nil).
           #
           # ShowResult::FeaturesItem: feature (String, nil), item (String, nil), priority (String, nil),
           # progress (String, nil), slug (String, nil), state (String, nil).
@@ -269,10 +267,7 @@ module Anfs
           # nil), resolved (Boolean, nil), state (String, nil), store (String, nil), store_id (String, nil),
           # title (String, nil), type (String, nil), url (String, nil), via (String, nil).
           ShowResult = ::Anfs::SDK::Result.define(
-            after: :array,
-            alias: nil,
-            aliases: :array,
-            assignee: nil,
+            after_ids: :array,
             attached_to: nil,
             backlinks: ::Anfs::SDK::Result.many(
               id: nil,
@@ -287,12 +282,12 @@ module Anfs
               via: nil
             ),
             blocked: nil,
-            blocked_by: :array,
+            blocked_by_ids: :array,
             blocks: :array,
             body: nil,
             branches: :array,
             catalog: nil,
-            closed: nil,
+            closed_at: nil,
             commit_log: ::Anfs::SDK::Result.many(
               merged: nil,
               repo: nil,
@@ -300,15 +295,14 @@ module Anfs
               subject: nil
             ),
             commits: :array,
-            created: nil,
-            date: nil,
+            created_at: nil,
+            decision_ids: :array,
             decision_makers: nil,
-            decisions: :array,
             depth: nil,
             description: nil,
             documents: ::Anfs::SDK::Result.many(
               attached_to: nil,
-              date: nil,
+              created_at: nil,
               description: nil,
               path: nil,
               relation: nil,
@@ -316,6 +310,7 @@ module Anfs
               title: nil,
               type: nil
             ),
+            done_tasks_count: nil,
             features: ::Anfs::SDK::Result.many(
               feature: nil,
               item: nil,
@@ -335,6 +330,7 @@ module Anfs
             linked_from: :array,
             links_to: :array,
             merged: nil,
+            name: nil,
             needs: nil,
             needs_at: nil,
             needs_line: nil,
@@ -355,19 +351,18 @@ module Anfs
               url: nil,
               via: nil
             ),
-            repos: :array,
+            repo_names: :array,
             sections: nil,
             state: nil,
             status: nil,
             superseded_by: :array,
-            supersedes: :array,
+            superseded_ids: :array,
             tags: :array,
-            tasks_done: nil,
-            tasks_total: nil,
+            tasks_count: nil,
             title: nil,
             type: nil,
-            unblocks: nil,
-            unit: nil,
+            unblocks_count: nil,
+            unit_id: nil,
             unmerged: nil,
             updated: nil,
             url: nil,
@@ -390,16 +385,16 @@ module Anfs
             tool: nil
           )
 
-          # The items of a document store: ITEM ALIAS KIND STATE PROGRESS UNIT TITLE
+          # The items of a document store: ITEM NAME KIND STATE PROGRESS UNIT TITLE
           #
           # The store is DIR, --repo's or --space's, else the current directory's (FORMAT.md).
-          # ALIAS is the word it is said by (FORMAT.md 2.4). STATE is written (draft, ready,
+          # NAME is the word it is said by (FORMAT.md 2.4). STATE is written (draft, ready,
           # done, dropped); PROGRESS is what git says, from the store's repos (the item's
-          # repos:, else its space's tree): active (a branch named for it, or its Dsm-Item
+          # repo_names:, else its space's tree): active (a branch named for it, or its Dsm-Item
           # commits not merged), merged (all on a default branch), - (nothing). Filter by any
-          # key, a comma list each: --state ready,draft --needs person --assignee 'agent*';
-          # --sort=priority, --columns. --json has every key (blocked, blocked_by, depth and
-          # unblocks derived from after:, FORMAT.md 7.1; url its page in the anfs ui;
+          # key, a comma list each: --state ready,draft --needs person --unit dsm (unit_id);
+          # --sort=priority, --columns. --json has every key (blocked, blocked_by_ids, depth
+          # and unblocks_count derived from after_ids:, FORMAT.md 7.1; url its page in the anfs ui;
           # version its file's blob, what update --if takes). --up:
           # the stores above too, nearest first, STORE after ID; --at: as a commit held them.
           #
@@ -407,7 +402,7 @@ module Anfs
           # Experimental: it may change or go in any release.
           #
           # @param unblocked [Boolean] What can start now: ready, nothing open in its way
-          # @param after_item [String, Numeric] Only those after one of these (after:; globs) (ids)
+          # @param after_item [String, Numeric] Only those after one of these (after_ids:; globs) (ids)
           # @param up [Boolean] The stores above it too, to the top (each row's store)
           # @param at [String, Numeric] The items at the store's commit rev (no progress) (rev)
           # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs: wsm repo list), from
@@ -415,12 +410,12 @@ module Anfs
           # @param space [String, Numeric] The source: this wsm space's document store (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param id [String, Array<String>] Only the rows whose id matches: globs (--id=GLOBS)
-          # @param alias [String, Array<String>] Only the rows whose alias matches: globs (--alias=GLOBS)
+          # @param name [String, Array<String>] Only the rows whose name matches: globs (--name=GLOBS)
           # @param kind [String, Array<String>] Only the rows whose kind matches: globs (--kind=GLOBS)
           # @param state [String, Array<String>] Only the rows whose state matches: globs (--state=GLOBS)
           # @param progress [String, Array<String>] Only the rows whose progress matches: globs
           #   (--progress=GLOBS)
-          # @param unit [String, Array<String>] Only the rows whose unit matches: globs (--unit=GLOBS)
+          # @param unit_id [String, Array<String>] Only the rows whose unit_id matches: globs (--unit_id=GLOBS)
           # @param title [String, Array<String>] Only the rows whose title matches: globs (--title=GLOBS)
           # @param path [String, Array<String>] Only the rows whose path matches: globs (--path=GLOBS)
           # @param needs [String, Array<String>] Only the rows whose needs matches: globs (--needs=GLOBS)
@@ -428,34 +423,36 @@ module Anfs
           #   (--needs_line=GLOBS)
           # @param needs_at [String, Array<String>] Only the rows whose needs_at matches: globs
           #   (--needs_at=GLOBS)
+          # @param after_ids [String, Array<String>] Only the rows whose after_ids matches: globs
+          #   (--after_ids=GLOBS)
           # @param blocks [String, Array<String>] Only the rows whose blocks matches: globs (--blocks=GLOBS)
-          # @param aliases [String, Array<String>] Only the rows whose aliases matches: globs (--aliases=GLOBS)
-          # @param created [String, Array<String>] Only the rows whose created matches: globs (--created=GLOBS)
-          # @param closed [String, Array<String>] Only the rows whose closed matches: globs (--closed=GLOBS)
+          # @param created_at [String, Array<String>] Only the rows whose created_at matches: globs
+          #   (--created_at=GLOBS)
+          # @param closed_at [String, Array<String>] Only the rows whose closed_at matches: globs
+          #   (--closed_at=GLOBS)
           # @param priority [String, Array<String>] Only the rows whose priority matches: globs
           #   (--priority=GLOBS)
-          # @param assignee [String, Array<String>] Only the rows whose assignee matches: globs
-          #   (--assignee=GLOBS)
           # @param tags [String, Array<String>] Only the rows whose tags matches: globs (--tags=GLOBS)
-          # @param repos [String, Array<String>] Only the rows whose repos matches: globs (--repos=GLOBS)
+          # @param repo_names [String, Array<String>] Only the rows whose repo_names matches: globs
+          #   (--repo_names=GLOBS)
           # @param merged [String, Array<String>] Only the rows whose merged matches: globs (--merged=GLOBS)
           # @param unmerged [String, Array<String>] Only the rows whose unmerged matches: globs
           #   (--unmerged=GLOBS)
           # @param branches [String, Array<String>] Only the rows whose branches matches: globs
           #   (--branches=GLOBS)
           # @param commits [String, Array<String>] Only the rows whose commits matches: globs (--commits=GLOBS)
-          # @param tasks_done [String, Array<String>] Only the rows whose tasks_done matches: globs
-          #   (--tasks_done=GLOBS)
-          # @param tasks_total [String, Array<String>] Only the rows whose tasks_total matches: globs
-          #   (--tasks_total=GLOBS)
+          # @param done_tasks_count [String, Array<String>] Only the rows whose done_tasks_count matches: globs
+          #   (--done_tasks_count=GLOBS)
+          # @param tasks_count [String, Array<String>] Only the rows whose tasks_count matches: globs
+          #   (--tasks_count=GLOBS)
           # @param url [String, Array<String>] Only the rows whose url matches: globs (--url=GLOBS)
           # @param store [String, Array<String>] Only the rows whose store matches: globs (--store=GLOBS)
           # @param blocked [String, Array<String>] Only the rows whose blocked matches: globs (--blocked=GLOBS)
-          # @param blocked_by [String, Array<String>] Only the rows whose blocked_by matches: globs
-          #   (--blocked_by=GLOBS)
+          # @param blocked_by_ids [String, Array<String>] Only the rows whose blocked_by_ids matches: globs
+          #   (--blocked_by_ids=GLOBS)
           # @param depth [String, Array<String>] Only the rows whose depth matches: globs (--depth=GLOBS)
-          # @param unblocks [String, Array<String>] Only the rows whose unblocks matches: globs
-          #   (--unblocks=GLOBS)
+          # @param unblocks_count [String, Array<String>] Only the rows whose unblocks_count matches: globs
+          #   (--unblocks_count=GLOBS)
           # @param version [String, Array<String>] Only the rows whose version matches: globs (--version=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
@@ -464,7 +461,7 @@ module Anfs
           # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
           #   not with after)
-          # @param dir [String, Numeric] (the argument [dir])
+          # @param dir [String, Numeric] (the argument [dir]; dir)
           # @return [Array<ListResult>, Anfs::SDK::Page] a row each: the fields are ListResult's; given limit,
           # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -478,36 +475,35 @@ module Anfs
             space: nil,
             yes: nil,
             id: nil,
-            alias: nil,
+            name: nil,
             kind: nil,
             state: nil,
             progress: nil,
-            unit: nil,
+            unit_id: nil,
             title: nil,
             path: nil,
             needs: nil,
             needs_line: nil,
             needs_at: nil,
+            after_ids: nil,
             blocks: nil,
-            aliases: nil,
-            created: nil,
-            closed: nil,
+            created_at: nil,
+            closed_at: nil,
             priority: nil,
-            assignee: nil,
             tags: nil,
-            repos: nil,
+            repo_names: nil,
             merged: nil,
             unmerged: nil,
             branches: nil,
             commits: nil,
-            tasks_done: nil,
-            tasks_total: nil,
+            done_tasks_count: nil,
+            tasks_count: nil,
             url: nil,
             store: nil,
             blocked: nil,
-            blocked_by: nil,
+            blocked_by_ids: nil,
             depth: nil,
-            unblocks: nil,
+            unblocks_count: nil,
             version: nil,
             sort: nil,
             columns: nil,
@@ -526,36 +522,35 @@ module Anfs
               "space" => space,
               "yes" => yes,
               "id" => id,
-              "alias" => binding.local_variable_get(:alias),
+              "name" => name,
               "kind" => kind,
               "state" => state,
               "progress" => progress,
-              "unit" => unit,
+              "unit_id" => unit_id,
               "title" => title,
               "path" => path,
               "needs" => needs,
               "needs_line" => needs_line,
               "needs_at" => needs_at,
+              "after_ids" => after_ids,
               "blocks" => blocks,
-              "aliases" => aliases,
-              "created" => created,
-              "closed" => closed,
+              "created_at" => created_at,
+              "closed_at" => closed_at,
               "priority" => priority,
-              "assignee" => assignee,
               "tags" => tags,
-              "repos" => repos,
+              "repo_names" => repo_names,
               "merged" => merged,
               "unmerged" => unmerged,
               "branches" => branches,
               "commits" => commits,
-              "tasks_done" => tasks_done,
-              "tasks_total" => tasks_total,
+              "done_tasks_count" => done_tasks_count,
+              "tasks_count" => tasks_count,
               "url" => url,
               "store" => store,
               "blocked" => blocked,
-              "blocked_by" => blocked_by,
+              "blocked_by_ids" => blocked_by_ids,
               "depth" => depth,
-              "unblocks" => unblocks,
+              "unblocks_count" => unblocks_count,
               "version" => version,
               "sort" => sort,
               "columns" => columns,
@@ -569,12 +564,12 @@ module Anfs
 
           # One item, unit or catalog row: its fields, what git says of it, its files
           #
-          # REF is an id (anfs-7k3q), an alias (falcon, machines/09: an active item's,
+          # REF is an id (anfs-7k3q), a name (falcon: an active item's,
           # else the most recently closed one's, its id said), a path, a unit, or a row
           # of a unit's feature catalog (crm#deal-outcome: its item, else the row); a
           # document is dsm show's. --json: list's keys, then commit_log (each commit:
           # sha, repo, subject, merged), files, documents (its typed attachments and the
-          # documents naming it: path, type, date, status, title, description,
+          # documents naming it: path, type, created_at, status, title, description,
           # relation), body and sections (the body's ## sections as text, by heading:
           # spec, plan, tasks, log, ...), fields (the front matter); a unit's catalog,
           # features (its rows: wim feature list has every column), items, documents
@@ -592,7 +587,7 @@ module Anfs
           # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs: wsm repo list) (id)
           # @param space [String, Numeric] The source: this wsm space's document store (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param ref [String, Numeric] (required; the argument ref)
+          # @param ref [String, Numeric] (required; the argument ref; ref)
           # @return [ShowResult] a frozen Data: the fields are ShowResult's
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -620,8 +615,8 @@ module Anfs
           #
           # Prints its path, then its link in the anfs ui when ANFS_DSM_UI_URL is set
           # (--json: id, path, url). Commit it with your paths (Dsm-Item: <id>), or --commit.
-          # An active item is given an alias (FORMAT.md 2.4): a word of dsm's list no
-          # active item has, unless --alias gives one; one another active item has (or an
+          # An active item is given a name (FORMAT.md 2.4): a word of dsm's list no
+          # active item has, unless --name gives one; one another active item has (or an
           # id, a unit's) is refused (73). Its research: dsm doc create --attach <id>.
           #
           # Method wim.item.create (wim create; aliases: new). Grant: write. Package: anfs/wim.
@@ -633,9 +628,8 @@ module Anfs
           # @param after [String, Numeric] Items that must be done first (comma-separated) (ids)
           # @param needs [String, Numeric] person: a step only the person can take (who)
           # @param body [String, Numeric] Its Markdown under the title (- is stdin) (file)
-          # @param alias [String, Numeric, Array<String, Numeric>] A name it is found by (a word, an old name)
-          #   (name; repeatable)
-          # @param field [String, Numeric, Array<String, Numeric>] priority assignee repos tags issue created
+          # @param name [String, Numeric] The word it is said by (a-z only) (word)
+          # @param field [String, Numeric, Array<String, Numeric>] priority repo_names tags created_at
           #   (key=value; repeatable)
           # @param commit [Boolean] Commit it and its unit's list (Dsm-Item: <id>)
           # @param message [String, Numeric] The commit's subject (--commit) (text)
@@ -657,7 +651,7 @@ module Anfs
             after: nil,
             needs: nil,
             body: nil,
-            alias: nil,
+            name: nil,
             field: nil,
             commit: nil,
             message: nil,
@@ -675,7 +669,7 @@ module Anfs
               "after" => after,
               "needs" => needs,
               "body" => body,
-              "alias" => binding.local_variable_get(:alias) && Array(binding.local_variable_get(:alias)),
+              "name" => name,
               "field" => field && Array(field),
               "commit" => commit,
               "message" => message,
@@ -689,22 +683,22 @@ module Anfs
             _call("wim.item.create", params, &)
           end
 
-          # Change an item's state, priority, unit, after, needs, tags or alias
+          # Change an item's state, priority, unit_id, after_ids or other fields
           #
           # Each FIELD=VALUE in one write and one commit (git commit --only) with
-          # Dsm-Item: <id>. state is draft, ready, done or dropped: it writes closed:
-          # (done, dropped; taken out otherwise) and a line in its ## Log (the date,
-          # who, --note); done is refused while the item's commits are on a branch not
-          # merged (it names the branch), and warned of when no commit in the space's
-          # repos names it yet. priority 0 (highest) to 4; assignee an actor; unit a
-          # unit's id; after item ids, comma-separated (each must be an item); needs
-          # person (a step only the person can take; its **Needs the person:** marker
-          # is the body's), empty when it is taken; tags comma-separated words; alias its names, comma-separated
-          # (FORMAT.md 2.4:
-          # none another active item has; the word it is said by first). An empty
-          # value, or -, takes the field out. A closed item made active again keeps its
-          # alias unless an active item has it now: then it is given a new one. Its
-          # unit's list of items is rewritten (both units' when unit changes).
+          # Dsm-Item: <id>. state is draft, ready, done or dropped: it writes closed_at:
+          # (done, dropped: the time; taken out otherwise) and a line in its ## Log (the
+          # time, who, --note); done is refused while the item's commits are on a branch
+          # not merged (it names the branch), and warned of when no commit in the
+          # space's repos names it yet. priority 0 (highest) to 4; unit_id a unit's id;
+          # after_ids item ids, comma-separated (each must be an item); needs person (a
+          # step only the person can take; its **Needs the person:** marker is the
+          # body's), empty when it is taken; tags comma-separated words; name the word
+          # it is said by (FORMAT.md 2.4: a-z only, none another active item has). An
+          # empty value, or -, takes the field out. A closed item made active again
+          # keeps its name unless an active item has it now: then it is given a new
+          # one. Its unit's list of items is rewritten (both units' when unit_id
+          # changes).
           # --if VERSION: refused (75), nothing written, when the item is no longer at
           # the version it was read at (show's and list's version: its file's blob).
           # --json: {id, path, field, from, to, commit, units, fields} (field, from
@@ -716,16 +710,17 @@ module Anfs
           #
           # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs; default: the current
           #   directory's) (id)
-          # @param space [String, Numeric] The source: this wsm space's document store (id)
           # @param no_commit [Boolean] Write the file; commit nothing
           # @param message [String, Numeric] The commit's subject (default: what changed) (text)
           # @param trailer [String, Numeric, Array<String, Numeric>] Another trailer for the commit (give it
           #   once per trailer) (text; repeatable)
           # @param note [String, Numeric] Why, in one line (into the log and the commit's subject) (text)
           # @param if [String, Numeric] Only if the item is at this version (75 when not) (version)
+          # @param space [String, Numeric] The source: this wsm space's document store (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param id [String, Numeric] (required; the argument id)
-          # @param assignment [String, Numeric, Array<String, Numeric>] (required; the argument assignment...)
+          # @param id [String, Numeric] (required; the argument id; id)
+          # @param assignment [String, Numeric, Array<String, Numeric>] (required; the argument assignment...;
+          #   assignment)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -733,23 +728,23 @@ module Anfs
             id:,
             assignment:,
             repo: nil,
-            space: nil,
             no_commit: nil,
             message: nil,
             trailer: nil,
             note: nil,
             if: nil,
+            space: nil,
             yes: nil,
             &
           )
             params = {
               "repo" => repo,
-              "space" => space,
               "no_commit" => no_commit,
               "message" => message,
               "trailer" => trailer && Array(trailer),
               "note" => note,
               "if" => binding.local_variable_get(:if),
+              "space" => space,
               "yes" => yes,
               "id" => id,
               "assignment" => assignment
@@ -763,40 +758,39 @@ module Anfs
           # its ## Log), nothing removed; a line in its log; its state is not changed.
           # One commit, as update's. A feature catalog's row (crm#deal-outcome) becomes a
           # plan item: the feature its title, What its Spec, the row's priority, area
-          # and Deferred, its aliases a word and the slug; the row's Item cell then
-          # names it.
+          # and Deferred, its name a word; the row's Item cell then names it.
           #
           # Method wim.item.promote (wim promote). Grant: write. Package: anfs/wim.
           # Experimental: it may change or go in any release.
           #
           # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs; default: the current
           #   directory's) (id)
-          # @param space [String, Numeric] The source: this wsm space's document store (id)
           # @param no_commit [Boolean] Write the file; commit nothing
           # @param message [String, Numeric] The commit's subject (default: what changed) (text)
           # @param trailer [String, Numeric, Array<String, Numeric>] Another trailer for the commit (give it
           #   once per trailer) (text; repeatable)
+          # @param space [String, Numeric] The source: this wsm space's document store (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param id [String, Numeric] (required; the argument id)
+          # @param id [String, Numeric] (required; the argument id; id)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def promote(
             id:,
             repo: nil,
-            space: nil,
             no_commit: nil,
             message: nil,
             trailer: nil,
+            space: nil,
             yes: nil,
             &
           )
             params = {
               "repo" => repo,
-              "space" => space,
               "no_commit" => no_commit,
               "message" => message,
               "trailer" => trailer && Array(trailer),
+              "space" => space,
               "yes" => yes,
               "id" => id
             }
@@ -814,38 +808,38 @@ module Anfs
           #
           # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs; default: the current
           #   directory's) (id)
-          # @param space [String, Numeric] The source: this wsm space's document store (id)
           # @param no_commit [Boolean] Write the file; commit nothing
           # @param message [String, Numeric] The commit's subject (default: what changed) (text)
           # @param trailer [String, Numeric, Array<String, Numeric>] Another trailer for the commit (give it
           #   once per trailer) (text; repeatable)
           # @param by [String, Numeric] Who reviewed it (default human:<user>) (actor)
           # @param note [String, Numeric] Why, in one line (into the commit's subject) (text)
+          # @param space [String, Numeric] The source: this wsm space's document store (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param id [String, Numeric] (required; the argument id)
+          # @param id [String, Numeric] (required; the argument id; id)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def verify(
             id:,
             repo: nil,
-            space: nil,
             no_commit: nil,
             message: nil,
             trailer: nil,
             by: nil,
             note: nil,
+            space: nil,
             yes: nil,
             &
           )
             params = {
               "repo" => repo,
-              "space" => space,
               "no_commit" => no_commit,
               "message" => message,
               "trailer" => trailer && Array(trailer),
               "by" => by,
               "note" => note,
+              "space" => space,
               "yes" => yes,
               "id" => id
             }
@@ -886,7 +880,7 @@ module Anfs
           # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
           #   not with after)
-          # @param item [String, Numeric, Array<String, Numeric>] (the argument [item...])
+          # @param item [String, Numeric, Array<String, Numeric>] (the argument [item...]; item)
           # @return [Array<ValidateResult>, Anfs::SDK::Page] a row each: the fields are ValidateResult's; given
           # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -1012,7 +1006,7 @@ module Anfs
           # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
           #   not with after)
-          # @param unit_arg [String, Numeric] (the argument [unit])
+          # @param unit_arg [String, Numeric] (the argument [unit]; unit)
           # @return [Array<ListResult>, Anfs::SDK::Page] a row each: the fields are ListResult's; given limit,
           # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -1133,7 +1127,7 @@ module Anfs
           # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
           #   not with after)
-          # @param dir [String, Numeric] (the argument [dir])
+          # @param dir [String, Numeric] (the argument [dir]; dir)
           # @return [Array<ListResult>, Anfs::SDK::Page] a row each: the fields are ListResult's; given limit,
           # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -1191,14 +1185,15 @@ module Anfs
 
         # wim graph: 1 method
         class Graph < ::Anfs::SDK::Tool
-          # The result of wim.graph.show: a row with the fields after (Array<String>), blocked (Boolean, nil),
-          # blocked_by (Array<String>), cycle (Boolean, nil), depth (Numeric, nil), id (String, nil), path
-          # (String, nil), priority (Numeric, nil), root (Boolean, nil), state (String, nil), store (String,
-          # nil), title (String, nil), unblocks (Numeric, nil), unit (String, nil), url (String, nil).
+          # The result of wim.graph.show: a row with the fields after_ids (Array<String>), blocked (Boolean,
+          # nil), blocked_by_ids (Array<String>), cycle (Boolean, nil), depth (Numeric, nil), id (String, nil),
+          # path (String, nil), priority (Numeric, nil), root (Boolean, nil), state (String, nil), store
+          # (String, nil), title (String, nil), unblocks_count (Numeric, nil), unit_id (String, nil), url
+          # (String, nil).
           ShowResult = ::Anfs::SDK::Result.define(
-            after: :array,
+            after_ids: :array,
             blocked: nil,
-            blocked_by: :array,
+            blocked_by_ids: :array,
             cycle: nil,
             depth: nil,
             id: nil,
@@ -1208,12 +1203,12 @@ module Anfs
             state: nil,
             store: nil,
             title: nil,
-            unblocks: nil,
-            unit: nil,
+            unblocks_count: nil,
+            unit_id: nil,
             url: nil
           )
 
-          # The after: graph as layers: ITEM DEPTH STATE UNBLOCKS TITLE
+          # The after_ids graph as layers: ITEM DEPTH STATE UNBLOCKS TITLE
           #
           # A row per item, by DEPTH (the open items before it: 0 can start, and a
           # layer's items may run side by side), then by UNBLOCKS (the open items waiting
@@ -1224,8 +1219,8 @@ module Anfs
           # its rows); neither: every open item with an edge.
           # --format mermaid: the same as a Mermaid flowchart (an edge from what is first
           # to what is after it; blocked items dashed, closed ones faded, another store's
-          # entry a node of its own). --json adds after, blocked_by, blocked, cycle (in a
-          # loop of after:), unit, priority, root, path, url and store. No durations: no
+          # entry a node of its own). --json adds after_ids, blocked_by_ids, blocked,
+          # cycle (in a loop of after_ids:), unit_id, priority, root, path, url and store. No durations: no
           # critical path is weighed.
           #
           # Method wim.graph.show (wim graph show). Grant: read. Package: anfs/wim.
@@ -1239,14 +1234,16 @@ module Anfs
           # @param id [String, Array<String>] Only the rows whose id matches: globs (--id=GLOBS)
           # @param depth [String, Array<String>] Only the rows whose depth matches: globs (--depth=GLOBS)
           # @param state [String, Array<String>] Only the rows whose state matches: globs (--state=GLOBS)
-          # @param unblocks [String, Array<String>] Only the rows whose unblocks matches: globs
-          #   (--unblocks=GLOBS)
+          # @param unblocks_count [String, Array<String>] Only the rows whose unblocks_count matches: globs
+          #   (--unblocks_count=GLOBS)
           # @param title [String, Array<String>] Only the rows whose title matches: globs (--title=GLOBS)
-          # @param blocked_by [String, Array<String>] Only the rows whose blocked_by matches: globs
-          #   (--blocked_by=GLOBS)
+          # @param after_ids [String, Array<String>] Only the rows whose after_ids matches: globs
+          #   (--after_ids=GLOBS)
+          # @param blocked_by_ids [String, Array<String>] Only the rows whose blocked_by_ids matches: globs
+          #   (--blocked_by_ids=GLOBS)
           # @param blocked [String, Array<String>] Only the rows whose blocked matches: globs (--blocked=GLOBS)
           # @param cycle [String, Array<String>] Only the rows whose cycle matches: globs (--cycle=GLOBS)
-          # @param unit [String, Array<String>] Only the rows whose unit matches: globs (--unit=GLOBS)
+          # @param unit_id [String, Array<String>] Only the rows whose unit_id matches: globs (--unit_id=GLOBS)
           # @param priority [String, Array<String>] Only the rows whose priority matches: globs
           #   (--priority=GLOBS)
           # @param root [String, Array<String>] Only the rows whose root matches: globs (--root=GLOBS)
@@ -1260,7 +1257,7 @@ module Anfs
           # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
           #   not with after)
-          # @param id_arg [String, Numeric] (the argument [id])
+          # @param id_arg [String, Numeric] (the argument [id]; id)
           # @return [Array<ShowResult>, Anfs::SDK::Page] a row each: the fields are ShowResult's; given limit,
           # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -1274,12 +1271,13 @@ module Anfs
             id: nil,
             depth: nil,
             state: nil,
-            unblocks: nil,
+            unblocks_count: nil,
             title: nil,
-            blocked_by: nil,
+            after_ids: nil,
+            blocked_by_ids: nil,
             blocked: nil,
             cycle: nil,
-            unit: nil,
+            unit_id: nil,
             priority: nil,
             root: nil,
             path: nil,
@@ -1302,12 +1300,13 @@ module Anfs
               "id" => id,
               "depth" => depth,
               "state" => state,
-              "unblocks" => unblocks,
+              "unblocks_count" => unblocks_count,
               "title" => title,
-              "blocked_by" => blocked_by,
+              "after_ids" => after_ids,
+              "blocked_by_ids" => blocked_by_ids,
               "blocked" => blocked,
               "cycle" => cycle,
-              "unit" => unit,
+              "unit_id" => unit_id,
               "priority" => priority,
               "root" => root,
               "path" => path,
@@ -1383,7 +1382,7 @@ module Anfs
           # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
           #   not with after)
-          # @param dir [String, Numeric] (the argument [dir])
+          # @param dir [String, Numeric] (the argument [dir]; dir)
           # @return [Array<ListResult>, Anfs::SDK::Page] a row each: the fields are ListResult's; given limit,
           # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -1441,7 +1440,7 @@ module Anfs
           # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs: wsm repo list) (id)
           # @param space [String, Numeric] The source: this wsm space's document store (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param dir [String, Numeric] (the argument [dir])
+          # @param dir [String, Numeric] (the argument [dir]; dir)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -1496,7 +1495,7 @@ module Anfs
           # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
           #   not with after)
-          # @param unit [String, Numeric, Array<String, Numeric>] (the argument [unit...])
+          # @param unit [String, Numeric, Array<String, Numeric>] (the argument [unit...]; unit)
           # @return [Array<ValidateResult>, Anfs::SDK::Page] a row each: the fields are ValidateResult's; given
           # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -1567,14 +1566,14 @@ module Anfs
           #
           # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs; default: the current
           #   directory's) (id)
-          # @param space [String, Numeric] The source: this wsm space's document store (id)
           # @param no_commit [Boolean] Write the file; commit nothing
           # @param message [String, Numeric] The commit's subject (default: what changed) (text)
           # @param trailer [String, Numeric, Array<String, Numeric>] Another trailer for the commit (give it
           #   once per trailer) (text; repeatable)
           # @param more [String, Numeric] More text under the line (- is stdin) (file)
+          # @param space [String, Numeric] The source: this wsm space's document store (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param item [String, Numeric] (required; the argument item)
+          # @param item [String, Numeric] (required; the argument item; item)
           # @param text [String, Numeric, Array<String, Numeric>] (required; the argument text...)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -1583,21 +1582,21 @@ module Anfs
             item:,
             text:,
             repo: nil,
-            space: nil,
             no_commit: nil,
             message: nil,
             trailer: nil,
             more: nil,
+            space: nil,
             yes: nil,
             &
           )
             params = {
               "repo" => repo,
-              "space" => space,
               "no_commit" => no_commit,
               "message" => message,
               "trailer" => trailer && Array(trailer),
               "more" => more,
+              "space" => space,
               "yes" => yes,
               "item" => item,
               "text" => text
@@ -1757,13 +1756,13 @@ module Anfs
           #
           # @param repo [String, Numeric] The repository (default: the current directory) (dir)
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param hook [String, Numeric] (required; the argument hook)
+          # @param git_hook [String, Numeric] (required; the argument git-hook; git-hook)
           # @param arg [String, Numeric, Array<String, Numeric>] (the argument [arg...])
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def check(
-            hook:,
+            git_hook:,
             repo: nil,
             yes: nil,
             arg: nil,
@@ -1772,7 +1771,7 @@ module Anfs
             params = {
               "repo" => repo,
               "yes" => yes,
-              "hook" => hook,
+              "git_hook" => git_hook,
               "arg" => arg
             }
             _call("wim.git.check", params, &)

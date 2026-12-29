@@ -291,9 +291,12 @@ module Anfs
 
         # tsm config: 5 methods
         class Config < ::Anfs::SDK::Tool
-          # The result of tsm.config.list: a row with the fields file (String, nil), from (String, nil), name
-          # (String, nil), tool (String, nil), value (String, nil).
+          # The result of tsm.config.list: a row with the fields class_ (String, nil; on the wire: class),
+          # default (String, nil), file (String, nil), from (String, nil), name (String, nil), tool (String,
+          # nil), value (String, nil).
           ListResult = ::Anfs::SDK::Result.define(
+            class_: nil,
+            default: nil,
             file: nil,
             from: nil,
             name: nil,
@@ -331,6 +334,8 @@ module Anfs
           # @param from [String, Array<String>] Only the rows whose from matches: globs (--from=GLOBS)
           # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
           # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
+          # @param class [String, Array<String>] Only the rows whose class matches: globs (--class=GLOBS)
+          # @param default [String, Array<String>] Only the rows whose default matches: globs (--default=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
@@ -352,6 +357,8 @@ module Anfs
             from: nil,
             tool: nil,
             file: nil,
+            class: nil,
+            default: nil,
             sort: nil,
             columns: nil,
             limit: nil,
@@ -368,6 +375,8 @@ module Anfs
               "from" => from,
               "tool" => tool,
               "file" => file,
+              "class" => binding.local_variable_get(:class),
+              "default" => default,
               "sort" => sort,
               "columns" => columns,
               "limit" => limit,
@@ -384,7 +393,7 @@ module Anfs
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param setting [String, Numeric] (required; the argument setting)
+          # @param setting [String, Numeric] (required; the argument setting; setting)
           # @return [String] as the JSON has it (no result declared)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -407,7 +416,8 @@ module Anfs
           #
           # @param dry_run [Boolean] Say what would be set, and where; change nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param assignment [String, Numeric, Array<String, Numeric>] (required; the argument assignment...)
+          # @param assignment [String, Numeric, Array<String, Numeric>] (required; the argument assignment...;
+          #   assignment)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -432,7 +442,8 @@ module Anfs
           #
           # @param dry_run [Boolean] Say what would be taken out; change nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param setting [String, Numeric, Array<String, Numeric>] (required; the argument setting...)
+          # @param setting [String, Numeric, Array<String, Numeric>] (required; the argument setting...;
+          #   setting)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -680,13 +691,13 @@ module Anfs
           #
           # @param repo [String, Numeric] The repository (default: the current directory) (dir)
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param hook [String, Numeric] (required; the argument hook)
+          # @param git_hook [String, Numeric] (required; the argument git-hook; git-hook)
           # @param arg [String, Numeric, Array<String, Numeric>] (the argument [arg...])
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def check(
-            hook:,
+            git_hook:,
             repo: nil,
             yes: nil,
             arg: nil,
@@ -695,7 +706,7 @@ module Anfs
             params = {
               "repo" => repo,
               "yes" => yes,
-              "hook" => hook,
+              "git_hook" => git_hook,
               "arg" => arg
             }
             _call("tsm.git.check", params, &)

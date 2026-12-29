@@ -64,7 +64,7 @@ module Anfs
 
         # The result of dsm.search: a row with the fields date (String, nil), kind (String, nil), path
         # (String, nil), ref (String, nil), snippet (String, nil), state (String, nil), store (String, nil),
-        # store_id (String, nil), title (String, nil), type (String, nil), unit (String, nil), url (String,
+        # store_id (String, nil), title (String, nil), type (String, nil), unit_id (String, nil), url (String,
         # nil).
         SearchResult = ::Anfs::SDK::Result.define(
           date: nil,
@@ -77,7 +77,7 @@ module Anfs
           store_id: nil,
           title: nil,
           type: nil,
-          unit: nil,
+          unit_id: nil,
           url: nil
         )
 
@@ -100,7 +100,7 @@ module Anfs
         #
         # The source's store (DIR's, --repo's, --space's, the current directory's) and
         # each store above it (its parent spaces' docs, up to the top; --here: only
-        # its own), read from their indexes (FTS5): items (title, body, id and aliases),
+        # its own), read from their indexes (FTS5): items (title, body, id and name),
         # units, documents, Q&A questions, commit subjects; and the event log's lines.
         # Each word is looked for as written (anfs-hw0r8 is a phrase), all of them;
         # word* is a prefix; OR and NOT in capitals are FTS5's; title:word and
@@ -135,7 +135,7 @@ module Anfs
         # @param title [String, Array<String>] Only the rows whose title matches: globs (--title=GLOBS)
         # @param kind [String, Array<String>] Only the rows whose kind matches: globs (--kind=GLOBS)
         # @param state [String, Array<String>] Only the rows whose state matches: globs (--state=GLOBS)
-        # @param unit [String, Array<String>] Only the rows whose unit matches: globs (--unit=GLOBS)
+        # @param unit_id [String, Array<String>] Only the rows whose unit_id matches: globs (--unit_id=GLOBS)
         # @param date [String, Array<String>] Only the rows whose date matches: globs (--date=GLOBS)
         # @param path [String, Array<String>] Only the rows whose path matches: globs (--path=GLOBS)
         # @param url [String, Array<String>] Only the rows whose url matches: globs (--url=GLOBS)
@@ -169,7 +169,7 @@ module Anfs
           title: nil,
           kind: nil,
           state: nil,
-          unit: nil,
+          unit_id: nil,
           date: nil,
           path: nil,
           url: nil,
@@ -196,7 +196,7 @@ module Anfs
             "title" => title,
             "kind" => kind,
             "state" => state,
-            "unit" => unit,
+            "unit_id" => unit_id,
             "date" => date,
             "path" => path,
             "url" => url,
@@ -219,11 +219,11 @@ module Anfs
         # items waiting: wim count). The counts are count(*) on the store's index
         # (brought current first), not its lists: what the ui's rail and Home read in
         # place of every store's questions and notice list. --json: an array, a store
-        # each, in the order asked: repo, store, version (src_head, then a hash of the
+        # each, in the order asked: repo, store, version (source_head, then a hash of the
         # working tree's changes and of the repos' branches: it moves whenever the
-        # store's records may have), src_head, dirty_hash, indexed_at (when the index
+        # store's records may have), source_head, dirty_hash, indexed_at (when the index
         # was last brought current), questions and notices ({count, rows}: questions'
-        # item, id, prompt, asked_at, asked_by; notices' id, title, asker, role, date,
+        # record_id, id, prompt, asked_at, asked_by; notices' id, title, asker, role, date,
         # posted_at, register). A store that cannot be read is {repo, error}; the
         # others are still counted.
         #
@@ -283,7 +283,7 @@ module Anfs
         # @param space [String, Numeric] The source: this wsm space's document store (id)
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param show [String, Numeric] (the argument [show])
-        # @param dir [String, Numeric] (the argument [dir])
+        # @param dir [String, Numeric] (the argument [dir]; dir)
         # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
         # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
         #   is then {"exit" => 0}
@@ -313,37 +313,35 @@ module Anfs
           _call("dsm.index", params, &)
         end
 
-        # Move a store's documents to format 2.1: typed by front matter
+        # Move a store's front matter to format 3's names, once
         #
-        # --to 2.1 (FORMAT.md 2.9): front matter written in place on every document
-        # that lacks it: type (its place: the directory, the part name), title (its #
-        # heading), date (a date in its heading or first lines, a **Date:** line, else
-        # its first commit), an ADR's status, date, decision-makers and supersedes
-        # (from its MADR or Nygard lines, left in the body), legacy status words
-        # mapped (a snapshot has none), objective made description; format: 2.1 in
-        # .anfs/store.yml. Nothing moves but with --move: a document whose type has a
-        # home elsewhere (a standard to standards/), links to it rewritten. -n says
+        # --to 3 (FORMAT.md 11): every item's, unit's and document's front matter, its
+        # Q&A sidecars and notices, in format 3's names, by the one name map
+        # (format/names3.tsv): unit_id, after_ids, created_at and closed_at (the time
+        # of the commit git has on the day written, else 14:00 local, counted),
+        # repo_names (old labels made today's), name (one word), refs as {store_id,
+        # record_id}; keys it drops kept in git only. Bodies are never changed, nor a
+        # key the map does not name. Writes a root index.md (OKF's bundle) when there
+        # is none, and format: "3" in .anfs/store.yml. Again: nothing to do. -n says
         # what it would do.
         #
         # Method dsm.migrate (dsm migrate). Grant: write. Package: anfs/dsm.
         # Experimental: it may change or go in any release.
         #
-        # @param to [String, Numeric] 2.1 (documents, typed by front matter) (version)
-        # @param move [Boolean] With --to 2.1: move a typed document to its type's home, rewriting links
+        # @param to [String, Numeric] 3 (the front matter's names) (version)
         # @param dry_run [Boolean] Say what it would do; change nothing
-        # @param commit [Boolean] Commit each step (a series of commits, only the paths it changed)
-        # @param trailer [String, Numeric, Array<String, Numeric>] A trailer for each commit's message (give
-        #   it once per trailer) (text; repeatable)
+        # @param commit [Boolean] Commit it, one commit of only the paths it changed
+        # @param trailer [String, Numeric, Array<String, Numeric>] A trailer for the commit's message (give it
+        #   once per trailer) (text; repeatable)
         # @param item [String, Numeric, Array<String, Numeric>] With --commit: the item the migration is done
-        #   for, as each commit's Dsm-Item: trailer (give it once per item) (id; repeatable)
+        #   for, as the commit's Dsm-Item: trailer (give it once per item) (id; repeatable)
         # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @param dir [String, Numeric] (the argument [dir])
+        # @param dir [String, Numeric] (the argument [dir]; dir)
         # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
         # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
         #   is then {"exit" => 0}
         def migrate(
           to: nil,
-          move: nil,
           dry_run: nil,
           commit: nil,
           trailer: nil,
@@ -354,7 +352,6 @@ module Anfs
         )
           params = {
             "to" => to,
-            "move" => move,
             "dry_run" => dry_run,
             "commit" => commit,
             "trailer" => trailer && Array(trailer),
@@ -369,7 +366,7 @@ module Anfs
         #
         # The store's rules of FORMAT.md (its [lint: <rule>] marks, each a RULE)
         # over the store: DIR, --repo's or --space's, else the current directory's:
-        # its format, its records' files, ids, aliases and references, the markers
+        # its format, its records' files, ids, names and references, the markers
         # and links of every document, renames in git, the documents, the questions,
         # the register, the glossaries and the project's settings (what a record's
         # fields mean is its tool's validate: wim validate). THING is the file (file
@@ -404,7 +401,7 @@ module Anfs
         # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
         # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
         #   not with after)
-        # @param dir [String, Numeric] (the argument [dir])
+        # @param dir [String, Numeric] (the argument [dir]; dir)
         # @return [Array<ValidateResult>, Anfs::SDK::Page] a row each: the fields are ValidateResult's; given
         # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
         # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -460,34 +457,35 @@ module Anfs
         # dsm doc: 3 methods
         class Doc < ::Anfs::SDK::Tool
           # The result of dsm.doc.list: a row with the fields attached_kind (String, nil), attached_to (String,
-          # nil), date (String, nil), decisions (Array<String>), description (String, nil), fields (Hash, nil),
-          # file (String, nil), frozen (Boolean, nil), generated (String, nil), items (Array<String>), justifies
-          # (Array<String>), linked_from (Array<String>), path (String, nil), status (String, nil),
-          # superseded_by (Array<String>), supersedes (Array<String>), tags (Array<String>), title (String,
-          # nil), type (String, nil), typed (Boolean, nil), unit (String, nil), updated (String, nil), url
-          # (String, nil), verified (String, nil).
+          # nil), created_at (String, nil), date (String, nil), decision_ids (Array<String>), description
+          # (String, nil), fields (Hash, nil), file (String, nil), frozen (Boolean, nil), generated (String,
+          # nil), item_ids (Array<String>), justifies (Array<String>), linked_from (Array<String>), path
+          # (String, nil), status (String, nil), superseded_by (Array<String>), superseded_ids (Array<String>),
+          # tags (Array<String>), title (String, nil), type (String, nil), typed (Boolean, nil), unit_id
+          # (String, nil), updated (String, nil), url (String, nil), verified (String, nil).
           ListResult = ::Anfs::SDK::Result.define(
             attached_kind: nil,
             attached_to: nil,
+            created_at: nil,
             date: nil,
-            decisions: :array,
+            decision_ids: :array,
             description: nil,
             fields: nil,
             file: nil,
             frozen: nil,
             generated: nil,
-            items: :array,
+            item_ids: :array,
             justifies: :array,
             linked_from: :array,
             path: nil,
             status: nil,
             superseded_by: :array,
-            supersedes: :array,
+            superseded_ids: :array,
             tags: :array,
             title: nil,
             type: nil,
             typed: nil,
-            unit: nil,
+            unit_id: nil,
             updated: nil,
             url: nil,
             verified: nil
@@ -514,9 +512,10 @@ module Anfs
           # front matter or by its place (an item's .research.md, adr/, standards/,
           # notes/, reports/). Logs and transcripts only when --type names them, or with
           # --all. Filter by any key, a comma list each: --type review --unit records
-          # --status accepted --tags proposal; --sort=-date. --json adds description,
-          # items, attached_to and attached_kind (the item or unit it is an attachment
-          # of), decisions, supersedes, superseded_by, justifies, linked_from, updated
+          # --status accepted --tags proposal; --sort=-date. --json adds created_at,
+          # description, item_ids, attached_to and attached_kind (the record it is an
+          # attachment of), decision_ids, superseded_ids, superseded_by, justifies,
+          # linked_from, updated
           # (its last commit), generated, verified, tags, typed (false: by its place
           # only), frozen (an accepted ADR), file and url (its page in the anfs ui);
           # --front-matter: fields, each one's front matter whole (a tool's own keys).
@@ -533,19 +532,22 @@ module Anfs
           # @param type [String, Array<String>] Only the rows whose type matches: globs (--type=GLOBS)
           # @param date [String, Array<String>] Only the rows whose date matches: globs (--date=GLOBS)
           # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
-          # @param unit [String, Array<String>] Only the rows whose unit matches: globs (--unit=GLOBS)
+          # @param unit_id [String, Array<String>] Only the rows whose unit_id matches: globs (--unit_id=GLOBS)
           # @param title [String, Array<String>] Only the rows whose title matches: globs (--title=GLOBS)
+          # @param created_at [String, Array<String>] Only the rows whose created_at matches: globs
+          #   (--created_at=GLOBS)
           # @param description [String, Array<String>] Only the rows whose description matches: globs
           #   (--description=GLOBS)
-          # @param items [String, Array<String>] Only the rows whose items matches: globs (--items=GLOBS)
+          # @param item_ids [String, Array<String>] Only the rows whose item_ids matches: globs
+          #   (--item_ids=GLOBS)
           # @param attached_to [String, Array<String>] Only the rows whose attached_to matches: globs
           #   (--attached_to=GLOBS)
           # @param attached_kind [String, Array<String>] Only the rows whose attached_kind matches: globs
           #   (--attached_kind=GLOBS)
-          # @param decisions [String, Array<String>] Only the rows whose decisions matches: globs
-          #   (--decisions=GLOBS)
-          # @param supersedes [String, Array<String>] Only the rows whose supersedes matches: globs
-          #   (--supersedes=GLOBS)
+          # @param decision_ids [String, Array<String>] Only the rows whose decision_ids matches: globs
+          #   (--decision_ids=GLOBS)
+          # @param superseded_ids [String, Array<String>] Only the rows whose superseded_ids matches: globs
+          #   (--superseded_ids=GLOBS)
           # @param superseded_by [String, Array<String>] Only the rows whose superseded_by matches: globs
           #   (--superseded_by=GLOBS)
           # @param justifies [String, Array<String>] Only the rows whose justifies matches: globs
@@ -570,7 +572,7 @@ module Anfs
           # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
           #   not with after)
-          # @param dir [String, Numeric] (the argument [dir])
+          # @param dir [String, Numeric] (the argument [dir]; dir)
           # @return [Array<ListResult>, Anfs::SDK::Page] a row each: the fields are ListResult's; given limit,
           # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -585,14 +587,15 @@ module Anfs
             type: nil,
             date: nil,
             status: nil,
-            unit: nil,
+            unit_id: nil,
             title: nil,
+            created_at: nil,
             description: nil,
-            items: nil,
+            item_ids: nil,
             attached_to: nil,
             attached_kind: nil,
-            decisions: nil,
-            supersedes: nil,
+            decision_ids: nil,
+            superseded_ids: nil,
             superseded_by: nil,
             justifies: nil,
             linked_from: nil,
@@ -623,14 +626,15 @@ module Anfs
               "type" => type,
               "date" => date,
               "status" => status,
-              "unit" => unit,
+              "unit_id" => unit_id,
               "title" => title,
+              "created_at" => created_at,
               "description" => description,
-              "items" => items,
+              "item_ids" => item_ids,
               "attached_to" => attached_to,
               "attached_kind" => attached_kind,
-              "decisions" => decisions,
-              "supersedes" => supersedes,
+              "decision_ids" => decision_ids,
+              "superseded_ids" => superseded_ids,
               "superseded_by" => superseded_by,
               "justifies" => justifies,
               "linked_from" => linked_from,
@@ -662,7 +666,7 @@ module Anfs
           # (docs.types, at docs.<type>.dir). --from: the document whole, as a tool writes
           # it (also report, release, context: reports/, releases/, context/), checked;
           # --name its file (default: the title's slug). Prints its path, then its ui link
-          # when ANFS_DSM_UI_URL is set (--json: path, type, url, commit). -n: where it would
+          # with ANFS_DSM_UI_URL set (--json: path, type, url, commit). -n: where it would
           # write, nothing written (--json: exists too; 73 as the write). --attach <type>
           # <id> [description]: the record's attachment beside it, a document as above (-n,
           # --from: its front matter merged, --replace, --commit: Dsm-Item: <id>).
@@ -766,7 +770,7 @@ module Anfs
           # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
           #   not with after)
-          # @param doc [String, Numeric, Array<String, Numeric>] (the argument [doc...])
+          # @param doc [String, Numeric, Array<String, Numeric>] (the argument [doc...]; doc)
           # @return [Array<ValidateResult>, Anfs::SDK::Page] a row each: the fields are ValidateResult's; given
           # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -851,7 +855,7 @@ module Anfs
           # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs) (id)
           # @param space [String, Numeric] The source: this wsm space's document store (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param path [String, Numeric] (required; the argument path)
+          # @param path [String, Numeric] (required; the argument path; path)
           # @return [ShowResult] a frozen Data: the fields are ShowResult's
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -932,7 +936,7 @@ module Anfs
           # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
           #   not with after)
-          # @param dir [String, Numeric] (the argument [dir])
+          # @param dir [String, Numeric] (the argument [dir]; dir)
           # @return [Array<ListResult>, Anfs::SDK::Page] a row each: the fields are ListResult's; given limit,
           # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -992,17 +996,16 @@ module Anfs
 
         # dsm record: 9 methods
         class Record < ::Anfs::SDK::Tool
-          # The result of dsm.record.list: a row with the fields alias (String, nil), aliases (Array<String>),
-          # blob (String, nil), body (String, nil), commit (String, nil), fields (Hash, nil), file (String,
-          # nil), files (Array<String>), git (Hash, nil), id (String, nil), links (Hash, nil), markers (Hash,
-          # nil), path (String, nil), store (String, nil), tasks_done (Numeric, nil), tasks_total (Numeric,
-          # nil), text (String, nil), title (String, nil), type (String, nil), url (String, nil).
+          # The result of dsm.record.list: a row with the fields blob (String, nil), body (String, nil), commit
+          # (String, nil), done_tasks_count (Numeric, nil), fields (Hash, nil), file (String, nil), files
+          # (Array<String>), git (Hash, nil), id (String, nil), links (Hash, nil), markers (Hash, nil), name
+          # (String, nil), path (String, nil), store (String, nil), tasks_count (Numeric, nil), text (String,
+          # nil), title (String, nil), type (String, nil), url (String, nil).
           ListResult = ::Anfs::SDK::Result.define(
-            alias: nil,
-            aliases: :array,
             blob: nil,
             body: nil,
             commit: nil,
+            done_tasks_count: nil,
             fields: nil,
             file: nil,
             files: :array,
@@ -1010,25 +1013,25 @@ module Anfs
             id: nil,
             links: nil,
             markers: nil,
+            name: nil,
             path: nil,
             store: nil,
-            tasks_done: nil,
-            tasks_total: nil,
+            tasks_count: nil,
             text: nil,
             title: nil,
             type: nil,
             url: nil
           )
 
-          # The result of dsm.record.show: the object with the fields alias (String, nil), aliases
-          # (Array<String>), attached_to (String, nil), backlinks (Array<Hash>), blob (String, nil), body
-          # (String, nil), branches (Array<String>), commit (String, nil), commit_log (Array<Hash>), date
-          # (String, nil), decision_makers (String, nil), decisions (Array<String>), description (String, nil),
-          # documents (Array<Hash>), fields (Hash), files (Array<String>), frozen (Boolean, nil), generated
-          # (String, nil), id (String, nil), items (Array<String>), justifies (Array<String>), kind (String,
-          # nil), linked_from (Array<String>), links_to (Array<String>), path (String, nil), refs (Array<Hash>),
-          # sections (Hash), status (String, nil), superseded_by (Array<String>), supersedes (Array<String>),
-          # tags (Array<String>), title (String, nil), type (String, nil), unit (String, nil), updated (String,
+          # The result of dsm.record.show: the object with the fields attached_to (String, nil), backlinks
+          # (Array<Hash>), blob (String, nil), body (String, nil), branches (Array<String>), commit (String,
+          # nil), commit_log (Array<Hash>), created_at (String, nil), decision_ids (Array<String>),
+          # decision_makers (String, nil), description (String, nil), documents (Array<Hash>), fields (Hash),
+          # files (Array<String>), frozen (Boolean, nil), generated (String, nil), id (String, nil), item_ids
+          # (Array<String>), justifies (Array<String>), kind (String, nil), linked_from (Array<String>),
+          # links_to (Array<String>), name (String, nil), path (String, nil), refs (Array<Hash>), sections
+          # (Hash), status (String, nil), superseded_by (Array<String>), superseded_ids (Array<String>), tags
+          # (Array<String>), title (String, nil), type (String, nil), unit_id (String, nil), updated (String,
           # nil), url (String, nil), verified (String, nil), version (String, nil).
           #
           # ShowResult::BacklinksItem: id (String, nil), path (String, nil), repo (String, nil), state (String,
@@ -1038,16 +1041,14 @@ module Anfs
           # ShowResult::CommitLogItem: merged (Boolean, nil), repo (String, nil), sha (String, nil), subject
           # (String, nil).
           #
-          # ShowResult::DocumentsItem: attached_to (String, nil), date (String, nil), description (String, nil),
-          # path (String, nil), relation (String, nil), status (String, nil), title (String, nil), type (String,
-          # nil).
+          # ShowResult::DocumentsItem: attached_to (String, nil), created_at (String, nil), description (String,
+          # nil), path (String, nil), relation (String, nil), status (String, nil), title (String, nil), type
+          # (String, nil).
           #
           # ShowResult::RefsItem: ambiguous (Boolean, nil), id (String, nil), path (String, nil), repo (String,
           # nil), resolved (Boolean, nil), state (String, nil), store (String, nil), store_id (String, nil),
           # title (String, nil), type (String, nil), url (String, nil), via (String, nil).
           ShowResult = ::Anfs::SDK::Result.define(
-            alias: nil,
-            aliases: :array,
             attached_to: nil,
             backlinks: ::Anfs::SDK::Result.many(
               id: nil,
@@ -1071,13 +1072,13 @@ module Anfs
               sha: nil,
               subject: nil
             ),
-            date: nil,
+            created_at: nil,
+            decision_ids: :array,
             decision_makers: nil,
-            decisions: :array,
             description: nil,
             documents: ::Anfs::SDK::Result.many(
               attached_to: nil,
-              date: nil,
+              created_at: nil,
               description: nil,
               path: nil,
               relation: nil,
@@ -1090,11 +1091,12 @@ module Anfs
             frozen: nil,
             generated: nil,
             id: nil,
-            items: :array,
+            item_ids: :array,
             justifies: :array,
             kind: nil,
             linked_from: :array,
             links_to: :array,
+            name: nil,
             path: nil,
             refs: ::Anfs::SDK::Result.many(
               ambiguous: nil,
@@ -1113,11 +1115,11 @@ module Anfs
             sections: nil,
             status: nil,
             superseded_by: :array,
-            supersedes: :array,
+            superseded_ids: :array,
             tags: :array,
             title: nil,
             type: nil,
-            unit: nil,
+            unit_id: nil,
             updated: nil,
             url: nil,
             verified: nil,
@@ -1139,7 +1141,7 @@ module Anfs
             type: nil
           )
 
-          # The records of the types dsm keeps: RECORD TYPE ALIAS TITLE
+          # The records of the types dsm keeps: RECORD TYPE NAME TITLE
           #
           # The source's (DIR, --repo's, --space's, else the current directory's), from
           # its index, by path. --type: those types only (a type or its noun; a comma
@@ -1147,13 +1149,13 @@ module Anfs
           # the values (a list: holds one; KEY=: has none); again: each. --keys:
           # those keys only in fields, and body (its body) and git (what git says of
           # it: commits, each commit of the store's repos whose Dsm-Item: names it,
-          # its id, an alias or <id>#<anchor>: {repo, sha, merged, subject, ref};
+          # its id, its name or <id>#<anchor>: {repo, sha, merged, subject, ref};
           # branches, those whose names name it, repo:branch), text (its file as it
           # is) and files (its files beside it: file, part, text), those two with
-          # --json alone. --json: id, type, alias
-          # (the word it is said by), title, aliases, path, url, store, fields (its
+          # --json alone. --json: id, type, name
+          # (the word it is said by), title, path, url, store, fields (its
           # front matter), markers (its bold markers: **Name:** paragraphs, each its
-          # text and line), tasks_done and tasks_total (## Tasks), links (its link
+          # text and line), done_tasks_count and tasks_count (## Tasks), links (its link
           # fields' ids), commit and blob (what it was read from), file (its path in
           # the store). --up: the stores
           # above too, nearest first; --at: as the store's commit rev held them.
@@ -1173,18 +1175,17 @@ module Anfs
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param id [String, Array<String>] Only the rows whose id matches: globs (--id=GLOBS)
           # @param type [String, Array<String>] Only the rows whose type matches: globs (--type=GLOBS)
-          # @param alias [String, Array<String>] Only the rows whose alias matches: globs (--alias=GLOBS)
+          # @param name [String, Array<String>] Only the rows whose name matches: globs (--name=GLOBS)
           # @param title [String, Array<String>] Only the rows whose title matches: globs (--title=GLOBS)
-          # @param aliases [String, Array<String>] Only the rows whose aliases matches: globs (--aliases=GLOBS)
           # @param path [String, Array<String>] Only the rows whose path matches: globs (--path=GLOBS)
           # @param url [String, Array<String>] Only the rows whose url matches: globs (--url=GLOBS)
           # @param store [String, Array<String>] Only the rows whose store matches: globs (--store=GLOBS)
           # @param fields [String, Array<String>] Only the rows whose fields matches: globs (--fields=GLOBS)
           # @param markers [String, Array<String>] Only the rows whose markers matches: globs (--markers=GLOBS)
-          # @param tasks_done [String, Array<String>] Only the rows whose tasks_done matches: globs
-          #   (--tasks_done=GLOBS)
-          # @param tasks_total [String, Array<String>] Only the rows whose tasks_total matches: globs
-          #   (--tasks_total=GLOBS)
+          # @param done_tasks_count [String, Array<String>] Only the rows whose done_tasks_count matches: globs
+          #   (--done_tasks_count=GLOBS)
+          # @param tasks_count [String, Array<String>] Only the rows whose tasks_count matches: globs
+          #   (--tasks_count=GLOBS)
           # @param links [String, Array<String>] Only the rows whose links matches: globs (--links=GLOBS)
           # @param commit [String, Array<String>] Only the rows whose commit matches: globs (--commit=GLOBS)
           # @param blob [String, Array<String>] Only the rows whose blob matches: globs (--blob=GLOBS)
@@ -1200,7 +1201,7 @@ module Anfs
           # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
           #   not with after)
-          # @param dir [String, Numeric] (the argument [dir])
+          # @param dir [String, Numeric] (the argument [dir]; dir)
           # @return [Array<ListResult>, Anfs::SDK::Page] a row each: the fields are ListResult's; given limit,
           # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -1215,16 +1216,15 @@ module Anfs
             yes: nil,
             id: nil,
             type: nil,
-            alias: nil,
+            name: nil,
             title: nil,
-            aliases: nil,
             path: nil,
             url: nil,
             store: nil,
             fields: nil,
             markers: nil,
-            tasks_done: nil,
-            tasks_total: nil,
+            done_tasks_count: nil,
+            tasks_count: nil,
             links: nil,
             commit: nil,
             blob: nil,
@@ -1251,16 +1251,15 @@ module Anfs
               "yes" => yes,
               "id" => id,
               "type" => type,
-              "alias" => binding.local_variable_get(:alias),
+              "name" => name,
               "title" => title,
-              "aliases" => aliases,
               "path" => path,
               "url" => url,
               "store" => store,
               "fields" => fields,
               "markers" => markers,
-              "tasks_done" => tasks_done,
-              "tasks_total" => tasks_total,
+              "done_tasks_count" => done_tasks_count,
+              "tasks_count" => tasks_count,
               "links" => links,
               "commit" => commit,
               "blob" => blob,
@@ -1281,11 +1280,11 @@ module Anfs
 
           # One record or document: its fields, files, documents and refs
           #
-          # REF is an id, an alias (the record that holds it, else the latest that did,
+          # REF is an id, a name (the record that holds it, else the latest that did,
           # said), a path or <id>#<anchor>; a document's (an attachment's too)
           # path (FORMAT.md 2.9) is the document (its fields, what names it; --front-
           # matter: its front matter whole, as JSON). A record's --json: id,
-          # alias, type, path, url, title, blob, commit, aliases, branches and
+          # name, type, path, url, title, blob, commit, branches and
           # commit_log (what git says of it), files (its attachments beside it),
           # documents, refs, backlinks, body, sections (its ## sections by heading),
           # fields (its front matter) and version (the store's, as dsm index --json
@@ -1302,7 +1301,7 @@ module Anfs
           # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs) (id)
           # @param space [String, Numeric] The source: this wsm space's document store (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param ref [String, Numeric] (required; the argument ref)
+          # @param ref [String, Numeric] (required; the argument ref; ref)
           # @return [ShowResult] a frozen Data: the fields are ShowResult's
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -1337,11 +1336,11 @@ module Anfs
           # --from: its text whole (front matter and body: its tool's), type: its
           # type's noun when given. dsm places it (the type's place:), gives its id
           # (the store's prefix and a hash; a named type's: --name, else its front
-          # matter's id) and its alias by the type's alias: rule (a record that holds a
+          # matter's id) and its name by the type's alias: rule (a record that holds a
           # word and has none is given one: a word of core's list none holds), and
           # writes generated: for an agent (ANFS_ACTOR). 73: its file is there, or a
-          # given alias is held. Prints its path, then its link in the anfs ui; --json:
-          # id, type, alias, path, url, commit.
+          # given name is held. Prints its path, then its link in the anfs ui; --json:
+          # id, type, name, path, url, commit.
           #
           # Method dsm.record.create (dsm create; aliases: new). Grant: write. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
@@ -1400,10 +1399,10 @@ module Anfs
           # a key it lacks goes before generated:), KEY= takes it out; --from: its
           # text whole (front matter and body, its id kept); --body-from: its body
           # (below the front matter). --if BLOB: refused (75) when its file is no
-          # longer that blob (what was read is stale). Its aliases made right by its
+          # longer that blob (what was read is stale). Its name made right by its
           # type's rule (a word another record holds now is given up for a new one).
           # Written, not committed: dsm record commit, or --commit. --json: id, type,
-          # alias, path, blob, commit, changed.
+          # name, path, blob, commit, changed.
           #
           # Method dsm.record.update (dsm update; aliases: set). Grant: write. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
@@ -1420,8 +1419,9 @@ module Anfs
           # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs) (id)
           # @param space [String, Numeric] The source: this wsm space's document store (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param ref [String, Numeric] (required; the argument ref)
-          # @param assignment [String, Numeric, Array<String, Numeric>] (the argument [assignment...])
+          # @param ref [String, Numeric] (required; the argument ref; ref)
+          # @param assignment [String, Numeric, Array<String, Numeric>] (the argument [assignment...];
+          #   assignment)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -1491,7 +1491,7 @@ module Anfs
           # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
           #   not with after)
-          # @param ref_arg [String, Numeric, Array<String, Numeric>] (required; the argument ref...)
+          # @param ref_arg [String, Numeric, Array<String, Numeric>] (required; the argument ref...; ref)
           # @return [Array<ResolveResult>, Anfs::SDK::Page] a row each: the fields are ResolveResult's; given
           # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -1544,7 +1544,7 @@ module Anfs
 
           # Commit records in one commit, a Dsm-Item: per item
           #
-          # Each REF a record (id, alias, path) or a file of the store; git add, then
+          # Each REF a record (id, name, path) or a file of the store; git add, then
           # git commit --only of their files, with -m's subject and a Dsm-Item:
           # trailer per id of --items (default: the records named). --json: commit,
           # paths.
@@ -1561,7 +1561,7 @@ module Anfs
           # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs) (id)
           # @param space [String, Numeric] The source: this wsm space's document store (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param ref [String, Numeric, Array<String, Numeric>] (required; the argument ref...)
+          # @param ref [String, Numeric, Array<String, Numeric>] (required; the argument ref...; ref)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -1607,7 +1607,6 @@ module Anfs
           #
           # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs; default: the current
           #   directory's) (id)
-          # @param space [String, Numeric] The source: this wsm space's document store (id)
           # @param no_commit [Boolean] Write the file; commit nothing
           # @param message [String, Numeric] The commit's subject (default: what changed) (text)
           # @param trailer [String, Numeric, Array<String, Numeric>] Another trailer for the commit (give it
@@ -1617,15 +1616,15 @@ module Anfs
           # @param options [String, Numeric] select's and multi's choices, comma-separated (list)
           # @param from [String, Numeric] The questions as YAML (- is stdin) (file)
           # @param by [String, Numeric] Who asks (default ANFS_ACTOR, else human:<user>) (actor)
+          # @param space [String, Numeric] The source: this wsm space's document store (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param id [String, Numeric] (required; the argument id)
+          # @param id [String, Numeric] (required; the argument id; id)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def ask(
             id:,
             repo: nil,
-            space: nil,
             no_commit: nil,
             message: nil,
             trailer: nil,
@@ -1634,12 +1633,12 @@ module Anfs
             options: nil,
             from: nil,
             by: nil,
+            space: nil,
             yes: nil,
             &
           )
             params = {
               "repo" => repo,
-              "space" => space,
               "no_commit" => no_commit,
               "message" => message,
               "trailer" => trailer && Array(trailer),
@@ -1648,6 +1647,7 @@ module Anfs
               "options" => options,
               "from" => from,
               "by" => by,
+              "space" => space,
               "yes" => yes,
               "id" => id
             }
@@ -1670,7 +1670,6 @@ module Anfs
           #
           # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs; default: the current
           #   directory's) (id)
-          # @param space [String, Numeric] The source: this wsm space's document store (id)
           # @param no_commit [Boolean] Write the file; commit nothing
           # @param message [String, Numeric] The commit's subject (default: what changed) (text)
           # @param trailer [String, Numeric, Array<String, Numeric>] Another trailer for the commit (give it
@@ -1679,9 +1678,10 @@ module Anfs
           # @param discuss [Boolean] Send it back to a conversation: state discuss
           # @param withdraw [Boolean] Take the question back: state withdrawn
           # @param by [String, Numeric] Who answers (default ANFS_ACTOR, else human:<user>) (actor)
+          # @param space [String, Numeric] The source: this wsm space's document store (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param id [String, Numeric] (required; the argument id)
-          # @param question [String, Numeric] (required; the argument question)
+          # @param id [String, Numeric] (required; the argument id; id)
+          # @param question [String, Numeric] (required; the argument question; question)
           # @param value [String, Numeric] (the argument [value])
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -1690,7 +1690,6 @@ module Anfs
             id:,
             question:,
             repo: nil,
-            space: nil,
             no_commit: nil,
             message: nil,
             trailer: nil,
@@ -1698,13 +1697,13 @@ module Anfs
             discuss: nil,
             withdraw: nil,
             by: nil,
+            space: nil,
             yes: nil,
             value: nil,
             &
           )
             params = {
               "repo" => repo,
-              "space" => space,
               "no_commit" => no_commit,
               "message" => message,
               "trailer" => trailer && Array(trailer),
@@ -1712,6 +1711,7 @@ module Anfs
               "discuss" => discuss,
               "withdraw" => withdraw,
               "by" => by,
+              "space" => space,
               "yes" => yes,
               "id" => id,
               "question" => question,
@@ -1735,28 +1735,28 @@ module Anfs
           #
           # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs; default: the current
           #   directory's) (id)
-          # @param space [String, Numeric] The source: this wsm space's document store (id)
           # @param answered [String, Numeric] all (the default) or any (which)
           # @param timeout [String, Numeric] Give up after this long (default 3600) (secs)
+          # @param space [String, Numeric] The source: this wsm space's document store (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param id [String, Numeric] (required; the argument id)
+          # @param id [String, Numeric] (required; the argument id; id)
           # @return [Hash, Array<Hash>] as the JSON has it (no result declared)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def wait(
             id:,
             repo: nil,
-            space: nil,
             answered: nil,
             timeout: nil,
+            space: nil,
             yes: nil,
             &
           )
             params = {
               "repo" => repo,
-              "space" => space,
               "answered" => answered,
               "timeout" => timeout,
+              "space" => space,
               "yes" => yes,
               "id" => id
             }
@@ -1767,27 +1767,27 @@ module Anfs
         # dsm question: 3 methods
         class Question < ::Anfs::SDK::Tool
           # The result of dsm.question.show: the object with the fields answered_at (String, nil), answered_by
-          # (String, nil), asked_at (String, nil), asked_by (String, nil), id (String, nil), item (String, nil),
-          # item_state (String, nil), note (String, nil), options (Array<String>), prompt (String, nil), round
-          # (Numeric, nil), session (String, nil), state (String, nil), title (String, nil), type (String, nil),
-          # unit (String, nil), url (String, nil), value (String, nil).
+          # (String, nil), asked_at (String, nil), asked_by (String, nil), id (String, nil), item_state (String,
+          # nil), kind (String, nil), note (String, nil), options (Array<String>), prompt (String, nil),
+          # record_id (String, nil), round (Numeric, nil), session_id (String, nil), state (String, nil), title
+          # (String, nil), unit_id (String, nil), url (String, nil), value (String, nil).
           ShowResult = ::Anfs::SDK::Result.define(
             answered_at: nil,
             answered_by: nil,
             asked_at: nil,
             asked_by: nil,
             id: nil,
-            item: nil,
             item_state: nil,
+            kind: nil,
             note: nil,
             options: :array,
             prompt: nil,
+            record_id: nil,
             round: nil,
-            session: nil,
+            session_id: nil,
             state: nil,
             title: nil,
-            type: nil,
-            unit: nil,
+            unit_id: nil,
             url: nil,
             value: nil
           )
@@ -1821,26 +1821,26 @@ module Anfs
           #
           # @param repo [String, Numeric] The source as a wsm repository id (anfs/docs; default: the current
           #   directory's) (id)
-          # @param space [String, Numeric] The source: this wsm space's document store (id)
           # @param state [String, Numeric] Only these: open, answered, discuss, withdrawn (comma-separated)
           #   (states)
+          # @param space [String, Numeric] The source: this wsm space's document store (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param id [String, Numeric] (the argument [id])
+          # @param id [String, Numeric] (the argument [id]; id)
           # @return [Hash, Array<Hash>] as the JSON has it (no result declared)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def list(
             repo: nil,
-            space: nil,
             state: nil,
+            space: nil,
             yes: nil,
             id: nil,
             &
           )
             params = {
               "repo" => repo,
-              "space" => space,
               "state" => state,
+              "space" => space,
               "yes" => yes,
               "id" => id
             }
@@ -1860,8 +1860,8 @@ module Anfs
           #   directory's) (id)
           # @param space [String, Numeric] The source: this wsm space's document store (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param id [String, Numeric] (required; the argument id)
-          # @param question [String, Numeric] (required; the argument question)
+          # @param id [String, Numeric] (required; the argument id; id)
+          # @param question [String, Numeric] (required; the argument question; question)
           # @return [ShowResult] a frozen Data: the fields are ShowResult's
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -1916,7 +1916,7 @@ module Anfs
           # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
           #   not with after)
-          # @param question [String, Numeric, Array<String, Numeric>] (the argument [question...])
+          # @param question [String, Numeric, Array<String, Numeric>] (the argument [question...]; question)
           # @return [Array<ValidateResult>, Anfs::SDK::Page] a row each: the fields are ValidateResult's; given
           # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -1975,36 +1975,37 @@ module Anfs
         # dsm notice: 7 methods
         class Notice < ::Anfs::SDK::Tool
           # The result of dsm.notice.list: a row with the fields asker (String, nil), audience (Array<String>),
-          # comment_by (String, nil), consulted (Array<String>), date (String, nil), document (String, nil),
-          # expires (String, nil), id (String, nil), in_force (Boolean, nil), informed (Array<String>), owed
-          # (Boolean, nil), path (String, nil), pending (Numeric, nil), posted_at (String, nil), poster (String,
-          # nil), register (String, nil), responsible (Array<String>), role (String, nil), state (String, nil),
-          # status (String, nil), summary (String, nil), superseded_by (Array<String>), supersedes (String,
-          # nil), title (String, nil), url (String, nil), visible (Boolean, nil), written (String, nil).
+          # comments_due_on (String, nil), consulted_ids (Array<String>), date (String, nil), document (String,
+          # nil), expires_on (String, nil), id (String, nil), in_force (Boolean, nil), informed_ids
+          # (Array<String>), owed (Boolean, nil), path (String, nil), pending (Numeric, nil), posted_at (String,
+          # nil), poster_id (String, nil), register (String, nil), responsible_ids (Array<String>), role
+          # (String, nil), state (String, nil), status (String, nil), summary (String, nil), superseded_by
+          # (Array<String>), superseded_id (String, nil), title (String, nil), url (String, nil), visible
+          # (Boolean, nil), written (String, nil).
           ListResult = ::Anfs::SDK::Result.define(
             asker: nil,
             audience: :array,
-            comment_by: nil,
-            consulted: :array,
+            comments_due_on: nil,
+            consulted_ids: :array,
             date: nil,
             document: nil,
-            expires: nil,
+            expires_on: nil,
             id: nil,
             in_force: nil,
-            informed: :array,
+            informed_ids: :array,
             owed: nil,
             path: nil,
             pending: nil,
             posted_at: nil,
-            poster: nil,
+            poster_id: nil,
             register: nil,
-            responsible: :array,
+            responsible_ids: :array,
             role: nil,
             state: nil,
             status: nil,
             summary: nil,
             superseded_by: :array,
-            supersedes: nil,
+            superseded_id: nil,
             title: nil,
             url: nil,
             visible: nil,
@@ -2045,8 +2046,6 @@ module Anfs
           # Method dsm.notice.post (dsm notice post). Grant: write. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
-          # @param space [String, Numeric] The space that asks (default: the one the current directory is in)
-          #   (id)
           # @param repo [String, Numeric] A document store's wsm repo id: its space asks (id)
           # @param summary [String, Numeric] What it says (markdown) (text)
           # @param document [String, Numeric] The canonical document: {store: S, id: X}, S:X or an id (ref)
@@ -2062,6 +2061,8 @@ module Anfs
           # @param message [String, Numeric] The commit's subject (text)
           # @param trailer [String, Numeric, Array<String, Numeric>] Another trailer for the commit (give it
           #   once per trailer) (text; repeatable)
+          # @param space [String, Numeric] The space that asks (default: the one the current directory is in)
+          #   (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param title [String, Numeric, Array<String, Numeric>] (required; the argument title...)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
@@ -2069,7 +2070,6 @@ module Anfs
           #   is then {"exit" => 0}
           def post(
             title:,
-            space: nil,
             repo: nil,
             summary: nil,
             document: nil,
@@ -2084,11 +2084,11 @@ module Anfs
             no_commit: nil,
             message: nil,
             trailer: nil,
+            space: nil,
             yes: nil,
             &
           )
             params = {
-              "space" => space,
               "repo" => repo,
               "summary" => summary,
               "document" => document,
@@ -2103,6 +2103,7 @@ module Anfs
               "no_commit" => no_commit,
               "message" => message,
               "trailer" => trailer && Array(trailer),
+              "space" => space,
               "yes" => yes,
               "title" => title
             }
@@ -2119,8 +2120,8 @@ module Anfs
           # commented), informed, accountable (the poster). --in-force: final, not
           # superseded or expired, and visible to the asking space (the audience is all,
           # or it, a space above it or below it is named): what a newcomer reads first.
-          # --json adds summary, audience, responsible, consulted, informed, comment_by,
-          # expires, supersedes, superseded_by, document, visible, in_force, owed (a
+          # --json adds summary, audience, responsible_ids, consulted_ids, informed_ids,
+          # comments_due_on, expires_on, superseded_id, superseded_by, document, visible, in_force, owed (a
           # response or action due from the asking space), pending (the addressed
           # spaces still pending), written (the state as written), path, url, asker
           # (the asking space) and register.
@@ -2128,15 +2129,16 @@ module Anfs
           # Method dsm.notice.list (dsm notice list; aliases: ls). Grant: read. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
-          # @param space [String, Numeric] The space that asks (default: the one the current directory is in)
-          #   (id)
           # @param repo [String, Numeric] A document store's wsm repo id: its space asks (id)
           # @param in_force [Boolean] Only what is in force for the asking space
+          # @param space [String, Numeric] The space that asks (default: the one the current directory is in)
+          #   (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param id [String, Array<String>] Only the rows whose id matches: globs (--id=GLOBS)
           # @param state [String, Array<String>] Only the rows whose state matches: globs (--state=GLOBS)
           # @param date [String, Array<String>] Only the rows whose date matches: globs (--date=GLOBS)
-          # @param poster [String, Array<String>] Only the rows whose poster matches: globs (--poster=GLOBS)
+          # @param poster_id [String, Array<String>] Only the rows whose poster_id matches: globs
+          #   (--poster_id=GLOBS)
           # @param role [String, Array<String>] Only the rows whose role matches: globs (--role=GLOBS)
           # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
           # @param title [String, Array<String>] Only the rows whose title matches: globs (--title=GLOBS)
@@ -2145,17 +2147,18 @@ module Anfs
           #   (--posted_at=GLOBS)
           # @param audience [String, Array<String>] Only the rows whose audience matches: globs
           #   (--audience=GLOBS)
-          # @param responsible [String, Array<String>] Only the rows whose responsible matches: globs
-          #   (--responsible=GLOBS)
-          # @param consulted [String, Array<String>] Only the rows whose consulted matches: globs
-          #   (--consulted=GLOBS)
-          # @param informed [String, Array<String>] Only the rows whose informed matches: globs
-          #   (--informed=GLOBS)
-          # @param comment_by [String, Array<String>] Only the rows whose comment_by matches: globs
-          #   (--comment_by=GLOBS)
-          # @param expires [String, Array<String>] Only the rows whose expires matches: globs (--expires=GLOBS)
-          # @param supersedes [String, Array<String>] Only the rows whose supersedes matches: globs
-          #   (--supersedes=GLOBS)
+          # @param responsible_ids [String, Array<String>] Only the rows whose responsible_ids matches: globs
+          #   (--responsible_ids=GLOBS)
+          # @param consulted_ids [String, Array<String>] Only the rows whose consulted_ids matches: globs
+          #   (--consulted_ids=GLOBS)
+          # @param informed_ids [String, Array<String>] Only the rows whose informed_ids matches: globs
+          #   (--informed_ids=GLOBS)
+          # @param comments_due_on [String, Array<String>] Only the rows whose comments_due_on matches: globs
+          #   (--comments_due_on=GLOBS)
+          # @param expires_on [String, Array<String>] Only the rows whose expires_on matches: globs
+          #   (--expires_on=GLOBS)
+          # @param superseded_id [String, Array<String>] Only the rows whose superseded_id matches: globs
+          #   (--superseded_id=GLOBS)
           # @param superseded_by [String, Array<String>] Only the rows whose superseded_by matches: globs
           #   (--superseded_by=GLOBS)
           # @param document [String, Array<String>] Only the rows whose document matches: globs
@@ -2183,26 +2186,26 @@ module Anfs
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def list(
-            space: nil,
             repo: nil,
             in_force: nil,
+            space: nil,
             yes: nil,
             id: nil,
             state: nil,
             date: nil,
-            poster: nil,
+            poster_id: nil,
             role: nil,
             status: nil,
             title: nil,
             summary: nil,
             posted_at: nil,
             audience: nil,
-            responsible: nil,
-            consulted: nil,
-            informed: nil,
-            comment_by: nil,
-            expires: nil,
-            supersedes: nil,
+            responsible_ids: nil,
+            consulted_ids: nil,
+            informed_ids: nil,
+            comments_due_on: nil,
+            expires_on: nil,
+            superseded_id: nil,
             superseded_by: nil,
             document: nil,
             visible: nil,
@@ -2222,26 +2225,26 @@ module Anfs
             &
           )
             params = {
-              "space" => space,
               "repo" => repo,
               "in_force" => in_force,
+              "space" => space,
               "yes" => yes,
               "id" => id,
               "state" => state,
               "date" => date,
-              "poster" => poster,
+              "poster_id" => poster_id,
               "role" => role,
               "status" => status,
               "title" => title,
               "summary" => summary,
               "posted_at" => posted_at,
               "audience" => audience,
-              "responsible" => responsible,
-              "consulted" => consulted,
-              "informed" => informed,
-              "comment_by" => comment_by,
-              "expires" => expires,
-              "supersedes" => supersedes,
+              "responsible_ids" => responsible_ids,
+              "consulted_ids" => consulted_ids,
+              "informed_ids" => informed_ids,
+              "comments_due_on" => comments_due_on,
+              "expires_on" => expires_on,
+              "superseded_id" => superseded_id,
               "superseded_by" => superseded_by,
               "document" => document,
               "visible" => visible,
@@ -2273,27 +2276,27 @@ module Anfs
           # Method dsm.notice.show (dsm notice show). Grant: read. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
-          # @param space [String, Numeric] The space that asks (default: the one the current directory is in)
-          #   (id)
           # @param repo [String, Numeric] A document store's wsm repo id: its space asks (id)
           # @param url [Boolean] Print only its link in the anfs ui (ANFS_DSM_UI_URL)
+          # @param space [String, Numeric] The space that asks (default: the one the current directory is in)
+          #   (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param id [String, Numeric] (required; the argument id)
+          # @param id [String, Numeric] (required; the argument id; id)
           # @return [Hash] as the JSON has it (no result declared)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def show(
             id:,
-            space: nil,
             repo: nil,
             url: nil,
+            space: nil,
             yes: nil,
             &
           )
             params = {
-              "space" => space,
               "repo" => repo,
               "url" => url,
+              "space" => space,
               "yes" => yes,
               "id" => id
             }
@@ -2312,8 +2315,6 @@ module Anfs
           # Method dsm.notice.respond (dsm notice respond). Grant: write. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
-          # @param space [String, Numeric] The space that asks (default: the one the current directory is in)
-          #   (id)
           # @param repo [String, Numeric] A document store's wsm repo id: its space asks (id)
           # @param comment [String, Numeric] A comment with it (- takes it out) (text)
           # @param ack [String, Numeric] Acknowledged: yes (the default) or no (yesno)
@@ -2322,14 +2323,15 @@ module Anfs
           # @param no_commit [Boolean] Write the file; commit nothing
           # @param trailer [String, Numeric, Array<String, Numeric>] Another trailer for the commit (give it
           #   once per trailer) (text; repeatable)
+          # @param space [String, Numeric] The space that asks (default: the one the current directory is in)
+          #   (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param id [String, Numeric] (required; the argument id)
+          # @param id [String, Numeric] (required; the argument id; id)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def respond(
             id:,
-            space: nil,
             repo: nil,
             comment: nil,
             ack: nil,
@@ -2337,11 +2339,11 @@ module Anfs
             question: nil,
             no_commit: nil,
             trailer: nil,
+            space: nil,
             yes: nil,
             &
           )
             params = {
-              "space" => space,
               "repo" => repo,
               "comment" => comment,
               "ack" => ack,
@@ -2349,6 +2351,7 @@ module Anfs
               "question" => question,
               "no_commit" => no_commit,
               "trailer" => trailer && Array(trailer),
+              "space" => space,
               "yes" => yes,
               "id" => id
             }
@@ -2363,31 +2366,31 @@ module Anfs
           # Method dsm.notice.finalize (dsm notice finalize). Grant: write. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
-          # @param space [String, Numeric] The space that asks (default: the one the current directory is in)
-          #   (id)
           # @param repo [String, Numeric] A document store's wsm repo id: its space asks (id)
           # @param no_commit [Boolean] Write the file; commit nothing
           # @param trailer [String, Numeric, Array<String, Numeric>] Another trailer for the commit (give it
           #   once per trailer) (text; repeatable)
+          # @param space [String, Numeric] The space that asks (default: the one the current directory is in)
+          #   (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param id [String, Numeric] (required; the argument id)
+          # @param id [String, Numeric] (required; the argument id; id)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def finalize(
             id:,
-            space: nil,
             repo: nil,
             no_commit: nil,
             trailer: nil,
+            space: nil,
             yes: nil,
             &
           )
             params = {
-              "space" => space,
               "repo" => repo,
               "no_commit" => no_commit,
               "trailer" => trailer && Array(trailer),
+              "space" => space,
               "yes" => yes,
               "id" => id
             }
@@ -2401,34 +2404,34 @@ module Anfs
           # Method dsm.notice.withdraw (dsm notice withdraw). Grant: write. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
-          # @param space [String, Numeric] The space that asks (default: the one the current directory is in)
-          #   (id)
           # @param repo [String, Numeric] A document store's wsm repo id: its space asks (id)
           # @param reason [String, Numeric] Why (text)
           # @param no_commit [Boolean] Write the file; commit nothing
           # @param trailer [String, Numeric, Array<String, Numeric>] Another trailer for the commit (give it
           #   once per trailer) (text; repeatable)
+          # @param space [String, Numeric] The space that asks (default: the one the current directory is in)
+          #   (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param id [String, Numeric] (required; the argument id)
+          # @param id [String, Numeric] (required; the argument id; id)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def withdraw(
             id:,
-            space: nil,
             repo: nil,
             reason: nil,
             no_commit: nil,
             trailer: nil,
+            space: nil,
             yes: nil,
             &
           )
             params = {
-              "space" => space,
               "repo" => repo,
               "reason" => reason,
               "no_commit" => no_commit,
               "trailer" => trailer && Array(trailer),
+              "space" => space,
               "yes" => yes,
               "id" => id
             }
@@ -2468,7 +2471,7 @@ module Anfs
           # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
           #   not with after)
-          # @param notice [String, Numeric, Array<String, Numeric>] (the argument [notice...])
+          # @param notice [String, Numeric, Array<String, Numeric>] (the argument [notice...]; notice)
           # @return [Array<ValidateResult>, Anfs::SDK::Page] a row each: the fields are ValidateResult's; given
           # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -2732,7 +2735,7 @@ module Anfs
           # @param space [String, Numeric] The store the wsm space reads (its own, else the nearest up the tree)
           #   (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param store [String, Numeric] A store's name, or a space (the argument [store])
+          # @param store [String, Numeric] A store's name, or a space (the argument [store]; store)
           # @return [ShowResult] a frozen Data: the fields are ShowResult's
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -2765,7 +2768,7 @@ module Anfs
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param store [String, Numeric] A store's name, or a space (the argument [store])
+          # @param store [String, Numeric] A store's name, or a space (the argument [store]; store)
           # @return [String] as the JSON has it (no result declared)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -2781,18 +2784,18 @@ module Anfs
             _call("dsm.store.path", params, &)
           end
 
-          # Change to a document store's directory (needs the shell function)
+          # Go to a document store's directory; none: the current directory's
           #
-          # Where dsm store path says, through dsm's shell function (its
-          # sh/20-tools/dsm.sh): a program cannot change its shell's directory. None:
-          # the current directory's store
+          # Where dsm store path says, through the shell function core's shell init
+          # gives dsm: a program cannot change its shell's directory. None: the
+          # current directory's store
           #
           # Method dsm.store.cd (dsm store cd). Grant: terminal (it needs a person at a terminal: raises
           # NeedsTerminal). Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param store [String, Numeric] A store's name, or a space (the argument [store])
+          # @param store [String, Numeric] A store's name, or a space (the argument [store]; store)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -2851,9 +2854,12 @@ module Anfs
 
         # dsm config: 5 methods
         class Config < ::Anfs::SDK::Tool
-          # The result of dsm.config.list: a row with the fields file (String, nil), from (String, nil), name
-          # (String, nil), tool (String, nil), value (String, nil).
+          # The result of dsm.config.list: a row with the fields class_ (String, nil; on the wire: class),
+          # default (String, nil), file (String, nil), from (String, nil), name (String, nil), tool (String,
+          # nil), value (String, nil).
           ListResult = ::Anfs::SDK::Result.define(
+            class_: nil,
+            default: nil,
             file: nil,
             from: nil,
             name: nil,
@@ -2891,6 +2897,8 @@ module Anfs
           # @param from [String, Array<String>] Only the rows whose from matches: globs (--from=GLOBS)
           # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
           # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
+          # @param class [String, Array<String>] Only the rows whose class matches: globs (--class=GLOBS)
+          # @param default [String, Array<String>] Only the rows whose default matches: globs (--default=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
@@ -2912,6 +2920,8 @@ module Anfs
             from: nil,
             tool: nil,
             file: nil,
+            class: nil,
+            default: nil,
             sort: nil,
             columns: nil,
             limit: nil,
@@ -2928,6 +2938,8 @@ module Anfs
               "from" => from,
               "tool" => tool,
               "file" => file,
+              "class" => binding.local_variable_get(:class),
+              "default" => default,
               "sort" => sort,
               "columns" => columns,
               "limit" => limit,
@@ -2944,7 +2956,7 @@ module Anfs
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param setting [String, Numeric] (required; the argument setting)
+          # @param setting [String, Numeric] (required; the argument setting; setting)
           # @return [String] as the JSON has it (no result declared)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -2967,7 +2979,8 @@ module Anfs
           #
           # @param dry_run [Boolean] Say what would be set, and where; change nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param assignment [String, Numeric, Array<String, Numeric>] (required; the argument assignment...)
+          # @param assignment [String, Numeric, Array<String, Numeric>] (required; the argument assignment...;
+          #   assignment)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -2992,7 +3005,8 @@ module Anfs
           #
           # @param dry_run [Boolean] Say what would be taken out; change nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param setting [String, Numeric, Array<String, Numeric>] (required; the argument setting...)
+          # @param setting [String, Numeric, Array<String, Numeric>] (required; the argument setting...;
+          #   setting)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -3265,13 +3279,13 @@ module Anfs
           #   (dir)
           # @param space [String, Numeric] The store's source: this wsm space's document store (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param hook [String, Numeric] (required; the argument hook)
+          # @param git_hook [String, Numeric] (required; the argument git-hook; git-hook)
           # @param arg [String, Numeric, Array<String, Numeric>] (the argument [arg...])
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def check(
-            hook:,
+            git_hook:,
             repo: nil,
             source: nil,
             space: nil,
@@ -3284,7 +3298,7 @@ module Anfs
               "source" => source,
               "space" => space,
               "yes" => yes,
-              "hook" => hook,
+              "git_hook" => git_hook,
               "arg" => arg
             }
             _call("dsm.git.check", params, &)
@@ -3519,7 +3533,7 @@ module Anfs
             # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
             # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
             #   not with after)
-            # @param id [String, Numeric] (the argument [id])
+            # @param id [String, Numeric] (the argument [id]; id)
             # @return [Array<ListResult>, Anfs::SDK::Page] a row each: the fields are ListResult's; given limit,
             # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
             # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result

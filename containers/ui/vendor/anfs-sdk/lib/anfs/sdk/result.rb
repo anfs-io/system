@@ -22,6 +22,18 @@ module Anfs
       One = Data.define(:fields)
       Many = Data.define(:fields)
 
+      # A wire key that names a method every Ruby object has (class) is its field with a trailing _
+      # (class_), as a method's name is (the generator's RESERVED); members and clone are fields as
+      # they are (the generator's SHADOWS)
+      OBJECT_METHODS = (Object.instance_methods | Data.instance_methods).to_set(&:to_s).freeze
+
+      # The wire key of a field: class for class_, else the field's own name
+      def self.wire_key(name)
+        key = name.to_s
+        base = key.delete_suffix("_")
+        base != key && OBJECT_METHODS.include?(base) ? base : key
+      end
+
       def self.one(**fields) = One.new(fields:)
       def self.many(**fields) = Many.new(fields:)
 
@@ -83,8 +95,9 @@ module Anfs
         # A result that is a list: each row as this class
         def many(value) = value.is_a?(Array) ? value.map { from(it) }.freeze : value
 
-        # What a Hash holds for a field, by its wire (string) or symbol key
-        def fetch(hash, name) = hash.fetch(name.to_s) { hash[name] }
+        # What a Hash holds for a field, by its wire key (class for class_), its own name or its
+        # symbol (a Hash from to_h)
+        def fetch(hash, name) = hash.fetch(Result.wire_key(name)) { hash.fetch(name.to_s) { hash[name] } }
 
         private
 

@@ -8,7 +8,7 @@ module Anfs
     module Tools
       # skills: agent skills from your sources (linked, live) or npx
       #
-      # The tool psm (anfs/psm). psm: 1 method, the groups skill, agent, section, git, config,
+      # The tool psm (anfs/psm). psm: 0 methods, the groups skill, agent, section, git, config,
       # installation.
       class Psm < ::Anfs::SDK::Tool
         # The psm skill commands
@@ -41,27 +41,7 @@ module Anfs
           @installation ||= Installation.new(@client)
         end
 
-        # Change to the config directory (requires the psm shell function)
-        #
-        # Method psm.cd (psm cd). Grant: terminal (it needs a person at a terminal: raises NeedsTerminal).
-        # Package: anfs/psm.
-        # Experimental: it may change or go in any release.
-        #
-        # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
-        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-        #   is then {"exit" => 0}
-        def cd(
-          yes: nil,
-          &
-        )
-          params = {
-            "yes" => yes
-          }
-          _call("psm.cd", params, &)
-        end
-
-        # psm skill: 8 methods
+        # psm skill: 10 methods
         class Skill < ::Anfs::SDK::Tool
           # The result of psm.skill.list: a row with the fields asked (Array<String>), by (String, nil), how
           # (String, nil), name (String, nil), path (String, nil), ref (String, nil), skill (String, nil),
@@ -130,7 +110,8 @@ module Anfs
           #   nothing
           # @param yes [Boolean] Do not ask before installing a whole source/
           # @param by [String, Numeric] Who asks, a label recorded in by: (default manual) (CLAIM)
-          # @param address [String, Numeric, Array<String, Numeric>] (required; the argument address...)
+          # @param address [String, Numeric, Array<String, Numeric>] (required; the argument address...;
+          #   address)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -229,7 +210,7 @@ module Anfs
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param skill [String, Numeric] (required; the argument skill)
+          # @param skill [String, Numeric] (required; the argument skill; skill)
           # @return [ShowResult] a frozen Data: the fields are ShowResult's
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -258,7 +239,7 @@ module Anfs
           # @param dry_run [Boolean] Print the plan: what goes, what stays and why; change nothing
           # @param yes [Boolean] Do not ask before removing
           # @param by [String, Numeric] Who lets go: the label install recorded (default manual) (CLAIM)
-          # @param skill [String, Numeric, Array<String, Numeric>] (required; the argument skill...)
+          # @param skill [String, Numeric, Array<String, Numeric>] (required; the argument skill...; skill)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -359,6 +340,55 @@ module Anfs
             _call("psm.skill.prune", params, &)
           end
 
+          # Print a recorded skill's directory; none: psm's config directory
+          #
+          # Print a recorded skill's directory: a linked one's source, an npx one's copy in
+          # ~/.agents/skills (a skill as show takes it: its address, an address it was asked
+          # for by, or its name). None: psm's config directory.
+          #
+          # Method psm.skill.path (psm path). Grant: read. Package: anfs/psm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param skill [String, Numeric] (the argument [skill]; skill)
+          # @return [String] as the JSON has it (no result declared)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def path(
+            yes: nil,
+            skill: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "skill" => skill
+            }
+            _call("psm.skill.path", params, &)
+          end
+
+          # Go to a recorded skill's directory; none: psm's config directory
+          #
+          # Method psm.skill.cd (psm cd). Grant: terminal (it needs a person at a terminal: raises
+          # NeedsTerminal). Package: anfs/psm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param skill [String, Numeric] (the argument [skill]; skill)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def cd(
+            yes: nil,
+            skill: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "skill" => skill
+            }
+            _call("psm.skill.cd", params, &)
+          end
+
           # Its skills against their rules: those named, or every one
           #
           # Each skill named (a name, <org>/<name>, or its directory: a path), or
@@ -392,7 +422,7 @@ module Anfs
           # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
           #   not with after)
-          # @param skill [String, Numeric, Array<String, Numeric>] (the argument [skill...])
+          # @param skill [String, Numeric, Array<String, Numeric>] (the argument [skill...]; skill)
           # @return [Array<ValidateResult>, Anfs::SDK::Page] a row each: the fields are ValidateResult's; given
           # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -511,7 +541,7 @@ module Anfs
           #
           # @param dry_run [Boolean] Print the plan: each link unlinked, each skills CLI remove; change nothing
           # @param yes [Boolean] Do not ask before unlinking
-          # @param agent [String, Numeric, Array<String, Numeric>] (required; the argument agent...)
+          # @param agent [String, Numeric, Array<String, Numeric>] (required; the argument agent...; agent)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -721,13 +751,13 @@ module Anfs
           #
           # @param repo [String, Numeric] The repository (default: the current directory) (dir)
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param hook [String, Numeric] (required; the argument hook)
+          # @param git_hook [String, Numeric] (required; the argument git-hook; git-hook)
           # @param arg [String, Numeric, Array<String, Numeric>] (the argument [arg...])
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def check(
-            hook:,
+            git_hook:,
             repo: nil,
             yes: nil,
             arg: nil,
@@ -736,7 +766,7 @@ module Anfs
             params = {
               "repo" => repo,
               "yes" => yes,
-              "hook" => hook,
+              "git_hook" => git_hook,
               "arg" => arg
             }
             _call("psm.git.check", params, &)

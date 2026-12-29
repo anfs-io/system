@@ -9,8 +9,8 @@ module Anfs
       # the toolkit: stacks of packages, containers, VMs, skills and spaces
       #
       # The tool anfs. anfs: 5 methods, the groups version, call, organization, catalog, kind, path,
-      # source, shell, service, notification, subscription, event, config, git, installation, bus,
-      # callback, tool, ui.
+      # source, shell, service, notification, subscription, updates, event, config, git, installation,
+      # bus, callback, tool, ui.
       class Anfs < ::Anfs::SDK::Tool
         # The anfs version commands
         def version
@@ -65,6 +65,11 @@ module Anfs
         # The anfs subscription commands
         def subscription
           @subscription ||= Subscription.new(@client)
+        end
+
+        # The anfs updates commands
+        def updates
+          @updates ||= Updates.new(@client)
         end
 
         # The anfs event commands
@@ -172,9 +177,10 @@ module Anfs
         # anfs-io/tap/anfs-agents; again is safe), then ask your steps. The install:
         # GitHub's host keys, the source core (cloned at the tag of this anfs's
         # release, so the packages and anfs are in step; a pre-release follows
-        # main), core's base packages (anfs/ppm, anfs/core), your repo (--repo
-        # URL), the other sources, then the toolkit (stm install system) and what
-        # --install names. --dev makes this a developer's machine: ~/.local/bin/
+        # main), core's base packages (anfs/ppm, anfs/core, anfs/linger,
+        # anfs/updater, anfs/updates: every door's), your repo (--repo URL), the
+        # other sources, then the toolkit (stm install system) and what --install
+        # names. --dev makes this a developer's machine: ~/.local/bin/
         # {anfs,ppm,stm} and ANFS_LIB are the core checkout's distro/, so a pull
         # of core is live. Writes nothing into your shell's config.
         #
@@ -217,7 +223,7 @@ module Anfs
         # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
         # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
         #   not with after)
-        # @param step_arg [String, Numeric, Array<String, Numeric>] (the argument [step...])
+        # @param step_arg [String, Numeric, Array<String, Numeric>] (the argument [step...]; step)
         # @return [Array<SetupResult>, Anfs::SDK::Page] a row each: the fields are SetupResult's; given limit,
         # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
         # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -283,7 +289,7 @@ module Anfs
         #
         # @param follow [Boolean] Keep printing as it grows
         # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @param tool [String, Numeric] (the argument [tool])
+        # @param tool [String, Numeric] (the argument [tool]; tool)
         # @return [String] as the JSON has it (no result declared)
         # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
         #   is then {"exit" => 0}
@@ -301,50 +307,44 @@ module Anfs
           _call("anfs.logs", params, &)
         end
 
-        # What is ready to upgrade, and the upgrade when you say
+        # Upgrade this host: anfs, its sources and packages
         #
-        # What is ready to upgrade on this machine and what each brings, after a
-        # fetch: anfs itself (Homebrew's tap, or a checkout's upstream; the
-        # release's notes), the sources behind their upstream, the packages and
-        # software ppm upgrade would bring. Nothing is installed unless you say:
-        # --now upgrades (before hooks, brew where anfs is Homebrew's, anfs source
-        # update, ppm upgrade, a health check, after hooks; on a failure the way
-        # back, said and recorded), --tonight once in the policy's window (the
-        # timer, anfs/updates, runs it). -n says what --now would do. The policy
-        # is machine.yml's updates: (check, download, window, notify): --policy
-        # shows it with each value's layer, --set writes it
+        # What is ready to upgrade on this host and what each brings: anfs itself
+        # (Homebrew's tap, or a checkout's upstream; the release's notes), the
+        # sources behind their upstream, the packages and software ppm upgrade
+        # would bring. -n is what is ready as of the last check, a row each, and
+        # the steps an upgrade runs; --fetch checks first. Without -n it checks,
+        # shows the same rows, asks, then upgrades: the before hooks, then the
+        # updater (anfs/updater), with every service down, runs brew where anfs is
+        # Homebrew's, anfs source pull, ppm upgrade and a health check (on a
+        # failure the way back), the services up again, the after hooks.
+        # --tonight schedules it once, in the window (the timer, anfs/updates,
+        # runs it). The host's settings: anfs updates show
         #
         # Method anfs.upgrade (anfs upgrade). Grant: write.
         # Experimental: it may change or go in any release.
         #
-        # @param now [Boolean] Upgrade now
+        # @param fetch [Boolean] Check first (brew update, git fetch), then the rows
         # @param tonight [Boolean] Upgrade once, in tonight's window (the timer runs it)
-        # @param cancel [Boolean] Drop the upgrade --tonight scheduled
-        # @param dry_run [Boolean] Say what --now would do, from what is known: fetch and change nothing
-        # @param policy [Boolean] The policy, each value with the layer it comes from
-        # @param set [String, Numeric, Array<String, Numeric>] Set a key of the policy in machine.yml (an
-        #   empty value: the default) (KEY=VALUE; repeatable)
-        # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @return [Hash, Array<Hash>] as the JSON has it (no result declared)
+        # @param cancel [Boolean] Drop the upgrade scheduled for the window
+        # @param dry_run [Boolean] What is ready as of the last check, and the steps; change nothing
+        # @param yes [Boolean] Do not ask
+        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
         # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
         #   is then {"exit" => 0}
         def upgrade(
-          now: nil,
+          fetch: nil,
           tonight: nil,
           cancel: nil,
           dry_run: nil,
-          policy: nil,
-          set: nil,
           yes: nil,
           &
         )
           params = {
-            "now" => now,
+            "fetch" => fetch,
             "tonight" => tonight,
             "cancel" => cancel,
             "dry_run" => dry_run,
-            "policy" => policy,
-            "set" => set && Array(set),
             "yes" => yes
           }
           _call("anfs.upgrade", params, &)
@@ -510,7 +510,7 @@ module Anfs
           end
         end
 
-        # anfs organization: 5 methods
+        # anfs organization: 7 methods
         class Organization < ::Anfs::SDK::Tool
           # The result of anfs.organization.list: a row with the fields layer (String, nil), organization
           # (String, nil), origin (String, nil), priority (Numeric, nil), resolve (String, nil), sources
@@ -609,7 +609,7 @@ module Anfs
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param organization [String, Numeric] (the argument [organization])
+          # @param organization [String, Numeric] (the argument [organization]; organization)
           # @return [Hash, Array<Hash>] as the JSON has it (no result declared)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -623,6 +623,55 @@ module Anfs
               "organization" => organization
             }
             _call("anfs.organization.show", params, &)
+          end
+
+          # Print what an organisation runs here: its directory
+          #
+          # The organisation's directory (anfs path show organization <org>: its
+          # spaces, jobs, machines and containers, a directory per kind). None: the
+          # organisations' root. Not there yet: exit 69
+          #
+          # Method anfs.organization.path (anfs organization path). Grant: read.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param organization [String, Numeric] (the argument [organization]; organization)
+          # @return [String] as the JSON has it (no result declared)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def path(
+            yes: nil,
+            organization: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "organization" => organization
+            }
+            _call("anfs.organization.path", params, &)
+          end
+
+          # Go to an organisation's directory; none: the organisations' root
+          #
+          # Method anfs.organization.cd (anfs organization cd). Grant: terminal (it needs a person at a
+          # terminal: raises NeedsTerminal).
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param organization [String, Numeric] (the argument [organization]; organization)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def cd(
+            yes: nil,
+            organization: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "organization" => organization
+            }
+            _call("anfs.organization.cd", params, &)
           end
 
           # Add an organisation to this machine's list
@@ -645,7 +694,7 @@ module Anfs
           # @param resolve [String, Numeric] auto (a bare name may reach it) or explicit (the default) (MODE)
           # @param priority [String, Numeric] Its priority, a plain number (1 wins over 2) (N)
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param name [String, Numeric] (required; the argument name)
+          # @param name [String, Numeric] (required; the argument name; name)
           # @param origin [String, Numeric] (the argument [origin])
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -684,7 +733,7 @@ module Anfs
           # @param dry_run [Boolean] Print the plan: the list's lines and the link that go, what is kept; change
           #   nothing
           # @param yes [Boolean] Do not ask before taking it off
-          # @param organization [String, Numeric] (required; the argument organization)
+          # @param organization [String, Numeric] (required; the argument organization; organization)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -715,7 +764,7 @@ module Anfs
           #
           # @param dry_run [Boolean] Print the plan: the list's lines that change; change nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param organization [String, Numeric] (required; the argument organization)
+          # @param organization [String, Numeric] (required; the argument organization; organization)
           # @param field [String, Numeric, Array<String, Numeric>] origin=, resolve=, priority= or ui=
           #   (required; the argument field...)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
@@ -817,7 +866,7 @@ module Anfs
           # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
           #   not with after)
           # @param kind_arg [String, Numeric, Array<String, Numeric>] Resource kinds (anfs kind list); none:
-          #   every one (the argument [kind...])
+          #   every one (the argument [kind...]; kind)
           # @return [Array<ListResult>, Anfs::SDK::Page] a row each: the fields are ListResult's; given limit,
           # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -882,7 +931,7 @@ module Anfs
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param kind [String, Numeric] (required; the argument kind)
+          # @param kind [String, Numeric] (required; the argument kind; kind)
           # @param resource [String, Numeric] <org>/<name>, or a bare name (required; the argument resource)
           # @return [ShowResult] a frozen Data: the fields are ShowResult's
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -1014,7 +1063,7 @@ module Anfs
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param kind [String, Numeric] (required; the argument kind)
+          # @param kind [String, Numeric] (required; the argument kind; kind)
           # @return [ShowResult] a frozen Data: the fields are ShowResult's
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -1031,7 +1080,7 @@ module Anfs
           end
         end
 
-        # anfs path: 3 methods
+        # anfs path: 4 methods
         class Path < ::Anfs::SDK::Tool
           # The result of anfs.path.list: a row with the fields activity (String, nil), base (String, nil), dir
           # (String, nil), env (String, nil), layer (String, nil), path (String, nil), root (String, nil),
@@ -1056,7 +1105,8 @@ module Anfs
           # (its spaces, jobs, machines and containers) is in its own, and a job's
           # scratch and test VMs are under the job, so ending it removes them. Each
           # starts at a root (a base's first directory: data.organizations,
-          # cache.images, config.tools), the one thing a machine may move. LAYER says where the root's directory
+          # cache.images, config.tools), the one thing a machine may move; VARIABLE
+          # is the root's, the environment's way to move it (anfs-5q0ek). LAYER says where the root's directory
           # came from:
           # environment (ANFS_<BASE>_<WORD>_HOME), machine (machine.yml's paths:, set
           # by anfs path update) or register. No tool or agent chooses a directory:
@@ -1069,13 +1119,13 @@ module Anfs
           # @param activity [String, Array<String>] Only the rows whose activity matches: globs
           #   (--activity=GLOBS)
           # @param base [String, Array<String>] Only the rows whose base matches: globs (--base=GLOBS)
-          # @param root [String, Array<String>] Only the rows whose root matches: globs (--root=GLOBS)
+          # @param env [String, Array<String>] Only the rows whose env matches: globs (--env=GLOBS)
           # @param layer [String, Array<String>] Only the rows whose layer matches: globs (--layer=GLOBS)
           # @param path [String, Array<String>] Only the rows whose path matches: globs (--path=GLOBS)
+          # @param root [String, Array<String>] Only the rows whose root matches: globs (--root=GLOBS)
           # @param template [String, Array<String>] Only the rows whose template matches: globs
           #   (--template=GLOBS)
           # @param dir [String, Array<String>] Only the rows whose dir matches: globs (--dir=GLOBS)
-          # @param env [String, Array<String>] Only the rows whose env matches: globs (--env=GLOBS)
           # @param summary [String, Array<String>] Only the rows whose summary matches: globs (--summary=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
@@ -1094,12 +1144,12 @@ module Anfs
             yes: nil,
             activity: nil,
             base: nil,
-            root: nil,
+            env: nil,
             layer: nil,
             path: nil,
+            root: nil,
             template: nil,
             dir: nil,
-            env: nil,
             summary: nil,
             sort: nil,
             columns: nil,
@@ -1113,12 +1163,12 @@ module Anfs
               "yes" => yes,
               "activity" => activity,
               "base" => base,
-              "root" => root,
+              "env" => env,
               "layer" => layer,
               "path" => path,
+              "root" => root,
               "template" => template,
               "dir" => dir,
-              "env" => env,
               "summary" => summary,
               "sort" => sort,
               "columns" => columns,
@@ -1133,8 +1183,8 @@ module Anfs
           # Print an activity's directory; -p makes it
           #
           # The directory of an activity of the paths register (anfs path list): a
-          # tool's own (--tool, or its name; --config, --data, --state or --cache:
-          # the base, config by default), a source's (<org>/<label>), an
+          # tool's own (--tool, or its name; --config, --data, --state, --cache or
+          # --lib: the base, config by default), a source's (<org>/<label>), an
           # organisation's (its name), a space's (its path, <org>/<rest>), a job's
           # (--job, or its name: its organisation is the one that has it), a job's
           # scratch (--job; a name without one), a test VM's pmm project (--job and
@@ -1154,13 +1204,14 @@ module Anfs
           # @param data [Boolean] In the data base (what it manages)
           # @param state [Boolean] In the state base (what it records)
           # @param cache [Boolean] In the cache base (what it can rebuild)
+          # @param lib [Boolean] In the lib base (a tool's library)
           # @param parents [Boolean] Make the directory, and its parents
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param activity [String, Numeric] tool, source, organization, space, job, scratch, vm, machine,
-          #   container or image (required; the argument activity)
+          #   container or image (required; the argument activity; activity)
           # @param name [String, Numeric] the activity's own name (a tool, <org>/<label>, an organisation, a
           #   space's path, a job, a scratch's, a VM's, a machine's, a container's, <org>/<image>/<arch>) (the
-          #   argument [name])
+          #   argument [name]; name)
           # @return [Hash, Array<Hash>] as the JSON has it (no result declared)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -1173,6 +1224,7 @@ module Anfs
             data: nil,
             state: nil,
             cache: nil,
+            lib: nil,
             parents: nil,
             yes: nil,
             name: nil,
@@ -1186,12 +1238,70 @@ module Anfs
               "data" => data,
               "state" => state,
               "cache" => cache,
+              "lib" => lib,
               "parents" => parents,
               "yes" => yes,
               "activity" => activity,
               "name" => name
             }
             _call("anfs.path.show", params, &)
+          end
+
+          # Go to an activity's directory, as anfs path show says
+          #
+          # Where anfs path show prints (its options and names as there), through
+          # the shell function core's shell init gives anfs
+          #
+          # Method anfs.path.cd (anfs path cd). Grant: terminal (it needs a person at a terminal: raises
+          # NeedsTerminal).
+          # Experimental: it may change or go in any release.
+          #
+          # @param job [String, Numeric] The job it belongs to (JOB)
+          # @param org [String, Numeric] The organisation it is in (ORG)
+          # @param tool [String, Numeric] The tool whose files they are (TOOL)
+          # @param config [Boolean] In the config base
+          # @param data [Boolean] In the data base
+          # @param state [Boolean] In the state base
+          # @param cache [Boolean] In the cache base
+          # @param lib [Boolean] In the lib base
+          # @param parents [Boolean] Make the directory, and its parents
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param activity [String, Numeric] tool, source, organization, space, job, scratch, vm, machine,
+          #   container or image (required; the argument activity; activity)
+          # @param name [String, Numeric] the activity's own name (the argument [name]; name)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def cd(
+            activity:,
+            job: nil,
+            org: nil,
+            tool: nil,
+            config: nil,
+            data: nil,
+            state: nil,
+            cache: nil,
+            lib: nil,
+            parents: nil,
+            yes: nil,
+            name: nil,
+            &
+          )
+            params = {
+              "job" => job,
+              "org" => org,
+              "tool" => tool,
+              "config" => config,
+              "data" => data,
+              "state" => state,
+              "cache" => cache,
+              "lib" => lib,
+              "parents" => parents,
+              "yes" => yes,
+              "activity" => activity,
+              "name" => name
+            }
+            _call("anfs.path.cd", params, &)
           end
 
           # Move a root to another directory: its content, then machine.yml
@@ -1214,7 +1324,7 @@ module Anfs
           # @param dry_run [Boolean] Print the plan: the move, machine.yml and what follows; change nothing
           # @param yes [Boolean] Do not ask
           # @param root_dir [String, Numeric] <root>=<dir> (data.organizations=/Volumes/fast/organizations)
-          #   (required; the argument root-dir)
+          #   (required; the argument root-dir; root-dir)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -1482,7 +1592,7 @@ module Anfs
           #
           # @param fetch [Boolean] Fetch the source first (git fetch: nothing is pulled)
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param source [String, Numeric] <org>/<label> (required; the argument source)
+          # @param source [String, Numeric] <org>/<label> (required; the argument source; source)
           # @return [ShowResult] a frozen Data: the fields are ShowResult's
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -1513,7 +1623,7 @@ module Anfs
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param source [String, Numeric] <org>/<label>, or a label (the argument [source])
+          # @param source [String, Numeric] <org>/<label>, or a label (the argument [source]; source)
           # @return [String] as the JSON has it (no result declared)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -1529,18 +1639,18 @@ module Anfs
             _call("anfs.source.path", params, &)
           end
 
-          # Change to a source's directory (needs the shell function)
+          # Go to a source's directory; none: the sources' directory
           #
-          # Where anfs source path says, through the anfs shell function (core's
-          # sh/10-lib/anfs.sh): a program cannot change its shell's directory.
-          # None: the sources' directory
+          # Where anfs source path says, through the shell function core's shell
+          # init gives anfs: a program cannot change its shell's directory. None:
+          # the sources' directory
           #
           # Method anfs.source.cd (anfs source cd). Grant: terminal (it needs a person at a terminal: raises
           # NeedsTerminal).
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param source [String, Numeric] <org>/<label>, or a label (the argument [source])
+          # @param source [String, Numeric] <org>/<label>, or a label (the argument [source]; source)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -1570,7 +1680,7 @@ module Anfs
           #
           # @param dry_run [Boolean] Print the plan: the list's lines that change; change nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param source [String, Numeric] <org>/<label> (required; the argument source)
+          # @param source [String, Numeric] <org>/<label> (required; the argument source; source)
           # @param origin [String, Numeric] (the argument [origin])
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -1604,7 +1714,7 @@ module Anfs
           #
           # @param dry_run [Boolean] Print the plan: the list's lines that change, what is kept; change nothing
           # @param yes [Boolean] Do not ask
-          # @param source [String, Numeric] <org>/<label> (required; the argument source)
+          # @param source [String, Numeric] <org>/<label> (required; the argument source; source)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -1638,7 +1748,7 @@ module Anfs
           # @param dry_run [Boolean] Print the plan: the list's lines that change, the clone's origin; change
           #   nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param source [String, Numeric] <org>/<label> (required; the argument source)
+          # @param source [String, Numeric] <org>/<label> (required; the argument source; source)
           # @param field [String, Numeric, Array<String, Numeric>] origin=, ref= or clone= (required; the
           #   argument field...)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
@@ -1684,7 +1794,7 @@ module Anfs
           # @param dry_run [Boolean] Print the plan: each source cloned, pulled, linked or skipped and why, the
           #   links and hooks; change nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param source [String, Numeric, Array<String, Numeric>] (the argument [source...])
+          # @param source [String, Numeric, Array<String, Numeric>] (the argument [source...]; source)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -1728,7 +1838,7 @@ module Anfs
           # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
           #   not with after)
-          # @param source_arg [String, Numeric, Array<String, Numeric>] (the argument [source...])
+          # @param source_arg [String, Numeric, Array<String, Numeric>] (the argument [source...]; source)
           # @return [Array<PushResult>, Anfs::SDK::Page] a row each: the fields are PushResult's; given limit,
           # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -1787,7 +1897,7 @@ module Anfs
           # @param dry_run [Boolean] Print the plan: each tool and what it installs, then each tool's install
           #   -n; change nothing
           # @param yes [Boolean] Do not ask before installing whole sources
-          # @param source [String, Numeric, Array<String, Numeric>] (required; the argument source...)
+          # @param source [String, Numeric, Array<String, Numeric>] (required; the argument source...; source)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -1843,7 +1953,7 @@ module Anfs
           # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
           #   not with after)
           # @param dir [String, Numeric, Array<String, Numeric>] A checkout (default: the current directory's)
-          #   (the argument [dir...])
+          #   (the argument [dir...]; dir)
           # @return [Array<ValidateResult>, Anfs::SDK::Page] a row each: the fields are ValidateResult's; given
           # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -1932,7 +2042,7 @@ module Anfs
           end
         end
 
-        # anfs service: 3 methods
+        # anfs service: 5 methods
         class Service < ::Anfs::SDK::Tool
           # The result of anfs.service.list: a row with the fields description (String, nil), file (String,
           # nil), id (String, nil), kind (String, nil), package (String, nil), pid (String, nil), service
@@ -2041,7 +2151,7 @@ module Anfs
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param service [String, Numeric] (required; the argument service)
+          # @param service [String, Numeric] (required; the argument service; service)
           # @return [ShowResult] a frozen Data: the fields are ShowResult's
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -2068,7 +2178,8 @@ module Anfs
           #
           # @param dry_run [Boolean] Print the plan: each service and how it is now; change nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param service [String, Numeric, Array<String, Numeric>] (required; the argument service...)
+          # @param service [String, Numeric, Array<String, Numeric>] (required; the argument service...;
+          #   service)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -2084,6 +2195,87 @@ module Anfs
               "service" => service
             }
             _call("anfs.service.restart", params, &)
+          end
+
+          # Bring services down: those named, or --all; --save keeps what ran
+          #
+          # Each service named, or with --all every one running (a timer waiting too),
+          # is brought down (launchd bootout, systemd stop; its unit file stays, so up or
+          # the next login brings it back), a service before those it needs: before the
+          # services of the packages its package depends on, and before those its
+          # package names in meta.service.after (the ui before anfsd, anfsd before nats).
+          # --save, for an upgrade: first each package's own state is saved through the
+          # hook its package.yml declares (meta.save: agm's pauses dispatch, waits for
+          # the sessions to finish their step and stops them; refused while a job is
+          # mid-merge), then what was running, to a file of anfs's state (anfs path show
+          # tool anfs --state); refused while an earlier save is not brought back (anfs
+          # service up --saved). -n prints the plan, the hooks' with it
+          #
+          # Method anfs.service.down (anfs service down). Grant: write.
+          # Experimental: it may change or go in any release.
+          #
+          # @param all [Boolean] Every service running here (a timer waiting too)
+          # @param save [Boolean] Save each package's state and what ran, for anfs service up --saved
+          # @param dry_run [Boolean] Print the plan: each service, the order, the hooks'; change nothing
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param service [String, Numeric, Array<String, Numeric>] (the argument [service...]; service)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def down(
+            all: nil,
+            save: nil,
+            dry_run: nil,
+            yes: nil,
+            service: nil,
+            &
+          )
+            params = {
+              "all" => all,
+              "save" => save,
+              "dry_run" => dry_run,
+              "yes" => yes,
+              "service" => service
+            }
+            _call("anfs.service.down", params, &)
+          end
+
+          # Bring services up: those named, or --saved: what down --save saved
+          #
+          # Each service named, or with --saved every one anfs service down --save
+          # brought down, is brought up in the reverse of down's order (launchd
+          # bootstrap or kickstart, systemd start; one running is left as it is), then
+          # checked: each running (a timer waiting) within ANFS_SERVICE_UP_WAIT seconds.
+          # With --saved each package's state then goes back through its hook (agm's:
+          # the sessions resumed, dispatch exactly as it was, the sessions outside the
+          # session host listed with the line that resumes each); the saved file goes
+          # once everything is back, else it stays for another up --saved. -n prints the
+          # plan
+          #
+          # Method anfs.service.up (anfs service up). Grant: write.
+          # Experimental: it may change or go in any release.
+          #
+          # @param saved [Boolean] What anfs service down --save saved, and each package's state
+          # @param dry_run [Boolean] Print the plan: each service, the order, the hooks'; change nothing
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param service [String, Numeric, Array<String, Numeric>] (the argument [service...]; service)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def up(
+            saved: nil,
+            dry_run: nil,
+            yes: nil,
+            service: nil,
+            &
+          )
+            params = {
+              "saved" => saved,
+              "dry_run" => dry_run,
+              "yes" => yes,
+              "service" => service
+            }
+            _call("anfs.service.up", params, &)
           end
         end
 
@@ -2288,7 +2480,8 @@ module Anfs
           #
           # @param dry_run [Boolean] Say what would be removed, and remove nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param id [String, Numeric] The subscription's id (subscription list) (required; the argument id)
+          # @param id [String, Numeric] The subscription's id (subscription list) (required; the argument id;
+          #   id)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -2304,6 +2497,97 @@ module Anfs
               "id" => id
             }
             _call("anfs.subscription.remove", params, &)
+          end
+        end
+
+        # anfs updates: 2 methods
+        class Updates < ::Anfs::SDK::Tool
+          # The result of anfs.updates.show: the object with the fields available (String, nil), check (String,
+          # nil), checked (String, nil), development (Boolean, nil), download (Boolean, nil), host (String,
+          # nil), install (String, nil), last (String, nil), last_at (String, nil), layers (Hash), leaves_main
+          # (Boolean, nil), notify (Boolean, nil), put_off (Numeric, nil), ready (Numeric, nil), ref (String,
+          # nil), scheduled (String, nil), version (String, nil), window (String, nil).
+          ShowResult = ::Anfs::SDK::Result.define(
+            available: nil,
+            check: nil,
+            checked: nil,
+            development: nil,
+            download: nil,
+            host: nil,
+            install: nil,
+            last: nil,
+            last_at: nil,
+            layers: nil,
+            leaves_main: nil,
+            notify: nil,
+            put_off: nil,
+            ready: nil,
+            ref: nil,
+            scheduled: nil,
+            version: nil,
+            window: nil
+          )
+
+          # The host's update settings, each value with its layer
+          #
+          # The host's update settings, machine.yml's updates: merged over core's
+          # defaults, each value with the layer it comes from; then the last check,
+          # the upgrade scheduled (and how often a busy host put it off) and the
+          # last upgrade; version is the anfs running, available the release the
+          # last check found newer (empty: none)
+          #
+          # Method anfs.updates.show (anfs updates show). Grant: read.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @return [ShowResult] a frozen Data: the fields are ShowResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def show(
+            yes: nil,
+            &
+          )
+            params = {
+              "yes" => yes
+            }
+            _call("anfs.updates.show", params, &)
+          end
+
+          # Set the host's update settings in machine.yml
+          #
+          # Each KEY=VALUE is checked first (none is written when one is not valid),
+          # then written into machine.yml's updates:; KEY= takes it off, its default
+          # again. The keys: check (never, hourly, daily, weekly or a schedule),
+          # download (true or false), install (ask, or tonight: a new set is
+          # scheduled for the window, never installed at once), window (HH:MM, two
+          # hours, or HH:MM-HH:MM), notify (true or false), development (true: the
+          # core source follows its default branch, main; false: it stays where it
+          # is until a release's tag is newer, then follows tags). Homebrew's anfs
+          # follows releases: development is not its to set. -n prints the rows and
+          # changes nothing
+          #
+          # Method anfs.updates.update (anfs updates update; aliases: set). Grant: write.
+          # Experimental: it may change or go in any release.
+          #
+          # @param dry_run [Boolean] The rows: each key, its value now and the new one; change nothing
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param assignment [String, Numeric, Array<String, Numeric>] KEY=VALUE, or KEY= for the default
+          #   (required; the argument assignment...; assignment)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def update(
+            assignment:,
+            dry_run: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "dry_run" => dry_run,
+              "yes" => yes,
+              "assignment" => assignment
+            }
+            _call("anfs.updates.update", params, &)
           end
         end
 
@@ -2390,7 +2674,7 @@ module Anfs
           # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
           #   not with after)
-          # @param spec [String, Numeric, Array<String, Numeric>] (the argument [spec...])
+          # @param spec [String, Numeric, Array<String, Numeric>] (the argument [spec...]; spec)
           # @return [Array<ListResult>, Anfs::SDK::Page] a row each: the fields are ListResult's; given limit,
           # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -2459,7 +2743,7 @@ module Anfs
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param event [String, Numeric] its id (required; the argument event)
+          # @param event [String, Numeric] its id (required; the argument event; event)
           # @return [String, Hash] as the JSON has it (no result declared)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -2569,9 +2853,12 @@ module Anfs
 
         # anfs config: 5 methods
         class Config < ::Anfs::SDK::Tool
-          # The result of anfs.config.list: a row with the fields file (String, nil), from (String, nil), name
-          # (String, nil), tool (String, nil), value (String, nil).
+          # The result of anfs.config.list: a row with the fields class_ (String, nil; on the wire: class),
+          # default (String, nil), file (String, nil), from (String, nil), name (String, nil), tool (String,
+          # nil), value (String, nil).
           ListResult = ::Anfs::SDK::Result.define(
+            class_: nil,
+            default: nil,
             file: nil,
             from: nil,
             name: nil,
@@ -2603,13 +2890,16 @@ module Anfs
           # Experimental: it may change or go in any release.
           #
           # @param export [Boolean] As export lines for eval (what is from the environment left out)
-          # @param all [Boolean] Every installed tool's, with a TOOL column
+          # @param all [Boolean] Every public variable of every installed tool's, with CLASS (setting, path,
+          #   context)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param name [String, Array<String>] Only the rows whose name matches: globs (--name=GLOBS)
           # @param value [String, Array<String>] Only the rows whose value matches: globs (--value=GLOBS)
           # @param from [String, Array<String>] Only the rows whose from matches: globs (--from=GLOBS)
           # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
           # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
+          # @param class [String, Array<String>] Only the rows whose class matches: globs (--class=GLOBS)
+          # @param default [String, Array<String>] Only the rows whose default matches: globs (--default=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
@@ -2632,6 +2922,8 @@ module Anfs
             from: nil,
             tool: nil,
             file: nil,
+            class: nil,
+            default: nil,
             sort: nil,
             columns: nil,
             limit: nil,
@@ -2649,6 +2941,8 @@ module Anfs
               "from" => from,
               "tool" => tool,
               "file" => file,
+              "class" => binding.local_variable_get(:class),
+              "default" => default,
               "sort" => sort,
               "columns" => columns,
               "limit" => limit,
@@ -2665,7 +2959,7 @@ module Anfs
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param setting [String, Numeric] (required; the argument setting)
+          # @param setting [String, Numeric] (required; the argument setting; setting)
           # @return [String] as the JSON has it (no result declared)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -2688,7 +2982,8 @@ module Anfs
           #
           # @param dry_run [Boolean] Say what would be set, and where; change nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param assignment [String, Numeric, Array<String, Numeric>] (required; the argument assignment...)
+          # @param assignment [String, Numeric, Array<String, Numeric>] (required; the argument assignment...;
+          #   assignment)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -2713,7 +3008,8 @@ module Anfs
           #
           # @param dry_run [Boolean] Say what would be taken out; change nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param setting [String, Numeric, Array<String, Numeric>] (required; the argument setting...)
+          # @param setting [String, Numeric, Array<String, Numeric>] (required; the argument setting...;
+          #   setting)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -2961,13 +3257,13 @@ module Anfs
           #
           # @param repo [String, Numeric] The repository (default: the current directory) (dir)
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param hook [String, Numeric] (required; the argument hook)
+          # @param git_hook [String, Numeric] (required; the argument git-hook; git-hook)
           # @param arg [String, Numeric, Array<String, Numeric>] (the argument [arg...])
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def check(
-            hook:,
+            git_hook:,
             repo: nil,
             yes: nil,
             arg: nil,
@@ -2976,7 +3272,7 @@ module Anfs
             params = {
               "repo" => repo,
               "yes" => yes,
-              "hook" => hook,
+              "git_hook" => git_hook,
               "arg" => arg
             }
             _call("anfs.git.check", params, &)
@@ -3058,7 +3354,7 @@ module Anfs
             # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
             # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
             #   not with after)
-            # @param name [String, Numeric] (the argument [name])
+            # @param name [String, Numeric] (the argument [name]; name)
             # @return [Array<ListResult>, Anfs::SDK::Page] a row each: the fields are ListResult's; given limit,
             # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
             # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -3187,7 +3483,7 @@ module Anfs
           # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
           #   not with after)
-          # @param name [String, Numeric, Array<String, Numeric>] (the argument [name...])
+          # @param name [String, Numeric, Array<String, Numeric>] (the argument [name...]; name)
           # @return [Array<ValidateResult>, Anfs::SDK::Page] a row each: the fields are ValidateResult's; given
           # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -3345,7 +3641,7 @@ module Anfs
           #
           # @param dry_run [Boolean] Print the plan: each service and whether it starts; change nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param service [String, Numeric] (the argument [service])
+          # @param service [String, Numeric] (the argument [service]; service)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -3373,7 +3669,7 @@ module Anfs
           #
           # @param dry_run [Boolean] Print the plan: each service it stops; change nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param service [String, Numeric] (the argument [service])
+          # @param service [String, Numeric] (the argument [service]; service)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -3402,7 +3698,7 @@ module Anfs
           #
           # @param dry_run [Boolean] Print the plan: each service it writes and restarts; change nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param service [String, Numeric] (the argument [service])
+          # @param service [String, Numeric] (the argument [service]; service)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -3434,7 +3730,7 @@ module Anfs
           #
           # @param dry_run [Boolean] Print the plan: the service it asks to read again; change nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param service [String, Numeric] (the argument [service])
+          # @param service [String, Numeric] (the argument [service]; service)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -3459,7 +3755,7 @@ module Anfs
           #
           # @param follow [Boolean] Keep printing
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param service [String, Numeric] (the argument [service])
+          # @param service [String, Numeric] (the argument [service]; service)
           # @return [String] as the JSON has it (no result declared)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -3765,13 +4061,13 @@ module Anfs
             #
             # @param repo [String, Numeric] The repository (default: the current directory) (dir)
             # @param yes [Boolean] Do not ask (-y): every command takes it
-            # @param hook [String, Numeric] (required; the argument hook)
+            # @param git_hook [String, Numeric] (required; the argument git-hook; git-hook)
             # @param arg [String, Numeric, Array<String, Numeric>] (the argument [arg...])
             # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
             # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
             #   is then {"exit" => 0}
             def check(
-              hook:,
+              git_hook:,
               repo: nil,
               yes: nil,
               arg: nil,
@@ -3780,7 +4076,7 @@ module Anfs
               params = {
                 "repo" => repo,
                 "yes" => yes,
-                "hook" => hook,
+                "git_hook" => git_hook,
                 "arg" => arg
               }
               _call("anfs.bus.git.check", params, &)
@@ -4282,13 +4578,13 @@ module Anfs
             #
             # @param repo [String, Numeric] The repository (default: the current directory) (dir)
             # @param yes [Boolean] Do not ask (-y): every command takes it
-            # @param hook [String, Numeric] (required; the argument hook)
+            # @param git_hook [String, Numeric] (required; the argument git-hook; git-hook)
             # @param arg [String, Numeric, Array<String, Numeric>] (the argument [arg...])
             # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
             # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
             #   is then {"exit" => 0}
             def check(
-              hook:,
+              git_hook:,
               repo: nil,
               yes: nil,
               arg: nil,
@@ -4297,7 +4593,7 @@ module Anfs
               params = {
                 "repo" => repo,
                 "yes" => yes,
-                "hook" => hook,
+                "git_hook" => git_hook,
                 "arg" => arg
               }
               _call("anfs.callback.git.check", params, &)
@@ -4873,13 +5169,13 @@ module Anfs
             #
             # @param repo [String, Numeric] The repository (default: the current directory) (dir)
             # @param yes [Boolean] Do not ask (-y): every command takes it
-            # @param hook [String, Numeric] (required; the argument hook)
+            # @param git_hook [String, Numeric] (required; the argument git-hook; git-hook)
             # @param arg [String, Numeric, Array<String, Numeric>] (the argument [arg...])
             # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
             # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
             #   is then {"exit" => 0}
             def check(
-              hook:,
+              git_hook:,
               repo: nil,
               yes: nil,
               arg: nil,
@@ -4888,7 +5184,7 @@ module Anfs
               params = {
                 "repo" => repo,
                 "yes" => yes,
-                "hook" => hook,
+                "git_hook" => git_hook,
                 "arg" => arg
               }
               _call("anfs.tool.git.check", params, &)
@@ -5518,7 +5814,7 @@ module Anfs
             # Experimental: it may change or go in any release.
             #
             # @param yes [Boolean] Do not ask (-y): every command takes it
-            # @param collection [String, Numeric] its key (required; the argument collection)
+            # @param collection [String, Numeric] its key (required; the argument collection; collection)
             # @return [ShowResult] a frozen Data: the fields are ShowResult's
             # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
             #   is then {"exit" => 0}
@@ -5537,9 +5833,12 @@ module Anfs
 
           # anfs ui config: 5 methods
           class Config < ::Anfs::SDK::Tool
-            # The result of anfs.ui.config.list: a row with the fields file (String, nil), from (String, nil),
-            # name (String, nil), tool (String, nil), value (String, nil).
+            # The result of anfs.ui.config.list: a row with the fields class_ (String, nil; on the wire: class),
+            # default (String, nil), file (String, nil), from (String, nil), name (String, nil), tool (String,
+            # nil), value (String, nil).
             ListResult = ::Anfs::SDK::Result.define(
+              class_: nil,
+              default: nil,
               file: nil,
               from: nil,
               name: nil,
@@ -5577,6 +5876,8 @@ module Anfs
             # @param from [String, Array<String>] Only the rows whose from matches: globs (--from=GLOBS)
             # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
             # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
+            # @param class [String, Array<String>] Only the rows whose class matches: globs (--class=GLOBS)
+            # @param default [String, Array<String>] Only the rows whose default matches: globs (--default=GLOBS)
             # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
             # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
             # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
@@ -5598,6 +5899,8 @@ module Anfs
               from: nil,
               tool: nil,
               file: nil,
+              class: nil,
+              default: nil,
               sort: nil,
               columns: nil,
               limit: nil,
@@ -5614,6 +5917,8 @@ module Anfs
                 "from" => from,
                 "tool" => tool,
                 "file" => file,
+                "class" => binding.local_variable_get(:class),
+                "default" => default,
                 "sort" => sort,
                 "columns" => columns,
                 "limit" => limit,
@@ -5630,7 +5935,7 @@ module Anfs
             # Experimental: it may change or go in any release.
             #
             # @param yes [Boolean] Do not ask (-y): every command takes it
-            # @param setting [String, Numeric] (required; the argument setting)
+            # @param setting [String, Numeric] (required; the argument setting; setting)
             # @return [String] as the JSON has it (no result declared)
             # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
             #   is then {"exit" => 0}
@@ -5653,7 +5958,8 @@ module Anfs
             #
             # @param dry_run [Boolean] Say what would be set, and where; change nothing
             # @param yes [Boolean] Do not ask (-y): every command takes it
-            # @param assignment [String, Numeric, Array<String, Numeric>] (required; the argument assignment...)
+            # @param assignment [String, Numeric, Array<String, Numeric>] (required; the argument assignment...;
+            #   assignment)
             # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
             # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
             #   is then {"exit" => 0}
@@ -5678,7 +5984,8 @@ module Anfs
             #
             # @param dry_run [Boolean] Say what would be taken out; change nothing
             # @param yes [Boolean] Do not ask (-y): every command takes it
-            # @param setting [String, Numeric, Array<String, Numeric>] (required; the argument setting...)
+            # @param setting [String, Numeric, Array<String, Numeric>] (required; the argument setting...;
+            #   setting)
             # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
             # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
             #   is then {"exit" => 0}
@@ -5926,13 +6233,13 @@ module Anfs
             #
             # @param repo [String, Numeric] The repository (default: the current directory) (dir)
             # @param yes [Boolean] Do not ask (-y): every command takes it
-            # @param hook [String, Numeric] (required; the argument hook)
+            # @param git_hook [String, Numeric] (required; the argument git-hook; git-hook)
             # @param arg [String, Numeric, Array<String, Numeric>] (the argument [arg...])
             # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
             # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
             #   is then {"exit" => 0}
             def check(
-              hook:,
+              git_hook:,
               repo: nil,
               yes: nil,
               arg: nil,
@@ -5941,7 +6248,7 @@ module Anfs
               params = {
                 "repo" => repo,
                 "yes" => yes,
-                "hook" => hook,
+                "git_hook" => git_hook,
                 "arg" => arg
               }
               _call("anfs.ui.git.check", params, &)
