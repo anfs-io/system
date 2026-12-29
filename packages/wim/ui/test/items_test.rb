@@ -737,6 +737,30 @@ class WimItemTest < WimItemsBase
   end
 end
 
+# the Items plugin: an item's fields as the SDK types them (Quire's item, anfs-vpwr0)
+class WimFieldsTest < WimItemsBase
+  test "a unit's objective and its other fields, read from the typed fields; none empty" do
+    fixtures[["wim.item.show", { "ref" => "crm", "store" => repo }]]["fields"] =
+      { "objective" => "Contacts and deals", "status" => "on track", "tags" => [], "verified" => nil }
+    get "/admin/units/crm"
+
+    assert_predicate(last_response, :ok?)
+    assert_has(body, "Contacts and deals", '<dt class="text-muted-foreground">Status</dt>', "on track")
+    refute_has(body, '<dt class="text-muted-foreground">Objective</dt>', '<dt class="text-muted-foreground">Tags</dt>',
+               '<dt class="text-muted-foreground">Verified</dt>')
+  end
+
+  test "who wrote it: generated's by, as wim's text or as Quire's {by, at}" do
+    item = ->(generated) { Anfs::SDK::Tools::Wim::Item::ShowResult.from({ "fields" => { "generated" => generated } }) }
+
+    assert_equal("agent-code", WimUi.agent(item.call("{by: agent-code, at: \"2026-12-16T03:02:26+08:00\"}")))
+    quire = { "by" => "agent-docs", "at" => "2026-12-28T18:19:27+08:00" }
+    assert_equal("agent-docs", WimUi.agent(item.call(quire)))
+    assert_nil(WimUi.agent(item.call(nil)))
+    assert_nil(WimUi.agent(Anfs::SDK::Tools::Wim::Item::ShowResult.from({})))
+  end
+end
+
 # the Items plugin: a unit's feature catalog (a section of the unit's page)
 class WimFeaturesTest < WimItemsBase
   test "is one table in build order: #, P, feature and what, area, state, the item or the row's slug" do

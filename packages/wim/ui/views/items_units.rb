@@ -63,7 +63,7 @@ module Views
         end
       end
 
-      def objective = @rows.fields&.dig("objective") || @rows.title
+      def objective = @rows.fields&.objective || @rows.title
 
       def items
         section(class: "items-section units-items") do
@@ -108,13 +108,19 @@ module Views
         dl(class: "items-facts m-0 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-2 text-sm") do
           dt(class: "text-muted-foreground") { "State" }
           dd(class: "m-0") { @rows.state.to_s }
-          (@rows.fields || {}).except("objective").each do |key, value|
-            dt(class: "text-muted-foreground") { key.tr("_", " ").capitalize }
+          unit_fields.each do |key, value|
+            dt(class: "text-muted-foreground") { key.to_s.tr("_", " ").capitalize }
             dd(class: "m-0 min-w-0 [overflow-wrap:anywhere]") { value.to_s }
           end
           dt(class: "text-muted-foreground") { "Decisions" }
           dd(class: "m-0") { a(href: decisions_href) { "This unit's ›" } }
         end
+      end
+
+      # The unit's front matter beyond its objective, as the typed fields have it (Quire's item's:
+      # the SDK's wim.item.show), those it holds: none nil or empty
+      def unit_fields
+        @rows.fields.to_h.except(:objective).reject { |_, value| value.nil? || value == [] }
       end
 
       # The decisions log (dsm's plugin's /docs/decisions, the units' decisions wim decision list's

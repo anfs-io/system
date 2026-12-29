@@ -1162,6 +1162,8 @@ module Anfs
           # Method dsm.record.list (dsm list; aliases: ls). Grant: read. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
+          # @param sql [String, Numeric] A tool's SQL over the index, read-only (- stdin; README, The index)
+          #   (file)
           # @param where [String, Numeric, Array<String, Numeric>] Only those whose KEY is one of the values
           #   (KEY=: none); once per key (key=values; repeatable)
           # @param keys [String, Numeric] Only these front matter keys in fields; body, git, text, files: those
@@ -1204,6 +1206,7 @@ module Anfs
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def list(
+            sql: nil,
             where: nil,
             keys: nil,
             up: nil,
@@ -1238,6 +1241,7 @@ module Anfs
             &
           )
             params = {
+              "sql" => sql,
               "where" => where && Array(where),
               "keys" => keys,
               "up" => up,

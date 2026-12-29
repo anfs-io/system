@@ -8,8 +8,8 @@ module Anfs
     module Tools
       # the work item manager: a document store's items and units, their progress and graph
       #
-      # The tool wim (anfs/wim). wim: 2 methods, the groups item, feature, decision, graph, unit, log,
-      # git, config.
+      # The tool wim (anfs/wim). wim: 2 methods, the groups item, feature, decision, graph, item_type,
+      # unit, log, git, config.
       class Wim < ::Anfs::SDK::Tool
         # The wim item commands
         def item
@@ -29,6 +29,11 @@ module Anfs
         # The wim graph commands
         def graph
           @graph ||= Graph.new(@client)
+        end
+
+        # The wim item_type commands
+        def item_type
+          @item_type ||= ItemType.new(@client)
         end
 
         # The wim unit commands
@@ -261,6 +266,18 @@ module Anfs
           # ShowResult::FeaturesItem: feature (String, nil), item (String, nil), priority (String, nil),
           # progress (String, nil), slug (String, nil), state (String, nil).
           #
+          # ShowResult::Fields: blocked_by_ids (Array<String>), closed_at (String), created_at (String),
+          # external_blocked_by (Array<Hash>), generated (Hash), id (String), kind (String), name (String),
+          # needs (Object), objective (String), priority (Integer), refs (Array<Hash, String>), repo_names
+          # (Array<String>), state (String), status (String), tags (Array<String>), title (String), type
+          # (String), unit_id (String), verified (Array<Hash>).
+          #
+          # ShowResult::Fields::ExternalBlockedByItem: record_id (String), store_id (String).
+          #
+          # ShowResult::Fields::Generated: at (String), by (String).
+          #
+          # ShowResult::Fields::VerifiedItem: at (String), by (String).
+          #
           # ShowResult::RefsItem: ambiguous (Boolean, nil), id (String, nil), path (String, nil), repo (String,
           # nil), resolved (Boolean, nil), state (String, nil), store (String, nil), store_id (String, nil),
           # title (String, nil), type (String, nil), url (String, nil), via (String, nil).
@@ -316,7 +333,37 @@ module Anfs
               slug: nil,
               state: nil
             ),
-            fields: nil,
+            fields: ::Anfs::SDK::Result.one(
+              blocked_by_ids: :array,
+              closed_at: nil,
+              created_at: nil,
+              external_blocked_by: ::Anfs::SDK::Result.many(
+                record_id: nil,
+                store_id: nil
+              ),
+              generated: ::Anfs::SDK::Result.one(
+                at: nil,
+                by: nil
+              ),
+              id: nil,
+              kind: nil,
+              name: nil,
+              needs: nil,
+              objective: nil,
+              priority: nil,
+              refs: :array,
+              repo_names: :array,
+              state: nil,
+              status: nil,
+              tags: :array,
+              title: nil,
+              type: nil,
+              unit_id: nil,
+              verified: ::Anfs::SDK::Result.many(
+                at: nil,
+                by: nil
+              )
+            ),
             files: :array,
             frozen: nil,
             generated: nil,
@@ -560,10 +607,11 @@ module Anfs
           # sha, repo, subject, merged), files, documents (its typed attachments and the
           # documents naming it: path, type, created_at, status, title, description,
           # relation), body and sections (the body's ## sections as text, by heading:
-          # spec, plan, tasks, log, ...), fields (the front matter); a unit's catalog,
-          # features (its rows: wim feature list has every column), items, documents
-          # and body. url: its page in the anfs ui (ANFS_DSM_UI_URL; a catalog's row: its
-          # unit's page); --url prints only that. An id of another store on the machine
+          # spec, plan, tasks, log, ...), fields (the front matter: its schema Quire's
+          # item, quire type show item); a unit's catalog, features (its rows: wim
+          # feature list has every column), items, documents and body. url: its page in
+          # the anfs ui (ANFS_DSM_UI_URL; a catalog's row: its unit's page); --url prints
+          # only that. An id of another store on the machine
           # (by its prefix, or <store id>:<id>) is read from that store. refs: what it
           # names, backlinks: what names it (dsm record show's, FORMAT.md 2.11).
           # version: an item's file's blob, what update --if takes.
@@ -1297,6 +1345,74 @@ module Anfs
               "id_arg" => id_arg
             }
             _call("wim.graph.show", params, &)
+          end
+        end
+
+        # wim item_type: 1 method
+        class ItemType < ::Anfs::SDK::Tool
+          # The result of wim.item_type.show: the object with the fields categories (Array<String>),
+          # default_kind (String, nil), default_state (String, nil), description (String, nil), fields
+          # (Array<String>), kinds (Array<String>), name (String, nil), schema (Hash), states (Array<Hash>),
+          # tags (Array<Hash>), title (String, nil), version (Numeric, nil).
+          #
+          # ShowResult::StatesItem: category (String, nil), name (String, nil).
+          #
+          # ShowResult::TagsItem: means (String, nil), on (String, nil), tag (String, nil).
+          ShowResult = ::Anfs::SDK::Result.define(
+            categories: :array,
+            default_kind: nil,
+            default_state: nil,
+            description: nil,
+            fields: :array,
+            kinds: :array,
+            name: nil,
+            schema: nil,
+            states: ::Anfs::SDK::Result.many(
+              category: nil,
+              name: nil
+            ),
+            tags: ::Anfs::SDK::Result.many(
+              means: nil,
+              on: nil,
+              tag: nil
+            ),
+            title: nil,
+            version: nil
+          )
+
+          # The item type of a store: its kinds, states, fields and schema
+          #
+          # The document type a store's items are (Quire's item: QUIRE.md in anfs/quire),
+          # as the store applies it: its kinds, its workflow states each in a category
+          # (open, active, done, dropped), the defaults, the tags with a meaning and its
+          # fields. --json is quire type show item's object as it is, the schema whole
+          # (x-quire-association, $defs); a store's own values (its quire.yml) are
+          # applied here once egret lands. The SDK's models read it once per store.
+          #
+          # Method wim.item_type.show (wim item-type show). Grant: read. Package: anfs/wim.
+          # Experimental: it may change or go in any release.
+          #
+          # @param source [String, Numeric] The source (default: the current directory's project's) (dir)
+          # @param store [String, Numeric] The store: its id, wsm repository id or label (store)
+          # @param space [String, Numeric] The source: this wsm space's document store (id)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @return [ShowResult] a frozen Data: the fields are ShowResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def show(
+            source: nil,
+            store: nil,
+            space: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "source" => source,
+              "store" => store,
+              "space" => space,
+              "yes" => yes
+            }
+            _call("wim.item_type.show", params, &)
           end
         end
 
