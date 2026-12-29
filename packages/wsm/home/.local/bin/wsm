@@ -5750,8 +5750,9 @@ cmd_repo_path() {
       return 0
     done < <(_repo_entries "${SPACE_DIR[$id]}/space.yml")
   done
-  [[ -n "$in" || -z "$space" ]] || want="$want (nor $space/$want)"
-  anfs_fail_next "$EX_NOTFOUND" "wsm repo ls" "no repository '$want'"
+  local msg="no repository '$want'"
+  [[ -n "$in" || -z "$space" ]] || msg+=" (nor $space/$want)"
+  anfs_fail_next "$EX_NOTFOUND" "wsm repo ls" "$msg"
 }
 
 cmd_repo_show() {
