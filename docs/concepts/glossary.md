@@ -277,6 +277,14 @@ wherever you would use the item's id, and it passes to another item once this on
 - Avoid: alias, nickname, aka; a command's other name (that is its short form)
 - See: [Keep your work in a document store](../guides/dsm.md)
 
+### blocked by
+
+An item is blocked by another when it cannot be done before that one is, and the other item
+blocks it; it stays blocked while one it is blocked by is still open.
+
+- Avoid: after (for an item that must be done first)
+- See: [Keep your work in a document store](../guides/dsm.md)
+
 ### unit
 
 A lasting part of your project, such as its docs tools or its dashboard: it keeps the decisions

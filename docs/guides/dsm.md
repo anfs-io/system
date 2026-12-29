@@ -124,13 +124,16 @@ wim list --unblocked                                        # what can start now
 - An item's **state** is what you intend (draft, ready, done, dropped). Whether it is being worked
   on or merged is its **progress**, and nobody writes that down: put the trailer `Dsm-Item: <id>`
   on every commit for it, in any repo of the space, and dsm reads it from git for wim.
-- An item that must wait for another says so with `after_ids:` (`wim update <id> after_ids=<id>`, or
-  `create --after`). wim works out what is blocked; `wim list --unblocked` lists only what is
-  ready and waits on nothing, and `wim graph show` shows the order.
+- An item that must wait for another is **blocked by** it, and says so with `blocked_by_ids:`
+  (`wim update <id> blocked_by_ids=<id>`, or `create --blocked-by`); the other item **blocks** it.
+  wim works out what is blocked; `wim list --unblocked` lists only what is ready and waits on
+  nothing, `wim list --blocked-by <id>` what an item blocks, and `wim graph show` shows the order.
+  A wait on something that is not an item (a person's answer, a vendor's release) is a line
+  `**Waiting on:**` in the item, in words.
 - An item waiting on you has `needs: person` (`create --needs person`) and the step under the
   line `**Needs the person:**`. `wim list --needs person` is your list.
 - After adding or closing items, `wim unit render` rewrites each unit's list of its items, and
-  `wim validate` checks the work (the items, units, catalogs, `after_ids:`) as `dsm validate` checks
+  `wim validate` checks the work (the items, units, catalogs, `blocked_by_ids:`) as `dsm validate` checks
   the store.
 - Commit in the docs repo with `git commit --only -- <paths>`, so you commit only your files.
 

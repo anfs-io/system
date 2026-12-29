@@ -3207,8 +3207,8 @@ sort** (cli.sh and table.sh have the detail):
   <cursor>` (a page's `next_cursor`: opaque, the list's order and the last row's values of it and
   its id, so a page is stable while rows come and go). Paged, `--json` is `{"rows": [...],
   "next_cursor": "..."}` (`next_cursor` only when there are more); else `next:` on stderr. A key
-  named `limit` or `after` has no filter flag (dsm's `after:` is `--after-item`); `--after` is
-  the cursor everywhere, no command's own (`event ls` pages by id: anfs-2osq0).
+  named `limit` or `after` has no filter flag; `--after` is the cursor everywhere, no command's
+  own (`event ls` pages by id: anfs-2osq0).
 - A list read from an index pushes the filters and the page into its query: `anfs_list_filters`
   (the parsed filters: key, column, values), its WHERE with bound parameters, then
   `anfs_list_filtered` or `anfs_list_paged <next>` so anfs_table does not do them again, and

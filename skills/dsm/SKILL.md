@@ -42,7 +42,7 @@ explains the ideas; every command has `--help`.
 
 ## Items and units
 
-Items (kinds, states, `after_ids:`, `needs: person`, names), units, their catalogs, an item's log,
+Items (kinds, states, `blocked_by_ids:`, `needs: person`, names), units, their catalogs, an item's log,
 `promote` and `verify` are wim's: the `wim` skill. `dsm show`, `dsm list`, `dsm search` and `dsm
 ask` read and ask about them as any record.
 

@@ -24,7 +24,7 @@ installed to read it; the [glossary](../concepts/glossary.md) has the words, and
    each may take, its kinds, its workflow and the category of each state, its name and its log;
    how records relate to one another (references, attachments, questions on any record, the
    order of items). Quire says what a record means, never where it is kept or how its bytes are
-   written. Its rules (which states close an item, a loop in `after_ids:` refused) run once, in the
+   written. Its rules (which states close an item, a loop in `blocked_by_ids:` refused) run once, in the
    tool that serves its records.
 4. **The store engine**: dsm's record layer over git and Markdown. It places a record, gives it
    its id and resolves it, writes its front matter and its body, keeps the index and search, and
@@ -59,7 +59,7 @@ flowchart TB
   end
   subgraph L3["3. Quire: the document types, what records mean"]
     direction LR
-    qi["items: fields, workflow states and categories, name, after_ids, log"]
+    qi["items: fields, workflow states and categories, name, blocked_by_ids, log"]
     qr["how records relate: refs, attachments, questions on any record"]
     qo["other kinds' document types, later"]
   end
