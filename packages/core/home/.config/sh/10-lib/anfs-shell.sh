@@ -1,7 +1,8 @@
 # anfs-shell.sh — the helpers every package's snippet may call as it loads (anfs/core). Portable:
 # bash 5.2 and zsh, sourced by both rcs, in 10-lib/ so every 20-tools/ file finds them.
 #
-#   anfs_complete <cmd> [args...]   cache and load <cmd>'s completion, in either shell
+#   anfs_complete <cmd> [args...]   cache and load <cmd>'s completion, in either shell, and an
+#                                   anfs tool's cd commands (its function, when it has none)
 #   os                              macos, linux or unknown
 #   load_conf <ls|pwd|rm|bat|cd|name>   the *conf helpers' body (mconf, sconf, tconf, ...)
 #
@@ -19,17 +20,14 @@
 # `zsrc -c <cmd>` (zsh) regenerates one by hand; in bash, remove the file.
 anfs_complete() {
   [ $# -gt 0 ] || return 0
-  local _ac_cmd="$1" _ac_bin="" _ac_file _ac_lib _ac_cli="" _ac_rest _ac_dir
+  local _ac_cmd="$1" _ac_bin="" _ac_file="" _ac_lib _ac_cli="" _ac_rest _ac_dir
   shift
   case "$_ac_cmd" in ""|*/*) return 0 ;; esac
   case "${ANFS_CLI_SHELL:-}" in
-    zsh)
-      [ -n "${_PPM_FPATH:-}" ] || return 0
-      _ac_file="$_PPM_FPATH/_$_ac_cmd"
-      ;;
+    zsh) [ -z "${_PPM_FPATH:-}" ] || _ac_file="$_PPM_FPATH/_$_ac_cmd" ;;
     bash)
-      complete -p "$_ac_cmd" >/dev/null 2>&1 && return 0
-      _ac_file="${XDG_CACHE_HOME:-$HOME/.cache}/bash/completions/$_ac_cmd"
+      # one already loaded is kept (its cd's are read again below)
+      complete -p "$_ac_cmd" >/dev/null 2>&1 || _ac_file="${XDG_CACHE_HOME:-$HOME/.cache}/bash/completions/$_ac_cmd"
       ;;
     *) return 0 ;;
   esac
@@ -53,6 +51,8 @@ anfs_complete() {
   if [ -n "${_ANFS_SHELL_LIB:-}" ]; then
     case "$_ac_bin" in "$HOME/.local/bin/"*|"${ANFS_PACKAGE_ROOT:-$HOME}/.local/bin/"*|"${_ANFS_SHELL_LIB%/lib/anfs}/bin/"*) _ac_cli="$_ANFS_SHELL_LIB/cli.sh" ;; esac
   fi
+  [ -z "$_ac_cli" ] || _anfs_cd_load "$_ac_cmd" "$_ac_bin" "$_ac_cli"
+  [ -n "$_ac_file" ] || return 0
   if [ ! -s "$_ac_file" ] || [ "$_ac_bin" -nt "$_ac_file" ] ||
      { [ -e "$_ac_lib" ] && [ "$_ac_lib" -nt "$_ac_file" ]; } ||
      { [ -n "$_ac_cli" ] && [ -e "$_ac_cli" ] && [ "$_ac_cli" -nt "$_ac_file" ]; }; then
@@ -68,6 +68,62 @@ anfs_complete() {
     . "$_ac_file"
   fi
   return 0
+}
+
+# An anfs tool's cd commands (anfs-glxb9), for sh/10-lib/anfs.sh's _anfs_cd_try: read from its
+# __schema (each method whose command's verb is cd: the words typed, the full words and its
+# resolver's, its noun's path, else its show: a tab between), kept
+# in $XDG_CACHE_HOME/anfs/shell/cd/<tool> and regenerated when it is missing or older than the
+# tool, cli.sh or a file of the tool's library (~/.local/lib/anfs/tools/<tool>/*.sh, where its
+# declarations may be); loaded into _anfs_cds_<tool> (- as _). When it has a cd and no function
+# of its own yet, the tool gets one: a cd goes to _anfs_cd, anything else to the tool. A tool whose
+# function does more (agm's sandbox, wsm's exec, ppm's reload) defines it after this, calling
+# _anfs_cd_try first. Usage: _anfs_cd_load <tool> <its file> <cli.sh>
+_anfs_cd_load() {
+  local _acd_t=$1 _acd_bin=$2 _acd_cli=$3 _acd_file _acd_lib _acd_f _acd_stale="" _acd_v="" _acd_l _acd_nl='
+'
+  local -a _acd_fs
+  _acd_file="${XDG_CACHE_HOME:-$HOME/.cache}/anfs/shell/cd/$_acd_t"
+  _acd_lib="${_acd_bin%/bin/*}/lib/anfs/tools/$_acd_t"
+  if [ ! -f "$_acd_file" ] || [ "$_acd_bin" -nt "$_acd_file" ] || [ "$_acd_cli" -nt "$_acd_file" ]; then
+    _acd_stale=1
+  elif [ -d "$_acd_lib" ]; then
+    _acd_fs=()
+    if [ -n "${ZSH_VERSION:-}" ]; then
+      eval '_acd_fs=( "$_acd_lib"/*.sh(N) )'
+    else
+      for _acd_f in "$_acd_lib"/*.sh; do [ -e "$_acd_f" ] && _acd_fs+=("$_acd_f"); done
+    fi
+    for _acd_f in "${_acd_fs[@]}"; do
+      [ "$_acd_f" -nt "$_acd_file" ] || continue
+      _acd_stale=1
+      break
+    done
+  fi
+  if [ -n "$_acd_stale" ]; then
+    [ -d "${_acd_file%/*}" ] || mkdir -p "${_acd_file%/*}"
+    if "$_acd_bin" __schema 2>/dev/null </dev/null | jq -r '
+        (.tool // "" | gsub(" "; ".")) as $p | [.methods[]?.name] as $all |
+        def words: ltrimstr($p + ".") | gsub("[.]"; " ");
+        .methods[]? | select((."x-anfs-command" // "") | test("(^| )cd$")) |
+        (.name | rtrimstr("cd")) as $n |
+        (if ($all | index($n + "path")) then $n + "path" else $n + "show" end) as $via |
+        ."x-anfs-command" + "\t" + (.name | words) + "\t" + ($via | words)' >"$_acd_file.tmp" 2>/dev/null; then
+      mv -f "$_acd_file.tmp" "$_acd_file"
+    else
+      rm -f "$_acd_file.tmp"
+    fi
+  fi
+  if [ -f "$_acd_file" ]; then
+    while IFS= read -r _acd_l || [ -n "$_acd_l" ]; do
+      [ -n "$_acd_l" ] && _acd_v="$_acd_v$_acd_l$_acd_nl"
+    done < "$_acd_file"
+  fi
+  eval "_anfs_cds_${_acd_t//-/_}=\$_acd_v"
+  [ -n "$_acd_v" ] || return 0
+  typeset -f "$_acd_t" >/dev/null 2>&1 && return 0
+  # `function NAME`: zsh expands no alias there (anfs.zsh's noglob ones, made again at a prompt)
+  eval "function $_acd_t { if _anfs_cd_try $_acd_t \"\$@\"; then return \"\$_anfs_cd_rc\"; fi; command $_acd_t \"\$@\"; }"
 }
 
 os() {

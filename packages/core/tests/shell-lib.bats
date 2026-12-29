@@ -94,7 +94,8 @@ cache() { # <shell> <cmd>: where anfs_complete keeps it
     [ ! -s "$LOG" ]
     touch "$H/.local/lib/anfs/cli.sh"
     sh_in $sh 'anfs_complete atool' >/dev/null
-    [ "$(cat "$LOG")" = "atool completion $sh" ] || { echo "$sh cli: $(cat "$LOG")"; false; }
+    # the cd cache too (anfs-glxb9): the cds are read from the tool's __schema
+    [ "$(cat "$LOG")" = "atool __schema"$'\n'"atool completion $sh" ] || { echo "$sh cli: $(cat "$LOG")"; false; }
     touch -t 202001010000 "$H/.local/lib/anfs/cli.sh"
     : > "$LOG"
     touch "$H/.local/lib/atool/completion.sh"
