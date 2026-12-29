@@ -53,7 +53,9 @@
 #   anfs_block [--label L] [--text T] <key> <text> [--yaml|--json]
 #       a raw section (a record, commands to run by hand): `Label:`, then its lines indented two.
 #       JSON: a string; with --yaml or --json, the value parsed. T is shown in place of the text
-#       (a merged view's YAML, its --json lib/anfs/layers.sh's object)
+#       (a merged view's YAML, its --json lib/anfs/layers.sh's object). With --yaml or --json
+#       the key may be a map declared with no members ({}): the document parsed is its whole value
+#       (quire type show's schema)
 #   anfs_detail        print the thing: text (several: a blank line between), or the JSON
 #   anfs_detail_end    after the last (a --detail-json array command): the array's `]`
 #
@@ -398,7 +400,8 @@ anfs_block() {
   _anfs_detail_use || return
   _anfs_detail_key "$key" field || return
   key="$REPLY"
-  [[ "$_AD_K" == field ]] || { _anfs_detail_err "'$key' is a $_AD_K: a block is one value"; return; }
+  [[ "$_AD_K" == field || ( "$_AD_K" == map && ( "$parse" == --yaml || "$parse" == --json ) ) ]] ||
+    { _anfs_detail_err "'$key' is a $_AD_K: a block is one value"; return; }
   [[ -n "$text" ]] || return 0
   # the value parsed is --json's only: the text is shown as given
   [[ "$parse" != --yaml && "$parse" != --json ]] || anfs_json_on || parse=-
@@ -428,6 +431,8 @@ _anfs_detail_json_key() {
     field|bool|num) REPLY="${_AD_V[$key]:-null}" ;;
     list|objs) REPLY="[${_AD_V[$key]:-}]" ;;
     obj|map)
+      # a map given whole (anfs_block --json on a {} key)
+      if [[ -n "${_AD_V[$key]:-}" ]]; then REPLY="${_AD_V[$key]}"; return 0; fi
       for m in ${_AD_MEMBERS[$key]:-} ${_AD_MAPKEYS[$key]:-}; do
         _anfs_detail_json_key "$m"
         v="$REPLY"; _anfs_json_q "${m#*.}"

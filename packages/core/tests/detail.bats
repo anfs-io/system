@@ -57,6 +57,8 @@ cli_cmd check "A check" --detail text
 cmd_check() { anfs_field thing x; }
 cli_cmd count "Numbers" --detail "thing:Name n# m# rec{} rec.k#"
 cmd_count() { anfs_field thing x; anfs_field n "\${N-0}"; anfs_group rec; anfs_field k 2.5; anfs_group_end; anfs_detail; }
+cli_cmd whole "A document given whole" --detail "thing:Name doc{}:-"
+cmd_whole() { anfs_field thing x; anfs_block doc '{"\$a":[1],"b":{"c":true}}' \${PARSE:---json}; anfs_detail; }
 cli_cmd bare "No declaration"
 cmd_bare() { anfs_field thing x; }
 cli_dispatch "\$@"
@@ -199,4 +201,16 @@ SH
   [ "$output" = $'Name: core/x\nArch: arm64' ]
   ANFS_JSON=1 run cmd_image_show
   [ "$output" = '{"image":"core/x","arch":"arm64"}' ]
+}
+
+@test "a map ({}) given whole by a block with --json: its --json the document, the text without it" {
+  run --separate-stderr "$TOOL" whole --json
+  [ "$status" -eq 0 ]
+  [ "$output" = '{"thing":"x","doc":{"$a":[1],"b":{"c":true}}}' ]
+  run "$TOOL" whole
+  [ "$output" = 'Name: x' ]
+  # a block on a map is only a document parsed
+  PARSE=" " run --separate-stderr "$TOOL" whole --json
+  [ "$status" -eq 70 ]
+  [[ "$stderr" == *"'doc' is a map: a block is one value"* ]]
 }
