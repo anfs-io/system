@@ -667,3 +667,69 @@ ref_of() { yq -r '.organizations.acme.sources.anfs.ref // ""' "$CFG/anfs/machine
   t updates show
   [[ "$output" == *"Development: false (anfs is Homebrew's: its formula follows releases)"* ]] || { echo "$output"; false; }
 }
+
+# A source <org>/<label> cloned from a local upstream $T/src-<org>-<label> (a first commit), in
+# machine.yml; <ref> (optional) its ref, checked out
+src_on() {
+  local org="$1" label="$2" ref="${3:-}" up="$T/src-$1-$2"
+  git init -q -b main "$up"
+  echo one > "$up/f"
+  git -C "$up" add -A && git -C "$up" -c user.name=t -c user.email=t@t commit -qm "$label: one"
+  [[ -z "$ref" ]] || git -C "$up" tag "$ref"
+  git clone -q "file://$up" "$HOME/.local/share/anfs/sources/$org/$label"
+  [[ -z "$ref" ]] || git -C "$HOME/.local/share/anfs/sources/$org/$label" checkout -q "$ref"
+  O="$org" L="$label" U="file://$up" R="$ref" yq -i '.organizations[strenv(O)].sources[strenv(L)] = {"origin": strenv(U)} | (select(strenv(R) != "") | .organizations[strenv(O)].sources[strenv(L)].ref = strenv(R)) // .' "$CFG/anfs/machine.yml"
+}
+# A commit upstream of source <org>/<label>, tagged <tag> when given
+src_commit() {
+  local up="$T/src-$1-$2"
+  echo "$3" >> "$up/f"
+  git -C "$up" add -A && git -C "$up" -c user.name=t -c user.email=t@t commit -qm "$2: $3"
+  [[ -z "${4:-}" ]] || git -C "$up" tag "$4"
+}
+src_head() { git -C "$HOME/.local/share/anfs/sources/$1/$2" rev-parse HEAD; }
+
+@test "development off: the core organisation's other sources at their newest release tag, never main; another organisation's pull their main (anfs-lje1i)" {
+  yq -i '.updates.development = false' "$CFG/anfs/machine.yml"
+  src_on acme ext v0.51.0
+  src_on acme notags
+  src_on other thing
+  src_commit acme ext two v0.52.0
+  src_commit acme ext three
+  src_commit acme notags two
+  src_commit other thing two
+  t upgrade -n --fetch
+  [ "$status" -eq 0 ] || { echo "$output"; echo "$stderr"; false; }
+  [[ "$output" == *"acme/ext"*"update"*"plan"*"v0.51.0 → v0.52.0 (the release: development is false)"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"other/thing"*"update"*"plan"*"1 commit"* ]]
+  not grep -q 'acme/notags' <<< "$output"
+  t upgrade -y
+  [ "$status" -eq 0 ] || { echo "$output"; echo "$stderr"; false; }
+  [[ "$output" == *"acme/ext"*"moved"*"v0.51.0 → v0.52.0 (the release)"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"acme/notags"*"held"* ]]
+  [ "$(src_head acme ext)" = "$(git -C "$T/src-acme-ext" rev-parse v0.52.0)" ]
+  [ "$(src_head acme ext)" != "$(git -C "$T/src-acme-ext" rev-parse main)" ]
+  [ "$(yq -r '.organizations.acme.sources.ext.ref' "$CFG/anfs/machine.yml")" = v0.52.0 ]
+  [ "$(src_head acme notags)" != "$(git -C "$T/src-acme-notags" rev-parse main)" ]
+  [ "$(src_head other thing)" = "$(git -C "$T/src-other-thing" rev-parse main)" ]
+  # at its release: held, main's newer commits never pulled
+  src_commit acme ext four
+  t upgrade -n --fetch
+  not grep -q 'acme/ext' <<< "$output"
+}
+
+@test "development off: a source of the core organisation on its main leaves it for the newest release tag; development on pulls main (anfs-lje1i)" {
+  src_on acme ext
+  src_commit acme ext two v0.52.0
+  src_commit acme ext three
+  t upgrade -y
+  [ "$status" -eq 0 ] || { echo "$output"; echo "$stderr"; false; }
+  [ "$(src_head acme ext)" = "$(git -C "$T/src-acme-ext" rev-parse main)" ]
+  # off: back to the release's tag, leaving main
+  git -C "$HOME/.local/share/anfs/sources/acme/ext" reset -q --hard HEAD~2
+  yq -i '.updates.development = false' "$CFG/anfs/machine.yml"
+  t upgrade -y
+  [ "$status" -eq 0 ] || { echo "$output"; echo "$stderr"; false; }
+  [[ "$output" == *"acme/ext"*"moved"*"main → v0.52.0 (the release)"* ]] || { echo "$output"; false; }
+  [ "$(src_head acme ext)" = "$(git -C "$T/src-acme-ext" rev-parse v0.52.0)" ]
+}

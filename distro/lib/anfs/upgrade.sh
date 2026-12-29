@@ -123,7 +123,7 @@ fi
 # What a run handed to the updater keeps between its steps (run.env)
 _ANFS_UP_STATE=(UP_RUN UP_BY UP_START UP_HOW UP_HAVE UP_AVAIL UP_BIN UP_FORMULAS UP_R_KIND
   UP_REF_MOVED UP_KEEP_CORE _UP_CORE_SRC UP_FAILED_STEP UP_ERR UP_ROLLED UP_KEPT UP_WAY UP_ROLLED_BACK
-  UP_S_BY UP_S_PUT UP_TAG UP_HOLD)
+  UP_S_BY UP_S_PUT UP_TAG UP_HOLD UP_RTAG UP_RHOLD)
 _ANFS_UP_WINDOW_RE='^([01][0-9]|2[0-3]):([0-5][0-9])(-([01][0-9]|2[0-3]):([0-5][0-9]))?$'
 
 anfs_upgrade_cli() {
@@ -545,6 +545,7 @@ _anfs_up_check() {
     fi
   fi
   _anfs_up_anfs "$fetch"
+  _anfs_up_released "$fetch"
   _anfs_up_sources "$fetch"
   _anfs_up_packages
 }
@@ -632,6 +633,39 @@ _anfs_up_anfs() {
   _anfs_up_add anfs anfs "$UP_HAVE" "$UP_AVAIL" "$detail" "$notes"
 }
 
+# Off the development branch, the other sources of anfs's own organisation (the core source's:
+# its extensions, its own) follow its releases as the core source does (anfs-lje1i): each held at
+# its newest release tag (v<X.Y.Z>, after a fetch of the tags; a ref of its own at a newer tag
+# kept), moved to a newer one when there is one, never pulled at its default branch. The other
+# organisations' sources follow their branch. Into UP_RTAG (<source> → the tag it moves to: a
+# ready row each, the sources step sets its ref and checks it out) and UP_RHOLD (held where they
+# are: not pulled). Usage: _anfs_up_released <fetch>
+_anfs_up_released() {
+  local fetch="$1" core json id path ref want head subj
+  declare -gA UP_RTAG=()
+  UP_RHOLD=()
+  [[ -n "$UP_HOW" && "${UP_DEV:-}" == false ]] || return 0
+  core="${_PPM_ANFS_SOURCE:-}"
+  [[ -n "$core" ]] || { _ppm_anfs_core_source; core="$REPLY"; }
+  [[ "$core" == */* ]] || return 0
+  json=$("$_ANFS_DISTRO_BIN/anfs" source list --json </dev/null 2>/dev/null) || { anfs_warn "anfs source list failed: ${core%%/*}'s sources are not checked"; return 0; }
+  while IFS=$'\t' read -r id path ref; do
+    [[ "$id" == "${core%%/*}"/* && "$id" != "$core" ]] || continue
+    head=$(git -C "$path" rev-parse -q --verify HEAD 2>/dev/null) || continue
+    ! $fetch || anfs_run "git fetch --tags" -- git -C "$path" fetch -q --tags </dev/null ||
+      anfs_warn "$id: git fetch --tags failed: its tags as last fetched"
+    _anfs_up_release_tag "$path"; want="$REPLY"
+    if [[ "$ref" == v[0-9]* ]] && { [[ -z "$want" ]] || [[ "$(anfs_version_cmp "${want#v}" "${ref#v}")" != 1 ]]; }; then want="$ref"; fi
+    if [[ -z "$want" ]] || { [[ "$ref" == "$want" ]] && [[ "$(git -C "$path" rev-parse -q --verify "$want^{commit}" 2>/dev/null)" == "$head" ]]; }; then
+      UP_RHOLD+=("$id")
+      continue
+    fi
+    UP_RTAG[$id]="$want"
+    subj=$(git -C "$path" log --format=%s "HEAD..$want" 2>/dev/null) || subj=""
+    _anfs_up_add source "$id" "${ref:-$(git -C "$path" symbolic-ref -q --short HEAD 2>/dev/null || echo HEAD)}" "$want" "the release: development is false" "$subj"
+  done < <(jq -r '.[] | [.source, .path, (.ref // "")] | @tsv' <<< "$json" 2>/dev/null)
+}
+
 # The sources behind their upstream (anfs source list [--fetch]): the commits' subjects
 _anfs_up_sources() {
   local fetch="$1" json id behind path ref subj
@@ -642,6 +676,8 @@ _anfs_up_sources() {
     [[ -n "$id" && "$behind" =~ ^[0-9]+$ ]] && (( behind > 0 )) || continue
     # off the development branch the core source moves by release only: the anfs row's
     [[ "$id" != "$UP_HOLD" && ( -z "$UP_TAG" || "$id" != "$_PPM_ANFS_SOURCE" ) ]] || continue
+    # and the organisation's other sources by its releases (_anfs_up_released)
+    [[ -z "${UP_RTAG[$id]:-}" && " ${UP_RHOLD[*]:-} " != *" $id "* ]] || continue
     subj=$(git -C "$path" log --format=%s 'HEAD..@{upstream}' 2>/dev/null) || subj=""
     _anfs_up_add source "$id" "" "$behind commit$( ((behind == 1)) || echo s)" "${ref:+follows $ref}" "$subj"
   done < <(jq -r '.[] | [.source, (.behind // 0 | tostring), .path, (.ref // "")] | @tsv' <<< "$json" 2>/dev/null)
@@ -1010,11 +1046,30 @@ _anfs_up_step_sources() {
       fi
     fi
   fi
-  if [[ -n "${UP_HOLD:-}" ]]; then
+  # the organisation's other sources to their release's tag (_anfs_up_released), as the core
+  # source: the ref set (put back on a failure), checked out by the pull
+  for id in ${UP_RTAG[@]+"${!UP_RTAG[@]}"}; do
+    gitsrc_ref "$id"; ref="$REPLY"
+    [[ "$ref" != "${UP_RTAG[$id]}" ]] || continue
+    path=$(awk -F'\t' -v i="$id" '$1 == "source" && $2 == i { print $3 }' "$UP_BEFORE")
+    br=$(git -C "${path:-/nonexistent}" symbolic-ref -q --short HEAD 2>/dev/null) || br=""
+    if anfs_run "anfs source update" -- "$UP_BIN/anfs" source update "$id" "ref=${UP_RTAG[$id]}" </dev/null; then
+      UP_REF_MOVED[$id]="${ref:-@branch:$br}"
+      anfs_item "$id" moved "${ref:-${br:-its default branch}} → ${UP_RTAG[$id]} (the release)"
+    else
+      UP_ERR="$id still follows ${ref:-its default branch}: anfs source update $id ref=${UP_RTAG[$id]}"
+      anfs_item "$id" failed "$UP_ERR"
+      return 1
+    fi
+  done
+  # held off the development branch (the core source with no newer release, the organisation's
+  # others at theirs): not pulled, the rest are
+  local -a held=(${UP_HOLD:+"$UP_HOLD"} ${UP_RHOLD[@]+"${UP_RHOLD[@]}"})
+  if (( ${#held[@]} )); then
     while IFS=$'\t' read -r kind id path head ref; do
-      [[ "$kind" == source && "$id" != "$UP_HOLD" ]] && pull+=("$id")
+      [[ "$kind" == source && " ${held[*]} " != *" $id "* ]] && pull+=("$id")
     done < "$UP_BEFORE"
-    anfs_item "$UP_HOLD" held "off the development branch: it stays until a release is newer"
+    for id in "${held[@]}"; do anfs_item "$id" held "off the development branch: it stays until a release is newer"; done
     (( ${#pull[@]} )) || { anfs_item sources current "no other source"; return 0; }
   fi
   if ! anfs_run "anfs source pull" -- "$UP_BIN/anfs" source pull ${pull[@]+"${pull[@]}"} </dev/null; then
@@ -1292,7 +1347,7 @@ cmd___upgrade_step() {
   _anfs_up_paths
   anfs_updates_read || true
   [[ -f "$UP_RUN_ENV" ]] || anfs_fail 69 "no upgrade is with the updater ($(anfs_display "$UP_RUN_ENV") is not there)"
-  declare -gA UP_REF_MOVED=()
+  declare -gA UP_REF_MOVED=() UP_RTAG=()
   # shellcheck source=/dev/null # the run's own state, written by _anfs_up_state_save
   source "$UP_RUN_ENV"
   [[ "$UP_RUN" == "$run" ]] || anfs_fail 65 "the upgrade with the updater is $UP_RUN, not $run"

@@ -29,6 +29,11 @@ updates:
   notify: false     # tell you when something new is ready, and how an upgrade ended
 ```
 
+With `development: false` (a host that follows releases, as a Homebrew install does), anfs and
+every source of its organisation (anfs/kernel, anfs/extensions, anfs/anfs) stay at their newest
+release tag (`v0.52.0`: every part of a release is tagged with it) and move when a newer one is
+tagged; they are never pulled at their main. Your own organisations' sources follow their main.
+
 `anfs updates show` shows it, each value with where it comes from; `anfs updates set
 download=true` writes it. `anfs upgrade -n` is what is ready; `anfs upgrade` and `anfs upgrade
 --tonight` upgrade (core AGENTS.md, "Updates").

@@ -1791,7 +1791,13 @@ hooks; its ui page, anfs-0ha10's, calls `anfs upgrade -n` and `anfs updates` thr
   --tags`) is newer than what runs: until then the core source is held (not pulled; `anfs
   updates show`'s `leaves_main`: "leaves main at the next release"), then the tick sets its ref
   to the tag and the upgrade's sources step checks it out (set there too when the tick has not;
-  the way back puts the branch back at its commit). On Homebrew's anfs the formula follows
+  the way back puts the branch back at its commit). Off it, the core source's organisation's
+  other sources (anfs's: its extensions and its own; anfs-lje1i, from 0.52.0) follow the release
+  too, since every part is tagged with it: each is held at its newest release tag (a `held` item,
+  never pulled at its default branch), and moved to a newer one when there is one (an `update`
+  row, `<ref> → <tag>`; the sources step sets its ref and the pull checks it out; the way back
+  sets it again); a source of theirs with no release tag yet is held where it is. The other
+  organisations' sources keep following their branch (pulled). On Homebrew's anfs the formula follows
   releases: `development` is not its to set (a `skip` row, nothing written). A value not valid,
   or an unknown key, is warned about and the default used.
 - **The check** (`anfs upgrade -n --fetch`; the timer's tick runs the same) fetches, then lists what is ready and what it brings: anfs
