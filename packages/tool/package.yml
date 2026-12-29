@@ -1,4 +1,4 @@
-version: 0.1.0-dev.1
+version: 0.52.0
 author: rjayroach
 description: "For writing tools: anfs tool new and check, anfs callback list, and bats"
 # anfs/tool (anfs-fzo46, the person 2026-12-25: "good for now; maybe we'll change it later"): what

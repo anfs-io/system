@@ -1,4 +1,4 @@
-version: 0.52.0-dev.1
+version: 0.52.0
 author: rjayroach
 description: "Renamed anfs/agents (anfs-mku3m): this name stays for the upgrade from it"
 # anfs/anfs-temp is anfs/agents (anfs-mku3m: the name the person gave it at anfs-k61py, temporary

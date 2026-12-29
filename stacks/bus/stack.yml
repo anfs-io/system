@@ -1,4 +1,4 @@
-version: 0.51.0
+version: 0.52.0
 description: "Agents run for you: the bus, anfsd, agm and their skills"
 # The bus stack (anfs-1cmao, the person, 2026-12-23; named bus, anfs-mku3m, 2026-12-24: it was
 # the agents stack, a name the package anfs/agents, the agents door, has; an installed agents

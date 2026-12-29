@@ -1,4 +1,4 @@
-version: 0.51.0
+version: 0.52.0
 description: "fleet-ui, the fleet's dashboard (Roda, Phlex, Puma): this node, its fleet, its tools"
 upstream: docker.io/library/ruby:4.0.7-slim
 # ON HOLD (anfs-0ha10, the person 2026-12-23): its pages are anfs/fleet's plugin in the one

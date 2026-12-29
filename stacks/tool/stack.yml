@@ -1,4 +1,4 @@
-version: 0.1.0
+version: 0.52.0
 description: "For writing tools: anfs/tool and the anfs-tool skill"
 # The developer's stack (anfs-fzo46): anfs/tool's commands (anfs tool new and check, anfs callback
 # list, bats) and the skill an agent writing a tool follows (skills/anfs-tool, linked from this

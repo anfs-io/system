@@ -1,4 +1,4 @@
-version: 0.51.0
+version: 0.52.0
 author: rjayroach
 description: "The agents door from another one: the anfs-agents formula, then the agents layer's setup (the toolkit and its session host)"
 categories: [utils]

@@ -1,4 +1,4 @@
-version: 0.1.0-dev.1
+version: 0.52.0
 author: rjayroach
 description: "systemd's linger for you (Linux), so your user services run without a login; removing it turns it off when anfs turned it on"
 # anfs/linger (anfs-fdl9a): the first case of core's rule, every change to the machine is shown and

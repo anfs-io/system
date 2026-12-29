@@ -1,4 +1,4 @@
-version: 0.1.0-dev.1
+version: 0.52.0
 author: rjayroach
 description: "anfs's updates timer: tells you what is ready, upgrades only when you said"
 # anfs/updates (anfs-c1d9b, anfs-x3638): the timer that keeps the host up to date, a package of its

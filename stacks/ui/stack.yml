@@ -1,4 +1,4 @@
-version: 0.51.0
+version: 0.52.0
 description: "The dashboard: the anfs ui, running, live on the bus"
 # ON HOLD (anfs-0ha10, the person 2026-12-23): the dashboard is the native package anfs/ui now (a
 # user service on Homebrew's Ruby: `ppm install anfs/ui`, `anfs ui status`). This container way is

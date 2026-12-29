@@ -1,4 +1,4 @@
-version: 0.1.0-dev.1
+version: 0.52.0
 author: rjayroach
 description: "anfs's updater: runs an upgrade from outside anfs, services down round it"
 # anfs/updater (anfs-zv09d): the runner of an upgrade's steps, a package of its own so it is shown

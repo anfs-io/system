@@ -1,4 +1,4 @@
-version: 0.51.0
+version: 0.52.0
 author: rjayroach
 description: "Node.js from Homebrew"
 # Homebrew's node on macOS and Linux (anfs-k61py: anfs needs no mise; the install is Homebrew on

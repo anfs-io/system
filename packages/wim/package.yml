@@ -1,4 +1,4 @@
-version: 0.52.0-dev.1
+version: 0.52.0
 author: rjayroach
 description: "wim, the work item manager: a space's items, units, their graph and progress"
 categories: [ai]
