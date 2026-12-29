@@ -1,0 +1,21 @@
+version: 0.52.0
+author: rjayroach
+description: "dsmd, the store engine kept resident: dsm's reads answered from a socket"
+# dsmd (anfs-io/runtime; anfs-klmu0, anfs-sujq3): a service of yours that keeps the document
+# stores' indexes open and answers the store engine's reads (the methods dsm's package.yml names in
+# meta.served_by) on its socket, the paths register's socket dsmd.sock; anfsd forwards those
+# methods to it and runs dsm when it refuses or is down, so the answer is the same either way.
+# The binary is ANFS_DSMD_BIN (dsmd.local.env; built from a runtime checkout) until a release is
+# pinned (pins.yml); without either the install writes no service and says so.
+platforms: [macos, linux]
+# dsm: the reads it answers and the views it runs (dsm view list); linger: systemd's (Linux), so it
+# runs without a login (anfs-fdl9a)
+depends: [dsm, linger]
+# ~/.local/lib/anfs.d/dsmd is one link: its service, socket and scope (dsmd.sh), for its hooks
+# (anfs bus status's dsmd row names the same service and socket: anfs/anfsd's anfs-bus)
+links: [.local/lib/anfs.d/dsmd/]
+meta:
+  # its layer (anfs-k61py; ppm validate checks it against what it depends on)
+  layer: agents
+  # keeps: what only it reads and writes (core AGENTS.md, "One tool keeps each kind")
+  keeps: {state: [dsmd]}

@@ -10,7 +10,9 @@
 #                                  of JetStream's store, and a jetstream store row, near, at 80%
 #                                  or when another device's staging stream would not fit),
 #                                  anfsd (the service, its
-#                                  pid, its version: release or from source), shipper (what is
+#                                  pid, its version: release or from source), dsmd with
+#                                  anfs/dsmd installed (its service, its socket up or not; off
+#                                  and stopped are not failures), shipper (what is
 #                                  not shipped yet, per scope), recorder (anfsd's consumer
 #                                  anfsd-recorder: what was published to NATS directly, into
 #                                  <scope>/<YYYY-MM>.bus.jsonl), dispatch (the rules loaded, the
@@ -94,8 +96,8 @@ ANFS_BUS_SVC_ANFSD[log]="$ANFS_ANFSD_STATE_HOME/anfsd.log"
 
 cli_cmd status "Each part of the bus and whether it is ok
 
-Each part of the bus: nats, jetstream (the stream ANFS), anfsd, the
-shipper's lag, the recorder (direct publishes into the log), dispatch (rules, runs), the harnesses the rules use, podman
+Each part of the bus: nats, jetstream (the stream ANFS), anfsd, dsmd
+(with anfs/dsmd installed: its socket), the shipper's lag, the recorder (direct publishes into the log), dispatch (rules, runs), the harnesses the rules use, podman
 when pcm is installed (its events followed), notify (OS notifications), linger on Linux, the inbox (what waits on you), and a
 post-merge row per source (the suite on main after it moved: running, the last result); exit 1
 when one is not ok (podman off or away, notify off or unavailable, a failed post-merge suite, and items
@@ -384,6 +386,31 @@ _bus_status_anfsd() {
   esac
   # its pid (in --json) when one runs: anfsd.pid's, alive
   _BUS_ROWS[-1]+="$ANFS_US$pid"
+}
+
+# dsmd (anfs/dsmd, anfs-klmu0), only when that package is installed (ppm's record, read in-process
+# through core's lib/ppm/installed.sh): its service (io.anfs.dsmd, dsmd.service: anfs/dsmd's
+# install writes it) and whether its socket (the paths register's socket dsmd.sock) is there, read
+# without starting or connecting to anything. Off and stopped are soft: while it is down the reads
+# run the tools (anfsd's fallback)
+_bus_status_dsmd() {
+  local state sock
+  declare -F ppm_installed >/dev/null || source "$_ANFS_LIB_DIR/../ppm/installed.sh"
+  ppm_installed anfs/dsmd || return 0
+  declare -gA ANFS_BUS_SVC_DSMD=([label]=io.anfs.dsmd [unit]=dsmd.service [by]=anfs/dsmd [desc]=dsmd)
+  anfs_path_reply socket "" name=dsmd.sock 2>/dev/null ||
+    { _bus_row dsmd fail "the paths register has no socket for it (anfs path list)"; return 0; }
+  sock="$REPLY"
+  anfs_service_state ANFS_BUS_SVC_DSMD; state="$REPLY"
+  case "$state" in
+    "not installed") _bus_row dsmd off "no service: the install had no program (anfs/dsmd's README); the reads run the tools" soft ;;
+    "not loaded")    _bus_row dsmd stopped "the reads run the tools (ppm install -r anfs/dsmd)" soft ;;
+    running\ *)
+      if [[ -S "$sock" ]]; then _bus_row dsmd ok "pid ${state#running }, socket $(anfs_display "$sock")"
+      else _bus_row dsmd fail "pid ${state#running }, no socket at $(anfs_display "$sock") (its log: anfs/dsmd's README)"
+      fi ;;
+    *) _bus_row dsmd fail "$state, not running (its log: anfs/dsmd's README)" ;;
+  esac
 }
 
 # What is past each cursor, per scope: rows "shipper lag <scope>: N lines, size" (the log is
@@ -675,7 +702,7 @@ _bus_status_linger() {
 }
 
 # The rows' groups in their order, <function>:<the services of its rows> (a trailing * any rest)
-_BUS_GROUPS=(nats:nats jetstream:jetstream "store:jetstream store" "link:link *" anfsd:anfsd
+_BUS_GROUPS=(nats:nats jetstream:jetstream "store:jetstream store" "link:link *" anfsd:anfsd dsmd:dsmd
   shipper:shipper recorder:recorder "dispatch:dispatch,pause,harness *" podman:podman
   notify:notify linger:linger inbox:inbox "postmerge:post-merge *")
 

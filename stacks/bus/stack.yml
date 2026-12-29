@@ -12,7 +12,9 @@ description: "Agents run for you: the bus, anfsd, agm and their skills"
 # whether this is installed or not; installed later, anfsd ships the history already on disk.
 # `stm remove bus` stops and removes them again; the toolkit stays.
 stacks: [anfs/system]
-packages: [anfs/nats, anfs/anfsd, anfs/agm]
+# anfs/dsmd (anfs-klmu0) beside anfsd: the store engine's reads kept resident, answered from its
+# socket (without its program it writes no service, and the reads run the tools)
+packages: [anfs/nats, anfs/anfsd, anfs/dsmd, anfs/agm]
 # The skills an agent working here needs, linked from this source (live), not copies: agm's (the
 # hooks, the guard, skips), dsm's and wim's (the records, the work items; anfs/system asks for them
 # too) and orient (how an agent learns a space: its store, the stores above it, then dsm search:
